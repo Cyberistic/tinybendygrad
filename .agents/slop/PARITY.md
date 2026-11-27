@@ -9226,3 +9226,21 @@ count-intern.py`**: **THE **MEAN **POSITION **WAS **37.8 **OF **~60**, **⇒⇒�
 **⇒⇒† AND **AND **`witness.clean`** -- **THE **LAST **ONE **NAMES **ANOTHER **PANE's **UNCOMMITTED
 **`tinybendygrad/schedule/rangify.bend`**) ✓ **⇒⇒† AND **AND **NONE **OF **THEM **IS **ABOUT **THE
 **PORT** ✓.
+
+### 138.55 **THE **SHARED **TREE's **CERTIFICATE, **AND **IT **IS **GREEN**
+
+**⇒⇒† AND **THE **PORT **WAS **CLEAN** (⇒⇒† AND **THE **OTHER **PANE's **EDITS **WERE **IN
+**`.agents/` **AND **`spec/`**, **⇒⇒† AND **AND **NEITHER **IS **IN **THE **SUBSTRATE**), **⇒⇒† AND **SO
+**THE **CORPUS **RAN **ON **ONE **SETTLED **TREE** ✓:
+
+| | **the **reading** |
+|---|---|
+| **`checks/differ.py run`** | **38 **OF **38 **GRAPHS **ANSWERED, **38 **AGREE, **NONE **DISAGREE, **38 **BYTE-IDENTICAL, **expect-moved=0** ✓ **⇒⇒† AND **AND **ONE **SETTLED **SUBSTRATE** (⇒⇒† AND **`substrate-start` **= **`substrate-end`**) ✓ |
+| **`checks/differ.py repro`** | **340 **OF **340 **FILES **IDENTICAL **ACROSS **TWO **CLEAN **RUNS** ✓ |
+| **`gates/corpuswitness-gate.py`** | **`verdict.current` OK, `witness.fresh` OK, `witness.substrate` OK, `witness.clean` OK (CLEAN), `claim state=OK verdict=REPRODUCIBLE`** ✓ |
+
+**⇒⇒† AND **AND **THE **TREE **THIS **CERTIFIES **INCLUDES **EVERY **CHANGE **OF **THIS **WORK**:
+**§138.48's **VMS's **FUEL**, **§138.45's **LAZY **BOTTOM **AND **CONCED **CACHE**, **§138.44's **OP
+**NUMBER**, **§138.42's **EARLY **EXIT**, **§138.40's **CHUNKED **ARENA**, **§138.39's **CHUNKED
+**RANGE **TABLE**, **§138.38's **HALVED **OP **COMPARISON** ✓ **⇒⇒† AND **AND **THE **WGSL **IS
+**BYTE-IDENTICAL** (⇒⇒† AND **3,773 **bytes, **sha256 `366d44bb...eea30`**) ✓.
