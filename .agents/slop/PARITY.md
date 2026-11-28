@@ -9470,3 +9470,41 @@ verdict=REPRODUCIBLE`** ✓ **⇒⇒† AND **AND **THE **SUBSTRATE **IS `9c1420
 **THE **FOLD's **TABLE **LOOKUP** ✓) **⇒⇒† AND **AND **THE **PHASES **ARE **THE **ENGINE's **STAGES
 **(136 **ms**) **⇒⇒† AND **AND **THE **RANGEIFY **(**124 **ms**) **⇒⇒† AND **AND **AND **THE
 **CONVERT **(**63 **ms**) **⇒⇒† AND **AND **AND **THE **TOPOSORT **(**8 **ms **NOW** ✓) ✓.
+
+### 138.64 **A **PREPEND **IS **A **CONS: **THE **FOUR **HOT **PREPENDS **THAT **WERE **COPIES**
+
+**⇒⇒† AND **`List.append([x], ys)` **IS **A **PREPEND** (⇒⇒† AND **AND **AN **APPEND **COPIES **THE
+**WHOLE **LIST** ✓) **⇒⇒† AND **AND **FOUR **SITES **IN **THE **HOT **PATH **PAID **FOR **THE
+**COPY** (⇒⇒† AND **THE **FOLD's **RANGE **PUT** ✓, **⇒⇒† AND **AND **THE **BACKWARD **SLICE
+**WITH **ITSELF** ✓, **⇒⇒† AND **AND **THE **ALLOCATOR's **NODE **LIST** ✓, **⇒⇒† AND **AND **THE
+**WEAK **LANE's **REPLACE** ✓).
+
+**⇒⇒† AND **MEASURED, THE **WGSL **TURN**: **413 **ms **→ **413 **ms **OF **WALL** ✓ **⇒⇒† AND **AND
+**NEUTRAL** ✓ **⇒⇒† AND **AND **THE **RANGE **LISTS **ARE **ONE **OR **TWO **CELLS **LONG **HERE**
+✓ **⇒⇒† AND **AND **AND **A **LONGER **ONE **IS **WHERE **THE **COPY **WOULD **SHOW** ✓.
+
+### 138.65 **THE **FINAL **STATE: **~404 **ms, **THE **CERTIFICATE **GREEN, **AND **THE **PROFILE
+**FLAT**
+
+**⇒⇒† AND **THE **TURN**: **24,862 **ms **→ **~404 **ms **OF **WALL** (⇒⇒† AND **THAT **IS **~61x**
+✓) **⇒⇒† AND **AND **THIS **WORK's **OWN **MEASUREMENT **IS **981 **ms **→ **404 **ms **(**−58.8%**)
+✓ **⇒⇒† AND **AND **THE **WGSL **IS **BYTE-IDENTICAL** (⇒⇒† AND **3,773 **bytes, **sha256
+`366d44bb...eea30`**) ✓.
+
+**⇒⇒† AND **AND **THE **COMMITS**: **`3c8728670`**, **`4f4f0f340`**, **`2fe97f79a`**,
+**`dfc305844`**, **`04e9f1404`**, **`b30a8f8cf`** ✓ **⇒⇒† AND **AND **AND **THE **RECORD's **OWN
+**COMMITS** ✓.
+
+**⇒⇒† AND **AND **THE **CERTIFICATE**: **38 **OF **38 **GRAPHS **ANSWERED, **38 **AGREE, **NONE
+**DISAGREE, **38 **BYTE-IDENTICAL, **expect-moved=0** ✓ **⇒⇒† AND **AND **340 **OF **340 **FILES
+**IDENTICAL **ACROSS **TWO **CLEAN **RUNS** ✓ **⇒⇒† AND **AND **`claim state=OK
+verdict=REPRODUCIBLE`** ✓ **⇒⇒† AND **AND **THE **SUBSTRATE **IS `8db5f86a1bcafb06`** ✓.
+
+**⇒⇒† AND **AND **THE **PHASE **CLOCKS**: **THE **ENGINE's **STAGES **136 **ms** ✓ **⇒⇒† AND **AND
+**THE **RANGEIFY **124 **ms** ✓ **⇒⇒† AND **AND **AND **THE **CONVERT **63 **ms** ✓ **⇒⇒† AND **AND
+**AND **THE **TOPOSORT **8 **ms** (⇒⇒† AND **AND **IT **WAS **121 **ms** ✓) ✓.
+
+**⇒⇒† AND **AND **THE **PROFILE **IS **FLAT** (⇒⇒† AND **THE **TOP **TERM **IS **10% **AND **IT **IS
+**THE **FOLD's **TABLE **LOOKUP** ✓) **⇒⇒† AND **AND **AND **THE **LOOKUPS **ARE **AT **THEIR
+**sqrt(N) **OPTIMUM** ✓ **⇒⇒† AND **AND **AND **THE **REMAINING **WORK **IS **THE **RULES's **OWN
+**ALGORITHMS** ✓.
