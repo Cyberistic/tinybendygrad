@@ -651,6 +651,43 @@ AXIS AND THE range WITH id 1 IS THE FIRST -- MEASURED BY THE NEIGHBOUR READS, WH
 FLAT INDEX IS `axis1 + 16*axis0` AND UPSTREAM's IS `axis0*16 + axis1`, WHICH ARE THE SAME
 NUMBER. THE DROP LANDS WHERE THE POINTER IS, IN THE BROWSER, MEASURED.
 
+## The cube: a 3-D OBJECT IN 2-D SPACE, IN A COMPUTE SHADER
+
+`shaders/cube.bend` IS A RAY CASTER AS A **PORT TENSOR PROGRAM** AND `shaders/cube-wgsl.bend`
+RENDERS IT TO WGSL WITH THE **PORT's OWN WGSL LANE** -- THE SAME CHAIN AS THE RIPPLE's, IN
+`shaders/wgsl-driver.bend`, WHICH BOTH DRIVERS SHARE. `shaders/cube.html` RUNS THAT WGSL IN
+WEBGPU AND PAINTS THE IMAGE.
+
+    bin/bend shaders/cube-wgsl.bend > shaders/out/cube.wgsl
+    python3 -m http.server 8731        # then open http://127.0.0.1:8731/shaders/cube.html
+
+**THE EYE IS OFF THE AXIS, AND THAT IS THE WHOLE TRICK OF THE PICTURE**: A CUBE SEEN
+STRAIGHT ON SHOWS ONE FLAT FACE AND DOES NOT LOOK LIKE A CUBE AT ALL. FROM (2.2, 1.6, -6.0)
+IT SHOWS THREE, AND AS IT TURNS THEY CHANGE.
+
+**AND EVERY PART OF IT IS THE PORT's OWN**: THE RAY IS ELEMENTWISE ARITHMETIC (`ew_mul`,
+`ew_add`, `ew_sub`, `ew_div`), THE SLAB TEST IS `ew_maximum` AND `ew_neg` (THERE IS NO
+`Ops.MIN` IN UPSTREAM EITHER, AND `min(a,b)` IS `-max(-a,-b)`), THE TURN IS SIX
+MULTIPLY-AND-ADDS AND `ew_sin` (THE PORT's WGSL LANE RENDERS `sin`), AND THE FACE IS CHOSEN
+WITH `ew_where`.
+
+**THE GRID COMES OVER BUFFERS AND NOT FROM THE TENSOR PROGRAM, AND THE REASON IS
+MEASURED**: A GRID BUILT IN THE TENSOR PROGRAM DOES NOT REACH THE GPU -- THE PORT's WGSL
+LANE ANSWERS `UNHANDLED(Ops.STACK)` FOR A STACK OF CONSTANTS, AND A ONE-ELEMENT BROADCAST
+READ COMES OUT WITH AN EMPTY INDEX (`data1_1[]`). THE CIRCLE's C RUNNER FILLS ITS GRID THE
+SAME WAY.
+
+### THE THREE PORT DEFECTS THE CUBE FOUND, ALL MEASURED
+
+| what | the measurement |
+|---|---|
+| **A COMPARISON AGAINST A NON-ZERO CONSTANT LOSES THE CONSTANT** | THE GRAPH's `CMPLT(0.6875, near)` COMES OUT AS `CMPLT(0.0, near)` IN THE WGSL, SO THE z FACE's TEST WAS `near <= 0` AND THE z FACE WAS BARELY EVER CHOSEN (THE WHOLE CUBE WAS ONE FLAT DIM FACE). THE WORKAROUND IS TO WRITE THE TEST AS `NOT(0 < (near - 0.6875))`: THE SAME NUMBER, AND THE ONLY CONSTANT IN IT IS ZERO. |
+| **`bool * f32` IS EMITTED** | WGSL HAS NO SUCH OVERLOAD: "no matching overload for 'operator * (bool, f32)'" -- SO THE PER-FACE TINT IS A `ew_where` AND NOT A MULTIPLY. |
+| **A STACK OF CONSTANTS AND A ONE-ELEMENT BROADCAST READ DO NOT REACH THE GPU** | `UNHANDLED(Ops.STACK)` AND `data1_1[]` -- SO THE COORDINATES AND THE TURN COME OVER BUFFERS. |
+
+**AND THE PORT's KERNEL WAS CHECKED AGAINST A REFERENCE, NOT EYEBALLED**: THE SAME MATH IN
+PYTHON, PRINTED AS A 32x32 MAP, AND THE BROWSER's PICTURE MATCHES IT CELL FOR CELL.
+
 ## Files
 
 | file | what it is |
@@ -666,5 +703,9 @@ NUMBER. THE DROP LANDS WHERE THE POINTER IS, IN THE BROWSER, MEASURED.
 | `ripple-run.bend` | (inside `shader-run.bend`) the ripple's mode: the port's kernel, its C, and its 256 values |
 | `ripple.bend` | the 2-D wave equation as a port tensor program -- four neighbour reads that are `pad` then `shrink` |
 | `ripple-wgsl.bend` | the driver that renders it to WGSL with the port's own WGSL lane |
-| `ripple-ku2r.bend` | the bridge from the port's kernel to the WGSL walk (`wgsl_walk.bend` walks a `List<R>`), with the bool const spelled `true`/`false` |
 | `ripple.html` | the page: the port's WGSL in WebGPU, the ping-pong, the mouse drop, and the canvas |
+| `cube.bend` | the rotating cube as a port tensor program -- a ray caster, a slab test and a turn |
+| `cube-wgsl.bend` | the driver that renders it, over the SHARED chain in `wgsl-driver.bend` |
+| `cube.html` | the page: the port's WGSL in WebGPU, the coordinates and the turn uploaded, and the canvas |
+| `wgsl-driver.bend` | THE CHAIN FROM A PORT TENSOR PROGRAM TO WGSL, ONCE -- the ripple and the cube share it |
+| `ku2r.bend` | the bridge from the port's own kernel to the WGSL walk (`wgsl_walk.bend` walks a `List<R>`), with the bool const spelled `true`/`false` |
