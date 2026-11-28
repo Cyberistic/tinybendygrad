@@ -652,11 +652,49 @@ def rb_2(+ar: O.Arena, +self: U32) -> M.Hop:
 #   "if any reduces access a buffer, don't remove this buffer" (82)
 #       a REDUCE that reads a buffer cannot have that buffer's index reexpressed.
 #
-# THE PORT HAS NONE OF THIS, and that is the wall rather than an omission: the cost function
-# needs a `toposort` with a GATE (a `red_gate` that answers whether to descend into a node) and
-# a mutable `accessed_buffers` list, and `rb_0` is the rule whose body is absent. `rb_0` therefore
-# INTERNS NOTHING and the arena does not grow -- `rb_arena` is the row that says so.
-def rb_0(+ar: O.Arena, self: U32) -> M.Hop: M.Hop{ar, 0}
+# THE PORT HAS NONE OF THE COST, and that is a NAMED DEVIATION and not the blocker: the cost
+# function needs a `toposort` with a GATE (a `red_gate` that answers whether to descend into
+# a node) and a mutable `accessed_buffers` list, and the port's toposort takes no gate.
+#
+# WHAT THE RULE DOES, THEN, IS UPSTREAM's HALF THAT MATTERS FOR THE SHADER: THE INDEX THAT
+# READS A `STAGE` IS REPLACED BY THE `STAGE`'s VALUE WITH THE `STAGE`'s RANGES REPLACED BY
+# THE READER's RANGES -- `replaced = {k:v for k,v in zip(buf.src[1:], idx.src[1:])}`
+# (`rangeify.py:88`) AND `src.substitute(replaced)` (`:89`). THE `STAGE`'s RANGES ARE THE
+# RANGES THE VALUE WAS COMPUTED AT AND THE READER's ARE THE ONES THE READER WANTS, SO THE
+# VALUE IS RE-COMPUTED AT THE READER's RANGES -- WHICH IS HOW UPSTREAM's SHADER KERNEL
+# COMPUTES THE DISTANCE FIELD **THREE** TIMES (`SQRT=3` IN THE ORACLE's CENSUS) INSTEAD OF
+# ONCE.
+#
+# MEASURED 2026-11-27: WITHOUT THIS RULE THE SHADER's SCHEDULE ANSWERS `kernels=0` -- THE
+# `STAGE` REACHES THE SPLIT, AND THE SPLIT REFUSES A `STAGE` (NO `BufferizeOpts`).
+#
+# TWO THINGS ARE NOT UPSTREAM's AND ARE NAMED AS DEVIATIONS: THE `removable` TEST
+# (`rangeify.py:54`: THE `STAGE` CARRIES `BufferizeOpts` AND THE PORT's CARRIES NO ARG) AND
+# THE COST (ABOVE). THE GATE ON THE SUBSTITUTION (`pm_gate_substitute`, `rangeify.py:45`)
+# IS ALSO ABSENT: THE PORT's SUBSTITUTION REBUILDS THE WHOLE VALUE's SUBTREE, AND THE
+# RANGES BEING REPLACED APPEAR ONLY IN IT.
+def rb_0_map.go(+bs: List<&2, U32>, +rs: List<&2, U32>, +m: Map<&2, U32>) -> Map<&2, U32>:
+  match bs rs:
+    case Nil{} Nil{}: m
+    case b <> bt r <> rt: rb_0_map.go(bt, rt, Map.set(&2, U32, m, U32.show(b), r))
+    case _ _: m
+
+def rb_0_map(+bs: List<&2, U32>, +rs: List<&2, U32>) -> Map<&2, U32>:
+  rb_0_map.go(bs, rs, Map.new(&2, U32))
+
+# THE SUBSTITUTION's ANSWER: A `Hop` IS AN ARENA AND A NODE, AND THE ARENA IS THE ONE THE
+# SUBSTITUTION GREW -- SO THE RULE's ANSWER CARRIES IT.
+def rb_0.pick(p: (O.Arena & Maybe<&2, U32> & Map<&2, U32>), +self: U32) -> M.Hop:
+  (ar, m, _) = p
+  match m:
+    case Some{n}: M.Hop{ar, n}
+    case None{}: M.Hop{ar, self}
+
+def rb_0(+ar: O.Arena, +self: U32) -> M.Hop:
+  +buf = M.mp_src0(ar, self)
+  +val = M.mp_src0(ar, buf)
+  +m = rb_0_map(O.Arena.src_from(ar, buf, 1), O.Arena.src_from(ar, self, 1))
+  rb_0.pick(CG.UOp.substitute(ar, val, m), self)
 
 def rb_dispatch.go(tag: U32, +ar: O.Arena, self: U32) -> M.Hop:
   match tag:

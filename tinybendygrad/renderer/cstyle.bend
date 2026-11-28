@@ -2115,6 +2115,13 @@ def ku_const_repr(v: O.Const) -> String:
     case O.CInt{i}: H.i64_dec(i)
     case O.CFloat{+f}: ku_float_text(H.f32_is_nan(f), H.f32_is_finite(f), H.f32_is_neg(f), f)
     case O.CBool{b}: U32.show(Bool.to_u32(b))
+    # THE `Invalid` IS THE ALT OF A `WHERE` THAT CARRIES A GATE (`ops.py:664`: `valid` IS
+    # `cond.where(self, self.const_like(Invalid))`), AND UPSTREAM'S OWN GATER MAKES THE
+    # GATED LOAD'S ALT A ZERO (`gater.py:9`: `l.load(l.vconst_like(0), gate)`) -- SO A ZERO
+    # IS WHAT UPSTREAM PUTS WHERE THE `Invalid` SITS. MEASURED 2026-11-27: WITHOUT THIS ARM
+    # THE `Invalid` RENDERED AS THE EMPTY STRING AND THE SHADER's C READ
+    # `int alu5 = (alu4?(alu2-0):);` -- A C SYNTAX ERROR.
+    case O.CInvalid{}: "0"
     case _: ""
 
 def ku_const_repr.of(a: KUArg) -> String:

@@ -1726,19 +1726,31 @@ def rr_ap_valid.go(+ps: List<&2, U32>, +tbl: List<&2, IX.IxRange>, +acc: U32, +t
 def rr_ap_pad_hit(+ar: O.Arena, +ctx: IX.IxCtx, +x: U32) -> Bool:
   Bool.and(rr_ap_pad(ar, x), IX.ix_rngm_has(IX.IxCtx.rngm(ctx), x))
 
+# UPSTREAM'S `bx.src[0]` (`indexing.py:100`): THE **REBUILT** SRC0, NOT THE NODE THE PAD
+# READ. `bx = create_bufferize_and_index_based_on_ranges(ctx, x)` REBUILDS EVERY SRC, SO A
+# REALIZED SRC ARRIVES AS THE INDEXED `STAGE` AND NOT AS THE NODE IT CAME FROM -- AND THE
+# `WHERE` READS THE `STAGE`'s INDEX, WHICH IS WHERE UPSTREAM's `remove_bufferize` FIRES
+# (`rangeify.py:128`). MEASURED 2026-11-27: WITH THE ORIGINAL SRC0 THE `WHERE` READ THE
+# `STAGE` DIRECTLY, THE `INDEX` NEVER EXISTED, AND THE BUFFERIZE WAS NEVER REMOVED.
 def rr_ap_pad_where.go(+ps: List<&2, U32>, +tbl: List<&2, IX.IxRange>,
-                       p: (O.Arena & U32), +ar: O.Arena, +x: U32) -> O.Found:
+                       p: (O.Arena & U32), +ar: O.Arena, +x: U32, +tb: F.Table,
+                       +ctx: IX.IxCtx) -> O.Found:
   (ar1, v) = p
   +z = O.UOp.const(ar1, O.CFloat{0.0})
-  O.UOp.where(O.Found.ar(z), v, O.Arena.src(ar, x, 0), O.Found.i(z))
+  +s0 = rr_ap_src.of(O.Found.ar(z), tb, tbl, ctx, x, O.Arena.src(ar, x, 0), 0,
+                      rr_ap_dsrc_n(ar, x))
+  O.UOp.where(O.Found.ar(s0), v, O.Found.i(s0), O.Found.i(z))
 
-def rr_ap_pad_where(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx, +x: U32) -> O.Found:
+def rr_ap_pad_where(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx, +x: U32,
+                    +tb: F.Table) -> O.Found:
   +ps = rr_ap_inp.of(IX.ix_rngm_get(IX.IxCtx.rngm(ctx), x))
   +t = rr_ap_valid.true(ar)
-  rr_ap_pad_where.go(ps, tbl, rr_ap_valid.go(ps, tbl, O.Found.i(t), O.Found.i(t), O.Found.ar(t)), ar, x)
+  rr_ap_pad_where.go(ps, tbl, rr_ap_valid.go(ps, tbl, O.Found.i(t), O.Found.i(t), O.Found.ar(t)),
+                     ar, x, tb, ctx)
 
-def rr_ap_pad_some(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx, +x: U32) -> Maybe<&2, O.Found>:
-  +f = rr_ap_pad_where(ar, tbl, ctx, x)
+def rr_ap_pad_some(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx, +x: U32,
+                  +tb: F.Table) -> Maybe<&2, O.Found>:
+  +f = rr_ap_pad_where(ar, tbl, ctx, x, tb)
   Some{f}
 
 # RULE 5 -- `GroupOp.Movement` (`indexing.py:127-128`):
@@ -1788,7 +1800,7 @@ def rr_ap_once.wall(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +ctx
 def rr_ap_once.pad2(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx,
                     +x: U32, hit: Bool) -> Maybe<&2, O.Found>:
   match hit:
-    case True{}: rr_ap_pad_some(ar, tbl, ctx, x)
+    case True{}: rr_ap_pad_some(ar, tbl, ctx, x, tb)
     case False{}: rr_ap_once.wall(ar, tb, tbl, ctx, x)
 
 def rr_ap_once.pad(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx,
