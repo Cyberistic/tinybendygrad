@@ -70,7 +70,7 @@ LEVER IS THE ARENA's O(n) ACCESSORS. |
 | `spec-pattern-vs-body` | `[##]` | 2/3 | **A **RULE **WHOSE **MATCH **TEST **IS **IN **THE **BODY **INSTEAD **OF |
 | `ledger-pop` | `[#######.]` | 7/8 | **THE **FIVE **UNOWNED **ROWS **THE **GATE **REPORTED **WERE |
 
-| `shader-pad-lane` | `[###########...]` | 11/16 | the plan is `.agents/slop/shader-pad-lane/PLAN.md`; THE GATE RIDES AND THE KERNEL's END CLOSES TWO RANGES (UPSTREAM's COUNT); THE SPLIT NOW REFUSES THE `STAGE` THE DISTANCE FIELD's REALIZATION MAKES |
+| `shader-pad-lane` | `[###############.]` | 14/16 | the plan is `.agents/slop/shader-pad-lane/PLAN.md`; **THE SHADER RENDERS A CORRECT CIRCLE THROUGH THE PORT's OWN COMPILER** (`centre=1.0000 corner=0.0000 partial=95`, AND THE GATE CHECKS IT) |
 
 ## Closed
 
@@ -1320,31 +1320,31 @@ ledger-pop       [#######.] 7/8  **THE **FIVE **UNOWNED **ROWS **THE **GATE **RE
                                          **LEDGER **RETIRES **THE **FIVE **ROWS.**
 ```
 
-### shader-pad-lane  `[###########...]` 11/16
+### shader-pad-lane  `[###############.]` 14/16
 
-shader-pad-lane  [###########...] 11/16  **THE GATE RIDES AND THE RANGE COUNT IS
-                                         UPSTREAM's; THE SPLIT REFUSES THE `STAGE`.** TWO
-                                         PORT DEFECTS LANDED 2026-11-27, BOTH MEASURED
-                                         AGAINST UPSTREAM's OWN RANGE MAP: THE `PAD` ARM
-                                         MINTED INTO A **STALE ARENA**, SO THE `WHERE` WAS
-                                         ITS OWN `src[2]` AND HAD NO VALID (SO THE GATE
-                                         FOLDED TO `True`), AND THE MERGE
+shader-pad-lane  [###############.] 14/16  **THE SHADER RENDERS A CORRECT CIRCLE THROUGH THE
+                                         PORT's OWN COMPILER.** `bin/bend
+                                         shaders/shader-run.bend` WRITES THE C, `cc`
+                                         COMPILES IT, THE BINARY RUNS, AND ITS 256 VALUES
+                                         ARE CPython's: `centre=1.0000 corner=0.0000
+                                         partial=95` -- AND `shaders/shader-gate.py` RUNS
+                                         THE RUNNER AND CHECKS THAT, SO THE GATE COVERS
+                                         THE KERNEL AND NOT ONLY THE GRAPH. FOUR PORT
+                                         DEFECTS LANDED 2026-11-27, EACH MEASURED AGAINST
+                                         UPSTREAM's OWN RANGE MAP AND KERNEL: THE `PAD`
+                                         ARM MINTED INTO A **STALE ARENA** (SO THE
+                                         `WHERE` WAS ITS OWN `src[2]` AND HAD NO VALID,
+                                         AND THE GATE FOLDED TO `True`); THE MERGE
                                          (`indexing.py:238-261`) MINTED A NEW RANGE FOR
                                          EVERY NODE WITH TWO CONSUMERS (WITH AN INVERTED
                                          COMPARISON AND A POSITION-WISE ONE), SO THE
                                          KERNEL's END CLOSED SIX RANGES WHERE UPSTREAM's
-                                         CLOSES TWO. NOW: THE GATE IS THE `AND` OF TWO
-                                         `CMPLT`s, THE REALIZE MAP HOLDS THE `STORE` AND
-                                         THE DISTANCE FIELD (UPSTREAM's ANSWER), AND THE
-                                         END CLOSES TWO. **THE NEXT BLOCKER IS A
-                                         REGRESSION IN THE MILESTONE**: THE DISTANCE FIELD's
-                                         REALIZATION IS A `STAGE` AND THE PORT's `sk_walk`
-                                         REFUSES A `STAGE`, SO THE SCHEDULE ANSWERS
-                                         `kernels=0`. THE REMAINING DEFECTS ARE NAMED IN
-                                         `shaders/README.md`: THE `STAGE`, THE UNLOWERED
-                                         `MAX` (THE RUNNER'S OWN CHAIN SKIPS THE
-                                         LOWERING PASSES), THE `weakint` DTYPE, AND
-                                         UPSTREAM's `END` SHAPE. THE PLAN IS
+                                         CLOSES TWO; UPSTREAM's `remove_bufferize`
+                                         (`rangeify.py:48-102`) HAD NO BODY IN THE PORT
+                                         (`rb_0` ✗), SO THE `STAGE` REACHED THE SPLIT AND
+                                         IT REFUSED; AND THE RUNNER'S OWN CHAIN SKIPPED
+                                         THE LOWERING PASSES, SO A `MAX` REACHED THE
+                                         RENDERER AND A WEAK INT STAYED WEAK. THE PLAN IS
                                          `.agents/slop/shader-pad-lane/PLAN.md` AND THE FULL
                                          HISTORY IS THE ARCHIVE's `THE MILESTONE` ITEM.
 

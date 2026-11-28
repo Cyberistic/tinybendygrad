@@ -19,8 +19,13 @@ for and a tensor model does not have on the shelf:
 .venv/bin/python shaders/shader-gate.py            # PASS / FAIL / DEAD / REFUSED
 .venv/bin/python shaders/shader-gate.py --plant     # the gate must go RED
 bin/bend shaders/shader-rows.bend                       # the port's graph, as rows
+bin/bend shaders/shader-run.bend                         # the port's KERNEL: the C, then its values
 .venv/bin/python shaders/shader-oracle.py --values  # the formula, as numbers
 ```
+
+`shader-gate.py` RUNS THE RUNNER (it writes the C, `cc` compiles it and the binary runs) and
+COMPARES ITS 256 VALUES WITH CPython's -- so the gate covers the KERNEL and not only the
+GRAPH.
 
 `shader-gate.py` answers **two** questions and the exit status covers both:
 
@@ -51,11 +56,15 @@ fwidth   = abs(dFdx) + abs(dFdy)
 is already done (32 rules, exercised by the corpus's `grad`/`gral` graphs) and the *screen-space*
 derivative is the half that looks missing — and it is a movement op.
 
-## The pipeline run: four links, and a measured negative
+## The pipeline run: four links, and a measured negative THAT IS NOW PAST
 
-`shader-run.bend` takes the shader through the port's own compiler. **It runs and produces a
-WRONG kernel** (`*(buf0+Lidx0) = 1`, one buffer instead of three), so it is a measured
-negative and not a renderer. What it established on the way is worth more than the render:
+`shader-run.bend` takes the shader through the port's own compiler. **It used to run and
+produce a WRONG kernel** (`*(buf0+Lidx0) = 1`, one buffer instead of three), so it was a
+measured negative and not a renderer. **IT IS NOW A RENDERER**: it writes the C, `cc` compiles
+it, the binary runs, and its 256 values are CPython's (`centre=1.0000 corner=0.0000
+partial=95`) -- and `shaders/shader-gate.py` CHECKS THAT.
+
+What the hunt established on the way is worth more than the render:
 
 | link | without it |
 |---|---|
@@ -63,6 +72,7 @@ negative and not a renderer. What it established on the way is worth more than t
 | `rr_kernel_graph` | `SCH.schedule` **is** `create_schedule`, which walks existing kernels and creates none |
 | per-body `linearize` | it takes **one kernel**; given the `LINEAR` it renders `UNHANDLED(Ops.LINEAR)` |
 | `vms` widths | `Nil{}` gives every node key 1, the sort collapses, and the body is **one op** |
+| the LOWERING PASSES | `wk_commit`, `late_apply` and `add_loads` (`runtime/device.bend`'s `body_low`) -- without them a `MAX` reaches the renderer, a weak int stays weak, and there is no `LOAD` at all |
 
 **The kernel graph is right, and the loss is now pinned past it — measured, not inferred.**
 `sched-probe.bend` (a probe, gitignored) walked the 2-D gate lane node by node:
@@ -257,7 +267,32 @@ rendered: the C said `UNHANDLED(Ops.CALL)`. The runner unwraps it (`cus_body`) a
 kernel is now `circle(data0_256, data1_256, data2_256)`, 788 lines, with the distance
 field's `__builtin_sqrtf` in it and the store `*(data0_256+((Lidx0+(16*Lidx1))%256))`.
 
-**THE DEFECTS IN THE C, AND EACH ONE IS NAMED. TWO ARE FIXED, AND THE FIXES ARE MEASURED.**
+**THE SHADER RENDERS A CORRECT CIRCLE THROUGH THE PORT's OWN COMPILER.** MEASURED
+2026-11-27, and the GATE CHECKS IT (`shaders/shader-gate.py` RUNS THE RUNNER, COMPILES ITS
+C AND COMPARES ITS 256 VALUES WITH CPython's):
+
+    centre=1.0000
+    corner=0.0000
+    partial=95
+    VALUES OK
+    runner: centre=1.0000 corner=0.0000 partial=95
+    PASS -- 2079 rows agree, including the fwidth subgraph, and the formula is a circle
+
+`partial=95` IS THE ONLY NUMBER THAT SEES `fwidth` -- IT IS THE COUNT OF THE PIXELS WHOSE
+ALPHA IS STRICTLY BETWEEN 0 AND 1, AND IT IS EMPTY WHEN THE DERIVATIVE IS MISSING AND THE
+EDGE IS HARD.
+
+**THE DEFECTS THAT WERE IN THE C, AND EACH ONE IS NAMED. ALL FIVE ARE FIXED.**
+
+| what | why |
+|---|---|
+| `((1&1&1)?alu1:0.0f)` -- the `WHERE`'s CONDITION IS CONSTANT | **FIXED (2026-11-27).** The `WHERE` WAS **ITS OWN `src[2]`**: the `PAD` arm minted into a **STALE ARENA** (`rr_pad.arm` answered an ID and dropped the arena it grew), and the arena is append-only, so the `WHERE` landed at the `INVALID`'s index -- and a `WHERE` whose `src[2]` is not the `INVALID` has NO VALID (`ops.py:640`), so the valid folded to `True`. NOW: `((1&1&((alu1<0)==0)&(alu1<alu0))?alu4:0.0f)` -- upstream's gate (`indexing.py:171`). |
+| four nested range loops | **FIXED (2026-11-27).** The `END` closed SIX ranges where upstream's closes TWO (`kg0_0_end_srcs=STORE RANGE RANGE`), because the merge (`indexing.py:238-261`) minted a new range for every node with two consumers, and the comparison that decides it was INVERTED and compared POSITIONS. NOW: TWO LOOPS, AND THE REALIZE MAP HOLDS THE `STORE` AND THE DISTANCE FIELD (UPSTREAM's ANSWER). |
+| `UNHANDLED(Ops.MAX)` | **FIXED (2026-11-27).** Upstream lowers it in the **LATE** rewrite (`codegen/decomp/op.py:84`: `MAX(a, b) -> (a < b).where(b, a)`) and the port HAS that rule (`codegen/decomp/op.bend`'s rule 18) and the late stage (`runtime/device.bend`'s `late_apply`) -- **but the runner's own chain skipped the lowering passes**, so a `MAX` reached the renderer. THE RUNNER NOW USES THE PORT's OWN CHAIN (`runtime/device.bend`'s `body_kus`, WHICH IS `body_low` + THE TOPOSORT + `linearize` + `kuconv.convert`). NOW: `((alu13<alu14)?alu14:alu13)`. |
+| `weakint Lidx0` | **FIXED (2026-11-27).** `wk_commit` (upstream's `pm_commit_weak`) IS ONE OF THE LOWERING PASSES THE RUNNER NOW RUNS. NOW: `int Lidx0`. |
+| **`kernels=0` -- THE SPLIT REFUSED THE `STAGE`** | **FIXED (2026-11-27).** The distance field's realization is a `STAGE`, and upstream's `remove_bufferize` (`rangeify.py:48-102`) REMOVES IT: the `INDEX` THAT READS A `STAGE` IS REPLACED BY THE `STAGE`'s VALUE WITH THE `STAGE`'s RANGES REPLACED BY THE READER's (`replaced = {k:v for k,v in zip(buf.src[1:], idx.src[1:])}`), SO THE VALUE IS RE-COMPUTED AT THE READER's RANGES -- WHICH IS HOW UPSTREAM's SHADER KERNEL COMPUTES THE DISTANCE FIELD **THREE** TIMES (`SQRT=3` IN THE ORACLE's CENSUS) INSTEAD OF ONCE. THE PORT's `rb_0` WAS THE RULE WITH NO BODY ("the biggest wall in the file"); IT HAS ONE NOW. AND THE `PAD`'s `WHERE` READS THE **REBUILT** SRC0 (upstream's `bx.src[0]`, `indexing.py:100`), SO THE `INDEX` EXISTS FOR THE RULE TO FIRE ON. |
+| the `Invalid` RENDERED AS THE EMPTY STRING | **FIXED (2026-11-27).** It IS THE ALT OF A `WHERE` THAT CARRIES A GATE, AND UPSTREAM'S OWN GATER MAKES THE GATED LOAD's ALT A ZERO (`gater.py:9`), SO THE RENDERER NOW SPELLS IT `0`. |
+| the driver read the WRONG BUFFER | **FIXED (2026-11-27).** MEASURED against upstream's own kernel: the `CALL`'s srcs are `(SINK, PARAM slot=0, PARAM slot=1, PARAM slot=2)` AND THE `STORE`'s DST PARAM **IS CALL SRC 1** -- so the output is the FIRST buffer. AND THE TWO INPUT GRIDS ARE **DIFFERENT** (`x = g.reshape(N,1).expand(N,N)`, `y = g.reshape(1,N).expand(N,N)`, `shaders/shader-oracle.py:96-97`): x IS THE ROW AND y IS THE COLUMN. THE OLD DRIVER FILLED BOTH WITH THE SAME FUNCTION, WHICH PUT THE WHOLE CIRCLE ON THE DIAGONAL. |
 
 | what | why |
 |---|---|
