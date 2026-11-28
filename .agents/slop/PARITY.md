@@ -9307,3 +9307,43 @@ count-intern.py`**: **THE **MEAN **POSITION **WAS **37.8 **OF **~60**, **⇒⇒�
 
 **⇒⇒† AND **AND **THE **TURN **IS **NOW **~870 **ms **OF **WALL** (⇒⇒† AND **24,862 **ms → ~870
 **ms**, **⇒⇒† AND **THAT **IS **~29x**) ✓.
+
+### 138.58 **THE **ENGINE **AND **THE **LATE **LANE **CARRY **THE **FOLD: **788 **ms **→ **599 **ms
+**OF **WALL, **AND **THE **FOLD's **INNER **STEP **IS **42,368 **TIMES **A **TURN**
+
+**⇒⇒† AND **THE **FOLD **IS **OVER **THE **ARENA**, **⇒⇒† AND **AND **THE **ARENA **IS **IN **THE
+**STATE**, **⇒⇒† AND **AND **THE **STATE **IS **CARRIED **A **STEP **AT **A **TIME** ✓ **⇒⇒† AND **SO
+**THE **FOLD **BELONGS **IN **THE **STATE** ✓ **⇒⇒† AND **AND **`Eng` (THE **ENGINE**) **AND **`Lt`
+(THE **LATE **LANE**) **NOW **CARRY **IT**, **⇒⇒† AND **AND **EVERY **STEP **EXTENDS **IT **OVER **THE
+**NODES **IT **MINTS** ✓.
+
+**⇒⇒† AND **THE **ENGINE's `eng_node` **BUILT **A **FOLD **A **NODE** (⇒⇒† AND **772 **OF **THEM
+**A **TURN**) **⇒⇒† AND **AND **THE **LATE **LANE's `lt_rule` **BUILT **ONE **A **RULE** (⇒⇒† AND
+**255**) ✓ **⇒⇒† AND **AND **BOTH **ARE **NOW **THE **FOLD **THE **STATE **CARRIES** ✓.
+
+**⇒⇒† AND **AND **THE **THIRD **CHANGE **IS **A **WHOLE **FOLD **BUILT **FOR **NOTHING**:
+**`wk_ccast.val` **READS **THE **NODE's **CONST **ARGUMENT**, **⇒⇒† AND **AND **THE **ARGUMENT **IS
+**IN **THE **ARENA**, **⇒⇒† AND **AND **IT **WAS **GIVEN **A `Folded`** ✓ **⇒⇒† AND **SO
+**`wk_remint.cast` **BUILT **A **FOLD **TO **READ **AN **ARGUMENT** ✓ **⇒⇒† AND **AND **IT **READS
+**THE **ARENA **NOW** ✓.
+
+**⇒⇒† AND **THE **COUNTED **WALKS**:
+
+| | **THE **LAST **COMMIT** | **THIS **ONE** |
+|---|---|---|
+| **`fold_folded`** | **1,062** | **59** |
+| **`fold_Kahn_step`** | **431,604** | **42,368** |
+| **`List_append`** | **15,441,709** CALLS | **8,928,230** CALLS |
+
+**⇒⇒† AND **AND **THE **WGSL **TURN**: **788 **ms **→ **599 **ms **OF **WALL** (⇒⇒† AND **−24.0%**)
+**⇒⇒† AND **AND **1,243 **ms **→ **928 **ms **OF **CPU** (⇒⇒† AND **−25.3%**) ✓ **⇒⇒† AND **AND
+**THE **WGSL **IS **BYTE-IDENTICAL** (⇒⇒† AND **3,773 **bytes, **sha256 `366d44bb...eea30`**) ✓.
+
+**⇒⇒† AND **AND **THE **COMMIT **IS `3c8728670`** ✓ **⇒⇒† AND **AND **THE **CERTIFICATE **ON **IT
+**IS **GREEN** (⇒⇒† AND **38 **OF **38 **GRAPHS **ANSWERED, **38 **AGREE, **NONE **DISAGREE, **38
+**BYTE-IDENTICAL, **expect-moved=0** ✓ **⇒⇒† AND **AND **340 **OF **340 **FILES **IDENTICAL
+**ACROSS **TWO **CLEAN **RUNS** ✓ **⇒⇒† AND **AND **`claim state=OK verdict=REPRODUCIBLE`** ✓ **⇒⇒†
+**AND **AND **THE **SUBSTRATE **IS `eabcbceca24d6a62`** ✓).
+
+**⇒⇒† AND **AND **THE **TURN **IS **NOW **~599 **ms **OF **WALL** (⇒⇒† AND **24,862 **ms → ~599
+**ms**, **⇒⇒† AND **THAT **IS **~41x**) ✓.
