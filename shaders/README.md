@@ -519,6 +519,41 @@ one.
   pairs, **not** after-amounts, so `[0,1]` gives a `?` dtype and `[16,17]` gives `f32`. Both
   readings are one line apart and the fold is right in both.
 
+## The ripple: the port's own WGSL, in WebGPU
+
+`shaders/ripple.bend` is the 2-D wave equation as a **port tensor program** and
+`shaders/ripple-wgsl.bend` renders it to WGSL with the **port's own WGSL lane**
+(`tinybendygrad/renderer/wgsl.bend`), over the port's own scheduler
+(`schedule/rangify.bend`) and the port's own lowering passes (`runtime/device.bend`'s
+`body_kus`). `shaders/ripple.html` runs that WGSL in the browser's WebGPU and draws the
+field on a canvas.
+
+    bin/bend shaders/ripple-wgsl.bend > shaders/out/ripple.wgsl
+    python3 -m http.server 8731        # then open http://127.0.0.1:8731/shaders/ripple.html
+
+**THE POINT IS NOT THE WAVE, IT IS THE LANE.** The `@compute` shader the browser runs is
+the port's own output: a 16x16 loop nest over four `var<storage,read_write>` bindings, with
+the Verlet step, the damping and the drop all spelled by the port. NOTHING IN THE WGSL IS
+A COPY OF UPSTREAM's OR OF ANYBODY ELSE's.
+
+**AND EVERY PART OF IT IS A THING THE PORT ALREADY HAS.** The four neighbour reads are
+`pad` then `shrink` -- the same trick the shader's `fwidth` uses -- so the port has no
+"sample a neighbour" op and does not need one. The drop is `mask.where(1, self)` --
+`ew_where` -- so the impulse follows the mouse without a uniform in the kernel.
+
+**THE THREE THINGS THE PAGE HAD TO LEARN, AND THEY ARE ALL THE PORT's.**
+
+| what | why |
+|---|---|
+| a bool const is `true`, not `1` | upstream's WGSL renders a bool const as `true`/`false` (`wgsl.py:71`) and `1`/`0` IS NOT A BOOL IN WGSL: `(a==0)` does not compile -- "no matching overload for 'operator == (bool, abstract-int)'". MEASURED, on the ripple's gate. |
+| the kernel's BUFFERS COME OUT OF THE GRAPH IN AN ORDER NOBODY CHOSE | the store's buffer is first, then the value's -- and the value is a `WHERE` WHOSE CONDITION READS THE MASK, so the mask is named before the two state buffers. The page binds by role and says so. |
+| a buffer cannot be a writable storage buffer and a copy source in the same usage scope | "Invalid CommandBuffer is invalid due to a previous error" -- so the compute goes in one command buffer and the ping-pong copies and the display in another. |
+
+**ONE DIVERGENCE FROM THE QUESTION's WGSL, AND IT IS THE PORT's OWN SEMANTICS**: the
+question CLAMPS the neighbour (`max(coord.x - 1, 0)`) and the port ZERO-FILLS it, because
+a `pad` zero-fills (upstream's `pad` too). So the edge is a Dirichlet boundary and the
+waves reflect off it.
+
 ## Files
 
 | file | what it is |
@@ -528,3 +563,7 @@ one.
 | `shader-gate.py` | the differ over both lanes, the five verdicts, and the plant |
 | `pad-arg-form.bend` | the `pad` argument-form measurement quoted above |
 | `upstream-kernel-oracle.py` | upstream's SCHEDULED kernel for this formula -- the census the port's kernel graph has to become |
+| `ripple.bend` | the 2-D wave equation as a port tensor program -- four neighbour reads that are `pad` then `shrink` |
+| `ripple-wgsl.bend` | the driver that renders it to WGSL with the port's own WGSL lane |
+| `ripple-ku2r.bend` | the bridge from the port's kernel to the WGSL walk (`wgsl_walk.bend` walks a `List<R>`), with the bool const spelled `true`/`false` |
+| `ripple.html` | the page: the port's WGSL in WebGPU, the ping-pong, the mouse drop, and the canvas |

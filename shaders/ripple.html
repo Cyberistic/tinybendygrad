@@ -1,0 +1,201 @@
+<!doctype html>
+<!--
+  THE RIPPLE, RUNNING THE PORT's OWN WGSL.
+
+  THE WGSL IT FETCHES (`out/ripple.wgsl`) IS WRITTEN BY `bin/bend shaders/ripple-wgsl.bend`.
+
+  `shaders/out/ripple.wgsl` IS NOT A COPY OF ANYBODY'S SHADER: IT IS WHAT
+  `bin/bend shaders/ripple-wgsl.bend` PRINTS, AND THAT IS THE PORT's OWN WGSL LANE
+  (`tinybendygrad/renderer/wgsl.bend`) OVER THE PORT's OWN KERNEL
+  (`shaders/ripple.bend` -- A TENSOR PROGRAM: FOUR NEIGHBOUR READS THAT ARE `pad` THEN
+  `shrink`, THE VERLET STEP, AND THE DROP).
+
+  THE PAGE DOES TWO THINGS: IT RUNS THE PORT's `@compute` SHADER IN WebGPU (ONE
+  INVOCATION PER FRAME -- THE PORT's KERNELS ARE SCALAR LOOP NESTS, SO ONE INVOCATION RUNS
+  THE WHOLE 16x16 PROGRAM), AND IT DRAWS THE FIELD ON A CANVAS. THE DISPLAY PASS IS THE
+  ONLY HAND-WRITTEN WGSL HERE, AND IT IS NOT THE PHYSICS.
+
+  THE PING-PONG IS THE SAME ONE THE QUESTION'S SHADER DOES: `next` BECOMES `curr`, `curr`
+  BECOMES `prev`, AND THE MASK IS A 16x16 FIELD OF 0.0 AND 1.0 THE MOUSE WRITES.
+-->
+<meta charset="utf-8">
+<title>the ripple, in the port's own WGSL</title>
+<style>
+  :root { color-scheme: dark; }
+  body { background:#0b0d10; color:#e8eaed; font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;
+         margin:0; padding:28px; }
+  h1 { font-size:18px; font-weight:600; margin:0 0 6px; letter-spacing:.02em; }
+  p { margin:0 0 18px; color:#9aa0a6; max-width:58em; }
+  canvas { image-rendering:pixelated; border:1px solid #2a2f36; background:#000;
+           width:512px; height:512px; display:block; }
+  .row { display:flex; gap:34px; align-items:flex-start; flex-wrap:wrap; }
+  pre { margin:0; color:#9aa0a6; font-size:12px; line-height:1.45; }
+  .ok { color:#7ee787; }
+  .bad { color:#ff7b72; }
+</style>
+<h1>the ripple &mdash; the port's own WGSL, in WebGPU</h1>
+<p id="status">loading the port's WGSL&hellip;</p>
+<div class="row">
+  <canvas id="c" width="16" height="16"></canvas>
+  <pre id="info"></pre>
+</div>
+<script type="module">
+const N = 16, SZ = N * N, BYTES = SZ * 4;
+const status = document.getElementById('status');
+const info = document.getElementById('info');
+// THE PAGE MUST SAY WHY IT STOPPED, AND A TOP-LEVEL `await` THAT THROWS IS AN
+// UNHANDLED REJECTION -- SO THE REJECTION IS THE MESSAGE.
+window.addEventListener('unhandledrejection', (e) => {
+  status.innerHTML = '<span class="bad">' + ((e.reason && e.reason.message) || e.reason) + '</span>';
+});
+window.addEventListener('error', (e) => {
+  status.innerHTML = '<span class="bad">' + (e.message || e.error) + '</span>';
+});
+
+if (!navigator.gpu) {
+  status.innerHTML = '<span class="bad">NO WebGPU HERE</span> -- Chrome 113+ on a machine with a GPU.';
+  throw new Error('no webgpu');
+}
+const adapter = await navigator.gpu.requestAdapter();
+const device = await adapter.requestDevice();
+const errs = [];
+device.addEventListener('uncapturederror', (e) => {
+  errs.push(e.error.message);
+  status.innerHTML = '<span class="bad">' + errs.slice(0, 3).join(' | ') + '</span>';
+});
+const ctx = document.getElementById('c').getContext('webgpu');
+const format = navigator.gpu.getPreferredCanvasFormat();
+ctx.configure({ device, format, alphaMode: 'opaque' });
+
+// THE PORT's WGSL, verbatim.
+const src = await (await fetch('out/ripple.wgsl')).text();
+
+// THE FOUR STORAGE BUFFERS, IN THE PORT's BINDING ORDER -- AND THE ORDER IS NOT THE ORDER
+// THE PROGRAM DECLARES THEM IN, AND THE REASON IS WORTH KNOWING: THE KERNEL's BUFFERS COME
+// OUT OF THE GRAPH IN THE ORDER THE STORE AND THE VALUE NAME THEM, AND THE VALUE IS A
+// `WHERE` WHOSE CONDITION READS THE MASK -- SO THE MASK IS NAMED FIRST.
+//
+//   data0 = next  (the output: the compute pass writes it)
+//   data1 = mask  (the drop field the browser uploads)
+//   data2 = curr
+//   data3 = prev
+//
+// MEASURED, OFF THE PORT's OWN WGSL (`shaders/out/ripple.wgsl`): THE STORE IS `data0_256`,
+// THE MASK IS `data1_256` (THE `(0<val0)` TEST), `2*curr` IS `data2_256` AND `-prev` IS
+// `data3_256`.
+const bufs = [0, 1, 2, 3].map(() => device.createBuffer({
+  size: BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC }));
+
+const computeModule = device.createShaderModule({ code: src });
+const compute = device.createComputePipeline({ layout: 'auto', compute: { module: computeModule, entryPoint: 'test' } });
+// THE PORT's WGSL EMITS AN `INFINITY` UNIFORM AT BINDING 0 (upstream's `wgsl.py` DOES
+// TOO) AND THE RIPPLE NEVER READS IT, SO THE `auto` LAYER HAS NO BINDING 0 AND THE BIND
+// GROUP MUST NOT HAVE ONE EITHER -- "binding index 0 not present in the bind group".
+const bg = device.createBindGroup({ layout: compute.getBindGroupLayout(0), entries:
+  bufs.map((b, i) => ({ binding: i + 1, resource: { buffer: b } })) });
+
+// THE DISPLAY PASS: the only hand-written WGSL on this page. It reads the field the
+// compute pass just wrote and paints it.
+const displayModule = device.createShaderModule({ code: `
+@group(0) @binding(0) var<storage, read> field : array<f32>;
+@vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4<f32> {
+  var p = array<vec2<f32>, 3>(vec2<f32>(-1.0,-3.0), vec2<f32>(-1.0,1.0), vec2<f32>(3.0,1.0));
+  return vec4<f32>(p[i], 0.0, 1.0);
+}
+@fragment fn fs(@builtin(position) pos : vec4<f32>) -> @location(0) vec4<f32> {
+  let x = u32(pos.x);
+  let y = u32(pos.y);
+  let raw = field[y * 16u + x];
+  // h == h IS FALSE FOR A NaN, SO THE FIELD NEVER PAINTS A NaN: A NaN CANNOT BE COMPARED.
+  let h = select(0.0, raw, raw == raw);
+  let v = clamp(h * 0.9, -1.0, 1.0);
+  // A DIVERGING MAP: THE SIGN IS THE SIGN OF THE HEIGHT AND THE HUE FOLWS IT.
+  let warm = vec3<f32>(0.98, 0.62, 0.30);
+  let cool = vec3<f32>(0.28, 0.62, 1.0);
+  let base = vec3<f32>(0.06, 0.07, 0.10);
+  let c = select(cool, warm, v > 0.0);
+  return vec4<f32>(base + c * abs(v), 1.0);
+}` });
+const display = device.createRenderPipeline({
+  layout: 'auto',
+  vertex: { module: displayModule, entryPoint: 'vs' },
+  fragment: { module: displayModule, entryPoint: 'fs', targets: [{ format }] },
+  primitive: { topology: 'triangle-list' }
+});
+const displayBg = device.createBindGroup({ layout: display.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: bufs[0] } }] });
+
+// THE DROP: a field of 0.0 and 1.0 around the pointer. THE PORT's KERNEL READS IT AND
+// WRITES 1.0 WHERE IT IS SET (`mask.where(1, self)`), SO THE DROP FOLLOWS THE MOUSE
+// WITHOUT A UNIFORM IN THE KERNEL.
+const maskData = new Float32Array(SZ);
+function drop(cx, cy, r = 2.6) {
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (Math.hypot(x - cx, y - cy) < r) maskData[y * N + x] = 1.0;
+  }
+  device.queue.writeBuffer(bufs[1], 0, maskData);
+}
+function clearDrop() { maskData.fill(0); device.queue.writeBuffer(bufs[1], 0, maskData); }
+
+// A CLICK DROPS, AND THE POINTER MOVES THE DROP.
+const canvas = document.getElementById('c');
+let pointer = null;
+canvas.addEventListener('pointermove', (e) => {
+  const r = canvas.getBoundingClientRect();
+  pointer = [Math.floor((e.clientX - r.left) / r.width * N), Math.floor((e.clientY - r.top) / r.height * N)];
+});
+canvas.addEventListener('pointerleave', () => { pointer = null; });
+canvas.addEventListener('pointerdown', (e) => {
+  const r = canvas.getBoundingClientRect();
+  drop(Math.floor((e.clientX - r.left) / r.width * N), Math.floor((e.clientY - r.top) / r.height * N));
+});
+
+device.queue.writeBuffer(bufs[0], 0, new Float32Array(SZ));   // next
+device.queue.writeBuffer(bufs[1], 0, new Float32Array(SZ));   // mask
+device.queue.writeBuffer(bufs[2], 0, new Float32Array(SZ));   // curr
+device.queue.writeBuffer(bufs[3], 0, new Float32Array(SZ));   // prev
+clearDrop();
+
+let frames = 0, last = performance.now(), fps = 0;
+function frame(now) {
+  const dt = now - last; last = now;
+  if (dt > 0) fps = 0.9 * fps + 0.1 * (1000 / dt);
+  if (pointer) { clearDrop(); drop(pointer[0], pointer[1], 1.4); }
+  // A DROP EVERY SO OFTEN, so the field is NEVER DEAD: THE DAMPING IS 0.995 AND A SINGLE
+  // RIPPLE IS GONE IN A SECOND OR TWO.
+  if (frames % 150 === 0) {
+    clearDrop();
+    drop(3 + (frames / 150) % 10, 8 + Math.round(2 * Math.sin(frames / 150)));
+  }
+
+  // TWO SUBMITS, AND THE REASON IS A USAGE SCOPE: THE COMPUTE PASS USES THE FOUR
+  // BUFFERS AS WRITABLE STORAGE, AND A BUFFER MAY NOT BE A WRITABLE STORAGE BUFFER AND A
+  // COPY SOURCE IN THE SAME SCOPE -- "Invalid CommandBuffer is invalid due to a previous
+  // error". SO THE COMPUTE GOES IN ITS OWN COMMAND BUFFER AND THE PING-PONG COPIES AND THE
+  // DISPLAY GO IN ANOTHER.
+  device.pushErrorScope('validation');
+  const enc = device.createCommandEncoder();
+  const cp = enc.beginComputePass();
+  cp.setPipeline(compute); cp.setBindGroup(0, bg); cp.dispatchWorkgroups(1); cp.end();
+  device.queue.submit([enc.finish()]);
+  device.popErrorScope().then((e) => { if (e) { errs.push('validation: ' + e.message); status.innerHTML = '<span class="bad">' + errs.slice(0, 2).join(' | ') + '</span>'; } });
+
+  const enc2 = device.createCommandEncoder();
+  // THE PING-PONG: the old curr becomes the new prev, and the field just written
+  // becomes the new curr.
+  enc2.copyBufferToBuffer(bufs[2], 0, bufs[3], 0, BYTES);
+  enc2.copyBufferToBuffer(bufs[0], 0, bufs[2], 0, BYTES);
+  const rp = enc2.beginRenderPass({ colorAttachments: [{
+    view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store',
+    clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
+  rp.setPipeline(display); rp.setBindGroup(0, displayBg); rp.draw(3); rp.end();
+  device.queue.submit([enc2.finish()]);
+  frames++;
+  if (frames % 30 === 0) {
+    info.innerHTML = `frames ${frames}\nfps ${fps.toFixed(0)}\n\n` +
+      `<span class="ok">the port's WGSL</span>:\n${src.split('\n').slice(8, 12).join('\n')}\n`;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+status.innerHTML = '<span class="ok">running the port\'s WGSL in WebGPU</span> &mdash; click or move the pointer to drop.';
+</script>
