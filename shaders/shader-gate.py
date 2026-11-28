@@ -88,18 +88,30 @@ def main() -> int:
 
   env = dict(os.environ)
   target = HERE / "shader-rows.bend"
+  # THE FILE NAMES ARE PLAIN NAMES AND NOT DOT-FILES: BEND's IMPORT PATHS ARE PLAIN NAMES
+  # ("each starts with a letter or _, then letters, digits, _ and -"), SO A DOT-FILE CANNOT
+  # BE IMPORTED.
+  planted = HERE / "plant.bend"
+  planted_rows = HERE / "plantrows.bend"
   if args.plant:
-    # A PORT-SIDE PLANT. The copy sits in this folder so its relative imports still resolve,
-    # and `SH_R` is the one line the plant rewrites -- a mutation of a parameter, not of the
+    # A PORT-SIDE PLANT, AND IT PLANTS **TWO** FILES: `SH_R` LIVES IN `shader.bend` AND
+    # `shader-rows.bend` IMPORTS IT, SO THE PLANTED COPY OF THE ROWS FILE MUST IMPORT THE
+    # PLANTED COPY OF THE FORMULA. (THE OLD PLANT REWROTE THE ROWS FILE AND ASSERTED ON AN
+    # ANCHOR THAT IS NOT IN IT -- SO `--plant` DIED ON THE ASSERT AND NEVER PLANTED ANYTHING.)
+    # `SH_R` is the one line the plant rewrites -- a mutation of a parameter, not of the
     # formula, so the graph must move in exactly one CONST and nowhere else.
-    src = target.read_text()
+    src = (HERE / "shader.bend").read_text()
     assert "def SH_R() -> F32: 0.5" in src, "the plant's anchor moved; it rewrites SH_R"
-    target = HERE / ".plant.bend"
-    target.write_text(src.replace("def SH_R() -> F32: 0.5", "def SH_R() -> F32: 0.4"))
+    planted.write_text(src.replace("def SH_R() -> F32: 0.5", "def SH_R() -> F32: 0.4"))
+    rows = target.read_text()
+    assert "import ./shader.bend as SH" in rows, "the plant's import anchor moved; it imports SH"
+    target = planted_rows
+    planted_rows.write_text(rows.replace("import ./shader.bend as SH", "import ./plant.bend as SH"))
   bend, berr = lane([str(BEND), str(target)], env)
   py, perr = lane([str(PY), str(HERE / "shader-oracle.py")], env)
   if args.plant:
     target.unlink()
+    planted.unlink()
   print(f"bend={len(bend)} rows  cpython={len(py)} rows")
 
   for name, rows, err in (("bend", bend, berr), ("cpython", py, perr)):
