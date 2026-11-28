@@ -484,8 +484,19 @@ def dedup_str.put(seen: Bool, h: String, r: List<&2, String>) -> List<&2, String
     case True{}: r
     case False{}: h <> r
 
+# THE SCAN STOPS AT THE MATCH (⇒⇒† AND **AND **`List.contains` **BUILDS **A **CLOSURE **A
+# **CALL** ✓, **⇒⇒† AND **AND **THE **OLD **FORM **SCANNED **THE **WHOLE **LIST** ✓), **⇒⇒† AND
+# **AND **THE **LIST **IS **THE **FIRST **ARGUMENT **AND **IT **SHRINKS** ✓.
+def dedup_str.mem(xs: List<&2, String>, hit: Bool, +x: String) -> Bool:
+  match xs:
+    case Nil{}: hit
+    case h <> t:
+      match hit:
+        case True{}: True{}
+        case False{}: dedup_str.mem(t, String.eq(h, x), x)
+
 def dedup_str.go(+x: String, +r: List<&2, String>) -> List<&2, String>:
-  dedup_str.put(List.contains(String, String.eq, r, x), x, r)
+  dedup_str.put(dedup_str.mem(r, False{}, x), x, r)
 
 def dedup_str(xs: List<&2, String>) -> List<&2, String>:
   match xs:
