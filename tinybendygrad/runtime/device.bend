@@ -548,16 +548,32 @@ def vms_ends(+ar: O.Arena, +lst: List<&2, U32>) -> List<&2, U32>:
 # NOT GROW WHILE THE VMS IS COMPUTED (EVERY WALK HERE IS A READER). MEASURED, `Arena.budget` IS A
 # FOLD OVER EVERY NODE OF THE ARENA AND OVER EVERY SRC OF EVERY NODE, SO COMPUTING IT PER WALK
 # WAS AS EXPENSIVE AS THE WALK ITSELF.
-def vms_reach.go(+ar: O.Arena, +es: List<&2, U32>, +u: U32, +fuel: Nat,
+# THE SLICES ARE A FUNCTION OF THE NODE (⇒⇒† AND **AND **THE **TOPOSORT **IS **THE **SLICE**
+# ✓), **⇒⇒† AND **AND **AND **THEY **ARE **THE **SAME **FOR **EVERY **CANDIDATE **AND **FOR
+# **EVERY **END** ✓, **⇒⇒† AND **AND **SO **THEY **ARE **COMPUTED **ONCE** ✓. MEASURED, THE
+# TOPOSORT RAN 3,023 TIMES A TURN, AND THIS IS WHERE THE 3,023 CAME FROM.
+def vms_slices.go(+ar: O.Arena, +es: List<&2, U32>, +fuel: Nat,
+                  +acc: List<&2, List<&2, U32>>) -> List<&2, List<&2, U32>>:
+  match es:
+    case Nil{}: List.reverse(&2, List<&2, U32>, acc)
+    case e <> t: vms_slices.go(ar, t, fuel, O.UOp.toposort(fuel, ar, e) <> acc)
+
+def vms_slices(+ar: O.Arena, +es: List<&2, U32>, +fuel: Nat) -> List<&2, List<&2, U32>>:
+  vms_slices.go(ar, es, fuel, Nil{})
+
+def vms_reach.go(+es: List<&2, U32>, +ss: List<&2, List<&2, U32>>, +u: U32,
                  +acc: List<&2, U32>) -> List<&2, U32>:
   match es:
     case Nil{}: acc
-    case e <> t: vms_reach.go(ar, t, u, fuel, Bool.pick(List<&2, U32>,
-                   F.mem_u32(O.UOp.toposort(fuel, ar, e), u),
-                   List.append(&2, U32, acc, [e]), acc))
+    case e <> t:
+      match ss:
+        case Nil{}: acc
+        case s <> st:
+          vms_reach.go(t, st, u, Bool.pick(List<&2, U32>, F.mem_u32(s, u),
+                         List.append(&2, U32, acc, [e]), acc))
 
 def vms_reach(+ar: O.Arena, +es: List<&2, U32>, +u: U32, +fuel: Nat) -> List<&2, U32>:
-  vms_reach.go(ar, es, u, fuel, Nil{})
+  vms_reach.go(es, vms_slices(ar, es, fuel), u, Nil{})
 
 def vms_cons.go(+ar: O.Arena, +ns: List<&2, U32>, +u: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match ns:
@@ -613,54 +629,66 @@ def vms_nd.go(+ar: O.Arena, +ns: List<&2, U32>, +acc: U32) -> U32:
     case n <> t: vms_nd.go(ar, t, Bool.pick(U32, O.eq_op(O.Arena.op(ar, n), O.OpsEND{}),
                                           U32.add(acc, 1), acc))
 
-def vms_nd(+ar: O.Arena, +e: U32, +fuel: Nat) -> U32:
-  vms_nd.go(ar, O.UOp.toposort(fuel, ar, e), 0)
+def vms_nd(+ar: O.Arena, +ns: List<&2, U32>) -> U32:
+  vms_nd.go(ar, ns, 0)
+
+def vms_dep.slices(+es: List<&2, U32>, +ss: List<&2, List<&2, U32>>, +u: U32) -> U32:
+  U32.from_nat(List.length(&2, U32, vms_reach.go(es, ss, u, Nil{})))
 
 def vms_dep(+ar: O.Arena, +es: List<&2, U32>, +u: U32, +fuel: Nat) -> U32:
-  U32.from_nat(List.length(&2, U32, vms_reach(ar, es, u, fuel)))
+  vms_dep.slices(es, vms_slices(ar, es, fuel), u)
 
 def vms_min(+a: U32, +b: U32) -> U32: Bool.pick(U32, U32.is_lt(a, b), a, b)
 
-def vms_dmin.go(+ar: O.Arena, +es: List<&2, U32>, +cs: List<&2, U32>, +fuel: Nat,
-                acc: U32) -> U32:
+def vms_dmin.go(+ar: O.Arena, +es: List<&2, U32>, +ss: List<&2, List<&2, U32>>,
+                +cs: List<&2, U32>, +fuel: Nat, acc: U32) -> U32:
   match cs:
     case Nil{}: acc
-    case c <> t: vms_dmin.go(ar, es, t, fuel, vms_min(acc, vms_dep(ar, es, c, fuel)))
+    case c <> t: vms_dmin.go(ar, es, ss, t, fuel, vms_min(acc, vms_dep.slices(es, ss, c)))
 
-def vms_dmin(+ar: O.Arena, +es: List<&2, U32>, +cs: List<&2, U32>, +d: U32, +fuel: Nat) -> U32:
-  vms_dmin.go(ar, es, cs, fuel, d)
+def vms_dmin(+ar: O.Arena, +es: List<&2, U32>, +ss: List<&2, List<&2, U32>>,
+             +cs: List<&2, U32>, +d: U32, +fuel: Nat) -> U32:
+  vms_dmin.go(ar, es, ss, cs, fuel, d)
 
-def vms_tail.go(+ar: O.Arena, +es: List<&2, U32>, +dm: U32, +nmax: U32, +fuel: Nat,
-                +acc: List<&2, U32>) -> List<&2, U32>:
+def vms_tail.go(+ar: O.Arena, +es: List<&2, U32>, +ss: List<&2, List<&2, U32>>,
+                +dm: U32, +nmax: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match es:
     case Nil{}: acc
-    case e <> t: vms_tail.go(ar, t, dm, nmax, fuel, Bool.pick(List<&2, U32>,
-        Bool.not(U32.is_le(vms_nd(ar, e, fuel), U32.sub(nmax, dm))),
-        List.append(&2, U32, acc, [e]), acc))
+    case e <> t:
+      match ss:
+        case Nil{}: acc
+        case s <> st:
+          vms_tail.go(ar, t, st, dm, nmax, Bool.pick(List<&2, U32>,
+            Bool.not(U32.is_le(vms_nd(ar, s), U32.sub(nmax, dm))),
+            List.append(&2, U32, acc, [e]), acc))
 
-def vms_val(+ar: O.Arena, +es: List<&2, U32>, +ns: List<&2, U32>, +u: U32, +fuel: Nat) -> List<&2, U32>:
+def vms_val(+ar: O.Arena, +es: List<&2, U32>, +ss: List<&2, List<&2, U32>>,
+            +ns: List<&2, U32>, +u: U32, +fuel: Nat) -> List<&2, U32>:
   +cs = vms_cons(ar, ns, u)
-  +dm = vms_dmin(ar, es, cs, vms_dep(ar, es, u, fuel), fuel)
-  vms_u(ar, vms_tail.go(ar, es, dm, U32.from_nat(List.length(&2, U32, es)), fuel, Nil{}))
+  +dm = vms_dmin(ar, es, ss, cs, vms_dep.slices(es, ss, u), fuel)
+  vms_u(ar, vms_tail.go(ar, es, ss, dm, U32.from_nat(List.length(&2, U32, es)), Nil{}))
 
-def vms_rg(+ar: O.Arena, +es: List<&2, U32>, +u: U32, +fuel: Nat) -> List<&2, U32>:
-  F.set_union(vms_enc.go(ar, vms_reach(ar, es, u, fuel), u, Nil{}), [u])
+def vms_rg(+ar: O.Arena, +es: List<&2, U32>, +ss: List<&2, List<&2, U32>>,
+           +u: U32) -> List<&2, U32>:
+  F.set_union(vms_enc.go(ar, vms_reach.go(es, ss, u, Nil{}), u, Nil{}), [u])
 
-def vms_one2(isrg: Bool, +ar: O.Arena, +es: List<&2, U32>, +ns: List<&2, U32>, +u: U32,
-             +fuel: Nat) -> List<&2, U32>:
-  +rs = Bool.pick(List<&2, U32>, isrg, vms_rg(ar, es, u, fuel), vms_val(ar, es, ns, u, fuel))
+def vms_one2(isrg: Bool, +ar: O.Arena, +es: List<&2, U32>, +ss: List<&2, List<&2, U32>>,
+             +ns: List<&2, U32>, +u: U32, +fuel: Nat) -> List<&2, U32>:
+  +rs = Bool.pick(List<&2, U32>, isrg, vms_rg(ar, es, ss, u), vms_val(ar, es, ss, ns, u, fuel))
   List.concat(&2, U32, [[U32.from_nat(List.length(&2, U32, rs))], vms_row.go(ar, rs, Nil{})])
 
-def vms.go(+ar: O.Arena, +es: List<&2, U32>, +ns: List<&2, U32>, +lst: List<&2, U32>,
-           +fuel: Nat, +acc: List<&2, U32>) -> List<&2, U32>:
+def vms.go(+ar: O.Arena, +es: List<&2, U32>, +ss: List<&2, List<&2, U32>>,
+           +ns: List<&2, U32>, +lst: List<&2, U32>, +fuel: Nat,
+           +acc: List<&2, U32>) -> List<&2, U32>:
   match lst:
     case Nil{}: acc
     case u <> t:
-      vms.go(ar, es, ns, t, fuel, List.append(&2, U32, acc,
-        vms_one2(O.eq_op(O.Arena.op(ar, u), O.OpsRANGE{}), ar, es, ns, u, fuel)))
+      vms.go(ar, es, ss, ns, t, fuel, List.append(&2, U32, acc,
+        vms_one2(O.eq_op(O.Arena.op(ar, u), O.OpsRANGE{}), ar, es, ss, ns, u, fuel)))
 
 def vms(+ar: O.Arena, +lst: List<&2, U32>) -> List<&2, U32>:
-  vms.go(ar, vms_ends(ar, lst), lst, lst, O.Arena.budget(ar), Nil{})
+  +es = vms_ends(ar, lst)
+  vms.go(ar, es, vms_slices(ar, es, O.Arena.budget(ar)), lst, lst, O.Arena.budget(ar), Nil{})
 
 def body_kus(+ar: O.Arena, +k: U32) -> (O.Arena & List<&2, C.KU>):
   +l = body_low(ar, SCH.sc_src0(ar, k))
