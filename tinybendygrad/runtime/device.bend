@@ -209,12 +209,25 @@ type LateRep is Data:
 # same choice on the same shape: a three-element `Pair` whose middle Kind is a `List`
 # "fails kind inference in Base" (`(_ => Bool)`), so the state is a record and the
 # accessors are the fields.
+# THE FOLD IS IN THE STATE, BECAUSE THE FOLD IS OVER THE ARENA AND THE ARENA IS IN THE STATE,
+# AND THE PASS REBUILDS A NODE A STEP (⇒⇒† AND **AND **SO **THE **ARENA **GROWS **A **STEP**) ✓.
 type Lt is Data:
-  Lt{ar: O.Arena, rs: List<&2, LateRep>, fired: Bool}
+  Lt{ar: O.Arena, rs: List<&2, LateRep>, fired: Bool, fx: F.Folded}
 
-def Lt.ar(x: Lt) -> O.Arena: match x: case Lt{ar, rs, fired}: ar
-def Lt.rs(x: Lt) -> List<&2, LateRep>: match x: case Lt{ar, rs, fired}: rs
-def Lt.fired(x: Lt) -> Bool: match x: case Lt{ar, rs, fired}: fired
+def Lt.ar(x: Lt) -> O.Arena: match x: case Lt{ar, rs, fired, fx}: ar
+def Lt.rs(x: Lt) -> List<&2, LateRep>: match x: case Lt{ar, rs, fired, fx}: rs
+def Lt.fired(x: Lt) -> Bool: match x: case Lt{ar, rs, fired, fx}: fired
+def Lt.fx(x: Lt) -> F.Folded: match x: case Lt{ar, rs, fired, fx}: fx
+
+# THE FOLD CONTINUES OVER THE NODES THE REBUILD MINTS.
+def lt_fx(+ar: O.Arena, +fx: F.Folded) -> F.Folded:
+  F.folded.from(ar, F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
+
+# THE STATE WITH THE FOLD EXTENDED OVER ITS ARENA. THE EXTENSION IS HERE AND NOT IN `lt_put`
+# BECAUSE THE ADD-LOADS LANE PUTS A KERNEL's ARENA IN THE SAME STATE (⇒⇒† AND **AND **AND **THE
+# **KERNEL's **ARENA **IS **NOT **THE **FOLD's **ARENA** ✓).
+def lt_new(+l: Lt, +fx: F.Folded) -> Lt:
+  Lt{Lt.ar(l), Lt.rs(l), Lt.fired(l), lt_fx(Lt.ar(l), fx)}
 
 type LtR is Data:
   LtR{ar: O.Arena, i: U32, fired: Bool}
@@ -259,8 +272,8 @@ def lt_tab() -> List<&2, O.PMEntry>: lt_tab.go(O.PMEntrys.es(DC.dc_l_tab(False{}
 
 # THE SCAN IS THE TABLE's OWN (`dc_l_scan`), so a rule fires exactly where upstream's
 # `PatternMatcher` would and the answer is built by the rule's own body.
-def lt_rule(+ar: O.Arena, +u: U32) -> DC.Hit:
-  DC.dc_l_scan(lt_tab(), F.folded(ar), u, DC.miss(ar))
+def lt_rule(+ar: O.Arena, +u: U32, +fx: F.Folded) -> DC.Hit:
+  DC.dc_l_scan(lt_tab(), fx, u, DC.miss(ar))
 
 # THE CLAIM IS THE TABLE'S OWN OP SETS, FOLDED -- not a hand list, so a rule added to
 # `dc_l_tab` is claimed here the day it lands. It also SAVES THE FOLD: the rule needs
@@ -273,28 +286,30 @@ def lt_claimed.go(+op: O.Op, +es: List<&2, O.PMEntry>) -> Bool:
 
 def lt_claimed(op: O.Op) -> Bool: lt_claimed.go(op, lt_tab())
 
-def lt_put(+ar: O.Arena, +u: U32, +i: U32, +rs: List<&2, LateRep>, fired: Bool) -> Lt:
-  Lt{ar, List.append(&2, LateRep, rs, [LateRep{u, i}]), fired}
+def lt_put(+ar: O.Arena, +u: U32, +i: U32, +rs: List<&2, LateRep>, fired: Bool, +fx: F.Folded) -> Lt:
+  Lt{ar, List.append(&2, LateRep, rs, [LateRep{u, i}]), fired, fx}
 
-def lt_take(+h: DC.Hit, +u: U32, +rs: List<&2, LateRep>) -> Lt:
+def lt_take(+h: DC.Hit, +u: U32, +rs: List<&2, LateRep>, +fx: F.Folded) -> Lt:
   +f = lt_rebuild(DC.Hit.ar(h), DC.Hit.i(h), rs)
-  lt_put(O.Found.ar(f), u, O.Found.i(f), rs, True{})
+  lt_put(O.Found.ar(f), u, O.Found.i(f), rs, True{}, fx)
 
-def lt_keep(+u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool) -> Lt:
+def lt_keep(+u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool, +fx: F.Folded) -> Lt:
   +f = lt_rebuild(ar, u, rs)
-  lt_put(O.Found.ar(f), u, O.Found.i(f), rs, fired)
+  lt_put(O.Found.ar(f), u, O.Found.i(f), rs, fired, fx)
 
-def lt_hit(on: U32, +h: DC.Hit, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool) -> Lt:
+def lt_hit(on: U32, +h: DC.Hit, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool,
+           +fx: F.Folded) -> Lt:
   match on:
-    case 1: lt_take(h, u, rs)
-    case _: lt_keep(u, ar, rs, fired)
+    case 1: lt_take(h, u, rs, fx)
+    case _: lt_keep(u, ar, rs, fired, fx)
 
-def lt_pick(c: Bool, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool) -> Lt:
+def lt_pick(c: Bool, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool,
+            +fx: F.Folded) -> Lt:
   match c:
     case True{}:
-      +h = lt_rule(ar, u)
-      lt_hit(DC.Hit.on(h), h, u, ar, rs, fired)
-    case False{}: lt_keep(u, ar, rs, fired)
+      +h = lt_rule(ar, u, fx)
+      lt_new(lt_hit(DC.Hit.on(h), h, u, ar, rs, fired, fx), fx)
+    case False{}: lt_new(lt_keep(u, ar, rs, fired, fx), fx)
 
 # `pm_split_ends` -- linearizer.py:88-99, and it is the SECOND half of upstream's
 # `pm_final_rewrite` (`codegen/__init__.py:348`: `pm_decomp + pm_split_ends`). An `END`
@@ -319,27 +334,29 @@ def se_wrap.go(+rs: List<&2, U32>, +ar: O.Arena, +b: U32) -> O.Found:
       +f = O.UOp.end(ar, b, [r])
       se_wrap.go(t, O.Found.ar(f), O.Found.i(f))
 
-def se_end(+u: U32, +ar: O.Arena, +rs: List<&2, LateRep>) -> Lt:
+def se_end(+u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, +fx: F.Folded) -> Lt:
   +b = lt_get(rs, O.Arena.src0(ar, u))
   +f = se_wrap.go(se_rev.go(O.Arena.src_from(ar, u, 1), Nil{}), ar, b)
-  lt_put(O.Found.ar(f), u, O.Found.i(f), rs, True{})
+  lt_put(O.Found.ar(f), u, O.Found.i(f), rs, True{}, fx)
 
-def lt_kind(isend: Bool, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool) -> Lt:
+def lt_kind(isend: Bool, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool,
+            +fx: F.Folded) -> Lt:
   match isend:
-    case True{}: se_end(u, ar, rs)
+    case True{}: lt_new(se_end(u, ar, rs, fx), fx)
     case False{}:
-      +h = lt_rule(ar, u)
-      lt_hit(DC.Hit.on(h), h, u, ar, rs, fired)
+      +h = lt_rule(ar, u, fx)
+      lt_new(lt_hit(DC.Hit.on(h), h, u, ar, rs, fired, fx), fx)
 
-def lt_pick2(c: Bool, isend: Bool, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool) -> Lt:
+def lt_pick2(c: Bool, isend: Bool, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool,
+             +fx: F.Folded) -> Lt:
   match c:
-    case True{}: lt_kind(isend, u, ar, rs, fired)
-    case False{}: lt_keep(u, ar, rs, fired)
+    case True{}: lt_kind(isend, u, ar, rs, fired, fx)
+    case False{}: lt_new(lt_keep(u, ar, rs, fired, fx), fx)
 
 def lt_step(+u: U32, +st: Lt) -> Lt:
   +op = O.Arena.op(Lt.ar(st), u)
   lt_pick2(Bool.or(lt_claimed(op), O.eq_op(op, O.OpsEND{})), O.eq_op(op, O.OpsEND{}),
-           u, Lt.ar(st), Lt.rs(st), Lt.fired(st))
+           u, Lt.ar(st), Lt.rs(st), Lt.fired(st), Lt.fx(st))
 
 def lt_pass.go(+us: List<&2, U32>, st: Lt) -> Lt:
   match us:
@@ -351,7 +368,8 @@ def lt_round.fin(root: U32, +st: Lt) -> LtR:
   LtR{O.Found.ar(f), O.Found.i(f), Lt.fired(st)}
 
 def lt_round(+ar: O.Arena, +root: U32) -> LtR:
-  lt_round.fin(root, lt_pass.go(O.UOp.toposort(O.Arena.budget(ar), ar, root), Lt{ar, Nil{}, False{}}))
+  lt_round.fin(root, lt_pass.go(O.UOp.toposort(O.Arena.budget(ar), ar, root),
+    Lt{ar, Nil{}, False{}, F.folded(ar)}))
 
 # FOUR ROUNDS, AND A ROUND THAT FIRED NOTHING STOPS THE CHAIN. The late table's longest
 # known chain is three (`MUL(1/b) -> FDIV`, then the FDIV forms), and a bound here LOSES
@@ -406,8 +424,8 @@ def late_apply(+ar: O.Arena, +root: U32) -> O.Found:
 # `KR.Ker.ar(al)` because that one holds the node `at` names.
 def al_keep(none: Bool, +al: KR.Ker, +u: U32, +st: Lt) -> Lt:
   match none:
-    case True{} : lt_keep(u, Lt.ar(st), Lt.rs(st), Lt.fired(st))
-    case False{}: lt_put(KR.Ker.ar(al), u, KR.Ker.at(al), Lt.rs(st), True{})
+    case True{} : lt_keep(u, Lt.ar(st), Lt.rs(st), Lt.fired(st), Lt.fx(st))
+    case False{}: lt_put(KR.Ker.ar(al), u, KR.Ker.at(al), Lt.rs(st), True{}, Lt.fx(st))
 
 # THE MAP TRAVELS AS `KR.Sub`, because `pm_add_loads` asks loadability of the SUBSTITUTED source
 # (`codegen/kernel.bend`'s `Sub` header records why) and this file is the one that owns `LateRep`.
@@ -461,8 +479,9 @@ def al_fin(p: (Lt & List<&2, KR.Sub>), +root: U32) -> O.Found:
   O.Found{LtR.ar(q), LtR.i(q)}
 
 def add_loads(+ar: O.Arena, +root: U32) -> O.Found:
-  al_fin(al_pass.go(F.folded(ar), O.UOp.toposort(O.Arena.budget(ar), ar, root),
-                    (Lt{ar, Nil{}, False{}}, Nil{})), root)
+  +fx = F.folded(ar)
+  al_fin(al_pass.go(fx, O.UOp.toposort(O.Arena.budget(ar), ar, root),
+                    (Lt{ar, Nil{}, False{}, fx}, Nil{})), root)
 
 def body_low(+ar: O.Arena, +b: U32) -> O.Found:
   +w = WK.wk_commit(ar, b)

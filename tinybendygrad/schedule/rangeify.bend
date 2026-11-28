@@ -2752,20 +2752,25 @@ def eng_stages() -> List<&2, Stg>:
    Stg{0, [7]}]           # 7  pm_no_views -- :360
 
 # THE ENGINE STATE: the arena as it stands, and the map.
+# THE FOLD IS IN THE STATE, BECAUSE THE FOLD IS OVER THE ARENA AND THE ARENA IS IN THE STATE.
 type Eng is Data:
-  Eng{ar: O.Arena, rep: List<&2, Rep>}
+  Eng{ar: O.Arena, rep: List<&2, Rep>, fx: F.Folded}
 
 def Eng.ar(+e: Eng) -> O.Arena:
   match e:
-    case Eng{ar, rep}: ar
+    case Eng{ar, rep, fx}: ar
 
 def Eng.rep(+e: Eng) -> List<&2, Rep>:
   match e:
-    case Eng{ar, rep}: rep
+    case Eng{ar, rep, fx}: rep
+
+def Eng.fx(+e: Eng) -> F.Folded:
+  match e:
+    case Eng{ar, rep, fx}: fx
 
 # A FRESH MAP over the same arena. The map is PER STAGE, so the next stage
 # starts with an empty one.
-def eng_fresh(+e: Eng) -> Eng: Eng{Eng.ar(e), Nil{}}
+def eng_fresh(+e: Eng) -> Eng: Eng{Eng.ar(e), Nil{}, Eng.fx(e)}
 
 # THE FUEL. The bound on the fixed-point loop. The arena's node count is the
 # bound, because a node's srcs are all BELOW it (ops.bend:1327 symbol=Arena.nodes) so no chain
@@ -2860,22 +2865,27 @@ def eng_ans.of(none: Bool, +ix: U32, prev: U32) -> U32:
 def eng_ans(+ix: U32, prev: U32) -> U32: eng_ans.of(U32.is_eq(ix, 0), ix, prev)
 
 # THE MAP ENTRY.
-def eng_put(+e: Eng, +n: U32, +h: M.Hop) -> Eng:
+def eng_put(+e: Eng, +n: U32, +h: M.Hop, +fx: F.Folded) -> Eng:
   +ix = eng_hop_ix(h)
   +prev = rep_get(Eng.rep(e), n)
-  Eng{eng_hop_ar(h), rep_put(Eng.rep(e), n, eng_ans(ix, prev))}
+  Eng{eng_hop_ar(h), rep_put(Eng.rep(e), n, eng_ans(ix, prev)), fx}
 
 # THE NODE. The children are final, so this node is REBUILT with their CURRENT
 # indices (ops.py:1808) and the table is applied to the rebuild.
+# THE FOLD CONTINUES: THE STATE CARRIES IT, AND THE NODE EXTENDS IT OVER THE ONE NODE IT
+# MINTS (⇒⇒† AND **AND **THE **FIXPOINT **EXTENDS **IT **OVER **WHAT **IT **MINTED** ✓).
 def eng_node(st: Stg, +e: Eng, +n: U32) -> Eng:
   +ar = Eng.ar(e)
   +rep = Eng.rep(e)
+  +fx = Eng.fx(e)
   +cur = rep_get(rep, n)
   +srcs = eng_srcs.go(rep, O.Arena.srcs(ar, cur), Nil{})
   +f = O.UOp.new(ar, O.Arena.op(ar, cur), srcs, O.Arena.arg(ar, cur), O.Arena.tag(ar, cur))
-  +e1 = eng_put(e, n, M.Hop{O.Found.ar(f), O.Found.i(f)})
-  +h = eng_fix(st, F.folded(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f))
-  eng_put(e1, n, h)
+  +fx1 = F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
+  +e1 = eng_put(e, n, M.Hop{O.Found.ar(f), O.Found.i(f)}, fx1)
+  +h = eng_fix(st, fx1, O.Found.ar(f), O.Found.i(f))
+  +fx2 = F.folded.from(eng_hop_ar(h), F.Folded.t(fx1), O.Arena.next(F.Folded.ar(fx1)))
+  eng_put(e1, n, h, fx2)
 
 # THE SWEEP. The arena in INDEX ORDER, which is a TOPOLOGICAL order
 # (ops.bend:1327 symbol=Arena.nodes), so every node's children are already final when it is
@@ -2907,7 +2917,8 @@ def eng_range.go(ns: List<&2, Nat>, acc: List<&2, U32>) -> List<&2, U32>:
 # `CALL(INDEX(CONST), RESHAPE)` into `CALL(CONST, RESHAPE)` where CPython keeps `INDEX` and 10
 # of 16 engine rows disagreed. `toposort_nocalls` is the same walk the rest of this port uses.
 def eng_run(st: Stg, +ar: O.Arena, root: U32) -> Eng:
-  eng_sweep(O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, root), st, eng_fresh(Eng{ar, Nil{}}))
+  eng_sweep(O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, root), st,
+    eng_fresh(Eng{ar, Nil{}, F.folded(ar)}))
 
 # THE COUNT of the nodes a stage MOVED.
 def eng_changed.one(same: Bool, acc: U32) -> U32:
@@ -3136,11 +3147,11 @@ def eng_run_stages(+stages: List<&2, Stg>, +e: Eng, +root: U32) -> O.Found:
 # `rangify.bend`, which owns `run_rangeify`. - and that is upstream's shape
 # functionally: `get_kernel_graph` is `run_rangeify` and then the six stages.
 def eng_after_rangeify(+ar: O.Arena, +root: U32) -> O.Found:
-  eng_run_stages(eng_stages(), eng_fresh(Eng{ar, Nil{}}), root)
+  eng_run_stages(eng_stages(), eng_fresh(Eng{ar, Nil{}, F.folded(ar)}), root)
 
 # THE ROWS FOR ONE FIXTURE.
 def eng_fixture_rows(+g: G, +tag: String, +root: Nat) -> List<&2, String>:
-  eng_drive(eng_stages(), eng_fresh(Eng{F.Folded.ar(G.fx(g)), Nil{}}), G.n(g, root), 0, tag,
+  eng_drive(eng_stages(), eng_fresh(Eng{F.Folded.ar(G.fx(g)), Nil{}, G.fx(g)}), G.n(g, root), 0, tag,
             ["eng_" ++ tag ++ "_in=" ++ eng_dump(F.Folded.ar(G.fx(g)), G.n(g, root))])
 
 def eng_stage_n() -> U32: U32.from_nat(List.length(&2, Stg, eng_stages()))

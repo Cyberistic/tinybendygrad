@@ -413,12 +413,12 @@ def cconst_val(arg: O.Arg) -> Maybe<&1, O.Const>:
     case O.APy{v}: Some{v}
     case _: None{}
 
-def wk_ccast.val(+fx: F.Folded, +self: U32) -> O.Const:
-  wk_const_of(cconst_val(O.Arena.arg(F.Folded.ar(fx), self)))
+def wk_ccast.val(+ar: O.Arena, +self: U32) -> O.Const:
+  wk_const_of(cconst_val(O.Arena.arg(ar, self)))
 
 def wk_ccast.of(isconst: Bool, +fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
   match isconst:
-    case True{}: wk_const_at(fx, dt, wk_dt_const(dt, wk_ccast.val(fx, self)))
+    case True{}: wk_const_at(fx, dt, wk_dt_const(dt, wk_ccast.val(F.Folded.ar(fx), self)))
     case False{}: wk_cast_at(fx, self, dt)
 
 def wk_ccast(+fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
@@ -444,7 +444,7 @@ def wk_remint.mkconst(bare: Bool, +dt: S.Dt, +made: O.Found) -> O.Found:
 
 # `UOp.const(val, dt)` -- ops.py:629-635. `wk_bare_const` is the same value truncation and
 def wk_remint.cast(+ar: O.Arena, u: U32, +dt: S.Dt) -> O.Found:
-  v = wk_const_of(wk_dt_const(dt, wk_ccast.val(F.folded(ar), u)))
+  v = wk_const_of(wk_dt_const(dt, wk_ccast.val(ar, u)))
   wk_remint.mkconst(wk_remint.folds(dt), dt, O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{}))
 
 # `u.src[0]`'s op and that is a DIFFERENT question: merging the two into one predicate is
@@ -496,7 +496,7 @@ def derived_dtypes(+fx: F.Folded, +self: U32, +ss: List<&2, U32>) -> Dts:
     wk_dtype_at(fx, self, wk_deriveds(fx, ss)))
 
 def wk_bare_const(+fx: F.Folded, +s: U32, +dt: S.Dt) -> O.Found:
-  O.UOp.const(F.Folded.ar(fx), wk_const_of(wk_dt_const(dt, wk_ccast.val(fx, s))))
+  O.UOp.const(F.Folded.ar(fx), wk_const_of(wk_dt_const(dt, wk_ccast.val(F.Folded.ar(fx), s))))
 
 # commit_srcs_at -- weak.py:16-20.
 # THE ROOT RE-DERIVES. weak.py:18 -- a shift's dtype is its lhs's dtype, so
@@ -765,7 +765,7 @@ def wk_cdt(+d: S.Dt) -> S.Dt: wk_cdt.of(S.Dt.cls(d), d)
 
 def wk_cc.one(bare: Bool, +s: U32, +fx: F.Folded, +ar: O.Arena) -> O.Found:
   match bare:
-    case True{} : O.UOp.cconst(ar, wk_ccast.val(fx, s), wk_cdt(wk_dt(fx, s)))
+    case True{} : O.UOp.cconst(ar, wk_ccast.val(F.Folded.ar(fx), s), wk_cdt(wk_dt(fx, s)))
     case False{}: O.Found{ar, s}
 
 def wk_cc.go(+ss: List<&2, U32>, +fx: F.Folded, acc: (O.Arena & List<&2, U32>)) -> (O.Arena & List<&2, U32>):
