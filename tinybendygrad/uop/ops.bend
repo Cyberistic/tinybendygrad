@@ -2439,7 +2439,7 @@ def UOp.backward_slice(fuel: Nat, +ar: Arena, +self: U32) -> List<&2, U32>:
   bsl.go(self, UOp.toposort_nocalls(fuel, ar, self), Nil{})
 
 def UOp.backward_slice_with_self(fuel: Nat, +ar: Arena, +self: U32) -> List<&2, U32>:
-  List.append(&2, U32, [self], UOp.backward_slice(fuel, ar, self))
+  self <> UOp.backward_slice(fuel, ar, self)
 
 # topovisit -- ops.py:309. "NOTE: this shares a lot of code with toposort". It
 # `src` normalisation -- ops.py:1456-1461, the `permutations` line:
@@ -5079,7 +5079,7 @@ def fs.slots(xs: List<&2, U32>) -> List<&2, U32>:
 def fs.nodes(xs: List<&2, PSlot>) -> List<&2, U32>:
   match xs:
     case Nil{}: Nil{}
-    case PSlot{slot, node} <> t: List.append(&2, U32, [node], fs.nodes(t))
+    case PSlot{slot, node} <> t: node <> fs.nodes(t)
 
 def fs.params(xs: List<&2, PSlot>) -> List<&2, U32>:
   fs.nodes(List.sort(PSlot, PSlot.le, xs))

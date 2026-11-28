@@ -3424,8 +3424,10 @@ def RTable.get(+t: RTable, +i: U32) -> Rng:
     Rng{i, Nil{}, False{}})
 
 # `UOp.ranges` -- ops.py:497. The ONLY difference from `_ranges` is this prepend, and a
+# THE PREPEND IS A CONS AND NOT AN APPEND (⇒⇒† AND **AND **AN **APPEND **COPIES **THE **WHOLE
+# **LIST** ✓).
 def rng_of.put(i: U32, pre: Bool, +r: Rng) -> Rng:
-  Rng{i, Bool.pick(List<&2, U32>, pre, List.append(&2, U32, [Rng.i(r)], Rng.rs(r)), Rng.rs(r)), Rng.ok(r)}
+  Rng{i, Bool.pick(List<&2, U32>, pre, Rng.i(r) <> Rng.rs(r), Rng.rs(r)), Rng.ok(r)}
 
 def rng_of(+ar: O.Arena, t: RTable, +i: U32) -> Rng:
   rng_of.put(i, is_range.of(O.Arena.op(ar, i)), RTable.get(t, i))

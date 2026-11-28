@@ -453,7 +453,7 @@ def wk_remint.isc(+ar: O.Arena, u: U32) -> Bool:
   O.eq_op(O.Arena.op(ar, u), O.OpsCONST{})
 
 def wk_remint.put(+child: O.Found, +ar: O.Arena, +u: U32) -> O.Found:
-  replace_in(O.Found.ar(child), u, List.append(&2, U32, [O.Found.i(child)], O.Arena.src_from(ar, u, 1)))
+  replace_in(O.Found.ar(child), u, O.Found.i(child) <> O.Arena.src_from(ar, u, 1))
 
 def wk_remint.go(fuel: Nat, isc: Bool, +ar: O.Arena, +u: U32, +dt: S.Dt) -> O.Found:
   match fuel isc:
