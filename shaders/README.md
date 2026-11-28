@@ -554,6 +554,54 @@ question CLAMPS the neighbour (`max(coord.x - 1, 0)`) and the port ZERO-FILLS it
 a `pad` zero-fills (upstream's `pad` too). So the edge is a Dirichlet boundary and the
 waves reflect off it.
 
+### The kernel is uops, and here is the census of them
+
+THE ANSWER TO "IS IT A SHADER REPRESENTED ENTIRELY BY UOPS?" IS **YES FOR THE COMPUTATION
+AND NO FOR THE PAGE**, AND BOTH HALVES ARE MEASURED.
+
+    bin/bend shaders/ripple-wgsl.bend census      # the KERNEL GRAPH: 115 ops
+    bin/bend shaders/ripple-wgsl.bend scheduled   # the SCHEDULED KERNEL: 106 ops
+    .venv/bin/python shaders/upstream-ripple-oracle.py   # UPSTREAM's: 65 ops
+
+THE PORT's OPS ARE UPSTREAM's OPS: the port's `tinybendygrad/uop/ops.bend` is a port of
+`tinygrad/uop/ops.py`, and the vocabulary matches -- `CMPLT`, `CMPEQ`, `TRUNCMOD`, `WHERE`,
+`INDEX`, `RANGE`, `PARAM`, `BUFFER`, `STORE`, `END`, `CALL`, `AFTER`, `SINK` are the same
+names upstream uses.
+
+| op | port's scheduled kernel | upstream's kernel body |
+|---|---|---|
+| `INDEX` | 8 | 8 |
+| `RANGE` | 2 | 2 |
+| `WHERE` | 9 | 9 |
+| `PARAM` | 4 | 4 |
+| `BUFFER` | 4 | 0 |
+| `CONST` | 14 | 15 |
+| `END` / `STORE` / `SINK` | 1 / 1 / 1 | 1 / 1 / 1 |
+| `ADD` | 15 | 11 |
+| `MUL` | 9 | 6 |
+| `CMPLT` | 9 | 5 |
+| `CMPEQ` | 4 | 2 |
+| `AND` | 11 | 0 |
+| `TRUNCMOD` | 5 | 0 |
+| `CAST` | 4 | 0 |
+| `SUB` | 4 | 0 |
+| **total** | **106** | **65** |
+
+**THE DATA MOVEMENT MATCHES EXACTLY** -- 8 `INDEX`, 2 `RANGE`, 9 `WHERE`, 4 inputs, one
+`STORE` -- AND THE PORT SPENDS **41 EXTRA OPS** ON ADDRESS ARITHMETIC AND GATING:
+`AND=11`, `TRUNCMOD=5`, `CAST=4`, `SUB=4`, AND FOUR MORE `ADD`, FOUR MORE `CMPLT`, TWO MORE
+`CMPEQ`, THREE MORE `MUL`. THE PORT's KERNEL IS **THE SAME COMPUTATION, LESS FOLDED** --
+AND THAT IS THE SAME GAP AS THE MISSING GATER (`.agents/TODO.md`'s `wgsl-bridge`, ITEM 3).
+
+THE PORT's `BUFFER=4` AGAINST UPSTREAM's `PARAM=4` IS NOT A DIFFERENCE: THE PORT's KERNEL
+HOLDS ITS BUFFERS INSIDE, UPSTREAM's HOLDS ITS INPUTS AS PARAMS.
+
+**AND THE PART THAT IS NOT UOPS AT ALL**: the canvas display pass (the vertex and fragment
+shaders and the palette), the ping-pong copies, the drop-mask upload, the binding-role map
+and the dispatch. THE PORT HAS NO "DRAW A TENSOR TO A CANVAS" LANE, SO THE PAGE WRITES
+THAT ONE DISPLAY SHADER BY HAND; EVERYTHING ELSE IN THE `@compute` FUNCTION -- ALL 36 LINES
+OF IT -- IS EMITTED BY `renderer/wgsl.bend`'s `render_kernel` FROM THE UOP GRAPH.
+
 ## Files
 
 | file | what it is |
@@ -563,6 +611,8 @@ waves reflect off it.
 | `shader-gate.py` | the differ over both lanes, the five verdicts, and the plant |
 | `pad-arg-form.bend` | the `pad` argument-form measurement quoted above |
 | `upstream-kernel-oracle.py` | upstream's SCHEDULED kernel for this formula -- the census the port's kernel graph has to become |
+| `upstream_census.py` | the spy on upstream's own scheduler seam and the census of a uop -- ONCE, for both oracles |
+| `upstream-ripple-oracle.py` | upstream's pipeline on the RIPPLE's formula -- the 65-op kernel the port's 106-op kernel is measured against |
 | `ripple.bend` | the 2-D wave equation as a port tensor program -- four neighbour reads that are `pad` then `shrink` |
 | `ripple-wgsl.bend` | the driver that renders it to WGSL with the port's own WGSL lane |
 | `ripple-ku2r.bend` | the bridge from the port's kernel to the WGSL walk (`wgsl_walk.bend` walks a `List<R>`), with the bool const spelled `true`/`false` |

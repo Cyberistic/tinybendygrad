@@ -53,6 +53,58 @@ def ripple_wgsl() -> String:
   +ks = SCH.lin_kernels(lin)
   all(go(ks, (SCH.lin_ar(lin), Nil{}), 0))
 
+# THE KERNEL GRAPH's OP CENSUS: WHAT THE RIPPLE IS, AS OPS.
+def census.go(+ar: O.Arena, +ns: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
+  match ns:
+    case Nil{}: acc
+    case n <> t:
+      +op = O.Ops.name.of(O.Arena.op(ar, n))
+      census.go(ar, t, List.append(&2, String, acc, [op]))
+
+def census(+ar: O.Arena, +root: U32) -> String:
+  String.join(census.go(ar, O.UOp.toposort(O.Arena.budget(ar), ar, root), Nil{}), " ")
+
+def ripple_census() -> String:
+  +k = RP.rp_prog()
+  +sk = O.UOp.sink(O.Found.ar(k), [O.Found.i(k)])
+  +kg = RNG.rr_kernel_graph(O.Found.ar(sk), O.Found.i(sk))
+  census(O.Found.ar(kg), O.Found.i(kg))
+
+# THE SCHEDULED KERNEL's OP CENSUS: WHAT THE PORT's OWN SCHEDULER PRODUCED, AS OPS. THIS
+# IS THE STAGE UPSTREAM's `kg0_0_census` ANSWERS, SO THE TWO ARE THE SAME QUESTION.
+def scensus.go(+ar: O.Arena, +ks: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
+  match ks:
+    case Nil{}: acc
+    case k <> t:
+      scensus.go(ar, t, List.append(&2, String, acc, [census(ar, k)]))
+
+def scheduled_census() -> String:
+  +k = RP.rp_prog()
+  +sk = O.UOp.sink(O.Found.ar(k), [O.Found.i(k)])
+  +kg = RNG.rr_kernel_graph(O.Found.ar(sk), O.Found.i(sk))
+  +lin = SCH.schedule(O.Found.ar(kg), O.Found.i(kg))
+  String.join(scensus.go(SCH.lin_ar(lin), SCH.lin_kernels(lin), Nil{}), "\n")
+
+# `census` PRINTS THE KERNEL GRAPH's OPS AND NOTHING ELSE, SO THE WGSL FILE STAYS A WGSL
+# FILE: `bin/bend shaders/ripple-wgsl.bend census`. `scheduled` PRINTS THE SCHEDULED
+# KERNEL's OPS: `bin/bend shaders/ripple-wgsl.bend scheduled`.
+# A `match` HEADS A DEF BODY AND NOT A TERM, AND IT CANNOT SCRUTINISE A COMPUTED VALUE, SO
+# BOTH ARE DEFS.
+def main_text2.of(scheduled: Bool) -> String:
+  match scheduled:
+    case True{}: scheduled_census()
+    case False{}: ripple_wgsl()
+
+def main_text.of(census: Bool, scheduled: Bool) -> String:
+  match census:
+    case True{}: ripple_census()
+    case False{}: main_text2.of(scheduled)
+
+def main_text(+a: String) -> String:
+  main_text.of(String.eq(a, "census"), String.eq(a, "scheduled"))
+
 def main() -> IO(Unit):
   do IO<Unit>:
-    IO.print(ripple_wgsl())
+    as : List<String> <- IO.args()
+    +a : String = Maybe.default(&1, String, List.get(&1, String, as, 1n), "")
+    IO.print(main_text(a))

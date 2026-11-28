@@ -30,8 +30,9 @@ change shape with every upstream edit and would say nothing that a count does no
 
 import sys
 
-import tinygrad.schedule as sched
 from tinygrad import Tensor
+
+import upstream_census as UC
 
 N = 16
 RADIUS = 0.5
@@ -61,33 +62,12 @@ def kernel_bodies(sink):
 
 
 def main() -> int:
-  captured = []
-  real_create_schedule = sched.create_schedule
-
-  def spy(sched_sink):
-    captured.append(sched_sink)
-    return real_create_schedule(sched_sink)
-
-  sched.create_schedule = spy
-  try:
-    shader(Tensor.empty(N, N), Tensor.empty(N, N)).realize()
-  finally:
-    sched.create_schedule = real_create_schedule
-
-  if not captured:
+  sinks = UC.capture(lambda: shader(Tensor.empty(N, N), Tensor.empty(N, N)).realize())
+  if not sinks:
     print("kg_capture=NO")
     return 1
-
-  for tag, sink in enumerate(captured):
-    bodies = list(kernel_bodies(sink))
-    for bi, body in enumerate(bodies):
-      census = {}
-      for u in body.toposort():
-        census[u.op.name] = census.get(u.op.name, 0) + 1
-      print(f"kg{tag}_{bi}_census=" + " ".join(f"{k}={census[k]}" for k in sorted(census)))
-      ends = [u for u in body.toposort() if u.op.name == "END"]
-      for e in ends:
-        print(f"kg{tag}_{bi}_end_srcs=" + " ".join(s.op.name for s in e.src))
+  for row in UC.report(sinks):
+    print(row)
   return 0
 
 
