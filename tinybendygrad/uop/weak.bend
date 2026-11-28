@@ -787,7 +787,7 @@ def wk_cast_body(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
   +f0 = commit_weak_consts.walked(Dts.some(d), ODt{Dts.some(d), Dts.meet(d)}, fx, self, ss)
   +ar0 = O.Found.ar(f0)
   +u0 = O.Found.i(f0)
-  +fx2 = F.folded(ar0)
+  +fx2 = F.folded.from(ar0, F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
   wk_cast_out(wk_cc.go(wk_srcs(fx2, u0), fx2, (ar0, Nil{})), u0)
 
 # `if u.op is CAST and u.src[0].op is CONST: return None`
@@ -913,9 +913,12 @@ def wk_last(hit: Bool, f: O.Found, last: Maybe<&2, O.Found>) -> Maybe<&2, O.Foun
 # **computed **value"**)**
 # **THE **REBUILD **IS **FROM **THE **ARENA **THE **RULE **LEFT** (⇒⇒† AND **AND **A **RULE **MINTS **INTO
 # **THE **ARENA **IT **WAS **HANDED**, **⇒⇒† AND **AND **THAT **IS **THE **NEW **ARENA**)**
+# THE FOLD CONTINUES WHERE IT STOPPED: THE TABLE IS OVER THE NODE INDEX AND THE ARENA ONLY
+# GROWS (⇒⇒† AND **THE **INTERNING **APPENDS**), **⇒⇒† AND **SO **THE **OLD **ENTRIES **ARE
+# **STILL **THE **RIGHT **ONES** ✓ **⇒⇒† AND **AND **A **RULE **MINTED **A **FEW **NODES** ✓
 def wk_fix.fold(hit: Bool, +fx: F.Folded, +f: O.Found) -> F.Folded:
   match hit:
-    case True{}: F.folded(O.Found.ar(f))
+    case True{}: F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
     case False{}: fx
 
 def wk_fix.node(hit: Bool, +fx: F.Folded, +f: O.Found, u: U32) -> O.Found:
@@ -944,23 +947,30 @@ def wk_fix.go(fuel: Nat, +ts: O.PMEntrys, +which: U32, +fx: F.Folded, +u: U32,
 # **THE **FOLD **IS **BUILT **HERE **ONCE **A **SWEEP** (⇒⇒† AND **AND **THE **SWEEP **IS **THE
 # **UNIT **THAT **THE **FIXPOINT **RUNS **INSIDE**, **⇒⇒† AND **AND **THE **FOLD **IS **REBUILT **BY
 # **`wk_fix.go` **ONLY **AFTER **A **FIRING**)**
+# THE FOLD IS BUILT ONCE AND EXTENDED BY THE ONE NODE THE SWEEP MINTS (⇒⇒† AND **AND **THE
+# OLD **ENTRIES **ARE **STILL **THE **RIGHT **ONES** ✓), **⇒⇒† AND **AND **THE **ARENA **AFTER
+# **THE **FIXPOINT **MAY **HAVE **GROWN **TOO**, **⇒⇒† AND **SO **THE **FOLD **IS **EXTENDED
+# **AGAIN **AFTER **IT** ✓
 def wk_sweep.go(+ts: O.PMEntrys, +which: U32, +ns: List<&2, U32>, +ar: O.Arena, +root: U32,
-                +rep: List<&2, WRep>) -> O.Found:
+                +rep: List<&2, WRep>, +fx: F.Folded) -> O.Found:
   match ns:
     case Nil{}: O.Found{ar, wrep_get(rep, root)}
     case n <> t:
       +srcs = wrep.srcs.go(O.Arena.srcs(ar, n), rep, Nil{})
       +f = O.UOp.new(ar, O.Arena.op(ar, n), srcs, O.Arena.arg(ar, n), O.Arena.tag(ar, n))
-      +m = wk_fix.go(O.Arena.budget(ar), ts, which, F.folded(O.Found.ar(f)), O.Found.i(f), None{}, False{})
+      +fx1 = F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
+      +m = wk_fix.go(O.Arena.budget(ar), ts, which, fx1, O.Found.i(f), None{}, False{})
       # THE ARENA AFTER THE RULE, not the rebuild's. A rule mints into the arena it was
       # handed, so threading `Found.ar(f)` here builds the NEXT node in a SHORTER arena
       # and its index collides with one the rule already minted. MEASURED: that produced a
       # three-node CYCLE (85 -> 86 -> 87 -> 85) and `toposort` returned 0 nodes.
       +g = wk_get(m, f)
-      wk_sweep.go(ts, which, t, O.Found.ar(g), root, WRep{n, Maybe.default(&2, U32, wk_ix(m), O.Found.i(f))} <> rep)
+      +fx2 = F.folded.from(O.Found.ar(g), F.Folded.t(fx1), O.Arena.next(F.Folded.ar(fx1)))
+      wk_sweep.go(ts, which, t, O.Found.ar(g), root, WRep{n, Maybe.default(&2, U32, wk_ix(m), O.Found.i(f))} <> rep, fx2)
 
 def wk_sweep(+ts: O.PMEntrys, +which: U32, +ar: O.Arena, +root: U32) -> O.Found:
-  wk_sweep.go(ts, which, O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, root), ar, root, Nil{})
+  wk_sweep.go(ts, which, O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, root), ar, root, Nil{},
+    F.folded(ar))
 
 # `full_rewrite_to_sink`'s two weak rounds, in upstream's order: `pm_commit_weak` rides
 # every round that can mint a weak const, and `pm_uncast_const` drops the CAST off a

@@ -2829,7 +2829,7 @@ def eng_fix.go(fuel: Nat, +st: Stg, +fx: F.Folded, +ar: O.Arena, +self: U32, fir
       match fired:
         case True{}:
           +a = eng_hop_ar(h)
-          +fx2 = F.folded(a)
+          +fx2 = F.folded.from(a, F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
           +h2 = eng_apply(st, fx2, a, ix)
           eng_fix.go(p, st, fx2, a, ix, Bool.not(U32.is_eq(eng_hop_ix(h2), 0)), eng_hop_ix(h2), h2, h)
         case False{}: last
