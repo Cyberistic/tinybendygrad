@@ -1791,22 +1791,24 @@ def intern.find(+ns: List<&2, Node>, +k: U32, +want: Node, n: U32) -> Maybe<&2, 
 # THE NODE GOES ON THE END OF THE NODES AND ON THE END OF THE LAST CHUNK, AND A FULL CHUNK IS
 # LEFT ALONE AND A NEW ONE STARTS. THE SPINE IS REBUILT WITH THE LAST CHUNK REPLACED, WHICH
 # IS ONE CONS PER CHUNK.
-def Arena.put.go(+cs: List<&2, List<&2, Node>>, +node: Node) -> List<&2, List<&2, Node>>:
+# THE LAST CHUNK's LENGTH IS THE ARENA's COUNT MODULO 32 (⇒⇒† AND **AND **EVERY **CLOSED **CHUNK
+# **IS **FULL** ✓), **⇒⇒† AND **AND **SO **THE **PUT **DOES **NOT **MEASURE **THE **CHUNK** ✓.
+def Arena.put.go(+cs: List<&2, List<&2, Node>>, +node: Node, n: U32) -> List<&2, List<&2, Node>>:
   match cs:
     case Nil{}:
       List.append(&2, List<&2, Node>, cs, [[node]])
     case c <> t:
       match t:
         case Nil{}:
-          Bool.pick(List<&2, List<&2, Node>>, U32.is_eq(U32.from_nat(List.length(&2, Node, c)), 32),
+          Bool.pick(List<&2, List<&2, Node>>, U32.is_zero(U32.and(n, 31)),
             [c, [node]],
             [List.append(&2, Node, c, [node])])
         case _ <> _:
-          rest = Arena.put.go(t, node)
+          rest = Arena.put.go(t, node, n)
           c <> rest
 
 def Arena.put(+ar: Arena, +node: Node) -> Arena:
-  Arena{node <> Arena.rev(ar), Arena.put.go(Arena.cs(ar), node), U32.add(Arena.n(ar), 1)}
+  Arena{node <> Arena.rev(ar), Arena.put.go(Arena.cs(ar), node, Arena.n(ar)), U32.add(Arena.n(ar), 1)}
 
 def intern.put(+ar: Arena, +want: Node) -> Arena:
   Arena.put(ar, want)
