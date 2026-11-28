@@ -19,6 +19,7 @@ import ../tinybendygrad/schedule/rangeify.bend as RG
 import ../tinybendygrad/schedule/rangify.bend as RNG
 import ../tinybendygrad/runtime/device.bend as DEV
 import ../tinybendygrad/uop/ops.bend as O
+import ../tinybendygrad/uop/render.bend as R
 import ./ripple-ku2r.bend as K2
 import ./ripple.bend as RP
 
@@ -85,23 +86,82 @@ def scheduled_census() -> String:
   +lin = SCH.schedule(O.Found.ar(kg), O.Found.i(kg))
   String.join(scensus.go(SCH.lin_ar(lin), SCH.lin_kernels(lin), Nil{}), "\n")
 
+# THE DUMP: EVERY OP AND THE OPS IT IS BUILT FROM. A CENSUS SAYS HOW MANY; THE DUMP
+# SAYS WHY, AND THE DUMPS OF THE PORT AND OF UPSTREAM LINE UP ROW FOR ROW.
+# THE SRCs ARE PRINTED AS THEIR ARENA INDEX, SO A CONST's VALUE CAN BE LOOKED UP: THE
+# DUMP IS A GRAPH, NOT A LIST OF NAMES.
+def dump_srcs.go(+ar: O.Arena, +xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
+  match xs:
+    case Nil{}: acc
+    case x <> t:
+      dump_srcs.go(ar, t, List.append(&2, String, acc, [String.concat(["#", U32.show(x)])]))
+
+# A CONST's ARG IS ITS VALUE (`APy{v}`), SO THE DUMP SHOWS THE NUMBER AND NOT JUST THE
+# OP: "TRUNCMOD(ADD=...,16)" SAYS WHAT THE MODULO IS.
+# A RANGE's AXIS IDS ARE ITS `ARange{ids, at}` ARG, AND THE IDS SAY WHICH AXIS THE RANGE
+# IS: THE DUMP'S TWO RANGEs ARE THE SAME NUMBER AND MUST NOT BE CONFUSED.
+def ids_str.go(+xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
+  match xs:
+    case Nil{}: acc
+    case x <> t: ids_str.go(t, List.append(&2, String, acc, [U32.show(x)]))
+
+def dump_val.of(v: O.Arg) -> String:
+  match v:
+    case O.APy{c}: String.concat(["=", R.const_repr(c)])
+    case O.ARange{ids, at}: String.concat(["@", String.join(ids_str.go(ids, Nil{}), ".")])
+    case _: ""
+
+def dump_val(+ar: O.Arena, +n: U32) -> String:
+  dump_val.of(O.Arena.arg(ar, n))
+
+def dump_line(+ar: O.Arena, +n: U32) -> String:
+  String.concat(["#", U32.show(n), " ", O.Ops.name.of(O.Arena.op(ar, n)), dump_val(ar, n), "(",
+    String.join(dump_srcs.go(ar, O.Arena.srcs(ar, n), Nil{}), ","), ")"])
+
+def dump.go(+ar: O.Arena, +ns: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
+  match ns:
+    case Nil{}: acc
+    case n <> t:
+      +line = dump_line(ar, n)
+      dump.go(ar, t, List.append(&2, String, acc, [line]))
+
+def dump_kernels.go(+ar: O.Arena, +ks: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
+  match ks:
+    case Nil{}: acc
+    case k <> t:
+      dump_kernels.go(ar, t, List.append(&2, String, acc,
+        [String.join(dump.go(ar, O.UOp.toposort(O.Arena.budget(ar), ar, k), Nil{}), "\n")]))
+
+def scheduled_dump() -> String:
+  +k = RP.rp_prog()
+  +sk = O.UOp.sink(O.Found.ar(k), [O.Found.i(k)])
+  +kg = RNG.rr_kernel_graph(O.Found.ar(sk), O.Found.i(sk))
+  +lin = SCH.schedule(O.Found.ar(kg), O.Found.i(kg))
+  String.join(dump_kernels.go(SCH.lin_ar(lin), SCH.lin_kernels(lin), Nil{}), "\n")
+
+
 # `census` PRINTS THE KERNEL GRAPH's OPS AND NOTHING ELSE, SO THE WGSL FILE STAYS A WGSL
 # FILE: `bin/bend shaders/ripple-wgsl.bend census`. `scheduled` PRINTS THE SCHEDULED
 # KERNEL's OPS: `bin/bend shaders/ripple-wgsl.bend scheduled`.
 # A `match` HEADS A DEF BODY AND NOT A TERM, AND IT CANNOT SCRUTINISE A COMPUTED VALUE, SO
 # BOTH ARE DEFS.
-def main_text2.of(scheduled: Bool) -> String:
-  match scheduled:
-    case True{}: scheduled_census()
+def main_text3.of(dump: Bool) -> String:
+  match dump:
+    case True{}: scheduled_dump()
     case False{}: ripple_wgsl()
 
-def main_text.of(census: Bool, scheduled: Bool) -> String:
+def main_text2.of(scheduled: Bool, dump: Bool) -> String:
+  match scheduled:
+    case True{}: scheduled_census()
+    case False{}: main_text3.of(dump)
+
+def main_text.of(census: Bool, scheduled: Bool, dump: Bool) -> String:
   match census:
     case True{}: ripple_census()
-    case False{}: main_text2.of(scheduled)
+    case False{}: main_text2.of(scheduled, dump)
 
 def main_text(+a: String) -> String:
-  main_text.of(String.eq(a, "census"), String.eq(a, "scheduled"))
+  main_text.of(String.eq(a, "census"), String.eq(a, "scheduled"), String.eq(a, "dump"))
 
 def main() -> IO(Unit):
   do IO<Unit>:

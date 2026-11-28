@@ -63,6 +63,17 @@ def fmt(counts):
   return " ".join(f"{k}={counts[k]}" for k in sorted(counts))
 
 
+def dump(uop):
+  """the structure: every op and the ops it is built from. THE SAME SHAPE AS THE PORT's
+  `dump` MODE, SO THE TWO DUMPS LINE UP ROW FOR ROW. A RANGE's AXIS ID IS IN ITS ARG, AND
+  THE ID SAYS WHICH AXIS THE RANGE IS."""
+  rows = []
+  for u in uop.toposort():
+    axis = f"@{u.axis_id}" if u.op.name == "RANGE" else ""
+    rows.append(f"{u.op.name}{axis}({','.join(s.op.name for s in u.src)})")
+  return "\n".join(rows)
+
+
 def report(sinks, prefix="kg"):
   """the rows: the kernel graph, then each scheduled kernel.
 

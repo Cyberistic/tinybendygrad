@@ -602,6 +602,46 @@ and the dispatch. THE PORT HAS NO "DRAW A TENSOR TO A CANVAS" LANE, SO THE PAGE 
 THAT ONE DISPLAY SHADER BY HAND; EVERYTHING ELSE IN THE `@compute` FUNCTION -- ALL 36 LINES
 OF IT -- IS EMITTED BY `renderer/wgsl.bend`'s `render_kernel` FROM THE UOP GRAPH.
 
+### WHY THE PORT's KERNEL IS BIGGER, AND HOW TO SHRINK IT
+
+THE DUMPS ARE THE ANSWER. `bin/bend shaders/ripple-wgsl.bend dump` PRINTS THE PORT's
+SCHEDULED KERNEL AS `OP(value)(src,src)`, AND `.venv/bin/python
+shaders/upstream-ripple-oracle.py --reshape --dump` PRINTS UPSTREAM's THE SAME WAY, SO THE
+TWO LINE UP ROW FOR ROW.
+
+**THE COMPARISON IS LIKE FOR LIKE**: UPSTREAM's ORACLE IS GIVEN THE PORT's PROGRAM --
+THE SAME FOUR FLAT (256,) BUFFERS RESHAPED TO (16,16) (`--reshape`) -- SO THE TWO
+CENSUSES ANSWER THE SAME QUESTION:
+
+| | port | upstream | delta |
+|---|---|---|---|
+| arithmetic | **75** | **39** | **+36** |
+| structural (`BUFFER`/`CALL`/`RANGE`/…) | 31 | 25 | +6 |
+| **total** | **106** | **64** | **+42** |
+
+**AND THE 36 EXTRA ARITHMETIC OPS COME IN THREE NAMED GROUPS**, AND EACH GROUP HAS A
+CAUSE AND A FIX:
+
+| the extra | ops | why | the fix |
+|---|---|---|---|
+| the gate ON THE INDEX | `AND`×11, `CMPLT`×4, `CMPEQ`×2, `SUB`×4 — **21** | the port's `rr_pad.arm` gate is a THREE-WAY CONJUNCTION (`r >= off` & `r < sh` & `r < sh+off`), and it lives ON THE INDEX, so the index carries the whole proof | **UPSTREAM's GATER** (`pm_move_gates_from_index`, `tinygrad/codegen/late/gater.py`): the index becomes `WHERE(valid, idx, 0)` AND THE GATE MOVES ONTO THE VALUE. THE PORT HAS NO GATER YET (THE BOARD's `wgsl-bridge`, ITEM 3) |
+| the `% size` WRAP | `TRUNCMOD`×5, `CAST`×4 — **9** | the port POISONS the out-of-range index with `Invalid` AND THEN WRAPS IT `% 256` TO KEEP THE READ IN BOUNDS -- AND THE TWO `CAST`s ARE THERE TO MAKE THE MODULO's OPERANDS THE RIGHT DTYPE | WITH THE GATER, THE INDEX IS **0** WHERE IT IS INVALID, SO IT IS ALWAYS IN BOUNDS AND THE WRAP GOES AWAY |
+| the 2-D LOOP | `ADD`×5, `MUL`×4, one `RANGE` — **9** | the port LOOPS OVER TWO AXES AND RECOMPOSES THE FLAT INDEX (`axis1 + 16*axis0`); UPSTREAM KEEPS THE RESHAPE AS A **VIEW** -- ONE FLAT `RANGE`, THE 2-D STRUCTURE SYMBOLIC -- AND ITS INDEX IS THE RANGE ITSELF | THE RESHAPE-AS-A-VIEW CHANGE: THE BIGGEST ONE, AND THE ONE THAT ALSO FIXES THE PORT's `%`/`//` DECOMPOSITION (`schedule/indexing.bend`'s `rr_reshape`) |
+
+**SO THE THREE STEPS, IN ORDER OF WHAT THEY BUY**: (1) THE GATER, 21 OPS; (2) THE WRAP
+THAT FOLLOWS FROM IT, 9 OPS; (3) THE RESHAPE AS A VIEW, 9 OPS. THE PORT's KERNEL WOULD BE
+ABOUT **67 OPS** AGAINST UPSTREAM's **64**.
+
+**AND ONE OF THE THREE IS ALREADY THE BOARD's NEXT JOB** (`wgsl-bridge`, ITEM 3: "THE
+GATER (`pm_move_gates_from_index`) IS ABSENT"). THE OTHER TWO ARE NEW ROWS.
+
+**AND THE RANGE IDs ARE THE SAME CONVENTION WITH THE OPPOSITE ORDER, WHICH IS WORTH
+SAYING BECAUSE IT LOOKS LIKE A BUG AND IS NOT**: the port's range with id 0 IS THE SECOND
+AXIS AND THE range WITH id 1 IS THE FIRST -- MEASURED BY THE NEIGHBOUR READS, WHICH SHIFT
+`cast0` FOR LEFT/RIGHT (`shaders/ripple.bend`'s `rp_left` PADS **AXIS 1**) -- SO THE PORT's
+FLAT INDEX IS `axis1 + 16*axis0` AND UPSTREAM's IS `axis0*16 + axis1`, WHICH ARE THE SAME
+NUMBER. THE DROP LANDS WHERE THE POINTER IS, IN THE BROWSER, MEASURED.
+
 ## Files
 
 | file | what it is |

@@ -47,11 +47,17 @@ def ripple(prev: Tensor, curr: Tensor, mask: Tensor) -> Tensor:
 
 def build() -> Tensor:
   """the program: THREE INPUT BUFFERS, ONE OUTPUT BUFFER, ONE STORE."""
-  prev = Tensor.empty(N, N).realize()
-  curr = Tensor.empty(N, N).realize()
-  mask = Tensor.empty(N, N).realize()
-  nxt = Tensor.empty(N, N).realize()
-  nxt.assign(ripple(prev, curr, mask))
+  # `--reshape` BUILDS THE BUFFERS THE PORT's PROGRAM BUILDS THEM: A FLAT (256,) BUFFER
+  # RESHAPED TO (16,16). THE PORT's RIPPLE DOES THAT (`rp_buf`), SO THE ORACLE HAS TO BE
+  # ABLE TO ASK THE SAME QUESTION OF UPSTREAM.
+  flat = "--reshape" in sys.argv
+  shape = (N * N,) if flat else (N, N)
+  prev = Tensor.empty(*shape).realize()
+  curr = Tensor.empty(*shape).realize()
+  mask = Tensor.empty(*shape).realize()
+  nxt = Tensor.empty(*shape).realize()
+  val = ripple(prev.reshape(N, N), curr.reshape(N, N), mask.reshape(N, N)) if flat else ripple(prev, curr, mask)
+  nxt.assign(val.reshape(N * N) if flat else val)
   nxt.realize()
   return nxt
 
@@ -63,6 +69,10 @@ def main() -> int:
     return 1
   for row in UC.report(sinks):
     print(row)
+  if "--dump" in sys.argv:
+    for tag, sink in enumerate(sinks):
+      for body in UC.kernel_bodies(sink):
+        print(UC.dump(body))
   return 0
 
 
