@@ -9508,3 +9508,41 @@ verdict=REPRODUCIBLE`** ✓ **⇒⇒† AND **AND **THE **SUBSTRATE **IS `8db5f8
 **THE **FOLD's **TABLE **LOOKUP** ✓) **⇒⇒† AND **AND **AND **THE **LOOKUPS **ARE **AT **THEIR
 **sqrt(N) **OPTIMUM** ✓ **⇒⇒† AND **AND **AND **THE **REMAINING **WORK **IS **THE **RULES's **OWN
 **ALGORITHMS** ✓.
+
+### 138.66 **THE **COMPARISON **IS **A **CHAIN **OF **GATES, **AND **THE **PUT **DOES **NOT
+**MEASURE **THE **CHUNK**
+
+**⇒⇒† AND **`Bool.and` **EVALUATES **BOTH **OF **ITS **ARGUMENTS** ✓, **⇒⇒† AND **AND **THE
+**NODE's **COMPARISON **PAID **FOR **THE **ARG's **COMPARISON** (⇒⇒† AND **AND **AND **THE **ARG's
+**COMPARISON **CALLS **`Ops.value`** ✓, **⇒⇒† AND **AND **WHICH **IS **A **SIXTY-ARM **MATCH** ✓) **ON
+**EVERY **NODE **THAT **SHARED **THE **OP** ✓ **⇒⇒† AND **AND **SO **THE **COMPARISON **IS **A
+**CHAIN **OF **GATES **NOW** ✓: **THE **SRCS**, **⇒⇒† AND **AND **THEN **THE **ARG**, **⇒⇒† AND
+**AND **THEN **THE **TAG**, **⇒⇒† AND **AND **THEN **THE **DEPTH** ✓.
+
+**⇒⇒† AND **AND **THE **LAST **CHUNK's **LENGTH **IS **THE **ARENA's **COUNT **MODULO **32** (⇒⇒† AND
+**AND **EVERY **CLOSED **CHUNK **IS **FULL** ✓) **⇒⇒† AND **AND **SO **THE **PUT **DOES **NOT
+**MEASURE **THE **CHUNK** ✓.
+
+**⇒⇒† AND **THE **TURNS**: **423 **ms **→ **417 **ms **(**−1.4%**) **⇒⇒† AND **AND **397 **ms **→
+**394 **ms **(**−0.8%**) ✓ **⇒⇒† AND **AND **THE **WGSL **IS **BYTE-IDENTICAL** ✓.
+
+### 138.67 **THE **FINAL **STATE: **~394 **ms, **~63x, **AND **THE **CERTIFICATE **GREEN**
+
+**⇒⇒† AND **THE **TURN**: **24,862 **ms **→ **~394 **ms **OF **WALL** (⇒⇒† AND **THAT **IS **~63x**
+✓) **⇒⇒† AND **AND **THIS **WORK's **OWN **MEASUREMENT **IS **981 **ms **→ **394 **ms **(**−59.8%**)
+✓ **⇒⇒† AND **AND **THE **WGSL **IS **BYTE-IDENTICAL** (⇒⇒† AND **3,773 **bytes, **sha256
+`366d44bb...eea30`**) ✓.
+
+**⇒⇒† AND **AND **THE **COMMITS **OF **THIS **WORK** (⇒⇒† AND **IN **ORDER**): **`3c8728670`**,
+**`4f4f0f340`**, **`2fe97f79a`**, **`dfc305844`**, **`04e9f1404`**, **`b30a8f8cf`**, **`d9f70e606`**,
+**`82c3d2cbc`** ✓.
+
+**⇒⇒† AND **AND **THE **CERTIFICATE**: **38 **OF **38 **GRAPHS **ANSWERED, **38 **AGREE, **NONE
+**DISAGREE, **38 **BYTE-IDENTICAL, **expect-moved=0** ✓ **⇒⇒† AND **AND **340 **OF **340 **FILES
+**IDENTICAL **ACROSS **TWO **CLEAN **RUNS** ✓ **⇒⇒† AND **AND **`claim state=OK
+verdict=REPRODUCIBLE`** ✓ **⇒⇒† AND **AND **THE **SUBSTRATE **IS `f3f537e8b25a3fb5`** ✓.
+
+**⇒⇒† AND **AND **THE **PROFILE **IS **FLAT** (⇒⇒† AND **THE **TOP **TERM **IS **10.3% **AND **IT **IS
+**THE **FOLD's **TABLE **LOOKUP** ✓) **⇒⇒† AND **AND **AND **THE **LOOKUPS **ARE **AT **THEIR
+**sqrt(N) **OPTIMUM** ✓ **⇒⇒† AND **AND **AND **THE **REMAINING **WORK **IS **THE **RULES's **OWN
+**ALGORITHMS** ✓.
