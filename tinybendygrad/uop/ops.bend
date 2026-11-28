@@ -1720,30 +1720,27 @@ def intern.find.same(ov: U32, +nd: Node, +want: Node) -> Bool:
 # OLD FORM WALKED ~40% MORE NODES THAN IT NEEDED TO.
 #
 # (ops.py:201); both colliding args are tuples, so `type(arg)` does not split
+# THE RECURSION PASSES **THE **TAIL** (⇒⇒† AND **AND **SO **THE **COMPILED **FORM **WALKS
+# **THE **CELLS **AND **ALLOCATES **NONE** ✓), AND THE VERDICT IS FOR THE **PREVIOUS **NODE**
+# (⇒⇒† AND **AND **SO **THE **MATCH **IS **ONE **STEP **BEHIND **THE **COMPARISON** ✓).
+def intern.find.at(hit: Bool, k: U32) -> Maybe<&2, U32>:
+  match hit:
+    case True{}: Some{U32.sub(k, 1)}
+    case False{}: None{}
+
 def intern.find.go(ns: List<&2, Node>, hit: Bool, +k: U32, +want: Node, +ov: U32) -> Maybe<&2, U32>:
   match ns:
     case Nil{}:
-      None{}
-    case _ <> t:
-      match t:
-        case Nil{}:
-          match hit:
-            case True{}: Some{k}
-            case False{}: None{}
-        case +nd <> _:
-          match hit:
-            case True{}: Some{k}
-            case False{}:
-              intern.find.go(t, intern.find.same(ov, nd, want), U32.add(k, 1), want, ov)
-
-def intern.find.hit(ns: List<&2, Node>, +want: Node, ov: U32) -> Bool:
-  match ns:
-    case Nil{}: False{}
-    case +nd <> _: intern.find.same(ov, nd, want)
+      intern.find.at(hit, k)
+    case hd <> tl:
+      match hit:
+        case True{}: intern.find.at(hit, k)
+        case False{}:
+          intern.find.go(tl, intern.find.same(ov, hd, want), U32.add(k, 1), want, ov)
 
 def intern.find(+ns: List<&2, Node>, +k: U32, +want: Node) -> Maybe<&2, U32>:
   +ov = Node.ov(want)
-  intern.find.go(ns, intern.find.hit(ns, want, ov), k, want, ov)
+  intern.find.go(ns, False{}, k, want, ov)
 
 
 # THE NODE GOES ON THE END OF THE NODES AND ON THE END OF THE LAST CHUNK, AND A FULL CHUNK IS

@@ -1214,10 +1214,25 @@ def Perm.ok(x: Perm) -> Bool:
   match x:
     case Perm{ds, seen, ok}: ok
 
+# THE SCAN STOPS AT THE MATCH (⇒⇒† AND **AND **THE **OLD **FORM **SCANNED **THE **WHOLE
+# **LIST** **BECAUSE **`Bool.pick` **EVALUATES **BOTH **OF **ITS **ARGUMENTS** ✓), **⇒⇒† AND **AND
+# **THE **LIST **IS **THE **FIRST **ARGUMENT **AND **IT **SHRINKS** (⇒⇒† AND **AND **THE **VERDICT
+# **IS **COMPUTED **AND **SO **IT **MUST **COME **AFTER **THE **SHRINKING **ONE** ✓), **⇒⇒† AND
+# **AND **THE **MATCHES **ARE **IN **ARGUMENT **ORDER** (⇒⇒† AND **AND **SO **THE **LIST **IS
+# **MATCHED **FIRST** ✓), **⇒⇒† AND **AND **THE **RECURSION **IS **ONE **DEF** (⇒⇒† AND **AND
+# **BEND **HAS **NO **FORWARD **REFERENCES** ✓).
+def mem_u32.go(xs: List<&2, U32>, hit: Bool, +y: U32) -> Bool:
+  match xs:
+    case Nil{} : hit
+    case x <> t:
+      match hit:
+        case True{} : True{}
+        case False{}: mem_u32.go(t, U32.is_eq(x, y), y)
+
 def mem_u32(xs: List<&2, U32>, +y: U32) -> Bool:
   match xs:
     case Nil{} : False{}
-    case x <> t: Bool.pick(Bool, U32.is_eq(x, y), True{}, mem_u32(t, y))
+    case x <> t: mem_u32.go(t, U32.is_eq(x, y), y)
 
 # ONE STEP: read the index, test the two halves, and append the picked dim. The picked
 type Step is Data:
@@ -3293,10 +3308,18 @@ def Rng.ok(r: Rng) -> Bool:
   match r:
     case Rng{i, rs, ok}: ok
 
+# THE APPEND IS ONLY DONE WHEN THE ELEMENT IS NOT THERE (⇒⇒† AND **AND **`Bool.pick` **EVALUATES
+# **BOTH **OF **ITS **ARGUMENTS** ✓, **⇒⇒† AND **AND **SO **THE **OLD **FORM **COPIED **THE **WHOLE
+# **SET **FOR **EVERY **ELEMENT** ✓).
+def set_union.pick(hit: Bool, +acc: List<&2, U32>, y: U32) -> List<&2, U32>:
+  match hit:
+    case True{} : acc
+    case False{}: List.append(&2, U32, acc, [y])
+
 def set_union.go(ys: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ys:
     case Nil{}: acc
-    case +y <> t: set_union.go(t, Bool.pick(List<&2, U32>, mem_u32(acc, y), acc, List.append(&2, U32, acc, [y])))
+    case +y <> t: set_union.go(t, set_union.pick(mem_u32(acc, y), acc, y))
 
 def set_union(+xs: List<&2, U32>, ys: List<&2, U32>) -> List<&2, U32>:
   set_union.go(ys, xs)

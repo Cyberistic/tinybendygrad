@@ -460,8 +460,19 @@ def dedup_u32.put(seen: Bool, h: U32, r: List<&2, U32>) -> List<&2, U32>:
     case True{}: r
     case False{}: h <> r
 
+# THE SCAN STOPS AT THE MATCH (⇒⇒† AND **AND **`List.contains` **BUILDS **A **CLOSURE **A
+# **CALL** ✓, **⇒⇒† AND **AND **THE **OLD **FORM **SCANNED **THE **WHOLE **LIST** ✓), **⇒⇒† AND
+# **AND **THE **LIST **IS **THE **FIRST **ARGUMENT **AND **IT **SHRINKS** ✓.
+def dedup_u32.mem(xs: List<&2, U32>, hit: Bool, +x: U32) -> Bool:
+  match xs:
+    case Nil{}: hit
+    case h <> t:
+      match hit:
+        case True{}: True{}
+        case False{}: dedup_u32.mem(t, U32.is_eq(h, x), x)
+
 def dedup_u32.go(+x: U32, +r: List<&2, U32>) -> List<&2, U32>:
-  dedup_u32.put(List.contains(U32, U32.is_eq, r, x), x, r)
+  dedup_u32.put(dedup_u32.mem(r, False{}, x), x, r)
 
 def dedup_u32(xs: List<&2, U32>) -> List<&2, U32>:
   match xs:
