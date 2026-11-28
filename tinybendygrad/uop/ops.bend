@@ -1638,13 +1638,26 @@ def eq_node(x: Node, y: Node) -> Bool:
 #
 # AND THE SRCS, THE ARG, THE TAG AND THE DEPTH ARE COMPARED ONLY WHEN THE OP MATCHES:
 # `Bool.and` EVALUATES BOTH OF ITS ARGUMENTS, SO THE OLD FORM PAID FOR THEM ON EVERY NODE.
+# AND THE SRCS, THE ARG, THE TAG AND THE DEPTH ARE COMPARED IN ORDER AND ONLY WHEN THE
+# PREVIOUS ONE MATCHED: `Bool.and` EVALUATES BOTH OF ITS ARGUMENTS, SO THE OLD FORM PAID FOR
+# THE ARG's COMPARISON (AND ITS `Ops.value` CALLS) ON EVERY NODE THAT SHARED THE OP.
+def eq_node.tag.go(same_arg: Bool, tag: Tag, t2: Tag, d: U32, d2: U32) -> Bool:
+  match same_arg:
+    case True{}: Bool.and(eq_tag(tag, t2), U32.is_eq(d, d2))
+    case False{}: False{}
+
+def eq_node.src.go(same_src: Bool, arg: Arg, a2: Arg, tag: Tag, t2: Tag,
+                   d: U32, d2: U32) -> Bool:
+  match same_src:
+    case True{}: eq_node.tag.go(eq_arg(arg, a2), tag, t2, d, d2)
+    case False{}: False{}
+
 def eq_node.ov.go(same_op: Bool, x: Node, y: Node) -> Bool:
   match same_op:
     case True{}:
       match x y:
         case Node{_, src, arg, tag, d, ov} Node{_, s2, a2, t2, d2, ov2}:
-          Bool.and(eq_u32(src, s2),
-            Bool.and(eq_arg(arg, a2), Bool.and(eq_tag(tag, t2), U32.is_eq(d, d2))))
+          eq_node.src.go(eq_u32(src, s2), arg, a2, tag, t2, d, d2)
     case False{}: False{}
 
 # UOpMetaClass.__call__ -- ops.py:193 symbol=UOpMetaClass.__call__. THE CONSTRUCTOR.
