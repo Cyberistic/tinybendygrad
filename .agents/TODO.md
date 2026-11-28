@@ -12,6 +12,7 @@ Closed categories keep one row and no prose. Open ones keep the head of their bl
 
 | category | bar | done | status |
 |---|---|---|---|
+| `wgsl-bridge` | `[#...]` | 1/4 | **THE PORT's OWN WGSL LANE HAS NO PATH FROM THE PORT's OWN KERNEL.** THE BRIDGE (`C.KU` -> `W.R`) LIVES IN `.agents/slop/browser/ku2r.bend` -- A SCRATCH FILE -- AND THE DEMO CARRIES A COPY (`shaders/ripple-ku2r.bend`) BECAUSE A DOT-DIRECTORY CANNOT BE IMPORTED (BEND's IMPORT PATHS ARE PLAIN NAMES). FOUR ITEMS: (1) THE BRIDGE IN THE PORT (`tinybendygrad/renderer/`); (2) A BOOL CONST IS `true`/`false` AND NOT `1`/`0` (UPSTREAM's `wgsl.py:71`) -- MEASURED, `(a==0)` DOES NOT COMPILE IN WGSL; (3) THE GATER (`pm_move_gates_from_index`) IS ABSENT, SO A GATED READ IS NOT A GATED LOAD; (4) THE BUFFER ORDER IS THE GRAPH's AND NOBODY CHOSE IT. |
 | `recovery` | `[########.......]` | 11/15 | the plan is `.agents/slop/checklist.md`; Phases 0-2 and 4.1 done 2026-11-25 |
 | `wgsl-perf` | `[##########]` | 10/10 | THE WGSL TURN IS ~25x FASTER (24,862 ms -> ~1,000 ms): THE FOLD WAS |
 84% OF IT AND WAS A KAHN SORT OF AN ARENA WHOSE INDEX ORDER IS ALREADY A TOPOLOGICAL ORDER
