@@ -62,7 +62,33 @@ def build() -> Tensor:
   return nxt
 
 
+# THE TEST INPUT, AND IT IS THE SAME INPUT THE PORT's C RUNNER FILLS (`shaders/ripple-run`
+# IS THE RUNNER'S HALF OF IT): THE VALUES ARE EXACT IN FLOAT32 (THEY ARE MULTIPLES OF
+# 1/32), SO THE TWO LANES CANNOT DISAGREE ON THE INPUT AND ONLY ON THE ARITHMETIC.
+#
+#   prev[i][j] = (i*16+j) * 1/16  - 0.5      a ramp along the FLAT index
+#   curr[i][j] = (j*16+i) * 1/32  - 0.25     a ramp along the TRANSPOSED flat index
+#   mask[i][j] = 1.0 at (3, 11) and 0.0 elsewhere -- ONE DROP, OFF THE DIAGONAL
+#
+# THE TWO RAMPS ARE DIFFERENT ON PURPOSE: A LAYOUT THAT TRANSPOSED THE BUFFER WOULD PUT
+# ONE RAMP WHERE THE OTHER IS, AND THE 256 VALUES WOULD SAY SO.
+def test_tensors() -> tuple[Tensor, Tensor, Tensor]:
+  prev = [[(i * N + j) * 0.0625 - 0.5 for j in range(N)] for i in range(N)]
+  curr = [[(j * N + i) * 0.03125 - 0.25 for j in range(N)] for i in range(N)]
+  mask = [[1.0 if (i, j) == (3, 11) else 0.0 for j in range(N)] for i in range(N)]
+  return Tensor(prev), Tensor(curr), Tensor(mask)
+
+
+def values() -> list[float]:
+  """UPSTREAM's OWN VALUES FOR THE TEST INPUT: the Tensor path, upstream's semantics."""
+  prev, curr, mask = test_tensors()
+  return ripple(prev, curr, mask).flatten().tolist()
+
+
 def main() -> int:
+  if "--values" in sys.argv:
+    print("out=" + " ".join(f"{v:.6f}" for v in values()))
+    return 0
   sinks = UC.capture(build)
   if not sinks:
     print("kg_capture=NO")

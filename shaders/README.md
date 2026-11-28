@@ -596,6 +596,15 @@ AND THAT IS THE SAME GAP AS THE MISSING GATER (`.agents/TODO.md`'s `wgsl-bridge`
 THE PORT's `BUFFER=4` AGAINST UPSTREAM's `PARAM=4` IS NOT A DIFFERENCE: THE PORT's KERNEL
 HOLDS ITS BUFFERS INSIDE, UPSTREAM's HOLDS ITS INPUTS AS PARAMS.
 
+**AND THE RIPPLE HAS A VALUE GATE NOW, NOT ONLY A CENSUS.** `shaders/ripple-gate.py` RUNS
+THE PORT's OWN KERNEL (THE SAME CHAIN THAT RENDERS THE CIRCLE: `shaders/shader-run.bend
+ripple` -> C -> `cc` -> run) AGAINST UPSTREAM's OWN VALUES FOR THE SAME FORMULA AND THE
+SAME INPUT, ALL 256 CELLS. THE INPUT IS EXACT IN FLOAT32 (MULTIPLES OF 1/32) AND THE TWO
+RAMPS ARE DIFFERENT ON PURPOSE, SO A LAYOUT THAT TRANSPOSED THE BUFFER WOULD PUT ONE RAMP
+WHERE THE OTHER IS. MEASURED: 256 CELLS, 19 BIT-IDENTICAL, THE WORST RELATIVE DIFFERENCE
+IS 1.286e-06 (ABOUT ONE f32 ULP, THE TWO SIDES SUM THE NEIGHBOURS IN A DIFFERENT ORDER),
+AND `--plant` (THE PORT's OWN DAMPING, MOVED) GOES RED AT 9.5e-02.
+
 **AND THE PART THAT IS NOT UOPS AT ALL**: the canvas display pass (the vertex and fragment
 shaders and the palette), the ping-pong copies, the drop-mask upload, the binding-role map
 and the dispatch. THE PORT HAS NO "DRAW A TENSOR TO A CANVAS" LANE, SO THE PAGE WRITES
@@ -653,6 +662,8 @@ NUMBER. THE DROP LANDS WHERE THE POINTER IS, IN THE BROWSER, MEASURED.
 | `upstream-kernel-oracle.py` | upstream's SCHEDULED kernel for this formula -- the census the port's kernel graph has to become |
 | `upstream_census.py` | the spy on upstream's own scheduler seam and the census of a uop -- ONCE, for both oracles |
 | `upstream-ripple-oracle.py` | upstream's pipeline on the RIPPLE's formula -- the 65-op kernel the port's 106-op kernel is measured against |
+| `ripple-gate.py` | the port's OWN ripple kernel against upstream's OWN values, all 256 cells -- and the plant that makes it red |
+| `ripple-run.bend` | (inside `shader-run.bend`) the ripple's mode: the port's kernel, its C, and its 256 values |
 | `ripple.bend` | the 2-D wave equation as a port tensor program -- four neighbour reads that are `pad` then `shrink` |
 | `ripple-wgsl.bend` | the driver that renders it to WGSL with the port's own WGSL lane |
 | `ripple-ku2r.bend` | the bridge from the port's kernel to the WGSL walk (`wgsl_walk.bend` walks a `List<R>`), with the bool const spelled `true`/`false` |

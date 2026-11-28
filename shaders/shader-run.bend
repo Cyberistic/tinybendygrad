@@ -63,25 +63,30 @@ import ../tinybendygrad/codegen/late/linearizer.bend as LT
 import ../tinybendygrad/renderer/kuconv.bend as KUC
 import ../tinybendygrad/renderer/cstyle.bend as C
 import ./shader.bend as SH
+import ./ripple.bend as RP
 import ../tinybendygrad/runtime/device.bend as DEV
 
 def N() -> U32: 16
 def NCELLS() -> U32: 256
 
 type Kern is Data:
-  Kern{name: String, bufs: List<&2, String>, c: String, refused: String}
+  Kern{name: String, bufs: List<&2, String>, c: String, refused: String, rows: List<&2, String>}
 
 def Kern.name(x: Kern) -> String:
   match x:
-    case Kern{name, bufs, c, refused}: name
+    case Kern{name, bufs, c, refused, rows}: name
 
 def Kern.bufs(x: Kern) -> List<&2, String>:
   match x:
-    case Kern{name, bufs, c, refused}: bufs
+    case Kern{name, bufs, c, refused, rows}: bufs
 
 def Kern.c(x: Kern) -> String:
   match x:
-    case Kern{name, bufs, c, refused}: c
+    case Kern{name, bufs, c, refused, rows}: c
+
+def Kern.rows(x: Kern) -> List<&2, String>:
+  match x:
+    case Kern{name, bufs, c, refused, rows}: rows
 
 # THE REFUSAL, WHEN THERE IS ONE. Upstream's `create_schedule` ASSERTS that an END's src0
 # is a CALL (`schedule/__init__.py:46`) -- the graph whose kernel graph was never SPLIT --
@@ -90,7 +95,7 @@ def Kern.c(x: Kern) -> String:
 # rendering a kernel whose value was dropped.
 def Kern.refused(x: Kern) -> String:
   match x:
-    case Kern{name, bufs, c, refused}: refused
+    case Kern{name, bufs, c, refused, rows}: refused
 
 def names.go(+bs: List<&2, C.BArg>, +acc: List<&2, String>) -> List<&2, String>:
   match bs:
@@ -104,10 +109,11 @@ def names.go(+bs: List<&2, C.BArg>, +acc: List<&2, String>) -> List<&2, String>:
 # upstream and the port's kernel graph carries NONE (its `END` prints `:none:`), so
 # `C.St.name` answers `test`. `render_kernel` takes the name as an argument, so the harness
 # supplies it and no `KernelInfo` has to be invented.
-def kern_at(+s: C.St, +ks: List<&2, C.KU>, +nm: String, +refused: String) -> Kern:
+def kern_at(+s: C.St, +ks: List<&2, C.KU>, +nm: String, +refused: String,
+            +rows: List<&2, String>) -> Kern:
   Kern{nm, names.go(C.St.bufs(s), Nil{}),
     C.render_kernel(C.dev_clang(), True{}, nm,
-      List.reverse(&2, String, C.St.kernel(s)), C.St.bufs(s), ks, 1), refused}
+      List.reverse(&2, String, C.St.kernel(s)), C.St.bufs(s), ks, 1), refused, rows}
 
 # `List.concat` IS `concat(n, T, List<List<T>>)` -- it flattens a LIST OF LISTS and cannot
 # append one flat list to another (MEASURED: the four-argument form expects `List<List<KU>>`
@@ -233,16 +239,44 @@ def refused_of(+kg: O.Found) -> String:
   +end = O.Arena.src(ar, O.Arena.src0(ar, O.Found.i(kg)), 1)
   String.concat(["END src[0] should be KERNEL, not ", O.Ops.name(O.Arena.op(ar, O.Arena.src0(ar, end)))])
 
-def build() -> Kern:
-  +st = sink_of()
-  +sk = O.UOp.sink(O.Found.ar(st), [O.Found.i(st)])
+def diag.of(+kg: O.Found, +lin: SCH.Lin) -> List<&2, String>:
+  +ar = SCH.lin_ar(lin)
+  +ks = SCH.lin_kernels(lin)
+  +k0 = Maybe.default(&2, U32, List.get(&2, U32, ks, 0n), 0)
+  +lf = SCH.linear(lin)
+  +ns = O.UOp.toposort_nocalls(O.Arena.budget(O.Found.ar(lf)), O.Found.ar(lf), O.Found.i(lf))
+  [String.concat(["graph_nodes=", U32.show(O.Arena.next(O.Found.ar(kg)))]),
+   String.concat(["sink_op=", O.Ops.name(O.Arena.op(O.Found.ar(kg), O.Found.i(kg)))]),
+   String.concat(["kernels=", U32.show(U32.from_nat(List.length(&2, U32, ks)))]),
+   String.concat(["lin_nodes=", U32.show(O.Arena.next(O.Found.ar(lf)))]),
+   String.concat(["topo=", U32.show(U32.from_nat(List.length(&2, U32, ns)))]),
+   String.concat(["kout0=", O.Ops.name(O.Arena.op(ar, k0))]),
+   String.concat(["kout0_src0=", O.Ops.name(O.Arena.op(ar, O.Arena.src(ar, k0, 0)))]),
+   String.concat(["body_nodes=", U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, k0))))]),
+   String.concat(["body_value_nodes=", U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, O.Arena.src(ar, k0, 1)))))]) ,
+   String.concat(["kout0_dump=", RG.eng_dump(ar, k0)]),
+   String.concat(["kout0_nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Arena.srcs(ar, k0))))]),
+   String.concat(["kg=", RG.eng_dump(O.Found.ar(kg), O.Found.i(kg))])]
+
+def build.of(+sk: O.Found, label: String) -> Kern:
   +kg = RNG.rr_kernel_graph(O.Found.ar(sk), O.Found.i(sk))
   +lin = SCH.schedule(O.Found.ar(kg), O.Found.i(kg))
   +ar = SCH.lin_ar(lin)
-  +fx = F.folded(ar)
   +ref = Bool.pick(String, SCH.sched_unbacked(O.Found.ar(kg), O.Found.i(kg)), refused_of(kg), "")
   +kus = cus_kus(cus_go(SCH.lin_kernels(lin), (ar, Nil{})))
-  kern_at(C._render(C.dev_clang(), kus), kus, "circle", ref)
+  kern_at(C._render(C.dev_clang(), kus), kus, label, ref, diag.of(kg, lin))
+
+# THE CIRCLE: THE SAME GRAPH THE GATE's LANES COMPARE.
+def build() -> Kern:
+  +st = sink_of()
+  +sk = O.UOp.sink(O.Found.ar(st), [O.Found.i(st)])
+  build.of(sk, "circle")
+
+# THE RIPPLE: THE PORT's OWN WAVE EQUATION (`shaders/ripple.bend`), FOUR BUFFERS AND ONE
+# STORE. IT IS A SINK ALREADY (`rp_prog` ENDS IN `O.UOp.sink`), SO IT IS NOT WRAPPED AGAIN.
+def build.ripple() -> Kern:
+  +st = RP.rp_prog()
+  build.of(st, "ripple")
 
 def buf_at(+ns: List<&2, String>, i: Nat) -> String:
   Maybe.default(&2, String, List.get(&2, String, ns, i), "<missing>")
@@ -272,7 +306,12 @@ def grid(buf: String, col: Bool) -> String:
 # WITH THE GRID AND READS THE FIRST ONE BACK. THE OLD DRIVER FILLED THE FIRST TWO AND READ
 # THE THIRD, SO IT READ THE SENTINEL BACK: THE KERNEL RAN AND WROTE 256 VALUES INTO A
 # BUFFER NOBODY READ.
-def drv(+k: Kern) -> String:
+# THE RIPPLE's DRIVER. THE BUFFER ORDER IS THE KERNEL's: OUT, MASK, CURR, PREV (THE
+# STORE's BUFFER FIRST, THEN THE VALUE's, AND THE VALUE IS A `WHERE` WHOSE CONDITION READS
+# THE MASK -- SO THE MASK IS NAMED BEFORE THE TWO STATE BUFFERS). THE FILL IS THE TEST
+# INPUT OF `shaders/upstream-ripple-oracle.py`'s `test_tensors`, AND THE VALUES ARE EXACT
+# IN FLOAT32 (MULTIPLES OF 1/32), SO THE TWO LANES CANNOT DISAGREE ON THE INPUT.
+def drv.circle(+k: Kern) -> String:
   String.concat([
     "#include <stdio.h>\n", Kern.c(k), "\nint main(void) {\n",
     "  float ", buf_at(Kern.bufs(k), 0n), "[", U32.show(NCELLS()), "];\n",
@@ -288,8 +327,34 @@ def drv(+k: Kern) -> String:
     buf_at(Kern.bufs(k), 0n), "[i]);\n",
     "  printf(\"\\n\");\n  return 0;\n}\n"])
 
-def C_PATH() -> String: "shaders/out/circle.c"
-def BIN_PATH() -> String: "shaders/out/circle.bin"
+def drv.ripple(+k: Kern) -> String:
+  +o = buf_at(Kern.bufs(k), 0n)
+  +m = buf_at(Kern.bufs(k), 1n)
+  +c = buf_at(Kern.bufs(k), 2n)
+  +pr = buf_at(Kern.bufs(k), 3n)
+  String.concat([
+    "#include <stdio.h>\n", Kern.c(k), "\nint main(void) {\n",
+    "  float ", o, "[", U32.show(NCELLS()), "];\n",
+    "  float ", m, "[", U32.show(NCELLS()), "];\n",
+    "  float ", c, "[", U32.show(NCELLS()), "];\n",
+    "  float ", pr, "[", U32.show(NCELLS()), "];\n",
+    "  for (int i = 0; i < ", U32.show(N()), "; i++) for (int j = 0; j < ", U32.show(N()), "; j++) {\n",
+    "    ", pr, "[i*", U32.show(N()), "+j] = (float)(i*", U32.show(N()), "+j) * 0.0625f - 0.5f;\n",
+    "    ", c, "[i*", U32.show(N()), "+j] = (float)(j*", U32.show(N()), "+i) * 0.03125f - 0.25f;\n",
+    "    ", m, "[i*", U32.show(N()), "+j] = (i == 3 && j == 11) ? 1.0f : 0.0f;\n",
+    "  }\n",
+    "  ", Kern.name(k), "(", o, ", ", m, ", ", c, ", ", pr, ");\n",
+    "  printf(\"sig=%s\\n\", \"", sig(k), "\");\n",
+    "  printf(\"out=\");\n",
+    "  for (int i = 0; i < ", U32.show(NCELLS()), "; i++) printf(\"%s%.6f\", i ? \" \" : \"\", ",
+    o, "[i]);\n",
+    "  printf(\"\\n\");\n  return 0;\n}\n"])
+
+def drv(+k: Kern) -> String:
+  Bool.pick(String, String.eq(Kern.name(k), "ripple"), drv.ripple(k), drv.circle(k))
+
+def C_PATH(nm: String) -> String: String.concat(["shaders/out/", nm, ".c"])
+def BIN_PATH(nm: String) -> String: String.concat(["shaders/out/", nm, ".bin"])
 
 def wrote(m: File & Result<&1, &1, U32 & String, Unit>) -> IO(File):
   (f, r) = m
@@ -312,31 +377,6 @@ def run(+nm: String, prog: String, args: List<String>) -> IO(Unit):
   IO.bind(Result<&1, &1, U32 & String, U32 & (String & String)>, Unit,
     Process.run(prog, args, "", 1000000, 120000), on_done(nm))
 
-def diag() -> List<&2, String>:
-  +t = SH.sh_graph()
-  +sk = O.UOp.sink(O.Found.ar(t), [O.Found.i(t)])
-  +o = CR.cr_empty(O.Found.ar(t), Some{S.single()}, [16, 16], S.D1{0})
-  +st = T.tn_assign_store(T.Tensor.ar(o), T.Tensor.u(o), O.Found.i(t))
-  +sk2 = O.UOp.sink(O.Found.ar(st), [O.Found.i(st)])
-  +kg = RNG.rr_kernel_graph(O.Found.ar(sk2), O.Found.i(sk2))
-  +lin = SCH.schedule(O.Found.ar(kg), O.Found.i(kg))
-  +ks = SCH.lin_kernels(lin)
-  +k0 = Maybe.default(&2, U32, List.get(&2, U32, ks, 0n), 0)
-  +lf = SCH.linear(lin)
-  +ns = O.UOp.toposort_nocalls(O.Arena.budget(O.Found.ar(lf)), O.Found.ar(lf), O.Found.i(lf))
-  [String.concat(["graph_nodes=", U32.show(O.Arena.next(O.Found.ar(t)))]),
-   String.concat(["sink_op=", O.Ops.name(O.Arena.op(O.Found.ar(sk), O.Found.i(sk)))]),
-   String.concat(["kernels=", U32.show(U32.from_nat(List.length(&2, U32, ks)))]),
-   String.concat(["lin_nodes=", U32.show(O.Arena.next(O.Found.ar(lf)))]),
-   String.concat(["topo=", U32.show(U32.from_nat(List.length(&2, U32, ns)))]),
-   String.concat(["kout0=", O.Ops.name(O.Arena.op(SCH.lin_ar(lin), k0))]),
-   String.concat(["kout0_src0=", O.Ops.name(O.Arena.op(SCH.lin_ar(lin), O.Arena.src(SCH.lin_ar(lin), k0, 0)))]),
-   String.concat(["body_nodes=", U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort_nocalls(O.Arena.budget(SCH.lin_ar(lin)), SCH.lin_ar(lin), k0))))]),
-   String.concat(["body_value_nodes=", U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort_nocalls(O.Arena.budget(SCH.lin_ar(lin)), SCH.lin_ar(lin), O.Arena.src(SCH.lin_ar(lin), k0, 1)))))]) ,
-   String.concat(["kout0_dump=", RG.eng_dump(SCH.lin_ar(lin), k0)]),
-   String.concat(["kout0_nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Arena.srcs(SCH.lin_ar(lin), k0))))]),
-   String.concat(["kg=", RG.eng_dump(O.Found.ar(kg), O.Found.i(kg))])]
-
 def put(rs: List<&2, String>) -> IO(Unit):
   match rs:
     case Nil{}: IO.pure(Unit, Unit{})
@@ -355,12 +395,12 @@ def go_render(+k: Kern, c_only: Bool) -> IO(Unit):
   Bool.pick(IO(Unit), c_only,
     IO.print(Kern.c(k)),
     do IO<Unit>:
-      f : File <- IO.try(File, File.open(C_PATH(), "w"))
+      f : File <- IO.try(File, File.open(C_PATH(Kern.name(k)), "w"))
       f2 : File <- IO.bind(File & Result<&1, &1, U32 & String, Unit>, File,
         File.write(f, drv(k)), wrote)
       Unit <- File.close(f2)
-      Unit <- run("cc", "cc", ["-O1", "-o", BIN_PATH(), C_PATH()])
-      run("run", BIN_PATH(), []))
+      Unit <- run("cc", "cc", ["-O1", "-o", BIN_PATH(Kern.name(k)), C_PATH(Kern.name(k))])
+      run("run", BIN_PATH(Kern.name(k)), []))
 
 def go_refused(+k: Kern) -> IO(Unit):
   do IO<Unit>:
@@ -374,13 +414,23 @@ def go_pick(empty: Bool, +k: Kern, c_only: Bool) -> IO(Unit):
 
 def go(+k: Kern, c_only: Bool) -> IO(Unit):
   do IO<Unit>:
-    Unit <- put(diag())
+    Unit <- put(Kern.rows(k))
     Unit <- IO.print(String.concat(["# sig=", sig(k)]))
     Unit <- IO.print(String.concat(["# c_len=", U32.show(U32.from_nat(String.length(Kern.c(k))))]))
     go_pick(String.eq(Kern.refused(k), ""), k, c_only)
+
+# THE MODE: "c" IS THE CIRCLE's C ONLY, "ripple" IS THE RIPPLE's KERNEL AND ITS 256
+# VALUES. THE CIRCLE IS THE DEFAULT SO THE GATE's LANE IS UNCHANGED.
+def build.of_mode.of(ripple: Bool) -> Kern:
+  match ripple:
+    case True{}: build.ripple()
+    case False{}: build()
+
+def build.of_mode(mode: String) -> Kern:
+  build.of_mode.of(String.eq(mode, "ripple"))
 
 def main() -> IO(Unit):
   do IO<Unit>:
     as : List<String> <- IO.args()
     +n : String = Maybe.default(&1, String, List.get(&1, String, as, 1n), "")
-    go(build(), String.eq(n, "c"))
+    go(build.of_mode(n), String.eq(n, "c"))
