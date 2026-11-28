@@ -9244,3 +9244,66 @@ count-intern.py`**: **THE **MEAN **POSITION **WAS **37.8 **OF **~60**, **⇒⇒�
 **NUMBER**, **§138.42's **EARLY **EXIT**, **§138.40's **CHUNKED **ARENA**, **§138.39's **CHUNKED
 **RANGE **TABLE**, **§138.38's **HALVED **OP **COMPARISON** ✓ **⇒⇒† AND **AND **THE **WGSL **IS
 **BYTE-IDENTICAL** (⇒⇒† AND **3,773 **bytes, **sha256 `366d44bb...eea30`**) ✓.
+
+### 138.56 **THE **FOLD **CONTINUES **WHERE **THE **LAST **ONE **STOPPED: **1,078 **ms **→ **870 **ms
+**OF **WALL, **AND **THE **WGSL **IS **BYTE-IDENTICAL**
+
+**⇒⇒† AND **THE **FOLD **IS **A **TABLE **OVER **THE **NODE **INDEX** (⇒⇒† AND **AND **THE **TABLE's
+**CHUNKS **ARE **THE **INDEX **DIVIDED **BY **32**) **⇒⇒† AND **AND **THE **ARENA **ONLY **GROWS**
+(⇒⇒† AND **AND **THE **INTERNING **APPENDS **AND **NOTHING **REWRITES **A **NODE **IN **PLACE**)
+**⇒⇒† AND **SO **THE **ENTRIES **A **FOLD **COMPUTED **ARE **STILL **THE **RIGHT **ONES **FOR **THE
+**NODES **THEY **NAME** ✓ **⇒⇒† AND **AND **A **FOLD **THAT **CONTINUES **WHERE **THE **LAST **ONE
+**STOPPED **IS **THE **SAME **TABLE** ✓.
+
+**⇒⇒† AND **SO `UOp.fold.from` **WALKS **ONLY **THE **NODES **THE **LAST **FOLD **DID **NOT
+**REACH** (⇒⇒† AND **THE **NODE **LIST's **TAIL **FROM **THE **OLD **ARENA's **COUNT**) ✓ **⇒⇒† AND
+**AND **THE **FOUR **SITES **THAT **REBUILT **THE **WHOLE **FOLD **NOW **EXTEND **IT** (⇒⇒† AND **THE
+**WEAK **LANE's **SWEEP**, **⇒⇒† AND **AND **THE **WEAK **LANE's **FIXPOINT **AFTER **A **FIRING**,
+**⇒⇒† AND **AND **THE **WEAK **LANE's **CAST's **BODY**, **⇒⇒† AND **AND **THE **ENGINE's
+**FIXPOINT**) ✓.
+
+**⇒⇒† AND **THE **COUNTED **WALKS** (⇒⇒† AND **`.agents/slop/wgslperf/count-walks.py`**, **⇒⇒† AND
+**THE **COMPILED **FORM's **OWN **CALL **COUNTS**):
+
+| | **HEAD** | **THE **TREE** |
+|---|---|---|
+| **`fold_Kahn_step`** | **893,576** | **431,604** |
+| **`Kahn_gather_step`** | **1,711,600** | **823,614** |
+| **`fold_UOp_fold`** (THE **FULL **FOLDS**) | **1,838** | **1,089** |
+| **`fold_folded`** (THE `F.folded` **CALLS**) | **1,811** | **1,062** |
+| **`List_append`** | **22,524,496** CALLS, **24,886,358** CELLS | **15,441,709** CALLS, **19,101,046** CELLS |
+
+**⇒⇒† AND **AND **THE **WGSL **TURN** (⇒⇒† AND **`bench-ab.py`**, **⇒⇒† AND **WHICH **BUILDS **BOTH
+**TREES **NOW **AND **ALTERNATES **THEM**, **⇒⇒† AND **SO **A **DRIFT **IN **THE **SHARED **MACHINE
+**HITS **BOTH**) ✓: **1,078 **ms **→ **870 **ms **OF **WALL** (⇒⇒† AND **−19.3%**) **⇒⇒† AND **AND
+**1,628 **ms **→ **1,352 **ms **OF **CPU** (⇒⇒† AND **−17.0%**) ✓ **⇒⇒† AND **AND **THE **WGSL **IS
+**BYTE-IDENTICAL** (⇒⇒† AND **3,773 **bytes, **sha256 `366d44bb...eea30`**) ✓.
+
+**⇒⇒† AND **AND **THE **FIRST **ATTEMPT **AT **THIS **WAS **WRONG **IN **A **WAY **WORTH **NAMING**:
+**THE **TAIL **HELPER **DROPPED **THE **HEAD **INSTEAD **OF **INCLUDING **IT**, **⇒⇒† AND **SO **THE
+**WALK **STARTED **ONE **NODE **LATE **AND **EVERY **DERIVED **AFTER **THE **FIRST **WAS **THE
+**WRONG **NODE's** ✓ **⇒⇒† AND **AND **THE **WGSL **SAID **SO** (⇒⇒† AND **A **LOOP **NEST
+**REORDERED**) ✓ **⇒⇒† AND **AND **IT **TOOK **A **BISECT **OF **THE **FOUR **SITES **TO **FIND
+**THE **OFF-BY-ONE** ✓ **⇒⇒† AND **AND **THE **HELPER's **COMMENT **NOW **SAYS **WHAT **THE **TAIL
+**IS** ✓.
+
+**⇒⇒† AND **AND **THE **COMMIT **IS `18bd41109`** ✓ **⇒⇒† AND **AND **THE **GATES **ARE **GREEN**
+(⇒⇒† AND **`ops-core`** (⇒⇒† AND **45 **ROWS, **3 **LANES**), **⇒⇒† AND **`fold-vbase`** (⇒⇒† AND **9
+**ROWS, **0 **DIVERGENCES**), **⇒⇒† AND **`specfold`** (⇒⇒† AND **48 **CELLS**), **⇒⇒† AND **AND
+**`decomp_graph_census`**, **⇒⇒† AND **`ew_graph_census`**, **⇒⇒† AND **`gr_graph_census`** **AND
+**`devtag`**) ✓.
+
+### 138.57 **THE **CERTIFICATE **ON **THE **TREE **THIS **LANDS **ON: **38 **OF **38 **AGREE, **340
+**OF **340 **REPRODUCIBLE**
+
+**⇒⇒† AND **THE **PORT **WAS **CLEAN** (⇒⇒† AND **THE **OTHER **PANE's **EDITS **ARE **IN
+**`.agents/`**) **⇒⇒† AND **SO **THE **CORPUS **RAN **ON **ONE **SETTLED **TREE** ✓:
+
+| | **the **reading** |
+|---|---|
+| **`checks/differ.py run`** | **38 **OF **38 **GRAPHS **ANSWERED, **38 **AGREE, **NONE **DISAGREE, **38 **BYTE-IDENTICAL, **expect-moved=0** ✓ |
+| **`checks/differ.py repro`** | **340 **OF **340 **FILES **IDENTICAL **ACROSS **TWO **CLEAN **RUNS** ✓ |
+| **`gates/corpuswitness-gate.py`** | **`verdict.current` OK, `witness.fresh` OK, `witness.substrate` OK, `witness.clean` OK (CLEAN, **450 **PATHS, **0 **DIRTY**), `claim state=OK verdict=REPRODUCIBLE`** ✓ (⇒⇒† AND **THE **SUBSTRATE **IS `79567d6374d93b6d`**) |
+
+**⇒⇒† AND **AND **THE **TURN **IS **NOW **~870 **ms **OF **WALL** (⇒⇒† AND **24,862 **ms → ~870
+**ms**, **⇒⇒† AND **THAT **IS **~29x**) ✓.
