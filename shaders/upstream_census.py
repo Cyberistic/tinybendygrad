@@ -63,6 +63,16 @@ def fmt(counts):
   return " ".join(f"{k}={counts[k]}" for k in sorted(counts))
 
 
+def gated(uop):
+  """UPSTREAM's KERNEL AS THE SHIPPER SEES IT: the gater (`pm_move_gates_from_index`,
+  `tinygrad/codegen/late/gater.py`) IS PART OF UPSTREAM's CODEGEN AND NOT PART OF ITS
+  SCHEDULE, SO A CENSUS OF THE SCHEDULED KERNEL IS A CENSUS OF UPSTREAM's KERNEL BEFORE
+  THE GATE -- AND THE GATE IS WHAT MOVES THE GATE OFF THE INDEX AND ONTO THE VALUE."""
+  from tinygrad.codegen.late.gater import pm_move_gates_from_index
+  from tinygrad.uop.ops import graph_rewrite
+  return graph_rewrite(uop, pm_move_gates_from_index)
+
+
 def dump(uop):
   """the structure: every op and the ops it is built from. THE SAME SHAPE AS THE PORT's
   `dump` MODE, SO THE TWO DUMPS LINE UP ROW FOR ROW. A RANGE's AXIS ID IS IN ITS ARG, AND
@@ -70,7 +80,10 @@ def dump(uop):
   rows = []
   for u in uop.toposort():
     axis = f"@{u.axis_id}" if u.op.name == "RANGE" else ""
-    rows.append(f"{u.op.name}{axis}({','.join(s.op.name for s in u.src)})")
+    val = ""
+    if u.op.name == "CONST":
+      val = "=" + (repr(u.val) if not hasattr(u.val, "dtype") else str(u.val))
+    rows.append(f"{u.op.name}{axis}{val}({','.join(s.op.name for s in u.src)})")
   return "\n".join(rows)
 
 

@@ -95,6 +95,10 @@ def main() -> int:
     return 1
   for row in UC.report(sinks):
     print(row)
+  if "--gated" in sys.argv:
+    for tag, sink in enumerate(sinks):
+      for body in UC.kernel_bodies(sink):
+        print(f"kg{tag}_0_gated_census=" + UC.fmt(UC.census(UC.gated(body))))
   if "--dump" in sys.argv:
     for tag, sink in enumerate(sinks):
       for body in UC.kernel_bodies(sink):
