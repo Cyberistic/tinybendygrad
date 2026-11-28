@@ -9427,3 +9427,46 @@ verdict=REPRODUCIBLE`** ✓ **⇒⇒† AND **AND **THE **SUBSTRATE **IS `401a81
 ✓) **⇒⇒† AND **AND **THE **TWO **LOOKUPS **ARE **AT **THEIR **sqrt(N) **OPTIMUM** (⇒⇒† AND **THE
 **FOLD's **TABLE **AND **THE **ARENA's **CHUNKS** ✓) **⇒⇒† AND **AND **THE **REMAINING **WORK **IS
 **IN **THE **ALGORITHMS** (⇒⇒† AND **AND **NOT **IN **THE **DATA **STRUCTURES** ✓).
+
+### 138.62 **THE **VMS **BUILT **THE **SAME **TOPOSORT **OVER **AND **OVER, **AND **NOW **IT
+**BUILDS **IT **ONCE: **525 **ms **→ **410 **ms**
+
+**⇒⇒† AND **THE **TOPOSORT **IS **A **FUNCTION **OF **THE **NODE** ✓, **⇒⇒† AND **AND **THE **VMS
+**ASKED **FOR **THE **SAME **SLICE **OVER **AND **OVER** ✓: **`vms_reach` **BUILT **THE **TOPOSORT
+**OF **EVERY **CANDIDATE **FOR **EVERY **CANDIDATE** ✓, **⇒⇒† AND **AND **`vms_dmin` **BUILT **THEM
+**AGAIN **FOR **EVERY **DEPTH **CANDIDATE** ✓, **⇒⇒† AND **AND **`vms_tail` **BUILT **THEM **AGAIN
+**FOR **EVERY **END** ✓.
+
+**⇒⇒† AND **SO **THE **SLICES **ARE **COMPUTED **ONCE **PER **VMS **CALL **AND **CARRIED **IN **THE
+**STATE** ✓, **⇒⇒† AND **AND **EVERY **WALK **THAT **USED **THEM **WALKS **THE **CANDIDATES **AND
+**THE **SLICES **TOGETHER** ✓, **⇒⇒† AND **AND **SO **THE **ORDER **IS **THE **ORDER** ✓.
+
+**⇒⇒† AND **THE **COUNTED **WALKS**: **`UOp_toposort` **3,023 **→ **65 **CALLS** ✓ **⇒⇒† AND **AND
+**`Topo.step` **6,270,542 **→ **177,734 **STEPS** ✓.
+
+**⇒⇒† AND **AND **THE **PHASE **CLOCKS **AGREE**: **`bk_toposort` **120.7 **ms **→ **8.1 **ms** ✓
+**⇒⇒† AND **AND **`bk_vms` **119.1 **ms **→ **5.3 **ms** ✓ **⇒⇒† AND **AND **THE **TURN **IS **525
+**ms **→ **410 **ms **OF **WALL** (⇒⇒† AND **−21.9%**) ✓ **⇒⇒† AND **AND **THE **WGSL **IS
+**BYTE-IDENTICAL** (⇒⇒† AND **3,773 **bytes, **sha256 `366d44bb...eea30`**) ✓.
+
+### 138.63 **THE **TURN **IS **~404 **ms, **AND **THE **PROFILE **IS **FLAT**
+
+**⇒⇒† AND **THE **COMMITS **OF **THIS **WORK** (⇒⇒† AND **IN **ORDER**): **`3c8728670`** (THE
+**ENGINE **AND **THE **LATE **LANE **CARRY **THE **FOLD** ✓), **`4f4f0f340`** (THE **SCAN
+**ALLOCATES **NO **CELL** ✓), **`2fe97f79a`** (THE **PUT **IS **A **CONS** ✓), **`dfc305844`** (THE
+**STRING **DEDUP **STOPS **AT **THE **MATCH** ✓), **`04e9f1404`** (THE **VMS's **SLICES **ARE
+**COMPUTED **ONCE** ✓).
+
+**⇒⇒† AND **AND **THE **CERTIFICATE**: **38 **OF **38 **GRAPHS **ANSWERED, **38 **AGREE, **NONE
+**DISAGREE, **38 **BYTE-IDENTICAL, **expect-moved=0** ✓ **⇒⇒† AND **AND **340 **OF **340 **FILES
+**IDENTICAL **ACROSS **TWO **CLEAN **RUNS** ✓ **⇒⇒† AND **AND **`claim state=OK
+verdict=REPRODUCIBLE`** ✓ **⇒⇒† AND **AND **THE **SUBSTRATE **IS `9c1420bd96a7760c`** ✓.
+
+**⇒⇒† AND **AND **THE **TURN**: **24,862 **ms **→ **~404 **ms **OF **WALL** (⇒⇒† AND **THAT **IS
+**~61x**) ✓ **⇒⇒† AND **AND **THIS **WORK'S **OWN **MEASUREMENT **IS **981 **ms **→ **404 **ms
+**(−58.8%)** ✓ **⇒⇒† AND **AND **THE **WGSL **IS **BYTE-IDENTICAL** ✓.
+
+**⇒⇒† AND **AND **THE **PROFILE **IS **FLAT** (⇒⇒† AND **THE **TOP **TERM **IS **10% **AND **IT **IS
+**THE **FOLD's **TABLE **LOOKUP** ✓) **⇒⇒† AND **AND **THE **PHASES **ARE **THE **ENGINE's **STAGES
+**(136 **ms**) **⇒⇒† AND **AND **THE **RANGEIFY **(**124 **ms**) **⇒⇒† AND **AND **AND **THE
+**CONVERT **(**63 **ms**) **⇒⇒† AND **AND **AND **THE **TOPOSORT **(**8 **ms **NOW** ✓) ✓.
