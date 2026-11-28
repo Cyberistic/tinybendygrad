@@ -362,7 +362,7 @@ def cr_slot.count(+ns: List<&2, O.Node>, acc: U32) -> U32:
     case n <> t:
       cr_slot.count(t, U32.add(acc, Bool.pick(U32, cr_slot.is_alloc(O.Node.op(n)), 1, 0)))
 
-def cr_slot(+ar: O.Arena) -> U32: cr_slot.count(O.Arena.nodes(ar), 0)
+def cr_slot(+ar: O.Arena) -> U32: cr_slot.count(O.Arena.rev(ar), 0)
 
 # `next(UOp.unique_num)` -- ops.py:1191 -- is a MONOTONE slot counter that "must never be
 # reset", and it is what makes two `full`s not share an alloc. CPython says so

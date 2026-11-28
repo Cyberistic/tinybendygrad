@@ -2002,7 +2002,7 @@ def row_s(nm: String, v: String) -> IO(Unit):
 
 # --- the COUNTS, which are the rows a MISSING rule or a MISSING fixture shows.
 def t_arena_n(+l: Land) -> U32:
-  U32.from_nat(List.length(&2, O.Node, O.Arena.nodes(Land.ar(l))))
+  U32.from_nat(O.Arena.n(Land.ar(l)))
 
 def tlen(ts: O.PMEntrys) -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(ts)))

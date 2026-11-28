@@ -2192,7 +2192,7 @@ def topo_budget.f(xs: List<&2, O.Node>, acc: U32) -> U32:
   topo_budget.f.go(xs, acc)
 
 def topo_budget(+fx: F.Folded) -> Nat:
-  U32.to_nat(U32.add(1, U32.add(O.Arena.next(sp_ar(fx)), topo_budget.f(O.Arena.nodes(sp_ar(fx)), 0))))
+  U32.to_nat(U32.add(1, U32.add(O.Arena.next(sp_ar(fx)), topo_budget.f(O.Arena.rev(sp_ar(fx)), 0))))
 
 def bad.pick(v: O.Verdict, i: U32) -> Maybe<&2, U32>:
   match v:

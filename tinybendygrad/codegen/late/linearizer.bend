@@ -1802,7 +1802,7 @@ def se_cnt(rest: List<&2, O.Node>, +n: U32) -> U32:
 # and minus the one end the fixture started with, because the arena is walked, not
 # the graph: `e` is not in `ret`'s toposort but it IS in the arena.
 def se_len(+se: Se, skip: U32) -> U32:
-  U32.sub(se_cnt(O.Arena.nodes(Se.ar(se)), 0), skip)
+  U32.sub(se_cnt(O.Arena.rev(Se.ar(se)), 0), skip)
 
 def se_nsrc(+se: Se) -> U32:
   O.Arena.nsrc(Se.ar(se), Se.i(se))

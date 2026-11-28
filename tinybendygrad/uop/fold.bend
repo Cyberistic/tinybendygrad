@@ -3266,16 +3266,23 @@ def Kahn.walk(+ar: O.Arena, ns: List<&2, O.Node>, +i: U32, +tb: Table) -> Table:
     case Nil{}: tb
     case nd <> t: Kahn.walk(ar, t, U32.add(i, 1), Kahn.roll(Kahn.step(ar, nd, i, tb), i))
 
-def UOp.fold(+ar: O.Arena) -> Table:
-  Kahn.walk(ar, O.Arena.nodes(ar), 0, Table{Nil{}, Nil{}, 0})
+# THE FOLD WALKS THE CHUNKS (⇒⇒† AND **AND **THE **CHUNKS **ARE **THE **NODES** ✓), AND A CHUNK
+# IS A LIST OF NODES (⇒⇒† AND **AND **SO **THE **NODE **WALK **IS **THE **SAME **WALK** ✓).
+def Kahn.walk.chunks(+ar: O.Arena, cs: List<&2, List<&2, O.Node>>, +i: U32, +tb: Table) -> Table:
+  match cs:
+    case Nil{}: tb
+    case c <> t: Kahn.walk.chunks(ar, t, U32.add(i, 32), Kahn.walk(ar, c, i, tb))
 
-# THE NODES FROM INDEX m ON: THE LIST's TAIL, AND THE CELLS ARE SHARED (⇒⇒† AND **AND **SO
-# **THIS **COSTS **m **POINTER **STEPS **AND **NO **CELLS**).
-def fold_nodes_from.go(ns: List<&2, O.Node>, n: Nat) -> List<&2, O.Node>:
-  match ns n:
+def UOp.fold(+ar: O.Arena) -> Table:
+  Kahn.walk.chunks(ar, O.Arena.cs(ar), 0, Table{Nil{}, Nil{}, 0})
+
+# THE NODES FROM POSITION n OF A CHUNK, AND THE CELLS ARE SHARED (⇒⇒† AND **AND **SO **THIS
+# **COSTS **n **POINTER **STEPS **AND **NO **CELLS**).
+def fold_tail.go(c: List<&2, O.Node>, n: Nat) -> List<&2, O.Node>:
+  match c n:
     case Nil{} _: Nil{}
     case h <> t 0n: h <> t
-    case _ <> t 1n+p: fold_nodes_from.go(t, p)
+    case _ <> t 1n+p: fold_tail.go(t, p)
 
 # THE FOLD CONTINUES WHERE THE LAST ONE STOPPED. THE TABLE IS OVER THE NODE INDEX AND THE ARENA
 # ONLY GROWS (⇒⇒† AND **THE **INTERNING **APPENDS**), **⇒⇒† AND **SO **THE **OLD **ENTRIES **ARE
@@ -3283,7 +3290,12 @@ def fold_nodes_from.go(ns: List<&2, O.Node>, n: Nat) -> List<&2, O.Node>:
 # **LAST **FOLD **DID **NOT **REACH** ✓. MEASURED: THE FOLD's INNER STEP RAN 893,576 **TIMES **A
 # **TURN **BEFORE **AND **431,604 **AFTER** ✓.
 def UOp.fold.from(+ar: O.Arena, +tb: Table, +m: U32) -> Table:
-  Kahn.walk(ar, fold_nodes_from.go(O.Arena.nodes(ar), U32.to_nat(m)), m, tb)
+  +cs = O.Arena.cs(ar)
+  +k = U32.to_nat(U32.shrn(m, 5n))
+  +tail = fold_tail.go(O.Arena.at.spine.go(cs, k), U32.to_nat(U32.and(m, 31)))
+  +rest = O.Arena.rest.go(cs, k)
+  +tb2 = Kahn.walk(ar, tail, m, tb)
+  Kahn.walk.chunks(ar, rest, U32.add(m, U32.sub(32, U32.and(m, 31))), tb2)
 # THE RANGES FOLD -- ops.py:483 `UOp._ranges` and ops.py:497 `UOp.ranges`. This is
 
 def folded(+ar: O.Arena) -> Folded:
@@ -3478,7 +3490,7 @@ def rng_sweep.go(+ar: O.Arena, +main: Table, ns: List<&2, O.Node>, +k: U32, +t: 
     case _ <> tl: rng_sweep.go(ar, main, tl, U32.add(k, 1), RTable.roll(RTable.put(t, rng_of.node(ar, main, t, k)), k))
 
 def rng_sweep(+ar: O.Arena, +main: Table) -> RTable:
-  rng_sweep.go(ar, main, O.Arena.nodes(ar), 0, RTable{Nil{}, Nil{}, 0})
+  rng_sweep.go(ar, main, O.Arena.rev(ar), 0, RTable{Nil{}, Nil{}, 0})
 
 def UOp.ranges(ar: O.Arena, rt: RTable, i: U32) -> Rng:
   rng_of(ar, rt, i)
@@ -3562,7 +3574,7 @@ def mm.sweep.go(+ar: O.Arena, +main: Table, ns: List<&2, O.Node>, +k: U32, +t: B
     case _ <> tl: mm.sweep.go(ar, main, tl, U32.add(k, 1), BTable.put(t, mm.node(ar, main, t, k)))
 
 def mm.sweep(+ar: O.Arena, +main: Table) -> BTable:
-  mm.sweep.go(ar, main, O.Arena.nodes(ar), 0, BTable{Nil{}})
+  mm.sweep.go(ar, main, O.Arena.rev(ar), 0, BTable{Nil{}})
 
 def UOp.min_max(ar: O.Arena, bt: BTable, i: U32) -> Maybe<&2, Bnd2>:
   MBr.b(BTable.get(bt, i))

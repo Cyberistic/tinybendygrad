@@ -722,10 +722,14 @@ type Node is Data:
 # EVERY NODE (MEASURED: 17,554 NODES, ALL ZERO), AND A PARALLEL ARRAY IS A SECOND SOURCE OF
 # TRUTH -- AND THE PORT's OWN FIXTURES DID NOT EVEN KEEP IT IN STEP (`Arena{[...15 NODES...],
 # [0]}` IS A SHAPE LIST OF ONE).
+# THE NODES ARE IN **TWO **ORDERS** (⇒⇒† AND **AND **THE **FOLD **WALKS **THEM **IN **INDEX
+# **ORDER** ✓, **⇒⇒† AND **AND **THE **INTERNING **SCANS **THEM **IN **WHICHEVER **ORDER**
+# **IS **CHEAPEST** ✓), **⇒⇒† AND **AND **THE **FLAT **LIST **IS **REVERSED **SO **A **PUT **IS
+# **A **CONS** (⇒⇒† AND **AND **THE **OLD **FORM **COPIED **THE **WHOLE **ARENA **A **PUT** ✓).
 type Arena is Data:
   Arena{nodes: List<&2, Node>, cs: List<&2, List<&2, Node>>, n: U32}
 
-def Arena.nodes(x: Arena) -> List<&2, Node>:
+def Arena.rev(x: Arena) -> List<&2, Node>:
   match x:
     case Arena{nodes, cs, n}: nodes
 
@@ -736,6 +740,28 @@ def Arena.cs(x: Arena) -> List<&2, List<&2, Node>>:
 def Arena.n(x: Arena) -> U32:
   match x:
     case Arena{nodes, cs, n}: n
+
+# THE NODES AS ONE LIST, FOR THE READERS THAT WANT THEM. THE CHUNKS ARE CONSED AND THE LIST
+# IS REVERSED (⇒⇒† AND **AND **SO **THE **COST **IS **TWO **PASSES **AND **NO **COPIES** ✓).
+def Arena.flat.chunk(c: List<&2, Node>, acc: List<&2, Node>) -> List<&2, Node>:
+  match c:
+    case Nil{}: acc
+    case n <> t: Arena.flat.chunk(t, n <> acc)
+
+def Arena.flat.go(cs: List<&2, List<&2, Node>>, acc: List<&2, Node>) -> List<&2, Node>:
+  match cs:
+    case Nil{}: acc
+    case c <> t: Arena.flat.go(t, Arena.flat.chunk(c, acc))
+
+def Arena.flat(ar: Arena) -> List<&2, Node>:
+  List.reverse(&2, Node, Arena.flat.go(Arena.cs(ar), Nil{}))
+
+# THE CHUNKS AFTER THE `k`th ONE.
+def Arena.rest.go(cs: List<&2, List<&2, Node>>, k: Nat) -> List<&2, List<&2, Node>>:
+  match cs k:
+    case Nil{} _: Nil{}
+    case _ <> t 0n: t
+    case _ <> t 1n+p: Arena.rest.go(t, p)
 
 def Node.d(x: Node) -> U32:
   match x:
@@ -787,7 +813,8 @@ def Arena.of.go(ns: List<&2, Node>, +cs: List<&2, List<&2, Node>>, +c: List<&2, 
       Arena.of.go(t, Arena.of.roll(c, cs), Arena.of.next(c, n))
 
 def Arena.of(+ns: List<&2, Node>) -> Arena:
-  Arena{ns, Arena.of.go(ns, Nil{}, Nil{}), U32.from_nat(List.length(&2, Node, ns))}
+  Arena{List.reverse(&2, Node, ns), Arena.of.go(ns, Nil{}, Nil{}),
+    U32.from_nat(List.length(&2, Node, ns))}
 
 # ops.py:842 says must never be reset, and the arena's length IS that counter.
 def Arena.next(ar: Arena) -> U32:
@@ -1723,24 +1750,29 @@ def intern.find.same(ov: U32, +nd: Node, +want: Node) -> Bool:
 # THE RECURSION PASSES **THE **TAIL** (⇒⇒† AND **AND **SO **THE **COMPILED **FORM **WALKS
 # **THE **CELLS **AND **ALLOCATES **NONE** ✓), AND THE VERDICT IS FOR THE **PREVIOUS **NODE**
 # (⇒⇒† AND **AND **SO **THE **MATCH **IS **ONE **STEP **BEHIND **THE **COMPARISON** ✓).
-def intern.find.at(hit: Bool, k: U32) -> Maybe<&2, U32>:
+# THE REVERSED LIST's POSITION k IS THE ARENA's INDEX n - k (⇒⇒† AND **AND **SO **THE **MATCH
+# **IS **AT **n - k** ✓).
+def intern.find.at(hit: Bool, k: U32, n: U32) -> Maybe<&2, U32>:
   match hit:
-    case True{}: Some{U32.sub(k, 1)}
+    case True{}: Some{U32.sub(n, k)}
     case False{}: None{}
 
-def intern.find.go(ns: List<&2, Node>, hit: Bool, +k: U32, +want: Node, +ov: U32) -> Maybe<&2, U32>:
+# THE SCAN WALKS THE CHUNKS (⇒⇒† AND **AND **THE **CHUNKS **ARE **THE **NODES** ✓), AND THE
+# VERDICT IS FOR THE **PREVIOUS **NODE** (⇒⇒† AND **AND **SO **THE **MATCH **IS **ONE **STEP
+# **BEHIND **THE **COMPARISON** ✓).
+def intern.find.go(ns: List<&2, Node>, hit: Bool, +k: U32, +want: Node, +ov: U32, n: U32) -> Maybe<&2, U32>:
   match ns:
     case Nil{}:
-      intern.find.at(hit, k)
+      intern.find.at(hit, k, n)
     case hd <> tl:
       match hit:
-        case True{}: intern.find.at(hit, k)
+        case True{}: intern.find.at(hit, k, n)
         case False{}:
-          intern.find.go(tl, intern.find.same(ov, hd, want), U32.add(k, 1), want, ov)
+          intern.find.go(tl, intern.find.same(ov, hd, want), U32.add(k, 1), want, ov, n)
 
-def intern.find(+ns: List<&2, Node>, +k: U32, +want: Node) -> Maybe<&2, U32>:
+def intern.find(+ns: List<&2, Node>, +k: U32, +want: Node, n: U32) -> Maybe<&2, U32>:
   +ov = Node.ov(want)
-  intern.find.go(ns, False{}, k, want, ov)
+  intern.find.go(ns, False{}, k, want, ov, n)
 
 
 # THE NODE GOES ON THE END OF THE NODES AND ON THE END OF THE LAST CHUNK, AND A FULL CHUNK IS
@@ -1761,8 +1793,7 @@ def Arena.put.go(+cs: List<&2, List<&2, Node>>, +node: Node) -> List<&2, List<&2
           c <> rest
 
 def Arena.put(+ar: Arena, +node: Node) -> Arena:
-  Arena{List.append(&2, Node, Arena.nodes(ar), [node]), Arena.put.go(Arena.cs(ar), node),
-    U32.add(Arena.n(ar), 1)}
+  Arena{node <> Arena.rev(ar), Arena.put.go(Arena.cs(ar), node), U32.add(Arena.n(ar), 1)}
 
 def intern.put(+ar: Arena, +want: Node) -> Arena:
   Arena.put(ar, want)
@@ -1779,7 +1810,7 @@ def UOp.make.intern.put(+ar: Arena, hit: Maybe<&2, U32>, +want: Node) -> Arena:
 
 
 def UOp.make.intern(+ar: Arena, +want: Node) -> Arena:
-  UOp.make.intern.put(ar, intern.find(Arena.nodes(ar), 0, want), want)
+  UOp.make.intern.put(ar, intern.find(Arena.rev(ar), 0, want, Arena.n(ar)), want)
 
 def UOp.make.shp(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag, +depth: U32) -> Arena:
   UOp.make.intern(ar, Node{op, src, arg, tag, depth, Ops.value(op)})
@@ -1796,7 +1827,7 @@ def UOp.of.intern.put(+ar: Arena, hit: Maybe<&2, U32>, +want: Node) -> U32:
 # property at ops.py:775.
 
 def UOp.of.intern(+ar: Arena, +want: Node) -> U32:
-  UOp.of.intern.put(ar, intern.find(Arena.nodes(ar), 0, want), want)
+  UOp.of.intern.put(ar, intern.find(Arena.rev(ar), 0, want, Arena.n(ar)), want)
 
 def UOp.of.shp(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag, +depth: U32) -> U32:
   UOp.of.intern(ar, Node{op, src, arg, tag, depth, Ops.value(op)})
@@ -1993,7 +2024,7 @@ def Merge.go(nodes: List<&2, Node>, +ar: Arena, +map: List<&2, U32>) -> Merge:
           Merge.go(t, Found.ar(f), List.append(&2, U32, map, [Found.i(f)]))
 
 def Arena.merge(+base: Arena, +other: Arena) -> Merge:
-  Merge.go(Arena.nodes(other), base, Nil{})
+  Merge.go(Arena.flat(other), base, Nil{})
 
 def Merge.at(+x: Merge, i: U32) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, Merge.map(x), U32.to_nat(i)), 0)
@@ -2369,8 +2400,13 @@ def Topo.cache_of(t: Topo) -> List<&2, U32>:
 def Arena.edges.f(e: U32, nd: Node) -> U32:
   U32.add(e, U32.from_nat(List.length(&2, U32, Node.src(nd))))
 
+def Arena.edges.go(ns: List<&2, Node>, acc: U32) -> U32:
+  match ns:
+    case Nil{}: acc
+    case nd <> t: Arena.edges.go(t, U32.add(acc, Arena.edges.f(0, nd)))
+
 def Arena.edges(ar: Arena) -> U32:
-  List.foldl(&2, Node, U32, Arena.edges.f, Arena.nodes(ar), 0)
+  Arena.edges.go(Arena.rev(ar), 0)
 
 def Arena.budget(+ar: Arena) -> Nat:
   U32.to_nat(U32.add(Arena.next(ar), Arena.edges(ar)))
