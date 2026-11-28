@@ -132,6 +132,34 @@ def main() -> int:
   if v.returncode != 0:
     print("FAIL -- the formula is not a circle")
     return FAIL
+
+  # THE THIRD LANE: THE PORT's OWN KERNEL, COMPILED AND RUN, AND ITS 256 VALUES AGAINST
+  # THE ORACLE's. THE FIRST TWO LANES COMPARE THE GRAPH, AND THE GRAPH CANNOT SEE THE
+  # KERNEL: A SHADER THAT MULTIPLIES THE DERIVATIVE BY ZERO AGREES WITH ITS OWN ORACLE.
+  # THIS LANE IS THE ONE THAT SEES `fwidth` IN THE KERNEL, AND IT IS THE PORT's OWN
+  # COMPILER -- `bin/bend shaders/shader-run.bend` WRITES THE C, COMPILES IT AND RUNS IT.
+  r = subprocess.run([str(BEND), str(HERE / "shader-run.bend")],
+    cwd=ROOT, capture_output=True, text=True, env=env)
+  if r.returncode != 0:
+    print(f"FAIL -- the runner did not build a kernel: rc={r.returncode} {(r.stderr or r.stdout).strip()[:300]}")
+    return FAIL
+  out = [l for l in r.stdout.splitlines() if l.startswith("out=")]
+  if not out:
+    print("DEAD -- the runner printed no values: a lane that printed nothing did not agree")
+    return DEAD
+  vals = [float(x) for x in out[0][len("out="):].split()]
+  if len(vals) != 256:
+    print(f"FAIL -- the runner printed {len(vals)} values, not 256")
+    return FAIL
+  centre, corner = vals[128 + 8], vals[0]
+  partial = sum(1 for x in vals if 0 < x < 1)
+  print(f"runner: centre={centre:.4f} corner={corner:.4f} partial={partial}")
+  want = dict(l.split("=") for l in v.stdout.strip().splitlines() if "=" in l)
+  if want.get("centre") != f"{centre:.4f}" or want.get("corner") != f"{corner:.4f}" \
+      or want.get("partial") != str(partial):
+    print(f"FAIL -- the runner's values disagree with the oracle's: {want}")
+    return FAIL
+
   print(f"PASS -- {len(bend)} rows agree, including the fwidth subgraph, and the formula is a circle")
   return PASS
 

@@ -63,6 +63,7 @@ import ../tinybendygrad/codegen/late/linearizer.bend as LT
 import ../tinybendygrad/renderer/kuconv.bend as KUC
 import ../tinybendygrad/renderer/cstyle.bend as C
 import ./shader.bend as SH
+import ../tinybendygrad/runtime/device.bend as DEV
 
 def N() -> U32: 16
 def NCELLS() -> U32: 256
@@ -157,15 +158,27 @@ def cus_body(+ar: O.Arena, +k: U32) -> U32:
   cus_body.pick(ar, k, O.eq_op(O.Arena.op(ar, k), O.OpsCALL{}))
 
 
-def cus_go(+ar: O.Arena, +fx: F.Folded, +bt: F.BTable, +rt: F.RTable, ks: List<&2, U32>,
-           +acc: List<&2, C.KU>) -> List<&2, C.KU>:
+# THE PORT's OWN CHAIN, NOT A SECOND COPY: `runtime/device.bend`'s `body_kus` IS
+# `body_low` (THE FIVE LOWERING PASSES: `wk_commit`, `lower_reduce_all`, `late_apply`,
+# `alloc_to_buf_all`, `add_loads`) + THE TOPOSORT + `linearize` + `kuconv.convert`
+# (`device.bend:646`). THE RUNNER's OWN CHAIN HAD THE LOWERING PASSES MISSING, AND SO:
+# A `MAX` REACHED THE RENDERER (`UNHANDLED(Ops.MAX)`), A WEAK INT STAYED WEAK
+# (`weakint Lidx0`), AND THERE WAS NO `LOAD` AT ALL (THE C READ THE BUFFERS AS POINTERS AND
+# MULTIPLIED TWO OF THEM). MEASURED 2026-11-27.
+def cus_kus(p: (O.Arena & List<&2, C.KU>)) -> List<&2, C.KU>:
+  (+ar, +kus) = p
+  kus
+
+def cus_join(p: (O.Arena & List<&2, C.KU>), +acc: List<&2, C.KU>) -> (O.Arena & List<&2, C.KU>):
+  (+ar, +kus) = p
+  (ar, List.concat(&2, C.KU, [acc, kus]))
+
+def cus_go(+ks: List<&2, U32>, p: (O.Arena & List<&2, C.KU>)) -> (O.Arena & List<&2, C.KU>):
   match ks:
-    case Nil{}: acc
+    case Nil{}: p
     case +k <> t:
-      +body = cus_body(ar, k)
-      +ns = O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, body)
-      +ix = LT.linearize(ar, ns, vms_go(ar, bt, rt, ns, Nil{}), body)
-      cus_go(ar, fx, bt, rt, t, List.concat(&2, C.KU, [acc, KUC.kuconv.convert(fx, ix)]))
+      (+ar, +acc) = p
+      cus_go(t, cus_join(DEV.body_kus(ar, k), acc))
 
 # THE WHOLE PORT-SIDE CHAIN, AS ONE PURE DEF.
 #
@@ -227,10 +240,8 @@ def build() -> Kern:
   +lin = SCH.schedule(O.Found.ar(kg), O.Found.i(kg))
   +ar = SCH.lin_ar(lin)
   +fx = F.folded(ar)
-  +bt = F.mm.sweep(ar, F.Folded.t(fx))
-  +rt = F.rng_sweep(ar, F.Folded.t(fx))
-  +kus = cus_go(ar, fx, bt, rt, SCH.lin_kernels(lin), Nil{})
   +ref = Bool.pick(String, SCH.sched_unbacked(O.Found.ar(kg), O.Found.i(kg)), refused_of(kg), "")
+  +kus = cus_kus(cus_go(SCH.lin_kernels(lin), (ar, Nil{})))
   kern_at(C._render(C.dev_clang(), kus), kus, "circle", ref)
 
 def buf_at(+ns: List<&2, String>, i: Nat) -> String:
@@ -241,30 +252,40 @@ def sig(+k: Kern) -> String:
 
 # THE GRID IS COMPUTED IN C AND NOT PASTED, so the values the kernel reads are the same
 # formula the Python side's `--values` lane uses: `((i + 0.5) / N) * 2 - 1` per axis.
-def grid(buf: String) -> String:
+#
+# AND THE TWO GRIDS ARE **DIFFERENT**: `x = g.reshape(N,1).expand(N,N)` AND
+# `y = g.reshape(1,N).expand(N,N)` (`shaders/shader-oracle.py:96-97`) -- SO X IS THE **ROW**
+# AND Y IS THE **COLUMN**. THE OLD DRIVER FILLED BOTH WITH THE SAME FUNCTION, WHICH PUT
+# THE WHOLE CIRCLE ON THE DIAGONAL: MEASURED, 254 OF THE 256 PIXELS CAME OUT ZERO.
+def grid(buf: String, col: Bool) -> String:
   String.concat(["  for (int a = 0; a < ", U32.show(N()), "; a++) for (int b = 0; b < ",
-    U32.show(N()), "; b++) ", buf, "[a*", U32.show(N()), "+b] = (((float)(a + 0.5)) / ",
+    U32.show(N()), "; b++) ", buf, "[a*", U32.show(N()), "+b] = (((float)(",
+    Bool.pick(String, col, "b", "a"), " + 0.5)) / ",
     U32.show(N()), ".0f) * 2.0f - 1.0f;\n"])
 
 # `%.6f` AND NOT `%g`: the comparison is against a float32 the other lane also prints to six
 # places, and `%g` would drop a `-0.000000` that `%f` keeps -- a difference in the printing
 # and not in the number.
+# THE BUFFER ORDER: THE OUTPUT IS THE **FIRST** BUFFER. MEASURED against upstream's own
+# kernel: the CALL's srcs are `(SINK, PARAM slot=0, PARAM slot=1, PARAM slot=2)` AND THE
+# `STORE`'s DST PARAM **IS CALL SRC 1** -- SO THE DRIVER FILLS THE SECOND AND THIRD BUFFERS
+# WITH THE GRID AND READS THE FIRST ONE BACK. THE OLD DRIVER FILLED THE FIRST TWO AND READ
+# THE THIRD, SO IT READ THE SENTINEL BACK: THE KERNEL RAN AND WROTE 256 VALUES INTO A
+# BUFFER NOBODY READ.
 def drv(+k: Kern) -> String:
   String.concat([
     "#include <stdio.h>\n", Kern.c(k), "\nint main(void) {\n",
     "  float ", buf_at(Kern.bufs(k), 0n), "[", U32.show(NCELLS()), "];\n",
-    grid(buf_at(Kern.bufs(k), 0n)),
     "  float ", buf_at(Kern.bufs(k), 1n), "[", U32.show(NCELLS()), "];\n",
-    grid(buf_at(Kern.bufs(k), 1n)),
+    grid(buf_at(Kern.bufs(k), 1n), False{}),
     "  float ", buf_at(Kern.bufs(k), 2n), "[", U32.show(NCELLS()), "];\n",
-    "  for (int i = 0; i < ", U32.show(NCELLS()), "; i++) ", buf_at(Kern.bufs(k), 2n),
-    "[i] = -99.0f;\n",
+    grid(buf_at(Kern.bufs(k), 2n), True{}),
     "  ", Kern.name(k), "(", buf_at(Kern.bufs(k), 0n), ", ", buf_at(Kern.bufs(k), 1n), ", ",
     buf_at(Kern.bufs(k), 2n), ");\n",
     "  printf(\"sig=%s\\n\", \"", sig(k), "\");\n",
     "  printf(\"out=\");\n",
     "  for (int i = 0; i < ", U32.show(NCELLS()), "; i++) printf(\"%s%.6f\", i ? \" \" : \"\", ",
-    buf_at(Kern.bufs(k), 2n), "[i]);\n",
+    buf_at(Kern.bufs(k), 0n), "[i]);\n",
     "  printf(\"\\n\");\n  return 0;\n}\n"])
 
 def C_PATH() -> String: "shaders/out/circle.c"
