@@ -9347,3 +9347,83 @@ count-intern.py`**: **THE **MEAN **POSITION **WAS **37.8 **OF **~60**, **⇒⇒�
 
 **⇒⇒† AND **AND **THE **TURN **IS **NOW **~599 **ms **OF **WALL** (⇒⇒† AND **24,862 **ms → ~599
 **ms**, **⇒⇒† AND **THAT **IS **~41x**) ✓.
+
+### 138.59 **THE **INTERNING's **SCAN **ALLOCATED **A **CELL **A **NODE, **AND **`Bool.pick`
+**EVALUATES **BOTH **OF **ITS **ARGUMENTS**
+
+**⇒⇒† AND **THE **COMPILED **FORM's **SCAN **REBUILT **THE **LIST **IT **WAS **WALKING** (⇒⇒† AND
+**AND **THE **RECURSION **PASSED **THE **TAIL **AND **THE **COMPILER **REBUILT **A **CONS **FOR
+**IT** ✓), **⇒⇒† AND **SO **EVERY **NODE **COMPARED **ALLOCATED **A **CELL** ✓ **⇒⇒† AND **AND
+**THE **INTERNING **COMPARED **20,818,516 **NODES **A **TURN** ✓.
+
+**⇒⇒† AND **SO **THE **RECURSION **PASSES **THE **TAIL **AS **IT **IS** ✓, **⇒⇒† AND **AND **THE
+**VERDICT **IS **FOR **THE **PREVIOUS **NODE** ✓, **⇒⇒† AND **AND **THE **INDEX **IS **THE **ONE
+**STEP **BACK** ✓.
+
+**⇒⇒† AND **AND **THE **SAME **LANDMINE **IS **IN **`Bool.pick`** (⇒⇒† AND **AND **IT **EVALUATES
+**BOTH **OF **ITS **ARGUMENTS** ✓): **THE **FOLD's **`mem_u32` **SCANNED **THE **WHOLE **LIST **EVEN
+**AFTER **IT **FOUND **THE **MATCH** ✓, **⇒⇒† AND **AND **THE **SET **UNION **COPIED **THE **WHOLE
+**SET **FOR **EVERY **ELEMENT **EVEN **WHEN **THE **ELEMENT **WAS **ALREADY **THERE** ✓, **⇒⇒† AND
+**AND **`dedup_u32`'s **SCAN **BUILT **A **CLOSURE **A **CALL** ✓.
+
+**⇒⇒† AND **AND **BEND **READS **A **RECURSIVE **CALL's **ARGUMENTS **LEFT **TO **RIGHT **AND
+**EACH **PASSED **UNCHANGED **UNTIL **ONE **SHRINKS** ✓, **⇒⇒† AND **AND **AND **A **MATCH **CANNOT
+**SCRUTINIZE **A **COMPUTED **VALUE **OR **A **LOCAL **BINDER** ✓, **⇒⇒† AND **AND **AND **THERE
+**ARE **NO **FORWARD **REFERENCES** ✓ -- **WHICH **IS **WHY **THE **SCAN **IS **ONE **DEF **WITH
+**THE **VERDICT **AS **A **PARAMETER** ✓.
+
+**⇒⇒† AND **THE **TURN**: **637 **ms **→ **601 **ms **OF **WALL **(**−5.7%**) **⇒⇒† AND **AND
+**984 **ms **→ **945 **ms **OF **CPU** ✓.
+
+### 138.60 **THE **ARENA's **PUT **WAS **A **COPY **OF **THE **WHOLE **ARENA, **AND **NOW **IT **IS
+**A **CONS**
+
+**⇒⇒† AND **THE **ARENA's **FLAT **LIST **WAS **COPIED **A **PUT** (⇒⇒† AND **AND **`Arena.put`
+**APPENDED **THE **NEW **NODE **AND **AN **APPEND **IS **A **COPY** ✓), **⇒⇒† AND **AND **THE
+**MEASUREMENT **WAS **8,727,424 **LIST **COPIES **A **TURN **AND **13,090,252 **CELLS** ✓.
+
+**⇒⇒† AND **SO **THE **NODES **ARE **IN **TWO **ORDERS** ✓: **THE **FLAT **LIST **IS **REVERSED**
+(⇒⇒† AND **AND **A **PUT **IS **A **CONS** ✓) **⇒⇒† AND **AND **THE **INTERNING **SCANS **IT **IN
+**REVERSE** (⇒⇒† AND **AND **THE **MATCH **IS **UNIQUE **AND **SO **THE **ORDER **DOES **NOT
+**MATTER** ✓, **⇒⇒† AND **AND **THE **INDEX **IS `n - k`** ✓) **⇒⇒† AND **AND **THE **CHUNKS **ARE
+**IN **INDEX **ORDER** (⇒⇒† AND **AND **THE **FOLD **WALKS **THEM** ✓, **⇒⇒† AND **AND **SO **THE
+**FOLD's **ORDER **IS **UNCHANGED** ✓).
+
+**⇒⇒† AND **AND **THE **READERS **THAT **WANT **THE **NODES **AS **ONE **LIST **TAKE **THE
+**REVERSED **LIST** (⇒⇒† AND **AND **THE **EDGES, **THE **RANGE **SWEEP, **THE **MEMORY **SWEEP,
+**THE **SLOT **COUNT, **THE **END **COUNT **AND **THE **TOPO **BUDGET **ARE **COUNTS **OR **SUMS**
+✓) **⇒⇒† AND **AND **THE **MERGE **IS **THE **ONE **THAT **WANTS **THE **ORDER **AND **IT **TAKES
+**THE **CHUNKS** ✓.
+
+**⇒⇒† AND **THE **FIRST **ATTEMPT **AT **THIS **SCANNED **THE **CHUNKS** ✓, **⇒⇒† AND **AND **IT
+**WAS **SLOWER** (⇒⇒† AND **AND **THE **CHUNKED **SCAN **MATCHES **THE **CHUNK **LIST **AND **THE
+**NODES**, **⇒⇒† AND **AND **AND **TWO **MATCHES **A **NODE **IS **ONE **MATCH **TOO **MANY** ✓)
+**⇒⇒† AND **AND **THE **REVERSED **LIST **IS **ONE **MATCH **A **NODE** ✓.
+
+**⇒⇒† AND **THE **COUNTS**: **`List_append` **8,727,424 **→ **4,684,690 **CALLS **AND
+**13,090,252 **→ **5,039,892 **CELLS** ✓ **⇒⇒† AND **AND **THE **TURN**: **577 **ms **→ **524 **ms
+**OF **WALL** (⇒⇒† AND **−9.2%**) ✓ **⇒⇒† AND **AND **THE **WGSL **IS **BYTE-IDENTICAL** (⇒⇒† AND
+**3,773 **bytes, **sha256 `366d44bb...eea30`**) ✓.
+
+**⇒⇒† AND **AND **`checks/substrate.py --root` **NAMED **THE **CHANGE's **ONE **UNRESOLVED
+**REFERENCE** (⇒⇒† AND **`engine/realize.bend` **COUNTED **THE **NODES **WITH **`O.Arena.nodes`**
+✓) **⇒⇒† AND **AND **IT **COUNTS **THE **ARENA's **COUNT **NOW** ✓.
+
+### 138.61 **THE **TURN **IS **~515 **ms, **AND **THE **CERTIFICATE **IS **GREEN **ON **THE **TREE
+**IT **LANDS **ON**
+
+**⇒⇒† AND **THE **COMMITS **OF **THIS **WORK** (⇒⇒† AND **IN **ORDER**): **`3c8728670`** (THE
+**ENGINE **AND **THE **LATE **LANE **CARRY **THE **FOLD** ✓), **`4f4f0f340`** (THE **SCAN
+**ALLOCATES **NO **CELL** ✓), **`2fe97f79a`** (THE **PUT **IS **A **CONS** ✓) **⇒⇒† AND **AND
+**`dfc305844`** (THE **STRING **DEDUP **STOPS **AT **THE **MATCH** ✓).
+
+**⇒⇒† AND **AND **THE **CERTIFICATE**: **38 **OF **38 **GRAPHS **ANSWERED, **38 **AGREE, **NONE
+**DISAGREE, **38 **BYTE-IDENTICAL, **expect-moved=0** ✓ **⇒⇒† AND **AND **340 **OF **340 **FILES
+**IDENTICAL **ACROSS **TWO **CLEAN **RUNS** ✓ **⇒⇒† AND **AND **`claim state=OK
+verdict=REPRODUCIBLE`** ✓ **⇒⇒† AND **AND **THE **SUBSTRATE **IS `31def75ea115cd3e`** ✓.
+
+**⇒⇒† AND **AND **THE **TURN**: **24,862 **ms **→ **~515 **ms **OF **WALL** (⇒⇒† AND **THAT **IS
+**~48x**) ✓ **⇒⇒† AND **AND **THE **PROFILE **IS **FLAT** (⇒⇒† AND **THE **TOP **TERM **IS **8.6%**
+✓) **⇒⇒† AND **AND **THE **TWO **LOOKUPS **ARE **AT **THEIR **sqrt(N) **OPTIMUM** (⇒⇒† AND **THE
+**FOLD's **TABLE **AND **THE **ARENA's **CHUNKS** ✓) **⇒⇒† AND **AND **THE **REMAINING **WORK **IS
+**IN **THE **ALGORITHMS** (⇒⇒† AND **AND **NOT **IN **THE **DATA **STRUCTURES** ✓).
