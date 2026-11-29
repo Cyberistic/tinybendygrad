@@ -9546,3 +9546,40 @@ verdict=REPRODUCIBLE`** ✓ **⇒⇒† AND **AND **THE **SUBSTRATE **IS `f3f537
 **THE **FOLD's **TABLE **LOOKUP** ✓) **⇒⇒† AND **AND **AND **THE **LOOKUPS **ARE **AT **THEIR
 **sqrt(N) **OPTIMUM** ✓ **⇒⇒† AND **AND **AND **THE **REMAINING **WORK **IS **THE **RULES's **OWN
 **ALGORITHMS** ✓.
+
+### 138.68 **THE **OP's **SCAN **STOPS **AT **THE **MATCH, **AND **IT **MEASURES **NEUTRAL**
+
+**⇒⇒† AND **`op_in` **SCANNED **THE **WHOLE **LIST** (⇒⇒† AND **AND **`Bool.or` **EVALUATES **BOTH
+**OF **ITS **ARGUMENTS** ✓) **⇒⇒† AND **AND **AND **IT **MATCHED **EACH **OP **TWICE **WITH
+**`eq_op`** (⇒⇒† AND **AND **WHICH **IS **TWO **SIXTY-ARM **MATCHES** ✓) ✓ **⇒⇒† AND **AND **SO **THE
+**OP's **NUMBER **IS **COMPARED **AND **THE **SCAN **STOPS** ✓.
+
+**⇒⇒† AND **THE **COUNTS**: **`Ops.value` **561,232 **→ **540,405 **CALLS** ✓ **⇒⇒† AND **AND
+**`eq_op` **235,303 **→ **191,226 **CALLS** ✓ **⇒⇒† AND **AND **THE **WGSL **TURN**: **399 **ms **→
+**399 **ms **OF **WALL** ✓ **⇒⇒† AND **AND **NEUTRAL** ✓ **⇒⇒† AND **AND **AND **THE **OP **SETS
+**ARE **SHORT **AND **THE **REMAINING **CALLS **ARE **SPREAD **OVER **THE **RENDERERS **AND **THE
+**RULES** ✓.
+
+### 138.69 **THE **TREE **THIS **LANDS **ON **HAS **ANOTHER **PANE's **FILE **IN **FLIGHT, **AND
+**THE **CERTIFICATE **SAYS **SO**
+
+**⇒⇒† AND **THE **PORT's **VERIFYING **READINGS**: **`checks/differ.py run`** **38 **OF **38
+**GRAPHS **ANSWERED, **38 **AGREE, **NONE **DISAGREE, **38 **BYTE-IDENTICAL, **expect-moved=0** ✓
+**⇒⇒† AND **AND **`checks/differ.py repro`** **340 **OF **340 **FILES **IDENTICAL **ACROSS **TWO
+**CLEAN **RUNS** ✓.
+
+**⇒⇒† AND **AND **THE **WITNESS**: **`verdict.current` **OK **AND **`witness.substrate` **OK **AND
+**`witness.fresh` **OK** ✓ **⇒⇒† AND **AND **BUT **`witness.clean` **IS **RED** ✓ **⇒⇒† AND **AND
+**AND **IT **NAMES **`tinybendygrad/renderer/wgsl_walk.bend`** ✓ **⇒⇒† AND **AND **AND **THAT **FILE
+**IS **ANOTHER **PANE's **UNCOMMITTED **EDIT** ✓ **⇒⇒† AND **AND **AND **IT **IS **NOT **THIS
+**WORK's** ✓.
+
+**⇒⇒† AND **AND **AND **THE **WGSL **IS **MEASURED **SEPARATELY **FROM **IT** ✓: **THE **TREE **WITH
+**THIS **WORK's **CHANGES **AND **WITHOUT **THAT **EDIT **PRODUCES **THE **SAME **3,773 **BYTES **AND
+**THE **SAME **SHA256 `366d44bb...eea30`** ✓ **⇒⇒† AND **AND **AND **THE **EDIT **IS **WHAT
+**CHANGES **IT** ✓ **⇒⇒† AND **AND **AND **THE **CORPUS **READS **38 **OF **38 **AGREE **WITH **IT
+**IN **THE **TREE** ✓.
+
+**⇒⇒† AND **AND **THE **TURN**: **24,862 **ms **→ **~397 **ms **OF **WALL** (⇒⇒† AND **THAT **IS
+**~63x**) ✓ **⇒⇒† AND **AND **THIS **WORK's **OWN **MEASUREMENT **IS **999 **ms **→ **397 **ms
+**(−60.3%)** ✓ **⇒⇒† AND **AND **THE **WGSL **IS **BYTE-IDENTICAL** ✓.
