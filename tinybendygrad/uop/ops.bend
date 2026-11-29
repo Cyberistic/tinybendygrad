@@ -2905,10 +2905,21 @@ def pm_try.go(ok: Bool, tag: U32, ar: Arena, self: U32) -> Verdict:
 
 def pm_try.of(claimed: Bool, early: Bool, tag: U32, ar: Arena, self: U32) -> Verdict:
   pm_try.go(Bool.and(claimed, early), tag, ar, self)
-def op_in(ops: List<&2, Op>, +want: Op) -> Bool:
+# THE OP'S NUMBER IS COMPARED AND NOT THE OP (⇒⇒† AND **AND **`eq_op` **MATCHED **BOTH **OPS
+# **WITH **A **SIXTY-ARM **MATCH** ✓, **⇒⇒† AND **AND **AND **THE **WANTED **OP's **NUMBER **IS
+# **COMPUTED **ONCE** ✓), **⇒⇒† AND **AND **AND **THE **SCAN **STOPS **AT **THE **MATCH** (⇒⇒† AND
+# **AND **`Bool.or` **EVALUATES **BOTH **OF **ITS **ARGUMENTS** ✓, **⇒⇒† AND **AND **SO **THE **OLD
+# **FORM **SCANNED **THE **WHOLE **LIST** ✓).
+def op_in.go(ops: List<&2, Op>, +want: U32, hit: Bool) -> Bool:
   match ops:
-    case Nil{}: False{}
-    case x <> t: Bool.or(eq_op(x, want), op_in(t, want))
+    case Nil{}: hit
+    case x <> t:
+      match hit:
+        case True{}: True{}
+        case False{}: op_in.go(t, want, U32.is_eq(Ops.value(x), want))
+
+def op_in(ops: List<&2, Op>, +want: Op) -> Bool:
+  op_in.go(ops, Ops.value(want), False{})
 
 def pm_claimed(ops: List<&2, Op>, ar: Arena, self: U32) -> Bool:
   op_in(ops, Arena.op(ar, self))
