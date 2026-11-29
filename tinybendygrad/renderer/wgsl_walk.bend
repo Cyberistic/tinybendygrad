@@ -148,14 +148,24 @@ def axis_letter(+nm: String) -> String:
 
 def is_where_op(+op: O.Op) -> Bool: Bool.pick(Bool, O.eq_op(op, O.OpsWHERE{}), True{}, False{})
 
-# the literal is computed, not carried. `R.f` is the const's f32 value and `FR.repr` is
+# THE LITERAL IS COMPUTED, NOT CARRIED. `R.f` is the const's f32 value and `FR.repr` is
+# the shortest text for it.
+#
+# A CONST IS RENDERED IN **ITS OWN** DTYPE, NOT IN THE CONSUMER's. UPSTREAM NEVER READS A
+# BARE CONST: `codegen/__init__.py:352` RUNS `pm_cast_const` ("commit every const still bare
+# so no renderer reads one"), AND `UOp.cconst` (`ops.py:612`) IS `UOp(Ops.CAST, src=(const,), arg=dtype)`
+# -- SO THE RENDERER SEES A CAST WHOSE DTYPE IS THE CONST's OWN COMMITTED DTYPE, AND MATCHES IT
+# WITH `UPat.cvar("c").cast(dtypes.float)` (`cstyle.py:28`). THE PORT's IR KEEPS THE BARE CONST,
+# SO THE SAME INFORMATION IS `R.dt(r)` OF THE CONST NODE ITSELF.
+#
+# MEASURED: WITH THE CONSUMER's DTYPE, A `5.0` COMPARED AGAINST A FLOAT RENDERED AS `0`
+# (THE CMPLT's DTYPE IS BOOL), SO THE CUBE's Z-PLANE CONSTRAINT VANISHED.
 def con_text(+dt: S.Dt, +r: R) -> String:
   String.concat([Bool.pick(String, is_float_dt(dt), FR.repr(R.f(r)), R.str(r)),
     Bool.pick(String, is_float_dt(dt), "f", Bool.pick(String, is_u32_dt(dt), "u", ""))])
 
 # THE OPERAND LOOKUP: a name/text from the map, or -- for a CONST, which the map never holds --
-# the materialised literal. `dt` is the dtype the value is CONSUMED as, which is upstream's
-# `x.dtype` in the `cvar.cast` patterns.
+# the materialised literal.
 # A REG BUFFER IS AN ARRAY AND IS READ AT ITS ONE ELEMENT. `sr_buffer` declares it
 # `var buf0: array<f32,1>;` (upstream's text, and the row gate says so), and the port's kernel IR
 # references the reduce accumulator DIRECTLY -- no INDEX node -- so the `[0]` has to be added here.
@@ -167,15 +177,15 @@ def is_reg(a: S.Addr) -> Bool:
     case S.AReg{}: True{}
     case _: False{}
 
-def tx0(+op: O.Op, +r: R, +dt: S.Dt, +nm: String) -> String:
+def tx0(+op: O.Op, +r: R, +nm: String) -> String:
   match op:
-    case O.OpsCONST{}: con_text(dt, r)
+    case O.OpsCONST{}: con_text(R.dt(r), r)
     case O.OpsBUFFER{}: Bool.pick(String, is_reg(R.addr(r)), String.concat([nm, "[0]"]), nm)
     case _: nm
 
-def tx(+all: List<&2, R>, +names: List<&2, String>, +k: U32, +dt: S.Dt) -> String:
+def tx(+all: List<&2, R>, +names: List<&2, String>, +k: U32) -> String:
   +r = R.at(all, k)
-  tx0(R.op(r), r, dt, wt(names, k))
+  tx0(R.op(r), r, wt(names, k))
 
 # the CONST value behind a CAST chain: upstream's `x.src[0].render()` in the SPECIAL
 def const_at(+op: O.Op, +r: R) -> Maybe<&2, String>:
@@ -272,13 +282,13 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
       wk.add(nm, List.append(&2, String, Nil{},
         [emit(Wk.depth(acc), String.concat(["var ", nm, " = ", txt]))]), Wk.bufs(acc), Wk.c(acc), acc)
     case O.OpsINDEX{}:
-      wk.add(String.concat([tx(all, Wk.names(acc), R.src0(r), R.dt(r)), "[",
-        tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0), R.dt(r)), "]"]),
+      wk.add(String.concat([tx(all, Wk.names(acc), R.src0(r)), "[",
+        tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0)), "]"]),
         Nil{}, Wk.bufs(acc), Wk.c(acc), acc)
     case O.OpsCAST{}:
       +ix = pfx_ix(op)
       +nm = String.concat([pfx(ix), U32.show(c_at(Wk.c(acc), ix))])
-      +txt = tx(all, Wk.names(acc), R.src0(r), R.dt(r))
+      +txt = tx(all, Wk.names(acc), R.src0(r))
       +inl = Bool.and(Bool.pick(Bool, is_con(R.op(R.at(all, R.src0(r)))), True{}, False{}),
         Bool.pick(Bool, U32.is_eq(R.numel(r), 1), True{}, False{}))
       # upstream: `(u.op is not Ops.CAST or max_numel == 1) and (... CAST of CONST ... or child_count == 1 ...)`
@@ -292,7 +302,7 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
     case O.OpsLOAD{}:
       +ix = pfx_ix(op)
       +nm = String.concat([pfx(ix), U32.show(c_at(Wk.c(acc), ix))])
-      +txt = W.render_load(tx(all, Wk.names(acc), R.src0(r), R.dt(r)), R.numel(r), R.dt(r), R.addr(r))
+      +txt = W.render_load(tx(all, Wk.names(acc), R.src0(r)), R.numel(r), R.dt(r), R.addr(r))
       +reg = Bool.pick(Bool, is_reg(R.addr(R.at(all, R.src0(r)))), True{}, False{})
       +inl = Bool.and(reg, Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{}))
       wk.add(Bool.pick(String, inl, txt, nm),
@@ -302,10 +312,10 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
         Wk.bufs(acc), c_maybe(Wk.c(acc), ix, inl), acc)
     case O.OpsSTORE{}:
       wk.add("", List.append(&2, String, Nil{}, [emit(Wk.depth(acc),
-        String.concat([tx(all, Wk.names(acc), R.src0(r), R.dt(r)), " = ",
-          tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0), R.dt(r)), ";"]))]),
+        String.concat([tx(all, Wk.names(acc), R.src0(r)), " = ",
+          tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0)), ";"]))]),
         Wk.bufs(acc), Wk.c(acc), acc)
-    case O.OpsAFTER{}: wk.add(tx(all, Wk.names(acc), R.src0(r), R.dt(r)), Nil{},
+    case O.OpsAFTER{}: wk.add(tx(all, Wk.names(acc), R.src0(r)), Nil{},
       Wk.bufs(acc), Wk.c(acc), acc)
     case O.OpsBUFFER{}:
       +bix = pfx_ix(op)
@@ -321,21 +331,21 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
       +fix = pfx_ix(op)
       +fnm = String.concat([pfx(fix), U32.show(c_at(Wk.c(acc), fix))])
       wk.open(fnm, emit(Wk.depth(acc), String.concat(["if (",
-        tx(all, Wk.names(acc), R.src0(r), R.dt(r)), ") {"])), c_bump(Wk.c(acc), fix), acc)
+        tx(all, Wk.names(acc), R.src0(r)), ") {"])), c_bump(Wk.c(acc), fix), acc)
     case O.OpsEND{}: wk.close(acc)
     case O.OpsENDIF{}: wk.close(acc)
     case O.OpsBACKEDGE{}: wk.close(acc)
     case O.OpsRANGE{}:
       +rnm = String.concat([axis_letter(R.str(r)), "idx", CS.range_str(R.shape(r))])
       wk.open(rnm, emit(Wk.depth(acc), String.concat(["for (var ", rnm, " = 0; ", rnm, " < ",
-        tx(all, Wk.names(acc), R.src0(r), R.dt(r)), "; ", rnm, "++) {"])), Wk.c(acc), acc)
+        tx(all, Wk.names(acc), R.src0(r)), "; ", rnm, "++) {"])), Wk.c(acc), acc)
     case O.OpsBITCAST{}:
       # cstyle.py:269's `string_rewrite` CONSULTS SIX RULES FOR A BITCAST, and
       +bix = pfx_ix(op)
       +bnm = String.concat([pfx(bix), U32.show(c_at(Wk.c(acc), bix))])
       +s0 = R.at(all, R.src0(r))
       +btxt = bit_text(W.sr_pick_bitcast(R.dt(r), R.dt(s0)), op, R.dt(r), R.dt(s0),
-        tx(all, Wk.names(acc), R.src0(r), R.dt(r)))
+        tx(all, Wk.names(acc), R.src0(r)))
       +binl = Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{})
       wk.add(Bool.pick(String, binl, btxt, bnm),
         Bool.pick(List<&2, String>, binl, Nil{},
@@ -345,9 +355,9 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
     case op2:
       +ix = pfx_ix(op2)
       +nm = String.concat([pfx(ix), U32.show(c_at(Wk.c(acc), ix))])
-      +txt = W.code_for_op.of(op2, tx(all, Wk.names(acc), R.src0(r), R.dt(r)),
-        tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0), R.dt(r)),
-        tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 2n), 0), R.dt(r)))
+      +txt = W.code_for_op.of(op2, tx(all, Wk.names(acc), R.src0(r)),
+        tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0)),
+        tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 2n), 0)))
       # AND A `WHERE` IS NEVER INLINED. Upstream's set is
       # `{Ops.STACK, *(GroupOp.ALU - {Ops.WHERE}), Ops.CAST, Ops.BITCAST}` (cstyle.py:253), and
       +inl = Bool.and(Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{}),
