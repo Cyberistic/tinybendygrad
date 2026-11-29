@@ -124,20 +124,6 @@ device.queue.writeBuffer(bufs[3], 0, rowData);
 device.queue.writeBuffer(bufs[0], 0, new Float32Array(SZ));
 device.queue.writeBuffer(bufs[1], 0, new Float32Array(SZ));   // the turn
 
-// THE READBACK: THE IMAGE, READ BACK FROM THE GPU, SO THE VALUES CAN BE COMPARED WITH A
-// REFERENCE CELL BY CELL. (THE CANVAS's OWN READBACK THROUGH `drawImage` COMES BACK BLACK
-// IN THIS BROWSER -- MEASURED -- SO THE BUFFER IS THE WAY IN.)
-const readback = device.createBuffer({size: BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
-async function readField() {
-  const enc = device.createCommandEncoder();
-  enc.copyBufferToBuffer(bufs[0], 0, readback, 0, BYTES);
-  device.queue.submit([enc.finish()]);
-  await readback.mapAsync(GPUMapMode.READ);
-  const v = Array.from(new Float32Array(readback.getMappedRange()));
-  readback.unmap();
-  return v;
-}
-
 let frames = 0, last = performance.now(), fps = 0;
 function frame(now) {
   const dt = now - last; last = now;
@@ -165,9 +151,8 @@ function frame(now) {
   device.queue.submit([enc2.finish()]);
   frames++;
   if (frames % 30 === 0) {
-    readField().then((v) => { window.__field = v; }).catch((e) => { window.__readErr = String(e && e.message || e); });
     info.innerHTML = `frames ${frames}\nfps ${fps.toFixed(0)}\n\n` +
-      `<span class="ok">the port's WGSL</span>:\n${src.split('\n').slice(8, 12).join('\n')}\n`;
+      `<span class="ok">the port's WGSL</span>:\n${src.split('\n').filter(l => l.includes('alu5 =') || l.includes('alu50 =')).join('\n')}\n`;
   }
   requestAnimationFrame(frame);
 }
