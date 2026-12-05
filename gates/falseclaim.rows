@@ -1,0 +1,241 @@
+kind=CLAIM file=checks/abi4_gate.py line=38 form=ANSWERS claim=2 call=Dt.fp16(1073741824.0) verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/bounded.py line=51 form=ANSWERS claim=ALL PROOFS CHECK call=bend --check-only verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/compile-census.py line=41 form=ANSWERS claim=SOME PROOFS FAIL call=bend verdict=UNASKABLE why=FREE-NAMES:bend
+kind=CLAIM file=checks/compile-census.py line=165 form=ANSWERS claim=None call=SOME PROOFS FAIL verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=checks/compile-census.py line=167 form=ANSWERS claim=('HOLES', '34') call=None verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=checks/compile-census.py line=172 form=ANSWERS claim=('MISSING-DEF', 'C.render_kernel') call=checks/.e2e-fixture/f64/emit-f64.bend verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=checks/compile-census.py line=245 form=ANSWERS claim=('HOLES', '34') call=None verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=checks/differ.py line=835 form=ANSWERS claim=ABSENT call=checks/corpus-figure.py:178 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=checks/differ.py line=2138 form=ANSWERS claim=ABSENT call=snap() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/disagree-gate.py line=107 form=ANSWERS claim=disagree: [] call=.agents/slop/disagree/names.py --json verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=checks/dup-gate.py line=237 form=RETURNS claim=(name, left, right) call=rebase-gate.py:row() verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=checks/gatesweep.py line=18 form=RETURNS claim=[] call=os.walk verdict=UNASKABLE why=ERR:UNPARSEABLE-REPR
+kind=CLAIM file=checks/gatesweep.py line=1172 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=checks/jsfix_gate.py line=248 form=ANSWERS claim=0n call=ceildiv(0, 0) verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/pathresolve.py line=28 form=RETURNS claim=(path, why) call=resolve() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/pathresolve.py line=130 form=RETURNS claim="" call=parents verdict=UNASKABLE why=FREE-NAMES:parents
+kind=CLAIM file=checks/pathresolve.py line=437 form=ANSWERS claim=ValueError: lstat: embedded null character in path call=os.path.realpath verdict=UNASKABLE why=ERR:UNPARSEABLE-REPR
+kind=CLAIM file=checks/port-compile-gate.py line=12 form=ANSWERS claim=COLD ... :: SOME PROOFS FAIL call=checks/substrate.py <that file> verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=checks/port-compile-gate.py line=47 form=ANSWERS claim=ALL PROOFS CHECK call=checks/substrate.py verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/port-compile-gate.py line=175 form=RETURNS claim=YES call=ALL PROOFS CHECK verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=checks/render-gate-oracle-gate.py line=56 form=ANSWERS claim=arg_repr AKern call=ops.py verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/render-gate-oracle.py line=54 form=ANSWERS claim=arg_repr AKern call=ops.py verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/render-gate-oracle.py line=652 form=ANSWERS claim=!error call=UOp.toposort verdict=UNASKABLE why=ERR:UNPARSEABLE-REPR
+kind=CLAIM file=checks/revendor-struct.py line=784 form=ANSWERS claim=None call=object.__init__ verdict=UNASKABLE why=ERR:UNPARSEABLE-REPR
+kind=CLAIM file=checks/rn-gate.py line=93 form=ANSWERS claim=ParamArg(0, dtypes.i32, device='CPU') call=size verdict=UNASKABLE why=FREE-NAMES:size
+kind=CLAIM file=checks/runs-artifacts.py line=10 form=ANSWERS claim=rc=1 call=gates/retention-check.py verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/runs-artifacts.py line=899 form=RETURNS claim="" call=resolve() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/substrate-current.py line=22 form=ANSWERS claim=REFUSED call=substrate-id verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/substrate-manifest.py line=357 form=RETURNS claim=None call=ROOT verdict=UNASKABLE why=FREE-NAMES:ROOT
+kind=CLAIM file=checks/substrate.py line=24 form=ANSWERS claim=ALL PROOFS CHECK call=bend --check-only verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=checks/substrate.py line=151 form=ANSWERS claim=none call=instrument_for verdict=UNASKABLE why=FREE-NAMES:instrument_for
+kind=CLAIM file=checks/unrunnable-recipes.py line=133 form=ANSWERS claim=commit call=git cat-file -t verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=checks/wallcheck.py line=208 form=ANSWERS claim=<sha> blob <n> call=git cat-file --batch verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/amd_dsl_census-gate.py line=147 form=NEG-RETURNS claim=Res.msg call=encode verdict=UNASKABLE why=FREE-NAMES:encode
+kind=CLAIM file=gates/amd_dsl_census-gate.py line=179 form=ANSWERS claim=neg=0 abs=0 opsel=0 call=mod_mask verdict=UNASKABLE why=FREE-NAMES:mod_mask
+kind=CLAIM file=gates/amd_dsl_census-gate.py line=215 form=ANSWERS claim=0x10000000000000000 call=_raw verdict=UNASKABLE why=FREE-NAMES:_raw
+kind=CLAIM file=gates/amd_dsl_census-gate.py line=229 form=ANSWERS claim=000a06144800 call=to_bytes == 000a06144800 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/amd_dsl_census-gate.py line=1023 form=ANSWERS claim=neg=0 abs=0 opsel=0 call=mod_mask verdict=UNASKABLE why=FREE-NAMES:mod_mask
+kind=CLAIM file=gates/amd_dsl_census-oracle.py line=136 form=ANSWERS claim=0 call=0 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/amd_dsl_census-oracle.py line=265 form=ANSWERS claim=s[0:511] call=s0 verdict=UNASKABLE why=FREE-NAMES:s0
+kind=CLAIM file=gates/amd_dsl_census-oracle.py line=681 form=ANSWERS claim=False call=sf_widthmsg_* verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/arenasrc_census.py line=20 form=ANSWERS claim=None call=src[0] verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/arenasrc_probe-check.py line=21 form=ANSWERS claim=Maybe.default(..., 0) call=Arena.src(ar, i, 0) verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/artifactverdict-gate.py line=28 form=ANSWERS claim=REFUSED, UNASSIGNED(2) call=checks/gatesweep.py:classify() verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/artifactverdict-gate.py line=48 form=ANSWERS claim=PASS call=classify() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/assertlit-census.py line=41 form=ANSWERS claim=[('f32', 2)] call=.venv/bin/python -c "optim.Optimizer([Tensor([1.0,2.0])],lr=0.1)._new_optim_param()" verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/assertlit-census.py line=825 form=NEG-RETURNS claim=f32 call=_new_optim_param()[0].dtype.name verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/banner-emit-gate.py line=17 form=RETURNS claim=[] call=LITERAL.findall verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/banner-emit-gate.py line=18 form=ANSWERS claim=PASS call=banner-gate.py verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/banner-emit-plant.py line=97 form=ANSWERS claim=None call=repo_path() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/banner-gate.py line=147 form=ANSWERS claim=run-port-mm.sh:252 call=grep -n "<<'EOF'" verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/beautiful-mnist-oracle.py line=152 form=ANSWERS claim=Nil{} call=mxm_as_shape verdict=UNASKABLE why=FREE-NAMES:mxm_as_shape
+kind=CLAIM file=gates/bend-absent.py line=19 form=ANSWERS claim=("DEAD", "TRACEBACK") call=rc == 1 and "Traceback (most recent call last)" in text verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/bendcite-gate.py line=30 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/census-dev-gate.py line=27 form=RETURNS claim=DIFFERENT-DEVICES call=device_verdict verdict=UNASKABLE why=FREE-NAMES:device_verdict
+kind=CLAIM file=gates/citations-census-gate.py line=79 form=ANSWERS claim=ModuleNotFoundError call=import cites_census verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/cite-line-gate.py line=24 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/cites-pop-gate.py line=124 form=RETURNS claim=000/wall call=agents/slop/.../launch-ones-000/wall verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/code-reader-census.py line=33 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/corpusverdict-gate.py line=17 form=ANSWERS claim=ALL PROOFS CHECK call=settled() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/corpuswitness-gate.py line=38 form=RETURNS claim=[] call=repro_bad() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/corpuswitness-plant.py line=54 form=RETURNS claim=[] call=repro_bad() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/corpuswitness-plant.py line=104 form=ANSWERS claim=CURRENT call=A verdict=UNASKABLE why=FREE-NAMES:A
+kind=CLAIM file=gates/corpuswitness-plant.py line=105 form=ANSWERS claim=STALE call=B verdict=UNASKABLE why=FREE-NAMES:B
+kind=CLAIM file=gates/crp_graph_census-gate.py line=723 form=ANSWERS claim=dt call=cr_cast_dt.of verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/crp_graph_census-gate.py line=835 form=ANSWERS claim=None call=j verdict=UNASKABLE why=FREE-NAMES:j
+kind=CLAIM file=gates/crp_graph_census-gate.py line=914 form=RETURNS claim=Invalid call=DType.const verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/crp_graph_census-gate.py line=1351 form=ANSWERS claim=dt call=case True{} verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/crp_graph_census-gate.py line=1380 form=ANSWERS claim=S.weakint() call=CInvalid verdict=UNASKABLE why=FREE-NAMES:CInvalid
+kind=CLAIM file=gates/crp_graph_census-gate.py line=1412 form=RETURNS claim=val call=DType.const verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/crp_graph_census-gate.py line=1480 form=ANSWERS claim=dt call=cr_cast_dt verdict=UNASKABLE why=FREE-NAMES:cr_cast_dt
+kind=CLAIM file=gates/crp_graph_census-gate.py line=1509 form=ANSWERS claim=boolean call=cr_cast_dt verdict=UNASKABLE why=FREE-NAMES:cr_cast_dt
+kind=CLAIM file=gates/crp_graph_census-gate.py line=1643 form=RETURNS claim=Invalid call=DType.const verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/crp_graph_census-mutate.py line=369 form=ANSWERS claim=cr_cast_dt call=C7 verdict=UNASKABLE why=FREE-NAMES:C7
+kind=CLAIM file=gates/cstyle_render_census-gate.py line=66 form=ANSWERS claim=UNHANDLED(Ops.X) call=not in clang verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/cstyle_render_census-gate.py line=72 form=ANSWERS claim=UNHANDLED(code_for_workitem[g]) call=KeyError('l') verdict=UNASKABLE why=ERR:UNPARSEABLE-REPR
+kind=CLAIM file=gates/cstyle_render_census-gate.py line=167 form=ANSWERS claim="None" call=float4.of verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/cstyle_render_census-oracle.py line=20 form=ANSWERS claim=2**int(math.log2(dt.itemsize * count)) call=4 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/cstyle_render_census-oracle.py line=21 form=ANSWERS claim=1 call=bool verdict=UNASKABLE why=FREE-NAMES:bool
+kind=CLAIM file=gates/cstyle_render_census-oracle.py line=62 form=ANSWERS claim=UNHANDLED(...) call={} verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/decomp_graph_census-gate.py line=112 form=RETURNS claim=t.cast(out_dtype) call=promote verdict=UNASKABLE why=FREE-NAMES:promote
+kind=CLAIM file=gates/decomp_graph_census-gate.py line=136 form=RETURNS claim=None call=WHERE(OR(AND,AND),Pf320,ADD(MUL,CAST)) verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/decomp_graph_census-gate.py line=735 form=RETURNS claim=is_nan.where(shl(1, ts - 1), ...) call=nan verdict=UNASKABLE why=FREE-NAMES:nan
+kind=CLAIM file=gates/decomp_graph_census-gate.py line=759 form=ANSWERS claim=['CAST/1[u32]'] call=deleted() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/decomp_value-gate.py line=231 form=RETURNS claim=None call=u.replace(src=src) is u verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/devset-census-gate.py line=19 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/devtag-gate.py line=119 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/docnum-claim-gate.py line=75 form=ANSWERS claim=FAIL call=prose_shape=None verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/dtypeeven-plant.py line=24 form=ANSWERS claim=fs.realpathSync(file) call=book_file verdict=UNASKABLE why=FREE-NAMES:book_file
+kind=CLAIM file=gates/edge-plant.py line=18 form=ANSWERS claim=PASS call=FAIL verdict=UNASKABLE why=FREE-NAMES:FAIL
+kind=CLAIM file=gates/edge-plant.py line=48 form=ANSWERS claim=DEAD, TRACEBACK call=gates/gatekit.py verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/exitcode-census-gate.py line=28 form=RETURNS claim=None call=names verdict=UNASKABLE why=FREE-NAMES:names
+kind=CLAIM file=gates/exitcode-census-gate.py line=76 form=RETURNS claim=DEAD call=gates/gatekit.py:446 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/exitcode-census-gate.py line=288 form=RETURNS claim=0 call=return verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/exitcode-census-gate.py line=296 form=RETURNS claim=PASS call=main verdict=UNASKABLE why=FREE-NAMES:main
+kind=CLAIM file=gates/falseclaim-census-gate.py line=16 form=NEG-RETURNS claim=f32 call=_new_optim_param()[0].dtype.name verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/falseclaim-census-gate.py line=36 form=NEG-RETURNS claim=f32 call=_new_optim_param()[0].dtype.name verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/falseclaim-census-gate.py line=268 form=ANSWERS claim=O.Found{md_ar(fx), self} call=True verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/falseclaim-census-gate.py line=527 form=RETURNS claim=(label, got, want) call=drive() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/fold_graph_census-gate.py line=30 form=ANSWERS claim=(2, U(Ops.SPECIAL:N), 4) call=ssimplify verdict=UNASKABLE why=FREE-NAMES:ssimplify
+kind=CLAIM file=gates/fold_graph_census-gate.py line=36 form=ANSWERS claim=(U(Ops.PARAM:w)) call=bad reshape verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/fold_graph_census-gate.py line=52 form=ANSWERS claim=O.Found{md_ar(fx), self} call=True verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/gapcensus.py line=8 form=RETURNS claim=(rows, unit_sentence) call=unit() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/gatekit.py line=198 form=ANSWERS claim=rc=1 call=bend --check-only verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/gatekit.py line=582 form=ANSWERS claim=ALL PROOFS CHECK call=bend --check-only verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/gatekit.py line=642 form=ANSWERS claim=DEAD if n == 0 else FAIL call=:563 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/gates-pop.py line=233 form=ANSWERS claim=162/164 call=gates/regalloc_census-pins.rows verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/gates-pop.py line=536 form=RETURNS claim=True call=is_python_entry verdict=UNASKABLE why=FREE-NAMES:is_python_entry
+kind=CLAIM file=gates/gates-pop.py line=544 form=RETURNS claim=True call=is_python_entry verdict=UNASKABLE why=FREE-NAMES:is_python_entry
+kind=CLAIM file=gates/gates-pop.py line=978 form=RETURNS claim=py-main call=entry_reason verdict=UNASKABLE why=FREE-NAMES:entry_reason
+kind=CLAIM file=gates/gates-pop.py line=986 form=RETURNS claim=None call=entry_reason verdict=UNASKABLE why=FREE-NAMES:entry_reason
+kind=CLAIM file=gates/gates-pop.py line=1186 form=ANSWERS claim=POPULATION 1755 OFFENDERS 75 BASELINE 68 NEW 7 call=indexread-gate.py verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/header-census-gate.py line=19 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/i64-shl-oracle.py line=129 form=ANSWERS claim=x << k call=i64_shl verdict=UNASKABLE why=FREE-NAMES:i64_shl
+kind=CLAIM file=gates/i64-shr-gate.py line=137 form=ANSWERS claim=run() call=lane_file verdict=UNASKABLE why=FREE-NAMES:lane_file
+kind=CLAIM file=gates/i64-shr-gate.py line=146 form=RETURNS claim=PASS call=run() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/import-path-census-gate.py line=47 form=ANSWERS claim=3 defs rely on unsafe or foreign code call=--check-only verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/indexread-gate.py line=38 form=ANSWERS claim=<path> missing call=git cat-file --batch verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/lane-census.py line=21 form=RETURNS claim=DEAD if n == 0 else FAIL call=gates/gatekit.py:646 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/lane-census.py line=90 form=ANSWERS claim=WALK 250 call=checks/gatesweep.py --plan verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/lane-census.py line=125 form=RETURNS claim=DEAD if n == 0 call=run() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/lanewitness-gate.py line=31 form=RETURNS claim=[] call=glob verdict=UNASKABLE why=FREE-NAMES:glob
+kind=CLAIM file=gates/lanewitness-gate.py line=151 form=RETURNS claim=(addr, size) call=build_pbl verdict=UNASKABLE why=FREE-NAMES:build_pbl
+kind=CLAIM file=gates/llm_cli_render-gate.py line=20 form=ANSWERS claim=None call=ValueError verdict=UNASKABLE why=FREE-NAMES:ValueError
+kind=CLAIM file=gates/llm_cli_template-gate.py line=17 form=RETURNS claim=None call=tekken verdict=UNASKABLE why=FREE-NAMES:tekken
+kind=CLAIM file=gates/llm_cli_tokenizer-gate.py line=14 form=ANSWERS claim=None call=KeyError verdict=UNASKABLE why=FREE-NAMES:KeyError
+kind=CLAIM file=gates/llm_ggml-gate.py line=11 form=ANSWERS claim=List<&2, F32> call=Tensor verdict=UNASKABLE why=FREE-NAMES:Tensor
+kind=CLAIM file=gates/nilsrc-census.py line=18 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/nir_llvmir-plant.py line=53 form=ANSWERS claim=no such file call=import ./x.bend verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/nir_render-plant.py line=39 form=ANSWERS claim=no such file call=import ./x.bend verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/nul-census-gate.py line=175 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/ops-nv-oracle.py line=135 form=RETURNS claim=ret call=nv_iowr verdict=UNASKABLE why=FREE-NAMES:nv_iowr
+kind=CLAIM file=gates/ops_python_census-gate.py line=161 form=ANSWERS claim=[] call=literal_rows() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/ops_python_census-oracle.py line=113 form=ANSWERS claim=None call=next(x for x in tensor_cores if (x.dims, x.dtype_in, x.threads) == arg[:3]) verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/opseven-mutate.py line=20 form=ANSWERS claim=none call=shape_str verdict=UNASKABLE why=FREE-NAMES:shape_str
+kind=CLAIM file=gates/opseven-mutate.py line=23 form=ANSWERS claim=0 call=verdict verdict=UNASKABLE why=FREE-NAMES:verdict
+kind=CLAIM file=gates/oracleblind-census.py line=222 form=RETURNS claim=HERE / p call=ROOT verdict=UNASKABLE why=FREE-NAMES:ROOT
+kind=CLAIM file=gates/oracleblind-census.py line=818 form=ANSWERS claim=KeyError call=I64SHR_SEED verdict=UNASKABLE why=FREE-NAMES:I64SHR_SEED
+kind=CLAIM file=gates/path-resolve-gate.py line=95 form=ANSWERS claim="" call=Path(__file__) verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/phase-taxonomy-gate.py line=91 form=RETURNS claim=[] call=glob verdict=UNASKABLE why=FREE-NAMES:glob
+kind=CLAIM file=gates/phase-taxonomy-gate.py line=175 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/pincensus-pop.py line=11 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/pinned-tree-gate.py line=244 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/pmtable.py line=25 form=ANSWERS claim=None call=if not early_reject.issubset(ler): continue verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/prose-census.py line=55 form=ANSWERS claim=34 graphs ... 0 missing attrs call=gates/corpuslane-gate.py verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/prose-census.py line=1163 form=RETURNS claim=bool(bad) call=prove() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/ptx_render_census-gate.py line=54 form=ANSWERS claim=ABSENT:string_rewrite(23) not ported call=<f>.mod verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/ptx_render_census-gate.py line=56 form=ANSWERS claim="" call="" verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/ptx_render_census-gate.py line=75 form=ANSWERS claim=pred call=pred verdict=UNASKABLE why=FREE-NAMES:pred
+kind=CLAIM file=gates/ptx_render_census-gate.py line=76 form=ANSWERS claim=pred call=bool verdict=UNASKABLE why=FREE-NAMES:bool
+kind=CLAIM file=gates/ptx_render_census-gate.py line=76 form=ANSWERS claim=s32 call=bool verdict=UNASKABLE why=FREE-NAMES:bool
+kind=CLAIM file=gates/ptx_render_census-gate.py line=290 form=ANSWERS claim=%g0 call=NONE verdict=UNASKABLE why=FREE-NAMES:NONE
+kind=CLAIM file=gates/ptx_render_census-gate.py line=750 form=ANSWERS claim=NONE call=Wal.r[0] verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/ptx_render_census-gate.py line=760 form=ANSWERS claim=NONE call=%reg_f32_5 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/ptx_render_census-oracle.py line=25 form=ANSWERS claim=ABSENT:string_rewrite(23) not ported call=<fixture>.mod verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/ptx_render_census-oracle.py line=28 form=ANSWERS claim="" call="" verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/ptx_render_census-oracle.py line=305 form=ANSWERS claim="s32" call=KeyError: dtypes.weakfloat verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/ptx_render_census-s3-oracle.py line=102 form=ANSWERS claim=Ops.PARAM call=UOp.param(1, f32, 4, addrspace=LOCAL) verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/pycell-census.py line=61 form=RETURNS claim=[] call=glob verdict=UNASKABLE why=FREE-NAMES:glob
+kind=CLAIM file=gates/pycell-census.py line=546 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/reachability-gate.py line=22 form=ANSWERS claim=gates/edge-runner.py call=host_of() verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/reachability-gate.py line=308 form=ANSWERS claim=prose call=host_of verdict=UNASKABLE why=FREE-NAMES:host_of
+kind=CLAIM file=gates/realize_graph_census-gate.py line=106 form=ANSWERS claim=BUFFER/1+GETADDR/1<-BUFFER/1 call=vv verdict=UNASKABLE why=FREE-NAMES:vv
+kind=CLAIM file=gates/realize_graph_census-gate.py line=107 form=ANSWERS claim=BUFFER/1+GETADDR/1<-PARAM/0 call=inputs[slot] verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/realize_graph_census-gate.py line=192 form=ANSWERS claim=Nil{} call=rz_pvars.go verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/realize_graph_census-gate.py line=233 form=ANSWERS claim=BUFFER/1@0 call=b.src[0].storage_base verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/realize_graph_census-gate.py line=1085 form=ANSWERS claim=ModuleNotFoundError call=import realize_graph_census_oracle verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/realize_graph_census-gate.py line=1385 form=ANSWERS claim=List<&2, U32> call=get_call_kernels verdict=UNASKABLE why=FREE-NAMES:get_call_kernels
+kind=CLAIM file=gates/realize_graph_census-gate.py line=1386 form=RETURNS claim=D1{tag} call=dev_tags verdict=UNASKABLE why=FREE-NAMES:dev_tags
+kind=CLAIM file=gates/realize_graph_census-mutate.py line=408 form=ANSWERS claim=VSkip call=va_1 verdict=UNASKABLE why=FREE-NAMES:va_1
+kind=CLAIM file=gates/realize_graph_census-mutate.py line=655 form=ANSWERS claim=1 call=nb_1 verdict=UNASKABLE why=FREE-NAMES:nb_1
+kind=CLAIM file=gates/realize_graph_census-oracle.py line=317 form=ANSWERS claim=() call=realize.py:24-27 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/realize_graph_census-oracle.py line=550 form=ANSWERS claim=None call=.venv/bin/python verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/realize_graph_census-plant.py line=185 form=ANSWERS claim=ModuleNotFoundError call=import realize_kernel_args_gate verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/regalloc_census-gate.py line=15 form=RETURNS claim=(nx, before + [nx] + after) call=regalloc_rewrite verdict=UNASKABLE why=FREE-NAMES:regalloc_rewrite
+kind=CLAIM file=gates/regalloc_census-oracle.py line=13 form=RETURNS claim=(nx, before + [nx] + after) call=regalloc_rewrite verdict=UNASKABLE why=FREE-NAMES:regalloc_rewrite
+kind=CLAIM file=gates/regalloc_census-oracle.py line=119 form=ANSWERS claim=None call=rdef verdict=UNASKABLE why=FREE-NAMES:rdef
+kind=CLAIM file=gates/regalloc_census-oracle.py line=137 form=ANSWERS claim=False call=ren.is_two_address(u) verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/render_derive-plant.py line=37 form=ANSWERS claim=no such file call=import ./x.bend verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/retention-check.py line=68 form=ANSWERS claim=UNASSIGNED (code 2 is not one of the five) call=gatekit.verdict_of(2) verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/rng_graph_census-gate.py line=37 form=ANSWERS claim=M.Hop{ar, 0} call=# WALL(p3) verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/rng_graph_census-gate.py line=261 form=RETURNS claim=None call=_limit_bufs verdict=UNASKABLE why=FREE-NAMES:_limit_bufs
+kind=CLAIM file=gates/rng_graph_census-gate.py line=303 form=ANSWERS claim=None call=IXC = INDEX(C4, R0) verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/runner.py line=28 form=ANSWERS claim=REFUSED call=checks/index-arm-gate.py verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/schedstore-gate.py line=73 form=RETURNS claim=si call=resolve_linear_call verdict=UNASKABLE why=FREE-NAMES:resolve_linear_call
+kind=CLAIM file=gates/schedstore-oracle.py line=202 form=ANSWERS claim=None{} call=lower_sink_to_linear verdict=UNASKABLE why=FREE-NAMES:lower_sink_to_linear
+kind=CLAIM file=gates/shape-law-census-gate.py line=507 form=RETURNS claim=SN{pick_dim(va, vb)} call=SN verdict=UNASKABLE why=FREE-NAMES:SN
+kind=CLAIM file=gates/shape-law-census-gate.py line=509 form=RETURNS claim=Shape.max_dim(x, y) <> ... call=zip_max verdict=UNASKABLE why=FREE-NAMES:zip_max
+kind=CLAIM file=gates/shape-law-census-gate.py line=511 form=RETURNS claim=SN{pick_dim(va, vb)} call=SN verdict=UNASKABLE why=FREE-NAMES:SN
+kind=CLAIM file=gates/shape-law-census-gate.py line=513 form=RETURNS claim=b call=1n verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/slop-prune-census.py line=15 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/specfold-gate.py line=13 form=RETURNS claim=VSkip{} call=O.pm_when verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/specfold-gate.py line=39 form=RETURNS claim=VSkip{} call=O.pm_when verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/specfold-gate.py line=59 form=ANSWERS claim=1 call=te_5 verdict=UNASKABLE why=FREE-NAMES:te_5
+kind=CLAIM file=gates/specfold-gate.py line=249 form=ANSWERS claim=9 call=1 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/specnew-oracle.py line=19 form=ANSWERS claim=False call=spec.py:125 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/specreach-oracle.py line=24 form=ANSWERS claim=9 call=spec_program verdict=UNASKABLE why=FREE-NAMES:spec_program
+kind=CLAIM file=gates/state_census-gate.py line=70 form=ANSWERS claim=Some call=val_name_none verdict=UNASKABLE why=FREE-NAMES:val_name_none
+kind=CLAIM file=gates/symbolic-table-gate.py line=42 form=ANSWERS claim=None call=rej verdict=UNASKABLE why=FREE-NAMES:rej
+kind=CLAIM file=gates/symclosure-gate.py line=27 form=ANSWERS claim=Maybe<U32> call=pm_rewrite_m verdict=UNASKABLE why=FREE-NAMES:pm_rewrite_m
+kind=CLAIM file=gates/symclosure-gate.py line=28 form=ANSWERS claim=Maybe<Found> call=pm_rewrite_f verdict=UNASKABLE why=FREE-NAMES:pm_rewrite_f
+kind=CLAIM file=gates/symclosure-gate.py line=119 form=ANSWERS claim=Maybe<&1, U32> call=sym_rewrite(ts, x, u) verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/symrules-plant.py line=42 form=ANSWERS claim=x != 0 call=:84 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/tagmachinery-gate.py line=34 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/tagmachinery-gate.py line=165 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/target-census-gate.py line=17 form=RETURNS claim=[] call=glob verdict=UNASKABLE why=FREE-NAMES:glob
+kind=CLAIM file=gates/target-roundtrip-gate.py line=29 form=RETURNS claim=(A, B) call=ProgramInfo.launch_dims verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/tc_ptx_render-oracle.py line=39 form=ANSWERS claim=fmt call=self.kernel_prefix verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/tc_ptx_render_census-plant.py line=39 form=ANSWERS claim=no such file call=import ./x.bend verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/tc_ptx_types-mutate.py line=8 form=ANSWERS claim=no such file call=import ./x.bend verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/tensor-io-gate.py line=36 form=ANSWERS claim=0 call=whence verdict=UNASKABLE why=FREE-NAMES:whence
+kind=CLAIM file=gates/tn_bitwise_not-gate.py line=10 form=RETURNS claim=self call=cast verdict=UNASKABLE why=FREE-NAMES:cast
+kind=CLAIM file=gates/tn_bitwise_not-gate.py line=17 form=RETURNS claim=Maybe<&2, Tensor> call=tn_bitwise_not verdict=UNASKABLE why=FREE-NAMES:tn_bitwise_not
+kind=CLAIM file=gates/tn_fdiv_mod-oracle.py line=43 form=RETURNS claim=(c, d) call=c // d verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/tn_isfinite-oracle.py line=26 form=ANSWERS claim=a declared datatype (unknown: IO) call=./bin/bend verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/tn_nodes-oracle.py line=29 form=RETURNS claim=?<repr> call=finf verdict=UNASKABLE why=FREE-NAMES:finf
+kind=CLAIM file=gates/tn_pow-oracle.py line=61 form=RETURNS claim=(y, self) call=_broadcasted verdict=UNASKABLE why=FREE-NAMES:_broadcasted
+kind=CLAIM file=gates/todo-cite-gate.py line=23 form=RETURNS claim=[] call=glob('*.bend') verdict=UNASKABLE why=ERR:TypeError
+kind=CLAIM file=gates/upstream-pow-dtype-gate.py line=38 form=ANSWERS claim=dtypes.i32 call=dtype_from_uop verdict=UNASKABLE why=FREE-NAMES:dtype_from_uop
+kind=CLAIM file=gates/validate-oracle-absent-gate.py line=47 form=ANSWERS claim=ORACLE FAILED rc=1 call=validate-gate.py verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/verdict-lane-gate.py line=199 form=RETURNS claim=[] call=glob verdict=UNASKABLE why=FREE-NAMES:glob
+kind=CLAIM file=gates/viz-wall-gate.py line=28 form=RETURNS claim=[] call=glob verdict=UNASKABLE why=FREE-NAMES:glob
+kind=CLAIM file=gates/viz-wall-gate.py line=109 form=ANSWERS claim=canonicalize_ast call=canonicalize_ast_is verdict=UNASKABLE why=FREE-NAMES:canonicalize_ast_is
+kind=CLAIM file=gates/wgsl_render_census-gate.py line=122 form=ANSWERS claim=UNHANDLED(Ops.LOAD) call=KeyError verdict=UNASKABLE why=FREE-NAMES:KeyError
+kind=CLAIM file=gates/wgsl_render_census-gate.py line=251 form=ANSWERS claim="" call=code_for_workitem.ret verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/wgsl_render_census-gate.py line=1500 form=ANSWERS claim=NOMATCH call=src= verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/wgsl_render_census-oracle.py line=63 form=ANSWERS claim=0 call=0 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/wgsl_render_census-oracle.py line=447 form=RETURNS claim=(...) > thr call=wgsl.py:36 verdict=UNASKABLE why=NOT-AN-EXPRESSION
+kind=CLAIM file=gates/wgsl_render_census-oracle.py line=538 form=RETURNS claim=None call=NOMATCH verdict=UNASKABLE why=FREE-NAMES:NOMATCH
+kind=CLAIM file=gates/wk-cd-gate.py line=25 form=RETURNS claim=self.dtype call=commit_dtype verdict=UNASKABLE why=FREE-NAMES:commit_dtype
+kind=CLAIM file=gates/wk-cd-gate.py line=31 form=ANSWERS claim=i64 call=cd_one_2p40 verdict=UNASKABLE why=FREE-NAMES:cd_one_2p40
+kind=CLAIM file=gates/wk-cd-oracle.py line=12 form=ANSWERS claim=dtypes.i32 call=[lo, hi] verdict=UNASKABLE why=FREE-NAMES:hi+lo
+kind=CLAIM file=gates/wk-cd-oracle.py line=16 form=RETURNS claim=self.dtype call=commit_dtype verdict=UNASKABLE why=FREE-NAMES:commit_dtype
+kind=CLAIM file=gates/wk-cd-oracle.py line=28 form=ANSWERS claim=i64 call=cd_none verdict=UNASKABLE why=FREE-NAMES:cd_none
+kind=CLAIM file=gates/wk-eval-gate.py line=28 form=ANSWERS claim=7 call=int(UOp.const(7, dtypes.weakint)) verdict=AGREE
+kind=CLAIM file=gates/wk-eval-gate.py line=71 form=RETURNS claim=None call=wk_bnd_i64 verdict=UNASKABLE why=FREE-NAMES:wk_bnd_i64
+kind=CLAIM file=gates/wk-isvirt-gate.py line=20 form=ANSWERS claim=device is None or dtype in weaks call=is_virtual verdict=UNASKABLE why=FREE-NAMES:is_virtual
+kind=CLAIM file=gates/worker-mutate.py line=39 form=ANSWERS claim=ALL PROOFS CHECK call=--check-only verdict=UNASKABLE why=ERR:NameError
+kind=CLAIM file=gates/x86_isa-oracle.py line=28 form=RETURNS claim=base, idx, disp, size call=fold_address verdict=UNASKABLE why=FREE-NAMES:fold_address
+kind=CLAIM file=gates/x86_isa-oracle.py line=217 form=RETURNS claim=(base, idx, disp, size) call=fold_address verdict=UNASKABLE why=FREE-NAMES:fold_address
+kind=CLAIM file=gates/x86_isa-oracle.py line=705 form=RETURNS claim=u.tag call=isa/__init__.py:29 verdict=UNASKABLE why=NOT-AN-EXPRESSION
