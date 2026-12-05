@@ -291,13 +291,19 @@ def skgo.go(+ar: O.Arena, +ss: List<&2, U32>, +acc: List<&2, String>) -> String:
       skgo.go(ar, t, List.append(&2, String, acc,
         [U32.show(Bool.pick(U32, RF.sk_open(ar, O.Arena.src(ar, h, 1)), 1, 0))]))
 
+def sz.of(m: Maybe<&2, U32>) -> String:
+  match m:
+    case Some{k}: U32.show(k)
+    case None{}: "N"
+
 def afts.go(+ar: O.Arena, +ss: List<&2, U32>, +acc: List<&2, String>) -> String:
   match ss:
     case Nil{}: String.join(acc, ",")
     case h <> t:
+      +d = O.Arena.src0(ar, h)
       afts.go(ar, t, List.append(&2, String, acc,
         [String.concat([RF.eng_op_name(O.Arena.op(ar, h)), ">",
-                        RF.eng_op_name(O.Arena.op(ar, O.Arena.src0(ar, h))), ">",
+                        RF.eng_op_name(O.Arena.op(ar, d)), "(", sz.of(O.ParamArg.size(ar, d)), ")>",
                         RF.eng_op_name(O.Arena.op(ar, O.Arena.src(ar, h, 1)))])]))
 
 def axs.go(+ar: O.Arena, +rs: List<&2, U32>, +acc: List<&2, String>) -> String:
