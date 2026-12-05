@@ -24,6 +24,7 @@
 <p id="status">loading the port's WGSL…</p>
 <canvas id="c" width="32" height="32"></canvas>
 <pre id="info"></pre>
+<pre id="rb"></pre>
 <script type="module">
 const status = document.getElementById('status');
 const info = document.getElementById('info');
@@ -93,12 +94,16 @@ const displayModule = device.createShaderModule({ code: `
   // h == h IS FALSE FOR A NaN, SO THE IMAGE NEVER PAINTS A NaN.
   let h = select(0.0, raw, raw == raw);
   let v = clamp(h, 0.0, 1.0);
-  // THE CUBE IS THE BRIGHT PART AND THE BACKGROUND IS DARK, AND THE TINT PER FACE (WHICH
-  // THE KERNEL PUTS INTO THE VALUE) MAKES THE ROTATION VISIBLE IN ONE CHANNEL.
-  let warm = vec3<f32>(0.99, 0.72, 0.42);
+  // THE THREE FACES ARE THREE BANDS OF v. THE KERNEL PUTS A TINT PER FACE INTO THE VALUE
+  // (0.20 FOR THE x FACE, 0.50 FOR THE y FACE, 0.80 FOR THE z FACE) AND KEEPS THE DIFFUSE's
+  // CONTRIBUTION SMALL, SO THE BANDS NEVER OVERLAP AND ONE CHANNEL CARRIES THE SHAPE.
   let cool = vec3<f32>(0.45, 0.62, 1.0);
+  let mid  = vec3<f32>(0.47, 0.86, 0.75);
+  let warm = vec3<f32>(0.99, 0.72, 0.42);
   let base = vec3<f32>(0.05, 0.06, 0.09);
-  let c = select(cool, warm, v > 0.35);
+  var c = cool;
+  if (v >= 0.35 && v < 0.70) { c = mid; }
+  if (v >= 0.70) { c = warm; }
   return vec4<f32>(base + c * v, 1.0);
 }` });
 const display = device.createRenderPipeline({
@@ -124,12 +129,17 @@ device.queue.writeBuffer(bufs[3], 0, rowData);
 device.queue.writeBuffer(bufs[0], 0, new Float32Array(SZ));
 device.queue.writeBuffer(bufs[1], 0, new Float32Array(SZ));   // the turn
 
+// THE ANGLE, AND THE PAGE'S ONE KNOB: `?ang=<radians>` FREEZES THE TURN, SO THE PICTURE
+// IS REPRODUCIBLE AND A REFERENCE CAN BE COMPARED WITH IT CELL FOR CELL. WITHOUT IT THE
+// PAGE TURNS, AND A PICTURE OF A MOVING THING IS NOT A MEASUREMENT.
+const FROZEN = new URLSearchParams(location.search).get('ang');
+
 let frames = 0, last = performance.now(), fps = 0;
 function frame(now) {
   const dt = now - last; last = now;
   if (dt > 0) fps = 0.9 * fps + 0.1 * (1000 / dt);
   // THE TURN: THE ANGLE PER CELL, AND THE KERNEL TAKES `sin` OF IT.
-  const th = now * 0.0006;
+  const th = FROZEN === null ? now * 0.0006 : parseFloat(FROZEN);
   angData.fill(th);
   device.queue.writeBuffer(bufs[1], 0, angData);
 
@@ -151,11 +161,50 @@ function frame(now) {
   device.queue.submit([enc2.finish()]);
   frames++;
   if (frames % 30 === 0) {
+    // THE LAST LINES OF THE KERNEL: THE DOT PRODUCT, THE DIFFUSE, THE TINTS AND THE
+    // STORE. THE ALU NUMBERS MOVE WHEN THE PORT's COMPILER MOVES, SO THE PANEL SHOWS THE
+    // TAIL AND NOT A LINE NUMBER.
+    const tail = src.split('\n').filter(l => l.includes('alu') || l.includes('data0')).slice(-6);
     info.innerHTML = `frames ${frames}\nfps ${fps.toFixed(0)}\n\n` +
-      `<span class="ok">the port's WGSL</span>:\n${src.split('\n').filter(l => l.includes('alu5 =') || l.includes('alu50 =')).join('\n')}\n`;
+      `<span class="ok">the port's WGSL</span>:\n${tail.join('\n')}\n`;
   }
   requestAnimationFrame(frame);
+  maybeReadback();
 }
 status.textContent = "running the port's WGSL in WebGPU — the cube turns.";
 requestAnimationFrame(frame);
+
+// THE READBACK: THE 1024 VALUES THE COMPUTE PASS WROTE, READ OUT OF THE OUTPUT BUFFER.
+// A PICTURE OF A MOVING THING IS NOT A MEASUREMENT, SO THE VALUES ARE WHAT A REFERENCE
+// IS COMPARED WITH. THE COPY IS IN ITS OWN COMMAND BUFFER BECAUSE A BUFFER MAY NOT BE A
+// WRITABLE STORAGE BUFFER AND A COPY SOURCE IN THE SAME USAGE SCOPE (THE PAGE SAYS WHY
+// ABOVE), AND THE MAP IS ON A SEPARATE BUFFER BECAUSE A MAPPED BUFFER MAY NOT BE A COPY
+// DESTINATION.
+//
+// THE VALUES GO INTO THE DOM AND NOT INTO A GLOBAL, BECAUSE THE THING THAT READS THIS
+// PAGE RUNS IN AN ISOLATED WORLD AND CANNOT SEE THE PAGE's GLOBALS -- IT CAN SEE THE
+// DOM, THOUGH, AND THE DOM IS WHERE A NUMBER A HUMAN READS BELONGS.
+async function readback() {
+  const rb = device.createBuffer({ size: BYTES, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const enc = device.createCommandEncoder();
+  enc.copyBufferToBuffer(bufs[0], 0, rb, 0, BYTES);
+  device.queue.submit([enc.finish()]);
+  await rb.mapAsync(GPUMapMode.READ);
+  const v = Array.from(new Float32Array(rb.getMappedRange()));
+  rb.unmap(); rb.destroy();
+  document.getElementById('rb').textContent = JSON.stringify(v);
+  // AND THE VALUES GO OUT TO A GATE, WHEN ONE IS LISTENING: `?post=1` POSTS THEM, SO
+  // `shaders/cube-gate.py` CAN RUN THE PORT's OWN WGSL AND COMPARE IT WITH THE REFERENCE
+  // WITHOUT A HUMAN IN THE LOOP.
+  if (new URLSearchParams(location.search).get('post') !== null) {
+    await fetch('readback', { method: 'POST', body: JSON.stringify(v) });
+  }
+  return v;
+}
+let rbDone = false;
+async function maybeReadback() {
+  if (rbDone || new URLSearchParams(location.search).get('rb') === null) return;
+  rbDone = true;
+  await readback();
+}
 </script></body></html>
