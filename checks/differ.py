@@ -440,7 +440,7 @@ def population_digest(path=None) -> str:
 # CONTENT, SO THE PIN HAS TO MOVE IN THE SAME COMMIT AS THE
 # CHANGE.  THE OLD VALUE WAS
 # `d8db03ddc3bf5fd4621a08f3b0eb356027ea38f602fc71fabc45999b98561b31`.
-POPULATION_PIN = "02e135dc48c3b12e07d4f212b292e8fbe18e48a3fef16949d1b9c023c5f2888f"
+POPULATION_PIN = "ad3b69c5537873bff477c62698f42303d20e2a9cb1d983a916b08ac206be139c"
 
 
 def population_bad(digest=None) -> list[str]:

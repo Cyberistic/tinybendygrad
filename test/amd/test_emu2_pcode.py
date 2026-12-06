@@ -111,6 +111,13 @@ class TestParseExpr(unittest.TestCase):
     """Test parsing hex literals."""
     self.assertIs(parse_expr('0xFF', {}), UOp.const(255, dtypes.uint32))
 
+  def test_24bit_operands(self):
+    for value, signed, unsigned in ((0x3FFFFFFF, -1, 0xFFFFFF), (0xFF800000, -8388608, 0x800000), (0xAB000001, 1, 1)):
+      with self.subTest(value=value):
+        src = {'S0': UOp.const(value, dtypes.uint32)}
+        self.assertEqual(parse_expr('S0.i24', src).ssimplify(), signed)
+        self.assertEqual(parse_expr('S0.u24', src).ssimplify(), unsigned)
+
   def test_variable_lookup(self):
     """Test variable lookup in parse_expr."""
     vrs = {'x': UOp.const(42, dtypes.uint32)}
@@ -137,13 +144,6 @@ class TestParseExpr(unittest.TestCase):
 class TestForLoopParsing(unittest.TestCase):
   """Test for loop parsing (CLZ/CTZ patterns)."""
 
-  def test_clz_pcode_exists(self):
-    """Verify CLZ pcode is available."""
-    pcode = PCODE.get(VOP1Op.V_CLZ_I32_U32_E32)
-    self.assertIsNotNone(pcode)
-    assert pcode is not None
-    self.assertIn('for', pcode.lower())
-
   def test_clz_parsing(self):
     """Test CLZ pcode parsing produces correct structure."""
     pcode = PCODE[VOP1Op.V_CLZ_I32_U32_E32]
@@ -165,16 +165,6 @@ class TestForLoopParsing(unittest.TestCase):
     # every cond folds (S0 is a const), leaving the default branch: -1 in the destination dtype
     self.assertIs(assigns[0][1].simplify(), UOp.const(-1, dtypes.uint32))
 
-  def test_ctz_parsing(self):
-    """Test CTZ pcode parsing."""
-    pcode = PCODE.get(VOP1Op.V_CTZ_I32_B32_E32)
-    if pcode is None:
-      self.skipTest("V_CTZ_I32_B32_E32 pcode not available")
-
-    S0 = UOp.const(1, dtypes.uint32)  # LSB set - CTZ should be 0
-    _vrs, assigns = parse_pcode(pcode, {'S0': S0})
-    self.assertEqual(len(assigns), 1)
-
 class TestDSPcodePatterns(unittest.TestCase):
   """Test DS instruction pcode patterns."""
 
@@ -191,33 +181,6 @@ class TestDSPcodePatterns(unittest.TestCase):
     mem_write = next(val for dest, val in assigns if dest == 'MEM[ADDR].f32')
     self.assertEqual(mem_write[1].op, Ops.ADD)  # type: ignore[index]
     self.assertEqual(mem_write[1].dtype, dtypes.float32)  # type: ignore[index]
-
-  def test_ds_load_b32_pcode(self):
-    """Test DS_LOAD_B32 pcode is parseable."""
-    pcode = PCODE.get(DSOp.DS_LOAD_B32)
-    self.assertIsNotNone(pcode)
-    assert pcode is not None
-    self.assertIn('RETURN_DATA', pcode)
-    self.assertIn('MEM[', pcode)
-
-  def test_ds_store_b32_pcode(self):
-    """Test DS_STORE_B32 pcode is parseable."""
-    pcode = PCODE.get(DSOp.DS_STORE_B32)
-    self.assertIsNotNone(pcode)
-    assert pcode is not None
-    self.assertIn('MEM[', pcode)
-    self.assertIn('DATA', pcode)
-
-  def test_mem_read_parsing(self):
-    """Test MEM[addr].type read expression parsing."""
-    # Create a mock LDS buffer
-    lds = UOp.param(3, dtypes.uint32, 16384)
-    addr = UOp.const(0, dtypes.uint32)
-    vrs = {'_lds': lds, 'ADDR': addr, 'OFFSET': UOp.const(0, dtypes.uint32)}
-
-    result = parse_expr('MEM[ADDR + OFFSET].b32', vrs)
-    # Should be an INDEX operation into LDS
-    self.assertIsNotNone(result)
 
   def test_ds_store_2addr_b32_parsing(self):
     """Test DS_STORE_2ADDR_B32 pcode parsing produces MEM writes."""

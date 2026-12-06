@@ -2,15 +2,17 @@ import unittest
 import numpy as np
 from tinygrad import Tensor, GlobalCounters, dtypes, nn, Device, Variable
 from tinygrad.helpers import Context, getenv
-from tinygrad.engine.realize import run_linear, estimate_uop, compile_linear
-from test.helpers import needs_second_gpu, check_schedule, assert_kernel_count, KernelCountException
+from tinygrad.codegen.compile import compile_linear
+from tinygrad.codegen.hcq2 import estimate_uop
+from test.helpers import needs_devices, check_schedule, assert_kernel_count, KernelCountException, run_schedule
 
 class TestArange(unittest.TestCase):
   def _get_flops(self, tensor, desired):
     GlobalCounters.reset()
-    linear = compile_linear(tensor.schedule_linear())
+    linear, externs = tensor.linear_with_externs()
+    linear = compile_linear(linear)
     if len(linear.src) != 1: raise KernelCountException(1, len(linear.src))
-    run_linear(linear)
+    run_schedule(linear, externs)
     np.testing.assert_equal(tensor.numpy(), desired)
     return estimate_uop(linear.src[-1]).ops
 
@@ -39,6 +41,10 @@ class TestArange(unittest.TestCase):
 DSET, DDIM = 2048, 32
 
 class TestIndexing(unittest.TestCase):
+  def test_index_compared_with_offset(self):
+    a, b = Tensor([1, 2, 3, 4]), Tensor([0, 2, 2, 4])
+    self.assertEqual((a == b + 1).float()[Tensor([0, 2, 1])].tolist(), [1.0, 1.0, 0.0])
+
   def test_arange_2_reduce(self):
     needle = Tensor.zeros(16384, dtype=dtypes.int).contiguous()
     needle[1337] = 1
@@ -46,26 +52,9 @@ class TestIndexing(unittest.TestCase):
     with Context(NOOPT=1):
       GlobalCounters.reset()
       out = ((Tensor.arange(1,16385)-1)*needle).sum()
-      linear, var_vals = check_schedule(out, 1)
-      run_linear(linear, var_vals)
+      linear, externs = check_schedule(out, 1)
+      run_schedule(linear, externs)
     self.assertEqual(out.item(), 1337)
-
-  def test_manual_index(self):
-    dataset = Tensor.rand(DSET, DDIM).realize()
-    idxs = Tensor([0,3,5,6]).realize()
-    real_index = dataset.numpy()[idxs.numpy()]
-    print("*** indexing ***")
-    with Context(NOOPT=1):
-      GlobalCounters.reset()
-      rng = Tensor.arange(DSET, dtype=dtypes.int).reshape(1, 1, DSET, 1).expand(4, DDIM, DSET, 1)
-      idxs = idxs.reshape(4,1,1,1).expand(4, DDIM, DSET, 1)
-      reshape_dataset = dataset.T.reshape(1, DDIM, DSET, 1).expand(4, DDIM, DSET, 1)
-      full = (rng==idxs).where(reshape_dataset, Tensor.zeros(4, DDIM, DSET, 1, buffer=False))
-      X = full.sum(axis=(2,3))
-      linear, var_vals = check_schedule(X, 1)
-      run_linear(linear, var_vals)
-      assert GlobalCounters.global_ops < 4*DSET, f"too many ops {GlobalCounters.global_ops}"
-    np.testing.assert_allclose(real_index, X.numpy())
 
   def test_index_variable(self):
     dataset = Tensor.rand(DSET, DDIM).realize()
@@ -97,13 +86,10 @@ class TestIndexing(unittest.TestCase):
       GlobalCounters.reset()
       X = dataset[idxs]
       assert X.shape == (4,DDIM)
-      linear, var_vals = check_schedule(X, 1)
-      run_linear(linear, var_vals)
+      linear, externs = check_schedule(X, 1)
+      run_schedule(linear, externs)
       assert GlobalCounters.global_ops < 4*DSET, f"too many ops {GlobalCounters.global_ops} != {4*DSET}"
     np.testing.assert_allclose(real_index, X.numpy())
-  @unittest.skip("not ready")
-  def test_index_fused_opt(self): self.test_index_fused(0)
-
   @unittest.skipIf(Device.DEFAULT == "CL", "rusticl/llvmpipe bug: https://gitlab.freedesktop.org/mesa/mesa/-/work_items/15667")
   def test_index_fused_out_of_bounds(self):
     dataset = Tensor.rand(256, 256).realize()
@@ -111,6 +97,27 @@ class TestIndexing(unittest.TestCase):
     with Context(NOOPT=1):
       X = dataset[idxs]
       np.testing.assert_equal(X.numpy(), 0)
+
+  def test_index_collapse_no_valid_lane(self):
+    x = Tensor.arange(4).cast(dtypes.float32)
+    data = Tensor([1., 2., 3., 4.]).realize()
+    for val, expected in ((2., 0.), (1., 2.), (9., 4.), (16., 0.)):
+      with self.subTest(val=val):
+        self.assertEqual(((x*x) == val).where(data, 0.).sum().item(), expected)
+    self.assertEqual(((x*x) == 2.).where(data, 0.).tolist(), [0.]*4)
+    self.assertEqual(((x*x) == 2.).reshape(2, 2).where(data.reshape(2, 2), 0.).sum(axis=1).tolist(), [0.]*2)
+
+  def test_index_collapse_float_idx(self):
+    x = Tensor.arange(4).cast(dtypes.float32)
+    self.assertEqual((x == 1.5).where(x+1, 0.).sum().item(), 0.)
+    self.assertEqual(((Tensor.arange(4)+1).cast(dtypes.float32) == 2.5).where(x+1, 0.).sum().item(), 0.)
+    self.assertEqual(((Tensor.arange(8).cast(dtypes.float32)+1e8) < 100000008.).where(1, 0).sum().item(), 5)
+
+  def test_index_collapse_cast_wraps(self):
+    r, y = Tensor.arange(8, dtype=dtypes.int32), Tensor([254], dtype=dtypes.int32).realize()
+    self.assertEqual(((r+y).cast(dtypes.uint8) == Tensor([1], dtype=dtypes.uint8).realize()).where(r+1, 0).sum().item(), 4)
+    self.assertEqual(((r+y).cast(dtypes.int64) == Tensor([2**32+254], dtype=dtypes.int64).realize()).where(r+1, 0).sum().item(), 0)
+    self.assertEqual((Tensor.arange(260).cast(dtypes.uint8) == 1).where(Tensor.arange(260)+1, 0).sum().item(), 260)
 
   def test_index_mnist(self, noopt=1, op_limit=512*784*13, split_reduceop=0):
     # WEBGPU generates more ops due to bitpacking of < 4-byte dtypes
@@ -126,10 +133,7 @@ class TestIndexing(unittest.TestCase):
     np.testing.assert_allclose(X_train.numpy()[samples.numpy()], x)
     np.testing.assert_allclose(Y_train.numpy()[samples.numpy()], y)
 
-  def test_index_mnist_opt(self): self.test_index_mnist(0)
   def test_index_mnist_split(self): self.test_index_mnist(1, split_reduceop=1)
-  def test_index_mnist_opt_split(self): self.test_index_mnist(0, split_reduceop=1)
-
   def test_llama_embedding(self, noopt=1, op_limit=65536):
     # llama3 is 128256
     vocab_size, embed_size = (10, 3)
@@ -147,8 +151,7 @@ class TestIndexing(unittest.TestCase):
         torch_emb = torch.nn.Embedding(vocab_size, embed_size).eval()
         torch_emb.weight[:] = torch.tensor(emb_w, dtype=torch.float32)
       torch_z = torch_emb(torch.tensor(x.numpy()))
-      # TODO: reshape to match torch, should we do this in nn?
-      np.testing.assert_allclose(z.numpy().reshape(4, embed_size), torch_z.detach().numpy(), atol=1e-8, rtol=1e-8)
+      np.testing.assert_allclose(z.numpy(), torch_z.detach().numpy(), atol=1e-8, rtol=1e-8)
   # at least the arange is being fused
   def test_llama_embedding_opt(self): self.test_llama_embedding(0, 1_736_704_000)
 
@@ -197,7 +200,7 @@ class TestIndexing(unittest.TestCase):
     for i in idx.flatten().numpy(): expected_grad[i] += 2
     np.testing.assert_allclose(emb.weight.grad.numpy(), expected_grad, rtol=1e-5, atol=1e-5)
 
-  @needs_second_gpu
+  @needs_devices(2)
   @unittest.skipIf(Device.DEFAULT not in ("CPU", "AMD"), "atomics only on AMD/CPU")
   @Context(USE_ATOMICS=1, SPEC=1)
   def test_embedding_backward_vocab_sharded(self):

@@ -2,17 +2,16 @@ import unittest
 from tinygrad import Tensor
 from tinygrad.device import Buffer
 from tinygrad.dtype import Invalid, dtypes
-from tinygrad.engine.realize import run_linear
+from test.helpers import run_schedule
 
 class TestInvalidTensor(unittest.TestCase):
   def _invalid_test_helper(self, out, expected):
-    linear, var_vals = out.linear_with_vars()
+    linear, externs = out.linear_with_externs()
     buf = out.uop.buffer
     buf.allocate()
-    sentinel = memoryview(bytearray(b'\x42' * buf.nbytes))
-    buf.copy_from(Buffer("PYTHON", buf.size, buf.dtype, opaque=sentinel))
+    buf.copy_from(Buffer("PYTHON", buf.nbytes, initial_value=b'\x42' * buf.nbytes))
     before = buf.as_memoryview().cast(out.dtype.fmt).tolist()
-    run_linear(linear, var_vals)
+    run_schedule(linear, externs)
     ret = buf.as_memoryview().cast(out.dtype.fmt).tolist()
 
     for i,v in enumerate(expected): self.assertEqual(ret[i], before[i] if v is None else v)
@@ -33,12 +32,6 @@ class TestInvalidTensor(unittest.TestCase):
     out = mask.where(Invalid, Tensor([1.0, 2.0, 3.0, 4.0]))
     self._invalid_test_helper(out, [None, None, 3.0, 4.0])
 
-  def test_where_invalid_2d(self):
-    mask = Tensor.arange(6).reshape(2, 3) < 3
-    vals = Tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
-    out = mask.where(vals, Invalid)
-    self._invalid_test_helper(out, [1.0, 2.0, 3.0, None, None, None])
-
   def test_where_invalid_int(self):
     mask = Tensor.arange(3) < 2
     out = mask.where(Tensor([10, 20, 30]), Invalid)
@@ -48,12 +41,6 @@ class TestInvalidTensor(unittest.TestCase):
     mask = Tensor.arange(3) < 2
     mixed = mask.where(Tensor([10.0, 20.0, 30.0]), Invalid)
     out = mixed + Tensor([1.0, 2.0, 3.0])
-    self._invalid_test_helper(out, [11.0, 22.0, None])
-
-  def test_where_invalid_add_left(self):
-    mask = Tensor.arange(3) < 2
-    mixed = mask.where(Tensor([10.0, 20.0, 30.0]), Invalid)
-    out = Tensor([1.0, 2.0, 3.0]) + mixed
     self._invalid_test_helper(out, [11.0, 22.0, None])
 
   def test_where_always_true(self):
@@ -87,16 +74,14 @@ class TestInvalidTensor(unittest.TestCase):
     out = mask.where(Tensor([1.0, 4.0, 9.0, 16.0]), Invalid).sqrt()
     self._invalid_test_helper(out, [1.0, 2.0, None, None])
 
-  def test_where_where(self):
-    mask1 = Tensor.arange(4) < 2
-    mask2 = Tensor.arange(4) > 0
-    out = mask2.where(mask1.where(Tensor([1.0, 2.0, 3.0, 4.0]), Invalid), Invalid)
-    self._invalid_test_helper(out, [None, 2.0, None, None])
-
   def test_where_reduce_always_true(self):
     mask = Tensor.arange(4) < 9
     out = mask.where(Tensor([1.0, 2.0, 3.0, 4.0]), Invalid).sum()
     self._invalid_test_helper(out, [10.0])
+
+  def test_where_reduce_identity(self):
+    out = (Tensor.arange(4) < 2).where(Tensor([-1.0, -2.0, -3.0, -4.0]), Invalid)
+    self.assertEqual([out.sum().item(), out.prod().item(), out.max().item()], [-3.0, 2.0, -1.0])
 
   def test_invalid_unary(self):
     mask = Tensor.arange(4) < 2

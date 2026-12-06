@@ -40,8 +40,6 @@ class TestSymbolic(unittest.TestCase):
     self.assert_tuple_equal(t.shape, (3, i+j+k))
 
 class TestSymbolicVarVals(unittest.TestCase):
-  def assert_equal(self, x, y): self.assertFalse(x != y)
-
   def test_shrink_unbind(self):
     v = Variable("v", 1, 100)
     bv = Variable("v", 1, 100).bind(2)
@@ -67,7 +65,7 @@ class TestSymbolicReshape(unittest.TestCase):
 
   def test_reshape_infer_multiple_of(self):
     for multiple in (1, 2, 3, 4, 8):
-      var = Variable("n", multiple, 8*multiple, multiple_of=multiple)
+      var = Variable("n", multiple, 8*multiple)
       for n in (var, var.bind(2*multiple)):
         with self.subTest(multiple=multiple, bound=n.is_bound_var):
           self.assertEqual(Tensor.empty(8*multiple, 4)[:n].reshape(n, -1).shape, (n, 4))
@@ -85,6 +83,14 @@ class TestSymbolicReshape(unittest.TestCase):
         assert ret.shape == (vi, vj)
         ret = ret.reshape(1, vi*vj)
         assert ret.shape == (1, vi*vj)
+
+class TestSymbolicOps(unittest.TestCase):
+  def test_invalid_symbolic_reshape(self):
+    a = Tensor.rand(30)
+    for i in range(1, 5):
+      vi = Variable("i", 1, 10).bind(i)
+      # Cannot reshape into symbolic from non-symbolic
+      with self.assertRaises(ValueError): a.reshape((3, vi))
 
 class TestSymbolicExpand(unittest.TestCase):
   def test_expand_into_symbols(self):
@@ -131,6 +137,14 @@ class TestSymbolicContiguousViewOffset(unittest.TestCase):
     v = Variable("v", 1, 7).bind(4)
     t = Tensor.rand(10).realize().shrink(((3, 3+v),))
     self.assertEqual(t.uop.contiguous_view_offset(), 3)
+
+class TestTensorVariable(unittest.TestCase):
+  def test_symbolic_chunk_error_on_symbolic_dim(self):
+    # chunk should fail when trying to split along a symbolic dimension
+    vv = Variable("a", 1, 10).bind(4)
+    t = Tensor.ones(10, 8).contiguous()[:vv, :]  # shape (vv, 8)
+    with self.assertRaises(AssertionError):
+      t.chunk(2, dim=0)  # can't split along symbolic dim
 
 if __name__ == '__main__':
   unittest.main()

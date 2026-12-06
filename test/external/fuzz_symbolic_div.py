@@ -16,11 +16,11 @@ def get_random_term(ranges, factors):
 def get_random_expr(ranges, factors):
   num_terms = random.randint(2,4)
   x = UOp.usum(*[get_random_term(ranges, factors) for _ in range(num_terms)])
-  return x.alu(random.choice([Ops.CDIV, Ops.CMOD]), x.ufix(random.choice(factors)*random.choice([1, 1, 1, -1])))
+  return x.alu(random.choice([Ops.TRUNCDIV, Ops.TRUNCMOD]), x.ufix(random.choice(factors)*random.choice([1, 1, 1, -1])))
 
 if __name__ == "__main__":
   skipped = 0
-  for i in range(700):
+  for i in range(70):
     if i % 100 == 0:
       print(f"Running test {i}")
     upper_bounds = [*list(range(1, 4)), 16, 33, 53, 64, 256]

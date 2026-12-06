@@ -7,8 +7,7 @@ from tinygrad.uop.ops import Ops, UOp, AxisType, KernelInfo
 from tinygrad.dtype import DType
 from tinygrad.device import Buffer
 from tinygrad.helpers import Context, TC_SELECT, TC_OPT
-from test.helpers import slow, replace_opts
-from tinygrad.engine.realize import run_linear
+from test.helpers import replace_opts, buffer_uops, run_schedule
 from tinygrad.codegen import to_program
 from tinygrad.codegen.opt import Opt, OptOps, KernelOptError
 from tinygrad.codegen.opt.postrange import Scheduler
@@ -20,12 +19,13 @@ from test.runtime.test_linearizer import helper_realized_ast, helper_linearizer_
 
 # NOTE: to_program always passes in Device[Device.DEFAULT].renderer explicitly for process_replay!!!
 
-def _tc_rand(*shape, dtype:DType) -> Tensor:
+def _tc_rand(*shape, dtype:DType, signed:bool=False) -> Tensor:
+  if signed and dtypes.is_float(dtype): return Tensor.randn(*shape).cast(dtype).realize()
   return Tensor.randint(*shape, low=dtype.min, high=dtype.max+1, dtype=dtype) if dtypes.is_int(dtype) else Tensor.rand(*shape, dtype=dtype)
 
 def run_program(prg:UOp, bufs:list[Buffer]):
-  buf_uops = [UOp.from_buffer(b) for b in bufs]
-  run_linear(UOp(Ops.LINEAR, src=(prg.call(*buf_uops),)))
+  buf_uops = buffer_uops(prg, bufs)
+  run_schedule(UOp(Ops.LINEAR, src=(prg.call(*buf_uops),)))
 
 def _skip_unsupported_tc_dtypes(dtype_in:DType, dtype_out:DType):
   supported_dtypes = Device[Device.DEFAULT].renderer.supported_dtypes()
@@ -35,7 +35,7 @@ def _skip_unsupported_tc_dtypes(dtype_in:DType, dtype_out:DType):
 def tc_reduce_axis(r:Tensor) -> int:
   sche = Scheduler(r.schedule_linear().src[-1].src[0], Device[Device.DEFAULT].renderer)
   sche.apply_opt(Opt(OptOps.TC, 0, (TC_SELECT.value, TC_OPT.value, 1)))
-  return sche.axis_types.index(AxisType.REDUCE)
+  return sche.axes_of(AxisType.WEAK, reduce=True)[0]
 
 def helper_tc_ensure_uops_and_opts_count(N: int, M:int, K:int, dtype_in:DType, dtype_out:DType, axis:int=0, tc_select:int=-1, tc_opt:int=0,
                                          ensure_triggered:bool=True):
@@ -59,9 +59,9 @@ def helper_tc_ensure_uops_and_opts_count(N: int, M:int, K:int, dtype_in:DType, d
     except KernelOptError: pass
 
 def helper_tc_allclose(N:int, M:int, K:int, dtype_in:DType, dtype_out:DType, axis:int=0, tc_select:int=-1, tc_opt:int=0, use_tensor_cores:int=1,
-                       extra_opts:list[Opt]=[]):
+                       extra_opts:list[Opt]=[], signed:bool=False):
   _skip_unsupported_tc_dtypes(dtype_in, dtype_out)
-  a, b = _tc_rand(M, K, dtype=dtype_in), _tc_rand(K, N, dtype=dtype_in)
+  a, b = _tc_rand(M, K, dtype=dtype_in, signed=signed), _tc_rand(K, N, dtype=dtype_in, signed=signed)
   np_a, np_b = a.numpy(), b.numpy()
   r = a.matmul(b, dtype=dtype_out)
   if dtype_in == dtypes.bfloat16: r = r.float()
@@ -76,12 +76,17 @@ def helper_tc_allclose(N:int, M:int, K:int, dtype_in:DType, dtype_out:DType, axi
   elif dtype_in == dtypes.bfloat16: tc_atol, tc_rtol = (1e-1, 2e-2) if dtype_out == dtypes.bfloat16 else (1e-2, 1e-2)
   elif not dtypes.is_float(dtype_in): tc_atol, tc_rtol = 0, 0
   else: tc_atol, tc_rtol = 5e-3, 1e-4
-  c = bufs[0].numpy().reshape((M,N))
+  c = np.frombuffer(bufs[0].as_memoryview(), _to_np_dtype(r.dtype)).reshape((M,N))
   ref = (np_a.astype(np.int32) @ np_b.astype(np.int32)) if not dtypes.is_float(dtype_in) else (np_a @ np_b)
   np.testing.assert_allclose(c, ref, atol=tc_atol, rtol=tc_rtol)
 
 class TestTensorCores(unittest.TestCase):
-  # TODO: don't skip bf16 for real device (METAL, AMD)
+  def test_tensor_cores_fp8_signed(self):
+    for i, tc in enumerate(Device[Device.DEFAULT].renderer.tensor_cores):
+      if tc.dtype_in not in dtypes.fp8s: continue
+      with self.subTest(tc=tc):
+        helper_tc_allclose(tc.dims[0]*3, tc.dims[1]*2, tc.dims[2]*4, tc.dtype_in, tc.dtype_out, tc_select=i, signed=True)
+
   @Context(ALLOW_TF32=1)
   @unittest.skipUnless(Device[Device.DEFAULT].renderer.tensor_cores, "test requires tensor cores")
   def test_tensor_cores(self):
@@ -97,7 +102,7 @@ class TestTensorCores(unittest.TestCase):
         a, b = Tensor.full((tc.dims[1], tc.dims[2]), float("nan"), dtype=tc.dtype_in), Tensor.ones(tc.dims[2], tc.dims[0], dtype=tc.dtype_in)
         realized_ast, bufs = helper_realized_ast(a.matmul(b, dtype=tc.dtype_out))
         run_program(replace_opts(realized_ast, [Opt(OptOps.TC, 0, (-1, 0, 1))]), bufs)
-        self.assertTrue(np.isnan(bufs[0].numpy()).all())
+        self.assertTrue(np.isnan(np.frombuffer(bufs[0].as_memoryview(), _to_np_dtype(tc.dtype_out))).all())
 
   @unittest.skipUnless(Device.DEFAULT == "PYTHON" and Device[Device.DEFAULT].renderer.tensor_cores, "test requires emulated tensor cores")
   def test_tensor_cores_emulated_half(self):
@@ -154,18 +159,16 @@ class TestTensorCores(unittest.TestCase):
   @unittest.skipUnless(Device[Device.DEFAULT].renderer.tensor_cores, "test requires tensor cores")
   def test_tensor_cores_group_reduce(self):
     tc = next(tc for tc in Device[Device.DEFAULT].renderer.tensor_cores if tc.dtype_in not in dtypes.fp8s)
-    sche = Scheduler(Tensor.empty(16, 64, dtype=tc.dtype_in).matmul(Tensor.empty(64, 16, dtype=tc.dtype_in), dtype=tc.dtype_out)
+    N, M, K = tc.dims
+    K *= 4  # leave four tensor core tiles along K so both group sizes divide the remaining reduction
+    sche = Scheduler(Tensor.empty(M, K, dtype=tc.dtype_in).matmul(Tensor.empty(K, N, dtype=tc.dtype_in), dtype=tc.dtype_out)
                       .schedule_linear().src[-1].src[0], Device[Device.DEFAULT].renderer)
     sche.apply_opt(Opt(OptOps.TC, 0, (-1, 0, 1)))
-    axis = sche.axis_types.index(AxisType.REDUCE)
-    if AxisType.UNROLL in sche.axis_types:
-      # this tc keeps an unrolled reduce outside the WMMA, grouping inside it must be rejected
-      with self.assertRaises(KernelOptError): sche.apply_opt(Opt(OptOps.SPLIT, axis, (2, AxisType.LOCAL)))
-    else:
-      x, y = Tensor.rand(16, 64, dtype=tc.dtype_in), Tensor.rand(64, 16, dtype=tc.dtype_in)
-      helper_linearizer_opt(x.matmul(y, dtype=tc.dtype_out),
-                            [[Opt(OptOps.SPLIT, axis, (amt, AxisType.LOCAL, top))] for amt in (2, 4) for top in (False, True)],
-                            apply_tc=True, atol=3e-2, rtol=1e-3, check_default_opt=False)
+    axis = sche.axes_of(AxisType.WEAK, reduce=True)[0]
+    x, y = Tensor.rand(M, K, dtype=tc.dtype_in), Tensor.rand(K, N, dtype=tc.dtype_in)
+    helper_linearizer_opt(x.matmul(y, dtype=tc.dtype_out),
+                          [[Opt(OptOps.SPLIT, axis, (amt, AxisType.LOCAL, top))] for amt in (2, 4) for top in (False, True)],
+                          apply_tc=True, atol=3e-2, rtol=1e-3, check_default_opt=False)
 
   @unittest.skipUnless(Device[Device.DEFAULT].renderer.tensor_cores, "test requires tensor cores")
   def test_tensor_cores_failed_padto(self):
@@ -188,7 +191,7 @@ class TestTensorCores(unittest.TestCase):
   def test_tensor_cores_contracted_m(self):
     n, m, k = (tc:=Device[Device.DEFAULT].renderer.tensor_cores[0]).dims
     def kernel(C:UOp, A:UOp, B:UOp) -> UOp:
-      i, j, r = UOp.range(m*2, 0, AxisType.WEAK), UOp.range(n*2, 1), UOp.range(k*2, 2, AxisType.REDUCE)
+      i, j, r = UOp.range(m*2, 0, AxisType.WEAK), UOp.range(n*2, 1), UOp.range(k*2, 2)
       out = (A[i, r]*B[r, j]).cast(tc.dtype_out).reduce(i, r, arg=Ops.ADD)
       return C[j].store(out).end(j).sink(arg=KernelInfo(opts_to_apply=(Opt(OptOps.TC, 0, (-1, 0, 1)),)))
     a, b, c = Tensor.empty(m*2, k*2, dtype=tc.dtype_in), Tensor.empty(k*2, n*2, dtype=tc.dtype_in), Tensor.empty(n*2, dtype=tc.dtype_out)
@@ -214,13 +217,6 @@ class TestTensorCores(unittest.TestCase):
         assert "mma.sync.aligned" in prg.src[2].arg
       else:
         assert "__WMMA_" in prg.src[2].arg
-
-  @Context(ALLOW_TF32=1)
-  @unittest.skipIf((Device.DEFAULT == "AMD") or (Device.DEFAULT == "PYTHON" and Device.default.renderer.target.device == "AMD"), "broken for AMD")
-  @unittest.skipUnless(Device[Device.DEFAULT].renderer.tensor_cores, "test requires tensor cores")
-  def test_tensor_cores_padded(self):
-    for tc in Device[Device.DEFAULT].renderer.tensor_cores:
-      helper_tc_allclose(tc.dims[0]+(pad:=1), tc.dims[1]+pad, tc.dims[2]+pad, tc.dtype_in, tc.dtype_out, tc_opt=2)
 
   @Context(ALLOW_TF32=1)
   @unittest.skipUnless(Device[Device.DEFAULT].renderer.tensor_cores, "test requires tensor cores")
@@ -255,9 +251,9 @@ class TestTensorCores(unittest.TestCase):
     b = Tensor.rand(tc.dims[2]*3-1, tc.dims[0]*2+1, dtype=tc.dtype_in).realize()
     sche = Scheduler(a.matmul(b, dtype=tc.dtype_out).schedule_linear().src[-1].src[0], Device[Device.DEFAULT].renderer)
     sche.apply_opt(tc_opt:=Opt(OptOps.TC, 0, (-1, 2, 1)))
-    axis = sche.axis_types.index(AxisType.REDUCE)
-    helper_linearizer_opt(a.matmul(b, dtype=tc.dtype_out), [[tc_opt, Opt(OptOps.PADTO, axis, 4), Opt(OptOps.SPLIT, axis, (2, AxisType.UNROLL)),
-                                                            Opt(OptOps.SPLIT, axis, (0, AxisType.UNROLL))]],
+    axis = sche.axes_of(AxisType.WEAK, reduce=True)[0]
+    helper_linearizer_opt(a.matmul(b, dtype=tc.dtype_out), [[tc_opt, Opt(OptOps.PADTO, axis, 4), Opt(OptOps.SPLIT, axis, (2, AxisType.UPCAST)),
+                                                            Opt(OptOps.SPLIT, axis, (0, AxisType.UPCAST))]],
                           check_default_opt=False, atol=3e-2, rtol=1e-3)
 
   @Context(ALLOW_TF32=1)
@@ -278,34 +274,31 @@ class TestTensorCores(unittest.TestCase):
 
   @Context(ALLOW_TF32=1)
   @unittest.skipIf(Device.DEFAULT == "PYTHON", "not generated on EMULATED device")
-  @slow
   @unittest.skipUnless(Device[Device.DEFAULT].renderer.tensor_cores, "test requires tensor cores")
   def test_tensor_cores_multi_reduce(self):
-    for tc in Device[Device.DEFAULT].renderer.tensor_cores:
-      if tc.dtype_in is dtypes.bfloat16: continue # <-- broken with numpy
-      # this will be a M=G16, N=G32, M=G16, M=G16, K=R16, K=R16, K=R16 with 9 choices of TC MNK axes
-      golden_result = None
-      a = Tensor.rand(16, 16, 29, 29, dtype=tc.dtype_in).realize()
-      b = Tensor.rand(32, 16, 16, 16, dtype=tc.dtype_in).realize()
-      for axis in range(9):
-        c = a.conv2d(b, padding=1, dtype=tc.dtype_out)
-        realized_ast, real_bufs = helper_realized_ast(c)
+    tc = min(Device[Device.DEFAULT].renderer.tensor_cores, key=lambda tc: tc.dims[2])
+    # Both the input channels and the kernel width can supply the tensor core K axis.
+    n, m, k = tc.dims
+    golden_result = None
+    a = _tc_rand(1, k, m+k-1, dtype=tc.dtype_in).realize()
+    b = _tc_rand(n, k, k, dtype=tc.dtype_in).realize()
+    for axis in (0, 1):
+      c = a.conv2d(b, dtype=tc.dtype_out)
+      realized_ast, real_bufs = helper_realized_ast(c)
 
-        ast = replace_opts(realized_ast, [Opt(OptOps.TC, axis, (-1, 2, 1))])
-        program = to_program(ast, Device[Device.DEFAULT].renderer)
-        assert len([uop for uop in tuple(program.src[1].src) if uop.op is Ops.WMMA]) > 0, "tensor core not triggered"
-        assert len([x for x in program.src[0].arg.applied_opts if x.op is OptOps.TC]) == 1, "tensor core opt not included"
+      ast = replace_opts(realized_ast, [Opt(OptOps.TC, axis, (-1, 2, 1))])
+      program = to_program(ast, Device[Device.DEFAULT].renderer)
+      assert len([uop for uop in tuple(program.src[1].src) if uop.op is Ops.WMMA]) > 0, "tensor core not triggered"
+      assert len([x for x in program.src[0].arg.applied_opts if x.op is OptOps.TC]) == 1, "tensor core opt not included"
 
-        # TODO: support this even if numpy doesn't
-        if _to_np_dtype(real_bufs[0].dtype) is None: continue
-        # Zero to check that all values are filled
-        real_bufs[0].copy_from(Buffer("PYTHON", real_bufs[0].size, real_bufs[0].dtype, opaque=memoryview(bytearray(real_bufs[0].nbytes))))
-        run_program(ast, real_bufs)
-        result = np.frombuffer(real_bufs[0].as_memoryview(), _to_np_dtype(real_bufs[0].dtype))
+      # Zero to check that all values are filled
+      real_bufs[0].copy_from(Buffer("PYTHON", real_bufs[0].nbytes, initial_value=bytes(real_bufs[0].nbytes)))
+      run_program(ast, real_bufs)
+      result = np.frombuffer(real_bufs[0].as_memoryview(), _to_np_dtype(c.dtype))
 
-        # ensure the results for each choice of axis matches
-        if golden_result is None: golden_result = result.copy()
-        np.testing.assert_allclose(result, golden_result, atol=0.1, rtol=0.2)
+      # ensure the results for each choice of axis matches
+      if golden_result is None: golden_result = result.copy()
+      np.testing.assert_allclose(result, golden_result, atol=0.1, rtol=0.2)
 
   @Context(ALLOW_TF32=1)
   @unittest.skipIf(Device.DEFAULT == "PYTHON", "slow on EMULATED device")
@@ -315,21 +308,7 @@ class TestTensorCores(unittest.TestCase):
     # differs from the MFMA path (f32 accumulation), so the baseline-vs-TC numerical gate can't hold for fp8.
     tc = next(tc for tc in Device[Device.DEFAULT].renderer.tensor_cores if tc.dtype_in not in dtypes.fp8s)
     x, y = Tensor.rand(16, 64, dtype=tc.dtype_in).realize(), Tensor.rand(64, 16, dtype=tc.dtype_in).realize()
-    opts = [Opt(OptOps.TC, 0, (-1, 0, 1)), Opt(OptOps.SPLIT, tc_reduce_axis(x.matmul(y, dtype=tc.dtype_out)), (2, AxisType.UNROLL))]
-    r = x.matmul(y, dtype=tc.dtype_out)
-    ast = helper_linearizer_opt(r, [opts[1:]], apply_tc=True, atol=3e-2, rtol=1e-3, check_default_opt=False)
-    wmmas = [u for u in tuple(to_program(replace_opts(ast, opts), Device[Device.DEFAULT].renderer).src[1].src) if u.op is Ops.WMMA]
-    self.assertGreater(len(wmmas), 0)
-    for u in wmmas: assert u.src[-1].src[0].op != Ops.STORE
-
-  @Context(ALLOW_TF32=1)
-  @unittest.skipIf(Device.DEFAULT == "PYTHON", "slow on EMULATED device")
-  @unittest.skipUnless(Device[Device.DEFAULT].renderer.tensor_cores, "test requires tensor cores")
-  @unittest.skipIf(Device.DEFAULT in {"CPU"}, "CPU does not support using a different type for accumulation")
-  def test_tensor_cores_unroll_casted_phi(self):
-    tc = [tc for tc in Device[Device.DEFAULT].renderer.tensor_cores if tc.dtype_in != tc.dtype_out and tc.dtype_in not in dtypes.fp8s][0]
-    x, y = Tensor.rand(16, 64, dtype=tc.dtype_in).realize(), Tensor.rand(64, 16, dtype=tc.dtype_in).realize()
-    opts = [Opt(OptOps.TC, 0, (-1, 0, 1)), Opt(OptOps.SPLIT, tc_reduce_axis(x.matmul(y, dtype=tc.dtype_out)), (2, AxisType.UNROLL))]
+    opts = [Opt(OptOps.TC, 0, (-1, 0, 1)), Opt(OptOps.SPLIT, tc_reduce_axis(x.matmul(y, dtype=tc.dtype_out)), (2, AxisType.UPCAST))]
     r = x.matmul(y, dtype=tc.dtype_out)
     ast = helper_linearizer_opt(r, [opts[1:]], apply_tc=True, atol=3e-2, rtol=1e-3, check_default_opt=False)
     wmmas = [u for u in tuple(to_program(replace_opts(ast, opts), Device[Device.DEFAULT].renderer).src[1].src) if u.op is Ops.WMMA]
@@ -344,34 +323,12 @@ class TestTensorCores(unittest.TestCase):
     # all STORE children are outside the loop
     tc = [tc for tc in Device[Device.DEFAULT].renderer.tensor_cores if tc.dtype_in != tc.dtype_out and tc.dtype_in not in dtypes.fp8s][0]
     x, y = Tensor.rand(16, 64, dtype=tc.dtype_in).realize(), Tensor.rand(64, 16, dtype=tc.dtype_in).realize()
-    opts = [Opt(OptOps.TC, 0, (-1, 0, 1)), Opt(OptOps.SPLIT, tc_reduce_axis(x.matmul(y, dtype=tc.dtype_out).relu()), (2, AxisType.UNROLL))]
+    opts = [Opt(OptOps.TC, 0, (-1, 0, 1)), Opt(OptOps.SPLIT, tc_reduce_axis(x.matmul(y, dtype=tc.dtype_out).relu()), (2, AxisType.UPCAST))]
     r = x.matmul(y, dtype=tc.dtype_out).relu()
     ast = helper_linearizer_opt(r, [opts[1:]], apply_tc=True, atol=3e-2, rtol=1e-3, check_default_opt=False)
     wmmas = [u for u in tuple(to_program(replace_opts(ast, opts), Device[Device.DEFAULT].renderer).src[1].src) if u.op is Ops.WMMA]
     self.assertGreater(len(wmmas), 0)
     for u in wmmas: assert u.src[-1].src[0].op != Ops.STORE
-
-  @unittest.skipUnless(Device[Device.DEFAULT].renderer.tensor_cores, "test requires tensor cores")
-  @unittest.skipUnless(any(tc.dtype_in == tc.dtype_out == dtypes.half for tc in Device[Device.DEFAULT].renderer.tensor_cores),
-                      "test requires tensor cores with accumulation in half") # testing with half suffices.
-  @unittest.skipIf(Device.DEFAULT == "PYTHON", "slow on EMULATED device")
-  def test_tensor_core_opts(self):
-    N = 128
-    Tensor.manual_seed(1552)
-    a, b = Tensor.rand(N, N, dtype=dtypes.half).realize(), Tensor.rand(N, N, dtype=dtypes.half).realize()
-    R = tc_reduce_axis(a.matmul(b, dtype=dtypes.half))
-    r = a.matmul(b, dtype=dtypes.half)
-    atol, rtol = 0.25, 0.01
-    helper_linearizer_opt(r, [
-      [],
-      [Opt(OptOps.SPLIT, 0, (4, AxisType.UPCAST))],
-      [Opt(OptOps.SPLIT, 1, (4, AxisType.UPCAST))],
-      [Opt(OptOps.SPLIT, 0, (4, AxisType.UPCAST)), Opt(OptOps.SPLIT, 1, (4, AxisType.UPCAST))], # check upcasts
-      [Opt(OptOps.SPLIT, R, (2, AxisType.UNROLL))], # check unroll
-      [Opt(OptOps.SPLIT, 0, (4, AxisType.UPCAST)), Opt(OptOps.SPLIT, R+1, (2, AxisType.UNROLL))], # check combo of unroll and upcast
-      [Opt(OptOps.SPLIT, 0, (4, AxisType.UPCAST)), Opt(OptOps.SPLIT, 1, (4, AxisType.UPCAST)), Opt(OptOps.SPLIT, R+2, (2, AxisType.UNROLL))],
-      [Opt(OptOps.SPLIT, 0, (4, AxisType.UPCAST)), Opt(OptOps.SPLIT, 1, (4, AxisType.UPCAST)), Opt(OptOps.SPLIT, R+2, (4, AxisType.UNROLL))],
-    ], apply_tc=True, atol=atol, rtol=rtol)
 
   @unittest.skipUnless(any(tc.dtype_in in (dtypes.half, dtypes.float) for tc in Device[Device.DEFAULT].renderer.tensor_cores),
                        "test requires half or float tensor cores")

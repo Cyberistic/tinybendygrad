@@ -7,8 +7,8 @@ import pickle, base64, itertools, time, sys, ctypes
 from dataclasses import replace
 from tinygrad.dtype import bitcast, DType, dtypes, AddrSpace, truncate, storage_fmt_for_dtype, to_storage_scalar, from_storage_scalar
 from tinygrad.helpers import all_same, getenv, Target, IMAGE, is_image_shape, to_mv, mv_address
-from tinygrad.device import HostAllocator, Compiled, Compiler, Program, TinyELF
-from tinygrad.renderer import tc, Renderer
+from tinygrad.device import HostAllocator, Compiled, Program
+from tinygrad.renderer import tc, Renderer, Compiler, TinyELF
 from tinygrad.uop.ops import exec_alu, python_alu, Ops, UOp, GroupOp
 from tinygrad.runtime.support.elf import link_sym
 from tinygrad.runtime.support.c import DLL
@@ -50,6 +50,7 @@ class PythonProgram(Program['PythonDevice']):
     self.tensor_cores, self.links = PythonRenderer(obj.target).tensor_cores, links
     self.uop_to_index: dict[UOp, int] = {u:i for i,u in enumerate(self.uops)}
     self.loop_ends: dict[UOp, int] = {u.src[1]:i for i, u in enumerate(self.uops) if u.op in {Ops.END, Ops.BACKEDGE}}
+    self.srcs: list[tuple[UOp, ...]] = [tuple(v for v in u.src_without_body if v.dtype is not dtypes.void) for u in self.uops]
   def __call__(self, *args, global_size:tuple[int,int,int]=(1,1,1), local_size:tuple[int,int,int]=(1,1,1), wait=False, **kw):
     st = time.perf_counter()
     warp = list(itertools.product(*[range(x) for x in local_size[::-1]]))
@@ -60,10 +61,9 @@ class PythonProgram(Program['PythonDevice']):
       exec_masks = [[True] * warp_size]
       i = 0
       while i < len(self.uops):
-        u = self.uops[i]
-        src_values = [values[v] for v in u.src_without_body if v.dtype is not dtypes.void]
-        src_dtypes = [v.dtype for v in u.src_without_body if v.dtype is not dtypes.void]
-        if getenv("TRACE"): print(i, u.op, u.dtype, u.arg, src_values, src_dtypes)
+        u, srcs = self.uops[i], self.srcs[i]
+        src_values = [values[v] for v in srcs]
+        if getenv("TRACE"): print(i, u.op, u.dtype, u.arg, src_values, [v.dtype for v in srcs])
         if u.op is Ops.BACKEDGE:
           i = self.uop_to_index[u.src[1]] if values[u.src[2]][0] else i+1
           continue
@@ -78,7 +78,7 @@ class PythonProgram(Program['PythonDevice']):
           exec_masks.pop()
           i += 1
           continue
-        if u.op in (Ops.BARRIER, Ops.SINK, Ops.NOOP, Ops.CUSTOM_FUNCTION) or (u.op is Ops.RANGE and u.dtype == dtypes.void) or u in env \
+        if u.op in (Ops.BARRIER, Ops.SINK, Ops.NOOP, Ops.NATIVE) or (u.op is Ops.RANGE and u.dtype == dtypes.void) or u in env \
           or (u.op is Ops.AFTER and u.dtype is dtypes.void):
           # in the python emulator, the warp is always in sync
           i += 1
@@ -88,7 +88,7 @@ class PythonProgram(Program['PythonDevice']):
           store_gate = exec_masks[-1]
           for j,val in enumerate(src_values[1] if u.max_numel() > 1 else [src_values[1]]):
             for (m,o),v,g in zip(src_values[0], val, store_gate):
-              if g: _store(m, o+j*_step(m, src_dtypes[1]), v, src_dtypes[1])
+              if g: _store(m, o+j*_step(m, srcs[1].dtype), v, srcs[1].dtype)
           i += 1
           continue
         if u.op is Ops.AFTER or (u.op is Ops.BITCAST and u.addrspace in (AddrSpace.GLOBAL, AddrSpace.LOCAL)): values[u] = src_values[0]
@@ -131,7 +131,7 @@ class PythonProgram(Program['PythonDevice']):
             i = self.loop_ends[u] + 1
             continue
         elif u.op is Ops.STACK: values[u] = src_values
-        elif u.op is Ops.BITCAST: values[u] = [bitcast(x, src_dtypes[0], u.dtype) for x in src_values[0]]
+        elif u.op is Ops.BITCAST: values[u] = [bitcast(x, srcs[0].dtype, u.dtype) for x in src_values[0]]
         elif u.op is Ops.CAST:
           values[u] = [truncate.get(u.dtype, lambda dt: dt)(u.dtype.const(x)) for x in src_values[0]]
         elif u.op is Ops.LOAD:
@@ -145,15 +145,15 @@ class PythonProgram(Program['PythonDevice']):
           values[u] = [self.links[u.body.src[0].arg.function_name](env={p: values[u.src[p.arg.slot+1]] for p in u.body.arg.params})]
         elif u.op is Ops.CALL: # a C function by symbol, linked against the loaded libraries
           restype = None if u.dtype is dtypes.void else getattr(ctypes, f"c_{'u' if u.dtype in dtypes.uints else ''}int{u.dtype.bitsize}")
-          cfunc = ctypes.CFUNCTYPE(restype, *[ctypes.c_uint64] * len(src_values))(link_sym(u.src[0].arg.name, list(DLL._loaded_.values())))
+          cfunc = ctypes.CFUNCTYPE(restype, *[ctypes.c_uint64] * len(src_values))(link_sym(u.body.arg.code, list(DLL._loaded_.values())))
           values[u] = []
           for args,gate in zip(zip(*src_values), exec_masks[-1]):
-            call_args = [(mv_address(x[0]) + x[1]*dt.itemsize) if isinstance(x, tuple) else x for x,dt in zip(args, src_dtypes)]
+            call_args = [(mv_address(x[0]) + x[1]*v.dtype.itemsize) if isinstance(x, tuple) else x for x,v in zip(args, srcs)]
             values[u].append(cfunc(*call_args) if gate else None)
         elif u.op is Ops.WMMA: values[u] = wmma(self.tensor_cores, u.arg, src_values, warp_size)
         elif u.op in GroupOp.ALU:
           assert all_same([len(x) for x in src_values]), f"{[len(x) for x in src_values]} doesn't match on {u.op}"
-          assert all_same([u.dtype] + src_dtypes) or u.op in {*GroupOp.Comparison, Ops.WHERE, Ops.SHL, Ops.SHR}, f"dtype mismatch on {u.op}"
+          assert all_same([x.dtype for x in (u, *srcs)]) or u.op in {*GroupOp.Comparison, Ops.WHERE, Ops.SHL, Ops.SHR}, f"dtype mismatch on {u.op}"
           values[u] = [exec_alu(u.op, u.dtype, p) for p in zip(*src_values)]
         assert u in values, u
         i += 1
@@ -185,5 +185,6 @@ class PythonRenderer(Renderer):
   def supported_dtypes(self): return {d for d in super().supported_dtypes() if d != dtypes.half or sys.version_info >= (3, 12)}
 
 class PythonDevice(Compiled):
+  renderers = [PythonRenderer]
   def __init__(self, device:str):
-    super().__init__(device, HostAllocator(self), [PythonRenderer], PythonProgram)
+    super().__init__(device, HostAllocator(self), PythonProgram)

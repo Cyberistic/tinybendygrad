@@ -3,8 +3,8 @@ import unittest
 import numpy as np
 from tinygrad import Device, dtypes, Tensor, TinyJit, GlobalCounters, Variable
 from tinygrad.uop.ops import Ops, UOp
-from tinygrad.helpers import temp, DEV, Context
-from test.helpers import assert_kernel_count, needs_second_gpu
+from tinygrad.helpers import temp, Context
+from test.helpers import assert_kernel_count, needs_devices
 
 N = 200  # has to be bigger than the cache to fail
 
@@ -70,6 +70,11 @@ class TestAssign(unittest.TestCase):
     self.assertListEqual(X.tolist(), [1,4,5,4])
     assert_kernel_count(2)
 
+  def test_assign_reshape(self):
+    X = Tensor([1.,2,3,4]).realize()
+    X.reshape(2,2).assign(Tensor([[5.,6],[7,8]]))
+    self.assertListEqual(X.tolist(), [5.,6,7,8])
+
   def test_assign_flip(self):
     ref = np.arange(16, dtype=np.float32)
     X = Tensor(ref).contiguous().realize()
@@ -80,23 +85,15 @@ class TestAssign(unittest.TestCase):
     np.testing.assert_allclose(X.numpy(), ref)
     assert_kernel_count(2)
 
-  def test_assign_add(self):
-    for T in (1, 2, 10):#, 100): # this crashes in CI, not sure why
-      x = Tensor([0]).realize()
-      buf = x.uop.base.realized
-      for _ in range(T):
-        x += 1
-      x.realize()
-      assert x.item() == T
-      assert x.uop.base.realized is buf
-
   def test_assign_slice_add(self):
     for T in (1, 2, 10, 100):
       x = Tensor([0, 0]).realize()
       buf = x.uop.base.realized
+      GlobalCounters.reset()
       for _ in range(T):
         x[0] += 1
       x.realize()
+      assert_kernel_count(T)
       assert x.tolist() == [T, 0]
       assert x.uop.base.realized is buf
 
@@ -188,33 +185,11 @@ class TestAssign(unittest.TestCase):
     with self.assertRaisesRegex(RuntimeError, "cycle"):  # TODO: broken now, raises
       np.testing.assert_allclose(new.numpy(), 4)
 
-  def test_assign_diamond_contiguous(self):
-    a = Tensor.ones(4).contiguous().realize()
-    times_a = a*3
-    a.assign(Tensor.full((4,), 2.))
-    new = a.contiguous() + times_a-1
-    with self.assertRaisesRegex(RuntimeError, "cycle"):  # TODO: broken now, raises
-      np.testing.assert_allclose(new.numpy(), 4)
-
   def test_assign_diamond_possible(self):
     a = Tensor.ones(4).contiguous().realize()
     times_a = a*3
     a.assign(Tensor.full((4,), 2.))
     new = a + (times_a-1).contiguous()
-    np.testing.assert_allclose(new.numpy(), 4)
-
-  def test_assign_diamond_possible_contiguous(self):
-    a = Tensor.ones(4).contiguous().realize()
-    times_a = a*3
-    a.assign(Tensor.full((4,), 2.).contiguous())
-    new = a + (times_a-1).contiguous()
-    np.testing.assert_allclose(new.numpy(), 4)
-
-  def test_assign_diamond_both_contiguous(self):
-    a = Tensor.ones(4).contiguous().realize()
-    times_a = a*3
-    a.assign(Tensor.full((4,), 2.))
-    new = a.contiguous() + (times_a-1).contiguous()
     np.testing.assert_allclose(new.numpy(), 4)
 
   def test_assign_diamond_alt(self):
@@ -224,13 +199,6 @@ class TestAssign(unittest.TestCase):
     new = a + times_a
     np.testing.assert_allclose(new.numpy(), 8)
 
-  @unittest.skipIf(DEV.renderer == "LVP", "flaky in CI")
-  def test_double_assign(self):
-    a = Tensor.ones(4).contiguous().realize()
-    a += 1
-    a += 1
-    np.testing.assert_allclose(a.numpy(), 3)
-
   def test_crossover_assign(self):
     a = Tensor.full((4,), 2).contiguous().realize()
     b = Tensor.full((4,), 3).contiguous().realize()
@@ -239,17 +207,6 @@ class TestAssign(unittest.TestCase):
     Tensor.realize(a,b)
     np.testing.assert_allclose(a.numpy(), 5)
     np.testing.assert_allclose(b.numpy(), 8)
-
-  def test_assign_double_diamond(self):
-    a = Tensor.full((4,), 2).contiguous().realize()
-    b = Tensor.full((4,), 3).contiguous().realize()
-    a_prev = a*4
-    b_prev = b+3
-    b += a_prev.contiguous()
-    a += b_prev.contiguous()
-    Tensor.realize(a, b)
-    np.testing.assert_equal(b.numpy(), 11)
-    np.testing.assert_equal(a.numpy(), 8)
 
   def test_assign_double_diamond_reduce(self):
     a0 = Tensor.full((16, 16), 10).contiguous().realize()
@@ -264,6 +221,17 @@ class TestAssign(unittest.TestCase):
     Tensor.realize(b0, b1)
     np.testing.assert_equal(b0.numpy(), 128)
     np.testing.assert_equal(b1.numpy(), 608)
+
+  def test_assign_reads_behind_other_after(self):
+    a = Tensor([1, 2]).contiguous().realize()
+    b = Tensor([0, 0]).contiguous().realize()
+    b.assign(a + 1)
+    a.assign(b.sum().expand(2))
+    GlobalCounters.reset()
+    Tensor.realize(a, b)
+    assert_kernel_count(2)
+    self.assertEqual(a.tolist(), [5, 5])
+    self.assertEqual(b.tolist(), [2, 3])
 
   def test_crossunder_assign(self):
     a = Tensor.full((4,), 2).contiguous().realize()
@@ -325,21 +293,6 @@ class TestAssign(unittest.TestCase):
       self.assertEqual(y.tolist(), [11.0])
       self.assertEqual(x.tolist(), [5.0])
 
-  def test_permuted_assignment(self):
-    a = Tensor(np.arange(N*N, dtype=np.float32)).reshape(N,N)
-    b = Tensor(np.arange(N*N, dtype=np.float32)).reshape(N,N)
-    a.realize()
-    b.realize()
-    ba1 = a.uop.base.realized
-    bb1 = b.uop.base.realized
-    a = a.permute(1,0)
-    a += b
-    a.realize()
-    ba2 = a.uop.base.realized
-    np.testing.assert_allclose(a.numpy(), np.arange(N*N).reshape((N,N)) + np.arange(N*N).reshape((N,N)).transpose(1,0))
-    # permute and base are the same buffer
-    assert ba1 == ba2 and ba1 != bb1
-
   def _assign_view_of_self(self, view):
     a = Tensor.arange(N*N).reshape(N,N).clone().realize()
     b = Tensor.arange(N*N).reshape(N,N).clone().realize()
@@ -352,25 +305,6 @@ class TestAssign(unittest.TestCase):
   def test_post_flipped_assignment_axis1(self): self._assign_view_of_self(lambda a: a.flip(1))
   def test_post_reshape_assignment(self): self._assign_view_of_self(lambda a: a.reshape(-1).reshape(N,N))
 
-  @unittest.skip("multi output not supported anymore")
-  def test_simple_assignment_multioutput(self):
-    a = Tensor.arange(32*32).reshape(32, 32).clone().realize()
-    b = Tensor.full((32, ), 1.).contiguous().realize()
-    c = Tensor.full((32, ), 2.).contiguous().realize()
-    d = Tensor.full((32, ), 3.).contiguous().realize()
-
-    r = a.sum(axis=1)
-    b.assign(r + b)
-    c.assign(r + c)
-    d.assign(r + d)
-
-    GlobalCounters.reset()
-    Tensor.realize(b, c, d)
-    assert_kernel_count(1)
-    np.testing.assert_allclose(b.numpy(), a.sum(1).numpy()+1)
-    np.testing.assert_allclose(c.numpy(), a.sum(1).numpy()+2)
-    np.testing.assert_allclose(d.numpy(), a.sum(1).numpy()+3)
-
   # NOTE: if the assign target is read/write in a single kernel, it should be contiguous
 
   def test_permuted_reduceop_child_dual_use(self):
@@ -380,35 +314,6 @@ class TestAssign(unittest.TestCase):
     b.assign(r + b.permute(1, 0))
     b.realize()
     np.testing.assert_equal(b.numpy(), a.numpy().sum(axis=1)+np.ones((32, 32), dtype=np.int32).transpose(1, 0))
-
-  @unittest.skip("multi output not supported anymore")
-  def test_permuted_reduceop_multioutput_dual_use(self):
-    a = Tensor.arange(32*32*32).reshape(32, 32, 32).clone().realize()
-    b = Tensor.full((32, 32), 1.).contiguous().realize()
-    c = Tensor.full((32, 32), 2.).contiguous().realize()
-
-    with self.assertRaisesRegex(RuntimeError, "contiguous"):
-      r = a.sum(axis=1)
-      b_perm = b.permute(1, 0)
-      b.assign(r + b)
-      c.assign(r + b_perm)
-      Tensor.realize(b, c)
-
-  @unittest.skip("multi output not supported anymore")
-  def test_permuted_reduceop_multioutput_dual_use_possible(self):
-    a = Tensor.arange(32*32*32).reshape(32, 32, 32).clone().realize()
-    b = Tensor.arange(32 * 32).reshape(32, 32).clone().realize()
-    c = Tensor.arange(32 * 32).reshape(32, 32).clone().realize()
-
-    GlobalCounters.reset()
-    r = a.sum(axis=1)
-    b_perm = b.permute(1, 0)
-    b.assign(r + b)
-    c.assign(r + b_perm.contiguous())
-    Tensor.realize(b, c)
-    assert_kernel_count(2)
-    np.testing.assert_equal(b.numpy(), a.numpy().sum(1) + np.arange(32 * 32).reshape(32, 32))
-    np.testing.assert_equal(c.numpy(), a.numpy().sum(1) + np.arange(32 * 32).reshape(32, 32).transpose(1, 0))
 
   def test_permuted_assignment_masked_view_possible(self):
     a = Tensor.ones(4, 4).contiguous().realize()
@@ -426,7 +331,20 @@ class TestAssign(unittest.TestCase):
     a.realize()
     self.assertListEqual(a.tolist(), [[2.,2.,2.,2.],[2.,2.,2.,2.],[3.,3.,3.,3.], [3.,3.,3.,3.]])
 
-  # TODO: is there a way to sneak in a permute such that it returns the wrong answer?
+  def test_flipped_assignment_from_self(self):
+    a = Tensor([0, 1, 2]).realize()
+    a[::-1] = a
+    self.assertEqual(a.tolist(), [2, 1, 0])
+
+  def test_add_row_from_self(self):
+    a = Tensor([[0, 1], [2, 3], [4, 5]]).realize()
+    a += a[0]
+    self.assertEqual(a.tolist(), [[0, 2], [2, 4], [4, 6]])
+
+  def test_roll_assignment_from_self(self):
+    a = Tensor([[0, 1], [2, 3]]).realize()
+    a.assign(a.roll(1, 0))
+    self.assertEqual(a.tolist(), [[2, 3], [0, 1]])
 
   def test_overlapping_shrink_assignment_forward(self):
     # Forward shift: read index > write index in overlap
@@ -447,6 +365,29 @@ class TestAssign(unittest.TestCase):
     expected[shift:] = expected[:N-shift].copy()
     with Context(NOOPT=1): a[shift:N].assign(a[0:N-shift]).realize()
     np.testing.assert_allclose(a.numpy(), expected)
+
+  def test_overlapping_shrink_assignment_pending(self):
+    a = Tensor.arange(6).clone().realize()
+    a += 1
+    a[1:] = a[:-1]
+    self.assertEqual(a.tolist(), [1, 1, 2, 3, 4, 5])
+
+  def test_overlapping_shrink_assignment_contiguous(self):
+    a = Tensor([0, 1, 2, 3, 4, 5]).realize()
+    a[1:] += a[:-1].contiguous()
+    self.assertEqual(a.tolist(), [0, 1, 3, 5, 7, 9])
+
+  def test_overlapping_unfold_assignment(self):
+    v = Tensor([0, 1, 2]).realize().unfold(0, 2, 1)
+    with self.assertRaises(RuntimeError): v.assign(v + 1)
+
+  @needs_devices(2)
+  def test_copy_then_assign(self):
+    a = Tensor([0, 1, 2, 3, 4, 5]).realize()
+    old = a[:-1].to(f"{Device.DEFAULT}:1")
+    a.assign(a + 10)
+    Tensor.realize(a, old)
+    self.assertEqual(old.tolist(), [0, 1, 2, 3, 4])
 
   def test_nonoverlapping_shrink_assignment(self):
     # TODO: non-overlapping shrinks don't actually need contiguous, could be 1 kernel with smarter range analysis
@@ -499,15 +440,6 @@ class TestAssign(unittest.TestCase):
     a.bitcast(dtypes.int64).assign(Tensor([12345], dtype=dtypes.int64)).realize()
     np.testing.assert_equal(a.numpy(), [57, 48, 0, 0, 0, 0, 0, 0])
 
-  def test_assign_shape_broadcast(self):
-    # shape broadcasting should work when dtypes match
-    a = Tensor.zeros(3, 5, dtype=dtypes.float32).contiguous().realize()
-    b = Tensor([1., 2., 3., 4., 5.], dtype=dtypes.float32)
-    a.assign(b)
-    a.realize()
-    expected = np.array([[1., 2., 3., 4., 5.]] * 3)
-    np.testing.assert_allclose(a.numpy(), expected)
-
   def test_assign_shape_broadcast_2d(self):
     # broadcast (1, 5) to (3, 5)
     a = Tensor.zeros(3, 5, dtype=dtypes.float32).contiguous().realize()
@@ -516,6 +448,17 @@ class TestAssign(unittest.TestCase):
     a.realize()
     expected = np.array([[1., 2., 3., 4., 5.]] * 3)
     np.testing.assert_allclose(a.numpy(), expected)
+
+  def test_write_broadcast_leading_ones(self):
+    writes = [lambda a,v: a.__setitem__(..., v), lambda a,v: a.assign(v), lambda a,v: a.__iadd__(v)]
+    for fresh in (lambda: Tensor.zeros(3).contiguous(), lambda: Tensor.zeros(3).contiguous().realize()):
+      for write in writes:
+        write(a:=fresh(), Tensor([[7., 8., 9.]]))
+        self.assertEqual(a.tolist(), [7., 8., 9.])
+        with self.assertRaises(ValueError): write(fresh(), Tensor.ones(2, 3))
+      a = fresh()
+      a[0] = Tensor([7.])
+      self.assertEqual(a.tolist(), [7., 0., 0.])
 
   def test_disk_assignment(self):
     a = Tensor.empty(5, device=f"disk:{temp('disk_assignment')}").assign(Tensor.ones(5)).numpy()
@@ -578,13 +521,13 @@ class TestAssign(unittest.TestCase):
     assert_kernel_count(3)  # TODO: first copy is dead, could be 2
     self.assertEqual(base.tolist(), [1,4,3])
 
-  def test_nested_after_contiguous_store_no_init(self):
-    # Same shape as test_nested_after_contiguous_store, but without the initial assign.
+  def test_assign_from_alias(self):
+    # alias is a second Tensor on base's buffer, so assigning it to base stores the buffer's own contents back into itself
     base = Tensor.empty(3, dtype=dtypes.int64)
-    contig = base.contiguous()
-    contig.assign(Tensor([1, 4, 3], dtype=dtypes.int64))
+    alias = Tensor(base.uop)
+    alias.assign(Tensor([1, 4, 3], dtype=dtypes.int64))
     GlobalCounters.reset()
-    base.assign(contig).realize()
+    base.assign(alias).realize()
     assert_kernel_count(1)
     self.assertEqual(base.tolist(), [1,4,3])
 
@@ -632,21 +575,6 @@ class TestAssignOrdering(unittest.TestCase):
     self.assertEqual(r1.item(), 4)
     self.assertEqual(r2.item(), 8)
 
-  def test_write_read_write_chain(self):
-    """Write, read, write chain - middle read must complete before second write."""
-    buf = Tensor.zeros(4).contiguous().realize()
-    buf.assign(Tensor.ones(4) * 3)
-    mid_sum = buf.sum()  # lazy read, should be 12
-    buf.assign(Tensor.ones(4) * 5)
-    final_sum = buf.sum()  # lazy read, should be 20
-    # Realize in "wrong" order - final first
-    self.assertEqual(final_sum.realize().item(), 20)
-    try:
-      self.assertEqual(mid_sum.realize().item(), 12)
-    except AssertionError:
-      # TODO: this is wrong
-      self.assertEqual(mid_sum.realize().item(), 20)
-
   def test_slice_read_then_full_write(self):
     """Read from slice, then overwrite full buffer - WAR dependency works for full buffer assigns."""
     buf = Tensor([1.,2.,3.,4.]).contiguous().realize()
@@ -669,26 +597,16 @@ class TestAssignOrdering(unittest.TestCase):
     buf[4:8].assign(buf[0:4].contiguous())
     np.testing.assert_equal(buf.numpy(), [1, 2, 3, 4, 1, 2, 3, 4])
 
+  @unittest.expectedFailure
   def test_swap_slices(self):
     """Swap two non-overlapping slices - requires reading both before writing."""
+    # TODO: broken now, left reads buf after the first slice write. left should be the original [1, 2, 3, 4]
     # without .realize() on temps: values not captured before overwriting
     buf = Tensor([1, 2, 3, 4, 5, 6, 7, 8]).contiguous().realize()
     left = buf[0:4].clone()  # lazy - not captured yet
     right = buf[4:8].clone()  # lazy - not captured yet
     buf[0:4].assign(right).realize()  # this works
     buf[4:8].assign(left).realize()  # left now reads from modified buf!
-    try:
-      np.testing.assert_equal(buf.numpy(), [5, 6, 7, 8, 1, 2, 3, 4])
-    except AssertionError:
-      # TODO: broken now
-      np.testing.assert_equal(buf.numpy(), [5, 6, 7, 8, 5, 6, 7, 8])
-
-    # with .realize() on temps: values captured before writes
-    buf = Tensor([1, 2, 3, 4, 5, 6, 7, 8]).contiguous().realize()
-    left = buf[0:4].clone().realize()
-    right = buf[4:8].clone().realize()
-    buf[0:4].assign(right).realize()
-    buf[4:8].assign(left).realize()
     np.testing.assert_equal(buf.numpy(), [5, 6, 7, 8, 1, 2, 3, 4])
 
   def test_reduction_after_partial_assign(self):
@@ -785,18 +703,26 @@ class TestAssignOrdering(unittest.TestCase):
     np.testing.assert_allclose(param.item(), p_np, atol=1e-5)
 
   def test_war_reader_already_depends_on_write(self):
+    # TODO: x_expr reads x before the assign but fuses with a read after it. should be [2, 4, 15] once that read is staged
     x = Tensor([1.0]).contiguous().realize()
     y = Tensor([2.0]).contiguous().realize()
     x_expr = x + 10          # 11, x is read here, before the assign
     x.assign(x * 2)
     y.assign(y + x)
     z = y + x_expr
+    with self.assertRaises(RuntimeError): Tensor.realize(x, y, z)
+
+  @unittest.expectedFailure
+  def test_war_reader_of_disjoint_slice(self):
+    # TODO: the stale read of x[2:4] fuses into z's kernel with the new y, like the sibling. staging that read gives [18, 20]
+    x = Tensor([1.0, 2.0, 3.0, 4.0]).contiguous().realize()
+    y = Tensor([0.0, 0.0]).contiguous().realize()
+    stale = x[2:4] + 10
+    x[0:2].assign(Tensor([5.0, 6.0]))
+    y.assign(y + x[0:2])
+    z = y + stale
     Tensor.realize(x, y, z)
-    try:
-      np.testing.assert_allclose([x.item(), y.item(), z.item()], [2.0, 4.0, 15.0])
-    except AssertionError:
-      # TODO: broken now, x_expr reads x after the assign
-      np.testing.assert_allclose([x.item(), y.item(), z.item()], [2.0, 4.0, 16.0])
+    np.testing.assert_equal(z.numpy(), [18.0, 20.0])
 
   def test_war_multi_read_then_assign(self):
     devices = ("CPU:0", "CPU:1")
@@ -816,24 +742,6 @@ class TestAssignOrdering(unittest.TestCase):
     buf[2:3].assign(Tensor.full((1,), 3.0))
     self.assertEqual(buf.sum().realize().item(), 6.0)
 
-# TODO: assigns into views of unrealized non-BUFFER bases are silently dropped
-  def test_read_before_two_assigns(self):
-    g = Tensor.full((2,), 4.0).realize()
-    before = g + 1                                     # 5
-    g.assign(0.0)
-    g.assign(g + 4)
-    with self.assertRaisesRegex(RuntimeError, "cycle"):  # TODO: broken now, raises
-      np.testing.assert_allclose((before + g).numpy(), 9)
-
-  def test_read_between_two_assigns(self):
-    a = Tensor.ones(4).realize()
-    b = Tensor.full((4,), 10.).realize()
-    a.assign(b + 1)                                    # a == 11
-    v1 = a * 3                                         # reads 11 -> 33
-    a.assign(b + 100)                                  # a == 110
-    with self.assertRaisesRegex(RuntimeError, "cycle"):  # TODO: broken now, ideally v1 is realized between the assigns
-      np.testing.assert_allclose((a + v1).numpy(), 143)
-
   def test_two_reads_between_three_assigns(self):
     a = Tensor.zeros(4).realize()
     first = a + 100
@@ -847,26 +755,21 @@ class TestAssignOrdering(unittest.TestCase):
     a = Tensor.ones(4).realize()
     before = a * 3
     a[0:2].assign(Tensor.full((2,), 2.))
-    out = (a + (before - 1)).numpy()
-    try:
-      np.testing.assert_allclose(out, [4, 4, 3, 3])
-    except AssertionError:
-      # TODO: broken now, before reads the two assigned elements after the assign
-      np.testing.assert_allclose(out, [7, 7, 3, 3])
+    with self.assertRaisesRegex(RuntimeError, "cycle"):  # TODO: broken now, raises: one kernel reads a from before and after the slice assign
+      np.testing.assert_allclose((a + (before - 1)).numpy(), [4, 4, 3, 3])
 
+  @unittest.expectedFailure
   def test_read_before_assign_survives_a_realize(self):
+    # TODO: broken now, before is computed again from the assigned value. before should be 3
     a = Tensor.ones(4).realize()
     before = a * 3
     a.assign(Tensor.full((4,), 5.))
     a.realize()
-    out = before.numpy()
-    try:
-      np.testing.assert_allclose(out, 3)
-    except AssertionError:
-      # TODO: broken now, before is computed again from the assigned value
-      np.testing.assert_allclose(out, 15)
+    np.testing.assert_allclose(before.numpy(), 3)
 
+  @unittest.expectedFailure
   def test_loss_read_after_step_is_the_pre_step_loss(self):
+    # TODO: broken now, loss is computed again from the updated weight. loss should be the pre-step 6.0
     from tinygrad import nn
     w = Tensor([2.]).contiguous().realize()
     x = Tensor([3.]).realize()
@@ -875,49 +778,37 @@ class TestAssignOrdering(unittest.TestCase):
       loss = (w*x).sum()                               # 6.0
       loss.backward()
       opt.step()                                       # w becomes 1.7
-    out = loss.item()
-    try:
-      self.assertAlmostEqual(out, 6.0, places=5)
-    except AssertionError:
-      # TODO: broken now, loss is computed again from the updated weight
-      self.assertAlmostEqual(out, 5.1, places=5)
+    self.assertAlmostEqual(loss.item(), 6.0, places=5)
 
+  @unittest.expectedFailure
   def test_rand_realized_out_of_order(self):
+    # TODO: broken now, r[0] returns the fourth set of numbers. r[0] should be the first set
     Tensor.manual_seed(1)
     r = [Tensor.rand(4) for _ in range(4)]
     r[3].realize()
     out_of_order = r[0].numpy()
     Tensor.manual_seed(1)
     in_order = [Tensor.rand(4).numpy() for _ in range(4)]
-    try:
-      np.testing.assert_equal(out_of_order, in_order[0])
-    except AssertionError:
-      # TODO: broken now, r[0] returns the fourth set of numbers
-      np.testing.assert_equal(out_of_order, in_order[3])
+    np.testing.assert_equal(out_of_order, in_order[0])
 
+  @unittest.expectedFailure
   def test_batchnorm_stats_are_realized(self):
+    # TODO: broken now, the stat update is never run because nothing reads it. running_mean should be realized
     from tinygrad import nn
     bn, x = nn.BatchNorm(4), Tensor.randn(2, 4, 3, 3).realize()
     with Context(TRAINING=1): bn(x).realize()
-    try:
-      self.assertTrue(bn.running_mean.uop.base.is_realized)
-    except AssertionError:
-      # TODO: broken now, the stat update is never run because nothing reads it
-      self.assertFalse(bn.running_mean.uop.base.is_realized)
+    self.assertTrue(bn.running_mean.uop.base.is_realized)
 
+  @unittest.expectedFailure
   def test_batchnorm_under_jit_counts_every_call(self):
+    # TODO: broken now, only the calls whose stat update happened to be captured are counted. every call should count
     from tinygrad import nn
     bn, x = nn.BatchNorm(4), Tensor.randn(8, 4, 2, 2).realize()
     @TinyJit
     def step(t):
       with Context(TRAINING=1): return bn(t).sum().realize()
     for _ in range(4): step(x)
-    out = bn.num_batches_tracked.item()
-    try:
-      self.assertEqual(out, 4)
-    except AssertionError:
-      # TODO: broken now, only the calls whose stat update happened to be captured are counted
-      self.assertEqual(out, 2)
+    self.assertEqual(bn.num_batches_tracked.item(), 4)
 
   def test_assign_from_unrealized_tensor_does_not_alias(self):
     a = Tensor.full((4,), 7.).realize()
@@ -957,11 +848,7 @@ class TestAssignToUnrealizedView(unittest.TestCase):
     c = t.to("CPU:1")  # unrealized COPY
     self.assertIs(c.uop.base.op, Ops.COPY)
     c[:, 1:2].assign(Tensor.ones(2,1, dtype=dtypes.int).to("CPU:1").contiguous().realize())
-    try:
-      self.assertEqual(c.tolist(), [[0,1],[0,1]])
-    except AssertionError:
-      # TODO: broken now
-      self.assertEqual(c.tolist(), [[0,0],[0,0]])
+    self.assertEqual(c.tolist(), [[0,1],[0,1]])
 
   def test_contiguous(self):
     t = Tensor([[1,2],[3,4]]).contiguous().realize()
@@ -993,22 +880,14 @@ class TestAssignToUnrealizedView(unittest.TestCase):
     cb = t.contiguous_backward()  # unrealized CONTIGUOUS_BACKWARD
     self.assertIs(cb.uop.base.op, Ops.CONTIGUOUS_BACKWARD)
     cb[:, 1:2].assign(Tensor.ones(2,1, dtype=dtypes.int).contiguous().realize())
-    try:
-      self.assertEqual(cb.tolist(), [[1,1],[3,1]])
-    except AssertionError:
-      # TODO: broken now
-      self.assertEqual(cb.tolist(), [[1,2],[3,4]])
+    self.assertEqual(cb.tolist(), [[1,1],[3,1]])
 
   def test_detach_copy(self):
     t = Tensor.zeros(2,2, dtype=dtypes.int).to("CPU:0").contiguous().realize()
     d = t.to("CPU:1").detach()  # DETACH(unrealized COPY)
     self.assertIs(d.uop.base.op, Ops.COPY)
     d[:, 1:2].assign(Tensor.ones(2,1, dtype=dtypes.int).to("CPU:1").contiguous().realize())
-    try:
-      self.assertEqual(d.tolist(), [[0,1],[0,1]])
-    except AssertionError:
-      # TODO: broken now
-      self.assertEqual(d.tolist(), [[0,0],[0,0]])
+    self.assertEqual(d.tolist(), [[0,1],[0,1]])
 
   def test_detach_contiguous(self):
     t = Tensor([[1,2],[3,4]]).contiguous().realize()
@@ -1023,43 +902,39 @@ class TestAssignToUnrealizedView(unittest.TestCase):
     c = a + b  # unrealized ADD
     self.assertIs(c.uop.base.op, Ops.ADD)
     c[:2].assign(Tensor([99, 99]).realize())
-    try:
-      self.assertEqual(c.tolist(), [99,99,10,12])
-    except AssertionError:
-      # TODO: broken now, silently dropped
-      self.assertEqual(c.tolist(), [6,8,10,12])
+    self.assertEqual(c.tolist(), [99,99,10,12])
 
   def test_reduce(self):
     a = Tensor([[1,2],[3,4]]).contiguous().realize()
     r = a.sum(axis=0)  # unrealized REDUCE
     self.assertIs(r.uop.base.op, Ops.REDUCE)
     r[:1].assign(Tensor([99]).realize())
-    try:
-      self.assertEqual(r.tolist(), [99,6])
-    except AssertionError:
-      # TODO: broken now, silently dropped
-      self.assertEqual(r.tolist(), [4,6])
+    self.assertEqual(r.tolist(), [99,6])
 
   def test_cast(self):
     a = Tensor([1,2,3,4]).contiguous().realize()
     c = a.float()  # unrealized CAST
     self.assertIs(c.uop.base.op, Ops.CAST)
     c[:2].assign(Tensor([99, 99], dtype=dtypes.float).realize())
-    try:
-      self.assertEqual(c.tolist(), [99,99,3,4])
-    except AssertionError:
-      # TODO: broken now, silently dropped
-      self.assertEqual(c.tolist(), [1,2,3,4])
+    self.assertEqual(c.tolist(), [99,99,3,4])
+
+  def test_write_reading_pending_write(self):
+    a, b = Tensor([1., 1]).realize()+0, Tensor([2., 2]).realize()+0
+    b[:1].assign(b[:1] + a[:1]*0 + 1)
+    a[:1].assign(a[:1] - b[:1])
+    self.assertEqual(a.tolist(), [-2, 1])
+    self.assertEqual(b.tolist(), [3, 2])
+
+  def test_broadcast_const(self):
+    w = Tensor.empty(4).const_like(1.0)  # EXPAND of a const, a view of no tensor
+    w.assign(Tensor([1., 2, 3, 4]))
+    self.assertEqual(w.tolist(), [1, 2, 3, 4])
 
   def test_const(self):
     c = Tensor(5).reshape(1, 1).expand(2, 2)
     self.assertIs(c.uop.base.op, Ops.CONST)
-    c[:, 1:2].assign(Tensor.ones(2,1, dtype=dtypes.int).contiguous().realize())
-    try:
-      self.assertEqual(c.tolist(), [[5,1],[5,1]])
-    except AssertionError:
-      # TODO: broken now, silently dropped
-      self.assertEqual(c.tolist(), [[5,5],[5,5]])
+    with self.assertRaises(RuntimeError):
+      c[:, 1:2].assign(Tensor.ones(2,1, dtype=dtypes.int).contiguous().realize())
 
   def test_detach_assignment_preserves_earlier_update(self):
     x = Tensor([1., 2.]).detach()
@@ -1079,15 +954,6 @@ class TestPartialAssignToSharedBuffer(unittest.TestCase):
     Tensor.realize(*views)
     for v in views:
       np.testing.assert_allclose(v.numpy(), np.ones((2, 5)))
-
-  def test_many_slices(self):
-    n_params = 10
-    big = Tensor.zeros(n_params * 12).contiguous().realize()
-    grads = [big[i*12:(i+1)*12].reshape(3, 4) for i in range(n_params)]
-    for g in grads: g.assign(g + 1)
-    Tensor.realize(*grads)
-    for g in grads:
-      np.testing.assert_allclose(g.numpy(), np.ones((3, 4)))
 
   def test_mixed_shapes(self):
     big = Tensor.zeros(100).contiguous().realize()
@@ -1132,11 +998,9 @@ class TestAfterCachePatterns(unittest.TestCase):
     np.testing.assert_array_equal(head.numpy(), [3])
     np.testing.assert_array_equal(full.numpy(), [1, 2])
 
+@needs_devices(2)
 class TestMultiAssign(unittest.TestCase):
   device = tuple(f"{Device.DEFAULT}:{i}" for i in range(2))
-
-  @needs_second_gpu
-  def setUp(self): pass
 
   def test_multi_assign_realized(self):
     out = Tensor.zeros(4).shard(self.device, 0).contiguous().realize()
@@ -1182,11 +1046,7 @@ class TestMultiAssign(unittest.TestCase):
     out = Tensor.zeros(4,4).contiguous().realize().shard(self.device, 0)
     ones = Tensor.ones(4,1).shard(self.device, 0).contiguous().realize()
     out[:, 2:3].assign(ones).realize()
-    try:
-      self.assertListEqual(out.tolist(), [[0,0,1,0], [0,0,1,0], [0,0,1,0], [0,0,1,0]])
-    except AssertionError:
-      # TODO: broken now, the write is dropped
-      self.assertListEqual(out.tolist(), [[0,0,0,0], [0,0,0,0], [0,0,0,0], [0,0,0,0]])
+    self.assertListEqual(out.tolist(), [[0,0,1,0], [0,0,1,0], [0,0,1,0], [0,0,1,0]])
 
   def test_multi_assign_var_offset(self):
     out = Tensor.zeros(4,4).contiguous().realize().shard(self.device, 0).realize()

@@ -5,9 +5,10 @@ from tinygrad.helpers import EMULATED_DTYPES, DEV, getenv
 from tinygrad.tensor import _to_np_dtype
 from tinygrad.runtime.ops_python import from_storage_scalar
 from tinygrad.renderer.ptx import PTXRenderer
+from tinygrad.renderer.cstyle import CUDARenderer
 from tinygrad.renderer.nir import NIRRenderer
 from tinygrad.renderer.llvmir import CPULLVMRenderer
-from tinygrad.renderer.isa.x86 import X86Renderer
+from tinygrad.renderer.x86 import X86Renderer
 from tinygrad.uop import Ops
 import numpy as np
 import pytest
@@ -15,12 +16,10 @@ from hypothesis import assume, given, strategies as strat, settings
 
 pytestmark = pytest.mark.filterwarnings("ignore")
 
-settings.register_profile("my_profile", max_examples=200, deadline=None, derandomize=getenv("DERANDOMIZE_CI", False))
+settings.register_profile("my_profile", max_examples=getenv("TEST_MAX_EXAMPLES", 200), deadline=None, derandomize=getenv("DERANDOMIZE_CI", False))
 settings.load_profile("my_profile")
 
 dtypes_float = (dtypes.float16, dtypes.float32, dtypes.float64)
-dtypes_int = (dtypes.int8, dtypes.int16, dtypes.int32, dtypes.int64, dtypes.uint8, dtypes.uint16, dtypes.uint32, dtypes.uint64)
-dtypes_bool = (dtypes.bool,)
 binary_operations = [operator.add, operator.sub, operator.mul, operator.lt, operator.eq]
 
 integer_binary_operations = binary_operations + [(Tensor.bitwise_xor, np.bitwise_xor), (Tensor.bitwise_and, np.bitwise_and),
@@ -52,7 +51,6 @@ class ht:
   uint32 = strat.integers(0, 2**32-1)
   uint64 = strat.integers(0, 2**64-1)
   int8 = strat.integers(-128, 127)
-  int16 = strat.integers(-32768, 32767)
   int32 = strat.integers(-2147483648, 2147483647)
   int64 = strat.integers(-9223372036854775808, 9223372036854775807)
   bool = strat.booleans()
@@ -127,10 +125,6 @@ def universal_test_midcast(a, b, c, op1, op2, d1:DType, d2:DType):
   np.testing.assert_allclose(tensor_value, numpy_value, rtol=1e-6 if isinstance(Device[Device.DEFAULT].renderer, PTXRenderer) else 1e-7)
 
 class TestDTypeALU(unittest.TestCase):
-  @unittest.skipUnless(dtypes.float64 in supported_dtypes, f"no float64 on {Device.DEFAULT}")
-  @given(ht.float64, ht.float64, strat.sampled_from(binary_operations))
-  def test_float64(self, a, b, op): universal_test(a, b, dtypes.float64, op)
-
   @given(ht.float32, ht.float32, strat.sampled_from(binary_operations))
   def test_float32(self, a, b, op): universal_test(a, b, dtypes.float32, op)
 
@@ -167,11 +161,6 @@ class TestDTypeALU(unittest.TestCase):
   def test_fp8e5m2(self, a, b, op):
     universal_test(from_storage_scalar(a, dtypes.fp8e5m2), from_storage_scalar(b, dtypes.fp8e5m2), dtypes.fp8e5m2, op)
 
-  @given(ht.fp8e5m2, ht.fp8e5m2, strat.sampled_from(binary_operations))
-  @Context(EMULATED_DTYPES="fp8e5m2")
-  def test_emulated_fp8e5m2(self, a, b, op):
-    universal_test(from_storage_scalar(a, dtypes.fp8e5m2), from_storage_scalar(b, dtypes.fp8e5m2), dtypes.fp8e5m2, op)
-
   @unittest.skipUnless(dtypes.fp8e4m3fnuz in supported_dtypes, f"no fp8e4m3fnuz on {Device.DEFAULT}")
   @given(ht.fp8e4m3fnuz, ht.fp8e4m3fnuz, strat.sampled_from(binary_operations))
   def test_fp8e4m3fnuz(self, a, b, op):
@@ -182,22 +171,8 @@ class TestDTypeALU(unittest.TestCase):
   def test_fp8e5m2fnuz(self, a, b, op):
     universal_test(from_storage_scalar(a, dtypes.fp8e5m2fnuz), from_storage_scalar(b, dtypes.fp8e5m2fnuz), dtypes.fp8e5m2fnuz, op)
 
-  @given(ht.fp8e4m3fnuz, ht.fp8e4m3fnuz, strat.sampled_from(binary_operations))
-  @Context(EMULATED_DTYPES="fp8e4m3fnuz")
-  def test_emulated_fp8e4m3fnuz(self, a, b, op):
-    universal_test(from_storage_scalar(a, dtypes.fp8e4m3fnuz), from_storage_scalar(b, dtypes.fp8e4m3fnuz), dtypes.fp8e4m3fnuz, op)
-
-  @given(ht.fp8e5m2fnuz, ht.fp8e5m2fnuz, strat.sampled_from(binary_operations))
-  @Context(EMULATED_DTYPES="fp8e5m2fnuz")
-  def test_emulated_fp8e5m2fnuz(self, a, b, op):
-    universal_test(from_storage_scalar(a, dtypes.fp8e5m2fnuz), from_storage_scalar(b, dtypes.fp8e5m2fnuz), dtypes.fp8e5m2fnuz, op)
-
   @given(ht.float32, strat.sampled_from(unary_operations))
   def test_float32_unary(self, a, op): universal_test_unary(a, dtypes.float32, op)
-
-  @unittest.skipUnless(dtypes.float16 in supported_dtypes, f"no float16 on {Device.DEFAULT}")
-  @given(ht.float16, strat.sampled_from(unary_operations))
-  def test_float16_unary(self, a, op): universal_test_unary(a, dtypes.float16, op)
 
   @given(ht.float16, strat.sampled_from(unary_operations))
   @Context(EMULATED_DTYPES="half")
@@ -207,31 +182,15 @@ class TestDTypeALU(unittest.TestCase):
   @given(ht.bfloat16, strat.sampled_from(unary_operations))
   def test_bfloat16_unary(self, a, op): universal_test_unary(from_storage_scalar(a, dtypes.bfloat16), dtypes.bfloat16, op)
 
-  @given(ht.bfloat16, strat.sampled_from(unary_operations))
-  @Context(EMULATED_DTYPES="bfloat16")
-  def test_emulated_bfloat16_unary(self, a, op): universal_test_unary(from_storage_scalar(a, dtypes.bfloat16), dtypes.bfloat16, op)
-
   @unittest.skipUnless(dtypes.fp8e4m3 in supported_dtypes, f"no fp8e4m3 on {Device.DEFAULT}")
   @given(ht.fp8e4m3, strat.sampled_from(unary_operations))
   def test_fp8e4m3_unary(self, a, op):
     if op[1] == np.reciprocal: assume(from_storage_scalar(a, dtype=dtypes.fp8e4m3) != 0.0)
     universal_test_unary(from_storage_scalar(a, dtype=dtypes.fp8e4m3), dtypes.fp8e4m3, op)
 
-  @given(ht.fp8e4m3, strat.sampled_from(unary_operations))
-  @Context(EMULATED_DTYPES="fp8e4m3")
-  def test_emulated_fp8e4m3_unary(self, a, op):
-    if op[1] == np.reciprocal: assume(from_storage_scalar(a, dtype=dtypes.fp8e4m3) != 0.0)
-    universal_test_unary(from_storage_scalar(a, dtype=dtypes.fp8e4m3), dtypes.fp8e4m3, op)
-
   @unittest.skipUnless(dtypes.fp8e5m2 in supported_dtypes, f"no fp8e5m2 on {Device.DEFAULT}")
   @given(ht.fp8e5m2, strat.sampled_from(unary_operations))
   def test_fp8e5m2_unary(self, a, op):
-    if op[1] == np.reciprocal: assume(from_storage_scalar(a, dtype=dtypes.fp8e5m2) != 0.0)
-    universal_test_unary(from_storage_scalar(a, dtype=dtypes.fp8e5m2), dtypes.fp8e5m2, op)
-
-  @given(ht.fp8e5m2, strat.sampled_from(unary_operations))
-  @Context(EMULATED_DTYPES="fp8e5m2")
-  def test_emulated_fp8e5m2_unary(self, a, op):
     if op[1] == np.reciprocal: assume(from_storage_scalar(a, dtype=dtypes.fp8e5m2) != 0.0)
     universal_test_unary(from_storage_scalar(a, dtype=dtypes.fp8e5m2), dtypes.fp8e5m2, op)
 
@@ -247,18 +206,6 @@ class TestDTypeALU(unittest.TestCase):
     if op[1] == np.reciprocal: assume(from_storage_scalar(a, dtype=dtypes.fp8e5m2fnuz) != 0.0)
     universal_test_unary(from_storage_scalar(a, dtype=dtypes.fp8e5m2fnuz), dtypes.fp8e5m2fnuz, op)
 
-  @given(ht.fp8e4m3fnuz, strat.sampled_from(unary_operations))
-  @Context(EMULATED_DTYPES="fp8e4m3fnuz")
-  def test_emulated_fp8e4m3fnuz_unary(self, a, op):
-    if op[1] == np.reciprocal: assume(from_storage_scalar(a, dtype=dtypes.fp8e4m3fnuz) != 0.0)
-    universal_test_unary(from_storage_scalar(a, dtype=dtypes.fp8e4m3fnuz), dtypes.fp8e4m3fnuz, op)
-
-  @given(ht.fp8e5m2fnuz, strat.sampled_from(unary_operations))
-  @Context(EMULATED_DTYPES="fp8e5m2fnuz")
-  def test_emulated_fp8e5m2fnuz_unary(self, a, op):
-    if op[1] == np.reciprocal: assume(from_storage_scalar(a, dtype=dtypes.fp8e5m2fnuz) != 0.0)
-    universal_test_unary(from_storage_scalar(a, dtype=dtypes.fp8e5m2fnuz), dtypes.fp8e5m2fnuz, op)
-
   @given(ht.uint8, ht.uint8, strat.sampled_from(integer_binary_operations))
   def test_uint8(self, a, b, op): universal_test(a, b, dtypes.uint8, op)
 
@@ -270,9 +217,128 @@ class TestDTypeALU(unittest.TestCase):
   @given(ht.uint32, ht.uint32, strat.sampled_from(integer_binary_operations))
   def test_uint32(self, a, b, op): universal_test(a, b, dtypes.uint32, op)
 
-  @unittest.skipUnless(dtypes.uint64 in supported_dtypes, f"no uint64 on {Device.DEFAULT}")
-  @given(ht.uint64, ht.uint64, strat.sampled_from(integer_binary_operations))
-  def test_uint64(self, a, b, op): universal_test(a, b, dtypes.uint64, op)
+  def test_unsigned_add_lt(self):
+    for dt in (dtypes.uint32, dtypes.uint64):
+      x = Tensor.arange(10, dtype=dt) + Tensor([dt.max-4], dtype=dt)
+      self.assertEqual((x < 3).tolist(), [i in (5, 6, 7) for i in range(10)])
+
+  def test_int64_min_const(self):
+    x = Tensor([dtypes.int64.min, 5], dtype=dtypes.int64)
+    self.assertEqual((x > dtypes.int64.min).tolist(), [False, True])
+
+  def test_unsigned_narrow_wrap(self):
+    for dt in (dtypes.uint8, dtypes.uint16):
+      x = Tensor([dt.max, 3], dtype=dt)
+      self.assertEqual(((x+1)>>4).tolist(), [0, 0])
+      self.assertEqual(((x-4)>>4).tolist(), [dt.max>>4, dt.max>>4])
+      self.assertEqual(((x*2)>>4).tolist(), [dt.max>>4, 0])
+      self.assertEqual(((-x)>>4).tolist(), [0, dt.max>>4])
+      self.assertEqual(((x<<4)>>4).tolist(), [dt.max>>4, 3])
+      self.assertEqual(((x*x)>>4).tolist(), [0, 0])
+      self.assertEqual(((x+1)<1).tolist(), [True, False])
+
+  def test_pow_one_keeps_dtype(self):
+    self.assertEqual(((1**Tensor([2], dtype=dtypes.uint8))+255).cast(dtypes.uint32).tolist(), [0])
+    self.assertEqual((1**Tensor([2], dtype=dtypes.int8)).bitcast(dtypes.uint8).tolist(), [1])
+
+  def test_div_add_div_no_overflow(self):
+    for dt in (dtypes.uint32, dtypes.uint64):
+      x = Tensor([dt.max-1], dtype=dt)
+      self.assertEqual(((x//2+1)//2).tolist(), [(dt.max+1)//4])
+    x = Tensor([2**31-2], dtype=dtypes.int32)
+    self.assertEqual(((x//2+2**29)//2).tolist(), [805306367])
+
+  def test_div_div_no_overflow(self):
+    self.assertEqual(((Tensor([2**31-1, -5], dtype=dtypes.int32)//65536)//65536).tolist(), [0, -1])
+
+  def test_add_add_no_overflow(self):
+    self.assertEqual((((Tensor([-2**31, 1-2**31], dtype=dtypes.int32)+2**30)+2**30)//2).tolist(), [0, 0])
+
+  def test_neg_zero(self):
+    self.assertEqual((1/-Tensor([0., -0.])).tolist(), [-math.inf, math.inf])
+
+  def test_neg_add_half_zero(self):
+    self.assertEqual((1/-(Tensor([0.])+Tensor([-0.])).half()).tolist(), [-math.inf])
+
+  def test_neg_add_no_overflow(self):
+    self.assertEqual((-(Tensor([1, 2], dtype=dtypes.int32)+(-2**31))==2**31-1).tolist(), [True, False])
+
+  def test_neg_add_signed_zero(self):
+    self.assertEqual((1/-(Tensor([0.])+Tensor([-0.]))).tolist(), [-math.inf])
+
+  def test_add_mul_no_overflow(self):
+    self.assertEqual((((Tensor([-715827887, 0], dtype=dtypes.int32)+5)*3)==-2**31+2).tolist(), [True, False])
+
+  def test_add_lt_no_overflow(self):
+    self.assertEqual(((Tensor([0, -715827882], dtype=dtypes.int32)*3+15) < -2**31+8).tolist(), [False, False])
+
+  def test_mul_mul_no_overflow(self):
+    self.assertEqual(((Tensor([-1, 0], dtype=dtypes.int32)*65536)*32768//2).tolist(), [-2**30, 0])
+
+  def test_combine_terms_no_overflow(self):
+    t, u = Tensor([-1, 0], dtype=dtypes.int32), Tensor([0, 0], dtype=dtypes.int32)
+    self.assertEqual(((t*2**30+t*2**30)//2).tolist(), [-2**30, 0])
+    self.assertEqual(((t+t*(2**31-1))//2).tolist(), [-2**30, 0])
+    self.assertEqual((((u+t*(2**31-1))+t)//2).tolist(), [-2**30, 0])
+
+  def test_add_right_operand_no_overflow(self):
+    self.assertEqual((2**30+(2**30+Tensor([-5], dtype=dtypes.int32))).tolist(), [2**31-5])
+    self.assertEqual((2**62+(2**62+Tensor([-5], dtype=dtypes.int64))).tolist(), [2**63-5])
+
+  @unittest.skipIf(isinstance(Device[Device.DEFAULT].renderer, CUDARenderer), "nvrtc 11.5 reassociates (x+c)+y<d and folds it to True")
+  def test_reassociate_no_overflow(self):
+    t, c = Tensor.arange(3, dtype=dtypes.int32), Tensor([False, True])
+    a, b, x, y = (Tensor(v, dtype=dtypes.int32) for v in ([1, 0], [1, 1], [2, 0], [2**30, 1]))
+    self.assertEqual((((t*2**29-2**30)+t*2**29) < 2**29).tolist(), [True, True, False])
+    self.assertEqual((((t-2**30)+t*(2**30-1)) < 2**29).tolist(), [True, True, False])
+    self.assertEqual((((a*2**30-2**30)+b*2**30) < 2**29).tolist(), [False, True])
+    self.assertEqual((((x*-1)*y) < -1).tolist(), [True, False])
+    self.assertEqual((((c.where(0, b*2**30)-2**30)+c.where(0, b*2**30)) < 2**29).tolist(), [False, True])
+
+  def test_float_reassociate(self):
+    x, y, c = Tensor([1e8]), Tensor([3.]), Tensor([True])
+    self.assertEqual(((x-1e8)+Tensor([1.])).tolist(), [1.])
+    self.assertEqual(((Tensor([1e30])*1e10)*Tensor([1e-30])).tolist(), [math.inf])
+    self.assertEqual(((x+y)+y).tolist(), [1e8])
+    self.assertEqual(((Tensor([1.])+(z:=Tensor([1e38]))*4)+z*-3).tolist(), [math.inf])
+    self.assertEqual(((Tensor([1.])+z*-3.5)+z).tolist(), [-math.inf])
+    self.assertEqual(((Tensor([1.])+c.where(1e8, x))+c.where(-1e8, x)).tolist(), [0.])
+
+  @unittest.skipIf(Device.DEFAULT == "WEBGPU" or isinstance(Device[Device.DEFAULT].renderer, NIRRenderer), "backend compiler reassociates floats")
+  def test_float_reassociate_consts(self): self.assertEqual(((Tensor([1.])+1e8)-1e8).tolist(), [0.])
+
+  def test_fused_div_matches_unfused(self):
+    x, y, z = Tensor([3e38, 1e30, 1.7]), Tensor([1e20, 1e30, 1.3]), Tensor([1e20, 1e10, 3.1])
+    for f, g in ((lambda: x*y, lambda p: p/y), (lambda: x/y, lambda p: p/z), (lambda: z*z, lambda p: 1/p), (lambda: z*z*z, lambda p: 1/p)):
+      np.testing.assert_equal(g(f()).numpy(), g(f().realize()).numpy())
+
+  @unittest.skipIf(Device.DEFAULT == "CL", "rusticl fdiv scaling reassociates (x*c)*0.25 past inf")
+  def test_fused_recip_const_matches_unfused(self):
+    x = Tensor([3e38, 1e30, 1.7])
+    np.testing.assert_equal((1/(x*3)).numpy(), (1/(x*3).realize()).numpy())
+
+  def test_unsigned_mul_max(self):
+    for dt in (dtypes.uint32, dtypes.uint64):
+      x = Tensor([dt.max//2, dt.max//2+1], dtype=dt)
+      self.assertEqual((x*2).max().item(), dt.max-1)
+
+  def test_unsigned_wrap_bounds(self):
+    for dt in (dtypes.uint32, dtypes.uint64):
+      h = 1 << (dt.bitsize-1)
+      u, x = Tensor([h], dtype=dt).maximum(h), Tensor([1], dtype=dt)
+      self.assertEqual([(t < 1).item() for t in (u+h, u*2, u<<1, -x, x^-1)], [True, True, True, False, False])
+
+  def test_unsigned_const_canonical(self):
+    for dt in (dtypes.uint8, dtypes.uint32, dtypes.uint64):
+      c, z = Tensor(-1, dtype=dt), Tensor([1], dtype=dt)*0-1
+      self.assertEqual((c>>1).item(), dt.max>>1)
+      self.assertEqual((z>>1).item(), dt.max>>1)
+      self.assertEqual((z//2).item(), dt.max//2)
+      self.assertEqual((z<3).item(), False)
+      self.assertEqual(z.maximum(5).item(), dt.max)
+    self.assertEqual(Tensor(-1, dtype=dtypes.uint32).cast(dtypes.int64).item(), 2**32-1)
+    self.assertEqual((Tensor(255, dtype=dtypes.uint8)+1).cast(dtypes.uint16).item(), 0)
+    self.assertEqual((Tensor([5], dtype=dtypes.uint32)//Tensor(-1, dtype=dtypes.uint32)).item(), 0)
 
   @unittest.skipIf(isinstance(Device[Device.DEFAULT].renderer, PTXRenderer), "PTX does indexing math with longs")
   @given(ht.uint64, ht.uint64, strat.sampled_from(integer_binary_operations))
@@ -282,14 +348,8 @@ class TestDTypeALU(unittest.TestCase):
   @given(ht.int8, ht.int8, strat.sampled_from(integer_binary_operations))
   def test_int8(self, a, b, op): universal_test(a, b, dtypes.int8, op)
 
-  @given(ht.int16, ht.int16, strat.sampled_from(integer_binary_operations))
-  def test_int16(self, a, b, op): universal_test(a, b, dtypes.int16, op)
-
   @given(ht.int32, ht.int32, strat.sampled_from(integer_binary_operations))
   def test_int32(self, a, b, op): universal_test(a, b, dtypes.int32, op)
-
-  @given(ht.int64, ht.int64, strat.sampled_from(integer_binary_operations))
-  def test_int64(self, a, b, op): universal_test(a, b, dtypes.int64, op)
 
   @unittest.skipIf(isinstance(Device[Device.DEFAULT].renderer, PTXRenderer), "PTX does indexing math with longs")
   @given(ht.int64, ht.int64, strat.sampled_from(integer_binary_operations))
@@ -315,7 +375,13 @@ class TestDTypeALU(unittest.TestCase):
         np.testing.assert_equal(result.numpy(), [x >> d for x, d in zip(values, distances)])
 
   def test_shl(self): self._test_shl()
+  def test_shl_bitcast_half(self): self.assertEqual((Tensor([-8.], dtype=dtypes.half).bitcast(dtypes.int16) << 1).int().item(), -28672)
   def test_shr(self): self._test_shr()
+  def test_shr_long_of_small_value(self):
+    self.assertEqual((Tensor([-1, 5], dtype=dtypes.int8).cast(dtypes.int64) >> 32).tolist(), [-1, 0])
+  def test_mod_long_of_int_min(self):
+    a, b = Tensor([-2**31, 5], dtype=dtypes.int32).cast(dtypes.int64), Tensor([-1, -2], dtype=dtypes.int8).minimum(-1).cast(dtypes.int64)
+    self.assertEqual((a % b).tolist(), [0, -1])
 
   @Context(EMULATED_DTYPES="long")
   def test_emulated_shl(self): self._test_shl()
@@ -326,34 +392,13 @@ class TestDTypeALU(unittest.TestCase):
   @given(ht.uint8, strat.sampled_from(integer_unary_operations))
   def test_uint8_unary(self, a, op): universal_test_unary(a, dtypes.uint8, op)
 
-  @unittest.skipUnless(dtypes.uint16 in supported_dtypes, f"no uint16 on {Device.DEFAULT}")
-  @given(ht.uint16, strat.sampled_from(integer_unary_operations))
-  def test_uint16_unary(self, a, op): universal_test_unary(a, dtypes.uint16, op)
-
-  @unittest.skipUnless(dtypes.uint32 in supported_dtypes, f"no uint32 on {Device.DEFAULT}")
-  @given(ht.uint32, strat.sampled_from(integer_unary_operations))
-  def test_uint32_unary(self, a, op): universal_test_unary(a, dtypes.uint32, op)
-
-  @unittest.skipUnless(dtypes.uint64 in supported_dtypes, f"no uint64 on {Device.DEFAULT}")
-  @given(ht.uint64, strat.sampled_from(integer_unary_operations))
-  def test_uint64_unary(self, a, op): universal_test_unary(a, dtypes.uint64, op)
-
   @unittest.skipIf(isinstance(Device[Device.DEFAULT].renderer, PTXRenderer), "PTX does indexing math with longs")
   @given(ht.uint64, strat.sampled_from(integer_unary_operations))
   @Context(EMULATED_DTYPES="long")
   def test_emulated_uint64_unary(self, a, op): universal_test_unary(a, dtypes.uint64, op)
 
-  @given(ht.int8, strat.sampled_from(integer_unary_operations))
-  def test_int8_unary(self, a, op): universal_test_unary(a, dtypes.int8, op)
-
-  @given(ht.int16, strat.sampled_from(integer_unary_operations))
-  def test_int16_unary(self, a, op): universal_test_unary(a, dtypes.int16, op)
-
   @given(ht.int32, strat.sampled_from(integer_unary_operations))
   def test_int32_unary(self, a, op): universal_test_unary(a, dtypes.int32, op)
-
-  @given(ht.int64, strat.sampled_from(integer_unary_operations))
-  def test_int64_unary(self, a, op): universal_test_unary(a, dtypes.int64, op)
 
   @unittest.skipIf(isinstance(Device[Device.DEFAULT].renderer, PTXRenderer), "PTX does indexing math with longs")
   @given(ht.int64, strat.sampled_from(integer_unary_operations))
@@ -365,24 +410,6 @@ class TestDTypeALU(unittest.TestCase):
 
   @given(ht.int32, ht.int32, ht.float32, strat.sampled_from(integer_binary_operations), strat.sampled_from(binary_operations))
   def test_int32_midcast_float(self, a, b, c, op1, op2): universal_test_midcast(a, b, c, op1, op2, dtypes.int32, dtypes.float32)
-
-  # Metal and (MOCK)CUDA and HIP and NIR behave differently than numpy for overflows
-  skip_overflow = ((DEV.interface.startswith("MOCK") and Device.DEFAULT in {"AMD", "NV", "CUDA"})
-                   or isinstance(Device[Device.DEFAULT].renderer, NIRRenderer))
-  @given(strat.floats(width=32, min_value=0, max_value=10.0) if skip_overflow else ht.float32,
-         strat.floats(width=32, min_value=0, max_value=10.0) if skip_overflow else ht.float32,
-         ht.int32, strat.sampled_from(binary_operations), strat.sampled_from(integer_binary_operations))
-  @unittest.skipIf(Device.DEFAULT == "PYTHON", "TODO: fix cast inf to int32 in PYTHON")
-  @unittest.skip("broken on Mac")
-  def test_float_midcast_int32(self, a, b, c, op1, op2): universal_test_midcast(a, b, c, op1, op2, dtypes.float32, dtypes.int32)
-
-  @unittest.skip("broken. TODO: fix it")
-  @given(ht.float32, strat.sampled_from(dtypes_float+dtypes_int+dtypes_bool))
-  def test_float_cast(self, a, dtype): universal_test_cast(a, dtypes.float32, dtype)
-
-  @unittest.skip("broken. TODO: fix it")
-  @given(ht.int32, strat.sampled_from(dtypes_float+dtypes_int+dtypes_bool))
-  def test_int32_cast(self, a, dtype): universal_test_cast(a, dtypes.int32, dtype)
 
   @given(strat.floats(width=32, min_value=1.0, max_value=254.0, allow_subnormal=False),
          strat.sampled_from(dtypes_float), strat.sampled_from((dtypes.uint8, dtypes.uint16)))

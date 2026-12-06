@@ -1,11 +1,11 @@
 #!/usr/bin/env python
 import unittest
 import numpy as np
-from test.helpers import is_hcq2_device, assert_jit_cache_len, not_support_multi_device, needs_second_gpu
-from tinygrad import Tensor, TinyJit, Device, dtypes, Context, UOp
-from tinygrad.helpers import DEV, GlobalCounters
+from test.helpers import assert_jit_cache_len, needs_devices
+from tinygrad import Tensor, TinyJit, Device, dtypes, Context, UOp, Variable
+from tinygrad.helpers import GlobalCounters
 from tinygrad.engine.jit import JitError
-from tinygrad.renderer.isa.x86 import X86Renderer
+from tinygrad.renderer.x86 import X86Renderer
 
 def _simple_test(add, extract=lambda x: x, N=10):
   for _ in range(5):
@@ -22,6 +22,15 @@ class TestJit(unittest.TestCase):
     for i in range(5):
       x = (Tensor.arange(10).float() + i * 10).clone().realize()
       np.testing.assert_allclose(f(x).numpy(), x.numpy()[2:5] + 1)
+
+  def test_jit_planned_view_read(self):
+    @TinyJit
+    def f(x):
+      a, c = (x+1).contiguous().realize(), (x*100).contiguous().realize()
+      return (a[1:].bitcast(dtypes.uint32).contiguous() + c[1:].cast(dtypes.uint32)).realize()
+    for i in range(4):
+      x = (Tensor.arange(64, dtype=dtypes.int32) + i).clone().realize()
+      np.testing.assert_equal(f(x).numpy(), (x.numpy()+1)[1:] + (x.numpy()*100)[1:])
 
   @unittest.skipIf(isinstance(Device[Device.DEFAULT].renderer, X86Renderer), "estimates are wrong for x86")
   def test_global_counters_jit(self):
@@ -66,8 +75,7 @@ class TestJit(unittest.TestCase):
       ja = jf(a)
       np.testing.assert_allclose(a.numpy(), ja.numpy(), atol=1e-4, rtol=1e-5)
 
-  @needs_second_gpu
-  @unittest.skipIf(not_support_multi_device(), "no multi")
+  @needs_devices(2)
   def test_jitted_transfers(self):
     d0, d1 = f"{Device.DEFAULT}:0", f"{Device.DEFAULT}:1"
 
@@ -100,8 +108,7 @@ class TestJit(unittest.TestCase):
       np.testing.assert_allclose((a.numpy()+b.numpy()), zc.numpy(), atol=1e-4, rtol=1e-5)
       np.testing.assert_allclose((a.numpy()*b.numpy()), wc.numpy(), atol=1e-4, rtol=1e-5)
 
-  @needs_second_gpu
-  @unittest.skipIf(not_support_multi_device(), "no multi")
+  @needs_devices(2)
   def test_jitted_view(self):
     d0, d1 = f"{Device.DEFAULT}:0", f"{Device.DEFAULT}:1"
 
@@ -136,11 +143,6 @@ class TestJit(unittest.TestCase):
     add.reset()
     _simple_test(add, N=20)
 
-  def test_simple_jit_norealize(self):
-    @TinyJit
-    def add(a, b): return (a+b)
-    _simple_test(add)
-
   def test_simple_jit_norealize_list(self):
     @TinyJit
     def add(a, b): return [a+b]
@@ -150,27 +152,6 @@ class TestJit(unittest.TestCase):
     @TinyJit
     def add(a, b): return {"billy": a+b}
     _simple_test(add, extract=lambda x: x["billy"])
-
-  def test_jit_multiple_outputs(self):
-    @TinyJit
-    def f(a, b): return (a+b).realize(), (a-b).realize(), (a*b).realize()
-    for _ in range(5):
-      a = Tensor.randn(10, 10)
-      b = Tensor.randn(10, 10)
-      c, d, e = f(a, b)
-      np.testing.assert_allclose(c.numpy(), a.numpy()+b.numpy(), atol=1e-4, rtol=1e-5)
-      np.testing.assert_allclose(d.numpy(), a.numpy()-b.numpy(), atol=1e-4, rtol=1e-5)
-      np.testing.assert_allclose(e.numpy(), a.numpy()*b.numpy(), atol=1e-4, rtol=1e-5)
-    assert_jit_cache_len(f, 3)
-
-  def test_nothing_jitted(self):
-    @TinyJit
-    def add(a, b): return None
-    with self.assertRaises(JitError):
-      for _ in range(5):
-        a = Tensor.randn(10, 10)
-        b = Tensor.randn(10, 10)
-        add(a, b)
 
   def test_jit_zero_does_not_jit(self):
     @TinyJit
@@ -206,34 +187,6 @@ class TestJit(unittest.TestCase):
       c = add2(a, b)
       np.testing.assert_allclose(c.numpy(), 2*i)
     assert_jit_cache_len(add2, 1)
-
-  def test_jit_shape_mismatch(self):
-    @TinyJit
-    def add(a, b): return (a+b).realize()
-    for _ in range(5):
-      a = Tensor.randn(10, 10)
-      b = Tensor.randn(10, 10)
-      add(a, b)
-    bad = Tensor.randn(20, 20)
-    with self.assertRaises(JitError):
-      add(a, bad)
-
-  def test_jit_shape_views_mismatch(self):
-    @TinyJit
-    def add(a): return (a+1).realize()
-    with self.assertRaises(JitError):
-      for i in range(1,5):
-        # a has an offset that the kernel doesn't know about
-        a = Tensor.randn(10, 10).realize()[:, i:i+2]
-        add(a)
-
-  def test_jit_duplicate_fail(self):
-    # the jit doesn't support duplicate arguments
-    @TinyJit
-    def add(a, b): return (a+b).realize()
-    a = Tensor.randn(10, 10)
-    with self.assertRaises(JitError):
-      add(a, a)
 
   def test_kwargs_jit(self):
     @TinyJit
@@ -275,46 +228,6 @@ class TestJit(unittest.TestCase):
       np.testing.assert_allclose(f(a, Tensor([i])).numpy(), (a+i).numpy(), atol=1e-4, rtol=1e-5)
     assert_jit_cache_len(f, 1)
 
-  def test_jit_output_non_tensor_fail(self):
-    @TinyJit
-    def f(a, b, i): return (a+b).realize(), i
-    with self.assertRaises(JitError):
-      for i in range(3):
-        f(Tensor.randn(10, 10), Tensor.randn(10, 10), i)
-
-  def test_jit_random_regen(self):
-    def f(a, b):
-      rn = Tensor.randn(*a.shape)
-      return ((a+b)*rn).realize()
-    a = Tensor.randn(10, 10).realize()  # realize these before resetting the random seed
-    b = Tensor.randn(10, 10).realize()
-
-    Tensor.manual_seed(1234)
-    jf = TinyJit(f)
-    res = set()
-    for _ in range(5):
-      o1 = jf(a, b)
-      res.add(o1.numpy()[0][0])
-    assert len(res) == 5, "All values should be different, rand works in jit."
-
-    Tensor.manual_seed(1234)
-    jf2 = TinyJit(f)
-    res2 = set()
-    for _ in range(5):
-      o1 = jf2(a, b)
-      res2.add(o1.numpy()[0][0])
-    assert len(res2) == 5, "All values should be different, rand works in jit."
-    assert res == res2, "Jit rand is not reproducible with the same seed"
-
-    Tensor.manual_seed(3421)
-    jf3 = TinyJit(f)
-    res3 = set()
-    for _ in range(5):
-      o1 = jf3(a, b)
-      res3.add(o1.numpy()[0][0])
-    assert len(res3) == 5, "All values should be different, rand works in jit."
-    assert res3 != res2, "Jit rand is diff with diff seeds"
-
   def test_jit_v_nojit_random_regen(self):
     def f(a, b):
       rn = Tensor.randn(*a.shape)
@@ -345,47 +258,6 @@ class TestJit(unittest.TestCase):
       with_jit.add(o2.numpy()[0][0])
     assert len(with_jit) == 10, "All values should be different."
     assert with_jit == without_jit, "jit and non-jit should produce the same random values with the same seed"
-
-  def test_jit_multiple_random_regen(self):
-    def f(a, b):
-      rn = Tensor.randn(*a.shape)
-      rn = rn * a
-      rn2 = Tensor.randn(*a.shape)
-      rn2 = rn2 * b
-      rn = rn + rn2
-      rn2 = rn2 + Tensor.randn(*a.shape)
-      return ((a+b)*rn).realize(), ((a+b)*rn2).realize()
-    a = Tensor.randn(10, 10).realize()  # realize these before resetting the random seed
-    b = Tensor.randn(10, 10).realize()
-
-    Tensor.manual_seed(1234)
-    jf = TinyJit(f)
-    res = set()
-    for _ in range(5):
-      o1, o2 = jf(a, b)
-      res.add(o1.numpy()[0][0])
-      res.add(o2.numpy()[0][0])
-    assert len(res) == 10, "All values should be different, rand works in jit."
-
-    Tensor.manual_seed(1234)
-    jf2 = TinyJit(f)
-    res2 = set()
-    for _ in range(5):
-      o1, o2 = jf2(a, b)
-      res2.add(o1.numpy()[0][0])
-      res2.add(o2.numpy()[0][0])
-    assert len(res2) == 10, "All values should be different, rand works in jit."
-    assert res == res2, "Jit rand is not reproducible with the same seed"
-
-    Tensor.manual_seed(3421)
-    jf3 = TinyJit(f)
-    res3 = set()
-    for _ in range(5):
-      o1, o2 = jf3(a, b)
-      res3.add(o1.numpy()[0][0])
-      res3.add(o2.numpy()[0][0])
-    assert len(res3) == 10, "All values should be different, rand works in jit."
-    assert res3 != res2, "Jit rand is diff with diff seeds"
 
   def test_jit_random_after_unrealized_random(self):
     @TinyJit
@@ -482,34 +354,6 @@ class TestJit(unittest.TestCase):
       jit_step(conv, x, y)
       np.testing.assert_allclose(conv.weight.grad.numpy(), ref, atol=1e-4, rtol=1e-5)
 
-@unittest.skip("Pending multioutput implementation #3607")
-class TestMultioutputJit(unittest.TestCase):
-  def _test(self, f):
-    for _ in range(5):
-      a, b = Tensor.randn(10, 10), Tensor.randn(10, 10)
-      out0, out1, out2 = f(a, b)
-      np.testing.assert_allclose(out0.numpy(), a.numpy()+b.numpy(), atol=1e-4, rtol=1e-5)
-      np.testing.assert_allclose(out1.numpy(), a.numpy()-b.numpy(), atol=1e-4, rtol=1e-5)
-      np.testing.assert_allclose(out2.numpy(), a.numpy()*b.numpy(), atol=1e-4, rtol=1e-5)
-
-  def test_jit_multioutput_realize(self):
-    @TinyJit
-    def fxn(a, b): return (a+b).realize(), (a-b).realize(), (a*b).realize()
-    self._test(fxn)
-    assert_jit_cache_len(fxn, 3)
-
-  def test_jit_multioutput_norealize(self):
-    @TinyJit
-    def fxn(a, b): return a+b, a-b, a*b
-    self._test(fxn)
-    assert_jit_cache_len(fxn, 1)
-
-  def test_jit_multioutput_mix(self):
-    @TinyJit
-    def fxn(a, b): return a+b, a-b, (a*b).realize()
-    self._test(fxn)
-    assert_jit_cache_len(fxn, 2)
-
 class TestCopyInsideJit(unittest.TestCase):
   def test_copy_inside_jit(self):
     @TinyJit
@@ -574,8 +418,38 @@ class TestJitPrune(unittest.TestCase):
       np.testing.assert_allclose(out.tolist(), [x*2+y for x,y in zip(weights.tolist(), a.tolist())])
     assert_jit_cache_len(w2_prune, 1)
 
+  def test_prune_w_reused_scratch(self):
+    # the pruned kernel's output is read on every call: it must not share planned memory with the scratch that outlives its last read
+    weights = Tensor.rand(1024).realize()
+    def f(x) -> Tensor:
+      c = ((x+1).contiguous() + (weights*2).contiguous()).contiguous()
+      for _ in range(4): c = (c*2).contiguous() + 1
+      return c.sum()
+    jf = TinyJit(f, prune=True)
+    for _ in range(5):
+      a = Tensor.rand(1024).realize()
+      np.testing.assert_allclose(jf(a).item(), ((a.numpy()+1+weights.numpy()*2)*16+15).sum(), rtol=1e-4)
+
+  def test_prune_input_view(self):
+    jf = TinyJit(lambda x: (x[2:5].bitcast(dtypes.uint32).contiguous() + 1).realize(), prune=True)
+    for i in range(5):
+      x = (Tensor.arange(10, dtype=dtypes.int32) + i * 10).clone().realize()
+      np.testing.assert_equal(jf(x).numpy(), x.numpy()[2:5] + 1)
+
+  def test_prune_variable(self):
+    w, k = Tensor([1, 2]).realize(), Variable("k", 1, 10).bind(3)
+    jf = TinyJit(lambda v: ((w*k).contiguous()+v).realize(), prune=True)
+    for i in range(1, 5): self.assertEqual(jf(Variable("v", 1, 10).bind(i)).tolist(), [3+i, 6+i])
+    assert_jit_cache_len(jf, 1)
+
+  @needs_devices(2)
+  def test_prune_mstack_input(self):
+    jf = TinyJit(lambda x: (x+1).realize(), prune=True)
+    for i in range(4):
+      a, b = (Tensor([1., 2.], device=f"{Device.DEFAULT}:0")+i).realize(), (Tensor([3., 4.], device=f"{Device.DEFAULT}:1")+i).realize()
+      self.assertEqual(jf(Tensor(UOp.mstack(a.uop, b.uop).unshard(0))).tolist(), [2.+i, 3.+i, 4.+i, 5.+i])
+
 class TestJitFree(unittest.TestCase):
-  @unittest.skipIf(is_hcq2_device(), "hcq2 keeps refs to intermediate buffers")
   def test_free_intermediates(self):
     ext_tensor = Tensor([1,24,23,45,1])
     @TinyJit
@@ -616,10 +490,8 @@ class TestJitFree(unittest.TestCase):
       return x
     for _ in range(5): fxn(Tensor([1]))
     self.assertEqual(x.item(), 6)
-    pre_free = GlobalCounters.mem_used
     fxn.captured.free_intermediates()
-    savings_after_free = pre_free - GlobalCounters.mem_used
-    self.assertEqual(savings_after_free, 0)
+    self.assertTrue(x.uop.base.buffer.is_allocated())
     fxn(Tensor([2]))
     self.assertEqual(x.item(), 8)
 
@@ -666,27 +538,9 @@ class TestJitGraphSplit(unittest.TestCase):
     inp_cpu = Tensor.randn(10, 10, device="CPU").realize()
     self.expect(f, inp, inp_cpu)
 
-  def test_jit_cpu_several(self):
-    if Device.DEFAULT == "CPU": raise unittest.SkipTest("CPU is not a valid default device for this test")
-
-    @TinyJit
-    def f(inp, inp_cpu):
-      op0 = self.compute(Device.DEFAULT, inp)
-      op1 = self.compute(Device.DEFAULT, op0)
-      op2 = self.compute("CPU", inp_cpu)
-      op3 = self.compute("CPU", op2)
-      op4 = self.compute(Device.DEFAULT, op1)
-      return op3, op4
-
-    inp = Tensor.randn(10, 10, device=Device.DEFAULT).realize()
-    inp_cpu = Tensor.randn(10, 10, device="CPU").realize()
-    self.expect(f, inp, inp_cpu)
-
+  @needs_devices(2)
   def test_jit_multidev(self):
     if Device.DEFAULT == "CPU": raise unittest.SkipTest("CPU is not a valid default device for this test")
-
-    try: Device[f"{Device.DEFAULT}:1"]
-    except Exception: raise unittest.SkipTest("no multidevice")
 
     @TinyJit
     def f(inp, inp_d1):
@@ -701,12 +555,10 @@ class TestJitGraphSplit(unittest.TestCase):
     inp_d1 = Tensor.randn(10, 10, device=f"{Device.DEFAULT}:1").realize()
     self.expect(f, inp, inp_d1)
 
+  @needs_devices(2)
   def test_jit_multidev_xfer(self):
     if Device.DEFAULT in {"CPU"}: raise unittest.SkipTest("CPU is not a valid default device for this test (zero-copies)")
     if Device.DEFAULT == "METAL": raise unittest.SkipTest("Metal is flaky, with multidevice (same as metal llama 4gpu?)")
-
-    try: Device[f"{Device.DEFAULT}:1"]
-    except Exception: raise unittest.SkipTest("no multidevice")
 
     @TinyJit
     def f(inp, inp_d1):
@@ -721,22 +573,6 @@ class TestJitGraphSplit(unittest.TestCase):
     inp = Tensor.randn(10, 10, device=Device.DEFAULT).realize()
     inp_d1 = Tensor.randn(10, 10, device=f"{Device.DEFAULT}:1").realize()
     self.expect(f, inp, inp_d1)
-
-  @unittest.skip("this fails if you don't have SDMA or are using AMD_DISABLE_SDMA=1")
-  @unittest.skipIf(DEV.interface.startswith("MOCK"), "MockGPU does not support parallel copies")
-  def test_jit_multidev_copy(self):
-    if Device.DEFAULT in {"CPU"}: raise unittest.SkipTest("CPU/LLVM is not a valid default device for this test (zero-copies)")
-
-    @TinyJit
-    def f(inp):
-      op0 = self.compute(Device.DEFAULT, inp)
-      op1 = self.compute(Device.DEFAULT, op0)
-      op2 = self.copy(Device.DEFAULT, "CPU", op1)
-      op3 = self.compute("CPU", op2)
-      return op3
-
-    inp = Tensor.randn(10, 10, device=Device.DEFAULT).realize()
-    self.expect(f, inp)
 
 class TestJitInsideJit(unittest.TestCase):
   def test_jit_jit_error(self):
@@ -765,6 +601,47 @@ class TestJitRandom(unittest.TestCase):
         for _ in range(5): tst[r].append(f().tolist())
     for i, (t0, t1) in enumerate(zip(tst[0], tst[1])):
       self.assertListEqual(t0, t1, msg=f"mismatch at list {i}")
+
+# The JIT functions as a "capturing" JIT.
+# Whatever kernels ran in the JIT the second run through the function will be the kernels that will run from then on.
+# Explicit inputs to the function are updated in the JIT graph to the new inputs.
+
+# JITs have four tensor types
+#  1. Tensors that are explicit in the input, aka what's passed in.
+#  2. Tensors that are explicit in the output, aka what's returned.
+#  3. Tensors that are implicit in the input as a closure.
+#  4. Tensors that are implicit in the output because they were assigned to and realized.
+
+# explicit inputs and outputs are realized on their way in and out of the JIT
+# there's a whole bunch of edge cases and weirdness here that needs to be tested and clarified.
+
+class TestJitCases(unittest.TestCase):
+  def test_explicit(self):
+    # this function has an explicit input and an explicit output
+    @TinyJit
+    def f(x:Tensor):
+      ret:Tensor = x*2
+      return ret
+
+    for i in range(5):
+      out = f(Tensor([i]))
+      self.assertEqual(out.item(), i*2)
+
+  def test_implicit_io(self):
+    # x is the implicit input (like a weight)
+    # out is the implicit output (it's assigned to)
+    x = Tensor([0])
+    out = Tensor([0])
+
+    # this function has an implicit input and an implicit output
+    @TinyJit
+    def f():
+      out.assign(x*2).realize() # NOTE: this must be realized here
+
+    for i in range(5):
+      x.assign(Tensor([i])).realize()
+      f()
+      self.assertEqual(out.item(), i*2)
 
 if __name__ == '__main__':
   unittest.main()

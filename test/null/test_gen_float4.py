@@ -68,7 +68,7 @@ class TestFloat4(unittest.TestCase):
     # float4 should be emitted (the reduce axis of size 4 is the float4 axis here)
 
     s = c.schedule_linear().src[0]
-    uops = tuple(to_program(replace_opts(s.src[0], [Opt(op=OptOps.SPLIT, axis=1, arg=(4, AxisType.UNROLL))]),
+    uops = tuple(to_program(replace_opts(s.src[0], [Opt(op=OptOps.SPLIT, axis=1, arg=(4, AxisType.UPCAST))]),
                             renderer=Device[Device.DEFAULT].renderer).src[1].src)
 
     assert TestFloat4.count_float4(uops) == (0, 0)
@@ -84,7 +84,7 @@ class TestFloat4(unittest.TestCase):
 
     s = c.schedule_linear().src[0]
     uops = tuple(to_program(replace_opts(s.src[0], [Opt(op=OptOps.SPLIT, axis=0, arg=(0, AxisType.UPCAST)),
-                                                    Opt(op=OptOps.SPLIT, axis=1, arg=(0, AxisType.UNROLL))]),
+                                                    Opt(op=OptOps.SPLIT, axis=1, arg=(0, AxisType.UPCAST))]),
                        renderer=Device[Device.DEFAULT].renderer).src[1].src)
 
     assert TestFloat4.count_float4(uops) in {(0,1), (1,1)}
@@ -117,28 +117,28 @@ class TestFloat4(unittest.TestCase):
     assert TestFloat4.count_float4(uops) == (1, 1)
 
   def test_float4_aligned_variable(self):
-    x = Variable('x', 0, 4, multiple_of=4).bind(4)
+    x = Variable('k', 0, 1).bind(1)*4
     a = Tensor.empty(4).realize()
     b = Tensor.empty(12).realize().shrink(((x, x+4),))
     c = a + b
 
     # should float4 both
 
-    s = c.linear_with_vars()[0].src[0]
+    s = c.linear_with_externs()[0].src[0]
     uops = tuple(to_program(replace_opts(s.src[0], [Opt(op=OptOps.SPLIT, axis=0, arg=(4, AxisType.UPCAST))]),
                             renderer=Device[Device.DEFAULT].renderer).src[1].src)
 
     assert TestFloat4.count_float4(uops) == (2, 1)
 
   def test_float4_unaligned_variable(self):
-    x = Variable('x', 0, 4, multiple_of=2).bind(4)
+    x = Variable('k', 0, 2).bind(2)*2
     a = Tensor.empty(4).realize()
     b = Tensor.empty(12).realize().shrink(((x, x+4),))
     c = a + b
 
     # should float4 a but not b
 
-    s = c.linear_with_vars()[0].src[0]
+    s = c.linear_with_externs()[0].src[0]
     uops = tuple(to_program(replace_opts(s.src[0], [Opt(op=OptOps.SPLIT, axis=0, arg=(4, AxisType.UPCAST))]),
                             renderer=Device[Device.DEFAULT].renderer).src[1].src)
 

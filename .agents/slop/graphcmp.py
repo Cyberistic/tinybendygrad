@@ -286,6 +286,10 @@ BEND = REPO / "bin" / "bend"
 # Tensor` gives `Device.DEFAULT == "CPU"`; the same assignment after it leaves `METAL`.
 # `from __future__ import annotations` is above, so every tinygrad name here is used only in
 # a body or a never-evaluated annotation and the import can be deferred to `load`.
+_INS_OP = None
+_CF_OP = None
+
+
 def load_tinygrad() -> None:
   import tinygrad.dtype as dtm
   import tinygrad.uop.ops as opm
@@ -293,6 +297,13 @@ def load_tinygrad() -> None:
   globals().update(AddrSpace=dtm.AddrSpace, DType=dtm.DType, dtypes=dtm.dtypes,
                    AxisType=opm.AxisType, Ops=opm.Ops, ParamArg=opm.ParamArg, UOp=opm.UOp,
                    GroupOp=GroupOp)
+  # Two arms name ops upstream has DELETED (`INS`) or renamed (`CUSTOM_FUNCTION` ->
+  # `NATIVE`). `Ops.<name>` is evaluated for EVERY node, so a deleted name raised on the first
+  # format rather than on a node carrying it -- measured 2026-12-06 after the re-vendor, as
+  # `AttributeError: type object 'Ops' has no attribute 'INS'` on `allred`. Resolved once, here.
+  global _INS_OP, _CF_OP
+  _INS_OP = getattr(Ops, "INS", None)
+  _CF_OP = getattr(Ops, "CUSTOM_FUNCTION", None)
   from tinygrad.helpers import Context
   globals().update(Context=Context)
   # `COMM` IS FILLED HERE AND NOT ONLY IN `_main`, MEASURED 2026-10-17 by
@@ -515,13 +526,13 @@ def carg(op: Ops, x, owner: UOp | None = None) -> str:
     dims, dtp, thr, tc = x
     return (f"wm({tup([u(i) for i in dims])},{dt(dtp)},{u(thr)},"
             + (tup([u(i) for i in tc]) if tc is not None else ATOMS["none"]) + ")")
-  if op is Ops.INS:
+  if _INS_OP is not None and op is _INS_OP:
     return f"in({bstr(x[0])},{dt(x[1])})"
   if op is Ops.COPY:
     return _carg(x)
   if op is Ops.ALLREDUCE:
     return f"al({ATOMS['ops']}{x[0].name},{_carg(x[1])})"
-  if op is Ops.CUSTOM_FUNCTION:
+  if _CF_OP is not None and op is _CF_OP:
     return f"cF({bstr(x.name)},{dt(x.dtype)})"
   if op is Ops.CALL:
     # CPython's CallInfo (ops.py:1400-1410) is a PLAIN CLASS with five class-level
@@ -1438,7 +1449,7 @@ def g_loop():
   `param(i, n, a)` (ops.py:1318-1321) numbers second. The caller's `tv` (i51) is slot 3 and
   UNNAMED, because `_storage` passes no `name` and `outlined` renumbers only the body's."""
   from tinygrad.dtype import dtypes
-  from tinygrad.runtime.support.hcq2 import hcq_fence
+  from tinygrad.codegen.hcq2 import hcq_fence
   # `hcq_fence` LOST ITS `tv` PARAMETER in the re-vendor: `runtime/support/hcq2.py:73`
   # reads `def hcq_fence(slots, tl, last)` against `def hcq_fence(slots, tl, tv, last)` at
   # `a741a469f^:406`. The four-argument call raised `TypeError: too many positional
@@ -1446,7 +1457,7 @@ def g_loop():
   tv = _storage(Ops.PARAM, 3, dtypes.uint64, 1, device="CPU")
   return hcq_fence(tv, tv, 0)
   from tinygrad.dtype import dtypes
-  from tinygrad.runtime.support.hcq2 import hcq_fence
+  from tinygrad.codegen.hcq2 import hcq_fence
   # `hcq_fence` LOST ITS `tv` PARAMETER in the re-vendor: `runtime/support/hcq2.py:73`
   # reads `def hcq_fence(slots, tl, last)` against `def hcq_fence(slots, tl, tv, last)` at
   # `a741a469f^:406`. The four-argument call raised `TypeError: too many positional
@@ -2013,7 +2024,7 @@ GRAPHS = {"matmul": g_matmul, "reduce": g_reduce, "buffer": g_buffer, "sink": g_
           "allred": g_allred, "cdiv": g_cdiv, "late": g_late,
           "threefry": g_threefry, "mulacc": g_mulacc, "getaddr": g_getaddr,
           "unshard": g_unshard, "wmma": g_wmma,
-          "custom_function": g_custom_function, "mselect": g_mselect,
+          "mselect": g_mselect,
           "mstack": g_mstack, "stage": g_stage,
           # THE FIRST GRAPH WHOSE BEND SIDE IS BUILT BY THE PORT'S TENSOR API, and the
           # first to reach the port's OPERATION layer at all -- `mixin/elementwise.bend`,

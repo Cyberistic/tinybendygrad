@@ -1,7 +1,8 @@
 import unittest
 from tinygrad import Tensor
 from tinygrad.helpers import GlobalCounters, Target
-from tinygrad.engine.realize import compile_linear, estimate_uop
+from tinygrad.codegen.compile import compile_linear
+from tinygrad.codegen.hcq2 import estimate_uop
 from tinygrad.codegen import to_program
 from tinygrad.renderer import Estimates
 from tinygrad.uop.ops import Ops, UOp, AxisType, KernelInfo
@@ -9,14 +10,14 @@ from tinygrad.dtype import dtypes
 from tinygrad.codegen.opt import Opt, OptOps, KernelOptError
 from tinygrad.device import Device
 from tinygrad.renderer.ptx import PTXRenderer
-from tinygrad.renderer.isa.x86 import X86Renderer
+from tinygrad.renderer.x86 import X86Renderer
 from test.helpers import replace_opts
 
 def flops_mem(uops, ignore_indexing=False):
   est = Estimates.from_uops(uops, ignore_indexing)
   return est.ops, est.lds
 
-# new FlopCounter
+# **************** new FlopCounter ****************
 
 def get_stats(x:Tensor):
   est = estimate_uop(compile_linear(x.schedule_linear()).src[-1])
@@ -46,15 +47,6 @@ class TestMemoryCount(unittest.TestCase):
     b = Tensor.empty(1024, 1024, dtype=dtypes.uint8)
     _, mem = get_stats(a+b)
     self.assertEqual(mem, 1024*1024*2 + 1024)  # 1 full read + 1 lil read + 1 write
-
-  @unittest.skip("no longer supported")
-  def test_both_expanded(self):
-    # TODO: this probably should be a full write
-    a = Tensor.empty(1024, 1, dtype=dtypes.uint8).expand(1024, 1024)
-    b = Tensor.empty(1024, 1, dtype=dtypes.uint8).expand(1024, 1024)
-    _, mem = get_stats(a+b)
-    # rangeify is smart!
-    self.assertEqual(mem, 1024 + 2*1024)  # 2 lil reads + 1 lil write
 
   def test_self_add(self):
     a = Tensor.empty(1024, 1024, dtype=dtypes.uint8)
@@ -107,6 +99,13 @@ class TestUOpsStats(unittest.TestCase):
     self.assertEqual(prg.src[0].arg.estimates.mem, 4)
     self.assertEqual(prg.src[0].arg.estimates.lds, 4)
 
+  def test_triangular_loop_estimate(self):
+    buf = UOp.param(0, dtypes.int32, 6)
+    i = UOp.range(3, 0)
+    j = UOp.range(i+1, 1)
+    prg = to_program(buf.index(i*(i+1)//2+j).store(j).end(j, i).sink(arg=KernelInfo()), X86Renderer(Target("CPU", arch="x86_64")))
+    self.assertEqual(prg.src[0].arg.estimates.lds, 3*3*4)
+
   def test_simple_add(self):
     a = Tensor.empty(100,100)
     b = Tensor.empty(100,100)
@@ -136,6 +135,9 @@ class TestUOpsStats(unittest.TestCase):
     # a mismatched piece falls back to pad+usum, which sums N zero-padded copies and pays their adds
     unequal = equal[:3] + [Tensor.empty(256, 129)]
     self.assertGreater(get_stats(Tensor.cat(*unequal, dim=1))[0], 0)
+
+  def test_xor_gather(self):
+    self.assertEqual(get_stats(Tensor.empty(32)[Tensor.arange(32) ^ 16])[0], 0)
 
   def test_simple_matmul(self, M=1024, N=1024, K=1024):
     a = Tensor.empty(M,N)
@@ -196,7 +198,7 @@ class TestStatsOptimized(unittest.TestCase):
   @unittest.skip("fails locally on AMD")
   def test_gemm_tc_unroll_half(self):
     try:
-      p = to_program(replace_opts(self.ast_gemm_half, [Opt(OptOps.TC, 0, (-1, 0, 1)), Opt(OptOps.SPLIT, 4, (2, AxisType.UNROLL))]),
+      p = to_program(replace_opts(self.ast_gemm_half, [Opt(OptOps.TC, 0, (-1, 0, 1)), Opt(OptOps.SPLIT, 4, (2, AxisType.UPCAST))]),
                       renderer=Device[Device.DEFAULT].renderer)
     except KernelOptError:
       raise unittest.SkipTest("no tensor cores")
@@ -205,7 +207,7 @@ class TestStatsOptimized(unittest.TestCase):
 
   def test_gemm_tc_unroll(self):
     try:
-      p = to_program(replace_opts(self.ast_gemm, [Opt(OptOps.TC, 0, (-1, 0, 1)), Opt(OptOps.SPLIT, 4, (2, AxisType.UNROLL))]),
+      p = to_program(replace_opts(self.ast_gemm, [Opt(OptOps.TC, 0, (-1, 0, 1)), Opt(OptOps.SPLIT, 4, (2, AxisType.UPCAST))]),
                       renderer=Device[Device.DEFAULT].renderer)
     except KernelOptError:
       raise unittest.SkipTest("no tensor cores")
@@ -221,7 +223,7 @@ class TestStatsOptimized(unittest.TestCase):
 
   def test_gemm_upcasted(self):
     p = to_program(replace_opts(self.ast_gemm, [Opt(OptOps.SPLIT, 0, (4, AxisType.UPCAST)), Opt(OptOps.SPLIT, 1, (4, AxisType.UPCAST)),
-                                                Opt(OptOps.SPLIT, 4, (4, AxisType.UNROLL))]),
+                                                Opt(OptOps.SPLIT, 4, (4, AxisType.UPCAST))]),
                     renderer=Device[Device.DEFAULT].renderer)
     self.check_gemm(p)
     self.assertEqual(p.src[0].arg.estimates.lds, 2*N*N*N*4//4 + 4*N*N)

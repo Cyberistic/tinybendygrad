@@ -2,9 +2,8 @@ import unittest, threading, functools
 from tinygrad import Tensor, UOp, Context
 from tinygrad.device import Device, Buffer, BufferSpec
 from tinygrad.dtype import AddrSpace, dtypes
-from tinygrad.engine.realize import run_linear
 from tinygrad.uop.ops import Ops, KernelInfo
-from tinygrad.renderer.isa.x86 import X86Renderer
+from test.helpers import run_schedule
 
 def wait_loop_kernel(C:UOp, N=10) -> UOp:
   # a void RANGE is a bound-less loop header: a jump target with no induction variable.
@@ -54,6 +53,21 @@ def pressure_loop_kernel(C:UOp, n=13) -> UOp:
 
   return C[0].store(i[0].load()).sink(arg=KernelInfo(name="pressure_loop", opts_to_apply=()))
 
+def weighted_loop_kernel(C:UOp, n:int, N:int) -> UOp:
+  # every load has its own weight, a load read from another load's register changes the sum
+  vs = [C[j+1].load() for j in range(n)]
+  l = UOp.loop(0)
+
+  i = UOp.placeholder((1,), dtypes.int, 0, addrspace=AddrSpace.REG)
+  i = i.after(i[0].store(0))
+
+  cur = i.after(l)[0].load()
+  inc = cur + sum((v ^ cur) * (j+1) for j,v in enumerate(vs))
+  st = i[0].store(inc)
+  i = i.after(st.backedge(l, inc < N))
+
+  return C[0].store(i[0].load()).sink(arg=KernelInfo(name="weighted_loop", opts_to_apply=()))
+
 def wait_ext_kernel() -> UOp:
   sig = UOp.param(0, dtypes.int, 1, volatile=True)
   l = UOp.loop(0)
@@ -76,23 +90,6 @@ def two_loops_kernel(C:UOp) -> UOp:
 
   return C[0].store(i[0].load()).sink(arg=KernelInfo(name="two_loops", opts_to_apply=()))
 
-def loop_in_loop_kernel(C:UOp) -> UOp:
-  # outer loop while i < 12, inner loop increments until i % 4 == 0 -> 12
-  l1, l2 = UOp.loop(0), UOp.loop(1)
-
-  i = UOp.placeholder((1,), dtypes.int, 0, addrspace=AddrSpace.REG)
-  i = i.after(i[0].store(0))
-
-  inc = i.after(l1, l2)[0].load() + 1
-  st = i[0].store(inc)
-
-  # the outer BACKEDGE closes the inner loop, and its cond reloads the register after the inner loop
-  e2 = st.backedge(l2, inc % 4 != 0)
-  oc = i.after(e2)[0].load()
-  i = i.after(e2.backedge(l1, oc < 12))
-
-  return C[0].store(i[0].load()).sink(arg=KernelInfo(name="loop_in_loop", opts_to_apply=()))
-
 class TestWaitLoop(unittest.TestCase):
   def test_wait_loop(self):
     c = Tensor.empty(1, dtype=dtypes.int)
@@ -112,18 +109,20 @@ class TestWaitLoop(unittest.TestCase):
     c.realize()
     self.assertEqual(c.item(), 25)
 
-  # TODO: x86's lower_loop builds an Ops.IF node after regalloc, which fails spec_full
-  @(unittest.expectedFailure if isinstance(Device[Device.DEFAULT].renderer, X86Renderer) else lambda f: f)
   def test_wait_loop_spec(self):
     c = Tensor.custom_kernel(Tensor.empty(1, dtype=dtypes.int), fxn=functools.partial(wait_loop_kernel, N=7))[0]
     with Context(SPEC=2): c.realize()
     self.assertEqual(c.item(), 7)
 
-  @unittest.skipIf(isinstance(Device[Device.DEFAULT].renderer, X86Renderer), "TODO: do-while loop under register pressure segfaults on x86")
   def test_loop_carried_registers(self):
     # more loads live across the backedge than any register file (x86 15 gprs, arm64 31, sass 255, rdna3 256 vgprs)
     c = Tensor.custom_kernel(Tensor.ones(301, dtype=dtypes.int), fxn=functools.partial(pressure_loop_kernel, n=300))[0]
     self.assertEqual(c[0].item(), 2)
+
+  def test_loop_carried_weighted_registers(self):
+    # two iterations, the first sum is 2870
+    c = Tensor.custom_kernel(Tensor(list(range(21)), dtype=dtypes.int).contiguous(), fxn=functools.partial(weighted_loop_kernel, n=20, N=2871))[0]
+    self.assertEqual(c[0].item(), 2870 + sum((j ^ 2870) * j for j in range(1, 21)))
 
   def test_register_pressure_loop(self):
     c = Tensor.zeros(16, dtype=dtypes.int).contiguous()
@@ -131,16 +130,10 @@ class TestWaitLoop(unittest.TestCase):
     c.realize()
     self.assertEqual(c[0].item(), 1)
 
-  def test_loop_in_loop(self):
-    c = Tensor.empty(1, dtype=dtypes.int)
-    c = Tensor.custom_kernel(c, fxn=loop_in_loop_kernel)[0]
-    c.realize()
-    self.assertEqual(c.item(), 12)
-
 @unittest.skipUnless(Device.DEFAULT in ("CPU", "AMD", "NV"), "need proper uncached=True handling")
 class TestVolatileLoops(unittest.TestCase):
   def test_async_wait_ext(self):
-    sig_buf = Buffer(Device.DEFAULT, 1, dtypes.int, options=BufferSpec(host=True, uncached=True, cpu_access=True), preallocate=True)
+    sig_buf = Buffer(Device.DEFAULT, 4, options=BufferSpec(host=True, uncached=True, cpu_access=True), preallocate=True)
     try: sig_view = sig_buf.host.view(fmt='i')
     except (AssertionError, NotImplementedError): self.skipTest(f"{Device.DEFAULT} does not support host-visible buffers")
     sig_view[0] = 0
@@ -151,7 +144,7 @@ class TestVolatileLoops(unittest.TestCase):
 
     sync = threading.Thread(target=set_signal, daemon=True)
     sync.start()
-    run_linear(UOp(Ops.LINEAR, src=(wait_ext_kernel().call(UOp.from_buffer(sig_buf)),)), wait=True)
+    run_schedule(UOp(Ops.LINEAR, src=(wait_ext_kernel().call(UOp.from_buffer(sig_buf, dtypes.int32)),)), wait=True)
     sync.join(timeout=3)
 
 

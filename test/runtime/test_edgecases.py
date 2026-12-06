@@ -81,17 +81,21 @@ class TestDropoutProbabilityEdgeCases(unittest.TestCase):
       out = Tensor.ones(100).dropout(1.0)
       np.testing.assert_allclose(out.numpy(), np.zeros(100))
 
+  def test_dropout_rate_one_backward(self):
+    x = Tensor.ones(())
+    with Context(TRAINING=1): x.dropout(1.0).backward()
+    self.assertEqual(x.grad.item(), 0)
+
 class TestZeroFolding(unittest.TestCase):
   # we don't need more of these
 
-  # folding rules treat x/x, x//x and x%x as constants even when x can be zero
-  @unittest.expectedFailure
   def test_divide_by_self_with_zero(self):
-    x = Tensor([0.0, 1.0])
-    torch_out = torch.tensor([0.0, 1.0]) / torch.tensor([0.0, 1.0])
+    x = Tensor([0.0, 1.0, np.inf, np.nan])
+    torch_out = torch.tensor([0.0, 1.0, np.inf, np.nan]) / torch.tensor([0.0, 1.0, np.inf, np.nan])
     out = (x / x).numpy()
     np.testing.assert_allclose(out, torch_out.numpy(), equal_nan=True)
 
+  # folding rules treat x//x and x%x as constants even when x can be zero
   @unittest.expectedFailure
   def test_floordiv_by_self_with_zero(self):
     x = Tensor([0])
@@ -129,15 +133,10 @@ class TestAssignIssues(unittest.TestCase):
     t.shrink(((1, 3), (1, 3))).assign(Tensor.ones(2, 2))
     np.testing.assert_allclose(t.numpy(), torch_tensor.numpy())
 
-  @unittest.expectedFailure
   def test_assign_broadcast(self):
-    # broadcasting during assign should behave like PyTorch
-    # NOTE: we don't want implicit dtype casting (int64 -> float32 loses precision), so this fails
-    torch_tensor = torch.zeros(3, 5)
-    torch_tensor[:] = torch.arange(5)
-    t = Tensor.zeros(3, 5)
-    t.assign(Tensor.arange(5))
-    np.testing.assert_allclose(t.numpy(), torch_tensor.numpy())
+    # assign broadcasts like PyTorch but does not cast implicitly (int -> float can lose precision), so a dtype mismatch raises
+    with self.assertRaises(RuntimeError):
+      Tensor.zeros(3, 5).assign(Tensor.arange(5))
 
 class TestUOpValidationIssue(unittest.TestCase):
   # these fail with UOp verification error.

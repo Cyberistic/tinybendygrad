@@ -18,11 +18,6 @@ class TestWeakPromotion(unittest.TestCase):
       self.assertEqual(c.item(), value)
       self.assertEqual(t.contiguous().dtype, weak)
 
-  def test_assign_into_weak_commits(self):
-    t = Tensor.const(0.5)
-    t.assign(Tensor(1.0, dtype=dtypes.default_float))
-    self.assertEqual((t.dtype, t.item()), (dtypes.default_float, 1.0))
-
   def test_copysign_meets_operands(self):
     r = Tensor([2], dtype=dtypes.uint8).copysign(Tensor([1], dtype=dtypes.uint32))
     self.assertEqual((r.dtype, r.tolist()), (dtypes.uint32, [2]))
@@ -83,7 +78,7 @@ class TestWeakPromotion(unittest.TestCase):
 class TestWeakBounds(unittest.TestCase):
   def test_bounds_survive_movement(self):
     moved = Tensor(5).reshape(1).expand(2).pad((1, 1)).detach().contiguous_backward()
-    self.assertEqual((moved.uop.vmin, moved.uop.vmax, moved.uop.bufferize().vmax), (0, 5, 5))
+    self.assertEqual((moved.uop.vmin, moved.uop.vmax, moved.uop.stage().vmax), (0, 5, 5))
     self.assertEqual(moved.numpy().dtype, Tensor(5).numpy().dtype)   # a moved weak int reads at the same dtype as the bare one
 
   def test_wide_src_keeps_its_width(self):
@@ -118,6 +113,10 @@ class TestWeakStorageBoundary(unittest.TestCase):
     self.assertEqual(Tensor([10, 20, 30])[[2**32+1]].tolist(), [0])  # a wide list index is out of range, not wrapped
     with Context(DEFAULT_INT=dtypes.int64): self.assertEqual(Tensor(2).clone().dtype, dtypes.int64)
 
+  def test_broadcast_weakint_keeps_width(self):
+    x = Tensor([1, 0]).sum(keepdim=True).bool().where(2**33, 0)
+    self.assertEqual(x.expand(2).tolist(), [2**33]*2)  # a materialized weak int is stored wide enough for its bounds
+
   @unittest.skipUnless(dtypes.int64 in Device[Device.DEFAULT].renderer.supported_dtypes(), "long scalar arguments cannot be emulated")
   def test_bound_variable_commits_by_bounds(self):
     bound = Tensor(UOp.variable("b", 0, 2**40).bind(2**35+3)).clone(Device.DEFAULT)
@@ -144,7 +143,8 @@ class TestWeakMaterializationEntries(unittest.TestCase):
       self.assertEqual(weak_val().data().format, strong.fmt)
       self.assertEqual(weak_val().numpy().dtype.itemsize, strong.itemsize)
       self.assertEqual(weak_val().tolist(), [value])
-      self.assertEqual(weak_val().cast(strong).realize().uop.buffer.dtype, strong)
+      typed = weak_val().cast(strong).realize().uop
+      self.assertEqual((typed.dtype, typed.buffer.nbytes), (strong, strong.itemsize))
       self.assertEqual(weak_val().contiguous().dtype, weak)                 # no layout to fix, stays weak
       self.assertEqual(weak_val().realize().dtype, weak)                    # no width to store, stays weak
       self.assertEqual(weak_val().clone().dtype, strong)                    # storage commits at the default

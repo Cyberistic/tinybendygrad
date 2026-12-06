@@ -113,6 +113,14 @@ class TestMainOnnxOps(TestOnnxOps):
     def gather_jit(x, indices): return Gather(x, indices)
     self.assertEqual([gather_jit(x, Tensor(idx)).tolist() for idx in indices_list], expected)
 
+  def test_reshape_graph_input_shape_changes(self):
+    model = self.helper_build_model("Reshape", {"x": np.zeros(6, np.float32), "shape": np.array([2, 3], np.int64)}, {}, ["y"])
+    with tempfile.NamedTemporaryFile() as tmp:
+      onnx.save(model, tmp.name)
+      runner = OnnxRunner(tmp.name)
+      for shape in [[2, 3], [3, 2]]:
+        self.assertEqual(runner({"x": np.zeros(6, np.float32), "shape": np.array(shape, np.int64)})["y"].shape, tuple(shape))
+
   def test_gather_jit_const_zero_index(self):
     # Gather with const index=0 (falsy in Python) should work with JIT cache
     from tinygrad import TinyJit
@@ -152,6 +160,13 @@ class TestMainOnnxOps(TestOnnxOps):
           attributes = {"coordinate_transformation_mode": ct_mode, **kwargs}
           outputs = ["out"]
           self.helper_test_single_op("Resize", inputs, attributes, outputs)
+
+  def test_resize_axes(self):
+    X, roi = np.arange(24, dtype=np.float32).reshape(1, 2, 3, 4), np.array([], dtype=np.float32)
+    self.helper_test_single_op("Resize", {"X": X, "roi": roi, "scales": np.array([2.0], dtype=np.float32)}, {"axes": [3]}, ["y"])
+    self.helper_test_single_op("Resize", {"X": X, "roi": roi, "scales": np.array([1.0, 2.0, 1.0, 1.0], dtype=np.float32)}, {}, ["y"])
+    from tinygrad.nn.onnx import onnx_ops
+    self.assertEqual(onnx_ops["Resize"](Tensor(X), sizes=[1, 2, 6, 6], keep_aspect_ratio_policy="not_smaller").shape, (2, 4, 6, 8))
 
   def test_resize_linear_mode(self):
     self._test_resize_scales([0.01, 0.25, 0.5, 0.51, 0.6, 1.0, 1.5, 2.0, 3.5, 20.0], mode="linear")
@@ -294,6 +309,7 @@ class TestMainOnnxOps(TestOnnxOps):
     x = np.array([-np.inf, -1, 1, np.inf, np.nan], dtype=np.float32)
     self.helper_test_single_op("Shrink", {"x": x}, {}, ["y"])
     self.helper_test_single_op("Shrink", {"x": x}, {"lambd": -1.0, "bias": 0.5}, ["y"])
+    self.helper_test_single_op("Shrink", {"x": np.array([-3, -1, 1, 3], dtype=np.int32)}, {"lambd": 1.5, "bias": 1.5}, ["y"])
 
   def test_quantize_linear(self):
     test_cases = [

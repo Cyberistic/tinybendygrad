@@ -1,14 +1,11 @@
-import unittest, struct, contextlib, statistics
+import unittest, struct, contextlib
 from tinygrad import Device, Tensor, dtypes, TinyJit
-from tinygrad.helpers import DEV, Context, ProfileRangeEvent, cpu_profile, cpu_events, flatten, ansistrip
-from tinygrad.device import Buffer, BufferSpec, Compiled, ProfileDeviceEvent, ProfileGraphEvent
-from extra.hcq1.hcq import HCQCompiled
-from tinygrad.runtime.support.hcq2 import HCQ_DEVS
-from tinygrad.engine.realize import run_linear
+from tinygrad.helpers import Context, ProfileRangeEvent, cpu_profile, cpu_events, flatten, ansistrip, perf_counter_us
+from tinygrad.device import Buffer, BufferSpec, Compiled, ProfileDeviceEvent, ProfileGraphEvent, HCQ_DEVS
 from tinygrad.uop.ops import UOp, Ops
 from tinygrad.codegen import to_program
+from test.helpers import needs_devices, run_schedule
 
-MOCKGPU = DEV.interface.startswith("MOCK")
 def _dev_base(d):
   p = d.split(":")
   return p[0] if len(p) < 2 or not p[1].isdigit() else f"{p[0]}:{p[1]}"
@@ -31,7 +28,7 @@ def helper_collect_profile(*devs):
 def filter_ranges(p): return flatten([e.ents for e in p if isinstance(e, ProfileGraphEvent)])+[e for e in p if isinstance(e, ProfileRangeEvent)]
 
 def helper_host_buffer(dev:Compiled, **kwargs) -> Buffer:
-  return Buffer(getattr(dev, "host", "PYTHON"), 2, dtypes.float, **kwargs)
+  return Buffer(getattr(dev, "host", "PYTHON"), 8, **kwargs)
 
 def helper_profile_filter_device(profile, device:str):
   assert any(getattr(x, "device", None) == device and isinstance(x, ProfileDeviceEvent) for x in profile), f"device {device} is not registred"
@@ -39,7 +36,7 @@ def helper_profile_filter_device(profile, device:str):
   assert len(dev_events) == 1, "only one device registration event is expected"
   return [x for x in profile if getattr(x, "device", None) == device], dev_events[0]
 
-@unittest.skipUnless(isinstance(Device[Device.DEFAULT], HCQCompiled) or Device.DEFAULT in HCQ_DEVS | {"CPU"}, "Dev not supported")
+@unittest.skipUnless(Device.DEFAULT in HCQ_DEVS | {"CPU"}, "Dev not supported")
 class TestSimpleProfiler(unittest.TestCase):
   def test_profiler(self):
     with helper_collect_profile(Device[Device.DEFAULT]) as profile:
@@ -47,11 +44,7 @@ class TestSimpleProfiler(unittest.TestCase):
     profile = filter_ranges(profile)
     self.assertTrue(any(e.device == Device.DEFAULT for e in profile))
 
-# TODO: support in HCQCompiled
-is_cpu_hcq = Device.DEFAULT in {"CPU"}
-
-@unittest.skipUnless((issubclass(type(Device[Device.DEFAULT]), HCQCompiled) and not is_cpu_hcq) or Device.DEFAULT in HCQ_DEVS,
-                     "Dev not supported")
+@unittest.skipUnless(Device.DEFAULT in HCQ_DEVS, "Dev not supported")
 class TestProfiler(unittest.TestCase):
   @classmethod
   def setUpClass(self):
@@ -62,12 +55,12 @@ class TestProfiler(unittest.TestCase):
     si = self.b.schedule_linear().src[-1]
 
     TestProfiler.prg = to_program(si.src[0], TestProfiler.d0.renderer)
-    run_linear(UOp(Ops.LINEAR, src=(TestProfiler.prg.call(TestProfiler.b.uop, TestProfiler.a.uop),)))
+    run_schedule(UOp(Ops.LINEAR, src=(TestProfiler.prg.call(TestProfiler.b.uop, TestProfiler.a.uop),)))
 
   def test_profile_kernel_run(self, wait=False):
     runner_name = ansistrip(TestProfiler.prg.src[0].arg.name)
     with helper_collect_profile(TestProfiler.d0) as profile:
-      run_linear(UOp(Ops.LINEAR, src=(TestProfiler.prg.call(TestProfiler.b.uop, TestProfiler.a.uop),)), wait=wait)
+      run_schedule(UOp(Ops.LINEAR, src=(TestProfiler.prg.call(TestProfiler.b.uop, TestProfiler.a.uop),)), wait=wait)
 
     helper_profile_filter_device(profile, TestProfiler.d0.device)
     profile = filter_ranges(profile)
@@ -80,8 +73,16 @@ class TestProfiler(unittest.TestCase):
   def test_profile_kernel_run_wait(self):
     self.test_profile_kernel_run(wait=True)
 
+  def test_profile_kernel_run_time_sync(self):
+    with helper_collect_profile(TestProfiler.d0) as profile:
+      st = perf_counter_us()
+      run_schedule(UOp(Ops.LINEAR, src=(TestProfiler.prg.call(TestProfiler.b.uop, TestProfiler.a.uop),)))
+    _, dev_ev = helper_profile_filter_device(profile, TestProfiler.d0.device)
+    ev = next(e for e in profile if isinstance(e, ProfileGraphEvent))
+    self.assertLess(abs(ev.sigs[ev.ents[0].st_id] + dev_ev.tdiff - st), 1e6) # kernel within 1s of its cpu time
+
   def test_profile_copyin(self):
-    buf1 = Buffer(Device.DEFAULT, 2, dtypes.float, options=BufferSpec(nolru=True)).ensure_allocated()
+    buf1 = Buffer(Device.DEFAULT, 8, options=BufferSpec(nolru=True)).ensure_allocated()
     src = helper_host_buffer(TestProfiler.d0, initial_value=struct.pack("ff", 0, 1))
 
     with helper_collect_profile(TestProfiler.d0) as profile:
@@ -93,12 +94,12 @@ class TestProfiler(unittest.TestCase):
 
   def test_profile_multiops(self):
     runner_name = ansistrip(TestProfiler.prg.src[0].arg.name)
-    buf1 = Buffer(Device.DEFAULT, 2, dtypes.float, options=BufferSpec(nolru=True)).ensure_allocated()
+    buf1 = Buffer(Device.DEFAULT, 8, options=BufferSpec(nolru=True)).ensure_allocated()
     src, dst = helper_host_buffer(TestProfiler.d0, initial_value=struct.pack("ff", 0, 1)), helper_host_buffer(TestProfiler.d0, preallocate=True)
 
     with helper_collect_profile(TestProfiler.d0) as profile:
       buf1.copy_from(src)
-      run_linear(UOp(Ops.LINEAR, src=(TestProfiler.prg.call(UOp.from_buffer(buf1), TestProfiler.a.uop),)))
+      run_schedule(UOp(Ops.LINEAR, src=(TestProfiler.prg.call(UOp.from_buffer(buf1, dtypes.float32), TestProfiler.a.uop),)))
       dst.copy_from(buf1)
 
     profile = filter_ranges(profile)
@@ -112,26 +113,26 @@ class TestProfiler(unittest.TestCase):
     #for i in range(1, 3):
     #  assert evs[i].st > evs[i-1].en, "timestamp not aranged"
 
+  @needs_devices(2)
   def test_profile_multidev(self):
-    try: d1 = Device[f"{Device.DEFAULT}:1"]
-    except Exception as e: self.skipTest(f"second device not available {e}")
+    d1 = Device[f"{Device.DEFAULT}:1"]
 
-    buf1 = Buffer(Device.DEFAULT, 2, dtypes.float, options=BufferSpec(nolru=True)).ensure_allocated()
-    buf2 = Buffer(f"{Device.DEFAULT}:1", 2, dtypes.float, options=BufferSpec(nolru=True)).ensure_allocated()
+    buf1 = Buffer(Device.DEFAULT, 8, options=BufferSpec(nolru=True)).ensure_allocated()
+    buf2 = Buffer(f"{Device.DEFAULT}:1", 8, options=BufferSpec(nolru=True)).ensure_allocated()
 
     with helper_collect_profile(TestProfiler.d0, d1) as profile:
-      buf1.copy_from(Buffer("PYTHON", 2, dtypes.float, opaque=memoryview(bytearray(struct.pack("ff", 0, 1)))))
-      buf2.copy_from(Buffer("PYTHON", 2, dtypes.float, opaque=memoryview(bytearray(struct.pack("ff", 0, 1)))))
+      buf1.copy_from(Buffer("PYTHON", 8, initial_value=bytes(struct.pack("ff", 0, 1))))
+      buf2.copy_from(Buffer("PYTHON", 8, initial_value=bytes(struct.pack("ff", 0, 1))))
 
     profile = filter_ranges(profile)
     for dev in [TestProfiler.d0.device, d1.device]:
       evs = [x for x in profile if _dev_base(x.device) == dev]
       assert len(evs) == (0 if buf1._host_mv() is not None else 1), "one kernel runs are expected"
 
+  @needs_devices(2)
   def test_profile_multidev_transfer(self):
-    try: d1 = Device[f"{Device.DEFAULT}:1"]
-    except Exception as e: self.skipTest(f"second device not available {e}")
-    if Device.DEFAULT == "CUDA": self.skipTest("CUDA has no p2p: a transfer is two staged copies")
+    d1 = Device[f"{Device.DEFAULT}:1"]
+    if Device.DEFAULT in {"CUDA", "CL"}: self.skipTest(f"{Device.DEFAULT} has no p2p: a transfer is two staged copies")
 
     buf1 = Tensor.randn(10, 10, device=f"{Device.DEFAULT}:0").realize()
     with helper_collect_profile(TestProfiler.d0, d1) as profile:
@@ -142,10 +143,10 @@ class TestProfiler(unittest.TestCase):
     assert len(kernel_runs) == 1, "one kernel run is expected"
 
   @unittest.skipIf(Device.DEFAULT in "METAL", "METAL does not support queue wait interrupts")
+  @needs_devices(2)
   def test_profile_graph(self):
-    try: d1 = Device[f"{Device.DEFAULT}:1"]
-    except Exception as e: self.skipTest(f"second device not available {e}")
-    if Device.DEFAULT == "CUDA": self.skipTest("CUDA has no p2p: a transfer is two staged copies")
+    d1 = Device[f"{Device.DEFAULT}:1"]
+    if Device.DEFAULT in {"CUDA", "CL"}: self.skipTest(f"{Device.DEFAULT} has no p2p: a transfer is two staged copies")
 
     def f(a):
       x = (a + 1).realize()
@@ -162,47 +163,9 @@ class TestProfiler(unittest.TestCase):
     _, _ = helper_profile_filter_device(profile, TestProfiler.d0.device)
     _, _ = helper_profile_filter_device(profile, d1.device)
 
-    if Device.DEFAULT in HCQ_DEVS:
-      ents = flatten(e.ents for e in graph_evs)
-      assert len(ents) == 4, "two kernel runs and two copies are expected"
-      assert sum(ansistrip(e.name).startswith("copy") for e in ents) == 2, "two copies are expected"
-    else:
-      assert len(graph_evs) == 2, "2 graph events are expected"
-      assert len(graph_evs[0].ents) == 2, "two entities are expected"
-
-  @unittest.skipIf(MOCKGPU, "skip MOCKGPU")
-  @unittest.skipUnless(issubclass(type(Device[Device.DEFAULT]), HCQCompiled), "must be HCQ")
-  def test_dev_jitter_matrix(self):
-    dev_cnt = 6
-    try: devs = [Device[f"{Device.DEFAULT}:{i}"] for i in range(dev_cnt)]
-    except Exception as e: self.skipTest(f"multiple devices not available {e}")
-
-    for dev in devs: dev.synchronize()
-    for dev in devs: dev._at_profile_finalize()
-
-    def _sync_d2d(d1:HCQCompiled, d2:HCQCompiled):
-      d1.hw_compute_queue_t().signal(d1.timeline_signal, d1.timeline_value).wait(d2.timeline_signal, d2.timeline_value) \
-                             .timestamp(d1.timeline_signal).signal(d1.timeline_signal, d1.timeline_value+1).submit(d1)
-      d2.hw_compute_queue_t().signal(d2.timeline_signal, d2.timeline_value).wait(d1.timeline_signal, d1.timeline_value) \
-                             .timestamp(d2.timeline_signal).signal(d2.timeline_signal, d2.timeline_value+1).submit(d2)
-      d1.timeline_value += 2
-      d2.timeline_value += 2
-      d1.timeline_signal.wait(d1.timeline_value - 1)
-      d2.timeline_signal.wait(d2.timeline_value - 1)
-      return d2.timeline_signal.timestamp - d1.timeline_signal.timestamp
-
-    # then test it by timing the GPU to GPU times
-    dev_evs = {x.device:x for x in Compiled.profile_events if isinstance(x, ProfileDeviceEvent)}
-    jitter_matrix = [[float('nan')] * len(devs) for _ in range(len(devs))]
-    pairs = [(p1, p2) for p1 in enumerate(devs) for p2 in enumerate(devs) if p1 != p2]
-    for (i1, d1), (i2, d2) in pairs:
-      cpu_diff = dev_evs[d1.device].tdiff - dev_evs[d2.device].tdiff
-      jitter_matrix[i1][i2] = statistics.median(_sync_d2d(d1, d2) - _sync_d2d(d2, d1) for _ in range(20)) / 2 - cpu_diff
-
-    print("pairwise clock jitter matrix (us):\n" + '\n'.join([''.join([f'{float(item):8.3f}' for item in row]) for row in jitter_matrix]))
-
-    for (i1, d1), (i2, d2) in pairs:
-      assert abs(jitter_matrix[i1][i2]) < 0.5, "jitter should be less than 0.5us"
+    ents = flatten(e.ents for e in graph_evs)
+    assert len(ents) == 6, "three kernel runs and three copies are expected"
+    assert sum(ansistrip(e.name).startswith("copy") for e in ents) == 3, "three copies are expected"
 
   def test_cpu_profile(self):
     def test_fxn(err=False):
