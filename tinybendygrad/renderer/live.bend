@@ -79,15 +79,19 @@ def addr_of(nm: U32) -> S.Addr:
     case 114: S.AReg{}       # "r"
     case _: S.Aalu{}
 
-# ENUM-PIN 56feedfd5ba184a9 -- STALE as of the 2026-12-06 re-vendor: the enum moved 76 -> 74
-# (CUSTOM/CUSTOMI/INS deleted, EXTERN/NATIVE added) and this tree has no derivation of the
-# hash, so it cannot be recomputed here.
+# ENUM-PIN 28d6069227b87e08 -- `enum_pin()` in `.agents/slop/cpuseam/portc.py` over the 74 members of
+# `uop/ops.bend`'s `type Op is Data:` block. The pin is what catches an enum move, because the keys below
+# are hand-written and a member inserted anywhere shifts every key after it.
 # TODO(p3) derive ENUM-PIN from `uop/ops.bend`'s `type Op is Data:` block.
-# the arms are ordered by measured frequency, not by the enum. `match` is a linear chain of string
+# the arms are ordered by measured frequency, not by the enum. `match` is a linear chain of integer
 # comparisons, so an arm costs (its position) compares -- at enum order that averages ~38 per uop over 74
 # members. MEASURED over the 5 fixture kernels (782 uops): eight op names cover
 def op_by_idx(nm: U32) -> O.Op:
   match nm:
+    # CONST is the most frequent op there is, so it is the FIRST arm and not the fallback. Arming it is
+    # what makes the coverage EXACT -- every one of the 74 enum indices has an arm, so the `_` below
+    # cannot cover a member that was forgotten.
+    case 58: O.OpsCONST{}
     case 31: O.OpsADD{}
     case 17: O.OpsINDEX{}
     case 22: O.OpsCAST{}
@@ -161,6 +165,8 @@ def op_by_idx(nm: U32) -> O.Op:
     case 7: O.OpsREFPARAM{}
     case 65: O.OpsNATIVE{}
     case 3: O.OpsEXTERN{}
+    # unreachable: every enum index is armed above. Kept because a `match` on a `U32` needs a catch-all,
+    # and it answers the same op it always did for a key the wire cannot produce.
     case _: O.OpsCONST{}
 
 def op_of(+nm: U32) -> O.Op: op_by_idx(nm)
@@ -465,4 +471,9 @@ def main() -> IO(Unit):
   do IO<Unit>:
     as : List<String> <- IO.args()
     ks : List<&2, C.KU> <- walk(skip_first(as), Nil{})
-    IO.print(C.render(C.dev_clang(), True{}, List.reverse(&2, C.KU, ks)))
+    # - and NOT reversed here. `kus_rows` already reverses once (it prepends, and the reverse at its own
+    # end restores wire order), and `walk` appends chunk lists in order -- so a second reverse arrives at
+    # `C.render` BACKWARDS. MEASURED on the 24-uop `E_4_4` wire: the list as decoded renders 303 B and
+    # EQUALS the literal path, and the reversed list renders `unsigned long val0 = (*val0);` with
+    # `Lidx0 < Lidx0` -- the same C as the `E_9` defect this function shipped with.
+    IO.print(C.render(C.dev_clang(), True{}, ks))

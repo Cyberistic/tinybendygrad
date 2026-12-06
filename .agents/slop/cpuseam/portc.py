@@ -193,7 +193,6 @@ def render(uops) -> str:
   return render_many([uops])[0]
 
 
-
 # ===========================================================================
 # THE LIVE PATH: build `renderer/live.bend` ONCE into a JS artifact, then feed it kernels at RUNTIME.
 #
@@ -245,13 +244,19 @@ DT_CODE = {"f32": "1", "i32": "2", "u32": "3", "i64": "4", "u64": "5", "u8": "6"
 ADDR_CODE = {"GLOBAL": "g", "LOCAL": "l", "REG": "r", "ALU": "a", "NONE": "n"}
 
 
-def enum_members() -> list[str]:
+def enum_members(src: str | None = None) -> list[str]:
   """`uop/ops.bend`'s enum, in declaration order -- the index space the wire uses."""
   import re as _re
-  body = _OPS_SRC.read_text()
+  body = src if src is not None else _OPS_SRC.read_text()
   body = body[body.index("type Op is Data:"):]
   body = body[:body.index("\ndef ")]
   return [m[3:] for m in _re.findall(r"^\s+(Ops[A-Z0-9_]+)\{\}", body, _re.M)]
+
+
+def wire_index(members: list[str] | None = None) -> dict[str, int]:
+  """THE WIRE's op numbering: the enum's declaration order, ZERO-BASED. One definition, because the
+  encoder below and the check on `live.bend`'s table must not be two numberings that agree by accident."""
+  return {m: i for i, m in enumerate(members if members is not None else enum_members())}
 
 
 def enum_pin() -> str:
@@ -279,13 +284,18 @@ def _arg(kind: str, payload: str) -> tuple[str, str]:
 
 
 # ===========================================================================
-# THE OP TABLE IS TWO TABLES AND THE ENUM IS THEIR DENOMINATOR, SO THE COVERAGE IS COMPUTED AND NOT ASSUMED.
+# THE OP TABLE IS KEYED BY THE WIRE'S NUMBERING, AND THE KEY->MEMBER PAIR IS CHECKED, NOT JUST THE KEYS.
 #
-# `live.bend` maps a name to an `Op` with `P.op_of` (46 members, the ones the EXECUTOR ports) and then
-# `extra_op` (the rest). **AN UNKNOWN NAME FALLS TO A DEFAULT, WHICH IS A SILENT WRONG ANSWER** -- MEASURED
-# while building this: `PAD` and `MSELECT` defaulted and the kernel rendered `(float4){,,,}`, which compiled.
-# So the enum is READ OUT OF `uop/ops.bend` and the two tables OUT OF `live.bend`, and a member that neither
-# covers RAISES HERE instead of rendering. A new enum member therefore breaks the build, not the C.
+# `live.bend`'s `op_by_idx` is the one hand-written order in this path: the wire carries `wire_index()`
+# (the enum's declaration order, zero-based), and the table maps that number back to an `Op`. **A KEY
+# CHECKED ONLY FOR COVERAGE CERTIFIES A SWAPPED PAIR** -- two arms exchanged leave every index present and
+# still decode every op as the wrong one, which is a silent wrong answer in the C (MEASURED: with 19 and 20
+# exchanged, `E_4_4` rendered `unsigned long alu0 = *(((unsigned long*)(args_8))+0) = 8;;` and clang
+# rejected it). So each arm is compared to the member the WIRE puts at that index, and a member with no
+# arm is named.
+#
+# THE FALLBACK IS PART OF THE CHECK. An unknown index answers the `_` arm, which is a silent wrong answer,
+# so the `_` arm is allowed only when every enum index is armed and the fallback is one of them.
 # ===========================================================================
 _OPS_SRC = ROOT / "tinybendygrad/uop/ops.bend"
 _EXEC_SRC = ROOT / "tinybendygrad/runtime/ops_python.bend"
@@ -293,23 +303,35 @@ _LIVE_SRC = ROOT / "tinybendygrad/renderer/live.bend"
 
 
 def op_table_cover(enum_src: str, exec_src: str, live_src: str) -> tuple[list[str], list[str]]:
-  """(the enum's members, the INDEX ARMS `live.bend` is missing) -- text in, so a doctored copy can be
+  """(the enum's members, the FAULTS in `live.bend`'s `op_by_idx`) -- text in, so a doctored copy can be
   measured. `exec_src` is unused since the op table stopped being the executor's, and is kept so the
   signature (and every caller) does not have to churn."""
   import re as _re
-  body = enum_src[enum_src.index("type Op is Data:"):]
-  body = body[:body.index("\ndef ")]
-  members = [m[3:] for m in _re.findall(r"^\s+(Ops[A-Z0-9_]+)\{\}", body, _re.M)]
+  members = enum_members(enum_src)
+  wire = wire_index(members)
   tbl = live_src[live_src.index("def op_by_idx("):]
   tbl = tbl[:tbl.index("def op_of(")]
   # **THE ARM KEY MAY BE A NUMBER OR A STRING, AND BOTH ARE READ.** `live.bend`'s op table was keyed by
   # the enum index as a DECIMAL STRING, and `PARITY.md` §133 changed it to a `U32` because a `match` on a
   # String in Bend COMPILES TO A CHARACTER TRIE (84 `slice`s and 2,560 `char_len` calls a render) while a
-  # `match` on a `U32` IS AN INTEGER COMPARE. **THIS CHECK'S SUBJECT IS THE COVERAGE, NOT THE
-  # SPELLING** -- so it reads both, and a table that spelled one key would still be checked.
-  have = set(int(m) for m in _re.findall(r'case "(\d+)": O\.Ops', tbl)) | \
-         set(int(m) for m in _re.findall(r'case (\d+): O\.Ops', tbl))
-  return members, [m for i, m in enumerate(members) if i not in have]
+  # `match` on a `U32` IS AN INTEGER COMPARE. **THIS CHECK'S SUBJECT IS THE MAPPING, NOT THE SPELLING** --
+  # so it reads both.
+  arms = [(int(k), m) for k, m in _re.findall(r'case "?(\d+)"?: O\.Ops([A-Z0-9_]+)\{\}', tbl)]
+  fallback = _re.search(r"case _: O\.Ops([A-Z0-9_]+)\{\}", tbl)
+  faults = [f"key {k} is Ops{m}, the wire says Ops{members[k]}" for k, m in arms
+            if k < len(members) and members[k] != m]
+  faults += [f"key {k} is outside the enum ({len(members)} members)" for k, _ in arms if k >= len(members)]
+  faults += [f"key {k} is armed twice" for k in {k for k, _ in arms} if [a for a, _ in arms].count(k) > 1]
+  armed = {k for k, _ in arms}
+  faults += [f"Ops{m} has no arm (wire index {i})" for i, m in enumerate(members) if i not in armed]
+  if fallback is None:
+    faults.append("there is no `case _:` arm; a U32 match will not compile without one")
+  elif fallback.group(1) not in wire:
+    faults.append(f"the `case _:` arm is Ops{fallback.group(1)}, which is not an enum member")
+  elif fallback.group(1) not in [m for _, m in arms]:
+    faults.append(f"the `case _:` arm Ops{fallback.group(1)} is the ONLY arm for it: an unknown wire "
+                  f"index would render as it")
+  return members, faults
 
 
 def _check_op_tables() -> None:
@@ -319,14 +341,14 @@ def _check_op_tables() -> None:
     raise RuntimeError("portc: live.bend has no ENUM-PIN; the op index table is unguarded")
   if pin.group(1) != enum_pin():
     raise RuntimeError(f"portc: the enum moved (pin {pin.group(1)} != {enum_pin()}); regenerate "
-                       f"op_by_idx in liven.bend. REFUSING to render with an order-coupled table.")
-  members, missing = op_table_cover(_OPS_SRC.read_text(), _EXEC_SRC.read_text(), live)
-  if missing:
-    raise RuntimeError(f"portc: live.bend names {len(members) - len(missing)} of {len(members)} ops; "
-                       f"it would render these as a default: {missing}")
+                       f"op_by_idx in live.bend. REFUSING to render with an order-coupled table.")
+  members, faults = op_table_cover(_OPS_SRC.read_text(), _EXEC_SRC.read_text(), live)
+  if faults:
+    raise RuntimeError(f"portc: live.bend's op_by_idx does not match the wire's numbering for "
+                       f"{len(members)} ops: {faults}")
 
 
-_OPS_INDEX = {m: i for i, m in enumerate(enum_members())} if "_OPS_SRC" in globals() else {}
+_OPS_INDEX = wire_index() if "_OPS_SRC" in globals() else {}
 
 
 def wire_rows(rs) -> str:
@@ -527,7 +549,6 @@ class Worker:
 
   def render(self, text: str) -> str:
     """one kernel. Raises `TimeoutError`/`RuntimeError` so the caller can fall back."""
-    import select
     if self.proc is None or self.proc.poll() is not None:
       self.start()
     # **THE FRAME IS "<decimal length>\n<wire>" IN ONE WRITE.** §79.2 measured the file round trip (write,
@@ -603,6 +624,16 @@ def _worker() -> Worker:
   return _WORKER
 
 
+def _pool_child() -> bool:
+  """IS THIS PROCESS A `multiprocessing` CHILD? tinygrad compiles kernels in a POOL, and a spawned child
+  re-imports this module with its own `_WORKER` -- so N children would each start a Worker on the SAME
+  fifo and the SAME `req.wire`. MEASURED on the 4x4 `conv2d`: three kernels, three children, and the C
+  came back as `unsigned long val0 = (*val0);` with `Lidx0 < Lidx0` -- the frame was consumed by a reader
+  that did not write it. One render does not amortise a daemon, so a child renders ONE-SHOT."""
+  import multiprocessing
+  return multiprocessing.parent_process() is not None
+
+
 def render_live(uops) -> str:
   """the C for one kernel, with NO build: the renderer is an artifact and the kernel is an argument."""
   text = wire(uops)
@@ -610,7 +641,7 @@ def render_live(uops) -> str:
   cached = OUT / f"livew_{key}.c"
   if cached.exists():
     return cached.read_text()
-  if os.environ.get("BEND_SERVE") == "0" or _OFF[0]:
+  if os.environ.get("BEND_SERVE") == "0" or _OFF[0] or _pool_child():
     src = _render_wire(text)
   else:
     try:
