@@ -2138,8 +2138,8 @@ def g_n(g: G, i: Nat) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, G.ix(g), i), 0)
 
 def g_psize(slot: U32) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), None{}, None{}, None{}, S.AGlobal{}, None{}, False{},
-             None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{},
+             None{}, None{}, False{}, None{}, None{}}
 
 # an UNSHARD's arg is the sharded AXES (ops.py:748), which is `ATuple{ys}`
 def g_u(sh: List<&2, U32>) -> O.Arg:

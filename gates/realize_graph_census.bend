@@ -247,8 +247,8 @@ def rs_dev_n(d: S.Dev) -> U32:
 # match. Both halves are `PArg.of` (`realize.bend:231`), verbatim.
 def rs_pay.pa(pa: O.ParamArg) -> String:
   match pa:
-    case O.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device,
-                    volatile, image, buffer, bind_on_realize, val}:
+    case O.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device,
+                    volatile, image, buffer, bind_on_realize, val, spec}:
       rs_pay.box(String.concat([rs_opt_str(name), ":", rs_opt_const(val)]))
 
 def rs_pay.ki(ki: O.KernelInfo) -> String:
@@ -445,19 +445,19 @@ def rs_zf() -> O.PyRange:
 # `ParamArg` field cannot be chosen by a caller that was handed the tag. The 13 fields
 # are `main_arena`'s `buf_arg` (`realize.bend:1552`) index for index; only the 8th moves.
 def rs_buf_dev(slot: U32, nm: String, d: S.Dev) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), None{}, None{}, Some{nm}, S.AGlobal{},
-             Some{d}, False{}, None{}, Some{0}, False{}, None{}}
+  O.ParamArg{slot, S.int32(), None{}, Some{nm}, S.AGlobal{},
+             Some{d}, False{}, None{}, Some{0}, False{}, None{}, None{}}
 
 def rs_buf(slot: U32, nm: String) -> O.ParamArg:
   rs_buf_dev(slot, nm, rs_cpu())
 
 def rs_var(slot: U32, nm: String) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), Some{rs_zf()}, Some{1}, Some{nm}, S.Aalu{},
-             None{}, False{}, None{}, Some{0}, False{}, None{}}
+  O.ParamArg{slot, S.int32(), Some{rs_zf()}, Some{nm}, S.Aalu{},
+             None{}, False{}, None{}, Some{0}, False{}, None{}, None{}}
 
 def rs_bnd(slot: U32, nm: String) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), Some{rs_zf()}, Some{1}, Some{nm}, S.Aalu{},
-             None{}, False{}, None{}, Some{0}, False{}, Some{O.CInt{H.i64_of_i32(4)}}}
+  O.ParamArg{slot, S.int32(), Some{rs_zf()}, Some{nm}, S.Aalu{},
+             None{}, False{}, None{}, Some{0}, False{}, Some{O.CInt{H.i64_of_i32(4)}}, None{}}
 
 def rs_ci(nm: String) -> O.CallInfo:
   O.CallInfo{Some{nm}, False{}, False{}, S.void()}

@@ -1175,7 +1175,7 @@ def dv.of(+nm: String, +acc: Vz, idx: U32) -> String:
 
 # `UOp.variable(name, vmin, vmax)` -- ops.py:669. The node is a PARAM, so
 def fx_var(+ar: O.Arena, slot: U32, nm: String, dtype: S.Dt) -> O.Found:
-  O.UOp.new.param(ar, O.OpsPARAM{}, None{}, O.AParam{O.ParamArg{slot, dtype, None{}, None{}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}}}, O.TNone{})
+  O.UOp.new.param(ar, O.OpsPARAM{}, None{}, O.AParam{O.ParamArg{slot, dtype, None{}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 def mm_i(n: U32, lo: U32, hi: U32) -> List<&2, MRng>:
   [MRng{n, lo, hi}]
@@ -1506,8 +1506,8 @@ def bv_w.ofneg() -> U32:
 def c2d_pa(slot: U32, dt: S.Dt) -> O.ParamArg: O.ParamArg.of(slot, dt)
 
 def c2d_pat(slot: U32, dt: S.Dt) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, None{}, S.AGlobal{}, Some{O.s5.d1(0)},
-             False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{O.s5.d1(0)},
+             False{}, None{}, None{}, False{}, None{}, None{}}
 
 def c2d_buf(+ar: O.Arena, slot: U32, dt: S.Dt) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{1}, O.AParam{c2d_pa(slot, dt)}, O.TNone{})

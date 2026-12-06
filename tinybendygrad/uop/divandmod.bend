@@ -243,40 +243,12 @@ def dm_point.go(ar: O.Arena, d: U32, op: O.Op, +cx: Maybe<&2, U32>, +cy: Maybe<&
 def dm_point(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
   dm_point.go(ar, d, O.Arena.op(ar, d), dm_val(ar, O.Arena.src0(ar, d)), dm_val(ar, O.Arena.src(ar, d, 1)))
 
-# PARAM // c is irreducible -- divandmod.py:15, and it is the last of the three
-# 1 (ops.py:1013) and `1 % 1 == 0`, so `MOD(param, CONST(1))` rewrites to
-def dm_multiple_of.mod(mult: Maybe<&2, U32>, y: U32) -> Bool:
-  match mult:
-    case Some{k}: U32.is_zero(dm_floormod(k, y))
-    case None{}: False{}
-
-def dm_multiple_of.param(arg: O.Arg, y: U32) -> Bool:
-  match arg:
-    case O.AParam{pa}: dm_multiple_of.mod(O.ParamArg.multiple_of(pa), y)
-    case _: False{}
-
-def dm_multiple_of.go(op: O.Op, arg: O.Arg, y: U32) -> Bool:
-  match op:
-    case O.OpsPARAM{}: dm_multiple_of.param(arg, y)
-    case _: False{}
-
-def dm_multiple_of(+ar: O.Arena, +d: U32) -> Bool:
-  dm_multiple_of.go(O.Arena.op(ar, O.Arena.src0(ar, d)), O.Arena.arg(ar, O.Arena.src0(ar, d)),
-                    dm_ival(dm_val(ar, O.Arena.src(ar, d, 1))))
-
-# divandmod.py:15. DIV is the `None`, so the ladder below keys on it.
-def dm_multiple_of.hit(ar: O.Arena, op: O.Op) -> Maybe<&2, O.Found>:
-  match op:
-    case O.OpsDIV{}: None{}
-    case _: Some{O.UOp.const(ar, O.CInt{H.i64_of_i32(0)})}
-
-def dm_multiple_of.arm.go(+ar: O.Arena, d: U32, hit: Bool) -> Maybe<&2, O.Found>:
-  match hit:
-    case True{}: dm_multiple_of.hit(ar, O.Arena.op(ar, d))
-    case False{}: None{}
-
-def dm_multiple_of.arm(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
-  dm_multiple_of.arm.go(ar, d, dm_multiple_of(ar, d))
+# THE `multiple_of` ARM IS GONE, AND UPSTREAM IS WHY. It rewrote `MOD(param, CONST(c))` to
+# `CONST(0)` when the PARAM's `multiple_of` divided `c`, and it read a field upstream does not
+# have at this pin: `rg -n multiple_of tinygrad/` answers NOTHING, and upstream's
+# `fold_divmod_general` (divandmod.py:8-91) has no such rule. With the field replaced by
+# `ParamArg.spec` the arm cannot be written, so it is deleted rather than re-pointed at a
+# field that means something else. The rows it answered MOVED: see the `dm_rows` comment.
 
 def dm_first2.go(b: Maybe<&2, O.Found>, c: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
   match b:
@@ -1491,14 +1463,14 @@ def fold_divmod_general.go(+ar: O.Arena, +d: U32, zero: Bool) -> Maybe<&2, O.Fou
     case True{}: None{}
     case False{}:
       +g = dm_dg_gcd(ar, O.Arena.src0(ar, d), O.Arena.src(ar, d, 1))
-      dm_first2.go(dm_point(ar, d), dm_first2.go(dm_multiple_of.arm(ar, d),
+      dm_first2.go(dm_point(ar, d),
                      dm_first2.go(dm_nd.arm(ar, d),
                        dm_first2.go(dm_rnm(ar, d),
                          dm_first2.go(dm_ex.arm(ar, d, O.Arena.src0(ar, d), O.Arena.src(ar, d, 1)),
                            dm_first2.go(dm_cg.arm(ar, d, O.Arena.src0(ar, d), O.Arena.src(ar, d, 1)),
                              dm_first2.go(dm_dg_arm.g(O.Found.ar(g), d, g),
                                          dm_fr.arm(O.Found.ar(g), d, O.Arena.src0(O.Found.ar(g), d),
-                                                   O.Arena.src(O.Found.ar(g), d, 1)))))))))
+                                                   O.Arena.src(O.Found.ar(g), d, 1))))))))
 
 def fold_divmod_general(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
   fold_divmod_general.go(ar, d, dm_zero(ar, d))
@@ -1671,20 +1643,24 @@ def div_and_mod_symbolic(+fx: F.Folded, self: U32) -> Hit:
 #   nroots=26      how many roots the fixture arena holds. THE COUNT ROW: a
 #   zero_r04=1     divandmod.py:11 on a `CONST(0)` divisor. Python RAISES.
 #   on_r13=1 out_r13=CONST(1)          `6//4`, divandmod.py:13's CONST/CONST arm.
-#   out_r17=CONST(0)   divandmod.py:15: `Pp.multiple_of == 4` and `4 % 4 == 0`,
-#   out_r18=CONST(0)   THE DEFAULT ROW: `Pz.multiple_of` is 1 (ops.py:1013) and
+#   **THE THREE ROWS BELOW ARE THE PRE-`spec` MEASUREMENTS AND THEY MOVED.** `Pp` and
+#     `Pq` were built with `multiple_of` 4 and 3, and `ParamArg` no longer has that field
+#     (it is `spec` now, and upstream has neither), so the `dm_multiple_of` arm is DELETED
+#     and `const_factor` on a PARAM answers upstream's 1. What r17, r18 and r19 answer
+#     now is a MEASUREMENT this file does not carry: re-run `gates/divandmod-gate.py`.
+#   out_r17=CONST(0)   was `Pp.multiple_of == 4` and `4 % 4 == 0`, divandmod.py:15,
+#   out_r18=CONST(0)   was THE DEFAULT ROW: `Pz.multiple_of` is 1 and `1 % 1 == 0`,
 #   out_r19=DIV(DIV(Pp,CONST(4)),CONST(1))   `Pp//4`: THE **NEW** ARM
-#     (`divide_by_gcd`, divandmod.py:72-77) ANSWERS IT, AND IT ANSWERED `none`
-#     BEFORE THE ARM EXISTED.  **AND THE ROW IS PORT-ONLY AND UPSTREAM CANNOT
+#     (`divide_by_gcd`, divandmod.py:72-77) ANSWERED IT, AND IT ANSWERED `none`
+#     BEFORE THE ARM EXISTED.  **AND THE ROW WAS PORT-ONLY AND UPSTREAM CANNOT
 #     COMPUTE IT**: MEASURED 2026-11-24, THE FIXTURE's `Pp` IS A PARAM WITH
 #     **NO SRCS**, AND UPSTREAM's `gcd` CALLS `uops[0].const_like(...)` WHICH
 #     NEEDS A SHAPE, AND `_shape` ON A SRC-LESS PARAM **RAISES** `IndexError`
 #     (ops.py:351 ASSERTS `len(self.src[0].as_shape) <= 1`).  **AND THE
-#     PORT's GCD IS 4 AND NOT 1** BECAUSE THE PORT's `const_factor` READS A
-#     PARAM's `multiple_of` (ops.bend:4013) AND UPSTREAM's `const_factor` FOR A
-#     PARAM IS **1** (ops.py:1020) -- **AND `multiple_of` DOES NOT EXIST AT THE
-#     PIN AT ALL** (MEASURED: `git show f5ac54685074:tinygrad/uop/ops.py | grep
-#     -c multiple_of` ANSWERS **0**).  SO THE ARM FIRES HERE AND NOT UPSTREAM.
+#     PORT's GCD WAS 4 AND NOT 1** BECAUSE THE PORT's `const_factor` READ A
+#     PARAM's `multiple_of` -- **AND `multiple_of` DOES NOT EXIST AT THE
+#     PIN AT ALL** (MEASURED: `rg -n multiple_of tinygrad/` ANSWERS **0**), WHICH IS
+#     WHY THE FIELD IS GONE AND THIS ARM WITH IT.
 #     THE **DIFFERENTIAL** ROWS ARE ON SIZED PARAMs, WHERE UPSTREAM ANSWERS.
 #   out_r21=none   `Px%4`: past divandmod.py:15, i.e. behind the wall. Python
 #    ops.py:1013 is load-bearing in a place no code comment mentions.
@@ -1766,11 +1742,10 @@ def dm_rejlen.put(m: Maybe<&2, O.PMEntry>, k: U32) -> U32:
 def dm_rejlen(n: U32) -> U32:
   dm_rejlen.put(List.get(&2, O.PMEntry, O.PMEntrys.es(dm_table()), U32.to_nat(n)), 0)
 
-def dm_param.range(dt: S.Dt, mult: U32, nm: String, lo: U32, vmax: U32) -> O.ParamArg:
-  O.ParamArg{0, dt, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(vmax)}},
-             Some{mult}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}}
-def dm_param(dt: S.Dt, mult: U32, nm: String) -> O.ParamArg:
-  dm_param.range(dt, mult, nm, 0, 100)
+def dm_param.range(dt: S.Dt, nm: String, lo: U32, vmax: U32) -> O.ParamArg:
+  O.ParamArg{0, dt, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(vmax)}}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
+def dm_param(dt: S.Dt, nm: String) -> O.ParamArg:
+  dm_param.range(dt, nm, 0, 100)
 
 
 #  r21 t2_var MOD(Px,C(4))       -> None: past divandmod.py:15
@@ -1787,13 +1762,13 @@ def trees() -> Gate:
   +cm2 = O.UOp.const(O.Found.ar(c10), O.CInt{H.i64_of_i32(4294967294)})
   +cm4 = O.UOp.const(O.Found.ar(cm2), O.CInt{H.i64_of_i32(4294967292)})
   +cm7 = O.UOp.const(O.Found.ar(cm4), O.CInt{H.i64_of_i32(4294967289)})
-  +px = O.UOp.new(O.Found.ar(cm7), O.OpsPARAM{}, Nil{}, O.AParam{dm_param(S.weakint(), 1, "x")}, O.TNone{})
-  +pp = O.UOp.new(O.Found.ar(px), O.OpsPARAM{}, Nil{}, O.AParam{dm_param(S.weakint(), 4, "p")}, O.TNone{})
-  +pq = O.UOp.new(O.Found.ar(pp), O.OpsPARAM{}, Nil{}, O.AParam{dm_param(S.weakint(), 3, "q")}, O.TNone{})
-  +pz = O.UOp.new(O.Found.ar(pq), O.OpsPARAM{}, Nil{}, O.AParam{dm_param(S.weakint(), 1, "z")}, O.TNone{})
-  +pi = O.UOp.new(O.Found.ar(pz), O.OpsPARAM{}, Nil{}, O.AParam{dm_param(S.int32(), 1, "i")}, O.TNone{})
-  +py = O.UOp.new(O.Found.ar(pi), O.OpsPARAM{}, Nil{}, O.AParam{dm_param.range(S.weakint(), 1, "y", 0, 0)}, O.TNone{})
-  +py05 = O.UOp.new(O.Found.ar(py), O.OpsPARAM{}, Nil{}, O.AParam{dm_param.range(S.weakint(), 1, "u", 0, 5)}, O.TNone{})
+  +px = O.UOp.new(O.Found.ar(cm7), O.OpsPARAM{}, Nil{}, O.AParam{dm_param(S.weakint(), "x")}, O.TNone{})
+  +pp = O.UOp.new(O.Found.ar(px), O.OpsPARAM{}, Nil{}, O.AParam{dm_param(S.weakint(), "p")}, O.TNone{})
+  +pq = O.UOp.new(O.Found.ar(pp), O.OpsPARAM{}, Nil{}, O.AParam{dm_param(S.weakint(), "q")}, O.TNone{})
+  +pz = O.UOp.new(O.Found.ar(pq), O.OpsPARAM{}, Nil{}, O.AParam{dm_param(S.weakint(), "z")}, O.TNone{})
+  +pi = O.UOp.new(O.Found.ar(pz), O.OpsPARAM{}, Nil{}, O.AParam{dm_param(S.int32(), "i")}, O.TNone{})
+  +py = O.UOp.new(O.Found.ar(pi), O.OpsPARAM{}, Nil{}, O.AParam{dm_param.range(S.weakint(), "y", 0, 0)}, O.TNone{})
+  +py05 = O.UOp.new(O.Found.ar(py), O.OpsPARAM{}, Nil{}, O.AParam{dm_param.range(S.weakint(), "u", 0, 5)}, O.TNone{})
   +q3 = O.UOp.alu(O.Found.ar(py05), O.OpsDIV{}, [O.Found.i(px), O.Found.i(c3)])
   +a5 = O.UOp.alu(O.Found.ar(q3), O.OpsADD{}, [O.Found.i(q3), O.Found.i(c5)])
   +b5 = O.UOp.alu(O.Found.ar(a5), O.OpsADD{}, [O.Found.i(c5), O.Found.i(q3)])

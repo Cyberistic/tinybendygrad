@@ -56,14 +56,13 @@ def schedule_vars(+ar: O.Arena, +big_sink: U32, +linear: U32) -> P.SVar:
 # `ParamArg(slot=0, dtype=int32, size=4, name='a', device='CPU')`. The port
 # interned device NAMES as `S.D1{tag}`, and tag 0 stands for CPU.
 def g_pb(+slot: U32, +nm: String) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), None{}, None{}, Some{nm}, S.AGlobal{},
-    Some{S.D1{0}}, False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, S.int32(), None{}, Some{nm}, S.AGlobal{},
+    Some{S.D1{0}}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 # `UOp.variable("v", 0, 10, dtype=int32)` and `.bind(3)`. The slot is `None` in
 # Python's `-1`; nothing in this file reads a slot, so it is 0 here.
 def g_pv(+nm: String, val: Maybe<&2, O.Const>) -> O.ParamArg:
-  O.ParamArg{0, S.int32(), Some{O.PyRange{H.i64_of_i32(0), H.i64_of_i32(10)}},
-    Some{1}, Some{nm}, S.Aalu{}, None{}, False{}, None{}, None{}, False{}, val}
+  O.ParamArg{0, S.int32(), Some{O.PyRange{H.i64_of_i32(0), H.i64_of_i32(10)}}, Some{nm}, S.Aalu{}, None{}, False{}, None{}, None{}, False{}, val, None{}}
 
 # `UOp._buffer` (ops.py:831) is `src=(shape_to_shape_arg((size,)),)+device_range_src(device)`,
 # and `device_range_src` (:829) is `()` for a SINGLE STRING device -- so a BUFFER's src is ONE

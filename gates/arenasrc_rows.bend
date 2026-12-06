@@ -43,7 +43,7 @@ import ./../tinybendygrad/function.bend as FN
 import ./../tinybendygrad/tensor.bend as T
 
 def pa() -> O.ParamArg:
-  O.ParamArg{0, S.single(), None{}, None{}, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, S.single(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def mshow(m: Maybe<&2, U32>) -> String:
   match m:

@@ -52,7 +52,7 @@ import ./../tinybendygrad/uop/fold.bend as F
 # to an easier answer. The `nsrc` row is the one that can tell the two apart, and it is
 # the reason `nsrc` is a row at all.
 def pa(dt: S.Dt) -> O.ParamArg:
-  O.ParamArg{0, dt, None{}, None{}, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, dt, None{}, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def buf(ar: O.Arena, size: Maybe<&2, U32>) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, size, O.AParam{pa(S.single())}, O.TNone{})

@@ -63,7 +63,7 @@ Closed categories keep one row and no prose. Open ones keep the head of their bl
 | `onespelling-precision` | `[##........]` | 2/3 | **A CENSUS OF 254 FINDINGS NOBODY HAD READ IS NOT A MEASUREMENT, |
 | `target-census` | `[###......]` | 3/6 | `gates/target-census-gate.py` ANSWERS `VERDICT PASS -- 0 of 4 claims failed` (2026-12-05): `type Target` IS DECLARED ONCE, AT `tinybendygrad/helpers.bend:2720`, AND `uop/ops.bend:613` READS `H.Target`. THE BAR'S 6 IS NOT RECONSTRUCTIBLE FROM THE BLOCK, SO THE ROW IS NOT CLOSED. |
 | `target-roundtrip` | `[##.......]` | 2/7 | THE ROUND TRIP NOW TYPES: `bin/bend gates/target-roundtrip.bend --check-only` READS `ALL PROOFS CHECK` (2026-12-05, WITHIN-LIMITS). THE BAR'S OTHER FIVE ITEMS ARE NOT NAMED IN THE BLOCK. |
-| `paramarg-spec` | `[##]` | 2/3 | **THE PORT's `ParamArg` IS MISSING **UPSTREAM's **13th **FIELD** (`spec`). |
+| `paramarg-spec` | `[##]` | 2/3 | **THE PORT's `ParamArg` IS MISSING **UPSTREAM's **13th **FIELD** (`spec`). **CORRECTED 2026-12-06: IT WAS A SUBSTITUTION, NOT AN OMISSION, AND IT IS LANDED -- see the section.** |
 | `fold-graph-arity` | `[##]` | 2/3 | **`gates/fold_graph_census.bend` **IS **BROKEN **AND **THE **FIX **CHANGES |
 | `wk-eval-oracle` | `[##]` | 2/3 | **`gates/wk-eval-oracle.py` **IS **THE **CPYTHON **HALF **OF **THE **SAME |
 | `untracked-oracle-fragments` | `[##]` | 2/3 | **`oracles/probe-su.bend` **AND **`oracles/probe-targetparse.bend` |
@@ -1154,6 +1154,27 @@ edge would close a cycle (MEASURED, not remembered -- `.agents/slop/programinfo/
 
 ### paramarg-spec  `[##]` 2/3
 
+**CORRECTED 2026-12-06, AND THE PORT SIDE IS LANDED.** The row's premise -- "upstream declares
+13 fields and the port declares 12, so the port is SHORT" -- is **WRONG AT THIS PIN**.
+MEASURED: `dataclasses.fields(ParamArg)` answers **12** and the order is
+`slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec`;
+`ParamArg(0, dtypes.int32, multiple_of=1)` raises `TypeError`; `rg -n multiple_of tinygrad/`
+answers **NOTHING**. So upstream is 12 wide with `spec` and **NO `multiple_of`**, and the port's
+`ops.bend:530-541` was 12 wide with `multiple_of` and **NO `spec`** -- **A SUBSTITUTION**, which is
+why the arity matched and every positional site and 12-field `match` arm lined up by accident.
+
+**AND `multiple_of` WAS LOAD-BEARING IN THE PORT, WHICH THE ROW DID NOT KNOW.** Three port-only
+behaviours read it: `cf.defs` (`const_factor` on a PARAM, ops.bend:4072), `dv.mo` (`divides` on a
+PARAM, ops.bend:4337) and `dm_multiple_of` (a whole divandmod arm, divandmod.bend:248-279). Upstream
+answers 1 / `None` / has no such rule, so deleting the field moves those three toward upstream and
+MOVES the divandmod gate's r17/r18/r19 rows -- the port's own comment already said so.
+
+**LANDED:** `spec: Maybe<&2, D.Bspec>` (device.bend's `Bspec` IS upstream's `BufferSpec`, and the
+new `ops.bend -> device.bend` edge is acyclic), 126 twelve-element sites re-spelled across the port
+and 13 gate drivers, the `ParamArg.spec` accessor, `eq_bspec`/`eq_opt_bspec`, and a `pa_spec` repr
+term. **NOT DONE, and it is the row's own remaining unit:** the ONE upstream reader of `arg.spec` is
+`hcq2.py:496`'s `bufferize_buf`, and the port's `bufferize_buf` cannot read it yet.
+
 paramarg-spec [##] 2/3  **THE PORT's `ParamArg` IS MISSING **UPSTREAM's **13th **FIELD** (`spec`).
                        **MY **FIRST **FRAMING **OF **THIS **WAS **WRONG **AND **THIS **IS **THE
                        **CORRECTED **ONE.** MEASURED
@@ -1172,6 +1193,15 @@ paramarg-spec [##] 2/3  **THE PORT's `ParamArg` IS MISSING **UPSTREAM's **13th *
 *…42 more lines in the archive.*
 
 ### fold-graph-arity  `[##]` 2/3
+
+**AND `paramarg-spec`'s LANDING DOES NOT UNBLOCK IT (2026-12-06).** The two are about DIFFERENT
+fields: this row is `ParamArg.size` (moved to `src[0]` by upstream `72f98ffe0`, already dropped by
+the port), and `paramarg-spec` was `multiple_of` -> `spec`. MEASURED after the landing:
+`gates/fold_graph_census.bend:142` and `:271` are **13 elements** wide against a **12**-field
+record, and the driver is UNTOUCHED by that change, so its error is the same one it had before:
+`expected ../tinybendygrad/uop/ops.ParamArg with 12 fields`. **THE ROW'S REMAINING WORK IS NOW
+BIGGER, NOT SMALLER**: dropping `size` alone would still leave `multiple_of` in the literal, which
+is no longer a field at all.
 
 fold-graph-arity [##] 2/3  **`gates/fold_graph_census.bend` **IS **BROKEN **AND **THE **FIX **CHANGES
                        **THE **FIXTURE, **THE **ROWS **AND **THE **GATE's **ORACLE.** MEASURED

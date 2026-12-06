@@ -2887,8 +2887,8 @@ def g_keys() -> O.Found:
   O.UOp.const(O.Found.ar(c3), O.CBool{True{}})
 
 def g_buf() -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def g_add() -> O.Found:
   +z = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(0)})
@@ -3031,8 +3031,8 @@ def lf_c4(+a: Bnd, +b: Bnd, +c: Bnd, +d: Bnd) -> List<&2, Bnd2>:
   [Bnd2{a, a}, Bnd2{b, b}, Bnd2{c, c}, Bnd2{d, d}]
 
 def lf_pa(lo: H.I64, hi: H.I64) -> O.Arg:
-  O.AParam{O.ParamArg{0, S.int32(), Some{O.PyRange{lo, hi}}, None{}, None{}, S.AGlobal{}, None{},
-    False{}, None{}, None{}, False{}, None{}}}
+  O.AParam{O.ParamArg{0, S.int32(), Some{O.PyRange{lo, hi}}, None{}, S.AGlobal{}, None{},
+    False{}, None{}, None{}, False{}, None{}, None{}}}
 
 def dt_row(nm: String, lo: Bnd, hi: Bnd) -> IO(Unit):
   IO.print(String.concat(["bl_dt_", nm, " lo=", bnd_show(lo), " hi=", bnd_show(hi)]))
@@ -3139,9 +3139,9 @@ def UOp.is_variable(+ar: O.Arena, +tb: Table, +i: U32) -> Bool:
 # `UOp.unbound` -- ops.py:1027. `self.replace(arg=replace(self.arg, val=None),
 def UOp.unbound.arg(+x: O.ParamArg) -> O.ParamArg:
   match x:
-    case O.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, _val}:
-      O.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer,
-                 bind_on_realize, None{}}
+    case O.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, _val, spec}:
+      O.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer,
+                 bind_on_realize, None{}, spec}
 
 def UOp.unbound.of(+arg: O.Arg, +ar: O.Arena, +i: U32) -> O.Found:
   match arg:
@@ -3186,7 +3186,7 @@ def UOp.vpush.one(+tb: Table, +x: U32, +r: VarR) -> VarR:
   UOp.vpush.add(Bool.pick(U32, UOp.is_variable(VarR.ar(r), tb, x), O.Found.i(f), x), VarR{O.Found.ar(f), VarR.xs(r)})
 
 def UOp.vpush.mint(+hi: H.I64, +d: S.Dt, +r: VarR) -> VarR:
-  +f = O.UOp.variable(VarR.ar(r), "_device_num", H.i64_zero(), hi, 1, d)
+  +f = O.UOp.variable(VarR.ar(r), "_device_num", H.i64_zero(), hi, d)
   UOp.vpush.add(O.Found.i(f), VarR{O.Found.ar(f), VarR.xs(r)})
 
 def UOp.variables.pa(+tb: Table, +x: U32, +ad: S.Addr, +r: VarR) -> Maybe<&2, VarR>:
@@ -3795,8 +3795,8 @@ def rng_of_row(nm: String, +f: O.Found) -> IO(Unit):
 
 # THE MOVEMENT FIXTURES AND ROWS: `dt_shape`'s arms for ops.py:414-431's five
 def g_mv_pa() -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def g_mv_st23(ar: O.Arena) -> O.Found:
   +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(2)})
@@ -3843,8 +3843,8 @@ def g_mv_expsym() -> O.Found:
 # `UOp.variable(name, lo, hi)` -- ops.py:1015-1018 -- is `ParamArg(slot, weakint,
 def g_mv_var(ar: O.Arena, lo: H.I64, hi: H.I64, nm: String) -> O.Found:
   O.UOp.new(ar, O.OpsPARAM{}, Nil{},
-    O.AParam{O.ParamArg{0, S.weakint(), Some{O.PyRange{lo, hi}}, Some{1}, Some{nm},
-      S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}}}, O.TNone{})
+    O.AParam{O.ParamArg{0, S.weakint(), Some{O.PyRange{lo, hi}}, Some{nm},
+      S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 # off CPython's own default, not typed.
 def g_mv_var_n(ar: O.Arena, nm: String) -> O.Found:
@@ -4010,8 +4010,8 @@ def mw_c(ar: O.Arena, n: U32) -> O.Found:
   O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
 
 def mw_pa(dt: S.Dt, vmm: Maybe<&2, O.PyRange>) -> O.ParamArg:
-  O.ParamArg{0, dt, vmm, None{}, None{}, S.AGlobal{}, None{},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, dt, vmm, None{}, S.AGlobal{}, None{},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def mw_b(+ar: O.Arena) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{mw_pa(S.int32(), None{})}, O.TNone{})
@@ -4327,8 +4327,8 @@ def t_bnd_void_is_bool() -> Bool:
 
 # answers are DIFFERENT somewhere. A port that answered `base` three times
 def vb_pa() -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def vb_buf() -> O.Found:
   O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{vb_pa()}, O.TNone{})

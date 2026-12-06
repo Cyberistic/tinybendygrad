@@ -582,12 +582,12 @@ def b2u(b: Bool) -> U32:
     case False{}: 0
 
 def psize(n: Maybe<&2, U32>) -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
-             None{}, False{}, None{}}
+  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
+             None{}, False{}, None{}, None{}}
 
 def pimage(h: U32, w: U32) -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, None{}, False{},
-             Some{O.Img{h, w}}, None{}, False{}, None{}}
+  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{},
+             Some{O.Img{h, w}}, None{}, False{}, None{}, None{}}
 
 def g() -> G:
   +c0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(0)})

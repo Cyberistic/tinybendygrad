@@ -57,9 +57,9 @@ def with_storage.is_store(op: O.Op) -> Bool:
 # syntax -- convention 6.  THE SIZE IS NOT AMONG THEM: it is `src[0]` now, and
 # `with_storage` never rewrites `src`.
 def with_storage.arg(+pa: O.ParamArg, dt: S.Dt) -> O.ParamArg:
-  O.ParamArg{O.ParamArg.slot(pa), dt, O.ParamArg.vmin_vmax(pa), O.ParamArg.multiple_of(pa),
+  O.ParamArg{O.ParamArg.slot(pa), dt, O.ParamArg.vmin_vmax(pa),
     O.ParamArg.name(pa), O.ParamArg.addrspace(pa), O.ParamArg.device(pa), O.ParamArg.volatile(pa),
-    O.ParamArg.image(pa), O.ParamArg.buffer(pa), O.ParamArg.bind_on_realize(pa), O.ParamArg.val(pa)}
+    O.ParamArg.image(pa), O.ParamArg.buffer(pa), O.ParamArg.bind_on_realize(pa), O.ParamArg.val(pa), O.ParamArg.spec(pa)}
 
 def with_storage.arg.of(a: O.Arg, dt: S.Dt) -> O.Arg:
   match a:
@@ -234,8 +234,8 @@ def supported_dtypes(emu: List<&2, S.Dt>) -> List<&2, S.Dt>: supported_dtypes.go
 #   substrate. `TODO(p3) __init__.py:26 symbol=from_uops`.
 
 def pa_g(slot: U32, dt: S.Dt) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def g_buf() -> O.Found:
   O.UOp.new.param(O.Arena.empty(), O.OpsPARAM{}, Some{4}, O.AParam{pa_g(0, S.int32())}, O.TNone{})

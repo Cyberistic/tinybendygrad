@@ -546,15 +546,15 @@ def dc_l_fold.go(+on: U32, +acc: Hit,+tag: U32, m: Maybe<&2, O.Found>) -> Hit:
 def dc_l_fold(+acc: Hit,+tag: U32, m: Maybe<&2, O.Found>) -> Hit:
   dc_l_fold.go(Hit.on(acc), acc, tag, m)
 
-# `ParamArg` has thirteen fields in `ops.bend`'s declaration order, so this spells
+# `ParamArg` has twelve fields in `ops.bend`'s declaration order, so this spells
 # them out against ops.py:1015's `ParamArg(-1, dtype, name=name,
-# vmin_vmax=(min_val,max_val), multiple_of=multiple_of, addrspace=AddrSpace.ALU)`.
-def dcp.range(+dt: S.Dt,+mult: U32,+nm: String,+lo: U32,+vmax: U32) -> O.ParamArg:
-  O.ParamArg{0, dt, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(vmax)}},
-             Some{mult}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}}
+# vmin_vmax=(min_val,max_val), addrspace=AddrSpace.ALU)` -- `multiple_of` is not a
+# parameter of `UOp.variable` at this pin and not a field of `ParamArg`.
+def dcp.range(+dt: S.Dt,+nm: String,+lo: U32,+vmax: U32) -> O.ParamArg:
+  O.ParamArg{0, dt, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(vmax)}}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
-def dcp(+dt: S.Dt,+mult: U32,+nm: String) -> O.ParamArg:
-  dcp.range(dt, mult, nm, 0, 100)
+def dcp(+dt: S.Dt,+nm: String) -> O.ParamArg:
+  dcp.range(dt, nm, 0, 100)
 
 def dc_lab.name(m: Maybe<&2, String>,+k: String) -> String:
   match m:
@@ -1376,13 +1376,13 @@ def fixtures() -> Gate:
   +c1f = dc_cflt(O.Found.ar(c200), 1.0)
   +ctx = O.UOp.const(O.Found.ar(c1f), O.CInt{H.i64_of_hi_lo(19088743, 2309737967)})
   +ctk = O.UOp.const(O.Found.ar(ctx), O.CInt{H.i64_of_hi_lo(4277000088, 1985229328)})
-  +pi = O.UOp.new(O.Found.ar(ctk), O.OpsPARAM{}, Nil{}, O.AParam{dcp.range(S.int32(), 1, "i", H.i32_neg(20), 20)}, O.TNone{})
-  +pz = O.UOp.new(O.Found.ar(pi), O.OpsPARAM{}, Nil{}, O.AParam{dcp.range(S.int32(), 1, "z", 0, 100)}, O.TNone{})
-  +pu = O.UOp.new(O.Found.ar(pz), O.OpsPARAM{}, Nil{}, O.AParam{dcp.range(S.uint32(), 1, "u", 0, 40)}, O.TNone{})
-  +pb = O.UOp.new(O.Found.ar(pu), O.OpsPARAM{}, Nil{}, O.AParam{dcp.range(S.boolean(), 1, "b", 0, 1)}, O.TNone{})
-  +pf = O.UOp.new(O.Found.ar(pb), O.OpsPARAM{}, Nil{}, O.AParam{dcp(S.single(), 1, "f")}, O.TNone{})
-  +pg = O.UOp.new(O.Found.ar(pf), O.OpsPARAM{}, Nil{}, O.AParam{dcp(S.single(), 1, "g")}, O.TNone{})
-  +pj = O.UOp.new(O.Found.ar(pg), O.OpsPARAM{}, Nil{}, O.AParam{dcp.range(S.int32(), 1, "j", H.i32_neg(20), 20)}, O.TNone{})
+  +pi = O.UOp.new(O.Found.ar(ctk), O.OpsPARAM{}, Nil{}, O.AParam{dcp.range(S.int32(), "i", H.i32_neg(20), 20)}, O.TNone{})
+  +pz = O.UOp.new(O.Found.ar(pi), O.OpsPARAM{}, Nil{}, O.AParam{dcp.range(S.int32(), "z", 0, 100)}, O.TNone{})
+  +pu = O.UOp.new(O.Found.ar(pz), O.OpsPARAM{}, Nil{}, O.AParam{dcp.range(S.uint32(), "u", 0, 40)}, O.TNone{})
+  +pb = O.UOp.new(O.Found.ar(pu), O.OpsPARAM{}, Nil{}, O.AParam{dcp.range(S.boolean(), "b", 0, 1)}, O.TNone{})
+  +pf = O.UOp.new(O.Found.ar(pb), O.OpsPARAM{}, Nil{}, O.AParam{dcp(S.single(), "f")}, O.TNone{})
+  +pg = O.UOp.new(O.Found.ar(pf), O.OpsPARAM{}, Nil{}, O.AParam{dcp(S.single(), "g")}, O.TNone{})
+  +pj = O.UOp.new(O.Found.ar(pg), O.OpsPARAM{}, Nil{}, O.AParam{dcp.range(S.int32(), "j", H.i32_neg(20), 20)}, O.TNone{})
   # the intermediates, in the oracle's construction order
   +nb = dc_lnot(O.Found.ar(pj), O.Found.i(pb))
   +i5 = dc_alu2(O.Found.ar(nb), O.OpsCMPLT{}, O.Found.i(pi), O.Found.i(c5))

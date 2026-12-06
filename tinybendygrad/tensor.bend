@@ -1135,14 +1135,14 @@ def tn_replace(+t: Tensor, +x: Tensor) -> Maybe<&2, Tensor>:
 # arg is not an `AParam` is a source this def DECLINES, and it says so with a `None` instead of
 # inventing a size.
 def tn_as_param.of(slot: U32, +src: O.ParamArg) -> O.ParamArg:
-  # slot, dtype, size, vmin_vmax, multiple_of, name, addrspace, device, volatile, image,
-  # buffer, bind_on_realize, val. `buffer=None` and `val=None`: a PARAM carries no Buffer
+  # slot, dtype, vmin_vmax, name, addrspace, device, volatile, image,
+  # buffer, bind_on_realize, val, spec. `buffer=None` and `val=None`: a PARAM carries no Buffer
   # (that is WALL 2, and `ParamArg.buffer` is its one device field, as `g_buf` already
   # states), and `param_like` CLEARS `val` upstream (ops.py:1300) so re-slotting a bound
   # Variable drops its binding -- arm 1, a named TODO, and `tn_asparam_slot` is the row
   # that would move if it were ported.
-  O.ParamArg{slot, O.ParamArg.dtype(src), None{}, None{}, None{},
-    S.AGlobal{}, O.ParamArg.device(src), False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, O.ParamArg.dtype(src), None{}, None{},
+    S.AGlobal{}, O.ParamArg.device(src), False{}, None{}, None{}, False{}, None{}, None{}}
 
 # `Tensor(self.uop.param_like(slot))`. The `Maybe` is the port's `tn_len` convention: a
 # `None` is a source this def declines, which is Python's first `param_like` arm. The
@@ -1918,10 +1918,10 @@ def tn_meta_carries(tm: U32, c: MetaCell, +name: String) -> Maybe<&2, O.Metadata
 
 # THE TABLE IS IN `.agents/slop/tables/tensor-2487.md` -- THE GATE.
 def g_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
-  # slot, dtype, size, vmin_vmax, multiple_of, name, addrspace, device, volatile, image,
-  # buffer, bind_on_realize, val -- ops.bend's `ParamArg`, in its order.
-  O.ParamArg{slot, dt, None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  # slot, dtype, vmin_vmax, name, addrspace, device, volatile, image,
+  # buffer, bind_on_realize, val, spec -- ops.bend's `ParamArg`, in its order.
+  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def g_buf(+ar: O.Arena, slot: U32, size: U32, dt: S.Dt) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{g_buf.arg(slot, dt)}, O.TNone{})
@@ -1944,8 +1944,8 @@ def g_t4a(+ar: O.Found) -> O.Found:
 # built on.
 def g_sbuf(+ar: O.Arena, slot: U32) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{1},
-    O.AParam{O.ParamArg{slot, S.single(), None{}, None{}, None{}, S.AGlobal{},
-      Some{S.D1{0}}, False{}, None{}, None{}, False{}, None{}}}, O.TNone{})
+    O.AParam{O.ParamArg{slot, S.single(), None{}, None{}, S.AGlobal{},
+      Some{S.D1{0}}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 # every fixture takes the incoming arena. Two `Found`s from two `Arena.empty()`s are two
 # arenas, and an index means nothing outside its own, so a fixture that built its lhs and

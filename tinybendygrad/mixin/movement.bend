@@ -1098,8 +1098,8 @@ def pool_wide_row() -> IO(Unit):
 
 # THE TABLE IS IN `.agents/slop/tables/mixin-movement-1255.md` -- SECTION I -- THE WRITE HALF. `mixin/movement.py`'s WRAPPERS, in Python's order.
 def mxw_pbuf(slot: U32) -> O.ParamArg:
-  O.ParamArg{slot, S.single(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-             False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, S.single(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+             False{}, None{}, None{}, False{}, None{}, None{}}
 
 # A BUFFER, which is the bottom of every movement graph and the only node in one whose
 # op the fold does not need to answer. It is a `.of` split because the `O.UOp.new` is a

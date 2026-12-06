@@ -1983,10 +1983,10 @@ def sc_resolve_linear_call(+ar: O.Arena, +call: U32, +outer: Map<&2, U32>) -> Ma
 
 def ca_slot.of(x: O.ParamArg, n: U32) -> O.ParamArg:
   match x:
-    case O.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device,
-                    volatile, image, buffer, bind_on_realize, val}:
-      O.ParamArg{n, dtype, vmin_vmax, multiple_of, name, addrspace, device,
-        volatile, image, buffer, bind_on_realize, val}
+    case O.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device,
+                    volatile, image, buffer, bind_on_realize, val, spec}:
+      O.ParamArg{n, dtype, vmin_vmax, name, addrspace, device,
+        volatile, image, buffer, bind_on_realize, val, spec}
 
 def ca_arg.of(arg: O.Arg) -> Maybe<&2, O.ParamArg>:
   match arg:

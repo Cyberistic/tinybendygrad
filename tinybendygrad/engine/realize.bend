@@ -148,7 +148,7 @@ type PArg is Data:
 
 def PArg.of.p(pa: O.ParamArg) -> PArg:
   match pa:
-    case O.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}:
+    case O.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
       PArg{True{}, has_cst(val), O.eq_addr(addrspace, S.Aalu{}), has_range(vmin_vmax), slot, name, device}
 
 def PArg.of(a: O.Arg) -> PArg:
@@ -606,9 +606,9 @@ def kernel_params(+ar: O.Arena, +prg: U32) -> List<&2, U32>:
 # `ops.bend:1447` says once for the whole tree.
 def ka_slotless.pa(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> O.Found:
   match pa:
-    case O.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}:
+    case O.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
       O.UOp.new(ar, O.Arena.op(ar, self), O.Arena.srcs(ar, self),
-                O.AParam{O.ParamArg{O.ParamArg.no_slot(), dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}},
+                O.AParam{O.ParamArg{O.ParamArg.no_slot(), dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}},
                 O.Arena.tag(ar, self))
 
 def ka_slotless.go(+ar: O.Arena, +self: U32, a: O.Arg) -> O.Found:
@@ -1707,20 +1707,20 @@ def Slot.slot(s: Slot) -> U32:
 # `buf_param` uses -- and `is_bound_var` reads `val` only, so the difference is
 # invisible to this file's readers and no row depends on it.
 def buf_arg(+w: Slot) -> O.ParamArg:
-  O.ParamArg{Slot.slot(w), S.int32(), None{}, None{}, Slot.nm(w), S.AGlobal{},
-             Some{cpu_dev()}, False{}, None{}, Some{0}, False{}, None{}}
+  O.ParamArg{Slot.slot(w), S.int32(), None{}, Slot.nm(w), S.AGlobal{},
+             Some{cpu_dev()}, False{}, None{}, Some{0}, False{}, None{}, None{}}
 
 # A kernel-graph VARIABLE: `size=None`, `addrspace=ALU`, a `vmin_vmax`, and
 # `val=None` -- which is exactly what makes `is_bound_var` FALSE (ops.py:1025).
 def var_arg(+w: Slot) -> O.ParamArg:
-  O.ParamArg{Slot.slot(w), S.int32(), Some{zero_four()}, Some{1}, Slot.nm(w), S.Aalu{},
-             None{}, False{}, None{}, Some{0}, False{}, None{}}
+  O.ParamArg{Slot.slot(w), S.int32(), Some{zero_four()}, Slot.nm(w), S.Aalu{},
+             None{}, False{}, None{}, Some{0}, False{}, None{}, None{}}
 
 # The SAME shape with `val` set: the one field `is_bound_var` tests, and the reason
 # realize.py:15's filter drops this node from `get_call_arg_uops`.
 def bnd_arg(+w: Slot) -> O.ParamArg:
-  O.ParamArg{Slot.slot(w), S.int32(), Some{zero_four()}, Some{1}, Slot.nm(w), S.Aalu{},
-             None{}, False{}, None{}, Some{0}, False{}, Some{O.CInt{H.i64_of_i32(4)}}}
+  O.ParamArg{Slot.slot(w), S.int32(), Some{zero_four()}, Slot.nm(w), S.Aalu{},
+             None{}, False{}, None{}, Some{0}, False{}, Some{O.CInt{H.i64_of_i32(4)}}, None{}}
 
 # `Land` is the fixture: the arena plus the indices the gate reads. The FULL index
 # map is in the comment above this def; the fields are the eight the rows need and
@@ -1948,8 +1948,8 @@ def Pl.call(p: Pl, n: U32) -> U32:
 # value is inside a `Some`, so zero is not "absent": `PArg.has_val` asks
 # `val is not None` and not whether the value is truthy.
 def bnd_arg0(+w: Slot) -> O.ParamArg:
-  O.ParamArg{Slot.slot(w), S.int32(), Some{zero_four()}, Some{1}, Slot.nm(w), S.Aalu{},
-             None{}, False{}, None{}, Some{0}, False{}, Some{O.CInt{H.i64_of_i32(0)}}}
+  O.ParamArg{Slot.slot(w), S.int32(), Some{zero_four()}, Slot.nm(w), S.Aalu{},
+             None{}, False{}, None{}, Some{0}, False{}, Some{O.CInt{H.i64_of_i32(0)}}, None{}}
 
 def plants_arena() -> Pl:
   +a0 = O.Arena.empty()

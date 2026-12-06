@@ -335,8 +335,8 @@ def cr_after(+r: T.Tensor, +v: T.Tensor) -> T.Tensor:
 # is the eighth field and `device` the ninth. `bind_on_realize` is the ALLOC's one
 # difference from a BUFFER (creation.py:41 vs ops.py:852) and it is `True`.
 def cr_alloc.arg(slot: U32, +dt: S.Dt, dev: S.Dev) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, None{}, S.AGlobal{}, Some{dev},
-    False{}, None{}, None{}, True{}, None{}}
+  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{dev},
+    False{}, None{}, None{}, True{}, None{}, None{}}
 
 # `next(UOp.unique_num)` -- ops.py:1191 -- is a MONOTONE counter of ALLOCATIONS, and
 # `ops.bend:1361`'s claim that "the arena's length IS that counter" is FALSE: the arena

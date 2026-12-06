@@ -95,8 +95,8 @@ def seek_dec(len_: U32, pos: U32, off: U32, whence: U32) -> String:
 # THE RESHAPE IS CHECKED AGAINST, SO A WRONG COUNT MAKES THE FIXTURE NOT RESOLVE AND
 # THE ROW PRINTED `ABSENT` INSTEAD OF A SHAPE -- WHICH IS WHAT HAPPENED THE FIRST TIME.
 def g_buf_u8() -> O.ParamArg:
-  O.ParamArg{0, S.uint8(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, S.uint8(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def g_buf11() -> O.Found:
   O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{11}, O.AParam{g_buf_u8()}, O.TNone{})
@@ -105,8 +105,8 @@ def g_buf12() -> O.Found:
   O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{12}, O.AParam{g_buf_u8()}, O.TNone{})
 
 def g_buf0_i64() -> O.ParamArg:
-  O.ParamArg{0, S.int64(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, S.int64(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 # RESHAPE(BUFFER(11), STACK(CONST 1, CONST 11)) -- `Tensor(b"Hello World").reshape(1, -1)`.
 def g_1x11() -> T.Tensor:

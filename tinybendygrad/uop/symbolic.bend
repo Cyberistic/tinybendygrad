@@ -5278,7 +5278,7 @@ def t_nd.some(m: Maybe<&1, O.Found>) -> Bool:
 
 def t_nd.graph(+k: H.I64, +c: H.I64) -> O.Found:
   +ar0 = O.Arena.empty()
-  +fx = O.UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(20), 1, S.weakint())
+  +fx = O.UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(20), S.weakint())
   +ar1 = O.Found.ar(fx)
   +ck = O.UOp.const(ar1, O.CInt{k})
   +ar2 = O.Found.ar(ck)

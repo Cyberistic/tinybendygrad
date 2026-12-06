@@ -1071,7 +1071,7 @@ def fn_trace(depth: U32, key8: U32, ms: U32, name: String) -> String:
 # and there is no "give me just the ParamArg" entry point on either side.
 def fx_pa(slot: U32, dt: S.Dt, vv: Maybe<&2, O.PyRange>,
           addr: S.Addr, bor: Bool, buf: Maybe<&2, U32>) -> O.ParamArg:
-  O.ParamArg{slot, dt, vv, None{}, None{}, addr, None{}, False{}, None{}, buf, bor, None{}}
+  O.ParamArg{slot, dt, vv, None{}, addr, None{}, False{}, None{}, buf, bor, None{}, None{}}
 
 def fx_node(+ar: O.Arena, +op: O.Op, srcs: List<&2, U32>, arg: O.Arg) -> O.Found:
   O.UOp.new(ar, op, srcs, arg, O.TNone{})

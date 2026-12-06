@@ -911,7 +911,7 @@ def aprt_rewrite(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
 # ("a parameter or field scrutinee"), so each dispatch is a def that takes the value as
 # an argument -- the `.of` shape this file uses everywhere else.
 def db_arg(slot: U32, dt: S.Dt, addr: S.Addr, dev: Maybe<&2, S.Dev>) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, None{}, addr, dev, False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, dt, None{}, None{}, addr, dev, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def db_n(n: Maybe<&2, U32>, +pa: O.ParamArg, +ar: O.Arena, slot: U32) -> Maybe<&2, O.Found>:
   match n:
@@ -2217,15 +2217,15 @@ def g_tb(g: G) -> F.Table: F.Folded.t(G.fx(g))
 # `ParamArg(slot, int32, size=n, addrspace=GLOBAL)` -- the shape a BUFFER's
 # `size` gives it (`(n,)`), which is what makes `b4`'s shape `(4,)`.
 def g_psize(slot: U32, a: S.Addr) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), None{}, None{}, None{}, a, None{}, False{},
-             None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, S.int32(), None{}, None{}, a, None{}, False{},
+             None{}, None{}, False{}, None{}, None{}}
 
 # A `ParamArg` WITH A DEVICE, which is the only thing `s.device is None` reads.
 # `fold.bend`'s `device_of.param` is how a BUFFER's device is answered, and this
 # is the one fixture node that gives it a `Some` to read.
 def g_pdev(slot: U32) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), None{}, None{}, None{}, S.AGlobal{},
-             Some{S.D1{1}}, False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, S.int32(), None{}, None{}, S.AGlobal{},
+             Some{S.D1{1}}, False{}, None{}, None{}, False{}, None{}, None{}}
 def g_buf.slot(slot: U32, n: U32, a: S.Addr, s: U32) -> O.Arena: O.Arena.empty()
 
 def g_buf(slot: U32, n: U32, a: S.Addr) -> O.Arena:

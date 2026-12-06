@@ -283,8 +283,8 @@ def pr_c(v: U32) -> O.Found: O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(v)
 # (`UOp(Ops.BUFFER, arg=...)`), so this is a 0-src node.
 
 def pr_pa(slot: U32, name: String, dev: U32) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), None{}, None{}, Some{name}, S.AGlobal{},
-    Some{S.D1{dev}}, False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, S.int32(), None{}, Some{name}, S.AGlobal{},
+    Some{S.D1{dev}}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def pr_buf(+ar: O.Arena, slot: U32, size: U32, name: String, dev: U32) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{pr_pa(slot, name, dev)}, O.TNone{})

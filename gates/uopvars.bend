@@ -39,11 +39,11 @@ def bf(v: Bool) -> String: Bool.pick(String, v, "1", "0")
 def rng(hi: U32) -> Maybe<&2, O.PyRange>: Some{O.PyRange{H.i64_zero(), H.i64_of_i32(hi)}}
 
 def pa(slot: U32, r: Maybe<&2, O.PyRange>, ad: SP.Addr, val: Maybe<&2, O.Const>, nm: Maybe<&2, String>) -> O.ParamArg:
-  O.ParamArg{slot, SP.int32(), r, None{}, nm, ad, None{}, False{}, None{}, None{}, False{}, val}
+  O.ParamArg{slot, SP.int32(), r, nm, ad, None{}, False{}, None{}, None{}, False{}, val, None{}}
 
 # the ONE fixture whose shape is not `()`, so the fourth conjunct is the answer
 def pa_img(slot: U32, r: Maybe<&2, O.PyRange>) -> O.ParamArg:
-  O.ParamArg{slot, SP.int32(), r, None{}, None{}, SP.Aalu{}, None{}, False{}, Some{O.Img{2, 2}}, None{}, False{}, None{}}
+  O.ParamArg{slot, SP.int32(), r, None{}, SP.Aalu{}, None{}, False{}, Some{O.Img{2, 2}}, None{}, False{}, None{}, None{}}
 
 def param(ar: O.Arena, +p: O.ParamArg) -> O.Found:
   O.UOp.new(ar, O.OpsPARAM{}, Nil{}, O.AParam{p}, O.TNone{})
@@ -171,7 +171,7 @@ def devrows(+f: O.Found) -> IO(Unit):
 
 # ---- fixtures --------------------------------------------------------------
 def vvar(nm: String, hi: U32) -> O.Found:
-  O.UOp.variable(O.Arena.empty(), nm, H.i64_zero(), H.i64_of_i32(hi), 1, SP.weakint())
+  O.UOp.variable(O.Arena.empty(), nm, H.i64_zero(), H.i64_of_i32(hi), SP.weakint())
 
 def v2same() -> O.Found:
   +a = vvar("v", 7)
@@ -179,7 +179,7 @@ def v2same() -> O.Found:
 
 def v2diff() -> O.Found:
   +a = vvar("v", 7)
-  +w = O.UOp.variable(O.Found.ar(a), "w", H.i64_zero(), H.i64_of_i32(3), 1, SP.weakint())
+  +w = O.UOp.variable(O.Found.ar(a), "w", H.i64_zero(), H.i64_of_i32(3), SP.weakint())
   O.UOp.alu(O.Found.ar(w), O.OpsADD{}, [O.Found.i(a), O.Found.i(w)])
 
 def vrng(at: O.AxisType) -> O.Found:
@@ -190,7 +190,7 @@ def vrng(at: O.AxisType) -> O.Found:
 # the difference is the AXIS, not the presence of the range
 def vrngvar(at: O.AxisType) -> O.Found:
   +r = vrng(at)
-  +v = O.UOp.variable(O.Found.ar(r), "v", H.i64_zero(), H.i64_of_i32(7), 1, SP.weakint())
+  +v = O.UOp.variable(O.Found.ar(r), "v", H.i64_zero(), H.i64_of_i32(7), SP.weakint())
   O.UOp.alu(O.Found.ar(v), O.OpsADD{}, [O.Found.i(r), O.Found.i(v)])
 
 

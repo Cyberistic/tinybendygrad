@@ -942,8 +942,8 @@ def Walk.k(w: Walk) -> U32:
     case Walk{fx, a, msel, mstack, st, k, md, mc}: k
 
 def mem_buf(+slot: U32, dev: S.Dev) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), None{}, None{}, None{}, S.AGlobal{}, Some{dev},
-             False{}, None{}, Some{slot}, False{}, None{}}
+  O.ParamArg{slot, S.int32(), None{}, None{}, S.AGlobal{}, Some{dev},
+             False{}, None{}, Some{slot}, False{}, None{}, None{}}
 
 def cpu() -> S.Dev: S.D1{0}
 def disk() -> S.Dev: S.D1{1}

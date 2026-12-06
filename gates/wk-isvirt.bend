@@ -52,11 +52,11 @@ def p(nm: String, b: Bool) -> IO(Unit):
 # `Some{S.D1{0}}` and the dtype is the one under test; the two are the cross's axes.
 #
 # `O.ParamArg`'s FIELD ORDER IS NOT THE PROSE ORDER (bend2-constraints.md rule 33): the
-# fields are slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image,
-# buffer, bind_on_realize, val.
+# fields are slot, dtype, vmin_vmax, name, addrspace, device, volatile, image,
+# buffer, bind_on_realize, val, spec.
 def pa_with(dt: S.Dt, dev: Maybe<&2, S.Dev>) -> O.ParamArg:
-  O.ParamArg{0, dt, None{}, None{}, None{}, S.AGlobal{}, dev,
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, dt, None{}, None{}, S.AGlobal{}, dev,
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def one(nm: String, dt: S.Dt, dev: Maybe<&2, S.Dev>) -> IO(Unit):
   +ar = O.Arena.empty()

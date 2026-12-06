@@ -124,8 +124,8 @@ def b2s(b: Bool) -> String:
 # `ParamArg(slot, dtype, name=..., device=...)` -- the port's own `g_pb` shape,
 # and CPU is `SP.D1{0}` because the port interned device NAMES as TAGS.
 def pb(slot: U32, nm: String) -> O.ParamArg:
-  O.ParamArg{slot, SP.int32(), None{}, None{}, Some{nm}, SP.AGlobal{},
-    Some{SP.D1{0}}, False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, SP.int32(), None{}, Some{nm}, SP.AGlobal{},
+    Some{SP.D1{0}}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 # A BUFFER with a size CONST src, the way `g_buf` builds one.
 def buf(slot: U32, nm: String, ar: O.Arena) -> O.Found:
@@ -573,8 +573,8 @@ def ca_views() -> String: U32.show(count(O.CallifyCtx.views(CaS.c(ca_s4()))))
 # ===========================================================================
 
 def pbn(slot: U32, nm: String, dev: Maybe<&2, SP.Dev>) -> O.ParamArg:
-  O.ParamArg{slot, SP.int32(), None{}, None{}, Some{nm}, SP.AGlobal{},
-    dev, False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, SP.int32(), None{}, Some{nm}, SP.AGlobal{},
+    dev, False{}, None{}, None{}, False{}, None{}, None{}}
 
 # THE TWO DEVICES: CPU IS TAG 0 AND DISK IS TAG 1.
 def pbc(slot: U32, nm: String) -> O.ParamArg:
@@ -792,8 +792,8 @@ def ab_arm2call(ar: O.Arena) -> O.Found:
 
 def ab_arm3param(ar: O.Arena) -> O.Found:
   O.UOp.new(ar, O.OpsPARAM{}, [],
-    O.AParam{O.ParamArg{0, SP.single(), None{}, None{}, None{}, SP.AGlobal{},
-      None{}, False{}, None{}, None{}, False{}, None{}}}, O.TNone{})
+    O.AParam{O.ParamArg{0, SP.single(), None{}, None{}, SP.AGlobal{},
+      None{}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 type Ab is Data:
   Ab{ar: O.Arena, a1: U32, a2: U32, a3: U32}

@@ -1235,7 +1235,7 @@ def pa_of.all(size: Maybe<&2, U32>, vmin_vmax: Maybe<&2, O.PyRange>, device: May
 # folded arena and the node's own index -- for the same reason `graphcmp.py:703`'s
 def pa_of.pick(m: Maybe<&1, O.ParamArg>, size: Maybe<&2, U32>) -> Pa:
   match m:
-    case Some{O.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}}:
+    case Some{O.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}}:
       pa_of.all(size, vmin_vmax, device, buffer)
     case _: Pa{False{}, False{}, DNo{}, False{}, False{}}
 
@@ -2292,8 +2292,8 @@ def verify_kernel_graph(+fx: F.Folded, sink: U32) -> Maybe<&2, U32>:
 # `ParamArg` for a GLOBAL BUFFER of `int32` with a size and a device. `ops.bend` lays the
 # thirteen fields out in declaration order and this is that order.
 def buf_param() -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-             False{}, None{}, Some{0}, False{}, None{}}
+  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+             False{}, None{}, Some{0}, False{}, None{}, None{}}
 
 # ABOUT them that Python specifies. Every row is one the gate could get WRONG: a
 # `hcq_plain` printed 1 -- for the WRONG REASON: node 22 is the AFTER, so the hcq
@@ -2432,8 +2432,8 @@ def Mdev.buf(x: Mdev) -> U32:
   Mdev.buf.go(x)
 
 def mdev_param() -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, Some{S.Dn{[0, 1]}},
-             False{}, None{}, Some{0}, False{}, None{}}
+  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.Dn{[0, 1]}},
+             False{}, None{}, Some{0}, False{}, None{}, None{}}
 
 def main_mdev(ax: O.AxisType) -> Mdev:
   +d1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(2)})

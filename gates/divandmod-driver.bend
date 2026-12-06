@@ -72,7 +72,7 @@ def nm.of(fs: List<&2, String>, k: Nat) -> U32:
 
 def gp.param(+ar: O.Arena, w: String) -> O.Found:
   +sz = O.UOp.const(ar, O.CInt{H.i64_of_i32(4)})
-  O.UOp.new(O.Found.ar(sz), O.OpsPARAM{}, [O.Found.i(sz)], O.AParam{P.dm_param(S.weakint(), 1, w)}, O.TNone{})
+  O.UOp.new(O.Found.ar(sz), O.OpsPARAM{}, [O.Found.i(sz)], O.AParam{P.dm_param(S.weakint(), w)}, O.TNone{})
 
 
 def gp.const(+ar: O.Arena, v: U32) -> O.Found:

@@ -1181,10 +1181,10 @@ def mo_row(nm: String, b: Bool) -> IO(Unit):
 # measured against CPython's own `toposort` -- see `t_lit1d` and `t_lit2d`.
 
 def mo_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
-  # slot, dtype, size, vmin_vmax, multiple_of, name, addrspace, device, volatile,
-  # image, buffer, bind_on_realize, val -- ops.bend's `ParamArg`, in its order.
-  O.ParamArg{slot, dt, None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  # slot, dtype, vmin_vmax, name, addrspace, device, volatile,
+  # image, buffer, bind_on_realize, val, spec -- ops.bend's `ParamArg`, in its order.
+  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def mo_buf4(+ar: O.Arena, dt: S.Dt) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{mo_buf.arg(0, dt)}, O.TNone{})

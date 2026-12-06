@@ -20,6 +20,7 @@ import Base
 import ./../helpers.bend as H
 import ./../LAWS/spec.bend as S
 import ./../renderer/estimates.bend as E
+import ./../device.bend as D
 type Op is Data:
   OpsSPECIAL{}
   OpsBUFFER{}
@@ -529,7 +530,6 @@ type Img is Data:
 type ParamArg is Data:
   ParamArg{slot: U32, dtype: S.Dt,
     vmin_vmax: Maybe<&2, PyRange>,
-    multiple_of: Maybe<&2, U32>,
     name: Maybe<&2, String>,
     addrspace: S.Addr,
     device: Maybe<&2, S.Dev>,
@@ -537,7 +537,8 @@ type ParamArg is Data:
     image: Maybe<&2, Img>,
     buffer: Maybe<&2, U32>,
     bind_on_realize: Bool,
-    val: Maybe<&2, Const>}
+    val: Maybe<&2, Const>,
+    spec: Maybe<&2, D.Bspec>}
 
 # A tag tuple holds UOPS, so it holds their INDICES: ops.py:547 says "tags can
 type Tag is Data:
@@ -929,7 +930,7 @@ def VarVals.m(x: VarVals) -> Map<&2, H.I64>:
 
 def ParamArg.slot(x: ParamArg) -> U32:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: slot
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: slot
 
 # because a Variable is bound by NAME (function.py:15-17), and `param_like` then
 # `from_buffer` (ops.py:860) uses `-id(opaque)` for an unrelated reason -- and a
@@ -940,51 +941,51 @@ def ParamArg.has_slot(x: ParamArg) -> Bool:
 
 def ParamArg.dtype(x: ParamArg) -> S.Dt:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: dtype
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: dtype
 
 def ParamArg.vmin_vmax(x: ParamArg) -> Maybe<&2, PyRange>:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: vmin_vmax
-
-def ParamArg.multiple_of(x: ParamArg) -> Maybe<&2, U32>:
-  match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: multiple_of
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: vmin_vmax
 
 def ParamArg.name(x: ParamArg) -> Maybe<&2, String>:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: name
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: name
 
 def ParamArg.addrspace(x: ParamArg) -> S.Addr:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: addrspace
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: addrspace
 
 def ParamArg.device(x: ParamArg) -> Maybe<&2, S.Dev>:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: device
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: device
 
 def ParamArg.volatile(x: ParamArg) -> Bool:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: volatile
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: volatile
 
 def ParamArg.image(x: ParamArg) -> Maybe<&2, Img>:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: image
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: image
 
 def ParamArg.buffer(x: ParamArg) -> Maybe<&2, U32>:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: buffer
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: buffer
 
 def ParamArg.bind_on_realize(x: ParamArg) -> Bool:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: bind_on_realize
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: bind_on_realize
 
 def ParamArg.val(x: ParamArg) -> Maybe<&2, Const>:
   match x:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: val
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: val
+
+def ParamArg.spec(x: ParamArg) -> Maybe<&2, D.Bspec>:
+  match x:
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: spec
 
 # ParamArg -- ops.py:23's constructor with every default the dataclass declares.
 def ParamArg.of(slot: U32, dtype: S.Dt) -> ParamArg:
-  ParamArg{slot, dtype, None{}, None{}, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}}
+  ParamArg{slot, dtype, None{}, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def KernelInfo.name(x: KernelInfo) -> String:
   match x:
@@ -1149,6 +1150,21 @@ def eq_opt_img(x: Maybe<&2, Img>, y: Maybe<&2, Img>) -> Bool:
     case None{} Some{b}: False{}
     case Some{a} None{}: False{}
 
+# `ParamArg.spec` is upstream's `BufferSpec|None` (ops.py:41), and device.bend's `Bspec`
+# is that record, so the dataclass equality the port reproduces compares it field for field.
+def eq_bspec(x: D.Bspec, y: D.Bspec) -> Bool:
+  match x y:
+    case D.Bspec{uncached, cpu_access, host, nolru, ext_ptr} D.Bspec{u2, c2, h2, n2, e2}:
+      Bool.and(eq_bool(uncached, u2), Bool.and(eq_bool(cpu_access, c2),
+        Bool.and(eq_bool(host, h2), Bool.and(eq_bool(nolru, n2), eq_bool(ext_ptr, e2)))))
+
+def eq_opt_bspec(x: Maybe<&2, D.Bspec>, y: Maybe<&2, D.Bspec>) -> Bool:
+  match x y:
+    case None{} None{}: True{}
+    case Some{a} Some{b}: eq_bspec(a, b)
+    case None{} Some{b}: False{}
+    case Some{a} None{}: False{}
+
 def eq_dev.d1(y: S.Dev, +tag: U32) -> Bool:
   match y:
     case S.D1{t2}: U32.is_eq(tag, t2)
@@ -1295,7 +1311,7 @@ def pa.is_alu.of(a: Arg) -> Bool:
   match a:
     case AParam{pa}:
       match pa:
-        case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}:
+        case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
           eq_addr(addrspace, S.Aalu{})
     case _: False{}
 
@@ -1387,14 +1403,14 @@ def eq_opt_pynest(x: Maybe<&2, Const>, y: Maybe<&2, Const>) -> Bool:
 
 def eq_paramarg(x: ParamArg, y: ParamArg) -> Bool:
   match x y:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val} ParamArg{s2, d2, v2, m2, n2, a2, dv2, vo2, i2, b2, br2, w2}:
+    case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec} ParamArg{s2, d2, v2, n2, a2, dv2, vo2, i2, b2, br2, w2, sp2}:
       Bool.and(U32.is_eq(slot, s2), Bool.and(eq_dt(dtype, d2),
         Bool.and(eq_opt_pyrange(vmin_vmax, v2),
-        Bool.and(eq_opt_u32(multiple_of, m2), Bool.and(eq_opt_str(name, n2),
+        Bool.and(eq_opt_str(name, n2),
         Bool.and(eq_addr(addrspace, a2), Bool.and(eq_opt_dev(device, dv2),
         Bool.and(eq_bool(volatile, vo2), Bool.and(eq_opt_img(image, i2),
         Bool.and(eq_opt_u32(buffer, b2), Bool.and(eq_bool(bind_on_realize, br2),
-          eq_opt_pynest(val, w2))))))))))))
+          Bool.and(eq_opt_pynest(val, w2), eq_opt_bspec(spec, sp2))))))))))))
 
 # FIELDS -- MEASURED, `KernelInfo() == KernelInfo(optimized=True)` is False and
 def eq_estimates(x: E.Estimates, y: E.Estimates) -> Bool:
@@ -2259,10 +2275,10 @@ def UOp.new.param(+ar: Arena, +op: Op, n: Maybe<&2, U32>, arg: Arg, tag: Tag) ->
 # convenience the Tensor path uses.
 def UOp.new_buffer.pa(+dev: S.Dev, size: U32, +dt: S.Dt, num: Maybe<&2, U32>) -> ParamArg:
   match num:
-    case Some{n}: ParamArg{n, dt, None{}, None{}, None{}, S.AGlobal{}, Some{dev}, False{},
-      None{}, None{}, False{}, None{}}
-    case None{}:  ParamArg{0, dt, None{}, None{}, None{}, S.AGlobal{}, Some{dev}, False{},
-      None{}, None{}, False{}, None{}}
+    case Some{n}: ParamArg{n, dt, None{}, None{}, S.AGlobal{}, Some{dev}, False{},
+      None{}, None{}, False{}, None{}, None{}}
+    case None{}:  ParamArg{0, dt, None{}, None{}, S.AGlobal{}, Some{dev}, False{},
+      None{}, None{}, False{}, None{}, None{}}
 
 def UOp.new_buffer(+ar: Arena, dev: S.Dev, +size: U32, dt: S.Dt, num: Maybe<&2, U32>) -> Found:
   UOp.new.param(ar, OpsBUFFER{}, Some{size}, AParam{UOp.new_buffer.pa(dev, size, dt, num)}, TNone{})
@@ -3520,7 +3536,7 @@ def gate_kernel_sink.arg(arg: Arg) -> Bool:
 #     A four-of-five port is not a partial port, it is a WRONG ANSWER: it returns
 #   ops.py:1025  def is_bound_var
 #   ops.py:1032  def bind
-#     the range table) and `uval.divides(self.arg.multiple_of)` (ops.py:1069, not
+#     the range table) and `uval.divides(...)` (ops.py:1069, not
 #   ops.py:1039  def unbound
 #   ops.py:1043  def unbind
 #   ops.py:1046  def unbind_all
@@ -3697,7 +3713,7 @@ def t_eq_addr() -> Bool:
 
 # `ParamArg.addrspace` is the seventh field and is a BARE `S.Addr` (ops.py:23-36
 def g_param_addr(slot: U32, as: S.Addr) -> ParamArg:
-  ParamArg{slot, S.uint32(), None{}, None{}, None{}, as, None{}, False{}, None{}, None{}, False{}, None{}}
+  ParamArg{slot, S.uint32(), None{}, None{}, as, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def g_param_twice(+p1: ParamArg, +p2: ParamArg) -> U32:
   +c = UOp.const(Arena.empty(), CInt{H.i64_of_i32(0)})
@@ -3846,8 +3862,8 @@ def t_const_bool_vs_int_splits() -> Bool:
 # `ParamArg.val` is a `PyConst` NESTED inside `arg` (ops.py:42, `PyConst = float|int|bool`
 # at dtype.py:38), `type(arg)` is `ParamArg` on both sides, and the same two values are ONE
 def pa_with(v: Maybe<&2, Const>) -> Arg:
-  AParam{ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
-                  None{}, False{}, v}}
+  AParam{ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
+                  None{}, False{}, v, None{}}}
 
 def pynest_same(v1: Maybe<&2, Const>, v2: Maybe<&2, Const>) -> Bool:
   +u = UOp.new(Arena.empty(), OpsPARAM{}, Nil{}, pa_with(v1), TNone{})
@@ -4067,24 +4083,15 @@ def cf.mul(+ar: Arena, +i: U32) -> H.I64:
   cf.mul.a(eq_op(Arena.op(ar, Arena.src(ar, i, 0)), OpsCONST{}), ar, i,
            eq_op(Arena.op(ar, Arena.src(ar, i, 1)), OpsCONST{}))
 
-def cf.defs(arg: Arg) -> H.I64:
-  match arg:
-    case AParam{pa}: H.i64_of_i32(Maybe.default(&2, U32, ParamArg.multiple_of(pa), 1))
-    case _: H.i64_of_i32(1)
-
-def cf.defs.op(+ar: Arena, +i: U32, d: Bool) -> H.I64:
-  match d:
-    case True{} : cf.defs(Arena.arg(ar, i))
-    case False{}: H.i64_of_i32(1)
-
-# `gcd(1, x)` is 1. MEASURED on the probe: `add_m6_m4` answered 1 for want of this arm, and 2 is
+# `const_factor`'s DEFAULT arm is upstream's `return 1` (ops.py:1020), for a PARAM as much
+# as for anything else: the `multiple_of` this arm used to read is not a field at the pin.
 def cf.local.go(op: Op, arg: Arg, +ar: Arena, +i: U32) -> H.I64:
   match op:
     case OpsCONST{}: cf.cv(cval_arg(arg))
     case OpsMUL{}  : cf.mul(ar, i)
     case OpsSTACK{}: H.i64_of_i32(0)
     case OpsADD{}  : H.i64_of_i32(0)
-    case _         : cf.defs.op(ar, i, GroupOp.defines(op))
+    case _         : H.i64_of_i32(1)
 
 def cf.local(+ar: Arena, +i: U32) -> H.I64:
   cf.local.go(Arena.op(ar, i), Arena.arg(ar, i), ar, i)
@@ -4319,29 +4326,6 @@ def dv.mul.a(ok0: Bool, +da: Dv, +db: Dv, s0: U32, s1: U32) -> Dv:
       dv.yes(m, Found.i(m))
     case False{}: dv.mul.b(Dv.ok(db), da, db, s0)
 
-def dv.defs3(z: Bool, +f: Found, +v: H.I64, +i: U32) -> Dv:
-  match z:
-    case True{}:
-      +c = UOp.const(Found.ar(f), CInt{v})
-      +q = UOp.alu(Found.ar(c), OpsDIV{}, [i, Found.i(c)])
-      dv.yes(q, Found.i(q))
-    case False{}: dv.no(f)
-
-def dv.defs2(m: Maybe<&2, U32>, +f: Found, +v: H.I64, +i: U32) -> Dv:
-  match m:
-    case Some{k}: dv.defs3(H.i64_is_zero(H.i64_mod(H.i64_of_i32(k), v)), f, v, i)
-    case None{}  : dv.no(f)
-
-def dv.mo(arg: Arg) -> Maybe<&2, U32>:
-  match arg:
-    case AParam{pa}: ParamArg.multiple_of(pa)
-    case _         : None{}
-
-def dv.defs.op(+ar: Arena, +i: U32, d: Bool, +f: Found, +v: H.I64) -> Dv:
-  match d:
-    case True{} : dv.defs2(dv.mo(Arena.arg(ar, i)), f, v, i)
-    case False{}: dv.no(f)
-
 def dv.const1(+ar: Arena, +i: U32, +v: H.I64, +f: Found) -> Dv:
   +val = cf.cv(cval_arg(Arena.arg(ar, i)))
   dv.const2(H.i64_is_zero(H.i64_mod(val, v)), f, val, v)
@@ -4364,7 +4348,7 @@ def UOp.divides.op(+fuel: Nat, +op: Op, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
 #   * `const_like` is not ported (`ops.py:581`, a bare `TODO(p3)` with no wall named),
           +mb = UOp.divides.op(p, Arena.op(ar, Arena.src(ar, i, 1)), Found.ar(Dv.f(ma)), v, Arena.src(ar, i, 1))
           dv.mul.a(Dv.ok(ma), ma, mb, Arena.src(ar, i, 0), Arena.src(ar, i, 1))
-        case _         : dv.defs.op(ar, i, GroupOp.defines(op), Found{ar, 0}, v)
+        case _         : dv.no(Found{ar, 0})
 
 def UOp.divides.one(one: Bool, +fuel: Nat, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
   match one:
@@ -4850,7 +4834,7 @@ def UOp.expr.go(arg: Arg) -> Maybe<&2, String>:
   match arg:
     case AParam{pa}:
       match pa:
-        case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: name
+        case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: name
     case _: None{}
 
 def UOp.expr(+ar: Arena, +self: U32) -> Maybe<&2, String>:
@@ -4867,17 +4851,17 @@ def UOp.expr(+ar: Arena, +self: U32) -> Maybe<&2, String>:
 #   `__floordiv__`. `const_like` is ops.py:572 and is NOT ported (:5441): it is
 # ==== ops.py:1015  `UOp.variable` =========================================
 # three siblings had each invented one. MEASURED: `variable("i",0,10).arg.slot` is
-def UOp.variable.pa.of(base: ParamArg, nm: String, r: PyRange, mo: U32) -> ParamArg:
+def UOp.variable.pa.of(base: ParamArg, nm: String, r: PyRange) -> ParamArg:
   match base:
-    case ParamArg{slot, dtype, vmin_vmax, multiple_of, _n, addrspace, device, volatile, image, buffer, bind_on_realize, val}:
-      ParamArg{slot, dtype, Some{r}, Some{mo}, Some{nm}, S.Aalu{},
-        device, volatile, image, buffer, bind_on_realize, val}
+    case ParamArg{slot, dtype, vmin_vmax, _n, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
+      ParamArg{slot, dtype, Some{r}, Some{nm}, S.Aalu{},
+        device, volatile, image, buffer, bind_on_realize, val, spec}
 
-def UOp.variable.pa(nm: String, lo: H.I64, hi: H.I64, mo: U32, dt: S.Dt) -> ParamArg:
-  UOp.variable.pa.of(ParamArg.of(ParamArg.no_slot(), dt), nm, PyRange{lo, hi}, mo)
+def UOp.variable.pa(nm: String, lo: H.I64, hi: H.I64, dt: S.Dt) -> ParamArg:
+  UOp.variable.pa.of(ParamArg.of(ParamArg.no_slot(), dt), nm, PyRange{lo, hi})
 
-def UOp.variable(+ar: Arena, nm: String, lo: H.I64, hi: H.I64, mo: U32, dt: S.Dt) -> Found:
-  UOp.new(ar, OpsPARAM{}, Nil{}, AParam{UOp.variable.pa(nm, lo, hi, mo, dt)}, TNone{})
+def UOp.variable(+ar: Arena, nm: String, lo: H.I64, hi: H.I64, dt: S.Dt) -> Found:
+  UOp.new(ar, OpsPARAM{}, Nil{}, AParam{UOp.variable.pa(nm, lo, hi, dt)}, TNone{})
 
 # `ProgramInfo.launch_dims` -- ops.py:1352 -- AND `ProgramInfo.from_sink`
 # -- ops.py:1358. the two methods upstream's `ProgramInfo` has at the PIN.
@@ -4927,7 +4911,7 @@ def fs.slot.of(a: Arg) -> Maybe<&2, U32>:
   match a:
     case AParam{pa}:
       match pa:
-        case ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}:
+        case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
           Some{slot}
     case _: None{}
 
@@ -5147,9 +5131,9 @@ def fs.i64_dec(+x: H.I64) -> String:
 
 def t_gcd_const() -> Bool:
   +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar1 = Found.ar(fx)
-  +fy = UOp.variable(ar1, "y", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fy = UOp.variable(ar1, "y", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar2 = Found.ar(fy)
   +g = UOp.gcd(ar2, [Found.i(fx), Found.i(fy)])
   +ga = Found.ar(g)
@@ -5157,9 +5141,9 @@ def t_gcd_const() -> Bool:
 
 def t_gcd_shared() -> Bool:
   +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar1 = Found.ar(fx)
-  +fz = UOp.variable(ar1, "z", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fz = UOp.variable(ar1, "z", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar2 = Found.ar(fz)
   +mxz = UOp.alu(ar2, OpsMUL{}, [Found.i(fx), Found.i(fz)])
   +ar3 = Found.ar(mxz)
@@ -5187,7 +5171,7 @@ def t_arg_int_same_interns() -> Bool:
 # AND CPYTHON's ANSWERS, MEASURED AT THE PIN:
 def t_de_same() -> Bool:
   +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar1 = Found.ar(fx)
   +d = UOp.divide_exact(ar1, Found.i(fx), Found.i(fx))
   +ga = Found.ar(Dq.f(d))
@@ -5195,7 +5179,7 @@ def t_de_same() -> Bool:
 
 def t_de_const_none() -> Bool:
   +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar1 = Found.ar(fx)
   +c2 = UOp.const(ar1, CInt{H.i64_of_i32(2)})
   +d = UOp.divide_exact(Found.ar(c2), Found.i(fx), Found.i(c2))
@@ -5203,9 +5187,9 @@ def t_de_const_none() -> Bool:
 
 def t_de_mul() -> Bool:
   +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar1 = Found.ar(fx)
-  +fy = UOp.variable(ar1, "y", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fy = UOp.variable(ar1, "y", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar2 = Found.ar(fy)
   +mxy = UOp.alu(ar2, OpsMUL{}, [Found.i(fx), Found.i(fy)])
   +ar3 = Found.ar(mxy)
@@ -5233,9 +5217,9 @@ def t_de_mul() -> Bool:
 # `divide_exact(6x, y)` WITH A QUOTIENT AND UPSTREAM ANSWERS `None`.
 def t_de_den() -> Bool:
   +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar1 = Found.ar(fx)
-  +fy = UOp.variable(ar1, "y", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fy = UOp.variable(ar1, "y", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar2 = Found.ar(fy)
   +c6 = UOp.const(ar2, CInt{H.i64_of_i32(6)})
   +ar3 = Found.ar(c6)
@@ -5246,7 +5230,7 @@ def t_de_den() -> Bool:
 
 def t_de_const_out() -> Bool:
   +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), 1, S.weakint())
+  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
   +ar1 = Found.ar(fx)
   +c2 = UOp.const(ar1, CInt{H.i64_of_i32(2)})
   +ar2 = Found.ar(c2)

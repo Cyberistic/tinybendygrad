@@ -1666,8 +1666,8 @@ def sg.unbound.rows(+ar: P.Arena) -> IO(Unit):
 
 def sg.pa.put(p: P.ParamArg, bor: Bool) -> P.ParamArg:
   match p:
-    case P.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}:
-      P.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bor, val}
+    case P.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
+      P.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bor, val, spec}
 
 # `P.ParamArg.of` hardcodes `bind_on_realize=False` and this family needs both values
 # of it, so the bound one is the same record with the field spelled. It is one def
@@ -1966,8 +1966,8 @@ def s5.rows() -> IO(Unit):
 
 def vr.pa.name(pa: P.ParamArg, nm: Maybe<&2, String>) -> P.ParamArg:
   match pa:
-    case P.ParamArg{slot, dtype, vmin_vmax, multiple_of, _n, addrspace, device, volatile, image, buffer, bind_on_realize, val}:
-      P.ParamArg{slot, dtype, vmin_vmax, multiple_of, nm, addrspace, device, volatile, image, buffer, bind_on_realize, val}
+    case P.ParamArg{slot, dtype, vmin_vmax, _n, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
+      P.ParamArg{slot, dtype, vmin_vmax, nm, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}
 
 # ==== the `vr_expr_*` fixture and rows =====================================
 #
@@ -2274,16 +2274,17 @@ def rra.rows(+ar: P.Arena) -> IO(Unit):
 
 # ==== the `vrn_*` rows =====================================================
 #
-# `variable` sets FIVE fields -- slot, name, vmin_vmax, multiple_of, addrspace -- and
-# the other eight keep `P.ParamArg.of`'s defaults. So a row prints those five plus the
-# src count, and NOTHING else: a row that printed the whole record would move on any
-# of thirteen fields and say nothing about any one of them.
+# `variable` sets FOUR fields -- slot, name, vmin_vmax, addrspace -- and the other eight
+# keep `P.ParamArg.of`'s defaults. So a row prints those four plus the src count, and
+# NOTHING else: a row that printed the whole record would move on any of twelve fields and
+# say nothing about any one of them.
 #
 # The four fixtures differ in ONE input each, and the defaults are CPython's
-# (`dtype=dtypes.weakint`, `multiple_of=1`), so `vrn_default` is the def's own
-# signature rather than a fixture choice. `vrn_neg` and `vrn_multi` are the rows that
-# make the two `H.I64` ends and the `U32` separate: one row printing `(0,10)` cannot
-# tell a swapped pair from a correct one.
+# (`dtype=dtypes.weakint`), so `vrn_default` is the def's own signature rather than a
+# fixture choice. `vrn_neg` and `vrn_multi` are the rows that make the two `H.I64` ends
+# separate: one row printing `(0,10)` cannot tell a swapped pair from a correct one.
+# **THE `mult=` TERM IS GONE**: it read `ParamArg.multiple_of`, which is not a field at this
+# pin, and `vrn_multi` no longer differs from `vrn_default` in anything but its range.
 def vrn_optu(m: Maybe<&2, U32>) -> String:
   match m:
     case Some{u}: U32.show(u)
@@ -2327,17 +2328,13 @@ def vrn_hi(m: Maybe<&2, P.PyRange>) -> String:
     case Some{r}: vrn_hi.of(r)
     case None{}: "-"
 
-def vrn_f5(p: P.ParamArg) -> Maybe<&2, U32>:
-  match p:
-    case P.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: multiple_of
-
 def vrn_f4(p: P.ParamArg) -> Maybe<&2, P.PyRange>:
   match p:
-    case P.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: vmin_vmax
+    case P.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: vmin_vmax
 
 def vrn_f3(p: P.ParamArg) -> Maybe<&2, String>:
   match p:
-    case P.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: name
+    case P.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: name
 
 # The five field readers, one match each. Seven defs and not one that returns a
 # record, because a record would have to spell all thirteen fields and a
@@ -2349,23 +2346,23 @@ def vrn_pa_of(arg: P.Arg) -> P.ParamArg:
 
 def vrn_f7(p: P.ParamArg) -> S.Addr:
   match p:
-    case P.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: addrspace
+    case P.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: addrspace
 
 def vrn_row(nm: String, +f: P.Found) -> IO(Unit):
   +ar = P.Found.ar(f)
   +p = vrn_pa_of(P.Arena.arg(ar, P.Found.i(f)))
   P.srow(nm, String.concat([
     "slot=", Bool.pick(String, U32.is_eq(P.ParamArg.slot(p), P.ParamArg.no_slot()), "-1", U32.show(P.ParamArg.slot(p))),
-    " name=", vrn_opts(vrn_f3(p)), " mult=", vrn_optu(vrn_f5(p)), " addr=", vrn_addr_name(vrn_f7(p)),
+    " name=", vrn_opts(vrn_f3(p)), " addr=", vrn_addr_name(vrn_f7(p)),
     " lo=", vrn_lo(vrn_f4(p)), " hi=", vrn_hi(vrn_f4(p)),
     " nsrc=", U32.show(P.Arena.nsrc(ar, P.Found.i(f)))]))
 
 def vrn_rows(+ar: P.Arena) -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- vrn_row("vrn_default", P.UOp.variable(ar, "i", H.i64_of_i32(0), H.i64_of_i32(10), 1, S.weakint()))
-    b : Unit <- vrn_row("vrn_multi", P.UOp.variable(ar, "j", H.i64_neg(True{}, H.i64_of_i32(5)), H.i64_of_i32(5), 4, S.weakint()))
-    c : Unit <- vrn_row("vrn_neg", P.UOp.variable(ar, "m", H.i64_neg(True{}, H.i64_of_i32(100)), H.i64_neg(True{}, H.i64_of_i32(1)), 1, S.weakint()))
-    vrn_row("vrn_int32", P.UOp.variable(ar, "k", H.i64_of_i32(1), H.i64_of_i32(2), 1, S.int32()))
+    a : Unit <- vrn_row("vrn_default", P.UOp.variable(ar, "i", H.i64_of_i32(0), H.i64_of_i32(10), S.weakint()))
+    b : Unit <- vrn_row("vrn_multi", P.UOp.variable(ar, "j", H.i64_neg(True{}, H.i64_of_i32(5)), H.i64_of_i32(5), S.weakint()))
+    c : Unit <- vrn_row("vrn_neg", P.UOp.variable(ar, "m", H.i64_neg(True{}, H.i64_of_i32(100)), H.i64_neg(True{}, H.i64_of_i32(1)), S.weakint()))
+    vrn_row("vrn_int32", P.UOp.variable(ar, "k", H.i64_of_i32(1), H.i64_of_i32(2), S.int32()))
 
 # `Map.has` answers a `Sigma` and not a `Maybe`, so the Bool rides out in the second
 # half of the pair. `uop/render.bend:1049 symbol=ctx_has.of`'s `ctx_has.of` destructures the same shape and
@@ -2555,8 +2552,8 @@ def ProgramInfo.vals(+ar: P.Arena, v: P.VarVals, x: P.ProgramInfo) -> Maybe<&2, 
 # the rows' values do not change: they are the map's values, keyed by name.
 def vd_pa.put(p: P.ParamArg, nm: Maybe<&2, String>) -> P.ParamArg:
   match p:
-    case P.ParamArg{slot, dtype, vmin_vmax, multiple_of, _n, addrspace, device, volatile, image, buffer, bind_on_realize, val}:
-      P.ParamArg{slot, dtype, vmin_vmax, multiple_of, nm, S.Aalu{}, device, volatile, image, buffer, bind_on_realize, val}
+    case P.ParamArg{slot, dtype, vmin_vmax, _n, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
+      P.ParamArg{slot, dtype, vmin_vmax, nm, S.Aalu{}, device, volatile, image, buffer, bind_on_realize, val, spec}
 
 def vd_pa(slot: U32, nm: Maybe<&2, String>) -> P.ParamArg:
   vd_pa.put(P.ParamArg.of(slot, S.weakint()), nm)
@@ -2819,11 +2816,11 @@ def fs.gparam(slot: U32) -> P.ParamArg:
 # the intern key is (op, src, arg, tag) and the NAME is IN THE ARG -- and it has
 # the SAME SLOT, which is what makes `fs_dupslot` the row the DEDUP needs.
 def fs.gparam_named(slot: U32, nm: String) -> P.ParamArg:
-  P.ParamArg{slot, S.int32(), None{}, None{}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}}
+  P.ParamArg{slot, S.int32(), None{}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def fs.aparam(slot: U32, nm: String) -> P.ParamArg:
-  P.ParamArg{slot, S.int32(), Some{P.PyRange{H.i64_of_i32(1), H.i64_of_i32(10)}}, Some{1}, Some{nm},
-    S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}}
+  P.ParamArg{slot, S.int32(), Some{P.PyRange{H.i64_of_i32(1), H.i64_of_i32(10)}}, Some{nm},
+    S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def fs.ar() -> P.Arena:
   P.Arena{[

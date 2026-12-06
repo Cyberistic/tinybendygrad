@@ -131,8 +131,8 @@ def buffer0() -> O.Found:
 # an ALLOC declares storage without a runtime buffer -- and it is GLOBAL with a device,
 # so `te_2`'s addrspace conjunct and `kg_6`'s are both satisfied.
 def alloc_param() -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-             False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+             False{}, None{}, None{}, False{}, None{}, None{}}
 
 def alloc0() -> O.Found:
   O.UOp.new(O.Arena.empty(), O.OpsALLOC{}, Nil{}, O.AParam{alloc_param()}, O.TNone{})

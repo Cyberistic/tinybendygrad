@@ -847,8 +847,8 @@ def ew_dtsrc(nm: String, +t: T.Tensor, k: U32) -> IO(Unit):
 # would intern the same node over the same index twice. tensor.bend's header records
 # this and it is the reason its gate has a COUNT in every row.
 def ew_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def ew_buf(+ar: O.Arena, dt: S.Dt) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{ew_buf.arg(0, dt)}, O.TNone{})

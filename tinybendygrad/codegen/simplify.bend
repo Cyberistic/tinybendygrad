@@ -500,8 +500,8 @@ def symbolic_len() -> U32:
 #  20 EN2 = END(SPECIAL, R0, R0) -- the DUPLICATED RANGE, so `dedup` collapses it
 
 def psize(n: Maybe<&2, U32>) -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
-             None{}, False{}, None{}}
+  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
+             None{}, False{}, None{}, None{}}
 
 # `UOp(Ops.REDUCE, src=(x,)+rngs, arg=(rop, len(rngs)))` -- ops.py:657.
 def red(ar: O.Arena, x: U32, rngs: List<&2, U32>, rop: O.Op, na: U32) -> O.Found:

@@ -21,6 +21,7 @@ import ./fold.bend as F
 import ./../helpers.bend as H
 import ./../LAWS/spec.bend as S
 import ./../renderer/estimates.bend as E
+import ./../device.bend as D
 
 def sint_show.half(x: U32) -> Bool: U32.is_ge(x, 2147483648)
 
@@ -127,9 +128,25 @@ def pa_image.of1(m: Maybe<&2, O.Img>) -> String:
     case Some{g}: comma(True{}, pa_image(g))
     case None{}: ""
 
-def pa_multiple_of(m: Maybe<&2, U32>) -> String:
+# `ParamArg.__repr__`'s LAST field -- ops.py:44's `("spec", None)` -- and `repr(BufferSpec)`
+# is the dataclass's own. MEASURED on CPython: `repr(BufferSpec())` is
+# `BufferSpec(uncached=False, cpu_access=False, host=False, nolru=False, external_ptr=None)`.
+# `external_ptr` is always `None` here: device.bend's `Bspec` carries the pointer's PRESENCE
+# and not its value (device.bend:486-492), and no spec the port builds has one.
+# TODO(p3) device.py:96  `external_ptr`'s VALUE in the repr -- `Bspec` flattens it to a Bool.
+def pa_spec.flag(b: Bool) -> String:
+  Bool.pick(String, b, "True", "False")
+
+def pa_spec(s: D.Bspec) -> String:
+  match s:
+    case D.Bspec{uncached, cpu_access, host, nolru, ext_ptr}:
+      String.concat(["spec=BufferSpec(uncached=", pa_spec.flag(uncached),
+        ", cpu_access=", pa_spec.flag(cpu_access), ", host=", pa_spec.flag(host),
+        ", nolru=", pa_spec.flag(nolru), ", external_ptr=None)"])
+
+def pa_spec.of1(m: Maybe<&2, D.Bspec>) -> String:
   match m:
-    case Some{v}: comma(True{}, U32.show(v))
+    case Some{s}: comma(True{}, pa_spec(s))
     case None{}: ""
 
 # `repr(str)` is the string in single quotes; ops.py:46 makes this the field
@@ -181,10 +198,11 @@ def pa_buffer.of(has: Bool, slot: U32, dev: String, size: String, dt: String) ->
 # `ParamArg.__repr__` (ops.py:41-49). TWO EDITS, both forced by `72f98ffe0`:
 #     size term -- MEASURED, `repr(Tensor.empty(4,3).realize().uop.arg)` is
 def pa_tail(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> List<&2, String>:
-  pa_vmin_vmax.of1(O.ParamArg.vmin_vmax(pa)) <> pa_multiple_of(O.ParamArg.multiple_of(pa))
+  pa_vmin_vmax.of1(O.ParamArg.vmin_vmax(pa))
     <> pa_name(O.ParamArg.name(pa)) <> pa_addrspace(O.ParamArg.addrspace(pa)) <> pa_device(O.ParamArg.device(pa))
     <> pa_flag("volatile", O.ParamArg.volatile(pa)) <> pa_image.of1(O.ParamArg.image(pa))
     <> pa_flag("bind_on_realize", O.ParamArg.bind_on_realize(pa)) <> pa_val(O.ParamArg.val(pa))
+    <> pa_spec.of1(O.ParamArg.spec(pa))
     <> [pa_buffer.of(pa_buffer.has(O.ParamArg.buffer(pa)), O.ParamArg.slot(pa), pa_buffer.device(O.ParamArg.device(pa)), pa_buffer.size(O.ParamArg.size(ar, self)), dt_repr(O.ParamArg.dtype(pa)))]
 
 def paramarg_repr(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> String:
@@ -1137,17 +1155,17 @@ def pyr_buffer.pa(a: O.Arg) -> Bool:
 # TODO(p3) render.py:7   def pretty_print
 # no ranges, and MEASURED, BUF, ADD and C1 all have `ranges == []` here. A node that
 def pa1() -> O.ParamArg:
-  O.ParamArg{1, S.single(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{2}},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{1, S.single(), None{}, None{}, S.AGlobal{}, Some{S.D1{2}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def pa2() -> O.ParamArg:
-  O.ParamArg{2, S.int32(), None{}, None{}, Some{"g"}, S.AGlobal{}, None{},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{2, S.int32(), None{}, Some{"g"}, S.AGlobal{}, None{},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 # the arena fixtures that drive `pyrender`. render.py:143 is the whole repr
 def pa3() -> O.ParamArg:
-  O.ParamArg{3, S.single(), None{}, None{}, None{}, S.ALocal{}, None{},
-    True{}, Some{O.Img{2, 2}}, None{}, False{}, None{}}
+  O.ParamArg{3, S.single(), None{}, None{}, S.ALocal{}, None{},
+    True{}, Some{O.Img{2, 2}}, None{}, False{}, None{}, None{}}
 
 # THE TABLE IS IN `.agents/slop/tables/uop-render-2105.md` -- the arena fixtures that drive `pyrender`. render.py:143 is the whole repr
 def f_const(+ar: O.Arena, n: U32) -> O.Found: O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
@@ -1167,8 +1185,8 @@ def f_rng_ids(ar: O.Arena, n: U32, ids: List<&2, U32>) -> O.Found:
 
 def f_buf_r(+r: O.Found, dev: S.Dev, size: U32) -> O.Found:
   O.UOp.new(O.Found.ar(r), O.OpsBUFFER{}, [O.Found.i(r)],
-    O.AParam{O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, Some{dev},
-      False{}, None{}, None{}, False{}, None{}}}, O.TNone{})
+    O.AParam{O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{dev},
+      False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 def f_buf(ar: O.Arena, dev: S.Dev, +size: U32) -> O.Found:
   f_buf_r(f_rng(ar, size, 0), dev, size)
@@ -1240,24 +1258,24 @@ def f_bufr(+r: O.Found, pa: O.ParamArg) -> O.Found:
 
 def g_buflocal() -> O.Found:
   f_bufr(f_rng(O.Arena.empty(), 4, 0),
-    O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.ALocal{}, Some{S.D1{0}},
-      False{}, None{}, None{}, False{}, None{}})
+    O.ParamArg{0, S.int32(), None{}, None{}, S.ALocal{}, Some{S.D1{0}},
+      False{}, None{}, None{}, False{}, None{}, None{}})
 
 def g_bufnodev() -> O.Found:
   f_bufr(f_rng(O.Arena.empty(), 4, 0),
-    O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, None{},
-      False{}, None{}, None{}, False{}, None{}})
+    O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, None{},
+      False{}, None{}, None{}, False{}, None{}, None{}})
 
 def g_bufimage() -> O.Found:
   f_bufr(f_rng(O.Arena.empty(), 4, 0),
-    O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-      False{}, Some{O.Img{2, 2}}, None{}, False{}, None{}})
+    O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+      False{}, Some{O.Img{2, 2}}, None{}, False{}, None{}, None{}})
 
 # buffer slot is a registry index, so they are DIFFERENT numbers in every real
 def g_bufrefused() -> O.Found:
   f_bufr(f_rng(O.Arena.empty(), 4, 0),
-    O.ParamArg{0, S.int32(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-      False{}, None{}, Some{9}, False{}, None{}})
+    O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+      False{}, None{}, Some{9}, False{}, None{}, None{}})
 
 # `arg=CustomFunction(name='myfn', dtype=dtypes.void)` (ops.py:1394, render.py:97).
 def g_cfn() -> O.Found:
@@ -1430,7 +1448,7 @@ def rnd_is_set(m: Maybe<&2, String>) -> Bool:
 
 def rnd_named(p: O.ParamArg) -> Maybe<&2, String>:
   match p:
-    case O.ParamArg{slot, dtype, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer, bind_on_realize, val}: name
+    case O.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: name
 
 def rnd_letter(op: O.Op) -> String:
   match op:
@@ -1466,8 +1484,8 @@ def rnd_leaf(+ar: O.Arena, +i: U32) -> Maybe<&2, String>:
 #   5 ALLOC    named      the `a<slot>` branch's OPPOSITE name branch
 def rnd_pa.put(p: O.ParamArg, nm: Maybe<&2, String>) -> O.ParamArg:
   match p:
-    case O.ParamArg{slot, dtype, vmin_vmax, multiple_of, _n, addrspace, device, volatile, image, buffer, bind_on_realize, val}:
-      O.ParamArg{slot, dtype, vmin_vmax, multiple_of, nm, addrspace, device, volatile, image, buffer, bind_on_realize, val}
+    case O.ParamArg{slot, dtype, vmin_vmax, _n, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
+      O.ParamArg{slot, dtype, vmin_vmax, nm, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}
 
 def rnd_pa(slot: U32, nm: Maybe<&2, String>) -> O.ParamArg:
   rnd_pa.put(O.ParamArg.of(slot, S.int32()), nm)
@@ -1583,8 +1601,8 @@ def print_uops(+ar: O.Arena, +uops: List<&2, U32>) -> List<&2, String>:
 
 # after two rounds of "the oracle is broken".
 def pu_pa(slot: U32) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), None{}, None{}, Some{"b"}, S.AGlobal{},
-    None{}, False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, S.int32(), None{}, Some{"b"}, S.AGlobal{},
+    None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def pu_ar() -> O.Arena:
   O.Arena.of([
