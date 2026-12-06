@@ -103,9 +103,9 @@ RED_IS = "FINDING"
 # `xpow`. The rows are produced by CALLING upstream, so a change in any of the three can move them.
 DRIFT_PIN = {
   "tinygrad/uop/symbolic.py":
-    "6a5dd43c32ac6a3e6d6a8de6b37967e5f0300c228547385862ccbf7572528fb2",
+    "e3a956664f8b60515261802c3822fdb0d587b303c7c0acbf48bcf83998f864ee",
   "tinygrad/mixin/elementwise.py":
-    "951d9d8a83e5cd3ae5a26571d685f2cef44fa8b41b1e4c3e028f1bf4d31076de",
+    "e4867c116e7f1028bc4fedb0d7a52a45fd211e6656cb2888779d39ffc91837f8",
   "tinygrad/codegen/decomp/transcendental.py":
     "1d737c265c9f96b8f09d82b85eb660dbb91b558a5af88512075c5a20540d00c5",
 }

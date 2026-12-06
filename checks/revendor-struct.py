@@ -141,6 +141,16 @@ def nt_fields(cls):
     return None
 
 
+def tuple_fields(src, cls):
+    """The class's tuple literal in `src`, re-read for the control. `None` when absent."""
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return None
+    return next((nt_fields(n) for n in tree.body
+                 if isinstance(n, ast.ClassDef) and n.name == cls), None)
+
+
 def fingerprint(src, where):
     """The module's STRUCTURAL shape. Bodies are dropped on purpose: they are upstream's work.
 
@@ -226,7 +236,8 @@ def changes(old, new, mod, name2=None):
                 out.append(record("ENUM-MEMBER-REMOVED", mod, f"{name}.{m}", dv,
                                   f"cls:{mod}.{name}#{m}", list(o["enum"])))
         if o["nt"] != n["nt"]:
-            out.append(record("NAMEDTUPLE-FIELDS", mod, name, json.dumps(o["nt"]),
+            # A CLASS-LEVEL TUPLE LITERAL: `__slots__` / `__match_args__`, not a namedtuple.
+            out.append(record("CLASS-TUPLE-FIELDS", mod, name, json.dumps(o["nt"]),
                               f"cls:{mod}.{name}#", o["nt"] or []))
     for f, o in sorted(old["fn"].items()):
         n = new["fn"].get(f)
@@ -639,7 +650,19 @@ def control(recs, rev_old, rev_new):
         nm = members(new.get(p) or "", r["module"])
         kind, cls, name = r["kind"], None, r["symbol"].split("(")[0].split(".")[-1]
         member = r["target"].split("#")[1] if "#" in r["target"] else ""
-        if kind.startswith(("FIELD-", "ENUM-MEMBER-REMOVED", "NAMEDTUPLE")):
+        if kind == "CLASS-TUPLE-FIELDS":
+            # THE RECORD CLAIMS the OLD tuple literal and says its order; both halves are
+            # re-read from the blobs, so a tuple that did not move is a VIOLATED record.
+            cls = r["target"].split("#")[0].rsplit(".", 1)[-1]
+            o_nt = tuple_fields(old.get(p) or "", cls)
+            n_nt = tuple_fields(new.get(p) or "", cls)
+            ok = (o_nt or []) == r["order"] and n_nt != o_nt
+            tally[f"CHANGE-{'CONFIRMED' if ok else 'VIOLATED'}"] += 1
+            if not ok:
+                tally[f"VIOLATED:{kind}"] += 1
+                VIOLATIONS.append((kind, r["target"]))
+            continue
+        if kind.startswith(("FIELD-", "ENUM-MEMBER-REMOVED")):
             cls, key = r["target"].split("#")[0].split(":")[-1].rsplit(".", 1)[-1], \
                 "field" if kind.startswith("FIELD-") else "assign"
             probe = member

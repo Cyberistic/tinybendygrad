@@ -312,6 +312,11 @@ ROWS = 227
 # `gates/gatekit.py:oracle_drift` re-measures these on every run. It is the
 # house mechanism, and it is the right one here for the reason the header says:
 # a REVISION names a COMMIT, and the file the oracle opens is the one ON DISK.
+# TODO(repin): this gate is RED on the PORT, not on the oracle: `nan_mask double` /
+# `nan_thr double` print `7` / `12` while the port's own `py=` cells say
+# `9223372036854775807` / `9218868437227405312` -- `H.i64_dec`'s digit count is wrong for 64-bit
+# magnitudes. The oracle emits the `py=` value, so re-pinning cannot clear it. The pins below
+# also name bytes no commit in this repository carries (measured over every blob of each file).
 DRIFT_PIN = {
   "tinygrad/renderer/wgsl.py":
     "84d1d17a116727e0decbc6f3da3b681fe698a92474388b87086df5ca38c19ecc",

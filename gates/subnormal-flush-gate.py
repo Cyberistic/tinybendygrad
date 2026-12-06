@@ -98,7 +98,7 @@ NODE, CC = "node", "cc"
 # what the oracle IS: a re-vendor moves this pin or it moves the census's, and one of the
 # two moving alone is a disagreement between two gates about the same oracle.
 ORACLE_PIN = {
-    "tinygrad/dtype.py": "7800592dcccbdd5a5beaee889342b5f62790d37445938fe601416c8b76057926",
+    "tinygrad/dtype.py": "e48a29f6a0cbe04b124950db72791f8c695c8f498cde8ea2e187e45b0f3d8606",
 }
 
 # THE C LANE'S NORMALIZATION, as the C lane writes it (`dtype.c:175-176`):

@@ -214,6 +214,10 @@ def runtime_blocks():
     ("symbolic_simple", S.symbolic_simple),
     ("commutative", S.commutative),
     ("symbolic", S.symbolic),
+    # TODO(repin): the 366-commit re-vendor DELETED `pm_remove_invalid`; the port still carries
+    # its two rules. This line is the refusal, not a stale name: the gate cannot map a matcher
+    # upstream no longer has. Drop the port's `rm_table` (or find the rules' new home in
+    # `pm_data_invalid`) before removing this line.
     ("pm_remove_invalid", S.pm_remove_invalid),
     ("pm_simplify_valid", S.pm_simplify_valid),
     ("sym", S.sym),

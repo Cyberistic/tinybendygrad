@@ -39,7 +39,7 @@ def show(tag, u):
 
 print("== GroupOp.Binary on two consts, int32 ==")
 B = [Ops.ADD, Ops.SUB, Ops.MUL, Ops.AND, Ops.OR, Ops.XOR, Ops.SHL, Ops.SHR,
-     Ops.CDIV, Ops.CMOD, Ops.FLOORDIV, Ops.FLOORMOD, Ops.MAX, Ops.CMPLT,
+     Ops.TRUNCDIV, Ops.TRUNCMOD, Ops.DIV, Ops.MOD, Ops.MAX, Ops.CMPLT,
      Ops.CMPNE, Ops.CMPEQ]
 for op in B:
   show(f"{op.name.lower()}_p", binop(op, c(12, i32), c(10, i32)))
@@ -50,7 +50,7 @@ print("-- negative FIRST operand --")
 for op in B:
   show(f"n_{op.name.lower()}", binop(op, c(-12, i32), c(10, i32)))
 print("-- three sign quadrants on MUL/MAX/CMOD only --")
-for op in [Ops.MUL, Ops.MAX, Ops.CMOD, Ops.FLOORDIV, Ops.FLOORMOD, Ops.CDIV]:
+for op in [Ops.MUL, Ops.MAX, Ops.TRUNCMOD, Ops.DIV, Ops.MOD, Ops.TRUNCDIV]:
   show(f"nn_{op.name.lower()}", binop(op, c(-12, i32), c(-10, i32)))
 
 print("== non-const (unbounded) srcs ==")
@@ -60,7 +60,7 @@ bu = UOp._buffer(4, u32, 0)
 for op in B:
   show(f"buf_{op.name.lower()}", binop(op, buf, c(10, i32)))
 print("-- with an unsigned buffer --")
-for op in [Ops.MUL, Ops.ADD, Ops.CDIV, Ops.FLOORDIV, Ops.FLOORMOD, Ops.CMOD, Ops.MAX, Ops.CMPLT]:
+for op in [Ops.MUL, Ops.ADD, Ops.TRUNCDIV, Ops.DIV, Ops.MOD, Ops.TRUNCMOD, Ops.MAX, Ops.CMPLT]:
   show(f"bu_{op.name.lower()}", binop(op, bu, c(10, u32)))
 
 print("== range / special / stack / where / pad / movement ==")
@@ -96,7 +96,7 @@ show("param_plain", UOp(Ops.PARAM, (), ParamArg(0, i32)))
 show("param_vminmax", UOp(Ops.PARAM, (), ParamArg(0, i32, vmin_vmax=(0, 255))))
 
 print("== floats ==")
-for op in [Ops.ADD, Ops.MUL, Ops.MAX, Ops.FLOORDIV, Ops.FLOORMOD, Ops.CDIV, Ops.CMOD]:
+for op in [Ops.ADD, Ops.MUL, Ops.MAX, Ops.DIV, Ops.MOD, Ops.TRUNCDIV, Ops.TRUNCMOD]:
   show(f"f32_{op.name.lower()}", binop(op, c(1.5, f32), c(2.5, f32)))
 show("f32_const", c(1.5, f32))
 show("f32_nan", UOp.const(float('nan'), f32))
@@ -113,7 +113,7 @@ bu64 = UOp._buffer(4, dtypes.u64, 0)
 show("buf64", b64)
 show("buf64_add", binop(Ops.ADD, b64, c(3, dtypes.i64)))
 show("buf64_mul", binop(Ops.MUL, b64, c(3, dtypes.i64)))
-show("buf64_fdiv", binop(Ops.FLOORDIV, b64, c(3, dtypes.i64)))
+show("buf64_fdiv", binop(Ops.DIV, b64, c(3, dtypes.i64)))
 show("buf64_cast32", b64.cast(i32))
 show("buf32_cast64", buf.cast(dtypes.i64))
 show("bu64", bu64)
@@ -128,7 +128,7 @@ show("chain", binop(Ops.MUL, binop(Ops.ADD, buf, c(1, i32)), binop(Ops.ADD, bu, 
 
 print("== what happens with a symbolic RANGE on the right ==")
 r = UOp.range(10, 0)
-for op in [Ops.MUL, Ops.CDIV, Ops.FLOORDIV, Ops.FLOORMOD, Ops.CMOD, Ops.MAX, Ops.ADD, Ops.SHL]:
+for op in [Ops.MUL, Ops.TRUNCDIV, Ops.DIV, Ops.MOD, Ops.TRUNCMOD, Ops.MAX, Ops.ADD, Ops.SHL]:
   show(f"rng_{op.name.lower()}", binop(op, buf, r))
 
 print("== widest bounds actually reached by the DEFAULT branch ==")

@@ -859,6 +859,8 @@ def g_reduce():
   return UOp(Ops.REDUCE, src=(s,), arg=(Ops.ADD, 2))
 def g_range(): return rng(4, 0)
 def g_range2(): return rng(4, 0, AxisType.LOOP, srcs=(UOp.const(0, dtypes.weakint),))
+# CDIV/CMOD are correct HERE: this oracle runs at the PINNED old upstream (see
+# `checks/render-gate-oracle-gate.py`), not the vendored tree. Do not rename to TRUNCDIV/TRUNCMOD.
 def g_cdiv(): return UOp(Ops.CDIV, src=(UOp.const(7), UOp.const(2)))
 def g_cmod(): return UOp(Ops.CMOD, src=(UOp.const(7), UOp.const(2)))
 def g_where(): return UOp(Ops.WHERE, src=(UOp.const(True), UOp.const(2), UOp.const(3)))

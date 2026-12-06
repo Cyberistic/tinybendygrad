@@ -153,9 +153,9 @@ from gatekit import (  # noqa: E402
 # constants for the source as it stands, and they move in the SAME commit as the
 # source they describe.
 PIN_LEAN_VERSION = "4.34.0"
-PIN_SRC_SHA256 = "776bfba6f08e9cbebb26fb3d43fa892b80d1d74b0a57698db4bc5d6b5db5b567"
-PIN_KERNEL_SHA256 = "7742fd5db4799db967e784df997263e9df673122608c3fdacd375dd55c4a325a"
-PIN_KERNEL_BYTES = 3307552
+PIN_SRC_SHA256 = "3e9b678d00a754fc6f4281584e470f7c677093b03eccfc244085afdee8e020a6"
+PIN_KERNEL_SHA256 = "2b7e4eb8a57459814aa85c8539b9941ec4ff3f231a5507a574f0ededbf5b6e1b"
+PIN_KERNEL_BYTES = 3309792
 
 # THE COMPILER'S TWO VERDICT TOKENS, read from the compiler's own source
 # (`references/bend/bend2/main.ts:81` and `:83`) rather than re-typed from

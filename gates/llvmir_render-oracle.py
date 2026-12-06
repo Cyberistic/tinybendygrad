@@ -311,6 +311,8 @@ def br6_rows():
     out += row(f"br8 trunc {a.name}->{b_.name}", got, got)
   # 9 BINARY -- `lop[x.src[0].dtype][x.op]`, so the SOURCE dtype picks the table
   for dt in (dtypes.bool, dtypes.u8, dtypes.i32, dtypes.i8, dtypes.f32, dtypes.f16, dtypes.bf16, dtypes.f64):
+    # CDIV/CMOD/GROUP are correct HERE: this oracle runs at `renderkit.PIN` (old upstream), not
+    # the vendored tree. Do not rename to TRUNCDIV/TRUNCMOD.
     for op in (Ops.ADD, Ops.MUL, Ops.CDIV, Ops.CMOD, Ops.CMPLT, Ops.SHR, Ops.SHL):
       s0, s1 = buf(1, dt, 1), buf(2, dt, 1)
       x = UOp(op, (s0, s1), dt)

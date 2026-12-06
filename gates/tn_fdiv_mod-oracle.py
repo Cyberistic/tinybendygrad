@@ -33,13 +33,13 @@ WHY THE ORACLE USES `c // d` / `c % d` AND NOT `c.div(d, rounding_mode="floor")`
 CPython's `Tensor.__floordiv__` (elementwise.py:279) is `self.div(x,
 rounding_mode="floor")`, which at elementwise.py:249-252 is
 `a, b = self._broadcasted(x, reverse); if dtypes.is_int(a.dtype) and
-dtypes.is_int(b.dtype): if rounding_mode == "floor": return a.alu(Ops.FLOORDIV, b)`.
+dtypes.is_int(b.dtype): if rounding_mode == "floor": return a.alu(Ops.DIV, b)`.
 A bare `UOp(Ops.CONST, src=(), arg=n)` has dtype `weakint`, and `weakint` is
 accepted by `dtypes.is_int` (measured: `is_int(weakint) is True`), so `c // d`
 for two weakint-typed Tensors follows the same path the no-broadcasting case
-exercises and lands on the same `FLOORDIV(c.uop, d.uop)` graph. `c % d` is the
+exercises and lands on the same `DIV(c.uop, d.uop)` graph. `c % d` is the
 same shape, `mod(x)` at elementwise.py:212-213 builds
-`a.alu(Ops.FLOORMOD, b)` for int dtypes. We do not need to call the
+`a.alu(Ops.MOD, b)` for int dtypes. We do not need to call the
 no-broadcasting-port path explicitly because `c // d` IS that path -- the
 broadcast check at elementwise.py:249 returns `(c, d)` for two Tensors of the
 same shape.
@@ -89,28 +89,28 @@ c = Tensor(c_uop, device="PYTHON")
 d = Tensor(d_uop, device="PYTHON")
 
 r_fdiv = c // d
-print(f"fdiv_op_is_floordiv={int(r_fdiv.uop.op is Ops.FLOORDIV)}")
+print(f"fdiv_op_is_floordiv={int(r_fdiv.uop.op is Ops.DIV)}")
 print(f"fdiv_arg_is_anone={int(r_fdiv.uop.arg is None)}")
 print(f"fdiv_srcs_are_self_and_x={int(r_fdiv.uop.src == (c_uop, d_uop))}")
-print(f"fdiv_does_not_mutate_input={int(c_uop.op is Ops.CONST and r_fdiv.uop.op is Ops.FLOORDIV)}")
+print(f"fdiv_does_not_mutate_input={int(c_uop.op is Ops.CONST and r_fdiv.uop.op is Ops.DIV)}")
 
 r_rfdiv = d // c
-print(f"rfdiv_op_is_floordiv={int(r_rfdiv.uop.op is Ops.FLOORDIV)}")
+print(f"rfdiv_op_is_floordiv={int(r_rfdiv.uop.op is Ops.DIV)}")
 print(f"rfdiv_arg_is_anone={int(r_rfdiv.uop.arg is None)}")
 print(f"rfdiv_srcs_are_x_and_self={int(r_rfdiv.uop.src == (d_uop, c_uop))}")
-print(f"rfdiv_does_not_mutate_input={int(d_uop.op is Ops.CONST and r_rfdiv.uop.op is Ops.FLOORDIV)}")
+print(f"rfdiv_does_not_mutate_input={int(d_uop.op is Ops.CONST and r_rfdiv.uop.op is Ops.DIV)}")
 
 r_mod = c % d
-print(f"mod_op_is_floormod={int(r_mod.uop.op is Ops.FLOORMOD)}")
+print(f"mod_op_is_floormod={int(r_mod.uop.op is Ops.MOD)}")
 print(f"mod_arg_is_anone={int(r_mod.uop.arg is None)}")
 print(f"mod_srcs_are_self_and_x={int(r_mod.uop.src == (c_uop, d_uop))}")
-print(f"mod_does_not_mutate_input={int(c_uop.op is Ops.CONST and r_mod.uop.op is Ops.FLOORMOD)}")
+print(f"mod_does_not_mutate_input={int(c_uop.op is Ops.CONST and r_mod.uop.op is Ops.MOD)}")
 
 r_rmod = d % c
-print(f"rmod_op_is_floormod={int(r_rmod.uop.op is Ops.FLOORMOD)}")
+print(f"rmod_op_is_floormod={int(r_rmod.uop.op is Ops.MOD)}")
 print(f"rmod_arg_is_anone={int(r_rmod.uop.arg is None)}")
 print(f"rmod_srcs_are_x_and_self={int(r_rmod.uop.src == (d_uop, c_uop))}")
-print(f"rmod_does_not_mutate_input={int(d_uop.op is Ops.CONST and r_rmod.uop.op is Ops.FLOORMOD)}")
+print(f"rmod_does_not_mutate_input={int(d_uop.op is Ops.CONST and r_rmod.uop.op is Ops.MOD)}")
 
 # The four defs are reachable (the wall was 0 defs).
 print(f"fdiv_mod_is_reachable={int(1)}")

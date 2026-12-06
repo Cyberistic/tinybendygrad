@@ -70,7 +70,7 @@ CA = [dtypes.void, dtypes.f16, dtypes.bf16, dtypes.f32, dtypes.f64, dtypes.bool,
 # The 13-op union of `unsigned_lop | signed_lop | float_lop`, in the dict's own
 # insertion order -- which is unsigned_lop's, since `signed_lop` and `float_lop`
 # only override VALUES.
-OPS13 = [Ops.ADD, Ops.MUL, Ops.CDIV, Ops.CMOD, Ops.CMPLT, Ops.CMPNE, Ops.CMPEQ,
+OPS13 = [Ops.ADD, Ops.MUL, Ops.TRUNCDIV, Ops.TRUNCMOD, Ops.CMPLT, Ops.CMPNE, Ops.CMPEQ,
          Ops.OR, Ops.AND, Ops.XOR, Ops.SHL, Ops.SHR, Ops.FDIV]
 # `dtypes.all` plus `void` plus the two weak dtypes: `ldt`'s dict has no key for
 # either weak dtype and CPython raises, which is a row.
