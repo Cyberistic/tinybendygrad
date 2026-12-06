@@ -591,7 +591,15 @@ def OPT.arg(x: OPT) -> OPTARG:
     case OPT{op, axis, arg}: arg
 
 # The three arg payloads, moved UP from ops.py:1339-1404.
-# KernelInfo -- ops.py:1339. six fields, upstream's six, in upstream's order:
+# KernelInfo -- ops.py:1297. SEVEN fields, upstream HEAD's seven, in upstream's order:
+# `kernel` (ops.py:1304) is "launched by the runtime, not called from another kernel" --
+# its only writer is `codegen/__init__.py:410`'s `lower_call` (`kernel=False` for a body
+# DEDUPED INTO A FUNCTION) and its only reader is `:492`'s
+# `if renderer.packed_args and full_sink.arg.kernel`, which skips `pack_args` for such a
+# function because its args arrive in the caller's packed struct. BOTH ARE WALLS in this
+# port (codegen/kernel.bend items 35 and 42), so no ported site writes `False` or reads
+# it; the field is carried so `eq_kernelinfo` and `repr` agree with upstream, and every
+# value this port builds is `True`.
 # upstream's own `ops.py:26` imports it under `TYPE_CHECKING` and Bend REFUSES
 # because `do_estimates` -- upstream's only writer, `codegen/__init__.py:446` --
 # upstream's only writer is `runtime/support/hcq2.py:295` and the port's
@@ -601,10 +609,10 @@ def OPT.arg(x: OPT) -> OPTARG:
 # and the CONTENT was unobservable -- MEASURED, changing a fixture's payload `0` to
 type KernelInfo is Data:
   KernelInfo{name: String, applied_opts: List<&2, OPT>, opts_to_apply: Maybe<&2, List<&2, OPT>>,
-    estimates: Maybe<&2, E.Estimates>, beam: U32, optimized: Bool}
+    estimates: Maybe<&2, E.Estimates>, beam: U32, optimized: Bool, kernel: Bool}
 
 def KernelInfo.of() -> KernelInfo:
-  KernelInfo{"test", Nil{}, None{}, None{}, 0, False{}}
+  KernelInfo{"test", Nil{}, None{}, None{}, 0, False{}, True{}}
 
 # `Target` -- tinygrad/helpers.py:198. `device, renderer, arch, interface, indices`,
 # DIFFERENT identities are two types: a `H.Target.parse`d target could not go
@@ -989,27 +997,31 @@ def ParamArg.of(slot: U32, dtype: S.Dt) -> ParamArg:
 
 def KernelInfo.name(x: KernelInfo) -> String:
   match x:
-    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized}: name
+    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}: name
 
 def KernelInfo.applied_opts(x: KernelInfo) -> List<&2, OPT>:
   match x:
-    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized}: applied_opts
+    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}: applied_opts
 
 def KernelInfo.opts_to_apply(x: KernelInfo) -> Maybe<&2, List<&2, OPT>>:
   match x:
-    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized}: opts_to_apply
+    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}: opts_to_apply
 
 def KernelInfo.estimates(x: KernelInfo) -> Maybe<&2, E.Estimates>:
   match x:
-    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized}: estimates
+    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}: estimates
 
 def KernelInfo.beam(x: KernelInfo) -> U32:
   match x:
-    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized}: beam
+    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}: beam
 
 def KernelInfo.optimized(x: KernelInfo) -> Bool:
   match x:
-    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized}: optimized
+    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}: optimized
+
+def KernelInfo.kernel(x: KernelInfo) -> Bool:
+  match x:
+    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}: kernel
 
 # helpers.py:156 is `''.join([c if c in (letters+digits+'_') else
 # keeps Python's shape, and it sits HERE rather than at ops.py:1347 because it
@@ -1427,10 +1439,10 @@ def KernelInfo.eq_estimates(x: Maybe<&2, E.Estimates>, y: Maybe<&2, E.Estimates>
 
 def eq_kernelinfo(x: KernelInfo, y: KernelInfo) -> Bool:
   match x y:
-    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized} KernelInfo{n2, o2, p2, e2, b2, op2}:
+    case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel} KernelInfo{n2, o2, p2, e2, b2, op2, k2}:
       Bool.and(String.eq(name, n2), Bool.and(eq_opts(applied_opts, o2),
         Bool.and(KernelInfo.eq_opts(opts_to_apply, p2), Bool.and(KernelInfo.eq_estimates(estimates, e2),
-        Bool.and(U32.is_eq(beam, b2), eq_bool(optimized, op2))))))
+        Bool.and(U32.is_eq(beam, b2), Bool.and(eq_bool(optimized, op2), eq_bool(kernel, k2)))))))
 
 def eq_target(x: H.Target, y: H.Target) -> Bool:
   match x y:

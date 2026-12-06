@@ -98,9 +98,28 @@ BEND_BIN = BEND/"bin"/"bend"
 
 # encoding
 
-# the four lanes the executor ports. Anything else -- half, bfloat16, the fp8s, float64, the narrow
-# ints, int64 -- is its wall 1, and wire_dtype raises rather than emitting a name it would misread.
-LANES: frozenset[DType] = frozenset({dtypes.int, dtypes.uint, dtypes.float, dtypes.bool})
+# THE DTYPES THE WIRE NAMES -- a VOCABULARY, not a promise to execute. The executor parses every
+# one of these and REFUSES the ones it cannot execute at its own parse (`dt_executable`), naming
+# the packet as refused. That split is the honest one: a RENDER is a string and is correct for
+# `i64` (a schedule-only test never launches), while an EXECUTION of `i64` would need a 64-bit
+# carrier this device does not have -- `Elem` is one U32, so widening this set without the
+# executor's refusal buys `[0,0,0,0]` for `(int64 ones) << 40` where CPython answers 2**40.
+# MEASURED with `.agents/slop/dtypelane/i64plant.py`.
+#
+# AND ONE OF THEM IS A BYTE WORD. `Buf.make` takes the storage word from the dtype's own itemsize
+# (`ops_python.bend:Buf.make`), so a u8 buffer is indexed and stored by the byte, and a byte value
+# is EXACT in a 32-bit Elem. What is NOT exact without an explicit rule is an ALU result:
+# `truncate[dtypes.uint8]` is `ctypes.c_uint8`, so CPython wraps at 8 bits where a 32-bit lane
+# wraps at 32. The executor carries that rule as `dt_mask`, in the VALUE rather than in the store,
+# because a u8 store keeps the low byte either way.
+#
+# WHAT IS NOT HERE IS THE ENCODING, NOT THE NAMING. `half`, `bfloat16`, the fp8s and `f64` would
+# need a different `<arg>` for CONST (`f:<8 hex>` IS an f32 bit pattern, so an f16 constant would
+# be emitted as a FLOAT32 and misread rather than refused), and the narrow signed ints would need a
+# sign-extending load. `i64`'s constant has no such ambiguity: `c:<decimal>` is parsed by `U32.read`,
+# so a wide constant makes the executor REFUSE the packet at parse -- loud, and not a misreading.
+LANES: frozenset[DType] = frozenset({dtypes.int, dtypes.uint, dtypes.uint8, dtypes.long, dtypes.ulong,
+                                     dtypes.float, dtypes.bool})
 
 def wire_dtype(u:UOp) -> str:
   # `to_dtype` is dtype.py's `getattr(dtypes, name.lower())`, so it wants the ATTRIBUTE name.
@@ -232,9 +251,22 @@ class BendProgram(Program['BendDevice']):
       while self.uops[b].op in {"INDEX", "SHRINK", "BITCAST", "AFTER", "STACK"}: b = self.uops[b].srcs[0]-1
       if is_buf(self.uops[b].arg): self.out_bufs.add(sum(is_buf(x.arg) for x in self.uops[:b]))
 
+  # A BUFFER COSTS TWO BYTES OF WIRE PER BYTE OF MEMORY, because the packet is ASCII hex and the
+  # executor parses it with a fold. MEASURED on the u8 copy packet `test_mnist_dataset` renders, at
+  # growing buffer sizes: 16 MiB parses in 13.5 s, 32 MiB is `SIGBUS` (`bend: memory fault (machine
+  # stack overflow?)`), and 47 MiB is the size that test needs. A packet the executor cannot parse
+  # is REFUSED here with its size named; the alternative is that crash, inside a `RuntimeError` that
+  # echoes 94 MB of hex.
+  # TODO(p3): lift this by not hex-encoding the buffers -- the executor's `Mem` is a byte list, and
+  # the wire is the only reason a 47 MB buffer is 94 MB of text.
+  PACKET_MAX = 8 << 20
+
   def __call__(self, *bufs, global_size:tuple[int,int,int]=(1,1,1), local_size:tuple[int,int,int]=(1,1,1),
                vals:tuple[int, ...]=(), wait=False, **kw) -> float:
     exe, st = executor(), time.perf_counter()
+    if (total:=sum(self.in_bufs)) > self.PACKET_MAX:
+      raise NotImplementedError(f"BEND v1 carries every buffer as hex text and this executor cannot parse "
+                                f"{total} bytes of them (measured: 16 MiB parses, 32 MiB is a SIGBUS)")
     views = [to_mv(b, nb) for b, nb in zip(bufs, self.in_bufs)]
     with tempfile.TemporaryDirectory() as td:
       pkt = pathlib.Path(td)/"PACKET.in"

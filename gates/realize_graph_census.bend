@@ -253,7 +253,7 @@ def rs_pay.pa(pa: O.ParamArg) -> String:
 
 def rs_pay.ki(ki: O.KernelInfo) -> String:
   match ki:
-    case O.KernelInfo{name, applied_opts, opts_to_apply, beam}:
+    case O.KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}:
       rs_pay.box(String.concat([name, ":", U32.show(beam)]))
 
 # THE `arg` PAYLOAD, IN BRACKETS, ON EVERY NODE WHOSE ARG IS NOT `None`. THE HOLE IT FILLS
@@ -463,7 +463,7 @@ def rs_ci(nm: String) -> O.CallInfo:
   O.CallInfo{Some{nm}, False{}, False{}, S.void()}
 
 def rs_ki(nm: String, beam: U32) -> O.KernelInfo:
-  O.KernelInfo{nm, Nil{}, None{}, beam}
+  O.KernelInfo{nm, Nil{}, None{}, None{}, beam, False{}, True{}}
 
 def rs_pi(gs: List<&2, U32>, vars: List<&2, U32>, outs: List<&2, U32>, ins: List<&2, U32>) -> O.ProgramInfo:
   RZ.pi(vars, gs, outs, ins)
@@ -1228,7 +1228,7 @@ def rs_drvs_go(f: Nat, +ar: O.Arena, drv: U32, acc: List<&2, String>) -> List<&2
                  List.append(&2, String, acc, rs_nodes_go(rs_n(), a, d, 1, Nil{})))
 
 def rs_arena_n(ar: O.Arena) -> U32:
-  U32.from_nat(List.length(&2, O.Node, O.Arena.nodes(ar)))
+  O.Arena.n(ar)
 
 # `rows` IS THE COUNT, PRINTED, so a lane that stopped emitting a row cannot pass
 # unnoticed. It is `arena_n`'s sibling and realize.bend's own `gate_count` is the same

@@ -288,6 +288,13 @@ def akernel_applied(xs: List<&2, O.OPT>) -> String:
     case _ <> _: "<Opt>"
 
 # beam=0, optimized=False)`. MEASURED against the vendored upstream: `repr(
+# TODO(arity): this printer omits `kernel`, so it spells SIX of the SEVEN fields
+# `repr(KernelInfo())` prints on the vendored tree -- MEASURED,
+# `repr(KernelInfo())` ends `, optimized=False, kernel=True)`. It is an emulation and not a
+# faithful repr already (`applied_opts` collapses to `<Opt>`, `opts_to_apply` is always
+# `None`), and its lane is BYTE-CAPTURED in `checks/rn-port.rows`/`checks/rn-orc.rows`, so
+# the deciding experiment is a `checks/render-gate-oracle.py --gate` run, which REFUSES
+# outside a git working tree.
 def akernel_repr(+ki: O.KernelInfo) -> String:
   String.concat(["KernelInfo(name='", O.KernelInfo.name(ki), "', applied_opts=", akernel_applied(O.KernelInfo.applied_opts(ki)), ", opts_to_apply=None, estimates=", akernel_estimates(O.KernelInfo.estimates(ki)), ", beam=", U32.show(O.KernelInfo.beam(ki)), ", optimized=", Bool.show(O.KernelInfo.optimized(ki)), ")"])
 

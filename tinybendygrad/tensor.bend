@@ -1973,7 +1973,7 @@ def t_row(nm: String, b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, "=", Bool.show(b)]))
 
 # `t_row` is a BOOL row and `tn_sig` prints a name and a signature together, so a row that
-# prints a STRING needs the third spelling. `mixin/gradient.bend`'s gate calls it `srow`.
+# prints a STRING needs the third spelling. `gates/gr_graph_census.bend` calls it `srow`.
 def t_srow(nm: String, v: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", v]))
 

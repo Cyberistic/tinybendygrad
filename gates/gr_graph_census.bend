@@ -9,22 +9,18 @@
 #
 #   grep -o '^def gr[a-z_0-9]*' tinybendygrad/mixin/gradient.bend | sort -u    # 48 names
 #
-# The 48 are the 33 RULES `gr_0`..`gr_32` (one per entry of CPython's compiled `pm_gradient`),
-# the four `gr_29_*` sub-defs, the ten dispatcher helpers (`gr_table`, `gr_dispatch`,
-# `gr_rewrite`, `gr_scan`, `gr_try`, `gr_claimed`, `gr_rej`, `gr_ler`, `gr_e27`,
-# `gr_e29`) and the node-builder `grecip`. The RULES are discovered against CPython's own
-# table, not a list here: `sum(len(v) for v in pm_gradient.pdict.values())` is 33 -- the
-# OP-KEYED compiled table, which is what the port's `gr_table()` answers and what the file's
-# own `t_claims` pins (`len(pm_gradient.patterns)` is 32, the raw list).
+# The names are the RULE defs `gr_0`..`gr_31` (one per entry of CPython's compiled
+# `pm_gradient`), their sub-defs, the dispatcher helpers and the builders. The RULES are
+# discovered against CPython's own table, not a list here:
+# `sum(len(v) for v in pm_gradient.pdict.values())` is 32 -- the OP-KEYED compiled table,
+# which is what the port's `gr_table()` answers and what the `claims` row compares
+# (`len(pm_gradient.patterns)` is 31, the raw list).
 #
-# A rule is a ROW iff it ANSWERS A GRAPH. Of the 33:
-#   17 build at least one non-hole gradient: 0,1,2,3,4,5,6,9,10,11,12,13,16,18,26,29,31
-#    3 answer only holes, so there is no toposort to print: 7 CMPLT, 8 CMPNE, 32 BITCAST
-#   13 are `GSkip{}` WALLS (no graph, TODO(p3)): 14,15,17,19,20,21,22,23,24,25,27,28,30
-# The 3 all-holes rules and the 13 walls FALL OUT and are counted here: 16 of 33 dropped.
-# `gr_0_r` is one VARIANT row (the CAST rule with a NON-identity target dtype); the other
-# 16 are one row per rule. 17 rules -> 18 rows. THE WALK (`compute_gradient`/`_deepwalk`,
-# driven through the port's own `dag_*` readers) adds 14 rows: 18 + 14 = 32.
+# A rule is a ROW iff it ANSWERS A GRAPH: the `gr_0`..`gr_31` defs that build a non-hole
+# gradient, plus `gr_0_r`, the CAST rule with a NON-identity target dtype. The all-holes
+# rules and the `GSkip{}` walls (each carrying its TODO(p3)) have no toposort to print and
+# FALL OUT. THE WALK (`compute_gradient`/`_deepwalk`, driven through the port's own `dag_*`
+# readers) adds 14 rows: 18 rule rows + 14 walk rows + 1 claim = 33.
 #
 # THE PRINTER IS THE DEEP TOPOSORT SEQUENCE, NOT `O.Rng.sig`, AND THE REASON IS MEASURED.
 # `Rng.sig` prints the node COUNT, the root op, the root nsrc and the SRC op sequence, and
@@ -36,10 +32,11 @@
 # with one `toposort()` join. NOTHING IS EXECUTED.
 #
 # THE FIXTURE IS THIS FILE'S OWN, AND THE OPERANDS ARE DISTINCT. `gradient.bend`'s own
-# `fix()` uses `n1 = CONST 1.0` for EVERY operand, so its POW exponent `e` IS the `1` the
-# rule subtracts and `gsub(o, e)` is indistinguishable from `gsub(e, o)` -- a src-swap the
-# fixture cannot see. Here `ctx` is 1.0, the base `b` is 3.0 and the exponent `e` is 4.0,
-# all distinct, so an operand swap moves a row. One arena holds every node.
+# A fixture that used `n1 = CONST 1.0` for EVERY operand would make the POW exponent `e`
+# the same node as the `1` the rule subtracts, and `gsub(o, e)` would be indistinguishable
+# from `gsub(e, o)` -- a src-swap the fixture cannot see. Here `ctx` is 1.0, the base `b`
+# is 3.0 and the exponent `e` is 4.0, all distinct, so an operand swap moves a row. One
+# arena holds every node.
 
 import Base
 import ./../tinybendygrad/helpers.bend as H
@@ -277,6 +274,7 @@ def sig_walk_grad_r() -> String: G.dag_grad_r(G.walk_dag())
 
 def main() -> IO(Unit):
   do IO<Unit>:
+    z0 : Unit <- srow("claims", U32.show(G.t_claims()))
     a : Unit <- srow("gr_0", sig_gr_0())
     b : Unit <- srow("gr_0_r", sig_gr_0_r())
     c : Unit <- srow("gr_1", sig_gr_1())

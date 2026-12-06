@@ -405,7 +405,13 @@ def py_run(fx, fresh=False):
     """
     bufs = [bytearray(b) for b in fx.seen()]
     prog = OPY.PythonProgram.__new__(OPY.PythonProgram)
-    prog.__init__(None, Elf(fx.uops, Target(renderer="PYTHON")))
+    # `links` IS REQUIRED, and it is `{}` because a fixture is one kernel and the
+    # executor refuses a non-empty link section (ops_bend.py:BendProgram.__init__).
+    # This was a two-argument call, so MEASURED on this tree every ALU fixture and
+    # every oracle row died with `TypeError: __init__() missing 1 required positional
+    # argument: 'links'` -- the file's 29 ALU fixtures fell out of the population and
+    # the gate's `population_hold` read them as 29 on the file and not in the oracle.
+    prog.__init__(None, Elf(fx.uops, Target(renderer="PYTHON")), {})
     # AFTER `__init__`, not before: it assigns `self.uops = pickle.loads(obj.lib)`,
     # so a Trace installed first is overwritten and `seen` stays empty.
     prog.uops = Trace(prog.uops)
@@ -510,6 +516,8 @@ SEED_VALUES = {
     dtypes.bool: [1, 0, 1, 0, 1, 0, 1, 0],
 }
 BIG = [float(i + 1) for i in range(64)]
+U8A = [200, 100, 50, 25]
+U8B = [100, 100, 100, 100]
 M8 = [[float(i * 8 + j + 1) for j in range(8)] for i in range(8)]
 
 
@@ -567,6 +575,16 @@ SEEDS = [
     ("cumsum", lambda x, y: Tensor(BIG).cumsum()),
     ("mm8", lambda x, y: Tensor(M8) @ Tensor(M8)),
     ("mmchain", lambda x, y: ((Tensor(M8) @ Tensor(M8)) + Tensor(M8)).relu()),
+    # -- the BYTE lane. `u8` is the one dtype a 32-bit Elem can hold exactly, and
+    #    it is where the executor's two width seams meet: a value wraps at EIGHT
+    #    bits (`truncate[dtypes.uint8]` is `ctypes.c_uint8`) while a buffer word is
+    #    ONE byte. EACH SEED WIDENS BEFORE IT STORES, and that is load-bearing: a
+    #    u8 value written straight to a u8 buffer is masked by the STORE's own
+    #    word, so an unmasked 8-bit wrap and a 32-bit one are the SAME BYTE and the
+    #    row could not fail. The `cast(int32)` reads the number, where 300 and 44
+    #    are different, and the sums/multiples below cross 255.
+    ("u8add", lambda x, y: (Tensor(U8A, dtype=dtypes.uint8) + Tensor(U8B, dtype=dtypes.uint8)).cast(dtypes.int32).contiguous()),
+    ("u8cast", lambda x, y: (x * 100).cast(dtypes.uint8).cast(dtypes.int32).contiguous()),
 ]
 
 

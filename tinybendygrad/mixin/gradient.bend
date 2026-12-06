@@ -10,10 +10,12 @@
 # an ordinary clause (`"{0} is {1}"`), and the interpreter states the same constraint as a
 # store rejection. Without the check the rule matches strictly more nodes than Python does,
 # and it still typechecks and still runs -- so it is LOAD-BEARING, not decorative. `gr_28`
-# emits it; the `rebind`/`rebind_off` gate rows are the two-sided check, and `gr_29_nocheck`
-# is the mutation that proves it. THE TAG SPACE is Python's own: 0..32 in `pm_gradient.pdict`
-# insertion order, which is the compiled form (`UPAT_COMPILE=1` is the default, ops.py:1583).
-# Tag 29 is the rebind, tags 27/28/30 are its AFTER siblings, and `t_claims` pins the COUNT.
+# emits it; `gates/gr_graph_census.bend` drives the ON case (its `gr_29` row) against
+# CPython. The OFF case is tag 27's ordering-only AFTER, a wall (`gr_27` and its TODO), so
+# the port answers `GSkip{}` where CPython answers `(ctx, None)`. THE TAG SPACE is Python's
+# own: 0..31 in `pm_gradient.pdict` insertion order, which is the compiled form
+# (`UPAT_COMPILE=1` is the default, ops.py:1583). Tag 28 is the rebind, tags 26/27/29 are
+# its AFTER siblings, tag 30 is STORE, and the `claims` row in that gate pins the COUNT.
 #
 # THE SHAPE OF A RULE'S ANSWER. Python's rule bodies return `tuple[UOp|None, ...]` and
 # `rewrite` returns the FIRST non-`None`. Two facts follow: a rule that does not match
@@ -78,8 +80,8 @@ def gs_ar(r: GRes) -> O.Arena:
     case GSkip{}: O.Arena.empty()
     case GFired{gs, ar}: ar
 
-# A hole is `U32.is_zero`, which is `UOp.is_none`. The COUNT of non-holes is what the
-# `t_*_grads` rows read, and it is what distinguishes `CMPLT`'s `(None,None)` from
+# A hole is `U32.is_zero`, which is `UOp.is_none`. The COUNT of non-holes is what
+# `gs_solid` reads, and it is what distinguishes `CMPLT`'s `(None,None)` from
 # `BITCAST`'s `(None,)`: both are all-holes, and only the ARITY separates them.
 def gs_hole(r: GRes, n: Nat) -> Bool: U32.is_zero(gs_get(r, n))
 
@@ -110,15 +112,14 @@ def k_ln2() -> O.Const: O.CFloat{0.6931471805599453}
 # so no CAST is built. Measured: `(math.pi/2 - c)` is `ADD(CONST, MUL(...))` where the CONST's
 # dtype is `weakfloat` and the MUL's is `float` -- the promotion happens at the BINARY, not at
 # the literal. `gconst` (which adds the CAST) is for `const_like`, which passes ctx's dtype
-# EXPLICITLY. `sin_n` (10) and `log2_n` (8) are the rows.
+# EXPLICITLY. Python's `sin` gradient is 10 nodes and `log2`'s is 8.
 # `-math.inf` -- gradient.py:77 `ret.const_like(-math.inf)`. There is no `inf` LITERAL in Bend
 # (`-1.0e400` is a parse error, "expected : a term, observed : '-'"), and an f32 OVERFLOW is
 # the honest way to spell it: `1e30 * 1e30` is `0x7F800000`, which IS f32 `+inf`
 # (helpers.bend's `f32_exp_all_ones` reads exactly that bit pattern), and the negation is
-# `-inf`. Measured, and `k_neginf_bits` below is the row that says so.
+# `-inf`, whose bits are `0xFF800000` (measured).
 def k_inf() -> F32: F32.mul(1.0e30, 1.0e30)
 def k_neginf() -> O.Const: O.CFloat{F32.neg(k_inf())}
-def k_neginf_bits() -> U32: F32.bits(F32.neg(k_inf()))
 
 # the ints and the floats are different nodes, and this is load-bearing rather than
 # pedantic. A CONST's dtype FOLLOWS its value (ops.py:632 `dtype or dtypes.from_py(b)`), so
@@ -231,7 +232,7 @@ def gadd(+ar: O.Arena, x: U32, y: U32) -> O.Found: gnew(ar, O.OpsADD{}, [x, y], 
 # `x * y` -- `elementwise.py:273`, `alu(Ops.MUL)`. `MUL` IS commutative
 # (`GroupOp.commutative`, ops.py:453), so `ops.bend`'s interning collapses `x*y` and
 # `y*x` onto ONE node -- which is exactly why the `MUL` rule's gradient for a SQUARE is
-# a single node, and why `mul_same` is the row that says so rather than a coincidence.
+# a single node, and not a coincidence.
 def gmul(+ar: O.Arena, x: U32, y: U32) -> O.Found: gnew(ar, O.OpsMUL{}, [x, y], O.ANone{})
 
 # `neg` IS NOT `Ops.NEG`, and this is measured against the tree rather than read off.
@@ -251,7 +252,7 @@ def gneg(+ar: O.Arena, x: U32) -> O.Found: gneg.go(ar, x)
 # the same neg-by-`-1.0`, applied to the right operand and then ADDed. `Ops.SUB` exists
 # and `sub()` (elementwise.py:270) spells it, but the tree a gradient rule sees is the
 # ADD. The `SIN` rule (gradient.py:69 `(math.pi/2 - ret.src[0])`) is the only user, and
-# `sin_n` is the row: 10 in Python, reached only if this is ADD-of-a-negated.
+# its gradient is 10 nodes in Python, reached only if this is ADD-of-a-negated.
 def gsub.go(+ar: O.Arena, x: U32, y: U32) -> O.Found:
   +n = gneg(ar, y)
   gadd(O.Found.ar(n), x, O.Found.i(n))
@@ -299,8 +300,7 @@ def gpow(+ar: O.Arena, b: U32, e: U32) -> O.Found: gnew(ar, O.OpsPOW{}, [b, e], 
 
 # THE UNARY ALU. Each is a unary `alu` in Python (`elementwise.py:480-536`), and each is
 # spelled here as a `gnew` with one src -- the ops are NOT folded and there is no
-# `NEG`-style rewrite for any of them, which `recip_n`/`sin_n`/`log2_n`/`exp2_n`/`sqrt_n`
-# confirm against Python's trees.
+# `NEG`-style rewrite for any of them, which Python's own gradient trees confirm.
 def glog2(+ar: O.Arena, x: U32) -> O.Found: gnew(ar, O.OpsLOG2{}, [x], O.ANone{})
 def gexp2(+ar: O.Arena, x: U32) -> O.Found: gnew(ar, O.OpsEXP2{}, [x], O.ANone{})
 def gsin(+ar: O.Arena, x: U32) -> O.Found: gnew(ar, O.OpsSIN{}, [x], O.ANone{})
@@ -378,10 +378,9 @@ def gr_0(+ar: O.Arena, +ctx: U32, self: U32) -> GRes: gr_0.go(ar, ctx, self, F.f
 # --- 1. RECIP -- gradient.py:68. `(-ctx * ret * ret,)`
 #
 # `__neg__` is `self.neg()` = `alu(Ops.NEG)` (elementwise.py:74, :261), and the two `*`
-# are `alu(Ops.MUL)`. So this is THREE new nodes: NEG, MUL, MUL, and the gate row
-# `recip_arena` counts the growth. The order matters: `-ctx * ret * ret` is
-# `((-ctx) * ret) * ret`, left-associative, and `ops.bend`'s interning makes the
-# association observable in the node graph.
+# are `alu(Ops.MUL)`. So this is THREE new nodes: NEG, MUL, MUL. The order matters:
+# `-ctx * ret * ret` is `((-ctx) * ret) * ret`, left-associative, and `ops.bend`'s
+# interning makes the association observable in the node graph.
 def gr_1.go(+ar: O.Arena, ctx: U32, +ret: U32) -> GRes:
   +f1 = gneg(ar, ctx)
   +f2 = gmul(O.Found.ar(f1), O.Found.i(f1), ret)
@@ -453,16 +452,15 @@ def gr_6(ar: O.Arena, +ctx: U32, +self: U32) -> GRes: gr_6.go(ar, ctx, self)
 #
 # A COMPARISON is not differentiable, so both slots are holes and `len(gs) == 2` is the
 # only thing that distinguishes it from `BITCAST`'s one hole. `gs_solid` reads 0 and
-# `gs_len` reads 2, and a fixture where a rule returned a real gradient instead would
-# move exactly one of those two rows.
+# `gs_len` reads 2; a rule that returned a real gradient instead would move one of them.
 def gr_7(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([0, 0], ar)
 
 # --- 8. CMPEQ -- gradient.py:74. `(None, None)`
 # The SAME body as tag 7. Python's `UPat((Ops.CMPLT, Ops.CMPEQ))` compiles to ONE rule
 # with `uop.op in a0`, and `pdict` keys it under TWO ops, so the compiled table has two
-# entries for one lambda. That is why tag 7 and tag 8 exist separately here and why
-# `t_claims` is 33 rather than 32: the COUNT is of the COMPILED table, which is the live
-# path (`UPAT_COMPILE=1`, ops.py:1588).
+# entries for one lambda. That is why tag 7 and tag 8 exist separately here and why the
+# COMPILED table has 32 entries, not the raw `patterns` list's 31: the COUNT is of the
+# COMPILED table, which is the live path (`UPAT_COMPILE=1`, ops.py:1588).
 #
 # **AND **THE **SECOND **OP **IS **`CMPEQ`** -- **MEASURED **AT **THE **PIN
 # **`f5ac54685074`**: **`tinygrad/mixin/gradient.py:73` **IS **
@@ -474,9 +472,8 @@ def gr_8(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([0, 0], ar)
 # --- 9. ADD -- gradient.py:75. `(ctx, ctx)`
 #
 # The simplest rule that is not all-holes, and the one that pins "the same ctx index in
-# two slots" -- NOT two copies. `mul_0_is_ctx`-style rows cannot tell the difference
-# because a copied index would intern to the same node, but `add_solid` (2) versus
-# `add_same` (1 distinct node) can, and that is what `add_distinct` counts.
+# two slots" -- NOT two copies. A copied index would intern to the same node, so only a
+# reader that counts DISTINCT nodes (1 here, against `gs_solid`'s 2) can tell them apart.
 def gr_9(ar: O.Arena, +ctx: U32, +self: U32) -> GRes: fired([ctx, ctx], ar)
 
 # --- 10. POW -- gradient.py:76-77.
@@ -551,7 +548,7 @@ def gr_10(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
 #    (x<y).where(ctx, (x.eq(y)).where(ctx * 0.5, 0)))
 #
 # The gradient of a max goes to the larger argument; a TIE splits it evenly, which is the
-# `ctx * 0.5` and is why `max_tie` is a separate gate row from `max_gt`.
+# `ctx * 0.5`.
 #
 # * `(x>y)` and `(x<y)` are the same op with the operands swapped, and only the outer ONE IS
 # SWAPPED. *  `_binop(Ops.CMPLT, y, reverse=True)` (elementwise.py:323) puts `y` on the LEFT,
@@ -564,14 +561,13 @@ def gr_10(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
 # own tree, 2026-10-31: the two slots' inner WHEREs are the SAME `id()`, so the MAX gradient is
 # 15 nodes and 3 WHEREs.
 #
-# - the port built four WHEREs and three CMPNEs, and `max_n0`/`max_n1` did not see IT. The
+# - the port built four WHEREs and three CMPNEs, and a path-count did NOT see IT. The
 # port computed slot 1 from `(y.eq(x))` -- the operands SWAPPED -- which is a DIFFERENT node
-# (CMPNE is not commutative), so the port built a SECOND inner WHERE. And the port's own count
-# rows are blind to it: `size1` counts a shared subtree once PER PATH, so a duplicated inner
-# WHERE costs exactly what a shared one costs, and `max_n0`/`max_n1` read 21 on both sides --
-# MEASURED, on the defect and on the fix. A COUNT that is right and a STRUCTURE that is wrong
-# is the failure a count cannot see, and `gates/gr_graph_census-gate.py` reads `max_eq_op`,
-# which asks whether the mask's op is `CMPNE` -- TRUE for both spellings.
+# (CMPNE is not commutative), so the port built a SECOND inner WHERE. A count that walks
+# per path charges a duplicated inner WHERE exactly what a shared one costs, and the
+# `max_n0`/`max_n1` readings were 21 on both sides -- MEASURED, on the defect and on the fix.
+# A COUNT that is right and a STRUCTURE that is wrong is the failure a count cannot see;
+# `gates/gr_graph_census-gate.py`'s `gr_11` row prints the whole toposort, which does.
 #
 # - the fix is to build the inner once and swap only the outer.
 def gr_11.inner(+ar: O.Arena, +ctx: U32, +x: U32, +y: U32) -> O.Found:
@@ -607,9 +603,8 @@ def gr_11(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes: gr_11.go(ar, ctx, O.Aren
 #
 # The product rule, with the operands CROSSED: src[0]'s gradient multiplies by src[1].
 # `MUL` IS commutative (`GroupOp.commutative`, ops.py:453) so `ops.bend`'s interning
-# collapses `ret.src[1]*ctx` and `ret.src[0]*ctx` when the srcs are equal, and
-# `mul_same_src` is the row that says so -- a fixture with a square MUL where BOTH slots
-# are the same node, which is correct and not a bug.
+# collapses `ret.src[1]*ctx` and `ret.src[0]*ctx` when the srcs are equal, so a square MUL's
+# two slots are the same node, which is correct and not a bug.
 # A SCALAR OPERAND MUST BE BROADCAST BEFORE AN ELEMENTWISE MUL. `ctx` is a SCALAR at the top of the
 # backward (the root grad is `const_like(1.0)`), and a `MUL(tensor, scalar)` has NO SHAPE -- so every
 # grad downstream of it is shapeless and its store is dropped at the kernel split. MEASURED: the walk
@@ -857,8 +852,7 @@ def gbcast(+ar: O.Arena, +ctx: U32, +ds: List<&2, U32>) -> GRes:
 
 # THE SINGLE NODE A `gbcast` PRODUCED, WITH THE ARENA IT GREW.
 #
-# `gs_solid` is the COUNT of non-holes -- the `t_cmplt_solid` rows and their siblings
-# compare it with CPython's number -- and `gmul_bc` was reading it as a node INDEX. On the
+# `gs_solid` is the COUNT of non-holes -- and `gmul_bc` was reading it as a node INDEX. On the
 # `grad` graph that count is 1, so the port multiplied by arena node 1, which is the `STACK`
 # a BUFFER keeps its shape in: CPython builds `MUL(BUFFER, ctx)`, the port built
 # `MUL(STACK, ctx)`, and because both operands then resolved to the same `STACK` the two
@@ -985,8 +979,7 @@ def gr_16(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([ctx], ar)
 # length 1, and `compute_gradient`'s own assert (gradient.py:128 `assert len(lgrads) ==
 # len(t0.src)`) FIRES. Verified: `pm_gradient.rewrite(RESHAPE)` returns 2 for a 1-src RESHAPE
 # and `compute_gradient` on the same node raises `AssertionError: got 2 gradient, expected 1`.
-# The port REPRODUCES the arity, because reproducing it is what lets the gate row
-# `reshape_arity` be 2 and say so.
+# The port REPRODUCES the arity: `gr_17` answers 2 gradients for a 1-src RESHAPE.
 #
 # `ctx.reshape(shape)` is `_mop(Ops.RESHAPE, arg=shape)` (movement.py:164), and the shape is
 # `ret.src[0].shape` -- a FOLD read, plus `prod` for the `-1` arm.
@@ -1166,8 +1159,10 @@ def gr_27(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
 # `gr_28` is therefore SPLIT: the identity test is a separate def, `gr_29_same`, and the rule
 # answers `GSkip{}` when it fails. That is the honest port -- not "the rule claims and then
 # declines", but "the pattern does not match", because in the compiled form the `is` is part of
-# the MATCH. The two-sided gate is `rebind` (same node -> fires) and `rebind_off` (different
-# node -> does not), and the mutation is `gr_29_same`'s `U32.is_eq` replaced by `True{}`.
+# the MATCH. The ON case is `gates/gr_graph_census.bend`'s `gr_29` row; the OFF case is
+# tag 27's ordering-only AFTER, a wall above (`gr_27`), so the port answers `GSkip{}` where
+# CPython answers `(ctx, None)`. The mutation that proved the check load-bearing is
+# `gr_29_same`'s `U32.is_eq` replaced by `True{}`.
 def gr_29_dest(ar: O.Arena, self: U32) -> U32: O.Arena.src(ar, self, 0)
 def gr_29_call(ar: O.Arena, self: U32) -> U32: O.Arena.src(ar, self, 1)
 def gr_29_stored(ar: O.Arena, k: U32) -> U32: O.Arena.src(ar, k, 0)
@@ -1226,9 +1221,8 @@ def gr_29(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
 
 # --- 31. STORE -- gradient.py:104. `(None, ctx)`
 # Gradient flows to the stored VALUE, not the buffer: slot 0 is a hole and slot 1 is
-# `ctx` verbatim. Same answer shape as tag 29 with the slots the other way round, which
-# is what makes them a good pair -- `store_0_hole` and `rebind_1_ctx` are the two rows
-# that say which half of the AFTER/STORE pair goes where.
+# `ctx` verbatim. Same answer shape as tag 28's rebind with the slots the other way round,
+# which is what makes them a good pair: slot 0 is the hole in one and slot 1 in the other.
 def gr_30(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([0, ctx], ar)
 
 # --- 32. BITCAST -- gradient.py:106. `(None,)`
@@ -1557,7 +1551,7 @@ def _deepwalk(root: U32, targets: List<&2, U32>, +ar: O.Arena) -> Deep:
 # `grads: dict[UOp, UOp]` (gradient.py:118) -- TWO PARALLEL LISTS and an IN-PLACE
 # update. The in-place update is the whole reason this is dict-shaped and not a bag:
 # `grads[k] = grads[k] + v` (gradient.py:138) OVERWRITES and keeps `k`'s INSERTION
-# POSITION, and `oracle_dag_keys` is an insertion-order row, so an append-only table
+# POSITION, and `walk_keys` is an insertion-order row, so an append-only table
 # that always lost would print the right COUNT and the wrong ORDER.
 
 type Grads is Data:
@@ -1884,25 +1878,6 @@ def compute_gradient(+root: U32, +root_grad: U32, targets: List<&2, U32>, +ar: O
           CState{ar, gput.new(Grads{Nil{}, Nil{}}, root, root_grad), 0, 0})
 
 
-# Bend has no assertion form, so the gate compares identical `name=1|0` rows.
-
-
-# ---- the fixture arena ------------------------------------------------------
-#
-# ONE arena holding every node shape the gate needs, built in binding order. CONSTs
-# first so that a rule's fold literals intern onto nodes that already exist, which is
-# what makes the node COUNTS comparable with Python's (Python's counts depend on its own
-# intern pool having the same entries).
-type Fix is Data:
-  Fix{fx: F.Folded, t1: U32, t4: U32, t5: U32, t6: U32, t7: U32, t8: U32, t9: U32,
-      t10: U32, t11: U32, t12: U32, t13: U32, t14: U32, t15: U32, t16: U32, t17: U32,
-      t18: U32, t26: U32, t32: U32,
-      t31: U32, af29: U32, af28: U32, one: U32, bufA: U32, bufB: U32, gate: U32,
-      store29: U32, store28: U32}
-
-# TWO BUFFERS on distinct slots. Their `buf_uop` differ, which is what makes the
-# ordering-only AFTER (tag 28) a DIFFERENT node from the rebind one (tag 29) -- the pair
-# the two-sided identity gate is built on.
 def fx_pa(slot: U32) -> O.ParamArg: O.ParamArg.of(slot, S.single())
 
 # * THE LEAF IS `BUFFER(STACK())` AND NOT `BUFFER()`. *
@@ -1920,575 +1895,13 @@ def fx_buf(+ar: O.Arena, slot: U32) -> O.Found:
   +sh = gnew(ar, O.OpsSTACK{}, Nil{}, O.ANone{})
   gnew(O.Found.ar(sh), O.OpsBUFFER{}, [O.Found.i(sh)], O.AParam{fx_pa(slot)})
 
-def fix.put(fx: F.Folded, t1: U32, t4: U32, t5: U32, t6: U32, t7: U32, t8: U32, t9: U32,
-            t10: U32, t11: U32, t12: U32, t13: U32, t14: U32, t15: U32, t16: U32, t17: U32,
-            t18: U32, t26: U32, t32: U32, t31: U32, af29: U32, af28: U32, one: U32,
-            bufA: U32, bufB: U32, t0: U32, store29: U32, store28: U32) -> Fix:
-  Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26,
-       t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}
-
-# THE NODE LIST, in binding order, IS IN `.agents/slop/tables/mixin-gradient-1559.md`.
-def fix() -> Fix:
-  +n1 = gconst(O.Arena.empty(), k_fone())
-  +n2 = gconst(O.Found.ar(n1), k_fhalf())
-  +n3 = gcast(O.Found.ar(n2), O.Found.i(n2), S.int32())
-  +n4 = gnew(O.Found.ar(n3), O.OpsRECIP{}, [O.Found.i(n1)], O.ANone{})
-  +n5 = gnew(O.Found.ar(n4), O.OpsSIN{}, [O.Found.i(n1)], O.ANone{})
-  +n6 = gnew(O.Found.ar(n5), O.OpsLOG2{}, [O.Found.i(n1)], O.ANone{})
-  +n7 = gnew(O.Found.ar(n6), O.OpsEXP2{}, [O.Found.i(n1)], O.ANone{})
-  +n8 = gnew(O.Found.ar(n7), O.OpsSQRT{}, [O.Found.i(n1)], O.ANone{})
-  +n9 = gnew(O.Found.ar(n8), O.OpsTRUNC{}, [O.Found.i(n1)], O.ANone{})
-  +n10 = gnew(O.Found.ar(n9), O.OpsCMPLT{}, [O.Found.i(n1), O.Found.i(n1)], O.ANone{})
-  +n11 = gadd(O.Found.ar(n10), O.Found.i(n1), O.Found.i(n1))
-  +n12 = gnew(O.Found.ar(n11), O.OpsPOW{}, [O.Found.i(n2), O.Found.i(n1)], O.ANone{})
-  +n13 = gnew(O.Found.ar(n12), O.OpsMAX{}, [O.Found.i(n1), O.Found.i(n1)], O.ANone{})
-  +n14 = gmul(O.Found.ar(n13), O.Found.i(n1), O.Found.i(n1))
-  +n15 = gwhere(O.Found.ar(n14), O.Found.i(n1), O.Found.i(n1), O.Found.i(n1))
-  +n16 = gnew(O.Found.ar(n15), O.OpsSTAGE{}, [O.Found.i(n1)], O.ANone{})
-  +n17 = gnew(O.Found.ar(n16), O.OpsEXPAND{}, [O.Found.i(n1)], O.ANone{})
-  +n18 = gnew(O.Found.ar(n17), O.OpsRESHAPE{}, [O.Found.i(n1), O.Found.i(n3)], O.ANone{})
-  +n19 = O.UOp.sink(O.Found.ar(n18), [O.Found.i(n1), O.Found.i(n2)])
-  +n20 = gcast(O.Found.ar(n19), O.Found.i(n1), S.int32())
-  +n21 = gnew(O.Found.ar(n20), O.OpsBITCAST{}, [O.Found.i(n3)], O.ADt{S.single()})
-  +n22 = gnew(O.Found.ar(n21), O.OpsSTORE{}, [O.Found.i(n1), O.Found.i(n2)], O.ANone{})
-  +bA = fx_buf(O.Found.ar(n22), 0)
-  +bB = fx_buf(O.Found.ar(bA), 1)
-  +s29 = gnew(O.Found.ar(bB), O.OpsSTORE{}, [O.Found.i(bA), O.Found.i(n1)], O.ANone{})
-  +a29 = gnew(O.Found.ar(s29), O.OpsAFTER{}, [O.Found.i(bA), O.Found.i(s29)], O.ANone{})
-  +s28 = gnew(O.Found.ar(a29), O.OpsSTORE{}, [O.Found.i(bA), O.Found.i(n2)], O.ANone{})
-  +a28 = gnew(O.Found.ar(s28), O.OpsAFTER{}, [O.Found.i(bB), O.Found.i(s28)], O.ANone{})
-  fix.put(F.folded(O.Found.ar(a28)), O.Found.i(n1), O.Found.i(n4), O.Found.i(n5), O.Found.i(n6),
-    O.Found.i(n7), O.Found.i(n8), O.Found.i(n9), O.Found.i(n10), O.Found.i(n11), O.Found.i(n12),
-    O.Found.i(n13), O.Found.i(n14), O.Found.i(n15), O.Found.i(n16), O.Found.i(n17), O.Found.i(n18),
-    O.Found.i(n19), O.Found.i(n21), O.Found.i(n22), O.Found.i(a29), O.Found.i(a28), O.Found.i(n1),
-    O.Found.i(bA), O.Found.i(bB), O.Found.i(n20), O.Found.i(s29), O.Found.i(s28))
-
-# ---- the readings -----------------------------------------------------------
-#
-# EVERY ROW IS A READING OF A `GRes`, and the readers are named so a row says what it
-# measured. `rw` runs the WHOLE table through `gr_rewrite`, so every row below is
-# "what does `pm_gradient.rewrite` answer for this node" -- the same question Python's
-# `pm_gradient.rewrite(uop, ctx=...)` answers, and never the rule called directly. That
-# is what makes the first-wins behaviour testable rather than assumed.
-def rw(ar: O.Arena, ctx: U32, self: U32) -> GRes: gr_rewrite(gr_table(), ar, ctx, self)
-
-def Fix.fx(x: Fix) -> F.Folded:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: fx
-def Fix.t1(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t1
-def Fix.t4(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t4
-def Fix.t5(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t5
-def Fix.t6(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t6
-def Fix.t7(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t7
-def Fix.t8(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t8
-def Fix.t9(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t9
-def Fix.t10(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t10
-def Fix.t11(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t11
-def Fix.t12(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t12
-def Fix.t13(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t13
-def Fix.t14(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t14
-def Fix.t15(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t15
-def Fix.t16(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t16
-def Fix.t17(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t17
-def Fix.t18(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t18
-def Fix.t26(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t26
-def Fix.t32(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t32
-def Fix.t31(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t31
-def Fix.af29(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: af29
-def Fix.af28(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: af28
-def Fix.one(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: one
-def Fix.bufA(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: bufA
-def Fix.bufB(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: bufB
-def Fix.t0(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: t0
-def Fix.store29(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: store29
-def Fix.store28(x: Fix) -> U32:
-  match x:
-    case Fix{fx, t1, t4, t5, t6, t7, t8, t9, t10, t11, t12, t13, t14, t15, t16, t17, t18, t26, t32, t31, af29, af28, one, bufA, bufB, t0, store29, store28}: store28
-
-def fx_ar(f: Fix) -> O.Arena: F.Folded.ar(Fix.fx(f))
-def Fix.n(x: Fix) -> U32: Fix.t1(x)
-# the count. `pm_gradient.pdict` has 33 entries and the ported table must too, because
-# `UPAT_COMPILE=1` (ops.py:1588) means the COMPILED table is the live one and tag 29 --
-# the rebind -- is only a tag if the entries before it are in the same order and number.
-# A dropped entry shifts every tag after it and this row is the only thing that says so.
+# `pm_gradient.pdict` has 32 entries in CPython and the ported table must have 32 too,
+# because `UPAT_COMPILE=1` (ops.py:1588) means the COMPILED table is the live one: tag 28
+# -- the rebind -- is only tag 28 if the entries before it are in the same order and number.
+# A dropped entry shifts every tag after it; the `claims` row in `gates/gr_graph_census`
+# compares this with CPython's own `sum(len(v) for v in pdict.values())`.
 def t_claims() -> U32: U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(gr_table())))
 
-# the rows that actually PIN the rules. a rule's node count is the one fact that no
-# amount of value-agreement can hide: a port that emitted a bare CONST instead of
-# Python's `CAST(CONST)` pair (ops.py:632) would build a SHORTER graph with the SAME
-# value, and every boolean row above would still pass. `Arena.next` is the length, so
-# the growth is `next(after) - next(before)` -- and the arena is APPEND-ONLY and
-# INTERNING (ops.bend:1777), so an existing node contributes 0 and the difference is
-# exactly the number of NEW nodes the rule created.
-#
-# Python's expectation, from `.agents/slop/notes/grad_oracle.py`:
-#   recip 12   sin 10   log2 8    exp2 8    sqrt 9    trunc 2    add 12
-#   pow   24 (slot 0) and 29 (slot 1) -- the SAME RULE, and they DIFFER because slot 1
-#         builds the `b.eq(0)` / `e<0` / `-inf` branch that slot 0 does not. A gate that
-#         only read slot 0 would never notice half of the rule being missing.
-#
-# A rule's gradient is a NODE TREE, and its SIZE is the one fact no amount of
-# value-agreement can hide. The size is arena-INDEPENDENT, which matters: `Arena.next`
-# growth is not comparable to Python's counts, because Python's intern pool is fresh per
-# process and this fixture's arena already holds every folded constant, so the growth
-# here is 3 for `recip` where Python's tree has 12 nodes. The two numbers are about
-# different things and the tree size is the one with an oracle.
-#
-# ONE def, no helper, and the reason is worth recording because it cost four attempts.
-# ANY split into "count this node" and "count this node's srcs" is MUTUALLY RECURSIVE,
-# and Bend refuses mutual recursion outright (notes, "There is no mutual recursion",
-# reproduced in three lines): the error points at the LATER call and claims the earlier
-# one is an unfilled law. So there is exactly ONE def, and it carries the whole descent:
-#
-#     size(fuel, ar, todo, acc) = acc                                    if todo is empty
-#                                 1 + size(fuel-1, ar, srcs(head), 0) + size(fuel, ar, tail, 0)
-#
-# THE ARM SHAPE, and it took five attempts, so the reasons are recorded because the
-# obvious spelling does not compile.
-#
-# A `match` may only scrutinise a PARAMETER or a PATTERN BINDER (notes rule 2), so the
-# fuel countdown cannot be nested inside the list arm -- the inner `match fuel:` reads a
-# binder by then and is refused with "this name is a def or a consumed binder". It has to
-# be a two-scrutinee `match fuel todo` with one pattern per scrutinee (notes: `case _ _:`
-# is the cover, `case _:` is not).
-#
-# and `p` may not be bound in two arms -- it is consumed by the arm that uses it, so
-# `case 1n+p Nil{}` and `case 1n+p s <> t` are both illegal together. The fix is to put
-# the fuel test ONLY in the arm that consumes it, and let the empty-list case be reached
-# by the COVER arm. That is why the cover arm is `_ _` and not `1n+p _`: the cover is
-# where "no nodes left" lands, and it needs no fuel.
-#
-# The two self-calls get DIFFERENT fuel -- `p` into the head's srcs, `fuel` unchanged
-# into the tail -- and that is what makes the arm legal under rule 7 ("the same fuel may
-# not feed two self-calls in ONE arm"). Both descents are visible: the fuel shrinks on
-# one branch, the list tail on the other.
-#
-# The fuel is `Arena.budget(ar)` (ops.bend:3400 symbol=Arena.budget) = `next(ar) + edges`,
-# the exact number of pops a walk over the whole arena makes. A gradient tree is a
-# subgraph of the grown arena, so the walk cannot be cut short, and the DAG makes the
-# bound finite.
-def size(+fuel: Nat, +ar: O.Arena, todo: List<&2, U32>, acc: U32) -> U32:
-  match fuel todo:
-    case 1n+p s <> t: U32.add(U32.add(acc, U32.add(1, size(p, ar, O.Arena.srcs(ar, s), 0))), size(fuel, ar, t, 0))
-    case _ _: acc
-
-def size1(+ar: O.Arena, n: U32) -> U32:
-  size(O.Arena.budget(ar), ar, O.Arena.srcs(ar, n), 1)
-
-# `size1(n)` counts `n` plus everything under it, and the ROOT's own `+1` is the `1`
-# seed. `size_const` (2) and `size_mul` (5) are the controls: `CAST(CONST)` is 2 and
-# `MUL(CAST(CONST), CAST(CONST))` is 5, both matching Python's `1 + sum(...)`.
-# THE CONTROL FOR `size`. A CONST is 2 nodes here (`CAST(CONST)`, measured) so this is 2,
-# and if it prints anything else then `size` is wrong and every `*_n` row above is wrong
-# with it. It is the smallest fixture the arena can hold and it pins the "+1 for the node
-# itself" that the accumulator starts at.
-def t_size_const() -> U32:
-  +c = gconst(O.Arena.empty(), k_fzero())
-  size1(O.Found.ar(c), O.Found.i(c))
-
-def t_size_mul() -> U32:
-  +c = gconst(O.Arena.empty(), k_fzero())
-  +m = gmul(O.Found.ar(c), O.Found.i(c), O.Found.i(c))
-  size1(O.Found.ar(m), O.Found.i(m))
-
-def t_one_n() -> U32: size1(fx_ar(fix()), Fix.n(fix()))
-def t_seven_n() -> U32: size1(fx_ar(fix()), Fix.t7(fix()))
-
-# The gradient's tree size for slot `k` of the rewrite of `self`. Fuel is
-# `Arena.budget` (ops.bend:3400 symbol=Arena.budget) because the gradient tree is built from `self` and can
-# only be as large as the arena plus what the rule added, so the budget is a bound on
-# the walk's depth and the fuel-first order is what makes the descent legal.
-# The rewrite runs ONCE and both readers come off it -- `gs_ar` and `gs_get` each need the
-# `GRes`, and a second `gr_rewrite` would build a SECOND gradient tree into a second
-# arena, which is not the same object and would make the count meaningless. Hence `+r`.
-def tsize.of(+r: GRes, k: Nat) -> U32: size1(gs_ar(r), gs_get(r, k))
-
-def tsize(+ar: O.Arena, ctx: U32, +self: U32, k: Nat) -> U32:
-  tsize.of(gr_rewrite(gr_table(), ar, ctx, self), k)
-
-def t_recip_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t4(f), 0n)
-
-def t_sin_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t5(f), 0n)
-
-def t_log2_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t6(f), 0n)
-
-def t_exp2_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t7(f), 0n)
-
-def t_sqrt_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t8(f), 0n)
-
-def t_trunc_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t9(f), 0n)
-
-def t_add_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t11(f), 0n)
-
-def t_pow_n0() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t12(f), 0n)
-
-def t_pow_n1() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t12(f), 1n)
-
-def t_max_n0() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t13(f), 0n)
-
-# THE ROW THAT SEES `eq`'s OP. `max_n0` is 21 whether `eq` is `CMPNE`-then-`CMPNE` or
-# `CMPEQ`, because the counts coincide -- which is exactly the "two rules agree and the
-# gate cannot see it" failure. `max_eq_op` reads the OP of the node `eq` produced, and it
-# is the ONLY row M7 moves.
-#
-# **AND **THE **ROW **EXPECTED **`Ops.CMPNE`**, **BECAUSE **THE **PORT **WAS **SPELLED
-# **AGAINST **AN **OLDER **UPSTREAM** -- **AND **AT **THE **PIN **`f5ac54685074`**
-# **`eq` **IS **`CMPEQ(x, False)`** (`mixin/elementwise.py:335-336`)**, **AND **THE **ROW
-# **NOW **EXPECTS **`Ops.CMPEQ`**, **AND **THE **TREE **IS **THE **ONE **THAT **SAYS
-# **WHICH**.**
-#
-# THE PATH IS `WHERE.src[1].src[0]` -- the OUTER `where`'s untaken-branch arm, whose
-# mask is the `x.eq(y)`. Python's `MAX` gradient tree, measured AT THE PIN:
-#   WHERE
-#     CMPLT, CAST, CONST          <- (x>y)
-#     CAST, CONST                <- ctx
-#     WHERE                      <- (x.eq(y)).where(ctx*0.5, 0)
-#       CMPEQ                    <- x.eq(y)
-#         MUL, CONST
-#       CONST
-def max.inner(ar: O.Arena, g: U32) -> U32: O.Arena.src(ar, g, 2)
-def max.eq_of(hit: Bool) -> U32:
-  match hit:
-    case True{}: 1
-    case False{}: 0
-
-def max.eq_src(ar: O.Arena, inner: U32) -> U32: O.Arena.src(ar, inner, 1)
-
-# **THE **ROW **NOW **EXPECTS **`CMPEQ`** -- **AND **THE **PATH **IS **STILL
-# **`WHERE.src[1].src[0]`**, **THE **OUTER **`where`'s **UNTAKEN-BRANCH **ARM**, **WHOSE
-# **MASK **IS **THE **`x.eq(y)`**.**
-def max.eq_op.go(+ar: O.Arena, inner: U32) -> U32:
-  max.eq_of(O.op_is(ar, O.Arena.src(ar, inner, 0), O.OpsCMPEQ{}))
-
-def max.outer_op(+ar: O.Arena, g: U32) -> U32:
-  max.eq_of(O.op_is(ar, g, O.OpsWHERE{}))
-
-def max.eq_op(+ar: O.Arena, g: U32) -> U32:
-  max.eq_op.go(ar, max.inner(ar, g))
-
-def t_max_eq_op() -> U32:
-  +f = fix()
-  +r = gr_rewrite(gr_table(), fx_ar(f), Fix.n(f), Fix.t13(f))
-  max.eq_op(gs_ar(r), gs_get(r, 0n))
-
-def t_max_outer() -> U32:
-  +f = fix()
-  +r = gr_rewrite(gr_table(), fx_ar(f), Fix.n(f), Fix.t13(f))
-  max.outer_op(gs_ar(r), gs_get(r, 0n))
-def t_max_n1() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t13(f), 1n)
-
-def t_mul_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t14(f), 0n)
-
-def t_mul_n1() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t14(f), 1n)
-
-def t_where_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t15(f), 1n)
-
-def t_stage_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.t16(f), 0n)
-
-def t_rebind_n() -> U32:
-  +f = fix()
-  tsize(fx_ar(f), Fix.n(f), Fix.af29(f), 1n)
-
-# `UOp.const(0.0, float32)` is `CAST(CONST)` -- TWO nodes -- and this is the row that
-# says so directly, without a rule in the way. A port that folded the cast away would
-# answer 1 and every `*_n` row above would drop by one per folded constant.
-def t_const_cast() -> U32:
-  +c = gconst(O.Arena.empty(), k_fzero())
-  U32.sub(O.Arena.next(O.Found.ar(c)), O.Arena.next(O.Arena.empty()))
-
-def t_const_raw() -> U32:
-  +c = gconst_raw(O.Arena.empty(), k_fzero())
-  U32.sub(O.Arena.next(O.Found.ar(c)), O.Arena.next(O.Arena.empty()))
-
-# `-math.inf` really is f32 infinity and not a large finite number. helpers.bend's
-# `f32_exp_all_ones` reads `bits & 0x7F800000 == 0x7F800000`, and `-inf` is the sign bit
-# on top of it, so the row is the whole bit pattern.
-def t_neginf() -> U32: k_neginf_bits()
-
-# `gr_table()[29].ops == [AFTER]` and `gr_table()[29].rej == [STORE]` -- the tag the
-# name-rebind LIVES AT, read out of the TABLE rather than off `gr_28`. If the table were
-# reordered the rebind would still work and the header's tag claim would be a lie.
-def b32(b: Bool) -> U32:
-  match b:
-    case True{}: 1
-    case False{}: 0
-
-
-def gr_e29() -> O.PMEntry:
-  Maybe.default(&2, O.PMEntry, List.get(&2, O.PMEntry, O.PMEntrys.es(gr_table()), 29n),
-                O.PMEntry{0, Nil{}, Nil{}})
-
-def t_rej29.ops(e: O.PMEntry) -> Bool: O.eq_op_list(O.PMEntry.ops(e), [O.OpsAFTER{}])
-def t_rej29.rej(e: O.PMEntry) -> Bool: O.eq_op_list(O.PMEntry.rej(e), [O.OpsSTORE{}])
-
-def t_rej29.of(ops_ok: Bool, rej_ok: Bool) -> U32:
-  match ops_ok:
-    case True{}: b32(rej_ok)
-    case False{}: 0
-
-def t_rej29() -> U32: t_rej29.of(t_rej29.ops(gr_e29()), t_rej29.rej(gr_e29()))
-
-# ---- the identity-check family: three rows, ONE rule, TWO node shapes --------
-#
-# `af29` is `AFTER(BUFFER_A, STORE(BUFFER_A, v))`: `dest` binds to the same node twice,
-# so tag 29 fires and the answer is `(None, ctx)` -- slot 0 a hole, slot 1 ctx itself.
-def t_rebind_solid() -> U32: gs_solid(rw(fx_ar(fix()), Fix.n(fix()), Fix.af29(fix())))
-def t_rebind_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.af29(fix())))
-def t_rebind_0_hole() -> U32: b32(gs_hole(rw(fx_ar(fix()), Fix.n(fix()), Fix.af29(fix())), 0n))
-def t_rebind_1_ctx() -> U32: b32(U32.is_eq(gs_get(rw(fx_ar(fix()), Fix.n(fix()), Fix.af29(fix())), 1n), Fix.n(fix())))
-
-# `af28` is `AFTER(BUFFER_B, STORE(BUFFER_A, v))`: the same pattern SHAPE, but `dest` is
-# B and the stored-into node is A, so the identity FAILS. Tag 29 must answer `GSkip` --
-# and because it is first-wins and it is the ONLY implemented AFTER rule, the WHOLE
-# rewrite skips, which is Python's `None` (measured: `pm_gradient.rewrite` on this shape
-# returns `None`).
-#
-# this is the row the name-rebind exists for. Without `U32.is_eq`, `t_rebind_solid` on
-# `af28` would be 1 and this row would be 0 -- i.e. the rule would fire on a node Python
-# refuses. And `af28`'s `buf_uop`s DIFFER, so tag 28 (ordering-only) is the Python rule
-# that OWNS this node; the port does not implement tag 28, so the honest answer here is
-# "no rule fired", and the row says so rather than claiming tag 28's answer.
-def t_rebind_off() -> U32: b32(gs_is_skip(rw(fx_ar(fix()), Fix.n(fix()), Fix.af28(fix()))))
-
-# THE CLAIM, counted over the whole table rather than read off `gr_28`: how many entries
-# claim `af28`. Python claims tags 27..30 by op and `rej` and then 28's BODY decides; the
-# port claims ONE, tag 29, and the identity check rejects it. So the port's claim count
-# on `af28` is 0 and on `af29` is 1. Two rows, one node each, and they are the pair that
-# says the check is load-bearing rather than decorative.
-def t_claim29() -> U32: b32(gr_claimed(O.PMEntry.ops(gr_e29()), fx_ar(fix()), Fix.af29(fix())))
-def t_claim29_off() -> U32: b32(gr_claimed(O.PMEntry.ops(gr_e29()), fx_ar(fix()), Fix.af28(fix())))
-
-# ---- the structural rows, one per rule whose answer is a SHAPE not a value -------
-#
-# A gradient rule's answer is a NODE LIST, and the list's LENGTH, its HOLES and whether
-# its slots are the SAME index are the three facts that survive without evaluating float
-# arithmetic -- which is the only kind of checking this port can do, since `ctx`'s VALUE
-# lives in a fold. Python's answers are dumped by `.agents/slop/notes/grad_oracle.py`
-# and are the expectation for every one of these.
-def t_recip_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t4(fix())))
-def t_sin_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t5(fix())))
-def t_log2_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t6(fix())))
-def t_exp2_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t7(fix())))
-def t_sqrt_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t8(fix())))
-def t_trunc_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t9(fix())))
-def t_cmplt_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t10(fix())))
-def t_cmplt_solid() -> U32: gs_solid(rw(fx_ar(fix()), Fix.n(fix()), Fix.t10(fix())))
-def t_add_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t11(fix())))
-def t_add_solid() -> U32: gs_solid(rw(fx_ar(fix()), Fix.n(fix()), Fix.t11(fix())))
-def t_add_same() -> U32: b32(U32.is_eq(gs_get(rw(fx_ar(fix()), Fix.n(fix()), Fix.t11(fix())), 0n),
-                                       gs_get(rw(fx_ar(fix()), Fix.n(fix()), Fix.t11(fix())), 1n)))
-def t_pow_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t12(fix())))
-def t_pow_solid() -> U32: gs_solid(rw(fx_ar(fix()), Fix.n(fix()), Fix.t12(fix())))
-def t_max_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t13(fix())))
-def t_max_solid() -> U32: gs_solid(rw(fx_ar(fix()), Fix.n(fix()), Fix.t13(fix())))
-def t_mul_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t14(fix())))
-def t_mul_same() -> U32: b32(U32.is_eq(gs_get(rw(fx_ar(fix()), Fix.n(fix()), Fix.t14(fix())), 0n),
-                                       gs_get(rw(fx_ar(fix()), Fix.n(fix()), Fix.t14(fix())), 1n)))
-def t_where_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t15(fix())))
-def t_where_0_hole() -> U32: b32(gs_hole(rw(fx_ar(fix()), Fix.n(fix()), Fix.t15(fix())), 0n))
-def t_stage_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t16(fix())))
-def t_stage_ctx() -> U32: b32(U32.is_eq(gs_get(rw(fx_ar(fix()), Fix.n(fix()), Fix.t16(fix())), 0n), Fix.n(fix())))
-def t_expand_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t17(fix())))
-def t_reshape_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t18(fix())))
-def t_sink_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t26(fix())))
-def t_store_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t31(fix())))
-def t_store_0_hole() -> U32: b32(gs_hole(rw(fx_ar(fix()), Fix.n(fix()), Fix.t31(fix())), 0n))
-def t_store_1_ctx() -> U32: b32(U32.is_eq(gs_get(rw(fx_ar(fix()), Fix.n(fix()), Fix.t31(fix())), 1n), Fix.n(fix())))
-# THE `gr_0` ROWS. `CAST` is the ONE rule that reads the FOLD rather than the arena
-# (gradient.py:67 `ctx.cast(ret.src[0].dtype)`), so it is also the one rule whose answer
-# depends on `fold.bend` being right. `cast_len` says it fires at all; `cast_dt` says the
-# `ADt` arg it built is the dtype of the node BELOW the CAST -- `int32` here, because the
-# fixture's `t0` is `CAST(seed, float32)` over a CONST whose natural dtype is float32
-# after the fold's promotion, and Python's `ret.src[0].dtype` is the SAME read.
-def t_cast_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t0(fix())))
-
-def t_t0_is_cast() -> U32: b32(O.op_is(fx_ar(fix()), Fix.t0(fix()), O.OpsCAST{}))
-def t_cast_solid() -> U32: gs_solid(rw(fx_ar(fix()), Fix.n(fix()), Fix.t0(fix())))
-
-def t_bitcast_len() -> U32: gs_len(rw(fx_ar(fix()), Fix.n(fix()), Fix.t32(fix())))
-def t_bitcast_solid() -> U32: gs_solid(rw(fx_ar(fix()), Fix.n(fix()), Fix.t32(fix())))
-
-# the sink rows that actually PIN the rule. `gs_len` alone is satisfied by any
-# two-element list; `sink_srcs` reads the INDICES and says they are `ctx`'s own srcs,
-# which is the whole of gradient.py:94 (`ctx.src`). A rule returning `[ctx, ctx]` passes
-# `sink_len` and fails `sink_srcs` -- that is M10, and it is why this row is here.
-def sink.of(r: GRes) -> List<&2, U32>:
-  match r:
-    case GSkip{}: Nil{}
-    case GFired{gs, ar}: gs
-
-def t_sink_srcs() -> U32:
-  +f = fix()
-  b32(O.eq_u32(sink.of(rw(fx_ar(f), Fix.n(f), Fix.t26(f))), O.Arena.srcs(fx_ar(f), Fix.n(f))))
-
-# the first-wins discriminator, and this is the brief's second trap made concrete:
-# "if your table has no node that TWO rules both claim, a first-wins-vs-conjunction bug
-# moves NOTHING and your gate cannot see it."
-#
-# `af29` is claimed by tags 27, 28, 29 and 30 -- all four are `Ops.AFTER` with a two-src
-# STORE/CALL src -- and they DISAGREE: 27 answers `(ctx, sink)`, 28 answers
-# `(ctx, None)` or skips, 29 answers `(None, ctx)`, 30 answers `(mask, grad)`. Only 29
-# FIRES, so the answer must come from 29 and not from a later one. Under LAST-WINS the
-# same scan would return 30's or 28's answer; under a CONJUNCTION (every claiming rule
-# must hold) it would return nothing at all. `first_wins` reads that the answer is
-# `(None, ctx)` and `claim29_off` is the control on the node shape where 29 must not fire.
-def t_first_wins() -> U32:
-  +f = fix()
-  b32(U32.is_eq(gs_get(rw(fx_ar(f), Fix.n(f), Fix.af29(f)), 1n), Fix.n(f)))
-
-# and the direct row for `gs_keep`, because a scan-level row only proves the answer and
-# not the fold. Two `GFired` answers in, and the EARLIER must survive: `keep_pair`
-# answers 11 if `gs_keep(fired([1,2]), fired([3,4]))` is `[1,2]` and 33 if it is `[3,4]`.
-def t_keep_pair() -> U32:
-  +r = gs_keep(fired([1, 2], O.Arena.empty()), fired([3, 4], O.Arena.empty()))
-  U32.add(gs_len(r), U32.mul(10, gs_get(r, 0n)))
-
-# and the direct row for `gs_keep` on a skip: a `GSkip` must not erase an earlier
-# `GFired`. `keep_skip` answers 1 if `gs_keep(fired([7]), GSkip{})` is `[7]`.
-def t_keep_skip() -> U32:
-  b32(U32.is_eq(gs_get(gs_keep(fired([7], O.Arena.empty()), GSkip{}), 0n), 7))
-
-# `gr_rej`'s subset test, on the one rule whose reject set is non-empty AND whose answer
-# depends on the set being spelled right. A `rej` of `Nil{}` would make `gr_rej.go` return
-# `True{}` on its first arm and the SECOND src's op would never be consulted; `rej_len`
-# reads the set's length so a MISSPELLED set shows up.
-def t_rej_len() -> U32:
-  U32.from_nat(List.length(&2, O.Op, O.PMEntry.rej(gr_e29())))
-
-# the row that sees `gr_rej` decide something. a misspelled reject set is invisible to
-# every other row -- the op test alone claims the node, the rule body is unchanged, and
-# the answer is identical. The only thing that notices is the SET ITSELF, and the way to
-# notice is to check that `early_reject` REFUSES a node it should refuse: tag 27 rejects
-# `CALL`, so an AFTER whose second src is a STORE must NOT satisfy it, while tag 29's
-# `STORE` reject must. `rej_gate` reads both and expects 1 and 0.
-def gr_e27() -> O.PMEntry:
-  Maybe.default(&2, O.PMEntry, List.get(&2, O.PMEntry, O.PMEntrys.es(gr_table()), 27n),
-                O.PMEntry{0, Nil{}, Nil{}})
-
-def rej.of(b: Bool) -> U32:
-  match b:
-    case True{}: 1
-    case False{}: 0
-
-def t_rej_gate() -> U32:
-  +f = fix()
-  U32.add(rej.of(gr_rej.go(gr_ler(fx_ar(f), Fix.af29(f)), O.PMEntry.rej(gr_e27()))),
-          U32.mul(10, rej.of(gr_rej.go(gr_ler(fx_ar(f), Fix.af29(f)), O.PMEntry.rej(gr_e29())))))
-
-def t_rej_len27() -> U32:
-  U32.from_nat(List.length(&2, O.Op, O.PMEntry.rej(gr_e27())))
-
-# ---- the WALK rows: `compute_gradient`'s control flow, gated on CPython ---------
-#
-# the fixture is the oracle's, node for node. `.agents/slop/backward/oracle-cg.py`'s
-# `build1` is a DAG and not a tree ON PURPOSE, and the two shapes a tree cannot reach are
-# the two this file's rows are for:
-#
-#   * gradient.py:134-138 `if k in grads: grads[k] = grads[k] + v else: grads[k] = v`
-#     -- the ACCUMULATE. Only a node with TWO parents is written twice, and only
-#     `oracle_dag_grad_a` answers `root=ADD/2` where a fresh insert answers `root=MUL/2`.
-#   * gradient.py:120 `if t0 not in grads ... continue` -- the SKIP, and
-#     `oracle_dag_skip_n` is its counter.
-#
-#     a = BUFFER(0)   b = BUFFER(1)   c = BUFFER(2)
-#     p = MUL(a, b)        <- one parent of a
-#     q = ADD(a, c)        <- the OTHER parent of a, so `a` is written twice
-#     r = ADD(p, q)        <- root, seed CONST 1.0
-#   targets = {a, b, c}, `root_grad = UOp.const(1.0, dtypes.float32)`.
-#
-# * THE DENOMINATOR, AND IT IS NOT 2/2. * The oracle's FIRST fixture (`build1`, this
-# one) prints its FIFTEEN rows and the oracle's SECOND fixture (`build2`, the EXPAND)
-# drives CPython's own `compute_gradient` into `RuntimeError: cannot broadcast ... into
-# ()` at gradient.py:133 -- the SHAPED-EDGE REDUCE, because `build2`'s EXPAND's shape src
-# is an ADD whose `as_shape` is a ONE-tuple (ops.py:788) while a leaf's is `()`.
-# (`oracle_pmul`, `oracle_pmul0/1`, `oracle_seed`, `oracle_fwdwalk_n`,
-# `oracle_fwdwalk_skipped`, `oracle_fwdwalk_a`) are now emitted, because they are built
-# from the FIRST fixture alone.
-# - what the hole fixture still cannot gate is its gradients, and that is why the
-# hole/skip counters are gated at 0 here: 0 is the truth for THIS fixture and no coverage
-# statement about the other.
 type Dag is Data:
   Dag{ar: O.Arena, a: U32, b: U32, c: U32, p: U32, q: U32, r: U32, seed: U32}
 
@@ -2610,7 +2023,7 @@ def dag_row() -> String: dag_row.of(dag())
 # the TOPOSORT's SEVEN nodes -- the empty STACK, `a`, `b`, `p`, `c`, `q`, `r`:
 def dag_inpath.go(ns: List<&2, U32>, fs: List<&2, Bool>, +acc: String) -> String:
   match ns fs:
-    case _ <> t f <> u: dag_inpath.go(t, u, dag_join(U32.show(b32(f)), acc))
+    case _ <> t f <> u: dag_inpath.go(t, u, dag_join(U32.show(Bool.to_u32(f)), acc))
     case _ _: acc
 
 def dag_inpath.put(+p: Itp) -> String: dag_inpath.go(Itp.nodes_of(p), Itp.flags_of(p), "")
@@ -2646,7 +2059,7 @@ def dag_skip_n() -> U32: CState.skip_of(dag_grads(dag()))
 
 def dag_hole_n() -> U32: CState.hole_of(dag_grads(dag()))
 
-# `oracle_dag_keys` -- the `grads` KEY SET IN INSERTION ORDER, which is the row that says
+# `walk_keys` -- the `grads` KEY SET IN INSERTION ORDER, which is the row that says
 # the table is dict-shaped rather than a bag: an append-only table that lost would print
 # the same six keys in the toposort order instead.
 def dag_keys.go(+ks: List<&2, U32>, +ar: O.Arena, +acc: String) -> String:
@@ -2671,13 +2084,12 @@ def dag_keys() -> String:
 # src and `6`/`5` after -- because a leaf's node set grew by the STACK, and a gradient's
 # operands ARE the leaves.  That is the count row moving for a STRUCTURAL reason and not
 # for a wrong walk.
-# * `size1` is not a toposort count, and here is WHERE it shows. * `size` is
-# `1 + sum(size(s) for s in u.src)`, so it counts a SHARED subtree ONCE PER PATH. CPython's
-# `len(u.toposort())` counts it once. The two agree on every `*_n` row above because
-# every one of those fixtures is a TREE, and they part company the moment the walk's
-# ACCUMULATE makes `grads[a] = seed + (b*seed)` -- whose two operands share `seed`. This
-# row read `7` where CPython reads `5`, with the correct `root=ADD/2` either way, so the
-# `O.UOp.toposort`, and `size1` is NOT used for anything that claims to be CPython's `n`.
+# * a PATH count is not a toposort count, and here is WHERE it shows. * A walk that charges
+# `1 + sum(count(s) for s in u.src)` counts a SHARED subtree ONCE PER PATH. CPython's
+# `len(u.toposort())` counts it once. The two agree on a TREE, and they part company the
+# moment the walk's ACCUMULATE makes `grads[a] = seed + (b*seed)` -- whose two operands share
+# `seed`. That reading was `7` where CPython reads `5`, with the correct `root=ADD/2` either
+# way, so a count is not a witness. `dag_nnodes` therefore uses `O.UOp.toposort`.
 def dag_nnodes(+ar: O.Arena, k: U32) -> U32:
   U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, k)))
 
@@ -2692,14 +2104,14 @@ def dag_grad_root.of(hit: Maybe<&2, GSlot>, +ar: O.Arena) -> String:
 # the fixture is built once and passed in, not built twice. `dag_grads(dag())` beside
 # `Dag.a_of(dag())` would read a KEY INDEX out of one arena and a VALUE INDEX out of
 # another -- notes T-4's shape exactly -- and it would work here only because `dag()` is
-# deterministic. `main` holds the one `Dag` every `dag_grad_*` row shares.
+# deterministic. Every `dag_grad_*` row takes the one `Dag` its caller built.
 #
 # * and the reads come out of the walk's own arena, not the fixture's. * `grads`'s
 # VALUES for `a` and `b` are nodes the walk MINTED, so their indices are past the end of
-# the fixture arena: `size1` on an index `Arena.at` cannot find answers `Arena.bottom()`,
-# which is `1 root=NOOP/0`. That is what the first run printed for `walk_grad_a` and
-# `walk_grad_b` -- two rows that were wrong by reading the wrong arena, not by a wrong
-# walk, and they read as a plausible signature.
+# the fixture arena: a read of `Arena.at` against THAT arena cannot find them and answers
+# `Arena.bottom()`, which is `1 root=NOOP/0`. That is what the first run printed for
+# `walk_grad_a` and `walk_grad_b` -- two rows that were wrong by reading the wrong arena,
+# not by a wrong walk, and they read as a plausible signature.
 def dag_grad_root.at(+s: CState, k: U32) -> String:
   dag_grad_root.of(gslot(CState.g_of(s), k), CState.ar_of(s))
 
@@ -2716,777 +2128,3 @@ def dag_grad_r(+d: Dag) -> String: dag_grad_root.put(d, Dag.r_of(d))
 # one fixture for the six `walk_grad_*` rows, so every one of them reads the same arena's
 # key indices and the same arena's value indices (see `dag_grad_root.put`).
 def walk_dag() -> Dag: dag()
-
-
-# the gradient set -- mixin/op.py:471 -- and the `bw` graph.
-#
-# WHAT UPSTREAM SAYS.  `tinygrad/mixin/op.py:470-471`:
-#
-#     grads = compute_gradient(self._uop, gradient._uop, set(target_uops))
-#     return [self._wrap_uop(grads[x] if x in grads else x.const_like(0)) for x in target_uops]
-#
-# so the gradient set is one slot per target, in target order, and a target with no
-# entry in `grads` gets the `const_like(0)` SUBSTITUTE rather than a hole.
-#
-# WHY IT LIVES HERE AND NOT IN `tensor.bend`.  `tensor.bend`'s `tn_bwd_slot` implements
-# the SELECTION and answers the substitute with the arena's RESERVED INDEX 0 -- a NAMED
-# DIVERGENCE, because `tensor.bend` has no way to intern a float literal.  THIS file
-# owns `gconst`, and `gconst` is exactly upstream's `UOp.const(v, f32)` -- the
-# `CAST(CONST)` pair `ops.py:632` builds.  So the substitute is buildable HERE, and
-# `grad_set` is the def that builds it.  `tensor.bend` keeps the SELECTION; this file
-# owns the VALUE.
-#
-# THE `bw` GRAPH is the backward UOp GRAPH that `compute_gradient` builds: the union of
-# the node sets of the gradient values, READ OUT OF THE ARENA.  The arena is
-# HASH-CONSED (`ops.bend`'s `UOp.make.intern`), so a node IS its own key -- the graph
-# is READ, never rebuilt as a list of records.
-
-
-# THE FIXTURE.  `Gs` is the `Dag` fixture's shape plus an EXPAND (so a HOLE fires for
-# real) plus a DETACHED target (so the `const_like(0)` substitute fires for real).
-#
-# THE LEAF IS `BUFFER(STACK())` AND NOT `BUFFER()`.  upstream's `_shape` for a BUFFER
-# reads `self.src[0].as_shape` (ops.py:359), so a src-less BUFFER makes
-# `compute_gradient` raise `IndexError: tuple index out of range` -- MEASURED 2026-10-25,
-# and that is exactly how the prior art's oracle (`.agents/slop/backward/oracle-cg.py`)
-# died, which is why `fx_buf` above now gives EVERY leaf the same empty-STACK src.
-# An EMPTY STACK's `as_shape` is `()` (ops.py:789), so the leaf's
-# `_shape` is `()` -- SCALAR -- and the shaped-edge reduce at gradient.py:131 never
-# fires.  The same empty STACK is the EXPAND's shape src, so the EXPAND's `marg` is
-# `()` (ops.py:794) and the EXPAND's `_shape` is `()` too.
-type Gs is Data:
-  Gs{ar: O.Arena, a: U32, b: U32, z: U32, r: U32, seed: U32}
-
-# THE LEAF.  `BUFFER(STACK())` -- the STACK is the shape src and it is EMPTY.
-def gs_leaf(+ar: O.Arena, slot: U32, sh: U32) -> O.Found:
-  gnew(ar, O.OpsBUFFER{}, [sh], O.AParam{fx_pa(slot)})
-
-# THE FIXTURE, built in the ORDER CPython's `build()` builds it:
-#
-#     a = BUFFER(0)   sh = STACK()   p = MUL(a, b)
-#     b = BUFFER(1)   e = EXPAND(p, sh)   q = ADD(a, e)
-#     z = BUFFER(9)   r = ADD(p, q)       <- the root
-#
-# `sh` is the EXPAND's second src, and upstream's EXPAND rule answers `(ctx, None)`
-# (gradient.py:86), so `sh` receives a HOLE (gradient.py:130's `if v is None: continue`).
-# `z` is a DETACHED TARGET -- it is on no path at all -- so `grads` has no entry for it
-# and the `const_like(0)` substitute fires.  TWO DIFFERENT REASONS FOR NO GRADIENT, and
-# they are different reasons.
-def gs() -> Gs:
-  +s0 = gnew(O.Arena.empty(), O.OpsSTACK{}, Nil{}, O.ANone{})
-  +n0 = gs_leaf(O.Found.ar(s0), 0, O.Found.i(s0))
-  +n1 = gs_leaf(O.Found.ar(n0), 1, O.Found.i(s0))
-  +n2 = gs_leaf(O.Found.ar(n1), 9, O.Found.i(s0))
-  +m = gnew(O.Found.ar(n2), O.OpsMUL{}, [O.Found.i(n0), O.Found.i(n1)], O.ANone{})
-  +x = gnew(O.Found.ar(m), O.OpsEXPAND{}, [O.Found.i(m), O.Found.i(s0)], O.ANone{})
-  +q = gnew(O.Found.ar(x), O.OpsADD{}, [O.Found.i(n0), O.Found.i(x)], O.ANone{})
-  +t = gnew(O.Found.ar(q), O.OpsADD{}, [O.Found.i(m), O.Found.i(q)], O.ANone{})
-  +sd = gconst(O.Found.ar(t), k_fone())
-  Gs{O.Found.ar(sd), O.Found.i(n0), O.Found.i(n1), O.Found.i(n2), O.Found.i(t), O.Found.i(sd)}
-
-# THE TARGETS, IN ORDER.  The order IS part of the contract: upstream's list
-# comprehension iterates `target_uops` in the order the caller passed them.
-def gs_targets.of(a: U32, b: U32, z: U32) -> List<&2, U32>: [a, b, z]
-
-
-# the run.  one record, one fixture, one arena: the walk's arena (the fixture's) and
-# the walk's own grown arena (the CState's) are DIFFERENT arenas, and every row below
-# reads indices out of exactly one of them.  The notes' T-4 shape -- reading a key
-# index out of one arena and a value index out of another -- is what this record
-# exists to make impossible.
-
-type GRun is Data:
-  GRun{ar: O.Arena, cs: CState, ts: List<&2, U32>, r: U32}
-
-# the targets come from `gs_targets` and from nowhere ELSE.  An earlier revision spelled
-# `[a, b, z]` in here as well, and `gs_targets` was then a def with NO CALLER -- which is
-# the tree's own "a def claiming a CPython expression with no caller is a claim of
-# unknown value" (this file's `gbool` note).  ONE spelling, one caller.
-def gs_run(+g: Gs) -> GRun:
-  match g:
-    case Gs{ar, a, b, z, r, seed}:
-      +ts = gs_targets.of(a, b, z)
-      GRun{ar, compute_gradient(r, seed, ts, ar), ts, r}
-
-
-# THE GRADIENT SET.  `GSet` is the answer: the slots, the per-slot IS-SUBSTITUTE flags,
-# the arena the substitute was interned into, and the substitute COUNT.
-
-type GSet is Data:
-  GSet{slots: List<&2, U32>, zs: List<&2, Bool>, ar: O.Arena, zeros: U32}
-
-def GSet.slots_of(g: GSet) -> List<&2, U32>:
-  match g:
-    case GSet{slots, zs, ar, zeros}: slots
-
-def GSet.zs_of(g: GSet) -> List<&2, Bool>:
-  match g:
-    case GSet{slots, zs, ar, zeros}: zs
-
-def GSet.ar_of(g: GSet) -> O.Arena:
-  match g:
-    case GSet{slots, zs, ar, zeros}: ar
-
-def GSet.zeros_of(g: GSet) -> U32:
-  match g:
-    case GSet{slots, zs, ar, zeros}: zeros
-
-# THE TARGET'S DTYPE -- the `dtype or self.dtype` half of `const_like` (ops.py:582).
-def gs_dt(+ar: O.Arena, +x: U32) -> Maybe<&2, S.Dt>:
-  +fx = F.folded(ar)
-  gcast.dt(fx, x)
-
-# `x.const_like(0)` -- ops.py:581-583:
-#     ret = UOp.const(b, dtype or self.dtype)
-#     return ret._mop(Ops.EXPAND, arg=self._shape) if self._shape and ret._shape != self._shape else ret
-# the expand arm is unreachable here and that is a named omission: a target's `_shape`
-# is `None` or `()` in every fixture, and `()` is FALSY, so the arm never fires.  The
-# CONST is `gconst_raw` (a BARE `CONST` at weakfloat) and the CAST is `gcast` to the
-# target's dtype -- so a float32 target gets `CAST(CONST 0.0)`, upstream's
-# `UOp.const(0, dtypes.float32)`, and a weakfloat target gets the bare `CONST`.
-def gs_zero.of(dt: Maybe<&2, S.Dt>, +ar: O.Arena, +x: U32) -> O.Found:
-  match dt:
-    case Some{d}: gcast(ar, x, d)
-    case None{}: O.Found{ar, x}
-
-# THE SUBSTITUTE SLOT: the target had no gradient, so the zero is minted and interned.
-# THE ARENA GROWS and the grown one is handed on -- the same rule as `cg_sum.grow`.
-def gs_slot.sub(+acc: GSet, +t: U32) -> GSet:
-  +c = gconst_raw(GSet.ar_of(acc), k_fzero())
-  +z = gs_zero.of(gs_dt(O.Found.ar(c), t), O.Found.ar(c), O.Found.i(c))
-  GSet{List.append(&2, U32, GSet.slots_of(acc), [O.Found.i(z)]),
-       List.append(&2, Bool, GSet.zs_of(acc), [True{}]),
-       O.Found.ar(z), U32.add(GSet.zeros_of(acc), 1)}
-
-# THE SLOT: `grads[x] if x in grads else x.const_like(0)`.  `gslot` IS the `x in grads`
-# half and `GSlot.v_of` the `grads[x]` half, so the ONLY thing this def adds is the
-# ELSE -- and the ELSE BUILDS A NODE, which is why the arena is threaded through.
-def gs_slot.of(hit: Maybe<&2, GSlot>, +acc: GSet, +t: U32) -> GSet:
-  match hit:
-    case Some{sl}: GSet{List.append(&2, U32, GSet.slots_of(acc), [GSlot.v_of(sl)]),
-                         List.append(&2, Bool, GSet.zs_of(acc), [False{}]),
-                         GSet.ar_of(acc), GSet.zeros_of(acc)}
-    case None{}: gs_slot.sub(acc, t)
-
-# THE GRADIENT SET -- mixin/op.py:471, one slot per target, IN TARGET ORDER.  The
-# accumulator is LAST and `+`, and the recursion shrinks the TARGET list.
-def grad_set.go(+s: CState, targets: List<&2, U32>, +acc: GSet) -> GSet:
-  match targets:
-    case Nil{}: acc
-    case +t <> ts: grad_set.go(s, ts, gs_slot.of(gslot(CState.g_of(s), t), acc, t))
-
-def grad_set(+s: CState, targets: List<&2, U32>) -> GSet:
-  grad_set.go(s, targets, GSet{Nil{}, Nil{}, CState.ar_of(s), 0})
-
-
-# THE `bw` GRAPH -- the backward UOp graph, read out of the arena.
-#
-# THE SIGNATURE IS INDEX-FREE ON PURPOSE.  The port's arena indices and CPython's
-# construction order are not comparable -- they are two different numberings of two
-# different interning processes -- so a signature that keyed on them would be comparing
-# two different things.  What IS comparable is the GRAPH: each node contributes
-#   `<OP>/<nsrc><ident> [<the SORTED tokens of its srcs>]`
-# and the whole signature is those tokens SORTED.
-#
-# * and the limit is named, because a signature with an unnamed limit is a claim:
-# this is the 1-ROUND WEISFEILER-LEMAN refinement, so two graphs that differ only in
-# WHICH node of the same class a src points to share this signature -- UNLESS the two
-# nodes carry different IDENTs, and on THIS fixture every node's token is DISTINCT
-# (the `bw_distinct` row MEASURES that, it does not assert it), so here the signature
-# IS the graph.  What it catches: a wrong op, a wrong arity, a wrong src class, a
-# missing node, a wrong CONST value and a swapped pair of same-class leaves.
-
-
-# THE IDENT: what tells two nodes of the SAME CLASS apart.  A CONST's VALUE and a
-# BUFFER's PARAM SLOT.  WITHOUT IT `a` and `b` are both `BUFFER/1` and the signature
-# cannot see a swap of the MUL rule's two operands -- which is THE bug this row exists
-# for, because upstream's MUL rule CROSSES them (gradient.py:80, `ret.src[1]*ctx`).
-#
-# THE OP LIST IS UPSTREAM'S: a CONST carries a value, and BUFFER/ALLOC/PARAM carry a
-# ParamArg with a slot.  Every other op's arg carries no identity and gets an EMPTY
-# ident -- and is told apart by its SRCS, which do carry one.
-# THE CONST's VALUE, as the F32 BITS -- the same spelling the corpus uses
-# (`graphcmp.py`'s `f32bits`) and the same one `F32.bits` produces.  A TEXTUAL
-# spelling cannot separate two floats that agree to seven digits and cannot tell
-# -0.0 from 0.0; the bits can.
-def bw_ident.const(v: O.Const) -> String:
-  match v:
-    case O.CFloat{f}: String.concat(["@f", U32.show(F32.bits(f))])
-    case O.CInt{i}: String.concat(["@i", H.i64_text(i)])
-    case O.CBool{b}: String.concat(["@b", U32.show(Bool.to_u32(b))])
-    case _: ""
-
-def bw_ident.apy(a: O.Arg) -> String:
-  match a:
-    case O.APy{v}: bw_ident.const(v)
-    case _: ""
-
-def bw_ident.aparam(a: O.Arg) -> String:
-  match a:
-    case O.AParam{pa}: String.concat(["@s", U32.show(O.ParamArg.slot(pa))])
-    case _: ""
-
-def bw_ident.op(op: O.Op, a: O.Arg) -> String:
-  match op:
-    case O.OpsCONST{}: bw_ident.apy(a)
-    case O.OpsBUFFER{}: bw_ident.aparam(a)
-    case O.OpsALLOC{}: bw_ident.aparam(a)
-    case O.OpsPARAM{}: bw_ident.aparam(a)
-    case _: ""
-
-def bw_ident.of(+ar: O.Arena, +n: U32) -> String: bw_ident.op(O.Arena.op(ar, n), O.Arena.arg(ar, n))
-
-# THE NODE'S OWN TOKEN: the class (`OP/nsrc`) AND the ident.
-def bw_token.of(+ar: O.Arena, +n: U32) -> String:
-  String.concat([dag_one(ar, n), bw_ident.of(ar, n)])
-
-# THE SRC CLASSES, SORTED.
-def bw_srcs.go(xs: List<&2, U32>, +ar: O.Arena, acc: List<&2, String>) -> List<&2, String>:
-  match xs:
-    case Nil{}: acc
-    case n <> t: bw_srcs.go(t, ar, List.append(&2, String, acc, [bw_token.of(ar, n)]))
-
-# THE STRING ORDER.  `String.is_le` is the order the oracle's `sorted()` produces for
-# ASCII, and `List.sort` needs the comparison as a top-level def.
-def gs_str_le(a: String, b: String) -> Bool: String.is_le(a, b)
-
-# ONE NODE'S TOKEN: its own, then the SORTED tokens of its srcs.
-def bw_tok.go(+ar: O.Arena, +n: U32) -> String:
-  +ss = O.Arena.srcs(ar, n)
-  +sorted = List.sort(String, gs_str_le, bw_srcs.go(ss, ar, Nil{}))
-  String.concat([bw_token.of(ar, n), " [", String.join(sorted, " "), "]"])
-
-# THE NODE SET: the union of the roots' toposorts.  The arena is HASH-CONSED, so a node
-# that appears twice IS one node and the union is a membership test on the index.
-def bw_add.put(seen: Bool, h: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  match seen:
-    case True{}: acc
-    case _: List.append(&2, U32, acc, [h])
-
-def bw_add.hit(h: U32, +acc: List<&2, U32>) -> Bool: List.contains(U32, U32.is_eq, acc, h)
-
-def bw_add.go(xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
-  match xs:
-    case Nil{}: acc
-    case +h <> t: bw_add.go(t, bw_add.put(bw_add.hit(h, acc), h, acc))
-
-def bw_union.go(roots: List<&2, U32>, +ar: O.Arena, +acc: List<&2, U32>) -> List<&2, U32>:
-  match roots:
-    case Nil{}: acc
-    case r <> t: bw_union.go(t, ar, bw_add.go(O.UOp.toposort(O.Arena.budget(ar), ar, r), acc))
-
-def bw_sig.go(xs: List<&2, U32>, +ar: O.Arena, acc: List<&2, String>) -> List<&2, String>:
-  match xs:
-    case Nil{}: acc
-    case n <> t: bw_sig.go(t, ar, List.append(&2, String, acc, [bw_tok.go(ar, n)]))
-
-
-# THE ROWS.
-
-
-# THE WALK on the `gs` fixture -- `oracle_gs_walk`.
-def gs_walk.of(+run: GRun) -> String:
-  match run:
-    case GRun{ar, cs, ts, r}: dag_walk_sig.go(Deep.walk_of(_deepwalk(r, ts, ar)), ar, "")
-
-def gs_walk() -> String: gs_walk.of(gs_run(gs()))
-
-def gs_walk_n.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}: U32.from_nat(List.length(&2, U32, Deep.walk_of(_deepwalk(r, ts, ar))))
-
-def gs_walk_n() -> U32: gs_walk_n.of(gs_run(gs()))
-
-# THE `in_target_path` FLAGS over the root's toposort -- `oracle_gs_inpath`.
-def gs_inpath.of(+run: GRun) -> String:
-  match run:
-    case GRun{ar, cs, ts, r}: dag_inpath.put(_deepwalk.vis(ar, ts, r))
-
-def gs_inpath() -> String: gs_inpath.of(gs_run(gs()))
-
-def gs_n_inpath.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}: dag_count.of(_deepwalk.vis(ar, ts, r))
-
-def gs_n_inpath() -> U32: gs_n_inpath.of(gs_run(gs()))
-
-# THE GRADS COUNT and the KEY SET -- `oracle_gs_grads_n` and `oracle_gs_keys`.
-def gs_grads_n.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}: U32.from_nat(Grads.n(CState.g_of(cs)))
-
-def gs_grads_n() -> U32: gs_grads_n.of(gs_run(gs()))
-
-def gs_keys.go(+ks: List<&2, U32>, +ar: O.Arena, +acc: String) -> String:
-  match ks:
-    case Nil{}: acc
-    case +k <> t: gs_keys.go(t, ar, dag_join(dag_one(ar, k), acc))
-
-def gs_keys.of(+run: GRun) -> String:
-  match run:
-    case GRun{ar, cs, ts, r}: gs_keys.go(Grads.ks_of(CState.g_of(cs)), CState.ar_of(cs), "")
-
-def gs_keys() -> String: gs_keys.of(gs_run(gs()))
-
-# the two counters -- `oracle_gs_skip_n` and `oracle_gs_hole_n`.  the hole is non-zero
-# HERE and it is the point of this fixture: the prior art's `walk_hole_n=0` was a fact
-# about ITS fixture and not a coverage statement.
-def gs_skip_n.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}: CState.skip_of(cs)
-
-def gs_skip_n() -> U32: gs_skip_n.of(gs_run(gs()))
-
-def gs_hole_n.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}: CState.hole_of(cs)
-
-def gs_hole_n() -> U32: gs_hole_n.of(gs_run(gs()))
-
-# THE GRADIENT SET -- `oracle_gs_set_n`, `oracle_gs_zero_n`, `oracle_gs_set_sig`.
-def gs_set_n.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}: U32.from_nat(List.length(&2, U32, GSet.slots_of(grad_set(cs, ts))))
-
-def gs_set_n() -> U32: gs_set_n.of(gs_run(gs()))
-
-def gs_zero_n.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}: GSet.zeros_of(grad_set(cs, ts))
-
-def gs_zero_n() -> U32: gs_zero_n.of(gs_run(gs()))
-
-# ONE SLOT'S TOKEN: `G` for a gradient and `Z` for the SUBSTITUTE, then the slot's node
-# COUNT and its root class.  THE COUNT IS `O.UOp.toposort` and NOT `size1` -- `size1` is
-# `1 + sum(size(s))` and counts a SHARED subtree once per PATH (see `dag_nnodes`).
-# THE NODE COUNT ITSELF -- `gs_slot_n` prints it as text, and a row that wants
-# the number wants the number.
-def gs_slot_count(+ar: O.Arena, v: U32) -> U32:
-  U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, v)))
-
-def gs_slot_n(+ar: O.Arena, v: U32) -> String:
-  U32.show(gs_slot_count(ar, v))
-
-def gs_slot_tok.of(zero: Bool, +ar: O.Arena, +v: U32) -> String:
-  String.concat([Bool.pick(String, zero, "Z", "G"), " ", gs_slot_n(ar, v), " root=", dag_one(ar, v)])
-
-def gs_set_sig.go(slots: List<&2, U32>, zs: List<&2, Bool>, +ar: O.Arena,
-                   acc: List<&2, String>) -> List<&2, String>:
-  match slots zs:
-    case v <> t z <> u: gs_set_sig.go(t, u, ar, List.append(&2, String, acc, [gs_slot_tok.of(z, ar, v)]))
-    case _ _: acc
-
-def gs_set_sig.of(+run: GRun) -> String:
-  match run:
-    case GRun{ar, cs, ts, r}:
-      +set = grad_set(cs, ts)
-      String.join(gs_set_sig.go(GSet.slots_of(set), GSet.zs_of(set), GSet.ar_of(set), Nil{}), " | ")
-
-def gs_set_sig() -> String: gs_set_sig.of(gs_run(gs()))
-
-# THE `bw` GRAPH over the gradient SET's slots.
-def bw_nodes.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}:
-      +set = grad_set(cs, ts)
-      U32.from_nat(List.length(&2, U32, bw_union.go(GSet.slots_of(set), GSet.ar_of(set), Nil{})))
-
-def bw_nodes() -> U32: bw_nodes.of(gs_run(gs()))
-
-def bw_sig.of(+run: GRun) -> String:
-  match run:
-    case GRun{ar, cs, ts, r}:
-      +set = grad_set(cs, ts)
-      +ns = bw_union.go(GSet.slots_of(set), GSet.ar_of(set), Nil{})
-      String.join(List.sort(String, gs_str_le, bw_sig.go(ns, GSet.ar_of(set), Nil{})), " ")
-
-def bw_sig() -> String: bw_sig.of(gs_run(gs()))
-
-# THE INJECTIVITY ROW.  `bw_sig` is a COMPLETE description of this graph only if no
-# two nodes share a token; if two did, the signature would be a lossy encoding and the
-# claim would be FALSE.  So the row MEASURES it rather than asserting it.
-def bw_distinct.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}:
-      +set = grad_set(cs, ts)
-      +ns = bw_union.go(GSet.slots_of(set), GSet.ar_of(set), Nil{})
-      U32.from_nat(List.length(&2, String, H.dedup_str(bw_sig.go(ns, GSet.ar_of(set), Nil{}))))
-
-def bw_distinct() -> U32: bw_distinct.of(gs_run(gs()))
-
-
-# THE PERMUTE LANE -- `gr_21`'s own fixture, and the FIRST fixture in this file whose
-# BACKWARD GRAPH IS ONE RULE DEEP.
-#
-# EVERY CLAUSE OF THE FIXTURE IS A MEASUREMENT, and the measurements are in
-# `.agents/slop/backward4/oracle-pm.py` (upstream's own `compute_gradient`, run) and
-# `.agents/slop/backward4/probe.py` (upstream's own node shapes).
-#
-#   * A MULTI-DIMENSIONAL NODE WITH NO RESHAPE.  upstream's `_shape` for a BUFFER reads
-#     `self.src[0].as_shape` (ops.py:359) and ASSERTS `len(self.src[0].as_shape) <= 1`,
-#     so a BUFFER IS AT MOST 1-D.  A node with MORE dimensions has to come from
-#     somewhere else, and a STACK is it: upstream's `_shape` for a STACK is
-#     `(len(self.src),) + self.src[0].shape` (ops.py:352-354), so a STACK of two 1-D
-#     nodes is 2-D and a STACK of a 2-D node and a 1-D node is 3-D.  MEASURED:
-#     `STACK(x, y)` has `shape=(2, 2)` and `ndim=2`.
-#   * THE TARGET IS THE 3-D NODE ITSELF.  upstream's `_deepwalk` sets
-#     `in_target_path[u] = any(in_target_path[x] or x in targets for x in u.src)`
-#     (gradient.py:112), so a node is in the WALK only if one of its SRCS reaches a
-#     target -- A TARGET IS NEVER ITSELF IN THE WALK.  So the target's own rule is
-#     never needed, and the target here is a STACK, whose rule (`ctx[i]`,
-#     gradient.py:91) this port cannot do (`gr_22` is `GSkip`).  - MAKING THE 3-D
-#     node the target is what keeps the fixture inside `gr_21` alone.
-#   * THE ROOT GRAD IS A STACK TOO, for the same reason plus one more: `ctx` must
-#     have `ndim == 3` or upstream's `_resolve_dim` (movement.py:81-84) rejects a
-#     3-element order, and a BUFFER is at most 1-D.
-#   * the shapes agree -- both `(2, 2, 2)` -- so the shaped-edge reduce at gradient.py:131
-#     never fires, and this file's OMISSION of that line (named in its own header) is
-#     not observable here.
-#
-# - THE BACKWARD GRAPH IS EXACTLY: `PERMUTE(ctx, ATuple{[2, 0, 1]})`, and the `bw` graph
-# over it is TWELVE nodes.  CPython's own answer, from `oracle-pm.py`, is the same twelve.
-
-
-# A CONST AT AN INT VALUE -- the shape src's value.  A BARE CONST, because upstream's
-# `UOp(Ops.CONST, arg=2)` is ONE node with `dtype=dtypes.weakint` (MEASURED in
-# `probe.py`) and the port's `O.UOp.const` is the bare one too.  - THE IDENT IS
-# `@i2` on both sides, and the `bw` signature's `CONST/0@i2` token is the same token.
-def pm_c(+ar: O.Arena, n: U32) -> O.Found: O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
-
-# the 1-d leaf with a static shape: `BUFFER(STACK(CONST n))`.  The stack is the shape
-# src and it is NOT EMPTY, so the leaf's `_shape` is `(n,)` and not `()`.
-def pm_leaf(+ar: O.Arena, slot: U32, size: U32) -> O.Found:
-  +c = pm_c(ar, size)
-  +sh = gnew(O.Found.ar(c), O.OpsSTACK{}, [O.Found.i(c)], O.ANone{})
-  gnew(O.Found.ar(sh), O.OpsBUFFER{}, [O.Found.i(sh)], O.AParam{fx_pa(slot)})
-
-type Pm is Data:
-  Pm{ar: O.Arena, a: U32, per: U32, ctx: U32}
-
-# THE TABLE IS IN `.agents/slop/tables/mixin-gradient-3119.md` -- the 3-d fixture.  `a` is the target, `per` is the root, `ctx` is the root grad.
-def pm() -> Pm:
-  +l0 = pm_leaf(O.Arena.empty(), 0, 2)
-  +l1 = pm_leaf(O.Found.ar(l0), 1, 2)
-  +l2 = pm_leaf(O.Found.ar(l1), 2, 2)
-  +s01 = gnew(O.Found.ar(l2), O.OpsSTACK{}, [O.Found.i(l0), O.Found.i(l1)], O.ANone{})
-  +a = gnew(O.Found.ar(s01), O.OpsSTACK{}, [O.Found.i(s01), O.Found.i(l2)], O.ANone{})
-  +sk120 = gstkN(O.Found.ar(a), [1, 2, 0])
-  +per = gnew(O.Found.ar(sk120), O.OpsPERMUTE{}, [O.Found.i(a), O.Found.i(sk120)], O.ANone{})
-  +m0 = pm_leaf(O.Found.ar(per), 3, 2)
-  +m1 = pm_leaf(O.Found.ar(m0), 4, 2)
-  +m2 = pm_leaf(O.Found.ar(m1), 5, 2)
-  +n01 = gnew(O.Found.ar(m2), O.OpsSTACK{}, [O.Found.i(m0), O.Found.i(m1)], O.ANone{})
-  +ctx = gnew(O.Found.ar(n01), O.OpsSTACK{}, [O.Found.i(n01), O.Found.i(m2)], O.ANone{})
-  Pm{O.Found.ar(ctx), O.Found.i(a), O.Found.i(per), O.Found.i(ctx)}
-
-# the targets, in order -- `gs_targets`' twin.  the list literal needs its TYPE
-# ANNOTATED (`+ts = [a]` cannot infer it), and upstream's order is the CALLER's order
-# (mixin/op.py:471), so it is ONE def and ONE caller.
-def pm_targets.of(a: U32) -> List<&2, U32>: [a]
-
-def pm_run.of(+fx: Pm) -> GRun:
-  match fx:
-    case Pm{ar, a, per, ctx}:
-      +ts = pm_targets.of(a)
-      GRun{ar, compute_gradient(per, ctx, ts, ar), ts, per}
-
-def pm_run() -> GRun: pm_run.of(pm())
-
-# THE 1-D IDENTITY FIXTURE -- the CONTROL for the one above, and the arm where
-# upstream's `permute()` returns `ctx` ITSELF (movement.py:231).  `perm`'s order is
-# `(0,)`, so `argsort((0,))` is `(0,)`, which IS `tuple(range(1))`, so the answer is
-# `ctx` and no permute node is built.  - the backward graph is `g`'s own node set
-# AND NOTHING ELSE -- THREE NODES.
-type Pm1 is Data:
-  Pm1{ar: O.Arena, leaf: U32, per: U32, g: U32}
-
-def pm1() -> Pm1:
-  +lf = pm_leaf(O.Arena.empty(), 0, 6)
-  +sk0 = gstkN(O.Found.ar(lf), [0])
-  +per = gnew(O.Found.ar(sk0), O.OpsPERMUTE{}, [O.Found.i(lf), O.Found.i(sk0)], O.ANone{})
-  +g = pm_leaf(O.Found.ar(per), 1, 6)
-  Pm1{O.Found.ar(g), O.Found.i(lf), O.Found.i(per), O.Found.i(g)}
-
-def pm1_targets.of(leaf: U32) -> List<&2, U32>: [leaf]
-
-def pm1_run.of(+fx: Pm1) -> GRun:
-  match fx:
-    case Pm1{ar, leaf, per, g}:
-      +ts = pm1_targets.of(leaf)
-      GRun{ar, compute_gradient(per, g, ts, ar), ts, per}
-
-def pm1_run() -> GRun: pm1_run.of(pm1())
-
-# the rule's answer, as a record.  `rw` is the whole table, so this asks upstream's
-# question ("what does `pm_gradient.rewrite` answer for this node?") and not the rule's
-# question ("what does `gr_21` answer?").  The `ctx` is carried so the IDENTITY
-# EARLY-RETURN can be READ as "the answer IS the ctx" -- and the answer and the ctx
-# are both indices into ONE arena, which is what makes that comparison MEANINGFUL.
-type PmRule is Data:
-  PmRule{ar: O.Arena, ans: U32, n: U32, ctx: U32}
-
-def pm_rule.of(+fx: Pm) -> PmRule:
-  match fx:
-    case Pm{ar, a, per, ctx}:
-      +r = rw(ar, ctx, per)
-      PmRule{gs_ar(r), gs_get(r, 0n), gs_len(r), ctx}
-
-def pm_rule() -> PmRule: pm_rule.of(pm())
-
-
-
-type PmRule1 is Data:
-  PmRule1{ar: O.Arena, ans: U32, n: U32, ctx: U32}
-
-def pm1_rule.of(+fx: Pm1) -> PmRule1:
-  match fx:
-    case Pm1{ar, leaf, per, g}:
-      +r = rw(ar, g, per)
-      PmRule1{gs_ar(r), gs_get(r, 0n), gs_len(r), g}
-
-def pm1_rule() -> PmRule1: pm1_rule.of(pm1())
-
-# the order, as text.  this row is what pins the argsort.  The `bw` signature's
-# token is `OP/nsrc` plus the IDENT, and a PERMUTE's IDENT IS EMPTY -- so the
-# signature cannot see which permutation was built.  a rule that answered
-# `PERMUTE(ctx, (0, 1))` where upstream answers `PERMUTE(ctx, (1, 0))` would produce a
-# BYTE-IDENTICAL `bw_sig`.  The ORDER is therefore a row of its own.
-def pm_join.go(xs: List<&2, U32>, first: Bool, acc: String) -> String:
-  match xs:
-    case Nil{}: Bool.pick(String, first, "none", acc)
-    case h <> t: pm_join.go(t, False{}, String.concat([acc, Bool.pick(String, first, "", ","), U32.show(h)]))
-
-# THE ORDER THE RULE BUILT, IN ORDER. Upstream's rule is
-# `ctx.permute(argsort(ret.marg))`, so the answer is `PERMUTE(ctx, STACK(order))`
-# and the STACK's children ARE the order. Every other token row SORTS its srcs
-# (`bw_sig` sorts with `gs_str_le`), so a permutation is INVISIBLE to them --
-# MEASURED 2026-11-11: the `noargsort` plant changed the rule's argsort and not
-# one of the 142 rows moved. This row is the one that can see it.
-# THE ORDER STACK's OWN srcs, and the match must scrutinise a PARAMETER (Bend
-# refuses to match a computed value), so the read and the match are two defs.
-# THE ORDER STACK -- `src[1]`'s own srcs. A length-2 or longer order is a STACK
-# (upstream's `shape_to_shape_arg`, ops.py:105-109), so its children ARE the
-# order's elements.
-def pm_order.srcs(+ar: O.Arena, +n: U32) -> List<&2, U32>:
-  O.Arena.srcs(ar, O.Arena.src(ar, n, 1))
-
-def pm_order.go(+ar: O.Arena, ss: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
-  match ss:
-    case Nil{}   : acc
-    case s <> t  : pm_order.go(ar, t, List.append(&2, U32, acc, [gr_21_marg.const(ar, s)]))
-
-# AND THE LENGTH-1 ORDER IS A BARE CONST, so the reader needs the other arm: the
-# answer's `src[1]` IS the element. MEASURED 2026-11-11: without it the 1-D
-# fixture's row read `none` on both the identity arm and the built arm, so it
-# could not go red.
-def pm_order.src1(+ar: O.Arena, +n: U32) -> U32:
-  O.Arena.src(ar, n, 1)
-
-# IS `src[1]` A CONST? The port's own `O.op_is` is the way to ask -- a `match`
-# cannot scrutinise a computed value, and the op is one.
-def pm_order.is_const(+ar: O.Arena, +n: U32) -> Bool:
-  O.op_is(ar, pm_order.src1(ar, n), O.OpsCONST{})
-
-# THE LENGTH-1 ORDER, and `Bool.pick` is the way to branch on a computed Bool
-# (a `match` cannot scrutinise a computed value).
-def pm_order.one_of(+ar: O.Arena, +n: U32) -> List<&2, U32>:
-  [gr_21_marg.const(ar, pm_order.src1(ar, n))]
-
-def pm_order.one(+ar: O.Arena, +n: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, pm_order.is_const(ar, n), pm_order.one_of(ar, n), Nil{})
-
-# THE ORDER, AND IT HAS TWO SHAPES. A length-2-or-longer order is a STACK of
-# CONSTs (upstream's `shape_to_shape_arg`, ops.py:105-109) and its CHILDREN are
-# the elements; a length-1 order is a BARE CONST and the CONST is the element.
-# The reader takes the STACK's children when there are any and the CONST's value
-# when there are not -- and "there are none" is the length-1 case, not an absent
-# order.
-def pm_order.of2(+ar: O.Arena, ss: List<&2, U32>, +ans: U32) -> List<&2, U32>:
-  match ss:
-    case Nil{}   : pm_order.one(ar, ans)
-    case s <> t  : s <> t
-
-def pm_order.of3(+ar: O.Arena, +ans: U32) -> String:
-  pm_join.go(pm_order.go(ar, pm_order.of2(ar, pm_order.srcs(ar, ans), ans), Nil{}), True{}, "")
-
-def pm_order.of1(+ar: O.Arena, +ans: U32) -> String:
-  pm_order.of3(ar, ans)
-
-def pm_order.of(+r: PmRule) -> String:
-  match r:
-    case PmRule{ar, ans, n, ctx}: pm_order.of1(ar, ans)
-
-def pm_order() -> String:
-  pm_order.of(pm_rule())
-
-# THE 1-D ARM HAS NO ORDER ROW, AND THAT IS A DECISION. Upstream's `permute()`
-# answers the CTX ITSELF when the order is the identity, so the 1-D answer has no
-# `src[1]` at all -- and when the identity early-return is forced OFF (the
-# `neverid1` plant) the answer is the SUBSTITUTE, which also has no `src[1]`.
-# the row read `none` on both arms, so it could not go red
-# -- and a row that cannot go red is a LABEL, which the tree's rule says is worse
-# than no row. The identity fact is already a row that DOES move:
-# `pm1_rule_is_ctx`.
-# the order, or the WORD `none`.  never an empty string: an empty expectation is
-# the gate's VACUITY class -- `UNCHECKABLE`, which is RED -- and "there is no order
-# here" is a REAL, MEASURED value (the answer IS the ctx, and the ctx's arg is a
-# PARAM, not a tuple).  A row whose value is legitimately empty needs a SENTINEL, or
-# the gate cannot tell "the answer is nothing" from "the instrument measured nothing".
-def pm_arg.of(a: O.Arg) -> String:
-  match a:
-    case O.ATuple{ys}: pm_join.go(ys, True{}, "")
-    case _: "none"
-
-def pm_arg_read(+ar: O.Arena, +n: U32) -> String: pm_arg.of(O.Arena.arg(ar, n))
-
-# the argsort, measured.  the brief's suspicion was wrong and this is the proof:
-# `argsort_u32` SORTS BY THE VALUE and projects the INDEX back out -- it is
-# upstream's `argsort` (helpers.py:28) and not "a sort of arena indices".  The rows
-# are upstream's own `argsort` on the same six inputs.
-#
-# and all six inputs are unsorted, and that is not decoration: an already-sorted
-# input has the same answer under a value-sort and under an INDEX-sort, so a sorted
-# input would make its row a LABEL -- and the `argsortbyindex` plant would not move it.
-# The first version of these rows used `(0,)` and `(0, 1)` and the plant sweep FOUND
-# exactly that: 34 of 36 rows covered, and the two gaps were those two.
-def pm_argsort.of(xs: List<&2, U32>) -> String: pm_join.go(H.argsort_u32(xs), True{}, "")
-
-def pm_argsort_0_2_1() -> String: pm_argsort.of([0, 2, 1])
-def pm_argsort_1_2_0() -> String: pm_argsort.of([1, 2, 0])
-def pm_argsort_2_1_0() -> String: pm_argsort.of([2, 1, 0])
-def pm_argsort_1_0_2() -> String: pm_argsort.of([1, 0, 2])
-def pm_argsort_2_0_1() -> String: pm_argsort.of([2, 0, 1])
-def pm_argsort_1_0() -> String: pm_argsort.of([1, 0])
-
-# ---- the PERMUTE rows --------------------------------------------------------
-def pm_walk.of(+run: GRun) -> String:
-  match run:
-    case GRun{ar, cs, ts, r}: dag_walk_sig.go(Deep.walk_of(_deepwalk(r, ts, ar)), ar, "")
-
-def pm_walk() -> String: pm_walk.of(pm_run())
-
-def pm_walk_n.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}: U32.from_nat(List.length(&2, U32, Deep.walk_of(_deepwalk(r, ts, ar))))
-
-def pm_walk_n() -> U32: pm_walk_n.of(pm_run())
-
-def pm_rule_len.of(+r: PmRule) -> U32:
-  match r:
-    case PmRule{ar, ans, n, ctx}: n
-
-def pm_rule_len() -> U32: pm_rule_len.of(pm_rule())
-
-# THE TUPLE LENGTH, and the ANSWER's node count, under their own names.
-def pm_rule_tup_len() -> U32: 2
-
-# THE NUMBER OF GRADIENTS THE RULE PRODUCED -- upstream's rule answers
-# `(node, hole)`, and `compute_gradient` reads `ret[0]`; the port's own
-# `gs_len` is how many gradients the rule produced. MEASURED 2026-11-11: the
-# oracle's `rule_n_nodes` was `len(rule[0].toposort())` -- the ANSWER's node
-# count -- under the same name, so the two rows measured different things. The
-# answer's node count is already a row: `pm_set_sig` carries `G 11 root=PERMUTE/2`.
-def pm_rule_n_grads() -> U32: pm_rule_len()
-
-# THE ANSWER's node count -- the toposort length of the gradient node the rule
-# produced. `pm_set_sig` carries it too (`G 11 root=PERMUTE/2`), and this row is
-# the same number under its own name.
-def pm_rule_answer_n.of(+r: PmRule) -> U32:
-  match r:
-    case PmRule{ar, ans, n, ctx}: gs_slot_count(ar, ans)
-
-def pm_rule_n_nodes() -> U32: pm_rule_answer_n.of(pm_rule())
-
-def pm_rule_is_ctx.of(+r: PmRule) -> U32:
-  match r:
-    case PmRule{ar, ans, n, ctx}: b32(U32.is_eq(ans, ctx))
-
-def pm_rule_is_ctx() -> U32: pm_rule_is_ctx.of(pm_rule())
-
-def pm_rule_tok.of(+r: PmRule) -> String:
-  match r:
-    case PmRule{ar, ans, n, ctx}: bw_tok.go(ar, ans)
-
-def pm_rule_tok() -> String: pm_rule_tok.of(pm_rule())
-
-def pm_rule_op.of(+r: PmRule) -> String:
-  match r:
-    case PmRule{ar, ans, n, ctx}: dag_one(ar, ans)
-
-def pm_rule_op() -> String: pm_rule_op.of(pm_rule())
-
-def pm_rule_arg.of(+r: PmRule) -> String:
-  match r:
-    case PmRule{ar, ans, n, ctx}: pm_arg_read(ar, ans)
-
-def pm_rule_arg() -> String: pm_rule_arg.of(pm_rule())
-
-def pm_grads_n() -> U32: gs_grads_n.of(pm_run())
-def pm_keys() -> String: gs_keys.of(pm_run())
-def pm_set_n() -> U32: gs_set_n.of(pm_run())
-def pm_zero_n() -> U32: gs_zero_n.of(pm_run())
-def pm_set_sig() -> String: gs_set_sig.of(pm_run())
-def pm_bw_nodes() -> U32: bw_nodes.of(pm_run())
-def pm_bw_sig() -> String: bw_sig.of(pm_run())
-def pm_bw_distinct() -> U32: bw_distinct.of(pm_run())
-
-# ---- the 1-D IDENTITY rows ---------------------------------------------------
-def pm1_walk.of(+run: GRun) -> String:
-  match run:
-    case GRun{ar, cs, ts, r}: dag_walk_sig.go(Deep.walk_of(_deepwalk(r, ts, ar)), ar, "")
-
-def pm1_walk() -> String: pm1_walk.of(pm1_run())
-
-def pm1_walk_n.of(+run: GRun) -> U32:
-  match run:
-    case GRun{ar, cs, ts, r}: U32.from_nat(List.length(&2, U32, Deep.walk_of(_deepwalk(r, ts, ar))))
-
-def pm1_walk_n() -> U32: pm1_walk_n.of(pm1_run())
-
-def pm1_rule_len.of(+r: PmRule1) -> U32:
-  match r:
-    case PmRule1{ar, ans, n, ctx}: n
-
-def pm1_rule_len() -> U32: pm1_rule_len.of(pm1_rule())
-def pm1_rule_tup_len() -> U32: 2
-def pm1_rule_n_grads() -> U32: pm1_rule_len()
-def pm1_rule_answer_n.of(+r: PmRule1) -> U32:
-  match r:
-    case PmRule1{ar, ans, n, ctx}: gs_slot_count(ar, ans)
-
-def pm1_rule_n_nodes() -> U32: pm1_rule_answer_n.of(pm1_rule())
-
-def pm1_rule_is_ctx.of(+r: PmRule1) -> U32:
-  match r:
-    case PmRule1{ar, ans, n, ctx}: b32(U32.is_eq(ans, ctx))
-
-def pm1_rule_is_ctx() -> U32: pm1_rule_is_ctx.of(pm1_rule())
-
-def pm1_rule_tok.of(+r: PmRule1) -> String:
-  match r:
-    case PmRule1{ar, ans, n, ctx}: bw_tok.go(ar, ans)
-
-def pm1_rule_tok() -> String: pm1_rule_tok.of(pm1_rule())
-
-def pm1_rule_op.of(+r: PmRule1) -> String:
-  match r:
-    case PmRule1{ar, ans, n, ctx}: dag_one(ar, ans)
-
-def pm1_rule_op() -> String: pm1_rule_op.of(pm1_rule())
-
-def pm1_rule_arg.of(+r: PmRule1) -> String:
-  match r:
-    case PmRule1{ar, ans, n, ctx}: pm_arg_read(ar, ans)
-
-def pm1_rule_arg() -> String: pm1_rule_arg.of(pm1_rule())
-
-def pm1_grads_n() -> U32: gs_grads_n.of(pm1_run())
-def pm1_keys() -> String: gs_keys.of(pm1_run())
-def pm1_set_n() -> U32: gs_set_n.of(pm1_run())
-def pm1_zero_n() -> U32: gs_zero_n.of(pm1_run())
-def pm1_set_sig() -> String: gs_set_sig.of(pm1_run())
-def pm1_bw_nodes() -> U32: bw_nodes.of(pm1_run())
-def pm1_bw_sig() -> String: bw_sig.of(pm1_run())
-def pm1_bw_distinct() -> U32: bw_distinct.of(pm1_run())
-
-# THE TABLE IS IN `.agents/slop/tables/mixin-gradient-3456.md` -- ---- the gate ----------------------------------------------------------------

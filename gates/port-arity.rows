@@ -1,0 +1,10 @@
+# port-arity-gate.py's declared divergences: record<TAB>port fields<TAB>upstream fields<TAB>reason
+#
+# A ROW IS A CLAIM THAT MOVES. The gate fails on a mismatch with no row (a NEW divergence) and on
+# a row whose two numbers no longer describe the tree (STALE). Every record here was MEASURED
+# against the vendored `tinygrad/` on 2026-12-06, and each carries the reason it is not a defect
+# of the same class as `KernelInfo`'s missing `kernel` -- that one had a field upstream had and the
+# port had simply not followed, and it is now FIXED, so a row for it here would read STALE.
+CallInfo	4	5	grad_fxn and aux are DROPPED (ops.bend's CallInfo block: grad_fxn cannot be pickled into a Data, aux is Any) and dtype is ADDED, because a CALL's dtype is a real field in this port -- 4 is not 5 minus nothing, it is a substitution
+IndexerConfig	5	7	model.bend has not ported rope_dim / rope_interleave; the record has no constructor call anywhere in the port, so nothing can read the absent fields
+SSMConfig	8	9	gate_lower_bound: float|None is not storable as Maybe<&1, F32> (model.bend's MEASURED language fact), so it travels as has_bound + bound (one field becomes two) and full_rank_gate / silu_gate are not ported

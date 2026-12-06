@@ -485,9 +485,26 @@ def bits_of(+c: O.Const) -> U32:
 
 def elem_of(+b: U32, d: S.Dt) -> Elem: Sc{b, d}
 
-def got(c: Maybe<&1, O.Const>, d: S.Dt) -> Elem:
+# THE WIDTH OF THE LANE, which is `truncate[u8]` and not decoration. `exec_alu`
+# ends with `truncate.get(dtype)(result)` (ops.py:1435) and `truncate` for the
+# narrow unsigned ints is `ctypes.c_uintN`, so `uint8(200 + 100)` is 44 while a
+# 32-bit add answers 300. A u8 value STORED into a u8 buffer hides the difference
+# (the store keeps the low byte, and 256 divides 2^32), so the mask has to live in
+# the VALUE and not in the store: measured on `f32.u8add` in
+# `gates/ops_python_exec-fixtures.rows`, whose sum is CAST to i32 and stored there.
+#
+# It is the identity for the 32-bit lanes and for every float, so the four v1
+# lanes are untouched: `1 << 32` saturates to 0 in `U32.shln`, which is why the
+# `bits < 32` test is not a guard against a wrong mask but against a zero one.
+def dt_mask(+d: S.Dt) -> U32:
+  Bool.pick(U32, Bool.and(S.Dt.is_unsigned(d), U32.is_lt(S.Dt.bits(d), 32)),
+    U32.sub(U32.shln(1, U32.to_nat(S.Dt.bits(d))), 1), 4294967295)
+
+def dt_masked(+b: U32, +d: S.Dt) -> U32: U32.and(b, dt_mask(d))
+
+def got(c: Maybe<&1, O.Const>, +d: S.Dt) -> Elem:
   match c:
-    case Some{v}: elem_of(bits_of(v), d)
+    case Some{v}: elem_of(dt_masked(bits_of(v), d), d)
     case None{}: elem_of(0, d)
 
 # `python_alu` (ops.py:1417-1424) is a PYTHON-NUMBER table, so the ops whose
@@ -1389,9 +1406,25 @@ def Uop.of.op2(+u: Uop, m: Maybe<&1, O.Op>) -> Uop:
 
 def Uop.of.op(+u: Uop, h: String) -> Uop: Uop.of.op2(u, op_of(h))
 
+# THE LANES THIS FILE EXECUTES, and it is a REFUSAL and not a list of what the wire may name.
+# `to_dtype` parses every dtype tinygrad has, so `i64` and `u64` now ARRIVE here (the encoder
+# names them) and the Elem is one U32: executing one truncates `(int64 1) << 40` to 0 where
+# CPython answers 2**40, which is the silent wrong answer a widened wire buys unless this test
+# exists. A dtype that does not fit a word, or that this file has no arithmetic for, is kind 14
+# -- the same refusal as a name `to_dtype` does not know, and `Prog.launch.run.at` says so.
+# `bits == 32` is f32/i32/u32 and nothing else; `u8` is its own arm because its word is a byte;
+# `void`, `weakint` and `weakfloat` are CONST carriers and never a value in a buffer.
+def dt_executable(+d: S.Dt) -> Bool:
+  match d:
+    case S.Dt{pri, bits, cls, nm}:
+      Bool.or(Bool.or(String.eq(nm, "void"), Bool.or(String.eq(nm, "weakint"),
+        String.eq(nm, "weakfloat"))),
+        Bool.or(Bool.or(S.Cls.is_bool(cls), U32.is_eq(bits, 32)),
+          Bool.and(S.Cls.is_unsigned(cls), U32.is_eq(bits, 8))))
+
 def Uop.of.dt2(+u: Uop, m: Maybe<&1, S.Dt>) -> Uop:
   match m:
-    case Some{dt}: Uop.dt1(u, dt)
+    case Some{+dt}: Bool.pick(Uop, dt_executable(dt), Uop.dt1(u, dt), Uop.ak(u, 14, 0, 0))
     case None{}: Uop.ak(u, 14, 0, 0)
 
 def Uop.of.dt(+u: Uop, h: String) -> Uop: Uop.of.dt2(u, D.to_dtype(h))
@@ -2154,8 +2187,8 @@ def f32_int_bits(+x: F32) -> U32:
 def Prog.cast.dt(+dst: S.Dt, src: S.Dt, +e: Elem) -> Elem:
   Bool.pick(Elem, S.Dt.is_bool(dst), elem_of(Bool.to_u32(Elem.is_true(e)), dst),
     Bool.pick(Elem, S.Dt.is_float(dst), elem_of(F32.bits(f_of(e)), dst),
-      Bool.pick(Elem, S.Dt.is_float(src), elem_of(f32_int_bits(f_of(e)), dst),
-        elem_of(Elem.bits(e), dst))))
+      Bool.pick(Elem, S.Dt.is_float(src), elem_of(dt_masked(f32_int_bits(f_of(e)), dst), dst),
+        elem_of(dt_masked(Elem.bits(e), dst), dst))))
 
 # :136-142 LOAD. `k:vec:n` is the flat run of n lanes (A2), and lane j reads the
 # pointer of src[0] at `+ j*_step`. A THREE-src LOAD is ops_python.py:24's gated
@@ -2280,8 +2313,28 @@ def Prog.ld.three(+u: Uop) -> Bool: U32.is_eq(Uop.nsrc(u), 3)
 def Prog.ld.open(a: Array<Elem>, +u: Uop) -> Array<Elem> & Bool:
   Val.istrue(Val.at(a, Uop.nth(Uop.sslot(u), 2n)))
 
-def Prog.ld.msat(+ms: List<&2, List<&2, U32>>, +f: Buf, +i: U32, dt: S.Dt, inb: Bool) -> U32:
-  Prog.word.ok(Mem.ld(ms, U32.add(Buf.base(f), U32.mul(i, Buf.w(f))), Buf.w(f)), inb, dt)
+# THE WIDTH OF ONE LANE'S MEMORY ACCESS, in bytes, and it is the SECOND ARM of
+# `_load`/`_store` (ops_python.py:20,32). When the buffer's storage word is
+# NARROWER than the value, CPython does not read or write one element: it splits
+# `dtype.itemsize // w` words, least significant first, and `w` is not the access
+# width then. Using `w` is how a bool buffer holding an i32 value loses three of the
+# four bytes -- MEASURED on the STORE side, `alu.AND.b` in
+# `gates/ops_python_exec-fixtures.rows`: CPython's output buffer is `00000000` and
+# the port's was `00000100`. THE LOAD SIDE IS NOT REACHED BY ANY FIXTURE -- reverting
+# this to `Buf.w(f)` leaves `gates/ops_python_exec-gate.py` green, measured -- and it
+# is ported because line 20 spells it, not because a row exercises it.
+#
+# `w * max(1, itemsize / w)` and not `itemsize`: CPython's count is a FLOOR
+# division of itemsize by the word, so a dtype whose size is not a multiple of the
+# word spans the words it has rather than a fraction of one. Only w=1 is reachable
+# from the lanes this file ports (u8's buffer word is a byte, everything else is
+# four), and an 8-byte lane would need a 64-bit `Mem.ld` this file does not have --
+# which is why i64/u64 stay refused at the wire rather than assembled here.
+def lane_bytes(dt: S.Dt, +w: U32) -> U32:
+  U32.mul(w, U32.max(1, U32.div(S.Dt.itemsize(dt), w)))
+
+def Prog.ld.msat(+ms: List<&2, List<&2, U32>>, +f: Buf, +i: U32, +dt: S.Dt, inb: Bool) -> U32:
+  Prog.word.ok(Mem.ld(ms, U32.add(Buf.base(f), U32.mul(i, Buf.w(f))), lane_bytes(dt, Buf.w(f))), inb, dt)
 
 def Prog.ld.ms(+ms: List<&2, List<&2, U32>>, +f: Buf, +i: U32, dt: S.Dt) -> U32:
   Prog.ld.msat(ms, f, i, dt, U32.is_lt(i, Buf.e(f)))
@@ -2483,8 +2536,33 @@ def Prog.step.ms.f(+st: St, +gd: Gd, +ms: List<&2, List<&2, U32>>,
   +oob: Bool) -> Prog:
   Prog.step.ms.f.go(un, st, gd, ms, mk, pc, bad, dead, oob)
 
+# THE WIDE ARM WRITES THE VALUE'S OWN BITS, and that is CPython's rule rather than
+# a shortcut: `_store` converts to the BUFFER's type only when the buffer's word is
+# at least as wide (`w >= dtype.itemsize`, ops_python.py:30) and otherwise splits
+# the RAW value across the words (`v >> 8*w*k`). Converting first would store
+# `bool(5)` as one byte where CPython stores the 5 as four.
+#
+# AND EACH SPLIT BYTE GOES THROUGH THE BUFFER'S ELEMENT TYPE, because that is what
+# `m[i+k] = byte` does: `m` is `memoryview.cast(storage_fmt_for_dtype(u.dtype))`, so
+# a BOOL buffer converts every byte with `bool()`. MEASURED on `alu.OR.b` in
+# `gates/ops_python_exec-fixtures.rows`: CPython stores the i32 value 2 into four
+# bools as `01000000` and a raw split is `02000000`. `Prog.word.dt` IS that per-type
+# conversion -- the same one the narrow arm's `from_storage_scalar` uses.
+# `itemsize` is at most 4 for every lane this file ports: i64/u64 are refused at the
+# wire rather than split with a 32-bit carrier.
+def wide_bits.go(f: Nat, +dt: S.Dt, +v: U32, +sh: Nat, acc: U32) -> U32:
+  match f:
+    case 0n: acc
+    case 1n+k:
+      wide_bits.go(k, dt, v, Nat.add(sh, 8n),
+        U32.or(acc, U32.shln(Prog.word.dt(dt, U32.and(U32.shrn(v, sh), 255)), sh)))
+
+def wide_bits(+n: Nat, +dt: S.Dt, +v: U32) -> U32: wide_bits.go(n, dt, v, 0n, 0)
+
 def Prog.store.bits(+s: Sb, +e: Elem) -> U32:
-  Elem.bits(Prog.cast.dt(Sb.dt(s), Elem.dt(e), e))
+  Bool.pick(U32, U32.is_lt(Sb.w(s), S.Dt.itemsize(Elem.dt(e))),
+    wide_bits(U32.to_nat(S.Dt.itemsize(Elem.dt(e))), Sb.dt(s), Elem.bits(e)),
+    Elem.bits(Prog.cast.dt(Sb.dt(s), Elem.dt(e), e)))
 
 # THE ACCUMULATED BYTE LIST, not `Prog.ms(p)`. Every lane must see the previous
 # lanes' writes: reading the arena afresh per lane makes each write a copy of the
@@ -2492,7 +2570,7 @@ def Prog.store.bits(+s: Sb, +e: Elem) -> U32:
 # per pass with the last lane's value (MEASURED: `elementwise_add` wrote 6, 10,
 # 14, 18 at indices 3, 7, 11, 15 where it wanted 3..18).
 def Prog.store.lane.at(+ms: List<&2, List<&2, U32>>, +s: Sb, +j: U32, +e: Elem) -> List<&2, List<&2, U32>>:
-  Mem.st(ms, Sb.at(s, j), Sb.w(s), Prog.store.bits(s, e))
+  Mem.st(ms, Sb.at(s, j), lane_bytes(Elem.dt(e), Sb.w(s)), Prog.store.bits(s, e))
 
 def Prog.store.open(+s: Sb, +j: U32) -> Bool:
   Bool.and(Sb.open(s), U32.is_lt(Sb.i(s, j), Sb.e(s)))

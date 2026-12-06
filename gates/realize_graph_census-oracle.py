@@ -128,12 +128,12 @@ def _buf_dev(slot, nm, dev):
 # wants `None` too. THE PORT MIRRORS THIS: `realize.bend:1562` `var_arg` and `:1568`
 # `bnd_arg` both spell `None{}` in the size slot.
 def _var(slot, nm):
-    return ParamArg(slot, dtypes.int32, vmin_vmax=(0, 4), multiple_of=1, name=nm,
+    return ParamArg(slot, dtypes.int32, vmin_vmax=(0, 4), name=nm,
                     addrspace=AddrSpace.ALU)
 
 
 def _bnd(slot, nm):
-    return ParamArg(slot, dtypes.int32, vmin_vmax=(0, 4), multiple_of=1, name=nm,
+    return ParamArg(slot, dtypes.int32, vmin_vmax=(0, 4), name=nm,
                     addrspace=AddrSpace.ALU, val=4)
 
 

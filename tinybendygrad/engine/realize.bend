@@ -1414,11 +1414,12 @@ def rz_kernel_beam(a: O.Arg) -> U32:
     case O.AKernel{+ki}: O.KernelInfo.beam(ki)
     case _: 0
 
-# `replace(sink.arg, beam=ctx)` -- a `KernelInfo` is six fields and only one moves.
+# `replace(sink.arg, beam=ctx)` -- a `KernelInfo` is seven fields and only one moves,
+# which is why the other six are copied back in upstream's order.
 def rz_beam_arg.of(+ki: O.KernelInfo, ctx: U32) -> O.Arg:
   O.AKernel{O.KernelInfo{O.KernelInfo.name(ki), O.KernelInfo.applied_opts(ki),
                           O.KernelInfo.opts_to_apply(ki), O.KernelInfo.estimates(ki), ctx,
-                          O.KernelInfo.optimized(ki)}}
+                          O.KernelInfo.optimized(ki), O.KernelInfo.kernel(ki)}}
 
 # `sink.replace(arg=replace(sink.arg, beam=ctx))`, then
 # `call.replace(src=(that, *call.src[1:]))` -- realize.py:219.
@@ -1680,7 +1681,7 @@ def call_info(nm: String) -> O.CallInfo:
   O.CallInfo{Some{nm}, False{}, False{}, S.void()}
 
 def kernel_info(nm: String, beam: U32) -> O.KernelInfo:
-  O.KernelInfo{nm, Nil{}, None{}, None{}, beam, False{}}
+  O.KernelInfo{nm, Nil{}, None{}, None{}, beam, False{}, True{}}
 
 # the lifetime is `&2` and that is not cosmetic. a `ParamArg` field is
 # `Maybe<&2, String>`, so a `Maybe<String>` parameter that is STORED into one must
@@ -2002,7 +2003,7 @@ def row_s(nm: String, v: String) -> IO(Unit):
 
 # --- the COUNTS, which are the rows a MISSING rule or a MISSING fixture shows.
 def t_arena_n(+l: Land) -> U32:
-  U32.from_nat(O.Arena.n(Land.ar(l)))
+  O.Arena.n(Land.ar(l))
 
 def tlen(ts: O.PMEntrys) -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(ts)))

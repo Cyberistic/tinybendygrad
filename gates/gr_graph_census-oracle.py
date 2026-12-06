@@ -4,16 +4,16 @@
 
     .venv/bin/python gates/gr_graph_census-oracle.py
 
-THE SAME 18 ROWS `gates/gr_graph_census.bend` PRINTS, FROM CPYTHON. The bend lane prints the
-port's deep toposort sequence for each gradient a rule answers; this lane prints CPython's for
+THE SAME 19 ROWS `gates/gr_graph_census.bend` PRINTS, FROM CPYTHON: the `claims` count plus the
+deep toposort sequence for each gradient a rule answers. This lane prints CPython's for
 `pm_gradient.rewrite(node, ctx=...)` -- the REAL matcher, not a lambda called by hand -- so a
 divergence is a SHAPE divergence and not a prose claim.
 
 THE FIXTURE IS THE BEND LANE'S, NODE FOR NODE. `ctx` is `CONST 1.0`, the POW base `b` is
-`CONST 3.0` and the exponent `e` is `CONST 4.0` -- DISTINCT, so an operand swap moves a row.
-`gradient.bend`'s own `fix()` uses `CONST 1.0` for EVERY operand, which makes `e` and the `1`
-the POW rule subtracts the SAME node and hides a swap; this lane does not. `UOp.const` hash-conses
-here, so both lanes see the same interned nodes.
+`CONST 3.0` and the exponent `e` is `CONST 4.0` -- DISTINCT, so an operand swap moves a row;
+a fixture that used `CONST 1.0` for every operand would make `e` and the `1` the POW rule
+subtracts the SAME node and hide a swap. `UOp.const` hash-conses here, so both lanes see the
+same interned nodes.
 
 THE PRINTER IS THE DEEP TOPOSORT, NOT `Rng.sig`. `Rng.sig` prints only the root, its direct srcs
 and the COUNT, and the COUNT is BLIND here: `gr_10`'s slot 0 prints the SAME
@@ -64,6 +64,7 @@ t_store = UOp(Ops.STORE, src=(c3, c4))
 bA = UOp.new_buffer("PYTHON", 4, dtypes.float32)
 t_after = UOp(Ops.AFTER, src=(bA, UOp(Ops.STORE, src=(bA, c3))))
 
+print(f"claims={sum(len(v) for v in pm_gradient.pdict.values())}")
 one("gr_0", t_cast, c1)
 one("gr_0_r", t_cast_r, c1)
 one("gr_1", t_recip, c1)
