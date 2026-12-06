@@ -308,6 +308,9 @@ def tracked(names):
     `.rows` tables read `tracked` under both. THE VERDICT IS PRESERVED AND THE AUTHORITY IS BETTER.
     **THIS IS NOT AN ADMISSION AND NOT A RE-PIN:** no baseline row moved, no finding was deleted,
     and this file simply stopped reading the thing whose reading the census was about."""
+    # TODO: same population-through-`git` defect as `checks/repro-paths.py:79` -- a jj workspace has
+    # no `.git`, so this answers 0 tables and the gate measures nothing. READ HERE, NOT RUN: the
+    # call below is the whole population. It must REFUSE or DEAD when `git` cannot answer.
     r = subprocess.run(["git", "ls-tree", "-r", "--name-only", "HEAD", "--", "gates/"],
                        capture_output=True, text=True, cwd=ROOT)
     if r.returncode != 0:

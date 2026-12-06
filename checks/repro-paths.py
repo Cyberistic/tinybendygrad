@@ -76,6 +76,10 @@ def committed_reports() -> list[str]:
     that commits the prescribed way ran a different population than one that did not -- the same defect
     and the same shape as `checks/index-arm-gate.py`'s false `PASS`.  HEAD is not a shell variable, so
     nothing has to be scrubbed now."""
+    # TODO: this population is read through `git`, and a jj workspace has no `.git`, so the census
+    # answers `0 committed reports name 0 distinct paths ... CLEAN` and exits 0 having measured
+    # nothing. MEASURED 2026-12-05 in a jj workspace. `AGENTS.md` prescribes jj workspaces and names
+    # a zero over zero comparisons as worse than no gate: this must REFUSE or DEAD there.
     r = subprocess.run(["git", "ls-tree", "-r", "--name-only", "HEAD"],
                        cwd=ROOT, capture_output=True, text=True)
     return sorted(p for p in r.stdout.split() if p.endswith(REPORTS))

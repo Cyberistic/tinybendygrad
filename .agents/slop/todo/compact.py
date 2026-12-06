@@ -16,6 +16,14 @@ import sys
 from datetime import date
 from pathlib import Path
 
+# TODO: the board this file wrote is no longer this file's input, and re-running it on the board
+# DESTROYS the board. MEASURED 2026-12-05: `.agents/TODO.md` carries no task line, so `blocks()`
+# starts at the first block head inside "Open categories, in full", reads 53 categories and would
+# `--write` a 1,012-line board with no Open or Closed table at all. Five rows (`wgsl-cmp`,
+# `wgsl-bridge`, `recovery`, `wgsl-perf`, `shader-pad-lane`) and the `upstream-suite` bar were edited
+# into the board by hand after the 2026-11-25 archive, so the archive is not the board's source
+# either. Either re-archive from the board, or teach `blocks()` to read one.
+
 ROOT = Path(__file__).resolve().parents[3]
 TODO = ROOT / ".agents/TODO.md"
 ARCHIVE = ROOT / f".agents/slop/todo-archive-{date.today():%Y%m%d}.md"

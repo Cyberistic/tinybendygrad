@@ -16,6 +16,12 @@ Baseline measured 2026-11-25 (re-run the commands to move it):
 | certificate | `claim=NOT-ESTABLISHED` | `.venv/bin/python gates/corpuswitness-gate.py` |
 | reachable gates | 20 of 321, all off one workflow | `gates/reachability-gate.py` |
 
+> **TODO** the three corpus rows above are older than the artifacts their own commands read, and
+> older than HEAD. MEASURED 2026-12-05: `runs/graphcmp/D/` is mtime 2026-11-30 and records
+> `substrate-head=a1f6a99d5` (2026-11-29), which is an ancestor of HEAD, so neither side of the
+> disagreement describes this tree. This file holds no verdicts, so the numbers are NOT edited
+> here; re-run the three commands to move them.
+
 ---
 
 ## Phase 0 — the tree must be certifiable

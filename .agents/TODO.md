@@ -1,6 +1,7 @@
 # TODO
 
-`160` categories: **52 open**, 108 closed.
+`167` categories: **57 open**, 110 closed.
+`measure:` `awk '/^## Open/,/^## Closed/' .agents/TODO.md | grep -c '^| `'` (open) and `awk '/^## Closed/,/^---$/' .agents/TODO.md | grep -c '^| `'` (closed).
 The full history is `.agents/slop/todo-archive-20261125.md` — this file is the board, that file is the evidence.
 
 **No row here is a verdict.** A green claim below is a record of a run on a tree that has
@@ -15,10 +16,6 @@ Closed categories keep one row and no prose. Open ones keep the head of their bl
 | `wgsl-cmp` | `[##...]` | 2/5 | **THE PORT LOSES A NON-ZERO CONSTANT IN A COMPARISON, AND THE CUBE FOUND IT.** THE GRAPH's `CMPLT(0.6875, near)` COMES OUT AS `CMPLT(0.0, near)` IN THE WGSL, SO THE z FACE's TEST WAS `near <= 0` AND THE WHOLE CUBE WAS ONE FLAT DIM FACE (MEASURED, IN `shaders/cube.bend`'s OWN WGSL). FIVE ITEMS: (1) FIND THE RULE IN `tinybendygrad/uop/symbolic.bend` (THE PORT HAS NO SUCH RULE IN UPSTREAM's `symbolic.py`, WHICH HAS ONLY TWO `Ops.CMPLT` HITS); (2) FIX IT SO `CMPLT(c, x)` KEEPS `c`; (3) THE WORKAROUND UNTIL THEN (WRITE THE TEST AS `NOT(0 < (x - c))`); (4) `bool * f32` IS EMITTED AND WGSL HAS NO SUCH OVERLOAD; (5) A STACK OF CONSTANTS AND A ONE-ELEMENT BROADCAST READ DO NOT REACH THE GPU (`UNHANDLED(Ops.STACK)`, `data1_1[]`); **AND THE WGSL LANE EMITS `bool * f32`**, WHICH WGSL HAS NO OVERLOAD FOR -- SO A COMPARISON IN AN ARITHMETIC CONTEXT MUST BE CAST, AND THE CAST MUST NOT FIRE ON A WEAKINT (THE PORT's `S.Dt.is_bool` IS TRUE FOR A WEAKINT, AND `f32(weakint)` TURNS AN INT COMPARISON INTO A FLOAT ONE). |
 | `wgsl-bridge` | `[#...]` | 1/4 | **THE PORT's OWN WGSL LANE HAS NO PATH FROM THE PORT's OWN KERNEL.** THE BRIDGE (`C.KU` -> `W.R`) LIVES IN `.agents/slop/browser/ku2r.bend` -- A SCRATCH FILE -- AND THE DEMO CARRIES A COPY (`shaders/ripple-ku2r.bend`) BECAUSE A DOT-DIRECTORY CANNOT BE IMPORTED (BEND's IMPORT PATHS ARE PLAIN NAMES). FOUR ITEMS: (1) THE BRIDGE IN THE PORT (`tinybendygrad/renderer/`); (2) A BOOL CONST IS `true`/`false` AND NOT `1`/`0` (UPSTREAM's `wgsl.py:71`) -- MEASURED, `(a==0)` DOES NOT COMPILE IN WGSL; (3) THE GATER (`pm_move_gates_from_index`) IS ABSENT, SO A GATED READ IS NOT A GATED LOAD; **AND THE PORT's OWN RENDERER LOSES A NON-ZERO CONSTANT IN A COMPARISON** -- THE CUBE's `max(x, 5.0)` REACHES THE WGSL AS `select(x, 5.0f, (x<0))` (MEASURED, IN THE PORT's OWN `shaders/out/cube.wgsl`), SO THE COMPARISON's CONSTANT IS 0 INSTEAD OF 5.0, THE z PLANE's NEAR CONSTRAINT VANISHES, AND THE CUBE IS DRAWN AS THE SILHOUETTE OF AN INFINITE PRISM (WHICH IS WHY ONLY ITS CORNERS SHOW). UPSTREAM's RULE IS `(m.src[0] < m.src[1]).where(m.src[1], m.src[0])` (`tinygrad/codegen/decomp/op.py:84`) AND THE PORT's `dc_l18.body` LOOKS THE SAME, SO THE LOSS IS UPSTREAM OF IT -- IN THE SYMBOLIC PHASE; AND THE RIPPLE's KERNEL IS **106 OPS WHERE UPSTREAM's IS 65** FOR THE SAME FORMULA (`shaders/upstream-ripple-oracle.py` vs `bin/bend shaders/ripple-wgsl.bend scheduled`): THE DATA MOVEMENT MATCHES (INDEX=8, RANGE=2, WHERE=9, PARAM=4 IN BOTH) AND THE PORT SPENDS **36 EXTRA ARITHMETIC OPS** ON ADDRESS ARITHMETIC AND GATING (AND=11, TRUNCMOD=5, CAST=4, SUB=4, AND+5, MUL+4, CMPLT+4, CMPEQ+2) AGAINST UPSTREAM's 64-OPS KERNEL FOR THE SAME PROGRAM (`shaders/upstream-ripple-oracle.py --reshape`); THE THREE GROUPS AND THEIR FIXES ARE IN `shaders/README.md`'s "WHY THE PORT's KERNEL IS BIGGER"; (4) THE BUFFER ORDER IS THE GRAPH's AND NOBODY CHOSE IT. |
 | `recovery` | `[########.......]` | 11/15 | the plan is `.agents/slop/checklist.md`; Phases 0-2 and 4.1 done 2026-11-25 |
-| `wgsl-perf` | `[##########]` | 10/10 | THE WGSL TURN IS ~25x FASTER (24,862 ms -> ~1,000 ms): THE FOLD WAS |
-84% OF IT AND WAS A KAHN SORT OF AN ARENA WHOSE INDEX ORDER IS ALREADY A TOPOLOGICAL ORDER
-(0 VIOLATIONS IN 1,698,277 EDGES), AND THE TABLE's LOOKUP WAS 35.7% OF THE TURN. THE NEXT
-LEVER IS THE ARENA's O(n) ACCESSORS. |
 | `render-perf` | `[########]` | 6/9 | THE RENDER IS ~25% FASTER OVER THE THREE LANDED CHANGES, AND |
 | `decomp-census` | `[#####]` | 3/5 | 39 rows, 23 exact, 16 declared (11 PROMOTION · 2 WALL · |
 | `upstream-comments` | `[######....]` | 6/10 | **UPSTREAM'S **COMMENTS **PORTED**, **⇒⇒† AND **THE **AUDIT **SAYS |
@@ -31,12 +28,12 @@ LEVER IS THE ARENA's O(n) ACCESSORS. |
 | `lane-liveness` | `[###########]` | 13/15 | census: the 39 wired lanes tabulated |
 | `dup-rows` | `[#########.]` | 8/10 | 10 = census, usb, ops_nv-oracle, ops_nv-port, hcq2, |
 | `false-fails` | `[#########]` | 9/10 | The apostrophe guard LANDED (`checks/cites-census.py:394`, |
-| `repro-anchor` | `[##........]` | 1/3 | THE FIX I LANDED 2026-10-15 WAS READING **ONE FIFTH** OF ITS OWN |
+| `repro-anchor` | `[##........]` | 1/3 | THE FIX I LANDED 2026-10-15 WAS READING **ONE FIFTH** OF ITS OWN **THE HEADLINE IS FIXED AND COMMITTED: `checks/rn-gate.py:143` NAMES `checks/render-gate-oracle.py`, WHICH IS ON DISK, AND `checks/repro-paths.py:64` CARRIES THE ANCHOR `(?<![\w/.])` WITH `classify()` AT `:116`. THE BAR READS 1/3, SO THE ROW IS NOT CLOSED.** |
 | `ledgerdrift` | `[#####.....]` | 1/3 | DISPATCHED UNIT 2026-10-15. `.agents/TOOLS.md` names **367** paths |
 | `shapecensus` | `[####......]` | 1/3 | DISPATCHED UNIT 2026-10-15. **226 instruments / 244 rows**, |
 | `UNPUSHED-DELETES` | `[#####.....]` | 1/3 | **LOUDER THAN THE PUSH BLOCKER, AND FOUND BY THE `unpushed` UNIT.** |
 | `stale-ref` | `[####......]` | 1/3 | MEASURED over the tracked tree: **103 sites read a remote-tracking ref; |
-| `corpus-MIXTURE` | `[#####.....]` | 1/2 | **THE 31/2/34 READING IS NOT A MEASUREMENT OF ONE TREE, AND EVERY NUMBER I |
+| `corpus-MIXTURE` | `[#####.....]` | 1/2 | **THE 31/2/34 READING IS NOT A MEASUREMENT OF ONE TREE, AND EVERY NUMBER I **THE MIXTURE IS NOW REFUSED BY THE GATE ITSELF (`checks/differ.py:2057` `substrate_bad()`, `:2071`). THE ROW'S SECOND ITEM IS NOT NAMED IN ITS OWN BLOCK, SO IT IS NOT CLOSED.** |
 | `digest-residue` | `[##########]` | 2/3 | **AFTER MY `f62666ad6`, THE DIGEST PINS 387 INPUTS AND COVERS |
 | `comment-cut` | `[#######.]` | 7/8 | **THE **PORT's **COMMENT **MASS **IS **CUT **BY **THE |
 | `nn-laws` | `[##........]` | 1/3 | **LAWS ARE THE RIGHT MECHANISM FOR PART OF THIS, BUT THE SPEC IR CANNOT |
@@ -45,12 +42,12 @@ LEVER IS THE ARENA's O(n) ACCESSORS. |
 | `nn-path` | `[####......]` | 2/4 | **TWO REAL DEFECTS ON THE CONV2D PATH, LANDED, AND BOTH UNITS REFUTED A PRIOR |
 | `freshness-reach` | `[###.....]` | 1/3 | **A GOVERNING DOCUMENT'S CLAIM WAS HALF FALSE WHILE IT LIVED, AND THE |
 | `commit-recipe-race` | `[##]` | 2/3 | **THE PRESCRIBED COMMIT RECIPE SWEEPS 40 OF 40 TRIALS UNDER A RACE, AND THE HAZARD |
-| `substrate-break` | `[###]` | 2/4 | **THE COMMITTED TREE DID NOT COMPILE, AND THE TREE'S OWN GATES SAID SO BY REFUSING |
-| `ops-rule1-family` | `[##]` | 2/3 | **FOUR `match`-ON-A-CALL SITES IN ANOTHER UNIT'S IN-FLIGHT `uop/ops.bend` POISONED THE |
+| `substrate-break` | `[###]` | 2/4 | **THE COMMITTED TREE DID NOT COMPILE, AND THE TREE'S OWN GATES SAID SO BY REFUSING **BOTH NAMED BREAKS ARE FIXED AND COMMITTED: `uop/weak.bend:262-263` CARRIES THE `unbase`/`sbase` LINES, `tinybendygrad/extra/datasets/` IS 11 TRACKED FILES, AND `bin/bend tinybendygrad/mixin/op.bend --check-only` AND THE SAME FOR `nn/pool.bend` BOTH READ `ALL PROOFS CHECK` (2026-12-05, WITHIN-LIMITS). THE BAR READS 2/4, SO THE ROW IS NOT CLOSED.** |
+| `ops-rule1-family` | `[##]` | 2/3 | **FOUR `match`-ON-A-CALL SITES IN ANOTHER UNIT'S IN-FLIGHT `uop/ops.bend` POISONED THE **THE FOUR SITES ARE REPAIRED AND COMMITTED (`uop/ops.bend:4981`, `:5073`, `:5081` ARE `.of` DEFS AND NO `match Char.is_digit` REMAINS) AND `launch_dims` READS `DONE(p3)` AT `uop/ops.bend:3574`; `mixin/op.bend --check-only` READS `ALL PROOFS CHECK`. THE BAR READS 2/3, SO THE ROW IS NOT CLOSED.** |
 | `argmax-ported` | `[####]` | 3/4 | **THE RECIPE IS PORTED AND VERIFIED; THE GRAPH IS REFUSED WITH THE MEASUREMENT.** |
 | `item-ported` | `[###]` | 3/4 | **`Tensor.item` IS PORTED TO THE EDGE THE PORT CAN REACH, AND THE WALL IS NAMED.** |
 | `brief-citation-error` | `[##]` | 2/3 | **I ASSERTED A MEASUREMENT I HAD NOT MADE, IN A WORKER'S BRIEF, AND IT PROPAGATED. THIS |
-| `mo-at-forward` | `[####]` | 3/4 | **`mo_at` COUNTED THE INDEX FROM THE END, SO EVERY RANK>=2 KEEPDIM REDUCE AND EVERY |
+| `mo-at-forward` | `[####]` | 3/4 | **`mo_at` COUNTED THE INDEX FROM THE END, SO EVERY RANK>=2 KEEPDIM REDUCE AND EVERY **`mo_at` IS FIXED IN THE COMMITTED TREE (`tinybendygrad/mixin/op.bend:228` ANSWERS `n - len(ds)`); `mo_squeeze` HAS A ROW ON BOTH SIDES (`op.bend:1493`, `gates/mixin-op-oracle.py:191`) AND `mo_reduced` IS REACHED BY THE `val_mean0*` ROWS (`op.bend:1546-1559`). THE PLANT WAS NOT RE-RUN, SO THE ROW IS NOT CLOSED.** |
 | `verdict-hunt` | `[##]` | 2/3 | **NO BOUNTY WIN, AND A REAL UPSTREAM BUG IN THE #1182 FAMILY -- IN THE OPPOSITE |
 | `safe-ts-trust-gap` | `[##]` | 2/3 | **THE LEAN SIDE IS CLOSED, SO THE TRUST GAP IS THE 1,573 LINES IN FRONT OF IT.** |
 | `mnist-e2e` | `[###]` | 3/4 | **AN END-TO-END MNIST RUNS ON THE BEND DEVICE AND AGREES WITH CPython -- AND IT COSTS |
@@ -58,17 +55,18 @@ LEVER IS THE ARENA's O(n) ACCESSORS. |
 | `exec-wa` | `[##]` | 2/5 | **W-A -- THE AFFINE EXPRESSION: **ONE MISSING RULE**, NOT A MISSING MODULE.** |
 | `cite-class` | `[#########]` | 4/5 | **FOURTEEN UPSTREAM CITATIONS IN `uop/ops.bend` WERE WRONG BY TWO |
 | `cite-slice` | `[######...]` | 3/5 | **THE 603 ARE THE CLASS, AND THE SLICE THAT IS NOT `runtime/**` |
-| `upstream-suite` | `[###.........]` | 3/3 | **THE UPSTREAM SUITE IS BEING PORTED ONE FILE AT A TIME, |
-| ``load-census` | `[####.....]` | 4/7 | ` — the ledger, the guard, the retrospective, and the starvation |
+| `upstream-suite` | `[###.........]` | 3/3 | **THE UPSTREAM SUITE IS BEING PORTED ONE FILE AT A TIME, **BAR 3/3 AND THE ROW STAYS OPEN: ITS OWN BLOCK NAMES `nest_by_factor` (`divandmod.py:51-65`) AS NOT DONE AND A REAL GAP AGAINST UPSTREAM'S OWN TEST.** |
+| `load-census` | `[####.....]` | 4/7 | the ledger, the guard, the retrospective and the starvation sweep are DONE; 3 are OPEN and are NOT this unit's files (`loadwatch.py`, `baseline.json`) |
 | `claimaudit` | `[####......]` | 1/3 | AN ADVERSARIAL RE-AUDIT OF THE ORCHESTRATOR'S OWN COMMITS, and it found |
 | `onespelling` | `[##........]` | 1/3 | THE CLASS AS AN INSTRUMENT, WITH A CONTROL THAT EARNED ITS KEEP. |
 | `onespelling-precision` | `[##........]` | 2/3 | **A CENSUS OF 254 FINDINGS NOBODY HAD READ IS NOT A MEASUREMENT, |
-| ``target-census` | `[###......]` | 3/6 | ` · `target-plant  [#########] 9/9` · `target-roundtrip  [##.......] 2/7` |
+| `target-census` | `[###......]` | 3/6 | `gates/target-census-gate.py` ANSWERS `VERDICT PASS -- 0 of 4 claims failed` (2026-12-05): `type Target` IS DECLARED ONCE, AT `tinybendygrad/helpers.bend:2720`, AND `uop/ops.bend:613` READS `H.Target`. THE BAR'S 6 IS NOT RECONSTRUCTIBLE FROM THE BLOCK, SO THE ROW IS NOT CLOSED. |
+| `target-roundtrip` | `[##.......]` | 2/7 | THE ROUND TRIP NOW TYPES: `bin/bend gates/target-roundtrip.bend --check-only` READS `ALL PROOFS CHECK` (2026-12-05, WITHIN-LIMITS). THE BAR'S OTHER FIVE ITEMS ARE NOT NAMED IN THE BLOCK. |
 | `paramarg-spec` | `[##]` | 2/3 | **THE PORT's `ParamArg` IS MISSING **UPSTREAM's **13th **FIELD** (`spec`). |
 | `fold-graph-arity` | `[##]` | 2/3 | **`gates/fold_graph_census.bend` **IS **BROKEN **AND **THE **FIX **CHANGES |
 | `wk-eval-oracle` | `[##]` | 2/3 | **`gates/wk-eval-oracle.py` **IS **THE **CPYTHON **HALF **OF **THE **SAME |
 | `untracked-oracle-fragments` | `[##]` | 2/3 | **`oracles/probe-su.bend` **AND **`oracles/probe-targetparse.bend` |
-| `e2e-fixture-render-kernel` | `[##]` | 2/3 | **`checks/.e2e-fixture/{f64/emit-f64,portexec/emit-mm}.bend` |
+| `e2e-fixture-render-kernel` | `[##]` | 2/3 | **`checks/.e2e-fixture/{f64/emit-f64,portexec/emit-mm}.bend` **THE TWO FIXTURES IT NAMES NOW COMPILE: `bin/bend checks/.e2e-fixture/f64/emit-f64.bend --check-only` AND THE SAME FOR `portexec/emit-mm.bend` BOTH READ `ALL PROOFS CHECK` (2026-12-05, WITHIN-LIMITS). `checks/e2e.py` STAGE 3 NOT RE-RUN.** |
 | `spec-pattern-vs-body` | `[##]` | 2/3 | **A **RULE **WHOSE **MATCH **TEST **IS **IN **THE **BODY **INSTEAD **OF |
 | `ledger-pop` | `[#######.]` | 7/8 | **THE **FIVE **UNOWNED **ROWS **THE **GATE **REPORTED **WERE |
 
@@ -186,88 +184,12 @@ LEVER IS THE ARENA's O(n) ACCESSORS. |
 | `pin-cite-false-positives` | 5/5 | **THE **GATE **REPORTED **516 **CITATIONS **THAT **HOLD |
 | `absence-class` | 5/5 | **THE **CENSUS **HAD **NO **CLASS **FOR **A **CITATION **WHOSE |
 | `decode-numbers-js` | 3/3 | **THE DECODE'S 2,814 NUMBERS ARE PARSED IN JS NOW, AND THE WALL CLOCK |
+| `wgsl-perf` | 10/10 | THE WGSL TURN IS ~25x FASTER (24,862 ms -> ~1,000 ms): THE FOLD WAS 84% OF IT AND WAS A KAHN… |
+| `target-plant` | 9/9 | `gates/target-census-gate.py --plant` -- SIX ARMS, EACH CAUGHT. A SECOND RECORD; A DIFFERENT FIELD ORDER (THE SILENT ONE); A DROPPED FIELD; A RENAMED FIELD; A BARE `Target` IN `ProgramInfo.target`; AND THE RECORD DECLARED ONCE IN THE WRONG FILE. |
 
 ---
 
 ## Open categories, in full
-
-### wgsl-perf  `[##########]` 10/10
-
-wgsl-perf     [##########] 10/10      THE WGSL TURN IS ~25x FASTER: 24,862 ms -> ~1,000 ms, AND
-                                         THE WGSL IS BYTE-IDENTICAL (3,773 bytes, sha256
-                                         366d44bb...eea30) AT EVERY STEP.
-                                         THE **SEVEN **CHANGES, **AND **EVERY **ONE **IS **MEASURED**:
-                                         **THE **FOLD **WAS **A **KAHN **SORT, **AND **THE **ARENA's
-                                         **INDEX **ORDER **IS **ALREADY **A **TOPOLOGICAL **ORDER**
-                                         (`.agents/slop/wgslperf/topo-check.py`: **0 **VIOLATIONS **IN
-                                         **1,698,277 **EDGES **OVER **1,815 **FOLDS**), **⇒⇒† AND **SO
-                                         **THE **FOLD **IS **ONE **FORWARD **PASS** -- **⇒⇒† AND **THE
-                                         **SORT **COST **495,015,580 **CONSUMER **VISITS**, **5,333,512
-                                         **ARENA **WALKS **AND **866,746 **TABLE **COPIES **A **TURN**.
-                                         THE **TABLE **IS **PREPENDED, **NOT **APPENDED** (**A **CONS **IS
-                                         **O(1)** **AND **`List.append` **IS **O(n)**), **⇒⇒† AND **AND **THE
-                                         **TABLE **IS **A **SPINE **OF **CHUNKS**, **⇒⇒† AND **AND **A
-                                         **LOOKUP **IS **~31 **CELLS **AND **NOT **~383**
-                                         (`.agents/slop/wgslperf/prof-read.py`: **THE **FLAT **LOOKUP **WAS
-                                         **35.7% **OF **THE **TURN**). **AND **THE **RANGE **TABLE's **PUT
-                                         **WAS **12.8%** (⇒⇒† AND **THE **PROFILE's **CALL **TREE **NAMES
-                                         **THE **CALLER**) **⇒⇒† AND **AND **IT **IS **A **CONS **NOW**.
-                                         **AND **THE **OP **INTERNING's **COMPARISON **IS **HALVED**:
-                                         **THE **WANTED **NODE's **OP **VALUE **IS **HOISTED **OUT **OF
-                                         **THE **SCAN** (⇒⇒† AND **`Ops.value` **IS **A **SIXTY-ARM
-                                         **MATCH**, **⇒⇒† AND **41,973,508 **CALLS **AND **1,684,550,390
-                                         **TAG **COMPARISONS **A **TURN**), **⇒⇒† AND **AND **THE **SRCS,
-                                         **THE **ARG **AND **THE **TAG **ARE **COMPARED **ONLY **WHEN
-                                         **THE **OP **MATCHES** (⇒⇒† AND **`Bool.and` **EVALUATES **BOTH
-                                         **OF **ITS **ARGUMENTS**): **21,325,576 **CALLS **AND
-                                         **801,275,119 **TAG **COMPARISONS**, **⇒⇒† AND **AND **`eq_arg`
-                                         **20,735,255 -> 1,136,865**. **AND **THE **RANGE **TABLE **IS
-                                         **A **SPINE **OF **CHUNKS** (⇒⇒† AND **THE **SAME **SHAPE **AS
-                                         **THE **FOLD's **OWN **TABLE**). **AND **THE **ARENA's **NODES
-                                         **ARE **CHUNKED** (⇒⇒† AND **`O.Arena.at` **WAS **21.5% **OF **THE
-                                         **TURN** **AND **492,349,364 **CELLS **WALKED **A **TURN**),
-                                         **⇒⇒† AND **AND **THE **NODE's **DEPTH **IS **IN **THE **NODE**
-                                         (⇒⇒† AND **THE **DEPTH **IS **ZERO **FOR **EVERY **NODE**,
-                                         **⇒⇒† AND **17,554 **NODES, **ALL **ZERO**, **⇒⇒† AND **AND **A
-                                         **PARALLEL **`shp` **LIST **IS **A **SECOND **SOURCE **OF
-                                         **TRUTH**).
-                                         **AND **THE **INTERNING's **SCAN **STOPS **AT **THE
-                                         **MATCH** (⇒⇒† AND **THE **MATCH **IS **AT **A **MEAN **INDEX
-                                         **OF **147.7 **OF **~244**, **⇒⇒† AND **AND **THE **OLD **FORM
-                                         **WALKED **~40% **MORE **NODES **THAN **IT **NEEDED **TO**).
-                                         **AND **THE **NODE **CARRIES **THE **OP's **NUMBER** (⇒⇒† AND
-                                         **`Ops.value` **IS **A **SIXTY-ARM **MATCH **AND **THE
-                                         **INTERNING **ASKED **FOR **IT **21,325,576 **TIMES **A **TURN**,
-                                         **⇒⇒† AND **AND **THE **NUMBERS **ARE **THE **DECLARATION
-                                         **ORDER** **AND **THEY **DO **NOT **MOVE**). **AND **THE
-                                         **ARENA's **DEFAULT **NODE **IS **BUILT **ONLY **ON **A **MISS**,
-                                         **AND **THE **TOPOSORT's **CACHE **IS **CONCED** (⇒⇒† AND
-                                         **`List.append` **COPIES **THE **WHOLE **LIST**). **AND **THE **VMS's **FUEL
-                                         **IS **THE **ARENA's **BUDGET **AND **IT **IS **COMPUTED
-                                         **ONCE** (⇒⇒† AND **THE **BUDGET **IS **A **FOLD **OVER
-                                         **EVERY **NODE **AND **EVERY **SRC**, **⇒⇒† AND **AND **THE
-                                         **VMS **WALKS **THE **ARENA **PER **ELEMENT**): **`Arena.budget`
-                                         **IS **1,191 **CALLS **A **TURN**, **⇒⇒† AND **DOWN **FROM
-                                         **~14,000** ✓.
-                                         THE **EIGHT **CHANGES **OF **THIS **UNIT**: **THE **TURN
-                                         **3,373 **ms -> ~1,000 **ms **OF **WALL** (⇒⇒† AND **AND **THE
-                                         **WGSL **IS **BYTE-IDENTICAL**, **⇒⇒† AND **AND **THE **CORPUS
-                                         **IS **GREEN **ON **THIS **TREE** (⇒⇒† AND **38 **OF **38
-                                         **GRAPHS **AGREE, **38 **BYTE-IDENTICAL, **expect-moved=0**,
-                                         **⇒⇒† AND **AND **340 **OF **340 **FILES **IDENTICAL **ACROSS
-                                         **TWO **CLEAN **RUNS**, **⇒⇒† AND **AND
-                                         **`gates/corpuswitness-gate.py` **READS **`claim state=OK
-                                         **verdict=REPRODUCIBLE`**).
-                                         THE **NEXT **LEVERS, **AND **THEY **ARE **MEASURED** (⇒⇒† AND
-                                         **V8's **OWN **PROFILE **OF **THE **COMPILED **FORM **AT **1,226
-                                         **SAMPLES**): **THE **INTERNING's **SCAN **IS **16.1%** (⇒⇒† AND
-                                         **THE **EARLY **EXIT**, **⇒⇒† AND **AND **THE **MATCH **IS **AT
-                                         **A **MEAN **INDEX **OF **147.7 **OF **~244**) **⇒⇒† AND **AND
-                                         **`Ops.value` **IS **11.6%** **⇒⇒† AND **AND **`List.append` **IS
-                                         **8.3%** (⇒⇒† AND **THE **ARENA's **FLAT **LIST **IS **O(n) **TO
-                                         **APPEND**) **⇒⇒† AND **AND **THE **FOLD's **TABLE **IS **~9%**
-                                         **⇒⇒† AND **AND **THE **GC **IS **3.5%** ✓.
-                                         THE RECORD: **`.agents/slop/PARITY.md` **§138.32-§138.46**.
 
 ### render-perf  `[########]` 6/9
 
@@ -1134,7 +1056,7 @@ upstream-suite   [###.........] 3/3   **THE UPSTREAM SUITE IS BEING PORTED ONE F
 
 *…4701 more lines in the archive.*
 
-### `load-census  `[####.....]` 4/7
+### load-census  `[####.....]` 4/7
 
 `load-census [####.....] 4/7` — the ledger, the guard, the retrospective, and the starvation
 sweep are DONE; **3 are OPEN and are NOT this unit's files** (`loadwatch.py`, `baseline.json`).
@@ -1210,7 +1132,7 @@ onespelling-precision [##........] 2/3  **A CENSUS OF 254 FINDINGS NOBODY HAD RE
 
 *…29 more lines in the archive.*
 
-### `target-census  `[###......]` 3/6
+### target-census  `[###......]` 3/6 · target-roundtrip  `[##.......]` 2/7
 
 `target-census  [###......] 3/6` · `target-plant  [#########] 9/9` · `target-roundtrip  [##.......] 2/7`
 
