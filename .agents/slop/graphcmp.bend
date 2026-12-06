@@ -453,7 +453,7 @@ def optsm(m: Maybe<&2, List<&2, O.OPT>>) -> String:
 
 def kernelinfo(ki: O.KernelInfo) -> String:
   match ki:
-    case O.KernelInfo{kname, applied_opts, opts_to_apply, estimates, beam, optimized}:
+    case O.KernelInfo{kname, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}:
       String.concat(["kI(", bstr(kname), ",", opts(applied_opts), ",", optsm(opts_to_apply), ",", i(beam), ")"])
 
 def i64s.go(+ys: List<&2, H.I64>, acc: List<&2, String>) -> List<&2, String>:
@@ -1232,7 +1232,7 @@ def g_lin() -> O.Found:
   # match the row it is supposed to model.
   O.UOp.new(O.Found.ar(e0), O.OpsSINK{}, [O.Found.i(e0)],
     O.AKernel{O.KernelInfo{"r_4_5_3",
-      [O.OPT{O.OPS_SPLIT{}, 2, O.OA_SPLIT{O.SPL{0, O.AXIS_UPCAST{}, None{}}}}], None{}, None{}, 0, False{}}}, O.TNone{})
+      [O.OPT{O.OPS_SPLIT{}, 2, O.OA_SPLIT{O.SPL{0, O.AXIS_UPCAST{}, None{}}}}], None{}, None{}, 0, False{}, True{}}}, O.TNone{})
 
 # ===========================================================================
 # `--graph prog`: THE FIRST `PROGRAM` IN THE CORPUS, and the first graph whose
@@ -1487,7 +1487,7 @@ def g_gate() -> O.Found:
   +st = O.UOp.new(O.Found.ar(fi), O.OpsSTORE{}, [O.Found.i(ix0), O.Found.i(ix1)], O.ANone{}, O.TNone{})
   +ed = O.UOp.new(O.Found.ar(st), O.OpsENDIF{}, [O.Found.i(fi)], O.ANone{}, O.TNone{})
   +en = O.UOp.new(O.Found.ar(ed), O.OpsEND{}, [O.Found.i(st), O.Found.i(rg)], O.ANone{}, O.TNone{})
-  +sk = O.UOp.new(O.Found.ar(en), O.OpsSINK{}, [O.Found.i(en)], O.AKernel{O.KernelInfo{"gated", Nil{}, None{}, None{}, 0, False{}}}, O.TNone{})
+  +sk = O.UOp.new(O.Found.ar(en), O.OpsSINK{}, [O.Found.i(en)], O.AKernel{O.KernelInfo{"gated", Nil{}, None{}, None{}, 0, False{}, True{}}}, O.TNone{})
   O.UOp.new(O.Found.ar(sk), O.OpsLINEAR{},
     [O.Found.i(c16), O.Found.i(p0), O.Found.i(bf), O.Found.i(c3), O.Found.i(c4), O.Found.i(rg),
       O.Found.i(ix0), O.Found.i(ix1), O.Found.i(lt), O.Found.i(fi), O.Found.i(st), O.Found.i(ed),
