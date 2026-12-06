@@ -362,10 +362,8 @@ def paramarg.of(+slot: U32, +dtx: S.Dt, +size: Maybe<&2, U32>, +vmin_vmax: Maybe
 
 def paramarg(+ar: O.Arena, self: U32, pa: O.ParamArg) -> String:
   match pa:
-    # THE PATTERN BINDS ALL THIRTEEN AND THE ROW CARRIES TWELVE: `multiple_of` is still IN the port's
-    # record and is GONE from upstream's (`PARITY.md` §119), so it is bound and not emitted.
-    case O.ParamArg{slot, dtx, vmin_vmax, multiple_of, name, addrspace, device, volatile, image, buffer,
-      bind_on_realize, val}:
+    case O.ParamArg{slot, dtx, vmin_vmax, name, addrspace, device, volatile, image, buffer,
+      bind_on_realize, val, spec}:
       paramarg.of(slot, dtx, O.ParamArg.size(ar, self), vmin_vmax, name, addrspace, device, volatile,
         image, buffer, bind_on_realize, val)
 
@@ -743,8 +741,8 @@ def rows.go(+ar: O.Arena, +tb: F.Table, ks: List<&2, U32>) -> IO(Unit):
 # only in a slot number and a slot number is exactly the kind of field a differ is
 # supposed to be able to miss.
 def alloc(slot: U32) -> O.ParamArg:
-  O.ParamArg{slot, S.single(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, True{}, None{}}
+  O.ParamArg{slot, S.single(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, True{}, None{}, None{}}
 
 # `matmul_of` TAKES AN ARENA and `g_matmul` supplies an empty one, because `--graph
 # binblob` hangs a BINARY off this SAME 18-node graph and must not build it twice: two
@@ -878,8 +876,8 @@ def rows.of(+ar: O.Arena, +tb: F.Table, +f: O.Found) -> IO(Unit):
 # because "it was 0 before the realize" is exactly the reading the measurement forbids.
 # `bind_on_realize` is False on a BUFFER and True on an ALLOC -- also measured, also here.
 def allocbuf(slot: U32, bslot: U32) -> O.ParamArg:
-  O.ParamArg{slot, S.single(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, Some{bslot}, False{}, None{}}
+  O.ParamArg{slot, S.single(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, Some{bslot}, False{}, None{}, None{}}
 
 def g_buffer() -> O.Found:
   +b0 = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{12}, O.AParam{allocbuf(1, 7)}, O.TNone{})
@@ -1023,8 +1021,8 @@ def g_commute() -> O.Found:
 # ALLOC's flag, and `g_buffer` measures that reading already) and the buffer slot is
 # absent, so `bufo` answers `N`.
 def paramf(slot: U32, nm: String) -> O.ParamArg:
-  O.ParamArg{slot, S.single(), None{}, None{}, Some{nm}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, S.single(), None{}, Some{nm}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 # `--graph indexed`: `UOp.sink(p.index(UOp.const(0)).barrier(UOp.range(UOp.const(4), 0,
 # AxisType.LOOP)), arg=KernelInfo())`, MEASURED at 7 nodes: PARAM CONST INDEX CONST RANGE
@@ -1066,8 +1064,8 @@ def g_indexed() -> O.Found:
 # `S.Aalu{}`, and `dtype=weakint` is `S.weakint()` (spec.bend:720) -- MEASURED off the py
 # side's own row `P(i0,Dweakint,N,r(l0:1,l0:100),i1,sn,SALU,N,b0,N,N,b0,N)`.
 def var(nm: String) -> O.ParamArg:
-  O.ParamArg{0, S.weakint(), Some{O.PyRange{H.i64_of_i32(1), H.i64_of_i32(100)}}, Some{1},
-    Some{nm}, S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{0, S.weakint(), Some{O.PyRange{H.i64_of_i32(1), H.i64_of_i32(100)}},
+    Some{nm}, S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 # `--graph sym`: `UOp.group(RESHAPE(a, STACK(n, CONST 4)), RESHAPE(a, STACK(m, CONST 4)))`,
 # MEASURED at 12 nodes, and THIS GRAPH IS EXPECTED TO DISAGREE. That is its job.
@@ -1110,8 +1108,8 @@ def g_sym() -> O.Found:
 # those two fixtures' bytes. `loop` needs `u64` and a volatile PARAM; `lin` needs three
 # UNNAMED f32 PARAMs; `gate` needs one named and one unnamed.
 def paramd(slot: U32, dtx: S.Dt, nm: Maybe<&2, String>, vol: Bool) -> O.ParamArg:
-  O.ParamArg{slot, dtx, None{}, None{}, nm, S.AGlobal{}, Some{S.D1{0}},
-    vol, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, dtx, None{}, nm, S.AGlobal{}, Some{S.D1{0}},
+    vol, None{}, None{}, False{}, None{}, None{}}
 
 # ===========================================================================
 # THE THREE PROGRAM GRAPHS (third pass, 2026-10-04). The THIRTEEN above are all VALUES --
@@ -1323,8 +1321,8 @@ def regd(slot: U32, nm: Maybe<&2, String>) -> O.ParamArg:
   # i38, and `dm` above is what prints the same `N` the py side's `paramarg` prints. It is
   # the ONLY reason `device_verdict`'s `ONE-SIDE-DEVICE-LESS` used to fire on this graph:
   # py carried four `N`s in that column and the bend side carried none.
-  O.ParamArg{slot, S.uint64(), None{}, None{}, nm, S.AReg{}, None{}, False{}, None{}, None{},
-    False{}, None{}}
+  O.ParamArg{slot, S.uint64(), None{}, nm, S.AReg{}, None{}, False{}, None{}, None{},
+    False{}, None{}, None{}}
 
 def g_loop() -> O.Found:
   +ar = O.Arena.empty()
@@ -1337,11 +1335,11 @@ def g_loop() -> O.Found:
   # the arg with `volatile=True`). 3. `param(0, "slots", tv)`: slot 0, name `slots`, not
   # volatile. Both are GLOBAL on CPU and both are size 1.
   +ptl = O.UOp.new.param(O.Found.ar(c1), O.OpsPARAM{}, Some{1},
-    O.AParam{O.ParamArg{1, S.uint64(), None{}, None{}, Some{"tl"}, S.AGlobal{}, Some{S.D1{0}},
-      True{}, None{}, None{}, False{}, None{}}}, O.TNone{})
+    O.AParam{O.ParamArg{1, S.uint64(), None{}, Some{"tl"}, S.AGlobal{}, Some{S.D1{0}},
+      True{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
   +psl = O.UOp.new.param(O.Found.ar(ptl), O.OpsPARAM{}, Some{1},
-    O.AParam{O.ParamArg{0, S.uint64(), None{}, None{}, Some{"slots"}, S.AGlobal{}, Some{S.D1{0}},
-      False{}, None{}, None{}, False{}, None{}}}, O.TNone{})
+    O.AParam{O.ParamArg{0, S.uint64(), None{}, Some{"slots"}, S.AGlobal{}, Some{S.D1{0}},
+      False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
   # 4-6. `target = slots.index(0).load()` (hcq2.py:76).
   +c0 = O.UOp.const(O.Found.ar(psl), O.CInt{H.i64_of_i32(0)})
   +ix0 = O.UOp.new(O.Found.ar(c0), O.OpsINDEX{}, [O.Found.i(psl), O.Found.i(c0)], O.ANone{}, O.TNone{})
@@ -1445,8 +1443,8 @@ def g_loop() -> O.Found:
   # 51. The CALLER's `tv`, unnamed: `UOp.param(3, uint64, 1, device="CPU")` with no `name`
   #     (graphcmp.py:1271 `_storage`), GLOBAL on CPU, size 1, not volatile.
   +ptv = O.UOp.new.param(O.Found.ar(sk1), O.OpsPARAM{}, Some{1},
-    O.AParam{O.ParamArg{3, S.uint64(), None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-      False{}, None{}, None{}, False{}, None{}}}, O.TNone{})
+    O.AParam{O.ParamArg{3, S.uint64(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+      False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
   # 52. `f.call(*ins.values(), name="hcq_fence")` (ops.py:1325) over a TWO-ENTRY dict whose
   #     values are the SAME `tv`, so src is (body, tv, tv). `CallInfo` carries the port's
   #     fourth field (`cdtype`) and `callinfo` DROPS it -- as does graphcmp.py's own `carg`,
@@ -1611,8 +1609,8 @@ def g_bw() -> O.Found:
 # `alloc` is left byte-for-byte alone (the graphs already measured against it must not
 # move).
 def allocd(slot: U32, dtx: S.Dt) -> O.ParamArg:
-  O.ParamArg{slot, dtx, None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, True{}, None{}}
+  O.ParamArg{slot, dtx, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, True{}, None{}, None{}}
 
 # `--graph alu`: `UOp.group(sqrt(a), reciprocal(a), a**a, log2(a), exp2(a), sin(a),
 # trunc(a), detach(a))` over ONE `Tensor.empty(4,3)`. MEASURED at 14 nodes on the py side
