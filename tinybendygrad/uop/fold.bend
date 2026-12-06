@@ -1180,13 +1180,13 @@ def Perm.ok(x: Perm) -> Bool:
   match x:
     case Perm{ds, seen, ok}: ok
 
-# THE SCAN STOPS AT THE MATCH (⇒⇒† AND **AND **THE **OLD **FORM **SCANNED **THE **WHOLE
-# **LIST** **BECAUSE **`Bool.pick` **EVALUATES **BOTH **OF **ITS **ARGUMENTS** ✓), **⇒⇒† AND **AND
-# **THE **LIST **IS **THE **FIRST **ARGUMENT **AND **IT **SHRINKS** (⇒⇒† AND **AND **THE **VERDICT
-# **IS **COMPUTED **AND **SO **IT **MUST **COME **AFTER **THE **SHRINKING **ONE** ✓), **⇒⇒† AND
-# **AND **THE **MATCHES **ARE **IN **ARGUMENT **ORDER** (⇒⇒† AND **AND **SO **THE **LIST **IS
-# **MATCHED **FIRST** ✓), **⇒⇒† AND **AND **THE **RECURSION **IS **ONE **DEF** (⇒⇒† AND **AND
-# **BEND **HAS **NO **FORWARD **REFERENCES** ✓).
+# THE SCAN STOPS AT THE MATCH (AND THE OLD FORM SCANNED THE WHOLE
+# LIST BECAUSE `Bool.pick` EVALUATES BOTH OF ITS ARGUMENTS ✓), AND
+# THE LIST IS THE FIRST ARGUMENT AND IT SHRINKS (AND THE VERDICT
+# IS COMPUTED AND SO IT MUST COME AFTER THE SHRINKING ONE ✓), AND
+# THE MATCHES ARE IN ARGUMENT ORDER (AND SO THE LIST IS
+# MATCHED FIRST ✓), AND THE RECURSION IS ONE DEF (AND
+# BEND HAS NO FORWARD REFERENCES ✓).
 def mem_u32.go(xs: List<&2, U32>, hit: Bool, +y: U32) -> Bool:
   match xs:
     case Nil{} : hit
@@ -1856,17 +1856,17 @@ def Table.ci(tb: Table) -> U32:
   match tb:
     case Table{cs, cur, ci}: ci
 
-# **THE **TABLE **IS **PREPENDED**, **NOT **APPENDED** (⇒⇒† AND **AND **`List.append(es, [r])` **COPIES **THE
-# **WHOLE **LIST**, **⇒⇒† AND **AND **SO **BUILDING **A **TABLE **OF **n **ENTRIES **IS **O(n²) **IN
-# **COPIES** (⇒⇒† AND **AND **THE **TABLE **IS **BUILT **873,457 **TIMES **A **TURN** (⇒⇒† AND **AND
-# **MEASURED**), **⇒⇒† AND **AND **AND **THE **TABLE **IS **1,418 **ENTRIES** (⇒⇒† AND **AND **MEASURED**),
-# **⇒⇒† AND **AND **AND **SO **THAT **IS **~600 **MILLION **LIST-CELL **COPIES **A **TURN**).
+# THE TABLE IS PREPENDED, NOT APPENDED (AND `List.append(es, [r])` COPIES THE
+# WHOLE LIST, AND SO BUILDING A TABLE OF n ENTRIES IS O(n²) IN
+# COPIES (AND THE TABLE IS BUILT 873,457 TIMES A TURN (AND
+# MEASURED), AND THE TABLE IS 1,418 ENTRIES (AND MEASURED),
+# AND SO THAT IS ~600 MILLION LIST-CELL COPIES A TURN).
 #
-# **⇒⇒† AND **⇒⇒† AND **THE **ORDER **DOES **NOT **MATTER** (⇒⇒† AND **AND **THE **TWO **READERS **ARE
-# **`List.length`** (⇒⇒† AND **AND **A **COUNT**) **AND **`Kahn.get`** (⇒⇒† AND **AND **A **SCAN **FOR **A
-# **MATCHING **INDEX**), **⇒⇒† AND **AND **AND **THE **INDICES **ARE **UNIQUE**), **⇒⇒† AND **AND **AND **SO
-# **THE **FIRST **MATCH **IS **THE **ONLY **MATCH** (⇒⇒† AND **AND **AND **WHICH **IS **WHY **THE **SCAN **CAN
-# **STOP **AT **IT**)**
+# THE ORDER DOES NOT MATTER (AND THE TWO READERS ARE
+# `List.length` (AND A COUNT) AND `Kahn.get` (AND A SCAN FOR A
+# MATCHING INDEX), AND THE INDICES ARE UNIQUE), AND SO
+# THE FIRST MATCH IS THE ONLY MATCH (AND WHICH IS WHY THE SCAN CAN
+# STOP AT IT)
 def Table.put(i: U32, tb: Table, r: Resolved) -> Table:
   match tb:
     case Table{cs, cur, ci}: Table{cs, r <> cur, ci}
@@ -1888,64 +1888,64 @@ def Kahn.roll(tb: Table, i: U32) -> Table:
 def Table.len(+tb: Table) -> Nat:
   Nat.add(List.length(&2, List<&2, Resolved>, Table.cs(tb)), List.length(&2, Resolved, Table.cur(tb)))
 
-# **THE **SCAN **STOPS **AT **THE **MATCH** (⇒⇒† AND **AND **THE **INDICES **ARE **UNIQUE**, **⇒⇒† AND
-# **AND **SO **THE **FIRST **MATCH **IS **THE **ONLY **MATCH**) -- **⇒⇒† AND **AND **THE **OLD **FORM **SCANNED
-# **THE **WHOLE **TABLE** (⇒⇒† AND **AND **IT **KEPT **THE **LAST **MATCH **FOUND**, **⇒⇒† AND **AND **SO
-# **IT **NEVER **STOPPED**).
+# THE SCAN STOPS AT THE MATCH (AND THE INDICES ARE UNIQUE, AND
+# SO THE FIRST MATCH IS THE ONLY MATCH) -- AND THE OLD FORM SCANNED
+# THE WHOLE TABLE (AND IT KEPT THE LAST MATCH FOUND, AND SO
+# IT NEVER STOPPED).
 #
-# **⇒⇒† AND **THE **SCAN **IS **THE **FOLD's **DOMINANT **COST** (⇒⇒† AND **AND **IT **IS **MEASURED**):
-# **THE **TABLE **IS **A **LIST**, **⇒⇒† AND **AND **THE **LOOKUP **IS **O(n)**, **⇒⇒† AND **AND **THE
-# **FOLD **IS **BUILT **1,838 **TIMES **A **TURN** (⇒⇒† AND **AND **THE **ARENA **GROWS **FROM **22 **TO
-# **867 **NODES**, **⇒⇒† AND **AND **THE **TABLE **IS **~475 **ENTRIES**), **⇒⇒† AND **AND **SO **THE
-# **SCAN **IS **THE **O(n²) **PER **FOLD**).
+# THE SCAN IS THE FOLD's DOMINANT COST (AND IT IS MEASURED):
+# THE TABLE IS A LIST, AND THE LOOKUP IS O(n), AND THE
+# FOLD IS BUILT 1,838 TIMES A TURN (AND THE ARENA GROWS FROM 22 TO
+# 867 NODES, AND THE TABLE IS ~475 ENTRIES), AND SO THE
+# SCAN IS THE O(n²) PER FOLD).
 #
-# **⇒⇒† AND **MEASURED **IN **THE **WGSL **LANE** (⇒⇒† AND **AND **THE **READING **IS **THE
-# **COMPILED **FORM's **OWN **CALL **COUNT**): **THE **SCAN **VISITED **1,216,274,293 **LIST **CELLS**
-# (⇒⇒† AND **AND **THAT **IS **1.2 **BILLION **CELLS**, **⇒⇒† AND **AND **THE **SCAN **WAS **CALLED
-# **3,414,487 **TIMES**, **⇒⇒† AND **AND **SO **THE **MEAN **DISTANCE **TO **THE **MATCH **WAS **356
-# **CELLS**)**.
+# MEASURED IN THE WGSL LANE (AND THE READING IS THE
+# COMPILED FORM's OWN CALL COUNT): THE SCAN VISITED 1,216,274,293 LIST CELLS
+# (AND THAT IS 1.2 BILLION CELLS, AND THE SCAN WAS CALLED
+# 3,414,487 TIMES, AND SO THE MEAN DISTANCE TO THE MATCH WAS 356
+# CELLS).
 #
-# **⇒⇒† AND **THE **OLD **FORM **CALLED **THREE **DEFS **PER **CELL** -- **⇒⇒† AND **`Kahn.get.step`
-# **AND **`Res_i`** (⇒⇒† AND **AND **`Kahn.get.found`** -- **⇒⇒† AND **AND **THE **OLD **FORM's **HIT
-# **FLAG **WAS **THE **`Maybe`'s **TAG**, **⇒⇒† AND **AND **SO **THE **`Maybe` **WAS **THE **ACCUMULATOR
-# **AND **THE **FLAG **AT **ONCE**).
+# THE OLD FORM CALLED THREE DEFS PER CELL -- `Kahn.get.step`
+# AND `Res_i` (AND `Kahn.get.found` -- AND THE OLD FORM's HIT
+# FLAG WAS THE `Maybe`'s TAG, AND SO THE `Maybe` WAS THE ACCUMULATOR
+# AND THE FLAG AT ONCE).
 #
-# **⇒⇒† AND **NOW **THE **SCAN **HAS **NO **PER-CELL **CALL**: **THE **`Resolved`'s **`i` **IS **BOUND
-# **BY **THE **PATTERN** (⇒⇒† AND **AND **THE **TREE **DOES **THIS **ELSEWHERE**: **`case
-# **Derived{dt, shape, ...}:`**), **⇒⇒† AND **AND **SO **THE **COMPARISON **IS **A **FIELD **READ**).
+# NOW THE SCAN HAS NO PER-CELL CALL: THE `Resolved`'s `i` IS BOUND
+# BY THE PATTERN (AND THE TREE DOES THIS ELSEWHERE: `case
+# Derived{dt, shape, ...}:`), AND SO THE COMPARISON IS A FIELD READ).
 #
-# **⇒⇒† AND **THE **BOOLEAN **STILL **GOES **THROUGH **A **DEF** (⇒⇒† AND **AND **THE **TREE's **OWN
-# **RULE**: **"A `match` **cannot **scrutinize **a **computed **value**, **so **the **test **is **made
-# **by **a **def **and **passed **in"**) -- **⇒⇒† AND **AND **HERE **THE **DEF **IS **THE **COMPARISON
-# **ITSELF** (⇒⇒† AND **AND **IT **IS **ONE **CALL, **NOT **TWO**)**.
+# THE BOOLEAN STILL GOES THROUGH A DEF (AND THE TREE's OWN
+# RULE: "A `match` cannot scrutinize a computed value, so the test is made
+# by a def and passed in") -- AND HERE THE DEF IS THE COMPARISON
+# ITSELF (AND IT IS ONE CALL, NOT TWO).
 #
-# **⇒⇒† AND **THE **ANSWER **IS **THE **`Maybe`** (⇒⇒† AND **AND **IT **IS **THE **HIT **AND **NOT **AN
-# **ACCUMULATOR**): **THE **OLD **FORM **RETURNED **`acc`** **AND **THE **NEW **ONE **RETURNS **`None{}`
-# **WHEN **THERE **IS **NO **MATCH** (⇒⇒† AND **AND **SO **THE **FLAG **AND **THE **ACC **ARE **ONE
-# **VALUE**)**.
+# THE ANSWER IS THE `Maybe` (AND IT IS THE HIT AND NOT AN
+# ACCUMULATOR): THE OLD FORM RETURNED `acc` AND THE NEW ONE RETURNS `None{}`
+# WHEN THERE IS NO MATCH (AND SO THE FLAG AND THE ACC ARE ONE
+# VALUE).
 #
-# **⇒⇒† AND **MEASURED, **AND **IT **IS **NOT **A **WIN** (⇒⇒† AND **AND **THE **TREE's **RULE**:
-# **A **COMMENT **EARNS **ITS **PLACE **ONLY **AS **DIFFERENCE **/ **WEIRD **/ **MEASURED** -- **⇒⇒† AND
-# **AND **A **MEASUREMENT **THAT **IS **NEGATIVE **IS **STILL **A **MEASUREMENT**): **THE **PAIRED
-# **WGSL **A/B** (⇒⇒† AND **AND **THE **NOISE **FLOOR **IS **THE **SAME **BUILD **AGAINST **ITSELF**,
-# **⇒⇒† AND **AND **THE **VERDICT **IS **THE **RATIO **OF **THE **PAIRED **MINIMA**) **READ **B/A
-# **1.0101** (⇒⇒† AND **AND **THE **NOISE **FLOOR **C/A **0.9925**) -- **⇒⇒† AND **AND **SO **THE **TWO
-# **CALLS **PER **CELL **ARE **NOT **WHAT **THE **SCAN **COSTS** (⇒⇒† AND **AND **THE **SCAN **COSTS
-# **THE **TRAVERSAL**, **⇒⇒† AND **AND **V8 **INLINES **THE **SMALL **DEFS**)**.
+# MEASURED, AND IT IS NOT A WIN (AND THE TREE's RULE:
+# A COMMENT EARNS ITS PLACE ONLY AS DIFFERENCE / WEIRD / MEASURED -- AND
+# A MEASUREMENT THAT IS NEGATIVE IS STILL A MEASUREMENT): THE PAIRED
+# WGSL A/B (AND THE NOISE FLOOR IS THE SAME BUILD AGAINST ITSELF,
+# AND THE VERDICT IS THE RATIO OF THE PAIRED MINIMA) READ B/A
+# 1.0101 (AND THE NOISE FLOOR C/A 0.9925) -- AND SO THE TWO
+# CALLS PER CELL ARE NOT WHAT THE SCAN COSTS (AND THE SCAN COSTS
+# THE TRAVERSAL, AND V8 INLINES THE SMALL DEFS).
 def Kahn.get.eq(i: U32, ri: U32) -> Bool:
   U32.is_eq(i, ri)
 
-# **⇒⇒† AND **THE **`+` **LIST **IS **THE **ARGUMENT **THAT **SHRINKS**, **⇒⇒† AND **AND **SO **IT **GOES
-# **FIRST** (⇒⇒† AND **AND **THE **TREE's OWN **RULE**: **"arguments **are **read **left **to **right:
-# **each **passed **unchanged **until **one **shrinks"**) -- **⇒⇒† AND **AND **AND **THE **`i` **IS **THE
-# **`+` **PARAMETER** (⇒⇒† AND **AND **IT **IS **SPENT **ON **THE **RECURSION**), **⇒⇒† AND **AND **AND
-# **SO **THE **ELEMENT's **FIELDS **ARE **BOUND **AFTER** (⇒⇒† AND **AND **AND **THEY **ARE **FRESH
-# **EACH **TIME**)**.
-# **⇒⇒† AND **THE **BOOL **IS **A **PARAMETER** (⇒⇒† AND **AND **THE **TREE's **OWN **RULE**: **"a
-# **match **cannot **scrutinize **a **computed **value**, **give **it **its **own **def"** -- **⇒⇒† AND
-# **AND **THE **`match` **SCRUTINEE **MUST **BE **A **PARAMETER **OR **A **FIELD**)**.
-# **⇒⇒† AND **AND **THE **`Maybe` **IS **THE **HIT **AND **NOT **AN **ACCUMULATOR** (⇒⇒† AND **AND
-# **SO **THERE'S **NOTHING **TO **PLUMB **PAST **THE **`acc`**)**.
+# THE `+` LIST IS THE ARGUMENT THAT SHRINKS, AND SO IT GOES
+# FIRST (AND THE TREE's OWN RULE: "arguments are read left to right:
+# each passed unchanged until one shrinks") -- AND THE `i` IS THE
+# `+` PARAMETER (AND IT IS SPENT ON THE RECURSION), AND
+# SO THE ELEMENT's FIELDS ARE BOUND AFTER (AND THEY ARE FRESH
+# EACH TIME).
+# THE BOOL IS A PARAMETER (AND THE TREE's OWN RULE: "a
+# match cannot scrutinize a computed value, give it its own def" -- AND
+# THE `match` SCRUTINEE MUST BE A PARAMETER OR A FIELD).
+# AND THE `Maybe` IS THE HIT AND NOT AN ACCUMULATOR (AND
+# SO THERE'S NOTHING TO PLUMB PAST THE `acc`).
 def Kahn.get.at(ok: Bool, rd: Derived) -> Maybe<&2, Derived>:
   match ok:
     case True{}: Some{rd}
@@ -3211,8 +3211,8 @@ def Kahn.walk(+ar: O.Arena, ns: List<&2, O.Node>, +i: U32, +tb: Table) -> Table:
     case Nil{}: tb
     case nd <> t: Kahn.walk(ar, t, U32.add(i, 1), Kahn.roll(Kahn.step(ar, nd, i, tb), i))
 
-# THE FOLD WALKS THE CHUNKS (⇒⇒† AND **AND **THE **CHUNKS **ARE **THE **NODES** ✓), AND A CHUNK
-# IS A LIST OF NODES (⇒⇒† AND **AND **SO **THE **NODE **WALK **IS **THE **SAME **WALK** ✓).
+# THE FOLD WALKS THE CHUNKS (AND THE CHUNKS ARE THE NODES ✓), AND A CHUNK
+# IS A LIST OF NODES (AND SO THE NODE WALK IS THE SAME WALK ✓).
 def Kahn.walk.chunks(+ar: O.Arena, cs: List<&2, List<&2, O.Node>>, +i: U32, +tb: Table) -> Table:
   match cs:
     case Nil{}: tb
@@ -3221,8 +3221,8 @@ def Kahn.walk.chunks(+ar: O.Arena, cs: List<&2, List<&2, O.Node>>, +i: U32, +tb:
 def UOp.fold(+ar: O.Arena) -> Table:
   Kahn.walk.chunks(ar, O.Arena.cs(ar), 0, Table{Nil{}, Nil{}, 0})
 
-# THE NODES FROM POSITION n OF A CHUNK, AND THE CELLS ARE SHARED (⇒⇒† AND **AND **SO **THIS
-# **COSTS **n **POINTER **STEPS **AND **NO **CELLS**).
+# THE NODES FROM POSITION n OF A CHUNK, AND THE CELLS ARE SHARED (AND SO THIS
+# COSTS n POINTER STEPS AND NO CELLS).
 def fold_tail.go(c: List<&2, O.Node>, n: Nat) -> List<&2, O.Node>:
   match c n:
     case Nil{} _: Nil{}
@@ -3230,10 +3230,10 @@ def fold_tail.go(c: List<&2, O.Node>, n: Nat) -> List<&2, O.Node>:
     case _ <> t 1n+p: fold_tail.go(t, p)
 
 # THE FOLD CONTINUES WHERE THE LAST ONE STOPPED. THE TABLE IS OVER THE NODE INDEX AND THE ARENA
-# ONLY GROWS (⇒⇒† AND **THE **INTERNING **APPENDS**), **⇒⇒† AND **SO **THE **OLD **ENTRIES **ARE
-# **STILL **THE **RIGHT **ONES** ✓ **⇒⇒† AND **AND **THE **NEW **NODES **ARE **THE **ONES **THE
-# **LAST **FOLD **DID **NOT **REACH** ✓. MEASURED: THE FOLD's INNER STEP RAN 893,576 **TIMES **A
-# **TURN **BEFORE **AND **431,604 **AFTER** ✓.
+# ONLY GROWS (THE INTERNING APPENDS), SO THE OLD ENTRIES ARE
+# STILL THE RIGHT ONES ✓ AND THE NEW NODES ARE THE ONES THE
+# LAST FOLD DID NOT REACH ✓. MEASURED: THE FOLD's INNER STEP RAN 893,576 TIMES A
+# TURN BEFORE AND 431,604 AFTER ✓.
 def UOp.fold.from(+ar: O.Arena, +tb: Table, +m: U32) -> Table:
   +cs = O.Arena.cs(ar)
   +k = U32.to_nat(U32.shrn(m, 5n))
@@ -3265,9 +3265,9 @@ def Rng.ok(r: Rng) -> Bool:
   match r:
     case Rng{i, rs, ok}: ok
 
-# THE APPEND IS ONLY DONE WHEN THE ELEMENT IS NOT THERE (⇒⇒† AND **AND **`Bool.pick` **EVALUATES
-# **BOTH **OF **ITS **ARGUMENTS** ✓, **⇒⇒† AND **AND **SO **THE **OLD **FORM **COPIED **THE **WHOLE
-# **SET **FOR **EVERY **ELEMENT** ✓).
+# THE APPEND IS ONLY DONE WHEN THE ELEMENT IS NOT THERE (AND `Bool.pick` EVALUATES
+# BOTH OF ITS ARGUMENTS ✓, AND SO THE OLD FORM COPIED THE WHOLE
+# SET FOR EVERY ELEMENT ✓).
 def set_union.pick(hit: Bool, +acc: List<&2, U32>, y: U32) -> List<&2, U32>:
   match hit:
     case True{} : acc
@@ -3308,7 +3308,7 @@ def RTable.ci(t: RTable) -> U32:
   match t:
     case RTable{cs, cur, ci}: ci
 
-# **⇒⇒† AND **THE **SAME **PREPEND** (⇒⇒† AND **AND **THE **SAME **REASON**)
+# THE SAME PREPEND (AND THE SAME REASON)
 # THE RANGE TABLE IS PREPENDED, NOT APPENDED: `List.append` COPIES THE WHOLE LIST, AND THE
 # TABLE IS PUT ONCE PER NODE OF THE ARENA (MEASURED: `RTable.put` IS 12.8% OF THE TURN's
 # EXCLUSIVE TIME, V8's OWN CPU PROFILE, `.agents/slop/wgslperf/prof-callers.py`).
@@ -3369,8 +3369,8 @@ def RTable.get(+t: RTable, +i: U32) -> Rng:
     Rng{i, Nil{}, False{}})
 
 # `UOp.ranges` -- ops.py:497. The ONLY difference from `_ranges` is this prepend, and a
-# THE PREPEND IS A CONS AND NOT AN APPEND (⇒⇒† AND **AND **AN **APPEND **COPIES **THE **WHOLE
-# **LIST** ✓).
+# THE PREPEND IS A CONS AND NOT AN APPEND (AND AN APPEND COPIES THE WHOLE
+# LIST ✓).
 def rng_of.put(i: U32, pre: Bool, +r: Rng) -> Rng:
   Rng{i, Bool.pick(List<&2, U32>, pre, Rng.i(r) <> Rng.rs(r), Rng.rs(r)), Rng.ok(r)}
 
@@ -3471,7 +3471,7 @@ def BTable.es(t: BTable) -> List<&2, MBr>:
   match t:
     case BTable{es}: es
 
-# **⇒⇒† AND **THE **SAME **PREPEND** (⇒⇒† AND **AND **THE **SAME **REASON**)
+# THE SAME PREPEND (AND THE SAME REASON)
 def BTable.put(t: BTable, r: MBr) -> BTable:
   match t:
     case BTable{es}: BTable{List.append(&2, MBr, es, [r])}

@@ -659,7 +659,7 @@ def rb_2(+ar: O.Arena, +self: U32) -> M.Hop:
 # (`rangeify.py:88`) AND `src.substitute(replaced)` (`:89`). THE `STAGE`'s RANGES ARE THE
 # RANGES THE VALUE WAS COMPUTED AT AND THE READER's ARE THE ONES THE READER WANTS, SO THE
 # VALUE IS RE-COMPUTED AT THE READER's RANGES -- WHICH IS HOW UPSTREAM's SHADER KERNEL
-# COMPUTES THE DISTANCE FIELD **THREE** TIMES (`SQRT=3` IN THE ORACLE's CENSUS) INSTEAD OF
+# COMPUTES THE DISTANCE FIELD THREE TIMES (`SQRT=3` IN THE ORACLE's CENSUS) INSTEAD OF
 # ONCE.
 #
 # MEASURED 2026-11-27: WITHOUT THIS RULE THE SHADER's SCHEDULE ANSWERS `kernels=0` -- THE
@@ -2870,7 +2870,7 @@ def eng_put(+e: Eng, +n: U32, +h: M.Hop, +fx: F.Folded) -> Eng:
 # THE NODE. The children are final, so this node is REBUILT with their CURRENT
 # indices (ops.py:1808) and the table is applied to the rebuild.
 # THE FOLD CONTINUES: THE STATE CARRIES IT, AND THE NODE EXTENDS IT OVER THE ONE NODE IT
-# MINTS (⇒⇒† AND **AND **THE **FIXPOINT **EXTENDS **IT **OVER **WHAT **IT **MINTED** ✓).
+# MINTS (AND THE FIXPOINT EXTENDS IT OVER WHAT IT MINTED ✓).
 def eng_node(st: Stg, +e: Eng, +n: U32) -> Eng:
   +ar = Eng.ar(e)
   +rep = Eng.rep(e)

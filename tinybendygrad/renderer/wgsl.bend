@@ -221,7 +221,7 @@ def nan_uint(+dt: S.Dt) -> S.Dt: nan_uint.of(nan_bs(dt))
 # "the read-modify-write packed_store emits: a load of the very index being
 # stored to, masked (a gated store loads with 3 srcs)" -- wgsl.py:39,
 # upstream's comment ON IT. TWO FACTS AND THE SECOND IS A GOTCHA:
-#   * THE RMW LOADS **THE VERY INDEX BEING STORED TO**. IT IS NOT A LOAD OF
+#   * THE RMW LOADS THE VERY INDEX BEING STORED TO. IT IS NOT A LOAD OF
 #     THE WHOLE BUFFER AND NOT A LOAD OF SOMETHING ELSE: THE READ-MODIFY-
 
 def prw_is(ar: O.Arena, u: U32) -> Bool: O.eq_op(O.Arena.op(ar, u), O.OpsLOAD{})
@@ -339,15 +339,15 @@ def code_for_op.of(+op: O.Op, +a: String, +b: String, +c: String) -> String:
 #
 # WHY THERE ARE TWO NARROW FORMS AT ALL: "Small integers use 32-bit WGSL
 # values, so casts must truncate before subsequent arithmetic" -- wgsl.py:99,
-# upstream's comment ON `render_cast`. WGSL HAS **NO** 8- OR 16-BIT
+# upstream's comment ON `render_cast`. WGSL HAS NO 8- OR 16-BIT
 # ARITHMETIC TYPES: A `u8` IN WGSL IS A `u32` WITH A NAME, NOT A NARROW
-# VALUE. SO A CAST TO `u8` PRODUCES A `u32` THAT IS **NOT YET** NARROWED,
+# VALUE. SO A CAST TO `u8` PRODUCES A `u32` THAT IS NOT YET NARROWED,
 # AND IF THE TRUNCATION IS NOT DONE HERE THEN EVERY SUBSEQUENT ARITHMETIC
 # ON THAT VALUE HAPPENS AT 32 BITS AND THE ANSWER IS WRONG.
 #
 # WHICH MEANS THE TRUNCATION IS NOT COSMETIC AND ITS POSITION MATTERS: THE
 # CAST IS THE LAST POINT WHERE THE WIDTH IS KNOWN. `u8(x)` MUST NARROW
-# **THERE** AND NOT AT THE POINT OF USE.
+# THERE AND NOT AT THE POINT OF USE.
 #
 # AND THE TWO FORMS ARE NOT THE SAME EXPRESSION BECAUSE THE SIGNED ONE IS
 def rc_mask(+bits: U32) -> U32: U32.sub(U32.shln(1, U32.to_nat(bits)), 1)

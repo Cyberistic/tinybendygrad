@@ -748,10 +748,10 @@ type Node is Data:
 # EVERY NODE (MEASURED: 17,554 NODES, ALL ZERO), AND A PARALLEL ARRAY IS A SECOND SOURCE OF
 # TRUTH -- AND THE PORT's OWN FIXTURES DID NOT EVEN KEEP IT IN STEP (`Arena{[...15 NODES...],
 # [0]}` IS A SHAPE LIST OF ONE).
-# THE NODES ARE IN **TWO **ORDERS** (⇒⇒† AND **AND **THE **FOLD **WALKS **THEM **IN **INDEX
-# **ORDER** ✓, **⇒⇒† AND **AND **THE **INTERNING **SCANS **THEM **IN **WHICHEVER **ORDER**
-# **IS **CHEAPEST** ✓), **⇒⇒† AND **AND **THE **FLAT **LIST **IS **REVERSED **SO **A **PUT **IS
-# **A **CONS** (⇒⇒† AND **AND **THE **OLD **FORM **COPIED **THE **WHOLE **ARENA **A **PUT** ✓).
+# THE NODES ARE IN TWO ORDERS (AND THE FOLD WALKS THEM IN INDEX
+# ORDER ✓, AND THE INTERNING SCANS THEM IN WHICHEVER ORDER
+# IS CHEAPEST ✓), AND THE FLAT LIST IS REVERSED SO A PUT IS
+# A CONS (AND THE OLD FORM COPIED THE WHOLE ARENA A PUT ✓).
 type Arena is Data:
   Arena{nodes: List<&2, Node>, cs: List<&2, List<&2, Node>>, n: U32}
 
@@ -768,7 +768,7 @@ def Arena.n(x: Arena) -> U32:
     case Arena{nodes, cs, n}: n
 
 # THE NODES AS ONE LIST, FOR THE READERS THAT WANT THEM. THE CHUNKS ARE CONSED AND THE LIST
-# IS REVERSED (⇒⇒† AND **AND **SO **THE **COST **IS **TWO **PASSES **AND **NO **COPIES** ✓).
+# IS REVERSED (AND SO THE COST IS TWO PASSES AND NO COPIES ✓).
 def Arena.flat.chunk(c: List<&2, Node>, acc: List<&2, Node>) -> List<&2, Node>:
   match c:
     case Nil{}: acc
@@ -1842,25 +1842,25 @@ def intern.find.same(ov: U32, +nd: Node, +want: Node) -> Bool:
   eq_node.ov.go(U32.is_eq(Node.ov(nd), ov), nd, want)
 
 # THE SCAN STOPS AT THE MATCH, AND THE MATCH IS THE HEAD'S VERDICT, WHICH THE CALLER
-# COMPUTES (⇒⇒† AND **AND **A `match` **CANNOT **SCRUTINIZE **A **COMPUTED **VALUE**, **⇒⇒† AND
-# **AND **SO **THE **VERDICT **IS **A **PARAMETER **AND **THE **CALLER **COMPARES **THE **NEXT
-# **NODE**). MEASURED, THE MATCH IS AT A MEAN INDEX OF 147.7 OF AN ARENA OF ~244 NODES, SO THE
+# COMPUTES (AND A `match` CANNOT SCRUTINIZE A COMPUTED VALUE, AND
+# SO THE VERDICT IS A PARAMETER AND THE CALLER COMPARES THE NEXT
+# NODE). MEASURED, THE MATCH IS AT A MEAN INDEX OF 147.7 OF AN ARENA OF ~244 NODES, SO THE
 # OLD FORM WALKED ~40% MORE NODES THAN IT NEEDED TO.
 #
 # (ops.py:201); both colliding args are tuples, so `type(arg)` does not split
-# THE RECURSION PASSES **THE **TAIL** (⇒⇒† AND **AND **SO **THE **COMPILED **FORM **WALKS
-# **THE **CELLS **AND **ALLOCATES **NONE** ✓), AND THE VERDICT IS FOR THE **PREVIOUS **NODE**
-# (⇒⇒† AND **AND **SO **THE **MATCH **IS **ONE **STEP **BEHIND **THE **COMPARISON** ✓).
-# THE REVERSED LIST's POSITION k IS THE ARENA's INDEX n - k (⇒⇒† AND **AND **SO **THE **MATCH
-# **IS **AT **n - k** ✓).
+# THE RECURSION PASSES THE TAIL (AND SO THE COMPILED FORM WALKS
+# THE CELLS AND ALLOCATES NONE ✓), AND THE VERDICT IS FOR THE PREVIOUS NODE
+# (AND SO THE MATCH IS ONE STEP BEHIND THE COMPARISON ✓).
+# THE REVERSED LIST's POSITION k IS THE ARENA's INDEX n - k (AND SO THE MATCH
+# IS AT n - k ✓).
 def intern.find.at(hit: Bool, k: U32, n: U32) -> Maybe<&2, U32>:
   match hit:
     case True{}: Some{U32.sub(n, k)}
     case False{}: None{}
 
-# THE SCAN WALKS THE CHUNKS (⇒⇒† AND **AND **THE **CHUNKS **ARE **THE **NODES** ✓), AND THE
-# VERDICT IS FOR THE **PREVIOUS **NODE** (⇒⇒† AND **AND **SO **THE **MATCH **IS **ONE **STEP
-# **BEHIND **THE **COMPARISON** ✓).
+# THE SCAN WALKS THE CHUNKS (AND THE CHUNKS ARE THE NODES ✓), AND THE
+# VERDICT IS FOR THE PREVIOUS NODE (AND SO THE MATCH IS ONE STEP
+# BEHIND THE COMPARISON ✓).
 def intern.find.go(ns: List<&2, Node>, hit: Bool, +k: U32, +want: Node, +ov: U32, n: U32) -> Maybe<&2, U32>:
   match ns:
     case Nil{}:
@@ -1879,8 +1879,8 @@ def intern.find(+ns: List<&2, Node>, +k: U32, +want: Node, n: U32) -> Maybe<&2, 
 # THE NODE GOES ON THE END OF THE NODES AND ON THE END OF THE LAST CHUNK, AND A FULL CHUNK IS
 # LEFT ALONE AND A NEW ONE STARTS. THE SPINE IS REBUILT WITH THE LAST CHUNK REPLACED, WHICH
 # IS ONE CONS PER CHUNK.
-# THE LAST CHUNK's LENGTH IS THE ARENA's COUNT MODULO 32 (⇒⇒† AND **AND **EVERY **CLOSED **CHUNK
-# **IS **FULL** ✓), **⇒⇒† AND **AND **SO **THE **PUT **DOES **NOT **MEASURE **THE **CHUNK** ✓.
+# THE LAST CHUNK's LENGTH IS THE ARENA's COUNT MODULO 32 (AND EVERY CLOSED CHUNK
+# IS FULL ✓), AND SO THE PUT DOES NOT MEASURE THE CHUNK ✓.
 def Arena.put.go(+cs: List<&2, List<&2, Node>>, +node: Node, n: U32) -> List<&2, List<&2, Node>>:
   match cs:
     case Nil{}:
@@ -2993,11 +2993,11 @@ def pm_try.go(ok: Bool, tag: U32, ar: Arena, self: U32) -> Verdict:
 
 def pm_try.of(claimed: Bool, early: Bool, tag: U32, ar: Arena, self: U32) -> Verdict:
   pm_try.go(Bool.and(claimed, early), tag, ar, self)
-# THE OP'S NUMBER IS COMPARED AND NOT THE OP (⇒⇒† AND **AND **`eq_op` **MATCHED **BOTH **OPS
-# **WITH **A **SIXTY-ARM **MATCH** ✓, **⇒⇒† AND **AND **AND **THE **WANTED **OP's **NUMBER **IS
-# **COMPUTED **ONCE** ✓), **⇒⇒† AND **AND **AND **THE **SCAN **STOPS **AT **THE **MATCH** (⇒⇒† AND
-# **AND **`Bool.or` **EVALUATES **BOTH **OF **ITS **ARGUMENTS** ✓, **⇒⇒† AND **AND **SO **THE **OLD
-# **FORM **SCANNED **THE **WHOLE **LIST** ✓).
+# THE OP'S NUMBER IS COMPARED AND NOT THE OP (AND `eq_op` MATCHED BOTH OPS
+# WITH A SIXTY-ARM MATCH ✓, AND THE WANTED OP's NUMBER IS
+# COMPUTED ONCE ✓), AND THE SCAN STOPS AT THE MATCH (AND
+# `Bool.or` EVALUATES BOTH OF ITS ARGUMENTS ✓, AND SO THE OLD
+# FORM SCANNED THE WHOLE LIST ✓).
 def op_in.go(ops: List<&2, Op>, +want: U32, hit: Bool) -> Bool:
   match ops:
     case Nil{}: hit
@@ -3485,10 +3485,10 @@ def split_uop.step(nd: Nd, work: List<&2, U32>, out: List<&2, U32>) -> Wk:
         # (`for s in self.src: yield from s.split_uop(sep)`, ops.py:656), AND
         # THE PORT's `work` IS A STACK WHOSE SRCS GO ON THE FRONT AND WHOSE
         # HEAD IS POPPED -- SO THE TERMS COME OUT REVERSED AT ONE LEVEL AND
-        # **THE `out` IS BUILT BY APPENDING**, WHICH RESTORES THEM AT EVERY
+        # THE `out` IS BUILT BY APPENDING, WHICH RESTORES THEM AT EVERY
         # LEVEL, BECAUSE A NESTED SRC's OWN TERMS ARE REVERSED THE SAME WAY.
         # AND A FIRST DRAFT READ THE STACK AS A QUEUE AND "FIXED" IT WITH A
-        # PREPEND, AND THAT MADE IT **WRONG** -- MEASURED, `3 2` INSTEAD OF
+        # PREPEND, AND THAT MADE IT WRONG -- MEASURED, `3 2` INSTEAD OF
         # `2 3` -- SO THE ORDER IS RIGHT AND THE COMMENT IS WHAT WAS WRONG.
         case True{}: Wk{List.append(&2, U32, srcs, work), out}
         case False{}: Wk{work, List.append(&2, U32, out, [i])}
@@ -4453,9 +4453,9 @@ def UOp.divides(fuel: Nat, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
 # THE IDENTITY `CONST 0` (`identity_element(Ops.ADD, dt)` IS `0`, ops.py:57).
 #
 # AND THE ASSOCIATION IS LEFT-NESTED BECAUSE UPSTREAM'S `reduce` IS, AND
-# `schedule/indexing.bend`'s `rr_usum` IS **RIGHT**-NESTED (`x <> t => ADD(x,
-# rr_usum(t))`) AND IS **NOT** CHANGED BY THIS.  THE REASON IS MEASURED: THE
-# CORPUS COMPARES CANONICAL FORMS **BYTE-IDENTICALLY**, SO A DIFFERENT
+# `schedule/indexing.bend`'s `rr_usum` IS RIGHT-NESTED (`x <> t => ADD(x,
+# rr_usum(t))`) AND IS NOT CHANGED BY THIS.  THE REASON IS MEASURED: THE
+# CORPUS COMPARES CANONICAL FORMS BYTE-IDENTICALLY, SO A DIFFERENT
 # ASSOCIATION IN THE RESHAPE'S AXIS COMBINATION WOULD BE A CORPUS DIVERGENCE --
 # AND THE DENOTATION IS THE SAME EITHER WAY, SO NOTHING WOULD BE WRONG AND THE
 # BYTES WOULD DIFFER.  TWO CALL SITES, TWO MEASURED SHAPES, AND ONE OF THEM
@@ -4464,8 +4464,8 @@ def UOp.usum.pair(+f: Found, x: U32, +ar: Arena) -> Found:
   UOp.alu(Found.ar(f), OpsADD{}, [Found.i(f), x])
 
 # AND THE FOLD IS LEFT-NESTED, AND `reduce(add, (b, c), a)` IS `((a+b)+c)`:
-# SO THE ACCUMULATOR IS THE SUM SO FAR AND THE NEXT TERM IS ADDED **ON THE
-# RIGHT** OF IT, AND THE LIST IS WALKED FROM THE FRONT.
+# SO THE ACCUMULATOR IS THE SUM SO FAR AND THE NEXT TERM IS ADDED ON THE
+# RIGHT OF IT, AND THE LIST IS WALKED FROM THE FRONT.
 def UOp.usum.go(xs: List<&2, U32>, +acc: Found, +ar: Arena) -> Found:
   match xs:
     case Nil{}: acc
@@ -4612,9 +4612,9 @@ def UOp.divide_exact.fold.go(+c: List<&2, Ctr>, +den: List<&2, Ctr>, +st: Ds) ->
     case Nil{}: st
     case h <> t: UOp.divide_exact.fold.go(t, den, UOp.divide_exact.fold.add(h, den, st))
 
-# AND THE **OTHER HALF** OF UPSTREAM's TEST, AND IT IS THE DENOMINATOR's SIDE:
+# AND THE OTHER HALF OF UPSTREAM's TEST, AND IT IS THE DENOMINATOR's SIDE:
 # EVERY FACTOR OF THE DIVISOR MUST APPEAR IN THE NUMERATOR AT LEAST AS OFTEN,
-# BECAUSE `Counter(num) - Counter(den)` GIVES A **NEGATIVE** COUNT FOR A
+# BECAUSE `Counter(num) - Counter(den)` GIVES A NEGATIVE COUNT FOR A
 # FACTOR THAT IS IN THE DIVISOR AND NOT IN THE NUMERATOR AND UPSTREAM's TEST
 # IS `all(v>=0 ...)` (ops.py:1046).
 def UOp.divide_exact.den.ok(+h: Ctr, +num: List<&2, Ctr>) -> Bool:
@@ -4699,7 +4699,7 @@ def UOp.divide_exact.mul4(+ar: Arena, +self: U32, +v: U32, fac: U32, div_fac: U3
   UOp.divide_exact.mul5(ar, self, v, fac, div_fac, start,
                         UOp.divide_exact.fold.go(num, den, Ds{True{}, Nil{}}))
 
-# AND THE DENOMINATOR's SIDE OF THE TEST, AND IT IS **THE WHOLE** OF UPSTREAM's
+# AND THE DENOMINATOR's SIDE OF THE TEST, AND IT IS THE WHOLE OF UPSTREAM's
 # `all(v>=0 for v in new_count.values())` TOGETHER WITH `ge1`: `ge1` SAYS THE
 # DIVISOR DOES NOT HAVE MORE OF A NUMERATOR FACTOR THAN THE NUMERATOR HAS, AND
 # `den.all` SAYS THE NUMERATOR HAS AT LEAST AS MANY OF A DIVISOR FACTOR AS THE
@@ -5285,10 +5285,10 @@ def t_de_mul() -> Bool:
 #   `UPat.native(code, kwargs)` -- ops.py:1496 upstream, still NOT PORTED. A
 #   `UOp.param_like(slot, name=None)` -- ops.py:1241 upstream. `name` was added so a
 #     COMPILER (`tinygrad/uop/upat.py`). `UPat` is PORTED (see ops.py:1447, with
-# AND THE **DENOMINATOR's SIDE** OF UPSTREAM's TEST, AND IT IS THE ROW THAT
-# CATCHES A `divide_exact` THAT DOES NOT **SUBTRACT** THE DIVISOR's FACTORS:
+# AND THE DENOMINATOR's SIDE OF UPSTREAM's TEST, AND IT IS THE ROW THAT
+# CATCHES A `divide_exact` THAT DOES NOT SUBTRACT THE DIVISOR's FACTORS:
 # UPSTREAM's `new_count` IS `Counter(num) - Counter(den)` (ops.py:1044-1045), SO
-# A FACTOR THAT IS IN THE DIVISOR AND NOT IN THE NUMERATOR HAS A **NEGATIVE**
+# A FACTOR THAT IS IN THE DIVISOR AND NOT IN THE NUMERATOR HAS A NEGATIVE
 # COUNT AND UPSTREAM's `all(v>=0 for v in new_count.values())` (ops.py:1046) IS
 # FALSE.  MEASURED 2026-11-25: WITHOUT THE SUBTRACTION THE PORT ANSWERED
 # `divide_exact(6x, y)` WITH A QUOTIENT AND UPSTREAM ANSWERS `None`.

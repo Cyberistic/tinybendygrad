@@ -25,18 +25,18 @@
 # `x//div`), and Bend refuses mutual recursion, so even the shape of that rule is
 # P3 and not only its arithmetic.
 #
-# AND THE WALL IS **MEASURED** AND NOT ASSUMED (2026-11-27), AND IT IS **HARDER
-# THAN "BEND REFUSES MUTUAL RECURSION"**:
-#   1. BEND **DOES** TAKE A FUNCTION AS A PARAMETER, AND IT MAY BE USED MANY
+# AND THE WALL IS MEASURED AND NOT ASSUMED (2026-11-27), AND IT IS HARDER
+# THAN "BEND REFUSES MUTUAL RECURSION":
+#   1. BEND DOES TAKE A FUNCTION AS A PARAMETER, AND IT MAY BE USED MANY
 #      TIMES (THE PORT's `List.map(~A, ~B, ~f, xs)` SAYS THE SAME) -- SO THE
-#      RECURSION *COULD* BE A **VALUE** INSTEAD OF A DEF CALL.
-#   2. **AND THE VALUE CANNOT BE THE DEF ITSELF.** `helper(rec, x)` IS REFUSED:
+#      RECURSION *COULD* BE A VALUE INSTEAD OF A DEF CALL.
+#   2. AND THE VALUE CANNOT BE THE DEF ITSELF. `helper(rec, x)` IS REFUSED:
 #      "expected : a call smaller than rec(x) ... observed : rec" -- AND THE
-#      REFUSAL IS THE SAME WITH THE RECURSION AS THE **LAST** ARGUMENT AND A
-#      **SHRINKING** ARGUMENT BEFORE IT (`helper(tail, rec, x)`).  **SO A SELF
+#      REFUSAL IS THE SAME WITH THE RECURSION AS THE LAST ARGUMENT AND A
+#      SHRINKING ARGUMENT BEFORE IT (`helper(tail, rec, x)`).  SO A SELF
 #      REFERENCE PASSED AS A VALUE IS REFUSED, AND SO THE ONLY WAY LEFT IS TO
-#      INLINE THE WHOLE LADDER INTO ONE SELF-RECURSIVE DEF** -- WHICH IS A
-#      **SHAPE** PROBLEM AND NOT AN ARITHMETIC ONE, AND THE ARM IS NOT PORTED
+#      INLINE THE WHOLE LADDER INTO ONE SELF-RECURSIVE DEF -- WHICH IS A
+#      SHAPE PROBLEM AND NOT AN ARITHMETIC ONE, AND THE ARM IS NOT PORTED
 #      UNTIL THAT SHAPE IS DECIDED.
 #
 # FIVE DIVERGENCES, stated rather than hidden.
@@ -52,13 +52,13 @@
 #      folds it in Python, so a folded MUL moves the `grown` count by one.
 #   D. A NON-INT CONST IS NOT A `vmin`: `dm_val` reads `CInt` only, so rules 0 and
 #      1 SKIP on a `CFloat` divisor where Python rewrites.
-#   E. THE PORT's `UOp.gcd` ANSWERS A **BARE `CONST`** AND UPSTREAM's ANSWERS
-#      AN **`EXPAND`**, BECAUSE UPSTREAM'S IS `uops[0].const_like(gcd)`
+#   E. THE PORT's `UOp.gcd` ANSWERS A BARE `CONST` AND UPSTREAM's ANSWERS
+#      AN `EXPAND`, BECAUSE UPSTREAM'S IS `uops[0].const_like(gcd)`
 #      (ops.py:1037) AND A SIZED NODE's `const_like` IS AN `EXPAND`.  SO THE
-#      PORT's `divide_by_gcd` ARM IS **OUT OF REACH** WHERE UPSTREAM's IS NOT,
-#      AND THE PORT'S `factor_remainder` ARM IS **IN REACH** WHERE UPSTREAM'S
-#      IS NOT -- **AND UPSTREAM'S `divide_by_gcd` ARM RAISES `AssertionError`
-#      THERE**, MEASURED 2026-11-25.  THE DIVERGENCE IS **UPSTREAM'S BUG** AND
+#      PORT's `divide_by_gcd` ARM IS OUT OF REACH WHERE UPSTREAM's IS NOT,
+#      AND THE PORT'S `factor_remainder` ARM IS IN REACH WHERE UPSTREAM'S
+#      IS NOT -- AND UPSTREAM'S `divide_by_gcd` ARM RAISES `AssertionError`
+#      THERE, MEASURED 2026-11-25.  THE DIVERGENCE IS UPSTREAM'S BUG AND
 #      THE PORT's SHAPE IS THE ONE THAT DOES NOT CRASH.
 #
 # two things about the patterns that are easy to invert, both measured against the
@@ -257,13 +257,13 @@ def dm_first2.go(b: Maybe<&2, O.Found>, c: Maybe<&2, O.Found>) -> Maybe<&2, O.Fo
 
 # `nested_div` -- divandmod.py:23-25.  `(x%(k*c))//c -> (x//c)%k`.
 #
-# AND IT IS **INSIDE** THE "Constant Denominator Rules" BLOCK AND SO IT IS
-# **BEFORE** `remove_nested_mod` (divandmod.py:26), AND THE PORT's LADDER
-# MUST KEEP THAT ORDER: `remove_nested_mod` IS A **MOD** ARM AND `nested_div`
-# IS A **DIV** ARM, SO THEY DO NOT OVERLAP -- BUT THE ORDER IS UPSTREAM's AND
+# AND IT IS INSIDE THE "Constant Denominator Rules" BLOCK AND SO IT IS
+# BEFORE `remove_nested_mod` (divandmod.py:26), AND THE PORT's LADDER
+# MUST KEEP THAT ORDER: `remove_nested_mod` IS A MOD ARM AND `nested_div`
+# IS A DIV ARM, SO THEY DO NOT OVERLAP -- BUT THE ORDER IS UPSTREAM's AND
 # THE PORT's LADDER FOLLOWS IT.
 #
-# AND IT IS **REACHABLE** AND MEASURED, AND THE ANSWER IS MEASURED ON CPYTHON
+# AND IT IS REACHABLE AND MEASURED, AND THE ANSWER IS MEASURED ON CPYTHON
 # AT THE PIN:
 #   `(x%8)//4`  -> `MOD(DIV(x,c4),c2)`  -- AND `k` IS `8/4` = 2
 #   `(x%8)//2`  -> `MOD(DIV(x,c2),c4)`
@@ -274,22 +274,22 @@ def dm_first2.go(b: Maybe<&2, O.Found>, c: Maybe<&2, O.Found>) -> Maybe<&2, O.Fo
 #   `d.op is Ops.DIV`   -- THE ROOT IS A DIVISION.
 #   `x.op is Ops.MOD`   -- THE NUMERATOR IS A MODULATION.
 #   `x.src[1].divides(c) IS NOT None` AND `k.vmin > 0` -- THE INNER MOD's
-#     DIVISOR IS **DIVISIBLE BY** THE OUTER DIVISOR, AND THE QUOTIENT IS
-#     **POSITIVE**.
+#     DIVISOR IS DIVISIBLE BY THE OUTER DIVISOR, AND THE QUOTIENT IS
+#     POSITIVE.
 #
-# AND `divides` IS **THE PORT's `UOp.divides`**, WHICH ANSWERS UPSTREAM's SHAPE:
-# A `Dv` WHOSE `ok` SAYS "DIVIDES" AND WHOSE `f` IS THE **QUOTIENT NODE**.
+# AND `divides` IS THE PORT's `UOp.divides`, WHICH ANSWERS UPSTREAM's SHAPE:
+# A `Dv` WHOSE `ok` SAYS "DIVIDES" AND WHOSE `f` IS THE QUOTIENT NODE.
 # MEASURED ON CPYTHON AT THE PIN: `c8.divides(4)` IS `CONST(2)`,
 # `c8.divides(2)` IS `CONST(4)`, `c8.divides(3)` IS `None` AND
 # `c8.divides(8)` IS `CONST(1)`.
 #
-# AND `k.vmin > 0` IS READ FROM THE **QUOTIENT NODE** AND NOT FROM A `vmin`
-# FOLD, BECAUSE THE QUOTIENT IS A **CONST** AND A CONST's VALUE IS ITS `arg`.
+# AND `k.vmin > 0` IS READ FROM THE QUOTIENT NODE AND NOT FROM A `vmin`
+# FOLD, BECAUSE THE QUOTIENT IS A CONST AND A CONST's VALUE IS ITS `arg`.
 # AND `k` IS `1` FOR `(x%8)//8` AND THE ARM STILL FIRES -- MEASURED: UPSTREAM
 # ANSWERS `MOD(DIV(x,c8),c1)` -- BECAUSE UPSTREAM's TEST IS `k.vmin > 0` AND
 # `1 > 0` IS TRUE.
 
-# AND THE QUOTIENT, AND IT IS `x.src[1].divides(c)` WHERE `c` IS THE **OUTER**
+# AND THE QUOTIENT, AND IT IS `x.src[1].divides(c)` WHERE `c` IS THE OUTER
 # DIVISOR's VALUE.
 def dm_nd.divides.go(ok: Bool, +d: O.Dv) -> Maybe<&2, O.Found>:
   match ok:
@@ -300,7 +300,7 @@ def dm_nd.divides(+ar: O.Arena, +x: U32, c: H.I64) -> Maybe<&2, O.Found>:
   +d = O.UOp.divides(O.Arena.budget(ar), ar, c, O.Arena.src(ar, x, 1))
   dm_nd.divides.go(O.Dv.ok(d), d)
 
-# AND THE OUTER DIVISOR's VALUE, AND IT IS A **CONST** AND NOT A VARIABLE --
+# AND THE OUTER DIVISOR's VALUE, AND IT IS A CONST AND NOT A VARIABLE --
 # UPSTREAM's RULE IS INSIDE `if y.op is Ops.CONST and (c := y.val) > 0:`.
 def dm_nd.cval(+ar: O.Arena, y: U32) -> H.I64:
   O.UOp.const_factor(O.Arena.budget(ar), ar, y)
@@ -315,8 +315,8 @@ def dm_nd.pos(+k: O.Found) -> Bool:
   dm_nd.pos.go(O.eq_op(O.Arena.op(O.Found.ar(k), O.Found.i(k)), O.OpsCONST{}),
                O.UOp.const_factor(O.Arena.budget(O.Found.ar(k)), O.Found.ar(k), O.Found.i(k)))
 
-# AND THE ANSWER, AND IT IS `x.src[0] // y % k` (divandmod.py:23) -- **A DIV
-# AND THEN A MOD**, AND NOT A MOD OF A DIV.
+# AND THE ANSWER, AND IT IS `x.src[0] // y % k` (divandmod.py:23) -- A DIV
+# AND THEN A MOD, AND NOT A MOD OF A DIV.
 def dm_nd.answer(+ar: O.Arena, +x: U32, y: U32, +k: O.Found) -> O.Found:
   +q = O.UOp.alu(O.Found.ar(k), O.OpsDIV{}, [O.Arena.src0(ar, x), y])
   O.UOp.alu(O.Found.ar(q), O.OpsMOD{}, [O.Found.i(q), O.Found.i(k)])
@@ -362,32 +362,32 @@ def dm_nd.arm(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
 # NEEDS `split_uop`, `divides` AND `usum`, AND THE PORT HAS THE FIRST TWO AND
 # `usum` IS NOW IN `ops.bend`.
 #
-# AND THE THIRD WALL THIS PARAGRAPH ONCE NAMED IS **GONE**, AND IT IS GONE
-# BECAUSE IT WAS **FALSE**: `UOp.divide_exact` NEEDS A MULTISET OVER
-# `split_uop(MUL)` FACTORS AND THE PORT "HAS NO MULTISET" ✗ -- **AND THE PORT
-# HAS ONE** ✓ (`Ctr` + `ctr_of` + `ctr_inter`, `ops.bend:3947-4016` ✓) AND
-# `UOp.divide_exact` NOW **SUBTRACTS THE DIVISOR's FACTORS** ✓
+# AND THE THIRD WALL THIS PARAGRAPH ONCE NAMED IS GONE, AND IT IS GONE
+# BECAUSE IT WAS FALSE: `UOp.divide_exact` NEEDS A MULTISET OVER
+# `split_uop(MUL)` FACTORS AND THE PORT "HAS NO MULTISET" ✗ -- AND THE PORT
+# HAS ONE ✓ (`Ctr` + `ctr_of` + `ctr_inter`, `ops.bend:3947-4016` ✓) AND
+# `UOp.divide_exact` NOW SUBTRACTS THE DIVISOR's FACTORS ✓
 # (`UOp.divide_exact.den.all`, `ops.bend:4386` ✓) BECAUSE UPSTREAM's
 # `new_count` IS `Counter(num) - Counter(den)` ✓ (`ops.py:1044-1045` ✓) AND ITS
 # TEST IS `all(v>=0 ...)` ✓ (`ops.py:1046` ✓).  MEASURED 2026-11-25: WITHOUT
 # THAT HALF THE PORT ANSWERED `divide_exact(6x, y)` WITH A QUOTIENT WHERE
 # UPSTREAM ANSWERS `None` ✓.
 #
-# AND THERE ARE **TWO** UNPORTED ARMS AND NOT THREE: UPSTREAM's `divandmod.py`
+# AND THERE ARE TWO UNPORTED ARMS AND NOT THREE: UPSTREAM's `divandmod.py`
 # HAS `fold_divmod_congruence` (`:42-49` ✓) AND `nest_by_factor` (`:51-65` ✓)
-# AND **NO** `gcd_with_remainder` ✓ -- THE PORT's MARKER NAMED IT AND THE ARM
+# AND NO `gcd_with_remainder` ✓ -- THE PORT's MARKER NAMED IT AND THE ARM
 # WAS REMOVED UPSTREAM IN `7711bbac7` ("merge to fold_divmod_general",
-# upstream PR #13359 ✓) ✓✓.  **A WORK QUEUE THAT NAMES WORK THAT IS NOT THERE
-# IS A QUEUE THAT COUNTS WRONG** ✓.
+# upstream PR #13359 ✓) ✓✓.  A WORK QUEUE THAT NAMES WORK THAT IS NOT THERE
+# IS A QUEUE THAT COUNTS WRONG ✓.
 #
 # AND THE ARM IS FOUR FACTS, AND EACH IS A SEPARATE DEF SO A READER CAN SEE
 # WHICH ONE IS FALSE:
 #   * `d` IS A MOD (`divandmod.py:28`);
-#   * `y` IS A CONST AND ITS VALUE IS **POSITIVE** (`divandmod.py:21`, THE
+#   * `y` IS A CONST AND ITS VALUE IS POSITIVE (`divandmod.py:21`, THE
 #     "CONSTANT DENOMINATOR RULES" PREFACE: "these rules strictly require y to
 #     be a scalar constant > 0");
-#   * EACH TERM `u` OF THE SUM IS A MOD WHOSE DIVISOR **DIVIDES** `c`
-#     (`divandmod.py:29`), AND THEN THE TERM BECOMES ITS OWN **DIVIDEND**
+#   * EACH TERM `u` OF THE SUM IS A MOD WHOSE DIVISOR DIVIDES `c`
+#     (`divandmod.py:29`), AND THEN THE TERM BECOMES ITS OWN DIVIDEND
 #     (`u = u.src[0]`, `divandmod.py:30`);
 #   * AND AT LEAST ONE TERM CHANGED (`divandmod.py:32`), OR THE ARM DOES NOT
 #     FIRE.
@@ -397,7 +397,7 @@ def dm_nd.arm(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
 # THE PORT HAS IT AS `UOp.pop_const_node` (`ops.bend:4207`).
 #
 # AND THE ANSWER IS `(usum(new_xs) + const) % y` (`divandmod.py:33`), AND THE
-# `+ const` IS AN ADD OF THE CONST TO THE SUM -- AND `const` IS **ZERO** WHEN
+# `+ const` IS AN ADD OF THE CONST TO THE SUM -- AND `const` IS ZERO WHEN
 # `x` HAD NO CONST PART, AND UPSTREAM'S `identity_element(Ops.ADD, dt)` IS `0`
 # (`ops.py:57`), SO THE PORT ADDS A ZERO CONST IN THAT CASE RATHER THAN
 # SKIPPING THE ADD.  MEASURED: THE DENOTATION IS THE SAME EITHER WAY, AND THE
@@ -406,14 +406,14 @@ def dm_nd.arm(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
 # AND THE TERMS, AND `split_uop(ADD)` IS UPSTREAM'S `x_peeled.split_uop(Ops.ADD)`
 # (`divandmod.py:18`).
 def dm_rnm.terms(+ar: O.Arena, x: U32) -> List<&2, U32>:
-  # AND THE ARENA IS **THE PEELED NODE's OWN** AND NOT THE CALLER's, BECAUSE
+  # AND THE ARENA IS THE PEELED NODE's OWN AND NOT THE CALLER's, BECAUSE
   # `pop_const_node` GROWS THE ARENA AND THE CALLER's `+ar` BINDING IS THEN
   # STALE -- THE TERMS CAME OUT IN THE WRONG ORDER
   # (`x, z, y` INSTEAD OF `x, y, z`) BECAUSE THE SPLIT READ A STALE ARENA.
   +px = O.UOp.pop_const_node(ar, x, O.OpsADD{})
   O.UOp.split_uop(O.Arena.budget(ar), ar, px, O.OpsADD{})
 
-# AND THE CONST THAT CAME OFF `x`, AND IT IS THE **VALUE** AND NOT A NODE,
+# AND THE CONST THAT CAME OFF `x`, AND IT IS THE VALUE AND NOT A NODE,
 # BECAUSE `divandmod.py:33` ADDS IT AND `divandmod.py:21` COMPARES IT WITH
 # ZERO.  MEASURED: `UOp.pop_const_val` READS THE `CInt` OF THE CONST SRC.
 def dm_rnm.const.go(m: Maybe<&1, O.Const>) -> Maybe<&2, U32>:
@@ -466,7 +466,7 @@ def Rnm.changed(x: Rnm) -> Bool:
 # FILE ORDER AND TWO RECURSIVE DEFS ARE MUTUAL RECURSION.  MEASURED: A FIRST
 # DRAFT SPLIT IT INTO `dm_rnm.go` AND `dm_rnm.go.hit` AND THE SECOND CALLED
 # THE FIRST, AND BEND SAID "a def whose body is implemented before the def is
-# used".  **SO THE MATCH IS NOT THE RECURSIVE PART.**  THE HELPER RETURNS THE
+# used".  SO THE MATCH IS NOT THE RECURSIVE PART.  THE HELPER RETURNS THE
 # NEW TERM AND THE CHANGED FLAG, AND THE ONE FOLD CONSUMES THEM.
 def dm_rnm.hit.go(m: Maybe<&2, U32>, u: U32) -> Rnm:
   match m:
@@ -528,21 +528,21 @@ def dm_rnm(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
 
 # `divide_by_gcd` -- divandmod.py:72-77.  `x//y -> (x//gcd)//(y//gcd)`.
 #
-# AND THE **MOD HALF** IS THE SECOND ANSWER SHAPE AND NOT A VARIANT: UPSTREAM
+# AND THE MOD HALF IS THE SECOND ANSWER SHAPE AND NOT A VARIANT: UPSTREAM
 # RETURNS `ret*gcd if d.op is Ops.MOD else ret` (divandmod.py:76), SO THE MOD's
 # ANSWER IS THE RET MULTIPLIED BY THE GCD.  MEASURED 2026-11-24 ON CPYTHON AT
 # THE PIN: `MOD(0, 2x)` ANSWERS `MUL(MOD(c0,MUL(x,c1)),c2)` AND `DIV(0, 2x)`
-# ANSWERS `DIV(c0,MUL(x,c1))` -- **TWO DIFFERENT TREES FOR THE SAME GCD**, AND
-# THE PORT's OWN `symbolic.bend` HAS **ONLY THE DIV HALF** (`dm_gcd_ret` BUILDS
+# ANSWERS `DIV(c0,MUL(x,c1))` -- TWO DIFFERENT TREES FOR THE SAME GCD, AND
+# THE PORT's OWN `symbolic.bend` HAS ONLY THE DIV HALF (`dm_gcd_ret` BUILDS
 # `O.OpsDIV{}` UNCONDITIONALLY), SO THE MOD HALF WAS MISSING THERE TOO.
 #
-# AND `simplify()` IS **NOT** NEEDED, AND THAT IS MEASURED: UPSTREAM CALLS
+# AND `simplify()` IS NOT NEEDED, AND THAT IS MEASURED: UPSTREAM CALLS
 # `UOp.gcd(...).simplify()` AND THE PORT's `UOp.gcd` ALREADY ANSWERS
 # UPSTREAM's SIMPLIFIED FORM -- MEASURED, ON `gcd(x, 2x)` UPSTREAM ANSWERS
 # `(x*1.expand((4,)))` AND `simplify()` LEAVES IT ALONE, AND ON `gcd(0, 2x)`
-# BOTH ANSWER `2`.  **SO THE `simplify` WALL IS MEASURED FALSE FOR THIS ARM.**
+# BOTH ANSWER `2`.  SO THE `simplify` WALL IS MEASURED FALSE FOR THIS ARM.
 #
-# AND `all_uops` IS `x`'s OWN ADD-SPLIT AND **NOT** THE PEELED ONE:
+# AND `all_uops` IS `x`'s OWN ADD-SPLIT AND NOT THE PEELED ONE:
 # `all_uops = list(x.split_uop(Ops.ADD))` (divandmod.py:70) AND THE COMMENT
 # ABOVE IT SAYS "Reconstruct all uops including const for these checks" -- SO
 # THE CONST IS IN AND `uops_no_const` (`:18`) IS NOT.
@@ -588,7 +588,7 @@ def dm_dg_quo(+ar: O.Arena, num: U32, g: U32) -> Maybe<&2, O.Found>:
   +d = O.UOp.divide_exact(ar, num, g)
   dm_dg_quo.go(d, O.Dq.ok(d))
 
-# AND THE RET, AND IT IS `x/gcd . op y/gcd` WITH THE **ROOT's OWN OP** -- AND
+# AND THE RET, AND IT IS `x/gcd . op y/gcd` WITH THE ROOT's OWN OP -- AND
 # THAT IS THE PART THE PORT's OWN `symbolic.bend` GOT WRONG, BECAUSE IT BUILT
 # `O.OpsDIV{}` UNCONDITIONALLY.
 def dm_dg_ret.put(+ar: O.Arena, ai: U32, b: Maybe<&2, O.Found>, op: O.Op) -> Maybe<&2, O.Found>:
@@ -629,13 +629,13 @@ def dm_dg_arm.hit(ret: Maybe<&2, O.Found>, ismod: Bool, +ar: O.Arena, g: U32) ->
     case Some{r}: dm_dg_arm.hit2(r, ismod, ar, g)
     case None{}: None{}
 
-# AND THE ARENA IS **THE GCD's OWN** AND NOT THE CALLER's, AND THAT IS THE
+# AND THE ARENA IS THE GCD's OWN AND NOT THE CALLER's, AND THAT IS THE
 # WHOLE BUG AND IT IS MEASURED: `O.UOp.gcd` GROWS THE ARENA AND ANSWERS IN THE
-# GROWN ONE, SO A STALE `ar` READS THE ARENA's **BOTTOM NODE** -- AND THE
+# GROWN ONE, SO A STALE `ar` READS THE ARENA's BOTTOM NODE -- AND THE
 # BOTTOM NODE IS A NOOP, SO EVERY `Arena.op` READS "NOOP" AND EVERY
 # `const_factor` ON AN ADD READS 1 INSTEAD OF ITS FACTORS.  MEASURED 2026-11-24:
-# WITH A STALE ARENA THE WALK COLLECTED **ONE** NODE INSTEAD OF THREE AND
-# `const_factor(2 + 2x)` ANSWERED **NOT 2**; WITH THE GCD's OWN ARENA IT
+# WITH A STALE ARENA THE WALK COLLECTED ONE NODE INSTEAD OF THREE AND
+# `const_factor(2 + 2x)` ANSWERED NOT 2; WITH THE GCD's OWN ARENA IT
 # ANSWERS 2 AND THE WALK COLLECTS THREE.
 def dm_dg_arm.go(+ar: O.Arena, +d: U32, +g: O.Found, isone: Bool) -> Maybe<&2, O.Found>:
   match isone:
@@ -650,50 +650,50 @@ def dm_dg_arm(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
   dm_dg_arm.go(O.Found.ar(g), d, g, dm_dg_is_one(O.Found.ar(g), O.Found.i(g)))
 
 # AND THE ARM THAT TAKES THE GCD's OWN FOUND, AND THE LADDER COMPUTES THE GCD
-# **ONCE** BECAUSE BOTH THE `divide_by_gcd` ARM AND THE `factor_remainder` ARM
-# READ NODES AND THE GCD **GROWS THE ARENA**.
+# ONCE BECAUSE BOTH THE `divide_by_gcd` ARM AND THE `factor_remainder` ARM
+# READ NODES AND THE GCD GROWS THE ARENA.
 def dm_dg_arm.g(+ar: O.Arena, +d: U32, +g: O.Found) -> Maybe<&2, O.Found>:
   dm_dg_arm.go(O.Found.ar(g), d, g, dm_dg_is_one(O.Found.ar(g), O.Found.i(g)))
 
 # `factor_remainder` -- divandmod.py:78-91.  `(d*x+y)//d -> x+y//d`.
 #
-# AND IT IS THE **LAST** OF THE VARIABLE-DENOMINATOR RULES, AND IT IS THE ONE
+# AND IT IS THE LAST OF THE VARIABLE-DENOMINATOR RULES, AND IT IS THE ONE
 # WITH THE MOST MOVING PARTS: TWO LISTS (`quo` AND `rem`), A `Maybe` FOR EACH
 # TERM, AND A `vmin` OVER A SUM.
 #
-# AND **THE ARM IS REACHABLE** AND THAT IS MEASURED, AND THE MEASUREMENT CHANGES
+# AND THE ARM IS REACHABLE AND THAT IS MEASURED, AND THE MEASUREMENT CHANGES
 # WHAT THE ARM's SHAPE IS.  MEASURED 2026-11-25 ON CPYTHON AT THE PIN:
-# **THE DIVISOR MUST BE A VARIABLE AND NOT A CONST.**  UPSTREAM's OWN TEST
+# THE DIVISOR MUST BE A VARIABLE AND NOT A CONST.  UPSTREAM's OWN TEST
 # SAYS SO: `test/null/test_uop_symbolic.py:584`
 # `test_symbolic_factor_remainder_div` TESTS `(d*a+b)//d` WITH
-# `d = Variable("d", 1, 10)` -- **A VARIABLE AND NOT A CONST.**  AND THE
+# `d = Variable("d", 1, 10)` -- A VARIABLE AND NOT A CONST.  AND THE
 # DIFFERENCE IS NOT COSMETIC:
 #
 #   * A CONST DIVISOR PUTS THE ARM BEHIND `divide_by_gcd` (divandmod.py:72-76),
-#     WHOSE `gcd` IS `EXPAND(c1, c4)` -- **NOT** A `CONST` -- SO UPSTREAM's
-#     GUARD `gcd.op is Ops.CONST and gcd.val==1` IS **FALSE** AND THE ARM
-#     FIRES AND THEN `unwrap(x.divide_exact(gcd))` **RAISES**
+#     WHOSE `gcd` IS `EXPAND(c1, c4)` -- NOT A `CONST` -- SO UPSTREAM's
+#     GUARD `gcd.op is Ops.CONST and gcd.val==1` IS FALSE AND THE ARM
+#     FIRES AND THEN `unwrap(x.divide_exact(gcd))` RAISES
 #     `AssertionError`.  MEASURED: EVERY CONST-DIVISOR SHAPE I BUILT CRASHED
 #     UPSTREAM (`DIV(2x+y,2)`, `DIV(3x+y,3)`, `DIV(6x+3,6)`, `MOD(2x+y,2)`,
 #     AND EVERY CONST-ONLY NUMERATOR, WHICH THE `fold_divmod_congruence` ARM
 #     CATCHES FIRST ANYWAY).
-#   * A **VARIABLE** DIVISOR CONTRIBUTES NOTHING TO THE GCD, SO THE GCD IS
-#     **1** -- AND A VARIABLE's `_shape` IS `()` (`UOp.variable` IS
+#   * A VARIABLE DIVISOR CONTRIBUTES NOTHING TO THE GCD, SO THE GCD IS
+#     1 -- AND A VARIABLE's `_shape` IS `()` (`UOp.variable` IS
 #     `UOp(Ops.PARAM, src=(UOp(Ops.STACK),), ...)`, ops.py:973-975), SO
-#     `x.const_like(0)` IS A **BARE `CONST 0`** AND NOT AN `EXPAND`.
+#     `x.const_like(0)` IS A BARE `CONST 0` AND NOT AN `EXPAND`.
 #
 # AND SO THE ARM's ANSWER, MEASURED ON CPYTHON AT THE PIN:
 #   `(d*a+b)//d`   -> `ADD(DIV(ADD(ADD(c0,b),c0),d), ADD(c0,MUL(c1,a)))`
 #   `(d*a+b)%d`    -> `MOD(ADD(ADD(c0,b),c0),d)`
 #   `(d*a*20+b)//(5*d)` -> `ADD(DIV(ADD(ADD(c0,b),c0),MUL(d,c5)), ADD(c0,MUL(c4,a)))`
 #
-# AND **THE `sum` IS PYTHON's BUILTIN `sum` AND NOT `UOp.usum`**, AND THAT IS A
+# AND THE `sum` IS PYTHON's BUILTIN `sum` AND NOT `UOp.usum`, AND THAT IS A
 # DIFFERENCE WITH A VISIBLE ANSWER: PYTHON's `sum` STARTS WITH THE INT `0`,
 # SO `sum([r0])` IS `ADD(c0, r0)`; `UOp.usum` (mixin/elementwise.py:40) STARTS
-# WITH THE **FIRST ELEMENT**, SO IT IS `r0`.  UPSTREAM's `factor_remainder`
+# WITH THE FIRST ELEMENT, SO IT IS `r0`.  UPSTREAM's `factor_remainder`
 # USES THE BUILTIN (divandmod.py:89 `sum(rem)` AND :91 `sum(quo)`), AND THE
-# `remove_nested_mod` ARM USES `UOp.usum` (divandmod.py:33) -- **TWO
-# DIFFERENT SUMS IN ONE FILE**, AND THE PORT HAS BOTH.
+# `remove_nested_mod` ARM USES `UOp.usum` (divandmod.py:33) -- TWO
+# DIFFERENT SUMS IN ONE FILE, AND THE PORT HAS BOTH.
 #
 # AND THE `quo`/`rem` LISTS ARE ONE RECORD BECAUSE UPSTREAM's LOOP CARRIES
 # BOTH AND A TUPLE OF LISTS IS NOT A THING BEND HAS.
@@ -714,10 +714,10 @@ def Fr.rem(x: Fr) -> List<&2, U32>:
     case Fr{ar, quo, rem}: rem
 
 # AND THE TERMS, AND IT IS `list(x.split_uop(Ops.ADD))` (divandmod.py:70) --
-# **THE NUMERATOR's OWN ADD TERMS AND NOT THE `divide_by_gcd` LIST.**  THE
+# THE NUMERATOR's OWN ADD TERMS AND NOT THE `divide_by_gcd` LIST.  THE
 # `divide_by_gcd` ARM'S LIST IS `UOp.gcd(*all_uops, y)` (divandmod.py:73) AND
-# SO IT **APPENDS `y`**, AND `factor_remainder` READS THE **SAME** `all_uops`
-# (divandmod.py:81) **WITHOUT** THE `y`.  THE PORT HAS BOTH AND THE TWO ARE
+# SO IT APPENDS `y`, AND `factor_remainder` READS THE SAME `all_uops`
+# (divandmod.py:81) WITHOUT THE `y`.  THE PORT HAS BOTH AND THE TWO ARE
 # DIFFERENT FUNCTIONS: `dm_dg_uops` APPENDS `y` AND `dm_fr_terms` DOES NOT.
 def dm_fr_terms.go(+l: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match l:
@@ -735,7 +735,7 @@ def dm_fr.sum.go(+l: List<&2, U32>, +acc: O.Found) -> O.Found:
     case h <> t: dm_fr.sum.go(t, O.UOp.alu(O.Found.ar(acc), O.OpsADD{}, [O.Found.i(acc), h]))
 
 # AND THE FIRST TERM, AND PYTHON's `sum` STARTS WITH THE INT `0` AND SO THE
-# FIRST TERM IS `ADD(c0, r0)` AND **NOT** `r0` -- AND THE EMPTY LIST IS THE
+# FIRST TERM IS `ADD(c0, r0)` AND NOT `r0` -- AND THE EMPTY LIST IS THE
 # BARE `c0`.  MEASURED 2026-11-25: A FIRST DRAFT FOLDED FROM THE `c0` AND
 # ANSWERED `ADD(c0,c0)` FOR AN EMPTY LIST, AND THE PORT ANSWERED
 # `ADD(c0,ADD(c0,c0))` WHERE UPSTREAM ANSWERS `ADD(c0,MUL(c1,a))`.
@@ -748,7 +748,7 @@ def dm_fr.sum(+ar: O.Arena, l: List<&2, U32>) -> O.Found:
   dm_fr.sum.first(l, O.UOp.const(ar, O.CInt{H.i64_of_i32(0)}))
 
 # AND THE ZERO TERM, AND IT IS `x.const_like(0)` (divandmod.py:89) -- AND FOR A
-# VARIABLE's NUMERATOR THE `_shape` IS `()` SO IT IS A **BARE `CONST 0`** AND
+# VARIABLE's NUMERATOR THE `_shape` IS `()` SO IT IS A BARE `CONST 0` AND
 # NOT AN `EXPAND` (ops.py:572-574: `ret._mop(Ops.EXPAND, arg=self._shape) if
 # self._shape and ...` -- AND `self._shape` IS FALSY FOR `()`).
 def dm_fr.zero(+ar: O.Arena) -> O.Found:
@@ -756,8 +756,8 @@ def dm_fr.zero(+ar: O.Arena) -> O.Found:
 
 # AND THE `quo` TERM OF THE CONSTANT BRANCH, AND IT IS
 # `u.divides(c)*(c//y.val)` FOR A DIV AND `u.const_like(0)` FOR A MOD
-# (divandmod.py:85) -- **A MULTIPLICATION** -- AND THE FIRST DRAFT BUILT A
-# **DIVISION**, AND MEASURED 2026-11-25 ON `(6a+b)//4` THE PORT ANSWERED A DEEP
+# (divandmod.py:85) -- A MULTIPLICATION -- AND THE FIRST DRAFT BUILT A
+# DIVISION, AND MEASURED 2026-11-25 ON `(6a+b)//4` THE PORT ANSWERED A DEEP
 # `ADD(c0, ADD(c0, ... ADD(c0,Pb),Pb)...)` NEST WHERE UPSTREAM ANSWERS
 # `ADD(DIV(ADD(ADD(ADD(c0,MUL(MUL(a,c1),c2)),b),c0),c4),ADD(c0,MUL(MUL(a,c1),c1)))`.
 def dm_fr.quo_of.go(isdiv: Bool, +ar: O.Arena, +d: O.Dv, c: H.I64, +y: H.I64) -> O.Found:
@@ -774,17 +774,17 @@ def dm_fr.quo_of(+ar: O.Arena, +d: O.Dv, c: H.I64, +y: H.I64, isdiv: Bool) -> O.
 # (divandmod.py:84).
 #
 # AND `d`'s QUOTIENT INDEX IS READ IN `ar`, AND THAT IS CORRECT BECAUSE `ar`
-# **CONTAINS** THE ARENA `UOp.divides` ANSWERED IN: AN ARENA IS APPEND-ONLY,
+# CONTAINS THE ARENA `UOp.divides` ANSWERED IN: AN ARENA IS APPEND-ONLY,
 # SO A DESCENDANT READS EVERY ANCESTOR's INDEX AS THE SAME NODE.
 def dm_fr.rem_of(+ar: O.Arena, +d: O.Dv, c: H.I64, +y: H.I64) -> O.Found:
   +cc = O.UOp.const(ar, O.CInt{H.i64_mod(c, y)})
   O.UOp.alu(O.Found.ar(cc), O.OpsMUL{}, [O.Found.i(O.Dv.f(d)), O.Found.i(cc)])
 
-# AND THE **ARENA** IS **ONE CHAIN** AND NOT A TREE OF BRANCHES: EVERY NODE IS
-# BUILT FROM THE PREVIOUS NODE's ARENA AND THE RECORD's ARENA IS THE **LAST**
+# AND THE ARENA IS ONE CHAIN AND NOT A TREE OF BRANCHES: EVERY NODE IS
+# BUILT FROM THE PREVIOUS NODE's ARENA AND THE RECORD's ARENA IS THE LAST
 # ONE.  MEASURED 2026-11-25: WITH THE `quo` TERM AND THE `rem` TERM BUILT IN
-# **TWO BRANCHES** OF ONE ARENA THEY READ EACH OTHER's INDICES, AND AN INDEX
-# THAT IS OUT OF RANGE READS THE ARENA's **BOTTOM NOOP NODE** -- AND THE PORT
+# TWO BRANCHES OF ONE ARENA THEY READ EACH OTHER's INDICES, AND AN INDEX
+# THAT IS OUT OF RANGE READS THE ARENA's BOTTOM NOOP NODE -- AND THE PORT
 # ANSWERED A DEEP NOOP CHAIN WHERE UPSTREAM ANSWERS A TREE.  THE PLANT's
 # CASE 12 IS THIS RULE.
 def dm_fr.term.go7(ok: Bool, +d: O.Dv, +ar: O.Arena, +u: U32, +y: U32, +yv: H.I64, +isdiv: Bool, +acc: Fr, +cf: H.I64) -> Fr:
@@ -796,9 +796,9 @@ def dm_fr.term.go7(ok: Bool, +d: O.Dv, +ar: O.Arena, +u: U32, +y: U32, +yv: H.I6
                        List.append(&2, U32, Fr.rem(acc), [O.Found.i(r)])}
     case False{}: Fr{ar, Fr.quo(acc), List.append(&2, U32, Fr.rem(acc), [u])}
 
-# AND THE ARENA IS **THE DIVIDES's OWN** AND NOT THE CALLER's, BECAUSE
+# AND THE ARENA IS THE DIVIDES's OWN AND NOT THE CALLER's, BECAUSE
 # `UOp.divides` GROWS THE ARENA AND ANSWERS IN THE GROWN ONE, AND A STALE
-# `ar` READS THE ARENA's **BOTTOM NOOP NODE**.
+# `ar` READS THE ARENA's BOTTOM NOOP NODE.
 def dm_fr.term.go6(+ar: O.Arena, +u: U32, +y: U32, +yv: H.I64, +isdiv: Bool, +acc: Fr, +cf: H.I64) -> Fr:
   +d = O.UOp.divides(O.Arena.budget(ar), ar, cf, u)
   dm_fr.term.go7(O.Dv.ok(d), d, O.Found.ar(O.Dv.f(d)), u, y, yv, isdiv, acc, cf)
@@ -840,7 +840,7 @@ def dm_fr.go(+us: List<&2, U32>, +y: U32, +yv: H.I64, +isconst: Bool, +isdiv: Bo
       dm_fr.go(t, y, yv, isconst, isdiv, n)
 
 # AND THE ANSWER, AND IT IS `new_x%y` FOR A MOD AND `new_x//y+sum(quo)` FOR A
-# DIV (divandmod.py:91) -- **AND THE `sum(quo)` IS NOT OPTIONAL**, AND A FIRST
+# DIV (divandmod.py:91) -- AND THE `sum(quo)` IS NOT OPTIONAL, AND A FIRST
 # DRAFT DROPPED IT AND THE PORT ANSWERED A DIFFERENT TREE.
 def dm_fr.answer.go(isdiv: Bool, +ar: O.Arena, +nx: O.Found, +quo: List<&2, U32>, y: U32) -> Maybe<&2, O.Found>:
   match isdiv:
@@ -855,8 +855,8 @@ def dm_fr.answer(+ar: O.Arena, +nx: O.Found, +quo: List<&2, U32>, y: U32, isdiv:
   dm_fr.answer.go(isdiv, ar, nx, quo, y)
 
 # AND `y`'s VALUE, AND IT IS THE CONST's AND NOT A `Maybe` -- AND FOR A
-# **VARIABLE** DIVISOR IT IS **NOT A CONST AT ALL**, SO `y.op is Ops.CONST` IS
-# **FALSE** AND THE CONSTANT BRANCH OF THE ARM NEVER FIRES.  THAT IS EXACTLY
+# VARIABLE DIVISOR IT IS NOT A CONST AT ALL, SO `y.op is Ops.CONST` IS
+# FALSE AND THE CONSTANT BRANCH OF THE ARM NEVER FIRES.  THAT IS EXACTLY
 # WHY A VARIABLE DIVISOR REACHES THE ARM AT ALL.
 def dm_fr.yval(+ar: O.Arena, y: U32) -> H.I64:
   O.UOp.const_factor(O.Arena.budget(ar), ar, y)
@@ -872,17 +872,17 @@ def dm_fr.neg2(m: Maybe<&2, F.Bnd>) -> Bool:
     case Some{b}: dm_fr.neg3(b)
     case None{}: False{}
 
-# AND THE ARENA IS **THE TABLE's OWN** AND NOT THE CALLER's, BECAUSE
+# AND THE ARENA IS THE TABLE's OWN AND NOT THE CALLER's, BECAUSE
 # `F.UOp.fold(ar)` GROWS THE ARENA AND ANSWERS IN THE GROWN ONE, AND A STALE
-# `ar` READS THE ARENA's **BOTTOM NOOP NODE** -- AND THE `vmin` OF A NOOP IS
-# **NOT NEGATIVE**, SO A STALE ARENA **SILENTLY PASSES THE GUARD**.  THIS IS
+# `ar` READS THE ARENA's BOTTOM NOOP NODE -- AND THE `vmin` OF A NOOP IS
+# NOT NEGATIVE, SO A STALE ARENA SILENTLY PASSES THE GUARD.  THIS IS
 # THE FIRST DRAFT READ `F.UOp.vmin(ar, F.UOp.fold(ar), u)` AND THE
 # PORT ANSWERED A STACK OF `DIV(c2,c2)` NODES.
 def dm_fr.neg(+ar: O.Arena, u: U32) -> Bool:
   +fx = F.folded(ar)
   dm_fr.neg2(F.UOp.vmin(F.Folded.ar(fx), F.mm.sweep(F.Folded.ar(fx), F.Folded.t(fx)), u))
 
-# AND THE `new_x.vmin<0` GUARD (divandmod.py:90), AND IT IS OVER THE **SUM**,
+# AND THE `new_x.vmin<0` GUARD (divandmod.py:90), AND IT IS OVER THE SUM,
 # SO IT NEEDS THE SUM's NODE.
 def dm_fr.nxneg(+ar: O.Arena, +nx: O.Found) -> Bool:
   +fx = F.folded(O.Found.ar(nx))
@@ -929,17 +929,17 @@ def dm_fr.arm(+ar: O.Arena, +d: U32, +x: U32, +y: U32) -> Maybe<&2, O.Found>:
 
 # ---- THE CONSTANT DENOMINATOR -- divandmod.py:19-21.
 #
-# AND THE WHOLE "** Constant Denominator Rules **" BLOCK (divandmod.py:19-70)
+# AND THE WHOLE " Constant Denominator Rules " BLOCK (divandmod.py:19-70)
 # IS INSIDE `if y.op is Ops.CONST and (c := y.val) > 0:` (divandmod.py:21), AND
-# SO THE TWO ARMS BELOW INHERIT THAT GUARD AND MUST **NOT** ANSWER A VARIABLE
+# SO THE TWO ARMS BELOW INHERIT THAT GUARD AND MUST NOT ANSWER A VARIABLE
 # DIVISOR.
 #
 # AND `c` IS READ BY `UOp.const_factor` (ops.py:1014-1017), WHICH ANSWERS A
-# CONST's VALUE AND **1** FOR EVERYTHING ELSE -- SO THE `y.op is Ops.CONST` TEST
+# CONST's VALUE AND 1 FOR EVERYTHING ELSE -- SO THE `y.op is Ops.CONST` TEST
 # IS SEPARATE AND NOT INFERRED FROM THE VALUE.
 #
-# AND THE VALUES ARE **U32** AND NOT `H.I64`, AND THE REASON IS MEASURED: A
-# PLAIN PARAMETER IS **CONSUMED ONCE** IN BEND (MEASURED: "a (consumed more than
+# AND THE VALUES ARE U32 AND NOT `H.I64`, AND THE REASON IS MEASURED: A
+# PLAIN PARAMETER IS CONSUMED ONCE IN BEND (MEASURED: "a (consumed more than
 # once)"), AND THE DIVISOR IS READ IN SEVEN PLACES.  A `+` PARAMETER MAY BE
 # READ MANY TIMES.  AND THE CONST's VALUE IS TRUNCATED TO 32 BITS BY `H.lo32` --
 # WHICH IS WHAT `dm_val.go` ALREADY DOES FOR EVERY CONST IN THIS FILE -- AND
@@ -959,7 +959,7 @@ def dm_cd.ok(+ar: O.Arena, +y: U32) -> Bool:
 
 # AND THE PEELED CONST, AND IT IS `x.pop_const()`'s SECOND HALF
 # (divandmod.py:16) -- AND `UOp.pop_const_val` ANSWERS `None` WHEN NOTHING WAS
-# PEELED, WHICH IS UPSTREAM's `identity_element(Ops.ADD, dt)` = **0**
+# PEELED, WHICH IS UPSTREAM's `identity_element(Ops.ADD, dt)` = 0
 # (ops.py:57).
 def dm_pc.cv.go(c: O.Const) -> U32:
   match c:
@@ -974,21 +974,21 @@ def dm_pc.cv(m: Maybe<&1, O.Const>) -> U32:
 # ---- `exact division keeps the structure of x` -- divandmod.py:35-36.
 # `(q*c+k)//c -> q+k//c`.
 #
-# AND IT IS **NOT** IN THE PORT's WORK QUEUE, AND THAT IS A DEFECT THIS SECTION
-# FIXES: THE TODO BLOCK NAMED `:38-49` AND `:51-65` AND **NOTHING FOR `:36`**,
-# SO THE ARM WAS MISSING **AND NOT EVEN COUNTED** -- AND A QUEUE THAT DOES NOT
+# AND IT IS NOT IN THE PORT's WORK QUEUE, AND THAT IS A DEFECT THIS SECTION
+# FIXES: THE TODO BLOCK NAMED `:38-49` AND `:51-65` AND NOTHING FOR `:36`,
+# SO THE ARM WAS MISSING AND NOT EVEN COUNTED -- AND A QUEUE THAT DOES NOT
 # COUNT AN ARM IS A QUEUE THAT COUNTS WRONG.
 #
 # AND THE THREE FACTS UPSTREAM's LINE ASKS FOR (divandmod.py:36):
 #   `d.op is Ops.DIV` -- THE ROOT IS A DIVISION.
 #   `x_peeled.divides(c) IS NOT None` -- THE PEELED NUMERATOR IS EXACTLY
 #     DIVISIBLE BY THE CONSTANT DIVISOR.
-#   `const//c` -- AND IT IS A **FLOOR** DIVISION.
+#   `const//c` -- AND IT IS A FLOOR DIVISION.
 #
-# AND THE ANSWER IS `q + const//c` (divandmod.py:36) AND `q` IS A **UOP** AND
-# `const//c` IS AN **INT**, SO THE INT IS THE **SECOND** SRC OF THE ADD
+# AND THE ANSWER IS `q + const//c` (divandmod.py:36) AND `q` IS A UOP AND
+# `const//c` IS AN INT, SO THE INT IS THE SECOND SRC OF THE ADD
 # (elementwise.py:83 `add` -> `_broadcasted(x, reverse=False)` -> `lhs.alu(op,
-# rhs)`) -- AND THAT IS THE **OPPOSITE** ORDER FROM `int + uop`.
+# rhs)`) -- AND THAT IS THE OPPOSITE ORDER FROM `int + uop`.
 def dm_ex.quot.go(ok: Bool, +d: O.Dv) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{O.Dv.f(d)}
@@ -996,13 +996,13 @@ def dm_ex.quot.go(ok: Bool, +d: O.Dv) -> Maybe<&2, O.Found>:
 
 # AND THE QUOTIENT, AND IT IS `x_peeled.divides(c)` (divandmod.py:36) -- AND THE
 # PORT's `UOp.divides` ANSWERS UPSTREAM's SHAPE: A `Dv` WHOSE `ok` SAYS
-# "DIVIDES" AND WHOSE `f` IS THE **QUOTIENT NODE**.
+# "DIVIDES" AND WHOSE `f` IS THE QUOTIENT NODE.
 def dm_ex.quot(+ar: O.Arena, +px: U32, +c: U32) -> Maybe<&2, O.Found>:
   +d = O.UOp.divides(O.Arena.budget(ar), ar, H.i64_of_i32(c), px)
   dm_ex.quot.go(O.Dv.ok(d), d)
 
 # AND THE ANSWER, AND IT IS `q + const//c` -- A UOP PLUS AN INT, SO THE INT IS
-# THE **SECOND** SRC.
+# THE SECOND SRC.
 def dm_ex.answer(+ar: O.Arena, +q: O.Found, +cv: U32, +c: U32) -> O.Found:
   +cc = O.UOp.const(O.Found.ar(q), O.CInt{H.i64_of_i32(dm_floordiv(cv, c))})
   O.UOp.alu(O.Found.ar(cc), O.OpsADD{}, [O.Found.i(q), O.Found.i(cc)])
@@ -1035,36 +1035,36 @@ def dm_ex.arm(+ar: O.Arena, +d: U32, +x: U32, +y: U32) -> Maybe<&2, O.Found>:
 # ---- `fold_divmod_congruence` -- divandmod.py:42-49, AND THE SHARED
 # DECOMPOSITION AT divandmod.py:39-40.
 #
-# AND THE ARM IS **THE CARTESIAN PRODUCT** (divandmod.py:46) AND NOT A LOOP, AND
-# **THE FIRST COMBINATION THAT FIRES IS THE ANSWER** -- SO THE ORDER OF THE
+# AND THE ARM IS THE CARTESIAN PRODUCT (divandmod.py:46) AND NOT A LOOP, AND
+# THE FIRST COMBINATION THAT FIRES IS THE ANSWER -- SO THE ORDER OF THE
 # PRODUCT IS PART OF THE ANSWER AND NOT A DETAIL: `itertools.product` VARIES
-# THE **FIRST** FACTOR SLOWEST.
+# THE FIRST FACTOR SLOWEST.
 #
-# AND THE CHOICES ARE PER TERM (divandmod.py:45) AND THERE ARE **TWO** OF THEM
-# WHEN `r*2 == c` (AN EXACT TIE) **OR** WHEN THERE IS **ONE** TERM, AND **ONE**
-# OTHERWISE, AND THE ONE IS `min(r, r-c, key=abs)` -- **AND NOT `r`**, WHICH IS
+# AND THE CHOICES ARE PER TERM (divandmod.py:45) AND THERE ARE TWO OF THEM
+# WHEN `r*2 == c` (AN EXACT TIE) OR WHEN THERE IS ONE TERM, AND ONE
+# OTHERWISE, AND THE ONE IS `min(r, r-c, key=abs)` -- AND NOT `r`, WHICH IS
 # THE SECOND HALF OF WHAT THE LINE SAYS.
 #
-# AND THE `rem` TREE AND THE ANSWER's TREES ARE **BUILT WHILE THE COMBINATION
-# IS BUILT** AND NOT AT THE LEAF, AND THAT IS A CHOICE AND NOT AN ACCIDENT:
+# AND THE `rem` TREE AND THE ANSWER's TREES ARE BUILT WHILE THE COMBINATION
+# IS BUILT AND NOT AT THE LEAF, AND THAT IS A CHOICE AND NOT AN ACCIDENT:
 # THE ANSWER's SUM IS OVER `zip(factors, rems, terms)` (divandmod.py:49) AND
-# BUILDING IT AT THE LEAF WOULD NEED A **THREE**-LIST ZIP, AND THE PORT's
+# BUILDING IT AT THE LEAF WOULD NEED A THREE-LIST ZIP, AND THE PORT's
 # PRODUCT CARRIES THE TWO HALVES AS TWO ACCUMULATORS INSTEAD.  THE TREES ARE
-# THE SAME EITHER WAY: THE GATE COMPARES **TREES** AND NOT ARENA INDICES.
+# THE SAME EITHER WAY: THE GATE COMPARES TREES AND NOT ARENA INDICES.
 #
-# AND **THE ARENA IS **ONE CHAIN** AND NOT A TREE OF BRANCHES**, AND THE RULE IS
-# THE PORT's OWN: `O.UOp.alu` AND `O.UOp.const` TAKE A **PLAIN** `ar`
-# (ops.bend:2020, :2139), **SO THE GROWTH IS NOT THREADED BACK** AND A CALLER's
-# `ar` BINDING IS **STALE** AFTER THE CALL.  SO EVERY NODE HERE IS BUILT IN **THE
-# PREVIOUS NODE's OWN ARENA** (`O.Found.ar(x)`), AND THE FOLD IS GIVEN **THE
-# NODE's OWN ARENA**.  MEASURED 2026-11-27: WITH A STALE ARENA THE `rem` LIVES
-# IN A BRANCH THE FOLD NEVER SEES, `F.UOp.vmin` ANSWERS `None` FOR IT, AND **A
-# `None` BOUND READS AS "NOT NEGATIVE"** -- SO THE ARM NEVER FIRES AND IT NEVER
+# AND THE ARENA IS ONE CHAIN AND NOT A TREE OF BRANCHES, AND THE RULE IS
+# THE PORT's OWN: `O.UOp.alu` AND `O.UOp.const` TAKE A PLAIN `ar`
+# (ops.bend:2020, :2139), SO THE GROWTH IS NOT THREADED BACK AND A CALLER's
+# `ar` BINDING IS STALE AFTER THE CALL.  SO EVERY NODE HERE IS BUILT IN THE
+# PREVIOUS NODE's OWN ARENA (`O.Found.ar(x)`), AND THE FOLD IS GIVEN THE
+# NODE's OWN ARENA.  MEASURED 2026-11-27: WITH A STALE ARENA THE `rem` LIVES
+# IN A BRANCH THE FOLD NEVER SEES, `F.UOp.vmin` ANSWERS `None` FOR IT, AND A
+# `None` BOUND READS AS "NOT NEGATIVE" -- SO THE ARM NEVER FIRES AND IT NEVER
 # SAYS WHY.
 #
 # AND THE CONTEXT, AND IT IS THE DIVISOR's VALUE, THE PEELED CONST, THE TERM
 # COUNT (FOR THE `len(terms)==1` TEST) AND WHETHER THE ROOT IS A MODULATION --
-# AND IT HOLDS NO ARENA, SO IT IS **COPYABLE** AND NOT LINEAR.
+# AND IT HOLDS NO ARENA, SO IT IS COPYABLE AND NOT LINEAR.
 type Cgx is Data:
   Cgx{c: U32, cv: U32, n: U32, ismod: Bool}
 
@@ -1084,8 +1084,8 @@ def Cgx.ismod(x: Cgx) -> Bool:
   match x:
     case Cgx{c, cv, n, ismod}: ismod
 
-# AND THE CONTEXT's BUILDER, AND IT IS A DEF OF ITS OWN BECAUSE A **RECORD
-# CONSTRUCTOR WITH A COMPUTED FIELD CANNOT BE BOUND TO A VARIABLE** (MEASURED
+# AND THE CONTEXT's BUILDER, AND IT IS A DEF OF ITS OWN BECAUSE A RECORD
+# CONSTRUCTOR WITH A COMPUTED FIELD CANNOT BE BOUND TO A VARIABLE (MEASURED
 # 2026-11-27: "expected : an annotated term (cannot infer)").
 def dm_cg.ctx(+c: U32, +cv: U32, +n: U32, ismod: Bool) -> Cgx:
   Cgx{c, cv, n, ismod}
@@ -1118,16 +1118,16 @@ def dm_cg.empty(+ar: O.Arena) -> Cg:
 
 # AND THE DECOMPOSITION, AND IT IS `[(u.divides(f:=u.const_factor()),f) for u in
 # uops_no_const]` (divandmod.py:39) -- AND THE PORT's `UOp.divides` ANSWERS
-# UPSTREAM's SHAPE, AND **A FAILED** `divides` **MEANS UPSTREAM CRASHES** (THE
+# UPSTREAM's SHAPE, AND A FAILED `divides` MEANS UPSTREAM CRASHES (THE
 # `terms` LIST THEN HOLDS A `None` AND `r*v` IS A `TypeError`), SO THE PORT
 # ANSWERS "NO FOLD" INSTEAD, AND A CASE THAT COMPARES A PORT ANSWER AGAINST AN
 # UPSTREAM CRASH IS NOT A DIFFERENTIAL ROW.
 #
-# AND THE ARENA OF THE DECOMPOSITION, AND IT IS **THE `divides`' OWN BRANCH** AND
+# AND THE ARENA OF THE DECOMPOSITION, AND IT IS THE `divides`' OWN BRANCH AND
 # NOT THE CALLER's -- MEASURED 2026-11-27: `UOp.divides` BUILDS ITS QUOTIENT IN
-# `Found.ar(Dv.f(d))` (ops.bend:4257) AND **THAT BRANCH IS NOT THE CALLER's
-# ARENA**, SO A NODE BUILT AFTERWARDS IN THE CALLER's ARENA HAS A SRC THE
-# CALLER's ARENA DOES NOT CONTAIN -- AND THE FOLD THEN RESOLVES **NOTHING**
+# `Found.ar(Dv.f(d))` (ops.bend:4257) AND THAT BRANCH IS NOT THE CALLER's
+# ARENA, SO A NODE BUILT AFTERWARDS IN THE CALLER's ARENA HAS A SRC THE
+# CALLER's ARENA DOES NOT CONTAIN -- AND THE FOLD THEN RESOLVES NOTHING
 # DOWNSTREAM OF IT.
 def dm_cg.dec.step(ok: Bool, +d: O.Dv, +f: U32, +acc: Cg) -> Cg:
   match ok:
@@ -1146,7 +1146,7 @@ def dm_cg.dec.go(+us: List<&2, U32>, +ar: O.Arena, +acc: Cg) -> Cg:
       dm_cg.dec.go(t, O.Found.ar(O.Dv.f(d)), n)
 
 # AND THE REMAINDER, AND IT IS `r = f % c` (divandmod.py:45) -- AND IT IS
-# PYTHON's `%`, WHICH IS A **FLOORED** REMAINDER AND NOT A TRUNCATED ONE
+# PYTHON's `%`, WHICH IS A FLOORED REMAINDER AND NOT A TRUNCATED ONE
 # (helpers.py:78), AND THE PORT's `dm_floormod` IS THE SAME FLOORED ONE.
 def dm_cg.rem_of(+c: U32, +f: U32) -> U32:
   dm_floormod(f, c)
@@ -1155,14 +1155,14 @@ def dm_cg.rem_of(+c: U32, +f: U32) -> U32:
 def dm_cg.tie(+r: U32, +c: U32) -> Bool:
   U32.is_eq(U32.mul(r, 2), c)
 
-# AND THE **ONE TERM** TEST, AND IT IS `len(terms)==1` (divandmod.py:45).
+# AND THE ONE TERM TEST, AND IT IS `len(terms)==1` (divandmod.py:45).
 def dm_cg.one(+n: U32) -> Bool:
   U32.is_eq(n, 1)
 
 # AND THE SINGLE CHOICE, AND IT IS `min(r, r-c, key=abs)` (divandmod.py:45) --
 # AND `r` IS IN `[0, c)` AND `r-c` IS NEGATIVE, SO THE SMALLER IN MAGNITUDE IS
 # `r` WHEN `2r < c` AND `r-c` WHEN `2r > c`; AND THE TIE `2r == c` IS THE
-# **OTHER** BRANCH OF THE LINE, SO IT NEVER REACHES HERE.
+# OTHER BRANCH OF THE LINE, SO IT NEVER REACHES HERE.
 def dm_cg.pick.go(lt: Bool, +r: U32, +c: U32) -> U32:
   match lt:
     case True{}: r
@@ -1171,8 +1171,8 @@ def dm_cg.pick.go(lt: Bool, +r: U32, +c: U32) -> U32:
 def dm_cg.pick(+r: U32, +c: U32) -> U32:
   dm_cg.pick.go(U32.is_lt(U32.mul(r, 2), c), r, c)
 
-# AND THE TWO CHOICES, AND IT IS `(r, r-c)` WHEN `r*2 == c` **OR** WHEN THERE IS
-# **ONE** TERM (divandmod.py:45) -- AND THE PORT's ANSWER IS A BOOL AND NOT A
+# AND THE TWO CHOICES, AND IT IS `(r, r-c)` WHEN `r*2 == c` OR WHEN THERE IS
+# ONE TERM (divandmod.py:45) -- AND THE PORT's ANSWER IS A BOOL AND NOT A
 # LIST OF TWO, AND THE PRODUCT's SECOND BRANCH IS THE FALLBACK.
 def dm_cg.two(+n: U32, +r: U32, +c: U32) -> Bool:
   Bool.or(dm_cg.one(n), dm_cg.tie(r, c))
@@ -1200,21 +1200,21 @@ def Cgs.ok(x: Cgs) -> Bool:
     case Cgs{ar, rem, ms, ok}: ok
 
 # AND THE ZERO, AND IT IS PYTHON's `sum`'s INT `0` (divandmod.py:47) -- AND IT IS
-# BUILT **HERE** AND NOT BY THE CALLER, BECAUSE THE CHAIN MUST RUN THROUGH IT.
+# BUILT HERE AND NOT BY THE CALLER, BECAUSE THE CHAIN MUST RUN THROUGH IT.
 def dm_cg.zero(+ar: O.Arena) -> Cgs:
   +z = O.UOp.const(ar, O.CInt{H.i64_of_i32(0)})
   Cgs{O.Found.ar(z), O.Found.i(z), Nil{}, True{}}
 
-# AND THE `rem` TERM, AND IT IS `r*v` WITH `r` AN **INT** AND `v` A UOP, SO IT
+# AND THE `rem` TERM, AND IT IS `r*v` WITH `r` AN INT AND `v` A UOP, SO IT
 # IS `int * uop` -> `__rmul__` -> `self.mul(x, True)` -> `_broadcasted(x,
 # reverse=True)` -> `(y, self)` -> `lhs.alu(MUL, rhs)` (elementwise.py:299) --
-# **SO THE CONST IS THE FIRST SRC**.
+# SO THE CONST IS THE FIRST SRC.
 def dm_cg.mulc(+ar: O.Arena, +k: U32, +v: U32) -> O.Found:
   +ck = O.UOp.const(ar, O.CInt{H.i64_of_i32(k)})
   O.UOp.alu(O.Found.ar(ck), O.OpsMUL{}, [O.Found.i(ck), v])
 
 # AND THE QUOTIENT TERM OF THE DIV ANSWER, AND IT IS `(f-r)//c * v`
-# (divandmod.py:49) -- AND IT IS A **FLOOR** DIVISION AND NOT A TRUNCATED ONE.
+# (divandmod.py:49) -- AND IT IS A FLOOR DIVISION AND NOT A TRUNCATED ONE.
 def dm_cg.quot_term(+ar: O.Arena, +f: U32, +r: U32, +c: U32, +v: U32) -> O.Found:
   dm_cg.mulc(ar, dm_floordiv(U32.sub(f, r), c), v)
 
@@ -1224,8 +1224,8 @@ def dm_cg.add(+acc: U32, +m: O.Found) -> O.Found:
   O.UOp.alu(O.Found.ar(m), O.OpsADD{}, [acc, O.Found.i(m)])
 
 # AND THE BOUNDS, AND IT IS `rem.vmin//c` AND `rem.vmax//c`
-# (divandmod.py:47) -- AND THE FOLD IS GIVEN **THE `rem`'s OWN ARENA** AND NOT
-# A CALLER's, BECAUSE A NODE BUILT IN A CALLER's ARENA IS **NOT IN IT**.
+# (divandmod.py:47) -- AND THE FOLD IS GIVEN THE `rem`'s OWN ARENA AND NOT
+# A CALLER's, BECAUSE A NODE BUILT IN A CALLER's ARENA IS NOT IN IT.
 type Cgb is Data:
   Cgb{ok: Bool, qmin: U32, qmax: U32}
 
@@ -1242,8 +1242,8 @@ def Cgb.qmax(x: Cgb) -> U32:
     case Cgb{ok, qmin, qmax}: qmax
 
 # AND THE TEST, AND IT IS `rem.vmin//c == rem.vmax//c` (divandmod.py:47) --
-# **A MATCH MAY NOT SCRUTINISE A COMPUTED VALUE**, SO THE COMPARISON IS A CALL
-# AND ITS RESULT IS A **PARAMETER** OF THE DEF THAT MATCHES ON IT.
+# A MATCH MAY NOT SCRUTINISE A COMPUTED VALUE, SO THE COMPARISON IS A CALL
+# AND ITS RESULT IS A PARAMETER OF THE DEF THAT MATCHES ON IT.
 def dm_cg.same(+b: Cgb) -> Bool:
   U32.is_eq(Cgb.qmin(b), Cgb.qmax(b))
 
@@ -1281,10 +1281,10 @@ def dm_cg.bounds(+ar: O.Arena, +rem: U32, +c: U32) -> Cgb:
       dm_floordiv(Cbv.v(lo), c), dm_floordiv(Cbv.v(hi), c)}
 
 # AND THE MOD ANSWER, AND IT IS `rem - rem.vmin//c*c` (divandmod.py:48) -- AND A
-# UOP MINUS AN INT IS `a.alu(Ops.ADD, -b)` (elementwise.py:122) WITH `b` **UFIX**ED
+# UOP MINUS AN INT IS `a.alu(Ops.ADD, -b)` (elementwise.py:122) WITH `b` UFIXED
 # TO A UOP CONST FIRST (elementwise.py:25 `ufix`), AND A UOP's NEGATION IS
 # `self.mul(-1)` -> `MUL(b, CONST -1)` (elementwise.py:142) -- SO THE ANSWER IS
-# `ADD(rem, MUL(CONST k, CONST -1))` WITH **THE CONST FIRST** IN THE MUL.
+# `ADD(rem, MUL(CONST k, CONST -1))` WITH THE CONST FIRST IN THE MUL.
 def dm_cg.answer.mod(+rem: O.Found, +qmin: U32, +c: U32) -> O.Found:
   +ck = O.UOp.const(O.Found.ar(rem), O.CInt{H.i64_of_i32(U32.mul(qmin, c))})
   +cn = O.UOp.const(O.Found.ar(ck), O.CInt{H.i64_neg(True{}, H.i64_of_i32(1))})
@@ -1293,7 +1293,7 @@ def dm_cg.answer.mod(+rem: O.Found, +qmin: U32, +c: U32) -> O.Found:
 
 # AND THE DIV ANSWER, AND IT IS `sum((f-r)//c * v for f,r,v in zip(factors,rems,
 # terms)) + const//c + rem.vmin//c` (divandmod.py:49) -- AND THE SUM STARTS
-# WITH THE INT `0` AND BOTH CONSTANTS ARE ADDED **LAST** AND AS THE **SECOND**
+# WITH THE INT `0` AND BOTH CONSTANTS ARE ADDED LAST AND AS THE SECOND
 # SRC.
 def dm_cg.answer.div(+acc: Cgs, +qmin: U32, +ctx: Cgx) -> O.Found:
   +s = dm_fr.sum(Cgs.ar(acc), Cgs.ms(acc))
@@ -1304,8 +1304,8 @@ def dm_cg.answer.div(+acc: Cgs, +qmin: U32, +ctx: Cgx) -> O.Found:
 
 # AND THE LEAF, AND IT IS THE BODY OF THE PRODUCT's LOOP
 # (divandmod.py:46-49) -- AND THE `rem` IS `sum(r*v for r,v in zip(rems,terms)) +
-# const%c` (divandmod.py:47) AND THE CONST IS ADDED **LAST** AND AS THE
-# **SECOND** SRC (`uop + int`).
+# const%c` (divandmod.py:47) AND THE CONST IS ADDED LAST AND AS THE
+# SECOND SRC (`uop + int`).
 def dm_cg.leaf.go2(same: Bool, ismod: Bool, +b: Cgb, +acc: Cgs, +ctx: Cgx, +rem: O.Found) -> Maybe<&2, O.Found>:
   match same:
     case True{}:
@@ -1325,8 +1325,8 @@ def dm_cg.leaf(+acc: Cgs, +ctx: Cgx) -> Maybe<&2, O.Found>:
   +b = dm_cg.bounds(O.Found.ar(rem), O.Found.i(rem), Cgx.c(ctx))
   dm_cg.leaf.go1(Cgb.ok(b), dm_cg.same(b), Cgx.ismod(ctx), b, acc, ctx, rem)
 
-# AND THE CHOICE OF ONE FACTOR UNDER A MASK, AND IT IS THE **SECOND** CHOICE
-# WHEN THE MASK's BIT IS SET AND THE **FIRST** OTHERWISE -- AND THE FIRST IS
+# AND THE CHOICE OF ONE FACTOR UNDER A MASK, AND IT IS THE SECOND CHOICE
+# WHEN THE MASK's BIT IS SET AND THE FIRST OTHERWISE -- AND THE FIRST IS
 # `r` FOR A FACTOR WITH TWO CHOICES AND `min(r, r-c, key=abs)` FOR ONE.
 def dm_cg.choice(+set: Bool, +r: U32, +two: Bool, +c: U32) -> U32:
   match set:
@@ -1336,14 +1336,14 @@ def dm_cg.choice(+set: Bool, +r: U32, +two: Bool, +c: U32) -> U32:
         case True{}: r
         case False{}: dm_cg.pick(r, c)
 
-# AND A MASK IS VALID ONLY IF EVERY FACTOR WITH **ONE** CHOICE HAS ITS BIT
+# AND A MASK IS VALID ONLY IF EVERY FACTOR WITH ONE CHOICE HAS ITS BIT
 # CLEAR -- AND AN INVALID MASK IS NOT ONE OF `itertools.product`'s COMBINATIONS
 # AND IS SKIPPED.
 def dm_cg.maskok(set: Bool, two: Bool) -> Bool:
   Bool.or(Bool.not(set), two)
 
 # AND ONE TERM's CONTRIBUTION, AND IT IS THE `rem` TERM, THE SUM SO FAR AND THE
-# QUOTIENT TERM -- AND **THE ARENA IS THE ACCUMULATOR's OWN**, SO THE CHAIN
+# QUOTIENT TERM -- AND THE ARENA IS THE ACCUMULATOR's OWN, SO THE CHAIN
 # RUNS THROUGH THE ACCUMULATOR.
 def dm_cg.step.go(+t: U32, +f: U32, +r: U32, set: Bool, two: Bool, +acc: Cgs, +ctx: Cgx) -> Cgs:
   +mv = dm_cg.mulc(Cgs.ar(acc), r, t)
@@ -1353,7 +1353,7 @@ def dm_cg.step.go(+t: U32, +f: U32, +r: U32, set: Bool, two: Bool, +acc: Cgs, +c
       Bool.and(Cgs.ok(acc), dm_cg.maskok(set, two))}
 
 # AND ONE COMBINATION, AND IT IS THE FOLD OVER THE FACTORS, AND THE BIT FOR
-# FACTOR `i` IS THE **MOST** SIGNIFICANT BIT FOR THE **FIRST** FACTOR.
+# FACTOR `i` IS THE MOST SIGNIFICANT BIT FOR THE FIRST FACTOR.
 def dm_cg.mask.go(+fs: List<&2, U32>, +ts: List<&2, U32>, +acc: Cgs, +mask: U32, +bit: U32, +ctx: Cgx) -> Maybe<&2, Cgs>:
   match fs:
     case Nil{}: Some{acc}
@@ -1369,7 +1369,7 @@ def dm_cg.mask.go(+fs: List<&2, U32>, +ts: List<&2, U32>, +acc: Cgs, +mask: U32,
           dm_cg.mask.go(ft, ts2, n, mask, U32.shr(bit), ctx)
 
 # AND THE EVALUATION OF ONE COMBINATION, AND IT IS THE LEAF -- AND AN
-# **INVALID** MASK (ONE THAT SETS A BIT FOR A FACTOR WITH ONE CHOICE) IS NOT A
+# INVALID MASK (ONE THAT SETS A BIT FOR A FACTOR WITH ONE CHOICE) IS NOT A
 # COMBINATION AT ALL AND IS NOT EVALUATED.
 def dm_cg.eval2(ok: Bool, +na: Cgs, +ctx: Cgx) -> Maybe<&2, O.Found>:
   match ok:
@@ -1389,7 +1389,7 @@ def Cgp.hit(x: Cgp) -> Maybe<&2, O.Found>:
   match x:
     case Cgp{ar, hit}: hit
 
-# AND THE **FIRST** HIT WINS, AND IT IS THE PRODUCT's ORDER THAT SAYS SO
+# AND THE FIRST HIT WINS, AND IT IS THE PRODUCT's ORDER THAT SAYS SO
 # (divandmod.py:46) -- AND A LATER HIT MUST NOT REPLACE IT.
 def dm_cg.put2(+x: Cgp, +g: O.Found) -> Cgp:
   match x:
@@ -1404,14 +1404,14 @@ def dm_cg.put(a: Maybe<&2, O.Found>, +x: Cgp) -> Cgp:
     case None{}: x
 
 # AND THE MASKS, AND IT IS `itertools.product(*rem_choices)`
-# (divandmod.py:46) -- AND THE **FIRST** FACTOR VARIES SLOWEST, AND THE ORDER
+# (divandmod.py:46) -- AND THE FIRST FACTOR VARIES SLOWEST, AND THE ORDER
 # IS PART OF THE ANSWER BECAUSE THE FIRST FIRING COMBINATION IS IT.
 #
-# AND BEND REFUSES **MUTUAL RECURSION** (THE HEADER NAMES THE WALL FOR
+# AND BEND REFUSES MUTUAL RECURSION (THE HEADER NAMES THE WALL FOR
 # `nest_by_factor`), AND A BACKTRACKING SEARCH NEEDS ONE, SO THE PRODUCT IS
-# **THE MASKS** OVER THE FACTORS INSTEAD: THE CHOICE FOR FACTOR `i` IS THE
-# **FIRST** WHEN ITS BIT IS **0** AND THE **SECOND** WHEN IT IS **1**, AND THE
-# FIRST FACTOR IS THE **MOST** SIGNIFICANT BIT, SO THE MASKS **0, 1, 2, ...**
+# THE MASKS OVER THE FACTORS INSTEAD: THE CHOICE FOR FACTOR `i` IS THE
+# FIRST WHEN ITS BIT IS 0 AND THE SECOND WHEN IT IS 1, AND THE
+# FIRST FACTOR IS THE MOST SIGNIFICANT BIT, SO THE MASKS 0, 1, 2, ...
 # ARE `itertools.product`'s ORDER.
 def dm_cg.masks.go(+fuel: Nat, +acc: List<&2, U32>, +m: U32) -> List<&2, U32>:
   match fuel:
@@ -1643,25 +1643,25 @@ def div_and_mod_symbolic(+fx: F.Folded, self: U32) -> Hit:
 #   nroots=26      how many roots the fixture arena holds. THE COUNT ROW: a
 #   zero_r04=1     divandmod.py:11 on a `CONST(0)` divisor. Python RAISES.
 #   on_r13=1 out_r13=CONST(1)          `6//4`, divandmod.py:13's CONST/CONST arm.
-#   **THE THREE ROWS BELOW ARE THE PRE-`spec` MEASUREMENTS AND THEY MOVED.** `Pp` and
+#   THE THREE ROWS BELOW ARE THE PRE-`spec` MEASUREMENTS AND THEY MOVED. `Pp` and
 #     `Pq` were built with `multiple_of` 4 and 3, and `ParamArg` no longer has that field
 #     (it is `spec` now, and upstream has neither), so the `dm_multiple_of` arm is DELETED
 #     and `const_factor` on a PARAM answers upstream's 1. What r17, r18 and r19 answer
 #     now is a MEASUREMENT this file does not carry: re-run `gates/divandmod-gate.py`.
 #   out_r17=CONST(0)   was `Pp.multiple_of == 4` and `4 % 4 == 0`, divandmod.py:15,
 #   out_r18=CONST(0)   was THE DEFAULT ROW: `Pz.multiple_of` is 1 and `1 % 1 == 0`,
-#   out_r19=DIV(DIV(Pp,CONST(4)),CONST(1))   `Pp//4`: THE **NEW** ARM
+#   out_r19=DIV(DIV(Pp,CONST(4)),CONST(1))   `Pp//4`: THE NEW ARM
 #     (`divide_by_gcd`, divandmod.py:72-77) ANSWERED IT, AND IT ANSWERED `none`
-#     BEFORE THE ARM EXISTED.  **AND THE ROW WAS PORT-ONLY AND UPSTREAM CANNOT
-#     COMPUTE IT**: MEASURED 2026-11-24, THE FIXTURE's `Pp` IS A PARAM WITH
-#     **NO SRCS**, AND UPSTREAM's `gcd` CALLS `uops[0].const_like(...)` WHICH
-#     NEEDS A SHAPE, AND `_shape` ON A SRC-LESS PARAM **RAISES** `IndexError`
-#     (ops.py:351 ASSERTS `len(self.src[0].as_shape) <= 1`).  **AND THE
-#     PORT's GCD WAS 4 AND NOT 1** BECAUSE THE PORT's `const_factor` READ A
-#     PARAM's `multiple_of` -- **AND `multiple_of` DOES NOT EXIST AT THE
-#     PIN AT ALL** (MEASURED: `rg -n multiple_of tinygrad/` ANSWERS **0**), WHICH IS
+#     BEFORE THE ARM EXISTED.  AND THE ROW WAS PORT-ONLY AND UPSTREAM CANNOT
+#     COMPUTE IT: MEASURED 2026-11-24, THE FIXTURE's `Pp` IS A PARAM WITH
+#     NO SRCS, AND UPSTREAM's `gcd` CALLS `uops[0].const_like(...)` WHICH
+#     NEEDS A SHAPE, AND `_shape` ON A SRC-LESS PARAM RAISES `IndexError`
+#     (ops.py:351 ASSERTS `len(self.src[0].as_shape) <= 1`).  AND THE
+#     PORT's GCD WAS 4 AND NOT 1 BECAUSE THE PORT's `const_factor` READ A
+#     PARAM's `multiple_of` -- AND `multiple_of` DOES NOT EXIST AT THE
+#     PIN AT ALL (MEASURED: `rg -n multiple_of tinygrad/` ANSWERS 0), WHICH IS
 #     WHY THE FIELD IS GONE AND THIS ARM WITH IT.
-#     THE **DIFFERENTIAL** ROWS ARE ON SIZED PARAMs, WHERE UPSTREAM ANSWERS.
+#     THE DIFFERENTIAL ROWS ARE ON SIZED PARAMs, WHERE UPSTREAM ANSWERS.
 #   out_r21=none   `Px%4`: past divandmod.py:15, i.e. behind the wall. Python
 #    ops.py:1013 is load-bearing in a place no code comment mentions.
 
@@ -1808,78 +1808,78 @@ def trees() -> Gate:
 # DONE(p3) divandmod.py:23-25 `nested_div: (x%(k*c))//c -> (x//c)%k (requires k>0);
 #   `x.src[1].divides(c)`. THE WALL THIS NAMED IS MEASURED FALSE (2026-11-06): `divides` IS
 #   MEASURED CASES -- `(x*4).divides(4)` IS `MUL(x, 1)`, `(x*4+8).divides(4)` IS
-#   PORTED (2026-11-25) AS `dm_nd.*`, AND IT NEEDS `divides` **ALONE**: `k` IS
-#   `x.src[1].divides(c)` AND IT IS A **CONST** QUOTIENT, SO `k.vmin > 0` IS A CONST's
-#   VALUE AND NOT A `vmin` FOLD.  **AND THE ARM IS **BEFORE** `remove_nested_mod`**
-#   (divandmod.py:23 vs :26) AND THE PORT's LADDER KEEPS THAT ORDER.  **AND `k = 1`
-#   STILL FIRES**, BECAUSE UPSTREAM's TEST IS `k.vmin > 0` AND `1 > 0` IS TRUE --
+#   PORTED (2026-11-25) AS `dm_nd.*`, AND IT NEEDS `divides` ALONE: `k` IS
+#   `x.src[1].divides(c)` AND IT IS A CONST QUOTIENT, SO `k.vmin > 0` IS A CONST's
+#   VALUE AND NOT A `vmin` FOLD.  AND THE ARM IS BEFORE `remove_nested_mod`
+#   (divandmod.py:23 vs :26) AND THE PORT's LADDER KEEPS THAT ORDER.  AND `k = 1`
+#   STILL FIRES, BECAUSE UPSTREAM's TEST IS `k.vmin > 0` AND `1 > 0` IS TRUE --
 #   MEASURED 2026-11-25: UPSTREAM ANSWERS `MOD(DIV(x,c8),c1)`.
 #   THE ROWS ARE `gates/divandmod-cases.rows`'s FIVE `nd_*` ROWS AND THE PLANT's
 #   CASE 10 PROVES THE POSITIVE-QUOTIENT GUARD IS LOAD-BEARING.
 # DONE(p3) divandmod.py:27-35 `remove_nested_mod in sum: (a%4 + b)%2 -> (a+b)%2` --
 # DONE(p3) divandmod.py:72-77  symbol=fold_divmod_general  `divide_by_gcd: x//y ->
-#   (x//gcd)//(y//gcd)` -- AND THE **MOD HALF** (`ret*gcd`) IS PORTED WITH IT,
+#   (x//gcd)//(y//gcd)` -- AND THE MOD HALF (`ret*gcd`) IS PORTED WITH IT,
 #   AND THE DIFFERENTIAL GATE'S ROWS ARE `gates/divandmod-cases.rows`'s
 #   `gcdmod_fires` AND `gcddiv_fires`.
 # DONE(p3) divandmod.py:38-49  symbol=fold_divmod_general  `Shared decomposition for folding rules` and :42-49
 #   PORTED (2026-11-27) AS `dm_cg.*` AND THE ROWS ARE `gates/divandmod-cases.rows`'s
 #   NINE `cg_*` ROWS AND THE PLANT's CASES 15, 16 AND 17 PROVE THE ARM, ITS
-#   TWO-CHOICE TEST AND ITS ARENA THREADING ARE LOAD-BEARING.  **AND THE
-#   PRODUCT IS THE MASKS OVER THE FACTORS** -- BEND REFUSES MUTUAL RECURSION, SO
-#   A BACKTRACKING SEARCH CANNOT BE WRITTEN, AND THE MASKS' ORDER **IS**
+#   TWO-CHOICE TEST AND ITS ARENA THREADING ARE LOAD-BEARING.  AND THE
+#   PRODUCT IS THE MASKS OVER THE FACTORS -- BEND REFUSES MUTUAL RECURSION, SO
+#   A BACKTRACKING SEARCH CANNOT BE WRITTEN, AND THE MASKS' ORDER IS
 #   `itertools.product`'s ORDER (THE FIRST FACTOR IS THE MOST SIGNIFICANT BIT)
 #   -- AND THE TWO CHOICES PER FACTOR ARE `(r, r-c)` ON A TIE AND
-#   `min(r, r-c, key=abs)` OTHERWISE.  **AND THE WALL WAS THE PORT's OWN ARENA
-#   CONVENTION AND NOT THE PRODUCT**: `O.UOp.alu` AND `O.UOp.const` TAKE A
-#   **PLAIN** ARENA (ops.bend:2020, :2139) AND **THE GROWTH IS NOT THREADED
-#   BACK**, SO A NODE BUILT IN A CALLER's ARENA LIVES IN A **BRANCH** AND THE
+#   `min(r, r-c, key=abs)` OTHERWISE.  AND THE WALL WAS THE PORT's OWN ARENA
+#   CONVENTION AND NOT THE PRODUCT: `O.UOp.alu` AND `O.UOp.const` TAKE A
+#   PLAIN ARENA (ops.bend:2020, :2139) AND THE GROWTH IS NOT THREADED
+#   BACK, SO A NODE BUILT IN A CALLER's ARENA LIVES IN A BRANCH AND THE
 #   FOLD NEVER SEES IT -- AND A `None` BOUND READS AS "NOT NEGATIVE", SO THE
-#   ARM SILENTLY NEVER FIRES.  **SO EVERY NODE HERE IS BUILT IN THE PREVIOUS
-#   NODE's OWN ARENA** (`O.Found.ar(x)`) AND THE FOLD IS GIVEN **THE NODE's OWN
-#   ARENA**.
+#   ARM SILENTLY NEVER FIRES.  SO EVERY NODE HERE IS BUILT IN THE PREVIOUS
+#   NODE's OWN ARENA (`O.Found.ar(x)`) AND THE FOLD IS GIVEN THE NODE's OWN
+#   ARENA.
 # TODO(p3) divandmod.py:51-65 `nest_by_factor: x//c -> (x//f)//(c//f),
-#   AND ITS WALL IS **MEASURED** (2026-11-27) AND IT IS **THE RECURSION'S
-#   SHAPE**: THE ARM CALLS `fold_divmod_general(x//div)` (divandmod.py:61) AND
-#   BEND REFUSES **MUTUAL** RECURSION.  **AND BEND DOES TAKE A FUNCTION AS A
-#   PARAMETER** (SO THE RECURSION *COULD* BE A VALUE) **BUT A SELF REFERENCE
-#   PASSED AS A VALUE IS REFUSED** -- "expected : a call smaller than rec(x) ...
+#   AND ITS WALL IS MEASURED (2026-11-27) AND IT IS THE RECURSION'S
+#   SHAPE: THE ARM CALLS `fold_divmod_general(x//div)` (divandmod.py:61) AND
+#   BEND REFUSES MUTUAL RECURSION.  AND BEND DOES TAKE A FUNCTION AS A
+#   PARAMETER (SO THE RECURSION *COULD* BE A VALUE) BUT A SELF REFERENCE
+#   PASSED AS A VALUE IS REFUSED -- "expected : a call smaller than rec(x) ...
 #   observed : rec" -- AND IT IS REFUSED WITH THE RECURSION AS THE LAST
 #   ARGUMENT AND A SHRINKING ARGUMENT BEFORE IT.  SO THE ONLY WAY LEFT IS TO
-#   INLINE THE LADDER INTO ONE SELF-RECURSIVE DEF, AND **THE ARM IS NOT PORTED
-#   UNTIL THAT SHAPE IS DECIDED**.  AND ITS OTHER TWO PIECES ARE MEASURED
+#   INLINE THE LADDER INTO ONE SELF-RECURSIVE DEF, AND THE ARM IS NOT PORTED
+#   UNTIL THAT SHAPE IS DECIDED.  AND ITS OTHER TWO PIECES ARE MEASURED
 #   AVAILABLE: THE PORT HAS `H.gcd` (helpers.py:2165), `O.UOp.backward_slice`
-#   (ops.py:264) AND `O.UOp.usum` -- AND WHAT IS **NOT** PORTED IS CPYTHON's SET
+#   (ops.py:264) AND `O.UOp.usum` -- AND WHAT IS NOT PORTED IS CPYTHON's SET
 #   (WHOSE ITERATION ORDER THE ANSWER'S `min` OVER THE SIZE DEPENDS ON ONLY ON
 #   A TIE) AND `x.ufix` (WHICH IS A CONST IN THE PORT's `weakint` WORLD).
 #
-#   **AND THE ARM IS A REAL GAP AND NOT A COSMETIC ONE**: MEASURED 2026-11-27,
+#   AND THE ARM IS A REAL GAP AND NOT A COSMETIC ONE: MEASURED 2026-11-27,
 #   THE PORT ANSWERS `nofold` FOR `(a*4 + b)//12` (a IN [-10, 10], b IN
-#   [0, 3]) WHERE UPSTREAM ANSWERS `DIV(...,c3)` -- **AND THAT SHAPE IS
-#   UPSTREAM's OWN TEST** (`test/null/test_uop_symbolic.py:608`) -- AND THE ROW IS
-#   **NOT** IN `gates/divandmod-cases.rows` BECAUSE THAT FILE's OWN RULE IS "A
+#   [0, 3]) WHERE UPSTREAM ANSWERS `DIV(...,c3)` -- AND THAT SHAPE IS
+#   UPSTREAM's OWN TEST (`test/null/test_uop_symbolic.py:608`) -- AND THE ROW IS
+#   NOT IN `gates/divandmod-cases.rows` BECAUSE THAT FILE's OWN RULE IS "A
 #   CASE THAT REACHES AN ARM THE PORT DOES NOT HAVE IS NOT IN THIS FILE".
 #  Variable Denominator / Fallback Rules  -- divandmod.py:72-96. These rules
 # PORTED: divandmod.py:78-96  `factor_remainder: (d*x+y)//d -> x+y//d` -- AND
 #   THE ARM IS IN `tinybendygrad/uop/divandmod.bend` AS `dm_fr.*` AND THE
 #   DIFFERENTIAL ROWS ARE `gates/divandmod-cases.rows`'s `fr_*` ROWS.  MEASURED
-#   2026-11-25: A **CONST** DIVISOR PUTS THE ARM BEHIND `divide_by_gcd`
-#   (divandmod.py:72-76) **WHEN THE GCD IS NOT A BARE `CONST`** -- AND THE GCD IS
+#   2026-11-25: A CONST DIVISOR PUTS THE ARM BEHIND `divide_by_gcd`
+#   (divandmod.py:72-76) WHEN THE GCD IS NOT A BARE `CONST` -- AND THE GCD IS
 #   `uops[0].const_like(gcd)` (ops.py:1037), SO IT IS A BARE `CONST` WHEN
-#   `uops[0]`'s `_shape` IS `()` -- **A VARIABLE DERIVATION** -- **AND THEN THE ARM
-#   **IS** REACHED**.  MEASURED 2026-11-25: `(6a+b)//4` REACHES IT AND ANSWERS
+#   `uops[0]`'s `_shape` IS `()` -- A VARIABLE DERIVATION -- AND THEN THE ARM
+#   IS REACHED.  MEASURED 2026-11-25: `(6a+b)//4` REACHES IT AND ANSWERS
 #   `ADD(DIV(ADD(ADD(ADD(c0,MUL(MUL(a,c1),c2)),b),c0),c4),ADD(c0,MUL(MUL(a,c1),c1)))`.
-#   **AND THE PORT's `quo`/`rem` LISTS HOLD **INDICES** AND AN INDEX IS ONLY
-#   MEANINGFUL IN **ITS OWN ARENA**, AND `UOp.divides` AND `UOp.alu` **GROW** THE
-#   ARENA -- SO THE TWO LISTS' TERMS WERE BUILT IN **TWO BRANCHES** OF ONE ARENA
-#   AND READ EACH OTHER's INDICES, AND A STALE ARENA READS THE ARENA's **BOTTOM
-#   NOOP NODE**.  THE FIX IS **ONE CHAIN**: EVERY NODE IS BUILT FROM THE PREVIOUS
+#   AND THE PORT's `quo`/`rem` LISTS HOLD INDICES AND AN INDEX IS ONLY
+#   MEANINGFUL IN ITS OWN ARENA, AND `UOp.divides` AND `UOp.alu` GROW THE
+#   ARENA -- SO THE TWO LISTS' TERMS WERE BUILT IN TWO BRANCHES OF ONE ARENA
+#   AND READ EACH OTHER's INDICES, AND A STALE ARENA READS THE ARENA's BOTTOM
+#   NOOP NODE.  THE FIX IS ONE CHAIN: EVERY NODE IS BUILT FROM THE PREVIOUS
 #   NODE's ARENA.  AND THE PLANT's CASE 12 PROVES IT IS LOAD-BEARING.
 #   AND UPSTREAM's OWN TEST (`test/null/test_uop_symbolic.py:584`) USES
 #   `d = Variable("d", 1, 10)`.
-#   AND THE PORT's `UOp.gcd` STILL COUNTS THE **UNPEELED** TERMS WHERE
-#   UPSTREAM COUNTS THE **PEELED** ONES, SO THE TWO GCDs DIFFER IN SHAPE ON A
-#   TERM THAT IS NOT A CONST -- **AND THAT DIVERGENCE IS WHAT PUTS THE PORT's
-#   `divide_by_gcd` ARM OUT OF REACH WHERE UPSTREAM's IS NOT.**
+#   AND THE PORT's `UOp.gcd` STILL COUNTS THE UNPEELED TERMS WHERE
+#   UPSTREAM COUNTS THE PEELED ONES, SO THE TWO GCDs DIFFER IN SHAPE ON A
+#   TERM THAT IS NOT A CONST -- AND THAT DIVERGENCE IS WHAT PUTS THE PORT's
+#   `divide_by_gcd` ARM OUT OF REACH WHERE UPSTREAM's IS NOT.
 # TODO(p3) divandmod.py:11  symbol=fold_divmod_general  the `raise` itself -- Python's
 #   * `_min_max` (ops.py:1104) IS `fold.bend:7306` ("DONE(p3) ops.py:1094 def _min_max"), AND
 #     the header above already said "the `_min_max` wall is measured FALSE (2026-11-06)".

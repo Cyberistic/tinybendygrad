@@ -848,17 +848,17 @@ def wk_norm(m: Maybe<&2, O.Found>, u: U32) -> Maybe<&2, O.Found>:
 
 # `which`: 0 = `pm_commit_weak`, 1 = `pm_uncast_const`, 2 = `pm_cast_const`.
 #
-# THE **FOLD **IS **A **PARAMETER **AND **NOT **COMPUTED **HERE** (⇒⇒† AND **AND **THAT **IS **THE
-# **MEASURED **FIX**): **THE **FOLD **IS **A **WHOLE-ARENA **WALK **IN **INDEX **ORDER, **AND **THE
-# **INDEX **ORDER **IS **A **TOPOLOGICAL **ORDER** (⇒⇒† AND **AND **`UOp.fold` **IS **`Kahn.walk`**),
-# **⇒⇒† AND **AND **IT **IS **0.44 ms **A **CALL** (⇒⇒† AND **AND **MEASURED** (⇒⇒† AND **AND **IT
-# **WAS **7.57 ms **A **CALL** — **⇒⇒† AND **AND **THE **FOLD **WAS **A **KAHN **SORT **OF **AN **ARENA
-# **WHOSE **INDEX **ORDER **IS **ALREADY **A **TOPOLOGICAL **ORDER**)), **⇒⇒† AND **AND **THE **FIXPOINT
-# **CALLED **IT **1,838 **TIMES **A **TURN** (⇒⇒† AND **AND **MEASURED**), **⇒⇒† AND **AND **THAT **IS
-# **~18% **OF **THE **TURN** (⇒⇒† AND **AND **IT **WAS **13,703 ms **OF **THE **23.7 s**, **⇒⇒† AND **AND
-# **HALF **THE **WHOLE**) -- **⇒⇒† AND **AND **THE **FOLD **CHANGES **ONLY **WHEN **A **RULE **FIRES** (⇒⇒† AND
-# **AND **A **RULE **MINTS **INTO **THE **ARENA**), **⇒⇒† AND **AND **SO **THE **CALLER **BUILDS **IT **ONCE
-# **AND **REBUILDS **IT **ONLY **AFTER **A **FIRING** (⇒⇒† AND **AND **`wk_fix.go` **CARRIES **IT**)**
+# THE FOLD IS A PARAMETER AND NOT COMPUTED HERE (AND THAT IS THE
+# MEASURED FIX): THE FOLD IS A WHOLE-ARENA WALK IN INDEX ORDER, AND THE
+# INDEX ORDER IS A TOPOLOGICAL ORDER (AND `UOp.fold` IS `Kahn.walk`),
+# AND IT IS 0.44 ms A CALL (AND MEASURED (AND IT
+# WAS 7.57 ms A CALL — AND THE FOLD WAS A KAHN SORT OF AN ARENA
+# WHOSE INDEX ORDER IS ALREADY A TOPOLOGICAL ORDER)), AND THE FIXPOINT
+# CALLED IT 1,838 TIMES A TURN (AND MEASURED), AND THAT IS
+# ~18% OF THE TURN (AND IT WAS 13,703 ms OF THE 23.7 s, AND
+# HALF THE WHOLE) -- AND THE FOLD CHANGES ONLY WHEN A RULE FIRES (AND
+# A RULE MINTS INTO THE ARENA), AND SO THE CALLER BUILDS IT ONCE
+# AND REBUILDS IT ONLY AFTER A FIRING (AND `wk_fix.go` CARRIES IT)
 def wk_once(+ts: O.PMEntrys, which: U32, +fx: F.Folded, +u: U32) -> Maybe<&2, O.Found>:
   match which:
     case 2: wk_norm(wk_cast_consts(fx, u), u)
@@ -895,27 +895,27 @@ def wk_last(hit: Bool, f: O.Found, last: Maybe<&2, O.Found>) -> Maybe<&2, O.Foun
 # the termination checker reads arguments left to right and a computed fuel is not a
 # smaller term.
 #
-# **⇒⇒† AND **THE **FOLD **IS **CARRIED **AND **REBUILT **ONLY **AFTER **A **FIRING** (⇒⇒† AND **AND **A
-# **FIRING **MINTS **INTO **THE **ARENA**, **⇒⇒† AND **AND **SO **THE **FOLD **OVER **THE **OLD **ARENA **IS
-# **STALE**) -- **⇒⇒† AND **AND **THE **FIXPOINT **CALLED **`F.folded`** **1,811 **TIMES **A **TURN**
-# (⇒⇒† AND **AND **MEASURED**), **⇒⇒† AND **AND **EACH **CALL **IS **A **WHOLE-ARENA **TOPOLOGICAL
-# **SORT **OF **7.57 ms** (⇒⇒† AND **AND **MEASURED**), **⇒⇒† AND **AND **THAT **WAS **13,703 ms **OF **THE
-# **23.7 s** -- **⇒⇒† AND **AND **HALF **THE **WHOLE**)**
+# THE FOLD IS CARRIED AND REBUILT ONLY AFTER A FIRING (AND A
+# FIRING MINTS INTO THE ARENA, AND SO THE FOLD OVER THE OLD ARENA IS
+# STALE) -- AND THE FIXPOINT CALLED `F.folded` 1,811 TIMES A TURN
+# (AND MEASURED), AND EACH CALL IS A WHOLE-ARENA TOPOLOGICAL
+# SORT OF 7.57 ms (AND MEASURED), AND THAT WAS 13,703 ms OF THE
+# 23.7 s -- AND HALF THE WHOLE)
 #
-# **⇒⇒† AND **AND **THE **REBUILD **IS **A **SEPARATE **DEF** (⇒⇒† AND **AND **A **`match` **CANNOT
-# **SCRUTINIZE **A **LOCAL **BINDER** -- **⇒⇒† AND **AND **THE **TREE's OWN **RULE**: **"give **it **its
-# **own **def"**) -- **⇒⇒† AND **AND **IT **TAKES **THE **HIT **FLAG **AS **A **PARAMETER** (⇒⇒† AND **AND
-# **AND **THE **FLAG **IS **COMPUTED **BY **THE **CALLER**, **⇒⇒† AND **AND **WHOSE **`wk_last` **ALREADY
-# **BRANCHES **ON **IT**)**
+# AND THE REBUILD IS A SEPARATE DEF (AND A `match` CANNOT
+# SCRUTINIZE A LOCAL BINDER -- AND THE TREE's OWN RULE: "give it its
+# own def") -- AND IT TAKES THE HIT FLAG AS A PARAMETER (AND
+# THE FLAG IS COMPUTED BY THE CALLER, AND WHOSE `wk_last` ALREADY
+# BRANCHES ON IT)
 #
-# **⇒⇒† AND **AND **IT **ANSWERS **THE **FOLD **AND **THE **NODE **IN **TWO **DEFS** (⇒⇒† AND **AND **A
-# **TUPLE **CANNOT **BE **DESTRUCTURED** -- **⇒⇒† AND **AND **"a **match **cannot **scrutinize **a
-# **computed **value"**)**
-# **THE **REBUILD **IS **FROM **THE **ARENA **THE **RULE **LEFT** (⇒⇒† AND **AND **A **RULE **MINTS **INTO
-# **THE **ARENA **IT **WAS **HANDED**, **⇒⇒† AND **AND **THAT **IS **THE **NEW **ARENA**)**
+# AND IT ANSWERS THE FOLD AND THE NODE IN TWO DEFS (AND A
+# TUPLE CANNOT BE DESTRUCTURED -- AND "a match cannot scrutinize a
+# computed value")
+# THE REBUILD IS FROM THE ARENA THE RULE LEFT (AND A RULE MINTS INTO
+# THE ARENA IT WAS HANDED, AND THAT IS THE NEW ARENA)
 # THE FOLD CONTINUES WHERE IT STOPPED: THE TABLE IS OVER THE NODE INDEX AND THE ARENA ONLY
-# GROWS (⇒⇒† AND **THE **INTERNING **APPENDS**), **⇒⇒† AND **SO **THE **OLD **ENTRIES **ARE
-# **STILL **THE **RIGHT **ONES** ✓ **⇒⇒† AND **AND **A **RULE **MINTED **A **FEW **NODES** ✓
+# GROWS (THE INTERNING APPENDS), SO THE OLD ENTRIES ARE
+# STILL THE RIGHT ONES ✓ AND A RULE MINTED A FEW NODES ✓
 def wk_fix.fold(hit: Bool, +fx: F.Folded, +f: O.Found) -> F.Folded:
   match hit:
     case True{}: F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
@@ -944,13 +944,13 @@ def wk_fix.go(fuel: Nat, +ts: O.PMEntrys, +which: U32, +fx: F.Folded, +u: U32,
 # ONE SWEEP, in the arena's topological order -- `toposort_nocalls`, so a CALL's body is
 # not entered, which is `enter_calls=False` and is what `full_rewrite_to_sink` sees.
 #
-# **THE **FOLD **IS **BUILT **HERE **ONCE **A **SWEEP** (⇒⇒† AND **AND **THE **SWEEP **IS **THE
-# **UNIT **THAT **THE **FIXPOINT **RUNS **INSIDE**, **⇒⇒† AND **AND **THE **FOLD **IS **REBUILT **BY
-# **`wk_fix.go` **ONLY **AFTER **A **FIRING**)**
-# THE FOLD IS BUILT ONCE AND EXTENDED BY THE ONE NODE THE SWEEP MINTS (⇒⇒† AND **AND **THE
-# OLD **ENTRIES **ARE **STILL **THE **RIGHT **ONES** ✓), **⇒⇒† AND **AND **THE **ARENA **AFTER
-# **THE **FIXPOINT **MAY **HAVE **GROWN **TOO**, **⇒⇒† AND **SO **THE **FOLD **IS **EXTENDED
-# **AGAIN **AFTER **IT** ✓
+# THE FOLD IS BUILT HERE ONCE A SWEEP (AND THE SWEEP IS THE
+# UNIT THAT THE FIXPOINT RUNS INSIDE, AND THE FOLD IS REBUILT BY
+# `wk_fix.go` ONLY AFTER A FIRING)
+# THE FOLD IS BUILT ONCE AND EXTENDED BY THE ONE NODE THE SWEEP MINTS (AND THE
+# OLD ENTRIES ARE STILL THE RIGHT ONES ✓), AND THE ARENA AFTER
+# THE FIXPOINT MAY HAVE GROWN TOO, SO THE FOLD IS EXTENDED
+# AGAIN AFTER IT ✓
 def wk_sweep.go(+ts: O.PMEntrys, +which: U32, +ns: List<&2, U32>, +ar: O.Arena, +root: U32,
                 +rep: List<&2, WRep>, +fx: F.Folded) -> O.Found:
   match ns:

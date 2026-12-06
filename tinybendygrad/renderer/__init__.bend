@@ -111,7 +111,7 @@ def with_storage.at(+f: O.Found, dt: S.Dt) -> O.Found:
 # WHY THE `mem` COUNT IS CAPPED, and it is the ONE LINE OF `from_uops` THAT
 # IS NOT A SUM: "u.src[0] is INDEX, cap at buffer size for re-reads (e.g.
 # matmul)" -- __init__.py:42, upstream's comment ON THE CAP. THE `mem` COUNT
-# IS "**TOTAL** BYTES ACCESSED, COUNTING ONLY ONCE FOR BYTES THAT ARE ACCESSED
+# IS "TOTAL BYTES ACCESSED, COUNTING ONLY ONCE FOR BYTES THAT ARE ACCESSED
 # MULTIPLE TIMES" (upstream's own comment on the field, __init__.py:21), SO
 # A BUFFER READ TEN TIMES COUNTS ITS SIZE ONCE. BUT THE RAW SUM WOULD COUNT
 # IT TEN TIMES, AND THE CAP IS WHAT MAKES IT ONCE: `smin(accessed,

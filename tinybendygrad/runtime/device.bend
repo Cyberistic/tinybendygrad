@@ -13,7 +13,7 @@
 #     (`tinygrad/schedule/__init__.py:80`).
 #   * `renderer/cstyle.bend:2364` `render(+dev, cpu, +kus) -> String` IS upstream's
 #     `ClangRenderer.render` (`tinygrad/renderer/cstyle.py:268-278`).
-#   * `runtime/ops_cpu.bend:1037` `Cpu.compile(src, argv)` and `:1041`
+#   * `runtime/ops_cpu.bend:1035` `Cpu.compile(src, argv)` and `:1039`
 #     `Cpu.exec(img, bufs, sizes)` ARE upstream's `CPUProgram.__init__` +
 #     `__call__` (`tinygrad/runtime/ops_cpu.py:23-62`), in upstream's own order.
 #   * `runtime/support/elf.bend:1720` `jit_loader(+e, +base) -> Img` IS
@@ -210,7 +210,7 @@ type LateRep is Data:
 # "fails kind inference in Base" (`(_ => Bool)`), so the state is a record and the
 # accessors are the fields.
 # THE FOLD IS IN THE STATE, BECAUSE THE FOLD IS OVER THE ARENA AND THE ARENA IS IN THE STATE,
-# AND THE PASS REBUILDS A NODE A STEP (⇒⇒† AND **AND **SO **THE **ARENA **GROWS **A **STEP**) ✓.
+# AND THE PASS REBUILDS A NODE A STEP (AND SO THE ARENA GROWS A STEP) ✓.
 type Lt is Data:
   Lt{ar: O.Arena, rs: List<&2, LateRep>, fired: Bool, fx: F.Folded}
 
@@ -224,8 +224,8 @@ def lt_fx(+ar: O.Arena, +fx: F.Folded) -> F.Folded:
   F.folded.from(ar, F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
 
 # THE STATE WITH THE FOLD EXTENDED OVER ITS ARENA. THE EXTENSION IS HERE AND NOT IN `lt_put`
-# BECAUSE THE ADD-LOADS LANE PUTS A KERNEL's ARENA IN THE SAME STATE (⇒⇒† AND **AND **AND **THE
-# **KERNEL's **ARENA **IS **NOT **THE **FOLD's **ARENA** ✓).
+# BECAUSE THE ADD-LOADS LANE PUTS A KERNEL's ARENA IN THE SAME STATE (AND THE
+# KERNEL's ARENA IS NOT THE FOLD's ARENA ✓).
 def lt_new(+l: Lt, +fx: F.Folded) -> Lt:
   Lt{Lt.ar(l), Lt.rs(l), Lt.fired(l), lt_fx(Lt.ar(l), fx)}
 
@@ -465,7 +465,7 @@ def al_pass.go(+fx0: F.Folded, +us: List<&2, U32>, p: (Lt & List<&2, KR.Sub>)) -
 
 # THE PASS WORKS AND IS NOT WIRED, AND THE TWO FACTS ARE SEPARATE. `shaders/index-loadable.bend`
 # measures it firing: `mul_at_src0_op=Ops.LOAD` on `MUL(INDEX, INDEX)`, with `at=10` inside an
-# arena of `next=11`. Wired into `body_low` it reaches `KILLED-ON-MEMORY` at **3217 MB** on the
+# arena of `next=11`. Wired into `body_low` it reaches `KILLED-ON-MEMORY` at 3217 MB on the
 # 50-node matmul kernel -- so the remaining problem is the SIZE of the term this builds, not the
 # rule. The three defects it exposed (`kn_map_load`'s discarded arena, `al_next`'s erased hit,
 # and `al_next`'s stale arena) are fixed in `codegen/kernel.bend` and are correct independently
@@ -548,9 +548,9 @@ def vms_ends(+ar: O.Arena, +lst: List<&2, U32>) -> List<&2, U32>:
 # NOT GROW WHILE THE VMS IS COMPUTED (EVERY WALK HERE IS A READER). MEASURED, `Arena.budget` IS A
 # FOLD OVER EVERY NODE OF THE ARENA AND OVER EVERY SRC OF EVERY NODE, SO COMPUTING IT PER WALK
 # WAS AS EXPENSIVE AS THE WALK ITSELF.
-# THE SLICES ARE A FUNCTION OF THE NODE (⇒⇒† AND **AND **THE **TOPOSORT **IS **THE **SLICE**
-# ✓), **⇒⇒† AND **AND **AND **THEY **ARE **THE **SAME **FOR **EVERY **CANDIDATE **AND **FOR
-# **EVERY **END** ✓, **⇒⇒† AND **AND **SO **THEY **ARE **COMPUTED **ONCE** ✓. MEASURED, THE
+# THE SLICES ARE A FUNCTION OF THE NODE (AND THE TOPOSORT IS THE SLICE
+# ✓), AND THEY ARE THE SAME FOR EVERY CANDIDATE AND FOR
+# EVERY END ✓, AND SO THEY ARE COMPUTED ONCE ✓. MEASURED, THE
 # TOPOSORT RAN 3,023 TIMES A TURN, AND THIS IS WHERE THE 3,023 CAME FROM.
 def vms_slices.go(+ar: O.Arena, +es: List<&2, U32>, +fuel: Nat,
                   +acc: List<&2, List<&2, U32>>) -> List<&2, List<&2, U32>>:

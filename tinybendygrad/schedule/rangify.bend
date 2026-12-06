@@ -9,8 +9,8 @@
 # THAT COMMENT IS STALE AND THIS FILE IS THE MEASUREMENT THAT SAYS SO: `rr_run_rangeify`
 # below IS the driver, and `rr_kernel_graph` composes it with the engine's six table
 # stages. (`.agents/slop/pipelinecensus/probe_kg.bend`): on the port's
-# own `rz_built` sink the ENGINE's stage list yields `schedule()` = **0** kernels, and
-# `rr_kernel_graph` + `schedule()` yields **1** -- so the stage is IMPLEMENTED and
+# own `rz_built` sink the ENGINE's stage list yields `schedule()` = 0 kernels, and
+# `rr_kernel_graph` + `schedule()` yields 1 -- so the stage is IMPLEMENTED and
 # UNWIRED, not absent. `eng_stages()` calling it is the one-line link that is missing.
 #
 #   upstream: tinygrad/schedule/rangeify.py:344
@@ -584,14 +584,14 @@ def rr_one_rngs.of(m: Maybe<&2, IX.IxRngs>, +ar: O.Arena, +tb: F.Table, +ctx: IX
 def rr_one_rngs(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +c: U32, +x: U32) -> List<&2, U32>:
   rr_one_rngs.of(IX.ix_rngm_get(IX.IxCtx.rngm(ctx), c), ar, tb, ctx, c, x)
 
-# THE MERGE -- upstream's `indexing.py:238-261`. `all_all_same` IS **ONE** DECISION FOR
+# THE MERGE -- upstream's `indexing.py:238-261`. `all_all_same` IS ONE DECISION FOR
 # THE WHOLE NODE: WHEN THE CONSUMERS AGREE ON EVERY AXIS, THEIR RANGE IS KEPT (REFINED
 # WITH THE OR OF THEIR VALIDS, WHICH THE PORT LEAVES OUT -- THE VALIDS ARE ALL `True` HERE
 # AND UPSTREAM's SYMBOLIC REMOVES THE REFINEMENT TOO); AND WHEN THEY DO NOT, A NEW RANGE
-# IS MINTED FOR **EVERY** AXIS AND THE NODE IS REALIZED.
+# IS MINTED FOR EVERY AXIS AND THE NODE IS REALIZED.
 #
 # THE PORT ALWAYS MINTED, SO EVERY NODE WITH TWO CONSUMERS GOT ITS OWN RANGES: THE
-# SHADER's KERNEL END CLOSED **SIX** RANGES WHERE UPSTREAM's CLOSES **TWO**, AND THE C
+# SHADER's KERNEL END CLOSED SIX RANGES WHERE UPSTREAM's CLOSES TWO, AND THE C
 # NESTS SIX LOOPS. MEASURED against upstream's own range map (`shaders/README.md`'s
 # oracle): upstream's value chain is ONE pair of ranges (r0, r1) and the DISTANCE FIELD
 # gets the second pair (r2, r3) because ITS consumers read it at different ranges.
@@ -611,12 +611,12 @@ def rr_merge(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +x: U32, +cs: List<&2, 
   rr_merge.go(ar, tb, ctx, x, cs, tbl, U32.is_eq(U32.from_nat(List.length(&2, U32, dis)), 0))
 
 # THE AXES ON WHICH THE CONSUMERS DISAGREE -- upstream's `_realize_axis`
-# (`indexing.py:245-267`). UPSTREAM'S DECISION IS **ONE** FOR THE WHOLE NODE:
+# (`indexing.py:245-267`). UPSTREAM'S DECISION IS ONE FOR THE WHOLE NODE:
 # `all_all_same` GATES THE WHOLE LOOP, SO WHEN THE CONSUMERS DISAGREE ON ANY AXIS EVERY
 # AXIS IS NEW AND THE NODE IS REALIZED ON EVERY AXIS; AND WHEN THEY AGREE ON EVERY AXIS
 # THEIR RANGE IS KEPT (`rr_merge`).
 #
-# THE PORT COMPARED THE **POSITIONS**, AND THE TABLE IS APPEND-ONLY AND EVERY MOVE RE-PUTS
+# THE PORT COMPARED THE POSITIONS, AND THE TABLE IS APPEND-ONLY AND EVERY MOVE RE-PUTS
 # ITS ENTRIES, SO TWO CONSUMERS THAT NAME THE SAME RANGE NEVER AGREED. MEASURED: THE
 # SHADER's KERNEL END CLOSED SIX RANGES WHERE UPSTREAM's CLOSES TWO.
 #
@@ -684,7 +684,7 @@ def rr_marg.of2(m: Maybe<&2, List<&2, U32>>) -> List<&2, U32>:
 # EXPAND and PERMUTE (ops.py:772/815). MEASURED: `rr_marg` read only `ATuple`, so every
 # movement op on this program answered an EMPTY marg and `_apply_reshape` was refused.
 #
-# AND THE STACK ARM READ THE STACK'S **DIMS** -- THE CONSTS' SIZES, WHICH ARE ZEROS -- so
+# AND THE STACK ARM READ THE STACK'S DIMS -- THE CONSTS' SIZES, WHICH ARE ZEROS -- so
 # every movement op's marg was ZEROS: the SHRINK arm never shifted anything, `dd`'s
 # consumers agreed (so the realize never fired), and the `PAD` stayed in the kernel graph
 # for the fold to refuse. THE READER IS THE MIXIN'S (`mxm_as_shape`, `mixin/movement.bend`)
@@ -783,7 +783,7 @@ def rr_shrink(+ar: O.Arena, +x: U32, +out: List<&2, U32>, +tbl: List<&2, IX.IxRa
 #   * AND THE IDENTITY CASE MUST KEEP THE *TABLE ENTRY* -- MEASURED, minting a
 #     fresh entry moved the END and the index math onto different RANGE nodes.
 # THE TWO MINTS THAT ANSWER AN ID AND MUST ANSWER THE ARENA TOO. THE ARENA IS APPEND-ONLY
-# AND A NODE's ID IS ITS INDEX, SO A MINT INTO A **STALE** ARENA PUTS THE NEW NODE AT AN
+# AND A NODE's ID IS ITS INDEX, SO A MINT INTO A STALE ARENA PUTS THE NEW NODE AT AN
 # OCCUPIED INDEX: MEASURED, THE `WHERE` GOT THE `INVALID`'s INDEX, AND SO IT WAS ITS OWN
 # `src[2]` -- AND A `WHERE` WHOSE `src[2]` IS NOT THE `INVALID` HAS NO VALID
 # (`ops.py:640` READS `src[2]`), SO THE GATE FOLDED TO `True` AND THE ZERO FILL WAS
@@ -825,7 +825,7 @@ def rr_pad.keep(off_zero: Bool, end: U32, sh: U32) -> Bool:
 
 
 # THE WALK MUST RECURSE ON THE TAILS (`rr_shr.go` DOES ✓). THE FIRST VERSION OF THIS ARM
-# CALLED `rr_pad.arm` AND STOPPED ✗✗ -- SO IT ANSWERED **ONE** ENTRY (THE FIRST AXIS ✗)
+# CALLED `rr_pad.arm` AND STOPPED ✗✗ -- SO IT ANSWERED ONE ENTRY (THE FIRST AXIS ✗)
 # AND THE SECOND AXIS -- THE ONE WHOSE GATE UPSTREAM MINTS ✗ -- NEVER GOT ONE ✗✗. THAT IS
 # WHY THE `WHERE`'s CONDITION WAS CONSTANT (`1&1` ✓): THE VALID FOLDED OVER THE H AXIS's
 # IDENTITY RANGE ✗, WHOSE VALID IS `True` ✗.
@@ -1475,7 +1475,7 @@ def rr_ap_index_node(+ar: O.Arena, +s: U32, +rngs: List<&2, U32>) -> O.Found:
 # WHY THE SIZE-1 AXES MUST STAY: a filtered fold leaves the entry's RANGE unbound -- the END still
 # binds it -- and the linearizer then EXPANDS that free range into a vector. MEASURED, three times:
 # `float784 val0 = *((float784*)((data1_784+196)))`, `cc` 11 errors. Every entry stays.
-# AND A CONST ENTRY'S `ext` IS **0**, NOT 1 (`indexing.bend:226`, `ix_rg_c0`): as a SHAPE the axis is
+# AND A CONST ENTRY'S `ext` IS 0, NOT 1 (`indexing.bend:226`, `ix_rg_c0`): as a SHAPE the axis is
 # one element, so the shape read is `max(ext, 1)`. MEASURED without this: `ins=[0]` and every index
 # rendered `%0`, `cc` warned `remainder by zero` and the harness died with SIGKILL (rc=137).
 def rr_ap_ext.one(+e: U32) -> U32: Bool.pick(U32, U32.is_zero(e), 1, e)
@@ -1726,7 +1726,7 @@ def rr_ap_valid.go(+ps: List<&2, U32>, +tbl: List<&2, IX.IxRange>, +acc: U32, +t
 def rr_ap_pad_hit(+ar: O.Arena, +ctx: IX.IxCtx, +x: U32) -> Bool:
   Bool.and(rr_ap_pad(ar, x), IX.ix_rngm_has(IX.IxCtx.rngm(ctx), x))
 
-# UPSTREAM'S `bx.src[0]` (`indexing.py:100`): THE **REBUILT** SRC0, NOT THE NODE THE PAD
+# UPSTREAM'S `bx.src[0]` (`indexing.py:100`): THE REBUILT SRC0, NOT THE NODE THE PAD
 # READ. `bx = create_bufferize_and_index_based_on_ranges(ctx, x)` REBUILDS EVERY SRC, SO A
 # REALIZED SRC ARRIVES AS THE INDEXED `STAGE` AND NOT AS THE NODE IT CAME FROM -- AND THE
 # `WHERE` READS THE `STAGE`'s INDEX, WHICH IS WHERE UPSTREAM's `remove_bufferize` FIRES

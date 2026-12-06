@@ -151,7 +151,7 @@ def is_where_op(+op: O.Op) -> Bool: Bool.pick(Bool, O.eq_op(op, O.OpsWHERE{}), T
 # THE LITERAL IS COMPUTED, NOT CARRIED. `R.f` is the const's f32 value and `FR.repr` is
 # the shortest text for it.
 #
-# A CONST IS RENDERED IN **ITS OWN** DTYPE, NOT IN THE CONSUMER's. UPSTREAM NEVER READS A
+# A CONST IS RENDERED IN ITS OWN DTYPE, NOT IN THE CONSUMER's. UPSTREAM NEVER READS A
 # BARE CONST: `codegen/__init__.py:352` RUNS `pm_cast_const` ("commit every const still bare
 # so no renderer reads one"), AND `UOp.cconst` (`ops.py:612`) IS `UOp(Ops.CAST, src=(const,), arg=dtype)`
 # -- SO THE RENDERER SEES A CAST WHOSE DTYPE IS THE CONST's OWN COMMITTED DTYPE, AND MATCHES IT

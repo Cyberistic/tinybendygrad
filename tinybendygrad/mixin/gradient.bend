@@ -213,10 +213,10 @@ def gstk.go(ys: List<&2, U32>, +s: GStk) -> O.Found:
     case v <> t:
       gstk.go(t, gstk.push(GStk.ar(s), GStk.acc(s), v))
 
-# **AND **THE **LENGTH-1 **ARM **IS **A **BARE **CONST** -- **EXACTLY **AS
-# **`shape_to_shape_arg` **DOES** (`ops.py:112`: `return src[0] if len(src) == 1 else
-# `UOp(Ops.STACK, src=src)`)** -- **AND **THE **HELPER **IS **`ops.bend`'s
-# **`O.shape_arg`**, **WHICH **IS **THE **ONE **FILE **EVERY **COPY **CAN **SEE**.**
+# AND THE LENGTH-1 ARM IS A BARE CONST -- EXACTLY AS
+# `shape_to_shape_arg` DOES (`ops.py:112`: `return src[0] if len(src) == 1 else
+# `UOp(Ops.STACK, src=src)`) -- AND THE HELPER IS `ops.bend`'s
+# `O.shape_arg`, WHICH IS THE ONE FILE EVERY COPY CAN SEE.
 def gstkN(+ar: O.Arena, ys: List<&2, U32>) -> O.Found:
   O.shape_arg_found(ar, ys)
 
@@ -286,8 +286,8 @@ def gcmplt(+ar: O.Arena, x: U32, y: U32) -> O.Found: gnew(ar, O.OpsCMPLT{}, [x, 
 def geq(+ar: O.Arena, x: U32, y: U32) -> O.Found: gnew(ar, O.OpsCMPEQ{}, [x, y], O.ANone{})
 
 # `logical_not(x)` is `cast(bool).eq(False)` (`elementwise.py:57`), and `eq` is
-# `CMPEQ(x, False)` (`elementwise.py:336`) -- **THE **NODE **IS **`CMPEQ(x, False)`**
-# **AND **NOT **`CMPNE(x, True)`**.  `UOp.const(False)` is a BOOL CONST whose dtype
+# `CMPEQ(x, False)` (`elementwise.py:336`) -- THE NODE IS `CMPEQ(x, False)`
+# AND NOT `CMPNE(x, True)`.  `UOp.const(False)` is a BOOL CONST whose dtype
 # FOLLOWS the value (ops.py:632), so at bool it is a BARE CONST with no CAST -- the
 # measured srcs are `(CAST, CONST)`, one CAST for `x` and none for the literal. That is
 # why `gnot` interns the literal raw.
@@ -462,11 +462,11 @@ def gr_7(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([0, 0], ar)
 # COMPILED table has 32 entries, not the raw `patterns` list's 31: the COUNT is of the
 # COMPILED table, which is the live path (`UPAT_COMPILE=1`, ops.py:1588).
 #
-# **AND **THE **SECOND **OP **IS **`CMPEQ`** -- **MEASURED **AT **THE **PIN
-# **`f5ac54685074`**: **`tinygrad/mixin/gradient.py:73` **IS **
-# `(UPat((Ops.CMPLT, Ops.CMPEQ)), lambda: (None, None))` -- **AND **THE **OLD **`CMPNE`
-# **HERE **WAS **WRITTEN **AGAINST **AN **OLDER **UPSTREAM**, **AND **IT **IS **THE **SAME
-# **CLASS **OF **DRIFT **AS **THE **FIVE **OTHER **HALVES**.**
+# AND THE SECOND OP IS `CMPEQ` -- MEASURED AT THE PIN
+# `f5ac54685074`: `tinygrad/mixin/gradient.py:73` IS
+# `(UPat((Ops.CMPLT, Ops.CMPEQ)), lambda: (None, None))` -- AND THE OLD `CMPNE`
+# HERE WAS WRITTEN AGAINST AN OLDER UPSTREAM, AND IT IS THE SAME
+# CLASS OF DRIFT AS THE FIVE OTHER HALVES.
 def gr_8(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([0, 0], ar)
 
 # --- 9. ADD -- gradient.py:75. `(ctx, ctx)`
@@ -823,7 +823,7 @@ def gbaxes.of(neg: Bool, +ks: List<&2, U32>, +vs: List<&2, U32>) -> Maybe<&2, Li
 # AND THAT WAS WRONG TWICE OVER: `mixin/movement.bend:12-13` had already recorded that a CONCRETE
 # `mxw_bcast` exists, and the arena's movement nodes do not need the high-level `ADims` wrapper at
 # all. MEASURED, `uop/fold.bend:3699` and `tensor.bend:1290-1325`: `Ops.EXPAND`, `Ops.RESHAPE` and
-# `Ops.PERMUTE` all carry their shape as `O.shape_arg_found(ar, dims)` in `src[1]** -- the SAME
+# `Ops.PERMUTE` all carry their shape as `O.shape_arg_found(ar, dims)` in `src[1] -- the SAME
 # representation `gr_17` already uses. So the broadcast is buildable HERE, with no layer crossed.
 #
 # `_broadcast_to` for a concrete target, and the LEFT PAD is the whole of it once the rank is short:
@@ -1057,12 +1057,12 @@ def gr_21_id.go(xs: List<&2, U32>, +i: U32, acc: Bool) -> Bool:
 def gr_21_is_id(xs: List<&2, U32>) -> Bool: gr_21_id.go(xs, 0, True{})
 
 # THE PERMUTE NODE: `ctx._mop(Ops.PERMUTE, arg=order_arg)` -- ops.py:799-815.  For a
-# **THE **ORDER **IS **IN **`src[1]`**, **AS **UPSTREAM's **`_mop` (`ops.py:784,790-791`)
-# **BUILDS **IT** -- **AND **THE **OLD **COMMENT **("PERMUTE **`src_args = []`**, so
-# **`len(usrcs) == 0` **and **the **node **is **`UOp(op, src=(self,), arg=arg)`")** **WAS
-# **WRITTEN **AGAINST **AN **OLDER **UPSTREAM**: **AT **THE **PIN **`ops.py:784` **IS
-# **`case Ops.PERMUTE: src_args = [arg]`** -- ****THE **`src_args` **IS **NOT **EMPTY**,
-# ****THE **NODE **IS **`(self, STACK(order))`**, **AND **THE **`arg` **IS **`None`.**
+# THE ORDER IS IN `src[1]`, AS UPSTREAM's `_mop` (`ops.py:784,790-791`)
+# BUILDS IT -- AND THE OLD COMMENT ("PERMUTE `src_args = []`, so
+# `len(usrcs) == 0` and the node is `UOp(op, src=(self,), arg=arg)`") WAS
+# WRITTEN AGAINST AN OLDER UPSTREAM: AT THE PIN `ops.py:784` IS
+# `case Ops.PERMUTE: src_args = [arg]` -- THE `src_args` IS NOT EMPTY,
+# THE NODE IS `(self, STACK(order))`, AND THE `arg` IS `None`.
 def gr_21.build(+ar: O.Arena, +ctx: U32, inv: List<&2, U32>) -> GRes:
   +sk = gstkN(ar, inv)
   +n = gnew(O.Found.ar(sk), O.OpsPERMUTE{}, [ctx, O.Found.i(sk)], O.ANone{})

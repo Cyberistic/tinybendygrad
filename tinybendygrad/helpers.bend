@@ -460,9 +460,9 @@ def dedup_u32.put(seen: Bool, h: U32, r: List<&2, U32>) -> List<&2, U32>:
     case True{}: r
     case False{}: h <> r
 
-# THE SCAN STOPS AT THE MATCH (⇒⇒† AND **AND **`List.contains` **BUILDS **A **CLOSURE **A
-# **CALL** ✓, **⇒⇒† AND **AND **THE **OLD **FORM **SCANNED **THE **WHOLE **LIST** ✓), **⇒⇒† AND
-# **AND **THE **LIST **IS **THE **FIRST **ARGUMENT **AND **IT **SHRINKS** ✓.
+# THE SCAN STOPS AT THE MATCH (AND `List.contains` BUILDS A CLOSURE A
+# CALL ✓, AND THE OLD FORM SCANNED THE WHOLE LIST ✓), AND
+# THE LIST IS THE FIRST ARGUMENT AND IT SHRINKS ✓.
 def dedup_u32.mem(xs: List<&2, U32>, hit: Bool, +x: U32) -> Bool:
   match xs:
     case Nil{}: hit
@@ -484,9 +484,9 @@ def dedup_str.put(seen: Bool, h: String, r: List<&2, String>) -> List<&2, String
     case True{}: r
     case False{}: h <> r
 
-# THE SCAN STOPS AT THE MATCH (⇒⇒† AND **AND **`List.contains` **BUILDS **A **CLOSURE **A
-# **CALL** ✓, **⇒⇒† AND **AND **THE **OLD **FORM **SCANNED **THE **WHOLE **LIST** ✓), **⇒⇒† AND
-# **AND **THE **LIST **IS **THE **FIRST **ARGUMENT **AND **IT **SHRINKS** ✓.
+# THE SCAN STOPS AT THE MATCH (AND `List.contains` BUILDS A CLOSURE A
+# CALL ✓, AND THE OLD FORM SCANNED THE WHOLE LIST ✓), AND
+# THE LIST IS THE FIRST ARGUMENT AND IT SHRINKS ✓.
 def dedup_str.mem(xs: List<&2, String>, hit: Bool, +x: String) -> Bool:
   match xs:
     case Nil{}: hit
@@ -2051,37 +2051,37 @@ def i64_dec.text(+cs: List<&2, U32>, +acc: String) -> String:
 def i64_dec.put(neg: Bool, +body: String) -> String:
   Bool.pick(String, neg, String.append("-", body), body)
 
-# THE **DIGIT **COUNT **OF **THE **MAGNITUDE**, **AND **IT **IS **A **CHAIN **OF **COMPARISONS**
-# **AGAINST **THE **POWERS **OF **TEN** -- **⇒⇒† AND **AND **NOT **A **WALK **THAT **MULTIPLIES** (⇒⇒† AND
-# **AND **THE **OLD **SHAPE **WALKED **19 **TIMES**, **⇒⇒† AND **AND **EACH **STEP **DID **TWO **SHIFTS **AND
-# **AN **ADD **AND **FOUR **`lo32`/`hi32` **READS**).
+# THE DIGIT COUNT OF THE MAGNITUDE, AND IT IS A CHAIN OF COMPARISONS
+# AGAINST THE POWERS OF TEN -- AND NOT A WALK THAT MULTIPLIES (AND
+# THE OLD SHAPE WALKED 19 TIMES, AND EACH STEP DID TWO SHIFTS AND
+# AN ADD AND FOUR `lo32`/`hi32` READS).
 #
-# **⇒⇒† AND **THE **COUNT **IS **THE **NUMBER **OF **DIGITS**, **⇒⇒† AND **AND **IT **IS **THE **FIRST **k
-# **WITH **`10^k > x`** (⇒⇒† AND **AND **THE **DIGIT **COUNT **OF **A **VALUE **IS **THAT **k**, **⇒⇒† AND
-# **AND **THE **COMPARISON **CHAIN **IS **THE **SAME **COUNT **OF **STEPS**).
+# THE COUNT IS THE NUMBER OF DIGITS, AND IT IS THE FIRST k
+# WITH `10^k > x` (AND THE DIGIT COUNT OF A VALUE IS THAT k, AND
+# THE COMPARISON CHAIN IS THE SAME COUNT OF STEPS).
 #
-# **⇒⇒† AND **AND **THE **POWERS **ARE **CONSTANTS** (⇒⇒† AND **AND **THEY **ARE **THE **`hi`/`lo` **PAIRS
-# **OF **10**0 **THROUGH **10**19**), **⇒⇒† AND **AND **AND **THE **COMPARISON **IS **`u64_lt`** (⇒⇒† AND
-# **AND **WHICH **TAKES **THE **TWO **`U32` **HALVES**) -- **⇒⇒† AND **AND **AND **THE **`x` **IS **READ
-# **ONCE** (⇒⇒† AND **AND **AN **`I64` **CANNOT **BE **READ **TWICE**: **MEASURED**, **"consumed **more
-# **than **once"**)**.
-# **⇒⇒† AND **THE **CHAIN **IS **A **`match` **ON **A **BOOL **PARAMETER** (⇒⇒† AND **AND **THE **TREE's OWN
-# **LESSON**: **§39**, **AND **`Bool.pick` **IS **STRICT** -- **⇒⇒† AND **AND **THE **TREE's OWN **CURE **IS **A
-# **`match` **ON **A **BOOL **PARAMETER**, **⇒⇒† AND **AND **ONLY **THE **CHOSEN **ARM **RUNS**) -- **⇒⇒† AND
-# **AND **THE **HIGH **HALVES **ARE **READ **ONCE** (⇒⇒† AND **AND **THE **COMPARISON **IS **THE **PORT's OWN
-# **`u64_lt`**, **⇒⇒† AND **AND **WHICH **TAKES **THE **TWO **HIGH **HALVES **AS **`+`** **AND **THE **TWO
-# **LOW **ONES **AS **PLAIN**)**
+# AND THE POWERS ARE CONSTANTS (AND THEY ARE THE `hi`/`lo` PAIRS
+# OF 10**0 THROUGH 10**19), AND THE COMPARISON IS `u64_lt` (AND
+# WHICH TAKES THE TWO `U32` HALVES) -- AND THE `x` IS READ
+# ONCE (AND AN `I64` CANNOT BE READ TWICE: MEASURED, "consumed more
+# than once").
+# THE CHAIN IS A `match` ON A BOOL PARAMETER (AND THE TREE's OWN
+# LESSON: §39, AND `Bool.pick` IS STRICT -- AND THE TREE's OWN CURE IS A
+# `match` ON A BOOL PARAMETER, AND ONLY THE CHOSEN ARM RUNS) -- AND
+# THE HIGH HALVES ARE READ ONCE (AND THE COMPARISON IS THE PORT's OWN
+# `u64_lt`, AND WHICH TAKES THE TWO HIGH HALVES AS `+` AND THE TWO
+# LOW ONES AS PLAIN)
 def i64_dec.digits.arm(c: Bool, yes: U32, no: U32) -> U32:
   match c:
     case True{}: yes
     case False{}: no
 
-# **⇒⇒† AND **THE **CHAIN **ASCENDS** (⇒⇒† AND **AND **THE **COUNT **IS **THE **NUMBER **OF **POWERS **OF
-# **TEN **THAT **ARE **AT **MOST **THE **VALUE**) -- **⇒⇒† AND **AND **THE **ASCENDING **FORM **EXITS **AT
-# **ONCE **FOR **A **SMALL **VALUE** (⇒⇒† AND **AND **THE **DESCENDING **FORM **WALKED **ALL **TWENTY
-# **ARMS **FOR **A **ONE-DIGIT **VALUE**, **⇒⇒† AND **AND **THAT **IS **WHY **THE **FIRST **VERSION **OF
-# **THIS **CHANGE **WAS **2.1x **SLOWER** -- **MEASURED**) -- **⇒⇒† AND **AND **THE **COUNT **IS **THE **INDEX
-# **OF **THE **ARM **THAT **STOPPED** (⇒⇒† AND **AND **AND **THE **`k` **IS **THE **ARM's **INDEX**)**
+# THE CHAIN ASCENDS (AND THE COUNT IS THE NUMBER OF POWERS OF
+# TEN THAT ARE AT MOST THE VALUE) -- AND THE ASCENDING FORM EXITS AT
+# ONCE FOR A SMALL VALUE (AND THE DESCENDING FORM WALKED ALL TWENTY
+# ARMS FOR A ONE-DIGIT VALUE, AND THAT IS WHY THE FIRST VERSION OF
+# THIS CHANGE WAS 2.1x SLOWER -- MEASURED) -- AND THE COUNT IS THE INDEX
+# OF THE ARM THAT STOPPED (AND THE `k` IS THE ARM's INDEX)
 def i64_dec.digits.go2(xh: U32, xl: U32, k: U32) -> U32:
   match k:
     case 0: i64_dec.digits.arm(u64_lt(xh, xl, 0, 10), 1, 2)
