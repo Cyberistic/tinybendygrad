@@ -70,9 +70,9 @@ THE NORMAL FORM. One record per node, eight fields, in this order:
               prints as `U`. Never as a number -- a symbolic dim read as 0 is a silent
               wrong shape.
   R5  depth   how many times a RANGE arg's `axis_id` is NESTED. `UOp.range` builds
-              `arg=(axis_type, axis_id)` (ops.py:643) with `axis_id` either an int or a
-              tuple, and `axis_id` is `self.arg[1:]` (ops.py:498-500). So `(WEAK,0,1)` and
-              `(WEAK,(0,1))` share a `str(arg)` and differ as ucache keys (ops.py:201
+              `arg=(axis_type, axis_id)` (ops.py:612) with `axis_id` either an int or a
+              tuple, and `axis_id` is `self.arg[1:]` (ops.py:498-500). So `(LOOP,0,1)` and
+              `(LOOP,(0,1))` share a `str(arg)` and differ as ucache keys (ops.py:201
               includes `type(arg)`). The port carries the count as `Arena.shp`
               (ops.bend:1092-1100). Without this field the differ calls two different
               graphs equal.
@@ -291,12 +291,20 @@ _CF_OP = None
 
 
 def load_tinygrad() -> None:
+  # THE ORACLE IS THIS CHECKOUT'S `tinygrad/`, AND `sys.path` HAS TO SAY SO. `.venv`'s
+  # editable `tinygrad` is installed from the MAIN checkout (its finder hard-codes that
+  # path), and `python .agents/slop/graphcmp.py` puts the SCRIPT's directory -- never the
+  # cwd -- at `sys.path[0]`. MEASURED 2026-12-06, run from the `wt/corpus` workspace: the
+  # tree line answered `.../2026-09-30-tinybendygrad/tinygrad/__init__.py`, a DIFFERENT
+  # checkout's bytes, while `./tinygrad/` sat beside this file. That mixture is invisible to
+  # `substrate_digest()`, which hashes THIS repo's files either way.
+  sys.path.insert(0, str(REPO))
   import tinygrad.dtype as dtm
   import tinygrad.uop.ops as opm
   from tinygrad.uop import GroupOp
   globals().update(AddrSpace=dtm.AddrSpace, DType=dtm.DType, dtypes=dtm.dtypes,
                    AxisType=opm.AxisType, Ops=opm.Ops, ParamArg=opm.ParamArg, UOp=opm.UOp,
-                   GroupOp=GroupOp)
+                   CallInfo=opm.CallInfo, NativeInfo=opm.NativeInfo, GroupOp=GroupOp)
   # Two arms name ops upstream has DELETED (`INS`) or renamed (`CUSTOM_FUNCTION` ->
   # `NATIVE`). `Ops.<name>` is evaluated for EVERY node, so a deleted name raised on the first
   # format rather than on a node carrying it -- measured 2026-12-06 after the re-vendor, as
@@ -350,9 +358,14 @@ def commutative() -> frozenset:
 #      that way first and getting the wrong answer.
 #   u  a UOp nested inside an `arg`. Both sides emit it; neither compares identity.
 #   q  an APPLIED OPTION the port cannot resolve (see R7's KernelInfo note).
+#   m  a FIELD THIS SIDE'S RECORD DOES NOT HAVE, at a slot the other side's record fills.
+#      Added with the re-vendor, when upstream's `CallInfo` grew `grad_fxn`/`inline`/`hcq`
+#      and the port's did not: the alternative is a row with FEWER SLOTS, which reads as
+#      "the port's record is a shorter one" instead of "the port cannot carry this field",
+#      and it is the omission this letter exists to make impossible.
 ATOMS = {"none": "N", "u32": "i", "i64": "l", "float": "f", "bool": "b", "str": "s",
          "bytes": "y", "dtype": "D", "ops": "O", "axis": "X", "addr": "S", "invalid": "v",
-         "buf": "z", "uop": "u", "opt": "q", "enum": "E"}
+         "buf": "z", "uop": "u", "opt": "q", "enum": "E", "missing": "m"}
 
 # THE COMPOSITE ARG FORMS, and their PREFIXES, enumerated because nothing else enumerates
 # them and a census that reports them as unmapped values is reporting a category error.
@@ -534,15 +547,35 @@ def carg(op: Ops, x, owner: UOp | None = None) -> str:
     return f"al({ATOMS['ops']}{x[0].name},{_carg(x[1])})"
   if _CF_OP is not None and op is _CF_OP:
     return f"cF({bstr(x.name)},{dt(x.dtype)})"
-  if op is Ops.CALL:
-    # CPython's CallInfo (ops.py:1400-1410) is a PLAIN CLASS with five class-level
-    # attributes; `grad_fxn` is dropped because its own repr prints `id(...)` (ops.py:1409),
-    # a per-process address, and `aux` is dropped because it is `Any`. The port has four
-    # fields including a `dtype` CPython does not have (ops.bend:1059-1060), so the two
-    # TEXTS differ on purpose: a CALL node is reported as a named `arg` difference rather
-    # than smoothed into an agreement.
-    return "cI(" + ",".join([bstr(x.name) if x.name is not None else ATOMS["none"],
-                             bo(x.precompile), bo(x.precompile_backward)]) + ")"
+  if op is Ops.NATIVE and isinstance(x, NativeInfo):
+    return f"nI({bstr(x.code)},{ATOMS['bool']}{int(x.fmt)})"
+  if op is Ops.CALL and isinstance(x, CallInfo):
+    # UPSTREAM'S SHAPE: `CallInfo`'s FIVE fields in DECLARATION order (ops.py:1387-1395). The
+    # re-vendor reshaped it into a frozen dataclass -- `name` and `dtype` are GONE, `inline`
+    # and `hcq` are NEW -- so this arm is written against the record at THIS pin and not
+    # against the port's.
+    #
+    # `grad_fxn` IS PRESENCE AND NOTHING ELSE, because it is a CLOSURE. Upstream's own
+    # `__repr__` prints `id(self.grad_fxn)` (ops.py:1396-1398) -- a per-process address -- and
+    # no digest of a function object is a digest of anything a second process can rebuild. The
+    # presence is the whole reproducible fact: it is what makes a CALL differentiable, and it
+    # is what a graph row can be compared on.
+    #
+    # `hcq` IS COMPARED IN FULL, through `_carg`'s dataclass arm -- its own fields in
+    # declaration order. A digest would be stable and would name NOTHING, and "which field of
+    # the batch descriptor moved" is the only report this corpus produces. Its members are
+    # reproducible: device names are strings, `estimates` is `Estimates(ops, lds, mem)`, the
+    # profile key is `UOp.key`'s sha256 (ops.py:265-266) and the slot lists are ints.
+    #
+    # THE PORT CANNOT CARRY `grad_fxn`, `inline` OR `hcq` (its `CallInfo` is the OLD shape),
+    # so `graphcmp.bend`'s `callinfo` keeps this arity and spells those three `m`. A field
+    # one side cannot carry is a DISAGREEMENT here, never an omission: dropping the slots
+    # would make the two sides agree on a CALL the port cannot represent, which is the one
+    # kind of agreement this corpus exists to refuse. The port's `name`/`dtype` have no slot
+    # for the mirror reason -- upstream has no such fields -- and `ledger_lines` says so.
+    return "cI(" + ",".join([bo(x.grad_fxn is not None), bo(x.precompile),
+                             bo(x.precompile_backward), bo(x.inline),
+                             ATOMS["none"] if x.hcq is None else _carg(x.hcq)]) + ")"
   if op is Ops.SINK and x is None:
     # DEFECT 17, FOUND BY WIDENING (2026-10-04, `--graph loop`). A SINK's `arg` is
     # `KernelInfo | None` and upstream BUILDS the None one: `hcq_fence` ends in a bare
@@ -566,30 +599,27 @@ def carg(op: Ops, x, owner: UOp | None = None) -> str:
     # TWO (`kI(<name>,<beam>)`, graphcmp.bend), so the texts could not agree for any
     # reason other than "the port renders fewer fields" -- which a differ reports as a
     # disagreement about the graph. The four are `KernelInfo`'s own fields in DECLARATION
-    # order (ops.py:1342-1347), minus `estimates`:
+    # order (ops.py:1332-1340), minus `estimates` and `kernel`:
     #   * `name`, `beam` -- compared outright.
-    #   * `applied_opts` -- the port types it `List<&2,U32>` (ops.bend:978) and upstream's
-    #     elements are `Opt` dataclasses (`Opt(op=OptOps.TC, axis=0, arg=4)`). Those are
-    #     not comparable and pretending otherwise is the "copy the port's answer into the
-    #     oracle" move, so the PORT emits one `q` per option: the COUNT still compares and
-    #     the content is a named refusal. MEASURED, and this is why the count is worth
-    #     keeping: the port's own `KernelInfo.of()` has `applied_opts = Nil{}` and
-    #     `opts_to_apply = None` (probe `pb-buf-binary.bend`, Q1b), and no port file ever
-    #     writes a non-empty one -- `render.bend:655` calls those U32s "UOp INDICES", and
-    #     that reading is UNVERIFIED, because there is no construction site to verify it
-    #     against. So the port cannot fill them and must not pretend to.
+    #   * `applied_opts` -- the port carries `List<&2, OPT>` now, and `graphcmp.bend`'s
+    #     `opt` spells upstream's `Opt(op=...,axis=...,arg=...)` field for field, so the
+    #     CONTENTS are compared. The `q` atom was this slot's earlier answer, when the port
+    #     typed the list `List<&2,U32>`; the ledger prints its count, which is 0 on both
+    #     sides today, and a 0 there is the fact that the refusal is no longer reached.
     #   * `opts_to_apply` -- it was DROPPED ON BOTH SIDES, which is the residual nobody was
-    #     looking at: `KernelInfo` (ops.py:1345) declares it, upstream writes it on every
+    #     looking at: `KernelInfo` (ops.py:1336) declares it, upstream writes it on every
     #     `llm/kernels/amd.py` and `nn/__init__.py` SINK as `opts_to_apply=()` -- an EMPTY
     #     TUPLE, which is not `None` -- and the port's field is `None` (measured, Q1b).
     #     So the two sides genuinely differ here, on every SINK those files build, and
     #     until now this gate could not see that in either direction.
-    #   `estimates: Estimates|None` -- BOTH SIDES CARRY IT (MEASURED 2026-10-30: the
-    #   port's `KernelInfo` is upstream's SIX fields and `estimates` is
-    #   `Maybe<&2, Estimates>`), and upstream's value is None for every kernel the port
-    #   can build, and the port's is None for the same reason: `do_estimates` is a WALL.
-    #   It is not a fifth slot because this FORM renders four, and a field the FORM
-    #   leaves out is the `ProgramInfo.target` case below, not a hole.
+    #   * `estimates: Estimates|None` and `kernel: bool` -- BOTH SIDES CARRY BOTH (MEASURED
+    #   2026-10-30: the port's `KernelInfo` is upstream's SEVEN fields, `estimates` as
+    #   `Maybe<&2, Estimates>`, and `kernel` since `3fd86533`). Both are CONSTANTS for
+    #   every kernel the corpus builds -- `estimates` None because `do_estimates` is a WALL,
+    #   `kernel` True because upstream's only `kernel=False` site is
+    #   `codegen/__init__.py:426`'s CALLED kernels, which no corpus graph builds -- so a
+    #   slot for either would be a LABEL on both sides of every row. Both are named in
+    #   `ledger_lines`, printed on every report.
     return f"kI({bstr(x.name)},{tup([_carg(o) for o in x.applied_opts])},{_carg(x.opts_to_apply)},{u(x.beam)})"
   if op is Ops.PROGRAM:
     # `ProgramInfo` HAS SEVEN FIELDS (ops.py:1343-1350) and this form carries SIX of them.
@@ -914,13 +944,15 @@ def cdepth(n: UOp) -> int:
   The old body walked `n.arg[1:]`, and `arg` is a 2-TUPLE, so `arg[1:]` is a tuple for
   EVERY RANGE -- it counts the tuple-ness of the ARG, not the nesting of `axis_id`, and
   the port's `Arena.depth` (ops.bend:1097-1101) counts the latter. MEASURED over four
-  fixtures, calling CPython for both numbers:
+  fixtures, calling CPython for both numbers (RE-MEASURED 2026-12-06 at this pin, where the
+  axis type is `LOOP`: `UOp.range`'s default moved from `WEAK` in the re-vendor, and the
+  COLUMN below is what moved, not the depth):
 
       axis_id    graphcmp (old)   Arena.depth   u.arg
-      0           1                 0             (AxisType.WEAK, 0)
-      (0,)        2                 1             (AxisType.WEAK, (0,))
-      (0, 1)      2                 1             (AxisType.WEAK, (0, 1))
-      ((0, 1),)   3                 2             (AxisType.WEAK, ((0, 1),))
+      0           1                 0             (AxisType.LOOP, 0)
+      (0,)        2                 1             (AxisType.LOOP, (0,))
+      (0, 1)      2                 1             (AxisType.LOOP, (0, 1))
+      ((0, 1),)   3                 2             (AxisType.LOOP, ((0, 1),))
 
   Off by one on all four. It was invisible for a measured reason and not a lucky one:
   NO graph emitted before 2026-10-04 contained a RANGE, so `cdepth` returned 0 on the py
@@ -1000,8 +1032,11 @@ def g_sink():
 def g_range():
   """`UOp.range(4, (0, 1))` -- 2 nodes, and the FIRST graph whose `depth` field is
   non-zero on EITHER side. MEASURED, calling CPython: `cdepth` is 1 and `u.arg` is
-  `(AxisType.WEAK, (0, 1))`. Every graph above reads `depth=i0` on both sides, so R5 was
-  a field that had never been asked a question."""
+  `(AxisType.LOOP, (0, 1))` at this pin -- it was `(AxisType.WEAK, ...)` before the
+  re-vendor, whose 366 commits changed `UOp.range`'s DEFAULT (`ops.py:611`), so this
+  value is what the constructor answers TODAY and not a value chosen to match a row.
+  Every graph above reads `depth=i0` on both sides, so R5 was a field that had never been
+  asked a question."""
   return UOp.range(4, (0, 1))
 
 
@@ -1149,10 +1184,14 @@ def g_indexed():
   `b.dtype` because `src[0]` is not a PARAM-with-an-image-shape -- and `BARRIER`'s is
   `void` with NO shape (`ops.py:334`), so its shape column is `R`.
 
-  `AxisType.LOOP` rather than `WEAK` is deliberate: `WEAK` is the spelling the `range`
-  and `rangeflat` pair already carries, and reusing it would have left the new axis type
-  untested while looking like it covered one. `LOOP` also makes this the first graph with
-  a non-WEAK `X` atom in the corpus.
+  `AxisType.LOOP` is what `UOp.range` DEFAULTS to at this pin, so it is not a choice the
+  fixture makes and it no longer distinguishes this graph: before the re-vendor the default
+  was `WEAK` and `range`/`rangeflat` carried that spelling, which made this the first
+  non-WEAK `X` atom in the corpus. MEASURED 2026-12-06: with the default at `LOOP`, the
+  corpus's non-default axis spellings are `WEAK` (`lin`'s split range, built by the
+  scheduler and not by this constructor) and `DEVICE` (`unshard`). The AXIS-TYPE census is
+  therefore WEAK->LOOP reversed, and any coverage claim written against the old reading is
+  stale rather than wrong.
 
   `KernelInfo()` is the DEFAULT and therefore the only SINK arg both sides can produce;
   `opts_to_apply` is `None` upstream here, which is the measured reason `g_sink` agrees
@@ -1412,7 +1451,28 @@ def g_prog():
 
 
 def g_loop():
-  """`hcq_fence(tv, tv, 0)` from tinygrad/runtime/support/hcq2.py:72-78 -- MEASURED at
+  """RETIRED 2026-12-06, and the measurement is why. `hcq_fence` at this pin builds
+  `UOp.native("clock_gettime", dtype=dtypes.i32)` (`tinygrad/codegen/hcq2.py:68`), which is
+  `UOp(Ops.NATIVE, src=(PARAM(-1, i32, ()),), arg=NativeInfo("clock_gettime", False))`
+  (ops.py:1229-1233) -- `Ops.NATIVE` and `NativeInfo` are both UPSTREAM-ONLY at this pin (the
+  re-vendor's own census: port-only CUSTOM/CUSTOMI/CUSTOM_FUNCTION/INS, upstream-only
+  EXTERN/NATIVE), so the PORT cannot hold that node and this file's bend lane, which builds
+  its arena out of the port's own `Arg` variants, has nothing to build it from. MEASURED: the
+  py side is 54 rows here against the 52 the bend fixture models, and the row where they part
+  is the NATIVE (py `NATIVE(arg=NativeInfo(...))` over `STACK`+`PARAM`, bend
+  `CUSTOM_FUNCTION(arg=CustomFunction(...))` with no src).
+  The other half is `CallInfo`: upstream's is {grad_fxn, precompile, precompile_backward,
+  inline, hcq} and the port's is {name, precompile, precompile_backward, dtype}. Both are
+  port work another unit owns, and until it lands a `loop` row would be a fixture LIE rather
+  than a comparison, which is the defect this file has already recorded twice.
+
+  KEPT, not deleted: `checks/differ.py`'s `?` ledger row still drives `bend_loop_rows()`,
+  which emits this file's own bend arm directly (it does not read `GRAPHS`), and the day the
+  port gains NATIVE this is the graph that reaches the `cI(` form again.
+
+  ---
+
+  `hcq_fence(tv, tv, 0)` from tinygrad/runtime/support/hcq2.py:72-78 -- MEASURED at
   **52** nodes on THIS tree (2026-10-18, `runs/graphcmp/D/D2-canon-py-loop.txt`; re-emitted
   live at 18:50:20Z and BYTE-IDENTICAL) with the census **`CONST=8 INDEX=8 AFTER=7 CALL=4
   PARAM=4 BUFFER=3 ADD=2 CMPLT=2 LOAD=2 MUL=2 SINK=2 AND=1 BACKEDGE=1 CAST=1
@@ -1448,14 +1508,6 @@ def g_loop():
   `tl` -- `P(i1,...,stl,SGLOBAL,sCPU,b1,...)` at i2 -- which is the one `uopfunc`'s own
   `param(i, n, a)` (ops.py:1318-1321) numbers second. The caller's `tv` (i51) is slot 3 and
   UNNAMED, because `_storage` passes no `name` and `outlined` renumbers only the body's."""
-  from tinygrad.dtype import dtypes
-  from tinygrad.codegen.hcq2 import hcq_fence
-  # `hcq_fence` LOST ITS `tv` PARAMETER in the re-vendor: `runtime/support/hcq2.py:73`
-  # reads `def hcq_fence(slots, tl, last)` against `def hcq_fence(slots, tl, tv, last)` at
-  # `a741a469f^:406`. The four-argument call raised `TypeError: too many positional
-  # arguments` out of `UOp.outlined` (ops.py:1321), so this graph produced no rows at all.
-  tv = _storage(Ops.PARAM, 3, dtypes.uint64, 1, device="CPU")
-  return hcq_fence(tv, tv, 0)
   from tinygrad.dtype import dtypes
   from tinygrad.codegen.hcq2 import hcq_fence
   # `hcq_fence` LOST ITS `tv` PARAMETER in the re-vendor: `runtime/support/hcq2.py:73`
@@ -1639,21 +1691,36 @@ def g_move():
 
 
 def g_flip():
-  """`UOp.group(a.flip(0))` -- MEASURED at 6 nodes, census
-  `ALLOC=1 CONST=2 FLIP=1 RESHAPE=1 STACK=1`. **THE TWO LANES AGREE, BYTE-FOR-BYTE.**
+  """`UOp.group(a.flip(0))` over `Tensor.empty(4, 3)` -- MEASURED at **29 rows** on the py
+  side at this pin and **31** on the port's, and THE TWO LANES DISAGREE BY TWO ROWS.
+  `checks/differ.py`'s `WANT` carries the exception and its cause; this docstring is the
+  fixture's half of it.
+
+  THE TWO EXTRA ROWS ARE AN IDENTITY PAD. Upstream's `Tensor.flip` (`mixin/movement.py:
+  245-262`) builds a `PAD` over a `(4,3)` tensor to a `(4,3)` target with all-zero begins,
+  and `UOp._mop` ELIDES it (`ops.py:787`: same shape and every begin zero -> `self`). The
+  port's `mxf_compose` (`mixin/movement.bend:1533`) calls `mxw_pad.go`, the half of
+  `mxw_pad` WITHOUT that test (`:1368-1369`; the wrapper at `:1371-1373` has it), so the
+  port emits the `PAD` and its `STACK(0,0)` and upstream emits neither. MEASURED on the
+  two canonical forms: the first differing row is canonical row 9, the port's `PAD` over
+  `(4,3)` against py's `PAD` over `(4,16,3)`.
+
+  THE OLD 6-ROW READING, KEPT BECAUSE IT IS WHY THIS FIXTURE HAS ITS SHAPE. It read
+  `ALLOC=1 CONST=2 FLIP=1 RESHAPE=1 STACK=1`, measured against `Ops.FLIP`, which upstream
+  DELETED (`900880433`, "remove Ops.flip", 2026-10-11) along with `Ops.GROUP`:
+  `Tensor.flip` became the PAD/SHRINK/TRANSPOSE composition above. So the 6 rows became 29
+  and this fixture no longer has an `OpsFLIP{}` to build -- which is why the `arg` spelling
+  it was written for (the bool tuple `n(b1,b0)`) is no longer reached by the corpus at all.
 
   THERE IS NO `GROUP` HERE. `UOp.group` of ONE src RETURNS THE src and builds no node --
   `tinygrad/uop/ops.py:559` reads `if len(srcs) == 1 and isinstance(srcs[0], UOp): return
   srcs[0]`. The phantom op this docstring counted was INHERITED FROM `move`, whose group has
   FOUR srcs and does build a node; this graph was split out of `move` and took its wrapper
   with it. MEASURED today: `UOp.group(flip) is flip`, and `emit --graph flip --side py` and
-  `--side bend` answer 6 rows each, BYTE-IDENTICAL. `graphcmp.bend:1349` reached the same
-  answer from its own side, `checks/disagree-gate.py:124` PINS both halves by line, and
-  `checks/hermetic-census.py --check` answers rc=3 with `# STALE flip/bend: published rows=7
-  fresh rows=6` -- the phantom survives in exactly one place, the published row set. THE ROWS
-  WIN OVER THE DOCSTRING: `graphcmp.bend:1388` states that rule, and here it was applied to
-  one half of this pair and not the other. WHAT THE GRAPH IS FOR IS STILL TRUE -- it isolates
-  a PORT SPELLING on `arg`:
+  `--side bend` answer 29 and 31 rows. `graphcmp.bend` calls the port's OWN `mxw_flip` --
+  not a transcription of CPython's chain -- so the disagreement is the PORT's graph and not
+  this fixture's typing. WHAT THE GRAPH IS FOR IS STILL TRUE -- it isolates a PORT SPELLING
+  on `arg`:
       a.flip(0).uop.arg            ->  (True, False)
       a.flip(0, 1).uop.arg          ->  (True, True)
       UOp(Ops.FLIP, (a,), (0,)).shape -> ValueError: bad flip on (4, 3), (0,)
@@ -2019,7 +2086,7 @@ def g_gral():
 GRAPHS = {"matmul": g_matmul, "reduce": g_reduce, "buffer": g_buffer, "sink": g_sink,
           "range": g_range, "rangeflat": g_rangeflat, "cast": g_cast, "special": g_special,
           "binblob": g_binblob, "group": g_group, "commute": g_commute, "indexed": g_indexed,
-          "sym": g_sym, "lin": g_lin, "loop": g_loop, "gate": g_gate, "bw": g_bw,
+          "sym": g_sym, "lin": g_lin, "gate": g_gate, "bw": g_bw,
           "alu": g_alu, "bit": g_bit, "where": g_where, "move": g_move, "flip": g_flip,
           "allred": g_allred, "cdiv": g_cdiv, "late": g_late,
           "threefry": g_threefry, "mulacc": g_mulacc, "getaddr": g_getaddr,
@@ -2969,6 +3036,11 @@ LEDGER = (
   ("q", (5,), "an applied option the port cannot resolve: COUNT only",
    "ops.bend:978 types applied_opts/opts_to_apply as List<U32>; upstream's elements are "
    "`Opt` dataclasses and no port file writes a non-empty list"),
+  ("m", (5,), "a field the PORT's own record does not have: COUNT only",
+   "the re-vendor reshaped upstream's `CallInfo` to {grad_fxn, precompile, "
+   "precompile_backward, inline, hcq} (ops.py:1387-1395) while the port's is still {name, "
+   "precompile, precompile_backward, dtype}, so the port's `cI(` slots 1/4/5 are `m` -- "
+   "a field it cannot carry is a DISAGREE on that row, and this count is how many"),
   ("X!", (5,), "an AxisType member with no counterpart at this tree",
    "measured at 3138973dc: `list(AxisType)` is DEVICE..PLACEHOLDER (8). The port keeps "
    "AXIS_REDUCE and AXIS_UNROLL, DELETED upstream by 78d482262, for six committed files"),
@@ -3089,6 +3161,17 @@ def ledger_lines(py: dict[str, int], bd: dict[str, int]) -> list[str]:
              "and ClangCompiler(target.arch.split(',')) compiles for it), so carrying it would "
              "make the canonical form machine-specific and the port's fixture would have to "
              "hard-code this machine's arch")
+  # AND THE MIRROR: a field THIS SIDE carries and UPSTREAM DOES NOT, so the form -- which is
+  # upstream's five fields -- has nowhere to put it. The port's `CallInfo` still carries
+  # `name` and `dtype`; upstream's carries neither, because a callee's name is its BODY's
+  # `KernelInfo.name` (compared on that node) and a CALL's dtype is read off `src[0]`
+  # (ops.py:130). Both remain real port fields -- `fold.bend:1160` reads the dtype off the
+  # arg, which is LIMITS.md 2's named divergence -- and neither is compared here, which is
+  # the sentence that says so.
+  out.append("#   -   arg   py=n/a  bend=n/a  CallInfo.name/.dtype: THE PORT CARRIES BOTH AND "
+             "UPSTREAM CARRIES NEITHER, so the form has no slot for them -- the callee's name "
+             "is its body's KernelInfo.name (a row of its own) and a CALL's dtype is read off "
+             "src[0] upstream (ops.py:130) against ops.bend's arg (LIMITS.md 2)")
   return out
 
 

@@ -367,40 +367,50 @@ def paramarg(+ar: O.Arena, self: U32, pa: O.ParamArg) -> String:
       paramarg.of(slot, dtx, O.ParamArg.size(ar, self), vmin_vmax, name, addrspace, device, volatile,
         image, buffer, bind_on_realize, val)
 
-def custom_fn(c: O.CustomFunction) -> String:
-  match c:
-    case O.CustomFunction{cname, cdtype}: String.concat(["cF(", bstr(cname), ",", dt(cdtype), ")"])
+def native_fn(n: O.NativeInfo) -> String:
+  match n:
+    case O.NativeInfo{ncode, nfmt}: String.concat(["nI(", bstr(ncode), ",", bo(nfmt), ")"])
 
-# `CallInfo` (ops.py:1392) is NOT a dataclass: a plain class with class-level defaults,
-# `grad_fxn` first and `aux` last, and `dtype: DType = dtypes.void` (ops.py:1398). Its
-# `__repr__` (ops.py:1394-1397) is `f"CallInfo({gf}, {repr(self.name)}, {self.precompile},
-# {self.precompile_backward})"` -- it prints `id(self.grad_fxn)`, a per-process address, and
-# it prints the dtype NEVER, not conditionally. The port's record carries the field
-# (ops.bend:1114), the FIELD IS LOAD-BEARING (fold.bend:1160 reads a CALL's dtype off
-# `CallInfo.dtype`, which is LIMITS.md 2's named divergence from ops.py:130's `src[0]`), and
-# the normal form DROPS it -- which is what graphcmp.py's `carg` does too, dropping `grad_fxn`
-# and `aux` for the same reason.
+# `cI(` -- UPSTREAM'S FIVE FIELDS, IN DECLARATION ORDER (ops.py:1387-1395). The re-vendor
+# RESHAPED the record: it is a frozen dataclass now, `name` and `dtype` are GONE, and its
+# fields are `grad_fxn`, `precompile`, `precompile_backward`, `inline`, `hcq`. `graphcmp.py`'s
+# `carg` renders all five, `grad_fxn` as PRESENT/ABSENT because it is a closure.
 #
-# THIS ARM USED TO BE CONDITIONAL ON VOID, ON THE CLAIM THAT ops.py:1404 "SUPPRESSES the dtype
-# slot when that dtype is void". ops.py:1404 IS THE `precompile_backward` LINE. The claim was
-# true of no commit of this tree, and it was invisible for a measured reason and not a lucky
-# one: EVERY CALL IN THE CORPUS UNTIL THIS ONE HAD A VOID DTYPE, so both arms printed three
-# tokens. MEASURED on all four `cI` rows the py side emits -- `cI(N,b0,b0)` (the anonymous
-# `clock_gettime` call, whose body is an `i32` CUSTOM_FUNCTION), two `cI(sdo_get_time_ms,b0,b0)`
-# and `cI(shcq_fence,b0,b0)` -- `graphcmp.py`'s arm prints three tokens for the non-void one
-# too, and this file printed four. Same shape as the float CONST and the unsigned `hi` above:
-# a rendering that agreed with the other side on the half of the domain the corpus had reached.
+# THE PORT'S RECORD IS THE OLD ONE -- {name, precompile, precompile_backward, dtype} -- so
+# THREE OF THOSE FIVE SLOTS CANNOT BE FILLED, and they are spelled `m`: a field this side's
+# record does not have (`graphcmp.py`'s `ATOMS["missing"]`). KEEPING THE ARITY IS THE POINT.
+# A three-token row would be an OMISSION -- it reads as "the port's record is a shorter
+# record", and the disagreement could not be attributed to a field. Five slots make every
+# `cI(` row a NAMED disagreement until the port's record grows the field, which is what
+# `gates/port-arity.rows` already declares CallInfo's 4-against-5 shape to be.
+#
+# `name` AND `dtype` GET NO SLOT FOR THE MIRROR REASON: upstream has neither on a CALL -- the
+# callee's name is its BODY's `KernelInfo.name` and a CALL's dtype is read off `src[0]`
+# (ops.py:130) -- and `graphcmp.py`'s `ledger_lines` prints that sentence on every report.
+# `cdtype` is still bound and still LOAD-BEARING here: `fold.bend:1160` reads a CALL's dtype
+# off the arg, which is LIMITS.md 2's named divergence, and it is simply not a slot in
+# upstream's form.
+def hcqm(m: Maybe<&2, O.HCQInfo>) -> String:
+  match m:
+    case None{}: "N"
+    case Some{_}: "m"
+
 def callinfo(ci: O.CallInfo) -> String:
   match ci:
-    case O.CallInfo{cname, precompile, precompile_backward, cdtype}:
-      String.concat(["cI(", nm(cname), ",", bo(precompile), ",", bo(precompile_backward), ")"])
+    case O.CallInfo{cgrad_fxn, precompile, precompile_backward, cinline, chcq}:
+      String.concat(["cI(", bo(cgrad_fxn), ",", bo(precompile), ",", bo(precompile_backward), ",",
+        bo(cinline), ",", hcqm(chcq), ")"])
 
 # FOUR SLOTS: name, applied_opts, opts_to_apply, beam -- `KernelInfo`'s own fields in
-# DECLARATION order (ops.py:1342-1347) minus `estimates`, which the FORM leaves out
-# because the value is None on both sides for every kernel the port can build (the
-# port's `do_estimates` is a WALL). MEASURED 2026-10-30: `ops.bend`'s record is
-# upstream's SIX fields and `estimates` IS carried -- `Maybe<&2, Estimates>` -- so this
-# is a field both sides carry that the form omits, NOT a field the port dropped.
+# DECLARATION order (ops.py:1332-1340) minus `estimates` and `kernel`, which the FORM leaves
+# out because both are CONSTANTS for every kernel the corpus builds. MEASURED 2026-10-30:
+# `ops.bend`'s record is upstream's SEVEN fields and `estimates` IS carried --
+# `Maybe<&2, Estimates>` -- so this is a field both sides carry that the form omits, NOT a
+# field the port dropped. `kernel: bool` is the seventh (ops.py:1340, "launched by the
+# runtime, not called from another kernel"); the only upstream `kernel=False` site is
+# `codegen/__init__.py:426`'s CALLED kernels, which no corpus graph builds, so a slot for it
+# would be a `True` on both sides of every row -- a LABEL, not a comparison. Both omitted
+# fields are named in `graphcmp.py`'s own ledger sentence, printed on every report.
 #
 # It was TWO here against CPython's THREE, so a SINK could only ever report a
 # disagreement that was really "the port renders fewer fields". And `opts_to_apply` was
@@ -453,7 +463,7 @@ def optsm(m: Maybe<&2, List<&2, O.OPT>>) -> String:
 
 def kernelinfo(ki: O.KernelInfo) -> String:
   match ki:
-    case O.KernelInfo{kname, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}:
+    case O.KernelInfo{kname, applied_opts, opts_to_apply, estimates, beam, optimized, kern}:
       String.concat(["kI(", bstr(kname), ",", opts(applied_opts), ",", optsm(opts_to_apply), ",", i(beam), ")"])
 
 def i64s.go(+ys: List<&2, H.I64>, acc: List<&2, String>) -> List<&2, String>:
@@ -569,7 +579,7 @@ def argstr(+ar: O.Arena, self: U32, a: O.Arg, depth: U32) -> String:
     case O.ADt{ad}: dt(ad)
     case O.APy{av}: konst(av)
     case O.AParam{pa}: paramarg(ar, self, pa)
-    case O.ACustom{cf}: custom_fn(cf)
+    case O.ANative{ni}: native_fn(ni)
     case O.ACall{ci}: callinfo(ci)
     case O.AKernel{ki}: kernelinfo(ki)
     case O.AProgram{pi}: prog_info(ar, pi)
@@ -609,7 +619,6 @@ def argstr(+ar: O.Arena, self: U32, a: O.Arg, depth: U32) -> String:
     case O.ATuple{ys}: us(ys)
     case O.ABoolList{bs}: bus(bs)
     case O.AStr{s}: bstr(s)
-    case O.AInk{ins, idt}: String.concat(["in(", bstr(ins), ",", dt(idt), ")"])
     case O.AAllred{arop, adev}: String.concat(["al(", opx(arop), ",", dev(adev), ")"])
     case O.ADev{dd}: dev(dd)
     # `ABlob` is `bytes` and it HOLDS THE BYTES (ops.bend:1062 `ABlob{bs: List<&2, U32>}`
@@ -792,15 +801,22 @@ def g_matmul() -> O.Found:
 # RANGE-arg tail's nesting COUNT and `ARange{ids, at}` holds the tail's INTS (ops.bend:2500
 # "ARange stores the ints only"), so `(ids, depth)` is the whole representation and there
 # is no third field. These are the two readings, and CPython's are MEASURED by calling it
-# -- `UOp.range(4, (0,1))` is `arg=(AxisType.WEAK, (0, 1))` and `UOp.range(4, 0)` is
-# `arg=(AxisType.WEAK, 0)` -- so `range` carries depth 1 and `rangeflat` carries 0.
+# -- `UOp.range(4, (0,1))` is `arg=(AxisType.LOOP, (0, 1))` and `UOp.range(4, 0)` is
+# `arg=(AxisType.LOOP, 0)` at this pin -- so `range` carries depth 1 and `rangeflat` 0.
+#
+# THE AXIS TYPE IS `LOOP` AND IT USED TO BE `WEAK`, MEASURED RATHER THAN RETUNED. Upstream's
+# `UOp.range(end, axis_id, axis_type=AxisType.LOOP)` (`ops.py:611`) changed its DEFAULT in the
+# 366-commit re-vendor: the old spelling here, and the corpus it was written against, read
+# `AxisType.WEAK`. So these two fixtures went from AGREE to DISAGREE with no port change at
+# all -- the oracle moved under them -- and the correction is the MEASUREMENT (call the
+# constructor, read `arg`), not a new value chosen to make the row green.
 def g_range() -> O.Found:
   +c4 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
-  O.UOp.range_shaped(O.Found.ar(c4), O.Found.i(c4), [0, 1], O.AXIS_WEAK{}, 1)
+  O.UOp.range_shaped(O.Found.ar(c4), O.Found.i(c4), [0, 1], O.AXIS_LOOP{}, 1)
 
 def g_rangeflat() -> O.Found:
   +c4 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
-  O.UOp.range_end(O.Found.ar(c4), O.Found.i(c4), [0], O.AXIS_WEAK{})
+  O.UOp.range_end(O.Found.ar(c4), O.Found.i(c4), [0], O.AXIS_LOOP{})
 
 # `--graph cast`: `Tensor.empty(4,3).cast(dtypes.half).uop`, 6 nodes, MEASURED on the py
 # side. It is the ONLY fixture in which a `DType` is the WHOLE arg -- every other `D<name>`
@@ -1232,7 +1248,8 @@ def g_lin() -> O.Found:
   # match the row it is supposed to model.
   O.UOp.new(O.Found.ar(e0), O.OpsSINK{}, [O.Found.i(e0)],
     O.AKernel{O.KernelInfo{"r_4_5_3",
-      [O.OPT{O.OPS_SPLIT{}, 2, O.OA_SPLIT{O.SPL{0, O.AXIS_UPCAST{}, None{}}}}], None{}, None{}, 0, False{}, True{}}}, O.TNone{})
+      [O.OPT{O.OPS_SPLIT{}, 2, O.OA_SPLIT{O.SPL{0, O.AXIS_UPCAST{}, None{}}}}], None{}, None{}, 0, False{},
+      True{}}}, O.TNone{})
 
 # ===========================================================================
 # `--graph prog`: THE FIRST `PROGRAM` IN THE CORPUS, and the first graph whose
@@ -1361,9 +1378,10 @@ def g_loop() -> O.Found:
   # arena index py's row i11 has and the BUFFER the index py's row i12 has -- which is why
   # i8's CONST 1 is spelled out three stanzas up and this one is not.
   +ts = O.UOp.new.param(O.Found.ar(ix1), O.OpsBUFFER{}, Some{2}, O.AParam{regd(0, None{})}, O.TNone{})
-  # 13. `UOp.custom_function("clock_gettime", dtype=dtypes.i32)` (hcq2.py:68) -- src=() and the
-  #     port's own `O.UOp.custom_function` (ops.bend:5519) is the only route to the node.
-  +cf = O.UOp.custom_function(O.Found.ar(ts), "clock_gettime", Nil{}, S.int32())
+  # 13. `UOp.native("clock_gettime", dtype=dtypes.i32)` (hcq2.py:68) at this pin, minting
+  #     NATIVE over a PARAM(-1, i32, ()). THE GRAPH IS RETIRED FROM `GRAPHS`: it is not compared,
+  #     so this builder spells src=() rather than reproducing the PARAM.
+  +cf = O.UOp.native(O.Found.ar(ts), "clock_gettime", False{}, None{})
   # 14-15. `UOp.const(time.CLOCK_MONOTONIC, dtypes.i32)` -- a weakint CONST and a forced
   #     `CAST` to i32, because `UOp.const(b, dtype)` is `UOp.const(b, weakint).cast(dtype)`
   #     and a CAST to `weakint` FOLDS (ops.py:611-613). `CLOCK_MONOTONIC` is 6 ON DARWIN,
@@ -1372,10 +1390,11 @@ def g_loop() -> O.Found:
   +c6 = O.UOp.const(O.Found.ar(cf), O.CInt{H.i64_of_i32(6)})
   +c6i = O.UOp.new(O.Found.ar(c6), O.OpsCAST{}, [O.Found.i(c6)], O.ADt{S.int32()}, O.TNone{})
   # 16-17. `...call(UOp.const(...), ts.index(0))` (hcq2.py:68) -- an ANONYMOUS call, so
-  #     `CallInfo.name` is None and `callinfo` prints `cI(N,b0,b0)`.
+  #     `CallInfo.name` is None and `callinfo` prints `cI(m,b0,b0,m,m)` -- the `m`s are the
+  #     fields the port's record has no slot for.
   +ix2 = O.UOp.new(O.Found.ar(c6i), O.OpsINDEX{}, [O.Found.i(ts), O.Found.i(c0)], O.ANone{}, O.TNone{})
   +cl = O.UOp.new(O.Found.ar(ix2), O.OpsCALL{}, [O.Found.i(cf), O.Found.i(c6i), O.Found.i(ix2)],
-    O.ACall{O.CallInfo{None{}, False{}, False{}, S.int32()}}, O.TNone{})
+    O.ACall{O.CallInfo{False{}, False{}, False{}, False{}, None{}}}, O.TNone{})
   # 18-27. The rest of `do_get_time_ms`: `ts = ts.after(...)`, then
   #     `ms.index(0).store(ts[0] * 1000 + ts[1] // 1000000).sink()` (hcq2.py:68-69). The
   #     STORE'S LEFT IS i10 -- the outlined PARAM -- not the placeholder, which is upstream's
@@ -1398,7 +1417,7 @@ def g_loop() -> O.Found:
   #     CALLS (i29, i40) share ONE body (i27) because it is the same UOp twice.
   +af1 = O.UOp.new(O.Found.ar(sk0), O.OpsAFTER{}, [O.Found.i(ms1), O.Found.i(ld0)], O.ANone{}, O.TNone{})
   +cl1 = O.UOp.new(O.Found.ar(af1), O.OpsCALL{}, [O.Found.i(sk0), O.Found.i(af1)],
-    O.ACall{O.CallInfo{Some{"do_get_time_ms"}, False{}, False{}, S.void()}}, O.TNone{})
+    O.ACall{O.CallInfo{False{}, False{}, False{}, False{}, None{}}}, O.TNone{})
   +af2 = O.UOp.new(O.Found.ar(cl1), O.OpsAFTER{}, [O.Found.i(ms1), O.Found.i(cl1)], O.ANone{}, O.TNone{})
   +ix5 = O.UOp.new(O.Found.ar(af2), O.OpsINDEX{}, [O.Found.i(af2), O.Found.i(c0)], O.ANone{}, O.TNone{})
   # 32-33. `UOp.range(UOp(Ops.NOOP).after(start:=get_time_ms(...)), next(UOp.unique_num),
@@ -1408,7 +1427,7 @@ def g_loop() -> O.Found:
   #     documents), and the axis id is 1 -- `pm_renumber_slots` (ops.py:1912) walks the REG
   #     BUFFERs first, so `next(ctx)` reaches the RANGE at 1, not 0.
   +af3 = O.UOp.new(O.Found.ar(ix5), O.OpsAFTER{}, [O.Found.i(np), O.Found.i(ix5)], O.ANone{}, O.TNone{})
-  +rg = O.UOp.range_end(O.Found.ar(af3), O.Found.i(af3), [1], O.AXIS_WEAK{})
+  +rg = O.UOp.range_end(O.Found.ar(af3), O.Found.i(af3), [1], O.AXIS_LOOP{})
   # 34-37. `done = tl.after(target, loop).index(0).load()` and `done < target`.
   +af4 = O.UOp.new(O.Found.ar(rg), O.OpsAFTER{}, [O.Found.i(ptl), O.Found.i(ld0), O.Found.i(rg)], O.ANone{}, O.TNone{})
   +ix6 = O.UOp.new(O.Found.ar(af4), O.OpsINDEX{}, [O.Found.i(af4), O.Found.i(c0)], O.ANone{}, O.TNone{})
@@ -1421,7 +1440,7 @@ def g_loop() -> O.Found:
   +ms2 = O.UOp.new.param(O.Found.ar(lt0), O.OpsBUFFER{}, Some{1}, O.AParam{regd(2, None{})}, O.TNone{})
   +af5 = O.UOp.new(O.Found.ar(ms2), O.OpsAFTER{}, [O.Found.i(ms2), O.Found.i(ld1)], O.ANone{}, O.TNone{})
   +cl2 = O.UOp.new(O.Found.ar(af5), O.OpsCALL{}, [O.Found.i(sk0), O.Found.i(af5)],
-    O.ACall{O.CallInfo{Some{"do_get_time_ms"}, False{}, False{}, S.void()}}, O.TNone{})
+    O.ACall{O.CallInfo{False{}, False{}, False{}, False{}, None{}}}, O.TNone{})
   +af6 = O.UOp.new(O.Found.ar(cl2), O.OpsAFTER{}, [O.Found.i(ms2), O.Found.i(cl2)], O.ANone{}, O.TNone{})
   +ix7 = O.UOp.new(O.Found.ar(af6), O.OpsINDEX{}, [O.Found.i(af6), O.Found.i(c0)], O.ANone{}, O.TNone{})
   # 43-48. `get_time_ms(done) - start < 30000` (hcq2.py:78) becomes
@@ -1451,7 +1470,7 @@ def g_loop() -> O.Found:
   #     which drops `grad_fxn` and `aux` too. LIMITS.md 2's named divergence is that the
   #     FIELD EXISTS and is what fold.bend:1160 reads the dtype from, not that it prints.
   O.UOp.new(O.Found.ar(ptv), O.OpsCALL{}, [O.Found.i(sk1), O.Found.i(ptv), O.Found.i(ptv)],
-    O.ACall{O.CallInfo{Some{"hcq_fence"}, False{}, False{}, S.void()}}, O.TNone{})
+    O.ACall{O.CallInfo{False{}, False{}, False{}, False{}, None{}}}, O.TNone{})
 
 # The gated STORE through the real `pm_linearize_cleanups`. FOURTEEN nodes and the root is
 # the `LINEAR`, which is forced rather than chosen: `ENDIF`'s only src is the `IF` and
@@ -1475,7 +1494,7 @@ def g_gate() -> O.Found:
   +bf = O.UOp.new.param(O.Found.ar(p0), O.OpsBUFFER{}, Some{16}, O.AParam{paramd(1, S.single(), None{}, False{})}, O.TNone{})
   +c3 = O.UOp.const(O.Found.ar(bf), O.CInt{H.i64_of_i32(3)})
   +c4 = O.UOp.const(O.Found.ar(c3), O.CInt{H.i64_of_i32(4)})
-  +rg = O.UOp.range_end(O.Found.ar(c4), O.Found.i(c4), [0], O.AXIS_WEAK{})
+  +rg = O.UOp.range_end(O.Found.ar(c4), O.Found.i(c4), [0], O.AXIS_LOOP{})
   +ix0 = O.UOp.new(O.Found.ar(rg), O.OpsINDEX{}, [O.Found.i(bf), O.Found.i(rg)], O.ANone{}, O.TNone{})
   +ix1 = O.UOp.new(O.Found.ar(ix0), O.OpsINDEX{}, [O.Found.i(p0), O.Found.i(rg)], O.ANone{}, O.TNone{})
   +lt = O.UOp.new(O.Found.ar(ix1), O.OpsCMPLT{}, [O.Found.i(rg), O.Found.i(c3)], O.ANone{}, O.TNone{})
@@ -1777,6 +1796,14 @@ def g_move() -> O.Found:
 # `a.flip(0)`, NOT a hand-written PAD/SHRINK chain transcribed from the py rows, because a
 # transcription would stop testing the port and start testing my typing. `gates/groupflip.bend`
 # is the instrument that already certifies `mxw_flip` against CPython (11 rows, 0 divergences).
+# MEASURED 2026-12-06: the two lanes are **29 py against 31 port**, and the difference is ONE
+# IDENTITY PAD plus its zero STACK. `UOp._mop` elides a PAD whose target shape equals the
+# source's with all-zero begins (`ops.py:787`), and upstream ELIDES the first pad of
+# `Tensor.flip`; `mxf_compose` (`mixin/movement.bend:1533`) calls `mxw_pad.go`, which is the
+# half of `mxw_pad` WITHOUT that test (`:1368-1369`; the wrapper at `:1371-1373` has it).
+# So `checks/differ.py`'s `WANT` carries `flip` as an expected DISAGREE with this cause, and
+# the fixture stays on the port's own implementation -- the alternative, transcribing py's 29
+# rows into `O.UOp.new` calls, would have made the graph agree by not testing the port.
 # IT IS THE ONLY SINGLE-SRC GROUP IN THIS FILE, and after that commit it is not a group call
 # at all: the other 11 call sites became `O.UOp.group` and every one of those carries 2-8 srcs.
 def g_flip() -> O.Found:
@@ -1957,9 +1984,10 @@ def g_late() -> O.Found:
 #
 # `--graph custom_function`: `UOp.custom_function("myfn", Tensor.empty(4,3).uop)` -- 6
 # nodes, the only route to `CUSTOM_FUNCTION`. Built through the PORT'S constructor
-# `O.UOp.custom_function`, whose `arg` is `ACustom{CustomFunction{"myfn", void}}`; void is
-# upstream's own default and renders `cF(smyfn,Dvoid)`. Order: ALLOC CONST CONST STACK
-# RESHAPE CUSTOM_FUNCTION.
+# `O.UOp.native`, whose `arg` is `ANative{NativeInfo{"myfn", False}}`. RETIRED FROM `GRAPHS`:
+# upstream deleted CUSTOM_FUNCTION and NATIVE carries `{code, fmt}` where it carried
+# `{name, dtype}`, so the two nodes are not the same record. Order: ALLOC CONST CONST STACK
+# RESHAPE NATIVE.
 def g_custom_function() -> O.Found:
   +ar = O.Arena.empty()
   +a0 = O.UOp.new.param(ar, O.OpsALLOC{}, Some{12}, O.AParam{alloc(0)}, O.TNone{})
@@ -1967,7 +1995,7 @@ def g_custom_function() -> O.Found:
   +c3 = O.UOp.const(O.Found.ar(c4), O.CInt{H.i64_of_i32(3)})
   +s43 = O.UOp.new(O.Found.ar(c3), O.OpsSTACK{}, [O.Found.i(c4), O.Found.i(c3)], O.ANone{}, O.TNone{})
   +r43 = O.UOp.new(O.Found.ar(s43), O.OpsRESHAPE{}, [O.Found.i(a0), O.Found.i(s43)], O.ANone{}, O.TNone{})
-  O.UOp.custom_function(O.Found.ar(r43), "myfn", [O.Found.i(r43)], S.void())
+  O.UOp.native(O.Found.ar(r43), "myfn", False{}, Some{O.Found.i(r43)})
 
 # `--graph mselect`: `Tensor.empty(4,3).uop.copy_to_device(("CPU","CPU")).mselect(0)` -- 9
 # nodes, the only route to `MSELECT`. `copy_to_device` is the PORT'S constructor and mints

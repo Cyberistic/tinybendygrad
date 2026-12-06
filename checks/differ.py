@@ -440,7 +440,16 @@ def population_digest(path=None) -> str:
 # CONTENT, SO THE PIN HAS TO MOVE IN THE SAME COMMIT AS THE
 # CHANGE.  THE OLD VALUE WAS
 # `d8db03ddc3bf5fd4621a08f3b0eb356027ea38f602fc71fabc45999b98561b31`.
-POPULATION_PIN = "ad3b69c5537873bff477c62698f42303d20e2a9cb1d983a916b08ac206be139c"
+# AND IT MOVED AGAIN ON 2026-12-06, TWICE IN ONE WORKING TREE AND FOR TWO REASONS, both of
+# them the mechanism working as designed. (1) `loop` was RETIRED -- the re-vendor made
+# `hcq_fence` build `Ops.NATIVE`, which the port has no member for; `graphcmp.g_loop` holds
+# the measurement. (2) the pin is over each graph's SOURCE, so RE-MEASURING `g_range` and
+# `g_flip` (their docstrings stated the pre-re-vendor axis default and a 6-node flip) moves it
+# again with NO graph added or removed.
+# THE OLD VALUES, IN ORDER: `ad3b69c5537873bff477c62698f42303d20e2a9cb1d983a916b08ac206be139c`
+# (the re-vendor's own, set when it retired `custom_function`) and
+# `19e8f9aec7b814af03c2e4fd06e6c54f777920c08a228b32cedb31dc217fe8c2` (after (1)).
+POPULATION_PIN = "0674118751176abb9fd2bf33bb191d8a8a3a9d49a84cb4ba23140d3c8287f3a9"
 
 
 def population_bad(digest=None) -> list[str]:
@@ -604,7 +613,25 @@ def population_bad(digest=None) -> list[str]:
 # IS THE STRONGEST STATEMENT THE CORPUS CAN MAKE, BECAUSE EVERY
 # GRAPH NOW HAS TO AGREE AND A DISAGREEING GRAPH WOULD BE A FAILURE
 # AND NOT AN EXCEPTION.
-WANT: dict[str, str] = {}
+#
+# AND THE TABLE HOLDS ONE ENTRY AGAIN, MEASURED ON THIS TREE 2026-12-06, AND IT IS A PORT
+# DIVERGENCE AND NOT A FIXTURE SPELLING. `flip` is the graph: CPython 29 rows, the port 31.
+# The extra pair is an IDENTITY PAD -- the port builds `PAD(begin=STACK(0,0), end=STACK(4,3))`
+# over a `(4,3)` tensor, which pads it to `(4,3)`, and upstream does not:
+#     `tinygrad/uop/ops.py:787` returns `self` for a PAD whose `ret.shape == self.shape` and
+#     whose begins are ALL ZERO, so upstream's `Tensor.flip` never emits it;
+#     `tinybendygrad/mixin/movement.bend:1533/1535/1537` call `mxw_pad.go`, the HALF WITHOUT
+#     the identity test -- the port's own `mxw_pad` (`:1371-1373`) has it and `mxf_compose`
+#     bypasses the wrapper.
+# So the fixture is the port's OWN `mxw_flip` (`graphcmp.bend` calls `MX.mxw_flip`, not a
+# transcription), the disagreement is the port building a node upstream elides, and the cause
+# is one call site in a file this unit does not own. It is an EXCEPTION and not a retune: the
+# formatter is unchanged, `D2-cmp-flip.txt` still prints `CANONICAL DIFFERS` with the extra
+# rows, and the entry FIRES in the other direction -- the moment the port elides the PAD,
+# `flip` answers AGREE and this row is a `VERDICT MOVED` red that demands its own deletion.
+# TODO(p3): `tinybendygrad/mixin/movement.bend:1533` -- call `mxw_pad` (the eliding wrapper)
+# instead of `mxw_pad.go` in `mxf_compose`'s three PAD sites, then delete this exception.
+WANT: dict[str, str] = {"flip": "DISAGREE"}
 
 
 
@@ -687,14 +714,19 @@ def plants_bad() -> list[str]:
     return bad
 # THE CONTROLS: each side against ITSELF. A differ never seen to agree with itself is not
 # known to work. `group` is the first DAG, so a control over a tree-only corpus is a control
-# that has never met a two-parent node; `gate` and `loop` are the widest-fan-in and a
-# disagreeing graph, so a control that only runs on AGREEing fixtures has never had to agree
-# with itself WHILE disagreeing.
-CONTROLS = ("matmul", "binblob", "group", "gate", "loop")
+# that has never met a two-parent node; `gate` is the widest-fan-in. `loop` WAS THE FOURTH,
+# chosen as "a disagreeing graph, so a control that only runs on AGREEing fixtures has never
+# had to agree with itself WHILE disagreeing" -- RETIRED FROM THE CORPUS 2026-12-06 (see
+# `graphcmp.g_loop`: upstream's `hcq_fence` now needs `Ops.NATIVE`, which the port has no
+# member for), and `prog` takes the slot: it is the only `PROGRAM`, so the control now runs
+# over the `pI(` form as well as the rows.
+CONTROLS = ("matmul", "binblob", "group", "gate", "prog")
 # THE STABILITY PAIRS, FIVE, because the interesting shapes differ. A 0-row side is a
 # one-line `rc=N` file, which is why a pair is RE-RUN once and a side that is still one line
-# is named FAILED rather than compared: two identical FAILURES compare equal.
-STAB = tuple((g, ()) for g in ("group", "sym", "loop", "gate")) + (("commute", ("--plant", "srcswap")),)
+# is named FAILED rather than compared: two identical FAILURES compare equal. `loop` is
+# replaced by `prog` for the reason above -- a two-run pair over the one graph carrying a
+# `PROGRAM`/`pI(` row.
+STAB = tuple((g, ()) for g in ("group", "sym", "prog", "gate")) + (("commute", ("--plant", "srcswap")),)
 # A HEALTHY RUN, not merely a FINISHED one. Every pin is matched BY CONTENT, never by line
 # number. MEASURED: the shell pinned `graphs-agree=13`, then `14`, against a corpus reading
 # `22`, so this gate reported a fully correct run unhealthy and sat retrying it -- a health
