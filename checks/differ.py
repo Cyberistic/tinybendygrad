@@ -1201,11 +1201,37 @@ def anchored(out, regex):
     return sum(bool(re.search(regex, ln)) for ln in text(out).splitlines())
 
 
+def lines_with_pop(out, needle, pop):
+    """`lines_with`, RESTRICTED TO THE DECLARED POPULATION. `D2-bytediff.txt` carries one line
+    per graph and nothing prunes it, so a retired graph's line outlived the graph and made
+    `byte-identical` read 37 over a 36-graph population. The graph is the line's FIRST token."""
+    return sum(needle in ln and ln.split(" ", 1)[0] in pop for ln in text(out).splitlines())
+
+
 def files_with(pattern, needle):
     """`grep -l ... | wc -l`. The counting form; `grep -c` over a GLOB prints ONE COUNT PER
     FILE and does not total them, which once made the summary's own total line five lines
     long."""
     return sum(needle in f.read_text(errors="replace") for f in D.glob(pattern))
+
+
+def files_with_pop(pattern, prefix, needle, pop):
+    """`files_with`, RESTRICTED TO THE DECLARED POPULATION.
+
+    MEASURED 2026-12-06, AFTER TWO GRAPHS WERE RETIRED (`custom_function`, `loop`): `D/` kept
+    their `D1-graph-*.txt` and `D3-control-*.txt`, both still reading `VERDICT: AGREE` and
+    `CONTROL VERDICT: OK`, so the summary counted 38 graph rows over a 36-graph population and
+    claimed THIRTY-SEVEN graphs agreeing and ONE disagreeing over a THIRTY-SIX graph
+    population -- an arithmetic nobody can reconcile. The literal output is in the
+    commit that fixed it; a comment that quotes a count is a comment that records one.
+    `unhealthy()` CAUGHT it and `repro` REFUSED, which is the gate working; the writer was the
+    defect. A glob over an output directory is not a population: `D/` is gitignored and nothing
+    prunes it, so a retired graph's last artifact outlives the graph. The population is
+    `corpus()` / `CONTROLS`, and the file name has to be IN it.
+    """
+    return sum(needle in f.read_text(errors="replace")
+               for f in D.glob(pattern)
+               if f.name[len(prefix):-len(".txt")] in pop)
 
 
 def grep_line(out, needle):
@@ -1741,10 +1767,10 @@ def cmd_run(a, wait=None):
         # `loop: VERDICT=` cell was. MEASURED 2026-10-18T18:04Z: `expect-moved=3` was
         # `gate`, `lin` and `loop`, and `loop` was not a moved verdict at all.
         f"graphs-refused={len(refused)}",
-        f"graphs-agree={files_with('D1-graph-*.txt', 'VERDICT: AGREE')}",
-        f"graphs-disagree={files_with('D1-graph-*.txt', 'VERDICT: DISAGREE')}",
-        f"byte-identical={lines_with('D2-bytediff.txt', 'BYTE-IDENTICAL')}",
-        f"not-comparable={lines_with('D2-bytediff.txt', 'NOT COMPARED')}",
+        f"graphs-agree={files_with_pop('D1-graph-*.txt', 'D1-graph-', 'VERDICT: AGREE', set(corpus()))}",
+        f"graphs-disagree={files_with_pop('D1-graph-*.txt', 'D1-graph-', 'VERDICT: DISAGREE', set(corpus()))}",
+        f"byte-identical={lines_with_pop('D2-bytediff.txt', 'BYTE-IDENTICAL', set(corpus()))}",
+        f"not-comparable={lines_with_pop('D2-bytediff.txt', 'NOT COMPARED', set(corpus()))}",
         # THE denominators are derived, NOT typed. `of 5` and `of 7` were literals in this
         # writer, so a selection that grew made the row read `8 of 7` -- a number nobody can
         # check. They come from `STAB`, `PLANTS` and `CONTROLS` now, which are this file's own
@@ -1758,7 +1784,7 @@ def cmd_run(a, wait=None):
         f"cross={lines_with('D4-cross-range.txt', 'CROSS VERDICT: OK')} of 1",
         f"selfcheck={first_line('D0-selfcheck.txt')}",
         f"conflations={lines_with('D7-conf.txt', 'VERDICT: OK')} of 4",
-        f"controls={files_with('D3-control-*.txt', 'CONTROL VERDICT: OK')} of {len(CONTROLS)}",
+        f"controls={files_with_pop('D3-control-*.txt', 'D3-control-', 'CONTROL VERDICT: OK', set(CONTROLS))} of {len(CONTROLS)}",
         # The oracle's own assertions ride in the same summary as the differ's, because a
         # coverage claim whose printer is broken is a coverage claim about the printer.
         f"oracle-selfcheck={grep_line('D0-coverage-census.txt', 'ORACLE SELFCHECK')}",
@@ -1810,6 +1836,18 @@ def cmd_run(a, wait=None):
                  f"that did not answer is not a graph whose answer moved." if refused else None):
         if line:
             print(line, file=sys.stderr)
+    # PRUNE `D/` OF UNDECLARED ARTIFACTS, and the reason is measured. `D/` is an output
+    # directory and NOTHING pruned it, so a RETIRED graph's files outlived the graph. MEASURED
+    # 2026-12-06, after `custom_function` and `loop` were retired: 12 files remained, every one
+    # still reading `VERDICT: AGREE`, and `artefacts_ok()` correctly called them UNEXPECTED --
+    # so `cmd_repro` refused for nine attempts, 1022 s, on a corpus whose run was healthy. A
+    # stale artifact is not evidence; it is a name with no graph behind it. `declared()` is the
+    # set that HAS one, and it is derived from `corpus()`/`CONTROLS`/`PLANTS`/`STAB`.
+    keep = declared()
+    for stale in D.glob("*.txt"):
+        if stale.name not in keep:
+            stale.unlink()
+            (D / (stale.name + ".err")).unlink(missing_ok=True)
     return 1 if moved or refused else 0
 
 
