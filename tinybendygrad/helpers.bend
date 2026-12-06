@@ -2051,68 +2051,55 @@ def i64_dec.text(+cs: List<&2, U32>, +acc: String) -> String:
 def i64_dec.put(neg: Bool, +body: String) -> String:
   Bool.pick(String, neg, String.append("-", body), body)
 
-# THE DIGIT COUNT OF THE MAGNITUDE, AND IT IS A CHAIN OF COMPARISONS
-# AGAINST THE POWERS OF TEN -- AND NOT A WALK THAT MULTIPLIES (AND
-# THE OLD SHAPE WALKED 19 TIMES, AND EACH STEP DID TWO SHIFTS AND
-# AN ADD AND FOUR `lo32`/`hi32` READS).
+# THE DIGIT COUNT OF THE MAGNITUDE, one `u64_lt` per power of ten, DESCENDING from 10**19:
+# at level `g` the value is compared with 10**(g+1), and a value AT OR ABOVE it has exactly
+# `g+2` digits because the level above already said it is below 10**(g+2). A value below it
+# descends, and level 0 is the floor, 1 digit. So the count is `g+2` at the first level whose
+# power the value reaches, and every level that answers has seen its own upper bound.
 #
-# THE COUNT IS THE NUMBER OF DIGITS, AND IT IS THE FIRST k
-# WITH `10^k > x` (AND THE DIGIT COUNT OF A VALUE IS THAT k, AND
-# THE COMPARISON CHAIN IS THE SAME COUNT OF STEPS).
+# THE ASCENDING FORM THIS REPLACES WAS WRONG AND LOOKED CHEAPER. An index that GROWS is not a
+# decreasing self-call -- Bend accepts only a `match` binder as the shrink (`i64_dec.go`'s
+# header measures that over eight arrangements) -- so every arm there answered a CONSTANT and
+# the chain never continued: the count was 1 below 10 and 2 for everything else, the fold
+# emitted two digits and `trim` left the SUFFIX, and 2**63-1 printed as `7`. MEASURED in
+# `gates/i64-dec-gate.py`, whose table is every digit count of both signs.
 #
-# AND THE POWERS ARE CONSTANTS (AND THEY ARE THE `hi`/`lo` PAIRS
-# OF 10**0 THROUGH 10**19), AND THE COMPARISON IS `u64_lt` (AND
-# WHICH TAKES THE TWO `U32` HALVES) -- AND THE `x` IS READ
-# ONCE (AND AN `I64` CANNOT BE READ TWICE: MEASURED, "consumed more
-# than once").
-# THE CHAIN IS A `match` ON A BOOL PARAMETER (AND THE TREE's OWN
-# LESSON: §39, AND `Bool.pick` IS STRICT -- AND THE TREE's OWN CURE IS A
-# `match` ON A BOOL PARAMETER, AND ONLY THE CHOSEN ARM RUNS) -- AND
-# THE HIGH HALVES ARE READ ONCE (AND THE COMPARISON IS THE PORT's OWN
-# `u64_lt`, AND WHICH TAKES THE TWO HIGH HALVES AS `+` AND THE TWO
-# LOW ONES AS PLAIN)
+# THE BRANCH IS A `match` ON A BOOL PARAMETER because `Bool.pick` is STRICT and only the
+# chosen arm of a `match` runs; `u64_lt` takes the two words so the pair is read once.
 def i64_dec.digits.arm(c: Bool, yes: U32, no: U32) -> U32:
   match c:
     case True{}: yes
     case False{}: no
 
-# THE CHAIN ASCENDS (AND THE COUNT IS THE NUMBER OF POWERS OF
-# TEN THAT ARE AT MOST THE VALUE) -- AND THE ASCENDING FORM EXITS AT
-# ONCE FOR A SMALL VALUE (AND THE DESCENDING FORM WALKED ALL TWENTY
-# ARMS FOR A ONE-DIGIT VALUE, AND THAT IS WHY THE FIRST VERSION OF
-# THIS CHANGE WAS 2.1x SLOWER -- MEASURED) -- AND THE COUNT IS THE INDEX
-# OF THE ARM THAT STOPPED (AND THE `k` IS THE ARM's INDEX)
-def i64_dec.digits.go2(xh: U32, xl: U32, k: U32) -> U32:
-  match k:
-    case 0: i64_dec.digits.arm(u64_lt(xh, xl, 0, 10), 1, 2)
-    case 1: i64_dec.digits.arm(u64_lt(xh, xl, 0, 100), 2, 3)
-    case 2: i64_dec.digits.arm(u64_lt(xh, xl, 0, 1000), 3, 4)
-    case 3: i64_dec.digits.arm(u64_lt(xh, xl, 0, 10000), 4, 5)
-    case 4: i64_dec.digits.arm(u64_lt(xh, xl, 0, 100000), 5, 6)
-    case 5: i64_dec.digits.arm(u64_lt(xh, xl, 0, 1000000), 6, 7)
-    case 6: i64_dec.digits.arm(u64_lt(xh, xl, 0, 10000000), 7, 8)
-    case 7: i64_dec.digits.arm(u64_lt(xh, xl, 0, 100000000), 8, 9)
-    case 8: i64_dec.digits.arm(u64_lt(xh, xl, 0, 1000000000), 9, 10)
-    case 9: i64_dec.digits.arm(u64_lt(xh, xl, 2, 1410065408), 10, 11)
-    case 10: i64_dec.digits.arm(u64_lt(xh, xl, 23, 1215752192), 11, 12)
-    case 11: i64_dec.digits.arm(u64_lt(xh, xl, 232, 3567587328), 12, 13)
-    case 12: i64_dec.digits.arm(u64_lt(xh, xl, 2328, 1316134912), 13, 14)
-    case 13: i64_dec.digits.arm(u64_lt(xh, xl, 23283, 276447232), 14, 15)
-    case 14: i64_dec.digits.arm(u64_lt(xh, xl, 232830, 2764472320), 15, 16)
-    case 15: i64_dec.digits.arm(u64_lt(xh, xl, 2328306, 1874919424), 16, 17)
-    case 16: i64_dec.digits.arm(u64_lt(xh, xl, 23283064, 1569325056), 17, 18)
-    case 17: i64_dec.digits.arm(u64_lt(xh, xl, 232830643, 2808348672), 18, 19)
-    case 18: i64_dec.digits.arm(u64_lt(xh, xl, 2328306436, 2313682944), 19, 20)
-    case _: 20
+def i64_dec.digits.go(+f: Nat, +xh: U32, +xl: U32) -> U32:
+  match f:
+    case 0n: 1
+    case 1n+g:
+      match g:
+        case 18n: i64_dec.digits.arm(u64_lt(xh, xl, 2328306436, 2313682944), i64_dec.digits.go(g, xh, xl), 20)
+        case 17n: i64_dec.digits.arm(u64_lt(xh, xl, 232830643, 2808348672), i64_dec.digits.go(g, xh, xl), 19)
+        case 16n: i64_dec.digits.arm(u64_lt(xh, xl, 23283064, 1569325056), i64_dec.digits.go(g, xh, xl), 18)
+        case 15n: i64_dec.digits.arm(u64_lt(xh, xl, 2328306, 1874919424), i64_dec.digits.go(g, xh, xl), 17)
+        case 14n: i64_dec.digits.arm(u64_lt(xh, xl, 232830, 2764472320), i64_dec.digits.go(g, xh, xl), 16)
+        case 13n: i64_dec.digits.arm(u64_lt(xh, xl, 23283, 276447232), i64_dec.digits.go(g, xh, xl), 15)
+        case 12n: i64_dec.digits.arm(u64_lt(xh, xl, 2328, 1316134912), i64_dec.digits.go(g, xh, xl), 14)
+        case 11n: i64_dec.digits.arm(u64_lt(xh, xl, 232, 3567587328), i64_dec.digits.go(g, xh, xl), 13)
+        case 10n: i64_dec.digits.arm(u64_lt(xh, xl, 23, 1215752192), i64_dec.digits.go(g, xh, xl), 12)
+        case 9n: i64_dec.digits.arm(u64_lt(xh, xl, 2, 1410065408), i64_dec.digits.go(g, xh, xl), 11)
+        case 8n: i64_dec.digits.arm(u64_lt(xh, xl, 0, 1000000000), i64_dec.digits.go(g, xh, xl), 10)
+        case 7n: i64_dec.digits.arm(u64_lt(xh, xl, 0, 100000000), i64_dec.digits.go(g, xh, xl), 9)
+        case 6n: i64_dec.digits.arm(u64_lt(xh, xl, 0, 10000000), i64_dec.digits.go(g, xh, xl), 8)
+        case 5n: i64_dec.digits.arm(u64_lt(xh, xl, 0, 1000000), i64_dec.digits.go(g, xh, xl), 7)
+        case 4n: i64_dec.digits.arm(u64_lt(xh, xl, 0, 100000), i64_dec.digits.go(g, xh, xl), 6)
+        case 3n: i64_dec.digits.arm(u64_lt(xh, xl, 0, 10000), i64_dec.digits.go(g, xh, xl), 5)
+        case 2n: i64_dec.digits.arm(u64_lt(xh, xl, 0, 1000), i64_dec.digits.go(g, xh, xl), 4)
+        case 1n: i64_dec.digits.arm(u64_lt(xh, xl, 0, 100), i64_dec.digits.go(g, xh, xl), 3)
+        case 0n: i64_dec.digits.arm(u64_lt(xh, xl, 0, 10), 1, 2)
+        case _: 1
 
-def i64_dec.digits.go(x: I64, k: U32) -> U32:
-  match x:
-    case I64{hi, lo}: i64_dec.digits.go2(hi, lo, k)
-
-# zero has one digit and the count above says it has NONE, so the floor is here rather than in the fold.
-def i64_dec.digits.at(+c: U32) -> U32: Bool.pick(U32, U32.is_zero(c), 1, c)
-
-def i64_dec.digits(+x: I64) -> U32: i64_dec.digits.at(i64_dec.digits.go(x, 0))
+# THE FUEL IS 19 BECAUSE THAT IS THE NUMBER OF LEVELS, 10**1 THROUGH 10**19. `f = 0` is not a
+# path -- level 0 answers without recursing -- and the arm above keeps the def TOTAL.
+def i64_dec.digits(+x: I64) -> U32: i64_dec.digits.go(19n, hi32(x), lo32(x))
 
 # a decimal by division, not by a 32-cell bit list. `U32.show` is `u32_to_word` (thirty-two cons cells
 # per number, in the language prelude) plus a fold, which is why §90's swap to it measured NEUTRAL: both
