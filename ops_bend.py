@@ -205,7 +205,18 @@ def parse(packet:str) -> tuple[list[UOpLine], int]:
 # runtime
 
 class BendProgram(Program['BendDevice']):
-  def __init__(self, dev:'BendDevice', obj:TinyELF):
+  # THE SIGNATURE IS UPSTREAM's, AND IT WAS NOT. `tinygrad/device.py:409` calls
+  # `unwrap(self.runtime_t)(self, obj, links=links)` and the base `Program.__init__`
+  # (`device.py:366`) declares `links:dict[str,Program[DeviceType]]`; `ops_cpu.py:21` and
+  # `ops_python.py:48` both spell it `links:dict[str,<ThisProgram>]` and store it as `self.links`.
+  # This file took TWO parameters, so EVERY interpreter-lane launch raised
+  # `TypeError: BendProgram.__init__() got an unexpected keyword argument 'links'` -- MEASURED
+  # 2026-12-05, on a one-element add. The port's own file had not moved with the oracle it drives.
+  # A NON-EMPTY `links` IS REFUSED rather than ignored: the wire has no link section, so honouring
+  # one is impossible and dropping one would be a silent wrong answer.
+  def __init__(self, dev:'BendDevice', obj:TinyELF, links:dict[str,'BendProgram']):
+    if links: raise NotImplementedError(f"BEND v1 links nothing, and this program was given {len(links)}: {sorted(links)}")
+    self.links = links
     self.src = obj.lib.decode()
     self.uops, self.nbufs = parse(self.src)
     # A1: the packet's buffers, in the order ops_python pops them: the PARAMs of addrspace g or l, by
