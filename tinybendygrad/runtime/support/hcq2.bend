@@ -171,7 +171,6 @@
 # "THE SHARED CONTRACT WITH hcq2"): the `nv.msgqTxHeader` queue header, the
 # ring's usable length, and the doorbell. ALL THREE ARE `nv/ip.py`'s AND NOT
 # `hcq2.py`'s, AND NONE OF them appears in the 563 LINES this file ports.
-# MEASURED, not assumed:
 #
 #   $ grep -n "msgqTxHeader\|ring_len\|queue_mv\|doorbell\|cmd_q\|stat_q\
 #

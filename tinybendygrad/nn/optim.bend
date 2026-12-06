@@ -327,7 +327,7 @@ def op_nop.arm(fused: Bool, dev: S.Dev, szs: List<&2, U32>, pp: List<&2, U32>) -
 # through an arena, because WALL 1 already says the shapes are the CALLER's to supply.
 # That is why the row builds the size list itself instead of trusting `o.ar`: a record
 # whose `ar` is an `Arena.empty()` reads every numel as the fold's bottom, and
-# MEASURED, `op_nop` printed `Nzs:0,Nzs:0` against a CORRECT filter and a CORRECT
+# `op_nop` printed `Nzs:0,Nzs:0` against a CORRECT filter and a CORRECT
 # shape of a gate that does not know which of its rows can see a given bug.
 def op_numel_u(ar: O.Arena, u: U32) -> U32:
   op_numel(T.tn_wrap_uop(ar, u))
@@ -603,9 +603,9 @@ def op_where(+q: T.Tensor, +x: T.Tensor, y: F32) -> T.Tensor:
   T.tn_where(q, x, T.tn_const(op_ar(x), O.CFloat{y}))
 
 # every unary helper takes a `Tensor` and not a `U32`, and the reason is the fourth
-# measured instance of tensor.bend's rule 5: these four each built into a FRESH
+# instance of tensor.bend's rule 5: these four each built into a FRESH
 # `Arena.empty()`, so their nodes landed in an arena the rest of the graph cannot see.
-# MEASURED: `op_lars0` printed `1 BUFFER/0`, `op_trust` printed `0`, `op_mom` printed
+# `op_lars0` printed `1 BUFFER/0`, `op_trust` printed `0`, `op_mom` printed
 # `1 BUFFER/0` and `op_lamb` printed `1 NOOP/0` -- four rows, four different wrong
 # answers, all one cause, and all of them plausible-looking numbers. A `Tensor` carries
 # the arena, so taking one is the fix.

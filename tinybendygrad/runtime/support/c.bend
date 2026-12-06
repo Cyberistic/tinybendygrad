@@ -713,7 +713,7 @@ def findlib.no_path_key(has_path: Bool) -> String:
 def b2s(x: Bool) -> String: Bool.pick(String, x, "1", "0")
 
 # `entry = (name, typ, off) + ((bit_width, bit_off) if self.bit_width else ())`
-# measured WIDTH, so both `sname_*_entry_width` rows are this one def called with
+# WIDTH, so both `sname_*_entry_width` rows are this one def called with
 # the Bool Python's TRUTHINESS would have given -- which is NOT the Bool
 # `bit_width is None` carries, and `sname_bw0_entry_width=3` is the row that
 # says so: a field HANDED a bit width of 0 still gets the three-wide entry.
@@ -1064,7 +1064,7 @@ def main() -> IO(Unit):
     _ : Unit <- IO.print(String.concat(["arr_getitem_is_product=", Array_.getitem_row(True{}, 4, 3)]))
     # a `do IO<Unit>:` body ends with a bare term (convention 7), so the last
     # row of the file is the one statement with no `_ : Unit <-` in front of it.
-    # MEASURED, and the failure mode is worth recording: a trailing `<-` binding
+    # and the failure mode is worth recording: a trailing `<-` binding
     # does not report itself. It reports "expected : a term / observed : end of
     # input" AT THE END OF THE FILE and hides EVERY type error above it, so the
     # one-line gate looked like a parse error while six affine errors sat

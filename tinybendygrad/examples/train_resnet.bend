@@ -17,7 +17,6 @@ import ./../extra/datasets/__init__.bend as D
 #
 # That is a measured sentence and the measurement is the whole reason this
 # stub is honest rather than merely incomplete. Read it before budgeting.
-# Measured 2026-10-19 03:46-04:10Z at HEAD 80d329a33.
 #
 # THE FORWARD CORPUS IS GREEN: 34 of 34 graphs byte-identical (`unhealthy() -> 0`,
 # `artefacts_ok() -> 0`, `repro_bad() -> 0`, `310 of 310 files identical across

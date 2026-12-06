@@ -25,7 +25,7 @@
 # three different languages:
 #
 #   x86_64   f"-march={cpu}"  + [f"-mno{f}" if f.startswith("-") else f"-m{f}"]
-#            MEASURED: the `-mno` branch KEEPS the leading `-`, so the feature
+#            the `-mno` branch KEEPS the leading `-`, so the feature
 #            `-sse` becomes `-mno-sse`, not `-mnosse`. And a feature that does
 #            not start with `-` gets a bare `-m` prefix, so `+fma` becomes
 #            `-m+fma` and the EMPTY string becomes the flag `-m`.
@@ -34,7 +34,7 @@
 #   arm64    ["-ffixed-x18", "-mcpu=" + "+".join([cpu] + feats)]
 #
 #   riscv64  "-march=" + "_".join(["rv64g" if cpu == "native" else cpu] + feats)
-#            MEASURED: `native` becomes `rv64g`, and the features are joined
+#            `native` becomes `rv64g`, and the features are joined
 #            RAW -- no `-m`, no `+`, nothing. (`cpu.riscv64nf.args`.)
 #
 # and the `case _:` arm RAISES, so `sparc64` and `X86_64` (upper case) are both
@@ -82,7 +82,7 @@ import Base
 
 # :7  the assert. `len(arch) >= 2`, and the message interpolates
 # `','.join(arch)!r` -- a Python REPR, so a one-element list prints with quotes.
-# MEASURED: `['x86_64']` -> `invalid arch string: 'x86_64', ...` and `[]` ->
+# `['x86_64']` -> `invalid arch string: 'x86_64', ...` and `[]` ->
 # `invalid arch string: '', ...`.
 
 def ClangCompiler.ge2(+n: U32) -> Bool: U32.is_ge(n, 2)
@@ -270,7 +270,7 @@ def X86Compiler.is_hex(+c: Char) -> Bool: U32.is_ne(X86Compiler.nibble(c), 42949
 # `bytes.fromhex`: an ASCII SPACE is skipped and does not count towards the
 # parity; any OTHER non-hex character is fatal and its position is reported;
 # an ODD number of hex digits is fatal and the position reported is the count.
-# MEASURED: "7f454c46" -> 4; "7f 45 4c" -> 3; "" -> 0; "DEADBEEF" -> 4;
+# "7f454c46" -> 4; "7f 45 4c" -> 3; "" -> 0; "DEADBEEF" -> 4;
 # "7f454c4" -> position 7; "zz" -> 0; "7f-45" -> 2; "7f.45" -> 2.
 def hx.count(+k: Nat, +cs: List<&2, Char>, +n: U32) -> U32:
   match k:

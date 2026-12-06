@@ -709,7 +709,7 @@ type Node is Data:
 # NODE OF INDEX `i` IS IN CHUNK `i / 32`, AND THE ARENA GROWS BY APPENDING, SO THE CHUNKS FILL
 # IN ORDER.
 #
-# MEASURED, WHY: THE FLAT LIST's WALK WAS 21.5% OF THE WGSL TURN (V8's OWN CPU PROFILE OF THE
+# WHY: THE FLAT LIST's WALK WAS 21.5% OF THE WGSL TURN (V8's OWN CPU PROFILE OF THE
 # COMPILED FORM) AND IT WALKED 492,349,364 LIST CELLS OVER 3,577,720 LOOKUPS, SO A LOOKUP
 # WALKED ~137 CELLS OF AN ARENA OF ~244 NODES. A CHUNKED LOOKUP WALKS ~8 CELLS OF THE SPINE
 # AND ~16 OF THE CHUNK.
@@ -1299,7 +1299,7 @@ def pa.is_alu.of(a: Arg) -> Bool:
           eq_addr(addrspace, S.Aalu{})
     case _: False{}
 
-# MEASURED (`PARITY.md` §107): `Ops.eq_dt` accounts for 34,757 of the 39,478 `String.eq` calls in 1,500 turns,
+# (`PARITY.md` §107): `Ops.eq_dt` accounts for 34,757 of the 39,478 `String.eq` calls in 1,500 turns,
 def eq_dt_name(amb: Bool, +nm: String, +n2: String) -> Bool:
   match amb:
     case True{}: String.eq(nm, n2)
@@ -2238,7 +2238,7 @@ def shape_arg(ar: Arena, ys: List<&2, U32>) -> U32:
 def param_src(+ar: Arena, n: Maybe<&2, U32>) -> List<&2, U32>:
   [shape_to_shape_arg(ar, n)]
 
-# MEASURED, `gates/../sizetosrc/paramsrc_probe.bend` over both spellings on one BUFFER:
+# `gates/../sizetosrc/paramsrc_probe.bend` over both spellings on one BUFFER:
 def UOp.new.param(+ar: Arena, +op: Op, n: Maybe<&2, U32>, arg: Arg, tag: Tag) -> Found:
   +f = shape_to_shape_arg.of(ar, ar, n)
   UOp.new(Found.ar(f), op, [Found.i(f)], arg, tag)
@@ -4245,7 +4245,7 @@ def ctr_inter.go(+first: List<&2, Ctr>, +ls: List<&2, List<&2, Ctr>>, +acc: List
     case Nil{}: acc
     case c <> t: ctr_inter.go(t, ls, ctr_inter.put(c, ls, acc))
 
-# MEASURED 2026-11-08: "c (consumed more than once)".
+# "c (consumed more than once)".
 def ctr_inter(+ls: List<&2, List<&2, Ctr>>) -> List<&2, Ctr>:
   match ls:
     case Nil{}: Nil{}
@@ -4523,13 +4523,13 @@ def Ds.es(+d: Ds) -> List<&2, U32>:
   match d:
     case Ds{ok, es}: es
 
-# SINGLE CONSUMPTION -- MEASURED 2026-11-09: "expected : den / observed : den (consumed more
+# SINGLE CONSUMPTION -- "expected : den / observed : den (consumed more
 def UOp.divide_exact.ge1(+h: Ctr, +den: List<&2, Ctr>) -> Bool:
   Bool.not(U32.is_gt(ctr_find(den, Ctr.k(h)), Ctr.n(h)))
 
 def UOp.divide_exact.diff(n: U32, +d: U32, gt: Bool) -> U32:
   match gt:
-# MUST BE `Data` -- MEASURED 2026-11-08: "Note: +m can be used many times, so its type must be
+# MUST BE `Data` -- "Note: +m can be used many times, so its type must be
 # ANSWER TYPE AND NOT A NEW ONE.
     case True{}: 0
     case False{}: U32.sub(n, d)
@@ -4619,7 +4619,7 @@ def UOp.divide_exact.mul7(+t: List<&2, U32>, +m: Found, +h: U32) -> Dq:
     case nh <> nt :
       UOp.divide_exact.mul7(nt, UOp.divide_exact.mul8(m, h), nh)
 
-# EACH, IN TWO DEFS -- MEASURED 2026-11-09: "expected : a call smaller than
+# EACH, IN TWO DEFS -- "expected : a call smaller than
 def UOp.divide_exact.mul6(+ar: Arena, +start: Found, +es: List<&2, U32>) -> Dq:
   match es:
     case Nil{}: Dq{True{}, start}
@@ -4671,7 +4671,7 @@ def UOp.divide_exact.mul(+ar: Arena, +self: U32, +v: U32) -> Dq:
                                               H.i64_is_zero(UOp.divide_exact.cval(ar, v))),
                         UOp.divide_exact.start(ar, self, v))
 
-# COMPUTED VALUE -- MEASURED 2026-11-09: "a parameter or field scrutinee (a match cannot
+# COMPUTED VALUE -- "a parameter or field scrutinee (a match cannot
 def UOp.divide_exact.op(fuel: Nat, op: Op, +ar: Arena, +v: U32, +self: U32) -> Dq:
   match fuel:
     case 0n: Dq.no(ar)

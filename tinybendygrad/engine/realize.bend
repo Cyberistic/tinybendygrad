@@ -448,7 +448,7 @@ def rz_find(bnds: List<&2, Bnd>, +ar: O.Arena, nm: String, dflt: U32) -> O.Found
 # `vars` was read by the method upstream deleted, and the port of that method is
 # `ops.bend`'s `ProgramInfo.vals`, WHICH READS THE ALU SUBSET (`vals.alu.go`).
 #
-# measured, and the opposite of what a report said. reading the alu subset here
+# and the opposite of what a report said. reading the alu subset here
 # MOVES 11 OF THE 19 ROWS OF `gates/realize_kernel_args-gate.py` -- `ka_none_len`
 # 1->0, `ka_af_len` 2->1, `ka_bf_len` 2->1, `ka_sh_len` 2->1, AND THEIR COMPANIONS --
 # and CPython answers the before values: the BUFFER arm is a `GETADDR` and the alu
@@ -1566,7 +1566,7 @@ def _get_call_to_compile(+ar: O.Arena, +call: U32) -> Maybe<&2, U32>:
 # `call.body.kernel_params`, so it is the same variable-binding path as everything ELSE
 # above -- and `kernel_params` reads `ProgramInfo.params` in full, which is what
 # `rz_pvars` answers (see the block above). it is not ported here, and the reason is
-# measured rather than assumed: the PIN's `UOp.kernel_params` reads `self.src[1].src`,
+# the PIN's `UOp.kernel_params` reads `self.src[1].src`,
 # and `call.body` is an uncompiled program in every graph the `dnum_*` rows read, so the
 # PIN RAISES IndexError THERE. `ProgramInfo.from_sink` IS PORTED NOW (`d87143780`) AND
 # this file has a compiled program (`main_arena`'s node 39, and `callC` calls it), so

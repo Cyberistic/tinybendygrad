@@ -197,7 +197,7 @@ def da.opts_str(gpu_id: U32) -> String: String.join(da.opts_sp(gpu_id), ",")
 #   return 48 if arch in ("sm_86", "sm_87", "sm_89", "sm_120") else 64
 #
 # A membership test against FOUR EXACT strings, so every other string is 64.
-# MEASURED, and the negative rows are the whole point:
+# and the negative rows are the whole point:
 #   "sm_86" "sm_87" "sm_89" "sm_120"  -> 48
 #   "sm_86x"                          -> 64   a PREFIX test would say 48
 #   "SM_86"                           -> 64   case sensitive

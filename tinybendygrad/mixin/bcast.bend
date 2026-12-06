@@ -1,6 +1,6 @@
 # `_broadcast_to` -- movement.py:141-162 -- AS ONE UOp-LEVEL DANCE.
 #
-# THE DANCE IS CPYTHON'S, MEASURED 2026-11-25:
+# THE DANCE IS CPYTHON'S,
 #   `Tensor.ones(1,1,49).expand(1,10,49)` is `PERMUTE(EXPAND(x'), STACK(perm))` with
 #   `EXPAND(x').shape == (10,1,49)` and `x'.shape == (1,49)`. The EXPAND takes the NEW
 #   dims ONLY and a PERMUTE reorders; the fold reads an EXPAND as `marg ++ src.shape`

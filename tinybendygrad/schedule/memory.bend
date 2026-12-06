@@ -1218,7 +1218,7 @@ def mem_nmem(+p: Planned) -> U32:
 
 # the four numbers as parameters, so the `!=` condition is reachable from a row.
 #
-# measured blind spot, and this is the fix. The mutation "drop the `!=`" moved nothing
+# blind spot, and this is the fix. The mutation "drop the `!=`" moved nothing
 # (.agents/slop/debug-mutate.txt), and the reason is not a theorem: this file's only
 # plan fixture HAS a saving -- omem 12032 against nmem 11776 -- so the suppressing arm
 # of `keep` is never reached and "print only when there is a saving" and "always

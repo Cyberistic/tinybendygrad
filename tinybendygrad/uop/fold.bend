@@ -1887,7 +1887,7 @@ type Resolved is Data:
 
 # THE TABLE IS A SPINE OF CHUNKS, NOT A FLAT LIST.
 #
-# MEASURED (V8's OWN CPU PROFILE OF THE COMPILED FORM, `.agents/slop/wgslperf/prof-read.py`): A
+# (V8's OWN CPU PROFILE OF THE COMPILED FORM, `.agents/slop/wgslperf/prof-read.py`): A
 # LOOKUP IN THE FLAT TABLE (`Kahn.get.go2`) IS 35.7% OF THE TURN's EXCLUSIVE TIME -- 2,520,919
 # LOOKUPS A TURN, AND EACH ONE SCANNED A LIST OF ~478 ENTRIES. THE CHUNKED TABLE WALKS THE
 # SPINE (THE INDEX DIVIDED BY 32 CHUNKS) AND THEN ONE CHUNK (32 ENTRIES), SO A LOOKUP IS ~31
@@ -3237,7 +3237,7 @@ def shape_is(+x: Folded, i: U32, want: List<&2, O.Sint>) -> Bool:
   shape_is.go(fold.shape(Folded.ar(x), Folded.t(x), i), want)
 # THE FOLD IS ONE FORWARD PASS OVER THE ARENA, NOT A SORT.
 #
-# MEASURED (`.agents/slop/wgslperf/topo-check.py`, THE COMPILED FORM's OWN COUNT): OVER 1,815
+# (`.agents/slop/wgslperf/topo-check.py`, THE COMPILED FORM's OWN COUNT): OVER 1,815
 # FOLDS, 886,514 NODES AND 1,698,277 EDGES, NO NODE's SRC HAS AN INDEX AT OR ABOVE THE
 # NODE's OWN INDEX. SO THE ARENA's INDEX ORDER IS A TOPOLOGICAL ORDER, AND THE FOLD IS A WALK.
 #
@@ -3345,7 +3345,7 @@ def set_del(xs: List<&2, U32>, +ds: List<&2, U32>, +acc: List<&2, U32>) -> List<
 # INDEX `i` IS IN CHUNK `i / 32`, AND THE SWEEP PUTS ONE ENTRY PER NODE OF THE ARENA IN ARENA
 # ORDER, SO THE CHUNKS FILL IN ORDER.
 #
-# MEASURED, THE FLAT TABLE's SCAN WAS 8.7% OF THE TURN (V8's OWN CPU PROFILE OF THE COMPILED
+# THE FLAT TABLE's SCAN WAS 8.7% OF THE TURN (V8's OWN CPU PROFILE OF THE COMPILED
 # FORM) AND ITS CELLS WERE 757,574 SCANS OVER AN ARENA OF ~244 ENTRIES; A CHUNKED LOOKUP IS
 # ~31 CELLS AND NOT ~244.
 type RTable is Data:
@@ -3846,7 +3846,7 @@ def g_mv_var(ar: O.Arena, lo: H.I64, hi: H.I64, nm: String) -> O.Found:
     O.AParam{O.ParamArg{0, S.weakint(), Some{O.PyRange{lo, hi}}, Some{1}, Some{nm},
       S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}}}, O.TNone{})
 
-# MEASURED off CPython's own default, not typed.
+# off CPython's own default, not typed.
 def g_mv_var_n(ar: O.Arena, nm: String) -> O.Found:
   g_mv_var(ar, H.i64_of_i32(0), H.i64_of_i32(16777215), nm)
 

@@ -211,7 +211,7 @@ def tx_cb(+ar: O.Arena, b: Bool) -> O.Found:
 #   * `ne(x, y)` IS `CMPEQ(CMPEQ(x, y), False)` -- TWO NODES DEEP.
 #
 # AND UPSTREAM's `codegen/decomp/transcendental.py` BUILDS `Ops.CMPNE` ZERO TIMES --
-# measured, `grep -c CMPNE` reads 0 on the PIN's file -- and every `ne`/`==` in it goes
+# `grep -c CMPNE` reads 0 on the PIN's file -- and every `ne`/`==` in it goes
 # through `elementwise.ne`/`eq`. so every `CMPNE` this file built was the wrong shape.
 #
 # and the old shape is not a stylistic choice: a graph that says `CMPNE(x, y)` is not

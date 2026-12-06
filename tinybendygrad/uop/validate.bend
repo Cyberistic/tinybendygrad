@@ -1388,12 +1388,12 @@ def dv_where() -> String:
 def dv_const_invalid() -> String:
   dv_const_invalid.of(O.Arena.empty(), "dv_const_invalid")
 
-# MEASURED: `NotImplementedError: Ops.STACK is not supported by z3`, and
+# `NotImplementedError: Ops.STACK is not supported by z3`, and
 def dv_unsup_stack() -> String:
   dv_unsup_stack.of(O.Arena.empty(), "dv_unsup_stack")
 
 # --- THE COUNT ROW. CPython STOPS at the first unsupported op; this collects
-# MEASURED, and the first guess was wrong: `Ops.BINARY` is NOT in `z3_alu`/`python_alu`
+# and the first guess was wrong: `Ops.BINARY` is NOT in `z3_alu`/`python_alu`
 def dv_unsup_two() -> String:
   dv_unsup_two.of(O.Arena.empty(), "dv_unsup_two")
 

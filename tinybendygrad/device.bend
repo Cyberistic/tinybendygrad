@@ -276,7 +276,7 @@ def avail(+m: Mk, es: List<&2, AEnt>) -> String:
 #   lookup, first-wins on the head; a new `ops_*.py` needs one row here.
 #
 # THE `nvme` ROW IS THE ONE THIS TABLE WAS MISSING, AND THE COUNT DID NOT SEE IT.
-# MEASURED 2026-11-10, UPSTREAM'S OWN WALK OVER `tinygrad/runtime/`:
+# UPSTREAM'S OWN WALK OVER `tinygrad/runtime/`:
 #   `ops_*.py` stems -> AMD CL CPU CUDA DISK DSP HIP METAL NPY NULL NV NVME
 #   PYTHON QCOM RDMA WEBGPU -- SIXTEEN, AND `NVME` IS ONE OF THEM -- and
 #   `importlib.import_module('tinygrad.runtime.ops_nvme')` ANSWERS
@@ -437,7 +437,7 @@ def iface_filter(+m: Mk, es: List<&2, AEnt>, +want_mock: Bool, acc: U32) -> U32:
 #   `ops_*.py` needs one row in `registry()` and one here.
 #
 # `NVME` IS THE ROW THIS TABLE WAS MISSING, AND `stem_len` COULD NOT SEE IT.
-# MEASURED 2026-11-10, UPSTREAM'S OWN WALK OVER `tinygrad/runtime/`:
+# UPSTREAM'S OWN WALK OVER `tinygrad/runtime/`:
 #   `[x.stem[len("ops_"):].upper() for x in ...iterdir() if x.stem.startswith("ops_")]`
 # -> AMD CL CPU CUDA DISK DSP HIP METAL NPY NULL NV NVME PYTHON QCOM RDMA
 #   WEBGPU -- SIXTEEN, AND `NVME` IS ONE OF THEM. The port's table had SIXTEEN

@@ -26,7 +26,7 @@
 #   * `code_for_op` is `dict[Ops, Callable]`. A callable is not representable, so
 #     it is the device TAG plus a `match` -- `code_for_op.of(dev, op, ..)`. The
 #     tag is the only per-device information the ALU table needs, and it is
-#     MEASURED: the six devices differ on exactly SIX of the twenty-one ops
+#     the six devices differ on exactly SIX of the twenty-one ops
 
 import Base
 import ./__init__.bend as R
@@ -881,7 +881,7 @@ def code_for_cuda.of(op: O.Op, +xs: List<&2, List<&2, String>>, +d: S.Dt) -> Lis
     case _: code_for_base.of(op, xs)
 
 # THE DISPATCH. Five devices and the base, and OpenCL and QCOM ARE THE BASE --
-# MEASURED: NEITHER OVERRIDES A SINGLE ALU OP, AND THE GATE's `cfo` ROWS ARE
+# NEITHER OVERRIDES A SINGLE ALU OP, AND THE GATE's `cfo` ROWS ARE
 # WHAT SAYS SO RATHER THAN A COMMENT.
 def code_for_op.of(+dev: U32, op: O.Op, xs: List<&2, List<&2, String>>, +d: S.Dt) -> List<&2, String>:
   match dev:

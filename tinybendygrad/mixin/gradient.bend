@@ -3323,7 +3323,7 @@ def pm_order() -> String:
 # answers the CTX ITSELF when the order is the identity, so the 1-D answer has no
 # `src[1]` at all -- and when the identity early-return is forced OFF (the
 # `neverid1` plant) the answer is the SUBSTITUTE, which also has no `src[1]`.
-# MEASURED 2026-11-11: the row read `none` on both arms, so it could not go red
+# the row read `none` on both arms, so it could not go red
 # -- and a row that cannot go red is a LABEL, which the tree's rule says is worse
 # than no row. The identity fact is already a row that DOES move:
 # `pm1_rule_is_ctx`.

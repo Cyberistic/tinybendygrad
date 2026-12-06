@@ -146,7 +146,7 @@ def MAP_NORESERVE() -> U32: 1024                   # 0x400  -- a LITERAL in Pyth
 # that bit hardest: it is 0x20 (32) on Linux and 0x1000 (4096) on macOS. My first
 # cut took the HOST's value, which put 0x1000 into `VA_FLAGS` and made
 # `sy_va_flags` off by 3968 on every platform the port actually targets.
-# MEASURED: `mmap.MAP_ANONYMOUS` -> 4096 here, and the source's own Linux OR is
+# `mmap.MAP_ANONYMOUS` -> 4096 here, and the source's own Linux OR is
 # 0x100422, which is 2 | 0x20 | 0x400 | 0x100000 and NOT 2 | 0x1000 | ...
 def MAP_ANONYMOUS_OSX() -> U32: 4096                # 0x1000
 def MAP_ANONYMOUS_LINUX() -> U32: 32               # 0x20

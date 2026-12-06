@@ -75,7 +75,7 @@
 #   because the arm that turns that AST into emitted source is the one bend
 #   refuses. So closing the FFI does not make the generator able to emit.
 #
-# MEASURED bend 2.0.34 CONSTRAINTS that shape every def here. All three are
+# bend 2.0.34 CONSTRAINTS that shape every def here. All three are
 # new to this file and all three are quoted at `.agents/slop/notes/
 # bend2-constraints.md` (appended, positions ~10240+).
 #

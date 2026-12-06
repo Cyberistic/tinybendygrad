@@ -584,7 +584,7 @@ def arch_of(+sm: U32) -> String:
   arch_of.at(U32.is_eq(sm, SM_A04()), arch_high(sm), arch_low(sm))
 
 # `((sm_version & 0xf00) >> 4) | (sm_version & 0xf)`, and the SAME `>> 4`.
-# MEASURED: `shrn(x, 1n)` printed 1284 for sm_0xa04 where CPython prints 164.
+# `shrn(x, 1n)` printed 1284 for sm_0xa04 where CPython prints 164.
 def sass_of(+sm: U32) -> U32:
   U32.or(U32.shrn(U32.and(sm, 3840), 4n), U32.and(sm, 15))
 

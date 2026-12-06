@@ -371,7 +371,7 @@ def pm_number_params(+n: U32, +ar: O.Arena, +self: U32) -> NP:
 # that named it, AND the key changed with it: it was `ctx[x.axis_id]` and is now
 # `ctx[x.arg]`, because a RANGE's `arg` is `(axis_type, *axis_id)` now.
 #
-# MEASURED, NOT ARGUED. `.agents/slop/xb1/build_range_map-oracle.py`, run against
+# `.agents/slop/xb1/build_range_map-oracle.py`, run against
 # a pristine `git archive 6c3d401cf324` tree and against the vendored HEAD tree:
 #   pin  AxisType has UNROLL=True,  REDUCE=True   (10 members)
 #        build_range_map(UOp.range(3, 0, AxisType.UNROLL)) -> len=1  keys=[(0,)]
@@ -403,7 +403,7 @@ def pm_number_params(+n: U32, +ar: O.Arena, +self: U32) -> NP:
 
 # `kn_unroll.ax` IS THE PIN'S PREDICATE. The UNROLL arm has no upstream
 # counterpart -- `AxisType.UNROLL` was deleted from the enum -- so this arm is
-# MEASURED both ends, in the block above. Delete the arm, drop `R_U` from
+# both ends, in the block above. Delete the arm, drop `R_U` from
 # `kn_fixture`, and `rm`/`rm_unroll` go to 0 together; that is B1's RE-PORT and it
 # wants a row audit, so it is NOT done in a comment-fix pass.
 

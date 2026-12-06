@@ -84,7 +84,7 @@
 # prints `u32n=len(L2I()) + ... + len(IDX()) + len(defines())` and `IDX()` builds
 # `UOp.const(0, dtypes.u32)`, `UOp.const(1, dtypes.u32)` and a `t` PARAM. The port's
 # `fixtures()` builds dd-oracle's module-level `WORD` then `WPOOL` and nothing else.
-# MEASURED, `.agents/slop/dd-slotprobe.bend` with its `pre` switch ON and NOTHING in this file
+# `.agents/slop/dd-slotprobe.bend` with its `pre` switch ON and NOTHING in this file
 # changed: `lg1n` 11 -> 10, `lg6n` 5 -> 4, `lg9n` 18 -> 17, i.e. all three agree exactly.
 # `lgqn` goes 2495 -> 2494 against CPython's 2496, and that residue is divergence B: this
 # file does not build `_broadcasted`'s promotion CASTs, so its `lg1` interns `MUL(Pu320, C(-1))`
@@ -259,7 +259,7 @@ def dd_wk(+ar: O.Arena, +v: H.I64) -> O.Found:
 # `UOp.ccast` (`ops.py:637`) is `UOp.const(self.val, dt)` for a CONST, so the remint is
 # ONE node and not a CAST, and `weakfloat.const` is `float(val)` (`dtype.py:79-84`).
 #
-# MEASURED, `.agents/slop/dd-f32probe.bend`:
+# `.agents/slop/dd-f32probe.bend`:
 #     F32.bits(F32.pow(2.0, F32.from_nat(32n))) == 1333788672
 #     F32.bits(0.0)                            == 0
 # and CPython's `lg5k` reads `F(1333788672),F(0),C(0),C(-1)`. `F32.show` is NOT the
@@ -527,7 +527,7 @@ def l2i_cast1.quo(+ar: O.Arena, +x: U32, +ldt: S.Dt, +xdt: S.Dt, +loi: U32) -> O
   # minted and then left unreferenced; `lg5n` counts it and `lg5sig` does not, which is
   # the same shape as every other dead node in this file.
   #
-  # MEASURED: CPython's `lg5k` is `F(1333788672),F(0),C(0),C(-1)` where the port read
+  # CPython's `lg5k` is `F(1333788672),F(0),C(0),C(-1)` where the port read
   # `C(1:0),C(0),C(-1)`, and `lg5sig` was one `CONST/0` short at the position of the
   # float zero. `.agents/slop/dd-cone-py.py lg5` prints CPython's cone with labels; the
   # two float constants are at its positions 6 and 10.
@@ -1119,7 +1119,7 @@ def l2i_cdiv.loop(k: Nat, +c: Cd, +i: U32) -> Cd:
 # `(z, z)`-shaped 2-tuples from dtype.py:62, so the unsigned answer is `(q[0], q[1])` and
 # `(r[0], r[1])`.
 #
-# MEASURED, and it is invisible for the reason the `nr` note below describes -- the node
+# and it is invisible for the reason the `nr` note below describes -- the node
 # COUNT barely moves while the CONE collapses:
 #
 #     row         CPython sig   CPython k   port sig   port k   port rows gained

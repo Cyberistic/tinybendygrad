@@ -309,7 +309,7 @@ def Reg.xmm_list() -> List<&2, Reg>: Reg.xmm_list.go(List.range(16n), Nil{})
 # comparing by identity here because `Register` is a frozen dataclass.
 #
 # this uses the arm-INDEX `match` and not `Bool.pick` over a list, and that is a
-# MEASURED choice rather than a stylistic one. Two `Bool.pick(List, cond, ...)` folds
+# choice rather than a stylistic one. Two `Bool.pick(List, cond, ...)` folds
 
 def Reg.wgpr_drop(idx: U32) -> U32: Bool.pick(U32, U32.is_eq(idx, 4), 1, 0)
 

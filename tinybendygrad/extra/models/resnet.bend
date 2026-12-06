@@ -15,7 +15,6 @@ import ./../datasets/__init__.bend as D
 # This is the ResNet DEFINITION and the first thing that has to exist before
 # any ImageNet-shaped number can be produced, so the header states the distance
 # exactly rather than rounding it to "not done".
-# Measured 2026-10-19 03:46-04:05Z at HEAD 80d329a33, all by reading the port.
 #
 # the headline, corrected 2026-10-20 -- and the correction is the point. This used to read
 # "`nn.Conv2d`, `nn.BatchNorm2d` and `nn.Linear` are all missing", and three units reported it as

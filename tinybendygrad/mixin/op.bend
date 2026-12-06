@@ -1517,7 +1517,7 @@ def t_commit_weak() -> IO(Unit):
 # strictly NEWER arena and each fold handed to `mo_promote` is newer than the operand it
 # is asked to promote -- which is the only situation in which `mo_arena` does anything.
 #
-# MEASURED, and it is why the order is written down rather than left to taste: built the
+# and it is why the order is written down rather than left to taste: built the
 # other way round, `iv` was interned inline as
 # `T.tn_new(T.Tensor.ar(x), O.Found.i(O.Uop.const(T.Tensor.ar(x), O.CInvalid{})))`, which
 # reads `Tensor.ar(x)` BEFORE the CONST exists (the rule at `mo_const_t`), so the arena

@@ -495,7 +495,7 @@ def nalloc.map_is_null(dev: String) -> Bool: String.starts_with(dev, "NULL")
 #
 #   has_local = False; float4 = "float4"; barrier = "// BARRIER"
 #
-# MEASURED: `{CStyleLanguage.code_for_op}` has 21 entries, NullRenderer's has
+# `{CStyleLanguage.code_for_op}` has 21 entries, NullRenderer's has
 # 23, and the two it adds are EXACTLY MAX and THREEFRY -- every shared entry is
 # the SAME lambda object (`cfop_changed == 0`). So the merge is ADDITIVE, and
 # `nr_cfop_overrides` being 2 rather than 23 is the row that says so.
@@ -658,7 +658,7 @@ def nr.zero_table() -> List<&2, Zz>:
 # the inner test, and "already found" means it is FALSE and the answer is `got`
 # KEPT. Writing `0` there -- which reads as "reset to not-found" -- makes the fold
 # forget every hit on the very next row, and all thirteen rows answer 2 at once.
-# MEASURED (M53): flipping this to LAST-wins moves no row, and it cannot. The
+# (M53): flipping this to LAST-wins moves no row, and it cannot. The
 # thirteen names are distinct -- they are thirteen separately MEASURED ops, not a
 # generated set -- so at most one row ever matches and first-wins and last-wins
 # are the same function on every input this def can receive. There is no

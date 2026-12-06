@@ -497,7 +497,7 @@ def create_step(name: String, path: String, ctx: U32, st: U32, data: Maybe<&2, S
 # the whole of `do_GET`'s `/ctxs` branch.
 # An int value is stored RENDERED, so the type is gone and this cannot tell `5`
 # from `"5"`. Upstream cannot either -- `json.dumps` sees the same thing -- and
-# MEASURED: `create_step(..., match_count=5)` and `code_line="5"` serialise
+# `create_step(..., match_count=5)` and `code_line="5"` serialise
 # identically. That is a real property of the format and not a gap in the row.
 # `filter_keys` -- `{k:v for k,v in data.items() if not k.startswith("_")}`.
 def filter_keys.step(+h: Kv, +t: List<&2, Kv>) -> List<&2, Kv>:
@@ -762,7 +762,7 @@ type TlAcc is Data:
 # `(a, b) = t`. Three defs and one idiom, applied everywhere below.
 # NO `value.field` SUGAR IN BEND 2.0.34 -- the brief records this as the thing
 # that killed `cstyle.bend` (43 reads, 22 hand-written readers), and it is
-# measured again here: `acc.bs` is "expected a defined name", so every field of
+# `acc.bs` is "expected a defined name", so every field of
 # every record in this file is read through a NAMED READER and there is no
 # `x.f` anywhere in it.
 def TlAcc.bs(+a: TlAcc) -> List<&2, U32>:
@@ -1120,7 +1120,7 @@ def device_sort_fn.at(+k: String, +sp0: U32) -> String: ds_join(ds_k(k), sp0, de
 # `parse_branch(inst)`: `if "branch" in getattr(inst, "op_name", "").lower(): x =
 # inst.simm16 & 0xffff; return (x - 0x10000 if x & 0x8000 else x) * 4`.
 # THE sign extension is the whole function and it is why the answer is an `H.I64`:
-# MEASURED, simm16=0x8000 answers -131072 and 0xFFF0 answers -64, and `U32.sub`
+# simm16=0x8000 answers -131072 and 0xFFF0 answers -64, and `U32.sub`
 # wraps -- `4294836224` and `4294967288` -- which is a byte offset that is wrong by
 # 2^32 and would silently pack as a huge positive. So the subtraction, the
 # multiply and the ROW are all 64-bit, and `simm16` stays a `U32` because

@@ -201,7 +201,7 @@ import ./../LAWS/spec.bend as S
 #
 # visited first" -- IS FALSE UNDER `enter_calls=False`, AND IT WAS LOAD-BEARING.
 # `R.cu32` answers DEFAULT `0` for an absent key, and `0` is a LEGAL arena index.
-# MEASURED 2026-11-03, the first run after the default became `toposort_nocalls`:
+# the first run after the default became `toposort_nocalls`:
 # a CALL's body is not visited, so `repl[body]` is absent and the CALL was rebuilt
 # walk at all. `Map.has` is the presence test the assumption needed.
 def wr.has.of(r: Sigma<&1, &1, Map<&2, U32>, _ => Bool>) -> Bool:

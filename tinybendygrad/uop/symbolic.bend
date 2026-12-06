@@ -73,7 +73,7 @@ def sy_src_op_in(+x: F.Folded, +u: U32, n: U32, ops: List<&2, O.Op>) -> Bool:
 
 def sy_is_op(+x: F.Folded, +u: U32, want: O.Op) -> Bool: O.eq_op(sy_op(x, u), want)
 
-# MEASURED 2026-11-10: 49 of this file's 109 `sym_*.pat` defs have the EXACT body
+# 49 of this file's 109 `sym_*.pat` defs have the EXACT body
 # with `ge` -- AND THEY SPAN 202 LINES. `sym_*.pat` IS THE PORT's ANSWER TO UPSTREAM's
 # `rest` IS A `Bool` VALUE AND NOT A FUNCTION, AND THAT IS THE WHOLE POINT: Bend has no
 # AND `sy_nsrc_is` AND `sy_nsrc_ge` ARE NOT MERGED INTO ONE HELPER: THEY ARE TWO DIFFERENT
@@ -482,7 +482,7 @@ type F3 is Data:
 def i32_lt(uns: Bool, +x: U32, +y: U32) -> Bool:
   Bool.pick(Bool, uns, U32.is_lt(x, y), Cmp.is_lt(H.i64_cmp(H.i64_of_i32(x), H.i64_of_i32(y))))
 
-# "y if y < x else x", WHICH IS min(x, y). MEASURED 2026-10-25 (the executor's
+# "y if y < x else x", WHICH IS min(x, y). (the executor's
 def i32_max(uns: Bool, +x: U32, +y: U32) -> U32:
   Bool.pick(U32, i32_lt(uns, x, y), y, x)
 
@@ -4325,7 +4325,7 @@ def sym_259.mk(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +bt = O.UOp.const(ar, O.CBool{True{}})
   +bf = O.UOp.const(O.Found.ar(bt), O.CBool{False{}})
   # of slots, so two chains minted from the SAME base assign the same indices to DIFFERENT nodes.
-  # MEASURED: passing `ar` here rendered the substituted condition as `?` -- a wrong node, silently.
+  # passing `ar` here rendered the substituted condition as `?` -- a wrong node, silently.
   +tt = s1.sub(O.Found.ar(bf), sy_src1(x, u), c, O.Found.i(bt))
   +ff = s1.sub(O.Found.ar(tt), sy_src2(x, u), c, O.Found.i(bf))
   Some{mint_where(ff, c, O.Found.i(tt), O.Found.i(ff))}
@@ -5000,7 +5000,7 @@ def sym_87.mk(+f: O.Found, +op: O.Op, +g: U32, +y: U32) -> Maybe<&1, O.Found>:
   +f1 = mint_alu(op, f, [O.Arena.src(ar, g, 1), y])
   Some{mint_where(f1, O.Arena.src(ar, g, 0), O.Found.i(f1), O.Arena.src(ar, g, 2))}
 
-# whatever `src0` was. MEASURED 2026-11-03: `(cmpne (where gb x c0) c0)` answered
+# whatever `src0` was. `(cmpne (where gb x c0) c0)` answered
 def sym_87(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sy_tri_f(sym_87.pat(x, u), sym_87.mk(O.Found{sy_ar(x), u}, sy_op(x, u), sy_src0(x, u), sy_src1(x, u)))
 
@@ -5091,7 +5091,7 @@ def sym_90.go(ok: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
     case True{} :
       +ar = sy_ar(x)
       +rt = F.Ranged.rt(F.ranged(ar))
-      # MEASURED: reading them off the REDUCE made `x` the reduce's RANGE and the answer
+      # reading them off the REDUCE made `x` the reduce's RANGE and the answer
       +gate = sy_src0(x, u)
       +cond = sy_src0(x, gate)
       +xa   = sy_src1(x, gate)
@@ -5379,7 +5379,7 @@ def dm_gcd_quo(+ar: O.Arena, +num: U32, +g: U32) -> Maybe<&1, O.Found>:
   +d = O.UOp.divide_exact(ar, num, g)
   dm_gcd_quo.go(d, O.Dq.ok(d))
 
-# ARE TWO CONSUMPTIONS (MEASURED 2026-11-09: "expected : fa / observed : fa (consumed more than
+# ARE TWO CONSUMPTIONS ("expected : fa / observed : fa (consumed more than
 def dm_gcd_ret.put(+ar: O.Arena, ai: U32, b: Maybe<&1, O.Found>) -> Maybe<&1, O.Found>:
   match b:
     case Some{fb}: Some{O.UOp.alu(ar, O.OpsDIV{}, [ai, O.Found.i(fb)])}
@@ -5653,7 +5653,7 @@ def f_alu2(+f: O.Found, op: O.Op, b: U32) -> O.Found:
 
 def f_i(f: O.Found) -> U32: O.Found.i(f)
 
-# THE FIXTURE's CONST, ONCE. MEASURED 2026-11-10: 28 FIXTURE LINES READ
+# THE FIXTURE's CONST, ONCE. 28 FIXTURE LINES READ
 # AND THAT WAS THE ONLY REPEATED CODE LINE IN THE WHOLE FILE (MEASURED: A CENSUS OF
 # DEF AND NOT AT THE CALL SITE -- AND THAT IS LOAD-BEARING: A FIXTURE BUILDS A CHAIN
 def f_c(v: H.I64) -> O.Found: O.UOp.const(O.Arena.empty(), O.CInt{v})

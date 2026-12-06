@@ -1627,7 +1627,7 @@ def lower_sink_to_linear.p_ok(+ar: O.Arena, +call: U32) -> Bool:
 #        and dst.device.startswith("DISK")): return None
 #
 # THAT line is the "RETURN None" SIDE, SO the rewrite happens when it does
-# NOT HOLD. MEASURED 2026-10-31: `copy_kernel_to_store` used it with the
+# NOT HOLD. `copy_kernel_to_store` used it with the
 # OPPOSITE polarity -- `cks_fire` IS the guard and it drove the rewrite -- and
 # so it rewrote SAME-device copies and refused CROSS-device ones. The `cks_*`
 # rows of `gates/schedstore-gate.py` are what saw it.
@@ -1702,7 +1702,7 @@ def cks_disk(disk: List<&2, U32>, m: Maybe<&2, S.Dev>) -> Bool:
 # THE GUARD, and it is the "return None" SIDE of upstream's line:
 # `if dst.device == src.device and not dst.on_disk(): return None`. So `cks_fire`
 # is TRUE exactly where upstream RETURNS NONE, and the rewrite happens when it
-# is FALSE. MEASURED 2026-10-31: `copy_kernel_to_store` used this predicate
+# is FALSE. `copy_kernel_to_store` used this predicate
 # with the OPPOSITE polarity and rewrote SAME-device copies while refusing
 # CROSS-device ones -- the `cks_*` rows of `gates/schedstore-gate.py` are
 # what saw it, and `cks_put` now takes `NOT cks_fire`.
@@ -1773,7 +1773,7 @@ def simplify_copy_kernel.ok(disk: List<&2, U32>, +ar: O.Arena, +dst: U32, +src: 
 # the same treatment `cycles` gets above. `asd_raises` is the `>= 2` THRESHOLD
 # and `asd_two` (ONE device) is the row that pins it: a `>= 1` mutation leaves
 # every other row green. THE `ads_*` ROWS OF `gates/schedstore-gate.py` PIN
-# BOTH: MEASURED 2026-10-31, BREAKING the device dedup moves 2 ROWS and
+# BOTH: BREAKING the device dedup moves 2 ROWS and
 # BREAKING THE THRESHOLD MOVES 1.
 #
 # THE three-WAY selector is one `match` AND not a nested one, because a `match`

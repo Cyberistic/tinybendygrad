@@ -12,7 +12,6 @@ import ./../extra/datasets/__init__.bend as D
 # this is the eval path and it is the first milestone toward imagenet,
 # because it is the one of the three files that needs no backward pass. Every
 # other thing about it is bad news, and the news is measured rather than felt.
-# Measured 2026-10-19 03:46-04:15Z at HEAD 80d329a33.
 #
 # WHY EVAL AND NOT TRAIN. The forward corpus is 34 of 34 byte-identical
 # (`unhealthy() -> 0`, `artefacts_ok() -> 0`, `repro_bad() -> 0`, `310 of 310

@@ -2201,7 +2201,7 @@ def gcd(a: I64, b: I64) -> I64:
 # the carry out of `cross` is re-entered at bit 16 and not at bit 0. `cross` holds
 # (p10+p01) mod 2**32, so the true sum is `cross + c*2**32`; it arrives in `carry`'s
 # word multiplied by 2**16, so `c` contributes 2**48 -- which is bit 16 of this word.
-# MEASURED: adding it at bit 0 answers 0xFFFF0000-1 for 0xFFFFFFFF*0xFFFFFFFF where
+# adding it at bit 0 answers 0xFFFF0000-1 for 0xFFFFFFFF*0xFFFFFFFF where
 # the truth is 0xFFFFFFFE, and it does so with a CORRECT low word, which is the shape
 # a low-word-only fixture cannot see. Gate rows `m_f_carry_ffff_ffff`,
 # `m_f_max_max`, `m_f_max_neg1`.
@@ -2432,8 +2432,6 @@ def merge_dicts(ds: List<&2, List<&2, KV>>) -> Maybe<&1, List<&2, KV>>:
     case d0 <> r: merge_dicts.pick(merge_dicts.go(List.concat(&2, KV, r), merged_of(False{}, d0)))
 
 # partition -- `for s in itr: (ret[0] if fxn(s) else ret[1]).append(s)`.
-# `fxn` is a Python callback and a Bend closure cannot be stored, so the predicate
-# is a `Sel` tag and each tag is a top-level def. part_test's tags:
 
 type Parted is Data:
   Parted{yes: List<&2, U32>, no: List<&2, U32>}
@@ -2686,7 +2684,6 @@ def printable(path: String, line: U32) -> IO(String):
 # `Target` -- tinygrad/helpers.py:197-220. the dev target, and upstream puts IT HERE.
 #
 # why this file, and not the two that wanted it. the import graph decides, and IT IS A CYCLE,
-# AND IT IS MEASURED:
 #
 #   * upstream's `helpers.py:198` DEFINES `Target`, and upstream's `uop/ops.py:13` and
 #     `runtime/ops_python.py:9` both IMPORT it from there. The port mirrors upstream's

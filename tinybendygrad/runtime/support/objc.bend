@@ -278,7 +278,7 @@ def Msg.clsmeth(m: Msg) -> Bool:
 # EMPTY argtypes list -- not the two implicit `id_`s. The receiver and the
 # selector are passed positionally, and ctypes is told nothing about them.
 #
-# MEASURED, and it is the opposite of the natural reading:
+# and it is the opposite of the natural reading:
 #   msg_argtypes_bare=[]            no argtypes        -> []
 #   msg_argtypes_charp_ret=[]       restype only       -> []
 #   msg_argtypes_one_declared=[id_,id_,MTLResourceOptions]
@@ -390,7 +390,7 @@ def s_two_calls(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
 #                             the flag on a RESULT, and it is what `msg(retain=
 #                             True)` returns (:38).
 #
-# MEASURED: `own()` sends exactly TWO C calls (`sel_registerName` then
+# `own()` sends exactly TWO C calls (`sel_registerName` then
 # `objc_msgSend`) because `msg("retain")` is itself a `msg` call, and it sets
 # the flag via `retained()`. `release()` also sends two. Neither CLEARS the
 # flag -- `own_release_leaves_the_flag=False` says the flag is FALSE after a

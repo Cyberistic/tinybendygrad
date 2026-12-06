@@ -821,7 +821,7 @@ def dev.uniform_usage() -> U32: U32.or(USAGE_UNIFORM(), USAGE_COPY_DST())
 
 # `val.to_bytes(4, "little", signed=val < 0)` for an int: two's complement, low
 #
-# measured, AND no row in this file could see it. With `1n` the value was divided by
+# AND no row in this file could see it. With `1n` the value was divided by
 # two per byte, so 7 came out `7,3,1,0` instead of CPython's `7,0,0,0` -- but the
 # three byte rows were 0, 1 and 0xFFFFFFFF, and a one-bit shift gets all three right
 # (0 shifts to 0, 1 to 0 after one step, 0xFFFFFFFF has no zero byte). The fourth

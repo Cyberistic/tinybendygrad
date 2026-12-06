@@ -473,7 +473,7 @@ def supported_dtypes(+ver: U32) -> List<&2, S.Dt>: sd12.go(ver, Nil{}, px_base_d
 
 # `",".join(sorted(d.name ...))` -- `supported_dtypes` returns a SET, which has
 # no order, so the gate sorts the names. `List.sort` needs the comparison as a
-# function VALUE, which rule 31 says is a def reference (not a closure).
+# function VALUE, which rule 31 says is a def reference.
 def str_le(a: String, b: String) -> Bool: String.is_le(a, b)
 
 def sorted_names(+ns: List<&2, String>) -> String: String.join(List.sort(String, str_le, ns), ",")

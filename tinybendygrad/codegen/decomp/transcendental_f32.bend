@@ -68,7 +68,7 @@
 #    the same table agreed -- which is what made it look like a coefficient bug.
 #    a human can read it, and the reverse lookup re-splits THAT string, so every
 #    element but the LAST arrived with a leading and a trailing space --
-#    MEASURED, `F32.read("0.0001535920892 ")` is `None` -- and only the last
+#    `F32.read("0.0001535920892 ")` is `None` -- and only the last
 #    element is not followed by a space.  `String.trim` in `tc.f`/`tc.u` removes
 #    all 45.  The trim is at the READER because that is the one place a decimal
 #    becomes a number.

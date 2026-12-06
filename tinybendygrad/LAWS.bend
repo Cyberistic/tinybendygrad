@@ -75,7 +75,7 @@ law reshape_preserves_numel:
 
 # AND THE UNCONDITIONAL FORM -- "a reshape's element count IS the new shape's"
 # -- WAS HERE AND IS GONE, AND THE REASON IS THAT IT IS THE SAME CLAIM.
-# MEASURED 2026-11-24: THE SHAPE CENSUS REPORTED IT MASKED BY
+# THE SHAPE CENSUS REPORTED IT MASKED BY
 # `reshape_preserves_numel`, AND MASKING MEANS THE TWO READ THE SAME FOLD, SO
 # ONLY ONE OF THEM CAN EVER BE THE FAILURE `bend` NAMES.  AND THE TWO ARE
 # LOGICALLY NESTED: THE UNCONDITIONAL ONE IMPLIES THE CONDITIONAL ONE, SO THE
@@ -317,7 +317,7 @@ law detach_preserves_dtype:
 # Bitcast is NOT a passthrough and has no law here), and the marker ops
 # ("identity on data").
 #
-# MEASURED 2026-11-17: none of these was stated, and each is a single arm of
+# none of these was stated, and each is a single arm of
 # `Sp.dtype` -- so each is a fact the port already knows and the book did not
 # say.
 law load_preserves_dtype:
@@ -375,7 +375,7 @@ law after_preserves_shape:
 # V-bis-bis. THE ORDERING OPS' SHAPE, AND THE SPEC IS SILENT AND THE PIN IS -- HALF: shape
 # NOT, AND THE PIN IS THE REFERENCE THE SPEC DESCRIBES.
 #
-# MEASURED 2026-11-24: the shape census named FIVE arms unpinned --
+# the shape census named FIVE arms unpinned --
 # `SpEnd`, `SpBackedge`, `SpGroup`, `SpSink` and `SpLinear` -- and the
 # census's word for an unpinned arm is "the arm may be wrong and the book
 # says nothing".  THE PIN ANSWERS ALL FIVE, AT `f5ac54685074`:
@@ -426,7 +426,7 @@ law group_has_no_shape:
 # V-ter-bis. The ALU OPS' DTYPE, which the spec's table gives as one row for -- HALF: alu
 # the family: "ALU unary & src[0].dtype" and "Other binary & src[0].dtype".
 #
-# MEASURED 2026-11-17: the ALU census named THIRTEEN dtype arms unpinned --
+# the ALU census named THIRTEEN dtype arms unpinned --
 # `SpAdd`, `SpAnd`, `SpIdiv`, `SpMod`, `SpMul`, `SpOr`, `SpRecip`, `SpShl`,
 # `SpShr`, `SpTrunc`, `SpXor` and `SpContiguousBackward` -- and every one of
 # them is the spec's "src[0].dtype".
@@ -560,7 +560,7 @@ law stack_device_is_the_first_element_device:
 # AND THE MOVEMENT OPS' DTYPE, which the spec's table gives as one row for the
 # whole family: "Movement ops & src[0].dtype & (see op) & src[0].device".
 #
-# MEASURED 2026-11-17: the ALU CENSUS named `SpReshape`'s dtype arm UNPINNED
+# the ALU CENSUS named `SpReshape`'s dtype arm UNPINNED
 # -- and it was right, because the shape laws about a Reshape read its NUMEL
 # and not its dtype, so the arm was unpinned and the gate's own plant broke it
 # and the gate stayed green.
@@ -708,7 +708,7 @@ law unshard_preserves_the_source_shape:
 # AND THE INDEX FAMILY'S SHAPE, WHICH THE SPEC'S COLUMN GIVES AS "remaining
 # dims": the base's trailing dims, after the index shapes.
 #
-# MEASURED 2026-11-17: the shape census named `SpIdx0`, `SpIdx2`, `SpIdx3` and
+# the shape census named `SpIdx0`, `SpIdx2`, `SpIdx3` and
 # `SpIdx4` UNPINNED -- and they are the four arities the spec's one row covers,
 # so the row was pinned only for `SpIdx1`.
 law index_of_no_operands_keeps_the_base_shape:
@@ -732,7 +732,7 @@ law index_of_no_operands_keeps_the_base_shape:
 # because it is the SHAPE column and the shape census counts this section's
 # laws.
 #
-# MEASURED 2026-11-17: the shape census names the shape fold's arms that no
+# the shape census names the shape fold's arms that no
 # law reads -- THIRTY-SEVEN of them -- and an arm no law reads "may be wrong
 # and the book says nothing".  These are the ones the spec's table pins.
 #
@@ -801,7 +801,7 @@ law range_shape_is_empty:
 #     M,K = A.shape; _,N = B.shape
 #     return (A.reshape(M,K,1) * B.reshape(1,K,N)).sum(1)
 #
-# MEASURED 2026-11-17: the port stated the COMPONENTS -- the reshape law, the
+# the port stated the COMPONENTS -- the reshape law, the
 # elementwise law and the reduce law -- and not the COMPOSITION.  And the
 # composition is what the spec's readers care about, because it is the shape
 # the schedule's fusion decisions read.
@@ -1086,7 +1086,7 @@ law max_is_elementwise:
 # AND THE COMPARISONS, WHICH THE SPEC'S TABLE PUTS IN THE SAME TABLE: "CmpLt,
 # CmpEq" are Binary ops with "all inputs same shape, output same shape".
 #
-# MEASURED 2026-11-17: `CmpLt` and `CmpNe` had no elementwise law, and the
+# `CmpLt` and `CmpNe` had no elementwise law, and the
 # shape fold's arms for them were UNPINNED -- the census said so and named them.
 law cmp_lt_is_elementwise:
   for +a: S.Sp

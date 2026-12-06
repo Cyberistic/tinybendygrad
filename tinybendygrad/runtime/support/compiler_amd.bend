@@ -270,7 +270,7 @@ def C.dis_row(arch: String) -> String: String.concat(["amdgpu_disassemble(", arc
 # a join that dropped a trailing empty option would still hash to 8 characters
 # and would be invisible in the key.
 #
-# MEASURED: `helpers.getenv` is `@functools.cache`, so `NO_HIPCC` is read ONCE
+# `helpers.getenv` is `@functools.cache`, so `NO_HIPCC` is read ONCE
 # per process. That is why the oracle needs a FRESH interpreter to observe
 # `no_hipcc` true, and why `amd.cc_nohip.ncalls=0` holds even with the variable
 # set after startup. `C.short_circuit` is the observable consequence.

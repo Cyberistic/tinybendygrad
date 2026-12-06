@@ -525,7 +525,7 @@ def u32s(+v: U32) -> String: u32s.at(Bool.not(U32.is_zero(U32.and(v, 2147483648)
 # THE ERROR TABLES. See THE ERROR TABLES in the header: the comprehension is
 # keyed by the CODE, 74 names collapse to 63, and the codes are stored as `U32`
 # two's complement because Bend has no signed integer.
-# MEASURED: 74 names carry a value <= 0, 63 distinct values, and the four shared
+# 74 names carry a value <= 0, 63 distinct values, and the four shared
 # codes keep the alphabetically LAST name (CL_SUCCESS / CL_DEVICE_NOT_FOUND /
 # CL_DEVICE_NOT_AVAILABLE / CL_COMPILER_NOT_AVAILABLE).
 def cl_err_code() -> List<&2, U32>:

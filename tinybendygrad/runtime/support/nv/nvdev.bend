@@ -1629,7 +1629,7 @@ def t_regs() -> IO(Unit):
 def t_mmu() -> IO(Unit):
   do IO<Unit>:
     # the six `_ranges` rows, and they are not redundant with `_maxw`/`_wide`.
-    # MEASURED (nv_mmustrans.py): transposing `aperture` `(1,2)`->`(2,1)` in
+    # (nv_mmustrans.py): transposing `aperture` `(1,2)`->`(2,1)` in
     # v2_pte / v2_pde / v2_dpd moved NOTHING. `nv.wid(s,e) = e - s + 1` wraps, and for
     # a 2-BIT field the swapped width is `1 - 2 + 1 = 0` -- small, so neither `_maxw`
     # (the register max comes from `address_sys`) nor `_wide` (0 is not > 32) nor

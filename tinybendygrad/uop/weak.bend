@@ -122,12 +122,12 @@ def wk_same_f(lo: Maybe<&1, F32>, hi: Maybe<&1, F32>) -> Bool:
     case _, _: False{}
 
 # THE bounds are re-READ, NEVER held. A `Maybe` holding an I64 by value is LINEAR -- a
-# MEASURED, because the rule is the opposite of the obvious reading of `+`: a def with a
+# because the rule is the opposite of the obvious reading of `+`: a def with a
 def wk_eval_int(+fx: F.Folded, +bt: F.BTable, +i: U32) -> Maybe<&1, H.I64>:
   Bool.pick(Maybe<&1, H.I64>,
             Bool.and(D.dt_is_int(wk_dt(fx, i)),
                      wk_same(wk_bnd_i64(F.UOp.vmin(F.Folded.ar(fx), bt, i)),
-# MEASURED, because the rule is the opposite of the obvious reading of `+`: a def with a PLAIN
+# because the rule is the opposite of the obvious reading of `+`: a def with a PLAIN
                              wk_bnd_i64(F.UOp.vmax(F.Folded.ar(fx), bt, i)))),
             wk_bnd_i64(F.UOp.vmin(F.Folded.ar(fx), bt, i)),
             None{})

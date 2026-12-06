@@ -93,7 +93,7 @@ def cc4(a: List<&2, U32>, b: List<&2, U32>, +c: List<&2, U32>, +d: List<&2, U32>
 
 # `list(range(n))` for `n <= 8`.
 #
-# MEASURED (`.agents/slop/probe-ur.bend`): `List.append(&2, U32, ur(m),
+# (`.agents/slop/probe-ur.bend`): `List.append(&2, U32, ur(m),
 def ur(k: Nat, +ax: U32, +i: U32) -> List<&2, U32>:
   match k:
     case 0n : Nil{}

@@ -180,7 +180,7 @@ def exec(img: String, bufs: String, sizes: String) -> IO(String):
 # THE DRIVER THE LANE NEVER HAD: from the port's OWN arena to C source, the four links
 # `full_rewrite_to_sink` calls `linearize` -> `kuconv` -> `render` on (a `.agents/slop`
 # probe has run this chain since 2026-10-31; THIS is the port's own copy of it, and
-# MEASURED 2026-11-18 it renders the fullchain kernel -- 661 bytes, no UNHANDLED node).
+# it renders the fullchain kernel -- 661 bytes, no UNHANDLED node).
 #
 # `linear` (`schedule`) answers `LINEAR(call, ...)`, and a kernel's BODY is the CALL's
 # `src[0]` -- upstream's `do_to_program` linearizes THE SINK (`codegen/__init__.py:456`),

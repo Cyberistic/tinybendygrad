@@ -1980,9 +1980,6 @@ def mu_src_ms(+ar: O.Arena, +self: U32) -> Bool:
 def mu_src_one(nsrc: U32, n: U32) -> Bool:
   U32.is_eq(nsrc, n)
 
-# THE PER-TAG SRC TEST. It is a dispatch because there are no closures, and the
-# twenty-six arms are one line each. The line comment on each arm is the Python
-# pattern it comes from.
 def mu_src_src.of(tag: U32, unsh0: Bool, unsh1: Bool, ms0: Bool, mov0: Bool, alu0: Bool,
                   ex2: Bool) -> Bool:
   match tag:

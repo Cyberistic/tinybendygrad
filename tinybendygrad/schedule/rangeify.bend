@@ -15,9 +15,6 @@
 # The long form of this header -- the staged-delivery record, the 41-mutation table and its five
 # proofs -- is appended to `.agents/slop/notes/bend2-constraints.md`.
 #
-# ELEVEN TABLES, ELEVEN DISPATCHES, and deliberately no generic one: `ops.bend` cannot call into
-# this file and a rule table must be a top-level `Data` value (there are no closures), so every
-# table gets its own `rf_<x>_table`/`_dispatch`/`_try`/`_scan`. The duplication IS the port.
 #
 # wall: the root, not the child. `.f()` rebuilds the pattern with the op passed to `f` at the
 # ROOT and the receiver as the CHILD, and `pdict` is keyed on `p.op` (ops.py:1587, 1607) -- so a
@@ -952,7 +949,7 @@ def sk_axs.go(+ar: O.Arena, +rs: List<&2, U32>, ok: Bool) -> Bool:
 # a consumer's END sees no producer ranges. The port substitutes afterwards, so its gate read the
 # graph that still held the AFTER.
 #
-# MEASURED: the four-kernel chain's three consumer ENDs all left the SAME producer pair (299,300)
+# the four-kernel chain's three consumer ENDs all left the SAME producer pair (299,300)
 # open -- relu, pool and linear -- and no consumer kernel split, while the conv's END (which reads
 # no AFTER) reported `open=` and split.
 #
@@ -1361,7 +1358,7 @@ def ct_6(+ar: O.Arena, +self: U32) -> M.Hop:
 # offset of its own -- and once THAT index is gone the NEXT index into the same
 # bufferize may also be a no-op, so the rule is written to run more than once.
 #
-# MEASURED, LIVE, and this is the rule the table used to make unfireable:
+# LIVE, and this is the rule the table used to make unfireable:
 # `STAGE(INDEX(b4,r0), r0)` has `claim_n = 2` (tags 3 and 4) and answers the BUFFER,
 # because `idx.src[0].shrink(((0,4),))` folds back to `idx.src[0]`. The MIRROR
 # `INDEX(STAGE(b4,r0), r0)` has `claim_n = 0` and answers `None`, and the same STAGE with
@@ -1467,7 +1464,7 @@ def ct_5(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop: M.Hop{ar, 0}
 #       touched that the AFTER does not cover; a pad or a shrink means the
 #       write was smaller than the range.
 #
-# measured defect in CPYTHON, reported and not fixed, because it is a fact about
+# defect in CPYTHON, reported and not fixed, because it is a fact about
 # rangeify.py and not about this file. With an END that ends no RANGE, `ended_ranges` is
 # empty, `prod()` over it is the PYTHON INT 1, and `1..eq(...)` raises
 # `AttributeError: 'int' object has no attribute 'eq'`. So `after_all_invalid` CRASHES on
@@ -2574,7 +2571,7 @@ def claim_full(ts: List<&2, O.PMEntry>, fx: F.Folded, ar: O.Arena, self: U32) ->
 
 def t_bool(x: Bool) -> U32: b2u(x)
 
-# THE SRC OP SEQUENCE, because A COUNT IS NOT A GATE. For a rewrite engine the identity
+# For a rewrite engine the identity
 # of an answer is the SEQUENCE of its srcs' ops, in order, plus its arg: swapping a
 # movement's two shape args leaves op, nsrc, the src sequence and the toposort ALL
 # identical, and a wrong field ORDER is a silently wrong write -- while `mp_nsrc` is a

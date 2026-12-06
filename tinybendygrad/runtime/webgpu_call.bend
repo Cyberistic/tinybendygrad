@@ -254,7 +254,7 @@ def Cs.bg(c: Cs) -> List<&2, Bind>:
 #
 # `Cs.mint` returns a state and the rest of the step must be built from that
 #
-# measured, and it was invisible to every row above. Every handle came out
+# and it was invisible to every row above. Every handle came out
 # 4294967295, which is `Cs.next(0) - 1`, so all three layouts and the pipeline
 # were built against the same unbound slot and the whole gate stayed green:
 # `Cs.calls` and `Cs.bg` do not read `next` at all, so a counter frozen at zero

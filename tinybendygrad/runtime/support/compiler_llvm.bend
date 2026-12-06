@@ -99,7 +99,7 @@ def cerr_inner() -> String: "c_char"
 #      and anything else is a `char` to read. There are THREE states, not two:
 #      zero `x` returns `ret`, non-zero `x` with a str raises with that str, and
 #      non-zero `x` with a pointer raises with the pointed-to text.
-# MEASURED: `expect(0, "boom", "RET")` -> `"RET"`; `expect(1, "boom")` ->
+# `expect(0, "boom", "RET")` -> `"RET"`; `expect(1, "boom")` ->
 # `RuntimeError: boom`; `expect(0, "ok")` -> `None`; `expect(0, "ok", 7)` -> `7`.
 
 def expect.fails(+x: Bool) -> Bool: x

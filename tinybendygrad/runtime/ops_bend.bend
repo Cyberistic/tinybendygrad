@@ -38,7 +38,7 @@
 #   SPECIAL k:sp:<gidx0|gidx1|gidx2|lidx0|lidx1|lidx2>. u.arg is already that name.
 #   LOAD/STORE   k:vec:<max_numel>, `-` when it is 1. ops_python's LOAD and STORE
 #           both branch on u.max_numel(), and a real reduce DOES vectorize --
-#           measured 4 on LOAD and STORE in the packets under .agents/slop/ --
+#           4 on LOAD and STORE in the packets under .agents/slop/ --
 #           so this cannot be left implicit.
 #   INDEX/SHRINK k:idx:<scale>. 0 is the ALU arm; otherwise the BITCAST scale
 #           src[0].dtype.itemsize // src[0].src[0].dtype.itemsize; `-` is the
@@ -951,7 +951,7 @@ def chase.at(+ls: List<&2, Line>, +b: Nat) -> Nat:
 # THE ENTRY SUBTRACTS, `chase.at` DOES NOT. CPython: `b = u.srcs[0]-1` and the
 # while-body is `b = u.srcs[b].srcs[0]-1`, so EVERY hop subtracts one -- including
 # the first. `chase.at` is the BODY and therefore does not; the entry does.
-# MEASURED, both ways: with the subtraction in `chase.at` the walk started at 9 and
+# both ways: with the subtraction in `chase.at` the walk started at 9 and
 # answered 10 (one line too far); with it in the entry it starts at 9 and answers 0,
 # which is CPython's own `out_bufs = [0]`.
 # AND `go_` IS "STILL WALKING", i.e. the op IS a chain op -- not its negation.
@@ -1012,7 +1012,7 @@ def in_bufs.put(+ls: List<&2, Line>, +acc: List<&2, U32>) -> List<&2, U32>:
 # ACC-FIRST AND NO REVERSE, the same rule `ujoin` and `drop_rest` carry. This one
 # APPENDED and then reversed, so the two composed into a reversed answer -- and the
 # `ujoin` display bug hid it, because BOTH halves were reversed and they agreed.
-# MEASURED: `bend_prog_cmp_in_bufs` read `16 4` where CPython reads `[4, 16]` for
+# `bend_prog_cmp_in_bufs` read `16 4` where CPython reads `[4, 16]` for
 # `packet-cmp.txt`, whose first two PARAMs are `k:param:4:g` then `k:param:16:g`.
 # The `tiny` and `fconst` packets have equal extents, which is why only `cmp` could
 # see it -- the same "a fixture that cannot fail" trap `M2`/`M7` record.
@@ -1080,7 +1080,7 @@ def out_bufs(+ls: List<&2, Line>) -> List<&2, U32>:
 # was building `Prog.of(False{}, ...)` for every GOOD packet and
 # `Prog.of(True{}, ...)` for a refused one.
 #
-# MEASURED, and the diagnostic rows that found it are still in the file: with the
+# and the diagnostic rows that found it are still in the file: with the
 # arms as they were, `parse` answered `nbufs = 3`, `bend_emit_tiny_match` was True,
 # `bend_len_lit` and `bend_len_enc` were both 277, and `Prog.nbufs(prog.of(...))`
 # was 0. Every input was right and the SELECTOR was inverted. `bend_prog_*_nbufs_ok`,

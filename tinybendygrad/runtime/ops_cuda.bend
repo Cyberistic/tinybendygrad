@@ -56,7 +56,7 @@ def chk_count() -> U32: chk_count.at(U32.to_nat(CL.OP_N()), 0)
 # cu:18 `cuda.enum_cudaError_enum`, MEASURED: 92 entries, keyed int -> str, and
 # NOT ONE of them is negative -- so `u32s` is a no-op for every CUDA status and
 # that asymmetry with the OpenCL table is itself a row.
-# MEASURED: 92 entries, keyed int -> str, and NOT ONE of them is negative. So
+# 92 entries, keyed int -> str, and NOT ONE of them is negative. So
 # `u32s` is a no-op for every CUDA status and that is a row, not an assumption.
 def cu_err_code() -> List<&2, U32>:
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 34, 46, 100, 101, 102, 200, 201,

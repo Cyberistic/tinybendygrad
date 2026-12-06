@@ -17,7 +17,7 @@ import ./alu.bend as A
 # The aggregate `PROOF-ALL.bend` imported both halves and was the one book whose
 # closure held all thirty-four.
 #
-# MEASURED 2026-11-17: the two halves' sixty defs have NO NAME IN COMMON --
+# the two halves' sixty defs have NO NAME IN COMMON --
 # forty-two here and eighteen there -- and NEITHER CALLS A DEF DECLARED LATER IN
 # ITS OWN FILE, so ONE FILE holds both halves and the concatenation is
 # ORDER-SAFE.  This file reports `ALL PROOFS CHECK` and the law census reads it
@@ -1179,7 +1179,7 @@ def L.arange_composition_has_the_expanded_shape(n, one, reshaped, expanded, summ
   # AND THE NEGATED CONSTANT IS THE PORT's OWN `Mul(one, one)`.  AND THE
   # EVIDENCE IS `{==}` AND NOT A HELPER, AND THAT IS MEASURED: `A.neg(a)` IS
   # `S.SpMul{a, one()}`, SO AT `a = A.one()` THE FACT IS DEFINITIONAL.  AND
-  # THE HELPER IT REPLACED WAS A MASKER: MEASURED 2026-11-24, BREAKING `def
+  # THE HELPER IT REPLACED WAS A MASKER: BREAKING `def
   # neg` FAILED UNDER THE HELPER's NAME AND NOT UNDER A LAW's, AND A FAILURE
   # IN A HELPER IS NOT A LAW FAILING.
   c2 = Equal.cong(S.Sp, Maybe<&2, S.Shape>, S.Sp.shape, alu_neg_one(), S.SpMul{A.one(), A.one()}, {==})

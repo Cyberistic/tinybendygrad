@@ -173,7 +173,7 @@ def nn_item_numel(+t: T.Tensor) -> U32:
 # is an `O.Const` (`uop/ops.bend:799-803`).
 #
 # `match` may not scrutinise a computed value, and not a let-bound one
-# EITHER (bend 2.0.39 refuses both, RE-MEASURED 2026-10-30 AFTER THE 2.0.39
+# EITHER (bend 2.0.39 refuses both, AFTER THE 2.0.39
 # upgrade -- and the messages now carry a prefix, "a parameter or field
 # scrutinee (a match cannot scrutinize a computed value: give it its own
 # def)" AND "a parameter or field scrutinee (a match cannot scrutinize a

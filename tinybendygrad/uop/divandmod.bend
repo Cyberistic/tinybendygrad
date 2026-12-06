@@ -436,7 +436,7 @@ def dm_nd.arm(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
 def dm_rnm.terms(+ar: O.Arena, x: U32) -> List<&2, U32>:
   # AND THE ARENA IS **THE PEELED NODE's OWN** AND NOT THE CALLER's, BECAUSE
   # `pop_const_node` GROWS THE ARENA AND THE CALLER's `+ar` BINDING IS THEN
-  # STALE -- MEASURED 2026-11-24: THE TERMS CAME OUT IN THE WRONG ORDER
+  # STALE -- THE TERMS CAME OUT IN THE WRONG ORDER
   # (`x, z, y` INSTEAD OF `x, y, z`) BECAUSE THE SPLIT READ A STALE ARENA.
   +px = O.UOp.pop_const_node(ar, x, O.OpsADD{})
   O.UOp.split_uop(O.Arena.budget(ar), ar, px, O.OpsADD{})
@@ -904,7 +904,7 @@ def dm_fr.neg2(m: Maybe<&2, F.Bnd>) -> Bool:
 # `F.UOp.fold(ar)` GROWS THE ARENA AND ANSWERS IN THE GROWN ONE, AND A STALE
 # `ar` READS THE ARENA's **BOTTOM NOOP NODE** -- AND THE `vmin` OF A NOOP IS
 # **NOT NEGATIVE**, SO A STALE ARENA **SILENTLY PASSES THE GUARD**.  THIS IS
-# MEASURED: THE FIRST DRAFT READ `F.UOp.vmin(ar, F.UOp.fold(ar), u)` AND THE
+# THE FIRST DRAFT READ `F.UOp.vmin(ar, F.UOp.fold(ar), u)` AND THE
 # PORT ANSWERED A STACK OF `DIV(c2,c2)` NODES.
 def dm_fr.neg(+ar: O.Arena, u: U32) -> Bool:
   +fx = F.folded(ar)

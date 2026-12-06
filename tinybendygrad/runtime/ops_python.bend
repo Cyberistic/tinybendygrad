@@ -26,7 +26,7 @@
 # THE DISPATCH, in ops_python.py's order, each arm with its line, IS IN
 # `.agents/slop/tables/runtime-ops_python-30.md`.
 #
-# MEASURED FACTS. Eighteen kernels: elementwise add, sum, matmul, an int-to-float cast, a
+# Eighteen kernels: elementwise add, sum, matmul, an int-to-float cast, a
 # 64-wide grid, div, cmp, and, 2-d sum, rowsum, max, prod, slice, reshape, contiguous, permute,
 # log, sqrt.
 #
@@ -747,7 +747,7 @@ def Uop.add(+u: Uop, +s: U32) -> Uop:
 def Uop.run2(+u: Uop, +run: U32) -> Uop:
   Uop{Uop.op(u), Uop.dt(u), Uop.kind(u), Uop.a(u), Uop.b(u), Uop.slot(u), run, Uop.srcs(u), Uop.sslot(u)}
 
-# MEASURED: a STACK's run is its src count, a LOAD's and a STORE's are their lane
+# a STACK's run is its src count, a LOAD's and a STORE's are their lane
 # count (`k:vec:`), and every other op's is 1 -- which is the scalar case
 # ops_python has too, since a `-` arg is what a LOAD with `max_numel() == 1`
 # writes.
@@ -1091,7 +1091,7 @@ def Prog.zeros(+fs: List<&2, Buf>, acc: List<&2, U32>) -> List<&2, U32>:
 #
 # `Prog.bases` gives the scratch buffer the base that FOLLOWS the packet's
 #
-# MEASURED 2026-10-26, and this was the port's SECOND defect, hidden behind the first: with the
+# and this was the port's SECOND defect, hidden behind the first: with the
 # zeros PREPENDED and counted in ELEMENTS, every packet with a scratch `BUFFER` was shifted by `e`
 # BYTES -- the packet's own bytes sat at the wrong offset, so every load and every store read
 # and wrote the wrong place. The shift is visible in the tree's OWN census: `bool.maxpair.0.b1`
@@ -1848,7 +1848,7 @@ def Prog.seen(a: Array<Elem>, +u: Uop) -> Array<Elem> & Bool:
 # has not run yet": the next visit takes the `u not in values` arm, so the counter
 # is 0 again and the body reads 0.
 #
-# measured, and the symptom is the whole class of nested-LOOP defects: without
+# and the symptom is the whole class of nested-LOOP defects: without
 # the deletion the inner RANGE of a nested pair keeps its "visited" flag and its
 # last counter, so on the outer LOOP's second iteration `nxt = trip + 1`,
 # `nxt == trip` is FALSE, and the inner body never runs again -- the STORE never
@@ -2139,13 +2139,13 @@ def Prog.stack(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
 #
 # the FLOAT-to-integer arm was the FLOAT's own bit pattern. it read
 # `F32.bits(F32.trunc(f_of(e)))`, WHICH IS THE BIT PATTERN OF THE FLOAT 1.0 (0x3F800000) and not
-# the integer 1 (0x00000001) that `int(1.0)` is. measured 2026-10-26: `f32.bitcast.0`'s OUTPUT
+# the integer 1 (0x00000001) that `int(1.0)` is. `f32.bitcast.0`'s OUTPUT
 # BUFFER 0 WAS CPYTHON'S `01000000020000000300000004000000...` (the integers 1,2,3,4) and the
 # port's was `0000803f0000004000004040000080...` (the floats' own bit patterns). the same arm is
 # what `x.abs().cast(dtypes.int32)` goes through, so it also broke `f32.shl.0`, `f32.shr.0` AND
 # `f32.cmod.0` -- FOUR of the 29 pinned rows.
 # `int(x)` AS THE TWO's-COMPLEMENT BITS OF A 32-BIT INT. `F32.to_u32` truncates toward zero,
-# which is half of what is wanted, but it clamps a NEGATIVE TO ZERO: MEASURED 2026-10-26,
+# which is half of what is wanted, but it clamps a NEGATIVE TO ZERO:
 # `F32.to_u32(-1.0)` IS 0 AND NOT 4294967295. so the magnitude is taken and the sign is put back
 # by the subtraction, which is the two's complement of the magnitude.
 def f32_int_bits(+x: F32) -> U32:
@@ -2799,7 +2799,7 @@ def Prog.write.slash.hit(+h: Char, +at: U32, +best: U32) -> U32:
 # `Bool.pick` evaluates both arms, so a recursive call in each arm would branch
 # the walk twice over -- exponential in the path length. Hence the leaf def.
 #
-# MEASURED, and the reason the countdown `n` is gone: the old pair threaded a
+# and the reason the countdown `n` is gone: the old pair threaded a
 # countdown that `.at` passed on UNCHANGED, so every step took the `0n` arm,
 # `at` was pinned at 0, and `best` was always 0. `List.take` (not `drop`) is
 # what keeps the directory: `String.drop` removes the FIRST n characters.

@@ -141,7 +141,7 @@
 #
 #   fp = "file:///tinylib?entry&_modver=1.0&_dom=cdsp\0"
 #
-# MEASURED: 44 characters INCLUDING the NUL, and `open_lib` packs `[len(fp),
+# 44 characters INCLUDING the NUL, and `open_lib` packs `[len(fp),
 # 0xff]` as ins[0] -- so Python's length counts the NUL, and the trailing `0xff` in
 # ins[0] is fastrpc's length sentinel, NOT part of the name. Bend's `String` cannot
 # hold a NUL, so `OPEN_LIB_FP` is the name and `OPEN_LIB_NUL_LEN` the one byte it
@@ -877,7 +877,7 @@ def dev.init_dsp.fresh(+t: Tr) -> Tr: dev.init_dsp.fresh.go(t)
 
 def dev.init_dsp.after_stale(+t: Tr) -> Tr: dev.init_dsp.fresh(t)
 
-# MEASURED (dsp_oracle.py, `init_dsp`): `INVOKE(33554432)` comes BEFORE
+# (dsp_oracle.py, `init_dsp`): `INVOKE(33554432)` comes BEFORE
 # `CLOSE(98)`, not after. Bend evaluates an argument before the call, so
 # `Tr.emit(RPC_INVOKE, SC_STALE, stale(t))` would record the CLOSE FIRST; the
 # `.after_stale` hop is what puts them in Python's order. `dsp_init_ag_order` is

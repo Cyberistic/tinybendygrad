@@ -125,7 +125,7 @@
 # TIMING CALL -- the ones not dropped by `ok`, by a duplicate `lib`, or by the
 # 1000x filter.
 #
-# MEASURED, BEAM=1, DEBUG=2, DEV=PYTHON:
+# BEAM=1, DEBUG=2, DEV=PYTHON:
 #     (a+1) 4 elements   "from 1 -> 1 actions", "4 -> 4 actions", "2 -> 2 actions"
 #     (a*b).sum(1) 16x32 "18 -> 18 actions", "13 -> 13 actions", "2 -> 2 actions"
 #

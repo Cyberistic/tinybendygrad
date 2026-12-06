@@ -156,7 +156,7 @@ def Hex.in_AF(+c: Char) -> Bool: Bool.and(U32.is_ge(Hex.d(c), 65), U32.is_le(Hex
 # the three-way chain, and the uppercase arm is the one that gets lost. Each
 # level tests ONE range and its `else` is the NEXT level, so `'A'` reaches `d55`
 # and `'z'` -- which is a lowercase letter but NOT a hex digit -- reaches 15.
-# MEASURED, and the two failures were DIFFERENT: `Hex.val('A')` answered 15
+# and the two failures were DIFFERENT: `Hex.val('A')` answered 15
 # because the `is_low` else-arm was 15 rather than the uppercase level, and
 # `Hex.val('z')` answered 35 because a chain that went straight to `d87` without a
 # hex-digit test subtracted 87 from 122.
@@ -1132,7 +1132,7 @@ def Sec.align_of(+s: ElfSection, +force: U32) -> U32:
 # so its arms are gated through `jit_loader` -- the only thing that calls it --
 # on a REAL ELF64 object file, with the relocation TYPE the real code sees being
 # the one thing the fixture sets. `.agents/slop/elf_reloc_probe.py` does that and
-# measured all ten arms distinct; `elf_reloc_*` rows carry the words.
+# all ten arms distinct; `elf_reloc_*` rows carry the words.
 #
 # the two arms that write into `image` are the trampolines, and they are the ones
 # this port can gate DIRECTLY, because they are `struct.pack` of literal bytes:
@@ -1784,7 +1784,6 @@ def Sec.hd_text(+xs: List<&2, ElfSection>, +x: Bool) -> String:
 # one U32 column of the whole table, in order -- one walk per column.
 #
 # five columns five walks, not one walk with a column picker, and the reason is
-# measured three times over:
 #   * a `Shdr` read by five readers in ONE body  -> "consumed more than once"
 #   * a `U32` read by two `Bool.pick` TESTS      -> "consumed more than once"
 #   * a `Cols` record read by four readers       -> "consumed more than once"

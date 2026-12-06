@@ -1633,8 +1633,8 @@ def Tr.raise(+k: U32, a: U32, b: U32, c: U32, t: Tr) -> Tr:
       Tr.emit.go(U32.is_eq(U32.add(seen, 1), bad_at), refused, k, a, b, c,
                  calls, next, bad_at, seen)
 
-# THE ORDER, as ONE string of symbol names. A count is not a gate and a set is not
-# a gate: this is the call SEQUENCE, and every `usb_*_order_*` row is a
+# THE ORDER, as ONE string of symbol names.
+# this is the call SEQUENCE, and every `usb_*_order_*` row is a
 # whole-value string, so a swapped pair of steps moves them and changes nothing
 # else.
 def Tr.sym.go(n: Nat, cs: List<&2, Call>, acc: String, +sep: String) -> String:

@@ -129,7 +129,7 @@ import ./../uop/ops.bend as O
 #     diff /tmp/onnxgate/bd.txt /tmp/onnxgate/nat.txt # the two lanes
 #     .venv/bin/python .agents/slop/onnx-mutate.py     # the mutation table
 #
-# MEASURED 2026-10-02: 123 rows, all three lanes byte-identical.
+# 123 rows, all three lanes byte-identical.
 #
 # `--check-only` is PERMANENTLY RED for this file and that redness is NOT evidence
 # about the work: `dtype.bend` has fourteen `@extern` F32 seams and
@@ -1594,7 +1594,7 @@ def onx_p2t(+pads: List<&2, H.I64>) -> List<&2, H.I64>:
 # is read once, at the call site in `onx_pool_pads`, which is where Python reads
 # it too. `Ap.nm` exists for the gate row that prints the four spellings.
 #
-# MEASURED: `((3,3), SAME_UPPER) -> [1,1,2,2]` and `((3,3), SAME_LOWER) ->
+# `((3,3), SAME_UPPER) -> [1,1,2,2]` and `((3,3), SAME_LOWER) ->
 # [2,2,1,1]`. SAME_LOWER is the `[p - p//2]` arm, so `first` is the LARGER half.
 
 def onx_auto_pad.first.go(+pads: List<&2, H.I64>, +up: Bool, acc: List<&2, H.I64>) -> List<&2, H.I64>:

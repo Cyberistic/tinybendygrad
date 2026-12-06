@@ -102,7 +102,7 @@ def comma(ok: Bool, s: String) -> String:
     case True{}: String.concat([", ", s])
     case False{}: ""
 
-# MEASURED, and it is the reason the fields are read through ops.bend's
+# and it is the reason the fields are read through ops.bend's
 def pa_size(m: Maybe<&2, U32>) -> String:
   match m:
     case Some{v}: String.concat([", ", U32.show(v)])
@@ -199,7 +199,7 @@ def u32_list_repr.go(xs: List<&2, U32>) -> List<&2, String>:
 def u32_list_repr(xs: List<&2, U32>) -> String:
   String.concat(["[", String.join(u32_list_repr.go(xs), ", "), "]"])
 
-# MEASURED (`repr_1tuple` / `repr_0tuple` / `repr_2tuple` in
+# (`repr_1tuple` / `repr_0tuple` / `repr_2tuple` in
 # was WRONG before this unit and the gate said so the whole time: the baseline row
 def u32_tuple_repr(+xs: List<&2, U32>) -> String:
   String.concat(["(", String.join(u32_list_repr.go(xs), ", "),
@@ -1182,7 +1182,7 @@ def py_cell(nm: String, +ans: String) -> IO(Unit):
 def py_nocol(nm: String, +ans: String) -> IO(Unit):
   IO.print(String.concat([nm, " = [", ans, "]"]))
 
-# MEASURED: 6 of the 80 rows carrying a `py=` literal, and they were exactly
+# 6 of the 80 rows carrying a `py=` literal, and they were exactly
 # and WRONG AGAINST THAT CAPTURE.
 def py_row(nm: String, +f: O.Found) -> IO(Unit):
   +a = pyrender(O.Found.ar(f), F.UOp.fold(O.Found.ar(f)), O.Found.i(f))
@@ -1210,7 +1210,7 @@ def pyr_buffer.of(op: O.Op, a: O.Arg) -> Bool:
     case O.OpsBUFFER{}: pyr_buffer.pa(a)
     case _: False{}
 
-# MEASURED unchanged: `78d482262` deleted the rule that RENDERED a BUFFER but
+# unchanged: `78d482262` deleted the rule that RENDERED a BUFFER but
 def pyr_buffer(+ar: O.Arena, +u: U32) -> Bool:
   pyr_buffer.of(O.Arena.op(ar, u), O.Arena.arg(ar, u))
 
@@ -1581,7 +1581,7 @@ def pu_line.go(+f: H.Flags, +rt: F.RTable, +tb: F.Table, +ar: O.Arena, +uops: Li
 def print_uops(+ar: O.Arena, +uops: List<&2, U32>) -> List<&2, String>:
   pu_line.go(H.Flags.defaults(), F.Ranged.rt(F.ranged(ar)), F.UOp.fold(ar), ar, uops, uops, Nil{}, 0)
 
-# MEASURED, after two rounds of "the oracle is broken".
+# after two rounds of "the oracle is broken".
 def pu_pa(slot: U32) -> O.ParamArg:
   O.ParamArg{slot, S.int32(), None{}, None{}, Some{"b"}, S.AGlobal{},
     None{}, False{}, None{}, None{}, False{}, None{}}

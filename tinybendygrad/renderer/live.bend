@@ -337,7 +337,7 @@ def Wire.split(s: String) -> IO(List<&2, String>):
 #
 # WHY THE NUMBERS AT ALL: the port's `U32.read` is the PRELUDE's character-at-a-time fold, and at runtime a
 # string is a JS string, so the compiler emits `slice(0, char_len(s))` AND `slice(char_len(s))` PER CHARACTER.
-# MEASURED (`PARITY.md` §131): the wire's 2,814 numbers cost 21,294 `char_len` calls and ~42,000 string
+# (`PARITY.md` §131): the wire's 2,814 numbers cost 21,294 `char_len` calls and ~42,000 string
 type Wire.Both is Data:
   Wire.Both{ss: List<&2, List<&2, String>>, ns: List<&2, List<&2, U32>>}
 

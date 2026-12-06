@@ -8,7 +8,7 @@
 #
 # THAT COMMENT IS STALE AND THIS FILE IS THE MEASUREMENT THAT SAYS SO: `rr_run_rangeify`
 # below IS the driver, and `rr_kernel_graph` composes it with the engine's six table
-# stages. MEASURED 2026-11-19 (`.agents/slop/pipelinecensus/probe_kg.bend`): on the port's
+# stages. (`.agents/slop/pipelinecensus/probe_kg.bend`): on the port's
 # own `rz_built` sink the ENGINE's stage list yields `schedule()` = **0** kernels, and
 # `rr_kernel_graph` + `schedule()` yields **1** -- so the stage is IMPLEMENTED and
 # UNWIRED, not absent. `eng_stages()` calling it is the one-line link that is missing.
@@ -634,7 +634,7 @@ def rr_axis_same.go(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +cs: List<&2, U3
 
 # THE AXIS INDICES, AS A LIST: A `Nat` PARAMETER MAY ONLY SHRINK, SO AN INDEX THAT
 # ADVANCES CANNOT BE A `Nat` (`rr_disagree_axis.go`'s `i` WAS `0n` FOR EVERY AXIS --
-# MEASURED: THE REALIZE MAP's AXES READ `0,0` FOR EVERY NODE IT HELD).
+# THE REALIZE MAP's AXES READ `0,0` FOR EVERY NODE IT HELD).
 def rr_axis_ids.go(+ds: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ds:
     case Nil{}: acc
@@ -2062,7 +2062,7 @@ def rr_widen.node(+ar: O.Arena, +n: U32, +rs: List<&2, WRep>) -> O.Found:
   O.UOp.new(ar, O.Arena.op(ar, n), rw_srcs.go(O.Arena.srcs(ar, n), rs, Nil{}), O.Arena.arg(ar, n), O.Arena.tag(ar, n))
 
 # ONLY AN END THAT REFUSES IS WIDENED, AND `sk_open` IS THE REFUSAL. Widening every END was
-# MEASURED AND WRONG: the conv kernel's END already covered its store, the widening gave it two more
+# AND WRONG: the conv kernel's END already covered its store, the widening gave it two more
 # ranges anyway, and `C.render` on 70 kus (68 unwidened, +2) never finished -- 300 s and 4.4 GB
 # against 16 s and 4.1 GB for the same kernel unwidened. The gate is the one the splitter uses.
 def rr_widen.op3(p: (Bool & O.Found), +tb: F.Table) -> O.Found:
