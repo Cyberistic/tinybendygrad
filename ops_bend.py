@@ -346,6 +346,15 @@ class PortRenderer(ClangRenderer):
     return portc.render_live(uops)
 
 class BendDevice(Compiled):
+  # `renderers` IS A CLASS ATTRIBUTE AT THIS PIN, NOT A CONSTRUCTOR ARGUMENT. The re-vendor
+  # changed `Compiled.__init__` from `(device, allocator, renderers, runtime, arch=, props=)` to
+  # `(device, allocator, runtime, arch=, props=)` and moved the renderer list onto the class
+  # (`tinygrad/device.py:347` reads `Device.get_class(t.device).renderers`, so an INSTANCE
+  # attribute would not be seen). MEASURED 2026-12-06: the old call raised
+  # `TypeError: Compiled.__init__() got multiple values for argument 'arch'`, which `Device`
+  # reports as `RuntimeError: no target for BEND` -- so the whole device was unopenable and the
+  # MNIST harness died before its first launch. Same class as the `links=` drift in d748ed082.
+  renderers = [PortRenderer] if (BEND_C and BEND_PORT_C) else ([ClangRenderer] if BEND_C else [BendRenderer])
   def __init__(self, device:str):
     # `CPUProgram.__init__` reads `dev.remote` DIRECTLY (tinygrad/runtime/ops_cpu.py:26) and
     # `CPUDevice.__init__` is what sets it (ops_cpu.py:71), so a `Compiled` device that hands
@@ -354,12 +363,10 @@ class BendDevice(Compiled):
     self.remote = None
     if BEND_C:
       from tinygrad.runtime.ops_cpu import CPUProgram
-      from tinygrad.renderer.cstyle import ClangRenderer
-      renderers = [PortRenderer] if BEND_PORT_C else [ClangRenderer]
-      super().__init__(device, HostAllocator(self), renderers, CPUProgram,
+      super().__init__(device, HostAllocator(self), CPUProgram,
         arch={'amd64': 'x86_64', 'aarch64': 'arm64'}.get(m := platform.machine().lower(), m) + ",native")
       return
-    super().__init__(device, HostAllocator(self), [BendRenderer], BendProgram)
+    super().__init__(device, HostAllocator(self), BendProgram)
 
   @property
   def has_copy_queue(self) -> bool: return False
