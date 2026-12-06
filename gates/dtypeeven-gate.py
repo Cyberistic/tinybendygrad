@@ -638,7 +638,7 @@ def _check_vendored_is_upstream(w) -> bool:
           f"the vendored {rel} is read as the upstream it is.")
     return True
   if p.stdout.encode() != UP_SRC.read_bytes():
-    print(f"dtypeeven-gate: REFUSED -- the vendored {rel} is not upstream's bytes at "
+    print(f"dtypeeven-gate: the vendored {rel} is not upstream's bytes at "
           f"`upstream:{rel}`, so the names this gate reads are not upstream's names.")
     return False
   return True
@@ -649,7 +649,17 @@ def main() -> int:
   if world is None:
     print(f"dtypeeven-gate: {VERDICT[code]} -- {why}", file=sys.stderr)
     return code
-  checks = (_check_vendored_is_upstream, _check_divergence, _check_canonical,
+  # THE PRECONDITION IS A REFUSAL AND NOT A CHECK, WHICH IS WHAT ITS OWN DOCSTRING SAYS: "It
+  # REFUSES and does not FAIL: a drifted vendor is an untrustworthy ORACLE, not a defect in the
+  # port." `main()` collected it into `bad` anyway, so a run whose oracle drifted printed BOTH
+  # `dtypeeven-gate: REFUSED -- ...` and `dtypeeven-gate: FAIL -- ['_check_vendored_is_upstream']`
+  # and exited 1. MEASURED 2026-12-05: two verdict words in one run, and the exit charged the
+  # PORT for a precondition. `gates/README.md:107` names the shape TOKEN-MISMATCH.
+  if not _check_vendored_is_upstream(world):
+    print("dtypeeven-gate: REFUSED -- the oracle this gate reads is not upstream's bytes",
+          file=sys.stderr)
+    return REFUSED
+  checks = (_check_divergence, _check_canonical,
             _check_no_legacy, _check_no_helper, _check_spellings, _check_classes,
             _check_policy, _check_grouping_contents, _check_omitted_groupings)
   bad = []

@@ -87,7 +87,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from gatekit import PASS, FAIL, REFUSED, VERDICT  # noqa: E402
+from gatekit import PASS, FAIL, REFUSED, VERDICT, dead_on_raise  # noqa: E402
 
 from tinygrad.dtype import (dtypes, from_storage_scalar, least_upper_dtype,  # noqa: E402
                              storage_fmt_for_dtype, to_storage_scalar, truncate)
@@ -195,8 +195,16 @@ def splice(rts, drop):
   `ADD(a, CAST(b))` to a one-armed `ADD/1`, so every row's cone fell to 4-13 tokens against the
   port's 13-2 431 and the gate read a hash-consing artefact as a defect. `_broadcasted` REPLACES
   the operand (`return promote(x), promote(y)`), so the consumer keeps its arity and reads one
-  node further down. `UOp` interns on `(op, src, arg, tag)`, so the rebuild IS the port's
-  identity rule and not an approximation of it.
+  node further down. `UOp` interns on `(op, src, arg)`, so the rebuild IS CPython's identity rule
+  and not an approximation of it.
+
+  **`tag` IS GONE FROM CPython's `UOp` AND THIS IS NOT THE PORT BEING STALE.** MEASURED
+  2026-12-05: `dataclasses.fields(UOp)` is `['op', 'src', 'arg']`, while the port's
+  `tinybendygrad/uop/ops.bend:706` `Node` is `{op, src, arg, tag, d, ov}` -- the PORT carries a
+  field upstream deleted. So the rebuild reads three fields because CPython HAS three; the
+  port's own `tag` is a separate question and nothing here decides it. The old code raised
+  `AttributeError: 'UOp' object has no attribute 'tag'` and exited 1, which a reader of `$?`
+  could not tell from a disagreement.
   """
   memo = {}
 
@@ -204,7 +212,7 @@ def splice(rts, drop):
     if id(v) in memo:
       return memo[id(v)]
     srcs = tuple(go(s.src[0]) if id(s) in drop else go(s) for s in v.src)
-    nv = UOp(v.op, srcs, v.arg, v.tag) if srcs != v.src else v
+    nv = UOp(v.op, srcs, v.arg) if srcs != v.src else v
     memo[id(v)] = nv
     return nv
 
@@ -256,7 +264,7 @@ def commit(rts):
       if id(v) in memo:
         return memo[id(v)]
       srcs = tuple(go(s) for s in v.src)
-      u = UOp(v.op, srcs, v.arg, v.tag) if srcs != v.src else v
+      u = UOp(v.op, srcs, v.arg) if srcs != v.src else v
       if any(s.dtype in dtypes.weaks for s in u.src):
         # THE DTYPE IS `least_upper_dtype` OF THE OTHER SRCS, AND NOT `u.dtype`. MEASURED, and
         # the measurement is the whole difference between an oracle and a saboteur: committing at
@@ -433,7 +441,12 @@ class Program:
       self.mms.append(mm)
       self.views.append(memoryview(mm).cast(storage_fmt_for_dtype(r.dtype)))
     uops = _topo(tuple(tails))
-    self.prog = PythonProgram(None, _Elf(uops))
+    # `links` IS CPython's OWN DEFAULT AND THIS IS THE SAME DRIFT `ops_bend` HAS. MEASURED
+    # 2026-12-05: `tinygrad/device.py:366` `Program.__init__(self, dev, obj, links)` and
+    # `:408` `def runtime(self, obj, links={})`, so `{}` is what the device itself passes when
+    # nothing is linked. Before this the call raised `TypeError: __init__() missing 1 required
+    # positional argument: 'links'` and the gate exited 1.
+    self.prog = PythonProgram(None, _Elf(uops), {})
 
   def words(self, vals):
     """`(word, ...)` -- each root's OWN value at its OWN dtype -- and `lo | hi<<32` packed."""
@@ -923,7 +936,7 @@ def refresh() -> int:
   return 0
 
 
-if __name__ == "__main__":
+def main():
   if "--refresh" in sys.argv:
     sys.exit(refresh())
   res, why = measure()
@@ -953,3 +966,7 @@ if __name__ == "__main__":
           f"(all commutative: {all(c for _, c in b['src0'])}), "
           f"PythonProgram refuses {len(b['port_bad'])} of its nodes")
   sys.exit(code)
+
+
+if __name__ == "__main__":
+  sys.exit(dead_on_raise(main, "decomp_value-gate"))

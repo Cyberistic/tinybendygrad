@@ -149,6 +149,19 @@ def bend_files() -> dict[str, str]:
     return out
 
 
+def _in_tree(cand: Path) -> bool:
+    """Is this candidate a path IN the tree being censused?
+
+    A candidate OUTSIDE it is not a root of this census, and admitting one crashes the gate on
+    every checkout but the one that wrote it. MEASURED 2026-12-05: `gates/specreach-map.rows` -- a
+    TRACKED gate input, beside its gate -- carries an absolute path from the machine that wrote
+    it, `os.path.join(dp, m)` returns an absolute `m` unchanged, and `cand.relative_to(ROOT)`
+    raised `ValueError` in a jj workspace. So the census died with a traceback and exit 1, which a
+    reader of `$?` cannot tell from a disagreement.
+    """
+    return cand.is_file() and cand.is_relative_to(ROOT)
+
+
 def driver_roots(files: dict[str, str]) -> tuple[set[str], set[str]]:
     """TWO discovered root sets, returned SEPARATELY so the caller can print both.
 
@@ -166,7 +179,7 @@ def driver_roots(files: dict[str, str]) -> tuple[set[str], set[str]]:
             text = (Path(dp) / n).read_text(encoding="utf-8", errors="replace")
             for m in re.findall(r"\bbend\s*=\s*r?[\"']([^\"']+\.bend)[\"']", text):
                 for cand in (ROOT / "gates" / m, ROOT / m):
-                    if cand.is_file():
+                    if _in_tree(cand):
                         declared.add(str(cand.relative_to(ROOT)))
                         break
     invoked: set[str] = set()
@@ -189,7 +202,12 @@ def driver_roots(files: dict[str, str]) -> tuple[set[str], set[str]]:
                 # file that names it is not.
                 for cand in (Path(os.path.normpath(os.path.join(ROOT, m.lstrip("/")))),
                              Path(os.path.normpath(os.path.join(dp, m)))):
-                    if cand.is_file():
+                    # RESOLVED FROM THE REPO ROOT FIRST, THEN FROM THE FILE'S OWN DIRECTORY,
+                    # because a shell oracle writes `./bin/bend tinybendygrad/mixin/op.bend` and
+                    # runs it from `gates/oracles/`, so the specifier is ROOT-relative while the
+                    # file that names it is not. `_in_tree` then refuses a path that resolves
+                    # OUTSIDE the tree -- see its docstring for the measured case.
+                    if _in_tree(cand):
                         invoked.add(str(cand.relative_to(ROOT)))
                         break
     return declared, invoked
@@ -374,9 +392,11 @@ def main(argv: list[str]) -> int:
         rows, table, verdicts = census()
     except (RuntimeError, OSError) as e:
         print(f"SKIP  {e}", file=sys.stderr)
+        print("vendordep-census-gate: SKIP", file=sys.stderr)
         return SKIP
     if not rows:
         print("DEAD  emitted no rows", file=sys.stderr)
+        print("vendordep-census-gate: DEAD", file=sys.stderr)
         return DEAD
     rows_only = "--rows" in argv
     if not rows_only:
@@ -403,7 +423,15 @@ def main(argv: list[str]) -> int:
     unknown = [v for v in verdicts if v not in judged]
     if unknown:
         print(f"DEAD  verdict(s) outside the vocabulary: {sorted(set(unknown))}", file=sys.stderr)
+        print("vendordep-census-gate: DEAD", file=sys.stderr)
         return DEAD
+    # THE VERDICT WORD, AND IT WAS MISSING. MEASURED 2026-12-05: the only match for
+    # `\b(PASS|FAIL|SKIP|DEAD|REFUSED)\b` over this gate's whole output was its own
+    # `# exit vocabulary:` header on stderr, so a reader of the stream could not tell a census
+    # that ran from one that did not. One word, on stdout, matching the exit.
+    print(f"vendordep-census-gate: {VERDICT[PASS]} -- {len(verdicts)} changed path(s), "
+          f"{rows['vendordep.DEPENDS']} DEPENDS, {rows['vendordep.unreached']} unreached, "
+          f"{rows['vendordep.NO-FILE']} NO-FILE, {rows['vendordep.STUB_zero_defs']} STUB")
     return PASS
 
 

@@ -63,10 +63,19 @@ DTNAME = {"float32": "f32", "float16": "f16", "float64": "f64", "int32": "i32",
           "weakint": "weakint", "weakfloat": "weakfloat"}
 # THE OPS THE ACTIVATIONS AND `relu` USE.  A NODE WHOSE OP IS NOT HERE IS A ROW
 # THAT FAILED LOUDLY, NOT A ROW THAT WAS SKIPPED.
-UNARY = {"SQRT": Ops.SQRT, "LOG2": Ops.LOG2, "EXP2": Ops.EXP2, "RECIPROCAL": Ops.RECIPROCAL,
+# THE KEY IS THE OP's OWN NAME, because `build_port` reads the op out of a lane row and both
+# lanes spell it with `Ops.name.of` (`ew_activation.bend:95` / CPython's `Ops.RECIP.name`).
+# MEASURED 2026-12-05: upstream renamed `Ops.RECIPROCAL` to `Ops.RECIP` and the port already
+# carries it (`tinybendygrad/uop/ops.bend:133` `case OpsRECIP{}: "RECIP"`), so the OLD spelling
+# raised `AttributeError` AT MODULE SCOPE -- this file could not even be imported, and the gate
+# that drives it had no lane at all.
+UNARY = {"SQRT": Ops.SQRT, "LOG2": Ops.LOG2, "EXP2": Ops.EXP2, "RECIP": Ops.RECIP,
          "SIN": Ops.SIN, "NEG": Ops.NEG, "TRUNC": Ops.TRUNC}
+# `DIV`, NOT `CDIV`, and `RECIP` above: upstream renamed both and the port already follows
+# (`tinybendygrad/uop/ops.bend:153,133`). The KEY is the op's own name because `build_port`
+# reads it out of a lane row, so key and member move together.
 BINARY = {"ADD": Ops.ADD, "MUL": Ops.MUL, "SUB": Ops.SUB, "MAX": Ops.MAX,
-          "CMPLT": Ops.CMPLT, "CMPNE": Ops.CMPNE, "POW": Ops.POW, "CDIV": Ops.CDIV}
+          "CMPLT": Ops.CMPLT, "CMPNE": Ops.CMPNE, "POW": Ops.POW, "DIV": Ops.DIV}
 
 SUMMARY = re.compile(r"^SUMMARY (.*)$", re.M)
 

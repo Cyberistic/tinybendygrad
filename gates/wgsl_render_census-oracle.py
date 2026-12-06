@@ -280,8 +280,16 @@ PS_AXIS = [("uchar 16", "uint8", "AGlobal", 16), ("uchar 17", "uint8", "AGlobal"
 # `r_cfo1(O.OpsSQRT{}, ...)` -- 22 arms in cstyle.py's order plus three probes.
 # `axes_hold()` asserts that exactly one of the 25 is NOT in
 # `WGSLRenderer.code_for_op`, and that it is `Ops.FDIV`.
-CFO_ARMS = ["SQRT", "RECIPROCAL", "NEG", "EXP2", "LOG2", "SIN", "TRUNC", "AND",
-            "XOR", "OR", "ADD", "SUB", "MUL", "CMOD", "CDIV", "FDIV", "CMPNE",
+# `RECIP`, NOT `RECIPROCAL`, AND `TRUNCMOD`/`TRUNCDIV`, NOT `CMOD`/`CDIV`. MEASURED 2026-12-05,
+# and the second half is the GATE's OWN MEASUREMENT rather than a reading of the rename: with
+# `RECIPROCAL` this file's `OPS[nm]` and `axes_hold()`'s `getattr(Ops, n)` both raised, and
+# `fixtures_hold` printed the disagreement outright --
+#   port   [..., ('TRUNCMOD',), ('TRUNCDIV',), ...]
+#   oracle [..., ('CMOD',), ('CDIV',), ...]
+# so the port's own `r_cfo1` rows name the TRUNC pair. Under these names `axes_hold`'s two
+# assertions both hold: `missing == CFO_PROBES | {"FDIV"}` and `len(code_for_op) == 21`.
+CFO_ARMS = ["SQRT", "RECIP", "NEG", "EXP2", "LOG2", "SIN", "TRUNC", "AND",
+            "XOR", "OR", "ADD", "SUB", "MUL", "TRUNCMOD", "TRUNCDIV", "FDIV", "CMPNE",
             "SHR", "SHL", "CMPLT", "CMPEQ", "WHERE", "LOAD", "MAX", "POW"]
 # The last three are probed ONLY for the KeyError totalization -- `LOAD` is
 # chosen because it has no arm and is an op a reader would expect to be absent,

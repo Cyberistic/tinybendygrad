@@ -151,13 +151,13 @@ def census() -> list[dict]:
         tables = rel.endswith("uop/ops.bend")
         for i, ln in enumerate(lines):
             klass = classify(ln, tables)
-            if klass is None:
-                continue
-            for m in SITE.finditer(code_part(ln)) or []:
-                pass
-            if klass == "PROSE" and not SITE.search(ln):
-                continue
-            for m in SITE.finditer(code_part(ln)):
+            # A PROSE SITE IS IN THE COMMENT, SO IT IS FOUND IN `ln` AND NOT IN `code_part(ln)`.
+            # The old loop iterated `code_part(ln)` for EVERY class, which made the PROSE class
+            # UNREACHABLE -- and the one `OpsFLIP` mention this port still carries
+            # (`tinybendygrad/mixin/movement.bend:1397`) is a comment, so the census reported
+            # `SITES = 0` over a population of one. The dead `for ...: pass` loop above it and the
+            # `if klass == "PROSE" and not SITE.search(ln)` guard were both residue of that.
+            for m in SITE.finditer(ln if klass == "PROSE" else code_part(ln)):
                 rows.append(dict(klass=klass, op=m.group(1), file=rel, line=i + 1,
                                  defname=enclosing(lines, i)))
     return rows
@@ -261,6 +261,14 @@ def main() -> int:
         out.write_text("".join(f"{r['klass']}\t{r['op']}\t{r['file']}:{r['line']}\t{r['defname']}\n"
                                for r in rows))
         print(f"\nwrote {out}")
+    # THE VERDICT, AND A ZERO-ROW CENSUS IS `DEAD`. This file used to `return 0` with no verdict
+    # word at all (`grep -cE '\b(PASS|FAIL|SKIP|DEAD|REFUSED)\b'` over its output answered 0), so a
+    # census that classified nothing and a census that classified everything were the same exit.
+    # `AGENTS.md`: "0 disagreements over 0 comparisons is indistinguishable from agreement."
+    if not rows:
+        print("opsref-census: DEAD -- 0 sites, so the census classified nothing")
+        return 5
+    print(f"opsref-census: PASS -- {len(rows)} site(s) classified")
     return 0
 
 

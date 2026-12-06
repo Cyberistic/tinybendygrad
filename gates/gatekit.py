@@ -35,6 +35,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import traceback
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -164,6 +165,35 @@ def charge(code):
     and this function is not given the evidence to overturn it.
     """
     return code if code in VERDICT and not isinstance(code, bool) else REFUSED
+
+
+def dead_on_raise(fn, name):
+    """`fn()`'s verdict, AND A RAISE IS `DEAD` (5) RATHER THAN CPython's 1.
+
+    WHY THIS IS HERE AND NOT IN EACH GATE. `verdict_of`'s own docstring already says it: "A gate
+    that raises, prints a traceback and exits 1 is `DEAD` -- it demonstrably ran and demonstrably
+    failed, and `.agents/slop/hooks/run.py:112` maps it there deliberately and by name." A RUNNER
+    that watches the process can make that call. **A READER OF `$?` CANNOT**, because 1 is `FAIL`
+    -- "it ran and got the wrong answer" -- and an uncaught `AttributeError` is not an answer.
+
+    MEASURED 2026-12-05, two gates in this directory, both stale against an upstream rename rather
+    than against the port: `wgsl_render_census-gate.py` died in `axes_hold()` on
+    `getattr(Ops, "RECIPROCAL")` and `decomp_value-gate.py` died in `go()` on `UOp.tag`, and both
+    exited 1. So "this gate disagrees with the port" and "this gate names an op upstream deleted"
+    were the same number, and a sweep tally read them as two failures of the port.
+
+    `SystemExit` PASSES THROUGH: a gate's own `sys.exit(REFUSED)` is a verdict it chose, and
+    swallowing it here would make every refusal a `DEAD`. `KeyboardInterrupt` passes through too,
+    because an operator's interrupt is not a measurement.
+    """
+    try:
+        return fn()
+    except SystemExit:
+        raise
+    except Exception:
+        traceback.print_exc()
+        print(f"{name}: DEAD -- it raised, and a traceback is not a disagreement", file=sys.stderr)
+        return DEAD
 
 # `bend` prints `bend <ver> is available: run bend update` on STDERR on EVERY invocation --
 # MEASURED on a fully green `--check-only`, 42 bytes of it -- so "stderr is non-empty" is not

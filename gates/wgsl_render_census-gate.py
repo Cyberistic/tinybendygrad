@@ -285,7 +285,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gatekit import (BEND, PY, WARM, TMP, NOTICE, REFUSED, PASS, FAIL, DEAD,  # noqa: F401
-                     VERDICT, oracle_drift)
+                     VERDICT, oracle_drift, dead_on_raise)
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -1759,4 +1759,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(dead_on_raise(main, "wgsl_render_census-gate"))

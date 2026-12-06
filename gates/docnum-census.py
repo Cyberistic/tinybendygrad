@@ -466,7 +466,13 @@ def emit_rejects(res, out):
 
 def emit_prove(res, out):
     """THE IDENTITY: rows + every token rejection == tokens read. It must be able to FAIL,
-    and it fails two DIFFERENTLY, because they are different defects."""
+    and it fails two DIFFERENTLY, because they are different defects.
+
+    THE VERDICT WORD IS PRINTED HERE, ONCE, AND IT MATCHES THE RETURN. This function is the only
+    thing in the file that can return non-zero, so it is the only place a verdict can be spoken;
+    printing `LEAK:` and returning 1 without the word would leave a reader of the stream unable to
+    tell the two apart.
+    """
     rejected = sum(res["rejects"][r] for r, _p, _w in REJECT_RULES)
     total = len(res["rows"]) + rejected
     out.write("TOKENS %d\n" % res["tokens"])
@@ -477,11 +483,14 @@ def emit_prove(res, out):
     out.write("IDENTITY rows+rejected=%d tokens=%d\n" % (total, res["tokens"]))
     if res["tokens"] == 0:
         out.write("DEAD: zero tokens -- a zero denominator is not agreement\n")
+        out.write("docnum-census: DEAD\n")
         return 5
     if total != res["tokens"]:
         out.write("LEAK: %d token(s) reached no disposition\n" % (res["tokens"] - total))
+        out.write("docnum-census: FAIL\n")
         return 1
     out.write("IDENTITY OK\n")
+    out.write("docnum-census: PASS\n")
     return 0
 
 
@@ -572,17 +581,20 @@ def main(argv=None):
     if a.plant:
         return plant(sys.stdout)
     res = census(a.root)
-    if a.plan:
+    if a.plan or not (a.rows or a.rejects):
         emit_plan(res, sys.stdout)
     if a.rows:
         emit_rows(res, sys.stdout)
     if a.rejects:
         emit_rejects(res, sys.stdout)
-    if a.prove:
-        return emit_prove(res, sys.stdout)
-    if not any((a.plan, a.rows, a.rejects)):
-        emit_plan(res, sys.stdout)
-    return 0
+    # THE PROOF IS NOT OPTIONAL, AND THE DEFAULT PATH USED TO SKIP IT. `--prove` was the only way
+    # to reach `emit_prove`, so the BARE invocation printed a plan and returned 0 -- a green that
+    # checked nothing, because the LEAK/IDENTITY assertion this file exists for sat behind a flag
+    # nobody has to pass. MEASURED 2026-12-05: `docnum-census.py` alone exits 0; the same run with
+    # `--prove` reports `IDENTITY rows+rejected=159637 tokens=159637`. The verdict goes to STDERR
+    # so `--rows` stays the byte-reproducible table its own docstring promises and
+    # `gates/prose-census.py:341` regexes `WALK`/`NUMBER TOKENS` out of `--plan`'s stdout.
+    return emit_prove(res, sys.stderr)
 
 
 if __name__ == "__main__":

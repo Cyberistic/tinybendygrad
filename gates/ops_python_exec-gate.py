@@ -63,7 +63,6 @@ from gatekit import BEND, PY, PASS, FAIL, REFUSED                             # 
 
 def refuse(why):
     """exit 3 = REFUSED, and NOT a verdict -- `gates/gatekit.py`'s own vocabulary.
-
     **THIS FUNCTION IS THE POINT OF THE CHANGE THAT INTRODUCED IT.** The first three sites used
     `sys.exit(f"...")`, and `sys.exit` with a STRING prints it and exits **1**. So an ABSENT input
     and an OVER-BUDGET refusal both announced themselves in the message -- one of them literally
@@ -103,6 +102,20 @@ def refuse(why):
     """
     print(f"REFUSED, NOT A VERDICT: {why}", file=sys.stderr)
     sys.exit(REFUSED)
+
+
+def fail(why):
+    """exit 1 = FAIL, AND THE WORD IS PRINTED. `refuse`'s twin, and it was missing.
+
+    MEASURED 2026-12-05: every one of this gate's five failure paths was a bare `sys.exit(FAIL)`,
+    so a red run printed its `report()` detail and NO verdict word at all -- `grep -cE
+    '\\b(PASS|FAIL|SKIP|DEAD|REFUSED)\\b'` over the whole stream answered 0, against a `PASS` path
+    that prints `ops_python_exec: PASS -- ...`. A reader of the stream could not tell a run that
+    disagreed from a run that was cut off. `gates/README.md:107` names this shape TOKEN-MISMATCH.
+    """
+    print(f"ops_python_exec: FAIL -- {why}", file=sys.stderr)
+    sys.exit(FAIL)
+
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -309,10 +322,10 @@ def main():
     # They run before the port lane because the port lane is the expensive one
     # (MEASURED: 153 fixtures at ~2 s each), and a red fixture file should cost
     # seconds, not a quarter of an hour.
-    if not fixtures_hold(fx): sys.exit(FAIL)
+    if not fixtures_hold(fx): fail("fixtures_hold")
     py = lane_py()
-    if not population_hold(fx, py): sys.exit(FAIL)
-    if not coverage_hold(fx): sys.exit(FAIL)
+    if not population_hold(fx, py): fail("population_hold")
+    if not coverage_hold(fx): fail("coverage_hold")
 
     sys.path.insert(0, str(ROOT))
     import ops_bend
@@ -368,7 +381,7 @@ def main():
         for l in diff[:12]:
             print(f"  {l}\n    py {dpy.get(l)}\n    bd {dbd.get(l)}", file=sys.stderr)
         print(f"  {len(diff)} unpinned divergences of {len(unpinned)} rows", file=sys.stderr)
-        sys.exit(FAIL)
+        fail(f"{len(diff)} unpinned divergences of {len(unpinned)} rows")
 
     # EVERY PINNED ROW MUST STILL DIVERGE. THIS IS THE CHECK THE FILE's OWN DESIGN
     # ALLOWS AND DID NOT HAVE. THE FILE IS A SET OF NAMES, AND THE FILE's OWN HEADER SAYS
@@ -389,7 +402,7 @@ def main():
                   f"this pin declared is GONE, and the row is EXEMPTED from the comparison it "
                   f"should now be in. Run `--refresh`.", file=sys.stderr)
         print(f"  {len(stale)} pins are stale", file=sys.stderr)
-        sys.exit(FAIL)
+        fail(f"{len(stale)} pins are stale")
 
     print(f"ops_python_exec: PASS -- {len(fx)} fixtures, {len(dpy)} rows x 2 lanes, "
           f"{len(unpinned)} unpinned identical, {len(pinned)} pinned, "

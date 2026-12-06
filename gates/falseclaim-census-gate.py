@@ -100,7 +100,7 @@ PY = ROOT / ".venv/bin/python"
 ROWS = HERE / "falseclaim.rows"
 
 sys.path.insert(0, str(HERE))
-from gatekit import DEAD, FAIL, PASS, REFUSED, SKIP, UNASKABLE  # noqa: E402
+from gatekit import DEAD, FAIL, PASS, REFUSED, SKIP, UNASKABLE, VERDICT, dead_on_raise  # noqa: E402
 
 #: Claims that name both a value and a call. `neg` is a COLUMN rather than a separate form so a
 #: negated claim and its positive are the same row and cannot drift apart in the census.
@@ -464,19 +464,40 @@ def report(rows, summary):
           f"{PER_CALL_SECS}s per call.")
     if summary["capped"]:
         print("  THE CAP IS A LOWER BOUND ON WHAT WAS MEASURED AND IT IS A CAP ON WHAT WAS ASKED.")
+    # THE COVERAGE, PRINTED, because `verdict_of` grades on it and a reader who cannot see the
+    # ratio cannot check the verdict. `graded` is what the census actually decided.
+    graded = t.get("AGREE", 0) + t.get("FALSE", 0)
+    print(f"GRADED {graded} of {summary['claims']} claims "
+          f"({100 * graded / summary['claims']:.1f}%) -- a green needs AGREE to be the largest "
+          f"class, so a census that graded {graded} cannot earn one")
 
 
 def verdict_of(rows, summary):
-    """PASS 0 / FAIL 1 / REFUSED 3 / SKIP 4 / DEAD 5, from `gates/gatekit.py`'s own table."""
+    """PASS 0 / FAIL 1 / REFUSED 3 / SKIP 4 / DEAD 5, from `gates/gatekit.py`'s own table.
+
+    **THE AGGREGATE, NOT THE EXISTENCE OF ONE GREEN ROW.** `gatekit.py:102-106` says `UNASKABLE`
+    "must never be the aggregate unless it is the ONLY thing on the table", and the rule this
+    function used to carry was the opposite of that sentence: `PASS` when there was no `FALSE`
+    and AT LEAST ONE `AGREE`. MEASURED 2026-12-05 on this tree, with the command in the header:
+
+        CLAIMS 241 over 519 instrument file(s): AGREE 1, FALSE 0, UNASKABLE 240     rc=0
+
+    One gradeable claim in 241 made the gate green, and the 240 it could not ask are 99.6% of the
+    table. So `PASS` now requires `AGREE` to be the LARGEST class -- the plurality, which is what
+    "the aggregate" means -- and a census whose largest class is the one that did not measure has
+    not earned one. `FALSE` still wins outright, because it is the finding and a single one is
+    worth a red regardless of how much else went unasked.
+    """
     if not summary["files"]:
         return REFUSED
     if not PY.is_file():
         return REFUSED
     if not rows:
         return SKIP
-    if not any(r["verdict"] in ("AGREE", "FALSE") for r in rows):
-        return SKIP
-    return FAIL if any(r["verdict"] == "FALSE" for r in rows) else PASS
+    t = summary["tally"]
+    if t.get("FALSE"):
+        return FAIL
+    return PASS if t.get("AGREE", 0) > t.get(UNASKABLE, 0) else SKIP
 
 
 # ============================================ 7. THE PLANT, AND THE MUTATIONS THAT MUST GO RED
@@ -640,9 +661,14 @@ def main() -> int:
         print("DEAD: the census emitted no row")
         return DEAD
     v = verdict_of(rows, summary)
-    print(f"falseclaim-census: {v}")
-    return PASS if a.plan else v
+    print(f"falseclaim-census: {VERDICT[v]}")
+    # `--plan` IS A REPORT, AND A REPORT IS NOT A VERDICT. It used to return `PASS` whatever `v`
+    # was, so `--plan` printed `falseclaim-census: 0` over a census whose own decision was SKIP --
+    # `gates/runner.py`'s `--measure-only` shape, which "exits SKIP (4) whatever the gates said"
+    # for exactly this reason: "A mode that runs under a broken precondition and exits 0 is the
+    # exact defect `gatekit` gained exit 5 to stop."
+    return SKIP if a.plan else v
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(dead_on_raise(main, "falseclaim-census"))

@@ -74,7 +74,16 @@ def _render(self, uops):
     return _orn(self, uops)
 OB.BendRenderer.render = _render
 _oi = OB.BendProgram.__init__
-def _init(self, dev, obj):
+def _init(self, dev, obj, links=None):
+    # `links` IS UPSTREAM's OWN PARAMETER AND THIS PATCH PREDATES IT. MEASURED 2026-12-05:
+    # `tinygrad/device.py:409` calls `unwrap(self.runtime_t)(self, obj, links=links)` and
+    # `:366` declares `Program.__init__(self, dev, obj, links)`, so a two-argument patch raised
+    # `TypeError: _init() got an unexpected keyword argument 'links'` on EVERY case -- reproduced
+    # with no `bend` and no memory:
+    #     .venv/bin/python -c "import ops_bend as OB; _oi=OB.BendProgram.__init__; \
+    #       OB.BendProgram.__init__=lambda s,d,o: _oi(s,d,o); OB.BendProgram(None,None,links={})"
+    # The base class's own body is `pass`, and the BEND device links nothing, so accepting it
+    # and ignoring it is what `Program.__init__` itself does.
     _oi(self, dev, obj)
     CAP[-1] = (self, obj)
 OB.BendProgram.__init__ = _init
@@ -179,16 +188,30 @@ def main():
       (OUT / f'packet-{name}.rows').write_text(CAP[-1][1].lib.decode())
   print(f'# {LANE}: {ok} match, {bad} mismatch-or-refused')
   if LANE == "compiled":
+    # A CHILD LANE PRINTS NO VERDICT WORD. It is a lane, not a gate run, and its verdict is
+    # folded into the parent's exit -- so a word here would be a SECOND verdict word in the
+    # parent's stream. `E2E_CHILD` is how the parent says which process is the child.
+    if not os.environ.get("E2E_CHILD"):
+      print(f'ops_bend_exec-e2e: {"PASS" if bad == 0 else "FAIL"} -- compiled lane only, '
+            f'{ok} match, {bad} mismatch-or-refused')
     return 0 if bad == 0 else 1
   # THE other lane, IN its own process, because `BEND_C` is read at import time. Its rows are printed
   # by the child and its verdict is folded into THIS gate's exit status: a lane that fails must fail
   # the gate, or the gate is only measuring half of what it claims.
   child = subprocess.run([sys.executable, __file__], capture_output=True, text=True,
-                         env={**os.environ, "E2E_LANE": "compiled"})
+                         env={**os.environ, "E2E_LANE": "compiled", "E2E_CHILD": "1"})
   print(child.stdout.rstrip())
   if child.stderr.strip():
     print(child.stderr.rstrip()[-800:])
-  return 0 if (bad == 0 and child.returncode == 0) else 1
+  # THE VERDICT IS THE LAST LINE, AND IT MATCHES THE EXIT. MEASURED 2026-12-05: the last line of a
+  # red run was the CHILD's `# compiled: 7 match, 0 mismatch-or-refused` -- a `#` comment that reads
+  # green under an exit of 1, because the interpreter lane's 0-of-7 was printed above it. A reader
+  # who reads the last line reads the wrong answer. `gates/README.md:107` names the shape
+  # TOKEN-MISMATCH: "a gate that SAYS one of `gatekit`'s five and EXITS another".
+  good = bad == 0 and child.returncode == 0
+  print(f'ops_bend_exec-e2e: {"PASS" if good else "FAIL"} -- interpreter {ok} match, '
+        f'{bad} mismatch-or-refused; compiled lane rc={child.returncode}')
+  return 0 if good else 1
 
 
 if __name__ == '__main__':
