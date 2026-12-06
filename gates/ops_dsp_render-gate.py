@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
-"""ops_dsp_render-gate.py -- `tinybendygrad/runtime/ops_dsp.bend` against CPython.
+"""ops_dsp_render-gate.py -- `gates/ops_dsp-gate.bend` against CPython.
 
     .venv/bin/python gates/ops_dsp_render-gate.py
     .venv/bin/python gates/ops_dsp_render-gate.py --port <path>   # for the plant
+    .venv/bin/python gates/ops_dsp_render-gate.py --plant         # prove it can go RED
 
 497 ROWS, THREE LANES, **NO DECLARED DIVERGENCES**: 497 COMPARED.
+
+THIS GATE POINTED AT A FILE THAT NO LONGER PRINTS ROWS. The rows moved from
+`tinybendygrad/runtime/ops_dsp.bend` to `gates/ops_dsp-gate.bend`, and this gate's
+PORT stayed on the port file, whose lane is now two lines (`ALL PROOFS CHECK`).
+MEASURED 2026-12-07: the port file prints 0 rows; the driver prints 497; the
+repaired oracle, run at the pin, prints the same 497 VALUES. THE ROWS DID NOT
+CHANGE, THE PATH DID -- so the repair is the path, and the plant (`--plant`, one
+token in `vt_nbytes`) is what proves the lane is live.
 
 WHY THIS GATE EXISTS AT ALL.  `ops_dsp.bend` carried 497 `py=` cells -- 273 of them
 STRING literals and 224 of them numbers and booleans, which the census counts as
@@ -126,16 +135,21 @@ SECOND COPY OF THE ANSWER the pin exists to avoid, and it would have to be
 re-derived by hand every time upstream moved.
 """
 import argparse
+import hashlib
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from renderkit import PASS, render_gate  # noqa: E402
+from renderkit import FAIL, PASS, REFUSED, VERDICT, render_gate  # noqa: E402
 
-PORT = "tinybendygrad/runtime/ops_dsp.bend"
+PORT = "gates/ops_dsp-gate.bend"
 ORACLE = "gates/ops_dsp_render-oracle.py"
 ROWS = 497
+# THE DRIVER EMITS SOME ROWS FROM HELPERS, so its OUTPUT order is not its SOURCE
+# order (MEASURED: the source scan starts at `dsp_e_h0`, the runtime lane at
+# `dsp_sc_0000`). The row SET and every value are the claim; the order is not.
+ORDER = "by_name"
 
 # NO DECLARED DIVERGENCES.  The thirty this gate used to declare are ADJUDICATED:
 # every one of them has a verdict (the port's or the oracle's, and four were both)
@@ -145,13 +159,21 @@ ROWS = 497
 # header for the verdicts and the upstream line behind each one.
 DIVERGES = {}
 
+PLANT_PORT = "tinybendygrad/runtime/ops_dsp.bend"
+PLANT = ("U32.mul(U32.add(nbufs, nvals), 8)", "U32.mul(U32.add(nbufs, nvals), 9)",
+         "dsp_vt_b_1_1")
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--port", default=str(HERE.parent / PORT))
     ap.add_argument("--oracle", default=str(HERE.parent / ORACLE))
+    ap.add_argument("--plant", action="store_true",
+                    help="apply the vt_nbytes one-token defect, require RED, restore")
     args = ap.parse_args()
-    code = render_gate("ops_dsp_render", args.port, args.oracle, ROWS, DIVERGES)
+    if args.plant:
+        return plant()
+    code = render_gate("ops_dsp_render", args.port, args.oracle, ROWS, DIVERGES, ORDER)
     if code == PASS:
         # THE COUNTS ARE DERIVED, not written down: a gate that compares 467
         # instead of 497 is a gate that MEASURED LESS, and that has to be
@@ -162,6 +184,35 @@ def main():
               f"ADJUDICATED (23 the oracle's, 11 the port's, four both), and a "
               f"declaration that goes stale is REFUSED, not trusted")
     return code
+
+
+def plant():
+    """ONE TOKEN IN THE PORT, and the gate must go RED. Restore in `finally`, prove the hash.
+
+    `dsp_vt_b_1_1` is the row that prints `vt_nbytes`, so the defect is visible in a
+    value the oracle also answers -- not in a baseline this file could re-take.
+    """
+    old, new, row = PLANT
+    port = HERE.parent / PLANT_PORT
+    text = port.read_text()
+    if text.count(old) != 1:
+        print(f"ops_dsp_render-gate: REFUSED -- the plant site occurs {text.count(old)} times")
+        return REFUSED
+    before = hashlib.sha256(port.read_bytes()).hexdigest()
+    try:
+        port.write_text(text.replace(old, new))
+        code = render_gate("ops_dsp_render", str(HERE.parent / PORT),
+                           str(HERE.parent / ORACLE), ROWS, DIVERGES, ORDER)
+        print(f"ops_dsp_render-gate: plant {old!r} -> {new!r} moves {row}; "
+              f"verdict {VERDICT[code]} ({code})")
+        return PASS if code == FAIL else FAIL
+    finally:
+        port.write_text(text)
+        after = hashlib.sha256(port.read_bytes()).hexdigest()
+        print(f"ops_dsp_render-gate: restored {PLANT_PORT} sha256 {after[:12]} "
+              f"{'== before' if before == after else '!= BEFORE -- TREE DIRTY'}")
+        if before != after:
+            raise SystemExit(REFUSED)
 
 
 if __name__ == "__main__":

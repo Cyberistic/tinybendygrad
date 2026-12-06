@@ -10,6 +10,18 @@ file READS IT and builds the same graphs in CPython -- so the port (whose driver
 reads the same file) and the oracle cannot be measuring two different graphs.  A
 hand-written pair of fixtures has that defect by construction.
 
+THE PORT'S SIDE OF THIS PAIR WAS CHOPPED, AND BOTH LANES WERE DEAD. MEASURED
+2026-12-07: `gates/symrules-driver.bend` (2,413 lines: 139 code, 1,898 comment,
+376 blank) did not compile -- `bin/bend ... --check-only` answered `SOME PROOFS FAIL` at
+`gates/sym_graph_census.bend:280`, `a declared constructor (unknown:
+../tinybendygrad/uop/symbolic.St)` -- because the whole API that file is written
+against (`Sy.St`, `Sy.Frm`, `Sy.Tok`, `Sy.THead`, `Sy.fz_close`, `Sy.fz_leaf`,
+`Sy.fz_render`) is in NO `.bend` file in the tree. And this oracle raised
+`AssertionError: bitcast itemsize mismatch` on its own case file at HEAD. A driver
+that cannot compile cannot see a defect and cannot be planted, so it was removed
+rather than given a gate; the cases file and this oracle remain, and the next unit
+that decides to re-base them on the port's current `sym_f` has the pair here.
+
 THE RENDERING IS THE PORT'S RENDERING, so the two diff as STRINGS: the op name is
 lowercase, a node whose ARG is a dtype prints `(cast:i32 ...)`, a CONST prints
 `c<N>`/`n<N>`/`bt`/`bf`/`bad`, and a PARAM prints its name.  That is

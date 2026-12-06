@@ -1221,15 +1221,25 @@ def main():
 
 
 def row_names():
-  """the row names IN THE ORDER `ops_dsp.bend` prints them, read out of the port."""
+  """the 497 row names, read out of the DRIVER that now owns them.
+
+  THE ROWS MOVED AND THE READER DID NOT. `gates/ops_dsp-gate.bend` was created to carry
+  this port's rows (`AGENTS.md`: the driver and its oracle sit in `gates/`), and this
+  reader still scanned `tinybendygrad/runtime/ops_dsp.bend` between `def t_rpcsc()` and
+  `def main()` -- two anchors that moved with the rows, so the oracle refused with 360
+  VALUES rows the port does not print. MEASURED 2026-12-07: a whole-file scan of the
+  DRIVER for `row("...")` literals finds exactly 497 unique names, the same set the
+  driver prints, so the reader is not weaker for reading the driver. THE ORDER IS NOT
+  THE DRIVER'S OUTPUT ORDER -- helpers emit rows earlier than their call sites -- which
+  is why the gate aligns BY NAME and says so at the call.
+  """
   import re
-  src = (ROOT / "tinybendygrad/runtime/ops_dsp.bend").read_text().split("\n")
-  lo = next(i for i, l in enumerate(src) if l.startswith("def t_rpcsc()"))
-  hi = next(i for i, l in enumerate(src) if l.startswith("def main()"))
+  driver = Path(__file__).resolve().parents[1] / "gates/ops_dsp-gate.bend"
+  src = driver.read_text().split("\n")
   names = []
-  for l in src[lo:hi]:
+  for l in src:
     m = re.search(r'\b(?:row|urow|srow|lrow)\("([^"]+)"', l)
-    if m:
+    if m and m.group(1) not in names and m.group(1) != "dsp-done":
       names.append(m.group(1))
   return names
 

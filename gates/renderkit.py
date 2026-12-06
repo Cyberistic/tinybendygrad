@@ -151,7 +151,7 @@ def _warm(bendfile):
     return bool(first) and first[0].strip() == WARM
 
 
-def render_gate(name, port, oracle, rows, diverges=None):
+def render_gate(name, port, oracle, rows, diverges=None, order="positional"):
     """The whole gate.  `port` and `oracle` are paths; `rows` is the row count BOTH
     lanes must print; `diverges` maps a row name to (the ORACLE's row, the PORT's row)
     for the rows where the two sides are KNOWN to differ, each pinned on BOTH sides.
@@ -168,6 +168,11 @@ def render_gate(name, port, oracle, rows, diverges=None):
     **A DECLARED DIVERGENCE THAT CANNOT GO STALE IS A LABEL.**  The staleness
     check comes BEFORE the pin check, so a port that moved TOWARD CPython's
     value is refused as stale rather than reported as a pin that moved.
+
+    `order="positional"` requires the two lanes to print the same names in the same
+    order.  `order="by_name"` aligns on the name, for a DRIVER whose rows are emitted
+    by helpers: the row SET is the claim, the row order is not.  A by-name diff cannot
+    see a row that MOVED, and that price is stated at the call.
     """
     diverges = dict(diverges or {})
     port, oracle = Path(port), Path(oracle)
@@ -230,9 +235,18 @@ def render_gate(name, port, oracle, rows, diverges=None):
             return DEAD if not rs else FAIL
     names = [n for n, _ in lanes["py"]]
     for tag in ("bd", "bn"):
-        if [n for n, _ in lanes[tag]] != names:
+        if order == "by_name":
+            if {n for n, _ in lanes[tag]} != set(names):
+                say(name, f"the {tag} lane's ROW NAMES differ from the oracle's")
+                return FAIL
+        elif [n for n, _ in lanes[tag]] != names:
             say(name, f"the {tag} lane's ROW NAMES differ from the oracle's")
             return FAIL
+    if order == "by_name":
+        # THE PRICE, STATED AT THE CALL: a row that MOVED is invisible here. The SET
+        # and every value are checked; the order is not a claim of this gate.
+        for tag in ("py", "bd", "bn"):
+            lanes[tag].sort(key=lambda p: p[0])
     # THE PINNED DIVERGENCES, on BOTH sides, before the diff.
     for row, (want_oracle, want_port) in diverges.items():
         # THE STALENESS CHECK, and it is FIRST: a declaration says the two sides
