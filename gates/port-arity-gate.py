@@ -50,13 +50,16 @@ moved under a name both trees still spell.
 AND IT DOES NOT SEE THE OTHER HALF OF THE DEFECT THAT PROMPTED IT. `gates/realize_graph_census.bend`
 also spelled `KernelInfo` at arity 4 in its own fixture, against a port that had 6: a DRIVER whose
 record shape went stale is a different population from a PORT RECORD that went stale, and this gate
-only walks `tinybendygrad/`. MEASURED at this commit, with a resolver prototype that scopes
+only walks `tinybendygrad/`. MEASURED 2026-12-07, with a resolver prototype that scopes
 `Alias.Name{` through each file's own direct `import ... as` lines: `gates/ops-gate.bend` carries
-260 `P.Node` / `P.Arena` sites at arity 4/2 against 6/3 (and does not typecheck), `gates/fold_graph_census.bend`
-carries 2 `O.ParamArg` sites at 13 against 12, and `gates/rangify-gate.bend` one `RG.Eng` at 2
-against 3. NONE IS IN THIS GATE'S POPULATION, because a driver stale in arity is not a divergence
+123 `P.Node{` sites, ALL at the port's six fields, and 0 `P.Arena{` sites, and its own
+`--check-only` reads ALL PROOFS CHECK (bounded, 220 MB) -- an EARLIER reading here said "260
+`P.Node`/`P.Arena` sites at arity 4/2 (and does not typecheck)", and it was stale in both halves.
+`gates/fold_graph_census.bend` carries 2 `O.ParamArg` sites at 13 against 12 (its `--check-only`
+still fails, at :142) and `gates/rangify-gate.bend` one `RG.Eng` at 2 against 3 (still fails, at
+:31). NONE IS IN THIS GATE'S POPULATION, because a driver stale in arity is not a divergence
 from upstream -- it is a gate that cannot compile, and shipping it here would mean a baseline that
-blesses 260 broken sites. `.agents/TODO.md`'s `gate-honesty` (10) carries it.
+blesses broken sites. `.agents/TODO.md`'s `gate-honesty` (10) carries it.
 """
 import ast
 import importlib.util

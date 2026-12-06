@@ -1,0 +1,254 @@
+addr_interns	True
+afloat_distinct_intern	False
+afloat_nan_distinct_intern	False
+afloat_same_intern	True
+afloat_zeros_intern	True
+after_puts_self_first	True
+blob_content	97,97,97,97
+blob_count_len_diff_content	2
+blob_count_same	1
+blob_diff_len	True
+blob_interns	True
+blob_len_diff_content	True
+blob_shape	(4,)
+blob_sweep	True
+blob_sweep_count	6
+bsl_backedge	3 Ops.CONST Ops.RANGE Ops.CONST
+bsl_call	1 Ops.CONST
+bsl_chain	5 Ops.CONST Ops.RANGE Ops.CONST Ops.ADD Ops.CONST
+bsl_nest	3 Ops.CONST Ops.CALL Ops.CONST
+bsop_backedge_backedge	True
+bsop_backedge_range	True
+bsop_call_call	True
+bsop_chain_add	True
+bsop_chain_mul	False
+bsop_nest_pair	True
+bsws_backedge	4 Ops.BACKEDGE Ops.CONST Ops.RANGE Ops.CONST
+bsws_call	2 Ops.CALL Ops.CONST
+bsws_chain	6 Ops.ADD Ops.CONST Ops.RANGE Ops.CONST Ops.ADD Ops.CONST
+bsws_nest	4 Ops.ADD Ops.CONST Ops.CALL Ops.CONST
+cfun_arg	sel_registerName|True
+cfun_fmt_splits	True
+cfun_interns	True
+cfun_name_splits	True
+cfun_of	sel_registerName|False
+const_bool_vs_int_splits	True
+ctr_bump	True
+ctr_find	True
+ctr_inter	True
+de_const_none	True
+de_const_out	True
+de_mul	True
+de_same	True
+dtype_key	True
+end_puts_self_first	True
+eq_addr	True
+eq_dt	True
+eq_dt_disjoint	True
+eqax_collide_all	0
+eqax_diag_all	10
+fs_alu	global_size=(1, 1, 1) local_size=(1, 1, 1) params=(2) globals=() outs=() ins=() target=('', '', '', '', '')
+fs_cast_index	global_size=(1, 1, 1) local_size=(1, 1, 1) params=(0) globals=(0) outs=(0) ins=() target=('', '', '', '', '')
+fs_dup	global_size=(1, 1, 1) local_size=(1, 1, 1) params=(0) globals=(0) outs=(0) ins=(0) target=('', '', '', '', '')
+fs_dupslot	global_size=(1, 1, 1) local_size=(1, 1, 1) params=(0, 0) globals=(0) outs=(0) ins=(0) target=('', '', '', '', '')
+fs_empty	global_size=(1, 1, 1) local_size=(1, 1, 1) params=() globals=() outs=() ins=() target=('', '', '', '', '')
+fs_global	global_size=(1, 1, 1) local_size=(1, 1, 1) params=(0) globals=(0) outs=(0) ins=(0) target=('', '', '', '', '')
+fs_load	global_size=(1, 1, 1) local_size=(1, 1, 1) params=(1) globals=(1) outs=() ins=(1) target=('', '', '', '', '')
+fs_noparam	global_size=(1, 1, 1) local_size=(1, 1, 1) params=() globals=() outs=() ins=() target=('', '', '', '', '')
+fs_order	global_size=(1, 1, 1) local_size=(1, 1, 1) params=(1, 2, 3) globals=() outs=() ins=() target=('', '', '', '', '')
+fs_shrink	global_size=(1, 1, 1) local_size=(1, 1, 1) params=(0) globals=(0) outs=(0) ins=() target=('', '', '', '', '')
+fs_special	global_size=(16, 1, 1) local_size=(4, 1, 1) params=() globals=() outs=() ins=() target=('', '', '', '', '')
+fs_special_sym	REFUSED
+fs_store	global_size=(1, 1, 1) local_size=(1, 1, 1) params=(0) globals=(0) outs=(0) ins=() target=('', '', '', '', '')
+fs_store_load	global_size=(1, 1, 1) local_size=(1, 1, 1) params=(2, 3) globals=(2, 3) outs=(2) ins=(3) target=('', '', '', '', '')
+gcd_const	True
+gcd_shared	True
+hashcons	True
+key_eq	True
+mstack_puts_self_first	True
+ops_name	True
+pynest_bool_vs_int_interns	True
+pynest_cfloat_vs_int_interns	False
+pynest_int_distinct_interns	False
+pynest_none_vs_zero_interns	False
+pynest_signed_zero_interns	False
+rra_arena	1
+rra_mixed	some:Ops.CONST
+rra_none_empty	none
+rra_none_two	none
+rra_none_zero	none
+rra_param	some:Ops.AFTER
+rra_samebase	some:Ops.CONST
+rra_unshard	some:Ops.CONST
+rra_val	some:Ops.CONST
+s5_allreduce	Ops.ALLREDUCE/Ops.ALLOC
+s5_barrier	Ops.BARRIER/Ops.BUFFER
+s5_base_a	Ops.ALLOC
+s5_base_af	Ops.AFTER
+s5_base_b	Ops.BUFFER
+s5_base_bc	Ops.BITCAST
+s5_base_c	Ops.CONST
+s5_base_detach	Ops.BUFFER
+s5_base_p	Ops.PARAM
+s5_base_r1	Ops.BUFFER
+s5_base_r2	Ops.BUFFER
+s5_base_us	Ops.UNSHARD
+s5_buf_uop_af	Ops.BUFFER
+s5_buf_uop_b	Ops.BUFFER
+s5_buf_uop_bc	Ops.BUFFER
+s5_buf_uop_c	Ops.CONST
+s5_buf_uop_detach	Ops.BUFFER
+s5_buf_uop_p	Ops.PARAM
+s5_buf_uop_r1	Ops.BUFFER
+s5_buf_uop_r2	Ops.BUFFER
+s5_bufferize	Ops.STAGE/Ops.BUFFER
+s5_bufferize_arg	Ops.STAGE/Ops.BUFFER Ops.CONST
+s5_copy_multi	Ops.COPY/Ops.BUFFER Ops.RANGE
+s5_copy_sel	Ops.COPY/Ops.MSELECT Ops.RANGE
+s5_copy_single	Ops.COPY/Ops.BUFFER
+s5_devrange_one	Ops.RANGE:0:1
+s5_devrange_single	-
+s5_devrange_two	Ops.RANGE:0:2
+s5_ga_add	Ops.ADD/Ops.BUFFER Ops.BUFFER
+s5_ga_after	Ops.GETADDR/Ops.AFTER
+s5_ga_alloc	Ops.GETADDR/Ops.ALLOC
+s5_ga_binary	Ops.GETADDR/Ops.BINARY
+s5_ga_bitcast	Ops.GETADDR/Ops.BITCAST
+s5_ga_buffer	Ops.GETADDR/Ops.BUFFER
+s5_ga_const	Ops.CONST
+s5_ga_linear	Ops.GETADDR/Ops.LINEAR
+s5_ga_mselect	Ops.GETADDR/Ops.MSELECT
+s5_ga_mstack	Ops.GETADDR/Ops.MSTACK
+s5_ga_param	Ops.GETADDR/Ops.PARAM
+s5_ga_reshape	Ops.RESHAPE/Ops.BUFFER Ops.STACK
+s5_ga_shrink	Ops.GETADDR/Ops.SHRINK
+s5_gate_kernel	False
+s5_gate_linear	False
+s5_gate_plain	True
+s5_hbi_a	True
+s5_hbi_af	False
+s5_hbi_after_a	True
+s5_hbi_after_af	True
+s5_hbi_after_b	True
+s5_hbi_after_bc	False
+s5_hbi_after_c	False
+s5_hbi_after_detach	False
+s5_hbi_after_p	True
+s5_hbi_after_r1	True
+s5_hbi_after_r2	True
+s5_hbi_after_us	True
+s5_hbi_b	True
+s5_hbi_bc	False
+s5_hbi_c	False
+s5_hbi_detach	False
+s5_hbi_p	True
+s5_hbi_r1	True
+s5_hbi_r2	True
+s5_hbi_us	True
+s5_idx	Ops.CONST,Ops.BUFFER,Ops.PARAM,Ops.ALLOC,Ops.RESHAPE,Ops.RESHAPE,Ops.UNSHARD,Ops.BITCAST,Ops.AFTER
+s5_mselect	Ops.MSELECT/Ops.BUFFER
+s5_sharding_none	
+s5_sharding_us	0:Ops.RANGE
+s5_sint_const	Ops.CONST
+s5_split_add	Ops.CONST Ops.CONST
+s5_split_const	Ops.CONST
+s5_split_diamond	Ops.CONST Ops.ADD
+s5_split_left	Ops.MUL
+s5_split_mismatch	Ops.ADD
+s5_split_nest	Ops.CONST Ops.CONST Ops.MUL
+s5_storage_base_a	Ops.ALLOC
+s5_storage_base_af	Ops.BUFFER
+s5_storage_base_b	Ops.BUFFER
+s5_storage_base_bc	Ops.BUFFER
+s5_storage_base_c	Ops.CONST
+s5_storage_base_detach	Ops.BUFFER
+s5_storage_base_p	Ops.PARAM
+s5_storage_base_r1	Ops.BUFFER
+s5_storage_base_r2	Ops.BUFFER
+s5_storage_base_us	Ops.BUFFER
+s5_unsharded_base_a	Ops.ALLOC
+s5_unsharded_base_af	Ops.AFTER
+s5_unsharded_base_b	Ops.BUFFER
+s5_unsharded_base_bc	Ops.BITCAST
+s5_unsharded_base_c	Ops.CONST
+s5_unsharded_base_detach	Ops.BUFFER
+s5_unsharded_base_p	Ops.PARAM
+s5_unsharded_base_r1	Ops.BUFFER
+s5_unsharded_base_r2	Ops.BUFFER
+s5_unsharded_base_us	Ops.BUFFER
+s5_wo_after_af	Ops.BUFFER
+s5_wo_after_b	Ops.BUFFER
+s5_wo_after_c	Ops.CONST
+s5_wo_after_detach	Ops.DETACH
+s5_wo_after_r1	Ops.RESHAPE
+s5_wo_after_us	Ops.UNSHARD
+set_end_none	Ops.AFTER(Ops.BUFFER Ops.STORE)
+set_end_one	Ops.AFTER(Ops.BUFFER Ops.END)
+set_end_two	Ops.AFTER(Ops.BUFFER Ops.END)
+set_end_two_src	Ops.AFTER(Ops.BUFFER Ops.END)
+sg_body_add	none:RuntimeError
+sg_body_call	some:Ops.SINK
+sg_cconst_f32	Ops.CAST/Ops.CONST dt:f32 t=none
+sg_cconst_i32	Ops.CAST/Ops.CONST dt:i32 t=none
+sg_huo_alloc	True
+sg_huo_bind	False
+sg_huo_buffer	False
+sg_huo_noncall	False
+sg_huo_op	False
+sg_huo_src0	False
+sg_huo_unshard	True
+sg_idx	Ops.CONST,Ops.CONST,Ops.CONST,Ops.CONST,Ops.BUFFER,Ops.ADD,Ops.ALLOC,Ops.ALLOC,Ops.UNSHARD,Ops.STACK,Ops.SINK,Ops.SINK,Ops.CALL,Ops.CALL,Ops.CALL,Ops.CALL,Ops.CALL,Ops.CALL,Ops.CALL,Ops.CALL,Ops.CALL,Ops.CALL,Ops.ADD,Ops.ADD,Ops.AFTER,Ops.ADD,
+sg_index_hit0	True
+sg_index_hit1	True
+sg_index_hitmiss	False
+sg_index_nc	Ops.INDEX/Ops.STACK Ops.BUFFER none t=none
+sg_index_one	Ops.INDEX/Ops.BUFFER Ops.CONST none t=none
+sg_index_plain	Ops.INDEX/Ops.BUFFER none t=none
+sg_index_st2	Ops.INDEX/Ops.STACK Ops.CONST Ops.CONST none t=none
+sg_index_two	Ops.INDEX/Ops.BUFFER Ops.CONST Ops.CONST none t=none
+sg_inline_add	some:False
+sg_inline_aft	some:False
+sg_inline_body	some:False
+sg_inline_call	some:True
+sg_inline_cfun	none:AttributeError
+sg_inline_kernel	some:False
+sg_inline_pre	some:False
+sg_invalid	Ops.CONST/ cinvalid t=none
+sg_isinv_c0	False
+sg_isinv_ci	True
+sg_native_none	Ops.NATIVE/ native:x/False t=none
+sg_native_src	Ops.NATIVE/Ops.ADD native:x/False t=none
+sg_reduce_none	Ops.REDUCE/Ops.BUFFER none t=none
+sg_reduce_some	Ops.REDUCE/Ops.BUFFER reduce:Ops.ADD/0 t=none
+sg_reduce_two	Ops.REDUCE/Ops.BUFFER Ops.CONST reduce:Ops.MAX/0 t=none
+sg_store_gate	Ops.STORE/Ops.BUFFER Ops.CONST Ops.CONST none t=none
+sg_store_nogate	Ops.STORE/Ops.BUFFER Ops.CONST none t=none
+sg_ufix_lit	Ops.CONST/ cint t=none
+sg_ufix_miss	True
+sg_ufix_uop	Ops.CONST
+sg_wmma	Ops.WMMA/Ops.BUFFER Ops.CONST Ops.ADD wmma:32/i32 t=none
+tag_bool_vs_int_interns	True
+tag_none_vs_zero_interns	False
+tag_true_vs_false_splits	True
+toposort	True
+uc_flat_nest	False
+uc_flat_same	True
+uc_int_tup1	False
+uc_nest_deep	False
+uc_nest_same	True
+ucdepth_flat_nest	0,1
+var_interns	True
+vr_expr_buffer	some:buf
+vr_expr_nonparam	none
+vr_expr_param	some:i
+vr_expr_unnamed	none
+vrn_default	slot=-1 name=i addr=ALU lo=0:0 hi=0:10 nsrc=0
+vrn_int32	slot=-1 name=k addr=ALU lo=0:1 hi=0:2 nsrc=0
+vrn_multi	slot=-1 name=j addr=ALU lo=4294967295:4294967291 hi=0:5 nsrc=0
+vrn_neg	slot=-1 name=m addr=ALU lo=4294967295:4294967196 hi=4294967295:4294967295 nsrc=0
+vv_miss_second	none
+vv_none	()
+vv_one	(0:7)
+vv_two	(0:7,0:9)
+vv_zero	(0:0)
+weakfloat_interns	True
