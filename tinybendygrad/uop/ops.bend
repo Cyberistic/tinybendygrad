@@ -611,7 +611,7 @@ type KernelInfo is Data:
 def KernelInfo.of() -> KernelInfo:
   KernelInfo{"test", Nil{}, None{}, None{}, 0, False{}, True{}}
 
-# `Target` -- tinygrad/helpers.py:198. `device, renderer, arch, interface, indices`,
+# `Target` -- tinygrad/helpers.py:203. `device, renderer, arch, interface, indices, props`,
 # DIFFERENT identities are two types: a `H.Target.parse`d target could not go
 # be typed at all. MEASURED, before this change: the round trip gate answered
 # ProgramInfo -- ops.py:1343. SEVEN fields, and the SEVENTH is `target: Target`.
@@ -1471,10 +1471,10 @@ def eq_kernelinfo(x: KernelInfo, y: KernelInfo) -> Bool:
 
 def eq_target(x: H.Target, y: H.Target) -> Bool:
   match x y:
-    case H.Target{device, renderer, arch, iface, indices} H.Target{d2, r2, a2, i2, n2}:
+    case H.Target{device, renderer, arch, iface, indices, props} H.Target{d2, r2, a2, i2, n2, p2}:
       Bool.and(String.eq(device, d2), Bool.and(String.eq(renderer, r2),
         Bool.and(String.eq(arch, a2), Bool.and(String.eq(iface, i2),
-          String.eq(indices, n2)))))
+          Bool.and(String.eq(indices, n2), String.eq(props, p2))))))
 
 def eq_programinfo(x: ProgramInfo, y: ProgramInfo) -> Bool:
   match x y:

@@ -121,9 +121,13 @@ def Tokenizer.decode(+vocab: List<&2, Tok>, +ids: List<&2, U32>) -> Maybe<&1, St
   Maybe.map(&1, List<&2, U32>, String, b => G.utf8.of(b), Tokenizer.decode.start(vocab, ids))
 
 #: cli.py:82 -- `token_id in (self.eos_id, self.eot_id, self.eom_id)`. Upstream carries three `int|None`;
-#: the SET of present ids is the same thing, and a `List<&2, U32>` avoids putting a `Maybe` over a `Type`
-#: in a record field -- which Bend REFUSES: MEASURED, `Maybe<&1, U32>` as a record field answers
-#: "expected : Data, observed : Type", exactly as `Maybe<&1, F32>` did in `SSMConfig` (PARITY 7).
+#: the SET of present ids is the same thing, and a `List<&2, U32>` says it with one list instead of an
+#: absence per id.
+#: THE ABSENCE IS STILL AVAILABLE IF A RECORD NEEDS IT, and the era is the fact: a record field must be
+#: `Data`, so `Maybe<&1, U32>` is REFUSED -- "expected : Data, observed : Type" -- and `Maybe<&2, F32>`
+#: and `Maybe<&2, String>` are legal in a record field. MEASURED 2026-12-07 with `bin/bend --check-only`.
+#: (PARITY 7 recorded the `&1` refusal while `SSMConfig` spelled its own field `Maybe<&1, F32>`; that
+#: field is `Maybe<&2, F32>` in `model.bend` now.)
 def Tokenizer.is_end(+ends: List<&2, U32>, +tid: U32) -> Bool:
   match ends:
     case Nil{}: False{}
@@ -151,7 +155,8 @@ type Msg is Data:
 
 #: one `ok` bit, not two `Maybe`s, and that is a language constraint rather than a simplification.
 #: MEASURED: a record field typed `Maybe<&1, String>` is REFUSED -- "expected : Data, observed : Type" --
-#: the same message `Maybe<&1, F32>` gave in `SSMConfig` (PARITY 7). Either failure makes the whole render
+#: the same message `Maybe<&1, F32>` gave in `SSMConfig` before its field became `Maybe<&2, F32>`
+#: (PARITY 7). Either failure makes the whole render
 #: fail, so one bit carries it and the two strings are "" when `ok` is False.
 type RMsg is Data:
   RMsg{ok: Bool, role: String, content: String}

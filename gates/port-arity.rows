@@ -1,9 +1,23 @@
 # port-arity-gate.py's declared divergences: record<TAB>port fields<TAB>upstream fields<TAB>reason
 #
 # A ROW IS A CLAIM THAT MOVES. The gate fails on a mismatch with no row (a NEW divergence) and on
-# a row whose two numbers no longer describe the tree (STALE). Every record here was MEASURED
-# against the vendored `tinygrad/` on 2026-12-06, and each carries the reason it is not a defect
-# of the same class as `KernelInfo`'s missing `kernel` -- that one had a field upstream had and the
-# port had simply not followed, and it is now FIXED, so a row for it here would read STALE.
-IndexerConfig	5	7	model.bend has not ported rope_dim / rope_interleave; the record has no constructor call anywhere in the port, so nothing can read the absent fields
-SSMConfig	8	9	gate_lower_bound: float|None is not storable as Maybe<&1, F32> (model.bend's MEASURED language fact), so it travels as has_bound + bound (one field becomes two) and full_rank_gate / silu_gate are not ported
+# a row whose two numbers no longer describe the tree (STALE). A row is therefore written in the
+# SAME COMMIT as the divergence it declares, and deleted in the same commit as the fix.
+#
+# NO ROW IS DECLARED AT THIS PIN, AND THAT IS A MEASUREMENT, NOT AN OMISSION. Two rows were here:
+#
+#   IndexerConfig 5 7  -- was STALE the moment the re-vendor (`9237b060d692`) landed: upstream's
+#                         `IndexerConfig` went 7 -> 10 fields (`msa`, `qsa`, `candidates`) and this
+#                         file still said 7, so the row described a tree that no longer existed
+#                         while the gate reported the real 5v10 as a NEW divergence. The PORT was
+#                         the side that had not moved (5 fields, the same 5), so the ROW was the
+#                         wrong side: it was measured against the tree that `9237b060d692` moved
+#                         366 upstream commits on.
+#   SSMConfig     8 9  -- closed: `gate_lower_bound` is `Maybe<&2, F32>` and `full_rank` is a
+#                         `+Sigma<Bool, _ => Bool>`, both MEASURED legal as record fields with
+#                         `bin/bend --check-only` 2026-12-07, so the `has_bound` + `bound` pair the
+#                         row justified is gone and the record is upstream's nine.
+#
+# `KernelInfo`'s row is the one that taught the lesson and it was deleted with its fix: the port
+# was a field behind (`kernel: bool = True`, ops.py:1304) and nothing in the tree compared a Bend
+# record's shape to the Python record of the same name.

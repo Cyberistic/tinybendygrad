@@ -2672,7 +2672,7 @@ def printable(path: String, line: U32) -> IO(String):
 #
 # why this file, and not the two that wanted it. the import graph decides, and IT IS A CYCLE,
 #
-#   * upstream's `helpers.py:198` DEFINES `Target`, and upstream's `uop/ops.py:13` and
+#   * upstream's `helpers.py:203` DEFINES `Target`, and upstream's `uop/ops.py:13` and
 #     `runtime/ops_python.py:9` both IMPORT it from there. The port mirrors upstream's
 #     directory layout, so the port's `helpers.bend` is the mirror of the file upstream defines
 #     it in, and `uop/ops.bend` and `runtime/ops_python.bend` -- which BOTH already import this
@@ -2690,43 +2690,54 @@ def printable(path: String, line: U32) -> IO(String):
 # `Target.of()`), and the two were DIFFERENT TYPES with the same five fields: a parsed target
 # could not go into a `ProgramInfo`, and the two could drift apart with nothing noticing. There
 # is ONE record now, and there is NO CONVERSION between them, because there is nothing to
-# convert: upstream's order is `device, renderer, arch, interface, indices` and the port's is
-# `device, renderer, arch, iface, indices` -- ONE NAME differs (`interface` is spelled `iface`
-# here) and the ORDER IS UPSTREAM'S. A conversion between two records with the same field names
-# in the same order is a no-op that can only ever be wrong SILENTLY, so there is not one.
+# convert: upstream's order is `device, renderer, arch, interface, indices, props` and the port's
+# is `device, renderer, arch, iface, indices, props` -- ONE NAME differs (`interface` is spelled
+# `iface` here) and the ORDER IS UPSTREAM'S. A conversion between two records with the same field
+# names in the same order is a no-op that can only ever be wrong SILENTLY, so there is not one.
 #
-# the order is the arm that matters, and it is a silent one. Two records with the same five
+# the order is the arm that matters, and it is a silent one. Two records with the same six
 # field NAMES in a different order are not interchangeable: a positional construction puts the
 # values in the wrong slots, a positional pattern (`eq_target`, `uop/ops.bend`) compares the
 # wrong pairs, and nothing complains. The order is therefore stated once, HERE, and every
 # construction and every pattern in the port uses this one.
+#
+# TODO(p3) helpers.py:222-228 `Target.opts` and `Target.get`. The FIELD `props` is carried (it is
+# a `String`, and the parser fills it), and the two METHODS are the wall: `opts` is
+# `dict[str,str]` and `get` answers `Any` -- `type(default)(...)` on a caller-chosen type -- so a
+# typed port needs a key table and a decode per caller, not a placeholder that reads as agreement.
 
 type Target is Data:
-  Target{device: String, renderer: String, arch: String, iface: String, indices: String}
+  Target{device: String, renderer: String, arch: String, iface: String, indices: String, props: String}
 
 def Target.arch(+t: Target) -> String:
   match t:
-    case Target{device, renderer, arch, iface, indices}: arch
+    case Target{device, renderer, arch, iface, indices, props}: arch
 
 def Target.device(+t: Target) -> String:
   match t:
-    case Target{device, renderer, arch, iface, indices}: device
+    case Target{device, renderer, arch, iface, indices, props}: device
 
 def Target.renderer(+t: Target) -> String:
   match t:
-    case Target{device, renderer, arch, iface, indices}: renderer
+    case Target{device, renderer, arch, iface, indices, props}: renderer
 
 def Target.iface(+t: Target) -> String:
   match t:
-    case Target{device, renderer, arch, iface, indices}: iface
+    case Target{device, renderer, arch, iface, indices, props}: iface
 
 def Target.indices(+t: Target) -> String:
   match t:
-    case Target{device, renderer, arch, iface, indices}: indices
+    case Target{device, renderer, arch, iface, indices, props}: indices
 
-# `Target.parse` -- tinygrad/helpers.py:206-214. THE DEV STRING PARSER.
+# `props` -- the FOURTH field of the device half (`helpers.py:216-219`). It is `""` for every DEV
+# string that names three fields or fewer, and it is the `k=v,k=v` list `Target.opts` splits.
+def Target.props(+t: Target) -> String:
+  match t:
+    case Target{device, renderer, arch, iface, indices, props}: props
+
+# `Target.parse` -- tinygrad/helpers.py:212-220. THE DEV STRING PARSER.
 #
-# `Target` is upstream's record (helpers.py:198-203) and this is the one function that FILLS it
+# `Target` is upstream's record (helpers.py:203-210) and this is the one function that FILLS it
 # from a string, so it is the only thing in the port that turns the `DEV=` environment variable
 # into anything. Upstream, verbatim:
 #
@@ -2747,43 +2758,54 @@ def Target.indices(+t: Target) -> String:
 # 3. the device half is split on ':' and its first two fields are uppercased. The arch is NOT:
 #    `DEV=AMD:LLVM:gfx1100` keeps "gfx1100" as it is written, and `render.of`
 #    (runtime/ops_python.bend) matches the arch with `String.starts_with(arch, "gfx")`, so an
-#    uppercased arch would stop being an AMD arch at all. The interface and the indices are not
-#    uppercased either.
-# 4. two refusals, and they are not the same refusal. a third '+' is "too many '+'"; a fourth
-#    ':' IN THE DEVICE HALF is "too many ':'". Upstream raises `RuntimeError`; the port's `None`
-#    IS that RuntimeError (helpers.bend:3002 symbol=Target.parse), so `Target.parse` answers a
+#    uppercased arch would stop being an AMD arch at all. The interface, the indices and the props
+#    are not uppercased either.
+# 4. two refusals, and they are not the same refusal. a third '+' is "too many '+'"; a FIFTH
+#    ':' IN THE DEVICE HALF is "too many ':'" -- the fourth field is `props`, not a refusal
+#    (`DEV=AMD:LLVM:gfx1100:lds_size_in_kb=64`). Upstream raises `RuntimeError`; the port's `None`
+#    IS that RuntimeError (`symbol=Target.parse`), so `Target.parse` answers a
 #    `Maybe`. The port cannot carry upstream's MESSAGE -- `None` is a value with no room for one
 #    -- but the BOUNDARY, which strings are refused and which are not, is the fact that matters
 #    and it is carried exactly.
 # 5. the colons of the interface half are not the device half's budget. The ':' count that
 #    refuses is the count of the DEVICE half ALONE, so "A:B:C+D" parses (the device half "D" has
-#    one field) and "A+B:C:D" parses too (the device half "B:C:D" has three, which is the most
+#    one field) and "A+B:C:D:E" parses too (the device half "B:C:D:E" has four, which is the most
 #    there is). Upstream's own error message is narrower still: it rebinds `s` to `split[1]`
 #    BEFORE the ':' split, so the "too many ':'" message names the DEVICE half and not the whole
 #    string.
 # 6. the empty string is not a malformed string. `Target.parse("")` is `Target("", "", "", "",
-#    "")`: the device half is "" and the interface is "". A port that treats "" as malformed
+#    "", "")`: the device half is "" and the interface is "". A port that treats "" as malformed
 #    refuses a string upstream accepts.
 #
 # the port's own name for the fields. Upstream's record is `Target{device, renderer, arch,
-# interface, indices}` and the port's is `Target{device, renderer, arch, iface, indices}` -- ONE
-# name differs and it is the port's SHORT one: `interface` is `iface` here and NOTHING ELSE.
+# interface, indices, props}` and the port's is `Target{device, renderer, arch, iface, indices,
+# props}` -- ONE name differs and it is the port's SHORT one: `interface` is `iface` here and
+# NOTHING ELSE.
 #
-# MEASURED, 2026-10-22, AGAINST CPython'S OWN `Target.parse` AND `ProgramInfo`. The oracle is
+# THE FIFTH FIELD IS THE RE-VENDOR'S, AND IT MOVED THE ACCEPTANCE BOUNDARY. Before upstream
+# gained `props`, the device half held at most three fields and a fourth was "too many ':'"; now
+# it holds four and a FIFTH is the refusal. A port whose record still has FIVE fields refuses
+# `A:B:C:D`, which upstream accepts (`props="D"`), and the round trip's two lanes said so before
+# this file did: `gates/target-roundtrip-gate.py` was RED on `t12` and `t16` for exactly this.
+#
+# MEASURED, 2026-12-07, AGAINST CPython'S OWN `Target.parse` AND `ProgramInfo`. The oracle is
 # the vendored `tinygrad/helpers.py` and `tinygrad/uop/ops.py` at the pin, CALLED, never
 # re-implemented, and the port's answer is read out of the port by the round trip's two lanes
-# (`gates/target-roundtrip.bend` and `gates/target-oracle.py`). THE DIFF IS EMPTY on all TWENTY
-# rows: the five fields, in upstream's order, come back out of the `ProgramInfo` EXACTLY as they
-# went in, and `eq_target` says so too. THE TWENTY ROWS, THE PLANT LIST AND THE LIST-LEVEL
-# ROWS ARE IN `.agents/slop/tables/helpers-2694.md`.
+# (`gates/target-roundtrip.bend` and `gates/target-oracle.py`). THE DIFF IS EMPTY on all
+# TWENTY-THREE rows: the six fields, in upstream's order, come back out of the `ProgramInfo`
+# EXACTLY as they went in, and `eq_target` says so too. The rows that carry `props` are `t12`,
+# `t16`, `t22` and `t23`, and `t21` is the refusal the fourth field moved from a fourth ':' to a
+# fifth. `.agents/slop/tables/helpers-2694.md` is the ARCHIVE of this block's prose as it was cut,
+# and its "twenty" is the row list this gate has since grown to twenty-three.
 #
-# The five fields are printed as `device|renderer|arch|interface|indices`, in upstream's order,
-# with upstream's `interface` spelled `iface`. THE REFUSALS agree on the boundary and not on the
-# message: upstream raises `RuntimeError("too many ':' in target string: 'B:C:D:E'")` and the port
-# answers `None`, which IS that RuntimeError in this tree's vocabulary (helpers.bend:2329) and
-# cannot carry its text, because `None` is a value with no room for one.
+# The six fields are printed as `device|renderer|arch|interface|indices|props`, in upstream's
+# order, with upstream's `interface` spelled `iface`. THE REFUSALS agree on the boundary and not
+# on the message: upstream raises `RuntimeError("too many ':' in target string: 'B:C:D:E:F'")` and
+# the port answers `None`, which IS that RuntimeError in this tree's vocabulary (`None` is
+# Python's `RuntimeError`, helpers.bend's conflict-scan note) and cannot carry its text, because
+# `None` is a value with no room for one.
 #
-# THE PRECEDENCE IS UPSTREAM'S `_DEV.target(dev)` (helpers.py:216-218) AND NOT `Target.parse`: the
+# THE PRECEDENCE IS UPSTREAM'S `_DEV.target(dev)` (helpers.py:242-246) AND NOT `Target.parse`: the
 # parse is per string, and the choice among the parsed targets is the LIST's. Upstream's rule is
 # `next((t for t in self._value if not t.device or t.device == dev), Target(device=dev))` -- the
 # FIRST target whose device is empty or is `dev`, and the answer's device is `dev` whatever the
@@ -2803,13 +2825,13 @@ def Target.PLUS() -> Char: Char.from_u32(43)
 def Target.COLON() -> Char: Char.from_u32(58)
 def Target.SEMI() -> Char: Char.from_u32(59)
 
-# `Target()` -- the dataclass's all-defaults instance (helpers.py:198-203),
-# which is FIVE EMPTY STRINGS. Upstream's dataclass default is `Target()`;
+# `Target()` -- the dataclass's all-defaults instance (helpers.py:203-210),
+# which is SIX EMPTY STRINGS. Upstream's dataclass default is `Target()`;
 # the port spells the nullary constructor `of`, as `ProgramInfo.of` and
 # `VarVals.new` do. There is ONE of them: the port used to have `Target.of`
 # in `uop/ops.bend` and `Target.blank` in `runtime/ops_python.bend`, and they
-# are the same five empty strings, so they are one def now.
-def Target.of() -> Target: Target{"", "", "", "", ""}
+# are the same empty strings, so they are one def now.
+def Target.of() -> Target: Target{"", "", "", "", "", ""}
 
 # The index of the LAST ':' in `s`, PLUS ONE, so 0 means "there is no colon".
 # This is the cut point of `s.rsplit(":", 1)`, and it is the only place the port
@@ -2821,9 +2843,9 @@ def Target.colon_go(cs: List<&2, Char>, +at: Nat, acc: Nat) -> Nat:
     case h <> t: Target.colon_go(t, Nat.add(at, 1n),
       Bool.pick(Nat, Char.is_eq(h, Target.COLON()), Nat.add(at, 1n), acc))
 
-# The DEVICE half: `s.split(':')` matched against [dev], [dev, ren] and
-# [dev, ren, arch]. The first TWO fields are uppercased and the third is not,
-# and a FOURTH field is upstream's "too many ':'".
+# The DEVICE half: `s.split(':')` matched against [dev], [dev, ren], [dev, ren, arch] and
+# [dev, ren, arch, props]. The first TWO fields are uppercased and the rest are not, and a
+# FIFTH field is upstream's "too many ':'".
 def Target.parse_fields(+ds: List<&2, String>, too_many: Bool, iface: String, indices: String) -> Maybe<&2, Target>:
   match too_many:
     case True{}: None{}
@@ -2831,12 +2853,13 @@ def Target.parse_fields(+ds: List<&2, String>, too_many: Bool, iface: String, in
       d0 : String = Maybe.default(&2, String, List.get(&2, String, ds, 0n), "")
       d1 : String = Maybe.default(&2, String, List.get(&2, String, ds, 1n), "")
       d2 : String = Maybe.default(&2, String, List.get(&2, String, ds, 2n), "")
-      Some{Target{String.to_upper(d0), String.to_upper(d1), d2, iface, indices}}
+      d3 : String = Maybe.default(&2, String, List.get(&2, String, ds, 3n), "")
+      Some{Target{String.to_upper(d0), String.to_upper(d1), d2, iface, indices, d3}}
 
 def Target.parse_device(s: String, iface: String, indices: String) -> Maybe<&2, Target>:
   +ds : List<&2, String> = String.split(s, Target.COLON())
   dn : Nat = List.length(&2, String, ds)
-  Target.parse_fields(ds, Nat.is_ge(dn, 4n), iface, indices)
+  Target.parse_fields(ds, Nat.is_gt(dn, 4n), iface, indices)
 
 # THE TWO HALVES. With a '+' the INTERFACE half is first and the DEVICE half
 # is second; without one the whole string is the DEVICE half and the interface
@@ -2931,23 +2954,26 @@ def Target.select_go(ts: List<&2, Target>, +dev: String) -> Maybe<&2, Target>:
 
 def Target.select_of(m: Maybe<&2, Target>, +dev: String) -> Target:
   match m:
-    case Some{+t}: Target{dev, Target.renderer(t), Target.arch(t), Target.iface(t), Target.indices(t)}
-    case None{}: Target{dev, "", "", "", ""}
+    case Some{+t}: Target{dev, Target.renderer(t), Target.arch(t), Target.iface(t), Target.indices(t),
+      Target.props(t)}
+    case None{}: Target{dev, "", "", "", "", ""}
 
 def Target.select(+ts: List<&2, Target>, +dev: String) -> Target:
   Target.select_of(Target.select_go(ts, dev), dev)
 
-# `Target.replacedefault` (helpers.py:210): a field that is EMPTY takes the
+# `Target.replacedefault` (helpers.py:229): a field that is EMPTY takes the
 # given value and a field that is already SET keeps what it has. Upstream takes
-# keyword arguments; the port takes the five fields, and a field the caller does
+# keyword arguments; the port takes the six fields, and a field the caller does
 # not want to change is passed as "" -- which is also what "leave it alone"
 # means, because an empty field is exactly the one that gets replaced.
-def Target.replacedefault(+t: Target, dev: String, ren: String, arch: String, iface: String, idx: String) -> Target:
+def Target.replacedefault(+t: Target, dev: String, ren: String, arch: String, iface: String, idx: String,
+  props: String) -> Target:
   Target{Bool.pick(String, String.is_empty(Target.device(t)), dev, Target.device(t)),
     Bool.pick(String, String.is_empty(Target.renderer(t)), ren, Target.renderer(t)),
     Bool.pick(String, String.is_empty(Target.arch(t)), arch, Target.arch(t)),
     Bool.pick(String, String.is_empty(Target.iface(t)), iface, Target.iface(t)),
-    Bool.pick(String, String.is_empty(Target.indices(t)), idx, Target.indices(t))}
+    Bool.pick(String, String.is_empty(Target.indices(t)), idx, Target.indices(t)),
+    Bool.pick(String, String.is_empty(Target.props(t)), props, Target.props(t))}
 
 # NOT PORTED -- tinygrad/helpers.py, AND WHY, IS IN
 # `.agents/slop/tables/helpers-2898.md`.

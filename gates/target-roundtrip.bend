@@ -1,9 +1,9 @@
-# target-roundtrip.bend -- the .bend driver for `gates/target-gate.py`.
+# target-roundtrip.bend -- the .bend driver for `gates/target-roundtrip-gate.py`.
 #
-#   .venv/bin/python gates/target-gate.py
+#   .venv/bin/python gates/target-roundtrip-gate.py
 #
 # WHAT THIS FILE SETTLES, AND IT IS THE TEST THAT WAS IMPOSSIBLE BEFORE.
-# Upstream has ONE `Target` (`tinygrad/helpers.py:198`) and upstream's
+# Upstream has ONE `Target` (`tinygrad/helpers.py:203`) and upstream's
 # `uop/ops.py:13` and `runtime/ops_python.py:9` both IMPORT it from there. The
 # port had TWO, with the same five fields and DIFFERENT identities, so a parsed
 # `Target` could not go into a `ProgramInfo` at all. So the question this file
@@ -17,7 +17,7 @@
 # `ProgramInfo`. A conversion that DROPS a field shows as `a|b|c|d| -> a|b|c||`
 # and a conversion that SWAPS `arch` and `iface` shows as
 # `AMD|LLVM|gfx1100|usb|1 -> AMD|LLVM|usb|gfx1100|1`. Both are SILENT without
-# the `->`: the five field names are the same in both halves, and only the
+# the `->`: the six field names are the same in both halves, and only the
 # ORDER of the values differs. That is why the row carries both halves.
 #
 # EVERYTHING IS REACHED THROUGH `H.` and `O.`, so a mutation of `helpers.bend`
@@ -27,7 +27,7 @@
 #
 # THE ROWS ARE `name=value`, which is the tree's convention and the one
 # `gates/gatekit.py`'s PIN CHECK reads: it asserts that a lane holds a line
-# starting with `<name>=`. The name is POSITIONAL (`t01`..`t20`) so that it is
+# starting with `<name>=`. The name is POSITIONAL (`t01`..`t23`) so that it is
 # never empty -- the FIRST DEV STRING IS THE EMPTY STRING -- and the DEV string
 # is in the VALUE, so the row reads as the thing it is.
 import Base
@@ -36,7 +36,7 @@ import ./../tinybendygrad/uop/ops.bend as O
 
 def show(+t: H.Target) -> String:
   String.concat([H.Target.device(t), "|", H.Target.renderer(t), "|", H.Target.arch(t), "|",
-    H.Target.iface(t), "|", H.Target.indices(t)])
+    H.Target.iface(t), "|", H.Target.indices(t), "|", H.Target.props(t)])
 
 # The `ProgramInfo` under test. Upstream's `ProgramInfo` (`ops.py:1343`) has
 # seven fields and the seventh is `target: Target = Target()`; the port spells
@@ -57,12 +57,14 @@ def one_of(nm: String, s: String, m: Maybe<&2, H.Target>) -> IO(Unit):
 def one(nm: String, +s: String) -> IO(Unit):
   one_of(nm, s, H.Target.parse(s))
 
-# THE DEV STRINGS. Twenty of them, and they are not a sample: between them
+# THE DEV STRINGS. Twenty-three of them, and they are not a sample: between them
 # they are the cases `helpers.bend`'s own header enumerates -- the `+` cut, the
 # interface half's own ':', the two uppercased fields, the two refusals, the
 # empty string, and the arch that is NOT uppercased. `A:B:C+AMD` is the row
 # that separates the interface half from the device half, and `A::B` is the row
-# that separates an empty middle field from a shifted one.
+# that separates an empty middle field from a shifted one. `t21`-`t23` are the
+# device half's FOURTH field: `A:B:C:D:E` is the refusal, `A:B:C:D+USB` is props
+# under a '+' half, and `lds_size_in_kb=64` is the form `ops_amd.bend` reads.
 def main() -> IO(Unit):
   do IO<Unit>:
     one("t01", "")
@@ -85,3 +87,6 @@ def main() -> IO(Unit):
     one("t18", "A:")
     one("t19", "::")
     one("t20", "A::B")
+    one("t21", "A:B:C:D:E")
+    one("t22", "A:B:C:D+USB")
+    one("t23", "AMD:LLVM:gfx1100:lds_size_in_kb=64")

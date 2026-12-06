@@ -2874,7 +2874,7 @@ def fs.i64_text(ys: List<&2, H.I64>) -> String:
 
 def fs.target_text(t: H.Target) -> String:
   match t:
-    case H.Target{device, renderer, arch, iface, indices}:
+    case H.Target{device, renderer, arch, iface, indices, _props}:
       String.concat(["('", device, "', '", renderer, "', '", arch, "', '", iface, "', '", indices, "')"])
 
 # the slots of the PARAM nodes. `P.ProgramInfo.params` holds the node indices --

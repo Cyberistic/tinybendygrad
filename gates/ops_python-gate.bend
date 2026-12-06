@@ -23,7 +23,7 @@ def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.s
 def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
 
 def fx(dev: String, ren: String, arch: String, iface: String) -> H.Target:
-  H.Target{dev, ren, arch, iface, ""}
+  H.Target{dev, ren, arch, iface, "", ""}
 
 def t_render() -> IO(Unit):
   do IO<Unit>:

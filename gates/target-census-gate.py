@@ -4,7 +4,7 @@
     .venv/bin/python gates/target-census-gate.py
     .venv/bin/python gates/target-census-gate.py --plant
 
-WHAT THIS GATE IS FOR. Upstream has ONE `Target` (`tinygrad/helpers.py:198`), and
+WHAT THIS GATE IS FOR. Upstream has ONE `Target` (`tinygrad/helpers.py:203`), and
 upstream's `uop/ops.py:13` and `runtime/ops_python.py:9` both IMPORT it from
 there. The port had TWO: `runtime/ops_python.bend` declared one (the record, its
 accessors and the DEV parser) and `uop/ops.bend` declared another (the record and
@@ -47,7 +47,7 @@ CANONICAL = "tinybendygrad/helpers.bend"
 # upstream's record, in upstream's order. `interface` is spelled `iface` here and
 # NOTHING ELSE differs -- that one rename is the whole difference between
 # upstream's dataclass and the port's.
-UPSTREAM_FIELDS = ("device", "renderer", "arch", "iface", "indices")
+UPSTREAM_FIELDS = ("device", "renderer", "arch", "iface", "indices", "props")
 SKIP_DIRS = {".git", ".venv", "__pycache__", "node_modules", "references"}
 
 DECL = re.compile(r"^type\s+Target\s+is\s+Data:\s*$")
@@ -196,7 +196,7 @@ def verdict_of_claims(cs: list[tuple[str, bool, str]]) -> int:
 
 def emit(sv: dict, cs: list[tuple[str, bool, str]], n_bend: int) -> None:
   print(f"target-census POPULATION os.walk {PORT_REL}/ endswith .bend = {n_bend}")
-  print(f"target-census CANONICAL {CANONICAL} (upstream tinygrad/helpers.py:198)")
+  print(f"target-census CANONICAL {CANONICAL} (upstream tinygrad/helpers.py:203)")
   print(f"target-census UPSTREAM-FIELDS {list(UPSTREAM_FIELDS)} (upstream's order; "
         f"`interface` is spelled `iface`)")
   for name, ok, why in cs:
@@ -243,10 +243,13 @@ def _plant() -> int:
     # name, and a control that is red for that reason cannot tell a mutation
     # from the defect. The control is written here so it is green by
     # construction, and every arm is read against it.
-    ORDER = "Target{device: String, renderer: String, arch: String, iface: String, indices: String}"
-    BAD_ORDER = "Target{device: String, renderer: String, iface: String, arch: String, indices: String}"
-    DROPPED = "Target{device: String, renderer: String, arch: String, iface: String}"
-    RENAMED = "Target{device: String, renderer: String, arch: String, interface: String, indices: String}"
+    ORDER = ('Target{device: String, renderer: String, arch: String, iface: String, indices: String, '
+             'props: String}')
+    BAD_ORDER = ('Target{device: String, renderer: String, iface: String, arch: String, indices: String, '
+                 'props: String}')
+    DROPPED = "Target{device: String, renderer: String, arch: String, iface: String, indices: String}"
+    RENAMED = ('Target{device: String, renderer: String, arch: String, interface: String, '
+               'indices: String, props: String}')
     (tree / PORT_REL / "helpers.bend").write_text(CANON_HELPERS.replace("@ORDER@", ORDER), encoding="utf-8")
     (tree / PORT_REL / "uop" / "ops.bend").write_text(CANON_OPS.replace("@TF@", "H.Target"), encoding="utf-8")
 
@@ -265,7 +268,7 @@ def _plant() -> int:
     CANON = f"{PORT_REL}/helpers.bend"
     OPS = f"{PORT_REL}/uop/ops.bend"
     # A6 -- the record declared ONCE, but in the WRONG FILE. Upstream's home is
-    # `helpers.py:198` and the port's mirror of that file is `helpers.bend`, so a
+    # `helpers.py:203` and the port's mirror of that file is `helpers.bend`, so a
     # single record in `uop/ops.bend` is upstream's `uop/ops.py` DEFINING what
     # upstream's `uop/ops.py` IMPORTS. One record is not the claim; ONE record
     # IN THE RIGHT PLACE is.

@@ -152,18 +152,26 @@ def upstream_records(root: Path) -> tuple[dict[str, list[str]], dict[str, int]]:
 
 
 def split_fields(body: str) -> list[str]:
-    """`name: Type` segments at bracket depth 0, so `List<&2, OPT>` is ONE field."""
-    parts, depth, cur = [], 0, ""
+    """`name: Type` segments at bracket depth 0, so `List<&2, OPT>` is ONE field.
+
+    `=>` IS NOT A CLOSER. `Sigma<A, _ => B>` and `+Sigma<Bool, _ => Bool>` are one field each, and
+    a `>` read as a closer merges the field after them into the one that carries the arrow. That
+    is the SAME DIRECTION as the failure this file's docstring says it fears -- fewer fields --
+    and it was MEASURED: `model.bend`'s `SSMConfig` read 8 against upstream's 9 with its
+    `full_rank: +Sigma<Bool, _ => Bool>` field on disk, and the ninth field was `silu_gate`.
+    """
+    parts, depth, cur, prev = [], 0, "", ""
     for ch in body:
         if ch in "<([{":
             depth += 1
-        elif ch in ">)]}":
+        elif ch in ">)]}" and not (ch == ">" and prev == "="):
             depth -= 1
         if ch == "," and depth == 0:
             parts.append(cur)
             cur = ""
         else:
             cur += ch
+        prev = ch
     parts.append(cur)
     return [p.strip().split(":")[0].strip() for p in parts if p.strip()]
 
