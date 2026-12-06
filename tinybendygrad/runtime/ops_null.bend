@@ -14,10 +14,11 @@
 # are there too because
 # ops_cpu.py:91's arch map and ops_null.py:62's EMULATE map are the same scan.
 #
-# `nr.has_copy_queue` is a NULL fact -- `ops_null.py` does not override
-# `@property def has_copy_queue` at all, so NULL inherits `Compiled`'s `True` while
-# `tinygrad/runtime/ops_cpu.py:61 symbol=has_copy_queue` returns `False`. `C.cpu.has_copy_queue` is the other half of that
-# pair and it lives in `ops_cpu.bend` beside the comment explaining why two rows exist.
+# `nr.copy_prop` is a NULL fact -- `ops_null.py` passes no `props` at all
+# (tinygrad/runtime/ops_null.py:63 symbol=__init__), so `Compiled` stores `{}` and the reader
+# `Device.target_for(dev).get("copy", 1)` (tinygrad/codegen/hcq2.py:230 symbol=stage_copy)
+# answers 1, while `C.cpu.copy_prop` answers 0. That pair lives in `ops_cpu.bend` beside the
+# comment explaining why two rows exist.
 #
 # ONE FILE IN HERE IS NOT MINE TO MOVE. `pk`/`Pk`/`fx_pk`/`pkend` and the `pk_*` rows
 # port `pack_args`, which is `tinygrad/runtime/support/hcq2.py:118-124 symbol=pack_args` -- a file with its own
@@ -32,7 +33,7 @@ import ../device.bend as D
 import ../LAWS/spec.bend as S
 import ./ops_cpu.bend as C
 
-def nr.has_copy_queue() -> U32: 1
+def nr.copy_prop() -> U32: 1
 
 # ops_null.py -- THE DEGENERATE BACKEND.
 #
@@ -787,7 +788,7 @@ def t_ndev() -> IO(Unit):
     C.srow("nr_dev", Nul.dev(n))
     C.urow("nr_dev_id", D.dev_id(Nul.dev(n)))
     C.srow("nr_host", ndev.host(Nul.dev(n)))
-    C.urow("nr_has_copy_queue_inherited", nr.has_copy_queue())
+    C.urow("nr_copy_prop", nr.copy_prop())
     C.urow("nr_encode_n", U32.from_nat(List.length(&2, String, ndev.encode_names())))
     C.rlist("nr_encode_names", ndev.encode_names())
     C.urow("nr_bufferize_n", ndev.bufferize_n())

@@ -63,9 +63,11 @@ def ifaces() -> List<&2, P.AEnt>:
   [P.AEnt{1, "HostIface"}, P.AEnt{2, "MockIface"}, P.AEnt{3, "RealIface"},
    P.AEnt{4, "MockTwoIface"}]
 
-# device.py:406, `has_copy_queue` is `True` on the base class and the subclasses
-# that answer False are the ones with no separate DMA path.
-def has_copy_queue() -> Bool:
+# device.py:372 stores `props or {}` and `Device.target_for(device).get("copy", 1)`
+# (tinygrad/codegen/hcq2.py:230 symbol=stage_copy) is the reader: a device that declares
+# no `copy` prop answers this DEFAULT, and the ones that answer 0 are the ones with no
+# separate DMA path. `has_copy_queue` is GONE upstream -- it is a props key at this pin.
+def copy_default() -> Bool:
   True{}
 
 # device.py:458-463, `return self.iface.count if hasattr(self, 'iface') else 1`.
@@ -438,7 +440,7 @@ def main() -> IO(Unit):
     E2 : Unit <- srow("disp_cpu", P.dev_name(7))
     E3 : Unit <- srow("disp_none", P.dev_name(99))
     E4 : Unit <- srow("hs", show_bufs(P.host_supports()))
-    E5 : Unit <- row("hbz", if_b(has_copy_queue()))
+    E5 : Unit <- row("copy_default", if_b(copy_default()))
     E6 : Unit <- srow("telf", Telf.nm(Telf{"k", [1, 4]}))
     E7 : Unit <- srow("disp_null", P.dev_name(11))
     E8 : Unit <- row("dcls_null", P.dcls("NULL:0"))

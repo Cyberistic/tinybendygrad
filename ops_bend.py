@@ -361,12 +361,13 @@ class BendDevice(Compiled):
     # `CPUProgram` to `super().__init__` MUST set it first. Without this the compiled lane raised
     # AttributeError and the device fell back to the interpreter: 228.46 ms vs 1.36 ms at 32x32.
     self.remote = None
+    # THE GONE PROPERTY, IN THE FORM UPSTREAM STILL READS. `has_copy_queue` was deleted and
+    # `props["copy"]` replaced it (tinygrad/codegen/hcq2.py:230), so a `@property` here would be code
+    # NOTHING reads and the default 1 would claim a copy queue this device does not have.
+    props = {"copy": 0}
     if BEND_C:
       from tinygrad.runtime.ops_cpu import CPUProgram
-      super().__init__(device, HostAllocator(self), CPUProgram,
+      super().__init__(device, HostAllocator(self), CPUProgram, props=props,
         arch={'amd64': 'x86_64', 'aarch64': 'arm64'}.get(m := platform.machine().lower(), m) + ",native")
       return
-    super().__init__(device, HostAllocator(self), BendProgram)
-
-  @property
-  def has_copy_queue(self) -> bool: return False
+    super().__init__(device, HostAllocator(self), BendProgram, props=props)

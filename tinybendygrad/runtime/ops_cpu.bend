@@ -62,12 +62,13 @@
 # `H.round_up_u32`, `H.u32_list_eq`, `H.dedup_str`.
 # OWED: the renderer ORDER is the policy -- `Compiled._select_renderer` (tinygrad/device.py:462 symbol=_select_renderer)
 # walks it and the FIRST INITIALISED renderer wins, and `cpu.renderers`/`ndev.renderers`
-# are those two orders transcribed and both are rows. `Compiled.has_copy_queue` is True
-# (tinygrad/device.py:397 symbol=has_copy_queue) and
-# `tinygrad/runtime/ops_cpu.py:61 symbol=has_copy_queue` overrides it to False while
-# upstream's `NullDevice` (tinygrad/runtime/ops_null.py:64 symbol=NullDevice) does NOT, so
-# `cpu_has_copy_queue` and `nr_has_copy_queue_inherited` are two rows with DIFFERENT
-# answers -- either constant could be wrong without the other noticing.
+# are those two orders transcribed and both are rows. THE COPY FLAG IS A `props` KEY AT THIS
+# PIN AND NOT A MEMBER: `has_copy_queue` is GONE from upstream, the reader is
+# `Device.target_for(device).get("copy", 1)` (tinygrad/codegen/hcq2.py:230 symbol=stage_copy),
+# `CPUDevice` declares `props={"copy": 0}` (tinygrad/runtime/ops_cpu.py:68 symbol=__init__)
+# and `NullDevice` declares NO props at all (tinygrad/runtime/ops_null.py:63 symbol=__init__),
+# so that lookup answers 1 for NULL. `cpu_copy_prop` and `nr_copy_prop` are those two rows
+# with DIFFERENT answers -- either constant could be wrong without the other noticing.
 # `Compiled.peer_group` (tinygrad/device.py:385 symbol=Compiled.__init__) means a CPU device with no remote and no iface
 # answers its own device-class prefix -- `Device['CPU:1'].peer_group == 'CPU'`, MEASURED
 # -- and ops_cpu.py:92 overwrites it with the REMOTE's when there is one;
@@ -363,9 +364,10 @@ def Cr.nm(r: Cr) -> String:
 def cpu.renderers() -> List<&2, Cr>:
   [Cr{1, "ClangRenderer"}, Cr{2, "CPULLVMRenderer"}, Cr{3, "LVPRenderer"}, Cr{4, "X86Renderer"}]
 
-# ops_cpu.py:84, `@property def has_copy_queue(self) -> bool: return False`.
-# NULL does NOT override it, so the two rows differ and both are gateable.
-def cpu.has_copy_queue() -> U32: 0
+# ops_cpu.py:68, `props={"copy": 0}` -- the CPU has no copy queue, so a staging copy is a
+# KERNEL and not a queue entry. NULL declares no props, so the lookup's default 1 stands;
+# that is why the two rows differ and both are gateable.
+def cpu.copy_prop() -> U32: 0
 
 # THE CPU CALL TAGS. One per seam call in ops_cpu.py, in the order the source
 # first mentions them. `arg` is the ONE argument the port can carry for that

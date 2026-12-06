@@ -1,0 +1,23 @@
+# symbol-exist.rows -- the port's DECLARED divergences from upstream's names.
+#
+# THIS IS A GATE'S INPUT AND IT LIVES BESIDE THE GATE, in git. `gates/artifacts/` is gitignored
+# and `.agents/slop/` is pruned, so neither may hold it.
+#
+# A ROW IS `name<TAB>reason`, and the check runs BOTH WAYS: a name with no row is a NEW
+# divergence, and a row whose name `tinygrad/` now spells -- or that NOTHING `symbol=` cites any
+# more -- is STALE. A row here says "the port cites a construct the re-vendor deleted or renamed,
+# and a human read the evidence"; it does not say the citation is right.
+#
+# EVERY REASON BELOW WAS MEASURED AT THIS COMMIT with a whole-tree identifier scan of
+# `tinygrad/**/*.py` (the gate's own `upstream()`), and the replacement named in it is what the
+# scan found instead. WHERE A REPLACEMENT IS NAMED, REPOINTING THE CITATION IS THE FIX and this
+# row is deleted with it -- `.agents/TODO.md`'s `cite-class` category owns that work.
+_canonicalize	renamed: upstream folds it into `Device.canonicalize` over `helpers.canonicalize_device_name` (device.py:27), and NO name `_canonicalize` survives anywhere in tinygrad/
+_pm_resolve_params	deleted: no `_pm_resolve_params` survives in tinygrad/uop/ops.py (1921 lines); nothing with that spelling exists in tinygrad/
+_select_renderer	renamed: the base-class method became module-level `select_renderer(t:Target)` (device.py:346) and `Device.renderer_for(device)` (device.py:48); no `_select_renderer` survives
+all_metadata	deleted: no `all_metadata` survives; the cited ops.py:208 is now `class recursive_property`, and the whole tree spells the name nowhere
+create_bufferize_and_index_srcs	deleted: no such name in tinygrad/codegen/indexing.py (282 lines) nor anywhere else in tinygrad/
+flag_gate	deleted: no such name in tinygrad/renderer/x86.py (727 lines). The port cites it under renderer/isa/, a DIRECTORY upstream no longer has
+flag_rematerialize	deleted: no such name in tinygrad/renderer/x86.py; the cited line is a `UPat.var(...).where(...)` rule, a different construct
+stack_pointer	deleted: no such name in tinygrad/renderer/x86.py; the cited line 243 is a comment above `def vinsertps`
+pm_replace_buffers	deleted: hcq2 moved `runtime/support/` -> `codegen/` and the name did not survive the move; tinygrad/codegen/hcq2.py spells no `pm_replace_buffers`

@@ -13,7 +13,7 @@
 #     (`tinygrad/schedule/__init__.py:80`).
 #   * `renderer/cstyle.bend:2364` `render(+dev, cpu, +kus) -> String` IS upstream's
 #     `ClangRenderer.render` (`tinygrad/renderer/cstyle.py:268-278`).
-#   * `runtime/ops_cpu.bend:1035` `Cpu.compile(src, argv)` and `:1039`
+#   * `runtime/ops_cpu.bend:1037` `Cpu.compile(src, argv)` and `:1041`
 #     `Cpu.exec(img, bufs, sizes)` ARE upstream's `CPUProgram.__init__` +
 #     `__call__` (`tinygrad/runtime/ops_cpu.py:23-62`), in upstream's own order.
 #   * `runtime/support/elf.bend:1720` `jit_loader(+e, +base) -> Img` IS

@@ -241,7 +241,7 @@ def t_device() -> IO(Unit):
     +c2: P.Cpu <- IO.pure(P.Cpu, cpu.init("remote:host:1234", "arm64"))
     P.srow("cpu_dev_empty", P.Cpu.dev(c0))
     P.srow("cpu_arch_fixture", P.Cpu.arch(c0))
-    P.urow("cpu_has_copy_queue", P.cpu.has_copy_queue())
+    P.urow("cpu_copy_prop", P.cpu.copy_prop())
     P.srow("cpu_peer_local", P.Cpu.peer(c0))
     P.urow("cpu_dev_id_1", P.Cpu.dev_id(c1))
     P.srow("cpu_peer_cpu1", P.Cpu.peer(c1))
@@ -466,7 +466,7 @@ def main() -> IO(Unit):
 #   M64     1  cpu.mem_release: 0x8000 -> 0x4000
 #   M65     2  cpu.page_xrw: 0x40 -> 0x20
 #   M66     1  cpu.elfmag: ELFMAG.encode() -> "\x7fELG"
-#   M67     1  has_copy_queue: the two overrides swapped
+#   M67     1  copy_prop: the two props swapped
 #   M73     1  cpu.lib_m: `DLL("m", "m")` -> `DLL("m", "c")`
 #   M74    11  prog.nargs: `len(bufs) + len(vals)` -> `len(bufs)`
 #   M75     1  lvp.third: two slots per argument -> one
