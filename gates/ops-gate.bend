@@ -99,9 +99,9 @@ def t_cycle_terminates() -> Bool:
   Bool.and(Bool.not(Nat.is_eq(List.length(&2, U32, o), 0n)), Nat.is_le(List.length(&2, U32, o), 8n))
 
 def t_key_eq() -> Bool:
-  Bool.and(Bool.and(P.key_same(P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TNone{}}, P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TNone{}}),
-    Bool.not(P.key_same(P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TNone{}}, P.Node{P.OpsADD{}, [1, 3], P.ANone{}, P.TNone{}}))),
-    Bool.not(P.key_same(P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TNone{}}, P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TStr{"t"}})))
+  Bool.and(Bool.and(P.key_same(P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})}, P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})}),
+    Bool.not(P.key_same(P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})}, P.Node{P.OpsADD{}, [1, 3], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})}))),
+    Bool.not(P.key_same(P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})}, P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TStr{"t"}, 0, P.Ops.value(P.OpsADD{})})))
 
 # --- eq_dt, and the hash-consing that DEPENDS on it -----------------------------
 # `eq_dt` is the whole of the dtype half of the ucache key, so a row that does not
@@ -158,7 +158,7 @@ def t_addr_interns() -> Bool:
 def t_ops_name() -> Bool:
   Bool.and(Bool.and(String.eq(P.Ops.name(P.OpsSPECIAL{}), "Ops.SPECIAL"), String.eq(P.Ops.name(P.OpsADD{}), "Ops.ADD")),
     Bool.and(Bool.and(String.eq(P.Ops.name(P.OpsREDUCE{}), "Ops.REDUCE"), String.eq(P.Ops.name(P.OpsPYLITERAL{}), "Ops.PYLITERAL")),
-      Bool.and(String.eq(P.Ops.name.of(P.OpsADD{}), "ADD"), String.eq(P.Ops.name.of(P.OpsCUSTOM_FUNCTION{}), "CUSTOM_FUNCTION"))))
+      Bool.and(String.eq(P.Ops.name.of(P.OpsADD{}), "ADD"), String.eq(P.Ops.name.of(P.OpsNATIVE{}), "NATIVE"))))
 
 def t_var_interns() -> Bool:
   P.t_var_interns.of(P.UPat.var(P.Pat{[]}, Some{"x"}, None{}))
@@ -200,63 +200,59 @@ def row(nm: String, b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, "=", Bool.show(b)]))
 
 # ---------------------------------------------------------------------------
-# P.CustomFunction -- ops.py:1394 / :1258. THE ROWS THIS TYPE WAS MISSING, and the
-# measurement that asked for them.
+# P.NativeInfo -- ops.py:1381. THE ROWS THE OLD CustomFunction's shape needed, re-homed:
+# `NativeInfo` is `code` + `fmt`, and the dtype it used to carry is its src's.
 #
-# `eq_customfunction` and `P.CustomFunction.of` landed with NO row at all, and three of
-# their mutations each moved 0 of the other 104: drop the dtype half of the
-# comparison, drop the name half, and make the `eq_arg.ACustom` arm unconditionally
+# `eq_nativeinfo` and `P.NativeInfo`'s defaults landed with NO row at all, and three of
+# their mutations each moved 0 of the other 104: drop the `fmt` half of the
+# comparison, drop the `code` half, and make the `eq_arg.ANative` arm unconditionally
 # true. None of those is a THEOREM -- there is nothing undecidable about a two-field
 # structural comparison. They were a 0 because nothing the gate could see ever called
 # them, which is the `0` that means REQUEST FOR A FIXTURE rather than coverage.
 #
 # THE FIXTURES ARE THREE CPython ANSWERS, read live and not transcribed:
-#     P.CustomFunction("f")                 == P.CustomFunction("f")                 -> True
-#     P.CustomFunction("f")                 == P.CustomFunction("f", dtypes.uint64) -> False
-#     P.CustomFunction("f", dtypes.uint64)  == P.CustomFunction("g", dtypes.uint64) -> False
-# BOTH fields are therefore in the key, and the return dtype SPLITS the ucache. The
-# third answer is the one that matters downstream: `dtype_from_uop`'s CUSTOM_FUNCTION
-# arm is `return arg.dtype`, so the dtype is the node's TYPE, not a field nobody
-# reads. The `hcq2.py:84` caller spells it `custom_function(fn.__name__, dtype=ret)`
-# for exactly that reason.
-def g_cfun_pair(nm1: String, dt1: S.Dt, nm2: String, dt2: S.Dt) -> Bool:
+#     P.NativeInfo("f")        == P.NativeInfo("f")        -> True
+#     P.NativeInfo("f")        == P.NativeInfo("f", True)  -> False
+#     P.NativeInfo("f", True)  == P.NativeInfo("g", True)  -> False
+# BOTH fields are therefore in the key. The dtype is NOT a field any more: `NATIVE`'s
+# dtype is its single src's (`dtype_from_uop`, ops.py:146), and `HCQInfo`/`CallInfo`
+# carry the call-site facts.
+def g_native_pair(nm1: String, f1: Bool, nm2: String, f2: Bool) -> Bool:
   # the DIAGONAL CELL IS `True` -- intern's linear scan finds the existing key -- and
   # the two OFF-DIAGONAL cells are the ones a row has to earn.
-  +a = P.UOp.custom_function(P.Arena.empty(), nm1, Nil{}, dt1)
-  +b = P.UOp.custom_function(P.Found.ar(a), nm2, Nil{}, dt2)
+  +a = P.UOp.native(P.Arena.empty(), nm1, f1, None{})
+  +b = P.UOp.native(P.Found.ar(a), nm2, f2, None{})
   U32.is_eq(P.Found.i(a), P.Found.i(b))
 
 def t_cfun_interns() -> Bool:
-  g_cfun_pair("sel_registerName", S.void(), "sel_registerName", S.void())
+  g_native_pair("sel_registerName", False{}, "sel_registerName", False{})
 
-def t_cfun_dtype_splits() -> Bool:
-  Bool.not(g_cfun_pair("sel_registerName", S.void(), "sel_registerName", S.uint64()))
+def t_cfun_fmt_splits() -> Bool:
+  Bool.not(g_native_pair("sel_registerName", False{}, "sel_registerName", True{}))
 
 def t_cfun_name_splits() -> Bool:
-  Bool.not(g_cfun_pair("submit_null", S.void(), "submit_cl", S.void()))
+  Bool.not(g_native_pair("submit_null", False{}, "submit_cl", False{}))
 
-def cfun_fields_str(cf: P.CustomFunction) -> String:
-  match cf:
-    case P.CustomFunction{name, dtype}: String.concat([name, "|", P.dt_name(dtype)])
+def native_fields_str(ni: P.NativeInfo) -> String:
+  match ni:
+    case P.NativeInfo{code, fmt}: String.concat([code, "|", Bool.show(fmt)])
 
-def cfun_arg_str.go(a: P.Arg) -> String:
+def native_arg_str.go(a: P.Arg) -> String:
   match a:
-    case P.ACustom{cf}: cfun_fields_str(cf)
-    case _: "!ACustom"
-    case _: "!ACustom"
+    case P.ANative{ni}: native_fields_str(ni)
+    case _: "!ANative"
 
-def cfun_arg_str(+ar: P.Arena, i: U32) -> String:
-  cfun_arg_str.go(P.Arena.arg(ar, i))
+def native_arg_str(+ar: P.Arena, i: U32) -> String:
+  native_arg_str.go(P.Arena.arg(ar, i))
 
-# THE DEFAULT, ops.py:1397's `dtype: DType = dtypes.void`. This is the row for
-# `P.CustomFunction.of`, and it is a STRING row for the same reason `cfun_arg_str` is:
-# the answer is a PAIR, and a Bool row cannot say which pair.
-def cfun_of_str() -> String:
-  String.concat([P.CustomFunction.name(P.CustomFunction.of("sel_registerName")), "|", P.dt_name(P.CustomFunction.dtype(P.CustomFunction.of("sel_registerName")))])
+# THE DEFAULT, `NativeInfo.fmt: bool = False` (ops.py:1384). A STRING row for the same
+# reason `native_arg_str` is: the answer is a PAIR, and a Bool row cannot say which.
+def native_of_str() -> String:
+  native_fields_str(P.NativeInfo{"sel_registerName", False{}})
 
-def t_cfun_arg() -> String:
-  +a = P.UOp.custom_function(P.Arena.empty(), "sel_registerName", Nil{}, S.uint64())
-  cfun_arg_str(P.Found.ar(a), P.Found.i(a))
+def t_native_arg() -> String:
+  +a = P.UOp.native(P.Arena.empty(), "sel_registerName", True{}, None{})
+  native_arg_str(P.Found.ar(a), P.Found.i(a))
 
 # ---------------------------------------------------------------------------
 # blob -- the intern key's bytes half. ops.py:201, spec.py:96, ops.py:365.
@@ -1024,27 +1020,27 @@ def Bsl.backedge.range() -> String:
 # ===========================================================================
 
 def s5.arena() -> P.Arena:
-  P.Arena{[
+  P.Arena.of([
     P.Arena.bottom(),
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(3)}}, P.TNone{}},
-    P.Node{P.OpsBUFFER{}, Nil{}, P.AParam{P.s5.pa(1)}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{P.s5.pa(2)}, P.TNone{}},
-    P.Node{P.OpsALLOC{}, Nil{}, P.AParam{P.s5.pa(3)}, P.TNone{}},
-    P.Node{P.OpsRESHAPE{}, [2, 10], P.ATuple{[0]}, P.TNone{}},
-    P.Node{P.OpsRESHAPE{}, [5], P.ATuple{Nil{}}, P.TNone{}},
-    P.Node{P.OpsUNSHARD{}, [2, 11], P.ATuple{[0]}, P.TNone{}},
-    P.Node{P.OpsBITCAST{}, [2], P.ADt{S.single()}, P.TNone{}},
-    P.Node{P.OpsAFTER{}, [2], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSTACK{}, [1, 1], P.APy{P.CInvalid{}}, P.TNone{}},
-    P.Node{P.OpsRANGE{}, [1], P.ARange{[0], P.AXIS_DEVICE{}}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [12], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsLINEAR{}, [2], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsADD{}, [1, 1], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsADD{}, [14, 16], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsMUL{}, [1, 14], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsADD{}, [16, 1], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsDETACH{}, [2], P.ANone{}, P.TNone{}}
-  ], [0]}
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(3)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsBUFFER{}, Nil{}, P.AParam{P.s5.pa(1)}, P.TNone{}, 0, P.Ops.value(P.OpsBUFFER{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{P.s5.pa(2)}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsALLOC{}, Nil{}, P.AParam{P.s5.pa(3)}, P.TNone{}, 0, P.Ops.value(P.OpsALLOC{})},
+    P.Node{P.OpsRESHAPE{}, [2, 10], P.ATuple{[0]}, P.TNone{}, 0, P.Ops.value(P.OpsRESHAPE{})},
+    P.Node{P.OpsRESHAPE{}, [5], P.ATuple{Nil{}}, P.TNone{}, 0, P.Ops.value(P.OpsRESHAPE{})},
+    P.Node{P.OpsUNSHARD{}, [2, 11], P.ATuple{[0]}, P.TNone{}, 0, P.Ops.value(P.OpsUNSHARD{})},
+    P.Node{P.OpsBITCAST{}, [2], P.ADt{S.single()}, P.TNone{}, 0, P.Ops.value(P.OpsBITCAST{})},
+    P.Node{P.OpsAFTER{}, [2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsAFTER{})},
+    P.Node{P.OpsSTACK{}, [1, 1], P.APy{P.CInvalid{}}, P.TNone{}, 0, P.Ops.value(P.OpsSTACK{})},
+    P.Node{P.OpsRANGE{}, [1], P.ARange{[0], P.AXIS_DEVICE{}}, P.TNone{}, 0, P.Ops.value(P.OpsRANGE{})},
+    P.Node{P.OpsSINK{}, [12], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsLINEAR{}, [2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsLINEAR{})},
+    P.Node{P.OpsADD{}, [1, 1], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})},
+    P.Node{P.OpsADD{}, [14, 16], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})},
+    P.Node{P.OpsMUL{}, [1, 14], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsMUL{})},
+    P.Node{P.OpsADD{}, [16, 1], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})},
+    P.Node{P.OpsDETACH{}, [2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsDETACH{})}
+  ])
 
 # The nine fixture indices, as a `Data` record so the row table reads them by name
 # and a fixture cannot be swapped for another without the row changing.
@@ -1344,7 +1340,7 @@ def UOp.body(+ar: P.Arena, +self: U32) -> Maybe<&2, U32>:
 # `is_inline_call` -- ops.py:567. `self.op is Ops.CALL and self.body.op is
 # Ops.SINK and self.body.arg is None and not self.arg.precompile`. FOUR conjuncts
 # and a `Maybe` answer, and the `Maybe` is not decoration: `self.arg` is a
-# `P.CallInfo` in the pin's `P.Arg` and a `P.CustomFunction` upstream, and CPython raises
+# `P.CallInfo` in the pin's `P.Arg` and a `P.NativeInfo` upstream, and CPython raises
 # AttributeError on the second, so `None` is that raise. It is the same spelling
 # `UOp.body`'s `None` is for its RuntimeError, and the two Nones mean different
 # things on purpose.
@@ -1608,17 +1604,10 @@ def UOp.gcd.factors.go(+ar: P.Arena, +uops: List<&2, U32>, +acc: List<&2, H.I64>
 # and the two arms: the count is empty and it is not -- and the comparison is a
 # parameter and not a computed value (measured 2026-11-08).
 
-# `ins` -- ops.py:622. `UOp(Ops.INS, kwargs.pop("src", self.src), (arg,
-# kwargs.pop("dtype", self.dtype)), kwargs.pop("tag", self.tag))`. TWO of the three
-# defaults are ARENA READS and one is `fold.bend`'s, so two are here and the third
-# is the `dt` PARAMETER. That split is the point of the def: a port that spelled
-# all three at each call site would copy `self.src` and `self.tag` by hand at
-# every one of them, and a hand copy is where two sites drift apart. The `tag`
-# default is load-bearing and the row says so: the fixture is a node with a
-# non-`TNone` tag, and a port that hardcoded `TNone` would agree on every other
-# fixture in the file.
-def UOp.ins.of(+ar: P.Arena, +self: U32, nm: String, dt: S.Dt) -> P.Found:
-  P.UOp.new(ar, P.OpsINS{}, P.Arena.srcs(ar, self), P.AInk{nm, dt}, P.Arena.tag(ar, self))
+# `UOp.ins` -- ops.py:588. `UOp.native(op, native_src).call(*src)`. It is a WALL here:
+# `UOp.param(-1, dtype)` needs a NEGATIVE slot that `ParamArg.slot: U32` cannot hold,
+# and `.call` is the `CallInfo` wall. Its two rows are replaced by `UOp.native`'s,
+# which is the def that survives (`ops.py:1229`).
 
 # `has_unbound_outputs` -- ops.py:570. `self.op is Ops.CALL and any((b:=
 # x.unsharded_base).op is Ops.ALLOC and not b.arg.bind_on_realize for x in
@@ -1675,38 +1664,38 @@ def sg.pa.put(p: P.ParamArg, bor: Bool) -> P.ParamArg:
 # record are how eleven of the fields drift.
 def sg.pa(sl: U32, bor: Bool) -> P.ParamArg: sg.pa.put(P.ParamArg.of(sl, S.int32()), bor)
 
-def sg.ci() -> P.Arg: P.ACall{P.CallInfo{None{}, False{}, False{}, S.void()}}
+def sg.ci() -> P.Arg: P.ACall{P.CallInfo.of()}
 
 def sg.arena() -> P.Arena:
-  P.Arena{[
+  P.Arena.of([
     P.Arena.bottom(),
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(0)}}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(2)}}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInvalid{}}, P.TNone{}},
-    P.Node{P.OpsBUFFER{}, Nil{}, P.AParam{sg.pa(1, False{})}, P.TNone{}},
-    P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TInt{9}},
-    P.Node{P.OpsALLOC{}, Nil{}, P.AParam{sg.pa(3, False{})}, P.TNone{}},
-    P.Node{P.OpsALLOC{}, Nil{}, P.AParam{sg.pa(4, True{})}, P.TNone{}},
-    P.Node{P.OpsUNSHARD{}, [7, 1], P.ATuple{[0]}, P.TNone{}},
-    P.Node{P.OpsSTACK{}, [1, 2], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [5], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [5], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsCALL{}, [11], sg.ci(), P.TNone{}},
-    P.Node{P.OpsCALL{}, [11], P.ACall{P.CallInfo{None{}, True{}, False{}, S.void()}}, P.TNone{}},
-    P.Node{P.OpsCALL{}, [6], sg.ci(), P.TNone{}},
-    P.Node{P.OpsCALL{}, [12], sg.ci(), P.TNone{}},
-    P.Node{P.OpsCALL{}, [11], P.ACustom{P.CustomFunction{"f", S.void()}}, P.TNone{}},
-    P.Node{P.OpsCALL{}, [7], sg.ci(), P.TNone{}},
-    P.Node{P.OpsCALL{}, [11, 7], sg.ci(), P.TNone{}},
-    P.Node{P.OpsCALL{}, [11, 8], sg.ci(), P.TNone{}},
-    P.Node{P.OpsCALL{}, [11, 5], sg.ci(), P.TNone{}},
-    P.Node{P.OpsCALL{}, [11, 9], sg.ci(), P.TNone{}},
-    P.Node{P.OpsADD{}, [7, 1], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsAFTER{}, [11], sg.ci(), P.TNone{}},
-    P.Node{P.OpsADD{}, [1, 7], P.ANone{}, P.TNone{}}
-  ], [0]}
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(0)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(2)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInvalid{}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsBUFFER{}, Nil{}, P.AParam{sg.pa(1, False{})}, P.TNone{}, 0, P.Ops.value(P.OpsBUFFER{})},
+    P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TInt{9}, 0, P.Ops.value(P.OpsADD{})},
+    P.Node{P.OpsALLOC{}, Nil{}, P.AParam{sg.pa(3, False{})}, P.TNone{}, 0, P.Ops.value(P.OpsALLOC{})},
+    P.Node{P.OpsALLOC{}, Nil{}, P.AParam{sg.pa(4, True{})}, P.TNone{}, 0, P.Ops.value(P.OpsALLOC{})},
+    P.Node{P.OpsUNSHARD{}, [7, 1], P.ATuple{[0]}, P.TNone{}, 0, P.Ops.value(P.OpsUNSHARD{})},
+    P.Node{P.OpsSTACK{}, [1, 2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSTACK{})},
+    P.Node{P.OpsSINK{}, [5], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [5], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsCALL{}, [11], sg.ci(), P.TNone{}, 0, P.Ops.value(P.OpsCALL{})},
+    P.Node{P.OpsCALL{}, [11], P.ACall{P.CallInfo{False{}, True{}, False{}, False{}, None{}}}, P.TNone{}, 0, P.Ops.value(P.OpsCALL{})},
+    P.Node{P.OpsCALL{}, [6], sg.ci(), P.TNone{}, 0, P.Ops.value(P.OpsCALL{})},
+    P.Node{P.OpsCALL{}, [12], sg.ci(), P.TNone{}, 0, P.Ops.value(P.OpsCALL{})},
+    P.Node{P.OpsCALL{}, [11], P.ANative{P.NativeInfo{"f", False{}}}, P.TNone{}, 0, P.Ops.value(P.OpsCALL{})},
+    P.Node{P.OpsCALL{}, [7], sg.ci(), P.TNone{}, 0, P.Ops.value(P.OpsCALL{})},
+    P.Node{P.OpsCALL{}, [11, 7], sg.ci(), P.TNone{}, 0, P.Ops.value(P.OpsCALL{})},
+    P.Node{P.OpsCALL{}, [11, 8], sg.ci(), P.TNone{}, 0, P.Ops.value(P.OpsCALL{})},
+    P.Node{P.OpsCALL{}, [11, 5], sg.ci(), P.TNone{}, 0, P.Ops.value(P.OpsCALL{})},
+    P.Node{P.OpsCALL{}, [11, 9], sg.ci(), P.TNone{}, 0, P.Ops.value(P.OpsCALL{})},
+    P.Node{P.OpsADD{}, [7, 1], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})},
+    P.Node{P.OpsADD{}, [1, 2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})},
+    P.Node{P.OpsAFTER{}, [11], sg.ci(), P.TNone{}, 0, P.Ops.value(P.OpsAFTER{})},
+    P.Node{P.OpsADD{}, [1, 7], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsADD{})}
+  ])
 
 def sg.seps(ar: P.Arena, xs: List<&2, U32>) -> String: P.s5.seps(ar, xs)
 
@@ -1726,7 +1715,7 @@ def sg.minted.row(nm: String, +f: P.Found) -> IO(Unit): P.srow(nm, sg.minted.go(
 
 # The `Maybe<&2, U32>` and `Maybe<&2, Bool>` printers. `none` is a Python RAISE in
 # both cases -- `UOp.body` raises RuntimeError on a non-CALL and
-# `UOp.is_inline_call` raises AttributeError on a P.CustomFunction arg -- and the
+# `UOp.is_inline_call` raises AttributeError on a non-CallInfo arg -- and the
 # oracle answers with the exception's NAME, so a row cannot be satisfied by a port
 # that invented the spelling.
 # `none:` NAMES the raise each `None` stands in for rather than printing a bare
@@ -1781,8 +1770,8 @@ def sg.index.rows2(+ar: P.Arena) -> IO(Unit):
     a : Unit <- sg.minted.row("sg_index_st2", P.UOp.index(ar, 10, [2, 3]))
     b : Unit <- sg.minted.row("sg_store_nogate", P.UOp.store(ar, 5, 1, None{}))
     c : Unit <- sg.minted.row("sg_store_gate", P.UOp.store(ar, 5, 1, Some{2}))
-    d : Unit <- sg.minted.row("sg_ins_tag", UOp.ins.of(ar, 6, "x", S.int32()))
-    g : Unit <- sg.minted.row("sg_ins_none", UOp.ins.of(ar, 24, "x", S.int32()))
+    d : Unit <- sg.minted.row("sg_native_none", P.UOp.native(ar, "x", False{}, None{}))
+    g : Unit <- sg.minted.row("sg_native_src", P.UOp.native(ar, "x", False{}, Some{6}))
     h : Unit <- sg.minted.row("sg_wmma", P.UOp.wmma(ar, 5, 1, 6, [16, 16, 16], S.int32(), 32, None{}))
     i : Unit <- sg.ufix.rows(ar)
     sg.idx.tail(ar)
@@ -1807,9 +1796,8 @@ def sg.index.rows(+ar: P.Arena) -> IO(Unit):
 # `sg_store_gate` is the optional-gate row and `sg_store_nogate` is its
 # non-movement pair: the two differ in the THIRD src and in nothing else, so a def
 # that dropped the gate entirely would answer the first row with three srcs.
-# `sg_ins_tag` is `ta` and `sg_ins_none` is `bu`, and they differ ONLY in the tag,
-# which is what makes `UOp.ins`'s third default load-bearing: a port that
-# hardcoded `TNone` passes `sg_ins_none` and fails `sg_ins_tag`.
+# `sg_native_none` has no src and `sg_native_src` has one, so the pair says the src
+# list reaches the node; `UOp.native`'s tag is always `TNone`.
 
 def sg.const.of(+ar: P.Arena) -> IO(Unit):
   do IO<Unit>:
@@ -1986,12 +1974,12 @@ def vr.pa(nm: Maybe<&2, String>) -> P.ParamArg:
 # 1 and 2 are the SAME arm of the arg sum and they must answer the same -- that
 # is the row pair that says the op is genuinely not consulted.
 def vr.arena() -> P.Arena:
-  P.Arena{[
+  P.Arena.of([
     P.Arena.bottom(),
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{vr.pa(Some{"i"})}, P.TNone{}},
-    P.Node{P.OpsBUFFER{}, Nil{}, P.AParam{vr.pa(Some{"buf"})}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{vr.pa(None{})}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(7)}}, P.TNone{}}], [0]}
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{vr.pa(Some{"i"})}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsBUFFER{}, Nil{}, P.AParam{vr.pa(Some{"buf"})}, P.TNone{}, 0, P.Ops.value(P.OpsBUFFER{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{vr.pa(None{})}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(7)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})}])
 
 def vr.show(m: Maybe<&2, String>) -> String:
   match m:
@@ -2205,27 +2193,27 @@ def resolve_returned_after(+fuel: Nat, +ar: P.Arena, +r: U32, t: U32) -> Maybe<&
 def rra.pa(slot: U32) -> P.ParamArg: P.ParamArg.of(slot, S.int32())
 
 def rra.arena() -> P.Arena:
-  P.Arena{[
+  P.Arena.of([
     P.Arena.bottom(),
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(7)}}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(9)}}, P.TNone{}},
-    P.Node{P.OpsBUFFER{}, Nil{}, P.AParam{rra.pa(1)}, P.TNone{}},
-    P.Node{P.OpsAFTER{}, [3], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{rra.pa(2)}, P.TNone{}},
-    P.Node{P.OpsSTORE{}, [4, 1], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [6], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSTORE{}, [4, 2], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [6, 8], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [1], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSINK{}, Nil{}, P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [6, 1], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSTORE{}, [5, 1], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [13], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsUNSHARD{}, [3], P.ATuple{[0]}, P.TNone{}},
-    P.Node{P.OpsSTORE{}, [3, 1], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [16], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsRESHAPE{}, [3], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [16, 18], P.ANone{}, P.TNone{}}], [0]}
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(7)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(9)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsBUFFER{}, Nil{}, P.AParam{rra.pa(1)}, P.TNone{}, 0, P.Ops.value(P.OpsBUFFER{})},
+    P.Node{P.OpsAFTER{}, [3], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsAFTER{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{rra.pa(2)}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsSTORE{}, [4, 1], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSTORE{})},
+    P.Node{P.OpsSINK{}, [6], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSTORE{}, [4, 2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSTORE{})},
+    P.Node{P.OpsSINK{}, [6, 8], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [1], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, Nil{}, P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [6, 1], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSTORE{}, [5, 1], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSTORE{})},
+    P.Node{P.OpsSINK{}, [13], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsUNSHARD{}, [3], P.ATuple{[0]}, P.TNone{}, 0, P.Ops.value(P.OpsUNSHARD{})},
+    P.Node{P.OpsSTORE{}, [3, 1], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSTORE{})},
+    P.Node{P.OpsSINK{}, [16], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsRESHAPE{}, [3], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsRESHAPE{})},
+    P.Node{P.OpsSINK{}, [16, 18], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})}])
 
 # The printer, and it reads the op out of the FOUND'S OWN ARENA. That is not
 # tidiness: the `rra_param` answer is a freshly minted AFTER, and a reader using the
@@ -2563,11 +2551,11 @@ def vd_pa(slot: U32, nm: Maybe<&2, String>) -> P.ParamArg:
 # `rra`'s arena follows and the reason `vrn_*` can gate `P.UOp.variable` from inside
 # the file that uses it.
 def vd_arena() -> P.Arena:
-  P.Arena{[
+  P.Arena.of([
     P.Arena.bottom(),
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{vd_pa(P.ParamArg.no_slot(), Some{"i"})}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{vd_pa(P.ParamArg.no_slot(), Some{"j"})}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(5)}}, P.TNone{}}], [0]}
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{vd_pa(P.ParamArg.no_slot(), Some{"i"})}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{vd_pa(P.ParamArg.no_slot(), Some{"j"})}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(5)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})}])
 
 def vd_put(nm: String, x: H.I64, base: P.VarVals) -> P.VarVals:
   P.VarVals{Map.set(&2, H.I64, P.VarVals.m(base), nm, x)}
@@ -2823,49 +2811,49 @@ def fs.aparam(slot: U32, nm: String) -> P.ParamArg:
     S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def fs.ar() -> P.Arena:
-  P.Arena{[
+  P.Arena.of([
     P.Arena.bottom(),
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.gparam(0)}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.gparam(1)}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.gparam(2)}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.gparam(3)}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.aparam(2, "b")}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.aparam(3, "c")}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.aparam(1, "a")}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(0)}}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(16)}}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(4)}}, P.TNone{}},
-    P.Node{P.OpsINDEX{}, [1, 8], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsINDEX{}, [2, 8], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsINDEX{}, [3, 8], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsINDEX{}, [4, 8], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSTORE{}, [12, 9], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsLOAD{}, [13], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSTORE{}, [14, 9], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsLOAD{}, [15], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsCAST{}, [12], P.ADt{S.int32()}, P.TNone{}},
-    P.Node{P.OpsSTORE{}, [20, 9], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSHRINK{}, [1], P.ATuple{Nil{}}, P.TNone{}},
-    P.Node{P.OpsSTORE{}, [22, 9], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsSPECIAL{}, [10], P.AStr{"g0"}, P.TNone{}},
-    P.Node{P.OpsSPECIAL{}, [11], P.AStr{"l0"}, P.TNone{}},
-    P.Node{P.OpsSPECIAL{}, [5], P.AStr{"g0"}, P.TNone{}},
-    P.Node{P.OpsSINK{}, Nil{}, P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [8], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [5], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [1], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [16], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [17], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [18, 19], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [6, 7, 5], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [1, 1], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [24, 25], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [26], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [21], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [23], P.AKernel{P.KernelInfo.of()}, P.TNone{}},
-    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.gparam_named(0, "h")}, P.TNone{}},
-    P.Node{P.OpsSINK{}, [1, 40], P.AKernel{P.KernelInfo.of()}, P.TNone{}}], [0]}
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.gparam(0)}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.gparam(1)}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.gparam(2)}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.gparam(3)}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.aparam(2, "b")}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.aparam(3, "c")}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.aparam(1, "a")}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(0)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(16)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(4)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsINDEX{}, [1, 8], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsINDEX{})},
+    P.Node{P.OpsINDEX{}, [2, 8], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsINDEX{})},
+    P.Node{P.OpsINDEX{}, [3, 8], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsINDEX{})},
+    P.Node{P.OpsINDEX{}, [4, 8], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsINDEX{})},
+    P.Node{P.OpsSTORE{}, [12, 9], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSTORE{})},
+    P.Node{P.OpsLOAD{}, [13], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsLOAD{})},
+    P.Node{P.OpsSTORE{}, [14, 9], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSTORE{})},
+    P.Node{P.OpsLOAD{}, [15], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsLOAD{})},
+    P.Node{P.OpsCAST{}, [12], P.ADt{S.int32()}, P.TNone{}, 0, P.Ops.value(P.OpsCAST{})},
+    P.Node{P.OpsSTORE{}, [20, 9], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSTORE{})},
+    P.Node{P.OpsSHRINK{}, [1], P.ATuple{Nil{}}, P.TNone{}, 0, P.Ops.value(P.OpsSHRINK{})},
+    P.Node{P.OpsSTORE{}, [22, 9], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSTORE{})},
+    P.Node{P.OpsSPECIAL{}, [10], P.AStr{"g0"}, P.TNone{}, 0, P.Ops.value(P.OpsSPECIAL{})},
+    P.Node{P.OpsSPECIAL{}, [11], P.AStr{"l0"}, P.TNone{}, 0, P.Ops.value(P.OpsSPECIAL{})},
+    P.Node{P.OpsSPECIAL{}, [5], P.AStr{"g0"}, P.TNone{}, 0, P.Ops.value(P.OpsSPECIAL{})},
+    P.Node{P.OpsSINK{}, Nil{}, P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [8], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [5], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [1], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [16], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [17], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [18, 19], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [6, 7, 5], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [1, 1], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [24, 25], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [26], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [21], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsSINK{}, [23], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})},
+    P.Node{P.OpsPARAM{}, Nil{}, P.AParam{fs.gparam_named(0, "h")}, P.TNone{}, 0, P.Ops.value(P.OpsPARAM{})},
+    P.Node{P.OpsSINK{}, [1, 40], P.AKernel{P.KernelInfo.of()}, P.TNone{}, 0, P.Ops.value(P.OpsSINK{})}])
 
 # the printers. a U32 list, an I64 list, and the target.
 def fs.u32_text.go(+ys: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
@@ -3013,14 +3001,14 @@ def UOp.set(+ar: P.Arena, +self: U32, val: U32, end: Maybe<&2, List<&2, U32>>) -
 def set_pa(slot: U32) -> P.ParamArg: P.ParamArg.of(slot, S.int32())
 
 def set_ar() -> P.Arena:
-  P.Arena{[
+  P.Arena.of([
     P.Arena.bottom(),
-    P.Node{P.OpsBUFFER{}, Nil{}, P.AParam{set_pa(1)}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{}},
-    P.Node{P.OpsSTORE{}, [1, 2], P.ANone{}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(7)}}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(9)}}, P.TNone{}},
-    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(3)}}, P.TNone{}}], [0]}
+    P.Node{P.OpsBUFFER{}, Nil{}, P.AParam{set_pa(1)}, P.TNone{}, 0, P.Ops.value(P.OpsBUFFER{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsSTORE{}, [1, 2], P.ANone{}, P.TNone{}, 0, P.Ops.value(P.OpsSTORE{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(7)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(9)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})},
+    P.Node{P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(3)}}, P.TNone{}, 0, P.Ops.value(P.OpsCONST{})}])
 
 # the printer is `P.Rng.srcops.seeded` (ops.bend:5970) and not a new one. It folds
 # op names in SOURCE ORDER with no trailing separator, which is the whole of what
@@ -3144,13 +3132,13 @@ def main() -> IO(Unit):
     p : Unit <- row("alu_permutes", t_alu_permutes())
     row("early_reject", t_early_reject())
     row("ler_len", t_ler_len())
-    # --- THE P.CustomFunction LANE. ops.py:1394/1258. `eq_customfunction` and
-    # --- `P.CustomFunction.of` had no row, so three mutations of them moved nothing.
+    # --- THE P.NativeInfo LANE. ops.py:1381. `eq_nativeinfo` and `P.NativeInfo`'s
+    # --- defaults had no row, so three mutations of them moved nothing.
     row("cfun_interns", t_cfun_interns())
-    row("cfun_dtype_splits", t_cfun_dtype_splits())
+    row("cfun_fmt_splits", t_cfun_fmt_splits())
     row("cfun_name_splits", t_cfun_name_splits())
-    P.srow("cfun_arg", t_cfun_arg())
-    P.srow("cfun_of", cfun_of_str())
+    P.srow("cfun_arg", t_native_arg())
+    P.srow("cfun_of", native_of_str())
     # --- THE BLOB LANE. ops.py:201. `ABlob` is the intern key's bytes half and it
     # --- compared the LENGTH, so two different same-length blobs were ONE node.
     row("blob_interns", t_blob_interns())
@@ -3287,29 +3275,12 @@ def main() -> IO(Unit):
 #     only writer is `codegen/__init__.py:446` and `do_estimates` is a WALL in
 #     `codegen/kernel.bend`, so every `P.KernelInfo` the port builds carries
 #     `estimates=None`.
-#   `P.CustomFunction` -- PORTED 2026-10-03, at ops.py's own position (between
-#     `OPAQUE_CALL_BODIES` and `P.CallInfo`), together with `P.Arg`'s `ACustom` arm,
-#     `eq_customfunction` and `P.UOp.custom_function`. The old text here said it was
-#     PORTABLE but unreachable and so would "land with" the P6 hcq2 work; it landed
-#     without it, because `uop/spec.py:110`'s `isinstance(x.arg, P.CustomFunction)`
-#     needs the datatype and `spec.bend`'s `sh_22` is stale until it has one. Being
-#     P6 only ever described the CALLERS, never the type.
-#     what is still open is the other half, and it is not optional: upstream moved
-#     `P.CallInfo.dtype` into `P.CustomFunction.dtype`, so a CALL's return dtype now
-#     lives on its CUSTOM_FUNCTION body (`dtype_from_uop`'s CALL arm is
-#     `return src[0].dtype`). `P.CallInfo` here STILL HAS `dtype`, and it is still
-#     read by `eq_callinfo` and by `uop/spec.bend`'s `arg_call`/`sh_23`. So the
-#     re-cut is a SEPARATE change with its own blast radius, not a field delete:
-#     `sh_23` compares a DECLARED dtype against the node's own, and under HEAD
-#     there is no declared dtype to compare -- the CALL's dtype IS its body's. P3,
-#     with `dtype_from_uop`.
-#     MEASURED 2026-10-06, so the next reader does not have to re-derive it: the
-#     eleven-site, seven-file delete is APPLIED AND GREEN in a scratch copy of this
-#     tree, it moves `--graph loop`'s `arg` chunk to CPython's bytes, and it closes
-#     HALF the row -- `dtype` and `shape` stay `?` because `fold.bend` never settles
-#     that node, which is a second defect. See the `P.CallInfo` block above for the
-#     `git log -S` pin, and `spec.bend`'s own `arg_call` comment for its stale half.
-#   `UPat.custom_function(fn, kwargs)` -- ops.py:1509 upstream, still NOT PORTED. A
+#   `P.NativeInfo` -- PORTED 2026-12-06, at ops.py's own position (before
+#     `P.CallInfo`), together with `P.Arg`'s `ANative` arm, `eq_nativeinfo` and
+#     `P.UOp.native`. It replaces `P.CustomFunction`, which the re-vendor deleted, and
+#     it absorbs `AInk` (the old `(str, DType)` arg of INS/CUSTOM/CUSTOMI): a native's
+#     dtype is its single src's (`dtype_from_uop`, ops.py:146), so no arg carries one.
+#   `UPat.native(code, kwargs)` -- ops.py:1496 upstream, still NOT PORTED. A
 #     `PatternMatcher` rule constructor, so it lands with `uop/upat.py`.
 #   `UOp.param_like(slot, name=None)` -- ops.py:1241 upstream. `name` was added so a
 #     scalar argument can be bound by NAME while its slot and value stay out of the
@@ -3319,11 +3290,13 @@ def main() -> IO(Unit):
 #     it computes the offset with `strides_for_shape` instead of a
 #     `pm_contiguous_view_offset` matcher. P3 with `symbolic.bend`; the matcher form is
 #     NOT PORTED for the reason the pattern compiler is, below.
-#   `grad_fxn` in `P.CallInfo` and `uopfunc` -- a Python function object; a Bend
-#     closure is single-use and is a `Type`, so it cannot be a `Data` field.
+#   `grad_fxn` in `P.CallInfo` -- a Python function object; a Bend closure is single-use
+#     and is a `Type`, so it cannot be a `Data` field. The port carries `Bool`.
 #     The reverse-mode plumbing is `tinygrad/nn/gradient.py`, P7.
-#   `aux` in `P.CallInfo` and `trace_num` -- the per-call side channel, written by
-#     the hcq paths in `tinygrad/runtime/ops_*.py`, which are out of scope.
+#   `P.CallInfo.hcq`'s CONSUMERS -- the RECORD is modelled (`P.HCQInfo`), but
+#     `realize.py:22`'s submitter arm needs `Device[...]` and the per-kernel payload;
+#     see `ops.bend`'s `HCQInfo` TODO. `trace_num` is written by the hcq paths in
+#     `tinygrad/runtime/ops_*.py`, which are out of scope.
 #   `uopfunc`'s `inspect.signature(fn).bind(...)` -- Python reflection over a
 #     function object, used to turn uop arguments into params. P7 with the mixin.
 #   `is_any`, `custom_early_reject`, `allow_any_len`, `permutations` and

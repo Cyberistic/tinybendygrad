@@ -1191,9 +1191,10 @@ def is_buffer(op: O.Op) -> Bool:
   match op:
     case O.OpsBUFFER{}: True{}
     case _: False{}
-def is_customi(op: O.Op) -> Bool:
+# CUSTOMI was absorbed by NATIVE (`x.arg.fmt`'s inline text); this is that op's test.
+def is_native(op: O.Op) -> Bool:
   match op:
-    case O.OpsCUSTOMI{}: True{}
+    case O.OpsNATIVE{}: True{}
     case _: False{}
 def is_end(op: O.Op) -> Bool:
   match op:
@@ -1249,6 +1250,7 @@ def eq_op(x: O.Op, y: O.Op) -> Bool:
     case O.OpsSPECIAL{} O.OpsSPECIAL{}: True{}
     case O.OpsBUFFER{} O.OpsBUFFER{}: True{}
     case O.OpsALLOC{} O.OpsALLOC{}: True{}
+    case O.OpsEXTERN{} O.OpsEXTERN{}: True{}
     case O.OpsNOOP{} O.OpsNOOP{}: True{}
     case O.OpsREWRITE_ERROR{} O.OpsREWRITE_ERROR{}: True{}
     case O.OpsPARAM{} O.OpsPARAM{}: True{}
@@ -1304,16 +1306,13 @@ def eq_op(x: O.Op, y: O.Op) -> Bool:
     case O.OpsENDIF{} O.OpsENDIF{}: True{}
     case O.OpsBACKEDGE{} O.OpsBACKEDGE{}: True{}
     case O.OpsCONST{} O.OpsCONST{}: True{}
-    case O.OpsCUSTOM{} O.OpsCUSTOM{}: True{}
-    case O.OpsCUSTOMI{} O.OpsCUSTOMI{}: True{}
-    case O.OpsINS{} O.OpsINS{}: True{}
     case O.OpsCONTIGUOUS_BACKWARD{} O.OpsCONTIGUOUS_BACKWARD{}: True{}
     case O.OpsDETACH{} O.OpsDETACH{}: True{}
     case O.OpsSTAGE{} O.OpsSTAGE{}: True{}
     case O.OpsCOPY{} O.OpsCOPY{}: True{}
     case O.OpsMSELECT{} O.OpsMSELECT{}: True{}
     case O.OpsMSTACK{} O.OpsMSTACK{}: True{}
-    case O.OpsCUSTOM_FUNCTION{} O.OpsCUSTOM_FUNCTION{}: True{}
+    case O.OpsNATIVE{} O.OpsNATIVE{}: True{}
     case O.OpsRESHAPE{} O.OpsRESHAPE{}: True{}
     case O.OpsPERMUTE{} O.OpsPERMUTE{}: True{}
     case O.OpsEXPAND{} O.OpsEXPAND{}: True{}
@@ -1572,7 +1571,7 @@ def ku_indent(depth: U32) -> String:
 def ku_inline2a(+op: O.Op, k: KU, +kus: List<&2, List<&2, KU>>) -> Bool:
   Bool.or(Bool.and(is_cast(op), ku_is_const_at(kus, KU.src0(k))),
     Bool.or(Bool.or(is_index(op), is_shrink(op)),
-      Bool.or(is_customi(op), is_refparam(op))))
+      Bool.or(is_native(op), is_refparam(op))))
 
 def ku_inline2b2a(+op: O.Op, +k: KU) -> Bool:
   Bool.and(Bool.or(is_cast(op), is_bitcast(op)),
@@ -2238,7 +2237,7 @@ def _render.one.go(op: O.Op, dev: U32, i: U32, +k: KU, +kus: List<&2, List<&2, K
     # with `rt`. MEASURED: "" here made the RESHAPE's modulus divisor print as `` and the
     # C read `...%`; the const's value (20/12/15) was never in the row table at all.
     case O.OpsCONST{}: st_put(st, ku_const_repr.of(KU.arg(k)))
-    case O.OpsCUSTOM_FUNCTION{}: st_put(st, "")
+    case O.OpsNATIVE{}: st_put(st, "")
     case O.OpsSINK{}: st_put(st_name(st, KUArg.sink_name(KU.arg(k))), "")
     case O.OpsSTACK{}: Bool.pick(St, U32.is_eq(KU.nsrc(k), 0), st_put(st, ""),
       _render.named(dev, i, k, kus, st))

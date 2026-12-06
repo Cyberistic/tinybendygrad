@@ -79,88 +79,88 @@ def addr_of(nm: U32) -> S.Addr:
     case 114: S.AReg{}       # "r"
     case _: S.Aalu{}
 
-# ENUM-PIN 56feedfd5ba184a9
+# ENUM-PIN 56feedfd5ba184a9 -- STALE as of the 2026-12-06 re-vendor: the enum moved 76 -> 74
+# (CUSTOM/CUSTOMI/INS deleted, EXTERN/NATIVE added) and this tree has no derivation of the
+# hash, so it cannot be recomputed here.
+# TODO(p3) derive ENUM-PIN from `uop/ops.bend`'s `type Op is Data:` block.
 # the arms are ordered by measured frequency, not by the enum. `match` is a linear chain of string
-# comparisons, so an arm costs (its position) compares -- at enum order that averages ~38 per uop over 75
+# comparisons, so an arm costs (its position) compares -- at enum order that averages ~38 per uop over 74
 # members. MEASURED over the 5 fixture kernels (782 uops): eight op names cover
 def op_by_idx(nm: U32) -> O.Op:
   match nm:
-    case 30: O.OpsADD{}
-    case 16: O.OpsINDEX{}
-    case 57: O.OpsCONST{}
-    case 21: O.OpsCAST{}
-    case 31: O.OpsMUL{}
-    case 18: O.OpsLOAD{}
-    case 37: O.OpsCMPLT{}
-    case 19: O.OpsSTORE{}
-    case 13: O.OpsAFTER{}
-    case 5: O.OpsPARAM{}
-    case 49: O.OpsWHERE{}
-    case 52: O.OpsRANGE{}
-    case 54: O.OpsEND{}
-    case 17: O.OpsSHRINK{}
-    case 42: O.OpsAND{}
-    case 32: O.OpsSHL{}
-    case 12: O.OpsSINK{}
-    case 14: O.OpsSTACK{}
+    case 31: O.OpsADD{}
+    case 17: O.OpsINDEX{}
+    case 22: O.OpsCAST{}
+    case 32: O.OpsMUL{}
+    case 19: O.OpsLOAD{}
+    case 38: O.OpsCMPLT{}
+    case 20: O.OpsSTORE{}
+    case 14: O.OpsAFTER{}
+    case 6: O.OpsPARAM{}
+    case 50: O.OpsWHERE{}
+    case 53: O.OpsRANGE{}
+    case 55: O.OpsEND{}
+    case 18: O.OpsSHRINK{}
+    case 43: O.OpsAND{}
+    case 33: O.OpsSHL{}
+    case 13: O.OpsSINK{}
+    case 15: O.OpsSTACK{}
     case 1: O.OpsBUFFER{}
     case 0: O.OpsSPECIAL{}
     case 2: O.OpsALLOC{}
-    case 3: O.OpsNOOP{}
-    case 4: O.OpsREWRITE_ERROR{}
-    case 7: O.OpsCALL{}
-    case 8: O.OpsPROGRAM{}
-    case 9: O.OpsLINEAR{}
-    case 10: O.OpsSOURCE{}
-    case 11: O.OpsBINARY{}
-    case 15: O.OpsGETADDR{}
-    case 20: O.OpsWMMA{}
-    case 22: O.OpsBITCAST{}
-    case 23: O.OpsEXP2{}
-    case 24: O.OpsLOG2{}
-    case 25: O.OpsSIN{}
-    case 26: O.OpsSQRT{}
-    case 27: O.OpsRECIP{}
-    case 28: O.OpsNEG{}
-    case 29: O.OpsTRUNC{}
-    case 33: O.OpsSHR{}
-    case 34: O.OpsTRUNCDIV{}
-    case 35: O.OpsMAX{}
-    case 36: O.OpsTRUNCMOD{}
-    case 38: O.OpsCMPNE{}
-    case 39: O.OpsCMPEQ{}
-    case 40: O.OpsXOR{}
-    case 41: O.OpsOR{}
-    case 43: O.OpsTHREEFRY{}
-    case 44: O.OpsSUB{}
-    case 45: O.OpsFDIV{}
-    case 46: O.OpsPOW{}
-    case 47: O.OpsDIV{}
-    case 48: O.OpsMOD{}
-    case 50: O.OpsMULACC{}
-    case 51: O.OpsBARRIER{}
-    case 53: O.OpsIF{}
-    case 55: O.OpsENDIF{}
-    case 56: O.OpsBACKEDGE{}
-    case 58: O.OpsCUSTOM{}
-    case 59: O.OpsCUSTOMI{}
-    case 60: O.OpsINS{}
-    case 61: O.OpsCONTIGUOUS_BACKWARD{}
-    case 62: O.OpsDETACH{}
-    case 63: O.OpsSTAGE{}
-    case 64: O.OpsCOPY{}
-    case 65: O.OpsMSELECT{}
-    case 66: O.OpsMSTACK{}
-    case 67: O.OpsCUSTOM_FUNCTION{}
-    case 68: O.OpsRESHAPE{}
-    case 69: O.OpsPERMUTE{}
-    case 70: O.OpsEXPAND{}
-    case 71: O.OpsPAD{}
-    case 72: O.OpsUNSHARD{}
-    case 73: O.OpsREDUCE{}
-    case 74: O.OpsALLREDUCE{}
-    case 75: O.OpsPYLITERAL{}
-    case 6: O.OpsREFPARAM{}
+    case 4: O.OpsNOOP{}
+    case 5: O.OpsREWRITE_ERROR{}
+    case 8: O.OpsCALL{}
+    case 9: O.OpsPROGRAM{}
+    case 10: O.OpsLINEAR{}
+    case 11: O.OpsSOURCE{}
+    case 12: O.OpsBINARY{}
+    case 16: O.OpsGETADDR{}
+    case 21: O.OpsWMMA{}
+    case 23: O.OpsBITCAST{}
+    case 24: O.OpsEXP2{}
+    case 25: O.OpsLOG2{}
+    case 26: O.OpsSIN{}
+    case 27: O.OpsSQRT{}
+    case 28: O.OpsRECIP{}
+    case 29: O.OpsNEG{}
+    case 30: O.OpsTRUNC{}
+    case 34: O.OpsSHR{}
+    case 35: O.OpsTRUNCDIV{}
+    case 36: O.OpsMAX{}
+    case 37: O.OpsTRUNCMOD{}
+    case 39: O.OpsCMPNE{}
+    case 40: O.OpsCMPEQ{}
+    case 41: O.OpsXOR{}
+    case 42: O.OpsOR{}
+    case 44: O.OpsTHREEFRY{}
+    case 45: O.OpsSUB{}
+    case 46: O.OpsFDIV{}
+    case 47: O.OpsPOW{}
+    case 48: O.OpsDIV{}
+    case 49: O.OpsMOD{}
+    case 51: O.OpsMULACC{}
+    case 52: O.OpsBARRIER{}
+    case 54: O.OpsIF{}
+    case 56: O.OpsENDIF{}
+    case 57: O.OpsBACKEDGE{}
+    case 59: O.OpsCONTIGUOUS_BACKWARD{}
+    case 60: O.OpsDETACH{}
+    case 61: O.OpsSTAGE{}
+    case 62: O.OpsCOPY{}
+    case 63: O.OpsMSELECT{}
+    case 64: O.OpsMSTACK{}
+    case 66: O.OpsRESHAPE{}
+    case 67: O.OpsPERMUTE{}
+    case 68: O.OpsEXPAND{}
+    case 69: O.OpsPAD{}
+    case 70: O.OpsUNSHARD{}
+    case 71: O.OpsREDUCE{}
+    case 72: O.OpsALLREDUCE{}
+    case 73: O.OpsPYLITERAL{}
+    case 7: O.OpsREFPARAM{}
+    case 65: O.OpsNATIVE{}
+    case 3: O.OpsEXTERN{}
     case _: O.OpsCONST{}
 
 def op_of(+nm: U32) -> O.Op: op_by_idx(nm)

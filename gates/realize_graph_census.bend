@@ -292,8 +292,8 @@ def rs_pay(a: O.Arg, ar: O.Arena) -> String:
     # `dtype` is `dtypes.i32`, `addrspace` is GLOBAL on the eleven buffer args and ALU on
     # the four var args, `size` is `16` or absent).
     case O.AParam{pa}: rs_pay.pa(pa)
-    case O.ACustom{cf}: rs_pay.box(O.CustomFunction.name(cf))
-    case O.ACall{ci}: rs_pay.box(rs_opt_str(O.CallInfo.name(ci)))
+    case O.ANative{ni}: rs_pay.box(O.NativeInfo.code(ni))
+    case O.ACall{ci}: rs_pay.box(Bool.show(O.CallInfo.inline(ci)))
     # NAME : BEAM, AND THE BEAM IS WHY THIS ARM IS HERE: `rz_kernel_beam` reads it and
     # `pm_beam` writes it, so `k1` (beam 0) and `k2` (beam 2) printed `SINK/0` ALIKE in every
     # cone, and `gates/realize_graph_census-mutate.py`'s `X5` -- `k2`'s beam 2 -> 5 -- was
@@ -459,8 +459,8 @@ def rs_bnd(slot: U32, nm: String) -> O.ParamArg:
   O.ParamArg{slot, S.int32(), Some{rs_zf()}, Some{nm}, S.Aalu{},
              None{}, False{}, None{}, Some{0}, False{}, Some{O.CInt{H.i64_of_i32(4)}}, None{}}
 
-def rs_ci(nm: String) -> O.CallInfo:
-  O.CallInfo{Some{nm}, False{}, False{}, S.void()}
+def rs_ci() -> O.CallInfo:
+  O.CallInfo.of()
 
 def rs_ki(nm: String, beam: U32) -> O.KernelInfo:
   O.KernelInfo{nm, Nil{}, None{}, None{}, beam, False{}, True{}}
@@ -471,8 +471,8 @@ def rs_pi(gs: List<&2, U32>, vars: List<&2, U32>, outs: List<&2, U32>, ins: List
 # `AInt` is MSELECT's shard index (`UOp.mselect`, ops.py:769) and `ADev` is `GETADDR`'s
 # device (ops.py:844); `UOp.new_buffer` mints them, and this file builds the nodes
 # directly because it is a fixture, not a reimplementation of a reader.
-def rs_call(nm: String, +ar: O.Arena, src: List<&2, U32>) -> O.Found:
-  O.UOp.new(ar, O.OpsCALL{}, src, O.ACall{rs_ci(nm)}, O.TNone{})
+def rs_call(+ar: O.Arena, src: List<&2, U32>) -> O.Found:
+  O.UOp.new(ar, O.OpsCALL{}, src, O.ACall{rs_ci()}, O.TNone{})
 
 # The 22 new nodes, in slot order 42..63, plus `rs_x64`/`rs_x65` after them. `main_arena`
 # has no MSELECT, no GETADDR, no
@@ -530,31 +530,31 @@ def rs_x48(+ar: O.Arena) -> O.Found:
   O.UOp.new(ar, O.OpsMSTACK{}, [3, 4], O.ANone{}, O.TNone{})
 
 def rs_x49(+ar: O.Arena) -> O.Found:
-  rs_call("vs", ar, [8, 4, 46])
+  rs_call(ar, [8, 4, 46])
 
 def rs_x50(+ar: O.Arena) -> O.Found:
-  rs_call("vm", ar, [8, 4, 47])
+  rs_call(ar, [8, 4, 47])
 
 def rs_x51(+ar: O.Arena) -> O.Found:
-  rs_call("vg", ar, [8, 4, 48])
+  rs_call(ar, [8, 4, 48])
 
 def rs_x52(+ar: O.Arena) -> O.Found:
-  rs_call("vk", ar, [8, 4, 49])
+  rs_call(ar, [8, 4, 49])
 
 def rs_x53(+ar: O.Arena) -> O.Found:
-  rs_call("ss", ar, [8, 8])
+  rs_call(ar, [8, 8])
 
 def rs_x54(+ar: O.Arena) -> O.Found:
   O.UOp.new(ar, O.OpsSINK{}, Nil{}, O.ANone{}, O.TNone{})
 
 def rs_x55(+ar: O.Arena) -> O.Found:
-  rs_call("nk", ar, [55, 3])
+  rs_call(ar, [55, 3])
 
 def rs_x56(+ar: O.Arena) -> O.Found:
   O.UOp.new(ar, O.OpsPROGRAM{}, [55], O.AProgram{rs_pi([0, 1], Nil{}, [0], [1])}, O.TNone{})
 
 def rs_x57(+ar: O.Arena) -> O.Found:
-  rs_call("nb", ar, [57, 10, 11])
+  rs_call(ar, [57, 10, 11])
 
 def rs_x58(+ar: O.Arena) -> O.Found:
   O.UOp.new(ar, O.OpsLINEAR{}, [53, 50], O.ANone{}, O.TNone{})
@@ -563,10 +563,10 @@ def rs_x59(+ar: O.Arena) -> O.Found:
   O.UOp.new(ar, O.OpsPROGRAM{}, [8], O.AProgram{rs_pi([0, 1, 2], Nil{}, [2], [1])}, O.TNone{})
 
 def rs_x60(+ar: O.Arena) -> O.Found:
-  rs_call("mb", ar, [60, 10, 11, 47])
+  rs_call(ar, [60, 10, 11, 47])
 
 def rs_x61(+ar: O.Arena) -> O.Found:
-  rs_call("vb", ar, [8, 3, 42])
+  rs_call(ar, [8, 3, 42])
 
 # THE GETADDR OVER A PARAM, AND IT IS THE POINT OF THE NODE. `ops.py:844` builds
 # `UOp(Ops.GETADDR, src=(self,), ...)` and `self` is a PARAM as often as a BUFFER. A
@@ -587,7 +587,7 @@ def rs_x62(+ar: O.Arena) -> O.Found:
 # (`run_linear` iterates `linear.src`, `lower_and_compile` walks `linear.toposort()`),
 # so "unreferenced" is a fact about roots and not about garbage.
 def rs_x63(+ar: O.Arena) -> O.Found:
-  rs_call("vv", ar, [8, 4, 63, 43])
+  rs_call(ar, [8, 4, 63, 43])
 
 # THE MULTI-DEVICE BUFFER, AND IT IS THE ROW `kern` HAD NO ANSWER FOR. `realize.py:41` is
 # `[(d, call, None) for d in to_tuple(call.src[1].device)]` and `to_tuple`
@@ -613,7 +613,7 @@ def rs_x64(+ar: O.Arena) -> O.Found:
 
 # THE CALL WHOSE `src[1]` IS IT, so `kern` has a row with TWO devices in the answer.
 def rs_x65(+ar: O.Arena) -> O.Found:
-  rs_call("dm", ar, [12, 65])
+  rs_call(ar, [12, 65])
 
 # THE ARENA. `main_arena`'s 42 slots, index for index, plus the twenty-two above chained onto
 # its arena -- `O.UOp.new` returns the GROWN arena inside an `O.Found`, so handing back a
@@ -989,7 +989,7 @@ def rs_tag_of(drv: U32) -> String:
   match drv:
     case 0: "PROGRAM"
     case 1: "STORE"
-    case 2: "CUSTOM_FUNCTION"
+    case 2: "NATIVE"
     case 3: "RANGE"
     case 4: "PARAM"
     case 5: "SINK"
@@ -1037,16 +1037,16 @@ def rs_cnt_store(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
       rs_cnt_store(q, ar, k, U32.add(acc, s))
 
 
-def rs_hit_custom_function(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsCUSTOM_FUNCTION{}))
+def rs_hit_native(ar: O.Arena, n: U32) -> U32:
+  rs_one(O.op_is(ar, n, O.OpsNATIVE{}))
 
-def rs_cnt_custom_function(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
+def rs_cnt_native(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
     case 0n: acc
     case 1n+q:
       +k = U32.add(n, 1)
-      s = rs_hit_custom_function(ar, n)
-      rs_cnt_custom_function(q, ar, k, U32.add(acc, s))
+      s = rs_hit_native(ar, n)
+      rs_cnt_native(q, ar, k, U32.add(acc, s))
 
 
 def rs_hit_range(ar: O.Arena, n: U32) -> U32:
@@ -1167,7 +1167,7 @@ def rs_arms.tag(ar: O.Arena, tag: U32, f: Nat) -> List<&2, String>:
   match tag:
     case 0: rs_put("arm_PROGRAM", U32.show(rs_cnt_program(f, ar, 1, 0)))
     case 1: rs_put("arm_STORE", U32.show(rs_cnt_store(f, ar, 1, 0)))
-    case 2: rs_put("arm_CUSTOM_FUNCTION", U32.show(rs_cnt_custom_function(f, ar, 1, 0)))
+    case 2: rs_put("arm_NATIVE", U32.show(rs_cnt_native(f, ar, 1, 0)))
     case 3: rs_put("arm_RANGE", U32.show(rs_cnt_range(f, ar, 1, 0)))
     case 4: rs_put("arm_PARAM", U32.show(rs_cnt_param(f, ar, 1, 0)))
     case 5: rs_put("arm_SINK", U32.show(rs_cnt_sink(f, ar, 1, 0)))

@@ -79,20 +79,20 @@ def op_row(nm: String, py: String, op: O.Op) -> IO(Unit):
 # THE OP ENUMERATION, in the order `Op` is declared in ops.bend, which is also the
 # order `uop/__init__.py` says controls the toposort -- so this list is not only
 # a fixture, it is the file's own statement of which ops exist. MEASURED: the
-# seventy-five names here and the seventy-five `Ops` members CPython enumerates
+# seventy-four names here and the seventy-four `Ops` members CPython enumerates
 # are the SAME SET with no member on either side, which is what makes
 # `uops_color` total rather than partial.
 def op_list() -> List<&2, O.Op>:
   List.concat(&2, O.Op, [
-    [O.OpsSPECIAL{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsNOOP{}, O.OpsREWRITE_ERROR{}, O.OpsPARAM{}, O.OpsREFPARAM{}, O.OpsCALL{}, O.OpsPROGRAM{}],
+    [O.OpsSPECIAL{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsEXTERN{}, O.OpsNOOP{}, O.OpsREWRITE_ERROR{}, O.OpsPARAM{}, O.OpsREFPARAM{}, O.OpsCALL{}, O.OpsPROGRAM{}],
     [O.OpsLINEAR{}, O.OpsSOURCE{}, O.OpsBINARY{}, O.OpsSINK{}, O.OpsAFTER{}, O.OpsSTACK{}, O.OpsGETADDR{}],
     [O.OpsINDEX{}, O.OpsSHRINK{}, O.OpsLOAD{}, O.OpsSTORE{}, O.OpsWMMA{}, O.OpsCAST{}, O.OpsBITCAST{}, O.OpsEXP2{}],
     [O.OpsLOG2{}, O.OpsSIN{}, O.OpsSQRT{}, O.OpsRECIP{}, O.OpsNEG{}, O.OpsTRUNC{}, O.OpsADD{}, O.OpsMUL{}],
     [O.OpsSHL{}, O.OpsSHR{}, O.OpsTRUNCDIV{}, O.OpsMAX{}, O.OpsTRUNCMOD{}, O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCMPEQ{}],
     [O.OpsXOR{}, O.OpsOR{}, O.OpsAND{}, O.OpsTHREEFRY{}, O.OpsSUB{}, O.OpsFDIV{}, O.OpsPOW{}, O.OpsDIV{}],
     [O.OpsMOD{}, O.OpsWHERE{}, O.OpsMULACC{}, O.OpsBARRIER{}, O.OpsRANGE{}, O.OpsIF{}, O.OpsEND{}, O.OpsENDIF{}],
-    [O.OpsBACKEDGE{}, O.OpsCONST{}, O.OpsCUSTOM{}, O.OpsCUSTOMI{}, O.OpsINS{}, O.OpsCONTIGUOUS_BACKWARD{}, O.OpsDETACH{}, O.OpsSTAGE{}],
-    [O.OpsCOPY{}, O.OpsMSELECT{}, O.OpsMSTACK{}, O.OpsCUSTOM_FUNCTION{}, O.OpsRESHAPE{}, O.OpsPERMUTE{}, O.OpsEXPAND{}, O.OpsPAD{}],
+    [O.OpsBACKEDGE{}, O.OpsCONST{}, O.OpsCONTIGUOUS_BACKWARD{}, O.OpsDETACH{}, O.OpsSTAGE{}],
+    [O.OpsCOPY{}, O.OpsMSELECT{}, O.OpsMSTACK{}, O.OpsNATIVE{}, O.OpsRESHAPE{}, O.OpsPERMUTE{}, O.OpsEXPAND{}, O.OpsPAD{}],
     [O.OpsUNSHARD{}, O.OpsREDUCE{}, O.OpsALLREDUCE{}, O.OpsPYLITERAL{}]])
 
 def wave_of.at(m: Maybe<&1, String>) -> String:
@@ -450,16 +450,14 @@ def main() -> IO(Unit):
     op_row("op_color.ENDIF", "#ffffff", O.OpsENDIF{})
     op_row("op_color.BACKEDGE", "#464752", O.OpsBACKEDGE{})
     op_row("op_color.CONST", "#e0e0e0", O.OpsCONST{})
-    op_row("op_color.CUSTOM", "#ffffff", O.OpsCUSTOM{})
-    op_row("op_color.CUSTOMI", "#ffffff", O.OpsCUSTOMI{})
-    op_row("op_color.INS", "#eec4ff", O.OpsINS{})
     op_row("op_color.CONTIGUOUS_BACKWARD", "#ffffff", O.OpsCONTIGUOUS_BACKWARD{})
     op_row("op_color.DETACH", "#ffffff", O.OpsDETACH{})
     op_row("op_color.STAGE", "#FFC14D", O.OpsSTAGE{})
+    op_row("op_color.EXTERN", "#7FA8D8", O.OpsEXTERN{})
     op_row("op_color.COPY", "#ff90c0", O.OpsCOPY{})
     op_row("op_color.MSELECT", "#d040a0", O.OpsMSELECT{})
     op_row("op_color.MSTACK", "#d040a0", O.OpsMSTACK{})
-    op_row("op_color.CUSTOM_FUNCTION", "#bf71b6", O.OpsCUSTOM_FUNCTION{})
+    op_row("op_color.NATIVE", "#bf71b6", O.OpsNATIVE{})
     op_row("op_color.RESHAPE", "#D8F9E4", O.OpsRESHAPE{})
     op_row("op_color.PERMUTE", "#D8F9E4", O.OpsPERMUTE{})
     op_row("op_color.EXPAND", "#D8F9E4", O.OpsEXPAND{})

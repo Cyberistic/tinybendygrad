@@ -242,14 +242,14 @@ def arg_str.go(a: O.Arg) -> Bool:
 def arg_str(a: O.Arg) -> Bool:
   arg_str.go(a)
 
-def arg_customfunction.go(a: O.Arg) -> Bool:
+def arg_nativeinfo.go(a: O.Arg) -> Bool:
   match a:
-    case O.ACustom{cf}: True{}
+    case O.ANative{ni}: True{}
     case _: False{}
 
-# `isinstance(x.arg, CustomFunction)` -- spec.py:111. `ACustom` IS that class and it
-def arg_customfunction(a: O.Arg) -> Bool:
-  arg_customfunction.go(a)
+# `isinstance(x.arg, NativeInfo)` -- spec.py:105. `ANative` IS that class.
+def arg_nativeinfo(a: O.Arg) -> Bool:
+  arg_nativeinfo.go(a)
 
 def arg_blob.go(a: O.Arg) -> Bool:
   match a:
@@ -297,15 +297,6 @@ def arg_ids.go(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
 def arg_ids(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
   arg_ids.go(a)
 
-def arg_ink.go(a: O.Arg) -> Bool:
-  match a:
-    case O.AInk{ins, dt}: True{}
-    case _: False{}
-
-# and isinstance(x.arg[1], DType)` -- spec.py:107, and spec.py:122's same shape
-def arg_ink(a: O.Arg) -> Bool:
-  arg_ink.go(a)
-
 def arg_wmma.go(a: O.Arg) -> Bool:
   match a:
     case O.AWmma{dims, dt, threads, tc}: True{}
@@ -315,13 +306,13 @@ def arg_wmma.go(a: O.Arg) -> Bool:
 def arg_wmma(a: O.Arg) -> Bool:
   arg_wmma.go(a)
 
-def arg_call.go(a: O.Arg) -> Maybe<&2, S.Dt>:
+def arg_call.go(a: O.Arg) -> Bool:
   match a:
-    case O.ACall{ci}: Some{O.CallInfo.dtype(ci)}
-    case _: None{}
+    case O.ACall{ci}: True{}
+    case _: False{}
 
-# spec.py:113 `lambda x: isinstance(x.arg, CallInfo)` -- the WHOLE rule at HEAD. The
-def arg_call(a: O.Arg) -> Maybe<&2, S.Dt>:
+# spec.py:106 `lambda x: isinstance(x.arg, CallInfo)` -- the WHOLE rule.
+def arg_call(a: O.Arg) -> Bool:
   arg_call.go(a)
 
 def arg_param.go(a: O.Arg) -> Maybe<&1, O.ParamArg>:
@@ -546,6 +537,10 @@ def sp_src_dt(+fx: F.Folded, self: U32, n: U32, want: S.Dt) -> Bool:
 
 def nsrc_ge(fx: F.Folded, self: U32, n: U32) -> Bool:
   Bool.not(U32.is_lt(sp_nsrc(fx, self), n))
+
+# `len(x.src) <= 1` -- spec.py:105's NATIVE conjunct.
+def nsrc_le1(fx: F.Folded, self: U32) -> Bool:
+  Bool.not(U32.is_lt(1, sp_nsrc(fx, self)))
 
 def sp_dt_v.go(m: Maybe<&2, S.Dt>) -> S.Dt:
   match m:
@@ -828,8 +823,8 @@ def sh_18(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(sh_18.pat(fx, self), sp_vb(arg_blob(sp_arg(fx, self))))
 
 def OP_AFTER19() -> List<&2, O.Op>:
-  [O.OpsPARAM{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsSTAGE{}, O.OpsINDEX{},
-   O.OpsAFTER{}, O.OpsUNSHARD{}, O.OpsBITCAST{}, O.OpsINS{},
+  [O.OpsPARAM{}, O.OpsREFPARAM{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsEXTERN{}, O.OpsBINARY{},
+   O.OpsSTAGE{}, O.OpsINDEX{}, O.OpsAFTER{}, O.OpsUNSHARD{}, O.OpsBITCAST{},
    O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPERMUTE{}, O.OpsPAD{}, O.OpsSHRINK{},
    O.OpsCONST{}, O.OpsCAST{}, O.OpsNOOP{}, O.OpsSTACK{}]
 
@@ -861,16 +856,14 @@ def sh_20.pat(+fx: F.Folded, +self: U32) -> Bool:
 def sh_20(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(sh_20.pat(fx, self), sp_vb(sp_is_scalar(fx, sp_src(fx, self, 0))))
 
-# spec.py:106 (UPat((Ops.CUSTOMI, Ops.CUSTOM), name="x"),
-def sh_21(+fx: F.Folded, +self: U32) -> O.Verdict:
-  O.pm_when(sp_op_in(fx, self, [O.OpsCUSTOMI{}, O.OpsCUSTOM{}]), sp_vb(arg_ink(sp_arg(fx, self))))
+# spec.py:104 (UPat(Ops.NATIVE, name="x"), lambda x: isinstance(x.arg, NativeInfo) and len(x.src) <= 1).
+# NATIVE absorbed CUSTOMI, CUSTOM and CUSTOM_FUNCTION in the re-vendor: the code and
+# the `fmt` flag live in `NativeInfo`, and the dtype/shape are its single src's.
+def sh_21.pat(+fx: F.Folded, +self: U32) -> Bool:
+  Bool.and(sp_op(fx, self, O.OpsNATIVE{}), nsrc_le1(fx, self))
 
-# growing a constructor. `uop/ops.bend` carries `CustomFunction` (ops.py:1394
-# pin `spec.py:110` read `lambda x: isinstance(x.arg, str)`; at HEAD it reads
-# SURVIVED had to change its own predicate. Both rows below move, in OPPOSITE
-# spec.py:110 (UPat(Ops.CUSTOM_FUNCTION, name="x", allow_any_len=True), lambda x: isinstance(x.arg, CustomFunction))
-def sh_22(+fx: F.Folded, +self: U32) -> O.Verdict:
-  O.pm_when(sp_op(fx, self, O.OpsCUSTOM_FUNCTION{}), sp_vb(arg_customfunction(sp_arg(fx, self))))
+def sh_21(+fx: F.Folded, +self: U32) -> O.Verdict:
+  O.pm_when(sh_21.pat(fx, self), sp_vb(arg_nativeinfo(sp_arg(fx, self))))
 
 def sh_23.body_op.go(op: O.Op) -> Bool:
   O.GroupOp.opaque_call_bodies(op)
@@ -881,34 +874,22 @@ def sh_23.body_op(+fx: F.Folded, self: U32) -> Bool:
 def sh_23.pat(+fx: F.Folded, +self: U32) -> Bool:
   Bool.and(Bool.and(sp_op(fx, self, O.OpsCALL{}), sh_23.body_op(fx, self)), nsrc_ge(fx, self, 1))
 
-def sh_23.body.pick(ci: Maybe<&2, S.Dt>, d: Maybe<&2, S.Dt>) -> Bool:
-  match ci d:
-    case Some{a} Some{b}: O.eq_dt(a, b)
-    case _ _: False{}
-
-def sh_23.body.go(ci: Maybe<&2, S.Dt>, d: Maybe<&2, S.Dt>) -> Bool:
-  sh_23.body.pick(ci, d)
-
 def sh_23.body(+fx: F.Folded, +self: U32) -> Bool:
-  sh_23.body.go(arg_call(sp_arg(fx, self)), sp_dt(fx, self))
+  arg_call(sp_arg(fx, self))
 
-# spec.py:113 (UPat(Ops.CALL, src=(UPat(tuple(OPAQUE_CALL_BODIES)),), allow_any_len=True, name="x"),
+# spec.py:106 (UPat(Ops.CALL, src=(UPat(tuple(OPAQUE_CALL_BODIES)),), allow_any_len=True, name="x"),
 def sh_23(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(sh_23.pat(fx, self), sp_vb(sh_23.body(fx, self)))
 
-# spec.py:116 (UPat(Ops.PYLITERAL), lambda: True) -- pattern-compiler IR
+# spec.py:108 (UPat(Ops.PYLITERAL), lambda: True) -- pattern-compiler IR
 def sh_24(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(sp_op(fx, self, O.OpsPYLITERAL{}), O.VTrue{})
 
-# spec.py:119 (UPat(Ops.BARRIER, dtypes.void), lambda: True) -- TODO: spec_program only
+# spec.py:111 (UPat(Ops.BARRIER, dtypes.void), lambda: True) -- TODO: spec_program only
 def sh_25(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsBARRIER{}), sp_dt_is(fx, self, S.void())), O.VTrue{})
 
-# spec.py:122 (UPat(Ops.INS, name="x"),
-def sh_26(+fx: F.Folded, +self: U32) -> O.Verdict:
-  O.pm_when(sp_op(fx, self, O.OpsINS{}), sp_vb(arg_ink(sp_arg(fx, self))))
-
-# spec.py:125 (UPat(Ops.STORE, src=(UPat(name="t"), UPat(name="v")), allow_any_len=True),
+# spec.py:115 (UPat(Ops.STORE, src=(UPat(name="t"), UPat(name="v")), allow_any_len=True),
 # goes on. `matches_dtype` is `sp_md` and `weak_dtype` is upstream's `dtype.py:175`,
 def weak_dtype_spec.go(c: S.Cls, d: S.Dt) -> S.Dt:
   match c:
@@ -1063,19 +1044,17 @@ def shared_table() -> O.PMEntrys:
     O.PMEntry{18, [O.OpsBINARY{}],             Nil{}},   # 95
     O.PMEntry{19, [O.OpsAFTER{}],              Nil{}},   # 101
     O.PMEntry{20, [O.OpsAFTER{}],              Nil{}},   # 104
-    O.PMEntry{21, [O.OpsCUSTOMI{}, O.OpsCUSTOM{}], Nil{}},# 106
-    O.PMEntry{22, [O.OpsCUSTOM_FUNCTION{}],    Nil{}},   # 110
-    O.PMEntry{23, [O.OpsCALL{}],               Nil{}},   # 112
-    O.PMEntry{24, [O.OpsPYLITERAL{}],          Nil{}},   # 116
-    O.PMEntry{25, [O.OpsBARRIER{}],            Nil{}},   # 119
-    O.PMEntry{26, [O.OpsINS{}],                Nil{}},   # 122
-    O.PMEntry{27, [O.OpsSTORE{}],              Nil{}},   # 125
-    O.PMEntry{28, [O.OpsLOAD{}],               Nil{}},   # 125
-    O.PMEntry{29, [O.OpsLOAD{}],               Nil{}},   # 126
-    O.PMEntry{30, [O.OpsSTORE{}],              Nil{}},   # 128
-    O.PMEntry{31, [O.OpsSTORE{}],              Nil{}},   # 129
-    O.PMEntry{32, [O.OpsSTORE{}],              Nil{}},   # 133
-    O.PMEntry{33, [O.OpsWMMA{}],               Nil{}}]}  # 137
+    O.PMEntry{21, [O.OpsNATIVE{}],              Nil{}},   # 104 (was CUSTOMI/CUSTOM/CUSTOM_FUNCTION)
+    O.PMEntry{22, [O.OpsCALL{}],               Nil{}},   # 106
+    O.PMEntry{23, [O.OpsPYLITERAL{}],          Nil{}},   # 108
+    O.PMEntry{24, [O.OpsBARRIER{}],            Nil{}},   # 111
+    O.PMEntry{25, [O.OpsSTORE{}],              Nil{}},   # 115
+    O.PMEntry{26, [O.OpsLOAD{}],               Nil{}},   # 118
+    O.PMEntry{27, [O.OpsLOAD{}],               Nil{}},   # 119
+    O.PMEntry{28, [O.OpsSTORE{}],              Nil{}},   # 121
+    O.PMEntry{29, [O.OpsSTORE{}],              Nil{}},   # 122
+    O.PMEntry{30, [O.OpsSTORE{}],              Nil{}},   # 126
+    O.PMEntry{31, [O.OpsWMMA{}],               Nil{}}]}  # 137
 
 
 def sh_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
@@ -1102,18 +1081,16 @@ def sh_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
     case 19: sh_19(fx, self)
     case 20: sh_20(fx, self)
     case 21: sh_21(fx, self)
-    case 22: sh_22(fx, self)
-    case 23: sh_23(fx, self)
-    case 24: sh_24(fx, self)
-    case 25: sh_25(fx, self)
-    case 26: sh_26(fx, self)
-    case 27: sh_27(fx, self)
-    case 28: sh_28(fx, self)
-    case 29: sh_29(fx, self)
-    case 30: sh_30(fx, self)
-    case 31: sh_31(fx, self)
-    case 32: sh_32(fx, self)
-    case 33: sh_33(fx, self)
+    case 22: sh_23(fx, self)
+    case 23: sh_24(fx, self)
+    case 24: sh_25(fx, self)
+    case 25: sh_27(fx, self)
+    case 26: sh_28(fx, self)
+    case 27: sh_29(fx, self)
+    case 28: sh_30(fx, self)
+    case 29: sh_31(fx, self)
+    case 30: sh_32(fx, self)
+    case 31: sh_33(fx, self)
     case _: O.VSkip{}
 
 def sh_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
@@ -1594,6 +1571,16 @@ def bump(n: U32, ts: O.PMEntrys) -> O.PMEntrys:
 # At the pin, `spec_tensor`'s fourth rule WAS `Ops.CUSTOM_FUNCTION`, at spec.py:161, and
 # `isinstance(x.arg, str)` became FALSE for every such node, so it was DELETED rather than
 #     DIFFERENT rule.
+# TODO(p3) THE SHARED TABLE HAS NO REFPARAM RULE. MEASURED against `spec_shared` at the
+# pin by AST: upstream's rule 16 is `UPat(Ops.REFPARAM, ...)` and every port entry from
+# BUFFER on is therefore ONE TAG BEHIND upstream (NATIVE is 21 here and 22 there, CALL 22
+# and 23, ...), and a REFPARAM node is answered VSkip. Both tables count 32, so a count
+# comparison cannot see it.
+# TODO(p3) spec.py:145's EXTERN rule: the re-vendor ADDED `(UPat(Ops.EXTERN, ...))` to
+# `spec_tensor` (storage without a buffer, or an ALU variable without a value) and this
+# table is still the old 22 own rules, so an EXTERN is answered VSkip here where CPython
+# answers VTrue/VFalse. Inserting it shifts every tag below AND `bump(22, shared_table())`
+# -- a spec-table migration, not a record one.
 # THE TABLE. `spec.py:199` is `])+spec_shared`, so this list is followed by
 
 def tensor_own() -> O.PMEntrys:
@@ -1753,7 +1740,7 @@ def pr_8(+fx: F.Folded, +self: U32) -> O.Verdict:
             sp_vb(arg_str(sp_arg(fx, self))))
 
 def OP_ALL() -> List<&2, O.Op>:
-  [O.OpsSPECIAL{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsNOOP{}, O.OpsREWRITE_ERROR{},
+  [O.OpsSPECIAL{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsEXTERN{}, O.OpsNOOP{}, O.OpsREWRITE_ERROR{},
    O.OpsPARAM{}, O.OpsREFPARAM{}, O.OpsCALL{}, O.OpsPROGRAM{}, O.OpsLINEAR{}, O.OpsSOURCE{}, O.OpsBINARY{},
    O.OpsPYLITERAL{}, O.OpsSINK{}, O.OpsAFTER{}, O.OpsSTACK{}, O.OpsGETADDR{},
    O.OpsINDEX{}, O.OpsSHRINK{}, O.OpsLOAD{}, O.OpsSTORE{}, O.OpsWMMA{}, O.OpsCAST{},
@@ -1762,9 +1749,9 @@ def OP_ALL() -> List<&2, O.Op>:
    O.OpsMAX{}, O.OpsTRUNCMOD{}, O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCMPEQ{}, O.OpsXOR{}, O.OpsOR{},
    O.OpsAND{}, O.OpsTHREEFRY{}, O.OpsSUB{}, O.OpsFDIV{}, O.OpsPOW{}, O.OpsDIV{},
    O.OpsMOD{}, O.OpsWHERE{}, O.OpsMULACC{}, O.OpsBARRIER{}, O.OpsRANGE{}, O.OpsIF{},
-   O.OpsEND{}, O.OpsENDIF{}, O.OpsBACKEDGE{}, O.OpsCUSTOM{}, O.OpsCUSTOMI{}, O.OpsINS{},
+   O.OpsEND{}, O.OpsENDIF{}, O.OpsBACKEDGE{},
    O.OpsCONTIGUOUS_BACKWARD{}, O.OpsDETACH{}, O.OpsSTAGE{}, O.OpsCOPY{}, O.OpsMSELECT{},
-   O.OpsMSTACK{}, O.OpsCUSTOM_FUNCTION{}, O.OpsRESHAPE{}, O.OpsPERMUTE{}, O.OpsEXPAND{},
+   O.OpsMSTACK{}, O.OpsNATIVE{}, O.OpsRESHAPE{}, O.OpsPERMUTE{}, O.OpsEXPAND{},
    O.OpsPAD{}, O.OpsUNSHARD{}, O.OpsREDUCE{}, O.OpsALLREDUCE{}]
 
 def OP_MOVE() -> List<&2, O.Op>:
@@ -2516,23 +2503,24 @@ def t_shl_wins() -> U32: show_v(shared_rewrite(Land.fx(main_arena()), Land.shl_f
 
 def t_shl_ok() -> U32: show_v(shared_rewrite(Land.fx(main_arena()), Land.shl_i(main_arena())))
 
-# spec.py:110 -- `sh_22`, and the row that COULD NOT BE WRITTEN while `sh_22` was the
+# spec.py:104 -- `sh_21`'s acceptance, and it is the row that could NOT be written
+# while NATIVE shared a slot with anything else.
 def t_cf_arg_ok() -> U32:
-  +n = O.UOp.custom_function(O.Arena.empty(), "sel_registerName", Nil{}, S.void())
+  +n = O.UOp.native(O.Arena.empty(), "sel_registerName", False{}, None{})
   show_v(shared_rewrite(F.folded(O.Found.ar(n)), O.Found.i(n)))
 
 # THE TWO ROWS MOVE IN OPPOSITE DIRECTIONS and that is the whole reason there are two.
 def t_cf_arg_str() -> U32:
-  +n = O.UOp.new(O.Arena.empty(), O.OpsCUSTOM_FUNCTION{}, Nil{}, O.AStr{"sel_registerName"}, O.TNone{})
+  +n = O.UOp.new(O.Arena.empty(), O.OpsNATIVE{}, Nil{}, O.AStr{"sel_registerName"}, O.TNone{})
   show_v(shared_rewrite(F.folded(O.Found.ar(n)), O.Found.i(n)))
 
 # MEASURED, not assumed: a NOOP with the same arg is CLAIMED (1) by an earlier rule,
 def t_cf_arg_after() -> U32:
-  +n = O.UOp.new(O.Arena.empty(), O.OpsAFTER{}, Nil{}, O.ACustom{O.CustomFunction.of("f")}, O.TNone{})
+  +n = O.UOp.new(O.Arena.empty(), O.OpsAFTER{}, Nil{}, O.ANative{O.NativeInfo{"f", False{}}}, O.TNone{})
   show_v(shared_rewrite(F.folded(O.Found.ar(n)), O.Found.i(n)))
 
 def t_cf_arg_noop() -> U32:
-  +n = O.UOp.new(O.Arena.empty(), O.OpsNOOP{}, Nil{}, O.ACustom{O.CustomFunction.of("f")}, O.TNone{})
+  +n = O.UOp.new(O.Arena.empty(), O.OpsNOOP{}, Nil{}, O.ANative{O.NativeInfo{"f", False{}}}, O.TNone{})
   show_v(shared_rewrite(F.folded(O.Found.ar(n)), O.Found.i(n)))
 
 # spec.py:88 -- the BACKEDGE, and the only rule here whose `rej` is non-empty AND
@@ -2570,10 +2558,11 @@ def t_multidev_bad() -> U32: show_v(tensor_rewrite(Mdev.fx(main_mdev(O.AXIS_GLOB
 #   1. `_min_max` (ops.py:1104) unblocks `validate_index`'s body, `valid_device_range`
 #   2. `storage_base` (ops.py:801) unblocks `sh_32`'s deferred arm.
 #      `ParamArg.device` (`uop/ops.py:34`) is a `str` and `device.py:29`'s is
-#   sh_len=33    spec.py:50-138 is 33 entries. A count, so a MISSING rule shows.
-#   te_len=55    22 own (spec.py:143-199) + 33 shared. It PRINTED 56 and its
-#   pr_len=42    9 own (spec.py:202-225) + 33 shared.
-#   hq_len=35    2 own (spec.py:227-232) + 33 shared.
+#   sh_len=32    32 entries after the 2026-12-06 re-vendor (CUSTOM_FUNCTION and INS
+#                absorbed/deleted). A count, so a MISSING rule shows.
+#   te_len=54    22 own (spec.py:143-199) + 32 shared.
+#   pr_len=41    9 own (spec.py:202-225) + 32 shared.
+#   hq_len=34    2 own (spec.py:227-232) + 32 shared.
 #   kg_len=13    spec.py:251-277 is 13 entries and NOTHING is appended.
 #   tag_const=1  spec.py:57 is `UPat(Ops.CONST, ...)` with an EMPTY reject set.
 #   tag_rej=1    spec.py:89's reject set is `[RANGE]` and spec.py:198's is all four

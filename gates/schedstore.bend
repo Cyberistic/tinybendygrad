@@ -675,7 +675,7 @@ def sck_nonecpu() -> String: b2s(S.simplify_copy_kernel.ok(ckdisk(), Ck.ar(ck())
 # SENDS IT HOME, so THE ROW IS "IS IT None".
 # ---------------------------------------------------------------------------
 def lsl_ci(pre: Bool) -> O.CallInfo:
-  O.CallInfo{None{}, pre, False{}, SP.void()}
+  O.CallInfo{False{}, pre, False{}, False{}, None{}}
 
 def lsl_sinkcall(pre: Bool, ar: O.Arena) -> O.Found:
   +sk = O.UOp.sink(ar, [])

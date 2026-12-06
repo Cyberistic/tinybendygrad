@@ -25,6 +25,10 @@ type Op is Data:
   OpsSPECIAL{}
   OpsBUFFER{}
   OpsALLOC{}
+  # EXTERN is storage from outside an exported function, and it carries a ParamArg
+  # exactly like BUFFER/ALLOC/PARAM/REFPARAM (`uir.py:47`). It replaces the old
+  # CUSTOM/CUSTOMI pair, which `Ops.CUSTOM`/`Ops.CUSTOMI` used to spell.
+  OpsEXTERN{}
   OpsNOOP{}
   OpsREWRITE_ERROR{}
   OpsPARAM{}
@@ -83,16 +87,14 @@ type Op is Data:
   OpsENDIF{}
   OpsBACKEDGE{}
   OpsCONST{}
-  OpsCUSTOM{}
-  OpsCUSTOMI{}
-  OpsINS{}
   OpsCONTIGUOUS_BACKWARD{}
   OpsDETACH{}
   OpsSTAGE{}
   OpsCOPY{}
   OpsMSELECT{}
   OpsMSTACK{}
-  OpsCUSTOM_FUNCTION{}
+  # NATIVE carries a NativeInfo and replaces the old CUSTOM_FUNCTION (`uir.py:48`).
+  OpsNATIVE{}
   OpsRESHAPE{}
   OpsPERMUTE{}
   OpsEXPAND{}
@@ -107,6 +109,7 @@ def Ops.name.of(op: Op) -> String:
     case OpsSPECIAL{}: "SPECIAL"
     case OpsBUFFER{}: "BUFFER"
     case OpsALLOC{}: "ALLOC"
+    case OpsEXTERN{}: "EXTERN"
     case OpsNOOP{}: "NOOP"
     case OpsREWRITE_ERROR{}: "REWRITE_ERROR"
     case OpsPARAM{}: "PARAM"
@@ -162,16 +165,13 @@ def Ops.name.of(op: Op) -> String:
     case OpsENDIF{}: "ENDIF"
     case OpsBACKEDGE{}: "BACKEDGE"
     case OpsCONST{}: "CONST"
-    case OpsCUSTOM{}: "CUSTOM"
-    case OpsCUSTOMI{}: "CUSTOMI"
-    case OpsINS{}: "INS"
     case OpsCONTIGUOUS_BACKWARD{}: "CONTIGUOUS_BACKWARD"
     case OpsDETACH{}: "DETACH"
     case OpsSTAGE{}: "STAGE"
     case OpsCOPY{}: "COPY"
     case OpsMSELECT{}: "MSELECT"
     case OpsMSTACK{}: "MSTACK"
-    case OpsCUSTOM_FUNCTION{}: "CUSTOM_FUNCTION"
+    case OpsNATIVE{}: "NATIVE"
     case OpsRESHAPE{}: "RESHAPE"
     case OpsPERMUTE{}: "PERMUTE"
     case OpsEXPAND{}: "EXPAND"
@@ -189,80 +189,77 @@ def Ops.value(op: Op) -> U32:
     case OpsSPECIAL{}: 1
     case OpsBUFFER{}: 2
     case OpsALLOC{}: 3
-    case OpsNOOP{}: 4
-    case OpsREWRITE_ERROR{}: 5
-    case OpsPARAM{}: 6
-    case OpsREFPARAM{}: 7
-    case OpsCALL{}: 8
-    case OpsPROGRAM{}: 9
-    case OpsLINEAR{}: 10
-    case OpsSOURCE{}: 11
-    case OpsBINARY{}: 12
-    case OpsSINK{}: 13
-    case OpsAFTER{}: 14
-    case OpsSTACK{}: 15
-    case OpsGETADDR{}: 16
-    case OpsINDEX{}: 17
-    case OpsSHRINK{}: 18
-    case OpsLOAD{}: 19
-    case OpsSTORE{}: 20
-    case OpsWMMA{}: 21
-    case OpsCAST{}: 22
-    case OpsBITCAST{}: 23
-    case OpsEXP2{}: 24
-    case OpsLOG2{}: 25
-    case OpsSIN{}: 26
-    case OpsSQRT{}: 27
-    case OpsRECIP{}: 28
-    case OpsNEG{}: 29
-    case OpsTRUNC{}: 30
-    case OpsADD{}: 31
-    case OpsMUL{}: 32
-    case OpsSHL{}: 33
-    case OpsSHR{}: 34
-    case OpsTRUNCDIV{}: 35
-    case OpsMAX{}: 36
-    case OpsTRUNCMOD{}: 37
-    case OpsCMPLT{}: 38
-    case OpsCMPNE{}: 39
-    case OpsCMPEQ{}: 40
-    case OpsXOR{}: 41
-    case OpsOR{}: 42
-    case OpsAND{}: 43
-    case OpsTHREEFRY{}: 44
-    case OpsSUB{}: 45
-    case OpsFDIV{}: 46
-    case OpsPOW{}: 47
-    case OpsDIV{}: 48
-    case OpsMOD{}: 49
-    case OpsWHERE{}: 50
-    case OpsMULACC{}: 51
-    case OpsBARRIER{}: 52
-    case OpsRANGE{}: 53
-    case OpsIF{}: 54
-    case OpsEND{}: 55
-    case OpsENDIF{}: 56
-    case OpsBACKEDGE{}: 57
-    case OpsCONST{}: 58
-    case OpsCUSTOM{}: 59
-    case OpsCUSTOMI{}: 60
-    case OpsINS{}: 61
-    case OpsCONTIGUOUS_BACKWARD{}: 62
-    case OpsDETACH{}: 63
-    case OpsSTAGE{}: 64
-    case OpsCOPY{}: 65
-    case OpsMSELECT{}: 66
-    case OpsMSTACK{}: 67
-    case OpsCUSTOM_FUNCTION{}: 68
-    case OpsRESHAPE{}: 69
-    case OpsPERMUTE{}: 70
-    case OpsEXPAND{}: 71
-    case OpsPAD{}: 72
-    case OpsUNSHARD{}: 73
-    case OpsREDUCE{}: 74
-    case OpsALLREDUCE{}: 75
-    case OpsPYLITERAL{}: 76
-
+    case OpsEXTERN{}: 4
+    case OpsNOOP{}: 5
+    case OpsREWRITE_ERROR{}: 6
+    case OpsPARAM{}: 7
+    case OpsREFPARAM{}: 8
+    case OpsCALL{}: 9
+    case OpsPROGRAM{}: 10
+    case OpsLINEAR{}: 11
+    case OpsSOURCE{}: 12
+    case OpsBINARY{}: 13
+    case OpsSINK{}: 14
+    case OpsAFTER{}: 15
+    case OpsSTACK{}: 16
+    case OpsGETADDR{}: 17
+    case OpsINDEX{}: 18
+    case OpsSHRINK{}: 19
+    case OpsLOAD{}: 20
+    case OpsSTORE{}: 21
+    case OpsWMMA{}: 22
+    case OpsCAST{}: 23
+    case OpsBITCAST{}: 24
+    case OpsEXP2{}: 25
+    case OpsLOG2{}: 26
+    case OpsSIN{}: 27
+    case OpsSQRT{}: 28
+    case OpsRECIP{}: 29
+    case OpsNEG{}: 30
+    case OpsTRUNC{}: 31
+    case OpsADD{}: 32
+    case OpsMUL{}: 33
+    case OpsSHL{}: 34
+    case OpsSHR{}: 35
+    case OpsTRUNCDIV{}: 36
+    case OpsMAX{}: 37
+    case OpsTRUNCMOD{}: 38
+    case OpsCMPLT{}: 39
+    case OpsCMPNE{}: 40
+    case OpsCMPEQ{}: 41
+    case OpsXOR{}: 42
+    case OpsOR{}: 43
+    case OpsAND{}: 44
+    case OpsTHREEFRY{}: 45
+    case OpsSUB{}: 46
+    case OpsFDIV{}: 47
+    case OpsPOW{}: 48
+    case OpsDIV{}: 49
+    case OpsMOD{}: 50
+    case OpsWHERE{}: 51
+    case OpsMULACC{}: 52
+    case OpsBARRIER{}: 53
+    case OpsRANGE{}: 54
+    case OpsIF{}: 55
+    case OpsEND{}: 56
+    case OpsENDIF{}: 57
+    case OpsBACKEDGE{}: 58
+    case OpsCONST{}: 59
+    case OpsCONTIGUOUS_BACKWARD{}: 60
+    case OpsDETACH{}: 61
+    case OpsSTAGE{}: 62
+    case OpsCOPY{}: 63
+    case OpsMSELECT{}: 64
+    case OpsMSTACK{}: 65
+    case OpsNATIVE{}: 66
+    case OpsRESHAPE{}: 67
+    case OpsPERMUTE{}: 68
+    case OpsEXPAND{}: 69
+    case OpsPAD{}: 70
+    case OpsUNSHARD{}: 71
+    case OpsREDUCE{}: 72
+    case OpsALLREDUCE{}: 73
+    case OpsPYLITERAL{}: 74
 # TRANSCRIPTION ROTTS: MEASURED, THE PORT'S `associative` WAS MISSING `XOR` AND
 # WRITTEN AS THE UNION THEY ARE AND NOT AS A FOURTH TABLE, SO A DERIVED SET
 
@@ -312,6 +309,7 @@ def GroupOp.defines(op: Op) -> Bool:
     case OpsREFPARAM{}: True{}
     case OpsBUFFER{}: True{}
     case OpsALLOC{}: True{}
+    case OpsEXTERN{}: True{}
     case OpsBINARY{}: True{}
     case _: False{}
 
@@ -379,7 +377,6 @@ def GroupOp.comparison(op: Op) -> Bool:
 def GroupOp.effect(op: Op) -> Bool:
   match op:
     case OpsSTORE{}: True{}
-    case OpsCUSTOM{}: True{}
     case OpsCALL{}: True{}
     case OpsBARRIER{}: True{}
     case _: False{}
@@ -637,30 +634,54 @@ def GroupOp.opaque_call_bodies(op: Op) -> Bool:
     case OpsPROGRAM{}: True{}
     case OpsLINEAR{}: True{}
     case OpsSTORE{}: True{}
-    case OpsCUSTOM_FUNCTION{}: True{}
+    case OpsNATIVE{}: True{}
     case _: False{}
 
-# CustomFunction -- ops.py:1394-1397 upstream. NOT AT THE PIN: `git show
-# pin a CUSTOM_FUNCTION's arg was a bare `str` (ops.py:1256,
-# here because `uop/spec.py:110` now reads `isinstance(x.arg, CustomFunction)` and
-#   name: str                    the external function's SYMBOL. `hcq2.py:84` writes
-#                                `dtype_from_uop`'s CUSTOM_FUNCTION arm (ops.py:133)
-type CustomFunction is Data:
-  CustomFunction{name: String, dtype: S.Dt}
+# NativeInfo -- ops.py:1381. `{code: Any, fmt: bool}`. `code` is native source text, a
+# format string when `fmt`, or a renderer's instruction enum member (`x86.py`'s
+# `X86Ops.MOV`); `uir.py:48` maps NATIVE to it, exactly like ParamArg to EXTERN.
+#
+# TODO(p3) NativeInfo.code is `Any` and this port carries only a `String`. A renderer
+# enum member would speak through its module-qualified repr (`uir.py:78`), and the port
+# has no `X86Ops` on the UOp lane -- its instructions are `renderer/isa/x86.bend`'s
+# `AsmOp`. So instruction identity and the backtick repr are not representable.
+type NativeInfo is Data:
+  NativeInfo{code: String, fmt: Bool}
 
-# (ops.py:1509) builds exactly this value -- `arg=CustomFunction(fn)`, dtype void.
-def CustomFunction.of(name: String) -> CustomFunction:
-  CustomFunction{name, S.void()}
+# HCQInfo -- codegen/hcq2.py:17. FIVE fields, upstream's order; `skip_wait` is the
+# fifth and `Estimates` is `renderer/estimates.bend`'s (the record `KernelInfo` already
+# carries, because Bend refuses the import cycle).
+#   `kernels`' element is upstream's 7-tuple
+#   `(device, name, estimates, ts slots, profile key, input slots, (outs, ins))`
+#   (`hcq2.py:377`); `HCQKern` is that record, with the last pair flattened.
+# TODO(p3) HCQInfo's CONSUMERS are walls: `realize.py:22`'s submitter arm needs
+# `Device[...]`'s registry and `track_stats` needs the `UOp`s in `kernels`; the port's
+# `get_call_kernels` returns device tags, so it cannot carry `(name, estimates, key,
+# bufs, io)`. The RECORD is here so `CallInfo` is upstream-shaped; nothing builds one.
+type HCQKern is Data:
+  HCQKern{dev: String, name: String, est: E.Estimates, stamps: List<&2, U32>,
+    key: Maybe<&2, String>, bufs: List<&2, U32>, outs: List<&2, U32>, ins: List<&2, U32>}
 
-# CallInfo -- ops.py:1391. TWO FIELDS DROPPED, and both for the same reason:
-# FALSE and it names a function and a shape, which is why it looked like it confirmed
-# THE FIELD. MEASURED:
-#   * `tinygrad/uop/ops.py:130-132` is `case Ops.CALL:` / "a call has the dtype of its
-#   * `tinygrad/uop/spec.py:112` at HEAD is `lambda x: isinstance(x.arg, CallInfo)` --
+type HCQSlot is Data:
+  HCQSlot{dev: String, i: U32}
+
+type HCQInfo is Data:
+  HCQInfo{device: List<&2, String>, kernels: List<&2, HCQKern>, estimates: E.Estimates,
+    slots: List<&2, HCQSlot>, skip_wait: Bool}
+
+# CallInfo -- ops.py:1387. FIVE fields, upstream's order, and NO `name`/`dtype`: the
+# CALL's dtype is its body's (`ops.py:130-132`) and its name is the body's, both read by
+# the CALL's own op/dtype arms. `grad_fxn` is the wall:
+# TODO(p3) CallInfo.grad_fxn is `Callable|None` upstream and a Bend `Data` cannot hold a
+# function, so it is a `Bool` -- "a gradient function is attached". The function, the
+# `id()` that `__repr__` prints (`ops.py:1396`), and any actual gradient call are absent.
 type CallInfo is Data:
-  CallInfo{name: Maybe<&2, String>, precompile: Bool, precompile_backward: Bool, dtype: S.Dt}
+  CallInfo{grad_fxn: Bool, precompile: Bool, precompile_backward: Bool, inline: Bool, hcq: Maybe<&2, HCQInfo>}
 
-#   CustomFunction          ACustom    CUSTOM_FUNCTION arg (ops.py:1394 upstream;
+#   NativeInfo              ANative    NATIVE arg (ops.py:1381; `uir.py:48`). Replaces
+#                                      both `CustomFunction` (CUSTOM_FUNCTION) and AInk
+#                                      (INS/CUSTOM/CUSTOMI): the dtype a native used to
+#                                      carry now comes from its single src.
 #   Ops                     AOpLit     PYLITERAL arg (`upat.py:26` passes `self.op[0]`,
 #                                     a bare `Ops`; `__init__.py:101` says the literal is
 #   tuple[int, ...]         ATuple     PERMUTE arg (`movement.py:231`), UNSHARD arg
@@ -670,9 +691,6 @@ type CallInfo is Data:
 #      MEASURED on a fresh src `UOp(Ops.FLIP, src, (1, 0))` RAISES
 #   str                     AStr       SPECIAL name (`gpudims.py:104`), SOURCE text
 #                                     (`codegen/__init__.py:455`)
-#   (str, DType)            AInk       INS arg (`ops.py:622`), CUSTOM/CUSTOMI arg --
-#                                     `ops.py:137` ASSERTS that pair: "CUSTOM/CUSTOMI arg
-#                                     byte values. `ops.py:201`'s key holds the `bytes`
 #   int                     AInt       MSELECT's shard index (`ops.py:772`), a bare int.
 #                                     `runs/graphcmp/D/D1-graph-mselect.txt`): `ops.py:201`'s
 
@@ -681,7 +699,7 @@ type Arg is Data:
   ADt{dt: S.Dt}
   APy{v: Const}
   AParam{pa: ParamArg}
-  ACustom{cf: CustomFunction}
+  ANative{ni: NativeInfo}
   ACall{ci: CallInfo}
   AKernel{ki: KernelInfo}
   AProgram{pi: ProgramInfo}
@@ -696,7 +714,6 @@ type Arg is Data:
   # this.  MEASURED on the corpus: CPython renders `a.flip(0).uop.arg` as
   ABoolList{bs: List<&2, Bool>}
   AStr{s: String}
-  AInk{ins: String, dt: S.Dt}
   AAllred{rop: Op, dev: S.Dev}
   ADev{dev: S.Dev}
   ABlob{bs: List<&2, U32>}
@@ -707,7 +724,7 @@ type Arg is Data:
   ABad{}
 
 def CallInfo.of() -> CallInfo:
-  CallInfo{None{}, False{}, False{}, S.void()}
+  CallInfo{False{}, False{}, False{}, False{}, None{}}
 
 # THE TABLE IS IN `.agents/slop/tables/uop-ops-1294.md` -- `CallInfo.__repr__` (ops.py:1401) is at the end of the equality block, because it
 
@@ -1057,29 +1074,37 @@ def ProgramInfo.target(x: ProgramInfo) -> H.Target:
   match x:
     case ProgramInfo{global_size, local_size, params, globals, outs, ins, target}: target
 
-def CallInfo.name(x: CallInfo) -> Maybe<&2, String>:
+def CallInfo.grad_fxn(x: CallInfo) -> Bool:
   match x:
-    case CallInfo{name, precompile, precompile_backward, dtype}: name
+    case CallInfo{grad_fxn, precompile, precompile_backward, inline, hcq}: grad_fxn
 
 def CallInfo.precompile(x: CallInfo) -> Bool:
   match x:
-    case CallInfo{name, precompile, precompile_backward, dtype}: precompile
+    case CallInfo{grad_fxn, precompile, precompile_backward, inline, hcq}: precompile
 
 def CallInfo.precompile_backward(x: CallInfo) -> Bool:
   match x:
-    case CallInfo{name, precompile, precompile_backward, dtype}: precompile_backward
+    case CallInfo{grad_fxn, precompile, precompile_backward, inline, hcq}: precompile_backward
 
-def CallInfo.dtype(x: CallInfo) -> S.Dt:
+def CallInfo.inline(x: CallInfo) -> Bool:
   match x:
-    case CallInfo{name, precompile, precompile_backward, dtype}: dtype
+    case CallInfo{grad_fxn, precompile, precompile_backward, inline, hcq}: inline
 
-def CustomFunction.name(x: CustomFunction) -> String:
+def CallInfo.hcq(x: CallInfo) -> Maybe<&2, HCQInfo>:
   match x:
-    case CustomFunction{name, dtype}: name
+    case CallInfo{grad_fxn, precompile, precompile_backward, inline, hcq}: hcq
 
-def CustomFunction.dtype(x: CustomFunction) -> S.Dt:
+def NativeInfo.code(x: NativeInfo) -> String:
   match x:
-    case CustomFunction{name, dtype}: dtype
+    case NativeInfo{code, fmt}: code
+
+def NativeInfo.fmt(x: NativeInfo) -> Bool:
+  match x:
+    case NativeInfo{code, fmt}: fmt
+
+def HCQInfo.skip_wait(x: HCQInfo) -> Bool:
+  match x:
+    case HCQInfo{device, kernels, estimates, slots, skip_wait}: skip_wait
 
 def eq_bool(x: Bool, y: Bool) -> Bool:
   Bool.not(Bool.xor(x, y))
@@ -1459,15 +1484,56 @@ def eq_programinfo(x: ProgramInfo, y: ProgramInfo) -> Bool:
         Bool.and(eq_u32(outs, o2), Bool.and(eq_u32(ins, i2),
           eq_target(target, t2)))))))
 
+def eq_nativeinfo(x: NativeInfo, y: NativeInfo) -> Bool:
+  match x y:
+    case NativeInfo{code, fmt} NativeInfo{c2, f2}: Bool.and(String.eq(code, c2), eq_bool(fmt, f2))
+
+def eq_hcqkern(x: HCQKern, y: HCQKern) -> Bool:
+  match x y:
+    case HCQKern{dev, name, est, stamps, key, bufs, outs, ins} HCQKern{d2, n2, e2, s2, k2, b2, o2, i2}:
+      Bool.and(String.eq(dev, d2), Bool.and(String.eq(name, n2), Bool.and(eq_estimates(est, e2),
+        Bool.and(eq_u32(stamps, s2), Bool.and(eq_opt_str(key, k2), Bool.and(eq_u32(bufs, b2),
+        Bool.and(eq_u32(outs, o2), eq_u32(ins, i2))))))))
+
+def eq_hcqslot(x: HCQSlot, y: HCQSlot) -> Bool:
+  match x y:
+    case HCQSlot{dev, i} HCQSlot{d2, i2}: Bool.and(String.eq(dev, d2), U32.is_eq(i, i2))
+
+def eq_hcqkerns(x: List<&2, HCQKern>, y: List<&2, HCQKern>) -> Bool:
+  match x y:
+    case Nil{} Nil{}: True{}
+    case a <> t b <> u: Bool.and(eq_hcqkern(a, b), eq_hcqkerns(t, u))
+    case _ _: False{}
+
+def eq_hcqslots(x: List<&2, HCQSlot>, y: List<&2, HCQSlot>) -> Bool:
+  match x y:
+    case Nil{} Nil{}: True{}
+    case a <> t b <> u: Bool.and(eq_hcqslot(a, b), eq_hcqslots(t, u))
+    case _ _: False{}
+
+def eq_hcqstrs(x: List<&2, String>, y: List<&2, String>) -> Bool:
+  match x y:
+    case Nil{} Nil{}: True{}
+    case a <> t b <> u: Bool.and(String.eq(a, b), eq_hcqstrs(t, u))
+    case _ _: False{}
+
+def eq_hcqinfo(x: HCQInfo, y: HCQInfo) -> Bool:
+  match x y:
+    case HCQInfo{device, kernels, estimates, slots, skip_wait} HCQInfo{d2, k2, e2, s2, w2}:
+      Bool.and(eq_hcqstrs(device, d2), Bool.and(eq_hcqkerns(kernels, k2),
+        Bool.and(eq_estimates(estimates, e2), Bool.and(eq_hcqslots(slots, s2), eq_bool(skip_wait, w2)))))
+
+def eq_opt_hcq(x: Maybe<&2, HCQInfo>, y: Maybe<&2, HCQInfo>) -> Bool:
+  match x y:
+    case None{} None{}: True{}
+    case Some{a} Some{b}: eq_hcqinfo(a, b)
+    case _ _: False{}
+
 def eq_callinfo(x: CallInfo, y: CallInfo) -> Bool:
   match x y:
-    case CallInfo{name, precompile, precompile_backward, dtype} CallInfo{n2, p2, b2, d2}:
-      Bool.and(eq_opt_str(name, n2), Bool.and(eq_bool(precompile, p2),
-        Bool.and(eq_bool(precompile_backward, b2), eq_dt(dtype, d2))))
-
-def eq_customfunction(x: CustomFunction, y: CustomFunction) -> Bool:
-  match x y:
-    case CustomFunction{name, dtype} CustomFunction{n2, d2}: Bool.and(String.eq(name, n2), eq_dt(dtype, d2))
+    case CallInfo{grad_fxn, precompile, precompile_backward, inline, hcq} CallInfo{g2, p2, b2, i2, h2}:
+      Bool.and(eq_bool(grad_fxn, g2), Bool.and(eq_bool(precompile, p2),
+        Bool.and(eq_bool(precompile_backward, b2), Bool.and(eq_bool(inline, i2), eq_opt_hcq(hcq, h2)))))
 
 def eq_arg.ANone(y: Arg) -> Bool:
   match y:
@@ -1489,9 +1555,9 @@ def eq_arg.AParam(y: Arg, +pa: ParamArg) -> Bool:
     case AParam{y1}: eq_paramarg(pa, y1)
     case _: False{}
 
-def eq_arg.ACustom(y: Arg, +cf: CustomFunction) -> Bool:
+def eq_arg.ANative(y: Arg, +ni: NativeInfo) -> Bool:
   match y:
-    case ACustom{y1}: eq_customfunction(cf, y1)
+    case ANative{y1}: eq_nativeinfo(ni, y1)
     case _: False{}
 
 def eq_arg.ACall(y: Arg, +ci: CallInfo) -> Bool:
@@ -1544,11 +1610,6 @@ def eq_arg.AStr(y: Arg, +s: String) -> Bool:
     case AStr{y1}: String.eq(s, y1)
     case _: False{}
 
-def eq_arg.AInk(y: Arg, +ins: String, +dt: S.Dt) -> Bool:
-  match y:
-    case AInk{y1, y2}: Bool.and(String.eq(ins, y1), eq_dt(dt, y2))
-    case _: False{}
-
 def eq_arg.AAllred(y: Arg, +rop: Op, +dev: S.Dev) -> Bool:
   match y:
     case AAllred{y1, y2}: Bool.and(U32.is_eq(Ops.value(rop), Ops.value(y1)), eq_dev(dev, y2))
@@ -1590,7 +1651,7 @@ def eq_arg.sel(x: Arg, y: Arg) -> Bool:
     case ADt{dt}: eq_arg.ADt(y, dt)
     case APy{v}: eq_arg.APy(y, v)
     case AParam{pa}: eq_arg.AParam(y, pa)
-    case ACustom{cf}: eq_arg.ACustom(y, cf)
+    case ANative{ni}: eq_arg.ANative(y, ni)
     case ACall{ci}: eq_arg.ACall(y, ci)
     case AKernel{ki}: eq_arg.AKernel(y, ki)
     case AProgram{pi}: eq_arg.AProgram(y, pi)
@@ -1601,7 +1662,6 @@ def eq_arg.sel(x: Arg, y: Arg) -> Bool:
     case ATuple{ys}: eq_arg.ATuple(y, ys)
     case ABoolList{bs}: eq_arg.ABoolList(y, bs)
     case AStr{s}: eq_arg.AStr(y, s)
-    case AInk{ins, dt}: eq_arg.AInk(y, ins, dt)
     case AAllred{rop, dev}: eq_arg.AAllred(y, rop, dev)
     case ADev{dev}: eq_arg.ADev(y, dev)
     case ABlob{bs}: eq_arg.ABlob(y, bs)
@@ -3153,13 +3213,13 @@ def pm_r_alloc_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
 # `UPat(tuple(Ops), name="x")` and of tinygrad/uop/spec.py:207 symbol=spec_program's
 # (tinygrad/uop/__init__.py:137 symbol=GroupOp.All), measured by CPython:
 def all_ops() -> List<&2, Op>:
-  [OpsSPECIAL{} OpsBUFFER{} OpsALLOC{} OpsNOOP{} OpsREWRITE_ERROR{} OpsPARAM{} OpsREFPARAM{} OpsCALL{} OpsPROGRAM{} OpsLINEAR{} OpsSOURCE{} OpsBINARY{},
-   OpsSINK{} OpsAFTER{} OpsSTACK{} OpsGETADDR{} OpsINDEX{} OpsSHRINK{} OpsLOAD{} OpsSTORE{} OpsWMMA{} OpsCAST{},
-   OpsBITCAST{} OpsEXP2{} OpsLOG2{} OpsSIN{} OpsSQRT{} OpsRECIP{} OpsNEG{} OpsTRUNC{} OpsADD{} OpsMUL{} OpsSHL{},
-   OpsSHR{} OpsTRUNCDIV{} OpsMAX{} OpsTRUNCMOD{} OpsCMPLT{} OpsCMPNE{} OpsCMPEQ{} OpsXOR{} OpsOR{} OpsAND{} OpsTHREEFRY{},
-   OpsSUB{} OpsFDIV{} OpsPOW{} OpsDIV{} OpsMOD{} OpsWHERE{} OpsMULACC{} OpsBARRIER{} OpsRANGE{} OpsIF{} OpsEND{},
-   OpsENDIF{} OpsBACKEDGE{} OpsCONST{} OpsCUSTOM{} OpsCUSTOMI{} OpsINS{} OpsCONTIGUOUS_BACKWARD{} OpsDETACH{} OpsSTAGE{} OpsCOPY{} OpsMSELECT{},
-   OpsMSTACK{} OpsCUSTOM_FUNCTION{} OpsRESHAPE{} OpsPERMUTE{} OpsEXPAND{} OpsPAD{} OpsUNSHARD{} OpsREDUCE{} OpsALLREDUCE{} OpsPYLITERAL{}]
+  [OpsSPECIAL{} OpsBUFFER{} OpsALLOC{} OpsEXTERN{} OpsNOOP{} OpsREWRITE_ERROR{} OpsPARAM{} OpsREFPARAM{} OpsCALL{} OpsPROGRAM{} OpsLINEAR{},
+   OpsSOURCE{} OpsBINARY{} OpsSINK{} OpsAFTER{} OpsSTACK{} OpsGETADDR{} OpsINDEX{} OpsSHRINK{} OpsLOAD{} OpsSTORE{} OpsWMMA{},
+   OpsCAST{} OpsBITCAST{} OpsEXP2{} OpsLOG2{} OpsSIN{} OpsSQRT{} OpsRECIP{} OpsNEG{} OpsTRUNC{} OpsADD{} OpsMUL{},
+   OpsSHL{} OpsSHR{} OpsTRUNCDIV{} OpsMAX{} OpsTRUNCMOD{} OpsCMPLT{} OpsCMPNE{} OpsCMPEQ{} OpsXOR{} OpsOR{} OpsAND{},
+   OpsTHREEFRY{} OpsSUB{} OpsFDIV{} OpsPOW{} OpsDIV{} OpsMOD{} OpsWHERE{} OpsMULACC{} OpsBARRIER{} OpsRANGE{} OpsIF{},
+   OpsEND{} OpsENDIF{} OpsBACKEDGE{} OpsCONST{} OpsCONTIGUOUS_BACKWARD{} OpsDETACH{} OpsSTAGE{} OpsCOPY{} OpsMSELECT{} OpsMSTACK{} OpsNATIVE{},
+   OpsRESHAPE{} OpsPERMUTE{} OpsEXPAND{} OpsPAD{} OpsUNSHARD{} OpsREDUCE{} OpsALLREDUCE{} OpsPYLITERAL{}]
 
 # which is NOT IN upstream's `ops.py` at this pin (upstream has NO `remove_all_tags`); the surviving upstream construct is tinygrad/uop/spec.py:207 symbol=spec_program's `UPat(GroupOp.All-{Ops.CONST}, dtypes.weaks)`. `Tag`'s bottom
 def tag_is_none(t: Tag) -> Bool:
@@ -3575,8 +3635,15 @@ def gate_kernel_sink.arg(arg: Arg) -> Bool:
 # done(p3) ops.py:1229 def param -- the shape-less arm only, and it is in `weak.bend`. the third
 # TODO(p3) ops.py:1193  def param_like
 # TODO(p3) ops.py:1201  def view_as
-# custom_function -- ops.py:1258 upstream. `UOp(Ops.CUSTOM_FUNCTION, src=src,
-# arg=CustomFunction(name, dtype))`. The pin's spelling was ops.py:1256 and took no
+# native -- ops.py:1229. `UOp(Ops.NATIVE, src=(src,) if src is not None else (),
+# arg=NativeInfo(code, fmt))`. Upstream's `shape`/`dtype` arm builds `UOp.param(-1, ...)`
+# and `UOp.param` is a wall here (`weak.bend` has the shape-less arm), so a native that
+# needs a dtype is handed the src that carries it.
+def UOp.native(+ar: Arena, code: String, fmt: Bool, +src: Maybe<&2, U32>) -> Found:
+  match src:
+    case Some{i}: UOp.new(ar, OpsNATIVE{}, [i], ANative{NativeInfo{code, fmt}}, TNone{})
+    case None{}: UOp.new(ar, OpsNATIVE{}, Nil{}, ANative{NativeInfo{code, fmt}}, TNone{})
+
 def gate_kernel_sink.of(op: Op, +arg: Arg) -> Bool:
   match op:
     case OpsLINEAR{}: False{}
@@ -3587,8 +3654,6 @@ def gate_kernel_sink(+ar: Arena, +x: U32) -> Bool:
   gate_kernel_sink.of(Arena.op(ar, x), Arena.arg(ar, x))
 
 # THE TABLE IS IN `.agents/slop/tables/uop-ops-5125.md` -- THE INVENTORY: every ops.py def that is NOT yet a Bend def, with the reason.
-def UOp.custom_function(+ar: Arena, name: String, +srcs: List<&2, U32>, dt: S.Dt) -> Found:
-  UOp.new(ar, OpsCUSTOM_FUNCTION{}, srcs, ACustom{CustomFunction{name, dt}}, TNone{})
 
 # TODO(p3) ops.py:1212  def call
 # WALL(p3) ops.py:1274  def call_with_outputs -- BLOCKED. ENDS IN THE `alloc` CHAIN: the body binds output ALLOCs through `mint` below, and `mint`
@@ -3741,7 +3806,7 @@ def t_addr_interns() -> Bool:
 def t_ops_name() -> Bool:
   Bool.and(Bool.and(String.eq(Ops.name(OpsSPECIAL{}), "Ops.SPECIAL"), String.eq(Ops.name(OpsADD{}), "Ops.ADD")),
     Bool.and(Bool.and(String.eq(Ops.name(OpsREDUCE{}), "Ops.REDUCE"), String.eq(Ops.name(OpsPYLITERAL{}), "Ops.PYLITERAL")),
-      Bool.and(String.eq(Ops.name.of(OpsADD{}), "ADD"), String.eq(Ops.name.of(OpsCUSTOM_FUNCTION{}), "CUSTOM_FUNCTION"))))
+      Bool.and(String.eq(Ops.name.of(OpsADD{}), "ADD"), String.eq(Ops.name.of(OpsNATIVE{}), "NATIVE"))))
 
 def pat_base.of(f: PatFound) -> Pat:
   PatFound.pat(f)
@@ -4788,7 +4853,7 @@ def sg.ctor(arg: Arg) -> String:
     case APy{CInt{i}}: "cint"
     case APy{CFloat{f}}: "cfloat"
     case APy{CInvalid{}}: "cinvalid"
-    case AInk{ins, dt}: String.concat(["ink:", ins, "/", dt_name(dt)])
+    case ANative{+ni}: String.concat(["native:", NativeInfo.code(ni), "/", Bool.show(NativeInfo.fmt(ni))])
     case AReduce{rop, num_axes}: String.concat(["reduce:", Ops.name(rop), "/", U32.show(num_axes)])
     case AWmma{dims, dt, threads, tc}: String.concat(["wmma:", U32.show(threads), "/", dt_name(dt)])
     case _: "other"
@@ -5215,9 +5280,9 @@ def t_de_mul() -> Bool:
                              Cmp.is_eq(H.i64_cmp(UOp.divide_exact.constval(ga, left), H.i64_of_i32(1))))))
 
 #     only writer is `codegen/__init__.py:446` and `do_estimates` is a WALL in
-#     without it, because `uop/spec.py:110`'s `isinstance(x.arg, CustomFunction)`
+#     without it, because `uop/spec.py:110`'s `isinstance(x.arg, NativeInfo)`
 #     MEASURED 2026-10-06, so the next reader does not have to re-derive it: the
-#   `UPat.custom_function(fn, kwargs)` -- ops.py:1509 upstream, still NOT PORTED. A
+#   `UPat.native(code, kwargs)` -- ops.py:1496 upstream, still NOT PORTED. A
 #   `UOp.param_like(slot, name=None)` -- ops.py:1241 upstream. `name` was added so a
 #     COMPILER (`tinygrad/uop/upat.py`). `UPat` is PORTED (see ops.py:1447, with
 # AND THE **DENOMINATOR's SIDE** OF UPSTREAM's TEST, AND IT IS THE ROW THAT

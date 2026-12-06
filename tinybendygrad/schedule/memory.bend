@@ -1260,7 +1260,7 @@ def mem_absent(bs: List<&2, U32>, b: U32) -> U32:
 def empty_of() -> Proj:
   +n1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
   +n2 = O.UOp.new.param(O.Found.ar(n1), O.OpsBUFFER{}, Some{4096}, O.AParam{mem_buf(0, disk())}, O.TNone{})
-  +n3 = O.UOp.new(O.Found.ar(n2), O.OpsCUSTOMI{}, Nil{}, O.AStr{"x"}, O.TNone{})
+  +n3 = O.UOp.new(O.Found.ar(n2), O.OpsNATIVE{}, Nil{}, O.ANative{O.NativeInfo{"x", False{}}}, O.TNone{})
   +n4 = O.UOp.sink(O.Found.ar(n3), [O.Found.i(n3)])
   +n5 = O.UOp.new(O.Found.ar(n4), O.OpsLINEAR{}, [O.Found.i(n4)], O.ANone{}, O.TNone{})
   Proj{F.folded(O.Found.ar(n5)), O.Found.i(n5), O.Found.i(n2), O.Found.i(n2), O.Found.i(n2),

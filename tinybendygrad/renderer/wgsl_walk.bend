@@ -267,7 +267,7 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
   match op:
     case O.OpsCONST{}: wk.add("", Nil{}, Wk.bufs(acc), Wk.c(acc), acc)
     case O.OpsNOOP{}: wk.add("", Nil{}, Wk.bufs(acc), Wk.c(acc), acc)
-    case O.OpsCUSTOM_FUNCTION{}: wk.add("", Nil{}, Wk.bufs(acc), Wk.c(acc), acc)
+    case O.OpsNATIVE{}: wk.add("", Nil{}, Wk.bufs(acc), Wk.c(acc), acc)
     case O.OpsSINK{}: Wk{List.append(&2, String, Wk.names(acc), [""]), Wk.body(acc),
       Wk.bufs(acc), Wk.c(acc), R.str(r), Wk.depth(acc)}
     case O.OpsPARAM{}:

@@ -361,7 +361,7 @@ def json_obj(+kvs: List<&2, Kv>) -> String:
 # A CHANGE TO `GroupOp.movement` OR `GroupOp.alu` IS A SILENT CHANGE HERE, and it
 # is the `x86.bend` trap from the brief: an arm that stops matching falls
 # through to whatever is next. So the two group tests are ARGS, computed by the
-# caller, and the gate carries all 75 ops -- a set of 75 rows cannot hide one op
+# caller, and the gate carries all 74 ops -- a set of 74 rows cannot hide one op
 # quietly changing colour.
 # THE TWO EXPANSIONS, in the order the `` appear: Movement is written first and
 # ALU second, so an op in BOTH takes ALU's colour.
@@ -388,15 +388,15 @@ def uops_color.grp(op: O.Op, mv: Bool, al: Bool) -> String:
     case O.OpsSTACK{}: "#D8F9E4"
     case O.OpsWMMA{}: "#efefc0"
     case O.OpsUNSHARD{}: "#f6ccff"
-    case O.OpsINS{}: "#eec4ff"
     case _p: uops_color.tail(mv, al)
 
 def uops_color.ex(op: O.Op, mv: Bool, al: Bool) -> String:
   match op:
     case O.OpsBUFFER{}: "#B0BDFF"
+    case O.OpsEXTERN{}: "#7FA8D8"
     case O.OpsGETADDR{}: "#9DB1F0"
     case O.OpsCOPY{}: "#ff90c0"
-    case O.OpsCUSTOM_FUNCTION{}: "#bf71b6"
+    case O.OpsNATIVE{}: "#bf71b6"
     case O.OpsCALL{}: "#00B7C8"
     case O.OpsPARAM{}: "#14686F"
     case O.OpsSOURCE{}: "#c0c0c0"

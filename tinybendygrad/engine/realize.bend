@@ -720,7 +720,7 @@ def oi_nil() -> OutsIns:
 # `estimate_uop`, the SAME string test read twice, so it is ONE def here.
 def arg_is_encdec(a: O.Arg) -> Bool:
   match a:
-    case O.AStr{s}: String.eq(s, "encdec")
+    case O.ANative{+ni}: String.eq(O.NativeInfo.code(ni), "encdec")
     case _: False{}
 
 # `ast.arg.outs, ast.arg.ins` -- realize.py:24, off a PROGRAM's `AProgram`.
@@ -748,19 +748,31 @@ def oi_cf(a: O.Arg, +n: U32) -> OutsIns:
 def oi_store() -> OutsIns:
   OutsIns{[0], [1]}
 
-# realize.py:22-27 in Python's order. The `isinstance(call.arg.aux, HCQInfo)` test
-# on line 23 is GONE: `ops.bend` DROPS `CallInfo.aux`, so there is no
-# `isinstance` left to write and no arm to take.
+# `call.arg.hcq is not None` -- realize.py:22. `CallInfo.hcq` IS modelled now, so this
+# is the first arm realize.py takes and it answers no outputs and no inputs.
+def ci_has_hcq.go(m: Maybe<&2, O.HCQInfo>) -> Bool:
+  match m:
+    case None{}: False{}
+    case Some{_}: True{}
+
+def ci_has_hcq(a: O.Arg) -> Bool:
+  match a:
+    case O.ACall{ci}: ci_has_hcq.go(O.CallInfo.hcq(ci))
+    case _: False{}
+
+# realize.py:22-27 in Python's order.
 def oi_body(op: O.Op, a: O.Arg, n: U32) -> OutsIns:
   match op:
     case O.OpsPROGRAM{}: oi_prog(a, n)
     case O.OpsSTORE{}: oi_store()
-    case O.OpsCUSTOM_FUNCTION{}: oi_cf(a, n)
+    case O.OpsNATIVE{}: oi_cf(a, n)
     case _: oi_nil()
 
 def get_call_outs_ins(+ar: O.Arena, +call: U32) -> OutsIns:
-  oi_body(O.Arena.op(ar, rz_body(ar, call)), O.Arena.arg(ar, rz_body(ar, call)),
-          rz_nargs(get_call_arg_uops(ar, call)))
+  +a = O.Arena.arg(ar, call)
+  Bool.pick(OutsIns, ci_has_hcq(a),
+    oi_body(O.Arena.op(ar, rz_body(ar, call)), O.Arena.arg(ar, rz_body(ar, call)),
+            rz_nargs(get_call_arg_uops(ar, call))), oi_nil())
 
 # realize.py:32 -- `[b.src[0].storage_base if (b := arg_uops[k].storage_base).op is
 # Ops.MSELECT else b for k in outs if k not in ins]`. The MSELECT half is the
@@ -802,13 +814,15 @@ def rz_oi_outs(+ar: O.Arena, +call: U32) -> List<&2, U32>:
 def get_call_written_bufs(+ar: O.Arena, +call: U32) -> List<&2, U32>:
   rz_wbuf.walk(ar, get_call_arg_uops(ar, call), rz_oi_ins(ar, call), rz_oi_outs(ar, call), Nil{})
 
-# realize.py:40 -- `if ast.op is Ops.CUSTOM_FUNCTION and ast.arg == "validate":
-# return []`, i.e. a validate call enqueues no kernel. The HCQInfo arm ABOVE it
-# (realize.py:37-38) is group [b]: `Device[call.arg.aux.device[0]].host` and a
-# list comprehension over `call.arg.aux.kernels`, and `aux` is not in `CallInfo`.
+# realize.py:24 -- `if ast.op is Ops.NATIVE and ast.arg.code == "validate": return []`,
+# i.e. a validate call enqueues no kernel. The HCQInfo arm ABOVE it (realize.py:22-23)
+# needs `Device[call.arg.hcq.device[0]].host` and the `(name, estimates, key, bufs, io)`
+# of every enqueued kernel; the port's `get_call_kernels` returns device tags, so the
+# arm is a WALL rather than a shape this function can carry.
+# TODO(p3) realize.py:22 get_call_kernels' HCQInfo arm.
 def arg_is_validate(a: O.Arg) -> Bool:
   match a:
-    case O.AStr{s}: String.eq(s, "validate")
+    case O.ANative{+ni}: String.eq(O.NativeInfo.code(ni), "validate")
     case _: False{}
 
 # `to_tuple(buf.device)` -- helpers.py, on a `S.Dev`: a `D1` is a one-element
@@ -840,7 +854,7 @@ def gk_body.cf(is_v: Bool, src1: U32, +ar: O.Arena) -> List<&2, U32>:
 
 def gk_body(op: O.Op, a: O.Arg, src1: U32, +ar: O.Arena) -> List<&2, U32>:
   match op:
-    case O.OpsCUSTOM_FUNCTION{}: gk_body.cf(arg_is_validate(a), src1, ar)
+    case O.OpsNATIVE{}: gk_body.cf(arg_is_validate(a), src1, ar)
     case _: gk_dev.of(src1, ar)
 
 def get_call_kernels(+ar: O.Arena, +call: U32) -> List<&2, U32>:
@@ -865,7 +879,8 @@ def gn_kernel(+ar: O.Arena, +prog: U32) -> Maybe<&2, String>:
 # is the DISPATCH, because the arm chosen is a function of the arena and it is
 # what `track_stats` multiplies by the kernel count:
 #
-#   realize.py:57  isinstance(call.arg.aux, HCQInfo)   -> `aux` is DROPPED
+#   realize.py:56  call.arg.hcq is not None           -> the RECORD is modelled, the ARM is a WALL
+#                  (`track_stats` needs `kernels`, which no site builds) -- see ops.bend's HCQInfo TODO
 #   realize.py:58  PROGRAM -> ast.src[0].arg.estimates -> the field is READ NOW
 #                  and it is ALWAYS `None`: `do_estimates` is a WALL
 #   realize.py:59  STORE / encdec -> Estimates(lds=n, mem=n), n = prod(shape) *
@@ -1051,7 +1066,7 @@ def gn_cf(a: O.Arg, +ar: O.Arena, +call: U32) -> Maybe<&2, String>:
 def gn_body(op: O.Op, a: O.Arg, +ar: O.Arena, +call: U32) -> Maybe<&2, String>:
   match op:
     case O.OpsPROGRAM{}: gn_kernel(ar, rz_body(ar, call))
-    case O.OpsCUSTOM_FUNCTION{}: gn_cf(a, ar, call)
+    case O.OpsNATIVE{}: gn_cf(a, ar, call)
     case _: None{}
 
 def get_call_name(+ar: O.Arena, +call: U32) -> Maybe<&2, String>:
@@ -1677,8 +1692,8 @@ def gs3(a: U32, b: U32, c: U32) -> List<&2, H.I64>:
 def pi(params: List<&2, U32>, globals: List<&2, U32>, outs: List<&2, U32>, ins: List<&2, U32>) -> O.ProgramInfo:
   O.ProgramInfo{gs3(4, 1, 1), [H.i64_of_i32(1), H.i64_of_i32(1), H.i64_of_i32(1)], params, globals, outs, ins, H.Target.of()}
 
-def call_info(nm: String) -> O.CallInfo:
-  O.CallInfo{Some{nm}, False{}, False{}, S.void()}
+def call_info0() -> O.CallInfo:
+  O.CallInfo.of()
 
 def kernel_info(nm: String, beam: U32) -> O.KernelInfo:
   O.KernelInfo{nm, Nil{}, None{}, None{}, beam, False{}, True{}}
@@ -1872,27 +1887,27 @@ def main_arena() -> Land:
   +n12 = O.UOp.new(O.Found.ar(n11), O.OpsPROGRAM{}, [O.Found.i(n7)], O.AProgram{pi([O.Found.i(n4)], [0, 1], [0], [1])}, O.TNone{})
   +n13 = O.UOp.new(O.Found.ar(n12), O.OpsPROGRAM{}, [O.Found.i(n7)], O.AProgram{pi([O.Found.i(n6)], [0, 1], [0], [1])}, O.TNone{})
   +n14 = O.UOp.new(O.Found.ar(n13), O.OpsSTORE{}, [O.Found.i(n2), O.Found.i(n3)], O.AProgram{pi(Nil{}, [0], [0], [1])}, O.TNone{})
-  +n15 = O.UOp.new(O.Found.ar(n14), O.OpsCUSTOM_FUNCTION{}, [O.Found.i(n7)], O.AStr{"validate"}, O.TNone{})
-  +n16 = O.UOp.new(O.Found.ar(n15), O.OpsCUSTOM_FUNCTION{}, [O.Found.i(n7)], O.AStr{"encdec"}, O.TNone{})
-  +n17 = O.UOp.new(O.Found.ar(n16), O.OpsCALL{}, [O.Found.i(n11), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info("f")}, O.TNone{})
-  +n18 = O.UOp.new(O.Found.ar(n17), O.OpsCALL{}, [O.Found.i(n14), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info("g")}, O.TNone{})
-  +n19 = O.UOp.new(O.Found.ar(n18), O.OpsCALL{}, [O.Found.i(n12), O.Found.i(n2), O.Found.i(n5)], O.ACall{call_info("h")}, O.TNone{})
-  +n20 = O.UOp.new(O.Found.ar(n19), O.OpsCALL{}, [O.Found.i(n13), O.Found.i(n2), O.Found.i(n6)], O.ACall{call_info("i")}, O.TNone{})
-  +n21 = O.UOp.new(O.Found.ar(n20), O.OpsCALL{}, [O.Found.i(n15), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info("j")}, O.TNone{})
-  +n22 = O.UOp.new(O.Found.ar(n21), O.OpsCALL{}, [O.Found.i(n16), O.Found.i(n2), O.Found.i(n3), O.Found.i(n4)], O.ACall{call_info("k")}, O.TNone{})
-  +n23 = O.UOp.new(O.Found.ar(n22), O.OpsCALL{}, [O.Found.i(n7), O.Found.i(n2)], O.ACall{call_info("l")}, O.TNone{})
-  +n24 = O.UOp.new(O.Found.ar(n23), O.OpsCALL{}, [O.Found.i(n8), O.Found.i(n2)], O.ACall{call_info("m")}, O.TNone{})
-  +n25 = O.UOp.new(O.Found.ar(n24), O.OpsCALL{}, [O.Found.i(n11), O.Found.i(n9), O.Found.i(n10)], O.ACall{call_info("o")}, O.TNone{})
+  +n15 = O.UOp.new(O.Found.ar(n14), O.OpsNATIVE{}, [O.Found.i(n7)], O.ANative{O.NativeInfo{"validate", False{}}}, O.TNone{})
+  +n16 = O.UOp.new(O.Found.ar(n15), O.OpsNATIVE{}, [O.Found.i(n7)], O.ANative{O.NativeInfo{"encdec", False{}}}, O.TNone{})
+  +n17 = O.UOp.new(O.Found.ar(n16), O.OpsCALL{}, [O.Found.i(n11), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info0()}, O.TNone{})
+  +n18 = O.UOp.new(O.Found.ar(n17), O.OpsCALL{}, [O.Found.i(n14), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info0()}, O.TNone{})
+  +n19 = O.UOp.new(O.Found.ar(n18), O.OpsCALL{}, [O.Found.i(n12), O.Found.i(n2), O.Found.i(n5)], O.ACall{call_info0()}, O.TNone{})
+  +n20 = O.UOp.new(O.Found.ar(n19), O.OpsCALL{}, [O.Found.i(n13), O.Found.i(n2), O.Found.i(n6)], O.ACall{call_info0()}, O.TNone{})
+  +n21 = O.UOp.new(O.Found.ar(n20), O.OpsCALL{}, [O.Found.i(n15), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info0()}, O.TNone{})
+  +n22 = O.UOp.new(O.Found.ar(n21), O.OpsCALL{}, [O.Found.i(n16), O.Found.i(n2), O.Found.i(n3), O.Found.i(n4)], O.ACall{call_info0()}, O.TNone{})
+  +n23 = O.UOp.new(O.Found.ar(n22), O.OpsCALL{}, [O.Found.i(n7), O.Found.i(n2)], O.ACall{call_info0()}, O.TNone{})
+  +n24 = O.UOp.new(O.Found.ar(n23), O.OpsCALL{}, [O.Found.i(n8), O.Found.i(n2)], O.ACall{call_info0()}, O.TNone{})
+  +n25 = O.UOp.new(O.Found.ar(n24), O.OpsCALL{}, [O.Found.i(n11), O.Found.i(n9), O.Found.i(n10)], O.ACall{call_info0()}, O.TNone{})
   +n26 = O.UOp.new(O.Found.ar(n25), O.OpsLINEAR{}, [O.Found.i(n17)], O.ANone{}, O.TNone{})
   +n27 = O.UOp.new(O.Found.ar(n26), O.OpsLINEAR{}, [O.Found.i(n26), O.Found.i(n18)], O.ANone{}, O.TNone{})
   +n28 = O.UOp.new(O.Found.ar(n27), O.OpsRANGE{}, [O.Found.i(n1)], O.ARange{[0], O.AXIS_DEVICE{}}, O.TNone{})
   +n29 = O.UOp.new(O.Found.ar(n28), O.OpsSINK{}, [O.Found.i(n28)], O.AKernel{kernel_info("kd", 0)}, O.TNone{})
   +n30 = O.UOp.new(O.Found.ar(n29), O.OpsPROGRAM{}, [O.Found.i(n29)], O.AProgram{pi(Nil{}, [0, 1], [0], [1])}, O.TNone{})
-  +n31 = O.UOp.new(O.Found.ar(n30), O.OpsCALL{}, [O.Found.i(n30), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info("z")}, O.TNone{})
+  +n31 = O.UOp.new(O.Found.ar(n30), O.OpsCALL{}, [O.Found.i(n30), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info0()}, O.TNone{})
   +n32 = O.UOp.new(O.Found.ar(n31), O.OpsPARAM{}, Nil{}, O.AParam{var_arg(Slot.of(9, "_device_num"))}, O.TNone{})
   +n33 = O.UOp.new(O.Found.ar(n32), O.OpsSINK{}, [O.Found.i(n32)], O.AKernel{kernel_info("kp", 0)}, O.TNone{})
   +n34 = O.UOp.new(O.Found.ar(n33), O.OpsPROGRAM{}, [O.Found.i(n33)], O.AProgram{pi(Nil{}, [0, 1], [0], [1])}, O.TNone{})
-  +n35 = O.UOp.new(O.Found.ar(n34), O.OpsCALL{}, [O.Found.i(n34), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info("y")}, O.TNone{})
+  +n35 = O.UOp.new(O.Found.ar(n34), O.OpsCALL{}, [O.Found.i(n34), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info0()}, O.TNone{})
   +n36 = O.UOp.new(O.Found.ar(n35), O.OpsLINEAR{}, [O.Found.i(n7)], O.ANone{}, O.TNone{})
   +n37 = O.UOp.new(O.Found.ar(n36), O.OpsSOURCE{}, Nil{}, O.AStr{"y"}, O.TNone{})
   # the BINARY whose arg is `b"a"`: `ABlob` holds the BYTES, because ops.py:201's key
@@ -1900,7 +1915,7 @@ def main_arena() -> Land:
   # (`binary_n`), and it is still 1.
   +n38 = O.UOp.new(O.Found.ar(n37), O.OpsBINARY{}, Nil{}, O.ABlob{[97]}, O.TNone{})
   +n39 = O.UOp.new(O.Found.ar(n38), O.OpsPROGRAM{}, [O.Found.i(n7), O.Found.i(n36), O.Found.i(n37), O.Found.i(n38)], O.AProgram{pi(Nil{}, [0, 1], [0], [1])}, O.TNone{})
-  +n40 = O.UOp.new(O.Found.ar(n39), O.OpsCALL{}, [O.Found.i(n39), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info("p")}, O.TNone{})
+  +n40 = O.UOp.new(O.Found.ar(n39), O.OpsCALL{}, [O.Found.i(n39), O.Found.i(n2), O.Found.i(n3)], O.ACall{call_info0()}, O.TNone{})
   +n41 = O.UOp.new(O.Found.ar(n40), O.OpsBITCAST{}, [O.Found.i(n3)], O.ADt{S.int32()}, O.TNone{})
   Land{O.Found.ar(n41), F.folded(O.Found.ar(n41)), O.Found.i(n1), O.Found.i(n2), O.Found.i(n3),
        O.Found.i(n17), O.Found.i(n18), O.Found.i(n21), O.Found.i(n22), O.Found.i(n23),
@@ -1963,17 +1978,17 @@ def plants_arena() -> Pl:
   +n7 = O.UOp.new(O.Found.ar(n6), O.OpsSINK{}, Nil{}, O.AKernel{kernel_info("kp", 0)}, O.TNone{})
   +n8 = O.UOp.new(O.Found.ar(n7), O.OpsLINEAR{}, Nil{}, O.ANone{}, O.TNone{})
   +n9 = O.UOp.new(O.Found.ar(n8), O.OpsPROGRAM{}, [O.Found.i(n7), O.Found.i(n8)], O.AProgram{pi([O.Found.i(n2)], [0], [0], [])}, O.TNone{})
-  +n10 = O.UOp.new(O.Found.ar(n9), O.OpsCALL{}, [O.Found.i(n9), O.Found.i(n2)], O.ACall{call_info("pn")}, O.TNone{})
+  +n10 = O.UOp.new(O.Found.ar(n9), O.OpsCALL{}, [O.Found.i(n9), O.Found.i(n2)], O.ACall{call_info0()}, O.TNone{})
   +n11 = O.UOp.new(O.Found.ar(n10), O.OpsPROGRAM{}, [O.Found.i(n7), O.Found.i(n8)], O.AProgram{pi([O.Found.i(n5)], [0], [0], [])}, O.TNone{})
-  +n12 = O.UOp.new(O.Found.ar(n11), O.OpsCALL{}, [O.Found.i(n11), O.Found.i(n5)], O.ACall{call_info("pz")}, O.TNone{})
+  +n12 = O.UOp.new(O.Found.ar(n11), O.OpsCALL{}, [O.Found.i(n11), O.Found.i(n5)], O.ACall{call_info0()}, O.TNone{})
   +n13 = O.UOp.new(O.Found.ar(n12), O.OpsPROGRAM{}, [O.Found.i(n7), O.Found.i(n8)], O.AProgram{pi([O.Found.i(n3)], [0], [0], [])}, O.TNone{})
-  +n14 = O.UOp.new(O.Found.ar(n13), O.OpsCALL{}, [O.Found.i(n13), O.Found.i(n3)], O.ACall{call_info("pu")}, O.TNone{})
+  +n14 = O.UOp.new(O.Found.ar(n13), O.OpsCALL{}, [O.Found.i(n13), O.Found.i(n3)], O.ACall{call_info0()}, O.TNone{})
   +n15 = O.UOp.new(O.Found.ar(n14), O.OpsPROGRAM{}, [O.Found.i(n7), O.Found.i(n8)], O.AProgram{pi([O.Found.i(n3), O.Found.i(n2)], [1], [1], [])}, O.TNone{})
-  +n16 = O.UOp.new(O.Found.ar(n15), O.OpsCALL{}, [O.Found.i(n15), O.Found.i(n3), O.Found.i(n2)], O.ACall{call_info("pa")}, O.TNone{})
+  +n16 = O.UOp.new(O.Found.ar(n15), O.OpsCALL{}, [O.Found.i(n15), O.Found.i(n3), O.Found.i(n2)], O.ACall{call_info0()}, O.TNone{})
   +n17 = O.UOp.new(O.Found.ar(n16), O.OpsPROGRAM{}, [O.Found.i(n7), O.Found.i(n8)], O.AProgram{pi([O.Found.i(n2), O.Found.i(n4)], [0], [0], [])}, O.TNone{})
-  +n18 = O.UOp.new(O.Found.ar(n17), O.OpsCALL{}, [O.Found.i(n17), O.Found.i(n2), O.Found.i(n4)], O.ACall{call_info("pb")}, O.TNone{})
+  +n18 = O.UOp.new(O.Found.ar(n17), O.OpsCALL{}, [O.Found.i(n17), O.Found.i(n2), O.Found.i(n4)], O.ACall{call_info0()}, O.TNone{})
   +n19 = O.UOp.new(O.Found.ar(n18), O.OpsPROGRAM{}, [O.Found.i(n7), O.Found.i(n8)], O.AProgram{pi([O.Found.i(n2), O.Found.i(n6)], [0], [0], [])}, O.TNone{})
-  +n20 = O.UOp.new(O.Found.ar(n19), O.OpsCALL{}, [O.Found.i(n19), O.Found.i(n2), O.Found.i(n6)], O.ACall{call_info("ps")}, O.TNone{})
+  +n20 = O.UOp.new(O.Found.ar(n19), O.OpsCALL{}, [O.Found.i(n19), O.Found.i(n2), O.Found.i(n6)], O.ACall{call_info0()}, O.TNone{})
   Pl{O.Found.ar(n20), O.Found.i(n10), O.Found.i(n12), O.Found.i(n14), O.Found.i(n16), O.Found.i(n18), O.Found.i(n20)}
 
 # `1` is `VTrue`, `0` is `VFalse`, `9` is `VSkip` -- `uop/spec.bend`'s spelling, and

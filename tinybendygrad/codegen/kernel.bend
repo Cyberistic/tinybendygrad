@@ -943,13 +943,13 @@ def cfg_ctx_len() -> U32:
 #
 #     (UPat(PROGRAM, src=(UPat(SINK, name="sink"),), name="prg"),                    do_linearize)   # :467
 #     (UPat(PROGRAM, src=(UPat(SINK, name="sink"), UPat(LINEAR, name="lin")),        do_estimates)    # :468
-#     (UPat(PROGRAM, src=(UPat(), UPat(LINEAR, src=UPat(INS))), name="prg"),          do_assemble)     # :469
+#     (UPat(PROGRAM, src=(UPat(), UPat(LINEAR, src=UPat(NATIVE))), name="prg"),       do_assemble)     # :469
 #     (UPat(PROGRAM, src=(UPat(), UPat(LINEAR, name="lin")), name="prg"),            do_render)       # :470
 #     (UPat(PROGRAM, src=(UPat(), UPat(LINEAR), UPat(SOURCE, name="source")), "prg"), do_compile)      # :471
 #
 # THE ORDER IS THE CONTRACT, and it is visible in the `nsrc` TESTS: 1 src is
 # stage 1, 2 is stages 2 and 4, 3 is stage 5, and stages 2 and 4 are told apart by
-# whether the LINEAR's first src is an INS -- an ISA renderer only. So the dispatch
+# whether the LINEAR's first src is a NATIVE -- an ISA renderer only. So the dispatch
 # key is `(nsrc, is_ins)` and NOT the src count alone: `tp_tag` returns 2 and 4 from
 # the same arity and `tp_stage` is the row that says so.
 #
@@ -958,15 +958,15 @@ def cfg_ctx_len() -> U32:
 # and the LINEAR node's `arg=to_function_name(...)` is a string. The TABLE is
 # therefore exact and the BODIES are all `codegen/late/` and the renderer, i.e. the
 # walls, and `tp_len`/`tp_stage`/`tp_ins` are the rows for the part that is here.
-# `UPat(LINEAR, src=UPat(Ops.INS))` -- the pattern claims the FIRST SRC OF THE
+# `UPat(LINEAR, src=UPat(Ops.NATIVE))` -- the pattern claims the FIRST SRC OF THE
 # LINEAR, and the LINEAR is `self.src[1]`, so reading `self`'s own `src[0]` is
 # reading the SINK and answers False on every ISA program. `k_ins` is the row that
-# caught it: it read 0 on a LINEAR whose only src IS an INS.
+# caught it: it read 0 on a LINEAR whose only src IS a NATIVE.
 #
 # `k_lins` is the LINEAR half and `k_is_ins` the op half, and they are two defs
 # because a mutation of either leaves the other's row green.
 def tp_ins(+first: U32, ar: O.Arena) -> Bool:
-  Bool.or(U32.is_zero(first), kn_is(ar, first, O.OpsINS{}))
+  Bool.or(U32.is_zero(first), kn_is(ar, first, O.OpsNATIVE{}))
 
 def k_lins(+ar: O.Arena, self: U32) -> U32:
   kn_src(ar, self, 1)
@@ -998,20 +998,20 @@ def k_is_ins(+ar: O.Arena, self: U32) -> Bool:
 #
 # THE FINDING, AND IT IS THE WHOLE OF `stage_pr3`: all five patterns are keyed
 # `Ops.PROGRAM`, so `pdict[PROGRAM]` preserves the literal order 1,2,3,4,5, and
-# rule 3's `UPat(LINEAR, src=UPat(INS))` is only consulted when rule 2's
+# rule 3's `UPat(LINEAR, src=UPat(NATIVE))` is only consulted when rule 2's
 # `UPat(LINEAR, name="lin")` has NOT matched -- which it always has, because rule
 # 2's LINEAR arm says nothing about `lin.src`. MEASURED against Python:
-# `pm_to_program.rewrite(PROGRAM(SINK, LINEAR(INS)))` reaches `do_estimates` (it
+# `pm_to_program.rewrite(PROGRAM(SINK, LINEAR(NATIVE)))` reaches `do_estimates` (it
 # raises on `sink.arg.estimates is None`), not `do_assemble`.
 #
-# so a dispatch that reads the ins is wrong, and this file read it: `stage_pr3` said
-# 3 where Python says 2. `tp_ins` and `k_is_ins` stay, because the INS TEST is what
+# so a dispatch that reads the native is wrong, and this file read it: `stage_pr3` said
+# 3 where Python says 2. `tp_ins` and `k_is_ins` stay, because the NATIVE TEST is what
 # rule 3's pattern says and a reader that omits it has not read the table -- but
 # they are DOCUMENTED as unreachable and `stage_pr3` is what pins that.
 def tp_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{1, [O.OpsPROGRAM{}], Nil{}},   # :467 PROGRAM(SINK)                    -> LINEAR
    O.PMEntry{2, [O.OpsPROGRAM{}], Nil{}},   # :468 PROGRAM(SINK, LINEAR)            -> estimates
-   O.PMEntry{3, [O.OpsPROGRAM{}], Nil{}},   # :469 PROGRAM(_, LINEAR(LINEAR(INS)))  -> BINARY, UNREACHABLE
+   O.PMEntry{3, [O.OpsPROGRAM{}], Nil{}},   # :469 PROGRAM(_, LINEAR(NATIVE))       -> BINARY, UNREACHABLE
    O.PMEntry{4, [O.OpsPROGRAM{}], Nil{}},   # :470 PROGRAM(_, LINEAR)               -> SOURCE, also shadowed by 2
    O.PMEntry{5, [O.OpsPROGRAM{}], Nil{}}]   # :471 PROGRAM(_, LINEAR, SOURCE)       -> BINARY
 
@@ -1110,7 +1110,7 @@ def kn_fixture() -> K:
   +sk1 = O.UOp.new(O.Found.ar(rd1), O.OpsSINK{}, [O.Found.i(sq1)], O.ANone{}, O.TNone{})
   +pr1 = O.UOp.new(O.Found.ar(sk1), O.OpsPROGRAM{}, [O.Found.i(sk1)], O.ANone{}, O.TNone{})
   +pr2 = O.UOp.new(O.Found.ar(pr1), O.OpsPROGRAM{}, [O.Found.i(sk1), O.Found.i(st1)], O.ANone{}, O.TNone{})
-  +ins0 = O.UOp.new(O.Found.ar(pr2), O.OpsINS{}, Nil{}, O.ANone{}, O.TNone{})
+  +ins0 = O.UOp.new(O.Found.ar(pr2), O.OpsNATIVE{}, Nil{}, O.ANative{O.NativeInfo{"NOP", False{}}}, O.TNone{})
   # `Found.ar(pr2)` HERE WOULD BE A STALE ARENA -- `ins0` was interned in it, so
   # both `ins0` and `pr3` come back at index 17 and every position after that
   # names a node one slot behind its comment. That is exactly what `pos_same` and

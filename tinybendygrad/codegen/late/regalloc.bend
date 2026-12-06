@@ -162,18 +162,15 @@ def ra_is_pseudo3(+op: O.Op) -> Bool:
 def ra_is_pseudo(+op: O.Op) -> Bool:
   Bool.or(ra_is_pseudo2(op), ra_is_pseudo3(op))
 
-# `pm_regalloc_rewrite` -- :116-118, the TABLE. The op set is the seven ops the
-# `ISARenderer` names `| PSEUDO_OPS`, so it is 7 + 8 = 15 and the union is the whole
-# of the rule; `rw_tbl_len` and `rw_tbl_ops` (sorted) are the rows.
-# and the pseudo ops come from `ra_pseudo_tbl`, so the rewrite's op set and the
-# PSEUDO set are ONE declaration: `UPat({...} | PSEUDO_OPS, name="x")` is a union in
-# Python and a 15-element list here, and a mutation of `PSEUDO_OPS` moves BOTH
-# `rw_pseudo_n` and `rw_tbl_ops`.
+# `pm_regalloc_rewrite` -- regalloc.py:116-118, the TABLE. The re-vendor REPLACED the
+# old `ISARenderer.named | PSEUDO_OPS` union with `REGALLOC_OPS = {CALL, BUFFER, RANGE,
+# END}` (regalloc.py:7): an instruction is a CALL on a NATIVE body now, not an INS.
+# `rw_tbl_len` and `rw_tbl_ops` (sorted) are the rows.
 def ra_ren_ops() -> List<&2, O.Op>:
-  [O.OpsINS{}, O.OpsRANGE{}, O.OpsEND{}, O.OpsBACKEDGE{}, O.OpsBUFFER{}, O.OpsPARAM{}, O.OpsSPECIAL{}]
+  [O.OpsCALL{}, O.OpsBUFFER{}, O.OpsRANGE{}, O.OpsEND{}]
 
 def ra_tbl.of(ps: List<&2, O.Op>) -> List<&2, O.PMEntry>:
-  [O.PMEntry{0, List.append(&2, O.Op, ps, O.PMEntry.ops(LT.cfg_entry(ra_pseudo_tbl(), 0n))), Nil{}}]
+  [O.PMEntry{0, ps, Nil{}}]
 
 def ra_tbl() -> List<&2, O.PMEntry>:
   ra_tbl.of(ra_ren_ops())
@@ -1145,10 +1142,10 @@ def ra_un0() -> List<&2, Ru>:
 
 def ra_ops0() -> List<&2, RaUop>:
   [RaUop{O.OpsCONST{}, Nil{}, Nil{}},
-   RaUop{O.OpsINS{}, [0], [6]}, RaUop{O.OpsINS{}, [0], [7]}, RaUop{O.OpsINS{}, [0], [8]},
-   RaUop{O.OpsINS{}, [0], [9]}, RaUop{O.OpsINS{}, [1], Nil{}}, RaUop{O.OpsINS{}, [2], Nil{}},
-   RaUop{O.OpsINS{}, [3, 4], [10]}, RaUop{O.OpsCONST{}, Nil{}, Nil{}},
-   RaUop{O.OpsINS{}, [1], Nil{}}, RaUop{O.OpsINS{}, [2, 3], Nil{}}, RaUop{O.OpsINS{}, [4], Nil{}}]
+   RaUop{O.OpsCALL{}, [0], [6]}, RaUop{O.OpsCALL{}, [0], [7]}, RaUop{O.OpsCALL{}, [0], [8]},
+   RaUop{O.OpsCALL{}, [0], [9]}, RaUop{O.OpsCALL{}, [1], Nil{}}, RaUop{O.OpsCALL{}, [2], Nil{}},
+   RaUop{O.OpsCALL{}, [3, 4], [10]}, RaUop{O.OpsCONST{}, Nil{}, Nil{}},
+   RaUop{O.OpsCALL{}, [1], Nil{}}, RaUop{O.OpsCALL{}, [2, 3], Nil{}}, RaUop{O.OpsCALL{}, [4], Nil{}}]
 
 def ra_un2() -> List<&2, Ru>:
   [Ru{"rax", 0, [0]}, Ru{"rcx", 1, [1]}, Ru{"rbx", 3, [2]},
@@ -1156,9 +1153,9 @@ def ra_un2() -> List<&2, Ru>:
 
 def ra_ops2() -> List<&2, RaUop>:
   [RaUop{O.OpsCONST{}, Nil{}, Nil{}},
-   RaUop{O.OpsINS{}, [0], [3]}, RaUop{O.OpsINS{}, [0], [4]},
+   RaUop{O.OpsCALL{}, [0], [3]}, RaUop{O.OpsCALL{}, [0], [4]},
    RaUop{O.OpsRANGE{}, [0], Nil{}},
-   RaUop{O.OpsINS{}, [1, 2], [5]},
+   RaUop{O.OpsCALL{}, [1, 2], [5]},
    RaUop{O.OpsEND{}, [4, 3], Nil{}}]
 
 # `regalloc_rewrite` -- regalloc.py:99-114, and what the rows can see.
@@ -1220,7 +1217,7 @@ def rw_real(+s: RaSt, +i: U32, +v: U32) -> U32:
 
 def rw_src(+s: RaSt, +i: U32, +u: RaUop, +j: U32) -> Em:
   Bool.pick(Em, rw_ispill(s, i, rw_vreg(s, i, u, j)),
-            Em{O.OpsCUSTOM{}, rw_fillarg(ra_slot(RaSt.un(s), rw_vreg(s, i, u, j)),
+            Em{O.OpsCALL{}, rw_fillarg(ra_slot(RaSt.un(s), rw_vreg(s, i, u, j)),
                                         ra_reg(RaSt.un(s), rw_real(s, i, rw_vreg(s, i, u, j))))},
             Em{RaUop.op(ra_at(RaSt.ops(s), j)), ""})
 
@@ -1243,7 +1240,7 @@ def rw_bef.go(+s: RaSt, +i: U32, rest: List<&2, U32>, +acc: List<&2, Em>) -> Lis
   match rest:
     case Nil{}         : acc
     case +k <> r <> +q : rw_bef.go(s, i, q, List.append(&2, Em, acc,
-                              [Em{O.OpsCUSTOM{}, rw_fillarg(ra_slot(RaSt.un(s), k),
+                              [Em{O.OpsCALL{}, rw_fillarg(ra_slot(RaSt.un(s), k),
                                                            ra_reg(RaSt.un(s), r))}]))
     case _ <> _        : acc
 
@@ -1257,7 +1254,7 @@ def rw_aft.go(+s: RaSt, rest: List<&2, U32>, +acc: List<&2, Em>) -> List<&2, Em>
     case +v <> +r  : rw_aft.go(s, r,
                      Bool.pick(List<&2, Em>, U32.is_ne(LT.tb_get(RaSt.sp(s), v), 0),
                                List.append(&2, Em, acc,
-                                           [Em{O.OpsCUSTOM{}, rw_spillarg(ra_slot(RaSt.un(s), v))}]),
+                                           [Em{O.OpsCALL{}, rw_spillarg(ra_slot(RaSt.un(s), v))}]),
                                acc))
 
 def rw_after(+s: RaSt, +u: RaUop) -> List<&2, Em>:
@@ -1267,7 +1264,7 @@ def rw_strs(+es: List<&2, Em>, +acc: List<&2, String>) -> List<&2, String>:
   match es:
     case Nil{}   : acc
     case e <> +r : rw_strs(r, List.append(&2, String, acc,
-                      [rw_item(LT.lt_op_is(Em.op(e), O.OpsCUSTOM{}), e)]))
+                      [rw_item(LT.lt_op_is(Em.op(e), O.OpsCALL{}), e)]))
 
 # `before + [nx] + after`, in THAT order: the oracle's `r[1]`.
 def rw_items(+s: RaSt, +i: U32, +u: RaUop) -> List<&2, Em>:

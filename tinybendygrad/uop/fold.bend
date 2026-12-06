@@ -777,52 +777,18 @@ def param_dt(arg: O.Arg) -> Maybe<&1, S.Dt>:
 def param_ds(+arg: O.Arg, size: Maybe<&2, U32>) -> Maybe<&2, DtShape>:
   param_ds.pick(param_dt(arg), arg, size)
 
-def call_dt(arg: O.Arg) -> S.Dt:
-  match arg:
-    case O.ACall{ci}: O.CallInfo.dtype(ci)
-    case _: S.void()
+# ops.py:130-132: a CALL's dtype is its `src[0]`'s (`case Ops.CALL: return src[0].dtype`),
+# and its shape is the passthrough arm `return self.src[0]._shape` (ops.py:386-388).
+def call_ds(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
+  thru0(ss)
 
-# ops.py:386-388: `Ops.CALL` is in the PASSTHROUGH arm, `return self.src[0]._shape`, and
-# its dtype arm is `return src[0].dtype` (ops.py:130) -- "a call has the dtype of its
-def call_ds(arg: O.Arg) -> Maybe<&2, DtShape>:
-  nil_ds.shape(call_dt(arg))
-
-def ins_dt(arg: O.Arg) -> Maybe<&1, S.Dt>:
-  match arg:
-    case O.AInk{ins, dt}: Some{dt}
-    case _: None{}      # `assert isinstance(arg, tuple) and len(arg) == 2`
-
-# encoding". MEASURED, ops.py:339-341: that IS the line, so this arm states the rule.
-def ins_ds.pick(m: Maybe<&1, S.Dt>) -> Maybe<&2, DtShape>:
-  match m:
-    case Some{dt}: nil_ds.shape(dt)
-    case None{}: None{}
-
-def ins_ds(arg: O.Arg) -> Maybe<&2, DtShape>:
-  ins_ds.pick(ins_dt(arg))
-
-# CUSTOM_FUNCTION -- ops.py:133-135 `return arg.dtype` and ops.py:374 `return None
-def cfun_ds(arg: O.Arg) -> Maybe<&2, DtShape>:
-  match arg:
-    case O.ACustom{cf}: nil_ds.shape(O.CustomFunction.dtype(cf))
-    case _: None{}      # `return arg.dtype` -- only a CustomFunction has a `.dtype`
-
-# CUSTOM | CUSTOMI -- ops.py:136-138 for the dtype and ops.py:370-372 for the shape:
-# So the void arm is `nil_ds.shape`'s void arm (ops.py:374 is the same test, and ops.py:371
-# fourth copy to be left behind again. MEASURED on `--graph loop`, the graph that carried
-def custom_ds.of(+dt: S.Dt, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  match dt:
-    case S.Dt{_, _, S.CVoid{}, _}: late()
-    case _: Some{DtShape{dt, bcast_shape(some_shapes(ss))}}
-
-def custom_ds.pick(m: Maybe<&1, S.Dt>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  match m:
-    case Some{dt}: custom_ds.of(dt, ss)
-    # (ops.py:137) -- a WRONG FIXTURE rather than a shapeless op, so this stays a refusal
-    case None{}: None{}
-
-def custom_ds(arg: O.Arg, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  custom_ds.pick(ins_dt(arg), ss)
+# NATIVE -- ops.py:146-147 `return src[0].dtype if src else dtypes.void`, and ops.py:381
+# `return self.src[0]._shape if self.src else ()`. A native with no src is void and has
+# the empty shape; one with a src passes both through.
+def native_ds(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
+  match ss:
+    case Nil{}: dt_of(S.void(), Some{Nil{}})
+    case _ <> _: thru0(ss)
 
 def adt_dt(arg: O.Arg) -> Maybe<&1, S.Dt>:
   match arg:
@@ -1718,8 +1684,9 @@ def dt_shape(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, +ss: List<&2, Derived>) 
     case O.OpsALLOC{}: param_ds(arg, O.ParamArg.size(ar, i))
     case O.OpsPARAM{}: param_ds(arg, O.ParamArg.size(ar, i))
     case O.OpsREFPARAM{}: param_ds(arg, O.ParamArg.size(ar, i))
-    case O.OpsCALL{}: call_ds(arg)
-    case O.OpsINS{}: ins_ds(arg)
+    case O.OpsEXTERN{}: param_ds(arg, O.ParamArg.size(ar, i))
+    case O.OpsCALL{}: call_ds(ss)
+    case O.OpsNATIVE{}: native_ds(ss)
     case O.OpsCAST{}: cast_ds(arg, ss)
     case O.OpsBITCAST{}: bitcast_ds(arg, ss)
     case O.OpsCONST{}: const_ds(arg)
@@ -1757,9 +1724,6 @@ def dt_shape(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, +ss: List<&2, Derived>) 
     case O.OpsIF{}: late()
     case O.OpsENDIF{}: late()
     case O.OpsBACKEDGE{}: late()
-    # NOT one of the always-void ops. ops.py:133 gives CUSTOM_FUNCTION its OWN arm in
-    # EVERY CustomFunction, and ops.py:374 is `None if void else ()`, so a u64 one
-    case O.OpsCUSTOM_FUNCTION{}: cfun_ds(arg)
     case O.OpsPYLITERAL{}: late()
 
     case O.OpsLOAD{}: thru0(ss)
@@ -1804,32 +1768,13 @@ def dt_shape(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, +ss: List<&2, Derived>) 
     case O.OpsMOD{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
     case O.OpsMULACC{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
 
-    #   * ops.py:137 ASSERTS the pair -- `isinstance(arg, tuple) and len(arg) == 2 and
-    #     (`tinygrad/uop/upat.py:33`, `tinygrad/llm/kernels/amd.py:108`), and
-    #     `tinygrad/renderer/cstyle.py:76` reads `x.arg[0].format(...)`, which is only
-    # void half needs neither -- it is ops.py:371, `if self.dtype is dtypes.void: return
-    # "`all_shapes` + `bcast_shape`", and THAT is the half that was wrong: ops.py:372
-    case O.OpsCUSTOM{}: custom_ds(arg, ss)
-    case O.OpsCUSTOMI{}: custom_ds(arg, ss)
+    # `("all_shapes" + bcast_shape)`, and that was the half that was wrong.
     case O.OpsSTAGE{}: stage_ds(ar, i, ss)
     # for a,s in enumerate(ps))` (ops.py:430), and the `vmax` is `rng_width` above --
     case O.OpsUNSHARD{}: unshard_ds(ar, i, arg, ss)
 
-def ended_of.go(cf: Bool, rest: List<&2, U32>) -> List<&2, U32>:
-  match cf:
-    case True{}: Nil{}
-    case False{}: rest
-
-def is_custom_function.of(op: O.Op) -> Bool:
-  match op:
-    case O.OpsCUSTOM_FUNCTION{}: True{}
-    case _: False{}
-
-def is_custom_function(ar: O.Arena, b: U32) -> Bool:
-  is_custom_function.of(O.Arena.op(ar, b))
-
 def ended_of.call(+ar: O.Arena, +i: U32) -> List<&2, U32>:
-  ended_of.go(is_custom_function(ar, O.Arena.src0(ar, i)), O.Arena.src_from(ar, i, 1))
+  O.Arena.src_from(ar, i, O.range_start(O.Arena.op(ar, i)))
 
 def ended_of.one(ar: O.Arena, i: U32) -> List<&2, U32>:
   [O.Arena.src(ar, i, 1)]
@@ -3683,8 +3628,8 @@ def rg_c(ar: O.Arena, n: U32) -> O.Found:
 def rg_st(ar: O.Arena, a: O.Found, b: O.Found) -> O.Found:
   O.UOp.new(ar, O.OpsSTACK{}, [O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})
 
-def rg_cf(ar: O.Arena) -> O.Found:
-  O.UOp.new(ar, O.OpsCUSTOM_FUNCTION{}, Nil{}, O.ACustom{O.CustomFunction{"myext", S.void()}}, O.TNone{})
+def rg_native(ar: O.Arena) -> O.Found:
+  O.UOp.native(ar, "myext", False{}, None{})
 
 def rg_f_none() -> O.Found:
   rg_c(O.Arena.empty(), 4)
@@ -3743,22 +3688,21 @@ def rg_f_er() -> O.Found:
 # dtype off `src[0].dtype` (ops.py:130) and NEVER off the arg -- `arg=dtypes.i32` and
 # CUSTOM_FUNCTION body, where `oracles/fold-rng-oracle.py:116` passes a 2-tuple and
 # ops.py:135 reads `arg.dtype` off it and RAISES `AttributeError`. REPORTED, not patched --
-def rg_call(ar: O.Arena, body: U32, a: U32, b: U32, dt: S.Dt) -> O.Found:
-  O.UOp.new(ar, O.OpsCALL{}, [body, a, b],
-    O.ACall{O.CallInfo{None{}, False{}, False{}, dt}}, O.TNone{})
+def rg_call(ar: O.Arena, body: U32, a: U32, b: U32) -> O.Found:
+  O.UOp.new(ar, O.OpsCALL{}, [body, a, b], O.ACall{O.CallInfo.of()}, O.TNone{})
 
 def rg_f_call_cf() -> O.Found:
   +c = rg_c(O.Arena.empty(), 4)
   +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
   +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  +cf = rg_cf(O.Found.ar(r1))
-  rg_call(O.Found.ar(cf), O.Found.i(cf), O.Found.i(r0), O.Found.i(r1), S.void())
+  +cf = rg_native(O.Found.ar(r1))
+  rg_call(O.Found.ar(cf), O.Found.i(cf), O.Found.i(r0), O.Found.i(r1))
 
 def rg_f_call_c() -> O.Found:
   +c = rg_c(O.Arena.empty(), 4)
   +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
   +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  rg_call(O.Found.ar(r1), O.Found.i(c), O.Found.i(r0), O.Found.i(r1), S.weakint())
+  rg_call(O.Found.ar(r1), O.Found.i(c), O.Found.i(r0), O.Found.i(r1))
 
 def rg_f_absent() -> O.Found:
   +c = rg_c(O.Arena.empty(), 4)
@@ -4264,11 +4208,14 @@ def t_img() -> Bool:
 def dt_w(nm: String, +bits: U32, top: Bool) -> IO(Unit):
   dt_row(nm, bnd_int(False{}, True{}, bits), bnd_int(True{}, False{}, bits))
 
-# `CustomFunction`: the dtype is in the ARG (ops.py:133-135, 374). Filed among the
+# `NativeInfo`: the dtype and shape are `src[0]`'s (ops.py:146, 381), and a native with
+# no src is void with the empty shape.
+def g_native0() -> O.Found:
+  O.UOp.native(O.Arena.empty(), "myext", False{}, None{})
 
-def g_cfun(dt: S.Dt) -> O.Found:
-  O.UOp.new(O.Arena.empty(), O.OpsCUSTOM_FUNCTION{}, Nil{},
-    O.ACustom{O.CustomFunction{"myext", dt}}, O.TNone{})
+def g_native1(dt: S.Dt) -> O.Found:
+  +c = O.UOp.cconst(O.Arena.empty(), O.CInt{H.i64_of_i32(0)}, dt)
+  O.UOp.native(O.Found.ar(c), "myext", False{}, Some{O.Found.i(c)})
 
 def cfun_shape_is.of(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>, empty: Bool) -> Bool:
   match m:
@@ -4279,11 +4226,17 @@ def cfun_shape_is.of(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>, empty: Bool) -> 
 def cfun_shape_is(+x: Folded, i: U32, empty: Bool) -> Bool:
   cfun_shape_is.of(fold.shape(Folded.ar(x), Folded.t(x), i), empty)
 
-def t_cfun(+dt: S.Dt, empty: Bool) -> Bool:
-  +f = g_cfun(dt)
+def t_native0() -> Bool:
+  +f = g_native0()
   +x = folded(O.Found.ar(f))
   +i = O.Found.i(f)
-  Bool.and(dt_is(x, i, dt), cfun_shape_is(x, i, empty))
+  Bool.and(dt_is(x, i, S.void()), cfun_shape_is(x, i, True{}))
+
+def t_native1(+dt: S.Dt) -> Bool:
+  +f = g_native1(dt)
+  +x = folded(O.Found.ar(f))
+  +i = O.Found.i(f)
+  Bool.and(dt_is(x, i, dt), cfun_shape_is(x, i, True{}))
 
 # `void`'s PRIORITY, and why `Dt.pri` is 0 and not the -1 of dtype.py:118.
 # `DType.priority` has exactly ONE reader in all of tinygrad -- `__lt__`, dtype.py:68,
@@ -4425,8 +4378,8 @@ def main() -> IO(Unit):
     j : Unit <- row("resh_settle", t_resh_settle())
     k : Unit <- row("sized_order", t_sized_order())
     im : Unit <- row("img_shape", t_img())
-    cu : Unit <- row("cfun_void", t_cfun(S.void(), False{}))
-    cv : Unit <- row("cfun_u64", t_cfun(S.uint64(), True{}))
+    cu : Unit <- row("native_nosrc", t_native0())
+    cv : Unit <- row("native_src_u64", t_native1(S.uint64()))
     pw : Unit <- row("pri_three_way", t_pri_three_way())
     pb : Unit <- row("promo_void_left", t_promo_void_left())
     pc : Unit <- row("promo_void_right", t_promo_void_right())

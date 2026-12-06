@@ -251,32 +251,35 @@ def awmma_tc(tc: Maybe<&2, List<&2, U32>>) -> String:
 def awmma_repr(dims: List<&2, U32>, dt: S.Dt, th: U32, tc: Maybe<&2, List<&2, U32>>) -> String:
   String.concat(["([", String.join(u32_list_repr.go(dims), ", "), "], ", dt_repr(dt), ", ", U32.show(th), ", ", awmma_tc(tc), ")"])
 
-def aink_repr(ins: String, dt: S.Dt) -> String:
-  String.concat(["('", ins, "', ", dt_repr(dt), ")"])
-
-
 def aallred_repr(rop: O.Op, dev: S.Dev) -> String:
   String.concat(["(", O.Ops.name(rop), ", ", dev_repr(dev), ")"])
 
 def areduce_repr(rop: O.Op, num_axes: U32) -> String:
   String.concat(["(", O.Ops.name(rop), ", ", U32.show(num_axes), ")"])
 
-def acall_name(m: Maybe<&2, String>) -> String:
+# `CallInfo.__repr__` -- ops.py:1395-1397. `grad_fxn` prints `id()` or `None` upstream;
+# this port carries only "a function is attached", so it prints `<fxn>` (the id is
+# unavailable -- see `CallInfo.grad_fxn`'s TODO in ops.bend).
+def ci_grad(g: Bool) -> String:
+  Bool.pick(String, g, "<fxn>", "None")
+
+# TODO(p3) HCQInfo's repr: no site builds one, so this marker is unreached. A faithful
+# dataclass repr needs the 7-field kernel tuple, which nothing in the port constructs.
+def ci_hcq(m: Maybe<&2, O.HCQInfo>) -> String:
   match m:
-    case Some{s}: String.concat(["'", s, "'"])
     case None{}: "None"
+    case Some{h}: "HCQInfo(...)"
 
-# is four fields and a closing paren, measured at tinygrad/uop/ops.py:1408-1410.
-def ci_named() -> O.CallInfo:
-  O.CallInfo{Some{"f"}, False{}, False{}, S.int32()}
+def ci_inline() -> O.CallInfo:
+  O.CallInfo{False{}, False{}, False{}, True{}, None{}}
 
-def ci_weak() -> O.CallInfo:
-  O.CallInfo{None{}, False{}, False{}, S.weakint()}
+def ci_pre() -> O.CallInfo:
+  O.CallInfo{False{}, True{}, False{}, False{}, None{}}
 
-# `CallInfo.__repr__`, HEAD tinygrad/uop/ops.py:1408-1410:
-# The PIN (pin/tinygrad/uop/ops.py:1401-1404) appended `, dtype=` when the dtype
 def acall_repr(+ci: O.CallInfo) -> String:
-  String.concat(["CallInfo(None, ", acall_name(O.CallInfo.name(ci)), ", ", Bool.show(O.CallInfo.precompile(ci)), ", ", Bool.show(O.CallInfo.precompile_backward(ci)), ")"])
+  String.concat(["CallInfo(", ci_grad(O.CallInfo.grad_fxn(ci)), ", ", Bool.show(O.CallInfo.precompile(ci)),
+    ", ", Bool.show(O.CallInfo.precompile_backward(ci)), ", ", Bool.show(O.CallInfo.inline(ci)), ", ",
+    ci_hcq(O.CallInfo.hcq(ci)), ")"])
 
 def akernel_estimates(m: Maybe<&2, E.Estimates>) -> String:
   match m:
@@ -314,10 +317,10 @@ def aprogram_vars(xs: List<&2, U32>) -> String:
 def aprogram_repr(+pi: O.ProgramInfo) -> String:
   String.concat(["ProgramInfo(global_size=", i64_tuple_repr(O.ProgramInfo.global_size(pi)), ", local_size=", i64_tuple_repr(O.ProgramInfo.local_size(pi)), ", vars=", aprogram_vars(O.ProgramInfo.params(pi)), ", globals=", u32_tuple_repr(O.ProgramInfo.globals(pi)), ", outs=", u32_tuple_repr(O.ProgramInfo.outs(pi)), ", ins=", u32_tuple_repr(O.ProgramInfo.ins(pi)), ", target=)"])
 
-# CustomFunction is a NEW Arg constructor (ops.bend, uop/ops.py:1394-1397). Upstream it is a
-# tinygrad/uop/ops.py:1394-1397. A bare `name, dtype` pair is not that string.
-def customfunction_repr(+cf: O.CustomFunction) -> String:
-  String.concat(["CustomFunction(name='", O.CustomFunction.name(cf), "', dtype=", dt_repr(O.CustomFunction.dtype(cf)), ")"])
+# `NativeInfo{code, fmt}` -- ops.py:1381. A dataclass repr, so `code` is quoted when it
+# is a string, which is the only `code` this port carries.
+def nativeinfo_repr(+ni: O.NativeInfo) -> String:
+  String.concat(["NativeInfo(code='", O.NativeInfo.code(ni), "', fmt=", Bool.show(O.NativeInfo.fmt(ni)), ")"])
 
 # `UOp.tuplize` -- THE ORDER, ops.py:316. IT IS NOT THE KEY.
 # `_UOpTuple` is a `tuple` SUBCLASS (`ops.py:221-226`) whose `__eq__` is IDENTITY and whose `<`
@@ -327,7 +330,7 @@ def arg_repr(+ar: O.Arena, +self: U32, a: O.Arg) -> String:
   match a:
     case O.ANone{}: "None"
     case O.ADt{dt}: dt_repr(dt)
-    case O.ACustom{+cf}: customfunction_repr(cf)
+    case O.ANative{+ni}: nativeinfo_repr(ni)
     case O.APy{v}: const_repr(v)
     case O.AParam{pa}: paramarg_repr(ar, self, pa)
     case O.ACall{ci}: acall_repr(ci)
@@ -340,7 +343,6 @@ def arg_repr(+ar: O.Arena, +self: U32, a: O.Arg) -> String:
     case O.ATuple{ys}: u32_tuple_repr(ys)
     case O.ABoolList{bs}: bool_tuple_repr(bs)
     case O.AStr{s}: String.concat(["'", s, "'"])
-    case O.AInk{ins, dt}: aink_repr(ins, dt)
     case O.AAllred{rop, dev}: aallred_repr(rop, dev)
     case O.ADev{dev}: dev_repr(dev)
     case O.ABlob{bs}: String.concat(["<bytes ", Nat.show(List.length(&2, U32, bs)), ">"])
@@ -774,7 +776,7 @@ def pmp.copy(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
   pmp.copy.of(Nat.is_le(1n, List.length(&2, U32, O.Arena.srcs(ar, u))), ar, ctx, u)
 
 def pmp.cfn(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  String.concat(["UOp(Ops.CUSTOM_FUNCTION, src=", srcs(ctx, O.Arena.srcs(ar, u)), ", arg=", arg_repr(ar, u, O.Arena.arg(ar, u)), ")"])
+  String.concat(["UOp(Ops.NATIVE, src=", srcs(ctx, O.Arena.srcs(ar, u)), ", arg=", arg_repr(ar, u, O.Arena.arg(ar, u)), ")"])
 
 def reduce_op.of(a: O.Arg) -> String:
   match a:
@@ -977,7 +979,7 @@ def pmp.go.of(op: O.Op, ar: O.Arena, tb: F.Table, ctx: Ctx, u: U32) -> String:
     case O.OpsBITCAST{}: pmp.cast(ar, tb, ctx, u)
     case O.OpsSPECIAL{}: pmp.special(ar, ctx, u)
     case O.OpsCOPY{}: pmp.copy(ar, ctx, u)
-    case O.OpsCUSTOM_FUNCTION{}: pmp.cfn(ar, ctx, u)
+    case O.OpsNATIVE{}: pmp.cfn(ar, ctx, u)
     case O.OpsREDUCE{}: pmp.reduce(ar, ctx, u)
     case O.OpsRANGE{}: pmp.range(ar, ctx, u)
     case O.OpsTRUNCDIV{}: pmp.alu.bin(ar, ctx, u)
@@ -1284,11 +1286,12 @@ def g_bufrefused() -> O.Found:
     O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
       False{}, None{}, Some{9}, False{}, None{}, None{}})
 
-# `arg=CustomFunction(name='myfn', dtype=dtypes.void)` (ops.py:1394, render.py:97).
+# `arg=NativeInfo(code='myfn')` (ops.py:1229, render.py:97). An external function is a
+# NATIVE on the new pin; the old `arg=CustomFunction(...)` is gone.
 def g_cfn() -> O.Found:
   +a = f_const(O.Arena.empty(), 3)
   +b = f_const(O.Found.ar(a), 4)
-  O.UOp.new(O.Found.ar(b), O.OpsCUSTOM_FUNCTION{}, [O.Found.i(a), O.Found.i(b)], O.ACustom{O.CustomFunction.of("myfn")}, O.TNone{})
+  O.UOp.new(O.Found.ar(b), O.OpsNATIVE{}, [O.Found.i(a), O.Found.i(b)], O.ANative{O.NativeInfo{"myfn", False{}}}, O.TNone{})
 
 def g_reduce() -> O.Found:
   +a = f_const(O.Arena.empty(), 1)
@@ -1444,9 +1447,9 @@ def g_call_const() -> O.Found:
   +c = f_const(O.Arena.empty(), 3)
   f_call(O.Found.ar(c), c, O.CallInfo.of())
 
-def g_call_named() -> O.Found:
+def g_call_inline() -> O.Found:
   +n = O.UOp.new(O.Arena.empty(), O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{})
-  f_call(O.Found.ar(n), n, ci_named())
+  f_call(O.Found.ar(n), n, ci_inline())
 
 def rnd_is_set(m: Maybe<&2, String>) -> Bool:
   match m:
@@ -1688,14 +1691,14 @@ def main() -> IO(Unit):
     py_row("pyrender buflocal", g_buflocal())
     py_row("pyrender bufnodev", g_bufnodev())
     py_row("pyrender bufimage", g_bufimage())
-    # `UOp(Ops.CUSTOM_FUNCTION, ..., arg=CustomFunction("myfn"))`. render.py:97
+    # `UOp.native("myfn", ...)`. render.py:97
     # prints `arg={x.arg!r}`; ops.py:1394-1397's dataclass repr is the arg.
     py_row("pyrender cfn     ", g_cfn())
     # THE REFUSAL ROWS. `py=` values MEASURED by `.agents/slop/xd1/
     pyr_row("pyr_call_noop    ", pyr_call(F.Folded.ar(F.folded(O.Found.ar(g_call_noop()))), O.Found.i(g_call_noop())))
     pyr_row("pyr_call_prog    ", pyr_call(F.Folded.ar(F.folded(O.Found.ar(g_call_prog()))), O.Found.i(g_call_prog())))
     pyr_row("pyr_call_const   ", pyr_call(F.Folded.ar(F.folded(O.Found.ar(g_call_const()))), O.Found.i(g_call_const())))
-    pyr_row("pyr_call_named   ", pyr_call(F.Folded.ar(F.folded(O.Found.ar(g_call_named()))), O.Found.i(g_call_named())))
+    pyr_row("pyr_call_inline  ", pyr_call(F.Folded.ar(F.folded(O.Found.ar(g_call_inline()))), O.Found.i(g_call_inline())))
     pyr_row("pyr_buffer_plain ", pyr_buffer(F.Folded.ar(F.folded(O.Found.ar(g_buffer()))), O.Found.i(g_buffer())))
     pyr_row("pyr_buffer_held  ", pyr_buffer(F.Folded.ar(F.folded(O.Found.ar(g_bufrefused()))), O.Found.i(g_bufrefused())))
     IO.print("sint_show 0      = [" ++ sint_show(0) ++ "]   py=0")
@@ -1728,13 +1731,13 @@ def main() -> IO(Unit):
     # `repr(()) == '()'` are MEASURED at both ends (`.agents/slop/xd1/argrepr.py`),
     IO.print("arg_repr ATup1   = [" ++ arg_repr(O.Arena.empty(), 0, O.ATuple{[7]}) ++ "]   py=(7,)")
     IO.print("arg_repr ATup0   = [" ++ arg_repr(O.Arena.empty(), 0, O.ATuple{Nil{}}) ++ "]   py=()")
-    IO.print("arg_repr AInk    = [" ++ arg_repr(O.Arena.empty(), 0, O.AInk{"w", S.single()}) ++ "]   py=('w', dtypes.f32)")
+    IO.print("arg_repr ANative = [" ++ arg_repr(O.Arena.empty(), 0, O.ANative{O.NativeInfo{"w", False{}}}) ++ "]   py=NativeInfo(code='w', fmt=False)")
     IO.print("arg_repr AAllred = [" ++ arg_repr(O.Arena.empty(), 0, O.AAllred{O.OpsADD{}, S.D1{2}}) ++ "]   py=(Ops.ADD, 'METAL')")
     IO.print("arg_repr ADev    = [" ++ arg_repr(O.Arena.empty(), 0, O.ADev{S.D1{2}}) ++ "]   py='METAL'")
-    IO.print("arg_repr ACALL   = [" ++ arg_repr(O.Arena.empty(), 0, O.ACall{O.CallInfo.of()}) ++ "]   py=CallInfo(None, None, False, False)")
+    IO.print("arg_repr ACALL   = [" ++ arg_repr(O.Arena.empty(), 0, O.ACall{O.CallInfo.of()}) ++ "]   py=CallInfo(None, False, False, False, None)")
     # the two that the PIN repr printed a dtype for. HEAD ops.py:1408-1410 does
-    IO.print("arg_repr ACALL2  = [" ++ arg_repr(O.Arena.empty(), 0, O.ACall{ci_named()}) ++ "]   py=CallInfo(None, 'f', False, False)")
-    IO.print("arg_repr ACALL3  = [" ++ arg_repr(O.Arena.empty(), 0, O.ACall{ci_weak()}) ++ "]   py=CallInfo(None, None, False, False)")
+    IO.print("arg_repr ACALL2  = [" ++ arg_repr(O.Arena.empty(), 0, O.ACall{ci_inline()}) ++ "]   py=CallInfo(None, False, False, True, None)")
+    IO.print("arg_repr ACALL3  = [" ++ arg_repr(O.Arena.empty(), 0, O.ACall{ci_pre()}) ++ "]   py=CallInfo(None, True, False, False, None)")
     # the bracket. MEASURED, the two disagree by exactly that one character, and
     py_nocol("arg_repr AKern  ", arg_repr(O.Arena.empty(), 0, O.AKernel{O.KernelInfo.of()}))
     py_nocol("arg_repr AProgr ", arg_repr(O.Arena.empty(), 0, O.AProgram{O.ProgramInfo.of()}))
