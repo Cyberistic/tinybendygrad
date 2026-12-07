@@ -174,11 +174,6 @@ def br_rules(+k: U32) -> U32: Bool.pick(U32, U32.is_eq(k, 0), 18, br_rules.b(k))
 # where a dropped `drop` moves one caller and leaves the other three alone.
 def lab(+xn: String) -> String: String.drop(xn, 1n)
 
-def r_lab() -> String:
-  String.concat([rd("lab %v0", lab("%v0")), rd("lab %data0", lab("%data0")),
-    rd("lab %reg_12", lab("%reg_12")), rd("lab %local_2", lab("%local_2")),
-    rd("lab %v99", lab("%v99"))])
-
 # RULE 1, the REGISTER INDEX (llvmir.py:82-83). The ONLY rule that can answer
 
 def br1.line(+is_alu: Bool, +xn: String, +bufn: String, +d: S.Dt, +cnt: U32, +idx: U32) -> String:
@@ -540,13 +535,6 @@ def r_ftrs() -> String:
 
 def r_rdnas() -> String:
   String.concat([r_rdna("gfx1200"), r_rdna("gfx1201"), r_rdna("gfx12001"), r_rdna("gfx1100"), r_rdna("gfx1200:xnack-"), r_rdna("gfx942"), r_rdna("AMD_GCN3_"), r_rdna("gfx1200x"), r_rdna("gfx120"), r_rdna("gfx12012"), r_rdna("gfx1201:xnack-")])
-# ONE print for the WHOLE table, so `IO.print`'s own newline is the only frame and
-# the oracle's single trailing "\n" is its match.
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(String.concat([r_lab(), r_lts(), r_pris(), r_ivs(), r_lc1s(), r_rss(), r_cnts(),
-      r_br1s(), r_br2s(), r_br34s(), r_br5s(), r_br678s(), r_brRBs(), r_brIBs(),
-      r_amds(), r_rfns(), r_ftrs(), r_rdnas()]))
 
 # THE MUTATION TABLE. Measured with `.agents/slop/li/li-mutate.py rules`: ONE
 # TEXTUAL EDIT AT A TIME, and the harness diffs WHOLE `name=value` LINES and

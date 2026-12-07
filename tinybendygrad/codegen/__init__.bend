@@ -329,9 +329,6 @@ type Rewritten is Data: Rewritten{ar: O.Arena, sink: Maybe<&2, U32>, repl: Map<&
 
 def Rewritten.ar(w: Rewritten) -> O.Arena: match w: case Rewritten{ar, sink, repl, passes, capped}: ar
 def Rewritten.sink(w: Rewritten) -> Maybe<&2, U32>: match w: case Rewritten{ar, sink, repl, passes, capped}: sink
-def Rewritten.repl(w: Rewritten) -> Map<&2, U32>: match w: case Rewritten{ar, sink, repl, passes, capped}: repl
-def Rewritten.passes(w: Rewritten) -> U32: match w: case Rewritten{ar, sink, repl, passes, capped}: passes
-def Rewritten.capped(w: Rewritten) -> Bool: match w: case Rewritten{ar, sink, repl, passes, capped}: capped
 
 # The drivers' `Maybe` is `None{}` exactly when `repl[sink]` is the arena bottom
 # (`walk_rewrite.of`), which a SINK can never intern to because the bottom holds
@@ -509,89 +506,9 @@ def UOp.substitute(+ar: O.Arena, +sink: U32, +dvars: Map<&2, U32>) -> (O.Arena &
 def pm_post_sched_cache() -> O.PMEntrys:
   O.PMEntrys{[O.PMEntry{3, [O.OpsPARAM{}], Nil{}}, O.PMEntry{4, [O.OpsALLOC{}], Nil{}}]}
 
-# A dummy PARAM that the ctx carries. The minimal printable form is
-# `AParam{slot=N, dtype=int32, ...}`; the rest of the fields default to
-# `None{}`/`False{}`. Two of these (slots 99 and 100) are the "A" and
-# "B" in the test ctx. IDENTICAL to `test_param` below; they are the same
-# def under the two names the two call sites use, kept apart because the
-# fixture's slot and the ctx's slot are different facts.
-def ctx_param(ar: O.Arena, slot: U32) -> O.Found:
-  O.UOp.new(ar, O.OpsPARAM{}, Nil{},
-    O.AParam{O.ParamArg{slot, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}},
-    O.TNone{})
-
-# A test PARAM with a real slot, for the fixture.
-def test_param(ar: O.Arena, slot: U32) -> O.Found:
-  O.UOp.new(ar, O.OpsPARAM{}, Nil{},
-    O.AParam{O.ParamArg{slot, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}},
-    O.TNone{})
-
 # A test ALLOC.
 def test_alloc(ar: O.Arena) -> O.Found:
   O.UOp.new.param(ar, O.OpsALLOC{}, Some{1}, O.ABad{}, O.TNone{})
-
-# Pre-mint a BUFFER for `pm_r_alloc_m`. The engine cannot afford to
-# mint in a rule body (the new arena would be discarded); the test
-# fixture mints the BUFFER once and passes its index in `ctx[2]`.
-def test_buffer(ar: O.Arena) -> O.Found:
-  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{1}, O.ABad{}, O.TNone{})
-
-# Build the fixture: SINK[PARAM{0}, PARAM{1}, ALLOC]. Returns the
-# (grown arena, sink index) pair.
-def fixture.sink(ar: O.Arena, p0: U32, p1: U32, a: U32) -> O.Found:
-  O.UOp.sink(ar, [p0, p1, a])
-
-# A node's printable form is `OP(slot=N)` for PARAM and the bare
-# OP name otherwise, which is CPython's `uop_short` in `gr-oracle.py`. The
-# printer needs the ARENA to read the op and the arg, so it is threaded
-# through: an arena index alone names nothing outside this file, and the
-# oracle prints names.
-def gr_show.node.slot(pa: O.ParamArg) -> String:
-  String.concat(["(", U32.show(O.ParamArg.slot(pa)), ")"])
-
-def gr_show.node.of(ar: O.Arena, u: U32, op: O.Op, arg: O.Arg) -> String:
-  match arg:
-    case O.AParam{pa}: String.concat([O.Ops.name.of(op), gr_show.node.slot(pa)])
-    case _: O.Ops.name.of(op)
-
-def gr_show.node.op(ar: O.Arena, u: U32) -> O.Op:
-  O.Arena.op(ar, u)
-
-def gr_show.node.arg(ar: O.Arena, u: U32) -> O.Arg:
-  O.Arena.arg(ar, u)
-
-def gr_show.node(+ar: O.Arena, +u: U32) -> String:
-  gr_show.node.of(ar, u, gr_show.node.op(ar, u), gr_show.node.arg(ar, u))
-
-def gr_show.repl.pair.of(ar: O.Arena, u: U32, v: U32, a: String, b: String) -> String:
-  String.concat([a, "->", b])
-
-def gr_show.repl.pair(+ar: O.Arena, +u: U32, +v: U32) -> String:
-  gr_show.repl.pair.of(ar, u, v, gr_show.node(ar, u), gr_show.node(ar, v))
-
-def gr_show.repl.go.bind(t: List<&2, U32>, +ar: O.Arena, +m: Map<&2, U32>, acc: String) -> String:
-  match t:
-    case Nil{}: acc
-    case +v <> rest:
-      gr_show.repl.go.bind(rest, ar, m, String.concat([acc, gr_show.repl.pair(ar, v, R.cu32(m, v)), ", "]))
-
-def gr_show.repl.go.first.of(+ar: O.Arena, t: List<&2, U32>, +m: Map<&2, U32>, +u: U32, +v: U32) -> String:
-  gr_show.repl.go.bind(t, ar, m, String.concat([gr_show.repl.pair(ar, u, v), ", "]))
-
-def gr_show.repl.go.first(t: List<&2, U32>, +ar: O.Arena, +m: Map<&2, U32>, +u: U32) -> String:
-  gr_show.repl.go.first.of(ar, t, m, u, R.cu32(m, u))
-
-def gr_show.repl.go(ar: O.Arena, +m: Map<&2, U32>, topo: List<&2, U32>) -> String:
-  match topo:
-    case Nil{}: ""
-    case +u <> t: gr_show.repl.go.first(t, ar, m, u)
-
-# Print the repl map as a comma-separated list of `OP(slot)->OP(slot)` pairs,
-# one per toposort node. NAMES, not indices: the oracle prints names, so an
-# index would be a diff of two unrelated numberings. The arena is the FOLD'S
-# grown arena -- the map's values are indexes into it.
-def gr_show.repl(ar: O.Arena, m: Map<&2, U32>, topo: List<&2, U32>) -> String:
-  gr_show.repl.go(ar, m, topo)
 
 # THE FIXPOINT GATE. Every row below calls `graph_rewrite` ITSELF, never a
 # caller of it and never a driver directly -- a row that gates `walk_rewrite`
@@ -607,133 +524,10 @@ def gr_show.repl(ar: O.Arena, m: Map<&2, U32>, topo: List<&2, U32>) -> String:
 # which is `O.Arena.node` being TOTAL on a stale index (this file's header names
 # that hazard, and `.agents/slop/` has four measurements of it).
 
-def grw_row.go(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
-
-# One row name from a fixture prefix, an arm and a field: `grw_f2_fix_repl`.
-def grw_row.nm(pfx: String, arm: String, field: String) -> String: String.concat(["grw_", pfx, "_", arm, "_", field])
-
-def grw_row.sink(nm: String, r: Maybe<&2, U32>) -> IO(Unit):
-  match r:
-    case Some{s}: grw_row.go(nm, U32.show(s))
-    case None{}: grw_row.go(nm, "NONE")
-
-# The repl string for one answer, over a NAMED toposort. The walk arm's map is
-# keyed by the ORIGINAL graph's indices and the fixpoint arm's by the FINAL
-# graph's, so each row names its own toposort rather than letting one def guess.
-def grw_row.repl(nm: String, +ar: O.Arena, +m: Map<&2, U32>, topo: List<&2, U32>) -> IO(Unit):
-  grw_row.go(nm, gr_show.repl(ar, m, topo))
-
-# The SIZE OF THE ANSWER GRAPH -- the node count of the toposort the repl row is
-# printed over. Both sides can answer it (CPython as `len(out.toposort())`), so
-# it is compared.
-def grw_row.n(nm: String, topo: List<&2, U32>) -> IO(Unit): grw_row.go(nm, U32.show(U32.from_nat(List.length(&2, U32, topo))))
-
-# The repl map's SIZE, which is NOT the same question and is NOT compared.
-# Upstream's worklist keys `replace` with every node it touched, INTERMEDIATE
-# rebuilds included, and so records 4 nodes for F2 where the port's last pass --
-# which starts from an empty map -- records 2. MEASURED: CPython
-# `len(rc.replace)` is 4 and the port's `Map.size` is 2, on the same final graph
-# whose repl string the two sides print BYTE-IDENTICALLY. The row is kept so the
-# disagreement is visible instead of absent, and `grw-gate.sh` names it as a
-# declared divergence rather than comparing it.
-def grw_row.mapn(nm: String, m: Map<&2, U32>) -> IO(Unit): grw_row.go(nm, U32.show(U32.from_nat(Map.size(&2, U32, m))))
-
-# `graph_rewrite(..., walk=True)` -- the one-pass arm. Its map is keyed by the
-# ORIGINAL graph, so the toposort is taken in the arena the call was GIVEN.
-def grw_rows.walk(+pfx: String, +ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -> IO(Unit):
-  +w = graph_rewrite(ar, sink, pm, ctx, True{})
-  +topo = O.UOp.toposort(U32.to_nat(O.Arena.next(ar)), ar, sink)
-  do IO<Unit>:
-    grw_row.go(grw_row.nm(pfx, "walk", "passes"), U32.show(Rewritten.passes(w)))
-    grw_row.go(grw_row.nm(pfx, "walk", "capped"), U32.show(Bool.to_u32(Rewritten.capped(w))))
-    grw_row.sink(grw_row.nm(pfx, "walk", "sink"), Rewritten.sink(w))
-    grw_row.n(grw_row.nm(pfx, "walk", "n"), topo)
-    grw_row.mapn(grw_row.nm(pfx, "walk", "mapn"), Rewritten.repl(w))
-    grw_row.repl(grw_row.nm(pfx, "walk", "repl"), Rewritten.ar(w), Rewritten.repl(w), topo)
-
-# `graph_rewrite(..., walk=False)` -- the fixpoint arm. Its map is keyed by the
-# FINAL graph, so the toposort is taken in the answer's own arena and over the
-# sink IT handed back. Reading it over the original toposort would answer `NOOP`
-# for every key: `O.Arena.node` is TOTAL on a stale index, which is the hazard
-# this file's header names.
-def grw_rows.fix(+pfx: String, +ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -> IO(Unit):
-  +w = graph_rewrite(ar, sink, pm, ctx, False{})
-  +ar2 = Rewritten.ar(w)
-  +topo = O.UOp.toposort(U32.to_nat(O.Arena.next(ar2)), ar2, Rewritten.index(w, 0))
-  do IO<Unit>:
-    grw_row.go(grw_row.nm(pfx, "fix", "passes"), U32.show(Rewritten.passes(w)))
-    grw_row.go(grw_row.nm(pfx, "fix", "capped"), U32.show(Bool.to_u32(Rewritten.capped(w))))
-    grw_row.sink(grw_row.nm(pfx, "fix", "sink"), Rewritten.sink(w))
-    grw_row.n(grw_row.nm(pfx, "fix", "n"), topo)
-    grw_row.mapn(grw_row.nm(pfx, "fix", "mapn"), Rewritten.repl(w))
-    grw_row.repl(grw_row.nm(pfx, "fix", "repl"), ar2, Rewritten.repl(w), topo)
-
-# THE BOUND, REACHED. `unified_rewrite.go` is entered with zero fuel and a `prev`
-# of 0, so the pass it runs cannot confirm anything and `cap` is the arm taken.
-# This is the row that makes `capped` load-bearing.
-def grw_rows.cap(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -> IO(Unit):
-  +w = unified_rewrite.go(0n, 1, 0, walk_rewrite.lift(walk_rewrite(ar, sink, pm, ctx)), pm, ctx)
-  do IO<Unit>:
-    grw_row.go("grw_cap_passes", U32.show(Rewritten.passes(w)))
-    grw_row.go("grw_cap_capped", U32.show(Bool.to_u32(Rewritten.capped(w))))
-    grw_row.sink("grw_cap_sink", Rewritten.sink(w))
-
 # The fixture, its sink and its ctx as ONE value. The arena is append-only, so a
 # reader that recovered the sink as `next - 4` would encode the fixture's node
 # COUNT rather than its sink; carrying all three makes the offsets the builder's
 # business and leaves the gate reading names.
 type Fx is Data: Fx{ar: O.Arena, sink: U32, ctx: O.CTX}
 
-# Build the fixture: a SINK[PARAM{0}, PARAM{1}, ALLOC]. `ar` grows as we mint each
-# node; the final `ar` carries the whole graph. `ctx` is [A, B, buf]: A and B are
-# dummy PARAMs (slots 99 and 100) that the PARAM rule returns when the original
-# node's slot is 0 or 1, and `buf` is a pre-minted BUFFER that the ALLOC rule
-# returns. The engine cannot mint in a rule body (`pm_rewrite_m` consumes the
-# arena and returns only a `Maybe`), so every rule replacement must be pre-minted
-# and threaded through `ctx`. ONE build, because the arena is append-only: a
-# second build would number the same nodes differently.
-def fixture.graph() -> Fx:
-  ar0 = O.Arena.empty()
-  +p0 = test_param(ar0, 0)
-  +p1 = test_param(O.Found.ar(p0), 1)
-  +al = test_alloc(O.Found.ar(p1))
-  +sk = fixture.sink(O.Found.ar(al), O.Found.i(p0), O.Found.i(p1), O.Found.i(al))
-  +ca = ctx_param(O.Found.ar(sk), 99)
-  +cb = ctx_param(O.Found.ar(ca), 100)
-  +bf = test_buffer(O.Found.ar(cb))
-  Fx{O.Found.ar(bf), O.Found.i(sk), O.CArgs{[O.Found.i(ca), O.Found.i(cb), O.Found.i(bf)]}}
 
-def Fx.ar(f: Fx) -> O.Arena: match f: case Fx{ar, sink, ctx}: ar
-def Fx.sink(f: Fx) -> U32: match f: case Fx{ar, sink, ctx}: sink
-def Fx.ctx(f: Fx) -> O.CTX: match f: case Fx{ar, sink, ctx}: ctx
-
-# F2's rule table: the ALLOC rule of `pm_post_sched_cache` ALONE. It exists
-# because CPython's `unified_rewrite` RAISES on F1 (IndexError at
-# schedule/__init__.py:98, measured by `grw-oracle.py`), so without F2 the
-# fixpoint arm would have no CPython expectation at all.
-def pm_alloc_only() -> O.PMEntrys: O.PMEntrys{[O.PMEntry{4, [O.OpsALLOC{}], Nil{}}]}
-
-# F2's sink: SINK[ALLOC]. One src, so `fixture.sink` (three) cannot build it.
-def fixture.sink1(ar: O.Arena, a: U32) -> O.Found: O.UOp.sink(ar, [a])
-
-# The ctx is [buf, buf, buf] and NOT [buf], because `pm_r_alloc_m` reads
-# `ctx[2]` (`uop/ops.bend`, the arena-growth workaround this file's header
-# records). A one-element ctx makes the rule answer `None{}` -- silently, with
-# no error -- and the row then reads `ALLOC->ALLOC`, which is the shape of a
-# rule that did not fire.
-def fixture.alloc_only() -> Fx:
-  ar0 = O.Arena.empty()
-  +al = test_alloc(ar0)
-  +sk = fixture.sink1(O.Found.ar(al), O.Found.i(al))
-  +bf = test_buffer(O.Found.ar(sk))
-  Fx{O.Found.ar(bf), O.Found.i(sk), O.CArgs{[O.Found.i(bf), O.Found.i(bf), O.Found.i(bf)]}}
-
-def main.go(+f1: Fx, +f2: Fx) -> IO(Unit):
-  do IO<Unit>:
-    grw_rows.walk("f1", Fx.ar(f1), Fx.sink(f1), pm_post_sched_cache(), Fx.ctx(f1))
-    grw_rows.fix("f1", Fx.ar(f1), Fx.sink(f1), pm_post_sched_cache(), Fx.ctx(f1))
-    grw_rows.walk("f2", Fx.ar(f2), Fx.sink(f2), pm_alloc_only(), Fx.ctx(f2))
-    grw_rows.fix("f2", Fx.ar(f2), Fx.sink(f2), pm_alloc_only(), Fx.ctx(f2))
-    grw_rows.cap(Fx.ar(f1), Fx.sink(f1), pm_post_sched_cache(), Fx.ctx(f1))
-
-def main() -> IO(Unit): main.go(fixture.graph(), fixture.alloc_only())

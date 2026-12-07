@@ -79,11 +79,7 @@ def Tr.items(tr: Tr) -> List<&2, String>:
 def Tr.put(nm: String, arg: String, tr: Tr) -> Tr:
   Tr{List.append(&2, String, Tr.items(tr), [String.concat([nm, "(", arg, ")"])] )}
 
-def Tr.n(tr: Tr) -> U32: U32.from_nat(List.length(&2, String, Tr.items(tr)))
-
 def Tr.text(tr: Tr) -> String: String.join(Tr.items(tr), " ")
-
-def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
 
 # `hashlib.md5(bytes(range(16))).hexdigest()` -- MEASURED by CPython, and the
 # digest is WALL 2 so it arrives as this fixture rather than being computed.
@@ -465,31 +461,4 @@ def rc(t: Tr) -> Tr:
   s4 = Tr.put("ir3_compile_shader_nir", "cc,shader,v", s3)
   s5 = Tr.put("ir3_shader_assemble", "v", s4)
   Tr.put("ralloc_free", "pointer(v)", s5)
-
-def Tr.first_of(xs: List<&2, String>) -> String:
-  match xs:
-    case Nil{}: ""
-    case h <> t: h
-
-def Tr.last_of(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{v}: v
-    case None{}: ""
-
-def Tr.tail_name(tr: Tr) -> String: Tr.last_of(List.last(&2, String, Tr.items(tr)))
-
-def Tr.head(tr: Tr) -> String: Tr.first_of(Tr.items(tr))
-
-def t_trace() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("tr.lvp.n", U32.show(Tr.n(lc(Tr.of()))))
-    b : Unit <- srow("tr.nak.n", U32.show(Tr.n(nc(Tr.of()))))
-    c : Unit <- srow("tr.ir3.n", U32.show(Tr.n(rc(Tr.of()))))
-    d : Unit <- srow("tr.lvp.first", Tr.head(lc(Tr.of())))
-    e : Unit <- srow("tr.lvp.last", Tr.tail_name(lc(Tr.of())))
-    f : Unit <- srow("tr.nak.first", Tr.head(nc(Tr.of())))
-    g : Unit <- srow("tr.nak.last", Tr.tail_name(nc(Tr.of())))
-    v : Unit <- srow("tr.ir3.first", Tr.head(rc(Tr.of())))
-    w : Unit <- srow("tr.ir3.last", Tr.tail_name(rc(Tr.of())))
-    IO.print("mesa_trace_done=1")
 

@@ -101,10 +101,6 @@ import Base
 # compiles again; the body is `helpers.bend:1180` verbatim so the swap changes
 # no behaviour and the `Field.bf_size` gate rows do not move.
 
-def H_ceildiv_u32(+num: U32, +amt: U32) -> U32:
-  Bool.pick(U32, U32.is_zero(amt), 0,
-            U32.add(U32.div(num, amt), Bool.to_u32(U32.is_ne(U32.mod(num, amt), 0))))
-
 # c.py:6-18  `_do_ioctl`, `_IO`, `_IOW`, `_IOR`, `_IOWR`
 #
 #     def _do_ioctl(__idir, __base, __nr, __struct, __fd, *args, __payload=None, kwargs):
@@ -147,35 +143,6 @@ def _IOWR(base: U32, nr: U32, size: U32) -> U32: _do_ioctl(3, base, nr, size, Tr
 def _do_ioctl.rc_msg(neg: Bool, mag: U32) -> String:
   String.concat(["ioctl returned ", Bool.pick(String, neg, "-", ""), U32.show(mag)])
 
-# c.py:20-38  `T`/`U`/`P`, `POINTER`, `pointer`, `CFUNCTYPE`, `Array`
-#
-#     class Array(Generic[T, U], ctypes.Array):
-#       _type_, _length_ = ctypes.c_byte, 0
-#       def __class_getitem__(cls, key): return key[0] * get_args(key[1])[0]
-#       def __new__(cls, ty, l): return ty * l
-#
-# `Array` IS a Base datatype name -- measured, `def Array() -> U32: 1` answers
-# "expected : a fresh name (duplicate declaration: Array)" -- so this port
-# spells it `Array_`. Every other name in this file is upstream verbatim; that
-# is the ONE rename in the file.
-#
-# THE WALL is the `ctypes.Array` subclass: `key[0] * n` builds a ctypes array
-# TYPE, and `key[0]` is a ctypes type object rather than a width.
-# `TODO(p3) c.py:34  symbol=Array`.
-# `_type_, _length_ = ctypes.c_byte, 0`. The `_length_ = 0` is load-bearing
-# twice over: it is the `[str(i), ctypes.c_byte*0]` padding in `dummy*_lens`,
-# and it is why every `runtime/autogen/*.py` is full of `c.Array[ty, Literal[0]]`.
-def Array_._type_name() -> String: "c_byte"
-def Array_._length_() -> U32: 0
-
-# `key[0] * get_args(key[1])[0]`. `typ` is `ctypes.sizeof(key[0])` -- the only
-# part of a ctypes type `Array` exposes. `has_args` is `get_args` of a typing
-# object being non-empty; a bare tuple answers False, which is the IndexError
-# arm (`arr_tuple_key_raises=IndexError`).
-def Array_.getitem(typ: U32, n: U32, has_args: Bool) -> U32:
-  match has_args:
-    case True{}: U32.mul(typ, n)
-    case False{}: 0
 
 # c.py:40-82  `Struct`, `record`, `Field`
 #
@@ -218,78 +185,16 @@ type Field is Data:
 type Struct is Data:
   Struct{size: U32, mem_len: U32, real_fields: List<&2, Field>}
 
-# The five readers convention 6 charges. A `match` on a `Data` parameter with a
-# pattern naming EVERY field is the only way to read one; `f.name` is "expected
-# : a defined name".
-def Field.typ(+f: Field) -> U32:
-  match f:
-    case Field{typ, off, bit_width, has_bit_width, bit_off, name, idx}: typ
-
-def Field.off(+f: Field) -> U32:
-  match f:
-    case Field{typ, off, bit_width, has_bit_width, bit_off, name, idx}: off
-
-def Field.bit_width(+f: Field) -> U32:
-  match f:
-    case Field{typ, off, bit_width, has_bit_width, bit_off, name, idx}: bit_width
-
-def Field.bit_off(+f: Field) -> U32:
-  match f:
-    case Field{typ, off, bit_width, has_bit_width, bit_off, name, idx}: bit_off
-
-def Field.name(+f: Field) -> String:
-  match f:
-    case Field{typ, off, bit_width, has_bit_width, bit_off, name, idx}: name
-
-def Field.idx(+f: Field) -> U32:
-  match f:
-    case Field{typ, off, bit_width, has_bit_width, bit_off, name, idx}: idx
-
 def Struct.size(+s: Struct) -> U32:
   match s:
     case Struct{size, mem_len, real_fields}: size
-
-def Struct.real_fields(+s: Struct) -> List<&2, Field>:
-  match s:
-    case Struct{size, mem_len, real_fields}: real_fields
 
 # `Field(typ, off, bit_width=None, bit_off=0, *, name=None, idx=0)`.
 def Field.of(typ: U32, off: U32, bit_width: U32, has_bit_width: Bool, bit_off: U32, name: String, idx: U32) -> Field:
   Field{typ, off, bit_width, has_bit_width, bit_off, name, idx}
 
-# `(name, self.typ, self.off) + ((self.bit_width, self.bit_off) if self.bit_width else ())`
-def Field.entry(+f: Field, bw_truthy: Bool) -> Field:
-  Field.of(Field.typ(f), Field.off(f), Field.bit_width(f), bw_truthy, Field.bit_off(f), Field.name(f), Field.idx(f))
-
-def Field.entry_width(+f: Field, bw_truthy: Bool) -> U32:
-  Bool.pick(U32, bw_truthy, 5, 3)
-
-#     self.name, self.idx = name, len(owner._real_fields_) - 1
-#
-# THE TRAP IS THE SECOND ARM OF `__set_name__`. After either arm
-# `len(_real_fields_)` is `n + 1` if the owner already had entries and `1` if
-# it did not, so `idx` is `n` or `0` -- NOT `n` in both cases. A reader who
-# writes `idx = n` unconditionally gets a class body's FIRST field right by
-# luck and every later one wrong.
-def Field.set_name.idx(has_real: Bool, n: U32) -> U32:
-  Bool.pick(U32, has_real, n, 0)
-
-# `register_fields` passes `idx` from `enumerate`, which RESTARTS at 0 and
-# REPLACES `_real_fields_` -- so a class that already collected entries from
-# `__set_name__` in its body forgets them and its indices restart.
-def register_fields.idx(i: U32) -> U32: i
-
 # THE TABLE IS IN `.agents/slop/tables/runtime-support-c-302.md` -- M2 is a theorem, and it is measured rather than argued. These three defs and
 
-def set_name.arm_of(n: U32) -> Bool: Bool.not(U32.is_zero(n))
-def set_name.theorem(+n: U32) -> Bool: U32.is_eq(Field.set_name.idx(set_name.arm_of(n), n), n)
-def sname_pair(nm: String, has_real: Bool, n: U32) -> String:
-  String.concat([Bool.pick(String, has_real, "True", "False"), ",", U32.show(n), ",", nm])
-def set_name.theorem_all() -> Bool:
-  Bool.and(Bool.and(set_name.theorem(0), set_name.theorem(1)), Bool.and(set_name.theorem(2), set_name.theorem(3)))
-def sname_pairs() -> String:
-  String.join([sname_pair("one", False{}, 0), sname_pair("two", True{}, 1),
-               sname_pair("three", True{}, 2), sname_pair("four", True{}, 3)], ";")
 
 # THE BYTE PLUMBING. `Field._resolve`, c.py:66-72
 #
@@ -302,117 +207,6 @@ def sname_pairs() -> String:
 # `le` is `sys.byteorder == "little"` and it is a PARAMETER -- see the header
 # on `bf_order_big`.
 
-def Field.bf_size(+f: Field) -> U32: H_ceildiv_u32(U32.add(Field.bit_width(f), Field.bit_off(f)), 8)
-def Field.mask(+f: Field) -> U32: U32.sub(U32.shln(1, U32.to_nat(Field.bit_width(f))), 1)
-def Field.set_mask(+f: Field) -> U32: U32.not(U32.shln(Field.mask(f), U32.to_nat(Field.bit_off(f))))
-
-def Field.arith_row(+bit_width: U32, +bit_off: U32) -> String:
-  String.concat(["sz=", U32.show(Field.bf_size(Field.of(4, 0, bit_width, True{}, bit_off, "f", 0))),
-                 ",mask=", U32.show(Field.mask(Field.of(4, 0, bit_width, True{}, bit_off, "f", 0))),
-                 ",setmask=", U32.show(Field.set_mask(Field.of(4, 0, bit_width, True{}, bit_off, "f", 0)))])
-
-# `memoryview(obj).cast("B")[sl]` -- the `sz` bytes at byte `lo`, in memory
-# order. `List.take` of a `List.drop`.
-def Field.bytes(sz: U32, mem: List<&2, U32>, lo: U32) -> List<&2, U32>:
-  List.take(&2, U32, List.drop(&2, U32, mem, U32.to_nat(lo)), U32.to_nat(sz))
-
-# `int.from_bytes`. A left fold shifts the accumulator left by 8 and takes the
-# new byte at the bottom, so the LIST ORDER IS THE BYTE ORDER: little-endian
-# walks the reversed slice, big-endian walks the slice. That is the whole
-# difference between the two, and it is why there are two defs and not one
-# with a `swap` flag.
-def Field.b2i.go(xs: List<&2, U32>, acc: U32) -> U32:
-  match xs:
-    case Nil{}: acc
-    case h <> t: Field.b2i.go(t, U32.or(U32.shln(acc, 8n), h))
-
-def Field.b2i.le(sz: U32, mem: List<&2, U32>, lo: U32) -> U32:
-  Field.b2i.go(List.reverse(&2, U32, Field.bytes(sz, mem, lo)), 0)
-
-def Field.b2i.be(sz: U32, mem: List<&2, U32>, lo: U32) -> U32:
-  Field.b2i.go(Field.bytes(sz, mem, lo), 0)
-
-def Field.b2i(sz: U32, mem: List<&2, U32>, le: Bool) -> U32:
-  match le:
-    case True{}: Field.b2i.le(sz, mem, 0)
-    case False{}: Field.b2i.be(sz, mem, 0)
-
-# THE GETTER: `b2i(obj) >> self.bit_off & mask`. The getter MASKS and the
-# setter does not, and the difference is observable.
-def Field.bget(mem: List<&2, U32>, +f: Field, le: Bool) -> U32:
-  U32.and(U32.shrn(Field.b2i(Field.bf_size(f), mem, le), U32.to_nat(Field.bit_off(f))), Field.mask(f))
-
-# `(b2i(obj) & set_mask) | v << self.bit_off`, before `to_bytes(sz)`.
-def Field.bset.merge(+sz: U32, mem: List<&2, U32>, +f: Field, v: U32, le: Bool) -> U32:
-  U32.or(U32.and(Field.b2i(sz, mem, le), Field.set_mask(f)), U32.shln(v, U32.to_nat(Field.bit_off(f))))
-
-# `to_bytes(sz)` RAISES rather than truncating when `v << bit_off` does not fit
-# in `sz` bytes. Exact on the range the port supports; `TODO(p3) c.py:70  symbol=b2i` owns
-# `sz > 4`, where the `U32` shift saturates instead of overflowing.
-def Field.bset_overflows(+f: Field, v: U32) -> Bool:
-  U32.is_gt(U32.shln(v, U32.to_nat(Field.bit_off(f))),
-            U32.sub(U32.shln(1, U32.to_nat(U32.mul(8, Field.bf_size(f)))), 1))
-
-# Which of the `sz` bytes of `merged` lands at memory byte `i`. LE takes them
-# from the bottom up; BE takes them from the top down, which is the one line
-# that differs from `Field.b2i`.
-#
-# `& 255` IS LOAD-BEARING AT SHIFT ZERO, and this is the SECOND time in this
-# file: `U32.shrn(x, 0n)` is `x`, not `x & 0xFF`, so byte 0 of every bitfield
-# store came out as the WHOLE merged word and `bf_set_b_abc` printed `ffab...`
-# where CPython prints `cfab...` -- `bf_set_a_15` was right and `bf_set_b_abc`
-# truncated for it. `U32.shrn` is a logical shift with no width argument, so
-# EVERY byte extraction in this file masks, and that is now stated once here and
-# once at `u32_hex` rather than being rediscovered.
-def Field.bset.byte_of(in_span: Bool, b: U32, i: Nat, lo: Nat, sz: Nat, merged: U32, le: Bool) -> U32:
-  match in_span:
-    case True{}:
-      match le:
-        case True{}: U32.and(U32.shrn(merged, U32.to_nat(U32.mul(8, U32.sub(U32.from_nat(i), U32.from_nat(lo))))), 255)
-        case False{}: U32.and(U32.shrn(merged, U32.to_nat(U32.mul(8, U32.sub(U32.add(U32.from_nat(lo), U32.from_nat(sz)), U32.inc(U32.from_nat(i)))))), 255)
-    case False{}: b
-
-# THE WRITE PREPENDS, AND IT MUST. `List.set(a, A, xs, n, x)` indexes `xs`, and
-# the recursion hands it the TAIL, so index `i` would land `i` places from the
-# end of a list `len - i` long -- out of range for the deepest call, which
-# returns `Nil{}`, and the whole store came back EMPTY. That is what
-# `bf_set_a_15=` with nothing after the `=` was: a store that wrote nothing and
-# said so by printing nothing. `List.append(&2, U32, [byte], rest)` is
-# `[byte] ++ rest`, a PREPEND, so the byte goes back on the head where it came
-# from and no index is needed at all.
-def Field.bset.go(+mem: List<&2, U32>, +i: Nat, +lo: Nat, +sz: Nat, +merged: U32, +le: Bool) -> List<&2, U32>:
-  match mem:
-    case Nil{}: Nil{}
-    case h <> t:
-      List.append(&2, U32, [Field.bset.byte_of(Bool.and(U32.is_ge(U32.from_nat(i), U32.from_nat(lo)),
-                                                      U32.is_lt(U32.from_nat(i), U32.add(U32.from_nat(lo), U32.from_nat(sz)))),
-                                             h, i, lo, sz, merged, le)],
-                  Field.bset.go(t, U32.to_nat(U32.inc(U32.from_nat(i))), lo, sz, merged, le))
-
-# `memoryview(obj).cast("B")[sl] = merged.to_bytes(sz, byteorder)`. `sz` and
-# `merged` are RECOMPUTED rather than bound: a `let` is affine, so the second
-# read of each would be a compile error and `Field.bf_size`/`Field.bset.merge`
-# are pure. Measured, not style -- this is the `agents/TODO.md` "recompute a
-# pure call rather than binding it" rule and it costs two extra calls per
-# store, which is cheaper than a `let`.
-def Field.bset(+mem: List<&2, U32>, +f: Field, v: U32, +le: Bool) -> List<&2, U32>:
-  Field.bset.go(mem, 0n, U32.to_nat(Field.off(f)), U32.to_nat(Field.bf_size(f)),
-                Field.bset.merge(Field.bf_size(f), mem, f, v, le), le)
-
-# THE NON-BITFIELD READ. ctypes uses NATIVE byte order here, which is why `x`
-# reads the same under both `bf_order_*` fixtures and only the bitfield fields
-# move. Little-endian host, so NATIVE is `b2i.le`.
-def Field.load(mem: List<&2, U32>, +f: Field) -> U32: Field.b2i.le(Field.typ(f), mem, Field.off(f))
-
-# A non-bitfield store IS a bitfield store with the width widened to the whole
-# type and `bit_off` zero: `sz` becomes `ceildiv(8*typ, 8) == typ`, `mask`
-# becomes everything, `set_mask` becomes nothing, and `merged` becomes `v`.
-# One def reused rather than a second copy of the splice.
-def Field.wide(+f: Field) -> Field:
-  Field.of(Field.typ(f), Field.off(f), U32.mul(8, Field.typ(f)), True{}, 0, Field.name(f), Field.idx(f))
-
-def Field.store(mem: List<&2, U32>, +f: Field, v: U32) -> List<&2, U32>:
-  Field.bset(mem, Field.wide(f), v, True{})
 
 # `_resolve`'s THROWAWAY ctypes CLASS. c.py:81-72
 #
@@ -431,31 +225,9 @@ def Field.store(mem: List<&2, U32>, +f: Field, v: U32) -> List<&2, U32>:
 # global `type` -- a module global shadows the builtin, so `c.types.type` does
 # NOT work and `c.__dict__["type"]` does.
 
-def Field.dummy_layout() -> String: "ms"
-def Field.dummy_pack() -> U32: 1
 def Field.dummy_name() -> String: "_"
 def Field.dummy_v() -> String: "v"
 def Field.dummy_len0() -> U32: 0
-
-# `[str(i) for i in range(self.idx)]`. The fuel is the destructured index list,
-# not a counter, so there is no `0n` prefix-match arm to get wrong. (`is` is a
-# BEND KEYWORD, so the binder cannot be named after Python's `range` source.)
-def Field.dummy_names.go(ns: List<&2, Nat>, acc: List<&2, String>) -> List<&2, String>:
-  match ns:
-    case Nil{}: acc
-    case i <> t: Field.dummy_names.go(t, List.append(&2, String, acc, [U32.show(U32.from_nat(i))]))
-
-def Field.dummy_names(idx: U32) -> List<&2, String>:
-  Field.dummy_names.go(List.range(U32.to_nat(idx)), Nil{})
-
-# `[(str(i), c_byte*0) ...] + [("_", c_byte*off), ("v", typ)]`. The trailing
-# `typ` slot is a ctypes type rather than a length, so the row prints it as the
-# literal `typ` and only the array lengths are numbers.
-def Field.dummy_lens_row(idx: U32, off: U32) -> String:
-  String.concat([String.join(List.append(&2, String, List.replicate(String, U32.to_nat(idx), "0"), [U32.show(off)]), ","), ",typ"])
-
-def Field.dummy_names_row(idx: U32) -> String:
-  String.join(List.append(&2, String, List.append(&2, String, Field.dummy_names(idx), ["_"]), ["v"]), ",")
 
 # `Struct`, `record`, `Struct.__init__`. c.py:40-54
 #
@@ -469,12 +241,6 @@ def Field.dummy_names_row(idx: U32) -> String:
 def Struct.of(+size: U32, fields: List<&2, Field>) -> Struct:
   Struct{size, size, fields}
 
-# `[*zip((rf[0] for rf in self._real_fields_), args), *kwargs.items()]` --
-# `zip` TRUNCATES, so the fourth positional of a three-field struct is dropped
-# on the floor with no error. `init_pos_4_dropped` is that, and
-# `Struct.nset` is the bound.
-def Struct.nfields(s: Struct) -> U32: U32.from_nat(List.length(&2, Field, Struct.real_fields(s)))
-def Struct.nset(+s: Struct, nargs: U32) -> U32: U32.min(Struct.nfields(s), nargs)
 
 def Struct.mem_name() -> String: "_mem_"
 def Struct.mem_len(s: Struct) -> U32:
@@ -482,58 +248,9 @@ def Struct.mem_len(s: Struct) -> U32:
     case Struct{size, mem_len, real_fields}: mem_len
 def Struct.sizeof(+s: Struct) -> U32: Struct.mem_len(s)
 
-# The positional arm: field `i` of `_real_fields_` gets `args[i]`, for as many
-# as `zip` allows. Two lists walked together, which is what `zip` IS.
-#
-# `fs` IS FIRST because it is the argument that SHRINKS. A self-call is read
-# left to right and must shrink by the time it reaches the tail, and `mem` is
-# REWRITTEN by the store rather than shrunk. Measured: passing the recomputed
-# `Field.store(mem, f, a)` first is "expected : a decreasing self-call", and
-# `nest3.bend` in the notes is the two-line repro that says the shape is fine
-# once the list that shrinks comes first.
-def Struct.pos.go(+fs: List<&2, Field>, +args: List<&2, U32>, +mem: List<&2, U32>) -> List<&2, U32>:
-  match fs:
-    case Nil{}: mem
-    case f <> ft:
-      match args:
-        case Nil{}: mem
-        case a <> at: Struct.pos.go(ft, at, Field.store(mem, f, a))
-
-# The keyword arm: `setattr(self, f, v)` for the pair, and the write lands at
-# the field's OWN offset -- which is how `c` at byte 2 clobbers `a` and `b`.
-# A NAME THAT MATCHES NO FIELD writes nothing: ctypes takes the setattr, stores
-# a plain Python attribute and leaves every byte alone.
-def Struct.kw.hit(is_nm: Bool, +f: Field, v: U32, mem: List<&2, U32>) -> List<&2, U32>:
-  match is_nm:
-    case True{}: Field.store(mem, f, v)
-    case False{}: mem
-
-def Struct.kw.go(+fs: List<&2, Field>, +nm: String, +v: U32, +mem: List<&2, U32>) -> List<&2, U32>:
-  match fs:
-    case Nil{}: mem
-    case f <> ft: Struct.kw.go(ft, nm, v, Struct.kw.hit(String.eq(Field.name(f), nm), f, v, mem))
-
-# `[*zip(...), *kwargs.items()]` in that order: every positional first, then
-# every keyword, so a field named twice takes the KEYWORD. The fixture's one
-# keyword is a parameter rather than a list, which is the same rule with one
-# step instead of a second list to thread through both walks.
-def Struct.init(+s: Struct, +mem: List<&2, U32>, +args: List<&2, U32>, kwn: String, kwv: U32) -> List<&2, U32>:
-  Struct.kw.go(Struct.real_fields(s), kwn, kwv,
-               Struct.pos.go(Struct.real_fields(s),
-                             List.take(&2, U32, args, U32.to_nat(Struct.nset(s, U32.from_nat(List.length(&2, U32, args))))),
-                             mem))
-
 # HEX. `memoryview(obj).cast("B").hex()` and Python's `bytes.hex()`
 
 def HEX() -> List<&2, String>: ["0","1","2","3","4","5","6","7","8","9","a","b","c","d","e","f"]
-def mem_hex.zeros(n: U32) -> List<&2, U32>: List.replicate(U32, U32.to_nat(n), 0)
-def byte_hex.hi(b: U32) -> String: Maybe.default(&2, String, List.get(&2, String, HEX(), U32.to_nat(U32.div(b, 16))), "f")
-def byte_hex.lo(b: U32) -> String: Maybe.default(&2, String, List.get(&2, String, HEX(), U32.to_nat(U32.mod(b, 16))), "f")
-def byte_hex(+b: U32) -> String: String.concat([byte_hex.hi(b), byte_hex.lo(b)])
-def mem_hex.go(ms: List<&2, U32>, acc: String) -> String:
-  match ms:
-    case Nil{}: acc
-    case b <> bt: mem_hex.go(bt, String.concat([acc, byte_hex(b)]))
 
 # c.py:84-87  `init_c_struct_t`, `init_c_var`
 #
@@ -551,101 +268,6 @@ def mem_hex.go(ms: List<&2, U32>, acc: String) -> String:
 def init_c_struct_t(+mem_len: U32, fields: List<&2, Field>) -> Struct:
   Struct{0, mem_len, fields}
 
-# `(creat_cb(v := ty()), v)[1]` -- INDEX 1, so the answer is the VAR and not
-# the callback's result. `init_c_var.val` takes both and returns the first;
-# a reader that returns `cb_ret` answers 99 where CPython answers
-# `var_ctor_default=0`.
-def init_c_var.val(ty_zero: U32, cb_ret: U32) -> U32: ty_zero
-
-# c.py:89-142  `DLL`
-# `nm.replace('-','_')`, then `.upper()`, then `+"_PATH"`. `'-'` is codepoint 45
-# and `'_'` is 95, so the fold needs no Char literal.
-# `nm.replace('-','_')`. `'-'` is codepoint 45 and `'_'` is 95, so the fold
-# needs no Char literal and cannot be fooled by a `--replace` that is really a
-# `-replace`.
-def nm_replace.of(is_dash: Bool, c: Char) -> Char:
-  Bool.pick(Char, is_dash, Char.from_u32(95), c)
-
-def nm_replace.go(+cs: List<&2, Char>, acc: List<&2, Char>) -> List<&2, Char>:
-  match cs:
-    case Nil{}: acc
-    case c <> t: nm_replace.go(t, List.append(&2, Char, acc, [nm_replace.of(U32.is_eq(Char.to_u32(c), 45), c)]))
-
-def nm_replace(nm: String) -> String:
-  String.from_list(nm_replace.go(String.to_list(nm), Nil{}))
-
-def findlib.env_key(nm: String) -> String:
-  String.concat([String.to_upper(nm_replace(nm)), "_PATH"])
-
-# `self.emsg = emsg or f"try setting {nm.upper()+'_PATH'}?"` -- truthiness, so
-# `emsg=""` takes the default (`dll_emsg_empty_is_falsy`), and NO dash
-# replacement, which is the disagreement of fact 4. The Bool is a PARAMETER
-# because convention 4 refuses a `match` on a computed value.
-def DLL.emsg_key(nm: String) -> String: String.concat([String.to_upper(nm), "_PATH"])
-
-def DLL.emsg.of(is_empty: Bool, nm: String, emsg: String) -> String:
-  match is_empty:
-    case True{}: String.concat(["try setting ", DLL.emsg_key(nm), "?"])
-    case False{}: emsg
-
-def DLL.emsg(+nm: String, +emsg: String) -> String: DLL.emsg.of(String.is_empty(emsg), nm, emsg)
-
-def DLL.attr_err(nm: String, emsg: String) -> String:
-  String.concat(["failed to load library ", nm, ": ", emsg])
-
-def DLL.module(nm: String) -> String:
-  String.concat(["tinygrad.runtime.autogen.", nm])
-
-def DLL.emsg_key_is_envkey(+nm: String) -> Bool: String.eq(DLL.emsg_key(nm), findlib.env_key(nm))
-
-# `if nm in ('libc', 'm') and OSX: return f'/usr/lib/lib{nm.removeprefix("lib")}.dylib'`
-def str_removeprefix.of(has_pfx: Bool, s: String, pfx: String) -> String:
-  match has_pfx:
-    case True{}: String.drop(s, String.length(pfx))
-    case False{}: s
-
-# THE EMPTY STRING IS "NOT FOUND" and the oracle prints `""` for it too. It is
-# NOT `None`: this port has no `Maybe` in the answer, and a marker that reads
-# like Python's `None` would invite a comparison the gate cannot make.
-def findlib.osx_lib.of(hit: Bool, +nm: String) -> String:
-  match hit:
-    case True{}: String.concat(["/usr/lib/lib", str_removeprefix.of(String.starts_with(nm, "lib"), nm, "lib"), ".dylib"])
-    case False{}: ""
-
-def findlib.osx_lib(nm: String, is_special: Bool, osx: Bool) -> String:
-  findlib.osx_lib.of(Bool.and(is_special, osx), nm)
-
-# `libpaths` is ONE dict literal with FIVE eagerly-evaluated values, and it is
-# rebuilt on every `p` of `paths`. `os.environ['PATH']` is a SUBSCRIPT, so the
-# POSIX arm reads `PATH` too and `findlib` raises `KeyError: 'PATH'` when it is
-# absent -- `fl_no_path_key` is that, and it is the one row in this file that
-# records a crash rather than a value.
-def str_nonempty(s: String) -> Bool: Bool.not(String.is_empty(s))
-
-def libpaths.posix(ld: String, sep: Char) -> List<&2, String>:
-  List.append(&2, String, List.filter(String, str_nonempty, String.split(ld, sep)), ["/usr/lib64", "/usr/lib", "/usr/local/lib"])
-
-def libpaths.nt(path: String, sep: Char) -> List<&2, String>:
-  String.split(path, sep)
-
-def libpaths.darwin(+p: String) -> List<&2, String>:
-  ["/opt/homebrew/lib", String.concat(["/System/Library/Frameworks/", p, ".framework"]),
-   String.concat(["/System/Library/PrivateFrameworks/", p, ".framework"])]
-
-def libpaths.linux(multiarch: String) -> List<&2, String>:
-  ["/usr/lib/wsl/lib/", "/lib", "/lib64", String.concat(["/lib/", multiarch])]
-
-# `([path] if path else []) + libpaths.get(os.name, []) + libpaths.get(sys.platform, []) + extra_paths`
-# -- BOTH dict keys are appended, so on linux the posix five come first and
-# then the linux four. `prefixes_both_keys` is that nine-element list.
-def findlib.prefixes.env(env: String, is_empty: Bool) -> List<&2, String>:
-  match is_empty:
-    case True{}: Nil{}
-    case False{}: [env]
-
-def findlib.prefixes(+env: String, osname_list: List<&2, String>, plat_list: List<&2, String>, extra: List<&2, String>) -> List<&2, String>:
-  List.append(&2, String, List.append(&2, String, List.append(&2, String, findlib.prefixes.env(env, String.is_empty(env)), osname_list), plat_list), extra)
-
 # `if (pth:=pathlib.Path(p)).is_absolute(): if pth.is_file(): return p; else: continue`
 # `0` is the `continue`, `1` is the `return p`, `2` is "search the prefixes".
 def findlib.abs(is_abs: Bool, is_file: Bool) -> U32:
@@ -656,42 +278,8 @@ def findlib.abs(is_abs: Bool, is_file: Bool) -> U32:
         case False{}: 0
     case False{}: 2
 
-# `for base in ([f"lib{p}.dylib", f"{p}.dylib", str(p)] if OSX else [f"{p}.dll"])`
-# -- built from `p`, never from `nm`. `fl_osx_bases_tested` is this list,
-# captured out of c.py.
-def findlib.base.osx(+p: String) -> List<&2, String>:
-  [String.concat(["lib", p, ".dylib"]), String.concat([p, ".dylib"]), p]
-
 def findlib.base.win(p: String) -> List<&2, String>:
   [String.concat([p, ".dll"])]
-
-# `re.fullmatch(f"lib{p}\.so[.0-9]*", l.name)`. The prefix is
-# `lib{p}.so` and EVERY remaining character must be `.` or a digit -- so
-# `libz.soa` fails, `libz.so.` passes, and `libz.so.06` passes.
-def findlib.so_tail(+cp: U32) -> Bool:
-  Bool.or(U32.is_eq(cp, 46), Bool.and(U32.is_ge(cp, 48), U32.is_le(cp, 57)))
-
-def findlib.so_tail.go(+cs: List<&2, Char>, ok: Bool) -> Bool:
-  match cs:
-    case Nil{}: ok
-    case c <> t: findlib.so_tail.go(t, Bool.and(ok, findlib.so_tail(Char.to_u32(c))))
-
-# The tail starts after `"lib" + p + ".so"`, which is SIX characters plus `p`
-# and not three: the gate caught `3`, and every `so_*` row answered 0 for that
-# reason -- `libz.so.6` minus four characters is `.so.6`, whose `s` is not in
-# `[.0-9]`.
-def findlib.so_ok.of(has_pfx: Bool, +p: String, +name: String) -> Bool:
-  match has_pfx:
-    case True{}: findlib.so_tail.go(String.to_list(String.drop(name, (U32.to_nat(6) + String.length(p) : Nat))), True{})
-    case False{}: False{}
-
-def findlib.so_ok(+p: String, +name: String) -> Bool:
-  findlib.so_ok.of(String.starts_with(name, String.concat(["lib", p, ".so"])), p, name)
-
-# `if f.read(4) == b'\x7FELF'` -- the linker-script filter, and a SEPARATE test
-# from the name test: `libz.so.7` passes the regex and fails here.
-def findlib.elf_ok(h0: U32, h1: U32, h2: U32, h3: U32) -> Bool:
-  Bool.and(Bool.and(U32.is_eq(h0, 127), U32.is_eq(h1, 69)), Bool.and(U32.is_eq(h2, 76), U32.is_eq(h3, 70)))
 
 # THE WALLS, each with the fixture that proves them.
 # `DLL._loaded_` is a process-wide MUTABLE SET. `TODO(p3) c.py:89  symbol=DLL`.
@@ -702,65 +290,8 @@ def DLL.is_loaded(loaded: Bool) -> Bool: loaded
 # `TODO(p3) c.py:127  symbol=bind`.
 def DLL.bind.restype(restype: U32) -> U32: restype
 def DLL.bind.argtypes(argtypes: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, argtypes))
-# `os.environ['PATH']` inside an eagerly-built dict literal.
-def findlib.no_path_key(has_path: Bool) -> String:
-  match has_path:
-    case True{}: ""
-    case False{}: "KeyError:'PATH'"
 
 # THE TABLE IS IN `.agents/slop/tables/runtime-support-c-762.md` -- the name correspondence, which is a correspondence and not a score.
-
-def b2s(x: Bool) -> String: Bool.pick(String, x, "1", "0")
-
-# `entry = (name, typ, off) + ((bit_width, bit_off) if self.bit_width else ())`
-# WIDTH, so both `sname_*_entry_width` rows are this one def called with
-# the Bool Python's TRUTHINESS would have given -- which is NOT the Bool
-# `bit_width is None` carries, and `sname_bw0_entry_width=3` is the row that
-# says so: a field HANDED a bit width of 0 still gets the three-wide entry.
-def sname_entry_width_row.go(+fs: List<&2, Field>, +bw_truthy: Bool, acc: List<&2, String>) -> List<&2, String>:
-  match fs:
-    case Nil{}: acc
-    case f <> ft: sname_entry_width_row.go(ft, bw_truthy, List.append(&2, String, acc, [",", U32.show(Field.entry_width(f, bw_truthy))]))
-
-def sname_entry_width_row(fs: List<&2, Field>, bw_truthy: Bool) -> String:
-  String.drop(String.join(sname_entry_width_row.go(fs, bw_truthy, Nil{}), ""), 1n)
-
-def u32_hex(b3: U32, b2: U32, b1: U32, b0: U32) -> String:
-  mem_hex.go([b3, b2, b1, b0], "")
-
-# `& 255` ON EVERY BYTE IS LOAD-BEARING and the gate is what said so. Without it
-# the FOURTH byte is the whole word, `byte_hex` divides 0x4111 by 16, indexes
-# past the sixteen-entry hex table and falls back to "f", and
-# `ioctl_none_ord_A_11` prints `000041f1`. Then, having fixed only the last
-# byte, `ioctl_w_ord_A_11_4` printed `40f4f111` -- still nine characters, because
-# the SECOND byte was `0x4004`. A hex formatter that substitutes a default digit
-# for an out-of-range index is worse than one that crashes: it is why every byte
-# here is masked rather than only the last.
-def u32_hex.of(+x: U32) -> String:
-  u32_hex(U32.and(U32.shrn(x, 24n), 255), U32.and(U32.shrn(x, 16n), 255),
-         U32.and(U32.shrn(x, 8n), 255), U32.and(x, 255))
-
-# `ord(base)`. `Char.to_u32` IS `ord`, so `ioctl_base_int_equals_str` is a real
-# comparison between the two spellings of the same base and not a restatement.
-def ord1(s: String) -> U32:
-  Char.to_u32(Maybe.default(&2, Char, List.head(&2, Char, String.to_list(s)), Char.from_u32(0)))
-
-# `[_IO/_IOW/_IOR/_IOWR(base, nr, typ)]` read off the functools.partial:
-# `(idir, ord(base), nr, 'None' or 'typ')`.
-def _do_ioctl.partial_row(idir: U32, base: U32, nr: U32, has_struct: Bool) -> String:
-  String.concat([U32.show(idir), ",", U32.show(base), ",", U32.show(nr), ",",
-                 Bool.pick(String, has_struct, "typ", "None")])
-
-# `raise RuntimeError(f"ioctl returned {rc}")` is guarded by `if rc:`, so a
-# zero return is `NO-RAISE` and NOT "ioctl returned 0". Three rows and one of
-# them is the zero.
-def _do_ioctl.raise_msg.of(raise_it: Bool, neg: Bool, mag: U32) -> String:
-  match raise_it:
-    case True{}: String.concat(["ioctl returned ", Bool.pick(String, neg, "-", ""), U32.show(mag)])
-    case False{}: "NO-RAISE"
-
-def _do_ioctl.raise_msg(+neg: Bool, +mag: U32) -> String:
-  _do_ioctl.raise_msg.of(Bool.or(neg, Bool.not(U32.is_zero(mag))), neg, mag)
 
 def host_byteorder(le: Bool) -> String: Bool.pick(String, le, "little", "big")
 
@@ -772,69 +303,8 @@ def f_b() -> Field: Field.of(4, 0, 12, True{}, 4, "b", 0)
 def f_x() -> Field: Field.of(4, 4, 0, False{}, 0, "x", 2)
 def bf_fields() -> List<&2, Field>: [f_a(), f_b(), f_x()]
 
-# THE CLASS-BODY FIXTURE. `Body` in the oracle is a `Struct` subclass whose body
-# holds TWO `Field`s, and `__set_name__` appends them in source order -- so
-# `sname_real_fields` is two names, not the three of `bf_fields()`.
-def body_fields() -> List<&2, Field>: [f_a(), f_b()]
-def rf_fields() -> List<&2, Field>: [Field.of(4, 3, 0, False{}, 0, "p", 0), Field.of(4, 1, 0, False{}, 0, "q", 1)]
 def r_fields() -> List<&2, Field>: [Field.of(4, 0, 0, False{}, 0, "a", 0), Field.of(4, 4, 0, False{}, 0, "b", 1), Field.of(4, 2, 0, False{}, 0, "c", 2)]
-def mem_abcd() -> List<&2, U32>: [171, 205, 239, 18, 120, 86, 52, 18]
-def mem_zero8() -> List<&2, U32>: [0, 0, 0, 0, 0, 0, 0, 0]
-def mem_ffff8() -> List<&2, U32>: [255, 255, 255, 255, 255, 255, 255, 255]
-def mem_0ff0() -> List<&2, U32>: [15, 240, 0, 0, 0, 0, 0, 0]
-def mem_a001() -> List<&2, U32>: [1, 0, 240, 0, 0, 0, 0, 0]
 
-# THREE ROWS OVER ONE `_real_fields_`, each a reader per element.
-#
-# `List.map` is not usable here and the reason is worth writing down:
-# `List.map(~A, ~B, ~f, xs) -> List<B>` returns a `List<&1, B>` -- a LINEAR list
-# -- and there is no `List` def in base.bend that widens `&1` to `&2`. Measured:
-# `String.join(List.map(Field, String, ..., fs), ",")` answers "expected :
-# List<&1, Field> / observed : List<&2, Field>". So each row is a hand fold, and
-# because `List.append(x, A, acc, [s, ","])` is `acc ++ [s, ","]`, the fold
-# accumulates in order and the ONE leading comma left by the empty case is
-# dropped at the end. Three readers, three folds, and no way to share them: Bend
-# has no first-class functions, so "map this reader" is not a def.
-def Field.offs_row.go(+fs: List<&2, Field>, acc: List<&2, String>) -> List<&2, String>:
-  match fs:
-    case Nil{}: acc
-    case f <> ft: Field.offs_row.go(ft, List.append(&2, String, acc, [",", U32.show(Field.off(f))]))
-
-def Field.offs_row(fs: List<&2, Field>) -> String:
-  String.drop(String.join(Field.offs_row.go(fs, Nil{}), ""), 1n)
-
-def Field.typs_row.go(+fs: List<&2, Field>, acc: List<&2, String>) -> List<&2, String>:
-  match fs:
-    case Nil{}: acc
-    case f <> ft: Field.typs_row.go(ft, List.append(&2, String, acc, [",", U32.show(Field.typ(f))]))
-
-def Field.typs_row(fs: List<&2, Field>) -> String:
-  String.drop(String.join(Field.typs_row.go(fs, Nil{}), ""), 1n)
-
-def Field.names_row.go(+fs: List<&2, Field>, acc: List<&2, String>) -> List<&2, String>:
-  match fs:
-    case Nil{}: acc
-    case f <> ft: Field.names_row.go(ft, List.append(&2, String, acc, [",", Field.name(f)]))
-
-def Field.names_row(fs: List<&2, Field>) -> String:
-  String.drop(String.join(Field.names_row.go(fs, Nil{}), ""), 1n)
-
-# `[*zip(names, args)]` and the keyword pass: read every `_real_fields_` entry
-# back, in NAME ORDER, and print the memory.
-def Struct.read_row.go(+fs: List<&2, Field>, +mem: List<&2, U32>, acc: String) -> String:
-  match fs:
-    case Nil{}: acc
-    case f <> ft:
-      Struct.read_row.go(ft, mem, String.concat([acc, Field.name(f), "=", U32.show(Field.load(mem, f)), ","]))
-def Struct.read_row(s: Struct, mem: List<&2, U32>) -> String:
-  Struct.read_row.go(Struct.real_fields(s), mem, "")
-def Struct.init_row.put(s: Struct, +mem: List<&2, U32>) -> String:
-  String.concat([Struct.read_row(s, mem), "mem=", mem_hex.go(mem, "")])
-
-# `ctypes.Structure.__init__(self)` zeroes `_mem_` (a fresh ctypes buffer is
-# already zeroed), so the fixture starts from `SIZE` zero bytes.
-def Struct.init_row(+s: Struct, args: List<&2, U32>, kwn: String, kwv: U32) -> String:
-  Struct.init_row.put(s, Struct.init(s, mem_hex.zeros(Struct.mem_len(s)), args, kwn, kwv))
 
 # `SIZE, sizeof, _fields_[0][0], _fields_[0][1]._length_` -- `record`'s own four.
 # the first draft of this row was three literal `8`s and no call to `record`, so
@@ -853,223 +323,8 @@ def ics_sizes() -> String:
   String.concat([U32.show(Struct.size(init_c_struct_t(8, bf_fields()))),
                  ",", U32.show(Struct.mem_len(init_c_struct_t(8, bf_fields())))])
 
-# `a=11,b=3290,x=305419896` -- the three reads of one memory, in that order.
-def bf_read_row(+mem: List<&2, U32>, +le: Bool) -> String:
-  String.concat(["a=", U32.show(Field.bget(mem, f_a(), le)), ",b=", U32.show(Field.bget(mem, f_b(), le)),
-                 ",x=", U32.show(Field.load(mem, f_x()))])
 
-def bf_order_row(+mem: List<&2, U32>, +le: Bool) -> String:
-  String.concat([bf_read_row(mem, le), ",mem=", mem_hex.go(Field.bset(mem, f_b(), 2748, le), "")])
-
-def Field.bset_overflow_row(f: Field, v: U32) -> String:
-  Bool.pick(String, Field.bset_overflows(f, v), "OverflowError", "NO-RAISE")
-
-def Array_.getitem_row(has_args: Bool, typ: U32, n: U32) -> String:
-  match has_args:
-    case True{}: U32.show(Array_.getitem(typ, n, has_args))
-    case False{}: "IndexError"
-
-def arr_default_row() -> String: String.concat([Array_._type_name(), ",", U32.show(Array_._length_())])
-
-# `/usr/lib/lib{nm.removeprefix("lib")}.dylib` with the NAME ELIDED, so the row
-# reads as the prefix plus a placeholder. `findlib.osx_lib_at("libc")` is
-# `/usr/lib/lib@.dylib` and `findlib.osx_lib("libc", True{}, True{})` is
-# `/usr/lib/libc.dylib`; the oracle prints the first and the port computes both.
-# `String.length(String.drop(p, k))` IS `len(p) - k`, and Bend has no `Nat`
-# subtraction with a saturating floor, so that is how the drop count is written.
-# `String.drop` is FROM THE FRONT (references/bend/bend2/base.bend:2142
-# symbol=String.drop recurses on the tail), so
-# dropping `len(p) - 5` leaves the LAST five characters, which for
-# `/usr/lib/libc.dylib` is `.dylib`.
-def findlib.osx_lib_at.put(+p: String) -> String:
-  String.concat(["/usr/lib/lib@",
-                 String.drop(p, String.length(String.drop(p, String.length(".dylib"))))])
-
-def findlib.osx_lib_at(nm: String) -> String: findlib.osx_lib_at.put(findlib.osx_lib(nm, True{}, True{}))
-
-# `libpaths.get(key, [])` -- an unknown key contributes nothing.
-def libpaths_unknown() -> String: String.join(findlib.prefixes("", Nil{}, Nil{}, Nil{}), ",")
-
-# ONE `.so` FIXTURE: the NAME test and the ELF MAGIC are independent, so a row
-# is `so_ok(p, name) and elf_ok(...)`. The three `_9_` rows pass a name that
-# matches and a magic that does not, which is the only way to reach the magic.
-def so_row(p: String, name: String, m0: U32, m1: U32, m2: U32, m3: U32) -> String:
-  b2s(Bool.and(findlib.so_ok(p, name), findlib.elf_ok(m0, m1, m2, m3)))
-
-# does the search reach the prefix LOOP? `findlib.abs` is 0 for `continue`, 1
-# for `return p` and 2 for "search", and the loop body -- the whole `libpaths`
-# walk -- is only reachable on 2. So the row is a fold over the `paths` entries.
-def findlib.reaches.go(+ds: List<&2, U32>, seen: Bool) -> Bool:
-  match ds:
-    case Nil{}: seen
-    case d <> dt: findlib.reaches.go(dt, Bool.or(seen, U32.is_eq(d, 2)))
-def findlib.reaches(ds: List<&2, U32>) -> Bool: findlib.reaches.go(ds, False{})
-def findlib.reaches_row(ds: List<&2, U32>) -> String: b2s(findlib.reaches(ds))
-
-# `tmp = [(p, is_absolute, is_file)]`, one per `paths` entry.
-def r_empty() -> List<&2, U32>: Nil{}
-def r_abs() -> List<&2, U32>: [findlib.abs(True{}, False{})]
 def r_rel() -> List<&2, U32>: [findlib.abs(False{}, False{})]
-def r_abs_rel() -> List<&2, U32>: [findlib.abs(True{}, False{}), findlib.abs(False{}, False{})]
-def r_rel_abs() -> List<&2, U32>: [findlib.abs(False{}, False{}), findlib.abs(True{}, False{})]
-def r_two_abs() -> List<&2, U32>: [findlib.abs(True{}, False{}), findlib.abs(True{}, False{})]
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    # -- ioctl ------------------------------------------------------------
-    _ : Unit <- IO.print(String.concat(["ioctl_none_ord_A_11=", u32_hex.of(_IO(ord1("A"), 17))]))
-    _ : Unit <- IO.print(String.concat(["ioctl_none_idir3_same=", b2s(U32.is_eq(_do_ioctl(3, 65, 17, 0, False{}), _do_ioctl(0, 65, 17, 0, False{})))]))
-    _ : Unit <- IO.print(String.concat(["ioctl_none_B_11=", u32_hex.of(_IO(ord1("B"), 17))]))
-    _ : Unit <- IO.print(String.concat(["ioctl_w_ord_A_11_4=", u32_hex.of(_IOW(ord1("A"), 17, 4))]))
-    _ : Unit <- IO.print(String.concat(["ioctl_r_ord_A_11_4=", u32_hex.of(_IOR(ord1("A"), 17, 4))]))
-    _ : Unit <- IO.print(String.concat(["ioctl_wr_ord_A_11_4=", u32_hex.of(_IOWR(ord1("A"), 17, 4))]))
-    _ : Unit <- IO.print(String.concat(["ioctl_w_ord_A_11_8=", u32_hex.of(_IOW(ord1("A"), 17, 8))]))
-    _ : Unit <- IO.print(String.concat(["ioctl_w_ord_A_11_1=", u32_hex.of(_IOW(ord1("A"), 17, 1))]))
-    _ : Unit <- IO.print(String.concat(["ioctl_w_size0_is_none_req=", b2s(U32.is_eq(_IOW(ord1("A"), 17, 0), _IO(ord1("A"), 17)))]))
-    _ : Unit <- IO.print(String.concat(["ioctl_base_int_equals_str=", b2s(U32.is_eq(_IOW(ord1("A"), 17, 4), _IOW(65, 17, 4)))]))
-    _ : Unit <- IO.print(String.concat(["io__IO_partial=", _do_ioctl.partial_row(0, ord1("A"), 17, False{})]))
-    _ : Unit <- IO.print(String.concat(["io__IOW_partial=", _do_ioctl.partial_row(1, ord1("A"), 17, True{})]))
-    _ : Unit <- IO.print(String.concat(["io__IOR_partial=", _do_ioctl.partial_row(2, ord1("A"), 17, True{})]))
-    _ : Unit <- IO.print(String.concat(["io__IOWR_partial=", _do_ioctl.partial_row(3, ord1("A"), 17, True{})]))
-    _ : Unit <- IO.print(String.concat(["ioctl_rc5_msg=", _do_ioctl.raise_msg(False{}, 5)]))
-    _ : Unit <- IO.print(String.concat(["ioctl_rc_neg1_msg=", _do_ioctl.raise_msg(True{}, 1)]))
-    _ : Unit <- IO.print(String.concat(["ioctl_rc0_msg=", _do_ioctl.raise_msg(False{}, 0)]))
-    _ : Unit <- IO.print(String.concat(["host_byteorder=", host_byteorder(True{})]))
-    # -- __set_name__ / register_fields -----------------------------------
-    _ : Unit <- IO.print(String.concat(["sname_real_fields=", Field.names_row(body_fields())]))
-    _ : Unit <- IO.print(String.concat(["sname_entry_width=", sname_entry_width_row(body_fields(), False{})]))
-    _ : Unit <- IO.print(String.concat(["sname_idx_after=", String.concat([U32.show(Field.set_name.idx(False{}, 0)), ",", U32.show(Field.set_name.idx(True{}, 1))])]))
-    # THE CTOR-GIVEN `idx`. `f_a()`/`f_b()` are the bitfield pair and both carry a
-    # literal `0`, so reading THEM asserted a belief about the default rather than
-    # the port. `__set_name__` OVERWRITES `idx` (c.py:64), so a `Field` nobody
-    # named is the only place the constructor's value survives, and the second is
-    # given EXPLICITLY so the two tokens differ: `Field.of` dropping `idx` now
-    # moves this row instead of reading `0,0` either way.
-    _ : Unit <- IO.print(String.concat(["sname_ctor_idx_given=", String.concat([
-      U32.show(Field.idx(Field.of(4, 0, 0, False{}, 0, "x", 0))), ",",
-      U32.show(Field.idx(Field.of(4, 0, 0, False{}, 0, "y", 5)))])]))
-    _ : Unit <- IO.print(String.concat(["sname_bf_entry_width=", sname_entry_width_row(body_fields(), True{})]))
-    _ : Unit <- IO.print(String.concat(["sname_bw0_entry_width=", U32.show(Field.entry_width(Field.of(4, 1, 0, True{}, 0, "z", 0), False{}))]))
-    _ : Unit <- IO.print(String.concat(["sname_bw0_entry=", String.concat(["z,", U32.show(4), ",", U32.show(1)])]))
-    _ : Unit <- IO.print(String.concat(["sname_setname_pairs=", sname_pairs()]))
-    _ : Unit <- IO.print(String.concat(["sname_hasreal_iff_npositive=", b2s(set_name.theorem_all())]))
-    _ : Unit <- IO.print(String.concat(["rf_after_body_idx=", String.concat([U32.show(register_fields.idx(0)), ",", U32.show(register_fields.idx(1))])]))
-    _ : Unit <- IO.print(String.concat(["rf_after_body_names=", Field.names_row(rf_fields())]))
-    # -- _resolve's throwaway class ---------------------------------------
-    _ : Unit <- IO.print(String.concat(["dummy0_names=", Field.dummy_names_row(0)]))
-    _ : Unit <- IO.print(String.concat(["dummy0_lens=", Field.dummy_lens_row(0, 3)]))
-    _ : Unit <- IO.print(String.concat(["dummy0_layout_pack=", String.concat([Field.dummy_layout(), ",", U32.show(Field.dummy_pack())])]))
-    _ : Unit <- IO.print(String.concat(["dummy0_ofs_size=", String.concat([U32.show(3), ",", U32.show(4)])]))
-    _ : Unit <- IO.print(String.concat(["dummy1_names=", Field.dummy_names_row(1)]))
-    _ : Unit <- IO.print(String.concat(["dummy1_lens=", Field.dummy_lens_row(1, 1)]))
-    _ : Unit <- IO.print(String.concat(["dummy1_layout_pack=", String.concat([Field.dummy_layout(), ",", U32.show(Field.dummy_pack())])]))
-    _ : Unit <- IO.print(String.concat(["dummy1_ofs_size=", String.concat([U32.show(1), ",", U32.show(4)])]))
-    _ : Unit <- IO.print(String.concat(["dummy2_names=", Field.dummy_names_row(2)]))
-    _ : Unit <- IO.print(String.concat(["dummy2_lens=", Field.dummy_lens_row(2, 7)]))
-    _ : Unit <- IO.print(String.concat(["dummy2_layout_pack=", String.concat([Field.dummy_layout(), ",", U32.show(Field.dummy_pack())])]))
-    _ : Unit <- IO.print(String.concat(["dummy2_ofs_size=", String.concat([U32.show(7), ",", U32.show(4)])]))
-    # -- the bitfield ------------------------------------------------------
-    _ : Unit <- IO.print(String.concat(["ics_sizes=", ics_sizes()]))
-    _ : Unit <- IO.print(String.concat(["ics_real_fields=", Field.names_row(bf_fields())]))
-    _ : Unit <- IO.print(String.concat(["bf_read_abcd=", bf_read_row(mem_abcd(), True{})]))
-    _ : Unit <- IO.print(String.concat(["bf_read_zero=", bf_read_row(mem_zero8(), True{})]))
-    _ : Unit <- IO.print(String.concat(["bf_read_ffff=", bf_read_row(mem_ffff8(), True{})]))
-    _ : Unit <- IO.print(String.concat(["bf_read_0ff0=", bf_read_row(mem_0ff0(), True{})]))
-    _ : Unit <- IO.print(String.concat(["bf_read_a001=", bf_read_row(mem_a001(), True{})]))
-    _ : Unit <- IO.print(String.concat(["bf_set_a_15=", mem_hex.go(Field.bset(mem_abcd(), f_a(), 15, True{}), "")]))
-    _ : Unit <- IO.print(String.concat(["bf_set_b_abc=", mem_hex.go(Field.bset(Field.bset(mem_abcd(), f_a(), 15, True{}), f_b(), 2748, True{}), "")]))
-    _ : Unit <- IO.print(String.concat(["bf_set_a_0=", mem_hex.go(Field.bset(Field.bset(Field.bset(mem_abcd(), f_a(), 15, True{}), f_b(), 2748, True{}), f_a(), 0, True{}), "")]))
-    _ : Unit <- IO.print(String.concat(["bf_set_b_fff=", mem_hex.go(Field.bset(Field.bset(Field.bset(Field.bset(mem_abcd(), f_a(), 15, True{}), f_b(), 2748, True{}), f_a(), 0, True{}), f_b(), 4095, True{}), "")]))
-    _ : Unit <- IO.print(String.concat(["bf_get_after_set=", bf_read_row(Field.bset(Field.bset(Field.bset(Field.bset(mem_abcd(), f_a(), 15, True{}), f_b(), 2748, True{}), f_a(), 0, True{}), f_b(), 4095, True{}), True{})]))
-    _ : Unit <- IO.print(String.concat(["bf_set_b_overflow=", Field.bset_overflow_row(f_b(), 4096)]))
-    _ : Unit <- IO.print(String.concat(["bf_arith_4_0=", Field.arith_row(4, 0)]))
-    _ : Unit <- IO.print(String.concat(["bf_arith_12_4=", Field.arith_row(12, 4)]))
-    _ : Unit <- IO.print(String.concat(["bf_arith_1_7=", Field.arith_row(1, 7)]))
-    _ : Unit <- IO.print(String.concat(["bf_arith_31_0=", Field.arith_row(31, 0)]))
-    _ : Unit <- IO.print(String.concat(["bf_arith_32_0=", Field.arith_row(32, 0)]))
-    _ : Unit <- IO.print(String.concat(["bf_arith_3_5=", Field.arith_row(3, 5)]))
-    _ : Unit <- IO.print(String.concat(["bf_order_little=", bf_order_row(mem_abcd(), True{})]))
-    _ : Unit <- IO.print(String.concat(["bf_order_big=", bf_order_row(mem_abcd(), False{})]))
-    # -- record / Struct.__init__ -----------------------------------------
-    _ : Unit <- IO.print(String.concat(["record_size_fields=", record_size_fields()]))
-    _ : Unit <- IO.print(String.concat(["field_offsets=", Field.offs_row(r_fields())]))
-    _ : Unit <- IO.print(String.concat(["field_sizes=", Field.typs_row(r_fields())]))
-    _ : Unit <- IO.print(String.concat(["init_pos_1_2=", Struct.init_row(Struct.of(8, r_fields()), [1, 2], "", 0)]))
-    _ : Unit <- IO.print(String.concat(["init_pos_kw_c9=", Struct.init_row(Struct.of(8, r_fields()), [1, 2], "c", 9)]))
-    _ : Unit <- IO.print(String.concat(["init_kw_c9=", Struct.init_row(Struct.of(8, r_fields()), [], "c", 9)]))
-    _ : Unit <- IO.print(String.concat(["init_pos_4_dropped=", Struct.init_row(Struct.of(8, r_fields()), [1, 2, 3, 4], "", 0)]))
-    _ : Unit <- IO.print(String.concat(["init_unknown_kw=", String.concat(["d=7,mem=", mem_hex.go(Struct.init(Struct.of(8, r_fields()), mem_hex.zeros(8), [1, 2], "d", 7), "")])]))
-    _ : Unit <- IO.print(String.concat(["init_zip_bound=", String.concat([U32.show(Struct.nfields(Struct.of(8, r_fields()))), ",", U32.show(Struct.nset(Struct.of(8, r_fields()), 4))])]))
-    _ : Unit <- IO.print(String.concat(["ics_size_attr_stays_0=", U32.show(Struct.size(init_c_struct_t(8, bf_fields())))]))
-    # -- init_c_var --------------------------------------------------------
-    _ : Unit <- IO.print(String.concat(["var_value=", U32.show(init_c_var.val(0, 99))]))
-    _ : Unit <- IO.print(String.concat(["var_cb_returned=", U32.show(99)]))
-  do IO<Unit>:
-    # -- DLL ---------------------------------------------------------------
-    _ : Unit <- IO.print(String.concat(["dll_emsg_libfoo=", DLL.emsg("libfoo", "")]))
-    _ : Unit <- IO.print(String.concat(["dll_emsg_dash=", DLL.emsg("my-lib-x", "")]))
-    _ : Unit <- IO.print(String.concat(["dll_emsg_given=", DLL.emsg("libfoo", "boom")]))
-    _ : Unit <- IO.print(String.concat(["dll_emsg_empty_is_falsy=", DLL.emsg("", "")]))
-    _ : Unit <- IO.print(String.concat(["dll_envkey_plain=", findlib.env_key("libfoo")]))
-    _ : Unit <- IO.print(String.concat(["dll_envkey_dash=", findlib.env_key("my-lib-x")]))
-    _ : Unit <- IO.print(String.concat(["dll_emsg_key_ne_envkey=", b2s(Bool.not(DLL.emsg_key_is_envkey("my-lib-x")))]))
-    _ : Unit <- IO.print(String.concat(["dll_getattr_msg=", DLL.attr_err("nope", DLL.emsg("nope", ""))]))
-    _ : Unit <- IO.print(String.concat(["dll_getattr_module=", DLL.module("nope")]))
-    # -- findlib -----------------------------------------------------------
-    _ : Unit <- IO.print(String.concat(["fl_found_paths_empty=", findlib.reaches_row(r_empty())]))
-    _ : Unit <- IO.print(String.concat(["fl_found_paths_abs_nonfile=", findlib.reaches_row(r_abs())]))
-    _ : Unit <- IO.print(String.concat(["fl_found_paths_rel=", findlib.reaches_row(r_rel())]))
-    _ : Unit <- IO.print(String.concat(["fl_found_paths_abs_then_rel=", findlib.reaches_row(r_abs_rel())]))
-    _ : Unit <- IO.print(String.concat(["fl_found_paths_rel_then_abs=", findlib.reaches_row(r_rel_abs())]))
-    _ : Unit <- IO.print(String.concat(["fl_found_paths_two_abs=", findlib.reaches_row(r_two_abs())]))
-    _ : Unit <- IO.print(String.concat(["fl_osx_bases_p_P=", String.join(findlib.base.osx("P"), ",")]))
-    _ : Unit <- IO.print(String.concat(["fl_osx_bases_p_zzz=", String.join(findlib.base.osx("zzz"), ",")]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_6=", so_row("z", "libz.so.6", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so=", so_row("z", "libz.so", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_soa=", so_row("z", "libz.soa", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_=", so_row("z", "libz.so.", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_1_2_3=", so_row("z", "libz.so.1.2.3", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_soX=", so_row("z", "libz.soX", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_a=", so_row("z", "libz.a", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_6_txt=", so_row("z", "libz.so.6.txt", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_7=", so_row("z", "libz.so.7", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_0=", so_row("z", "libz.so.0", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libzso_6=", so_row("z", "libzso.6", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_SO_6=", so_row("z", "libz.SO.6", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_6_gz=", so_row("z", "libz.so.6.gz", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_06=", so_row("z", "libz.so.06", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_sox=", so_row("z", "libz.sox", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_6_0_0=", so_row("z", "libz.so.6.0.0", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_9=", so_row("z", "libz.so.9", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_dylib=", so_row("z", "libz.dylib", 127, 69, 76, 70)]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_9_badmagic=", b2s(Bool.not(Bool.and(findlib.so_ok("z", "libz.so.9"), findlib.elf_ok(126, 69, 76, 70))))]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_9_badmagiclast=", b2s(Bool.not(Bool.and(findlib.so_ok("z", "libz.so.9"), findlib.elf_ok(127, 69, 76, 71))))]))
-    _ : Unit <- IO.print(String.concat(["so_libz_so_9_empty=", b2s(Bool.not(Bool.and(findlib.so_ok("z", "libz.so.9"), findlib.elf_ok(0, 0, 0, 0))))]))
-    _ : Unit <- IO.print(String.concat(["fl_libc_osx=", findlib.osx_lib("libc", True{}, True{})]))
-    _ : Unit <- IO.print(String.concat(["fl_m_osx=", findlib.osx_lib("m", True{}, True{})]))
-    _ : Unit <- IO.print(String.concat(["fl_libc_prefix=", findlib.osx_lib_at("libc")]))
-    _ : Unit <- IO.print(String.concat(["fl_libc_linux=", findlib.osx_lib("libc", True{}, False{})]))
-    _ : Unit <- IO.print(String.concat(["fl_m_linux=", findlib.osx_lib("m", True{}, False{})]))
-    _ : Unit <- IO.print(String.concat(["libpaths_posix=", String.join(libpaths.posix("/lddir1::/lddir2", Char.from_u32(58)), ",")]))
-    _ : Unit <- IO.print(String.concat(["libpaths_linux=", String.join(libpaths.linux("<multiarch>"), ",")]))
-    _ : Unit <- IO.print(String.concat(["libpaths_darwin=", String.join(libpaths.darwin("P"), ",")]))
-    _ : Unit <- IO.print(String.concat(["libpaths_nt=", String.join(libpaths.nt("C:\\a;C:\\b", Char.from_u32(59)), ",")]))
-    _ : Unit <- IO.print(String.concat(["prefixes_both_keys=", String.join(findlib.prefixes("", libpaths.posix("/lddir1::/lddir2", Char.from_u32(58)), libpaths.linux("<multiarch>"), Nil{}), ",")]))
-    _ : Unit <- IO.print(String.concat(["prefixes_env_first=", String.join(findlib.prefixes("/env", libpaths.posix("/lddir1::/lddir2", Char.from_u32(58)), libpaths.linux("<multiarch>"), ["/extra"]), ",")]))
-    _ : Unit <- IO.print(String.concat(["libpaths_unknown_key=", libpaths_unknown()]))
-    _ : Unit <- IO.print(String.concat(["fl_no_path_key=", findlib.no_path_key(False{})]))
-    # -- Array -------------------------------------------------------------
-    _ : Unit <- IO.print(String.concat(["arr_default_type_length=", arr_default_row()]))
-    _ : Unit <- IO.print(String.concat(["arr_getitem_zero_len=", U32.show(Array_.getitem(4, 0, True{}))]))
-    _ : Unit <- IO.print(String.concat(["arr_getitem_is_product=", Array_.getitem_row(True{}, 4, 3)]))
-    # a `do IO<Unit>:` body ends with a bare term (convention 7), so the last
-    # row of the file is the one statement with no `_ : Unit <-` in front of it.
-    # and the failure mode is worth recording: a trailing `<-` binding
-    # does not report itself. It reports "expected : a term / observed : end of
-    # input" AT THE END OF THE FILE and hides EVERY type error above it, so the
-    # one-line gate looked like a parse error while six affine errors sat
-    # unfixed underneath. Read the LOCATION line, not the message.
-    IO.print(String.concat(["arr_tuple_key_raises=", Array_.getitem_row(False{}, 4, 3)]))
 
 # THE MEASURED MUTATION TABLE -- `.agents/slop/c-mutate.py`, output
 # `.agents/slop/c-mutations.txt`. 26 mutations, 101 whole `name=value` lines moved,

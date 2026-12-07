@@ -77,10 +77,6 @@ def Tr.items(tr: Tr) -> List<&2, String>:
 def Tr.put(nm: String, arg: String, tr: Tr) -> Tr:
   Tr{List.append(&2, String, Tr.items(tr), [String.concat([nm, "(", arg, ")"])] )}
 
-def Tr.n(tr: Tr) -> U32: U32.from_nat(List.length(&2, String, Tr.items(tr)))
-
-def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
-
 # the four bytes, as a lowercase hex string. bend has no `U32.get`, so the
 def q.at(+xs: List<&2, U32>, +n: Nat) -> U32:
   match xs:
@@ -162,78 +158,12 @@ def cs.n_needed() -> U32: 4
 
 # argv. The assert is `len(sys.argv) >= 3` -- script, spec, arch -- and the
 
-def cs.spec_n(+spec: String) -> U32: U32.from_nat(List.length(&2, String, String.split(spec, ':')))
-
-def cs.spec_ok(+spec: String) -> Bool: U32.is_eq(cs.spec_n(spec), 2)
-
-def cs.argv_ok(+argc: U32) -> Bool: U32.is_ge(argc, 3)
-
-def cs.argv_min() -> U32: 3
-
-def cs.usage(+argv0: String) -> String:
-  String.concat(["usage: ", argv0, " <compiler> <arch> [<args>]"])
-
-def cs.extra_n(+argc: U32) -> U32: U32.sub(argc, 3)
-
 # THE GATE. Every expectation is a row of `.agents/slop/cs_oracle.py` section
 # `cs`, which runs the REAL `compileserver.py` in a subprocess.
-
-    # `cs.unpack` HAD NO CALLER, and the mutation that made it big-endian moved
-    # ZERO rows -- the "a def nothing calls is invisible to every other check"
-    # rule, found by the mutation table and not by reading.
-def t_argv() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cs.argv_ok_2", U32.show(Bool.to_u32(cs.argv_ok(2))))
-    b : Unit <- srow("cs.argv_ok_3", U32.show(Bool.to_u32(cs.argv_ok(3))))
-    c : Unit <- srow("cs.argv_ok_4", U32.show(Bool.to_u32(cs.argv_ok(4))))
-    d : Unit <- srow("cs.argv_min", U32.show(cs.argv_min()))
-    e : Unit <- srow("cs.usage", cs.usage("/P"))
-    f : Unit <- srow("cs.spec_n_a_b", U32.show(cs.spec_n("mod:Name")))
-    g : Unit <- srow("cs.spec_n_none", U32.show(cs.spec_n("Name")))
-    h : Unit <- srow("cs.spec_n_three", U32.show(cs.spec_n("a:b:c")))
-    i : Unit <- srow("cs.spec_n_colon", U32.show(cs.spec_n(":Name")))
-    j : Unit <- srow("cs.spec_n_trailing", U32.show(cs.spec_n("Name:")))
-    k : Unit <- srow("cs.spec_ok_2", U32.show(Bool.to_u32(cs.spec_ok("mod:Name"))))
-    l : Unit <- srow("cs.spec_ok_1", U32.show(Bool.to_u32(cs.spec_ok("Name"))))
-    m : Unit <- srow("cs.spec_ok_3", U32.show(Bool.to_u32(cs.spec_ok("a:b:c"))))
-    n : Unit <- srow("cs.extra_n_3", U32.show(cs.extra_n(3)))
-    o : Unit <- srow("cs.extra_n_6", U32.show(cs.extra_n(6)))
-    IO.print("cs_argv_done=1")
-
-# the trace: the ORDER of the calls, for one request and for one failure
-def Tr.first_of(+xs: List<&2, String>) -> String:
-  match xs:
-    case Nil{}: ""
-    case h <> t: h
-
-def Tr.last_of(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{v}: v
-    case None{}: ""
-
-def Tr.last_name(tr: Tr) -> String: Tr.last_of(List.last(&2, String, Tr.items(tr)))
 
 def srv(+n: U32) -> Tr:
   s0 = Tr.put("stdin.read", U32.show(cs.n_needed()), Tr.of())
   s1 = Tr.put("stdin.read", U32.show(n), s0)
   s2 = Tr.put("compile", "src.decode()", s1)
   Tr.put("stdout.write", "pack(I,len(lib))+lib", s2)
-
-def srv_err(+n: U32) -> Tr:
-  s0 = Tr.put("stdin.read", U32.show(cs.n_needed()), Tr.of())
-  s1 = Tr.put("stdin.read", U32.show(n), s0)
-  s2 = Tr.put("compile", "raises", s1)
-  s3 = Tr.put("stderr.write", "str(e)", s2)
-  s4 = Tr.put("stdout.write", "pack(I,0)", s3)
-  Tr.put("stdout.flush", "", s4)
-
-def t_trace() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("tr.srv.n", U32.show(Tr.n(srv(3))))
-    b : Unit <- srow("tr.srv_err.n", U32.show(Tr.n(srv_err(3))))
-    c : Unit <- srow("tr.srv.first", Tr.first_of(Tr.items(srv(3))))
-    d : Unit <- srow("tr.srv.last", Tr.last_name(srv(3)))
-    e : Unit <- srow("tr.srv_err.first", Tr.first_of(Tr.items(srv_err(3))))
-    f : Unit <- srow("tr.srv_err.last", Tr.last_name(srv_err(3)))
-    IO.print("cs_trace_done=1")
 

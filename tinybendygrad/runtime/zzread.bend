@@ -11,4 +11,3 @@ def go() -> IO(Unit):
     e : Unit <- dd("0")
     IO.print("")
 
-def main() -> IO(Unit): go()

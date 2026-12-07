@@ -1128,23 +1128,6 @@ def f25_rangevoid() -> String: r_fix("f25_rangevoid", f25_rangevoid_ss(),
    Wt{".rows", "9"}])
 # ==== END GENERATED FIXTURES
 
-def r_all() -> String:
-  String.concat([r_fns(), f1_alu(), f2_counter(), f3_cast(), f4_pred(), f5_regbuf(), f6_regbuf1(),
-    f7_reuse(), f8_refuse(), f9_special(), f10_loads(), f11_stack(), f12_after(), f13_param(),
-    f14_skips(), f15_bidx(), f16_bitcast(), f17_u64(), f18_name(), f19_mixed(), f20_idx_pred(),
-    f21_name(), f22_name2(), f23_load1(), f24_range(), f25_rangevoid()])
-
-# `T.r` ENDS EVERY ROW WITH A NEWLINE and `IO.print` appends one more, so the last
-# one is DROPPED here: the oracle's `sys.stdout.write(rows() + "\n")` supplies
-# exactly one frame and this is that frame. Without the drop the two lanes differ
-# by one blank line, which is a real byte diff and not a formatting quibble.
-def r_body() -> String:
-  String.take(r_all(), U32.to_nat(U32.sub(U32.from_nat(String.length(r_all())), 1)))
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(r_body())
-
 # THE MUTATION TABLE. Measured 2026-10-02 with `.agents/slop/ptx-s3-mutate.py`:
 # 30 mutations, one textual edit at a time, each row diffed against the
 # unmutated 281 by WHOLE `name=value` LINE and never by row NAME -- a

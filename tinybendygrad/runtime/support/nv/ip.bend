@@ -889,12 +889,6 @@ def rpc_label.go(a: U32, f: U32) -> String:
 def rpc_label(+f: U32) -> String: rpc_label.go(rpc_arm(f), f)
 
 
-def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
-
-def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
-
-def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
-
 
 # THREE rows per struct: nf, size, fields. nf and size are the record's own
 def C_RPC_SEND() -> U32: 0

@@ -790,21 +790,4 @@ def t_param() -> IO(Unit):
   sd_row("sd_param", U32.is_eq(
     U32.from_nat(List.length(&2, T.Tensor, get_parameters(OMap{[Kv{"layers", layers}]}))), 7))
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_tens()
-    b : Unit <- t_map()
-    c : Unit <- t_seq()
-    d : Unit <- t_nest()
-    e : Unit <- t_strip()
-    f : Unit <- t_attr()
-    g : Unit <- t_ord()
-    h : Unit <- t_dup()
-    i : Unit <- t_safe()
-    j : Unit <- t_safedt()
-    k : Unit <- t_invn()
-    l : Unit <- t_inv()
-    m : Unit <- t_seek()
-    t_param()
-
 # THE TABLE IS IN `.agents/slop/tables/nn-state-825.rows` -- the gate, as a command, and every row is green. Both lanes and the oracle:

@@ -705,14 +705,6 @@ def r_stage1() -> String:
   String.concat([r_ldts(), r_lcas(), r_lcbs(), r_lopf(), r_lops(), r_lopos(), r_lopz(), r_consts(),
     r_sds(), r_nms(), r_geps(), r_fps()])
 
-# ONE print for the WHOLE table, so `IO.print`'s own newline is the only frame and
-# the oracle's single trailing "\n" is its match. There is deliberately no
-# separator between groups: the oracle's `stage1()` is a plain concatenation, so
-# a newline here would be a line CPython never printed.
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(r_stage1())
-
 # THE MUTATION TABLE. Re-measured 2026-10-03 with
 # `.agents/slop/nl/nl-oracle.py`'s sibling `.agents/slop/nl/nl-mutate.py`: one
 # textual edit at a time, each row diffed against the unmutated 205 WHOLE

@@ -1066,10 +1066,6 @@ def sz.lane(js: Bool, +s: String, +p: String) -> IO(Row):
 # effect. The walk's one impure step is a name: walk.item stats it and walk lists
 # a directory, and the two effects are in those two defs and nowhere else.
 
-def Sz.root(base: String) -> It:
-  # the one directory os.walk starts at
-  D{base ++ "/tinygrad", "tinygrad"}
-
 def walk.item(p: (List<&2, It> & List<&2, It>), +n: String, +dd: Dir) -> IO((List<&2, It> & List<&2, It>)):
   # One name of one directory, and what os.walk makes of it: a subdirectory on the
   # back of the directories, a file sz.py counts on the back of the files, and a name
@@ -1534,72 +1530,6 @@ def num(s: String) -> U32:
     case SCon{Chr{45}, SCon{Chr{49}, SNil{}}}: 4294967295
     case SCon{Chr{45}, _}: 0
     case _: num.go(s, 0)
-
-def sz.limit(+n: U32, total: U32) -> IO(Unit):
-  # the assert sz.py makes once the totals are out
-  Bool.pick(IO(Unit), U32.is_le(total, n), IO.pure(Unit, Unit{}),
-    IO.die(Unit, 1, "OVER " ++ U32.show(n) ++ " LINES"))
-
-def sz.checked.env(m: Result<&1, &1, U32 & String, String>, total: U32) -> IO(Unit):
-  match m:
-    case Done{value}: sz.limit(num(value), total)
-    case _: IO.pure(Unit, Unit{})
-
-def sz.checked.rs(rs: List<&2, Row>) -> IO(Unit):
-  do IO<Unit>:
-    m : Result<&1, &1, U32 & String, String> <- IO.get_env("MAX_LINE_COUNT")
-    sz.checked.env(m, total.rs(rs))
-
-def sz.after(rs: List<&2, Row>, d: U32) -> IO(Unit):
-  match d:
-    case 0: sz.checked.rs(rs)
-    case _: IO.pure(Unit, Unit{})
-
-def sz.put(+rs: List<&2, Row>, +d: U32) -> IO(Unit):
-  do IO<Unit>:
-    p : Unit <- IO.print(sz.text(rs, d))
-    sz.after(rs, d)
-
-def sz.show(+rs: List<&2, Row>, d: U32) -> IO(Unit):
-  # sz.py prints nothing at all for a tree with no rows in it
-  Bool.pick(IO(Unit), List.is_empty(&2, Row, rs), IO.pure(Unit, Unit{}),
-    sz.put(rs, d))
-
-def sz.one(its: List<&2, Dir>) -> IO(Unit):
-  do IO<Unit>:
-    rs : List<&2, Row> <- sz.rows(its, Nil{})
-    sz.show(rs, 0)
-
-def sz.two(old: List<&2, Dir>, new: List<&2, Dir>) -> IO(Unit):
-  do IO<Unit>:
-    a : List<&2, Row> <- sz.rows(old, Nil{})
-    b : List<&2, Row> <- sz.rows(new, Nil{})
-    sz.show(gen_diff(a, b), 1)
-
-def sz.main(as: List<String>) -> IO(Unit):
-  # gen_stats' three modes: the tree under the cwd, under one path, or the
-  # difference of two. This is the one def that walks, so the two effects reach
-  # nothing else in the file: sz.one and sz.two take a list of files and print a
-  # table from it, and a table can be printed from a list of files.
-  match as:
-    case Nil{}:
-      do IO<Unit>:
-        x : List<&2, Dir> <- walk(16777216n, Nil{}, [Sz.root(".")])
-        sz.one(x)
-    case a <> Nil{}:
-      do IO<Unit>:
-        x : List<&2, Dir> <- walk(16777216n, Nil{}, [Sz.root(a)])
-        sz.one(x)
-    case a <> b <> _:
-      do IO<Unit>:
-        x : List<&2, Dir> <- walk(16777216n, Nil{}, [Sz.root(a)])
-        y : List<&2, Dir> <- walk(16777216n, Nil{}, [Sz.root(b)])
-        sz.two(x, y)
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    as : List<String> <- IO.args()
-    sz.main(List.tail(&1, String, as))
 
 # The mutation table. One edit at a time, compiled from a scratch copy (the file
 # itself is never edited), run on four fixtures, and compared with the unmutated

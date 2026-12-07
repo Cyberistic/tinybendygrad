@@ -3331,8 +3331,3 @@ def main.at(+a: Args) -> IO(Unit):
             IO.die(Unit, 1, "executor: no PACKET on the command line"),
             Prog.launch.at(Some{a}))
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    as : List<String> <- IO.args()
-    a : Args <- IO.pure(Args, Maybe.default(&2, Args, Args.of(as), Args.blank()))
-    main.at(a)

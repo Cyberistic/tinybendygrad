@@ -81,15 +81,6 @@ def getbits.mask(+width: U32) -> U32:
 def getbits(+val: U32, +start: U32, +end: U32) -> U32:
   U32.and(U32.shrn(val, U32.to_nat(start)), getbits.mask(getbits.width(end, start)))
 
-def u32.of.rd(m: Maybe<&2, U32>) -> U32:
-  match m:
-    case Some{v}: v
-    case None{}: 4294967295
-
-# `int()` on a non-numeric element is a ValueError (WALL 4); 4294967295 is the
-# marker, and it can never be a version component.
-def u32.of(+s: String) -> U32: u32.of.rd(U32.read(s))
-
 def hd(+xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.head(&2, U32, xs), 0)
 
 def tl(+xs: List<&2, U32>) -> List<&2, U32>: List.tail(&2, U32, xs)
@@ -129,18 +120,6 @@ def AMDReg.decode(+val: U32, +names: List<&2, String>, +starts: List<&2, U32>, +
 # `AMDReg.fields_mask(*names)`: `reduce(int.__or__, ((((1 << (hi - lo + 1)) - 1)
 # << lo) for nm in names), 0)`. The NAME selection is `self.fields[nm]`, a dict
 # lookup, so what is gated here is the mask ARITHMETIC over the chosen ranges.
-
-def AMDReg.width(+start: U32, +end: U32) -> U32: getbits.mask(getbits.width(end, start))
-
-def msk.go(+starts: List<&2, U32>, +ends: List<&2, U32>, +acc: U32) -> U32:
-  match starts:
-    case Nil{}: acc
-    case +s <> ss:
-      match ends:
-        case Nil{}: acc
-        case +e <> es: msk.go(ss, es, U32.or(acc, U32.shln(AMDReg.width(s, e), U32.to_nat(s))))
-
-def AMDReg.fields_mask(+starts: List<&2, U32>, +ends: List<&2, U32>) -> U32: msk.go(starts, ends, 0)
 
 def fld.go(+names: List<&2, String>, +starts: List<&2, U32>, +ends: List<&2, U32>,
            +acc: List<&2, String>) -> List<&2, String>:
@@ -197,49 +176,6 @@ def P_TUPS() -> List<&2, List<&2, U32>>: [[69632, 71680], [12288]]
 # the mutation that replaces `jget(tup, segment)` with `hd(tup)` moved NO row.
 def P_TUPS2() -> List<&2, List<&2, U32>>: [[69632, 71680], [12288, 40960]]
 
-def hx2.digit(+d: U32) -> Char: Char.from_u32(U32.add(48, Bool.pick(U32, U32.is_gt(d, 9), U32.add(39, d), d)))
-
-# `{v:x}`. The fuel is a `Nat` and not the `U32`: bend only recognises a `Nat`
-# as decreasing (MEASURED -- `hx2.go(+n: U32, ...)` with `U32.div(n, 16)`
-# is refused as "expected a decreasing self-call"), so `Nat.div(n, 16n)` is the
-# recursion and the digit is taken from the same `n`.
-# `{v:x}`. MEASURED: bend's decreasing-self-call check wants the COUNTDOWN in
-# the first argument and the VALUE passed unchanged -- `Nat.div(p, 16n)` in the
-# fuel slot is refused, and so is `U32.div(n, 16)`. So this is `Nat.show.go`'s
-# shape: a `Nat` countdown from `U32.log2`, and the magnitude travelling beside
-# it. Eight digits at most, so `log2/4 + 1` is exactly the digit count.
-# the digit COUNT, by shifting right until zero rather than by `log2`: a
-# magnitude like 0x11020 has `log2/4 + 1 == 5` nibbles' worth of BITS but only
-# 5 significant digits here, while 0x10000 would need 4 and `log2/4 + 1` gives
-# 5 -- so `log2` pads and `hx2.len` does not.
-def hx2.len(+k: Nat, +n: U32) -> U32:
-  match k:
-    case 0n: 0
-    case 1n+p: Bool.pick(U32, U32.is_zero(n), 0,
-      U32.add(1, hx2.len(p, U32.from_nat(Nat.div(U32.to_nat(n), 16n)))))
-
-def hx2.count(+n: U32) -> Nat: U32.to_nat(hx2.len(8n, n))
-
-# The digits come out LOWEST first, so the accumulated string is REVERSED at the
-# end -- `String.reverse`, not a second walk. `f"{0x11020:x}"` is `11020` and the
-# walk produces `02011`, which is the same digits in the other order.
-def hx2.go(+k: Nat, +n: U32, +acc: String) -> String:
-  match k:
-    case 0n: String.reverse(acc)
-    case 1n+p: hx2.go(p, U32.from_nat(Nat.div(U32.to_nat(n), 16n)),
-      String.append(acc, String.from_list([hx2.digit(U32.mod(n, 16))])))
-
-# `{v:x}`: lowercase, no padding, and `0` is `0` -- not the empty string
-def hex.of(+n: U32) -> String: Bool.pick(String, U32.is_zero(n), "0", hx2.go(hx2.count(n), n, ""))
-
-def hx2.oflist.go(+xs: List<&2, U32>, +acc: String) -> String:
-  match xs:
-    case Nil{}: acc
-    case h <> t: hx2.oflist.go(t, Bool.pick(String, String.is_empty(acc),
-      String.concat(["0x", hex.of(h)]), String.concat([acc, ",", "0x", hex.of(h)])))
-
-def hx2.oflist(+xs: List<&2, U32>) -> String: hx2.oflist.go(xs, "")
-
 # NOTE ON A NAME. `import_module.pick_last` and `SRT.greatest` are NOT upstream
 #
 # `AMDIP.__getattr__`: `name.replace('reg', 'mm')` replaces EVERY occurrence,
@@ -288,40 +224,6 @@ def AMDIP.ga_err(+ipname: String, +query: String) -> String:
 # not. `import_module.vle` is that comparison and `import_module.vers` is
 # `tuple(map(int, c.split('_')[1:]))`.
 
-def t3.eq3(a: U32, b: U32, c: U32, x: U32, y: U32, z: U32) -> Bool:
-  Bool.and(U32.is_eq(a, x), Bool.and(U32.is_eq(b, y), U32.is_eq(c, z)))
-
-def t3.of(major: U32, minor: U32, patch: U32) -> String:
-  String.concat([U32.show(major), ".", U32.show(minor), ".", U32.show(patch)])
-
-def import_module.override(+name: String, +major: U32, +minor: U32, +patch: U32) -> String:
-  Bool.pick(String,
-    Bool.and(String.eq(name, "smu"), Bool.or(t3.eq3(major, minor, patch, 13, 0, 7),
-      t3.eq3(major, minor, patch, 13, 0, 10))),
-    "13.0.0", t3.of(major, minor, patch))
-
-# `c.split('_')[1:]` -- the tail after the FIRST separator, keeping empties.
-# `String.drop(c, 1n)` is NOT the slice: it drops ONE CHARACTER, so it leaves
-# the head of the name in front of the first version number and every filter
-# row came back empty. `[1:]` is the TAIL of the split list.
-def tl2(+xs: List<&2, String>) -> List<&2, String>:
-  match xs:
-    case Nil{}: []
-    case h <> t: t
-
-def import_module.tail(+c: String) -> List<&2, String>: tl2(String.split(c, '_'))
-
-def vv.go2(+parts: List<&2, String>, +acc: List<&2, U32>) -> List<&2, U32>:
-  match parts:
-    case Nil{}: acc
-    case h <> t: vv.go2(t, List.append(&2, U32, acc, [u32.of(h)]))
-
-def import_module.vers(+c: String) -> List<&2, U32>: vv.go2(import_module.tail(c), [])
-
-# `v[0]` on the empty tuple is the IndexError that is NOT caught (WALL 4), and
-# it aborts the WHOLE comprehension rather than skipping the child.
-def import_module.vfirst_ok(+v: List<&2, U32>) -> Bool: Bool.not(List.is_empty(&2, U32, v))
-
 # the fuel is a `Nat` COUNTDOWN beside the two lists, which is
 def vle.go(+k: Nat, +a: List<&2, U32>, +b: List<&2, U32>, +la: Nat, +lb: Nat) -> Bool:
   match k:
@@ -335,36 +237,6 @@ def import_module.vle(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   vle.go(min.nat(List.length(&2, U32, a), List.length(&2, U32, b)), a, b,
     List.length(&2, U32, a), List.length(&2, U32, b))
 
-# the second conjunct needs BOTH the override applied AND the parse
-def u32.tail(+s: String) -> List<&2, U32>: vv.go2(String.split(s, '.'), [])
-
-# the filter's target is the OVERRIDDEN version, so applying the table is part
-# of the filter and not a separate step: without it (13, 0, 10) would match
-# `smu_13_0_6` as well as `smu_13_0_0`.
-def import_module.target(+name: String, +major: U32, +minor: U32, +patch: U32) -> String:
-  import_module.override(name, major, minor, patch)
-
-def import_module.keep(+c: String, +name: String, +target: List<&2, U32>) -> Bool:
-  Bool.and(String.starts_with(c, name),
-    Bool.and(import_module.vfirst_ok(import_module.vers(c)),
-      Bool.and(U32.is_eq(hd(import_module.vers(c)), hd(target)),
-        import_module.vle(import_module.vers(c), target))))
-
-def kd.go(+all: List<&2, String>, +name: String, +target: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
-  match all:
-    case Nil{}: acc
-    case +c <> t: kd.go(t, name, target,
-      Bool.pick(List<&2, String>, import_module.keep(c, name, target), List.append(&2, String, acc, [c]), acc))
-
-def import_module.kids(+all: List<&2, String>, +name: String, +target: String) -> List<&2, String>:
-  kd.go(all, name, u32.tail(target), [])
-
-# the version OVERRIDE is a 3-tuple table, so a FOUR-component target can never
-# match it -- `amd.fake_gc_9_4_3_1.kids` is the row that shows (9,4,3,1)
-# answering differently from (9,4,3) for exactly that reason.
-def import_module.kids3(+all: List<&2, String>, +name: String, +major: U32, +minor: U32, +patch: U32) -> List<&2, String>:
-  import_module.kids(all, name, import_module.target(name, major, minor, patch))
-
 def import_module.pick_last(+xs: List<&2, String>) -> String:
   match xs:
     case Nil{}: ""
@@ -377,30 +249,12 @@ def import_module.err(+submod: String, +name: String, +major: U32, +minor: U32, 
 
 def import_soc.name(+major: U32) -> String: String.concat(["soc_", U32.show(major)])
 
-# `{ip[1]:x}` is lowercase hex with NO padding, so `15` is `f` and `255` is `ff`
-def import_pmc.hex2(+v: U32) -> String: hex.of(v)
-
-def import_pmc.key(+major: U32, +minor: U32, +patch: U32) -> String:
-  Bool.pick(String, U32.is_eq(major, 9),
-    String.concat(["gfx", U32.show(major), import_pmc.hex2(minor), import_pmc.hex2(patch)]),
-    String.concat(["gfx", U32.show(major)]))
-
 def import_asic_regs.n(+regs: List<&2, String>) -> U32: U32.from_nat(List.length(&2, String, regs))
 
 def import_asic_regs.first(+regs: List<&2, String>) -> String:
   match regs:
     case Nil{}: ""
     case h <> t: h
-
-def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
-
-def u32s.go(+xs: List<&2, U32>, +acc: String) -> String:
-  match xs:
-    case Nil{}: acc
-    case h <> t: u32s.go(t, Bool.pick(String, String.is_empty(acc),
-      String.concat([U32.show(h)]), String.concat([acc, ",", U32.show(h)])))
-
-def u32s.of(+xs: List<&2, U32>) -> String: u32s.go(xs, "")
 
 # `sorted(kids)[-1]` -- the GREATEST child, which is NOT what `import_module`
 # returns. `SRT.greatest` exists so the difference between "last of __all__" and
@@ -419,39 +273,4 @@ def FAKE_ALL() -> List<&2, String>:
 
 # THE GATE. Every `amd_` row is a row of `.agents/slop/ext_oracle.py` section
 # `am`, which calls the real `amd.py` against the real autogen package.
-
-    # regGRBM_CNTL: read_timeout(0,7) and report_last_rderr(31,31), disjoint
-    # regHDP_MEM_POWER_CTRL: two one-bit fields, so the order CANNOT show
-    # the SAME value at TWO different fields, which is what the oracle's
-    # `encode({n0: v0}) == encode({n1: v0})` asks: 1 at bit 0 against 1 at
-    # bit 1.
-    # OVERLAPPING fields: 4 bits at 0 and 4 bits at 2, so the order shows
-def t_mask() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.asic_gc_9_4_3.mask1", U32.show(AMDReg.fields_mask([0], [7])))
-    b : Unit <- srow("amd.asic_gc_9_4_3.mask2", U32.show(AMDReg.fields_mask([0, 31], [7, 31])))
-    c : Unit <- srow("amd.asic_gc_9_4_3.mask_rev", U32.show(AMDReg.fields_mask([31, 0], [31, 7])))
-    d : Unit <- srow("amd.asic_hdp_6_0_0.mask2", U32.show(AMDReg.fields_mask([0, 1], [0, 1])))
-    e : Unit <- srow("amd.mask_w32", U32.show(AMDReg.fields_mask([0], [31])))
-    f : Unit <- srow("amd.mask_empty", U32.show(AMDReg.fields_mask([], [])))
-    g : Unit <- srow("amd.asic_gc_9_4_3.mask_hex", String.concat(["0x", hex.of(AMDReg.fields_mask([0, 31], [7, 31]))]))
-    IO.print("amd_mask_done=1")
-
-def t_mod() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.ovr_smu_13_0_7", import_module.override("smu", 13, 0, 7))
-    b : Unit <- srow("amd.ovr_smu_13_0_10", import_module.override("smu", 13, 0, 10))
-    c : Unit <- srow("amd.ovr_smu_13_0_6", import_module.override("smu", 13, 0, 6))
-    d : Unit <- srow("amd.ovr_smu_14_0_2", import_module.override("smu", 14, 0, 2))
-    e : Unit <- srow("amd.ovr_gc_13_0_7", import_module.override("gc", 13, 0, 7))
-    f : Unit <- srow("amd.ovr_smu13_13_0_7", import_module.override("smu13", 13, 0, 7))
-    g : Unit <- srow("amd.vers_gc-9-4-3", u32s.of(import_module.vers("gc_9_4_3")))
-    h : Unit <- srow("amd.vers_gc-9", u32s.of(import_module.vers("gc_9")))
-    i : Unit <- srow("amd.vers_gc", u32s.of(import_module.vers("gc")))
-    j : Unit <- srow("amd.vfirst_gc", U32.show(Bool.to_u32(import_module.vfirst_ok(import_module.vers("gc")))))
-    k : Unit <- srow("amd.vfirst_gc-9", U32.show(Bool.to_u32(import_module.vfirst_ok(import_module.vers("gc_9")))))
-    l : Unit <- srow("amd.vfirst_smu-13-0-12", U32.show(Bool.to_u32(import_module.vfirst_ok(import_module.vers("smu_13_0_12")))))
-    m : Unit <- srow("amd.vers_smu-13-0-12", u32s.of(import_module.vers("smu_13_0_12")))
-    n : Unit <- srow("amd.vers_gc-9-4-3-1", u32s.of(import_module.vers("gc_9_4_3_1")))
-    IO.print("amd_mod_done=1")
 

@@ -1522,11 +1522,6 @@ def drv.rest(ps: List<&2, String>) -> List<&2, String>:
     case Nil{}: Nil{}
     case _ <> t: t
 
-def drv.rest1(ps: List<&1, String>) -> List<&1, String>:
-  match ps:
-    case Nil{}: Nil{}
-    case _ <> t: t
-
 def drv.ctx(s: String) -> Bool:
   match s:
     case "noctx": False{}
@@ -1574,10 +1569,4 @@ def dispatch(ps: List<&1, String>) -> IO(Unit):
   match ps:
     case Nil{}: gate()
     case p <> _: drv.run(p)
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    as : List<String> <- IO.args()
-    u : Unit <- dispatch(drv.rest1(as))
-    IO.pure(Unit, u)
 

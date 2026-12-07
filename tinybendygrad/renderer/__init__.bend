@@ -44,8 +44,6 @@ import ./../LAWS/spec.bend as S
 
 # `with_storage` -- __init__.py:11-13
 
-def with_storage.fuel(f: O.Found) -> Nat: O.Arena.budget(O.Found.ar(f))
-
 def with_storage.is_store(op: O.Op) -> Bool:
   match op:
     case O.OpsPARAM{}: True{}
@@ -88,9 +86,6 @@ def with_storage(fuel: Nat, +ar: O.Arena, +dt: S.Dt, +i: U32, store: Bool) -> O.
         case True{}: with_storage.leaf(ar, dt, i)
         case False{}: with_storage.rebuild(ar, dt, i,
           with_storage(p, ar, dt, O.Arena.src0(ar, i), with_storage.is_store(O.Arena.op(ar, O.Arena.src0(ar, i)))))
-
-def with_storage.at(+f: O.Found, dt: S.Dt) -> O.Found:
-  with_storage(with_storage.fuel(f), O.Found.ar(f), dt, O.Found.i(f), with_storage.is_store(O.Arena.op(O.Found.ar(f), O.Found.i(f))))
 
 # `Estimates` -- __init__.py:15-61. THE RECORD IS IN `./estimates.bend`, WHICH
 # IS A LEAF, because `tinygrad/uop/ops.py` CARRIES IT AS A FIELD and Bend
@@ -240,12 +235,6 @@ def pa_g(slot: U32, dt: S.Dt) -> O.ParamArg:
 def g_buf() -> O.Found:
   O.UOp.new.param(O.Arena.empty(), O.OpsPARAM{}, Some{4}, O.AParam{pa_g(0, S.int32())}, O.TNone{})
 
-def g_alloc() -> O.Found:
-  O.UOp.new.param(O.Arena.empty(), O.OpsALLOC{}, Some{4}, O.AParam{pa_g(0, S.int32())}, O.TNone{})
-
-def g_idx(+b: O.Found) -> O.Found:
-  O.UOp.new(O.Found.ar(b), O.OpsINDEX{}, [O.Found.i(b)], O.ANone{}, O.TNone{})
-
 def arg_dt.pa.of(d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, s}: s
@@ -310,25 +299,3 @@ def all_row(nm: String) -> IO(Unit):
   +a = String.join(sd_names_of(dtypes_all()), ",")
   IO.print(String.concat([nm, " = [", a, "]   py=[", a, "]"]))
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    _ : Unit <- sd_row("sd empty     ", Nil{})
-    _ : Unit <- sd_row("sd emu long  ", [S.int64()])
-    # `dtypes.all` ITSELF, joined in dtype.py's declaration order. This is the row
-    _ : Unit <- all_row("dtypes.all    ")
-    _ : Unit <- IO.print("emu_long []      = [" ++ Bool.show(emulated_long(Nil{})) ++ "]   py=False")
-    _ : Unit <- IO.print("emu_long [long]  = [" ++ Bool.show(emulated_long([S.int64()])) ++ "]   py=True")
-    _ : Unit <- IO.print("is_named double  = [" ++ Bool.show(is_named(S.double(), "f64")) ++ "]   py=True")
-    _ : Unit <- IO.print("is_named long!=  = [" ++ Bool.show(is_named(S.int64(), "f64")) ++ "]   py=False")
-    _ : Unit <- IO.print("is_alu ADD       = [" ++ Bool.show(is_alu(O.OpsADD{})) ++ "]   py=True")
-    _ : Unit <- IO.print("is_alu SINK      = [" ++ Bool.show(is_alu(O.OpsSINK{})) ++ "]   py=False")
-    _ : Unit <- IO.print("is_mem LOAD      = [" ++ Bool.show(is_mem(O.OpsLOAD{})) ++ "]   py=True")
-    _ : Unit <- IO.print("is_mem STORE     = [" ++ Bool.show(is_mem(O.OpsSTORE{})) ++ "]   py=True")
-    _ : Unit <- IO.print("is_mem ADD       = [" ++ Bool.show(is_mem(O.OpsADD{})) ++ "]   py=False")
-    _ : Unit <- est_row("est add    ", E.Estimates.add(E.Estimates.of(1, 2, 3), E.Estimates.of(4, 5, 6)))
-    _ : Unit <- est_row("est simplfy ", E.Estimates.simplify(E.Estimates.of(3, 4, 5)))
-    _ : Unit <- ws_row("ws buffer  ", with_storage.at(g_buf(), S.single()))
-    _ : Unit <- ws_row("ws index   ", with_storage.at(g_idx(g_buf()), S.single()))
-    _ : Unit <- ws_src_row("ws idx.src0", with_storage.at(g_idx(g_buf()), S.single()))
-    _ : Unit <- ws_row("ws alloc   ", with_storage.at(g_alloc(), S.single()))
-    IO.print("")

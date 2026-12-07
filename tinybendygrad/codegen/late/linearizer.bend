@@ -920,12 +920,6 @@ def lt_vm_call() -> List<&2, U32>:
 
 # THE TABLE IS IN `.agents/slop/tables/codegen-late-linearizer-977.md` -- the gate, part one: the linearizer. Every row is derived from python by
 
-def row(nm: String, v: U32) -> IO(Unit):
-  IO.print(String.concat([nm, "=", U32.show(v)]))
-
-def srow(nm: String, v: String) -> IO(Unit):
-  IO.print(String.concat([nm, "=", v]))
-
 def lt_u32s.go(xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}   : acc

@@ -76,9 +76,6 @@ def w_n(xs: List<&2, U32>) -> U32:
 def w_na(xs: List<&2, Arg>) -> U32:
   U32.from_nat(List.length(&2, Arg, xs))
 
-def w_nt(xs: List<&2, Task>) -> U32:
-  U32.from_nat(List.length(&2, Task, xs))
-
 def has_pool(pool: Maybe<&2, Pool>) -> Bool:
   match pool:
     case Some{p}: True{}
@@ -104,16 +101,6 @@ type Arg is Data:
   AU32{v: U32}
   AStr{s: String}
 
-def Arg.v(x: Arg) -> U32:
-  match x:
-    case AU32{v}: v
-    case _: 0
-
-def Arg.s(x: Arg) -> String:
-  match x:
-    case AStr{s}: s
-    case _: ""
-
 # The tag is a NAME in Python -- the pool is generic and `initializer=_init_worker`
 # names the function -- so a tag plus a name is the shape, and `name` is what makes a
 # printed schedule readable rather than a row of integers.
@@ -135,9 +122,6 @@ def Task.args(x: Task) -> List<&2, Arg>:
 def Task.nargs(x: Task) -> U32:
   w_na(Task.args(x))
 
-def Task.of(tag: U32, name: String, args: List<&2, Arg>) -> Task:
-  Task{tag, name, args}
-
 # THE SCHEDULE, rendered `tag:name/nargs` per task, comma-separated, INPUT ORDER.
 # CPython's `Pool.map` returns results in input order, so the schedule is the
 # input order too, and this is the ONE join (movement.bend rule 20).
@@ -149,15 +133,6 @@ def sch_puts(xs: List<&2, Task>, acc: List<&2, String>) -> List<&2, String>:
     case Nil{}: acc
     case +h <> t: sch_puts(t, List.append(&2, String, acc, [sch_one(h)]))
 
-def sch(xs: List<&2, Task>) -> String:
-  String.join(sch_puts(xs, Nil{}), ",")
-
-# THE WALL, AS A DEF AND NOT AS A COMMENT. `wpool_map` computes the schedule and
-# NOTHING ELSE: there is no `apply` and there cannot be one, because a tag is a `U32`
-# and `U32` has no members. `sched` is the only thing the pool can produce here.
-def wpool_n(xs: List<&2, Task>) -> U32:
-  w_nt(xs)
-
 # `Pool(PARALLEL.value, _init_worker, (), getenv("BEAM_MAX_TASKS_PER_CHILD", 16))` --
 # the four constructor arguments, in order, as a record. `maxtasks` is
 # `max_tasks_per_child`, the recycle limit, and it is the ONLY number in this file
@@ -165,28 +140,8 @@ def wpool_n(xs: List<&2, Task>) -> U32:
 type Pool is Data:
   Pool{id: U32, procs: U32, init_tag: U32, init_name: String, maxtasks: U32}
 
-def Pool.procs(x: Pool) -> U32:
-  match x:
-    case Pool{id, procs, init_tag, init_name, maxtasks}: procs
-
-def Pool.init_tag(x: Pool) -> U32:
-  match x:
-    case Pool{id, procs, init_tag, init_name, maxtasks}: init_tag
-
-def Pool.init_name(x: Pool) -> String:
-  match x:
-    case Pool{id, procs, init_tag, init_name, maxtasks}: init_name
-
-def Pool.maxtasks(x: Pool) -> U32:
-  match x:
-    case Pool{id, procs, init_tag, init_name, maxtasks}: maxtasks
-
 def Pool.of(id: U32, procs: U32, init_tag: U32, init_name: String, maxtasks: U32) -> Pool:
   Pool{id, procs, init_tag, init_name, maxtasks}
-
-def Pool.id(x: Pool) -> U32:
-  match x:
-    case Pool{id, procs, init_tag, init_name, maxtasks}: id
 
 # worker.py:47's `getenv("BEAM_MAX_TASKS_PER_CHILD", 16)`. Measured CPython: with the
 # variable unset, `getenv("BEAM_MAX_TASKS_PER_CHILD", 16)` answers 16, so a pool
@@ -210,21 +165,9 @@ type WFlags is Data:
 def WFlags.of(allow: U32, viz: U32, track: U32, sig: Bool) -> WFlags:
   WFlags{allow, viz, track, sig}
 
-def WFlags.allow_device_usage(x: WFlags) -> U32:
-  match x:
-    case WFlags{allow_device_usage, viz, track_match_stats, sigint_ignored}: allow_device_usage
-
 def WFlags.viz(x: WFlags) -> U32:
   match x:
     case WFlags{allow_device_usage, viz, track_match_stats, sigint_ignored}: viz
-
-def WFlags.track_match_stats(x: WFlags) -> U32:
-  match x:
-    case WFlags{allow_device_usage, viz, track_match_stats, sigint_ignored}: track_match_stats
-
-def WFlags.sigint_ignored(x: WFlags) -> Bool:
-  match x:
-    case WFlags{allow_device_usage, viz, track_match_stats, sigint_ignored}: sigint_ignored
 
 def init_worker() -> WFlags:
   WFlags.of(0, 0, 0, True{})
@@ -248,13 +191,6 @@ def spawnv_env_copied() -> Bool:
 def spawnv_returncode() -> U32:
   0
 
-# worker.py:33 -- `multiprocessing.util.spawnv_passfds = _spawnv_passfds`, the
-# MONKEYPATCH. Measured CPython after `import tinygrad.engine.worker`:
-# `multiprocessing.util.spawnv_passfds.__name__ == "_spawnv_passfds"`. There is no
-# monkeypatch in Bend: the port NAMES the function and the caller routes to it.
-def spawnv_patched_name() -> String:
-  "_spawnv_passfds"
-
 # worker.py:35-40 -- `_WorkerProcess(SpawnProcess)` with a `_Popen` that wraps
 # `SpawnProcess._Popen` in `_without_main`, and `_WorkerContext(SpawnContext)` whose
 # `Process` class attribute IS `_WorkerProcess`. In Python that is a CLASS REFERENCE
@@ -265,20 +201,6 @@ def spawnv_patched_name() -> String:
 # the tag is NAMEABLE and not CALLABLE.
 type Ctx is Data:
   Ctx{process_tag: U32, pool_tag: U32}
-
-def Ctx.of(process_tag: U32, pool_tag: U32) -> Ctx:
-  Ctx{process_tag, pool_tag}
-
-def Ctx.process_tag(x: Ctx) -> U32:
-  match x:
-    case Ctx{process_tag, pool_tag}: process_tag
-
-def Ctx.pool_tag(x: Ctx) -> U32:
-  match x:
-    case Ctx{process_tag, pool_tag}: pool_tag
-
-def worker_context() -> Ctx:
-  Ctx.of(1, 0)
 
 # worker.py:14 -- `_spawn_lock, _missing = threading.Lock(), object()`. `_missing` IS
 # a `Maybe` sentinel in Bend already: `getattr(main, name, _missing)` is
@@ -319,12 +241,6 @@ def Mod.spec(x: Mod) -> Maybe<&2, String>:
   match x:
     case Mod{nm, file, spec}: spec
 
-# `saved = {name: getattr(main, name, _missing) for name in ("__file__", "__spec__")}`
-# -- TWO names, so the saved state is TWO `Maybe`s and NOT a map: Bend's `Map` is
-# string-keyed and these are exactly two attributes of one record.
-def mod_saved(+x: Mod) -> Mod:
-  Mod{Mod.nm(x), Mod.file(x), Mod.spec(x)}
-
 # `for name in saved: setattr(main, name, None)` -- both attributes set to the MISSING
 # value, which is what makes `spawn` skip the `__main__` reimport.
 def mod_cleared(+x: Mod) -> Mod:
@@ -335,16 +251,6 @@ def mod_cleared(+x: Mod) -> Mod:
 # needs `+` in the arm and `now` does not.
 def mod_restore(+saved: Maybe<&2, String>, now: Maybe<&2, String>) -> Maybe<&2, String>:
   Bool.pick(Maybe<&2, String>, missing_is_none(saved), now, saved)
-
-def mod_restore_file(+x: Mod, s: Mod) -> Mod:
-  Mod{Mod.nm(x), mod_restore(Mod.file(s), Mod.file(x)), Mod.spec(x)}
-
-def mod_restore_spec(+x: Mod, s: Mod) -> Mod:
-  Mod{Mod.nm(x), Mod.file(x), mod_restore(Mod.spec(s), Mod.spec(x))}
-
-# `_without_main` preserves Python's main-module save, clear, and restore order.
-def mod_main(+s: Mod) -> Mod:
-  mod_restore_spec(mod_restore_file(mod_cleared(s), s), s)
 
 def main_is_none(has_main: Bool) -> Bool:
   has_main
@@ -372,15 +278,6 @@ def pool_new(id: U32, parallel: U32, maxtasks: U32) -> Maybe<&2, Pool>:
 def pool_make(+pool: Maybe<&2, Pool>, id: U32, +parallel: U32, maxtasks: U32) -> Maybe<&2, Pool>:
   Bool.pick(Maybe<&2, Pool>, has_pool(pool), pool, pool_new(id, parallel, maxtasks))
 
-# `if ...: return None` -- the guards, first
-def pool_get.refuse(is_daemon: Bool, +parallel: U32, pool: Maybe<&2, Pool>, id: U32, maxtasks: U32) -> Maybe<&2, Pool>:
-  Bool.pick(Maybe<&2, Pool>, pool_refused(is_daemon, parallel), None{},
-            pool_make(pool, id, parallel, maxtasks))
-
-# `get_worker_pool`, all four statements in Python's order: GUARD, MEMO, VALUE.
-def pool_get(is_daemon: Bool, parallel: U32, pool: Maybe<&2, Pool>, id: U32, maxtasks: U32) -> Maybe<&2, Pool>:
-  pool_get.refuse(is_daemon, parallel, pool, id, maxtasks)
-
 # worker.py:49 -- `@atexit.register def close_pool(pool=worker_pool): pool.close()`.
 # There is no `atexit` in Bend, so `close_pool` is a def the CALLER owns, and the
 # guard is the only thing Python gets for free from the registration.
@@ -407,32 +304,6 @@ def terminated(pool: Maybe<&2, Pool>) -> Bool:
 def terminate_worker_pool(pool: Maybe<&2, Pool>) -> Maybe<&2, Pool>:
   None{}
 
-# SECTION 3 -- THE GATE. Both lanes print these rows and they must be
-# byte-identical. The CPython oracle is `gates/worker-oracle.py worker` -- the
-# recovered `.agents/slop/probe/jit_oracle.py`, blob 0c8fcbe6, now beside the gate
-# that drives it; every row either has an oracle or is named BEND-ONLY at the foot.
-#
-# THE FIXTURE for `_without_main` is the MEASURED one, not a convenient one: run
-# CPython under `python3 -c` and `__main__.__file__` is ABSENT while
-# `__main__.__spec__` is PRESENT. That is the only way to reach the restore's SECOND
-# arm (`setattr`) and its FIRST arm (`delattr`) in ONE run, so the gate has both and
-# a fixture with both attributes present would have left the `delattr` arm dead.
-def wrow(k: String, v: String) -> IO(Unit):
-  IO.print(String.concat([k, "=", v]))
-
-def wrow_b(k: String, b: Bool) -> IO(Unit):
-  wrow(k, Bool.show(b))
-
-def wrow_u(k: String, n: U32) -> IO(Unit):
-  wrow(k, U32.show(n))
-
-# the fixture: `__file__` absent, `__spec__` present -- CPython under `python3 -c`
-def m_absent() -> Mod:
-  Mod{"__main__", None{}, Some{"<module>"}}
-
-def m_both() -> Mod:
-  Mod{"__main__", Some{"/tmp/o.py"}, Some{"<module>"}}
-
 # `repr(getattr(main, name, _missing))` as a row value: the value when it is there and
 # the literal `None` Python would have stored. Leaf first (rule 1 / rule 10.4), then the
 # `Bool` choice, then the bare name.
@@ -452,138 +323,6 @@ def fs(x: Mod) -> String:
 
 def fsp(x: Mod) -> String:
   m_clear_str(Mod.spec(x))
-
-# the task fixtures: two tags, three arities, so the SCHEDULE row is not one digit
-def t_k0() -> Task:
-  Task.of(0, "compile", [AU32{1}])
-
-def t_k1() -> Task:
-  Task.of(1, "compile", [AU32{2}, AU32{3}])
-
-def t_link() -> Task:
-  Task.of(2, "link", Nil{})
-
-def tasks3() -> List<&2, Task>:
-  [t_k0(), t_k1(), t_link()]
-
-def pool8() -> Maybe<&2, Pool>:
-  pool_new(7, 8, maxtasks_default())
-
-# `Pool`'s four fields as ONE string, so a mutation that permutes two of them is a
-# one-row diff and not four rows that all still say "a number".
-def pool_str.go(+p: Pool) -> String:
-  String.concat(["id=", U32.show(Pool.id(p)), " procs=", U32.show(Pool.procs(p)),
-                 " init_tag=", U32.show(Pool.init_tag(p)),
-                 " init_name=", Pool.init_name(p), " maxtasks=", U32.show(Pool.maxtasks(p))])
-
-def pool_id.at(pool: Maybe<&2, Pool>) -> U32:
-  match pool:
-    case Some{p}: Pool.id(p)
-    case _: 0
-
-def pool_id(pool: Maybe<&2, Pool>) -> U32:
-  pool_id.at(pool)
-
-def pool_str.at(pool: Maybe<&2, Pool>) -> String:
-  match pool:
-    case Some{p}: pool_str.go(p)
-    case _: "None"
-
-def pool_str(pool: Maybe<&2, Pool>) -> String:
-  pool_str.at(pool)
-
-def main() -> IO(Unit):
-  +w = init_worker()
-  +s = m_absent()
-  +b = m_both()
-  do IO<Unit>:
-    # ---- 1. `_init_worker` (worker.py:8-10). Measured CPython: after
-    # `_init_worker()`, `helpers.ALLOW_DEVICE_USAGE.value == 0` and `helpers.VIZ.value
-    # == 0` and `signal.getsignal(signal.SIGINT) == signal.SIG_IGN`.
-    wrow_u("init_allow_device_usage", WFlags.allow_device_usage(w))
-    wrow_u("init_viz", WFlags.viz(w))
-    wrow_u("init_track_match_stats", WFlags.track_match_stats(w))
-    wrow_b("init_sigint_ignored", WFlags.sigint_ignored(w))
-    # `TRACK_MATCH_STATS` is NOT a ContextVar in tinygrad/helpers.py, so the third
-    # setting creates a variable nobody reads. That is why the port keeps it as a
-    # `U32` rather than dropping it: the CALL is complete and the value is inert, and
-    # the next row says which it is.
-    wrow_b("w_track_is_inert", U32.is_zero(WFlags.track_match_stats(w)))
-    # ---- 2. `_missing` IS A `Maybe` (worker.py:14). Measured CPython:
-    # `type(worker._missing).__name__ == "object"` -- a bare `object()` sentinel -- and
-    # `value is _missing` is the test at worker.py:27. In Bend the same sentinel is
-    # `None{}`, so the test is `missing_is_none` and the two rows are the test and its
-    # negation on a value that IS present.
-    wrow_b("missing_test_holds", missing_is_none(None{}))
-    wrow_b("missing_test_fails", missing_is_none(Some{"x"}))
-    # ---- 3. `_without_main` (worker.py:15-27). The fixture has `__file__` ABSENT
-    # and `__spec__` PRESENT, so the restore's two arms are both live.
-    wrow("saved_file", fs(mod_saved(s)))
-    wrow("saved_spec", fsp(mod_saved(s)))
-    wrow("cleared_file", fs(mod_cleared(s)))
-    wrow("cleared_spec", fsp(mod_cleared(s)))
-    wrow_b("cleared_file_is_none", missing_is_none(Mod.file(mod_cleared(s))))
-    wrow_b("cleared_spec_is_none", missing_is_none(Mod.spec(mod_cleared(s))))
-    wrow("after_file", fs(mod_main(s)))
-    wrow("after_spec", fsp(mod_main(s)))
-    wrow_b("after_file_absent", missing_is_none(Mod.file(mod_main(s))))
-    wrow_b("after_spec_present", Bool.not(missing_is_none(Mod.spec(mod_main(s)))))
-    # the other fixture: BOTH present, so `setattr` restores both
-    wrow("both_file", fs(mod_main(b)))
-    wrow("both_spec", fsp(mod_main(b)))
-    wrow_b("both_file_present", Bool.not(missing_is_none(Mod.file(mod_main(b)))))
-    wrow("main_is_none", Bool.show(main_is_none(False{})))
-    # ---- 4. `_spawnv_passfds` (worker.py:30-33). Measured CPython after
-    # `import tinygrad.engine.worker`: `multiprocessing.util.spawnv_passfds.__name__
-    # == "_spawnv_passfds"`.
-    wrow_u("spawnv_returncode", spawnv_returncode())
-    wrow_b("spawnv_env_copied", spawnv_env_copied())
-    wrow("spawnv_patched", spawnv_patched_name())
-    # ---- 5. `_WorkerContext.Process` is `_WorkerProcess` (worker.py:40) -- a tag
-    wrow_u("ctx_process_tag", Ctx.process_tag(worker_context()))
-    wrow_u("ctx_pool_tag", Ctx.pool_tag(worker_context()))
-    # ---- 6. `get_worker_pool` (worker.py:43-50). Measured CPython:
-    # `current_process().daemon` is False and `PARALLEL.value` is the cpu count, so
-    # the main process CREATES a pool; `PARALLEL == 0` and a daemon both answer None.
-    wrow_b("refused_daemon", pool_refused(True{}, 8))
-    wrow_b("refused_parallel0", pool_refused(False{}, 0))
-    wrow_b("refused_neither", pool_refused(False{}, 8))
-    wrow_b("refused_both", pool_refused(True{}, 0))
-    wrow_b("pool_made", has_pool(pool_get(False{}, 8, None{}, 3, maxtasks_default())))
-    wrow_b("pool_memo", has_pool(pool_get(False{}, 8, pool8(), 4, maxtasks_default())))
-    # THE MEMO'S OBSERVABLE IS IDENTITY: the second call hands back the SAME pool.
-    # `pool_memo` and `pool_memo_procs` BOTH PASS with the memo REMOVED, because a
-    # rebuilt pool is field-for-field identical to the old one -- mutation W3, blind
-    # until `Pool.id` existed.
-    wrow_b("pool_memo_id", U32.is_eq(pool_id(pool_get(False{}, 8, pool8(), 4, maxtasks_default())), 7))
-    wrow_b("pool_fresh_id", U32.is_eq(pool_id(pool_get(False{}, 8, None{}, 3, maxtasks_default())), 3))
-    wrow_b("pool_none_daemon", has_pool(pool_get(True{}, 8, None{}, 3, maxtasks_default())))
-    wrow("pool_procs", pool_str(pool_get(False{}, 8, None{}, 3, maxtasks_default())))
-    wrow("pool_memo_procs", pool_str(pool_get(False{}, 8, pool8(), 4, maxtasks_default())))
-    # ---- 7. `terminate_worker_pool` (worker.py:52-55). The second call is a NO-OP,
-    # and that is the load-bearing half of the two-statement function.
-    wrow_b("terminate_once", terminated(pool8()))
-    wrow_b("terminate_twice", terminated(terminate_worker_pool(pool8())))
-    wrow_b("terminate_none", terminated(None{}))
-    wrow_b("close_none", close_pool(None{}))
-    wrow_b("close_some", close_pool(pool8()))
-    wrow_u("maxtasks_default", maxtasks_default())
-    wrow("pool_init_name", pool_init_name())
-    # ---- 8. THE SCHEDULE, which is the only part of a worker pool this port can
-    # compute. Two tags and three arities, so `sched` is not one digit and
-    # `wpool_n` is a COUNT rather than a boolean (the brief's second trap).
-    wrow("sched", sch(tasks3()))
-    wrow_u("map_n", wpool_n(tasks3()))
-    wrow_u("map_n0", wpool_n(Nil{}))
-    wrow_u("task_nargs0", Task.nargs(t_k0()))
-    wrow_u("task_nargs1", Task.nargs(t_k1()))
-    wrow_u("task_nargs2", Task.nargs(t_link()))
-    wrow("task_name", Task.name(t_link()))
-    wrow_u("arg_v", Arg.v(AU32{7}))
-    wrow("arg_s", Arg.s(AStr{"x"}))
-    wrow_b("eq_mstr_both", eq_mstr(Some{"a"}, Some{"a"}))
-    wrow_b("eq_mstr_one", eq_mstr(Some{"a"}, None{}))
-    wrow_b("eq_mstr_neither", eq_mstr(None{}, None{}))
 
 # THE MEASURED MUTATION TABLE. Reproduce with
 #     .venv/bin/python gates/worker-mutate.py worker

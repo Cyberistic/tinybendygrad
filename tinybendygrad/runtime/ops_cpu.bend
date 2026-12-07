@@ -1002,6 +1002,3 @@ def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.s
 
 # THE TABLE IS IN `.agents/slop/tables/runtime-ops_cpu-1082.md` -- THE PORT's OWN ENTRY POINT, AND WHY IT IS HERE AND WHY IT DOES NOTHING.
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.pure(Unit, Unit{})

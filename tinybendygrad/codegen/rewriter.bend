@@ -265,10 +265,3 @@ def n_of(ts: List<&2, O.PMEntry>) -> U32:
 def Rew.src0(+x: Rew) -> U32:
   rw_src0(Rew.ar(x), Rew.at(x))
 
-def row(nm: String, v: U32) -> IO(Unit):
-  IO.print(String.concat([nm, "=", U32.show(v)]))
-
-# The same, for a row whose value is a STRING -- `ru_answer_rd1` is an OP NAME on
-# both sides so the two lanes and the oracle all print one line.
-def srow(nm: String, v: String) -> IO(Unit):
-  IO.print(String.concat([nm, "=", v]))

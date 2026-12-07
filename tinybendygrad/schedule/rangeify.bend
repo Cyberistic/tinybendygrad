@@ -2507,19 +2507,6 @@ def dg_entry(n: Nat) -> O.PMEntry:
 def ab_entry(n: Nat) -> O.PMEntry:
   Maybe.default(&2, O.PMEntry, List.get(&2, O.PMEntry, ab_table(), n), O.PMEntry{0, Nil{}, Nil{}})
 
-# THE ROOT OP OF AN ENTRY, AS ITS `Ops` NUMBER. The number is the declaration
-# order (ops.bend:371 symbol=Ops.value says so, and CPython agrees: INDEX 17, AFTER 13, END 55,
-# STAGE 64, CONST 58, RANGE 53), and it is the key `pdict` is built from, so a
-# row printing it is a claim about which op the ENGINE looks a node up under.
-# `t_root_op.go` returns `max U32` for an EMPTY set, which no real entry has.
-# `t_root_op.go` returns `max U32` for an EMPTY set, which no real entry has.
-def t_root_op.go(m: Maybe<&2, O.Op>) -> U32:
-  match m:
-    case Some{o}: O.Ops.value(o)
-    case None{}  : 4294967295
-
-def t_root_n(e: O.PMEntry) -> U32: t_root_op.go(List.get(&2, O.Op, O.PMEntry.ops(e), 0n))
-
 def ren_axis0.go(a: O.Arg) -> U32:
   match a:
     case O.ARange{ids, at}: Maybe.default(&2, U32, List.get(&2, U32, ids, 0n), 0)
@@ -2569,8 +2556,6 @@ def claim_full.go(rs: List<&2, O.PMEntry>, +fx: F.Folded, +ar: O.Arena, +self: U
 def claim_full(ts: List<&2, O.PMEntry>, fx: F.Folded, ar: O.Arena, self: U32) -> U32:
   claim_full.go(ts, fx, ar, self, 0)
 
-def t_bool(x: Bool) -> U32: b2u(x)
-
 # For a rewrite engine the identity
 # of an answer is the SEQUENCE of its srcs' ops, in order, plus its arg: swapping a
 # movement's two shape args leaves op, nsrc, the src sequence and the toposort ALL
@@ -2595,8 +2580,6 @@ def srcops_n(+ar: O.Arena, self: U32) -> String: srcops.go(ar, M.mp_srcs(ar, sel
 # `hop_srcops` is the same read on a RULE'S ANSWER, and it is the row form every
 # rewrite row below uses.
 def hop_srcops(+r: M.Hop) -> String: srcops_n(M.hop_ar(r), M.hop_ix(r))
-
-def t_srcops_eq(got: String, want: String) -> U32: b2u(String.eq(got, want))
 
 # `ar_of` is `g_ar(g())` under a short name: the `ct` rows below read the arena
 # three or four times each and the long form buried the claim in the noise.
@@ -2679,8 +2662,6 @@ def rf_stages() -> List<&2, U32>:
 def rf_debug_rangeify() -> Bool: False{}
 def rf_viz() -> Bool: False{}
 def rf_spec() -> Bool: False{}
-
-def t_ranges_miss() -> U32: b2u(rf_ranges_miss())
 
 # THE TABLE IS IN `.agents/slop/tables/schedule-rangeify-2383.md` -- the measured mutation table. forty-one textual edits, one at a time, by
 type Rep is Data:

@@ -308,8 +308,6 @@ def X86Compiler.bad_pos(+s: String) -> U32:
 def X86Compiler.hex_err(+s: String) -> String:
   String.concat(["ValueError: non-hexadecimal number found in fromhex() arg at position ", U32.show(X86Compiler.bad_pos(s))])
 
-def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
-
 # `bytes.fromhex(s).hex()` is `s` lowercased with the spaces removed, and the
 # ValueError names the position -- so `HEX_OF` is the two together and each
 # fixture picks one arm. This is the WHOLE of `X86Compiler.compile`.
@@ -364,96 +362,4 @@ def H8() -> String: "7f.45"
 # THE GATE. Every `cpu_` row is a row of `.agents/slop/ext_oracle.py` section
 # `cpu`, which calls the real `ClangCompiler.__init__`, the real `compile` with
 # `subprocess.check_output` recorded, and the real `X86Compiler.compile`.
-
-def t_arch() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cpu.x86_64.n", U32.show(ClangCompiler.n(A1)))
-    b : Unit <- srow("cpu.x86_64f.n", U32.show(ClangCompiler.n(A2)))
-    c : Unit <- srow("cpu.x86empty.n", U32.show(ClangCompiler.n(A3)))
-    d : Unit <- srow("cpu.x86empty2.n", U32.show(ClangCompiler.n(A4)))
-    e : Unit <- srow("cpu.arm64.n", U32.show(ClangCompiler.n(A5)))
-    f : Unit <- srow("cpu.arm64f.n", U32.show(ClangCompiler.n(A6)))
-    g : Unit <- srow("cpu.arm64dash.n", U32.show(ClangCompiler.n(A7)))
-    h : Unit <- srow("cpu.riscv64n.n", U32.show(ClangCompiler.n(A8)))
-    i : Unit <- srow("cpu.riscv64nf.n", U32.show(ClangCompiler.n(A9)))
-    j : Unit <- srow("cpu.riscv64.n", U32.show(ClangCompiler.n(A10)))
-    k : Unit <- srow("cpu.sparc.n", U32.show(ClangCompiler.n(A11)))
-    l : Unit <- srow("cpu.X86.n", U32.show(ClangCompiler.n(A12)))
-    m : Unit <- srow("cpu.x86blank.n", U32.show(ClangCompiler.n(A13)))
-    IO.print("cpu_arch_done=1")
-
-def t_split() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cpu.x86_64.arch", ClangCompiler.arch_of(A1))
-    b : Unit <- srow("cpu.x86_64.cpu", ClangCompiler.cpu_of(A1))
-    c : Unit <- srow("cpu.x86_64.feats", ClangCompiler.feats(A1))
-    d : Unit <- srow("cpu.x86_64f.feats", ClangCompiler.feats(A2))
-    e : Unit <- srow("cpu.arm64f.feats", ClangCompiler.feats(A6))
-    f : Unit <- srow("cpu.riscv64nf.feats", ClangCompiler.feats(A9))
-    g : Unit <- srow("cpu.x86empty.arch", ClangCompiler.arch_of(A3))
-    h : Unit <- srow("cpu.x86empty.cpu", ClangCompiler.cpu_of(A3))
-    i : Unit <- srow("cpu.x86blank.feats", ClangCompiler.feats(A13))
-    IO.print("cpu_split_done=1")
-
-def t_args() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cpu.x86_64.args", String.join(ClangCompiler.args(A1), " "))
-    b : Unit <- srow("cpu.x86_64.args_n", U32.show(ClangCompiler.args_n(A1)))
-    c : Unit <- srow("cpu.x86_64f.args", String.join(ClangCompiler.args(A2), " "))
-    d : Unit <- srow("cpu.x86_64f.args_n", U32.show(ClangCompiler.args_n(A2)))
-    e : Unit <- srow("cpu.x86blank.args", String.join(ClangCompiler.args(A13), " "))
-    f : Unit <- srow("cpu.x86blank.args_n", U32.show(ClangCompiler.args_n(A13)))
-    g : Unit <- srow("cpu.arm64.args", String.join(ClangCompiler.args(A5), " "))
-    h : Unit <- srow("cpu.arm64.args_n", U32.show(ClangCompiler.args_n(A5)))
-    i : Unit <- srow("cpu.arm64f.args", String.join(ClangCompiler.args(A6), " "))
-    j : Unit <- srow("cpu.arm64f.args_n", U32.show(ClangCompiler.args_n(A6)))
-    k : Unit <- srow("cpu.arm64dash.args", String.join(ClangCompiler.args(A7), " "))
-    l : Unit <- srow("cpu.riscv64n.args", String.join(ClangCompiler.args(A8), " "))
-    m : Unit <- srow("cpu.riscv64nf.args", String.join(ClangCompiler.args(A9), " "))
-    n : Unit <- srow("cpu.riscv64.args", String.join(ClangCompiler.args(A10), " "))
-    o : Unit <- srow("cpu.riscv64.args_n", U32.show(ClangCompiler.args_n(A10)))
-    p : Unit <- srow("cpu.sparc.args", String.join(ClangCompiler.args(A11), " "))
-    q : Unit <- srow("cpu.sparc.args_n", U32.show(ClangCompiler.args_n(A11)))
-    r : Unit <- srow("cpu.X86.args_n", U32.show(ClangCompiler.args_n(A12)))
-    t : Unit <- srow("cpu.arm64dash.args_n", U32.show(ClangCompiler.args_n(A7)))
-    u : Unit <- srow("cpu.riscv64n.args_n", U32.show(ClangCompiler.args_n(A8)))
-    IO.print("cpu_args_done=1")
-
-def t_refuse() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cpu.x86_64.kind", R.kind(ClangCompiler.ge2(ClangCompiler.n(A1)), ClangCompiler.supported(A1), ClangCompiler.msg(A1), ClangCompiler.unsupported(A1)))
-    a2 : Unit <- srow("cpu.x86_64.err", ClangCompiler.msg(A1))
-    b : Unit <- srow("cpu.x86empty.kind", R.kind(ClangCompiler.ge2(ClangCompiler.n(A3)), ClangCompiler.supported(A3), ClangCompiler.msg(A3), ClangCompiler.unsupported(A3)))
-    c : Unit <- srow("cpu.x86empty2.kind", R.kind(ClangCompiler.ge2(ClangCompiler.n(A4)), ClangCompiler.supported(A4), ClangCompiler.msg(A4), ClangCompiler.unsupported(A4)))
-    d : Unit <- srow("cpu.sparc.kind", R.kind(ClangCompiler.ge2(ClangCompiler.n(A11)), ClangCompiler.supported(A11), ClangCompiler.msg(A11), ClangCompiler.unsupported(A11)))
-    e : Unit <- srow("cpu.X86.kind", R.kind(ClangCompiler.ge2(ClangCompiler.n(A12)), ClangCompiler.supported(A12), ClangCompiler.msg(A12), ClangCompiler.unsupported(A12)))
-    h : Unit <- srow("cpu.sparc.err", ClangCompiler.unsupported(A11))
-    i : Unit <- srow("cpu.X86.err", ClangCompiler.unsupported(A12))
-    j : Unit <- srow("cpu.ge2_one", U32.show(Bool.to_u32(ClangCompiler.ge2(ClangCompiler.n(A3)))))
-    k : Unit <- srow("cpu.ge2_zero", U32.show(Bool.to_u32(ClangCompiler.ge2(ClangCompiler.n(A4)))))
-    l : Unit <- srow("cpu.ge2_two", U32.show(Bool.to_u32(ClangCompiler.ge2(ClangCompiler.n(A1)))))
-    IO.print("cpu_refuse_done=1")
-
-def t_key() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cpu.x86_64.key", ClangCompiler.key(ClangCompiler.cachekey_default(), A1))
-    b : Unit <- srow("cpu.x86_64f.key", ClangCompiler.key(ClangCompiler.cachekey_default(), A2))
-    c : Unit <- srow("cpu.arm64.key", ClangCompiler.key(ClangCompiler.cachekey_default(), A5))
-    d : Unit <- srow("cpu.arm64f.key", ClangCompiler.key(ClangCompiler.cachekey_default(), A6))
-    e : Unit <- srow("cpu.riscv64n.key", ClangCompiler.key(ClangCompiler.cachekey_default(), A8))
-    f : Unit <- srow("cpu.riscv64nf.key", ClangCompiler.key(ClangCompiler.cachekey_default(), A9))
-    g : Unit <- srow("cpu.riscv64.key", ClangCompiler.key(ClangCompiler.cachekey_default(), A10))
-    h : Unit <- srow("cpu.x86key", X86Compiler.key())
-    i : Unit <- srow("cpu.x86_64.dis_n", U32.show(Bool.to_u32(Bool.not(String.is_empty(ClangCompiler.dis_row(A1))))))
-    j : Unit <- srow("cpu.x86_64.dis", ClangCompiler.dis_row(A1))
-    IO.print("cpu_key_done=1")
-
-# the fresh-process rows. `getenv("CC", "clang")` is a process-boot constant, so
-def t_env() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cpu.cc_prog_default", ClangCompiler.prog_default())
-    b : Unit <- srow("cpu.cc_prog_set", PROG_SET())
-    c : Unit <- srow("cpu.cc_taken_default", String.join(ClangCompiler.compile_argv(ClangCompiler.prog_default(), A1), " "))
-    d : Unit <- srow("cpu.cc_taken_set", String.join(ClangCompiler.compile_argv(PROG_SET, A1), " "))
-    IO.print("cpu_env_done=1")
 

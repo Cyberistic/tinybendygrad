@@ -272,9 +272,6 @@ def NORESIZE_A() -> U32: 124
 def NORESIZE_B() -> U32: 125
 def NORESIZE_C() -> U32: 240
 def NORESIZE_D() -> U32: 256
-def t_stub() -> IO(Unit):
-  do IO<Unit>:
-    IO.print("stub")
 
 # THE TABLES. Four of them, each ported in BOTH directions.
 #

@@ -2931,5 +2931,3 @@ def f2f.rows(n: Nat, +i: U32, +ga: Ga) -> Ga:
 def gate() -> IO(Unit):
   IO.print(Ga.s(f2f.rows(7n, 0, dd_cmx.rows(8n, 0, l2i.hi42("hi42", unpack.one("up", l2i.rows(33n, 0, fixtures())))))))
 
-def main() -> IO(Unit):
-  gate()

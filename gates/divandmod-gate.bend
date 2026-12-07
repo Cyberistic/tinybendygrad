@@ -8,6 +8,7 @@
 
 import Base
 import ./../tinybendygrad/uop/divandmod.bend as P
+import ./fixtures/divandmod.bend as T
 
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
@@ -21,64 +22,64 @@ def rows(nm: String, v: String) -> IO(Unit):
 
 def gate() -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- row("nrules", P.t_nrules())
+    a : Unit <- row("nrules", T.t_nrules())
     b : Unit <- row("rej0", P.dm_rejlen(0))
     c : Unit <- row("rej1", P.dm_rejlen(1))
     d : Unit <- row("rej2", P.dm_rejlen(2))
-    e : Unit <- row("nroots", P.t_nroots())
+    e : Unit <- row("nroots", T.t_nroots())
     # the ZERO DIVISOR, which Python raises on
-    f : Unit <- row("zero_r04", P.t_zero(4))
-    g0 : Unit <- row("zero_r11", P.t_zero(11))
-    h : Unit <- row("zero_r23", P.t_zero(23))
-    i : Unit <- row("zero_r05", P.t_zero(5))
-    j : Unit <- row("zero_r15", P.t_zero(15))
+    f : Unit <- row("zero_r04", T.t_zero(4))
+    g0 : Unit <- row("zero_r11", T.t_zero(11))
+    h : Unit <- row("zero_r23", T.t_zero(23))
+    i : Unit <- row("zero_r05", T.t_zero(5))
+    j : Unit <- row("zero_r15", T.t_zero(15))
     # the twenty-five roots: did a rule fire, and to what
-    k : Unit <- row("on_r00", P.t_on(P.trees(), 0))
-    l : Unit <- rows("out_r00", P.t_out(P.trees(), 0))
-    m : Unit <- row("on_r01", P.t_on(P.trees(), 1))
-    n : Unit <- rows("out_r01", P.t_out(P.trees(), 1))
-    o : Unit <- row("on_r02", P.t_on(P.trees(), 2))
-    p : Unit <- rows("out_r02", P.t_out(P.trees(), 2))
-    q : Unit <- row("grown_r02", P.t_grown(P.trees(), 2))
-    r : Unit <- row("on_r03", P.t_on(P.trees(), 3))
-    s : Unit <- rows("out_r03", P.t_out(P.trees(), 3))
-    t : Unit <- row("on_r04", P.t_on(P.trees(), 4))
-    u : Unit <- row("on_r05", P.t_on(P.trees(), 5))
-    v : Unit <- rows("out_r05", P.t_out(P.trees(), 5))
-    w : Unit <- row("on_r06", P.t_on(P.trees(), 6))
-    x : Unit <- rows("out_r06", P.t_out(P.trees(), 6))
-    y : Unit <- row("on_r07", P.t_on(P.trees(), 7))
-    z : Unit <- rows("out_r07", P.t_out(P.trees(), 7))
-    a1 : Unit <- row("on_r08", P.t_on(P.trees(), 8))
-    b1 : Unit <- rows("out_r08", P.t_out(P.trees(), 8))
-    c1 : Unit <- row("on_r09", P.t_on(P.trees(), 9))
-    d1 : Unit <- rows("out_r09", P.t_out(P.trees(), 9))
-    e1 : Unit <- row("on_r10", P.t_on(P.trees(), 10))
-    f1 : Unit <- rows("out_r10", P.t_out(P.trees(), 10))
-    g1 : Unit <- row("on_r11", P.t_on(P.trees(), 11))
-    h1 : Unit <- row("on_r12", P.t_on(P.trees(), 12))
-    i1 : Unit <- rows("out_r12", P.t_out(P.trees(), 12))
-    j1 : Unit <- row("on_r13", P.t_on(P.trees(), 13))
-    k1 : Unit <- rows("out_r13", P.t_out(P.trees(), 13))
-    l1 : Unit <- rows("out_r14", P.t_out(P.trees(), 14))
-    m1 : Unit <- rows("out_r15", P.t_out(P.trees(), 15))
-    n1 : Unit <- rows("out_r16", P.t_out(P.trees(), 16))
-    o1 : Unit <- rows("out_r17", P.t_out(P.trees(), 17))
-    p1 : Unit <- rows("out_r18", P.t_out(P.trees(), 18))
-    q1 : Unit <- rows("out_r19", P.t_out(P.trees(), 19))
-    r1 : Unit <- rows("out_r20", P.t_out(P.trees(), 20))
-    s1 : Unit <- rows("out_r21", P.t_out(P.trees(), 21))
-    t1 : Unit <- row("on_r22", P.t_on(P.trees(), 22))
-    u1 : Unit <- row("on_r23", P.t_on(P.trees(), 23))
-    v1 : Unit <- row("on_r24", P.t_on(P.trees(), 24))
+    k : Unit <- row("on_r00", T.t_on(T.trees(), 0))
+    l : Unit <- rows("out_r00", T.t_out(T.trees(), 0))
+    m : Unit <- row("on_r01", T.t_on(T.trees(), 1))
+    n : Unit <- rows("out_r01", T.t_out(T.trees(), 1))
+    o : Unit <- row("on_r02", T.t_on(T.trees(), 2))
+    p : Unit <- rows("out_r02", T.t_out(T.trees(), 2))
+    q : Unit <- row("grown_r02", T.t_grown(T.trees(), 2))
+    r : Unit <- row("on_r03", T.t_on(T.trees(), 3))
+    s : Unit <- rows("out_r03", T.t_out(T.trees(), 3))
+    t : Unit <- row("on_r04", T.t_on(T.trees(), 4))
+    u : Unit <- row("on_r05", T.t_on(T.trees(), 5))
+    v : Unit <- rows("out_r05", T.t_out(T.trees(), 5))
+    w : Unit <- row("on_r06", T.t_on(T.trees(), 6))
+    x : Unit <- rows("out_r06", T.t_out(T.trees(), 6))
+    y : Unit <- row("on_r07", T.t_on(T.trees(), 7))
+    z : Unit <- rows("out_r07", T.t_out(T.trees(), 7))
+    a1 : Unit <- row("on_r08", T.t_on(T.trees(), 8))
+    b1 : Unit <- rows("out_r08", T.t_out(T.trees(), 8))
+    c1 : Unit <- row("on_r09", T.t_on(T.trees(), 9))
+    d1 : Unit <- rows("out_r09", T.t_out(T.trees(), 9))
+    e1 : Unit <- row("on_r10", T.t_on(T.trees(), 10))
+    f1 : Unit <- rows("out_r10", T.t_out(T.trees(), 10))
+    g1 : Unit <- row("on_r11", T.t_on(T.trees(), 11))
+    h1 : Unit <- row("on_r12", T.t_on(T.trees(), 12))
+    i1 : Unit <- rows("out_r12", T.t_out(T.trees(), 12))
+    j1 : Unit <- row("on_r13", T.t_on(T.trees(), 13))
+    k1 : Unit <- rows("out_r13", T.t_out(T.trees(), 13))
+    l1 : Unit <- rows("out_r14", T.t_out(T.trees(), 14))
+    m1 : Unit <- rows("out_r15", T.t_out(T.trees(), 15))
+    n1 : Unit <- rows("out_r16", T.t_out(T.trees(), 16))
+    o1 : Unit <- rows("out_r17", T.t_out(T.trees(), 17))
+    p1 : Unit <- rows("out_r18", T.t_out(T.trees(), 18))
+    q1 : Unit <- rows("out_r19", T.t_out(T.trees(), 19))
+    r1 : Unit <- rows("out_r20", T.t_out(T.trees(), 20))
+    s1 : Unit <- rows("out_r21", T.t_out(T.trees(), 21))
+    t1 : Unit <- row("on_r22", T.t_on(T.trees(), 22))
+    u1 : Unit <- row("on_r23", T.t_on(T.trees(), 23))
+    v1 : Unit <- row("on_r24", T.t_on(T.trees(), 24))
     # the growth counts that pin each rule's SHAPE as well as its answer
-    w1 : Unit <- row("grown_r00", P.t_grown(P.trees(), 0))
-    x1 : Unit <- row("grown_r05", P.t_grown(P.trees(), 5))
-    y1 : Unit <- row("grown_r06", P.t_grown(P.trees(), 6))
-    row("grown_r01", P.t_grown(P.trees(), 1))
-    row("zero_r25", P.t_zero(25))
-    row("on_r25", P.t_on(P.trees(), 25))
-    rows("out_r25", P.t_out(P.trees(), 25))
+    w1 : Unit <- row("grown_r00", T.t_grown(T.trees(), 0))
+    x1 : Unit <- row("grown_r05", T.t_grown(T.trees(), 5))
+    y1 : Unit <- row("grown_r06", T.t_grown(T.trees(), 6))
+    row("grown_r01", T.t_grown(T.trees(), 1))
+    row("zero_r25", T.t_zero(25))
+    row("on_r25", T.t_on(T.trees(), 25))
+    rows("out_r25", T.t_out(T.trees(), 25))
 
 # the fuzz driver. no argument is the gate above, unchanged; one argument is a case
 # FILE, and the case is ONE LINE `op|a|b` -- a CONST/CONST tree built the same way
@@ -140,7 +141,7 @@ def dmc.field(fs: List<&2, String>, k: U32) -> String:
   dmc.nth(List.get(&2, String, fs, U32.to_nat(k)))
 
 # THE ARENA: two CONSTs and the op node, in binding order, exactly the shape
-# `P.trees()` builds for `r13`..`r16`.
+# `T.trees()` builds for `r13`..`r16`.
 def dmc.arena(op: O.Op, a: U32, b: U32) -> O.Found:
   +ar = O.Arena.empty()
   +ca = O.UOp.const(ar, O.CInt{H.i64_of_i32(a)})
@@ -153,7 +154,7 @@ def dmc.arena(op: O.Op, a: U32, b: U32) -> O.Found:
 #
 # the arithmetic is 32-bit and python's is not, and that is the point: tinygrad
 # CONSTs are mathematical Python ints, so `1 % -2147483648` is 1 while this
-# file's `MUL(-1, INT_MIN)` is already 2^31 before the SUB. Both P.trees denote the
+# file's `MUL(-1, INT_MIN)` is already 2^31 before the SUB. Both T.trees denote the
 # same integer, and the oracle evaluates the tree in Python's unbounded ints so
 # this line compares denotations and not arithmetic widths.
 def dmc.den.const(ar: O.Arena, i: U32) -> U32:

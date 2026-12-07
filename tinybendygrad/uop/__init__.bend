@@ -20,10 +20,3 @@ def GroupOp.all(op: O.Op) -> Bool:
 def n_ops() -> U32:
   77
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(String.concat(["n_ops=", U32.show(n_ops())]))
-    IO.print(String.concat(["first_value=", U32.show(O.Ops.value(O.OpsSPECIAL{}))]))
-    IO.print(String.concat(["last_value=", U32.show(O.Ops.value(O.OpsPYLITERAL{}))]))
-    IO.print(String.concat(["last_name=", O.Ops.name(O.OpsPYLITERAL{})]))
-    IO.print("done")

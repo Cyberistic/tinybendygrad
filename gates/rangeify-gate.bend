@@ -10,6 +10,7 @@
 
 import Base
 import ./../tinybendygrad/schedule/rangeify.bend as P
+import ./fixtures/rangeify.bend as T
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O
@@ -66,7 +67,7 @@ def t_ab7_clik0_arg() -> U32:
 # exactly one pattern claims it, so this is not another rule's answer).
 def t_aprt_pgloT_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_pgt(P.g())))))
 def t_nic_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.nic_table()))
-def t_mops_root2() -> U32: P.t_root_n(P.ct_entry(2n))
+def t_mops_root2() -> U32: T.t_root_n(P.ct_entry(2n))
 def t_rb_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.rb_table()))
 def t_aprt_r0t_none() -> U32: P.b2u(Bool.not(O.UOp.is_none(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_r0t(P.g()))))))
 def t_ab4_stg3() -> U32: P.b2u(P.ab_4_claim(P.g_ar(P.g()), P.g_st3(P.g())))
@@ -150,7 +151,7 @@ def t_rej_ab8() -> U32: U32.from_nat(List.length(&2, O.Op, O.PMEntry.rej(P.ab_en
 #   ren_axis_out -- the AxisType of the REWRITTEN node, not of the input. Reading
 #       the input (which is what this file did first) cannot see a rule that
 #       rebuilt the arg from scratch.
-def t_mops_root1() -> U32: P.t_root_n(P.ct_entry(1n))
+def t_mops_root1() -> U32: T.t_root_n(P.ct_entry(1n))
 def t_eng_stages() -> U32: P.eng_stage_n()
 # THE REFUSAL, which is the `!=` on the two tails: CT4D's STAGE tail is R1 and its
 # INDEX's is R0. Two rows, the comparison itself and the absent answer, so a rule
@@ -295,7 +296,7 @@ def t_mstc_claim() -> U32: P.ct_claim_n(P.ct_table(), P.ar_of(P.g_mstc(P.g())), 
 # refusal pair: CT8D's `s` is a CONST and CT8B's is a device-carrying BUFFER.
 # py: `ct8_devless_s device_is_none=1`, `ct8_dev_s device_is_none=0`.
 def t_ct8r_srcops() -> U32:
-  P.t_srcops_eq(P.hop_srcops(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8r(P.g()))), ".58.53")
+  T.t_srcops_eq(P.hop_srcops(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8r(P.g()))), ".58.53")
 # and the answer is a NEW node rather than the input: py `ct8_ix_ms_devless
 # is_self=0`. A rule that rebuilt nothing would answer `self` and this would be 0.
 def t_ct4d_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct4d(P.g())))))
@@ -313,7 +314,7 @@ def t_nic_clik_nsrc() -> U32:
 def t_ren_next() -> U32: P.rf_renumber_next(0)
 def t_szs_sh1_is_src0() -> U32:
   P.b2u(U32.is_eq(M.hop_ix(P.strip_zero_offset_shrink(P.g_ar(P.g()), P.g_sh1(P.g()))), P.g_b4(P.g())))
-def t_mops_root0() -> U32: P.t_root_n(P.ct_entry(0n))
+def t_mops_root0() -> U32: T.t_root_n(P.ct_entry(0n))
 def t_ab8_stc0_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_stc0(P.g())))))
 def t_ren_untagged_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.rf_renumber(P.g_ar(P.g()), P.g_r0(P.g()), 0))))
 # the two reject sets, spelled: `ct_4` is `{INDEX}` and `dg_3` is `{PARAM}`, and a
@@ -359,7 +360,7 @@ def t_claim_ab_stg3() -> U32: P.claim_full(P.ab_table(), P.G.fx(P.g()), P.g_ar(P
 # The two rows are ".58" and ".58.53", and the difference IS the `src[1:]` half,
 # which a count could not see.
 def t_ct8d_srcops() -> U32:
-  P.t_srcops_eq(P.hop_srcops(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8d(P.g()))), ".58")
+  T.t_srcops_eq(P.hop_srcops(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8d(P.g()))), ".58")
 # the MSTACK arm: the CALL's src0 is a MSTACK whose srcs were both stripped, and
 # `strip(SH1) = SH1` while `strip(SH0) = B4`, so the arity is still 2.
 def t_nic_callm_src0_nsrc() -> U32:
@@ -571,7 +572,7 @@ def main() -> IO(Unit):
     n8 : Unit <- row("ct_root7", t_ct_root(P.ct_entry(7n)))
     n9 : Unit <- row("ct_root8", t_ct_root(P.ct_entry(8n)))
     o : Unit <- row("stages", t_stages())
-    p : Unit <- row("ranges_miss", P.t_ranges_miss())
+    p : Unit <- row("ranges_miss", T.t_ranges_miss())
     q : Unit <- row("noopf_n0", t_noopf_n0())
     r : Unit <- row("noopf_nx", t_noopf_nx())
     s : Unit <- row("noopf_e_n0", t_noopf_e_n0())

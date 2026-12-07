@@ -2253,6 +2253,3 @@ def Gate.rows9() -> List<&2, String>: [
 def Gate.rows() -> List<&2, String>:
   List.concat(&2, String, [Gate.rows0(), Gate.rows1(), Gate.rows2(), Gate.rows3(), Gate.rows4(), Gate.rows5(), Gate.rows6(), Gate.rows7(), Gate.rows8(), Gate.rows9()])
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(String.concat(Gate.rows()))

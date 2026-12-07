@@ -1926,10 +1926,6 @@ def g_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
 def g_buf(+ar: O.Arena, slot: U32, size: U32, dt: S.Dt) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{g_buf.arg(slot, dt)}, O.TNone{})
 
-# a `Tensor([1, 2, 3, 4], device='PYTHON')`: one BUFFER, int32, size 4.
-def g_t4() -> O.Found:
-  g_buf(O.Arena.empty(), 0, 4, S.int32())
-
 def g_t4a(+ar: O.Found) -> O.Found:
   g_buf(O.Found.ar(ar), 0, 4, S.int32())
 
@@ -1947,30 +1943,10 @@ def g_sbuf(+ar: O.Arena, slot: U32) -> O.Found:
     O.AParam{O.ParamArg{slot, S.single(), None{}, None{}, S.AGlobal{},
       Some{S.D1{0}}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
-# every fixture takes the incoming arena. Two `Found`s from two `Arena.empty()`s are two
-# arenas, and an index means nothing outside its own, so a fixture that built its lhs and
-# rhs from separate empties would silently intern the ADD over the SAME index twice. It
-# typechecks, and it prints `CONST/0 ADD/2` where Python prints two CONSTs -- so the `n=`
-# in the signature is what caught it, and that is the argument for a COUNT in every row.
-def g_c5(ar: O.Arena) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(5)})
-
-def g_c2a() -> O.Found:
-  O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(2)})
-
-def g_c3(+f: O.Found) -> O.Found:
-  O.UOp.const(O.Found.ar(f), O.CInt{H.i64_of_i32(3)})
-
-def g_c2(+f: O.Found) -> O.Found:
-  O.UOp.const(O.Found.ar(f), O.CInt{H.i64_of_i32(2)})
-
 def g_c1(+f: O.Found) -> O.Found:
   O.UOp.const(O.Found.ar(f), O.CInt{H.i64_of_i32(1)})
 
 # --- the printers, and they are ABOVE every row that uses them (see the header) ---
-
-def t_row(nm: String, b: Bool) -> IO(Unit):
-  IO.print(String.concat([nm, "=", Bool.show(b)]))
 
 # `t_row` is a BOOL row and `tn_sig` prints a name and a signature together, so a row that
 # prints a STRING needs the third spelling. `gates/gr_graph_census.bend` calls it `srow`.
@@ -1987,41 +1963,10 @@ def tn_none_t(m: Maybe<&2, Tensor>) -> Bool:
     case Some{x}: False{}
     case _: True{}
 
-def tn_sig.go(xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
-  match xs:
-    case Nil{}: acc
-    case +u <> t: tn_sig.go(t, ar,
-      String.concat([acc, O.Ops.name.of(O.Arena.op(ar, u)), "/", U32.show(O.Arena.nsrc(ar, u)), " "]))
-
-def tn_sig.print(nm: String, +xs: List<&2, U32>, +ar: O.Arena) -> IO(Unit):
-  IO.print(String.concat([nm, "=", tn_sig.go(xs, ar,
-    String.concat([U32.show(U32.from_nat(List.length(&2, U32, xs))), " "]))]))
-
-def tn_sig(nm: String, +ar: O.Arena, i: U32) -> IO(Unit):
-  tn_sig.print(nm, O.UOp.toposort(O.Arena.budget(ar), ar, i), ar)
-
 # --- 1-5: the const and alu rows -------------------------------------------------
-
-# `Tensor(5).alu(Ops.ADD, Tensor(3))`.
-# THE SRC-ORDER ROW, and it exists because `tn_alu2` CANNOT see the order: its two srcs
-# are both `CONST`, so `src=(self, other)` and `src=(other, self)` print the SAME
-# signature and a `tn_alu` that put `self` LAST passed every other alu row. M15 measured
-# that. This row's srcs are a `BUFFER` and a `CONST`, so the two orders print differently
-# and `tn_alu` has to be right about `UOp.alu`'s `(self, *src)` (ops.py:630).
-# THREE srcs. `tn_alu2` would pass against a `tn_alu` that dropped the third, and the
-# COUNT in the signature is what sees it.
-def t_alu3() -> IO(Unit):
-  +a = g_c5(O.Arena.empty())
-  +b = g_c3(a)
-  +c = g_c2(b)
-  +t = tn_alu(tn_new(O.Found.ar(c), O.Found.i(a)), O.OpsMUL{}, [O.Found.i(b), O.Found.i(c)])
-  tn_sig("tn_alu3", Tensor.ar(t), Tensor.u(t))
 
 # a ONE-src alu, which is `alu(Ops.DETACH)` and is the only unary in this file.
 # --- 6-12: the movement dispatch, six `arg`s and the two early NOOPs --------------
-
-def tn_mop.k(n: U32) -> O.Const:
-  O.CInt{H.i64_of_i32(n)}
 
 # `len(arg) == 0` on an EXPAND: `return self`, and the row is the ONE that can see an
 # and would not move.
@@ -2068,48 +2013,7 @@ def tn_rop_arg.go(arg: O.Arg) -> IO(Unit):
 def tn_rop_arg.of(ar: O.Arena, i: U32) -> IO(Unit):
   tn_rop_arg.go(O.Arena.arg(ar, i))
 
-# THE `.simplify()` WALL, as two rows. `UOp.sink(x).simplify().src == (x,)` and
-# `UOp.sink(x, y).simplify().src == (x, y)` in CPython, MEASURED, and these two rows are
-# what a rewrite that reached a shape arg would move.
-def t_sink1() -> IO(Unit):
-  +a = g_c2a()
-  +sk = O.UOp.sink(O.Found.ar(a), [O.Found.i(a)])
-  tn_sig("tn_sink1", O.Found.ar(sk), O.Found.i(sk))
-
-# THE `_rop` GAP, and it PRINTS FALSE. `tn_rop` over a RESHAPE cannot read the shape,
-# because fold.bend does not answer a movement op's shape, so the `reduce_axis` filter
-# cannot run. Python reduces it; this port returns `self`. That is the honest state of
-# WALL 5 and the row exists so it cannot be forgotten.
-# the row is "DID THE PORT REDUCE", and Python's answer over a RESHAPE source is
-# REDUCE, so False here IS the gap. It is a row that must print False: a `tn_rop` that
-# somehow learned to fold a RESHAPE's shape would make it True, and that would be a
-# change to fold.bend, not to this file.
-def tn_rop_gap.of(got: U32, self: U32) -> Bool:
-  Bool.not(U32.is_eq(got, self))
-
-def t_rop_gap() -> IO(Unit):
-  +b = g_t4()
-  +m = tn_mop(O.Found.ar(b), O.Found.i(b), O.OpsRESHAPE{}, ADims{[tn_mop.k(2), tn_mop.k(2)]})
-  +f = tn_rop(O.Found.ar(m), O.Found.i(m), O.OpsADD{}, [0])
-  t_row("tn_rop_gap", tn_rop_gap.of(O.Found.i(f), O.Found.i(m)))
-
 # --- 18: the assign spine -------------------------------------------------------
-
-# --- 19-28: the Tensor-level rows, which are not graph shapes --------------------
-# `repr(Tensor(5))` and `repr(Tensor(True))`, EXACTLY, including the device column and
-# the grad column. Python's strings are the oracle.
-# `len(Tensor(5))` is a TypeError and `len(Tensor([1,2,3]))` is 3, so the two rows are
-# the two sides and a `__len__` that never raised would fail the first.
-# THE IMMUTABILITY DIVERGENCE. Python's `is_param_` mutates in place; this returns a new
-# record. The row pins BOTH halves -- the new one flipped and the old one still True --
-# because a `tn_is_param_` that mutated through a shared arena would pass the first half
-# and fail this one.
-def tn_param.of(+t: Tensor) -> Bool:
-  Bool.and(Bool.not(Tensor.flag(tn_is_param_(t, False{}))), Tensor.flag(t))
-
-def t_param() -> IO(Unit):
-  +f = tn_const(O.Arena.empty(), O.CInt{H.i64_of_i32(5)})
-  t_row("tn_param", tn_param.of(f))
 
 # `__hash__` is the uop, so two Tensors over one uop agree and one over another does not.
 # The test is two-sided on purpose: a `__hash__` that returned the arena size would pass a
@@ -2159,19 +2063,6 @@ def tn_asparam_sig.ne(m: Maybe<&2, Tensor>, src: U32) -> String:
       Bool.show(Bool.not(U32.is_eq(tn_param_slot.of(O.Arena.arg(Tensor.ar(t), Tensor.u(t))), src)))])
     case None{}: "tn_asparam_ne=declined"
 
-def tn_asparam_sig.sig(+ar: O.Arena, i: U32) -> String:
-  +xs = O.UOp.toposort(O.Arena.budget(ar), ar, i)
-  tn_sig.go(xs, ar, String.concat([U32.show(U32.from_nat(List.length(&2, U32, xs))), " "]))
-
-def tn_asparam_sig.of(m: Maybe<&2, Tensor>) -> String:
-  match m:
-    case Some{+t}: String.concat(["tn_asparam=", tn_asparam_sig.sig(Tensor.ar(t), Tensor.u(t))])
-    case None{}: "tn_asparam=declined"
-
-def tn_asparam_pair(+m: Maybe<&2, Tensor>, src: U32) -> String:
-  String.concat([tn_asparam_sig.of(m), " ", tn_asparam_sig.slot(m), " ",
-    tn_asparam_sig.ne(m, src)])
-
 # `backward`'s scope filter, as a COUNT. `Tensor([1.0, 2.0])` is float32, so it is in
 # scope of `x.sum()` and `t.uop in all_uops` is True for it; the scope also holds a
 # CONST, which is `weakint` and so `is_floating_point` is False. The row is the count,
@@ -2182,32 +2073,6 @@ def tn_need_grad.n.of(xs: List<&2, U32>) -> IO(Unit):
 def tn_need_grad.n(ar: O.Arena, self: U32, scope: Tensors) -> IO(Unit):
   tn_need_grad.n.of(tn_need_grad(ar, self, scope))
 
-# The scope holds a `float32` BUFFER and a `weakint` CONST, and BOTH ARE IN THE
-# TOPOSORT -- the CONST is the REDUCE's operand, so the two `and` terms are separable
-# for the first time. A first cut of this fixture put the CONST OUTSIDE the graph, and
-# `t.uop in all_uops` was then False for it, so the `is_floating_point` term was
-# UNFALSIFIABLE and mutation M12 moved nothing. A scope filter needs a member that fails
-# the SECOND term, not one that fails the first; that is the fixture rule this row exists
-# to record.
-def tn_bwd_slot_sig(zero: Bool, +ar: O.Arena, g: U32) -> String:
-  match zero:
-    case True{}: "ZERO "
-    case _: tn_sig.go(O.UOp.toposort(O.Arena.budget(ar), ar, g), ar, "")
-
-def tn_bwd_sig.go(gs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
-  match gs:
-    case Nil{}: acc
-    case +g <> t: tn_bwd_sig.go(t, ar, String.concat([acc, tn_bwd_slot_sig(U32.is_zero(g), ar, g)]))
-
-# `tn_sig.go` is NOT reusable for a slot: it prints a COUNT and takes a toposort, and a slot
-# is ONE node. `ZERO` is the substitute, and WHICH slots are substitutes is CPython's own
-# `in grads` decision (mixin/op.py:471's else arm) -- the CPython lane prints `ZERO` for the
-# same reason, so the token is not a port invention.
-def tn_bwd_row.of(b: Bwd) -> String:
-  match b:
-    case Bwd{ar, gs, ts}: String.concat([tn_bwd_sig.go(gs, ar, ""),
-      "| writes=", U32.show(U32.from_nat(List.length(&2, Tensor, ts)))])
-
 # `Tensor.grad_set` READ BACK OUT OF THE TENSOR. `tn_bwd_row`'s `writes` says the writer was
 # CALLED; this says WHAT IT WROTE, and it is the only row in this file that can see a
 # `grad_set` that stores the wrong index or stores nothing at all -- the writer was DEAD
@@ -2217,28 +2082,6 @@ def tn_bwd_last.go(ws: List<&2, Tensor>, acc: U32) -> U32:
   match ws:
     case Nil{}: acc
     case w <> t: tn_bwd_last.go(t, Tensor.grad_of(w))
-
-def tn_bwd_last.sig(+ws: List<&2, Tensor>, +ar: O.Arena) -> String:
-  tn_bwd_slot_sig(U32.is_zero(tn_bwd_last.go(ws, 0)), ar, tn_bwd_last.go(ws, 0))
-
-def tn_bwd_grad.of(b: Bwd) -> String:
-  match b:
-    case Bwd{ar, gs, ts}: tn_bwd_last.sig(ts, ar)
-
-# THE FIXTURE, and ONE def because `compute_gradient` GROWS the arena and every row below
-# must read the GROWN one -- this file's rule 5, and the reason `Bwd` carries an arena.
-def tn_bwd_fix() -> Bwd:
-  +a = g_sbuf(O.Arena.empty(), 0)
-  +b = g_sbuf(O.Found.ar(a), 1)
-  +c = g_sbuf(O.Found.ar(b), 2)
-  +k = g_c3(c)
-  +mu = tn_alu(tn_new(O.Found.ar(k), O.Found.i(a)), O.OpsMUL{}, [O.Found.i(b)])
-  +in = tn_alu(tn_new(Tensor.ar(mu), O.Found.i(a)), O.OpsADD{}, [O.Found.i(c)])
-  +ad = tn_alu(tn_new(Tensor.ar(in), Tensor.u(in)), O.OpsADD{}, [O.Found.i(k)])
-  +rt = tn_alu(tn_new(Tensor.ar(ad), Tensor.u(mu)), O.OpsADD{}, [Tensor.u(ad)])
-  +sd = O.UOp.const(Tensor.ar(rt), O.CInt{H.i64_of_i32(1)})
-  tn_backward(O.Found.ar(sd), Tensor.u(rt),
-    Tensors.of_list([O.Found.i(a), O.Found.i(b), O.Found.i(c), O.Found.i(k)]), O.Found.i(sd))
 
 # THE BEND-ONLY ARENA COUNT, and it exists for the orphan SINK. Seven signature rows
 # would all still pass against a `tn_mop` that never built the SINK, and this is the row

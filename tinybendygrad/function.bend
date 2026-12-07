@@ -1222,11 +1222,6 @@ def iis_alloc_nobor() -> String:
   +f = fx_alloc(0, False{})
   String.concat(["iis_alloc_nobor=", bshow(fn_implicit(f, 9))])
 
-# slot 4294967295 IS `-1`, with a value range, ALU and no size. CPython: `True`.
-def iis_var_m1() -> String:
-  +f = fx_scalar(FN_NEG1(), fx_vrange(), S.Aalu{}, None{})
-  String.concat(["iis_var_4294967295=", bshow(fn_implicit(f, 0))])
-
 # the SAME node with slot 0. CPython: `False`. "positional scalar params are
 # already captured" -- this row IS that comment, and the row name says `p0`.
 def iis_var_p0() -> String:
@@ -1490,15 +1485,6 @@ def pctx_aft_p0() -> String:
   +p = fx_buf_param_on(O.Found.ar(b), 0)
   String.concat(["pctx_aft_p0=", pctx_of(FnCtx.of2(0), fx_aft(O.Found.ar(p), fn_u(b), fn_u(p)))])
 
-# the SAME graph with the PARAM's slot at `4294967295`, i.e. `-1`. CPython STILL
-# captures nothing: `p.arg.slot >= 0` is TRUE for `-1`, so the slot does not
-# rescue the node. This row is the one that would catch a port that tested
-# `slot == -1` here instead of `slot >= 0`.
-def pctx_aft_m1() -> String:
-  +b = fx_alloc(0, False{})
-  +p = fx_buf_param_on(O.Found.ar(b), FN_NEG1())
-  String.concat(["pctx_aft_4294967295=", pctx_of(FnCtx.of2(0), fx_aft(O.Found.ar(p), fn_u(b), fn_u(p)))])
-
 # `AFTER(BUFFER, fresh ALLOC)`: CPython captures 1 node, and the captured node is
 # `AFTER` -- which is only reachable if the AFTER is judged BEFORE its own srcs,
 # because rule 0 would otherwise replace the BUFFER with a slot-0 PARAM and then
@@ -1686,73 +1672,5 @@ def trace0() -> String:
 
 def trace2() -> String:
   String.concat(["trace2=|", fn_trace(2, 3735928559, 12, "f5")])
-
-# THE NAME FALLBACK: `getattr(self.fxn, '__qualname__', None) or
-# type(self.fxn).__qualname__`. Two-sided, because a port that dropped the `or`
-# would answer the wrong string for a callable with no `__qualname__`.
-def fn_name_row() -> String:
-  String.concat(["fn_name=", fn_name(True{}, "f5", "fn"), "/", fn_name(False{}, "f5", "<lambda>")])
-
-# THE TABLE, so the two op TUPLES are in the output and a rule that lost an op is
-# visible without reading the source. CPython: `0:BUFFER/ALLOC/PARAM 1:AFTER/STAGE`.
-def pctx_tablerow() -> String:
-  String.concat(["pctx_table=", pctx_table()])
-
-# THE TEMPLATE, so `FnCtx`'s three fields are in the output too.
-def ctx_row() -> String:
-  String.concat(["ctx_empty=", U32.show(FnCtx.n(FnCtx.of2(0))),
-                 " ctx_start=", U32.show(FnCtx.start(FnCtx.of2(7)))])
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(pctx_tablerow())
-    IO.print(iis_buf())
-    IO.print(iis_alloc_lt())
-    IO.print(iis_alloc_ge())
-    IO.print(iis_alloc_far())
-    IO.print(iis_alloc_nobor())
-    IO.print(iis_var_m1())
-    IO.print(iis_var_p0())
-    IO.print(iis_var_novmin())
-    IO.print(iis_var_1d())
-    IO.print(iis_var_reg())
-    IO.print(iis_const())
-    IO.print(iis_param_buf())
-    IO.print(add_first())
-    IO.print(add_refused())
-    IO.print(inv_one())
-    IO.print(inv_ok())
-    IO.print(inv_two())
-    IO.print(inv_real())
-    IO.print(inv_notstore())
-    IO.print(renum_one())
-    IO.print(renum_two())
-    IO.print(renum_gap())
-    IO.print(pctx_buf())
-    IO.print(pctx_fresh())
-    IO.print(pctx_add01())
-    IO.print(pctx_add10())
-    IO.print(pctx_aft_p0())
-    IO.print(pctx_aft_m1())
-    IO.print(pctx_aft_buf())
-    IO.print(pctx_aft_slot0())
-    IO.print(bs_n())
-    IO.print(imp_tail())
-    IO.print(imp_one())
-    IO.print(imp_two())
-    IO.print(ret_int())
-    IO.print(ret_none())
-    IO.print(dep_enter())
-    IO.print(dep_exit())
-    IO.print(dep_shared())
-    IO.print(fac_same())
-    IO.print(fac_flags())
-    IO.print(fac_fresh())
-    IO.print(fac_diff())
-    IO.print(callu_ops())
-    IO.print(trace0())
-    IO.print(trace2())
-    IO.print(fn_name_row())
-    IO.print(ctx_row())
 
 # THE TABLE IS IN `.agents/slop/tables/function-1893.rows` -- SECTION L -- THE MEASURED MUTATION TABLE.

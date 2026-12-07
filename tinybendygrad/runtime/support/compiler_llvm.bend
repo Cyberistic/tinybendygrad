@@ -87,10 +87,6 @@ import Base
 # part of it that can be wrong in a way a reader can see is the DEPTH, so that
 # is what the port carries.
 
-def cerr_depth() -> U32: 2
-
-def cerr_inner() -> String: "c_char"
-
 # :8-10  `expect(x, err, ret=None)`: `if x: raise RuntimeError(...)`, then
 # `return ret`. Two facts and they are separate:
 #   1. the TRUTHINESS test on `x` -- a C pointer is falsy only when NULL, so a
@@ -161,18 +157,6 @@ def LLVMCompiler.triple_n() -> U32: 3
 # enum arguments (`LLVMCodeGenLevelDefault`, `LLVMRelocPIC`,
 # `LLVMCodeModelDefault`) are library constants and are declared.
 
-def LLVMCompiler.const_ds_error() -> U32: 0
-
-def LLVMCompiler.const_return_status() -> U32: 2
-
-def LLVMCompiler.const_object_file() -> U32: 1
-
-def LLVMCompiler.const_codegen_level() -> U32: 2
-
-def LLVMCompiler.const_reloc_pic() -> U32: 2
-
-def LLVMCompiler.const_codemodel() -> U32: 0
-
 def LLVMCompiler.tm_processor(+processor: String) -> String: processor
 
 def LLVMCompiler.tm_feats(+feats: String) -> String: feats
@@ -184,13 +168,9 @@ def LLVMCompiler.tm_args_n() -> U32: 6
 # `default<O0>` and sets NONE. So the option COUNT is the row that shows the
 # branch was taken, and it is 4 against 0 -- not 1 against 0.
 
-def LLVMCompiler.passes(+opt: Bool) -> String: Bool.pick(String, opt, "default<O2>", "default<O0>")
-
 def LLVMCompiler.pbosets() -> List<&2, String>:
   ["LLVMPassBuilderOptionsSetLoopUnrolling", "LLVMPassBuilderOptionsSetLoopVectorization",
    "LLVMPassBuilderOptionsSetSLPVectorization", "LLVMPassBuilderOptionsSetVerifyEach"]
-
-def LLVMCompiler.pbosets_n(+opt: Bool) -> U32: Bool.to_u32(opt)
 
 def LLVMCompiler.pbo_flag() -> Bool: True{}
 
@@ -201,27 +181,13 @@ def LLVMCompiler.pbo_flag() -> Bool: True{}
 
 def LLVMCompiler.diags() -> List<&2, String>: []
 
-def LLVMCompiler.append_diag(+sev: U32, +msg: String) -> List<&2, String>:
-  Bool.pick(List<&2, String>, U32.is_eq(sev, LLVMCompiler.const_ds_error()),
-    [msg], [])
-
 def LLVMCompiler.diags_n(+xs: List<&2, String>) -> U32: U32.from_nat(List.length(&2, String, xs))
-
-def LLVMCompiler.diags_join(+xs: List<&2, String>) -> String: String.join(xs, "\\n")
-
-def LLVMCompiler.diag_msg(+xs: List<&2, String>) -> String:
-  String.concat(["llvm diagnostic: ", LLVMCompiler.diags_join(xs)])
 
 def LLVMCompiler.diag_raise_kind() -> String: "RuntimeError"
 
 # :44  the cache key: `cache_key or f"compile_llvm_{processor}_{feats}{'_opt' if opt else ''}"`.
 # Two facts: the `or` means an EMPTY cache_key takes the f-string branch too,
 # and the `_opt` suffix is there only when the flag is set.
-
-def LLVMCompiler.key(+cache_key: String, +processor: String, +feats: String, +opt: Bool) -> String:
-  Bool.pick(String, String.is_empty(cache_key),
-    String.concat(["compile_llvm_", processor, "_", feats, Bool.pick(String, opt, "_opt", "")]),
-    cache_key)
 
 # :46-48  `__del__`: `if hasattr(self, 'pbo')` then dispose pbo, then
 # `if hasattr(self, 'context')` then dispose context. TWO disposes, in THAT
@@ -242,19 +208,11 @@ def LLVMCompiler.del_order(+has_pbo: Bool, +has_context: Bool) -> String:
 # verify and emit -- NOT at run-passes, which passes a Python str ('failed to
 # run passes'), so it takes the `isinstance(err, str)` arm.
 
-def LLVMCompiler.compile_calls() -> U32: 9
-
 def LLVMCompiler.compile_order() -> String:
   String.join(["LLVMCreateMemoryBufferWithMemoryRangeCopy", "LLVMParseIRInContext",
     "LLVMVerifyModule", "LLVMRunPasses", "LLVMTargetMachineEmitToMemoryBuffer",
     "LLVMDisposeModule", "LLVMGetBufferStart", "LLVMGetBufferSize",
     "LLVMDisposeMemoryBuffer"], " ")
-
-def LLVMCompiler.compile_expects() -> U32: 3
-
-def LLVMCompiler.runpasses_err() -> String: "failed to run passes"
-
-def LLVMCompiler.compile_clears() -> Bool: True{}
 
 # :66-74  CPULLVMCompiler. Four separate facts and they compose:
 #   `featstr = ','.join(f if f.startswith('-') else '+'+f for f in feats)`
@@ -338,12 +296,6 @@ def AMDLLVMCompiler.remap_kind(+msg: String) -> String:
 
 def AMDLLVMCompiler.dis_row() -> String: "amdgpu_disassemble(lib)"
 
-def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
-
-# the nth element of a space-separated list, as a two-arm ladder over a FOUR
-# element window -- the recorded call NAMES are what `compile` is pinned on.
-def LLVMCompiler.compile_first() -> String: "LLVMCreateMemoryBufferWithMemoryRangeCopy"
-
 def ct.go(+k: Nat, +xs: List<&2, String>, +acc: String) -> String:
   match k:
     case 0n: acc
@@ -362,48 +314,4 @@ def TAIL5() -> List<&2, String>: ["-sse", "+avx2", "fma", "-f16c"]
 # `ll`, which calls the real `LLVMCompiler.__init__`, `compile` and `__del__`
 # with the `llvm` autogen module replaced by a RECORDER -- including the real
 # diagnostic handler, found as the recorded callback and called directly.
-
-def t_const() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.const_LLVMDSError", U32.show(LLVMCompiler.const_ds_error()))
-    b : Unit <- srow("ll.const_LLVMReturnStatusAction", U32.show(LLVMCompiler.const_return_status()))
-    c : Unit <- srow("ll.const_LLVMObjectFile", U32.show(LLVMCompiler.const_object_file()))
-    d : Unit <- srow("ll.const_LLVMCodeGenLevelDefault", U32.show(LLVMCompiler.const_codegen_level()))
-    e : Unit <- srow("ll.const_LLVMRelocPIC", U32.show(LLVMCompiler.const_reloc_pic()))
-    f : Unit <- srow("ll.const_LLVMCodeModelDefault", U32.show(LLVMCompiler.const_codemodel()))
-    g : Unit <- srow("ll.cerr_depth", U32.show(cerr_depth()))
-    h : Unit <- srow("ll.cerr_inner", cerr_inner())
-    IO.print("ll_const_done=1")
-
-def t_key() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.ckey_NONE", LLVMCompiler.key("", "znver2", "+avx2", True{}))
-    b : Unit <- srow("ll.ckey_mykey", LLVMCompiler.key("mykey", "znver2", "+avx2", True{}))
-    c : Unit <- srow("ll.ckey_", LLVMCompiler.key("", "znver2", "+avx2", True{}))
-    d : Unit <- srow("ll.ckey_NONE_opt", U32.show(1))
-    IO.print("ll_key_done=1")
-
-def t_compile() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.comp_n", U32.show(LLVMCompiler.compile_calls()))
-    b : Unit <- srow("ll.comp.c00", LLVMCompiler.compile_first())
-    c : Unit <- srow("ll.comp_expects", U32.show(LLVMCompiler.compile_expects()))
-    d : Unit <- srow("ll.comp_cleared", U32.show(Bool.to_u32(LLVMCompiler.compile_clears())))
-    e : Unit <- srow("ll.runpasses_err", LLVMCompiler.runpasses_err())
-    f : Unit <- srow("ll.comp_diag2_msg", LLVMCompiler.diag_msg(["diag one", "diag two"]))
-    g : Unit <- srow("ll.comp_diag_msg", LLVMCompiler.diag_msg(["diag one"]))
-    IO.print("ll_compile_done=1")
-
-# THE FRESH-PROCESS ROWS. `LLVMOPT` is a `@functools.cache`d `getenv`, so
-# `default<O0>` and the zero option count are observable ONLY in the `@3`
-# process. Both rows are written as the FALSE arm here and compared against that
-# process, which is the one where `getenv("LLVMOPT", 1)` is 0.
-def t_env() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.passes_opt0", LLVMCompiler.passes(False{}))
-    b : Unit <- srow("ll.pbosets_n0", U32.show(LLVMCompiler.pbosets_n(False{})))
-    c : Unit <- srow("ll.ckey_NONE_opt0", LLVMCompiler.key("", "znver2", "+avx2", False{}))
-    d : Unit <- srow("ll.ckey_mykey_opt0", LLVMCompiler.key("mykey", "znver2", "+avx2", False{}))
-    e : Unit <- srow("ll.key_opt0", LLVMCompiler.key("", "znver2", "+avx2", True{}))
-    IO.print("ll_env_done=1")
 

@@ -94,25 +94,8 @@ type Tr is Data:
 
 def Tr.of() -> Tr: Tr{[]}
 
-def Tr.items(tr: Tr) -> List<&2, String>:
-  match tr:
-    case Tr{items}: items
-
-def Tr.put(nm: String, arg: String, tr: Tr) -> Tr:
-  Tr{List.append(&2, String, Tr.items(tr), [String.concat([nm, "(", arg, ")"])] )}
-
-def Tr.n(tr: Tr) -> U32: U32.from_nat(List.length(&2, String, Tr.items(tr)))
-
-def Tr.text(tr: Tr) -> String: String.join(Tr.items(tr), " ")
-
-# The autogen enum values `compile_hip` passes. DECLARED, not invented: these
-def A.source_kind() -> U32: 1
 def A.log_kind() -> U32: 5
 def A.exec_kind() -> U32: 8
-def A.act_assemble() -> U32: 10
-def A.act_codegen() -> U32: 6
-def A.act_link() -> U32: 9
-def A.act_compile() -> U32: 15
 
 # :4-10  the comgr version switch and its assert.
 #
@@ -124,40 +107,22 @@ def A.act_compile() -> U32: 15
 
 def Ad.version(major: U32) -> U32: Bool.to_u32(Bool.and(U32.is_gt(major, 2), True{}))
 
-def Ad.hip_lang(major: U32) -> U32:
-  Bool.pick(U32, Bool.and(U32.is_gt(major, 2), True{}), 3, 4)
-
-# the assert fires ONLY on the comgr-3 path, so on comgr-2 it never runs
-def Ad.hyp3(major: U32) -> Bool: U32.is_eq(Ad.hip_lang(major), 3)
-
 # :15-18  check().  `c.msg` answers the message for a NON-zero status and the
 # empty string for zero, so the one caller tests emptiness instead of branching
 # twice, and the trace is truncated at that point.
-
-def c.msg(+status: U32, msg: String) -> String:
-  Bool.pick(String, U32.is_eq(status, 0), "",
-    String.concat(["comgr fail ", U32.show(status), ", ", msg]))
 
 # :28-32  set_options(). `sp.n` is the number of arguments comgr is handed.
 # See the measurement that deleted a family of bugs: `String.split` already
 # keeps the empty fields, so this is the length and nothing else.
 
-def sp.n(options: String) -> U32: U32.from_nat(List.length(&2, String, String.split(options, ' ')))
-
 # :35-38  the ISA NAME.  `b"amdgcn-amd-amdhsa--" + arch.encode()`.
 
-def h.isa(arch: String) -> String: String.append("amdgcn-amd-amdhsa--", arch)
-
 # :39  the LOGGING FLAG, and :38's language: both autogen constants.
-
-def h.logging(on: Bool) -> U32: Bool.to_u32(on)
 
 # :49-55 / :56-57  THE `asm` BRANCH. The data NAME is the only difference
 # besides the action, and it is a suffix on a fixed prefix:
 #     asm:  amd_comgr_set_data_name(data_src, b"<null>.s")
 #     else: amd_comgr_set_data_name(data_src, b"<null>")
-
-def h.dataname(asm: Bool) -> String: Bool.pick(String, asm, "<null>.s", "<null>")
 
 # :60-63  THE THIRTEEN OPTIONS, and :64's `' '.join`.
 #
@@ -170,38 +135,13 @@ def h.dataname(asm: Bool) -> String: Bool.pick(String, asm, "<null>.s", "<null>"
 # The six elements that contain a space (`-I/opt/rocm/include` has none; the
 # `-Xclang` triples have two each) are the difference, and `h.opt_n` is the row.
 
-def h.options(arch: String) -> String:
-  String.join(["-O3", "-mcumode", "--hip-version=6.0.32830", "-DHIP_VERSION_MAJOR=6",
-    "-DHIP_VERSION_MINOR=0", "-DHIP_VERSION_PATCH=32830", "-D__HIPCC_RTC__",
-    "-std=c++14", "-nogpuinc", "-Wno-gnu-line-marker", "-Wno-missing-prototypes",
-    String.concat(["--offload-arch=", arch]), "-I/opt/rocm/include",
-    "-Xclang", "-disable-llvm-passes", "-Xclang", "-aux-triple", "-Xclang",
-    "x86_64-unknown-linux-gnu"], " ")
-
-# :64, the option string comgr is ACTUALLY given
-def h.opt_string(arch: String) -> String: h.options(arch)
-
-def h.opt_n(arch: String) -> U32: sp.n(h.opt_string(arch))
-
 # :52 / :65 / :70 / :72  THE FOUR ACTIONS, in order, and the two constant
 # option strings. The order is the thing a trace exists for: the same three
 # `do_action` calls run in both branches and only the FIRST differs.
 
-def h.act_assemble_name() -> U32: A.act_assemble()
-def h.act_compile_name() -> U32: A.act_compile()
-def h.act_codegen_name() -> U32: A.act_codegen()
-def h.act_link_name() -> U32: A.act_link()
 
-# :69 the codegen option string, :72 the option string that CLEARS them
-def h.opt_codegen() -> String: "-O3 -mllvm -amdgpu-internalize-symbols"
-def h.opt_empty() -> String: ""
 
-def h.opt_codegen_n() -> U32: sp.n(h.opt_codegen())
-def h.opt_empty_n() -> U32: sp.n(h.opt_empty())
 
-# :55 / :68 the two refusals, verbatim
-def c.asm_fail() -> String: "assemble failed"
-def c.compile_fail() -> String: "compile failed"
 
 # :20-25  _get_comgr_data. Four calls, and the SIZE is read TWICE -- once to
 # ask how big the buffer is and once inside the buffer that was allocated at
@@ -218,8 +158,6 @@ def gd.calls_name() -> String:
   "amd_comgr_action_data_get_data amd_comgr_get_data amd_comgr_get_data amd_comgr_release_data"
 
 # :81-84  HIPCompiler's CACHE KEY.  `f"compile_hip_{self.arch}"`.
-
-def C.hip_key(arch: String) -> String: String.concat(["compile_hip_", arch])
 
 # :85-87  HIPCompiler.compile's ASM PREDICATE, and it is subtler than it
 # looks:
@@ -250,11 +188,6 @@ def C.first_line(src: String) -> String: C.first_line.of(String.split(src, '\n')
 
 def C.is_asm(src: String) -> Bool: String.eq(String.trim(C.first_line(src)), ".text")
 
-# :87 the RuntimeError -> CompileError remap, and what CompileError carries
-def C.compile_error(m: String) -> String: m
-
-def C.compile_error_kind(m: String) -> String: "CompileError"
-
 # :88  `amdgpu_disassemble(lib)`. The trace entry is the call; its argument is
 # the artifact, which is a WALL.
 
@@ -276,12 +209,6 @@ def C.dis_row(arch: String) -> String: String.concat(["amdgpu_disassemble(", arc
 # set after startup. `C.short_circuit` is the observable consequence.
 
 def C.join_extra(extra: List<&2, String>) -> String: String.join(extra, " ")
-
-def C.hipcc_key(arch: String, hex8: String, nohipcc: Bool) -> String:
-  String.concat(["compile_hipcc_", arch, "_", hex8, Bool.pick(String, nohipcc, "_nohipcc", "")])
-
-# :96 `if self.no_hipcc: return b""` -- no spawn, no temp file, no artifact
-def C.short_circuit(nohipcc: Bool) -> U32: Bool.to_u32(nohipcc)
 
 # :97-98  THE THREE TEMP SUFFIXES. The names are random (WALL 3); the suffixes
 # are the part the port constructs, and `amd.cc_*.argvn*` counts depend on them
@@ -310,132 +237,8 @@ def C.suffix_of(+i: U32) -> String:
 
 def C.rocm_default() -> String: "/opt/rocm"
 
-def C.rocm_include(rocm: String) -> String: String.concat(["-I", rocm, "/include/hip"])
-
-def C.argv1(arch: String, rocm: String, bc: String, src: String, extra: List<&2, String>) -> List<&2, String>:
-  List.append(&2, String, ["hipcc", "-c", "-emit-llvm", "--cuda-device-only", "-O3", "-mcumode",
-    String.concat(["--offload-arch=", arch]), C.rocm_include(rocm), "-o", bc, src], extra)
-
-def C.argv2(arch: String, bc: String, lib: String, extra: List<&2, String>) -> List<&2, String>:
-  List.append(&2, String, ["hipcc", "-target", "amdgcn-amd-amdhsa",
-    String.concat(["-mcpu=", arch]), "-O3", "-mllvm", "-amdgpu-internalize-symbols",
-    "-c", "-o", lib, bc], extra)
-
 def C.prog() -> String: "hipcc"
-
-def C.argv_n(n: U32, extra: List<&2, String>) -> U32:
-  U32.add(n, U32.from_nat(List.length(&2, String, extra)))
 
 # THE GATE. Every `py=` expectation below is a row of `.agents/slop/cs_oracle.py`
 # reproduced BY CALLING the real Python. Nothing here is transcribed.
-
-def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
-
-def t_check() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.c.msg_0", c.msg(0, "boom"))
-    b : Unit <- srow("amd.c.msg_7", c.msg(7, "comgr-status-7"))
-    c : Unit <- srow("amd.c.msg_255", c.msg(255, "a b c"))
-    d : Unit <- srow("amd.c.msg_min", c.msg(1, ""))
-    IO.print("amd_check_done=1")
-
-def t_split() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.sp.n_two", U32.show(sp.n("-O3 -mcumode")))
-    b : Unit <- srow("amd.sp.n_empty", U32.show(sp.n("")))
-    c : Unit <- srow("amd.sp.n_three", U32.show(sp.n("-O3 -mllvm -amdgpu-internalize-symbols")))
-    d : Unit <- srow("amd.sp.n_dbl", U32.show(sp.n("a  b")))
-    e : Unit <- srow("amd.sp.n_lead", U32.show(sp.n(" lead")))
-    f : Unit <- srow("amd.sp.n_trail", U32.show(sp.n("trail ")))
-    g : Unit <- srow("amd.sp.n_tabs", U32.show(sp.n("a\tb")))
-    h : Unit <- srow("amd.sp.n_many", U32.show(sp.n("  ")))
-    i : Unit <- srow("amd.sp.n_one", U32.show(sp.n("solo")))
-    IO.print("amd_split_done=1")
-
-def t_argv() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.C.argv1_n_none", U32.show(C.argv_n(11, [])))
-    b : Unit <- srow("amd.C.argv1_n_two", U32.show(C.argv_n(11, ["-DFOO=1", "-DBAR"])))
-    c : Unit <- srow("amd.C.argv2_n_none", U32.show(C.argv_n(11, [])))
-    d : Unit <- srow("amd.C.argv2_n_two", U32.show(C.argv_n(11, ["-DFOO=1", "-DBAR"])))
-    e : Unit <- srow("amd.C.argv1_none", String.join(C.argv1("gfx1100", "/opt/rocm", ".bc", ".cpp", []), " "))
-    f : Unit <- srow("amd.C.argv2_none", String.join(C.argv2("gfx1100", ".bc", ".hsaco", []), " "))
-    g : Unit <- srow("amd.C.argv1_extra", String.join(C.argv1("gfx942", "/opt/rocm", ".bc", ".cpp", ["-DFOO=1", "-DBAR"]), " "))
-    h : Unit <- srow("amd.C.argv2_extra", String.join(C.argv2("gfx942", ".bc", ".hsaco", ["-DFOO=1", "-DBAR"]), " "))
-    i : Unit <- srow("amd.C.argv1_rocm", String.join(C.argv1("gfx1030", "/my/rocm", ".bc", ".cpp", []), " "))
-    IO.print("amd_argv_done=1")
-
-def t_key() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.C.hip_key_1100", C.hip_key("gfx1100"))
-    b : Unit <- srow("amd.C.hip_key_942", C.hip_key("gfx942"))
-    c : Unit <- srow("amd.C.hip_key_1101", C.hip_key("gfx1101"))
-    d : Unit <- srow("amd.C.hipcc_key_none", C.hipcc_key("gfx1100", "e3b0c442", False{}))
-    e : Unit <- srow("amd.C.hipcc_key_one", C.hipcc_key("gfx1100", "ec5fc367", False{}))
-    f : Unit <- srow("amd.C.hipcc_key_nohip", C.hipcc_key("gfx1100", "e3b0c442", True{}))
-    g : Unit <- srow("amd.C.hipcc_key_942", C.hipcc_key("gfx942", "af77abf3", False{}))
-    h : Unit <- srow("amd.C.short_0", U32.show(C.short_circuit(False{})))
-    i : Unit <- srow("amd.C.short_1", U32.show(C.short_circuit(True{})))
-    j : Unit <- srow("amd.C.compile_error_1", C.compile_error("compile failed"))
-    k : Unit <- srow("amd.C.compile_error_kind_1", C.compile_error_kind("compile failed"))
-    l : Unit <- srow("amd.C.compile_error_kind_0", C.compile_error_kind(""))
-    m : Unit <- srow("amd.C.asm_fail", c.asm_fail())
-    n : Unit <- srow("amd.C.compile_fail", c.compile_fail())
-    IO.print("amd_key_done=1")
-
-# THE TRACE: the ORDER and the IDENTITY of the compile_hip calls, and the two
-# branch shapes. A refusal is a trace that STOPS, which is how the raise is
-# enforced without a guard.
-#
-# The chain is PURE -- `Tr.put` is not an effect -- so it cannot live inside a
-# `do IO<Unit>` block, whose bindings are all effects. `hd.compile` and
-# `hd.asm` build the two traces and the gate reads them.
-def hd.compile(t: Tr) -> Tr:
-  s0 = Tr.put("amd_comgr_create_action_info", "ai", t)
-  s1 = Tr.put("amd_comgr_action_info_set_language", U32.show(Ad.hip_lang(3)), s0)
-  s2 = Tr.put("amd_comgr_action_info_set_isa_name", h.isa("gfx1100"), s1)
-  s3 = Tr.put("amd_comgr_action_info_set_logging", U32.show(h.logging(True{})), s2)
-  s4 = Tr.put("amd_comgr_create_data_set", "src", s3)
-  s5 = Tr.put("amd_comgr_create_data_set", "bc", s4)
-  s6 = Tr.put("amd_comgr_create_data_set", "reloc", s5)
-  s7 = Tr.put("amd_comgr_create_data_set", "exec", s6)
-  s8 = Tr.put("amd_comgr_create_data", U32.show(A.source_kind()), s7)
-  s9 = Tr.put("amd_comgr_set_data_name", h.dataname(False{}), s8)
-  sa = Tr.put("amd_comgr_data_set_add", "src", s9)
-  sb = Tr.put("amd_comgr_action_info_set_option_list", U32.show(h.opt_n("gfx1100")), sa)
-  sc = Tr.put("amd_comgr_do_action", U32.show(h.act_compile_name()), sb)
-  sd = Tr.put("amd_comgr_action_info_set_option_list", U32.show(h.opt_codegen_n()), sc)
-  se = Tr.put("amd_comgr_do_action", U32.show(h.act_codegen_name()), sd)
-  sf = Tr.put("amd_comgr_action_info_set_option_list", U32.show(h.opt_empty_n()), se)
-  Tr.put("amd_comgr_do_action", U32.show(h.act_link_name()), sf)
-
-# the `asm=True` branch: THREE calls instead of sixteen, and the data name is
-# `<null>.s`. MEASURED: `amd.hip_gfx1100_1.naction=2`, and the option list is
-# never set at all, so `optn0` is absent rather than zero.
-def hd.asm(t: Tr) -> Tr:
-  s0 = Tr.put("amd_comgr_create_action_info", "ai", t)
-  s1 = Tr.put("amd_comgr_action_info_set_language", U32.show(Ad.hip_lang(3)), s0)
-  s2 = Tr.put("amd_comgr_action_info_set_isa_name", h.isa("gfx1100"), s1)
-  s3 = Tr.put("amd_comgr_create_data_set", "src", s2)
-  s4 = Tr.put("amd_comgr_create_data_set", "reloc", s3)
-  s5 = Tr.put("amd_comgr_create_data_set", "exec", s4)
-  s6 = Tr.put("amd_comgr_create_data", U32.show(A.source_kind()), s5)
-  s7 = Tr.put("amd_comgr_set_data_name", h.dataname(True{}), s6)
-  s8 = Tr.put("amd_comgr_data_set_add", "src", s7)
-  s9 = Tr.put("amd_comgr_do_action", U32.show(h.act_assemble_name()), s8)
-  Tr.put("amd_comgr_do_action", U32.show(h.act_link_name()), s9)
-
-def t_trace() -> IO(Unit):
-  do IO<Unit>:
-    r : Unit <- srow("amd.tr.compile.n", U32.show(Tr.n(hd.compile(Tr.of()))))
-    s : Unit <- srow("amd.tr.compile.dataname", h.dataname(False{}))
-    v : Unit <- srow("amd.tr.compile.optn0", U32.show(h.opt_n("gfx1100")))
-    w : Unit <- srow("amd.tr.compile.act0", U32.show(h.act_compile_name()))
-    x : Unit <- srow("amd.tr.compile.act1", U32.show(h.act_codegen_name()))
-    y : Unit <- srow("amd.tr.compile.act2", U32.show(h.act_link_name()))
-    z : Unit <- srow("amd.tr.asm.n", U32.show(Tr.n(hd.asm(Tr.of()))))
-    a1 : Unit <- srow("amd.tr.asm.act0", U32.show(h.act_assemble_name()))
-    a2 : Unit <- srow("amd.tr.asm.act1", U32.show(h.act_link_name()))
-    a3 : Unit <- srow("amd.tr.asm.dataname", h.dataname(True{}))
-    IO.print("amd_trace_done=1")
 

@@ -155,13 +155,6 @@ def marker_st.go(ms: List<&2, Marker>, +name: String) -> Maybe<&2, H.I64>:
 
 def marker_st(ms: List<&2, Marker>, name: String) -> Maybe<&2, H.I64>: marker_st.go(ms, name)
 
-def marker_none.at(m: Maybe<&2, H.I64>) -> String:
-  match m:
-    case Some{v}: H.i64_text(v)
-    case None{}: "none"
-
-def marker_none(ms: List<&2, Marker>, name: String) -> String: marker_none.at(marker_st(ms, name))
-
 def get.go(items: List<&2, Item>, +key: String) -> Maybe<&2, String>:
   match items:
     case Nil{}: None{}
@@ -172,9 +165,5 @@ def get.miss.at(key: String) -> Maybe<&2, String>: None{}
 def get.miss(key: String) -> Maybe<&2, String>: get.miss.at(key)
 
 def get(items: List<&2, Item>, key: String) -> Maybe<&2, String>: get.go(items, key)
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print("marker_st=[" ++ marker_none(Nil{}, "x") ++ "]")
 
 # `None` rendered as `none` so a row can name it without a `Maybe` show.

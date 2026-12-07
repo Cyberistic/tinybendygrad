@@ -451,12 +451,6 @@ def kus.io(+text: String) -> IO(List<&2, C.KU>):
 def kus(+text: String) -> IO(List<&2, C.KU>):
   kus.io(text)
 
-# ---------------------------------------------------------------- the runtime entry point
-def skip_first(as: List<&1, String>) -> List<&1, String>:
-  match as:
-    case Nil{}: Nil{}
-    case _ <> t: t
-
 def walk.go(as: List<&1, String>, +acc: List<&2, C.KU>) -> IO(List<&2, C.KU>):
   match as:
     case Nil{}: IO.pure(List<&2, C.KU>, acc)
@@ -467,13 +461,3 @@ def walk.go(as: List<&1, String>, +acc: List<&2, C.KU>) -> IO(List<&2, C.KU>):
 def walk(as: List<&1, String>, +acc: List<&2, C.KU>) -> IO(List<&2, C.KU>):
   walk.go(as, acc)
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    as : List<String> <- IO.args()
-    ks : List<&2, C.KU> <- walk(skip_first(as), Nil{})
-    # - and NOT reversed here. `kus_rows` already reverses once (it prepends, and the reverse at its own
-    # end restores wire order), and `walk` appends chunk lists in order -- so a second reverse arrives at
-    # `C.render` BACKWARDS. MEASURED on the 24-uop `E_4_4` wire: the list as decoded renders 303 B and
-    # EQUALS the literal path, and the reversed list renders `unsigned long val0 = (*val0);` with
-    # `Lidx0 < Lidx0` -- the same C as the `E_9` defect this function shipped with.
-    IO.print(C.render(C.dev_clang(), True{}, ks))

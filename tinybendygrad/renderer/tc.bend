@@ -827,10 +827,6 @@ def r_stage1() -> String:
     r_tbl_amd_cdna3(), r_tbl_amd_cdna4(), r_tbl_metal(), r_tcds(), r_gc_75(), r_gc_80(), r_gc_86(),
     r_gc_89(), r_gc_90(), r_gc_100(), r_ga_gfx942(), r_ga_gfx950(), r_ga_gfx1200(), r_ga_gfx1201(), r_ga_gfx1100()])
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(r_stage1())
-
 # the mutation table, re-measured 2026-10-22. The number is rows that MOVE in
 # the lane of the file that OWNS the def the rule edits, and it is POSITIONAL:
 # a `diff` is positional, so a dropped row shifts every row after it. The

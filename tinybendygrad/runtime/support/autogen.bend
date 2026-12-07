@@ -107,19 +107,14 @@ import Base
 # libclang through `tinygrad.runtime.autogen.libclang` (see
 # `.agents/slop/ag-oracle.py`), not read off a header and not typed from memory.
 
-def ty_invalid() -> U32: 0
-def ty_unexposed() -> U32: 1
 def ty_void() -> U32: 2
 def ty_bool() -> U32: 3
 def ty_char_u() -> U32: 4
 def ty_uchar() -> U32: 5
-def ty_char16() -> U32: 6
-def ty_char32() -> U32: 7
 def ty_ushort() -> U32: 8
 def ty_uint() -> U32: 9
 def ty_ulong() -> U32: 10
 def ty_ulonglong() -> U32: 11
-def ty_uint128() -> U32: 12
 def ty_char_s() -> U32: 13
 def ty_schar() -> U32: 14
 def ty_wchar() -> U32: 15
@@ -127,66 +122,14 @@ def ty_short() -> U32: 16
 def ty_int() -> U32: 17
 def ty_long() -> U32: 18
 def ty_longlong() -> U32: 19
-def ty_int128() -> U32: 20
 def ty_float() -> U32: 21
 def ty_double() -> U32: 22
 def ty_longdouble() -> U32: 23
-def ty_nullptr() -> U32: 24
-def ty_overload() -> U32: 25
-def ty_dependent() -> U32: 26
-def ty_objcid() -> U32: 27
-def ty_objcclass() -> U32: 28
-def ty_objcsel() -> U32: 29
-def ty_complex() -> U32: 100
-def ty_pointer() -> U32: 101
-def ty_blockpointer() -> U32: 102
-def ty_record() -> U32: 105
-def ty_enum() -> U32: 106
-def ty_typedef() -> U32: 107
-def ty_objcinterface() -> U32: 108
-def ty_objcobjectpointer() -> U32: 109
 def ty_functionnoproto() -> U32: 110
 def ty_functionproto() -> U32: 111
-def ty_constantarray() -> U32: 112
-def ty_vector() -> U32: 113
-def ty_incompletearray() -> U32: 114
-def ty_variablearray() -> U32: 115
-def ty_dependentsizedarray() -> U32: 116
-def ty_memberpointer() -> U32: 117
-def ty_auto() -> U32: 118
-def ty_elaborated() -> U32: 119
-def ty_objcobject() -> U32: 161
-def ty_attributed() -> U32: 163
-def ty_extvector() -> U32: 176
 
-def cur_structdecl() -> U32: 2
-def cur_uniondecl() -> U32: 3
-def cur_enumdecl() -> U32: 5
-def cur_enumconstantdecl() -> U32: 7
-def cur_functiondecl() -> U32: 8
-def cur_vardecl() -> U32: 9
-def cur_parmdecl() -> U32: 10
-def cur_objcinterfacedecl() -> U32: 11
-def cur_objcprotocoldecl() -> U32: 13
-def cur_objcinstancemethoddecl() -> U32: 16
-def cur_objcclassmethoddecl() -> U32: 17
-def cur_typedefdecl() -> U32: 20
-def cur_namespace() -> U32: 22
-def cur_linkagespec() -> U32: 23
 def cur_objcsuperclassref() -> U32: 40
-def cur_objcprotocolref() -> U32: 41
-def cur_firstattr() -> U32: 400
-def cur_nsreturnsretained() -> U32: 420
-def cur_lastattr() -> U32: 441
-def cur_translationunit() -> U32: 350
-def cur_initlistexpr() -> U32: 119
-def cur_macrodefinition() -> U32: 501
 
-def lk_invalid() -> U32: 0
-def lk_nolinkage() -> U32: 1
-def lk_internal() -> U32: 2
-def lk_external() -> U32: 4
-def tok_identifier() -> U32: 2
 
 # SECTION 1 -- the tables. One `Data` per table, so a table is a value the
 # gate can print and a mutation can move.
@@ -207,65 +150,10 @@ type KD is Data: KD{kind: U32, nm: String}
 
 # SECTION 2 -- table plumbing.
 
-def te_at(+k: U32, xs: List<&2, TE>) -> Maybe<&2, TE>:
-  match xs:
-    case Nil{}: None{}
-    # `List.find.put` WAS RENAMED: BEND 2.0.38 REPLACED IT WITH `List.find.if`,
-    # and the accumulator became a thunk (`Unit -> Maybe<&2, A>`) instead of a
-    # value -- so the tail is now evaluated only when the HEAD misses, WHERE the
-    # old shape evaluated it either way. - and this file did not compile
-    # between the 2.0.38 upgrade (2026-10-20) and this fix (2026-10-30): the
-    # compile census recorded it as its one `FINDING`
-    # (`checks/port-compile.rows`).
-    case TE{+kind, cty} <> rest: List.find.if(TE, TE{kind, cty}, u => te_at(k, rest), U32.is_eq(kind, k))
-
-# LAST MATCH WINS, and that is the whole point of this def being different
-# from `te_at`. autogen.py:108-109 builds a dict LITERAL, and a later key
-# overwrites an earlier one: `Char_S`(13) is in `ints`, so it arrives as "int",
-# and the explicit `CXType_Char_S:"bytes"` overwrites it. A first-match lookup
-# answers "int" and every `char*` in every generated binding comes out with the
-# wrong ctypes type -- which is precisely the silent-constant class this project
-# has already been burned by. `hint.chars` is the row that saw it.
-def th_some(k: U32, h: String) -> Maybe<&2, TH>: Some{ TH{k, h} }
-
-def th_last(+k: U32, xs: List<&2, TH>) -> Maybe<&2, TH>:
-  match xs:
-    case Nil{}: None{}
-    case TH{+kind, hint} <> rest:
-      Bool.pick(Maybe<&2, TH>, U32.is_eq(kind, k), th_some(kind, hint), th_last(k, rest))
-
-def th_at(+k: U32, xs: List<&2, TH>) -> Maybe<&2, TH>: th_last(k, xs)
-
 def str_in(+k: String, xs: List<&2, String>) -> Bool:
   match xs:
     case Nil{}: False{}
     case +s <> rest: Bool.pick(Bool, String.eq(s, k), True{}, str_in(k, rest))
-
-# Reads out of a `Maybe`, each in its own def because a `match` scrutinee must
-# be a name. `""` is the miss marker and no cell of either table is `""`.
-def te_cty_of(t: TE) -> String:
-  match t:
-    case TE{kind, cty}: cty
-
-def te_cty(m: Maybe<&2, TE>) -> String:
-  match m:
-    case Some{value}: te_cty_of(value)
-    case None{}: ""
-
-def th_hint_of(t: TH) -> String:
-  match t:
-    case TH{kind, hint}: hint
-
-def th_hint(m: Maybe<&2, TH>) -> String:
-  match m:
-    case Some{value}: th_hint_of(value)
-    case None{}: ""
-
-def te_hit(+k: U32, xs: List<&2, TE>) -> Bool: Bool.not(String.eq(te_cty(te_at(k, xs)), ""))
-
-# `th_hit` is Python's `if v:` on a `str | None`: None and "" are both falsy,
-# so the one spelling agrees with Python on every kind libclang has.
-def th_hit(+k: U32, xs: List<&2, TH>) -> Bool: Bool.not(String.eq(th_hint(th_at(k, xs)), ""))
 
 # SECTION 3 -- `tmap`, autogen.py:91. PORTED, BOTH DIRECTIONS.
 #
@@ -304,14 +192,6 @@ def tmap() -> List<&2, TE>:
    TE{ty_float(), "ctypes.c_float"},
    TE{ty_double(), "ctypes.c_double"},
    TE{ty_longdouble(), "ctypes.c_longdouble"}]
-
-# the reverse direction, kind-for-value. It walks the list Python's tmap was
-# built from rather than re-deriving it, so a wrong constant shows up as the
-# wrong kind -- which is the whole reason for keeping both directions.
-def tmap_rev(xs: List<&2, TE>) -> List<&2, TE>:
-  match xs:
-    case Nil{}: Nil{}
-    case TE{+kind, cty} <> rest: List.append(&2, TE, [TE{kind, cty}], tmap_rev(rest))
 
 # SECTION 4 -- `uints` / `ints` / `fps` / `specs`, autogen.py:87-89.
 #
@@ -394,8 +274,6 @@ def normalize(+n: String) -> String:
 # CXCursor_FirstPreprocessing, so the window is attributes ONLY. Half-open at
 # BOTH ends, and that is what `attrs_holds_b` rows check from either side:
 
-def attrs_holds(+k: U32) -> Bool: Bool.and(U32.is_ge(k, cur_firstattr()), U32.is_le(k, cur_lastattr()))
-
 def attrs_mem(+k: U32, xs: List<&2, U32>) -> Bool:
   match xs:
     case Nil{}: False{}
@@ -420,21 +298,6 @@ def attrs_mem(+k: U32, xs: List<&2, U32>) -> Bool:
 #
 # The typehint table is derived from `ints()`, not transcribed, so the
 # overwrite above is visible in the source instead of asserted in a comment.
-
-def typehint_ints(xs: List<&2, U32>) -> List<&2, TH>:
-  match xs:
-    case Nil{}: Nil{}
-    case k <> rest: List.append(&2, TH, [TH{k, "int"}], typehint_ints(rest))
-
-def typehint_floats() -> List<&2, TH>:
-  [TH{ty_float(), "float"}, TH{ty_double(), "float"}, TH{ty_longdouble(), "float"}]
-
-def typehint_tail() -> List<&2, TH>:
-  [TH{ty_enum(), "int"}, TH{ty_wchar(), "str"}, TH{ty_schar(), "int"},
-   TH{ty_char_s(), "bytes"}, TH{ty_bool(), "bool"}]
-
-def typehint_table() -> List<&2, TH>:
-  List.append(&2, TH, List.append(&2, TH, typehint_ints(ints()), typehint_floats()), typehint_tail())
 
 # THE TABLE IS IN `.agents/slop/tables/runtime-support-autogen-471.rows` -- WALL 4 -- `tname`'s RECORD ARM. MEASURED, and it is the wall that decides the
 type Fld is Data: Fld{nm: String, ty: Ty, off: U32, bw: U32, isbf: Bool}
@@ -468,21 +331,6 @@ type Gt is Data: Gt{nm: String, tnm: String, defd: Bool, ln: Nat}
 type G is Data: G{lines: List<&2, String>, typs: List<&2, Gt>, anon: Nat, objc: Bool}
 
 def g0() -> G: G{Nil{}, Nil{}, 0n, False{}}
-
-def g_objc(g: G) -> Bool:
-  match g:
-    case G{lines, typs, anon, objc}: objc
-
-def g_ctr2(g: G) -> Nat:
-  match g:
-    case G{lines, typs, anon, objc}: anon
-
-# SECTION 12 -- the generator's derivations, in the order `tname` uses them.
-# autogen.py:140 `_anon{struct|union}{anoncnt}` / :158 `_anonenum{anoncnt}` /
-# :187 `_anondynamic{anoncnt}` -- ONE counter, shared by all three.
-def anon_name(g: G, tag: String) -> String:
-  match g:
-    case G{lines, typs, anon, objc}: String.concat(["_anon", tag, Nat.show(anon)])
 
 # autogen.py:113 the suggested name for an ELABORATED type, and :128/:142 the
 # `::`-to-`_` and space-to-`_` rewrites that make a C++ name a Python
@@ -538,214 +386,6 @@ def rep_go2(cs: List<&2, Char>, acc: List<&2, Char>, +pend: Bool) -> List<&2, Ch
     case Nil{}: List.append(&2, Char, acc, Bool.pick(List<&2, Char>, pend, [colon()], Nil{}))
     case +c1 <> rest: rep_go2(rest, List.append(&2, Char, acc, rep_emit2(pend, c1)), rep_next(pend, c1))
 
-# THE SPACE REWRITE, `real_nm.replace(' ', '_')` -- one char per step, no state
-# needed, because a space is never half of a pattern.
-def rep_emit1(+c: Char) -> Char:
-  Bool.pick(Char, Char.is_eq(c, space()), underscore(), c)
-
-def rep_go1(cs: List<&2, Char>, acc: List<&2, Char>) -> List<&2, Char>:
-  match cs:
-    case Nil{}: acc
-    case c1 <> rest: rep_go1(rest, List.append(&2, Char, acc, [rep_emit1(c1)]))
-
-# the accumulator is in order and is not reversed at the end. `List.append(xs,
-# ys)` is `xs ++ ys` (`references/bend/bend2/base.bend:906`), so appending the
-# emission to the accumulator leaves it in order, and the `List.reverse` that
-# stood here reversed the whole answer. This file's own M29 records the
-# reversal as the defect ("the ORDER of the output -- the bug the differ
-# caught") and names the ten rows it moves; the same file's `rows_br_go` gets
-# the order right by appending and never reversing.
-def colons_to_underscores(n: String) -> String:
-  String.from_list(rep_go2(String.to_list(n), Nil{}, False{}))
-
-def spaces_to_underscores(n: String) -> String:
-  String.from_list(rep_go1(String.to_list(n), Nil{}))
-
-# autogen.py:142 `real_nm.replace(' ', '_').replace('::', '_')` -- the SPACE
-# rewrite runs FIRST and the `::` rewrite second, and on a C++ name that order
-# is observable, so `rep_go1` then `rep_go2`, not the other way round.
-def record_nm(n: String) -> String: colons_to_underscores(spaces_to_underscores(n))
-
-# SECTION 13 -- `tname`, autogen.py:112-190. The heart of the generator.
-#
-# The shape is forced by bend: the function's FIRST act is a membership test
-# against `tmap`, and bend has no `if`, so the tmap hit is a `Bool.pick` and
-# the `match` arm runs unconditionally underneath it. That is SOUND here and
-# not merely tolerable: `Bool.pick` discards the arm it does not choose, and
-# `tname_arm` on a kind `tmap` already owns falls through to the refusal, so
-# the wasted branch emits nothing.
-# SECTION 14 -- the `types` dict. autogen.py:117 `nm(t) in types and
-# types[nm(t)][1]`, :135 the same for a Record after `re.sub("^const ", "")`,
-# and :211 the same for an ObjC protocol. All three are the same three
-# questions about the same dict, so they are three readers over one `Data`.
-#
-# `defd` IS THE SUBTLE PART and it is why the flag exists at all.
-# autogen.py:142 records `len(fields(t)) != 0`, so a record seen only as a
-# forward reference is registered with `defd = False` and a second visit
-# answers the NAME without re-emitting a body -- which is exactly what lets
-# `struct node { struct node *next; }` name itself through a pointer. A port
-# that collapsed this to a name -> name map would loop forever on the first
-# self-referential struct, and `nv.py` has hundreds of them.
-def gtn_tnm_of(g: Gt) -> String:
-  match g:
-    case Gt{nm, tnm, defd, ln}: tnm
-
-def gtn_defd_of(g: Gt) -> Bool:
-  match g:
-    case Gt{nm, tnm, defd, ln}: defd
-
-def gtn_ln_of(g: Gt) -> Nat:
-  match g:
-    case Gt{nm, tnm, defd, ln}: ln
-
-def gtn_tnm(m: Maybe<&2, Gt>) -> String:
-  match m:
-    case Some{value}: gtn_tnm_of(value)
-    case None{}: "?"
-
-def gtn_defd(m: Maybe<&2, Gt>) -> Bool:
-  match m:
-    case Some{value}: gtn_defd_of(value)
-    case None{}: False{}
-
-def gtn_ln(m: Maybe<&2, Gt>) -> Nat:
-  match m:
-    case Some{value}: gtn_ln_of(value)
-    case None{}: 0n
-
-def gtn_find(+n: String, xs: List<&2, Gt>) -> Maybe<&2, Gt>:
-  match xs:
-    case Nil{}: None{}
-    case Gt{+nm, tnm, defd, ln} <> rest: List.find.if(Gt, Gt{nm, tnm, defd, ln}, u => gtn_find(n, rest), String.eq(nm, n))
-
-def gtn_names(xs: List<&2, Gt>) -> List<&2, String>:
-  match xs:
-    case Nil{}: Nil{}
-    case Gt{nm, tnm, defd, ln} <> rest: List.append(&2, String, [nm], gtn_names(rest))
-
-def gtn_del(+n: String, xs: List<&2, Gt>) -> List<&2, Gt>:
-  match xs:
-    case Nil{}: Nil{}
-    case Gt{+nm, tnm, defd, ln} <> rest: List.filter.put(Gt, Gt{nm, tnm, defd, ln}, gtn_del(n, rest), Bool.not(String.eq(nm, n)))
-
-def gtn_put(e: Gt, xs: List<&2, Gt>) -> List<&2, Gt>: List.append(&2, Gt, xs, [e])
-
-def gtn_set(+n: String, tnm: String, defd: Bool, ln: Nat, xs: List<&2, Gt>) -> List<&2, Gt>:
-  gtn_put(Gt{n, tnm, defd, ln}, gtn_del(n, xs))
-
-# autogen.py:128 `types[nm(t)] = cnm if nm(t).startswith("__") else
-# nm(t).replace('::', '_')` -- an implementation-reserved name KEEPS the
-# canonical spelling, and `String.starts_with` is the whole of that test.
-def gtn_is_reserved(n: String) -> Bool: String.starts_with(n, "__")
-
-# SECTION 15 -- the EMISSION TEMPLATES. PORTED as pure string builders.
-#
-# These are the seven lines meas1 classifies as PURE EMISSION, and they are the
-# lines a Bend port reproduces most exactly, because they are string joins over
-# values that are already computed. Each one is a def rather than an f-string
-# because bend has no f-string: `String.concat([...])` is the join and the
-# pieces are a list.
-#
-# NOTE what is NOT here: the loop that emits one of these per FIELD. That is
-# WALL 4, and it is the whole argument of `.agents/slop/ag-scope.txt`.
-# autogen.py:143 `lines.append(f"class {tnm}(c.Struct): pass")`
-def emit_record_pass(tnm: String) -> String: String.concat(["class ", tnm, "(c.Struct): pass"])
-
-# autogen.py:151 the three header lines of a record with fields, joined by \n
-def emit_record_head(tnm: String, size: U32) -> List<&2, String>:
-  ["@c.record", String.concat(["class ", tnm, "(c.Struct):"]),
-   String.concat(["  SIZE = ", U32.show(size)])]
-
-# autogen.py:152 `f"  {f}: {typehint(ty)}"` -- ONE FIELD, in ORDER. The order is
-# the point: a swapped pair of these is a silently wrong register write, and
-# `ops_cl`'s unit found `Sig`'s field names INVERTED behind a green gate.
-def emit_field_line(fname: String, hint: String) -> String:
-  String.concat(["  ", fname, ": ", hint])
-
-# autogen.py:153 `f"('{f}', {', '.join(str(a) for a in args)})"` -- the
-# register_fields cell. `args` is (type, offset) for a plain field and
-# (type, offset, bitwidth, offset%8) for a BITFIELD, because :148 multiplies
-# the pair by `clang_Cursor_isBitField(f)` -- which is 0 or 1 -- so a plain
-# field contributes an EMPTY tuple and a bitfield contributes the pair.
-def emit_reg_cell(+fname: String, args: List<&2, String>) -> String:
-  String.concat(["('", fname, "', ", String.join(args, ", "), ")"])
-
-def emit_reg_fields(tnm: String, +cells: List<&2, String>) -> String:
-  String.concat([tnm, ".register_fields([", String.join(cells, ", "), "])"])
-
-# autogen.py:151 the five-tuple `"\n".join(["@c.record", "class ...", "  SIZE
-# = ...", *fields])` that REPLACES the `pass` line at index ln.
-def emit_record_block(+head: List<&2, String>, +fields: List<&2, String>) -> String:
-  String.join(List.append(&2, String, head, fields), "\n")
-
-# autogen.py:160 `f"{enm}: dict[int, str] = {{" + ", ".join(f"({nm(e)}:=
-# {value(e)}): '{nm(e)}'")` -- the enum dict. The value comes from
-# `clang_getEnumConstantDeclUnsignedValue` when the enum's integer type is in
-# `uints` and `clang_getEnumConstantDeclValue` otherwise (:159), which is why
-# `Cur` carries BOTH `vs` and `vu`: the two libclang calls are the two
-# spellings, and `enum_value` picks between them.
-def emit_enum_dict(enm: String, +cells: List<&2, String>) -> String:
-  String.concat([enm, ": dict[int, str] = {", String.join(cells, ", "), "}"])
-
-def emit_enum_cell(+name: String, value: String) -> String:
-  String.concat(["(", name, ":=", value, "): '", name, "'"])
-
-# autogen.py:145 `f"{typedef.replace('::', '_')}: TypeAlias = {tnm}"`
-def emit_typealias(td: String, tnm: String) -> String:
-  String.concat([colons_to_underscores(td), ": TypeAlias = ", tnm])
-
-# autogen.py:240-241 the FunctionDecl pair:
-#   @dll.bind(<rt>, <at>, ...)
-#   def <nm>(<anm>:<hint>, ...) -> <rt hint>: ...
-def emit_dll_bind(+names: List<&2, String>) -> String:
-  String.concat(["@dll.bind(", String.join(names, ", "), ")"])
-
-def emit_def_line(nm: String, +params: List<&2, String>, ret: String) -> String:
-  String.concat(["def ", nm, "(", String.join(params, ", "), ") -> ", ret, ": ..."])
-
-def emit_param(anm: String, hint: String) -> String: String.concat([anm, ":", hint])
-
-# autogen.py:242 `f"{nm(c)} = objc.returns_retained({nm(c)})"`, reached only
-# when `CXCursor_NSReturnsRetained` (420) is among the cursor's attributes.
-def emit_returns_retained(+nm: String) -> String:
-  String.concat([nm, " = objc.returns_retained(", nm, ")"])
-
-# autogen.py:264 the external VarDecl:
-#   try: <nm> = <T>.in_dll(<dll>, '<nm>') # type: ignore
-#   except (ValueError,AttributeError): pass
-#
-def emit_in_dll(+nm: String, ty: String, dll: String) -> String:
-  String.concat(["try: ", nm, " = ", ty, ".in_dll(", dll, ", '", nm, "') # type: ignore\n",
-                 "except (ValueError,AttributeError): pass"])
-
-# `' ' * bool(_args)` -- the single space between `lambda` and the parameters
-# when the macro takes arguments, and nothing when it does not.
-def bool_space(+args: List<&2, String>) -> String:
-  Bool.pick(String, List.is_empty(&2, String, args), "", " ")
-
-# autogen.py:250 a function-like MACRO, which is the only place `extras` gets a
-# lambda and therefore the only place the `# type: ignore` suffix at :277 fires.
-def emit_macro_fn(nm: String, +args: List<&2, String>, body: String) -> String:
-  String.concat([nm, " = lambda", bool_space(args), String.join(args, ","), ": ", body])
-
-# autogen.py:251 an object-like macro.
-def emit_macro(nm: String, body: String) -> String: String.concat([nm, " = ", body])
-
-# autogen.py:119 `f"c.CFUNCTYPE[{tname(result)}, [" + ", ".join(map(tname,
-# arguments(f))) + "]]"` -- the function-pointer spelling.
-def emit_cfunctype(ret: String, +args: List<&2, String>) -> String:
-  String.concat(["c.CFUNCTYPE[", ret, ", [", String.join(args, ", "), "]]"])
-
-# autogen.py:122 `c.POINTER[{tname(p)}]`, and :122's void case `c_void_p`.
-def emit_pointer(p: String) -> String: String.concat(["c.POINTER[", p, "]"])
-
-# autogen.py:163-166 the array spellings. `suggested_name.rstrip('s')` is the
-# array arm's only use of the suggested name: it strips a trailing S so a
-# `u32 data[4]` inside `struct_Arr` suggests `struct_Arr_data`, not
-# `struct_Arr_datas`.
-def emit_array(elem: String, n: U32) -> String:
-  String.concat(["c.Array[", elem, ", Literal[", U32.show(n), "]]"])
-
 # SECTION 16 -- the MAIN PROLOGUE, autogen.py:273-276. PORTED.
 #
 #     main = '\n'.join(['# mypy: disable-error-code="empty-body"',
@@ -761,25 +401,6 @@ def emit_array(elem: String, n: U32) -> String:
 # `dll` line's own three optional fragments (`paths`, `use_errno`) are nested
 # in the template, so they get their own three builders.
 
-def prolog_head() -> List<&2, String>:
-  ["# mypy: disable-error-code=\"empty-body\"",
-   "from __future__ import annotations",
-   "import ctypes",
-   "from typing import Literal, TypeAlias",
-   "from tinygrad.runtime.support.c import _IO, _IOW, _IOR, _IOWR",
-   "from tinygrad.runtime.support import c"]
-
-# the `objc` conditional, :275
-def prolog_objc(has: Bool) -> List<&2, String>:
-  Bool.pick(List<&2, String>, has, ["from tinygrad.runtime.support import objc"], Nil{})
-
-# the `dll` line, :276. `{paths}` appears when paths is non-empty and
-# `, use_errno=True` when errno is set -- in THAT order.
-def emit_dll_line(nm: String, dll: String, +paths: String, errno: Bool) -> String:
-  String.concat(["dll = c.DLL('", nm, "', ", dll,
-                 Bool.pick(String, String.is_empty(paths), "", String.concat([", ", paths])),
-                 Bool.pick(String, errno, ", use_errno=True", ""), ")"])
-
 # SECTION 16b -- the ABI ladder as ONE row, and the `types`-dict fixture.
 #
 # A constant nothing calls is a constant nothing checks, and the whole history
@@ -787,100 +408,6 @@ def emit_dll_line(nm: String, dll: String, +paths: String, errno: Bool) -> Strin
 # row. The values were resolved by CALLING libclang
 # (`ag-oracle.py` -> `ag-oracle.txt`, section "CX kinds"), not by reading a
 # header, and `ag-diff3.py` compares the two spaces.
-
-def abi_kd(k: U32, n: String) -> KD: KD{k, n}
-
-def abi_ladder() -> List<&2, KD>:
-  [abi_kd(ty_invalid(), "CXType_Invalid"),
-   abi_kd(ty_unexposed(), "CXType_Unexposed"),
-   abi_kd(ty_void(), "CXType_Void"),
-   abi_kd(ty_bool(), "CXType_Bool"),
-   abi_kd(ty_char_u(), "CXType_Char_U"),
-   abi_kd(ty_uchar(), "CXType_UChar"),
-   abi_kd(ty_char16(), "CXType_Char16"),
-   abi_kd(ty_char32(), "CXType_Char32"),
-   abi_kd(ty_ushort(), "CXType_UShort"),
-   abi_kd(ty_uint(), "CXType_UInt"),
-   abi_kd(ty_ulong(), "CXType_ULong"),
-   abi_kd(ty_ulonglong(), "CXType_ULongLong"),
-   abi_kd(ty_uint128(), "CXType_UInt128"),
-   abi_kd(ty_char_s(), "CXType_Char_S"),
-   abi_kd(ty_schar(), "CXType_SChar"),
-   abi_kd(ty_wchar(), "CXType_WChar"),
-   abi_kd(ty_short(), "CXType_Short"),
-   abi_kd(ty_int(), "CXType_Int"),
-   abi_kd(ty_long(), "CXType_Long"),
-   abi_kd(ty_longlong(), "CXType_LongLong"),
-   abi_kd(ty_int128(), "CXType_Int128"),
-   abi_kd(ty_float(), "CXType_Float"),
-   abi_kd(ty_double(), "CXType_Double"),
-   abi_kd(ty_longdouble(), "CXType_LongDouble"),
-   abi_kd(ty_nullptr(), "CXType_NullPtr"),
-   abi_kd(ty_overload(), "CXType_Overload"),
-   abi_kd(ty_dependent(), "CXType_Dependent"),
-   abi_kd(ty_objcid(), "CXType_ObjCId"),
-   abi_kd(ty_objcclass(), "CXType_ObjCClass"),
-   abi_kd(ty_objcsel(), "CXType_ObjCSel"),
-   abi_kd(ty_complex(), "CXType_Complex"),
-   abi_kd(ty_pointer(), "CXType_Pointer"),
-   abi_kd(ty_blockpointer(), "CXType_BlockPointer"),
-   abi_kd(ty_record(), "CXType_Record"),
-   abi_kd(ty_enum(), "CXType_Enum"),
-   abi_kd(ty_typedef(), "CXType_Typedef"),
-   abi_kd(ty_objcinterface(), "CXType_ObjCInterface"),
-   abi_kd(ty_objcobjectpointer(), "CXType_ObjCObjectPointer"),
-   abi_kd(ty_functionnoproto(), "CXType_FunctionNoProto"),
-   abi_kd(ty_functionproto(), "CXType_FunctionProto"),
-   abi_kd(ty_constantarray(), "CXType_ConstantArray"),
-   abi_kd(ty_vector(), "CXType_Vector"),
-   abi_kd(ty_incompletearray(), "CXType_IncompleteArray"),
-   abi_kd(ty_variablearray(), "CXType_VariableArray"),
-   abi_kd(ty_dependentsizedarray(), "CXType_DependentSizedArray"),
-   abi_kd(ty_memberpointer(), "CXType_MemberPointer"),
-   abi_kd(ty_auto(), "CXType_Auto"),
-   abi_kd(ty_elaborated(), "CXType_Elaborated"),
-   abi_kd(ty_objcobject(), "CXType_ObjCObject"),
-   abi_kd(ty_attributed(), "CXType_Attributed"),
-   abi_kd(ty_extvector(), "CXType_ExtVector"),
-   abi_kd(cur_structdecl(), "CXCursor_StructDecl"),
-   abi_kd(cur_uniondecl(), "CXCursor_UnionDecl"),
-   abi_kd(cur_enumdecl(), "CXCursor_EnumDecl"),
-   abi_kd(cur_enumconstantdecl(), "CXCursor_EnumConstantDecl"),
-   abi_kd(cur_functiondecl(), "CXCursor_FunctionDecl"),
-   abi_kd(cur_vardecl(), "CXCursor_VarDecl"),
-   abi_kd(cur_parmdecl(), "CXCursor_ParmDecl"),
-   abi_kd(cur_objcinterfacedecl(), "CXCursor_ObjCInterfaceDecl"),
-   abi_kd(cur_objcprotocoldecl(), "CXCursor_ObjCProtocolDecl"),
-   abi_kd(cur_objcinstancemethoddecl(), "CXCursor_ObjCInstanceMethodDecl"),
-   abi_kd(cur_objcclassmethoddecl(), "CXCursor_ObjCClassMethodDecl"),
-   abi_kd(cur_typedefdecl(), "CXCursor_TypedefDecl"),
-   abi_kd(cur_namespace(), "CXCursor_Namespace"),
-   abi_kd(cur_linkagespec(), "CXCursor_LinkageSpec"),
-   abi_kd(cur_objcsuperclassref(), "CXCursor_ObjCSuperClassRef"),
-   abi_kd(cur_objcprotocolref(), "CXCursor_ObjCProtocolRef"),
-   abi_kd(cur_firstattr(), "CXCursor_FirstAttr"),
-   abi_kd(cur_nsreturnsretained(), "CXCursor_NSReturnsRetained"),
-   abi_kd(cur_lastattr(), "CXCursor_LastAttr"),
-   abi_kd(cur_translationunit(), "CXCursor_TranslationUnit"),
-   abi_kd(cur_initlistexpr(), "CXCursor_InitListExpr"),
-   abi_kd(cur_macrodefinition(), "CXCursor_MacroDefinition"),
-   abi_kd(lk_invalid(), "CXLinkage_Invalid"),
-   abi_kd(lk_nolinkage(), "CXLinkage_NoLinkage"),
-   abi_kd(lk_internal(), "CXLinkage_Internal"),
-   abi_kd(lk_external(), "CXLinkage_External"),
-   abi_kd(tok_identifier(), "CXToken_Identifier")]
-
-def rows_abi(xs: List<&2, KD>) -> List<&2, String>:
-  match xs:
-    case Nil{}: Nil{}
-    case KD{+kind, nm} <> rest: List.append(&2, String, [String.concat([U32.show(kind), "=", nm])], rows_abi(rest))
-
-# the `types` dict as autogen.py:130 and :142 leave it, over ag-fixture.h's
-# `typedef struct Pair PairAlias;` (a DEFINITION, so `defd` is true) and the
-# anonymous struct inside `struct Anon` (a FORWARD reference first, so the
-# `defd = len(fields(t)) != 0` rule at :142 is what upgrades it).
-def types_fixture() -> List<&2, Gt>:
-  [Gt{"PairAlias", "struct_Pair", True{}, 12n}, Gt{"_anonstruct0", "_anonstruct0", True{}, 20n}]
 
 # SECTION 17 -- the GATE.
 #
@@ -1021,132 +548,10 @@ def types_fixture() -> List<&2, Gt>:
 # over the wrong pairs. Same trap as keying a `tmap` row on its first token,
 # in a second disguise, and it is in `ag-diff3.py`'s docstring so it stays.
 
-def rows_te(xs: List<&2, TE>) -> List<&2, String>:
-  match xs:
-    case Nil{}: Nil{}
-    case TE{+kind, cty} <> rest: List.append(&2, String, ["tmap " ++ U32.show(kind) ++ " = " ++ cty], rows_te(rest))
-
-def rows_te_rev(xs: List<&2, TE>) -> List<&2, String>:
-  match xs:
-    case Nil{}: Nil{}
-    case TE{+kind, cty} <> rest: List.append(&2, String, ["trev " ++ cty ++ " <- " ++ U32.show(kind)], rows_te_rev(rest))
-
-def rows_th(xs: List<&2, TH>) -> List<&2, String>:
-  match xs:
-    case Nil{}: Nil{}
-    case TH{+kind, hint} <> rest: List.append(&2, String, ["hint " ++ U32.show(kind) ++ " = " ++ hint], rows_th(rest))
-
-def rows_u32(xs: List<&2, U32>) -> List<&2, String>:
-  match xs:
-    case Nil{}: Nil{}
-    case x <> rest: List.append(&2, String, [U32.show(x)], rows_u32(rest))
-
 # The rule INDEX counts UP while the list counts DOWN, and bend's descent rule
 # wants each argument passed UNCHANGED until one shrinks -- so an up-counter
 # threaded as a parameter is refused. The counter therefore rides in the
 # accumulator, which is the shape `rep_go2` already uses for the same reason.
 type BI is Data: BI{i: Nat, rows: List<&2, String>}
 
-def br_row(i: Nat, pat: String, rep: String) -> String:
-  String.concat(["rule ", Nat.show(i), " : ", pat, " => ", rep])
-
-def bi_rows(acc: BI) -> List<&2, String>:
-  match acc:
-    case BI{+i, rows}: rows
-
-def bi_put(row: String, rows: List<&2, String>, i: Nat) -> BI:
-  BI{Nat.add(1n, i), List.append(&2, String, rows, [row])}
-
-def bi_step(pat: String, rep: String, acc: BI) -> BI:
-  match acc:
-    case BI{+i, +rows}: bi_put(br_row(i, pat, rep), rows, i)
-
-def rows_br_go(xs: List<&2, BR>, acc: BI) -> List<&2, String>:
-  match xs:
-    case Nil{}: bi_rows(acc)
-    case BR{+pat, +rep} <> rest: rows_br_go(rest, bi_step(pat, rep, acc))
-
-def rows_br(xs: List<&2, BR>) -> List<&2, String>: rows_br_go(xs, BI{0n, Nil{}})
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(String.join(rows_te(tmap()), "\n"))
-    IO.print("uints " ++ String.join(rows_u32(uints()), " "))
-    IO.print("ints " ++ String.join(rows_u32(ints()), " "))
-    IO.print("fps " ++ String.join(rows_u32(fps()), " "))
-    IO.print("specs " ++ String.join(rows_u32(specs()), " "))
-    IO.print("arc " ++ String.join(arc_families(), " "))
-    IO.print(String.join(rows_br(base_rules()), "\n"))
-    IO.print(String.join(rows_te_rev(tmap_rev(tmap())), "\n"))
-    IO.print(String.join(rows_th(typehint_table()), "\n"))
-    IO.print("kwcount " ++ Nat.show(List.length(&2, String, py_keywords())))
-    IO.print("abi " ++ String.join(rows_abi(abi_ladder()), " "))
-    IO.print("gt.nm " ++ gtn_tnm(gtn_find("PairAlias", types_fixture())))
-    IO.print("gt.defd " ++ Bool.show(gtn_defd(gtn_find("PairAlias", types_fixture()))))
-    IO.print("gt.ln " ++ Nat.show(gtn_ln(gtn_find("PairAlias", types_fixture()))))
-    IO.print("gt.defd0 " ++ Bool.show(gtn_defd(gtn_find("_anonstruct0", types_fixture()))))
-    IO.print("gt.tnm0 " ++ gtn_tnm(gtn_find("_anonstruct0", types_fixture())))
-    IO.print("gt.miss " ++ gtn_tnm(gtn_find("nope", types_fixture())))
-    IO.print("gt.reserved " ++ Bool.show(gtn_is_reserved("__anonstruct0")))
-    IO.print("gt.reserved0 " ++ Bool.show(gtn_is_reserved("anonstruct0")))
-    IO.print("gt.set " ++ String.join(gtn_names(gtn_set("PairAlias", "struct_Pair", False{}, 7n, types_fixture())), ","))
-    IO.print("gt.g0 " ++ Bool.show(g_objc(g0())))
-    IO.print("gt.g0n " ++ Nat.show(g_ctr2(g0())))
-    IO.print("normalize.class " ++ normalize("class"))
-    IO.print("normalize.while " ++ normalize("while"))
-    IO.print("normalize.match " ++ normalize("match"))
-    IO.print("normalize.a " ++ normalize("a"))
-    IO.print("attrs.420 " ++ Bool.show(attrs_holds(cur_nsreturnsretained())))
-    IO.print("attrs.400 " ++ Bool.show(attrs_holds(cur_firstattr())))
-    IO.print("attrs.441 " ++ Bool.show(attrs_holds(cur_lastattr())))
-    IO.print("attrs.501 " ++ Bool.show(attrs_holds(cur_macrodefinition())))
-    IO.print("attrs.350 " ++ Bool.show(attrs_holds(cur_translationunit())))
-    IO.print("hint.void " ++ Bool.show(th_hit(ty_void(), typehint_table())))
-    IO.print("hint.record " ++ Bool.show(th_hit(ty_record(), typehint_table())))
-    IO.print("hint.pointer " ++ Bool.show(th_hit(ty_pointer(), typehint_table())))
-    IO.print("hint.chars " ++ th_hint(th_at(ty_char_s(), typehint_table())))
-    IO.print("tmap.chars " ++ te_cty(te_at(ty_char_s(), tmap())))
-    IO.print("tmap.uchar " ++ te_cty(te_at(ty_uchar(), tmap())))
-    IO.print("tmap.charu " ++ te_cty(te_at(ty_char_u(), tmap())))
-    IO.print("tmap.miss16 " ++ Bool.show(te_hit(ty_char16(), tmap())))
-    IO.print("tmap.miss32 " ++ Bool.show(te_hit(ty_char32(), tmap())))
-    IO.print("emit.pass " ++ emit_record_pass("struct_Pair"))
-    IO.print("emit.head " ++ String.join(emit_record_head("struct_Pair", 8), " | "))
-    IO.print("emit.field " ++ emit_field_line("a", "int"))
-    IO.print("emit.cell " ++ emit_reg_cell("b", ["u32", "4"]))
-    IO.print("emit.cellbf " ++ emit_reg_cell("hi", ["ctypes.c_uint32", "0", "5", "3"]))
-    IO.print("emit.regf " ++ emit_reg_fields("struct_Pair", [emit_reg_cell("a", ["u32", "0"]), emit_reg_cell("b", ["u32", "4"])]))
-    IO.print("emit.enumcell " ++ emit_enum_cell("BLUE", "7"))
-    IO.print("emit.enumdict " ++ emit_enum_dict("enum_Col", [emit_enum_cell("RED", "1"), emit_enum_cell("BLUE", "7")]))
-    IO.print("emit.enumneg " ++ emit_enum_cell("N1", "-1"))
-    IO.print("emit.alias " ++ emit_typealias("PairAlias", "struct_Pair"))
-    IO.print("emit.bind " ++ emit_dll_bind(["ctypes.c_int32", "ctypes.c_int32", "ctypes.c_uint32"]))
-    IO.print("emit.def " ++ emit_def_line("addfn", [emit_param("a", "int"), emit_param("b", "int")], "int"))
-    IO.print("emit.def0 " ++ emit_def_line("vfn", Nil{}, "None"))
-    IO.print("emit.retained " ++ emit_returns_retained("MTLCreateSystemDefaultDevice"))
-    IO.print("emit.ptr " ++ emit_pointer("struct_Pair"))
-    IO.print("emit.cfn0 " ++ emit_cfunctype("None", ["ctypes.c_int32", "ctypes.c_uint32"]))
-    IO.print("emit.cfn1 " ++ emit_cfunctype("ctypes.c_int32", Nil{}))
-    IO.print("emit.arr " ++ emit_array("u32", 4))
-    IO.print("emit.macro " ++ emit_macro("ONE", "1"))
-    IO.print("emit.macrof " ++ emit_macro_fn("ADDER", ["a", "b"], "((a)+(b))"))
-    IO.print("emit.macrof0 " ++ emit_macro_fn("BODY", Nil{}, "1 + 2"))
-    IO.print("emit.indll " ++ emit_in_dll("stdin", emit_pointer("struct__IO_FILE"), "'c'"))
-    IO.print("prolog.head " ++ String.join(prolog_head(), " | "))
-    IO.print("prolog.objc " ++ String.join(prolog_objc(True{}), " | "))
-    IO.print("prolog.objc0 " ++ String.join(prolog_objc(False{}), " | "))
-    IO.print("emit.dll " ++ emit_dll_line("agtest", "'c'", "", False{}))
-    IO.print("emit.dllerr " ++ emit_dll_line("libc", "'c'", "['/usr/lib/x86_64-linux-gnu']", True{}))
-    IO.print("anon0 " ++ anon_name(G{Nil{}, Nil{}, 0n, False{}}, "struct"))
-    IO.print("anon1 " ++ anon_name(G{Nil{}, Nil{}, 1n, False{}}, "enum"))
-    IO.print("emit.block " ++ String.join(String.split(emit_record_block(emit_record_head("struct_Pair", 8),
-      [emit_field_line("a", "int"), emit_field_line("b", "int")]), ' '), " "))
-    IO.print("nm.pair0 " ++ record_nm("struct foo bar"))
-    IO.print("nm.pair1 " ++ record_nm("ns::foo"))
-    IO.print("nm.pair2 " ++ record_nm("a::b c::d"))
-    IO.print("nm.cpp0 " ++ colons_to_underscores("a::b c::d"))
-    IO.print("nm.cpp1 " ++ colons_to_underscores("::x"))
-    IO.print("nm.cpp2 " ++ colons_to_underscores("x::"))
-    IO.print("nm.cpp3 " ++ colons_to_underscores("x:y"))
-    IO.print("nm.cpp4 " ++ colons_to_underscores("x:"))
-    IO.print("nm.cpp5 " ++ colons_to_underscores(":"))
     

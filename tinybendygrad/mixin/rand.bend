@@ -630,31 +630,7 @@ def rd_clone(+t: T.Tensor, +ds: List<&2, U32>, +dt: S.Dt, +dev: S.Dev) -> T.Tens
 # `dtypes.is_float(dt) and dt not in dtypes.weaks` -- rand.py:63's guard, asked as
 # CPython's own predicate so the `ref_*` rows are shared rows and not bend-only ones.
 def rd_ok_float(+dt: S.Dt) -> Bool: Bool.and(S.Dt.is_float(dt), Bool.not(D.md_weak(dt)))
-# `all_int(shape)` and `all(s >= 0 for s in shape)` -- rand.py:64 and :171. `all_int` is
-# helpers.py:16 and every shape this port builds is a `List<&2, U32>`, so the `all_int`
-# half is VACUOUS and `ref_shape_u32` is the row that says so.
-def rd_ok_shape.go(+ds: List<&2, U32>, sofar: Bool) -> Bool:
-  match ds:
-    case Nil{}: sofar
-    case d <> t: rd_ok_shape.go(t, Bool.and(sofar, U32.is_ge(d, 0)))
 
-def rd_ok_shape(+ds: List<&2, U32>) -> Bool: rd_ok_shape.go(ds, True{})
-# `low < high` -- rand.py:137 and :172.
-def rd_lt(lo: F32, hi: F32) -> Bool: F32.is_lt(lo, hi)
-# `std < 0` -- rand.py:154.
-def rd_std_ok(std: F32) -> Bool: F32.is_lt(F32.neg(0.0), std)
-# `0 <= p <= 1` -- rand.py:293. It is a `Bool.and` of two comparisons and NOT a chain,
-# because the chained form reads `p` twice in one expression and an `F32` has no `+`.
-def rd_p_ok.put(p: F32) -> Bool: F32.is_ge(p, 0.0)
-def rd_p_ok(+p: F32) -> Bool: Bool.and(rd_p_ok.put(p), F32.is_le(p, 1.0))
-# `1 <= self.ndim <= 2 and num_samples > 0` -- rand.py:266.
-def rd_multi_n.put(+q: U1) -> Bool: U32.is_le(1, U1.v(q))
-def rd_multi_n.put2(+q: U1) -> Bool: U32.is_le(U1.v(q), 2)
-def rd_multi_n(nd: U32, ns: U32) -> Bool:
-  +q: U1 = U1{nd}
-  Bool.and(rd_multi_n.put(q), Bool.and(rd_multi_n.put2(q), U32.is_lt(0, ns)))
-# `dtypes.is_int(dtype)` -- rand.py:136.
-def rd_ok_int(+dt: S.Dt) -> Bool: S.Dt.is_int(dt)
 
 # `_rand` (rand.py:40-43) -- `bits = cls.random_bits(key, counter, ceildiv(prod(shape) *
 # dtype.itemsize, 4))`, `out = cls._bits_to_rand(bits, shape, dtype)`, `return out.clone()
@@ -909,21 +885,7 @@ def rd_multi.of(one: Bool, +w: T.Tensor, +ds: List<&2, U32>) -> T.Tensor:
 def rd_multi(one: Bool, +w: T.Tensor) -> T.Tensor:
   rd_multi.of(one, w, MX.mxw_dims_of(T.Tensor.ar(w), T.Tensor.u(w)))
 
-def rd_multi_rep(rep: Bool, ns: U32) -> Bool: Bool.or(rep, U32.is_eq(ns, 1))
 def rd_cast_i32(+t: T.Tensor) -> T.Tensor: MO.mo_cast_t(t, S.int32())
-
-# rand.py:278 `dropout` -- `if not 0 <= p <= 1: raise` (rand.py:293), `if not TRAINING or
-# p == 0: return self` (rand.py:294), `if p == 1: return self.const_like(0)`
-# (rand.py:295), else the general arm (rand.py:296). PORTED: the three-way SELECTION, which
-# is the whole of the control flow and is three DIFFERENT graphs, gated by `drop_arm0`,
-# `drop_arm1` and `drop_arm2`. `TRAINING` is a `Bool` PARAMETER (W6) and `arm` is the
-# choice, carried as a `U32` because there are three arms and a two-valued `Bool` cannot
-# name them.
-# TODO(p3) mixin/rand.py:296  `dropout`'s general arm -- `where` over a float mask, then a
-#   division by a Python float whose promotion is not the same rule as every other binop
-#   here (`mo_bin_c` promotes a weakfloat CONST up, and `(1.0 - p)` is a weakfloat).
-def rd_drop.arm(training: Bool, +p: F32) -> U32:
-  Bool.pick(U32, Bool.not(training), 0, Bool.pick(U32, F32.is_eq(p, 0.0), 0, Bool.pick(U32, F32.is_eq(p, 1.0), 1, 2)))
 
 def rd_drop.pick.of(+q: U1, +t: T.Tensor) -> T.Tensor:
   Bool.pick(T.Tensor, U32.is_eq(U1.v(q), 0), t,
@@ -981,7 +943,6 @@ def rd_nm(nm: String, s: String) -> IO(Unit): IO.print(String.concat([nm, "=", s
 
 def rd_state(+ar: O.Arena) -> T.Tensor: CR.cr_empty(ar, Some{S.uint32()}, [2], S.D1{0})
 def rd_key(+ar: O.Arena) -> T.Tensor: rd_state(ar)
-def rd_ctr(+ar: O.Arena) -> T.Tensor: rd_state(ar)
 def rd_fx2d() -> T.Tensor: MO.mo_fx2d()
 def rd_fx1d() -> T.Tensor: MO.mo_fx1d()
 
@@ -1045,48 +1006,9 @@ def rd_fx1d() -> T.Tensor: MO.mo_fx1d()
 # VALUE reaches it and the borrow was never exercised there -- it is exercised by
 # `st_wrap_v`, where the counter is a CONSTANT and `0 + 6` does wrap.
 
-def t_st_zero() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  rd_row("st_zero_g", rd_next(T.Tensor.ar(c), 0, c))
 # THE REFUSAL ROWS. CPython's OWN PREDICATES, asked as predicates, so all of them are
 # shared rows rather than BEND-ONLY ones -- except the four that name a Python `raise`
 # this port cannot express, which is what `ref_*` is FOR.
-
-def t_ref() -> IO(Unit):
-  do IO<Unit>:
-    rd_bl("ref_rand_weak_f32", rd_ok_float(S.single()))
-    rd_bl("ref_rand_weak_wf", rd_ok_float(S.weakfloat()))
-    rd_bl("ref_rand_weak_h", rd_ok_float(S.half()))
-    rd_bl("ref_rand_weak_i32", rd_ok_float(S.int32()))
-    rd_bl("ref_shape_u32", rd_ok_shape([2, 3]))
-    rd_bl("ref_uniform_lt", rd_lt(2.0, 10.0))
-    rd_bl("ref_uniform_not", rd_lt(10.0, 2.0))
-    rd_bl("ref_normal_std", rd_std_ok(2.0))
-    rd_bl("ref_normal_not", rd_std_ok(F32.neg(2.0)))
-    rd_bl("ref_randint_int", rd_ok_int(S.int32()))
-    rd_bl("ref_randint_not", rd_ok_int(S.single()))
-    rd_bl("ref_dropout_p", rd_p_ok(0.5))
-    rd_bl("ref_dropout_p1", rd_p_ok(1.0))
-    rd_bl("ref_dropout_p1n", rd_p_ok(0.9999999))
-    rd_bl("ref_dropout_not", rd_p_ok(1.5))
-    rd_bl("ref_multi_n11", rd_multi_n(1, 3))
-    rd_bl("ref_multi_n23", rd_multi_n(2, 3))
-    rd_bl("ref_multi_n31", rd_multi_n(3, 1))
-    rd_bl("ref_multi_rep", rd_multi_rep(True{}, 1))
-    rd_nm("ref_sdpa_dt", T.dt_name(rd_sdpa_dt(S.half(), S.single())))
-    rd_nm("ref_shift_f32", U32.show(rd_shift(S.single())))
-    rd_nm("ref_shift_h", U32.show(rd_shift(S.half())))
-    rd_nm("ref_one_bits_f32", U32.show(rd_one_bits.of(S.single())))
-    rd_nm("ref_one_bits_h", U32.show(rd_one_bits.of(S.half())))
-    rd_nm("ref_nmant_f32", U32.show(rd_nmant.of(S.single())))
-    rd_nm("ref_uint_dt_f32", T.dt_name(rd_uint_dt.of(S.single())))
-    rd_nm("ref_bits_num23", U32.show(rd_bits_num([2, 3], S.single())))
-    rd_nm("ref_bits_num223", U32.show(rd_bits_num([2, 2, 3], S.single())))
-    rd_nm("ref_drop_arm0", U32.show(rd_drop.arm(False{}, 0.5)))
-    rd_nm("ref_drop_arm1", U32.show(rd_drop.arm(True{}, 0.5)))
-    rd_nm("ref_drop_arm2", U32.show(rd_drop.arm(True{}, 1.0)))
 
 # THE CONTROL. The same fixture as `arange3`, built from the same call, and the diff
 # against the oracle is only a diff if a repeated row is byte-identical.

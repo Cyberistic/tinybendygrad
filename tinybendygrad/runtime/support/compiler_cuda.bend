@@ -105,8 +105,6 @@
 #   TODO(p3) compiler_cuda.py:71  symbol=compile -- the two `tempfile.NamedTemporaryFile` names.
 import Base
 
-def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
-
 # THE `;` FIXTURE. `PTXCompiler.compile`'s fixture joins its three directives
 # with `;` and not with a newline: bend's interpreted lane DIVERGES on a
 # `String` carrying a real newline inside this scan (MEASURED -- `cu.ptxc_*_out`
@@ -175,8 +173,6 @@ def osx_docker_cmd() -> String:
     String.concat([root(), ":", root()]), "-e", String.concat(["PYTHONPATH=", root()]),
     "ghcr.io/tinygrad/cuda-arm64:v2.3"], " ")
 
-def osx_docker_cmd_n() -> U32: 11
-
 # :11-14  `_get_bytes(arg, get_str, get_sz, check)`: the SIZE is read FIRST to
 # size a buffer, then the buffer is filled -- so there are exactly TWO calls, in
 # that order, and `check` wraps each return. `.pick` is the only ported choice:
@@ -199,29 +195,6 @@ def _get_bytes.zero() -> U32: 0
 # table does not carry, and that is a DIFFERENT answer from a name and not an
 # absence of a message. MEASURED: status 15 is absent from `nvJitLinkResult`,
 # so `jitlink Error 15, None`.
-
-def nvrtc_check.msg(+status: U32, +es: String) -> String:
-  String.concat(["Nvrtc Error ", U32.show(status), ", ", es, "\\n"])
-
-def nvrtc_check.kind() -> String: "CompileError"
-
-def nvrtc_check.es(+status: U32) -> String: String.concat(["nvrtc-string-", U32.show(status)])
-
-def jitlink_check.result(+status: U32) -> String:
-  Bool.pick(String, U32.is_eq(status, 0), "NVJITLINK_SUCCESS",
-    Bool.pick(String, U32.is_eq(status, 1), "NVJITLINK_ERROR_UNRECOGNIZED_OPTION",
-      Bool.pick(String, U32.is_eq(status, 2), "NVJITLINK_ERROR_MISSING_ARCH",
-        Bool.pick(String, U32.is_eq(status, 3), "NVJITLINK_ERROR_INVALID_INPUT",
-          Bool.pick(String, U32.is_eq(status, 4), "NVJITLINK_ERROR_PTX_COMPILE",
-            Bool.pick(String, U32.is_eq(status, 5), "NVJITLINK_ERROR_NVVM_COMPILE",
-              Bool.pick(String, U32.is_eq(status, 6), "NVJITLINK_ERROR_INTERNAL", "None")))))))
-
-def jitlink_check.msg(+status: U32) -> String:
-  String.concat(["jitlink Error ", U32.show(status), ", ", jitlink_check.result(status), "\\n"])
-
-def jitlink_check.kind() -> String: "CompileError"
-
-def jitlink_check.result_n() -> U32: 7
 
 # :38-44  `cuda_disassemble`. The digest is WALL 3, so it is a PARAMETER; what
 # is ported is the `tinycuda_` PREFIX, the two command strings, the `try`
@@ -277,45 +250,11 @@ def zr.n(+bs: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, rst.bs(bs
 # The comparison is a TUPLE comparison, so `(12, 4) >= (12, 4)` is TRUE and
 # `(13, 0) >= (12, 4)` is decided by the major alone.
 
-def CUDA_PATH.default() -> String: ""
-
-# the value the `@2` process observes, and the port's parameter default for the
-# set case. It is a CONSTANT of the gate, not a read of the environment: bend
-# has `IO.get_env` but a bend gate may not depend on the environment it runs in.
-def CUDA_PATH.set() -> String: "/my/cuda"
-
 # the `@2` process's `CUDA_PATH`, as the port's parameter
 def P_CUDA() -> String: "/my/cuda"
 
-def NVRTCCompiler.arch_opt(+arch: String) -> String: String.concat(["--gpu-architecture=", arch])
-
-def NVRTCCompiler.minimal() -> String: "--minimal"
-
 def nvrtc_ge_12_4(+major: U32, +minor: U32) -> Bool:
   Bool.or(U32.is_gt(major, 12), Bool.and(U32.is_eq(major, 12), U32.is_ge(minor, 4)))
-
-# one include when the path is set, three fixed ones when it is not
-def NVRTCCompiler.includes(+cudapath: String) -> List<&2, String>:
-  Bool.pick(List<&2, String>, String.is_empty(cudapath),
-    ["-I/usr/local/cuda/include", "-I/usr/include", "-I/opt/cuda/include"],
-    [String.concat(["-I", cudapath, "/include"])])
-
-def NVRTCCompiler.includes_n(+cudapath: String) -> U32:
-  Bool.pick(U32, String.is_empty(cudapath), 3, 1)
-
-# `[f'--gpu-architecture={arch}'] + includes + (['--minimal'] if opt else [])`:
-# the arch option is the HEAD and `--minimal` the TAIL, and BOTH are what the
-# joined string has to start and end with.
-def NVRTCCompiler.opts(+arch: String, +cudapath: String, +opt: Bool) -> List<&2, String>:
-  Bool.pick(List<&2, String>, opt,
-    List.append(&2, String, List.append(&2, String, [NVRTCCompiler.arch_opt(arch)],
-      NVRTCCompiler.includes(cudapath)), [NVRTCCompiler.minimal()]),
-    List.append(&2, String, [NVRTCCompiler.arch_opt(arch)], NVRTCCompiler.includes(cudapath)))
-
-def NVRTCCompiler.opts_n(+arch: String, +cudapath: String, +opt: Bool) -> U32:
-  U32.add(1, U32.add(NVRTCCompiler.includes_n(cudapath), Bool.to_u32(opt)))
-
-def NVRTCCompiler.opts0(+arch: String) -> String: NVRTCCompiler.arch_opt(arch)
 
 def NVRTCCompiler.opts_last(+cudapath: String, +opt: Bool) -> String:
   Bool.pick(String, opt, "--minimal", "-I/opt/cuda/include")
@@ -344,9 +283,6 @@ def NVRTCCompiler.calls_name(+ptx: Bool) -> String:
 def NVRTCCompiler.first() -> String: "nvrtcCreateProgram"
 
 def NVRTCCompiler.last() -> String: "nvrtcDestroyProgram"
-
-def NVRTCCompiler.nopts(+arch: String, +cudapath: String, +opt: Bool) -> U32:
-  NVRTCCompiler.opts_n(arch, cudapath, opt)
 
 def to_char_p_p_n(+n: U32) -> U32: n
 
@@ -508,37 +444,4 @@ def P_SRC() -> String: String.join([".version TARGET", ".version VERSION", ".tar
 # `cu`, which calls the real module with only `nvrtc`/`nvjitlink` replaced by
 # RECORDERS -- including `sys.platform`-independent `m.OSX = False` to reach the
 # non-OSX arm that macOS cannot.
-
-def t_root() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.docker_n", U32.show(osx_docker_cmd_n()))
-    b : Unit <- srow("cu.cudapath", CUDA_PATH.default())
-    IO.print("cu_root_done=1")
-
-def t_err() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.nvrtcerr_1", nvrtc_check.msg(1, nvrtc_check.es(1)))
-    b : Unit <- srow("cu.nvrtcerr_15", nvrtc_check.msg(15, nvrtc_check.es(15)))
-    c : Unit <- srow("cu.nvrtcerr_99", nvrtc_check.msg(99, nvrtc_check.es(99)))
-    d : Unit <- srow("cu.nvrtcerr_kind", nvrtc_check.kind())
-    e : Unit <- srow("cu.jiterr_0", jitlink_check.msg(0))
-    f : Unit <- srow("cu.jiterr_1", jitlink_check.msg(1))
-    g : Unit <- srow("cu.jiterr_15", jitlink_check.msg(15))
-    h : Unit <- srow("cu.jiterr_99", jitlink_check.msg(99))
-    i : Unit <- srow("cu.jiterr_kind", jitlink_check.kind())
-    j : Unit <- srow("cu.jiterr_n", U32.show(jitlink_check.result_n()))
-    k : Unit <- srow("cu.jitlinkresult_0", jitlink_check.result(0))
-    l : Unit <- srow("cu.jitlinkresult_1", jitlink_check.result(1))
-    m : Unit <- srow("cu.jitlinkresult_6", jitlink_check.result(6))
-    n : Unit <- srow("cu.jitlinkresult_15", jitlink_check.result(15))
-    IO.print("cu_err_done=1")
-
-# the fresh-process rows. `CUDA_PATH` and `NO_COLOR` are both
-def t_env() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.cudapath_set", CUDA_PATH.set())
-    b : Unit <- srow("cu.cudapath_set_n", U32.show(NVRTCCompiler.includes_n(CUDA_PATH.set())))
-    c : Unit <- srow("cu.cudapath_set_opts", String.join(NVRTCCompiler.opts("sm_86", CUDA_PATH.set(), True{}), " "))
-    d : Unit <- srow("cu.colored_nocolor_x", colored("X", "blue", False{}, True{}))
-    IO.print("cu_env_done=1")
 

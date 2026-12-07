@@ -52,7 +52,3 @@
 import Base
 import ./__init__.bend as D
 
-# upstream: `def iterate(bs=1, start=0)` -> pairs of ndarrays, from a manifest a
-# human must download and convert by hand
-def main() -> D.Refused:
-  D.refuse("extra/datasets/librispeech.py:4 import librosa (a third-party package, and the port ships none)")

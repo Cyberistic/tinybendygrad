@@ -737,12 +737,6 @@ def cr_fx2d() -> T.Tensor: MO.mo_fx2d()
 # the interning and refusal rows. All in one arena each, which is the point: Python's
 # ucache is process-wide, so `Tensor.full` twice in a row shares nodes.
 
-def t_intern_empty() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +a = cr_empty(ar, Some{S.single()}, [2, 3], S.D1{0})
-  +b = cr_empty(T.Tensor.ar(a), Some{S.single()}, [2, 3], S.D1{0})
-  IO.print(String.concat(["int_empty_new=", U32.show(cr_new(T.Tensor.ar(b), b, a))]))
-
 # the `ALLOC` field rows. they exist because mutation M5 moved nothing.
 #
 # `cr_g`'s row prints op and nsrc and `cr_d`'s prints shape and dtype, and between them

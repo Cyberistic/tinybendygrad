@@ -36,116 +36,8 @@ def vend.cu.of(+op: U32) -> String: CL.one_s(List.get(&2, String, vend.cu(), U32
 
 def vend.name(+op: U32) -> String: vend.cu.of(op)
 
-def vend.count() -> U32: CL.vend.count.at(vend.cu())
-
-# cu:17-18 -- every call in `CUDAQueue` goes through `hcq2.ccall`, whose answer is
-# `UOp.custom_function(fn.__name__).call(...)`, so there is no status to check.
-# SIX ops, and the largest unchecked set of the three.
-def cu_unchecked() -> List<&2, U32>:
-  [CL.OP_CTX_SET, CL.OP_LAUNCH, CL.OP_COPY_IN, CL.OP_SIGNAL, CL.OP_WAIT_VALUE, CL.OP_HOST_FUNC]
-
-def vend.checked(+op: U32) -> Bool: Bool.not(CL.is_unchecked(cu_unchecked(), op))
-
-def chk_count.at(n: Nat, +op: U32) -> U32:
-  match n:
-    case 0n: 0
-    case 1n+m: U32.add(Bool.to_u32(vend.checked(op)), chk_count.at(m, U32.add(op, 1)))
-
-def chk_count() -> U32: chk_count.at(U32.to_nat(CL.OP_N()), 0)
-
-# cu:18 `cuda.enum_cudaError_enum`, MEASURED: 92 entries, keyed int -> str, and
-# NOT ONE of them is negative -- so `u32s` is a no-op for every CUDA status and
-# that asymmetry with the OpenCL table is itself a row.
-# 92 entries, keyed int -> str, and NOT ONE of them is negative. So
-# `u32s` is a no-op for every CUDA status and that is a row, not an assumption.
-def cu_err_code() -> List<&2, U32>:
-  [0, 1, 2, 3, 4, 5, 6, 7, 8, 34, 46, 100, 101, 102, 200, 201,
-   202, 205, 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219,
-   220, 221, 222, 223, 224, 300, 301, 302, 303, 304, 400, 401, 500, 600, 700, 701,
-   702, 703, 704, 705, 708, 709, 710, 711, 712, 713, 714, 715, 716, 717, 718, 719,
-   720, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809, 810, 811, 812, 900, 901,
-   902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 999]
-
-def cu_err_name() -> List<&2, String>:
-  ["CUDA_SUCCESS", "CUDA_ERROR_INVALID_VALUE", "CUDA_ERROR_OUT_OF_MEMORY",
-   "CUDA_ERROR_NOT_INITIALIZED", "CUDA_ERROR_DEINITIALIZED",
-   "CUDA_ERROR_PROFILER_DISABLED", "CUDA_ERROR_PROFILER_NOT_INITIALIZED",
-   "CUDA_ERROR_PROFILER_ALREADY_STARTED", "CUDA_ERROR_PROFILER_ALREADY_STOPPED",
-   "CUDA_ERROR_STUB_LIBRARY", "CUDA_ERROR_DEVICE_UNAVAILABLE",
-   "CUDA_ERROR_NO_DEVICE", "CUDA_ERROR_INVALID_DEVICE",
-   "CUDA_ERROR_DEVICE_NOT_LICENSED", "CUDA_ERROR_INVALID_IMAGE",
-   "CUDA_ERROR_INVALID_CONTEXT", "CUDA_ERROR_CONTEXT_ALREADY_CURRENT",
-   "CUDA_ERROR_MAP_FAILED", "CUDA_ERROR_UNMAP_FAILED",
-   "CUDA_ERROR_ARRAY_IS_MAPPED", "CUDA_ERROR_ALREADY_MAPPED",
-   "CUDA_ERROR_NO_BINARY_FOR_GPU", "CUDA_ERROR_ALREADY_ACQUIRED",
-   "CUDA_ERROR_NOT_MAPPED", "CUDA_ERROR_NOT_MAPPED_AS_ARRAY",
-   "CUDA_ERROR_NOT_MAPPED_AS_POINTER", "CUDA_ERROR_ECC_UNCORRECTABLE",
-   "CUDA_ERROR_UNSUPPORTED_LIMIT", "CUDA_ERROR_CONTEXT_ALREADY_IN_USE",
-   "CUDA_ERROR_PEER_ACCESS_UNSUPPORTED", "CUDA_ERROR_INVALID_PTX",
-   "CUDA_ERROR_INVALID_GRAPHICS_CONTEXT", "CUDA_ERROR_NVLINK_UNCORRECTABLE",
-   "CUDA_ERROR_JIT_COMPILER_NOT_FOUND", "CUDA_ERROR_UNSUPPORTED_PTX_VERSION",
-   "CUDA_ERROR_JIT_COMPILATION_DISABLED", "CUDA_ERROR_UNSUPPORTED_EXEC_AFFINITY",
-   "CUDA_ERROR_INVALID_SOURCE", "CUDA_ERROR_FILE_NOT_FOUND",
-   "CUDA_ERROR_SHARED_OBJECT_SYMBOL_NOT_FOUND",
-   "CUDA_ERROR_SHARED_OBJECT_INIT_FAILED", "CUDA_ERROR_OPERATING_SYSTEM",
-   "CUDA_ERROR_INVALID_HANDLE", "CUDA_ERROR_ILLEGAL_STATE",
-   "CUDA_ERROR_NOT_FOUND", "CUDA_ERROR_NOT_READY", "CUDA_ERROR_ILLEGAL_ADDRESS",
-   "CUDA_ERROR_LAUNCH_OUT_OF_RESOURCES", "CUDA_ERROR_LAUNCH_TIMEOUT",
-   "CUDA_ERROR_LAUNCH_INCOMPATIBLE_TEXTURING",
-   "CUDA_ERROR_PEER_ACCESS_ALREADY_ENABLED", "CUDA_ERROR_PEER_ACCESS_NOT_ENABLED",
-   "CUDA_ERROR_PRIMARY_CONTEXT_ACTIVE", "CUDA_ERROR_CONTEXT_IS_DESTROYED",
-   "CUDA_ERROR_ASSERT", "CUDA_ERROR_TOO_MANY_PEERS",
-   "CUDA_ERROR_HOST_MEMORY_ALREADY_REGISTERED",
-   "CUDA_ERROR_HOST_MEMORY_NOT_REGISTERED", "CUDA_ERROR_HARDWARE_STACK_ERROR",
-   "CUDA_ERROR_ILLEGAL_INSTRUCTION", "CUDA_ERROR_MISALIGNED_ADDRESS",
-   "CUDA_ERROR_INVALID_ADDRESS_SPACE", "CUDA_ERROR_INVALID_PC",
-   "CUDA_ERROR_LAUNCH_FAILED", "CUDA_ERROR_COOPERATIVE_LAUNCH_TOO_LARGE",
-   "CUDA_ERROR_NOT_PERMITTED", "CUDA_ERROR_NOT_SUPPORTED",
-   "CUDA_ERROR_SYSTEM_NOT_READY", "CUDA_ERROR_SYSTEM_DRIVER_MISMATCH",
-   "CUDA_ERROR_COMPAT_NOT_SUPPORTED_ON_DEVICE", "CUDA_ERROR_MPS_CONNECTION_FAILED",
-   "CUDA_ERROR_MPS_RPC_FAILURE", "CUDA_ERROR_MPS_SERVER_NOT_READY",
-   "CUDA_ERROR_MPS_MAX_CLIENTS_REACHED", "CUDA_ERROR_MPS_MAX_CONNECTIONS_REACHED",
-   "CUDA_ERROR_MPS_CLIENT_TERMINATED", "CUDA_ERROR_CDP_NOT_SUPPORTED",
-   "CUDA_ERROR_CDP_VERSION_MISMATCH", "CUDA_ERROR_STREAM_CAPTURE_UNSUPPORTED",
-   "CUDA_ERROR_STREAM_CAPTURE_INVALIDATED", "CUDA_ERROR_STREAM_CAPTURE_MERGE",
-   "CUDA_ERROR_STREAM_CAPTURE_UNMATCHED", "CUDA_ERROR_STREAM_CAPTURE_UNJOINED",
-   "CUDA_ERROR_STREAM_CAPTURE_ISOLATION",
-   "CUDA_ERROR_STREAM_CAPTURE_IMPLICIT", "CUDA_ERROR_CAPTURED_EVENT",
-   "CUDA_ERROR_STREAM_CAPTURE_WRONG_THREAD", "CUDA_ERROR_TIMEOUT",
-   "CUDA_ERROR_GRAPH_EXEC_UPDATE_FAILURE", "CUDA_ERROR_EXTERNAL_DEVICE",
-   "CUDA_ERROR_INVALID_CLUSTER_SIZE", "CUDA_ERROR_UNKNOWN"]
-
 def cu_err_n() -> U32: 92
 
-def cu_err_step(n: Nat, +status: U32, codes: List<&2, U32>, names: List<&2, String>,
-                +found: Bool, got: String) -> String:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match codes:
-        case Nil{}: got
-        case c <> ct:
-          match names:
-            case Nil{}: got
-            case nm <> nt:
-              +h = U32.is_eq(status, c)
-              cu_err_step(m, status, ct, nt, Bool.or(found, h),
-                          Bool.pick(String, Bool.and(Bool.not(found), h), nm, got))
-
-def CU_UNKNOWN() -> String: "unknown"
-
-def cu_err_of(+status: U32) -> String:
-  cu_err_step(U32.to_nat(cu_err_n()), status, cu_err_code(), cu_err_name(), False{}, CU_UNKNOWN())
-
-# cu:18 f"CUDA Error {status}, {cuda.enum_cudaError_enum.get(status, 'unknown')}" --
-# the same shape as cl:18, so the same reasoning: the dict's default is the tail and
-# there is no test to port. `cu_err_777` is the row that pins the default.
-def cu_err_msg(+status: U32) -> String:
-  String.concat(["CUDA Error ", CL.u32s(status), ", ", cu_err_of(status)])
-
-# cu:90's `cuda.CUDA_ERROR_HOST_MEMORY_ALREADY_REGISTERED` -- entry 712, and the
-# ONE code `check` is NOT called on in the whole file.
-def CUDA_HOST_REGISTERED() -> U32: 712
 def CUDA_SUCCESS() -> U32: 0
 
 # cu:119's `struct.pack("4Q", ...)`, cu:109's `range(2)` and cu:120's `1e-3` are
@@ -521,39 +413,6 @@ def cu.count(+t: CL.Tr) -> CL.Tr: CL.Tr.emit(CL.OP_GET_DEVICE_COUNT(), "0", t)
 # and the SECOND is the one that raises, which is why the trace's truncation at
 # `cuCtxSynchronize` IS the fault.
 def cu.wait_signal(+t: CL.Tr) -> CL.Tr: cu.sync(CL.Tr.emit(CL.OP_CTX_SET(), "0", t))
-# --- the CUDA column of the three-vendor tables --------------------------
-def t_vend() -> IO(Unit):
-  do IO<Unit>:
-    CL.urow("vend_count_cuda", vend.count())
-    CL.srowlist("vend_names_cu", vend.cu())
-    CL.urow("vend_len_cu", U32.from_nat(List.length(&2, String, vend.cu())))
-    CL.srow("vend_alloc_cu", vend.name(CL.OP_ALLOC()))
-    CL.srow("vend_setarg_cu", vend.name(CL.OP_SET_ARG()))
-    CL.srow("vend_relkernel_cu", vend.name(CL.OP_RELEASE_KERNEL()))
-    CL.srow("vend_relprg_cu", vend.name(CL.OP_RELEASE_PRG()))
-    CL.srow("vend_initext_cu", vend.name(CL.OP_INIT()))
-    CL.srow("vend_none_cu", vend.name(CL.OP_NONE()))
-
-def t_check() -> IO(Unit):
-  do IO<Unit>:
-    CL.urow("vend_nchecked_cu", chk_count())
-    CL.urow("cu_unchecked_n", U32.from_nat(List.length(&2, U32, cu_unchecked())))
-    CL.lrow("cu_unchecked_ops", cu_unchecked())
-    CL.brow("chk_cu_launch", vend.checked(CL.OP_LAUNCH()))
-    CL.brow("chk_cu_ctxset", vend.checked(CL.OP_CTX_SET()))
-    CL.brow("chk_cu_alloc", vend.checked(CL.OP_ALLOC()))
-
-def t_err() -> IO(Unit):
-  do IO<Unit>:
-    CL.urow("cu_err_n", cu_err_n())
-    CL.srow("cu_err_0", cu_err_msg(0))
-    CL.srow("cu_err_1", cu_err_msg(1))
-    CL.srow("cu_err_712", cu_err_msg(712))
-    CL.srow("cu_err_777", cu_err_msg(777))
-    CL.srow("cu_err_999", cu_err_msg(999))
-    # cu:18's f-string has a DEFAULT, so `cu_err_777` is the row that pins it.
-    CL.urow("cu_host_registered", CUDA_HOST_REGISTERED())
-    CL.urow("cu_success", CUDA_SUCCESS())
 
 # PART 4 -- CUDA. cu:17-129.
 

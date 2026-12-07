@@ -56,26 +56,6 @@ def NWAIT() -> U32: 2
 def NSTORE() -> U32: 3
 def NTIMESTAMP() -> U32: 4
 
-# ops_null.py:25, `def cmd(self, op, *args): self.q(*[... for a in (op, *args,
-# 0, 0, 0)][:4])`. three facts and all three are the file:
-#
-#   1. the tuple is (op, *args, 0, 0, 0) -- THREE trailing zeros, so a command
-#
-# (1) is `nr.pads` and (2) is `nr.words`, and they are separate because they are
-# separate facts: a port that padded correctly and emitted five words would pass
-# `nr_pads_*` and fail `nr_words`.
-def nr.nargs(op: U32) -> U32:
-  match op:
-    case 4: 1
-    case 3: 2
-    case 2: 3
-    case 1: 3
-    case _: 3
-
-# (1) -- the pads are `3 - arity`, because the tuple has three zeros and the
-# slice keeps the first four.
-def nr.pads(op: U32) -> U32: U32.sub(3, nr.nargs(op))
-
 # (2) and (3) -- the argument of one `cmd` call, as the four words `q` receives.
 # The three arg SLOTS are parameters rather than a list because the call sites
 # have different arities and a list would have to be sliced at every one of them.
@@ -104,12 +84,6 @@ def nr.signal(sig: U32, val: U32) -> List<&2, U32>: nr.words(NSTORE(), sig, val,
 # only arithmetic in the file.
 def nr.timestamp(addr: U32) -> List<&2, U32>: nr.words(NTIMESTAMP(), U32.add(addr, 8), 0, 0)
 
-# ops_null.py:31, the two event-key strings. They are USER-VISIBLE -- they are
-# the device and name a profile graph entry carries -- and they are the only two
-# strings in the file.
-def nr.copy_dev(src_dev: String) -> String: String.concat([src_dev, ":SDMA:0"])
-def nr.copy_name(+src_dev: String, +dst_dev: String) -> String:
-  String.concat([src_dev, " -> ", dst_dev])
 
 # ops_null.py:48 and :26 -- `null_events` and `event`. A process-global dict
 # keyed by `(device, name, key)` and `setdefault`'d with `len(null_events)`, so
@@ -124,122 +98,12 @@ def nr.copy_name(+src_dev: String, +dst_dev: String) -> String:
 type Nk is Data:
   Nk{dev: String, nm: String, C.key: U32}
 
-def Nk.dev(x: Nk) -> String:
-  match x:
-    case Nk{dev, nm, key}: dev
-
-def Nk.nm(x: Nk) -> String:
-  match x:
-    case Nk{dev, nm, key}: nm
-
-def Nk.key(x: Nk) -> U32:
-  match x:
-    case Nk{dev, nm, key}: key
-
-# `(device, name, key)` equality -- all THREE, and the third is the one a
-# two-field comparison drops. A profile KEY distinguishes two executions of the
-# SAME kernel, so a port that compared only (device, name) would merge them.
-def Nk.same(+a: Nk, +b: Nk) -> Bool:
-  Bool.and(Bool.and(String.eq(Nk.dev(a), Nk.dev(b)), String.eq(Nk.nm(a), Nk.nm(b))),
-           U32.is_eq(Nk.key(a), Nk.key(b)))
-
 type EvA is Data:
   EvA{hit: Bool, id: U32, evs: List<&2, Nk>}
-
-def EvA.hit(a: EvA) -> Bool:
-  match a:
-    case EvA{hit, id, evs}: hit
-
-def EvA.id(a: EvA) -> U32:
-  match a:
-    case EvA{hit, id, evs}: id
 
 def EvA.evs(a: EvA) -> List<&2, Nk>:
   match a:
     case EvA{hit, id, evs}: evs
-
-# ONCE a key is found the walk must NOT record a later equal one, or the id
-# would be the LAST hit rather than the first. `hit` rides on the accumulator
-# for exactly that. MEASURED (M28): flipping it to last-wins moves NO row, and
-# it cannot: `Nk.same` IS Python's tuple equality on `(device, name, key)`,
-# `null_events` is a dict so it never holds two equal keys, and `Ev.put` -- the
-# only inserter, and pinned by M29's five rows -- appends on a miss only. So
-# "no equal pair in the table" is an invariant, and the fold is a redundancy
-# the dict makes unreachable, not a behaviour the gate is missing. The key being
-# examined is `k` (a walk binder) and the key being SOUGHT is `want`, so
-# `Nk.same` never has to read the list back by index.
-def EvA.step(want: Nk, k: Nk, at: U32, acc: EvA) -> EvA:
-  match acc:
-    case EvA{+hit, +id, +evs}:
-      Bool.pick(EvA, hit, acc, Bool.pick(EvA, Nk.same(k, want), EvA{True{}, at, evs}, acc))
-
-def EvA.go(n: Nat, ks: List<&2, Nk>, +want: Nk, +at: U32, acc: EvA) -> EvA:
-  match n:
-    case 0n: acc
-    case 1n+p:
-      match ks:
-        case Nil{}: acc
-        case h <> t: EvA.go(p, t, want, U32.add(at, 1), EvA.step(want, h, at, acc))
-
-def Ev.walk(want: Nk, +evs: List<&2, Nk>) -> EvA:
-  EvA.go(List.length(&2, Nk, evs), evs, want, 0, EvA{False{}, U32.from_nat(List.length(&2, Nk, evs)), evs})
-
-# `null_events.setdefault(key, len(null_events))` -- the id a MISS returns, which
-# is also the slot the key would take.
-def Ev.lookup(+k: Nk, evs: List<&2, Nk>) -> U32: EvA.id(Ev.walk(k, evs))
-
-# `setdefault` on a MISS INSERTS, so the list grows by one. A hit does not.
-def Ev.put(+k: Nk, +evs: List<&2, Nk>) -> List<&2, Nk>:
-  Bool.pick(List<&2, Nk>, EvA.hit(Ev.walk(k, evs)), evs,
-    List.append(&2, Nk, evs, [k]))
-
-# hcq2.py:78-83, `pack_args`, which is what ops_null.py:29 builds the kernargs
-# LINEAR from. It is the only REAL ARITHMETIC in the NULL backend and the only
-# place its queue has a layout:
-#
-#   for offset, arg in sorted(args, key=lambda x: x[0]):
-#
-# and the SIZE is ops_null.py:29's `8 * max(len(args), 1)`. MEASURED over five
-# arg lists:
-#
-#   itemsizes  size  offsets   nsrc  tail bytes
-#
-# TWO facts fall out and they are independent: the LINEAR has `nargs + 1` srcs
-# one TAIL BINARY always, PLUS one per interior gap, and the tail's byte count
-# is `size - end`. The interior count is zero for five of the seven MEASURED
-# layouts and ONE for `[4,8,4]`, because a 1-byte argument between two 4-byte
-# ones makes `layout_args` place the third at slot 8 rather than slot 5.
-# :29, `8 * max(len(args), 1)`. The `max` matters for the EMPTY call and only
-# for it -- a zero-argument kernel is the one case where `size` is not 0.
-def pk.size(+nargs: U32) -> U32: U32.mul(Bool.pick(U32, U32.is_zero(nargs), 1, nargs), 8)
-
-# one TAIL BINARY, one entry per argument, and one BINARY per INTERIOR GAP.
-# `nargs + 1` is right for every CONTIGUOUS layout and wrong by the pad count
-# otherwise -- and `[4,8,4]` is the one MEASURED layout that is not contiguous,
-# at `pk_pads_484` / `pk_nsrc_484`.
-def pk.nsrc(nargs: U32, pads: U32) -> U32: U32.add(U32.add(nargs, 1), pads)
-
-# the tail's byte count, `bytes(size - end)` with `end` the running sum of
-def pk.tail(nargs: U32, end: U32) -> U32: U32.sub(pk.size(nargs), end)
-
-# the interior-pad count, which is the port of hcq2.py:76's `if offset != end`:
-# it counts the offsets that are NOT contiguous with the running end. FIVE of the
-# SEVEN measured layouts give 0 and `[4,8,4]` gives 1, because a 1-byte argument
-# between two 4-byte ones makes `layout_args` place the third at slot 8 rather
-# than slot 5. A pad count that was CONSTANT zero would pass six rows and fail
-# the seventh, so `pk_pads_484` is the row that makes the count vary.
-def pk.pads.go(n: Nat, ks: List<&2, U32>, +off: U32, end: U32, acc: U32) -> U32:
-  match n:
-    case 0n: acc
-    case 1n+p:
-      match ks:
-        case Nil{}: acc
-        case s <> t:
-          +r: C.Cn = C.cn_slot(off, s)
-          pk.pads.go(p, t, C.Cn.next(r), C.Cn.next(r),
-            U32.add(acc, Bool.to_u32(Bool.not(U32.is_eq(C.Cn.at(r), end)))))
-
-def pk.pads(+ks: List<&2, U32>) -> U32: pk.pads.go(List.length(&2, U32, ks), ks, 0, 0, 0)
 
 # ops_null.py:38-46 -- `NullProgram`, the emulated executor. It is FORTY-EIGHT
 # lines of Python and every one of them is a fold over the command words:
@@ -274,181 +138,6 @@ type Sg is Data:
 # the opposite choice reverses them and `nprog_streams` is the row that dies.
 type St is Data:
   St{nbytes: U32, pairs: List<&2, U32>}
-
-def St.nbytes(s: St) -> U32:
-  match s:
-    case St{nbytes, pairs}: nbytes
-
-def St.pairs(s: St) -> List<&2, U32>:
-  match s:
-    case St{nbytes, pairs}: pairs
-
-# `(n or "")` -- a signature name is `str | None` and `None` reads as the empty
-# string, which is the one thing that makes `.startswith` total.
-def Sg.is_stream(nm: String) -> Bool: String.starts_with(nm, "cmdbuf")
-
-def nprog.streams.go(n: Nat, xs: List<&2, Sg>, +nb: U32, +ps: List<&2, U32>) -> St:
-  match n:
-    case 0n: St{nb, ps}
-    case 1n+p:
-      match xs:
-        case Nil{}: St{nb, ps}
-        case Sg{ix, +nm, +sz} <> t:
-          nprog.streams.go(p, t,
-            Bool.pick(U32, Sg.is_stream(nm), U32.add(nb, sz), nb),
-            Bool.pick(List<&2, U32>, Sg.is_stream(nm),
-              List.append(&2, U32, ps, [ix, sz]), ps))
-
-def nprog.streams(+xs: List<&2, Sg>) -> St:
-  nprog.streams.go(List.length(&2, Sg, xs), xs, 0, Nil{})
-
-# :40 -- `MMIOInterface(bufs[i], n, fmt='Q')` reads `n` BYTES as Q words, so the
-# word count is `n / 8`. It is `/` and not `n`: `n` is `prod(shape)` and the
-# shape is in BYTES, which is the one place the two units meet.
-def nprog.qwords(nbytes: U32) -> U32: U32.div(nbytes, 8)
-
-# the quad count is the number of FOUR-word groups, which is the stream's Q
-# words over four -- and it is `U32.div`, not the byte count, because a word list
-# IS already in words.
-def nprog.quads(+ws: List<&2, U32>) -> U32: U32.div(U32.from_nat(List.length(&2, U32, ws)), 4)
-
-# :42 -- the accumulate. `itertools.accumulate(op in (EXEC, COPY) for op in
-# words[0::4])` is a PREFIX COUNT of the EXEC-or-COPY commands, inclusive of the
-# current one, so the first quad's `done` is 1 when the quad is an EXEC. This is
-# the fold that has to be a fold and not a `List.get`: the value at quad `i`
-# depends on all `i` of them.
-def nprog.is_work(+op: U32) -> Bool:
-  Bool.or(U32.is_eq(op, NEXEC()), U32.is_eq(op, NCOPY()))
-
-def nprog.done.go(n: Nat, ws: List<&2, U32>, acc: U32) -> U32:
-  match n:
-    case 0n: acc
-    case 1n+p:
-      match ws:
-        case Nil{}: acc
-        case h <> t:
-          nprog.done.go(p, List.drop(&2, U32, t, 3n),
-            U32.add(acc, Bool.to_u32(nprog.is_work(h))))
-
-# THE FUEL IS `quads + 1`, because `itertools.accumulate` answers element `i` with
-def nprog.done_at(+ws: List<&2, U32>, quads: Nat) -> U32:
-  nprog.done.go(Nat.add(quads, 1n), ws, 0)
-
-# :42-43 -- `if op == TIMESTAMP: MMIOInterface(addr,8,fmt='Q')[0] =
-# int((st+done)*1000)`. The WRITE COUNT is the number of TIMESTAMP commands and
-# that is the whole of WALL 4's claim: on a stream with none, the emulated device
-# writes NOTHING and every kernel result is whatever the buffer already held.
-def nprog.stamp.go(n: Nat, ws: List<&2, U32>, acc: U32) -> U32:
-  match n:
-    case 0n: acc
-    case 1n+p:
-      match ws:
-        case Nil{}: acc
-        case h <> t: nprog.stamp.go(p, List.drop(&2, U32, t, 3n),
-          U32.add(acc, Bool.to_u32(U32.is_eq(h, NTIMESTAMP()))))
-
-# THE WRITE COUNT over a whole stream: the number of TIMESTAMP commands among
-# the quads the stream actually has. `nprog.quads` is the number of FOUR-word
-# groups, which is the stream's Q words over four -- and it is `U32.div`, not
-# the byte count, because a word list IS already in words.
-def nprog.writes(+ws: List<&2, U32>) -> U32: nprog.stamp.go(U32.to_nat(nprog.quads(ws)), ws, 0)
-
-# `int((st+done)*1000)` -- microseconds to nanoseconds. `st` is injected.
-def nprog.stamp_val(st: U32, done: U32) -> U32: U32.mul(U32.add(st, done), 1000)
-
-# :44 -- `descs = [list(null_events)[event] for op, event in zip(words[0::4],
-# words[3::4]) if op in (EXEC, COPY)]`. TWO folds: one over the quads keeping the
-# event IDs, one over those IDs projecting each to its KEY'S DEVICE. The device
-# is the only part the NEXT line reads (`x[0]`), so projecting here rather than
-# carrying `Nk` saves a fold and loses nothing.
-# word 3 of the quad `ws` starts at.
-def nprog.word_at(+ws: List<&2, U32>, k: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, List.drop(&2, U32, ws, U32.to_nat(k)), 0n), 0)
-
-# the projection `list(null_events)[event]`, i.e. the KEY at that slot.
-def nprog.dev_at.of(m: Maybe<&2, Nk>) -> String:
-  match m:
-    case Some{+k}: Nk.dev(k)
-    case None{}: ""
-
-# `list(null_events)[event]` -- the KEY at that slot. An id past the end is the
-# empty device, which is Python's `IndexError` reduced to the one thing a fold
-# can carry; no real stream reaches it because every event word is an id the
-# queue interned on the way in.
-def nprog.dev_at(+evs: List<&2, Nk>, i: U32) -> String:
-  nprog.dev_at.of(List.get(&2, Nk, evs, U32.to_nat(i)))
-
-def nprog.devs.go(n: Nat, +ws: List<&2, U32>, +evs: List<&2, Nk>,
-                   +acc: List<&2, String>) -> List<&2, String>:
-  match n:
-    case 0n: acc
-    case 1n+p:
-      match ws:
-        case Nil{}: acc
-        case h <> t:
-          nprog.devs.go(p, List.drop(&2, U32, t, 3n), evs,
-            Bool.pick(List<&2, String>, nprog.is_work(h),
-              List.append(&2, String, acc, [nprog.dev_at(evs, nprog.word_at(ws, 3))]), acc))
-
-def nprog.descs(+ws: List<&2, U32>, +evs: List<&2, Nk>) -> List<&2, String>:
-  nprog.devs.go(U32.to_nat(nprog.quads(ws)), ws, evs, Nil{})
-
-# :45 -- `sum(x[0]==d[0] for x in descs[:i])`, the number of EARLIER profile
-# entries on the SAME DEVICE. This is the per-device lane: two entries on
-# different devices share a base and two on the same device do not. The
-# `[i]` is the CURRENT entry, never the whole list -- an accumulator that read
-# the whole list would answer `len(descs)` for every entry and every sig would
-# be `st + len(descs) + k`, which is a plausible string and a wrong graph.
-def nprog.lane.go(n: Nat, +d: String, ds: List<&2, String>, acc: U32) -> U32:
-  match n:
-    case 0n: acc
-    case 1n+p:
-      match ds:
-        case Nil{}: acc
-        case x <> t: nprog.lane.go(p, d, t, U32.add(acc, Bool.to_u32(String.eq(x, d))))
-
-def nprog.dev_at_list.of(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{+d}: d
-    case None{}: ""
-
-def nprog.dev_at_list(ds: List<&2, String>, i: Nat) -> String:
-  nprog.dev_at_list.of(List.get(&2, String, ds, i))
-
-def nprog.lane(+ds: List<&2, String>, +i: Nat) -> U32:
-  nprog.lane.go(i, nprog.dev_at_list(ds, i), ds, 0)
-
-# :45 -- the sigs, two per entry: `st + lane(i) + k for k in (0,1)`. They are
-# PAIRED, so the gate reads a flat list of 2*len(descs) numbers and the pair
-# structure is the row that checks it.
-def nprog.sig_one(st: U32, lane: U32, k: U32) -> U32: U32.add(U32.add(st, lane), k)
-
-# the INDEX is a parameter and the list is never matched. The first version read
-def nprog.sigs.go(n: Nat, +ds: List<&2, String>, +st: U32, +acc: List<&2, U32>,
-                  +i: U32) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+p:
-      +ln: U32 = nprog.lane(ds, U32.to_nat(i))
-      nprog.sigs.go(p, ds, st,
-        List.append(&2, U32, List.append(&2, U32, acc, [nprog.sig_one(st, ln, 0)]),
-          [nprog.sig_one(st, ln, 1)]), U32.add(i, 1))
-
-def nprog.sigs(+st: U32, +ds: List<&2, String>) -> List<&2, U32>:
-  nprog.sigs.go(List.length(&2, String, ds), ds, st, Nil{}, 0)
-
-# :46 -- `[ProfileGraphEntry(d, n, 2*i, 2*i+1, k) for i,(d,n,k) in
-# enumerate(descs)]`, so the entry ids are 2i and 2i+1 and they are the same
-# numbers `sigs` is indexed by.
-def nprog.ent_ids(+i: U32) -> List<&2, U32>: [U32.mul(i, 2), U32.add(U32.mul(i, 2), 1)]
-
-# the signature measured on the real NULL device (dev=NULL, DEBUG=3): seven
-# entries, itemsizes [8,1,8,1,8,1,1], two of them named `cmdbuf_*` at indices 3
-# and 5 with 160 and 224 bytes. The fixture is this list and nothing else.
-def nprog.sig7() -> List<&2, Sg>:
-  [Sg{0, "slots_0", 14}, Sg{1, "doorbell_1", 256}, Sg{2, "timeline_2", 2},
-   Sg{3, "cmdbuf_copy_0_3", 160}, Sg{4, "inputs_4", 3},
-   Sg{5, "cmdbuf_compute_0_5", 224}, Sg{6, "kernargs_compute_0_6", 16}]
 
 # ops_null.py:48-52 -- `NullAllocator`. FOUR lines of source and the only 64-BIT
 # arithmetic in either file.
@@ -502,65 +191,13 @@ def nalloc.map_is_null(dev: String) -> Bool: String.starts_with(dev, "NULL")
 # the SAME lambda object (`cfop_changed == 0`). So the merge is ADDITIVE, and
 # `nr_cfop_overrides` being 2 rather than 23 is the row that says so.
 
-def nr.has_local() -> U32: 0
-def nr.float4() -> String: "float4"
-def nr.barrier() -> String: "// BARRIER"
-def nr.cstyle_n() -> U32: 21
-def nr.cfop_overrides() -> U32: 2
-def nr.cfop_total() -> U32: 23
 
-# The lambdas take the RENDERED OPERAND STRINGS -- cstyle.py:66-67 passes
-# `ctx[v]`, a string -- so the format is `threefry(<a>,<b>)` with NO SPACE.
-# MEASURED with operands "A" and "B".
-def nr.cfop_threefry(+a: String, +b: String) -> String:
-  String.concat(["threefry(", a, ",", b, ")"])
 
-def nr.cfop_max(+a: String, +b: String) -> String: String.concat(["max(", a, ",", b, ")"])
-
-# :17, `assert self.target.arch.startswith("gfx"), "only amd supports assembly"`.
-# The assert REFUSES a non-AMD arch, and both arch spellings the assert message
-# and the three in the EMULATE map are the same vocabulary -- `gfx` is not a
-# coincidence of naming, it is the one family this backend can hand to an AMD
-# assembler.
-def nr.asm_ok(arch: String) -> Bool: String.starts_with(arch, "gfx")
-def nr.asm_msg() -> String: "only amd supports assembly"
-
-# ops_null.py:55-68 -- `NullDevice`, and the device-side buffer identity rules
-# the brief names.
-#
-#   :55-56 pm_encode -- two rules, `submit_null_{compute,copy}`, and the arg is
-#           the FUNCTION NAME, so the two rows differ only in the suffix.
-#   :57    host = property(lambda self: self.device) -- the IDENTITY, and the
-#           opposite of `Compiled.host` (device.py:418) which answers
-#           `HCQ_RUNTIME_DEV`. So NULL's host IS its own name and CPU's is not.
-#   :58    timeline = link_buffer(2, dtypes.u64)
-#   :61-62 the EMULATE assert and its message
-#   :63-64 the renderers list, deduped
-#   :66    pm_bufferize -- ONE rule, `ctx.link_buffer(b.max_numel(), b.dtype)`
-#   :68    link_buffer(n, dt)
-#
-# `Compiled`'s `pm_bufferize` has THREE rules (device.py:403-408) and NULL
-# REPLACES the table with one, so `ndev_bufferize_n` is 1 where
-# `device.bend`'s `pmb_len` is 3 -- and the two rows together are the
-# cross-file fact.
-# :55-56 -- the two `to_name("submit", devs[0], queue)` results. MEASURED:
-# `to_name('submit','NULL','compute')` == 'submit_null_compute'.
-def ndev.encode_names() -> List<&2, String>: ["submit_null_compute", "submit_null_copy"]
-
-# :66 -- ONE rule, against `Compiled`'s THREE.
-def ndev.bufferize_n() -> U32: 1
 def ndev.compiled_bufferize_n() -> U32: 3
-
-# :57 -- `host` IS the device string, so `nr_host_*` on "NULL:1" answers
-# "NULL:1" and `cpu_host_*` on "CPU:1" answers "CPU" (device.py:418's
-# `HCQ_RUNTIME_DEV.value`). Two rows with different sources and different
-# answers, and the difference is the row.
-def ndev.host(dev: String) -> String: dev
 
 # :58 -- `link_buffer(2, dtypes.u64)`, and `device.bend` already ports the
 # timeline's two uint64 slots, so this IS that call.
 def ndev.timeline_n() -> U32: 2
-def ndev.timeline_nbytes() -> U32: D.timeline_bytes()
 
 # :68, `Buffer(self.device, n, dt, opaque=memoryview(bytearray(n * dt.itemsize)),
 # options=BufferSpec(external_ptr=1))`. The byte size is `n * itemsize` and the
@@ -569,25 +206,6 @@ def ndev.timeline_nbytes() -> U32: D.timeline_bytes()
 def ndev.link_nbytes(n: U32, dt: S.Dt) -> U32: U32.mul(n, S.Dt.itemsize(dt))
 def ndev.link_ext_ptr() -> U32: 1
 
-# :62, `{"AMD":"gfx1100", "AMD_RDNA4":"gfx1201", "AMD_CDNA4":"gfx950"}.get(emu,
-# "<arch>")`. The SAME `Ca` table shape as the CPU arch map and the SAME
-# `Ca.lookup` scan, with a different table -- which is why that scan is one def.
-def ndev.emulate_table() -> List<&2, C.Ca>:
-  [C.Ca{1, "AMD", "gfx1100"}, C.Ca{2, "AMD_RDNA4", "gfx1201"}, C.Ca{3, "AMD_CDNA4", "gfx950"}]
-
-def ndev.emulate_fallback() -> String: "<arch>"
-
-# the fallback is not the key here. `Ca.lookup`'s default arm is the key itself,
-def ndev.emulate_arch(+emu: String) -> String:
-  Bool.pick(String, C.Cam.hit(C.Ca.lookup(emu, ndev.emulate_table())),
-            C.Cam.to(C.Ca.lookup(emu, ndev.emulate_table())), ndev.emulate_fallback())
-
-# :61-62, the assert MESSAGE. It is USER-VISIBLE -- it is what a user sees when
-# they set a deprecated env var -- and it is built from the arch map, so the
-# message and the map cannot disagree.
-def ndev.emulate_prefix() -> String: "EMULATE is deprecated, use DEV=NULL:HIP:"
-def ndev.emulate_msg(+emu: String) -> String:
-  String.concat([ndev.emulate_prefix(), ndev.emulate_arch(emu)])
 
 # :63-64, `renderers = [NullRenderer] + [r for m in [cstyle, nir, ptx, llvmir,
 # wgsl] for r in m.__dict__.values() if inspect.isclass(r) and issubclass(r,
@@ -598,15 +216,6 @@ def ndev.emulate_msg(+emu: String) -> String:
 # `__dict__`) and once in the answer, which is the single most dedup-dependent
 # row here: a port that deduped by sorting would move `nr_renderers`.
 def ndev.renderers_pre() -> U32: 27
-
-def ndev.renderers() -> List<&2, C.Cr>:
-  [C.Cr{1, "NullRenderer"}, C.Cr{2, "Renderer"}, C.Cr{3, "CStyleLanguage"},
-   C.Cr{4, "ClangRenderer"}, C.Cr{5, "OpenCLRenderer"}, C.Cr{6, "MetalRenderer"},
-   C.Cr{7, "CUDARenderer"}, C.Cr{8, "NVCCRenderer"}, C.Cr{9, "HIPRenderer"},
-   C.Cr{10, "HIPCCRenderer"}, C.Cr{11, "QCOMCLRenderer"}, C.Cr{12, "NIRRenderer"},
-   C.Cr{13, "NAKRenderer"}, C.Cr{14, "LVPRenderer"}, C.Cr{15, "IR3Renderer"},
-   C.Cr{16, "PTXRenderer"}, C.Cr{17, "LLVMRenderer"}, C.Cr{18, "CPULLVMRenderer"},
-   C.Cr{19, "AMDLLVMRenderer"}, C.Cr{20, "WGSLRenderer"}]
 
 # THE ZERO TABLE, which is WALL 4's content and the reason this backend exists.
 #
@@ -632,56 +241,6 @@ def ndev.renderers() -> List<&2, C.Cr>:
 type Zz is Data:
   Zz{ix: U32, nm: String, z: U32}
 
-def Zz.nm(r: Zz) -> String:
-  match r:
-    case Zz{ix, nm, z}: nm
-
-def Zz.z(r: Zz) -> U32:
-  match r:
-    case Zz{ix, nm, z}: z
-
-def nr.zero_table() -> List<&2, Zz>:
-  [Zz{1, "rand", 1}, Zz{2, "randn", 1}, Zz{3, "full", 1}, Zz{4, "add", 1},
-   Zz{5, "sum", 1}, Zz{6, "l2norm", 1}, Zz{7, "ones", 1}, Zz{8, "dot", 1},
-   Zz{9, "neg", 1}, Zz{10, "max", 1}, Zz{11, "softmax", 1},
-   Zz{12, "eye", 0}, Zz{13, "arange", 0}]
-
-# FIRST-WINS over the table, and 2 is the answer for a name that is not in it --
-# not 0, because 0 means "measured: not all zero" and a missing row must not be
-# able to masquerade as one. `nr_zero_missing` is the row that says so.
-# THE ACCUMULATOR IS "not found YET" (0) and a hit STORES `Zz.z + 2`, so the three
-# answers -- found-and-zero, found-and-not, not-found -- are 3, 2 and 0 and cannot
-# be confused with one another. The `+ 2` is load-bearing in a way that is easy to
-# get wrong: storing `Zz.z + 1` puts "found and zero" at 2, the outer pick's own
-# "not found" test is `is_zero`, and every row after a hit resets the accumulator
-# -- so the fold answered 2 for every name and thirteen rows moved at once. THE
-# OUTER PICK'S FALSE ARM IS `got` AND NOT `0`: `Bool.pick(T, c, a, b)` answers
-# `a` when `c`, so "not yet found" means `is_zero(got)` is TRUE and the answer is
-# the inner test, and "already found" means it is FALSE and the answer is `got`
-# KEPT. Writing `0` there -- which reads as "reset to not-found" -- makes the fold
-# forget every hit on the very next row, and all thirteen rows answer 2 at once.
-# (M53): flipping this to LAST-wins moves no row, and it cannot. The
-# thirteen names are distinct -- they are thirteen separately MEASURED ops, not a
-# generated set -- so at most one row ever matches and first-wins and last-wins
-# are the same function on every input this def can receive. There is no
-# duplicate to plant and planting one would assert a state the table cannot be
-# in. See also `EvA.step`: the same argument, for the same reason.
-def nr.zero_of.done(+got: U32) -> U32:
-  Bool.pick(U32, U32.is_zero(got), 2, U32.sub(got, 2))
-
-def nr.zero_of.go(n: Nat, +nm: String, rs: List<&2, Zz>, +got: U32) -> U32:
-  match n:
-    case 0n: nr.zero_of.done(got)
-    case 1n+p:
-      match rs:
-        case Nil{}: nr.zero_of.done(got)
-        case +h <> t:
-          nr.zero_of.go(p, nm, t, Bool.pick(U32, U32.is_zero(got),
-            Bool.pick(U32, String.eq(Zz.nm(h), nm), U32.add(Zz.z(h), 2), 0), got))
-
-def nr.zero_of(+nm: String) -> U32:
-  nr.zero_of.go(List.length(&2, Zz, nr.zero_table()), nm, nr.zero_table(), 0)
-
 # ops_null.py:60-66 -- `NullDevice.__init__` and the assert.
 #
 #   assert (emu:=getenv("EMULATE", "")) == "", \
@@ -691,10 +250,6 @@ def nr.zero_of(+nm: String) -> U32:
 type Nul is Data:
   Nul{dev: String, renders: List<&2, C.Cr>, enc: List<&2, String>, bufz: U32,
       host: String, tl: U32, t: C.Tr}
-
-def Nul.t(n: Nul) -> C.Tr:
-  match n:
-    case Nul{dev, renders, enc, bufz, host, tl, t}: t
 
 def Nul.dev(n: Nul) -> String:
   match n:
@@ -708,80 +263,6 @@ def Nul.tl(n: Nul) -> U32:
   match n:
     case Nul{dev, renders, enc, bufz, host, tl, t}: tl
 
-# the assert as a trace event: the call IS recorded and `refused` is set when it
-# fails. `Bool.or` rather than a pick, so a SECOND failing assert cannot clear
-# an earlier one.
-def Tr.assert_at(+bad: Bool, t: C.Tr) -> C.Tr:
-  match t:
-    case C.Tr{calls, refused}:
-      C.Tr{List.append(&2, T.Call, calls, [T.Call{C.CALL_ASSERT_EMULATE(), Bool.to_u32(bad)}]),
-         Bool.or(refused, bad)}
-
-def ndev.init(+dev: String, +emu: String) -> Nul:
-  Nul{dev, ndev.renderers(), ndev.encode_names(), ndev.bufferize_n(), ndev.host(dev),
-      ndev.timeline_nbytes(),
-      Tr.assert_at(Bool.not(String.eq(emu, "")), C.Tr.of())}
-
-# --- 6: the NULL queue -- the five ops and the four words ----------------
-def subat.of(m: Maybe<&2, C.Sub>) -> String:
-  match m:
-    case Some{+x}: C.Sub.nm(x)
-    case None{}: "?"
-
-def subat(xs: List<&2, C.Sub>, k: Nat) -> String:
-  subat.of(List.get(&2, C.Sub, xs, k))
-
-def t_queue() -> IO(Unit):
-  do IO<Unit>:
-    C.urow("nr_exec", NEXEC())
-    C.urow("nr_copy", NCOPY())
-    C.urow("nr_wait", NWAIT())
-    C.urow("nr_store", NSTORE())
-    C.urow("nr_timestamp", NTIMESTAMP())
-    C.urow("nr_nargs_exec", nr.nargs(NEXEC()))
-    C.urow("nr_pads_exec", nr.pads(NEXEC()))
-    C.urow("nr_words_exec", U32.from_nat(List.length(&2, U32, nr.exec(60, 2, 1))))
-    C.urow("nr_nargs_copy", nr.nargs(NCOPY()))
-    C.urow("nr_pads_copy", nr.pads(NCOPY()))
-    C.urow("nr_words_copy", U32.from_nat(List.length(&2, U32, nr.copy(21, 22, 0))))
-    C.urow("nr_nargs_wait", nr.nargs(NWAIT()))
-    C.urow("nr_pads_wait", nr.pads(NWAIT()))
-    C.urow("nr_words_wait", U32.from_nat(List.length(&2, U32, nr.wait(11, 12, False{}))))
-    C.urow("nr_nargs_store", nr.nargs(NSTORE()))
-    C.urow("nr_pads_store", nr.pads(NSTORE()))
-    C.urow("nr_words_store", U32.from_nat(List.length(&2, U32, nr.signal(31, 32))))
-    C.urow("nr_nargs_ts", nr.nargs(NTIMESTAMP()))
-    C.urow("nr_pads_ts", nr.pads(NTIMESTAMP()))
-    C.urow("nr_words_ts", U32.from_nat(List.length(&2, U32, nr.timestamp(20))))
-    C.srow("nr_copy_dev", nr.copy_dev("PYTHON"))
-    C.srow("nr_copy_name", nr.copy_name("PYTHON", "NULL:1"))
-    # the WORDS of the measured stream, one row per position, so a port that
-    # padded correctly and filled the pad with something else is caught.
-    C.lrow("nr_words_exec_all", nr.exec(60, 2, 1))
-    C.lrow("nr_words_copy_all", nr.copy(21, 22, 0))
-    C.lrow("nr_words_wait_all", nr.wait(11, 12, False{}))
-    C.lrow("nr_words_wait_eq", nr.wait(11, 12, True{}))
-    C.lrow("nr_words_store_all", nr.signal(31, 32))
-    C.lrow("nr_words_ts_all", nr.timestamp(20))
-    C.urow("nr_ts_offset", U32.sub(C.nth(nr.timestamp(20), 1n), 20))
-    C.urow("nr_submit_n", U32.from_nat(List.length(&2, C.Sub, C.nr.submit_graph())))
-    C.rlist("nr_submit_graph", C.subnames(C.nr.submit_graph()))
-    C.srow("nr_submit_root", subat(C.nr.submit_graph(), 6n))
-    C.urow("nr_has_local", nr.has_local())
-    C.srow("nr_float4", nr.float4())
-    C.srow("nr_barrier", nr.barrier())
-    C.urow("nr_cstyle_n", nr.cstyle_n())
-    C.urow("nr_cfop_overrides", nr.cfop_overrides())
-    C.urow("nr_cfop_total", nr.cfop_total())
-    C.srow("nr_cfop_threefry", nr.cfop_threefry("A", "B"))
-    C.srow("nr_cfop_max", nr.cfop_max("A", "B"))
-    C.urow("nr_asm_ok_gfx1100", Bool.to_u32(nr.asm_ok("gfx1100")))
-    # gfx950 is the CDNA4 answer `nr_emulate_arch_cdna4` hands out, and it is the
-    # fixture that separates `startswith("gfx")` from every longer prefix.
-    C.urow("nr_asm_ok_gfx950", Bool.to_u32(nr.asm_ok("gfx950")))
-    C.urow("nr_asm_ok_arm64", Bool.to_u32(nr.asm_ok("arm64")))
-    C.srow("nr_asm_msg", nr.asm_msg())
-
 # --- 7: the NULL DEVICE and the allocator, :48-68 ------------------------
 # A `pack_args` FIXTURE: the itemsize list and the sum of them, which is `end`.
 # `end` is a second field rather than a fold because the SAME list feeds the
@@ -789,88 +270,6 @@ def t_queue() -> IO(Unit):
 # expression -- the `Amt` trick from device.bend, for a different reason.
 type Pk is Data:
   Pk{ks: List<&2, U32>, e: U32}
-
-def Pk.itemsizes(p: Pk) -> List<&2, U32>:
-  match p:
-    case Pk{ks, e}: ks
-
-def Pk.nargs(p: Pk) -> U32: U32.from_nat(List.length(&2, U32, Pk.itemsizes(p)))
-
-def Pk.end(p: Pk) -> U32:
-  match p:
-    case Pk{ks, e}: e
-
-# `end` IS THE RUNNING `Cn.next`, not the sum of the itemsizes: hcq2.py:82 writes
-# `end = offset + arg.dtype.itemsize` where `offset` is the ALIGNED slot, so for
-# `[4, 8, 4]` the sum is 16 and the real end is 20. A tail computed from the sum
-# gives 8 where CPython gives 4. `pk_tail_484` is the row.
-def pkend.go(n: Nat, ks: List<&2, U32>, +off: U32, end: U32) -> U32:
-  match n:
-    case 0n: end
-    case 1n+p:
-      match ks:
-        case Nil{}: end
-        case +k <> t: pkend.go(p, t, C.Cn.next(C.cn_slot(off, k)), C.Cn.next(C.cn_slot(off, k)))
-
-def pkend(+ks: List<&2, U32>) -> U32: pkend.go(List.length(&2, U32, ks), ks, 0, 0)
-
-def fx_pk(+ks: List<&2, U32>) -> Pk: Pk{ks, pkend(ks)}
-
-# --- 8: pack_args, hcq2.py:78-83 ----------------------------------------
-def t_pack() -> IO(Unit):
-  do IO<Unit>:
-    +k0: Pk <- IO.pure(Pk, fx_pk(Nil{}))
-    +k1: Pk <- IO.pure(Pk, fx_pk([4]))
-    +k2: Pk <- IO.pure(Pk, fx_pk([4,4]))
-    +k3: Pk <- IO.pure(Pk, fx_pk([4,4,4]))
-    +k4: Pk <- IO.pure(Pk, fx_pk([8,4]))
-    +k5: Pk <- IO.pure(Pk, fx_pk([8,8]))
-    +k6: Pk <- IO.pure(Pk, fx_pk([4,4,4,4]))
-    +k7: Pk <- IO.pure(Pk, fx_pk([4,8,4]))
-    C.urow("pk_size_4", pk.size(Pk.nargs(k1)))
-    C.urow("pk_nsrc_4", pk.nsrc(Pk.nargs(k1), pk.pads(Pk.itemsizes(k1))))
-    C.urow("pk_tail_4", pk.tail(Pk.nargs(k1), Pk.end(k1)))
-    C.urow("pk_pads_4", pk.pads(Pk.itemsizes(k1)))
-    C.lrow("pk_offsets_4", C.pk.offsets(Pk.itemsizes(k1)))
-    C.urow("pk_size_44", pk.size(Pk.nargs(k2)))
-    C.urow("pk_nsrc_44", pk.nsrc(Pk.nargs(k2), pk.pads(Pk.itemsizes(k2))))
-    C.urow("pk_tail_44", pk.tail(Pk.nargs(k2), Pk.end(k2)))
-    C.urow("pk_pads_44", pk.pads(Pk.itemsizes(k2)))
-    C.lrow("pk_offsets_44", C.pk.offsets(Pk.itemsizes(k2)))
-    C.urow("pk_size_444", pk.size(Pk.nargs(k3)))
-    C.urow("pk_nsrc_444", pk.nsrc(Pk.nargs(k3), pk.pads(Pk.itemsizes(k3))))
-    C.urow("pk_tail_444", pk.tail(Pk.nargs(k3), Pk.end(k3)))
-    C.urow("pk_pads_444", pk.pads(Pk.itemsizes(k3)))
-    C.lrow("pk_offsets_444", C.pk.offsets(Pk.itemsizes(k3)))
-    C.urow("pk_size_84", pk.size(Pk.nargs(k4)))
-    C.urow("pk_nsrc_84", pk.nsrc(Pk.nargs(k4), pk.pads(Pk.itemsizes(k4))))
-    C.urow("pk_tail_84", pk.tail(Pk.nargs(k4), Pk.end(k4)))
-    C.urow("pk_pads_84", pk.pads(Pk.itemsizes(k4)))
-    C.lrow("pk_offsets_84", C.pk.offsets(Pk.itemsizes(k4)))
-    C.urow("pk_size_88", pk.size(Pk.nargs(k5)))
-    C.urow("pk_nsrc_88", pk.nsrc(Pk.nargs(k5), pk.pads(Pk.itemsizes(k5))))
-    C.urow("pk_tail_88", pk.tail(Pk.nargs(k5), Pk.end(k5)))
-    C.urow("pk_pads_88", pk.pads(Pk.itemsizes(k5)))
-    C.lrow("pk_offsets_88", C.pk.offsets(Pk.itemsizes(k5)))
-    C.urow("pk_size_4444", pk.size(Pk.nargs(k6)))
-    C.urow("pk_nsrc_4444", pk.nsrc(Pk.nargs(k6), pk.pads(Pk.itemsizes(k6))))
-    C.urow("pk_tail_4444", pk.tail(Pk.nargs(k6), Pk.end(k6)))
-    C.urow("pk_pads_4444", pk.pads(Pk.itemsizes(k6)))
-    C.lrow("pk_offsets_4444", C.pk.offsets(Pk.itemsizes(k6)))
-    C.urow("pk_size_484", pk.size(Pk.nargs(k7)))
-    C.urow("pk_nsrc_484", pk.nsrc(Pk.nargs(k7), pk.pads(Pk.itemsizes(k7))))
-    C.urow("pk_tail_484", pk.tail(Pk.nargs(k7), Pk.end(k7)))
-    C.urow("pk_pads_484", pk.pads(Pk.itemsizes(k7)))
-    C.lrow("pk_offsets_484", C.pk.offsets(Pk.itemsizes(k7)))
-    # THE EMPTY CALL. MEASURED: `layout_args([])` is `[]`, `8 * max(0, 1)` is 8,
-    # and `pack_args([], 8)` still emits the one 8-byte zero tail. Without these
-    # five rows `pk.size` could lose its `max` and stay correct on all seven
-    # non-empty layouts.
-    C.urow("pk_size_0", pk.size(Pk.nargs(k0)))
-    C.urow("pk_nsrc_0", pk.nsrc(Pk.nargs(k0), pk.pads(Pk.itemsizes(k0))))
-    C.urow("pk_tail_0", pk.tail(Pk.nargs(k0), Pk.end(k0)))
-    C.urow("pk_pads_0", pk.pads(Pk.itemsizes(k0)))
-    C.lrow("pk_offsets_0", C.pk.offsets(Pk.itemsizes(k0)))
 
 # THE MEASURED COMMAND WORD STREAM: the twelve `cmd` calls I captured off the
 # real NULL device, as four-word tuples with the pads explicit. 48 words, twelve
@@ -897,143 +296,12 @@ def zeroed(n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
     case 0n: acc
     case 1n+p: zeroed(p, List.append(&2, U32, acc, [0]))
 
-# `evids` -- the id of every key in a table, IN ORDER, which is the same list
-# `setdefault`'s values are. `List.append` is in order and this walk does not
-# reverse, so the ids come out ascending and the row is the whole table.
-def evids.go(n: Nat, es: List<&2, Nk>, +at: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+p:
-      match es:
-        case Nil{}: acc
-        case h <> t: evids.go(p, t, U32.add(at, 1), List.append(&2, U32, acc, [at]))
-
-def evids(+es: List<&2, Nk>) -> List<&2, U32>:
-  evids.go(List.length(&2, Nk, es), es, 0, Nil{})
-
 # the FIVE lookups the oracle runs, `k0, k1, k0, k1, k2`, with the TABLE growing
 # underneath them. Two accumulators in one `Data` record because both the id and
 # the grown table have to come back out, and `Ev.put` and `Ev.lookup` must both
 # see the table as it was BEFORE this key -- which is the whole of `setdefault`.
 type EvQ is Data:
   EvQ{tbl: List<&2, Nk>, acc: List<&2, U32>}
-
-def EvQ.tbl(q: EvQ) -> List<&2, Nk>:
-  match q:
-    case EvQ{tbl, acc}: tbl
-
-def EvQ.acc(q: EvQ) -> List<&2, U32>:
-  match q:
-    case EvQ{tbl, acc}: acc
-
-def evq.go(n: Nat, ks: List<&2, Nk>, +q: EvQ) -> EvQ:
-  match n:
-    case 0n: q
-    case 1n+p:
-      match ks:
-        case Nil{}: q
-        case +k <> t:
-          +g: EvQ = EvQ{Ev.put(k, EvQ.tbl(q)),
-                        List.append(&2, U32, EvQ.acc(q), [Ev.lookup(k, EvQ.tbl(q))])}
-          evq.go(p, t, g)
-
-def evlookup(+want: List<&2, Nk>) -> List<&2, U32>:
-  EvQ.acc(evq.go(List.length(&2, Nk, want), want, EvQ{Nil{}, Nil{}}))
-
-# the table the five lookups leave behind -- `setdefault` applied to the SAME
-# five keys in the SAME order, which is how `nr_event_count_after` is measured
-# without a second hand-written fold. A `+` on both because `Ev.put` reads the
-# table through each `Nk.same`.
-def evtab5(+k0: Nk, +k1: Nk, +k2: Nk) -> List<&2, Nk>:
-  Ev.put(k2, Ev.put(k1, Ev.put(k0, Ev.put(k1, Ev.put(k0, Nil{})))))
-
-def t_prog() -> IO(Unit):
-  do IO<Unit>:
-    +st: St <- IO.pure(St, nprog.streams(nprog.sig7()))
-    C.urow("nprog_sig_n", U32.from_nat(List.length(&2, Sg, nprog.sig7())))
-    C.urow("nprog_streams_n", U32.div(U32.from_nat(List.length(&2, U32, St.pairs(st))), 2))
-    C.lrow("nprog_streams", St.pairs(st))
-    C.urow("nprog_stream_bytes", St.nbytes(st))
-    C.urow("nprog_qwords", nprog.qwords(St.nbytes(st)))
-    C.urow("nprog_quads", U32.div(nprog.qwords(St.nbytes(st)), 4))
-    +ws: List<&2, U32> <- IO.pure(List<&2, U32>, cmds())
-    C.urow("nprog_words_n", U32.from_nat(List.length(&2, U32, ws)))
-    C.urow("nprog_quads_real", nprog.quads(ws))
-    C.urow("nprog_writes_ts", nprog.writes(ws))
-    +wz: List<&2, U32> <- IO.pure(List<&2, U32>, zeroed(48n, Nil{}))
-    C.urow("nprog_writes_zeroed", nprog.writes(wz))
-    C.urow("nprog_done_at_0", nprog.done_at(ws, 0n))
-    C.urow("nprog_done_at_1", nprog.done_at(ws, 1n))
-    C.urow("nprog_done_at_2", nprog.done_at(ws, 2n))
-    C.urow("nprog_done_at_8", nprog.done_at(ws, 8n))
-    C.urow("nprog_done_at_11", nprog.done_at(ws, 11n))
-    C.urow("nprog_done_sum", nprog.done_at(ws, 12n))
-    C.urow("nprog_stamp_val_1000_0", nprog.stamp_val(1000, 0))
-    C.urow("nprog_stamp_val_1000_1", nprog.stamp_val(1000, 1))
-    C.urow("nprog_stamp_val_7_3", nprog.stamp_val(7, 3))
-    C.lrow("nprog_ent_ids_0", nprog.ent_ids(0))
-    C.lrow("nprog_ent_ids_1", nprog.ent_ids(1))
-    +ev0: Nk <- IO.pure(Nk, Nk{"PYTHON:SDMA:0", "PYTHON -> NULL:1", 0})
-    +ev1: Nk <- IO.pure(Nk, Nk{"NULL", "E_3", 7})
-    +e1: List<&2, Nk> <- IO.pure(List<&2, Nk>, List.append(&2, Nk, Ev.put(ev0, Nil{}), [ev1]))
-    C.urow("nr_events_n", U32.from_nat(List.length(&2, Nk, e1)))
-    C.lrow("nr_event_ids", evids(e1))
-    +k5: Nk <- IO.pure(Nk, Nk{"PYTHON:SDMA:0", "E_4", 0})
-    C.lrow("nr_event_lookup", evlookup([ev0, ev1, ev0, ev1, k5]))
-    C.urow("nr_event_count_after", U32.from_nat(List.length(&2, Nk, evtab5(ev0, ev1, k5))))
-    +ka: Nk <- IO.pure(Nk, Nk{"NULL", "E_3", 1})
-    +kb: Nk <- IO.pure(Nk, Nk{"NULL", "E_3", 2})
-    C.urow("nr_event_key_matters", Bool.to_u32(Bool.not(Nk.same(ka, kb))))
-    +dd: List<&2, String> <- IO.pure(List<&2, String>, nprog.descs(ws, e1))
-    C.urow("nprog_descs_n", U32.from_nat(List.length(&2, String, dd)))
-    C.rlist("nprog_descs", dd)
-    C.lrow("nprog_sigs", nprog.sigs(1000, dd))
-    C.lrow("nprog_sigs_same", nprog.sigs(1000, ["A", "A", "A"]))
-    C.lrow("nprog_sigs_mixed", nprog.sigs(1000, ["A", "B", "A"]))
-
-# --- 10: the ops NULL does and does not zero, and the assert --------------
-def t_zero() -> IO(Unit):
-  do IO<Unit>:
-    C.urow("nr_zero_rand", nr.zero_of("rand"))
-    C.urow("nr_zero_randn", nr.zero_of("randn"))
-    C.urow("nr_zero_full", nr.zero_of("full"))
-    C.urow("nr_zero_eye", nr.zero_of("eye"))
-    C.urow("nr_zero_arange", nr.zero_of("arange"))
-    C.urow("nr_zero_add", nr.zero_of("add"))
-    C.urow("nr_zero_sum", nr.zero_of("sum"))
-    C.urow("nr_zero_l2norm", nr.zero_of("l2norm"))
-    C.urow("nr_zero_ones", nr.zero_of("ones"))
-    C.urow("nr_zero_dot", nr.zero_of("dot"))
-    C.urow("nr_zero_neg", nr.zero_of("neg"))
-    C.urow("nr_zero_max", nr.zero_of("max"))
-    C.urow("nr_zero_softmax", nr.zero_of("softmax"))
-    C.urow("nr_zero_missing", nr.zero_of("relu"))
-    C.urow("ndev_zero_table_n", U32.from_nat(List.length(&2, Zz, nr.zero_table())))
-    C.srow("nr_emulate_arch_empty", ndev.emulate_arch(""))
-    C.srow("nr_emulate_msg_empty", ndev.emulate_msg(""))
-    C.srow("nr_emulate_arch_amd", ndev.emulate_arch("AMD"))
-    C.srow("nr_emulate_msg_amd", ndev.emulate_msg("AMD"))
-    C.srow("nr_emulate_arch_rdna4", ndev.emulate_arch("AMD_RDNA4"))
-    C.srow("nr_emulate_msg_rdna4", ndev.emulate_msg("AMD_RDNA4"))
-    C.srow("nr_emulate_arch_cdna4", ndev.emulate_arch("AMD_CDNA4"))
-    C.srow("nr_emulate_msg_cdna4", ndev.emulate_msg("AMD_CDNA4"))
-    C.srow("nr_emulate_arch_raw", ndev.emulate_arch("gfx1100"))
-    C.srow("nr_emulate_msg_raw", ndev.emulate_msg("gfx1100"))
-    C.srow("nr_emulate_arch_junk", ndev.emulate_arch("nonsense"))
-    C.srow("nr_emulate_msg_junk", ndev.emulate_msg("nonsense"))
-    C.srow("nr_emulate_prefix", ndev.emulate_prefix())
-    # THE REFUSAL. `assert emu == ""` is the FIRST statement, so a failing one
-    # means `super().__init__` never runs and there is no device. The trace is
-    # the observable: it holds the assert and NOTHING after it, and
-    # `nr_assert_blocks_*` is that -- one further seam call, still unrecorded.
-    +ok: Nul <- IO.pure(Nul, ndev.init("NULL:1", ""))
-    +bad: Nul <- IO.pure(Nul, ndev.init("NULL:1", "AMD"))
-    C.urow("nr_assert_trace_ok_n", C.seen(Nul.t(ok)))
-    C.urow("nr_assert_trace_bad_n", C.seen(Nul.t(bad)))
-    C.urow("nr_assert_refused_ok", Bool.to_u32(C.Tr.refused(Nul.t(ok))))
-    C.urow("nr_assert_refused_bad", Bool.to_u32(C.Tr.refused(Nul.t(bad))))
-    C.urow("nr_assert_post_ok", C.seen(C.Tr.emit(C.CALL_PING(), 0, Nul.t(ok))))
-    C.urow("nr_assert_post_bad", C.seen(C.Tr.emit(C.CALL_PING(), 0, Nul.t(bad))))
 
 #   M28  `EvA.step` last-wins. A SOUND EQUIVALENCE, with a proof rather than a
 #

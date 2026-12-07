@@ -41,6 +41,7 @@ import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/uop/fold.bend as F
 import ./../tinybendygrad/uop/spec.bend as Sp
+import ./fixtures/spec.bend as SF
 
 # THE FIXTURE. A BINARY whose ONE src is a bare CONST. `spec_shared`'s BINARY rule is
 # `UPat(Ops.BINARY, dtypes.uint8, src=())`, so a BINARY WITH a src skips it, and the next candidate is
@@ -85,10 +86,10 @@ def probe(+nm: String, +i: U32, +fx: F.Folded) -> IO(Unit):
 # `do` BLOCKS IN THIS TREE ONLY CHAIN `<-`; there is no `x = ...` inside one, so every binding a `do`
 # needs is made in a PLAIN def body and handed in as a `+` parameter -- which is also how `spec.bend`
 # passes a record it reads more than once (`+fx`, `+n21`).
-def ga_rows(+land: Sp.Land) -> IO(Unit):
+def ga_rows(+land: SF.Land) -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- probe("ga_plain", Sp.Land.ga_plain(land), Sp.Land.fx(land))
-    b : Unit <- probe("ga_after", Sp.Land.ga_after(land), Sp.Land.fx(land))
+    a : Unit <- probe("ga_plain", SF.Land.ga_plain(land), SF.Land.fx(land))
+    b : Unit <- probe("ga_after", SF.Land.ga_after(land), SF.Land.fx(land))
     return Unit{}
 
 def bin_rows() -> IO(Unit):
@@ -97,6 +98,6 @@ def bin_rows() -> IO(Unit):
 
 def main() -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- ga_rows(Sp.main_arena())
+    a : Unit <- ga_rows(SF.main_arena())
     b : Unit <- bin_rows()
     return Unit{}

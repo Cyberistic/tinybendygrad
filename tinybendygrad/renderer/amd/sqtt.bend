@@ -114,10 +114,6 @@ def set_sp.go(+xs: List<&2, U32>, +acc: String) -> String:
                     case Nil{}: acc
                     case a4 <> r4: set_sp.go(r4, String.concat([acc, u32_text(a4), ","]))
 
-def t_stub() -> IO(Unit):
-  do IO<Unit>:
-    IO.print("stub")
-
 # ==== THE OPCODE TABLES (transcribed from the three `PACKET_TYPES_*` dicts, :530-564) ====
 def tbl_RDNA3() -> List<&2, Pn>: [Pn{"VALUINST", 1},Pn{"VMEMEXEC", 2},Pn{"ALUEXEC", 3},Pn{"IMMEDIATE", 4},Pn{"IMMEDIATE_MASK", 5},Pn{"WAVERDY", 6},Pn{"TS_DELTA_S8_W3", 7},Pn{"WAVEEND", 8},Pn{"WAVESTART", 9},Pn{"TS_DELTA_S5_W2", 10},Pn{"WAVEALLOC", 11},Pn{"TS_DELTA_S5_W3", 12},Pn{"PERF", 13},Pn{"UTILCTR", 14},Pn{"TS_DELTA_SHORT", 15},Pn{"NOP", 16},Pn{"TS_WAVE_STATE", 17},Pn{"EVENT", 18},Pn{"EVENT_BIG", 19},Pn{"REG", 20},Pn{"SNAPSHOT", 21},Pn{"TS_DELTA_OR_MARK", 22},Pn{"LAYOUT_HEADER", 23},Pn{"INST", 24}]
 def tbl_RDNA3_n() -> Nat: 24n

@@ -1263,11 +1263,6 @@ def dv_var.of(+ar: O.Arena, nm: String, lo: U32, hi: U32) -> String:
   +g = fx_const_bool(O.Found.ar(v), True{})
   dv2(nm, v, g, mm_i(O.Found.i(v), lo, hi))
 
-def dv_range.of(+ar: O.Arena, at: O.AxisType, ids: List<&2, U32>, nm: String) -> String:
-  +t = fx_range(ar, 100, ids, at)
-  +g = fx_const_bool(O.Found.ar(t), True{})
-  dv2(nm, t, g, Nil{})
-
 # an index the arena never interned. MEASURED by `.agents/slop/arena-validate-probe.bend`:
 def dv_shr2.of(+ar: O.Arena, nm: String) -> String:
   +t = dv_bin(ar, O.OpsSHR{}, 64, 2)
@@ -1347,9 +1342,6 @@ def dv_var() -> String:
 # meets z3's numeral-hoisting printer: MEASURED, `And(i >= -5, i <= 10)`.
 def dv_var_neg() -> String:
   dv_var.of(O.Arena.empty(), "dv_var_neg", 4294967291, 10)
-
-def dv_range(at: O.AxisType, ids: List<&2, U32>, nm: String) -> String:
-  dv_range.of(O.Arena.empty(), at, ids, nm)
 
 def dv_shr2() -> String:
   dv_shr2.of(O.Arena.empty(), "dv_shr2")
@@ -1433,19 +1425,6 @@ def dv_shl2() -> String:
 def dv_max() -> String:
   dv_max.of(O.Arena.empty(), "dv_max")
 
-def dv_w.got(w: Maybe<&1, U32>) -> U32:
-  match w:
-    case Some{n}: n
-    case None{}: 0
-
-def dv_w2(+ar: O.Arena, +t: O.Found, +g: O.Found) -> U32:
-  dv_w.got(bv_w(ar, Sol{Nil{}, Nil{}, dv_and.mm(O.Found.ar(g), t)}, O.Found.i(t)))
-
-def dv_w(op: O.Op, ar: O.Arena, hi: U32, k: U32) -> U32:
-  +t = dv_bin(ar, op, hi, k)
-  +g = fx_const_bool(O.Found.ar(t), True{})
-  dv_w2(O.Found.ar(g), t, g)
-
 # --- `z3_and`'s FIRST constant case, `x & (2^k-1) = x % 2^k`. MEASURED, `r & 15`
 def dv_and15() -> String:
   dv_and.of(O.Arena.empty(), "dv_and15", 15)
@@ -1456,17 +1435,6 @@ def dv_and_neg4() -> String:
 # row that sees the WIDTH. MEASURED: `r & 21` over a RANGE(100) picks width 8,
 def dv_and21() -> String:
   dv_and.of(O.Arena.empty(), "dv_and21", 21)
-
-# only thing here that can be adjudicated on its own. `validate.py:16` in full:
-# and the printed literal inside z3's signed `BV2Int` expansion is `2w`. MEASURED by CALLING
-def bv_w.of21() -> U32:
-  dv_w(O.OpsAND{}, O.Arena.empty(), 100, 21)
-
-def bv_w.of15() -> U32:
-  dv_w(O.OpsAND{}, O.Arena.empty(), 100, 15)
-
-def bv_w.ofneg() -> U32:
-  dv_w(O.OpsAND{}, O.Arena.empty(), 100, 4294967292)
 
 # `c2d` -- `copy_to_device`'s REFUSALS, ops.py:759/761/763, AS GATE ROWS.
 #   ops.py:759  `if is_disk_device(device): raise RuntimeError("COPY to DISK is not allowed;
@@ -1482,256 +1450,8 @@ def c2d_pat(slot: U32, dt: S.Dt) -> O.ParamArg:
   O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{O.s5.d1(0)},
              False{}, None{}, None{}, False{}, None{}, None{}}
 
-def c2d_buf(+ar: O.Arena, slot: U32, dt: S.Dt) -> O.Found:
-  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{1}, O.AParam{c2d_pa(slot, dt)}, O.TNone{})
-
-def c2d_buft(+ar: O.Arena, slot: U32, dt: S.Dt) -> O.Found:
-  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{1}, O.AParam{c2d_pat(slot, dt)}, O.TNone{})
-
-def c2d_shr(+ar: O.Arena, src: U32) -> O.Found:
-  O.UOp.new(ar, O.OpsSHRINK{}, [src], O.ATuple{Nil{}}, O.TNone{})
-
-# `assert` is a DIFFERENT upstream behaviour from `RuntimeError` from a `raise`, and a row that
-def c2d_sig(+f: O.Found) -> String: O.s5.minted.go(O.Found.ar(f), f)
-
-# `O.ParamArg.slot` on node 4's src0 -- `s5.pa(1)`, uop/ops.bend:1480 symbol=ParamArg.slot. `ops-501-oracle.py:164`'s
-def c2d_built(+f: O.Found) -> String: String.concat(["BUILT ", c2d_sig(f)])
 # `ops-501-oracle.py:61` sets 9. The second of the four differences. `sp0` IS the
 
-def c2d_row(nm: String, v: String) -> String: String.concat([nm, " = ", v, "\n"])
 # `ParamArg.device is None` on node 4's src0. `UOp.device` (ops.py:887-899) has no SHRINK arm,
 
-def c2d_arg_is_tuple(a: O.Arg) -> Bool:
-  match a:
-    case O.ATuple{ys}: True{}
-    case _: False{}
 
-def c2d_arg_is_param(a: O.Arg) -> Bool:
-  match a:
-    case O.AParam{pa}: True{}
-    case _: False{}
-
-# `O.ParamArg.slot` on node 4's src0 -- `s5.pa(1)`, uop/ops.bend:1480 symbol=ParamArg.slot. `ops-501-oracle.py:164`'s
-def c2d_arg_slot(a: O.Arg) -> U32:
-  match a:
-    case O.AParam{pa}: O.ParamArg.slot(pa)
-    case _: O.ParamArg.no_slot()
-
-def c2d_u32_is_none(m: Maybe<&2, U32>) -> Bool:
-  match m:
-    case None{}: True{}
-    case _: False{}
-
-# `ops-501-oracle.py:61` sets 9. The second of the four differences. `sp0` IS the
-def c2d_arg_size_is_none(a: O.Arg) -> Bool:
-  match a:
-    case O.AParam{pa}: c2d_u32_is_none(O.ParamArg.size(O.Arena.empty(), 0))
-    case _: False{}
-
-def c2d_dev_is_none(m: Maybe<&2, S.Dev>) -> Bool:
-  match m:
-    case None{}: True{}
-    case _: False{}
-
-# `ParamArg.device is None` on node 4's src0. `UOp.device` (ops.py:887-899) has no SHRINK arm,
-def c2d_arg_device_is_none(a: O.Arg) -> Bool:
-  match a:
-    case O.AParam{pa}: c2d_dev_is_none(O.ParamArg.device(pa))
-    case _: True{}
-
-# ---------------------------------------------------------------- THE IDENTITY ROWS (12)
-def c2d_selrow_op() -> String:
-  c2d_row("c2d_selrow_op", O.Ops.name(O.Arena.op(O.s5.ga.arena(), 4)))
-
-def c2d_selrow_nsrc() -> String:
-  c2d_row("c2d_selrow_nsrc", U32.show(O.Arena.nsrc(O.s5.ga.arena(), 4)))
-
-def c2d_selrow_src0() -> String:
-  c2d_row("c2d_selrow_src0",
-          O.Ops.name(O.Arena.op(O.s5.ga.arena(), O.Arena.src(O.s5.ga.arena(), 4, 0))))
-
-def c2d_selrow_arg_is_tuple() -> String:
-  c2d_row("c2d_selrow_arg_is_tuple", Bool.show(c2d_arg_is_tuple(O.Arena.arg(O.s5.ga.arena(), 4))))
-
-def c2d_selrow_arg_is_param() -> String:
-  c2d_row("c2d_selrow_arg_is_param", Bool.show(c2d_arg_is_param(O.Arena.arg(O.s5.ga.arena(), 4))))
-
-def c2d_selrow_src0_slot() -> String:
-  c2d_row("c2d_selrow_src0_slot",
-          U32.show(c2d_arg_slot(O.Arena.arg(O.s5.ga.arena(), O.Arena.src(O.s5.ga.arena(), 4, 0)))))
-
-def c2d_selrow_src0_size_is_none() -> String:
-  c2d_row("c2d_selrow_src0_size_is_none",
-          Bool.show(c2d_arg_size_is_none(
-            O.Arena.arg(O.s5.ga.arena(), O.Arena.src(O.s5.ga.arena(), 4, 0)))))
-
-def c2d_selrow_src0_device_is_none() -> String:
-  c2d_row("c2d_selrow_src0_device_is_none",
-          Bool.show(c2d_arg_device_is_none(
-            O.Arena.arg(O.s5.ga.arena(), O.Arena.src(O.s5.ga.arena(), 4, 0)))))
-
-def c2d_node2_op() -> String: c2d_row("c2d_node2_op", O.Ops.name(O.Arena.op(O.s5.ga.arena(), 2)))
-
-def c2d_node2_arg_is_param() -> String:
-  c2d_row("c2d_node2_arg_is_param", Bool.show(c2d_arg_is_param(O.Arena.arg(O.s5.ga.arena(), 2))))
-
-def c2d_node2_slot() -> String:
-  c2d_row("c2d_node2_slot", U32.show(c2d_arg_slot(O.Arena.arg(O.s5.ga.arena(), 2))))
-
-def c2d_node2_device_is_none() -> String:
-  c2d_row("c2d_node2_device_is_none",
-          Bool.show(c2d_arg_device_is_none(O.Arena.arg(O.s5.ga.arena(), 2))))
-
-def c2d_identity() -> String:
-  String.concat([c2d_selrow_op(), c2d_selrow_nsrc(), c2d_selrow_src0(),
-                 c2d_selrow_arg_is_tuple(), c2d_selrow_arg_is_param(),
-                 c2d_selrow_src0_slot(), c2d_selrow_src0_size_is_none(),
-                 c2d_selrow_src0_device_is_none(), c2d_node2_op(),
-                 c2d_node2_arg_is_param(), c2d_node2_slot(), c2d_node2_device_is_none()])
-
-# ---------------------------------------------------------------- ops.py:761, THE BARE assert
-def c2d_761_selrow() -> String:
-  +f = O.UOp.copy_to_device(O.s5.ga.arena(), 4, Some{1}, O.s5.dn(2))
-  c2d_row("c2d_761 selrow", c2d_built(f))
-
-def c2d_761_argnone() -> String:
-  +f = O.UOp.copy_to_device(O.s5.ga.arena(), 4, None{}, O.s5.dn(2))
-  c2d_row("c2d_761 argnone", c2d_built(f))
-
-def c2d_761_tupledev() -> String:
-  +b = c2d_buft(O.Arena.empty(), 1, S.int32())
-  +s = c2d_shr(O.Found.ar(b), O.Found.i(b))
-  +f = O.UOp.copy_to_device(O.Found.ar(s), O.Found.i(s), Some{1}, O.s5.dn(2))
-  c2d_row("c2d_761 tupledev", c2d_built(f))
-
-def c2d_761_argzero() -> String:
-  +f = O.UOp.copy_to_device(O.s5.ga.arena(), 4, Some{0}, O.s5.dn(2))
-  c2d_row("c2d_761 argzero", c2d_built(f))
-
-def c2d_761_scalardevargone() -> String:
-  +b = c2d_buf(O.Arena.empty(), 1, S.int32())
-  +f = O.UOp.copy_to_device(O.Found.ar(b), O.Found.i(b), Some{1}, O.s5.dn(2))
-  c2d_row("c2d_761 scalardevargone", c2d_built(f))
-
-def c2d_761_scalarnone() -> String:
-  +b = c2d_buf(O.Arena.empty(), 1, S.int32())
-  +f = O.UOp.copy_to_device(O.Found.ar(b), O.Found.i(b), None{}, O.s5.dn(2))
-  c2d_row("c2d_761 scalarnone", c2d_built(f))
-
-def c2d_761_tupleargzero() -> String:
-  +b = c2d_buft(O.Arena.empty(), 1, S.int32())
-  +f = O.UOp.copy_to_device(O.Found.ar(b), O.Found.i(b), Some{0}, O.s5.dn(2))
-  c2d_row("c2d_761 tupleargzero", c2d_built(f))
-
-def c2d_761_tupleargnone() -> String:
-  +b = c2d_buft(O.Arena.empty(), 1, S.int32())
-  +f = O.UOp.copy_to_device(O.Found.ar(b), O.Found.i(b), None{}, O.s5.dn(2))
-  c2d_row("c2d_761 tupleargnone", c2d_built(f))
-
-def c2d_761() -> String:
-  String.concat([c2d_761_selrow(), c2d_761_argnone(), c2d_761_tupledev(), c2d_761_argzero(),
-                 c2d_761_scalardevargone(), c2d_761_scalarnone(), c2d_761_tupleargzero(),
-                 c2d_761_tupleargnone()])
-
-# ---------------------------------------------------------------- ops.py:759, THE DISK raise
-def c2d_759_disk() -> String:
-  +b = c2d_buf(O.Arena.empty(), 1, S.int32())
-  +f = O.UOp.copy_to_device(O.Found.ar(b), O.Found.i(b), None{}, S.D1{6})
-  c2d_row("c2d_759 disk", c2d_built(f))
-
-def c2d_759_disktuple() -> String:
-  +b = c2d_buf(O.Arena.empty(), 1, S.int32())
-  +f = O.UOp.copy_to_device(O.Found.ar(b), O.Found.i(b), None{}, S.Dn{[6, 0]})
-  c2d_row("c2d_759 disktuple", c2d_built(f))
-
-def c2d_759_cpu() -> String:
-  +b = c2d_buf(O.Arena.empty(), 1, S.int32())
-  +f = O.UOp.copy_to_device(O.Found.ar(b), O.Found.i(b), None{}, O.s5.d1(0))
-  c2d_row("c2d_759 cpu", c2d_built(f))
-
-def c2d_759_cputuple() -> String:
-  +b = c2d_buf(O.Arena.empty(), 1, S.int32())
-  +f = O.UOp.copy_to_device(O.Found.ar(b), O.Found.i(b), None{}, O.s5.dn(2))
-  c2d_row("c2d_759 cputuple", c2d_built(f))
-
-def c2d_759() -> String:
-  String.concat([c2d_759_disk(), c2d_759_disktuple(), c2d_759_cpu(), c2d_759_cputuple()])
-
-# ---------------------------------------------------------------- ops.py:763, THE WEAK DTYPE
-def c2d_763(dt: S.Dt, tag: String) -> String:
-  +b = c2d_buf(O.Arena.empty(), 1, dt)
-  +f = O.UOp.copy_to_device(O.Found.ar(b), O.Found.i(b), None{}, O.s5.d1(0))
-  c2d_row(String.concat(["c2d_763 ", tag]), c2d_built(f))
-
-def c2d_763_i32() -> String: c2d_763(S.int32(), "i32")
-def c2d_763_f32() -> String: c2d_763(S.single(), "f32")
-def c2d_763_bool() -> String: c2d_763(S.boolean(), "bool")
-def c2d_763_void() -> String: c2d_763(S.void(), "void")
-def c2d_763_weakint() -> String: c2d_763(S.weakint(), "weakint")
-def c2d_763_weakfloat() -> String: c2d_763(S.weakfloat(), "weakfloat")
-
-def c2d_763_rows() -> String:
-  String.concat([c2d_763_i32(), c2d_763_f32(), c2d_763_bool(),
-                 c2d_763_void(), c2d_763_weakint(), c2d_763_weakfloat()])
-
-# ---------------------------------------------------------------- ops.py:892, THE OTHER assert
-# assert at ops.py:892 fires on the first `.device` READ, not at construction, so
-def c2d_892_construct() -> String:
-  +b = c2d_buf(O.Arena.empty(), 1, S.int32())
-  +s = c2d_shr(O.Found.ar(b), O.Found.i(b))
-  +m = O.UOp.mselect(O.Found.ar(s), O.Found.i(s), 1)
-  c2d_row("c2d_892 construct", c2d_built(m))
-
-def c2d_counts() -> String:
-  String.concat([
-    c2d_row("c2d_fixture_n", "24"),
-    c2d_row("c2d_identity_n", "12"),
-    c2d_row("c2d_outcome_761_n", "8"),
-    c2d_row("c2d_outcome_759_n", "8"),
-    c2d_row("c2d_outcome_763_n", "6"),
-    c2d_row("c2d_outcome_892_n", "2"),
-    c2d_row("c2d_shared_n", "19"),
-    c2d_row("c2d_oracle_only_n", "5"),
-    c2d_row("c2d_weaks_n", "2"),
-    c2d_row("c2d_dtypes_n", "20"),
-    c2d_row("c2d_port_built_n", "19")])
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(dv_const_ok())
-    IO.print(dv_var())
-    IO.print(dv_var_neg())
-    IO.print(dv_range(O.AXIS_GLOBAL{}, [0], "dv_range_global"))
-    IO.print(dv_range(O.AXIS_LOOP{}, [0], "dv_range_loop"))
-    IO.print(dv_range(O.AXIS_GLOBAL{}, [4294967295], "dv_range_m1"))
-    IO.print(dv_and15())
-    IO.print(dv_and_neg4())
-    IO.print(dv_and21())
-    IO.print(dv_max())
-    IO.print(dv_or21())
-    IO.print(dv_xor21())
-    IO.print(dv_xor_m1())
-    IO.print(dv_cdiv4())
-    IO.print(dv_cmod4())
-    IO.print(dv_floordiv4())
-    IO.print(dv_floormod4())
-    IO.print(dv_shl2())
-    IO.print(dv_shr2())
-    IO.print(dv_where())
-    IO.print(dv_const_invalid())
-    IO.print(dv_unsup_stack())
-    IO.print(dv_unsup_two())
-    IO.print(dv_rank_shr1())
-    IO.print(dv_bad_dtype_bitcast())
-    IO.print(String.concat(["n_z3_alu=", U32.show(n_z3_alu())]))
-    IO.print(String.concat(["bv_w_and21=", U32.show(bv_w.of21())]))
-    IO.print(String.concat(["bv_w_off_and21=", U32.show(U32.shln(1, U32.to_nat(bv_w.of21())))]))
-    IO.print(String.concat(["bv_w_and15=", U32.show(bv_w.of15())]))
-    IO.print(String.concat(["bv_w_and_neg4=", U32.show(bv_w.ofneg())]))
-    IO.print(c2d_identity())
-    IO.print(c2d_761())
-    IO.print(c2d_759())
-    IO.print(c2d_763_rows())
-    IO.print(c2d_892_construct())
-    IO.print(c2d_counts())
-    IO.print("done")

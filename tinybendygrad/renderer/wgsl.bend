@@ -1221,8 +1221,4 @@ def rows() -> String:
     r_cfos(), r_wis(), r_wi_miss(), r_sds(), r_rds(), r_pk_all(), r_ps_all(), r_rk_sz_pad(), r_rk_sz(fx), r_rk_half(fx),
     r_rk_half_no(O.Arena.empty()), r_bd(), r_pt(), r_rk_alu(), r_rk_mixed(fx), r_rk_empty(), r_srs(), r_srneg_0()])
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(rows())
-
 # THE TABLE IS IN `.agents/slop/tables/renderer-wgsl-1845.md` -- THE MUTATION TABLE. Measured 2026-10-02 with

@@ -21,7 +21,3 @@
 #   `imagenet.bend`, both of which are `Refused` there.
 import Base
 import ./__init__.bend as D
-
-# upstream: the `if __name__ == "__main__":` block at extra/datasets/preprocess_imagenet.py:4
-def main() -> D.Refused:
-  D.refuse("extra/datasets/preprocess_imagenet.py:2 import iterate (absent upstream)")

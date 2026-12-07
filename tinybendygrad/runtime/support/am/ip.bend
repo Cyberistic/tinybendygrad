@@ -64,18 +64,6 @@ type Tr is Data:
 type Row is Data:
   Row{ln: U32, reg: String, fs: List<&2, String>}
 
-def Row.ln(r: Row) -> U32:
-  match r:
-    case Row{ln, reg, fs}: ln
-
-def Row.reg(r: Row) -> String:
-  match r:
-    case Row{ln, reg, fs}: reg
-
-def Row.fs(r: Row) -> List<&2, String>:
-  match r:
-    case Row{ln, reg, fs}: fs
-
 def Row.of(ln: U32, reg: String, fs: List<&2, String>) -> Row: Row{ln, reg, fs}
 
 # THE TRACE. `Tr.emit` is the seam: every register write, every ioctl and every
@@ -84,10 +72,6 @@ def Row.of(ln: U32, reg: String, fs: List<&2, String>) -> Row: Row{ln, reg, fs}
 
 def Tr.of() -> Tr: Tr{Nil{}, 0, False{}, 0, 0}
 
-def Tr.calls(t: Tr) -> List<&2, T.Call>:
-  match t:
-    case Tr{calls, next, refused, nth, at}: calls
-
 def Tr.next(t: Tr) -> U32:
   match t:
     case Tr{calls, next, refused, nth, at}: next
@@ -95,12 +79,6 @@ def Tr.next(t: Tr) -> U32:
 def Tr.refused(t: Tr) -> Bool:
   match t:
     case Tr{calls, next, refused, nth, at}: refused
-
-# the refusal ordinal the seam should fail on, 0 = never. `nth` is NOT reset by
-# `Tr.reset`, so one fixture numbering covers a whole device lifetime.
-def Tr.fail_at(t: Tr, n: U32) -> Tr:
-  match t:
-    case Tr{calls, next, refused, nth, at}: Tr{calls, next, refused, nth, n}
 
 # an EMPTY trace that keeps `at` and `nth`, so a gate can read one step without
 # the init in front of it and still number its refusals from one.
@@ -125,81 +103,14 @@ def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
     case Tr{calls, next, refused, nth, at}:
       Tr.emit.go(refused, k, arg, calls, next, nth, at)
 
-# THE RAISE. `Tr.refuse` fires at refusal ordinal `at` and is idempotent after
-# that, so a fixture numbering reaches each site in turn and no site below needs
-# a guard of its own.
-def Tr.refuse.go(+refused: Bool, +nth: U32, +at: U32) -> Tr:
-  Tr{Nil{}, 0, Bool.or(refused, U32.is_eq(U32.add(nth, 1), at)),
-     Bool.pick(U32, refused, nth, U32.add(nth, 1)), at}
-
-def Tr.refuse(t: Tr) -> Tr:
-  match t:
-    case Tr{calls, next, refused, nth, at}: Tr.refuse.go(refused, nth, at)
-
 
 # READING THE TRACE. `T.Tr.args` is the args of every entry with tag `k`, in
 # order; `T.Tr.count` is how many there are; `Tr.seen` is how many calls there are
 # at all, which is the TRUNCATION length a refusal shows up as.
 
 
-def Tr.seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
 
 
-def Tr.seq(t: Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(Tr.calls(t), pat)
-
-# THE CONSTANTS. Every value and its Python line.
-# am.py `AMDGPU_PTE_*` / `AMDGPU_PDE_*`, read out of the autogen enums.
-def PTE_VALID() -> U32: 1
-def PTE_SYSTEM() -> U32: 2
-def PTE_SNOOPED() -> U32: 4
-def PTE_EXECUTABLE() -> U32: 16
-def PTE_READABLE() -> U32: 32
-def PTE_WRITEABLE() -> U32: 64
-# `am.AMDGPU_PTE_FRAG(x)` is MEASURED to be `(x & 0x1f) << 7`. The MASK is
-# load-bearing: `PTE_FRAG(0x20)` is 0 and an unmasked `32 << 7` would not be.
-def PTE_FRAG_SHIFT() -> U32: 7
-def PTE_FRAG_MASK() -> U32: 31
-# `am.AMDGPU_PDE_BFS(a)` is MEASURED to be `a << 59`: `PDE_BFS(1) == 2**59` and
-# `PDE_BFS(0x9) == 0x4800000000000000`. There is NO mask.
-def PDE_BFS_SHIFT() -> U32: 59
-# the three `AMDGPU_VM_PT*` page-table levels, :183/:186/:189-191.
-def VM_PDB1() -> U32: 1
-def VM_PDB0() -> U32: 2
-def VM_PTB() -> U32: 3
-# the three mtype fields, and they are at three different BITS. measured out of
-# the `AMDGPU_PTE_MTYPE_*_MASK` values: GFX12 0xc0000000000000, NV10
-# 0x7000000000000, VG10 0x600000000000000 -- so the mtype value lands at bit 50,
-# 48 and 53 respectively, and a port that treats them as ONE shift computes a
-# pte that is wrong in 2 of the 3 generations. the oracle caught all three:
-# the first version of this file had 50 / 48 / 53, read off the MASK's TOP bit
-# instead of its LOWEST, and `amp_pte_mtype_12_uc` printed 786432 where
-# CPython's `AMDGPU_PTE_MTYPE_GFX12(0, 3)` is 12582912. `MTYPE_UC` is the value ip.py
-# passes when `uncached`, read out of `autogen/am/soc_{9,11,12}.MTYPE_UC`.
-def MTYPE_SHIFT_GFX12() -> U32: 54
-def MTYPE_SHIFT_NV10() -> U32: 48
-def MTYPE_SHIFT_VG10() -> U32: 57
-# :156, `self.adev.soc.module.MTYPE_UC` in `MC_VM_MX_L1_TLB_CNTL.mtype`.
-# the three 64-bit-only flags. Each is 1<<k, so they are SHIFTS and the port
-# keeps the I64 so no constant is silently truncated to 32.
-def PDE_PTE_SHIFT() -> U32: 54
-def PTE_TF_SHIFT() -> U32: 56
-
-# am.py, :354/:592 and :373/:367.
-def DOORBELL_KIQ() -> U32: 0
-def DOORBELL_MEC_RING0() -> U32: 3
-def DOORBELL_SDMA_ENGINE0() -> U32: 256
-# :354, `kiq_xcc*0x20` and :592 `(pipe+queue*4)*0xA`.
-def KIQ_XCC_STRIDE() -> U32: 32
-def SDMA_ENGINE_STRIDE() -> U32: 10
-# :571, `range_offset_entry` is `(base + (entry-1)*0xA) * 2`; :571/601/366/354
-# all multiply a doorbell by two.
-# :570, `range_size_entry: 20`.
-def DOORBELL_RANGE_SIZE() -> U32: 20
-# :571, `(base + (entry-1)*0xA) * 2` -- the register holds a DWORD index, so the
-# scale is TWO and not one. `amp_db_off_1` is 512, which is `AMDGPU_NAVI10_
-# DOORBELL_sDMA_ENGINE0 * 2`, and a port that omits the scale is off by half a
-# ring.
-def DOORBELL_OFFSET_SCALE() -> U32: 2
 
 # :458, `self.ring_size = 256 << 10`.
 def IH_RING_SIZE() -> U32: 262144
@@ -207,8 +118,6 @@ def IH_RING_SIZE() -> U32: 262144
 def IH_RB_SIZE() -> U32: 16
 # :502-503, an IH entry is EIGHT dwords and the ring is walked `rptr += 8`.
 def IH_ENTRY_WORDS() -> U32: 8
-# :508/503, the wrap modulus is the ring in dwords.
-def IH_WRAP() -> U32: 65536
 
 # :611, `reg_pref` is `regMP0_SMN_C2PMSG` below MP0 14 and `regMPASP_SMN_C2PMSG`
 # at or above it.
@@ -217,7 +126,6 @@ def PREF_MPASP() -> U32: 1
 # :624, `self.ring_size = 0x10000`; :715 advances the wptr by
 # `ctypes.sizeof(struct_psp_gfx_rb_frame) // 4` and MEASURED `sizeof` is 64.
 def PSP_RING_SIZE() -> U32: 65536
-def PSP_FRAME_DWORDS() -> U32: 16
 # :689/699, the two control words `_ring_create` writes.
 def GFX_CTRL_CMD_ID_DESTROY_RINGS() -> U32: 196608
 def PSP_RING_TYPE_KM_SHIFTED() -> U32: 131072
@@ -272,48 +180,6 @@ def KIQ_FENCE_OFF() -> U32: 4112
 # boundary of each, because a version ladder that is off by one is a register
 # write to the wrong IP.
 
-def V.cmp.maj(c: Cmp, am: U32, bm: U32) -> Cmp:
-  match c:
-    case GT{}: GT{}
-    case EQ{}: U32.cmp(am, bm)
-    case LT{}: LT{}
-
-def V.cmp.min(c: Cmp, am: U32, an: U32, bm: U32, bn: U32) -> Cmp:
-  match c:
-    case GT{}: V.cmp.maj(GT{}, am, bm)
-    case EQ{}: V.cmp.maj(U32.cmp(an, bn), am, bm)
-    case LT{}: LT{}
-
-def V.cmp.pat(c: Cmp, ap: U32, bp: U32) -> Cmp:
-  match c:
-    case GT{}: GT{}
-    case EQ{}: U32.cmp(ap, bp)
-    case LT{}: LT{}
-
-# `+` on the four parts: the major compare is passed to `V.cmp.maj` AND the whole
-# pair is handed to `V.cmp.min`, so each is read twice. `+` on a `U32` is free.
-def V.cmp(+am: U32, +an: U32, ap: U32, +bm: U32, +bn: U32, bp: U32) -> Cmp:
-  V.cmp.pat(V.cmp.min(V.cmp.maj(EQ{}, am, bm), am, an, bm, bn), ap, bp)
-
-def V.ge(+am: U32, +an: U32, +ap: U32, +bm: U32, +bn: U32, +bp: U32) -> Bool:
-  Cmp.is_ge(V.cmp(am, an, ap, bm, bn, bp))
-
-def V.lt(+am: U32, +an: U32, +ap: U32, +bm: U32, +bn: U32, +bp: U32) -> Bool:
-  Cmp.is_lt(V.cmp(am, an, ap, bm, bn, bp))
-
-def V.eq(+am: U32, +an: U32, +ap: U32, +bm: U32, +bn: U32, +bp: U32) -> Bool:
-  Cmp.is_eq(V.cmp(am, an, ap, bm, bn, bp))
-
-# :30/:300/:313/:604, `ip_ver[am.<X>_HWIP][:2] == (7,9)` -- the PATCH component
-# is not compared at all, so (7,9,0) and (7,9,1) are the SAME version here and a
-# port that writes `V.eq` instead gets (7,9,0) != (7,9,1). `amp_v_eq2_*` is the
-# row and `amp_v_ne2_*` is its negation, so the two cannot be the same def.
-def V.eq2(+am: U32, +an: U32, +bm: U32, +bn: U32) -> Bool:
-  Cmp.is_eq(V.cmp.maj(V.cmp.min(EQ{}, am, an, bm, bn), am, bm))
-
-def V.ne2(+am: U32, +an: U32, +bm: U32, +bn: U32) -> Bool:
-  Bool.not(V.eq2(am, an, bm, bn))
-
 # the per-arch smu message table, `import_module("smu", ip_ver[MP1_HWIP])`.
 #
 # `_ip_module("smu", am.MP1_HWIP)` at :199 does NOT give a fixed set of numbers:
@@ -361,20 +227,6 @@ def smu.row2() -> List<&2, U32>:
 def smu.row(+arch: U32) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, U32.is_eq(arch, 2), smu.row2(),
     Bool.pick(List<&2, U32>, U32.is_eq(arch, 1), smu.row1(), smu.row0()))
-
-# `import_module`'s ladder: the newest module with a matching MAJOR at or below
-# the target, with the two (13,0,7)/(13,0,10) overrides folded in. Row 2 is the
-# 14-series, row 1 is the 13.0.6/13.0.12 pair and row 0 is everything else.
-def smu.arch(+mp1_0: U32, +mp1_1: U32, +mp1_2: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(mp1_0, 14), 2,
-    Bool.pick(U32, Bool.or(V.ge(mp1_0, mp1_1, mp1_2, 13, 0, 6),
-      Bool.or(V.eq(mp1_0, mp1_1, mp1_2, 13, 0, 7), V.eq(mp1_0, mp1_1, mp1_2, 13, 0, 10))), 1, 0))
-
-# `import_module` RAISES `ImportError` for a version with no module at or below
-# it -- MEASURED, `import_module("smu", (14,0,0))` raises, because the only 14
-# module is `smu_14_0_2`. `smu.arch` has no arm for that and this is the row.
-def smu.arch.missing(+mp1_0: U32, +mp1_1: U32, +mp1_2: U32) -> Bool:
-  Bool.and(U32.is_eq(mp1_0, 14), V.lt(mp1_0, mp1_1, mp1_2, 14, 0, 2))
 
 def smu.get(+arch: U32, col: U32) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, smu.row(arch), U32.to_nat(col)), 0)
@@ -466,18 +318,6 @@ def PPT_LIMIT_MIN() -> U32: 1
 def amp_smu_ppt(watts_i: U32) -> U32:
   U32.max(watts_i, PPT_LIMIT_MIN())
 
-# :236-237, `clks = (PPCLK_UCLK, PPCLK_FCLK, PPCLK_SOCCLK)` and GFXCLK is appended
-# only when MP0 is NOT one of (13,0,6) (13,0,12) (13,0,15).
-# `amp_smu_13_set` is that membership test, named because :215, :226 and :237
-# ALL ask it.
-def amp_smu_13_set(+mp0_0: U32, +mp0_1: U32, +mp0_2: U32) -> Bool:
-  Bool.or(V.eq(mp0_0, mp0_1, mp0_2, 13, 0, 6), Bool.or(
-    V.eq(mp0_0, mp0_1, mp0_2, 13, 0, 12), V.eq(mp0_0, mp0_1, mp0_2, 13, 0, 15)))
-
-# the COUNT is what changes, and it is 4 or 3.
-def amp_smu_clks(+mp0_0: U32, +mp0_1: U32, +mp0_2: U32) -> U32:
-  U32.sub(4, Bool.to_u32(amp_smu_13_set(mp0_0, mp0_1, mp0_2)))
-
 # :213-216, `mode1_reset`'s message ladder. The first arm is a version SET (four
 # members, `>= (14,0,0)` OR three exact versions) and the walrus binds
 # `__DEBUGSMC_MSG_Mode1Reset := 2`, so the message is the LITERAL 2 and not the
@@ -486,545 +326,15 @@ def amp_smu_clks(+mp0_0: U32, +mp0_1: U32, +mp0_2: U32) -> U32:
 # row, not an accident.
 def DEBUGSMC_MSG_Mode1Reset() -> U32: 2
 
-def amp_smu_mode1.arm14(+mp0_0: U32, +mp0_1: U32, +mp0_2: U32) -> Bool:
-  Bool.or(V.ge(mp0_0, mp0_1, mp0_2, 14, 0, 0), Bool.or(
-    V.eq(mp0_0, mp0_1, mp0_2, 13, 0, 0), Bool.or(
-      V.eq(mp0_0, mp0_1, mp0_2, 13, 0, 7), V.eq(mp0_0, mp0_1, mp0_2, 13, 0, 10))))
 
-def amp_smu_mode1(+mp0_0: U32, +mp0_1: U32, +mp0_2: U32) -> U32:
-  Bool.pick(U32, amp_smu_mode1.arm14(mp0_0, mp0_1, mp0_2), DEBUGSMC_MSG_Mode1Reset(),
-    Bool.pick(U32, amp_smu_13_set(mp0_0, mp0_1, mp0_2),
-      smu.get(smu.arch(mp0_0, mp0_1, mp0_2), SMU_COL_GFX_RESET()),
-      smu.get(smu.arch(mp0_0, mp0_1, mp0_2), SMU_COL_MODE1())))
 
-# the pte flag tables, :177-195. four generations of the same five-term or.
-#
-#   :179  extra |= SYSTEM*system | SNOOPED*snooped | VALID*valid | FRAG(frag)
-#   :180  if not is_table: extra |= WRITEABLE | READABLE | EXECUTABLE
-#   :181  gfx12+  MTYPE_GFX12(0, MTYPE_UC if uncached else 0)
-#   :183  gfx12+  PDE_PTE_GFX12 if not is_table and pte_lv != PTB else
-#                PTE_IS_PTE if not is_table else 0
-#   :184  gfx10+  MTYPE_NV10(...) then PDE_PTE on the same condition
-#   :187  else    MTYPE_VG10(...), then BFS(0x9) for PDB1 tables, TF for PDB0
-#                tables, PDE_PTE for non-table PTB/PDB0 pages
-#
-# The result is 64-BIT: `AMDGPU_PDE_PTE_GFX12` is 2**63 and `AMDGPU_PDE_PTE` is
-# 2**54, so a `U32` port silently drops the whole flag. `pte.of` answers an
-# `H.I64` and the gate prints hi AND lo on every fixture, which is what stops a
-# future edit from deciding one U32 is enough.
-# `1 << n` on the high/low halves. `helpers.bend` has `i64_add` and `i64_sub`
-# but no shift, and neither CARRIES nor BORROWS (a measured repair, reported in
-# the constraints), so the shift is two `U32` halves and needs neither. `n` is
-# below 32 at all four call sites, which is why there is no 64-bit shift word.
-# `Nat.sub` TRUNCATES and `Nat.sub(32n, 50n)` is 18n, so the shift is a `U32` and
-# the halves are taken with `U32.sub`, which saturates. MEASURED the hard way:
-# `Nat.sub` in the guard made `pte.mtype(12, 3)` print `3 << 16` instead of
-# `3 << 50`, and `amp_pte_mtype_12_uc` is the row that caught it.
-def i64_shl32(+hi: U32, +lo: U32, +n: U32) -> H.I64:
-  Bool.pick(H.I64, U32.is_lt(n, 32),
-    H.i64_of_hi_lo(U32.or(U32.shln(hi, U32.to_nat(n)),
-      U32.shrn(lo, U32.to_nat(U32.sub(32, n)))), U32.shln(lo, U32.to_nat(n))),
-    H.i64_of_hi_lo(U32.shln(lo, U32.to_nat(U32.sub(n, 32))), 0))
 
-def i64_or(+a: H.I64, +b: H.I64) -> H.I64:
-  H.i64_of_hi_lo(U32.or(H.hi32(a), H.hi32(b)), U32.or(H.lo32(a), H.lo32(b)))
 
-def i64_and(+a: H.I64, +b: H.I64) -> H.I64:
-  H.i64_of_hi_lo(U32.and(H.hi32(a), H.hi32(b)), U32.and(H.lo32(a), H.lo32(b)))
 
-def i64_lit(hi: U32, lo: U32) -> H.I64: H.i64_of_hi_lo(hi, lo)
-
-# `am.AMDGPU_PTE_FRAG(x)` is MEASURED to be `(x & 0x1f) << 7`. The MASK is
-# load-bearing: `PTE_FRAG(0x20)` is 0 and an unmasked `32 << 7` would not be.
-def pte.frag(frag: U32) -> H.I64:
-  i64_shl32(0, U32.and(frag, PTE_FRAG_MASK()), PTE_FRAG_SHIFT())
-
-# `am.AMDGPU_PDE_BFS(a)` is MEASURED to be `a << 59`: `PDE_BFS(1) == 2**59` and
-# `PDE_BFS(0x9) == 0x4800000000000000`. There is NO mask.
-def pte.bfs(a: U32) -> H.I64: i64_shl32(0, a, PDE_BFS_SHIFT())
-
-# the MTYPE field is at a DIFFERENT bit in each of the three generations, so it
-# is a three-way pick and NOT one constant. `amp_pte_mtype_*` is one row per
-# generation and `amp_pte_mtype_same` is the row that says they are NOT the same.
-def pte.mtype(+gc0: U32, +mtype: U32) -> H.I64:
-  Bool.pick(H.I64, V.ge(gc0, 0, 0, 12, 0, 0),
-    i64_shl32(0, mtype, MTYPE_SHIFT_GFX12()),
-    Bool.pick(H.I64, V.ge(gc0, 0, 0, 10, 0, 0),
-      i64_shl32(0, mtype, MTYPE_SHIFT_NV10()),
-      i64_shl32(0, mtype, MTYPE_SHIFT_VG10())))
-
-# :179, the first three terms. `system`/`snooped`/`valid` are MULTIPLIERS and
-# FRAG is a shift, so the whole first term is four independent pieces and getting
-# the SHIFTS wrong is a silently wrong PTE.
-def pte.base.go(frag: U32, system: U32, snooped: U32, valid: U32) -> U32:
-  U32.add(U32.mul(PTE_SYSTEM(), system), U32.add(U32.mul(PTE_SNOOPED(), snooped),
-    U32.add(U32.mul(PTE_VALID(), valid), H.lo32(pte.frag(frag)))))
-
-def pte.base(frag: U32, system: U32, snooped: U32, valid: U32) -> H.I64:
-  i64_lit(0, pte.base.go(frag, system, snooped, valid))
-
-# :180, `WRITEABLE | READABLE | EXECUTABLE`, taken as the OR of the three
-# constants rather than as the literal 112 so a renamed constant is caught.
-def pte.rwe() -> H.I64:
-  i64_lit(0, U32.or(PTE_WRITEABLE(), U32.or(PTE_READABLE(), PTE_EXECUTABLE())))
-
-# :183 and :186, the NON-TABLE page flag and the table-page flag. They are
-# DIFFERENT BITS in DIFFERENT GENERATIONS -- 2**63 for gfx12, 2**54 for gfx10+ --
-# and the gfx12 pair (`PDE_PTE_GFX12` and `PTE_IS_PTE`) is the SAME bit reached
-# by a different test. So the test and the bit are separate defs and the gate has
-# a row for each generation.
-def pte.pde_gfx12() -> H.I64: i64_shl32(1, 0, 31)
-def pte.pde_10() -> H.I64: i64_shl32(0, 1, PDE_PTE_SHIFT())
-def pte.tf() -> H.I64: i64_shl32(0, 1, PTE_TF_SHIFT())
-def pte.bfs9() -> H.I64: pte.bfs(9)
-
-# `AMDGPU_PTE_TF` is 2**56, which is bit 24 of the LOW half: 2**56 - 2**32 is
-# 16777216. `pte.tf()` builds the full 64-bit constant and this builds the low
-# mask `not (pte & TF)` needs; the gate says both spellings agree.
-def TF_LO_BIT() -> U32: 16777216
-def pte.tf_mask() -> U32: TF_LO_BIT()
-
-# :183 is `PDE_PTE_GFX12 if (not is_table and pte_lv != PTB) else (PTE_IS_PTE if
-# not is_table else 0)` -- THREE arms on `is_table` FIRST and `pte_lv` SECOND.
-# The middle arm, a non-table PTB page, is `PTE_IS_PTE` (2**63) and NOT zero, so
-# folding the two tests into one drops it on every PTB page.
-def pte.page.is_table(+pte_lv: U32, is_table: U32) -> Bool: U32.is_eq(is_table, 1)
-def pte.page.is_not_ptb(+pte_lv: U32) -> Bool: U32.is_ne(pte_lv, VM_PTB())
-
-# AND :186 IS NOT :183. gfx10's arm is ONE condition -- `PDE_PTE if not is_table
-# and pte_lv != PTB else 0` -- so a non-table PTB page gets NOTHING there, while
-# gfx12's nested conditional gives it `PDE_PTE_GFX12`. The two generations
-# disagree on exactly that page and `amp_pte_gfx10_ptb_n_f7_hi` is the row that
-# says so; a shared helper for the two is what loses the difference.
-def pte.page.gfx12(pte_lv: U32) -> H.I64:
-  Bool.pick(H.I64, pte.page.is_not_ptb(pte_lv), pte.pde_gfx12(), pte.pde_gfx12())
-
-def pte.page.gfx10(pte_lv: U32) -> H.I64:
-  Bool.pick(H.I64, pte.page.is_not_ptb(pte_lv), pte.pde_10(), i64_lit(0, 0))
-
-def pte.page.go(+gfx12: Bool, +pte_lv: U32, +is_table: U32) -> H.I64:
-  Bool.pick(H.I64, pte.page.is_table(pte_lv, is_table), i64_lit(0, 0),
-    Bool.pick(H.I64, gfx12, pte.page.gfx12(pte_lv), pte.page.gfx10(pte_lv)))
-
-def pte.page(+gfx12: Bool, +pte_lv: U32, +is_table: U32) -> H.I64:
-  pte.page.go(gfx12, pte_lv, is_table)
-
-# :189-191, the gfx9 arm, and the ONLY one with three page-type tests. It is
-# reached only when neither gfx10 nor gfx12 holds.
-def pte.gfx9.is_bfs(+pte_lv: U32, is_table: U32) -> Bool:
-  Bool.and(U32.is_eq(is_table, 1), U32.is_eq(pte_lv, VM_PDB1()))
-
-def pte.gfx9.is_tf(+pte_lv: U32, is_table: U32) -> Bool:
-  Bool.and(U32.is_eq(is_table, 1), U32.is_eq(pte_lv, VM_PDB0()))
-
-def pte.gfx9.is_pde(+pte_lv: U32, is_table: U32) -> Bool:
-  Bool.and(U32.is_eq(is_table, 0),
-    Bool.and(U32.is_ne(pte_lv, VM_PTB()), U32.is_ne(pte_lv, VM_PDB0())))
-
-def pte.gfx9.go(+pte_lv: U32, +is_table: U32) -> H.I64:
-  Bool.pick(H.I64, pte.gfx9.is_bfs(pte_lv, is_table), pte.bfs9(),
-    Bool.pick(H.I64, pte.gfx9.is_tf(pte_lv, is_table), pte.tf(),
-      Bool.pick(H.I64, pte.gfx9.is_pde(pte_lv, is_table), pte.pde_10(), i64_lit(0, 0))))
-
-def pte.gfx9(+pte_lv: U32, +is_table: U32) -> H.I64: pte.gfx9.go(pte_lv, is_table)
-
-def pte.mt.gfx12(+gc0: U32, +gc1: U32, +gc2: U32) -> Bool:
-  V.ge(gc0, gc1, gc2, 12, 0, 0)
-
-def pte.mt.gfx10(+gc0: U32, +gc1: U32, +gc2: U32) -> Bool:
-  Bool.and(Bool.not(pte.mt.gfx12(gc0, gc1, gc2)), V.ge(gc0, gc1, gc2, 10, 0, 0))
-
-# `MTYPE_UC if uncached else 0` -- :182, :185 and :188 all spell it that way and
-# `uncached` is a Bool, so the whole MTYPE term VANISHES when it is false. That is
-# why an uncached fixture and a cached fixture differ in exactly six bits.
-def pte.of.mt(gc0: U32, uncached: U32, mtype_uc: U32) -> H.I64:
-  Bool.pick(H.I64, U32.is_eq(uncached, 1), pte.mtype(gc0, mtype_uc), i64_lit(0, 0))
-
-# :180 AND :183 ARE TWO SEPARATE `if`s. `if not is_table: extra |= WRITEABLE |
-# READABLE | EXECUTABLE` is one statement and `:183`'s page flag is a SECOND one
-# that runs whatever `is_table` is, subject only to the page-type test. Nesting
-# the second under the first loses the `PDE_PTE` / `PDE_PTE_GFX12` bit on every
-# NON-table page, which is every page a kernel maps -- and the oracle found it.
-def pte.of.body(+pte_lv: U32, +is_table: U32, +gfx12: Bool, +gfx10: Bool, +gc0: U32,
-                uncached: U32, mtype_uc: U32) -> H.I64:
-  i64_or(Bool.pick(H.I64, U32.is_eq(is_table, 0),
-      i64_or(pte.rwe(), pte.of.mt(gc0, uncached, mtype_uc)), i64_lit(0, 0)),
-    Bool.pick(H.I64, Bool.or(gfx12, gfx10), pte.page(gfx12, pte_lv, is_table),
-      pte.gfx9(pte_lv, is_table)))
-
-# THE WHOLE FUNCTION, :178-192. `functools.cache` on it is WALL 3 (the memo key is
-# the 8-tuple) but the VALUE is a pure function of the eight arguments, which is
-# why one def serves all four generations.
-def pte.of(+pte_lv: U32, +is_table: U32, +frag: U32, +uncached: U32,
-           +system: U32, +snooped: U32, +valid: U32, +extra: U32,
-           +gc0: U32, +gc1: U32, +gc2: U32, +mtype_uc: U32) -> H.I64:
-  i64_or(i64_or(i64_lit(0, extra), pte.base(frag, system, snooped, valid)),
-    pte.of.body(pte_lv, is_table, pte.mt.gfx12(gc0, gc1, gc2),
-      pte.mt.gfx10(gc0, gc1, gc2), gc0, uncached, mtype_uc))
-
-# :193-195, `is_pte_huge_page`. the three arms answer different shapes and the
-# pre-gfx10 arm MASKS (`pte & ...`) where the other two return the same thing, so
-# a port that assumes "the answer is a bit" is wrong for exactly one generation.
-#   >= (12,0,0)   pte & AMDGPU_PDE_PTE_GFX12   (2**63)
-#   >= (10,0,0)   pte & AMDGPU_PDE_PTE         (2**54)
-#   else          pte & AMDGPU_PDE_PTE   if pte_lv != PDB0
-#                 not (pte & AMDGPU_PTE_TF)  if pte_lv == PDB0.
-def pte.huge.not_tf(+pte: H.I64) -> H.I64:
-  Bool.pick(H.I64, U32.is_zero(U32.and(H.lo32(pte), pte.tf_mask())), i64_lit(0, 1), i64_lit(0, 0))
-
-def pte.huge.and_pde(+pte: H.I64) -> H.I64: i64_and(pte, pte.pde_10())
-def pte.huge.and_gfx12(+pte: H.I64) -> H.I64: i64_and(pte, pte.pde_gfx12())
-
-def pte.huge.pre10(+pte_lv: U32, +pte: H.I64) -> H.I64:
-  Bool.pick(H.I64, U32.is_eq(pte_lv, VM_PDB0()), pte.huge.not_tf(pte), pte.huge.and_pde(pte))
-
-def pte.huge.post10(gfx12: Bool, +pte: H.I64) -> H.I64:
-  Bool.pick(H.I64, gfx12, pte.huge.and_gfx12(pte), pte.huge.and_pde(pte))
-
-def pte.huge(+pte_lv: U32, +pte: H.I64, +gc0: U32, +gc1: U32, +gc2: U32) -> H.I64:
-  Bool.pick(H.I64, V.ge(gc0, gc1, gc2, 10, 0, 0),
-    pte.huge.post10(pte.mt.gfx12(gc0, gc1, gc2), pte), pte.huge.pre10(pte_lv, pte))
-
-# :353, the KIQ queue tuple `(2, 1, 0)` against `(1, idx//4, idx%4)`.
-def MQD_KIQ_ME() -> U32: 2
-def MQD_KIQ_PIPE() -> U32: 1
-def MQD_KIQ_QUEUE() -> U32: 0
-# :568, the s2a entry ladder: `entry = dev_inst + 1 + 4*aid_id` over FOUR devices.
-def SDMA_ENTRY_AID_STRIDE() -> U32: 4
-def SDMA_ENTRY_BASE() -> U32: 1
-
-# THE DOORBELL ARITHMETIC, :354 / :366 / :373 / :570-571 / :592 / :601.
-#
-# There are THREE doorbell numberings in the file and they are not the same:
-#
-#   :354  KIQ   `AMDGPU_DOORBELL_KIQ + kiq_xcc*0x20`      (0, 32 per xcc)
-#   :354  MEC   `AMDGPU_NAVI10_DOORBELL_MEC_RING0`          (3, fixed)
-#   :592  SDMA  `AMDGPU_NAVI10_DOORBELL_sDMA_ENGINE0
-#                 + (pipe+queue*4)*0xA`                    (256, 10 per channel)
-#
-# and the doorbell is then written to a register TIMES TWO (:366, :571, :601),
-# because the register holds a DWORD index and the doorbell is in 32-byte units.
-# `amp_db_*` is one row per stride and `amp_db_off_*` is the row that separates
-# the doorbell from its register form.
-# :373, `eop_size=(eop_size//4).bit_length()-2` -- the SAME encoding as
-# :605, `rb_size=(ring_size//4).bit_length()-1`. ONE MORE than `mqd.size` and NOT
-# minus two, because the SDMA ring size field has a different encoding. The pair
-# `amp_mqd_qsize` / `amp_mqd_rbsize` on the SAME `ring_size` is the row that says
-# :592, `SDMA_ENGINE0 + (pipe+queue*4)*0xA`. The channel index is
-# `pipe + queue*4` -- queue is the FAST term -- and :591's register name is
-# `regSDMA{pipe}_QUEUE{queue}` with `pipe = idx // 4`. So the name and the
-# doorbell channel order the two indices OPPOSITELY, and getting that backwards
-# :591, the two register-name spellings. On SDMA (4,4) the name is `regSDMA_GFX`
-# and `inst` is the CHANNEL; on everything else it is `regSDMA{pipe}_QUEUE{queue}`
-# --- the fixtures the gate sections call -------------------------------------
-# `V` -- THE THREE-PART VERSION, which is `ip_ver[am.<X>_HWIP]` and the
-# arithmetic behind all forty-odd comparisons in the file. `V.cmp` is a lexical
-# three-part compare and `V.eq2` / `V.ne2` are the `[:2]` pair form at
-# :30/:300/:313/:591/:604. ALL THREE ARMS matter and the gate has a row on each
-# boundary of each, because a version ladder that is off by one is a register
-# write to the wrong IP.
-# the per-arch smu message table, `import_module("smu", ip_ver[MP1_HWIP])`.
-#
-# `_ip_module("smu", am.MP1_HWIP)` at :199 does NOT give a fixed set of numbers:
-# it picks the newest `autogen/am/smu_<maj>_<min>_<pat>` at or below the version,
-# with TWO hard-coded overrides -- (13,0,7) and (13,0,10) map to (13,0,0) -- and
-# then reads `PPSMC_MSG_*` and `PPCLK_*` OFF THE MODULE. So every message id in
-# `AM_SMU` is a per-arch cell, and `PPSMC_MSG_GfxDriverReset` is not merely
-# different per arch, it is ABSENT on `smu_13_0_0` and `smu_14_0_2`, which is why
-# :215 is inside a membership test for exactly those versions.
-#
-# The table is BOTH DIRECTIONS: `smu.names` is the column, `smu.row*` are the
-# three rows, `smu.get` is name-index to value and `smu.name_of` is the reverse.
-# `0` is the "the module has no such name" sentinel and it is SAFE: MEASURED, no
-# `PPSMC_MSG_*` in any of the four modules is 0 (the minimum is 1). `smu.has_mca`
-# is the `hasattr` at :260 turned into a named predicate, and it decides whether
-# `_aca_read_banks` returns `[]` or a list of banks.
-# the smu message protocol, :264-273. the three-register triple.
-#
-# `_smu_cmn_send_msg` writes THREE registers in this order and they are three
-# different registers depending on ONE flag:
-#
-#   :265  resp reg  C2PMSG_90 (normal) / C2PMSG_54 (debug)  <- 0
-#   :266  param reg C2PMSG_82 (normal) / C2PMSG_53 (debug)  <- param
-#   :267  msg reg   C2PMSG_66 (normal) / C2PMSG_75 (debug)  <- msg
-#
-# so the ARM is the register choice and the ORDER is the protocol. Both are gate
-# rows: `amp_smu_order_*` is the trace and `amp_smu_regs_*` is the (resp, param,
-# msg) triple read by name. :271's wait reads the SAME resp register and :273
-# returns the param register, so the arm at :273 is the param register too.
-# the pte flag tables, :177-195. four generations of the same five-term or.
-#
-#   :179  extra |= SYSTEM*system | SNOOPED*snooped | VALID*valid | FRAG(frag)
-#   :180  if not is_table: extra |= WRITEABLE | READABLE | EXECUTABLE
-#   :181  gfx12+  MTYPE_GFX12(0, MTYPE_UC if uncached else 0)
-#   :183  gfx12+  PDE_PTE_GFX12 if not is_table and pte_lv != PTB else
-#                PTE_IS_PTE if not is_table else 0
-#   :184  gfx10+  MTYPE_NV10(...) then PDE_PTE on the same condition
-#   :187  else    MTYPE_VG10(...), then BFS(0x9) for PDB1 tables, TF for PDB0
-#                tables, PDE_PTE for non-table PTB/PDB0 pages
-#
-# The result is 64-BIT: `AMDGPU_PDE_PTE_GFX12` is 2**63 and `AMDGPU_PDE_PTE` is
-# 2**54, so a `U32` port silently drops the whole flag. `pte.of` answers an
-# `H.I64` and the gate prints hi AND lo on every fixture, which is what stops a
-# future edit from deciding one U32 is enough.
-# THE DOORBELL ARITHMETIC, :354 / :366 / :373 / :570-571 / :592 / :601.
-#
-# There are THREE doorbell numberings in the file and they are not the same:
-#
-#   :354  KIQ   `AMDGPU_DOORBELL_KIQ + kiq_xcc*0x20`      (0, 32 per xcc)
-#   :354  MEC   `AMDGPU_NAVI10_DOORBELL_MEC_RING0`          (3, fixed)
-#   :592  SDMA  `AMDGPU_NAVI10_DOORBELL_sDMA_ENGINE0
-#                 + (pipe+queue*4)*0xA`                    (256, 10 per channel)
-#
-# and the doorbell is then written to a register TIMES TWO (:366, :571, :601),
-# because the register holds a DWORD index and the doorbell is in 32-byte units.
-# `amp_db_*` is one row per stride and `amp_db_off_*` is the row that separates
-# the doorbell from its register form.
-# :373, `eop_size=(eop_size//4).bit_length()-2` -- the SAME encoding as
-# :605, `rb_size=(ring_size//4).bit_length()-1`. ONE MORE than `mqd.size` and NOT
-# minus two, because the SDMA ring size field has a different encoding. The pair
-# `amp_mqd_qsize` / `amp_mqd_rbsize` on the SAME `ring_size` is the row that says
-# :592, `SDMA_ENGINE0 + (pipe+queue*4)*0xA`. The channel index is
-# `pipe + queue*4` -- queue is the FAST term -- and :591's register name is
-# `regSDMA{pipe}_QUEUE{queue}` with `pipe = idx // 4`. So the name and the
-# doorbell channel order the two indices OPPOSITELY, and getting that backwards
-# :591, the two register-name spellings. On SDMA (4,4) the name is `regSDMA_GFX`
-# and `inst` is the CHANNEL; on everything else it is `regSDMA{pipe}_QUEUE{queue}`
-# :569-571, the s2a entry ladder. `entry = dev_inst + 1 + 4*aid_id` and the
-# offset is `(SDMA_ENGINE0 + (entry-1)*0xA) * 2`, so the doorbell channel is
-# `entry - 1` and the register holds it TIMES TWO. The scale is load-bearing --
-# :569, the four `(port, awid, offset, awaddr)` rows. ORDER matters:
-# `enumerate` over it is what makes `dev_inst` and therefore `entry` and
-# the four columns, read out of the flat table by `dev_inst` and a COLUMN STRIDE
-# THE DOORBELL ARITHMETIC, :354 / :366 / :373 / :570-571 / :592 / :601.
-#
-# There are THREE doorbell numberings in the file and they are not the same:
-#
-#   :354  KIQ   `AMDGPU_DOORBELL_KIQ + kiq_xcc*0x20`      (0, 32 per xcc)
-#   :354  MEC   `AMDGPU_NAVI10_DOORBELL_MEC_RING0`          (3, fixed)
-#   :592  SDMA  `AMDGPU_NAVI10_DOORBELL_sDMA_ENGINE0
-#                 + (pipe+queue*4)*0xA`                    (256, 10 per channel)
-#
-# and the doorbell is then written to a register TIMES TWO (:366, :571, :601),
-# because the register holds a DWORD index and the doorbell is in 32-byte units.
-# `amp_db_*` is one row per stride and `amp_db_off_*` is the row that separates
-# the doorbell from its register form.
-# :139/:552, `if inst:` treats zero as ABSENT, so the `xcc != 0` test at :369 and
-# the `kiq_xcc` default at :352 need a sentinel. Python's is `-1`; a `U32` needs
-# one OUTSIDE the key space, and 255 is outside every `xccs` and every `idx`.
-def NO_XCC() -> U32: 255
-
-# :352-382, `setup_ring`'s constants, MEASURED out of the Python's own literals.
-def MQD_HEADER() -> U32: 3224438784
-def MQD_HQD_STATUS0() -> U32: 536887296
-def MQD_QUANTUM() -> U32: 273
-# :375, `range(8 if gfx>=10 else 4)` SE fields, each written 0xffffffff.
-def MQD_SE_PRE_GFX10() -> U32: 4
-def MQD_SE_GFX10() -> U32: 8
 def MQD_SE_VALUE() -> U32: 4294967295
-# :379-381, `to_mv(...).cast('I')` makes dwords and the walk starts at `0x80`.
-def MQD_WALK_DWORD0() -> U32: 128
-# :366/:373, the bitfield ENCODE arguments.
-def PQ_RPTR_BLOCK_SIZE() -> U32: 5
-def PQ_SLOT_BASED_WPTR() -> U32: 2
-def PQ_QUEUE_FULL() -> U32: 1
-def PQ_UNORD_DISPATCH() -> U32: 0
-# :362/:370, the other three encode arguments.
-# :333, `scheduler0=(2 << 5) | (1 << 3) | 0x80`.
-def SCHEDULER0() -> U32: 200
 
-# :352's default is `kiq_xcc=-1` and the test is `(kiq:=kiq_xcc >= 0)`, so xcc 0
-# IS a KIQ xcc and the ONLY non-KIQ value is the sentinel. A port that tests
-# `!= 0` gets that exactly backwards -- MEASURED, `amp_db_kiq_0` is
-# `AMDGPU_DOORBELL_KIQ` and not `MEC_RING0`.
-def gfx.db.is_kiq(+kiq_xcc: U32) -> Bool:
-  U32.is_ne(kiq_xcc, NO_XCC())
 
-def gfx.db.kiq(+kiq_xcc: U32) -> U32:
-  U32.add(DOORBELL_KIQ(), U32.mul(kiq_xcc, KIQ_XCC_STRIDE()))
 
-def gfx.db.mec() -> U32: DOORBELL_MEC_RING0()
-
-def gfx.db.of(+kiq_xcc: U32) -> U32:
-  Bool.pick(U32, gfx.db.is_kiq(kiq_xcc), gfx.db.kiq(kiq_xcc), gfx.db.mec())
-
-# :353, `(2, 1, 0) if kiq else (1, idx // 4, idx % 4)`. The KIQ queue index is
-# 0 and the AQL one is `idx % 4`, and :591's SDMA version uses the SAME `// 4`
-# and `% 4` on its own `idx`. Three numbers, and they are three rows.
-def gfx.q.me(+kiq_xcc: U32, idx: U32) -> U32:
-  Bool.pick(U32, gfx.db.is_kiq(kiq_xcc), MQD_KIQ_ME(), 1)
-
-def gfx.q.pipe(+kiq_xcc: U32, idx: U32) -> U32:
-  Bool.pick(U32, gfx.db.is_kiq(kiq_xcc), MQD_KIQ_PIPE(), U32.div(idx, 4))
-
-def gfx.q.queue(+kiq_xcc: U32, idx: U32) -> U32:
-  Bool.pick(U32, gfx.db.is_kiq(kiq_xcc), MQD_KIQ_QUEUE(), U32.mod(idx, 4))
-
-# :367, `queue_size=(ring_size//4).bit_length()-2` and :373
-# `eop_size=(eop_size//4).bit_length()-2`. SAME formula, and `bit_length` of a
-# `U32` is `U32.log2` PLUS ONE -- `U32.log2(0)` is the wrong answer for `1`, so
-# the `+1` is doing real work and `amp_mqd_qsize` has fixtures at 0 and at 1
-# where the two spellings part company.
-def mqd.bits(+x: U32) -> U32:
-  Bool.pick(U32, U32.is_zero(x), 0, U32.add(U32.from_nat(U32.log2(x)), 1))
-def mqd.size(nbytes: U32) -> U32: U32.sub(mqd.bits(U32.div(nbytes, 4)), 2)
-def mqd.qsize(ring_size: U32) -> U32: mqd.size(ring_size)
-def mqd.esize(eop_size: U32) -> U32: mqd.size(eop_size)
-
-# :605, `rb_size=(ring_size//4).bit_length()-1`. ONE MORE than `mqd.size` and
-# NOT minus two, because the SDMA ring size field has a different encoding. The
-# pair `amp_mqd_qsize` / `amp_sdma_rbsize` on the SAME `ring_size` is the row
-# that says they differ, and :605's arm is `f32_wptr_poll_enable`, so on SDMA
-# (4,4) there is no `rb_size` at all.
-def sdma.rbsize(ring_size: U32) -> U32: U32.sub(mqd.bits(U32.div(ring_size, 4)), 1)
-
-# :592, `SDMA_ENGINE0 + (pipe+queue*4)*0xA`. The channel index is
-# `pipe + queue*4` -- queue is the FAST term -- and :591's register name is
-# `regSDMA{pipe}_QUEUE{queue}` with `pipe = idx // 4`. So the name and the
-# doorbell channel order the two indices OPPOSITELY, and getting that backwards
-# is a doorbell into the wrong queue.
-def sdma.pipe(idx: U32) -> U32: U32.div(idx, 4)
-def sdma.queue(idx: U32) -> U32: U32.mod(idx, 4)
-def sdma.chan(+idx: U32) -> U32: U32.add(sdma.pipe(idx), U32.mul(sdma.queue(idx), 4))
-def sdma.db(+idx: U32) -> U32: U32.add(DOORBELL_SDMA_ENGINE0(), U32.mul(sdma.chan(idx), SDMA_ENGINE_STRIDE()))
-
-# :591, the two register-name spellings. On SDMA (4,4) the name is
-# `regSDMA_GFX` and `inst` is the CHANNEL; on everything else it is
-# `regSDMA{pipe}_QUEUE{queue}` and `inst` is 0.
-def sdma.reg_is_gfx(sd0_0: U32, sd0_1: U32) -> Bool: V.eq2(sd0_0, sd0_1, 4, 4)
-
-def sdma.reg.inst(sd0_0: U32, sd0_1: U32, +idx: U32) -> U32:
-  Bool.pick(U32, sdma.reg_is_gfx(sd0_0, sd0_1), sdma.chan(idx), 0)
-
-# :373, `eop_size=(eop_size//4).bit_length()-2`, the SAME encoding as
-# `queue_size`, and :370's `min_ib_avail_size=0x3` is the one constant beside it.
-def mqd.eop_control(eop_size: U32) -> U32: mqd.esize(eop_size)
-
-# :373, `eop_size=(eop_size//4).bit_length()-2` -- the SAME encoding as
-# :605, `rb_size=(ring_size//4).bit_length()-1`. ONE MORE than `mqd.size` and NOT
-# minus two, because the SDMA ring size field has a different encoding. The pair
-# `amp_mqd_qsize` / `amp_mqd_rbsize` on the SAME `ring_size` is the row that says
-# :592, `SDMA_ENGINE0 + (pipe+queue*4)*0xA`. The channel index is
-# `pipe + queue*4` -- queue is the FAST term -- and :591's register name is
-# `regSDMA{pipe}_QUEUE{queue}` with `pipe = idx // 4`. So the name and the
-# doorbell channel order the two indices OPPOSITELY, and getting that backwards
-# :591, the two register-name spellings. On SDMA (4,4) the name is `regSDMA_GFX`
-# and `inst` is the CHANNEL; on everything else it is `regSDMA{pipe}_QUEUE{queue}`
-# --- the fixtures the gate sections call -------------------------------------
-# `V` -- THE THREE-PART VERSION, which is `ip_ver[am.<X>_HWIP]` and the
-# arithmetic behind all forty-odd comparisons in the file. `V.cmp` is a lexical
-# three-part compare and `V.eq2` / `V.ne2` are the `[:2]` pair form at
-# :30/:300/:313/:591/:604. ALL THREE ARMS matter and the gate has a row on each
-# boundary of each, because a version ladder that is off by one is a register
-# write to the wrong IP.
-# the per-arch smu message table, `import_module("smu", ip_ver[MP1_HWIP])`.
-#
-# `_ip_module("smu", am.MP1_HWIP)` at :199 does NOT give a fixed set of numbers:
-# it picks the newest `autogen/am/smu_<maj>_<min>_<pat>` at or below the version,
-# with TWO hard-coded overrides -- (13,0,7) and (13,0,10) map to (13,0,0) -- and
-# then reads `PPSMC_MSG_*` and `PPCLK_*` OFF THE MODULE. So every message id in
-# `AM_SMU` is a per-arch cell, and `PPSMC_MSG_GfxDriverReset` is not merely
-# different per arch, it is ABSENT on `smu_13_0_0` and `smu_14_0_2`, which is why
-# :215 is inside a membership test for exactly those versions.
-#
-# The table is BOTH DIRECTIONS: `smu.names` is the column, `smu.row*` are the
-# three rows, `smu.get` is name-index to value and `smu.name_of` is the reverse.
-# `0` is the "the module has no such name" sentinel and it is SAFE: MEASURED, no
-# `PPSMC_MSG_*` in any of the four modules is 0 (the minimum is 1). `smu.has_mca`
-# is the `hasattr` at :260 turned into a named predicate, and it decides whether
-# `_aca_read_banks` returns `[]` or a list of banks.
-# the smu message protocol, :264-273. the three-register triple.
-#
-# `_smu_cmn_send_msg` writes THREE registers in this order and they are three
-# different registers depending on ONE flag:
-#
-#   :265  resp reg  C2PMSG_90 (normal) / C2PMSG_54 (debug)  <- 0
-#   :266  param reg C2PMSG_82 (normal) / C2PMSG_53 (debug)  <- param
-#   :267  msg reg   C2PMSG_66 (normal) / C2PMSG_75 (debug)  <- msg
-#
-# so the ARM is the register choice and the ORDER is the protocol. Both are gate
-# rows: `amp_smu_order_*` is the trace and `amp_smu_regs_*` is the (resp, param,
-# msg) triple read by name. :271's wait reads the SAME resp register and :273
-# returns the param register, so the arm at :273 is the param register too.
-# the pte flag tables, :177-195. four generations of the same five-term or.
-#
-#   :179  extra |= SYSTEM*system | SNOOPED*snooped | VALID*valid | FRAG(frag)
-#   :180  if not is_table: extra |= WRITEABLE | READABLE | EXECUTABLE
-#   :181  gfx12+  MTYPE_GFX12(0, MTYPE_UC if uncached else 0)
-#   :183  gfx12+  PDE_PTE_GFX12 if not is_table and pte_lv != PTB else
-#                PTE_IS_PTE if not is_table else 0
-#   :184  gfx10+  MTYPE_NV10(...) then PDE_PTE on the same condition
-#   :187  else    MTYPE_VG10(...), then BFS(0x9) for PDB1 tables, TF for PDB0
-#                tables, PDE_PTE for non-table PTB/PDB0 pages
-#
-# The result is 64-BIT: `AMDGPU_PDE_PTE_GFX12` is 2**63 and `AMDGPU_PDE_PTE` is
-# 2**54, so a `U32` port silently drops the whole flag. `pte.of` answers an
-# `H.I64` and the gate prints hi AND lo on every fixture, which is what stops a
-# future edit from deciding one U32 is enough.
-# THE DOORBELL ARITHMETIC, :354 / :366 / :373 / :570-571 / :592 / :601.
-#
-# There are THREE doorbell numberings in the file and they are not the same:
-#
-#   :354  KIQ   `AMDGPU_DOORBELL_KIQ + kiq_xcc*0x20`      (0, 32 per xcc)
-#   :354  MEC   `AMDGPU_NAVI10_DOORBELL_MEC_RING0`          (3, fixed)
-#   :592  SDMA  `AMDGPU_NAVI10_DOORBELL_sDMA_ENGINE0
-#                 + (pipe+queue*4)*0xA`                    (256, 10 per channel)
-#
-# and the doorbell is then written to a register TIMES TWO (:366, :571, :601),
-# because the register holds a DWORD index and the doorbell is in 32-byte units.
-# `amp_db_*` is one row per stride and `amp_db_off_*` is the row that separates
-# the doorbell from its register form.
-# :373, `eop_size=(eop_size//4).bit_length()-2` -- the SAME encoding as
-# :605, `rb_size=(ring_size//4).bit_length()-1`. ONE MORE than `mqd.size` and NOT
-# minus two, because the SDMA ring size field has a different encoding. The pair
-# `amp_mqd_qsize` / `amp_mqd_rbsize` on the SAME `ring_size` is the row that says
-# :592, `SDMA_ENGINE0 + (pipe+queue*4)*0xA`. The channel index is
-# `pipe + queue*4` -- queue is the FAST term -- and :591's register name is
-# `regSDMA{pipe}_QUEUE{queue}` with `pipe = idx // 4`. So the name and the
-# doorbell channel order the two indices OPPOSITELY, and getting that backwards
-# :591, the two register-name spellings. On SDMA (4,4) the name is `regSDMA_GFX`
-# and `inst` is the CHANNEL; on everything else it is `regSDMA{pipe}_QUEUE{queue}`
-# :569-571, the s2a entry ladder. `entry = dev_inst + 1 + 4*aid_id` and the
-# offset is `(SDMA_ENGINE0 + (entry-1)*0xA) * 2`, so the doorbell channel is
-# `entry - 1` and the register holds it TIMES TWO. The scale is load-bearing --
-# :569, the four `(port, awid, offset, awaddr)` rows. ORDER matters:
-# `enumerate` over it is what makes `dev_inst` and therefore `entry` and
-# the four columns, read out of the flat table by `dev_inst` and a COLUMN STRIDE
-# :570-571, the s2a entry ladder. `entry = dev_inst + 1 + 4*aid_id` and the
-# offset is `(SDMA_ENGINE0 + (entry-1)*0xA) * 2`, so the doorbell channel is
-# `entry - 1` and the register holds it TIMES TWO. :569's table gives the four
-# (port, awid, offset, awaddr) rows and `entry` runs 1..4 within one aid.
-def amp_sdma_entry(aid_id: U32, dev_inst: U32) -> U32:
-  U32.add(U32.add(dev_inst, SDMA_ENTRY_BASE()), U32.mul(aid_id, SDMA_ENTRY_AID_STRIDE()))
-
-def amp_sdma_entry_offset(entry: U32) -> U32:
-  U32.mul(U32.add(DOORBELL_SDMA_ENGINE0(), U32.mul(U32.sub(entry, SDMA_ENTRY_BASE()),
-    SDMA_ENGINE_STRIDE())), DOORBELL_OFFSET_SCALE())
-
-# :569, the four rows `(port, awid, offset, awaddr)`. ORDER matters: `enumerate`
-# over it is what makes `dev_inst` and therefore `entry` and therefore the
-# doorbell, and the gate prints the whole table.
-def amp_sdma_db_tab() -> List<&2, U32>:
-  [1, 14, 14, 1, 2, 8, 8, 2, 5, 9, 9, 8, 6, 10, 10, 9]
-
-# the four columns, read out of the flat table by `dev_inst` and a COLUMN STRIDE
-# of four. `amp_sdma_db_tab_col` is one row per column and the gate prints the
-# four rows joined, so a reordering of `amp_sdma_db_tab` moves all four.
-def amp_sdma_db_tab_col(dev_inst: U32, col: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, amp_sdma_db_tab(),
-    U32.to_nat(U32.add(U32.mul(dev_inst, 4), col))), 0)
-
-def amp_sdma_db_port(dev_inst: U32) -> U32: amp_sdma_db_tab_col(dev_inst, 0)
-def amp_sdma_db_awid(dev_inst: U32) -> U32: amp_sdma_db_tab_col(dev_inst, 1)
-def amp_sdma_db_off(dev_inst: U32) -> U32: amp_sdma_db_tab_col(dev_inst, 2)
-def amp_sdma_db_awaddr(dev_inst: U32) -> U32: amp_sdma_db_tab_col(dev_inst, 3)
-
-# the same table as ONE ROW of four, which is `enumerate`'s shape at :568. The
-# flat sixteen-number row and the four four-number rows are the same data read two
-# ways and a gate on each is what says so.
-def amp_sdma_db_row(+dev_inst: U32) -> List<&2, U32>:
-  [amp_sdma_db_port(dev_inst), amp_sdma_db_awid(dev_inst),
-   amp_sdma_db_off(dev_inst), amp_sdma_db_awaddr(dev_inst)]
 
 # --- the constants the DOORBELL section reads --------------------------------
 # --- :352-382, `setup_ring`'s constants -------------------------------------
@@ -1172,12 +482,6 @@ def ih.names4() -> List<&2, String>: ["CONTEXT_ID0", "CONTEXT_ID1", "CONTEXT_ID2
 # WALL 2 and the SKIP PAIR is ported as data.
 def ih.skips() -> List<&2, String>: ["SDMA_TRAP", "CP_EOP_INTR"]
 
-# :515-519, the `SQ_INTERRUPT_ID` decode. `enc_type` is `getbits(ctx[1], 6, 7)` on
-# soc21 and `getbits(ctx[0], 26, 27)` before it; `err_type` is
-# `getbits(ctx[0], 21, 24)` on soc21 and the FOUR-TERM REASSEMBLY below it before
-# that. Both the two-arm predicate and the four-name and three-name tables are
-# rows, because the pre-soc21 `err_type` does not read either word directly.
-def ih.enc.soc21(gc0: U32) -> Bool: V.ge(gc0, 0, 0, 11, 0, 0)
 def ih.enc_hi(soc21: Bool) -> U32: Bool.pick(U32, soc21, 6, 26)
 def ih.enc_lo(soc21: Bool) -> U32: Bool.pick(U32, soc21, 7, 27)
 
@@ -1411,63 +715,6 @@ def amp_reg_484b() -> Row: Row.of(484, "regIH_RB_CNTL{suf}", ["rb_enable"])
 def amp_reg_604b() -> Row:
   Row.of(604, "{reg}_RB_CNTL", ["rb_vmid", "rptr_writeback_enable", "rptr_writeback_timer", "rb_enable", "rb_priv", "rb_size", "inst"])
 
-# the psp ring frame and the four commands, :707-751.
-#
-# `struct_psp_gfx_rb_frame` is 64 bytes and `struct_psp_gfx_cmd_resp` is 1024,
-# and :715 advances the ring wptr by `ctypes.sizeof(rb_frame) // 4` -- MEASURED
-# 16 dwords -- which is the ONLY place the frame's size is used. The field lists
-# below are read out of `autogen/am/am.py`'s `register_fields`, and they are BY
-# NAME IN ORDER because a packed ctypes struct IS its field list: reordering two
-# adjacent u32s is a silently wrong ring frame. `ops_cl`'s unit found `Sig`'s
-# field names INVERTED and a count gate passed it, which is why every
-# `amp_psp_*_fields` row is a name LIST and never a count.
-# MEASURED sizes out of `ctypes.sizeof` on the autogen classes.
-def PSP_FRAME_BYTES() -> U32: 64
-def PSP_RESP_BYTES() -> U32: 1024
-def PSP_UNION_ARMS() -> U32: 11
-def PSP_LOAD_IP_FW_BYTES() -> U32: 16
-def PSP_SETUP_TMR_BYTES() -> U32: 24
-def PSP_LOAD_TOC_BYTES() -> U32: 12
-def PSP_SPATIAL_PART_BYTES() -> U32: 16
-
-def psp.frame_fields() -> List<&2, String>:
-  ["cmd_buf_addr_lo", "cmd_buf_addr_hi", "cmd_buf_size", "fence_addr_lo",
-   "fence_addr_hi", "fence_value", "sid_lo", "sid_hi", "vmid", "frame_type",
-   "reserved1", "reserved2"]
-
-# `struct_psp_gfx_cmd_resp` (:728/:737/:745/:751/:755). `cmd` is the
-# `union_psp_gfx_commands` and `resp` is the response, and the two `reserved_*`
-# byte arrays are what make it 1024.
-def psp.resp_fields() -> List<&2, String>:
-  ["buf_size", "buf_version", "cmd_id", "resp_buf_addr_lo", "resp_buf_addr_hi",
-   "resp_offset", "resp_buf_size", "cmd", "reserved_1", "resp", "reserved_2"]
-
-# `union_psp_gfx_commands` (:3280-3289). ELEVEN arms, all at offset 0 because it
-# is a union, and `ip.py` touches exactly four of them: `cmd_load_ip_fw`,
-# `cmd_setup_tmr`, `cmd_load_toc` and `cmd_spatial_part`.
-def psp.union_fields() -> List<&2, String>:
-  ["cmd_load_ta", "cmd_unload_ta", "cmd_invoke_cmd", "cmd_setup_tmr",
-   "cmd_load_ip_fw", "cmd_save_restore_ip_fw", "cmd_setup_reg_prog",
-   "cmd_setup_vmr", "cmd_load_toc", "boot_cfg", "cmd_spatial_part"]
-
-# the four command structs ip.py fills, BY NAME IN ORDER. :729-731 writes
-# `fw_phy_addr_hi` BEFORE `fw_phy_addr_lo` even though `lo` is the first field,
-# so the WRITE order and the FIELD order are two different claims and the gate
-# pins both -- `amp_psp_i64le` / `amp_psp_i64be` are the write-order rows.
-def psp.load_ip_fw_fields() -> List<&2, String>:
-  ["fw_phy_addr_lo", "fw_phy_addr_hi", "fw_size", "fw_type"]
-
-def psp.setup_tmr_fields() -> List<&2, String>:
-  ["buf_phy_addr_lo", "buf_phy_addr_hi", "buf_size", "bitfield", "tmr_flags",
-   "system_phy_addr_lo", "system_phy_addr_hi"]
-
-def psp.setup_tmr_bitfields() -> List<&2, String>: ["sriov_enabled", "virt_phy_addr", "reserved"]
-
-def psp.load_toc_fields() -> List<&2, String>:
-  ["toc_phy_addr_lo", "toc_phy_addr_hi", "toc_size"]
-
-def psp.spatial_part_fields() -> List<&2, String>:
-  ["mode", "override_ips", "override_xcds_avail", "override_this_aid"]
 
 # :707-709, the frame's five NAMED fields. `fence_value=(prev_wptr:=…)+1` is a
 # WALRUS -- `prev_wptr` is read again at :712 and :715 -- so the SAME register
@@ -1475,46 +722,6 @@ def psp.spatial_part_fields() -> List<&2, String>:
 # :711 and :712 are two SEPARATE `vram.view` writes into two buffers, and the
 # second is at `ring_paddr + prev_wptr*4`, so the ORDER is [fence, cmd_off].
 def psp.fence_value(wptr: U32) -> U32: U32.add(wptr, 1)
-def psp.cmd_off(wptr: U32) -> U32: U32.add(wptr, PSP_FRAME_DWORDS())
-def psp.ring_submit(+wptr: U32) -> List<&2, U32>: [psp.fence_value(wptr), psp.cmd_off(wptr)]
-
-# :611, `reg_pref` is one string or the other and EVERY register in `AM_PSP` is
-# `{reg_pref}_<n>`, so the ladder is eleven rows' worth of a single predicate.
-def psp.reg_pref(+mp0_0: U32, +mp0_1: U32, +mp0_2: U32) -> U32:
-  Bool.pick(U32, V.ge(mp0_0, mp0_1, mp0_2, 14, 0, 0), PREF_MPASP(), PREF_MP0())
-
-# :632-636, the EIGHT `(fw_type, compid)` pairs, IN ORDER. The order is load
-# bearing: the sOS is brought up by loading the KDB, the SPL table and then the
-# drivers, and the LAST is the sOS itself, whose `compid` is the one that skips
-# the second `_wait_for_bootloader` at :675.
-def psp.sos_components(+mp0_0: U32, +mp0_1: U32, +mp0_2: U32) -> List<&2, U32>:
-  [PSP_FW_KDB(), BL_LOAD_KEY_DATABASE(),
-   Bool.pick(U32, V.ge(mp0_0, mp0_1, mp0_2, 14, 0, 0), PSP_FW_SPL(), PSP_FW_KDB()),
-   BL_LOAD_SOS_SPL_TABLE(),
-   PSP_FW_SYS_DRV(), BL_LOAD_SYSDRV(),
-   PSP_FW_SOC_DRV(), BL_LOAD_SOCDRV(),
-   PSP_FW_INTF_DRV(), BL_LOAD_INTFDRV(),
-   PSP_FW_DBG_DRV(), BL_LOAD_DBGDRV(),
-   PSP_FW_RAS_DRV(), BL_LOAD_RASDRV(),
-   PSP_FW_SOS(), BL_LOAD_SOSDRV()]
-
-# :675, the ONE component whose `compid` skips the post-write wait, and it is the
-# LAST of the eight -- `return self._wait_for_bootloader() if compid !=
-# am.PSP_BL__LOAD_SOSDRV else 0`. `psp.sos_last` reads it back out of the table,
-# so the row and the table cannot drift apart.
-def psp.sos_last(mp0_0: U32, mp0_1: U32, mp0_2: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, List.reverse(&2, U32, psp.sos_components(mp0_0, mp0_1, mp0_2)), 0n), 0)
-
-# :628-629, `boot_time_tmr` and `autoload_tmr`. THE TWO SETS OVERLAP ON
-# (13,0,14) and differ on (14,0,2) and (14,0,3), so the two predicates are NOT
-# complements and `amp_psp_tmr_*` has a row at (13,0,14) for exactly that reason.
-def psp.boot_time_tmr(+mp0_0: U32, +mp0_1: U32, +mp0_2: U32) -> Bool:
-  Bool.or(V.eq(mp0_0, mp0_1, mp0_2, 13, 0, 6), Bool.or(
-    V.eq(mp0_0, mp0_1, mp0_2, 13, 0, 14), Bool.or(
-      V.eq(mp0_0, mp0_1, mp0_2, 14, 0, 2), V.eq(mp0_0, mp0_1, mp0_2, 14, 0, 3))))
-
-def psp.autoload_tmr(+mp0_0: U32, +mp0_1: U32, +mp0_2: U32) -> Bool:
-  Bool.and(Bool.not(V.eq(mp0_0, mp0_1, mp0_2, 13, 0, 6)), Bool.not(V.eq(mp0_0, mp0_1, mp0_2, 13, 0, 14)))
 
 # :647, `if not self.boot_time_tmr or not self.autoload_tmr: self._tmr_load_cmd()`,
 # so the load fires when EITHER is false. `psp.tmr_load` is the disjunction and
@@ -1547,17 +754,9 @@ def GFX_CMD_ID_SRIOV_SPATIAL_PART() -> U32: 39
 def GFX_CMD_ID_AUTOLOAD_RLC() -> U32: 33
 def GFX_FW_TYPE_REG_LIST() -> U32: 67
 
-def psp.rlc_cmd(+gc0: U32, +gc1: U32, +gc2: U32) -> U32:
-  Bool.pick(U32, V.ge(gc0, gc1, gc2, 11, 0, 0), GFX_CMD_ID_AUTOLOAD_RLC(), GFX_FW_TYPE_REG_LIST())
-
 # THE TABLE IS IN `.agents/slop/tables/runtime-support-am-ip-1678.md` -- THE WALLS. Nothing below is in the port; each is a `raise`, an `ioctl`, a
 
-def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
-def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
 def brow(nm: String, v: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(v)]))
-
-def srow2(nm: String, v: List<&2, String>) -> IO(Unit):
-  IO.print(String.concat([nm, "=", String.join(v, " ")]))
 
 # `List.append(a, A, xs, ys)` is `ys ++ xs` -- a PREPEND -- which is the measured
 # spelling and the reason there is no `List.reverse` here. `ops_amd.bend`'s `ush`
@@ -1568,27 +767,7 @@ def ush(xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
     case Nil{}: acc
     case h <> t: ush(t, List.append(&2, String, acc, [U32.show(h)]))
 
-def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit):
-  IO.print(String.concat([nm, "=", String.join(ush(xs, Nil{}), " ")]))
 
-def i64row(nm: String, x: H.I64) -> IO(Unit): srow(nm, H.i64_text(x))
-def i64hirow(nm: String, x: H.I64) -> IO(Unit): urow(nm, H.hi32(x))
-def i64lorow(nm: String, x: H.I64) -> IO(Unit): urow(nm, H.lo32(x))
-
-# ONE ROW PER REGISTER ROW, printed as `line <L> | <register> | <fields...>`. The
-# LINE is in the row so a reader can find the Python, and the FIELDS are in the
-# row so a wrong ORDER is visible. `amp_reg_*` is this row family and there are
-# 96 of them.
-def frow(nm: String, +r: Row) -> IO(Unit):
-  IO.print(String.concat([nm, "=", U32.show(Row.ln(r)), " | ", Row.reg(r), " | ",
-    String.join(Row.fs(r), " ")]))
-
-# the `data64_le` pair :110 writes, with DISTINCT halves so the little-endian
-# ordering and the high-first ordering cannot agree by accident. PSP_ADDR64 is
-# 0x1122334455667788 and the two orders are its halves swapped.
-def PSP_ADDR64() -> H.I64: H.i64_of_hi_lo(287454020, 1432778632)
-def PSP_I64_LE() -> List<&2, U32>: [H.lo32(PSP_ADDR64()), H.hi32(PSP_ADDR64())]
-def PSP_I64_BE() -> List<&2, U32>: [H.hi32(PSP_ADDR64()), H.lo32(PSP_ADDR64())]
 
 # :110's `data64_le(kiq_va+base+0x1010)` for a fixed `(kiq_va, base)`.
 def KIQ_VA() -> U32: 2882400000
@@ -1657,15 +836,6 @@ def IH_ACA_UNC() -> List<&2, U32>:
 def IH_ACA_FIELDS() -> List<&2, U32>:
   [ih.aca_hwname(0), ih.aca_hwname(4294967295), ih.aca_mcatype(0), ih.aca_mcatype(4294967295)]
 
-# :489's `wptr['offset'] % (ring_size // 4)` and :503's `(rptr + 8) % (ring_size//4)`.
-# THE TWO SHARE THE MODULUS, so `amp_ih_drain` is one row with four values and a
-# fixture on the wrap boundary (`262145 mod 65536` and `65536+8 mod 65536`).
-def IH_DRAIN_OFF() -> U32: U32.mod(262144, IH_WRAP())
-def IH_DRAIN_OFF2() -> U32: U32.mod(262145, IH_WRAP())
-def IH_DRAIN_RPTR() -> U32: U32.mod(U32.add(65530, 8), IH_WRAP())
-def IH_DRAIN_RPTR2() -> U32: U32.mod(U32.add(65536, 8), IH_WRAP())
-
-def IH_DRAIN() -> List<&2, U32>: [IH_DRAIN_OFF(), IH_DRAIN_OFF2(), IH_DRAIN_RPTR(), IH_DRAIN_RPTR2()]
 
 # the KIQ ring wrap, :111.
 
@@ -1675,242 +845,10 @@ def KIQ_WRAP_L() -> List<&2, U32>:
   [KIQ_WRAP_AT(0, 0), KIQ_WRAP_AT(1023, 0), KIQ_WRAP_AT(1024, 0),
    KIQ_WRAP_AT(1023, 1), KIQ_WRAP_AT(1024, 1), KIQ_WRAP_AT(4095, 5)]
 
-# :628-629's two predicates and :647's disjunction, as three Bools per version.
-def PSP_TMR(+mp0_0: U32, +mp0_1: U32, +mp0_2: U32) -> List<&2, U32>:
-  [Bool.to_u32(psp.boot_time_tmr(mp0_0, mp0_1, mp0_2)),
-   Bool.to_u32(psp.autoload_tmr(mp0_0, mp0_1, mp0_2)),
-   Bool.to_u32(psp.tmr_load(psp.boot_time_tmr(mp0_0, mp0_1, mp0_2),
-     psp.autoload_tmr(mp0_0, mp0_1, mp0_2)))]
-
 # gate 1: the register field lists, by name and in order.
 
-def t_regs() -> IO(Unit):
-  do IO<Unit>:
-    frow("amp_reg_34", amp_reg_34())
-    frow("amp_reg_37", amp_reg_37())
-    frow("amp_reg_38", amp_reg_38())
-    frow("amp_reg_39", amp_reg_39())
-    frow("amp_reg_40", amp_reg_40())
-    frow("amp_reg_42", amp_reg_42())
-    frow("amp_reg_90", amp_reg_90())
-    frow("amp_reg_119", amp_reg_119())
-    frow("amp_reg_123", amp_reg_123())
-    frow("amp_reg_125", amp_reg_125())
-    frow("amp_reg_135", amp_reg_135())
-    frow("amp_reg_136", amp_reg_136())
-    frow("amp_reg_697", amp_reg_697())
-    frow("amp_reg_137", amp_reg_137())
-    frow("amp_reg_143", amp_reg_143())
-    frow("amp_reg_144", amp_reg_144())
-    frow("amp_reg_145", amp_reg_145())
-    frow("amp_reg_147", amp_reg_147())
-    frow("amp_reg_148", amp_reg_148())
-    frow("amp_reg_152", amp_reg_152())
-    frow("amp_reg_155", amp_reg_155())
-    frow("amp_reg_158", amp_reg_158())
-    frow("amp_reg_161", amp_reg_161())
-    frow("amp_reg_162", amp_reg_162())
-    frow("amp_reg_164", amp_reg_164())
-    frow("amp_reg_165", amp_reg_165())
-    frow("amp_reg_170", amp_reg_170())
-    frow("amp_reg_171", amp_reg_171())
-    frow("amp_reg_172", amp_reg_172())
-    frow("amp_reg_174", amp_reg_174())
-    frow("amp_reg_292", amp_reg_292())
-    frow("amp_reg_294", amp_reg_294())
-    frow("amp_reg_296", amp_reg_296())
-    frow("amp_reg_298", amp_reg_298())
-    frow("amp_reg_306", amp_reg_306())
-    frow("amp_reg_307", amp_reg_307())
-    frow("amp_reg_309", amp_reg_309())
-    frow("amp_reg_312", amp_reg_312())
-    frow("amp_reg_319", amp_reg_319())
-    frow("amp_reg_323", amp_reg_323())
-    frow("amp_reg_324", amp_reg_324())
-    frow("amp_reg_333", amp_reg_333())
-    frow("amp_reg_377", amp_reg_377())
-    frow("amp_reg_382", amp_reg_382())
-    frow("amp_reg_389", amp_reg_389())
-    frow("amp_reg_392", amp_reg_392())
-    frow("amp_reg_395", amp_reg_395())
-    frow("amp_reg_397", amp_reg_397())
-    frow("amp_reg_398", amp_reg_398())
-    frow("amp_reg_400", amp_reg_400())
-    frow("amp_reg_401", amp_reg_401())
-    frow("amp_reg_405", amp_reg_405())
-    frow("amp_reg_408", amp_reg_408())
-    frow("amp_reg_411", amp_reg_411())
-    frow("amp_reg_415", amp_reg_415())
-    frow("amp_reg_416", amp_reg_416())
-    frow("amp_reg_421", amp_reg_421())
-    frow("amp_reg_422", amp_reg_422())
-    frow("amp_reg_435", amp_reg_435())
-    frow("amp_reg_447", amp_reg_447())
-    frow("amp_reg_448", amp_reg_448())
-    frow("amp_reg_478", amp_reg_478())
-    frow("amp_reg_479", amp_reg_479())
-    frow("amp_reg_480", amp_reg_480())
-    frow("amp_reg_525", amp_reg_525())
-    frow("amp_reg_543", amp_reg_543())
-    frow("amp_reg_549", amp_reg_549())
-    frow("amp_reg_555", amp_reg_555())
-    frow("amp_reg_556", amp_reg_556())
-    frow("amp_reg_559", amp_reg_559())
-    frow("amp_reg_561f", amp_reg_561f())
-    frow("amp_reg_561m", amp_reg_561m())
-    frow("amp_reg_563", amp_reg_563())
-    frow("amp_reg_570", amp_reg_570())
-    frow("amp_reg_577", amp_reg_577())
-    frow("amp_reg_578", amp_reg_578())
-    frow("amp_reg_579", amp_reg_579())
-    frow("amp_reg_580", amp_reg_580())
-    frow("amp_reg_583", amp_reg_583())
-    frow("amp_reg_585", amp_reg_585())
-    frow("amp_reg_595", amp_reg_595())
-    frow("amp_reg_601", amp_reg_601())
-    frow("amp_reg_602", amp_reg_602())
-    frow("amp_reg_603", amp_reg_603())
-    frow("amp_reg_604", amp_reg_604())
-    frow("amp_reg_604b", amp_reg_604b())
-    frow("amp_reg_606", amp_reg_606())
-    frow("amp_reg_611", amp_reg_611())
-    frow("amp_reg_654", amp_reg_654())
-    frow("amp_reg_656", amp_reg_656())
-    frow("amp_reg_672", amp_reg_672())
-    frow("amp_reg_673", amp_reg_673())
-    frow("amp_reg_688", amp_reg_688())
-    frow("amp_reg_689", amp_reg_689())
-    frow("amp_reg_695", amp_reg_695())
-    frow("amp_reg_698", amp_reg_698())
-    frow("amp_reg_699", amp_reg_699())
-    frow("amp_reg_704", amp_reg_704())
-    frow("amp_reg_715", amp_reg_715())
-    frow("amp_reg_717", amp_reg_717())
-    frow("amp_reg_465", amp_reg_465())
-    frow("amp_reg_467", amp_reg_467())
-    frow("amp_reg_467b", amp_reg_467b())
-    frow("amp_reg_470", amp_reg_470())
-    frow("amp_reg_472", amp_reg_472())
-    frow("amp_reg_473", amp_reg_473())
-    frow("amp_reg_475", amp_reg_475())
-    frow("amp_reg_484", amp_reg_484())
-    frow("amp_reg_484b", amp_reg_484b())
-    frow("amp_reg_489", amp_reg_489())
-    frow("amp_reg_492", amp_reg_492())
-    frow("amp_reg_493", amp_reg_493())
-    frow("amp_reg_494", amp_reg_494())
-    frow("amp_reg_430", amp_reg_430())
-    frow("amp_reg_431", amp_reg_431())
-
-# THE BIT POSITIONS, MEASURED by probing `AMDReg.encode` on the (12,0,0)
-# `regCP_HQD_PQ_CONTROL` field table with ONE field set to 1 at a time. They are
-# the seam's offsets kept in one place so WALL 1 is a list and not a smell, and
-# `amp_mqd_pqbits_*` shows the encoded words the same CPython call produces.
-def PQ_QUEUE_SIZE_BIT() -> U32: 1
-def PQ_RPTR_BLOCK_BIT() -> U32: 256
-def PQ_QUEUE_FULL_BIT() -> U32: 16384
-def PQ_SLOT_WPTR_BIT() -> U32: 262144
-def PQ_NO_UPDATE_RPTR_BIT() -> U32: 134217728
-def PQ_UNORD_DISPATCH_BIT() -> U32: 268435456
-def PQ_KMI_PRIV_BIT() -> U32: 1073741824
-def PQ_KMD_QUEUE_BIT() -> U32: 2147483648
-
-# :367-369, `cp_hqd_pq_control=encode(rptr_block_size=5, unord_dispatch=0,
-# queue_size=..., ({'priv_state':1,'kmd_queue':1} if kiq else {}),
-# ({'queue_full_en':1,'slot_based_wptr':2,'no_update_rptr':...} if aql else {}))`.
-#
-# what is ported is the field values in source order and not the encoded word:
-# `AMDReg.encode` is `reduce(or, (value << fields[name][0] ...))` and those bit
-# POSITIONS are per-ARCH tables in `autogen/am/regs.py`, which is WALL 1 and the
-# same split `ops_amd.bend`'s WALL 2 records for `regCOMPUTE_*`.
-# `amp_mqd_pqbits_*` is the row that shows the split is real: it prints the
-# ENCODED word CPython's own `encode` produces for the fixture.
-def mqd.pq.kiq(kiq: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(kiq, 1), [1, 1], [0, 0])
-
-def mqd.pq.aql(aql: U32, no_update_rptr: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(aql, 1),
-    [PQ_QUEUE_FULL(), PQ_SLOT_BASED_WPTR(), no_update_rptr], [0, 0, 0])
-
-def mqd.pq_vals(kiq: U32, aql: U32, no_update_rptr: U32) -> List<&2, U32>:
-  List.append(&2, U32, mqd.pq.kiq(kiq), mqd.pq.aql(aql, no_update_rptr))
-
-def mqd.pq_head(queue_size: U32) -> List<&2, U32>:
-  [PQ_RPTR_BLOCK_SIZE(), PQ_UNORD_DISPATCH(), queue_size]
-
-def mqd.pq_control(+kiq: U32, +aql: U32, queue_size: U32, no_update_rptr: U32) -> List<&2, U32>:
-  List.append(&2, U32, mqd.pq_head(queue_size), mqd.pq_vals(kiq, aql, no_update_rptr))
-
-# `AMDReg.encode` is `reduce(or, (value << fields[name][0] ...))`, so the two
-# ENCODED WORDS are the OR of the values and the positions. `mqd.pq.bits` is
-# that OR and the two constants are what CPython's `encode` produced for the
-# fixture, which is what makes them a row and not a restatement.
-def mqd.pq.bit_at(+bits: List<&2, U32>, k: Nat) -> Nat:
-  U32.log2(Maybe.default(&2, U32, List.get(&2, U32, bits, k), 1))
-
-# `case 1n+m` DESTROYS the scrutinee, so the index cannot be recovered from `n`
-# inside the arm. It is therefore a SECOND Nat, and the SHRINKING one is first.
-def mqd.pq.bits.go(n: Nat, +i: Nat, vals: List<&2, U32>, +bits: List<&2, U32>, acc: U32) -> U32:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match vals:
-        case Nil{}: acc
-        case v <> t: mqd.pq.bits.go(m, Nat.add(i, 1n), t, bits,
-          U32.or(acc, U32.shln(v, mqd.pq.bit_at(bits, i))))
-
-def mqd.pq.bits(+vals: List<&2, U32>, bits: List<&2, U32>) -> U32:
-  mqd.pq.bits.go(List.length(&2, U32, vals), 0n, vals, bits, 0)
-
-def mqd.pq.bit_list() -> List<&2, U32>:
-  [PQ_RPTR_BLOCK_BIT(), PQ_UNORD_DISPATCH_BIT(), PQ_QUEUE_SIZE_BIT(),
-   PQ_KMI_PRIV_BIT(), PQ_KMD_QUEUE_BIT(),
-   PQ_QUEUE_FULL_BIT(), PQ_SLOT_WPTR_BIT(), PQ_NO_UPDATE_RPTR_BIT()]
-
-def MQD_PQ_BITS_KIQ() -> U32:
-  mqd.pq.bits(mqd.pq_control(1, 0, 10, 0), mqd.pq.bit_list())
-
-def MQD_PQ_BITS_AQL() -> U32:
-  mqd.pq.bits(mqd.pq_control(0, 1, 10, 1), mqd.pq.bit_list())
-
-def MQD_PQ_BIT_POS() -> List<&2, U32>:
-  [PQ_RPTR_BLOCK_BIT(), PQ_QUEUE_FULL_BIT(), PQ_SLOT_WPTR_BIT(),
-   PQ_NO_UPDATE_RPTR_BIT(), PQ_KMI_PRIV_BIT(), PQ_KMD_QUEUE_BIT()]
-
-def MQD_QSIZE() -> List<&2, U32>:
-  [mqd.qsize(0), mqd.qsize(1), mqd.qsize(4), mqd.qsize(256), mqd.qsize(1024), mqd.qsize(65536)]
-
-def MQD_ESIZE() -> List<&2, U32>: [mqd.esize(4096), mqd.esize(8192)]
-
-def MQD_RBSIZE() -> List<&2, U32>:
-  [sdma.rbsize(256), sdma.rbsize(1024), sdma.rbsize(65536)]
 
 # gate 2: the psp struct field lists, by name and in order.
-
-def t_structs() -> IO(Unit):
-  do IO<Unit>:
-    srow2("amp_psp_frame_fields", psp.frame_fields())
-    urow("amp_psp_frame_bytes", PSP_FRAME_BYTES())
-    urow("amp_psp_frame_dwords", PSP_FRAME_DWORDS())
-    urow("amp_psp_resp_bytes", PSP_RESP_BYTES())
-    srow2("amp_psp_resp_fields", psp.resp_fields())
-    srow2("amp_psp_union_fields", psp.union_fields())
-    urow("amp_psp_union_arms", PSP_UNION_ARMS())
-    srow2("amp_psp_load_ip_fw_fields", psp.load_ip_fw_fields())
-    srow2("amp_psp_setup_tmr_fields", psp.setup_tmr_fields())
-    srow2("amp_psp_setup_tmr_bf", psp.setup_tmr_bitfields())
-    srow2("amp_psp_load_toc_fields", psp.load_toc_fields())
-    srow2("amp_psp_spatial_part_fields", psp.spatial_part_fields())
-    urow("amp_psp_load_ip_fw_bytes", PSP_LOAD_IP_FW_BYTES())
-    urow("amp_psp_setup_tmr_bytes", PSP_SETUP_TMR_BYTES())
-    urow("amp_psp_load_toc_bytes", PSP_LOAD_TOC_BYTES())
-    urow("amp_psp_spatial_part_bytes", PSP_SPATIAL_PART_BYTES())
-    # :729-731 writes `hi` BEFORE `lo` while `lo` is the FIRST field, so the two
-    # orders are separate claims. `amp_psp_i64le` prints both halves LITTLE endian
-    # and `amp_psp_i64be` prints them HIGH FIRST, and the two rows agree only
-    # where the halves are equal -- which is why the fixture has distinct halves.
-    lrow("amp_psp_i64le", PSP_I64_LE())
-    lrow("amp_psp_i64be", PSP_I64_BE())
 
 # GATE 3: THE SMU MESSAGE PROTOCOL, :264-273 and the per-arch table.
 
@@ -1921,268 +859,11 @@ def t_structs() -> IO(Unit):
 # flags do not fit in 32 bits: `amp_pte_pde_hi` is 2147483648 for gfx12 and 0
 # for gfx10, and a port that truncated would print the gfx10 answer twice.
 
-def t_pte() -> IO(Unit):
-  do IO<Unit>:
-    urow("amp_pte_frag_0", H.lo32(pte.frag(0)))
-    urow("amp_pte_frag_1", H.lo32(pte.frag(1)))
-    urow("amp_pte_frag_7", H.lo32(pte.frag(7)))
-    urow("amp_pte_frag_31", H.lo32(pte.frag(31)))
-    urow("amp_pte_frag_32", H.lo32(pte.frag(32)))
-    urow("amp_pte_frag_33", H.lo32(pte.frag(33)))
-    urow("amp_pte_bfs_9", H.lo32(pte.bfs(9)))
-    i64row("amp_pte_bfs_9_i64", pte.bfs(9))
-    urow("amp_pte_pde_gfx12_hi", H.hi32(pte.pde_gfx12()))
-    urow("amp_pte_pde_gfx12_lo", H.lo32(pte.pde_gfx12()))
-    urow("amp_pte_pde_10_hi", H.hi32(pte.pde_10()))
-    urow("amp_pte_pde_10_lo", H.lo32(pte.pde_10()))
-    urow("amp_pte_tf_hi", H.hi32(pte.tf()))
-    urow("amp_pte_tf_lo", H.lo32(pte.tf()))
-    urow("amp_pte_tf_mask", pte.tf_mask())
-    urow("amp_pte_rwe_lo", H.lo32(pte.rwe()))
-    i64row("amp_pte_mtype_12_uc", pte.mtype(12, 3))
-    i64row("amp_pte_mtype_10_uc", pte.mtype(10, 3))
-    i64row("amp_pte_mtype_9_uc", pte.mtype(9, 3))
-    i64row("amp_pte_mtype_12_7", pte.mtype(12, 7))
-    i64row("amp_pte_mtype_10_7", pte.mtype(10, 7))
-    i64row("amp_pte_mtype_9_7", pte.mtype(9, 7))
-    brow("amp_pte_mtype_same", H.i64_le(pte.mtype(12, 3), pte.mtype(9, 3)))
-    urow("amp_pte_mtype_gfx12_n", MTYPE_SHIFT_GFX12())
-    urow("amp_pte_mtype_nv10_n", MTYPE_SHIFT_NV10())
-    urow("amp_pte_mtype_vg10_n", MTYPE_SHIFT_VG10())
-    # the whole function, over a fixed fixture grid, per generation
-    i64hirow("amp_pte_gfx12_pdb1_t_f0_hi", pte.of(1, 1, 0, 0, 0, 0, 0, 0, 12, 0, 0, 3))
-    i64lorow("amp_pte_gfx12_pdb1_t_f0_lo", pte.of(1, 1, 0, 0, 0, 0, 0, 0, 12, 0, 0, 3))
-    i64hirow("amp_pte_gfx12_ptb_n_f3_hi", pte.of(3, 0, 3, 1, 1, 1, 1, 0, 12, 0, 0, 3))
-    i64lorow("amp_pte_gfx12_ptb_n_f3_lo", pte.of(3, 0, 3, 1, 1, 1, 1, 0, 12, 0, 0, 3))
-    i64hirow("amp_pte_gfx12_pdb0_n_f0_hi", pte.of(2, 0, 0, 0, 0, 0, 1, 0, 12, 0, 0, 3))
-    i64lorow("amp_pte_gfx12_pdb0_n_f0_lo", pte.of(2, 0, 0, 0, 0, 0, 1, 0, 12, 0, 0, 3))
-    i64hirow("amp_pte_gfx12_pdb1_n_c_hi", pte.of(1, 0, 1, 0, 0, 0, 1, 0, 12, 0, 0, 3))
-    i64lorow("amp_pte_gfx12_pdb1_n_c_lo", pte.of(1, 0, 1, 0, 0, 0, 1, 0, 12, 0, 0, 3))
-    i64hirow("amp_pte_gfx10_ptb_n_f7_hi", pte.of(3, 0, 7, 1, 1, 0, 1, 0, 10, 3, 0, 3))
-    i64lorow("amp_pte_gfx10_ptb_n_f7_lo", pte.of(3, 0, 7, 1, 1, 0, 1, 0, 10, 3, 0, 3))
-    i64hirow("amp_pte_gfx10_pdb1_n_c_hi", pte.of(1, 0, 2, 1, 0, 1, 1, 0, 10, 3, 0, 3))
-    i64lorow("amp_pte_gfx10_pdb1_n_c_lo", pte.of(1, 0, 2, 1, 0, 1, 1, 0, 10, 3, 0, 3))
-    i64hirow("amp_pte_gfx9_pdb1_t_f2_hi", pte.of(1, 1, 2, 0, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64lorow("amp_pte_gfx9_pdb1_t_f2_lo", pte.of(1, 1, 2, 0, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64hirow("amp_pte_gfx9_pdb0_t_f2_hi", pte.of(2, 1, 2, 0, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64lorow("amp_pte_gfx9_pdb0_t_f2_lo", pte.of(2, 1, 2, 0, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64hirow("amp_pte_gfx9_ptb_t_f2_hi", pte.of(3, 1, 2, 0, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64lorow("amp_pte_gfx9_ptb_t_f2_lo", pte.of(3, 1, 2, 0, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64hirow("amp_pte_gfx9_pdb0_n_f2_hi", pte.of(2, 0, 2, 0, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64lorow("amp_pte_gfx9_pdb0_n_f2_lo", pte.of(2, 0, 2, 0, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64hirow("amp_pte_gfx9_pdb1_n_f2_hi", pte.of(1, 0, 2, 0, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64lorow("amp_pte_gfx9_pdb1_n_f2_lo", pte.of(1, 0, 2, 0, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64hirow("amp_pte_gfx9_pdb1_n_u_hi", pte.of(1, 0, 2, 1, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64lorow("amp_pte_gfx9_pdb1_n_u_lo", pte.of(1, 0, 2, 1, 0, 0, 1, 0, 9, 4, 3, 3))
-    i64hirow("amp_pte_extra_9_0_0_7_hi", pte.of(3, 1, 0, 0, 0, 0, 1, 7, 9, 4, 3, 3))
-    i64lorow("amp_pte_extra_9_0_0_7_lo", pte.of(3, 1, 0, 0, 0, 0, 1, 7, 9, 4, 3, 3))
-    # `is_pte_huge_page`, :193-195. the three arms answer different shapes.
-    i64row("amp_pte_huge_9_pdb0_p", pte.huge(2, i64_lit(0, 1), 9, 4, 3))
-    i64row("amp_pte_huge_9_pdb0_q", pte.huge(2, i64_lit(1, 1), 9, 4, 3))
-    i64row("amp_pte_huge_9_ptb_p", pte.huge(3, i64_lit(0, 1), 9, 4, 3))
-    i64row("amp_pte_huge_10_ptb_p", pte.huge(3, i64_lit(0, 1), 10, 3, 0))
-    i64row("amp_pte_huge_12_ptb_p", pte.huge(3, i64_lit(0, 1), 12, 0, 0))
-    i64row("amp_pte_huge_12_ptb_q", pte.huge(3, i64_lit(1, 1), 12, 0, 0))
-    i64row("amp_pte_huge_10_ptb_q", pte.huge(3, i64_lit(1, 1), 10, 3, 0))
-
 # gate 5: the doorbell arithmetic and the mqd SIZE encodings.
-
-def t_db() -> IO(Unit):
-  do IO<Unit>:
-    urow("amp_db_kiq_0", gfx.db.of(0))
-    urow("amp_db_kiq_1", gfx.db.of(1))
-    urow("amp_db_kiq_3", gfx.db.of(3))
-    urow("amp_db_none_255", gfx.db.of(255))
-    urow("amp_db_mec_255", gfx.db.of(255))
-    urow("amp_db_kq_kiq_me", gfx.q.me(0, 0))
-    urow("amp_db_kq_kiq_pipe", gfx.q.pipe(0, 0))
-    urow("amp_db_kq_kiq_queue", gfx.q.queue(0, 0))
-    urow("amp_db_kq_aql_me", gfx.q.me(255, 0))
-    urow("amp_db_kq_aql_pipe0", gfx.q.pipe(255, 0))
-    urow("amp_db_kq_aql_q0", gfx.q.queue(255, 0))
-    urow("amp_db_kq_aql_pipe1", gfx.q.pipe(255, 4))
-    urow("amp_db_kq_aql_q1", gfx.q.queue(255, 4))
-    urow("amp_db_kq_aql_pipe2", gfx.q.pipe(255, 7))
-    urow("amp_db_kq_aql_q2", gfx.q.queue(255, 7))
-    urow("amp_db_sdma_0", sdma.db(0))
-    urow("amp_db_sdma_1", sdma.db(1))
-    urow("amp_db_sdma_4", sdma.db(4))
-    urow("amp_db_sdma_5", sdma.db(5))
-    urow("amp_db_sdma_7", sdma.db(7))
-    urow("amp_db_sdma_pipe5", sdma.pipe(5))
-    urow("amp_db_sdma_queue5", sdma.queue(5))
-    urow("amp_db_sdma_chan5", sdma.chan(5))
-    urow("amp_db_sdma_inst_44_2_5", sdma.reg.inst(4, 4, 5))
-    urow("amp_db_sdma_inst_6_0_5", sdma.reg.inst(6, 0, 5))
-    urow("amp_db_sdma_inst_6_0_0", sdma.reg.inst(6, 0, 0))
-    lrow("amp_db_tab", amp_sdma_db_tab())
-    lrow("amp_db_tab_row0", amp_sdma_db_row(0))
-    lrow("amp_db_tab_row1", amp_sdma_db_row(1))
-    lrow("amp_db_tab_row2", amp_sdma_db_row(2))
-    lrow("amp_db_tab_row3", amp_sdma_db_row(3))
-    lrow("amp_db_tab_row9", amp_sdma_db_row(9))
-    urow("amp_db_entry_0_0", amp_sdma_entry(0, 0))
-    urow("amp_db_entry_0_3", amp_sdma_entry(0, 3))
-    urow("amp_db_entry_1_0", amp_sdma_entry(1, 0))
-    urow("amp_db_entry_2_3", amp_sdma_entry(2, 3))
-    urow("amp_db_off_1", amp_sdma_entry_offset(1))
-    urow("amp_db_off_4", amp_sdma_entry_offset(4))
-    urow("amp_db_off_5", amp_sdma_entry_offset(5))
-    urow("amp_db_size", DOORBELL_RANGE_SIZE())
-    # the MQD size encodings: :367/:373 minus TWO and :605 minus ONE, on the SAME
-    # ring sizes, and a `ring_size` of 0 and 1 where the `-2` underflows.
-    lrow("amp_mqd_qsize", MQD_QSIZE())
-    lrow("amp_mqd_esize", MQD_ESIZE())
-    lrow("amp_mqd_rbsize", MQD_RBSIZE())
-    urow("amp_mqd_se_pre10", MQD_SE_PRE_GFX10())
-    urow("amp_mqd_se_gfx10", MQD_SE_GFX10())
-    urow("amp_mqd_walk_d0", MQD_WALK_DWORD0())
-    urow("amp_mqd_header", MQD_HEADER())
-    urow("amp_mqd_hq_status0", MQD_HQD_STATUS0())
-    urow("amp_mqd_quantum", MQD_QUANTUM())
-    urow("amp_mqd_scheduler0", SCHEDULER0())
-    lrow("amp_mqd_pq_vals_none", mqd.pq_control(0, 0, 10, 0))
-    lrow("amp_mqd_pq_vals_kiq", mqd.pq_control(1, 0, 10, 0))
-    lrow("amp_mqd_pq_vals_aql", mqd.pq_control(0, 1, 10, 1))
-    lrow("amp_mqd_pq_vals_both", mqd.pq_control(1, 1, 10, 1))
-    lrow("amp_mqd_pq_vals_aql_noup0", mqd.pq_control(0, 1, 10, 0))
-    urow("amp_mqd_pqbits_kiq", MQD_PQ_BITS_KIQ())
-    urow("amp_mqd_pqbits_aql", MQD_PQ_BITS_AQL())
-    lrow("amp_mqd_pq_bits", MQD_PQ_BIT_POS())
-    urow("amp_mqd_eop_control_0", mqd.eop_control(0))
-    urow("amp_mqd_eop_control_1", mqd.eop_control(1))
-
-# gate 6: the kiq PM4 packet, :108-112. eighteen words, in order.
-
-# GATE 7: THE IH ENTRY DECODE, :502-513 and :515-527.
-
-    # :489/:503, the drain's two wrap arithmetic claims: the offset is
-    # `wptr['offset'] % (ring_size // 4)` and the entry walk is `rptr + 8` mod the
-#     same. They share the modulus and the two rows say so.
-    lrow("amp_ih_drain", IH_DRAIN())
 
 # gate 8: the psp predicates and the command ids, :611-755.
 
-# gate 9: the one refusal, :588, and `Tr`'s own invariants.
-#
-# `if self.adev.ip_ver[am.SDMA0_HWIP] >= (5,0,0) and idx > 0: raise RuntimeError(f"am
-# {self.adev.devfmt}: sdma queue {idx} is not available")` is the ONLY `raise` in
-# the file and it is TWO conjuncts, so the refusal is reachable on four fixtures
-# and the two conjuncts are separate claims.
-# `sdma.setup.fail_at` IS :588: the refusal fires at ordinal 1 on both conjuncts and
-# at ordinal 0 otherwise. It is the ONE `raise` in the file, and the two conjuncts
-# are separate claims: `amp_refuse_fail_44_0_1` is 0 (below SDMA 5) and
-# `amp_refuse_fail_50_0_0` is 0 (`idx == 0`).
-def sdma.setup.fail_at(+sd0_0: U32, +sd0_1: U32, +sd0_2: U32, +idx: U32) -> U32:
-  Bool.pick(U32, Bool.and(V.ge(sd0_0, sd0_1, sd0_2, 5, 0, 0), U32.is_gt(idx, 0)), 1, 0)
 
-def sdma.setup(+sd0_0: U32, +sd0_1: U32, +sd0_2: U32, +idx: U32) -> Tr:
-  Tr.fail_at(Tr.of(), sdma.setup.fail_at(sd0_0, sd0_1, sd0_2, idx))
-
-# THE TRACE a `setup_ring` makes, in the order :595-606 write it: the
-# `_MINOR_PTR_UPDATE` 1, the doorbell offset, the doorbell, `_MINOR_PTR_UPDATE` 0,
-# `_RB_CNTL`, `_IB_CNTL`. `sdma.setup.tr` is that list and the REFUSAL truncates
-# it, which is why the trace LENGTH is the row that sees :588.
-def CALL_DBOFF() -> U32: 1
-def CALL_ENABLE() -> U32: 2
-def CALL_MINOR() -> U32: 3
-def CALL_MINOR1() -> U32: 5
-def CALL_IB() -> U32: 4
-
-def DB_OFF_SHIFT() -> Nat: 1n
-
-def sdma.setup.dboff(idx: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_DBOFF(), U32.shln(sdma.db(idx), DB_OFF_SHIFT()), t)
-
-# :588 is the FIRST STATEMENT of `setup_ring`, so a refusing setup records
-# NOTHING at all and `Tr.emit` is a no-op for every step below it. That is what
-# makes `amp_refuse_n_*` the row that sees the raise: 6 when it does not fire and
-# 0 when it does, and NOT 3 or 4.
-def sdma.setup.step1(+sd0_0: U32, +sd0_1: U32, +sd0_2: U32, +idx: U32) -> Tr:
-  Tr.emit(CALL_MINOR(), 0, Tr.refuse(Tr.fail_at(Tr.of(), sdma.setup.fail_at(sd0_0, sd0_1, sd0_2, idx))))
-
-def sdma.setup.step2(idx: U32, t: Tr) -> Tr: sdma.setup.dboff(idx, t)
-def sdma.setup.step3(idx: U32, t: Tr) -> Tr: Tr.emit(CALL_ENABLE(), sdma.db(idx), t)
-def sdma.setup.step4(idx: U32, t: Tr) -> Tr: sdma.setup.dboff(idx, t)
-
-def sdma.setup.step5(idx: U32, t: Tr) -> Tr: Tr.emit(CALL_MINOR1(), 0, t)
-
-def sdma.setup.step6(idx: U32, t: Tr) -> Tr: Tr.emit(CALL_IB(), 0, t)
-
-def sdma.setup.tr(+sd0_0: U32, +sd0_1: U32, +sd0_2: U32, +idx: U32) -> Tr:
-  sdma.setup.step6(idx, sdma.setup.step5(idx,
-    sdma.setup.step4(idx, sdma.setup.step3(idx,
-      sdma.setup.step2(idx, sdma.setup.step1(sd0_0, sd0_1, sd0_2, idx))))))
-
-def sdma.setup.keys.go(n: Nat, cs: List<&2, T.Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case T.Call{kk, aa} <> t: sdma.setup.keys.go(m, t, List.append(&2, U32, acc, [kk]))
-
-def sdma.setup.keys(+cs: List<&2, T.Call>) -> List<&2, U32>:
-  sdma.setup.keys.go(List.length(&2, T.Call, cs), cs, Nil{})
-
-def sdma.setup.args.go(n: Nat, cs: List<&2, T.Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case T.Call{kk, aa} <> t: sdma.setup.args.go(m, t,
-          List.append(&2, U32, acc, [U32.add(U32.mul(kk, 1000), aa)]))
-
-def sdma.setup.args(+cs: List<&2, T.Call>) -> List<&2, U32>:
-  sdma.setup.args.go(List.length(&2, T.Call, cs), cs, Nil{})
-
-def TR_AT(t: Tr) -> U32:
-  match t:
-    case Tr{calls, next, refused, nth, at}: at
-
-def t_refuse() -> IO(Unit):
-  do IO<Unit>:
-    urow("amp_refuse_fail_44_0_0", sdma.setup.fail_at(4, 4, 0, 0))
-    urow("amp_refuse_fail_44_0_1", sdma.setup.fail_at(4, 4, 0, 1))
-    urow("amp_refuse_fail_50_0_0", sdma.setup.fail_at(5, 0, 0, 0))
-    urow("amp_refuse_fail_50_0_1", sdma.setup.fail_at(5, 0, 0, 1))
-    urow("amp_refuse_fail_50_0_4", sdma.setup.fail_at(5, 0, 0, 4))
-    urow("amp_refuse_fail_60_0_0", sdma.setup.fail_at(6, 0, 0, 0))
-    urow("amp_refuse_fail_60_0_7", sdma.setup.fail_at(6, 0, 0, 7))
-    urow("amp_refuse_n_44_0_1", Tr.seen(sdma.setup.tr(4, 4, 0, 1)))
-    urow("amp_refuse_n_50_0_1", Tr.seen(sdma.setup.tr(5, 0, 0, 1)))
-    urow("amp_refuse_n_50_0_0", Tr.seen(sdma.setup.tr(5, 0, 0, 0)))
-    urow("amp_refuse_n_50_0_7", Tr.seen(sdma.setup.tr(5, 0, 0, 7)))
-    urow("amp_refuse_n_44_0_0", Tr.seen(sdma.setup.tr(4, 4, 0, 0)))
-    brow("amp_refuse_seen_50_0_1", Tr.refused(sdma.setup.tr(5, 0, 0, 1)))
-    brow("amp_refuse_seen_44_0_1", Tr.refused(sdma.setup.tr(4, 4, 0, 1)))
-    lrow("amp_refuse_args_50_0_1", T.Tr.args(CALL_ENABLE(), Tr.calls(sdma.setup.tr(5, 0, 0, 1))))
-    lrow("amp_refuse_args_50_0_0", T.Tr.args(CALL_ENABLE(), Tr.calls(sdma.setup.tr(5, 0, 0, 0))))
-    lrow("amp_refuse_order_50_0_0", sdma.setup.keys(Tr.calls(sdma.setup.tr(5, 0, 0, 0))))
-    lrow("amp_refuse_pairs_50_0_0", sdma.setup.args(Tr.calls(sdma.setup.tr(5, 0, 0, 0))))
-    urow("amp_refuse_ncalls_50_0_0", Tr.seen(sdma.setup.tr(5, 0, 0, 0)))
-    urow("amp_refuse_at_50_0_0", TR_AT(sdma.setup.tr(5, 0, 0, 0)))
-    # `T.Tr.has` needs a NON-REFUSING trace, so these four use `idx = 0`
-    # (amp_refuse_n_50_0_0 is 6 and amp_refuse_n_50_0_1 is 0, which is the pair
-    # that says idx=1 truncates). `amp_has_fwd` / `amp_has_rev` are the
-    # ORDER rows and `amp_has_len0` / `amp_has_len6` pin the LENGTH, which is the
-    # other thing `T.Tr.has` could be broken in.
-    brow("amp_has_fwd", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [T.Call{CALL_MINOR(), 0}, T.Call{CALL_DBOFF(), 512}, T.Call{CALL_ENABLE(), 256}]))
-    brow("amp_has_rev", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [T.Call{CALL_ENABLE(), 256}, T.Call{CALL_DBOFF(), 512}, T.Call{CALL_MINOR(), 0}]))
-    brow("amp_has_len0", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)), Nil{}))
-    brow("amp_has_len6", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [T.Call{CALL_MINOR(), 0}, T.Call{CALL_DBOFF(), 512}, T.Call{CALL_ENABLE(), 256},
-       T.Call{CALL_DBOFF(), 512}, T.Call{CALL_MINOR1(), 0}, T.Call{CALL_IB(), 0}]))
-    brow("amp_has_len6b", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [T.Call{CALL_MINOR(), 0}, T.Call{CALL_DBOFF(), 512}, T.Call{CALL_ENABLE(), 257},
-       T.Call{CALL_DBOFF(), 512}, T.Call{CALL_MINOR1(), 0}, T.Call{CALL_IB(), 0}]))
-    brow("amp_has_short", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [T.Call{CALL_MINOR(), 0}, T.Call{CALL_DBOFF(), 512}]))
-    brow("amp_has_wrongarg", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [T.Call{CALL_MINOR(), 1}, T.Call{CALL_DBOFF(), 512}, T.Call{CALL_ENABLE(), 256}]))
 
 # `main` -- the gate, in the order the sections are written.
 

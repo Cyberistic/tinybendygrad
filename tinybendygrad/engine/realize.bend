@@ -2010,9 +2010,6 @@ def beam_rewrite(+ar: O.Arena, +self: U32) -> O.Verdict:
 def bl_of(b: Bool) -> U32:
   bl_u(b, 1, 0)
 
-def row(nm: String, v: U32) -> IO(Unit):
-  IO.print(String.concat([nm, "=", U32.show(v)]))
-
 def row_s(nm: String, v: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", v]))
 

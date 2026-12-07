@@ -730,14 +730,6 @@ def r_stage2() -> String:
   String.concat([r_pmx_n(), r_asms(), r_where(), r_asm2s(), r_sh(), r_mods(), r_rvs(), r_tabs(),
     r_tabs_miss(), r_tabs_weak(), r_mc_tabs(), r_consts(), r_ptx_sds(), r_ptx_tcs(), r_wms(), r_dtms(), r_rks(), r_fmts()])
 
-# ONE print for the WHOLE table, so `IO.print`'s own newline is the only frame and
-# the oracle's single trailing `"\n"` is its match. There is deliberately no
-# separator between the two stages: the oracle's `rows()` is a plain
-# concatenation, so a `nl()` here would be a line CPython never printed.
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(r_stage2())
-
 #   M1  the coord packing is (bit << 1) | axis, not << 2      259
 #   M2  axis code k = 3, not 2                                 16
 #   M6  the coord shift uses the AXIS, not the BIT              24

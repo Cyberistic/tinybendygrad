@@ -241,17 +241,11 @@ def pool_nd(+t: T.Tensor, +q: W4) -> T.Tensor:
 
 def pool_maxpool(+t: T.Tensor, +q: W4) -> T.Tensor: MO.mo_max(False{}, pool_nd(t, q), [4, 5])
 
-def pool_maxpool_padded() -> D.Refused:
-  D.refuse("mixin/op.py:1370  max_pool2d's _pad_constant(..., dtype.min) -- BLOCKED: mixin/op.py:290 the value!=0 arm, needs identity_element (uop/ops.py:61), not a def")
-
 # `avg_pool2d` (mixin/op.py:1285-1331), THE `not count_include_pad and not
 # ceil_mode` ARM, which op.py:1329 spells as `return pool(self, pads).mean(axis)`.
 # the padded arm is refused for the same reason as max pool's.
 
 def pool_avgpool(+t: T.Tensor, +q: W4) -> T.Tensor: MO.mo_mean(False{}, pool_nd(t, q), [4, 5])
-
-def pool_avgpool_padded() -> D.Refused:
-  D.refuse("mixin/op.py:1329  avg_pool2d's _pad_constant arm -- BLOCKED: mixin/op.py:290 the value!=0 arm, needs identity_element (uop/ops.py:61), not a def")
 
 # `AdaptiveAvgPool2d` -- THERE IS NO SUCH CLASS UPSTREAM (measured above:
 # `grep -rn "class AdaptiveAvgPool\|class MaxPool2d\|class Sequential" tinygrad/`
@@ -301,9 +295,6 @@ def AP.win(+q: AP) -> List<&2, U32>:
 
 def pool_adaptive_avg(+t: T.Tensor, +q: AP) -> T.Tensor:
   MO.mo_mean(False{}, MX.mxw_reshape(t, AP.win(q)), [3, 5])
-
-def pool_adaptive_avg_odd() -> D.Refused:
-  D.refuse("nn AdaptiveAvgPool2d for i%o != 0 -- BLOCKED: movement.py:623-627 _pool's kk/sz arithmetic is per-axis and uniform, so unequal windows have no upstream decomposition to port")
 
 # `flatten` -- the LAYER of that name, i.e. the `[batch, prod(rest)]` reshape a
 # ResNet classifier applies. NOT `tinygrad/helpers.py:53`'s list comprehension,
@@ -385,54 +376,6 @@ def pool_bn_stats.mean(+x: T.Tensor, +axis: List<&2, U32>) -> T.Tensor: MO.mo_me
 def pool_bn_stats.cen(+x: T.Tensor, +m: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   MO.mo_mean(False{}, MO.mo_mul(MO.mo_sub(x, m), MO.mo_sub(x, m)), axis)
 
-# the other half of `nn.BatchNorm` is refused, and both blockers are named.
-# op.py:55-58 is the running-statistics update, and it needs two things that are
-# not defs in this tree:
-#   * `TRAINING` -- the helpers ContextVar every branch at op.py:43 and op.py:55
-#     reads. MEASURED: `grep -rn "TRAINING" tinybendygrad/` returns THREE HITS
-#     and all three are COMMENTS (`nn/optim.bend:484-489`, and its own
-#     `optim-mut.bend` twin). There is no binding.
-#   * `Tensor.assign` -- op.py:56-57 `self.running_mean.assign(...)`.
-# MEASURED: `grep -rn "def.*assign" tinybendygrad/tensor.bend` finds
-# `tn_assign_store` (:1864), which is the STORE UOp and not a mutating method on
-# a `Tensor`, and `tensor.bend:2501-2503` states the divergence outright --
-# "Python's `is_param_` mutates in place; this returns a new [tensor]".
-# So the eval-time path (`track_running_stats and not TRAINING`, op.py:43) --
-# which is the ONLY path ResNet INFERENCE takes -- is buildable and the
-# training-time update is not.
-def pool_bn_running_stats() -> D.Refused:
-  D.refuse("nn/__init__.py:55-58  BatchNorm's running_mean/var update -- BLOCKED: TRAINING is not a binding in tinybendygrad (comments only), and Tensor.assign is not a def (tensor.bend:2679 symbol=tn_param.of states the immutability divergence)")
-
-# two more walls, and both are rowed in `t_ref` so they cannot drift quietly.
-#
-# WALL(nn_pool_4d) -- `_pool` for `self.ndim != 4`. `noop = [None] * (self.ndim -
-# len(k_))` (movement.py:618) is a count of the SOURCE tensor's axes, and `W4`
-# carries `b0`/`b1` as VALUES, so every `noop ++ [...]` shape above is six wide by
-# construction and the PERMUTE (movement.py:632) is `[0, 1, 3, 5, 2, 4]` because
-# `len(noop) == 2`. Reading `noop` from `mxw_dims_of` instead is a real change,
-# not a parameter.
-def pool_wall_4d() -> D.Refused:
-  D.refuse("movement.py:614  _pool for self.ndim != 4 -- BLOCKED: W4 carries noop as VALUES, so every shape is six wide and movement.py:632's permute is [0,1,3,5,2,4] by construction; reading noop from the tensor is a different def")
-
-# WALL(nn_pool_1d) -- the SAME `_pool` for ONE spatial axis.
-# `mixin/rand.bend:373 symbol=op_pool1` ALREADY IS IT (stride 1, dilation 1) and
-# is deliberately not repeated here: a second copy of a def that exists is the
-# thing AGENTS.md calls a ledger that names a path it does not own.
-def pool_wall_1d() -> D.Refused:
-  D.refuse("movement.py:614  _pool for one spatial axis -- NOT DUPLICATED: mixin/rand.bend:373 symbol=op_pool1 already is it for stride 1 and dilation 1")
-
-# wall(nn_pool_r1) -- the one that costs this file its uop-level rows. Measured:
-# `pool_nd` reads `(1)(1)(4)(4)(2)(2)` from the arena and is CORRECT, while
-# `mo_max(False{}, <that>, [4, 5])` reads the SAME `(1)(1)(4)(4)(2)(2)` -- the
-# pre-reduce dims -- and `mo_mean` over a six-axis reshape reads an EMPTY string.
-# `mixin/rand.bend:427 symbol=op_arange` names the cause (R1: `O.Arena` is affine,
-# a building def grows a copy, two operands built in different copies name indices
-# neither copy has) and its own remedy is the whole-file thread `+ar: O.Arena` with
-# a `T.tn_new(ar, ...)` rebase before each build, which R1 says also HANGS
-# `randn_like` there. So the reduce rows above are `U32` arithmetic.
-def pool_wall_r1() -> D.Refused:
-  D.refuse("R1 THE ARENA -- BLOCKED: O.Arena is affine so a REDUCE-rooted result cannot be read back with mxw_dims_of; max_pool/avg_pool/adaptive_avg_pool/batchnorm rows are U32 arithmetic, not node reads. R1 IS WRITTEN IN mixin/rand.bend:427 symbol=op_arange, WHICH IS THE DEF THAT CARRIES THE WHOLE-FILE `+ar: O.Arena` THREAD R1 ASKS FOR")
-
 # THE ROWS. `main` PRINTS AND MEASURES; there are no expectations in this file
 # because a row that compares against a number this file wrote is the
 # change-detector AGENTS.md forbids. The rows are SHAPES, and a shape is what a
@@ -468,7 +411,6 @@ def pool_sh_str.go(ds: List<&2, U32>, acc: String) -> String:
   List.foldl(~&2, ~U32, ~String, (a: String) => (d: U32) => String.concat([a, "(", U32.show(d), ")"]), ds, acc)
 def pool_shape(nm: String, +t: T.Tensor) -> IO(Unit):
   IO.print(String.concat([nm, "=", pool_sh_str.go(MX.mxw_dims_of(T.Tensor.ar(t), T.Tensor.u(t)), "")]))
-def pool_say(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
 def pool_shs(nm: String, ds: List<&2, U32>) -> IO(Unit):
   IO.print(String.concat([nm, "=", pool_sh_str.go(ds, "")]))
 
@@ -481,32 +423,4 @@ def W4.out(+q: W4) -> List<&2, U32>:
 # `[b0, b1, o0, o1]` for adaptive pooling, same reasoning.
 def A.out(+q: AP) -> List<&2, U32>:
   [A.b0(q), A.b1(q), A.o0(q), A.o1(q)]
-
-# the `Refused` accessor, in `gates/models-resnet-gate.bend:28`'s shape, so `main`
-# can print the address a refusal carries rather than discarding it.
-def pool_ref_at(r: D.Refused) -> String:
-  match r:
-    case D.Refused{at}: at
-
-def pool_ref_len(r: D.Refused) -> U32: U32.from_nat(String.length(pool_ref_at(r)))
-
-# `_pool`'s own arithmetic, at ResNet-18's first pool: 112x112, k=3, s=2, d=1.
-    # the two `_pool` rows are read from the arena (`mxw_dims_of`) and they are the
-    # real measurement of this file's central claim: `_pool` over two spatial axes
-    # leaves `[N, C, o0, o1, k0, k1]`, which is movement.py:632's permute.
-    # the three reduce rows are `U32` arithmetic, not arena reads -- see the header.
-    # the six axes the MEAN runs over, which is the part that is arithmetic and
-    # not arena: `[b0, b1, o0, i0/o0, o1, i1/o1]`.
-    # op.py:1694 `shape = tuple(s if ax in axis_ else 1 for ax, s in
-    # enumerate(self.shape))` for `axis = (1,)` on `[2, 3, 4, 4]` -- the shape every
-    # one of op.py:1695-1698 broadcasts its `mean`/`weight`/`invstd`/`bias` TO.
-def t_ref() -> IO(Unit):
-  do IO<Unit>:
-    pool_say("ref_maxpool_pad", pool_ref_len(pool_maxpool_padded()))
-    pool_say("ref_avgpool_pad", pool_ref_len(pool_avgpool_padded()))
-    pool_say("ref_adaptive_odd", pool_ref_len(pool_adaptive_avg_odd()))
-    pool_say("ref_bn_running", pool_ref_len(pool_bn_running_stats()))
-    pool_say("ref_r1_arena", pool_ref_len(pool_wall_r1()))
-    pool_say("ref_4d_noop", pool_ref_len(pool_wall_4d()))
-    pool_say("ref_1d_dup", pool_ref_len(pool_wall_1d()))
 

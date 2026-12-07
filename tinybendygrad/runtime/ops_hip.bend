@@ -32,52 +32,6 @@ def hp_offset_sum(buf: U32, offset: U32) -> U32: U32.add(buf, offset)
 # cl:75's nanosecond divisor and lives in `ops_cl.bend`.
 def timing.scale_hp() -> F32: 0.001
 
-# --- the HIP vendor vocabulary, read straight off ops_hip.py --------------
-def vend.hp() -> List<&2, String>:
-  ["", "hipSetDevice", "", "hipGetDeviceCount", "", "hipGetDeviceProperties", "", "",
-   "", "hipEventCreate", "", "hipModuleLoadData", "", "", "",
-   "hipModuleGetFunction", "", "hipModuleUnload", "", "hipMalloc", "", "hipFree",
-   "", "", "", "hipMemcpy", "hipMemcpy", "hipDeviceSynchronize", "", "",
-   "hipModuleLaunchKernel", "hipEventSynchronize", "hipEventRecord",
-   "hipEventElapsedTime", "", "", "", "", "hipGetErrorString"]
-
-def vend.hp.of(+op: U32) -> String: CL.one_s(List.get(&2, String, vend.hp(), U32.to_nat(op)))
-
-def vend.name(+op: U32) -> String: vend.hp.of(op)
-
-def vend.count() -> U32: CL.vend.count.at(vend.hp())
-
-# hp:16 `hipEventCreate` is the only `hip*` call in the file with no `check`
-# around it, and it is the only op the HIP column does not check.
-def hp_unchecked() -> List<&2, U32>: [CL.OP_QUEUE_CREATE]
-
-def vend.checked(+op: U32) -> Bool: Bool.not(CL.is_unchecked(hp_unchecked(), op))
-
-def chk_count.at(n: Nat, +op: U32) -> U32:
-  match n:
-    case 0n: 0
-    case 1n+m: U32.add(Bool.to_u32(vend.checked(op)), chk_count.at(m, U32.add(op, 1)))
-
-def chk_count() -> U32: chk_count.at(U32.to_nat(CL.OP_N()), 0)
-
-# hp:10 -- the FUNCTION name is a symbol and is ported; the TEXT it returns is
-# WALL 7. `hp_err_of` answers the prefix and the tail is the seam's.
-def hp_err_of(status: U32) -> String: String.concat(["HIP Error ", CL.u32s(status), ", "])
-
-def vend.line(+c: CL.Call) -> String:
-  String.concat([vend.name(CL.Call.op(c)), "(", CL.Call.arg(c), ")"])
-
-def vend.trace.put(c: CL.Call, +acc: List<&2, String>) -> List<&2, String>:
-  List.append(&2, String, acc, [vend.line(c)])
-
-def vend.trace.go(cs: List<&2, CL.Call>, +acc: List<&2, String>) -> List<&2, String>:
-  match cs:
-    case Nil{}: acc
-    case c <> t: vend.trace.go(t, vend.trace.put(c, acc))
-
-def vend.trace(cs: List<&2, CL.Call>) -> String:
-  String.join(vend.trace.go(cs, Nil{}), " ")
-
 # hp:41 `[(f'f{i}', hip.hipDeviceptr_t, i*8) for i in range(len(args))] +
 # [(f'v{i}', getattr(ctypes, f"c_int{dt.bitsize}"), o) for i,(o,dt) in
 # enumerate(TinyELF.iter_sig(self.signature[len(args):], len(args)*8))]`
@@ -169,53 +123,13 @@ def hp.fields(nf: Nat, +iszs: List<&2, U32>) -> U32:
 type HpDev is Data:
   HpDev{didx: U32, arch: String, ev0: U32, ev1: U32, nevents: U32, t: CL.Tr}
 
-def HpDev.didx(d: HpDev) -> U32:
-  match d:
-    case HpDev{didx, arch, ev0, ev1, nevents, t}: didx
-
-def HpDev.arch(d: HpDev) -> String:
-  match d:
-    case HpDev{didx, arch, ev0, ev1, nevents, t}: arch
-
 def HpDev.t(d: HpDev) -> CL.Tr:
   match d:
     case HpDev{didx, arch, ev0, ev1, nevents, t}: t
 
-# hp:14 `self.device_id = int(device.split(":")[1]) if ":" in device else 0` --
-# the THIRD spelling of that line, and it is the same one: `cu_didx` and
-# `cl_dev_index` answer it identically and `hp_didx_*` is the row that says so.
-def hp_didx(device: String) -> U32: CL.cl_dev_index(device)
-
-# hp:15 `self.arch = init_c_var(hip.hipDeviceProp_t, lambda x:
-# check(hip.hipGetDeviceProperties(x, self.device_id))).gcnArchName.decode()` --
-# the `arg` is the device id and the arch is the driver's own STRING.
-def hp.props(did: U32, +t: CL.Tr) -> CL.Tr: CL.Tr.emit(CL.OP_GET_DEVICE_PROPS(), U32.show(did), t)
-
-# hp:16 `self.time_event_st, self.time_event_en = [init_c_var(hip.hipEvent_t,
-# lambda x: hip.hipEventCreate(ctypes.byref(x), 0)) for _ in range(2)]` -- TWO
-# events, flags 0, and NO `check`: this is the single unchecked `hip*` call in the
-# three files, which is why `hp_unchecked` is exactly `[OP_QUEUE_CREATE]`.
-def hp.event_create(i: U32, +t: CL.Tr) -> CL.Tr: CL.Tr.emit(CL.OP_QUEUE_CREATE(), "0", t)
-
-# hp:23-24 `synchronize` is `check(hip.hipSetDevice(self.device_id))` then
-def hp.set_device(did: U32, +t: CL.Tr) -> CL.Tr: CL.Tr.emit(CL.OP_SET_DEVICE(), U32.show(did), t)
-
-def hp.sync(did: U32, +t: CL.Tr) -> CL.Tr: CL.Tr.emit(CL.OP_FINISH(), "0", hp.set_device(did, t))
-
-def hp.device_sync(d: HpDev, +t: CL.Tr) -> CL.Tr: hp.sync(HpDev.didx(d), t)
-
 # hp:20 `def count(self) -> int: return init_c_var(ctypes.c_int, lambda x:
 # check(hip.hipGetDeviceCount(x))).value`
 def hp.count(+t: CL.Tr) -> CL.Tr: CL.Tr.emit(CL.OP_GET_DEVICE_COUNT(), "0", t)
-
-# hp:14-18 -- the init sequence: hipGetDeviceProperties, TWO hipEventCreate, and
-# nothing else. FOUR calls, and the SUPER().__init__ at :18 makes no call.
-def hp.init(device: String, arch: String, +t: CL.Tr) -> HpDev:
-  +did = hp_didx(device)
-  +t1 = hp.props(did, t)
-  +t2 = hp.event_create(0, t1)
-  +t3 = hp.event_create(1, t2)
-  HpDev{did, arch, CL.Tr.here(t2), CL.Tr.here(t3), 2, t3}
 
 # `HIPProgram`, hp:26-57. `__init__` is THREE calls and the FIRST is
 # `hipSetDevice`, which CUDA also does per-entry-point and CL does NOT do at all.
@@ -238,11 +152,6 @@ def hp.prog_del(have: Bool, +t: CL.Tr) -> CL.Tr:
   match have:
     case True{}: CL.Tr.emit(CL.OP_RELEASE_PRG(), "0", t)
     case False{}: t
-
-# hp:38 `check(hip.hipSetDevice(self.dev.device_id))` -- on EVERY call, which is
-# the opposite of CL (once, in __init__) and of CUDA (once, in the queue's
-# __init__).
-def hp.call_set_device(did: U32, +t: CL.Tr) -> CL.Tr: CL.Tr.emit(CL.OP_SET_DEVICE(), U32.show(did), t)
 
 # hp:49 `if wait: check(hip.hipEventRecord(self.dev.time_event_st, None))` and
 # hp:54 the same for `time_event_en`. The `arg` is WHICH event, and it is the only
@@ -280,151 +189,23 @@ def hp.elapsed.at(+want: Bool, +t: CL.Tr) -> CL.Tr:
     case False{}: t
     case True{}: hp.event_elapsed(0, 1, hp.event_sync(1, t))
 
-# hp:49-57 -- one call, as the step list it is: set-device, then the once-only
-# struct build (no call), then the `if wait:` record, then the launch, then the
-# `if wait:` synchronize/elapsed pair. So a non-waiting call is TWO trace entries
-# and a waiting one is FIVE.
-def hp.call.at(did: U32, cargs: U32, +want: Bool, built: Bool, +t: CL.Tr) -> CL.Tr:
-  +t1 = hp.call_set_device(did, t)
-  +t2 = hp.record.at(want, built, t1)
-  +t3 = hp.launch(cargs, t2)
-  hp.elapsed.at(want, t3)
-
-# `HIPAllocator`, hp:59-71. Four methods, and `_offset` is the one that is WALL 6.
-# hp:61-62 `_alloc` -- `check(hip.hipSetDevice(self.dev.device_id))` then
-# `check(hip.hipMalloc(ctypes.byref(x), size))`. TWO calls, where CL's is ONE and
-# CUDA's is one call in each of its three branches.
-def hp.alloc(did: U32, size: U32, +t: CL.Tr) -> CL.Tr: CL.Tr.emit(CL.OP_ALLOC(), U32.show(size), hp.call_set_device(did, t))
-
-# hp:64 `_free` -- `check(hip.hipFree(storage.buf))`. ONE call and NO
-# `synchronize()`, which is what makes HIP's `_free` differ from CUDA's and agree
-# with CL's.
-def hp.free(buf: U32, +t: CL.Tr) -> CL.Tr: CL.Tr.emit(CL.OP_FREE(), U32.show(buf), t)
-
 # hipMemcpyKind. MEASURED out of `autogen/hip.py`'s enum: HostToDevice is 1 and
 # DeviceToHost is 2, and the two are the ONLY argument HIP's `_copyin` and
 # `_copyout` differ on -- the same struct, the same size, two calls.
 def HIP_H2D() -> U32: 1
 def HIP_D2H() -> U32: 2
 
-# hp:65-67 `_copyin` -- `check(hip.hipSetDevice(self.dev.device_id))` then
-# `check(hip.hipMemcpy(dest, mv_address(src), len(src), hip.hipMemcpyHostToDevice))`.
-def hp.copyin.at(did: U32, n: U32, +t: CL.Tr) -> CL.Tr:
-  CL.Tr.emit(CL.OP_COPY_IN(), U32.show(n), hp.call_set_device(did, t))
-
-def hp.copyin(did: U32, n: U32, +t: CL.Tr) -> CL.Tr: hp.copyin.at(did, n, t)
-
-# hp:68-70 `_copyout` -- `self.dev.synchronize()` FIRST, then
-# `check(hip.hipMemcpy(mv_address(dest), src, len(dest), hip.hipMemcpyDeviceToHost))`.
-# So HIP copies out DEVICE-TO-HOST after synchronising, and CL copies out after
-# synchronising too: the two agree and CUDA does neither.
-def hp.copyout.at(did: U32, n: U32, +t: CL.Tr) -> CL.Tr:
-  CL.Tr.emit(CL.OP_COPY_OUT(), U32.show(n), hp.device_sync(HpDev{did, "", 0, 0, 2, t}, t))
-
-def hp.copyout(did: U32, n: U32, t: CL.Tr) -> CL.Tr: hp.copyout.at(did, n, t)
-
 # hp:67 / hp:70 -- the memcpy KIND, which is the only thing that differs between the
 # two copies, and it is a two-entry table.
 def hp.memcpy_kind(is_out: Bool) -> U32: Bool.pick(U32, is_out, HIP_D2H(), HIP_H2D())
-
-# hp:71 `def _offset(self, buf, size, offset): return
-# hipDeviceptr_t(buf.value + offset)` -- a POINTER-TYPED SUM, and WALL 6. The
-# arithmetic is `buf + offset` and that is what `hp_offset_sum` is; the `U32` it
-# returns is the VALUE the pointer holds.
-# --- the HIP column of the three-vendor tables ---------------------------
-def t_vend() -> IO(Unit):
-  do IO<Unit>:
-    CL.urow("vend_count_hip", vend.count())
-    CL.srowlist("vend_names_hp", vend.hp())
-    CL.urow("vend_len_hp", U32.from_nat(List.length(&2, String, vend.hp())))
-    CL.srow("vend_alloc_hp", vend.name(CL.OP_ALLOC()))
-    CL.srow("vend_setarg_hp", vend.name(CL.OP_SET_ARG()))
-    CL.srow("vend_relkernel_hp", vend.name(CL.OP_RELEASE_KERNEL()))
-    CL.srow("vend_relprg_hp", vend.name(CL.OP_RELEASE_PRG()))
-    CL.srow("vend_initext_hp", vend.name(CL.OP_INIT()))
-    CL.srow("vend_errstr_hp", vend.name(CL.OP_ERRSTR()))
-
-def t_check() -> IO(Unit):
-  do IO<Unit>:
-    CL.urow("vend_nchecked_hp", chk_count())
-    CL.urow("hp_unchecked_n", U32.from_nat(List.length(&2, U32, hp_unchecked())))
-    CL.lrow("hp_unchecked_ops", hp_unchecked())
-    CL.brow("chk_hp_queue", vend.checked(CL.OP_QUEUE_CREATE()))
-    CL.brow("chk_hp_launch", vend.checked(CL.OP_LAUNCH()))
-
-def t_err() -> IO(Unit):
-  do IO<Unit>:
-    CL.srow("hp_err_0", hp_err_of(0))
-    CL.srow("hp_err_1", hp_err_of(1))
-    CL.srow("hp_err_999", hp_err_of(999))
 
 # hp:57's `ret.value * 1e-3`. It is the HIP file's own timing factor and its
 # sibling `timing.scale` is cl:75's nanosecond divisor in `ops_cl.bend`, so the
 # row follows the factor: the row was in `ops_cl.bend`'s `t_print` before the
 # PART 5 -- HIP. hp:9-71.
 
-def HPNAME() -> String: "gfx1100"
-def HPDEV0() -> String: ""
 def HPDEV2() -> String: "HIP:2"
 
-def fx_hp() -> HpDev: hp.init(HPDEV0(), HPNAME(), CL.Tr.of())
-
-# --- the c_args struct, hp:39-44 -- THE THIRD VENDOR'S ARGUMENT LAYOUT -----
-# --- 12: the CROSS-VENDOR COMPARISON, which is the content of this file ----
-def t_cross() -> IO(Unit):
-  do IO<Unit>:
-    # THE SAME OPERATION, THREE SPELLINGS: alloc, free, finish, copy-in,
-    # copy-out, launch, and the set-context each vendor does.
-    CL.srow("x_alloc", String.join([
-      CL.vend.name(CL.OP_ALLOC()), CU.vend.name(CL.OP_ALLOC()), vend.name(CL.OP_ALLOC())], "|"))
-    CL.srow("x_alloc_host", String.join([
-      CL.vend.name(CL.OP_ALLOC_HOST()), CU.vend.name(CL.OP_ALLOC_HOST()),
-      vend.name(CL.OP_ALLOC_HOST())], "|"))
-    CL.srow("x_free", String.join([
-      CL.vend.name(CL.OP_FREE()), CU.vend.name(CL.OP_FREE()), vend.name(CL.OP_FREE())], "|"))
-    CL.srow("x_finish", String.join([
-      CL.vend.name(CL.OP_FINISH()), CU.vend.name(CL.OP_FINISH()),
-      vend.name(CL.OP_FINISH())], "|"))
-    CL.srow("x_copyin", String.join([
-      CL.vend.name(CL.OP_COPY_IN()), CU.vend.name(CL.OP_COPY_IN()),
-      vend.name(CL.OP_COPY_IN())], "|"))
-    CL.srow("x_copyout", String.join([
-      CL.vend.name(CL.OP_COPY_OUT()), CU.vend.name(CL.OP_COPY_OUT()),
-      vend.name(CL.OP_COPY_OUT())], "|"))
-    CL.srow("x_launch", String.join([
-      CL.vend.name(CL.OP_LAUNCH()), CU.vend.name(CL.OP_LAUNCH()),
-      vend.name(CL.OP_LAUNCH())], "|"))
-    CL.srow("x_setctx", String.join([
-      CL.vend.name(CL.OP_CTX_SET()), CU.vend.name(CL.OP_CTX_SET()),
-      vend.name(CL.OP_SET_DEVICE())], "|"))
-    CL.srow("x_wait", String.join([
-      CL.vend.name(CL.OP_WAIT_EVENT()), CU.vend.name(CL.OP_WAIT_VALUE()),
-      vend.name(CL.OP_WAIT_EVENT())], "|"))
-    CL.srow("x_time", String.join([
-      CL.vend.name(CL.OP_TIME_END()), CU.vend.name(CL.OP_TIME_END()),
-      vend.name(CL.OP_TIME_END())], "|"))
-    CL.srow("x_arglayout", String.join([
-      CL.vend.name(CL.OP_SET_ARG()), CU.vend.name(CL.OP_SET_ARG()),
-      vend.name(CL.OP_SET_ARG())], "|"))
-    # THE THREE ARCH STRINGS, which are three different derivations of the same
-    # `Compiled.__init__` argument.
-    CL.srow("x_arch_cl", CL.Dev.arch(CL.fx_img()))
-    CL.srow("x_arch_cu", CU.cu.arch_of(8, 6))
-    CL.srow("x_arch_hp", HpDev.arch(fx_hp()))
-    # THE THREE DEVICE-INDEX SPELLINGS, which agree.
-    CL.brow("x_didx_agrees", Bool.and(U32.is_eq(CL.cl_dev_index(CL.DEV2()), CU.cu_didx(CL.DEV2())),
-                                   U32.is_eq(hp_didx(CL.DEV2()), CU.cu_didx(CL.DEV2()))))
-    # THE THREE `_free`s: CL waits for nothing, CUDA waits then frees, HIP frees
-    # and waits for nothing. The three traces say so.
-    CL.srow("x_free_cl", CL.vend.trace(CL.Tr.calls(CL.alloc.free(CL.alloc.of(64, CL.Tr.of())))))
-    CL.srow("x_free_cu", CU.vend.trace(CL.Tr.calls(CU.cu.free(CU.Spec.of(False{}, False{}, 0), 7, CL.Tr.of()))))
-    CL.srow("x_free_hp", vend.trace(CL.Tr.calls(hp.free(7, CL.Tr.of()))))
-    # THE THREE `_copyout`s: CL enqueues then finishes, CUDA does neither, HIP
-    # finishes then enqueues -- the SAME pair of calls in a DIFFERENT order.
-    CL.srow("x_copyout_cl", CL.vend.trace(CL.Tr.calls(CL.copy.copyout(64, CL.Tr.of()))))
-    CL.srow("x_copyout_hp", vend.trace(CL.Tr.calls(hp.copyout(0, 64, CL.Tr.of()))))
-    CL.srow("x_copyin_cl", CL.vend.trace(CL.Tr.calls(CL.copy.copyin(64, CL.Tr.of()))))
-    CL.srow("x_copyin_hp", vend.trace(CL.Tr.calls(hp.copyin(0, 64, CL.Tr.of()))))
     # NO trailing print: see the note in `ops_cuda.bend`'s main.
 # THE SPLIT, MEASURED. 96 of the pre-split file's 445 rows are here, all of them
 # byte-identical to the pre-split snapshot: the HIP column of

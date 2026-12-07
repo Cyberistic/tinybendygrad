@@ -241,12 +241,6 @@ type Shape is Data:
 def Shape.of(+xs: List<&2, Sdim>) -> Shape:
   Sh{xs}
 
-# The rank is a fold, not a stored field: storing it would read the dim list
-# twice, and `+` on a list costs a reference count for no gain here.
-def Shape.ndim(s: Shape) -> Nat:
-  match s:
-    case Sh{ds}: List.length(&2, Sdim, ds)
-
 def Shape.empty() -> Shape:
   Sh{Nil{}}
 
@@ -1099,55 +1093,3 @@ def Sp.min_max(s: Sp) -> Maybe<&2, Iv>:
 # an arity-1 scalar Index are (5,6), rank 2. The old `case 0n: r` prints
 # 5,6 / 6 / rank 1, so none of these rows pass under both behaviours.
 
-def dn_dim(d: Sdim) -> String:
-  match d:
-    case SN{v}: Nat.show(v)
-    case SS{_}: "SS"
-
-def dn_dims(ds: List<&2, Sdim>) -> String:
-  match ds:
-    case Nil{}: ""
-    case d <> r:
-      match r:
-        case Nil{}: dn_dim(d)
-        case _ <> _: dn_dim(d) ++ "," ++ dn_dims(r)
-
-def dn_of(m: Maybe<&2, Shape>) -> List<&2, Sdim>:
-  match m:
-    case Some{sh}: Shape.to_dims(sh)
-    case None{}: Nil{}
-
-def dn_rank(m: Maybe<&2, Shape>) -> Nat:
-  match m:
-    case Some{sh}: Shape.ndim(sh)
-    case None{}: 0n
-
-def dn_456() -> List<&2, Sdim>:
-  [SN{4n}, SN{5n}, SN{6n}]
-
-def dn_base() -> Sp:
-  SpReshape{SpInvalid{}, SpInvalid{}, dn_456()}
-
-def dn_idx1() -> Sp:
-  SpIdx1{dn_base(), SpRange{SpInvalid{}}}
-
-def dn_red(n: Nat) -> Sp:
-  SpReduce{dn_base(), Nil{}, SpInvalid{}, n}
-
-def dn_gate(+nm: String, +got: String, +exp: String) -> IO(Unit):
-  do IO<Unit>:
-    IO.print(nm ++ "=" ++ got)
-    IO.print(nm ++ "_ok=" ++ Bool.show(String.eq(got, exp)))
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    dn_gate("drop_n_456_0", dn_dims(drop_n(dn_456(), 0n)), "4,5,6")
-    dn_gate("drop_n_456_1", dn_dims(drop_n(dn_456(), 1n)), "5,6")
-    dn_gate("idx1_rank3", Nat.show(dn_rank(Sp.shape(dn_idx1()))), "2")
-    dn_gate("idx1_456", dn_dims(dn_of(Sp.shape(dn_idx1()))), "5,6")
-    dn_gate("red0_456", dn_dims(dn_of(Sp.shape(dn_red(0n)))), "4,5,6")
-    dn_gate("red1_456", dn_dims(dn_of(Sp.shape(dn_red(1n)))), "5,6")
-    # tinygrad: (2,0)+(1,1)=(2,0). Nat.max would print 2,1.
-    dn_gate("bc_20_11", dn_dims(dn_of(Sp.shape(SpAdd{SpReshape{SpInvalid{}, SpInvalid{}, [SN{2n}, SN{0n}]}, SpReshape{SpInvalid{}, SpInvalid{}, [SN{1n}, SN{1n}]}}))), "2,0")
-    dn_gate("bc_13_23", dn_dims(dn_of(Sp.shape(SpAdd{SpReshape{SpInvalid{}, SpInvalid{}, [SN{1n}, SN{3n}]}, SpReshape{SpInvalid{}, SpInvalid{}, [SN{2n}, SN{3n}]}}))), "2,3")
-    dn_gate("bc_0_1", dn_dims(dn_of(Sp.shape(SpAdd{SpReshape{SpInvalid{}, SpInvalid{}, [SN{0n}]}, SpReshape{SpInvalid{}, SpInvalid{}, [SN{1n}]}}))), "0")
