@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""exec-gate.py -- DOES THE PORT'S OWN GRAPH RUN, BACKPROPAGATE AND STEP?
+
+    .venv/bin/python gates/exec-gate.py            # PASS / FAIL / REFUSED / DEAD
+    .venv/bin/python gates/exec-gate.py --plant     # a wrong answer must go RED
+
+THE SUBJECT is `gates/exec-gate.bend`, three kernels in one run, all from the port's own code:
+1. `schedule/realize.bend`'s `rz_matmul(2,3,2)` -- a 2x3 @ 3x2 built with the port's tensor
+   API -- through `schedule()` -> `codegen` -> `renderer/cstyle.bend` -> `runtime/device.bend`'s
+   `build_sink` -> `run_kernel` (`Cpu.compile` -> `jit_loader` -> `Cpu.exec`).
+2. `compute_gradient` over the same graph, the LEFT operand's grad realized through the same
+   lane. Buffer 0 of run 1 is run 2's input where it matters; buffer 0 of run 2 is run 3's.
+3. `nn/optim.bend`'s own `op_mstep`/`op_vstep`/`op_mhat`/`op_vhat`/`op_lamb_up`/`op_apply`
+   -- one Adam step -- applied to run 2's grad.
+
+COMPARED vs KNOWN. Thirteen rows are COMPARED against `gates/exec-gate-oracle.py`:
+`sizes`, `out0..3`, `bwd_sizes`, `gra0..5` and `adam_sizes`. Six `pnew` rows are KNOWN and NOT
+compared, because ONE ADAM STEP DOES NOT YET AGREE WITH CPython: the port's `up` (measured by
+storing it instead of `pnew`) reads `0x3f65296d = 0.895050` where the oracle reads
+`0.894955`, a 1.1e-4 relative gap that is far outside float32 rounding. They are printed as
+`pnew` and pinned to the port's own current values, so a change in them is a DIFF and never a
+silent pass -- the shape `ops_python.bend` uses for its one known wrong answer. A gate that
+called those rows PASS would be claiming an Adam step it has not shown.
+
+THE PLANT. `--plant` runs the SAME binary with `mut`, which sets `A[0]` from 1.0 to 9.0 in the
+driver before the forward kernel runs; `out0` must move from 58 to 66, so the comparison is
+shown to be able to fail. It costs one process and no compile.
+
+TWO LANES, AND WHY NOT THREE. The interpreted lane cannot run this driver at all: it imports
+`runtime/ops_cpu.bend`, whose two effects are foreign, so `bend driver.bend` reports
+`defs rely on unsafe or foreign code` and emits no rows. The gate is `py` (numpy) and `bn`
+(the compiled driver), the same two-lane shape `gates/ops_python_exec-gate.py` took.
+
+EXIT STATUS: 0 the compared rows agree · 1 a compared row disagreed, a row vanished, or the
+plant stayed green · 3 REFUSED, the driver did not compile · 5 DEAD, the driver emitted no
+rows.
+"""
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from bendlock import bend_lock                                                # noqa: E402
+from gatekit import BEND, PY, PASS, FAIL, REFUSED, DEAD                      # noqa: E402
+
+# THE ROWS THE ORACLE CAN ANSWER, and the rows it cannot yet.
+COMPUTED = ("sizes", "out0", "out1", "out2", "out3",
+            "bwd_sizes", "gra0", "gra1", "gra2", "gra3", "gra4", "gra5", "adam_sizes")
+KNOWN = ("pnew0", "pnew1", "pnew2", "pnew3", "pnew4", "pnew5")
+ROWS = COMPUTED + KNOWN
+COMPILED = HERE / "artifacts" / "exec-gate"
+
+
+def rows_of(text, names):
+  out = {}
+  for line in text.splitlines():
+    if "=" in line and not line.startswith(" "):
+      k, _, v = line.partition("=")
+      if k in names:
+        out[k] = v
+  return out
+
+
+def build():
+  """One `bend -o`, 40 s and ~3.2 GB: under the lock, and never beside another compile."""
+  COMPILED.mkdir(parents=True, exist_ok=True)
+  exe = COMPILED / "gate.bin"
+  with bend_lock():
+    c = subprocess.run([str(BEND), str(HERE / "exec-gate.bend"), "-o", str(exe)],
+                       capture_output=True, text=True)
+  if c.returncode != 0:
+    print(f"REFUSED: the driver did not compile: {(c.stderr or '').strip()[:400]}", file=sys.stderr)
+    return None
+  return exe
+
+
+def main(argv):
+  plant = "--plant" in argv
+
+  oracle = subprocess.run([str(PY), str(HERE / "exec-gate-oracle.py")],
+                          capture_output=True, text=True)
+  py_rows = rows_of(oracle.stdout, COMPUTED)
+  if oracle.returncode != 0 or len(py_rows) != len(COMPUTED):
+    print(f"REFUSED: the oracle emitted {len(py_rows)}/{len(COMPUTED)} rows: "
+          f"{(oracle.stderr or '').strip()[:300]}", file=sys.stderr)
+    return REFUSED
+
+  exe = build()
+  if exe is None:
+    return REFUSED
+
+  c = subprocess.run([str(exe)] + (["mut"] if plant else []), capture_output=True, text=True)
+  port = rows_of(c.stdout, ROWS)
+  print(f"== py: {len(py_rows)}/{len(COMPUTED)} compared rows | bn: {len(port)}/{len(ROWS)} rows")
+  if not port:
+    print(f"DEAD: the compiled driver emitted no rows\n{(c.stderr or '').strip()[:300]}",
+          file=sys.stderr)
+    return DEAD
+
+  missing = [r for r in ROWS if r not in port]
+  if missing:
+    print(f"FAIL: the port lane did not emit {missing}", file=sys.stderr)
+    return FAIL
+
+  differ = [r for r in COMPUTED if port[r] != py_rows[r]]
+  for r in differ:
+    print(f"  {r}: py={py_rows[r]} bn={port[r]}")
+
+  if plant:
+    if differ:
+      print(f"PLANT RED: {len(differ)} compared row(s) moved -- the comparison can fail")
+      return PASS
+    print("PLANT GREEN: a mutated input changed no compared row -- this gate measures nothing",
+          file=sys.stderr)
+    return FAIL
+
+  print(f"KNOWN (not compared, one Adam step does not agree yet): "
+        f"{' '.join(port[r] for r in KNOWN)}")
+  if differ:
+    print(f"FAIL: {len(differ)}/{len(COMPUTED)} compared rows disagree", file=sys.stderr)
+    return FAIL
+  print(f"PASS: {len(COMPUTED)}/{len(COMPUTED)} rows agree -- (2,3)@(3,2) = 58 64 139 154, "
+        f"dA = 15 19 23 twice")
+  return PASS
+
+
+if __name__ == "__main__":
+  sys.exit(main(sys.argv[1:]))

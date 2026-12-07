@@ -153,6 +153,24 @@ def rz_program() -> RZProg:
   +snk = rz_sink(O.Found.ar(aft), O.Found.i(aft))
   RZProg{O.Found.ar(snk), O.Found.i(snk)}
 
+# `(rows,cols) = (rows,dim) @ (dim,cols)` AT ANY SHAPE -- `rz_program`'s three `rz_dot_*`
+# helpers with their literals lifted to ARGUMENTS, and nothing else changed. The two
+# reshape shapes are `mixin/op.py:390-391`'s `min(dx-1, dw-1, 1)` term made explicit:
+# for the 2-d case it is 1, so the lhs reshape is `(rows,dim) -> (rows,1,dim)` and the
+# rhs reshape is `(dim,cols) -> (1,dim,cols)` followed by the transpose `(0,2,1)`.
+# THE ZERO SLOT IS THE OUTPUT: `rz_after` stores into `dst`, so the destination's
+# BUFFER is slot 0 and the rebuild makes slot 0 the first PARAM -- the kernel's first
+# argument. That is what lets a caller read the answer out of buffer 0.
+def rz_matmul(+rows: U32, +dim: U32, +cols: U32) -> RZProg:
+  +dst = rz_input(O.Arena.empty(), 0, U32.mul(rows, cols), [rows, cols])
+  +lhs = rz_input(T.Tensor.ar(dst), 1, U32.mul(rows, dim), [rows, dim])
+  +rhs = rz_input(T.Tensor.ar(lhs), 2, U32.mul(dim, cols), [dim, cols])
+  +val = T.tn_mul(MX.mxw_reshape.go(lhs, [rows, 1, dim]),
+                  MX.mxw_permute.go(MX.mxw_reshape.go(rhs, [1, dim, cols]), [0, 2, 1]))
+  +aft = rz_after(dst, rz_reduce(val))
+  +snk = rz_sink(O.Found.ar(aft), O.Found.i(aft))
+  RZProg{O.Found.ar(snk), O.Found.i(snk)}
+
 # 2. THE REBUILD -- the port's own `tensor_map` loop.
 #
 # Upstream `tinygrad/tensor.py:182-198` rebuilds the graph in toposort order

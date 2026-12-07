@@ -74,6 +74,15 @@
 # (`codegen/kernel.bend:565`, ZERO callers), so the rendered kernel has NO `LOAD` NODE and
 # `cc` refuses it: MEASURED, three `invalid operands to binary expression
 # ('float *' and 'float *')` errors from the port's own scheduler's kernel.
+#
+# BOTH OF THOSE ARE NOW WIRED, AND IT IS `build_sink` + `run_kernel` below THAT WIRES THEM.
+# the note above `add_loads` records the single-round shape and
+# the 3217 MB fixpoint that was reverted), and the two ends are one call each: `build_sink`
+# is `schedule` -> `body_kus` -> `render` -> the parameter sizes, and `run_kernel` is
+# `Cpu.compile` -> `relocate` -> `Cpu.exec`, which IS upstream's `CPUProgram.__init__` +
+# `__call__` in upstream's order (`ops_cpu.py:23-62`). MEASURED 2026-12-07: the port's own
+# `rz_matmul(2, 3, 2)` sink runs and answers `58 64 139 154`, which is `[[1,2,3],[4,5,6]] @
+# [[7,8],[9,10],[11,12]]`; `gates/exec-gate.py` is the harness that holds it.
 import Base
 import ./../uop/ops.bend as O
 import ./../LAWS/spec.bend as S
@@ -743,3 +752,115 @@ def compile_sink(+ar: O.Arena, sink: U32) -> Prog:
   +lin = schedule(ar, sink)
   +ar2 = O.Found.ar(lin)
   program.of(body_kus(ar2, SCH.sc_src0(ar2, O.Found.i(lin))), "test")
+
+# THE KERNEL AND ITS ARGUMENTS. `compile_sink` answers the C's TEXT, and the text is not
+# enough to RUN it: upstream's `CPUProgram.__call__` also needs the byte size of every
+# argument it packs (`ops_cpu.py:51, :61`), and those sizes are a property of the kernel's
+# PARAMs, not of the source. So the lane's answer is the pair.
+#
+# THE ORDER IS THE SLOT ORDER AND IT IS BUILT, not inherited. `sizes` is emitted by looking
+# up slot 0, 1, 2, ... in the KU list rather than by filtering the list in place, so a
+# kernel whose PARAMs appear in a different order in the linearization still gets its sizes
+# in the order the arguments are numbered. The two orders agree on every kernel measured
+# here; the gate is what would see it if they stopped.
+type Kernel is Data:
+  Kernel{src: String, sizes: String}
+
+def Kernel.src(k: Kernel) -> String:
+  match k:
+    case Kernel{src, sizes}: src
+
+def Kernel.sizes(k: Kernel) -> String:
+  match k:
+    case Kernel{src, sizes}: sizes
+
+# `C.KAParam`'s own `bytes` -- `kuconv.bend:140` sets it to `u.max_numel() * dtype.itemsize`,
+# which is `UOp.max_numel()` and not a count of this node's elements.
+def kpa_is(a: C.KUArg) -> Bool:
+  match a:
+    case C.KAParam{slot, name, volatile_, bytes}: True{}
+    case _: False{}
+
+def kpa_slot(a: C.KUArg) -> U32:
+  match a:
+    case C.KAParam{slot, name, volatile_, bytes}: slot
+    case _: 0
+
+def kpa_bytes(a: C.KUArg) -> U32:
+  match a:
+    case C.KAParam{slot, name, volatile_, bytes}: bytes
+    case _: 0
+
+def kp_is(+k: C.KU) -> Bool: kpa_is(C.KU.arg(k))
+
+def kp_slot(+k: C.KU) -> U32: kpa_slot(C.KU.arg(k))
+
+def kp_bytes(+k: C.KU) -> U32: kpa_bytes(C.KU.arg(k))
+
+def kp_n.step(yes: Bool, +acc: U32) -> U32:
+  match yes:
+    case True{}: U32.add(acc, 1)
+    case False{}: acc
+
+def kp_n.go(+ks: List<&2, C.KU>, acc: U32) -> U32:
+  match ks:
+    case Nil{}: acc
+    case k <> t: kp_n.go(t, kp_n.step(kp_is(k), acc))
+
+def kp_n(+ks: List<&2, C.KU>) -> U32: kp_n.go(ks, 0)
+
+def kp_bytes_at.step(hit: Bool, +k: C.KU, +acc: U32) -> U32:
+  match hit:
+    case True{}: kp_bytes(k)
+    case False{}: acc
+
+def kp_bytes_at.go(+slot: U32, +ks: List<&2, C.KU>, acc: U32) -> U32:
+  match ks:
+    case Nil{}: acc
+    case k <> t: kp_bytes_at.go(slot, t,
+                   kp_bytes_at.step(Bool.and(kp_is(k), U32.is_eq(kp_slot(k), slot)), k, acc))
+
+def kp_bytes_at(+slot: U32, +ks: List<&2, C.KU>) -> U32: kp_bytes_at.go(slot, ks, 0)
+
+def kp_sizes_put(first: Bool, i: U32, +ks: List<&2, C.KU>, acc: String) -> String:
+  String.concat([acc, Bool.pick(String, first, "", ","), U32.show(kp_bytes_at(i, ks))])
+
+def kp_sizes.go(+n: Nat, +i: U32, +ks: List<&2, C.KU>, +acc: String) -> String:
+  match n:
+    case 0n: acc
+    case 1n+p: kp_sizes.go(p, U32.add(i, 1), ks, kp_sizes_put(U32.is_zero(i), i, ks, acc))
+
+# `4,24,...` -- one byte count per argument, comma separated, slot order.
+def kp_sizes(+ks: List<&2, C.KU>) -> String:
+  kp_sizes.go(U32.to_nat(kp_n(ks)), 0, ks, "")
+
+def kernel.of2(+ar: O.Arena, +ks: List<&2, C.KU>) -> Kernel:
+  Kernel{C.render(C.dev_clang(), True{}, ks), kp_sizes(ks)}
+
+def kernel.of(p: (O.Arena & List<&2, C.KU>), name: String) -> Kernel:
+  (ar, ks) = p
+  kernel.of2(ar, ks)
+
+# THE LANE'S FIRST END: a sink, and the C that computes it plus its arguments' sizes.
+def build_sink(+ar: O.Arena, sink: U32) -> Kernel:
+  +lin = schedule(ar, sink)
+  +ar2 = O.Found.ar(lin)
+  kernel.of(body_kus(ar2, SCH.sc_src0(ar2, O.Found.i(lin))), "test")
+
+# THE LANE'S SECOND END -- upstream's `CPUProgram.__init__` steps 1-7 and `__call__`
+# (`ops_cpu.py:23-62`): `cc` the C, relocate the object with the port's own `jit_loader`,
+# map it and call it with the buffers `bufs` (their bytes, concatenated, in slot order).
+# A `Fail` is DATA and not a Halt, because a caller that measures wants the code.
+#
+# `arch` IS THE MACHINE STRING ("arm64", "x86_64"), NOT upstream's `"<machine>,native"`:
+# `cpu.arch_of` is the mapping (`ops_cpu.py:91`) and it is applied HERE, so a caller that
+# passes an already-mapped arch gets `-mcpu=native+native` out of `cc` and that is MEASURED.
+def run_kernel.exec(m: Result<&1, &1, U32 & String, String>, +k: Kernel,
+                    +bufs: String) -> IO(Result<&1, &1, U32 & String, String>):
+  match m:
+    case Done{value}: CPU.Cpu.exec(relocate(value), bufs, Kernel.sizes(k))
+    case Fail{(code, msg)}: IO.pure(Result<&1, &1, U32 & String, String>, Fail{(code, msg)})
+
+def run_kernel(+k: Kernel, bufs: String, cc: String, arch: String) -> IO(Result<&1, &1, U32 & String, String>):
+  IO.bind(Result<&1, &1, U32 & String, String>, Result<&1, &1, U32 & String, String>,
+    CPU.Cpu.compile(Kernel.src(k), cc_argv(cc, CPU.cpu.arch_of(arch))), m => run_kernel.exec(m, k, bufs))
