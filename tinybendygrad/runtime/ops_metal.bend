@@ -1,75 +1,44 @@
 # tinybendygrad/runtime/ops_metal.bend -- port of tinygrad/runtime/ops_metal.py
 #
 
-# DOES it compose with cstyle.bend? YES, AND the seam is one binding.
+# DOES it compose with cstyle.bend? YES: `cstyle.py:398-403` gives a Metal kernel
+# EXACTLY ONE buffer argument, `constant args_t& args [[buffer(0)]]`, and
+# `ops_metal.py:263` binds it at index 0
+# (tinygrad/runtime/ops_metal.py:263 symbol=new_icb). The four numbers the two
+# files share are at `new_icb`; `dims` is `tinygrad/runtime/ops_metal.py:140`'s
+# `(*global_size, *local_size)`.
 #
-# `cstyle.py:398-403` gives a Metal kernel EXACTLY ONE buffer argument --
-# `constant args_t& args [[buffer(0)]]` -- with every global pointer and every ALU scalar packed
-# into that struct. And `ops_metal.py:263` binds it with
-# `cmd.setKernelBuffer_offset_atIndex(buf.meta, buf.offset + off, 0)`: buffer index 0, the ICB
-# header Buffer, byte offset `off` (tinygrad/runtime/ops_metal.py:263 symbol=new_icb). `:264` then
-# sets the geometry with `concurrentDispatchThreadgroups_threadsPerThreadgroup`
-# (MTLSize(*dims[0:3]), MTLSize(*dims[3:])), and `dims` is
-# `(*prg.arg.global_size, *prg.arg.local_size)` at tinygrad/runtime/ops_metal.py:140.
-#
-# So the four numbers the two files have to agree on, and DO, are:
-#
-#   1. ONE binding, at index 0.        `:256 setMaxKernelBufferBindCount(1)`
-#   2. the struct's byte offset,       `:136 off = round_up(self.nbytes, 256)`
-#   3. the global size and the local   `:140 dims = (*global_size, *local_size)`
-#      size, as two MTLSizes,          `:264 MTLSize(*dims[:3]), MTLSize(*dims[3:])`
-#   4. the entry point NAME,           `:247 newFunctionWithName(to_ns_str(name))`
-#      which is `TinyELF.name`, the same string cstyle's `function_name`.
-#
-# The one thing still missing for a RUN on this host is `MetalCompiler.compile`
-# (tinygrad/runtime/ops_metal.py:42-70). AND that is now measured rather than asserted -- see
-# `t_seam`. Upstream's `compile` lives in `compile`.
-#
-# `compile` is FFI at EXACTLY TWO points: `MTLCodeGenServiceCreate` (:39) and
+# What is still missing for a RUN on this host is `MetalCompiler.compile`
+# (tinygrad/runtime/ops_metal.py:42-70); `t_seam` is the row that measures the gap. That `compile`
+# is FFI at EXACTLY TWO points: `MTLCodeGenServiceCreate` (:39) and
 # `MTLCodeGenServiceBuildRequest` (:68). Both are already in the trace. Everything else in
 # tinygrad/runtime/ops_metal.py:42-70 is a Python closure and a `struct`, and it is all ported and
 # gated: the four-way `-std=` ladder, the `params` f-string, the 4-byte-padded source blob, the
 # NUL, the 16-byte `<QQ` request header, the two blob lengths, the callback's `error == 0` arm AND
 # its other arm, the header sum, the slice, and both refusals.
 #
-# THE THREE NUMBERS THE GATE READS OFF A REAL REPLY, all of them un-gated before:
-#   * `reply[8:16]` is `(104, 0)` HERE, so `:50`'s slice starts at byte 104 of a 4580-byte reply
-#     and the MTLB is 4476 bytes. `mt_liboff42` and `mt_liboff00` were the only fixtures and both
-#     are synthetic.
-#   * THE two blobs are different. The UNSLICED reply starts with a little-endian 3 and only the
-#     SLICED `ret` carries `MTLB`. Reading the magic off the wrong one is off by 1112298570 and
-#     still LOOKS like a magic -- which is `nv_query_litter` exactly: a port and an oracle agreeing
-#     on a number neither of them read off the thing. `REPLY_LEAD` and `mt_reply_is_mtlb` exist so
-#     that cannot happen quietly again.
-#   * `error` is 0 for a kernel that compiled and 2 for one that did not, so `:47`'s `if error == 0`
-#     is a comparison against two values this host produced.
+# THE THREE NUMBERS THE GATE READS OFF A REAL REPLY are `REPLY_HDR`/`REPLY_WARN`,
+# `REPLY_LEAD` and `CB_ERR_*` below, each beside the line it was read from.
 #
 # THE seam that remains is one pointer. `ctypes.byref(callback, -0x10)` is the address of the
 # `invoke` field of an Apple BLOCK, and Bend can neither allocate a block descriptor nor name its
 # sixteenth byte. Hand the seam an already-compiled MTLB and the submission path is complete; hand
 # it a block and `compile` runs.
 #
-# THERE IS NO dtype-to-MTLPixelFormat TABLE IN ops_metal.py, and the brief asked for one.
-# `grep -n PixelFormat tinygrad/runtime/ops_metal.py` is empty and `MTLPixelFormat` reaches this
-# file only through `autogen/metal.py`, where it describes TEXTURES. A Metal buffer here is
-# `newBufferWithLength_options(size, MTLResourceStorageModeShared)` -- a byte range, and a dtype
-# changes how MANY bytes it covers (device.bend's `nbytes = size * itemsize`) and never how
-# anything is named. THE TABLE IS IN `.agents/slop/tables/runtime-ops_metal-52.md` -- WHAT IS
-# PORTED, DEF BY DEF.
+# THERE IS NO dtype-to-MTLPixelFormat TABLE IN ops_metal.py: a Metal buffer is
+# `newBufferWithLength_options(size, MTLResourceStorageModeShared)` -- a byte range,
+# and a dtype changes how MANY bytes it covers, never how anything is named.
+# THE DEF-BY-DEF TABLE IS `.agents/slop/tables/runtime-ops_metal-52.md`.
 #
-# THREE defs were written and nothing reached them, and that is the finding this session started
-# from. `icb_keep` -- upstream's `icbs` (tinygrad/runtime/ops_metal.py:248 symbol=new_icb) --,
-# `dev.sync_scan`'s list (`sync_starts`, :276-281) and `cns_string` (:23, `to_ns_str`) each
-# carried a comment saying a row checked it, and each was DEAD: correct, unread, and unreachable
-# from `main`. A file whose gate prints 332 rows had a `Dev.nics` that was always 0, a profile scan
-# that was a no-op, and a `newFunctionWithName:` with no name in it.
-#
-# `.agents/slop/dead-defs.py` is the tool -- name-based, and it blanks a def's own NAME in place
-# rather than dropping the whole line, because most defs here are ONE LINE and dropping the line
-# hides every constant they read. It found 17 dead defs on top of `main`. Fifteen are now live
-# (four rows) and TWO are gone: the `Fq` record and its `fq()` constructor, a vestige of a shape
-# the family fold no longer has -- `check_family` takes `f` as a PARAMETER, so a record bought
-# nothing a string does not already do.
+# THREE defs were written and nothing reached them: `icb_keep` (upstream's `icbs`,
+# tinygrad/runtime/ops_metal.py:248 symbol=new_icb), `dev.sync_scan`'s list
+# (`sync_starts`, :276-281) and `cns_string` (:23, `to_ns_str`), each carrying a
+# comment saying a row checked it, and each DEAD -- correct, unread, unreachable
+# from `main`. A file whose gate printed 332
+# rows had a `Dev.nics` that was always 0, a profile scan that was a no-op, and a
+# `newFunctionWithName:` with no name in it. `.agents/slop/dead-defs.py` found 17
+# more dead defs on top of `main`; fifteen are now live and two are gone (the `Fq`
+# record and `fq()`, which bought nothing a `String` does not do).
 #
 # THE FIVE WALLS.
 #
@@ -152,7 +121,7 @@ import ../helpers.bend as H
 import ../device.bend as D
 import ../LAWS/spec.bend as S
 
-# THE CONSTANTS. Every one of these is READ OUT OF tinygrad or out of
+# THE CONSTANTS, each read out of tinygrad or out of the autogen'd header.
 #
 # WHY THE HAND MAP EXISTS, since `ops_nv.bend` shipped 606 green rows with 33 of
 # 219 constants WRONG. The gate tests GRAPHS; a constant answers to a generated
@@ -176,7 +145,7 @@ import ../LAWS/spec.bend as S
 #
 #   * `sels_len` 18 is `d.sels.size`; the tree's buffer is `handles` and is 5.
 #
-# These are NOT five one-line fixes. They are one re-port of the queue layer, and
+# That is not a one-line fix: it is one re-port of the queue layer.
 #
 # ALSO DEAD: `CALL_MAXTPG` and `CALL_SETPIPELINE` are declared and documented in
 # the `arg` table below but never reach `Tr.emit` and no row names them, so the
@@ -382,9 +351,7 @@ def RET_VOIDP() -> U32: 2
 # information and the port keeps it: the two placeholders differ by TAG.
 def PLACEHOLDER_IX() -> U32: 0
 
-# THE call kinds. `k` is the FFI entry point, and for a `mtl_msg` the identity
-#
-#   CALL_NEWQUEUE    the max command buffer count        CALL_NEWBUFFER the size
+# THE call kinds; `k` is the FFI entry point.
 #
 # THE `arg` OF A MSGSEND, and this is the table the order rows are checked
 # against: commandBuffer 0, computeCommandEncoder 0, waitForFence: the fence
@@ -503,7 +470,7 @@ def Tr.refuse(t: Tr, ok: Bool) -> Tr:
   match t:
     case Tr{calls, next, refused}: Tr{calls, next, Tr.refuse.at(refused, ok)}
 
-# READING THE TRACE. Same three helpers the WebGPU template has, and the same
+# READING THE TRACE.
 
 def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
   match n:
@@ -1039,11 +1006,9 @@ def q.exec.pre(+q: Q, nbufs: Nat, vars: List<&2, U32>, +mask: U32) -> Q:
                   q.exec.rows(q, q.exec.off(Q.nbytes(q)), q.items(nbufs, vars)))
 
 # ops_metal.py:213-215 -- `check_family` and the arch string. THE TABLE IS THE
-# POINT: `enum_MTLGPUFamily` has NINETEEN members and :213 reads it in REVERSE,
-#
-#   def check_family(f):
-#
-# so the answer is the LAST member whose NAME CONTAINS `f` that the device
+# POINT: `enum_MTLGPUFamily` has NINETEEN members, :213 reads it in REVERSE, and
+# the answer is the LAST member whose NAME CONTAINS `f` and that the device
+# supports.
 #
 # The two calls are NOT SYMMETRIC and that is worth a row: "Mac" is a substring
 # of `MTLGPUFamilyMacCatalyst1` and `MTLGPUFamilyMacCatalyst2` as well as of
@@ -1472,7 +1437,8 @@ def mtl_poll(d: Dev) -> Tr:
 def APPLE9() -> U32: 9
 def APPLE_OFF() -> Nat: 5n
 
-# `int(arch[5:])` -- the SLICE, not a parse of the whole. `int()` raises on
+# `int(arch[5:])` -- the SLICE, not a parse of the whole. Python's `int()` raises
+# on a non-numeric prefix where `Nat.read` answers `None`, and 0 is the answer.
 def dev.apple_num.go(m: Maybe<&2, Nat>) -> U32:
   match m:
     case None{}: 0
