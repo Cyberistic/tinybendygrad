@@ -46,6 +46,7 @@ PAYLOAD. THAT RESIDUAL IS STATED HERE RATHER THAN LEFT IMPLICIT.
 from tinygrad.dtype import dtypes, AddrSpace
 from tinygrad.uop.ops import UOp, Ops, ParamArg, KernelInfo, ProgramInfo, CallInfo
 import tinygrad.engine.realize as RZ
+import tinygrad.codegen.hcq2 as HQ
 
 # THE DEVICE TUPLE THE PIN's CALLERS PASS. `tinygrad/runtime/ops_{cuda,amd,nv,cl,metal,
 # qcom,null}.py` ALL PASS `self.devs`, THE RUNTIME's DEVICE RANGE, AND EVERY PLANT HERE
@@ -63,15 +64,14 @@ def _buf(slot, nm):
 
 
 def _var(slot, nm):
-    return UOp.param(slot, dtypes.int32, None, None, vmin_vmax=(0, 4), multiple_of=1,
-                     name=nm, addrspace=AddrSpace.ALU)
+    return UOp.param(slot, dtypes.int32, None, None, vmin_vmax=(0, 4), name=nm, addrspace=AddrSpace.ALU)
 
 
 def _bnd(slot, nm):
     # THE BOUND VARIABLE. `UOp.param` HAS NO `val` KWARG (`ops.py:1218`), SO IT IS BUILT
     # THE WAY `ops.py:1026`'s `bind` BUILDS IT: THE SAME ParamArg WITH `val` SET.
     return UOp(Ops.PARAM, src=(UOp(Ops.STACK, src=()),),
-               arg=ParamArg(slot, dtypes.int32, vmin_vmax=(0, 4), multiple_of=1, name=nm,
+               arg=ParamArg(slot, dtypes.int32, vmin_vmax=(0, 4), name=nm,
                             addrspace=AddrSpace.ALU, val=4))
 
 
@@ -135,7 +135,7 @@ CASES = [("cNone", cNone, pNone), ("cZero", cZero, pZero), ("cUnb", cUnb, pUnb),
 # SLOT THE PIN's `-1`) AND `t_ka_arglen` (THE LENGTH OF `get_call_arg_uops`).
 def _facts(case):
     nm, call, prg = case
-    ka = RZ.get_call_kernel_args(call, prg, DEVS)
+    ka = HQ.get_call_kernel_args(call, prg, DEVS)
     n = len(ka)
 
     def is_op(i, op):

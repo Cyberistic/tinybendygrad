@@ -112,11 +112,11 @@ ROOT = Path(__file__).resolve().parent.parent
 # `tinygrad/nn/state.py` did not change. See `gates/onnx_census-gate.py:DRIFT_PIN`.
 DRIFT_PIN = {
   "tinygrad/nn/state.py":
-    "8b709853bca9edf31b99eb7e76c756968cb9bf521747f7dc50a86110ff974e6b",
+    "d30f490c0280b2aff60596f958dab374fe47a9b4a1c329a77657b02f19939abd",
   "tinygrad/dtype.py":
-    "7800592dcccbdd5a5beaee889342b5f62790d37445938fe601416c8b76057926",
+    "e48a29f6a0cbe04b124950db72791f8c695c8f498cde8ea2e187e45b0f3d8606",
   "tinygrad/tensor.py":
-    "5680ec3b2a716e435ae8f8ca42f39697ed46de7a3d50018a7becb9a368bcc56d",
+    "d6fd4161fabab09b16e539fc7982f9bd1bbda922aba542f6729765deeb0033ea",
   # THE ORACLE ITSELF, so a gate whose subject moved cannot keep reporting on the old one.
   "gates/state_census-oracle.py":
     "62a4cec98c564997db1896ec97ef6c3c6c98da9551f91b6118c73b681388f593",

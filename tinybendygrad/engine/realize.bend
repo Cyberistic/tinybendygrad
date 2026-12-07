@@ -643,17 +643,26 @@ def ka_is_alu(+ar: O.Arena, +p: U32) -> Bool:
 #
 # the hit and the miss are told apart by the op: the hit is the CONST `rz_find`
 # mints and the miss is the slotless PARAM. a PARAM is never a CONST.
-def ka_alu.go(is_const: Bool, +ar3: O.Arena, +hit: O.Found, +p: U32) -> O.Found:
-  match is_const:
-    case True{}: O.UOp.cast(ar3, O.Found.i(hit), ka_dtype(ar3, p))
-    case False{}: hit
+# `call.scalar_arg(p)` (ops.py:1305): the call's own argument at the param's slot; a
+# BOUND variable's value is materialised as a const at the param's dtype, anything else
+# is returned as-is. The name-keyed `bound` map upstream used before is gone.
+def ka_alu.val.of(a: O.Arg) -> Maybe<&2, O.Const>:
+  match a:
+    case O.AParam{+pa}:
+      Bool.pick(Maybe<&2, O.Const>, PArg.is_alu(PArg.of.p(pa)), O.ParamArg.val(pa), None{})
+    case _: None{}
 
-def ka_alu(+ar: O.Arena, bnds: List<&2, Bnd>, +p: U32) -> O.Found:
-  +slotless = ka_slotless(ar, p)
-  +ar2 = O.Found.ar(slotless)
-  +hit = rz_find(bnds, ar2, rz_expr(ar2, p), O.Found.i(slotless))
-  +ar3 = O.Found.ar(hit)
-  ka_alu.go(O.op_is(ar3, O.Found.i(hit), O.OpsCONST{}), ar3, hit, p)
+def ka_alu.val(+ar: O.Arena, +s: U32) -> Maybe<&2, O.Const>:
+  ka_alu.val.of(O.Arena.arg(ar, s))
+
+def ka_alu.mk(m: Maybe<&2, O.Const>, +ar: O.Arena, +s: U32, +p: U32) -> O.Found:
+  match m:
+    case Some{+v}: O.UOp.cast(ar, O.Found.i(O.UOp.const(ar, v)), ka_dtype(ar, p))
+    case None{}: O.Found{ar, s}
+
+def ka_alu(+ar: O.Arena, +call: U32, +p: U32) -> O.Found:
+  +s = O.Arena.src(ar, call, U32.add(1, kp_slot(ar, p)))
+  ka_alu.mk(ka_alu.val(ar, s), ar, s, p)
 
 # the BUFFER arm: `call.src[1+p.arg.slot].getaddr(devs)`. the slot is the lookup key
 # and not the position, and that is the whole of "buffers and args in any input
@@ -662,31 +671,29 @@ def ka_buf(+ar: O.Arena, +call: U32, +p: U32, +dev: S.Dev) -> O.Found:
   +s = O.Arena.src(ar, call, U32.add(1, kp_slot(ar, p)))
   O.UOp.getaddr(O.Arena.budget(ar), ar, s, dev)
 
-def ka_step.go(is_alu: Bool, +ar: O.Arena, bnds: List<&2, Bnd>, +call: U32, +dev: S.Dev, +p: U32) -> O.Found:
+def ka_step.go(is_alu: Bool, +ar: O.Arena, +call: U32, +dev: S.Dev, +p: U32) -> O.Found:
   match is_alu:
-    case True{}: ka_alu(ar, bnds, p)
+    case True{}: ka_alu(ar, call, p)
     case False{}: ka_buf(ar, call, p, dev)
 
-def ka_step(+ar: O.Arena, bnds: List<&2, Bnd>, +call: U32, +dev: S.Dev, +p: U32) -> O.Found:
-  ka_step.go(ka_is_alu(ar, p), ar, bnds, call, dev, p)
+def ka_step(+ar: O.Arena, +call: U32, +dev: S.Dev, +p: U32) -> O.Found:
+  ka_step.go(ka_is_alu(ar, p), ar, call, dev, p)
 
 def ka_put(+r: RList, +f: O.Found) -> RList:
   RList{O.Found.ar(f), List.append(&2, U32, RList.xs(r), [O.Found.i(f)])}
 
-def ka_step2(+r: RList, +bnds: List<&2, Bnd>, +call: U32, +dev: S.Dev, +p: U32) -> RList:
-  ka_put(r, ka_step(RList.ar(r), bnds, call, dev, p))
+def ka_step2(+r: RList, +call: U32, +dev: S.Dev, +p: U32) -> RList:
+  ka_put(r, ka_step(RList.ar(r), call, dev, p))
 
-def ka_go(todo: List<&2, U32>, +r: RList, +bnds: List<&2, Bnd>, +call: U32, +dev: S.Dev) -> RList:
+def ka_go(todo: List<&2, U32>, +r: RList, +call: U32, +dev: S.Dev) -> RList:
   match todo:
     case Nil{}: r
-    case +p <> t: ka_go(t, ka_step2(r, bnds, call, dev, p), bnds, call, dev)
+    case +p <> t: ka_go(t, ka_step2(r, call, dev, p), call, dev)
 
-# THE PIN's FUNCTION, `realize.py:17` AT `5c2bf39d6c4b`. THE DEVICE IS A PARAMETER
-# because the PIN takes `devs` and the port's `S.Dev` is one device: `ops.bend`'s
-# `ADev` holds a single `S.Dev` and there is no tuple spelling in it.
+# THE PIN's FUNCTION, `hcq2.py:169`. THE DEVICE IS A PARAMETER because the PIN takes
+# `devs` and the port's `S.Dev` is one device.
 def get_call_kernel_args(+ar: O.Arena, +call: U32, +prg: U32, +dev: S.Dev) -> RList:
-  +bnds = rz_bound_map(ar, call)
-  ka_go(kernel_params(ar, prg), RList{ar, Nil{}}, bnds, call, dev)
+  ka_go(kernel_params(ar, prg), RList{ar, Nil{}}, call, dev)
 
 # `(outs, ins)` -- realize.py:31-27. A pair is a `Type` and every reader would
 # have to match a computed value, so it is a two-field `Data` record.
