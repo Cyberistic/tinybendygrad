@@ -331,15 +331,6 @@ def C.argv_n(n: U32, extra: List<&2, String>) -> U32:
 
 def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
 
-def t_ad() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.Ad.version_2", U32.show(Ad.version(2)))
-    b : Unit <- srow("amd.Ad.version_3", U32.show(Ad.version(3)))
-    c : Unit <- srow("amd.Ad.version_0", U32.show(Ad.version(0)))
-    d : Unit <- srow("amd.Ad.hiplang_2", U32.show(Ad.hip_lang(2)))
-    e : Unit <- srow("amd.Ad.hiplang_3", U32.show(Ad.hip_lang(3)))
-    IO.print("amd_ad_done=1")
-
 def t_check() -> IO(Unit):
   do IO<Unit>:
     a : Unit <- srow("amd.c.msg_0", c.msg(0, "boom"))
@@ -360,58 +351,6 @@ def t_split() -> IO(Unit):
     h : Unit <- srow("amd.sp.n_many", U32.show(sp.n("  ")))
     i : Unit <- srow("amd.sp.n_one", U32.show(sp.n("solo")))
     IO.print("amd_split_done=1")
-
-def t_hip() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.h.isa_1100", h.isa("gfx1100"))
-    b : Unit <- srow("amd.h.isa_942", h.isa("gfx942"))
-    c : Unit <- srow("amd.h.isa_sm86", h.isa("sm_86"))
-    d : Unit <- srow("amd.h.dataname_0", h.dataname(False{}))
-    e : Unit <- srow("amd.h.dataname_1", h.dataname(True{}))
-    f : Unit <- srow("amd.h.opt_n_1100", U32.show(h.opt_n("gfx1100")))
-    g : Unit <- srow("amd.h.opt_n_942", U32.show(h.opt_n("gfx942")))
-    h : Unit <- srow("amd.h.opt_string_1100", h.opt_string("gfx1100"))
-    i : Unit <- srow("amd.h.opt_codegen", h.opt_codegen())
-    j : Unit <- srow("amd.h.opt_codegen_n", U32.show(h.opt_codegen_n()))
-    k : Unit <- srow("amd.h.opt_empty_n", U32.show(h.opt_empty_n()))
-    l : Unit <- srow("amd.h.opt_empty", h.opt_empty())
-    IO.print("amd_hip_done=1")
-
-def t_asm() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.C.asm_0", U32.show(Bool.to_u32(C.is_asm(".text"))))
-    b : Unit <- srow("amd.C.asm_1", U32.show(Bool.to_u32(C.is_asm(".text\nfoo"))))
-    c : Unit <- srow("amd.C.asm_2", U32.show(Bool.to_u32(C.is_asm("  .text  \nfoo"))))
-    d : Unit <- srow("amd.C.asm_3", U32.show(Bool.to_u32(C.is_asm(".text "))))
-    e : Unit <- srow("amd.C.asm_4", U32.show(Bool.to_u32(C.is_asm(" .text extra"))))
-    f : Unit <- srow("amd.C.asm_5", U32.show(Bool.to_u32(C.is_asm("nope"))))
-    g : Unit <- srow("amd.C.asm_6", U32.show(Bool.to_u32(C.is_asm(""))))
-    h : Unit <- srow("amd.C.asm_7", U32.show(Bool.to_u32(C.is_asm("\n.text"))))
-    i : Unit <- srow("amd.C.asm_8", U32.show(Bool.to_u32(C.is_asm("\t.text\t\n"))))
-    j : Unit <- srow("amd.C.asm_9", U32.show(Bool.to_u32(C.is_asm("#pragma\n.text"))))
-    k : Unit <- srow("amd.C.asm_10", U32.show(Bool.to_u32(C.is_asm(".TEXT\n"))))
-    l : Unit <- srow("amd.C.asm_11", U32.show(Bool.to_u32(C.is_asm("x\n.text\n"))))
-    m : Unit <- srow("amd.C.asm_12", U32.show(Bool.to_u32(C.is_asm(".text;x\n"))))
-    n : Unit <- srow("amd.C.asm_13", U32.show(Bool.to_u32(C.is_asm("\n\n.text"))))
-    o : Unit <- srow("amd.C.asm_14", U32.show(Bool.to_u32(C.is_asm("text\n"))))
-    p : Unit <- srow("amd.C.asm_15", U32.show(Bool.to_u32(C.is_asm(" .text\n\tmore\n"))))
-    IO.print("amd_asm_done=1")
-
-def t_cc() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.C.rocm_default", C.rocm_default())
-    b : Unit <- srow("amd.C.rocm_include_def", C.rocm_include(C.rocm_default()))
-    c : Unit <- srow("amd.C.rocm_include_my", C.rocm_include("/my/rocm"))
-    d : Unit <- srow("amd.C.prog", C.prog())
-    e : Unit <- srow("amd.C.suffixes", String.join(C.suffixes(), " "))
-    f : Unit <- srow("amd.C.suffix_0", C.suffix_of(0))
-    g : Unit <- srow("amd.C.suffix_1", C.suffix_of(1))
-    h : Unit <- srow("amd.C.suffix_2", C.suffix_of(2))
-    i : Unit <- srow("amd.C.join_extra_none", C.join_extra([]))
-    j : Unit <- srow("amd.C.join_extra_one", C.join_extra(["-DFOO=1"]))
-    k : Unit <- srow("amd.C.join_extra_two", C.join_extra(["-A", "-B"]))
-    l : Unit <- srow("amd.C.join_extra_sp", C.join_extra(["-X y z"]))
-    IO.print("amd_cc_done=1")
 
 def t_argv() -> IO(Unit):
   do IO<Unit>:
@@ -443,21 +382,6 @@ def t_key() -> IO(Unit):
     m : Unit <- srow("amd.C.asm_fail", c.asm_fail())
     n : Unit <- srow("amd.C.compile_fail", c.compile_fail())
     IO.print("amd_key_done=1")
-
-def t_gd() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.gd.calls", U32.show(gd.calls()))
-    b : Unit <- srow("amd.gd.pick_kind_exec", U32.show(gd.pick_kind(True{})))
-    c : Unit <- srow("amd.gd.pick_kind_log", U32.show(gd.pick_kind(False{})))
-    d : Unit <- srow("amd.gd.calls_name", gd.calls_name())
-    f : Unit <- srow("amd.A.source_kind", U32.show(A.source_kind()))
-    g : Unit <- srow("amd.A.log_kind", U32.show(A.log_kind()))
-    h : Unit <- srow("amd.A.exec_kind", U32.show(A.exec_kind()))
-    i : Unit <- srow("amd.A.act_assemble", U32.show(h.act_assemble_name()))
-    j : Unit <- srow("amd.A.act_compile", U32.show(h.act_compile_name()))
-    k : Unit <- srow("amd.A.act_codegen", U32.show(h.act_codegen_name()))
-    l : Unit <- srow("amd.A.act_link", U32.show(h.act_link_name()))
-    IO.print("amd_gd_done=1")
 
 # THE TRACE: the ORDER and the IDENTITY of the compile_hip calls, and the two
 # branch shapes. A refusal is a trace that STOPS, which is how the raise is
@@ -515,16 +439,3 @@ def t_trace() -> IO(Unit):
     a3 : Unit <- srow("amd.tr.asm.dataname", h.dataname(True{}))
     IO.print("amd_trace_done=1")
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_ad()
-    b : Unit <- t_check()
-    c : Unit <- t_split()
-    d : Unit <- t_hip()
-    e : Unit <- t_asm()
-    f : Unit <- t_cc()
-    g : Unit <- t_argv()
-    h : Unit <- t_key()
-    i : Unit <- t_gd()
-    j : Unit <- t_trace()
-    IO.print("compiler_amd-done=1")

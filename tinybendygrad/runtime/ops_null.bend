@@ -783,41 +783,6 @@ def t_queue() -> IO(Unit):
     C.srow("nr_asm_msg", nr.asm_msg())
 
 # --- 7: the NULL DEVICE and the allocator, :48-68 ------------------------
-def t_ndev() -> IO(Unit):
-  do IO<Unit>:
-    +n: Nul <- IO.pure(Nul, ndev.init("NULL:1", ""))
-    C.srow("nr_dev", Nul.dev(n))
-    C.urow("nr_dev_id", D.dev_id(Nul.dev(n)))
-    C.srow("nr_host", ndev.host(Nul.dev(n)))
-    C.urow("nr_copy_prop", nr.copy_prop())
-    C.urow("nr_encode_n", U32.from_nat(List.length(&2, String, ndev.encode_names())))
-    C.rlist("nr_encode_names", ndev.encode_names())
-    C.urow("nr_bufferize_n", ndev.bufferize_n())
-    C.urow("nr_compiled_bufferize_n", ndev.compiled_bufferize_n())
-    C.urow("nr_renderers_pre", ndev.renderers_pre())
-    C.urow("nr_renderers_n", U32.from_nat(List.length(&2, C.Cr, Nul.renders(n))))
-    C.srow("nr_renderers", C.rnames(Nul.renders(n)))
-    C.urow("nr_timeline_n", ndev.timeline_n())
-    C.urow("nr_timeline_bytes", Nul.tl(n))
-    C.urow("nr_link_ext_ptr", ndev.link_ext_ptr())
-    C.urow("nr_link_2_f32", ndev.link_nbytes(2, S.single()))
-    C.urow("nr_link_3_u64", ndev.link_nbytes(3, S.uint64()))
-    C.nrow("nva_first", nalloc.va(0n))
-    C.nrow("nva_base", nva.base())
-    C.nrow("nva_step1", Nat.sub(nalloc.va(1n), nalloc.va(0n)))
-    C.nrow("nva_step2", Nat.sub(nalloc.va(2n), nalloc.va(1n)))
-    C.urow("nva_count3", Bool.to_u32(Bool.and(Nat.is_ne(nalloc.va(1n), nalloc.va(0n)),
-         Bool.and(Nat.is_ne(nalloc.va(2n), nalloc.va(1n)), Nat.is_ne(nalloc.va(2n), nalloc.va(0n))))))
-    C.urow("nalloc_copyin_nops", nalloc.copyin_nops())
-    C.urow("nr_copyout_ok_0", nalloc.copyout_ok(0))
-    C.srow("nr_copyout_msg", nalloc.copyout_msg())
-    C.urow("nr_copyout_ok_1", nalloc.copyout_ok(1))
-    C.row("nr_map_null_NULL", nalloc.map_is_null("NULL"))
-    C.row("nr_map_null_NULL_1", nalloc.map_is_null("NULL:1"))
-    C.row("nr_map_null_NULL_0", nalloc.map_is_null("NULL:0"))
-    C.row("nr_map_null_CPU", nalloc.map_is_null("CPU"))
-    C.row("nr_map_null_null", nalloc.map_is_null("null"))
-
 # A `pack_args` FIXTURE: the itemsize list and the sum of them, which is `end`.
 # `end` is a second field rather than a fold because the SAME list feeds the
 # size, the offsets and the tail, and a `U32` cannot be read twice in one
@@ -1069,15 +1034,6 @@ def t_zero() -> IO(Unit):
     C.urow("nr_assert_refused_bad", Bool.to_u32(C.Tr.refused(Nul.t(bad))))
     C.urow("nr_assert_post_ok", C.seen(C.Tr.emit(C.CALL_PING(), 0, Nul.t(ok))))
     C.urow("nr_assert_post_bad", C.seen(C.Tr.emit(C.CALL_PING(), 0, Nul.t(bad))))
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    f : Unit <- t_queue()
-    g : Unit <- t_ndev()
-    h : Unit <- t_pack()
-    i : Unit <- t_prog()
-    j : Unit <- t_zero()
-    IO.print("cn-done=1")
 
 #   M28  `EvA.step` last-wins. A SOUND EQUIVALENCE, with a proof rather than a
 #

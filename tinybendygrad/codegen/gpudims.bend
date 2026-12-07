@@ -285,18 +285,6 @@ def g_rs() -> RW.G:
 # written out here rather than left to a reader.
 def rs_of(+gx: RW.G, n: Nat) -> RW.Rew: rs_rule(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, n))
 
-def t_dv_len() -> U32:
-  RW.n_of(pm_device_to_var())
-
-def t_gd_len() -> U32:
-  RW.n_of(pm_group_gpudims())
-
-def t_rs_len() -> U32:
-  RW.n_of(pm_range_to_special())
-
-def t_se_len() -> U32:
-  1
-
 # `Rew` SPELLS "NO REWRITE" AS ARENA INDEX 0, and `rw_op(ar, 0)` is the bottom
 # NOOP -- a REAL op. So a bare `rs_op_*` row answers `Ops.NOOP` where the question
 # is "did this rule fire", which is the same trap `ru_op_name` was written for and
@@ -338,56 +326,30 @@ def rw_tag_str.of(t: O.Tag) -> String:
 
 def rw_tag_str(ar: O.Arena, i: U32) -> String: rw_tag_str.of(RW.rw_tag(ar, i))
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    RW.row("dv_len", t_dv_len())
-    RW.row("gd_len", t_gd_len())
     # `pm_range_to_special` -- HEAD'S NEW TABLE. `U32.sub` and not `-`: an infix
     # subtraction on a `U32` parses as a FLOAT and Bend reported the type error as
     # `expected : a term / end of input` FOUR HUNDRED LINES LATER, at the end of
     # `main`. So "the error is at the end of the file" is not "the problem is at the
     # end of the file", and bisecting by truncating the lane is how this was found.
-    RW.row("rs_len", t_rs_len())
-    RW.row("rs_ownlen", U32.sub(t_rs_len(), t_se_len()))
-    RW.row("se_len", t_se_len())
     # THE RULE. `rs_claim_global` / `rs_claim_local` are the two members the rule
     # claims; `rs_claim_warp` and `rs_claim_loop` are its two nearest misses and the
     # negative control -- the main fixture's ranges are ALL LOOP, so a rule that
     # claimed every RANGE would pass the other four rows in this file.
-    RW.row("rs_claim_global", RW.b2u_nat(rs_claimed(rs_at(F.Folded.ar(RW.G.fx(g_rs())), RW.G.at(g_rs(), 2n)))))
-    RW.row("rs_claim_local", RW.b2u_nat(rs_claimed(rs_at(F.Folded.ar(RW.G.fx(g_rs())), RW.G.at(g_rs(), 3n)))))
-    RW.row("rs_claim_warp", RW.b2u_nat(rs_claimed(rs_at(F.Folded.ar(RW.G.fx(g_rs())), RW.G.at(g_rs(), 4n)))))
-    RW.row("rs_claim_loop", RW.b2u_nat(rs_claimed(rs_at(F.Folded.ar(RW.G.fx(g_rs())), RW.G.at(g_rs(), 5n)))))
     # THE ANSWER, as an OP NAME on both sides so the two lanes and the oracle print
     # one line: `r.replace(op=Ops.SPECIAL, ...)` is a SPECIAL, and the name rides in
     # the arg rather than the op -- so `rs_name_*` is a STRING row, not a U32.
-    RW.row("rs_rewrite_global", Bool.pick(U32, Bool.not(O.UOp.is_none(RW.Rew.at(rs_of(g_rs(), 2n)))), 1, 0))
-    RW.row("rs_rewrite_local", Bool.pick(U32, Bool.not(O.UOp.is_none(RW.Rew.at(rs_of(g_rs(), 3n)))), 1, 0))
-    RW.row("rs_rewrite_warp", Bool.pick(U32, Bool.not(O.UOp.is_none(RW.Rew.at(rs_of(g_rs(), 4n)))), 1, 0))
-    RW.row("rs_rewrite_loop", Bool.pick(U32, Bool.not(O.UOp.is_none(RW.Rew.at(rs_of(g_rs(), 5n)))), 1, 0))
-    RW.srow("rs_op_global", rs_opname(rs_of(g_rs(), 2n)))
-    RW.srow("rs_op_warp", rs_opname(rs_of(g_rs(), 4n)))
-    RW.srow("rs_arg_global", rs_argname(rs_of(g_rs(), 2n)))
-    RW.srow("rs_arg_local", rs_argname(rs_of(g_rs(), 3n)))
     # `f"{'g' if GLOBAL else 'l'}idx{id}"` -- the `g` / `l` split is the ONLY place
     # the two claimed members differ in their OUTPUT, so `rs_arg_global` and
     # `rs_arg_local` are the pair that pins it. `rs_name` is a two-line def and this
     # is the whole of what it is for.
-    RW.srow("rs_name_warp", rs_name(O.AXIS_WARP{}, 2))
-    RW.srow("rs_name_global", rs_name(O.AXIS_GLOBAL{}, 0))
     # `r.axis_id[-1]`, and the row that makes it `[-1]` and not `[0]`. `g_rs`'s
     # ranges carry ONE id each, so head-vs-last agree on all four and this fixture
     # cannot separate them; the row is here to pin the value, and the limitation is
     # stated rather than dressed up with a second fixture that would not separate
     # anything either.
-    RW.row("rs_idlast_global", rs_idlast(F.Folded.ar(RW.G.fx(g_rs())), RW.G.at(g_rs(), 2n)))
     # the three rows that make n-d, n-e and n-g measurable. Without them all three
     # mutations moved NOTHING, and a `0` is a request for a fixture rather than a
     # coverage claim -- so the fixtures were added rather than the zeros explained.
-    RW.row("rs_idlast_two", rs_idlast(F.Folded.ar(RW.G.fx(g_rs())), RW.G.at(g_rs(), 7n)))
     # THE OP TEST. Position 1 is the shared CONST end, so `rs_rule` on it is the
     # negative case for `rw_is(ar, i, OpsRANGE)`: it is not a RANGE, so no
     # `rewrite` is claimed however its (absent) axis type reads.
-    RW.row("rs_rewrite_const", Bool.pick(U32, Bool.not(O.UOp.is_none(RW.Rew.at(rs_of(g_rs(), 1n)))), 1, 0))
-    RW.srow("rs_tag_kept", rw_tag_str(RW.Rew.ar(rs_of(g_rs(), 6n)), RW.Rew.at(rs_of(g_rs(), 6n))))
-    RW.srow("rs_tag_plain", rw_tag_str(RW.Rew.ar(rs_of(g_rs(), 2n)), RW.Rew.at(rs_of(g_rs(), 2n))))

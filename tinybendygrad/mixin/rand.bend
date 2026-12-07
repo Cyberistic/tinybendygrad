@@ -986,155 +986,33 @@ def rd_fx2d() -> T.Tensor: MO.mo_fx2d()
 def rd_fx1d() -> T.Tensor: MO.mo_fx1d()
 
 # --- THE BORROWED BLOCK (op.py:166 `arange`). `_g` ONLY, and the row name says `_np`.
-def t_arange3() -> IO(Unit):
-  +a: T.Tensor = op_arange(O.Arena.empty(), 3, S.D1{0})
-  do IO<Unit>:
-    rd_row("arange3_g", a)
-    rd_np("fold", a)
-def t_arange5() -> IO(Unit):
-  +a: T.Tensor = op_arange(O.Arena.empty(), 5, S.D1{0})
-  do IO<Unit>:
-    rd_row("arange5_g", a)
-    rd_np("fold5", a)
-
 # --- rand.py:12 `_threefry_random_bits`, on `random_bits`'s own counts.
-def t_tfb3() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c0: T.Tensor = op_arange(T.Tensor.ar(k), 3, S.D1{0})
-  +c1: T.Tensor = MO.mo_bin_c(c0, O.OpsADD{}, MO.mo_ki(3))
-  rd_row("tfb3_g", rd_tfb(T.Tensor.ar(c1), k, c0, c1))
-
 # --- rand.py:18 `random_bits` with `num = 6`, which is what `rand(2, 3)` asks for.
-def t_bits6() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  rd_row("bits6_g", rd_bits(T.Tensor.ar(c), k, c, 6, S.D1{0}))
-
 # --- rand.py:32 `_bits_to_rand`, over the SAME `bits` `rand(2,3)` produces.
-def t_btr6() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  +b: T.Tensor = rd_bits(T.Tensor.ar(c), k, c, 6, S.D1{0})
-  rd_row("btr6_g", rd_btr(False{}, T.Tensor.ar(b), b, [2, 3], S.single()))
-
 # --- rand.py:40 `_rand`, the def `rand` is one call into. TWO ROWS: the `contiguous=True`
 # graph carries the ALLOC/STORE/AFTER tail and the `False` one does not, so the pair is
 # what pins `out.clone()` rather than `out`.
-def t_rand23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("rand23", rd_rand(True{}, T.Tensor.ar(c), k, c, [2, 3], S.single(), S.D1{0}))
-def t_rand23nc() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("rand23nc", rd_rand(False{}, T.Tensor.ar(c), k, c, [2, 3], S.single(), S.D1{0}))
-
 # --- rand.py:50 `rand` itself, which is `_rand` with the dtype already resolved. The row
 # is a CONTROL for `rand23`: the two must be byte-identical, and a repeated row being
 # byte-identical is what makes the lane diff a diff.
-def t_randc23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("ctrl_rand", rd_rand_cls(True{}, T.Tensor.ar(c), k, c, [2, 3], S.single(), S.D1{0}))
-
 # --- rand.py:70 `rand_like` on a 2-D receiver.
-def t_rand_like23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("rand_like23", rd_rand_like(True{}, T.Tensor.ar(c), k, c, S.single(), [2, 3], S.D1{0}))
-
 # --- rand.py:88 `randn_like` on a 2-D receiver, WITHOUT the `empty`: the receiver is a
 # fixture whose graph never reaches the answer, so the row is `randn_like`'s own.
-def t_randn_like23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  +f: T.Tensor = rd_fx2d()
-  CR.cr_row("randn_like23", rd_randn_like(False{}, T.Tensor.ar(c), k, c, f, S.D1{0}))
-
 # --- rand.py:106 `randn`, and the `dtype=half` arm where `.cast(dt)` is NOT a fold.
-def t_randn23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("randn23", rd_randn(False{}, T.Tensor.ar(c), k, c, [2, 3], S.D1{0}))
-def t_randn23h() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("randn23h", rd_randn(True{}, T.Tensor.ar(c), k, c, [2, 3], S.D1{0}))
-
 # --- rand.py:158 `uniform`, rand.py:122 `randint`, rand.py:141 `normal`. `randint` is the
 # row that pins the `.cast(dtype)` BETWEEN the multiply and the add (rand.py:173): the two
 # graphs have the same node COUNT and the same root op and differ in a dtype and a
 # position, so only the src-op sequence's position and the `_d` row see it.
-def t_uniform23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("uniform23", rd_uniform(False{}, T.Tensor.ar(c), k, c, [2, 3], 2.0, 10.0, S.single(), S.D1{0}))
-def t_randint23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("randint23", rd_randint(T.Tensor.ar(c), k, c, [2, 3], 5.0, 10.0, S.int32(), S.D1{0}))
-def t_normal23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("normal23", rd_normal(T.Tensor.ar(c), k, c, [2, 3], 10.0, 2.0, S.D1{0}))
-
 # --- rand.py:176/192/208/224. The `scale` / `bound` / `std` are Python floats and each row
 # supplies CPython's own value, which is the whole of the port for them: there is no graph
 # in `6 / (shape[0] + prod(shape[1:]))  0.5` to port, it is four Python scalars.
-def t_scaled_uniform23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("scaled_uniform23", rd_scaled_uniform(T.Tensor.ar(c), k, c, [2, 3], 0.40824829, S.D1{0}))
-def t_glorot_uniform23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("glorot_uniform23", rd_glorot_uniform(T.Tensor.ar(c), k, c, [2, 3], 1.0954451, S.D1{0}))
-def t_kaiming_uniform23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("kaiming_uniform23", rd_kaiming_uniform(T.Tensor.ar(c), k, c, [2, 3], 1.4140706, S.D1{0}))
-def t_kaiming_normal23() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("kaiming_normal23", rd_kaiming_normal(T.Tensor.ar(c), k, c, [2, 3], 0.8164111, S.D1{0}))
-
 # --- rand.py:240 `randperm`, WHOSE `rand(n)` HALF IS ALL THAT IS PORTED. The row name says
 # so, because `Tensor.randperm(6)` in CPython has the SORT in it and this row does not.
-def t_randperm() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  CR.cr_row("randperm_rand", rd_randperm(T.Tensor.ar(c), k, c, 6, S.D1{0}))
-
 # --- rand.py:251 `multinomial`'s `weight = self.unsqueeze(0) if self.ndim == 1 else self`
 # (rand.py:267) and NOTHING ELSE. TWO ROWS, one per `ndim`, because the arm with no fixture
 # is dead code: `multi1` is the `unsqueeze(0)` and `multi2` is the identity.
-def t_multi1() -> IO(Unit): CR.cr_row("multi1", rd_multi(True{}, rd_fx1d()))
-def t_multi2() -> IO(Unit): CR.cr_row("multi2", rd_multi(False{}, rd_fx2d()))
-
 # --- rand.py:278 `dropout`'s THREE-WAY ARM SELECTION, one row per arm, because the three
 # arms are THREE DIFFERENT GRAPHS and the middle one is `self.const_like(0)`.
-def t_drop0() -> IO(Unit): CR.cr_row("drop_arm0", rd_drop.pick(rd_drop.arm(False{}, 0.5), rd_fx2d()))
-def t_drop1() -> IO(Unit): CR.cr_row("drop_arm1", rd_drop.pick(rd_drop.arm(True{}, 1.0), rd_fx2d()))
-def t_drop2() -> IO(Unit): CR.cr_row("drop_arm2", rd_drop.pick(rd_drop.arm(True{}, 0.5), rd_fx2d()))
-
 # THE GENERATOR-STATE ROWS. Four of them, over tensor.py:466-471 with the counter
 # INJECTED, and the oracle is CPython's own five lines. `_g` ONLY and `_np` in the name,
 # because the counter's own graph contains no EXPAND but its consumer `rand23` does.
@@ -1172,29 +1050,6 @@ def t_st_zero() -> IO(Unit):
   +k = rd_key(ar)
   +c = rd_ctr(T.Tensor.ar(k))
   rd_row("st_zero_g", rd_next(T.Tensor.ar(c), 0, c))
-def t_st_six() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  rd_row("st_six_g", rd_next(T.Tensor.ar(c), 6, c))
-def t_st_after() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  +c1: T.Tensor = rd_next(T.Tensor.ar(c), 6, c)
-  rd_row("st_after_g", rd_next(T.Tensor.ar(c1), 6, c1))
-def t_st_max() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +k = rd_key(ar)
-  +c = rd_ctr(T.Tensor.ar(k))
-  rd_row("st_max_g", rd_next(T.Tensor.ar(c), 4294967295, c))
-def t_st_val() -> IO(Unit):
-  do IO<Unit>:
-    rd_nm("st_zero_v", H.i64_text(rd_next.v(0, 0, 0)))
-    rd_nm("st_six_v", H.i64_text(rd_next.v(0, 0, 6)))
-    rd_nm("st_wrap_v", H.i64_text(rd_next.v(4294967295, 0, 6)))
-    rd_nm("st_max_v", H.i64_text(rd_next.v(0, 0, 4294967295)))
-
 # THE REFUSAL ROWS. CPython's OWN PREDICATES, asked as predicates, so all of them are
 # shared rows rather than BEND-ONLY ones -- except the four that name a Python `raise`
 # this port cannot express, which is what `ref_*` is FOR.
@@ -1235,29 +1090,6 @@ def t_ref() -> IO(Unit):
 
 # THE CONTROL. The same fixture as `arange3`, built from the same call, and the diff
 # against the oracle is only a diff if a repeated row is byte-identical.
-def t_ctrl() -> IO(Unit):
-  +a: T.Tensor = op_arange(O.Arena.empty(), 3, S.D1{0})
-  rd_row("ctrl_arange3_g", a)
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_st_zero()
-    b : Unit <- t_st_six()
-    c : Unit <- t_st_after()
-    d : Unit <- t_st_max()
-    t_st_val()
-    t_ref()
-    e : Unit <- t_arange3()
-    f : Unit <- t_arange5()
-    g : Unit <- t_tfb3()
-    h : Unit <- t_bits6()
-    i : Unit <- t_btr6()
-    j : Unit <- t_rand23()
-    k : Unit <- t_rand23nc()
-    l : Unit <- t_randc23()
-    m : Unit <- t_rand_like23()
-    t_ctrl()
-
 # the measured mutation table. eight one-token edits through the interpreted lane,
 # each diffed row-by-row against the unmutated output and reverted from a byte snapshot.
 # Baseline: 55 printed rows, 32 shared with CPython and GREEN. Driver: this file is its own

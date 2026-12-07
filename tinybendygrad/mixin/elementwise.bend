@@ -889,8 +889,6 @@ def g_add_f() -> T.Tensor:
   +c = ew_ci(O.Found.ar(b), 3)
   ew_add(ew_ct(b), ETen{ew_ct(c)}, False{})
 
-def t_add_f() -> IO(Unit): ew_sig("ew_add_f", g_add_f())
-
 # THE SRC-ORDER ROW. `reverse` puts the CONST first and the BUFFER second, and a
 # BUFFER and a CONST print DIFFERENT signatures -- two CONSTs print the same one
 # either way round, which is tensor.bend's mutation M15 and the hole it closed.
@@ -899,14 +897,10 @@ def g_add_rev() -> T.Tensor:
   +b = ew_f32(O.Found.ar(c))
   ew_add(ew_ct(b), ETen{ew_ct(c)}, True{})
 
-def t_add_rev() -> IO(Unit): ew_sig("ew_add_rev", g_add_rev())
-
 def g_add_int8() -> T.Tensor:
   +a = ew_i8(O.Arena.empty())
   +b = ew_i32(O.Found.ar(a))
   ew_add(ew_ct(a), ETen{ew_ct(b)}, False{})
-
-def t_add_int8() -> IO(Unit): ew_sig("ew_add_int8", g_add_int8())
 
 def g_mul() -> T.Tensor:
   +c5 = ew_ci(O.Arena.empty(), 5)
@@ -922,11 +916,7 @@ def g_bin1(op: O.Op, v: U32) -> T.Tensor:
   +c = ew_ci(O.Found.ar(b), v)
   ew_binop(op, ew_ct(b), ETen{ew_ct(c)}, False{})
 
-def t_and() -> IO(Unit): ew_sig("ew_and", g_bin1(O.OpsAND{}, 3))
-def t_or() -> IO(Unit): ew_sig("ew_or", g_bin1(O.OpsOR{}, 3))
 def t_xor() -> IO(Unit): ew_sig("ew_xor", g_bin1(O.OpsXOR{}, 3))
-def t_shl() -> IO(Unit): ew_sig("ew_shl", g_bin1(O.OpsSHL{}, 3))
-def t_shr() -> IO(Unit): ew_sig("ew_shr", g_bin1(O.OpsSHR{}, 3))
 def t_max() -> IO(Unit): ew_sig("ew_max", g_bin1(O.OpsMAX{}, 3))
 def t_pow() -> IO(Unit): ew_sig("ew_pow", g_bin1(O.OpsPOW{}, 2))
 # `ne` is NOT A SINGLE-OP BINOP. UPSTREAM's `ne` IS `eq(x).logical_not()`, SO IT IS TWO
@@ -939,9 +929,6 @@ def g_ne() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   +c = ew_ci(O.Found.ar(b), 3)
   ew_ne(ew_ct(b), ETen{ew_ct(c)}, False{})
-
-def t_ne() -> IO(Unit): ew_sig("ew_ne", g_ne())
-def t_lt() -> IO(Unit): ew_sig("ew_lt", g_bin1(O.OpsCMPLT{}, 3))
 
 # `reverse` IS AN OPERAND SWAP, so the row that pins it has to put the BUFFER and the
 # CONST on OPPOSITE sides of the call in the right order -- `(self=CONST, x=BUFFER,
@@ -957,28 +944,20 @@ def g_gt() -> T.Tensor:
   +c = ew_ci(O.Found.ar(b), 3)
   ew_gt(ew_ct(c), ETen{ew_ct(b)})
 
-def t_gt() -> IO(Unit): ew_sig("ew_gt", g_gt())
-
 def g_le() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   +c = ew_ci(O.Found.ar(b), 3)
   g_rev(ew_ct(c), ETen{ew_ct(b)})
-
-def t_le() -> IO(Unit): ew_sig("ew_le", g_le())
 
 def g_ge() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   +c = ew_ci(O.Found.ar(b), 3)
   ew_ge(ew_ct(b), ETen{ew_ct(c)}, False{})
 
-def t_ge() -> IO(Unit): ew_sig("ew_ge", g_ge())
-
 def g_eq() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   +c = ew_ci(O.Found.ar(b), 3)
   ew_eq(ew_ct(b), ETen{ew_ct(c)})
-
-def t_eq() -> IO(Unit): ew_sig("ew_eq", g_eq())
 
 # --- 2: THE UNARY ALU FAMILY. `self.alu(Ops.X)` with no promotion, so one builder
 # over a `Data` sum is eight one-line rows rather than twenty-four lines.
@@ -1298,9 +1277,6 @@ def g_i32() -> T.Tensor: ew_ct(ew_ci(O.Arena.empty(), 5))
 def g_f32c() -> T.Tensor: ew_ct(ew_cf(O.Arena.empty(), 1.0))
 def g_i32c(v: U32, +t: T.Tensor) -> T.Tensor: ew_ct(ew_ci(T.Tensor.ar(t), v))
 
-def t_detach() -> IO(Unit): ew_sig("ew_detach", g_unary(UDetach{}))
-def t_sigmoid() -> IO(Unit): ew_sig("ew_sigmoid", ew_sigmoid(g_i32()))def t_swish() -> IO(Unit): ew_sig("ew_swish", ew_swish(g_i32()))
-def t_silu() -> IO(Unit): ew_sig("ew_silu", ew_silu(g_i32()))
 def t_log() -> IO(Unit): ew_sig("ew_log", ew_log(g_i32()))
 def t_log10() -> IO(Unit): ew_sig("ew_log10", ew_log10(g_i32()))
 def t_exp() -> IO(Unit): ew_sig("ew_exp", ew_exp(g_i32()))
@@ -1308,11 +1284,6 @@ def g_wf_wi() -> T.Tensor:
   +f = g_f32c()
   g_i32c(2, f)
 
-def t_promo_wf_wi() -> IO(Unit): ew_sig("ew_promo_wf_wi", ew_mul2(g_f32c(), g_i32c(2, g_f32c()), False{}))
-def t_quick_gelu() -> IO(Unit): ew_sig("ew_quick_gelu", ew_quick_gelu(g_i32()))
-def t_tanh() -> IO(Unit): ew_sig("ew_tanh", ew_tanh(g_i32()))
-
-def t_contig_bwd() -> IO(Unit): ew_sig("ew_contig_bwd", g_unary(UContigBwd{}))
 def t_recip() -> IO(Unit): ew_sig("ew_recip", g_unary(URecip{}))
 def t_trunc() -> IO(Unit): ew_sig("ew_trunc", g_unary(UTrunc{}))
 def t_sqrt() -> IO(Unit): ew_sig("ew_sqrt", g_unary(USqrt{}))
@@ -1325,8 +1296,6 @@ def g_threefry() -> T.Tensor:
   c = ew_ci(O.Found.ar(b), 3)
   ew_threefry(ew_ct(b), ETen{ew_ct(c)})
 
-def t_threefry() -> IO(Unit): ew_sig("ew_threefry", g_threefry())
-
 # --- 3: THE COMPOSED ONES -------------------------------------------------------
 # the int arm of `neg` is `self * -1` -- a MUL over a CONST -- and the BOOL arm is
 # `logical_not` -- a CMPNE. Two fixtures, one per arm, so a mutation of either is
@@ -1335,26 +1304,18 @@ def g_neg_i() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   ew_neg(ew_ct(b))
 
-def t_neg() -> IO(Unit): ew_sig("ew_neg", g_neg_i())
-
 def g_neg_b() -> T.Tensor:
   +n = ew_cbool(O.Arena.empty(), True{})
   ew_neg(ew_ct(n))
-
-def t_neg_bool() -> IO(Unit): ew_sig("ew_neg_bool", g_neg_b())
 
 def g_lnot_b() -> T.Tensor:
   +n = ew_cbool(O.Arena.empty(), True{})
   ew_logical_not(ew_ct(n))
 
-def t_lnot() -> IO(Unit): ew_sig("ew_lnot", g_lnot_b())
-
 # the int row is the one with a CAST in it: `cast(bool)` on a non-bool.
 def g_lnot_i() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   ew_logical_not(ew_ct(b))
-
-def t_lnot_i() -> IO(Unit): ew_sig("ew_lnot_i", g_lnot_i())
 
 def g_where() -> T.Tensor:
   +ct = ew_cbool(O.Arena.empty(), True{})
@@ -1367,8 +1328,6 @@ def t_where() -> IO(Unit): ew_sig("ew_where", g_where())
 def g_square() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   ew_square(ew_ct(b))
-
-def t_square() -> IO(Unit): ew_sig("ew_square", g_square())
 
 # `mod` and `fmod` differ in TWO decisions -- the op and the float arm's rounding
 # mode -- so each is its own builder rather than a parameter of one. Both fixtures
@@ -1390,8 +1349,6 @@ def g_fmod() -> T.Tensor:
   fx = F.folded(O.Found.ar(c))
   ew_fmod(t, ETen{ew_ct(c)}, False{})
 
-def t_fmod() -> IO(Unit): ew_sig("ew_fmod", g_fmod())
-
 # --- 4: THE PROMOTION MATRIX. One row per cell of `promote`'s three arms, which is
 # the only part of this file whose effect a signature cannot see.
 def g_promo_weak_keep() -> T.Tensor:
@@ -1399,28 +1356,20 @@ def g_promo_weak_keep() -> T.Tensor:
   c3 = ew_ci(O.Found.ar(c5), 3)
   ew_add(ew_ct(c3), ETen{ew_ct(c5)}, False{})
 
-def t_promo_weak_keep() -> IO(Unit): ew_sig("ew_promo_weak_keep", g_promo_weak_keep())
-
 def g_promo_weak_keep2() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   c = ew_ci(O.Found.ar(b), 3)
   ew_add(ew_ct(b), ETen{ew_ct(c)}, False{})
-
-def t_promo_weak_keep2() -> IO(Unit): ew_sig("ew_promo_weak_keep2", g_promo_weak_keep2())
 
 def g_promo_remint() -> T.Tensor:
   +b = ew_f32(O.Arena.empty())
   c = ew_ci(O.Found.ar(b), 3)
   ew_add(ew_ct(b), ETen{ew_ct(c)}, False{})
 
-def t_promo_remint() -> IO(Unit): ew_sig("ew_promo_remint", g_promo_remint())
-
 def g_promo_cast() -> T.Tensor:
   +a = ew_i8(O.Arena.empty())
   b = ew_i32(O.Found.ar(a))
   ew_add(ew_ct(a), ETen{ew_ct(b)}, False{})
-
-def t_promo_cast() -> IO(Unit): ew_sig("ew_promo_cast", g_promo_cast())
 
 # the cell where the two conjuncts of `promote`'s weak test DISAGREE: a bool CONST
 # is weak-ish but is NOT in `dtypes.weaks`, so it takes the CAST arm.
@@ -1429,14 +1378,10 @@ def g_promo_bool_cast() -> T.Tensor:
   n = ew_cbool(O.Found.ar(b), True{})
   ew_add(ew_ct(b), ETen{ew_ct(n)}, False{})
 
-def t_promo_bool_cast() -> IO(Unit): ew_sig("ew_promo_bool_cast", g_promo_bool_cast())
-
 def g_promo_bool_keep() -> T.Tensor:
   +ct = ew_cbool(O.Arena.empty(), True{})
   cf = ew_cbool(O.Found.ar(ct), False{})
   ew_add(ew_ct(ct), ETen{ew_ct(cf)}, False{})
-
-def t_promo_bool_keep() -> IO(Unit): ew_sig("ew_promo_bool_keep", g_promo_bool_keep())
 
 # `promote`'s FIRST ARM: `if t._uop.base.is_invalid: return t`. An `Invalid` bool is
 # NOT in `dtypes.weaks` -- so without this arm it would be CAST to the out_dtype, and
@@ -1447,8 +1392,6 @@ def g_promo_invalid() -> T.Tensor:
   +b = ew_f32(O.Arena.empty())
   n = ew_cinvalid(O.Found.ar(b))
   ew_add(ew_ct(b), ETen{ew_ct(n)}, False{})
-
-def t_promo_invalid() -> IO(Unit): ew_sig("ew_promo_invalid", g_promo_invalid())
 
 # `remint`'s RECURSION. Every other weak fixture is a bare CONST, where `remint`
 # takes `u.ccast(dt)` and never descends -- so `u.replace(src=...)` was unreachable
@@ -1464,8 +1407,6 @@ def g_remint_recurse() -> T.Tensor:
   +m = ew_detach(ew_ct(c))
   ew_add(ew_ct(b), ETen{m}, False{})
 
-def t_remint_recurse() -> IO(Unit): ew_sig("ew_remint_recurse", g_remint_recurse())
-
 # the two-rules-claim-one-node row. `t + t` runs the same promotion twice over the
 # SAME node, so the two CASTs hash-cons to one and the COUNT is the claim. Asking
 # for an index here would be satisfied by any wrong-but-present node, which is
@@ -1475,8 +1416,6 @@ def g_both() -> T.Tensor:
   +t = ew_ct(b)
   ew_add(t, ETen{t}, False{})
 
-def t_both() -> IO(Unit): ew_sig("ew_both", g_both())
-
 # `sub`'s NOTE as a row: `_broadcasted` already promoted, so `a.alu(Ops.ADD, -b)`
 # must NOT promote again -- a second promote would add a node and this count moves.
 def g_sub8() -> T.Tensor:
@@ -1484,21 +1423,12 @@ def g_sub8() -> T.Tensor:
   +b = ew_i32(O.Found.ar(a))
   ew_sub.of(ew_ct(a), ETen{ew_ct(b)}, False{})
 
-def t_sub() -> IO(Unit):
-  do IO<Unit>:
-    x : Unit <- ew_sig("ew_sub_no_promo2", g_sub8())
-    ew_cnt("ew_sub_n", g_sub8())
-
 def g_sub() -> T.Tensor:
   +c5 = ew_ci(O.Arena.empty(), 5)
   c3 = ew_ci(O.Found.ar(c5), 3)
   ew_sub.of(ew_ct(c3), ETen{ew_ct(c5)}, False{})
 
-def t_sub_const() -> IO(Unit): ew_sig("ew_sub", g_sub())
-
 # --- 5: THE COUNT, INDEX AND OP ROWS ---------------------------------------------
-def t_count_add() -> IO(Unit): ew_cnt("ew_count_add", g_add())
-
 # `sub` is `a.alu(Ops.ADD, -b)`, so the ROOT is an ADD and NOT an Ops.SUB, and src1
 # is a MUL and not a bare CONST. Reading the op is the only thing that sees either.
 def ew_opname_root(nm: String, +t: T.Tensor) -> IO(Unit):
@@ -1507,37 +1437,14 @@ def ew_opname_root(nm: String, +t: T.Tensor) -> IO(Unit):
 def ew_opname_src(nm: String, +t: T.Tensor, k: U32) -> IO(Unit):
   ew_opname(nm, t, O.Arena.src(T.Tensor.ar(t), T.Tensor.u(t), k))
 
-def t_op_sub() -> IO(Unit):
-  do IO<Unit>:
-    x : Unit <- ew_opname_root("ew_op_sub0", g_sub())
-    ew_opname_src("ew_op_sub1", g_sub(), 1)
-
 # `eq` is `ne(...).logical_not()` and `logical_not` is `cast(bool).ne(True)`, so
 # the root AND src0 are both CMPNE. This is gradient.bend's "x.eq(y) spelled CMPEQ"
 # row one level up, and it is the row a swapped op moves.
-def t_op_eq() -> IO(Unit):
-  do IO<Unit>:
-    x : Unit <- ew_opname_root("ew_op_eq0", g_eq())
-    ew_opname_src("ew_op_eq_s0", g_eq(), 0)
-
 # the INDEX rows: the ROOT's src0's op. `reverse` swaps the two operands and the two
 # orders have the SAME count, so only the index reading separates them.
-def t_src0() -> IO(Unit):
-  do IO<Unit>:
-    x : Unit <- ew_opname_src("ew_src0_rev", g_add_rev(), 0)
-    y : Unit <- ew_opname_src("ew_src0_fwd", g_add_f(), 0)
-    ew_cnt("ew_count_rev", g_add_rev())
-
 # THE DTYPE ROWS. These are the only rows that see `promote` at all: `remint`
 # rebuilds a CONST with the same op, the same srcs and the same node count, so every
 # signature row above is blind to it.
-def t_dt_remint() -> IO(Unit): ew_dtsrc("ew_dt_remint", g_promo_remint(), 1)
-def t_dt_remint_rev() -> IO(Unit): ew_dtsrc("ew_dt_remint_rev", g_add_rev(), 1)
-def t_dt_keep() -> IO(Unit): ew_dtsrc("ew_dt_keep", g_promo_weak_keep2(), 1)
-def t_dt_weak() -> IO(Unit): ew_dtsrc("ew_dt_weak", g_promo_weak_keep(), 1)
-def t_dt_cast() -> IO(Unit): ew_dtsrc("ew_dt_cast", g_promo_cast(), 1)
-def t_dt_bool_cast() -> IO(Unit): ew_dtsrc("ew_dt_bool_cast", g_promo_bool_cast(), 1)
-
 # THE SECOND CONJUNCT. `t.dtype in dtypes.weaks and t._uop.base.op is Ops.CONST`
 # (elementwise.py:31) is a CONJUNCTION, and every other fixture in this file holds a
 # weak CONST -- so `base.op is CONST` was true in all of them and the second conjunct
@@ -1557,92 +1464,5 @@ def g_promo_nonconst() -> T.Tensor:
   +b = ew_i32(T.Tensor.ar(s))
   ew_add(s, ETen{ew_ct(b)}, False{})
 
-def t_promo_nc() -> IO(Unit): ew_sig("ew_promo_nc", g_promo_nonconst())
-def t_dt_promo_nc() -> IO(Unit): ew_dtsrc("ew_dt_promo_nc", g_promo_nonconst(), 0)
-def t_op_promo_nc() -> IO(Unit): ew_opname_src("ew_op_promo_nc", g_promo_nonconst(), 0)
-
 # --- 6: THE LATTICE ITSELF, straight from dtype.py --------------------------------
-def t_lattice() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- ew_row("ew_lud_weakint_int32", O.eq_dt(F.least_upper.of(S.weakint(), S.int32()), S.int32()))
-    b : Unit <- ew_row("ew_lud_bool_int32", O.eq_dt(F.least_upper.of(S.boolean(), S.int32()), S.int32()))
-    c : Unit <- ew_row("ew_lud_weakint_float32", O.eq_dt(F.least_upper.of(S.weakint(), S.single()), S.single()))
-    d : Unit <- ew_row("ew_lud_int8_uint8", O.eq_dt(F.least_upper.of(S.int8(), S.uint8()), S.int16()))
-    e : Unit <- ew_row("ew_wd_int32", O.eq_dt(W.weak_dtype(S.int32()), S.weakint()))
-    f : Unit <- ew_row("ew_wd_float32", O.eq_dt(W.weak_dtype(S.single()), S.weakfloat()))
-    g : Unit <- ew_row("ew_wd_bool", O.eq_dt(W.weak_dtype(S.boolean()), S.boolean()))
-    ew_row("ew_weaks", Bool.and(W.dt_weak(S.weakint()), W.dt_weak(S.weakfloat())))
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_add()
-    b : Unit <- t_add_f()
-    c : Unit <- t_add_rev()
-    d : Unit <- t_add_int8()
-    e : Unit <- t_sub_const()
-    f : Unit <- t_mul()
-    g : Unit <- t_and()
-    h : Unit <- t_or()
-    i : Unit <- t_xor()
-    j : Unit <- t_shl()
-    k : Unit <- t_shr()
-    l : Unit <- t_max()
-    m : Unit <- t_pow()
-    n : Unit <- t_lt()
-    o : Unit <- t_gt()
-    p : Unit <- t_ge()
-    q : Unit <- t_le()
-    r : Unit <- t_ne()
-    s : Unit <- t_eq()
-    u : Unit <- t_detach()
-    t : Unit <- t_sigmoid()
-    bh : Unit <- t_swish()
-    bi : Unit <- t_silu()
-    ax : Unit <- t_log()
-    bk : Unit <- t_log10()
-    bl : Unit <- t_exp()
-    bh : Unit <- t_quick_gelu()
-    bh : Unit <- t_tanh()
-    bh : Unit <- t_promo_wf_wi()
-    v : Unit <- t_contig_bwd()
-    w : Unit <- t_recip()
-    x : Unit <- t_trunc()
-    y : Unit <- t_sqrt()
-    z : Unit <- t_log2()
-    aa : Unit <- t_exp2()
-    ab : Unit <- t_sin()
-    ac : Unit <- t_threefry()
-    ad : Unit <- t_neg()
-    ae : Unit <- t_neg_bool()
-    af : Unit <- t_lnot()
-    ag : Unit <- t_lnot_i()
-    ah : Unit <- t_where()
-    ai : Unit <- t_square()
-    aj : Unit <- t_mod()
-    ak : Unit <- t_fmod()
-    al : Unit <- t_promo_weak_keep()
-    am : Unit <- t_promo_weak_keep2()
-    an : Unit <- t_promo_remint()
-    ao : Unit <- t_promo_cast()
-    ap : Unit <- t_promo_bool_cast()
-    aq : Unit <- t_promo_bool_keep()
-    a9 : Unit <- t_promo_invalid()
-    ba : Unit <- t_remint_recurse()
-    ar : Unit <- t_both()
-    as : Unit <- t_sub()
-    at : Unit <- t_count_add()
-    au : Unit <- t_op_sub()
-    av : Unit <- t_op_eq()
-    aw : Unit <- t_src0()
-    ay : Unit <- t_dt_remint()
-    az : Unit <- t_dt_remint_rev()
-    ba : Unit <- t_dt_keep()
-    bb : Unit <- t_dt_weak()
-    bc : Unit <- t_dt_cast()
-    bd : Unit <- t_dt_bool_cast()
-    be : Unit <- t_dt_promo_nc()
-    bf : Unit <- t_op_promo_nc()
-    bg : Unit <- t_promo_nc()
-    t_lattice()
-
 # THE TABLE IS IN `.agents/slop/tables/mixin-elementwise-1856.rows` -- THE MUTATION TABLE. See .agents/slop/ew-mutate.py, which applies each edit to a

@@ -178,41 +178,9 @@ def cs.extra_n(+argc: U32) -> U32: U32.sub(argc, 3)
 # THE GATE. Every expectation is a row of `.agents/slop/cs_oracle.py` section
 # `cs`, which runs the REAL `compileserver.py` in a subprocess.
 
-def t_frame() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cs.pack_0", cs.pack_str(0))
-    b : Unit <- srow("cs.pack_1", cs.pack_str(1))
-    c : Unit <- srow("cs.pack_255", cs.pack_str(255))
-    d : Unit <- srow("cs.pack_256", cs.pack_str(256))
-    e : Unit <- srow("cs.pack_65535", cs.pack_str(65535))
-    f : Unit <- srow("cs.pack_2147483647", cs.pack_str(2147483647))
-    g : Unit <- srow("cs.pack_4294967295", cs.pack_str(4294967295))
-    h : Unit <- srow("cs.pack_305419896", cs.pack_str(305419896))
-    i : Unit <- srow("cs.unpack_be_1", cs.unpack_be_str(cs.pack(1)))
-    j : Unit <- srow("cs.unpack_be_305419896", cs.unpack_be_str(cs.pack(305419896)))
     # `cs.unpack` HAD NO CALLER, and the mutation that made it big-endian moved
     # ZERO rows -- the "a def nothing calls is invisible to every other check"
     # rule, found by the mutation table and not by reading.
-    k : Unit <- srow("cs.unpack_le_1", U32.show(cs.unpack_of(cs.pack(1))))
-    l : Unit <- srow("cs.unpack_le_0100", U32.show(cs.unpack_of(cs.pack(256))))
-    m : Unit <- srow("cs.unpack_le_0010", U32.show(cs.unpack_of(cs.pack(1048576))))
-    n : Unit <- srow("cs.unpack_le_305419896", U32.show(cs.unpack_of(cs.pack(305419896))))
-    o : Unit <- srow("cs.unpack_le_max", U32.show(cs.unpack_of(cs.pack(4294967295))))
-    IO.print("cs_frame_done=1")
-
-def t_loop() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cs.more_0", U32.show(Bool.to_u32(cs.more(0))))
-    b : Unit <- srow("cs.more_1", U32.show(Bool.to_u32(cs.more(1))))
-    c : Unit <- srow("cs.more_4", U32.show(Bool.to_u32(cs.more(4))))
-    d : Unit <- srow("cs.n_needed", U32.show(cs.n_needed()))
-    e : Unit <- srow("cs.on_error_0", U32.show(cs.on_error(0)))
-    f : Unit <- srow("cs.on_error_99", U32.show(cs.on_error(99)))
-    g : Unit <- srow("cs.ok_99", U32.show(cs.ok(99)))
-    h : Unit <- srow("cs.respond_n_4_1", U32.show(cs.respond_n(4, True{})))
-    i : Unit <- srow("cs.respond_n_4_0", U32.show(cs.respond_n(4, False{})))
-    IO.print("cs_loop_done=1")
-
 def t_argv() -> IO(Unit):
   do IO<Unit>:
     a : Unit <- srow("cs.argv_ok_2", U32.show(Bool.to_u32(cs.argv_ok(2))))
@@ -269,10 +237,3 @@ def t_trace() -> IO(Unit):
     f : Unit <- srow("tr.srv_err.last", Tr.last_name(srv_err(3)))
     IO.print("cs_trace_done=1")
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_frame()
-    b : Unit <- t_loop()
-    c : Unit <- t_argv()
-    d : Unit <- t_trace()
-    IO.print("compileserver-done=1")

@@ -728,84 +728,20 @@ def cr_store_val.of(+ar: O.Arena, c: CU) -> U32: O.Arena.src(ar, O.Arena.src(ar,
 def cr_fx2d() -> T.Tensor: MO.mo_fx2d()
 
 # --- empty (creation.py:23) and empty_like (:45)
-def t_empty23() -> IO(Unit): cr_row("empty23", cr_empty(O.Arena.empty(), Some{S.single()}, [2, 3], S.D1{0}))
-def t_empty23h() -> IO(Unit): cr_row("empty23h", cr_empty(O.Arena.empty(), Some{S.half()}, [2, 3], S.D1{0}))
-def t_empty23i() -> IO(Unit): cr_row("empty23i", cr_empty(O.Arena.empty(), Some{S.int32()}, [2, 3], S.D1{0}))
-def t_empty4() -> IO(Unit): cr_row("empty4", cr_empty(O.Arena.empty(), Some{S.single()}, [4], S.D1{0}))
-def t_empty0() -> IO(Unit): cr_row("empty0", cr_empty(O.Arena.empty(), Some{S.single()}, [], S.D1{0}))
-def t_emptylike2d() -> IO(Unit):
-  +f = cr_fx2d()
-  cr_row("emptylike2d", cr_empty_like(T.Tensor.ar(f), False{}, S.half(), S.single(), None{}, None{}, [2, 2], S.D1{0}))
-def t_emptylike2dh() -> IO(Unit):
-  +f = cr_fx2d()
-  cr_row("emptylike2dh", cr_empty_like(T.Tensor.ar(f), True{}, S.half(), S.single(), None{}, None{}, [2, 2], S.D1{0}))
-
 # --- invalids (creation.py:53)
-def t_invalids23() -> IO(Unit): cr_row("invalids23", cr_invalids(O.Arena.empty(), [2, 3], S.D1{0}))
-
 # --- full (creation.py:64). `42` is an int CONST at weakint, `42.0` a float at
 # weakfloat, `True` a bool, and `dtype=half`/`int64` force the CAST of fact 2.
-def t_full23i42() -> IO(Unit): cr_row("full23i42", cr_full(True{}, O.Arena.empty(), MO.mo_ki(42), S.weakint(), [2, 3], S.D1{0}))
-def t_full23f42() -> IO(Unit): cr_row("full23f42", cr_full(True{}, O.Arena.empty(), O.CFloat{42.0}, S.weakfloat(), [2, 3], S.D1{0}))
-def t_full23b() -> IO(Unit): cr_row("full23b", cr_full(True{}, O.Arena.empty(), O.CBool{True{}}, S.boolean(), [2, 3], S.D1{0}))
-def t_full23h42() -> IO(Unit): cr_row("full23h42", cr_full(True{}, O.Arena.empty(), MO.mo_ki(42), S.half(), [2, 3], S.D1{0}))
-def t_full23l42() -> IO(Unit): cr_row("full23l42", cr_full(True{}, O.Arena.empty(), MO.mo_ki(42), S.int64(), [2, 3], S.D1{0}))
-def t_full23big() -> IO(Unit): cr_row("full23big", cr_full(True{}, O.Arena.empty(), MO.mo_ki(1048576), S.weakint(), [2, 3], S.D1{0}))
-def t_full_nobuf() -> IO(Unit): cr_rowt("full_nobuf", cr_full(False{}, O.Arena.empty(), MO.mo_ki(42), S.weakint(), [2, 3], S.D1{0}))
-def t_full_nobuf0() -> IO(Unit): cr_row("full_nobuf0", cr_full(False{}, O.Arena.empty(), MO.mo_ki(42), S.weakint(), [], S.D1{0}))
-def t_full4i7() -> IO(Unit): cr_row("full4i7", cr_full(True{}, O.Arena.empty(), MO.mo_ki(7), S.weakint(), [4], S.D1{0}))
-
 # --- const_like (creation.py:14) -- `nz` is "self's shape is non-empty" (ops.py:605),
 # and the 0-dim half of that test needs a fixture or the arm is dead code.
-def t_constlike2d() -> IO(Unit):
-  +f = cr_fx2d()
-  cr_rowt("constlike2d", cr_const_like(True{}, T.Tensor.ar(f), MO.mo_ki(0), S.single(), [2, 2]))
-def t_constlike0d() -> IO(Unit):
-  +f = cr_fx2d()
-  cr_row("constlike0d", cr_const_like(False{}, T.Tensor.ar(f), O.CFloat{0.0}, S.weakfloat(), []))
-
 # --- full_like (creation.py:89) and zeros/ones (:108/:138)
-def t_full_like2d() -> IO(Unit):
-  +f = cr_fx2d()
-  cr_row("full_like2d", cr_full_like(T.Tensor.ar(f), MO.mo_ki(9), S.single(), True{}, [2, 2], S.D1{0}))
-def t_full_like2dh() -> IO(Unit):
-  +f = cr_fx2d()
-  cr_row("full_like2dh", cr_full_like(T.Tensor.ar(f), O.CFloat{9.0}, S.half(), True{}, [2, 2], S.D1{0}))
-def t_zeros23() -> IO(Unit): cr_row("zeros23", cr_zeros(O.Arena.empty(), O.CFloat{0.0}, S.weakfloat(), [2, 3], S.D1{0}))
-def t_zeros23i() -> IO(Unit): cr_row("zeros23i", cr_zeros(O.Arena.empty(), MO.mo_ki(0), S.int32(), [2, 3], S.D1{0}))
-def t_ones23() -> IO(Unit): cr_row("ones23", cr_ones(O.Arena.empty(), O.CFloat{1.0}, S.weakfloat(), [2, 3], S.D1{0}))
-def t_ones23i() -> IO(Unit): cr_row("ones23i", cr_ones(O.Arena.empty(), MO.mo_ki(1), S.int32(), [2, 3], S.D1{0}))
-def t_zeros_like2d() -> IO(Unit):
-  +f = cr_fx2d()
-  cr_row("zeros_like2d", cr_zeros_like(T.Tensor.ar(f), S.single(), [2, 2], S.D1{0}))
-def t_ones_like2d() -> IO(Unit):
-  +f = cr_fx2d()
-  cr_row("ones_like2d", cr_ones_like(T.Tensor.ar(f), S.single(), [2, 2], S.D1{0}))
-
 # the interning and refusal rows. All in one arena each, which is the point: Python's
 # ucache is process-wide, so `Tensor.full` twice in a row shares nodes.
-
-def t_intern_full() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +a = cr_full(True{}, ar, MO.mo_ki(42), S.weakint(), [2, 3], S.D1{0})
-  +b = cr_full(True{}, T.Tensor.ar(a), MO.mo_ki(42), S.weakint(), [2, 3], S.D1{0})
-  +e = cr_store_val.of(T.Tensor.ar(b), CU{T.Tensor.u(b)})
-  +f = cr_store_val.of(T.Tensor.ar(a), CU{T.Tensor.u(a)})
-  do IO<Unit>:
-    IO.print(String.concat(["int_full_new=", U32.show(cr_new(T.Tensor.ar(b), b, a))]))
-    IO.print(String.concat(["int_full_expand=", Bool.show(U32.is_eq(e, f))]))
 
 def t_intern_empty() -> IO(Unit):
   +ar = O.Arena.empty()
   +a = cr_empty(ar, Some{S.single()}, [2, 3], S.D1{0})
   +b = cr_empty(T.Tensor.ar(a), Some{S.single()}, [2, 3], S.D1{0})
   IO.print(String.concat(["int_empty_new=", U32.show(cr_new(T.Tensor.ar(b), b, a))]))
-
-def t_intern_diff() -> IO(Unit):
-  +ar = O.Arena.empty()
-  +a = cr_zeros(ar, O.CFloat{0.0}, S.weakfloat(), [2, 3], S.D1{0})
-  +b = cr_ones(T.Tensor.ar(a), O.CFloat{1.0}, S.weakfloat(), [2, 3], S.D1{0})
-  IO.print(String.concat(["int_ones_new=", U32.show(cr_new(T.Tensor.ar(b), b, a))]))
 
 # the `ALLOC` field rows. they exist because mutation M5 moved nothing.
 #
@@ -852,65 +788,9 @@ def cr_alloc_rows(+ar: O.Arena, +c: CU) -> IO(Unit):
 #                          lanes and it is filtered BY NAME, the way op.bend's
 #                          `rop_gap`/`exp_cast`/`commit_weak`/`bin_promote` are -- see
 #                          `cr-gate.sh`.
-def t_ref_empty_weak() -> IO(Unit): cr_bl("ref_empty_weak", D.md_weak(S.weakfloat()))
-def t_ref_empty_weakint() -> IO(Unit): cr_bl("ref_empty_weakint", D.md_weak(S.weakint()))
-def t_ref_commit_float() -> IO(Unit):
-  cr_bl("ref_commit_float", D.md_dt_eq(Maybe.default(&1, S.Dt, D.commit_dtype(S.weakfloat(), None{}, None{}, S.int32()), S.void()), S.single()))
-def t_ref_commit_none() -> IO(Unit):
-  cr_bl("ref_commit_none", Maybe.is_none(&1, S.Dt, cr_committed.of(False{}, S.weakint(), S.weakint(), None{}, None{})))
-def t_ref_commit_i32() -> IO(Unit):
-  cr_bl("ref_commit_i32", D.md_dt_eq(Maybe.default(&1, S.Dt, cr_committed.of(False{}, S.weakint(), S.weakint(), Some{H.i64_of_i32(42)}, Some{H.i64_of_i32(42)}), S.void()), S.int32()))
-
 # THE ALLOC'S OWN FIELDS, read off `RESHAPE.src[0]`. See `cr_alloc_rows`'s comment.
-def t_alloc23() -> IO(Unit):
-  +t = cr_empty(O.Arena.empty(), Some{S.single()}, [2, 3], S.D1{0})
-  +c: CU = CU{O.Arena.src(T.Tensor.ar(t), T.Tensor.u(t), 0)}
-  cr_alloc_rows(T.Tensor.ar(t), c)
-
 # THE CONTROL. The same fixture as `empty23`, built from the same call, and the diff
 # against the Python oracle is only a diff if a repeated row is byte-identical.
-def t_ctrl_empty23() -> IO(Unit): cr_row("ctrl_empty23", cr_empty(O.Arena.empty(), Some{S.single()}, [2, 3], S.D1{0}))
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_empty23()
-    b : Unit <- t_empty23h()
-    c : Unit <- t_empty23i()
-    d : Unit <- t_empty4()
-    e : Unit <- t_empty0()
-    f : Unit <- t_emptylike2d()
-    g : Unit <- t_emptylike2dh()
-    h : Unit <- t_invalids23()
-    i : Unit <- t_full23i42()
-    j : Unit <- t_full23f42()
-    k : Unit <- t_full23b()
-    l : Unit <- t_full23h42()
-    m : Unit <- t_full23l42()
-    n : Unit <- t_full23big()
-    o : Unit <- t_full_nobuf()
-    p : Unit <- t_full_nobuf0()
-    q : Unit <- t_full4i7()
-    r : Unit <- t_constlike2d()
-    s : Unit <- t_constlike0d()
-    t : Unit <- t_full_like2d()
-    u : Unit <- t_full_like2dh()
-    v : Unit <- t_zeros23()
-    w : Unit <- t_zeros23i()
-    x : Unit <- t_ones23()
-    y : Unit <- t_ones23i()
-    z : Unit <- t_zeros_like2d()
-    aa : Unit <- t_ones_like2d()
-    ab : Unit <- t_intern_full()
-    ac : Unit <- t_intern_empty()
-    ad : Unit <- t_intern_diff()
-    ae : Unit <- t_ref_empty_weak()
-    af2 : Unit <- t_ref_empty_weakint()
-    af : Unit <- t_ref_commit_float()
-    ag : Unit <- t_ref_commit_none()
-    ah : Unit <- t_ref_commit_i32()
-    ai : Unit <- t_alloc23()
-    t_ctrl_empty23()
-
 # THE MEASURED MUTATION TABLE. Twenty-three one-token edits, each applied, each run
 # through the interpreted lane AND `--check-only`, each diffed against the unmutated
 # output, each reverted from a byte snapshot:

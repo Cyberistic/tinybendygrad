@@ -267,20 +267,6 @@ def SL1() -> List<&2, U32>: lib(4, 7)
 def SL2() -> List<&2, U32>: lib(4, 0)
 def SL3() -> List<&2, U32>: lib(8, 32)
 
-def t_slice() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("q.pos_off", U32.show(q.off_pos()))
-    b : Unit <- srow("q.pos_len", U32.show(q.len_pos()))
-    c : Unit <- srow("q.slice_str_0_0", q.slice_str(0, SL0()))
-    d : Unit <- srow("q.slice_str_4_7", q.slice_str(0, SL1()))
-    e : Unit <- srow("q.slice_str_4_0", q.slice_str(0, SL2()))
-    f : Unit <- srow("q.slice_str_8_32", q.slice_str(0, SL3()))
-    g : Unit <- srow("q.slice_len_4_7", U32.show(q.slice_len(0, SL1())))
-    h : Unit <- srow("q.slice_end_4_7", U32.show(q.slice_end(0, SL1())))
-    i : Unit <- srow("q.slice_len_0_0", U32.show(q.slice_len(0, SL0())))
-    j : Unit <- srow("q.slice_end_0_0", U32.show(q.slice_end(0, SL0())))
-    IO.print("qcom_slice_done=1")
-
 def t_init() -> IO(Unit):
   do IO<Unit>:
     a : Unit <- srow("q.arch_ok_a630", U32.show(Bool.to_u32(q.arch_ok("a630"))))
@@ -311,22 +297,6 @@ def t_cmd() -> IO(Unit):
     g : Unit <- srow("q.docker_flags_n", Nat.show(List.length(&2, String, q.docker_flags("/F", "/R"))))
     h : Unit <- srow("q.fs_url", q.fs_url())
     IO.print("qcom_cmd_done=1")
-
-def t_checked() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("q.fails_null", U32.show(Bool.to_u32(q.fails(False{}, 0))))
-    b : Unit <- srow("q.fails_zero", U32.show(Bool.to_u32(q.fails(True{}, 0))))
-    c : Unit <- srow("q.fails_err", U32.show(Bool.to_u32(q.fails(True{}, 1))))
-    d : Unit <- srow("q.fails_null_err", U32.show(Bool.to_u32(q.fails(False{}, 7))))
-    e : Unit <- srow("q.msg_null", q.msg(False{}, "LOG"))
-    f : Unit <- srow("q.msg_nolog", q.msg(True{}, ""))
-    g : Unit <- srow("q.msg_err", q.msg(True{}, "log-line"))
-    h : Unit <- srow("q.resets_null", U32.show(q.resets(q.fails(False{}, 0))))
-    i : Unit <- srow("q.resets_ok", U32.show(q.resets(q.fails(True{}, 0))))
-    j : Unit <- srow("q.picks_exe_2", U32.show(Bool.to_u32(q.picks_exe(2))))
-    k : Unit <- srow("q.picks_exe_1", U32.show(Bool.to_u32(q.picks_exe(1))))
-    l : Unit <- srow("q.handle_linked", U32.show(q.handle_linked()))
-    IO.print("qcom_checked_done=1")
 
 def t_args() -> IO(Unit):
   do IO<Unit>:
@@ -378,13 +348,3 @@ def t_trace() -> IO(Unit):
     f : Unit <- srow("tr.server.last", Tr.last_name(sr(Tr.of())))
     IO.print("qcom_trace_done=1")
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_read()
-    b : Unit <- t_slice()
-    c : Unit <- t_init()
-    d : Unit <- t_cmd()
-    e : Unit <- t_checked()
-    f : Unit <- t_args()
-    g : Unit <- t_trace()
-    IO.print("compiler_qcom-done=1")

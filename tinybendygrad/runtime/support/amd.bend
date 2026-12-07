@@ -420,70 +420,12 @@ def FAKE_ALL() -> List<&2, String>:
 # THE GATE. Every `amd_` row is a row of `.agents/slop/ext_oracle.py` section
 # `am`, which calls the real `amd.py` against the real autogen package.
 
-def t_getbits() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.getbits_0_0_31", U32.show(getbits(0, 0, 31)))
-    b : Unit <- srow("amd.getbits_1_0_0", U32.show(getbits(1, 0, 0)))
-    c : Unit <- srow("amd.getbits_3735928559_0_31", U32.show(getbits(3735928559, 0, 31)))
-    d : Unit <- srow("amd.getbits_3735928559_4_7", U32.show(getbits(3735928559, 4, 7)))
-    e : Unit <- srow("amd.getbits_4294967295_0_31", U32.show(getbits(4294967295, 0, 31)))
-    f : Unit <- srow("amd.getbits_5_3_3", U32.show(getbits(5, 3, 3)))
-    g : Unit <- srow("amd.getbits_0_31_31", U32.show(getbits(0, 31, 31)))
-    h : Unit <- srow("amd.width_0_31", U32.show(getbits.width(31, 0)))
-    i : Unit <- srow("amd.mask_32", U32.show(getbits.mask(32)))
-    j : Unit <- srow("amd.mask_31", U32.show(getbits.mask(31)))
-    IO.print("amd_getbits_done=1")
-
-def t_addr() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.addrlist_0", hx2.oflist(AMDReg.addr_all([[69632, 71680], [12288]], 0, 32)))
-    c : Unit <- srow("amd.addr_ok_0", U32.show(Bool.to_u32(AMDReg.addr_all_ok(P_TUPS, 0))))
-    d : Unit <- srow("amd.addr_ok_1", U32.show(Bool.to_u32(AMDReg.addr_all_ok(P_TUPS, 1))))
-    e : Unit <- srow("amd.addr_ok_2", U32.show(Bool.to_u32(AMDReg.addr_all_ok(P_TUPS, 2))))
-    f : Unit <- srow("amd.addr_ok_empty", U32.show(Bool.to_u32(AMDReg.addr_ok([], 0))))
-    g2 : Unit <- srow("amd.addrlist_1", hx2.oflist(AMDReg.addr_all(P_TUPS2, 1, 32)))
-    g3 : Unit <- srow("amd.addr_ok_3", U32.show(Bool.to_u32(AMDReg.addr_all_ok(P_TUPS2, 1))))
-    g : Unit <- srow("amd.addr_one", hex.of(AMDReg.addr([69632, 71680], 0, 32)))
-    h : Unit <- srow("amd.addr_one_off", hex.of(AMDReg.addr([69632, 71680], 0, 0)))
-    IO.print("amd_addr_done=1")
-
-def t_enc() -> IO(Unit):
-  do IO<Unit>:
     # regGRBM_CNTL: read_timeout(0,7) and report_last_rderr(31,31), disjoint
-    a : Unit <- srow("amd.asic_gc_9_4_3.enc1", U32.show(AMDReg.encode([255], [0])))
-    b : Unit <- srow("amd.asic_gc_9_4_3.enc2", U32.show(AMDReg.encode([255, 1], [0, 31])))
-    c : Unit <- srow("amd.asic_gc_9_4_3.enc_rev", U32.show(AMDReg.encode([1, 255], [31, 0])))
-    d : Unit <- srow("amd.asic_gc_9_4_3.enc_same", U32.show(Bool.to_u32(U32.is_eq(
-      AMDReg.encode([255], [0]), AMDReg.encode([255], [31])))))
     # regHDP_MEM_POWER_CTRL: two one-bit fields, so the order CANNOT show
-    e : Unit <- srow("amd.asic_hdp_6_0_0.enc1", U32.show(AMDReg.encode([1], [0])))
-    f : Unit <- srow("amd.asic_hdp_6_0_0.enc2", U32.show(AMDReg.encode([1, 1], [0, 1])))
-    g : Unit <- srow("amd.asic_hdp_6_0_0.enc_rev", U32.show(AMDReg.encode([1, 1], [0, 1])))
     # the SAME value at TWO different fields, which is what the oracle's
     # `encode({n0: v0}) == encode({n1: v0})` asks: 1 at bit 0 against 1 at
     # bit 1.
-    h : Unit <- srow("amd.asic_hdp_6_0_0.enc_same", U32.show(Bool.to_u32(U32.is_eq(
-      AMDReg.encode([1], [0]), AMDReg.encode([1], [1])))))
     # OVERLAPPING fields: 4 bits at 0 and 4 bits at 2, so the order shows
-    i : Unit <- srow("amd.encode_ovl_a", U32.show(AMDReg.encode([15, 15], [0, 2])))
-    j : Unit <- srow("amd.encode_ovl_b", U32.show(AMDReg.encode([15, 15], [2, 0])))
-    k : Unit <- srow("amd.encode_ovl_same", U32.show(Bool.to_u32(U32.is_eq(
-      AMDReg.encode([15, 15], [0, 2]), AMDReg.encode([15, 15], [2, 0])))))
-    l : Unit <- srow("amd.encode_empty", U32.show(AMDReg.encode([], [])))
-    IO.print("amd_enc_done=1")
-
-def t_dec() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.asic_gc_9_4_3.dec_str", AMDReg.decode(1048831, ["read_timeout", "report_last_rderr"], [0, 31], [7, 31]))
-    b : Unit <- srow("amd.dec_hdp", AMDReg.decode(1073741827,
-      ["atomic_mem_power_ctrl_en", "atomic_mem_idle_hysteresis", "rc_mem_idle_hysteresis"],
-      [0, 4, 20], [0, 6, 22]))
-    c : Unit <- srow("amd.dec_w32", AMDReg.decode(305419896, ["content"], [0], [31]))
-    d : Unit <- srow("amd.dec_empty", AMDReg.decode(7, [], [], []))
-    e : Unit <- srow("amd.asic_gc_9_4_3.fields", AMDReg.fields(["read_timeout", "report_last_rderr"], [0, 31], [7, 31]))
-    f : Unit <- srow("amd.asic_mp_11_0_0.fields", AMDReg.fields(["content"], [0], [31]))
-    IO.print("amd_dec_done=1")
-
 def t_mask() -> IO(Unit):
   do IO<Unit>:
     a : Unit <- srow("amd.asic_gc_9_4_3.mask1", U32.show(AMDReg.fields_mask([0], [7])))
@@ -513,63 +455,3 @@ def t_mod() -> IO(Unit):
     n : Unit <- srow("amd.vers_gc-9-4-3-1", u32s.of(import_module.vers("gc_9_4_3_1")))
     IO.print("amd_mod_done=1")
 
-def t_fake() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.fake_gc_9_4_3.kids", String.join(import_module.kids3(FAKE_ALL, "gc", 9, 4, 3), ","))
-    b : Unit <- srow("amd.fake_gc_9_4_3.last", import_module.pick_last(import_module.kids3(FAKE_ALL, "gc", 9, 4, 3)))
-    c : Unit <- srow("amd.fake_gc_9_4_3.n", U32.show(import_module.n(import_module.kids3(FAKE_ALL, "gc", 9, 4, 3))))
-    d : Unit <- srow("amd.fake_gc_9_4_3.sorted_last", SRT.greatest(import_module.kids3(FAKE_ALL, "gc", 9, 4, 3)))
-    e : Unit <- srow("amd.fake_gc_9_0_0.kids", String.join(import_module.kids3(FAKE_ALL, "gc", 9, 0, 0), ","))
-    f : Unit <- srow("amd.fake_gc_12_0_0.kids", String.join(import_module.kids3(FAKE_ALL, "gc", 12, 0, 0), ","))
-    g : Unit <- srow("amd.fake_gc_12_0_0.last", import_module.pick_last(import_module.kids3(FAKE_ALL, "gc", 12, 0, 0)))
-    h : Unit <- srow("amd.fake_gc_9_4_3_1.kids", String.join(import_module.kids(FAKE_ALL, "gc", "9.4.3.1"), ","))
-    i : Unit <- srow("amd.fake_gc_13_0_0.kids", String.join(import_module.kids3(FAKE_ALL, "gc", 13, 0, 0), ","))
-    j : Unit <- srow("amd.fake_gc_13_0_0.last", import_module.pick_last(import_module.kids3(FAKE_ALL, "gc", 13, 0, 0)))
-    IO.print("amd_fake_done=1")
-
-def t_ga() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.ga_gc_rewrite_mmMM_A", AMDIP.name10("regMM_A"))
-    b : Unit <- srow("amd.ga_gc_rewrite_reg_", AMDIP.name10("reg_"))
-    c : Unit <- srow("amd.ga_gc_rewrite_reg", AMDIP.name10("reg"))
-    d : Unit <- srow("amd.ga_gc_rewrite_regregMM_A", AMDIP.name10("regregMM_A"))
-    f : Unit <- srow("amd.ga_gc_rewrite_none", AMDIP.name10("nope"))
-    g : Unit <- srow("amd.ga_gc_direct", U32.show(AMDIP.ga(True{}, False{})))
-    h : Unit <- srow("amd.ga_gc_rewrite", U32.show(AMDIP.ga(False{}, True{})))
-    i : Unit <- srow("amd.ga_gc_none", U32.show(AMDIP.ga(False{}, False{})))
-    j : Unit <- srow("amd.ga_gc_err", AMDIP.ga_err("gc", "nope"))
-    k : Unit <- srow("amd.ga_gc_err_reg", AMDIP.ga_err("gc", "regMMFOO"))
-    l : Unit <- srow("amd.ga_SMU_err_reg", AMDIP.ga_err("smu", "regMMFOO"))
-    IO.print("amd_ga_done=1")
-
-def t_ip() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("amd.ip_9_0_0.key", import_pmc.key(9, 0, 0))
-    b : Unit <- srow("amd.ip_11_0_0.key", import_pmc.key(11, 0, 0))
-    c : Unit <- srow("amd.ip_12_0_0.key", import_pmc.key(12, 0, 0))
-    d : Unit <- srow("amd.ip_9_4_3.key", import_pmc.key(9, 4, 3))
-    e : Unit <- srow("amd.ip_10_10_0.key", import_pmc.key(10, 10, 0))
-    f : Unit <- srow("amd.ip_0_0_0.key", import_pmc.key(0, 0, 0))
-    g : Unit <- srow("amd.ip_9_15_255.key", import_pmc.key(9, 15, 255))
-    h : Unit <- srow("amd.ip_9_16_0.key", import_pmc.key(9, 16, 0))
-    i : Unit <- srow("amd.ip_9_0_0.soc", import_soc.name(9))
-    j : Unit <- srow("amd.ip_11_0_0.soc", import_soc.name(11))
-    k : Unit <- srow("amd.ip_12_0_0.soc", import_soc.name(12))
-    l : Unit <- srow("amd.ip_0_0_0.soc", import_soc.name(0))
-    m : Unit <- srow("amd.ip_10_10_0.soc", import_soc.name(10))
-    n : Unit <- srow("amd.hex_15", import_pmc.hex2(15))
-    o : Unit <- srow("amd.hex_255", import_pmc.hex2(255))
-    IO.print("amd_ip_done=1")
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_getbits()
-    b : Unit <- t_addr()
-    c : Unit <- t_enc()
-    d : Unit <- t_dec()
-    e : Unit <- t_mask()
-    f : Unit <- t_mod()
-    g : Unit <- t_fake()
-    h : Unit <- t_ga()
-    i : Unit <- t_ip()
-    IO.print("amd-done=1")

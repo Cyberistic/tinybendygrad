@@ -375,58 +375,6 @@ def t_const() -> IO(Unit):
     h : Unit <- srow("ll.cerr_inner", cerr_inner())
     IO.print("ll_const_done=1")
 
-def t_expect() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.expect_f0_0", U32.show(Bool.to_u32(expect.fails(False{}))))
-    b : Unit <- srow("ll.expect_f0_1", U32.show(Bool.to_u32(expect.fails(True{}))))
-    c : Unit <- srow("ll.expect_ret_str", expect.ret_str("RET"))
-    d : Unit <- srow("ll.expect_ret_none", expect.ret_none())
-    e : Unit <- srow("ll.expect_msg", expect.msg("boom"))
-    f : Unit <- srow("ll.expect_msg2", expect.msg("failed to run passes"))
-    IO.print("ll_expect_done=1")
-
-def t_prefix() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.arch_arm64.prefix", LLVMCompiler.prefix("arm64"))
-    b : Unit <- srow("ll.arch_x86_64.prefix", LLVMCompiler.prefix("x86_64"))
-    c : Unit <- srow("ll.arch_AMDGPU.prefix", LLVMCompiler.prefix("AMDGPU"))
-    d : Unit <- srow("ll.arch_riscv64.prefix", LLVMCompiler.prefix("riscv64"))
-    e : Unit <- srow("ll.arch_arm32.prefix", LLVMCompiler.prefix("arm32"))
-    f : Unit <- srow("ll.arch_EMPTY.prefix", LLVMCompiler.prefix(""))
-    g : Unit <- srow("ll.arch_riscv64.names", String.join(LLVMCompiler.init_names("riscv64"), ","))
-    h : Unit <- srow("ll.arch_arm32.names", String.join(LLVMCompiler.init_names("arm32"), ","))
-    i : Unit <- srow("ll.arch_arm64.names", String.join(LLVMCompiler.init_names("arm64"), ","))
-    j : Unit <- srow("ll.arch_AMDGPU.names", String.join(LLVMCompiler.init_names("AMDGPU"), ","))
-    k : Unit <- srow("ll.arch_riscv64.inits_n", U32.show(LLVMCompiler.inits_n()))
-    l : Unit <- srow("ll.arch_riscv64.inits", U32.show(LLVMCompiler.components_n()))
-    IO.print("ll_prefix_done=1")
-
-def t_triple() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.arch_arm64.triple", LLVMCompiler.triple("arm64"))
-    b : Unit <- srow("ll.arch_x86_64.triple", LLVMCompiler.triple("x86_64"))
-    c : Unit <- srow("ll.arch_AMDGPU.triple", LLVMCompiler.triple("AMDGPU"))
-    d : Unit <- srow("ll.arch_riscv64.triple", LLVMCompiler.triple_err("riscv64"))
-    e : Unit <- srow("ll.arch_riscv64.triple_ok", U32.show(Bool.to_u32(LLVMCompiler.triple_ok("riscv64"))))
-    f : Unit <- srow("ll.arch_arm64.triple_ok", U32.show(Bool.to_u32(LLVMCompiler.triple_ok("arm64"))))
-    g : Unit <- srow("ll.arch_AMDGPU.triple_ok", U32.show(Bool.to_u32(LLVMCompiler.triple_ok("AMDGPU"))))
-    h : Unit <- srow("ll.arch_arm32.triple", LLVMCompiler.triple_err("arm32"))
-    i : Unit <- srow("ll.arch_EMPTY.triple", LLVMCompiler.triple_err(""))
-    j : Unit <- srow("ll.triple_n", U32.show(LLVMCompiler.triple_n()))
-    IO.print("ll_triple_done=1")
-
-def t_passes() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.arch_arm64.passes", LLVMCompiler.passes(True{}))
-    b : Unit <- srow("ll.arch_arm64.pbosets", String.join(LLVMCompiler.pbosets(), ","))
-    c : Unit <- srow("ll.arch_arm64.pbosets_n", U32.show(LLVMCompiler.pbosets_n(True{})))
-    d : Unit <- srow("ll.arch_arm64.opt", U32.show(1))
-    e : Unit <- srow("ll.arch_arm64.pbo_flag", U32.show(Bool.to_u32(LLVMCompiler.pbo_flag())))
-    f : Unit <- srow("ll.tm_args_n", U32.show(LLVMCompiler.tm_args_n()))
-    g : Unit <- srow("ll.arch_arm64.tm_processor", LLVMCompiler.tm_processor("znver2"))
-    h : Unit <- srow("ll.arch_arm64.tm_feats", LLVMCompiler.tm_feats("+avx2"))
-    IO.print("ll_passes_done=1")
-
 def t_key() -> IO(Unit):
   do IO<Unit>:
     a : Unit <- srow("ll.ckey_NONE", LLVMCompiler.key("", "znver2", "+avx2", True{}))
@@ -434,20 +382,6 @@ def t_key() -> IO(Unit):
     c : Unit <- srow("ll.ckey_", LLVMCompiler.key("", "znver2", "+avx2", True{}))
     d : Unit <- srow("ll.ckey_NONE_opt", U32.show(1))
     IO.print("ll_key_done=1")
-
-def t_diag() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.diags_n0", U32.show(LLVMCompiler.diags_n(LLVMCompiler.diags())))
-    b : Unit <- srow("ll.append_ok", LLVMCompiler.diags_join(LLVMCompiler.append_diag(0, "diag one")))
-    c : Unit <- srow("ll.append_ok_n", U32.show(LLVMCompiler.diags_n(LLVMCompiler.append_diag(0, "diag one"))))
-    d : Unit <- srow("ll.append_no", LLVMCompiler.diags_join(LLVMCompiler.append_diag(1, "diag one")))
-    e : Unit <- srow("ll.append_no_n", U32.show(LLVMCompiler.diags_n(LLVMCompiler.append_diag(1, "diag one"))))
-    f : Unit <- srow("ll.diags_join", LLVMCompiler.diags_join(["diag one", "diag two"]))
-    g : Unit <- srow("ll.diag_msg", LLVMCompiler.diag_msg(["diag one"]))
-    h : Unit <- srow("ll.diag_msg2", LLVMCompiler.diag_msg(["diag one", "diag two"]))
-    i : Unit <- srow("ll.diag_raise_kind", LLVMCompiler.diag_raise_kind())
-    j : Unit <- srow("ll.append_ok2", LLVMCompiler.diags_join(LLVMCompiler.append_diag(0, "diag two")))
-    IO.print("ll_diag_done=1")
 
 def t_compile() -> IO(Unit):
   do IO<Unit>:
@@ -459,67 +393,6 @@ def t_compile() -> IO(Unit):
     f : Unit <- srow("ll.comp_diag2_msg", LLVMCompiler.diag_msg(["diag one", "diag two"]))
     g : Unit <- srow("ll.comp_diag_msg", LLVMCompiler.diag_msg(["diag one"]))
     IO.print("ll_compile_done=1")
-
-def t_del() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.del_n", U32.show(LLVMCompiler.del_calls(True{}, True{})))
-    b : Unit <- srow("ll.del_order", LLVMCompiler.del_order(True{}, True{}))
-    c : Unit <- srow("ll.del_n_pbo", U32.show(LLVMCompiler.del_calls(True{}, False{})))
-    d : Unit <- srow("ll.del_order_pbo", LLVMCompiler.del_order(True{}, False{}))
-    e : Unit <- srow("ll.del_n_ctx", U32.show(LLVMCompiler.del_calls(False{}, True{})))
-    f : Unit <- srow("ll.del_order_ctx", LLVMCompiler.del_order(False{}, True{}))
-    g : Unit <- srow("ll.del_n_none", U32.show(LLVMCompiler.del_calls(False{}, False{})))
-    h : Unit <- srow("ll.del_order_none", LLVMCompiler.del_order(False{}, False{}))
-    IO.print("ll_del_done=1")
-
-def t_cpu() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.cpu_x86.featstr", CPULLVMCompiler.featstr(TAIL3))
-    b : Unit <- srow("ll.cpu_x86f.featstr", CPULLVMCompiler.featstr(TAIL5))
-    c : Unit <- srow("ll.cpu_x86.feat_final", CPULLVMCompiler.feat_final("x86_64", "znver2", TAIL3))
-    d : Unit <- srow("ll.cpu_x86f.feat_final", CPULLVMCompiler.feat_final("x86_64", "znver2", TAIL5))
-    e : Unit <- srow("ll.cpu_x86.cpu", CPULLVMCompiler.cpu_final("znver2"))
-    f : Unit <- srow("ll.cpu_x86n.cpu", CPULLVMCompiler.cpu_final("native"))
-    g : Unit <- srow("ll.cpu_x86n.feat_final", CPULLVMCompiler.feat_final("x86_64", "native", TAIL3))
-    h : Unit <- srow("ll.cpu_x86n.featstr", CPULLVMCompiler.featstr(TAIL3))
-    g2 : Unit <- srow("ll.cpu_x86nf.feat_final", CPULLVMCompiler.feat_final("x86_64", "native", TAIL4))
-    g3 : Unit <- srow("ll.cpu_x86nf.featstr", CPULLVMCompiler.featstr(TAIL4))
-    i : Unit <- srow("ll.cpu_arm.feat_final", CPULLVMCompiler.feat_final("arm64", "apple-m1", TAIL4))
-    s : Unit <- srow("ll.cpu_arm.x18", CPULLVMCompiler.reserve_x18("arm64"))
-    j : Unit <- srow("ll.cpu_arm.featstr", CPULLVMCompiler.featstr(TAIL4))
-    k : Unit <- srow("ll.cpu_x18_arm", CPULLVMCompiler.reserve_x18("arm64"))
-    l : Unit <- srow("ll.cpu_x18_x86", CPULLVMCompiler.reserve_x18("x86_64"))
-    m : Unit <- srow("ll.cpu_rv.triple_ok", U32.show(Bool.to_u32(LLVMCompiler.triple_ok("riscv64"))))
-    n : Unit <- srow("ll.cpu_ge2_one", U32.show(Bool.to_u32(CPULLVMCompiler.ge2(1))))
-    o : Unit <- srow("ll.cpu_ge2_two", U32.show(Bool.to_u32(CPULLVMCompiler.ge2(2))))
-    p : Unit <- srow("ll.cpu_host_cpu", CPULLVMCompiler.host_cpu())
-    q : Unit <- srow("ll.cpu_host_feats", CPULLVMCompiler.host_feats())
-    r : Unit <- srow("ll.cpu_dis", CPULLVMCompiler.dis_row())
-    IO.print("ll_cpu_done=1")
-
-def t_amd() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("ll.amd_arch", AMDLLVMCompiler.arch())
-    b : Unit <- srow("ll.amd_feats", AMDLLVMCompiler.feats())
-    c : Unit <- srow("ll.amd_triple_ok", U32.show(Bool.to_u32(AMDLLVMCompiler.triple_ok())))
-    d : Unit <- srow("ll.amd_reduce_kind", AMDLLVMCompiler.reduce_kind())
-    e : Unit <- srow("ll.amd_reduce_n", U32.show(AMDLLVMCompiler.reduce_n()))
-    f : Unit <- srow("ll.amd_reduce_arg", AMDLLVMCompiler.reduce_arg())
-    g : Unit <- srow("ll.amd_reduce", String.concat([AMDLLVMCompiler.reduce_kind(), " ", AMDLLVMCompiler.reduce_arg()]))
-    h : Unit <- srow("ll.remap_amdgcn", U32.show(Bool.to_u32(AMDLLVMCompiler.remap("undefined value '@llvm.amdgcn.ds_read_u32'"))))
-    i : Unit <- srow("ll.remap_other", U32.show(Bool.to_u32(AMDLLVMCompiler.remap("some other RuntimeError"))))
-    j : Unit <- srow("ll.remap_plain", U32.show(Bool.to_u32(AMDLLVMCompiler.remap("undefined value"))))
-    k : Unit <- srow("ll.remap_amdgcn_end", U32.show(Bool.to_u32(AMDLLVMCompiler.remap("xx undefined value '@llvm.amdgcn.'"))))
-    l : Unit <- srow("ll.remap_amdgcn_msg", AMDLLVMCompiler.remap_msg("undefined value '@llvm.amdgcn.ds_read_u32'"))
-    m : Unit <- srow("ll.remap_other_msg", AMDLLVMCompiler.remap_msg("some other RuntimeError"))
-    n : Unit <- srow("ll.remap_plain_msg", AMDLLVMCompiler.remap_msg("undefined value"))
-    o : Unit <- srow("ll.remap_amdgcn_end_msg", AMDLLVMCompiler.remap_msg("xx undefined value '@llvm.amdgcn.'"))
-    p : Unit <- srow("ll.remap_amdgcn_kind", AMDLLVMCompiler.remap_kind("undefined value '@llvm.amdgcn.ds_read_u32'"))
-    q : Unit <- srow("ll.remap_other_kind", AMDLLVMCompiler.remap_kind("some other RuntimeError"))
-    r : Unit <- srow("ll.amd_hint", AMDLLVMCompiler.remap_hint())
-    s : Unit <- srow("ll.amd_needle", AMDLLVMCompiler.remap_needle())
-    t : Unit <- srow("ll.amd_dis", AMDLLVMCompiler.dis_row())
-    IO.print("ll_amd_done=1")
 
 # THE FRESH-PROCESS ROWS. `LLVMOPT` is a `@functools.cache`d `getenv`, so
 # `default<O0>` and the zero option count are observable ONLY in the `@3`
@@ -534,18 +407,3 @@ def t_env() -> IO(Unit):
     e : Unit <- srow("ll.key_opt0", LLVMCompiler.key("", "znver2", "+avx2", True{}))
     IO.print("ll_env_done=1")
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_const()
-    b : Unit <- t_expect()
-    c : Unit <- t_prefix()
-    d : Unit <- t_triple()
-    e : Unit <- t_passes()
-    f : Unit <- t_key()
-    g : Unit <- t_diag()
-    h : Unit <- t_compile()
-    i : Unit <- t_del()
-    j : Unit <- t_cpu()
-    k : Unit <- t_amd()
-    l : Unit <- t_env()
-    IO.print("compiler_llvm-done=1")

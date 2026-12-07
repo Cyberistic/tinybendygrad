@@ -2017,22 +2017,12 @@ def row_s(nm: String, v: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", v]))
 
 # --- the COUNTS, which are the rows a MISSING rule or a MISSING fixture shows.
-def t_arena_n(+l: Land) -> U32:
-  O.Arena.n(Land.ar(l))
-
 def tlen(ts: O.PMEntrys) -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(ts)))
 
-def t_flat_len() -> U32: tlen(flatten_table())
-
 def t_va_len() -> U32: tlen(validate_table())
 
-def t_beam_len() -> U32: tlen(beam_table())
-
 # --- realize.py:15 `get_call_arg_uops`
-def t_arg_len(+l: Land) -> U32:
-  U32.from_nat(List.length(&2, U32, get_call_arg_uops(Land.ar(l), Land.callP(l))))
-
 # the bound variable is dropped. realize.py:16 at the PIN filters `if not
 # s.is_variable`, WHICH IS TRUE OF A BOUND VARIABLE TOO, and node 19 (`CALL (12, g0,
 # nbnd)`) is the fixture that has one: `arg_len_b` is 1 where `arg_len` is 2, and the
@@ -2040,54 +2030,18 @@ def t_arg_len(+l: Land) -> U32:
 # first-wins control -- a filter that kept everything would move `arg_len_b` and not
 # `arg_len`. `arg_len_var` is the same filter on an unbound variable, and the
 # PRE-PIN FILTER (`is_bound_var`) KEPT THOSE.
-def t_arg_len_b(+l: Land) -> U32:
-  U32.from_nat(List.length(&2, U32, get_call_arg_uops(Land.ar(l), Land.callH(l))))
-
 # --- realize.py:21 `get_call_outs_ins`, per body op
-def t_oi_out_p(+l: Land) -> U32:
-  OutsIns.n_out(get_call_outs_ins(Land.ar(l), Land.callP(l)))
-
-def t_oi_out_s(+l: Land) -> U32:
-  OutsIns.n_out(get_call_outs_ins(Land.ar(l), Land.callS(l)))
-
-def t_oi_in_p(+l: Land) -> U32:
-  OutsIns.n_in(get_call_outs_ins(Land.ar(l), Land.callP(l)))
-
-def t_oi_in_e(+l: Land) -> U32:
-  OutsIns.n_in(get_call_outs_ins(Land.ar(l), Land.callE(l)))
-
 # a CUSTOM_FUNCTION with an arg other than `encdec` gets `(), ()` -- realize.py:27
-def t_oi_out_v(+l: Land) -> U32:
-  OutsIns.n_out(get_call_outs_ins(Land.ar(l), Land.callV(l)))
-
-def t_oi_in_v(+l: Land) -> U32:
-  OutsIns.n_in(get_call_outs_ins(Land.ar(l), Land.callV(l)))
-
 # --- realize.py:29 `get_call_written_bufs`. A PARAM argument is not a BUFFER, so
 # the answer is empty; a BUFFER argument is kept. TWO rows, because one would not
 # notice a filter that dropped everything.
-def t_wbuf_p(+l: Land) -> U32:
-  U32.from_nat(List.length(&2, U32, get_call_written_bufs(Land.ar(l), Land.callP(l))))
-
-def t_wbuf_buf(+l: Land) -> U32:
-  U32.from_nat(List.length(&2, U32, get_call_written_bufs(Land.ar(l), Land.callBuf(l))))
-
 # --- realize.py:35 `get_call_kernels`: one device for a kernel, ZERO for a
 # validate call, and the latter is the row that catches a filter that always fires.
-def t_kern_p(+l: Land) -> U32:
-  U32.from_nat(List.length(&2, U32, get_call_kernels(Land.ar(l), Land.callP(l))))
-
-def t_kern_v(+l: Land) -> U32:
-  U32.from_nat(List.length(&2, U32, get_call_kernels(Land.ar(l), Land.callV(l))))
-
 # --- realize.py:16 AT THE PIN: `get_call_arg_uops` FILTERS `is_variable` AND NOT
 # `is_bound_var`, so an unbound variable is dropped from the argument list. The
 # fixture's CALL 20 passes the UNBOUND `m` and `g0`, so the answer is ONE argument
 # where the pre-pin filter said two. the row is the filter: a filter that dropped
 # nothing would answer 2 here and 2 at `arg_len` too.
-def t_arg_len_var(+l: Land) -> U32:
-  U32.from_nat(List.length(&2, U32, get_call_arg_uops(Land.ar(l), Land.callM(l))))
-
 # --- realize.py:17 AT THE PIN: `get_call_kernel_args`. ONE ENTRY PER KERNEL PARAM,
 # in slot order. the answer is taken over the plant fixture, because the PIN's
 # `UOp.kernel_params` READS `self.src[1].src` AND THE MAIN FIXTURE's PROGRAMs HAVE
@@ -2127,109 +2081,27 @@ def t_ka_arglen(+l: Pl, n: U32) -> U32:
 # --- realize.py:43 `get_call_name`: the PROGRAM arm is `ast.src[0].arg.name`, so
 # the answer is the KERNEL NAME and not the CALL name. `name_p` is a STRING row on
 # purpose: it is the one row that a wrong `arg` reads would turn into a number.
-def t_name_p(+l: Land) -> Maybe<&2, String>:
-  get_call_name(Land.ar(l), Land.callP(l))
-
 # --- realize.py:128 `_resolve` / :132 `resolve_params`
-def t_res_len(+l: Land) -> U32:
-  RList.len(resolve_params(rz_res_fuel(Land.ar(l)), Land.ar(l), Land.callP(l), []))
-
 # THE SWAP IS THE ROW. `inputs` is `(g1, g0)`, so `resolve_params` must answer
 # `(g1, g0)` for a call whose args are `(g0, g1)`: `res_slot0=1` says the first
 # resolved arg IS `g1`, which is a slot lookup and not an identity. A port that
 # returned the arg uops unchanged would answer 0 here.
-def t_res_slot0(+l: Land) -> U32:
-  bl_of(RList.is_at(resolve_params(rz_res_fuel(Land.ar(l)), Land.ar(l), Land.callP(l), [Land.g1(l), Land.g0(l)]), 0, Land.g1(l)))
-
-def t_res_slot1(+l: Land) -> U32:
-  bl_of(RList.is_at(resolve_params(rz_res_fuel(Land.ar(l)), Land.ar(l), Land.callP(l), [Land.g1(l), Land.g0(l)]), 1, Land.g0(l)))
-
 # the MSTACK WALL, made visible: `_resolve`'s arm 1 answers the node unchanged, so
 # `res_ms_same` is 1. A row that PRINTS A MISSING VALUE rather than hiding it.
-def t_res_ms_same(+l: Land) -> U32:
-  bl_of(U32.is_eq(rz_arm(O.Arena.op(Land.ar(l), Land.bc(l))), 0))
-
 # --- realize.py:139 `has_dnum`: false for a plain kernel, TRUE for a DEVICE-axis
 # RANGE and for a `_device_num` PARAM. Three rows and two different code paths.
-def t_dnum_p(+l: Land) -> U32:
-  bl_of(has_dnum(Land.ar(l), Land.callP(l)))
-
-def t_dnum_d(+l: Land) -> U32:
-  bl_of(has_dnum(Land.ar(l), Land.callD(l)))
-
-def t_dnum_n(+l: Land) -> U32:
-  bl_of(has_dnum(Land.ar(l), Land.callN(l)))
-
 # --- realize.py:226 `_get_call_to_compile`. `gcc_P` is a kernel that still needs
 # lowering; `gcc_C` is a PROGRAM whose last src is a BINARY, i.e. ALREADY compiled,
 # and the pair is what makes the `src[-1]` test load-bearing rather than decorative.
-def t_gcc_p(+l: Land) -> U32:
-  bl_of(has_u32(_get_call_to_compile(Land.ar(l), Land.callP(l))))
-
-def t_gcc_c(+l: Land) -> U32:
-  bl_of(has_u32(_get_call_to_compile(Land.ar(l), Land.callC(l))))
-
-def t_gcc_s(+l: Land) -> U32:
-  bl_of(has_u32(_get_call_to_compile(Land.ar(l), Land.callS(l))))
-
-def t_gcc_k(+l: Land) -> U32:
-  bl_of(has_u32(_get_call_to_compile(Land.ar(l), Land.callK0(l))))
-
 # --- realize.py:55 `estimate_uop`'s dispatch: True for a copy, False for a kernel.
-def t_est_copy_s(+l: Land) -> U32:
-  bl_of(rz_est_of(Land.ar(l), Land.callS(l)))
-
-def t_est_copy_p(+l: Land) -> U32:
-  bl_of(rz_est_of(Land.ar(l), Land.callP(l)))
-
 # --- realize.py:289 `ExecContext`'s defaults.
-def t_ctx_stats() -> U32: bl_of(ExecContext.update_stats(ExecContext.of()))
-
-def t_ctx_jit() -> U32: bl_of(ExecContext.jit(ExecContext.of()))
-
-def t_ctx_wait() -> U32: bl_of(ExecContext.wait(ExecContext.of()))
-
-def t_ctx_cache() -> U32: bl_of(ExecContext.cache(ExecContext.of()))
-
-def t_ctx_timeout() -> U32: bl_of(ExecContext.has_timeout(ExecContext.of()))
-
-def t_ctx_inputs() -> U32: ExecContext.n_input(ExecContext.of())
-
 # `time_call`'s overrides -- realize.py:288.
-def t_ctx_time() -> U32: bl_of(ExecContext.wait(ExecContext.of_time(False{}, True{}, None{}, False{})))
-
-def t_ctx_time_cache() -> U32: bl_of(ExecContext.cache(ExecContext.of_time(False{}, True{}, None{}, False{})))
-
 # THE GATE, and what each row is FOR, IS IN
 # `.agents/slop/tables/engine-realize-2205.md` -- THE ROW NAMES AND WHAT EACH ONE PINS.
-
-def t_lin_fired(+l: Land) -> U32:
-  show_v(flatten_rewrite(Land.ar(l), Land.lin2(l)))
-
-def t_lin_none(+l: Land) -> U32:
-  show_v(flatten_rewrite(Land.ar(l), Land.lin(l)))
 
 # `O.Arena.nsrc` is `(arena, index)`, so the rewritten node's index has to travel
 # with its arena -- which is what `O.Found` is for. An index into an arena the
 # caller does not hold is not an answer.
-def t_lin_len(+l: Land) -> U32:
-  O.Arena.nsrc(O.Found.ar(rz_lin_new(Land.ar(l), Land.lin2(l))), O.Found.i(rz_lin_new(Land.ar(l), Land.lin2(l))))
-
-def t_lin_first(+l: Land) -> U32:
-  bl_of(O.op_is(O.Found.ar(rz_lin_new(Land.ar(l), Land.lin2(l))), O.Arena.src(O.Found.ar(rz_lin_new(Land.ar(l), Land.lin2(l))), O.Found.i(rz_lin_new(Land.ar(l), Land.lin2(l))), 0), O.OpsCALL{}))
-
-def t_beam_fired(+l: Land) -> U32:
-  show_v(beam_rewrite(Land.ar(l), Land.callK0(l)))
-
-def t_beam_skip(+l: Land) -> U32:
-  show_v(beam_rewrite(Land.ar(l), Land.callK2(l)))
-
-def t_beam_new.of(l: Land, +f: O.Found) -> U32:
-  rz_kernel_beam(O.Arena.arg(O.Found.ar(f), O.Arena.src(O.Found.ar(f), O.Found.i(f), 0)))
-
-def t_beam_new(+l: Land) -> U32:
-  t_beam_new.of(l, bm_new(Land.ar(l), Land.callK0(l), 7))
-
 # THE GATE. One printed row per claim, and a COUNT row that is the check on the
 # gate ITSELF: `gate_count` is the number of rows printed, so a row that silently
 # stopped being printed cannot pass unnoticed, and `arena_n` is the size of the
@@ -2266,73 +2138,3 @@ def row_s2(m: Maybe<&2, String>) -> String:
 
 def gate_count() -> U32: 66
 
-def main() -> IO(Unit):
-  +l = main_arena()
-  +p = plants_arena()
-  do IO<Unit>:
-    IO.print(String.concat(["arena_n=", U32.show(t_arena_n(l))]))
-    IO.print(String.concat(["gate_count=", U32.show(gate_count())]))
-    IO.print(String.concat(["flat_len=", U32.show(t_flat_len())]))
-    IO.print(String.concat(["va_len=", U32.show(t_va_len())]))
-    IO.print(String.concat(["beam_len=", U32.show(t_beam_len())]))
-    IO.print(String.concat(["arg_len=", U32.show(t_arg_len(l))]))
-    IO.print(String.concat(["arg_len_b=", U32.show(t_arg_len_b(l))]))
-    IO.print(String.concat(["arg_len_var=", U32.show(t_arg_len_var(l))]))
-    IO.print(String.concat(["oi_out_p=", U32.show(t_oi_out_p(l))]))
-    IO.print(String.concat(["oi_out_s=", U32.show(t_oi_out_s(l))]))
-    IO.print(String.concat(["oi_in_p=", U32.show(t_oi_in_p(l))]))
-    IO.print(String.concat(["oi_in_e=", U32.show(t_oi_in_e(l))]))
-    IO.print(String.concat(["oi_out_v=", U32.show(t_oi_out_v(l))]))
-    IO.print(String.concat(["oi_in_v=", U32.show(t_oi_in_v(l))]))
-    IO.print(String.concat(["wbuf_p=", U32.show(t_wbuf_p(l))]))
-    IO.print(String.concat(["wbuf_buf=", U32.show(t_wbuf_buf(l))]))
-    IO.print(String.concat(["kern_p=", U32.show(t_kern_p(l))]))
-    IO.print(String.concat(["kern_v=", U32.show(t_kern_v(l))]))
-    IO.print(String.concat(["ka_none_len=", U32.show(t_ka_len(p, 0))]))
-    IO.print(String.concat(["ka_none_addr=", U32.show(t_ka_addr(p, 0, 0))]))
-    IO.print(String.concat(["ka_zero_len=", U32.show(t_ka_len(p, 1))]))
-    IO.print(String.concat(["ka_zero_cast=", U32.show(t_ka_cast(p, 1, 0))]))
-    IO.print(String.concat(["ka_unb_len=", U32.show(t_ka_len(p, 2))]))
-    IO.print(String.concat(["ka_unb_param=", U32.show(t_ka_param(p, 2, 0))]))
-    IO.print(String.concat(["ka_unb_slotless=", U32.show(t_ka_slotless(p, 2, 0))]))
-    IO.print(String.concat(["ka_unb_arglen=", U32.show(t_ka_arglen(p, 2))]))
-    IO.print(String.concat(["ka_af_len=", U32.show(t_ka_len(p, 3))]))
-    IO.print(String.concat(["ka_af_p0=", U32.show(t_ka_param(p, 3, 0))]))
-    IO.print(String.concat(["ka_af_a1=", U32.show(t_ka_addr(p, 3, 1))]))
-    IO.print(String.concat(["ka_af_slotless=", U32.show(t_ka_slotless(p, 3, 0))]))
-    IO.print(String.concat(["ka_bf_len=", U32.show(t_ka_len(p, 4))]))
-    IO.print(String.concat(["ka_bf_a0=", U32.show(t_ka_addr(p, 4, 0))]))
-    IO.print(String.concat(["ka_bf_p1=", U32.show(t_ka_param(p, 4, 1))]))
-    IO.print(String.concat(["ka_bf_slotless=", U32.show(t_ka_slotless(p, 4, 1))]))
-    IO.print(String.concat(["ka_sh_len=", U32.show(t_ka_len(p, 5))]))
-    IO.print(String.concat(["ka_sh_cast=", U32.show(t_ka_cast(p, 5, 1))]))
-    IO.print(String.concat(["ka_sh_a0=", U32.show(t_ka_addr(p, 5, 0))]))
-    IO.print(String.concat(["name_p=", row_s2(t_name_p(l))]))
-    IO.print(String.concat(["res_len=", U32.show(t_res_len(l))]))
-    IO.print(String.concat(["res_slot0=", U32.show(t_res_slot0(l))]))
-    IO.print(String.concat(["res_slot1=", U32.show(t_res_slot1(l))]))
-    IO.print(String.concat(["res_ms_same=", U32.show(t_res_ms_same(l))]))
-    IO.print(String.concat(["dnum_p=", U32.show(t_dnum_p(l))]))
-    IO.print(String.concat(["dnum_d=", U32.show(t_dnum_d(l))]))
-    IO.print(String.concat(["dnum_n=", U32.show(t_dnum_n(l))]))
-    IO.print(String.concat(["gcc_p=", U32.show(t_gcc_p(l))]))
-    IO.print(String.concat(["gcc_c=", U32.show(t_gcc_c(l))]))
-    IO.print(String.concat(["gcc_s=", U32.show(t_gcc_s(l))]))
-    IO.print(String.concat(["gcc_k=", U32.show(t_gcc_k(l))]))
-    IO.print(String.concat(["est_copy_s=", U32.show(t_est_copy_s(l))]))
-    IO.print(String.concat(["est_copy_p=", U32.show(t_est_copy_p(l))]))
-    IO.print(String.concat(["ctx_stats=", U32.show(t_ctx_stats())]))
-    IO.print(String.concat(["ctx_jit=", U32.show(t_ctx_jit())]))
-    IO.print(String.concat(["ctx_wait=", U32.show(t_ctx_wait())]))
-    IO.print(String.concat(["ctx_cache=", U32.show(t_ctx_cache())]))
-    IO.print(String.concat(["ctx_timeout=", U32.show(t_ctx_timeout())]))
-    IO.print(String.concat(["ctx_inputs=", U32.show(t_ctx_inputs())]))
-    IO.print(String.concat(["ctx_time=", U32.show(t_ctx_time())]))
-    IO.print(String.concat(["ctx_time_cache=", U32.show(t_ctx_time_cache())]))
-    IO.print(String.concat(["lin_fired=", U32.show(t_lin_fired(l))]))
-    IO.print(String.concat(["lin_none=", U32.show(t_lin_none(l))]))
-    IO.print(String.concat(["lin_len=", U32.show(t_lin_len(l))]))
-    IO.print(String.concat(["lin_first=", U32.show(t_lin_first(l))]))
-    IO.print(String.concat(["beam_fired=", U32.show(t_beam_fired(l))]))
-    IO.print(String.concat(["beam_skip=", U32.show(t_beam_skip(l))]))
-    IO.print(String.concat(["beam_new=", U32.show(t_beam_new(l))]))

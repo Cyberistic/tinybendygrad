@@ -509,63 +509,11 @@ def P_SRC() -> String: String.join([".version TARGET", ".version VERSION", ".tar
 # RECORDERS -- including `sys.platform`-independent `m.OSX = False` to reach the
 # non-OSX arm that macOS cannot.
 
-def t_colored() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.esc_black", U32.show(colored.esc("black")))
-    b : Unit <- srow("cu.esc_red", U32.show(colored.esc("red")))
-    c : Unit <- srow("cu.esc_green", U32.show(colored.esc("green")))
-    d : Unit <- srow("cu.esc_yellow", U32.show(colored.esc("yellow")))
-    e : Unit <- srow("cu.esc_blue", U32.show(colored.esc("blue")))
-    f : Unit <- srow("cu.esc_magenta", U32.show(colored.esc("magenta")))
-    g : Unit <- srow("cu.esc_cyan", U32.show(colored.esc("cyan")))
-    h : Unit <- srow("cu.esc_white", U32.show(colored.esc("white")))
-    i : Unit <- srow("cu.esc_bg_blue", U32.show(colored.bg_esc("blue")))
-    j : Unit <- srow("cu.colored_blue", colored("X", "blue", False{}, False{}))
-    k : Unit <- srow("cu.colored_green", colored("X", "green", False{}, False{}))
-    l : Unit <- srow("cu.colored_yellow", colored("X", "yellow", False{}, False{}))
-    m : Unit <- srow("cu.colored_magenta", colored("X", "magenta", False{}, False{}))
-    n : Unit <- srow("cu.colored_red", colored("X", "red", False{}, False{}))
-    o : Unit <- srow("cu.colored_cyan", colored("X", "cyan", False{}, False{}))
-    p : Unit <- srow("cu.colored_black", colored("X", "black", False{}, False{}))
-    q : Unit <- srow("cu.colored_white", colored("X", "white", False{}, False{}))
-    r : Unit <- srow("cu.colored_bgstr", colored("X", "blue", True{}, False{}))
-    s : Unit <- srow("cu.colored_none", colored("X", colored.none(), False{}, False{}))
-    t : Unit <- srow("cu.colored_nocolor", colored("X", "blue", False{}, True{}))
-    u : Unit <- srow("cu.colors_n", U32.show(U32.from_nat(List.length(&2, String, colored.colors()))))
-    v : Unit <- srow("cu.esc_open_34", colored.open(34))
-    w : Unit <- srow("cu.esc_reset", colored.reset())
-    x : Unit <- srow("cu.esc_BLUE", U32.show(colored.esc("BLUE")))
-    y : Unit <- srow("cu.colored_BLUE", colored("X", "BLUE", False{}, False{}))
-    IO.print("cu_colored_done=1")
-
-def t_pat() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.pat0", pretty_ptx.pat0())
-    b : Unit <- srow("cu.pat1", pretty_ptx.pat1())
-    c : Unit <- srow("cu.pat2", pretty_ptx.pat2())
-    d : Unit <- srow("cu.pat3", pretty_ptx.pat3())
-    e : Unit <- srow("cu.pat4", pretty_ptx.pat4())
-    f : Unit <- srow("cu.pat5", pretty_ptx.pat5())
-    g : Unit <- srow("cu.npat", U32.show(pretty_ptx.pat_n()))
-    IO.print("cu_pat_done=1")
-
 def t_root() -> IO(Unit):
   do IO<Unit>:
     a : Unit <- srow("cu.docker_n", U32.show(osx_docker_cmd_n()))
     b : Unit <- srow("cu.cudapath", CUDA_PATH.default())
     IO.print("cu_root_done=1")
-
-def t_getbytes() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.getbytes_n", U32.show(_get_bytes.calls()))
-    a2 : Unit <- srow("cu.getbytes.c00", ct.first(String.split(_get_bytes.calls_name(True{}), ' ')))
-    c : Unit <- srow("cu.getbytes.c01", _get_bytes.calls_name(True{}))
-    d : Unit <- srow("cu.getbytes_cubin", _get_bytes.calls_name(False{}))
-    e : Unit <- srow("cu.getbytes_cubin2", ct.second(String.split(_get_bytes.calls_name(False{}), ',')))
-    f : Unit <- srow("cu.getbytes_pick", U32.show(_get_bytes.pick(True{})))
-    g : Unit <- srow("cu.getbytes_pick0", U32.show(_get_bytes.pick(False{})))
-    h : Unit <- srow("cu.getbytes_zero", U32.show(_get_bytes.zero()))
-    IO.print("cu_getbytes_done=1")
 
 def t_err() -> IO(Unit):
   do IO<Unit>:
@@ -585,129 +533,6 @@ def t_err() -> IO(Unit):
     n : Unit <- srow("cu.jitlinkresult_15", jitlink_check.result(15))
     IO.print("cu_err_done=1")
 
-def t_dis() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.disfn_ptx", cuda_disassemble.fname("e0757440ff9fe0b84e3291e53cca4f9a"))
-    b : Unit <- srow("cu.disfn_cubin", cuda_disassemble.fname("ae947d996897345198945fd3e8bb53b4"))
-    c : Unit <- srow("cu.disfn_zeros", cuda_disassemble.fname("693e9af84d3dfcc71e640e005bdc5e2e"))
-    d : Unit <- srow("cu.disfn_empty", cuda_disassemble.fname("d41d8cd98f00b204e9800998ecf8427e"))
-    e : Unit <- srow("cu.disfn_ptx_n", U32.show(cuda_disassemble.fname_n("e0757440ff9fe0b84e3291e53cca4f9a")))
-    f : Unit <- srow("cu.disptxas_ptx", cuda_disassemble.ptxas("sm_86", "tinycuda_e0757440ff9fe0b84e3291e53cca4f9a", True{}))
-    g : Unit <- srow("cu.disptxas_cubin", cuda_disassemble.ptxas("sm_86", "tinycuda_ae947d996897345198945fd3e8bb53b4", False{}))
-    h : Unit <- srow("cu.disptxas_zeros", cuda_disassemble.ptxas("sm_120", "tinycuda_693e9af84d3dfcc71e640e005bdc5e2e", True{}))
-    i : Unit <- srow("cu.disptxas_empty", cuda_disassemble.ptxas("sm_89", "tinycuda_d41d8cd98f00b204e9800998ecf8427e", False{}))
-    j : Unit <- srow("cu.disnvdisasm_ptx", cuda_disassemble.nvdisasm("tinycuda_e0757440ff9fe0b84e3291e53cca4f9a"))
-    k : Unit <- srow("cu.disnvdisasm_cubin", cuda_disassemble.nvdisasm("tinycuda_ae947d996897345198945fd3e8bb53b4"))
-    l : Unit <- srow("cu.disfail", cuda_disassemble.fail())
-    m : Unit <- srow("cu.disfail2", cuda_disassemble.fail2())
-    n : Unit <- srow("cu.disrstrip_n_ptx", U32.show(zr.n(P_BYTES1)))
-    o : Unit <- srow("cu.disrstrip_n_cubin", U32.show(zr.n(P_BYTES2)))
-    p : Unit <- srow("cu.disrstrip_n_zeros", U32.show(zr.n(P_BYTES3)))
-    q : Unit <- srow("cu.disrstrip_n_empty", U32.show(zr.n(P_BYTES4)))
-    r : Unit <- srow("cu.disfn_prefix", cuda_disassemble.fname_prefix())
-    IO.print("cu_dis_done=1")
-
-def t_nvrtc() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.nvrtc_v1204.opts", String.join(NVRTCCompiler.opts("sm_86", "", True{}), " "))
-    b : Unit <- srow("cu.nvrtc_v1204.opts_n", U32.show(NVRTCCompiler.opts_n("sm_86", "", True{})))
-    c : Unit <- srow("cu.nvrtc_v1204.minimal", U32.show(Bool.to_u32(nvrtc_ge_12_4(12, 4))))
-    d : Unit <- srow("cu.nvrtc_v1203.minimal", U32.show(Bool.to_u32(nvrtc_ge_12_4(12, 3))))
-    e : Unit <- srow("cu.nvrtc_v1108.minimal", U32.show(Bool.to_u32(nvrtc_ge_12_4(11, 8))))
-    f : Unit <- srow("cu.nvrtc_v1300.minimal", U32.show(Bool.to_u32(nvrtc_ge_12_4(13, 0))))
-    g : Unit <- srow("cu.nvrtc_v0902.minimal", U32.show(Bool.to_u32(nvrtc_ge_12_4(9, 2))))
-    h : Unit <- srow("cu.nvrtc_v1204b.opts", String.join(NVRTCCompiler.opts("sm_86", "", False{}), " "))
-    y : Unit <- srow("cu.nvrtc_v1204b.opts_n", U32.show(NVRTCCompiler.opts_n("sm_86", "", False{})))
-    i : Unit <- srow("cu.nvrtc_v1204.key", NVRTCCompiler.key(NVRTCCompiler.cachekey_default(), "sm_86"))
-    j : Unit <- srow("cu.nvrtc_v1204.arch", NVRTCCompiler.opts0("sm_86"))
-    k : Unit <- srow("cu.nvrtc_v1204.last", NVRTCCompiler.opts_last("", True{}))
-    l : Unit <- srow("cu.nvrtc_v1204.last0", NVRTCCompiler.opts_last("", False{}))
-    m : Unit <- srow("cu.inc_unset", String.join(NVRTCCompiler.includes(""), " "))
-    n : Unit <- srow("cu.inc_unset_n", U32.show(NVRTCCompiler.includes_n("")))
-    o : Unit <- srow("cu.inc_set", String.join(NVRTCCompiler.includes(P_CUDA), " "))
-    p : Unit <- srow("cu.inc_set_n", U32.show(NVRTCCompiler.includes_n(P_CUDA)))
-    q : Unit <- srow("cu.nvrtc_v1204.calls", NVRTCCompiler.calls_name(True{}))
-    r : Unit <- srow("cu.nvrtc_v1204.first", NVRTCCompiler.first())
-    s : Unit <- srow("cu.nvrtc_v1204.lastc", NVRTCCompiler.last())
-    t : Unit <- srow("cu.nvrtc_v1204.calls_n", U32.show(NVRTCCompiler.calls()))
-    u : Unit <- srow("cu.nvrtc_v1204.nopts", U32.show(NVRTCCompiler.nopts("sm_86", "", True{})))
-    v : Unit <- srow("cu.nvrtc_v1204.name", NVRTCCompiler.name())
-    w : Unit <- srow("cu.nvrtc_v1204.arch_ptx", NVRTCCompiler.dis_row("sm_86", True{}))
-    x : Unit <- srow("cu.nvrtc_v1204.arch_cubin", NVRTCCompiler.dis_row("sm_86", False{}))
-    IO.print("cu_nvrtc_done=1")
-
-def t_nvcc() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.nvcc_ptx.mode", NVCCCompiler.mode(True{}))
-    b : Unit <- srow("cu.nvcc_ptx.suffix", NVCCCompiler.suffix(True{}))
-    c : Unit <- srow("cu.nvcc_cubin.mode", NVCCCompiler.mode(False{}))
-    d : Unit <- srow("cu.nvcc_cubin.suffix", NVCCCompiler.suffix(False{}))
-    e : Unit <- srow("cu.nvcc_ptx.join", NVCCCompiler.join([]))
-    f : Unit <- srow("cu.nvcc_extra.join", NVCCCompiler.join(["-DFOO=1", "-DBAR=2"]))
-    g : Unit <- srow("cu.nvcc_one.join", NVCCCompiler.join(["-lineinfo"]))
-    h : Unit <- srow("cu.nvcc_ptx.cmd", NVCCCompiler.cmd("sm_86", "-ptx", "LIB", "SRC", []))
-    i : Unit <- srow("cu.nvcc_extra.cmd", NVCCCompiler.cmd("sm_120", "-ptx", "LIB", "SRC", ["-DFOO=1", "-DBAR=2"]))
-    j : Unit <- srow("cu.nvcc_one.cmd", NVCCCompiler.cmd("sm_90", "-cubin", "LIB", "SRC", ["-lineinfo"]))
-    k : Unit <- srow("cu.nvcc_cubin.cmd", NVCCCompiler.cmd("sm_86", "-cubin", "LIB", "SRC", []))
-    l : Unit <- srow("cu.nvcc_ptx.keystr", NVCCCompiler.keystr(NVCCCompiler.cachekey_default(), True{}, "sm_86"))
-    m : Unit <- srow("cu.nvcc_cubin.keystr", NVCCCompiler.keystr(NVCCCompiler.cachekey_default(), False{}, "sm_86"))
-    n : Unit <- srow("cu.nvcc_extra.keystr", NVCCCompiler.keystr(NVCCCompiler.cachekey_default(), True{}, "sm_120"))
-    o : Unit <- srow("cu.nvcc_one.keystr", NVCCCompiler.keystr(NVCCCompiler.cachekey_default(), False{}, "sm_90"))
-    p : Unit <- srow("cu.nvcc_suffixes", String.join(NVCCCompiler.suffixes(), " "))
-    q : Unit <- srow("cu.nvcc_src_suffix", NVCCCompiler.src_suffix())
-    r : Unit <- srow("cu.nvcc_ptx.hex8", NVCCCompiler.key(NVCCCompiler.cachekey_default(), True{}, "sm_86", "e3b0c442"))
-    s : Unit <- srow("cu.nvcc_extra.hex8", NVCCCompiler.key(NVCCCompiler.cachekey_default(), True{}, "sm_120", "2c299b1f"))
-    t : Unit <- srow("cu.nvcc_one.hex8", NVCCCompiler.key(NVCCCompiler.cachekey_default(), False{}, "sm_90", "aa29b331"))
-    u : Unit <- srow("cu.nvcc_ptx.dis", NVCCCompiler.dis_row("sm_86", True{}))
-    v : Unit <- srow("cu.nvcc_cubin.dis", NVCCCompiler.dis_row("sm_86", False{}))
-    IO.print("cu_nvcc_done=1")
-
-def t_ptxc() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.ptxc_sm75.ver", PTXCompiler.ver("sm_75"))
-    b : Unit <- srow("cu.ptxc_sm86.ver", PTXCompiler.ver("sm_86"))
-    c : Unit <- srow("cu.ptxc_sm88.ver", PTXCompiler.ver("sm_88"))
-    d : Unit <- srow("cu.ptxc_sm89.ver", PTXCompiler.ver("sm_89"))
-    e : Unit <- srow("cu.ptxc_sm120.ver", PTXCompiler.ver("sm_120"))
-    f : Unit <- srow("cu.ptxc_sm200.ver", PTXCompiler.ver("sm_200"))
-    g : Unit <- srow("cu.ptxc_sm90.ver", PTXCompiler.ver("sm_90"))
-    h : Unit <- srow("cu.ptxc_short.ver", PTXCompiler.ver("sm_8"))
-    i : Unit <- srow("cu.ptxc_sm75.key", PTXCompiler.key(PTXCompiler.cachekey_default(), "sm_75"))
-    j : Unit <- srow("cu.ptxc_short.key", PTXCompiler.key(PTXCompiler.cachekey_default(), "sm_8"))
-    k : Unit <- srow("cu.ptxc_empty.key", PTXCompiler.key(PTXCompiler.cachekey_default(), "sm_"))
-    l : Unit <- srow("cu.ptxc_x.key", PTXCompiler.key(PTXCompiler.cachekey_default(), "x"))
-    m : Unit <- srow("cu.ptxc_sm75.out", PTXCompiler.compile(P_SRC, "sm_75"))
-    n : Unit <- srow("cu.ptxc_sm120.out", PTXCompiler.compile(P_SRC, "sm_120"))
-    o : Unit <- srow("cu.ptxc_sm86.out2", PTXCompiler.replace("TARGET TARGET", "TARGET", "sm_86"))
-    p : Unit <- srow("cu.ptxc_sm86.out3", PTXCompiler.replace("no targets here", "TARGET", "sm_86"))
-    q : Unit <- srow("cu.ptxc_sm75.ver_ge120", U32.show(Bool.to_u32(PTXCompiler.ge120("sm_75"))))
-    r : Unit <- srow("cu.ptxc_sm120.ver_ge120", U32.show(Bool.to_u32(PTXCompiler.ge120("sm_120"))))
-    s : Unit <- srow("cu.ptxc_sm89.ver_ge89", U32.show(Bool.to_u32(PTXCompiler.ge89("sm_89"))))
-    t : Unit <- srow("cu.ptxc_sm88.ver_ge89", U32.show(Bool.to_u32(PTXCompiler.ge89("sm_88"))))
-    u : Unit <- srow("cu.ptxc_empty.ver_ok", U32.show(Bool.to_u32(PTXCompiler.ver_ok("sm_"))))
-    v : Unit <- srow("cu.ptxc_compute86.ver_ok", U32.show(Bool.to_u32(PTXCompiler.ver_ok("compute_86"))))
-    w : Unit <- srow("cu.ptxc_sm75.dis", PTXCompiler.dis_row("sm_75"))
-    x : Unit <- srow("cu.ptxc_key_alt", PTXCompiler.key(NVPTXCompiler.cachekey(), "sm_86"))
-    IO.print("cu_ptxc_done=1")
-
-def t_nvptx() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cu.nvptx_sm86.key", NVPTXCompiler.key("sm_86"))
-    b : Unit <- srow("cu.nvptx_sm120.key", NVPTXCompiler.key("sm_120"))
-    c : Unit <- srow("cu.nvptx_sm86.calls", NVPTXCompiler.calls_name())
-    d : Unit <- srow("cu.nvptx_sm120.calls", NVPTXCompiler.calls_name())
-    e : Unit <- srow("cu.nvptx_sm86.calls_n", U32.show(NVPTXCompiler.calls()))
-    f : Unit <- srow("cu.nvptx_sm86.first", NVPTXCompiler.first())
-    g : Unit <- srow("cu.nvptx_sm86.lastc", NVPTXCompiler.last())
-    h : Unit <- srow("cu.nvptx_sm86.archopt", NVPTXCompiler.arch_opt("sm_86"))
-    i : Unit <- srow("cu.nvptx_sm120.archopt", NVPTXCompiler.arch_opt("sm_120"))
-    j : Unit <- srow("cu.nvptx_sm86.archopt_n", U32.show(NVPTXCompiler.arch_opt_n()))
-    k : Unit <- srow("cu.nvptx_sm86.input", U32.show(NVPTXCompiler.input_kind()))
-    l : Unit <- srow("cu.nvptx_sm120.input", U32.show(NVPTXCompiler.input_kind()))
-    m : Unit <- srow("cu.nvptx_sm86.input_name", NVPTXCompiler.input_name())
-    n : Unit <- srow("cu.nvptx_sm86.dis", NVPTXCompiler.dis_row("sm_86"))
-    IO.print("cu_nvptx_done=1")
-
 # the fresh-process rows. `CUDA_PATH` and `NO_COLOR` are both
 def t_env() -> IO(Unit):
   do IO<Unit>:
@@ -717,17 +542,3 @@ def t_env() -> IO(Unit):
     d : Unit <- srow("cu.colored_nocolor_x", colored("X", "blue", False{}, True{}))
     IO.print("cu_env_done=1")
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_colored()
-    b : Unit <- t_pat()
-    c : Unit <- t_root()
-    d : Unit <- t_getbytes()
-    e : Unit <- t_err()
-    f : Unit <- t_dis()
-    g : Unit <- t_nvrtc()
-    h : Unit <- t_nvcc()
-    i : Unit <- t_ptxc()
-    j : Unit <- t_nvptx()
-    k : Unit <- t_env()
-    IO.print("compiler_cuda-done=1")

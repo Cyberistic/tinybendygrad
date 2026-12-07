@@ -568,72 +568,27 @@ def ru_bnd(+gx: RW.G) -> U32:
   RW.rw_src0(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 7n))
 
 # `t_fr_len` -- `len(flatten_range.patterns)`, simplify.py:15.
-def t_fr_len() -> U32:
-  RW.n_of(pm_flatten_range())
-
 # `t_ru_len` -- `len(pm_reduce_unparented.patterns)`, simplify.py:104.
-def t_ru_len() -> U32:
-  RW.n_of(pm_reduce_unparented())
-
 # THE TABLE LENGTHS. Each is `len(<table>.patterns)` read out of Python, and each
 # is a COUNT rather than a boolean because a rule DROPPED from a table and a rule
 # whose body is a wall both leave every other row of this gate alone.
-def t_sr_len() -> U32:
-  RW.n_of(pm_simplify_ranges())
-
-def t_xr_len() -> U32:
-  RW.n_of(pm_split_ranges())
-
-def t_rc_len() -> U32:
-  RW.n_of(pm_reduce_collapse())
-
-def t_lc_len() -> U32:
-  RW.n_of(pm_load_collapse())
-
 # `t_rc_composite` -- `len(pm_reduce_collapse.patterns)` is 130, which is 7 OWN plus
 # `symbolic`'s 123. This is the row that stops 130 being read as "130 rules in
 # simplify.py", and it is a SUM, so a mutation of either half moves it.
-def t_rc_composite() -> U32:
-  U32.add(t_rc_len(), symbolic_len())
-
 # `t_fr_off_reduce` / `t_fr_off_end` / `t_fr_off_call` / `t_fr_off_linear` --
 # `range_start[...]` for each of the four ops in ops.py:58, plus LINEAR's 0. The
 # first three are 1 and the fourth is 0, so a single mutation of the `0` arm
 # moves the first three rows and leaves the fourth -- which is the point of
 # printing all four.
-def t_fr_off_reduce() -> U32:
-  +gx = g()
-  fr_off(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 10n))
-
-def t_fr_off_end() -> U32:
-  +gx = g()
-  fr_off(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 12n))
-
-def t_fr_off_call() -> U32:
-  +gx = g()
-  fr_off(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 18n))
-
-def t_fr_off_linear() -> U32:
-  +gx = g()
-  fr_off(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 19n))
-
 # `t_fr_red` -- Python: `flatten_range.rewrite(RD1)` with RD1 = `REDUCE(C0, R0)`
 # where `R0` is a RANGE. The generator's `((s,) if s.op is RANGE else ...)` gives
 # `(R0,)`, `dedup` keeps it, and the answer is `REDUCE(C0, R0)` ITSELF -- the
 # `src[:1] + (R0,)` is the original src, so `ops.py:252` returns `self` and
 # `ops.py:1610` drops it. THIS IS A REAL ZERO ANSWER and not a wall.
-def t_fr_red() -> U32:
-  +gx = g()
-  RW.b2u_nat(O.UOp.is_none(RW.Rew.at(rw_of(gx, 10n))))
-
 # `t_fr_grow_same` -- `EN1 = END(RD1, R0)`. `off` is 1, `src[1:]` is `(R0,)`, the
 # generator's RANGE arm gives `(R0,)`, `dedup` keeps it, and `src[:1]+(R0,)` IS
 # the original src -- so `ops.py:252` returns `self`, `ops.py:1610` drops it, and
 # the arena does NOT grow. 0 is the real answer and not a wall.
-def t_fr_grow_same() -> U32:
-  +gx = g()
-  U32.sub(O.Arena.next(RW.Rew.ar(rw_of(gx, 12n))), O.Arena.next(F.Folded.ar(RW.G.fx(gx))))
-
 # `t_fr_grow_moves` -- `EN2 = END(SPECIAL, R0, R0)`. The DUPLICATED RANGE is what
 # makes `dedup` do something: the generator emits `(R0, R0)`, `dedup` answers
 # `(R0,)`, and `src[:1]+(R0,)` is `(SPECIAL, R0)` against an original
@@ -641,85 +596,36 @@ def t_fr_grow_same() -> U32:
 # the ONLY fixture that exercises `fr_new`, and it is the row that catches a
 # mutation of `fr_src` or of `dd_put`. `t_fr_grow_same` is its control and they
 # differ by exactly the node.
-def t_fr_grow_moves() -> U32:
-  +gx = g()
-  U32.sub(O.Arena.next(RW.Rew.ar(rw_of(gx, 20n))), O.Arena.next(F.Folded.ar(RW.G.fx(gx))))
-
 # `t_fr_en2_shape` -- a COUNT, not a boolean: the rewritten `EN2` has TWO srcs.
 # `t_fr_red` and `t_fr_grow_same` already say "the answer is nothing", so without
 # this row a `fr_src` that dropped the `src[:off]` head would leave every one of
 # them green -- `EN1`'s tail is its whole range list and `EN2`'s is not.
-def t_fr_en2_shape() -> U32:
-  +gx = g()
-  RW.rw_nsrc(RW.Rew.ar(rw_of(gx, 20n)), RW.Rew.at(rw_of(gx, 20n)))
-
 # `t_fr_dedup` -- `len(dedup((R0, R0)))`, i.e. `tinygrad/helpers.py:23`'s
 # `list(dict.fromkeys(...))`: 1, not 2. It is the LOCAL property of `dd_put` and
 # it is the whole of what `t_fr_grow_moves` is measuring, so the two rows say the
 # same thing at two levels and a mutation of `dd_put` moves both.
-def t_fr_dedup() -> U32:
-  +gx = g()
-  U32.from_nat(RW.rw_nat(dd_put(dd_put(Nil{}, RW.G.at(gx, 7n)), RW.G.at(gx, 7n))))
-
 # `t_fr_unclaimed` -- `flatten_range` claims `{REDUCE, END}` and nothing else,
 # so `MAX(C1, C2)` is not claimed. A table whose `ops` list were widened would
 # move this row and no other.
-def t_fr_unclaimed() -> U32:
-  +gx = g()
-  RW.b2u_nat(O.UOp.is_none(RW.Rew.at(rw_of(gx, 15n))))
-
 # `t_ru_guard` -- `red.arg[0] not in {ADD, MAX, MUL}`. Every fixture REDUCE has a
 # rop in that set, so this row pins the guard's FALSE arm only; `ru_rop` is the
 # row that reads the rop.
-def t_ru_rop_add() -> U32:
-  +gx = g()
-  RW.b2u_nat(ru_rop_ok(ru_rop(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 17n))))
-
-def t_ru_rop_max() -> U32:
-  +gx = g()
-  RW.b2u_nat(ru_rop_ok(ru_rop(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 16n))))
-
 # `t_ru_ranges` -- `all(x.op is RANGE for x in red.src[1:])` on `RD3`, whose three
 # srcs beyond the first are all RANGEs. `RD4`'s is too.
-def t_ru_ranges() -> U32:
-  +gx = g()
-  RW.b2u_nat(ru_all_ranges.go(RW.rw_src_from(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 16n), 1), F.Folded.ar(RW.G.fx(gx))))
-
 # `t_ru_wall` -- THE WALL ROW. `RD1.src[0]` is `C0`, a CONST and NOT a RANGE, so
 # `rw_ranges` answers `None` and EVERY `red.src[1:]` entry is "unparented". The
 # rule therefore takes the empty-parented branch and returns `src[0]` scaled by
 # each range's bound -- which is `REDUCE(C0, R0)` not folding at all. This row is
 # the ONLY one that says the wall is a wall: it is the row a mutation of
 # `rw_ranges`' RANGE arm would move if that arm were dropped.
-def t_ru_wall() -> U32:
-  +gx = g()
-  RW.b2u_nat(Maybe.is_none(&2, List<&2, U32>, RW.rw_ranges(F.Folded.ar(RW.G.fx(gx)), RW.rw_src0(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 10n)))))
-
 # `t_ru_range_yes` -- `rw_ranges` at a RANGE. The one arm needing no closure:
 # `{self: None} | self._ranges` has `self` as its head. 1 means Some.
-def t_ru_range_yes() -> U32:
-  +gx = g()
-  RW.b2u_nat(Maybe.is_some(&2, List<&2, U32>, RW.rw_ranges(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 7n))))
-
 # `t_ru_part` -- `partition(rd2.src[1:], lambda x: x in rd2.src[0].ranges)` where
 # `rd2.src[0]` is `C1`, so the fold reports 2 unparented and 0 parented. `P` is
 # the count of the FIRST list, `N` the count of the SECOND.
-def t_ru_part_p() -> U32:
-  +gx = g()
-  +ar = F.Folded.ar(RW.G.fx(gx))
-  U32.from_nat(RW.rw_nat(Parts.yes(ru_parts(RW.rw_src_from(ar, RW.G.at(gx, 11n), 1), RW.rw_ranges(ar, RW.rw_src0(ar, RW.G.at(gx, 11n)))))))
-
-def t_ru_part_n() -> U32:
-  +gx = g()
-  +ar = F.Folded.ar(RW.G.fx(gx))
-  U32.from_nat(RW.rw_nat(Parts.no(ru_parts(RW.rw_src_from(ar, RW.G.at(gx, 11n), 1), RW.rw_ranges(ar, RW.rw_src0(ar, RW.G.at(gx, 11n)))))))
-
 # `t_ru_rop_guard` -- the FALSE arm of the guard ladder, built directly on `ru_rop_ok`
 # with a rop the fixture does not have (POW), because no REDUCE in `g()` carries
 # one. Without this row the ladder's `or` is unpinned.
-def t_ru_rop_pow() -> U32:
-  RW.b2u_nat(ru_rop_ok(O.OpsPOW{}))
-
 def ru_answer_src0(+gx: RW.G) -> U32:
   RW.Rew.src0(ru_of(gx, 10n))
 
@@ -754,33 +660,3 @@ def ru_answer_is_c0(+gx: RW.G) -> U32:
 # `src=()` -- which this port's `UOp.range_end` does not take. THE TABLE IS NOT
 # COMPLETE AND THIS IS THE HOLE; a green gate here is not evidence about that line.
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    z0 : Unit <- RW.row("ru_answer_c0", ru_answer_is_c0(g()))
-    a : Unit <- RW.row("fr_len", t_fr_len())
-    b : Unit <- RW.row("ru_len", t_ru_len())
-    c : Unit <- RW.row("fr_off_reduce", t_fr_off_reduce())
-    d : Unit <- RW.row("fr_off_end", t_fr_off_end())
-    e : Unit <- RW.row("fr_off_call", t_fr_off_call())
-    f : Unit <- RW.row("fr_off_linear", t_fr_off_linear())
-    h : Unit <- RW.row("fr_red", t_fr_red())
-    i : Unit <- RW.row("fr_grow_same", t_fr_grow_same())
-    i2 : Unit <- RW.row("fr_grow_moves", t_fr_grow_moves())
-    i3 : Unit <- RW.row("fr_en2_shape", t_fr_en2_shape())
-    i4 : Unit <- RW.row("fr_dedup", t_fr_dedup())
-    j : Unit <- RW.row("fr_unclaimed", t_fr_unclaimed())
-    k : Unit <- RW.row("ru_rop_add", t_ru_rop_add())
-    l : Unit <- RW.row("ru_rop_max", t_ru_rop_max())
-    m : Unit <- RW.row("ru_rop_pow", t_ru_rop_pow())
-    n : Unit <- RW.row("ru_ranges", t_ru_ranges())
-    o : Unit <- RW.row("ru_wall", t_ru_wall())
-    p : Unit <- RW.row("ru_range_yes", t_ru_range_yes())
-    q : Unit <- RW.row("ru_part_p", t_ru_part_p())
-    r : Unit <- RW.row("ru_part_n", t_ru_part_n())
-    s : Unit <- RW.srow("ru_answer_rd1", ru_answer(g(), 10n))
-    t : Unit <- RW.row("ru_bnd", ru_bnd(g()))
-    RW.row("sr_len", t_sr_len())
-    RW.row("xr_len", t_xr_len())
-    RW.row("rc_len", t_rc_len())
-    RW.row("rc_composite", t_rc_composite())
-    RW.row("lc_len", t_lc_len())

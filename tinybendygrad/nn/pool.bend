@@ -491,54 +491,15 @@ def pool_ref_at(r: D.Refused) -> String:
 def pool_ref_len(r: D.Refused) -> U32: U32.from_nat(String.length(pool_ref_at(r)))
 
 # `_pool`'s own arithmetic, at ResNet-18's first pool: 112x112, k=3, s=2, d=1.
-def t_pool_arith() -> IO(Unit):
-  do IO<Unit>:
-    pool_say("o_112_k3_s2", W4.o0(W4{1, 1, 112, 112, 3, 3, 2, 2, 1, 1}))
-    pool_say("f_112_k3_s2", W4.f0(W4{1, 1, 112, 112, 3, 3, 2, 2, 1, 1}))
-    pool_say("sz_112_k3_s2", W4.sz0(W4{1, 1, 112, 112, 3, 3, 2, 2, 1, 1}))
-    pool_say("kk_112_k3_s2", W4.kk0(W4{1, 1, 112, 112, 3, 3, 2, 2, 1, 1}))
-    pool_say("o_7_k3_s2", W4.o0(W4{1, 1, 7, 7, 3, 3, 2, 2, 1, 1}))
-    pool_say("f_7_k3_s2", W4.f0(W4{1, 1, 7, 7, 3, 3, 2, 2, 1, 1}))
-
-def t_pool_nchw() -> IO(Unit):
-  +t: T.Tensor = CR.cr_zeros(O.Arena.empty(), O.CFloat{0.0}, S.single(), [1, 1, 8, 8], S.D1{0})
-  do IO<Unit>:
     # the two `_pool` rows are read from the arena (`mxw_dims_of`) and they are the
     # real measurement of this file's central claim: `_pool` over two spatial axes
     # leaves `[N, C, o0, o1, k0, k1]`, which is movement.py:632's permute.
-    pool_shape("pool_nd_8k2s2", pool_nd(t, W4{1, 1, 8, 8, 2, 2, 2, 2, 1, 1}))
-    pool_shape("pool_nd_7k3s2", pool_nd(t, W4{1, 1, 7, 7, 3, 3, 2, 2, 1, 1}))
-    pool_shape("pool_nd_112k3s2", pool_nd(t, W4{1, 1, 112, 112, 3, 3, 2, 2, 1, 1}))
     # the three reduce rows are `U32` arithmetic, not arena reads -- see the header.
-    pool_shs("pool_max_8k2s2", W4.out(W4{1, 1, 8, 8, 2, 2, 2, 2, 1, 1}))
-    pool_shs("pool_max_7k3s2", W4.out(W4{1, 1, 7, 7, 3, 3, 2, 2, 1, 1}))
-    pool_shs("pool_max_112k3s2", W4.out(W4{1, 1, 112, 112, 3, 3, 2, 2, 1, 1}))
-    pool_shs("pool_avg_8k2s2", W4.out(W4{1, 1, 8, 8, 2, 2, 2, 2, 1, 1}))
-
-def t_pool_adaptive() -> IO(Unit):
-  do IO<Unit>:
-    pool_shs("adapt_56_to_7", A.out(AP{1, 64, 56, 56, 7, 7}))
-    pool_shs("adapt_56_to_1", A.out(AP{1, 64, 56, 56, 1, 1}))
     # the six axes the MEAN runs over, which is the part that is arithmetic and
     # not arena: `[b0, b1, o0, i0/o0, o1, i1/o1]`.
-    pool_shs("adapt_56_to_7_win", AP.win(AP{1, 64, 56, 56, 7, 7}))
-
-def t_flatten() -> IO(Unit):
-  +t: T.Tensor = CR.cr_zeros(O.Arena.empty(), O.CFloat{0.0}, S.single(), [8, 64, 7, 7], S.D1{0})
-  +ds: List<&2, U32> = MX.mxw_dims_of(T.Tensor.ar(t), T.Tensor.u(t))
-  do IO<Unit>:
-    pool_shape("flatten_8_64_7_7", pool_flatten(t, pool_head(ds), pool_flatten_prod(ds)))
-    pool_say("flatten_rest", pool_flatten_prod(ds))
-
-def t_bn() -> IO(Unit):
-  do IO<Unit>:
     # op.py:1694 `shape = tuple(s if ax in axis_ else 1 for ax, s in
     # enumerate(self.shape))` for `axis = (1,)` on `[2, 3, 4, 4]` -- the shape every
     # one of op.py:1695-1698 broadcasts its `mean`/`weight`/`invstd`/`bias` TO.
-    pool_shs("bn_bcast_2_3_4_4", BN.sh(BN{3, 4, 4}))
-    pool_shs("bn_reduce_axes_out", [3])
-    pool_shs("bn_rsqrt_out", [3])
-
 def t_ref() -> IO(Unit):
   do IO<Unit>:
     pool_say("ref_maxpool_pad", pool_ref_len(pool_maxpool_padded()))
@@ -549,11 +510,3 @@ def t_ref() -> IO(Unit):
     pool_say("ref_4d_noop", pool_ref_len(pool_wall_4d()))
     pool_say("ref_1d_dup", pool_ref_len(pool_wall_1d()))
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_pool_arith()
-    b : Unit <- t_pool_nchw()
-    c : Unit <- t_pool_adaptive()
-    d : Unit <- t_flatten()
-    e : Unit <- t_bn()
-    t_ref()

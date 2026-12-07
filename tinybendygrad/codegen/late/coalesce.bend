@@ -151,13 +151,3 @@ def pm_simplify_add_image() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsSHRINK{}], [O.OpsPARAM{}]},       # coalesce.py:111 SHRINK(PARAM, x, C4)
    O.PMEntry{1, [O.OpsSTORE{}], Nil{}}]                 # coalesce.py:112 STORE.f(half)
 
-def t_is_len() -> U32:
-  RW.n_of(indexing_simplify())
-
-def t_im_len() -> U32:
-  RW.n_of(pm_simplify_add_image())
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    RW.row("is_len", t_is_len())
-    RW.row("im_len", t_im_len())

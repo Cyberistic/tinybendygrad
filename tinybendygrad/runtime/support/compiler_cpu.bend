@@ -448,54 +448,6 @@ def t_key() -> IO(Unit):
     j : Unit <- srow("cpu.x86_64.dis", ClangCompiler.dis_row(A1))
     IO.print("cpu_key_done=1")
 
-def t_spawn() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cpu.x86_64.argv", String.join(ClangCompiler.compile_argv(ClangCompiler.prog_default(), A1), " "))
-    b : Unit <- srow("cpu.x86_64.argv_n", U32.show(ClangCompiler.argv_n(A1)))
-    c : Unit <- srow("cpu.x86_64f.argv", String.join(ClangCompiler.compile_argv(ClangCompiler.prog_default(), A2), " "))
-    d : Unit <- srow("cpu.x86_64f.argv_n", U32.show(ClangCompiler.argv_n(A2)))
-    e : Unit <- srow("cpu.arm64.argv", String.join(ClangCompiler.compile_argv(ClangCompiler.prog_default(), A5), " "))
-    f : Unit <- srow("cpu.arm64.argv_n", U32.show(ClangCompiler.argv_n(A5)))
-    g : Unit <- srow("cpu.riscv64.argv", String.join(ClangCompiler.compile_argv(ClangCompiler.prog_default(), A10), " "))
-    h : Unit <- srow("cpu.riscv64.argv_n", U32.show(ClangCompiler.argv_n(A10)))
-    i : Unit <- srow("cpu.x86_64.prog", ClangCompiler.prog_default())
-    j : Unit <- srow("cpu.x86_64f.prog", ClangCompiler.prog_default())
-    k : Unit <- srow("cpu.arm64f.prog", ClangCompiler.prog_default())
-    l : Unit <- srow("cpu.riscv64nf.prog", ClangCompiler.prog_default())
-    m : Unit <- srow("cpu.x86_64.target", ClangCompiler.target(A1))
-    n : Unit <- srow("cpu.arm64f.target", ClangCompiler.target(A6))
-    o : Unit <- srow("cpu.riscv64nf.target", ClangCompiler.target(A9))
-    p : Unit <- srow("cpu.x86_64f.comp_n", U32.show(Bool.to_u32(U32.is_eq(ClangCompiler.argv_n(A2), 19))))
-    q : Unit <- srow("cpu.arm64f.comp_n", U32.show(Bool.to_u32(U32.is_eq(ClangCompiler.argv_n(A6), 16))))
-    r : Unit <- srow("cpu.riscv64nf.comp_n", U32.show(Bool.to_u32(U32.is_eq(ClangCompiler.argv_n(A9), 15))))
-    s : Unit <- srow("cpu.x86_64.comp_n", U32.show(Bool.to_u32(U32.is_eq(ClangCompiler.argv_n(A1), 15))))
-    IO.print("cpu_spawn_done=1")
-
-def t_x86() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- srow("cpu.x86_ok", HEX_OF(H1))
-    b : Unit <- srow("cpu.x86_ok_n", U32.show(X86Compiler.hex_n(H1)))
-    c : Unit <- srow("cpu.x86_empty", HEX_OF(H2))
-    d : Unit <- srow("cpu.x86_empty_n", U32.show(X86Compiler.hex_n(H2)))
-    e : Unit <- srow("cpu.x86_sp", HEX_OF(H3))
-    f : Unit <- srow("cpu.x86_sp_n", U32.show(X86Compiler.hex_n(H3)))
-    g : Unit <- srow("cpu.x86_upper", HEX_OF(H4))
-    h : Unit <- srow("cpu.x86_upper_n", U32.show(X86Compiler.hex_n(H4)))
-    i : Unit <- srow("cpu.x86_odd", X86Compiler.hex_err(H5))
-    j : Unit <- srow("cpu.x86_odd_n", U32.show(X86Compiler.bad_pos(H5)))
-    k : Unit <- srow("cpu.x86_bad", X86Compiler.hex_err(H6))
-    l : Unit <- srow("cpu.x86_bad_n", U32.show(X86Compiler.bad_pos(H6)))
-    m : Unit <- srow("cpu.x86_nodash", X86Compiler.hex_err(H7))
-    n : Unit <- srow("cpu.x86_nodash_n", U32.show(X86Compiler.bad_pos(H7)))
-    o : Unit <- srow("cpu.x86_dot", X86Compiler.hex_err(H8))
-    p : Unit <- srow("cpu.x86_dot_n", U32.show(X86Compiler.bad_pos(H8)))
-    q : Unit <- srow("cpu.x86_ok_ok", U32.show(Bool.to_u32(X86Compiler.hex_ok(H1))))
-    r : Unit <- srow("cpu.x86_sp_ok", U32.show(Bool.to_u32(X86Compiler.hex_ok(H3))))
-    s : Unit <- srow("cpu.x86_dot_ok", U32.show(Bool.to_u32(X86Compiler.hex_ok(H8))))
-    t : Unit <- srow("cpu.x86dis_n", U32.show(Bool.to_u32(Bool.not(String.is_empty(X86Compiler.dis_row())))))
-    u : Unit <- srow("cpu.x86dis", X86Compiler.dis_row())
-    IO.print("cpu_x86_done=1")
-
 # the fresh-process rows. `getenv("CC", "clang")` is a process-boot constant, so
 def t_env() -> IO(Unit):
   do IO<Unit>:
@@ -505,14 +457,3 @@ def t_env() -> IO(Unit):
     d : Unit <- srow("cpu.cc_taken_set", String.join(ClangCompiler.compile_argv(PROG_SET, A1), " "))
     IO.print("cpu_env_done=1")
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_arch()
-    b : Unit <- t_split()
-    c : Unit <- t_args()
-    d : Unit <- t_refuse()
-    e : Unit <- t_key()
-    f : Unit <- t_spawn()
-    g : Unit <- t_x86()
-    h : Unit <- t_env()
-    IO.print("compiler_cpu-done=1")

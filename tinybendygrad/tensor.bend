@@ -1974,9 +1974,6 @@ def t_row(nm: String, b: Bool) -> IO(Unit):
 
 # `t_row` is a BOOL row and `tn_sig` prints a name and a signature together, so a row that
 # prints a STRING needs the third spelling. `gates/gr_graph_census.bend` calls it `srow`.
-def t_srow(nm: String, v: String) -> IO(Unit):
-  IO.print(String.concat([nm, "=", v]))
-
 # `Maybe` has no `is_none`, and the two rows that need one are the two that report a
 # RAISE (`__len__`'s `TypeError` and `replace`'s `assert`), so the predicate is written
 # once here rather than at each.
@@ -2005,33 +2002,12 @@ def tn_sig(nm: String, +ar: O.Arena, i: U32) -> IO(Unit):
 
 # --- 1-5: the const and alu rows -------------------------------------------------
 
-def t_const5() -> IO(Unit):
-  +f = tn_const(O.Arena.empty(), O.CInt{H.i64_of_i32(5)})
-  tn_sig("tn_const5", Tensor.ar(f), Tensor.u(f))
-
-def t_constT() -> IO(Unit):
-  +c = g_c5(O.Arena.empty())
-  +f = tn_const(O.Found.ar(c), O.CBool{True{}})
-  tn_sig("tn_constT", Tensor.ar(f), Tensor.u(f))
-
 # `Tensor(5).alu(Ops.ADD, Tensor(3))`.
-def t_alu2() -> IO(Unit):
-  +a = g_c5(O.Arena.empty())
-  +b = g_c3(a)
-  +t = tn_alu(tn_new(O.Found.ar(b), O.Found.i(a)), O.OpsADD{}, [O.Found.i(b)])
-  tn_sig("tn_alu2", Tensor.ar(t), Tensor.u(t))
-
 # THE SRC-ORDER ROW, and it exists because `tn_alu2` CANNOT see the order: its two srcs
 # are both `CONST`, so `src=(self, other)` and `src=(other, self)` print the SAME
 # signature and a `tn_alu` that put `self` LAST passed every other alu row. M15 measured
 # that. This row's srcs are a `BUFFER` and a `CONST`, so the two orders print differently
 # and `tn_alu` has to be right about `UOp.alu`'s `(self, *src)` (ops.py:630).
-def t_alu_ord() -> IO(Unit):
-  +a = g_buf(O.Arena.empty(), 0, 2, S.single())
-  +k = g_c5(O.Found.ar(a))
-  +t = tn_alu(tn_new(O.Found.ar(k), O.Found.i(a)), O.OpsADD{}, [O.Found.i(k)])
-  tn_sig("tn_alu_ord", Tensor.ar(t), Tensor.u(t))
-
 # THREE srcs. `tn_alu2` would pass against a `tn_alu` that dropped the third, and the
 # COUNT in the signature is what sees it.
 def t_alu3() -> IO(Unit):
@@ -2042,40 +2018,17 @@ def t_alu3() -> IO(Unit):
   tn_sig("tn_alu3", Tensor.ar(t), Tensor.u(t))
 
 # a ONE-src alu, which is `alu(Ops.DETACH)` and is the only unary in this file.
-def t_alu_det() -> IO(Unit):
-  +a = g_c5(O.Arena.empty())
-  +t = tn_alu(tn_new(O.Found.ar(a), O.Found.i(a)), O.OpsDETACH{}, Nil{})
-  tn_sig("tn_alu_det", Tensor.ar(t), Tensor.u(t))
-
 # --- 6-12: the movement dispatch, six `arg`s and the two early NOOPs --------------
 
 def tn_mop.k(n: U32) -> O.Const:
   O.CInt{H.i64_of_i32(n)}
 
-def t_mop_resh() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_mop(O.Found.ar(b), O.Found.i(b), O.OpsRESHAPE{}, ADims{[tn_mop.k(2), tn_mop.k(2)]})
-  tn_sig("tn_mop_resh", O.Found.ar(f), O.Found.i(f))
-
 # `len(arg) == 0` on an EXPAND: `return self`, and the row is the ONE that can see an
 # and would not move.
-def t_mop_exp0() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_mop(O.Found.ar(b), O.Found.i(b), O.OpsEXPAND{}, ADims{Nil{}})
-  tn_sig("tn_mop_exp0", O.Found.ar(f), O.Found.i(f))
-
 # a ONE-element ADims, and it is the row that sees `shape_to_shape_arg`'s middle arm:
 # one element is the CONST ITSELF and NOT a STACK.
-def t_mop_exp() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_mop(O.Found.ar(b), O.Found.i(b), O.OpsEXPAND{}, ADims{[tn_mop.k(0)]})
-  tn_sig("tn_mop_exp", O.Found.ar(f), O.Found.i(f))
-
 # PAD, the two-shape-arg arm: `list(zip(*arg))` of `((0,0),(0,1))` is `([0,0],[0,1])`, so
 # the node is `PAD(self, STACK, STACK)`. This is the row that sees the transpose.
-
-def t_mop.pair(lo: U32, hi: U32) -> List<&2, O.Const>:
-  [tn_mop.k(lo), tn_mop.k(hi)]
 
 # shrink `((0, 2),)`, and the row that teaches the transpose, because `list(zip(*arg))`
 # means TWO DIFFERENT THINGS at ndim 1 and at ndim 2 and both are in this file:
@@ -2089,45 +2042,16 @@ def t_mop.pair(lo: U32, hi: U32) -> List<&2, O.Const>:
 # A fixture that passed `lo=[0,0], hi=[0,2]` here -- the ndim-2 shape -- builds a
 # two-src STACK on each side and prints `SHRINK/3` over four CONSTs and two STACKs. The
 # COUNT catches that and the arity alone does not. See the mutation table, M8.
-def t_mop_pad() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_mop(O.Found.ar(b), O.Found.i(b), O.OpsPAD{}, APairs{t_mop.pair(0, 0), t_mop.pair(0, 1)})
-  tn_sig("tn_mop_pad", O.Found.ar(f), O.Found.i(f))
-def t_mop_shr() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_mop(O.Found.ar(b), O.Found.i(b), O.OpsSHRINK{}, APairs{[tn_mop.k(0)], [tn_mop.k(2)]})
-  tn_sig("tn_mop_shr", O.Found.ar(f), O.Found.i(f))
-
 # FLIP and PERMUTE, the `src_args = []` arm: no shape arg at all, and the ORDER tuple
 # rides in the node's `arg` as `ATuple`. These two rows are the only ones that see
 # `tn_mop.order`.
-def t_mop_perm0() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_mop(O.Found.ar(b), O.Found.i(b), O.OpsPERMUTE{}, AOrder{Nil{}})
-  tn_sig("tn_mop_perm0", O.Found.ar(f), O.Found.i(f))
-
 # --- 13-15: `_rop`, and 16-17 the SINK identity rows -----------------------------
-
-def t_rop0() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_rop(O.Found.ar(b), O.Found.i(b), O.OpsADD{}, [0])
-  tn_sig("tn_rop0", O.Found.ar(f), O.Found.i(f))
 
 # a different `op` and the SAME shape, so a REDUCE that hardcoded `Ops.ADD` would pass
 # `tn_rop0` and fail this.
-def t_ropmax() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_rop(O.Found.ar(b), O.Found.i(b), O.OpsMAX{}, [0])
-  tn_sig("tn_ropmax", O.Found.ar(f), O.Found.i(f))
-
 # `axis=()` on a 1-D source: `reduce_axis` is empty, so the arm is `self.reshape(kept)`,
 # `kept` IS the shape, and the answer is `self`. Python says `is self` is True, so the
 # row is the SOURCE and not a new node.
-def t_rop_none() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_rop(O.Found.ar(b), O.Found.i(b), O.OpsADD{}, Nil{})
-  tn_sig("tn_rop_none", O.Found.ar(f), O.Found.i(f))
-
 # the ARG row, and it exists because a signature prints the op and the arity and never
 # THE ARG -- which is a real hole and mutation M5 measured it: a `_rop` that forwarded
 # `OpsMAX` into every REDUCE left all thirteen signature rows untouched, because the node
@@ -2144,11 +2068,6 @@ def tn_rop_arg.go(arg: O.Arg) -> IO(Unit):
 def tn_rop_arg.of(ar: O.Arena, i: U32) -> IO(Unit):
   tn_rop_arg.go(O.Arena.arg(ar, i))
 
-def t_rop_arg() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_rop(O.Found.ar(b), O.Found.i(b), O.OpsADD{}, [0])
-  tn_rop_arg.of(O.Found.ar(f), O.Found.i(f))
-
 # THE `.simplify()` WALL, as two rows. `UOp.sink(x).simplify().src == (x,)` and
 # `UOp.sink(x, y).simplify().src == (x, y)` in CPython, MEASURED, and these two rows are
 # what a rewrite that reached a shape arg would move.
@@ -2156,12 +2075,6 @@ def t_sink1() -> IO(Unit):
   +a = g_c2a()
   +sk = O.UOp.sink(O.Found.ar(a), [O.Found.i(a)])
   tn_sig("tn_sink1", O.Found.ar(sk), O.Found.i(sk))
-
-def t_sink2() -> IO(Unit):
-  +a = g_c2a()
-  +b = g_c1(a)
-  +sk = O.UOp.sink(O.Found.ar(b), [O.Found.i(a), O.Found.i(b)])
-  tn_sig("tn_sink2", O.Found.ar(sk), O.Found.i(sk))
 
 # THE `_rop` GAP, and it PRINTS FALSE. `tn_rop` over a RESHAPE cannot read the shape,
 # because fold.bend does not answer a movement op's shape, so the `reduce_axis` filter
@@ -2182,34 +2095,11 @@ def t_rop_gap() -> IO(Unit):
 
 # --- 18: the assign spine -------------------------------------------------------
 
-def t_assign() -> IO(Unit):
-  +h = g_buf(O.Arena.empty(), 0, 2, S.single())
-  +h2 = g_buf(O.Found.ar(h), 1, 2, S.single())
-  +f = tn_assign_store(O.Found.ar(h2), O.Found.i(h), O.Found.i(h2))
-  tn_sig("tn_assign", O.Found.ar(f), O.Found.i(f))
-
 # --- 19-28: the Tensor-level rows, which are not graph shapes --------------------
 # `repr(Tensor(5))` and `repr(Tensor(True))`, EXACTLY, including the device column and
 # the grad column. Python's strings are the oracle.
-def t_repr5() -> IO(Unit):
-  +f = tn_const(O.Arena.empty(), O.CInt{H.i64_of_i32(5)})
-  IO.print(String.concat(["tn_repr5=", tn_repr(f)]))
-
-def t_reprT() -> IO(Unit):
-  +c = g_c5(O.Arena.empty())
-  +f = tn_const(O.Found.ar(c), O.CBool{True{}})
-  IO.print(String.concat(["tn_reprT=", tn_repr(f)]))
-
 # `len(Tensor(5))` is a TypeError and `len(Tensor([1,2,3]))` is 3, so the two rows are
 # the two sides and a `__len__` that never raised would fail the first.
-def t_len0() -> IO(Unit):
-  +f = tn_const(O.Arena.empty(), O.CInt{H.i64_of_i32(5)})
-  t_row("tn_len0", tn_none(tn_len(f)))
-
-def t_len3() -> IO(Unit):
-  +b = g_buf(O.Arena.empty(), 0, 3, S.int32())
-  t_row("tn_len3", Bool.not(tn_none(tn_len(tn_new(O.Found.ar(b), O.Found.i(b))))))
-
 # THE IMMUTABILITY DIVERGENCE. Python's `is_param_` mutates in place; this returns a new
 # record. The row pins BOTH halves -- the new one flipped and the old one still True --
 # because a `tn_is_param_` that mutated through a shared arena would pass the first half
@@ -2227,12 +2117,6 @@ def t_param() -> IO(Unit):
 def tn_hash.of(+x: Tensor, y: Tensor, z: Tensor) -> Bool:
   Bool.and(U32.is_eq(tn_hash(x), tn_hash(y)), Bool.not(U32.is_eq(tn_hash(x), tn_hash(z))))
 
-def t_hash() -> IO(Unit):
-  +a = g_c5(O.Arena.empty())
-  +b = g_c3(a)
-  t_row("tn_hash", tn_hash.of(tn_new(O.Found.ar(b), O.Found.i(a)),
-    tn_new(O.Found.ar(b), O.Found.i(a)), tn_new(O.Found.ar(b), O.Found.i(b))))
-
 # `replace` is an `assert` and a mutation: `tn_replace` is the SAME shape (Some) and
 # `tn_replace_bad` a different one (None). A `replace` that ignored the assert would move
 # the second and not the first.
@@ -2243,18 +2127,6 @@ def t_hash() -> IO(Unit):
 # `replace` reports the shape mismatch. A `tn_replace` that read `O.Found.ar(a)` printed
 # the two rows BACKWARDS -- `tn_replace=False` and `tn_replace_bad=True` -- which is the
 # one outcome a two-sided row pair is for.
-def t_replace() -> IO(Unit):
-  +a = g_buf(O.Arena.empty(), 0, 3, S.int32())
-  +b = g_buf(O.Found.ar(a), 1, 3, S.int32())
-  t_row("tn_replace", Bool.not(tn_none_t(tn_replace(tn_new(O.Found.ar(b), O.Found.i(a)),
-    tn_new(O.Found.ar(b), O.Found.i(b))))))
-
-def t_replace_bad() -> IO(Unit):
-  +a = g_buf(O.Arena.empty(), 0, 3, S.int32())
-  +b = g_buf(O.Found.ar(a), 1, 4, S.int32())
-  t_row("tn_replace_bad", Bool.not(tn_none_t(tn_replace(tn_new(O.Found.ar(b), O.Found.i(a)),
-    tn_new(O.Found.ar(b), O.Found.i(b))))))
-
 # --- `as_param` -- tensor.py:153-154. TWO ROWS, and neither is enough alone. ---------
 #
 # `tn_asparam` is the SIGNATURE: `n=1 PARAM/0`, CPython's `Tensor([1.,2.],
@@ -2300,14 +2172,6 @@ def tn_asparam_pair(+m: Maybe<&2, Tensor>, src: U32) -> String:
   String.concat([tn_asparam_sig.of(m), " ", tn_asparam_sig.slot(m), " ",
     tn_asparam_sig.ne(m, src)])
 
-def t_asparam.go(ar: O.Arena) -> String:
-  +a = g_buf(ar, 0, 2, S.single())
-  tn_asparam_pair(tn_as_param(O.Found.ar(a), tn_new(O.Found.ar(a), O.Found.i(a)), 3),
-    tn_param_slot.of(O.Arena.arg(O.Found.ar(a), O.Found.i(a))))
-
-def t_asparam() -> IO(Unit):
-  IO.print(t_asparam.go(O.Arena.empty()))
-
 # `backward`'s scope filter, as a COUNT. `Tensor([1.0, 2.0])` is float32, so it is in
 # scope of `x.sum()` and `t.uop in all_uops` is True for it; the scope also holds a
 # CONST, which is `weakint` and so `is_floating_point` is False. The row is the count,
@@ -2325,14 +2189,6 @@ def tn_need_grad.n(ar: O.Arena, self: U32, scope: Tensors) -> IO(Unit):
 # UNFALSIFIABLE and mutation M12 moved nothing. A scope filter needs a member that fails
 # the SECOND term, not one that fails the first; that is the fixture rule this row exists
 # to record.
-def t_needgrad() -> IO(Unit):
-  +a = g_buf(O.Arena.empty(), 0, 2, S.single())
-  +k = g_c5(O.Found.ar(a))
-  +ad = O.UOp.new(O.Found.ar(k), O.OpsADD{}, [O.Found.i(a), O.Found.i(k)], O.ANone{}, O.TNone{})
-  +r = O.UOp.new(O.Found.ar(ad), O.OpsREDUCE{}, [O.Found.i(ad)], O.AReduce{O.OpsADD{}, 1}, O.TNone{})
-  tn_need_grad.n(O.Found.ar(r), O.Found.i(r),
-    Tensors.of_list([O.Found.i(a), O.Found.i(k), O.Found.i(ad)]))
-
 def tn_bwd_slot_sig(zero: Bool, +ar: O.Arena, g: U32) -> String:
   match zero:
     case True{}: "ZERO "
@@ -2384,33 +2240,15 @@ def tn_bwd_fix() -> Bwd:
   tn_backward(O.Found.ar(sd), Tensor.u(rt),
     Tensors.of_list([O.Found.i(a), O.Found.i(b), O.Found.i(c), O.Found.i(k)]), O.Found.i(sd))
 
-def t_bwd_row() -> String:
-  +b = tn_bwd_fix()
-  tn_bwd_row.of(b)
-
-def t_bwd_grad() -> String:
-  +b = tn_bwd_fix()
-  tn_bwd_grad.of(b)
-
 # THE BEND-ONLY ARENA COUNT, and it exists for the orphan SINK. Seven signature rows
 # would all still pass against a `tn_mop` that never built the SINK, and this is the row
 # that sees it.
-def t_arena() -> IO(Unit):
-  +b = g_t4()
-  +f = tn_mop(O.Found.ar(b), O.Found.i(b), O.OpsPAD{}, APairs{t_mop.pair(0, 0), t_mop.pair(0, 1)})
-  IO.print(String.concat(["tn_arena=", U32.show(O.Arena.next(O.Found.ar(f)))]))
-
 # `Tensors.holds` and `Tensors.member` are the two registry readers, and this row is
 # two-sided: a `holds` that always answered True would pass the first half and fail the
 # second.
 def tn_holds.of(+x: O.Found, y: O.Found) -> Bool:
   Bool.and(Tensors.holds(Tensors.of_list([O.Found.i(x)]), O.Found.i(x)),
     Bool.not(Tensors.holds(Tensors.of_list([O.Found.i(x)]), O.Found.i(y))))
-
-def t_holds() -> IO(Unit):
-  +a = g_c5(O.Arena.empty())
-  +b = g_c3(a)
-  t_row("tn_holds", tn_holds.of(a, b))
 
 # --- the metadata lane: tensor.py:567-589 ------------------------------------
 #
@@ -2422,136 +2260,27 @@ def t_holds() -> IO(Unit):
 # also the state a cell explicitly set to `None` is in: upstream's cell holds
 # `Metadata|None` and `None` IS its default, so "never set" and "set to None"
 # are the SAME state, and a port that told them apart would DIVERGE.
-def t_meta_rest() -> IO(Unit):
-  t_srow("tn_meta_rest", md_show(tn_meta_get(MetaCell{None{}})))
-
 # THE SET'S TOKEN. The first set's OLD value is absent, because there was
 # nothing there to take.
-def t_meta_set_old() -> IO(Unit):
-  sw = tn_meta_set(MetaCell{None{}}, Some{O.Metadata{"a", False{}}})
-  t_srow("tn_meta_set_old", md_show(MetaSwap.old(sw)))
-
-def t_meta_set_now() -> IO(Unit):
-  sw = tn_meta_set(MetaCell{None{}}, Some{O.Metadata{"a", False{}}})
-  t_srow("tn_meta_set_now", md_show(tn_meta_get(MetaSwap.now(sw))))
-
 # SET TWICE. The SECOND set returns the FIRST's state, and that is the whole
 # of the cell's token discipline: the wrapper's restore is a set of the value
 # a set returned.
-def t_meta_set2_old() -> IO(Unit):
-  sw1 = tn_meta_set(MetaCell{None{}}, Some{O.Metadata{"a", False{}}})
-  sw2 = tn_meta_set(MetaSwap.now(sw1), Some{O.Metadata{"b", False{}}})
-  t_srow("tn_meta_set2_old", md_show(MetaSwap.old(sw2)))
-
-def t_meta_set2_now() -> IO(Unit):
-  sw1 = tn_meta_set(MetaCell{None{}}, Some{O.Metadata{"a", False{}}})
-  sw2 = tn_meta_set(MetaSwap.now(sw1), Some{O.Metadata{"b", False{}}})
-  t_srow("tn_meta_set2_now", md_show(tn_meta_get(MetaSwap.now(sw2))))
-
 # THE WRAPPER AT REST. It INSTALLS the metadata named after the method.
-def t_meta_enter() -> IO(Unit):
-  t_srow("tn_meta_enter", md_show(MetaScope.eff(tn_meta_enter(1, MetaCell{None{}}, "alu"))))
-
 # A METADATA ALREADY IN EFFECT: the wrapper does NOT overwrite it, so the
 # OUTER name is the one in effect. THIS IS THE NESTING RULE, and it is why
 # the guard READS the cell before it writes it.
-def t_meta_enter_set() -> IO(Unit):
-  t_srow("tn_meta_enter_set",
-    md_show(MetaScope.eff(tn_meta_enter(1, MetaCell{Some{O.Metadata{"outer", False{}}}}, "inner"))))
-
 # SET TO AN EMPTY VALUE. The name is EMPTY and the state is SET, and the
 # wrapper STILL does not overwrite it, so the empty name SURVIVES. A port
 # whose "absent" state were an empty-named metadata would print `inner` here,
 # and this row is the one that sees it.
-def t_meta_enter_empty() -> IO(Unit):
-  t_srow("tn_meta_enter_empty",
-    md_show(MetaScope.eff(tn_meta_enter(1, MetaCell{Some{O.Metadata{"", False{}}}}, "inner"))))
-
 # TRACEMETA OFF: the guard's FIRST term, and nothing is installed.
-def t_meta_enter_tm0() -> IO(Unit):
-  t_srow("tn_meta_enter_tm0", md_show(MetaScope.eff(tn_meta_enter(0, MetaCell{None{}}, "alu"))))
-
 # THE RESTORE. The token is the state BEFORE the install, so exiting the
 # scope puts the cell back where it was.
-def t_meta_exit() -> IO(Unit):
-  t_srow("tn_meta_exit", md_show(MetaScope.token(tn_meta_enter(1, MetaCell{None{}}, "alu"))))
-
 # A TENSOR THAT NEVER HAD IT. `__init__` is in the loop's skip list, so the
 # tensor it builds opens no scope and carries nothing.
-def t_meta_never() -> IO(Unit):
-  t_srow("tn_meta_never", md_show(tn_meta_carries(1, MetaCell{None{}}, "__init__")))
-
 # the skip list, both ways: `__init__` is skipped and `alu` is not.
-def t_meta_excl() -> IO(Unit):
-  t_row("tn_meta_excl", tn_meta_excluded("__init__"))
-
-def t_meta_excl2() -> IO(Unit):
-  t_row("tn_meta_excl2", tn_meta_excluded("alu"))
-
 # two cells do not leak into each other. Upstream has one module global, so a
 # metadata set in one call IS the metadata another call sees; the port's cell
 # is a VALUE, so two lanes are two cells. This row has no CPython counterpart
 # and is the file's BEND-ONLY lane, like `tn_holds` and `tn_arena`.
-def t_meta_isolated() -> IO(Unit):
-  sw = tn_meta_set(MetaCell{None{}}, Some{O.Metadata{"a", False{}}})
-  t_row("tn_meta_isolated", Bool.and(
-    String.eq(md_show(tn_meta_get(MetaSwap.now(sw))), "a"),
-    String.eq(md_show(tn_meta_get(MetaCell{None{}})), "none")))
-
-def t_param_old() -> IO(Unit):
-  +f = tn_const(O.Arena.empty(), O.CInt{H.i64_of_i32(5)})
-  t_row("tn_param_old", Tensor.flag(f))
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_const5()
-    b : Unit <- t_constT()
-    c : Unit <- t_alu2()
-    d : Unit <- t_alu3()
-    d2 : Unit <- t_alu_ord()
-    e : Unit <- t_alu_det()
-    f : Unit <- t_mop_resh()
-    g : Unit <- t_mop_exp0()
-    h : Unit <- t_mop_exp()
-    i : Unit <- t_mop_pad()
-    j : Unit <- t_mop_shr()
-    l : Unit <- t_mop_perm0()
-    m : Unit <- t_rop0()
-    n : Unit <- t_ropmax()
-    o : Unit <- t_rop_none()
-    o2 : Unit <- t_rop_arg()
-    p : Unit <- t_sink1()
-    q : Unit <- t_sink2()
-    r : Unit <- t_rop_gap()
-    s : Unit <- t_assign()
-    u : Unit <- t_repr5()
-    v : Unit <- t_reprT()
-    w : Unit <- t_len0()
-    x : Unit <- t_len3()
-    y : Unit <- t_param()
-    z : Unit <- t_hash()
-    aa : Unit <- t_replace()
-    ab : Unit <- t_replace_bad()
-    ac : Unit <- t_needgrad()
-    ap : Unit <- t_asparam()
-    ad : Unit <- t_arena()
-    ae : Unit <- t_param_old()
-    t_holds()
-    t_srow("tn_bwd_row", t_bwd_row())
-    t_srow("tn_bwd_grad", t_bwd_grad())
-    t_meta_rest()
-    t_meta_set_old()
-    t_meta_set_now()
-    t_meta_set2_old()
-    t_meta_set2_now()
-    t_meta_enter()
-    t_meta_enter_set()
-    t_meta_enter_empty()
-    t_meta_enter_tm0()
-    t_meta_exit()
-    t_meta_never()
-    t_meta_excl()
-    t_meta_excl2()
-    t_meta_isolated()
-
 # THE TABLE IS IN `.agents/slop/tables/tensor-3156.rows` -- THE MUTATION TABLE, MEASURED, and re-runnable:

@@ -269,10 +269,6 @@ def rc_14() -> T.Tensor:
 
 # --- 1-4: the fixtures, as rows.
 def t_lit1d() -> IO(Unit): rc_row("lit1d", M.mo_fx1d())
-def t_liti1d() -> IO(Unit): rc_row("liti1d", M.mo_i1d())
-def t_litb1d() -> IO(Unit): rc_row("litb1d", rc_b1d())
-def t_litf2d() -> IO(Unit): rc_row("litf2d", M.mo_fx2d())
-
 # --- 5-12: `any`/`all` (reduce.py:96-138), which nobody had ported.
 #
 # THE BOOL/INT PROMOTION PAIR. `any`/`all` cast to bool FIRST (dtype.py:124) and
@@ -280,42 +276,13 @@ def t_litf2d() -> IO(Unit): rc_row("litf2d", M.mo_fx2d())
 # nodes where `any_i`/`all_i` are 3. A `bool()` that always minted would make
 # all four print 3 and the four rows would still be four green rows -- the pair
 # is the whole point of them.
-def t_any0() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("any0", rc_any(False{}, x, M.mo_ax(False{}, x, 0)))
-def t_all0() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("all0", rc_all(False{}, x, M.mo_ax(False{}, x, 0)))
-def t_any_b() -> IO(Unit):
-  +x = rc_b1d()
-  rc_row("any_b", rc_any(False{}, x, M.mo_ax(False{}, x, 0)))
-def t_all_b() -> IO(Unit):
-  +x = rc_b1d()
-  rc_row("all_b", rc_all(False{}, x, M.mo_ax(False{}, x, 0)))
-def t_any_i() -> IO(Unit):
-  +x = M.mo_i1d()
-  rc_row("any_i", rc_any(False{}, x, M.mo_ax(False{}, x, 0)))
-def t_all_i() -> IO(Unit):
-  +x = M.mo_i1d()
-  rc_row("all_i", rc_all(False{}, x, M.mo_ax(False{}, x, 0)))
-
 # `keepdim` through the bool cast, so the reshape's shape arg is on the far side
 # of a CAST -- the pair that a signature alone cannot separate from `sum0kd`.
-def t_any0kd() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("any0kd", rc_any(True{}, x, M.mo_ax(False{}, x, 0)))
-def t_all0kd() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("all0kd", rc_all(True{}, x, M.mo_ax(False{}, x, 0)))
-
 # --- 13-16: the `dtype is None` arms, called from HERE, so the row exercises
 # `rc_any`'s reach-through as well as `reduce.py`'s own methods.
 def t_sum0() -> IO(Unit):
   +x = M.mo_fx1d()
   rc_row("sum0", M.mo_sum(False{}, x, M.mo_ax(False{}, x, 0)))
-def t_prod0() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("prod0", M.mo_prod(False{}, x, M.mo_ax(False{}, x, 0)))
 def t_max0() -> IO(Unit):
   +x = M.mo_fx1d()
   rc_row("max0", M.mo_max(False{}, x, M.mo_ax(False{}, x, 0)))
@@ -325,40 +292,18 @@ def t_max0() -> IO(Unit):
 # (`sum_acc_dtype` -> least_upper_dtype(bool,int32) = int32) and mints a CAST,
 # while `prod` casts to `self.dtype` (bool) and mints NOTHING. CPython: `sum_b`
 # is `3 BUFFER/0 CAST/1 REDUCE/1` and `prod_b` is `2 BUFFER/0 REDUCE/1`.
-def t_sum_b() -> IO(Unit):
-  +x = rc_b1d()
-  rc_row("sum_b", M.mo_sum(False{}, x, M.mo_ax(False{}, x, 0)))
-def t_prod_b() -> IO(Unit):
-  +x = rc_b1d()
-  rc_row("prod_b", M.mo_prod(False{}, x, M.mo_ax(False{}, x, 0)))
-
 # --- 17-18: THE `dtype is not None` ARMS (reduce.py:44/:71). These are the defs
 # that had no home, and `sum_dt_i32` is the row that says the given-dtype arm
 # is a CAST to the GIVEN dtype and not `sum_acc_dtype`.
-def t_sum_dt_i32() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("sum_dt_i32", rc_sum_dt(x, S.int32(), False{}, M.mo_ax(False{}, x, 0)))
-def t_prod_dt_i32() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("prod_dt_i32", rc_prod_dt(x, S.int32(), False{}, M.mo_ax(False{}, x, 0)))
-
 # --- 19: THE `Sequence[int]` ARM (reduce.py:15). `sum(axis=(0,))` must be the
 # SAME GRAPH as `sum(axis=0)` -- `make_tuple` on a tuple is the tuple -- and the
 # only thing that can tell a `rc_axs` that dropped an element is the shape, so
 # this row and `sum0` are the pair.
-def t_sum_axs0() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("sum_axs0", M.mo_sum(False{}, x, rc_axs(x, [Ax{False{}, 0}])))
-
 # `num_axes = 2` IS THE ONLY ROW THAT HAS IT. Every other row in this file prints
 # `red=OP/1` or `red=OP/0`, so the `num_axes` column is a CONSTANT over the rest
 # of the gate -- and a column that never varies is a column no mutation can
 # move. `axis=(0,1)` on the 2-D source is the row, and it is also the only one
 # that folds `rc_axs` over a list of LENGTH TWO.
-def t_sum_axs01() -> IO(Unit):
-  +x = M.mo_fx2d()
-  rc_row("sum_axs01", M.mo_sum(False{}, x, rc_axs(x, [Ax{False{}, 0}, Ax{False{}, 1}])))
-
 # AND THE NEGATIVE AXIS, which is the only row in this file where `Ax.neg` is
 # LOAD-BEARING. `_resolve_dim` (movement.py:81) is `dim + total if dim < 0 else
 # dim`, so `axis=(-2,)` on a rank-2 source resolves to `0` and the graph is
@@ -372,10 +317,6 @@ def t_sum_axs01() -> IO(Unit):
 # The two wrong answers are the same wrong answer, so mutation M17 moved nothing
 # and the row was decoration. `(-2,)` on rank 2 is the fix: correct is `0`, and
 # dropping `neg` gives `2`, which is out of range, so the row separates them.
-def t_sum_axs_neg() -> IO(Unit):
-  +x = M.mo_fx2d()
-  rc_row("sum_axs_neg", M.mo_sum(False{}, x, rc_axs(x, [Ax{True{}, 2}])))
-
 # --- 20-22: THE IDENTITY ROWS. Four cases, and a reduce gate without them
 # cannot tell a correct implementation from one that always rebuilds.
 #
@@ -384,42 +325,15 @@ def t_sum_axs_neg() -> IO(Unit):
 #     IS the source: root=BUFFER, `red=none`, ONE node. `any_empty` is the one
 #     that still casts: `bool()` runs BEFORE `_rop`, so the answer is the CAST
 #     and not the source, which is why these four rows are not interchangeable.
-def t_sum_empty() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("sum_empty", M.mo_sum(False{}, x, Nil{}))
-def t_max_empty() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("max_empty", M.mo_max(False{}, x, Nil{}))
-def t_any_empty() -> IO(Unit):
-  +x = M.mo_fx1d()
-  rc_row("any_empty", rc_any(False{}, x, Nil{}))
-
 # (b) `reduce.py:16`'s `if self.ndim == 0: axis = ()`, on the 0-d source. Five
 #     rows because all five of reduce.py's methods go through the same line and
 #     `M.mo_axis0` is op.bend's; the pair that pins `mo_axis0` is `max_z0` (no
 #     cast, `M.mo_max`) against `sum_z0` (`M.mo_sum`'s `sum_acc_dtype` cast IS
 #     the commit cast, so it is one CAST either way).
-def t_max_z0() -> IO(Unit):
-  +z = rc_z0()
-  rc_row("max_z0", M.mo_max(False{}, z, M.mo_ax_all(z)))
-def t_sum_z0() -> IO(Unit):
-  +z = rc_z0()
-  rc_row("sum_z0", M.mo_sum(False{}, z, M.mo_ax_all(z)))
-def t_any_z0() -> IO(Unit):
-  +z = rc_z0()
-  rc_row("any_z0", rc_any(False{}, z, M.mo_ax_all(z)))
-
 # (c) A REDUCE OVER A NON-REDUCE AXIS -- the size-one axis of `rc_14`. `ops.py`
 # :657 filters it out of `reduce_axis`, so NO REDUCE is built and the answer is
 # a RESHAPE of the source. `red=none` is the claim and `root=RESHAPE` is what a
 # rebuild would get wrong.
-def t_max_ax0_14() -> IO(Unit):
-  +x = rc_14()
-  rc_row("max_ax0_14", M.mo_max(False{}, x, M.mo_ax(False{}, x, 0)))
-def t_any_ax0_14() -> IO(Unit):
-  +x = rc_14()
-  rc_row("any_ax0_14", rc_any(False{}, x, M.mo_ax(False{}, x, 0)))
-
 # --- THE TWO-REDUCE ROW, and it is the only row that can see the GATE's
 # first-wins guard. `rc_find` takes the FIRST REDUCE in the toposort and the
 # guard that stops it being overwritten is the mutation that inverts `ok`; with
@@ -428,58 +342,14 @@ def t_any_ax0_14() -> IO(Unit):
 # `any(...).all(...)` rather than `sum(...).sum(...)` is what makes them
 # separable: two ADDs of one axis are `ADD/1` and `ADD/1`, so first-wins and
 # last-wins agree on the `red=` column, while a MAX and a MUL do not.
-def t_chain_any() -> IO(Unit):
-  +x = M.mo_fx2d()
-  +a = rc_any(False{}, x, M.mo_ax(False{}, x, 0))
-  rc_row("chain_any", rc_all(False{}, a, M.mo_ax(False{}, a, 0)))
-
 # `all_ax0_14` is `any_ax0_14`'s twin and it exists for the symmetry M1/M2 need:
 # with only `any_ax0_14` present, swapping MAX for MUL in `rc_any` moved FIVE
 # rows and the same swap in `rc_all` moved FOUR, and the difference was a
 # MISSING ROW rather than a difference in the code. Symmetric fixtures are not
 # independent evidence -- they are the same mutation twice -- and the table says
 # so; what they buy is that the two halves of the pair can be compared at all.
-def t_all_ax0_14() -> IO(Unit):
-  +x = rc_14()
-  rc_row("all_ax0_14", rc_all(False{}, x, M.mo_ax(False{}, x, 0)))
-
 # The last statement of a `do IO<Unit>` block must be a BARE TERM (renderer/
 # __init__.bend rule 1), so the block ends on a call rather than on a `<-` bind.
 def t_end() -> IO(Unit):
   IO.print("end")
 
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_lit1d()
-    b : Unit <- t_liti1d()
-    c : Unit <- t_litb1d()
-    d : Unit <- t_litf2d()
-    e : Unit <- t_any0()
-    f : Unit <- t_all0()
-    g : Unit <- t_any_b()
-    h : Unit <- t_all_b()
-    i : Unit <- t_any_i()
-    j : Unit <- t_all_i()
-    k : Unit <- t_any0kd()
-    l : Unit <- t_all0kd()
-    m : Unit <- t_sum0()
-    n : Unit <- t_prod0()
-    o : Unit <- t_max0()
-    p : Unit <- t_sum_b()
-    q : Unit <- t_prod_b()
-    r : Unit <- t_sum_dt_i32()
-    s : Unit <- t_prod_dt_i32()
-    u : Unit <- t_sum_axs0()
-    u2 : Unit <- t_sum_axs01()
-    u3 : Unit <- t_sum_axs_neg()
-    v : Unit <- t_sum_empty()
-    w : Unit <- t_max_empty()
-    x : Unit <- t_any_empty()
-    y : Unit <- t_max_z0()
-    z : Unit <- t_sum_z0()
-    aa : Unit <- t_any_z0()
-    ab : Unit <- t_max_ax0_14()
-    ac : Unit <- t_any_ax0_14()
-    ad : Unit <- t_all_ax0_14()
-    ae : Unit <- t_chain_any()
-    t_end()

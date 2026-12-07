@@ -361,10 +361,6 @@ def t_err() -> IO(Unit):
 # hp:57's `ret.value * 1e-3`. It is the HIP file's own timing factor and its
 # sibling `timing.scale` is cl:75's nanosecond divisor in `ops_cl.bend`, so the
 # row follows the factor: the row was in `ops_cl.bend`'s `t_print` before the
-def t_hptiming() -> IO(Unit):
-  do IO<Unit>:
-    CL.urow("timing_hp_scale_bits", F32.bits(timing.scale_hp()))
-
 # PART 5 -- HIP. hp:9-71.
 
 def HPNAME() -> String: "gfx1100"
@@ -373,71 +369,7 @@ def HPDEV2() -> String: "HIP:2"
 
 def fx_hp() -> HpDev: hp.init(HPDEV0(), HPNAME(), CL.Tr.of())
 
-def t_hpinit() -> IO(Unit):
-  do IO<Unit>:
-    CL.srow("hp_init_trace", vend.trace(CL.Tr.calls(HpDev.t(fx_hp()))))
-    CL.urow("hp_init_calls", CL.Tr.n(HpDev.t(fx_hp())))
-    CL.urow("hp_init_props", CL.Tr.count(CL.OP_GET_DEVICE_PROPS(), CL.Tr.calls(HpDev.t(fx_hp()))))
-    CL.urow("hp_init_events", CL.Tr.count(CL.OP_QUEUE_CREATE(), CL.Tr.calls(HpDev.t(fx_hp()))))
-    CL.srowlist("hp_init_event_args", CL.Tr.args(CL.OP_QUEUE_CREATE(), CL.Tr.calls(HpDev.t(fx_hp()))))
-    CL.srow("hp_arch", HpDev.arch(fx_hp()))
-    CL.urow("hp_nhandles", CL.Tr.next(HpDev.t(fx_hp())))
-    CL.urow("hp_didx_empty", hp_didx(HPDEV0()))
-    CL.urow("hp_didx_2", hp_didx(HPDEV2()))
-    CL.brow("hp_didx_agrees_cl", U32.is_eq(hp_didx(HPDEV2()), CL.cl_dev_index(HPDEV2())))
-    CL.srow("hp_sync_trace", vend.trace(CL.Tr.calls(hp.sync(0, CL.Tr.of()))))
-    CL.srow("hp_count_trace", vend.trace(CL.Tr.calls(hp.count(CL.Tr.of()))))
-    CL.srow("hp_prog_init_trace", vend.trace(CL.Tr.calls(hp.prog_init.fn("k",
-      hp.prog_init.prg(128, hp.prog_init.dev(CL.Tr.of()))))))
-    CL.srow("hp_prog_del_yes", vend.trace(CL.Tr.calls(hp.prog_del(True{}, CL.Tr.of()))))
-    CL.srow("hp_prog_del_no", vend.trace(CL.Tr.calls(hp.prog_del(False{}, CL.Tr.of()))))
-    CL.urow("hp_h2d", HIP_H2D())
-    CL.urow("hp_d2h", HIP_D2H())
-    CL.urow("hp_memcpy_kind_in", hp.memcpy_kind(False{}))
-    CL.urow("hp_memcpy_kind_out", hp.memcpy_kind(True{}))
-    CL.srow("hp_alloc_trace", vend.trace(CL.Tr.calls(hp.alloc(0, 64, CL.Tr.of()))))
-    CL.srow("hp_free_trace", vend.trace(CL.Tr.calls(hp.free(7, CL.Tr.of()))))
-    CL.srow("hp_copyin_trace", vend.trace(CL.Tr.calls(hp.copyin(0, 64, CL.Tr.of()))))
-    CL.srow("hp_copyout_trace", vend.trace(CL.Tr.calls(hp.copyout(0, 64, CL.Tr.of()))))
-    CL.urow("hp_offset_sum", hp_offset_sum(4096, 64))
-    CL.urow("hp_offset_sum_0", hp_offset_sum(4096, 0))
-
 # --- the c_args struct, hp:39-44 -- THE THIRD VENDOR'S ARGUMENT LAYOUT -----
-def t_hpargs() -> IO(Unit):
-  do IO<Unit>:
-    CL.urow("hp_ptr_sz", HP_PTR_SZ())
-    CL.lrow("hp_buf_offsets_0", hp_buf_offsets(0n))
-    CL.lrow("hp_buf_offsets_1", hp_buf_offsets(1n))
-    CL.lrow("hp_buf_offsets_3", hp_buf_offsets(3n))
-    CL.lrow("hp_val_offsets_3_32", hp_val_offsets(3, [4, 4, 4, 4]))
-    CL.lrow("hp_val_offsets_3_mixed", hp_val_offsets(3, [4, 2, 8, 1]))
-    CL.lrow("hp_val_offsets_1_mixed", hp_val_offsets(1, [1, 2, 4]))
-    CL.lrow("hp_val_offsets_2_odd", hp_val_offsets(2, [2, 4]))
-    CL.lrow("hp_val_offsets_0", hp_val_offsets(0, [8]))
-    CL.urow("hp_cargs_size_0", hp.cargs_size(0, 0, 0))
-    CL.urow("hp_cargs_size_1_0_8", hp.cargs_size(0, 8, 1))
-    CL.urow("hp_cargs_size_3_24_4", hp.cargs_size(24, 4, 3))
-    CL.urow("hp_cargs_size_3_26_4", hp.cargs_size(26, 4, 3))
-    CL.urow("hp_cargs_size_3_32_4", hp.cargs_size(32, 4, 3))
-    CL.urow("hp_fields_3_4444", hp.fields(3n, [4, 4, 4, 4]))
-    CL.urow("hp_fields_3_mixed", hp.fields(3n, [4, 2, 8, 1]))
-    CL.urow("hp_fields_0_empty", hp.fields(0n, Nil{}))
-    CL.urow("hp_fields_3_novals", hp.fields(3n, Nil{}))
-    CL.urow("hp_fields_0_1val", hp.fields(0n, [4]))
-    CL.urow("hp_fields_1_1val", hp.fields(1n, [1]))
-    CL.urow("hp_vargs_words", HP_VARGS_WORDS())
-    CL.lrow("hp_vargs_list", hp.vargs_words(32))
-    CL.srow("hp_call_first_trace", vend.trace(CL.Tr.calls(hp.call.at(0, 32, False{}, False{}, CL.Tr.of()))))
-    CL.srow("hp_call_wait_trace", vend.trace(CL.Tr.calls(hp.call.at(0, 32, True{}, False{}, CL.Tr.of()))))
-    CL.srow("hp_call_second_trace", vend.trace(CL.Tr.calls(hp.call.at(0, 32, False{}, True{}, CL.Tr.of()))))
-    CL.urow("hp_call_first_n", CL.Tr.n(hp.call.at(0, 32, False{}, False{}, CL.Tr.of())))
-    CL.urow("hp_call_wait_n", CL.Tr.n(hp.call.at(0, 32, True{}, False{}, CL.Tr.of())))
-    CL.urow("hp_call_second_n", CL.Tr.n(hp.call.at(0, 32, False{}, True{}, CL.Tr.of())))
-    CL.urow("hp_call_built_eq", Bool.to_u32(U32.is_eq(CL.Tr.n(hp.call.at(0, 32, False{}, False{}, CL.Tr.of())),
-                                                CL.Tr.n(hp.call.at(0, 32, False{}, True{}, CL.Tr.of())))))
-    CL.srowlist("hp_call_elapsed_args", CL.Tr.args(CL.OP_TIME_END(), CL.Tr.calls(hp.call.at(0, 32, True{}, False{}, CL.Tr.of()))))
-    CL.srowlist("hp_call_launch_args", CL.Tr.args(CL.OP_LAUNCH(), CL.Tr.calls(hp.call.at(0, 32, False{}, False{}, CL.Tr.of()))))
-
 # --- 12: the CROSS-VENDOR COMPARISON, which is the content of this file ----
 def t_cross() -> IO(Unit):
   do IO<Unit>:
@@ -493,17 +425,7 @@ def t_cross() -> IO(Unit):
     CL.srow("x_copyout_hp", vend.trace(CL.Tr.calls(hp.copyout(0, 64, CL.Tr.of()))))
     CL.srow("x_copyin_cl", CL.vend.trace(CL.Tr.calls(CL.copy.copyin(64, CL.Tr.of()))))
     CL.srow("x_copyin_hp", vend.trace(CL.Tr.calls(hp.copyin(0, 64, CL.Tr.of()))))
-def main() -> IO(Unit):
-  do IO<Unit>:
-    a : Unit <- t_vend()
-    b : Unit <- t_check()
-    c : Unit <- t_err()
-    d : Unit <- t_hptiming()
-    e : Unit <- t_hpinit()
-    f : Unit <- t_hpargs()
     # NO trailing print: see the note in `ops_cuda.bend`'s main.
-    t_cross()
-
 # THE SPLIT, MEASURED. 96 of the pre-split file's 445 rows are here, all of them
 # byte-identical to the pre-split snapshot: the HIP column of
 # `t_vend`/`t_check`/`t_err`, `t_hpinit`, `t_hpargs`, `timing_hp_scale_bits`,

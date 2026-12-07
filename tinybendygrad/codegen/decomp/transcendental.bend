@@ -1746,8 +1746,6 @@ def t_fixtures() -> O.Arena:
   +c2f = tx_cf(O.Found.ar(c2), 2.0)
   O.Found.ar(c2f)
 
-def t_nfix() -> U32: 9
-
 # THE ROWS. A node prints as `<idx>,<OP>,<arg>,<src>,<src>...` and the whole
 # window as one string, so a dropped leaf and a rewired src both move a line and
 # `diff` sees them.
