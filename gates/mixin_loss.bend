@@ -132,6 +132,28 @@ def t_bcel2_none() -> IO(Unit): bcel("bcel2_none", L.LsNone{}, fx2())
 def t_bcel2_sum() -> IO(Unit): bcel("bcel2_sum", L.LsSum{}, fx2())
 def t_bcel2_mean() -> IO(Unit): bcel("bcel2_mean", L.LsMean{}, fx2())
 
+# --- 19-23: `cross_entropy` (op.py:1785) -- `(2,3)` logits, so `classes_dim = 1`. The HARD
+# rows take a `(2,)` int32 label vector, which is the one-hot arm; `ces2_mean` takes a second
+# `(2,3)` BUFFER, which is the soft-label arm and therefore no `arange` at all.
+def fxce() -> LsPair:
+  +b0 = buf(O.Arena.empty(), 0, 6)
+  +x0 = T.tn_wrap_uop(O.Found.ar(b0), O.Found.i(b0))
+  +r0 = T.tn_mop(T.Tensor.ar(x0), T.Tensor.u(x0), O.OpsRESHAPE{}, T.ADims{[M.mo_ki(2), M.mo_ki(3)]})
+  +b1 = O.UOp.new.param(O.Found.ar(r0), O.OpsBUFFER{}, Some{2}, O.AParam{M.mo_buf.arg(1, S.int32())}, O.TNone{})
+  LsPair{T.tn_new(O.Found.ar(b1), O.Found.i(r0)), T.tn_wrap_uop(O.Found.ar(b1), O.Found.i(b1))}
+
+def ce(+nm: String, r: L.LsRed, +p: LsPair, +ls: F32) -> IO(Unit):
+  rows(nm, L.ls_cross_entropy(r, T.Tensor.ar(LsPair.y(p)), LsPair.x(p), LsPair.y(p), ls, S.D1{0}))
+
+def t_ce2_none() -> IO(Unit): ce("ce2_none", L.LsNone{}, fxce(), 0.0)
+def t_ce2_sum() -> IO(Unit): ce("ce2_sum", L.LsSum{}, fxce(), 0.0)
+def t_ce2_mean() -> IO(Unit): ce("ce2_mean", L.LsMean{}, fxce(), 0.0)
+def t_cel2_mean() -> IO(Unit): ce("cel2_mean", L.LsMean{}, fxce(), 0.1)
+
+def t_ces2_mean() -> IO(Unit):
+  +p = fx2()
+  rows("ces2_mean", L.ls_cross_entropy(L.LsMean{}, T.Tensor.ar(LsPair.y(p)), LsPair.x(p), LsPair.y(p), 0.0, S.D1{0}))
+
 def main() -> IO(Unit):
   do IO<Unit>:
     a1 : Unit <- t_red1_none()
@@ -152,3 +174,8 @@ def main() -> IO(Unit):
     c4 : Unit <- t_bcel2_none()
     c5 : Unit <- t_bcel2_sum()
     t_bcel2_mean()
+    c1 : Unit <- t_ce2_none()
+    c2 : Unit <- t_ce2_sum()
+    c3 : Unit <- t_ce2_mean()
+    c4 : Unit <- t_cel2_mean()
+    t_ces2_mean()

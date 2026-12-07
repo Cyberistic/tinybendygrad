@@ -47,7 +47,7 @@ import sys
 sys.path.insert(0, '.')
 from tinygrad import Tensor  # noqa: E402
 from tinygrad.uop import Ops  # noqa: E402
-from tinygrad.dtype import InvalidType  # noqa: E402
+from tinygrad.dtype import InvalidType, dtypes  # noqa: E402
 
 # --- THE FIXTURES. Rank 1 of THREE elements and rank 2 of `(2,3)`, so the divisors are 3 and 6
 # and the two dims of the rank-2 fixture differ. `device='PYTHON'` is a literal, so no row here
@@ -113,3 +113,13 @@ for _tag, _x, _y in (("bce1", x1(), y1()), ("bce2", x2(), y2())):
 for _tag, _x, _y in (("bcel1", x1(), y1()), ("bcel2", x2(), y2())):
   for _red in ("none", "sum", "mean"):
     rows(f"{_tag}_{_red}", _x.binary_crossentropy_logits(_y, reduction=_red))
+
+# --- 19-23: `cross_entropy` (op.py:1785) on `(2,3)` logits, so `classes_dim = 1`. `ce2_*` and
+# `cel2_mean` take the `(2,)` int32 label vector -- the one-hot arm -- and `ces2_mean` takes a
+# second `(2,3)` tensor, the soft-label arm that builds no `arange`.
+_lab = Tensor([1, 2], dtype=dtypes.int32, device='PYTHON')
+rows("ce2_none", x2().cross_entropy(_lab, reduction='none'))
+rows("ce2_sum", x2().cross_entropy(_lab, reduction='sum'))
+rows("ce2_mean", x2().cross_entropy(_lab))
+rows("cel2_mean", x2().cross_entropy(_lab, label_smoothing=0.1))
+rows("ces2_mean", x2().cross_entropy(y2()))

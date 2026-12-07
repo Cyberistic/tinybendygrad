@@ -261,7 +261,11 @@ def op_shr(+t: T.Tensor, lo: List<&2, U32>, hi: List<&2, U32>) -> T.Tensor:
 # TODO(p3) mixin/op.py:305  `_pad_constant`'s negative-pad arm (`has_neg`, op.py:284) and
 #   its `value != 0` arm, which is `MovementMixin.pad(X.const_like(True, bool), pads)
 #   .where(base, value)` (op.py:290) and needs `identity_element` (ops.py:61).
-def op_padc(+t: T.Tensor, +q: PK) -> T.Tensor: op_pad(t, [U32.sub(PK.k(q), 1)], [PK.i(q)])
+# THE SECOND ARG IS THE PAD'S **END** AND NOT ITS AMOUNT (`mxw_pad`'s `(offset, END)`), so
+# `_cumalu`'s `pads = (k-1, 0)` on a length-`i` source is `(k-1, i + (k-1))`. Passing `i`
+# instead made the pad a NO-OP -- the shape stayed `(i)` and `op_cumalu` folded to `(1)`,
+# where CPython's `arange(3, dtype=u32)` pins `((2, 5),)` and (4).
+def op_padc(+t: T.Tensor, +q: PK) -> T.Tensor: op_pad(t, [U32.sub(PK.k(q), 1)], [U32.add(PK.i(q), U32.sub(PK.k(q), 1))])
 
 # `_pool` (movement.py:598-616) for `k_ = (k,)`, `stride = 1`, `dilation = 1` on a 1-D
 # source, which is the only call `_cumalu` makes (op.py:755). The twelve lines of shape
@@ -326,7 +330,10 @@ def op_pool1(+t: T.Tensor, +q: PK) -> T.Tensor: MX.mxw_permute(op_pool1.p4(t, q)
 # WALL(p3) mixin/op.py:752  `_cumalu` for `axis != 0`, for `Ops.MAX`/`Ops.MUL`, and for a -- BLOCKED: needs `cumsum` and `identity_element` -- BOTH are NO DEF -- plus the `Ops.MAX`/`Ops.MUL` `_cumalu` arms and `axis != 0`.
 #   source with `ndim > 1`.
 def op_cumalu.red(+p: T.Tensor) -> T.Tensor: MO.mo_sum(False{}, p, [1])
-def op_cumalu(+t: T.Tensor, +q: PK) -> T.Tensor: op_cumalu.red(op_pool1(op_padc(t, q), q))
+# THE POOL'S `i` IS THE **PADDED** LENGTH (`_pool` reads `self.shape`), so it is `i + k - 1`
+# once `op_padc` has padded. `PK` carries the source's own `i`, so the sum has to be handed a
+# new `PK`; with the unpadded `i` `op_pool1.o` was `i - k + 1` = 1 and the window count was 1.
+def op_cumalu(+t: T.Tensor, +q: PK) -> T.Tensor: op_cumalu.red(op_pool1(op_padc(t, q), PK{U32.add(PK.i(q), U32.sub(PK.k(q), 1)), PK.k(q)}))
 
 # `arange` (op.py:166-195) for `stop is None`, `step = 1`, `dtype` GIVEN and
 # `output_len > 0`, which is the shape of `random_bits`'s one call: `cls.arange(
@@ -358,16 +365,12 @@ def op_arange.add(+x: T.Tensor, off: O.Const) -> T.Tensor: MO.mo_bin_c(x, O.OpsA
 def op_arange.cast(+x: T.Tensor, dt: S.Dt) -> T.Tensor: MO.mo_cast_t(x, dt)
 # `_pool`'s `i` IS THE PADDED LENGTH, NOT THE SOURCE's. `_cumalu` pools
 # `self.pad(pads)` (op.py:754) with `pads = ((n-1, 0),)`, so the pool's `i` is `2n-1` and
-# its `k` is `n`: `o_ = ceildiv(i - (k-1), s) = (2n-1) - (n-1) = n` (movement.py:604).
-# Passing `n` for BOTH is what made `o_ = 1`, the pool answer `(n, 1)` and `arange(n)` a
-# `(1,)` where CPython's is `(n,)`. `op_padc` already reads `PK.i` as the padded length --
-# its offset is `k-1` and its SIZE half is `i` (`_pad_constant`'s `(pB, pB+pA+s)`), which
-# is `((n-1, 2n-1))` for `arange(n)`.
-def op_arange.pk(+q: U1) -> PK: PK{U32.sub(U32.mul(U1.v(q), 2), 1), U1.v(q)}
+# upstream's `_cumalu` names the pool `PK{i, k}` on the RAW source; `op_cumalu` adds the
+# `k-1` padding to `i` itself, so arange passes `n` for both.
 def op_arange.full(+ar: O.Arena, q: U1, +dev: S.Dev, step: O.Const, dt: S.Dt) -> T.Tensor:
   CR.cr_full(False{}, ar, step, dt, [U1.v(q)], dev)
 def op_arange.put(off: O.Const, dt: S.Dt, +ar: O.Arena, +full: T.Tensor, +q: U1) -> T.Tensor:
-  op_arange.cast(op_arange.add(op_cumalu(full, op_arange.pk(q)), off), dt)
+  op_arange.cast(op_arange.add(op_cumalu(full, PK{U1.v(q), U1.v(q)}), off), dt)
 def op_arange(+ar: O.Arena, n: U32, +dev: S.Dev) -> T.Tensor:
   +q: U1 = U1{n}
   op_arange.put(MO.mo_ki(4294967295), S.uint32(), ar,

@@ -1299,9 +1299,15 @@ def mo_logsigmoid(+t: T.Tensor) -> T.Tensor: mo_neg(mo_softplus(mo_neg(t), 1.0))
 # 4 (a `(4,)` source) and by 2 (a `(2,2)` source -- the SQUARE fixture, where a
 # wrong index is invisible), and `var` divides by `n - correction` = 3.
 
+# `i64_dec` is UNSIGNED and spells a negative `I64` as its two words (`hi:lo`), so a negative
+# CONST hoists the sign and walks the same digits -- `arange`'s `-1` offset is the first one
+# any row prints.
+def mo_i64s(+i: H.I64) -> String:
+  Bool.pick(String, H.i64_is_neg(i), String.concat(["-", O.fs.i64_dec(H.i64_abs(i))]), O.fs.i64_dec(i))
+
 def mo_cval(v: O.Const) -> String:
   match v:
-    case O.CInt{i}: String.concat(["i", O.fs.i64_dec(i)])
+    case O.CInt{i}: String.concat(["i", mo_i64s(i)])
     case O.CFloat{f}: String.concat(["f", H.f32_fixed(f, 6n)])
     case O.CBool{b}: Bool.show(b)
     case O.CInvalid{}: "x"

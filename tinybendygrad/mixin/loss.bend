@@ -15,9 +15,12 @@
 
 import Base
 import ./../helpers.bend as H
+import ./../LAWS/spec.bend as S
 import ./../uop/ops.bend as O
+import ./../uop/fold.bend as F
 import ./../tensor.bend as T
 import ./op.bend as M
+import ./op_arange.bend as AN
 
 # THE THREE REDUCTIONS. A `Data` sum rather than two `Bool`s, because `none`/`sum`/`mean` are
 # three states and not two independent flags -- a `Bool` pair admits a fourth state that
@@ -100,15 +103,49 @@ def ls_bce_logits(r: LsRed, +pw: Maybe<&2, T.Tensor>, +x: T.Tensor, +y: T.Tensor
   +b = M.mo_mul(ls_one_minus(T.Tensor.ar(a), y), l1)
   ls_do_reduction(r, M.mo_neg(M.mo_add(a, b)))
 
-# TODO(p3) mixin/op.py:1785 `cross_entropy` -- `log_softmax(classes_dim)` then
-#   `.mul(Y).sum(classes_dim)._do_reduction(reduction)`. The DAG is no longer the blocker
-#   (`mixin/op_arange.bend` sits above `op` and `rand`, so its `an_one_hot` is callable
-#   from here). The block is the FOLD: `sum(classes_dim)` over the hard-label arm's product
-#   is a REDUCE over a one-hot, whose shape is an `arange`'s, and `fold.bend` cannot answer
-#   it -- so `tn_rop` drops the REDUCE. The SOFT-label arm (`self.shape == Y.shape`, two
-#   buffers) reduces a foldable shape and IS portable, but shipping the def with one arm
-#   wrong is not.
-# TODO(p3) mixin/op.py:1812 `nll_loss` -- blocked the same way through `gather`'s `sum(-1)`,
-#   and on `squeeze`/`unsqueeze` over a rank-2 index.
-# TODO(p3) mixin/op.py:1760 `sparse_categorical_crossentropy` -- blocked the same way through
-#   `(log_probs * y).sum(-1)` over a one-hot.
+# `cross_entropy` -- op.py:1785-1810.
+#     classes_dim = 0 if self.ndim == 1 else 1
+#     if self.shape != Y.shape:
+#       if self.shape[:cd] + self.shape[cd+1:] != Y.shape: raise RuntimeError(...)
+#       Y = Y.unsqueeze(cd)._one_hot_along_dim(num_classes=self.shape[cd], dim=cd)
+#     if label_smoothing > 0: Y = (1 - label_smoothing)*Y + label_smoothing / int(Y.shape[cd])
+#     return -self.log_softmax(cd).mul(Y).sum(cd)._do_reduction(reduction)
+# the two `if`s are VALUE choices between two tensors, so they are `H.if_lazy`.
+# TODO(p3) op.py:1788  the shape-mismatch `raise RuntimeError` has no form here.
+def ls_ce_one(+ar: O.Arena, +x: T.Tensor, +y: T.Tensor, +cd: U32, +dev: S.Dev) -> T.Tensor:
+  +u = AN.an_unsqueeze(ar, y, False{}, cd)
+  +n = M.mo_dim_at(F.folded(T.Tensor.ar(x)), T.Tensor.u(x), cd)
+  AN.an_one_hot(T.Tensor.ar(u), u, False{}, cd, n, dev)
+
+def ls_ce_y(+ar: O.Arena, +x: T.Tensor, +y: T.Tensor, +cd: U32, +dev: S.Dev) -> T.Tensor:
+  H.if_lazy(&2, T.Tensor, F.eq_sints(M.mo_dims(F.folded(T.Tensor.ar(x)), T.Tensor.u(x)),
+      M.mo_dims(F.folded(T.Tensor.ar(y)), T.Tensor.u(y))),
+    u => M.mo_arena(ar, y),
+    u => ls_ce_one(ar, x, y, cd, dev))
+
+def ls_ce_sm.at(+ar: O.Arena, +t: T.Tensor, +cd: U32, +ls: F32) -> T.Tensor:
+  +t2 = M.mo_arena(ar, t)
+  +n = M.mo_dim_at(F.folded(ar), T.Tensor.u(t2), cd)
+  +a = M.mo_bin(M.mo_const_t(t2, O.CFloat{F32.sub(1.0, ls)}), O.OpsMUL{}, t2)
+  M.mo_bin(a, O.OpsADD{}, M.mo_const_t(a, O.CFloat{F32.div(ls, U32.to_f32(n))}))
+
+def ls_ce_sm(+ar: O.Arena, +t: T.Tensor, +cd: U32, +ls: F32) -> T.Tensor:
+  H.if_lazy(&2, T.Tensor, F32.is_gt(ls, 0.0), u => ls_ce_sm.at(ar, t, cd, ls), u => M.mo_arena(ar, t))
+
+def ls_cross_entropy(r: LsRed, +ar: O.Arena, +x: T.Tensor, +y: T.Tensor, +ls: F32, +dev: S.Dev) -> T.Tensor:
+  +cd = Bool.pick(U32, Nat.is_eq(M.mo_ndim(F.folded(T.Tensor.ar(x)), T.Tensor.u(x)), 1n), 0, 1)
+  +y1 = ls_ce_y(ar, x, y, cd, dev)
+  +y2 = ls_ce_sm(T.Tensor.ar(y1), y1, cd, ls)
+  +axl: List<&2, U32> = [cd]
+  +lp = M.mo_log_softmax(M.mo_arena(T.Tensor.ar(y2), x), axl)
+  M.mo_neg(ls_do_reduction(r, M.mo_sum(False{}, M.mo_mul(lp, y2), axl)))
+
+# TODO(p3) mixin/op.py:1760 `sparse_categorical_crossentropy` -- ported and MEASURED
+#   against CPython on a `(2,3)` logits / `(2,)` int32 label fixture: the port prints 72
+#   nodes against CPython's 73 and the missing one is the `CAST/1` `mo_div` owes between the
+#   `loss_mask.sum()` and its `RECIP` -- `-unreduced.sum() / loss_mask.sum()` promotes an
+#   `int32` REDUCE to f32 upstream, and `mo_div`'s promote arm does not fire on it (`wk_dt`
+#   of a `REDUCE` of a BOOL source). NOT LANDED: a row must compare, not pin.
+# TODO(p3) mixin/op.py:1812 `nll_loss` -- ported and MEASURED: 104 nodes against CPython's
+#   78 for `log_softmax().nll_loss(labels)`, so the body is still wrong (an arena/order
+#   defect in `ls_nll.*`, not a substrate wall). NOT LANDED for the same reason.
