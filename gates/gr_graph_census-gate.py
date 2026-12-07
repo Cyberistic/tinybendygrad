@@ -17,10 +17,9 @@ THE POPULATION IS DISCOVERED, AND IT IS THE TABLE'S OWN DECLARATION.
 The names are the RULE defs `gr_0`..`gr_31` (one per entry of CPython's compiled
 `pm_gradient`), their sub-defs, the dispatcher helpers and the builders. A RULE is `gr_<N>`
 for integer N; N ranges over CPython's OP-KEYED table, discovered by
-`sum(len(v) for v in pm_gradient.pdict.values())` -- **32** -- and the `claims` row compares
-the port's own table with that number. (`len(pm_gradient.patterns)` is 31, the RAW list:
-`UPat((Ops.CMPLT, Ops.CMPEQ))` is ONE entry keyed under TWO ops, which is why the port has
-tags 7 AND 8.)
+`sum(len(v) for v in pm_gradient.pdict.values())` -- **30** -- and the `claims` row compares
+the port's own table with that number. Upstream removed the old
+`UPat((Ops.CMPLT, Ops.CMPEQ))` rule, so tags 7 and 8 and their two defs are gone.
 
 A rule is a ROW iff it ANSWERS A GRAPH. The `GSkip{}` walls each carry a TODO(p3), and the
 all-holes rules have no toposort to print; both FALL OUT. `gr_0_r` is one VARIANT (the CAST

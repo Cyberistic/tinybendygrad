@@ -448,26 +448,8 @@ def gr_6.go(+ar: O.Arena, ctx: U32, +ret: U32) -> GRes:
 
 def gr_6(ar: O.Arena, +ctx: U32, +self: U32) -> GRes: gr_6.go(ar, ctx, self)
 
-# --- 7. CMPLT -- gradient.py:74. `(None, None)`
-#
-# A COMPARISON is not differentiable, so both slots are holes and `len(gs) == 2` is the
-# only thing that distinguishes it from `BITCAST`'s one hole. `gs_solid` reads 0 and
-# `gs_len` reads 2; a rule that returned a real gradient instead would move one of them.
-def gr_7(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([0, 0], ar)
-
-# --- 8. CMPEQ -- gradient.py:74. `(None, None)`
-# The SAME body as tag 7. Python's `UPat((Ops.CMPLT, Ops.CMPEQ))` compiles to ONE rule
-# with `uop.op in a0`, and `pdict` keys it under TWO ops, so the compiled table has two
-# entries for one lambda. That is why tag 7 and tag 8 exist separately here and why the
-# COMPILED table has 32 entries, not the raw `patterns` list's 31: the COUNT is of the
-# COMPILED table, which is the live path (`UPAT_COMPILE=1`, ops.py:1588).
-#
-# AND THE SECOND OP IS `CMPEQ` -- MEASURED AT THE PIN
-# `f5ac54685074`: `tinygrad/mixin/gradient.py:73` IS
-# `(UPat((Ops.CMPLT, Ops.CMPEQ)), lambda: (None, None))` -- AND THE OLD `CMPNE`
-# HERE WAS WRITTEN AGAINST AN OLDER UPSTREAM, AND IT IS THE SAME
-# CLASS OF DRIFT AS THE FIVE OTHER HALVES.
-def gr_8(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([0, 0], ar)
+# Upstream removed the CMPLT/CMPEQ gradient rule: the live `pm_gradient` has 30 entries
+# and neither op, so both tags, both arms and both defs are gone.
 
 # --- 9. ADD -- gradient.py:75. `(ctx, ctx)`
 #
@@ -1241,8 +1223,6 @@ def gr_table() -> O.PMEntrys:
     O.PMEntry{4,  [O.OpsEXP2{}],                 Nil{}},                        # 71
     O.PMEntry{5,  [O.OpsSQRT{}],                 Nil{}},                        # 72
     O.PMEntry{6,  [O.OpsTRUNC{}],                Nil{}},                        # 73
-    O.PMEntry{7,  [O.OpsCMPLT{}],                Nil{}},                        # 74
-    O.PMEntry{8,  [O.OpsCMPEQ{}],                Nil{}},                        # 74
     O.PMEntry{9,  [O.OpsADD{}],                  Nil{}},                        # 75
     O.PMEntry{10, [O.OpsPOW{}],                  Nil{}},                        # 76
     O.PMEntry{11, [O.OpsMAX{}],                  Nil{}},                        # 78
@@ -1283,8 +1263,6 @@ def gr_dispatch.go(tag: U32, +ar: O.Arena, +ctx: U32, self: U32) -> GRes:
     case 4: gr_4(ar, ctx, self)
     case 5: gr_5(ar, ctx, self)
     case 6: gr_6(ar, ctx, self)
-    case 7: gr_7(ar, ctx, self)
-    case 8: gr_8(ar, ctx, self)
     case 9: gr_9(ar, ctx, self)
     case 10: gr_10(ar, ctx, self)
     case 11: gr_11(ar, ctx, self)

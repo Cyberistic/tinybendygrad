@@ -103,9 +103,7 @@ ROWS = (
 # what a pin is for. The old note said a fix moves the
 # port's line and this entry must move with it.
 DIVERGES = {
-    "empty_v4":         ("empty_v4=1 Ops.ALLOC/0 ",        "empty_v4=1 Ops.ALLOC/0 -"),
     "full_v0nobuf":     ("full_v0nobuf=1 Ops.CONST/0 ",    "full_v0nobuf=1 Ops.CONST/0 -"),
-    "empty_like_vi":    ("empty_like_vi=1 Ops.ALLOC/0 ",   "empty_like_vi=1 Ops.ALLOC/0 -"),
     "const_like_v0d":   ("const_like_v0d=1 Ops.CONST/0 ",  "const_like_v0d=1 Ops.CONST/0 -"),
 }
 
