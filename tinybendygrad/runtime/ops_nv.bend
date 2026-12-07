@@ -356,7 +356,6 @@ def va.uvm_size() -> H.I64: H.i64_of_hi_lo(UVM_SIZE_HI(), UVM_SIZE_LO())
 # the uvm base is low.base + low.size, computed, not transcribed.
 def va.uvm_base_osx() -> H.I64: H.i64_add(va.low_base_osx(), va.low_size())
 def va.uvm_base_linux() -> H.I64: H.i64_add(va.low_base_linux(), va.low_size())
-def va.uvm_top_linux() -> H.I64: H.i64_add(va.uvm_base_linux(), va.uvm_size())
 
 # :578 `NV_MEMORY_VIRTUAL_ALLOCATION_PARAMS(limit=0x1ffffffffffff)` and
 # :432's `base=_alloc_gpu_vaddr(0x4000000, force_low=True), length=0x4000000`.
@@ -594,8 +593,6 @@ def sass_of(+sm: U32) -> U32:
 # and the windows are READ in order: shared FIRST.
 def win_shared() -> H.I64: H.i64_of_hi_lo(29332, 0)
 def win_local() -> H.I64: H.i64_of_hi_lo(29331, 0)
-def win_hi(x: H.I64) -> U32: H.hi32(x)
-def win_lo(x: H.I64) -> U32: H.lo32(x)
 
 # ===========================================================================
 # :404-412 `setup_usermode`, THE CLASS LADDER. Five `next(c for c in [...] if c
@@ -730,21 +727,6 @@ def Dev.at(d: Dev, t: Tr) -> Dev:
     case Dev{sm, compute, gpfifo, dma, viddec, usermode, iface, slm, pma, next_qmd, _}:
       Dev{sm, compute, gpfifo, dma, viddec, usermode, iface, slm, pma, next_qmd, t}
 
-def Dev.sm(d: Dev) -> U32:
-  match d:
-    case Dev{sm, compute, gpfifo, dma, viddec, usermode, iface, slm, pma, next_qmd, t}: sm
-
-def Dev.compute(d: Dev) -> U32:
-  match d:
-    case Dev{sm, compute, gpfifo, dma, viddec, usermode, iface, slm, pma, next_qmd, t}: compute
-
-def Dev.gpfifo(d: Dev) -> U32:
-  match d:
-    case Dev{sm, compute, gpfifo, dma, viddec, usermode, iface, slm, pma, next_qmd, t}: gpfifo
-
-def Dev.dma(d: Dev) -> U32:
-  match d:
-    case Dev{sm, compute, gpfifo, dma, viddec, usermode, iface, slm, pma, next_qmd, t}: dma
 
 def Dev.viddec(d: Dev) -> U32:
   match d:
@@ -884,7 +866,6 @@ def nvm.word(subc: U32, mthd: U32, nvals: U32, typ: U32) -> U32:
 # reaching `nvm` is at least a word.
 def nvm.nvals32(n: U32) -> U32: n
 
-def nvm.nvals64(n: U32) -> U32: U32.mul(n, 2)
 
 # THE EMIT. The header is the argument of one driver call and each payload word
 def nvm.words(ws: List<&2, U32>, h: U32, acc: List<&2, Call>) -> List<&2, Call>:
@@ -1159,7 +1140,6 @@ def Wv.at(m: Maybe<&2, U32>, d: U32) -> U32:
     case Some{+x}: x
 
 def allocs(t: Tr) -> List<&2, U32>: Tr.args(CALL_ALLOC(), Tr.calls(t))
-def controls(t: Tr) -> List<&2, U32>: Tr.args(CALL_CONTROL(), Tr.calls(t))
 def seen(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
 def ADDR_HI() -> U32: 0
 def IOWR_READ() -> U32: 3
@@ -1220,13 +1200,6 @@ def PData.ver(p: PData) -> U32:
   match p:
     case PData{ver, regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}: ver
 
-def PData.regs(p: PData) -> U32:
-  match p:
-    case PData{ver, regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}: regs
-
-def PData.shmem(p: PData) -> U32:
-  match p:
-    case PData{ver, regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}: shmem
 
 def PData.cbuf0(+p: PData) -> U32:
   match p:
@@ -1236,17 +1209,6 @@ def PData.nsig(p: PData) -> U32:
   match p:
     case PData{ver, regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}: nsig
 
-def PData.nbufs(+p: PData) -> U32:
-  match p:
-    case PData{ver, regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}: nbufs
-
-def PData.nvars(p: PData) -> U32:
-  match p:
-    case PData{ver, regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}: nvars
-
-def PData.img(+p: PData) -> U32:
-  match p:
-    case PData{ver, regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}: img
 
 def PData.mock(p: PData) -> Bool:
   match p:
@@ -1274,7 +1236,6 @@ def pd.cbuf0_len(+p: PData) -> U32:
 
 def pd.r1(+regs: U32) -> U32: Bool.pick(U32, U32.is_zero(regs), 1, regs)
 
-def smemcfg.step(+shmem: U32) -> U32: H.round_up_u32(shmem, 4096)
 
 def smemcfg.ok(shmem: U32) -> Bool: U32.is_le(shmem, 102400)
 
@@ -1300,9 +1261,6 @@ def Rl.off(r: Rl) -> U32:
   match r:
     case Rl{off, sym, isize, shift}: off
 
-def Rl.sym(r: Rl) -> U32:
-  match r:
-    case Rl{off, sym, isize, shift}: sym
 
 def Rl.isize(r: Rl) -> U32:
   match r:
@@ -1343,8 +1301,6 @@ def Rf.put.at(+kind: U32, a: U32, sym: U32, rf: Rf) -> Rf:
                       [Rl{pd.reloc.off(a, kind), sym, pd.reloc.isize(kind),
                           pd.reloc.shift(kind)}]), refused})
 
-def Rf.put(a: U32, sym: U32, typ: U32, rf: Rf) -> Rf:
-  Rf.put.at(pd.reloc_kind(typ), a, sym, rf)
 
 # the (apply_image_offset, rel_sym_offset, type) triples from `elf_loader`, so the
 # fold reads them in Python's order.
@@ -1458,9 +1414,6 @@ def PKey.dev0(k: PKey) -> U32:
   match k:
     case PKey{src3, dev0, dev1}: dev0
 
-def PKey.dev1(+k: PKey) -> U32:
-  match k:
-    case PKey{src3, dev0, dev1}: dev1
 
 # THE REVERSE DIRECTION -- "which entry does this key name" -- and it is a
 # first-wins scan, so a table with two identical keys answers the FIRST and a
@@ -1712,7 +1665,6 @@ def rl_at(rs: List<&2, Rl>, n: Nat) -> Rl:
 def K1() -> PKey: PKey{100, 0, 0}
 def K2() -> PKey: PKey{200, 0, 0}
 def K1_OTHER_DEV() -> PKey: PKey{100, 1, 0}
-def K3() -> PKey: PKey{300, 0, 0}
 
 def pc_one(p: PC, k: PKey) -> PC: pc.put(k, p)
 

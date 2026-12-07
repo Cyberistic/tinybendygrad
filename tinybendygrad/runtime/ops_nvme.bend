@@ -138,13 +138,6 @@ def Q.phase(q: Q) -> U32:
   match q:
     case Q{_, _, phase, _, _, _, _, _, _}: phase
 
-def Q.entries(q: Q) -> U32:
-  match q:
-    case Q{_, _, _, entries, _, _, _, _, _}: entries
-
-def Q.tail(q: Q) -> U32:
-  match q:
-    case Q{_, tail, _, _, _, _, _, _, _}: tail
 
 # the doorbells. the stride is `dev.db_stride`, which comes from the
 # CAPACITY REGISTER: `self.db_stride = 4 << (cap >> 32 & 0xf)`
@@ -621,8 +614,6 @@ def page_list.go(paddrs: List<&2, U32>, +sizes: List<&2, U32>, acc: List<&2, U32
       page_list.go(t, sizes,
         List.append(&2, U32, acc, page_list.one(p, page_list.size_at(sizes))))
 
-def page_list.expand(paddrs: List<&2, U32>, sizes: List<&2, U32>) -> List<&2, U32>:
-  page_list.go(paddrs, sizes, Nil{})
 
 # `NVMEIface`, `ops_nvme.py:66-71`. THE INTERFACE.
 #
