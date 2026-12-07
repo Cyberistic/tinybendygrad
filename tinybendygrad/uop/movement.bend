@@ -88,13 +88,10 @@ def mp_nat(ss: List<&2, U32>) -> Nat:
 def mp_shape(tb: F.Table, ar: O.Arena, i: U32) -> Maybe<&2, Maybe<&2, List<&2, O.Sint>>>:
   F.fold.shape(ar, tb, i)
 
-def shp_of.go(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2, O.Sint>>:
+def shp_of(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2, O.Sint>>:
   match m:
     case Some{s}: s
     case None{}: None{}
-
-def shp_of(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2, O.Sint>>:
-  shp_of.go(m)
 
 # `x.shape == y.shape` -- `movement.py:12`'s second conjunct and `movement.py:19`'s
 def shp_same.go(a: Maybe<&2, List<&2, O.Sint>>, b: Maybe<&2, List<&2, O.Sint>>) -> Bool:
@@ -124,13 +121,10 @@ def shp_each(+tb: F.Table, ar: O.Arena, +xs: List<&2, U32>) -> Bool:
   shp_each.go(xs, xs, tb, ar)
 
 # `len(idx1_arg.shape) == len(idx2.src[1:])` -- `movement.py:28`. Python's `len` of
-def shp_n.go(m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&1, Nat>:
+def shp_n(m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&1, Nat>:
   match m:
     case Some{ds}: Some{List.length(&2, O.Sint, ds)}
     case None{}: None{}
-
-def shp_n(m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&1, Nat>:
-  shp_n.go(m)
 
 def shp_n_is.go(m: Maybe<&1, Nat>, n: Nat) -> Bool:
   match m:
@@ -140,24 +134,18 @@ def shp_n_is.go(m: Maybe<&1, Nat>, n: Nat) -> Bool:
 def shp_n_is(+tb: F.Table, ar: O.Arena, i: U32, n: Nat) -> Bool:
   shp_n_is.go(shp_n(shp_of(mp_shape(tb, ar, i))), n)
 
-def arg_tuple.go(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
+def arg_tuple(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
   match a:
     case O.ATuple{ys}: Some{ys}
     case _: None{}
 
-def arg_tuple(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
-  arg_tuple.go(a)
-
 # The value of a CONST as an `I64` -- `.val` reads `self.arg` (tinygrad/uop/ops.py:261). `CBool` is
-def const_i64.go(a: O.Arg) -> Maybe<&2, H.I64>:
+def const_i64(a: O.Arg) -> Maybe<&2, H.I64>:
   match a:
     case O.APy{O.CInt{i}}   : Some{i}
     case O.APy{O.CBool{True{}}}: Some{H.i64_of_i32(1)}
     case O.APy{O.CBool{False{}}}: Some{H.i64_of_i32(0)}
     case _: None{}
-
-def const_i64(a: O.Arg) -> Maybe<&2, H.I64>:
-  const_i64.go(a)
 
 def i64_u32.of(b: Bool, lo: U32) -> U32:
   match b:
@@ -506,7 +494,7 @@ def mp_early.go(+have: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
 def mp_early(ar: O.Arena, self: U32, rej: List<&2, O.Op>) -> Bool:
   mp_early.go(O.pm_ler(ar, self), rej)
 
-def mp_dispatch.go(tag: U32, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
+def mp_dispatch(tag: U32, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
   match tag:
     case 0: mp_0(tb, ar, self)
     case 1: mp_1(tb, ar, self)
@@ -518,9 +506,6 @@ def mp_dispatch.go(tag: U32, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
     case 7: mp_7(tb, ar, self)
     case 8: mp_8(tb, ar, self)
     case _: Hop{ar, 0}
-
-def mp_dispatch(tag: U32, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
-  mp_dispatch.go(tag, tb, ar, self)
 
 def mp_try.go(ok: Bool, tag: U32, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
   match ok:

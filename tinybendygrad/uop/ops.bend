@@ -2949,14 +2949,11 @@ def pm_keep.take(v: Verdict) -> Verdict:
     case VSkip{}: VSkip{}
     case VTrue{}: VTrue{}
     case VFalse{}: VFalse{}
-def pm_keep.go(acc: Verdict, v: Verdict) -> Verdict:
+def pm_keep(acc: Verdict, v: Verdict) -> Verdict:
   match acc:
     case VSkip{}: pm_keep.take(v)
     case VTrue{}: VTrue{}
     case VFalse{}: VFalse{}
-
-def pm_keep(acc: Verdict, v: Verdict) -> Verdict:
-  pm_keep.go(acc, v)
 
 def pm_when.of(b: Bool, v: Verdict) -> Verdict:
   match b:
@@ -2976,15 +2973,12 @@ def pm_r_cast(+ar: Arena, +self: U32) -> Verdict:
 def pm_r_noop(ar: Arena, self: U32) -> Verdict:
   pm_when(op_is(ar, self, OpsNOOP{}), VTrue{})
 
-def pm_dispatch.go(tag: U32, ar: Arena, self: U32) -> Verdict:
+def pm_dispatch(tag: U32, ar: Arena, self: U32) -> Verdict:
   match tag:
     case 0: pm_r_sink(ar, self)
     case 1: pm_r_noop(ar, self)
     case 2: pm_r_cast(ar, self)
     case _: VSkip{}
-
-def pm_dispatch(tag: U32, ar: Arena, self: U32) -> Verdict:
-  pm_dispatch.go(tag, ar, self)
 
 def pm_try.go(ok: Bool, tag: U32, ar: Arena, self: U32) -> Verdict:
   match ok:
@@ -3247,7 +3241,7 @@ def pm_r_rp_m.at(+ctx: CTX, slot: U32) -> Maybe<&2, U32>:
 def pm_r_rp_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
   pm_r_rp_m.at(ctx, pm_r_rp_m.slot(Arena.arg(ar, self)))
 
-def pm_dispatch_m.go(tag: U32, ar: Arena, self: U32, +ctx: CTX) -> Maybe<&2, U32>:
+def pm_dispatch_m(tag: U32, ar: Arena, self: U32, +ctx: CTX) -> Maybe<&2, U32>:
   match tag:
     case 0: pm_r_sink_m(ctx, ar, self)
     case 1: pm_r_noop_m(ctx, ar, self)
@@ -3257,9 +3251,6 @@ def pm_dispatch_m.go(tag: U32, ar: Arena, self: U32, +ctx: CTX) -> Maybe<&2, U32
     case 40: pm_r_drop_m(ctx, ar, self)
     case 42: pm_r_rp_m(ctx, ar, self)
     case _: None{}
-
-def pm_dispatch_m(tag: U32, ar: Arena, self: U32, ctx: CTX) -> Maybe<&2, U32>:
-  pm_dispatch_m.go(tag, ar, self, ctx)
 
 def pm_try_m.go(ok: Bool, tag: U32, ar: Arena, self: U32, +ctx: CTX) -> Maybe<&2, U32>:
   match ok:
@@ -4816,13 +4807,10 @@ def UOp.index.rest(ar: Arena, self: U32, h: U32, t: List<&2, U32>) -> Found:
     case Nil{}: UOp.index.one(ar, self, h)
     case _ <> _: UOp.new(ar, OpsINDEX{}, List.append(&2, U32, [self, h], t), ANone{}, TNone{})
 
-def UOp.index.go(ar: Arena, self: U32, srcs: List<&2, U32>) -> Found:
+def UOp.index(ar: Arena, self: U32, srcs: List<&2, U32>) -> Found:
   match srcs:
     case Nil{}: UOp.new(ar, OpsINDEX{}, [self], ANone{}, TNone{})
     case h <> t: UOp.index.rest(ar, self, h, t)
-
-def UOp.index(ar: Arena, self: U32, srcs: List<&2, U32>) -> Found:
-  UOp.index.go(ar, self, srcs)
 
 # `store` -- ops.py:613. `srcs = (self, self.const_like(src) if not isinstance(src,
 def UOp.store.srcs(+self: U32, +val: U32, gate: Maybe<&2, U32>) -> List<&2, U32>:

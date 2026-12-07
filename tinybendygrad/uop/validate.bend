@@ -485,18 +485,6 @@ def ren_2.put(+hi: ZAt, nm: String, +s: Sol) -> Ren:
             create_bounded(s, nm, ZLit{0, False{}}, ZSub{ZAt.t(hi), ZLit{1, False{}}}),
             Ren{s, hi})
 
-def ren_3_defines.go(op: O.Op) -> Bool:
-  match op:
-    case O.OpsPARAM{}: True{}
-    case O.OpsBUFFER{}: True{}
-    case O.OpsALLOC{}: True{}
-    case _: False{}
-
-def ren_5.dmin.go(m: Maybe<&2, U32>, +isz: U32) -> DtMin:
-  match m:
-    case Some{v}: DtMin{Bool.not(U32.is_gt(isz, 4)), v, isz}
-    case None{}: DtMin{False{}, 0, isz}
-
 def DtMin.v(m: DtMin) -> U32:
   match m:
     case DtMin{got, v, isz}: v
@@ -614,14 +602,6 @@ def VTopo.empty() -> VTopo:
 def vz_keep.put(not_mem: Bool, dt_ok: Bool, op: O.Op) -> Bool:
   Bool.and(not_mem, Bool.or(dt_ok, O.eq_op(op, O.OpsSINK{})))
 
-def vz_not_mem.go(op: O.Op) -> Bool:
-  match op:
-    case O.OpsAFTER{}: False{}
-    case O.OpsSHRINK{}: False{}
-    case O.OpsALLOC{}: False{}
-    case O.OpsBUFFER{}: False{}
-    case _: True{}
-
 def vz_push_srcs.go(+srcs: List<&2, U32>, st: List<&2, VFr>) -> List<&2, VFr>:
   match srcs:
     case Nil{}: st
@@ -642,18 +622,6 @@ def vz_drop_sink(+xs: List<&2, U32>, +ar: O.Arena, +acc: List<&2, U32>) -> List<
     case u <> t:
       vz_drop_sink(t, ar, Bool.pick(List<&2, U32>, O.eq_op(O.Arena.op(ar, u), O.OpsSINK{}),
                                     acc, List.append(&2, U32, acc, [u])))
-
-def vz_vs.go(acc: Vz) -> List<&2, String>:
-  match acc:
-    case Vz{s, vs}: vs
-
-def vz_cs.go(acc: Vz) -> List<&2, Z>:
-  match acc:
-    case Vz{s, vs}: Sol.cs(s)
-
-def vz_s.go(acc: Vz) -> Sol:
-  match acc:
-    case Vz{s, vs}: s
 
 def vz_term.of(m: Maybe<&1, Z>) -> String:
   match m:
@@ -737,10 +705,16 @@ def ren_1(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   ren_1.put(zat.src(ar, s, self, 0, "rule 1 cond"), zat.src(ar, s, self, 1, "rule 1 x"), s)
 
 def ren_3_defines(op: O.Op) -> Bool:
-  ren_3_defines.go(op)
+  match op:
+    case O.OpsPARAM{}: True{}
+    case O.OpsBUFFER{}: True{}
+    case O.OpsALLOC{}: True{}
+    case _: False{}
 
-def ren_5.dmin(m: Maybe<&2, U32>, isz: U32) -> DtMin:
-  ren_5.dmin.go(m, isz)
+def ren_5.dmin(m: Maybe<&2, U32>, +isz: U32) -> DtMin:
+  match m:
+    case Some{v}: DtMin{Bool.not(U32.is_gt(isz, 4)), v, isz}
+    case None{}: DtMin{False{}, 0, isz}
 
 def ren_5.ok(+x: ZAt, m: DtMin, +s: Sol) -> Ren:
   Ren{s, zat.hit(ren_5.mod(x, m))}
@@ -802,7 +776,12 @@ def ren_10.b3(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
                 zat.src(ar, s, self, 2, "rule 10 src2"), s)
 
 def vz_not_mem(op: O.Op) -> Bool:
-  vz_not_mem.go(op)
+  match op:
+    case O.OpsAFTER{}: False{}
+    case O.OpsSHRINK{}: False{}
+    case O.OpsALLOC{}: False{}
+    case O.OpsBUFFER{}: False{}
+    case _: True{}
 
 def vz_push_srcs(+srcs: List<&2, U32>, st: List<&2, VFr>) -> List<&2, VFr>:
   vz_push_srcs.go(List.reverse(&2, U32, srcs), st)
@@ -817,13 +796,16 @@ def vz_step.keep(keep: Bool, ar: O.Arena, +n: U32, +rest: List<&2, VFr>, +cache:
   Bool.pick(VTopo, keep, vz_push(ar, n, VTopo{cache, rest}), VTopo{cache, rest})
 
 def vz_vs(acc: Vz) -> List<&2, String>:
-  vz_vs.go(acc)
+  match acc:
+    case Vz{s, vs}: vs
 
 def vz_cs(acc: Vz) -> List<&2, Z>:
-  vz_cs.go(acc)
+  match acc:
+    case Vz{s, vs}: Sol.cs(s)
 
 def vz_s(acc: Vz) -> Sol:
-  vz_s.go(acc)
+  match acc:
+    case Vz{s, vs}: s
 
 def vz_term(+acc: Vz, i: U32) -> String:
   vz_term.of(Sol.find(vz_s(acc), i))
@@ -924,11 +906,6 @@ def vz_step(ar: O.Arena, +fx: F.Folded, t: VTopo) -> VTopo:
         case Nil{}: t
         case VFr{n, seen} <> rest: vz_step.vis(ar, fx, n, seen, rest, cache)
 
-def vz_topo.go(fuel: Nat, +ar: O.Arena, +fx: F.Folded, t: VTopo) -> List<&2, U32>:
-  match fuel:
-    case 0n: vz_cache_of(t)
-    case 1n+p: vz_topo.go(p, ar, fx, vz_step(ar, fx, t))
-
 def vz_one.hit(+acc: Vz, +s: Sol, +a: ZAt, u: U32) -> Vz:
   Bool.pick(Vz, ZAt.hit(a),
             Vz{Sol.put(s, u, ZAt.t(a)), vz_vs(acc)},
@@ -979,8 +956,10 @@ def ren_t5(+ar: O.Arena, +fx: F.Folded, +self: U32) -> Bool:
 def ren_10(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   ren_10.go(O.Arena.op(ar, self), ar, s, self)
 
-def vz_topo(fuel: Nat, ar: O.Arena, +fx: F.Folded, t: VTopo) -> List<&2, U32>:
-  vz_topo.go(fuel, ar, fx, t)
+def vz_topo(fuel: Nat, +ar: O.Arena, +fx: F.Folded, t: VTopo) -> List<&2, U32>:
+  match fuel:
+    case 0n: vz_cache_of(t)
+    case 1n+p: vz_topo(p, ar, fx, vz_step(ar, fx, t))
 
 def vz_one.put(+acc: Vz, r: Ren, u: U32) -> Vz:
   match r:
@@ -1035,11 +1014,6 @@ def z3_xor(+k: U32, +w: Wv, +a: Z, +b: Z) -> Maybe<&1, Z>:
 def z3_and.bv(+w: Wv, +a: Z, +b: Z) -> Maybe<&1, Z>:
   Bool.pick(Maybe<&1, Z>, Wv.got(w), z3_and.bv2(Wv.w(w), a, b), None{})
 
-def wv0.go(w: Wv) -> Maybe<&1, U32>:
-  match w:
-    case Wv{got, w}: Some{w}
-    case _: None{}
-
 def z3_and.pw8(+v: U32, +w: Wv, +a: Z) -> Maybe<&1, Z>:
   Bool.pick(Maybe<&1, Z>, pow2(U32.sub(0, v)),
             Some{ZSub{a, ZMod{a, ZLit{U32.sub(0, v), False{}}}}},
@@ -1061,7 +1035,9 @@ def z3_and.pw9(nb: Bool, m: Maybe<&1, U32>, +a: Z, +b: Z) -> Maybe<&1, Z>:
   z3_and.pw5(nb, wv(m), Z.num(b), a)
 
 def wv0(w: Wv) -> Maybe<&1, U32>:
-  wv0.go(w)
+  match w:
+    case Wv{got, w}: Some{w}
+    case _: None{}
 
 def z3_and.sw(na: Bool, +nb: Bool, +w: Wv, +a: Z, +b: Z) -> Maybe<&1, Z>:
   Bool.pick(Maybe<&1, Z>, na, z3_and.pw9(nb, wv0(w), b, a), z3_and.pw9(nb, wv0(w), a, b))
@@ -1230,7 +1206,7 @@ def ren_2_name(+ar: O.Arena, +i: U32) -> String:
 def ren_2(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   ren_2.put(zat.src(ar, s, self, 0, "rule 2 vmax"), ren_2_name(ar, self), s)
 
-def ren_dispatch.go(tag: U32, +ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) -> Ren:
+def ren_dispatch(tag: U32, +ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) -> Ren:
   match tag:
     case 0: ren_1(ar, s, self)
     case 1: ren_2(ar, s, self)
@@ -1243,9 +1219,6 @@ def ren_dispatch.go(tag: U32, +ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) 
     case 8: ren_9(ar, s, self)
     case 9: ren_10(ar, s, self)
     case _: ren_unsup(ar, s, self)
-
-def ren_dispatch(tag: U32, +ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) -> Ren:
-  ren_dispatch.go(tag, ar, fx, s, self)
 
 def ren(+ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) -> Ren:
   ren_dispatch(ren_tag(ar, fx, self), ar, fx, s, self)

@@ -398,15 +398,12 @@ def sy_ident_min.pick(m: Maybe<&2, U32>) -> Maybe<&1, O.Const>:
 def sy_ident_min(dt: S.Dt) -> Maybe<&1, O.Const>:
   sy_ident_min.pick(S.Dt.min(dt))
 
-def sy_ident.go(op: O.Op, dt: S.Dt) -> Maybe<&1, O.Const>:
+def sy_ident(op: O.Op, dt: S.Dt) -> Maybe<&1, O.Const>:
   match op:
     case O.OpsADD{}: Some{O.CInt{H.i64_of_i32(0)}}
     case O.OpsMUL{}: Some{O.CInt{H.i64_of_i32(1)}}
     case O.OpsMAX{}: sy_ident_min(dt)
     case _: None{}
-
-def sy_ident(op: O.Op, dt: S.Dt) -> Maybe<&1, O.Const>:
-  sy_ident.go(op, dt)
 
 # `UOp.pop_const(op=Ops.ADD)` -- ops.py:1080,
 type Popped is Data:
@@ -4630,13 +4627,10 @@ def sy_novel.hit(same: Bool, i: U32) -> Maybe<&1, U32>:
     case True{}: None{}
     case _: Some{i}
 
-def sy_novel.go(self: U32, m: Maybe<&1, U32>) -> Maybe<&1, U32>:
+def sy_novel(self: U32, m: Maybe<&1, U32>) -> Maybe<&1, U32>:
   match m:
     case Some{+i}: sy_novel.hit(U32.is_eq(i, self), i)
     case _: None{}
-
-def sy_novel(self: U32, m: Maybe<&1, U32>) -> Maybe<&1, U32>:
-  sy_novel.go(self, m)
 
 def sy_keep.go(acc: Maybe<&1, U32>, v: Maybe<&1, U32>) -> Maybe<&1, U32>:
   match acc:
@@ -4858,7 +4852,7 @@ def sym_table_len() -> Nat:
         1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n,
         1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n, 1n])
 
-def sym_dispatch.go(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
+def sym_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   match tag:
     case 1: sym_83(x, u)
     case 5: sym_89(x, u)
@@ -4891,9 +4885,6 @@ def sym_dispatch.go(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
     case 107: sym_304(x, u)
     case 114: sym_322(x, u)
     case _: None{}
-
-def sym_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
-  sym_dispatch.go(tag, x, u)
 
 def sym_try.pick(ok: Bool, tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   match ok:
@@ -5610,14 +5601,11 @@ def rm_109.hit(hit: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
 def rm_109(+x: F.Folded, +u: U32) -> Maybe<&1, U32>: rm_109.hit(rm_109.pat(x, u), x, u)
 
 # than a saving: it would let `symbolic.py:91` claim the node and make
-def rm_dispatch.go(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
+def rm_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   match tag:
     case 0: rm_108(x, u)
     case 1: rm_109(x, u)
     case _: None{}
-
-def rm_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
-  rm_dispatch.go(tag, x, u)
 
 def rm_try.pick(ok: Bool, tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   match ok:

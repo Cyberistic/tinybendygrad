@@ -28,23 +28,17 @@ def sp_tri.of(b: Bool, v: Bool) -> Maybe<&1, Bool>:
 def sp_tri(b: Bool, v: Bool) -> Maybe<&1, Bool>:
   sp_tri.of(b, v)
 
-def sp_vd.go(m: Maybe<&1, Bool>) -> O.Verdict:
+def sp_vd(m: Maybe<&1, Bool>) -> O.Verdict:
   match m:
     case Some{True{}}: O.VTrue{}
     case Some{False{}}: O.VFalse{}
     case None{}: O.VSkip{}
 
-def sp_vd(m: Maybe<&1, Bool>) -> O.Verdict:
-  sp_vd.go(m)
-
-def show_v.go(v: O.Verdict) -> U32:
+def show_v(v: O.Verdict) -> U32:
   match v:
     case O.VTrue{}: 1
     case O.VFalse{}: 0
     case O.VSkip{}: 9
-
-def show_v(v: O.Verdict) -> U32:
-  show_v.go(v)
 
 # recursion Python breaks with `recursive_property`'s memo (ops.py:218).
 
@@ -55,13 +49,10 @@ def sp_tb(fx: F.Folded) -> F.Table: F.Folded.t(fx)
 def sp_dt(+fx: F.Folded, self: U32) -> Maybe<&2, S.Dt>:
   F.fold.dt(sp_ar(fx), sp_tb(fx), self)
 
-def dt_eq.go(m: Maybe<&2, S.Dt>, want: S.Dt) -> Bool:
+def dt_eq(m: Maybe<&2, S.Dt>, want: S.Dt) -> Bool:
   match m:
     case Some{d}: O.eq_dt(d, want)
     case None{}: False{}
-
-def dt_eq(m: Maybe<&2, S.Dt>, want: S.Dt) -> Bool:
-  dt_eq.go(m, want)
 
 def sp_dt_is(+fx: F.Folded, self: U32, want: S.Dt) -> Bool:
   dt_eq(sp_dt(fx, self), want)
@@ -73,13 +64,10 @@ def weak_cls.go(c: S.Cls) -> Bool:
     case S.CWeakFloat{}: True{}
     case _: False{}
 
-def dt_cls.go(m: Maybe<&2, S.Dt>) -> S.Cls:
+def dt_cls(m: Maybe<&2, S.Dt>) -> S.Cls:
   match m:
     case Some{d}: S.Dt.cls(d)
     case None{}: S.CVoid{}
-
-def dt_cls(m: Maybe<&2, S.Dt>) -> S.Cls:
-  dt_cls.go(m)
 
 def weak_dt(m: Maybe<&2, S.Dt>) -> Bool:
   weak_cls.go(dt_cls(m))
@@ -87,47 +75,35 @@ def weak_dt(m: Maybe<&2, S.Dt>) -> Bool:
 def sp_is_weak(+fx: F.Folded, self: U32) -> Bool:
   weak_dt(sp_dt(fx, self))
 
-def dt_float.go(m: Maybe<&2, S.Dt>) -> Bool:
+def dt_float(m: Maybe<&2, S.Dt>) -> Bool:
   match m:
     case Some{d}: S.Dt.is_float(d)
     case None{}: False{}
 
-def dt_float(m: Maybe<&2, S.Dt>) -> Bool:
-  dt_float.go(m)
-
 def sp_is_float(+fx: F.Folded, self: U32) -> Bool:
   dt_float(sp_dt(fx, self))
 
-def dt_int.go(m: Maybe<&2, S.Dt>) -> Bool:
+def dt_int(m: Maybe<&2, S.Dt>) -> Bool:
   match m:
     case Some{d}: S.Dt.is_int(d)
     case None{}: False{}
-
-def dt_int(m: Maybe<&2, S.Dt>) -> Bool:
-  dt_int.go(m)
 
 def sp_is_int(+fx: F.Folded, self: U32) -> Bool:
   dt_int(sp_dt(fx, self))
 
 # `x.shape == ()` -- `spec.py:90`, the ONLY line in spec.py that writes it. The
-def shp_of.go(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2, O.Sint>>:
+def shp_of(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2, O.Sint>>:
   match m:
     case Some{s}: s
     case None{}: None{}
 
-def shp_of(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2, O.Sint>>:
-  shp_of.go(m)
-
 def sp_shape(+fx: F.Folded, self: U32) -> Maybe<&2, Maybe<&2, List<&2, O.Sint>>>:
   F.fold.shape(sp_ar(fx), sp_tb(fx), self)
 
-def shp_empty.go(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
+def shp_empty(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
   match m:
     case Some{Nil{}}: True{}
     case _: False{}
-
-def shp_empty(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
-  shp_empty.go(m)
 
 def sp_is_scalar(+fx: F.Folded, self: U32) -> Bool:
   shp_empty(shp_of(sp_shape(fx, self)))
@@ -186,32 +162,23 @@ def sp_mdw(+fx: F.Folded, +self: U32, want: S.Dt) -> Bool:
 def sp_dev(+fx: F.Folded, self: U32) -> Maybe<&2, Maybe<&2, S.Dev>>:
   F.fold.device(sp_ar(fx), sp_tb(fx), self)
 
-def dev_of.go(m: Maybe<&2, Maybe<&2, S.Dev>>) -> Maybe<&2, S.Dev>:
+def dev_of(m: Maybe<&2, Maybe<&2, S.Dev>>) -> Maybe<&2, S.Dev>:
   match m:
     case Some{d}: d
     case None{}: None{}
-
-def dev_of(m: Maybe<&2, Maybe<&2, S.Dev>>) -> Maybe<&2, S.Dev>:
-  dev_of.go(m)
 
 def sp_addr(+fx: F.Folded, self: U32) -> Maybe<&2, Maybe<&2, S.Addr>>:
   F.fold.addr(sp_ar(fx), sp_tb(fx), self)
 
-def addr_of.go(m: Maybe<&2, Maybe<&2, S.Addr>>) -> Maybe<&2, S.Addr>:
+def addr_of(m: Maybe<&2, Maybe<&2, S.Addr>>) -> Maybe<&2, S.Addr>:
   match m:
     case Some{d}: d
     case None{}: None{}
 
-def addr_of(m: Maybe<&2, Maybe<&2, S.Addr>>) -> Maybe<&2, S.Addr>:
-  addr_of.go(m)
-
-def addr_eq.go(got: Maybe<&2, S.Addr>, want: S.Addr) -> Bool:
+def addr_eq(got: Maybe<&2, S.Addr>, want: S.Addr) -> Bool:
   match got:
     case Some{a}: O.eq_addr(a, want)
     case None{}: False{}
-
-def addr_eq(got: Maybe<&2, S.Addr>, want: S.Addr) -> Bool:
-  addr_eq.go(got, want)
 
 def sp_nsrc(+fx: F.Folded, self: U32) -> U32:
   O.Arena.nsrc(sp_ar(fx), self)
@@ -224,142 +191,97 @@ def nsrc_is(+fx: F.Folded, self: U32, n: U32) -> Bool:
 def sp_arg(+fx: F.Folded, self: U32) -> O.Arg:
   O.Arena.arg(sp_ar(fx), self)
 
-def arg_dt.go(a: O.Arg) -> Bool:
+# `isinstance(x.arg, DType)` -- spec.py:79. `ADt` IS the DType arm.
+def arg_dt(a: O.Arg) -> Bool:
   match a:
     case O.ADt{dt}: True{}
     case _: False{}
 
-# `isinstance(x.arg, DType)` -- spec.py:79. `ADt` IS the DType arm.
-def arg_dt(a: O.Arg) -> Bool:
-  arg_dt.go(a)
-
-def arg_str.go(a: O.Arg) -> Bool:
+# `isinstance(x.arg, str)` -- tinygrad/uop/spec.py:236, :224, :236. At THE PIN this list was five
+def arg_str(a: O.Arg) -> Bool:
   match a:
     case O.AStr{s}: True{}
     case _: False{}
 
-# `isinstance(x.arg, str)` -- tinygrad/uop/spec.py:236, :224, :236. At THE PIN this list was five
-def arg_str(a: O.Arg) -> Bool:
-  arg_str.go(a)
-
-def arg_nativeinfo.go(a: O.Arg) -> Bool:
+# `isinstance(x.arg, NativeInfo)` -- spec.py:105. `ANative` IS that class.
+def arg_nativeinfo(a: O.Arg) -> Bool:
   match a:
     case O.ANative{ni}: True{}
     case _: False{}
 
-# `isinstance(x.arg, NativeInfo)` -- spec.py:105. `ANative` IS that class.
-def arg_nativeinfo(a: O.Arg) -> Bool:
-  arg_nativeinfo.go(a)
-
-def arg_blob.go(a: O.Arg) -> Bool:
+# `isinstance(x.arg, bytes)` -- spec.py:96. Only the length is ever read, and
+def arg_blob(a: O.Arg) -> Bool:
   match a:
     case O.ABlob{n}: True{}
     case _: False{}
 
-# `isinstance(x.arg, bytes)` -- spec.py:96. Only the length is ever read, and
-def arg_blob(a: O.Arg) -> Bool:
-  arg_blob.go(a)
-
-def arg_none.go(a: O.Arg) -> Bool:
+# `x.arg is None` -- tinygrad/uop/spec.py:87, :88, :89, :113, :242, :243.
+def arg_none(a: O.Arg) -> Bool:
   match a:
     case O.ANone{}: True{}
     case _: False{}
 
-# `x.arg is None` -- tinygrad/uop/spec.py:87, :88, :89, :113, :242, :243.
-def arg_none(a: O.Arg) -> Bool:
-  arg_none.go(a)
-
-def arg_const_invalid.go(a: O.Arg) -> Bool:
+# `x.arg == Invalid` -- spec.py:217, on a CONST. The whole check.
+def arg_const_invalid(a: O.Arg) -> Bool:
   match a:
     case O.APy{O.CInvalid{}}: True{}
     case _: False{}
 
-# `x.arg == Invalid` -- spec.py:217, on a CONST. The whole check.
-def arg_const_invalid(a: O.Arg) -> Bool:
-  arg_const_invalid.go(a)
-
-def arg_axis.go(a: O.Arg) -> Maybe<&1, O.AxisType>:
+# `int(rng.arg[-1])`... no: `isinstance(rng.arg[-1], AxisType)` -- spec.py:82.
+# type IS a field and the whole of spec.py:81-82's lambda is this arm plus a
+def arg_axis(a: O.Arg) -> Maybe<&1, O.AxisType>:
   match a:
     case O.ARange{ids, at}: Some{at}
     case _: None{}
 
-# `int(rng.arg[-1])`... no: `isinstance(rng.arg[-1], AxisType)` -- spec.py:82.
-# type IS a field and the whole of spec.py:81-82's lambda is this arm plus a
-def arg_axis(a: O.Arg) -> Maybe<&1, O.AxisType>:
-  arg_axis.go(a)
-
-def arg_ids.go(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
+# spec.py:81's `len(rng.arg) >= 2` -- the tuple is `(ids..., axis_type)`, so the
+def arg_ids(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
   match a:
     case O.ARange{ids, at}: Some{ids}
     case _: None{}
 
-# spec.py:81's `len(rng.arg) >= 2` -- the tuple is `(ids..., axis_type)`, so the
-def arg_ids(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
-  arg_ids.go(a)
-
-def arg_wmma.go(a: O.Arg) -> Bool:
+# `isinstance(x.arg, tuple) and len(x.arg) == 4` -- spec.py:137, WMMA's
+def arg_wmma(a: O.Arg) -> Bool:
   match a:
     case O.AWmma{dims, dt, threads, tc}: True{}
     case _: False{}
 
-# `isinstance(x.arg, tuple) and len(x.arg) == 4` -- spec.py:137, WMMA's
-def arg_wmma(a: O.Arg) -> Bool:
-  arg_wmma.go(a)
-
-def arg_call.go(a: O.Arg) -> Bool:
+# spec.py:106 `lambda x: isinstance(x.arg, CallInfo)` -- the WHOLE rule.
+def arg_call(a: O.Arg) -> Bool:
   match a:
     case O.ACall{ci}: True{}
     case _: False{}
 
-# spec.py:106 `lambda x: isinstance(x.arg, CallInfo)` -- the WHOLE rule.
-def arg_call(a: O.Arg) -> Bool:
-  arg_call.go(a)
-
-def arg_param.go(a: O.Arg) -> Maybe<&1, O.ParamArg>:
+# `isinstance(x.arg, ParamArg)` -- spec.py:93, :148, :151, :158, :217, :264,
+def arg_param(a: O.Arg) -> Maybe<&1, O.ParamArg>:
   match a:
     case O.AParam{pa}: Some{pa}
     case _: None{}
 
-# `isinstance(x.arg, ParamArg)` -- spec.py:93, :148, :151, :158, :217, :264,
-def arg_param(a: O.Arg) -> Maybe<&1, O.ParamArg>:
-  arg_param.go(a)
-
-def arg_reduce_op.go(a: O.Arg) -> Maybe<&1, O.Op>:
+# GroupOp.Reduce` -- spec.py:169, :176. `AReduce` is that pair.
+def arg_reduce_op(a: O.Arg) -> Maybe<&1, O.Op>:
   match a:
     case O.AReduce{rop, num_axes}: Some{rop}
     case _: None{}
 
-# GroupOp.Reduce` -- spec.py:169, :176. `AReduce` is that pair.
-def arg_reduce_op(a: O.Arg) -> Maybe<&1, O.Op>:
-  arg_reduce_op.go(a)
-
-def arg_allred_dev.go(a: O.Arg) -> Maybe<&2, S.Dev>:
+# spec.py:177. `AAllred` is that pair.
+def arg_allred_dev(a: O.Arg) -> Maybe<&2, S.Dev>:
   match a:
     case O.AAllred{rop, dev}: Some{dev}
     case _: None{}
 
-# spec.py:177. `AAllred` is that pair.
-def arg_allred_dev(a: O.Arg) -> Maybe<&2, S.Dev>:
-  arg_allred_dev.go(a)
-
-def arg_dev.go(a: O.Arg) -> Maybe<&2, S.Dev>:
-  match a:
-    case O.ADev{dev}: Some{dev}
-    case _: None{}
-
 # `is_device(x.arg)` where the arg IS the device -- spec.py:174 (`COPY`),
 def arg_dev(a: O.Arg) -> Maybe<&2, S.Dev>:
-  arg_dev.go(a)
-
-def arg_tuple.go(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
   match a:
-    case O.ATuple{ys}: Some{ys}
+    case O.ADev{dev}: Some{dev}
     case _: None{}
 
 # `x.arg` for UNSHARD is `tuple[int, ...]` of sharding axes (spec.py:184) and for
 # MSELECT it is the single device index (spec.py:186); both are `ATuple`.
 def arg_tuple(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
-  arg_tuple.go(a)
+  match a:
+    case O.ATuple{ys}: Some{ys}
+    case _: None{}
 
 def arg_const_int.of(a: O.Arg) -> Maybe<&2, H.I64>:
   match a:
@@ -435,13 +357,10 @@ def all_same(srcs: List<&2, U32>, +head: U32, acc: Bool) -> Bool:
     case Nil{}: acc
     case s <> t: all_same(t, head, Bool.and(acc, U32.is_eq(s, head)))
 
-def all_same_head.go(srcs: List<&2, U32>) -> U32:
+def all_same_head(srcs: List<&2, U32>) -> U32:
   match srcs:
     case s <> t: s
     case _: 0
-
-def all_same_head(srcs: List<&2, U32>) -> U32:
-  all_same_head.go(srcs)
 
 def shp_len_is(srcs: List<&2, U32>, n: U32) -> Bool:
   U32.is_eq(U32.from_nat(List.length(&2, U32, srcs)), n)
@@ -550,11 +469,8 @@ def sp_dt_v.go(m: Maybe<&2, S.Dt>) -> S.Dt:
 def sp_dt_v(fx: F.Folded, self: U32) -> S.Dt:
   sp_dt_v.go(sp_dt(fx, self))
 
-def shp_eq.go(+fx: F.Folded, j: U32, k: U32) -> Bool:
+def shp_eq(+fx: F.Folded, j: U32, k: U32) -> Bool:
   sp_shape_same(fx, j, k)
-
-def shp_eq(fx: F.Folded, j: U32, k: U32) -> Bool:
-  shp_eq.go(fx, j, k)
 
 def all_same_shapes.go(srcs: List<&2, U32>, +fx: F.Folded, +head: U32, acc: Bool) -> Bool:
   match srcs:
@@ -564,22 +480,16 @@ def all_same_shapes.go(srcs: List<&2, U32>, +fx: F.Folded, +head: U32, acc: Bool
 def all_same_shapes(fx: F.Folded, +srcs: List<&2, U32>) -> Bool:
   all_same_shapes.go(srcs, fx, all_same_head(srcs), True{})
 
-def sp_vb.go(b: Bool) -> O.Verdict:
-  match b:
-    case True{}: O.VTrue{}
-    case False{}: O.VFalse{}
-
 # `C if b else None` where C is ITSELF tri-state -- which is spec.py:127's shape,
-def sp_tri_v.go(b: Bool, v: Maybe<&1, Bool>) -> Maybe<&1, Bool>:
+def sp_tri_v(b: Bool, v: Maybe<&1, Bool>) -> Maybe<&1, Bool>:
   match b:
     case True{}: v
     case False{}: None{}
 
-def sp_tri_v(b: Bool, v: Maybe<&1, Bool>) -> Maybe<&1, Bool>:
-  sp_tri_v.go(b, v)
-
 def sp_vb(b: Bool) -> O.Verdict:
-  sp_vb.go(b)
+  match b:
+    case True{}: O.VTrue{}
+    case False{}: O.VFalse{}
 
 # compiles to a DISJUNCTION (upat.py:18-20), so `X or CAST(X)` is exactly
 def alt_of(plain: Bool, wrapped: Bool, inner: Bool) -> Bool:
@@ -618,16 +528,13 @@ def sh_1(+fx: F.Folded, +self: U32) -> O.Verdict:
 def c_holds_int(+c: S.Cls) -> Bool:
   Bool.and(Bool.not(S.Cls.is_float(c)), Bool.not(S.Cls.is_bool(c)))
 
-def val_kind_ok.go(a: O.Arg, c: S.Cls) -> Bool:
+def val_kind_ok(a: O.Arg, c: S.Cls) -> Bool:
   match a:
     case O.APy{O.CInvalid{}}: True{}
     case O.APy{O.CBool{b}}: S.Cls.is_bool(c)
     case O.APy{O.CFloat{f}}: S.Cls.is_float(c)
     case O.APy{O.CInt{i}}: c_holds_int(c)
     case _: False{}
-
-def val_kind_ok(a: O.Arg, c: S.Cls) -> Bool:
-  val_kind_ok.go(a, c)
 
 def sh_2.tri.of(bad: Bool, a: O.Arg, d: S.Dt) -> Maybe<&1, Bool>:
   Some{Bool.or(bad, val_kind_ok(a, S.Dt.cls(d)))}
@@ -691,7 +598,7 @@ def sh_6(+fx: F.Folded, +self: U32) -> O.Verdict:
 
 # `c.dtype in (dtypes.u32, dtypes.weakint)` -- tinygrad/dtype.py:141 aliases `uint` to
 def sp_is_uint_or_weak.go(+m: Maybe<&2, S.Dt>) -> Bool:
-  Bool.or(dt_eq.go(m, S.uint32()), dt_eq.go(m, S.weakint()))
+  Bool.or(dt_eq(m, S.uint32()), dt_eq(m, S.weakint()))
 
 def sp_is_uint_or_weak(fx: F.Folded, c: U32) -> Bool:
   sp_is_uint_or_weak.go(sp_dt(fx, c))
@@ -802,11 +709,8 @@ def is_param(a: O.Arg) -> Bool:
 def sh_16(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsPARAM{}), nsrc_is(fx, self, 1)), sp_vb(is_param(sp_arg(fx, self))))
 
-def is_reg_or_local.go(+m: Maybe<&2, S.Addr>) -> Bool:
-  Bool.or(addr_eq.go(m, S.AReg{}), addr_eq.go(m, S.ALocal{}))
-
-def is_reg_or_local(m: Maybe<&2, S.Addr>) -> Bool:
-  is_reg_or_local.go(m)
+def is_reg_or_local(+m: Maybe<&2, S.Addr>) -> Bool:
+  Bool.or(addr_eq(m, S.AReg{}), addr_eq(m, S.ALocal{}))
 
 def sh_17.body(+fx: F.Folded, +self: U32) -> Bool:
   Bool.and(is_param(sp_arg(fx, self)), is_reg_or_local(addr_of(sp_addr(fx, self))))
@@ -1010,15 +914,12 @@ def sh_32(+fx: F.Folded, +self: U32) -> O.Verdict:
 def sh_33(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsWMMA{}), nsrc_is(fx, self, 3)), sp_vb(arg_wmma(sp_arg(fx, self))))
 
-def OP_ALU.go() -> List<&2, O.Op>:
+def OP_ALU() -> List<&2, O.Op>:
   [O.OpsEXP2{}, O.OpsLOG2{}, O.OpsSIN{}, O.OpsSQRT{}, O.OpsRECIP{}, O.OpsNEG{},
    O.OpsTRUNC{}, O.OpsADD{}, O.OpsMUL{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsTRUNCDIV{}, O.OpsMAX{},
    O.OpsTRUNCMOD{}, O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCMPEQ{}, O.OpsXOR{}, O.OpsOR{},
    O.OpsAND{}, O.OpsTHREEFRY{}, O.OpsSUB{}, O.OpsFDIV{}, O.OpsPOW{}, O.OpsDIV{},
    O.OpsMOD{}, O.OpsWHERE{}, O.OpsMULACC{}]
-
-def OP_ALU() -> List<&2, O.Op>:
-  OP_ALU.go()
 
 
 def shared_table() -> O.PMEntrys:
@@ -1057,7 +958,7 @@ def shared_table() -> O.PMEntrys:
     O.PMEntry{31, [O.OpsWMMA{}],               Nil{}}]}  # 137
 
 
-def sh_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
+def sh_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match tag:
     case 0: sh_0(fx, self)
     case 1: sh_1(fx, self)
@@ -1093,9 +994,6 @@ def sh_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
     case 31: sh_33(fx, self)
     case _: O.VSkip{}
 
-def sh_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
-  sh_dispatch.go(tag, fx, self)
-
 def sh_try.pick(ok: Bool, tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match ok:
     case True{}: sh_dispatch(tag, fx, self)
@@ -1129,70 +1027,46 @@ def valid_device_range.pick(d: DevOpt, srcs: List<&2, U32>, +fx: F.Folded) -> Ma
     case DMany{tags}: valid_device_range.n(srcs, fx, U32.from_nat(List.length(&2, U32, tags)))
     case _: Some{True{}}
 
-def valid_device_range.go(d: DevOpt, srcs: List<&2, U32>, +fx: F.Folded) -> Maybe<&1, Bool>:
-  valid_device_range.pick(d, srcs, fx)
-
 # `valid_device_range` -- spec.py:33.
 # THE `vmax` HALF, and it IS PORTABLE. ops.py:1147 says a RANGE's `vmax` is
 
 def valid_device_range(d: DevOpt, srcs: List<&2, U32>, +fx: F.Folded) -> Maybe<&1, Bool>:
-  valid_device_range.go(d, srcs, fx)
+  valid_device_range.pick(d, srcs, fx)
 
 # `ok` is the `isinstance(x.arg, ParamArg)`; the rest are the fields, already reduced
 # to the question each rule asks of them.
 type Pa is Data:
   Pa{ok: Bool, size: Bool, dev: DevOpt, buf: Bool, vrange: Bool}
 
-def Pa.ok.go(p: Pa) -> Bool:
+def Pa.ok(p: Pa) -> Bool:
   match p:
     case Pa{ok, size, dev, buf, vrange}: ok
 
-def Pa.ok(p: Pa) -> Bool:
-  Pa.ok.go(p)
-
-def Pa.size.go(p: Pa) -> Bool:
+def Pa.size(p: Pa) -> Bool:
   match p:
     case Pa{ok, size, dev, buf, vrange}: size
 
-def Pa.size(p: Pa) -> Bool:
-  Pa.size.go(p)
-
-def Pa.dev.go(p: Pa) -> DevOpt:
+def Pa.dev(p: Pa) -> DevOpt:
   match p:
     case Pa{ok, size, dev, buf, vrange}: dev
 
-def Pa.dev(p: Pa) -> DevOpt:
-  Pa.dev.go(p)
-
-def Pa.buf.go(p: Pa) -> Bool:
+def Pa.buf(p: Pa) -> Bool:
   match p:
     case Pa{ok, size, dev, buf, vrange}: buf
 
-def Pa.buf(p: Pa) -> Bool:
-  Pa.buf.go(p)
-
-def Pa.vrange.go(p: Pa) -> Bool:
+def Pa.vrange(p: Pa) -> Bool:
   match p:
     case Pa{ok, size, dev, buf, vrange}: vrange
 
-def Pa.vrange(p: Pa) -> Bool:
-  Pa.vrange.go(p)
-
-def is_some_u32.go(m: Maybe<&2, U32>) -> Bool:
-  match m:
-    case Some{x}: True{}
-    case _: False{}
-
 def is_some_u32(m: Maybe<&2, U32>) -> Bool:
-  is_some_u32.go(m)
-
-def is_some_range.go(m: Maybe<&2, O.PyRange>) -> Bool:
   match m:
     case Some{x}: True{}
     case _: False{}
 
 def is_some_range(m: Maybe<&2, O.PyRange>) -> Bool:
-  is_some_range.go(m)
+  match m:
+    case Some{x}: True{}
+    case _: False{}
 
 def dev_opt.pick(m: Maybe<&2, S.Dev>) -> DevOpt:
   match m:
@@ -1200,11 +1074,8 @@ def dev_opt.pick(m: Maybe<&2, S.Dev>) -> DevOpt:
     case Some{S.Dn{tags}}: DMany{tags}
     case _: DNo{}
 
-def dev_opt.go(m: Maybe<&2, S.Dev>) -> DevOpt:
-  dev_opt.pick(m)
-
 def dev_opt(m: Maybe<&2, S.Dev>) -> DevOpt:
-  dev_opt.go(m)
+  dev_opt.pick(m)
 
 def pa_of.all(size: Maybe<&2, U32>, vmin_vmax: Maybe<&2, O.PyRange>, device: Maybe<&2, S.Dev>, buffer: Maybe<&2, U32>) -> Pa:
   Pa{True{}, is_some_u32(size), dev_opt(device), is_some_u32(buffer), is_some_range(vmin_vmax)}
@@ -1222,13 +1093,10 @@ def pa_of.go(m: Maybe<&1, O.ParamArg>, size: Maybe<&2, U32>) -> Pa:
 def pa_of(+fx: F.Folded, +self: U32) -> Pa:
   pa_of.go(arg_param(sp_arg(fx, self)), O.ParamArg.size(F.Folded.ar(fx), self))
 
-def dopt_is.go(d: DevOpt) -> Bool:
+def dopt_is(d: DevOpt) -> Bool:
   match d:
     case DNo{}: False{}
     case _: True{}
-
-def dopt_is(d: DevOpt) -> Bool:
-  dopt_is.go(d)
 
 def sp_dev_is(+fx: F.Folded, s: U32) -> Bool:
   dopt_is(dev_opt(dev_of(sp_dev(fx, s))))
@@ -1254,27 +1122,18 @@ def dopt_none.pick(d: DevOpt) -> Bool:
     case DNo{}: True{}
     case _: False{}
 
-def dopt_none.go(d: DevOpt) -> Bool:
+def dopt_none(d: DevOpt) -> Bool:
   dopt_none.pick(d)
 
-def dopt_none(d: DevOpt) -> Bool:
-  dopt_none.go(d)
-
-def some_list.go(a: Maybe<&2, List<&2, U32>>) -> Bool:
+def some_list(a: Maybe<&2, List<&2, U32>>) -> Bool:
   match a:
     case Some{x}: True{}
     case _: False{}
 
-def some_list(a: Maybe<&2, List<&2, U32>>) -> Bool:
-  some_list.go(a)
-
-def sp_and_vdr.go(facts: Bool, vdr: Maybe<&1, Bool>) -> Maybe<&1, Bool>:
+def sp_and_vdr(facts: Bool, vdr: Maybe<&1, Bool>) -> Maybe<&1, Bool>:
   match vdr:
     case Some{v}: Some{Bool.and(facts, v)}
     case _: None{}
-
-def sp_and_vdr(facts: Bool, vdr: Maybe<&1, Bool>) -> Maybe<&1, Bool>:
-  sp_and_vdr.go(facts, vdr)
 
 def OP_FUN1() -> List<&2, O.Op>:
   [O.OpsSIN{}, O.OpsLOG2{}, O.OpsEXP2{}, O.OpsSQRT{}, O.OpsRECIP{}]
@@ -1312,14 +1171,11 @@ def te_2.facts(+p: Pa) -> Bool:
 def te_2.addr.pick(is_global: Bool, in_set: Bool, none: Bool, named: Bool) -> Bool:
   Bool.and(in_set, Bool.or(none, Bool.and(is_global, named)))
 
-def is_global_or_local_or_reg.go(+a: Maybe<&2, S.Addr>) -> Bool:
-  Bool.or(addr_eq.go(a, S.AGlobal{}), is_reg_or_local.go(a))
-
-def is_global_or_local_or_reg(a: Maybe<&2, S.Addr>) -> Bool:
-  is_global_or_local_or_reg.go(a)
+def is_global_or_local_or_reg(+a: Maybe<&2, S.Addr>) -> Bool:
+  Bool.or(addr_eq(a, S.AGlobal{}), is_reg_or_local(a))
 
 def te_2.addr(+a: Maybe<&2, S.Addr>, +p: Pa) -> Bool:
-  te_2.addr.pick(addr_eq.go(a, S.AGlobal{}), is_global_or_local_or_reg(a), dopt_none(Pa.dev(p)), dopt_is(Pa.dev(p)))
+  te_2.addr.pick(addr_eq(a, S.AGlobal{}), is_global_or_local_or_reg(a), dopt_none(Pa.dev(p)), dopt_is(Pa.dev(p)))
 
 def te_2.body.pin(facts: Bool, vdr: Maybe<&1, Bool>) -> Bool:
   match vdr:
@@ -1425,13 +1281,10 @@ def te_10.body.of(rop: Maybe<&1, O.Op>, dev: Bool) -> Bool:
 
 # `AAllred` is `(Ops, str|tuple)` and `AReduce` is `(Ops, int)`, and an ALLREDUCE's arg
 # is the `AAllred`, so its `arg[0]` needs its own reader.
-def arg_reduce_op_of_allred.go(a: O.Arg) -> Maybe<&1, O.Op>:
+def arg_reduce_op_of_allred(a: O.Arg) -> Maybe<&1, O.Op>:
   match a:
     case O.AAllred{rop, dev}: Some{rop}
     case _: None{}
-
-def arg_reduce_op_of_allred(a: O.Arg) -> Maybe<&1, O.Op>:
-  arg_reduce_op_of_allred.go(a)
 
 def te_10.body(+fx: F.Folded, +self: U32) -> Bool:
   te_10.body.of(arg_reduce_op_of_allred(sp_arg(fx, self)), is_device(arg_allred_dev(sp_arg(fx, self))))
@@ -1611,7 +1464,7 @@ def tensor_own() -> O.PMEntrys:
 def tensor_table() -> O.PMEntrys:
   O.PMEntrys{List.append(&2, O.PMEntry, O.PMEntrys.es(tensor_own()), O.PMEntrys.es(bump(22, shared_table())))}
 
-def te_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
+def te_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match tag:
     case 0: te_0(fx, self)
     case 1: te_1(fx, self)
@@ -1636,9 +1489,6 @@ def te_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
     case 20: te_20(fx, self)
     case 21: te_21(fx, self)
     case _: sh_dispatch(U32.sub(tag, 22), fx, self)
-
-def te_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
-  te_dispatch.go(tag, fx, self)
 
 def te_try.pick(ok: Bool, tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match ok:
@@ -1772,7 +1622,7 @@ def program_own() -> O.PMEntrys:
 def program_table() -> O.PMEntrys:
   O.PMEntrys{List.append(&2, O.PMEntry, O.PMEntrys.es(program_own()), O.PMEntrys.es(bump(9, shared_table())))}
 
-def pr_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
+def pr_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match tag:
     case 0: pr_0(fx, self)
     case 1: pr_1(fx, self)
@@ -1784,9 +1634,6 @@ def pr_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
     case 7: pr_7(fx, self)
     case 8: pr_8(fx, self)
     case _: sh_dispatch(U32.sub(tag, 9), fx, self)
-
-def pr_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
-  pr_dispatch.go(tag, fx, self)
 
 def pr_try.pick(ok: Bool, tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match ok:
@@ -1847,14 +1694,11 @@ def hcq_own() -> O.PMEntrys:
 def hcq_table() -> O.PMEntrys:
   O.PMEntrys{List.append(&2, O.PMEntry, O.PMEntrys.es(hcq_own()), O.PMEntrys.es(bump(2, shared_table())))}
 
-def hq_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
+def hq_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match tag:
     case 0: hq_0(fx, self)
     case 1: hq_1(fx, self)
     case _: sh_dispatch(U32.sub(tag, 2), fx, self)
-
-def hq_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
-  hq_dispatch.go(tag, fx, self)
 
 def hq_try.pick(ok: Bool, tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match ok:
@@ -1938,11 +1782,8 @@ def fu_block.pick(a: Bool, b: Bool, c: Bool) -> U32:
 # GETADDR rule (`spec.py:230`) went to `spec_shared`'s SINK rule (`spec.py:50`) and
 # `spec_program`'s first rule (`spec.py:206`) to no rule at all, so `fu_rewrite` answered
 # False. MEASURED: `gates/specreach-map.rows`, three cells and all of the key `sf`.
-def fu_block.go(+tag: U32) -> U32:
+def fu_block(+tag: U32) -> U32:
   fu_block.pick(U32.is_lt(tag, 26), U32.is_lt(tag, 60), U32.is_lt(tag, 69))
-
-def fu_block(tag: U32) -> U32:
-  fu_block.go(tag)
 
 # 27 / 60 / 69, so every tag past `full_own`'s four entered the WRONG table's dispatch;
 def fu_dispatch.of(blk: U32, tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
@@ -1952,16 +1793,13 @@ def fu_dispatch.of(blk: U32, tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
     case 3: pr_dispatch(U32.sub(tag, 60), fx, self)
     case _: hq_dispatch(U32.sub(tag, 69), fx, self)
 
-def fu_dispatch.go(+tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
+def fu_dispatch(+tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match tag:
     case 0: fu_0(fx, self)
     case 1: fu_1(fx, self)
     case 2: fu_2(fx, self)
     case 3: fu_3(fx, self)
     case _: fu_dispatch.of(fu_block(tag), tag, fx, self)
-
-def fu_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
-  fu_dispatch.go(tag, fx, self)
 
 def fu_try.pick(ok: Bool, tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match ok:
@@ -2026,7 +1864,7 @@ def kg_5.holder.pick(is_global: Bool, small: Bool, buf: Bool) -> Bool:
   kg_5.holder.pin(is_global, small, buf)
 
 def kg_5.holder(+a: Maybe<&2, S.Addr>, p: Pa) -> Bool:
-  kg_5.holder.pick(addr_eq.go(a, S.AGlobal{}), is_reg_or_local.go(a), Pa.buf(p))
+  kg_5.holder.pick(addr_eq(a, S.AGlobal{}), is_reg_or_local(a), Pa.buf(p))
 
 def kg_5.body.pin(facts: Bool, vdr: Maybe<&1, Bool>) -> Bool:
   match vdr:
@@ -2050,7 +1888,7 @@ def kg_6.body.pin(facts: Bool, vdr: Maybe<&1, Bool>) -> Bool:
     case _: False{}
 
 def kg_6.body.of(+p: Pa, a: Maybe<&2, S.Addr>, vdr: Maybe<&1, Bool>) -> Bool:
-  kg_6.body.pin(Bool.and(Pa.ok(p), Bool.and(addr_eq.go(a, S.AGlobal{}), Bool.not(Pa.buf(p)))), vdr)
+  kg_6.body.pin(Bool.and(Pa.ok(p), Bool.and(addr_eq(a, S.AGlobal{}), Bool.not(Pa.buf(p)))), vdr)
 
 def kg_6.body(+fx: F.Folded, +self: U32) -> Bool:
   kg_6.body.of(pa_of(fx, self), addr_of(sp_addr(fx, self)),
@@ -2125,7 +1963,7 @@ def kernel_graph_table() -> O.PMEntrys:
     O.PMEntry{11, [O.OpsCALL{}],      Nil{}},          # 276
     O.PMEntry{12, [O.OpsAFTER{}],     Nil{}}]}         # 278
 
-def kg_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
+def kg_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match tag:
     case 0: kg_0(fx, self)
     case 1: kg_1(fx, self)
@@ -2141,9 +1979,6 @@ def kg_dispatch.go(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
     case 11: kg_11(fx, self)
     case 12: kg_12(fx, self)
     case _: O.VSkip{}
-
-def kg_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
-  kg_dispatch.go(tag, fx, self)
 
 def kg_try.pick(ok: Bool, tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match ok:
@@ -2166,17 +2001,14 @@ def kg_rewrite(+ts: O.PMEntrys, fx: F.Folded, self: U32) -> O.Verdict:
 def kernel_graph_rewrite(fx: F.Folded, self: U32) -> O.Verdict:
   kg_rewrite(kernel_graph_table(), fx, self)
 
-def topo_budget.f.go(xs: List<&2, O.Node>, acc: U32) -> U32:
-  match xs:
-    case Nil{}: acc
-    case nd <> t: topo_budget.f.go(t, U32.add(acc, U32.from_nat(List.length(&2, U32, O.Node.src(nd)))))
-
 # `type_verify` -- spec.py:36. It walks `ast.toposort()` and raises on the first
 # `SPEC > 1` and `test_pyrender` (spec.py:37) and the `DEBUG >= 3` print
 # (spec.py:43) are not here. See the TODO block.
 
 def topo_budget.f(xs: List<&2, O.Node>, acc: U32) -> U32:
-  topo_budget.f.go(xs, acc)
+  match xs:
+    case Nil{}: acc
+    case nd <> t: topo_budget.f(t, U32.add(acc, U32.from_nat(List.length(&2, U32, O.Node.src(nd)))))
 
 def topo_budget(+fx: F.Folded) -> Nat:
   U32.to_nat(U32.add(1, U32.add(O.Arena.next(sp_ar(fx)), topo_budget.f(O.Arena.rev(sp_ar(fx)), 0))))
@@ -2324,99 +2156,60 @@ def main_arena() -> Land:
     O.Found.i(n9), O.Found.i(n10), O.Found.i(n11), O.Found.i(n12), O.Found.i(n15),
     O.Found.i(n19), O.Found.i(n23), O.Found.i(n24))
 
-def Land.fx.go(x: Land) -> F.Folded:
+def Land.fx(x: Land) -> F.Folded:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: fx
 
-def Land.fx(x: Land) -> F.Folded:
-  Land.fx.go(x)
-
-def Land.k.go(x: Land) -> U32:
+def Land.k(x: Land) -> U32:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: k
 
-def Land.k(x: Land) -> U32:
-  Land.k.go(x)
-
-def Land.noop.go(x: Land) -> U32:
+def Land.noop(x: Land) -> U32:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: noop
 
-def Land.noop(x: Land) -> U32:
-  Land.noop.go(x)
-
-def Land.sink.go(x: Land) -> U32:
+def Land.sink(x: Land) -> U32:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: sink
 
-def Land.sink(x: Land) -> U32:
-  Land.sink.go(x)
-
-def Land.stack.go(x: Land) -> U32:
+def Land.stack(x: Land) -> U32:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: stack
 
-def Land.stack(x: Land) -> U32:
-  Land.stack.go(x)
-
-def Land.shl_f.go(x: Land) -> U32:
+def Land.shl_f(x: Land) -> U32:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: shl_f
 
-def Land.shl_f(x: Land) -> U32:
-  Land.shl_f.go(x)
-
-def Land.shl_i.go(x: Land) -> U32:
+def Land.shl_i(x: Land) -> U32:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: shl_i
 
-def Land.shl_i(x: Land) -> U32:
-  Land.shl_i.go(x)
-
-def Land.backedge.go(x: Land) -> U32:
+def Land.backedge(x: Land) -> U32:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: backedge
 
-def Land.backedge(x: Land) -> U32:
-  Land.backedge.go(x)
-
-def Land.prog.go(x: Land) -> U32:
+def Land.prog(x: Land) -> U32:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: prog
 
-def Land.prog(x: Land) -> U32:
-  Land.prog.go(x)
-
-def Land.ga_plain.go(x: Land) -> U32:
+def Land.ga_plain(x: Land) -> U32:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: ga_plain
 
-def Land.ga_plain(x: Land) -> U32:
-  Land.ga_plain.go(x)
-
-def Land.ga_after.go(x: Land) -> U32:
+def Land.ga_after(x: Land) -> U32:
   match x:
     case Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}: ga_after
-
-def Land.ga_after(x: Land) -> U32:
-  Land.ga_after.go(x)
 
 type Mdev is Data:
   Mdev{fx: F.Folded, buf: U32}
 
-def Mdev.fx.go(x: Mdev) -> F.Folded:
+def Mdev.fx(x: Mdev) -> F.Folded:
   match x:
     case Mdev{fx, buf}: fx
 
-def Mdev.fx(x: Mdev) -> F.Folded:
-  Mdev.fx.go(x)
-
-def Mdev.buf.go(x: Mdev) -> U32:
+def Mdev.buf(x: Mdev) -> U32:
   match x:
     case Mdev{fx, buf}: buf
-
-def Mdev.buf(x: Mdev) -> U32:
-  Mdev.buf.go(x)
 
 def mdev_param() -> O.ParamArg:
   O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.Dn{[0, 1]}},
@@ -2455,13 +2248,10 @@ def entry_at.of(hit: Maybe<&2, O.PMEntry>) -> O.PMEntry:
 def entry_at(ts: O.PMEntrys, n: U32) -> O.PMEntry:
   entry_at.of(List.get(&2, O.PMEntry, O.PMEntrys.es(ts), U32.to_nat(n)))
 
-def if_b.go(b: Bool) -> U32:
+def if_b(b: Bool) -> U32:
   match b:
     case True{}: 1
     case _: 0
-
-def if_b(b: Bool) -> U32:
-  if_b.go(b)
 
 def rej_is(got: List<&2, O.Op>, want: List<&2, O.Op>) -> Bool:
   O.eq_op_list(got, want)

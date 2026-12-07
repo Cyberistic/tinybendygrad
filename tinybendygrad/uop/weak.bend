@@ -704,22 +704,16 @@ def wk_keep(acc: Maybe<&2, O.Found>, v: Maybe<&2, O.Found>) -> Maybe<&2, O.Found
   wk_keep.take(acc, v)
 
 # pm_commit_weak's dispatch. Tag 2 is weak.py:40 and is the `# TODO(p3)` above.
-def wk_commit_dispatch.go(tag: U32, +fx: F.Folded, self: U32) -> Maybe<&2, O.Found>:
+def wk_commit_dispatch(tag: U32, +fx: F.Folded, self: U32) -> Maybe<&2, O.Found>:
   match tag:
     case 0: commit_weak_srcs(fx, self)
     case 1: wk_store_cast(fx, self)
     case _: None{}
 
-def wk_commit_dispatch(tag: U32, +fx: F.Folded, self: U32) -> Maybe<&2, O.Found>:
-  wk_commit_dispatch.go(tag, fx, self)
-
-def wk_uncast_dispatch.go(tag: U32, +fx: F.Folded, self: U32) -> Maybe<&2, O.Found>:
+def wk_uncast_dispatch(tag: U32, +fx: F.Folded, self: U32) -> Maybe<&2, O.Found>:
   match tag:
     case 0: uncast_const_fx(fx, self)
     case _: None{}
-
-def wk_uncast_dispatch(tag: U32, +fx: F.Folded, self: U32) -> Maybe<&2, O.Found>:
-  wk_uncast_dispatch.go(tag, fx, self)
 
 def wk_pick(which: Bool, tag: U32, +fx: F.Folded, self: U32) -> Maybe<&2, O.Found>:
   match which:
