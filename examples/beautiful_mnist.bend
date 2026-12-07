@@ -689,8 +689,8 @@ def mn_pool_in() -> MnShape: mn_pool_in.go(mn_layers(), mn_in())
 # used to name the old thirteen-field order and `Some{size}` sat third; deleting the
 # field is the whole migration and the record is `slot, dtype, vmin_vmax, ...`.
 def mn_pbuf(slot: U32, dt: S.Dt) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}}
+  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
+    False{}, None{}, None{}, False{}, None{}, None{}}
 
 def mn_buf1(ar: O.Arena, slot: U32, size: U32) -> T.Tensor:
   +f = O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{mn_pbuf(slot, S.single())}, O.TNone{})
