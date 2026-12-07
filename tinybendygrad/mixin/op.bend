@@ -20,9 +20,10 @@
 # THE EIGHT WALLS, each named at its Python line, ARE IN
 # `.agents/slop/tables/mixin-op-40.md`. All eight are missing SUBSTRATE.
 #
-# `item` (op.py:22) and `data` (op.py:20) are NOT WALLS and are not ports: `data` is a `raise
-# NotImplementedError` declaration and `item` reads host memory through it, which is the same
-# device-state seam `tensor.bend` records as WALL 2.
+# `data` (op.py:20) is NOT A WALL and is not a port: it is a `raise NotImplementedError`
+# declaration. `item` (op.py:22) IS ported, as far as the port can read a value: a one-element
+# CONST is read, upstream's `assert` is its own arm, and a SECOND arm refuses by name what
+# `data()`'s device-to-host copy would answer -- the seam `tensor.bend` records as WALL 2.
 #
 # W9 -- TWO MEASURED DEFECTS IN `mixin/elementwise.bend`, both in `promote`
 # (elementwise.py:24-34), and between them the reason this file spells its own `_broadcasted`.
@@ -494,6 +495,7 @@ def mo_neg(+t: T.Tensor) -> T.Tensor: mo_bin_c(t, O.OpsMUL{}, mo_ki(4294967295))
 # so both orders are right by construction. A float CONST is the
 # other case where nothing is minted at all, so those two families are `mo_bin_c`.
 def mo_or(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsOR{}, y)
+def mo_and(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsAND{}, y)
 def mo_add(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsADD{}, y)
 def mo_mul(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsMUL{}, y)
 def mo_maxc(+t: T.Tensor, f: F32) -> T.Tensor: mo_bin_c(t, O.OpsMAX{}, O.CFloat{f})
@@ -616,12 +618,18 @@ def mo_reshape(+t: T.Tensor, +ds: List<&2, O.Const>) -> T.Tensor:
 # against `range(ndim)` -- one call, and `ops.bend`'s own list equality rather than a
 # second hand-written walk. It needs no fold at all, because the test is on the ORDER
 # TUPLE and not on a shape.
+# THE ORDER IS `src[1]`, AND `T.AOrder` TAKES INDICES -- so the ints are interned as
+# CONSTs first by `O.shape_arg_found`, which IS upstream's `shape_to_shape_arg`
+# (ops.py:108-112) and what `mixin/movement.bend`'s `mxw_permute` calls. MEASURED before
+# the fix: the STACK was built over the ORDER's own values, so a `[1,0]` order read node 0
+# -- the arena's NOOP bottom -- and `permute0` printed `NOOP/0 STACK/2`.
 def mo_permute.pick(isid: Bool, +t: T.Tensor, +ys: List<&2, U32>) -> T.Tensor:
   match isid:
     case True{}: t
     case _:
-      +n = T.tn_mop(T.Tensor.ar(t), T.Tensor.u(t), O.OpsPERMUTE{}, T.AOrder{ys})
-      T.tn_alu.put(n)
+      +sk = O.shape_arg_found(T.Tensor.ar(t), ys)
+      T.tn_alu.put(O.UOp.new(O.Found.ar(sk), O.OpsPERMUTE{},
+        [T.Tensor.u(t), O.Found.i(sk)], O.ANone{}, O.TNone{}))
 
 def mo_permute(+t: T.Tensor, +ys: List<&2, U32>) -> T.Tensor:
   mo_permute.pick(O.eq_u32(ys, mo_range(mo_ndim(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))), t, ys)
@@ -957,30 +965,28 @@ def mo_log(+t: T.Tensor) -> T.Tensor:
 # `isnan` -- mixin/elementwise.py:610. `self != self`, and `E.ew_ne(t, ETen{t})` IS that.
 def mo_isnan(+t: T.Tensor) -> T.Tensor: mo_neq(t, t)
 
-# `eq(x) * detect_positive` -- one arm of `isinf` (mixin/elementwise.py:612).
-# the CONST is built off `eq`, not off `t`, and that is the rule: `mo_const_t` interns
-# into the arena of the tensor it is GIVEN, so it must be given the NEWEST one. MEASURED:
-# writing `mo_mul(mo_eqc(t, v), mo_const_t(t, mo_ki(1)))` interned the CONST into `t`'s
-# arena -- four nodes stale -- and `t_lse0` printed `1 NOOP/0`.
-# THE `1` IS A Python `bool` AND NOT AN `int`: `detect_positive` (elementwise.py:613) is
-# a `bool` parameter with the default `True`, so `ufix` makes a BOOL CONST and
-# `least_upper_dtype(bool, bool)` is bool -- no promotion, no CAST. Writing `mo_ki(1)`
-# made it a weakint CONST, the promote arm CAST the `eq` to weakint, and `t_lse0` printed
-# 35 nodes against CPython's 33. MEASURED, and the COUNT is what said so.
-def mo_eqmul(+t: T.Tensor, f: F32) -> T.Tensor:
+# `eq(x) * detect_positive` -- one arm of `isinf` (elementwise.py:612).
+# the CONST is built off `eq` and not off `t`, because `mo_const_t` interns into the
+# arena of the tensor it is GIVEN and `eq` is the newer one.
+# THE `True` IS A Python `bool` AND NOT AN `int`: `ufix` makes a BOOL CONST and
+# `least_upper_dtype(bool, bool)` is bool, so there is no promotion and no CAST.
+def mo_eqmul(+t: T.Tensor, f: F32, on: Bool) -> T.Tensor:
   +eq = mo_eqc(t, O.CFloat{f})
-  mo_mul(eq, mo_const_t(eq, O.CBool{True{}}))
+  mo_mul(eq, mo_const_t(eq, O.CBool{on}))
+
+# `isinf` -- elementwise.py:611-613. `self.eq(inf) * detect_positive +
+# self.eq(-inf) * detect_negative`; both products are built WHATEVER the flags say,
+# because a Python `bool` multiplies and does not shortcut.
+# it takes the arena and re-wraps `t` before every use: the two reads of `t` are
+# separated by builds and `mo_const_t` interns into `Tensor.ar` of whatever it is handed.
+def mo_isinf(+ar: O.Arena, dp: Bool, dn: Bool, +t: T.Tensor) -> T.Tensor:
+  +em = mo_eqmul(mo_arena(ar, t), mo_inf(), dp)
+  +ei = mo_eqmul(mo_arena(T.Tensor.ar(em), t), mo_neginf(), dn)
+  mo_add(em, ei)
 
 # `isfinite` -- elementwise.py:623. `(self.isinf() | self.isnan()).logical_not()`.
-# it takes the arena, and it re-wraps `t` before every use, because the three reads of
-# `t` are separated by builds and `mo_const_t` interns into `Tensor.ar` of whatever it
-# is handed. MEASURED: `mo_eqmul(t, -inf)` with a seven-node `t` appended its CONST at
-# index 7 and OVERWROTE the REDUCE, and `t_lse0` printed `0`. The re-wrap is the whole
-# fix and it is why every build in this file is written as a `+` binding.
 def mo_isfinite(+ar: O.Arena, +t: T.Tensor) -> T.Tensor:
-  +em = mo_eqmul(mo_arena(ar, t), mo_inf())
-  +ei = mo_eqmul(mo_arena(T.Tensor.ar(em), t), mo_neginf())
-  +inf = mo_add(em, ei)
+  +inf = mo_isinf(ar, True{}, True{}, t)
   mo_notb(mo_or(inf, mo_isnan(mo_arena(T.Tensor.ar(inf), t))))
 # `(m if keepdim else m.squeeze(axis))` (op.py:655). `m.squeeze(axis)` reads
 # `movement.py:308`, whose `dim` is the ORDINAL, and `axis` is already resolved, so the
@@ -1090,6 +1096,180 @@ def mo_min(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   +f = S.Dt.is_float(W.wk_dt(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))
   mo_inverse(f, mo_max(kd, mo_inverse(f, t), axis))
 
+# `prod(self.shape)` -- movement.py:38 `numel()`. A symbolic dim reads 0, so a symbolic
+# shape reads as 0 elements and never as the 1 `item` accepts.
+def mo_numel.go(+ds: List<&2, O.Sint>, +acc: List<&2, U32>) -> List<&2, U32>:
+  match ds:
+    case Nil{}: acc
+    case d <> t: mo_numel.go(t, List.append(&2, U32, acc, [mo_dim_u32(d)]))
+
+def mo_numel(+t: T.Tensor) -> U32:
+  H.prod_u32(mo_numel.go(mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)), Nil{}))
+
+# `item` -- op.py:22-33. `assert self.numel() == 1; return self.data()[(0,)*len(self.shape)]`.
+# `data()` is a device-to-host copy the port has no Buffer for, so a value exists for a
+# CONST only; the two other arms are upstream's AssertionError and that wall.
+type MoItem is Data:
+  MoItVal{dt: S.Dt, v: O.Const}
+  MoItNotOne{n: U32}
+  MoItNoRead{}
+
+# a CONST node's arg is `APy{v}`; `match` cannot scrutinise a call, so op and arg are
+# read first and handed to a def that matches its own parameters.
+def mo_item_const.of(op: O.Op, a: O.Arg) -> Maybe<&2, O.Const>:
+  match op:
+    case O.OpsCONST{}:
+      match a:
+        case O.APy{v}: Some{v}
+        case _: None{}
+    case _: None{}
+
+def mo_item_const(+t: T.Tensor) -> Maybe<&2, O.Const>:
+  mo_item_const.of(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.Arena.arg(T.Tensor.ar(t), T.Tensor.u(t)))
+
+# `data()`'s weak branch: `self.cast(self.commit_dtype()).data()`, and a CONST's bounds
+# are its own value (`vmin == vmax`). `commit_dtype` takes a `&1` payload and
+# `F.const_i64.go` answers `&2`, so the one `match` is the usage hop.
+def mo_item_bounds.of(m: Maybe<&2, H.I64>) -> Maybe<&1, H.I64>:
+  match m:
+    case Some{i}: Some{i}
+    case None{}: None{}
+
+def mo_item_bounds(v: O.Const) -> Maybe<&1, H.I64>: mo_item_bounds.of(F.const_i64.go(v))
+
+def mo_item_dt.p(weak: Bool, +dt: S.Dt, +v: O.Const) -> S.Dt:
+  match weak:
+    case True{}: D.dtnm_b(D.commit_dtype(dt, mo_item_bounds(v), mo_item_bounds(v), D.md_default_int()))
+    case False{}: dt
+
+def mo_item_dt(+dt: S.Dt, +v: O.Const) -> S.Dt: mo_item_dt.p(D.md_weak(dt), dt, v)
+
+def mo_item_read.dt(d: Maybe<&2, S.Dt>, +v: O.Const) -> MoItem:
+  match d:
+    case Some{dt}: MoItVal{mo_item_dt(dt, v), v}
+    case None{}: MoItNoRead{}
+
+def mo_item_read.c(c: Maybe<&2, O.Const>, +t: T.Tensor) -> MoItem:
+  match c:
+    case Some{v}: mo_item_read.dt(T.tn_dtype(t), v)
+    case None{}: MoItNoRead{}
+
+def mo_item_read(+t: T.Tensor) -> MoItem: mo_item_read.c(mo_item_const(t), t)
+
+# the `assert` is the FIRST line of the body, so a multi-element tensor is `MoItNotOne`
+# and never a read refusal.
+def mo_item.of.p(one: Bool, +n: U32, +t: T.Tensor) -> MoItem:
+  match one:
+    case True{}: mo_item_read(t)
+    case False{}: MoItNotOne{n}
+
+def mo_item.of(+n: U32, +t: T.Tensor) -> MoItem: mo_item.of.p(U32.is_eq(n, 1), n, t)
+
+def mo_item(+t: T.Tensor) -> MoItem: mo_item.of(mo_numel(t), t)
+
+# `self.const_like(v)` -- creation.py:14 = ops.py:566-568: `UOp.const(v, self.dtype)`,
+# which is CONST + CAST to a strong dtype, then `_mop(Ops.EXPAND, arg=self._shape)`.
+# `creation.bend` owns `cr_const_like` and imports this file, so it is spelled here from
+# the same calls its own body makes. It takes the arena for `mo_isfinite`'s reason: the
+# CONST is interned into the arena it is GIVEN, and `t`'s own snapshot is stale the
+# moment anything is built between it and the call.
+def mo_kis.go(+ds: List<&2, O.Sint>, +acc: List<&2, O.Const>) -> List<&2, O.Const>:
+  match ds:
+    case Nil{}: acc
+    case d <> t: mo_kis.go(t, List.append(&2, O.Const, acc, [mo_ki(mo_dim_u32(d))]))
+
+def mo_kis(+ds: List<&2, O.Sint>) -> List<&2, O.Const>: mo_kis.go(ds, Nil{})
+
+def mo_const_like(+ar: O.Arena, +t: T.Tensor, v: O.Const) -> T.Tensor:
+  +ds = mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))
+  +c = mo_const_t(mo_arena(ar, t), v)
+  +s = mo_cast_t(c, W.wk_dt(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))
+  T.tn_alu.put(T.tn_mop(T.Tensor.ar(s), T.Tensor.u(s), O.OpsEXPAND{}, T.ADims{mo_kis(ds)}))
+
+# `where(x, y)` -- elementwise.py:436-437 -- with a TENSOR false branch, which `mo_where`
+# cannot spell (its `v` is a CONST because a Python scalar is the only caller it has).
+# `self.ufix(x)._broadcasted(y)` promotes BOTH branches to one dtype and leaves the
+# CONDITION alone, which is `self` and is not promoted.
+def mo_where2(+t: T.Tensor, +x: T.Tensor, +y: T.Tensor) -> T.Tensor:
+  +od = mo_bin_out(F.folded(T.Tensor.ar(y)), x, y)
+  +b = mo_promote(F.folded(T.Tensor.ar(y)), y, od)
+  +a = mo_promote(F.folded(T.Tensor.ar(b)), x, od)
+  mo_alu3(T.Tensor.ar(a), T.Tensor.u(t), O.OpsWHERE{}, T.Tensor.u(a), T.Tensor.u(b))
+
+# `sign` -- elementwise.py:907-909. `self.ne(0).where((self < 0).where(self.const_like(-1),
+# self.const_like(1)), self.const_like(0))`, in that evaluation order.
+def mo_sign(+t: T.Tensor) -> T.Tensor:
+  +nz = mo_neqc(t, mo_ki(0))
+  +neg = mo_bin_c(mo_arena(T.Tensor.ar(nz), t), O.OpsCMPLT{}, mo_ki(0))
+  +m1 = mo_const_like(T.Tensor.ar(neg), t, O.CFloat{F32.neg(1.0)})
+  +p1 = mo_const_like(T.Tensor.ar(m1), t, O.CFloat{1.0})
+  +inner = mo_where2(neg, m1, p1)
+  +c0 = mo_const_like(T.Tensor.ar(inner), t, O.CFloat{0.0})
+  mo_where2(nz, inner, c0)
+
+# `abs` -- elementwise.py:914. `self * self.sign()`.
+def mo_abs(+t: T.Tensor) -> T.Tensor: mo_mul(t, mo_sign(t))
+
+# `isclose` -- elementwise.py:636-657.
+#     is_finite_close   = self.isfinite() & other.isfinite() & ((self - other).abs() <= atol + rtol * other.abs())
+#     is_infinite_close = (self.isinf() | other.isinf()) & self.eq(other)
+#     is_nan_close      = (self.isnan() & other.isnan()) & equal_nan
+#     return is_finite_close | is_infinite_close | is_nan_close
+# `<=` is `(self > x).logical_not()` (elementwise.py:334), so it is a REVERSED CMPLT
+# under a `not`; `equal_nan` is a Python `bool` and multiplies in as a BOOL CONST.
+# it takes the arena for `mo_isfinite`'s reason: `y` may be NEWER than `t`, and the
+# first CONST this builds is interned into whatever arena it is handed.
+def mo_isclose(+ar: O.Arena, +t: T.Tensor, +y: T.Tensor, rtol: F32, atol: F32, eqnan: Bool) -> T.Tensor:
+  +f1 = mo_isfinite(ar, t)
+  +f2 = mo_isfinite(T.Tensor.ar(f1), y)
+  +fin = mo_and(f1, f2)
+  +a1 = T.Tensor.ar(fin)
+  +dif = mo_sub(mo_arena(a1, t), mo_arena(a1, y))
+  +absd = mo_abs(mo_arena(T.Tensor.ar(dif), dif))
+  +absy = mo_abs(mo_arena(T.Tensor.ar(absd), y))
+  +prod = mo_bin(mo_const_t(absy, O.CFloat{rtol}), O.OpsMUL{}, absy)
+  +rhs = mo_bin(mo_const_t(prod, O.CFloat{atol}), O.OpsADD{}, prod)
+  +le = mo_notb(mo_bin(rhs, O.OpsCMPLT{}, absd))
+  +fc = mo_and(fin, le)
+  +a3 = T.Tensor.ar(fc)
+  +i1 = mo_isinf(a3, True{}, True{}, t)
+  +i2 = mo_isinf(T.Tensor.ar(i1), True{}, True{}, y)
+  +ioc = mo_and(mo_or(i1, i2), mo_eq(t, y))
+  +nn = mo_and(mo_isnan(t), mo_isnan(y))
+  +nc = mo_and(nn, mo_const_t(nn, O.CBool{eqnan}))
+  mo_or(mo_or(fc, ioc), nc)
+
+# `all` -- reduce.py:117-132. `self.bool().max(axis, keepdim)`.
+def mo_all(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
+  mo_max(kd, mo_cast_t(t, S.boolean()), axis)
+
+# `allclose` -- op.py:1021. `self.isclose(other, ...).all()`.
+def mo_allclose(+ar: O.Arena, +t: T.Tensor, +y: T.Tensor, rtol: F32, atol: F32, eqnan: Bool) -> T.Tensor:
+  +c = mo_isclose(ar, t, y, rtol, atol, eqnan)
+  mo_all(False{}, c, mo_ax_all(c))
+
+# `logaddexp` -- elementwise.py:594-598.
+#     a, b = self._broadcasted(other)
+#     m = (mx:=a.maximum(b)).isfinite().where(mx, 0)
+#     return ((a-m).exp() + (b-m).exp()).log() + m
+# `_broadcasted` is `E.ew_broadcasted`, the same two-promotions-through-one-arena pair.
+def mo_logaddexp(+t: T.Tensor, other: E.Ew) -> T.Tensor:
+  +p = E.ew_broadcasted(t, other, False{})
+  +a = E.ew_br_l(p)
+  +b = E.ew_br_r(p)
+  +mx = mo_bin(a, O.OpsMAX{}, b)
+  +m = mo_where(mo_isfinite(T.Tensor.ar(mx), mx), mx, mo_ki(0))
+  mo_add(mo_log(mo_add(mo_exp(mo_sub(a, m)), mo_exp(mo_sub(b, m)))), m)
+
+# `softplus` -- elementwise.py:998-1008. `(1/beta) * (self*beta).logaddexp(0.0)`.
+def mo_softplus(+t: T.Tensor, +beta: F32) -> T.Tensor:
+  +mb = mo_mul(t, mo_const_t(t, O.CFloat{beta}))
+  +la = mo_logaddexp(mb, E.ECon{O.CFloat{0.0}})
+  mo_mul(mo_const_t(la, O.CFloat{F32.div(1.0, beta)}), la)
+
+# `logsigmoid` -- elementwise.py:1025. `-(-self).softplus()`.
+def mo_logsigmoid(+t: T.Tensor) -> T.Tensor: mo_neg(mo_softplus(mo_neg(t), 1.0))
+
 # THE GATE. The printers first, because a def may only call defs declared above it
 # and every row below calls these.
 #
@@ -1122,7 +1302,7 @@ def mo_min(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
 def mo_cval(v: O.Const) -> String:
   match v:
     case O.CInt{i}: String.concat(["i", O.fs.i64_dec(i)])
-    case O.CFloat{f}: String.concat(["f", H.f32_fixed.body(f, 6n)])
+    case O.CFloat{f}: String.concat(["f", H.f32_fixed(f, 6n)])
     case O.CBool{b}: Bool.show(b)
     case O.CInvalid{}: "x"
 
@@ -1241,4 +1421,10 @@ def mo_shape.put(nm: String, sh: String, dt: String) -> IO(Unit):
 def mo_shape(nm: String, +fx: F.Folded, +i: U32) -> IO(Unit):
   mo_shape.put(nm, mo_shape.go(mo_dims(fx, i), ""), E.ew_dtnm(mo_dt(fx, i)))
 
+# TODO(p3) mixin/op.py:885 `argmax` -- blocked on `Tensor.arange` (op.py:166), whose port is
+#   `mixin/rand.bend:383`'s `op_arange_neg`. `rand.bend` imports THIS file, so a call from
+#   here is an import cycle (Bend refuses one: measured), and `arange` cannot be re-spelled
+#   here without the `full` chain in `mixin/creation.bend`, which imports this file too.
+# TODO(p3) mixin/op.py:1028 `_one_hot_along_dim` and :1046 `gather` -- same block: both reach
+#   `arange`, and `gather` adds `shrink_to`/`unsqueeze`/`transpose` over a rank-2 index.
 # side b's section goes below this line.

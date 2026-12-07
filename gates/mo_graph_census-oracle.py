@@ -76,3 +76,22 @@ _s3m, _s3e, _s3ss = fx1d()._softmax(axis=0, dtype=None)
 print(f"softmax3_m={sig(_s3m)}")
 print(f"softmax3_e={sig(_s3e)}")
 print(f"softmax3_ss={sig(_s3ss)}")
+
+# --- the ELEMENTWISE methods `isclose` is built from, and `item`.
+# `isclose`/`allclose` take a SECOND buffer, and it is a distinct node from the first (a
+# different payload, so a different `UOp.new_buffer` id), which is the pair `c_buf1` builds.
+print(f"sign0={sig(fx1d().sign())}")
+print(f"abs0={sig(fx1d().abs())}")
+print(f"isinf0={sig(fx1d().isinf())}")
+print(f"isinf_p={sig(fx1d().isinf(True, False))}")
+print(f"isinf_n={sig(fx1d().isinf(False, True))}")
+print(f"logsig0={sig(fx1d().logsigmoid())}")
+print(f"softplus0={sig(fx1d().softplus())}")
+print(f"logaddexp0={sig(fx1d().logaddexp(0.0))}")
+_x, _y = fx1d(), Tensor([.5, .25, .125, .0625], device='PYTHON')
+print(f"isclose0={sig(_x.isclose(_y))}")
+print(f"allclose0={sig(_x.allclose(_y))}")
+# `item` prints `mo_cval`'s spelling of the value, and upstream's `assert` as the COUNT
+# it compares against -- `numel()`, which is the number the port's walk folds.
+print(f"item0=f{float(Tensor(3.5).item()):.6f}")
+print(f"item_multi=notone {fx1d().numel()}")

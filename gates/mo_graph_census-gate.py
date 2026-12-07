@@ -3,25 +3,27 @@
 
     .venv/bin/python gates/mo_graph_census-gate.py
 
-30 PUBLIC DEFS, 38 ROWS, THREE LANES, NO DECLARED DIVERGENCE.
+40 PUBLIC DEFS, 50 ROWS, THREE LANES, NO DECLARED DIVERGENCE.
 
 THE POPULATION IS DISCOVERED, NOT REMEMBERED. Every `mo_*` name in the file is enumerated by
 
-    grep -o '^def mo_[a-z_0-9]*' tinybendygrad/mixin/op.bend | sort -u    # 91 distinct names
+    grep -o '^def mo_[a-z_0-9]*' tinybendygrad/mixin/op.bend | sort -u    # 115 distinct names
 
-(113 `def mo_*` lines, the extra 22 being the `.go`/`.at` sub-defs of a public def). Of those
-91, a name is IN the population iff its body is the port of a CPython METHOD -- the recipes
+(150 `def mo_*` lines, the extra 35 being the `.go`/`.at` sub-defs of a public def). Of those
+115, a name is IN the population iff its body is the port of a CPython METHOD -- the recipes
 `op.bend` ports from `tinygrad/mixin/op.py` plus the `reduce.py` / `elementwise.py` /
-`movement.py` methods it HOISTS (its own header calls them hoists). That leaves 30:
+`movement.py` methods it HOISTS (its own header calls them hoists). That leaves 40:
 
     op.py        min, mean, var, var_mean, std, std_mean, normalize->mo_norm0, logsumexp,
-                 _softmax->mo_softmax3, softmax, log_softmax, softmin              (12)
-    reduce.py    max, sum, prod                                                    (3)
+                 _softmax->mo_softmax3, softmax, log_softmax, softmin, allclose,
+                 item                                                            (14)
+    reduce.py    max, sum, prod, all                                                (4)
     elementwise  neg, logical_not->mo_notb, eq->mo_eqc, isfinite, isnan, exp, log,
-                 reciprocal->mo_recip, _inverse->mo_inverse, sub, div, where        (12)
+                 reciprocal->mo_recip, _inverse->mo_inverse, sub, div, where, sign,
+                 abs, isinf, isclose, logaddexp, softplus, logsigmoid              (19)
     movement.py  reshape, permute, squeeze                                         (3)
 
-The other 61 names fall out as SUBSTRATE (`mo_bin`, `mo_promote`, `mo_alu2`, `mo_const_t`,
+The other 75 names fall out as SUBSTRATE (`mo_bin`, `mo_promote`, `mo_alu2`, `mo_const_t`,
 `mo_dims`, ...), PRINTERS (`mo_sig`, `mo_row`, `mo_shape`), FIXTURES (`mo_fx1d`, `mo_buf4`)
 and CONSTANTS (`mo_log2e`, `mo_inf`, `mo_eps`). `mo_reduce`/`mo_bin` are `_reduce`/`_binop`
 -- private, and reached only through a public method, so they are out by the same rule
@@ -38,16 +40,17 @@ mirrors. The printer is the port's OWN `M.mo_sig_t` (`op.bend:1146`) -- the deep
 sequence, bare op names -- and the oracle is the deep `sig()` the sibling `mixin-op-gate`
 already uses, so a wrong node ANYWHERE in the graph moves a row and not only the root.
 
-THE `permute0` DEFECT IS FIXED AND THE PIN IS GONE. The census used to pin `mo_permute.pick`
-(`op.bend:667`) reading the arena BEFORE the build that grows it --
-`T.tn_new(T.Tensor.ar(t), O.Found.i(T.tn_mop(...)))`, whose FIRST argument is read before the
-PERMUTE is interned, so the returned Tensor named an index its own arena did not hold (the
-`NOOP` bottom) and printed `permute0=1 NOOP/0` against CPython's
-`5 BUFFER/0 CONST/0 STACK/2 RESHAPE/2 PERMUTE/1`. The fix binds the `Found` from `tn_mop` and
-wraps it with `T.tn_alu.put` -- the one spelling that cannot name the wrong arena, and the same
-shape the sibling `mo_reshape` (`op.bend:658`) already had. `mo_permute` has NO caller in the
-tree (the movement wrapper is `mixin/movement.bend`'s `mxw_permute`), so the defect was LATENT;
-it is fixed and `permute0` is now a COMPARED row.
+THE `permute0` ROW HAS CAUGHT TWO DIFFERENT DEFECTS AND IS A COMPARED ROW. The first was an
+arena read before the build that grows it: `T.tn_new(T.Tensor.ar(t), O.Found.i(T.tn_mop(...)))`
+read `Tensor.ar(t)` before the PERMUTE was interned, so the result named the `NOOP` bottom. The
+second -- measured on `5d705b5d9` and fixed in the same commit as this row set -- was the ORDER
+ITSELF: `T.AOrder` carries arena INDICES of shape CONSTs, and `mo_permute` handed it the order's
+ints, so a `[1,0]` order read node 0 (the `NOOP` bottom) and the row printed
+`8 ... NOOP/0 STACK/2 PERMUTE/2` against CPython's
+`9 ... CONST/0 CONST/0 STACK/2 PERMUTE/2`. It now interns them with `O.shape_arg_found`, which
+IS upstream's `shape_to_shape_arg` (ops.py:108-112) and what `mxw_permute` calls. `mo_permute`
+has NO caller in the tree (the movement wrapper is `mixin/movement.bend`'s `mxw_permute`), so
+the defect was LATENT.
 
 THE `exp_i32` ROW IS A STRONG-int32 FIXTURE AND IT IS THE ONLY ROW THAT SEES `mo_exp`'s THIRD
 CAST. `elementwise.py:521-522` REBINDS `self` on its first line, so the three casts are
@@ -113,6 +116,19 @@ ROWS = (
     "softmax3_m",
     "softmax3_e",
     "softmax3_ss",
+    # elementwise.py -- `isclose`'s branches, and `item`
+    "sign0",
+    "abs0",
+    "isinf0",
+    "isinf_p",
+    "isinf_n",
+    "logsig0",
+    "softplus0",
+    "logaddexp0",
+    "isclose0",
+    "allclose0",
+    "item0",
+    "item_multi",
 )
 
 # No declared divergence: the `permute0` NOOP defect was fixed (see the module docstring), so
@@ -130,7 +146,7 @@ GATE = Gate(
 )
 
 if __name__ == "__main__":
-    sys.exit(main(GATE, "mo_graph_census-gate: 38 rows, 3 lanes, 30 public mo_* defs -- "
-                        "all 38 op sequences match CPython byte-for-byte (the callerless "
-                        "mo_permute NOOP defect is fixed and its pin dropped; `exp_i32` is the "
-                        "strong-int32 row that separates `mo_exp`'s three casts)"))
+    sys.exit(main(GATE, "mo_graph_census-gate: 50 rows, 3 lanes, 40 public mo_* defs -- "
+                        "all 50 rows match CPython byte-for-byte (`exp_i32` is the "
+                        "strong-int32 row that separates `mo_exp`'s three casts; `sign`/`isclose`/"
+                        "`logaddexp` are `isclose`'s branches and `item` is the value read)"))

@@ -1,54 +1,20 @@
-# mixin/loss.bend -- tinygrad/mixin/op.py's LOSS SECTION: `_do_reduction` (:1725) and
-# `binary_crossentropy` (:1731).
+# mixin/loss.bend -- tinygrad/mixin/op.py's LOSS SECTION: `_do_reduction` (:1725),
+# `binary_crossentropy` (:1731) and `binary_crossentropy_logits` (:1745).
 #
-# WHY THIS IS ITS OWN FILE and not a section of `mixin/op.bend`. `op.bend` is SIDE A --
-# op.py lines 1-997 -- and its own header says side B's section goes BELOW its `main` and
-# "must not touch anything above this line", so the file is owned by two units at once. These
-# two names are in side B's range (op.py 998-1980) and this file is a side-B EXTRACTION rather
-# than an append, because appending to a file another unit is editing is how two agents land
-# each other's bytes. Nothing here re-declares an `mo_*` def: `mixin/op.bend` is IMPORTED, and
-# every reduction, product, log and negation below is a CALL.
+# A SIDE-B EXTRACTION (op.py 998-1980), not an append to `mixin/op.bend`, which is side A and
+# owned by another unit. Nothing here re-declares an `mo_*` def: `mixin/op.bend` is IMPORTED
+# and every reduction, product, log and negation below is a CALL.
 #
-# WHAT IS PORTED, and what each one needs.
+# THE ARENA RULE is the whole difficulty. `mo_bin` merges its operands' arenas and the merge is
+# the identity only on a CHAIN, so every build passes the arena of the node it was built from:
+# `ls_one_minus` re-wraps `t` before interning its CONST because `mo_const_t` interns into the
+# arena of the tensor it is GIVEN.
 #
-#   `_do_reduction`        op.py:1725-1729. `none` is the identity, `sum` and `mean` are the
-#                          whole-tensor reductions (`axis=None`, reduce.py:15). `raise
-#                          ValueError` for a fourth spelling has NO FORM here -- Bend has no
-#                          exception -- so the reduction is a THREE-ARMED `Data` sum and an
-#                          unrepresentable reduction is unrepresentable rather than a runtime
-#                          refusal. That is the same choice `elementwise.bend` made for `div`'s
-#                          `rounding_mode`.
-#   `binary_crossentropy`  op.py:1731-1743. `(-Y*self.log() - (1-Y)*(1-self).log())`, then
-#                          `_do_reduction`. Every primitive it needs is already gated in
-#                          `mixin/op.bend`: `mo_neg`, `mo_log`, `mo_mul`, `mo_sub`,
-#                          `mo_const_t`, `mo_sum`, `mo_mean`, `mo_ax_all`.
-#
-# WHY NOT THE OTHER TWO LOSSES. `cross_entropy` (op.py:1785) and `nll_loss` (op.py:1812) both
-# reach `_one_hot_along_dim` (op.py:1028) or `gather` (op.py:1046), and `_one_hot_along_dim`
-# is `self.eq(arange(num_classes).reshape(...))` -- `arange` is WALL W4 in
-# `.agents/slop/tables/mixin-op-40.md`, blocked because `_pool` is buildable but not CHECKABLE
-# (`fold.bend`'s `dt_shape` leaves PERMUTE/EXPAND/PAD/SHRINK/FLIP unanswered). `gather` is not
-# ported at all. Both are TODO at the foot of this file. `_do_reduction` is ported FIRST and on
-# its own because all three losses call it, so a defect in it is a defect in three losses.
-#
-# THE ARENA RULE, which is the whole difficulty. `mo_bin` MERGES its two operands' arenas
-# (`O.Arena.merge`) and that merge is the IDENTITY only on a CHAIN -- one arena descending from
-# the other. `binary_crossentropy` multiplies a tensor built from `Y` by a tensor built from
-# `X`, and X and Y are two INDEPENDENT roots, so the merge REMAPS and a stale index would name
-# the wrong node. Two consequences, both load-bearing:
-#
-#   1. `ls_one_minus` takes the ARENA explicitly and re-wraps `t` into it before interning its
-#      CONST, because `mo_const_t` interns into the arena of the tensor it is GIVEN.
-#   2. `mo_sub` folds `T.Tensor.ar(y)`, so the right-hand operand is re-wrapped into the
-#      CONST's arena BEFORE the call. Written inline, the fold is one node short of the CONST
-#      and the ADD is interned over its own source -- `op.bend`'s W9, which is why every build
-#      below is a `+` binding.
-#
-# THE GATE. `gates/mixin_loss-gate.py`, 36 rows over three lanes, against
-# `gates/mixin_loss-oracle.py`. Nothing is executed: every row is the SIGNATURE of the lazy
-# graph, a CONST's PAYLOAD, or a FOLDED SHAPE.
+# THE GATE. `gates/mixin_loss-gate.py`, 54 rows over three lanes, against
+# `gates/mixin_loss-oracle.py`: a graph SIGNATURE, a CONST's PAYLOAD, or a FOLDED SHAPE.
 
 import Base
+import ./../helpers.bend as H
 import ./../uop/ops.bend as O
 import ./../tensor.bend as T
 import ./op.bend as M
@@ -118,19 +84,28 @@ def ls_bce_unreduced(+x: T.Tensor, +y: T.Tensor) -> T.Tensor:
 def ls_bce(r: LsRed, +x: T.Tensor, +y: T.Tensor) -> T.Tensor:
   ls_do_reduction(r, ls_bce_unreduced(x, y))
 
+# `binary_crossentropy_logits` -- op.py:1745-1760, the unreduced half (`(-log_p*y*... +
+# ...)` under one negation), with `pos_weight` as upstream's `None`.
+#     log_p, log_1_minus_p = self.logsigmoid(), (-self).logsigmoid()
+#     -((1 if pos_weight is None else pos_weight) * Y * log_p + (1-Y) * log_1_minus_p)
+# the `1 if ... else ...` is a VALUE choice between an int and a tensor, so it is
+# `if_lazy` -- and lazily built, because the CONST arm must not be minted when a weight
+# is given.
+def ls_bce_logits(r: LsRed, +pw: Maybe<&2, T.Tensor>, +x: T.Tensor, +y: T.Tensor) -> T.Tensor:
+  +lp = M.mo_logsigmoid(x)
+  +l1 = M.mo_logsigmoid(M.mo_neg(x))
+  +w = H.if_lazy(&2, T.Tensor, Maybe.is_some(&2, T.Tensor, pw),
+    u => Maybe.default(&2, T.Tensor, pw, y), u => M.mo_const_t(y, M.mo_ki(1)))
+  +a = M.mo_mul(M.mo_mul(w, y), lp)
+  +b = M.mo_mul(ls_one_minus(T.Tensor.ar(a), y), l1)
+  ls_do_reduction(r, M.mo_neg(M.mo_add(a, b)))
+
 # TODO(p3) mixin/op.py:1785 `cross_entropy` -- blocked on `_one_hot_along_dim` (op.py:1028),
-#   which is `self.eq(arange(num_classes).reshape(...))`, and `arange` is WALL W4
-#   (`.agents/slop/tables/mixin-op-40.md`): `_pool` is buildable but not CHECKABLE because
-#   `fold.bend`'s `dt_shape` leaves PERMUTE/EXPAND/PAD/SHRINK/FLIP unanswered. Its soft-label
-#   arm (`self.shape == Y.shape`, no one-hot) needs only `log_softmax`/`mul`/`sum` and is
-#   portable on its own; its hard-label arm is not.
-# TODO(p3) mixin/op.py:1812 `nll_loss` -- blocked on `gather` (op.py:1046), which is NOT
-#   ported at all, and on `squeeze`/`unsqueeze` over a rank-2 index.
-# TODO(p3) mixin/op.py:1745 `binary_crossentropy_logits` -- needs `logsigmoid`
-#   (elementwise.py), which is not in `elementwise.bend`.
+#   which is `self.eq(arange(num_classes).reshape(...))`. `arange` IS ported, as
+#   `mixin/rand.bend:383`'s `op_arange`, but `rand.bend` imports `mixin/op.bend` and reports
+#   `_one_hot_along_dim`/`gather` there would need the cycle. Its soft-label arm
+#   (`self.shape == Y.shape`, no one-hot) needs only `log_softmax`/`mul`/`sum`.
+# TODO(p3) mixin/op.py:1812 `nll_loss` -- blocked on `gather` (op.py:1046), which needs
+#   `_one_hot_along_dim` too, plus `squeeze`/`unsqueeze` over a rank-2 index.
 # TODO(p3) mixin/op.py:1760 `sparse_categorical_crossentropy` -- blocked on
-#   `_one_hot_along_dim`, so on W4, exactly as `cross_entropy` is.
-# TODO(p3) mixin/op.py:1021 `allclose` -- `self.isclose(...).all()`, and `isclose`
-#   (elementwise.py:631) needs `abs` (elementwise.py:909) and `isinf` (:611) as REUSABLE
-#   defs. Neither is in `elementwise.bend`; `mo_isfinite` reimplements `isinf` inline for
-#   `logsumexp`'s sake, and `abs` has no spelling anywhere in the port.
+#   `_one_hot_along_dim`, exactly as `cross_entropy` is.

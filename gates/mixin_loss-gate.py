@@ -6,21 +6,22 @@
 WHAT IT GATES, AND THE DENOMINATOR THE VERDICT TRAVELS WITH, because a gate whose scope lives in
 a comment is a gate nobody can check.
 
-    36 rows, THREE LANES, and the DENOMINATOR IS 36.
-      py    CPython, `gates/mixin_loss-oracle.py`              -- 36 rows
-      bd    the port, interpreted, `./bin/bend gates/mixin_loss.bend`  -- 36 rows
-      bn    the port, NATIVE, `bend -o` then run                 -- 36 rows
-    36 rows are COMPARED byte for byte across all three lanes and NO row is excluded: there is
+    54 rows, THREE LANES, and the DENOMINATOR IS 54.
+      py    CPython, `gates/mixin_loss-oracle.py`              -- 54 rows
+      bd    the port, interpreted, `./bin/bend gates/mixin_loss.bend`  -- 54 rows
+      bn    the port, NATIVE, `bend -o` then run                 -- 54 rows
+    54 rows are COMPARED byte for byte across all three lanes and NO row is excluded: there is
     no port-only row here, so `compared == rows` and an exclusion list that went stale would be
     a gate failure rather than a silently absorbed extra row.
 
-THE SUBJECT IS TWO UPSTREAM NAMES, both absent from the port before this gate:
+THE SUBJECTS ARE THREE UPSTREAM NAMES:
 
-    `_do_reduction`         tinygrad/mixin/op.py:1725
-    `binary_crossentropy`   tinygrad/mixin/op.py:1731
+    `_do_reduction`                  tinygrad/mixin/op.py:1725
+    `binary_crossentropy`            tinygrad/mixin/op.py:1731
+    `binary_crossentropy_logits`     tinygrad/mixin/op.py:1745
 
-TWELVE SUBJECTS -- two fixtures x three reduction arms, for each of the two names -- and THREE
-rows per subject, so 36. The three kinds of row are not redundant and each sees what the others
+EIGHTEEN SUBJECTS -- two fixtures x three reduction arms, for each of the three names -- and
+THREE rows per subject, so 54. The three kinds of row are not redundant and each sees what the others
 cannot; `gates/mixin_loss-oracle.py`'s header says which is which.
 
 WHY `_do_reduction` IS A SUBJECT OF ITS OWN and not only a step inside the loss. It is the
@@ -53,7 +54,7 @@ from gatekit import Gate, main  # noqa: E402
 # or a fixture was added. This is the same shape `gates/mop_idxneg-gate.py` uses.
 SUBJECTS = tuple(
   f"{name}{rank}_{red}"
-  for name in ("red", "bce")
+  for name in ("red", "bce", "bcel")
   for rank in (1, 2)
   for red in ("none", "sum", "mean")
 )
@@ -74,6 +75,7 @@ GATE = Gate(
 
 if __name__ == "__main__":
   sys.exit(main(GATE, f"mixin_loss-gate: {len(ROWS)} rows, 3 lanes -- `_do_reduction` "
-                      f"(op.py:1725) and `binary_crossentropy` (op.py:1731), over a rank-1 "
+                      f"(op.py:1725), `binary_crossentropy` (op.py:1731) and "
+                      f"`binary_crossentropy_logits` (op.py:1745), over a rank-1 "
                       f"(3) and a rank-2 (2,3) fixture and all three reduction arms. Every "
                       f"row is a graph SIGNATURE, a CONST's PAYLOAD, or a FOLDED SHAPE"))

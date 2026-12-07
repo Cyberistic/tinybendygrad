@@ -106,3 +106,10 @@ for _tag, _x in (("red1", x1()), ("red2", x2())):
 for _tag, _x, _y in (("bce1", x1(), y1()), ("bce2", x2(), y2())):
   for _red in ("none", "sum", "mean"):
     rows(f"{_tag}_{_red}", _x.binary_crossentropy(_y, reduction=_red))
+
+# --- 13-18: `binary_crossentropy_logits` (op.py:1745), both fixtures, all three arms. The
+# `pos_weight=None` arm builds `1 * Y * log_p`, so the CONST `1` is part of the graph these
+# rows pin.
+for _tag, _x, _y in (("bcel1", x1(), y1()), ("bcel2", x2(), y2())):
+  for _red in ("none", "sum", "mean"):
+    rows(f"{_tag}_{_red}", _x.binary_crossentropy_logits(_y, reduction=_red))

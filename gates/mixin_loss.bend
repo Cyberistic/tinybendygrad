@@ -75,7 +75,7 @@ def LsPair.y(p: LsPair) -> T.Tensor:
 def fx1() -> LsPair:
   +b0 = buf(O.Arena.empty(), 0, 3)
   +b1 = buf(O.Found.ar(b0), 1, 3)
-  LsPair{T.tn_wrap_uop(O.Found.ar(b0), O.Found.i(b0)), T.tn_wrap_uop(O.Found.ar(b1), O.Found.i(b1))}
+  LsPair{T.tn_wrap_uop(O.Found.ar(b1), O.Found.i(b0)), T.tn_wrap_uop(O.Found.ar(b1), O.Found.i(b1))}
 
 # RANK 2, `(2,3)`: a six-element BUFFER RESHAPED, which is CPython's `CONST BUFFER CONST CONST
 # STACK/2 RESHAPE/2` and `mixin/op.bend`'s `mo_fx23` shape.
@@ -95,7 +95,7 @@ def fx2() -> LsPair:
   +b1 = buf(O.Found.ar(r0), 1, 6)
   +x1 = T.tn_wrap_uop(O.Found.ar(b1), O.Found.i(b1))
   +r1 = T.tn_mop(T.Tensor.ar(x1), T.Tensor.u(x1), O.OpsRESHAPE{}, T.ADims{[M.mo_ki(2), M.mo_ki(3)]})
-  LsPair{T.tn_new(O.Found.ar(r0), O.Found.i(r0)), T.tn_new(O.Found.ar(r1), O.Found.i(r1))}
+  LsPair{T.tn_new(O.Found.ar(r1), O.Found.i(r0)), T.tn_new(O.Found.ar(r1), O.Found.i(r1))}
 
 # --- 1-6: `_do_reduction` on its own, both fixtures, all three arms. `red1` reads only `x`;
 # the `y` half of the pair is built and unused, which is the point -- the pair is ONE arena and
@@ -121,6 +121,17 @@ def t_bce2_none() -> IO(Unit): bce("bce2_none", L.LsNone{}, fx2())
 def t_bce2_sum() -> IO(Unit): bce("bce2_sum", L.LsSum{}, fx2())
 def t_bce2_mean() -> IO(Unit): bce("bce2_mean", L.LsMean{}, fx2())
 
+# --- 13-18: `binary_crossentropy_logits`, both fixtures, all three arms, `pos_weight=None`.
+def bcel(nm: String, r: L.LsRed, +p: LsPair) -> IO(Unit):
+  rows(nm, L.ls_bce_logits(r, None{}, LsPair.x(p), LsPair.y(p)))
+
+def t_bcel1_none() -> IO(Unit): bcel("bcel1_none", L.LsNone{}, fx1())
+def t_bcel1_sum() -> IO(Unit): bcel("bcel1_sum", L.LsSum{}, fx1())
+def t_bcel1_mean() -> IO(Unit): bcel("bcel1_mean", L.LsMean{}, fx1())
+def t_bcel2_none() -> IO(Unit): bcel("bcel2_none", L.LsNone{}, fx2())
+def t_bcel2_sum() -> IO(Unit): bcel("bcel2_sum", L.LsSum{}, fx2())
+def t_bcel2_mean() -> IO(Unit): bcel("bcel2_mean", L.LsMean{}, fx2())
+
 def main() -> IO(Unit):
   do IO<Unit>:
     a1 : Unit <- t_red1_none()
@@ -134,4 +145,10 @@ def main() -> IO(Unit):
     b3 : Unit <- t_bce1_mean()
     b4 : Unit <- t_bce2_none()
     b5 : Unit <- t_bce2_sum()
-    t_bce2_mean()
+    b6 : Unit <- t_bce2_mean()
+    c1 : Unit <- t_bcel1_none()
+    c2 : Unit <- t_bcel1_sum()
+    c3 : Unit <- t_bcel1_mean()
+    c4 : Unit <- t_bcel2_none()
+    c5 : Unit <- t_bcel2_sum()
+    t_bcel2_mean()

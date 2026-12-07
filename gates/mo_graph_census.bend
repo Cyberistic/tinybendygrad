@@ -21,8 +21,10 @@
 
 import Base
 import ./../tinybendygrad/helpers.bend as H
+import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/tensor.bend as T
+import ./../tinybendygrad/mixin/elementwise.bend as E
 import ./../tinybendygrad/mixin/op.bend as M
 
 # --- THE REDUCE HOIST (`mixin/reduce.py`), which `mixin-op-gate` only reaches through
@@ -197,10 +199,75 @@ def c_softmax3_ss() -> IO(Unit):
   +x = M.mo_fx1d()
   M.mo_sig_t("softmax3_ss", M.Softmax3.ss(M.mo_softmax3(x, M.mo_ax(False{}, x, 0))))
 
+# --- `sign`/`abs`/`isinf`/`isclose`/`logaddexp`: the elementwise methods the port spells
+# for `isclose`'s two branches. `isclose` and `allclose` take TWO tensors, and the second
+# BUFFER must be a distinct node in the SAME arena -- two buffers of one size and one slot
+# hashcons to one (`mo_buf.arg`'s slot is part of the `ParamArg`).
+def c_buf1(+ar: O.Arena) -> T.Tensor:
+  +b = O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{M.mo_buf.arg(1, S.single())}, O.TNone{})
+  T.tn_wrap_uop(O.Found.ar(b), O.Found.i(b))
+
+def c_sign0() -> IO(Unit):
+  +x = M.mo_fx1d()
+  M.mo_sig_t("sign0", M.mo_sign(x))
+
+def c_abs0() -> IO(Unit):
+  +x = M.mo_fx1d()
+  M.mo_sig_t("abs0", M.mo_abs(x))
+
+def c_isinf0() -> IO(Unit):
+  +x = M.mo_fx1d()
+  M.mo_sig_t("isinf0", M.mo_isinf(T.Tensor.ar(x), True{}, True{}, x))
+
+def c_isinf_p() -> IO(Unit):
+  +x = M.mo_fx1d()
+  M.mo_sig_t("isinf_p", M.mo_isinf(T.Tensor.ar(x), True{}, False{}, x))
+
+def c_isinf_n() -> IO(Unit):
+  +x = M.mo_fx1d()
+  M.mo_sig_t("isinf_n", M.mo_isinf(T.Tensor.ar(x), False{}, True{}, x))
+
+def c_logsig0() -> IO(Unit):
+  +x = M.mo_fx1d()
+  M.mo_sig_t("logsig0", M.mo_logsigmoid(x))
+
+def c_softplus0() -> IO(Unit):
+  +x = M.mo_fx1d()
+  M.mo_sig_t("softplus0", M.mo_softplus(x, 1.0))
+
+def c_logaddexp0() -> IO(Unit):
+  +x = M.mo_fx1d()
+  M.mo_sig_t("logaddexp0", M.mo_logaddexp(x, E.ECon{O.CFloat{0.0}}))
+
+def c_isclose0() -> IO(Unit):
+  +x = M.mo_fx1d()
+  +y = c_buf1(T.Tensor.ar(x))
+  M.mo_sig_t("isclose0", M.mo_isclose(T.Tensor.ar(y), x, y, 1.0e-05, 1.0e-08, False{}))
+
+def c_allclose0() -> IO(Unit):
+  +x = M.mo_fx1d()
+  +y = c_buf1(T.Tensor.ar(x))
+  M.mo_sig_t("allclose0", M.mo_allclose(T.Tensor.ar(y), x, y, 1.0e-05, 1.0e-08, False{}))
+
+# --- `item` -- op.py:22. The two outcomes CPython can also be asked for: a one-element
+# CONST (the value) and a four-element BUFFER (upstream's `assert`, whose count is
+# `numel`). The port's third arm -- a one-element BUFFER, which needs `data()` -- has no
+# CPython row and is not one.
+def c_item(nm: String, it: M.MoItem) -> IO(Unit):
+  match it:
+    case M.MoItVal{_, v}: IO.print(String.concat([nm, "=", M.mo_cval(v)]))
+    case M.MoItNotOne{n}: IO.print(String.concat([nm, "=notone ", U32.show(n)]))
+    case M.MoItNoRead{}: IO.print(String.concat([nm, "=noread"]))
+
+def c_item0() -> IO(Unit):
+  c_item("item0", M.mo_item(T.tn_const(O.Arena.empty(), O.CFloat{3.5})))
+
+def c_item_multi() -> IO(Unit):
+  c_item("item_multi", M.mo_item(M.mo_fx1d()))
+
 def main() -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- c_max0()
-    b : Unit <- c_max0kd()
+    a : Unit <- c_max0()    b : Unit <- c_max0kd()
     c : Unit <- c_sum0()
     d : Unit <- c_sum0kd()
     e : Unit <- c_prod0()
@@ -237,4 +304,16 @@ def main() -> IO(Unit):
     ac : Unit <- c_softmax3_m()
     ad : Unit <- c_softmax3_e()
     ae : Unit <- c_softmax3_ss()
+    af : Unit <- c_sign0()
+    ag : Unit <- c_abs0()
+    ah : Unit <- c_isinf0()
+    ai : Unit <- c_isinf_p()
+    aj : Unit <- c_isinf_n()
+    ak : Unit <- c_logsig0()
+    al : Unit <- c_softplus0()
+    am : Unit <- c_logaddexp0()
+    an : Unit <- c_isclose0()
+    ao : Unit <- c_allclose0()
+    ap : Unit <- c_item0()
+    aq : Unit <- c_item_multi()
     return Unit{}
