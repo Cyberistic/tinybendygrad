@@ -434,16 +434,10 @@ def mxm_dim_op(op: O.Op) -> Bool:
 def mxm_pair_op(op: O.Op) -> Bool:
   O.op_in([O.OpsPAD{}, O.OpsSHRINK{}], op)
 
-# `self.arg` for PERMUTE/FLIP, which the arena spells `ATuple{ys}` (ops.bend:1249).
-# The `Arg` match is exhaustive over the sum type, and `case _:` is LAST because
-# every arm after a catch-all is dead code that still typechecks.
-def mxm_ys.of(y: O.Arg) -> List<&2, U32>:
-  match y:
-    case O.ATuple{ys}: ys
-    case _: Nil{}
-
-def mxm_ys(ar: O.Arena, i: U32) -> List<&2, U32>:
-  mxm_ys.of(O.Arena.arg(ar, i))
+# `marg` (`ops.py:772`) reads PERMUTE's order from `src[1].as_shape`; the `arg` tuple is
+# the pre-migration spelling and answers nothing on a node `mxw_permute` builds.
+def mxm_ys(+ar: O.Arena, i: U32) -> List<&2, U32>:
+  mxm_as_shape(ar, O.Arena.src(ar, i, 1))
 
 # THE `Pair` MARG, as a flat list of lo/hi pairs, for PAD and SHRINK. It is the
 # two `as_shape` reads zipped, and the zip is `mx_zip2` from Section A -- the pair is
