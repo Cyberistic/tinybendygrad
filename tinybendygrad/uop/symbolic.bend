@@ -4890,8 +4890,7 @@ def sym_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
 # `sym_dispatch`, the 101 mint tags through `sym_mint_f`; keeping only this half routed
 # 30 of 131 tags and left `sym_mint_f` dead.
 
-# sees. MEASURED: 55 of the 88 MISSING rules mint, so the majority of what is left is blocked by
-# THIS IS ADDITIVE AND NOT A REWRITE, and the shape is the port's own `pm_rewrite_m` /
+# `sy_lift` wraps an index answer into the `Found` the mint path carries.
 def sy_lift(m: Maybe<&1, U32>, +ar: O.Arena) -> Maybe<&1, O.Found>:
   match m:
     case None{} : None{}
