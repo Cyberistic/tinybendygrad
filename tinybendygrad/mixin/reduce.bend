@@ -45,8 +45,9 @@
 # DEFECT 2, `op.bend`'s `mo_resolve`, 1 row (`sum_axs_neg`). It computes
 # `Bool.pick(U32, neg, U32.add(dim, total), dim)` = `|dim| + total`, where Python
 # answers `total - |dim|`. MEASURED: on a rank-1 source `mo_resolve(True, 1, 1)`
-# answers `2` where `sum(axis=-1)` resolves `0`; op.bend's entire gate passes
-# `False{}`, so the negative arm was never exercised. Fix: `U32.sub(total, dim)`.
+# answered `2` where `sum(axis=-1)` resolves `0`; op.bend's entire gate passes
+# `False{}`, so the negative arm was never exercised. FIXED as `U32.sub(total, dim)`
+# in the commit that ported `mixin/op_arange.bend`, whose `-1` axes need the arm.
 #
 # MUTATIONS: 17 one-token edits, each run through both lanes and diffed against
 # the unmutated output by `name=` prefix. 13 move something, 4 do not: M9 `rc_axs`

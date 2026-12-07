@@ -672,7 +672,7 @@ def mo_squeeze(+t: T.Tensor, +dim: U32) -> T.Tensor:
 # `_resolve_dim` -- movement.py:81. `return dim + total if dim < 0 else dim`. `neg` is
 # the sign and `dim` the magnitude, so there is no I64 to unpack.
 def mo_resolve(neg: Bool, +dim: U32, total: U32) -> U32:
-  Bool.pick(U32, neg, U32.add(dim, total), dim)
+  Bool.pick(U32, neg, U32.sub(total, dim), dim)
 
 # THE REDUCE DISPATCH, hoisted. `mixin/reduce.py` does not exist as a `.bend` yet,
 # so this block is its first four defs, and `tensor.bend` sets the precedent by

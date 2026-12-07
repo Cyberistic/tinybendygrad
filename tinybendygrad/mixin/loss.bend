@@ -100,12 +100,15 @@ def ls_bce_logits(r: LsRed, +pw: Maybe<&2, T.Tensor>, +x: T.Tensor, +y: T.Tensor
   +b = M.mo_mul(ls_one_minus(T.Tensor.ar(a), y), l1)
   ls_do_reduction(r, M.mo_neg(M.mo_add(a, b)))
 
-# TODO(p3) mixin/op.py:1785 `cross_entropy` -- blocked on `_one_hot_along_dim` (op.py:1028),
-#   which is `self.eq(arange(num_classes).reshape(...))`. `arange` IS ported, as
-#   `mixin/rand.bend:383`'s `op_arange`, but `rand.bend` imports `mixin/op.bend` and reports
-#   `_one_hot_along_dim`/`gather` there would need the cycle. Its soft-label arm
-#   (`self.shape == Y.shape`, no one-hot) needs only `log_softmax`/`mul`/`sum`.
-# TODO(p3) mixin/op.py:1812 `nll_loss` -- blocked on `gather` (op.py:1046), which needs
-#   `_one_hot_along_dim` too, plus `squeeze`/`unsqueeze` over a rank-2 index.
-# TODO(p3) mixin/op.py:1760 `sparse_categorical_crossentropy` -- blocked on
-#   `_one_hot_along_dim`, exactly as `cross_entropy` is.
+# TODO(p3) mixin/op.py:1785 `cross_entropy` -- `log_softmax(classes_dim)` then
+#   `.mul(Y).sum(classes_dim)._do_reduction(reduction)`. The DAG is no longer the blocker
+#   (`mixin/op_arange.bend` sits above `op` and `rand`, so its `an_one_hot` is callable
+#   from here). The block is the FOLD: `sum(classes_dim)` over the hard-label arm's product
+#   is a REDUCE over a one-hot, whose shape is an `arange`'s, and `fold.bend` cannot answer
+#   it -- so `tn_rop` drops the REDUCE. The SOFT-label arm (`self.shape == Y.shape`, two
+#   buffers) reduces a foldable shape and IS portable, but shipping the def with one arm
+#   wrong is not.
+# TODO(p3) mixin/op.py:1812 `nll_loss` -- blocked the same way through `gather`'s `sum(-1)`,
+#   and on `squeeze`/`unsqueeze` over a rank-2 index.
+# TODO(p3) mixin/op.py:1760 `sparse_categorical_crossentropy` -- blocked the same way through
+#   `(log_probs * y).sum(-1)` over a one-hot.
