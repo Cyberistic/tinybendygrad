@@ -39,15 +39,11 @@
 
 import Base
 import ../../../helpers.bend as H
+import ../trace.bend as T
 
-# THE TYPES.
-# ONE device call and the number that identifies it. `arg` is the ordinal of the
-# REGISTER whose bitfield list is being written, or the message id, or the packet
-# word -- whatever the trace is about. There is deliberately no field for the
-# call's ARGUMENTS: those are what the defs around this record build, and the
-# gate reads them from the record a def RETURNS, not from the trace.
-type Call is Data:
-  Call{k: U32, arg: U32}
+# THE CALL RECORD AND THE READERS OVER IT ARE `support/trace.bend`'s --
+# `T.Call`, `T.Tr.count`, `T.Tr.args` and `T.Tr.has`. Bend `Data` is NOMINAL,
+# so the type MOVED rather than being copied.
 
 # the machine state of the FFI seam. Bend has no pointer, so `next` mints the
 # handle ids and what the gate checks is that they are consumed in the right
@@ -59,7 +55,7 @@ type Call is Data:
 # numbering reaches EVERY refusal site in turn; the failing refusal is NOT
 # recorded, because in Python the `raise` replaces it.
 type Tr is Data:
-  Tr{calls: List<&2, Call>, next: U32, refused: Bool, nth: U32, at: U32}
+  Tr{calls: List<&2, T.Call>, next: U32, refused: Bool, nth: U32, at: U32}
 
 # ONE register access: the Python LINE it came from, the register's NAME as the
 # f-string at that line spells it, and the bitfield NAMES in source order. The
@@ -88,7 +84,7 @@ def Row.of(ln: U32, reg: String, fs: List<&2, String>) -> Row: Row{ln, reg, fs}
 
 def Tr.of() -> Tr: Tr{Nil{}, 0, False{}, 0, 0}
 
-def Tr.calls(t: Tr) -> List<&2, Call>:
+def Tr.calls(t: Tr) -> List<&2, T.Call>:
   match t:
     case Tr{calls, next, refused, nth, at}: calls
 
@@ -118,10 +114,10 @@ def Tr.here(t: Tr) -> U32: Tr.next(t)
 
 # `Bool.pick` evaluates BOTH arms, so the recorded call is a value built here
 # and the guard is a parameter. This is the port of every `raise` in the file.
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, Call>,
+def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>,
                +next: U32, nth: U32, at: U32) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{k, arg}])),
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, [T.Call{k, arg}])),
      Bool.pick(U32, refused, next, U32.add(next, 1)), refused, nth, at}
 
 def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
@@ -140,84 +136,16 @@ def Tr.refuse(t: Tr) -> Tr:
   match t:
     case Tr{calls, next, refused, nth, at}: Tr.refuse.go(refused, nth, at)
 
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
 
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
-
-# READING THE TRACE. `Tr.args` is the args of every entry with tag `k`, in
-# order; `Tr.count` is how many there are; `Tr.seen` is how many calls there are
+# READING THE TRACE. `T.Tr.args` is the args of every entry with tag `k`, in
+# order; `T.Tr.count` is how many there are; `Tr.seen` is how many calls there are
 # at all, which is the TRUNCATION length a refusal shows up as.
 
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t,
-          U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
 
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
+def Tr.seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
 
-# a LEAF, because `Bool.pick` evaluates both arms and a recursive call inside one
-# of them would branch the walk twice over.
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-    List.append(&2, U32, acc, [Call.arg(c)]), acc)
 
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
-
-def Tr.seen(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
-
-# does the trace CONTAIN this (tag, arg) sequence, in order? `at` is how much of
-# the pattern is matched so far, read out of the pattern BY INDEX rather than
-# carried as a second list. THE FUEL IS THE TRACE LENGTH and the answer is
-# `at == patlen`: with the fuel set to the PATTERN length, `case 0n:` fires
-# after `patlen` trace entries and returns True without ever looking at `at`, so
-# a reversed pattern matches. `amp_has_fwd` / `amp_has_rev` are the rows that
-# catch it, and they are duplicated from `ops_webgpu.bend` and `ops_amd.bend`
-# because this substrate is a copy and a copy needs its own rows.
-def Tr.has.step.same2(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
-def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
-
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same2(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want)), at)
-
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>, +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, aa} <> t:
-          Tr.has.go(m, patlen, t, pat, Tr.has.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
-
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
-
-def Tr.seq(t: Tr, pat: List<&2, Call>) -> Bool: Tr.has(Tr.calls(t), pat)
+def Tr.seq(t: Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(Tr.calls(t), pat)
 
 # THE CONSTANTS. Every value and its Python line.
 # am.py `AMDGPU_PTE_*` / `AMDGPU_PDE_*`, read out of the autogen enums.
@@ -1994,12 +1922,12 @@ def t_smu() -> IO(Unit):
     srow2("amp_smu_order_dbg", amp_smu_order(1))
     urow("amp_smu_seen_norm", Tr.seen(amp_smu_msgs(4660, 3735928559, 0, Tr.of())))
     urow("amp_smu_seen_dbg", Tr.seen(amp_smu_msgs(4660, 3735928559, 1, Tr.of())))
-    lrow("amp_smu_resp_norm", Tr.args(0, Tr.calls(amp_smu_msgs(4660, 3735928559, 0, Tr.of()))))
-    lrow("amp_smu_resp_dbg", Tr.args(0, Tr.calls(amp_smu_msgs(4660, 3735928559, 1, Tr.of()))))
-    lrow("amp_smu_param_norm", Tr.args(1, Tr.calls(amp_smu_msgs(4660, 3735928559, 0, Tr.of()))))
-    lrow("amp_smu_param_dbg", Tr.args(1, Tr.calls(amp_smu_msgs(4660, 3735928559, 1, Tr.of()))))
-    lrow("amp_smu_msg_norm", Tr.args(2, Tr.calls(amp_smu_msgs(4660, 3735928559, 0, Tr.of()))))
-    lrow("amp_smu_msg_dbg", Tr.args(2, Tr.calls(amp_smu_msgs(4660, 3735928559, 1, Tr.of()))))
+    lrow("amp_smu_resp_norm", T.Tr.args(0, Tr.calls(amp_smu_msgs(4660, 3735928559, 0, Tr.of()))))
+    lrow("amp_smu_resp_dbg", T.Tr.args(0, Tr.calls(amp_smu_msgs(4660, 3735928559, 1, Tr.of()))))
+    lrow("amp_smu_param_norm", T.Tr.args(1, Tr.calls(amp_smu_msgs(4660, 3735928559, 0, Tr.of()))))
+    lrow("amp_smu_param_dbg", T.Tr.args(1, Tr.calls(amp_smu_msgs(4660, 3735928559, 1, Tr.of()))))
+    lrow("amp_smu_msg_norm", T.Tr.args(2, Tr.calls(amp_smu_msgs(4660, 3735928559, 0, Tr.of()))))
+    lrow("amp_smu_msg_dbg", T.Tr.args(2, Tr.calls(amp_smu_msgs(4660, 3735928559, 1, Tr.of()))))
     lrow("amp_smu_smu_init", amp_smu_smu(305441741))
     lrow("amp_smu_smu_init2", amp_smu_smu(43981))
     # the per-arch table, both directions
@@ -2363,28 +2291,28 @@ def sdma.setup.tr(+sd0_0: U32, +sd0_1: U32, +sd0_2: U32, +idx: U32) -> Tr:
     sdma.setup.step4(idx, sdma.setup.step3(idx,
       sdma.setup.step2(idx, sdma.setup.step1(sd0_0, sd0_1, sd0_2, idx))))))
 
-def sdma.setup.keys.go(n: Nat, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
+def sdma.setup.keys.go(n: Nat, cs: List<&2, T.Call>, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m:
       match cs:
         case Nil{}: acc
-        case Call{kk, aa} <> t: sdma.setup.keys.go(m, t, List.append(&2, U32, acc, [kk]))
+        case T.Call{kk, aa} <> t: sdma.setup.keys.go(m, t, List.append(&2, U32, acc, [kk]))
 
-def sdma.setup.keys(+cs: List<&2, Call>) -> List<&2, U32>:
-  sdma.setup.keys.go(List.length(&2, Call, cs), cs, Nil{})
+def sdma.setup.keys(+cs: List<&2, T.Call>) -> List<&2, U32>:
+  sdma.setup.keys.go(List.length(&2, T.Call, cs), cs, Nil{})
 
-def sdma.setup.args.go(n: Nat, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
+def sdma.setup.args.go(n: Nat, cs: List<&2, T.Call>, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m:
       match cs:
         case Nil{}: acc
-        case Call{kk, aa} <> t: sdma.setup.args.go(m, t,
+        case T.Call{kk, aa} <> t: sdma.setup.args.go(m, t,
           List.append(&2, U32, acc, [U32.add(U32.mul(kk, 1000), aa)]))
 
-def sdma.setup.args(+cs: List<&2, Call>) -> List<&2, U32>:
-  sdma.setup.args.go(List.length(&2, Call, cs), cs, Nil{})
+def sdma.setup.args(+cs: List<&2, T.Call>) -> List<&2, U32>:
+  sdma.setup.args.go(List.length(&2, T.Call, cs), cs, Nil{})
 
 def TR_AT(t: Tr) -> U32:
   match t:
@@ -2406,32 +2334,32 @@ def t_refuse() -> IO(Unit):
     urow("amp_refuse_n_44_0_0", Tr.seen(sdma.setup.tr(4, 4, 0, 0)))
     brow("amp_refuse_seen_50_0_1", Tr.refused(sdma.setup.tr(5, 0, 0, 1)))
     brow("amp_refuse_seen_44_0_1", Tr.refused(sdma.setup.tr(4, 4, 0, 1)))
-    lrow("amp_refuse_args_50_0_1", Tr.args(CALL_ENABLE(), Tr.calls(sdma.setup.tr(5, 0, 0, 1))))
-    lrow("amp_refuse_args_50_0_0", Tr.args(CALL_ENABLE(), Tr.calls(sdma.setup.tr(5, 0, 0, 0))))
+    lrow("amp_refuse_args_50_0_1", T.Tr.args(CALL_ENABLE(), Tr.calls(sdma.setup.tr(5, 0, 0, 1))))
+    lrow("amp_refuse_args_50_0_0", T.Tr.args(CALL_ENABLE(), Tr.calls(sdma.setup.tr(5, 0, 0, 0))))
     lrow("amp_refuse_order_50_0_0", sdma.setup.keys(Tr.calls(sdma.setup.tr(5, 0, 0, 0))))
     lrow("amp_refuse_pairs_50_0_0", sdma.setup.args(Tr.calls(sdma.setup.tr(5, 0, 0, 0))))
     urow("amp_refuse_ncalls_50_0_0", Tr.seen(sdma.setup.tr(5, 0, 0, 0)))
     urow("amp_refuse_at_50_0_0", TR_AT(sdma.setup.tr(5, 0, 0, 0)))
-    # `Tr.has` needs a NON-REFUSING trace, so these four use `idx = 0`
+    # `T.Tr.has` needs a NON-REFUSING trace, so these four use `idx = 0`
     # (amp_refuse_n_50_0_0 is 6 and amp_refuse_n_50_0_1 is 0, which is the pair
     # that says idx=1 truncates). `amp_has_fwd` / `amp_has_rev` are the
     # ORDER rows and `amp_has_len0` / `amp_has_len6` pin the LENGTH, which is the
-    # other thing `Tr.has` could be broken in.
-    brow("amp_has_fwd", Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [Call{CALL_MINOR(), 0}, Call{CALL_DBOFF(), 512}, Call{CALL_ENABLE(), 256}]))
-    brow("amp_has_rev", Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [Call{CALL_ENABLE(), 256}, Call{CALL_DBOFF(), 512}, Call{CALL_MINOR(), 0}]))
-    brow("amp_has_len0", Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)), Nil{}))
-    brow("amp_has_len6", Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [Call{CALL_MINOR(), 0}, Call{CALL_DBOFF(), 512}, Call{CALL_ENABLE(), 256},
-       Call{CALL_DBOFF(), 512}, Call{CALL_MINOR1(), 0}, Call{CALL_IB(), 0}]))
-    brow("amp_has_len6b", Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [Call{CALL_MINOR(), 0}, Call{CALL_DBOFF(), 512}, Call{CALL_ENABLE(), 257},
-       Call{CALL_DBOFF(), 512}, Call{CALL_MINOR1(), 0}, Call{CALL_IB(), 0}]))
-    brow("amp_has_short", Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [Call{CALL_MINOR(), 0}, Call{CALL_DBOFF(), 512}]))
-    brow("amp_has_wrongarg", Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
-      [Call{CALL_MINOR(), 1}, Call{CALL_DBOFF(), 512}, Call{CALL_ENABLE(), 256}]))
+    # other thing `T.Tr.has` could be broken in.
+    brow("amp_has_fwd", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
+      [T.Call{CALL_MINOR(), 0}, T.Call{CALL_DBOFF(), 512}, T.Call{CALL_ENABLE(), 256}]))
+    brow("amp_has_rev", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
+      [T.Call{CALL_ENABLE(), 256}, T.Call{CALL_DBOFF(), 512}, T.Call{CALL_MINOR(), 0}]))
+    brow("amp_has_len0", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)), Nil{}))
+    brow("amp_has_len6", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
+      [T.Call{CALL_MINOR(), 0}, T.Call{CALL_DBOFF(), 512}, T.Call{CALL_ENABLE(), 256},
+       T.Call{CALL_DBOFF(), 512}, T.Call{CALL_MINOR1(), 0}, T.Call{CALL_IB(), 0}]))
+    brow("amp_has_len6b", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
+      [T.Call{CALL_MINOR(), 0}, T.Call{CALL_DBOFF(), 512}, T.Call{CALL_ENABLE(), 257},
+       T.Call{CALL_DBOFF(), 512}, T.Call{CALL_MINOR1(), 0}, T.Call{CALL_IB(), 0}]))
+    brow("amp_has_short", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
+      [T.Call{CALL_MINOR(), 0}, T.Call{CALL_DBOFF(), 512}]))
+    brow("amp_has_wrongarg", T.Tr.has(Tr.calls(sdma.setup.tr(5, 0, 0, 0)),
+      [T.Call{CALL_MINOR(), 1}, T.Call{CALL_DBOFF(), 512}, T.Call{CALL_ENABLE(), 256}]))
 
 # `main` -- the gate, in the order the sections are written.
 

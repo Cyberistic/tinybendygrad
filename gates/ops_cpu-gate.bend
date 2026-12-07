@@ -13,6 +13,7 @@ import ./../tinybendygrad/runtime/ops_cpu.bend as P
 import ./../tinybendygrad/device.bend as D
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/runtime/support/compiler_cpu.bend as CC
+import ./../tinybendygrad/runtime/support/trace.bend as T
 
 # ops_cpu.py:40, `PROT_READ|PROT_WRITE|PROT_EXEC` == 1|2|4.
 def cpu.prot_rwx() -> U32: 7
@@ -32,8 +33,8 @@ def cpu.link_libs_n(osx: Bool, win: Bool) -> U32:
 # what the answer means.
 def cpu.elfmag() -> String: "7f454c46"
 
-def seq(+t: P.Tr, pat: List<&2, P.Call>) -> Bool: P.Tr.has(P.Tr.calls(t), pat)
-def ncalls(k: U32, +t: P.Tr) -> U32: P.Tr.count(k, P.Tr.calls(t))
+def seq(+t: P.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(P.Tr.calls(t), pat)
+def ncalls(k: U32, +t: P.Tr) -> U32: T.Tr.count(k, P.Tr.calls(t))
 # ops_cpu.py:21, `_load` -- `lib if lib[:4] != libc.ELFMAG.encode() else
 # jit_loader(lib, base=base, link_libs=[self.libm, self.rt_lib])`. The DECISION
 # is WALL 2's Bool and the two arms are two trace tags. `link_libs` is
@@ -115,10 +116,10 @@ def cpu.synchronize(remote: Bool, c: P.Cpu) -> P.Cpu: P.cpu.synchronize.at(remot
 # `xs ++ ys` and `String.join` is HEAD-FIRST, so the walk APPENDS; consing here
 # reverses every order row at once.
 def tnames(+t: P.Tr) -> String:
-  String.join(P.tnames.go(List.length(&2, P.Call, P.Tr.calls(t)), P.Tr.calls(t), Nil{}), ",")
+  String.join(P.tnames.go(List.length(&2, T.Call, P.Tr.calls(t)), P.Tr.calls(t), Nil{}), ",")
 
 # the names of ONE tag's args, for the rows where the arg is the claim.
-def targ(k: U32, +t: P.Tr) -> List<&2, U32>: P.Tr.args(k, P.Tr.calls(t))
+def targ(k: U32, +t: P.Tr) -> List<&2, U32>: T.Tr.args(k, P.Tr.calls(t))
 
 def call_at(+t: P.Tr, i: U32) -> String: P.call_name.go(P.tat(t, i))
 
@@ -372,11 +373,11 @@ def t_call() -> IO(Unit):
     # so the row that kills it is a one-call pattern at index 1 of a two-call
     # trace: the real answer is True, the short fuel cannot reach it.
     P.urow("cpu_has_rejects_reverse", Bool.to_u32(Bool.not(seq(P.Prog.t(pw),
-      [P.Call{P.CALL_FXN, 0}, P.Call{P.CALL_PROFILE, 0}]))))
-    P.urow("cpu_has_rejects_absent", Bool.to_u32(Bool.not(seq(P.Prog.t(pw), [P.Call{P.CALL_PING, 0}]))))
-    P.urow("cpu_has_accepts_plain", Bool.to_u32(seq(P.Prog.t(pl), [P.Call{P.CALL_FXN, 4}])))
-    P.urow("cpu_has_accepts_lvp", Bool.to_u32(seq(P.Prog.t(pv), [P.Call{P.CALL_FXN_LVP, 44}])))
-    P.urow("cpu_has_rejects_wrong_arg", Bool.to_u32(Bool.not(seq(P.Prog.t(pl), [P.Call{P.CALL_FXN, 5}]))))
+      [T.Call{P.CALL_FXN, 0}, T.Call{P.CALL_PROFILE, 0}]))))
+    P.urow("cpu_has_rejects_absent", Bool.to_u32(Bool.not(seq(P.Prog.t(pw), [T.Call{P.CALL_PING, 0}]))))
+    P.urow("cpu_has_accepts_plain", Bool.to_u32(seq(P.Prog.t(pl), [T.Call{P.CALL_FXN, 4}])))
+    P.urow("cpu_has_accepts_lvp", Bool.to_u32(seq(P.Prog.t(pv), [T.Call{P.CALL_FXN_LVP, 44}])))
+    P.urow("cpu_has_rejects_wrong_arg", Bool.to_u32(Bool.not(seq(P.Prog.t(pl), [T.Call{P.CALL_FXN, 5}]))))
 
 
 def main() -> IO(Unit):
@@ -457,7 +458,7 @@ def main() -> IO(Unit):
 #   M48    14  pk.pads.go: every offset counted as a pad
 #   M54     2  Tr.assert_at: the failing assert does NOT record its refusal
 #   M55     1  P.Tr.emit.go: drop the `refused` guard (the raise is gone)
-#   M56     2  P.Tr.has.go: the fuel is the PATTERN length (ops_webgpu M23, reintroduced)
+#   M56     2  T.Tr.has.go: the fuel is the PATTERN length (ops_webgpu M23, reintroduced)
 #   M57     5  tnames: the names fold CONSES (the whole order row reverses)
 #   M60     0  a comment-only edit -- THE CONTROL   ZERO -- see below
 #   M61     2  cpu.rt_lib_name: the OSX ternary answers `System` always

@@ -11,6 +11,7 @@
 import Base
 import ./../tinybendygrad/runtime/ops_webgpu.bend as P
 import ./../tinybendygrad/helpers.bend as H
+import ./../tinybendygrad/runtime/support/trace.bend as T
 
 # :41 -- `payload if len(payload) > 1 else payload[0] if len == 1 else None`.
 def sync_ret(n: Nat) -> U32:
@@ -99,15 +100,15 @@ def fx_life(feats: List<&2, U32>, want: Bool) -> P.Pass:
 def fx_refuse(bad_at: U32) -> P.Pass:
   P.prog.call(bufs3(), 1, 8, 1, 1, 4, False{}, fx_fail(BOTH(), bad_at))
 
-def created(t: P.Tr) -> List<&2, U32>: P.Tr.args(P.CALL_CREATE(), P.Tr.calls(t))
-def released(t: P.Tr) -> List<&2, U32>: P.Tr.args(P.CALL_RELEASE(), P.Tr.calls(t))
-def waited(t: P.Tr) -> List<&2, U32>: P.Tr.args(P.CALL_WAIT(), P.Tr.calls(t))
-def dispatched(t: P.Tr) -> List<&2, U32>: P.Tr.args(P.CALL_DISPATCH(), P.Tr.calls(t))
-def grouped(t: P.Tr) -> List<&2, U32>: P.Tr.args(P.CALL_SET_BIND_GROUP(), P.Tr.calls(t))
-def written(t: P.Tr) -> List<&2, U32>: P.Tr.args(P.CALL_WRITE(), P.Tr.calls(t))
-def ncalls(k: U32, t: P.Tr) -> U32: P.Tr.count(k, P.Tr.calls(t))
+def created(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_CREATE(), P.Tr.calls(t))
+def released(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_RELEASE(), P.Tr.calls(t))
+def waited(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_WAIT(), P.Tr.calls(t))
+def dispatched(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_DISPATCH(), P.Tr.calls(t))
+def grouped(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_SET_BIND_GROUP(), P.Tr.calls(t))
+def written(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_WRITE(), P.Tr.calls(t))
+def ncalls(k: U32, t: P.Tr) -> U32: T.Tr.count(k, P.Tr.calls(t))
 def ncreated(t: P.Tr) -> U32: U32.from_nat(List.length(&2, U32, created(t)))
-def seq(t: P.Tr, pat: List<&2, P.Call>) -> Bool: P.Tr.has(P.Tr.calls(t), pat)
+def seq(t: P.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(P.Tr.calls(t), pat)
 
 def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
 def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
@@ -156,11 +157,11 @@ def t_init() -> IO(Unit):
   do IO<Unit>:
     +d : P.Dev <- IO.pure(P.Dev, P.dev.init(METAL(), BOTH()))
     +t : P.Tr <- IO.pure(P.Tr, P.Dev.tr(d))
-    row("wg_init_order", seq(t, [P.Call{P.CALL_CREATE, P.OBJ_INSTANCE},
-      P.Call{P.CALL_WAIT, P.SYNC_REQUEST_ADAPTER}, P.Call{P.CALL_GET_FEATURES, 0},
-      P.Call{P.CALL_FREE_FEATURES, 0}, P.Call{P.CALL_GET_LIMITS, 0},
-      P.Call{P.CALL_WAIT, P.SYNC_REQUEST_DEVICE}, P.Call{P.CALL_CREATE, P.OBJ_QUEUE},
-      P.Call{P.CALL_RELEASE, P.OBJ_ADAPTER}]))
+    row("wg_init_order", seq(t, [T.Call{P.CALL_CREATE, P.OBJ_INSTANCE},
+      T.Call{P.CALL_WAIT, P.SYNC_REQUEST_ADAPTER}, T.Call{P.CALL_GET_FEATURES, 0},
+      T.Call{P.CALL_FREE_FEATURES, 0}, T.Call{P.CALL_GET_LIMITS, 0},
+      T.Call{P.CALL_WAIT, P.SYNC_REQUEST_DEVICE}, T.Call{P.CALL_CREATE, P.OBJ_QUEUE},
+      T.Call{P.CALL_RELEASE, P.OBJ_ADAPTER}]))
     row("wg_init_exact", P.u32_list_eq(created(t), [P.OBJ_INSTANCE, P.OBJ_QUEUE]))
     row("wg_init_waits", P.u32_list_eq(waited(t), [P.SYNC_REQUEST_ADAPTER, P.SYNC_REQUEST_DEVICE]))
     row("wg_init_released", P.u32_list_eq(released(t), [P.OBJ_ADAPTER]))
@@ -192,19 +193,19 @@ def t_call() -> IO(Unit):
     # the matcher pins itself first, because five rows above depend on it being a
     # real subsequence test: a reversed pair must not match, and an entry that
     # never happened must not match.
-    row("wg_has_rejects_reverse", Bool.not(seq(t, [P.Call{P.CALL_SUBMIT, 1},
-      P.Call{P.CALL_FINISH, 1}])))
-    row("wg_has_rejects_absent", Bool.not(seq(t, [P.Call{P.CALL_DISPATCH, 999}])))
-    row("wg_call_order", seq(t, [P.Call{P.CALL_PUSH, P.FILTER_VALIDATION},
-      P.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP_LAYOUT}, P.Call{P.CALL_POP, P.FILTER_VALIDATION},
-      P.Call{P.CALL_PUSH, P.FILTER_VALIDATION}, P.Call{P.CALL_CREATE, P.OBJ_PIPELINE_LAYOUT},
-      P.Call{P.CALL_POP, P.FILTER_VALIDATION}, P.Call{P.CALL_CREATE, P.OBJ_BUFFER},
-      P.Call{P.CALL_CREATE, P.OBJ_BUFFER}, P.Call{P.CALL_PUSH, P.FILTER_VALIDATION},
-      P.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP}, P.Call{P.CALL_POP, P.FILTER_VALIDATION},
-      P.Call{P.CALL_WAIT, P.SYNC_CREATE_PIPELINE}, P.Call{P.CALL_CREATE, P.OBJ_COMMAND_ENCODER},
-      P.Call{P.CALL_BEGIN, 0}, P.Call{P.CALL_SET_PIPELINE, 0},
-      P.Call{P.CALL_SET_BIND_GROUP, P.BIND_GROUP_INDEX()}, P.Call{P.CALL_DISPATCH, 8},
-      P.Call{P.CALL_END, 0}, P.Call{P.CALL_FINISH, 1}, P.Call{P.CALL_SUBMIT, 1}]))
+    row("wg_has_rejects_reverse", Bool.not(seq(t, [T.Call{P.CALL_SUBMIT, 1},
+      T.Call{P.CALL_FINISH, 1}])))
+    row("wg_has_rejects_absent", Bool.not(seq(t, [T.Call{P.CALL_DISPATCH, 999}])))
+    row("wg_call_order", seq(t, [T.Call{P.CALL_PUSH, P.FILTER_VALIDATION},
+      T.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP_LAYOUT}, T.Call{P.CALL_POP, P.FILTER_VALIDATION},
+      T.Call{P.CALL_PUSH, P.FILTER_VALIDATION}, T.Call{P.CALL_CREATE, P.OBJ_PIPELINE_LAYOUT},
+      T.Call{P.CALL_POP, P.FILTER_VALIDATION}, T.Call{P.CALL_CREATE, P.OBJ_BUFFER},
+      T.Call{P.CALL_CREATE, P.OBJ_BUFFER}, T.Call{P.CALL_PUSH, P.FILTER_VALIDATION},
+      T.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP}, T.Call{P.CALL_POP, P.FILTER_VALIDATION},
+      T.Call{P.CALL_WAIT, P.SYNC_CREATE_PIPELINE}, T.Call{P.CALL_CREATE, P.OBJ_COMMAND_ENCODER},
+      T.Call{P.CALL_BEGIN, 0}, T.Call{P.CALL_SET_PIPELINE, 0},
+      T.Call{P.CALL_SET_BIND_GROUP, P.BIND_GROUP_INDEX()}, T.Call{P.CALL_DISPATCH, 8},
+      T.Call{P.CALL_END, 0}, T.Call{P.CALL_FINISH, 1}, T.Call{P.CALL_SUBMIT, 1}]))
     row("wg_call_created", P.u32_list_eq(created(t), [P.OBJ_BIND_GROUP_LAYOUT,
       P.OBJ_PIPELINE_LAYOUT, P.OBJ_BUFFER, P.OBJ_BUFFER, P.OBJ_BIND_GROUP,
       P.OBJ_COMMAND_ENCODER]))
@@ -232,20 +233,20 @@ def t_wait() -> IO(Unit):
     +p : P.Pass <- IO.pure(P.Pass, fx_call(BOTH(), True{}))
     +t : P.Tr <- IO.pure(P.Tr, P.Pass.tr(p))
     row("wg_wait_flag", P.Pass.wait(p))
-    row("wg_wait_query_created", seq(t, [P.Call{P.CALL_CREATE, P.OBJ_COMMAND_ENCODER},
-      P.Call{P.CALL_CREATE, P.OBJ_QUERY_SET}, P.Call{P.CALL_CREATE, P.OBJ_BUFFER},
-      P.Call{P.CALL_BEGIN, 0}]))
-    row("wg_wait_resolve_between", seq(t, [P.Call{P.CALL_END, 0},
-      P.Call{P.CALL_RESOLVE, P.QUERY_COUNT()}, P.Call{P.CALL_FINISH, 1}]))
-    row("wg_wait_tail", seq(t, [P.Call{P.CALL_RELEASE, P.OBJ_COMMAND_BUFFER},
-      P.Call{P.CALL_CREATE, P.OBJ_BUFFER}, P.Call{P.CALL_CREATE, P.OBJ_COMMAND_ENCODER},
-      P.Call{P.CALL_COPY, P.QUERY_BUF_SIZE()}, P.Call{P.CALL_FINISH, 1},
-      P.Call{P.CALL_SUBMIT, 1}, P.Call{P.CALL_RELEASE, P.OBJ_COMMAND_BUFFER},
-      P.Call{P.CALL_RELEASE, P.OBJ_COMMAND_ENCODER}, P.Call{P.CALL_WAIT, P.SYNC_MAP_ASYNC},
-      P.Call{P.CALL_MAPPED_RANGE, P.QUERY_BUF_SIZE()}, P.Call{P.CALL_DESTROY, P.OBJ_BUFFER},
-      P.Call{P.CALL_RELEASE, P.OBJ_BUFFER}, P.Call{P.CALL_DESTROY, P.OBJ_BUFFER},
-      P.Call{P.CALL_RELEASE, P.OBJ_BUFFER}, P.Call{P.CALL_DESTROY_QUERY_SET, P.OBJ_QUERY_SET},
-      P.Call{P.CALL_RELEASE, P.OBJ_QUERY_SET}]))
+    row("wg_wait_query_created", seq(t, [T.Call{P.CALL_CREATE, P.OBJ_COMMAND_ENCODER},
+      T.Call{P.CALL_CREATE, P.OBJ_QUERY_SET}, T.Call{P.CALL_CREATE, P.OBJ_BUFFER},
+      T.Call{P.CALL_BEGIN, 0}]))
+    row("wg_wait_resolve_between", seq(t, [T.Call{P.CALL_END, 0},
+      T.Call{P.CALL_RESOLVE, P.QUERY_COUNT()}, T.Call{P.CALL_FINISH, 1}]))
+    row("wg_wait_tail", seq(t, [T.Call{P.CALL_RELEASE, P.OBJ_COMMAND_BUFFER},
+      T.Call{P.CALL_CREATE, P.OBJ_BUFFER}, T.Call{P.CALL_CREATE, P.OBJ_COMMAND_ENCODER},
+      T.Call{P.CALL_COPY, P.QUERY_BUF_SIZE()}, T.Call{P.CALL_FINISH, 1},
+      T.Call{P.CALL_SUBMIT, 1}, T.Call{P.CALL_RELEASE, P.OBJ_COMMAND_BUFFER},
+      T.Call{P.CALL_RELEASE, P.OBJ_COMMAND_ENCODER}, T.Call{P.CALL_WAIT, P.SYNC_MAP_ASYNC},
+      T.Call{P.CALL_MAPPED_RANGE, P.QUERY_BUF_SIZE()}, T.Call{P.CALL_DESTROY, P.OBJ_BUFFER},
+      T.Call{P.CALL_RELEASE, P.OBJ_BUFFER}, T.Call{P.CALL_DESTROY, P.OBJ_BUFFER},
+      T.Call{P.CALL_RELEASE, P.OBJ_BUFFER}, T.Call{P.CALL_DESTROY_QUERY_SET, P.OBJ_QUERY_SET},
+      T.Call{P.CALL_RELEASE, P.OBJ_QUERY_SET}]))
     row("wg_wait_waits", P.u32_list_eq(waited(t), [P.SYNC_CREATE_PIPELINE, P.SYNC_MAP_ASYNC]))
     urow("wg_wait_destroys", ncalls(P.CALL_DESTROY(), t))
     urow("wg_wait_query_destroys", ncalls(P.CALL_DESTROY_QUERY_SET(), t))
@@ -286,12 +287,12 @@ def t_refuse() -> IO(Unit):
     urow("wg_refuse_group_pops", ncalls(P.CALL_POP(), P.Pass.tr(p4)))
     urow("wg_refuse_group_depth", P.Tr.depth(P.Pass.tr(p4)))
     row("wg_refuse_shader_flag", P.Tr.refused(P.Pass.tr(p1)))
-    row("wg_refuse_layout_order", seq(P.Pass.tr(p2), [P.Call{P.CALL_PUSH, P.FILTER_VALIDATION},
-      P.Call{P.CALL_CREATE, P.OBJ_SHADER_MODULE}, P.Call{P.CALL_POP, P.FILTER_VALIDATION},
-      P.Call{P.CALL_PUSH, P.FILTER_VALIDATION}, P.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP_LAYOUT},
-      P.Call{P.CALL_POP, P.FILTER_VALIDATION}]))
-    row("wg_refuse_group_last_pop", seq(P.Pass.tr(p4), [P.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP},
-      P.Call{P.CALL_POP, P.FILTER_VALIDATION}]))
+    row("wg_refuse_layout_order", seq(P.Pass.tr(p2), [T.Call{P.CALL_PUSH, P.FILTER_VALIDATION},
+      T.Call{P.CALL_CREATE, P.OBJ_SHADER_MODULE}, T.Call{P.CALL_POP, P.FILTER_VALIDATION},
+      T.Call{P.CALL_PUSH, P.FILTER_VALIDATION}, T.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP_LAYOUT},
+      T.Call{P.CALL_POP, P.FILTER_VALIDATION}]))
+    row("wg_refuse_group_last_pop", seq(P.Pass.tr(p4), [T.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP},
+      T.Call{P.CALL_POP, P.FILTER_VALIDATION}]))
 
 # --- 8: the allocator and the host transfers, :150-163, :206-221 ------------
 def t_alloc() -> IO(Unit):
@@ -320,11 +321,11 @@ def t_alloc() -> IO(Unit):
       [P.OBJ_COMMAND_BUFFER, P.OBJ_COMMAND_ENCODER]))
     urow("wg_readable_size", P.Buf.size(P.Made.buf(r)))
     +fm : P.Tr <- IO.pure(P.Tr, P.dev.free(3, P.OBJ_BUFFER, P.Tr.of()))
-    row("wg_free_mapped", seq(fm, [P.Call{P.CALL_UNMAP, P.OBJ_BUFFER},
-      P.Call{P.CALL_DESTROY, P.OBJ_BUFFER}, P.Call{P.CALL_RELEASE, P.OBJ_BUFFER}]))
+    row("wg_free_mapped", seq(fm, [T.Call{P.CALL_UNMAP, P.OBJ_BUFFER},
+      T.Call{P.CALL_DESTROY, P.OBJ_BUFFER}, T.Call{P.CALL_RELEASE, P.OBJ_BUFFER}]))
     +fu : P.Tr <- IO.pure(P.Tr, P.dev.free(1, P.OBJ_BUFFER, P.Tr.of()))
-    row("wg_free_unmapped", seq(fu, [P.Call{P.CALL_DESTROY, P.OBJ_BUFFER},
-      P.Call{P.CALL_RELEASE, P.OBJ_BUFFER}]))
+    row("wg_free_unmapped", seq(fu, [T.Call{P.CALL_DESTROY, P.OBJ_BUFFER},
+      T.Call{P.CALL_RELEASE, P.OBJ_BUFFER}]))
     urow("wg_free_unmapped_unmaps", ncalls(P.CALL_UNMAP(), fu))
     row("wg_free_bytes_0", P.u32_list_eq(P.dev.uniform_bytes(0), [0, 0, 0, 0]))
     row("wg_free_bytes_1", P.u32_list_eq(P.dev.uniform_bytes(1), [1, 0, 0, 0]))
@@ -339,8 +340,8 @@ def t_alloc() -> IO(Unit):
     row("wg_free_bytes_65536", P.u32_list_eq(P.dev.uniform_bytes(65536), [0, 0, 1, 0]))
     row("wg_free_bytes_big", P.u32_list_eq(P.dev.uniform_bytes(2147483648), [0, 0, 0, 128]))
     +u : P.Made <- IO.pure(P.Made, dev.create_uniform(P.dev.uniform_bytes(1), P.Tr.of()))
-    row("wg_free_uniform_created", seq(P.Made.tr(u), [P.Call{P.CALL_CREATE, P.OBJ_BUFFER},
-      P.Call{P.CALL_WRITE, 4}]))
+    row("wg_free_uniform_created", seq(P.Made.tr(u), [T.Call{P.CALL_CREATE, P.OBJ_BUFFER},
+      T.Call{P.CALL_WRITE, 4}]))
     urow("wg_free_uniform_size", P.Buf.size(P.Made.buf(u)))
 
 # --- 9: `synchronous`, :23-50 -------------------------------------------------
@@ -402,7 +403,7 @@ def main() -> IO(Unit):
 # | M2 | `bgl.of`: drop the binding-0 entry | 8 | the infinity entry itself. Every layout row AND `wg_bgl_nentries` AND `wg_call_entry_count` move, because the derivation is live in the port and not only in the gate. |
 # | M3 | `pass.release`: swap the first two releases | 1 | :132-133's `bindLayout` before `pipelineLayout`. `wg_call_released` only -- the sequence rows do not mention the releases. |
 # | M4 | `copy.readable`: swap its two releases | 2 | :216-217's `cmd_buf` before `encoder` -- the reverse of creation, against :132-138's creation order. `wg_wait_tail` moves too, so the two orders cannot be confused for one another. |
-# | M5 | `pass.set`: `SetBindGroup` before `SetPipeline` | 1 | :121 before :122. `wg_call_order` and nothing ELSE -- which is why `P.Tr.has` has to be a real subsequence test for the five order rows to mean anything. |
+# | M5 | `pass.set`: `SetBindGroup` before `SetPipeline` | 1 | :121 before :122. `wg_call_order` and nothing ELSE -- which is why `T.Tr.has` has to be a real subsequence test for the five order rows to mean anything. |
 # | M6 | `pass.geometry`: swap the dispatch's x and y slots | 3 | that :123 dispatches `global_size`, not `local_size`. `wg_call_gx`, `wg_call_dispatch_x` and (incidentally) `wg_call_order`. |
 # | M7 | `copy.copyin`: write the unpadded length | 1 | that `write_buffer` receives `round_up(nbytes, 4)`. Only `wg_copyin_writes_padded` sees it: the `copy.write_len` rows pin the function, not its caller. |
 # | M8 | `dev.free.at`: always unmap | 1 | :196's map-state guard. One row, and it is the count row -- the `wg_free_unmapped` sequence still holds, because a spurious unmap does not disturb unmap, destroy, release. |
@@ -414,13 +415,13 @@ def main() -> IO(Unit):
 # | M14 | `pass.uniforms.put`: a BUFFER slot takes 4 | 1 | :96's `size=wgpuBufferGetSize(buf)` against a uniform's own 4. |
 # | M15 | `backend_of.put`: every name matches | 8 | the reverse lookup at all -- an implementation that cannot say "no name matched". |
 # | M16 | `P.Tr.emit.go`: drop the `raise` guard | 10 | the raise. Every refusal row at once, and nothing else. |
-# | M17 | `pass.finish`: submit before finish | 2 | :128 before :129 -- and `wg_has_rejects_reverse` as well, because the mutation makes the reversed pair actually present. That row was written to pin `P.Tr.has` and turned out to double as an order row. |
+# | M17 | `pass.finish`: submit before finish | 2 | :128 before :129 -- and `wg_has_rejects_reverse` as well, because the mutation makes the reversed pair actually present. That row was written to pin `T.Tr.has` and turned out to double as an order row. |
 # | M18 | `pass.query`: the `if wait:` arms are swapped | 5 | :112's `if wait:`. |
 # | M19 | `dev.uniform_bytes.go`: every byte is 255 | 2 | :204's little-endian byte order, for the two fixtures whose low byte is not already 255. `wg_free_bytes_neg` does not move, because its expected bytes are 255 -- that row is blind to the byte order and says so. |
 # | M20 | `features_keep.put`: keep every feature | 3 | that the filter drops anything at all. It moves only the three rows with a non-probe feature in the input: with nothing to drop, a filter that drops nothing is an equivalence. |
 # | M21 | a comment-only edit | 0 -- the control | a table with no row that cannot move is a table of coincidences. |
 # | M22 | `sync_name.of.err`: the two and three arms are swapped | 8 | that each wrapped call carries its own status enum -- every name row, plus both distinct-counts. |
-# | M23 | (not run) `P.Tr.has` with the fuel set to the pattern length | 0 -- a real blind spot, found AND fixed | see the matcher below. |
+# | M23 | (not run) `T.Tr.has` with the fuel set to the pattern length | 0 -- a real blind spot, found AND fixed | see the matcher below. |
 #
 # M23 is the honest half of this table. Before it was fixed, `wg_call_order`,
 # `wg_init_order`, `wg_wait_resolve_between`, `wg_refuse_layout_order`,

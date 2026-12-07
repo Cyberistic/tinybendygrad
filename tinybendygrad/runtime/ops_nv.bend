@@ -174,6 +174,7 @@ import Base
 import ../helpers.bend as H
 import ../LAWS/spec.bend as S
 import ../device.bend as D
+import ./support/trace.bend as T
 
 # ===========================================================================
 # THE CONSTANTS. `autogen/nv_570.py` is generated ctypes bindings, so these are
@@ -363,11 +364,12 @@ def VIRT_LIMIT_HI() -> U32: 131071
 def VIRT_LIMIT_LO() -> U32: 4294967295
 def GPFIFO_SPAN() -> U32: 67108864
 def GPFIFO_ALLOC() -> U32: 3145728
-type Call is Data:
-  Call{k: U32, arg: U32}
+# THE CALL RECORD AND THE READERS OVER IT ARE `support/trace.bend`'s --
+# `T.Call`, `T.Tr.count`, `T.Tr.args` and `T.Tr.has`. Bend `Data` is NOMINAL,
+# so the type MOVED rather than being copied.
 
 type Tr is Data:
-  Tr{calls: List<&2, Call>, next: U32, bad_at: U32, seen: U32, refused: Bool}
+  Tr{calls: List<&2, T.Call>, next: U32, bad_at: U32, seen: U32, refused: Bool}
 
 type Dev is Data:
   Dev{sm: U32, compute: U32, gpfifo: U32, dma: U32, viddec: U32, usermode: U32,
@@ -380,7 +382,7 @@ type Fifo is Data:
 
 def Tr.of() -> Tr: Tr{Nil{}, 0, 0, 0, False{}}
 
-def Tr.calls(t: Tr) -> List<&2, Call>:
+def Tr.calls(t: Tr) -> List<&2, T.Call>:
   match t:
     case Tr{calls, next, bad_at, seen, refused}: calls
 
@@ -401,10 +403,10 @@ def Tr.reset(t: Tr) -> Tr:
 def Tr.here(t: Tr) -> U32: Tr.next(t)
 
 def Tr.step.go(+refuse: Bool, +refused: Bool, k: U32, arg: U32,
-               +calls: List<&2, Call>, +next: U32, +bad_at: U32,
+               +calls: List<&2, T.Call>, +next: U32, +bad_at: U32,
                +seen: U32) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{k, arg}])),
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, [T.Call{k, arg}])),
      Bool.pick(U32, refused, next, U32.add(next, 1)), bad_at,
      Bool.pick(U32, refused, seen, U32.add(seen, 1)),
      Bool.or(refused, refuse)}
@@ -421,80 +423,9 @@ def Tr.raise(k: U32, arg: U32, t: Tr) -> Tr:
       Tr.step.go(U32.is_eq(U32.add(seen, 1), bad_at), refused, k, arg, calls,
                  next, bad_at, seen)
 
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
-
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
 
 # ===========================================================================
 
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t,
-          U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
-
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
-
-# a LEAF, because `Bool.pick` evaluates both arms and a recursive call inside
-# one of them would branch the walk twice over.
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-    List.append(&2, U32, acc, [Call.arg(c)]), acc)
-
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
-
-# does the trace CONTAIN this (tag, arg) sequence, in order? `at` is how much
-# of the pattern is matched so far, read out of the pattern BY INDEX rather
-# than carried as a second list: the head and the tail of ONE destructure share
-# a binder, and a descent may not use that binder twice.
-def Tr.has.step.same2(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
-def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
-
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same2(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want)), at)
-
-# THE fuel is the trace length and the answer is `at == patlen`, which is the
-# whole matcher. With the fuel set to the PATTERN length instead, `case 0n:`
-# fires after patlen trace entries and answers True{} without ever comparing
-# `at`, so a REVERSED pattern matches -- MEASURED in ops_webgpu.bend, where that
-# bug survived eight order rows. `nv_has_rejects` pins the matcher itself.
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
-              +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, aa} <> t:
-          Tr.has.go(m, patlen, t, pat, Tr.has.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
-
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
 
 def ENC_COMPUTE() -> String: "submit_nv_compute"
 def ENC_COPY() -> String: "submit_nv_copy"
@@ -868,13 +799,13 @@ def nvm.nvals32(n: U32) -> U32: n
 
 
 # THE EMIT. The header is the argument of one driver call and each payload word
-def nvm.words(ws: List<&2, U32>, h: U32, acc: List<&2, Call>) -> List<&2, Call>:
+def nvm.words(ws: List<&2, U32>, h: U32, acc: List<&2, T.Call>) -> List<&2, T.Call>:
   match ws:
     case Nil{}: acc
-    case w <> t: nvm.words(t, h, List.append(&2, Call, acc, [Call{CALL_WORD(), w}]))
+    case w <> t: nvm.words(t, h, List.append(&2, T.Call, acc, [T.Call{CALL_WORD(), w}]))
 
-def nvm.words.of(ws: List<&2, U32>, +h: U32) -> List<&2, Call>:
-  nvm.words(ws, h, [Call{CALL_WORD(), h}])
+def nvm.words.of(ws: List<&2, U32>, +h: U32) -> List<&2, T.Call>:
+  nvm.words(ws, h, [T.Call{CALL_WORD(), h}])
 
 # THE EMIT, and it is ONE refusal guard for the whole command: `Bool.pick`
 # evaluates both arms, so the words are built here and the guard is a parameter.
@@ -884,10 +815,10 @@ def nvm.words.of(ws: List<&2, U32>, +h: U32) -> List<&2, Call>:
 # dropped the first, and `nv_sem_signal` printed only the NON_STALL_INTERRUPT.
 # MEASURED: it was the diff against CPython that found it, and the row that
 # moves is `nv_sem_signal`.
-def nvm.emit.go(+refused: Bool, +h: U32, ws: List<&2, U32>, +calls: List<&2, Call>,
+def nvm.emit.go(+refused: Bool, +h: U32, ws: List<&2, U32>, +calls: List<&2, T.Call>,
                 +next: U32, +bad_at: U32, +seen: U32) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, nvm.words.of(ws, h))), next,
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, nvm.words.of(ws, h))), next,
      bad_at, seen, refused}
 
 def nvm.emit(subc: U32, mthd: U32, nvals: U32, typ: U32, ws: List<&2, U32>,
@@ -1139,8 +1070,8 @@ def Wv.at(m: Maybe<&2, U32>, d: U32) -> U32:
     case None{}: d
     case Some{+x}: x
 
-def allocs(t: Tr) -> List<&2, U32>: Tr.args(CALL_ALLOC(), Tr.calls(t))
-def seen(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
+def allocs(t: Tr) -> List<&2, U32>: T.Tr.args(CALL_ALLOC(), Tr.calls(t))
+def seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
 def ADDR_HI() -> U32: 0
 def IOWR_READ() -> U32: 3
 def IOWR_F() -> U32: 70

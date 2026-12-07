@@ -13,6 +13,7 @@ import ./../tinybendygrad/runtime/ops_nv.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/device.bend as D
+import ./../tinybendygrad/runtime/support/trace.bend as T
 
 def LAUNCH_SHIFT() -> U32: 8
 def VAL32() -> U32: 5
@@ -42,7 +43,7 @@ def pd.relocs(ts: List<&2, P.Rb>) -> P.Rf: P.Rf.go(ts, P.Rf{Nil{}, False{}})
 def Tr.minted(k: U32, arg: U32, t: P.Tr) -> P.Tr:
   match t:
     case P.Tr{calls, next, bad_at, seen, refused}:
-      P.Tr{List.append(&2, P.Call, calls, [P.Call{k, arg}]), U32.add(next, 1),
+      P.Tr{List.append(&2, T.Call, calls, [T.Call{k, arg}]), U32.add(next, 1),
          bad_at, U32.add(seen, 1), refused}
 # ONE emit, and `refuse` is the port's `raise`: when it is set the failing call
 # IS recorded and every LATER emit records nothing, so a refusal shows up as a
@@ -301,7 +302,7 @@ def cq.arg_base(qmd_sz: U32, cbuf0_len: U32) -> U32:
 # LENGTH" -- and a SUBSQUENCE is the right relation here, because THE mock'S
 # TRACE is the real one'S with the mock'S answers in place of the card'S.
 def dev.mock_same_shape() -> Bool:
-  P.Tr.has(P.Tr.calls(P.Dev.tr(P.dev.mock_init(0))), P.Tr.calls(P.Dev.tr(P.dev.init(0, P.IFACE_NVK(), False{}, False{}))))
+  T.Tr.has(P.Tr.calls(P.Dev.tr(P.dev.mock_init(0))), P.Tr.calls(P.Dev.tr(P.dev.init(0, P.IFACE_NVK(), False{}, False{}))))
 # THE mock'S trace'S three call counts. `NVKIface.__init__`'s SEQUENCE is
 # `rm_alloc(ROOT)` THEN the version rm_control THEN `uvm(UVM_INITIALIZE)` THEN
 # `uvm(UVM_MM_INITIALIZE)`, SO the counts are the shape of the init and not
@@ -376,7 +377,7 @@ def fifo_ring_base(v: D.BFound) -> U32: D.Bn.base(D.bar_at(D.BFound.ar(v), 1))
 # :779-780 `tpc_masks = [m for i in range(self.num_gpcs) if (m := rm_control(...
 # GR_GET_TPC_MASK, ...(gpcId=i)).tpcMask) > 0]` -- only NONZERO masks are kept, so
 # the count is the number of GPCs that HAVE TPCs and not `num_gpcs`.
-def wstream(t: P.Tr) -> List<&2, U32>: P.Tr.args(P.CALL_WORD(), P.Tr.calls(t))
+def wstream(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_WORD(), P.Tr.calls(t))
 # `xs[i]`, which is `List.get` and a `Maybe` and no sugar. `Wv` is the record
 # version of `Maybe<&2, U32>`. THE reason given was half FALSE: a `Data` record CAN hold a
 # `Maybe` field -- MEASURED, 20 in-tree `Data` records carry 38 of them -- while the OTHER half
@@ -654,7 +655,7 @@ def paccess.of(x: U32) -> String:
 def prod3(a: U32, b: U32, c: U32) -> U32: U32.mul(U32.mul(a, b), c)
 # the first refusal: `prod > 1024 or max_threads < prod`.
 # --- 16: the launch refusals and the launch word trace, :161-186 -----------
-def ncalls(k: U32, t: P.Tr) -> U32: P.Tr.count(k, P.Tr.calls(t))
+def ncalls(k: U32, t: P.Tr) -> U32: T.Tr.count(k, P.Tr.calls(t))
 # --- 8: the queues' command sequences -------------------------------------
 def cq.qmd_buf_len(nprogs: U32, stride: U32) -> U32: U32.mul(nprogs, stride)
 # :170 `qmd_addr = self.qmd_buf.getaddr(self.devs) + UOp.const(len(self.qmds) *
@@ -730,7 +731,7 @@ def t_launch() -> IO(Unit):
     row("nv_launch_chain_words", P.seen(b))
     +h : P.Tr <- IO.pure(P.Tr, cq.exec.chain(4660, P.Tr.of()))
     row("nv_launch_chain_n", ncalls(P.CALL_ALLOC(), h))
-    lrow("nv_launch_chain_args", P.Tr.args(P.CALL_ALLOC(), P.Tr.calls(h)))
+    lrow("nv_launch_chain_args", T.Tr.args(P.CALL_ALLOC(), P.Tr.calls(h)))
     +c : P.Tr <- IO.pure(P.Tr, P.cq.exec(False{}, True{}, 4660, 9, P.Tr.of()))
     row("nv_launch_pma_words", P.seen(c))
     row("nv_launch_open_words", P.seen(a))
@@ -1449,7 +1450,7 @@ def drv_table_of(+major: U32) -> U32:
 # `qmd.cbuf_sfx`'s index is a String because Python builds it with an f-string
 # and `U32.show` is the only way to get one.
 def qmd.prog_shift(v: U32) -> U32: Bool.pick(U32, U32.is_ge(v, 4), 4, 0)
-def uvms(t: P.Tr) -> List<&2, U32>: P.Tr.args(P.CALL_UVM(), P.Tr.calls(t))
+def uvms(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_UVM(), P.Tr.calls(t))
 def pd.reloc_kind_n() -> U32: 3
 # :112 `NVQueue.timestamp` -> `release(signal, UOp.const(0, uint64),
 # timestamp=True)`.
@@ -1752,7 +1753,7 @@ def t_tags() -> IO(Unit):
 # exist, and it answers with the COUNT and the LIST; this function asks about
 # the OTHER two name tables, `GPFifo`'s field order and the interface ladder's
 # names, which are questions `t_iface` does not ask.
-def seq(t: P.Tr, pat: List<&2, P.Call>) -> Bool: P.Tr.has(P.Tr.calls(t), pat)
+def seq(t: P.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(P.Tr.calls(t), pat)
 # a 64-bit ADDRESS FIXTURE, and it is the same one the oracle uses, because
 # `nvm`'s word count depends on the arg DTYPE and not on the value -- so the
 # VALUE only has to be one the gate and the oracle agree on.
@@ -1827,12 +1828,12 @@ def dev.count(iface: U32, gpus: U32) -> U32:
 def t_matcher() -> IO(Unit):
   do IO<Unit>:
     +t : P.Tr <- IO.pure(P.Tr, P.nvm.emit(0, P.M_SEM_ADDR_LO(), 3, P.NVM_TYP2(), [1, 2, 3], P.Tr.of()))
-    brow("nv_has_forward", seq(t, [P.Call{P.CALL_WORD, 537067543},
-      P.Call{P.CALL_WORD, 1}, P.Call{P.CALL_WORD, 2}, P.Call{P.CALL_WORD, 3}]))
-    brow("nv_has_rejects_reverse", Bool.not(seq(t, [P.Call{P.CALL_WORD, 3},
-      P.Call{P.CALL_WORD, 2}, P.Call{P.CALL_WORD, 1}])))
-    brow("nv_has_rejects_absent", Bool.not(seq(t, [P.Call{P.CALL_WORD, 99}])))
-    brow("nv_has_subsequence", seq(t, [P.Call{P.CALL_WORD, 1}, P.Call{P.CALL_WORD, 3}]))
+    brow("nv_has_forward", seq(t, [T.Call{P.CALL_WORD, 537067543},
+      T.Call{P.CALL_WORD, 1}, T.Call{P.CALL_WORD, 2}, T.Call{P.CALL_WORD, 3}]))
+    brow("nv_has_rejects_reverse", Bool.not(seq(t, [T.Call{P.CALL_WORD, 3},
+      T.Call{P.CALL_WORD, 2}, T.Call{P.CALL_WORD, 1}])))
+    brow("nv_has_rejects_absent", Bool.not(seq(t, [T.Call{P.CALL_WORD, 99}])))
+    brow("nv_has_subsequence", seq(t, [T.Call{P.CALL_WORD, 1}, T.Call{P.CALL_WORD, 3}]))
     row("nv_trace_n", P.seen(t))
     row("nv_trace_words", U32.from_nat(List.length(&2, U32, wstream(t))))
 # ===========================================================================
@@ -2007,9 +2008,9 @@ def MOCK_PCI_DEVICE_ID() -> U32: 9860
 # unit shipped 215 hand-typed expectations of which SEVENTEEN were wrong. A
 # COUNT typed by a human is a count of a transcription, NOT of the thing.
 def dev.mock_init_call_count() -> U32:
-  U32.add(U32.add(P.Tr.count(P.CALL_ALLOC(), P.Tr.calls(P.Dev.tr(P.dev.mock_init(0)))),
-                  P.Tr.count(P.CALL_CONTROL(), P.Tr.calls(P.Dev.tr(P.dev.mock_init(0))))),
-          P.Tr.count(P.CALL_UVM(), P.Tr.calls(P.Dev.tr(P.dev.mock_init(0)))))
+  U32.add(U32.add(T.Tr.count(P.CALL_ALLOC(), P.Tr.calls(P.Dev.tr(P.dev.mock_init(0)))),
+                  T.Tr.count(P.CALL_CONTROL(), P.Tr.calls(P.Dev.tr(P.dev.mock_init(0))))),
+          T.Tr.count(P.CALL_UVM(), P.Tr.calls(P.Dev.tr(P.dev.mock_init(0)))))
 # ===========================================================================
 # STAGE 2 -- THE queue and command-SUBMISSION structure.
 #
@@ -2276,7 +2277,7 @@ def t_init() -> IO(Unit):
     row("nv_init_sass", Dev.sass(d))
     # :574-578 the three device objects, in order, parent first. The handles are
     # minted by the trace so they are CONSECUTIVE and the row pins all three.
-    lrow("nv_init_alloc_head", P.Tr.args(P.CALL_ALLOC(), P.Tr.calls(t)))
+    lrow("nv_init_alloc_head", T.Tr.args(P.CALL_ALLOC(), P.Tr.calls(t)))
     row("nv_init_nalloc", ncalls(P.CALL_ALLOC(), t))
     row("nv_init_ncontrol", ncalls(P.CALL_CONTROL(), t))
     row("nv_init_nuvm", ncalls(P.CALL_UVM(), t))

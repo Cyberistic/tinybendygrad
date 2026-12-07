@@ -13,6 +13,7 @@ import ./../tinybendygrad/runtime/ops_dsp.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as D
 import ./../tinybendygrad/LAWS/spec.bend as S
+import ./../tinybendygrad/runtime/support/trace.bend as T
 
 def INSN_CNT_WORD() -> U32: 1779810304
 # ===========================================================================
@@ -444,7 +445,7 @@ def alloc.copyout_bytes(dest_bytes: U32) -> U32: dest_bytes
 # :79 `if getenv("MOCKDSP"): fd, share_info, flags = -1, None,
 # mmap.MAP_SHARED|mmap.MAP_ANONYMOUS` and the real arm's `flags = mmap.MAP_SHARED`.
 def mrender.finish() -> String: "unsigned int et = inscount() - st; write(1, &et, sizeof(et));"
-def seen(+t: P.Tr) -> U32: U32.from_nat(List.length(&2, P.Call, P.Tr.calls(t)))
+def seen(+t: P.Tr) -> U32: U32.from_nat(List.length(&2, T.Call, P.Tr.calls(t)))
 def Tr.refused(+t: P.Tr) -> Bool:
   match t:
     case P.Tr{calls, next, refused}: refused
@@ -535,7 +536,7 @@ def dev.shell_spec.plain(s: D.Bspec) -> Bool:
         Bool.and(Bool.not(host), Bool.not(ext_ptr))))
 # :136 `ctypes.memmove(self.shell_buf.va_addr, mv_address(fastrpc_shell),
 # fastrpc_shell.nbytes)` -- the RAW size, not the rounded one.
-def cargs(k: U32, t: P.Tr) -> List<&2, U32>: P.Tr.args(k, P.Tr.calls(t))
+def cargs(k: U32, t: P.Tr) -> List<&2, U32>: T.Tr.args(k, P.Tr.calls(t))
 # THE fuel is the trace length and the answer is `at == patlen`. With the fuel set
 # to the PATTERN length instead, `case 0n:` fires after patlen trace entries and
 # returns True without ever looking at `at`, so a reversed pattern matches and a
@@ -677,7 +678,7 @@ def fx.ffs16() -> List<&2, U32>:
 # :188 `req_args[1].buf.len = 0` -- the RESPONSE-LENGTH field is zeroed AFTER
 # rpc_prep_args has set it, so it is the one slot whose length the caller overrides.
 def rpc.out_len_index() -> U32: 1
-def seq(+t: P.Tr, pat: List<&2, P.Call>) -> Bool: P.Tr.has(P.Tr.calls(t), pat)
+def seq(+t: P.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(P.Tr.calls(t), pat)
 def buf.offset(b: P.DspBuf) -> U32:
   match b:
     case P.DspBuf{id, va, size, offset, share_fd, share_handle, has_share}: offset
@@ -921,7 +922,7 @@ def buf.has_share(b: P.DspBuf) -> Bool:
 def alloc.mock_flags() -> U32: U32.or(P.MAP_SHARED(), P.MAP_ANONYMOUS())
 # :292 `struct.unpack("I", proc.stdout[0:4])[0] / 1e9  # pretend it's 1 Ghz, but this
 # is an inscount, not a time`. THE DIVISOR DIFFERS from the real program's 1e6.
-def ncalls(k: U32, t: P.Tr) -> U32: P.Tr.count(k, P.Tr.calls(t))
+def ncalls(k: U32, t: P.Tr) -> U32: T.Tr.count(k, P.Tr.calls(t))
 # the FIRST arg of a kind, and 0 when there is none. `first` is what the selector
 # rows read, because every selector is a function of ONE number.
 # :192 `msg_send[:] = array.array('I', [context, status, req_args[1].buf.len,
@@ -1116,14 +1117,14 @@ def t_alloc() -> IO(Unit):
     
     
     
-    row("dsp_free_r_order",     seq(fr, [P.Call{P.CALL_MMAP, 1024},
-          P.Call{P.CALL_OS_CLOSE, P.FD_NONE()}, P.Call{P.CALL_ION_FREE, 9}]))
+    row("dsp_free_r_order",     seq(fr, [T.Call{P.CALL_MMAP, 1024},
+          T.Call{P.CALL_OS_CLOSE, P.FD_NONE()}, T.Call{P.CALL_ION_FREE, 9}]))
     
     
     
     
-    row("dsp_free_r_rev",     Bool.not(seq(fr, [P.Call{P.CALL_ION_FREE, 9},
-          P.Call{P.CALL_MMAP, 1024}])))
+    row("dsp_free_r_rev",     Bool.not(seq(fr, [T.Call{P.CALL_ION_FREE, 9},
+          T.Call{P.CALL_MMAP, 1024}])))
     +fm : P.Tr <- IO.pure(P.Tr, P.alloc.free(False{}, 1024, 9, Tr.of()))
     
     
@@ -1203,8 +1204,8 @@ def t_alloc() -> IO(Unit):
     
     
     
-    row("dsp_alloc_r_order",     seq(Made.tr(ar), [P.Call{P.CALL_ION_ALLOC, 1024},
-          P.Call{P.CALL_ION_SHARE, 1}, P.Call{P.CALL_MMAP, 1024}]))
+    row("dsp_alloc_r_order",     seq(Made.tr(ar), [T.Call{P.CALL_ION_ALLOC, 1024},
+          T.Call{P.CALL_ION_SHARE, 1}, T.Call{P.CALL_MMAP, 1024}]))
     +am : P.Made <- IO.pure(P.Made, P.alloc.alloc(1024, True{}, Tr.of()))
     
     
@@ -1724,15 +1725,15 @@ def t_device() -> IO(Unit):
     
     
     
-    row("dsp_init_order",     seq(f, [P.Call{P.CALL_ADSP_OPEN, 0},
-          P.Call{P.CALL_RPC_GETINFO, 3}, P.Call{P.CALL_RPC_CONTROL, 3}, P.Call{P.CALL_RPC_INIT, 1},
-          P.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}]))
+    row("dsp_init_order",     seq(f, [T.Call{P.CALL_ADSP_OPEN, 0},
+          T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{P.CALL_RPC_CONTROL, 3}, T.Call{P.CALL_RPC_INIT, 1},
+          T.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}]))
     
     
     
     
-    row("dsp_init_rev",     Bool.not(seq(f, [P.Call{P.CALL_RPC_CONTROL, 3},
-          P.Call{P.CALL_RPC_GETINFO, 3}, P.Call{P.CALL_ADSP_OPEN, 0}])))
+    row("dsp_init_rev",     Bool.not(seq(f, [T.Call{P.CALL_RPC_CONTROL, 3},
+          T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{P.CALL_ADSP_OPEN, 0}])))
     
     
     
@@ -1780,10 +1781,10 @@ def t_device() -> IO(Unit):
     
     
     
-    row("dsp_init_ag_order",     seq(g, [P.Call{P.CALL_RPC_INVOKE, P.SC_STALE},
-          P.Call{P.CALL_OS_CLOSE, 98}, P.Call{P.CALL_ADSP_OPEN, 0},
-          P.Call{P.CALL_RPC_GETINFO, 3}, P.Call{P.CALL_RPC_CONTROL, 3}, P.Call{P.CALL_RPC_INIT, 1},
-          P.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}]))
+    row("dsp_init_ag_order",     seq(g, [T.Call{P.CALL_RPC_INVOKE, P.SC_STALE},
+          T.Call{P.CALL_OS_CLOSE, 98}, T.Call{P.CALL_ADSP_OPEN, 0},
+          T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{P.CALL_RPC_CONTROL, 3}, T.Call{P.CALL_RPC_INIT, 1},
+          T.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}]))
     
     
     
@@ -1909,14 +1910,14 @@ def t_device() -> IO(Unit):
     
     
     
-    row("dsp_exec_order",     seq(e0, [P.Call{P.CALL_OPEN_LIB, 131584},
-          P.Call{P.CALL_RPC_INVOKE_ATTRS, 33685763}, P.Call{P.CALL_CLOSE_LIB, 16843264}]))
+    row("dsp_exec_order",     seq(e0, [T.Call{P.CALL_OPEN_LIB, 131584},
+          T.Call{P.CALL_RPC_INVOKE_ATTRS, 33685763}, T.Call{P.CALL_CLOSE_LIB, 16843264}]))
     
     
     
     
-    row("dsp_exec_rev",     Bool.not(seq(e0, [P.Call{P.CALL_CLOSE_LIB, 16843264},
-          P.Call{P.CALL_RPC_INVOKE_ATTRS, 33685763}])))
+    row("dsp_exec_rev",     Bool.not(seq(e0, [T.Call{P.CALL_CLOSE_LIB, 16843264},
+          T.Call{P.CALL_RPC_INVOKE_ATTRS, 33685763}])))
     
     
     
@@ -1982,8 +1983,8 @@ def t_device() -> IO(Unit):
     
     
     
-    row("dsp_exec_fail_tail",     seq(e2, [P.Call{P.CALL_RPC_INVOKE_ATTRS, 33685763},
-          P.Call{P.CALL_CLOSE_LIB, 16843264}]))
+    row("dsp_exec_fail_tail",     seq(e2, [T.Call{P.CALL_RPC_INVOKE_ATTRS, 33685763},
+          T.Call{P.CALL_CLOSE_LIB, 16843264}]))
     
     
     
@@ -3014,34 +3015,34 @@ def t_reader() -> IO(Unit):
     
     
     
-    row("dsp_has_ok",     seq(t, [P.Call{P.CALL_ADSP_OPEN, 0}, P.Call{P.CALL_RPC_GETINFO, 3}]))
+    row("dsp_has_ok",     seq(t, [T.Call{P.CALL_ADSP_OPEN, 0}, T.Call{P.CALL_RPC_GETINFO, 3}]))
     
     
     
     
-    row("dsp_has_rev",     Bool.not(seq(t, [P.Call{P.CALL_RPC_GETINFO, 3},
-          P.Call{P.CALL_ADSP_OPEN, 0}])))
+    row("dsp_has_rev",     Bool.not(seq(t, [T.Call{P.CALL_RPC_GETINFO, 3},
+          T.Call{P.CALL_ADSP_OPEN, 0}])))
     
     
     
     
-    row("dsp_has_absent",     Bool.not(seq(t, [P.Call{P.CALL_ADSP_OPEN, 99}])))
+    row("dsp_has_absent",     Bool.not(seq(t, [T.Call{P.CALL_ADSP_OPEN, 99}])))
     
     
     
     
-    row("dsp_has_wrongarg",     Bool.not(seq(t, [P.Call{P.CALL_ADSP_OPEN, 0},
-          P.Call{P.CALL_RPC_GETINFO, 99}])))
+    row("dsp_has_wrongarg",     Bool.not(seq(t, [T.Call{P.CALL_ADSP_OPEN, 0},
+          T.Call{P.CALL_RPC_GETINFO, 99}])))
     
     
     
     
-    row("dsp_has_kind",     seq(t, [P.Call{P.CALL_ADSP_OPEN, 0}]))
+    row("dsp_has_kind",     seq(t, [T.Call{P.CALL_ADSP_OPEN, 0}]))
     
     
     
     
-    row("dsp_has_wrongkind",     Bool.not(seq(t, [P.Call{P.CALL_MMAP, 0}])))
+    row("dsp_has_wrongkind",     Bool.not(seq(t, [T.Call{P.CALL_MMAP, 0}])))
     
     
     
@@ -3052,16 +3053,16 @@ def t_reader() -> IO(Unit):
     
     
     
-    row("dsp_has_long",     Bool.not(seq(t, [P.Call{P.CALL_RPC_INVOKE, P.SC_STALE},
-          P.Call{P.CALL_OS_CLOSE, 98}, P.Call{P.CALL_ADSP_OPEN, 0},
-          P.Call{P.CALL_RPC_GETINFO, 3}, P.Call{P.CALL_RPC_CONTROL, 3}, P.Call{P.CALL_RPC_INIT, 1},
-          P.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}, P.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}])))
+    row("dsp_has_long",     Bool.not(seq(t, [T.Call{P.CALL_RPC_INVOKE, P.SC_STALE},
+          T.Call{P.CALL_OS_CLOSE, 98}, T.Call{P.CALL_ADSP_OPEN, 0},
+          T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{P.CALL_RPC_CONTROL, 3}, T.Call{P.CALL_RPC_INIT, 1},
+          T.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}, T.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}])))
     # and one on an EMPTY trace
     
     
     
     
-    row("dsp_has_emptytr",     Bool.not(seq(Tr.of(), [P.Call{P.CALL_ADSP_OPEN, 0}])))
+    row("dsp_has_emptytr",     Bool.not(seq(Tr.of(), [T.Call{P.CALL_ADSP_OPEN, 0}])))
     # the trace reader itself
     
     

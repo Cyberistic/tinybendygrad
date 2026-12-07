@@ -12,6 +12,7 @@ import Base
 import ./../tinybendygrad/runtime/ops_amd.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as D
+import ./../tinybendygrad/runtime/support/trace.bend as T
 
 def nth_of(t: P.Tr) -> U32:
   match t:
@@ -431,7 +432,7 @@ def pack_bytes(ks: List<&2, U32>, size: U32) -> U32:
   pack_bytes.go(pack_args(ks, size), 0)
 
 # `xs[0]`, which is `List.get` and a `Maybe` and no sugar. The trace's
-# `P.Tr.args` is read at index 0 by three rows and at index 3 and 5 by two more.
+# `T.Tr.args` is read at index 0 by three rows and at index 3 and 5 by two more.
 def at0(xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.get(&2, U32, xs, 0n), 0)
 def at1(xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.get(&2, U32, xs, 1n), 0)
 def at3(xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.get(&2, U32, xs, 3n), 0)
@@ -1110,7 +1111,7 @@ def t_refuse() -> IO(Unit):
     +a : P.Tr <- IO.pure(P.Tr, P.Tr.refuse(P.dev.head(P.Tr.fail_at(P.Tr.of(), 1), P.IFACE_KFD())))
     urow("amd_refuse_arch_seen", P.Tr.seen(a))
     row("amd_refuse_arch_flag", P.Tr.refused(a))
-    urow("amd_refuse_arch_imports", P.Tr.count(P.CALL_IMPORT(), P.Tr.calls(a)))
+    urow("amd_refuse_arch_imports", T.Tr.count(P.CALL_IMPORT(), P.Tr.calls(a)))
     # the first import's refusal: the five head calls plus NONE of the six
     # imports -- the failing one is not recorded either, so the count is 5 and
     # not 6. That is the difference between "the refusal happened" and "the
@@ -1118,8 +1119,8 @@ def t_refuse() -> IO(Unit):
     # them apart.
     +b : P.Tr <- IO.pure(P.Tr, P.dev.imports(P.Tr.refuse(P.dev.head(P.Tr.fail_at(P.Tr.of(), 2), P.IFACE_KFD()))))
     urow("amd_refuse_import_seen", P.Tr.seen(b))
-    urow("amd_refuse_import_n", P.Tr.count(P.CALL_IMPORT(), P.Tr.calls(b)))
-    urow("amd_refuse_import_first", at0(P.Tr.args(P.CALL_IMPORT(), P.Tr.calls(b))))
+    urow("amd_refuse_import_n", T.Tr.count(P.CALL_IMPORT(), P.Tr.calls(b)))
+    urow("amd_refuse_import_first", at0(T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(b))))
     # a refusal with nothing after it, and the idempotence: a second refuse on
     # an already-refused trace changes nothing, so a later site cannot fire.
     +c0 : P.Tr <- IO.pure(P.Tr, P.dev.tail(P.Tr.refuse(P.dev.head(P.Tr.fail_at(P.Tr.of(), 3), P.IFACE_KFD())), 0, 0))
@@ -1134,33 +1135,33 @@ def t_refuse() -> IO(Unit):
     # the whole init, unrefused, and its ORDER
     +d : P.Tr <- IO.pure(P.Tr, dev.init(P.IFACE_PCI(), 4194304, 256))
     urow("amd_init_seen", P.Tr.seen(d))
-    row("amd_init_order", P.Tr.seq(d, [P.Call{P.CALL_SELECT, P.IFACE_PCI}, P.Call{P.CALL_OPEN, 0},
-      P.Call{P.CALL_GET_VERSION, 0}, P.Call{P.CALL_ACQUIRE_VM, 0}, P.Call{P.CALL_RUNTIME_ENABLE, 0},
-      P.Call{P.CALL_IMPORT, 0}, P.Call{P.CALL_IMPORT, 1}, P.Call{P.CALL_IMPORT, 2}, P.Call{P.CALL_IMPORT, 3},
-      P.Call{P.CALL_IMPORT, 4}, P.Call{P.CALL_IMPORT, 5}, P.Call{P.CALL_SUPER, 0}, P.Call{P.CALL_ALLOC, 4194304},
-      P.Call{P.CALL_ALLOC, 256}, P.Call{P.CALL_SETUP_RING, 0}]))
-    lrow("amd_init_imports", P.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))
-    lrow("amd_init_allocs", P.Tr.args(P.CALL_ALLOC(), P.Tr.calls(d)))
-    urow("amd_init_nimports", P.Tr.count(P.CALL_IMPORT(), P.Tr.calls(d)))
-    urow("amd_init_nsuper", P.Tr.count(P.CALL_SUPER(), P.Tr.calls(d)))
-    urow("amd_init_nselect", P.Tr.count(P.CALL_SELECT(), P.Tr.calls(d)))
-    urow("amd_init_nopen", P.Tr.count(P.CALL_OPEN(), P.Tr.calls(d)))
+    row("amd_init_order", P.Tr.seq(d, [T.Call{P.CALL_SELECT, P.IFACE_PCI}, T.Call{P.CALL_OPEN, 0},
+      T.Call{P.CALL_GET_VERSION, 0}, T.Call{P.CALL_ACQUIRE_VM, 0}, T.Call{P.CALL_RUNTIME_ENABLE, 0},
+      T.Call{P.CALL_IMPORT, 0}, T.Call{P.CALL_IMPORT, 1}, T.Call{P.CALL_IMPORT, 2}, T.Call{P.CALL_IMPORT, 3},
+      T.Call{P.CALL_IMPORT, 4}, T.Call{P.CALL_IMPORT, 5}, T.Call{P.CALL_SUPER, 0}, T.Call{P.CALL_ALLOC, 4194304},
+      T.Call{P.CALL_ALLOC, 256}, T.Call{P.CALL_SETUP_RING, 0}]))
+    lrow("amd_init_imports", T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))
+    lrow("amd_init_allocs", T.Tr.args(P.CALL_ALLOC(), P.Tr.calls(d)))
+    urow("amd_init_nimports", T.Tr.count(P.CALL_IMPORT(), P.Tr.calls(d)))
+    urow("amd_init_nsuper", T.Tr.count(P.CALL_SUPER(), P.Tr.calls(d)))
+    urow("amd_init_nselect", T.Tr.count(P.CALL_SELECT(), P.Tr.calls(d)))
+    urow("amd_init_nopen", T.Tr.count(P.CALL_OPEN(), P.Tr.calls(d)))
     # the MATCHER PINS ITSELF, because the order row above depends on it being a
     # real subsequence test.
-    row("amd_has_rejects_reverse", Bool.not(P.Tr.seq(d, [P.Call{P.CALL_FINI, 0}, P.Call{P.CALL_SELECT, P.IFACE_PCI}])))
-    row("amd_has_rejects_absent", Bool.not(P.Tr.seq(d, [P.Call{P.CALL_FINI, 0}])))
-    row("amd_has_rejects_wrongarg", Bool.not(P.Tr.seq(d, [P.Call{P.CALL_SELECT, P.IFACE_USB}])))
+    row("amd_has_rejects_reverse", Bool.not(P.Tr.seq(d, [T.Call{P.CALL_FINI, 0}, T.Call{P.CALL_SELECT, P.IFACE_PCI}])))
+    row("amd_has_rejects_absent", Bool.not(P.Tr.seq(d, [T.Call{P.CALL_FINI, 0}])))
+    row("amd_has_rejects_wrongarg", Bool.not(P.Tr.seq(d, [T.Call{P.CALL_SELECT, P.IFACE_USB}])))
     # and the module names, one per import, in order
-    srow("amd_init_mod0", mod_name(at0(P.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
-    srow("amd_init_mod3", mod_name(at3(P.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
-    srow("amd_init_mod5", mod_name(at5(P.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
-    srow("amd_init_mod6", mod_name(at6(P.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
+    srow("amd_init_mod0", mod_name(at0(T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
+    srow("amd_init_mod3", mod_name(at3(T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
+    srow("amd_init_mod5", mod_name(at5(T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
+    srow("amd_init_mod6", mod_name(at6(T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
     # the ids the seam hands back, monotone in issue order
     row("amd_init_ids_monotone", U32.is_gt(P.Tr.next(d), U32.sub(P.Tr.seen(d), 1)))
     urow("amd_init_next", P.Tr.next(d))
     # and the same init for the other two ifaces, so the SELECT arg is pinned
-    row("amd_init_kfd_select", P.Tr.seq(dev.init(P.IFACE_KFD(), 4194304, 256), [P.Call{P.CALL_SELECT, P.IFACE_KFD}]))
-    row("amd_init_usb_select", P.Tr.seq(dev.init(P.IFACE_USB(), 1048576, 256), [P.Call{P.CALL_SELECT, P.IFACE_USB}]))
+    row("amd_init_kfd_select", P.Tr.seq(dev.init(P.IFACE_KFD(), 4194304, 256), [T.Call{P.CALL_SELECT, P.IFACE_KFD}]))
+    row("amd_init_usb_select", P.Tr.seq(dev.init(P.IFACE_USB(), 1048576, 256), [T.Call{P.CALL_SELECT, P.IFACE_USB}]))
 
 def main() -> IO(Unit):
   do IO<Unit>:

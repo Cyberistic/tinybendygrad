@@ -184,6 +184,7 @@ import Base
 import ../helpers.bend as H
 import ../device.bend as D
 import ../LAWS/spec.bend as S
+import ./support/trace.bend as T
 
 # THE CONSTANTS. Every one read out of ops_dsp.py, its autogen bindings, or
 # helpers.py -- the three places a number in this file can come from.
@@ -266,8 +267,9 @@ def OPEN_LIB_FP() -> String: "file:///tinylib?entry&_modver=1.0&_dom=cdsp"
 def OPEN_LIB_NUL_LEN() -> U32: 1
 def OPEN_LIB_SENTINEL() -> U32: 255
 
-type Call is Data:
-  Call{k: U32, arg: U32}
+# THE CALL RECORD AND THE READERS OVER IT ARE `support/trace.bend`'s --
+# `T.Call`, `T.Tr.count`, `T.Tr.args` and `T.Tr.has`. Bend `Data` is NOMINAL,
+# so the type MOVED rather than being copied.
 
 type DspBuf is Data:
   DspBuf{id: U32, va: U32, size: U32, offset: U32, share_fd: U32,
@@ -277,7 +279,7 @@ type Made is Data:
   Made{buf: DspBuf, t: Tr}
 
 type Tr is Data:
-  Tr{calls: List<&2, Call>, next: U32, refused: Bool}
+  Tr{calls: List<&2, T.Call>, next: U32, refused: Bool}
 
 type Pra is Data:
   Pra{is_dma: Bool, pv: U32, len: U32, fd: U32}
@@ -357,7 +359,7 @@ def fx.g(dt: S.Dt, numel: U32) -> Param: Param{False{}, dt, numel}
 def fx.a(dt: S.Dt, numel: U32) -> Param: Param{True{}, dt, numel}
 
 def fx.bufs3() -> List<&2, U32>: [1, 2, 3]
-def Tr.calls(+t: Tr) -> List<&2, Call>:
+def Tr.calls(+t: Tr) -> List<&2, T.Call>:
   match t:
     case Tr{calls, next, refused}: calls
 
@@ -378,80 +380,20 @@ def Tr.here(+t: Tr) -> U32: Tr.next(t)
 
 # `Bool.pick` evaluates BOTH arms, so the emitted call is a value built here and the
 # guard is a parameter. This is the port's `raise`.
-def Tr.emit.go(+refused: Bool, +calls: List<&2, Call>, +next: U32, k: U32,
+def Tr.emit.go(+refused: Bool, +calls: List<&2, T.Call>, +next: U32, k: U32,
                arg: U32) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{k, arg}])),
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, [T.Call{k, arg}])),
      Bool.pick(U32, refused, next, U32.add(next, 1)), refused}
 
 def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
   match t:
     case Tr{+calls, next, +refused}: Tr.emit.go(refused, calls, next, k, arg)
 
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
-
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
 
 # READING THE TRACE. Four readers and nothing else: the length, how many calls of a
 # kind, their args in order, and "contains this (kind, arg) sequence, in order".
 
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t,
-          U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
-
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
-
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-    List.append(&2, U32, acc, [Call.arg(c)]), acc)
-
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
-
-def Tr.has.step.same2(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
-def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
-
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same2(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want)), at)
-
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
-              +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, aa} <> t:
-          Tr.has.go(m, patlen, t, pat, Tr.has.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
-
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
 
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),
@@ -756,16 +698,16 @@ def alloc.alloc(nbytes: U32, mock: Bool, t: Tr) -> Made:
 # INSIDE `if storage.buf.share_info is not None`. So a MOCKDSP free is ONE call and
 # a real free is THREE, and `dsp_free_mock_*` is the negative case for every
 # `dsp_free_real_*` row.
-def alloc.free_calls(has_share: Bool, +nbytes: U32, handle: U32) -> List<&2, Call>:
-  Bool.pick(List<&2, Call>, has_share,
-    [Call{CALL_MMAP, nbytes}, Call{CALL_OS_CLOSE, FD_NONE()},
-     Call{CALL_ION_FREE, handle}],
-    [Call{CALL_MMAP, nbytes}])
+def alloc.free_calls(has_share: Bool, +nbytes: U32, handle: U32) -> List<&2, T.Call>:
+  Bool.pick(List<&2, T.Call>, has_share,
+    [T.Call{CALL_MMAP, nbytes}, T.Call{CALL_OS_CLOSE, FD_NONE()},
+     T.Call{CALL_ION_FREE, handle}],
+    [T.Call{CALL_MMAP, nbytes}])
 
-def alloc.free.go(+cs: List<&2, Call>, t: Tr) -> Tr:
+def alloc.free.go(+cs: List<&2, T.Call>, t: Tr) -> Tr:
   match cs:
     case Nil{}: t
-    case c <> rest: alloc.free.go(rest, Tr.emit(Call.k(c), Call.arg(c), t))
+    case c <> rest: alloc.free.go(rest, Tr.emit(T.Call.k(c), T.Call.arg(c), t))
 
 def alloc.free(has_share: Bool, nbytes: U32, handle: U32, t: Tr) -> Tr:
   alloc.free.go(alloc.free_calls(has_share, nbytes, handle), t)
@@ -1144,29 +1086,29 @@ def ush(xs: List<&2, U32>, +sep: String, +acc: List<&2, String>) -> List<&2, Str
     case Nil{}: List.reverse(&2, String, acc)
     case x <> t: ush(t, sep, U32.show(x) <> acc)
 
-def first_k(cs: List<&2, Call>) -> U32:
+def first_k(cs: List<&2, T.Call>) -> U32:
   match cs:
     case Nil{}: 0
-    case c <> _: Call.k(c)
+    case c <> _: T.Call.k(c)
 
-def second_k.go(cs: List<&2, Call>) -> U32:
+def second_k.go(cs: List<&2, T.Call>) -> U32:
   match cs:
     case Nil{}: 0
     case _ <> Nil{}: 0
     case _ <> t: first_k(t)
 
-def second_k(cs: List<&2, Call>) -> U32: second_k.go(cs)
+def second_k(cs: List<&2, T.Call>) -> U32: second_k.go(cs)
 
-def last_k.go(cs: List<&2, Call>, last: U32) -> U32:
+def last_k.go(cs: List<&2, T.Call>, last: U32) -> U32:
   match cs:
     case Nil{}: last
-    case c <> t: last_k.go(t, Call.k(c))
+    case c <> t: last_k.go(t, T.Call.k(c))
 
-def last_k(cs: List<&2, Call>) -> U32: last_k.go(cs, 0)
+def last_k(cs: List<&2, T.Call>) -> U32: last_k.go(cs, 0)
 
-def kind_list.go(+cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
+def kind_list.go(+cs: List<&2, T.Call>, acc: List<&2, U32>) -> List<&2, U32>:
   match cs:
     case Nil{}: acc
-    case c <> t: kind_list.go(t, List.append(&2, U32, acc, [Call.k(c)]))
+    case c <> t: kind_list.go(t, List.append(&2, U32, acc, [T.Call.k(c)]))
 
-def kind_list(cs: List<&2, Call>) -> List<&2, U32>: kind_list.go(cs, Nil{})
+def kind_list(cs: List<&2, T.Call>) -> List<&2, U32>: kind_list.go(cs, Nil{})

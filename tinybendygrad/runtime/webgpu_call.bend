@@ -52,6 +52,7 @@
 import Base
 import ./ops_webgpu.bend as W
 import ../helpers.bend as H
+import ./support/trace.bend as T
 
 # THE CONSTANTS ADDED HERE. All six are new to the port. Every one was READ out
 #
@@ -349,7 +350,7 @@ def Cs.bound(+c: Cs, +b: List<&2, Bind>) -> Cs:
     case Cs{ops, next, wait, bg}: Cs{ops, next, wait, b}
 
 # THE ORDERED STEPS and the trace projection. `wgc_call_len` compares the first
-# length and `wgc_call_trace` runs the second through `W.Tr.has`, which at equal
+# length and `wgc_call_trace` runs the second through `T.Tr.has`, which at equal
 # lengths is an equality test -- so the pair is ONE check and not two halves each
 # satisfiable alone.
 #
@@ -359,7 +360,7 @@ def Cs.bound(+c: Cs, +b: List<&2, Bind>) -> Cs:
 # undo it. MEASURED: with the reverse in, `wgc_call_trace=False` and
 # `wgc_call_mine` printed the whole call backwards, from the last release to the
 # shader module's push. The two orders are mirror images of one another, which is
-# exactly the kind of bug a subsequence matcher cannot see -- `W.Tr.has` answered
+# exactly the kind of bug a subsequence matcher cannot see -- `T.Tr.has` answered
 # False and a length check alone would have passed.
 def Cs.order.go(n: Nat, ss: List<&2, Step>, acc: List<&2, Step>) -> List<&2, Step>:
   match n:
@@ -372,15 +373,15 @@ def Cs.order.go(n: Nat, ss: List<&2, Step>, acc: List<&2, Step>) -> List<&2, Ste
 def Cs.order(+c: Cs) -> List<&2, Step>:
   Cs.order.go(List.length(&2, Step, Cs.ops(c)), Cs.ops(c), Nil{})
 
-def Cs.calls.go(n: Nat, ss: List<&2, Step>, acc: List<&2, W.Call>) -> List<&2, W.Call>:
+def Cs.calls.go(n: Nat, ss: List<&2, Step>, acc: List<&2, T.Call>) -> List<&2, T.Call>:
   match n:
     case 0n: acc
     case 1n+m:
       match ss:
         case Nil{}: acc
-        case Step{k, a, op} <> t: Cs.calls.go(m, t, W.Call{k, a} <> acc)
+        case Step{k, a, op} <> t: Cs.calls.go(m, t, T.Call{k, a} <> acc)
 
-def Cs.calls(+c: Cs) -> List<&2, W.Call>:
+def Cs.calls(+c: Cs) -> List<&2, T.Call>:
   Cs.calls.go(List.length(&2, Step, Cs.ops(c)), Cs.ops(c), Nil{})
 
 def Cs.len(c: Cs) -> U32: U32.from_nat(List.length(&2, Step, Cs.ops(c)))
@@ -390,7 +391,7 @@ def Cs.len(c: Cs) -> U32: U32.from_nat(List.length(&2, Step, Cs.ops(c)))
 # equals a trace length without either side being written out twice.
 def Cs.of_calls(n: U32) -> U32: n
 
-# how many of MY steps carry this trace tag. `W.Tr.count` counts entries in a
+# how many of MY steps carry this trace tag. `T.Tr.count` counts entries in a
 # `Tr`, and this file has no `Tr` -- it has a `Cs` -- so the count is over the
 # projected `Call`s, which is the same question asked of the same list.
 def Cs.count.go(n: Nat, +k: U32, ss: List<&2, Step>, got: U32) -> U32:

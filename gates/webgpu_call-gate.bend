@@ -11,6 +11,7 @@ import ./../tinybendygrad/runtime/webgpu_call.bend as P
 
 import ./../tinybendygrad/runtime/ops_webgpu.bend as W
 import ./../tinybendygrad/helpers.bend as H
+import ./../tinybendygrad/runtime/support/trace.bend as T
 def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
 def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
 def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
@@ -25,12 +26,12 @@ def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit):
 
 # the (k, arg) trace projection, rendered -- so a mismatch is DIAGNosable from the
 # output alone rather than only as a False.
-def pairs(xs: List<&2, W.Call>, +acc: List<&2, String>) -> List<&2, String>:
+def pairs(xs: List<&2, T.Call>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: List.reverse(&2, String, acc)
-    case W.Call{k, a} <> t: pairs(t, String.concat([U32.show(k), ":", U32.show(a)]) <> acc)
+    case T.Call{k, a} <> t: pairs(t, String.concat([U32.show(k), ":", U32.show(a)]) <> acc)
 
-def crow(nm: String, xs: List<&2, W.Call>) -> IO(Unit):
+def crow(nm: String, xs: List<&2, T.Call>) -> IO(Unit):
   IO.print(String.concat([nm, "=", String.join(pairs(xs, Nil{}), " ")]))
 
 # --- 1: the constants, each against the `autogen/webgpu.py` line it came from --
@@ -56,7 +57,7 @@ def t_init() -> IO(Unit):
   do IO<Unit>:
     +c : P.Cs <- IO.pure(P.Cs, P.Cs.init(P.METAL(), P.BOTH()))
     +d : W.Dev <- IO.pure(W.Dev, P.fx_real_init())
-    row("wgc_init_trace", W.Tr.has(P.Cs.calls(c), W.Tr.calls(W.Dev.tr(d))))
+    row("wgc_init_trace", T.Tr.has(P.Cs.calls(c), W.Tr.calls(W.Dev.tr(d))))
     crow("wgc_init_calls", P.Cs.calls(c))
     crow("wgc_init_real", W.Tr.calls(W.Dev.tr(d)))
     row("wgc_init_len", U32.is_eq(P.Cs.len(c), W.seen(W.Dev.tr(d))))
@@ -72,7 +73,7 @@ def t_call() -> IO(Unit):
     +p : W.Pass <- IO.pure(W.Pass, P.fx_real(False{}))
     # EQUALITY, not subsequence: equal lengths plus `Tr.has` is equality, and both
     # halves are one row each so neither can be satisfied alone.
-    row("wgc_call_trace", W.Tr.has(P.Cs.calls(c), W.Tr.calls(W.Pass.tr(p))))
+    row("wgc_call_trace", T.Tr.has(P.Cs.calls(c), W.Tr.calls(W.Pass.tr(p))))
     row("wgc_call_len", U32.is_eq(P.Cs.len(c), P.Cs.of_calls(W.seen(W.Pass.tr(p)))))
     crow("wgc_call_mine", P.Cs.calls(c))
     crow("wgc_call_real", W.Tr.calls(W.Pass.tr(p)))
@@ -94,7 +95,7 @@ def t_wait() -> IO(Unit):
   do IO<Unit>:
     +c : P.Cs <- IO.pure(P.Cs, P.fx(True{}))
     +p : W.Pass <- IO.pure(W.Pass, P.fx_real(True{}))
-    row("wgc_wait_trace", W.Tr.has(P.Cs.calls(c), W.Tr.calls(W.Pass.tr(p))))
+    row("wgc_wait_trace", T.Tr.has(P.Cs.calls(c), W.Tr.calls(W.Pass.tr(p))))
     row("wgc_wait_len", U32.is_eq(P.Cs.len(c), P.Cs.of_calls(W.seen(W.Pass.tr(p)))))
     crow("wgc_wait_mine", P.Cs.calls(c))
     crow("wgc_wait_real", W.Tr.calls(W.Pass.tr(p)))

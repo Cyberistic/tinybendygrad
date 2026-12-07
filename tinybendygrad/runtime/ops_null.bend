@@ -32,6 +32,7 @@ import ../helpers.bend as H
 import ../device.bend as D
 import ../LAWS/spec.bend as S
 import ./ops_cpu.bend as C
+import ./support/trace.bend as T
 
 def nr.copy_prop() -> U32: 1
 
@@ -713,7 +714,7 @@ def Nul.tl(n: Nul) -> U32:
 def Tr.assert_at(+bad: Bool, t: C.Tr) -> C.Tr:
   match t:
     case C.Tr{calls, refused}:
-      C.Tr{List.append(&2, C.Call, calls, [C.Call{C.CALL_ASSERT_EMULATE(), Bool.to_u32(bad)}]),
+      C.Tr{List.append(&2, T.Call, calls, [T.Call{C.CALL_ASSERT_EMULATE(), Bool.to_u32(bad)}]),
          Bool.or(refused, bad)}
 
 def ndev.init(+dev: String, +emu: String) -> Nul:

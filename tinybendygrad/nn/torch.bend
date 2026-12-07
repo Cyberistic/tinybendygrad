@@ -78,6 +78,7 @@
 
 import Base
 import ../helpers.bend as H
+import ../runtime/support/trace.bend as T
 
 # THE CONSTANTS. Every literal in the file, and the four measured values that
 # come out of importing it in CPython.
@@ -114,15 +115,16 @@ def MSG_LINES_GOT() -> U32: U32.from_nat(List.length(&2, String, String.split(MS
 
 # THE TYPES.
 
-type Call is Data:
-  Call{k: U32, arg: U32}
+# THE CALL RECORD AND THE READERS OVER IT ARE `support/trace.bend`'s --
+# `T.Call`, `T.Tr.count`, `T.Tr.args` and `T.Tr.has`. Bend `Data` is NOMINAL,
+# so the type MOVED rather than being copied.
 
 # the machine state of the seam. `refused` is nn/torch.py's `raise`: everything
 # after it does not happen. There is no `next` because nothing here MINTS a
 # handle -- `sys.path` grows and `sys.modules` binds names, and neither is a
 # number this file can invent.
 type Tr is Data:
-  Tr{calls: List<&2, Call>, refused: Bool}
+  Tr{calls: List<&2, T.Call>, refused: Bool}
 
 # `sys.path` (WALL 2) and the trace. One record and not two, because the append
 # is the only thing that writes the path and it writes the trace in the same
@@ -134,7 +136,7 @@ type Imp is Data:
 
 def Tr.of() -> Tr: Tr{Nil{}, False{}}
 
-def Tr.calls(t: Tr) -> List<&2, Call>:
+def Tr.calls(t: Tr) -> List<&2, T.Call>:
   match t:
     case Tr{calls, refused}: calls
 
@@ -142,9 +144,9 @@ def Tr.refused(t: Tr) -> Bool:
   match t:
     case Tr{calls, refused}: refused
 
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, Call>) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{k, arg}])), refused}
+def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>) -> Tr:
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, [T.Call{k, arg}])), refused}
 
 def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
   match t:
@@ -162,76 +164,16 @@ def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
 def Tr.raise.at(+ok: Bool, t: Tr) -> Tr:
   match t:
     case Tr{+calls, +refused}:
-      Tr{Bool.pick(List<&2, Call>, ok, calls,
-                   Bool.pick(List<&2, Call>, refused, calls,
-                             List.append(&2, Call, calls, [Call{CALL_RAISE(), FROM_E()}]))),
+      Tr{Bool.pick(List<&2, T.Call>, ok, calls,
+                   Bool.pick(List<&2, T.Call>, refused, calls,
+                             List.append(&2, T.Call, calls, [T.Call{CALL_RAISE(), FROM_E()}]))),
          Bool.pick(Bool, ok, refused, True{})}
 
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
-
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
 
 # READING THE TRACE. Same three readers as ops_webgpu, and the same fuel bug they
 # were written around: the fuel is the TRACE's length and the answer is
 # `at == patlen`, so a reversed pattern does NOT match.
 
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t,
-          U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
-
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
-
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-    List.append(&2, U32, acc, [Call.arg(c)]), acc)
-
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
-
-def Tr.has.step.same2(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
-def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
-
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same2(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want)), at)
-
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
-              +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, aa} <> t:
-          Tr.has.go(m, patlen, t, pat, Tr.has.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
-
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
 
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),

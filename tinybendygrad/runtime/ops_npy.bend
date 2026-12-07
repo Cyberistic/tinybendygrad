@@ -109,6 +109,7 @@ import Base
 import ../helpers.bend as H
 import ../device.bend as D
 import ../LAWS/spec.bend as S
+import ./support/trace.bend as T
 
 # THE CONSTANTS. Every literal in the source and the four that come out of
 # running `NpyDevice('NPY')`.
@@ -151,16 +152,12 @@ def MSG_MAP_HEAD() -> String: "host memory is not on the node of "
 
 def FMT_B() -> U32: 1
 
-# THE TYPES.
-# ONE host call and the ONE number it is given. `arg` is the size for MMAP,
-# MVIEW and MVWRITE and 0 for SYNC, MUNMAP and REFUSE, where the refused
-# quantity rides on `Tr.refused` instead -- the same decision
-# ops_webgpu.bend makes about its four argumentless calls.
-type Call is Data:
-  Call{k: U32, arg: U32}
+# THE CALL RECORD AND THE READERS OVER IT ARE `support/trace.bend`'s --
+# `T.Call`, `T.Tr.count`, `T.Tr.args` and `T.Tr.has`. Bend `Data` is NOMINAL,
+# so the type MOVED rather than being copied.
 
 type Tr is Data:
-  Tr{calls: List<&2, Call>, refused: Bool}
+  Tr{calls: List<&2, T.Call>, refused: Bool}
 
 # `NpyDevice.__init__`'s four arguments, the three fields `Compiled.__init__`
 # derives from the device string, and the trace. `alloc` and `runtime` are the
@@ -174,7 +171,7 @@ type Npy is Data:
 
 def Tr.of() -> Tr: Tr{Nil{}, False{}}
 
-def Tr.calls(t: Tr) -> List<&2, Call>:
+def Tr.calls(t: Tr) -> List<&2, T.Call>:
   match t:
     case Tr{calls, refused}: calls
 
@@ -182,11 +179,11 @@ def Tr.refused(t: Tr) -> Bool:
   match t:
     case Tr{calls, refused}: refused
 
-def Tr.ncalls(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
+def Tr.ncalls(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
 
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, Call>) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{k, arg}])), refused}
+def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>) -> Tr:
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, [T.Call{k, arg}])), refused}
 
 def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
   match t:
@@ -196,76 +193,16 @@ def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
 def Tr.refuse.at(which: U32, t: Tr) -> Tr:
   match t:
     case Tr{+calls, +refused}:
-      Tr{Bool.pick(List<&2, Call>, refused, calls,
-                   List.append(&2, Call, calls, [Call{CALL_REFUSE(), which}])), True{}}
+      Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+                   List.append(&2, T.Call, calls, [T.Call{CALL_REFUSE(), which}])), True{}}
 
 def Tr.refuse(which: U32, t: Tr) -> Tr: Tr.refuse.at(which, t)
 
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
-
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
 
 # READING THE TRACE. Same three readers as ops_webgpu.bend and torch.bend, and
 # the same fuel bug they were written around: the fuel is the TRACE's length and
 # the answer is `at == patlen`, so a reversed pattern does NOT match.
 
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t,
-          U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
-
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
-
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-    List.append(&2, U32, acc, [Call.arg(c)]), acc)
-
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
-
-def Tr.has.step.same2(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
-def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
-
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same2(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want)), at)
-
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
-              +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, aa} <> t:
-          Tr.has.go(m, patlen, t, pat, Tr.has.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
-
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
 
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),
@@ -279,19 +216,19 @@ def ush(xs: List<&2, U32>, +sep: String, +acc: List<&2, String>) -> List<&2, Str
 def ustr(xs: List<&2, U32>) -> String: String.join(ush(xs, ",", Nil{}), ",")
 
 # two TRACES compared elementwise, (kind, arg) at a time -- `u32_list_eq` cannot
-# take a `List<&2, Call>` and the shape of the claim is "the same calls in the
+# take a `List<&2, T.Call>` and the shape of the claim is "the same calls in the
 # same order", which is per-element.
-def call_eq.go(a: List<&2, Call>, b: List<&2, Call>, bad: Bool) -> Bool:
+def call_eq.go(a: List<&2, T.Call>, b: List<&2, T.Call>, bad: Bool) -> Bool:
   match a:
     case Nil{}: Bool.not(bad)
     case +x <> t:
       match b:
         case Nil{}: False{}
-        case +y <> u: call_eq.go(t, u, Bool.or(bad, Bool.not(Tr.has.step.same2(Call.k(x), Call.k(y), Call.arg(x), Call.arg(y)))))
+        case +y <> u: call_eq.go(t, u, Bool.or(bad, Bool.not(T.Tr.has.step.same2(T.Call.k(x), T.Call.k(y), T.Call.arg(x), T.Call.arg(y)))))
 
-def call_list_eq(+a: List<&2, Call>, +b: List<&2, Call>) -> Bool:
-  Bool.and(U32.is_eq(U32.from_nat(List.length(&2, Call, a)),
-                     U32.from_nat(List.length(&2, Call, b))), call_eq.go(a, b, False{}))
+def call_list_eq(+a: List<&2, T.Call>, +b: List<&2, T.Call>) -> Bool:
+  Bool.and(U32.is_eq(U32.from_nat(List.length(&2, T.Call, a)),
+                     U32.from_nat(List.length(&2, T.Call, b))), call_eq.go(a, b, False{}))
 
 # THE CONSTRUCTOR. ops_npy.py:4 as one def, and the five rows it answers.
 #

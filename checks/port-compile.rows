@@ -1,5 +1,5 @@
 # port-compile: one `bin/bend --check-only` per .bend under tinybendygrad/, ONE AT A TIME, under checks/bounded.py.
-# taken=2026-12-06T23:39:41Z  population=195  ceiling 2048 MB, 300 s each.
+# taken=2026-12-07T04:04:58Z  population=196  ceiling 2048 MB, 300 s each.
 # state= COMPILES | COMPILES-AS-C | COLD-BY-DESIGN | FINDING | NO-MEASUREMENT
 # COMPILES       `--check-only` says `ALL PROOFS CHECK`.
 # COMPILES-AS-C  the checker refuses for a PROMISE (the file binds foreign or
@@ -170,6 +170,7 @@ COMPILES	tinybendygrad/runtime/support/hcq2.bend	ALL PROOFS CHECK
 COMPILES	tinybendygrad/runtime/support/memory.bend	ALL PROOFS CHECK
 COMPILES	tinybendygrad/runtime/support/objc.bend	ALL PROOFS CHECK
 COMPILES	tinybendygrad/runtime/support/system.bend	ALL PROOFS CHECK
+COMPILES	tinybendygrad/runtime/support/trace.bend	ALL PROOFS CHECK
 COMPILES	tinybendygrad/runtime/support/usb.bend	ALL PROOFS CHECK
 COMPILES	tinybendygrad/runtime/support/am/__init__.bend	ALL PROOFS CHECK
 COMPILES	tinybendygrad/runtime/support/am/amdev.bend	ALL PROOFS CHECK

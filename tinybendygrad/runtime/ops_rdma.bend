@@ -44,6 +44,7 @@ import Base
 import ../helpers.bend as H
 import ../device.bend as D
 import ../LAWS/spec.bend as S
+import ./support/trace.bend as T
 
 # THE CONSTANTS. Every one MEASURED, by reading
 # `tinygrad/runtime/support/rdma/bnxtdev.py:12` and the enums out of
@@ -148,16 +149,12 @@ def CALL_REFUSE() -> U32: 15
 # other twelve record a number instead. 0 is the FFI handle the seam returns.
 def OBJ_NONE() -> U32: 0
 
-# THE TYPES.
-# ONE device call and the ONE number it is given: a bar, an offset, a size, a
-# page count, or the ADDRESS of an instruction. There is deliberately no field
-# for the rest of the arguments -- those are what the defs around this record
-# build, and the gate reads them from the record a def RETURNS.
-type Call is Data:
-  Call{k: U32, arg: U32}
+# THE CALL RECORD AND THE READERS OVER IT ARE `support/trace.bend`'s --
+# `T.Call`, `T.Tr.count`, `T.Tr.args` and `T.Tr.has`. Bend `Data` is NOMINAL,
+# so the type MOVED rather than being copied.
 
 type Tr is Data:
-  Tr{calls: List<&2, Call>, next: U32, refused: Bool}
+  Tr{calls: List<&2, T.Call>, next: U32, refused: Bool}
 
 # ONE registered region: the GPU's virtual address and the NIC's key for it.
 # `Pdt` is the ADDRESS TRANSLATION TABLE and it is carried in BOTH directions,
@@ -209,7 +206,7 @@ def Wqe.size(w: Wqe) -> U32:
 
 def Tr.of() -> Tr: Tr{Nil{}, 0, False{}}
 
-def Tr.calls(t: Tr) -> List<&2, Call>:
+def Tr.calls(t: Tr) -> List<&2, T.Call>:
   match t:
     case Tr{calls, next, refused}: calls
 
@@ -221,7 +218,7 @@ def Tr.refused(t: Tr) -> Bool:
   match t:
     case Tr{calls, next, refused}: refused
 
-def Tr.ncalls(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
+def Tr.ncalls(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
 
 # the id the NEXT emit mints, i.e. what the seam's call returns. Read BEFORE the
 # emit, so ids are monotone in issue order.
@@ -233,9 +230,9 @@ def Tr.reset(t: Tr) -> Tr:
   match t:
     case Tr{calls, next, refused}: Tr{Nil{}, 0, refused}
 
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, Call>, +next: U32) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{k, arg}])), Bool.pick(U32, refused, next, U32.add(next, 1)), refused}
+def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>, +next: U32) -> Tr:
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, [T.Call{k, arg}])), Bool.pick(U32, refused, next, U32.add(next, 1)), refused}
 
 def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
   match t:
@@ -247,21 +244,14 @@ def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
 # models `raise` correctly for a device whose refusals are not nested, and
 # `rdma_refuse_nested` says the nesting never happens here rather than leaving it
 # to be assumed.
-def Tr.refuse.go(+refused: Bool, +calls: List<&2, Call>, +next: U32, which: U32) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{CALL_REFUSE(), which}])), next, True{}}
+def Tr.refuse.go(+refused: Bool, +calls: List<&2, T.Call>, +next: U32, which: U32) -> Tr:
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, [T.Call{CALL_REFUSE(), which}])), next, True{}}
 
 def Tr.refuse(which: U32, t: Tr) -> Tr:
   match t:
     case Tr{+calls, +next, refused}: Tr.refuse.go(refused, calls, next, which)
 
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
-
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
 
 # the four refusals, in the order the Python can reach them.
 def REFUSE_MAP() -> U32: 0
@@ -276,59 +266,6 @@ def REFUSE_RING_CAP_MSG() -> String: "a batch posts at most a ring of wqes per p
 # they were written around: the fuel is the TRACE's length and the answer is
 # `at == patlen`, so a reversed pattern does NOT match.
 
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t,
-          U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
-
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
-
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-    List.append(&2, U32, acc, [Call.arg(c)]), acc)
-
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
-
-def Tr.has.step.same2(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
-def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
-
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same2(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want)), at)
-
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
-              +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, aa} <> t:
-          Tr.has.go(m, patlen, t, pat, Tr.has.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
-
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
 
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),

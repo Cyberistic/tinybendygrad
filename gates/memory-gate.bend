@@ -11,6 +11,7 @@
 import Base
 import ./../tinybendygrad/runtime/support/memory.bend as P
 import ./../tinybendygrad/helpers.bend as H
+import ./../tinybendygrad/runtime/support/trace.bend as T
 
 def calcsizes_names() -> List<&2, String>: P.cfmt.go(P.calcsizes(), Nil{})
 def fmt_of_size(sz: U32) -> U32: P.nat_ix(P.cfmt_sz.go(P.calcsizes(), sz, 0, 0n))
@@ -1493,7 +1494,7 @@ def t_valloc() -> IO(Unit):
 # the calls this file would make without a second implementation of the split.
 # The two facts the split promises are the rows: the trace holds `P.TO_MV` and
 # `P.TO_MV_CAST` IN THAT ORDER, and the handle the second call acts on is the id
-# the first one minted. `P.Tr.seq` is the order predicate and `P.Tr.count` the
+# the first one minted. `P.Tr.seq` is the order predicate and `T.Tr.count` the
 # multiplicity one, so a retag that collides moves the COUNT and an order swap
 # moves the SEQUENCE.
 # ===========================================================================
@@ -1502,13 +1503,13 @@ def tr_win() -> P.MvT: P.mmio_make_t(P.Tr.of(), 2415919104, 4096, fmt_b())
 
 def t_trace1() -> IO(Unit):
   do IO<Unit>:
-    brow("mmio_tr_seq_ok", P.Tr.seq(P.MvT.t(tr_win()), [P.Call{P.TO_MV(), 4096}, P.Call{P.TO_MV_CAST(), fmt_b()}]))
-    brow("mmio_tr_seq_swapped", P.Tr.seq(P.MvT.t(tr_win()), [P.Call{P.TO_MV_CAST(), fmt_b()}, P.Call{P.TO_MV(), 4096}]))
-    urow("mmio_tr_n_to_mv", P.Tr.count(P.TO_MV(), P.Tr.calls(P.MvT.t(tr_win()))))
-    urow("mmio_tr_n_cast", P.Tr.count(P.TO_MV_CAST(), P.Tr.calls(P.MvT.t(tr_win()))))
-    urow("mmio_tr_n_index", P.Tr.count(P.MMIO_INDEX(), P.Tr.calls(P.MvT.t(tr_win()))))
-    lrow("mmio_tr_args_to_mv", P.Tr.args(P.TO_MV(), P.Tr.calls(P.MvT.t(tr_win()))))
-    lrow("mmio_tr_args_cast", P.Tr.args(P.TO_MV_CAST(), P.Tr.calls(P.MvT.t(tr_win()))))
+    brow("mmio_tr_seq_ok", P.Tr.seq(P.MvT.t(tr_win()), [T.Call{P.TO_MV(), 4096}, T.Call{P.TO_MV_CAST(), fmt_b()}]))
+    brow("mmio_tr_seq_swapped", P.Tr.seq(P.MvT.t(tr_win()), [T.Call{P.TO_MV_CAST(), fmt_b()}, T.Call{P.TO_MV(), 4096}]))
+    urow("mmio_tr_n_to_mv", T.Tr.count(P.TO_MV(), P.Tr.calls(P.MvT.t(tr_win()))))
+    urow("mmio_tr_n_cast", T.Tr.count(P.TO_MV_CAST(), P.Tr.calls(P.MvT.t(tr_win()))))
+    urow("mmio_tr_n_index", T.Tr.count(P.MMIO_INDEX(), P.Tr.calls(P.MvT.t(tr_win()))))
+    lrow("mmio_tr_args_to_mv", T.Tr.args(P.TO_MV(), P.Tr.calls(P.MvT.t(tr_win()))))
+    lrow("mmio_tr_args_cast", T.Tr.args(P.TO_MV_CAST(), P.Tr.calls(P.MvT.t(tr_win()))))
     IO.pure(Unit, Unit{})
 
 # THE REFUSAL IS A TRUNCATION: `P.Tr.refuse` empties the trace and is idempotent,
@@ -1722,29 +1723,29 @@ def pt_fixture_inv() -> List<&2, Pte>: [Pte{0, 0}, Pte{0, 0}, Pte{1, 12288}, Pte
 def t_pt() -> IO(Unit):
   do IO<Unit>:
     urow("pt_map_seen", P.Tr.seen(pt_assert_unmapped(pt_fixture(), P.Tr.of())))
-    urow("pt_map_n_valid", P.Tr.count(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
-    urow("pt_map_n_entry", P.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
-    urow("pt_map_n_set", P.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
-    lrow("pt_map_args", P.Tr.args(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
+    urow("pt_map_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
+    urow("pt_map_n_entry", T.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
+    urow("pt_map_n_set", T.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
+    lrow("pt_map_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
     urow("pt_map_ok_seen", P.Tr.seen(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of())))
-    urow("pt_map_ok_n_valid", P.Tr.count(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
-    urow("pt_map_ok_n_entry", P.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
-    urow("pt_map_ok_n_set", P.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
-    lrow("pt_map_ok_args", P.Tr.args(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_map_ok_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_map_ok_n_entry", T.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_map_ok_n_set", T.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
+    lrow("pt_map_ok_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
     urow("pt_unmap_seen", P.Tr.seen(pt_clear(pt_fixture(), P.Tr.of())))
-    urow("pt_unmap_n_valid", P.Tr.count(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
-    urow("pt_unmap_n_set", P.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
-    urow("pt_unmap_n_entry", P.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
-    lrow("pt_unmap_args", P.Tr.args(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
+    urow("pt_unmap_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
+    urow("pt_unmap_n_set", T.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
+    urow("pt_unmap_n_entry", T.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
+    lrow("pt_unmap_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
     urow("pt_unmap_ok_seen", P.Tr.seen(pt_clear(pt_fixture_inv(), P.Tr.of())))
-    urow("pt_unmap_ok_n_valid", P.Tr.count(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
-    urow("pt_unmap_ok_n_set", P.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
-    urow("pt_unmap_ok_n_entry", P.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
-    lrow("pt_unmap_ok_args", P.Tr.args(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_unmap_ok_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_unmap_ok_n_set", T.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_unmap_ok_n_entry", T.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
+    lrow("pt_unmap_ok_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
     # THE ORDER, which is the claim a transposed `pt_valid`/`pt_entry` moves.
-    urow("pt_order_ok", Bool.to_u32(P.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [P.Call{P.PT_VALID(), 3}, P.Call{P.PT_ENTRY(), 3}])))
-    urow("pt_order_swapped", Bool.to_u32(P.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [P.Call{P.PT_ENTRY(), 3}, P.Call{P.PT_VALID(), 3}])))
-    urow("pt_order_pending", Bool.to_u32(P.Tr.seq(pt_read_valid(False{}, 3, P.Tr.of()), [P.Call{P.PT_VALID(), 3}])))
+    urow("pt_order_ok", Bool.to_u32(P.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [T.Call{P.PT_VALID(), 3}, T.Call{P.PT_ENTRY(), 3}])))
+    urow("pt_order_swapped", Bool.to_u32(P.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [T.Call{P.PT_ENTRY(), 3}, T.Call{P.PT_VALID(), 3}])))
+    urow("pt_order_pending", Bool.to_u32(P.Tr.seq(pt_read_valid(False{}, 3, P.Tr.of()), [T.Call{P.PT_VALID(), 3}])))
     IO.pure(Unit, Unit{})
 # `map_range`'s FIRST loop over the fixture: it reads ONE entry, refuses, and
 # :215's `raise` replaces the rest of the loop.

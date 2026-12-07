@@ -20,7 +20,7 @@
 #   * `Ca`/`Cam`/`Ca.lookup` -- the `.get(m, m)` arch map. TWO callers share the scan
 #     -- ops_cpu.py:91's arch map and ops_null.py:62's EMULATE map -- and they are the
 #     same shape with different tables, which is why it is one def and not two.
-#   * `Tr`/`Tr.*`/`Call` and the eleven `CALL_*` seam tags -- ops_null.py's `EMULATE`
+#   * `Tr`/`Tr.*`/`T.Call` and the eleven `CALL_*` seam tags -- ops_null.py's `EMULATE`
 #     assert records through them, which is what `nr_assert_post_bad` measures.
 #     `CALL_ASSERT_EMULATE` is the one tag that belongs to NULL and it is declared
 #     here because that is where every tag is declared.
@@ -105,11 +105,11 @@
 # pin.
 #
 # THREE THINGS THIS FILE COULD NOT WRITE CHEAPLY, REPORTED NOT HIDDEN.
-# 1. THE TRACE MACHINERY IS DUPLICATED. `Tr.emit`/`Tr.count`/`Tr.args`/`Tr.has` are the
+# 1. THE TRACE MACHINERY IS DUPLICATED. `Tr.emit`/`T.Tr.count`/`T.Tr.args`/`T.Tr.has` are the
 #    same four defs as ops_webgpu.bend's, about 60 lines. The reason is LAYERING, not
 #    laziness: `Tr` carries this file's call tags and ops_webgpu.bend carries its own, and
 #    hoisting the matcher means a shared module both backends import, which is a decision
-#    about the tree's shape. The four defs are generic in `List<&2, Call>` and lift
+#    about the tree's shape. The four defs are generic in `List<&2, T.Call>` and lift
 #    unchanged if the coordinator wants them hoisted.
 # 2. `int(parts[2])` (`tinygrad/runtime/ops_cpu.py:63 symbol=__init__`) is a DECIMAL PARSE and is a WALL: `String.to_u32` does not
 #    exist in 2.0.34, so a parse is a fold over `String.to_list(s)` feeding
@@ -126,6 +126,7 @@ import ../helpers.bend as H
 import ../device.bend as D
 import ../LAWS/spec.bend as S
 import ./support/compiler_cpu.bend as CC
+import ./support/trace.bend as T
 
 # A DEFECT FOUND IN device.bend, REPORTED AND NOT FIXED (device.bend is
 # read-only to this unit). `device.bend:975 symbol=TinyELF.iter_sig` ports `TinyELF.iter_sig`
@@ -408,23 +409,17 @@ def CALL_ASSERT_EMULATE() -> U32: 24
 # and so on entry its own `refused` is still False. That is why a refusal shows
 # up as a truncated trace needing no guard of its own.
 
-type Call is Data:
-  Call{k: U32, arg: U32}
+# THE CALL RECORD AND THE READERS OVER IT ARE `support/trace.bend`'s --
+# `T.Call`, `T.Tr.count`, `T.Tr.args` and `T.Tr.has`. Bend `Data` is NOMINAL,
+# so the type MOVED rather than being copied.
 
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
-
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
 
 type Tr is Data:
-  Tr{calls: List<&2, Call>, refused: Bool}
+  Tr{calls: List<&2, T.Call>, refused: Bool}
 
 def Tr.of() -> Tr: Tr{Nil{}, False{}}
 
-def Tr.calls(t: Tr) -> List<&2, Call>:
+def Tr.calls(t: Tr) -> List<&2, T.Call>:
   match t:
     case Tr{calls, refused}: calls
 
@@ -436,12 +431,12 @@ def Tr.refused(t: Tr) -> Bool:
 # the emit, so ids are monotone in issue order. It is the LENGTH, not a field
 # of its own: a second counter would need its own reset rule and nothing could
 # observe that rule.
-def Tr.here(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
+def Tr.here(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
 
 # `Bool.pick` evaluates BOTH arms, so the emitted call is a value built here and
 # the guard is a parameter. This is the port's `raise`.
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, Call>) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls, List.append(&2, Call, calls, [Call{k, arg}])),
+def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>) -> Tr:
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls, List.append(&2, T.Call, calls, [T.Call{k, arg}])),
      refused}
 
 def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
@@ -454,83 +449,13 @@ def Tr.reset(t: Tr) -> Tr:
   match t:
     case Tr{calls, refused}: Tr{Nil{}, refused}
 
-# READING THE TRACE. `Tr.args` is the args of every entry with tag `k`, in
-# order; `Tr.count` is how many there are; `Tr.has` is "contains this
+# READING THE TRACE. `T.Tr.args` is the args of every entry with tag `k`, in
+# order; `T.Tr.count` is how many there are; `T.Tr.has` is "contains this
 # (tag, arg) sequence, in order".
 
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t, U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
 
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
-
-# a LEAF, because `Bool.pick` evaluates both arms and a recursive call inside
-# one of them would branch the walk twice over.
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k), List.append(&2, U32, acc, [Call.arg(c)]), acc)
-
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
-
-# does the trace CONTAIN this (tag, arg) sequence, in order? `at` is how much of
-# the pattern is matched so far, read out of the pattern BY INDEX rather than
-# carried as a second list: the head and the tail of ONE destructure share a
-# binder, and a descent may not use that binder twice.
-#
-# BOTH fields are compared, so a pattern pins the IDENTITY of each call and not
-# only its kind.
-#
-# THE FUEL IS THE TRACE LENGTH AND THE ANSWER IS `at == patlen`. That is the
-# whole matcher, and getting either half wrong makes it answer True to
-# everything: with the fuel set to the PATTERN length, `case 0n:` fired after
-# patlen trace entries and returned True{} without ever looking at `at`, so a
-# reversed pattern matched. This is `ops_webgpu.bend`'s M23, its one documented
-# BLIND SPOT, and it is fixed HERE from the start. MEASURED, though: the two
-# REJECTION rows alone did NOT pin it (M56), because a matcher that is only
-# asked to reject answers False for every fuel. `cpu_has_accepts_plain` and
-# `cpu_has_accepts_lvp` are the rows that do -- a one-call pattern at index 1 of
-# a two-call trace, which `len(pat)` fuel cannot reach.
-def Tr.has.step.same2(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
-def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
-
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same2(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want)), at)
-
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>, +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, aa} <> t:
-          Tr.has.go(m, patlen, t, pat, Tr.has.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
-
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
-
-def seen(+t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
-def key(+t: Tr, k: U32) -> List<&2, U32>: Tr.args(k, Tr.calls(t))
+def seen(+t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
+def key(+t: Tr, k: U32) -> List<&2, U32>: T.Tr.args(k, Tr.calls(t))
 
 # ops_null.py:35, `submit` returns
 #   `UOp.placeholder((1,), uint8, device=devs, tag="doorbell").index(0).store(
@@ -950,25 +875,25 @@ def call_name.go(k: U32) -> String:
     case 1 : "LOAD_RAW"
     case _: CALL_NAME_UNKNOWN()
 
-def tnames.go(n: Nat, cs: List<&2, Call>, acc: List<&2, String>) -> List<&2, String>:
+def tnames.go(n: Nat, cs: List<&2, T.Call>, acc: List<&2, String>) -> List<&2, String>:
   match n:
     case 0n: acc
     case 1n+p:
       match cs:
         case Nil{}: acc
-        case h <> t: tnames.go(p, t, List.append(&2, String, acc, [call_name.go(Call.k(h))]))
+        case h <> t: tnames.go(p, t, List.append(&2, String, acc, [call_name.go(T.Call.k(h))]))
 
 # the tag at POSITION `i`, which is a different question from "the args of tag
 # k" and the one the four conditional positions in `__init__` need.
-def tat.go(n: Nat, cs: List<&2, Call>, +i: U32) -> U32:
+def tat.go(n: Nat, cs: List<&2, T.Call>, +i: U32) -> U32:
   match n:
     case 0n: 0
     case 1n+p:
       match cs:
         case Nil{}: 0
-        case h <> t: Bool.pick(U32, U32.is_zero(i), Call.k(h), tat.go(p, t, U32.sub(i, 1)))
+        case h <> t: Bool.pick(U32, U32.is_zero(i), T.Call.k(h), tat.go(p, t, U32.sub(i, 1)))
 
-def tat(+t: Tr, i: U32) -> U32: tat.go(List.length(&2, Call, Tr.calls(t)), Tr.calls(t), i)
+def tat(+t: Tr, i: U32) -> U32: tat.go(List.length(&2, T.Call, Tr.calls(t)), Tr.calls(t), i)
 
 # `Renderer` appears four times in the raw 27-long NULL list and ONCE in the
 # deduped twenty, so this join is the row that dies if a port deduped by

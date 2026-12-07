@@ -137,6 +137,7 @@
 import Base
 import ../helpers.bend as H
 import ../device.bend as D
+import ./support/trace.bend as T
 
 # THE CONSTANTS, and where each one was read.
 # ops_amd.py:36, "based on a comment in nvd.h".
@@ -248,9 +249,9 @@ def MOD_GC() -> U32: 4
 def MOD_NBIO() -> U32: 5
 def MOD_N() -> U32: 6
 
-# THE TYPES.
-type Call is Data:
-  Call{k: U32, arg: U32}
+# THE CALL RECORD AND THE READERS OVER IT ARE `support/trace.bend`'s --
+# `T.Call`, `T.Tr.count`, `T.Tr.args` and `T.Tr.has`. Bend `Data` is NOMINAL,
+# so the type MOVED rather than being copied.
 
 # the machine state of the FFI seam. Bend has no pointer, so `next` mints the
 # handle ids and what the gate checks is that they are consumed in the right
@@ -258,7 +259,7 @@ type Call is Data:
 #
 # THE RAISE IS HERE. `Tr.emit` records NOTHING once a refusal has fired, and
 type Tr is Data:
-  Tr{calls: List<&2, Call>, next: U32, refused: Bool, nth: U32, at: U32}
+  Tr{calls: List<&2, T.Call>, next: U32, refused: Bool, nth: U32, at: U32}
 
 # `AMDProgramData` (:526-529), all eleven fields. None of them is derivable
 # from another, which is why a wrong one is a silently wrong kernel.
@@ -298,7 +299,7 @@ type Dev is Data:
 
 def Tr.of() -> Tr: Tr{Nil{}, 0, False{}, 0, 0}
 
-def Tr.calls(t: Tr) -> List<&2, Call>:
+def Tr.calls(t: Tr) -> List<&2, T.Call>:
   match t:
     case Tr{calls, next, refused, nth, at}: calls
 
@@ -328,10 +329,10 @@ def Tr.here(t: Tr) -> U32: Tr.next(t)
 
 # `Bool.pick` evaluates BOTH arms, so the recorded call is a value built here
 # and the guard is a parameter. This is the port of every `raise` in the file.
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, Call>,
+def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>,
                +next: U32, nth: U32, at: U32) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{k, arg}])),
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, [T.Call{k, arg}])),
      Bool.pick(U32, refused, next, U32.add(next, 1)), refused, nth, at}
 
 def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
@@ -350,84 +351,16 @@ def Tr.refuse(t: Tr) -> Tr:
   match t:
     case Tr{calls, next, refused, nth, at}: Tr.refuse.go(refused, nth, at)
 
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
 
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
-
-# READING THE TRACE. `Tr.args` is the args of every entry with tag `k`, in
-# order; `Tr.count` is how many there are; `Tr.seen` is how many calls there
+# READING THE TRACE. `T.Tr.args` is the args of every entry with tag `k`, in
+# order; `T.Tr.count` is how many there are; `Tr.seen` is how many calls there
 # are at all, which is the TRUNCATION length a refusal shows up as.
 
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t,
-          U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
 
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
+def Tr.seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
 
-# a LEAF, because `Bool.pick` evaluates both arms and a recursive call inside one
-# of them would branch the walk twice over.
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-    List.append(&2, U32, acc, [Call.arg(c)]), acc)
 
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
-
-def Tr.seen(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
-
-# does the trace CONTAIN this (tag, arg) sequence, in order? `at` is how much of
-# the pattern is matched so far, read out of the pattern BY INDEX rather than
-# carried as a second list. THE FUEL IS THE TRACE LENGTH and the answer is
-# `at == patlen`: with the fuel set to the PATTERN length, `case 0n:` fires
-# after `patlen` trace entries and returns True without ever looking at `at`, so
-# a reversed pattern matches. MEASURED in ops_webgpu.bend, and the row that
-# caught it there is the `wg_has_rejects_*` pair, which is duplicated here as
-# `amd_has_rejects`.
-def Tr.has.step.same2(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
-def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
-
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same2(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want)), at)
-
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>, +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, aa} <> t:
-          Tr.has.go(m, patlen, t, pat, Tr.has.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
-
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
-
-def Tr.seq(t: Tr, pat: List<&2, Call>) -> Bool: Tr.has(Tr.calls(t), pat)
+def Tr.seq(t: Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(Tr.calls(t), pat)
 
 # THE KERNEL ARGUMENT TRACE. `kernargs` (:361-364) and the two helpers it calls,
 # and this is the section `ops_webgpu.bend`, `ops_cl.bend` and `ops_nv.bend`

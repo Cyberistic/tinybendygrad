@@ -184,6 +184,7 @@
 #
 import Base
 import ../helpers.bend as H
+import ./support/trace.bend as T
 
 # the constants. `autogen/webgpu.py` is generated ctypes bindings, so these are
 # the c enum values read out of it: the bit flags at :2573-2583, and the enum
@@ -270,9 +271,9 @@ def UNIFORM_SIZE() -> U32: 4
 def QUERY_COUNT() -> U32: 2
 def QUERY_BUF_SIZE() -> U32: 16
 
-# the types.
-type Call is Data:
-  Call{k: U32, arg: U32}
+# THE CALL RECORD AND THE READERS OVER IT ARE `support/trace.bend`'s --
+# `T.Call`, `T.Tr.count`, `T.Tr.args` and `T.Tr.has`. Bend `Data` is NOMINAL,
+# so the type MOVED rather than being copied.
 
 # ops_webgpu.py:163 `BufferStorage` reduced to the two fields this file reads:
 # `.buf` (:163, :96) and the size `wgpuBufferGetSize` answers (:18, :96, :207).
@@ -300,7 +301,7 @@ type Slot is Data:
 # one program call's state: the shader module (:63), the entry point (:54), the
 # program lifetime.
 type Tr is Data:
-  Tr{calls: List<&2, Call>, next: U32, depth: U32, bad_at: U32, popn: U32,
+  Tr{calls: List<&2, T.Call>, next: U32, depth: U32, bad_at: U32, popn: U32,
      refused: Bool}
 
 # one created object and the trace that created it. Bend refuses to destructure a
@@ -341,7 +342,7 @@ type Pass is Data:
 
 def Tr.of() -> Tr: Tr{Nil{}, 0, 0, 0, 0, False{}}
 
-def Tr.calls(t: Tr) -> List<&2, Call>:
+def Tr.calls(t: Tr) -> List<&2, T.Call>:
   match t:
     case Tr{calls, next, depth, bad_at, popn, refused}: calls
 
@@ -377,10 +378,10 @@ def Tr.here(t: Tr) -> U32: Tr.next(t)
 
 # `Bool.pick` evaluates both arms, so the emitted call is a value built here and
 # the guard is a parameter. This is the port's `raise`.
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, Call>,
+def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>,
                +next: U32, depth: U32, bad_at: U32, popn: U32) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{k, arg}])),
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, [T.Call{k, arg}])),
      Bool.pick(U32, refused, next, U32.add(next, 1)), depth, bad_at, popn,
      refused}
 
@@ -395,8 +396,8 @@ def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
 def Tr.push(t: Tr) -> Tr:
   match t:
     case Tr{+calls, next, +depth, bad_at, popn, +refused}:
-      Tr{Bool.pick(List<&2, Call>, refused, calls,
-                   List.append(&2, Call, calls, [Call{CALL_PUSH, FILTER_VALIDATION}])),
+      Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+                   List.append(&2, T.Call, calls, [T.Call{CALL_PUSH, FILTER_VALIDATION}])),
          next, Bool.pick(U32, refused, depth, U32.add(depth, 1)), bad_at, popn, refused}
 
 # ops_webgpu.py:64,84,91,102 `self.dev.pop_error()` = `DevicePopErrorScope(
@@ -407,10 +408,10 @@ def Tr.push(t: Tr) -> Tr:
 def Tr.pop.hit(bad_at: U32, popn: U32, refused: Bool) -> Bool:
   Bool.or(refused, U32.is_eq(U32.add(popn, 1), bad_at))
 
-def Tr.pop.go(+refused: Bool, +calls: List<&2, Call>, next: U32, +depth: U32,
+def Tr.pop.go(+refused: Bool, +calls: List<&2, T.Call>, next: U32, +depth: U32,
              +bad_at: U32, +popn: U32) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{CALL_POP, FILTER_VALIDATION}])),
+  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+               List.append(&2, T.Call, calls, [T.Call{CALL_POP, FILTER_VALIDATION}])),
      next, Bool.pick(U32, refused, depth, U32.sub(depth, 1)), bad_at,
      Bool.pick(U32, refused, popn, U32.add(popn, 1)),
      Tr.pop.hit(bad_at, popn, refused)}
@@ -420,89 +421,11 @@ def Tr.pop(t: Tr) -> Tr:
     case Tr{+calls, next, +depth, +bad_at, +popn, +refused}:
       Tr.pop.go(refused, calls, next, depth, bad_at, popn)
 
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
 
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
-
-# reading the trace. `Tr.args` is the args of every entry with tag `k`, in order;
-# `Tr.count` is how many there are; `Tr.has` is "contains this (tag, arg)
+# reading the trace. `T.Tr.args` is the args of every entry with tag `k`, in order;
+# `T.Tr.count` is how many there are; `T.Tr.has` is "contains this (tag, arg)
 # sequence, in order".
 
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t,
-          U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
-
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
-
-# a leaf, because `Bool.pick` evaluates both arms and a recursive call inside one
-# of them would branch the walk twice over.
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-    List.append(&2, U32, acc, [Call.arg(c)]), acc)
-
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
-
-# does the trace contain this (tag, arg) sequence, in order? `at` is how much of
-# the pattern is matched so far, read out of the pattern by INDEX rather than
-# carried as a second list: the head and the tail of one destructure share a
-# binder, and a descent may not use that binder twice.
-#
-# both fields are compared, so a pattern pins the identity of each call and not
-# only its kind. That is what makes `wg_init_order` and `wg_call_order` worth
-# printing: they say the instance is created, then the adapter is requested, then
-# the features are read -- and which six.
-def Tr.has.step.same2(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
-def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
-
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same2(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want)), at)
-
-# the fuel is the trace length AND the answer is `at == patlen`. That is the whole
-# matcher, and getting either half wrong makes it answer True to everything:
-# with the fuel set to the pattern length, `case 0n:` fired after patlen trace
-# entries and returned True{} without ever looking at `at`, so a reversed pattern
-# matched and so did a pattern element that never occurs. measured, and the row
-# that caught it is `wg_has_rejects` below -- the five order rows were decorative
-# until it was fixed.
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
-              +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, aa} <> t:
-          Tr.has.go(m, patlen, t, pat, Tr.has.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
-
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
 
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),
@@ -1267,4 +1190,4 @@ def prog.call(+bs: List<&2, Buf>, +nvals: U32, gx: U32, gy: U32, gz: U32, ls: U3
 # with. `fx_call` resets the trace so the init is not in front of it, and
 # `fx_life` keeps it so the error-scope count covers a whole program lifetime.
 
-def seen(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
+def seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
