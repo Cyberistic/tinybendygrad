@@ -25,12 +25,9 @@ import ./../device.bend as D
 
 def sint_show.half(x: U32) -> Bool: U32.is_ge(x, 2147483648)
 
-def sint_show.pick(neg: Bool, x: U32) -> String:
-  match neg:
-    case True{}: String.concat(["-", U32.show(U32.sub(0, x))])
-    case False{}: U32.show(x)
-
-def sint_show(+x: U32) -> String: sint_show.pick(sint_show.half(x), x)
+def sint_show(+x: U32) -> String:
+  H.if_lazy(&2, String, sint_show.half(x),
+    u => String.concat(["-", U32.show(U32.sub(0, x))]), u => U32.show(x))
 
 # kernel carries it. MEASURED, `exp32` on the Metal lane rendered `1.442695f` where CPython
 
@@ -104,29 +101,14 @@ def comma(ok: Bool, s: String) -> String:
     case False{}: ""
 
 # and it is the reason the fields are read through ops.bend's
-def pa_size(m: Maybe<&2, U32>) -> String:
-  match m:
-    case Some{v}: String.concat([", ", U32.show(v)])
-    case None{}: ""
-
 def pa_vmin_vmax(r: O.PyRange) -> String:
   match r:
     case O.PyRange{lo, hi}: String.concat(["vmin_vmax=(", sint_i64(lo), ", ", sint_i64(hi), ")"])
-
-def pa_vmin_vmax.of1(m: Maybe<&2, O.PyRange>) -> String:
-  match m:
-    case Some{r}: comma(True{}, pa_vmin_vmax(r))
-    case None{}: ""
 
 # `repr((int, int))` -- the image2d case, ops.py:47.
 def pa_image(g: O.Img) -> String:
   match g:
     case O.Img{h, w}: String.concat(["image=(", U32.show(h), ", ", U32.show(w), ")"])
-
-def pa_image.of1(m: Maybe<&2, O.Img>) -> String:
-  match m:
-    case Some{g}: comma(True{}, pa_image(g))
-    case None{}: ""
 
 # `ParamArg.__repr__`'s LAST field -- ops.py:44's `("spec", None)` -- and `repr(BufferSpec)`
 # is the dataclass's own. MEASURED on CPython: `repr(BufferSpec())` is
@@ -144,17 +126,7 @@ def pa_spec(s: D.Bspec) -> String:
         ", cpu_access=", pa_spec.flag(cpu_access), ", host=", pa_spec.flag(host),
         ", nolru=", pa_spec.flag(nolru), ", external_ptr=None)"])
 
-def pa_spec.of1(m: Maybe<&2, D.Bspec>) -> String:
-  match m:
-    case Some{s}: comma(True{}, pa_spec(s))
-    case None{}: ""
-
 # `repr(str)` is the string in single quotes; ops.py:46 makes this the field
-def pa_name(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{s}: comma(True{}, String.concat(["name='", s, "'"]))
-    case None{}: ""
-
 def pa_addrspace.is_global(a: S.Addr) -> Bool:
   match a:
     case S.AGlobal{}: True{}
@@ -163,47 +135,35 @@ def pa_addrspace.is_global(a: S.Addr) -> Bool:
 def pa_addrspace(+a: S.Addr) -> String:
   comma(Bool.not(pa_addrspace.is_global(a)), String.concat(["addrspace=", addr_repr(a)]))
 
-def pa_device(m: Maybe<&2, S.Dev>) -> String:
-  match m:
-    case Some{d}: comma(True{}, String.concat(["device=", dev_repr(d)]))
-    case None{}: ""
-
 def pa_flag(nm: String, b: Bool) -> String:
   match b:
     case True{}: String.concat([", ", nm, "=True"])
     case False{}: ""
 
-def pa_val(m: Maybe<&2, O.Const>) -> String:
-  match m:
-    case Some{v}: comma(True{}, String.concat(["val=", const_repr(v)]))
-    case None{}: ""
-
-def pa_buffer.size(m: Maybe<&2, U32>) -> String:
-  match m:
-    case Some{v}: U32.show(v)
-    case None{}: "None"
-
-def pa_buffer.device(m: Maybe<&2, S.Dev>) -> String:
-  match m:
-    case Some{d}: dev_repr(d)
-    case None{}: "None"
-
-def pa_buffer.has(m: Maybe<&2, U32>) -> Bool: Maybe.is_some(&2, U32, m)
-
-def pa_buffer.of(has: Bool, slot: U32, dev: String, size: String, dt: String) -> String:
-  match has:
-    case True{}: String.concat([", buffer=UOp.new_buffer(", dev, ", ", size, ", ", dt, ", ", U32.show(slot), ").buffer"])
-    case False{}: ""
+def pa_buffer(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> String:
+  H.if_lazy(&2, String, Maybe.is_some(&2, U32, O.ParamArg.buffer(pa)),
+    u => String.concat([", buffer=UOp.new_buffer(",
+      H.when_some(&2, &1, S.Dev, String, O.ParamArg.device(pa), dev_repr, "None"), ", ",
+      H.when_some(&2, &1, U32, String, O.ParamArg.size(ar, self), U32.show, "None"), ", ",
+      dt_repr(O.ParamArg.dtype(pa)), ", ", U32.show(O.ParamArg.slot(pa)), ").buffer"]),
+    u => "")
 
 # `ParamArg.__repr__` (ops.py:41-49). TWO EDITS, both forced by `72f98ffe0`:
 #     size term -- MEASURED, `repr(Tensor.empty(4,3).realize().uop.arg)` is
 def pa_tail(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> List<&2, String>:
-  pa_vmin_vmax.of1(O.ParamArg.vmin_vmax(pa))
-    <> pa_name(O.ParamArg.name(pa)) <> pa_addrspace(O.ParamArg.addrspace(pa)) <> pa_device(O.ParamArg.device(pa))
-    <> pa_flag("volatile", O.ParamArg.volatile(pa)) <> pa_image.of1(O.ParamArg.image(pa))
-    <> pa_flag("bind_on_realize", O.ParamArg.bind_on_realize(pa)) <> pa_val(O.ParamArg.val(pa))
-    <> pa_spec.of1(O.ParamArg.spec(pa))
-    <> [pa_buffer.of(pa_buffer.has(O.ParamArg.buffer(pa)), O.ParamArg.slot(pa), pa_buffer.device(O.ParamArg.device(pa)), pa_buffer.size(O.ParamArg.size(ar, self)), dt_repr(O.ParamArg.dtype(pa)))]
+  +vr = H.when_some(&2, &1, O.PyRange, String, O.ParamArg.vmin_vmax(pa),
+    r => comma(True{}, pa_vmin_vmax(r)), "")
+  +nm = H.when_some(&2, &1, String, String, O.ParamArg.name(pa),
+    s => comma(True{}, String.concat(["name='", s, "'"])), "")
+  +dv = H.when_some(&2, &1, S.Dev, String, O.ParamArg.device(pa),
+    d => comma(True{}, String.concat(["device=", dev_repr(d)])), "")
+  +im = H.when_some(&2, &1, O.Img, String, O.ParamArg.image(pa), g => comma(True{}, pa_image(g)), "")
+  +vl = H.when_some(&2, &1, O.Const, String, O.ParamArg.val(pa),
+    v => comma(True{}, String.concat(["val=", const_repr(v)])), "")
+  +sp = H.when_some(&2, &1, D.Bspec, String, O.ParamArg.spec(pa), s => comma(True{}, pa_spec(s)), "")
+  [vr, nm, pa_addrspace(O.ParamArg.addrspace(pa)), dv,
+    pa_flag("volatile", O.ParamArg.volatile(pa)), im,
+    pa_flag("bind_on_realize", O.ParamArg.bind_on_realize(pa)), vl, sp, pa_buffer(ar, self, pa)]
 
 def paramarg_repr(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> String:
   String.concat(["ParamArg(", U32.show(O.ParamArg.slot(pa)), ", ", dt_repr(O.ParamArg.dtype(pa)), String.join(pa_tail(ar, self, pa), ""), ")"])

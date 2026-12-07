@@ -2702,13 +2702,28 @@ def mm.where(+srcs: List<&2, Bnd2>) -> Bnd2:
   +b = mm.s2(srcs)
   Bnd2{bnd.min(Bnd2.lo(a), Bnd2.lo(b)), bnd.max(Bnd2.hi(a), Bnd2.hi(b))}
 
-def mm.defines.got(pr: O.PyRange) -> Bnd2:
+def mm.end.flt(+i: H.I64) -> Bnd:
+  bnd_f(Bool.pick(F32, mm.i64.is_neg(i),
+    F32.neg(U32.to_f32(H.lo32(mm.i64.mag(i)))),
+    U32.to_f32(H.lo32(i))))
+
+def mm.end(isflt: Bool, +i: H.I64) -> Bnd:
+  match isflt:
+    case True{} : mm.end.flt(i)
+    case False{}: mm.i64.to_bnd(i)
+
+# A float-typed PARAM's range is a FLOAT bound, not an integer one: `bnd.lt` has no
+# cross-type arm, so an `BndInt` bound for a float node made every comparison against it
+# answer `False` and `sym_274` folded `CMPLT(0.6875, near)` to `CONST 0`.
+def mm.defines.got(pr: O.PyRange, +d: S.Dt) -> Bnd2:
   match pr:
-    case O.PyRange{lo, hi}: Bnd2{mm.i64.to_bnd(lo), mm.i64.to_bnd(hi)}
+    case O.PyRange{lo, hi}:
+      +flt = Bool.not(dt_is.not_float(d))
+      Bnd2{mm.end(flt, lo), mm.end(flt, hi)}
 
 def mm.defines.range(r: Maybe<&2, O.PyRange>, +d: S.Dt) -> Bnd2:
   match r:
-    case Some{pr}: mm.defines.got(pr)
+    case Some{pr}: mm.defines.got(pr, d)
     case None{}: mm.default(d)
 
 def mm.defines.pa(pa: O.ParamArg, +d: S.Dt) -> Bnd2:

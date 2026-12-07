@@ -2459,6 +2459,22 @@ def part_no(r: List<&2, U32> & List<&2, U32>) -> List<&2, U32>:
 def partition(sel: U32, itr: List<&2, U32>) -> List<&2, U32> & List<&2, U32>:
   part_out(part_go(itr, sel, Parted{Nil{}, Nil{}}))
 
+# THE TWO CHOICES -- a `Bool` and a `Maybe`, each answering a value of one type.
+#
+# `Bool.pick` is STRICT: it builds both arms. `if_lazy` builds one, so an arm that is
+# expensive, partial or infinite sits behind the `Bool` that decides whether it runs.
+def if_lazy(a, -A: Kind(a), b: Bool, t: Unit -> A, f: Unit -> A) -> A:
+  match b:
+    case True{}: t(Unit{})
+    case False{}: f(Unit{})
+
+# `Maybe.default` returns the payload itself; this one renders it through `f`, so the
+# absent case and the present case may answer one type without a `Maybe` in the middle.
+def when_some(a, b, -A: Kind(a), -B: Kind(b), m: Maybe<a, A>, f: A -> B, d: B) -> B:
+  match m:
+    case Some{x}: f(x)
+    case None{}: d
+
 # unwrap / get_single_element
 #
 # Both Python functions are `assert`s, and an assertion is not a value, so a

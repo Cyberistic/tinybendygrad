@@ -614,24 +614,9 @@ def population_bad(digest=None) -> list[str]:
 # GRAPH NOW HAS TO AGREE AND A DISAGREEING GRAPH WOULD BE A FAILURE
 # AND NOT AN EXCEPTION.
 #
-# AND THE TABLE HOLDS ONE ENTRY AGAIN, MEASURED ON THIS TREE 2026-12-06, AND IT IS A PORT
-# DIVERGENCE AND NOT A FIXTURE SPELLING. `flip` is the graph: CPython 29 rows, the port 31.
-# The extra pair is an IDENTITY PAD -- the port builds `PAD(begin=STACK(0,0), end=STACK(4,3))`
-# over a `(4,3)` tensor, which pads it to `(4,3)`, and upstream does not:
-#     `tinygrad/uop/ops.py:787` returns `self` for a PAD whose `ret.shape == self.shape` and
-#     whose begins are ALL ZERO, so upstream's `Tensor.flip` never emits it;
-#     `tinybendygrad/mixin/movement.bend:1533/1535/1537` call `mxw_pad.go`, the HALF WITHOUT
-#     the identity test -- the port's own `mxw_pad` (`:1371-1373`) has it and `mxf_compose`
-#     bypasses the wrapper.
-# So the fixture is the port's OWN `mxw_flip` (`graphcmp.bend` calls `MX.mxw_flip`, not a
-# transcription), the disagreement is the port building a node upstream elides, and the cause
-# is one call site in a file this unit does not own. It is an EXCEPTION and not a retune: the
-# formatter is unchanged, `D2-cmp-flip.txt` still prints `CANONICAL DIFFERS` with the extra
-# rows, and the entry FIRES in the other direction -- the moment the port elides the PAD,
-# `flip` answers AGREE and this row is a `VERDICT MOVED` red that demands its own deletion.
-# TODO(p3): `tinybendygrad/mixin/movement.bend:1533` -- call `mxw_pad` (the eliding wrapper)
-# instead of `mxw_pad.go` in `mxf_compose`'s three PAD sites, then delete this exception.
-WANT: dict[str, str] = {"flip": "DISAGREE"}
+# THE TABLE IS EMPTY. `flip` was the last entry: the port built an identity PAD that
+# `_mop` (ops.py:787) elides, and `mxw_pad.go` now carries that test, so the graph agrees.
+WANT: dict[str, str] = {}
 
 
 

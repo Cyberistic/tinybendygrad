@@ -1366,7 +1366,9 @@ def mxw_pad.put(+t: T.Tensor, +op: O.Op, +a: O.Found, +his: List<&2, U32>) -> T.
   mxw_pairs_node(t, op, a, mxw_stk(his, O.Found.ar(a), Nil{}))
 
 def mxw_pad.go(+t: T.Tensor, +los: List<&2, U32>, +his: List<&2, U32>) -> T.Tensor:
-  mxw_pad.put(t, O.OpsPAD{}, mxw_stk(los, T.Tensor.ar(t), Nil{}), his)
+  +made = mxw_pad.put(t, O.OpsPAD{}, mxw_stk(los, T.Tensor.ar(t), Nil{}), his)
+  mxw_pick(Bool.and(mxw_same(T.Tensor.ar(made), T.Tensor.u(made), T.Tensor.u(t)),
+                    List.all(&2, U32, U32.is_eq(0), los)), t, made)
 
 def mxw_pad(+t: T.Tensor, +los: List<&2, U32>, +his: List<&2, U32>) -> T.Tensor:
   +made = mxw_pad.go(t, los, his)
@@ -1499,26 +1501,19 @@ def mxf_order(n: Nat, +axis: U32) -> List<&2, U32>: mxf_order.go(MO.mo_range(n),
 # `shape[0] == shape[axis]`, so the gate's eleven rows agreed on a substitution that is the
 # identity there -- a green on a base that cannot distinguish the axis.
 #
-# the first four calls are `_mop` and not `Tensor.pad`/`Tensor.shrink`, and that is the whole
-# DIFFICULTY. `Tensor.pad` (movement.py:186) and `Tensor.shrink` (:192) each end
-# `return self if ret.shape == self.shape else ret`, and `mxw_pad`/`mxw_shrink` are their ports
-# and carry that identity test. `_mop` (ops.py:796) has no such test: its only early return is
-# the zero-length ARG (`:799`). So a `_mop(Ops.PAD, ...)` that does not change the shape STILL
-# BUILDS A PAD, and the first of the three -- `((0, m),)` with `m == n`, i.e. offset 0 and end
-# `n` on a dim of size `n` -- is exactly that case. MEASURED: calling `mxw_pad` there instead
-# of `mxw_pad.go` answered the source and the graph lost two nodes against CPython on all six
-# flip rows. So the four `_mop` calls go through the `.go` half -- which is `_mop`, and the
-# wrappers' own `.go`/wrapper split is already that pair -- and the two `shrink` calls go
-# through the wrapper, where the identity test is upstream's.
+# `_mop` (ops.py:772-787) elides a PAD whose shape is unchanged when every BEGIN is zero,
+# so `mxw_pad.go` carries that test too. `mxw_pad` (Tensor.pad) is the narrower wrapper
+# that elides on shape alone.
+#
+# the first four calls are `_mop`, which elides on unchanged shape AND all-zero begins; the
+# two `shrink` calls go through the wrapper, whose test is upstream's `Tensor.shrink`.
+#
 # and every `_mop` ARG list has the length of the node it is applied to, which is not always
 # `nd`. `tail_pad` is `(0, s) for s in tail` -- `nd-1` entries -- so the three PAD/SHRINK args
 # that carry a leading pair are `nd` long (`(0,m)`/`(m-1, m*m)`/`(m-n, m)` plus `tail_pad` or
 # `crop`) and the two that carry TWO leading pairs, or one pair plus the `None` tail
-# `bounds`, are `nd+1`. MEASURED: one `zeros(nd)` used for all five offset lists made the last
-# shrink's offsets `nd+1` against `nd` sizes, `mxm_marg_pair`'s zip grew a fifth pair whose
-# second element read the default `0`, and the identity test compared `[4,4,4,4,0]` against
-# `[4,4,4,4]` -- so the port built a SHRINK upstream drops and lost the row on all six flip
-# rows. Three lists, named for what they pad: `z` is `nd`, `z1` is `nd+1`, `zp` is `nd-1`.
+# `bounds`, are `nd+1`. Three lists, named for what they pad: `z` is `nd`, `z1` is `nd+1`,
+# `zp` is `nd-1`.
 def mxf_compose(+ret: T.Tensor, +sh: List<&2, U32>, +axis: U32, +n: U32) -> T.Tensor:
   +rank = mxw_len_nat(sh)
   +z = mxf_zeros(rank)

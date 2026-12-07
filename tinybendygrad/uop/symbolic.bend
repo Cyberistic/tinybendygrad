@@ -4886,26 +4886,9 @@ def sym_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
     case 114: sym_322(x, u)
     case _: None{}
 
-def sym_try.pick(ok: Bool, tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
-  match ok:
-    case True{}: sy_novel(u, sym_dispatch(tag, x, u))
-    case _: None{}
-
-def sym_try(ts: O.PMEntrys, +x: F.Folded, +u: U32, +e: O.PMEntry) -> Maybe<&1, U32>:
-  sym_try.pick(Bool.and(O.op_in(O.PMEntry.ops(e), O.Arena.op(sy_ar(x), u)),
-                         O.pm_early(ts, sy_ar(x), u, O.PMEntry.rej(e))),
-               O.PMEntry.tag(e), x, u)
-
-def sym_scan(+ts: O.PMEntrys, +x: F.Folded, +u: U32, todo: List<&2, O.PMEntry>, acc: Maybe<&1, U32>) -> Maybe<&1, U32>:
-  match todo:
-    case Nil{}: acc
-    case e <> t: sym_scan(ts, x, u, t, sy_keep.go(acc, sym_try(ts, x, u, e)))
-
-def sym_rewrite(+ts: O.PMEntrys, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
-  sym_scan(ts, x, u, O.PMEntrys.es(ts), None{})
-
-def sym(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
-  sym_rewrite(sym_table(), x, u)
+# `sym` is the index adapter over `sym_f` below. The 30 non-mint tags go through
+# `sym_dispatch`, the 101 mint tags through `sym_mint_f`; keeping only this half routed
+# 30 of 131 tags and left `sym_mint_f` dead.
 
 # sees. MEASURED: 55 of the 88 MISSING rules mint, so the majority of what is left is blocked by
 # THIS IS ADDITIVE AND NOT A REWRITE, and the shape is the port's own `pm_rewrite_m` /
@@ -5557,6 +5540,13 @@ def sym_rewrite_f(+ts: O.PMEntrys, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
 
 def sym_f(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sym_rewrite_f(sym_table(), x, u)
+
+def sy_found_i(m: Maybe<&1, O.Found>) -> Maybe<&1, U32>:
+  match m:
+    case Some{+f}: Some{O.Found.i(f)}
+    case None{}: None{}
+
+def sym(+x: F.Folded, +u: U32) -> Maybe<&1, U32>: sy_found_i(sym_f(x, u))
 
 # `pm_remove_invalid` -- symbolic.py:104-108, and BOTH rules are ported.
 # symbolic.py:105  (invalid_gate.named("w"),
