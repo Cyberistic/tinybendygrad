@@ -808,11 +808,6 @@ def G.ci(v: U32) -> O.Const: O.CInt{H.i64_of_i32(v)}
 def G.mstack(+ar: O.Arena, +ys: List<&2, U32>) -> O.Found:
   O.UOp.new(ar, O.OpsSTACK{}, ys, O.ANone{}, O.TNone{})
 
-# A NODE WITH NO SRCS, so the movement nodes below have a `src[0]` to hang off and the
-# reader's `Arena.src(ar, i, 1)` / `(ar, i, 2)` are the SHAPE args rather than data.
-def G.base(+ar: O.Arena) -> O.Found:
-  O.UOp.new(ar, O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{})
-
 # A RESHAPE, whose marg is `src[1].as_shape` (ops.py:815).
 # A CONST of an int in a given arena -- `UOp.const(x)` (ops.py:631) for a shape dim.
 def G.c1(+ar: O.Arena, v: U32) -> O.Found: O.UOp.const(ar, G.ci(v))
@@ -828,63 +823,6 @@ def G.stk4(+ar: O.Arena, a: U32, b: U32, c: U32, d: U32) -> O.Found:
   +a3 = G.c1(O.Found.ar(a2), d)
   G.mstack(O.Found.ar(a3), [O.Found.i(a0), O.Found.i(a1), O.Found.i(a2), O.Found.i(a3)])
 
-# `shape_to_shape_arg` (ops.py:108-112) FOR ANY LENGTH, WHICH IS THE PIECE UPSTREAM's `_mop`
-# USES AND THE PORT WAS MISSING:
-#
-#   def shape_to_shape_arg(arg:tuple[sint, ...]) -> UOp:
-#     src = tuple(x if isinstance(x, UOp) else UOp.const(x) for x in arg)
-#     for x in src:
-#
-# SO A LENGTH-1 SHAPE IS A BARE CONST AND A LONGER ONE IS A `STACK` NODE -- AND THE PORT's
-# `G.stk4` HARD-CODES THE LENGTH-4 CASE AND THE PERMUTE's ORDER IS ARBITRARY-LENGTH, SO THE
-# PERMUTE HAD NOWHERE TO PUT ITS ORDER.
-#
-# AND THIS IS WHY THE PORT's PERMUTE CARRIED ITS ORDER IN `arg` AND NOT IN `src[1]` -- AND THAT IS
-# WHY THE CORPUS DISAGREED: UPSTREAM's PERMUTE IS `(x, STACK(consts))` WITH `arg=None`, AND THE
-# PORT's WAS `(x)` WITH `arg=ATuple{ys}` -- AND THE SHAPE IS THE DIFFERENCE, AND THE OP SET IS THE
-# SAME (`OPS REACHED: py=6 bend=6`).
-# THE RECURSIVE CALL IS READ LEFT TO RIGHT AND EACH PASSED ARGUMENT MUST BE SMALLER THAN THE
-# MATCHED EXPRESSION ("a call smaller than ...") -- SO THE CONST INTERNING IS IN A `push` DEF
-# (WHICH IS A SMALLER EXPRESSION THAN THE MATCH) AND THE RECURSION CARRIES THE TAIL AND THE NEW
-# STATE -- EXACTLY THE IDIOM THE PORT ALREADY USES AT `tn_sarg.acc` (`tensor.bend:1566`).
-#
-# AND THE STATE IS A `Data` RECORD BECAUSE THE ARENA AND THE INDEX LIST AND THE TAIL ALL HAVE TO
-# CROSS THE RECURSION AND THREE PARAMETERS WOULD NOT BE READ LEFT TO RIGHT THE WAY BEND READS THEM
-# -- ONE RECORD, ONE ARGUMENT.
-type Stk is Data:
-  Stk{ar: O.Arena, acc: List<&2, U32>}
-
-def G.Stk.ar(+s: Stk) -> O.Arena:
-  match s:
-    case Stk{ar, acc}: ar
-
-def G.Stk.acc(+s: Stk) -> List<&2, U32>:
-  match s:
-    case Stk{ar, acc}: acc
-
-def G.stk.push(+ar: O.Arena, acc: List<&2, U32>, v: U32) -> Stk:
-  +c = G.c1(ar, v)
-  Stk{O.Found.ar(c), List.append(&2, U32, acc, [O.Found.i(c)])}
-
-# THE MATCH AND THE RECURSION ARE ONE DEF, AND THE LIST IS A
-# PLAIN PARAMETER SO THE `match` CAN SCRUTINISE IT -- AND THE
-# STATE CROSSES THE RECURSION IN THE SECOND PARAMETER -- AND BEND
-# CHECKS DEFS IN FILE ORDER, SO THE SELF-CALL IS THE SAME
-# DEF AND NOT A SECOND ONE (A SECOND ONE WOULD BE A CYCLE
-# AND NEITHER ORDER IS ACCEPTED).
-def G.stk.go(ys: List<&2, U32>, +st: Stk) -> O.Found:
-  match ys:
-    case Nil{}:
-      G.mstack(G.Stk.ar(st), G.Stk.acc(st))
-    case v <> t:
-      G.stk.go(t, G.stk.push(G.Stk.ar(st), G.Stk.acc(st), v))
-
-# THE LENGTH-1 CASE IS A BARE CONST AND NOT A `STACK` -- AND THE
-# PORT's `G.mstack` ALWAYS MAKES A `STACK`, SO THIS IS THE ONE PLACE
-# THE TWO DISAGREE -- AND `mxm_reshape1` IS THE ROW THAT SEES IT.
-def G.stk1(+ar: O.Arena, v: U32) -> O.Found:
-  G.c1(ar, v)
-
 # THE ARBITRARY-LENGTH SHAPE ARG -- AND THE HELPER IS `ops.bend`'s
 # `O.shape_arg`, WHICH IS UPSTREAM's `shape_to_shape_arg` (`ops.py:108-112`)
 # IN ITS TUPLE FORM -- AND THE LENGTH-1 ARM IS A BARE CONST
@@ -898,133 +836,6 @@ def G.stk1(+ar: O.Arena, v: U32) -> O.Found:
 # CAN SEE.
 def G.stkN(+ar: O.Arena, ys: List<&2, U32>) -> O.Found:
   O.shape_arg_found(ar, ys)
-
-def G.reshape.of(+b: O.Found, +sk: O.Found) -> O.Found:
-  O.UOp.new(O.Found.ar(sk), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(sk)], O.ANone{}, O.TNone{})
-
-# `+b = G.base(ar)` IS A SHARED `let`, and that is the rule this file keeps hitting:
-# the base has to be interned in `ar` AND its index has to appear in the node built
-# later, so it is read twice, and a `let` is a shared reference while a pattern binder
-# is not. `+b` rather than `b` would also be legal but `let` is what the notes record
-# for a value the walk needs twice.
-def G.reshape(+ar: O.Arena, a: U32, b: U32, c: U32, d: U32) -> O.Found:
-  G.reshape.of(G.base(ar), G.stk4(O.Found.ar(G.base(ar)), a, b, c, d))
-
-# A PAD, whose marg is `zip(src[1].as_shape, src[2].as_shape)` (ops.py:816) -- the
-# PAIR case, and the only one that exercises `mx_zip2`. The SECOND STACK is built in
-# the arena the FIRST left behind, which is `tn_mop.pairs`' rule: the arena that
-# builds a shape arg is the arena the node must be built in, or the node interns at an
-# index that arena does not have.
-def G.pad.of(+b: O.Found, +lo: O.Found, +hi: O.Found) -> O.Found:
-  O.UOp.new(O.Found.ar(hi), O.OpsPAD{}, [O.Found.i(b), O.Found.i(lo), O.Found.i(hi)], O.ANone{}, O.TNone{})
-
-def G.pad(+ar: O.Arena, +lo: List<&2, U32>, +hi: List<&2, U32>) -> O.Found:
-  +b = G.base(ar)
-  +a = G.mstack(O.Found.ar(b), lo)
-  G.pad.of(b, a, G.mstack(O.Found.ar(a), hi))
-
-# A PERMUTE. UPSTREAM's `marg` IS `src[1].as_shape` (`ops.py:772`: `case Ops.PERMUTE:
-# return self.src[1].as_shape`) AND UPSTREAM's `_mop` (`ops.py:784,790-791`) BUILDS THE
-# NODE AS `UOp(op, src=(self,)+UOp.sink(*usrcs).simplify().src)` -- THE ORDER
-# IS IN `src[1]` AND THE `arg` IS `None`.
-#
-# THE PORT WAS BUILDING `PERMUTE(x)` WITH THE ORDER IN `arg`
-# (`ATuple{ys}`), AND THAT IS WHY THE CORPUS DISAGREED ON 7 OF 38
-# GRAPHS: MEASURED 2026-11-10 ON THE `reduce` GRAPH, CPython's PERMUTE IS
-# `PERMUTE(x, STACK(consts))` AND THE PORT's IS `PERMUTE(x)` WITH THE ORDER
-# IN `arg` -- AND THE SAME ORDER AND THE SAME SHAPE
-# (`(l0:8,l0:4)`).
-#
-# AND THE OLD CITATION `(ops.py:815)` WAS WRONG -- MEASURED: `ops.py:815`
-# AT THE PIN IS ABOUT `Buffer` CREATION, AND THE PERMUTE's `marg` IS
-# AT `ops.py:772`. A CITATION IS A POSITION, AND THIS ONE HAD MOVED.
-def G.permute(+ar: O.Arena, +ys: List<&2, U32>) -> O.Found:
-  +b = G.base(ar)
-  +sk = G.stkN(O.Found.ar(b), ys)
-  O.UOp.new(O.Found.ar(sk), O.OpsPERMUTE{}, [O.Found.i(b), O.Found.i(sk)], O.ANone{}, O.TNone{})
-
-# A FLIP, same arg reader, and its marg is a list of 0/1 FLAGS -- the row that
-# separates the two `MOrder` cases by the permutation test.
-#
-# `mxm_marg` is read through `MxMarg`'s three predicates because a `Bool` has no
-# `U32.show` (the notes' R3) and because the DISCRIMINATOR is the thing worth pinning:
-# a reader that answered every op as `MDim` would still produce a list.
-def marg_tag.of(ord_: Bool, dim: Bool, pair: Bool) -> U32:
-  Bool.pick(U32, ord_, 1, Bool.pick(U32, dim, 2, Bool.pick(U32, pair, 3, 0)))
-
-def marg_tag(+m: MxMarg) -> U32: marg_tag.of(MxMarg.is_ord(m), MxMarg.is_dim(m), MxMarg.is_pair(m))
-
-# A PAD over a 4-d source: `mxm_marg` must answer `MPair`, the pairs must be the
-# ZIPS of the two STACKs, and `mxm_shape` must answer the SIZES. CPython's own answer
-# for the same pad is `marg=((0,1),(0,4),(1,10),(1,10))` and `shape=(1, 4, 10, 10)`
-# (mxm-oracle.py), which is what these three numbers are.
-# a pure `let` for the marg and an `IO` DEF for the printing. An `IO<Unit>` `do`
-# block can only BIND AN `IO` -- `m : MxMarg <- pure(...)` is `expected : a defined
-# name / observed : pure` -- so the marg is computed in a `let` and the `do` block
-# takes it as a PARAMETER of the printing def. This is the notes' "an `IO<Unit>` `do`
-# block can only bind an IO" rule, and for a 4-node fixture the repeated pure call
-# would have been free; for a real arena it would not, which is why the value travels.
-# `[a, b, c, d]` AS ARENA CONST INDICES, interned in order. The chain is a walk
-# because `Arena` is affine: each CONST must be built in the arena the previous one
-# left, and a literal list of four CONST indices would be interned in whatever arena
-# happened to be current -- the aliasing rule the notes record ("an index is only
-# meaningful in the arena that produced it, and `+` does not enforce it").
-#
-# the arena comes back out in a `Cs` because the indices are affine to it, and that is
-# the second reason a fixture builder cannot return a bare list: the caller has to
-# know which arena the four indices belong to. A pair is a `Type` and cannot travel in
-# a list, so it is a two-field `Data` record.
-def G.padfix.of(+b: O.Found, +lo: O.Found, +hi: O.Found) -> O.Found:
-  O.UOp.new(O.Found.ar(hi), O.OpsPAD{}, [O.Found.i(b), O.Found.i(lo), O.Found.i(hi)], O.ANone{}, O.TNone{})
-
-# THE TABLE IS IN `.agents/slop/tables/mixin-movement-1119.md` -- the pad fixture, and it is fully straight-line on purpose. Eight CONSTs and two STACKs are
-def G.padfix() -> O.Found:
-  +lo = G.stk4(O.Arena.empty(), 0, 1, 0, 1)
-  G.padfix.of(G.base(O.Arena.empty()), lo, G.stk4(O.Found.ar(lo), 1, 4, 10, 10))
-
-def marg_pad.go(+m: MxMarg, +f: O.Found) -> IO(Unit):
-  do IO<Unit>:
-    IO.print(String.concat(["pad_tag=", U32.show(marg_tag(m))]))
-    IO.print(String.concat(["pad_n=", U32.show(mxm_len_u32(mxm_szs(MxMarg.ps(m))))]))
-    IO.print(String.concat(["pad_shape=", mx_show(mxm_shape(m, [1, 4, 8, 8]))]))
-    IO.print(String.concat(["pad_nsrc=", U32.show(O.Arena.nsrc(O.Found.ar(f), O.Found.i(f)))]))
-
-# A PAD over a 4-d source. CPython's own answer for the same pad is
-# `marg=((0,1),(0,4),(1,10),(1,10))` and `shape=(1, 4, 10, 10)` (mxm-oracle.py), and
-# `pad_nsrc = 3` is the row that says the arg really is TWO STACKS and not one --
-# a PAD that built a single concatenated STACK would have the right marg values and
-# the wrong GRAPH, which is the hole the brief names.
-def marg_pad_row(n: U32) -> IO(Unit):
-  +f = G.padfix()
-  marg_pad.go(mxm_marg(O.Found.ar(f), O.Found.i(f)), f)
-
-# THE PERMUTE ROW. `perm_shape` is CPython's `permute_1_0 ... shape=(4, 1, 8, 8)`
-# and `perm_marg` is the `ATuple` read -- the arm that was ALWAYS answerable, and the
-# reason the wall is `ssimplify` rather than the dispatch. `perm_ok` is ops.py:1384's
-# check and `perm_bad` is the SAME order applied to a source of the wrong width, which
-# is the negative side: it asks for `False` rather than for a particular index, so a
-# wrong-but-present answer cannot satisfy it.
-def marg_ord.go(+m: MxMarg, +f: O.Found, +nm: String) -> IO(Unit):
-  do IO<Unit>:
-    IO.print(String.concat([nm, "_marg=", mx_show(MxMarg.ys(m))]))
-    IO.print(String.concat([nm, "_shape=", mx_show(mxm_shape(m, [1, 4, 8, 8]))]))
-    IO.print(String.concat([nm, "_nsrc=", U32.show(O.Arena.nsrc(O.Found.ar(f), O.Found.i(f)))]))
-
-def marg_perm_row() -> IO(Unit):
-  +f = G.permute(O.Arena.empty(), [1, 0, 2, 3])
-  marg_ord.go(mxm_marg(O.Found.ar(f), O.Found.i(f)), f, "perm")
-
-# THE RESHAPE ROW, and it is the `MDim` arm: `mxm_shape` answers the marg unchanged,
-# which is ops.py:412's `return self.marg`. CPython's `reshape_2_8_16 ... marg=(1,2,8,16)`.
-def marg_dim.go(+m: MxMarg, +f: O.Found, +nm: String) -> IO(Unit):
-  do IO<Unit>:
-    IO.print(String.concat([nm, "_marg=", mx_show(MxMarg.ds(m))]))
-    IO.print(String.concat([nm, "_shape=", mx_show(mxm_shape(m, [1, 4, 8, 8]))]))
-    IO.print(String.concat([nm, "_nsrc=", U32.show(O.Arena.nsrc(O.Found.ar(f), O.Found.i(f)))]))
-
-def marg_reshape_row() -> IO(Unit):
-  +f = G.reshape(O.Arena.empty(), 1, 2, 8, 16)
-  marg_dim.go(mxm_marg(O.Found.ar(f), O.Found.i(f)), f, "resh")
 
 # one row, three fixtures, and they are the three ways ops.py:416's check can fail: a real
 # permutation, a REPEAT, and an index past the end. The repeat case is the one that matters --
@@ -1043,58 +854,6 @@ def mxm_b2u(b: Bool) -> U32:
   Bool.pick(U32, b, 1, 0)
 
 def mx_perm_is(lt: Bool, dup: Bool) -> Bool: mxm_perm_ok(lt, dup)
-def marg_permchk.go(+nm: String, +ys: List<&2, U32>, n: U32) -> IO(Unit):
-  IO.print(String.concat([nm, "=", U32.show(mxm_b2u(mx_perm_is(mxm_perm_lt(ys, n), mxm_dup(ys, Nil{}, False{}))))]))
-
-def marg_permchk_row() -> IO(Unit):
-  do IO<Unit>:
-    marg_permchk.go("perm_ok", [1, 0, 2, 3], 4)
-    marg_permchk.go("perm_bad", [0, 0, 2, 3], 4)
-    marg_permchk.go("perm_oob", [1, 0, 2, 9], 4)
-
-# section h -- the three rows that close the measured blind spots. Each of these
-# was added because the mutation table said a rule was untested, and each names the
-# mutation that found it. A row added for that reason is a row with a job.
-# M5'S ROW. `f_ = smax(1, ceildiv(o*s - d, i))` (movement.py:606) and the clamp is
-# load-bearing for exactly ONE family: `k=3, d=2, i=5, s=1`, where `o = 1` and
-# `o*s - d = -1`, so `ceildiv(-1, 5) == 0` and the clamp is the whole answer. Every
-# OTHER fixture in this file has `f_ = 1` for the uninteresting reason that the
-# numerator is positive, so dropping the clamp moved NOTHING -- a blind spot measured,
-# not guessed. CPython, for the same case: `o = 1`, `f = 1`; without the clamp `0`.
-def f_neg_row() -> IO(Unit):
-  IO.print(String.concat(["f_neg=", mx_show(mx_pool_f(mx_pool_out([5], [2], [3], [1]), [1], [5], [2]))]))
-
-# M8'S ROW. `mxm_marg`'s catch-all answers `MDim{Nil{}, False{}}`, and with only PAD,
-# RESHAPE, PERMUTE and FLIP in the gate the catch-all is DEAD CODE -- a dead arm that
-# typechecks, which the notes record as its own hazard ("an arm after a `case _:` is
-# dead code and Bend does not say so", stated the other way round: a catch-all with no
-# fixture is equally invisible). A NON-MOVEMENT op is the fixture, and its marg must be
-# the empty `MDim`, so `add_tag = 2`. Python RAISES here
-# (`RuntimeError(f"{self.op} is not a MovementOp")`, ops.py:816) and so has no answer to
-# match; the port answers the catch-all rather than refusing, and `2` is that answer.
-# M8 changes the catch-all to `MPair` and moves this row, which is the point: the arm
-# has a fixture.
-def marg_other.go(+f: O.Found) -> IO(Unit):
-  IO.print(String.concat(["add_tag=", U32.show(marg_tag(mxm_marg(O.Found.ar(f), O.Found.i(f))))]))
-
-def G.addfix() -> O.Found:
-  +b = G.base(O.Arena.empty())
-  +c = G.c1(O.Found.ar(b), 7)
-  O.UOp.new(O.Found.ar(c), O.OpsADD{}, [O.Found.i(b), O.Found.i(c)], O.ANone{}, O.TNone{})
-
-def marg_other_row() -> IO(Unit):
-  marg_other.go(G.addfix())
-
-# M12'S ROW. `mx_dropn` clamps `ndim - len(k_)` at 0, and the only fixture that reached
-# it had `ndim >= len(k_)` -- an EQUAL pair does not exercise a `<` -- so the clamp was
-# dead. `pool_wide` is a 3-wide kernel on a 2-D input, which movement.py:599 ASSERTS
-# against, so CPython raises and the port has no answer to match. What the row pins is
-# therefore the PORT's answer -- `noop = 0` and the whole shape as `i_` -- and the
-# `o_` it prints is meaningless arithmetic on an input the kernel does not fit. That is
-# stated here rather than hidden: this row exists to make M12 move, and a row whose
-# VALUES are not CPython's is a row about the CLAMP and not about `_pool`.
-def pool_wide_row() -> IO(Unit):
-  IO.print(String.concat(["pool_wide=", mx_show(mx_pool_shape([1, 4], [3, 3, 3], [1, 1, 1], [1, 1, 1]))]))
 
 # THE TABLE IS IN `.agents/slop/tables/mixin-movement-1255.md` -- SECTION I -- THE WRITE HALF. `mixin/movement.py`'s WRAPPERS, in Python's order.
 def mxw_pbuf(slot: U32) -> O.ParamArg:
@@ -1335,27 +1094,6 @@ def mxw_pairs_node2(+ar: O.Arena, +t: T.Tensor, +op: O.Op, +a: O.Found, +b: O.Fo
 def mxw_pairs_node(+t: T.Tensor, +op: O.Op, +a: O.Found, +b: O.Found) -> T.Tensor:
   mxw_pairs_node2(O.Found.ar(b), t, op, a, b)
 
-# --- a NON-MOVEMENT node, for W7's row --------------------------------------
-# `x + 3` is `ADD(RESHAPE, CONST)` and `fold.bend` answers an ADD's shape by inheriting
-# it from its src (uop/fold.bend:1647 symbol=sym_dim.range, the Broadcastable arm). It exists ONLY to give
-# `mxw_shape_of`'s non-movement arm a fixture; no wrapper below calls it.
-def mxw_add_new2(+c: O.Found, +t: T.Tensor) -> O.Found:
-  O.UOp.new(O.Found.ar(c), O.OpsADD{}, [T.Tensor.u(t), O.Found.i(c)], O.ANone{}, O.TNone{})
-
-# the CONST is interned first, in its own `let`, and that is the whole fix.
-# `O.UOp.new(ar, ..., [T.Tensor.u(t), O.Found.i(G.c1(ar, v))], ...)` typechecked and
-# produced `add=n=6 op=Ops.ADD nsrc=2 srcops=Ops.RESHAPE|Ops.ADD` -- the ADD names ITSELF
-# as its second src. The cause is Bend's STRICT evaluation: an argument is evaluated
-# before the callee branches, so `G.c1(T.Tensor.ar(t), v)` interned into a COPY of the
-# arena and the index it returned is the slot the ADD was about to take. This is the
-# notes' "BEND IS STRICT: an argument is evaluated before the callee branches" and the
-# symptom is a self-edge, which is the one the notes also call the hardest to spot.
-def mxw_add_new(+t: T.Tensor, +v: U32) -> O.Found:
-  mxw_add_new2(G.c1(T.Tensor.ar(t), v), t)
-
-def mxw_add(+t: T.Tensor, +v: U32) -> T.Tensor:
-  T.tn_new(O.Found.ar(mxw_add_new(t, v)), O.Found.i(mxw_add_new(t, v)))
-
 # --- pad (movement.py:186-190) ----------------------------------------------
 # `ret = self._mop(Ops.PAD, tuple((x[0], s+x[0]+x[1]) if x is not None else (0, s)
 # for x, s in zip(arg, self.shape)))` and `return self if ret.shape == self.shape else
@@ -1578,122 +1316,6 @@ def mxw_base() -> T.Tensor:
 # every wrapper's node count is the BASE'S COUNT PLUS THE WRAPPER'S. An index means
 # nothing outside its own arena, so a row that rebuilt the base per call would intern
 # each node at index 0 and print a graph with no movement op in it.
-
-def mxw_row(+nm: String, +t: T.Tensor) -> IO(Unit):
-  IO.print(String.concat([nm, "=", mxw_sig(T.Tensor.ar(t), T.Tensor.u(t))]))
-
-# A `do` BLOCK HAS NO SHARED `let`, so the base is bound by the DEF and the rows take it
-# as a PARAMETER -- the same shape as `marg_pad.go`. Building the base once per row would
-# also be correct here (each row has its own arena) but the rows are meant to be READ as
-# a sequence, and one arena for the whole sequence is what makes the counts comparable.
-# THE ARENA IS `made`'s AND NOT `t`'s, and that cost a cycle. The row that first
-# printed the made node's shape read `mxw_dims_of(T.Tensor.ar(t), T.Tensor.u(made))` --
-# the BASE's arena with the MADE node's index. `Arena.node` answers the BOTTOM for an
-# index past the end, so `mxw_mv` read the bottom's op, the node was "not a movement
-# op", and `mxw_fold_shape` on a node that is not there answered the EMPTY list. The
-# symptom is a shape that is empty rather than wrong, which is why it is worth writing
-# down: the aliasing rule's usual symptom is a WRONG node, and here it was a MISSING
-# one. This file's own header names the rule three times and the third reading is the
-# one that bites.
-def mxw_dbg_shape() -> IO(Unit):
-  +t = mxw_base()
-  +made = mxw_reshape.go(t, [1, 4, 8, 8])
-  IO.print(String.concat(["dbg_made_shape=", mx_show(mxw_dims_of(T.Tensor.ar(made), T.Tensor.u(made)))]))
-
-def mxw_dbg(+t: T.Tensor) -> IO(Unit):
-  +made = mxw_reshape.go(t, [1, 4, 8, 8])
-  do IO<Unit>:
-    IO.print(String.concat(["dbg_made_u=", U32.show(T.Tensor.u(made))]))
-    IO.print(String.concat(["dbg_made_tag=", U32.show(marg_tag(mxm_marg(T.Tensor.ar(made), T.Tensor.u(made))))]))
-    IO.print(String.concat(["dbg_sk_op=", O.Ops.name(O.Arena.op(T.Tensor.ar(made), O.Arena.src(T.Tensor.ar(made), T.Tensor.u(made), 1)))]))
-    IO.print(String.concat(["dbg_sk_nsrc=", U32.show(O.Arena.nsrc(T.Tensor.ar(made), O.Arena.src(T.Tensor.ar(made), T.Tensor.u(made), 1)))]))
-    IO.print(String.concat(["dbg_sk_marg=", mx_show(MxMarg.ds(mxm_marg(T.Tensor.ar(made), T.Tensor.u(made))))]))
-    IO.print(String.concat(["dbg_mv=", U32.show(mxm_b2u(mxw_mv(O.Arena.op(T.Tensor.ar(made), T.Tensor.u(made)))))]))
-    IO.print(String.concat(["dbg_len=", Nat.show(mxw_len_nat(mxw_dims_of(T.Tensor.ar(made), T.Tensor.u(made))))]))
-    IO.print(String.concat(["dbg_budget=", Nat.show(O.Arena.budget(T.Tensor.ar(made)))]))
-    IO.print(String.concat(["dbg_same=", U32.show(mxm_b2u(mxw_same(T.Tensor.ar(made), T.Tensor.u(made), T.Tensor.u(t))))]))
-    IO.print(String.concat(["dbg_noop_same=", U32.show(mxm_b2u(mxw_same(T.Tensor.ar(mxw_reshape.go(t, [1, 4, 8, 8])), T.Tensor.u(mxw_reshape.go(t, [1, 4, 8, 8])), T.Tensor.u(t))))]))
-
-def mxw_resh_row(+t: T.Tensor) -> IO(Unit):
-  do IO<Unit>:
-    mxw_row("base", t)
-    mxw_row("resh", mxw_reshape(t, [1, 2, 8, 16]))
-    mxw_row("resh1", mxw_reshape(t, [1, 4, 64]))
-    mxw_row("resh_noop", mxw_reshape(t, [1, 4, 8, 8]))
-    mxw_row("perm", mxw_permute(t, [1, 0, 2, 3]))
-    mxw_row("perm3120", mxw_permute(t, [3, 1, 2, 0]))
-    mxw_row("perm_noop", mxw_permute(t, [0, 1, 2, 3]))
-    # `pad`'s SECOND list is the ABSOLUTE END, not the pad amount: movement.py:189 is
-    # `(x[0], s+x[0]+x[1])`, so `pad(((0,0),(0,0),(1,1),(1,1)))` has the marg
-    # `((0,1),(0,4),(1,10),(1,10))` and the `hi` list is `[1,4,10,10]`. MEASURED: the
-    # first version of this row passed the pad AMOUNTS as `hi` and `pad_noop` built a PAD
-    # whose shape was all zeros instead of returning `self`, which is the "right op, wrong
-    # graph" hole the `srcops` field exists to catch -- the op and nsrc were both right.
-    mxw_row("pad", mxw_pad(t, [0, 0, 1, 1], [1, 4, 10, 10]))
-    mxw_row("pad_noop", mxw_pad(t, [0, 0, 0, 0], [1, 4, 8, 8]))
-    mxw_row("shrink", mxw_shrink(t, [0, 0, 1, 1], [1, 4, 4, 4]))
-    mxw_row("shrink_noop", mxw_shrink(t, [0, 0, 0, 0], [1, 4, 8, 8]))
-    # the three flip rows are axis lists now, not the old 0/1 flag vectors: `flip0` is
-    # axis 0, `flip01` is axes 0 then 1, and `flip_noop` is the EMPTY axis list, which is
-    # upstream's own `for axis in ()` -- no node at all.
-    mxw_row("flip0", mxw_flip(t, [0]))
-    mxw_row("flip01", mxw_flip(t, [0, 1]))
-    mxw_row("flip_noop", mxw_flip(t, []))
-    # W7'S ROW. `mxw_shape_of`'s `case _ False{}` arm -- the one that answers a NON-
-    # movement op from the FOLD -- had NO fixture, so answering `Nil{}` there moved
-    # nothing. Every node in the rows above is a movement op, and the one non-movement
-    # node they reach (the BUFFER under the base RESHAPE) is a node `fold.bend` does not
-    # answer, so its answer is the empty list EITHER WAY. An `ADD` over the base is the
-    # fixture: it is not a movement op, and the fold DOES answer it (it inherits the
-    # shape of its src), so the row separates the two arms. This row exists because a
-    # mutation measured it, not because the arm looked untested.
-    mxw_row("add", mxw_add(t, 3))
-    IO.print(String.concat(["add_shape=", mx_show(mxw_dims_of(T.Tensor.ar(mxw_add(t, 3)), T.Tensor.u(mxw_add(t, 3))))]))
-    IO.print(String.concat(["dbg_base_shape=", mx_show(mxw_dims_of(T.Tensor.ar(t), T.Tensor.u(t)))]))
-    mxw_dbg_shape()
-    mxw_dbg(t)
-
-def main() -> IO(Unit):
-  do IO<Unit>:
-    IO.print(String.concat(["pool_k3_s2=", mx_show(mx_pool_shape([1, 4, 8, 8], [3, 3], [2, 2], [1, 1]))]))
-    IO.print(String.concat(["pool_k2_s2=", mx_show(mx_pool_shape([1, 4, 8, 8], [2, 2], [2, 2], [1, 1]))]))
-    IO.print(String.concat(["pool_k3_s1=", mx_show(mx_pool_shape([1, 4, 8, 8], [3, 3], [1, 1], [1, 1]))]))
-    IO.print(String.concat(["pool_k3_s2_d2=", mx_show(mx_pool_shape([1, 4, 8, 8], [3, 3], [2, 2], [2, 2]))]))
-    IO.print(String.concat(["pool_k1_s1=", mx_show(mx_pool_shape([1, 4, 8, 8], [1, 1], [1, 1], [1, 1]))]))
-    IO.print(String.concat(["pool_k2_s3=", mx_show(mx_pool_shape([1, 4, 8, 8], [2, 2], [3, 3], [1, 1]))]))
-    IO.print(String.concat(["pool_k3_s4=", mx_show(mx_pool_shape([1, 4, 8, 8], [3, 3], [4, 4], [1, 1]))]))
-    IO.print(String.concat(["pool_1d=", mx_show(mx_pool_shape([1, 4, 8], [3], [2], [1]))]))
-    IO.print(String.concat(["pool_3d=", mx_show(mx_pool_shape([1, 4, 4, 4, 4], [2, 2, 2], [2, 2, 2], [1, 1, 1]))]))
-    IO.print(String.concat(["pool_odd=", mx_show(mx_pool_shape([1, 4, 7, 7], [3, 3], [2, 2], [1, 1]))]))
-    IO.print(String.concat(["perm_2x2=", mx_show(mx_pool_perm(2, 2)), " len=", U32.show(mx_ulen(mx_pool_perm(2, 2)))]))
-    IO.print(String.concat(["perm_1x1=", mx_show(mx_pool_perm(3, 1)), " len=", U32.show(mx_ulen(mx_pool_perm(3, 1)))]))
-    IO.print(String.concat(["perm_2x3=", mx_show(mx_pool_perm(2, 3)), " len=", U32.show(mx_ulen(mx_pool_perm(2, 3)))]))
-    IO.print(String.concat(["perm_0x2=", mx_show(mx_pool_perm(0, 2)), " len=", U32.show(mx_ulen(mx_pool_perm(0, 2)))]))
-    IO.print(String.concat(["f_k3s2=", mx_show(mx_pool_f(mx_pool_out([8,8],[1,1],[3,3],[2,2]), [2,2], [8,8], [1,1]))]))
-    IO.print(String.concat(["f_k1s1=", mx_show(mx_pool_f(mx_pool_out([8,8],[1,1],[1,1],[1,1]), [1,1], [8,8], [1,1]))]))
-    IO.print(String.concat(["f_k3s1=", mx_show(mx_pool_f(mx_pool_out([8,8],[1,1],[3,3],[1,1]), [1,1], [8,8], [1,1]))]))
-    IO.print(String.concat(["f_k2s3=", mx_show(mx_pool_f(mx_pool_out([8,8],[1,1],[2,2],[3,3]), [3,3], [8,8], [1,1]))]))
-    IO.print(String.concat(["f_d2=", mx_show(mx_pool_f(mx_pool_out([8,8],[2,2],[3,3],[2,2]), [2,2], [8,8], [2,2]))]))
-    # THE NON-UNIFORM ROWS, and they are the only ones of these seven that can
-    # see a DIRECTION.  Every other `f_*` fixture is an all-equal shape list, so
-    # every element of `f_` is identical and reversing the list is the identity
-    # -- which is how `mx_pool_f` answered `f_` backwards through all 70 green
-    # rows.  CPython: `[smax(1,ceildiv(o*s-d,i)) for o,s,i,d in
-    # zip([3,5],[1,2],[2,3],[1,1])]` is `1,3` and the prepended build says `3,1`.
-    IO.print(String.concat(["f_nu2=", mx_show(mx_pool_f([3,5], [1,2], [2,3], [1,1]))]))
-    IO.print(String.concat(["f_nu3=", mx_show(mx_pool_f([9,2,7], [1,3,1], [4,5,2], [1,1,1]))]))
-    IO.print(String.concat(["kid_1=", mx_show(mx_pool_kid([3,3],[8,8],[1,1],[1,1]))]))
-    IO.print(String.concat(["kid_2=", mx_show(mx_pool_kid([3,3],[8,8],[2,2],[2,2]))]))
-    IO.print(String.concat(["drop=", mx_show(mx_i_(4n, 2n, [1,4,8,8])), " nn=", Nat.show(mx_nnoop(4n, 2n))]))
-    IO.print(String.concat(["drop_wide=", mx_show(mx_i_(2n, 4n, [1,4])), " nn=", Nat.show(mx_nnoop(2n, 4n))]))
-    marg_pad_row(1)
-    marg_reshape_row()
-    marg_perm_row()
-    marg_permchk_row()
-    f_neg_row()
-    marg_other_row()
-    pool_wide_row()
-    mxw_resh_row(mxw_base())
 
 # `_broadcast_to` -- `self._broadcast_to(new_shape)`, i.e. `Tensor.expand`
 # (movement.py:149-162) for a CONCRETE target.
