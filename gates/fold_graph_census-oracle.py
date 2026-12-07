@@ -120,8 +120,8 @@ def RESH22(src):
 
 
 def VAR(lo, hi, nm):
-    return UOp(Ops.PARAM, (), ParamArg(0, dtypes.weakint, vmin_vmax=(lo, hi),
-                                       multiple_of=1, name=nm, addrspace=AddrSpace.ALU))
+    return UOp(Ops.PARAM, _size_src(None), ParamArg(0, dtypes.weakint, vmin_vmax=(lo, hi),
+                                       name=nm, addrspace=AddrSpace.ALU))
 
 
 if __name__ == "__main__":

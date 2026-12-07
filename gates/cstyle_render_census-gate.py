@@ -147,15 +147,15 @@ ROWS = 425
 # AND UNDERCOUNTS THE ENUM BY HALF).
 DRIFT_PIN = {
   "tinygrad/renderer/cstyle.py":
-    "957f2bad6fd1bc3c17a1cad8d58d56cb9ec8cf8bdf5fa819aca74111f902126d",
+    "02bcb92bf97cd90fbf41820e2a16320a7a1a628a861f259a3122c73cf5f6e5e6",
   "tinygrad/uop/ops.py":
-    "743ee07146d77b8d6e03fb819a63d4fe7c48a1f74ab2af2d9080460f59a285ed",
+    "7185ae33682bfb65b50c3769e11398c8a44bdb90785a7e3de864652933fd9ccb",
   "tinygrad/dtype.py":
-    "d37944d2e66107023cc955dce457db9f256ca3cacb441bf5442c881ffa35bd60",
+    "e48a29f6a0cbe04b124950db72791f8c695c8f498cde8ea2e187e45b0f3d8606",
   "tinygrad/helpers.py":
-    "417c5664548b0e89cc7b3441694314b62c05d73cd32a7a827380244499b34550",
+    "3354aa2fdac98222b9a752a4dd8ead5a1581a5ae8aa5704cdf5468c0c4ac4c0f",
   "tinygrad/uop/__init__.py":
-    "d4029b973dfce976cccce6030a6673c647f1ed91ab142a2d0c99e5cb2fbc6bcb",
+    "568df056ae2c07ee5d8e0f658f1e5f9b2e653f7f3e7c7a48fe1513c48b7488d1",
 }
 
 # (CPython's line, the port's line), pinned on BOTH sides. An excluded-and-unpinned row is how a

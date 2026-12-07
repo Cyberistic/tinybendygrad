@@ -111,18 +111,11 @@ ROWS = (
 # (CPython's line, the port's line), pinned on both sides. Both are the two documented
 # input classes, not defects; if either is fixed, drop it from DIVERGES.
 DIVERGES = {
-    "fold_expand_sym": (
-        "fold_expand_sym=n=6 op=Ops.EXPAND nsrc=2 srcops=Ops.BUFFER|Ops.STACK dtype=i32 "
-        "shape=(2,U(Ops.SPECIAL:N),4) base=Ops.BUFFER self=0 invalid=0 "
-        "vmin=-0:2147483648 vmax=+0:2147483647",
-        "fold_expand_sym=n=6 op=Ops.EXPAND nsrc=2 srcops=Ops.BUFFER|Ops.STACK dtype=ABSENT "
-        "shape=ABSENT base=ABSENT self=- invalid=0 vmin=ABSENT vmax=ABSENT",
-    ),
     "fold_reshbare_w": (
-        "fold_reshbare_w=n=3 op=Ops.RESHAPE nsrc=2 srcops=Ops.BUFFER|Ops.PARAM dtype=i32 "
+        "fold_reshbare_w=n=5 op=Ops.RESHAPE nsrc=2 srcops=Ops.BUFFER|Ops.PARAM dtype=i32 "
         "shape=raise base=Ops.BUFFER self=0 invalid=0 "
         "vmin=-0:2147483648 vmax=+0:2147483647",
-        "fold_reshbare_w=n=3 op=Ops.RESHAPE nsrc=2 srcops=Ops.BUFFER|Ops.PARAM dtype=i32 "
+        "fold_reshbare_w=n=5 op=Ops.RESHAPE nsrc=2 srcops=Ops.BUFFER|Ops.PARAM dtype=i32 "
         "shape=(U(Ops.PARAM:w)) base=Ops.BUFFER self=0 invalid=0 "
         "vmin=-0:2147483648 vmax=+0:2147483647",
     ),

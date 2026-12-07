@@ -138,17 +138,17 @@ def row(nm: String, +f: O.Found) -> IO(Unit):
 # `Found`; `O.Found.ar`/`O.Found.i` are the grown arena and the new index.
 # ===========================================================================
 
-def pa(dt: S.Dt, size: Maybe<&2, U32>, vmm: Maybe<&2, O.PyRange>) -> O.ParamArg:
-  O.ParamArg{0, dt, size, vmm, None{}, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}}
+def pa(dt: S.Dt, vmm: Maybe<&2, O.PyRange>) -> O.ParamArg:
+  O.ParamArg{0, dt, vmm, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def cst(ar: O.Arena, n: U32) -> O.Found:
   O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
 
 def buf(ar: O.Arena, dt: S.Dt, size: U32) -> O.Found:
-  O.UOp.new(ar, O.OpsBUFFER{}, Nil{}, O.AParam{pa(dt, Some{size}, None{})}, O.TNone{})
+  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{pa(dt, None{})}, O.TNone{})
 
 def param(ar: O.Arena, dt: S.Dt, size: Maybe<&2, U32>, vmm: Maybe<&2, O.PyRange>) -> O.Found:
-  O.UOp.new(ar, O.OpsPARAM{}, Nil{}, O.AParam{pa(dt, size, vmm)}, O.TNone{})
+  O.UOp.new.param(ar, O.OpsPARAM{}, size, O.AParam{pa(dt, vmm)}, O.TNone{})
 
 def bin2(ar: O.Arena, op: O.Op, a: O.Found, b: O.Found) -> O.Found:
   O.UOp.new(ar, op, [O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})
@@ -267,9 +267,9 @@ def f_param_neg() -> O.Found:
 # A PARAM `variable`, the port's `g_mv_var`: `vmin_vmax` present, so `sym_dim` answers
 # it. `nm` is the dim's own name, which is what `dim_str` prints.
 def var(ar: O.Arena, lo: U32, hi: U32, nm: String) -> O.Found:
-  O.UOp.new(ar, O.OpsPARAM{}, Nil{},
-    O.AParam{O.ParamArg{0, S.weakint(), None{}, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(hi)}},
-      Some{1}, Some{nm}, S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}}}, O.TNone{})
+  O.UOp.new.param(ar, O.OpsPARAM{}, None{},
+    O.AParam{O.ParamArg{0, S.weakint(), Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(hi)}},
+      Some{nm}, S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 # EXPAND over a symbolic marg with a REAL end: the SPECIAL's interval is `[0, 98]`, so
 # `sym_dim` answers the `SU` and BOTH lanes print `(2,U(Ops.SPECIAL:N),4)`. This is the

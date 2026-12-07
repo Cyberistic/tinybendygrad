@@ -746,15 +746,7 @@ def nil_ds.shape(+dt: S.Dt) -> Maybe<&2, DtShape>:
     case S.Dt{_, _, S.CVoid{}, _}: late()
     case _: Some{dt_of_nil(dt)}
 
-def noop_ds.go(empty: Bool, ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  match empty:
-    case True{}: late()
-    case False{}: dt_of(S.void(), src_shape(0, ss))
-
-# NOOP: `return self.src[0]._shape if len(self.src) >= 1 else None` -- "hacks for NOOP" --
-# and the dtype is in the `always void` set.
-def noop_ds(ar: O.Arena, i: U32, ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  noop_ds.go(U32.is_zero(O.Arena.nsrc(ar, i)), ss)
+# NOOP is in `_shape`'s "late ops don't have shape" arm: no shape, dtype void.
 
 # `len(self.arg)` (ops.py:365). `ABlob` now holds the BYTES -- ops.py:201's key holds
 def binary_n.of(arg: O.Arg) -> U32:
@@ -998,8 +990,7 @@ def sym_dim.pa(pa: O.ParamArg, s: U32) -> Maybe<&1, O.Sint>:
 def sym_dim.spec(e: Maybe<&2, H.I64>, s: U32) -> Maybe<&1, O.Sint>:
   match e:
     case Some{+v}: Bool.pick(Maybe<&1, O.Sint>, O.eq_i64(v, H.i64_of_i32(1)),
-                Some{sint_of(0)}, Bool.pick(Maybe<&1, O.Sint>, O.eq_i64(v, H.i64_of_i32(0)),
-                None{}, Some{O.SU{s}}))
+                Some{sint_of(0)}, Some{O.SU{s}})
     case None{} : None{}
 
 def sym_dim.end(+ss: List<&2, U32>, +ar: O.Arena, i: U32) -> Maybe<&1, O.Sint>:
@@ -1724,7 +1715,7 @@ def dt_shape(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, +ss: List<&2, Derived>) 
     case O.OpsBITCAST{}: bitcast_ds(arg, ss)
     case O.OpsCONST{}: const_ds(arg)
     case O.OpsBINARY{}: binary_ds(arg)
-    case O.OpsNOOP{}: noop_ds(ar, i, ss)
+    case O.OpsNOOP{}: dt_of(S.void(), None{})
     case O.OpsINDEX{}: index_ds(ar, i, ss)
     case O.OpsSTACK{}: stack_ds(ss)
     case O.OpsWMMA{}: wmma_ds(ss)
