@@ -854,48 +854,104 @@ def f32_is_finite(+x: F32) -> Bool:
 def f32_is_neg(+x: F32) -> Bool:
   U32.is_ge(F32.bits(x), 2147483648)
 
-# The decimal digits after the point. The state is a `Frac` record (remainder,
-# digits so far) advanced by a top-level step, so the recursion is one structural
-# descent on the digit count.
-type Frac is Data:
-  Frac{f: F32, acc: String}
+# THE DIGITS ARE ROUNDED, NOT TRUNCATED, AND THE RULE IS `printf`'s.
+#
+# `%.2f` rounds the EXACT value of the float to the nearest `dp`-place decimal, ties to
+# even -- `printf` uses the default FE_TONEAREST and so does CPython's `f"{x:.2f}"`. The
+# old formatter walked the digits and never looked at the one AFTER the last, so it
+# TRUNCATED: the f32 nearest 2.3 is 2.29999995, and it printed `2.29` where CPython prints
+# `2.30`. That is wrong for roughly half of all inputs and a real MNIST loss sits there.
+#
+# THE ROUNDING RULE IS READ OFF THE DIGIT STREAM AND NOT OFF A SCALED NUMBER. Scaling is
+# the obvious spelling (`x = |v| * 10^dp`, round `trunc(x)` on the remainder) and it is a
+# DOUBLE ROUNDING: `9.995` is the f32 `9.9949998855`, whose exact 2-place answer CPython
+# gives as `9.99`, but `9.9949998855 * 100` is not representable in f32 and rounds UP to
+# `999.5`, so the scaled form answers `10.00`. MEASURED, both spellings, and the row is
+# `v9995`. The digit walk that was already here does not have that failure -- each step is
+# `trunc(f*10)` on a remainder below 1 -- so the fix is to keep the walk and round its
+# LAST step.
+#
+# `d` is the digit after the printed ones and `r` the remainder after THAT: `d < 5` rounds
+# down, `d > 5` rounds up, and `d == 5` rounds up unless `r` is exactly 0, which is a TIE
+# and goes to the even digit (`0.125` is exact in f32 and prints `0.12`).
+type Dig is Data:
+  Dig{n: U32, f: F32}
 
-def f32_frac.next(+f: F32) -> F32:
-  F32.sub(F32.mul(f, 10.0), U32.to_f32(F32.to_u32(F32.mul(f, 10.0))))
+def Dig.n(d: Dig) -> U32:
+  match d:
+    case Dig{n, f}: n
 
-def f32_frac.digit(+f: F32) -> Char:
-  Char.from_u32(U32.add(48, F32.to_u32(F32.mul(f, 10.0))))
+def Dig.f(d: Dig) -> F32:
+  match d:
+    case Dig{n, f}: f
 
-def f32_frac.step(+f: F32, acc: String) -> Frac:
-  Frac{f32_frac.next(f), String.append(acc, String.from_list([f32_frac.digit(f)]))}
+# `trunc(f*10)` is the digit; the remainder is what is left of that same product.
+def f32_dig.d(+f: F32) -> U32: F32.to_u32(F32.mul(f, 10.0))
 
-def f32_frac.put(fr: Frac) -> String:
-  match fr:
-    case Frac{f, acc}: acc
+def f32_dig.next(+f: F32) -> F32:
+  F32.sub(F32.mul(f, 10.0), U32.to_f32(f32_dig.d(f)))
 
-def f32_frac.go(n: Nat, fr: Frac) -> String:
-  match n:
-    case 0n: f32_frac.put(fr)
+def f32_dig.put(k: Nat, +d: Dig) -> Dig:
+  match k:
+    case 0n: d
     case Succ{p}:
-      match fr:
-        case Frac{f, acc}: f32_frac.go(p, f32_frac.step(f, acc))
+      match d:
+        case Dig{n, +f}: f32_dig.put(p, Dig{U32.add(U32.mul(n, 10), f32_dig.d(f)), f32_dig.next(f)})
+
+def f32_dig(dp: Nat, +f: F32) -> Dig: f32_dig.put(dp, Dig{0, f})
+
+def f32_round.tie(+n: U32) -> U32:
+  Bool.pick(U32, U32.is_zero(U32.and(n, 1)), n, U32.add(n, 1))
+
+def f32_round.tied(+n: U32, +r: F32) -> U32:
+  Bool.pick(U32, F32.is_eq(r, 0.0), f32_round.tie(n), U32.add(n, 1))
+
+def f32_round.up(+n: U32, +f: F32) -> U32:
+  Bool.pick(U32, U32.is_gt(f32_dig.d(f), 5), U32.add(n, 1),
+    f32_round.tied(n, f32_dig.next(f)))
+
+def f32_round(+n: U32, +f: F32) -> U32:
+  Bool.pick(U32, U32.is_lt(f32_dig.d(f), 5), n, f32_round.up(n, f))
+
+def f32_p10.go(k: Nat, acc: U32) -> U32:
+  match k:
+    case 0n: acc
+    case Succ{p}: f32_p10.go(p, U32.mul(acc, 10))
+
+def f32_p10(dp: Nat) -> U32: f32_p10.go(dp, 1)
 
 def f32_fixed.put(neg: Bool, s: String) -> String:
   match neg:
     case True{}: String.append("-", s)
     case False{}: s
 
-# `f"{x:.2f}"` on a value that came out of an f32: the integer part, a point,
-# and `dp` digits walked off the remainder.
-def f32_fixed.text3(neg: Bool, ip: U32, dp: Nat, frac: Frac) -> String:
-  f32_fixed.put(neg, String.append(String.append(U32.show(ip), "."),
-    f32_frac.go(dp, frac)))
+# `v` printed as EXACTLY `dp` digits, most significant first: `dp` halvings that prepend
+# the low digit, so a zero fraction prints `dp` zeros and not the empty string.
+def f32_digits.go(k: Nat, +v: U32, acc: String) -> String:
+  match k:
+    case 0n: acc
+    case Succ{p}: f32_digits.go(p, U32.div(v, 10),
+      String.append(String.from_list([Char.from_u32(U32.add(48, U32.mod(v, 10)))]), acc))
 
-def f32_fixed.text2(neg: Bool, dp: Nat, m: F32, +ip: U32) -> String:
-  f32_fixed.text3(neg, ip, dp, Frac{F32.sub(m, U32.to_f32(ip)), ""})
+def f32_digits(dp: Nat, v: U32) -> String: f32_digits.go(dp, v, "")
 
-def f32_fixed.text1(+m: F32, dp: Nat, neg: Bool) -> String:
-  f32_fixed.text2(neg, dp, m, F32.to_u32(F32.trunc(m)))
+# `f"{x:.{dp}f}"` on a value that came out of an f32: the integer part, a point, and the
+# exactly-`dp` rounded fraction.
+def f32_fixed.text3(neg: Bool, +ip: U32, frac: String, dot: Bool) -> String:
+  f32_fixed.put(neg, Bool.pick(String, dot,
+    String.append(String.append(U32.show(ip), "."), frac), U32.show(ip)))
+
+# THE WHOLE NUMBER AS ONE INTEGER, `ip * 10^dp + frac`, so the CARRY IS FREE: a fraction
+# that rounds to `10^dp` divides out as `ip + 1` and a zero remainder.
+def f32_fixed.text2(neg: Bool, +dp: Nat, +ip: U32, +d: Dig) -> String:
+  +p = f32_p10(dp)
+  +n = U32.add(U32.mul(ip, p), f32_round(Dig.n(d), Dig.f(d)))
+  f32_fixed.text3(neg, U32.div(n, p), f32_digits(dp, U32.mod(n, p)),
+    Bool.not(Nat.is_eq(dp, 0n)))
+
+def f32_fixed.text1(+m: F32, +dp: Nat, neg: Bool) -> String:
+  +ip = F32.to_u32(F32.trunc(m))
+  f32_fixed.text2(neg, dp, ip, f32_dig(dp, F32.sub(m, U32.to_f32(ip))))
 
 def f32_fixed.text(x: F32, dp: Nat, m: F32) -> String:
   f32_fixed.text1(m, dp, f32_is_neg(x))

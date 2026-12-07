@@ -845,14 +845,25 @@ def op_lamb_up(+up: T.Tensor, r: T.Tensor, lr: T.Tensor) -> T.Tensor:
   op_cast(op_mul_l(op_mul_l(lr, r), up), S.single())
 
 # `(self.b1 * self.m[i] + (1.0 - self.b1) * g).cast(self.m[i].dtype)` -- optim.py:167
+#
+# THE SECOND PRODUCT IS BUILT IN THE FIRST'S ARENA, AND THAT IS NOT STYLE. `Arena.merge`
+# (`tensor.bend:145`) assumes TWO DESCENDING arenas agree on every index they share, so
+# two SIBLING builds from the SAME base -- `op_mulf(ar, ...)` twice -- mint DIFFERENT
+# nodes at the SAME index, and the merge then answers the first for both. MEASURED on
+# this def before the fix: `arange`'s neighbour `adam_step` printed
+# `6 CONST/0 BUFFER/1 NOOP/0 CONST/0 MUL/2 ADD/2` with `ADD`'s two srcs the same index --
+# a step that multiplies one moment by itself. Threading `op_ar(a)` makes the two builds
+# a CHAIN, which is what `Arena` is append-only for.
 def op_mstep(+ar: O.Arena, m: U32, g: U32, +b1: F32) -> T.Tensor:
-  op_cast(op_add(op_mulf(ar, b1, T.tn_wrap_uop(ar, m)),
-    op_mulf(ar, op_1mb(b1), T.tn_wrap_uop(ar, g))), S.single())
+  +a = op_mulf(ar, b1, T.tn_wrap_uop(ar, m))
+  op_cast(op_add(a, op_mulf(op_ar(a), op_1mb(b1), T.tn_wrap_uop(op_ar(a), g))), S.single())
 
-# `(self.b2 * self.v[i] + (1.0 - self.b2) * (g * g)).cast(...)` -- optim.py:168
+# `(self.b2 * self.v[i] + (1.0 - self.b2) * (g * g)).cast(...)` -- optim.py:168, and the
+# same chain: `g * g` and then the product that uses it.
 def op_vstep(+ar: O.Arena, v: U32, +g: U32, +b2: F32) -> T.Tensor:
-  op_cast(op_add(op_mulf(ar, b2, T.tn_wrap_uop(ar, v)),
-    op_mulf(ar, op_1mb(b2), op_square(ar, g))), S.single())
+  +a = op_mulf(ar, b2, T.tn_wrap_uop(ar, v))
+  +sq = op_square(op_ar(a), g)
+  op_cast(op_add(a, op_mulf(op_ar(sq), op_1mb(b2), sq)), S.single())
 
 # `m_hat = self.m[i] / (1.0 - self.b1_t)` -- optim.py:169. `b1_t` is a TENSOR, so the
 # subtraction IS a node here -- the opposite of `(1.0 - self.b1)` above, and the two

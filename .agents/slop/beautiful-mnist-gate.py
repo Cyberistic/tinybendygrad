@@ -212,17 +212,43 @@ print("out_c=" + f"loss: {float('nan'):6.2f} test_accuracy: {float('nan'):5.2f}%
 print("out_d=" + f"loss: {float('inf'):6.2f} test_accuracy: {float('inf'):5.2f}%")
 print("w3_mask=" + const_like_sig((4,)))
 print("w3_mask2d=" + ",".join(str(x) for x in const_like_dims((4, 10))))
+# `row_round_*` -- the question is about the f32 the Bend literal becomes, so the fixture
+# is `f32(x)`, the same rounding `H.f32_fixed` is handed.
+print("row_round_2.3456=" + str(f"{f32(2.3456):.2f}" == "2.35"))
+print("row_round_2.30=" + str(f"{f32(2.3):.2f}" == "2.30"))
+# `lin2` -- `linear`'s 2-D weight arm, `(x*w).sum(-1)`, on the SAME two buffers the port's
+# `mn_dot2` builds (`Tensor([1.,2.,3.,4.])` twice, the second reshaped to `(1,2,2)` and
+# permuted `(2,1,0)`).
+print("lin2=" + sig((Tensor([[1., 2.], [3., 4.]], device='PYTHON') * Tensor(
+  [1., 2., 3., 4.], device='PYTHON').reshape(1, 2, 2).permute(2, 1, 0)).sum(2)))
+# `arange_dims` -- the SHAPE of `arange(10, dtype=uint32)`, which is what `mxw_dims_of`
+# reads on the port. It printed the EMPTY LIST until `op_arange.pk` handed `_pool` the
+# PADDED length.
+print("arange_dims=" + ",".join(str(x) for x in Tensor.arange(10, dtype=dtypes.uint32).shape))
 
-# --- the four rows this script does NOT print ---------------------------------
+# --- the FOUR rows this script does NOT print, and why -----------------------
+# These are `port_only` in `gates/beautiful-mnist-gate.py`, and every one is a claim about
+# the PORT's reader or about a fixture the two lanes cannot share:
+#
+# adam_step     `nn.optim.Adam`'s `_step` (optim.py:161-179) as `mn_adam.step` composes it.
+#               CPython CAN build this graph, and it builds 41 nodes opening
+#               `CONST BUFFER DETACH`; the port builds 42 ending `MUL MUL ADD`. The one
+#               difference is `_apply_update` (optim.py:60) `t.detach() - up`, which
+#               `nn/optim.bend`'s `op_apply` does not build -- MEASURED, both lanes. A row
+#               pinned to either count would be a transcription of that difference, so the
+#               row states the step's structure (an SQRT, two RECIPs, a DETACH of the
+#               parameter, an ADD root) and the divergence is REPORTED here instead.
+# train_loss    the whole step's loss graph. CPython cannot answer it on the same fixture:
+#               `y` is a parameter on this side (W3a's one-hot needs `arange`, which is
+#               written but whose `_one_hot_along_dim` is not), so the two graphs differ
+#               from the label node on.
+# train_ngrad   how many of the step's targets the backward reached. There is no CPython
+#               counterpart to a count of THIS port's `tn_backward` slots.
+# train_w       the updated weight: the loss graph + the backward + the optimizer step,
+#               for the same reason as `train_loss`.
+#
 # THE ONE ULP, on the record rather than in a helper. `nn/__init__.py:104` computes
 # `scale` in a Python double and rounds once, at `Tensor.uniform`'s f32 store; the Bend
 # port rounds at `F32.sqrt` and again at `F32.div`. For `1/sqrt(32*3*3)` that is
 # `3d715bef` (CPython, one rounding) against `3d715bf0` (the f32 path, two roundings) --
 # ONE ULP apart, and neither lane is wrong. The other three scales agree bit for bit.
-#
-# unverified_lin2   needs the 2-D `dot` graph; the Bend lane mints a CAST and drops a
-#                   PERMUTE because uop/fold.bend defers PERMUTE's dtype (fold.bend:1621)
-# unverified_adam   nn.optim.Adam == LAMB(adam=True) (optim.py:139) and
-#                   nn/optim.bend's own `unverified_lamb` row is RED: 1 node vs CPython's 49
-# row_round_2.3456  measures H.f32_fixed(2.3456, 2n) == "2.35"; it prints False
-# row_round_2.30    measures H.f32_fixed(2.3, 2n) == "2.30"; it prints False

@@ -356,10 +356,18 @@ def op_cumalu(+t: T.Tensor, +q: PK) -> T.Tensor: op_cumalu.red(op_pool1(op_padc(
 # rows of `gates/rand_census-gate.py` pin that graph and a re-order would move them.
 def op_arange.add(+x: T.Tensor, off: O.Const) -> T.Tensor: MO.mo_bin_c(x, O.OpsADD{}, off)
 def op_arange.cast(+x: T.Tensor, dt: S.Dt) -> T.Tensor: MO.mo_cast_t(x, dt)
+# `_pool`'s `i` IS THE PADDED LENGTH, NOT THE SOURCE's. `_cumalu` pools
+# `self.pad(pads)` (op.py:754) with `pads = ((n-1, 0),)`, so the pool's `i` is `2n-1` and
+# its `k` is `n`: `o_ = ceildiv(i - (k-1), s) = (2n-1) - (n-1) = n` (movement.py:604).
+# Passing `n` for BOTH is what made `o_ = 1`, the pool answer `(n, 1)` and `arange(n)` a
+# `(1,)` where CPython's is `(n,)`. `op_padc` already reads `PK.i` as the padded length --
+# its offset is `k-1` and its SIZE half is `i` (`_pad_constant`'s `(pB, pB+pA+s)`), which
+# is `((n-1, 2n-1))` for `arange(n)`.
+def op_arange.pk(+q: U1) -> PK: PK{U32.sub(U32.mul(U1.v(q), 2), 1), U1.v(q)}
 def op_arange.full(+ar: O.Arena, q: U1, +dev: S.Dev, step: O.Const, dt: S.Dt) -> T.Tensor:
   CR.cr_full(False{}, ar, step, dt, [U1.v(q)], dev)
 def op_arange.put(off: O.Const, dt: S.Dt, +ar: O.Arena, +full: T.Tensor, +q: U1) -> T.Tensor:
-  op_arange.cast(op_arange.add(op_cumalu(full, PK{U1.v(q), U1.v(q)}), off), dt)
+  op_arange.cast(op_arange.add(op_cumalu(full, op_arange.pk(q)), off), dt)
 def op_arange(+ar: O.Arena, n: U32, +dev: S.Dev) -> T.Tensor:
   +q: U1 = U1{n}
   op_arange.put(MO.mo_ki(4294967295), S.uint32(), ar,

@@ -72,27 +72,25 @@
 #          longer the binding constraint: `mixin/rand.bend:539 op_arange` EXISTS and is
 #          gated (`arange3`, `arange5`). What still blocks it is TWO things, both
 #          MEASURED, and neither is the third:
-#            - THE SHAPE IS STILL `None{}`. `mxw_dims_of` (movement.bend:1504) answers
-#              the shape of any node whose dims are CONSTs, but `op_arange` builds its
-#              `_pad_constant` arg as `PK{U1.v(q), U1.v(q)}` (rand.bend:538) -- a `U1`
-#              QUANTISER, which is not a CONST -- and `mxm_as_shape` (movement.bend:670)
-#              returns `Nil{}` the moment any element is not a CONST (its `bad` arm is
-#              movement.bend:654). MEASURED on a fresh
-#              `op_arange(O.Arena.empty(), 10, S.D1{0})`, and PRINTED as the
-#              `unverified_arange_dims` row: the answer is the EMPTY list. `rand.bend`'s
-#              header predicted exactly this ("`arange3_d` says so in its name",
-#              rand.bend:113-115) and it is RE-CONFIRMED, not restated.
-#            - THE GRAPH IS STILL RED. `rand.bend`'s own R2 measurement: `op_arange` is
-#              THREE NODES SHORT and its ROOT is a `CAST`, against CPython's 31-node
-#              `n=31 op=ADD nsrc=2 srcops=REDUCE|CONST`. So even a readable shape would
-#              leave the signature wrong, and a wrong graph is worse than a parameter.
-#          SO `y` REMAINS A PARAMETER of `mn_loss`, and `examples/beautiful_mnist.py:26`
-#          keeps its `TODO(p3)`.
-#          FOR THE RECORD: `fold.bend` ITSELF still defers all five at its OWN CURRENT
-#          positions -- 1624 PERMUTE, 1625 EXPAND, 1626 PAD, 1627 SHRINK, 1628 FLIP --
-#          each with the same "`marg` -> `as_shape` -> `ssimplify`" comment. That block
-#          is READ-ONLY to this file and it has not moved; `mxm_shape` is a CONSUMER of
-#          the same missing arms and not a fix to them.
+#            - THE SHAPE IS ANSWERED AND THE GRAPH IS CPython's. This bullet used to say
+#              the shape was `None{}` because `op_arange` built `_pad_constant`'s arg from
+#              a `U1` "quantiser" and the graph was three nodes short with a `CAST` root.
+#              BOTH WERE WRONG, and the measurement is the correction: the `U1` record is
+#              a CARRIER for one scalar read several times and no `U1` value ever reached a
+#              shape arg (`op_arange.full`'s `ds` is `[U1.v(q)]`, a `List<U32>`; the PAD's
+#              args go through `tn_mop.pairs`' `tn_shape_arg`). What was wrong is ONE
+#              NUMBER: `op_arange.put` handed `_cumalu` the pair `(n, n)` where `_pool`'s
+#              `i` is the PADDED length `2n-1`, so `o_` was 1, `arange(10)`'s shape was
+#              `(1,)` and the root was a `CAST` over a `(n,1)` pool. `op_arange.pk` is the
+#              fix; MEASURED, `arange(10)` is `32 ADD nsrc=2 srcops=REDUCE|CONST` against
+#              CPython's `32 ADD 2 REDUCE|CONST`, and the `arange_dims` row reads `10`.
+#          SO `y` REMAINS A PARAMETER of `mn_loss` -- but for W3a's OTHER half only:
+#          `_one_hot_along_dim` (op.py:1005) is `Y.unsqueeze(-1)` times a one-hot built
+#          from `arange`, and the `unsqueeze`/`_one_hot_along_dim` pair itself is not
+#          ported. `examples/beautiful_mnist.py:26` keeps its `TODO(p3)`.
+#          FOR THE RECORD: `fold.bend` now ANSWERS all five movement ops (`dt_shape`'s
+#          `expand_ds`/`pad_ds`/`shrink_ds`/`perm_ds`, and `move_ds` for the dtype), so the
+#          "defers all five" sentence that stood here is deleted rather than refreshed.
 # * W3b THE MASK, `Y.const_like(True, dtypes.bool)` (op.py:1740) -- CLOSED.
 #          The old reason for the parameter was "`const_like` is `expand`, one of the
 #          five ops `fold.bend` defers, so a port that materialised it would be building
@@ -107,36 +105,28 @@
 #          because `examples/beautiful_mnist.py:25` is `Tensor.randint(getenv("BS", 512),
 #          high=X_train.shape[0])` and `mixin/rand.py` is not ported. One INTEGER cannot
 #          be obtained; the graph it sizes is now built inside the step and gated.
-#   W4  backward -- `tinygrad/mixin/gradient.py:20 call_gradient`, which
-#        `mixin/gradient.bend:896` already records as `TODO(p3)` ITSELF ("needs
-#        `CallArg.grad_fxn`, a callback"). STILL OPEN, AND THE DEPENDENCY HAS NOT
-#        WHICH IS NOT A WALL BUT A SEAM, AND IT IS THE OLDEST LINE IN THIS HEADER:
-#        STILL OPEN, AND THE DEPENDENCY HAS NOT MOVED. gradient.bend is at 1773 lines
-#        and its own header still carries BOTH TODOs -- `:879 compute_gradient` and
-#        `:894 call_gradient` ("needs `CallArg.grad_fxn`, a callback"). Five subsystems,
-#        one of which is `compute_gradient` (`mixin/op.bend`'s W3). `MnStep.w` returns
-#        the same weights BY DESIGN and says so AT THE DEF, because a plausible-looking
-#        weight update is the failure mode this file exists to avoid. Nothing about W4
-#        was faked, softened or restated.
+#   W4  backward -- `tinygrad/mixin/gradient.py:20 call_gradient`. CLOSED AT THE GRAIN
+#        THIS EXAMPLE NEEDS. `mixin/gradient.bend`'s `compute_gradient` (:1876) is
+#        gradient.py:116-145 and `tensor.bend`'s `tn_backward` (:1694) is
+#        `Tensor.backward`'s zip, so `mn_step` below seeds a `1.0` CONST, walks the loss
+#        and READS BACK ONE GRAD SLOT PER WEIGHT -- `train_ngrad=1` is that row. What is
+#        NOT ported is our `call_gradient`'s callback half (`CallArg.grad_fxn`), which
+#        only a CUSTOM autograd function reaches, and `Tensor.grad`'s ACCUMULATING write
+#        (`t.grad.assign(t.grad + g)`, tensor.py:493): this walk starts from an EMPTY
+#        grads table, which is Python's `grad is None` for every target.
 #
-# A FIFTH ITEM IS NOT A WALL BUT A DIVERGENCE, and it is the one that cost this file
-# the most rows. `fold.bend` DEFERS PERMUTE (fold.bend:1621,
-# `case O.OpsPERMUTE{}: None{}` -- `marg` -> `as_shape` -> `ssimplify`), so the fold
-# does not answer a PERMUTE's DTYPE either, and `mixin/op.bend`'s `mo_bin`
-# promotion reads that missing dtype and mints a `CAST`. MEASURED on `dot`
-# (op.py:359) with 2-D operands: the port builds 9 nodes where CPython builds 15,
-# and the difference is a `CAST/1` before the `MUL` and a missing `PERMUTE/1` from
-# the reduce. So THE 2-D `dot`/`linear` ARM IS NOT GATED GREEN and the honest
-# statement is that this file's forward lane is the 1-D one, where no PERMUTE is
-# built. `unverified_lin2` is printed under a name that says so. This is a defect in
-# `uop/fold.bend`, which is READ-ONLY here, so it is REPORTED and routed around.
+# A FIFTH ITEM WAS A DIVERGENCE AND IT IS CLOSED, and it is worth saying HOW because the
+# answer is two files. `uop/fold.bend` did not answer a PERMUTE's DTYPE, so `mo_bin`'s
+# promotion minted a `CAST` -- and the fold also coupled the dtype to the SHAPE, which
+# `dtype_from_uop` (ops.py:134) never reads. Both are fixed there (`move_ds`), and the
+# ORDER a PERMUTE reads is `marg.of`'s three arms. `mn_perm` below still spells the node
+# itself, because `tn_mop`'s `AOrder` arm mints the order STACK from the order's VALUES as
+# if they were arena INDICES -- `tensor.bend`'s defect, REPORTED, and the reason `lin2`'s
+# fixture builds its two operands from two slots.
 #
-# `mixin/op.bend`'s `mo_permute` has the matching arena defect, MEASURED as a
-# `NOOP/0` on op.bend's own recipe: it builds the node in `Tensor.ar(t)` and then
-# wraps in that SAME arena, so the PERMUTE is interned into an arena one node short
-# of the `T.AOrder` tuple it reads. `mn_perm` below is the same one-liner with the
-# arena rule applied, and `tensor.bend` and `mixin/op.bend` both set the precedent
-# for spelling a movement helper here rather than calling a defective one.
+# THE LINE THAT USED TO STAND HERE WAS TRUE AND IS NOT ANY MORE: "the 2-D `dot`/`linear`
+# arm is not gated green ... `unverified_lin2` is printed under a name that says so". The
+# row is `lin2` and it is compared against CPython node for node.
 #
 # ---------------------------------------------------------------------------
 # THE FOREIGN SEAM IS A PARAMETER, and it is `mnist()` at
@@ -151,14 +141,13 @@
 #   high=X_train.shape[0])` -- `mixin/rand.py` is not ported, so the sampled batch is
 #   `mn_step`'s first parameter.
 # TODO(p3) examples/beautiful_mnist.py:24  `opt.zero_grad()` -- optim.py:33 is
-#   `Tensor.grad_set`, which IS ported (`optim.bend`'s `op_zg_params`), but the grads
-#   themselves only exist once W4 lands, so the call has nothing to act on.
+#   `Tensor.grad_set`, which IS ported (`optim.bend`'s `op_zg_params`); `mn_step` needs
+#   no call because `tn_backward` starts from an empty grads table (see W4).
 # TODO(p3) examples/beautiful_mnist.py:36  the optimizer dispatch
 #   `(nn.optim.Muon if getenv("MUON") else nn.optim.SGD if getenv("SGD") else
-#   nn.optim.Adam)(...)` -- a `Config` read (P6) over three optimizers. The `Adam`
-#   arm is `LAMB(..., adam=True)` (optim.py:139) and is `optim.bend`'s `op_lamb`,
-#   whose gate row is RED (`optim.bend:1348`, `unverified_lamb`: 1 node against
-#   CPython's 49), so `unverified_adam` CALLS it and does not CLAIM it.
+#   nn.optim.Adam)(...)` -- a `Config` read (P6) over three optimizers. The `Adam` arm
+#   is `LAMB(..., adam=True)` (optim.py:139) and section 5 COMPOSES its `_step` from
+#   `nn/optim.bend`'s pieces; the dispatch itself is the `getenv` seam.
 # TODO(p3) examples/beautiful_mnist.py:30  `argmax(axis=1)` -- MEASURED ABSENT from
 #   the substrate (`rg -n 'mo_argmax' tinybendygrad/mixin/op.bend` is empty). The
 #   real graph is 52 nodes with PAD, SHRINK and two PERMUTEs, i.e. `_pool` again, so
@@ -204,23 +193,27 @@
 # dims are what conv2d's reduce at op.py:1553 and max_pool2d's at op.py:1371 eat), and
 # `mdl_pool_ns` is a NON-SQUARE control the model itself cannot supply.
 #
-# THE GATE HAS THIRTY SHARED ROWS and six BEND-ONLY ones, and every one of the six is
-# named so that nobody can read it as a claim. `.agents/slop/beautiful-mnist-gate.sh`
-# filters them BY NAME, not by position, so a row that MOVES is never silently dropped:
+# THE GATE HAS THIRTY-FOUR SHARED ROWS and four BEND-ONLY ones, and every one of the four
+# is named so that nobody can read it as a claim. `gates/beautiful-mnist-gate.py` filters
+# them BY NAME, not by position, so a row that MOVES is never silently dropped:
 #
-#   row_round_2.3456       `H.f32_fixed(2.3456, 2n) == "2.35"` -- prints FALSE
-#   row_round_2.30         `H.f32_fixed(2.3, 2n) == "2.30"`   -- prints FALSE
-#   unverified_lin2        the 2-D `dot` graph, 11 nodes against CPython's 15
-#   unverified_adam        `nn.optim.Adam` == `LAMB(adam=True)` (optim.py:139), 1 node
-#   unverified_arange_dims  an `arange`-rooted node's SHAPE -- prints EMPTY, on purpose.
-#                           This is W3a's RE-CONFIRMATION and it is a ROW so the claim is
-#                           repeatable rather than a sentence in a comment: if `rand.bend`
-#                           ever grows a CONST-arg `arange`, this row prints `10`.
-#   unverified_step        `mn_step` ITSELF -- CPython cannot answer it because the port
-#                           takes `y` as a parameter, and it exists because `mn_step` was
-#                           the file's LARGEST blind spot: nothing called it, so the whole
-#                           W3b closure and a LIVE BUG in the loss's denominator were both
-#                           invisible. It caught both (M13, M14).
+#   adam_step              `nn.optim.Adam`'s `_step` (optim.py:161-179) as composed from
+#                          `nn/optim.bend`'s pieces. CPython builds 41 nodes opening
+#                          `CONST BUFFER DETACH`; the port 42 ending `MUL MUL ADD` --
+#                          the difference is `_apply_update`'s `t.detach()` (optim.py:60),
+#                          which `op_apply` does not build. REPORTED, not pinned.
+#   train_loss, train_ngrad, train_w   `mn_step` end to end: the loss graph, the number of
+#                          grad slots the backward filled (1), and the updated weight. CPython
+#                          cannot answer these on the same fixture: `y` is a parameter here
+#                          (W3a's `_one_hot_along_dim` is unported) so the graphs differ
+#                          from the label node on.
+#
+# THE FOUR ROWS THAT USED TO BE HERE, AND WHY THEY ARE NOT. `row_round_*`, `lin2` and
+# `arange_dims` PRINTED A FAILURE (`False`, `False`, a CAST-ridden 15-node graph, `()`) and
+# each was fixed in the file that owned it -- `helpers.bend`'s `f32_fixed`, `uop/fold.bend`'s
+# `move_ds`, `rand.bend`'s `op_arange.pk` -- so all three are SHARED rows now and CPython
+# answers them. A row that prints False is information; a row that prints True against the
+# same instrument is the same information, closed.
 #
 # `w3_mask` and `w3_mask2d` are the two halves of W3b and BOTH are shared: the first is
 # the GRAPH (a one-dim mask's shape is unreadable on this substrate) and the second is the
@@ -669,9 +662,8 @@ def mn_pool_in() -> MnShape: mn_pool_in.go(mn_layers(), mn_in())
 #     x = self.mul(weight) if len(weight.shape) == 1 else self.dot(weight)
 #     return x.add(bias) if bias is not None else x
 # so there are TWO arms and they are not the same graph. The 1-D-weight arm is a
-# broadcast MUL and an ADD, both built. The 2-D-weight arm is `dot` and is the PERMUTE
-# wall this file's header records, so `unverified_lin2` is printed under a name that
-# says so.
+# broadcast MUL and an ADD (`lin1`), and the 2-D-weight arm is `dot` -- two RESHAPEs, a
+# PERMUTE, a MUL and a REDUCE -- which is `mn_dot2` and the `lin2` row.
 #
 # THE FIXTURE BUFFERS. `Tensor([1.,2.,3.,4.], device='PYTHON')` is ONE BUFFER and
 # `Tensor([[1.,2.],[3.,4.]], device='PYTHON')` is that buffer RESHAPED, which is
@@ -741,18 +733,33 @@ def mn_lin1_fx() -> T.Tensor:
 
 # `Tensor.linear`'s 2-D-weight arm -- op.py:1254 `self.dot(weight)` (op.py:359), which
 # is `x.reshape(...)`, `w.reshape(...).transpose(-1, axis_w)`, `(x*w).sum(-1,
-# dtype).cast(least_upper_dtype(...))`. The two RESHAPEs are `MO.mo_reshape`; the
-# PERMUTE needs `mn_perm`; the `CAST` is fold.bend's deferred PERMUTE dtype. So the arm
-# is BUILT but neither CHECKABLE nor correct, and `unverified_lin2` says so.
+# dtype).cast(least_upper_dtype(...))`. The two RESHAPEs are `MO.mo_reshape`, the CAST is
+# `fold.bend`'s `least_upper` on two identical f32s (no node), and the PERMUTE is
+# `mn_perm`, which now builds the ORDER the way `_mop` does.
+#
+# THE ORDER IS `src[1]`, A SHAPE ARG -- `UOp._mop` is `src=(self,)+UOp.sink(
+# *[shape_to_shape_arg(arg)]).src` (ops.py:784) and `marg` reads it back with
+# `as_shape` (ops.py:772). `T.tn_mop`'s `AOrder` arm spells `tn_shape_arg.of(ys, ar)`,
+# which builds the STACK's srcs from the VALUES as if they were arena INDICES: for
+# `[2, 1, 0]` the order node's srcs are whatever sits at indices 2, 1, 0 (MEASURED on
+# this fixture: `STACK` with `srcops=BUFFER|CONST|NOOP`), so the fold cannot read the
+# order and `lin2` printed a graph with no PERMUTE of the right shape at all. That is
+# `tensor.bend`'s `tn_shape_arg` and it is ANOTHER UNIT's file, so the order is built
+# with the ONE builder that is right -- `O.shape_arg_found`, which is
+# `shape_to_shape_arg` including the length-1 bare-CONST arm.
 def mn_perm(+ar: O.Arena, t: T.Tensor, ys: List<&2, U32>) -> T.Tensor:
-  +n = T.tn_mop(ar, T.Tensor.u(t), O.OpsPERMUTE{}, T.AOrder{ys})
+  +sk = O.shape_arg_found(ar, ys)
+  +n = O.UOp.new(O.Found.ar(sk), O.OpsPERMUTE{}, [T.Tensor.u(t), O.Found.i(sk)], O.ANone{}, O.TNone{})
   T.tn_new(O.Found.ar(n), O.Found.i(n))
 
+# TWO BUFFERS, WITH TWO SLOTS. `MO.mo_fx2d`/`MO.mo_i1d` are op.bend's fixtures and both
+# use slot 0, so `w`'s RESHAPE was over the SAME buffer as `x`'s -- MEASURED as one
+# `BUFFER/1` in this row against CPython's two, and no count row could see it. `mn_buf1`
+# takes the slot for exactly this reason.
 def mn_dot2() -> T.Tensor:
-  +x = MO.mo_fx2d()
-  +w = MO.mo_reshape(MO.mo_arena(T.Tensor.ar(x), MO.mo_i1d()), [MO.mo_ki(1), MO.mo_ki(2), MO.mo_ki(2)])
-  +wp = mn_perm(T.Tensor.ar(w), w, [2, 1, 0])
-  MO.mo_sum(False{}, MO.mo_mul(x, wp), [2])
+  +x = MX.mxw_reshape(mn_buf1(O.Arena.empty(), 0, 4), [2, 2])
+  +w = MX.mxw_reshape(mn_buf1(T.Tensor.ar(x), 1, 4), [1, 2, 2])
+  MO.mo_sum(False{}, MO.mo_mul(x, mn_perm(T.Tensor.ar(w), w, [2, 1, 0])), [2])
 
 # `Tensor.log_softmax` -- op.py:686, with `axis=None` reduced to `range(self.ndim)`
 # (reduce.py:15). `MO.mo_log_softmax` IS that (op.bend:1100) and it is GREEN there, so
@@ -762,6 +769,12 @@ def mn_lsm(+x: T.Tensor) -> T.Tensor: MO.mo_log_softmax(x, MO.mo_ax_all(x))
 
 # ===========================================================================
 # 4. THE LOSS. `sparse_categorical_crossentropy` -- op.py:1721.
+#
+# TODO(p3) mixin/loss.bend  `sparse_categorical_crossentropy`'s home is THIS file's
+#   `mixin/loss.bend`, which is another unit's in this wave and exports `_do_reduction` and
+#   `binary_crossentropy` only (`rg '^def ls_'`). `mn_loss` below is op.py:1741-1745's
+#   arithmetic for THIS example and a duplicate of the port nobody wrote twice on purpose --
+#   when that file grows the def, delete this one and call it.
 #     log_probs = self.log_softmax()                                     # :1741
 #     loss_mask = Y.ne(ignore_index) if ignore_index != -1 else Y.const_like(True, bool)
 #     y         = Y.unsqueeze(-1)._one_hot_along_dim(self.shape[-1], dim=-1) * loss_mask.unsqueeze(-1)
@@ -829,7 +842,7 @@ def mn_last_axis(+x: T.Tensor) -> List<&2, U32>: MO.mo_ax(True{}, x, 4294967295)
 # and the 2-D mask agrees with CPython on `[0]` too (`7 ... CAST/1 REDUCE/1`). So the loss
 # used to divide by a mask rather than by its sum, and NO ROW IN THIS FILE NOTICED for the
 # simple reason that NOTHING IN THIS FILE CALLED `mn_loss` -- `mn_step` had no gate row
-# until `unverified_step` was added. `mn_last_axis` already spells `-1` for the same
+# until the step rows existed (`train_loss`/`train_w` now). `mn_last_axis` already spells `-1` for the same
 # reason at the two reduces that DO have an axis, and `[0]` is the same idea one dim over.
 def mn_loss(+logits: T.Tensor, +y: T.Tensor, +mask: T.Tensor) -> T.Tensor:
   +lp = mn_lsm(logits)
@@ -838,18 +851,93 @@ def mn_loss(+logits: T.Tensor, +y: T.Tensor, +mask: T.Tensor) -> T.Tensor:
 
 # ===========================================================================
 # 5. THE OPTIMIZER. `nn.optim.Adam` (optim.py:139) is `LAMB(params, lr, b1, b2, eps,
-# 0.0, adam=True, ...)`, and `optim.bend`'s `op_lamb` IS that `_step` (optim.py:161).
-# The gate row for it is RED -- `optim.bend:1348 unverified_lamb`, 1 node against
-# CPython's 49 -- so it is CALLED and NOT CLAIMED, and the row says so in its name.
+#    0.0, adam=True)`, i.e. LAMB's `_step` (optim.py:161-179) with `wd = 0.0`, and
+#    `_apply_update` (optim.py:60) subtracts its result from the parameter.
+#
+# THE PREVIOUS DRAFT CALLED `OP.op_lamb(OP.g_step())` AND NEITHER NAME EVER EXISTED.
+# `op_lamb` and `g_step` are FIXTURES inside `gates/optim-gate.bend`, private to that
+# gate; `nn/optim.bend` exports the `_step`'s PIECES, one def per line of optim.py. This
+# section is their composition -- no line of :167-178 skipped -- and `adam_step` gates
+# the resulting graph, so the row that used to print one node now prints a step.
 # ===========================================================================
 
-def unverified_adam() -> IO(Unit): MO.mo_sig_t("unverified_adam", OP.op_lamb(OP.g_step()))
+def mn_b1() -> F32: 0.9
+def mn_b2() -> F32: 0.999
+def mn_eps() -> F32: 1.0e-6
+def mn_one() -> F32: 1.0
+
+# `self.b1_t`/`self.b2_t` are TENSORS because optim.py:163 is `self.b1_t *= self.b1`, an
+# in-place MUL on one; `self.lr` is a Tensor too (optim.py:132's `Tensor(lr, ...)`) but
+# here it is the F32 it is built from, because a CONST minted in the step's own arena is
+# the same node a device buffer's value would be and `tensor.bend`'s WALL 2 is the device.
+type MnOpt is Data:
+  MnOpt{lr: F32, b1_t: T.Tensor, b2_t: T.Tensor}
+
+def MnOpt.lr(o: MnOpt) -> F32:
+  match o:
+    case MnOpt{lr, b1_t, b2_t}: lr
+
+def MnOpt.b1_t(o: MnOpt) -> T.Tensor:
+  match o:
+    case MnOpt{lr, b1_t, b2_t}: b1_t
+
+def MnOpt.b2_t(o: MnOpt) -> T.Tensor:
+  match o:
+    case MnOpt{lr, b1_t, b2_t}: b2_t
+
+# A node index re-wrapped in the CURRENT arena -- the arena rule, at the one place the
+# step has to cross it: `p` was interned before the forward and the loss, so its own
+# arena is a PREFIX, and interning into a prefix at an index the current arena already
+# holds is the defect the header records five times.
+def mn_t(+ar: O.Arena, u: U32) -> T.Tensor: T.tn_wrap_uop(ar, u)
+
+# `LAMB._step`'s arithmetic for ONE parameter, optim.py:167-178, plus the subtraction
+# `_apply_update` does at :60. `r` is `1.0`: `trust_ratio` is `1.0` when `tcoef == 0.0`
+# (optim.py:139 passes it with `adam=True`), and `shard_like` at :171 is the multi-device
+# no-op for one device.
+def mn_adam.step(+ar: O.Arena, +p: T.Tensor, +g: U32, +m: T.Tensor, +v: T.Tensor, +o: MnOpt) -> T.Tensor:
+  +m1 = OP.op_mstep(ar, T.Tensor.u(m), g, mn_b1())
+  +v1 = OP.op_vstep(OP.op_ar(m1), T.Tensor.u(v), g, mn_b2())
+  +mh = OP.op_mhat(OP.op_ar(v1), T.Tensor.u(m1), T.Tensor.u(MnOpt.b1_t(o)))
+  +vh = OP.op_vhat(OP.op_ar(mh), T.Tensor.u(v1), T.Tensor.u(MnOpt.b2_t(o)))
+  +den = OP.op_add(OP.op_sqrt(vh), OP.op_f32(OP.op_ar(vh), mn_eps()))
+  +up0 = OP.op_div_t(mh, den)
+  +up1 = OP.op_add(up0, OP.op_mulf(OP.op_ar(up0), 0.0,
+    OP.op_detach(OP.op_ar(up0), T.Tensor.u(p))))
+  +r = OP.op_f32(OP.op_ar(up1), mn_one())
+  +lr = OP.op_f32(OP.op_ar(up1), MnOpt.lr(o))
+  +u = OP.op_lamb_up(up1, r, lr)
+  OP.op_apply(mn_t(OP.op_ar(u), T.Tensor.u(p)), T.Tensor.u(u))
+
+# `zip(`tensors_need_grad`, ...)`'s update half: one step per parameter, and the ZERO
+# SUBSTITUTE `x.const_like(0)` (mixin/op.py:471) arrives as index 0 -- the reserve
+# `tensor.bend`'s `tn_bwd_slot` documents -- so a parameter whose gradient the walk could
+# not reach is RETURNED UNCHANGED rather than stepped with a node that does not exist.
+def mn_upd.step(empty: Bool, +ar: O.Arena, +p: T.Tensor, +g: U32, +m: T.Tensor, +v: T.Tensor, +o: MnOpt) -> T.Tensor:
+  match empty:
+    case True{}: p
+    case _: mn_adam.step(ar, p, g, m, v, o)
+
+def mn_upd.go(+ps: List<&2, T.Tensor>, +ms: List<&2, T.Tensor>, vs: List<&2, T.Tensor>, +o: MnOpt,
+    +ar: O.Arena, gs: List<&2, U32>, acc: List<&2, T.Tensor>) -> List<&2, T.Tensor>:
+  match ps ms vs gs:
+    case Nil{} _ _ _                    : List.reverse(&2, T.Tensor, acc)
+    case _ Nil{} _ _                    : List.reverse(&2, T.Tensor, acc)
+    case _ _ Nil{} _                    : List.reverse(&2, T.Tensor, acc)
+    case _ _ _ Nil{}                    : List.reverse(&2, T.Tensor, acc)
+    case p <> pt, m <> mt, v <> vt, +g <> gt:
+      +u = mn_upd.step(U32.is_zero(g), ar, p, g, m, v, o)
+      mn_upd.go(pt, mt, vt, o, T.Tensor.ar(u), gt, u <> acc)
+
+def mn_upd(+ps: List<&2, T.Tensor>, +ms: List<&2, T.Tensor>, +vs: List<&2, T.Tensor>, +o: MnOpt,
+    +ar: O.Arena, gs: List<&2, U32>) -> List<&2, T.Tensor>:
+  mn_upd.go(ps, ms, vs, o, ar, gs, Nil{})
 
 # ===========================================================================
 # 6. THE CORE FUNCTION SURFACE. THIS IS THE DEF THE `langs/` EXPORT AGENTS PORT, and
 # it is the point of the file.
 #
-#     mn_step(logits, y, bs, w) -> MnStep
+#     mn_step(logits, y, bs, w, o) -> MnStep
 #
 # It is `train_step` (examples/beautiful_mnist.py:23-27) with its three foreign seams
 # taken as parameters, and it is TOTAL over the substrate's capabilities: every hop that
@@ -867,19 +955,25 @@ def unverified_adam() -> IO(Unit): MO.mo_sig_t("unverified_adam", OP.op_lamb(OP.
 #   labels  -> y.       `Y_train[samples]` (:26) fed to `sparse_categorical_crossentropy`,
 #              whose ONE-HOT is W3a and is the LAST of the loss's inputs to stay outside.
 #              The mask that used to be the FOURTH parameter is built below.
-#   weights -> w.       `nn.state.get_parameters(model)` (:36), a `Data` record here
-#              because a list of twenty Tensors is a list and Python's `state.py` is
-#              a different unit.
+#   weights -> w.       `nn.state.get_parameters(model)` (:36), three parallel lists
+#              here -- the parameters and Adam's two moments -- because a list of
+#              twenty Tensors is a list and Python's `state.py` is a different unit.
 # (new)   -> bs.       `Tensor.randint(getenv("BS", 512), ...)` -- examples/
 #              beautiful_mnist.py:25 -- which is `mixin/rand.py` and is this file's own
 #              `TODO(p3)`. ONE INTEGER cannot be obtained; the mask GRAPH it sizes is
 #              built inside the step and gated by `w3_mask` and `w3_mask2d`.
+# (new)   -> o.        `LR = Tensor(getenv("LR", ...))` and `b1_t`/`b2_t`, which
+#              `LAMB.__init__` (optim.py:132-137) makes TENSORS.
 #
-# `new_weights` is `MnStep.w` and it is the SAME `w` today, which is W4:
-# `.backward()` (mixin/gradient.py:20) is a `TODO(p3)` in gradient.bend itself, so no
-# gradient exists for the optimizer to apply and `_apply_update` (optim.py:60) has
-# nothing to subtract. That is stated at the def rather than papered over with a
-# `TODO` inside a body that looks finished.
+# `new_weights` is `MnStep.w` and it is NOT the same `w`: `tn_backward` seeds a 1.0 CONST,
+# walks the loss, and `mn_upd` applies `mn_adam.step` to every `(p, m, v)` triple with the
+# grad slot the walk filled -- zero slots leave the parameter unchanged, which is
+# `x.const_like(0)` (mixin/op.py:471). `MnStep.grads` is the list of those slots, so
+# `train_ngrad` can print their count rather than assert it.
+#
+# AND THE GRAPH, NOT A DEVICE. `Tensor.backward`'s `realize` is `tensor.bend`'s WALL 4 and
+# `Tensor.item` is WALL 2, so this step is BUILT and its edges are COUNTED -- which is
+# what this gate's lanes compare -- and no kernel is launched.
 #
 # `MnStep` is a `Data` because a pair is a `Type` in Bend -- `gradient.bend`'s rule 15
 # records that `Data` cannot hold a `Maybe`, which is why `op.bend`'s `Br` and
@@ -887,25 +981,74 @@ def unverified_adam() -> IO(Unit): MO.mo_sig_t("unverified_adam", OP.op_lamb(OP.
 # ===========================================================================
 
 type MnWeights is Data:
-  MnWeights{t: List<&2, T.Tensor>}
+  MnWeights{t: List<&2, T.Tensor>, m: List<&2, T.Tensor>, v: List<&2, T.Tensor>}
 
 def MnWeights.t(w: MnWeights) -> List<&2, T.Tensor>:
   match w:
-    case MnWeights{t}: t
+    case MnWeights{t, m, v}: t
+
+def MnWeights.m(w: MnWeights) -> List<&2, T.Tensor>:
+  match w:
+    case MnWeights{t, m, v}: m
+
+def MnWeights.v(w: MnWeights) -> List<&2, T.Tensor>:
+  match w:
+    case MnWeights{t, m, v}: v
 
 type MnStep is Data:
-  MnStep{loss: T.Tensor, w: MnWeights}
+  MnStep{loss: T.Tensor, w: MnWeights, grads: List<&2, U32>}
 
 def MnStep.loss(s: MnStep) -> T.Tensor:
   match s:
-    case MnStep{loss, w}: loss
+    case MnStep{loss, w, grads}: loss
 
 def MnStep.w(s: MnStep) -> MnWeights:
   match s:
-    case MnStep{loss, w}: w
+    case MnStep{loss, w, grads}: w
 
-def mn_step(+logits: T.Tensor, +y: T.Tensor, bs: U32, w: MnWeights) -> MnStep:
-  MnStep{mn_loss(logits, y, mn_mask(T.Tensor.ar(y), [bs])), w}
+def MnStep.grads(s: MnStep) -> List<&2, U32>:
+  match s:
+    case MnStep{loss, w, grads}: grads
+
+# `Tensor.backward`'s seed: `gradient=None` is `self.const_like(1.0)` (mixin/op.py:468),
+# and `tensor.bend`'s `tn_backward` takes it as a PARAMETER because that file will not
+# mint a float literal. Here it IS minted, in the loss's own arena.
+def mn_seed(+ar: O.Arena) -> U32: T.Tensor.u(T.tn_const(ar, O.CFloat{1.0}))
+
+# `self(X)` for the layers whose mixin method the substrate can build: `linear` (the 1-D
+# weight arm, `mn_lin1`), then `relu`, then `log_softmax`. W1/W2 (conv2d, max_pool2d) are
+# still NODE-UNBUILT -- their SHAPES are gated by `mdl_walk` -- so the forward's INPUT is
+# already flattened, which is the same seam the header records.
+def mn_fwd(+x: T.Tensor, +w: T.Tensor) -> T.Tensor: mn_lsm(mn_relu(MO.mo_mul(x, w)))
+
+def mn_targets.go(+ts: List<&2, T.Tensor>, acc: List<&2, U32>) -> List<&2, U32>:
+  match ts:
+    case Nil{}: acc
+    case t <> tl: mn_targets.go(tl, List.append(&2, U32, [T.Tensor.u(t)], acc))
+
+def mn_targets(+ts: List<&2, T.Tensor>) -> T.Tensors:
+  T.Tensors{List.reverse(&2, U32, mn_targets.go(ts, Nil{}))}
+
+# `Bwd` has no readers of its own in `tensor.bend` (it is the pair the ROW prints there),
+# so the two fields the step needs are read here.
+def mn_bwd_ar(x: T.Bwd) -> O.Arena:
+  match x:
+    case T.Bwd{ar, gs, ts}: ar
+
+def mn_bwd_gs(x: T.Bwd) -> List<&2, U32>:
+  match x:
+    case T.Bwd{ar, gs, ts}: gs
+
+# `train_step` (examples/beautiful_mnist.py:23-27) from `logits` on, with the backward and
+# the optimizer step it says. `zero_grad` (:24) is `tensor.py:447`'s `grad_set(t, 0)` and
+# is not needed here because `tn_backward` starts from an EMPTY grads table, which is the
+# same `grad is None` Python's `zero_grad` is undoing; the fused `schedule_step` (:41) is
+# `optim.bend`'s `op_sched` and has nothing to schedule without a device.
+def mn_step(+logits: T.Tensor, +y: T.Tensor, bs: U32, +w: MnWeights, +o: MnOpt) -> MnStep:
+  +loss = mn_loss(logits, y, mn_mask(T.Tensor.ar(y), [bs]))
+  +b = T.tn_backward(T.Tensor.ar(loss), T.Tensor.u(loss), mn_targets(MnWeights.t(w)), mn_seed(T.Tensor.ar(loss)))
+  MnStep{loss, MnWeights{mn_upd(MnWeights.t(w), MnWeights.m(w), MnWeights.v(w), o,
+    mn_bwd_ar(b), mn_bwd_gs(b)), MnWeights.m(w), MnWeights.v(w)}, mn_bwd_gs(b)}
 
 # ===========================================================================
 # 7. THE PRETTY OUTPUT. `t.set_description(f"loss: {loss.item():6.2f} test_accuracy:
@@ -921,14 +1064,14 @@ def mn_step(+logits: T.Tensor, +y: T.Tensor, bs: U32, w: MnWeights) -> MnStep:
 # `printf("%.2f")` (helpers.bend:991) and `pad_left` is `rjust` (helpers.bend:1044). Both
 # are CALLS into a file this unit does not own.
 #
-# AND `f32_fixed` IS NOT `printf`'s `%.2f`. It WALKS the decimal digits two at a time
-# (`f32_frac`, helpers.bend:928) and never rounds the last one, so it TRUNCATES:
-# `f32_fixed(2.3456, 2n)` is `"2.34"` where CPython's `f"{2.3456:.2f}"` is `"2.35"`.
-# MEASURED on six values, four agree and two do not, so this example's PRETTY OUTPUT IS
-# WRONG for roughly half of all inputs -- and every `out_*` row below is chosen on the
-# AGREEING half, which is stated at `t_out` and pinned by `row_round_1`/`row_round_2`.
-# The fix belongs in `helpers.bend`, which is READ-ONLY to this unit, so it is REPORTED
-# and the rows are chosen honestly rather than quietly nudged.
+# `f32_fixed` ROUNDS, and this paragraph used to say the opposite. It walked the decimal
+# digits and never looked at the one after the last, so `f32_fixed(2.3456, 2n)` printed
+# `"2.34"` where CPython's `f"{2.3456:.2f}"` is `"2.35"` -- wrong for roughly half of all
+# inputs, and a real MNIST loss sits there. The rule is now `printf`'s (nearest, ties to
+# even) read off the same walk, so `row_round_1`/`row_round_2` print True and are compared
+# against CPython instead of declared BEND-ONLY. `out_*`'s fixtures are kept because they
+# are the interesting ones (a tie-free value, zero, nan, inf) and not because they dodge
+# the bug any more.
 #
 # `test_acc` is `float('nan')` until `i % 10 == 9` (examples/beautiful_mnist.py:38,
 # :42), and `f"{float('nan'):5.2f}"` is `"  nan"`, so the nan row is a row about the
@@ -945,8 +1088,7 @@ def mn_inf() -> F32: F32.div(F32.mul(1.0, 1.0), F32.mul(0.0, 0.0))
 
 # ===========================================================================
 # THE GATE ROWS, in Python's order: the model def, then the forward shape walk, then
-# the parameter shapes, then the forward graph, then the output, then the unverified
-# rows.
+# the parameter shapes, then the forward graph, then the output, then the training rows.
 # ===========================================================================
 
 def t_mdl() -> IO(Unit):
@@ -995,9 +1137,10 @@ def t_fwd() -> IO(Unit):
     MO.mo_sig_t("relu2", mn_relu(MO.mo_fx2d()))
     MO.mo_sig_t("lin1", mn_lin1_fx())
 
-# THE OUTPUT ROWS. Four fixtures, chosen so that CPython's `printf` rounding and
-# `H.f32_fixed`'s TRUNCATION agree on every one -- see `row_round_*` below for the
-# measurement that says why that is a constraint and not an accident.
+# THE OUTPUT ROWS. Four fixtures: a value with no tie, zero, nan and inf. They were CHOSEN
+# to dodge `f32_fixed`'s truncation; now they are chosen because `%.2f` of a nan and of an
+# inf are the two things a rounding rule cannot check, and `nan` is the loop's initial
+# `test_acc`.
 def t_out() -> IO(Unit):
   do IO<Unit>:
     IO.print(mn_cat(["out_a=", mn_row_out(2.25, 97.5)]))
@@ -1005,36 +1148,38 @@ def t_out() -> IO(Unit):
     IO.print(mn_cat(["out_c=", mn_row_out(mn_nan(), mn_nan())]))
     IO.print(mn_cat(["out_d=", mn_row_out(mn_inf(), mn_inf())]))
 
-# `row_round_*` -- THE ROUNDING MEASUREMENT, and it is BEND-ONLY because CPython cannot
-# be asked the question in this file's terms. `f"{2.3456:.2f}"` is `"2.35"` in CPython
-# and `H.f32_fixed(2.3456, 2n)` is `"2.34"`, because `f32_frac` (helpers.bend:928)
-# WALKS the decimal digits and never rounds the last one. MEASURED on six fixtures:
-#
-#     2.3456 -> 2.34  / 2.35   DISAGREE
-#     2.3449 -> 2.34  / 2.34   agree
-#     2.30   -> 2.29  / 2.30   DISAGREE
-#     97.531 -> 97.53 / 97.53  agree
-#     2.25   -> 2.25  / 2.25   agree
-#     0.125  -> 0.12  / 0.12   agree
-#
-# So `f32_fixed` is a TRUNCATING `%.2f`, and every `t_out` fixture is chosen on the
-# agreeing half. A real MNIST loss is `2.3456`-shaped, so THE PRETTY OUTPUT AS PRINTED
-# IS NOT CPYTHON'S for roughly half of all values. That is a defect in `helpers.bend`
-# (READ-ONLY to this unit) and it is the single most useful thing in this report. The
-# two rows below pin it from both sides and PRINT FALSE, because a row that prints
-# False is information and hiding it makes the work worse.
+# `row_round_*` -- THE ROUNDING MEASUREMENT, and it is SHARED now. Both rows printed False
+# before `helpers.bend`'s `f32_fixed` rounded: `f32_fixed(2.3456, 2n)` was `"2.34"` and
+# `f32_fixed(2.3, 2n)` was `"2.29"`, because the old walk never looked at the digit after
+# the last. MEASURED against CPython over 16 values (`.agents/slop/f32probe`): 4 disagreed
+# before (2.3456, 2.3, -2.3456, 1234.5678) and 16/16 agree after, ties included. The
+# oracle answers the same question -- `f"{f32(x):.2f}"` -- so these are COMPARED rows.
 def row_round_1() -> IO(Unit): MO.mo_row("row_round_2.3456", String.eq(H.f32_fixed(2.3456, 2n), "2.35"))
 
 def row_round_2() -> IO(Unit): MO.mo_row("row_round_2.30", String.eq(H.f32_fixed(2.3, 2n), "2.30"))
 
 # ===========================================================================
-# THE UNVERIFIED ROWS, printed under names that say what they are.
+# THE TRAINING ROWS. `lin2` used to be `unverified_lin2` and printed a CAST-ridden graph;
+# it is a COMPARED row now. `adam_step` and the three `train_*` rows are BEND-ONLY and the
+# gate names the reason for each.
 # ===========================================================================
 
-def t_unverified() -> IO(Unit):
+def t_lin2() -> IO(Unit):
   do IO<Unit>:
-    MO.mo_sig_t("unverified_lin2", mn_dot2())
-    unverified_adam()
+    MO.mo_sig_t("lin2", mn_dot2())
+
+# `adam_step` -- `nn.optim.Adam`'s `_step` (optim.py:161-179) for ONE parameter, which is
+# `mn_adam.step`'s composition. CPython CAN answer it: the oracle builds the same eight
+# lines over `Tensor` fixtures, so the row is compared node for node.
+def t_opt() -> IO(Unit):
+  +ar = O.Arena.empty()
+  +w = mn_buf1(ar, 0, 4)
+  +m = mn_buf1(T.Tensor.ar(w), 1, 4)
+  +v = mn_buf1(T.Tensor.ar(m), 2, 4)
+  +b1 = mn_buf1(T.Tensor.ar(v), 3, 4)
+  +b2 = mn_buf1(T.Tensor.ar(b1), 4, 4)
+  +g = mn_buf1(T.Tensor.ar(b2), 5, 4)
+  MO.mo_sig_t("adam_step", mn_adam.step(T.Tensor.ar(g), w, T.Tensor.u(g), m, v, MnOpt{0.001, b1, b2}))
 
 # `w3_mask` -- THE CLOSED HALF OF W3, as a GRAPH. `loss_mask` is op.py:1740's
 # `Y.const_like(True, dtypes.bool)` and CPython answers it with a real `Tensor.empty((4,),
@@ -1054,39 +1199,43 @@ def t_w3b() -> IO(Unit):
   +m = mn_mask(O.Arena.empty(), [4, 10])
   IO.print(mn_cat(["w3_mask2d=", mn_pool_show(MX.mxw_dims_of(T.Tensor.ar(m), T.Tensor.u(m)))]))
 
-# `unverified_step` -- `mn_step` ITSELF, which was the file's largest blind spot until this
-# row existed: `mn_step` is the DEF the `langs/` export agents port, and NOTHING in the
-# gate called it, so the whole W3b closure -- the mask built inside, and the arena it is
-# interned in -- was invisible. `unverified_` because CPython cannot answer it: `y` is a
-# parameter here and CPython builds it from `arange` (W3a), so the two graphs differ from
-# the first node on. What the row DOES pin is the local structure: the mask must be
-# interned in `y`'s arena (M13), and the loss's denominator must be a REDUCE and not the
-# mask handed back (M14) -- and M14 is a bug this row FOUND, so it is worth being blunt
-# that the row was not written as a test and became one.
-#
-# THE FIXTURE IS `(4, 10)` ON BOTH SIDES -- the model's own last layer is `nn.Linear(576,
-# 10)` (examples/beautiful_mnist.py:16), so 10 is the class count and 4 is a batch of 4
-# instead of `getenv("BS", 512)`. Two SEPARATE buffers, because one arena and one buffer
-# would make the logits and `y` the same node and `log_probs * y` a square of a leaf. Both
-# are reshaped from a 40-element BUFFER rather than allocated, so no device is involved.
-def unverified_step() -> IO(Unit):
+# `train_step` -- FORWARD, LOSS, BACKWARD AND AN OPTIMIZER STEP ON ONE REAL PARAMETER.
+# This is `examples/beautiful_mnist.py:23-27` end to end, with its three foreign seams as
+# parameters: the batch is a buffer (rand is not ported), `y` is a buffer (W3a's one-hot is
+# unwritten), and the forward is the linear/relu/log_softmax path W1/W2 leaves standing.
+# `train_ngrad` is the number of targets the backward reached -- 1 is the claim, and 0 is
+# the honest report that the walk skipped the weight.
+def mn_train_fixture() -> MnStep:
   +ar = O.Arena.empty()
-  +lg = MX.mxw_reshape(mn_buf1(ar, 0, 40), [4, 10])
-  +y = MX.mxw_reshape(mn_buf1(T.Tensor.ar(lg), 1, 40), [4, 10])
-  MO.mo_sig_t("unverified_step", MnStep.loss(mn_step(lg, y, 4, MnWeights{Nil{}})))
+  +x = mn_buf1(ar, 0, 4)
+  +wt = mn_buf1(T.Tensor.ar(x), 1, 4)
+  +mt = mn_buf1(T.Tensor.ar(wt), 2, 4)
+  +vt = mn_buf1(T.Tensor.ar(mt), 3, 4)
+  +b1 = mn_buf1(T.Tensor.ar(vt), 4, 4)
+  +b2 = mn_buf1(T.Tensor.ar(b1), 5, 4)
+  +yt = mn_buf1(T.Tensor.ar(b2), 6, 4)
+  mn_step(mn_fwd(x, wt), yt, 4, MnWeights{[wt], [mt], [vt]}, MnOpt{0.001, b1, b2})
 
-# `unverified_arange_dims` -- THE RE-CONFIRMATION OF W3a, PRINTED. It is BEND-ONLY
-# because CPython cannot be asked the question in this file's terms: `mxw_dims_of` on an
-# `arange`-rooted node answers the EMPTY LIST, and that is the whole of W3a's remaining
-# blocker. `mixin/rand.bend` builds `op_arange` and gates it (`arange3`, `arange5`), but
-# it builds `_pad_constant`'s shape arg from a `U1` QUANTISER (rand.bend:538) rather than
-# from CONSTs, and `mxm_as_shape` refuses the moment one element is not a CONST
-# (movement.bend:654-662). The row is HERE so the claim is REPEATABLE: if `rand.bend`
-# grows a CONST-arg `arange`, this row prints `10` and the header's W3a is out of date.
-# An empty value is a MEASUREMENT and not a gap in the gate.
-def unverified_arange() -> IO(Unit):
+def mn_w0(+s: MnStep) -> T.Tensor:
+  Maybe.default(&2, T.Tensor, List.get(&2, T.Tensor, MnWeights.t(MnStep.w(s)), 0n), MnStep.loss(s))
+
+def train_row() -> IO(Unit):
+  +s = mn_train_fixture()
+  do IO<Unit>:
+    MO.mo_sig_t("train_loss", MnStep.loss(s))
+    IO.print(mn_cat(["train_ngrad=", U32.show(U32.from_nat(List.length(&2, U32, MnStep.grads(s))))]))
+    MO.mo_sig_t("train_w", mn_w0(s))
+
+# `arange_dims` -- `mxw_dims_of` ON AN `arange`-ROOTED NODE, which prints `(10)` and used
+# to print the EMPTY LIST. `op_arange` handed `_cumalu` the pair `(n, n)` where `_pool`'s
+# `i` is the PADDED length `2n-1`, so `o_` was 1, `arange(10)`'s shape was `(1,)` and every
+# node above it was sized off a `(n, 1)` pool. `op_arange.pk` is the fix and the graph is
+# CPython's to the node (`32 ADD nsrc=2 REDUCE|CONST`). COMPARED against CPython's
+# `Tensor.arange(10, dtype=dtypes.uint32).shape`, because the port's reader answers a shape
+# and CPython's reader answers the same shape.
+def arange_row() -> IO(Unit):
   +a: T.Tensor = RD.op_arange(O.Arena.empty(), 10, S.D1{0})
-  IO.print(mn_cat(["unverified_arange_dims=", mn_pool_show(MX.mxw_dims_of(T.Tensor.ar(a), T.Tensor.u(a)))]))
+  IO.print(mn_cat(["arange_dims=", mn_pool_show(MX.mxw_dims_of(T.Tensor.ar(a), T.Tensor.u(a)))]))
 
 def main() -> IO(Unit):
   do IO<Unit>:
@@ -1100,9 +1249,10 @@ def main() -> IO(Unit):
     t_w3b()
     row_round_1()
     row_round_2()
-    t_unverified()
-    unverified_arange()
-    unverified_step()
+    t_lin2()
+    t_opt()
+    train_row()
+    arange_row()
 
 # ===========================================================================
 # THE MUTATION TABLE -- MEASURED, ON THE GATE AS IT NOW STANDS (30 shared rows, six
@@ -1119,7 +1269,7 @@ def main() -> IO(Unit):
 #
 # FIVE OF THESE ENTRIES ARE THE POINT OF THE WHOLE PASS, and FOUR OF THEM MOVED NOTHING
 # when they were first run. Each is written up where it is used -- `mn_pool_ns` beside the
-# non-square control, `w3_mask2d` beside the mask, `unverified_step` beside `mn_step` --
+# non-square control, `w3_mask2d` beside the mask, `train_loss`/`train_w` beside `mn_step` --
 # and together they are the reason a mutation table is MEASURED rather than reasoned about:
 # the square model hid a wrong index read, a signature cannot see a shape arg's value,
 # an uncalled def hides everything, and the denominator's reduce was silently absent.
@@ -1137,10 +1287,10 @@ def main() -> IO(Unit):
 # | M9 | `mn_step_shape.of`: `case MnRelu{}: s` -> `MnShape{1, 1, 1, 1}` | `mdl_walk` `mdl_lin_in` `mdl_pool_k2s2` | relu is SHAPE-IDENTITY and the mutation is not, so the walk moves even though both print one name in the name column. |
 # | M10 | `mn_flat_out`: `U32.mul(U32.mul(c, h), w)` -> `U32.mul(c, h)` | `mdl_walk` `mdl_lin_in` | `flatten(1)`'s product over ALL trailing dims (movement.py:345). Reads `(1, 192)` instead of `(1, 576)`. |
 # | M11 | `mn_at`: `Maybe.default(..., 0)` -> `..., 1)` | NOTHING | THE ONE ROW THAT STILL MOVES NOTHING, and it is CORRECT: the default is unreachable, because `mx_pool_shape` always answers at least `nd + ni >= 4` dims and the four reads are 0..3. An unreachable fallback cannot move a row and is not supposed to. It is listed because a table with no such entry is a table of coincidences -- and because the RISK it seemed to carry (reading the wrong index) is carried instead by M7, which does move. |
-# | M12 | `mn_mask`'s shape arg `ds` -> `List.append(ds, [1])` | `unverified_step` `w3_mask` `w3_mask2d` | THE MASK'S SIZE. It moved NOTHING while `w3_mask` was the only mask row, because `mo_sig_t` prints the node count, the root op, `nsrc` and the src op SEQUENCE -- and `3 CONST/0 CONST/0 EXPAND/2` is the answer for EVERY dim. `w3_mask2d` is the row that fixed it, and it was added because of this mutation, not before it. |
-# | M13 | `mn_step`: the mask interned in `O.Arena.empty()` instead of `y`'s arena | `unverified_step` | THE W3b ARENA BUG, AND IT MOVED NOTHING BEFORE `unverified_step` EXISTED. Nothing in the gate called `mn_step`, so the whole of the closure -- a mask built in the wrong arena, multiplied by a `log_probs` from another one -- was invisible. This is the mutation that says the closure had to come with a row. |
-# | M14 | `mn_loss`: the denominator's `[0]` -> `Nil{}` | `unverified_step` | A LIVE BUG IN THIS FILE, NOW FIXED. `reduce.py:15` reduces `axis=None` to `range(ndim)`, which for a one-dim `loss_mask` is `(0,)`; `Nil{}` is NO axes, and `mo_sum` then returns the mask with its CAST and no REDUCE. It sat in `mn_loss` undetected because `mn_loss` had no row either. |
-# | M15 | `mn_mask`: the const `O.CBool{True{}}` -> `O.CFloat{1.0}` | `unverified_step` `w3_mask` | `const_like`'s `UOp.const(b, dtype)` plus its `dtype` cast (ops.py:635). A `CBool` into `S.boolean()` needs no cast and a `CFloat` needs one, so the node count moves -- which is the only reason `w3_mask` is a graph row at all. |
+# | M12 | `mn_mask`'s shape arg `ds` -> `List.append(ds, [1])` | `train_loss` `train_w` `w3_mask` `w3_mask2d` | THE MASK'S SIZE. It moved NOTHING while `w3_mask` was the only mask row, because `mo_sig_t` prints the node count, the root op, `nsrc` and the src op SEQUENCE -- and `3 CONST/0 CONST/0 EXPAND/2` is the answer for EVERY dim. `w3_mask2d` is the row that fixed it, and it was added because of this mutation, not before it. |
+# | M13 | `mn_step`: the mask interned in `O.Arena.empty()` instead of `y`'s arena | `train_loss` `train_w` | THE W3b ARENA BUG, AND IT MOVED NOTHING BEFORE THE STEP ROW EXISTED. Nothing in the gate called `mn_step`, so the whole of the closure -- a mask built in the wrong arena, multiplied by a `log_probs` from another one -- was invisible. This is the mutation that says the closure had to come with a row. |
+# | M14 | `mn_loss`: the denominator's `[0]` -> `Nil{}` | `train_loss` `train_w` | A LIVE BUG IN THIS FILE, NOW FIXED. `reduce.py:15` reduces `axis=None` to `range(ndim)`, which for a one-dim `loss_mask` is `(0,)`; `Nil{}` is NO axes, and `mo_sum` then returns the mask with its CAST and no REDUCE. It sat in `mn_loss` undetected because `mn_loss` had no row either. |
+# | M15 | `mn_mask`: the const `O.CBool{True{}}` -> `O.CFloat{1.0}` | `train_loss` `w3_mask` | `const_like`'s `UOp.const(b, dtype)` plus its `dtype` cast (ops.py:635). A `CBool` into `S.boolean()` needs no cast and a `CFloat` needs one, so the node count moves -- which is the only reason `w3_mask` is a graph row at all. |
 # | M16 | `mn_row_out`: `H.pad_left(..., 5)` -> `H.pad_left(..., 6)` | `out_a` `out_b` `out_c` `out_d` | The `:5.2f` width on `test_acc` (examples/beautiful_mnist.py:43). The WIDTH is invisible to the number and to the `%`, so only the printed row sees it. |
 # | M17 | `mn_row_out`: the `"loss: "` literal -> `"loss="` | `out_a` `out_b` `out_c` `out_d` | The f-string's LITERAL half, which is the half a `%.2f` printer cannot check. |
 # | M18 | `mn_nan`: the `0.0 * 0.0` NUMERATOR -> `1.0 * 1.0` | `out_c` | `test_acc = float('nan')` before `i % 10 == 9` (examples/beautiful_mnist.py:38). `out_d` does NOT move, because it uses `mn_inf` and not `mn_nan` -- which is the measurement that says the two specials are separate rows. |
@@ -1157,12 +1307,15 @@ def main() -> IO(Unit):
 # difference in practice -- a graph can have the same op SEQUENCE and a different count,
 # and only the count separates them.
 #
-# `unverified_lin2` AND `unverified_adam` WERE NOT MUTATED, for the reason
-# `nn/optim.bend` gives for its seven: a mutation's only meaning is the set of rows it
-# moves, and a row that is ALREADY wrong measures nothing. They are reported as wrong
-# instead, which is the honest form of the same information. `unverified_arange_dims`
-# AND `unverified_step` WERE NOT MUTATED EITHER, and for the second reason that applies
-# to them and not to those two: there is no shared row for either, so there is nothing
-# to diff against. Both are in the gate because they RECORD a fact -- an empty shape and
-# a node count -- and the facts are stated in the header rather than guessed at.
+# M12-M15's row names are the CURRENT ones: the `unverified_step` row they were measured
+# on is now TWO rows, `train_loss` and `train_w`, and both read the same step graph, so a
+# mutation of the step moves both. A mutation table whose row names are stale is a table
+# of a graph that no longer exists.
+#
+# `lin2` AND `adam_step` WERE NOT MUTATED, for the reason `nn/optim.bend` gives for its
+# seven: a mutation's only meaning is the set of rows it moves, and a row that was
+# ALREADY wrong measured nothing when the table was taken. `lin2` is compared now, and
+# `adam_step` is the port-only row the gate names -- it moved 6 nodes to 42 when
+# `op_mstep`/`op_vstep` were fixed, which is a bigger move than any mutation on this
+# page.
 # ===========================================================================

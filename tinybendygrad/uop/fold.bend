@@ -1226,65 +1226,98 @@ def perm.go(ys: List<&2, U32>, +ps: List<&2, O.Sint>, +x: Perm) -> Perm:
 def perm_init(ys: List<&2, U32>, +ps: List<&2, O.Sint>) -> Perm:
   perm.go(ys, ps, Perm{Nil{}, Nil{}, True{}})
 
-def perm_ds.of_walk(+x: Perm, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  dt_of_if(Perm.ok(x), src_dt(0, ss), Some{Perm.ds(x)})
+# THE MOVEMENT DTYPE IS `src[0]`'s WHATEVER THE SHAPE ANSWERS. All five movement ops are
+# `GroupOp.PassthroughDType` (`tinygrad/uop/__init__.py:118`), so `dtype_from_uop`
+# (`ops.py:134`) answers before `_shape` (`ops.py:392`) is ever reached -- the two are
+# SEPARATE properties and only the second reads `marg`. `dt_of` is that separation, and
+# COUPLING THEM WAS A REAL BUG: a PERMUTE whose order the arm could not read answered
+# `None`, so the dtype it never needed the order for went with it, and every consumer that
+# promotes on it (`mixin/op.bend`'s `mo_bin`) minted a `CAST` to `void`. MEASURED on the
+# 2-D `dot` graph before this: `PERMUTE` shape=ABSENT dtype=ABSENT, and a `CAST/1` before
+# the `MUL`. After: dtype=f32, shape still ABSENT, no CAST.
+def move_ds(ok: Bool, shape: Maybe<&2, List<&2, O.Sint>>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
+  dt_of(src_dt(0, ss), Bool.pick(Maybe<&2, List<&2, O.Sint>>, ok, shape, None{}))
 
-def perm_ds.of(ys: List<&2, U32>, ps: Maybe<&2, List<&2, O.Sint>>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
+# `case Ops.PERMUTE: if sorted(self.marg) != list(range(len(ps))): raise; return
+# tuple(ps[i] for i in self.marg)` -- ops.py:402-404. Two checks, and they are the two
+# halves of `sorted(marg) == list(range(len(ps)))`: every index DISTINCT and in range
+# (`Perm.ok`, read by `perm_step` through `List.get`), and the order EXACTLY as long as the
+# source is deep (`perm_ds.check`'s third argument). A short order passed the first check
+# and answered a shape of the wrong rank, which is a wrong answer and not a deferral.
+def perm_ds.check(+x: Perm, +ss: List<&2, Derived>, lenok: Bool) -> Maybe<&2, DtShape>:
+  move_ds(Bool.and(Perm.ok(x), lenok), Some{Perm.ds(x)}, ss)
+
+def perm_ds.of(+ys: List<&2, U32>, ps: Maybe<&2, List<&2, O.Sint>>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   match ps:
-    case Some{p}: perm_ds.of_walk(perm_init(ys, p), ss)
+    case Some{+p}: perm_ds.check(perm_init(ys, p), ss,
+      Nat.is_eq(List.length(&2, U32, ys), List.length(&2, O.Sint, p)))
+    case None{}  : move_ds(False{}, None{}, ss)
+
+# THE ORDER IS A SHAPE ARG IN `src[1]` -- upstream's `_mop` (`ops.py:784`) builds
+# `src=(self,)+UOp.sink(*[shape_to_shape_arg(arg)]).src` and `marg` (`ops.py:772`) reads it
+# back with `as_shape`. And `PERMUTE`'s reader IS `as_shape`'s reader (`ops.py:806-808): a
+# bare CONST is a ONE-ELEMENT shape, a STACK is its `src`s' values, and neither is
+# `marg.one`'s `(ssimplify(self),)` arm. So the order is `marg.of` -- ONE walk, already
+# written, over those same arms -- and `order_cnt` converts its `Sint`s to indices.
+#
+# The old spelling accepted ONLY `OpsSTACK` and turned every unreadable element into 0.
+# MEASURED on a one-element order (a BARE CONST -- `shape_to_shape_arg` returns `src[0]` for
+# a 1-tuple, ops.py:110): it answered `Nil{}`, an EMPTY order, so the arm printed `shape=()`
+# for a `(4,)` source. A defaulted 0 is worse on a longer order: it reads as a duplicate at
+# best and as a plausible permutation at worst.
+#
+# ONE def for the walk, because Bend has no forward references and a `Maybe` computed inside
+# an arm is a computed scrutinee. `c` is the count of the element JUST CONSUMED, so the
+# recursion appends it and the tail's own count comes from the next step -- a `Nil` tail is
+# where the last element lands, and that is why `put` rather than the accumulator is
+# returned there.
+def order_cnt.put(c: Maybe<&1, U32>, acc: Maybe<&2, List<&2, U32>>) -> Maybe<&2, List<&2, U32>>:
+  match c acc:
+    case Some{v} Some{a}: Some{List.append(&2, U32, a, [v])}
+    case _ _            : None{}
+
+def order_cnt.go(xs: List<&2, O.Sint>, c: Maybe<&1, U32>, +acc: Maybe<&2, List<&2, U32>>) -> Maybe<&2, List<&2, U32>>:
+  match xs:
+    case Nil{}  : order_cnt.put(c, acc)
+    case s <> t : order_cnt.go(t, count_of(s), order_cnt.put(c, acc))
+
+def order_cnt.first(xs: List<&2, O.Sint>) -> Maybe<&2, List<&2, U32>>:
+  match xs:
+    case Nil{}  : Some{Nil{}}
+    case s <> t : order_cnt.go(t, count_of(s), Some{Nil{}})
+
+def order_cnt(m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, List<&2, U32>>:
+  match m:
+    case Some{xs}: order_cnt.first(xs)
     case None{}  : None{}
 
-# THE RESHAPE USES -- MEASURED 2026-11-10:
-# UPSTREAM's `marg` (`ops.py:772`) IS `case Ops.PERMUTE: return self.src[1].as_shape`, AND
-# UPSTREAM's `_mop` (`ops.py:784,790-791`) BUILDS THE NODE AS
-# AND THE PORT's `marg` (`fold.bend:1751`) ALREADY READS `src[1]` AND
-# PERMUTE's READER IS THE RESHAPE's READER, AND THE PORT WAS USING
-# SPELLS BOTH -- EXACTLY AS UPSTREAM's `shape_to_shape_arg` (`ops.py:112`) SPELLS
-def order_srcs.const(+ar: O.Arena, s: U32) -> U32:
-  H.lo32(Maybe.default(&2, H.I64, const_i64(O.Arena.arg(ar, s)), H.i64_of_i32(0)))
-
-def order_srcs.go(+ar: O.Arena, ss: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
-  match ss:
-    case Nil{}   : acc
-    case s <> t  : order_srcs.go(ar, t, List.append(&2, U32, acc, [order_srcs.const(ar, s)]))
-
-def order_srcs.srcs(+ar: O.Arena, s: U32) -> List<&2, U32>:
-  order_srcs.go(ar, O.Arena.srcs(ar, s), Nil{})
-
-def order_srcs.op(k: O.Op, +ar: O.Arena, s: U32) -> List<&2, U32>:
-  match k:
-    case O.OpsSTACK{}: order_srcs.srcs(ar, s)
-    case _: Nil{}
-
-def order_srcs.of(k: O.Op, +ar: O.Arena, s: U32) -> List<&2, U32>:
-  order_srcs.op(k, ar, s)
-
-# AND THE SOURCE's DIMS ARE NOT `marg` -- MEASURED 2026-11-11 ON THE
-# PERMUTE IS `(l0:1,l0:5,l0:3)` AND THE PORT's WAS `(l0:0,l0:1,l0:2)`
-# AND UPSTREAM's `_shape` (`ops.py:394-396`) IS `tuple(ps[i] for i in
-# `ps`, AND THE PORT's `perm.go` WALKS THE ORDER AND INDEXES `ps`
-def perm_ds(+ar: O.Arena, i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
+def order_srcs(+ar: O.Arena, i: U32) -> Maybe<&2, List<&2, U32>>:
   +s = O.Arena.src(ar, i, 1)
-  perm_ds.of(order_srcs.of(O.Arena.op(ar, s), ar, s), src_shape(0, ss), ss)
+  order_cnt(marg.of(O.Arena.op(ar, s), ar, s))
 
-# `GroupOp.Movement` is FIVE ops -- `tinygrad/uop/__init__.py:117 symbol=Movement`
-# `tinygrad/mixin/movement.py:233 symbol=flip` -- of `_mop(Ops.PAD, ...)`,
-# ops.py:402-404 symbol=_shape -- `if sorted(self.marg) != list(range(len(ps))):
-# `case Ops.PERMUTE: return self.arg` (ops.py:768 symbol=marg); `perm_ds` is that arm.
+# `case Ops.PERMUTE: return tuple(ps[i] for i in self.marg)` -- ops.py:430. The source's
+# dims are `src_shape`, NOT `marg`: the order INDEXES the source's shape, it does not
+# become it. MEASURED 2026-11-11 on `(1,5,3)` permuted `(2,1,0)`: the port printed
+# `(0,1,2)` because it answered the ORDER as the shape; the row is `perm_ds`'s, and
+# `perm.go` walking the order and indexing `ps` is the fix that landed with it.
+def perm_ds(+ar: O.Arena, i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
+  perm_ds.of(Maybe.default(&2, List<&2, U32>, order_srcs(ar, i), Nil{}), src_shape(0, ss), ss)
 
-def pair_ds.put(+pad: Bool, x: Maybe<&1, Pairs>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
+# `case Ops.PAD: return tuple(sz for _,sz in self.marg)` -- ops.py:419-422, and SHRINK is
+# the same line one offset test over (:424-428). `pair3` is the walk and `Pairs.ok` is the
+# `all(resolve(0<=o) and resolve(o+s<=z))` conjunct; `pad` is which of the two offset tests
+# `Tri.le` applies. An unreadable or invalid pair list is an ABSENT SHAPE, not an absent
+# dtype -- see `move_ds`.
+def pair_ds.put(x: Maybe<&1, Pairs>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   match x:
-    case Some{+v}: dt_of_if(Pairs.ok(v), src_dt(0, ss), Some{Pairs.szs(v)})
-    case None{}  : None{}
-
-def pair_ds.of(+pad: Bool, x: Maybe<&1, Pairs>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  pair_ds.put(pad, x, ss)
+    case Some{+v}: move_ds(Pairs.ok(v), Some{Pairs.szs(v)}, ss)
+    case None{}  : move_ds(False{}, None{}, ss)
 
 def pad_ds(+ar: O.Arena, +i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  pair_ds.of(True{}, pair3.of(True{}, src_shape(0, ss), marg.at(1, ar, i), marg.at(2, ar, i)), ss)
+  pair_ds.put(pair3.of(True{}, src_shape(0, ss), marg.at(1, ar, i), marg.at(2, ar, i)), ss)
 
 def shrink_ds(+ar: O.Arena, +i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  pair_ds.of(False{}, pair3.of(False{}, src_shape(0, ss), marg.at(1, ar, i), marg.at(2, ar, i)), ss)
+  pair_ds.put(pair3.of(False{}, src_shape(0, ss), marg.at(1, ar, i), marg.at(2, ar, i)), ss)
 
 # THE TWO CHECKS, ops.py:408-410, and they are ONE walk.
 # opposite things. `all(x >= 0)` RAISES on a negative dim (ops.py:408). `resolve`
