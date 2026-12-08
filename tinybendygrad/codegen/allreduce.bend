@@ -124,11 +124,9 @@ def red_at(xs: List<&2, Chk>, n: U32) -> Chk:
   Maybe.default(&2, Chk, List.get(&2, Chk, xs, U32.to_nat(n)), Chk{9999, 9999})
 
 def red_sh(n: U32) -> O.Sint: O.SI{H.i64_of_i32(n)}
-def red_sym() -> O.Sint: O.SU{0}
-
 def red_sh1(n: U32) -> List<&2, O.Sint>: [red_sh(n)]
 def red_sh2(a: U32, b: U32) -> List<&2, O.Sint>: [red_sh(a), red_sh(b)]
-def red_shsym(a: U32) -> List<&2, O.Sint>: [red_sh(a), red_sym()]
+def red_shsym(a: U32) -> List<&2, O.Sint>: [red_sh(a), O.SU{0}]
 
 # the six flag settings the rows use, all with the default 256k threshold
 def red_c_on() -> Cfg: Cfg{1, 0, 256000, 0, True{}}

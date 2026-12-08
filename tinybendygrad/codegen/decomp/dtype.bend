@@ -92,14 +92,9 @@ def f2f_dt.w(+bits: U32) -> Maybe<&2, S.Dt>:
     case 64: Some{S.uint64()}
     case _: None{}
 
-def f2f_dt.of(ok: Bool, m: Maybe<&2, S.Dt>) -> Maybe<&2, S.Dt>:
-  match ok:
-    case True{}: m
-    case False{}: None{}
-
 def f2f_dt(+dt: S.Dt) -> Maybe<&2, S.Dt>:
   match dt:
-    case S.Dt{pri, +bits, cls, nm}: f2f_dt.of(dd_is_float(dt), f2f_dt.w(bits))
+    case S.Dt{pri, +bits, cls, nm}: H.if_lazy(&2, Maybe<&2, S.Dt>, (dd_is_float(dt)), w0 => (f2f_dt.w(bits)), w0 => None{})
 
 # MEASURED, not read off `truncate`: `DType.const` (tinygrad/dtype.py:79-84) ends `... else
 
@@ -277,15 +272,10 @@ def l2i_cast.got(sel: U32, +ar: O.Arena, +a0: U32, +dt: S.Dt, +ldt: S.Dt, +xdt: 
 
 # `lg7` measured -- the `else` at dtype.py:39 is `a0.bitcast(dtypes.uint).cast(dt)`
 
-def l2i_cast.wide(sel: U32, m: Maybe<&2, S.Dt>, +ar: O.Arena, +a0: U32, +dt: S.Dt, +xdt: S.Dt) -> Maybe<&2, W2>:
-  match m:
-    case Some{d}: l2i_cast.got(sel, ar, a0, dt, d, xdt)
-    case None{}: None{}
-
 def l2i_cast.ldt(sel: U32, m: Maybe<&2, S.Dt>, +ar: O.Arena, +a0: U32, +dt: S.Dt, +xdt: S.Dt) -> Maybe<&2, W2>:
   match sel:
     case 3: Some{l2i_cast3(ar, a0, dt, xdt)}
-    case _: l2i_cast.wide(sel, m, ar, a0, dt, xdt)
+    case _: H.when_some(&2, &2, S.Dt, Maybe<&2, W2>, m, d => l2i_cast.got(sel, ar, a0, dt, d, xdt), None{})
 
 def l2i_cast(+ar: O.Arena, +dt: S.Dt, +xdt: S.Dt, +ws: List<&2, U32>) -> Maybe<&2, W2>:
   l2i_cast.ldt(dd_cast_sel(dd_is_long(dt), dd_is_float(xdt), dd_is_float(dt)),
@@ -823,25 +813,10 @@ def f2f_clamp.mx(mx: Maybe<&2, F32>, sat: Bool, +fr: S.Dt, +ar: O.Arena, +v: U32
 
 # `sat = mx if dt in dtypes.fp8s and sat else val.const_like(float('inf'))`
 
-def f2f.sel3(down: Bool) -> U32:
-  match down:
-    case True{}: 1
-    case False{}: 2
-
-def f2f.sel2(wide: Bool, down: Bool) -> U32:
-  match wide:
-    case True{}: 0
-    case False{}: f2f.sel3(down)
-
-def f2f.udt.of(m: Maybe<&2, S.Dt>, k: S.Dt) -> S.Dt:
-  match m:
-    case Some{d}: d
-    case None{}: k
-
 # ---- WIDENING: `sign, nosign`, `exp, norm`, `nan`, then one of two answers.
 
 def f2f.udt(+to: S.Dt) -> S.Dt:
-  f2f.udt.of(f2f_dt(to), S.uint32())
+  Maybe.default(&2, S.Dt, (f2f_dt(to)), (S.uint32()))
 
 def f2f.qmask(+ar: O.Arena, +k: U32, +j: U32) -> O.Found:
   dd_wk(ar, H.i64_shl(H.i64_of_i32(dd_mask1(k)), U32.to_nat(j)))
@@ -1045,7 +1020,7 @@ def f2f(+ar: O.Arena, +v: U32, +fr: S.Dt, +to: S.Dt, +sat: Bool) -> Maybe<&2, O.
   +tm = T.tx_finfo_m(to)
   +wide = Bool.and(U32.is_le(fe, te), U32.is_lt(fm, tm))
   +down = Bool.and(U32.is_ge(fe, te), U32.is_gt(fm, tm))
-  f2f.sel(f2f.sel2(wide, down), fe, fm, te, tm, ar, v, fr, to, sat)
+  f2f.sel(H.if_lazy(&2, U32, wide, w1 => 0, w1 => H.if_lazy(&2, U32, down, w0 => 1, w0 => 2)), fe, fm, te, tm, ar, v, fr, to, sat)
 
 # catch-all ARM at dtype.py:173, and the only set that is a DIFFERENCE, so it
 
@@ -1404,11 +1379,6 @@ def dd_ws(ga: Ga, base: Nat, nw: U32) -> List<&2, U32>:
   match ga:
     case Ga{+ar, n, s, +ps, +w, z, o}: dd_ws.go(U32.to_nat(nw), U32.from_nat(base), ps, Nil{})
 
-def l2i.ph(+nm: String, two: Bool, hi: U32, +ar: O.Arena) -> String:
-  match two:
-    case True{}: String.concat([nm, "p=", dd_tree(ar, hi), "\n"])
-    case False{}: ""
-
 def l2i.roots(two: Bool, lo: U32, hi: U32) -> List<&2, U32>:
   match two:
     case True{}: [lo, hi]
@@ -1417,7 +1387,7 @@ def l2i.roots(two: Bool, lo: U32, hi: U32) -> List<&2, U32>:
 def l2i.put(+nm: String, +two: Bool, +lo: U32, +hi: U32, +ar: O.Arena, +from: U32, +to: U32) -> String:
   +f = dd_fuel(ar)
   +a = String.concat([nm, "=", dd_tree(ar, lo), "\n"])
-  +b = l2i.ph(nm, two, hi, ar)
+  +b = H.if_lazy(&2, String, two, w0 => String.concat([nm, "p=", dd_tree(ar, hi), "\n"]), w0 => "")
   +c = String.concat([nm, "n=", U32.show(U32.sub(to, from)), "\n"])
   +g = dd_cone(f, ar, l2i.roots(two, lo, hi))
   +d = String.concat([nm, "sig=", dd_esig(ar, f, g, True{}, ""), "\n"])

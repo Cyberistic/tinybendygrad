@@ -93,9 +93,7 @@ def nth_s(+xs: List<&2, String>, i: U32) -> String:
   Maybe.default(&2, String, List.get(&2, String, xs, U32.to_nat(i)), "!OOB")
 
 # `base_rewrite` -- llvmir.py:77-144. THE EIGHTEEN RULES' OUTPUTS.
-def br_rules.b(+k: U32) -> U32: Bool.pick(U32, U32.is_eq(k, 1), 23, 5)
-
-def br_rules(+k: U32) -> U32: Bool.pick(U32, U32.is_eq(k, 0), 18, br_rules.b(k))
+def br_rules(+k: U32) -> U32: Bool.pick(U32, U32.is_eq(k, 0), 18, Bool.pick(U32, U32.is_eq(k, 1), 23, 5))
 
 def lab(+xn: String) -> String: String.drop(xn, 1n)
 

@@ -150,11 +150,6 @@ def bool_tuple_repr(+xs: List<&2, Bool>) -> String:
 def axis_repr(a: O.AxisType) -> String:
   String.concat(["AxisType.", O.AxisType.name(a)])
 
-def awmma_tc(tc: Maybe<&2, List<&2, U32>>) -> String:
-  match tc:
-    case Some{x}: String.concat(["[", String.join(u32_list_repr.go((x)), ", "), "]"])
-    case _: "None"
-
 # `CallInfo.__repr__` -- ops.py:1395-1397. `grad_fxn` prints `id()` or `None` upstream;
 def ci_hcq(m: Maybe<&2, O.HCQInfo>) -> String:
   match m:
@@ -213,7 +208,7 @@ def arg_repr(+ar: O.Arena, +self: U32, a: O.Arg) -> String:
     case O.ARange{ids, at}: String.concat(["(", axis_repr((at)), ", ", String.join(u32_list_repr.go((ids)), ", "), ")"])
     case O.AReduce{rop, num_axes}: String.concat(["(", O.Ops.name((rop)), ", ", U32.show((num_axes)), ")"])
     case O.AOpLit{op}: O.Ops.name(op)
-    case O.AWmma{dims, dt, threads, tc}: String.concat(["([", String.join(u32_list_repr.go((dims)), ", "), "], ", dt_repr((dt)), ", ", U32.show((threads)), ", ", awmma_tc((tc)), ")"])
+    case O.AWmma{dims, dt, threads, tc}: String.concat(["([", String.join(u32_list_repr.go((dims)), ", "), "], ", dt_repr((dt)), ", ", U32.show((threads)), ", ", H.when_some(&2, &2, List<&2, U32>, String, ((tc)), x => String.concat(["[", String.join(u32_list_repr.go((x)), ", "), "]"]), "None"), ")"])
     case O.ATuple{ys}: u32_tuple_repr(ys)
     case O.ABoolList{bs}: bool_tuple_repr(bs)
     case O.AStr{s}: String.concat(["'", s, "'"])

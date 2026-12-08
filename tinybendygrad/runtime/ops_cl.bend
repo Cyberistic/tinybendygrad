@@ -31,9 +31,7 @@ def one_u(+m: Maybe<&2, U32>) -> U32:
   match m:
     case Some{s}: s
     case None{}: 0
-def vend.cl.of(+op: U32) -> String: one_s(List.get(&2, String, vend.cl(), U32.to_nat(op)))
-
-def vend.name(+op: U32) -> String: vend.cl.of(op)
+def vend.name(+op: U32) -> String: one_s(List.get(&2, String, vend.cl(), U32.to_nat(op)))
 
 def vend.count.at(xs: List<&2, String>) -> U32:
   match xs:
@@ -44,9 +42,7 @@ def vend.count() -> U32: vend.count.at(vend.cl())
 
 def cl_unchecked() -> List<&2, U32>: Nil{}
 
-def is_unchecked(+xs: List<&2, U32>, +op: U32) -> Bool: List.contains(~U32, ~U32.is_eq, xs, op)
-
-def vend.checked(+op: U32) -> Bool: Bool.not(is_unchecked(cl_unchecked(), op))
+def vend.checked(+op: U32) -> Bool: Bool.not(List.contains(~U32, ~U32.is_eq, (cl_unchecked()), op))
 
 def chk_count.at(n: Nat, +op: U32) -> U32:
   match n:
@@ -60,15 +56,12 @@ def digits() -> List<&2, String>:
 
 def dgt(d: U32) -> String: one_s(List.get(&2, String, digits(), U32.to_nat(d)))
 
-def p10s() -> List<&2, U32>:
-  [10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000]
-
 def dec_len.at(+ps: List<&2, U32>, +v: U32, +acc: U32) -> U32:
   match ps:
     case Nil{}: acc
     case p <> t: Bool.pick(U32, U32.is_lt(v, p), acc, dec_len.at(t, v, U32.add(acc, 1)))
 
-def dec_len(v: U32) -> U32: dec_len.at(p10s(), v, 1)
+def dec_len(v: U32) -> U32: dec_len.at([10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000], v, 1)
 
 def u32_dec.step(n: Nat, +v: U32, acc: String) -> String:
   match n:
@@ -572,13 +565,8 @@ def arg.size(kind: U32, isz: U32) -> U32:
 
 def arg.is_buf(slot: U32, +nbufs: U32) -> Bool: U32.is_lt(slot, nbufs)
 
-def arg.kind.at(isimg: Bool, +s: Sig, +nbufs: U32) -> U32:
-  match isimg:
-    case True{}: 1
-    case False{}: Bool.pick(U32, arg.is_buf(Sig.slot(s), nbufs), 0, 2)
-
 # a `match` may not scrutinise a CALL, so `Sig.isimg(s)` crosses as a parameter.
-def arg.kind(+s: Sig, +nbufs: U32) -> U32: arg.kind.at(Sig.isimg(s), s, nbufs)
+def arg.kind(+s: Sig, +nbufs: U32) -> U32: H.if_lazy(&2, U32, (Sig.isimg(s)), w0 => 1, w0 => Bool.pick(U32, arg.is_buf(Sig.slot(s), nbufs), 0, 2))
 
 def arg.of(+i: U32, +s: Sig, +nbufs: U32) -> Arg:
   +k = arg.kind(s, nbufs)

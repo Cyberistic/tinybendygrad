@@ -330,9 +330,7 @@ def pte_ladder.go(+cov: List<&2, U32>, +cnt: List<&2, U32>, +lv: U32) -> Bool:
 def frag_lowbit(+x: U32) -> U32: U32.and(x, U32.add(U32.not(x), 1))
 def frag_va_div(+va: U32) -> U32: Bool.pick(U32, U32.is_gt(va, 0), frag_lowbit(va), 2147483648)
 def frag_sz_div(sz: U32) -> U32: frag_lowbit(sz)
-def bitlen1.lg(x: U32) -> U32: U32.from_nat(U32.log2(x))
-def bitlen1.go(+x: U32, +lg: U32) -> U32: Bool.pick(U32, U32.is_zero(x), 0, U32.add(lg, 1))
-def bitlen1(+x: U32) -> U32: bitlen1.go(x, bitlen1.lg(x))
+def bitlen1(+x: U32) -> U32: Bool.pick(U32, U32.is_zero(x), 0, U32.add((U32.from_nat(U32.log2(x))), 1))
 def frag_sz_max(sz: U32) -> U32: shl1(U32.sub(bitlen1(sz), 1))
 def u32_min(+a: U32, +b: U32) -> U32: Bool.pick(U32, U32.is_le(a, b), a, b)
 def frag_min(+va: U32, +sz: U32, must_cover: Bool) -> U32:

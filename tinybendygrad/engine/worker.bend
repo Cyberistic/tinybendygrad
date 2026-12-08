@@ -57,13 +57,8 @@ def Mod.file(x: Mod) -> Maybe<&2, String>:
     case Mod{nm, file, spec}: file
 
 # worker.py:43-50 -- `get_worker_pool`. TWO guards, and both answer `None{}`; the
-def mclear_str.go(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{s}: s
-    case _: "None"
-
 def m_clear_str(+m: Maybe<&2, String>) -> String:
-  Bool.pick(String, has_str(m), mclear_str.go(m), "None")
+  Bool.pick(String, has_str(m), Maybe.default(&2, String, m, "None"), "None")
 
 def fs(x: Mod) -> String:
   m_clear_str(Mod.file(x))

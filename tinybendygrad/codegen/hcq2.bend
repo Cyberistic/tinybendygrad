@@ -19,14 +19,12 @@ def NO_HCQ_DEV() -> U32: 0
 def HCQ_DEVS() -> List<&2, U32>:
   [HCQ_DEV_NV(), HCQ_DEV_QCOM(), HCQ_DEV_CUDA(), HCQ_DEV_NULL(), HCQ_DEV_METAL(), HCQ_DEV_AMD()]
 
-def dev_head.name() -> List<&2, String>: ["NV", "QCOM", "CUDA", "NULL", "METAL", "AMD"]
-
 def dev_id.go(+ns: List<&2, String>, +nm: String, +k: U32) -> U32:
   match ns:
     case Nil{}: NO_HCQ_DEV()
     case h <> t: Bool.pick(U32, String.eq(h, nm), U32.add(k, 1), dev_id.go(t, nm, U32.add(k, 1)))
 
-def dev_id(nm: String) -> U32: dev_id.go(dev_head.name(), nm, 0)
+def dev_id(nm: String) -> U32: dev_id.go(["NV", "QCOM", "CUDA", "NULL", "METAL", "AMD"], nm, 0)
 
 def dev_head(ix: String) -> String:
   D.part(ix, 0n)
@@ -479,12 +477,7 @@ def seenq.go(n: Nat, +bs: List<&2, E>, +dev: U32, +q: U32, hit: Bool) -> Bool:
 
 def seenq(+bs: List<&2, E>, dev: U32, +q: U32) -> Bool: seenq.go(List.length(&2, E, bs), bs, dev, q, False{})
 
-def ehd.at(m: Maybe<&2, E>) -> E:
-  match m:
-    case Some{g}: g
-    case None{}: E{0, 0, 0, 0}
-
-def ehd(+xs: List<&2, E>) -> E: ehd.at(List.head(&2, E, xs))
+def ehd(+xs: List<&2, E>) -> E: Maybe.default(&2, E, (List.head(&2, E, xs)), E{0, 0, 0, 0})
 
 def qlist.new(+b: E, +t: List<&2, E>, +dev: U32) -> Bool:
   Bool.and(U32.is_eq(E.dev(b), dev), Bool.not(seenq(t, dev, E.q(b))))
@@ -554,9 +547,7 @@ def qidx.go(n: Nat, +qs: List<&2, U32>, +q: U32, +i: U32, +got: U32) -> U32:
 
 def qidx1(+qs: List<&2, U32>, q: U32) -> U32: qidx.go(List.length(&2, U32, qs), qs, q, 0, 0)
 
-def qidx(+qs: List<&2, U32>, q: U32) -> U32: U32.sub(qidx1(qs, q), 1)
-
-def qsig(+bs: List<&2, E>, dev: U32, q: U32) -> U32: U32.mul(2, qidx(qlist(bs, dev), q))
+def qsig(+bs: List<&2, E>, dev: U32, q: U32) -> U32: U32.mul(2, U32.sub(qidx1((qlist(bs, dev)), q), 1))
 
 def stamp_n(+bs: List<&2, E>, +tag: U32, +profile: Bool) -> U32:
   Bool.pick(U32, profile, U32.add(U32.add(nq(bs, 1), 1), U32.mul(2, tag)), 0)

@@ -40,10 +40,7 @@ def cd_letter(+ax: U32) -> String:
     case 1: "m"
     case _: "k"
 
-def cd_digit(bit: U32) -> String:
-  String.from_list([Maybe.default(&2, Char, String.get("0123456789", U32.to_nat(U32.and(bit, 7))), Char.from_u32(48))])
-
-def cd_str(+c: U32) -> String: String.concat([cd_letter(cd_ax(c)), cd_digit(cd_bit(c))])
+def cd_str(+c: U32) -> String: String.concat([cd_letter(cd_ax(c)), String.from_list([Maybe.default(&2, Char, String.get("0123456789", U32.to_nat(U32.and((cd_bit(c)), 7))), Char.from_u32(48))])])
 
 def cd_cnt1(+cs: List<&2, U32>, +ax: U32, +best: U32) -> U32:
   match cs:
@@ -59,8 +56,6 @@ def cd_keeps(+ax: U32, +cs: List<&2, U32>) -> List<&2, U32>:
 
 def cc2(a: List<&2, U32>, b: List<&2, U32>) -> List<&2, U32>: List.append(&2, U32, a, b)
 def cc3(a: List<&2, U32>, b: List<&2, U32>, +c: List<&2, U32>) -> List<&2, U32>: List.concat(&2, U32, [a, b, c])
-def cc4(a: List<&2, U32>, b: List<&2, U32>, +c: List<&2, U32>, +d: List<&2, U32>) -> List<&2, U32>: List.concat(&2, U32, [a, b, c, d])
-
 def ur(k: Nat, +ax: U32, +i: U32) -> List<&2, U32>:
   match k:
     case 0n : Nil{}
@@ -128,7 +123,7 @@ def Tc.eallb(+t: Tc) -> List<&2, U32>: cc2(Tc.eb(t), Tc.lb(t))
 
 # :12 `axis_coords` -- "tile bit of each tc axis in creation order, n then m
 
-def Tc.used(+t: Tc) -> List<&2, U32>: cc4(Tc.la(t), Tc.ea(t), Tc.lc(t), Tc.ec(t))
+def Tc.used(+t: Tc) -> List<&2, U32>: List.concat(&2, U32, [(Tc.la(t)), (Tc.ea(t)), (Tc.lc(t)), (Tc.ec(t))])
 
 def Tc.axis_coords(+t: Tc) -> List<&2, U32>:
   +u = Tc.used(t)
@@ -139,11 +134,7 @@ def Tc.axis_coords(+t: Tc) -> List<&2, U32>:
 def Tc.bu(+t: Tc) -> List<&2, U32>:
   List.reverse(&2, U32, cc2(cd_keeps(AX_K(), Tc.axis_coords(t)), Tc.ec(t)))
 
-def Tc.dims_n(+t: Tc) -> U32: pow2(cd_cnt(Tc.axis_coords(t), AX_N()))
-def Tc.dims_m(+t: Tc) -> U32: pow2(cd_cnt(Tc.axis_coords(t), AX_M()))
-def Tc.dims_k(+t: Tc) -> U32: pow2(cd_cnt(Tc.axis_coords(t), AX_K()))
-
-def Tc.dims(+t: Tc) -> String: String.join([U32.show(Tc.dims_n(t)), U32.show(Tc.dims_m(t)), U32.show(Tc.dims_k(t))], ",")
+def Tc.dims(+t: Tc) -> String: String.join([U32.show(pow2(cd_cnt(Tc.axis_coords(t), AX_N()))), U32.show(pow2(cd_cnt(Tc.axis_coords(t), AX_M()))), U32.show(pow2(cd_cnt(Tc.axis_coords(t), AX_K())))], ",")
 
 # :32 `threads` -- `2len(self.frag_c[0])`: "threads that construct the warp".
 def Tc.threads(+t: Tc) -> U32: pow2(ln(Tc.lc(t)))

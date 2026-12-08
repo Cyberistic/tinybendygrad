@@ -72,22 +72,10 @@ def sub1(+q: U32) -> U32: sub1.go(U32.is_lt(q, 1), q)
 
 # _arch_map, elf.py:14. Insertion order, which is the order `next` walks.
 
-def arch_pick12(a12: Bool) -> String:
-  match a12:
-    case True{}: "rdna4"
-    case False{}: ""
-def arch_pick11(a11: Bool, a12: Bool) -> String:
-  match a11:
-    case True{}: "rdna3"
-    case False{}: arch_pick12(a12)
-def arch_pick10(a10: Bool, a11: Bool, a12: Bool) -> String:
-  match a10:
-    case True{}: "rdna3"
-    case False{}: arch_pick11(a11, a12)
 def arch_pick9(a9: Bool, a10: Bool, a11: Bool, a12: Bool) -> String:
   match a9:
     case True{}: "cdna"
-    case False{}: arch_pick10(a10, a11, a12)
+    case False{}: H.if_lazy(&2, String, a10, w2 => "rdna3", w2 => H.if_lazy(&2, String, a11, w1 => "rdna3", w1 => H.if_lazy(&2, String, a12, w0 => "rdna4", w0 => "")))
 def _arch_map(+arch: String) -> String:
   arch_pick9(String.starts_with(arch, "gfx9"), String.starts_with(arch, "gfx10"),
     String.starts_with(arch, "gfx11"), String.starts_with(arch, "gfx12"))
@@ -216,14 +204,12 @@ def sort_go(xs: List<&2, Slot>, acc: List<&2, Slot>) -> List<&2, Slot>:
   match xs:
     case Nil{}: acc
     case h <> t: sort_go(t, insert(h, acc))
-def sort_pairs(xs: List<&2, Slot>) -> List<&2, Slot>: sort_go(xs, Nil{})
-
 # elf.py:62, in sorted slot order. Unsorted (2, 8), (0, 4), (1, 1) is 13 if
 def kernarg_go(xs: List<&2, Slot>, acc: U32) -> U32:
   match xs:
     case Nil{}: acc
     case +h <> t: kernarg_go(t, U32.add(H.round_up_u32(acc, Slot.sz(h)), Slot.sz(h)))
-def kernarg(xs: List<&2, Slot>) -> U32: kernarg_go(sort_pairs(xs), 0)
+def kernarg(xs: List<&2, Slot>) -> U32: kernarg_go(sort_go(xs, Nil{}), 0)
 
 # elf.py:41. `lds_size += u.max_numel() * u.dtype.itemsize`.
 type Lds is Data:
@@ -245,12 +231,8 @@ def last_ch(cs: List<&2, Char>) -> U32:
   match cs:
     case Nil{}: 0
     case h <> _: Char.to_u32(h)
-def last_cp.go(empty: Bool, +s: String, n: U32) -> U32:
-  match empty:
-    case True{}: 0
-    case False{}: last_ch(String.to_list(String.take(String.drop(s, U32.to_nat(U32.sub(n, 1))), 1n)))
 def last_cp(+s: String) -> U32:
-  last_cp.go(U32.is_lt(U32.from_nat(String.length(s)), 1), s, U32.from_nat(String.length(s)))
+  H.if_lazy(&2, U32, (U32.is_lt(U32.from_nat(String.length(s)), 1)), w0 => 0, w0 => last_ch(String.to_list(String.take(String.drop(s, U32.to_nat(U32.sub((U32.from_nat(String.length(s))), 1))), 1n))))
 def is_digit(+cp: U32) -> Bool:
   Bool.and(Bool.not(U32.is_lt(cp, 48)), Bool.not(U32.is_lt(57, cp)))
 
@@ -314,12 +296,8 @@ def accum_off(has: Bool, max_v: U32) -> U32:
   match has:
     case False{}: 0
     case True{}: H.round_up_u32(max_v, 4)
-def next_vgpr.go(has: Bool, max_v: U32, max_a: U32, accum: U32) -> U32:
-  match has:
-    case True{}: H.round_up_u32(U32.add(accum, max_a), 8)
-    case False{}: H.round_up_u32(max_v, 8)
 def next_vgpr(+has: Bool, +max_v: U32, max_a: U32) -> U32:
-  next_vgpr.go(has, max_v, max_a, accum_off(has, max_v))
+  H.if_lazy(&2, U32, has, w0 => H.round_up_u32(U32.add((accum_off(has, max_v)), max_a), 8), w0 => H.round_up_u32(max_v, 8))
 def sgpr_gran(cdna: Bool, next: U32) -> U32:
   match cdna:
     case False{}: 0

@@ -8,9 +8,7 @@ import ./../helpers.bend as H
 import ./../device.bend as DV
 
 def O_RDWR() -> U32: 2
-def o_direct(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 16384)
-
-def open_direct(osx: Bool, has: Bool) -> U32: Bool.pick(U32, has, o_direct(osx), 0)
+def open_direct(osx: Bool, has: Bool) -> U32: Bool.pick(U32, has, Bool.pick(U32, osx, 0, 16384), 0)
 
 def open_flags(osx: Bool, direct: U32) -> U32:
   U32.or(O_RDWR(), U32.or(Bool.pick(U32, (osx), 512, 64), direct))
@@ -477,8 +475,6 @@ def Db.d(b: Db) -> Dev:
   match b:
     case Db{d, size, offset}: d
 
-def Db.has_mem(b: Db) -> Bool: Dev.has_mem(Db.d(b))
-
 def Db.name(b: Db) -> String: Dev.name(Db.d(b))
 
 def Win.lo(w: Win) -> U32:
@@ -506,7 +502,7 @@ def db_buf.at(open: Bool, +w: Win, +d: Dev) -> DbB:
     case True{}:  DbB{w, d}
     case False{}: DbB{w, dev_put(d, Tr.refuse(Dev.tr(d)))}
 
-def db_buf(+b: Db, d: Dev) -> DbB: db_buf.at(Db.has_mem(b), db_window(b), d)
+def db_buf(+b: Db, d: Dev) -> DbB: db_buf.at(Dev.has_mem(Db.d(b)), db_window(b), d)
 
 def alloc_copyin.put(x: DbB) -> Dev:
   match x:

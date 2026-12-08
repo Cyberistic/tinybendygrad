@@ -86,14 +86,9 @@ def pos_key(a: O.AxisType) -> U32:
     case O.AXIS_REDUCE{}: 6
     case _: 7
 
-def rng_le.k(same: Bool, ka: U32, ia: U32, kb: U32, ib: U32) -> Bool:
-  match same:
-    case True{}: U32.is_le(ia, ib)
-    case False{}: U32.is_lt(ka, kb)
-
 def rng_le(a: RNG, b: RNG) -> Bool:
   match a b:
-    case RNG{id, +t, sz} RNG{j, +u, w}: rng_le.k(U32.is_eq(pos_key(t), pos_key(u)), pos_key(t), id, pos_key(u), j)
+    case RNG{id, +t, sz} RNG{j, +u, w}: H.if_lazy(&2, Bool, (U32.is_eq(pos_key(t), pos_key(u))), w0 => U32.is_le(id, j), w0 => U32.is_lt((pos_key(t)), (pos_key(u))))
 
 type Sched is Data:
   Sched{ren: REN, rngs: List<&2, RNG>, opts: List<&2, O.OPT>}

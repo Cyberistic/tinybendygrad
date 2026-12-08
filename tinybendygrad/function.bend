@@ -383,13 +383,8 @@ def fn_imp_dim.of(d: O.Sint) -> U32:
     case O.SI{i}: H.lo32(i)
     case _: FN_NOSZ()
 
-def fn_imp_sz.of(m: Maybe<&2, List<&2, O.Sint>>) -> U32:
-  match m:
-    case Some{ds}: List.foldl(~&2, ~O.Sint, ~U32, (a: U32) => (d: O.Sint) => U32.mul(a, fn_imp_dim.of(d)), ds, 1)
-    case _: FN_NOSZ()
-
 def fn_imp_row.of(+f: O.Found, i: U32) -> String:
-  String.concat([U32.show(i), ": dtype=", String.concat(["dtypes.", T.dt_name(T.tn_repr.dt(T.tn_new(O.Found.ar(f), O.Found.i(f))))]), ", size=", U32.show(fn_imp_sz.of(T.tn_dims(T.tn_new(O.Found.ar(f), O.Found.i(f))))),
+  String.concat([U32.show(i), ": dtype=", String.concat(["dtypes.", T.dt_name(T.tn_repr.dt(T.tn_new(O.Found.ar(f), O.Found.i(f))))]), ", size=", U32.show(H.when_some(&2, &2, List<&2, O.Sint>, U32, (T.tn_dims(T.tn_new(O.Found.ar(f), O.Found.i(f)))), ds => List.foldl(~&2, ~O.Sint, ~U32, (a: U32) => (d: O.Sint) => U32.mul(a, fn_imp_dim.of(d)), ds, 1), FN_NOSZ())),
                  ", device=", T.tn_repr.devname(T.tn_dev(T.tn_new(O.Found.ar(f), O.Found.i(f))))])
 
 def fn_imp_row.of2(+f: O.Found, i: U32) -> String:

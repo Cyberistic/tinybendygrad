@@ -14,8 +14,6 @@ import ./creation.bend as CR
 
 # THE TABLE IS IN `.agents/slop/tables/mixin-rand-182.md` -- THE BORROWED BLOCK -- `mixin/op.py:166 arange` and `mixin/op.py:731 cat`, plus the
 # `_broadcast_to` (movement.py:128-147) for the ONE shape transition `_pool` needs: a
-def op_expand_lead(+t: T.Tensor, r: U32, i: U32) -> T.Tensor: CR.cr_expand(t, [r, i])
-
 # `repeat` (movement.py:576-594) for `repeats = (r,)` on a 1-D source: `base_shape` is the
 type PK is Data:
   PK{i: U32, k: U32}
@@ -35,7 +33,7 @@ def U1.v(q: U1) -> U32:
   match q:
     case U1{v}: v
 
-def op_repeat1.rp(+t: T.Tensor, +q: PK) -> T.Tensor: op_expand_lead(MX.mxw_reshape(t, [1, PK.i(q)]), PK.k(q), PK.i(q))
+def op_repeat1.rp(+t: T.Tensor, +q: PK) -> T.Tensor: CR.cr_expand((MX.mxw_reshape(t, [1, PK.i(q)])), [(PK.k(q)), (PK.i(q))])
 def op_repeat1.put(+x: T.Tensor, +q: PK) -> T.Tensor: MX.mxw_reshape(x, [U32.mul(PK.k(q), PK.i(q))])
 def op_repeat1(+t: T.Tensor, +q: PK) -> T.Tensor: op_repeat1.put(op_repeat1.rp(t, q), q)
 
@@ -66,8 +64,7 @@ def op_pool1.p4(+t: T.Tensor, +q: PK) -> T.Tensor:
 def op_pool1(+t: T.Tensor, +q: PK) -> T.Tensor: MX.mxw_permute(op_pool1.p4(t, q), [1, 0])
 
 # `_cumalu` (op.py:752-756) for `axis = 0` and `op = Ops.ADD` on a 1-D source, which is
-def op_cumalu.red(+p: T.Tensor) -> T.Tensor: MO.mo_sum(False{}, p, [1])
-def op_cumalu(+t: T.Tensor, +q: PK) -> T.Tensor: op_cumalu.red(op_pool1(op_padc(t, q), PK{U32.add(PK.i(q), U32.sub(PK.k(q), 1)), PK.k(q)}))
+def op_cumalu(+t: T.Tensor, +q: PK) -> T.Tensor: MO.mo_sum(False{}, (op_pool1(op_padc(t, q), PK{U32.add(PK.i(q), U32.sub(PK.k(q), 1)), PK.k(q)})), [1])
 
 # `arange` (op.py:166-195) for `stop is None`, `step = 1`, `dtype` GIVEN and
 # `self.pad(pads)` (op.py:754) with `pads = ((n-1, 0),)`, so the pool's `i` is `2n-1` and
@@ -108,8 +105,7 @@ def rd_take.scalar(+t: T.Tensor, n: U32) -> T.Tensor: MX.mxw_reshape(rd_take.of(
 
 def rd_c64(+t: T.Tensor) -> T.Tensor: MO.mo_cast_t(t, S.uint64())
 def rd_c32(+t: T.Tensor) -> T.Tensor: MO.mo_cast_t(t, S.uint32())
-def rd_shl32(+t: T.Tensor) -> T.Tensor: MO.mo_bin_c(t, O.OpsSHL{}, MO.mo_ki(32))
-def rd_p64(+hi: T.Tensor, +lo: T.Tensor) -> T.Tensor: MO.mo_bin(rd_shl32(rd_c64(hi)), O.OpsOR{}, rd_c64(lo))
+def rd_p64(+hi: T.Tensor, +lo: T.Tensor) -> T.Tensor: MO.mo_bin(MO.mo_bin_c((rd_c64(hi)), O.OpsSHL{}, MO.mo_ki(32)), O.OpsOR{}, rd_c64(lo))
 def rd_tfb.x(+c0: T.Tensor, +c1: T.Tensor) -> T.Tensor: rd_p64(c1, c0)
 def rd_tfb.three(+x: T.Tensor, +key: T.Tensor) -> T.Tensor:
   E.ew_threefry(x, E.ETen{rd_p64(rd_take.scalar(key, 1), rd_take.scalar(key, 0))})
@@ -139,8 +135,6 @@ def rd_nmant(bits: U32) -> U32:
     case 32: 23
     case _: 0
 
-def rd_nmant.of(+dt: S.Dt) -> U32: rd_nmant(S.Dt.bits(dt))
-
 # `{1: uint8, 2: uint16, 4: uint32, 8: uint64}[dtype.itemsize]` (rand.py:34) -- so the
 def rd_uint_dt(sz: U32) -> S.Dt:
   match sz:
@@ -156,7 +150,7 @@ def rd_one_bits(bits: U32) -> U32:
     case 32: 1065353216
     case _: 0
 
-def rd_shift.put(+dt: S.Dt) -> U32: U32.sub(S.Dt.bits(dt), rd_nmant.of(dt))
+def rd_shift.put(+dt: S.Dt) -> U32: U32.sub(S.Dt.bits(dt), rd_nmant(S.Dt.bits(dt)))
 def rd_btr.sub(+t: T.Tensor) -> T.Tensor: MO.mo_sub(t, MO.mo_const_t(t, O.CFloat{1.0}))
 def rd_btr.fc(+t: T.Tensor, +dt: S.Dt) -> T.Tensor: E.ew_of(O.UOp.new(T.Tensor.ar(t), O.OpsBITCAST{}, [T.Tensor.u(t)], O.ADt{dt}, O.TNone{}))
 def rd_btr.of(ub: Bool, +ar: O.Arena, +b: T.Tensor, +ds: List<&2, U32>, +dt: S.Dt, +udt: S.Dt) -> T.Tensor:
@@ -213,8 +207,7 @@ def rd_randperm(+ar: O.Arena, +key: T.Tensor, +ctr: T.Tensor, n: U32, +dev: S.De
 # rand.py:298 `scaled_dot_product_attention`. PORTED: the `least_upper_dtype(q.dtype,
 # `Tensor._device_seeds[device]` (tensor.py:463) and `Tensor._device_rng_counters[device]`
 
-def rd_state(+ar: O.Arena) -> T.Tensor: CR.cr_empty(ar, Some{S.uint32()}, [2], S.D1{0})
-def rd_key(+ar: O.Arena) -> T.Tensor: rd_state(ar)
+def rd_key(+ar: O.Arena) -> T.Tensor: CR.cr_empty(ar, Some{S.uint32()}, [2], S.D1{0})
 # --- THE BORROWED BLOCK (op.py:166 `arange`). `_g` ONLY, and the row name says `_np`.
 
 

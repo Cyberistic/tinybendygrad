@@ -17,12 +17,7 @@ def onx_wt(c: U32) -> Maybe<&1, String>:
     case 0: Some{"VARINT"}
     case _: None{}
 
-def onx_wt.of(m: Maybe<&1, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "-"
-
-def onx_wt_name(c: U32) -> String: onx_wt.of(onx_wt(c))
+def onx_wt_name(c: U32) -> String: Maybe.default(&1, String, (onx_wt(c)), "-")
 
 def onx_wt_rev(nm: String) -> Maybe<&1, U32>:
   match nm:
@@ -48,12 +43,7 @@ def onx_at_field(t: U32) -> Maybe<&1, String>:
     case 1: Some{"f"}
     case _: None{}
 
-def onx_at_field.of(m: Maybe<&1, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "-"
-
-def onx_at_field_of(t: U32) -> String: onx_at_field.of(onx_at_field(t))
+def onx_at_field_of(t: U32) -> String: Maybe.default(&1, String, (onx_at_field(t)), "-")
 
 def onx_at_name(t: U32) -> Maybe<&1, String>:
   match t:
@@ -67,12 +57,7 @@ def onx_at_name(t: U32) -> Maybe<&1, String>:
     case 1: Some{"FLOAT"}
     case _: None{}
 
-def onx_at_name.of(m: Maybe<&1, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "-"
-
-def onx_at_name_of(t: U32) -> String: onx_at_name.of(onx_at_name(t))
+def onx_at_name_of(t: U32) -> String: Maybe.default(&1, String, (onx_at_name(t)), "-")
 
 def onx_at_rev(f: String) -> Maybe<&1, U32>:
   match f:
@@ -86,12 +71,7 @@ def onx_at_rev(f: String) -> Maybe<&1, U32>:
     case "strings": Some{8}
     case _: None{}
 
-def onx_at_rev.of(m: Maybe<&1, U32>) -> U32:
-  match m:
-    case Some{t}: t
-    case None{}: 0
-
-def onx_at_code(f: String) -> U32: onx_at_rev.of(onx_at_rev(f))
+def onx_at_code(f: String) -> U32: Maybe.default(&1, U32, (onx_at_rev(f)), 0)
 
 def onx_at_name_rev(nm: String) -> Maybe<&1, U32>:
   match nm:
@@ -124,12 +104,7 @@ def onx_odt_key(c: U32) -> Maybe<&1, String>:
     case 1: Some{"float"}
     case _: None{}
 
-def onx_odt_key.of(m: Maybe<&1, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "-"
-
-def onx_odt_key_of(c: U32) -> String: onx_odt_key.of(onx_odt_key(c))
+def onx_odt_key_of(c: U32) -> String: Maybe.default(&1, String, (onx_odt_key(c)), "-")
 
 def onx_odt_name(c: U32) -> Maybe<&1, String>:
   match c:
@@ -148,12 +123,7 @@ def onx_odt_name(c: U32) -> Maybe<&1, String>:
     case 1: Some{"FLOAT"}
     case _: None{}
 
-def onx_odt_name.of(m: Maybe<&1, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "-"
-
-def onx_odt_name_of(c: U32) -> String: onx_odt_name.of(onx_odt_name(c))
+def onx_odt_name_of(c: U32) -> String: Maybe.default(&1, String, (onx_odt_name(c)), "-")
 
 def onx_odt_rev(k: String) -> Maybe<&1, U32>:
   match k:
@@ -172,12 +142,7 @@ def onx_odt_rev(k: String) -> Maybe<&1, U32>:
     case "bfloat16": Some{16}
     case _: None{}
 
-def onx_odt_rev.of(m: Maybe<&1, U32>) -> U32:
-  match m:
-    case Some{c}: c
-    case None{}: 0
-
-def onx_odt_code(k: String) -> U32: onx_odt_rev.of(onx_odt_rev(k))
+def onx_odt_code(k: String) -> U32: Maybe.default(&1, U32, (onx_odt_rev(k)), 0)
 
 def onx_odt_name_rev(nm: String) -> Maybe<&1, U32>:
   match nm:
@@ -197,19 +162,9 @@ def onx_odt_name_rev(nm: String) -> Maybe<&1, U32>:
     case _: None{}
 
 # `OnnxDataType.to_dtype()` -- onnx.py:37. Two defs, not one, for the reason
-def onx_odt_dt.of(k: Maybe<&1, String>) -> Maybe<&1, S.Dt>:
-  match k:
-    case Some{s}: DT.to_dtype_of(s)
-    case None{}: None{}
+def onx_odt_dt(c: U32) -> Maybe<&1, S.Dt>: H.when_some(&1, &1, String, Maybe<&1, S.Dt>, (onx_odt_key(c)), s => DT.to_dtype_of(s), None{})
 
-def onx_odt_dt(c: U32) -> Maybe<&1, S.Dt>: onx_odt_dt.of(onx_odt_key(c))
-
-def onx_odt_dt_name.of(m: Maybe<&1, S.Dt>) -> String:
-  match m:
-    case Some{d}: DT.dt_name(d)
-    case None{}: "-"
-
-def onx_odt_dt_name(c: U32) -> String: onx_odt_dt_name.of(onx_odt_dt(c))
+def onx_odt_dt_name(c: U32) -> String: H.when_some(&1, &2, S.Dt, String, (onx_odt_dt(c)), d => DT.dt_name(d), "-")
 
 def onx_odt_of_dt.go(cs: List<&2, U32>, +d: S.Dt, +acc: U32) -> U32:
   match cs:
@@ -494,12 +449,7 @@ def onx_odt_hole_dts() -> String:
   onx_join([onx_odt_dt_name(0), onx_odt_dt_name(1), onx_odt_dt_name(8),
     onx_odt_dt_name(14), onx_odt_dt_name(15)])
 
-def onx_odt_inv_one.of(m: Maybe<&1, S.Dt>) -> U32:
-  match m:
-    case Some{d}: onx_odt_of_dt(onx_odt_codes(), d)
-    case None{}: 0
-
-def onx_odt_inv_one(c: U32) -> U32: onx_odt_inv_one.of(onx_odt_dt(c))
+def onx_odt_inv_one(c: U32) -> U32: H.when_some(&1, &2, S.Dt, U32, (onx_odt_dt(c)), d => onx_odt_of_dt(onx_odt_codes(), d), 0)
 
 def onx_odt_inv_real.go(cs: List<&2, U32>, acc: Bool) -> Bool:
   match cs:
@@ -926,12 +876,7 @@ def onx_ver_tbl.go(vs: List<&2, Ver>, acc: List<&2, String>) -> List<&2, String>
       onx_ver_tbl.go(t, List.append(&2, String, acc,
         [String.concat([Ver.n(v), "/", Dom.s(Ver.d(v)), "/", U32.show(Ver.v(v)), "/", Ver.i(v)])]))
 
-def onx_sel_str.of(m: Maybe<&1, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "ERR"
-
-def onx_sel_str(nm: String, +dom: Dom, +ver: U32) -> String: onx_sel_str.of(onx_sel(nm, dom, ver))
+def onx_sel_str(nm: String, +dom: Dom, +ver: U32) -> String: Maybe.default(&1, String, (onx_sel(nm, dom, ver)), "ERR")
 
 def onx_ops_rows() -> IO(Unit):
   do IO<Unit>:

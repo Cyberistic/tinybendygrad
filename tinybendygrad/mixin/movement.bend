@@ -149,15 +149,10 @@ def mxm_const_val.of(y: O.Arg) -> U32:
 def mxm_nth_u(+srcs: List<&2, U32>, ix: U32) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, srcs, U32.to_nat(ix)), 0)
 
-def mxm_as_shape.at(bad: Bool, +ar: O.Arena, +srcs: List<&2, U32>, ix: U32) -> List<&2, U32>:
-  match bad:
-    case True{}: Nil{}
-    case _: [mxm_const_val.of(O.Node.arg(O.Arena.node(ar, mxm_nth_u(srcs, ix))))]
-
 def mxm_as_shape.go(k: Nat, +ar: O.Arena, +srcs: List<&2, U32>, +bad: Bool, acc: List<&2, U32>, +ix: U32) -> List<&2, U32>:
   match k:
     case 0n: acc
-    case 1n+p: mxm_as_shape.go(p, ar, srcs, Bool.or(bad, Bool.not(mxm_is_const(ar, mxm_nth_u(srcs, ix)))), List.append(&2, U32, acc, mxm_as_shape.at(bad, ar, srcs, ix)), U32.add(ix, 1))
+    case 1n+p: mxm_as_shape.go(p, ar, srcs, Bool.or(bad, Bool.not(mxm_is_const(ar, mxm_nth_u(srcs, ix)))), List.append(&2, U32, acc, H.if_lazy(&2, List<&2, U32>, bad, w0 => Nil{}, w0 => [mxm_const_val.of(O.Node.arg(O.Arena.node(ar, mxm_nth_u(srcs, ix))))])), U32.add(ix, 1))
 def mxm_as_shape.of(+ar: O.Arena, +srcs: List<&2, U32>) -> List<&2, U32>:
   mxm_as_shape.go(List.length(&2, U32, srcs), ar, srcs, False{}, Nil{}, 0)
 
@@ -328,11 +323,9 @@ def mx_pool_shape(+shp: List<&2, U32>, +k: List<&2, U32>, s: List<&2, U32>, d: L
   mx_pool_shape.of(shp, k, s, d, mxm_len_u32(shp), mxm_len_u32((k)))
 
 # A CONST of an int, which is `UOp.const(x)` (ops.py:608) for a shape dim.
-def G.ci(v: U32) -> O.Const: O.CInt{H.i64_of_i32(v)}
-
 # A STACK of CONSTs, which is `shape_to_shape_arg` (ops.py:104-110) for a length > 1.
 # A RESHAPE, whose marg is `src[1].as_shape` (ops.py:815).
-def G.c1(+ar: O.Arena, v: U32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{G.ci(v)}, O.TNone{})
+def G.c1(+ar: O.Arena, v: U32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
 
 # `shape_to_shape_arg` (ops.py:104-110).
 def G.stk4(+ar: O.Arena, a: U32, b: U32, c: U32, d: U32) -> O.Found:

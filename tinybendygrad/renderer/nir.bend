@@ -516,15 +516,13 @@ def cfo.is(nm: String) -> Bool:
 def cfo.has(+n: Nir, +nm: String) -> Bool:
   Bool.and(cfo.is(nm), Bool.or(Bool.not(Nir.drops_exp2(n)), Bool.not(String.eq(nm, "EXP2"))))
 
-def cfo_names() -> List<&2, String>: ["ADD","AND","CMPEQ","CMPLT","CMPNE","EXP2","FDIV","LOG2","MAX","MUL","OR","RECIP","SHL","SHR","SIN","SQRT","TRUNC","TRUNCDIV","TRUNCMOD","WHERE","XOR"]
-
 def cfo.go(+n: Nir, +ns: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
   match ns:
     case Nil{}: acc
     # `Bool.pick(t, cond, X, Y)` is X WHEN cond IS TRUE, so the KEPT arm goes in
     case +h <> +t: cfo.go(n, t, Bool.pick(List<&2, String>, cfo.has(n, h), List.append(&2, String, acc, [h]), acc))
 
-def code_for_op(n: Nir) -> List<&2, String>: cfo.go(n, cfo_names(), Nil{})
+def code_for_op(n: Nir) -> List<&2, String>: cfo.go(n, ["ADD","AND","CMPEQ","CMPLT","CMPNE","EXP2","FDIV","LOG2","MAX","MUL","OR","RECIP","SHL","SHR","SIN","SQRT","TRUNC","TRUNCDIV","TRUNCMOD","WHERE","XOR"], Nil{})
 
 # `mov` is `nchannel`'s op (nir.py:65, taken straight off `mesa` and never
 

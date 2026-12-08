@@ -26,10 +26,7 @@ def str_in(+k: String, xs: List<&2, String>) -> Bool:
 def uints() -> List<&2, U32>:
   [4, 5, 8, 9, 10, 11]
 
-def ints_tail() -> List<&2, U32>:
-  [13, 14, 16, 17, 18, 19]
-
-def ints() -> List<&2, U32>: List.append(&2, U32, uints(), ints_tail())
+def ints() -> List<&2, U32>: List.append(&2, U32, uints(), [13, 14, 16, 17, 18, 19])
 
 def u32_in(+k: U32, xs: List<&2, U32>) -> Bool:
   match xs:

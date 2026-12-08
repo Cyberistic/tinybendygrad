@@ -42,29 +42,12 @@ def tn_dtype(+t: Tensor) -> Maybe<&2, S.Dt>:
   F.fold.dt(Tensor.ar(t), F.UOp.fold(Tensor.ar(t)), Tensor.u(t))
 
 
-def tn_dims.put(m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, List<&2, O.Sint>>:
-  match m:
-    case Some{ds}: Some{ds}
-    case _: None{}
-def tn_dims.go(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2, O.Sint>>:
-  match m:
-    case Some{ds}: tn_dims.put(ds)
-    case _: None{}
 def tn_dims(+t: Tensor) -> Maybe<&2, List<&2, O.Sint>>:
-  tn_dims.go(tn_shape(t))
+  H.when_some(&2, &2, Maybe<&2, List<&2, O.Sint>>, Maybe<&2, List<&2, O.Sint>>, (tn_shape(t)), ds => H.when_some(&2, &2, List<&2, O.Sint>, Maybe<&2, List<&2, O.Sint>>, ds, ds => Some{ds}, None{}), None{})
 
 
-def tn_dev.put(m: Maybe<&2, S.Dev>) -> Maybe<&2, S.Dev>:
-  match m:
-    case Some{d}: Some{d}
-    case _: None{}
-
-def tn_dev.go(m: Maybe<&2, Maybe<&2, S.Dev>>) -> Maybe<&2, S.Dev>:
-  match m:
-    case Some{d}: tn_dev.put(d)
-    case _: None{}
 def tn_dev(+t: Tensor) -> Maybe<&2, S.Dev>:
-  tn_dev.go(F.fold.device(Tensor.ar(t), F.UOp.fold(Tensor.ar(t)), Tensor.u(t)))
+  H.when_some(&2, &2, Maybe<&2, S.Dev>, Maybe<&2, S.Dev>, (F.fold.device(Tensor.ar(t), F.UOp.fold(Tensor.ar(t)), Tensor.u(t))), d => H.when_some(&2, &2, S.Dev, Maybe<&2, S.Dev>, d, d => Some{d}, None{}), None{})
 
 # `alu` -- tensor.py:116, and `UOp.alu` is `UOp(op, src=(self, *src))` (ops.py:630), which
 def tn_new(+ar: O.Arena, uop: U32) -> Tensor:
@@ -652,28 +635,13 @@ def tn_rop.sorted.go(+axis: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>
     case Nil{}: acc
     case x <> t: tn_rop.sorted.go(t, tn_rop.ins(x, acc))
 
-def tn_rop.dim.of(m: Maybe<&2, O.Sint>) -> O.Sint:
-  match m:
-    case Some{s}: s
-    case _: F.sint_of(1)
-
 def tn_rop.ne1(+axis: List<&2, U32>, +acc: List<&2, U32>, +k: List<&2, O.Sint>) -> List<&2, U32>:
   match axis:
     case Nil{}: acc
-    case +x <> t: tn_rop.ne1(t, Bool.pick(List<&2, U32>, F.bcast_dim.is_uop_or_ne_1(tn_rop.dim.of(List.get(&2, O.Sint, k, U32.to_nat(x)))),
+    case +x <> t: tn_rop.ne1(t, Bool.pick(List<&2, U32>, F.bcast_dim.is_uop_or_ne_1(Maybe.default(&2, O.Sint, (List.get(&2, O.Sint, k, U32.to_nat(x))), F.sint_of(1))),
       List.append(&2, U32, acc, [x]), acc), k)
 
-def tn_rop.ne1.of(ds: Maybe<&2, List<&2, O.Sint>>, +axis: List<&2, U32>) -> Maybe<&2, List<&2, U32>>:
-  match ds:
-    case Some{k}: Some{tn_rop.ne1(axis, Nil{}, k)}
-    case _: None{}
-
 # (ops.py:631), and mixin/movement.py:229's identity test hoisted. THE PERMUTE IS THE
-def tn_rop.cnt.of(m: Maybe<&2, List<&2, O.Sint>>) -> U32:
-  match m:
-    case Some{ds}: U32.from_nat(List.length(&2, O.Sint, ds))
-    case _: 0
-
 # the complement of the reduce axes, in order: `i for i in range(ndim) if i not in rn`.
 def tn_rop.has(+xs: List<&2, U32>, +k: U32) -> Bool:
   match xs:
@@ -695,7 +663,7 @@ def tn_rop.range.go(fuel: Nat, +n: U32, +acc: List<&2, U32>) -> List<&2, U32>:
       tn_rop.range.go(p, n, List.append(&2, U32, acc, [v]))
 
 def tn_rop.perm.list(+ar: O.Arena, +self: U32, +rn: List<&2, U32>) -> List<&2, U32>:
-  +nd = tn_rop.cnt.of((tn_dims(tn_new(ar, self))))
+  +nd = H.when_some(&2, &2, List<&2, O.Sint>, U32, ((tn_dims(tn_new(ar, self)))), ds => U32.from_nat(List.length(&2, O.Sint, ds)), 0)
   List.concat(&2, U32, [rn, tn_rop.others.go(tn_rop.range.go(U32.to_nat(nd), nd, Nil{}), rn, Nil{})])
 
 def tn_rop.perm.of(is_id: Bool, +ar: O.Arena, +self: U32, +pn: List<&2, U32>) -> O.Found:
@@ -720,7 +688,7 @@ def tn_rop.reduce.of(r: Maybe<&2, List<&2, U32>>, +ar: O.Arena, +self: U32, op: 
     case None{}: O.Found{ar, self}
 
 def tn_rop.reduce(+ar: O.Arena, +self: U32, op: O.Op, +axis: List<&2, U32>) -> O.Found:
-  tn_rop.reduce.of(tn_rop.ne1.of(tn_dims(tn_new(ar, self)), axis), ar, self, op, axis)
+  tn_rop.reduce.of(H.when_some(&2, &2, List<&2, O.Sint>, Maybe<&2, List<&2, U32>>, (tn_dims(tn_new(ar, self))), k => Some{tn_rop.ne1(axis, Nil{}, k)}, None{}), ar, self, op, axis)
 
 def tn_rop.of(saxis: List<&2, U32>, n: Nat, +ar: O.Arena, +self: U32, op: O.Op) -> O.Found:
   match n:
@@ -738,18 +706,13 @@ def tn_assign_store(+ar: O.Arena, +self: U32, +x: U32) -> O.Found:
 # the `ib` walk, tensor.py:261. `GroupOp.movement` IS ported, so the op test is ported
 # TODO(p3) tensor.py:236  assign's other eight arms -- WALL 2 (`_buffer`,
 
-def tn_need_grad.wanted.of(in_graph: Bool, m: Maybe<&2, S.Dt>) -> Bool:
-  match in_graph:
-    case True{}: H.when_some(&2, &2, S.Dt, Bool, (m), dt => S.Dt.is_float(dt), False{})
-    case _: False{}
-
 def tn_need_grad.put.of(keep: Bool, +u: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match keep:
     case True{}: List.append(&2, U32, acc, [u])
     case _: acc
 
 def tn_need_grad.put(+all_uops: List<&2, U32>, +ar: O.Arena, +u: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  tn_need_grad.put.of(tn_need_grad.wanted.of(Tensors.holds.go(u, all_uops), tn_dtype(tn_new(ar, u))), u, acc)
+  tn_need_grad.put.of(H.if_lazy(&2, Bool, (Tensors.holds.go(u, all_uops)), w0 => H.when_some(&2, &2, S.Dt, Bool, ((tn_dtype(tn_new(ar, u)))), dt => S.Dt.is_float(dt), False{}), w0 => False{}), u, acc)
 
 def tn_need_grad.go(+all_uops: List<&2, U32>, +ar: O.Arena, +ts: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match ts:
@@ -757,15 +720,10 @@ def tn_need_grad.go(+all_uops: List<&2, U32>, +ar: O.Arena, +ts: List<&2, U32>, 
     case u <> t: tn_need_grad.go(all_uops, ar, t, tn_need_grad.put(all_uops, ar, u, acc))
 
 # THE ZIP -- tensor.py:490-494. `zip(tensors_need_grad, self.gradient(*tensors_need_grad,
-def tn_bwd_slot(hit: Maybe<&2, G.GSlot>) -> U32:
-  match hit:
-    case Some{sl}: G.GSlot.v_of(sl)
-    case _: 0
-
 def tn_bwd_gs.go(+g: G.Grads, ts: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match ts:
     case Nil{}: acc
-    case u <> t: List.append(&2, U32, [tn_bwd_slot(G.gslot(g, u))], tn_bwd_gs.go(g, t, acc))
+    case u <> t: List.append(&2, U32, [H.when_some(&2, &2, G.GSlot, U32, (G.gslot(g, u)), sl => G.GSlot.v_of(sl), 0)], tn_bwd_gs.go(g, t, acc))
 
 def tn_bwd_pair.go(+ar: O.Arena, ts: List<&2, U32>, gs: List<&2, U32>, acc: List<&2, Tensor>) -> List<&2, Tensor>:
   match ts gs:

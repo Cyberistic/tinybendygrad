@@ -120,14 +120,9 @@ def cr_const_like(nz: Bool, +ar: O.Arena, +v: O.Const, +dt: S.Dt, +ds: List<&2, 
   cr_const_like.of(nz, cr_const_of(ar, v, dt), ds)
 
 # creation.py:45 `empty_like`.
-def cr_committed.of(given: Bool, +dt: S.Dt, +self_dt: S.Dt, m: Maybe<&1, H.I64>, m2: Maybe<&1, H.I64>) -> Maybe<&1, S.Dt>:
-  match given:
-    case True{}: Some{dt}
-    case _:      D.commit_dtype(self_dt, m, m2, S.int32())
-
 # `self._uop.empty_like(dtype, device)` -- creation.py:50, which is ops.py:864-869:
 def cr_empty_like(+ar: O.Arena, given: Bool, +dt: S.Dt, +self_dt: S.Dt, m: Maybe<&1, H.I64>, m2: Maybe<&1, H.I64>, +ds: List<&2, U32>, dev: S.Dev) -> T.Tensor:
-  cr_empty(ar, cr_committed.of(given, dt, self_dt, m, m2), ds, dev)
+  cr_empty(ar, H.if_lazy(&1, Maybe<&1, S.Dt>, given, w0 => Some{dt}, w0 => D.commit_dtype(self_dt, m, m2, S.int32())), ds, dev)
 
 # creation.py:64 `full`. IT IS BEFORE `invalids` IN PYTHON AND AFTER IT HERE, and
 

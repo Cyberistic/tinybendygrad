@@ -797,10 +797,7 @@ def Uop.of.go(ws: List<&2, String>, +k: Nat, +slot: U32, +u: Uop) -> Maybe<&2, U
     case h <> t 7n: Some{Uop.run1(Uop.add(u, Uop.of.sr(h)))}
     case _ <> t _ : None{}
 
-def Uop.line(l: String, +slot: U32) -> Maybe<&2, Uop>:
-  Uop.of.go(words(l), 0n, slot, Uop{O.OpsSINK{}, S.void(), 0, 0, 0, 0, 1, Nil{}, Nil{}})
-
-def Prog.one(l: String, +b: Build) -> Build: Prog.one.of(Uop.line(l, Build.slot(b)), b)
+def Prog.one(l: String, +b: Build) -> Build: Prog.one.of(Uop.of.go(words(l), 0n, (Build.slot(b)), Uop{O.OpsSINK{}, S.void(), 0, 0, 0, 0, 1, Nil{}, Nil{}}), b)
 
 def Prog.parse.k(+h: String, +k: U32) -> U32:
   Bool.pick(U32, String.is_empty(h), k, U32.add(k, 1))

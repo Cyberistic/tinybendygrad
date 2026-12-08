@@ -72,11 +72,8 @@ def Ns.at(+us: List<&2, N>, +i: U32) -> N:
   Maybe.default(&2, N, List.get(&2, N, us, U32.to_nat(U32.sub(i, 1))), N{"-", "-", 0, 1, "-", "", False{}, Nil{}, 0, 0, ""})
 
 # `self.src[i]`, with 0 for the IndexError Python raises on a short tuple.
-def Ns.src(+us: List<&2, N>, +i: U32, k: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, N.srcs(Ns.at(us, i)), U32.to_nat(k)), 0)
-
 # `self.src[0]` -- the one ops_bend.py writes most (:116, :124).
-def Ns.src0(+us: List<&2, N>, i: U32) -> U32: Ns.src(us, i, 0)
+def Ns.src0(+us: List<&2, N>, i: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, N.srcs(Ns.at(us, i)), U32.to_nat(0)), 0)
 
 def Ns.n(+us: List<&2, N>) -> U32:
   U32.from_nat(List.length(&2, N, us))
@@ -148,10 +145,7 @@ def is_buf(+arg: String) -> Bool:
   Bool.and(String.starts_with(arg, "k:param:"),
     Bool.or(String.ends_with(arg, ":g"), String.ends_with(arg, ":l")))
 
-def field2(+arg: String) -> String:
-  Maybe.default(&2, String, List.get(&2, String, String.split(arg, ':'), 2n), "")
-
-def buf_extent(arg: String) -> U32: Maybe.default(&2, U32, U32.read(field2(arg)), 0)
+def buf_extent(arg: String) -> U32: Maybe.default(&2, U32, U32.read(Maybe.default(&2, String, List.get(&2, String, String.split(arg, ':'), 2n), "")), 0)
 
 def Res.s(r: Res) -> String:
   match r:
@@ -477,9 +471,7 @@ def in_bufs.go(+ls: List<&2, Line>, +acc: List<&2, U32>) -> List<&2, U32>:
     case h <> t:
       in_bufs.go(t, in_bufs.put(ls, acc))
 
-def in_bufs.of(+ls: List<&2, Line>) -> List<&2, U32>: in_bufs.go(ls, Nil{})
-
-def in_bufs(+ls: List<&2, Line>) -> List<&2, U32>: in_bufs.of(ls)
+def in_bufs(+ls: List<&2, Line>) -> List<&2, U32>: in_bufs.go(ls, Nil{})
 
 def ls_nat(j: U32) -> Nat: U32.to_nat(j)
 

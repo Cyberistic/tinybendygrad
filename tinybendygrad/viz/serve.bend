@@ -393,8 +393,6 @@ def is_point(e: Ev) -> Bool:
     case EvPoint{ts, nm, key, dev}: True{}
     case EvGraph{ents, sigs}: False{}
 
-def tl_keep(dur: F32, e: Ev) -> Bool: Bool.not(Bool.or(U32.is_zero(F32.to_u32(dur)), is_point(e)))
-
 def Tk.display(t: Tk) -> String:
   match t:
     case Tk{display, keys, ret}: display
@@ -436,7 +434,7 @@ def tl_step.put.at(st: Maybe<&2, U32>, +d: DevEv, +acc: TlAcc) -> TlAcc:
 
 def tl_step.put(+d: DevEv, +acc: TlAcc) -> TlAcc: tl_step.put.at(rel_ts(St.t(d), TlAcc.start(acc)), d, acc)
 
-def keep_of(+d: DevEv) -> Bool: tl_keep(Dur.dev(d), Ev.of(d))
+def keep_of(+d: DevEv) -> Bool: Bool.not(Bool.or(U32.is_zero(F32.to_u32((Dur.dev(d)))), is_point((Ev.of(d)))))
 
 def tl_go(evs: List<&2, DevEv>, +acc: TlAcc) -> TlAcc:
   match evs:
@@ -536,8 +534,6 @@ def dev_base.at2(+parts: List<&2, String>, +p1: String) -> String:
 
 def dev_base.at(+parts: List<&2, String>) -> String: dev_base.at2(parts, second_of(parts))
 
-def dev_base(+k: String) -> String: dev_base.at(cl(first_of_str(sp(k))))
-
 def special_of(+p0: String) -> U32:
   Bool.pick(U32, String.eq(p0, "GC"), 0,
     Bool.pick(U32, String.eq(p0, "USER"), 1,
@@ -549,24 +545,14 @@ def ds_k(+k: String) -> String: k
 def ds_join(+k: String, +sp0: U32, +base: String) -> String:
   String.concat([Bool.pick(String, String.ends_with(((k)), " Memory"), "true", "false"), "/", U32.show(sp0), "/", base, "/", ds_k(k)])
 
-def device_sort_fn.at(+k: String, +sp0: U32) -> String: ds_join(ds_k(k), sp0, dev_base(ds_k(k)))
+def device_sort_fn.at(+k: String, +sp0: U32) -> String: ds_join(ds_k(k), sp0, dev_base.at(cl(first_of_str(sp((ds_k(k)))))))
 
-
-def branch_sub_neg(+x0: U32) -> H.I64: H.i64_sub(H.i64_of_i32(U32.and(x0, 65535)), H.i64_of_i32(65536))
-
-def branch_sub_pos(+x0: U32) -> H.I64: H.i64_of_i32(U32.and(x0, 65535))
 
 def dbl(+v: H.I64) -> H.I64: H.i64_add(v, v)
 
 def mul4(+v: H.I64) -> H.I64: dbl(dbl(v))
 
-def branch_hi(x0: U32) -> Bool: U32.is_ne(U32.and(x0, 32768), 0)
-
-def branch_scale.neg(+x0: U32) -> H.I64: mul4(branch_sub_neg(x0))
-
-def branch_scale.pos(+x0: U32) -> H.I64: mul4(branch_sub_pos(x0))
-
-def branch_scale(+x0: U32) -> H.I64: Bool.pick(H.I64, branch_hi(x0), branch_scale.neg(x0), branch_scale.pos(x0))
+def branch_scale(+x0: U32) -> H.I64: Bool.pick(H.I64, U32.is_ne(U32.and(x0, 32768), 0), mul4(H.i64_sub(H.i64_of_i32(U32.and(x0, 65535)), H.i64_of_i32(65536))), mul4(H.i64_of_i32(U32.and(x0, 65535))))
 
 def branch_off(+op_name: String, simm16: U32) -> Maybe<&2, H.I64>:
   Bool.pick(Maybe<&2, H.I64>, String.contains(String.to_lower((op_name)), "branch"), Some{branch_scale(simm16)}, None{})

@@ -91,8 +91,6 @@ def reg_pairs() -> List<&2, Nm>: [Nm{"VCC", 106}, Nm{"EXEC", 126}]
 def float_enc() -> List<&2, Nm>:
   [Nm{"0.5", 240}, Nm{"-0.5", 241}, Nm{"1.0", 242}, Nm{"-1.0", 243},
    Nm{"2.0", 244}, Nm{"-2.0", 245}, Nm{"4.0", 246}, Nm{"-4.0", 247}]
-def canon_fwd() -> List<&2, Nm>:
-  [Nm{"s0", 0}, Nm{"s1", 1}, Nm{"s2", 2}, Nm{"d", 3}, Nm{"data", 4}]
 def canon_in() -> List<&2, Nm>:
   [Nm{"src0", 0}, Nm{"vsrc0", 0}, Nm{"ssrc0", 0}, Nm{"src1", 1}, Nm{"vsrc1", 1},
    Nm{"ssrc1", 1}, Nm{"src2", 2}, Nm{"vdst", 3}, Nm{"sdst", 3}, Nm{"sdata", 3},
@@ -129,9 +127,6 @@ def DFLT_OFF() -> U32: 4294967295
 
 def reg_name_of(off: U32) -> String: nm_name.go(reg_names_n(), off, reg_names(), False{}, "")
 def pair_name_of(off: U32) -> String: nm_name.go(reg_pairs_n(), off, reg_pairs(), False{}, "")
-def float_enc_of(nm: String) -> U32: nm_off.go(float_enc_n(), nm, float_enc(), False{}, FLOAT_ENC_DEFAULT())
-def canon_name(id: U32) -> String: nm_name.go(5n, id, canon_fwd(), False{}, "")
-
 # `f"index {key} out of bounds"` (:28) prints the SIGNED key, and Bend has no
 # I32 in the register space, so a U32's two's complement is spelled back here.
 def key_text(+key: U32, +neg: Bool) -> String:
@@ -541,7 +536,7 @@ def bytes_of.go(n: Nat, +b: Nat, +w: H.I64, acc: String) -> String:
 def bytes_of(w: H.I64, sz: U32) -> String: bytes_of.go(U32.to_nat(sz), 0n, w, "")
 
 def canon_of_text(+id: U32) -> String:
-  Bool.pick(String, U32.is_eq(id, DFLT_OFF()), "None", canon_name(id))
+  Bool.pick(String, U32.is_eq(id, DFLT_OFF()), "None", nm_name.go(5n, id, [Nm{"s0", 0}, Nm{"s1", 1}, Nm{"s2", 2}, Nm{"d", 3}, Nm{"data", 4}], False{}, ""))
 
 def ref(msg: String) -> String: String.concat(["REFUSE:", msg])
 
@@ -558,11 +553,9 @@ def FLOAT_SPELL.go(off: Nat, dflt: String) -> String:
     case 247n: "-4.0"
     case _: dflt
 
-def FLOAT_SPELL(off: U32) -> String: FLOAT_SPELL.go(U32.to_nat(off), "")
-
 def float_enc_of_text(+nm: String) -> String:
-  +off = float_enc_of(nm)
-  Bool.pick(String, U32.is_eq(off, DFLT_OFF()), "255", FLOAT_SPELL(off))
+  +off = nm_off.go(float_enc_n(), nm, float_enc(), False{}, FLOAT_ENC_DEFAULT())
+  Bool.pick(String, U32.is_eq(off, DFLT_OFF()), "255", FLOAT_SPELL.go(U32.to_nat(off), ""))
 
 def enc_text(+res: Res) -> String:
   match res:

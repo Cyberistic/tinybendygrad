@@ -8,11 +8,6 @@ import ./../uop/fold.bend as F
 import ./../uop/movement.bend as M
 import ./../mixin/movement.bend as MX
 import ./../tensor.bend as T
-def has_cst(m: Maybe<&2, O.Const>) -> Bool:
-  match m:
-    case Some{_}: True{}
-    case _: False{}
-
 def has_str(m: Maybe<&2, String>) -> Bool:
   match m:
     case Some{_}: True{}
@@ -28,10 +23,6 @@ def has_u32(m: Maybe<&2, U32>) -> Bool:
     case Some{_}: True{}
     case _: False{}
 
-def has_range(m: Maybe<&2, O.PyRange>) -> Bool:
-  match m:
-    case Some{_}: True{}
-    case _: False{}
 def bl_t(b: Bool, t: List<&2, U32>, f: List<&2, U32>) -> List<&2, U32>:
   H.if_lazy(&2, List<&2, U32>, (b), u => (t), u => (f))
 
@@ -42,7 +33,7 @@ type PArg is Data:
 def PArg.of.p(pa: O.ParamArg) -> PArg:
   match pa:
     case O.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
-      PArg{True{}, has_cst(val), O.eq_addr(addrspace, S.Aalu{}), has_range(vmin_vmax), slot, name, device}
+      PArg{True{}, H.when_some(&2, &2, O.Const, Bool, val, _ => True{}, False{}), O.eq_addr(addrspace, S.Aalu{}), H.when_some(&2, &2, O.PyRange, Bool, vmin_vmax, _ => True{}, False{}), slot, name, device}
 
 def PArg.of(a: O.Arg) -> PArg:
   match a:
@@ -372,14 +363,9 @@ def dev_tags(d: S.Dev) -> List<&2, U32>:
     case S.D1{tag}: [tag]
     case S.Dn{tags}: tags
 
-def gk_dev(m: Maybe<&2, S.Dev>) -> List<&2, U32>:
-  match m:
-    case Some{d}: dev_tags(d)
-    case _: Nil{}
-
 # `[(d, call, None) for d in to_tuple(call.src[1].device)]` -- realize.py:41, the
 def gk_dev.of(src1: U32, +ar: O.Arena) -> List<&2, U32>:
-  gk_dev(PArg.dev(PArg.of(O.Node.arg(O.Arena.node(ar, src1)))))
+  H.when_some(&2, &2, S.Dev, List<&2, U32>, (PArg.dev(PArg.of(O.Node.arg(O.Arena.node(ar, src1))))), d => dev_tags(d), Nil{})
 
 def gk_body(op: O.Op, a: O.Arg, src1: U32, +ar: O.Arena) -> List<&2, U32>:
   match op:
@@ -408,25 +394,15 @@ def rz_est_of(+ar: O.Arena, +call: U32) -> Bool:
   rz_est_is_copy(O.Node.op(O.Arena.node(ar, rz_body(ar, call))), O.Node.arg(O.Arena.node(ar, rz_body(ar, call))))
 
 # `prod(call.src[1].shape) * call.src[1].dtype.itemsize` -- realize.py:60. A
-def rz_prod.mul(p: Maybe<&2, U32>, k: U32) -> Maybe<&2, U32>:
-  match p:
-    case Some{v}: Some{(U32.mul(v, k) : U32)}
-    case _: None{}
-
 def rz_prod.dim(h: O.Sint, p: Maybe<&2, U32>) -> Maybe<&2, U32>:
   match h:
-    case O.SI{i}: rz_prod.mul(p, H.lo32(i))
+    case O.SI{i}: H.when_some(&2, &2, U32, Maybe<&2, U32>, p, v => Some{(U32.mul(v, (H.lo32(i))) : U32)}, None{})
     case _: None{}
 
 def rz_prod.fold(+ss: List<&2, O.Sint>, p: Maybe<&2, U32>) -> Maybe<&2, U32>:
   match ss:
     case Nil{}: p
     case h <> t: rz_prod.fold(t, rz_prod.dim(h, p))
-
-def rz_prod_of(m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, U32>:
-  match m:
-    case Some{ss}: rz_prod.fold(ss, Some{1})
-    case _: None{}
 
 def rz_isdt.go(m: Maybe<&2, S.Dt>) -> U32:
   match m:
@@ -448,7 +424,7 @@ def rz_nbytes.bytes(p: Maybe<&2, U32>, isz: U32) -> Maybe<&1, U32>:
 
 def rz_nbytes.it(shp: Maybe<&2, List<&2, O.Sint>>, isz: U32) -> Maybe<&1, U32>:
   match shp:
-    case _: rz_nbytes.bytes(rz_prod_of(shp), isz)
+    case _: rz_nbytes.bytes(H.when_some(&2, &2, List<&2, O.Sint>, Maybe<&2, U32>, shp, ss => rz_prod.fold(ss, Some{1}), None{}), isz)
 
 def rz_shape.go(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2, O.Sint>>:
   match m:
@@ -495,14 +471,9 @@ def gn_arg0(args: List<&2, U32>) -> Maybe<&2, U32>:
     case Nil{}: None{}
     case a <> t: Some{a}
 
-def gn_encdec.sz(m: Maybe<&2, U32>, +ar: O.Arena, +call: U32) -> Maybe<&2, String>:
-  match m:
-    case Some{a}: gn_sz(rz_nbytes(F.folded(ar), a))
-    case _: None{}
-
 def gn_cf.is_e(is_e: Bool, +ar: O.Arena, +call: U32) -> Maybe<&2, String>:
   match is_e:
-    case True{}: gn_encdec.sz(gn_arg0(get_call_arg_uops(ar, call)), ar, call)
+    case True{}: H.when_some(&2, &2, U32, Maybe<&2, String>, (gn_arg0(get_call_arg_uops(ar, call))), a => gn_sz(rz_nbytes(F.folded(ar), a)), None{})
     case False{}: None{}
 
 # realize.py:48/49/50 in Python's order, and the fallthrough is its `raise`, which here
@@ -683,11 +654,6 @@ def rz_pa_name(a: O.Arg) -> Maybe<&2, String>:
     case O.AParam{pa}: O.ParamArg.name(pa)
     case _: None{}
 
-def rz_is_dnum.got(m: Maybe<&2, String>) -> Bool:
-  match m:
-    case Some{s}: String.eq(s, "_device_num")
-    case _: False{}
-
 def rz_is_devrng.ax(a: O.Arg) -> Bool:
   match a:
     case O.ARange{ids, at}: O.eq_axis(at, O.AXIS_DEVICE{})
@@ -700,7 +666,7 @@ def rz_dnum_x.rng(op: O.Op, a: O.Arg) -> Bool:
 
 def rz_dnum_x.num(op: O.Op, a: O.Arg) -> Bool:
   match op:
-    case O.OpsPARAM{}: rz_is_dnum.got(rz_pa_name(a))
+    case O.OpsPARAM{}: H.when_some(&2, &2, String, Bool, (rz_pa_name(a)), s => String.eq(s, "_device_num"), False{})
     case _: False{}
 
 def rz_dnum_x.any(+op: O.Op, +a: O.Arg) -> Bool:

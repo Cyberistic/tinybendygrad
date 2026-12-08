@@ -151,14 +151,8 @@ def lops.uf() -> List<&2, O.Op>:
 def lops.sf() -> List<&2, O.Op>:
   [O.OpsADD{}, O.OpsMUL{}, O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCMPEQ{}, O.OpsFDIV{}]
 
-def lops.uf6() -> List<&2, O.Op>: lops.uf()
-
 # --- the three DTYPE LISTS, `lop`'s keys in insertion order
 # the ops a DTYPE's table has. `uf` and `sf` name the table the way `lop_of` does.
-def lop.ops(uf: Bool, sf: Bool) -> List<&2, O.Op>: Bool.pick(List<&2, O.Op>, sf, lops.sf(), lops.uf6())
-
-def lop.ops_of(+d: S.Dt) -> List<&2, O.Op>: lop.ops(lop.uf(d), S.Dt.is_float(d))
-
 # --- one "OP=name" cell
 def lop.pair(+d: S.Dt, +op: O.Op) -> String: String.concat([O.Ops.name.of(op), "=", lop.cell(d, op)])
 
@@ -167,7 +161,7 @@ def lop.pairs.go(+os: List<&2, O.Op>, +d: S.Dt, acc: List<&2, String>) -> List<&
     case Nil{}   : acc
     case o <> +t : lop.pairs.go(t, d, List.append(&2, String, acc, [lop.pair(d, o)]))
 
-def lop.row(+d: S.Dt) -> String: String.join(lop.pairs.go(lop.ops_of(d), d, Nil{}), ",")
+def lop.row(+d: S.Dt) -> String: String.join(lop.pairs.go(Bool.pick(List<&2, O.Op>, (S.Dt.is_float(d)), lops.sf(), lops.uf()), d, Nil{}), ",")
 
 # `lop.keys` in INSERTION order: (bool + uints) ++ sints ++ floats.
 def lop.keys() -> List<&2, S.Dt>:
@@ -185,8 +179,6 @@ def lop.dts.go(+ds: List<&2, S.Dt>, +op: O.Op, acc: List<&2, S.Dt>) -> List<&2, 
       +rest = lop.dts.go(t, op, acc)
       Bool.pick(List<&2, S.Dt>, lop.has(op, d), List.append(&2, S.Dt, [d], rest), rest)
 
-def lop.dts_of(+op: O.Op) -> List<&2, S.Dt>: lop.dts.go(R.dtypes_all(), op, Nil{})
-
 def lop.ocell(+d: S.Dt, +op: O.Op) -> String: String.concat([dtn(d), "=", lop.cell(d, op)])
 
 def lop.ors.go(+ds: List<&2, S.Dt>, +op: O.Op, acc: List<&2, String>) -> List<&2, String>:
@@ -194,7 +186,7 @@ def lop.ors.go(+ds: List<&2, S.Dt>, +op: O.Op, acc: List<&2, String>) -> List<&2
     case Nil{}   : acc
     case d <> +t : lop.ors.go(t, op, List.append(&2, String, acc, [lop.ocell(d, op)]))
 
-def lop.orow(+op: O.Op) -> String: String.join(lop.ors.go(lop.dts_of(op), op, Nil{}), ",")
+def lop.orow(+op: O.Op) -> String: String.join(lop.ors.go(lop.dts.go(R.dtypes_all(), op, Nil{}), op, Nil{}), ",")
 
 # stage 1d. the renderer as a record of its options -- llvmir.py:146-155,
 
@@ -333,8 +325,6 @@ def sd.amd.go(+ts: List<&2, S.Dt>, +keep: List<&2, S.Dt>) -> List<&2, S.Dt>:
 
 # stage 1f. the naming walk's two names -- llvmir.py:178 and :181.
 
-def nm_param(slot: U32) -> String: String.concat(["%data", U32.show(slot)])
-
 # STAGE 1g. `base_rewrite[0]` -- llvmir.py:79-80, THE GETELEMENTPTR LINE.
 
 def gep_line(+xn: String, +d: S.Dt, +cnt: U32, +s0: String, +d1: S.Dt, +s1: String) -> String:
@@ -409,11 +399,9 @@ def osort.ss(+xs: List<&2, String>, acc: List<&2, String>) -> List<&2, String>:
     case Nil{}   : acc
     case x <> +t : osort.ss(t, osort.ins(x, acc))
 
-def opnames_sorted(+os: List<&2, O.Op>) -> List<&2, String>: osort.ss(osort.names(os), Nil{})
-
 def unames_s(+ds: List<&2, S.Dt>) -> String: String.join(osort.ss(unames.go(ds, Nil{}), Nil{}), ",")
 
-def opnames(+os: List<&2, O.Op>) -> String: String.join(opnames_sorted(os), ",")
+def opnames(+os: List<&2, O.Op>) -> String: String.join(osort.ss(osort.names(os), Nil{}), ",")
 
 def intr_names.go(+os: List<&2, O.Op>, acc: List<&2, String>) -> List<&2, String>:
   match os:
@@ -464,7 +452,7 @@ def r_lop(nm: String, +d: S.Dt, py: String) -> String: r(String.concat(["lop ", 
 
 def r_lopo(nm: String, +op: O.Op, py: String) -> String: r(String.concat(["lop.op ", nm]), lop.orow(op), py)
 
-def r_nm(nm: String, slot: U32, py: String) -> String: r(String.concat(["name ", nm]), nm_param(slot), py)
+def r_nm(nm: String, slot: U32, py: String) -> String: r(String.concat(["name ", nm]), String.concat(["%data", U32.show(slot)]), py)
 
 def r_nmbuf(nm: String, is_local: Bool, slot: U32, py: String) -> String:
   r(String.concat(["name buffer ", nm]), String.concat(["%", Bool.pick(String, (is_local), "local", "reg"), "_", U32.show((slot))]), py)

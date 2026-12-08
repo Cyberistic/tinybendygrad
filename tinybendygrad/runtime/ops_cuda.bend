@@ -13,9 +13,7 @@ def vend.cu() -> List<&2, String>:
    "", "", "", "cuStreamWriteValue64_v2", "cuStreamWaitValue64_v2",
    "cuLaunchHostFunc", "cuDeviceComputeCapability", ""]
 
-def vend.cu.of(+op: U32) -> String: CL.one_s(List.get(&2, String, vend.cu(), U32.to_nat(op)))
-
-def vend.name(+op: U32) -> String: vend.cu.of(op)
+def vend.name(+op: U32) -> String: CL.one_s(List.get(&2, String, vend.cu(), U32.to_nat(op)))
 
 # device.py:89 `BufferSpec`, and only the three fields the three allocators read.
 type Spec is Data:

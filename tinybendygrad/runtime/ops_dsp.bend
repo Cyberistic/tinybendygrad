@@ -574,8 +574,6 @@ def entry.count_sz.of(+ps: List<&2, Param>, got: U32) -> U32:
     case Nil{}: got
     case _ <> t: entry.count_sz.of(t, U32.add(got, 1))
 
-def entry.count_sz(ps: List<&2, Param>) -> U32: entry.count_sz.of(ps, 0)
-
 def entry.count_go(+nat: Bool, +ps: List<&2, Param>, got: U32) -> U32:
   match ps:
     case Nil{}: got
@@ -583,7 +581,7 @@ def entry.count_go(+nat: Bool, +ps: List<&2, Param>, got: U32) -> U32:
       entry.count_go(nat, t, U32.add(got, Bool.to_u32(Bool.not(Bool.xor((Param.is_alu(p)), (nat))))))
 
 # PER PARAM -- every one, ALU or not (:32 emits one for all of them).
-def entry.count_sz_of(ps: List<&2, Param>) -> U32: entry.count_sz(ps)
+def entry.count_sz_of(ps: List<&2, Param>) -> U32: entry.count_sz.of(ps, 0)
 
 def entry.count_off(ps: List<&2, Param>) -> U32: entry.count_go(False{}, ps, 0)
 

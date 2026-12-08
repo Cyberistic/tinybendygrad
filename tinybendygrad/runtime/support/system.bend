@@ -218,14 +218,9 @@ def hx.d4(+v: U32) -> String:
   hx.d4.pick(U32.shrn(v, 12n), U32.and(U32.shrn(v, 8n), 15),
              U32.and(U32.shrn(v, 4n), 15), U32.and(v, 15))
 
-def hx.width.p1(+a: Bool, +b: Bool, +c: Bool) -> U32:
-  Bool.pick(U32, a, 1, Bool.pick(U32, b, 2, Bool.pick(U32, c, 3, 4)))
+def hx.width(+v: U32) -> U32: Bool.pick(U32, (U32.is_lt(v, 16)), 1, Bool.pick(U32, (U32.is_lt(v, 256)), 2, Bool.pick(U32, (U32.is_lt(v, 4096)), 3, 4)))
 
-def hx.width(+v: U32) -> U32: hx.width.p1(U32.is_lt(v, 16), U32.is_lt(v, 256), U32.is_lt(v, 4096))
-
-def hx.q.pick(+s: String, n: U32) -> String: String.drop(s, U32.to_nat(n))
-
-def hx.q(+v: U32) -> String: hx.q.pick(hx.d4(v), U32.sub(4, hx.width(v)))
+def hx.q(+v: U32) -> String: String.drop((hx.d4(v)), U32.to_nat((U32.sub(4, hx.width(v)))))
 
 # TODO(p3) runtime/support/system.py:52 -- `socket.inet_aton(ip)`.
 
@@ -363,9 +358,7 @@ def Cfg.of(byte_addr: U32, bus: U32, dev: U32, fn: U32, value: U32, size: U32) -
   Cfg{byte_addr, bus, dev, fn, value, size, True{}}
 
 # system.py:150 -- "All 3 values must be written at the same time". THREE FIELDS
-def bars.buses.pick(+bus1: U32, +gpu: U32) -> U32: U32.or(U32.shln(bus1, 8n), U32.shln(gpu, 16n))
-
-def bars.buses(bus: U32, gpu_bus: U32) -> U32: bars.buses.pick(U32.add(bus, 1), gpu_bus)
+def bars.buses(bus: U32, gpu_bus: U32) -> U32: U32.or(U32.shln((U32.add(bus, 1)), 8n), U32.shln(gpu_bus, 16n))
 
 # `(mem_base >> 16) & 0xffff` -- the 32-bit BAR window's low half, in 64 KiB units.
 def bars.mem_base16(mem_base: U32) -> U32: U32.and(U32.shrn(mem_base, 16n), 65535)
@@ -419,19 +412,12 @@ def pci.tails() -> List<&2, String>:
   ["enable", "driver", "driver/unbind", "driver_override", "config", "iommu_group",
    "resource", "resource", "resource", "reset"]
 
-def pci.tail.at(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "?"
-
-def pci.tail(i: U32) -> String: pci.tail.at(List.get(&2, String, pci.tails(), U32.to_nat(i)))
+def pci.tail(i: U32) -> String: Maybe.default(&2, String, (List.get(&2, String, pci.tails(), U32.to_nat(i))), "?")
 
 def pci.bus_len(+pcibus: String) -> U32:
   U32.from_nat(List.length(&2, Char, String.to_list(pcibus)))
 
-def pci.bus_trim.pick(+pcibus: String, n: U32) -> String: String.take(pcibus, U32.to_nat(n))
-
-def pci.bus_trim(+pcibus: String) -> String: pci.bus_trim.pick(pcibus, U32.sub(pci.bus_len(pcibus), 1))
+def pci.bus_trim(+pcibus: String) -> String: String.take(pcibus, U32.to_nat((U32.sub(pci.bus_len(pcibus), 1))))
 
 def pci.sib_path(+pcibus: String, fn: U32) -> String:
   String.concat([PCI_ROOT(), pci.bus_trim(pcibus), U32.show(fn), "/remove"])
@@ -520,9 +506,7 @@ def face.align(size: U32, sysmem: Bool, pagesize: U32) -> U32:
 
 def HOST_HEADS() -> List<&2, String>: ["CPU", "PYTHON", "NPY"]
 
-def u64.carried.pick(+sum: U32, +lo: U32) -> Bool: U32.is_lt(sum, lo)
-
-def u64.carried(+lo: U32, size: U32) -> Bool: u64.carried.pick(U32.add(lo, size), lo)
+def u64.carried(+lo: U32, size: U32) -> Bool: U32.is_lt((U32.add(lo, size)), lo)
 
 def u64.end_hi(lo_hi: U32, lo: U32, size: U32) -> U32:
   U32.add(lo_hi, Bool.to_u32(u64.carried(lo, size)))
@@ -573,9 +557,7 @@ def list.drop(n: U32, xs: List<&2, String>) -> List<&2, String>:
   list.drop.go(U32.to_nat(n), xs)
 
 # slot `i` of the padded triple.
-def post.slot.pick(+i: U32, +n: U32, +a: U32) -> U32: Bool.pick(U32, U32.is_lt(i, n), a, 0)
-
-def post.slot(i: U32, n: U32, a: U32) -> U32: post.slot.pick(i, n, a)
+def post.slot(i: U32, n: U32, a: U32) -> U32: Bool.pick(U32, U32.is_lt(i, n), a, 0)
 
 def post.slots.pick(+n: U32, +a0: U32, +a1: U32, +a2: U32) -> List<&2, U32>:
   [post.slot(0, n, a0), post.slot(1, n, a1), post.slot(2, n, a2)]

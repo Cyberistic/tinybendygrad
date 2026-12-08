@@ -165,11 +165,6 @@ def PKTS() -> List<&2, PK>:
 
 def pkts_n() -> Nat: List.length(&2, PK, PKTS())
 
-def pkt_of(m: Maybe<&2, PK>) -> PK:
-  match m:
-    case Some{x}: x
-    case None{}: PK{"", "", "", 0, 0, 0, 0, "no", 0, 0, 0, False{}}
-
 def pidx.go(n: Nat, +want: String, xs: List<&2, PK>, +k: Nat, +found: Bool, got: Nat) -> Nat:
   match n:
     case 0n: got
@@ -181,9 +176,7 @@ def pidx.go(n: Nat, +want: String, xs: List<&2, PK>, +k: Nat, +found: Bool, got:
           pidx.go(m, want, t, 1n+k, Bool.or(found, h),
                   Bool.pick(Nat, Bool.and(Bool.not(found), h), k, got))
 
-def pidx(want: String) -> Nat: pidx.go(pkts_n(), want, PKTS(), 0n, False{}, pkts_n())
-
-def pkt(want: String) -> PK: pkt_of(List.get(&2, PK, PKTS(), pidx(want)))
+def pkt(want: String) -> PK: Maybe.default(&2, PK, (List.get(&2, PK, PKTS(), pidx.go(pkts_n(), want, PKTS(), 0n, False{}, pkts_n()))), PK{"", "", "", 0, 0, 0, 0, "no", 0, 0, 0, False{}})
 
 def p_fields(+r: PK) -> String:
   match r:
@@ -221,15 +214,9 @@ def str_list_text.go(xs: List<&2, String>, +acc: String) -> String:
 
 # `cls._size_nibbles = ((max(f.hi) for f in cls._fields.values()) + 4) // 4`
 
-def NIB_DEN() -> U32: 4
-
 # `sorted(packet_types.items(), key=lambda x: (-bin(mask).count("1"), x[0] == 16))`
 
-def NIB_DIV(v: U32) -> U32: U32.div(v, NIB_DEN())
-
-def NIB_NUM() -> U32: 4
-
-def NIB_ROUND(hi_max: U32) -> U32: NIB_DIV(U32.add(hi_max, NIB_NUM()))
+def NIB_ROUND(hi_max: U32) -> U32: U32.div((U32.add(hi_max, 4)), 4)
 
 def spec_order_RDNA3() -> String: "8,8,7,7,7,7,7,7,5,5,5,5,5,5,5,5,4,4,4,4,4,4,3,3"
 def op_order_RDNA3() -> String: "18,19,7,14,17,21,22,23,5,6,8,9,10,11,12,13,2,3,4,15,20,16,1,24"

@@ -17,55 +17,30 @@ def rf_tb(fx: F.Folded) -> F.Table: F.Folded.t(fx)
 def rf_ar(fx: F.Folded) -> O.Arena: F.Folded.ar(fx)
 
 # `x.shape` -- ops.py:456 -- is a DOUBLE `Maybe`: the outer is "the table has no
-def rf_shape.go(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2, O.Sint>>:
-  match m:
-    case Some{s}: s
-    case _: None{}
-
 def rf_shape(+fx: F.Folded, self: U32) -> Maybe<&2, List<&2, O.Sint>>:
-  rf_shape.go(F.fold.shape(rf_ar(fx), rf_tb(fx), self))
+  Maybe.default(&2, Maybe<&2, List<&2, O.Sint>>, (F.fold.shape(rf_ar(fx), rf_tb(fx), self)), None{})
 
 def rf_dt(+fx: F.Folded, self: U32) -> Maybe<&2, S.Dt>:
   F.fold.dt(rf_ar(fx), rf_tb(fx), self)
 
 
 # `x.addrspace` -- ops.py:1052 -- is also a double `Maybe`, and the inner is
-def rf_addr.go(m: Maybe<&2, Maybe<&2, S.Addr>>) -> Maybe<&2, S.Addr>:
-  match m:
-    case Some{a}: a
-    case _: None{}
-
 def rf_addr(+fx: F.Folded, self: U32) -> Maybe<&2, S.Addr>:
-  rf_addr.go(F.fold.addr(rf_ar(fx), rf_tb(fx), self))
-
-def rf_addr_is.go(a: Maybe<&2, S.Addr>, w: S.Addr) -> Bool:
-  match a:
-    case Some{v}: O.eq_addr(v, w)
-    case _: False{}
+  Maybe.default(&2, Maybe<&2, S.Addr>, (F.fold.addr(rf_ar(fx), rf_tb(fx), self)), None{})
 
 def rf_addr_eq(+fx: F.Folded, self: U32, w: S.Addr) -> Bool:
-  rf_addr_is.go(rf_addr(fx, self), w)
-
-def rf_dev.go(m: Maybe<&2, Maybe<&2, S.Dev>>) -> Maybe<&2, S.Dev>:
-  match m:
-    case Some{d}: d
-    case _: None{}
+  H.when_some(&2, &2, S.Addr, Bool, (rf_addr(fx, self)), v => O.eq_addr(v, w), False{})
 
 def rf_dev(+fx: F.Folded, self: U32) -> Maybe<&2, S.Dev>:
-  rf_dev.go(F.fold.device(rf_ar(fx), rf_tb(fx), self))
+  Maybe.default(&2, Maybe<&2, S.Dev>, (F.fold.device(rf_ar(fx), rf_tb(fx), self)), None{})
 
 # `x.base` -- ops.py:785 -- is `Maybe`-shaped because the fold has no entry for a
 
 # `x.ended_ranges` -- ops.py:470 -- PORTED, as `F.UOp.ended_ranges`.
 
 # `x.axis_type` -- ops.py:1054 -- PORTED, and NOT a fold property: a RANGE's arg
-def rf_axis.go(m: Maybe<&2, O.AxisType>) -> O.AxisType:
-  match m:
-    case Some{a}: a
-    case _: O.AXIS_LOOP{}
-
 def rf_axis(ar: O.Arena, self: U32) -> O.AxisType:
-  rf_axis.go(F.UOp.axis_type(ar, self))
+  Maybe.default(&2, O.AxisType, (F.UOp.axis_type(ar, self)), O.AXIS_LOOP{})
 
 
 # `dtypes.weaks` -- dtype.py:160 -- is `(weakint, weakfloat)`, and the only two
@@ -73,11 +48,6 @@ def rf_weak_cls(c: S.Cls) -> Bool:
   match c:
     case S.CWeakInt{}: True{}
     case S.CWeakFloat{}: True{}
-    case _: False{}
-
-def rf_weak_dt.go(m: Maybe<&2, S.Dt>) -> Bool:
-  match m:
-    case Some{d}: rf_weak_cls(S.Dt.cls(d))
     case _: False{}
 
 # `x.is_invalid` -- ops.py:265 -- is `op is CONST and val is Invalid`, and
@@ -399,11 +369,6 @@ def sk_addl(add: Bool, n: U32, +bs: List<&2, U32>) -> List<&2, U32>:
     case True{} : List.append(&2, U32, bs, [n])
     case False{}: bs
 
-def sk_alu(a: Maybe<&2, S.Addr>) -> Bool:
-  match a:
-    case Some{x}: O.eq_addr(x, S.Aalu{})
-    case None{}: False{}
-
 def sk_todo(descend: Bool, +ss: List<&2, U32>, +t: List<&2, U32>) -> List<&2, U32>:
   match descend:
     case True{} : List.concat(&2, U32, [ss, t])
@@ -430,7 +395,7 @@ def sk_walk(fuel: Nat, todo: List<&2, U32>,
           +isafter = O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsAFTER{})
           # `to_define_global` (`rangeify.py:283-296`) DOES NOT NAME A STAGE AT ALL: A
           +isref = Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsSTAGE{}), O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsCALL{}))
-          +alu = Bool.and(ispar, sk_alu(F.addrspace_of.param(O.Node.arg(O.Arena.node(ar, n)))))
+          +alu = Bool.and(ispar, H.when_some(&2, &2, S.Addr, Bool, (F.addrspace_of.param(O.Node.arg(O.Arena.node(ar, n)))), x => O.eq_addr(x, S.Aalu{}), False{}))
           +addbuf = Bool.and(take, Bool.or(isbuf, Bool.or(isafter, Bool.and(ispar, Bool.not(alu)))))
           +refuse = Bool.and(take, Bool.or(isref, alu))
           +descend = Bool.and(take, Bool.not(Bool.or(isbuf, Bool.or(ispar, Bool.or(isrng, Bool.or(isafter, isref))))))
@@ -599,13 +564,8 @@ def ct_8.of(devless: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
                                List.append(&2, U32, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0)], O.Arena.src_from(ar, self, 1)))
     case False{}: M.Hop{ar, 0}
 
-def rf_dev_none(m: Maybe<&2, S.Dev>) -> Bool:
-  match m:
-    case Some{d}: Bool.not(True{})
-    case _: True{}
-
 def rf_dev_is_none(+fx: F.Folded, +s: U32) -> Bool:
-  rf_dev_none(rf_dev(fx, s))
+  H.when_some(&2, &2, S.Dev, Bool, (rf_dev(fx, s)), d => Bool.not(True{}), True{})
 
 def ct_8(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
   ct_8.of(Bool.and(ct_8_claim(ar, self),
@@ -772,7 +732,7 @@ def ab_4_claim(+ar: O.Arena, +self: U32) -> Bool:
 # ab_5: the weak-cast INDEX arm -- rangeify.py:259-260. NOT PORTED as a rewrite
 def ab_5_cast(+fx: F.Folded, +ar: O.Arena, +c: U32) -> Bool:
   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, c)), O.OpsCAST{}),
-           Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, c)))), 1), rf_weak_dt.go(rf_dt((fx), (c)))))
+           Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, c)))), 1), H.when_some(&2, &2, S.Dt, Bool, (rf_dt((fx), (c))), d => rf_weak_cls(S.Dt.cls(d)), False{})))
 
 def ab_5_claim(+fx: F.Folded, +ar: O.Arena, +self: U32) -> Bool:
   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsINDEX{}),
@@ -1362,15 +1322,10 @@ def rr_rpos.go(+rs: List<&2, U32>, +c: U32, +k: Nat, acc: Nat) -> Nat:
     case x <> t: rr_rpos.go(t, c, Nat.add(k, 1n),
                            Bool.pick(Nat, U32.is_eq(x, c), k, acc))
 
-def rr_ends_at.of(m: Maybe<&2, Bool>) -> Bool:
-  match m:
-    case Some{v}: v
-    case _: False{}
-
 def rr_ends_of.go(+cs: List<&2, U32>, +rs: List<&2, U32>, +ends: List<&2, Bool>, acc: Bool) -> Bool:
   match cs:
     case Nil{}: acc
-    case c <> t: rr_ends_of.go(t, rs, ends, Bool.or(acc, rr_ends_at.of(List.get(&2, Bool, (ends), (rr_rpos.go((rs), (c), 0n, 0n))))))
+    case c <> t: rr_ends_of.go(t, rs, ends, Bool.or(acc, Maybe.default(&2, Bool, (List.get(&2, Bool, (ends), (rr_rpos.go((rs), (c), 0n, 0n)))), False{})))
 
 type RrRs is Data:
   RrRs{i: U32, rs: List<&2, U32>, tbl: List<&2, IX.IxRange>}
@@ -1561,13 +1516,8 @@ def rr_marg.src(+ar: O.Arena, +x: U32) -> List<&2, U32>:
   +n = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(1)), 0)
   rr_marg.op(O.Node.op(O.Arena.node(ar, n)), ar, n)
 
-def rr_marg.fb(m: Maybe<&2, List<&2, U32>>, +ar: O.Arena, +x: U32) -> List<&2, U32>:
-  match m:
-    case Some{ys}: ys
-    case _: rr_marg.src(ar, x)
-
 def rr_marg(+ar: O.Arena, +x: U32) -> List<&2, U32>:
-  rr_marg.fb(rr_marg.of(O.Node.arg(O.Arena.node(ar, x))), ar, x)
+  Maybe.default(&2, List<&2, U32>, (rr_marg.of(O.Node.arg(O.Arena.node(ar, x)))), rr_marg.src(ar, x))
 
 # a,(off,_) in zip(rngs, arg))` (indexing.py:166). ONE ADD, and it needs no `valid` --
 def rr_shr.zs.go(+offs: List<&2, U32>, +acc: List<&2, Bool>) -> List<&2, Bool>:
@@ -1879,14 +1829,9 @@ def rr_real_row.go(+es: List<&2, IX.IxReal>, +ar: O.Arena, +acc: List<&2, String
         List.append(&2, String, acc,
           [String.concat([rr_node_str(ar, IX.IxReal.n(e)), ":", rr_real_axes(e)])]))
 
-def rr_rng_str.of(c0: Bool, i: U32) -> String:
-  match c0:
-    case True{}: "<CONST:cother:>"
-    case False{}: String.concat(["R", U32.show((i))])
-
 def rr_rng_str(+tbl: List<&2, IX.IxRange>, r: U32) -> String:
   +e = IX.ix_tbl_at(tbl, r)
-  rr_rng_str.of(IX.ix_rg_is_c0(e), IX.IxRange.idx(e))
+  H.if_lazy(&2, String, (IX.ix_rg_is_c0(e)), w0 => "<CONST:cother:>", w0 => String.concat(["R", U32.show(((IX.IxRange.idx(e))))]))
 
 def rr_rngs_str.go(+tbl: List<&2, IX.IxRange>, +rs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match rs:
@@ -1932,11 +1877,6 @@ def rr_ap_dsrc_n(+ar: O.Arena, +x: U32) -> U32:
 
 # THE REALIZED SRCS (`indexing.py:82`): `s in ctx.realize_map`.
 # THE CLOSED RANGES OF A REALIZED SRC (`indexing.py:84`): `ctx.range_map[s][1]`.
-def rr_ap_closed.of(m: Maybe<&2, IX.IxRngs>) -> List<&2, U32>:
-  match m:
-    case Some{e}: IX.IxRngs.outp(e)
-    case _: Nil{}
-
 # THE INPUT RANGES OF A NODE (`indexing.py:79`): `ctx.range_map[x][0]`.
 def rr_ap_inp.of(m: Maybe<&2, IX.IxRngs>) -> List<&2, U32>:
   match m:
@@ -2088,7 +2028,7 @@ def rr_ap_end_src(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +s: U32,
 # the realized case (`indexing.py:85-93`): a STORE becomes an `END` with its closed
 def rr_ap_realized_src(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx, +x: U32,
                        +s: U32) -> O.Found:
-  +closed = rr_ap_closed.of(IX.ix_rngm_get(IX.IxCtx.rngm(ctx), s))
+  +closed = H.when_some(&2, &2, IX.IxRngs, List<&2, U32>, (IX.ix_rngm_get(IX.IxCtx.rngm(ctx), s)), e => IX.IxRngs.outp(e), Nil{})
   +rs = rr_ap_ranges_only.go((tbl), (closed), Nil{})
   Bool.pick(O.Found, O.eq_op(O.Node.op(O.Arena.node((ar), (s))), O.OpsSTORE{}), rr_ap_end_src(ar, tbl, s, rs),
             rr_ap_stage_src(ar, tbl, ctx, x, s, closed))
@@ -2175,13 +2115,8 @@ def rr_ap_wall_hit(+ar: O.Arena, +ctx: IX.IxCtx, +x: U32) -> Bool:
   Bool.and(IX.ix_rngm_has(IX.IxCtx.rngm(ctx), x), O.eq_op(O.Node.op(O.Arena.node((ar), (x))), O.OpsSTACK{}))
 
 # RULE 2 -- `PAD` -> `WHERE` (`indexing.py:98-103`, `convert_pad_to_where_to_keep_behavior_local`):
-def rr_ap_valid.pick(+ar: O.Arena, +n: U32, t: U32, iv: Bool) -> U32:
-  match iv:
-    case True{}: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, n)), U32.to_nat(0)), 0)
-    case False{}: t
-
 def rr_ap_valid.where(+ar: O.Arena, +n: U32, t: U32) -> U32:
-  rr_ap_valid.pick(ar, n, t, O.UOp.is_invalid(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, n)), U32.to_nat(2)), 0)))
+  H.if_lazy(&2, U32, (O.UOp.is_invalid(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, n)), U32.to_nat(2)), 0))), w0 => Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, n)), U32.to_nat(0)), 0), w0 => t)
 
 def rr_ap_valid.pick2(+ar: O.Arena, +n: U32, t: U32, w: Bool) -> U32:
   match w:
@@ -2285,11 +2220,6 @@ def rr_ap_ar(+r: Maybe<&2, O.Found>, +ar: O.Arena) -> O.Arena:
     case Some{f}: O.Found.ar(f)
     case None{}: ar
 
-def rr_ap_idx(+r: Maybe<&2, O.Found>, +d: U32) -> U32:
-  match r:
-    case Some{f}: O.Found.i(f)
-    case None{}: d
-
 def rr_ap_fix.go(+fuel: Nat, +ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>,
                  +ctx: IX.IxCtx, +n: U32, +acc: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
   match fuel:
@@ -2298,7 +2228,7 @@ def rr_ap_fix.go(+fuel: Nat, +ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRan
       +r = rr_ap_once(ar, tb, tbl, ctx, n)
       +ar2 = rr_ap_ar(r, ar)
       Bool.pick(Maybe<&2, O.Found>, Maybe.is_none(&2, O.Found, r), acc,
-        rr_ap_fix.go(f, ar2, tb, tbl, ctx, rr_ap_idx(r, n), r))
+        rr_ap_fix.go(f, ar2, tb, tbl, ctx, H.when_some(&2, &2, O.Found, U32, r, f => O.Found.i(f), n), r))
 
 def rr_ap_fix(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx,
               +x: U32) -> Maybe<&2, O.Found>:

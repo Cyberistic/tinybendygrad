@@ -421,8 +421,6 @@ def st_ins(+x: String, +acc: List<&2, String>) -> List<&2, String>:
 def dt_sort(xs: List<&2, String>) -> List<&2, String>:
   List.foldl(~&2, ~String, ~List<&2, String>, (acc: List<&2, String>) => (h: String) => st_ins(h, acc), xs, Nil{})
 
-def sorted_names(go: List<&2, S.Dt>) -> String: String.join(dt_sort(dt_show(go, Nil{})), ",")
-
 # `string_rewrite.rewrite` (cstyle.py:245-250). So `ctx[x]` is not a fold and not
 
 def p_uints(+dt: S.Dt) -> Bool:
@@ -749,7 +747,7 @@ def r_wis() -> String:
     r_wi1("l1", False{}, 1, "i32(lindex.y)"), r_wi1("l2", False{}, 2, "i32(lindex.z)")])
 
 # the IndexError arm of `'xyz'[int(x)]`.
-def r_sd1(+arch: String, py: String) -> String: r("supported_dtypes " ++ arch, sorted_names(supported_dtypes(arch)), py)
+def r_sd1(+arch: String, py: String) -> String: r("supported_dtypes " ++ arch, String.join(dt_sort(dt_show((supported_dtypes(arch)), Nil{})), ","), py)
 
 def r_sds() -> String:
   String.concat([r_sd1("", "bool,f32,i16,i32,i8,u16,u32,u8"),

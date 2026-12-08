@@ -138,10 +138,7 @@ type WmSp is Data:
 type WmA is Data:
   WmA{ar: O.Arena, ans: U32}
 
-def pr_wm_extra(+op: O.Op) -> Bool:
-  O.op_in([O.OpsINDEX{}, O.OpsUNSHARD{}, O.OpsBITCAST{}], op)
-
-def pr_wm_hop(+op: O.Op) -> Bool: Bool.or(O.GroupOp.movement(op), pr_wm_extra(op))
+def pr_wm_hop(+op: O.Op) -> Bool: Bool.or(O.GroupOp.movement(op), O.op_in([O.OpsINDEX{}, O.OpsUNSHARD{}, O.OpsBITCAST{}], op))
 
 # the two ops the walk DESCENDS through: the hop set, plus AFTER itself.
 def pr_wm_more(+ar: O.Arena, +me: U32) -> Bool:

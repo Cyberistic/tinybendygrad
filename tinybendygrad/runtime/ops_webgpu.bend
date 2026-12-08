@@ -181,9 +181,7 @@ def sync_us.go(n: Nat, +pos: U32, +at: U32, cs: List<&2, Char>) -> U32:
         case h <> t: sync_us.go(m, U32.add(pos, 1),
           Bool.pick(U32, Char.is_eq(h, Char.from_u32(95)), U32.add(pos, 1), at), t)
 
-def sync_us.at(n: Nat, cs: List<&2, Char>) -> U32: sync_us.go(n, 0, 0, cs)
-
-def sync_us(+cs: List<&2, Char>) -> U32: sync_us.at(List.length(&2, Char, cs), cs)
+def sync_us(+cs: List<&2, Char>) -> U32: sync_us.go((List.length(&2, Char, cs)), 0, 0, cs)
 
 def sync_tail(+s: String) -> String: String.drop(s, U32.to_nat(sync_us(String.to_list(s))))
 

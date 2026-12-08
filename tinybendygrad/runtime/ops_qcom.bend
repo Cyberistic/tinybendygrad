@@ -41,8 +41,6 @@ def qregs() -> List<&2, String>:
    "cp_wait_reg_mem_4", "cp_wait_reg_mem_5"]
 
 # FORWARD. `qreg.a6xx_tex_const_0` -> `REG_A6XX_TEX_CONST_0`.
-def mesa_of(+nm: String) -> String: String.concat(["REG_", String.to_upper(nm)])
-
 def qreg_of(+nm: String) -> String: String.to_lower(String.drop(nm, 4n))
 
 # is this mesa name one the :41 comprehension kept? `name[:4] == 'REG_'`.
@@ -62,14 +60,9 @@ def qreg_ix(+nm: String) -> U32: qreg_ix.go(List.length(&2, String, qregs()), nm
 def qreg_ix_of_mesa(+nm: String) -> U32:
   Bool.pick(U32, is_reg_name(nm), qreg_ix(qreg_of(nm)), 4294967295)
 
-def qreg_name_of(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "?"
+def qreg_name_at(ix: U32) -> String: Maybe.default(&2, String, (List.get(&2, String, qregs(), U32.to_nat(ix))), "?")
 
-def qreg_name_at(ix: U32) -> String: qreg_name_of(List.get(&2, String, qregs(), U32.to_nat(ix)))
-
-def qreg_mesa_at(ix: U32) -> String: mesa_of(qreg_name_at(ix))
+def qreg_mesa_at(ix: U32) -> String: String.concat(["REG_", String.to_upper((qreg_name_at(ix)))])
 
 type Qf is Data:
   Qf{r: String, f: String, nm: String, v: U32, isb: Bool}
@@ -213,9 +206,7 @@ def parity.round8(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 8n))
 def parity.round4(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 4n))
 def parity.folded(+v: U32) -> U32: parity.round4(parity.round8(parity.round16(v)))
 
-def parity.bit(+v: U32) -> U32: U32.and(U32.shrn(38505, U32.to_nat(U32.and(v, 15))), 1)
-
-def parity(+v: U32) -> U32: parity.bit(parity.folded(v))
+def parity(+v: U32) -> U32: U32.and(U32.shrn(38505, U32.to_nat(U32.and((parity.folded(v)), 15))), 1)
 
 # ops_qcom.py:49 and :51 -- THE PACKET HEADERS.
 
@@ -294,12 +285,7 @@ def kgsl_ix.go(n: Nat, +nm: String, vs: List<&2, Kf>, +at: U32, got: U32) -> U32
 
 def kgsl_ix(+nm: String) -> U32: kgsl_ix.go(List.length(&2, Kf, kgsl_flags()), nm, kgsl_flags(), 0, 4294967295)
 
-def kgsl_of(m: Maybe<&2, Kf>) -> Kf:
-  match m:
-    case Some{s}: s
-    case None{}: Kf{"", 0, 0}
-
-def kgsl_at(nm: String) -> Kf: kgsl_of(List.get(&2, Kf, kgsl_flags(), U32.to_nat(kgsl_ix(nm))))
+def kgsl_at(nm: String) -> Kf: Maybe.default(&2, Kf, (List.get(&2, Kf, kgsl_flags(), U32.to_nat(kgsl_ix(nm)))), Kf{"", 0, 0})
 
 def kgsl_shift(+nm: String) -> U32: Kf.sh(kgsl_at(nm))
 def kgsl_mask(+nm: String) -> U32: Kf.mk(kgsl_at(nm))
@@ -667,12 +653,7 @@ def flush.cnt.at(which: Nat) -> U32:
     case 0n: 4
     case _: 1
 
-def at_of.at(m: Maybe<&2, U32>) -> U32:
-  match m:
-    case Some{s}: s
-    case None{}: 0
-
-def at_of(at: List<&2, U32>, n: Nat) -> U32: at_of.at(List.get(&2, U32, at, n))
+def at_of(at: List<&2, U32>, n: Nat) -> U32: Maybe.default(&2, U32, (List.get(&2, U32, at, n)), 0)
 
 def flush.step(which: U32, on: Bool, +t: Tr) -> Tr:
   Bool.pick(Tr, on, Tr.emit(CALL_CMD7(), flush.op.at(U32.to_nat((which))), t), t)
@@ -804,12 +785,7 @@ def exec.of.at(res: Bool, dim: Bool, refused: Bool, samp_cnt: U32, tex_cnt: U32,
                ibo_cnt: U32, nir: Bool, +t: Tr) -> Tr:
   Bool.pick(Tr, res, Tr.refuse(0, t),
     exec.of2(dim, refused, samp_cnt, tex_cnt, ibo_cnt, nir, t))
-def at3.at(m: Maybe<&2, U32>) -> U32:
-  match m:
-    case Some{s}: s
-    case None{}: 1
-
-def at3(+xs: List<&2, U32>, n: Nat) -> U32: at3.at(List.get(&2, U32, xs, n))
+def at3(+xs: List<&2, U32>, n: Nat) -> U32: Maybe.default(&2, U32, (List.get(&2, U32, xs, n)), 1)
 
 def ls0(+xs: List<&2, U32>) -> U32: at3(xs, 0n)
 def ls1(+xs: List<&2, U32>) -> U32: at3(xs, 1n)

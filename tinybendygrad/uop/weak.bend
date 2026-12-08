@@ -519,11 +519,6 @@ def wk_rule(ok: Bool, tag: U32, which: Bool, +fx: F.Folded, +self: U32) -> Maybe
         case _ True{}: wk_store_cast(fx, self)
         case _ False{}: uncast_const_fx(fx, self)
 
-def wk_keep(acc: Maybe<&2, O.Found>, v: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
-  match acc:
-    case Some{f}: Some{f}
-    case _: v
-
 def wk_scan(+ts: O.PMEntrys, +which: Bool, +fx: F.Folded, +self: U32, todo: List<&2, O.PMEntry>,
   acc: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
   match todo:
@@ -531,7 +526,7 @@ def wk_scan(+ts: O.PMEntrys, +which: Bool, +fx: F.Folded, +self: U32, todo: List
     case +e <> t:
       +ok = Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(F.Folded.ar(fx), self))),
         O.pm_early(ts, F.Folded.ar(fx), self, O.PMEntry.rej(e)))
-      wk_scan(ts, which, fx, self, t, wk_keep(acc, wk_rule(ok, O.PMEntry.tag(e), which, fx, self)))
+      wk_scan(ts, which, fx, self, t, H.when_some(&2, &2, O.Found, Maybe<&2, O.Found>, acc, f => Some{f}, (wk_rule(ok, O.PMEntry.tag(e), which, fx, self))))
 
 def pm_go(ready: Bool, m: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
   match ready:

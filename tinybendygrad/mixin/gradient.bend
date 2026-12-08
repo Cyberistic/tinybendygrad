@@ -542,13 +542,7 @@ def gr_26(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
 
 # --- 28. AFTER, ordering-only -- gradient.py:96-97.
 # --- 29. AFTER, clone/assign -- gradient.py:101. `(None, ctx)`
-def gr_29_dest(ar: O.Arena, self: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)
-def gr_29_call(ar: O.Arena, self: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)
-def gr_29_stored(ar: O.Arena, k: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, k)), U32.to_nat(0)), 0)
-
-def gr_29_same.pick(a: U32, b: U32) -> Bool: U32.is_eq(a, b)
-
-def gr_29_same(+ar: O.Arena, +self: U32) -> Bool: gr_29_same.pick(gr_29_dest(ar, self), gr_29_stored(ar, gr_29_call(ar, self)))
+def gr_29_same(+ar: O.Arena, +self: U32) -> Bool: U32.is_eq((Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)))), U32.to_nat(0)), 0)))
 
 def gr_28.pick(ok: Bool, ar: O.Arena, +ctx: U32) -> GRes:
   match ok:
@@ -683,14 +677,9 @@ def Itp.flags_of(x: Itp) -> List<&2, Bool>:
   match x:
     case Itp{nodes, flags}: flags
 
-def dw_read.of(hit: Bool, f: Bool, rest: Maybe<&2, Bool>) -> Maybe<&2, Bool>:
-  match hit:
-    case True{}: Some{f}
-    case _: rest
-
 def dw_read.go(ns: List<&2, U32>, fs: List<&2, Bool>, +x: U32) -> Maybe<&2, Bool>:
   match ns fs:
-    case h <> t f <> u: dw_read.of(U32.is_eq(h, x), f, dw_read.go(t, u, x))
+    case h <> t f <> u: H.if_lazy(&2, Maybe<&2, Bool>, (U32.is_eq(h, x)), w0 => Some{f}, w0 => (dw_read.go(t, u, x)))
     case _ _: None{}
 
 # `in_target_path[x] or x in targets` -- gradient.py:112's one conjunct, for one src.
@@ -698,15 +687,10 @@ def dw_src(+p: Itp, targets: List<&2, U32>, +x: U32) -> Bool:
   Bool.or(Maybe.default(&2, Bool, dw_read.go(Itp.nodes_of(p), Itp.flags_of(p), x), False{}), List.contains(U32, U32.is_eq, targets, x))
 
 # `any(... for x in u.src)` -- gradient.py:112. A `match` on the `Bool`, NOT a
-def dw_any.of(pick: Bool, rest: Bool) -> Bool:
-  match pick:
-    case True{}: True{}
-    case _: rest
-
 def dw_any.go(+p: Itp, +targets: List<&2, U32>, srcs: List<&2, U32>) -> Bool:
   match srcs:
     case Nil{}: False{}
-    case s <> t: dw_any.of(dw_src(p, targets, s), dw_any.go(p, targets, t))
+    case s <> t: H.if_lazy(&2, Bool, (dw_src(p, targets, s)), w0 => True{}, w0 => (dw_any.go(p, targets, t)))
 
 # `cache[node] = visitor(node)` -- `topovisit`'s one line (ops.py:320), as a push.
 def dw_push(+p: Itp, +x: U32, +f: Bool) -> Itp:
@@ -760,8 +744,6 @@ def Grads.vs_of(g: Grads) -> List<&2, U32>:
   match g:
     case Grads{ks, vs}: vs
 
-def Grads.n(g: Grads) -> Nat: List.length(&2, U32, Grads.ks_of(g))
-
 type GSlot is Data:
   GSlot{at: Nat, v: U32}
 
@@ -773,15 +755,10 @@ def GSlot.v_of(s: GSlot) -> U32:
   match s:
     case GSlot{at, v}: v
 
-def gslot.of(hit: Bool, i: U32, v: U32, rest: Maybe<&2, GSlot>) -> Maybe<&2, GSlot>:
-  match hit:
-    case True{}: Some{GSlot{U32.to_nat(i), v}}
-    case _: rest
-
 def gslot.go(+vs: List<&2, U32>, ks: List<&2, U32>, +k: U32, +i: U32) -> Maybe<&2, GSlot>:
   match ks:
     case Nil{}: None{}
-    case h <> t: gslot.of(U32.is_eq(h, k), i, Maybe.default(&2, U32, List.get(&2, U32, vs, U32.to_nat(i)), 0), gslot.go(vs, t, k, U32.add(i, 1)))
+    case h <> t: H.if_lazy(&2, Maybe<&2, GSlot>, (U32.is_eq(h, k)), w0 => Some{GSlot{U32.to_nat(i), (Maybe.default(&2, U32, List.get(&2, U32, vs, U32.to_nat(i)), 0))}}, w0 => (gslot.go(vs, t, k, U32.add(i, 1))))
 
 def gslot(+g: Grads, k: U32) -> Maybe<&2, GSlot>:
   gslot.go(Grads.vs_of(g), Grads.ks_of(g), k, 0)
@@ -920,13 +897,8 @@ def cg_puts(srcs: List<&2, U32>, gs: List<&2, U32>, +s: CState) -> CState:
     case _ _: s
 
 # `grads[t0]`, with 0 ANSWERING BOTH WAYS `continue` FIRES (gradient.py:120): absent,
-def cg_ctx.noop(is_noop: Bool, v: U32) -> U32:
-  match is_noop:
-    case True{}: 0
-    case _: v
-
 def cg_ctx.live(+s: GSlot, ar: O.Arena) -> U32:
-  cg_ctx.noop(O.eq_op(O.Node.op(O.Arena.node(ar, GSlot.v_of(s))), O.OpsNOOP{}), GSlot.v_of(s))
+  H.if_lazy(&2, U32, (O.eq_op(O.Node.op(O.Arena.node(ar, GSlot.v_of(s))), O.OpsNOOP{})), w0 => 0, w0 => (GSlot.v_of(s)))
 
 def cg_ctx.of(hit: Maybe<&2, GSlot>, ar: O.Arena) -> U32:
   match hit:
@@ -1046,7 +1018,7 @@ def dag_walk_n.of(+d: Dag) -> U32:
 
 def dag_walk_n() -> U32: dag_walk_n.of(dag())
 
-def dag_grads_n() -> U32: U32.from_nat(Grads.n(CState.g_of(dag_grads(dag()))))
+def dag_grads_n() -> U32: U32.from_nat(List.length(&2, U32, Grads.ks_of((CState.g_of(dag_grads(dag()))))))
 
 def dag_inpath.go(ns: List<&2, U32>, fs: List<&2, Bool>, +acc: String) -> String:
   match ns fs:

@@ -265,10 +265,7 @@ def eo_find.go(eos: List<&2, EO>, +fmt: String, acc: Maybe<&2, EO>) -> Maybe<&2,
     case Nil{}: acc
     case +e <> r: eo_find.go(r, fmt, eo_find.take(acc, eo_find.kv(e, fmt)))
 
-def eo_of_fmt(eos: List<&2, EO>, fmt: String) -> List<&2, OP>:
-  eo_of_fmt.of(eo_find.go((eos), (fmt), None{}))
-
-def ops_of(fmt: String, eos: List<&2, EO>) -> List<&2, OP>: sort_ops(eo_of_fmt(eos, fmt))
+def ops_of(fmt: String, eos: List<&2, EO>) -> List<&2, OP>: sort_ops(eo_of_fmt.of(eo_find.go((eos), (fmt), None{})))
 
 # `next(op for op, n in enums[fmt].items() if n == nm)` -- the search by NAME.
 

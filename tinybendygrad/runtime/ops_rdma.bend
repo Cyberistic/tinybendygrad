@@ -294,10 +294,7 @@ def Rdma.peer(r: Rdma) -> String:
 
 def alloc.va_size(+nbytes: U32) -> U32: H.round_up_u32(nbytes, 4096)
 
-def alloc.va(+nbytes: U32, t: Tr) -> Tr:
-  Tr.emit(5, alloc.va_size(nbytes), t)
-
-def alloc.mem(nbytes: U32, t: Tr) -> Tr: alloc.va(nbytes, t)
+def alloc.mem(nbytes: U32, t: Tr) -> Tr: Tr.emit(5, alloc.va_size(nbytes), t)
 
 def alloc.sysmem_size(+size: U32) -> U32: H.round_up_u32(size, 4096)
 

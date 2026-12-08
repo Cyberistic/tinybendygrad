@@ -130,8 +130,6 @@ def npy.supports() -> List<&2, U32>: D.host_supports()
 def npy.mview(size: U32, t: Tr) -> Tr: Tr.emit(CALL_MVIEW(), size, t)
 
 # device.py:307 `mmap.mmap(-1, size, access=mmap.ACCESS_WRITE)`. THE RAW SIZE.
-def npy.mmap(size: U32, t: Tr) -> Tr: Tr.emit(CALL_MMAP(), size, t)
-
 # device.py:325 `self.dev.synchronize()` -- FIRST in BOTH directions, before
 def npy.sync(t: Tr) -> Tr: Tr.emit(0, 0, t)
 
@@ -154,7 +152,7 @@ def Sz.size(s: Sz) -> U32:
     case Sz{size, msg}: size
 
 # device.py:311 `return BufferStorage(view.addr, meta, view)` -- THREE
-def npy.alloc.go(+s: Sz, t: Tr) -> Tr: npy.mview(Sz.size(s), npy.mmap(Sz.size(s), t))
+def npy.alloc.go(+s: Sz, t: Tr) -> Tr: npy.mview(Sz.size(s), Tr.emit(CALL_MMAP(), (Sz.size(s)), t))
 
 def npy.alloc.at(+size: U32, +t: Tr) -> Tr:
   Bool.pick(Tr, U32.is_gt(size, 0), npy.alloc.go(Sz{size, npy.alloc_msg(size)}, t),

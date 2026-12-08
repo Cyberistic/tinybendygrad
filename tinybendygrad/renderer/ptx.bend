@@ -187,8 +187,6 @@ def rg_at.maybe(m: Maybe<&2, Rg>) -> Rg:
     case Some{r}: r
     case None{}  : Rg{False{}, Nil{}}
 
-def rg_at(w: Wal, +i: U32) -> Rg: rg_at.maybe(List.get(&2, Rg, Wal.r(w), U32.to_nat(i)))
-
 # ptx.py:196 -- `[cast(str, r[x]) for x in u.src]`. `cast` is `typing.cast`, a
 def st_walk(+rs: List<&2, Rg>, +ii: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match ii:
@@ -204,9 +202,7 @@ def rg_pick.pick(m: Maybe<&2, String>) -> Rg:
     case None{}  : Rg{False{}, Nil{}}
 
 # ptx.py:190 (`r[u] = self.r[u.src[0]]`) and ptx.py:205 (`r[u.src[0]][u.src[1].src[0].val]`)
-def rg_src0(+s: Wk) -> U32: Maybe.default(&2, U32, List.get(&2, U32, Wk.refs(s), 0n), 0)
-
-def rg_alias(w: Wal, +s: Wk) -> Rg: rg_at(w, rg_src0(s))
+def rg_alias(w: Wal, +s: Wk) -> Rg: rg_at.maybe(List.get(&2, Rg, Wal.r(w), U32.to_nat((Maybe.default(&2, U32, List.get(&2, U32, Wk.refs(s), 0n), 0)))))
 
 def rg_pick(w: Wal, +s: Wk) -> Rg:
   Wk{_, _, _, _, _, _, idx, _} = s

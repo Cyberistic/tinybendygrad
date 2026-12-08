@@ -108,22 +108,12 @@ def mem_ok_dev(+unpl: List<&2, U32>, dev: S.Dev) -> Bool:
     case S.D1{tag}: mem_ok_tag(unpl, tag)
     case S.Dn{tags}: mem_ok_tags(unpl, tags)
 
-def mem_inner(m: Maybe<&2, Maybe<&2, S.Dev>>) -> Maybe<&2, S.Dev>:
-  match m:
-    case Some{d}: d
-    case _: None{}
-
 def mem_dev(+fx: F.Folded, +self: U32) -> Maybe<&2, S.Dev>:
-  mem_inner(F.fold.device(F.Folded.ar(fx), F.Folded.t(fx), self))
+  Maybe.default(&2, Maybe<&2, S.Dev>, (F.fold.device(F.Folded.ar(fx), F.Folded.t(fx), self)), None{})
 
 def mem_can_plan(+fx: F.Folded, +self: U32, held: List<&2, U32>, unpl: List<&2, U32>) -> Bool:
   Bool.and(Bool.not(List.contains(U32, U32.is_eq, held, self)),
            H.when_some(&2, &2, S.Dev, Bool, (mem_dev(fx, self)), dev => mem_ok_dev((unpl), dev), False{}))
-
-def mem_size_of(m: Maybe<&2, U32>) -> U32:
-  match m:
-    case Some{n}: n
-    case _: 0
 
 def mem_arg_of(a: O.Arg) -> Maybe<&2, O.ParamArg>:
   match a:
@@ -132,7 +122,7 @@ def mem_arg_of(a: O.Arg) -> Maybe<&2, O.ParamArg>:
 
 def mem_numel_of(+ar: O.Arena, self: U32, m: Maybe<&2, O.ParamArg>) -> U32:
   match m:
-    case Some{+pa}: mem_size_of(O.ParamArg.size(ar, self))
+    case Some{+pa}: Maybe.default(&2, U32, (O.ParamArg.size(ar, self)), 0)
     case _: 0
 
 def mem_numel(+fx: F.Folded, +self: U32) -> U32:
@@ -248,14 +238,9 @@ def mem_scan(+si: List<&2, U32>, +ar: O.Arena, +fx: F.Folded, +held: List<&2, U3
 
 # THE EVENTS -- memory.py:43-44. `events` is the opens and the closes, sorted by (i, o).
 
-def mem_ev_cmp(same: Bool, ai: U32, ao: U32, bi: U32, bo: U32) -> Bool:
-  match same:
-    case True{}: U32.is_le(ao, bo)
-    case _: U32.is_le(ai, bi)
-
 def mem_ev_le(a: Ev, b: Ev) -> Bool:
   match a b:
-    case Ev{+ai, ao, ab} Ev{+bi, bo, bb}: mem_ev_cmp(U32.is_eq(ai, bi), ai, ao, bi, bo)
+    case Ev{+ai, ao, ab} Ev{+bi, bo, bb}: H.if_lazy(&2, Bool, (U32.is_eq(ai, bi)), w0 => U32.is_le(ao, bo), w0 => U32.is_le(ai, bi))
 
 def Bf_l(e: Bf) -> U32:
   match e:
