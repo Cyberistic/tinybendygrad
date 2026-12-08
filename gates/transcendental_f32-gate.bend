@@ -36,15 +36,18 @@ def tc.rdu(+m: Maybe<&2, U32>) -> U32:
 # a decimal STRING to the binary32 it denotes.  This is `UOp.const`'s weak
 # float, and it is why a coefficient can be carried as text at all.
 #
-# THE TRIM IS LOAD-BEARING, and it is the whole of one bug worth 45 rows.
-# `P.sp.*_raw()` renders a table with `" | "` between the elements so a human can
-# read it, and the reverse lookup re-splits THAT string -- so every element but
-# the last arrives with a leading and a trailing space, and `F32.read`/`U32.read`
+# THE TRIM IS LOAD-BEARING where a reader meets a SPACED table, and it is the
+# whole of one bug worth 45 rows.  MEASURED when the tables were carried as
+# `"a | b"` text: the reverse lookup re-split that string, so every element but
+# the last arrived with a leading and a trailing space, and `F32.read`/`U32.read`
 # answer `None` for any string with whitespace in it.  MEASURED: `F32.read
 # ("0.0001535920892 ")` is `None` while `F32.read("0.0001535920892")` is 958467472,
 # and the symptom was exactly that only the LAST element of every table was
-# findable, because only the last one is not followed by a space.  Trimming in
-# the READER is where it belongs: it is the one place a decimal becomes a number.
+# findable, because only the last one is not followed by a space.  The tables are
+# compact now -- `sp.cells` splits `sp.txt` on a bare `|`, so no element carries
+# one -- and the trim stays because it is the one place a decimal becomes a
+# number, and a reader that cannot accept its own text is how that bug was
+# possible.
 def tc.f(+s: String) -> F32: tc.rdf(F32.read(String.trim(s)))
 
 def tc.b(+s: String) -> U32: F32.bits(tc.f(s))
@@ -198,7 +201,7 @@ def tc.polyn.go(+xs: List<&2, String>, +acc: F32, +x: F32) -> F32:
 def tc.polyn(+xs: List<&2, String>, +x: F32) -> F32: tc.polyn.go(xs, tc.zero(), x)
 
 # :150 `trig_poly`, :152 `sin_poly` -- `d * polyN(d*d, coeff)`.
-def tc.sin_poly(+d: F32) -> F32: F32.mul(d, tc.polyn(P.sp.sin32(), F32.mul(d, d)))
+def tc.sin_poly(+d: F32) -> F32: F32.mul(d, tc.polyn(P.sp.cells("sp.sin32"), F32.mul(d, d)))
 
 # :158 `(q & n).ne(0)`
 def tc.ifand(+q: U32, +n: U32) -> Bool: Bool.not(U32.is_zero(U32.and(q, n)))
@@ -211,47 +214,47 @@ def tc.sps(+d: F32, +q: U32) -> F32:
 
 # :164-166 `sin_poly_large(d, q)`
 def tc.spl(+d: F32, +q: U32) -> F32:
-  F32.mul(tc.sin_poly(tc.pick(tc.ifand(q, 1), F32.add(d, tc.f(P.sp.pi_over_2())), d)),
+  F32.mul(tc.sin_poly(tc.pick(tc.ifand(q, 1), F32.add(d, tc.f(P.sp.txt("sp.pi_over_2"))), d)),
           tc.sign(tc.ifand(q, 2)))
 
 # THE RANGE REDUCTION, :52-63 and :115-147.
 
 # :59 `shr(bits, mantissa_bits) & exponent_mask`
-def tc.fe(+v: F32) -> U32: U32.and(tc.shr_u(F32.bits(v), P.sp.mb_32()), P.sp.em_32())
+def tc.fe(+v: F32) -> U32: U32.and(tc.shr_u(F32.bits(v), P.sp.u("sp.mb_32")), P.sp.u("sp.em_32"))
 
 # :62 `exponent - exponent_bias + 1`
 # :62 `exponent - exponent_bias(v.dtype) + 1`, and `exponent_bias[f32]` is 127,
 # so the whole tail is `- 126`.  MEASURED: without it every `xf_frexp_e_*` row
 # came back as the raw exponent field -- 127 for frexp(0.5) where CPython says 0.
-def tc.fexp(+v: F32) -> U32: U32.sub(tc.fe(v), U32.sub(P.sp.eb_32(), 1))
+def tc.fexp(+v: F32) -> U32: U32.sub(tc.fe(v), U32.sub(P.sp.u("sp.eb_32"), 1))
 
 # `ldexp3k`'s `d * 2e`: the exponent of the PRODUCT is the exponent of `d`
 # plus `e`, and `fe` is one below the stored field, so the field is
 # `fe + 23 - bias + 1`.
 # the STORED exponent field of `v`, `(bits >> mb) & em` with no bias applied.
 # `tc.fexp` above is that field MINUS ONE, because :62 wants `field - bias + 1`.
-def tc.fexp2(+v: F32) -> U32: U32.and(tc.shr_u(F32.bits(v), P.sp.mb_32()), P.sp.em_32())
+def tc.fexp2(+v: F32) -> U32: U32.and(tc.shr_u(F32.bits(v), P.sp.u("sp.mb_32")), P.sp.u("sp.em_32"))
 
 # :61 `((bits & m1) | m2).bitcast(v.dtype)`, rebuilt from the fraction field.
 def tc.frexp_word(+v: F32) -> U32:
-  U32.or(U32.and(F32.bits(v), P.sp.fm1_32()), P.sp.fm2_32())
+  U32.or(U32.and(F32.bits(v), P.sp.u("sp.fm1_32")), P.sp.u("sp.fm2_32"))
 
 def tc.frexp_mant(+v: F32) -> F32:
   Bool.pick(F32, tc.isneg(F32.bits(v)),
-            F32.neg(F32.add(0.5, F32.mul(U32.to_f32(U32.and(F32.bits(v), P.sp.frac_mask())),
-                                         tc.f(P.sp.two_m24())))),
-            F32.add(0.5, F32.mul(U32.to_f32(U32.and(F32.bits(v), P.sp.frac_mask())),
-                                 tc.f(P.sp.two_m24()))))
+            F32.neg(F32.add(0.5, F32.mul(U32.to_f32(U32.and(F32.bits(v), P.sp.u("sp.frac_mask"))),
+                                         tc.f(P.sp.txt("sp.two_m24"))))),
+            F32.add(0.5, F32.mul(U32.to_f32(U32.and(F32.bits(v), P.sp.u("sp.frac_mask"))),
+                                 tc.f(P.sp.txt("sp.two_m24")))))
 
 # :32-37 `(shr(dint, mantissa_bits) & exponent_mask) - exponent_bias`
 def tc.ilogb2k(+d: F32) -> U32:
-  U32.sub(U32.and(tc.shr_i(F32.bits(d), P.sp.mb_32()), P.sp.em_32()), P.sp.eb_32())
+  U32.sub(U32.and(tc.shr_i(F32.bits(d), P.sp.u("sp.mb_32")), P.sp.u("sp.em_32")), P.sp.u("sp.eb_32"))
 
 # :27-30 `pow2if`.  The value is 2q by doubling; the gate compares its bit
 # pattern against CPython's, which IS the `(q + bias) << 23` field.
 def tc.pow2if(+q: U32) -> F32: tc.pow2f(q)
 
-def tc.pow2if_word(+q: U32) -> U32: tc.shl(tc.iadd(q, P.sp.eb_32()), P.sp.mb_32())
+def tc.pow2if_word(+q: U32) -> U32: tc.shl(tc.iadd(q, P.sp.u("sp.eb_32")), P.sp.u("sp.mb_32"))
 
 # :47-50 `(d * pow2if(shr(e, 1))) * pow2if(e - shr(e, 1))`
 def tc.ldexp2k(+d: F32, +e: U32) -> F32:
@@ -259,7 +262,7 @@ def tc.ldexp2k(+d: F32, +e: U32) -> F32:
 
 # :39-45 `(m1 + (e << mantissa_bits)).bitcast(d.dtype)`; :43 is the field add.
 def tc.ldexp3k_word(+d: U32, +e: U32) -> U32:
-  U32.add(d, tc.shl(U32.and(e, 255), P.sp.mb_32()))
+  U32.add(d, tc.shl(U32.and(e, 255), P.sp.u("sp.mb_32")))
 
 # :45 `m1 + (e << mantissa_bits)`, evaluated as `d * 2e`.  Exact while the
 # result stays in the NORMAL range, which is the case at the one call site
@@ -302,15 +305,15 @@ def tc.cw_step(+qf: F32, +c: String, +acc: F32) -> F32:
 
 def tc.cw_reduce(+x: F32, +q: U32) -> F32:
   +qf = tc.i2f(q)
-  +r0 = tc.cw_step(qf, P.sp.cw0(), x)
-  +r1 = tc.cw_step(qf, P.sp.cw1(), r0)
-  +r2 = tc.cw_step(qf, P.sp.cw2(), r1)
-  tc.cw_step(qf, P.sp.cw3(), r2)
+  +r0 = tc.cw_step(qf, P.sp.txt("sp.cw0"), x)
+  +r1 = tc.cw_step(qf, P.sp.txt("sp.cw1"), r0)
+  +r2 = tc.cw_step(qf, P.sp.txt("sp.cw2"), r1)
+  tc.cw_step(qf, P.sp.txt("sp.cw3"), r2)
 
 # :145 `qdh`, DEAD for float32 and float16 -- only the float64 arm of
 # `_reduce_d` reads it -- but BUILT unconditionally.  At f32 the int64 cast
 # truncates it to zero for every fixture, so the value is 0.0.
-def tc.qdh_scale() -> F32: F32.div(tc.f(P.sp.m_1_pi()), tc.f(P.sp.two_24()))
+def tc.qdh_scale() -> F32: F32.div(tc.f(P.sp.txt("sp.m_1_pi")), tc.f(P.sp.txt("sp.two_24")))
 
 def tc.cw_qdh(+x: F32) -> F32:
   Bool.pick(F32, F32.is_lt(x, tc.zero()),
@@ -318,7 +321,7 @@ def tc.cw_qdh(+x: F32) -> F32:
             U32.to_f32(F32.to_u32(F32.trunc(F32.abs(F32.mul(x, tc.qdh_scale()))))))
 
 # :146 `rintk(d * m_1_pi)` -- the float32 arm, since `d.dtype != float64`.
-def tc.cw_quadrant(+x: F32) -> U32: tc.rintk(F32.mul(x, tc.f(P.sp.m_1_pi())))
+def tc.cw_quadrant(+x: F32) -> U32: tc.rintk(F32.mul(x, tc.f(P.sp.txt("sp.m_1_pi"))))
 
 # :115-147 `cody_waite_reduction`
 # BITWISE equality, which is NOT IEEE equality: `tc.beq(NaN, NaN)` is TRUE here
@@ -384,7 +387,7 @@ def tc.xsin_nan(+d: F32) -> F32:
 
 # `xexp2` (:193-217): :200 mask, :201 `rintk`, :203 `s = x - q`, :209 the
 # polynomial, :210 `ldexp2k`, :213/:215 the two clamps, :217 the NaN guard.
-def tc.xsin_below(+x_abs: F32) -> Bool: F32.is_lt(x_abs, tc.f(P.sp.switch_over()))
+def tc.xsin_below(+x_abs: F32) -> Bool: F32.is_lt(x_abs, tc.f(P.sp.txt("sp.switch_over")))
 
 # `xsin(d, fast=True)`: :181 `x_abs`, :182/:183 cody_waite + sin_poly_small,
 # :189 restore the sign.  :191's NaN mask is `tc.xsin_nan` below.
@@ -395,8 +398,8 @@ def tc.xsin_fast(+d: F32) -> F32:
   F32.mul(tc.sps(Red.r(tc.cody_waite(a)), tc.cw_quadrant(a)), s)
 
 # :191 `_lazy_map_numbers(d, nan, nan, nan, result)`
-def tc.xexp2_up(+d: F32) -> Bool: F32.is_ge(d, tc.f(P.sp.xexp2_up_32()))
-def tc.xexp2_lo(+d: F32) -> Bool: F32.is_lt(d, tc.f(P.sp.xexp2_lo_32()))
+def tc.xexp2_up(+d: F32) -> Bool: F32.is_ge(d, tc.f(P.sp.txt("sp.xexp2_up_32")))
+def tc.xexp2_lo(+d: F32) -> Bool: F32.is_lt(d, tc.f(P.sp.txt("sp.xexp2_lo_32")))
 def tc.xexp2_nan(+d: F32) -> Bool: F32.is_eq(d, d)
 
 # `xlog2` (:219-255).  MEASURED on a float32 UOp: EVERY node in the graph is
@@ -406,20 +409,20 @@ def tc.xexp2_nan(+d: F32) -> Bool: F32.is_eq(d, d)
 def tc.xexp2(+d: F32) -> F32:
   +x = tc.mask0(d)
   +q = tc.rintk(x)
-  +u = tc.ldexp2k(tc.polyn(P.sp.exp32(), F32.sub(x, tc.i2f(q))), q)
+  +u = tc.ldexp2k(tc.polyn(P.sp.cells("sp.exp32"), F32.sub(x, tc.i2f(q))), q)
   Bool.pick(F32, tc.xexp2_up(d), tc.pinf(),
             Bool.pick(F32, tc.xexp2_lo(d), tc.zero(),
                       Bool.pick(F32, tc.xexp2_nan(d), u, tc.qnan())))
 
 # :213 `d >= upper`, :215 `d < lower`, :217 `d.ne(d)`
-def tc.is_denorm(+d: F32) -> Bool: F32.is_lt(d, tc.f(P.sp.flmin_32()))
+def tc.is_denorm(+d: F32) -> Bool: F32.is_lt(d, tc.f(P.sp.txt("sp.flmin_32")))
 
 # :229 `a = is_denormal.where(d * (2.0  denormal_exp), d)`
 def tc.xlog2_a(+d: F32, +den: Bool) -> F32:
-  Bool.pick(F32, den, F32.mul(d, tc.f(P.sp.denorm_scale())), d)
+  Bool.pick(F32, den, F32.mul(d, tc.f(P.sp.txt("sp.denorm_scale"))), d)
 
 # :231 `e = ilogb2k(a * (1.0 / 0.75))`
-def tc.xlog2_e0(+a: F32) -> U32: tc.ilogb2k(F32.mul(a, tc.f(P.sp.one_over_075())))
+def tc.xlog2_e0(+a: F32) -> U32: tc.ilogb2k(F32.mul(a, tc.f(P.sp.txt("sp.one_over_075"))))
 
 # :232 `m = ldexp3k(a, -e)`.  `-e` is the TWO'S-COMPLEMENT negation of `e0` read
 # back as a signed float, which is what `tc.i2f` then hands to `tc.ldexp3k`; and
@@ -430,7 +433,7 @@ def tc.xlog2_m(+a: F32, +e0: U32) -> F32: tc.ldexp3k(a, tc.i2f(tc.neg(0, e0)))
 
 # :233 `e = is_denormal.where(e - denormal_exp, e)`
 def tc.xlog2_e(+den: Bool, +e0: U32) -> F32:
-  Bool.pick(F32, den, tc.i2f(tc.iadd(e0, tc.neg(0, P.sp.de_32()))), tc.i2f(e0))
+  Bool.pick(F32, den, tc.i2f(tc.iadd(e0, tc.neg(0, P.sp.u("sp.de_32")))), tc.i2f(e0))
 
 # :235-236 `x = (m - 1)/(m + 1)`, `x2 = x*x`
 def tc.xlog2_x(+m: F32) -> F32: F32.div(F32.sub(m, 1.0), F32.add(m, 1.0))
@@ -438,8 +441,8 @@ def tc.xlog2_x(+m: F32) -> F32: F32.div(F32.sub(m, 1.0), F32.add(m, 1.0))
 # :244 `r = t*(x*x2) + e + x*log2(e) + x*s_lo`.  LEFT-associated, because the
 # two trailing terms share one `+` and f32 addition is not associative.
 def tc.xlog2_r(+x: F32, +e: F32) -> F32:
-  F32.add(F32.add(F32.mul(tc.polyn(P.sp.log32(), F32.mul(x, x)), F32.mul(x, F32.mul(x, x))), e),
-          F32.add(F32.mul(x, tc.f(P.sp.nlog2e32())), F32.mul(x, tc.f(P.sp.s_lo32()))))
+  F32.add(F32.add(F32.mul(tc.polyn(P.sp.cells("sp.log32"), F32.mul(x, x)), F32.mul(x, F32.mul(x, x))), e),
+          F32.add(F32.mul(x, tc.f(P.sp.txt("sp.nlog2e32"))), F32.mul(x, tc.f(P.sp.txt("sp.s_lo32")))))
 
 # :247-:255 the five guards, applied in source order.
 def tc.xlog2.last(+rec: Bool, +r0: F32) -> F32:
@@ -514,7 +517,7 @@ def tc.ph_off(+e0: U32) -> U32: tc.neg(0, tc.ph_e31(e0))
 # each level asks `i.ne(count)`.  The word chosen is `two_over_pi_f[k + offset]`
 # for the FIRST `k` with `i == k`; when the chain is empty the seed
 # `UOp.const(0, uint32)` survives untouched, which the 4294967295 answer says.
-def tc.take_len(+off: U32) -> U32: U32.sub(P.sp.take_window(), off)
+def tc.take_len(+off: U32) -> U32: U32.sub(P.sp.u("sp.take_window"), off)
 
 def tc.take_pick(+i: U32, +len: U32, +k: U32) -> U32:
   Bool.pick(U32, U32.is_ge(len, U32.inc(k)), k,
@@ -642,13 +645,13 @@ def t_u(+xs: List<&2, String>, +raw: String, +nm: String) -> IO(Unit):
 
 # the FLOAT scalars, one row pair each: `xf_` is the binary32 the lane uses and
 # `cd_` is the exact float64 DECIMAL, and they are printed out of ONE pair of
-# elements of `P.sp.fscal()` so the two readings cannot drift apart -- a missing
+# elements of `P.sp.cells("sp.fscal")` so the two readings cannot drift apart -- a missing
 # one would be a missing PAIR, which a name-only diff cannot see.  Bend has no
 # `F64`, so for every float64 coefficient in transcendental.py the `cd_` text IS
 # the strongest handle there is, and this is the row that closes TODO.md round
 # 4's "the float64 coefficient literals are NOT independently verified".
 #
-# THE SHAPE IS MEASURED, not chosen.  `P.sp.fscal()` is a FLAT list of
+# THE SHAPE IS MEASURED, not chosen.  `P.sp.cells("sp.fscal")` is a FLAT list of
 # `name|decimal|name|decimal|...` and it is walked TWO AT A TIME, because a
 # `List<&2, A>` supports exactly TWO reads: MEASURED, a third read of one list
 # answers `None`.  A scalar needs three -- the name, the decimal as TEXT, and
@@ -676,14 +679,14 @@ def t_fscal.pair(+p: List<&2, String>) -> IO(Unit):
 # field) and they are listed explicitly for that reason.
 def t_scalars() -> IO(Unit):
   do IO<Unit>:
-    t_fscal.pair(P.sp.fscal())
+    t_fscal.pair(P.sp.cells("sp.fscal"))
     # THE MISS.  `tc.vi`/`tc.uvi` answer the sentinel only when the bit pattern is
     # NOT in the table, and every other `xv_*` row is a hit, so the sentinel was
     # unreachable and unobservable: M35 (sentinel -> 0) moved nothing.  12345 is
     # not a bit pattern of any element of either table, which is the fixture's
     # whole content.
-    urow("xv_sp.sin32_miss", tc.vi(P.sp.sin32(), 12345, 0))
-    urow("xv_sp.topi_miss", tc.uvi(P.sp.topi(), 12345, 0))
+    urow("xv_sp.sin32_miss", tc.vi(P.sp.cells("sp.sin32"), 12345, 0))
+    urow("xv_sp.topi_miss", tc.uvi(P.sp.cells("sp.topi"), 12345, 0))
     urow("xf_qdh_scale", F32.bits(tc.qdh_scale()))
     urow("xf_frexp_word_1.5", tc.frexp_word(tc.f("1.5")))
     urow("xf_ldexp3k_word_1.5_3", tc.ldexp3k_word(F32.bits(tc.f("1.5")), 3))
@@ -693,131 +696,131 @@ def t_scalars() -> IO(Unit):
     urow("xf_take_len_6", tc.take_len(6))
     urow("xf_xsin_nan_inf", F32.bits(tc.xsin_nan(tc.pinf())))
     urow("xf_xsin_nan_1.0", F32.bits(tc.xsin_nan(tc.f("1.0"))))
-    urow("cu_q_shift", P.sp.q_shift())
-    srow("cx_q_shift", P.sp.q_shift_hex())
-    urow("cu_take_window", P.sp.take_window())
-    srow("cx_take_window", P.sp.take_window_hex())
-    urow("cu_mb_32", P.sp.mb_32())
-    srow("cx_mb_32", P.sp.mb_32_hex())
-    urow("cu_eb_32", P.sp.eb_32())
-    srow("cx_eb_32", P.sp.eb_32_hex())
-    urow("cu_em_32", P.sp.em_32())
-    srow("cx_em_32", P.sp.em_32_hex())
-    urow("cu_mb_16", P.sp.mb_16())
-    srow("cx_mb_16", P.sp.mb_16_hex())
-    urow("cu_eb_16", P.sp.eb_16())
-    srow("cx_eb_16", P.sp.eb_16_hex())
-    urow("cu_em_16", P.sp.em_16())
-    srow("cx_em_16", P.sp.em_16_hex())
-    urow("cu_de_32", P.sp.de_32())
-    srow("cx_de_32", P.sp.de_32_hex())
-    urow("cu_frac_mask", P.sp.frac_mask())
-    srow("cx_frac_mask", P.sp.frac_mask_hex())
-    urow("cu_fm1_32", P.sp.fm1_32())
-    srow("cx_fm1_32", P.sp.fm1_32_hex())
-    urow("cu_fm2_32", P.sp.fm2_32())
-    srow("cx_fm2_32", P.sp.fm2_32_hex())
-    urow("cu_fm1_16", P.sp.fm1_16())
-    srow("cx_fm1_16", P.sp.fm1_16_hex())
-    urow("cu_fm2_16", P.sp.fm2_16())
-    srow("cx_fm2_16", P.sp.fm2_16_hex())
-    urow("cu_mb_64", P.sp.mb_64())
-    srow("cx_mb_64", P.sp.mb_64_hex())
+    urow("cu_q_shift", P.sp.u("sp.q_shift"))
+    srow("cx_q_shift", P.sp.txt("sp.q_shift"))
+    urow("cu_take_window", P.sp.u("sp.take_window"))
+    srow("cx_take_window", P.sp.txt("sp.take_window"))
+    urow("cu_mb_32", P.sp.u("sp.mb_32"))
+    srow("cx_mb_32", P.sp.txt("sp.mb_32"))
+    urow("cu_eb_32", P.sp.u("sp.eb_32"))
+    srow("cx_eb_32", P.sp.txt("sp.eb_32"))
+    urow("cu_em_32", P.sp.u("sp.em_32"))
+    srow("cx_em_32", P.sp.txt("sp.em_32"))
+    urow("cu_mb_16", P.sp.u("sp.mb_16"))
+    srow("cx_mb_16", P.sp.txt("sp.mb_16"))
+    urow("cu_eb_16", P.sp.u("sp.eb_16"))
+    srow("cx_eb_16", P.sp.txt("sp.eb_16"))
+    urow("cu_em_16", P.sp.u("sp.em_16"))
+    srow("cx_em_16", P.sp.txt("sp.em_16"))
+    urow("cu_de_32", P.sp.u("sp.de_32"))
+    srow("cx_de_32", P.sp.txt("sp.de_32"))
+    urow("cu_frac_mask", P.sp.u("sp.frac_mask"))
+    srow("cx_frac_mask", P.sp.txt("sp.frac_mask"))
+    urow("cu_fm1_32", P.sp.u("sp.fm1_32"))
+    srow("cx_fm1_32", P.sp.txt("sp.fm1_32"))
+    urow("cu_fm2_32", P.sp.u("sp.fm2_32"))
+    srow("cx_fm2_32", P.sp.txt("sp.fm2_32"))
+    urow("cu_fm1_16", P.sp.u("sp.fm1_16"))
+    srow("cx_fm1_16", P.sp.txt("sp.fm1_16"))
+    urow("cu_fm2_16", P.sp.u("sp.fm2_16"))
+    srow("cx_fm2_16", P.sp.txt("sp.fm2_16"))
+    urow("cu_mb_64", P.sp.u("sp.mb_64"))
+    srow("cx_mb_64", P.sp.txt("sp.mb_64"))
     # the SIXTY-FOUR-BIT words are carried hi/lo because `1 << 34` saturates to
     # zero, and only the halves that a u32 can hold are rows -- the full word is
     # the audit file's column 2 and column 4.
-    urow("cu_p_mask.hi", P.sp.p_mask_hi())
-    urow("cu_p_mask.lo", P.sp.p_mask_lo())
-    urow("cu_fm1_64.hi", P.sp.fm1_64_hi())
-    urow("cu_fm1_64.lo", P.sp.fm1_64_lo())
-    urow("cu_fm2_64.hi", P.sp.fm2_64_hi())
-    urow("cu_fm2_64.lo", P.sp.fm2_64_lo())
-    urow("cu_mant64.hi", P.sp.mant64_hi())
-    urow("cu_mant64.lo", P.sp.mant64_lo())
-    urow("cu_eb64.hi", P.sp.eb64_hi())
-    urow("cu_eb64.lo", P.sp.eb64_lo())
-    urow("cu_em64.hi", P.sp.em64_hi())
-    urow("cu_em64.lo", P.sp.em64_lo())
-    srow("tx_dt.transcendental", P.tx_dt.transcendental_t())
-    srow("tx_dt.rintk_f64", P.tx_dt.rintk_f64_t())
-    srow("tx_dt.rintk_f32", P.tx_dt.rintk_f32_t())
-    srow("tx_dt.rintk_f16", P.tx_dt.rintk_f16_t())
-    srow("tx_dt.pow2if_i64", P.tx_dt.pow2if_i64_t())
-    srow("tx_dt.pow2if_i32", P.tx_dt.pow2if_i32_t())
-    srow("tx_dt.pow2if_i16", P.tx_dt.pow2if_i16_t())
-    srow("tx_dt.ilogb2k_f64", P.tx_dt.ilogb2k_f64_t())
-    srow("tx_dt.ilogb2k_f32", P.tx_dt.ilogb2k_f32_t())
-    srow("tx_dt.ilogb2k_f16", P.tx_dt.ilogb2k_f16_t())
-    srow("tx_dt.ldexp3k_f64", P.tx_dt.ldexp3k_f64_t())
-    srow("tx_dt.ldexp3k_f32", P.tx_dt.ldexp3k_f32_t())
-    srow("tx_dt.ldexp3k_f16", P.tx_dt.ldexp3k_f16_t())
-    srow("tx_dt.frexp_u_f64", P.tx_dt.frexp_u_f64_t())
-    srow("tx_dt.frexp_u_f32", P.tx_dt.frexp_u_f32_t())
-    srow("tx_dt.frexp_u_f16", P.tx_dt.frexp_u_f16_t())
-    srow("tx_dt.pow2if_param", P.tx_dt.pow2if_param_t())
+    urow("cu_p_mask.hi", P.sp.u("sp.p_mask_hi"))
+    urow("cu_p_mask.lo", P.sp.u("sp.p_mask_lo"))
+    urow("cu_fm1_64.hi", P.sp.u("sp.fm1_64_hi"))
+    urow("cu_fm1_64.lo", P.sp.u("sp.fm1_64_lo"))
+    urow("cu_fm2_64.hi", P.sp.u("sp.fm2_64_hi"))
+    urow("cu_fm2_64.lo", P.sp.u("sp.fm2_64_lo"))
+    urow("cu_mant64.hi", P.sp.u("sp.mant64_hi"))
+    urow("cu_mant64.lo", P.sp.u("sp.mant64_lo"))
+    urow("cu_eb64.hi", P.sp.u("sp.eb64_hi"))
+    urow("cu_eb64.lo", P.sp.u("sp.eb64_lo"))
+    urow("cu_em64.hi", P.sp.u("sp.em64_hi"))
+    urow("cu_em64.lo", P.sp.u("sp.em64_lo"))
+    srow("tx_dt.transcendental", P.sp.txt("tx_dt.transcendental"))
+    srow("tx_dt.rintk_f64", P.sp.txt("tx_dt.rintk_f64"))
+    srow("tx_dt.rintk_f32", P.sp.txt("tx_dt.rintk_f32"))
+    srow("tx_dt.rintk_f16", P.sp.txt("tx_dt.rintk_f16"))
+    srow("tx_dt.pow2if_i64", P.sp.txt("tx_dt.pow2if_i64"))
+    srow("tx_dt.pow2if_i32", P.sp.txt("tx_dt.pow2if_i32"))
+    srow("tx_dt.pow2if_i16", P.sp.txt("tx_dt.pow2if_i16"))
+    srow("tx_dt.ilogb2k_f64", P.sp.txt("tx_dt.ilogb2k_f64"))
+    srow("tx_dt.ilogb2k_f32", P.sp.txt("tx_dt.ilogb2k_f32"))
+    srow("tx_dt.ilogb2k_f16", P.sp.txt("tx_dt.ilogb2k_f16"))
+    srow("tx_dt.ldexp3k_f64", P.sp.txt("tx_dt.ldexp3k_f64"))
+    srow("tx_dt.ldexp3k_f32", P.sp.txt("tx_dt.ldexp3k_f32"))
+    srow("tx_dt.ldexp3k_f16", P.sp.txt("tx_dt.ldexp3k_f16"))
+    srow("tx_dt.frexp_u_f64", P.sp.txt("tx_dt.frexp_u_f64"))
+    srow("tx_dt.frexp_u_f32", P.sp.txt("tx_dt.frexp_u_f32"))
+    srow("tx_dt.frexp_u_f16", P.sp.txt("tx_dt.frexp_u_f16"))
+    srow("tx_dt.pow2if_param", P.sp.txt("tx_dt.pow2if_param"))
 
 def main() -> IO(Unit):
   do IO<Unit>:
-    t_tab(P.sp.sin32(), P.sp.sin32_raw(), "sp.sin32")
-    t_tab(P.sp.sin64(), P.sp.sin64_raw(), "sp.sin64")
-    t_tab(P.sp.exp32(), P.sp.exp32_raw(), "sp.exp32")
-    t_tab(P.sp.exp64(), P.sp.exp64_raw(), "sp.exp64")
-    t_tab(P.sp.log32(), P.sp.log32_raw(), "sp.log32")
-    t_tab(P.sp.log64(), P.sp.log64_raw(), "sp.log64")
-    t_u(P.sp.topi(), P.sp.topi_raw(), "sp.topi")
+    t_tab(P.sp.cells("sp.sin32"), P.sp.txt("sp.sin32"), "sp.sin32")
+    t_tab(P.sp.cells("sp.sin64"), P.sp.txt("sp.sin64"), "sp.sin64")
+    t_tab(P.sp.cells("sp.exp32"), P.sp.txt("sp.exp32"), "sp.exp32")
+    t_tab(P.sp.cells("sp.exp64"), P.sp.txt("sp.exp64"), "sp.exp64")
+    t_tab(P.sp.cells("sp.log32"), P.sp.txt("sp.log32"), "sp.log32")
+    t_tab(P.sp.cells("sp.log64"), P.sp.txt("sp.log64"), "sp.log64")
+    t_u(P.sp.cells("sp.topi"), P.sp.txt("sp.topi.rev"), "sp.topi")
     t_scalars()
     # ONE `t_of` PER ROW-NAME PREFIX, and the fixture list is named after the
     # prefix it came from.  `main` used to pass ONE list per TAG, so the
     # `m_`/`e_`/`r_`/`q_`/`sp_` sub-prefix rode along inside the fixture and the
     # row came out `xf_frexp_m_m_0.5`: 22 real rows MISSING and 22 mangled ones
     # EXTRA, which a name-only diff cannot tell from a right answer.
-    t_of(0, "xf_sin_poly_", P.fx.sinpoly())
-    t_of(1, "xf_polyn32_", P.fx.sinpoly())
-    t_of(2, "xf_shr23_", P.fx.shr())
-    t_of(3, "xf_shl23_", P.fx.shl())
-    t_of(4, "xf_rintk_", P.fx.rintk())
-    t_of(5, "xf_ilogb2k_", P.fx.ilogb())
-    t_of(6, "xf_frexp_m_", P.fx.frexp_m())
-    t_of(7, "xf_frexp_e_", P.fx.frexp_e())
-    t_of(8, "xf_cody_waite_r_", P.fx.cw_r())
-    t_of(9, "xf_cody_waite_q_", P.fx.cw_q())
-    t_of(10, "xf_cw_qdh_", P.fx.cw_q())
-    t_of(11, "xf_sps_", P.fx.sps())
-    t_of(12, "xf_spl_", P.fx.spl())
-    t_of(13, "xf_xsin_fast_", P.fx.xsinfast())
+    t_of(0, "xf_sin_poly_", P.sp.cells("fx.sinpoly"))
+    t_of(1, "xf_polyn32_", P.sp.cells("fx.sinpoly"))
+    t_of(2, "xf_shr23_", P.sp.cells("fx.shr"))
+    t_of(3, "xf_shl23_", P.sp.cells("fx.shl"))
+    t_of(4, "xf_rintk_", P.sp.cells("fx.rintk"))
+    t_of(5, "xf_ilogb2k_", P.sp.cells("fx.ilogb"))
+    t_of(6, "xf_frexp_m_", P.sp.cells("fx.frexp_m"))
+    t_of(7, "xf_frexp_e_", P.sp.cells("fx.frexp_e"))
+    t_of(8, "xf_cody_waite_r_", P.sp.cells("fx.cw_r"))
+    t_of(9, "xf_cody_waite_q_", P.sp.cells("fx.cw_q"))
+    t_of(10, "xf_cw_qdh_", P.sp.cells("fx.cw_q"))
+    t_of(11, "xf_sps_", P.sp.cells("fx.sps"))
+    t_of(12, "xf_spl_", P.sp.cells("fx.spl"))
+    t_of(13, "xf_xsin_fast_", P.sp.cells("fx.xsinfast"))
     # `xsin(fast=False)` below `switch_over` computes exactly `sin_poly_small` of
     # the SAME cody_waite reduction as `fast=True`, so the row set is tag 13 and
     # these 11 rows pin the two branches together rather than W1.
-    t_of(13, "xf_xsin_slow_small_", P.fx.xsinslow())
-    t_of(14, "xf_xexp2_", P.fx.xexp2())
-    t_of(14, "xf_xexp2_sp_", P.fx.xexp2sp())
-    t_of(15, "xf_xlog2_", P.fx.xlog2())
-    t_of(15, "xf_xlog2_sp_", P.fx.xlog2sp())
-    t_of(16, "xf_lazy0_", P.fx.lazy())
-    t_of(17, "xf_lazy1_", P.fx.inf())
-    t_of(18, "xf_pow2if_", P.fx.pow2if())
-    t_of(19, "xf_ldexp2k_", P.fx.ldexp())
-    t_of(20, "xf_ldexp3k_", P.fx.ldexp())
-    t_of(21, "xf_fexp2_", P.fx.special())
-    t_of(22, "xf_pow2if_word_", P.fx.pow2if())
-    t_of(23, "xf_xpow_", P.fx.xpowval())
-    t_of(24, "xp_xpow_non_int_", P.fx.xpowp())
-    t_of(25, "xp_xpow_is_odd_", P.fx.xpowp())
-    t_of(26, "xp_xpow_e_zero_", P.fx.xpowp())
-    t_of(27, "xp_xpow_neg_base_", P.fx.xpowp())
-    t_of(28, "xg_xexp2_ge_up_", P.fx.g())
-    t_of(29, "xg_xexp2_lt_lo_", P.fx.g())
-    t_of(30, "xg_xexp2_nan_", P.fx.g())
-    t_of(31, "xg_xlog2_denorm_", P.fx.g())
-    t_of(32, "xg_xlog2_neinf_", P.fx.g())
-    t_of(33, "xg_xlog2_nezero_", P.fx.g())
-    t_of(34, "xg_xlog2_neg_", P.fx.g())
-    t_of(35, "xg_xlog2_nan_", P.fx.g())
-    t_of(36, "xg_xlog2_recip_", P.fx.g())
-    t_of(37, "xg_xsin_below_", P.fx.g())
-    t_of(38, "xg_lazy_ne_inf_", P.fx.g())
-    t_of(39, "xg_lazy_ne_ninf_", P.fx.g())
-    t_of(40, "xg_lazy_ne_self_", P.fx.g())
-    t_of(41, "xg_lazy_nz_", P.fx.g())
-    t_of(42, "xg_lazy_lt0_", P.fx.g())
+    t_of(13, "xf_xsin_slow_small_", P.sp.cells("fx.xsinslow"))
+    t_of(14, "xf_xexp2_", P.sp.cells("fx.xexp2"))
+    t_of(14, "xf_xexp2_sp_", P.sp.cells("fx.xexp2sp"))
+    t_of(15, "xf_xlog2_", P.sp.cells("fx.xlog2"))
+    t_of(15, "xf_xlog2_sp_", P.sp.cells("fx.xlog2sp"))
+    t_of(16, "xf_lazy0_", P.sp.cells("fx.lazy"))
+    t_of(17, "xf_lazy1_", P.sp.cells("fx.inf"))
+    t_of(18, "xf_pow2if_", P.sp.cells("fx.pow2if"))
+    t_of(19, "xf_ldexp2k_", P.sp.cells("fx.ldexp"))
+    t_of(20, "xf_ldexp3k_", P.sp.cells("fx.ldexp"))
+    t_of(21, "xf_fexp2_", P.sp.cells("fx.special"))
+    t_of(22, "xf_pow2if_word_", P.sp.cells("fx.pow2if"))
+    t_of(23, "xf_xpow_", P.sp.cells("fx.xpowval"))
+    t_of(24, "xp_xpow_non_int_", P.sp.cells("fx.xpowp"))
+    t_of(25, "xp_xpow_is_odd_", P.sp.cells("fx.xpowp"))
+    t_of(26, "xp_xpow_e_zero_", P.sp.cells("fx.xpowp"))
+    t_of(27, "xp_xpow_neg_base_", P.sp.cells("fx.xpowp"))
+    t_of(28, "xg_xexp2_ge_up_", P.sp.cells("fx.g"))
+    t_of(29, "xg_xexp2_lt_lo_", P.sp.cells("fx.g"))
+    t_of(30, "xg_xexp2_nan_", P.sp.cells("fx.g"))
+    t_of(31, "xg_xlog2_denorm_", P.sp.cells("fx.g"))
+    t_of(32, "xg_xlog2_neinf_", P.sp.cells("fx.g"))
+    t_of(33, "xg_xlog2_nezero_", P.sp.cells("fx.g"))
+    t_of(34, "xg_xlog2_neg_", P.sp.cells("fx.g"))
+    t_of(35, "xg_xlog2_nan_", P.sp.cells("fx.g"))
+    t_of(36, "xg_xlog2_recip_", P.sp.cells("fx.g"))
+    t_of(37, "xg_xsin_below_", P.sp.cells("fx.g"))
+    t_of(38, "xg_lazy_ne_inf_", P.sp.cells("fx.g"))
+    t_of(39, "xg_lazy_ne_ninf_", P.sp.cells("fx.g"))
+    t_of(40, "xg_lazy_ne_self_", P.sp.cells("fx.g"))
+    t_of(41, "xg_lazy_nz_", P.sp.cells("fx.g"))
+    t_of(42, "xg_lazy_lt0_", P.sp.cells("fx.g"))
     IO.print("ts-done=1")
