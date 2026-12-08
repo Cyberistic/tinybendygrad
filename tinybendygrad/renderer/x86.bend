@@ -195,12 +195,13 @@ def Reg.xmm_at(+i: U32) -> Reg: Reg.xmm_at.go(Reg.xmm_list(), i, 0)
 
 
 def Reg.str_of(r: Reg, +sz: U32) -> String:
+  Reg{name, _, _, s4, s2, s1} = r
   # `reg_strs[o].get(size, o)` -- the FALLBACK IS THE BASE NAME.
   match sz:
-    case 4: Reg.s4(r)
-    case 2: Reg.s2(r)
-    case 1: Reg.s1(r)
-    case _: Reg.name(r)
+    case 4: s4
+    case 2: s2
+    case 1: s1
+    case _: name
 
 def Reg.strs_lookup.of(+m: Maybe<&2, Reg>, +nm: String, +sz: U32) -> String:
   match m:
@@ -782,64 +783,26 @@ def AsmOp.kind(o: AsmOp) -> U32:
   match o:
     case AsmOp{kind, mn, tag, dsts, has_mem, mem, srcs}: kind
 
-def AsmOp.mn(o: AsmOp) -> String:
-  match o:
-    case AsmOp{kind, mn, tag, dsts, has_mem, mem, srcs}: mn
 
 def AsmOp.tag(o: AsmOp) -> String:
   match o:
     case AsmOp{kind, mn, tag, dsts, has_mem, mem, srcs}: tag
 
-def AsmOp.dsts(o: AsmOp) -> List<&2, AsmArg>:
-  match o:
-    case AsmOp{kind, mn, tag, dsts, has_mem, mem, srcs}: dsts
 
-def AsmOp.has_mem(o: AsmOp) -> Bool:
-  match o:
-    case AsmOp{kind, mn, tag, dsts, has_mem, mem, srcs}: has_mem
 
-def AsmOp.mem(o: AsmOp) -> AsmMem:
-  match o:
-    case AsmOp{kind, mn, tag, dsts, has_mem, mem, srcs}: mem
 
-def AsmOp.srcs(o: AsmOp) -> List<&2, AsmArg>:
-  match o:
-    case AsmOp{kind, mn, tag, dsts, has_mem, mem, srcs}: srcs
 
-def AsmArg.nm(a: AsmArg) -> String:
-  match a:
-    case AsmArg{nm, sz, val, imm}: nm
 
-def AsmArg.sz(a: AsmArg) -> U32:
-  match a:
-    case AsmArg{nm, sz, val, imm}: sz
 
-def AsmArg.val(a: AsmArg) -> U32:
-  match a:
-    case AsmArg{nm, sz, val, imm}: val
 
-def AsmArg.imm(a: AsmArg) -> Bool:
-  match a:
-    case AsmArg{nm, sz, val, imm}: imm
 
-def AsmMem.base(m: AsmMem) -> String:
-  match m:
-    case AsmMem{base, idx, scale, disp}: base
 
-def AsmMem.idx(m: AsmMem) -> String:
-  match m:
-    case AsmMem{base, idx, scale, disp}: idx
 
-def AsmMem.scale(m: AsmMem) -> U32:
-  match m:
-    case AsmMem{base, idx, scale, disp}: scale
 
-def AsmMem.disp(m: AsmMem) -> U32:
-  match m:
-    case AsmMem{base, idx, scale, disp}: disp
 
 def AsmArg.text(+a: AsmArg) -> String:
-  Bool.pick(String, AsmArg.imm(a), U32.show(AsmArg.val(a)), Reg.strs_lookup(AsmArg.nm(a), AsmArg.sz(a)))
+  AsmArg{nm, sz, val, imm} = a
+  Bool.pick(String, imm, U32.show(val), Reg.strs_lookup(nm, sz))
 
 def AsmArgs_text(+as: List<&2, AsmArg>) -> List<&2, String>:
   match as:
@@ -847,21 +810,25 @@ def AsmArgs_text(+as: List<&2, AsmArg>) -> List<&2, String>:
     case h <> t: List.append(&2, String, [AsmArg.text(h)], AsmArgs_text(t))
 
 def AsmMem.idx_part(+m: AsmMem) -> String:
-  Bool.pick(String, String.is_empty(AsmMem.idx(m)), "",
-    String.concat([" + ", AsmMem.idx(m), "*", U32.show(AsmMem.scale(m))]))
+  AsmMem{_, idx, scale, _} = m
+  Bool.pick(String, String.is_empty(idx), "",
+    String.concat([" + ", idx, "*", U32.show(scale)]))
 
 def AsmMem.disp_part(+m: AsmMem) -> String:
-  Bool.pick(String, U32.is_zero(AsmMem.disp(m)), "", String.concat([" + ", U32.show(AsmMem.disp(m))]))
+  AsmMem{_, _, _, disp} = m
+  Bool.pick(String, U32.is_zero(disp), "", String.concat([" + ", U32.show(disp)]))
 
 def AsmMem.text(+m: AsmMem) -> String:
-  String.concat(["[", AsmMem.base(m), AsmMem.idx_part(m), AsmMem.disp_part(m), "]"])
+  AsmMem{base, _, _, _} = m
+  String.concat(["[", base, AsmMem.idx_part(m), AsmMem.disp_part(m), "]"])
 
 def AsmOp.mid(+o: AsmOp) -> List<&2, String>:
+  AsmOp{_, _, _, dsts, has_mem, mem, srcs} = o
   # THE FOUR ARMS OF `_format_operands`, all of which end in `+ _format(x.src[n:])`:
-  List.concat(&2, String, Bool.pick(List<&2, List<&2, String>>, AsmOp.has_mem(o),
-    [List.append(&2, String, AsmArgs_text(AsmOp.dsts(o)), [AsmMem.text(AsmOp.mem(o))]),
-      AsmArgs_text(AsmOp.srcs(o))],
-    [List.concat(&2, String, [AsmArgs_text(AsmOp.dsts(o)), AsmArgs_text(AsmOp.srcs(o))])]))
+  List.concat(&2, String, Bool.pick(List<&2, List<&2, String>>, has_mem,
+    [List.append(&2, String, AsmArgs_text(dsts), [AsmMem.text(mem)]),
+      AsmArgs_text(srcs)],
+    [List.concat(&2, String, [AsmArgs_text(dsts), AsmArgs_text(srcs)])]))
 
 def Asm.droplast(+s: String) -> String:
   # `s[:-1]`. REVERSE, DROP THE HEAD, REVERSE BACK: `String.drop` drops from the front and
@@ -880,7 +847,8 @@ def Asm.pad.of(+w: U32, +s: String) -> String:
 def Asm.pad(+s: String) -> String: Asm.pad.of(U32.from_nat(String.length(s)), s)
 
 def AsmOp.head(+o: AsmOp) -> String:
-  String.concat(["    ", Asm.pad(Asm.mnem(AsmOp.mn(o)))])
+  AsmOp{_, mn, _, _, _, _, _} = o
+  String.concat(["    ", Asm.pad(Asm.mnem(mn))])
 
 def AsmOp.line.of(+k: U32, +o: AsmOp) -> String:
   match k:
@@ -921,8 +889,9 @@ def Render.le4(+v: U32) -> String:
     Hex.byte(U32.shrn(v, 24n))])
 
 def RegTriple(+r: Reg) -> String:
+  Reg{name, index, size, _, _, _} = r
   # `name index size`. CPython's `repr(Register)` is the NAME alone (isa/__init__.py:19)
-  String.concat([Reg.name(r), " ", U32.show(Reg.index(r)), " ", U32.show(Reg.size(r))])
+  String.concat([name, " ", U32.show(index), " ", U32.show(size)])
 
 def RegName(+r: Reg) -> String: Reg.name(r)
 
@@ -934,7 +903,8 @@ def RegNames.go(rs: List<&2, Reg>, +acc: List<&2, String>) -> List<&2, String>:
 def RegNames(rs: List<&2, Reg>) -> String: String.join(RegNames.go(rs, Nil{}), ",")
 
 def RegStrRow(+r: Reg) -> String:
-  String.join([Reg.s1(r), Reg.s2(r), Reg.s4(r)], ",")
+  Reg{_, _, _, s4, s2, s1} = r
+  String.join([s1, s2, s4], ",")
 
 # `len(encodings)` and `len(PARAMS)`: EIGHTY-FIVE entries of which SEVENTY-SEVEN call
 
@@ -948,7 +918,8 @@ def Enc.has_reg_s.of(+hr: Bool, +r: U32) -> String:
 def Enc.has_reg_s(+e: Enc) -> String: Enc.has_reg_s.of(Enc.has_reg(e), Enc.reg(e))
 
 def EncRow.lex(+e: Enc) -> String:
-  String.concat(["opc=", U32.show(Enc.opc(e)), ",reg=", Enc.has_reg_s(e), ",pp=-,sel=-,we=-"])
+  Enc{_, opc, _, _, _, _, _} = e
+  String.concat(["opc=", U32.show(opc), ",reg=", Enc.has_reg_s(e), ",pp=-,sel=-,we=-"])
 
 
 def Enc.we_s.of(selw: U32) -> String:
@@ -959,11 +930,13 @@ def Enc.we_s.of(selw: U32) -> String:
     case _: "-"
 
 def Enc.we_s(+e: Enc) -> String:
-  Enc.we_s.of(Enc.we_sel(e))
+  Enc{_, _, _, _, _, _, we} = e
+  Enc.we_s.of(we)
 
 def EncRow.vex(+e: Enc, sel: U32) -> String:
-  String.concat(["opc=", U32.show(Enc.opc(e)), ",reg=", Enc.has_reg_s(e), ",pp=",
-    U32.show(Enc.pp(e)), ",sel=", U32.show(sel), ",we=", Enc.we_s(e)])
+  Enc{_, opc, _, _, pp, _, _} = e
+  String.concat(["opc=", U32.show(opc), ",reg=", Enc.has_reg_s(e), ",pp=",
+    U32.show(pp), ",sel=", U32.show(sel), ",we=", Enc.we_s(e)])
 
 def EncRow.of(+e: Enc, +sel: U32) -> String:
   match sel:

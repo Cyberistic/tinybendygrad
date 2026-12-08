@@ -1,0 +1,361 @@
+# gates/tc_render_census.bend -- THE GATE DRIVER for `tinybendygrad/renderer/tc.bend`.
+#
+# THE ROWS ARE `tc.bend`'s OWN `r_*` GROUP BUILDERS, and this file is the `main`
+# that file never had: `bend tinybendygrad/renderer/tc.bend` answered "no main to
+# run", so `tc_ptx_render_census-gate.py`'s stage1 lane measured a compile banner
+# against the oracle's 290 rows. THE ROWS ARE PURE CONSUMERS: they call the
+# port's defs and define nothing the port needs.
+
+import Base
+import ./../tinybendygrad/renderer/tc.bend as T
+import ./../tinybendygrad/LAWS/spec.bend as S
+
+# ONE print for the whole table, so `IO.print`'s own newline is the only frame.
+
+
+def cd_join(+cs: List<&2, U32>) -> String:
+  match cs:
+    case Nil{}   : ""
+    case c <> +t : String.concat([T.cd_str(c), Bool.pick(String, List.is_empty(&2, U32, t), "", ","), cd_join(t)])
+def cd4(a: U32, b: U32, +c: U32, d: U32) -> List<&2, U32>: [a, b, c, d]
+def cd6(a: U32, b: U32, +c: U32, d: U32, e: U32, +f: U32) -> List<&2, U32>: [a, b, c, d, e, f]
+def m0123() -> List<&2, U32>: cd4(T.mk(0), T.mk(1), T.mk(2), T.mk(3))
+def n0123() -> List<&2, U32>: cd4(T.nk(0), T.nk(1), T.nk(2), T.nk(3))
+def dgst(+s: String) -> String: String.concat(["len=", U32.show(U32.from_nat(String.length(s))), " fnv=", U32.show(T.fnv(s))])
+def mfma(+kk: U32, di: S.Dt, dou: S.Dt) -> T.Tc:
+  +ks = T.ur0(U32.log2(kk), T.AX_K())
+  +kl = U32.log2(U32.div(U32.min(kk, 64), 4))
+  +lane = List.take(&2, U32, List.drop(&2, U32, ks, kl), 2n)
+  +elem = T.cc2(List.take(&2, U32, ks, kl), List.drop(&2, U32, ks, Nat.add(kl, 2n)))
+  T.Tc{di, dou, T.cc2(m0123(), lane), elem, T.cc2(n0123(), lane), elem, cd6(T.nk(0), T.nk(1), T.nk(2), T.nk(3), T.mk(2), T.mk(3)), T.cd2(T.mk(0), T.mk(1))}
+def rdna3_of(di: S.Dt, dou: S.Dt) -> T.Tc:
+  T.Tc{di, dou, T.cd5(T.m0(), T.m1(), T.m2(), T.m3(), T.nk(0)), cd4(T.kkb(0), T.kkb(1), T.kkb(2), T.kkb(3)),
+    T.cd5(T.nk(0), T.nk(1), T.nk(2), T.nk(3), T.m0()), cd4(T.kkb(0), T.kkb(1), T.kkb(2), T.kkb(3)), T.cd5(T.nk(0), T.nk(1), T.nk(2), T.nk(3), T.m0()), T.cd3(T.m1(), T.m2(), T.m3())}
+def amd_rdna3() -> List<&2, T.Tc>:
+  [rdna3_of(S.half(), S.single()), rdna3_of(S.half(), S.half()), rdna3_of(S.bfloat16(), S.single()), rdna3_of(S.int8(), S.int32())]
+def rdna4_of(di: S.Dt, dou: S.Dt) -> T.Tc:
+  T.Tc{di, dou, T.cd5(T.m0(), T.m1(), T.m2(), T.m3(), T.kkb(2)), T.cd3(T.kkb(0), T.kkb(1), T.kkb(3)),
+    T.cd5(T.nk(0), T.nk(1), T.nk(2), T.nk(3), T.kkb(2)), T.cd3(T.kkb(0), T.kkb(1), T.kkb(3)), T.cd5(T.nk(0), T.nk(1), T.nk(2), T.nk(3), T.m3()), T.cd3(T.m0(), T.m1(), T.m2())}
+def amd_rdna4() -> List<&2, T.Tc>:
+  [rdna4_of(S.half(), S.single()), rdna4_of(S.half(), S.half()), rdna4_of(S.bfloat16(), S.single()),
+   rdna4_of(S.bfloat16(), S.bfloat16()), rdna4_of(S.fp8e4m3(), S.single()), rdna4_of(S.fp8e5m2(), S.single()),
+   rdna4_of(S.int8(), S.int32())]
+def amd_cdna_161616() -> List<&2, T.Tc>: [mfma(16, S.half(), S.single()), mfma(16, S.bfloat16(), S.single())]
+def amd_cdna_161632() -> List<&2, T.Tc>: [mfma(32, S.fp8e5m2(), S.single()), mfma(32, S.fp8e4m3(), S.single()), mfma(32, S.half(), S.single()), mfma(32, S.bfloat16(), S.single())]
+def amd_cdna_1616128() -> List<&2, T.Tc>: [mfma(128, S.fp8e5m2(), S.single()), mfma(128, S.fp8e4m3(), S.single())]
+def amd_cdna3_161632() -> List<&2, T.Tc>: [mfma(32, S.fp8e5m2fnuz(), S.single()), mfma(32, S.fp8e4m3fnuz(), S.single())]
+def amd_cdna3() -> List<&2, T.Tc>: List.concat(&2, T.Tc, [amd_cdna3_161632(), amd_cdna_161616()])
+def amd_cdna4() -> List<&2, T.Tc>: List.concat(&2, T.Tc, [amd_cdna_1616128(), amd_cdna_161632(), amd_cdna_161616()])
+def get_amd(nm: String) -> List<&2, T.Tc>:
+  match nm:
+    case "gfx942" : amd_cdna3()
+    case "gfx950" : amd_cdna4()
+    case "gfx1200": amd_rdna4()
+    case "gfx1201": amd_rdna4()
+    case _:        amd_rdna3()
+def tc_nm(+t: T.Tc) -> String:
+  String.concat(["tc/", T.Tc.dims(t), "/", T.dt_name(T.Tc.di(t)), ",", T.dt_name(T.Tc.dou(t))])
+def tc_pair(+t: T.Tc) -> String: String.concat([T.dt_name(T.Tc.di(t)), "->", T.dt_name(T.Tc.dou(t)), "/", T.Tc.dims(t)])
+def tln(ts: List<&2, T.Tc>) -> String: U32.show(U32.from_nat(List.length(&2, T.Tc, ts)))
+def r_tcs(+ts: List<&2, T.Tc>, +i: U32, +nm: String) -> String:
+  match ts:
+    case Nil{}   : ""
+    case h <> +t :
+      +p = tc_pair(h)
+      rest = r_tcs(t, U32.add(i, 1), nm)
+      String.concat([T.rd("tc." ++ nm ++ "[" ++ U32.show(i) ++ "]", p), rest])
+def cuda_81616_rows() -> String: r_tcs(T.cuda_81616(), 0, "cuda_81616")
+def r_tbl_cuda_81616() -> String: String.concat([T.rd("tc.cuda_81616.len", tln(T.cuda_81616())), cuda_81616_rows()])
+def cuda_81632_f8_rows() -> String: r_tcs(T.cuda_81632_f8(), 0, "cuda_81632_f8")
+def cuda_8168_f16_rows() -> String: r_tcs(T.cuda_8168_f16(), 0, "cuda_8168_f16")
+def cuda_8168_tf32_rows() -> String: r_tcs(T.cuda_8168_tf32(), 0, "cuda_8168_tf32")
+def cuda_sm75_rows() -> String: r_tcs(T.cuda_sm75(), 0, "cuda_sm75")
+def cuda_sm80_rows() -> String: r_tcs(T.cuda_sm80(), 0, "cuda_sm80")
+def cuda_sm89_rows() -> String: r_tcs(T.cuda_sm89(), 0, "cuda_sm89")
+def amd_rdna3_rows() -> String: r_tcs(amd_rdna3(), 0, "amd_rdna3")
+def amd_rdna4_rows() -> String: r_tcs(amd_rdna4(), 0, "amd_rdna4")
+def amd_cdna_161616_rows() -> String: r_tcs(amd_cdna_161616(), 0, "amd_cdna_161616")
+def amd_cdna_161632_rows() -> String: r_tcs(amd_cdna_161632(), 0, "amd_cdna_161632")
+def amd_cdna_1616128_rows() -> String: r_tcs(amd_cdna_1616128(), 0, "amd_cdna_1616128")
+def amd_cdna3_161632_rows() -> String: r_tcs(amd_cdna3_161632(), 0, "amd_cdna3_161632")
+def amd_cdna3_rows() -> String: r_tcs(amd_cdna3(), 0, "amd_cdna3")
+def amd_cdna4_rows() -> String: r_tcs(amd_cdna4(), 0, "amd_cdna4")
+def metal_rows() -> String: r_tcs(T.metal(), 0, "metal")
+def r_tbl_cuda_81632_f8() -> String: String.concat([T.rd("tc.cuda_81632_f8.len", tln(T.cuda_81632_f8())), cuda_81632_f8_rows()])
+def r_tbl_cuda_8168_f16() -> String: String.concat([T.rd("tc.cuda_8168_f16.len", tln(T.cuda_8168_f16())), cuda_8168_f16_rows()])
+def r_tbl_cuda_8168_tf32() -> String: String.concat([T.rd("tc.cuda_8168_tf32.len", tln(T.cuda_8168_tf32())), cuda_8168_tf32_rows()])
+def r_tbl_cuda_sm75() -> String: String.concat([T.rd("tc.cuda_sm75.len", tln(T.cuda_sm75())), cuda_sm75_rows()])
+def r_tbl_cuda_sm80() -> String: String.concat([T.rd("tc.cuda_sm80.len", tln(T.cuda_sm80())), cuda_sm80_rows()])
+def r_tbl_cuda_sm89() -> String: String.concat([T.rd("tc.cuda_sm89.len", tln(T.cuda_sm89())), cuda_sm89_rows()])
+def r_tbl_amd_rdna3() -> String: String.concat([T.rd("tc.amd_rdna3.len", tln(amd_rdna3())), amd_rdna3_rows()])
+def r_tbl_amd_rdna4() -> String: String.concat([T.rd("tc.amd_rdna4.len", tln(amd_rdna4())), amd_rdna4_rows()])
+def r_tbl_amd_cdna_161616() -> String: String.concat([T.rd("tc.amd_cdna_161616.len", tln(amd_cdna_161616())), amd_cdna_161616_rows()])
+def r_tbl_amd_cdna_161632() -> String: String.concat([T.rd("tc.amd_cdna_161632.len", tln(amd_cdna_161632())), amd_cdna_161632_rows()])
+def r_tbl_amd_cdna_1616128() -> String: String.concat([T.rd("tc.amd_cdna_1616128.len", tln(amd_cdna_1616128())), amd_cdna_1616128_rows()])
+def r_tbl_amd_cdna3_161632() -> String: String.concat([T.rd("tc.amd_cdna3_161632.len", tln(amd_cdna3_161632())), amd_cdna3_161632_rows()])
+def r_tbl_amd_cdna3() -> String: String.concat([T.rd("tc.amd_cdna3.len", tln(amd_cdna3())), amd_cdna3_rows()])
+def r_tbl_amd_cdna4() -> String: String.concat([T.rd("tc.amd_cdna4.len", tln(amd_cdna4())), amd_cdna4_rows()])
+def r_tbl_metal() -> String: String.concat([T.rd("tc.metal.len", tln(T.metal())), metal_rows()])
+def r_tcd0(+t: T.Tc) -> String:
+  +nm = tc_nm(t)
+  String.concat([
+    T.r1(nm, "di", T.dt_name(T.Tc.di(t)))
+    T.r1(nm, "do", T.dt_name(T.Tc.dou(t)))
+    T.r1(nm, "frag_a", cd_join(T.Tc.alla(t)))
+    T.r1(nm, "frag_b", cd_join(T.Tc.allb(t)))
+    T.r1(nm, "frag_c", cd_join(T.Tc.allc(t)))
+    T.r1(nm, "axis_coords", cd_join(T.Tc.axis_coords(t)))
+    # `axis_coords`'s INTERMEDIATE on its own row. It is UNOBSERVABLE through
+    T.r1(nm, "used", cd_join(T.Tc.used(t)))
+    T.r1(nm, "base_upcast_axes", cd_join(T.Tc.bu(t)))
+    T.r1(nm, "threads", U32.show(T.Tc.threads(t)))
+    T.r1(nm, "dims", T.Tc.dims(t))
+    T.r1(nm, "relabel.0", T.Tc.relabel.a(t))
+    T.r1(nm, "relabel.1", T.Tc.relabel.b(t))
+    T.r1(nm, "frag_coords.0", dgst(T.fc_of.of(0, t)))
+    T.r1(nm, "frag_coords.1", dgst(T.fc_of.of(1, t)))
+    T.r1(nm, "frag_coords.2", dgst(T.fc_of.of(2, t)))
+    T.r1(nm, "lanes", T.Tc.lanes(t))
+    T.r1(nm, "distinct.mk", T.bs(T.Tc.distinct(t, T.Tc.la(t), T.Tc.ea(t))))
+    T.r1(nm, "cover.mk", T.bs(T.Tc.cover(t, T.Tc.la(t), T.Tc.ea(t), 1, 2)))
+    T.r1(nm, "distinct.kn", T.bs(T.Tc.distinct(t, T.Tc.lb(t), T.Tc.eb(t))))
+    T.r1(nm, "cover.kn", T.bs(T.Tc.cover(t, T.Tc.lb(t), T.Tc.eb(t), 2, 0)))
+    T.r1(nm, "distinct.mn", T.bs(T.Tc.distinct(t, T.Tc.lc(t), T.Tc.ec(t))))
+    T.r1(nm, "cover.mn", T.bs(T.Tc.cover(t, T.Tc.lc(t), T.Tc.ec(t), 1, 0)))
+    T.r1(nm, "ka", cd_join(T.Tc.kab_a(t)))
+    T.r1(nm, "kb", cd_join(T.Tc.kab_b(t)))
+    T.r1(nm, "kab_eq", T.bs(T.Tc.kab_eq(t)))
+  ])
+def ts0() -> T.Tc: T.mma(16, S.half(), S.single())
+def r_tcd1(+t: T.Tc) -> String:
+  +nm = tc_nm(t)
+  String.concat([
+    T.r1(nm, "di", T.dt_name(T.Tc.di(t)))
+    T.r1(nm, "do", T.dt_name(T.Tc.dou(t)))
+    T.r1(nm, "frag_a", cd_join(T.Tc.alla(t)))
+    T.r1(nm, "frag_b", cd_join(T.Tc.allb(t)))
+    T.r1(nm, "frag_c", cd_join(T.Tc.allc(t)))
+    T.r1(nm, "axis_coords", cd_join(T.Tc.axis_coords(t)))
+    T.r1(nm, "used", cd_join(T.Tc.used(t)))
+    T.r1(nm, "base_upcast_axes", cd_join(T.Tc.bu(t)))
+    T.r1(nm, "threads", U32.show(T.Tc.threads(t)))
+    T.r1(nm, "dims", T.Tc.dims(t))
+    T.r1(nm, "relabel.0", T.Tc.relabel.a(t))
+    T.r1(nm, "relabel.1", T.Tc.relabel.b(t))
+    T.r1(nm, "frag_coords.0", dgst(T.fc_of.of(0, t)))
+    T.r1(nm, "frag_coords.1", dgst(T.fc_of.of(1, t)))
+    T.r1(nm, "frag_coords.2", dgst(T.fc_of.of(2, t)))
+    T.r1(nm, "lanes", T.Tc.lanes(t))
+    T.r1(nm, "distinct.mk", T.bs(T.Tc.distinct(t, T.Tc.la(t), T.Tc.ea(t))))
+    T.r1(nm, "cover.mk", T.bs(T.Tc.cover(t, T.Tc.la(t), T.Tc.ea(t), 1, 2)))
+    T.r1(nm, "distinct.kn", T.bs(T.Tc.distinct(t, T.Tc.lb(t), T.Tc.eb(t))))
+    T.r1(nm, "cover.kn", T.bs(T.Tc.cover(t, T.Tc.lb(t), T.Tc.eb(t), 2, 0)))
+    T.r1(nm, "distinct.mn", T.bs(T.Tc.distinct(t, T.Tc.lc(t), T.Tc.ec(t))))
+    T.r1(nm, "cover.mn", T.bs(T.Tc.cover(t, T.Tc.lc(t), T.Tc.ec(t), 1, 0)))
+    T.r1(nm, "ka", cd_join(T.Tc.kab_a(t)))
+    T.r1(nm, "kb", cd_join(T.Tc.kab_b(t)))
+    T.r1(nm, "kab_eq", T.bs(T.Tc.kab_eq(t)))
+  ])
+def ts1() -> T.Tc: T.mma(32, S.fp8e4m3(), S.single())
+def r_tcd2(+t: T.Tc) -> String:
+  +nm = tc_nm(t)
+  String.concat([
+    T.r1(nm, "di", T.dt_name(T.Tc.di(t)))
+    T.r1(nm, "do", T.dt_name(T.Tc.dou(t)))
+    T.r1(nm, "frag_a", cd_join(T.Tc.alla(t)))
+    T.r1(nm, "frag_b", cd_join(T.Tc.allb(t)))
+    T.r1(nm, "frag_c", cd_join(T.Tc.allc(t)))
+    T.r1(nm, "axis_coords", cd_join(T.Tc.axis_coords(t)))
+    T.r1(nm, "used", cd_join(T.Tc.used(t)))
+    T.r1(nm, "base_upcast_axes", cd_join(T.Tc.bu(t)))
+    T.r1(nm, "threads", U32.show(T.Tc.threads(t)))
+    T.r1(nm, "dims", T.Tc.dims(t))
+    T.r1(nm, "relabel.0", T.Tc.relabel.a(t))
+    T.r1(nm, "relabel.1", T.Tc.relabel.b(t))
+    T.r1(nm, "frag_coords.0", dgst(T.fc_of.of(0, t)))
+    T.r1(nm, "frag_coords.1", dgst(T.fc_of.of(1, t)))
+    T.r1(nm, "frag_coords.2", dgst(T.fc_of.of(2, t)))
+    T.r1(nm, "lanes", T.Tc.lanes(t))
+    T.r1(nm, "distinct.mk", T.bs(T.Tc.distinct(t, T.Tc.la(t), T.Tc.ea(t))))
+    T.r1(nm, "cover.mk", T.bs(T.Tc.cover(t, T.Tc.la(t), T.Tc.ea(t), 1, 2)))
+    T.r1(nm, "distinct.kn", T.bs(T.Tc.distinct(t, T.Tc.lb(t), T.Tc.eb(t))))
+    T.r1(nm, "cover.kn", T.bs(T.Tc.cover(t, T.Tc.lb(t), T.Tc.eb(t), 2, 0)))
+    T.r1(nm, "distinct.mn", T.bs(T.Tc.distinct(t, T.Tc.lc(t), T.Tc.ec(t))))
+    T.r1(nm, "cover.mn", T.bs(T.Tc.cover(t, T.Tc.lc(t), T.Tc.ec(t), 1, 0)))
+    T.r1(nm, "ka", cd_join(T.Tc.kab_a(t)))
+    T.r1(nm, "kb", cd_join(T.Tc.kab_b(t)))
+    T.r1(nm, "kab_eq", T.bs(T.Tc.kab_eq(t)))
+  ])
+def r_tcd3(+t: T.Tc) -> String:
+  +nm = tc_nm(t)
+  String.concat([
+    T.r1(nm, "di", T.dt_name(T.Tc.di(t)))
+    T.r1(nm, "do", T.dt_name(T.Tc.dou(t)))
+    T.r1(nm, "frag_a", cd_join(T.Tc.alla(t)))
+    T.r1(nm, "frag_b", cd_join(T.Tc.allb(t)))
+    T.r1(nm, "frag_c", cd_join(T.Tc.allc(t)))
+    T.r1(nm, "axis_coords", cd_join(T.Tc.axis_coords(t)))
+    T.r1(nm, "used", cd_join(T.Tc.used(t)))
+    T.r1(nm, "base_upcast_axes", cd_join(T.Tc.bu(t)))
+    T.r1(nm, "threads", U32.show(T.Tc.threads(t)))
+    T.r1(nm, "dims", T.Tc.dims(t))
+    T.r1(nm, "relabel.0", T.Tc.relabel.a(t))
+    T.r1(nm, "relabel.1", T.Tc.relabel.b(t))
+    T.r1(nm, "frag_coords.0", dgst(T.fc_of.of(0, t)))
+    T.r1(nm, "frag_coords.1", dgst(T.fc_of.of(1, t)))
+    T.r1(nm, "frag_coords.2", dgst(T.fc_of.of(2, t)))
+    T.r1(nm, "lanes", T.Tc.lanes(t))
+    T.r1(nm, "distinct.mk", T.bs(T.Tc.distinct(t, T.Tc.la(t), T.Tc.ea(t))))
+    T.r1(nm, "cover.mk", T.bs(T.Tc.cover(t, T.Tc.la(t), T.Tc.ea(t), 1, 2)))
+    T.r1(nm, "distinct.kn", T.bs(T.Tc.distinct(t, T.Tc.lb(t), T.Tc.eb(t))))
+    T.r1(nm, "cover.kn", T.bs(T.Tc.cover(t, T.Tc.lb(t), T.Tc.eb(t), 2, 0)))
+    T.r1(nm, "distinct.mn", T.bs(T.Tc.distinct(t, T.Tc.lc(t), T.Tc.ec(t))))
+    T.r1(nm, "cover.mn", T.bs(T.Tc.cover(t, T.Tc.lc(t), T.Tc.ec(t), 1, 0)))
+    T.r1(nm, "ka", cd_join(T.Tc.kab_a(t)))
+    T.r1(nm, "kb", cd_join(T.Tc.kab_b(t)))
+    T.r1(nm, "kab_eq", T.bs(T.Tc.kab_eq(t)))
+  ])
+def ts3() -> T.Tc: T.mma(8, S.single(), S.single())
+def r_tcd4(+t: T.Tc) -> String:
+  +nm = tc_nm(t)
+  String.concat([
+    T.r1(nm, "di", T.dt_name(T.Tc.di(t)))
+    T.r1(nm, "do", T.dt_name(T.Tc.dou(t)))
+    T.r1(nm, "frag_a", cd_join(T.Tc.alla(t)))
+    T.r1(nm, "frag_b", cd_join(T.Tc.allb(t)))
+    T.r1(nm, "frag_c", cd_join(T.Tc.allc(t)))
+    T.r1(nm, "axis_coords", cd_join(T.Tc.axis_coords(t)))
+    T.r1(nm, "used", cd_join(T.Tc.used(t)))
+    T.r1(nm, "base_upcast_axes", cd_join(T.Tc.bu(t)))
+    T.r1(nm, "threads", U32.show(T.Tc.threads(t)))
+    T.r1(nm, "dims", T.Tc.dims(t))
+    T.r1(nm, "relabel.0", T.Tc.relabel.a(t))
+    T.r1(nm, "relabel.1", T.Tc.relabel.b(t))
+    T.r1(nm, "frag_coords.0", dgst(T.fc_of.of(0, t)))
+    T.r1(nm, "frag_coords.1", dgst(T.fc_of.of(1, t)))
+    T.r1(nm, "frag_coords.2", dgst(T.fc_of.of(2, t)))
+    T.r1(nm, "lanes", T.Tc.lanes(t))
+    T.r1(nm, "distinct.mk", T.bs(T.Tc.distinct(t, T.Tc.la(t), T.Tc.ea(t))))
+    T.r1(nm, "cover.mk", T.bs(T.Tc.cover(t, T.Tc.la(t), T.Tc.ea(t), 1, 2)))
+    T.r1(nm, "distinct.kn", T.bs(T.Tc.distinct(t, T.Tc.lb(t), T.Tc.eb(t))))
+    T.r1(nm, "cover.kn", T.bs(T.Tc.cover(t, T.Tc.lb(t), T.Tc.eb(t), 2, 0)))
+    T.r1(nm, "distinct.mn", T.bs(T.Tc.distinct(t, T.Tc.lc(t), T.Tc.ec(t))))
+    T.r1(nm, "cover.mn", T.bs(T.Tc.cover(t, T.Tc.lc(t), T.Tc.ec(t), 1, 0)))
+    T.r1(nm, "ka", cd_join(T.Tc.kab_a(t)))
+    T.r1(nm, "kb", cd_join(T.Tc.kab_b(t)))
+    T.r1(nm, "kab_eq", T.bs(T.Tc.kab_eq(t)))
+  ])
+def ts4() -> T.Tc: rdna3_of(S.half(), S.single())
+def r_tcd5(+t: T.Tc) -> String:
+  +nm = tc_nm(t)
+  String.concat([
+    T.r1(nm, "di", T.dt_name(T.Tc.di(t)))
+    T.r1(nm, "do", T.dt_name(T.Tc.dou(t)))
+    T.r1(nm, "frag_a", cd_join(T.Tc.alla(t)))
+    T.r1(nm, "frag_b", cd_join(T.Tc.allb(t)))
+    T.r1(nm, "frag_c", cd_join(T.Tc.allc(t)))
+    T.r1(nm, "axis_coords", cd_join(T.Tc.axis_coords(t)))
+    T.r1(nm, "used", cd_join(T.Tc.used(t)))
+    T.r1(nm, "base_upcast_axes", cd_join(T.Tc.bu(t)))
+    T.r1(nm, "threads", U32.show(T.Tc.threads(t)))
+    T.r1(nm, "dims", T.Tc.dims(t))
+    T.r1(nm, "relabel.0", T.Tc.relabel.a(t))
+    T.r1(nm, "relabel.1", T.Tc.relabel.b(t))
+    T.r1(nm, "frag_coords.0", dgst(T.fc_of.of(0, t)))
+    T.r1(nm, "frag_coords.1", dgst(T.fc_of.of(1, t)))
+    T.r1(nm, "frag_coords.2", dgst(T.fc_of.of(2, t)))
+    T.r1(nm, "lanes", T.Tc.lanes(t))
+    T.r1(nm, "distinct.mk", T.bs(T.Tc.distinct(t, T.Tc.la(t), T.Tc.ea(t))))
+    T.r1(nm, "cover.mk", T.bs(T.Tc.cover(t, T.Tc.la(t), T.Tc.ea(t), 1, 2)))
+    T.r1(nm, "distinct.kn", T.bs(T.Tc.distinct(t, T.Tc.lb(t), T.Tc.eb(t))))
+    T.r1(nm, "cover.kn", T.bs(T.Tc.cover(t, T.Tc.lb(t), T.Tc.eb(t), 2, 0)))
+    T.r1(nm, "distinct.mn", T.bs(T.Tc.distinct(t, T.Tc.lc(t), T.Tc.ec(t))))
+    T.r1(nm, "cover.mn", T.bs(T.Tc.cover(t, T.Tc.lc(t), T.Tc.ec(t), 1, 0)))
+    T.r1(nm, "ka", cd_join(T.Tc.kab_a(t)))
+    T.r1(nm, "kb", cd_join(T.Tc.kab_b(t)))
+    T.r1(nm, "kab_eq", T.bs(T.Tc.kab_eq(t)))
+  ])
+def ts5() -> T.Tc: rdna4_of(S.half(), S.single())
+def r_tcd6(+t: T.Tc) -> String:
+  +nm = tc_nm(t)
+  String.concat([
+    T.r1(nm, "di", T.dt_name(T.Tc.di(t)))
+    T.r1(nm, "do", T.dt_name(T.Tc.dou(t)))
+    T.r1(nm, "frag_a", cd_join(T.Tc.alla(t)))
+    T.r1(nm, "frag_b", cd_join(T.Tc.allb(t)))
+    T.r1(nm, "frag_c", cd_join(T.Tc.allc(t)))
+    T.r1(nm, "axis_coords", cd_join(T.Tc.axis_coords(t)))
+    T.r1(nm, "used", cd_join(T.Tc.used(t)))
+    T.r1(nm, "base_upcast_axes", cd_join(T.Tc.bu(t)))
+    T.r1(nm, "threads", U32.show(T.Tc.threads(t)))
+    T.r1(nm, "dims", T.Tc.dims(t))
+    T.r1(nm, "relabel.0", T.Tc.relabel.a(t))
+    T.r1(nm, "relabel.1", T.Tc.relabel.b(t))
+    T.r1(nm, "frag_coords.0", dgst(T.fc_of.of(0, t)))
+    T.r1(nm, "frag_coords.1", dgst(T.fc_of.of(1, t)))
+    T.r1(nm, "frag_coords.2", dgst(T.fc_of.of(2, t)))
+    T.r1(nm, "lanes", T.Tc.lanes(t))
+    T.r1(nm, "distinct.mk", T.bs(T.Tc.distinct(t, T.Tc.la(t), T.Tc.ea(t))))
+    T.r1(nm, "cover.mk", T.bs(T.Tc.cover(t, T.Tc.la(t), T.Tc.ea(t), 1, 2)))
+    T.r1(nm, "distinct.kn", T.bs(T.Tc.distinct(t, T.Tc.lb(t), T.Tc.eb(t))))
+    T.r1(nm, "cover.kn", T.bs(T.Tc.cover(t, T.Tc.lb(t), T.Tc.eb(t), 2, 0)))
+    T.r1(nm, "distinct.mn", T.bs(T.Tc.distinct(t, T.Tc.lc(t), T.Tc.ec(t))))
+    T.r1(nm, "cover.mn", T.bs(T.Tc.cover(t, T.Tc.lc(t), T.Tc.ec(t), 1, 0)))
+    T.r1(nm, "ka", cd_join(T.Tc.kab_a(t)))
+    T.r1(nm, "kb", cd_join(T.Tc.kab_b(t)))
+    T.r1(nm, "kab_eq", T.bs(T.Tc.kab_eq(t)))
+  ])
+def ts6() -> T.Tc: mfma(128, S.fp8e5m2(), S.single())
+def r_tcd7(+t: T.Tc) -> String:
+  +nm = tc_nm(t)
+  String.concat([
+    T.r1(nm, "di", T.dt_name(T.Tc.di(t)))
+    T.r1(nm, "do", T.dt_name(T.Tc.dou(t)))
+    T.r1(nm, "frag_a", cd_join(T.Tc.alla(t)))
+    T.r1(nm, "frag_b", cd_join(T.Tc.allb(t)))
+    T.r1(nm, "frag_c", cd_join(T.Tc.allc(t)))
+    T.r1(nm, "axis_coords", cd_join(T.Tc.axis_coords(t)))
+    T.r1(nm, "used", cd_join(T.Tc.used(t)))
+    T.r1(nm, "base_upcast_axes", cd_join(T.Tc.bu(t)))
+    T.r1(nm, "threads", U32.show(T.Tc.threads(t)))
+    T.r1(nm, "dims", T.Tc.dims(t))
+    T.r1(nm, "relabel.0", T.Tc.relabel.a(t))
+    T.r1(nm, "relabel.1", T.Tc.relabel.b(t))
+    T.r1(nm, "frag_coords.0", dgst(T.fc_of.of(0, t)))
+    T.r1(nm, "frag_coords.1", dgst(T.fc_of.of(1, t)))
+    T.r1(nm, "frag_coords.2", dgst(T.fc_of.of(2, t)))
+    T.r1(nm, "lanes", T.Tc.lanes(t))
+    T.r1(nm, "distinct.mk", T.bs(T.Tc.distinct(t, T.Tc.la(t), T.Tc.ea(t))))
+    T.r1(nm, "cover.mk", T.bs(T.Tc.cover(t, T.Tc.la(t), T.Tc.ea(t), 1, 2)))
+    T.r1(nm, "distinct.kn", T.bs(T.Tc.distinct(t, T.Tc.lb(t), T.Tc.eb(t))))
+    T.r1(nm, "cover.kn", T.bs(T.Tc.cover(t, T.Tc.lb(t), T.Tc.eb(t), 2, 0)))
+    T.r1(nm, "distinct.mn", T.bs(T.Tc.distinct(t, T.Tc.lc(t), T.Tc.ec(t))))
+    T.r1(nm, "cover.mn", T.bs(T.Tc.cover(t, T.Tc.lc(t), T.Tc.ec(t), 1, 0)))
+    T.r1(nm, "ka", cd_join(T.Tc.kab_a(t)))
+    T.r1(nm, "kb", cd_join(T.Tc.kab_b(t)))
+    T.r1(nm, "kab_eq", T.bs(T.Tc.kab_eq(t)))
+  ])
+def ts7() -> T.Tc: T.metal_of(S.single(), S.single())
+def r_tcds() -> String:
+  String.concat([r_tcd0(ts0()), r_tcd1(ts1()), r_tcd2(T.ts2()), r_tcd3(ts3()), r_tcd4(ts4()), r_tcd5(ts5()), r_tcd6(ts6()), r_tcd7(ts7())])
+def r_gc_75() -> String: T.rd("get_cuda sm_75", T.tc_pairs(T.get_cuda(75)))
+def r_gc_80() -> String: T.rd("get_cuda sm_80", T.tc_pairs(T.get_cuda(80)))
+def r_gc_86() -> String: T.rd("get_cuda sm_86", T.tc_pairs(T.get_cuda(86)))
+def r_gc_89() -> String: T.rd("get_cuda sm_89", T.tc_pairs(T.get_cuda(89)))
+def r_gc_90() -> String: T.rd("get_cuda sm_90", T.tc_pairs(T.get_cuda(90)))
+def r_gc_100() -> String: T.rd("get_cuda sm_100", T.tc_pairs(T.get_cuda(100)))
+def r_ga_gfx942() -> String: T.rd("get_amd gfx942", T.tc_pairs(get_amd("gfx942")))
+def r_ga_gfx950() -> String: T.rd("get_amd gfx950", T.tc_pairs(get_amd("gfx950")))
+def r_ga_gfx1200() -> String: T.rd("get_amd gfx1200", T.tc_pairs(get_amd("gfx1200")))
+def r_ga_gfx1201() -> String: T.rd("get_amd gfx1201", T.tc_pairs(get_amd("gfx1201")))
+def r_ga_gfx1100() -> String: T.rd("get_amd gfx1100", T.tc_pairs(get_amd("gfx1100")))
+def r_stage1() -> String:
+  String.concat([r_tbl_cuda_81616(), r_tbl_cuda_81632_f8(), r_tbl_cuda_8168_f16(), r_tbl_cuda_8168_tf32(),
+    r_tbl_cuda_sm75(), r_tbl_cuda_sm80(), r_tbl_cuda_sm89(), r_tbl_amd_rdna3(), r_tbl_amd_rdna4(),
+    r_tbl_amd_cdna_161616(), r_tbl_amd_cdna_161632(), r_tbl_amd_cdna_1616128(), r_tbl_amd_cdna3_161632(),
+    r_tbl_amd_cdna3(), r_tbl_amd_cdna4(), r_tbl_metal(), r_tcds(), r_gc_75(), r_gc_80(), r_gc_86(),
+    r_gc_89(), r_gc_90(), r_gc_100(), r_ga_gfx942(), r_ga_gfx950(), r_ga_gfx1200(), r_ga_gfx1201(), r_ga_gfx1100()])
+
+def main() -> IO(Unit):
+  do IO<Unit>:
+    IO.print(r_stage1())
