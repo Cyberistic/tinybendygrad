@@ -1,7 +1,5 @@
 # `regalloc.py:69`'s `assert` -- bend has no assert form and no row can see an assert
 
-
-
 #  W1 `u.ranges` and `r.vmax`  -- linearizer.py:20, :89
 
 import Base
@@ -69,6 +67,7 @@ def tb_vs(+t: RaTb, k: U32) -> List<&2, U32>:
   tb_vs.go(k, RaTb.es(t))
 
 # index order and one in reverse (regalloc.py:26 and :28) and spelling them apart
+
 def tb_ins.cat(pre: Bool, +old: List<&2, U32>, +vs: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, pre, List.append(&2, U32, vs, old), List.append(&2, U32, old, vs))
 
@@ -115,11 +114,9 @@ def tb_vput.go(+t: RaTb, +b: U32, +vs: List<&2, U32>, rest: List<&2, RaEn>) -> L
 def tb_vput(+t: RaTb, b: U32, vs: List<&2, U32>) -> RaTb:
   RaTb{tb_vput.go(t, b, vs, RaTb.es(t))}
 
-def tb_pset.put(t: RaTb, +b: U32, vs: List<&2, U32>, k: U32, r: U32) -> RaTb:
-  tb_vput(t, b, tb_pput(vs, k, r))
-
 def tb_pset(+t: RaTb, +b: U32, k: U32, r: U32) -> RaTb:
-  tb_pset.put(t, b, tb_vs(t, b), k, r)
+  +vs: List<&2, U32> = tb_vs(t, b)
+  tb_vput(t, b, tb_pput(vs, k, r))
 
 def tb_keys.go(rest: List<&2, RaEn>, +acc: List<&2, U32>) -> List<&2, U32>:
   match rest:
@@ -219,17 +216,17 @@ def lt_po.w2(local: Bool, buf: Bool, store: Bool, load: Bool, param: Bool) -> U3
 def lt_po.w1(local: Bool, buf: Bool, store: Bool, load: Bool, param: Bool, range: Bool, exit: Bool) -> U32:
   Bool.pick(U32, range, 25, Bool.pick(U32, exit, 15, lt_po.w2(local, buf, store, load, param)))
 
-def lt_po.of(+a: O.Arena, +i: U32, +op: O.Op, local: Bool) -> U32:
-  lt_po.w1(local, lt_is_bufalloc(op), lt_is_store(op), lt_is_load(op), lt_is_param(op), lt_is_range(op), lt_is_exit(op))
-
 def lt_po(+a: O.Arena, +i: U32) -> U32:
-  lt_po.of(a, i, O.Node.op(O.Arena.node(a, i)), lt_addr_of(O.Node.arg(O.Arena.node(a, i)), False{}))
+  +op: O.Op = O.Node.op(O.Arena.node(a, i))
+  +local: Bool = lt_addr_of(O.Node.arg(O.Arena.node(a, i)), False{})
+  lt_po.w1(local, lt_is_bufalloc(op), lt_is_store(op), lt_is_load(op), lt_is_param(op), lt_is_range(op), lt_is_exit(op))
 
 def lt_po_op(+op: O.Op) -> U32:
   lt_po.w1(False{}, lt_is_bufalloc(op), lt_is_store(op), lt_is_load(op),
            lt_is_param(op), lt_is_range(op), lt_is_exit(op))
 
 # (linearizer.py:26). `u32_none()` is this port's `None`, the same convention as
+
 def lt_extra.slot.of(arg: O.Arg) -> U32:
   match arg:
     case O.AParam{pa}: O.ParamArg.slot(pa)
@@ -241,29 +238,22 @@ def lt_extra.slot(arg: O.Arg) -> U32:
 def lt_extra.of2(isp: Bool, arg: O.Arg) -> U32:
   Bool.pick(U32, isp, lt_extra.slot(arg), u32_none())
 
-def lt_extra.of(isp: Bool, +a: O.Arena, +i: U32) -> U32:
+def lt_extra(+a: O.Arena, +i: U32) -> U32:
+  +isp: Bool = lt_is_param(O.Node.op(O.Arena.node(a, i)))
   lt_extra.of2(isp, O.Node.arg(O.Arena.node(a, i)))
 
-def lt_extra(+a: O.Arena, +i: U32) -> U32:
-  lt_extra.of(lt_is_param(O.Node.op(O.Arena.node(a, i))), a, i)
-
-# `priorities[u] = (run_count, len(u.ranges), priority, extra)` -- linearizer.py:33 -- IS A FOUR-TUPLE,
 def lt_key(rc: U32, len: U32, po: U32, tb: U32) -> U32:
   U32.add(U32.add(U32.add(U32.mul(rc, 65536), U32.mul(len, 4096)), U32.mul(po, 64)), tb)
 
 # `out_degree` -- linearizer.py:11, :16-17. A COUNT OF OCCURRENCES, not a set
 
-def lt_deg.bump.put(+acc: RaTb, n: U32, +s: U32) -> RaTb:
+def lt_deg.bump(+acc: RaTb, +s: U32) -> RaTb:
+  +n: U32 = tb_get(acc, s)
   tb_put(acc, s, U32.add(n, 1), Nil{})
 
-def lt_deg.bump(+acc: RaTb, +s: U32) -> RaTb:
-  lt_deg.bump.put(acc, tb_get(acc, s), s)
-
-def lt_deg.dec.put(+tb: RaTb, n: U32, v: U32) -> RaTb:
-  tb_put(tb, v, U32.sub(n, 1), Nil{})
-
 def lt_deg.dec(+tb: RaTb, +v: U32) -> RaTb:
-  lt_deg.dec.put(tb, tb_get(tb, v), v)
+  +n: U32 = tb_get(tb, v)
+  tb_put(tb, v, U32.sub(n, 1), Nil{})
 
 def lt_deg.srcs(ss: List<&2, U32>, +acc: RaTb, ar: O.Arena) -> RaTb:
   match ss:
@@ -271,6 +261,7 @@ def lt_deg.srcs(ss: List<&2, U32>, +acc: RaTb, ar: O.Arena) -> RaTb:
     case s <> +r : lt_deg.srcs(r, lt_deg.bump(acc, s), ar)
 
 # incidental: a live range (`regalloc.py:26-28`) IS a per-key list whose order is
+
 def lt_deg.go(+ar: O.Arena, rest: List<&2, U32>, +acc: RaTb) -> RaTb:
   match rest:
     case Nil{}  : acc
@@ -368,7 +359,6 @@ def lt_tb.by(isrg: Bool, +ar: O.Arena, +u: U32, +lst: List<&2, U32>) -> U32:
 def lt_tb(+ar: O.Arena, +u: U32, +lst: List<&2, U32>) -> U32:
   lt_tb.by(O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsRANGE{}), ar, u, lst)
 
-
 def lt_keys.put(+acc: List<&2, LtKey>, +u: U32, +ar: O.Arena, +vm: VM,
                 +lst: List<&2, U32>) -> List<&2, LtKey>:
   List.append(&2, LtKey, acc,
@@ -428,6 +418,7 @@ def lt_hp.ss(ss: List<&2, U32>, +h: HP, +srt: List<&2, LtKey>) -> HP:
     case s <> +r : lt_hp.ss(r, lt_hp.dec(s, HP.tb(h), HP.heap(h), srt), srt)
 
 # ONE POP: take the head off the queue, then release its srcs.
+
 def lt_hp.pop(v: U32, +h: HP, +srt: List<&2, LtKey>, ar: O.Arena) -> HP:
   lt_hp.ss(O.Arena.src_without_body(ar, v), HP{List.tail(&2, LtKey, HP.heap(h)), HP.tb(h)}, srt)
 
@@ -444,6 +435,7 @@ def PS.v(p: PS) -> U32:
 
 def lt_hq.step(+h: HP, +srt: List<&2, LtKey>, ar: O.Arena) -> PS:
   PS{lt_hp.pop(lt_hq.head(h), h, srt, ar), lt_hq.head(h)}
+
 def lt_hq.go(rem: Nat, +h: HP, +srt: List<&2, LtKey>, +ar: O.Arena, +acc: List<&2, U32>) -> List<&2, U32>:
   match rem:
     case 0n   : acc
@@ -451,12 +443,14 @@ def lt_hq.go(rem: Nat, +h: HP, +srt: List<&2, LtKey>, +ar: O.Arena, +acc: List<&
                          List.append(&2, U32, acc, [PS.v(lt_hq.step(h, srt, ar))]))
 
 # because `sink.toposort(enter_calls=False)` is ops.py:1378 -- a graph walk with a
+
 def lt_emit(+ar: O.Arena, lst: List<&2, U32>, +srt: List<&2, LtKey>, +sink: U32) -> List<&2, U32>:
   List.reverse(&2, U32, lt_hq.go(List.length(&2, LtKey, srt),
                                 HP{lt_hp.push(Nil{}, LtKey{lt_nkey(srt, sink), sink, 0, 0}),
                                    lt_deg(ar, lst)}, srt, ar, Nil{}))
 
 # `linearize` -- linearizer.py:8-51, with the DEBUG print (:48-50) dropped: it is
+
 def linearize(+ar: O.Arena, +lst: List<&2, U32>, vms: List<&2, U32>, +sink: U32) -> List<&2, U32>:
   lt_emit(ar, lst, lt_sorted(lt_keys(ar, lst, vms)), sink)
 
@@ -466,11 +460,9 @@ def lt_pa(slot: U32, dt: S.Dt, ad: S.Addr) -> O.ParamArg:
   O.ParamArg{slot, dt, None{}, None{}, ad, None{}, False{}, None{},
              None{}, False{}, None{}, None{}}
 
-def lt_i32.go(+made: O.Found, ar: O.Arena) -> O.Found:
-  O.UOp.new(ar, O.OpsCAST{}, [O.Found.i(made)], O.ADt{S.int32()}, O.TNone{})
-
 def lt_i32(c: U32, +ar: O.Arena) -> O.Found:
-  lt_i32.go(O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(c)}}, O.TNone{}), ar)
+  +made: O.Found = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(c)}}, O.TNone{})
+  O.UOp.new(ar, O.OpsCAST{}, [O.Found.i(made)], O.ADt{S.int32()}, O.TNone{})
 
 def lt_fix() -> KER.K:
   +c1a = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
@@ -512,6 +504,7 @@ def lt_fix() -> KER.K:
      O.Found.i(cll), O.Found.i(sk2)]}
 
 # THE TOPOSORT, as `ops.py:1378`'s `toposort(enter_calls=False)` returns it. It is
+
 def lt_lst() -> List<&2, U32>:
   [1, 2, 7, 8, 9, 11, 12, 5, 6, 16, 17, 3, 4, 10, 14, 15, 18, 13, 19]
 
@@ -519,12 +512,12 @@ def lt_lst_call() -> List<&2, U32>:
   [9, 1, 2, 11, 20, 21]
 
 # W1'S INPUT, length-prefixed (`lt_vm`), read off `lin_vm`.
+
 def lt_vm_lst() -> List<&2, U32>:
   [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 0, 1, 15, 0, 0, 0]
 
 def lt_vm_call() -> List<&2, U32>:
   [0, 0, 0, 0, 0, 0]
-
 
 def lt_u32s.go(xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -538,6 +531,7 @@ def lt_lines(xs: List<&2, String>) -> String:
   String.join(xs, "\n")
 
 # (ops.py:842 keeps only the counter), so the toposort is pinned by a label; and
+
 def lt_lab.ids(ids: List<&2, U32>) -> U32:
   at(ids, 0n)
 
@@ -546,11 +540,9 @@ def lt_lab.range.pick(a: O.Arg) -> String:
     case O.ARange{ids, at}: String.concat(["RANGE:", U32.show(lt_lab.ids(ids))])
     case _: ""
 
-def lt_lab.range.of(a: O.Arg) -> String:
-  lt_lab.range.pick(a)
-
 def lt_lab.range(+ar: O.Arena, +v: U32) -> String:
-  lt_lab.range.of(O.Node.arg(O.Arena.node(ar, v)))
+  +a: O.Arg = O.Node.arg(O.Arena.node(ar, v))
+  lt_lab.range.pick(a)
 
 def lt_lab.pick(c: Bool, a: String, +b: String) -> String:
   Bool.pick(String, c, a, b)
@@ -609,31 +601,21 @@ def lt_is_const(op: O.Op) -> Bool:
 def lt_is_cast(op: O.Op) -> Bool:
   lt_op_is(op, O.OpsCAST{})
 
-def lt_srt.of(k: KER.K) -> List<&2, LtKey>:
+def lt_srt() -> List<&2, LtKey>:
+  +k: KER.K = lt_fix()
   lt_sorted(lt_keys(F.Folded.ar(KER.K.fx(k)), lt_lst(), lt_vm_lst()))
 
-def lt_srt() -> List<&2, LtKey>:
-  lt_srt.of(lt_fix())
-
-def lt_srt_call.of(k: KER.K) -> List<&2, LtKey>:
+def lt_srt_call() -> List<&2, LtKey>:
+  +k: KER.K = lt_fix()
   lt_sorted(lt_keys(F.Folded.ar(KER.K.fx(k)), lt_lst_call(), lt_vm_call()))
 
-def lt_srt_call() -> List<&2, LtKey>:
-  lt_srt_call.of(lt_fix())
-
-# THE ROWS. Grouped by the def they test, in that order.
-
-def lt_ix_len.of(k: KER.K) -> U32:
+def lt_ix_len() -> U32:
+  +k: KER.K = lt_fix()
   U32.from_nat(nlen(KER.K.ix(k)))
 
-def lt_ix_len() -> U32:
-  lt_ix_len.of(lt_fix())
-
-def lt_ix.of(k: KER.K) -> String:
-  lt_u32s(KER.K.ix(k))
-
 def lt_ix() -> String:
-  lt_ix.of(lt_fix())
+  +k: KER.K = lt_fix()
+  lt_u32s(KER.K.ix(k))
 
 def lt_rc_nil() -> U32:
   lt_rc(Nil{})
@@ -654,6 +636,7 @@ def lt_rc_big() -> U32:
   lt_rc([63, 63, 63])
 
 # `po_bufl` and `po_bufg` are the two halves of `linearizer.py:27`'s conditional.
+
 def lt_po_op2(local: Bool) -> U32:
   lt_po.w5(local, True{})
 
@@ -824,6 +807,7 @@ def cfg_cat.a(+xs: List<&2, U32>, +x: U32) -> List<&2, U32>:
             xs, List.append(&2, U32, xs, [x]))
 
 # THE WALK LIST IS FIRST so the decrease check sees the tail (notes' rule 5).
+
 def cfg_cat(ys: List<&2, U32>, +xs: List<&2, U32>) -> List<&2, U32>:
   match ys:
     case Nil{}   : xs
@@ -840,11 +824,9 @@ def lt_is_loopend(+op: O.Op) -> Bool:
 def lt_is_loopnest(+op: O.Op) -> Bool:
   Bool.or(lt_is_sink(op), lt_is_exit(op))
 
-def cfg_self.of(+op: O.Op, u: U32, +d: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, lt_is_loopend(op), List.append(&2, U32, d, [u]), d)
-
 def cfg_self(ar: O.Arena, +u: U32, +d: List<&2, U32>) -> List<&2, U32>:
-  cfg_self.of(O.Node.op(O.Arena.node(ar, u)), u, d)
+  +op: O.Op = O.Node.op(O.Arena.node(ar, u))
+  Bool.pick(List<&2, U32>, lt_is_loopend(op), List.append(&2, U32, d, [u]), d)
 
 def cfg_nest.dep(+ar: O.Arena, +c: Cfg, +u: U32, +x: U32) -> Bool:
   Bool.pick(Bool, lt_is_sink(O.Node.op(O.Arena.node(ar, u))),
@@ -979,12 +961,9 @@ def cfg_rewrite.new(+ar: O.Arena, ed: RaTb, +x: U32) -> Cg:
                             List.append(&2, U32, O.Node.src(O.Arena.node(ar, x)), [tb_get(ed, x)]),
                             O.Node.arg(O.Arena.node(ar, x)), O.Node.tag(O.Arena.node(ar, x))))
 
-def cfg_rewrite.pick(hit: Bool, +ar: O.Arena, +ed: RaTb, +x: U32) -> Cg:
-  Bool.pick(Cg, hit, cfg_rewrite.new(ar, ed, x), Cg{ar, False{}, x})
-
 def cfg_rewrite(+ar: O.Arena, +ed: RaTb, +x: U32) -> Cg:
-  cfg_rewrite.pick(tb_has(ed, x), ar, ed, x)
-
+  +hit: Bool = tb_has(ed, x)
+  Bool.pick(Cg, hit, cfg_rewrite.new(ar, ed, x), Cg{ar, False{}, x})
 
 def lt_slash.axis(a: O.Arg) -> U32:
   match a:
