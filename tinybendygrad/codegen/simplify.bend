@@ -1,6 +1,5 @@
 
 
-
 # (simplify.py:81-85 symbol=reduce_unparented) and `reduce_unparented` (simplify.py:87-101). `ru_range` is
 
 import Base
@@ -20,6 +19,7 @@ def fr_off(+ar: O.Arena, +i: U32) -> U32:
             RW.rw_is(ar, i, O.OpsREDUCE{}), RW.rw_is(ar, i, O.OpsCALL{}))
 
 # `dedup(x)` -- tinygrad/helpers.py:23, `list(dict.fromkeys(x))`, so it RETAINS
+
 def dd.mem.go(ys: List<&2, U32>, +x: U32) -> Bool:
   match ys:
     case Nil{}  : False{}
@@ -63,6 +63,7 @@ def fr_ranges(rngs: List<&2, U32>, +ar: O.Arena) -> Maybe<&2, List<&2, U32>>:
   fr_ranges.go(maybe2(fr_range.go(rngs, Nil{}, ar), Nil{}))
 
 # `r.replace(src=r.src[:off]+tuple(...))` -- ops.py:252. `arg` and `tag` are
+
 def fr_new(+ar: O.Arena, +self: U32, src: List<&2, U32>) -> RW.Rew:
   RW.rew_hit(O.UOp.new(ar, RW.rw_op(ar, self), src, RW.rw_arg(ar, self), RW.rw_tag(ar, self)))
 
@@ -78,6 +79,7 @@ def fr_src(+ar: O.Arena, +self: U32, xs: List<&2, U32>) -> List<&2, U32>:
   List.append(&2, U32, fr_head(ar, self), xs)
 
 # `flatten_range` -- simplify.py:8-12. Ported in full. `if not len(rngs): return
+
 def fr_rule.of(ok: Bool, +ar: O.Arena, +self: U32, xs: List<&2, U32>) -> RW.Rew:
   match ok:
     case True{} : fr_new(ar, self, fr_src(ar, self, xs))
@@ -93,6 +95,7 @@ def fr_rule(+xs: Maybe<&2, List<&2, U32>>, +ar: O.Arena, +self: U32) -> RW.Rew:
              ar, self, maybe2(xs, Nil{}))
 
 # --- flatten_range, simplify.py:14-16: ONE rule, `{REDUCE, END}` -------------
+
 def fr_0(+ar: O.Arena, +self: U32) -> RW.Rew:
   fr_rule(fr_ranges(RW.rw_src_from(ar, self, fr_off(ar, self)), ar), ar, self)
 
@@ -125,9 +128,6 @@ def fr_scan(rs: List<&2, O.PMEntry>, +ar: O.Arena, +self: U32, +h: RW.Rew) -> RW
   match rs:
     case Nil{}: h
     case e <> t: fr_scan(t, ar, self, RW.rew_next(h, fr_try(ar, self, e)))
-
-def flatten_range(+ar: O.Arena, self: U32) -> RW.Rew:
-  fr_scan(pm_flatten_range(), ar, self, RW.Rew{ar, 0})
 
 # THE BIG PORT: `reduce_unparented` -- simplify.py:87-101.
 
@@ -200,6 +200,7 @@ def Parts.no(p: Parts) -> List<&2, U32>:
     case Parts{yes, no}: no
 
 # else red.src[0]` -- simplify.py:86. `parented` here is "the parented list is
+
 def ru_ret.of(empty: Bool, +ar: O.Arena, +self: U32, ps: List<&2, U32>) -> RW.Rew:
   match empty:
     case True{} : RW.Rew{ar, RW.rw_src0(ar, self)}
@@ -250,6 +251,7 @@ def pm_split_ranges() -> List<&2, O.PMEntry>:
    O.PMEntry{1, [O.OpsSINK{}], Nil{}}]                  # simplify.py:81  SINK do_substitute
 
 # `pm_reduce_collapse`'s OWN seven, in Python's order (simplify.py:109-125). The
+
 def pm_reduce_collapse() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsREDUCE{}], Nil{}},                # :109 reduce_unparented  (PORTED)
    O.PMEntry{1, [O.OpsCMPLT{}], Nil{}},                 # :112 (x+y) < c
@@ -266,12 +268,12 @@ def pm_load_collapse() -> List<&2, O.PMEntry>:
 def symbolic_len() -> U32:
   123
 
-
 def psize(n: Maybe<&2, U32>) -> O.ParamArg:
   O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
              None{}, False{}, None{}, None{}}
 
 # `UOp(Ops.REDUCE, src=(x,)+rngs, arg=(rop, len(rngs)))` -- ops.py:657.
+
 def red(ar: O.Arena, x: U32, rngs: List<&2, U32>, rop: O.Op, na: U32) -> O.Found:
   O.UOp.new(ar, O.OpsREDUCE{}, List.append(&2, U32, [x], rngs), O.AReduce{rop, na}, O.TNone{})
 
@@ -305,7 +307,9 @@ def g() -> RW.G:
      O.Found.i(cal), O.Found.i(lin), O.Found.i(en2)]}
 
 def rw_of(+gx: RW.G, n: Nat) -> RW.Rew:
-  flatten_range(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, n))
+  +ar: O.Arena = F.Folded.ar(RW.G.fx(gx))
+  +self: U32 = RW.G.at(gx, n)
+  fr_scan(pm_flatten_range(), ar, self, RW.Rew{ar, 0})
 
 def ru_of(+gx: RW.G, n: Nat) -> RW.Rew:
   reduce_unparented(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, n))
@@ -315,20 +319,19 @@ def ru_op_name.of(gone: Bool, nm: String) -> String:
     case True{} : "NONE"
     case False{}: nm
 
-def ru_op_name(+ar: O.Arena, +i: U32) -> String:
-  ru_op_name.of(U32.is_zero(i), O.Ops.name.of(RW.rw_op(ar, i)))
-
 def ru_answer(+gx: RW.G, +n: Nat) -> String:
-  ru_op_name(RW.Rew.ar(ru_of(gx, n)), RW.Rew.at(ru_of(gx, n)))
+  +ar: O.Arena = RW.Rew.ar(ru_of(gx, n))
+  +i: U32 = RW.Rew.at(ru_of(gx, n))
+  ru_op_name.of(U32.is_zero(i), O.Ops.name.of(RW.rw_op(ar, i)))
 
 def ru_bnd(+gx: RW.G) -> U32:
   RW.rw_src0(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, 7n))
 
 # `t_fr_len` -- `len(flatten_range.patterns)`, simplify.py:15.
+
 def ru_answer_src0(+gx: RW.G) -> U32:
   RW.Rew.src0(ru_of(gx, 10n))
 
 def ru_answer_is_c0(+gx: RW.G) -> U32:
   RW.b2u_nat(U32.is_eq(ru_answer_src0(gx), RW.G.at(gx, 1n)))
-
 

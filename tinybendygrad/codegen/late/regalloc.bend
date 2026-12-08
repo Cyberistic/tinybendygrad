@@ -467,9 +467,6 @@ def ra_used.go(es: List<&2, LT.RaEn>, +i: U32, +e: U32, +lr: LT.RaTb, +acc: List
                      Bool.pick(List<&2, U32>, ra_inloop(LT.tb_vs(lr, LT.RaEn.k(en)), i, e),
                                List.append(&2, U32, acc, [LT.RaEn.k(en)]), acc))
 
-def ra_used(+lv: LT.RaTb, +sp: LT.RaTb, +i: U32, +lr: LT.RaTb, +e: U32) -> List<&2, U32>:
-  ra_used.go(List.append(&2, LT.RaEn, LT.RaTb.es(lv), LT.RaTb.es(sp)), i, e, lr, Nil{})
-
 type Su is Data:
   Su{d: U32, f: U32, n: String, x: U32, v: U32}
 
@@ -534,11 +531,9 @@ def ra_blk.go(cs: List<&2, U32>, +es: List<&2, LT.RaEn>, acc: Bool) -> Bool:
 def ra_blk(+li: LT.RaTb, cs: List<&2, U32>) -> Bool:
   ra_blk.go(cs, LT.RaTb.es(li), True{})
 
-def ra_in(+s: RaSt, +v: U32, +r: U32) -> RaSt:
-  ra_st.in(s, LT.tb_put(RaSt.in(s), v, r, Nil{}))
-
 def ra_w.put(+s: RaSt, +v: U32, +r: U32) -> RaSt:
-  ra_in(ra_lv(s, v, r), v, r)
+  +s: RaSt = ra_lv(s, v, r)
+  ra_st.in(s, LT.tb_put(RaSt.in(s), v, r, Nil{}))
 
 def ra_w.put2(+a: Al, +v: U32) -> RaSt:
   ra_w.put(Al.st(a), v, Al.r(a))
@@ -568,7 +563,11 @@ def ra_w.go(rest: List<&2, Su>, +s: RaSt, +i: U32, +pv: U32) -> RaSt:
                            i, Su.v(e))
 
 def ra_pro.us(+s: RaSt, +i: U32) -> List<&2, U32>:
-  ra_used(RaSt.lv(s), RaSt.sp(s), i, RaSt.lr(s), LT.tb_get(RaSt.lp(s), i))
+  +lv: LT.RaTb = RaSt.lv(s)
+  +sp: LT.RaTb = RaSt.sp(s)
+  +lr: LT.RaTb = RaSt.lr(s)
+  +e: U32 = LT.tb_get(RaSt.lp(s), i)
+  ra_used.go(List.append(&2, LT.RaEn, LT.RaTb.es(lv), LT.RaTb.es(sp)), i, e, lr, Nil{})
 
 def ra_pro.of(+s: RaSt, +i: U32) -> RaSt:
   ra_st.ns(s, List.append(&2, LT.RaTb, RaSt.ns(s),

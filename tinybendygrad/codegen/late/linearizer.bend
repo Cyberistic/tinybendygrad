@@ -319,11 +319,10 @@ def VM.rest(x: VM) -> List<&2, U32>:
   match x:
     case VM{vs, rest}: rest
 
-def lt_vm.take2(vs: List<&2, U32>, rest: List<&2, U32>) -> VM:
-  VM{vs, rest}
-
 def lt_vm.take(+r: List<&2, U32>, +n: Nat) -> VM:
-  lt_vm.take2(List.take(&2, U32, r, n), List.drop(&2, U32, r, n))
+  +vs: List<&2, U32> = List.take(&2, U32, r, n)
+  +rest: List<&2, U32> = List.drop(&2, U32, r, n)
+  VM{vs, rest}
 
 def lt_vm.go(vms: List<&2, U32>) -> VM:
   match vms:
@@ -637,11 +636,9 @@ def lt_rc_big() -> U32:
 
 # `po_bufl` and `po_bufg` are the two halves of `linearizer.py:27`'s conditional.
 
-def lt_po_op2(local: Bool) -> U32:
-  lt_po.w5(local, True{})
-
 def lt_po_buf(local: Bool) -> U32:
-  lt_po_op2(local)
+
+  lt_po.w5(local, True{})
 
 def lt_po_param() -> U32:
   lt_po_op(O.OpsPARAM{})
@@ -930,9 +927,6 @@ def cfg_edges(rest: List<&2, RaEn>, +ar: O.Arena, +deps: RaTb, +ed: RaTb) -> RaT
     case Nil{}   : ed
     case +e <> +r : cfg_edges(r, ar, deps, cfg_bucket(ed, ar, RaEn.k(e), cfg_order(RaEn.vs(e), deps)))
 
-def cfg_ed(ar: O.Arena, +c: Cfg) -> RaTb:
-  cfg_edges(RaTb.es(cfg_sib(Cfg.ns(c))), ar, Cfg.dp(c), tb_new())
-
 # `pm_add_control_flow` -- linearizer.py:83-85. ONE rule, ONE op, and the whole
 
 def cfg_tbl() -> List<&2, O.PMEntry>:
@@ -1058,9 +1052,6 @@ def se_unkey(srt: List<&2, Sb>, +acc: List<&2, U32>) -> List<&2, U32>:
     case Nil{}   : acc
     case +e <> +r : se_unkey(r, List.append(&2, U32, acc, [Sb.i(e)]))
 
-def se_sort(+ar: O.Arena, +rngs: List<&2, U32>) -> List<&2, U32>:
-  se_unkey(List.sort(Sb, sb_ge, se_key(rngs, ar, rngs)), Nil{})
-
 type Se is Data:
   Se{ar: O.Arena, i: U32}
 
@@ -1084,10 +1075,8 @@ def do_split_ends(rngs: List<&2, U32>, +ret: U32, +ar: O.Arena) -> Se:
     case +x <> +t : do_split_ends(t, Se.i(se_end(ret, x, ar)), Se.ar(se_end(ret, x, ar)))
 
 def se_rngs_of(+ar: O.Arena, e: U32) -> List<&2, U32>:
-  se_sort(ar, se_rngs(O.Arena.src_from(ar, e, 1), ar, Nil{}))
-
-def se_of(+ar: O.Arena, +e: U32) -> Se:
-  do_split_ends(se_rngs_of(ar, e), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0), ar)
+  +rngs: List<&2, U32> = se_rngs(O.Arena.src_from(ar, e, 1), ar, Nil{})
+  se_unkey(List.sort(Sb, sb_ge, se_key(rngs, ar, rngs)), Nil{})
 
 def se_tbl() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsEND{}], Nil{}}]
@@ -1118,9 +1107,6 @@ def lt_lab2.go(ix: List<&2, U32>, +ar: O.Arena, +acc: List<&2, String>) -> List<
     case Nil{}   : acc
     case +v <> +r : lt_lab2.go(r, ar, List.append(&2, String, acc, [se_lab.of(O.Node.op(O.Arena.node(ar, v)), O.Node.arg(O.Arena.node(ar, v)))]))
 
-def se_lab_str(+ar: O.Arena, ix: List<&2, U32>) -> String:
-  String.join(lt_lab2.go(ix, ar, Nil{}), " ")
-
 def se_tbl_len() -> U32:
   KER.n_of(se_tbl())
 
@@ -1147,7 +1133,9 @@ def se_e(+k: KER.K) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, KER.K.ix(k), 10n), 0)
 
 def se_se(+k: KER.K) -> Se:
-  se_of(F.Folded.ar(KER.K.fx(k)), se_e(k))
+  +ar: O.Arena = F.Folded.ar(KER.K.fx(k))
+  +e: U32 = se_e(k)
+  do_split_ends(se_rngs_of(ar, e), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0), ar)
 
 def se_rngs_str(rngs: List<&2, U32>, +ar: O.Arena, +acc: List<&2, String>) -> List<&2, String>:
   match rngs:
@@ -1159,13 +1147,17 @@ def se_rngs_row(+k: KER.K) -> String:
                           F.Folded.ar(KER.K.fx(k)), Nil{}), " ")
 
 def se_ops_row(+k: KER.K) -> String:
-  se_lab_str(Se.ar(se_se(k)), se_lst())
+  +ar: O.Arena = Se.ar(se_se(k))
+  +ix: List<&2, U32> = se_lst()
+  String.join(lt_lab2.go(ix, ar, Nil{}), " ")
 
 def lt_ar() -> O.Arena:
   F.Folded.ar(KER.K.fx(lt_fix()))
 
 def lt_cfged() -> RaTb:
-  cfg_ed(lt_ar(), cfg_ctx(lt_ar()))
+  +ar: O.Arena = lt_ar()
+  +c: Cfg = cfg_ctx(lt_ar())
+  cfg_edges(RaTb.es(cfg_sib(Cfg.ns(c))), ar, Cfg.dp(c), tb_new())
 
 def se_ar() -> O.Arena:
   F.Folded.ar(KER.K.fx(se_fix()))

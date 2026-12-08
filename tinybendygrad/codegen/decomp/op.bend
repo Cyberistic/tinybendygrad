@@ -57,9 +57,6 @@ def dc_is_one.arg(+arg: O.Arg) -> Bool:
     case O.APy{v}: dc_is_one.go(v)
     case _: False{}
 
-def dc_is_one(+ar: O.Arena,+u: U32) -> Bool:
-  dc_is_one.arg(O.Node.arg(O.Arena.node(ar, u)))
-
 # `powers_of_two` -- op.py:64, and the two READS of it, which differ.
 
 def dc_pow2.bit(+c: U32) -> U32:
@@ -562,7 +559,8 @@ def dc_l17.b(+ar: O.Arena,+self: U32) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l17.d(ar, self))), U32.to_nat(1)), 0)
 
 def dc_l17.pat2(+ar: O.Arena,+self: U32) -> Bool:
-  dc_is_one(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l17.d(ar, self))), U32.to_nat(0)), 0))
+  +u: U32 = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l17.d(ar, self))), U32.to_nat(0)), 0)
+  dc_is_one.arg(O.Node.arg(O.Arena.node(ar, u)))
 
 # ---- rule 7 -- op.py:106. `x + (-y) -> x.alu(SUB, y)`. This is the ONE `SUB`
 
@@ -1431,11 +1429,11 @@ def dc_l_scan(+todo: List<&2, O.PMEntry>, +fx: F.Folded, +self: U32,+acc: Hit) -
     case Nil{}: acc
     case e <> t: dc_l_scan(t, fx, self, dc_l_try(e, fx, self, acc))
 
-def late_rewrite_patterns(+disable_fast_idiv: Bool, +fx: F.Folded,+self: U32) -> Hit:
-  dc_l_scan(O.PMEntrys.es(dc_l_tab(disable_fast_idiv)), fx, self, miss(F.Folded.ar(fx)))
-
 def rw_l(+g: Gate,+n: U32) -> Hit:
-  late_rewrite_patterns(False{}, F.folded(Gate.ar(g)), root(g, n))
+  +disable_fast_idiv: Bool = False{}
+  +fx: F.Folded = F.folded(Gate.ar(g))
+  +self: U32 = root(g, n)
+  dc_l_scan(O.PMEntrys.es(dc_l_tab(disable_fast_idiv)), fx, self, miss(F.Folded.ar(fx)))
 
 # `UPat.var("x", dtypes.ints)%UPat.cvar("c")` -- op.py:74. The lambda tests
 

@@ -46,13 +46,11 @@ def tx_alu2(+ar: O.Arena, +op: O.Op, +x: U32, +y: U32) -> O.Found:
 def tx_alu3(+ar: O.Arena, +op: O.Op, +x: U32, +y: U32, +z: U32) -> O.Found:
   O.UOp.new(ar, op, [x, y, z], O.ANone{}, O.TNone{})
 
-def tx_cbo(+ar: O.Arena, b: Bool) -> O.Found:
-  match b:
-    case True{}: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
-    case False{}: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{False{}}}, O.TNone{})
-
 def tx_cb(+ar: O.Arena, b: Bool) -> O.Found:
-  tx_cbo(ar, b)
+
+  H.if_lazy(&1, O.Found, b,
+    u => O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{}),
+    u => O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{False{}}}, O.TNone{}))
 
 # `eq` / `ne` / `logical_not` -- mixin/elementwise.py:332-336 and :57 AT THE PIN.
 

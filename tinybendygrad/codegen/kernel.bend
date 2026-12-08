@@ -226,10 +226,12 @@ type Sub is Data:
 def lw_find.same(s: Sub, x: U32) -> Bool:
   match s:
     case Sub{was, now}: U32.is_eq(was, x)
+
 def lw_find.hit(same: Bool, s: Sub, hold: U32) -> U32:
   match same s:
     case True{}  Sub{was, now}: now
     case False{} Sub{was, now}: hold
+
 def lw_find.go(ss: List<&2, Sub>, +x: U32, hold: U32) -> U32:
   match ss:
     case Nil{}    : hold
@@ -429,9 +431,6 @@ def Line.out(l: Line) -> List<&2, U32>:
   match l:
     case Line{subs, out}: out
 
-def lw_put(+who: U32, subs: List<&2, Sub>, u: U32, acc: List<&2, U32>) -> Line:
-  Line{lw_install(subs, u, who), List.append(&2, U32, acc, [who])}
-
 def lw_answer.of(fired: Maybe<&2, Ker>, nu: U32) -> U32:
   match fired:
     case Some{k}: Ker.at(k)
@@ -446,7 +445,8 @@ def lw_tail(rest: Line, +step: Line) -> Line:
   Line{Line.subs(step), Line.out(rest)}
 
 def lw_step(+subs: List<&2, Sub>, +acc: List<&2, U32>, fired: Maybe<&2, Ker>, +ar: O.Arena, +u: U32) -> Line:
-  lw_put(lw_answer(fired, lw_nu(subs, ar, u)), subs, u, acc)
+  +who: U32 = lw_answer(fired, lw_nu(subs, ar, u))
+  Line{lw_install(subs, u, who), List.append(&2, U32, acc, [who])}
 
 def lw_go(lst: List<&2, U32>, +subs: List<&2, Sub>, +acc: List<&2, U32>, +ar: O.Arena, +fired: Maybe<&2, Ker>) -> Line:
   match lst:
@@ -460,22 +460,14 @@ def line_rewrite(+lst: List<&2, U32>, +ar: O.Arena, fired: Maybe<&2, Ker>) -> Li
 
 # `to_program_config` -- __init__.py:509-510. ELEVEN ENV FLAGS, and this is the
 
-def cfg_len() -> U32:
-  12
-
-def cfg_ctx_len() -> U32:
-  14
-
 # `pm_to_program` -- __init__.py:466-472. FIVE rules, ONE PER STAGE, and this is
-
-def tp_ins(+first: U32, ar: O.Arena) -> Bool:
-  Bool.or(U32.is_zero(first), kn_is(ar, first, O.OpsNATIVE{}))
 
 def k_lins(+ar: O.Arena, self: U32) -> U32:
   kn_src(ar, self, 1)
 
 def k_is_ins(+ar: O.Arena, self: U32) -> Bool:
-  tp_ins(kn_src(ar, self, 1), ar)
+  +first: U32 = kn_src(ar, self, 1)
+  Bool.or(U32.is_zero(first), kn_is(ar, first, O.OpsNATIVE{}))
 
 def tp_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{1, [O.OpsPROGRAM{}], Nil{}},   # :467 PROGRAM(SINK)                    -> LINEAR
@@ -521,6 +513,7 @@ def K.ix(k: K) -> List<&2, U32>:
 def K.at(+k: K, +n: Nat) -> U32:
   match k:
     case K{fx, ix}: Maybe.default(&2, U32, List.get(&2, U32, ix, n), 0)
+
 def pa1(slot: U32) -> O.ParamArg:
   O.ParamArg{slot, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
              None{}, False{}, None{}, None{}}
@@ -683,10 +676,12 @@ def k_stage_pr4() -> U32:
   k_stage(kx, 19n)
 
 def k_cfg() -> U32:
-  cfg_len()
+
+  12
 
 def k_cfg_ctx() -> U32:
-  cfg_ctx_len()
+
+  14
 
 def k_lw_miss_nsrc() -> U32:
   +kx = kn_fixture()
