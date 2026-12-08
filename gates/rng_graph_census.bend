@@ -7,7 +7,7 @@
 # THE POPULATION IS DISCOVERED TWICE, ONCE PER LANE, AND THE GATE IS WHAT COMPARES THEM.
 # A ROW is a (TABLE, NODE) pair. TABLE ranges over this file's eleven `*_table` defs --
 # `rb nic nv aprt sk gs ct fb dg lb ab`, ELEVEN, discovered by `grep -c '^def [a-z]*_table'`
-# (MEASURED 11) -- and NODE ranges over `R.g()`'s `G.ix`, whose length is 66 (MEASURED, and it
+# (MEASURED 11) -- and NODE ranges over `T.g()`'s `G.ix`, whose length is 66 (MEASURED, and it
 # is `rangeify.bend`'s own `lay` row, `t_lay` at :1984, which this lane CALLS rather than
 # restates). 11 x 66 = 726 PAIRS. A pair is a ROW ON A LANE iff that lane's rewrite ANSWERS a
 # node, so the two lanes DISCOVER THE ROW SET INDEPENDENTLY and the diff is over what they
@@ -43,7 +43,7 @@
 # `Hop` to write, and `gs_0` IS the rule.
 #
 # THE FIXTURE IS THE PORT'S OWN `g()` (rangeify.bend:1697-1852) -- ONE arena, 66 nodes, an affine
-# chain, every intermediate bound -- and the oracle MIRRORS it index for index, so `R.G.n(g, n)`
+# chain, every intermediate bound -- and the oracle MIRRORS it index for index, so `T.G.n(g, n)`
 # and CPython's `world()[n]` are the SAME node. That is the `ew_graph_census` `world()` shape. A
 # fixture of one CONST would exercise nothing, so this one varies op (21 distinct), dtype (int32
 # / half / bool / Invalid / weakint), src arity (0..4) and arg (`AParam` with and without a
@@ -58,7 +58,7 @@
 # handed; hoisting one `g()` across a walk puts row 7's answer in the arena row 6 left behind,
 # which is the stale-arena self-loop bend2-constraints names. 66 hash-consed nodes and
 # `Arena.empty()` are cheap, so the SAFE shape is also the cheap one. `g` is `Data`, so
-# `R.g_ar(g)` and `R.G.n(g, n)` are TWO READS OF ONE arena and not two arenas -- which is the
+# `T.g_ar(g)` and `T.G.n(g, n)` are TWO READS OF ONE arena and not two arenas -- which is the
 # whole difference from the length-based merge `ew_graph_census` measured in `ew_join`.
 #
 # ONE LEGALITY REPAIR, ORACLE SIDE ONLY, AND IT IS A CPYTHON INVARIANT. `remove_bufferize`
@@ -108,6 +108,7 @@
 import Base
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/uop/movement.bend as M
+import ./fixtures/rangeify.bend as T
 import ./../tinybendygrad/codegen/rangeify.bend as R
 
 def srow(nm: String, v: String) -> IO(Unit):
@@ -146,15 +147,15 @@ def put(name: String, +s: String) -> List<&2, String>:
 
 # THE COUNT, read off the FIXTURE rather than typed: this IS `rangeify.bend`'s own `lay` row
 # (`t_lay`, :1987), so this walk's fuel and the port's gate row cannot drift apart.
-def lay() -> Nat: U32.to_nat(U32.from_nat(List.length(&2, U32, R.G.ix(R.g()))))
+def lay() -> Nat: U32.to_nat(U32.from_nat(List.length(&2, U32, T.G.ix(T.g()))))
 
 # --- rb ---------------------------------------------------------------------------------
 # `g()` REBUILT PER NODE: `*_rewrite` takes `+ar`, a rule that fires GROWS it, and an answer read
-# from a discarded arena is the stale-arena self-loop. `g` is `Data`, so `R.g_ar(g)` and
-# `R.G.n(g, n)` are TWO READS OF ONE arena and not two arenas.
+# from a discarded arena is the stale-arena self-loop. `g` is `Data`, so `T.g_ar(g)` and
+# `T.G.n(g, n)` are TWO READS OF ONE arena and not two arenas.
 def rb_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("rb", n), hsig(R.rb_rewrite(R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("rb", n), hsig(R.rb_rewrite(T.g_ar(g), T.G.n(g, n))))
 
 def rb_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:
@@ -163,8 +164,8 @@ def rb_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
 
 # --- nic --------------------------------------------------------------------------------
 def nic_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("nic", n), hsig(R.nic_rewrite(R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("nic", n), hsig(R.nic_rewrite(T.g_ar(g), T.G.n(g, n))))
 
 def nic_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:
@@ -173,8 +174,8 @@ def nic_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
 
 # --- nv ---------------------------------------------------------------------------------
 def nv_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("nv", n), hsig(R.nv_rewrite(R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("nv", n), hsig(R.nv_rewrite(T.g_ar(g), T.G.n(g, n))))
 
 def nv_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:
@@ -183,8 +184,8 @@ def nv_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
 
 # --- aprt -------------------------------------------------------------------------------
 def aprt_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("aprt", n), hsig(R.aprt_rewrite(R.G.fx(g), R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("aprt", n), hsig(R.aprt_rewrite(T.G.fx(g), T.g_ar(g), T.G.n(g, n))))
 
 def aprt_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:
@@ -193,8 +194,8 @@ def aprt_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
 
 # --- sk ---------------------------------------------------------------------------------
 def sk_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("sk", n), hsig(R.sk_rewrite(R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("sk", n), hsig(R.sk_rewrite(T.g_ar(g), T.G.n(g, n))))
 
 def sk_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:
@@ -209,8 +210,8 @@ def sk_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
 # not reaching past a public entry point -- it is the entry point, one layer below a Hop that
 # does not exist. It answers `M.Hop{ar, 0}` on every node, so it contributes zero rows.
 def gs_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("gs", n), hsig(R.gs_0(R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("gs", n), hsig(R.gs_0(T.g_ar(g), T.G.n(g, n))))
 
 def gs_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:
@@ -219,8 +220,8 @@ def gs_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
 
 # --- ct ---------------------------------------------------------------------------------
 def ct_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("ct", n), hsig(R.ct_rewrite(R.G.fx(g), R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("ct", n), hsig(R.ct_rewrite(T.G.fx(g), T.g_ar(g), T.G.n(g, n))))
 
 def ct_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:
@@ -229,8 +230,8 @@ def ct_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
 
 # --- fb ---------------------------------------------------------------------------------
 def fb_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("fb", n), hsig(R.fb_rewrite(R.G.fx(g), R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("fb", n), hsig(R.fb_rewrite(T.G.fx(g), T.g_ar(g), T.G.n(g, n))))
 
 def fb_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:
@@ -239,8 +240,8 @@ def fb_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
 
 # --- dg ---------------------------------------------------------------------------------
 def dg_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("dg", n), hsig(R.dg_rewrite(R.G.fx(g), R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("dg", n), hsig(R.dg_rewrite(T.G.fx(g), T.g_ar(g), T.G.n(g, n))))
 
 def dg_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:
@@ -254,8 +255,8 @@ def dg_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
 # -- but they agree by REFUZAL, and that is worth saying rather than letting 66 `none`s read as
 # agreement about a graph.
 def lb_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("lb", n), hsig(R.lb_rewrite(R.G.fx(g), R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("lb", n), hsig(R.lb_rewrite(T.G.fx(g), T.g_ar(g), T.G.n(g, n))))
 
 def lb_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:
@@ -264,8 +265,8 @@ def lb_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
 
 # --- ab ---------------------------------------------------------------------------------
 def ab_row(+n: Nat) -> List<&2, String>:
-  +g = R.g()
-  put(nm("ab", n), hsig(R.ab_rewrite(R.G.fx(g), R.g_ar(g), R.G.n(g, n))))
+  +g = T.g()
+  put(nm("ab", n), hsig(R.ab_rewrite(T.G.fx(g), T.g_ar(g), T.G.n(g, n))))
 
 def ab_go(fuel: Nat, +n: Nat, acc: List<&2, String>) -> List<&2, String>:
   match fuel:

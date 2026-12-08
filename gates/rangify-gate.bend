@@ -9,6 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
+import ./fixtures/rangeify.bend as T
 import ./../tinybendygrad/codegen/rangeify.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/uop/ops.bend as O
@@ -44,7 +45,7 @@ def rr_row_out(plant: Bool) -> String:
   +ns = O.UOp.toposort(O.Arena.budget(ar), ar, sink)
   +rep = P.rr_ap_walk(ar, tb, tbl, ctx, ns)
   +root = P.rr_ap_root(P.ApFin.fin(rep), sink)
-  P.rr_dump(P.ApFin.ar(rep), root)
+  T.rr_dump(P.ApFin.ar(rep), root)
 # the port's `run_rangeify` -- `indexing.py:183`. the RANGE map and the apply
 # rewrite, in that order, and the rebuilt root. - and it is the stage 1 of
 # `get_kernel_graph`, which the engine's `eng_stages()` spells as an empty table
@@ -82,7 +83,7 @@ def rr_row_realize() -> String:
 # the planted row. - it is a row, not a build.
 def rr_row_in() -> String:
   +q = RZ.rz_built()
-  P.rr_dump(RZ.RZProg.ar(q), RZ.RZProg.sink(q))
+  T.rr_dump(RZ.RZProg.ar(q), RZ.RZProg.sink(q))
 # 5. the RANGE map's row. the oracle's spelling: `#N <node>:[<in>]->[<out>]`,
 # and a RANGE is `R` and its axis ID while the CONST 0 is `<CONST:cother:>`
 # (`rr-oracle.py`'s `render_range`).
@@ -97,7 +98,7 @@ def rr_row_walk() -> String:
   +ns = P.rr_rev(O.UOp.toposort(O.Arena.budget(ar), ar, sink))
   String.concat(["walk_n=", U32.show(U32.from_nat(List.length(&2, U32, ns))),
                  " first=", U32.show(Maybe.default(&2, U32, List.head(&2, U32, ns), 0)),
-                 " last=", U32.show(P.rr_list_last(ns, 0)),
+                 " last=", U32.show(T.rr_list_last(ns, 0)),
                  " sink=", U32.show(sink),
                  " arena_next=", U32.show(O.Arena.n(ar))])
 def rr_row_arena() -> String:
@@ -138,7 +139,7 @@ def rr_row_wall() -> String:
 def rr_row_eng() -> String:
   +q = RZ.rz_built()
   +ar = RZ.RZProg.ar(q)
-  String.join(P.eng_drive(P.eng_stages(), P.Eng{ar, Nil{}, F.folded(ar)},
+  String.join(T.eng_drive(P.eng_stages(), P.Eng{ar, Nil{}, F.folded(ar)},
                             RZ.RZProg.sink(q), 0, "rz", Nil{}), "\n")
 def rr_row_dims() -> String:
   +q = RZ.rz_built()
@@ -207,7 +208,7 @@ def rr_row_map() -> List<&2, String>:
   +tbl = P.RrMap.tbl(m)
   +ns = O.UOp.toposort(O.Arena.budget(ar), ar, sink)
   +rep = P.rr_ap_walk(ar, tb, tbl, ctx, ns)
-  P.rr_map_str(P.ApFin.fin(rep), Nil{})
+  T.rr_map_str(P.ApFin.fin(rep), Nil{})
 def main() -> IO(Unit):
   do IO<Unit>:
     rr_row.line("rr_realize", rr_row_realize())
