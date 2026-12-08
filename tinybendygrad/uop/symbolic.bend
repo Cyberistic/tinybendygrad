@@ -4632,11 +4632,8 @@ def dm_nd_answer(+x: F.Folded, +u: U32, +k: O.Found) -> O.Found:
   +q = mint_bin(mint_ar(O.Found.ar(k)), O.OpsDIV{}, dm_nd.dividend(x, u), sy_src1(x, u))
   mint_bin(q, O.OpsMOD{}, O.Found.i(q), O.Found.i(k))
 
-def dm_nd.pat.go(isdiv: Bool, ismod: Bool) -> Bool:
-  Bool.and(isdiv, ismod)
-
 def dm_nd.pat(+x: F.Folded, +u: U32) -> Bool:
-  dm_nd.pat.go(sy_is_op(x, u, O.OpsDIV{}),
+  Bool.and(sy_is_op(x, u, O.OpsDIV{}),
               sy_is_op(x, sy_src0(x, u), O.OpsMOD{}))
 
 def dm_nd.cst.go(isconst: Bool, c: U32) -> Bool:
@@ -4685,42 +4682,27 @@ def p_is_const_1_of.arg(arg: O.Arg) -> Bool:
     case O.APy{O.CInt{i}}: Cmp.is_eq(H.i64_cmp(i, H.i64_of_i32(1)))
     case _: False{}
 
-def p_is_const_1_of.go(isconst: Bool, arg: O.Arg) -> Bool:
-  match isconst:
-    case True{}: p_is_const_1_of.arg(arg)
-    case False{}: False{}
-
 def p_is_const_1_of(+ar: O.Arena, +u: U32) -> Bool:
-  p_is_const_1_of.go(O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsCONST{}), O.Node.arg(O.Arena.node(ar, u)))
+  H.if_lazy(&2, Bool, O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsCONST{}),
+    z => p_is_const_1_of.arg(O.Node.arg(O.Arena.node(ar, u))), z => False{})
 
-def dm_gcd_fold.pick3(+ar: O.Arena, +u: U32, r: Bool) -> U32:
-  match r:
-    case True{}: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)
-    case False{}: u
+def dm_gcd_fold.src(+ar: O.Arena, +u: U32, k: U32) -> U32:
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(k)), 0)
 
-def dm_gcd_fold.pick2(+ar: O.Arena, +u: U32, l: Bool, r: Bool) -> U32:
-  match l:
-    case True{}: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)
-    case False{}: dm_gcd_fold.pick3(ar, u, r)
-
-def dm_gcd_fold.pick(+ar: O.Arena, +u: U32, l: Bool, r: Bool) -> U32:
-  dm_gcd_fold.pick2(ar, u, l, r)
-
-def dm_gcd_fold.two(+ar: O.Arena, +u: U32, two: Bool, l: Bool, r: Bool) -> U32:
-  match two:
-    case True{}: dm_gcd_fold.pick(ar, u, l, r)
-    case False{}: u
-
-def dm_gcd_fold.go(+ar: O.Arena, +u: U32, ismul: Bool, two: Bool, l: Bool, r: Bool) -> U32:
-  match ismul:
-    case True{}: dm_gcd_fold.two(ar, u, two, l, r)
-    case False{}: u
+# `l` picks src[1], `r` picks src[0], and neither leaves `u` -- generate.py's
+# `a if b else c` chain over the two CONST-1 sources.
+def dm_gcd_fold.apply(+ar: O.Arena, +u: U32, l: Bool, r: Bool) -> U32:
+  H.if_lazy(&2, U32, l, z => dm_gcd_fold.src(ar, u, 1),
+    z => H.if_lazy(&2, U32, r, z => dm_gcd_fold.src(ar, u, 0), z => u))
 
 def dm_gcd_fold(+ar: O.Arena, +u: U32) -> U32:
-  dm_gcd_fold.go(ar, u, O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsMUL{}),
-                 U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), 2),
-                 p_is_const_1_of(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)),
-                 p_is_const_1_of(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))
+  +two = U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), 2)
+  H.if_lazy(&2, U32, O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsMUL{}),
+    z => H.if_lazy(&2, U32, two,
+      z => dm_gcd_fold.apply(ar, u, p_is_const_1_of(ar, dm_gcd_fold.src(ar, u, 0)),
+        p_is_const_1_of(ar, dm_gcd_fold.src(ar, u, 1))),
+      z => u),
+    z => u)
 
 def dm_gcd_uops.go(+l: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match l:
@@ -4733,9 +4715,6 @@ def dm_gcd_uops(+ar: O.Arena, +num: U32, +den: U32) -> List<&2, U32>:
 def dm_gcd(+ar: O.Arena, +num: U32, +den: U32) -> U32:
   +g = O.UOp.gcd(ar, dm_gcd_uops(ar, num, den))
   dm_gcd_fold(O.Found.ar(g), O.Found.i(g))
-
-def dm_gcd_is_one(+ar: O.Arena, +g: U32) -> Bool:
-  p_is_const_1_of(ar, g)
 
 def dm_gcd_quo.go(d: O.Dq, ok: Bool) -> Maybe<&1, O.Found>:
   match ok:
@@ -4771,7 +4750,7 @@ def dm_gcd_arm.go(+ar: O.Arena, +d: U32, +g: U32, isone: Bool) -> Maybe<&1, O.Fo
 
 def dm_gcd_arm(+ar: O.Arena, +d: U32) -> Maybe<&1, O.Found>:
   +g = dm_gcd(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0))
-  dm_gcd_arm.go(ar, d, g, dm_gcd_is_one(ar, g))
+  dm_gcd_arm.go(ar, d, g, p_is_const_1_of(ar, g))
 
 def dm_103b.pat(+x: F.Folded, +u: U32) -> Bool:
   Bool.and(Bool.or(sy_is_op(x, u, O.OpsDIV{}), sy_is_op(x, u, O.OpsMOD{})),
@@ -4892,13 +4871,8 @@ def sym_mint_f(+tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
     case 129: sym_444(x, u)
     case _ : None{}
 
-def sym_dispatch_f.pick(mint: Bool, +tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match mint:
-    case True{} : sym_mint_f(tag, x, u)
-    case False{}: sy_lift(sym_dispatch(tag, x, u), sy_ar(x))
-
 def sym_dispatch_f(+tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  sym_dispatch_f.pick(List.contains(U32, U32.is_eq, MINT_TAGS(), tag), tag, x, u)
+  H.if_lazy(&1, Maybe<&1, O.Found>, List.contains(U32, U32.is_eq, MINT_TAGS(), tag), z => sym_mint_f(tag, x, u), z => sy_lift(sym_dispatch(tag, x, u), sy_ar(x)))
 
 # The `ret is not uop` test, `ops.py:1605`, on the FOUND's index.
 def sy_novel_f.hit(same: Bool, +f: O.Found) -> Maybe<&1, O.Found>:
