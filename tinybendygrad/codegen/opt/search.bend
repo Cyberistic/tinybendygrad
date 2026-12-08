@@ -18,44 +18,26 @@ def CFG.def() -> CFG:
 def CFG.padto() -> CFG:
   CFG{True{}, 1, 2, 256, 1024, 10, True{}}
 
-type PARTS is Data:
-  PARTS{mx: U32, ml: U32, mp: U32, padto: Bool}
-
-def parts(c: CFG) -> PARTS:
-  match c:
-    case CFG{padto, tc, tc_opt, upcast_max, local_max, min_progress, allow_test_size}:
-      PARTS{upcast_max, local_max, min_progress, padto}
-
-def PARTS.mx(p: PARTS) -> U32:
-  match p:
-    case PARTS{mx, ml, mp, padto}: mx
-
-def PARTS.ml(p: PARTS) -> U32:
-  match p:
-    case PARTS{mx, ml, mp, padto}: ml
-
-def PARTS.mp(p: PARTS) -> U32:
-  match p:
-    case PARTS{mx, ml, mp, padto}: mp
-
-def PARTS.padto(p: PARTS) -> Bool:
-  match p:
-    case PARTS{mx, ml, mp, padto}: padto
-
+# the four `getenv` readings, read straight off `c`: `PARTS` was a second record of
+# the same four fields, so it and its four getters were five defs of indirection.
 # `getenv("BEAM_UPCAST_MAX", 256)`
 def CFG.upcast_max(c: CFG) -> U32:
-  PARTS.mx(parts(c))
+  match c:
+    case CFG{padto, tc, tc_opt, upcast_max, local_max, min_progress, allow_test_size}: upcast_max
 
 # `getenv("BEAM_LOCAL_MAX", 1024)`
 def CFG.local_max(c: CFG) -> U32:
-  PARTS.ml(parts(c))
+  match c:
+    case CFG{padto, tc, tc_opt, upcast_max, local_max, min_progress, allow_test_size}: local_max
 
 # `getenv("BEAM_MIN_PROGRESS", 0.01)/1e6` -- 0.01ms, which is 10 MICROSECONDS.
 def CFG.min_progress(c: CFG) -> U32:
-  PARTS.mp(parts(c))
+  match c:
+    case CFG{padto, tc, tc_opt, upcast_max, local_max, min_progress, allow_test_size}: min_progress
 
 def CFG.padto_on(c: CFG) -> Bool:
-  PARTS.padto(parts(c))
+  match c:
+    case CFG{padto, tc, tc_opt, upcast_max, local_max, min_progress, allow_test_size}: padto
 
 # `actions` -- search.py:15-23, AT HEAD. The eight comprehensions, with the count
 def grp.padto(pad: Bool) -> U32:
@@ -71,17 +53,11 @@ def grp.tc0() -> U32: 1
 def grp.tc() -> U32: 9
 def grp.swap() -> U32: 10
 
-def acts_n.last(g: U32, pad: Bool) -> U32:
-  U32.add(g, grp.padto(pad))
-
-def acts_n.tail(g: U32, g8: U32, pad: Bool) -> U32:
-  acts_n.last(U32.add(g, g8), pad)
-
-def acts_n.of(pad: Bool, g1: U32, g2: U32, g3: U32, g5: U32, g6: U32, g7: U32, g8: U32) -> U32:
-  acts_n.tail(U32.add(U32.add(U32.add(U32.add(U32.add(g1, g2), g3), g5), g6), g7), g8, pad)
-
+# the eight group counts as ONE sum plus the padto link: the three `acts_n` links
+# only walked the same left-associated chain, so the chain is written once.
 def acts_n(c: CFG) -> U32:
-  acts_n.of(CFG.padto_on(c), grp.up(), grp.lcl(), grp.lcl_top(), grp.split32(), grp.tc0(), grp.tc(), grp.swap())
+  U32.add(U32.add(U32.add(U32.add(U32.add(U32.add(U32.add(grp.up(), grp.lcl()), grp.lcl_top()),
+    grp.split32()), grp.tc0()), grp.tc()), grp.swap()), grp.padto(CFG.padto_on(c)))
 
 def zero_n.up() -> U32: 10
 
@@ -166,19 +142,11 @@ def plus_scores() -> List<&2, SCORE>:
 def plus_dropped() -> U32:
   U32.sub(4, U32.from_nat(List.length(&2, SCORE, plus_scores())))
 
-def drop.join(ok: Bool, seen: Bool) -> Bool:
+def drop(ok: Bool, seen: Bool) -> Bool:
   Bool.or(Bool.not(ok), seen)
 
-def drop(ok: Bool, seen: Bool) -> Bool:
-  drop.join(ok, seen)
-
-def min2(lt: Bool, a: U32, b: U32) -> U32:
-  match lt:
-    case True{}: a
-    case False{}: b
-
 def least_of(lt: Bool, least: U32, this: U32) -> U32:
-  min2(lt, least, this)
+  Bool.pick(U32, lt, least, this)
 
 def b2u(b: Bool) -> U32:
   Bool.pick(U32, b, 1, 0)
