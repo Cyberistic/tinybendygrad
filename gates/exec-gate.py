@@ -13,18 +13,24 @@ THE SUBJECT is `gates/exec-gate.bend`, three kernels in one run, all from the po
 3. `nn/optim.bend`'s own `op_mstep`/`op_vstep`/`op_mhat`/`op_vhat`/`op_lamb_up`/`op_apply`
    -- one Adam step -- applied to run 2's grad.
 
-COMPARED vs KNOWN. Thirteen rows are COMPARED against `gates/exec-gate-oracle.py`:
-`sizes`, `out0..3`, `bwd_sizes`, `gra0..5` and `adam_sizes`. Six `pnew` rows are KNOWN and NOT
-compared, because ONE ADAM STEP DOES NOT YET AGREE WITH CPython: the port's `up` (measured by
-storing it instead of `pnew`) reads `0x3f65296d = 0.895050` where the oracle reads
-`0.894955`, a 1.1e-4 relative gap that is far outside float32 rounding. They are printed as
-`pnew` and pinned to the port's own current values, so a change in them is a DIFF and never a
-silent pass -- the shape `ops_python.bend` uses for its one known wrong answer. A gate that
-called those rows PASS would be claiming an Adam step it has not shown.
+COMPARED vs KNOWN. All nineteen rows are COMPARED against `gates/exec-gate-oracle.py`:
+`sizes`, `out0..3`, `bwd_sizes`, `gra0..5`, `adam_sizes` and `pnew0..5`. The Adam rows
+used to be KNOWN and pinned to the port's own values, because one Adam step read
+`0.99971527` where CPython reads `0.99910504`. THE ARITHMETIC WAS NEVER WRONG: the driver's
+hex reader assembled each word's 8 characters in the order they appear and its writer
+printed them back the same way, so every printed row was the identity while the bytes
+handed to the NEXT kernel were byte-reversed -- the gradient `15` reached the Adam kernel
+as `0x00007041`, a denormal, i.e. as zero. `bswap` in the driver fixes it and the rows
+agree exactly.
 
-THE PLANT. `--plant` runs the SAME binary with `mut`, which sets `A[0]` from 1.0 to 9.0 in the
-driver before the forward kernel runs; `out0` must move from 58 to 66, so the comparison is
-shown to be able to fail. It costs one process and no compile.
+TODO(p3) THE RENDERER PRINTS AN f32 WITH SIX DECIMALS: this kernel's `eps = 1e-8` renders
+  as `0.000000f` and `1.0f - 0.9f` as `0.100000f` where the f32 value is
+  `0.10000002384185791015625`. It does not move these rows (MEASURED: they are bit-equal)
+  but it is upstream's constant carried lossily. `renderer/cstyle.bend`'s `f32_repr`.
+
+THE PLANT. `--plant` runs the SAME binary with `mut`, which sets `A[0]` from 1.0 to 9.0 in
+the driver before the forward kernel runs; `out0` must move from 58 to 66, so the
+comparison is shown to be able to fail. It costs one process and no compile.
 
 TWO LANES, AND WHY NOT THREE. The interpreted lane cannot run this driver at all: it imports
 `runtime/ops_cpu.bend`, whose two effects are foreign, so `bend driver.bend` reports
@@ -44,11 +50,12 @@ sys.path.insert(0, str(HERE))
 from bendlock import bend_lock                                                # noqa: E402
 from gatekit import BEND, PY, PASS, FAIL, REFUSED, DEAD                      # noqa: E402
 
-# THE ROWS THE ORACLE CAN ANSWER, and the rows it cannot yet.
+# THE ROWS THE ORACLE ANSWERS. Every row the port prints is compared: a row that is
+# KNOWN and pinned to the port's own value can never disagree with the port.
 COMPUTED = ("sizes", "out0", "out1", "out2", "out3",
-            "bwd_sizes", "gra0", "gra1", "gra2", "gra3", "gra4", "gra5", "adam_sizes")
-KNOWN = ("pnew0", "pnew1", "pnew2", "pnew3", "pnew4", "pnew5")
-ROWS = COMPUTED + KNOWN
+            "bwd_sizes", "gra0", "gra1", "gra2", "gra3", "gra4", "gra5", "adam_sizes",
+            "pnew0", "pnew1", "pnew2", "pnew3", "pnew4", "pnew5")
+ROWS = COMPUTED
 COMPILED = HERE / "artifacts" / "exec-gate"
 
 
@@ -115,13 +122,11 @@ def main(argv):
           file=sys.stderr)
     return FAIL
 
-  print(f"KNOWN (not compared, one Adam step does not agree yet): "
-        f"{' '.join(port[r] for r in KNOWN)}")
   if differ:
     print(f"FAIL: {len(differ)}/{len(COMPUTED)} compared rows disagree", file=sys.stderr)
     return FAIL
   print(f"PASS: {len(COMPUTED)}/{len(COMPUTED)} rows agree -- (2,3)@(3,2) = 58 64 139 154, "
-        f"dA = 15 19 23 twice")
+        f"dA = 15 19 23 twice, one Adam step = p - lr*up")
   return PASS
 
 

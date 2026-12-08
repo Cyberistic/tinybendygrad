@@ -81,7 +81,17 @@ def word_go(+cs: List<&2, Char>, +v: U32) -> U32:
     case Nil{}: v
     case h <> t: word_go(t, U32.or(U32.shln(v, 4n), nib(Char.to_u32(h))))
 
-def word(+s: String) -> U32: word_go(String.to_list(s), 0)
+# A BUFFER WORD IS LITTLE-ENDIAN, so the FIRST hex pair is the LOW byte: `word_go` reads
+# `h` left to right into the high nibble first, which is the byte order reversed, and
+# `bswap` is what makes the pair order the BYTE order. WITHOUT THIS the round trip
+# `text -> List<U32> -> text` is still the identity, so every printed row looks right
+# while the bytes fed to the NEXT kernel are byte-reversed: MEASURED, the Adam lane's
+# gradient `15` reached the kernel as `0x00007041` (a denormal), i.e. as zero.
+def bswap(+v: U32) -> U32:
+  U32.or(U32.or(U32.shln(U32.and(v, 255), 24n), U32.shln(U32.and(v, 65280), 8n)),
+         U32.or(U32.shrn(U32.and(v, 16711680), 8n), U32.shrn(v, 24n)))
+
+def word(+s: String) -> U32: bswap(word_go(String.to_list(s), 0))
 
 def words.go(+n: Nat, +h: String, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -91,21 +101,18 @@ def words.go(+n: Nat, +h: String, acc: List<&2, U32>) -> List<&2, U32>:
 
 def words(+h: String, n: Nat) -> List<&2, U32>: words.go(n, h, Nil{})
 
-def hex8(+v: U32) -> String:
-  String.concat([hex2(U32.and(U32.shrn(v, 24n), 255)), hex2(U32.and(U32.shrn(v, 16n), 255)),
-                 hex2(U32.and(U32.shrn(v, 8n), 255)), hex2(U32.and(v, 255))])
-
 def nth(+xs: List<&2, U32>, k: Nat) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, xs, k), 0)
 
-def rows.n.go(+nm: String, +n: Nat, +i: U32, +ws: List<&2, U32>) -> IO(Unit):
+def rows.n.go(+nm: String, +off: U32, +n: Nat, +i: U32, +ws: List<&2, U32>) -> IO(Unit):
   match n:
     case 0n: IO.pure(Unit, Unit{})
     case 1n+p:
-      IO.bind(Unit, Unit, row(String.concat([nm, U32.show(i)]), hex8(nth(ws, U32.to_nat(i)))),
-        _ => rows.n.go(nm, p, U32.add(i, 1), ws))
+      IO.bind(Unit, Unit, row(String.concat([nm, U32.show(i)]),
+                              le4(nth(ws, U32.to_nat(U32.add(off, i))))),
+        _ => rows.n.go(nm, off, p, U32.add(i, 1), ws))
 
-def rows.n(+nm: String, +ws: List<&2, U32>, n: Nat) -> IO(Unit): rows.n.go(nm, n, 0, ws)
+def rows.n(+nm: String, +ws: List<&2, U32>, n: Nat) -> IO(Unit): rows.n.go(nm, 0, n, 0, ws)
 
 def cc() -> String: CC.ClangCompiler.prog_default()
 
@@ -123,13 +130,19 @@ def fwd.bufs(is_mut: Bool) -> String:
 # ---- 2. THE BACKWARD, LEFT OPERAND. `rz_matmul`'s forward, stopped at the REDUCE, and
 # `compute_gradient` over it with the ones(2,2) seed. The destination is a fresh BUFFER in
 # the GRAD's arena; the sink is the store of the grad into it.
-# TODO(p3) this lane, RIGHT operand: `dA` is exact (15 19 23 twice) and `dB` is not --
-#   MEASURED `3 7 3 7 3 7` against `5 5 7 7 9 9`, and its grad node comes back with the
-#   LEFT operand's shape (`2x1x3`). The same graph WITHOUT the REDUCE gives `dB` the right
-#   shape (`RESHAPE 3x2`), so the fault is where the reduce's EXPAND meets the IMPLICIT
-#   broadcast of `tn_mul`: upstream materialises the broadcast (`_broadcast_to`,
-#   movement.py:128) BEFORE the MUL, and the port's `tn_mul` relies on the ALU's implicit
-#   broadcast, so there is no EXPAND node for the gradient to sum. Named, not patched.
+# TODO(p3) THIS LANE, RIGHT OPERAND (`dB` = `A^T @ 1(2,2)` = 5 5 7 7 9 9). MEASURED, and the
+#   fault is in TWO places, neither in this driver:
+#   1. `mixin/gradient.bend`'s `cg_edge.diff` skips the shaped-edge sum when the source has
+#      LOWER RANK than its gradient (`cg_edge.axes(True, ...)` returns `cg_puts.put`), where
+#      `gradient.py:131-133` sums `broadcast_axes(k.shape, v.shape)` -- WHICH INCLUDES THE
+#      LEADING AXES. `_broadcast_to` (movement.py:141-162) squeezes the ones away and EXPANDs
+#      on the left, so that lower-rank source is exactly what an explicit broadcast makes.
+#      MEASURED with the sum restored: the REDUCE appears and `dB`'s grad gets shape 3x2.
+#   2. With that sum in place `renderer/cstyle.bend` compiles to C containing
+#      `weakint alu4 = (2+(1*-1))` -- a trace-time dtype reaching C, because the index algebra
+#      leaves `(x<0)?(2-1):0` and `x%1` standing (the fold does not collapse them).
+#   Landed alone (2) breaks the LEFT lane too: MEASURED `gra_fail ... use of undeclared
+#   identifier 'weakint'`. Until both land, `dB` is named and not compared.
 type GQ is Data:
   GQ{sink: U32, ar: O.Arena}
 
@@ -183,7 +196,7 @@ def bwd.kernel(+q: GQ) -> D.Kernel:
   D.build_sink(O.Found.ar(k), O.Found.i(k))
 
 # THE GRAD KERNEL'S ARGUMENTS, in its signature's order: the grad output, then the RIGHT
-# operand the grad reads, then the seed. `gates/exec-gate.py`'s `sizes` row pins the widths.
+# operand the grad reads, then the seed. `gates/exec-gate.py`'s `bwd_sizes` row pins the widths.
 def bwd.bufs() -> String:
   String.concat([le4s(zeros6()), String.concat([le4s(B()), le4s(ONES())])])
 
@@ -252,8 +265,7 @@ def stage2(+grads: List<&2, U32>) -> IO(Unit):
 def stage1(m: Result<&1, &1, U32 & String, String>) -> IO(Unit):
   match m:
     case Done{+value}:
-      IO.bind(Unit, Unit, rows.n("gra", words(value, 6n), 6n),
-        _ => stage2(words(value, 6n)))
+      IO.bind(Unit, Unit, rows.n("gra", words(value, 6n), 6n), _ => stage2(words(value, 6n)))
     case Fail{(code, msg)}: row("bwd_fail", String.concat([U32.show(code), "|", msg]))
 
 def run_bwd() -> IO(Unit):
