@@ -769,7 +769,8 @@ def ad() -> Ad:
   Ad{O.Found.ar(s3), O.Found.i(s1), O.Found.i(s2), O.Found.i(s3)}
 
 def ads_n(a: S.Ads) -> U32:
-  U32.from_nat(List.length(&2, SP.Dev, S.Ads.ds(a)))
+  match a:
+    case S.Ads{ds}: U32.from_nat(List.length(&2, SP.Dev, ds))
 
 def ads_same_n() -> String: U32.show(ads_n(S.assert_all_same_devices(Ad.ar(ad()), Ad.same(ad()))))
 def ads_same_raises() -> String: b2s(S.assert_all_same_devices.raises(S.assert_all_same_devices(Ad.ar(ad()), Ad.same(ad()))))

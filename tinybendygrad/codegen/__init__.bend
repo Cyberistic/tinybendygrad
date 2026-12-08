@@ -15,14 +15,8 @@ def wr.has.of(r: Sigma<&1, &1, Map<&2, U32>, _ => Bool>) -> Bool:
 def wr.has(+m: Map<&2, U32>, +k: U32) -> Bool:
   wr.has.of(Map.has(&2, U32, m, U32.show(k)))
 
-def wr.rebuild.one.of(hit: Bool, +s: U32, +repl: Map<&2, U32>) -> U32:
-  match hit:
-    case True{}: R.cu32(repl, s)
-    case False{}: s
-
 def wr.rebuild.one(+s: U32, +repl: Map<&2, U32>) -> U32:
-  wr.rebuild.one.of(wr.has(repl, s), s, repl)
-
+  Bool.pick(U32, wr.has(repl, s), R.cu32(repl, s), s)
 def wr.rebuild.go(+srcs: List<&2, U32>, +ar: O.Arena, +u: U32, +repl: Map<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match srcs:
     case Nil{}: acc
@@ -36,25 +30,15 @@ def wr.rebuild.found(f: O.Found, u: U32, repl: Map<&2, U32>) -> (O.Arena & Map<&
 def wr.rebuild(+ar: O.Arena, +u: U32, +repl: Map<&2, U32>) -> (O.Arena & Map<&2, U32>):
   wr.rebuild.found(O.UOp.new(ar, O.Node.op(O.Arena.node(ar, u)), wr.rebuild.go(O.Node.src(O.Arena.node(ar, u)), ar, u, repl, Nil{}), O.Node.arg(O.Arena.node(ar, u)), O.Node.tag(O.Arena.node(ar, u))), u, repl)
 
-def wr.step.try_rule(+u: U32, r: Maybe<&2, U32>, repl: Map<&2, U32>, rebuilt: U32) -> Map<&2, U32>:
-  match r:
-    case Some{new_u}: Map.set(&2, U32, repl, U32.show(u), new_u)
-    case None{}: Map.set(&2, U32, repl, U32.show(u), rebuilt)
-
 def wr.step.rebuild(u: U32, p: (O.Arena & Map<&2, U32>)) -> (O.Arena & U32 & Map<&2, U32>):
   (ar, +repl) = p
   (ar, R.cu32(repl, u), repl)
 
 def wr.step.scan(+ar: O.Arena, +pm: O.PMEntrys, +u: U32, +repl: Map<&2, U32>, +ctx: O.CTX, +rebuilt: U32) -> Map<&2, U32>:
-  wr.step.try_rule(u, O.pm_rewrite_m(pm, ar, u, ctx), repl, rebuilt)
-
-def wr.step.seen.go(ar: O.Arena, +pm: O.PMEntrys, +u: U32, +repl: Map<&2, U32>, +ctx: O.CTX, +rebuilt: U32) -> Map<&2, U32>:
-  wr.step.scan(ar, pm, u, repl, ctx, rebuilt)
-
+  Map.set(&2, U32, repl, U32.show(u), Maybe.default(&2, U32, O.pm_rewrite_m(pm, ar, u, ctx), rebuilt))
 def wr.step.of(+pm: O.PMEntrys, +u: U32, +ctx: O.CTX, p: (O.Arena & U32 & Map<&2, U32>)) -> (O.Arena & Map<&2, U32>):
   (+ar, rebuilt, repl) = p
-  (ar, wr.step.seen.go(ar, pm, u, repl, ctx, rebuilt))
-
+  (ar, wr.step.scan(ar, pm, u, repl, ctx, rebuilt))
 def wr.step(+pm: O.PMEntrys, +u: U32, +ctx: O.CTX, acc: (O.Arena & Map<&2, U32>)) -> (O.Arena & Map<&2, U32>):
   (ar, repl) = acc
   wr.step.of(pm, u, ctx, wr.step.rebuild(u, wr.rebuild(ar, u, repl)))
@@ -149,13 +133,9 @@ def sub_fix.of(fuel: Nat, +ar: O.Arena, +u: U32, +dvars: Map<&2, U32>, has: Bool
 def sub_fix(+ar: O.Arena, +u: U32, +dvars: Map<&2, U32>, fuel: Nat) -> U32:
   sub_fix.of(fuel, ar, u, dvars, sub_has(dvars, u))
 
-def sub_one.of(+f: U32, +ar: O.Arena, +repl: Map<&2, U32>) -> O.Found:
-  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, f)), wr.rebuild.go(O.Node.src(O.Arena.node(ar, f)), ar, f, repl, Nil{}), O.Node.arg(O.Arena.node(ar, f)), O.Node.tag(O.Arena.node(ar, f)))
-
 def sub_one(+ar: O.Arena, +u: U32, +dvars: Map<&2, U32>, +repl: Map<&2, U32>) -> O.Found:
-  sub_one.of(sub_fix(ar, u, dvars, O.Arena.budget(ar)), ar, repl)
-
-# `repl[u]` is the rebuilt REPLACEMENT, so the consumer's src lookup uses it.
+  +f = sub_fix(ar, u, dvars, O.Arena.budget(ar))
+  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, f)), wr.rebuild.go(O.Node.src(O.Arena.node(ar, f)), ar, f, repl, Nil{}), O.Node.arg(O.Arena.node(ar, f)), O.Node.tag(O.Arena.node(ar, f)))
 def wr.step_sub(+dvars: Map<&2, U32>, +u: U32, acc: (O.Arena & Map<&2, U32>)) -> (O.Arena & Map<&2, U32>):
   (ar, +repl) = acc
   wr.rebuild.found(sub_one(ar, u, dvars, repl), u, repl)
@@ -286,20 +266,10 @@ def sc_buf_uop(+ar: O.Arena, +s: U32) -> U32:
   buf.go(O.Arena.budget(ar), sc_buf_go(ar, s), ar, s)
 
 # `_states` -- __init__.py:19-23:
-def st_cls.n(n: U32) -> U32:
-  match n:
-    case 0: 1
-    case _: 0
-
-def st_cls(z: Bool, multi: Bool, n: U32) -> U32:
-  match z multi:
-    case True{}  _       : 2
-    case False{} True{}  : st_cls.n(n)
-    case False{} False{} : 1
-
 def st_cl(+ar: O.Arena, +u: U32) -> U32:
-  st_cls(U32.is_zero(u), sc_is_multi(ar, u), sc_nsrc(ar, u))
-
+  Bool.pick(U32, U32.is_zero(u), 2,
+    Bool.pick(U32, sc_is_multi(ar, u),
+      Bool.pick(U32, U32.is_zero(sc_nsrc(ar, u)), 1, 0), 1))
 def st_hd(t: List<&2, U32>) -> U32:
   Maybe.default(&2, U32, List.head(&2, U32, t), 0)
 
@@ -328,21 +298,12 @@ def Split.ds(x: Split) -> List<&2, U32>:
   match x:
     case Split{ks, ds}: ds
 
-def sp_put(ker: Bool, aft: Bool) -> U32:
-  match ker aft:
-    case True{}  _       : 0
-    case False{} True{}  : 1
-    case False{} False{} : 2
-
-def sp_add(cls: U32, +s: U32, ks: List<&2, U32>, ds: List<&2, U32>) -> Split:
-  match cls:
-    case 0: Split{List.append(&2, U32, ks, [s]), ds}
-    case 1: Split{ks, List.append(&2, U32, ds, [s])}
-    case _: Split{ks, ds}
-
 def sp_step(+ar: O.Arena, +s: U32, +sp: Split) -> Split:
-  sp_add(sp_put(sc_is_kernel(ar, s), sc_is_after(ar, s)), s, Split.ks(sp), Split.ds(sp))
-
+  +cls = Bool.pick(U32, sc_is_kernel(ar, s), 0, Bool.pick(U32, sc_is_after(ar, s), 1, 2))
+  Split{Bool.pick(List<&2, U32>, U32.is_zero(cls),
+                 List.append(&2, U32, Split.ks(sp), [s]), Split.ks(sp)),
+        Bool.pick(List<&2, U32>, U32.is_eq(cls, 1),
+                 List.append(&2, U32, Split.ds(sp), [s]), Split.ds(sp))}
 def sp_go(+ar: O.Arena, ss: List<&2, U32>, +sp: Split) -> Split:
   match ss:
     case Nil{}      : sp
@@ -463,14 +424,9 @@ def sc_lb_set(+x: U32, +k: U32, +r: LinBinds) -> LinBinds:
   +u = Bool.pick(U32, sc_lb_var(ar, x), O.Found.i(f), x)
   LinBinds{O.Found.ar(f), Map.set(&2, U32, LinBinds.m(r), U32.show(k), u)}
 
-def sc_lb_one.of(is_alu: Bool, +x: U32, +k: U32, +r: LinBinds) -> LinBinds:
-  match is_alu:
-    case True{}: sc_lb_set(x, k, r)
-    case False{}: r
-
 def sc_lb_one(+x: U32, +k: U32, +r: LinBinds) -> LinBinds:
-  sc_lb_one.of(sc_lb_alu(sc_op(LinBinds.ar(r), x), sc_arg(LinBinds.ar(r), x)), x, k, r)
-
+  Bool.pick(LinBinds, sc_lb_alu(sc_op(LinBinds.ar(r), x), sc_arg(LinBinds.ar(r), x)),
+            sc_lb_set(x, k, r), r)
 def sc_lb_step(xs: List<&2, U32>, +k: U32, +r: LinBinds) -> LinBinds:
   match xs:
     case Nil{}: r
@@ -739,9 +695,6 @@ def wa_go(+ws: List<&2, Wrn>, found: Bool, +s: U32, +w: Wrt) -> List<&2, Wrn>:
       r = wa_go(t, Bool.or(found, U32.is_eq(j, s)), s, w)
       wa_pick(U32.is_eq(j, s), r, j, vs, s, w)
 
-def wa(+c: Ctx, +s: U32, +w: Wrt) -> Ctx:
-  Ctx.of(Ctx.kids(c), Ctx.degs(c), wa_go(Ctx.wrns(c), False{}, s, w), Ctx.rds(c))
-
 def rr_go(rs: List<&2, U32>, +u: U32, +k: U32, +ds: List<&2, Rd>) -> List<&2, Rd>:
   match rs:
     case Nil{}     : ds
@@ -759,14 +712,9 @@ def sc_states_of(+ar: O.Arena, ss: List<&2, U32>) -> List<&2, U32>:
   H.flatten_u32(so_go(ar, ss, Nil{}))
 
 # PASS ONE, `__init__.py:39-56`. Five defs, one per Python scope, in Python's
-def ts_step.of(aft: Bool, +ar: O.Arena, +s: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  match aft:
-    case True{} : List.append(&2, U32, acc, Split.ks(sc_split(ar, s)))
-    case False{}: acc
-
-def ts_step(+ar: O.Arena, +s: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  ts_step.of(sc_is_after(ar, s), ar, s, acc)
-
+def ts_step(+ar: O.Arena, +s: U32, +acc: List<&2, U32>) -> List<&2, U32>:
+  Bool.pick(List<&2, U32>, sc_is_after(ar, s),
+            List.append(&2, U32, acc, Split.ks(sc_split(ar, s))), acc)
 def ts_go(+ar: O.Arena, sts: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match sts:
     case Nil{}     : acc
@@ -785,14 +733,8 @@ def nk_go(+ks: List<&2, U32>, +pk: List<&2, U32>, acc: List<&2, U32>) -> List<&2
     case Nil{}    : acc
     case k <> rest: nk_go(rest, pk, nk_pick(List.contains(U32, U32.is_eq, pk, k), acc, k))
 
-def sc_pks.of(aft: Bool, +ar: O.Arena, prev: U32) -> List<&2, U32>:
-  match aft:
-    case True{} : Split.ks(sc_split(ar, prev))
-    case False{}: Nil{}
-
 def sc_pks(+ar: O.Arena, +prev: U32) -> List<&2, U32>:
-  sc_pks.of(sc_is_after(ar, prev), ar, prev)
-
+  Bool.pick(List<&2, U32>, sc_is_after(ar, prev), Split.ks(sc_split(ar, prev)), Nil{})
 def sc_newks(+pk: List<&2, U32>, ks: List<&2, U32>) -> List<&2, U32>:
   nk_go(ks, pk, Nil{})
 
@@ -821,22 +763,17 @@ def sk(fuel: Nat, +ar: O.Arena, +u: U32, ks: List<&2, U32>, +adsts: List<&2, U32
         case Nil{}    : c
         case k <> rest: sk(p, ar, u, rest, adsts, sk_one(ar, u, k, adsts, c))
 
-def sw_wr(+ar: O.Arena, +u: U32, c: Ctx, ks: List<&2, U32>) -> Ctx:
-  wa(c, sc_unwrap(ar, sc_src0(ar, u)), Wrt{u, sc_newks(sc_pks(ar, sc_unwrap(ar, sc_src0(ar, u))), ks)})
-
+def sw_wr(+ar: O.Arena, +u: U32, +c: Ctx, ks: List<&2, U32>) -> Ctx:
+  +s0 = sc_unwrap(ar, sc_src0(ar, u))
+  Ctx.of(Ctx.kids(c), Ctx.degs(c),
+         wa_go(Ctx.wrns(c), False{}, s0, Wrt{u, sc_newks(sc_pks(ar, s0), ks)}), Ctx.rds(c))
 def sw_run(+c: Ctx, +ar: O.Arena, +u: U32, +sp: Split) -> Ctx:
   match sp:
     case Split{ks, ds}:
       sk(O.Arena.budget(ar), ar, u, ks, sc_states_of(ar, ds), sw_wr(ar, u, c, ks))
 
-def sw.of(after: Bool, +c: Ctx, +ar: O.Arena, +u: U32) -> Ctx:
-  match after:
-    case False{}: c
-    case True{} : sw_run(c, ar, u, sc_split(ar, u))
-
 def sw.ar(after: Bool, +ar: O.Arena, +u: U32, +c: Ctx) -> Ctx:
-  sw.of(after, c, ar, u)
-
+  Bool.pick(Ctx, after, sw_run(c, ar, u, sc_split(ar, u)), c)
 def sa(fuel: Nat, +ar: O.Arena, us: List<&2, U32>, +c: Ctx) -> Ctx:
   match fuel:
     case 0n: c
@@ -853,14 +790,8 @@ def pass1(+ar: O.Arena, +sink: U32) -> Ctx:
 def wt_keep(+ar: O.Arena, +k: U32, +t: U32) -> Bool:
   Bool.and(Bool.not(U32.is_eq(t, k)), Bool.not(sc_in_bs(ar, k, t)))
 
-def wt.of(keep: Bool, +c: Ctx, +k: U32, +t: U32) -> Ctx:
-  match keep:
-    case True{} : ka(da(c, t, 1), k, t)
-    case False{}: c
-
-def wt(+ar: O.Arena, +k: U32, +t: U32, c: Ctx) -> Ctx:
-  wt.of(wt_keep(ar, k, t), c, k, t)
-
+def wt(+ar: O.Arena, +k: U32, +t: U32, +c: Ctx) -> Ctx:
+  Bool.pick(Ctx, wt_keep(ar, k, t), ka(da(c, t, 1), k, t), c)
 def wt_go(fuel: Nat, ts: List<&2, U32>, +ar: O.Arena, +k: U32, +c: Ctx) -> Ctx:
   match fuel:
     case 0n: c
@@ -940,14 +871,9 @@ def zero(c: Ctx) -> List<&2, U32>:
   z_go(Ctx.degs(c), Nil{})
 
 # `buf_uops = tuple(_unwrap_src(s).buf_uop for s in k.src[1:] if not s.is_bound_var)`
-def bu_step.of(bnd: Bool, +ar: O.Arena, +s: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  match bnd:
-    case True{} : acc
-    case False{}: List.append(&2, U32, acc, [sc_buf_uop(ar, sc_unwrap(ar, s))])
-
-def bu_step(+ar: O.Arena, +s: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  bu_step.of(sc_is_bound_var(ar, s), ar, s, acc)
-
+def bu_step(+ar: O.Arena, +s: U32, +acc: List<&2, U32>) -> List<&2, U32>:
+  Bool.pick(List<&2, U32>, sc_is_bound_var(ar, s), acc,
+            List.append(&2, U32, acc, [sc_buf_uop(ar, sc_unwrap(ar, s))]))
 def bu_go(+ar: O.Arena, ss: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
     case Nil{}     : acc
@@ -968,17 +894,10 @@ def kernel.of(op: O.Op, +ar: O.Arena, +rk: U32) -> U32:
 def kernel(+ar: O.Arena, +rk: U32) -> U32:
   kernel.of(sc_op(ar, rk), ar, rk)
 
-def lk.put(z: Bool, q: List<&2, U32>, nl: Lin, x: U32) -> Q:
-  match z:
-    case True{} : Q{List.append(&2, U32, q, [x]), nl}
-    case False{}: Q{q, nl}
-
-def lk.of(+e: U32, q: List<&2, U32>, +l: Lin, +x: U32) -> Q:
-  lk.put(U32.is_zero(e), q, Lin.dec(l, x, e), x)
-
-def lk(q: List<&2, U32>, +l: Lin, +x: U32) -> Q:
-  lk.of(U32.sub(dg(Lin.c(l), x), 1), q, l, x)
-
+def lk(+q: List<&2, U32>, +l: Lin, +x: U32) -> Q:
+  +e = U32.sub(dg(Lin.c(l), x), 1)
+  +nl = Lin.dec(l, x, e)
+  Bool.pick(Q, U32.is_zero(e), Q{List.append(&2, U32, q, [x]), nl}, Q{q, nl})
 def lk_go(fuel: Nat, xs: List<&2, U32>, q: List<&2, U32>, +l: Lin) -> Q:
   match fuel:
     case 0n: Q{q, l}
@@ -989,13 +908,11 @@ def lk_go(fuel: Nat, xs: List<&2, U32>, q: List<&2, U32>, +l: Lin) -> Q:
           +t = lk(q, l, x)
           lk_go(p, rest, Q.q(t), Q.l(t))
 
-def lh.put(+f: O.Found, rest: List<&2, U32>, +l: Lin) -> Lin:
-  match l:
-    case Lin{ar, c, out}: Lin{O.Found.ar(f), c, List.append(&2, U32, out, [O.Found.i(f)])}
-
 def lh(rk: U32, rest: List<&2, U32>, +l: Lin) -> Lin:
-  lh.put(replace(Lin.ar(l), kernel(Lin.ar(l), rk)), rest, l)
-
+  match l:
+    case Lin{+ar, c, out}:
+      +f = replace(ar, kernel(ar, rk))
+      Lin{O.Found.ar(f), c, List.append(&2, U32, out, [O.Found.i(f)])}
 def ln_go(fuel: Nat, q: List<&2, U32>, +l: Lin) -> Lin:
   match fuel:
     case 0n   : l
@@ -1159,14 +1076,8 @@ def sv_bind.nm(nm: Maybe<&2, String>, +bs: U32, +r: SVar) -> SVar:
     case None{}  : r
     case Some{+n}: sv_bind.used(List.contains(String, String.eq, SVar.us(r), n), n, bs, r)
 
-def sv_bind.of(bv: Bool, nm: Maybe<&2, String>, +bs: U32, +r: SVar) -> SVar:
-  match bv:
-    case False{}: r
-    case True{} : sv_bind.nm(nm, bs, r)
-
 def sv_bind(+bs: U32, +r: SVar) -> SVar:
-  sv_bind.of(sc_is_bound_var(SVar.ar(r), bs), O.UOp.expr(SVar.ar(r), bs), bs, r)
-
+  Bool.pick(SVar, sc_is_bound_var(SVar.ar(r), bs), sv_bind.nm(O.UOp.expr(SVar.ar(r), bs), bs, r), r)
 def sv_binds(xs: List<&2, U32>, +r: SVar) -> SVar:
   match xs:
     case Nil{}  : r
@@ -1187,10 +1098,6 @@ type Cw is Data:
 def Cw.c(x: Cw) -> O.CallifyCtx:
   match x:
     case Cw{c, a}: c
-
-def Cw.a(x: Cw) -> Maybe<&2, U32>:
-  match x:
-    case Cw{c, a}: a
 
 def cs_put(hit: Bool, +c: O.CallifyCtx, +u: U32) -> O.CallifyCtx:
   match hit:
@@ -1249,15 +1156,8 @@ def cks_dev(arg: O.Arg) -> Maybe<&2, S.Dev>:
     case O.AParam{pa}: O.ParamArg.device(pa)
     case _            : None{}
 
-def cks_dev.of(+ar: O.Arena, +u: U32) -> Maybe<&2, S.Dev>:
-  cks_dev(sc_arg(ar, u))
-
-def cks_dev.eq(x: Maybe<&2, S.Dev>, y: Maybe<&2, S.Dev>) -> Bool:
-  O.eq_opt_dev(x, y)
-
 def cks_dev.same(+ar: O.Arena, +d: U32, +s: U32) -> Bool:
-  cks_dev.eq(cks_dev.of(ar, d), cks_dev.of(ar, s))
-
+  O.eq_opt_dev(cks_dev(sc_arg(ar, d)), cks_dev(sc_arg(ar, s)))
 def cks_disk(disk: List<&2, U32>, m: Maybe<&2, S.Dev>) -> Bool:
   match m:
     case Some{dev}:
@@ -1267,23 +1167,16 @@ def cks_disk(disk: List<&2, U32>, m: Maybe<&2, S.Dev>) -> Bool:
     case None{}    : False{}
 
 def cks_fire(disk: List<&2, U32>, +ar: O.Arena, +dst: U32, +src: U32) -> Bool:
-  Bool.and(cks_dev.same(ar, dst, src), Bool.not(cks_disk(disk, cks_dev.of(ar, dst))))
+  Bool.and(cks_dev.same(ar, dst, src), Bool.not(cks_disk(disk, cks_dev(sc_arg(ar, dst)))))
 
 def cks_rep(+ar: O.Arena, +call: U32, +head: U32) -> O.Found:
   O.UOp.new(ar, sc_op(ar, call),
     List.append(&2, U32, [head], sc_src_from(ar, call, 1)), sc_arg(ar, call), sc_tag(ar, call))
 
-def cks_put(fire: Bool, +ar: O.Arena, +call: U32, +dst: U32, +src: U32) -> Maybe<&2, O.Found>:
-  match fire:
-    case True{}:
-      +st = sc_store(ar, dst, src, None{})
-      Some{cks_rep(O.Found.ar(st), call, O.Found.i(st))}
-    case False{}: None{}
-
 def copy_kernel_to_store(disk: List<&2, U32>, +ar: O.Arena, +call: U32, +dst: U32, +src: U32) -> Maybe<&2, O.Found>:
-  cks_put(Bool.not(cks_fire(disk, ar, dst, src)), ar, call, dst, src)
-
-#   TODO(p3) __init__.py:167  symbol=simplify_copy_kernel  -- the four-matcher rewrite -- THE WALL.
+  +st = sc_store(ar, dst, src, None{})
+  Bool.pick(Maybe<&2, O.Found>, Bool.not(cks_fire(disk, ar, dst, src)),
+            Some{cks_rep(O.Found.ar(st), call, O.Found.i(st))}, None{})
 def simplify_copy_kernel.ok(disk: List<&2, U32>, +ar: O.Arena, +dst: U32, +src: U32) -> Bool:
   cks_fire(disk, ar, dst, src)
 
@@ -1291,10 +1184,6 @@ def simplify_copy_kernel.ok(disk: List<&2, U32>, +ar: O.Arena, +dst: U32, +src: 
 
 type Ads is Data:
   Ads{ds: List<&2, S.Dev>}
-
-def Ads.ds(x: Ads) -> List<&2, S.Dev>:
-  match x:
-    case Ads{ds}: ds
 
 def asd_seen_of(hit: Bool, acc: Bool) -> Bool:
   match hit:
@@ -1331,33 +1220,23 @@ def asd_go(+xs: List<&2, U32>, +kept: List<&2, S.Dev>, +ar: O.Arena) -> List<&2,
     case Nil{}     : kept
     case x <> rest :
       k = asd_step(asd_cls(sc_is(ar, x, O.OpsPARAM{}),
-                  Maybe.is_some(&2, S.Dev, cks_dev.of(ar, x)),
-                  asd_seen(kept, cks_dev.of(ar, x))),
-                  kept, cks_dev.of(ar, x))
+                  Maybe.is_some(&2, S.Dev, cks_dev(sc_arg(ar, x))),
+                  asd_seen(kept, cks_dev(sc_arg(ar, x)))),
+                  kept, cks_dev(sc_arg(ar, x)))
       asd_go(rest, k, ar)
 
 def assert_all_same_devices(+ar: O.Arena, +ast: U32) -> Ads:
   Ads{asd_go(O.UOp.toposort(O.Arena.budget(ar), ar, ast), Nil{}, ar)}
 
 def assert_all_same_devices.raises(x: Ads) -> Bool:
-  Bool.not(U32.is_lt(U32.from_nat(List.length(&2, S.Dev, Ads.ds(x))), 2))
-
-# 8. `apply_binds` -- __init__.py:107-111. NO ctx. THE THREE-ARM DISPATCH is
-
-def apply_binds.arm(iscall: Bool, linear: Bool, program: Bool) -> U32:
-  match iscall linear program:
-    case True{}  True{}  _       : 1
-    case True{}  False{} True{}  : 2
-    case _       _      _       : 3
-
-def apply_binds.of(iscall: Bool, +bop: O.Op) -> U32:
-  apply_binds.arm(iscall, O.eq_op(bop, O.OpsLINEAR{}), O.eq_op(bop, O.OpsPROGRAM{}))
-
+  match x:
+    case Ads{ds}: Bool.not(U32.is_lt(U32.from_nat(List.length(&2, S.Dev, ds)), 2))
 def apply_binds(+ar: O.Arena, +si: U32) -> U32:
-  apply_binds.of(sc_is(ar, si, O.OpsCALL{}),
-    sc_op(ar, Maybe.default(&2, U32, sc_body(ar, si), 0)))
-
-# THE TABLE IS IN `.agents/slop/tables/schedule-__init__-2037.md` -- `apply_binds`'s THREE ARMS, AND `resolve_linear_call` ITSELF -- __init__.py:95-111.
+  +iscall = sc_is(ar, si, O.OpsCALL{})
+  +bop = sc_op(ar, Maybe.default(&2, U32, sc_body(ar, si), 0))
+  Bool.pick(U32, iscall,
+    Bool.pick(U32, O.eq_op(bop, O.OpsLINEAR{}), 1,
+      Bool.pick(U32, O.eq_op(bop, O.OpsPROGRAM{}), 2, 3)), 3)
 type RWk is Data:
   RCall{ar: O.Arena, call: U32, outer: Map<&2, U32>, body: Maybe<&2, U32>, ctx: O.CTX}
   RSrcs{ar: O.Arena, lin: Maybe<&2, U32>, binds: Map<&2, U32>, xs: List<&2, U32>, acc: List<&2, U32>}
