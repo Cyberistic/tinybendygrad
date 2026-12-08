@@ -399,11 +399,14 @@ def gedge.rop.hasrd(+rd: List<&2, U32>, +ar: O.Arena, +v: U32, +axis: List<&2, U
       gedge.tail(O.eq_u32(axis, rd), O.Found.ar(rn), rn, vs, axis)
 
 # `broadcast_axes` (uop/ops.py:93-96), CONCRETE: `resolve(s == 1, default=False)` is plain
-def gbaxes.drop(+vs: List<&2, U32>, +n: U32) -> Maybe<&2, List<&2, U32>>:
+# equality here, and the result is the `nleft` LEADING axes -- a source shorter than its
+# gradient is exactly what an explicit `_broadcast_to` makes -- followed by the axes where the
+# source is 1 and the gradient is not. `cg_edge.inv` holds `len(ks) <= len(vs)`, so `drop`
+# always lands on its `nleft`th cell; upstream's `nleft < 0` is the case that never gets here.
+def gbaxes.drop(+vs: List<&2, U32>, +n: U32) -> List<&2, U32>:
   match vs:
-    case Nil{}: Bool.pick(Maybe<&2, List<&2, U32>>, U32.is_zero(n), Some{vs}, None{})
-    case _ <> t:
-      Bool.pick(Maybe<&2, List<&2, U32>>, U32.is_zero(n), Some{vs}, gbaxes.drop(t, U32.sub(n, 1)))
+    case Nil{}: Nil{}
+    case _ <> t: Bool.pick(List<&2, U32>, U32.is_zero(n), vs, gbaxes.drop(t, U32.sub(n, 1)))
 
 def gbaxes.go(+ks: List<&2, U32>, +nleft: U32, +vs: List<&2, U32>, +i: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match ks:
@@ -414,13 +417,10 @@ def gbaxes.go(+ks: List<&2, U32>, +nleft: U32, +vs: List<&2, U32>, +i: U32, +acc
         Bool.and(U32.is_eq(k, 1), Bool.not(U32.is_eq(v, 1))),
         List.append(&2, U32, acc, [U32.add(nleft, i)]), acc))
 
-def gbaxes.of(neg: Bool, +ks: List<&2, U32>, +vs: List<&2, U32>) -> Maybe<&2, List<&2, U32>>:
-  match neg:
-    case True{}: None{}
-    case _:
-      +nleft = U32.sub(U32.from_nat(List.length(&2, U32, vs)), U32.from_nat(List.length(&2, U32, ks)))
-      +vs2 = Maybe.default(&2, List<&2, U32>, gbaxes.drop(vs, nleft), Nil{})
-      Some{List.concat(&2, U32, [gedge.range.go(U32.to_nat(nleft), nleft, Nil{}), gbaxes.go(ks, nleft, vs2, 0, Nil{})])}
+def gbaxes.of(+ks: List<&2, U32>, +vs: List<&2, U32>) -> List<&2, U32>:
+  +nleft = U32.sub(U32.from_nat(List.length(&2, U32, vs)), U32.from_nat(List.length(&2, U32, ks)))
+  +vs2 = gbaxes.drop(vs, nleft)
+  List.concat(&2, U32, [gedge.range.go(U32.to_nat(nleft), nleft, Nil{}), gbaxes.go(ks, nleft, vs2, 0, Nil{})])
 
 # --- 14. REDUCE -- gradient.py:82. `reduce_gradient(ctx, ret, ret.arg[0])`
 def gr_13.go(+ar: O.Arena, +ctx: U32, +ret: U32) -> GRes:
@@ -921,22 +921,28 @@ def cg_edge.rshp(same: Bool, +ar: O.Arena, +x: U32, +ks: List<&2, U32>) -> O.Fou
     case True{}: O.Found{ar, x}
     case _: greshape(ar, x, ks)
 
-def cg_edge.axes(neg: Bool, +a: List<&2, U32>, +b: List<&2, U32>, +s: CState, +k: U32, +v: U32) -> CState:
-  match neg:
+# gradient.py:131-133's `v = v.cast(...)._rop(Ops.ADD, broadcast_axes(k.shape, v.shape))`,
+# WHICH IS NOT A SUM OVER THE EXPANDED AXES ONLY: `broadcast_axes` (uop/ops.py:93-96) also
+# returns the `nleft` axes a lower-rank source gains, so a source the graph `_broadcast_to`d
+# out of existence gets its leading axes reduced back. `inv` is the ONE pair upstream refuses
+# (`len(src) > len(out)`), where there is nothing to broadcast into and the grad is left alone.
+def cg_edge.axes(inv: Bool, +a: List<&2, U32>, +b: List<&2, U32>, +s: CState, +k: U32, +v: U32) -> CState:
+  match inv:
     case True{}: cg_puts.put(s, k, v)
     case _:
       +ar = CState.ar_of(s)
-      +axs = Maybe.default(&2, List<&2, U32>, gbaxes.of(False{}, a, b), Nil{})
+      +axs = gbaxes.of(a, b)
       +rd = gedge.rd.go(axs, b, Nil{})
       +f = gedge.rop.hasrd(rd, ar, v, axs, b)
       +r = cg_edge.rshp(O.eq_u32(a, gedge.drop.go(b, 0, axs, Nil{})), O.Found.ar(f), O.Found.i(f), a)
       cg_puts.put(CState.with_ar(s, O.Found.ar(r)), k, O.Found.i(r))
 
+def cg_edge.inv(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
+  U32.is_lt(U32.from_nat(List.length(&2, U32, b)), U32.from_nat(List.length(&2, U32, a)))
+
 def cg_edge.diff(d: Bool, +a: List<&2, U32>, +b: List<&2, U32>, +s: CState, +k: U32, +v: U32) -> CState:
   match d:
-    case True{}:
-      cg_edge.axes(U32.is_lt(U32.from_nat(List.length(&2, U32, a)),
-                             U32.from_nat(List.length(&2, U32, b))), a, b, s, k, v)
+    case True{}: cg_edge.axes(cg_edge.inv(a, b), a, b, s, k, v)
     case False{}: cg_puts.put(s, k, v)
 
 def cg_edge.eq(+a: List<&2, U32>, +b: List<&2, U32>, +s: CState, +k: U32, +v: U32) -> CState:
