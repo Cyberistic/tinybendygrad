@@ -116,6 +116,10 @@ def IxCtx.rngm(x: IxCtx) -> IxRMap:
   match x:
     case IxCtx{rmap, nrem, rngm, ridx}: rngm
 
+def IxCtx.ridx(x: IxCtx) -> U32:
+  match x:
+    case IxCtx{rmap, nrem, rngm, ridx}: ridx
+
 
 
 # `ALWAYS_CONTIGUOUS` -- indexing.py:24-26. NINE ops:
