@@ -51,14 +51,6 @@ def val_of(l: Lit) -> String:
     case LInt{n}: U32.show(n)
     case _ : ""
 
-def Bind.name(b: Bind) -> String:
-  match b:
-    case Bind{name, lit}: name
-
-def Bind.lit(b: Bind) -> Lit:
-  match b:
-    case Bind{name, lit}: lit
-
 def head1(ys: List<&2, U32>) -> Maybe<&2, U32>:
   match ys:
     case Nil{}: None{}
@@ -153,42 +145,27 @@ def flatands(t: C, f: Nat) -> List<&2, C>:
 
 # substitute -- ops.py:532 `UOp.substitute`, the one call in this file, in
 
-def substitute.put(hit: Bool, op: CTag, lit: Lit, ss: List<&2, C>, rep: C) -> C:
-  match hit:
-    case True{}: rep
-    case False{}: C{op, lit, ss}
-
 def substitute.go(+ss: List<&2, C>, +it: C, +rep: C) -> List<&2, C>:
   match ss:
     case Nil{}: Nil{}
-    case C{op, lit, k} <> t:
+    case C{+op, +lit, k} <> t:
       a = substitute.go(t, it, rep)
       b = substitute.go(k, it, rep)
-      List.append(&2, C, [substitute.put(eq_c(C{op, lit, k}, it), op, lit, b, rep)], a)
+      List.append(&2, C, [Bool.pick(C, eq_c(C{op, lit, k}, it), rep, C{op, lit, b})], a)
 
 def substitute(t: C, +it: C, +rep: C) -> C:
   match t:
-    case C{+op, +lit, +ss}: substitute.put(eq_c(C{op, lit, ss}, it), op, lit, substitute.go(ss, it, rep), rep)
+    case C{+op, +lit, +ss}:
+      Bool.pick(C, eq_c(C{op, lit, ss}, it), rep, C{op, lit, substitute.go(ss, it, rep)})
 
-def ge2(n: Nat) -> Bool:
-  match n:
-    case 2n+p: True{}
-    case _ : False{}
 # upat.py:79 -- the compiler refuses a clause with four OR branches, because
 
-def ge4(n: Nat) -> Bool:
-  match n:
-    case 4n+p: True{}
-    case _ : False{}
-
-def op_clause.pick(two: Bool, ys: List<&2, O.Op>, base: C, many: String, one: String) -> List<&2, C>:
-  match two:
-    case True{}: [C{CTCall{}, LText{many}, [base, C{CTOp{O.OpsPYLITERAL{}}, LOps{ys}, Nil{}}]}]
-    case False{}: [C{CTCall{}, LText{one}, [base, C{CTOp{O.OpsPYLITERAL{}}, LOps{ys}, Nil{}}]}]
 
 def op_clause.of(ops: Maybe<&2, List<&2, O.Op>>, base: C) -> List<&2, C>:
   match ops:
-    case Some{+ys}: op_clause.pick(ge2(List.length(&2, O.Op, ys)), ys, base, "{0}.op in {1}", "{0}.op is {1}")
+    case Some{+ys}:
+      [C{CTCall{}, LText{Bool.pick(String, Nat.is_ge(List.length(&2, O.Op, ys), 2n), "{0}.op in {1}", "{0}.op is {1}")},
+        [base, C{CTOp{O.OpsPYLITERAL{}}, LOps{ys}, Nil{}}]}]
     case None{}: Nil{}
 # scalar, it is what `coalesce.py:105`'s `UPat(arg=4)` is, and it is disjoint
 
@@ -227,30 +204,22 @@ def arg_clause.of(a: Maybe<&2, O.Arg>, base: C) -> List<&2, C>:
     case Some{+x}: arg_clause.hit(arg_int(x), x, base)
     case None{}: Nil{}
 
-def len_clause.mid(strict: Bool) -> String:
-  match strict:
-    case True{}: " == "
-    case False{}: " >= "
-
 def len_clause.of(want: Bool, strict: Bool, req: U32, base: C) -> List<&2, C>:
-  match want:
-    case True{}: [C{CTCall{},
-      LText{String.concat(["len({0}.src)", len_clause.mid(strict), U32.show(req)])}, [base]}]
-    case False{}: Nil{}
+  Bool.pick(List<&2, C>, want,
+    [C{CTCall{}, LText{String.concat(["len({0}.src)", Bool.pick(String, strict, " == ", " >= "),
+      U32.show(req)])}, [base]}],
+    Nil{})
 
 def name_clause.of(n: Maybe<&2, String>, base: C) -> List<&2, C>:
   match n:
     case Some{s}: [C{CTOp{O.OpsSTORE{}}, LNone{}, [C{CTText{}, LText{s}, Nil{}}, base]}]
     case None{}: Nil{}
 
-def dt_clause.pick(two: Bool, ys: List<&2, S.Dt>, base: C, many: String, one: String) -> List<&2, C>:
-  match two:
-    case True{}: [C{CTCall{}, LText{many}, [base, C{CTOp{O.OpsPYLITERAL{}}, LDt{ys}, Nil{}}]}]
-    case False{}: [C{CTCall{}, LText{one}, [base, C{CTOp{O.OpsPYLITERAL{}}, LDt{ys}, Nil{}}]}]
-
 def dt_clause.of(md: Maybe<&2, List<&2, S.Dt>>, base: C) -> List<&2, C>:
   match md:
-    case Some{+ys}: dt_clause.pick(ge2(List.length(&2, S.Dt, ys)), ys, base, "{0}.dtype in {1}", "{0}.dtype is {1}")
+    case Some{+ys}:
+      [C{CTCall{}, LText{Bool.pick(String, Nat.is_ge(List.length(&2, S.Dt, ys), 2n), "{0}.dtype in {1}", "{0}.dtype is {1}")},
+        [base, C{CTOp{O.OpsPYLITERAL{}}, LDt{ys}, Nil{}}]}]
     case None{}: Nil{}
 
 def pieces(u: O.UPat, +base: C) -> List<&2, C>:
@@ -292,9 +261,6 @@ def more_alts(alts: List<&2, O.UpAlt>) -> List<&2, O.UpAlt>:
     case Nil{}: Nil{}
     case _ <> rest: rest
 
-def alts_of(u: O.UPat) -> List<&2, O.UpAlt>:
-  O.UPat.src(u)
-
 # _get_clause -- upat.py:15. `UPat` -> the predicate tree.
 
 def one_alt(alts: List<&2, O.UpAlt>) -> Bool:
@@ -322,11 +288,8 @@ def broken_of.of(alts: List<&2, O.UpAlt>, any: Bool) -> Bool:
     case O.UpRepeat{_} <> t: Bool.not(List.is_empty(&2, O.UpAlt, t))
     case O.UpFixed{_} <> t: Bool.not(no_repeat(t))
 
-def broken_of.of2(alts: List<&2, O.UpAlt>, any: Bool) -> Bool:
-  broken_of.of(alts, any)
-
 def broken_of(+u: O.UPat) -> Bool:
-  broken_of.of2(O.UPat.src(u), O.UPat.is_any(u))
+  broken_of.of(O.UPat.src(u), O.UPat.is_any(u))
 
 
 def child_base(any: Bool, rep: Bool, base: C, depth: U32, k: U32) -> C:
@@ -374,15 +337,12 @@ def is_store(c: C) -> Bool:
     case C{op, lit, ss}: is_store.of(op)
 
 
-def part.put(hit: Bool, c: C, +r: Rp) -> Rp:
-  match hit:
-    case True{}: Rp{Rp.pred(r), List.append(&2, C, Rp.extra(r), [c])}
-    case False{}: Rp{List.append(&2, C, Rp.pred(r), [c]), Rp.extra(r)}
-
-def part.go(+xs: List<&2, C>, r: Rp) -> Rp:
+def part.go(+xs: List<&2, C>, +r: Rp) -> Rp:
   match xs:
     case Nil{}: r
-    case +c <> t: part.go(t, part.put(is_store(c), c, r))
+    case +c <> t: part.go(t, Bool.pick(Rp, is_store(c),
+      Rp{Rp.pred(r), List.append(&2, C, Rp.extra(r), [c])},
+      Rp{List.append(&2, C, Rp.pred(r), [c]), Rp.extra(r)}))
 
 def ne(ss: List<&2, C>) -> Bool:
   Bool.not(List.is_empty(&2, C, ss))
@@ -541,15 +501,10 @@ def stores_of(+ks: List<&2, C>, +vs: List<&2, C>, out: List<&2, C>) -> List<&2, 
         case v <> vt: List.append(&2, C, [C{CTOp{O.OpsSTORE{}}, LNone{}, [k, v]}], stores_of(kt, vt, out))
 # `dedup` -- helpers.py:23, `list(dict.fromkeys(x))`, on clause nodes.
 
-def dedup.put(hit: Bool, c: C, +acc: List<&2, C>) -> List<&2, C>:
-  match hit:
-    case True{}: acc
-    case False{}: List.append(&2, C, acc, [c])
-
 def dedup.go(+xs: List<&2, C>, +acc: List<&2, C>) -> List<&2, C>:
   match xs:
     case Nil{}: acc
-    case +c <> t: dedup.go(t, dedup.put(contains_c(acc, c), c, acc))
+    case +c <> t: dedup.go(t, Bool.pick(List<&2, C>, contains_c(acc, c), acc, List.append(&2, C, acc, [c])))
 
 type Rec is Data:
   Rec{ors: List<&2, C>, d: Ds, found: Bool}
@@ -605,11 +560,6 @@ def get_clause.done(+u: O.UPat, +base: C, depth: U32, f: Nat, forked: Bool, nest
     case False{} False{}: [[get_clause.of(u, base, forked, gs)]]
     case False{} True{}: [[get_clause.rep(u, base, depth, f, gs)]]
 
-def alt_group(one: Bool, +a: List<&2, List<&2, C>>) -> List<&2, List<&2, C>>:
-  match one:
-    case True{}: a
-    case False{}: [List.concat(&2, C, a)]
-
 def get_clause.go(f: Nat, +u: O.UPat, +pat: O.Pat, +base: C, +depth: U32, +k: U32, +alts: List<&2, O.UpAlt>, +ys: List<&2, U32>, +any: Bool, forked: Bool, +one: Bool, +nested: Bool, +rep: Bool, gs: List<&2, List<&2, C>>) -> List<&2, List<&2, C>>:
   match f:
     case 0n: List.append(&2, List<&2, C>, gs, [[marker()]])
@@ -621,7 +571,7 @@ def get_clause.go(f: Nat, +u: O.UPat, +pat: O.Pat, +base: C, +depth: U32, +k: U3
             case y <> yt:
               +q = p
               a = get_clause.go(q, nth(pat, y), pat, child_base(any, rep, base, depth, k),
-                child_depth(any, rep, depth), 0, alts_of(nth(pat, y)), Nil{},
+                child_depth(any, rep, depth), 0, O.UPat.src(nth(pat, y)), Nil{},
                 O.UPat.is_any(nth(pat, y)), forked_of(O.UPat.src(nth(pat, y))),
                 one_alt(O.UPat.src(nth(pat, y))), False{}, False{}, Nil{})
               get_clause.go(q, u, pat, base, depth, U32.add(k, 1), Nil{}, yt, any, forked, one, nested, rep,
@@ -629,20 +579,15 @@ def get_clause.go(f: Nat, +u: O.UPat, +pat: O.Pat, +base: C, +depth: U32, +k: U3
         case alt <> at:
           +q = p
           +r: Bool = is_rep(alt)
-          a = get_clause.go(q, u, pat, base, depth, 0, Nil{}, alt_ys(alt), any, False{}, one, True{}, r, Nil{})
+          +a = get_clause.go(q, u, pat, base, depth, 0, Nil{}, alt_ys(alt), any, False{}, one, True{}, r, Nil{})
           get_clause.go(q, u, pat, base, depth, 0, at, Nil{}, any, forked, one, nested, r,
-            List.append(&2, List<&2, C>, gs, alt_group(one, a)))
+            List.append(&2, List<&2, C>, gs, Bool.pick(List<&2, List<&2, C>>, one, a, [List.concat(&2, C, a)])))
 
 def get_clause(pat: O.Pat, +u: O.UPat, base: C, depth: U32, f: Nat) -> List<&2, List<&2, C>>:
-  get_clause.go(f, u, pat, base, depth, 0, alts_of(u), Nil{}, O.UPat.is_any(u),
+  get_clause.go(f, u, pat, base, depth, 0, O.UPat.src(u), Nil{}, O.UPat.is_any(u),
     forked_of(O.UPat.src(u)), one_alt(O.UPat.src(u)), False{}, False{}, Nil{})
 
 # ONE OR CLAUSE MAX. upat.py:82 -- several OR clauses are replaced by the
-
-def ors_of(two: Bool, ors: List<&2, C>) -> List<&2, C>:
-  match two:
-    case True{}: [C{CTOp{O.OpsOR{}}, LNone{}, map_and(prod.go(ors, [[]]))}]
-    case False{}: ors
 
 def do_process_and.of6(dd: List<&2, C>, found: Bool) -> Maybe<&2, C>:
   match found:
@@ -671,17 +616,17 @@ def do_process_and.of2(+ors: List<&2, C>, flat: Bool, ored: Bool, has: Bool, pre
     case True{}: do_process_and.of1(ors, ored, flat, pred, r)
     case False{}: do_process_and.of4(ors, flat, False{}, pred, Rec{ors, empty_ds(), False{}})
 
-def do_process_and.of1.go(ors: List<&2, C>, flat: Bool, +two: Bool, ored: Bool, has: Bool, +r: Rp) -> Maybe<&2, C>:
-  do_process_and.of2(ors_of(two, ors), Bool.or(flat, two), ored, has, Rp.pred(r), r)
+def do_process_and.of1.go(+ors: List<&2, C>, flat: Bool, +two: Bool, ored: Bool, has: Bool, +r: Rp) -> Maybe<&2, C>:
+  do_process_and.of2(Bool.pick(List<&2, C>, two, [C{CTOp{O.OpsOR{}}, LNone{}, map_and(prod.go(ors, [[]]))}], ors), Bool.or(flat, two), ored, has, Rp.pred(r), r)
 
 
 def do_process_and.of0.hit(big: Bool, +ors: List<&2, C>, flat: Bool, +r: Rp) -> Maybe<&2, C>:
   match big:
     case True{}: Some{marker()}
-    case False{}: do_process_and.of1.go(ors, flat, ge2(List.length(&2, C, ors)), ne(ors), ne(Rp.extra(r)), r)
+    case False{}: do_process_and.of1.go(ors, flat, Nat.is_ge(List.length(&2, C, ors), 2n), ne(ors), ne(Rp.extra(r)), r)
 
 def do_process_and.of0(+ors: List<&2, C>, flat: Bool, +r: Rp) -> Maybe<&2, C>:
-  do_process_and.of0.hit(ge4(List.length(&2, C, ors)), ors, flat, r)
+  do_process_and.of0.hit(Nat.is_ge(List.length(&2, C, ors), 4n), ors, flat, r)
 
 def do_process_and.of0.of(+ss: List<&2, C>, +sp: Sp) -> Maybe<&2, C>:
   do_process_and.of0(Sp.ors(sp), Sp.flat(sp), part.go(Sp.srcs(sp), Rp{Nil{}, Nil{}}))
@@ -716,8 +661,8 @@ def W.d(x: W) -> List<&2, Bind>:
 def wrap.found(+bs: List<&2, Bind>, ans: Maybe<&2, String>, +lit: Lit) -> Maybe<&2, String>:
   match bs:
     case Nil{}: ans
-    case b <> t: Bool.pick(Maybe<&2, String>, eq_lit(Bind.lit(b), lit), Some{Bind.name(b)},
-      wrap.found(t, ans, lit))
+    case Bind{name, +lit2} <> t:
+      Bool.pick(Maybe<&2, String>, eq_lit(lit2, lit), Some{name}, wrap.found(t, ans, lit))
 
 def wrap.fresh(+n: U32, lit: Lit, +d: List<&2, Bind>) -> W:
   +nm: String = String.concat(["a", U32.show(n)])
@@ -739,12 +684,9 @@ def wrap.rebuild.put(op: CTag, lit: Lit, +kids: List<&2, C>) -> C:
     case CTOp{O.OpsPYLITERAL{}}: C{CTText{}, lit, Nil{}}
     case _ : C{op, lit, kids}
 
-def wrap.rebuild.of(x: C, +kids: List<&2, C>) -> C:
+def wrap.rebuild(x: C, +kids: List<&2, C>) -> C:
   match x:
     case C{op, lit, k}: wrap.rebuild.put(op, lit, kids)
-
-def wrap.rebuild(x: C, +kids: List<&2, C>) -> C:
-  wrap.rebuild.of(x, kids)
 
 
 def wrap.go(+f: Nat, +ss: List<&2, C>, n: U32, +d: List<&2, Bind>, acc: List<&2, C>) -> W:
@@ -890,12 +832,9 @@ def start_ss(t: C) -> List<&2, C>:
   match t:
     case C{+op, lit, +k}: start_ss.of(t, op, k)
 
-def final_render.of(+r: Rend, orp: List<&2, String>, bad: Bool, +has_ctx: Bool, depth: U32) -> Maybe<&2, List<&2, String>>:
-  final_lines(bad, orp, r, has_ctx, depth)
-
 def final_render(t: C, +has_ctx: Bool, f: Nat) -> Maybe<&2, List<&2, String>>:
   +r: Rend = rend.go(f, start_ss(t), Rend{Nil{}, Nil{}, Nil{}, False{}}, has_ctx, 1, False{})
-  final_render.of(r, Rend.orp(r), Rend.bad(r), has_ctx, 1)
+  final_lines(Rend.bad(r), Rend.orp(r), r, has_ctx, 1)
 
 def is_ci(op: CTag) -> Bool:
   match op:
@@ -935,13 +874,10 @@ def idx.of(+a: C, alts: List<&2, C>) -> Maybe<&2, C>:
     case Nil{}: None{}
     case +b <> t: idx.two(a, b, ne(t))
 
-def idx.lit(alts: List<&2, C>) -> Maybe<&2, C>:
-  match alts:
+def idx(ss: List<&2, C>) -> Maybe<&2, C>:
+  match ss:
     case Nil{}: None{}
     case +a <> t: idx.of(a, t)
-
-def idx(ss: List<&2, C>) -> Maybe<&2, C>:
-  idx.lit(ss)
 
 
 def head_or(ps: List<&2, String>) -> String:
@@ -961,16 +897,11 @@ def fmt.hole(ps: List<&2, String>, +args: List<&2, C>, k: U32, acc: List<&2, Str
     case _ <> rest: List.append(&2, String, List.append(&2, String, acc,
       [ctext.m(List.get(&2, C, args, U32.to_nat(k)))]), [fmt.lit(ps)])
 
-def fmt.put(first: Bool, p: String, +args: List<&2, C>, k: U32, acc: List<&2, String>) -> List<&2, String>:
-  match first:
-    case True{}: List.append(&2, String, acc, [p])
-    case False{}: fmt.hole(String.split(p, '}'), args, k, acc)
-
-def fmt.go(+ps: List<&2, String>, +args: List<&2, C>, +k: U32, +first: Bool, acc: List<&2, String>) -> String:
+def fmt.go(+ps: List<&2, String>, +args: List<&2, C>, +k: U32, +first: Bool, +acc: List<&2, String>) -> String:
   match ps:
     case Nil{}: String.concat(acc)
     case p <> t: fmt.go(t, args, Bool.pick(U32, first, k, U32.add(k, 1)), False{},
-      fmt.put(first, p, args, k, acc))
+      H.if_lazy(&2, List<&2, String>, first, u => List.append(&2, String, acc, [p]), u => fmt.hole(String.split(p, '}'), args, k, acc)))
 
 def fmt.of(fmt: String, +args: List<&2, C>, acc: List<&2, String>) -> String:
   fmt.go(String.split(fmt, '{'), args, 0, True{}, acc)
@@ -982,16 +913,11 @@ def rule.of(op: CTag, lit: Lit, +ns: List<&2, C>) -> C:
     case CTCall{}: C{CTText{}, LText{fmt.of(text_of(lit.text(lit)), ns, Nil{})}, Nil{}}
     case _ : C{op, lit, ns}
 
-def rule.join(ci: Bool, op: CTag, lit: Lit, +ns: List<&2, C>) -> C:
-  match ci:
-    case True{}: rule.of(op, lit, ns)
-    case False{}: C{op, lit, ns}
 
-
-def rule.hit(hit: Maybe<&2, C>, ci: Bool, op: CTag, lit: Lit, +ns: List<&2, C>) -> C:
+def rule.hit(hit: Maybe<&2, C>, ci: Bool, +op: CTag, +lit: Lit, +ns: List<&2, C>) -> C:
   match hit:
     case Some{c}: c
-    case None{}: rule.join(ci, op, lit, ns)
+    case None{}: Bool.pick(C, ci, rule.of(op, lit, ns), C{op, lit, ns})
 
 def rule(op: CTag, lit: Lit, +ns: List<&2, C>) -> C:
   rule.hit(idx(ns), all_ci(ns), op, lit, ns)
@@ -1040,9 +966,6 @@ def proc.node(+op: CTag, +lit: Lit, b: Pg, a: Pg) -> Pg:
         case False{}: proc.step(op, lit, cs, a)
 
 
-def proc.join(+a: Pg, +r: Pg) -> Pg:
-  Pg{Pg.cs(r), Bool.or(Pg.ch(r), Pg.ch(a))}
-
 def proc.go(+ss: List<&2, C>) -> Pg:
   match ss:
     case Nil{}: Pg{Nil{}, False{}}
@@ -1050,7 +973,7 @@ def proc.go(+ss: List<&2, C>) -> Pg:
       +b: Pg = proc.go(k)
       +a: Pg = proc.go(t)
       +r: Pg = proc.node(op, lit, b, a)
-      proc.join(a, r)
+      Pg{Pg.cs(r), Bool.or(Pg.ch(r), Pg.ch(a))}
 
 
 def proc(t: C) -> Pg:
@@ -1083,22 +1006,16 @@ def code_of(rendered: Maybe<&2, List<&2, String>>, +dyn: List<&2, Bind>) -> Mayb
     case Some{ls}: Some{Code{String.join(List.append(&2, String,
       ["def compiled_match(uop, ctx):"], List.append(&2, String, ls, ["  return None"])), "\n"), dyn}}
 
-def get_code.of6(rendered: Maybe<&2, List<&2, String>>, +dyn: List<&2, Bind>) -> Maybe<&2, Code>:
-  code_of(rendered, dyn)
-
 # _get_code -- upat.py:162. The three passes, in Python's order and with
 
 def get_code.of5(+t: C, +w: W, has_ctx: Bool, f: Nat) -> Maybe<&2, Code>:
-  get_code.of6(final_render(render(head1c(W.w(w))), has_ctx, f), W.d(w))
+  code_of(final_render(render(head1c(W.w(w))), has_ctx, f), W.d(w))
 
 def get_code.of4(+t: C, has_ctx: Bool, +f: Nat) -> Maybe<&2, Code>:
   get_code.of5(t, wrap(t, f), has_ctx, f)
 
-def get_code.of3(+gs: List<&2, List<&2, C>>, has_ctx: Bool, +f: Nat) -> Maybe<&2, Code>:
-  get_code.of4(proc_fix(f, group1(gs)), has_ctx, f)
-
 def get_code.of2(+pat: O.Pat, +u: O.UPat, +has_ctx: Bool, +f: Nat) -> Maybe<&2, Code>:
-  get_code.of3(get_clause(pat, u, base_clause(), 0, f), has_ctx, f)
+  get_code.of4(proc_fix(f, group1(get_clause(pat, u, base_clause(), 0, f))), has_ctx, f)
 
 
 def get_code.broken(bad: Bool, +pat: O.Pat, +u: O.UPat, has_ctx: Bool, f: Nat) -> Maybe<&2, Code>:
@@ -1126,7 +1043,7 @@ def Code.dyn(c: Code) -> List<&2, Bind>:
 def dyn_names(bs: List<&2, Bind>) -> List<&2, String>:
   match bs:
     case Nil{}: Nil{}
-    case b <> t: List.append(&2, String, [Bind.name(b)], dyn_names(t))
+    case Bind{name, lit} <> t: List.append(&2, String, [name], dyn_names(t))
 
 def eq_strs(xs: List<&2, String>, ys: List<&2, String>) -> Bool:
   match xs:

@@ -20,14 +20,11 @@ def sint_show(+x: U32) -> String:
 
 def f32_repr(+x: F32) -> String: FR.repr(x)
 
-def sint_i64.of(fits: Bool, +x: H.I64) -> String:
-  Bool.pick(String, fits, sint_show(H.lo32(x)), H.i64_show(H.hi32(x), H.lo32(x)))
-
 def i64_fits_i32(+x: H.I64) -> Bool:
   U32.is_eq(H.hi32(x), H.match_hi(H.i32_is_neg(H.lo32(x))))
 
 def sint_i64(+x: H.I64) -> String:
-  sint_i64.of(i64_fits_i32(x), x)
+  Bool.pick(String, i64_fits_i32(x), sint_show(H.lo32(x)), H.i64_show(H.hi32(x), H.lo32(x)))
 
 def const_repr.cfloat(+f: F32) -> String:
   String.concat(["ConstFloat(", f32_repr(f), ")"])
@@ -198,12 +195,6 @@ def ci_hcq(m: Maybe<&2, O.HCQInfo>) -> String:
     case None{}: "None"
     case Some{h}: "HCQInfo(...)"
 
-def ci_inline() -> O.CallInfo:
-  O.CallInfo{False{}, False{}, False{}, True{}, None{}}
-
-def ci_pre() -> O.CallInfo:
-  O.CallInfo{False{}, True{}, False{}, False{}, None{}}
-
 def acall_repr(+ci: O.CallInfo) -> String:
   String.concat(["CallInfo(", ci_grad(O.CallInfo.grad_fxn(ci)), ", ", Bool.show(O.CallInfo.precompile(ci)),
     ", ", Bool.show(O.CallInfo.precompile_backward(ci)), ", ", Bool.show(O.CallInfo.inline(ci)), ", ",
@@ -296,11 +287,8 @@ def tag_is_none(t: O.Tag) -> Bool:
     case O.TNone{}: True{}
     case _: False{}
 
-def tagstr.of(t: O.Tag, isnone: Bool) -> String:
-  Bool.pick(String, isnone, "", String.concat([", tag=", tag_str(t)]))
-
 def tagstr(+t: O.Tag) -> String:
-  tagstr.of(t, tag_is_none(t))
+  Bool.pick(String, tag_is_none(t), "", String.concat([", tag=", tag_str(t)]))
 
 # `syms` -- render.py:25. `for debug`: the spelling of each binary operator, and
 
@@ -349,21 +337,14 @@ def strip_binary_parens(+ar: O.Arena, +u: U32, left: String, right: String) -> S
   sbp_arm(has_precedence(O.Arena.op(ar, u)), ar, u, precedence_of(O.Arena.op(ar, u)), left, right)
 
 # `range_str` -- ops.py:95. Rebuilt here because it is ABSENT from ops.bend
-def range_str.one(+x: U32) -> String:
-  Bool.pick(String, sint_show.half(x), String.concat(["m", sint_show(U32.sub(0, x))]), sint_show(x))
-
 def range_str.go(ids: List<&2, U32>) -> List<&2, String>:
   match ids:
     case Nil{}: Nil{}
-    case h <> t: range_str.one(h) <> range_str.go(t)
+    case +h <> t:
+      (Bool.pick(String, sint_show.half(h), String.concat(["m", sint_show(U32.sub(0, h))]), sint_show(h)))
+        <> range_str.go(t)
 
-def range_str.of(at: O.AxisType, +ids: List<&2, U32>) -> String:
-  String.join(range_str.go(ids), "_")
 
-def range_str.color(f: H.Flags, at: O.AxisType, s: String) -> String:
-  H.colored(f, s, H.color_of(O.axis_colors(at)), False{})
-
-# `multirange_str` -- ops.py:99.
 def lt_u32(xs: List<&2, U32>, ys: List<&2, U32>) -> Bool:
   match xs:
     case Nil{}: False{}
@@ -372,24 +353,17 @@ def lt_u32(xs: List<&2, U32>, ys: List<&2, U32>) -> Bool:
         case Nil{}: True{}
         case +g <> u: Bool.or(U32.is_lt(h, g), Bool.and(U32.is_eq(h, g), lt_u32(t, u)))
 
-def range_lt.put(idslt: Bool, +xs: List<&2, U32>, atx: O.AxisType, aty: O.AxisType) -> Bool:
-  Bool.pick(Bool, idslt, U32.is_lt(O.AxisType.value(atx), O.AxisType.value(aty)), False{})
-
-def range_lt.ids2(y: O.Arg, +xs: List<&2, U32>, atx: O.AxisType) -> Bool:
-  match y:
-    case O.ARange{ys, aty}: range_lt.put(lt_u32(xs, ys), xs, atx, aty)
-    case _: False{}
-
-def range_lt.ids(x: O.Arg, y: O.Arg) -> Bool:
-  match x:
-    case O.ARange{xs, atx}: range_lt.ids2(y, xs, atx)
-    case _: False{}
 
 def range_lt.of(x: O.Arg, y: O.Arg) -> Bool:
-  range_lt.ids(x, y)
+  match x y:
+    case O.ARange{xs, atx} O.ARange{ys, aty}:
+      Bool.pick(Bool, lt_u32(xs, ys), U32.is_lt(O.AxisType.value(atx), O.AxisType.value(aty)), False{})
+    case _ _: False{}
+
 
 def range_lt(+ar: O.Arena, x: U32, y: U32) -> Bool:
   range_lt.of(O.Arena.arg(ar, x), O.Arena.arg(ar, y))
+
 
 def u32_ins(+ar: O.Arena, +x: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match acc:
@@ -402,12 +376,6 @@ def u32_isort.go(+ar: O.Arena, xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&
     case h <> t: u32_isort.go(ar, t, u32_ins(ar, h, acc))
 
 def u32_isort(ar: O.Arena, xs: List<&2, U32>) -> List<&2, U32>: u32_isort.go(ar, xs, Nil{})
-
-def multirange_str.n(+sd: Nat, +n: Nat) -> Nat:
-  Bool.pick(Nat, Nat.is_le(n, sd), Nat.sub(sd, n), 0n)
-
-def multirange_str.pad(+s: String, sd: U32) -> String:
-  String.concat([s, String.repeat(" ", multirange_str.n(U32.to_nat(sd), String.length(H.ansistrip(s))))])
 
 def range_at.of(a: O.Arg) -> O.AxisType:
   match a:
@@ -426,15 +394,17 @@ def range_ids(+ar: O.Arena, u: U32) -> List<&2, U32>:
   range_ids.of(O.Arena.arg(ar, u))
 
 def multirange_str.of(+f: H.Flags, +at: O.AxisType, +ids: List<&2, U32>) -> String:
-  range_str.color(f, at, range_str.of(at, ids))
+  H.colored(f, String.join(range_str.go(ids), "_"), H.color_of(O.axis_colors(at)), False{})
 
 def multirange_str.go(+f: H.Flags, +ar: O.Arena, rngs: List<&2, U32>) -> List<&2, String>:
   match rngs:
     case Nil{}: Nil{}
     case +u <> t: multirange_str.of(f, range_at(ar, u), range_ids(ar, u)) <> multirange_str.go(f, ar, t)
 
-def multirange_str(+f: H.Flags, +ar: O.Arena, +rngs: List<&2, U32>, pad: U32) -> String:
-  multirange_str.pad(String.join(multirange_str.go(f, ar, u32_isort(ar, rngs)), ","), pad)
+def multirange_str(+f: H.Flags, +ar: O.Arena, +rngs: List<&2, U32>, +pad: U32) -> String:
+  +s = String.join(multirange_str.go(f, ar, u32_isort(ar, rngs)), ",")
+  +n = Nat.sub(U32.to_nat(pad), String.length(H.ansistrip(s)))
+  String.concat([s, String.repeat(" ", Bool.pick(Nat, Nat.is_le(String.length(H.ansistrip(s)), U32.to_nat(pad)), n, 0n))])
 
 
 type Ctx is Data:
@@ -493,11 +463,6 @@ def ord3(lt: Bool, gt: Bool) -> U32:
     case True{} _: 1
     case _ True{}: 2
     case _ _     : 0
-
-def tup_lift(z: Bool, c: U32) -> Maybe<&2, U32>:
-  match z:
-    case True{} : None{}
-    case False{}: Some{c}
 
 def lt_then(z: Bool, a: U32, b: U32) -> U32:
   match z:
@@ -613,17 +578,8 @@ def ismeta_of(a: O.Arg) -> Bool:
     case O.ANone{}: False{}
     case _: True{}
 
-def pmp.fb.args.of(ismeta: Bool, +s: String) -> String:
-  Bool.pick(String, ismeta, String.concat([", ", s, ")"]), ")")
-
-def pmp.fb.args(+ar: O.Arena, +u: U32, a: O.Arg, ismeta: Bool) -> String:
-  pmp.fb.args.of(ismeta, arg_repr(ar, u, a))
-
-def pmp.fb.of(ismeta: Bool, +ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  String.concat(["UOp(", O.Ops.name(O.Arena.op(ar, u)), ", ", srcs(ctx, O.Arena.srcs(ar, u)), pmp.fb.args(ar, u, O.Arena.arg(ar, u), ismeta)])
-
 def pmp.fb(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  pmp.fb.of(ismeta_of(O.Arena.arg(ar, u)), ar, ctx, u)
+  String.concat(["UOp(", O.Ops.name(O.Arena.op(ar, u)), ", ", srcs(ctx, O.Arena.srcs(ar, u)), (Bool.pick(String, ismeta_of(O.Arena.arg(ar, u)), String.concat([", ", arg_repr(ar, u, O.Arena.arg(ar, u)), ")"]), ")"))])
 
 def val_str.v(v: O.Const) -> String:
   match v:
@@ -632,49 +588,34 @@ def val_str.v(v: O.Const) -> String:
     case O.CFloat{f}: f32_repr(f)
     case O.CInvalid{}: "Invalid"
 
-def val_str.of(a: O.Arg) -> String:
+def val_str(a: O.Arg) -> String:
   match a:
     case O.APy{v}: val_str.v(v)
     case _: "?"
 
-def val_str(a: O.Arg) -> String: val_str.of(a)
-
-def pmp.const.of(zero: Bool, +ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, zero, String.concat(["UOp.const(", val_str(O.Arena.arg(ar, u)), ")"]), pmp.fb(ar, ctx, u))
-
 def pmp.const(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  pmp.const.of(U32.is_zero(O.Arena.nsrc(ar, u)), ar, ctx, u)
-
-def dt_same.of(a: S.Dt, b: S.Dt) -> Bool: O.eq_dt(a, b)
-
-def pmp.cast.of(same: Bool, +ar: O.Arena, tb: F.Table, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, same, pmp.fb(ar, ctx, u),
-    String.concat([ctx_get(ctx, O.Arena.src0(ar, u)), ".", op_lower(O.Arena.op(ar, u)), "(", dt_repr(dt_of(tb, ar, u)), ")"]))
+  Bool.pick(String, U32.is_zero(O.Arena.nsrc(ar, u)), String.concat(["UOp.const(", val_str(O.Arena.arg(ar, u)), ")"]), pmp.fb(ar, ctx, u))
 
 def dt_same(+tb: F.Table, +ar: O.Arena, +u: U32) -> Bool:
-  dt_same.of(dt_of(tb, ar, u), dt_of(tb, ar, O.Arena.src0(ar, u)))
+  O.eq_dt(dt_of(tb, ar, u), dt_of(tb, ar, O.Arena.src0(ar, u)))
 
-def is_const.of(op: O.Op) -> Bool:
+def pmp.cast(+ar: O.Arena, +tb: F.Table, +ctx: Ctx, +u: U32) -> String:
+  Bool.pick(String, dt_same(tb, ar, u), pmp.fb(ar, ctx, u),
+    String.concat([ctx_get(ctx, O.Arena.src0(ar, u)), ".", op_lower(O.Arena.op(ar, u)), "(", dt_repr(dt_of(tb, ar, u)), ")"]))
+
+def is_const_op(op: O.Op) -> Bool:
   match op:
     case O.OpsCONST{}: True{}
     case _: False{}
 
-def is_const(ar: O.Arena, u: U32) -> Bool: is_const.of(O.Arena.op(ar, u))
-
-def pmp.special.of(one: Bool, isconst: Bool, +ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, Bool.not(one), pmp.fb(ar, ctx, u),
-    Bool.pick(String, Bool.not(isconst), pmp.fb(ar, ctx, u),
+def pmp.special(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
+  Bool.pick(String, Bool.not(Nat.is_eq(List.length(&2, U32, O.Arena.srcs(ar, u)), 1n)), pmp.fb(ar, ctx, u),
+    Bool.pick(String, Bool.not(is_const_op(O.Arena.op(ar, O.Arena.src0(ar, u)))), pmp.fb(ar, ctx, u),
       String.concat(["UOp.special(", val_str(O.Arena.arg(ar, O.Arena.src0(ar, u))), ", ", arg_repr(ar, u, O.Arena.arg(ar, u)), ")"])))
 
-def pmp.special(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  pmp.special.of(Nat.is_eq(List.length(&2, U32, O.Arena.srcs(ar, u)), 1n), is_const(ar, O.Arena.src0(ar, u)), ar, ctx, u)
-
-def pmp.copy.of(any: Bool, +ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, Bool.not(any), pmp.fb(ar, ctx, u),
+def pmp.copy(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
+  Bool.pick(String, Bool.not(Nat.is_le(1n, List.length(&2, U32, O.Arena.srcs(ar, u)))), pmp.fb(ar, ctx, u),
     String.concat([ctx_get(ctx, O.Arena.src0(ar, u)), ".copy_to_device(", arg_repr(ar, u, O.Arena.arg(ar, u)), ")"]))
-
-def pmp.copy(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  pmp.copy.of(Nat.is_le(1n, List.length(&2, U32, O.Arena.srcs(ar, u))), ar, ctx, u)
 
 def pmp.cfn(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
   String.concat(["UOp(Ops.NATIVE, src=", srcs(ctx, O.Arena.srcs(ar, u)), ", arg=", arg_repr(ar, u, O.Arena.arg(ar, u)), ")"])
@@ -701,12 +642,6 @@ def range_tuple.go(n: Nat, +p: Nat, acc: List<&2, U32>) -> List<&2, U32>:
 def range_tuple(n: U32) -> String:
   String.concat(["(", String.join(u32_list_repr.go(range_tuple.go(U32.to_nat(n), 0n, Nil{})), ", "), ")"])
 
-def range_tail.of(n: Bool, +ss: List<&2, U32>, +ctx: Ctx) -> String:
-  Bool.pick(String, n, String.concat([", src=", srcs(ctx, ss)]), "")
-
-def range_pieces.tail(ids: List<&2, U32>, at: O.AxisType) -> List<&2, String>:
-  List.append(&2, String, List.append(&2, String, Nil{}, [peek_str(ids)]), [axis_repr(at)])
-
 def range_pieces(+ar: O.Arena, ctx: Ctx, +u: U32) -> List<&2, String>:
   List.append(&2, String, Nil{}, [val_str(O.Arena.arg(ar, O.Arena.src0(ar, u))),
     peek_str(range_ids(ar, u)), axis_repr(range_at(ar, u))])
@@ -714,15 +649,13 @@ def range_pieces(+ar: O.Arena, ctx: Ctx, +u: U32) -> List<&2, String>:
 def range_one_id(ids: List<&2, U32>) -> Bool:
   Nat.is_eq(List.length(&2, U32, ids), 1n)
 
-def pmp.range.of(any: Bool, isconst: Bool, one: Bool, +ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, Bool.not(any), pmp.fb(ar, ctx, u),
-    Bool.pick(String, Bool.not(isconst), pmp.fb(ar, ctx, u),
-      Bool.pick(String, Bool.not(one), pmp.fb(ar, ctx, u),
+def pmp.range(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
+  Bool.pick(String, Bool.not(Nat.is_le(1n, List.length(&2, U32, O.Arena.srcs(ar, u)))), pmp.fb(ar, ctx, u),
+    Bool.pick(String, Bool.not(is_const_op(O.Arena.op(ar, O.Arena.src0(ar, u)))), pmp.fb(ar, ctx, u),
+      Bool.pick(String, Bool.not(range_one_id(range_ids(ar, u))), pmp.fb(ar, ctx, u),
         String.concat(["UOp.range(", String.join(range_pieces(ar, ctx, u), ", "),
-          range_tail.of(Nat.is_le(2n, List.length(&2, U32, O.Arena.srcs(ar, u))), O.Arena.src_from(ar, u, 1), ctx), ")"]))))
-
-def pmp.range(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  pmp.range.of(Nat.is_le(1n, List.length(&2, U32, O.Arena.srcs(ar, u))), is_const(ar, O.Arena.src0(ar, u)), range_one_id(range_ids(ar, u)), ar, ctx, u)
+          Bool.pick(String, Nat.is_le(2n, List.length(&2, U32, O.Arena.srcs(ar, u))),
+            String.concat([", src=", srcs(ctx, O.Arena.src_from(ar, u, 1))]), ""), ")"]))))
 
 def pmp.alu.where(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
   String.concat([ctx_get(ctx, O.Arena.src0(ar, u)), ".alu(", O.Ops.name(O.Arena.op(ar, u)), ", ", ctx_get(ctx, O.Arena.src(ar, u, 1)), ", ", ctx_get(ctx, O.Arena.src(ar, u, 2)), ")"])
@@ -730,14 +663,11 @@ def pmp.alu.where(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
 def pmp.alu.bin(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
   String.concat([ctx_get(ctx, O.Arena.src0(ar, u)), ".alu(", O.Ops.name(O.Arena.op(ar, u)), ", ", ctx_get(ctx, O.Arena.src(ar, u, 1)), ")"])
 
-def pmp.syms.of(two: Bool, +ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, two, strip_binary_parens(ar, u, ctx_get(ctx, O.Arena.src0(ar, u)), ctx_get(ctx, O.Arena.src(ar, u, 1))), pmp.alu.bin(ar, ctx, u))
+def pmp.syms(+ar: O.Arena,+ctx: Ctx, +u: U32) -> String:
+  Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Arena.srcs(ar, u)), 2n), strip_binary_parens(ar, u, ctx_get(ctx, O.Arena.src0(ar, u)), ctx_get(ctx, O.Arena.src(ar, u, 1))), pmp.alu.bin(ar, ctx, u))
 
-def pmp.syms(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  pmp.syms.of(Nat.is_eq(List.length(&2, U32, O.Arena.srcs(ar, u)), 2n), ar, ctx, u)
-
-def arg_clause.of(+ar: O.Arena, +u: U32, ismeta: Bool, a: O.Arg) -> String:
-  Bool.pick(String, ismeta, String.concat(["arg=", arg_repr(ar, u, a)]), "")
+def arg_clause(+ar: O.Arena, +u: U32, +a: O.Arg) -> String:
+  Bool.pick(String, ismeta_of(a), String.concat(["arg=", arg_repr(ar, u, a)]), "")
 
 def sugar_args.go(ar: O.Arena, +ctx: Ctx, u: U32, +ss: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match ss:
@@ -765,7 +695,7 @@ type Cons is Data:
 
 # `to_render` -- render.py:151-164, the decision of which nodes get their own
 
-def not_rendered(op: O.Op) -> Bool: is_const.of(op)
+def not_rendered(op: O.Op) -> Bool: is_const_op(op)
 
 def always_rendered(op: O.Op) -> Bool:
   match op:
@@ -810,30 +740,22 @@ def op_depth.go(+ss: List<&2, U32>, +dep: Map<&2, U32>, acc: U32) -> U32:
     case Nil{}: acc
     case s <> t: op_depth.go(t, dep, U32.max(acc, cu32(dep, s)))
 
-def rws_dep.of(intr: Bool, d: U32, +dep: Map<&2, U32>, u: U32) -> Map<&2, U32>:
+def rws_dep(+dep: Map<&2, U32>, u: U32, d: U32, intr: Bool) -> Map<&2, U32>:
   Map.set(&2, U32, dep, U32.show(u), Bool.pick(U32, intr, 0, d))
 
-def rws_dep(+dep: Map<&2, U32>, u: U32, d: U32, intr: Bool) -> Map<&2, U32>:
-  rws_dep.of(intr, d, dep, u)
-
 # Python parser") is why it is not infinity. render.py:140 -- the split keeps
-def rws_trn.of(write: Bool, +tr: Map<&2, U32>, u: U32) -> Map<&2, U32>:
-  Bool.pick(Map<&2, U32>, write, tr_set(tr, u), tr)
-
 def rws_trn(+tr: Map<&2, U32>, u: U32, d: U32, intr: Bool) -> Map<&2, U32>:
-  rws_trn.of(Bool.or(intr, U32.is_gt(d, 100)), tr, u)
+  Bool.pick(Map<&2, U32>, Bool.or(intr, U32.is_gt(d, 100)), tr_set(tr, u), tr)
 
 def rws_key(last: U32, i: U32, u: U32) -> String:
   Bool.pick(String, U32.is_eq(u, last), "ast", String.concat(["c", U32.show(i)]))
 
 # Python reads here as the FALSE arm. Getting this backwards puts every rendered
-def rws_ren.pick(intr: Bool, +ren: String, +last: U32, +i: U32, +u: U32, +ctx: Ctx, +ret: List<&2, Bind>, +dep: Map<&2, U32>, +trn: Map<&2, U32>) -> RWS:
+def rws_ren(intr: Bool, +ren: String, last: U32, i: U32, +u: U32, +ctx: Ctx, +ret: List<&2, Bind>, +dep: Map<&2, U32>, +trn: Map<&2, U32>) -> RWS:
+  +k = rws_key(last, i, u)
   Bool.pick(RWS, intr,
-    RWS{ctx_put(ctx, u, rws_key(last, i, u)), List.append(&2, Bind, ret, [Bind{rws_key(last, i, u), ren}]), dep, trn},
+    RWS{ctx_put(ctx, u, k), List.append(&2, Bind, ret, [Bind{k, ren}]), dep, trn},
     RWS{ctx_put(ctx, u, ren), ret, dep, trn})
-
-def rws_ren.of(intr: Bool, +ren: String, last: U32, i: U32, +u: U32, +ctx: Ctx, +ret: List<&2, Bind>, +dep: Map<&2, U32>, +trn: Map<&2, U32>) -> RWS:
-  rws_ren.pick(intr, ren, last, i, u, ctx, ret, dep, trn)
 
 def rws_ret(st: RWS) -> List<&2, Bind>:
   match st:
@@ -844,31 +766,20 @@ def last_of(xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.last(&2, U32,
 def op_depth(+ar: O.Arena, u: U32, +dep: Map<&2, U32>) -> U32:
   U32.add(1, op_depth.go(O.Arena.srcs(ar, u), dep, 0))
 
-def pmp.cast(+ar: O.Arena, +tb: F.Table, ctx: Ctx, +u: U32) -> String:
-  pmp.cast.of(dt_same(tb, ar, u), ar, tb, ctx, u)
-
-def arg_clause(+ar: O.Arena, +u: U32, +a: O.Arg) -> String:
-  arg_clause.of(ar, u, ismeta_of(a), a)
-
 def sugar_tail(+ar: O.Arena, +u: U32, +acc: List<&2, String>) -> List<&2, String>:
   Bool.pick(List<&2, String>, ismeta_of(O.Arena.arg(ar, u)), List.append(&2, String, acc, [arg_clause(ar, u, O.Arena.arg(ar, u))]), acc)
 
 def sugar_args(+ar: O.Arena, ctx: Ctx, +u: U32, +acc: List<&2, String>) -> List<&2, String>:
   sugar_args.go(ar, ctx, u, O.Arena.src_from(ar, u, 1), sugar_tail(ar, u, acc))
-def pmp.sugar.of(zero: Bool, +ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, zero,
-    String.concat(["UOp.", op_lower(O.Arena.op(ar, u)), "(", String.join(sugar_args(ar, ctx, u, Nil{}), ", "), ")"]),
-    String.concat([ctx_get(ctx, O.Arena.src0(ar, u)), ".", op_lower(O.Arena.op(ar, u)), "(", String.join(sugar_args(ar, ctx, u, Nil{}), ", "), ")"]))
+def pmp.sugar(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
+  +ss = String.join(sugar_args(ar, ctx, u, Nil{}), ", ")
+  Bool.pick(String, U32.is_zero(O.Arena.nsrc(ar, u)),
+    String.concat(["UOp.", op_lower(O.Arena.op(ar, u)), "(", ss, ")"]),
+    String.concat([ctx_get(ctx, O.Arena.src0(ar, u)), ".", op_lower(O.Arena.op(ar, u)), "(", ss, ")"]))
 
-def pmp.sugar(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  pmp.sugar.of(U32.is_zero(O.Arena.nsrc(ar, u)), ar, ctx, u)
-
-def pmp.reduce.of(has: Bool, +ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, Bool.not(has), pmp.sugar(ar, ctx, u),
+def pmp.reduce(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
+  Bool.pick(String, Bool.not(Nat.is_le(1n, U32.to_nat(reduce_axes(ar, u)))), pmp.sugar(ar, ctx, u),
     String.concat([ctx_get(ctx, O.Arena.src0(ar, u)), "._rop(", reduce_op(ar, u), ", ", range_tuple(reduce_axes(ar, u)), ")"]))
-
-def pmp.reduce(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  pmp.reduce.of(Nat.is_le(1n, U32.to_nat(reduce_axes(ar, u))), ar, ctx, u)
 
 def pmp.go.of(op: O.Op, ar: O.Arena, tb: F.Table, ctx: Ctx, u: U32) -> String:
   match op:
@@ -923,15 +834,12 @@ def rtag(+t: O.Tag) -> String: rtag.of(t, "")
 def ren_str(+ar: O.Arena, tb: F.Table, ctx: Ctx, +u: U32) -> String:
   String.concat([pmp(ar, tb, ctx, u), rtag(O.Arena.tag(ar, u))])
 
-def rws_step.put(+d: U32, +intr: Bool, +ar: O.Arena, +tb: F.Table, last: U32, i: U32, +u: U32, +ctx: Ctx, +ret: List<&2, Bind>, +dep: Map<&2, U32>, +trn: Map<&2, U32>) -> RWS:
-  rws_ren.of(intr, ren_str(ar, tb, ctx, u), last, i, u, ctx, ret, rws_dep(dep, u, d, intr), rws_trn(trn, u, d, intr))
-
-def rws_step.of(+ar: O.Arena, +tb: F.Table, last: U32, i: U32, +u: U32, +ctx: Ctx, +ret: List<&2, Bind>, +dep: Map<&2, U32>, +trn: Map<&2, U32>) -> RWS:
-  rws_step.put(op_depth(ar, u, dep), chas(trn, u), ar, tb, last, i, u, ctx, ret, dep, trn)
-
 def rws_step(+ar: O.Arena, +tb: F.Table, last: U32, i: U32, +u: U32, +st: RWS) -> RWS:
   match st:
-    case RWS{ctx, ret, dep, trn}: rws_step.of(ar, tb, last, i, u, ctx, ret, dep, trn)
+    case RWS{ctx, ret, dep, trn}:
+      +d = op_depth(ar, u, dep)
+      rws_ren(chas(trn, u), ren_str(ar, tb, ctx, u), last, i, u, ctx, ret,
+        rws_dep(dep, u, d, chas(trn, u)), rws_trn(trn, u, d, chas(trn, u)))
 
 def rws.go(lst: List<&2, U32>, +ar: O.Arena, +tb: F.Table, +last: U32, +i: U32, +st: RWS) -> RWS:
   match lst:
@@ -941,12 +849,9 @@ def rws.go(lst: List<&2, U32>, +ar: O.Arena, +tb: F.Table, +last: U32, +i: U32, 
 def render_with_splits(+ar: O.Arena, +tb: F.Table, +lst: List<&2, U32>, +trn: Map<&2, U32>) -> List<&2, Bind>:
   rws_ret(rws.go(lst, ar, tb, last_of(lst), 0, RWS{ctx_new(), Nil{}, Map.new(&2, U32), trn}))
 
-def ret_row.of(k: String, +v: String) -> String:
-  String.concat([k, " = ", Bool.pick(String, H.is_wrapped(v), H.strip_parens(v), v)])
-
 def ret_row(p: Bind) -> String:
   match p:
-    case Bind{k, v}: ret_row.of(k, v)
+    case Bind{k, +v}: String.concat([k, " = ", Bool.pick(String, H.is_wrapped(v), H.strip_parens(v), v)])
 
 def ret_rows.go(ps: List<&2, Bind>) -> List<&2, String>:
   match ps:
@@ -955,35 +860,22 @@ def ret_rows.go(ps: List<&2, Bind>) -> List<&2, String>:
 
 def ret_rows(ps: List<&2, Bind>) -> List<&2, String>: ret_rows.go(ps)
 
-def Cons.seen(c: Cons) -> Map<&2, U32>:
-  match c:
-    case Cons{seen, cnt, who}: seen
-
-def Cons.cnt(c: Cons) -> Map<&2, U32>:
-  match c:
-    case Cons{seen, cnt, who}: cnt
-
-def Cons.who(c: Cons) -> Map<&2, U32>:
-  match c:
-    case Cons{seen, cnt, who}: who
-
-def cons_bump.write(u: U32, +s: U32, +c: Cons) -> Cons:
-  match c:
-    case Cons{seen, cnt, who}: Cons{seen, Map.set(&2, U32, cnt, U32.show(s), U32.add(cu32(cnt, s), 1)), Map.set(&2, U32, who, U32.show(s), u)}
-
 def cons_bump(+ar: O.Arena, +u: U32, +s: U32, +c: Cons) -> Cons:
-  Bool.pick(Cons, U32.is_eq(cu32(Cons.who(c), s), u), c, cons_bump.write(u, s, c))
+  match c:
+    case Cons{seen, cnt, who}:
+      Bool.pick(Cons, U32.is_eq(cu32(who, s), u), Cons{seen, cnt, who},
+        Cons{seen, Map.set(&2, U32, cnt, U32.show(s), U32.add(cu32(cnt, s), 1)),
+          Map.set(&2, U32, who, U32.show(s), u)})
 
 def cons_one(+ar: O.Arena, u: U32, +s: U32, +c: Cons) -> Cons:
-  Bool.pick(Cons, chas(Cons.seen(c), s), cons_bump(ar, u, s, c), c)
+  match c:
+    case Cons{seen, cnt, who}:
+      Bool.pick(Cons, chas(seen, s), cons_bump(ar, u, s, Cons{seen, cnt, who}), Cons{seen, cnt, who})
 
 def cons_add(+ss: List<&2, U32>, +ar: O.Arena, +u: U32, +c: Cons) -> Cons:
   match ss:
     case Nil{}: c
     case +s <> t: cons_add(t, ar, u, cons_one(ar, u, s, c))
-
-def consumers.empty() -> Cons:
-  Cons{Map.new(&2, U32), Map.new(&2, U32), Map.new(&2, U32)}
 
 def consumers.mark(+c: Cons, u: U32) -> Cons:
   match c:
@@ -998,43 +890,33 @@ def consumers.go(lst: List<&2, U32>, +ar: O.Arena, +c: Cons) -> Cons:
     case +u <> t: consumers.go(t, ar, consumers.step(ar, u, c))
 
 def consumers.new(+ar: O.Arena, lst: List<&2, U32>) -> Cons:
-  consumers.go(lst, ar, consumers.empty())
+  consumers.go(lst, ar, Cons{Map.new(&2, U32), Map.new(&2, U32), Map.new(&2, U32)})
 
 def uses(+ar: O.Arena, v: U32, u: U32) -> U32: uses.go(O.Arena.srcs(ar, v), u, 0)
 
-def tr_continue.of(+op: O.Op, +ar: O.Arena, +u: U32, +c: Cons) -> Bool:
-  Bool.or(not_rendered(op),
-    Bool.and(U32.is_eq(cu32(Cons.cnt(c), u), 1), Bool.and(U32.is_eq(uses(ar, cu32(Cons.who(c), u), u), 1), Bool.not(always_rendered(op)))))
+def tr_continue(+op: O.Op, +ar: O.Arena, +u: U32, +c: Cons) -> Bool:
+  match c:
+    case Cons{seen, cnt, who}:
+      Bool.or(not_rendered(op), Bool.and(U32.is_eq(cu32(cnt, u), 1),
+        Bool.and(U32.is_eq(uses(ar, cu32(who, u), u), 1), Bool.not(always_rendered(op)))))
 
-def tr_continue(op: O.Op, +ar: O.Arena, u: U32, +c: Cons) -> Bool:
-  tr_continue.of(op, ar, u, c)
-
-def tr_keep.of(op: O.Op, +ar: O.Arena, +u: U32, +tr: Map<&2, U32>, +c: Cons) -> Map<&2, U32>:
+def tr_keep(op: O.Op, +ar: O.Arena,+u: U32, +tr: Map<&2, U32>, +c: Cons) -> Map<&2, U32>:
   Bool.pick(Map<&2, U32>, tr_continue(op, ar, u, c), tr, tr_set(tr, u))
-
-def tr_keep(op: O.Op, +ar: O.Arena, u: U32, +tr: Map<&2, U32>, +c: Cons) -> Map<&2, U32>:
-  tr_keep.of(op, ar, u, tr, c)
 
 def tr_all(+ss: List<&2, U32>, +ar: O.Arena, +tr: Map<&2, U32>) -> Map<&2, U32>:
   match ss:
     case Nil{}: tr
     case +s <> t: tr_all(t, ar, tr_set(tr, s))
 
-def tr_of.of(op: O.Op, +ar: O.Arena, u: U32, +tr: Map<&2, U32>) -> Map<&2, U32>:
+def tr_of(op: O.Op,+ar: O.Arena,+u: U32,+tr: Map<&2, U32>) -> Map<&2, U32>:
   match op:
     case O.OpsSINK{}: tr_all(O.Arena.srcs(ar, u), ar, tr)
     case O.OpsSTORE{}: tr_set(tr, O.Arena.src(ar, u, 1))
     case O.OpsREDUCE{}: tr_set(tr, O.Arena.src0(ar, u))
     case _: tr
 
-def tr_of(op: O.Op, ar: O.Arena, u: U32, tr: Map<&2, U32>) -> Map<&2, U32>:
-  tr_of.of(op, ar, u, tr)
-
-def tr_push.of(op: O.Op, +op2: O.Op, +ar: O.Arena, u: U32, +tr: Map<&2, U32>) -> Map<&2, U32>:
-  Bool.pick(Map<&2, U32>, Bool.not(op_is_sink_or_store(op2)), tr, tr_of(op2, ar, u, tr))
-
-def tr_push(op: O.Op, +ar: O.Arena, +u: U32, +tr: Map<&2, U32>) -> Map<&2, U32>:
-  tr_push.of(O.Arena.op(ar, u), op, ar, u, tr)
+def tr_push(+op: O.Op, +ar: O.Arena, +u: U32, +tr: Map<&2, U32>) -> Map<&2, U32>:
+  Bool.pick(Map<&2, U32>, Bool.not(op_is_sink_or_store(op)), tr, tr_of(op, ar, u, tr))
 
 def to_render.go(lst: List<&2, U32>, +ar: O.Arena, +cs: Cons, +tr: Map<&2, U32>) -> Map<&2, U32>:
   match lst:
@@ -1067,20 +949,16 @@ def pa3() -> O.ParamArg:
 # `u.body` is `u.src[0]` -- ops.py:562-565 -- and it is a `# TODO(p3)` in
 
 
-
 # ==== render.py:18  `print_uops` ===========================================
 def pu_in(+xs: List<&2, U32>, x: U32) -> Bool: List.contains(U32, U32.is_eq, xs, x)
 
 
-def pu_val.of(arg: O.Arg) -> String:
+def pu_val(arg: O.Arg) -> String:
   match arg:
     case O.APy{O.CInt{i}}: H.i64_dec(i)
     case O.APy{O.CBool{b}}: Bool.show(b)
     case O.APy{O.CFloat{f}}: f32_repr(f)
     case _: "?"
-
-def pu_val(+ar: O.Arena, +x: U32) -> String:
-  pu_val.of(O.Arena.arg(ar, x))
 
 def pu_pos.go(+xs: List<&2, U32>, +x: U32, +n: U32) -> U32:
   match xs:
@@ -1092,7 +970,7 @@ def pu_pos(+xs: List<&2, U32>, +x: U32, +n: U32) -> U32: pu_pos.go(xs, x, n)
 def pu_src(+ar: O.Arena, +uops: List<&2, U32>, +x: U32) -> String:
   Bool.pick(String, pu_in(uops, x),
     Bool.pick(String, O.eq_op(O.Arena.op(ar, x), O.OpsCONST{}),
-      String.concat(["'", pu_val(ar, x), "'"]), U32.show(pu_pos(uops, x, 0))),
+      String.concat(["'", pu_val(O.Arena.arg(ar, x)), "'"]), U32.show(pu_pos(uops, x, 0))),
     "'--'")
 
 def pu_srcs.go(+ar: O.Arena, +uops: List<&2, U32>, +t: List<&2, U32>, +acc: String, first: Bool) -> String:
@@ -1105,20 +983,17 @@ def pu_srcs(+ar: O.Arena, uops: List<&2, U32>, +u: U32) -> String:
   pu_srcs.go(ar, uops, O.Arena.srcs(ar, u), "", True{})
 
 
-def pu_dtype.of(m: Maybe<&2, S.Dt>) -> String:
+def pu_dtype(m: Maybe<&2, S.Dt>) -> String:
   match m:
     case Some{d}: dt_repr(d)
     case None{}: "?"
-
-def pu_dtype(+tb: F.Table, +ar: O.Arena, +u: U32) -> String:
-  pu_dtype.of(F.UOp.dtype(ar, tb, u))
 
 def pu_line(+f: H.Flags, +rt: F.RTable, +tb: F.Table, +ar: O.Arena, +uops: List<&2, U32>, +i: U32, +u: U32) -> String:
   String.concat([
     H.pad_left(Nat.show(U32.to_nat(i)), 4), " ",
     H.pad_right(O.Ops.name(O.Arena.op(ar, u)), 20), ": ",
     multirange_str(f, ar, F.Rng.rs(F.UOp.ranges(ar, rt, u)), 10), " ",
-    H.pad_right(pu_dtype(tb, ar, u), 40), " ",
+    H.pad_right(pu_dtype(F.UOp.dtype(ar, tb, u)), 40), " ",
     H.pad_right(pu_srcs(ar, uops, u), 32), " ",
     arg_repr(ar, u, O.Arena.arg(ar, u))])
 
@@ -1129,7 +1004,6 @@ def pu_line.go(+f: H.Flags, +rt: F.RTable, +tb: F.Table, +ar: O.Arena, +uops: Li
 
 def print_uops(+ar: O.Arena, +uops: List<&2, U32>) -> List<&2, String>:
   pu_line.go(H.Flags.defaults(), F.Ranged.rt(F.ranged(ar)), F.UOp.fold(ar), ar, uops, uops, Nil{}, 0)
-
 
 
 # `pyrender` -- render.py:143-167. `lst = list(ast.toposort())`, the to_render
