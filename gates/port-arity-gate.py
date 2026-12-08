@@ -56,9 +56,11 @@ only walks `tinybendygrad/`. MEASURED 2026-12-07, with a resolver prototype that
 `--check-only` reads ALL PROOFS CHECK (bounded, 220 MB) -- an EARLIER reading here said "260
 `P.Node`/`P.Arena` sites at arity 4/2 (and does not typecheck)", and it was stale in both halves.
 `gates/fold_graph_census.bend` carries 2 `O.ParamArg` sites at 13 against 12 (its `--check-only`
-still fails, at :142) and `gates/rangify-gate.bend` one `RG.Eng` at 2 against 3 (still fails, at
-:31). NONE IS IN THIS GATE'S POPULATION, because a driver stale in arity is not a divergence
-from upstream -- it is a gate that cannot compile, and shipping it here would mean a baseline that
+still fails, at :142); `gates/rangify-gate.bend`'s one `RG.Eng` at 2 against 3 is FIXED (MEASURED
+2026-12-08: its `--check-only` reads ALL PROOFS CHECK and all 13 rows emit) and it is listed here
+because the defect was FOUND here, not because it is still one. NEITHER IS IN THIS GATE'S
+POPULATION, because a driver stale in arity is not a divergence from upstream -- it is a gate
+that cannot compile, and shipping it here would mean a baseline that
 blesses broken sites. `.agents/TODO.md`'s `gate-honesty` (10) carries it.
 """
 import ast

@@ -15,7 +15,7 @@ import sys
 
 from tinygrad.dtype import AddrSpace, dtypes
 from tinygrad.uop.ops import KernelInfo, Ops, ParamArg, UOp
-from tinygrad.schedule import create_schedule
+from tinygrad.codegen import create_schedule
 
 CODE = {
     Ops.BUFFER: 1, Ops.AFTER: 2, Ops.PARAM: 3, Ops.CALL: 4, Ops.END: 5,

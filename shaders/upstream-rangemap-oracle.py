@@ -31,7 +31,7 @@ ranges and the DISTANCE FIELD gets the second pair, because its consumers read i
 different ranges -- so upstream realizes exactly the `STORE` and the DISTANCE FIELD.
 """
 
-import tinygrad.schedule.indexing as IX
+import tinygrad.codegen.indexing as IX
 from tinygrad import Tensor
 
 N = 16

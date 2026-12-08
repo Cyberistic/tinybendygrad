@@ -16,6 +16,14 @@ import ./../tinybendygrad/uop/fold.bend as F
 import ./../tinybendygrad/codegen/indexing.bend as IX
 import ./../tinybendygrad/engine/realize.bend as RZ
 
+# `rr_range_map` RETURNS A PAIR `(O.Arena & RrMap)` -- the arena it GREW and the map -- because a
+# Bend arena is immutable, so the map cannot reach back and extend the caller's. Every row below
+# wants the MAP; the arena each row goes on to hand to `toposort`/`rr_ap_walk` is the one it
+# already holds, because it holds every node the map minted FROM.
+def rr_map_of(p: (O.Arena & P.RrMap)) -> P.RrMap:
+  (ar, m) = p
+  m
+
 def rr_row_kg() -> String:
   +q = RZ.rz_built()
   +k = P.rr_kernel_graph(RZ.RZProg.ar(q), RZ.RZProg.sink(q))
@@ -27,7 +35,7 @@ def rr_row_out(plant: Bool) -> String:
   +ar = RZ.RZProg.ar(q)
   +sink = RZ.RZProg.sink(q)
   +tb = F.Folded.t(F.folded(ar))
-  +m = P.rr_range_map(ar, tb, sink)
+  +m = rr_map_of(P.rr_range_map(ar, tb, sink))
   +ctx = P.RrMap.ctx(m)
   +tbl = P.RrMap.tbl(m)
   # => and the apply walks the toposort (`bottom_up=True`, `indexing.py:308`),
@@ -54,7 +62,7 @@ def rr_row_tbl() -> String:
   +ar = RZ.RZProg.ar(q)
   +sink = RZ.RZProg.sink(q)
   +tb = F.Folded.t(F.folded(ar))
-  +m = P.rr_range_map(ar, tb, sink)
+  +m = rr_map_of(P.rr_range_map(ar, tb, sink))
   String.join(P.rr_tbl_str.go(P.RrMap.tbl(m), Nil{}), " ")
 # THE COMPLETE ENGINE, INCLUDING `run_rangeify` -- the row `realize.bend` could not
 # hold, and it was REMOVED there without being added here, which is why this def
@@ -85,7 +93,7 @@ def rr_row_walk() -> String:
   +ar = RZ.RZProg.ar(q)
   +sink = RZ.RZProg.sink(q)
   +tb = F.Folded.t(F.folded(ar))
-  +m = P.rr_range_map(ar, tb, sink)
+  +m = rr_map_of(P.rr_range_map(ar, tb, sink))
   +ns = P.rr_rev(O.UOp.toposort(O.Arena.budget(ar), ar, sink))
   String.concat(["walk_n=", U32.show(U32.from_nat(List.length(&2, U32, ns))),
                  " first=", U32.show(Maybe.default(&2, U32, List.head(&2, U32, ns), 0)),
@@ -97,7 +105,7 @@ def rr_row_arena() -> String:
   +ar = RZ.RZProg.ar(q)
   +sink = RZ.RZProg.sink(q)
   +tb = F.Folded.t(F.folded(ar))
-  +m = P.rr_range_map(ar, tb, sink)
+  +m = rr_map_of(P.rr_range_map(ar, tb, sink))
   +ctx = P.RrMap.ctx(m)
   +tbl = P.RrMap.tbl(m)
   +ns = O.UOp.toposort(O.Arena.budget(ar), ar, sink)
@@ -113,7 +121,7 @@ def rr_row_wall() -> String:
   +ar = RZ.RZProg.ar(q)
   +sink = RZ.RZProg.sink(q)
   +tb = F.Folded.t(F.folded(ar))
-  +m = P.rr_range_map(ar, tb, sink)
+  +m = rr_map_of(P.rr_range_map(ar, tb, sink))
   +ctx = P.RrMap.ctx(m)
   +ns = P.rr_rev(O.UOp.toposort(O.Arena.budget(ar), ar, sink))
   U32.show(P.rr_wall_count.go(ns, ar, ctx, 0))
@@ -129,7 +137,8 @@ def rr_row_wall() -> String:
 # MEASUREMENT rather than against a name invented to match.
 def rr_row_eng() -> String:
   +q = RZ.rz_built()
-  String.join(P.eng_drive(P.eng_stages(), P.eng_fresh(P.Eng{RZ.RZProg.ar(q), Nil{}}),
+  +ar = RZ.RZProg.ar(q)
+  String.join(P.eng_drive(P.eng_stages(), P.Eng{ar, Nil{}, F.folded(ar)},
                             RZ.RZProg.sink(q), 0, "rz", Nil{}), "\n")
 def rr_row_dims() -> String:
   +q = RZ.rz_built()
@@ -154,7 +163,7 @@ def rr_row_range() -> String:
   +ar = RZ.RZProg.ar(q)
   +sink = RZ.RZProg.sink(q)
   +tb = F.Folded.t(F.folded(ar))
-  +m = P.rr_range_map(ar, tb, sink)
+  +m = rr_map_of(P.rr_range_map(ar, tb, sink))
   String.join(P.rr_range_row.go(O.UOp.toposort(O.Arena.budget(ar), ar, sink), 0n,
                               P.RrMap.ctx(m), P.RrMap.tbl(m), ar, Nil{}), ";")
 # the apply rewrite -- the second half of `run_rangeify`.
@@ -193,7 +202,7 @@ def rr_row_map() -> List<&2, String>:
   +ar = RZ.RZProg.ar(q)
   +sink = RZ.RZProg.sink(q)
   +tb = F.Folded.t(F.folded(ar))
-  +m = P.rr_range_map(ar, tb, sink)
+  +m = rr_map_of(P.rr_range_map(ar, tb, sink))
   +ctx = P.RrMap.ctx(m)
   +tbl = P.RrMap.tbl(m)
   +ns = O.UOp.toposort(O.Arena.budget(ar), ar, sink)

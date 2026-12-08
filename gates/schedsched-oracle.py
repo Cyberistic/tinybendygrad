@@ -28,7 +28,7 @@ drops the SINK, so the two lanes do not answer the same question).
 import sys
 
 from tinygrad.dtype import AddrSpace, dtypes
-from tinygrad.schedule import _split_after, _states, _unwrap_src, create_schedule
+from tinygrad.codegen import _split_after, _states, _unwrap_src, create_schedule
 from tinygrad.uop.ops import KernelInfo, Ops, ParamArg, UOp, gate_kernel_sink
 
 CODE = {Ops.BUFFER: 1, Ops.AFTER: 2, Ops.PARAM: 3, Ops.CALL: 4, Ops.END: 5, Ops.STORE: 6,

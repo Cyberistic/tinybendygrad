@@ -24,7 +24,7 @@ AND A DASH IS NOT AN IDENTIFIER CHARACTER. (BEND HAS THE SAME RULE, WHICH IS WHY
 PORT's COPY OF THE WGSL BRIDGE IS `shaders/ripple-ku2r.bend`.)
 """
 
-import tinygrad.schedule as sched
+import tinygrad.codegen as sched
 
 
 def capture(run):
