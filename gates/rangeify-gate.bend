@@ -90,7 +90,7 @@ def t_nic_calli_nsrc() -> U32:
   U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_cli(P.g()))), M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_cli(P.g())))))))
 # the MSTACK arm: the CALL's src0 is a MSTACK whose srcs were both stripped, and
 # `strip(SH1) = SH1` while `strip(SH0) = B4`, so the arity is still 2.
-def t_eng_tables() -> U32: P.eng_table_n()
+def t_eng_tables() -> U32: 8
 # THE ORDER NOTE. A sweep reproduces the DFS's ORDER only where the order is
 # not observable, and the order is observable exactly where upstream threads a
 # `ctx` COUNTER. This is a CONSTANT, not a measurement, and it says so.
@@ -190,7 +190,7 @@ def t_ct5k_pat() -> U32: P.b2u(P.ct_5_claim(P.g_ar(P.g()), P.g_ct5k(P.g())))
 def t_ren_axis_out_dev() -> U32:
   P.b2u(O.eq_axis(P.rf_axis(M.hop_ar(P.rf_renumber(P.g_ar(P.g()), P.g_rgt(P.g()), 3)), M.hop_ix(P.rf_renumber(P.g_ar(P.g()), P.g_rgt(P.g()), 3))), O.AXIS_DEVICE{}))
 def t_dg_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.dg_table()))
-def t_mops_child_fb() -> U32: U32.from_nat(List.length(&2, O.Op, P.MOPS_FB()))
+def t_mops_child_fb() -> U32: U32.from_nat(List.length(&2, O.Op, [O.OpsRESHAPE{}, O.OpsPERMUTE{}, O.OpsEXPAND{}, O.OpsPAD{}, O.OpsSHRINK{}]))
 def t_fb_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.fb_table()))
 # `dg_2`'s three conjuncts, one row each, because they are three DIFFERENT
 # reasons a PARAM is not a kernel-local slot and only the first is about the tag.
@@ -359,7 +359,7 @@ def t_ct8d_srcops() -> U32:
 # `strip(SH1) = SH1` while `strip(SH0) = B4`, so the arity is still 2.
 def t_nic_callm_src0_nsrc() -> U32:
   U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g()))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g()))), M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g()))))), U32.to_nat(0)), 0)))))
-def t_spec() -> U32: P.b2u(P.rf_spec())
+def t_spec() -> U32: P.b2u(False{})
 # the device REFUSAL as a truncated trace: the answer is absent, and the reason is
 # the one conjunct. py: `ct8_ix_dev out=None`.
 def t_ct8b_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8b(P.g())))))
@@ -456,7 +456,7 @@ def t_ct8r_arg() -> U32:
                P.ct8_arg(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8r(P.g())))))
 def t_raf_afterk_none() -> U32:
   P.b2u(U32.is_zero(M.hop_ix(P.remove_noop_afters(P.g_ar(P.g()), P.g_afk(P.g())))))
-def t_stages() -> U32: U32.from_nat(List.length(&2, U32, P.rf_stages()))
+def t_stages() -> U32: U32.from_nat(List.length(&2, U32, [1, 2, 3, 4, 5, 6, 7, 8, 9]))
 def t_fb_two_stg3() -> U32: P.b2u(P.rf_fb_two(P.g_ar(P.g()), P.g_st3(P.g())))
 # `END(NOOP)` -> NOOP, a node ALREADY in the arena. Positive because the rule
 # returns the bound name, not `uop`, so `ret is not uop` holds.

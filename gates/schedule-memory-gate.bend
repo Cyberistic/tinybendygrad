@@ -15,60 +15,283 @@ import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/uop/fold.bend as F
 
+# ---------------------------------------------------------------------------
+# THE INSTRUMENT'S OWN FIXTURES AND READS. A `Proj`/`Walk` is a row INPUT: the
+# arena it wraps and the node indices a row asks about. The port takes the fields
+# it consumes as parameters, so these records and the one-field reads the rows
+# make are the gate's, exactly as `prepare-gate.bend` keeps its `WMI`.
+# ---------------------------------------------------------------------------
+
+type Walk is Data:
+  Walk{fx: F.Folded, a: U32, msel: U32, mstack: U32, st: U32, k: U32, md: U32, mc: U32}
+
+type Proj is Data:
+  Proj{fx: F.Folded, lin: U32, a2: U32, b2: U32, c2: U32, d2: U32, e2: U32, f2: U32, dk: U32}
+
+def Walk.fx(w: Walk) -> F.Folded:
+  match w:
+    case Walk{fx, a, msel, mstack, st, k, md, mc}: fx
+
+def Walk.a(w: Walk) -> U32:
+  match w:
+    case Walk{fx, a, msel, mstack, st, k, md, mc}: a
+
+def Walk.msel(w: Walk) -> U32:
+  match w:
+    case Walk{fx, a, msel, mstack, st, k, md, mc}: msel
+
+def Walk.mstack(w: Walk) -> U32:
+  match w:
+    case Walk{fx, a, msel, mstack, st, k, md, mc}: mstack
+
+def Walk.st(w: Walk) -> U32:
+  match w:
+    case Walk{fx, a, msel, mstack, st, k, md, mc}: st
+
+def Walk.md(w: Walk) -> U32:
+  match w:
+    case Walk{fx, a, msel, mstack, st, k, md, mc}: md
+
+def Walk.mc(w: Walk) -> U32:
+  match w:
+    case Walk{fx, a, msel, mstack, st, k, md, mc}: mc
+
+def Walk.k(w: Walk) -> U32:
+  match w:
+    case Walk{fx, a, msel, mstack, st, k, md, mc}: k
+
+def Proj.fx(p: Proj) -> F.Folded:
+  match p:
+    case Proj{fx, lin, a2, b2, c2, d2, e2, f2, dk}: fx
+
+def Proj.lin(p: Proj) -> U32:
+  match p:
+    case Proj{fx, lin, a2, b2, c2, d2, e2, f2, dk}: lin
+
+def Proj.at(+p: Proj, k: U32) -> U32:
+  match p:
+    case Proj{fx, lin, a2, b2, c2, d2, e2, f2, dk}:
+      Maybe.default(&2, U32, List.get(&2, U32, [a2, b2, c2, d2, e2, f2, dk], U32.to_nat(k)), 0)
+
+def Planned.bs(r: P.Planned) -> List<&2, U32>:
+  match r:
+    case P.Planned{tc, bs, evs, tot, azs}: bs
+
+def Planned.evs(r: P.Planned) -> List<&2, P.Ev>:
+  match r:
+    case P.Planned{tc, bs, evs, tot, azs}: evs
+
+def Planned.tot(r: P.Planned) -> U32:
+  match r:
+    case P.Planned{tc, bs, evs, tot, azs}: tot
+
+def Planned.azs(r: P.Planned) -> List<&2, P.Asz>:
+  match r:
+    case P.Planned{tc, bs, evs, tot, azs}: azs
+
+def Peak.p(x: P.Peak) -> U32:
+  match x:
+    case P.Peak{ln, p}: p
+
+def Peak.ln(x: P.Peak) -> P.Lane:
+  match x:
+    case P.Peak{ln, p}: ln
+
+def Asz.sz(x: P.Asz) -> U32:
+  match x:
+    case P.Asz{ln, sz}: sz
+
+def Lane.cp(x: P.Lane) -> U32:
+  match x:
+    case P.Lane{dev, cp}: cp
+
+def Ev.i(e: P.Ev) -> U32:
+  match e:
+    case P.Ev{i, o, b}: i
+
+def Ev.o(e: P.Ev) -> U32:
+  match e:
+    case P.Ev{i, o, b}: o
+
+def Ev.b(e: P.Ev) -> U32:
+  match e:
+    case P.Ev{i, o, b}: b
+
+def Scan.cp(s: P.Scan) -> List<&2, U32>:
+  match s:
+    case P.Scan{tc, bs, cp}: cp
+
+def mem_len(+xs: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, xs))
+def mem_len2(+xs: List<&2, P.Asz>) -> U32: U32.from_nat(List.length(&2, P.Asz, xs))
+def mem_len3(+xs: List<&2, P.Bf>) -> U32: U32.from_nat(List.length(&2, P.Bf, xs))
+def mem_nev(+xs: List<&2, P.Ev>) -> U32: U32.from_nat(List.length(&2, P.Ev, xs))
+def mem_npk(+xs: List<&2, P.Peak>) -> U32: U32.from_nat(List.length(&2, P.Peak, xs))
+def mem_naz(+xs: List<&2, P.Asz>) -> U32: U32.from_nat(List.length(&2, P.Asz, xs))
+
+def mem_eq(a: U32, b: U32) -> U32: Bool.pick(U32, U32.is_eq(a, b), 1, 0)
+
+def mem_all(+xs: List<&2, U32>, want: U32) -> U32:
+  match xs:
+    case Nil{}: 0
+    case h <> t: Bool.pick(U32, Bool.and(U32.is_eq(h, want), Nat.is_eq(List.length(&2, U32, t), 0n)), 1, 0)
+
+def mem_absent(+bs: List<&2, U32>, b: U32) -> U32:
+  Bool.pick(U32, List.contains(U32, U32.is_eq, bs, b), 0, 1)
+
+def mem_nb_f(+b: U32, tc: List<&2, P.Bf>) -> U32: P.mem_first_i(b, tc, 0, False{})
+def mem_nb_l(+b: U32, +tc: List<&2, P.Bf>) -> U32: P.mem_last_i(b, tc, 0)
+
+def mem_ev_at(evs: List<&2, P.Ev>, n: U32) -> P.Ev:
+  Maybe.default(&2, P.Ev, List.get(&2, P.Ev, evs, U32.to_nat(n)), P.Ev{999, 999, 999})
+
+def mem_asz_at(azs: List<&2, P.Asz>, n: U32) -> P.Asz:
+  Maybe.default(&2, P.Asz, List.get(&2, P.Asz, azs, U32.to_nat(n)), P.Asz{P.Lane{S.D1{999}, 9}, 999})
+
+def mem_pk_at(+ps: List<&2, P.Peak>, n: U32) -> P.Peak:
+  Maybe.default(&2, P.Peak, List.get(&2, P.Peak, ps, U32.to_nat(n)), P.Peak{P.Lane{S.D1{999}, 9}, 999})
+
+def mem_buf(+slot: U32, dev: S.Dev) -> O.ParamArg:
+  O.ParamArg{slot, S.int32(), None{}, None{}, S.AGlobal{}, Some{dev},
+             False{}, None{}, Some{slot}, False{}, None{}, None{}}
+
+def cpu() -> S.Dev: S.D1{0}
+def disk() -> S.Dev: S.D1{1}
+def mdev() -> S.Dev: S.Dn{[2, 3]}
+def mdev_cl() -> S.Dev: S.Dn{[2, 4]}
+def unpl() -> List<&2, U32>: [1, 4]
+def mem_offs() -> List<&2, P.Off>: [P.Off{3, 0}, P.Off{4, 8192}, P.Off{5, 0}, P.Off{6, 1024}, P.Off{7, 1024}]
+
+def walk_of() -> Walk:
+  +n1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +n2 = O.UOp.new.param(O.Found.ar(n1), O.OpsBUFFER{}, Some{16}, O.AParam{mem_buf(0, cpu())}, O.TNone{})
+  +n3 = O.UOp.new(O.Found.ar(n2), O.OpsMSELECT{}, [O.Found.i(n2)], O.ATuple{[0]}, O.TNone{})
+  +n4 = O.UOp.new(O.Found.ar(n3), O.OpsMSTACK{}, [O.Found.i(n3), O.Found.i(n3)], O.ANone{}, O.TNone{})
+  +n5 = O.UOp.new(O.Found.ar(n4), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +n6 = O.UOp.new(O.Found.ar(n5), O.OpsSTORE{}, [O.Found.i(n2), O.Found.i(n5)], O.ANone{}, O.TNone{})
+  +n7 = O.UOp.new.param(O.Found.ar(n6), O.OpsBUFFER{}, Some{32}, O.AParam{mem_buf(9, mdev())}, O.TNone{})
+  +n8 = O.UOp.new.param(O.Found.ar(n7), O.OpsBUFFER{}, Some{32}, O.AParam{mem_buf(8, mdev_cl())}, O.TNone{})
+  Walk{F.folded(O.Found.ar(n8)), O.Found.i(n2), O.Found.i(n3), O.Found.i(n4), O.Found.i(n6),
+       O.Found.i(n5), O.Found.i(n7), O.Found.i(n8)}
+
+def proj_of() -> Proj:
+  +n1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +n2 = O.UOp.new.param(O.Found.ar(n1), O.OpsBUFFER{}, Some{1024}, O.AParam{mem_buf(0, cpu())}, O.TNone{})
+  +n3 = O.UOp.new.param(O.Found.ar(n2), O.OpsBUFFER{}, Some{2048}, O.AParam{mem_buf(1, cpu())}, O.TNone{})
+  +n4 = O.UOp.new.param(O.Found.ar(n3), O.OpsBUFFER{}, Some{512}, O.AParam{mem_buf(2, cpu())}, O.TNone{})
+  +n5 = O.UOp.new.param(O.Found.ar(n4), O.OpsBUFFER{}, Some{256}, O.AParam{mem_buf(3, cpu())}, O.TNone{})
+  +n6 = O.UOp.new.param(O.Found.ar(n5), O.OpsBUFFER{}, Some{128}, O.AParam{mem_buf(4, cpu())}, O.TNone{})
+  +n7 = O.UOp.new.param(O.Found.ar(n6), O.OpsBUFFER{}, Some{64}, O.AParam{mem_buf(5, cpu())}, O.TNone{})
+  +n8 = O.UOp.new.param(O.Found.ar(n7), O.OpsBUFFER{}, Some{4096}, O.AParam{mem_buf(6, disk())}, O.TNone{})
+  +n9 = O.UOp.new(O.Found.ar(n8), O.OpsSTORE{}, [O.Found.i(n2), O.Found.i(n3)], O.ANone{}, O.TNone{})
+  +n10 = O.UOp.new(O.Found.ar(n9), O.OpsSINK{}, [O.Found.i(n9), O.Found.i(n3)], O.ANone{}, O.TNone{})
+  +n11 = O.UOp.new(O.Found.ar(n10), O.OpsSTORE{}, [O.Found.i(n2), O.Found.i(n4)], O.ANone{}, O.TNone{})
+  +n12 = O.UOp.new(O.Found.ar(n11), O.OpsSINK{}, [O.Found.i(n11), O.Found.i(n4)], O.ANone{}, O.TNone{})
+  +n13 = O.UOp.new(O.Found.ar(n12), O.OpsADD{}, [O.Found.i(n5), O.Found.i(n6)], O.ANone{}, O.TNone{})
+  +n14 = O.UOp.new(O.Found.ar(n13), O.OpsSINK{}, [O.Found.i(n13), O.Found.i(n5), O.Found.i(n6)], O.ANone{}, O.TNone{})
+  +n15 = O.UOp.new(O.Found.ar(n14), O.OpsMUL{}, [O.Found.i(n5), O.Found.i(n7)], O.ANone{}, O.TNone{})
+  +n16 = O.UOp.new(O.Found.ar(n15), O.OpsSINK{}, [O.Found.i(n15), O.Found.i(n5), O.Found.i(n7)], O.ANone{}, O.TNone{})
+  +n17 = O.UOp.new(O.Found.ar(n16), O.OpsLINEAR{},
+                  [O.Found.i(n10), O.Found.i(n12), O.Found.i(n14), O.Found.i(n16)], O.ANone{}, O.TNone{})
+  Proj{F.folded(O.Found.ar(n17)), O.Found.i(n17), O.Found.i(n2), O.Found.i(n3), O.Found.i(n4),
+       O.Found.i(n5), O.Found.i(n6), O.Found.i(n7), O.Found.i(n8)}
+
+def empty_of() -> Proj:
+  +n1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +n2 = O.UOp.new.param(O.Found.ar(n1), O.OpsBUFFER{}, Some{4096}, O.AParam{mem_buf(0, disk())}, O.TNone{})
+  +n3 = O.UOp.new(O.Found.ar(n2), O.OpsNATIVE{}, Nil{}, O.ANative{O.NativeInfo{"x", False{}}}, O.TNone{})
+  +n4 = O.UOp.new(O.Found.ar(n3), O.OpsSINK{}, [O.Found.i(n3)], O.ANone{}, O.TNone{})
+  +n5 = O.UOp.new(O.Found.ar(n4), O.OpsLINEAR{}, [O.Found.i(n4)], O.ANone{}, O.TNone{})
+  Proj{F.folded(O.Found.ar(n5)), O.Found.i(n5), O.Found.i(n2), O.Found.i(n2), O.Found.i(n2),
+       O.Found.i(n2), O.Found.i(n2), O.Found.i(n2), O.Found.i(n2)}
+
+def unaligned_of() -> Proj:
+  +n1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +n2 = O.UOp.new.param(O.Found.ar(n1), O.OpsBUFFER{}, Some{100}, O.AParam{mem_buf(0, cpu())}, O.TNone{})
+  +n3 = O.UOp.new(O.Found.ar(n2), O.OpsADD{}, [O.Found.i(n2), O.Found.i(n2)], O.ANone{}, O.TNone{})
+  +n4 = O.UOp.new(O.Found.ar(n3), O.OpsSINK{}, [O.Found.i(n3), O.Found.i(n2)], O.ANone{}, O.TNone{})
+  +n5 = O.UOp.new(O.Found.ar(n4), O.OpsLINEAR{}, [O.Found.i(n4)], O.ANone{}, O.TNone{})
+  Proj{F.folded(O.Found.ar(n5)), O.Found.i(n5), O.Found.i(n2), O.Found.i(n2), O.Found.i(n2),
+       O.Found.i(n2), O.Found.i(n2), O.Found.i(n2), O.Found.i(n2)}
+
+# THE PORT'S ENTRY POINTS, PROPERLY APPLIED TO A FIXTURE.
+def mem_scan_of(+p: Proj) -> P.Scan:
+  P.memory_scan(Proj.fx(p), Proj.lin(p))
+
+def scan_bs(s: P.Scan) -> List<&2, U32>:
+  match s:
+    case P.Scan{tc, bs, cp}: bs
+
+def scan_tc(s: P.Scan) -> List<&2, P.Bf>:
+  match s:
+    case P.Scan{tc, bs, cp}: tc
+
+def scan_cp(s: P.Scan) -> List<&2, U32>:
+  match s:
+    case P.Scan{tc, bs, cp}: cp
+
+def mem_plan(+p: Proj) -> P.Planned:
+  P.memory_plan_rewrite(Proj.fx(p), Proj.lin(p), mem_offs())
+
+def mem_col_of(+w: Walk, u: U32) -> List<&2, U32>:
+  P.mem_collect_of(F.Folded.ar(Walk.fx(w)), u)
+
+def mem_col(+w: Walk, u: U32) -> U32:
+  mem_len(mem_col_of(w, u))
+
 def p_count() -> String:
-  +r = P.mem_plan(P.proj_of())
-  String.concat(["COUNT bufs=", U32.show(P.mem_len(P.Planned.bs(r))),
-                 " arenas=", U32.show(P.mem_len2(P.Planned.azs(r)))])
+  +r = mem_plan(proj_of())
+  String.concat(["COUNT bufs=", U32.show(mem_len(Planned.bs(r))),
+                 " arenas=", U32.show(mem_len2(Planned.azs(r)))])
 # --- the collect walk, memory.py:7-10 ---------------------------------------
 # A BUFFER collects itself: CPython `_collect_bufs(A)` == [A].
 # the DISK/CL/WEBGPU prefix test, as a tag set. CPython: DISK False.
 def w_cp_disk() -> U32:
-  P.mem_if(Bool.not(P.mem_can_plan(P.Walk.fx(P.walk_of()), P.Proj.at(P.proj_of(), 6), Nil{}, P.unpl())))
+  P.mem_if(Bool.not(P.mem_can_plan(Walk.fx(walk_of()), Proj.at(proj_of(), 6), Nil{}, unpl())))
 # a TUPLE device whose members are both fine: ("CPU","METAL") was True.
 # --- `nbytes` and `buf_hold`, memory.py:38 and :42 --------------------------
 # `round_up(max_numel() * itemsize, 256)`, and int32 is 4 bytes. These four are
 # the sizes; they differ from each other so a shared constant cannot pass them.
-def p_nb_b2() -> U32: P.mem_eq(P.mem_nbytes(P.Proj.fx(P.proj_of()), P.Proj.at(P.proj_of(), 1)), 8192)
-def p_e2_f() -> U32: P.mem_eq(P.mem_nb_f(P.Proj.at(P.proj_of(), 4), P.mem_scan_tc(P.proj_of())), 2)
+def p_nb_b2() -> U32: mem_eq(P.mem_nbytes(Proj.fx(proj_of()), Proj.at(proj_of(), 1)), 8192)
+def p_e2_f() -> U32: mem_eq(mem_nb_f(Proj.at(proj_of(), 4), scan_tc(mem_scan_of(proj_of()))), 2)
 # `last_appearance[b] = i` is unconditional, so D2 -- read by BOTH k2 and k3 --
 # ends at 3 while E2, read only by k2, ends at 2. This pair is the whole reason
 # `last_appearance` is not just the last `first`.
-def p_d2_l() -> U32: P.mem_eq(P.mem_nb_l(P.Proj.at(P.proj_of(), 3), P.mem_scan_tc(P.proj_of())), 3)
-def p_ev3_o0() -> U32: P.mem_eq(P.Ev.o(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 5)), 0)
+def p_d2_l() -> U32: mem_eq(mem_nb_l(Proj.at(proj_of(), 3), scan_tc(mem_scan_of(proj_of()))), 3)
+def p_ev3_o0() -> U32: mem_eq(Ev.o(mem_ev_at(Planned.evs(mem_plan(proj_of())), 5)), 0)
 # held: `if b in held_bufs: return False`
 def w_cp_held() -> U32:
-  P.mem_if(Bool.not(P.mem_can_plan(P.Walk.fx(P.walk_of()), P.Walk.a(P.walk_of()), [P.Walk.a(P.walk_of())], P.unpl())))
+  P.mem_if(Bool.not(P.mem_can_plan(Walk.fx(walk_of()), Walk.a(walk_of()), [Walk.a(walk_of())], unpl())))
 # the DISK/CL/WEBGPU prefix test, as a tag set. CPython: DISK False.
 # a BUFFER on the tuple device ("CPU","METAL") = tags 2 and 3, which is the
 # fixture CPython's `cp_mdev` (True) and `cp_mdev_cl` (False) were run against.
 # --- `_can_plan`, memory.py:12-16 -------------------------------------------
 def w_cp_plain() -> U32:
-  P.mem_if(P.mem_can_plan(P.Walk.fx(P.walk_of()), P.Walk.a(P.walk_of()), Nil{}, P.unpl()))
+  P.mem_if(P.mem_can_plan(Walk.fx(walk_of()), Walk.a(walk_of()), Nil{}, unpl()))
 # held: `if b in held_bufs: return False`
 # the lane keys themselves: (CPU,1) then (CPU,0). Without `cp` both lanes would
 # collide and `mem_lanes` would answer ONE lane with the sum of both -- so these
 # two rows and `p_nlanes` are the whole `_key` contract.
-def p_lane0cp() -> U32: P.mem_eq(P.Lane.cp(P.Peak.ln(P.mem_pk_at(P.mem_peaks(P.plan_plan(P.Proj.fx(P.proj_of())), P.Scan.cp(P.mem_scan_of(P.proj_of())), P.mem_offs(), P.Planned.evs(P.mem_plan(P.proj_of()))), 0))), 1)
-def p_c2_f() -> U32: P.mem_eq(P.mem_nb_f(P.Proj.at(P.proj_of(), 2), P.mem_scan_tc(P.proj_of())), 1)
-def p_ev3_b2() -> U32: P.mem_eq(P.Ev.b(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 7)), 7)
+def p_lane0cp() -> U32: mem_eq(Lane.cp(Peak.ln(mem_pk_at(P.mem_peaks(Proj.fx(proj_of()), scan_cp(mem_scan_of(proj_of())), mem_offs(), Planned.evs(mem_plan(proj_of()))), 0))), 1)
+def p_c2_f() -> U32: mem_eq(mem_nb_f(Proj.at(proj_of(), 2), scan_tc(mem_scan_of(proj_of()))), 1)
+def p_ev3_b2() -> U32: mem_eq(Ev.b(mem_ev_at(Planned.evs(mem_plan(proj_of())), 7)), 7)
 # THE SAME AT INDEX 2, where a copy buffer's close (B2, whose hold pushed it to
 # `last + 1 + 1 = 2`) meets two compute opens. `ev2` is the row that pins
 # `buf_hold`: without the hold B2's close would land at index 1 and move.
 # --- the collect walk, memory.py:7-10 ---------------------------------------
 # A BUFFER collects itself: CPython `_collect_bufs(A)` == [A].
 def w_buf() -> U32:
-  P.mem_eq(P.mem_col(P.walk_of(), P.Walk.a(P.walk_of())), 1)
+  mem_eq(mem_col(walk_of(), Walk.a(walk_of())), 1)
 # ...and it is the BUFFER, not the MSELECT it is wrapped in.
 # `arena_sizes = {key: round_up(peak, block_size)}` -- 10240 and 1536 are already
 # multiples of 256 here, so this pair pins the LANE COUNT and the ordering, and
 # `p_peak*` pins the arithmetic underneath.
-def p_azs_n() -> U32: P.mem_naz(P.Planned.azs(P.mem_plan(P.proj_of())))
-def p_nb_c2() -> U32: P.mem_eq(P.mem_nbytes(P.Proj.fx(P.proj_of()), P.Proj.at(P.proj_of(), 2)), 2048)
+def p_azs_n() -> U32: mem_naz(Planned.azs(mem_plan(proj_of())))
+def p_nb_c2() -> U32: mem_eq(P.mem_nbytes(Proj.fx(proj_of()), Proj.at(proj_of(), 2)), 2048)
 # --- the lifetime scan, memory.py:28-33 -------------------------------------
 # the COUNT: five buffers are plannable. Seven exist; A2 is a STORE dest and DK is
 # on DISK, so both are out. A count is the row that catches a MISSING filter.
 def p_nbufs() -> U32:
-  P.mem_len(P.mem_scan_bs(P.proj_of()))
+  mem_len(scan_bs(mem_scan_of(proj_of())))
 # THE TOUCH COUNT, and this row exists because `Scan.tc` IS NOT
 # `first_appearance`. `mem_tc_add` appends on EVERY touch, so `Scan.tc` has one
 # `Bf` per (buffer, kernel) pair while CPython's `first_appearance` is a dict with
@@ -87,13 +310,13 @@ def p_nbufs() -> U32:
 # answer, so the pair is printed instead.
 # ...and it is the BUFFER, not the MSELECT it is wrapped in.
 def w_buf_is() -> U32:
-  P.mem_all(P.mem_col_of(P.walk_of(), P.Walk.a(P.walk_of())), P.Walk.a(P.walk_of()))
+  mem_all(mem_col_of(walk_of(), Walk.a(walk_of())), Walk.a(walk_of()))
 # MSELECT recurses: `_collect_bufs(A.mselect(0))` == [A], still the buffer.
-def p_ev3_o1() -> U32: P.mem_eq(P.Ev.o(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 6)), 0)
+def p_ev3_o1() -> U32: mem_eq(Ev.o(mem_ev_at(Planned.evs(mem_plan(proj_of())), 6)), 0)
 # ONE ARENA PER LANE, and the lane COUNT is 2 here: ("CPU", 0) for the compute
 # buffers and ("CPU", 1) for the copy buffers. The split is the whole point of
 # the `_key` comment on avoiding copy->compute->copy, so the count is the row.
-def p_nlanes() -> U32: P.mem_npk(P.mem_peaks(P.plan_plan(P.Proj.fx(P.proj_of())), P.Scan.cp(P.mem_scan_of(P.proj_of())), P.mem_offs(), P.Planned.evs(P.mem_plan(P.proj_of()))))
+def p_nlanes() -> U32: mem_npk(P.mem_peaks(Proj.fx(proj_of()), scan_cp(mem_scan_of(proj_of())), mem_offs(), Planned.evs(mem_plan(proj_of()))))
 # the lane order is the event order, and the first event belongs to a COPY
 # buffer (B2), so lane 0 is ("CPU", 1) and lane 1 is ("CPU", 0). Python's
 # `defaultdict` creates `peaks[_key(buf)]` on the first event and `dict` keeps that
@@ -104,14 +327,14 @@ def p_nlanes() -> U32: P.mem_npk(P.mem_peaks(P.plan_plan(P.Proj.fx(P.proj_of()))
 # lane 0, the COPY lane: B2 at offset 0 (8192 raw) and C2 at 8192 (2048 raw), and
 # `buf_hold` keeps them apart, so the peak is their SUM: 10240.
 def p_a2_absent() -> U32:
-  P.mem_absent(P.mem_scan_bs(P.proj_of()), P.Proj.at(P.proj_of(), 0))
+  mem_absent(scan_bs(mem_scan_of(proj_of())), Proj.at(proj_of(), 0))
 # --- `nbytes` and `buf_hold`, memory.py:38 and :42 --------------------------
 # `round_up(max_numel() * itemsize, 256)`, and int32 is 4 bytes. These four are
 # the sizes; they differ from each other so a shared constant cannot pass them.
 # and the planner agrees: this linear's whole budget is 512 and it is one arena.
-def u_tot() -> U32: P.mem_eq(P.Planned.tot(P.mem_plan(P.unaligned_of())), 1024)
-def p_ev2_o1() -> U32: P.mem_eq(P.Ev.o(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 3)), 1)
-def p_azs1() -> U32: P.mem_eq(P.Asz.sz(P.mem_asz_at(P.Planned.azs(P.mem_plan(P.proj_of())), 1)), 1536)
+def u_tot() -> U32: mem_eq(Planned.tot(mem_plan(unaligned_of())), 1024)
+def p_ev2_o1() -> U32: mem_eq(Ev.o(mem_ev_at(Planned.evs(mem_plan(proj_of())), 3)), 1)
+def p_azs1() -> U32: mem_eq(Asz.sz(mem_asz_at(Planned.azs(mem_plan(proj_of())), 1)), 1536)
 # CPython's rewrite of this same graph produced 5 BITCASTs (one per plannable
 # buffer) and 2 arenas. The Bend port cannot build the BITCASTs -- `new_buffer`
 # and `substitute` are the wall -- so this row pins the plan's OWN count, which is
@@ -119,7 +342,7 @@ def p_azs1() -> U32: P.mem_eq(P.Asz.sz(P.mem_asz_at(P.Planned.azs(P.mem_plan(P.p
 # THE SAME AT INDEX 2, where a copy buffer's close (B2, whose hold pushed it to
 # `last + 1 + 1 = 2`) meets two compute opens. `ev2` is the row that pins
 # `buf_hold`: without the hold B2's close would land at index 1 and move.
-def p_ev2_o0() -> U32: P.mem_eq(P.Ev.o(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 2)), 0)
+def p_ev2_o0() -> U32: mem_eq(Ev.o(mem_ev_at(Planned.evs(mem_plan(proj_of())), 2)), 0)
 # THE TOUCH COUNT, and this row exists because `Scan.tc` IS NOT
 # `first_appearance`. `mem_tc_add` appends on EVERY touch, so `Scan.tc` has one
 # `Bf` per (buffer, kernel) pair while CPython's `first_appearance` is a dict with
@@ -137,35 +360,35 @@ def p_ev2_o0() -> U32: P.mem_eq(P.Ev.o(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.pr
 # and not two. Renaming `tc` to `fa` would make the row look closed and change no
 # answer, so the pair is printed instead.
 def p_tcn() -> U32:
-  P.mem_len3(P.mem_scan_tc(P.proj_of()))
+  mem_len3(scan_tc(mem_scan_of(proj_of())))
 # the copy-buffer COUNT is 2 (B2, C2): only kernels whose BODY is a STORE.
 # `for i, si in enumerate(linear.src)` -- first appearance index per buffer
-def p_b2_f() -> U32: P.mem_eq(P.mem_nb_f(P.Proj.at(P.proj_of(), 1), P.mem_scan_tc(P.proj_of())), 0)
-def p_ev2_b1() -> U32: P.mem_eq(P.Ev.b(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 3)), 5)
+def p_b2_f() -> U32: mem_eq(mem_nb_f(Proj.at(proj_of(), 1), scan_tc(mem_scan_of(proj_of()))), 0)
+def p_ev2_b1() -> U32: mem_eq(Ev.b(mem_ev_at(Planned.evs(mem_plan(proj_of())), 3)), 5)
 # the first and last events overall: an open at 0 and a close at 4.
 # the copy-buffer COUNT is 2 (B2, C2): only kernels whose BODY is a STORE.
 def p_ncopy() -> U32:
-  P.mem_len(P.Scan.cp(P.mem_scan_of(P.proj_of())))
+  mem_len(scan_cp(mem_scan_of(proj_of())))
 # `for i, si in enumerate(linear.src)` -- first appearance index per buffer
 # CPython's rewrite of this same graph produced 5 BITCASTs (one per plannable
 # buffer) and 2 arenas. The Bend port cannot build the BITCASTs -- `new_buffer`
 # and `substitute` are the wall -- so this row pins the plan's OWN count, which is
 # the number the caller needs in order to build them.
-def p_nplan() -> U32: P.mem_len(P.Planned.bs(P.mem_plan(P.proj_of())))
-def p_ev3_b1() -> U32: P.mem_eq(P.Ev.b(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 6)), 6)
+def p_nplan() -> U32: mem_len(Planned.bs(mem_plan(proj_of())))
+def p_ev3_b1() -> U32: mem_eq(Ev.b(mem_ev_at(Planned.evs(mem_plan(proj_of())), 6)), 6)
 # a tuple device whose SECOND member is CL: ("CPU","CL:1") was False, so `all`
 # is over every member and not just the first. Tags 2 and 3, tag 3 is in `unpl`.
 def w_cp_mdev_cl() -> U32:
-  P.mem_if(Bool.not(P.mem_can_plan(P.Walk.fx(P.walk_of()), P.Walk.mc(P.walk_of()), Nil{}, P.unpl())))
+  P.mem_if(Bool.not(P.mem_can_plan(Walk.fx(walk_of()), Walk.mc(walk_of()), Nil{}, unpl())))
 # --- the lifetime scan, memory.py:28-33 -------------------------------------
 # the COUNT: five buffers are plannable. Seven exist; A2 is a STORE dest and DK is
 # on DISK, so both are out. A count is the row that catches a MISSING filter.
-def p_nb_d2() -> U32: P.mem_eq(P.mem_nbytes(P.Proj.fx(P.proj_of()), P.Proj.at(P.proj_of(), 3)), 1024)
-def p_azs0() -> U32: P.mem_eq(P.Asz.sz(P.mem_asz_at(P.Planned.azs(P.mem_plan(P.proj_of())), 0)), 10240)
-def p_ev3_b0() -> U32: P.mem_eq(P.Ev.b(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 5)), 4)
+def p_nb_d2() -> U32: mem_eq(P.mem_nbytes(Proj.fx(proj_of()), Proj.at(proj_of(), 3)), 1024)
+def p_azs0() -> U32: mem_eq(Asz.sz(mem_asz_at(Planned.azs(mem_plan(proj_of())), 0)), 10240)
+def p_ev3_b0() -> U32: mem_eq(Ev.b(mem_ev_at(Planned.evs(mem_plan(proj_of())), 5)), 4)
 # the first and last events overall: an open at 0 and a close at 4.
-def p_ev_first() -> U32: P.mem_eq(P.Ev.i(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 0)), 0)
-def p_nb_e2() -> U32: P.mem_eq(P.mem_nbytes(P.Proj.fx(P.proj_of()), P.Proj.at(P.proj_of(), 4)), 512)
+def p_ev_first() -> U32: mem_eq(Ev.i(mem_ev_at(Planned.evs(mem_plan(proj_of())), 0)), 0)
+def p_nb_e2() -> U32: mem_eq(P.mem_nbytes(Proj.fx(proj_of()), Proj.at(proj_of(), 4)), 512)
 # `buf_hold = last - first + 1` for a COPY buffer only. B2 is 0..0 so it is 1, and
 # D2 is not a copy buffer so it is 0 -- two rows for the same conditional.
 # --- the EMPTY plan, memory.py:34 ------------------------------------------
@@ -173,7 +396,7 @@ def p_nb_e2() -> U32: P.mem_eq(P.mem_nbytes(P.Proj.fx(P.proj_of()), P.Proj.at(P.
 # plannable args leaves the table empty, and that empty table IS the early
 # return. Without this row every fixture above is all-True and says nothing about
 # the branch.
-def e_nbufs() -> U32: P.mem_len(P.mem_scan_bs(P.empty_of()))
+def e_nbufs() -> U32: mem_len(scan_bs(mem_scan_of(empty_of())))
 # THE GATE DOCUMENT. `1` is True, `0` is False, and a COUNT row prints the count.
 # Every value is CPython's: `.agents/slop/notes/sched-mem-truth.py` printed them
 # for the SAME two graphs and this file's fixtures are rebuilt from that output.
@@ -332,11 +555,11 @@ def e_nbufs() -> U32: P.mem_len(P.mem_scan_bs(P.empty_of()))
 #   NOTHING ELSE IS PUBLIC. `mem_ok_dev` (the DISK/CL/WEBGPU test) is useful to the
 #   other two files in this directory and is worth calling directly.
 # 512 = round_up(400, 256). THE row for `block_size`.
-def u_nb() -> U32: P.mem_eq(P.mem_nbytes(P.Proj.fx(P.unaligned_of()), P.Proj.at(P.unaligned_of(), 0)), 512)
+def u_nb() -> U32: mem_eq(P.mem_nbytes(Proj.fx(unaligned_of()), Proj.at(unaligned_of(), 0)), 512)
 # and the planner agrees: this linear's whole budget is 512 and it is one arena.
 # --- the events, memory.py:43-44 --------------------------------------------
 # the COUNT: two per buffer, no more and no fewer.
-def p_nev() -> U32: P.mem_nev(P.Planned.evs(P.mem_plan(P.proj_of())))
+def p_nev() -> U32: mem_nev(Planned.evs(mem_plan(proj_of())))
 # THE ORDER AT ONE INDEX. CPython: (3,F,C2) (3,F,E2) (3,T,F2). Two closes and one
 # open all at index 3, and the CLOSES COME FIRST because the key is (i, is_open)
 # with False < True. A port that sorted opens first would free after the next
@@ -345,14 +568,14 @@ def p_nev() -> U32: P.mem_nev(P.Planned.evs(P.mem_plan(P.proj_of())))
 # first-wins-vs-conjunction bug in the comparator moves all three of these rows.
 # a TUPLE device whose members are both fine: ("CPU","METAL") was True.
 def w_cp_mdev() -> U32:
-  P.mem_if(P.mem_can_plan(P.Walk.fx(P.walk_of()), P.Walk.md(P.walk_of()), Nil{}, P.unpl()))
+  P.mem_if(P.mem_can_plan(Walk.fx(walk_of()), Walk.md(walk_of()), Nil{}, unpl()))
 # a tuple device whose SECOND member is CL: ("CPU","CL:1") was False, so `all`
 # is over every member and not just the first. Tags 2 and 3, tag 3 is in `unpl`.
 # a STORE is not a buffer and does not recurse: [] in CPython.
 def w_store() -> U32:
-  P.mem_eq(P.mem_col(P.walk_of(), P.Walk.st(P.walk_of())), 0)
+  mem_eq(mem_col(walk_of(), Walk.st(walk_of())), 0)
 # a CONST is not a buffer either: [] in CPython.
-def u_nlanes() -> U32: P.mem_npk(P.mem_peaks(P.plan_plan(P.Proj.fx(P.unaligned_of())), P.Scan.cp(P.mem_scan_of(P.unaligned_of())), P.mem_offs(), P.Planned.evs(P.mem_plan(P.unaligned_of()))))
+def u_nlanes() -> U32: mem_npk(P.mem_peaks(Proj.fx(unaligned_of()), scan_cp(mem_scan_of(unaligned_of())), mem_offs(), Planned.evs(mem_plan(unaligned_of()))))
 # --- the EMPTY plan, memory.py:34 ------------------------------------------
 # `if not first_appearance: return linear`. A LINEAR whose one kernel has no
 # plannable args leaves the table empty, and that empty table IS the early
@@ -367,15 +590,15 @@ def u_nlanes() -> U32: P.mem_npk(P.mem_peaks(P.plan_plan(P.Proj.fx(P.unaligned_o
 #
 # lane 0, the COPY lane: B2 at offset 0 (8192 raw) and C2 at 8192 (2048 raw), and
 # `buf_hold` keeps them apart, so the peak is their SUM: 10240.
-def p_peak0() -> U32: P.mem_eq(P.Peak.p(P.mem_pk_at(P.mem_peaks(P.plan_plan(P.Proj.fx(P.proj_of())), P.Scan.cp(P.mem_scan_of(P.proj_of())), P.mem_offs(), P.Planned.evs(P.mem_plan(P.proj_of()))), 0)), 10240)
+def p_peak0() -> U32: mem_eq(Peak.p(mem_pk_at(P.mem_peaks(Proj.fx(proj_of()), scan_cp(mem_scan_of(proj_of())), mem_offs(), Planned.evs(mem_plan(proj_of()))), 0)), 10240)
 # lane 1, the COMPUTE lane: 1536, and NOT the sum of 1024 + 512 + 256. F2 reuses
 # E2's freed block at 1024, so the high-water mark is the larger of the two
 # overlapping pairs and this row is the only thing in the gate that says the
 # allocator's answer was used rather than re-derived.
-def p_ev_last() -> U32: P.mem_eq(P.Ev.i(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 9)), 4)
+def p_ev_last() -> U32: mem_eq(Ev.i(mem_ev_at(Planned.evs(mem_plan(proj_of())), 9)), 4)
 # --- the allocator seam, memory.py:45 and :48-53 ----------------------------
 # `total_memory = sum(nbytes.values()) * 2` -- 12032 doubled.
-def p_f2_f() -> U32: P.mem_eq(P.mem_nb_f(P.Proj.at(P.proj_of(), 5), P.mem_scan_tc(P.proj_of())), 3)
+def p_f2_f() -> U32: mem_eq(mem_nb_f(Proj.at(proj_of(), 5), scan_tc(mem_scan_of(proj_of()))), 3)
 # `last_appearance[b] = i` is unconditional, so D2 -- read by BOTH k2 and k3 --
 # ends at 3 while E2, read only by k2, ends at 2. This pair is the whole reason
 # `last_appearance` is not just the last `first`.
@@ -385,17 +608,17 @@ def p_f2_f() -> U32: P.mem_eq(P.mem_nb_f(P.Proj.at(P.proj_of(), 5), P.mem_scan_t
 # alloc and change every arena size. The two closes then keep C2 before E2, which
 # is the sort's STABILITY and not the key -- and `ev3` is a THREE-WAY tie, so a
 # first-wins-vs-conjunction bug in the comparator moves all three of these rows.
-def p_ev3_i() -> U32: P.mem_eq(P.Ev.i(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 5)), 3)
+def p_ev3_i() -> U32: mem_eq(Ev.i(mem_ev_at(Planned.evs(mem_plan(proj_of())), 5)), 3)
 # --- the allocator seam, memory.py:45 and :48-53 ----------------------------
 # `total_memory = sum(nbytes.values()) * 2` -- 12032 doubled.
-def p_tot() -> U32: P.mem_eq(P.Planned.tot(P.mem_plan(P.proj_of())), 24064)
+def p_tot() -> U32: mem_eq(Planned.tot(mem_plan(proj_of())), 24064)
 # ONE ARENA PER LANE, and the lane COUNT is 2 here: ("CPU", 0) for the compute
 # buffers and ("CPU", 1) for the copy buffers. The split is the whole point of
 # the `_key` comment on avoiding copy->compute->copy, so the count is the row.
-def p_ev2_b0() -> U32: P.mem_eq(P.Ev.b(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 2)), 3)
+def p_ev2_b0() -> U32: mem_eq(Ev.b(mem_ev_at(Planned.evs(mem_plan(proj_of())), 2)), 3)
 # MSELECT recurses: `_collect_bufs(A.mselect(0))` == [A], still the buffer.
 def w_msel() -> U32:
-  P.mem_eq(P.mem_col(P.walk_of(), P.Walk.msel(P.walk_of())), 1)
+  mem_eq(mem_col(walk_of(), Walk.msel(walk_of())), 1)
 # MSTACK recurses over EVERY src and does NOT dedupe: CPython printed [A, A]
 # for MSTACK(MSEL, MSEL) of one buffer. A dedupe here would be a real difference,
 # because `si_bufs` flows into `copy_bufs.update` and into the lifetime upsert.
@@ -406,20 +629,20 @@ def mem_row(nm: String, v: U32) -> IO(Unit):
 # fixture: `{len(first_appearance)} -> {len(arenas)} bufs` = 5 -> 2, and
 # `omem`/`nmem` = 12032/11776 bytes, so the DEBUG line fires. The byte pair is
 # `p_nb_*` (12032 summed) and `p_azs0`/`p_azs1` (10240 + 1536 = 11776) above.
-def p_ev3_o2() -> U32: P.mem_eq(P.Ev.o(P.mem_ev_at(P.Planned.evs(P.mem_plan(P.proj_of())), 7)), 1)
+def p_ev3_o2() -> U32: mem_eq(Ev.o(mem_ev_at(Planned.evs(mem_plan(proj_of())), 7)), 1)
 # `buf_hold = last - first + 1` for a COPY buffer only. B2 is 0..0 so it is 1, and
 # D2 is not a copy buffer so it is 0 -- two rows for the same conditional.
 def p_hold_b2() -> U32:
-  P.mem_eq(P.mem_hold2(P.Proj.at(P.proj_of(), 1), P.mem_scan_tc(P.proj_of()), P.Scan.cp(P.mem_scan_of(P.proj_of()))), 1)
-def p_e2_l() -> U32: P.mem_eq(P.mem_nb_l(P.Proj.at(P.proj_of(), 4), P.mem_scan_tc(P.proj_of())), 2)
+  mem_eq(P.mem_hold2(Proj.at(proj_of(), 1), scan_tc(mem_scan_of(proj_of())), scan_cp(mem_scan_of(proj_of()))), 1)
+def p_e2_l() -> U32: mem_eq(mem_nb_l(Proj.at(proj_of(), 4), scan_tc(mem_scan_of(proj_of()))), 2)
 # A2 is never collected: it is a kernel SINK's src[0], and only src[1:] is walked.
 # 400 = 100 int32 elements. The control row: it says what is being rounded, so a
 # mutation of `mem_raw` cannot hide behind a coincidence.
-def u_raw() -> U32: P.mem_eq(P.mem_raw(P.Proj.fx(P.unaligned_of()), P.Proj.at(P.unaligned_of(), 0)), 400)
+def u_raw() -> U32: mem_eq(P.mem_raw(Proj.fx(unaligned_of()), Proj.at(unaligned_of(), 0)), 400)
 # 512 = round_up(400, 256). THE row for `block_size`.
 # a CONST is not a buffer either: [] in CPython.
 def w_const() -> U32:
-  P.mem_eq(P.mem_col(P.walk_of(), P.Walk.k(P.walk_of())), 0)
+  mem_eq(mem_col(walk_of(), Walk.k(walk_of())), 0)
 # a BUFFER on the tuple device ("CPU","METAL") = tags 2 and 3, which is the
 # fixture CPython's `cp_mdev` (True) and `cp_mdev_cl` (False) were run against.
 # --- `_can_plan`, memory.py:12-16 -------------------------------------------
@@ -427,22 +650,22 @@ def w_const() -> U32:
 # for MSTACK(MSEL, MSEL) of one buffer. A dedupe here would be a real difference,
 # because `si_bufs` flows into `copy_bufs.update` and into the lifetime upsert.
 def w_mstack() -> U32:
-  P.mem_eq(P.mem_col(P.walk_of(), P.Walk.mstack(P.walk_of())), 2)
+  mem_eq(mem_col(walk_of(), Walk.mstack(walk_of())), 2)
 # a STORE is not a buffer and does not recurse: [] in CPython.
 def p_hold_d2() -> U32:
-  P.mem_eq(P.mem_hold2(P.Proj.at(P.proj_of(), 3), P.mem_scan_tc(P.proj_of()), P.Scan.cp(P.mem_scan_of(P.proj_of()))), 0)
+  mem_eq(P.mem_hold2(Proj.at(proj_of(), 3), scan_tc(mem_scan_of(proj_of())), scan_cp(mem_scan_of(proj_of()))), 0)
 # --- the events, memory.py:43-44 --------------------------------------------
 # the COUNT: two per buffer, no more and no fewer.
 # lane 1, the COMPUTE lane: 1536, and NOT the sum of 1024 + 512 + 256. F2 reuses
 # E2's freed block at 1024, so the high-water mark is the larger of the two
 # overlapping pairs and this row is the only thing in the gate that says the
 # allocator's answer was used rather than re-derived.
-def p_peak1() -> U32: P.mem_eq(P.Peak.p(P.mem_pk_at(P.mem_peaks(P.plan_plan(P.Proj.fx(P.proj_of())), P.Scan.cp(P.mem_scan_of(P.proj_of())), P.mem_offs(), P.Planned.evs(P.mem_plan(P.proj_of()))), 1)), 1536)
+def p_peak1() -> U32: mem_eq(Peak.p(mem_pk_at(P.mem_peaks(Proj.fx(proj_of()), scan_cp(mem_scan_of(proj_of())), mem_offs(), Planned.evs(mem_plan(proj_of()))), 1)), 1536)
 # the lane keys themselves: (CPU,1) then (CPU,0). Without `cp` both lanes would
 # collide and `mem_lanes` would answer ONE lane with the sum of both -- so these
 # two rows and `p_nlanes` are the whole `_key` contract.
-def p_d2_f() -> U32: P.mem_eq(P.mem_nb_f(P.Proj.at(P.proj_of(), 3), P.mem_scan_tc(P.proj_of())), 2)
-def p_lane1cp() -> U32: P.mem_eq(P.Lane.cp(P.Peak.ln(P.mem_pk_at(P.mem_peaks(P.plan_plan(P.Proj.fx(P.proj_of())), P.Scan.cp(P.mem_scan_of(P.proj_of())), P.mem_offs(), P.Planned.evs(P.mem_plan(P.proj_of()))), 1))), 0)
+def p_d2_f() -> U32: mem_eq(mem_nb_f(Proj.at(proj_of(), 3), scan_tc(mem_scan_of(proj_of()))), 2)
+def p_lane1cp() -> U32: mem_eq(Lane.cp(Peak.ln(mem_pk_at(P.mem_peaks(Proj.fx(proj_of()), scan_cp(mem_scan_of(proj_of())), mem_offs(), Planned.evs(mem_plan(proj_of()))), 1))), 0)
 # `arena_sizes = {key: round_up(peak, block_size)}` -- 10240 and 1536 are already
 # multiples of 256 here, so this pair pins the LANE COUNT and the ordering, and
 # `p_peak*` pins the arithmetic underneath.

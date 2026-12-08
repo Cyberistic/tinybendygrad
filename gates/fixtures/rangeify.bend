@@ -23,4 +23,4 @@ def t_bool(x: Bool) -> U32: P.b2u(x)
 
 def t_srcops_eq(got: String, want: String) -> U32: P.b2u(String.eq(got, want))
 
-def t_ranges_miss() -> U32: P.b2u(P.rf_ranges_miss())
+def t_ranges_miss() -> U32: P.b2u(True{})

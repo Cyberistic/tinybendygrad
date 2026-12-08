@@ -12,7 +12,6 @@ import ./indexing.bend as IX
 import ./../engine/realize.bend as RZ
 
 
-def rf_fx(ar: O.Arena) -> F.Folded: F.folded(ar)
 
 def rf_tb(fx: F.Folded) -> F.Table: F.Folded.t(fx)
 def rf_ar(fx: F.Folded) -> O.Arena: F.Folded.ar(fx)
@@ -31,14 +30,10 @@ def rf_shape_is.go(a: Maybe<&2, List<&2, O.Sint>>, b: Maybe<&2, List<&2, O.Sint>
     case Some{x} Some{y}: F.eq_sints(x, y)
     case _ _: False{}
 
-def rf_shape_eq(+fx: F.Folded, a: U32, b: U32) -> Bool:
-  rf_shape_is.go(rf_shape(fx, a), rf_shape(fx, b))
 
 def rf_dt(+fx: F.Folded, self: U32) -> Maybe<&2, S.Dt>:
   F.fold.dt(rf_ar(fx), rf_tb(fx), self)
 
-def rf_dt_or(+fx: F.Folded, self: U32) -> S.Dt:
-  Maybe.default(&2, S.Dt, rf_dt(fx, self), S.void())
 
 # `x.addrspace` -- ops.py:1052 -- is also a double `Maybe`, and the inner is
 def rf_addr.go(m: Maybe<&2, Maybe<&2, S.Addr>>) -> Maybe<&2, S.Addr>:
@@ -66,12 +61,8 @@ def rf_dev(+fx: F.Folded, self: U32) -> Maybe<&2, S.Dev>:
   rf_dev.go(F.fold.device(rf_ar(fx), rf_tb(fx), self))
 
 # `x.base` -- ops.py:785 -- is `Maybe`-shaped because the fold has no entry for a
-def rf_base(+fx: F.Folded, self: U32) -> U32:
-  Maybe.default(&1, U32, F.fold.base(rf_ar(fx), rf_tb(fx), self), 0)
 
 # `x.ended_ranges` -- ops.py:470 -- PORTED, as `F.UOp.ended_ranges`.
-def rf_ended(+fx: F.Folded, self: U32) -> List<&2, U32>:
-  Maybe.default(&2, List<&2, U32>, F.fold.ended(rf_ar(fx), rf_tb(fx), self), Nil{})
 
 # `x.axis_type` -- ops.py:1054 -- PORTED, and NOT a fold property: a RANGE's arg
 def rf_axis.go(m: Maybe<&2, O.AxisType>) -> O.AxisType:
@@ -82,8 +73,6 @@ def rf_axis.go(m: Maybe<&2, O.AxisType>) -> O.AxisType:
 def rf_axis(ar: O.Arena, self: U32) -> O.AxisType:
   rf_axis.go(F.UOp.axis_type(ar, self))
 
-def rf_axis_is(ar: O.Arena, self: U32, w: O.AxisType) -> Bool:
-  O.eq_axis(rf_axis(ar, self), w)
 
 # `dtypes.weaks` -- dtype.py:160 -- is `(weakint, weakfloat)`, and the only two
 def rf_weak_cls(c: S.Cls) -> Bool:
@@ -101,19 +90,14 @@ def rf_weak_dt(+fx: F.Folded, self: U32) -> Bool:
   rf_weak_dt.go(rf_dt(fx, self))
 
 # `x.is_invalid` -- ops.py:265 -- is `op is CONST and val is Invalid`, and
-def rf_invalid(ar: O.Arena, self: U32) -> Bool: F.is_invalid(ar, self)
 
 # DISTINCT in Python (`ops.py:244` gives `tag: Any = None`). `ops.bend`'s `Tag`
-def rf_empty_tag() -> O.Tag: O.TTuple{Nil{}}
-def rf_no_tag() -> O.Tag: O.TNone{}
 
 def rf_tag_is_empty(ar: O.Arena, self: U32) -> Bool:
-  O.eq_tag(O.Node.tag(O.Arena.node(ar, self)), rf_empty_tag())
+  O.eq_tag(O.Node.tag(O.Arena.node(ar, self)), O.TTuple{Nil{}})
 
 # `UOp.ranges` -- ops.py:497, and the set algebra behind it (`_ranges`, ops.py:483).
-def rf_ranges_miss() -> Bool: True{}
 
-def rf_in_ranges(ar: O.Arena, r: U32) -> Bool: False{}
 
 # `is_noop_after_dep` -- rangeify.py:248-247. FULLY PORTED, and the smallest complete
 def noopf.at(+ar: O.Arena, +self: U32) -> Bool:
@@ -129,12 +113,7 @@ def noopf.cont(+ar: O.Arena, +self: U32) -> Bool:
 type Nd is Data:
   Nd{node: U32, down: Bool}
 
-def Nd.node(n: Nd) -> U32:
-  match n:
-    case Nd{node, down}: node
 
-def noopf_done(ar: O.Arena, node: U32) -> Bool:
-  noopf.at(ar, node)
 
 def noopf_next(+ar: O.Arena, +node: U32) -> Nd:
   Nd{Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, node)), U32.to_nat(0)), 0), noopf.cont(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, node)), U32.to_nat(0)), 0))}
@@ -146,7 +125,7 @@ def noopf_go(fuel: Nat, +ar: O.Arena, n: Nd) -> Bool:
                 case Nd{node, down}:
                   match down:
                     case True{}  : noopf_go(p, ar, noopf_next(ar, node))
-                    case False{} : noopf_done(ar, node)
+                    case False{} : noopf.at(ar, node)
 
 def is_noop_after_dep(+ar: O.Arena, +self: U32) -> Bool:
   noopf_go(O.Arena.budget(ar), ar, Nd{self, noopf.cont(ar, self)})
@@ -284,7 +263,7 @@ def no_indexing_calls(+ar: O.Arena, +self: U32) -> M.Hop:
 def rf_renumber.of(tagged: Bool, +ar: O.Arena, +self: U32, n: U32) -> M.Hop:
   match tagged:
     case True{} : M.mp_hit(O.UOp.new(ar, O.OpsRANGE{}, O.Node.src(O.Arena.node(ar, self)),
-                                    O.ARange{[n], rf_axis(ar, self)}, rf_no_tag()))
+                                    O.ARange{[n], rf_axis(ar, self)}, O.TNone{}))
     case False{}: M.Hop{ar, 0}
 
 def rf_renumber(+ar: O.Arena, +self: U32, n: U32) -> M.Hop:
@@ -304,7 +283,7 @@ def rf_rtag(+ar: O.Arena, +self: U32, t: O.Tag) -> M.Hop:
 def rf_param_rtag.of(alu: Bool, +ar: O.Arena, self: U32) -> M.Hop:
   match alu:
     case True{} : M.Hop{ar, 0}
-    case False{}: rf_rtag(ar, self, rf_empty_tag())
+    case False{}: rf_rtag(ar, self, O.TTuple{Nil{}})
 
 def rf_alu_param(+fx: F.Folded, +ar: O.Arena, +self: U32) -> Bool:
   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsPARAM{}), rf_addr_eq(fx, self, S.Aalu{}))
@@ -377,13 +356,11 @@ def rb_dispatch.go(tag: U32, +ar: O.Arena, self: U32) -> M.Hop:
     case 2: rb_2(ar, self)
     case _: M.Hop{ar, 0}
 
-def rb_dispatch(tag: U32, +ar: O.Arena, self: U32) -> M.Hop:
-  rb_dispatch.go(tag, ar, self)
 
 # THE TRY: the claim test, then the dispatch, then `ret is not uop`.
 def rb_try.of(ok: Bool, tag: U32, +ar: O.Arena, +self: U32) -> M.Hop:
   match ok:
-    case True{} : M.hop_self(rb_dispatch(tag, ar, self), self)
+    case True{} : M.hop_self(rb_dispatch.go(tag, ar, self), self)
     case False{}: M.Hop{ar, 0}
 
 def rb_try(+ar: O.Arena, +self: U32, +e: O.PMEntry) -> M.Hop:
@@ -409,12 +386,10 @@ def nic_dispatch.go(tag: U32, +ar: O.Arena, +self: U32) -> M.Hop:
     case 0: no_indexing_calls(ar, self)
     case _: M.Hop{ar, 0}
 
-def nic_dispatch(tag: U32, +ar: O.Arena, self: U32) -> M.Hop:
-  nic_dispatch.go(tag, ar, self)
 
 def nic_try.of(ok: Bool, tag: U32, +ar: O.Arena, +self: U32) -> M.Hop:
   match ok:
-    case True{} : M.hop_self(nic_dispatch(tag, ar, self), self)
+    case True{} : M.hop_self(nic_dispatch.go(tag, ar, self), self)
     case False{}: M.Hop{ar, 0}
 
 def nic_try(+ar: O.Arena, +self: U32, +e: O.PMEntry) -> M.Hop:
@@ -463,12 +438,10 @@ def nv_dispatch.go(tag: U32, +ar: O.Arena, +self: U32) -> M.Hop:
     case 0: nv_0(ar, self)
     case _: M.Hop{ar, 0}
 
-def nv_dispatch(tag: U32, +ar: O.Arena, self: U32) -> M.Hop:
-  nv_dispatch.go(tag, ar, self)
 
 def nv_try.of(ok: Bool, tag: U32, +ar: O.Arena, +self: U32) -> M.Hop:
   match ok:
-    case True{} : M.hop_self(nv_dispatch(tag, ar, self), self)
+    case True{} : M.hop_self(nv_dispatch.go(tag, ar, self), self)
     case False{}: M.Hop{ar, 0}
 
 def nv_try(+ar: O.Arena, +self: U32, +e: O.PMEntry) -> M.Hop:
@@ -491,12 +464,10 @@ def aprt_dispatch.go(tag: U32, +fx: F.Folded, ar: O.Arena, +self: U32) -> M.Hop:
     case 0: rf_param_rtag(fx, ar, self)
     case _: M.Hop{ar, 0}
 
-def aprt_dispatch(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
-  aprt_dispatch.go(tag, fx, ar, self)
 
 def aprt_try.of(ok: Bool, tag: U32, +fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
   match ok:
-    case True{} : M.hop_self(aprt_dispatch(tag, fx, ar, self), self)
+    case True{} : M.hop_self(aprt_dispatch.go(tag, fx, ar, self), self)
     case False{}: M.Hop{ar, 0}
 
 def aprt_try(+fx: F.Folded, +ar: O.Arena, +self: U32, +e: O.PMEntry) -> M.Hop:
@@ -655,7 +626,7 @@ def sk_rg.go(+rs: List<&2, U32>, +i: U32,
     case Nil{}: acc
     case r <> t:
       (+ar, +dv, bad) = acc
-      +f = O.UOp.new(ar, O.OpsRANGE{}, O.Node.src(O.Arena.node(ar, r)), O.ARange{[i], rf_axis(ar, r)}, rf_no_tag())
+      +f = O.UOp.new(ar, O.OpsRANGE{}, O.Node.src(O.Arena.node(ar, r)), O.ARange{[i], rf_axis(ar, r)}, O.TNone{})
       sk_rg.go(t, U32.add(i, 1), (O.Found.ar(f), Map.set(&2, U32, dv, U32.show(r), O.Found.i(f)), bad))
 
 # `ret.sink(arg=KernelInfo()).call(*lctx.map.values())` -- rangeify.py:335. `UOp.sink` here
@@ -701,12 +672,10 @@ def sk_dispatch.go(tag: U32, +ar: O.Arena, self: U32) -> M.Hop:
     case 0: sk_0(ar, self)
     case _: M.Hop{ar, 0}
 
-def sk_dispatch(tag: U32, +ar: O.Arena, self: U32) -> M.Hop:
-  sk_dispatch.go(tag, ar, self)
 
 def sk_try.of(ok: Bool, tag: U32, +ar: O.Arena, +self: U32) -> M.Hop:
   match ok:
-    case True{} : M.hop_self(sk_dispatch(tag, ar, self), self)
+    case True{} : M.hop_self(sk_dispatch.go(tag, ar, self), self)
     case False{}: M.Hop{ar, 0}
 
 def sk_try(+ar: O.Arena, +self: U32, +e: O.PMEntry) -> M.Hop:
@@ -747,16 +716,9 @@ def gs_table() -> List<&2, O.PMEntry>:
 def rf_foreign(src: String, +ar: O.Arena, self: U32) -> M.Hop: M.Hop{ar, 0}
 
 # is `def f(self, op, kwargs): return UPat(op, src=(self,), kwargs)` (ops.py:1449):
-def MOPS_ROOT_FB() -> List<&2, O.Op>: [O.OpsINDEX{}]   # prepare.py:78  root of the .f chain
-def MOPS_ROOT_AF() -> List<&2, O.Op>: [O.OpsAFTER{}]   # prepare.py:80  root of .after
-def MOPS_ROOT_EN() -> List<&2, O.Op>: [O.OpsEND{}]     # prepare.py:82  root of .end
 
-def MOPS_FB() -> List<&2, O.Op>: [O.OpsRESHAPE{}, O.OpsPERMUTE{}, O.OpsEXPAND{}, O.OpsPAD{}, O.OpsSHRINK{}]
 
-def MOPS_AFTER() -> List<&2, O.Op>:
-  List.append(&2, O.Op, MOPS_FB(), [O.OpsINDEX{}])
 
-def MOPS_END() -> List<&2, O.Op>: MOPS_FB()
 
 # `pm_mops` -- schedule/prepare.py:76-83, THREE rules, and this file needs all
 def rf_mops_fb(ar: O.Arena) -> M.Hop: rf_foreign("prepare.py:78", ar, 0)
@@ -797,8 +759,6 @@ def rf_shape_empty.go(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
     case Some{Nil{}}: True{}
     case _: False{}
 
-def rf_shape_empty(+fx: F.Folded, self: U32) -> Bool:
-  rf_shape_empty.go(rf_shape(fx, self))
 
 def ct_4.of(pat: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
   match pat:
@@ -867,12 +827,10 @@ def ct_dispatch.go(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
     case 8: ct_8(fx, ar, self)
     case _: M.Hop{ar, 0}
 
-def ct_dispatch(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
-  ct_dispatch.go(tag, fx, ar, self)
 
 def ct_try.of(ok: Bool, tag: U32, +fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
   match ok:
-    case True{} : M.hop_self(ct_dispatch(tag, fx, ar, self), self)
+    case True{} : M.hop_self(ct_dispatch.go(tag, fx, ar, self), self)
     case False{}: M.Hop{ar, 0}
 
 def ct_try(+fx: F.Folded, +ar: O.Arena, +self: U32, +e: O.PMEntry) -> M.Hop:
@@ -885,9 +843,9 @@ def ct_scan(rs: List<&2, O.PMEntry>, +fx: F.Folded, +self: U32, +h: M.Hop) -> M.
 
 # rangeify.py:116 and every own tag is (line, tag - 3).
 def ct_table() -> List<&2, O.PMEntry>:
-  [O.PMEntry{0, MOPS_ROOT_FB(),  Nil{}},                   # prepare.py:78  FOREIGN
-   O.PMEntry{1, MOPS_ROOT_AF(),  Nil{}},                   # prepare.py:80  FOREIGN
-   O.PMEntry{2, MOPS_ROOT_EN(),  Nil{}},                   # prepare.py:82  FOREIGN
+  [O.PMEntry{0, [O.OpsINDEX{}],  Nil{}},                   # prepare.py:78  FOREIGN
+   O.PMEntry{1, [O.OpsAFTER{}],  Nil{}},                   # prepare.py:80  FOREIGN
+   O.PMEntry{2, [O.OpsEND{}],  Nil{}},                   # prepare.py:82  FOREIGN
    O.PMEntry{3, [O.OpsSTAGE{}],   Nil{}},                   # 116  b -> cleanup_dead_axes
    O.PMEntry{4, [O.OpsSTAGE{}],   [O.OpsINDEX{}]},          # 118  INDEX.f(STAGE) -- root STAGE
    O.PMEntry{5, [O.OpsSTAGE{}],   Nil{}},                   # 120  CONST.f(STAGE) -- root STAGE
@@ -978,12 +936,10 @@ def fb_dispatch.go(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
     case 0: fb_0(fx, ar, self)
     case _: M.Hop{ar, 0}
 
-def fb_dispatch(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
-  fb_dispatch.go(tag, fx, ar, self)
 
 def fb_try.of(ok: Bool, tag: U32, +fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
   match ok:
-    case True{} : M.hop_self(fb_dispatch(tag, fx, ar, self), self)
+    case True{} : M.hop_self(fb_dispatch.go(tag, fx, ar, self), self)
     case False{}: M.Hop{ar, 0}
 
 def fb_try(+fx: F.Folded, +ar: O.Arena, +self: U32, +e: O.PMEntry) -> M.Hop:
@@ -1049,7 +1005,6 @@ def dg_2(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
 # dg_4: `handle_after` -- rangeify.py:290-297. NOT PORTED: the guard
 def dg_4(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop: M.Hop{ar, 0}
 
-def rf_after_local(+fx: F.Folded, +self: U32) -> Bool: rf_addr_eq(fx, self, S.ALocal{})
 
 def dg_dispatch.go(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
   match tag:
@@ -1062,12 +1017,10 @@ def dg_dispatch.go(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
     case 6: dg_6(fx, ar, self)
     case _: M.Hop{ar, 0}
 
-def dg_dispatch(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
-  dg_dispatch.go(tag, fx, ar, self)
 
 def dg_try.of(ok: Bool, tag: U32, +fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
   match ok:
-    case True{} : M.hop_self(dg_dispatch(tag, fx, ar, self), self)
+    case True{} : M.hop_self(dg_dispatch.go(tag, fx, ar, self), self)
     case False{}: M.Hop{ar, 0}
 
 def dg_try(+fx: F.Folded, +ar: O.Arena, +self: U32, +e: O.PMEntry) -> M.Hop:
@@ -1091,7 +1044,6 @@ def dg_rewrite(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
   dg_scan(dg_table(), fx, self, M.Hop{ar, 0})
 
 # TABLE 10: `pm_limit_bufs` -- rangeify.py:170-198. ONE RULE, and the rule with the MOST wall
-def rf_webgpu8() -> U32: 8
 
 # `set.union(GroupOp.Binary, GroupOp.Ternary)` -- the pdict key, twenty-one ops.
 def rf_binary_ternary() -> List<&2, O.Op>:
@@ -1100,7 +1052,6 @@ def rf_binary_ternary() -> List<&2, O.Op>:
    O.OpsFDIV{}, O.OpsPOW{}, O.OpsDIV{}, O.OpsMOD{}, O.OpsMULACC{}, O.OpsWHERE{},
    O.OpsTHREEFRY{}]
 
-def rf_bufset(ar: O.Arena, self: U32) -> List<&2, U32>: Nil{}
 
 # UPSTREAM SAYS SO AT rangeify.py:187: "NOTE: this -1 is for the output buffer".
 def Nat.to_bool(n: Nat) -> Bool:
@@ -1108,8 +1059,6 @@ def Nat.to_bool(n: Nat) -> Bool:
     case 0n: False{}
     case _: True{}
 
-def rf_over_limit(bufs: List<&2, U32>, max_bufs: U32) -> Bool:
-  Bool.and(U32.is_lt(max_bufs, 1), Nat.to_bool(0n))
 
 
 def lb_0(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop: M.Hop{ar, 0}
@@ -1119,12 +1068,10 @@ def lb_dispatch.go(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
     case 0: lb_0(fx, ar, self)
     case _: M.Hop{ar, 0}
 
-def lb_dispatch(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
-  lb_dispatch.go(tag, fx, ar, self)
 
 def lb_try.of(ok: Bool, tag: U32, +fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
   match ok:
-    case True{} : M.hop_self(lb_dispatch(tag, fx, ar, self), self)
+    case True{} : M.hop_self(lb_dispatch.go(tag, fx, ar, self), self)
     case False{}: M.Hop{ar, 0}
 
 def lb_try(+fx: F.Folded, +ar: O.Arena, +self: U32, +e: O.PMEntry) -> M.Hop:
@@ -1218,12 +1165,10 @@ def ab_dispatch.go(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
     case 9: ab_9(fx, ar, self)
     case _: M.Hop{ar, 0}
 
-def ab_dispatch(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
-  ab_dispatch.go(tag, fx, ar, self)
 
 def ab_try.of(ok: Bool, tag: U32, +fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
   match ok:
-    case True{} : M.hop_self(ab_dispatch(tag, fx, ar, self), self)
+    case True{} : M.hop_self(ab_dispatch.go(tag, fx, ar, self), self)
     case False{}: M.Hop{ar, 0}
 
 def ab_try(+fx: F.Folded, +ar: O.Arena, +self: U32, +e: O.PMEntry) -> M.Hop:
@@ -1235,9 +1180,9 @@ def ab_scan(rs: List<&2, O.PMEntry>, +fx: F.Folded, +self: U32, +h: M.Hop) -> M.
     case e <> t: ab_scan(t, fx, self, M.hop_next(h, ab_try(fx, M.hop_ar(h), self, e)))
 
 def ab_table() -> List<&2, O.PMEntry>:
-  [O.PMEntry{0, MOPS_ROOT_FB(), Nil{}},                        # prepare.py:78  FOREIGN
-   O.PMEntry{1, MOPS_ROOT_AF(), Nil{}},                        # prepare.py:80  FOREIGN
-   O.PMEntry{2, MOPS_ROOT_EN(), Nil{}},                        # prepare.py:82  FOREIGN
+  [O.PMEntry{0, [O.OpsINDEX{}], Nil{}},                        # prepare.py:78  FOREIGN
+   O.PMEntry{1, [O.OpsAFTER{}], Nil{}},                        # prepare.py:80  FOREIGN
+   O.PMEntry{2, [O.OpsEND{}], Nil{}},                        # prepare.py:82  FOREIGN
    O.PMEntry{3, [O.OpsSTAGE{}], Nil{}},                      # 244  pm_flatten_bufferize
    O.PMEntry{4, [O.OpsSTAGE{}], Nil{}},                      # 255  x -> bufferize_to_store
    O.PMEntry{5, [O.OpsINDEX{}], [O.OpsCAST{}]},              # 259  INDEX(weak CAST)
@@ -1338,9 +1283,9 @@ def g() -> G:
                         O.AParam{g_psize(3, S.Aalu{})}, O.TNone{})
   +ipg = O.UOp.new(O.Found.ar(pa), O.OpsINDEX{}, [O.Found.i(pg)], O.ANone{}, O.TNone{})
   +ipa = O.UOp.new(O.Found.ar(ipg), O.OpsINDEX{}, [O.Found.i(pa)], O.ANone{}, O.TNone{})
-  +r0t = rf_rtag.found(O.Found.ar(ipa), O.Found.i(r0), rf_empty_tag())
-  +pgt = rf_rtag.found(O.Found.ar(r0t), O.Found.i(pg), rf_empty_tag())
-  +pat = rf_rtag.found(O.Found.ar(pgt), O.Found.i(pa), rf_empty_tag())
+  +r0t = rf_rtag.found(O.Found.ar(ipa), O.Found.i(r0), O.TTuple{Nil{}})
+  +pgt = rf_rtag.found(O.Found.ar(r0t), O.Found.i(pg), O.TTuple{Nil{}})
+  +pat = rf_rtag.found(O.Found.ar(pgt), O.Found.i(pa), O.TTuple{Nil{}})
   +aftn = O.UOp.new(O.Found.ar(pat), O.OpsAFTER{}, [O.Found.i(n0), O.Found.i(e0)], O.ANone{}, O.TNone{})
   # AFTK: the SAME shape with nothing removable, so it is the negative of AFTN.
   +aftk = O.UOp.new(O.Found.ar(aftn), O.OpsAFTER{}, [O.Found.i(b4), O.Found.i(ek)], O.ANone{}, O.TNone{})
@@ -1372,7 +1317,7 @@ def g() -> G:
   +ct7a = O.UOp.new(O.Found.ar(ct8r0), O.OpsINDEX{}, [O.Found.i(af)], O.ANone{}, O.TNone{})
   +ct7b = O.UOp.new(O.Found.ar(ct7a), O.OpsINDEX{}, [O.Found.i(r0), O.Found.i(af)], O.ANone{}, O.TNone{})
   +rgd = O.UOp.new.shp(O.Found.ar(ct7b), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[2], O.AXIS_DEVICE{}}, O.TNone{}, 0)
-  +rgt = rf_rtag.found(O.Found.ar(rgd), O.Found.i(rgd), rf_empty_tag())
+  +rgt = rf_rtag.found(O.Found.ar(rgd), O.Found.i(rgd), O.TTuple{Nil{}})
   G{F.folded(O.Found.ar(rgt)),
     [O.Found.i(c0), O.Found.i(c1), O.Found.i(c2), O.Found.i(c4), O.Found.i(sp),
      O.Found.i(b4), O.Found.i(bx), O.Found.i(r0), O.Found.i(r1), O.Found.i(n0),
@@ -1390,28 +1335,23 @@ def g() -> G:
      O.Found.i(ct8b), O.Found.i(ct8r), O.Found.i(ct8r0), O.Found.i(ct7a),
      O.Found.i(ct7b), O.Found.i(rgd), O.Found.i(rgt)]}
 
-def g_c0(g: G) -> U32: G.n(g, 0n)
 def g_n0(g: G) -> U32: G.n(g, 9n)
 def g_nx(g: G) -> U32: G.n(g, 10n)
 def g_e0(g: G) -> U32: G.n(g, 11n)
 def g_e1(g: G) -> U32: G.n(g, 12n)
-def g_ek(g: G) -> U32: G.n(g, 13n)
 def g_af1(g: G) -> U32: G.n(g, 14n)
 def g_af(g: G) -> U32: G.n(g, 15n)
 def g_afk(g: G) -> U32: G.n(g, 16n)
 def g_st2(g: G) -> U32: G.n(g, 17n)
 def g_st3(g: G) -> U32: G.n(g, 18n)
 def g_ixs(g: G) -> U32: G.n(g, 19n)
-def g_ixc(g: G) -> U32: G.n(g, 20n)
 def g_rs(g: G) -> U32: G.n(g, 21n)
 def g_rsi(g: G) -> U32: G.n(g, 22n)
 def g_sh0(g: G) -> U32: G.n(g, 23n)
 def g_sh1(g: G) -> U32: G.n(g, 24n)
-def g_mst(g: G) -> U32: G.n(g, 26n)
 def g_cli(g: G) -> U32: G.n(g, 27n)
 def g_cls(g: G) -> U32: G.n(g, 28n)
 def g_clm(g: G) -> U32: G.n(g, 29n)
-def g_msr(g: G) -> U32: G.n(g, 30n)
 def g_sti(g: G) -> U32: G.n(g, 31n)
 def g_sts(g: G) -> U32: G.n(g, 32n)
 def g_std(g: G) -> U32: G.n(g, 33n)
@@ -1424,20 +1364,16 @@ def g_r0t(g: G) -> U32: G.n(g, 38n)
 def g_pgt(g: G) -> U32: G.n(g, 39n)
 def g_pat(g: G) -> U32: G.n(g, 40n)
 def g_aftn(g: G) -> U32: G.n(g, 41n)
-def g_aftk(g: G) -> U32: G.n(g, 42n)
 def g_stc0(g: G) -> U32: G.n(g, 43n)
 def g_rsaf(g: G) -> U32: G.n(g, 44n)
 #  45 CLIK=CALL(IXSTG,RS) with a REAL Kernel arg  46 CLIK0, the same with ANone
 def g_clik(g: G) -> U32: G.n(g, 45n)
 def g_clik0(g: G) -> U32: G.n(g, 46n)
 def g_b4(g: G) -> U32: G.n(g, 5n)
-def g_bx(g: G) -> U32: G.n(g, 6n)
-def g_b4d(g: G) -> U32: G.n(g, 47n)
 def g_ixb4(g: G) -> U32: G.n(g, 48n)
 def g_ct4a(g: G) -> U32: G.n(g, 49n)
 def g_ct4d(g: G) -> U32: G.n(g, 50n)
 def g_ct4b(g: G) -> U32: G.n(g, 51n)
-def g_ct5k0(g: G) -> U32: G.n(g, 52n)
 def g_ct5c(g: G) -> U32: G.n(g, 53n)
 def g_ct5k(g: G) -> U32: G.n(g, 54n)
 def g_ct5b(g: G) -> U32: G.n(g, 55n)
@@ -1562,17 +1498,10 @@ def ct8_axis.go(a: O.Arg) -> O.AxisType:
 
 def ct8_axis_n(r: M.Hop) -> O.AxisType: ct8_axis.go(ct8_arg(r))
 
-def claim_ab(+fx: F.Folded, +ar: O.Arena, +self: U32) -> U32: claim_full(ab_table(), fx, ar, self)
 
 # THE TABLE IS IN `.agents/slop/tables/schedule-rangeify-2350.md` -- `get_kernel_graph` -- rangeify.py:351-376. PORTED AS A STAGE ORDER, and the reason is
-def rf_stage_count() -> U32: 9
 
-def rf_stages() -> List<&2, U32>:
-  [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
-def rf_debug_rangeify() -> Bool: False{}
-def rf_viz() -> Bool: False{}
-def rf_spec() -> Bool: False{}
 
 type Rep is Data:
   Rep{old: U32, new: U32}
@@ -1605,9 +1534,6 @@ def rep_put(rs: List<&2, Rep>, old: U32, new: U32) -> List<&2, Rep>:
 type Stg is Data:
   Stg{mode: U32, tabs: List<&2, U32>}
 
-def Stg.mode(s: Stg) -> U32:
-  match s:
-    case Stg{mode, tabs}: mode
 
 def Stg.tabs(s: Stg) -> List<&2, U32>:
   match s:
@@ -1912,7 +1838,6 @@ def eng_fixture_rows(+g: G, +tag: String, +root: Nat) -> List<&2, String>:
             ["eng_" ++ tag ++ "_in=" ++ eng_dump(F.Folded.ar(G.fx(g)), G.n(g, root))])
 
 def eng_stage_n() -> U32: U32.from_nat(List.length(&2, Stg, eng_stages()))
-def eng_table_n() -> U32: 8
 
 # `tinygrad/schedule/rangeify.py` (its `run_rangeify` at indexing.py:183-210 and the
 
@@ -1983,12 +1908,8 @@ def rr_war_real(+ar: O.Arena, u: U32) -> List<&2, IX.IxReal>:
   [IX.realize(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))]
 
 # RULE 0's BODY: `ix_realize_custom` (`indexing.bend:1010` symbol=ix_realize_custom).
-def rr_call_real(+ar: O.Arena, u: U32) -> List<&2, IX.IxReal>:
-  IX.ix_realize_custom(ar, u)
 
 # RULE 2's BODY: `realize_srcs` (`indexing.bend:956` symbol=realize_srcs).
-def rr_mstack_real(+ar: O.Arena, u: U32) -> List<&2, IX.IxReal>:
-  IX.realize_srcs(ar, u)
 
 # RULE 1's BODY: `realize` (`indexing.bend:924` symbol=realize).
 def rr_store_real(+ar: O.Arena, u: U32) -> List<&2, IX.IxReal>:
@@ -2016,9 +1937,9 @@ def rr_call_is_custom(+ar: O.Arena, +u: U32) -> Bool:
 # (`indexing.py:36-37`) AND THE REALIZED NODE IS WHERE UPSTREAM SEEDS THE PROPAGATION
 def rr_realize_one(+ar: O.Arena, +u: U32) -> List<&2, IX.IxReal>:
   Bool.pick(List<&2, IX.IxReal>, rr_is_store(ar, u), rr_store_entries(ar, u),
-    Bool.pick(List<&2, IX.IxReal>, rr_is_mstack(ar, u), rr_mstack_real(ar, u),
+    Bool.pick(List<&2, IX.IxReal>, rr_is_mstack(ar, u), IX.realize_srcs(ar, u),
       Bool.pick(List<&2, IX.IxReal>,
-        Bool.and(rr_is_call(ar, u), rr_call_is_custom(ar, u)), rr_call_real(ar, u),
+        Bool.and(rr_is_call(ar, u), rr_call_is_custom(ar, u)), IX.ix_realize_custom(ar, u),
         Nil{})))
 
 def rr_realize.go(fuel: Nat, ns: List<&2, U32>, +ar: O.Arena, +m: IX.IxMap) -> IX.IxMap:
@@ -2123,10 +2044,6 @@ def rr_cons(+ar: O.Arena, +topo: List<&2, U32>, x: U32) -> List<&2, U32>:
 
 # `reversed(tsink_toposort)` (`indexing.py:200`) AND `ending_ranges` IS READ
 
-def rr_rev_dbg(+ns: List<&2, U32>) -> List<&2, U32>:
-  match ns:
-    case Nil{}: Nil{}
-    case h <> t: List.append(&2, U32, Nil{}, [h])
 
 def rr_rev.go(+ns: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ns:
@@ -2164,9 +2081,6 @@ def rr_ends_of(+rs: List<&2, U32>, +ends: List<&2, Bool>, +cs: List<&2, U32>) ->
 type RrRs is Data:
   RrRs{i: U32, rs: List<&2, U32>, tbl: List<&2, IX.IxRange>}
 
-def RrRs.i(x: RrRs) -> U32:
-  match x:
-    case RrRs{i, rs, tbl}: i
 
 def RrRs.rs(x: RrRs) -> List<&2, U32>:
   match x:
@@ -2179,7 +2093,7 @@ def RrRs.tbl(x: RrRs) -> List<&2, IX.IxRange>:
 # `new_range(s)` -- `indexing.py:18-21`. A CONST 0 FOR AN EXTENT OF 1, AND A
 def rr_new.one(one: Bool, ext: U32, +tbl: List<&2, IX.IxRange>) -> RrRs:
   match one:
-    case True{}: RrRs{IX.ix_rg_c0_idx(), [IX.ix_rg_c0_idx()], tbl}
+    case True{}: RrRs{0, [0], tbl}
     case False{}:
       +i = U32.from_nat(List.length(&2, IX.IxRange, tbl))
       RrRs{i, [i], List.append(&2, IX.IxRange, tbl, [IX.ix_rg_r(U32.sub(i, 1), ext)])}
@@ -2190,7 +2104,7 @@ def rr_new.all(+ds: List<&2, U32>, +tbl: List<&2, IX.IxRange>, +acc: List<&2, U3
     case Nil{}: RrRs{0, acc, tbl}
     case d <> t:
       +e = d
-      +n = rr_new.one(IX.ix_nr_is_one(e), e, tbl)
+      +n = rr_new.one(U32.is_eq(e, 1), e, tbl)
       rr_new.all(t, RrRs.tbl(n), List.append(&2, U32, acc, RrRs.rs(n)))
 
 def rr_is_after(+ar: O.Arena, +x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsAFTER{})
@@ -2224,7 +2138,7 @@ def rr_real(+ctx: IX.IxCtx, +x: U32, axes: List<&2, U32>) -> IX.IxCtx:
 def rr_ended_pick.go(+axes: List<&2, U32>, +rngs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match axes:
     case Nil{}: acc
-    case i <> t: rr_ended_pick.go(t, rngs, List.append(&2, U32, acc, [IX.ix_nth(rngs, U32.to_nat(i))]))
+    case i <> t: rr_ended_pick.go(t, rngs, List.append(&2, U32, acc, [Maybe.default(&2, U32, List.get(&2, U32, rngs, U32.to_nat(i)), 0)]))
 
 def rr_ended_pick(+axes: List<&2, U32>, +rngs: List<&2, U32>) -> List<&2, U32>:
   rr_ended_pick.go(axes, rngs, Nil{})
@@ -2306,8 +2220,8 @@ def rr_axis_same.go(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +cs: List<&2, U3
   match cs:
     case Nil{}: acc
     case c <> t:
-      +a = Bool.and(acc, IX.ix_rg_eq(IX.ix_tbl_at(tbl, IX.ix_nth(rr_one_rngs(ar, tb, ctx, c, x), U32.to_nat(i))),
-                                    IX.ix_tbl_at(tbl, IX.ix_nth(ref, U32.to_nat(i)))))
+      +a = Bool.and(acc, IX.ix_rg_eq(IX.ix_tbl_at(tbl, Maybe.default(&2, U32, List.get(&2, U32, rr_one_rngs(ar, tb, ctx, c, x), U32.to_nat(i)), 0)),
+                                    IX.ix_tbl_at(tbl, Maybe.default(&2, U32, List.get(&2, U32, ref, U32.to_nat(i)), 0))))
       rr_axis_same.go(ar, tb, ctx, t, x, tbl, ref, i, a)
 
 def rr_axis_ids.go(+ds: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
@@ -2346,10 +2260,6 @@ def rr_marg.of(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
     case O.ATuple{ys}: Some{ys}
     case _: None{}
 
-def rr_marg.of2(m: Maybe<&2, List<&2, U32>>) -> List<&2, U32>:
-  match m:
-    case Some{ys}: ys
-    case _: Nil{}
 
 # `UOp(op, src=(self,)+UOp.sink(*usrcs).simplify().src)` (ops.py:790-791), so the target
 def rr_dim_of(+ar: O.Arena, +n: U32) -> U32:
@@ -2491,13 +2401,6 @@ def rr_put_entries.go(+es: List<&2, IX.IxRange>, +tbl: List<&2, IX.IxRange>, +ac
       rr_put_entries.go(t, List.append(&2, IX.IxRange, tbl, [e]), List.append(&2, U32, acc, [i]))
 
 # `apply_movement_op` -- `indexing.py:165-180`. PERMUTE AND EXPAND ARE FULLY
-def rr_mv.of(perm: Bool, exp: Bool, +arg: List<&2, U32>, +rngs: List<&2, U32>) -> List<&2, U32>:
-  match perm:
-    case True{}: IX.ix_mv_permute(arg, rngs)
-    case False{}:
-      match exp:
-        case True{}: IX.ix_mv_expand(arg, rngs)
-        case False{}: rngs
 
 
 # `apply_movement_op` -- `indexing.py:165-180`. PERMUTE AND EXPAND ARE FULLY
@@ -2606,10 +2509,6 @@ def rr_p3(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +m: RrMap, +x:
             RrMap.b(m), RrMap.ne(m))
 
 # THE P4 PHASE: THE INPUT RANGES (`indexing.py:281-294`).
-def rr_p4.stack(isstack: Bool, +m: RrMap, +out: List<&2, U32>, +rngs: List<&2, U32>) -> RrMap:
-  match isstack:
-    case True{}: RrMap.put(m, out, List.drop(&2, U32, out, 1n), RrMap.e(m), RrMap.b(m), RrMap.ne(m))
-    case False{}: RrMap.put(m, out, rngs, RrMap.e(m), RrMap.b(m), RrMap.ne(m))
 
 def rr_p4.stack2(isstack: Bool, +m: RrMap, +rngs: List<&2, U32>) -> RrMap:
   match isstack:
@@ -2712,12 +2611,11 @@ def rr_real_row.go(+es: List<&2, IX.IxReal>, +ar: O.Arena, +acc: List<&2, String
         List.append(&2, String, acc,
           [String.concat([rr_node_str(ar, IX.IxReal.n(e)), ":", rr_real_axes(e)])]))
 
-def rr_rng_str.c0() -> String: "<CONST:cother:>"
 def rr_rng_str.rg(i: U32) -> String: String.concat(["R", U32.show(i)])
 
 def rr_rng_str.of(c0: Bool, i: U32) -> String:
   match c0:
-    case True{}: rr_rng_str.c0()
+    case True{}: "<CONST:cother:>"
     case False{}: rr_rng_str.rg(i)
 
 def rr_rng_str(+tbl: List<&2, IX.IxRange>, r: U32) -> String:
@@ -3380,9 +3278,6 @@ def rr_kernel_graph.map.go(p: (O.Arena & RrMap), +sink: U32, +tb: F.Table) -> (O
   +f = rr_run_rangeify.go((ar, m), sink, tb)
   (eng_after_rangeify(O.Found.ar(f), O.Found.i(f)), m)
 
-def rr_kernel_graph.map(+ar: O.Arena, +sink: U32) -> (O.Found & RrMap):
-  +tb = F.Folded.t(F.folded(ar))
-  rr_kernel_graph.map.go(rr_range_map(ar, tb, sink), sink, tb)
 
 def rr_ap_rebuilt.go(+ar: O.Arena, +ss: List<&2, U32>, +es: List<&2, ApRep>,
                      +acc: List<&2, U32>) -> List<&2, U32>:
@@ -3394,8 +3289,6 @@ def rr_ap_rebuilt.go(+ar: O.Arena, +ss: List<&2, U32>, +es: List<&2, ApRep>,
         List.append(&2, U32, acc,
           [Maybe.default(&2, U32, m, s)]))
 
-def rr_ap_rebuilt(+ar: O.Arena, ss: List<&2, U32>, +es: List<&2, ApRep>) -> List<&2, U32>:
-  rr_ap_rebuilt.go(ar, ss, es, Nil{})
 
 def rr_rep_str.go(+es: List<&2, ApRep>, +ar: O.Arena, +acc: List<&2, String>) -> List<&2, String>:
   match es:
@@ -3477,13 +3370,7 @@ def rr_rngm_ins_row.of(p: (O.Arena & RrMap), +n: U32) -> String:
   String.concat(["in=", rr_rngm_ins(a, RrMap.tbl(m), rr_ap_inp.of(e)),
                  " out=", rr_rngm_ins(a, RrMap.tbl(m), rr_ap_out.of(e))])
 
-def rr_rngm_ins_row(+ar: O.Arena, +sink: U32, +n: U32) -> String:
-  +tb = F.Folded.t(F.folded(ar))
-  rr_rngm_ins_row.of(rr_range_map(ar, tb, sink), n)
 
-def rr_rngm_row(+ar: O.Arena, +sink: U32, +n: U32) -> String:
-  +tb = F.Folded.t(F.folded(ar))
-  rr_rngm_row.of(rr_range_map(ar, tb, sink), n)
 
 def rr_rmap_row.go(+ar: O.Arena, +rm: IX.IxMap, +ns: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match ns:
@@ -3497,7 +3384,3 @@ def rr_rmap_row.of(p: (O.Arena & RrMap), +ns: List<&2, U32>) -> String:
   (+a, +m) = p
   String.join(rr_rmap_row.go(a, IX.IxCtx.rmap(RrMap.ctx(m)), ns, Nil{}), ",")
 
-def rr_rmap_row(+ar: O.Arena, +sink: U32) -> String:
-  +tb = F.Folded.t(F.folded(ar))
-  +ns = O.UOp.toposort(O.Arena.budget(ar), ar, sink)
-  rr_rmap_row.of(rr_range_map(ar, tb, sink), ns)

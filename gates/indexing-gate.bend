@@ -41,7 +41,7 @@ def ix_ss_le8(n: U32) -> Bool: Bool.not(U32.is_gt(n, 8))
 # because a selection sort over one or two elements cannot be wrong.
 def ix_ss_row(+n: U32) -> IO(Unit):
   ix_ss_len_row(n, ix_ss_le8(n))
-def ix_rng_axis(+ar: O.Arena, +i: U32) -> U32: P.ix_nth(P.ix_rng_id(ar, i), 0n)
+def ix_rng_axis(+ar: O.Arena, +i: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, P.ix_rng_id(ar, i), 0n), 0)
 def ix_bax_neg_str(neg: Bool) -> String:
   Bool.pick(String, neg, "raise", P.ix_show_u(Nil{}))
 def g_bax() -> IO(Unit):
@@ -69,12 +69,12 @@ def g_bax() -> IO(Unit):
 #    types, and why the axis-type column reads `?` for a range that came back
 #    RANGE, which is `mv_pad1_at=?|10` and not a formatting artefact.
 def ix_rej_str(+rej: List<&2, O.Op>) -> String:
-  Bool.pick(String, U32.is_zero(P.ix_ops_n(rej)), "-", P.ix_ops_str(rej))
+  Bool.pick(String, U32.is_zero(U32.from_nat(List.length(&2, O.Op, rej))), "-", P.ix_ops_str(rej))
 # An EMPTY op set prints `W3`, not an empty string: in `pm_apply_rangeify` rule 3
 # the empty list IS `UPat(GroupOp.All)` and an empty string would claim the rule
 # claims nothing, which is the opposite of the truth.
 def ix_ops_or_wall(+ops: List<&2, O.Op>) -> String:
-  Bool.pick(String, U32.is_zero(P.ix_ops_n(ops)), "W3", P.ix_ops_str(ops))
+  Bool.pick(String, U32.is_zero(U32.from_nat(List.length(&2, O.Op, ops))), "W3", P.ix_ops_str(ops))
 def ix_tbl_row(+tag: String, +k: U32, +e: O.PMEntry) -> IO(Unit):
   do IO<Unit>:
     row(String.concat([tag, "_", U32.show(k), "_ops"]), ix_ops_or_wall(O.PMEntry.ops(e)))
@@ -121,7 +121,7 @@ def g_ac() -> IO(Unit):
 # did src index `k` survive? `()` and `src[:1]` differ only here.
 def ix_mv_reshape_ids(+f: P.IxFixture) -> String:
   Bool.pick(String, P.ix_mv_reshape_1d(f), P.ix_show_ids(P.IxFixture.ar(f), P.IxFixture.rs(f)), "W3")
-def ix_mv_row_n(+m: P.IxMv) -> U32: P.ix_len_str(P.IxMv.ids(m))
+def ix_mv_row_n(+m: P.IxMv) -> U32: U32.from_nat(List.length(&2, String, P.IxMv.ids(m)))
 # The `_add` column is the DECISION with no rendering: `o != 0` for SHRINK and
 # `f != 0` for FLIP, one character per dim.
 def ix_mv_row_ids(+m: P.IxMv) -> String: P.ix_str(P.IxMv.ids(m))
@@ -136,12 +136,12 @@ def ix_mv_flag_row(+tag: String, +nm: String, +fs: List<&2, U32>, +new: String) 
 # re-derived `not is_zero(f)` from the raw number. Both are BLIND SPOTS the
 # mutation table found, and both are now the ONLY source of their flags.
 def ix_mv_reshape_n(+f: P.IxFixture) -> U32:
-  Bool.pick(U32, P.ix_mv_reshape_1d(f), P.ix_len(P.IxFixture.rs(f)), 0)
+  Bool.pick(U32, P.ix_mv_reshape_1d(f), U32.from_nat(List.length(&2, U32, P.IxFixture.rs(f))), 0)
 def ix_mv_expand_row(+nm: String, +f: P.IxFixture, +narg: U32) -> IO(Unit):
   +rs = P.ix_mv_expand(P.ix_mk_u(narg), P.IxFixture.rs(f))
   do IO<Unit>:
     row(String.concat(["mv_expand", nm, "_ids"]), P.ix_show_ids(P.IxFixture.ar(f), rs))
-    rowu(String.concat(["mv_expand", nm, "_n"]), P.ix_len(rs))
+    rowu(String.concat(["mv_expand", nm, "_n"]), U32.from_nat(List.length(&2, U32, rs)))
     row(String.concat(["mv_expand", nm, "_at"]), P.ix_at_str(P.IxFixture.ar(f), rs))
 # `EXPANDS` supplies FOUR ranges for the first four fixtures and THREE for the
 # last two, so the row count moves when the drop is wrong.
@@ -184,7 +184,7 @@ def ix_mv_perm_row(+nm: String, +f: P.IxFixture, +arg: List<&2, U32>) -> IO(Unit
   +rs = P.ix_mv_permute(arg, P.IxFixture.rs(f))
   do IO<Unit>:
     row(String.concat(["mv_perm", nm, "_ids"]), P.ix_show_ids(P.IxFixture.ar(f), rs))
-    rowu(String.concat(["mv_perm", nm, "_n"]), P.ix_len(rs))
+    rowu(String.concat(["mv_perm", nm, "_n"]), U32.from_nat(List.length(&2, U32, rs)))
     row(String.concat(["mv_perm", nm, "_at"]), P.ix_at_str(P.IxFixture.ar(f), rs))
 def g_perm() -> IO(Unit):
   +r0 = P.ix_rngs(2, 0)
@@ -205,7 +205,7 @@ def g_perm() -> IO(Unit):
 # THE CUTOFF, `hi - lo <= 8` (indexing.py:117). This is the whole DECISION and
 # it is total on `U32` only because the subtraction is guarded: `hi` is `lo + n`
 # here and `n` is small, so `hi - lo` is the `n` the caller passed.
-def rowi(nm: String, b: Bool) -> IO(Unit): rowu(nm, P.ix_b2u(b))
+def rowi(nm: String, b: Bool) -> IO(Unit): rowu(nm, Bool.to_u32(b))
 # --- THE FIXTURES. A `do IO<Unit>` block can only bind an `IO`, so every graph
 # is a PURE `let` in the caller and each row def TAKES what it prints
 # (bend2-constraints.md, `mixin/movement.bend` rule 5).
@@ -283,7 +283,7 @@ def g_ss() -> IO(Unit):
 # An EMPTY reject set prints `-`, not an empty string, because that is what the
 # oracle prints and a row whose VALUES differ for formatting cannot be diffed.
 def ix_nr_two(a: U32, b: U32) -> U32:
-  P.ix_nr_next(P.ix_nr_next(0, P.ix_nr_is_one(a)), P.ix_nr_is_one(b))
+  P.ix_nr_next(P.ix_nr_next(0, U32.is_eq(a, 1)), U32.is_eq(b, 1))
 def g_ds_row(+op: O.Op, +nm: String, +f: O.Found) -> IO(Unit):
   do IO<Unit>:
     rowu(String.concat(["ds_", nm, "_srcs"]), P.ix_ds_n(O.Found.ar(f), op, O.Found.i(f)))
@@ -416,8 +416,8 @@ def g_nr() -> IO(Unit):
     row("nr_4_at", O.AxisType.name(P.ix_rng_at(O.Found.ar(b), O.Found.i(b))))
     row("nr_3_op", O.Ops.name.of(O.Node.op(O.Arena.node(O.Found.ar(c), O.Found.i(c)))))
     row("nr_3_at", O.AxisType.name(P.ix_rng_at(O.Found.ar(c), O.Found.i(c))))
-    rowi("nr_passthru", ix_nr_passthru(P.IxFixture.ar(r77), P.ix_nth(P.IxFixture.rs(r77), 0n), 900))
-    rowi("nr_1_passthru", ix_nr_passthru(P.IxFixture.ar(r77), P.ix_nth(P.IxFixture.rs(r77), 0n), 901))
+    rowi("nr_passthru", ix_nr_passthru(P.IxFixture.ar(r77), Maybe.default(&2, U32, List.get(&2, U32, P.IxFixture.rs(r77), 0n), 0), 900))
+    rowi("nr_1_passthru", ix_nr_passthru(P.IxFixture.ar(r77), Maybe.default(&2, U32, List.get(&2, U32, P.IxFixture.rs(r77), 0n), 0), 901))
     rowu("nr_counter_after_two_ones", ix_nr_two(1, 1))
     rowu("nr_counter_after_two_ranges", ix_nr_two(4, 5))
     IO.print("")

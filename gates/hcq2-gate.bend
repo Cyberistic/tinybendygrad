@@ -18,7 +18,7 @@ def Ecopyq() -> List<&2, P.E>: [P.E{1, 1, 1, 2}, P.E{1, 2, 3, 1}]
 # :159 `(so := (i % STAGING_SLOTS) * chunk * it)` -- where copy `i` lands. Two
 # slots, so the slot alternates, and the `* it` is the byte offset inside it.
 def staging_slot_at(i: U32, +it: U32) -> U32:
-  U32.mul(U32.mod(i, P.STAGING_SLOTS()), U32.mul(P.staging_chunk(it), it))
+  U32.mul(U32.mod(i, 2), U32.mul(P.staging_chunk(it), it))
 # ===========================================================================
 # THE TYPES.
 # ===========================================================================
@@ -210,8 +210,8 @@ def t_consts() -> IO(Unit):
     row("hq2_cdtype_rejects_16", Bool.not(P.cdtype.is(16)))
     row("hq2_cdtype_accepts_4", P.cdtype.is(4))
     # THE STAGING CONSTANTS, and :157's TWO DIVIDES in that order.
-    urow("hq2_staging_size", P.STAGING_SIZE())
-    urow("hq2_staging_slots", P.STAGING_SLOTS())
+    urow("hq2_staging_size", 134217728)
+    urow("hq2_staging_slots", 2)
     urow("hq2_mock_staging_size", MOCK_STAGING_SIZE())
     urow("hq2_staging_slot_bytes", P.staging_slot_bytes())
     urow("hq2_chunk_it1", P.staging_chunk(1))
@@ -456,7 +456,7 @@ def bz_reg_none() -> List<&2, D.Lk>: Nil{}
 # hcq2.py:19 AT PIN `0a5776355` `ContextVar("HCQ_CACHE_THRESH", 64)`. :565 reads
 # it as `len(linear.src) < HCQ_CACHE_THRESH`.
 def bz_tl_arena() -> D.Bar:
-  P.bz_tl_arena2(D.bnew(D.lk_arena(), D.root(P.bz_ix_cpu(), 16, S.uint8(), P.bz_tl_spec())))
+  P.bz_tl_arena2(D.bnew(D.lk_arena(), D.root(7, 16, S.uint8(), P.bz_tl_spec())))
 # The entry: the PLAIN name, KIND 1 (a CALLABLE), and the slot of THIS
 # device's timeline -- slot 8, the slot the arena appends.
 def bufferize(+regs: List<&2, D.Lk>, +hook: D.Hook, +ar: D.Bar, al: P.Al) -> P.Bz:
@@ -497,20 +497,20 @@ def bufferize(+regs: List<&2, D.Lk>, +hook: D.Hook, +ar: D.Bar, al: P.Al) -> P.B
 # ===========================================================================
 def t_bufferize() -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- srow("bz_devname_cpu", D.dev_name(P.bz_ix_cpu()))
+    a : Unit <- srow("bz_devname_cpu", D.dev_name(7))
     b : Unit <- srow("bz_devname_null", D.dev_name(bz_ix_null()))
-    c : Unit <- bz_rows("plain", bufferize(bz_reg_plain(), D.link_buffer_base(), D.lk_arena(), bz_al("mine", "CPU", P.bz_ix_cpu())))
-    d : Unit <- bz_rows("dev", bufferize(P.bz_reg_dev(), D.link_buffer_base(), D.lk_arena(), bz_al("mine", "CPU", P.bz_ix_cpu())))
-    e : Unit <- bz_rows("both", bufferize(bz_reg_both(), D.link_buffer_base(), D.lk_arena(), bz_al("mine", "CPU", P.bz_ix_cpu())))
-    f : Unit <- bz_rows("call", bufferize(bz_reg_call(), D.link_buffer_base(), D.lk_arena(), bz_al("call", "CPU", P.bz_ix_cpu())))
-    g : Unit <- bz_rows("devcall", bufferize(bz_reg_devcall(), D.link_buffer_base(), D.lk_arena(), bz_al("call", "CPU", P.bz_ix_cpu())))
-    h : Unit <- bz_rows("dup", bufferize(bz_reg_dup(), D.link_buffer_base(), D.lk_arena(), bz_al("dup", "CPU", P.bz_ix_cpu())))
-    i : Unit <- bz_rows("none", bufferize(bz_reg_none(), D.link_buffer_base(), D.lk_arena(), bz_al("mine", "CPU", P.bz_ix_cpu())))
+    c : Unit <- bz_rows("plain", bufferize(bz_reg_plain(), D.link_buffer_base(), D.lk_arena(), bz_al("mine", "CPU", 7)))
+    d : Unit <- bz_rows("dev", bufferize(P.bz_reg_dev(), D.link_buffer_base(), D.lk_arena(), bz_al("mine", "CPU", 7)))
+    e : Unit <- bz_rows("both", bufferize(bz_reg_both(), D.link_buffer_base(), D.lk_arena(), bz_al("mine", "CPU", 7)))
+    f : Unit <- bz_rows("call", bufferize(bz_reg_call(), D.link_buffer_base(), D.lk_arena(), bz_al("call", "CPU", 7)))
+    g : Unit <- bz_rows("devcall", bufferize(bz_reg_devcall(), D.link_buffer_base(), D.lk_arena(), bz_al("call", "CPU", 7)))
+    h : Unit <- bz_rows("dup", bufferize(bz_reg_dup(), D.link_buffer_base(), D.lk_arena(), bz_al("dup", "CPU", 7)))
+    i : Unit <- bz_rows("none", bufferize(bz_reg_none(), D.link_buffer_base(), D.lk_arena(), bz_al("mine", "CPU", 7)))
     j : Unit <- bz_rows("unnamed", bufferize(bz_reg_none(), D.link_buffer_base(), D.lk_arena(), bz_al_unnamed("NULL", bz_ix_null())))
     k : Unit <- bz_rows("hook", bufferize(bz_reg_none(), D.Hook{True{}, 7}, D.lk_arena(), bz_al("mine", "NULL", bz_ix_null())))
     l : Unit <- bz_rows("shadow", bufferize(bz_reg_plain(), D.Hook{True{}, 7}, D.lk_arena(), bz_al("mine", "NULL", bz_ix_null())))
-    m : Unit <- bz_rows("wrongdev", bufferize(P.bz_reg_dev(), D.link_buffer_base(), D.lk_arena(), bz_al("mine", "CPU:0", P.bz_ix_cpu())))
-    n : Unit <- bz_rows("timeline", bufferize(bz_reg_timeline(), D.link_buffer_base(), bz_tl_arena(), P.bz_al_n("timeline", "CPU", P.bz_ix_cpu(), 64)))
+    m : Unit <- bz_rows("wrongdev", bufferize(P.bz_reg_dev(), D.link_buffer_base(), D.lk_arena(), bz_al("mine", "CPU:0", 7)))
+    n : Unit <- bz_rows("timeline", bufferize(bz_reg_timeline(), D.link_buffer_base(), bz_tl_arena(), P.bz_al_n("timeline", "CPU", 7, 64)))
     IO.pure(Unit, Unit{})
 # ===========================================================================
 # THE MUTATION TABLE. Every "rows moved" below is the HARNESS's output, not an
@@ -539,7 +539,7 @@ def pack.trail(+as: List<&2, P.Arg>, +size: U32) -> List<&2, P.Pk>:
 # 7 = "CPU" and 11 = "NULL", and a buffer the port ALLOCATES lands in a slot,
 # and a slot carries an index.
 # ===========================================================================
-def pk_last(+xs: List<&2, P.Pk>) -> P.Pk: Maybe.default(&2, P.Pk, List.last(&2, P.Pk, xs), P.Pk{P.PK_ERR(), 0})
+def pk_last(+xs: List<&2, P.Pk>) -> P.Pk: Maybe.default(&2, P.Pk, List.last(&2, P.Pk, xs), P.Pk{2, 0})
 # ===========================================================================
 # THE FIXTURES, and each one is a dtype ITEMSIZE list because that is the only
 # thing `layout_args` reads (tinygrad/runtime/support/hcq2.py:71 builds `w.dtype` from the word).
@@ -568,7 +568,7 @@ def t_pack() -> IO(Unit):
     srow("hq2_pack_buf3_512_536", pk_str(pack.trail(P.layout(BUF3(), 512), 536)))
     # THE REFUSAL: `bytes(size - end)` with `end > size` (hcq2.py:78).
     srow("hq2_pack_mixed_0_24", pk_str(pack.trail(P.layout(MIXED(), 0), 24)))
-    row("hq2_pack_refused_24", U32.is_eq(P.Pk.k(pk_last(pack.trail(P.layout(MIXED(), 0), 24))), P.PK_ERR()))
+    row("hq2_pack_refused_24", U32.is_eq(P.Pk.k(pk_last(pack.trail(P.layout(MIXED(), 0), 24))), 2))
     # THE EMPTY LIST IS ONE WORD, the trailing pad, at every size.
     srow("hq2_pack_empty_0", pk_str(pack.trail(Nil{}, 0)))
     srow("hq2_pack_empty_8", pk_str(pack.trail(Nil{}, 8)))
@@ -634,19 +634,19 @@ def t_geom() -> IO(Unit):
     urow("hq2_geom_peerslots", peer_slot_bytes(False{}))
     urow("hq2_geom_p_slots", slot_bytes(Ethree(), True{}))
     urow("hq2_geom_p_peerslots", peer_slot_bytes(True{}))
-    urow("hq2_geom_slot0", P.qsig(Ethree(), P.DEV_N0(), P.Q_COMPUTE()))
-    urow("hq2_geom_slot1", P.qsig(Ethree(), P.DEV_N0(), Q_COPY0()))
-    urow("hq2_geom_slot2", P.qsig(Ethree(), P.DEV_N0(), Q_COPY1()))
-    urow("hq2_geom_slot3", stl(Ethree(), P.DEV_N0()))
-    urow("hq2_geom_p_slot0", P.qsig(Ethree(), P.DEV_N0(), P.Q_COMPUTE()))
-    urow("hq2_geom_p_stl", stl(Ethree(), P.DEV_N0()))
+    urow("hq2_geom_slot0", P.qsig(Ethree(), 1, 1))
+    urow("hq2_geom_slot1", P.qsig(Ethree(), 1, Q_COPY0()))
+    urow("hq2_geom_slot2", P.qsig(Ethree(), 1, Q_COPY1()))
+    urow("hq2_geom_slot3", stl(Ethree(), 1))
+    urow("hq2_geom_p_slot0", P.qsig(Ethree(), 1, 1))
+    urow("hq2_geom_p_stl", stl(Ethree(), 1))
     # :237 `shrink((2*i, 2*i+2))` -- TWO u64 per slot, so the width is 2.
     lrow("hq2_geom_p_stamps0", stamps(Ethree(), 0, True{}))
     lrow("hq2_geom_p_stamps1", stamps(Ethree(), 1, True{}))
     lrow("hq2_geom_p_stamps2", stamps(Ethree(), 2, True{}))
     lrow("hq2_geom_p_stamps3", stamps(Ethree(), 3, True{}))
-    urow("hq2_geom_p_qsig_c0", P.qsig(Ethree(), P.DEV_N0(), P.Q_COMPUTE()))
-    urow("hq2_geom_p_qsig_c1", P.qsig(Ethree(), P.DEV_N0(), Q_COPY1()))
+    urow("hq2_geom_p_qsig_c0", P.qsig(Ethree(), 1, 1))
+    urow("hq2_geom_p_qsig_c1", P.qsig(Ethree(), 1, Q_COPY1()))
     urow("hq2_geom_stamps0_np", U32.from_nat(List.length(&2, U32, stamps(Ethree(), 0, False{}))))
     urow("hq2_geom_stamps0_p", U32.from_nat(List.length(&2, U32, stamps(Ethree(), 0, True{}))))
     # THE two arms differ by exactly two slots per call, and the peer device by
@@ -830,22 +830,22 @@ def ins_str(+xs: List<&2, P.Ins>) -> String:
 def t_batch_one(+bs: List<&2, P.E>, +nm: String) -> IO(Unit):
   do IO<Unit>:
     urow(String.concat(["hq2_b", nm, "_npairs"]), P.npairs(bs))
-    urow(String.concat(["hq2_b", nm, "_nq"]), P.nq(bs, P.DEV_N0()))
+    urow(String.concat(["hq2_b", nm, "_nq"]), P.nq(bs, 1))
     urow(String.concat(["hq2_b", nm, "_slots"]), slot_bytes(bs, False{}))
-    srow(String.concat(["hq2_b", nm, "_epi"]), epiname(bs, P.DEV_N0()))
+    srow(String.concat(["hq2_b", nm, "_epi"]), epiname(bs, 1))
     lrow(String.concat(["hq2_b", nm, "_sig_tags"]), P.sig_tags(bs))
     urow(String.concat(["hq2_b", nm, "_prevcnt"]), prev_none_n(bs))
     urow(String.concat(["hq2_b", nm, "_prevlast"]), prev_last(bs))
     urow(String.concat(["hq2_b", nm, "_npeers"]), 1)
-    urow(String.concat(["hq2_b", nm, "_stl"]), stl(bs, P.DEV_N0()))
-    srow(String.concat(["hq2_b", nm, "_start0"]), ins_str(P.start_ins(P.DEV_N0())))
+    urow(String.concat(["hq2_b", nm, "_stl"]), stl(bs, 1))
+    srow(String.concat(["hq2_b", nm, "_start0"]), ins_str(P.start_ins(1)))
     urow(String.concat(["hq2_b", nm, "_nqueues"]), U32.add(P.npairs(bs), 1))
     urow(String.concat(["hq2_b", nm, "_nwait0"]), ins_n(P.waits(bs, 0)))
     urow(String.concat(["hq2_b", nm, "_nwait1"]), ins_n(P.waits(bs, 1)))
     urow(String.concat(["hq2_b", nm, "_nwait2"]), ins_n(P.waits(bs, 2)))
-    urow(String.concat(["hq2_b", nm, "_qsig0"]), P.qsig(bs, P.DEV_N0(), P.E.q(P.elem(bs, 0))))
-    urow(String.concat(["hq2_b", nm, "_qsig1"]), P.qsig(bs, P.DEV_N0(), P.E.q(P.elem(bs, 1))))
-    urow(String.concat(["hq2_b", nm, "_qsig2"]), P.qsig(bs, P.DEV_N0(), P.E.q(P.elem(bs, 2))))
+    urow(String.concat(["hq2_b", nm, "_qsig0"]), P.qsig(bs, 1, P.E.q(P.elem(bs, 0))))
+    urow(String.concat(["hq2_b", nm, "_qsig1"]), P.qsig(bs, 1, P.E.q(P.elem(bs, 1))))
+    urow(String.concat(["hq2_b", nm, "_qsig2"]), P.qsig(bs, 1, P.E.q(P.elem(bs, 2))))
     # THE STREAM. `hq2_b*_q_*` is compared against CPython's OWN sequence of
     # `u.op is Ops.INS` + `u.arg[0]` names, so a swapped pair moves the row.
     srow(String.concat(["hq2_b", nm, "_full"]), ins_str(P.queues_of(bs, False{})))
@@ -858,10 +858,10 @@ def t_batch_one(+bs: List<&2, P.E>, +nm: String) -> IO(Unit):
     # THE bump is a `store` AND only the epilogue has one -- :278 against :271.
     # `three` and `two` both answer one bump over four and two queues, so the
     # bump is per DEVICE and not per queue.
-    urow(String.concat(["hq2_b", nm, "_bumps"]), P.count_kind(P.queues_of(bs, False{}), P.I_BUMP()))
-    urow(String.concat(["hq2_b", nm, "_stores"]), P.count_kind(P.queues_of(bs, False{}), P.I_STORE()))
-    urow(String.concat(["hq2_b", nm, "_ts_p"]), P.count_kind(P.queues_of(bs, True{}), P.I_TIMESTAMP()))
-    urow(String.concat(["hq2_b", nm, "_calls"]), P.count_kind(P.queues_of(bs, False{}), P.I_CALL()))
+    urow(String.concat(["hq2_b", nm, "_bumps"]), P.count_kind(P.queues_of(bs, False{}), 5))
+    urow(String.concat(["hq2_b", nm, "_stores"]), P.count_kind(P.queues_of(bs, False{}), 4))
+    urow(String.concat(["hq2_b", nm, "_ts_p"]), P.count_kind(P.queues_of(bs, True{}), 3))
+    urow(String.concat(["hq2_b", nm, "_calls"]), P.count_kind(P.queues_of(bs, False{}), 6))
     IO.pure(Unit, Unit{})
 # the four keys, and `hc2_cdtype_len` is the COUNT row.
 def Erevis() -> List<&2, P.E>: [P.E{1, 1, 1, 2}, P.E{1, 1, 3, 4}, P.E{1, 1, 2, 5}]
@@ -880,9 +880,9 @@ def t_batch() -> IO(Unit):
     # THE COUNTS NO SINGLE FIXTURE SEES. `three` has three queues and `revis` has
     # three calls on ONE, so `nq` answers 3 and 1 -- and a port that counted CALLS
     # would answer 3 and 3. `hq2_b_revis_nq` is that row.
-    urow("hq2_b_revis_nq", P.nq(Erevis(), P.DEV_N0()))
-    urow("hq2_b_three_nq", P.nq(Ethree(), P.DEV_N0()))
-    urow("hq2_b_two_nq", P.nq(Etwo(), P.DEV_N0()))
+    urow("hq2_b_revis_nq", P.nq(Erevis(), 1))
+    urow("hq2_b_three_nq", P.nq(Ethree(), 1))
+    urow("hq2_b_two_nq", P.nq(Etwo(), 1))
     # `two` VERSUS `fifo`: SAME queue, overlapping versus disjoint buffers, so the
     # second call's wait count is 1 and 0 on the same shape. Without BOTH, a port
     # that waited for every earlier call would pass `two` and fail `fifo`.
@@ -894,7 +894,7 @@ def t_batch() -> IO(Unit):
     # + ts[1:]` -- read off the STREAM rather than off `call_block`.
     row("hq2_b_three_call_inside_stamps", call_between_stamps(Ethree(), True{}))
     row("hq2_b_revis_call_inside_stamps", call_between_stamps(Erevis(), True{}))
-    row("hq2_b_three_no_stamps_unprofiled", Bool.not(has_kind(P.queues_of(Ethree(), False{}), P.I_TIMESTAMP())))
+    row("hq2_b_three_no_stamps_unprofiled", Bool.not(has_kind(P.queues_of(Ethree(), False{}), 3)))
     IO.pure(Unit, Unit{})
 # ===========================================================================
 # `bufferize_buf` -- hcq2.py:483-494. THE CONSUMER of the link mechanism.

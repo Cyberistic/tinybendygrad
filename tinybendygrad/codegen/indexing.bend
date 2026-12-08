@@ -95,9 +95,6 @@ def IxRMap.es(x: IxRMap) -> List<&2, IxRngs>:
   match x:
     case IxRMap{es}: es
 
-def IxSet.es(x: IxSet) -> List<&2, U32>:
-  match x:
-    case IxSet{es}: es
 
 def IxReal.n(x: IxReal) -> U32:
   match x:
@@ -128,10 +125,6 @@ def IxCtx.rngm(x: IxCtx) -> IxRMap:
     case IxCtx{rmap, nrem, rngm, ridx}: rngm
 
 
-def ixr_hit.of(hit: Bool, k: U32, +e: IxReal) -> IxReal:
-  match hit:
-    case True{}: e
-    case False{}: e
 
 def ixr_step(+e: IxReal, acc: Maybe<&2, IxReal>, k: Nat) -> Maybe<&2, IxReal>:
   Bool.pick(Maybe<&2, IxReal>, U32.is_eq(IxReal.n(e), U32.from_nat(k)), Some{e}, acc)
@@ -170,14 +163,10 @@ def ix_ac(w: O.Op) -> Bool: ix_mem1(w, ix_ac_ops())
 
 def ix_resolve_concrete(s: U32, d: U32) -> Bool: Bool.not(U32.is_eq(s, d))
 
-def ix_resolve_is1(s: U32) -> Bool: U32.is_eq(s, 1)
-
-def ix_resolve_ne1(s: U32) -> Bool: ix_resolve_concrete(s, 1)
-
-def ix_resolve_miss() -> Bool: True{}
 
 
-def ix_len(+xs: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, xs))
+
+
 
 
 def ix_bag.of(+ns: U32, +no: U32) -> U32: Bool.pick(U32, U32.is_lt(no, ns), 0, U32.sub(no, ns))
@@ -185,12 +174,12 @@ def ix_bag.of(+ns: U32, +no: U32) -> U32: Bool.pick(U32, U32.is_lt(no, ns), 0, U
 def ix_nleft.of(ns: U32, no: U32) -> U32: ix_bag.of(ns, no)
 
 def ix_bax_nleft(+srcs: List<&2, U32>, +outs: List<&2, U32>) -> U32:
-  ix_nleft.of(ix_len(srcs), ix_len(outs))
+  ix_nleft.of(U32.from_nat(List.length(&2, U32, srcs)), U32.from_nat(List.length(&2, U32, outs)))
 
 def ix_ndim_neg(ns: U32, no: U32) -> Bool: U32.is_lt(no, ns)
 
 def ix_bax_neg(+srcs: List<&2, U32>, +outs: List<&2, U32>) -> Bool:
-  ix_ndim_neg(ix_len(srcs), ix_len(outs))
+  ix_ndim_neg(U32.from_nat(List.length(&2, U32, srcs)), U32.from_nat(List.length(&2, U32, outs)))
 
 # `broadcast_axes` -- ops.py:89-92, which indexing.py:64 CALLS. Full text:
 
@@ -204,7 +193,7 @@ def ix_bax_out(+nleft: U32, +outs: List<&2, U32>, i: U32) -> U32:
 
 
 def ix_bax_pick(s: U32, +nleft: U32, +outs: List<&2, U32>, i: U32) -> Bool:
-  Bool.and(ix_resolve_is1(s), Bool.not(ix_resolve_is1(ix_bax_out(nleft, outs, i))))
+  Bool.and(U32.is_eq(s, 1), Bool.not(U32.is_eq(ix_bax_out(nleft, outs, i), 1)))
 
 def ix_bax_one(pick: Bool, +acc: List<&2, U32>, +i: U32) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, pick, List.append(&2, U32, acc, [i]), acc)
@@ -262,7 +251,7 @@ def ix_ds_one(+op: O.Op) -> Bool:
 
 
 def ix_ds_n.of(zero: Bool, one: Bool, +ss: List<&2, U32>) -> U32:
-  Bool.pick(U32, zero, 0, ix_len(ix_ds_take(one, ss)))
+  Bool.pick(U32, zero, 0, U32.from_nat(List.length(&2, U32, ix_ds_take(one, ss))))
 
 # THE ANSWER, as a LIST -- upstream's `data_srcs` (`indexing.py:68-71`) IS
 def ix_ds_list.of(zero: Bool, one: Bool, +ss: List<&2, U32>) -> List<&2, U32>:
@@ -324,12 +313,10 @@ def ix_asort.go(k: Nat, +ys: List<&2, U32>, +placed: List<&2, U32>, acc: List<&2
       ix_asort.go(p, ys, ix_asc_mark(ix_aslot(ys, placed), placed), List.append(&2, U32, acc, [ix_aslot(ys, placed)]))
 
 def ix_asort(+ys: List<&2, U32>) -> List<&2, U32>:
-  ix_asort.go(U32.to_nat(ix_len(ys)), ys, ix_asc_pad(ix_len(ys)), Nil{})
+  ix_asort.go(U32.to_nat(U32.from_nat(List.length(&2, U32, ys))), ys, ix_asc_pad(U32.from_nat(List.length(&2, U32, ys))), Nil{})
 
 # `apply_movement_op` -- indexing.py:170-187. THE ARITHMETIC, AND THE GATE.
 
-def ix_nth(xs: List<&2, U32>, k: Nat) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, xs, k), 0)
 
 def ix_axis_ids.of(arg: O.Arg, op: O.Op) -> Maybe<&2, List<&2, U32>>:
   match arg op:
@@ -359,9 +346,7 @@ def ix_rng_at(+ar: O.Arena, +i: U32) -> O.AxisType:
   ix_rng_at.of(ix_axis_at.of(O.Node.arg(O.Arena.node(ar, i)), O.Node.op(O.Arena.node(ar, i))))
 
 
-def ix_len_str(xs: List<&2, String>) -> U32: U32.from_nat(List.length(&2, String, xs))
 
-def ix_ops_n(ops: List<&2, O.Op>) -> U32: U32.from_nat(List.length(&2, O.Op, ops))
 
 def ix_const_arg.of(a: O.Arg) -> U32:
   match a:
@@ -388,10 +373,9 @@ def ix_mv_permute.go(+ps: List<&2, U32>, +rs: List<&2, U32>, acc: List<&2, U32>)
 def ix_mv_permute(+arg: List<&2, U32>, +rngs: List<&2, U32>) -> List<&2, U32>:
   ix_mv_permute.go(ix_asort(arg), rngs, Nil{})
 
-def ix_shr_nooff(off: U32) -> Bool: U32.is_zero(off)
 
 
-def ix_mv_shrink_is_add(off: U32) -> Bool: Bool.not(ix_shr_nooff(off))
+def ix_mv_shrink_is_add(off: U32) -> Bool: Bool.not(U32.is_zero(off))
 
 # `f` is the FLIP flag and `(s-1)-a` is the build; the decision is `f`.
 
@@ -400,7 +384,7 @@ def ix_mv_flip_is_add(f: U32) -> Bool: Bool.not(U32.is_zero(f))
 # --- EXPAND: `rngs[len(arg):]`. FULLY PORTED. ------------------------------
 
 def ix_mv_expand(+arg: List<&2, U32>, +rngs: List<&2, U32>) -> List<&2, U32>:
-  List.drop(&2, U32, rngs, U32.to_nat(ix_len(arg)))
+  List.drop(&2, U32, rngs, U32.to_nat(U32.from_nat(List.length(&2, U32, arg))))
 
 
 def ix_mv_reshape_same.go(+as: List<&2, U32>, +bs: List<&2, U32>, +aa: List<&2, U32>, +bb: List<&2, U32>) -> Bool:
@@ -413,27 +397,20 @@ def ix_mv_reshape_same.go(+as: List<&2, U32>, +bs: List<&2, U32>, +aa: List<&2, 
 
 # `_apply_reshape` -- indexing.py:155-167. THE WALL, in full:
 
-def ix_mv_reshape_same(+arg: List<&2, U32>, +src: List<&2, U32>) -> Bool:
-  ix_mv_reshape_same.go(arg, src, Nil{}, Nil{})
 
 def ix_ar_rev.go(+xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
     case Nil{}: acc
     case x <> t: ix_ar_rev.go(t, List.append(&2, U32, acc, [x]))
 
-def ix_ar_rev(+xs: List<&2, U32>) -> List<&2, U32>:
-  ix_ar_rev.go(xs, Nil{})
 
-def ix_ar_acc(acc: U32, s: U32) -> U32: U32.mul(acc, s)
 
-def ix_ar_acc0() -> U32: 1
 
 # `IndexingContext.new_range` -- indexing.py:18-21. FULLY PORTED on the
 
 def ix_nr_through(ar: O.Arena, +i: U32, ridx: U32) -> U32:
   Bool.pick(U32, O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsRANGE{}), i, ridx)
 
-def ix_nr_is_one(s: U32) -> Bool: ix_resolve_is1(s)
 
 def ix_nr_pick(one: Bool, at: O.AxisType, +ar: O.Arena, s: U32, ridx: U32) -> O.Found:
   match one:
@@ -442,21 +419,16 @@ def ix_nr_pick(one: Bool, at: O.AxisType, +ar: O.Arena, s: U32, ridx: U32) -> O.
       +c = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(s)}}, O.TNone{})
       O.UOp.new.shp(O.Found.ar(c), O.OpsRANGE{}, [O.Found.i(c)], O.ARange{[ridx], at}, O.TNone{}, 0)
 
-def ix_new_range.of(one: Bool, at: O.AxisType, +ar: O.Arena, s: U32, ridx: U32) -> O.Found:
-  ix_nr_pick(one, at, ar, s, ridx)
 
 # the counter advance, which is the WHOLE of the mutability `new_range` has.
 
 def ix_new_range(+ctx: IxCtx, +ar: O.Arena, +s: U32, at: O.AxisType) -> O.Found:
-  ix_new_range.of(ix_nr_is_one(s), at, ar, s, IxCtx.ridx(ctx))
+  ix_nr_pick(U32.is_eq(s, 1), at, ar, s, IxCtx.ridx(ctx))
 
 def ix_nr_next(+ridx: U32, one: Bool) -> U32: Bool.pick(U32, one, ridx, U32.add(ridx, 1))
 
 # the abstract `new_range` -- `indexing.py:18-21`, the same decision without
-def ix_rg_new(one: Bool, ridx: U32, ext: U32) -> IxRange:
-  Bool.pick(IxRange, one, ix_rg_c0(), ix_rg_r(ridx, ext))
 
-def ix_rg_c0_idx() -> U32: 0
 
 def ix_rg_node.disp(k: U32, at: O.AxisType, +ar: O.Arena, +r: IxRange) -> O.Found:
   match k:
@@ -528,21 +500,11 @@ def ix_realize_custom(+ar: O.Arena, c: U32) -> List<&2, IxReal>:
 type BzOpts is Data:
   BzOpts{dev: U32, aspc: U32, removable: Bool}
 
-def BzOpts.dev(x: BzOpts) -> U32:
-  match x:
-    case BzOpts{dev, aspc, removable}: dev
 
-def BzOpts.aspc(x: BzOpts) -> U32:
-  match x:
-    case BzOpts{dev, aspc, removable}: aspc
 
-def BzOpts.removable(x: BzOpts) -> Bool:
-  match x:
-    case BzOpts{dev, aspc, removable}: removable
 
 # indexing.py:90 -- `removable = s.op not in ALWAYS_CONTIGUOUS and s not in
 
-def bz_removable(ac: Bool, in_nrem: Bool) -> Bool: Bool.and(Bool.not(ac), Bool.not(in_nrem))
 
 def ix_nrem_has.go(+xs: List<&2, U32>, +k: U32, +sofar: Bool) -> Bool:
   match xs:
@@ -551,8 +513,6 @@ def ix_nrem_has.go(+xs: List<&2, U32>, +k: U32, +sofar: Bool) -> Bool:
 
 # `broadcast_rngs` -- indexing.py:62-65. FULLY PORTED, and it is the one place
 
-def ix_nrem_has(+xs: List<&2, U32>, k: U32) -> Bool:
-  ix_nrem_has.go(xs, k, False{})
 
 def ix_br_not_bcast(op: O.Op) -> Bool: Bool.not(O.GroupOp.broadcastable(op))
 
@@ -567,7 +527,7 @@ def ix_br_in_baxes(+baxes: List<&2, U32>, j: U32) -> Bool:
 def ix_br_one(bcast: Bool, +nleft: U32, r: U32, +acc: List<&2, U32>, j: U32) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, Bool.not(U32.is_lt(j, nleft)),
             Bool.pick(List<&2, U32>, bcast,
-                      List.append(&2, U32, acc, [ix_rg_c0_idx()]),
+                      List.append(&2, U32, acc, [0]),
                       List.append(&2, U32, acc, [r])),
             acc)
 
@@ -593,13 +553,8 @@ def ix_cbis_one.lst(+hit: Bool, +xs: List<&2, O.Op>, op: O.Op) -> Bool:
     case Nil{}: False{}
     case x <> t: Bool.pick(Bool, hit, True{}, ix_cbis_one.lst(hit, t, op))
 
-def ix_cbis_one(+op: O.Op) -> Bool:
-  ix_cbis_one.lst(O.eq_op(ix_hd([op]), op), [O.OpsPARAM{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsMSTACK{}, O.OpsMSELECT{}, O.OpsAFTER{}], op)
 
-def ix_cbis_idx(has: Bool, +i: U32, +dsc: U32) -> Bool:
-  Bool.pick(Bool, has, U32.is_lt(i, dsc), False{})
 
-def ix_cbis_store(op: O.Op) -> Bool: O.eq_op(op, O.OpsSTORE{})
 
 def ix_rmap_has.go(+es: List<&2, IxReal>, +k: U32, +sofar: Bool) -> Bool:
   match es:
@@ -634,8 +589,6 @@ def ix_rmap_get.go(+es: List<&2, IxReal>, +k: U32, acc: Maybe<&2, IxReal>) -> Ma
     case Nil{}: acc
     case e <> t: ix_rmap_get.go(t, k, Bool.pick(Maybe<&2, IxReal>, U32.is_eq(IxReal.n(e), k), Some{e}, acc))
 
-def ix_rmap_get(+rm: IxMap, k: U32) -> Maybe<&2, IxReal>:
-  ix_rmap_get.go(IxMap.es(rm), k, None{})
 
 def ix_rngm_k(e: IxRngs) -> U32: IxRngs.n(e)
 
@@ -673,8 +626,6 @@ def ix_early_rest.go(+rej: List<&2, O.Op>, +have: List<&2, O.Op>, +sofar: Bool) 
 def ix_early_rest(rej: List<&2, O.Op>, have: List<&2, O.Op>) -> Bool:
   ix_early_rest.go(rej, have, True{})
 
-def ix_early_step(hit: Bool, +rej: List<&2, O.Op>, have: List<&2, O.Op>) -> Bool:
-  Bool.pick(Bool, hit, ix_early_rest(rej, have), True{})
 
 # --- pm_generate_realize_map -- indexing.py:45-54, FOUR rules --------------
 def grm_table() -> O.PMEntrys:
@@ -685,9 +636,7 @@ def grm_table() -> O.PMEntrys:
 
 # --- pm_apply_rangeify -- indexing.py:136-147, FIVE rules ------------------
 
-def par_3_all(_: O.Op) -> Bool: True{}
 
-def par_all_n() -> U32: 79
 
 # `GroupOp.Movement` (tinygrad/uop/__init__.py:118) is SIX ops and
 
@@ -705,7 +654,6 @@ def par_table() -> O.PMEntrys:
 def pfd_table() -> O.PMEntrys: O.PMEntrys{[O.PMEntry{0, [O.OpsSTAGE{}], Nil{}}]}
 
 
-def ix_b2u(b: Bool) -> U32: Bool.pick(U32, b, 1, 0)
 
 def ix_show_u.go(+xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -795,7 +743,6 @@ def ix_ops_str.go(+ops: List<&2, O.Op>, +acc: List<&2, String>) -> List<&2, Stri
 def ix_ops_str(+ops: List<&2, O.Op>) -> String:
   ix_str(ix_ops_str.go(ops, Nil{}))
 
-def ix_rng_list(+f: O.Found) -> List<&2, U32>: ix_rng_id(O.Found.ar(f), O.Found.i(f))
 
 def ix_ids.go(+ar: O.Arena, +ss: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
@@ -804,8 +751,6 @@ def ix_ids.go(+ar: O.Arena, +ss: List<&2, U32>, +acc: List<&2, U32>) -> List<&2,
 
 # the axis ids of an `ix_rngs` fixture, which are the node indices it holds
 
-def ix_ids(+ar: O.Arena, i: U32) -> List<&2, U32>:
-  ix_ids.go(ar, O.Node.src(O.Arena.node(ar, i)), Nil{})
 
 # PAD's `arg` is `x.marg` == `tuple(zip(lo, hi))` (ops.py:818), i.e. PAIRS, so
 
@@ -846,14 +791,14 @@ def ix_mv_adds(+fs: List<&2, U32>) -> String: ix_str(ix_mv_adds.go(fs, Nil{}))
 def ix_mv_shrink_flags.go(+offs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match offs:
     case Nil{}: acc
-    case o <> t: ix_mv_shrink_flags.go(t, List.append(&2, U32, acc, [ix_b2u(ix_mv_shrink_is_add(o))]))
+    case o <> t: ix_mv_shrink_flags.go(t, List.append(&2, U32, acc, [Bool.to_u32(ix_mv_shrink_is_add(o))]))
 
 def ix_mv_shrink_flags(+offs: List<&2, U32>) -> List<&2, U32>: ix_mv_shrink_flags.go(offs, Nil{})
 
 def ix_mv_flip_flags.go(+fs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match fs:
     case Nil{}: acc
-    case f <> t: ix_mv_flip_flags.go(t, List.append(&2, U32, acc, [ix_b2u(ix_mv_flip_is_add(f))]))
+    case f <> t: ix_mv_flip_flags.go(t, List.append(&2, U32, acc, [Bool.to_u32(ix_mv_flip_is_add(f))]))
 
 def ix_mv_flip_flags(+fs: List<&2, U32>) -> List<&2, U32>: ix_mv_flip_flags.go(fs, Nil{})
 
@@ -861,24 +806,24 @@ def ix_pad_noop_k(off: U32, sz: U32, sh: U32) -> Bool:
   Bool.and(U32.is_eq(sz, sh), U32.is_zero(off))
 
 def ix_pad_k(offs: List<&2, U32>, szs: List<&2, U32>, shs: List<&2, U32>, +k: Nat) -> Bool:
-  ix_pad_noop_k(ix_nth(offs, k), ix_nth(szs, k), ix_nth(shs, k))
+  ix_pad_noop_k(Maybe.default(&2, U32, List.get(&2, U32, offs, k), 0), Maybe.default(&2, U32, List.get(&2, U32, szs, k), 0), Maybe.default(&2, U32, List.get(&2, U32, shs, k), 0))
 
 
 def ix_pad_flags.go(n: Nat, +k: Nat, +offs: List<&2, U32>, +szs: List<&2, U32>, +shs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
-    case 1n+p: ix_pad_flags.go(p, Nat.add(k, 1n), offs, szs, shs, List.append(&2, U32, acc, [ix_b2u(Bool.not(ix_pad_k(offs, szs, shs, k)))]))
+    case 1n+p: ix_pad_flags.go(p, Nat.add(k, 1n), offs, szs, shs, List.append(&2, U32, acc, [Bool.to_u32(Bool.not(ix_pad_k(offs, szs, shs, k)))]))
 
 def ix_pad_flags(+offs: List<&2, U32>, +szs: List<&2, U32>, +shs: List<&2, U32>) -> List<&2, U32>:
-  ix_pad_flags.go(U32.to_nat(ix_len(szs)), 0n, offs, szs, shs, Nil{})
+  ix_pad_flags.go(U32.to_nat(U32.from_nat(List.length(&2, U32, szs))), 0n, offs, szs, shs, Nil{})
 
 def ix_pad_noops.go(n: Nat, +k: Nat, +offs: List<&2, U32>, +szs: List<&2, U32>, +shs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match n:
     case 0n: acc
-    case 1n+p: ix_pad_noops.go(p, Nat.add(k, 1n), offs, szs, shs, List.append(&2, String, acc, [U32.show(ix_b2u(ix_pad_k(offs, szs, shs, k)))]))
+    case 1n+p: ix_pad_noops.go(p, Nat.add(k, 1n), offs, szs, shs, List.append(&2, String, acc, [U32.show(Bool.to_u32(ix_pad_k(offs, szs, shs, k)))]))
 
 def ix_pad_noops(+offs: List<&2, U32>, +szs: List<&2, U32>, +shs: List<&2, U32>) -> String:
-  ix_str(ix_pad_noops.go(U32.to_nat(ix_len(szs)), 0n, offs, szs, shs, Nil{}))
+  ix_str(ix_pad_noops.go(U32.to_nat(U32.from_nat(List.length(&2, U32, szs))), 0n, offs, szs, shs, Nil{}))
 
 def ix_mk_u.go(n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -887,7 +832,7 @@ def ix_mk_u.go(n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
 
 def ix_mk_u(n: U32) -> List<&2, U32>: ix_mk_u.go(U32.to_nat(n), Nil{})
 
-def ix_mv_reshape_1d(+f: IxFixture) -> Bool: U32.is_eq(ix_len(IxFixture.rs(f)), 1)
+def ix_mv_reshape_1d(+f: IxFixture) -> Bool: U32.is_eq(U32.from_nat(List.length(&2, U32, IxFixture.rs(f))), 1)
 
 def ix_ss_chain.go(n: Nat, +i: U32, +hi: U32, acc: List<&2, String>) -> List<&2, String>:
   match n:

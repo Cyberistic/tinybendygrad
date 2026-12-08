@@ -17,10 +17,32 @@ import ./../tinybendygrad/uop/fold.bend as F
 
 def red_row(nm: String, v: U32) -> IO(Unit):
   IO.print(String.concat([nm, "=", U32.show(v)]))
+
+# THE GATE'S OWN FIELD READS. `Chk`/`Ch` are two/three `U32`s, and the port hands the record
+# back whole: a row asks for one field, so the read is the instrument's, not the port's.
+def chk_s(c: P.Chk) -> U32:
+  match c:
+    case P.Chk{s, e}: s
+
+def chk_e(c: P.Chk) -> U32:
+  match c:
+    case P.Chk{s, e}: e
+
+def ch_left(c: P.Ch) -> U32:
+  match c:
+    case P.Ch{factor, base, left}: left
+
+def ch_base(c: P.Ch) -> U32:
+  match c:
+    case P.Ch{factor, base, left}: base
+
+def sel_concrete(s: P.Sel) -> Bool:
+  match s:
+    case P.Sel{concrete, a2, ring}: concrete
 # --- the selection, allreduce.py:13-16 --------------------------------------
 # ndev=2 is the empirical "only 2 nodes" arm and RING is ON: NAIVE. This is the row
 # that says `ndev > 2` is really tested.
-def k_96_s3() -> U32: P.red_eq(P.Chk.s(P.red_at(P.red_bounds_of(96, 4), 3)), 96)
+def k_96_s3() -> U32: P.red_eq(chk_s(P.red_at(P.red_bounds_of(96, 4), 3)), 96)
 # --- the node-local branch, allreduce.py:22-28 ------------------------------
 # `concrete and hdev > 0 and ndev % hdev == 0` -- and hdev=3 on ndev=8 is the row
 # that says the modulus is tested.
@@ -35,10 +57,10 @@ def sel_thr1() -> U32:
 # with ALL2ALL FORCED is still NAIVE.
 # and `concrete` itself, so the reason above is the test and not the threshold.
 def sel_sym_c() -> U32:
-  P.red_if(P.Sel.concrete(P.red_sel(P.red_shsym(300000), 4, P.red_c_r2())))
+  P.red_if(sel_concrete(P.red_sel(P.red_shsym(300000), 4, P.red_c_r2())))
 # a symbolic dim also zeroes `numel`, because `dim_of` counts `SS{..}` as 0.
-def k_100_s1() -> U32: P.red_eq(P.Chk.s(P.red_at(P.red_bounds_of(100, 4), 1)), 28)
-def ch_100_l() -> U32: P.red_eq(P.Ch.left(P.red_chunk(100, 4)), 1)
+def k_100_s1() -> U32: P.red_eq(chk_s(P.red_at(P.red_bounds_of(100, 4), 1)), 28)
+def ch_100_l() -> U32: P.red_eq(ch_left(P.red_chunk(100, 4)), 1)
 def hv_cs2_n() -> U32: U32.from_nat(List.length(&2, P.Chk, P.red_cs_of(1000, 2)))
 # THE GATE DOCUMENT. `1` is True, `0` is False, and a COUNT row prints the count.
 # Every value is CPython's: `.agents/slop/notes/sched-allreduce-truth.py` ran
@@ -162,7 +184,7 @@ def sel_small() -> U32:
   P.red_eq(P.red_mode(P.red_sel(P.red_sh1(100), 4, P.red_c_on())), 0)
 # RING off and ALL2ALL 1 with a big numel: ALL2ALL. `>= 1` is "on, subject to the
 # empirical test", and this is the row that says ALL2ALL 1 is enough.
-def k_96_e3() -> U32: P.red_eq(P.Chk.e(P.red_at(P.red_bounds_of(96, 4), 3)), 96)
+def k_96_e3() -> U32: P.red_eq(chk_e(P.red_at(P.red_bounds_of(96, 4), 3)), 96)
 # ndev=7, which does not divide numel evenly even after the factor: 4 chunks of 16
 # and 3 of 12. The row for `ndev` not being a power of two.
 def sel_three() -> U32:
@@ -177,7 +199,7 @@ def f_100() -> U32: P.red_eq(P.red_factor_of(100), 4)
 # 24s. `k_100_n` is the COUNT and `k_100_*` the four bounds in order; a chunking that
 # lost the `left` remainder would still produce four chunks, so only the bounds say it.
 def k_100_n() -> U32: U32.from_nat(List.length(&2, P.Chk, P.red_bounds_of(100, 4)))
-def hv_cs_s0() -> U32: P.red_eq(P.Chk.s(P.red_at(P.red_cs_of(1000, 4), 0)), 0)
+def hv_cs_s0() -> U32: P.red_eq(chk_s(P.red_at(P.red_cs_of(1000, 4), 0)), 0)
 # ndev=4, 300k elements, RING on: RING. And `ndev=3` is also RING, so the test is
 # `> 2` and not `>= 4`.
 def sel_big() -> U32:
@@ -196,7 +218,7 @@ def sel_sym_a2() -> U32:
 # --- the chunking, allreduce.py:36-38 ---------------------------------------
 # `factor` is the LARGEST of [32,16,8,4,2] dividing numel. 100 is divisible by 4 and
 # not by 8, so 4 -- and the five factors are nested, so a last-match fold would say 2.
-def k_100_e3() -> U32: P.red_eq(P.Chk.e(P.red_at(P.red_bounds_of(100, 4), 3)), 100)
+def k_100_e3() -> U32: P.red_eq(chk_e(P.red_at(P.red_bounds_of(100, 4), 3)), 100)
 # numel=96 ndev=4 factor=32 base=0 left=3 -> THREE 32s and a zero-length fourth.
 # The degenerate bound is the row: a chunking that "fixed" it would change the ring.
 # a symbolic dim also zeroes `numel`, because `dim_of` counts `SS{..}` as 0.
@@ -216,7 +238,7 @@ def sel_two() -> U32:
   P.red_eq(P.red_mode(P.red_sel(P.red_sh1(100), 2, P.red_c_on())), 0)
 # ndev=4, 300k elements, RING on: RING. And `ndev=3` is also RING, so the test is
 # `> 2` and not `>= 4`.
-def hv_cs_e3() -> U32: P.red_eq(P.Chk.e(P.red_at(P.red_cs_of(1000, 4), 3)), 1000)
+def hv_cs_e3() -> U32: P.red_eq(chk_e(P.red_at(P.red_cs_of(1000, 4), 3)), 1000)
 # numel=96 ndev=4 factor=32 base=0 left=3 -> THREE 32s and a zero-length fourth.
 # The degenerate bound is the row: a chunking that "fixed" it would change the ring.
 def k_96_n() -> U32: U32.from_nat(List.length(&2, P.Chk, P.red_bounds_of(96, 4)))
@@ -246,7 +268,7 @@ def sel_two_big() -> U32:
 # linear right at 256000 is still NAIVE. Measured: mutating `numel > thr` to
 # `numel >= thr` moved NOTHING until this row existed.
 def f_96() -> U32: P.red_eq(P.red_factor_of(96), 32)
-def k_100_e0() -> U32: P.red_eq(P.Chk.e(P.red_at(P.red_bounds_of(100, 4), 0)), 28)
+def k_100_e0() -> U32: P.red_eq(chk_e(P.red_at(P.red_bounds_of(100, 4), 0)), 28)
 # ndev=7, which does not divide numel evenly even after the factor: 4 chunks of 16
 # and 3 of 12. The row for `ndev` not being a power of two.
 def k_7_n() -> U32: U32.from_nat(List.length(&2, P.Chk, P.red_bounds_of(100, 7)))
@@ -256,27 +278,27 @@ def sel_a2_force() -> U32:
   P.red_eq(P.red_mode(P.red_sel(P.red_sh1(100), 2, P.red_c_a2f())), 2)
 # RING 2 FORCES ring. And RING 2 with ALL2ALL 2 is ALL2ALL, because `use_ring`'s own
 # expression carries `and not use_all2all` -- the row for that `not`.
-def ch_96_l() -> U32: P.red_eq(P.Ch.left(P.red_chunk(96, 4)), 3)
+def ch_96_l() -> U32: P.red_eq(ch_left(P.red_chunk(96, 4)), 3)
 # THE BOUNDS. numel=100 ndev=4 factor=4 base=6 left=1 -> one 28-byte chunk and three
 # 24s. `k_100_n` is the COUNT and `k_100_*` the four bounds in order; a chunking that
 # lost the `left` remainder would still produce four chunks, so only the bounds say it.
-def k_7_e6() -> U32: P.red_eq(P.Chk.e(P.red_at(P.red_bounds_of(100, 7), 6)), 100)
+def k_7_e6() -> U32: P.red_eq(chk_e(P.red_at(P.red_bounds_of(100, 7), 6)), 100)
 # ndev=8 and ndev=3, for the same reason on the other side.
-def ch_128_l() -> U32: P.red_eq(P.Ch.left(P.red_chunk(128, 4)), 0)
+def ch_128_l() -> U32: P.red_eq(ch_left(P.red_chunk(128, 4)), 0)
 def hv_0() -> U32: P.red_if(Bool.not(P.red_hdev_fires(8, 0)))
 # `boxes = [range(b, b+hdev) for b in range(0, ndev, hdev)]` -- the count only.
 # `cs = [(numel*k // hdev, numel*(k+1) // hdev) for k in range(hdev)]`
 def hv_cs_n() -> U32: U32.from_nat(List.length(&2, P.Chk, P.red_cs_of(1000, 4)))
-def k_100_s0() -> U32: P.red_eq(P.Chk.s(P.red_at(P.red_bounds_of(100, 4), 0)), 0)
+def k_100_s0() -> U32: P.red_eq(chk_s(P.red_at(P.red_bounds_of(100, 4), 0)), 0)
 # a SYMBOLIC dim is not concrete, so even a forced RING falls back to NAIVE. The
 # `concrete and` in both expressions, which is the row for it.
 def sel_sym() -> U32:
   P.red_eq(P.red_mode(P.red_sel(P.red_shsym(300000), 4, P.red_c_r2())), 0)
 # and `concrete` itself, so the reason above is the test and not the threshold.
-def k_100_e1() -> U32: P.red_eq(P.Chk.e(P.red_at(P.red_bounds_of(100, 4), 1)), 52)
-def hv_cs_e0() -> U32: P.red_eq(P.Chk.e(P.red_at(P.red_cs_of(1000, 4), 0)), 250)
+def k_100_e1() -> U32: P.red_eq(chk_e(P.red_at(P.red_bounds_of(100, 4), 1)), 52)
+def hv_cs_e0() -> U32: P.red_eq(chk_e(P.red_at(P.red_cs_of(1000, 4), 0)), 250)
 # `base, left = divmod(numel // factor, ndev)`
-def ch_100() -> U32: P.red_eq(P.Ch.base(P.red_chunk(100, 4)), 6)
+def ch_100() -> U32: P.red_eq(ch_base(P.red_chunk(100, 4)), 6)
 def hv_boxes2() -> U32: P.red_eq(P.red_boxes(8, 2), 4)
 # `cs = [(numel*k // hdev, numel*(k+1) // hdev) for k in range(hdev)]`
 def k_3_n() -> U32: U32.from_nat(List.length(&2, P.Chk, P.red_bounds_of(1000, 3)))

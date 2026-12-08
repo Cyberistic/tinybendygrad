@@ -33,38 +33,22 @@ def Sh.n(s: Sh) -> U32:
 type Nd is Data:
   Nd{op: O.Op, ax: U32, has_ax: Bool, sc: Bool, sh: List<&2, Sh>}
 
-def Nd.op(n: Nd) -> O.Op:
-  match n:
-    case Nd{op, ax, has_ax, sc, sh}: op
 
-def Nd.ax(n: Nd) -> U32:
-  match n:
-    case Nd{op, ax, has_ax, sc, sh}: ax
 
-def Nd.has_ax(n: Nd) -> Bool:
-  match n:
-    case Nd{op, ax, has_ax, sc, sh}: has_ax
 
-def Nd.sc(n: Nd) -> Bool:
-  match n:
-    case Nd{op, ax, has_ax, sc, sh}: sc
 
-def Nd.sh(n: Nd) -> List<&2, Sh>:
-  match n:
-    case Nd{op, ax, has_ax, sc, sh}: sh
 
 def mu_c_late() -> Cfg: Cfg{False{}, True{}}
 def mu_c_early() -> Cfg: Cfg{True{}, True{}}
 def mu_c_nocast() -> Cfg: Cfg{True{}, False{}}
 
 # THE SHARD COUNT -- `int(rng.vmax)+1`, and `UOp._min_max` (ops.py:1104) is the wall. The
-def mu_sym_count() -> U32: 0
 
 # `a CONST uop's val` -- ops.py:1144. `O.APy` is Python's `arg.val`, and
 def mu_const_int.go(a: O.Arg) -> U32:
   match a:
     case O.APy{O.CInt{i}}: H.lo32(i)
-    case _: mu_sym_count()
+    case _: 0
 
 def mu_const_int(ar: O.Arena, +self: U32) -> U32:
   mu_const_int.go(O.Node.arg(O.Arena.node(ar, self)))
@@ -72,7 +56,7 @@ def mu_const_int(ar: O.Arena, +self: U32) -> U32:
 def mu_count.is(ok: Bool, v: U32) -> U32:
   match ok:
     case True{}: v
-    case False{}: mu_sym_count()
+    case False{}: 0
 
 def mu_count(+ar: O.Arena, +rng: U32) -> U32:
   mu_count.is(Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, rng)), O.OpsRANGE{}), Bool.not(U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, rng))))))),
@@ -113,8 +97,6 @@ def mu_shard.zip(+ar: O.Arena, +self: U32) -> List<&2, Sh>:
 def mu_nshard(sh: List<&2, Sh>) -> Nat:
   List.length(&2, Sh, sh)
 
-def mu_head32(m: Maybe<&2, U32>) -> U32:
-  Maybe.default(&2, U32, m, 0)
 
 # `UOp.axis` (ops.py:717-726) on the two ops multi.py reads it on:
 def mu_axis.go(ok: Bool, v: U32) -> Maybe<&2, U32>:
@@ -125,7 +107,7 @@ def mu_axis.go(ok: Bool, v: U32) -> Maybe<&2, U32>:
 def mu_axis(+ar: O.Arena, +self: U32) -> Maybe<&2, U32>:
   mu_axis.go(Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsUNSHARD{}),
                       U32.is_eq(U32.from_nat(mu_nshard(mu_shard.zip(ar, self))), 1)),
-             mu_head32(List.head(&2, U32, mu_axes(ar, self))))
+             Maybe.default(&2, U32, List.head(&2, U32, mu_axes(ar, self)), 0))
 
 def mu_axis_is(a: Maybe<&2, U32>, w: U32) -> Bool:
   match a:
@@ -187,7 +169,7 @@ def mu_own() -> List<&2, O.PMEntry>:
 
 def mu_ra0() -> O.PMEntry: O.PMEntry{0, [O.OpsCOPY{}],    mu_rej_nil()}   # 31  BROADCAST copy -> MSTACK
 def mu_ra1() -> O.PMEntry: O.PMEntry{1, [O.OpsCOPY{}],    mu_rej_nil()}   # 33  multidev -> one: MSELECT 0
-def mu_ra2() -> O.PMEntry: O.PMEntry{2, [O.OpsMSELECT{}], mu_rej_ms()}    # 37  MSELECT(MSTACK) -> the piece
+def mu_ra2() -> O.PMEntry: O.PMEntry{2, [O.OpsMSELECT{}], mu_rej_ms()}    # 37  O.Ops.value(O.OpsMSELECT{}) -> the piece
 def mu_ra3() -> O.PMEntry: O.PMEntry{3, [O.OpsSHRINK{}],  mu_rej_ms()}    # 39  SHRINK(MSTACK) -> move it in
 def mu_ra4() -> O.PMEntry: O.PMEntry{4, [O.OpsMSELECT{}], mu_rej_nil()}    # 41  MSELECT before a Movement
 def mu_ra5() -> O.PMEntry: O.PMEntry{5, [O.OpsMSELECT{}], mu_rej_nil()}    # 43  MSELECT before an ALU
@@ -211,7 +193,6 @@ def mu_ra_cfg.go(late: Bool, acc: List<&2, O.PMEntry>) -> List<&2, O.PMEntry>:
     case True{} : mu_ra_shift(18, mu_ra_base(), acc)
     case False{}: mu_ra_shift(19, mu_ra_base(), List.append(&2, O.PMEntry, acc, [mu_ea0()]))
 
-def mu_ra_cfg(cfg: Cfg) -> List<&2, O.PMEntry>: mu_ra_cfg.go(Cfg.late(cfg), Nil{})
 
 def mu_ra_cfg.of(cfg: Cfg, acc: List<&2, O.PMEntry>) -> List<&2, O.PMEntry>:
   mu_ra_cfg.go(Cfg.late(cfg), acc)
@@ -221,34 +202,13 @@ def mu_table(cfg: Cfg) -> List<&2, O.PMEntry>:
 
 # concrete. A SYMBOLIC dim is the wall: `ssimplify` (ops.py:518) is not ported
 
-def mu_sym_dim() -> U32: 0
 
-def mu_and2(a: Bool, b: Bool) -> Bool:
-  match a:
-    case True{} : b
-    case False{}: False{}
 
-def mu_or2(a: Bool, b: Bool) -> Bool:
-  match a:
-    case True{} : True{}
-    case False{}: b
 
-def mu_and3(a: Bool, b: Bool, c: Bool) -> Bool:
-  mu_and2(a, mu_and2(b, c))
 
-def mu_or3(a: Bool, b: Bool, c: Bool) -> Bool:
-  mu_or2(a, mu_or2(b, c))
 
-def mu_pick(cond: Bool, a: U32, b: U32) -> U32:
-  match cond:
-    case True{} : a
-    case False{}: b
 
-def mu_at(xs: List<&2, U32>, i: Nat) -> U32:
-  mu_head32(List.get(&2, U32, xs, i))
 
-def mu_len(xs: List<&2, U32>) -> Nat:
-  List.length(&2, U32, xs)
 
 # this is `reshape_multi`'s `target` (multi.py:133) and it is a COUNT the gate
 def mu_prod(xs: List<&2, U32>) -> U32:
@@ -266,22 +226,16 @@ def mu_take(xs: List<&2, U32>, n: Nat) -> List<&2, U32>:
 def mu_prod_upto(xs: List<&2, U32>, n: Nat) -> U32:
   mu_prod(mu_take(xs, n))
 
-def mu_scalar(xs: List<&2, U32>) -> Bool:
-  List.is_empty(&2, U32, xs)
 
 # `tuple(x.shape) == tuple(multi.shape)` -- multi.py:264 and :96 and :265. It is
 def mu_shape_eq(a: List<&2, U32>, b: List<&2, U32>) -> Bool:
   match a b:
-    case x <> xt y <> yt: mu_and2(U32.is_eq(x, y), mu_shape_eq(xt, yt))
+    case x <> xt y <> yt: Bool.and(U32.is_eq(x, y), mu_shape_eq(xt, yt))
     case Nil{} Nil{}: True{}
     case _ _: False{}
 
 # `broadcast_axes` (ops.py:89) -- the out axes that are ADDED or EXPANDED, over
-def mu_ones(s: U32) -> Bool:
-  U32.is_eq(s, 1)
 
-def mu_not_one(s: U32) -> Bool:
-  Bool.not(mu_ones(s))
 
 def mu_range_u32.go(n: Nat, +k: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -292,7 +246,7 @@ def mu_range_u32(n: Nat) -> List<&2, U32>:
   mu_range_u32.go(n, 0, Nil{})
 
 def mu_exp_keep(s: U32, out: List<&2, U32>, +nleft: U32, +i: Nat) -> Bool:
-  Bool.and(mu_ones(s), mu_not_one(mu_at(out, U32.to_nat(U32.add(nleft, U32.from_nat(i))))))
+  Bool.and(U32.is_eq(s, 1), Bool.not(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, out, U32.to_nat(U32.add(nleft, U32.from_nat(i)))), 0), 1)))
 
 def mu_exp_add(keep: Bool, ax: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match keep:
@@ -316,8 +270,8 @@ def mu_baxes.of(ok: Bool, +nleft: U32, +src: List<&2, U32>, +out: List<&2, U32>)
     case False{}: None{}
 
 def mu_baxes(+src: List<&2, U32>, +out: List<&2, U32>) -> Maybe<&2, List<&2, U32>>:
-  mu_baxes.of(U32.is_ge(U32.from_nat(mu_len(out)), U32.from_nat(mu_len(src))),
-              U32.sub(U32.from_nat(mu_len(out)), U32.from_nat(mu_len(src))), src, out)
+  mu_baxes.of(U32.is_ge(U32.from_nat(List.length(&2, U32, out)), U32.from_nat(List.length(&2, U32, src))),
+              U32.sub(U32.from_nat(List.length(&2, U32, out)), U32.from_nat(List.length(&2, U32, src))), src, out)
 
 # `axis in broadcast_axes(...)` -- multi.py:75. A scan, and the answer IS the
 def mu_in_go(xs: List<&2, U32>, +w: U32, acc: Bool) -> Bool:
@@ -344,15 +298,12 @@ def mu_bd_at(ms: List<&2, Bd>, ax: Nat) -> Bd:
   Maybe.default(&2, Bd, List.get(&2, Bd, ms, ax), Bd{0, 0})
 
 # multi.py:168 and :172. The SET, and not an append, and the two are different
-def mu_marg_put(ax: Nat, b: Bd, ms: List<&2, Bd>) -> List<&2, Bd>:
-  List.set(&2, Bd, ms, ax, b)
 
 # THE `(0, shard_sz)` pair that appears three times (multi.py:168, :172, :178)
 def mu_local_extent(shard_sz: U32) -> Bd:
   Bd{0, shard_sz}
 
 # `_apply_shrink` (multi.py:9-12). NOT PORTED, and the reason is `x.ranges` -- `UOp.ranges`
-def mu_dev_miss() -> Bool: False{}
 
 # so this file does not depend on it: `UOp.axis_type` (ops.py:507) is a RANGE's
 def mu_at_of.go(a: O.Arg) -> Maybe<&2, O.AxisType>:
@@ -376,8 +327,6 @@ def mu_has_dev.go(+ar: O.Arena, rs: List<&2, U32>, acc: Bool) -> Bool:
     case Nil{}: acc
     case r <> t: mu_has_dev.go(ar, t, Bool.or(acc, mu_is_dev(ar, r)))
 
-def mu_src_has_dev(+ar: O.Arena, ranges: List<&2, U32>) -> Bool:
-  mu_has_dev.go(ar, ranges, False{})
 
 # `mstack_early_shrink` (multi.py:14-22) -- the per-src decision, which is the
 def mu_mstack_branch.copy(same_dev: Bool) -> U32:
@@ -390,8 +339,6 @@ def mu_mstack_branch.of(is_copy: Bool, same_dev: Bool) -> U32:
     case True{}: mu_mstack_branch.copy(same_dev)
     case False{}: 2
 
-def mu_mstack_branch(is_copy: Bool, same_dev: Bool) -> U32:
-  mu_mstack_branch.of(is_copy, same_dev)
 
 # THE TABLE IS IN `.agents/slop/tables/schedule-multi-669.md` -- `shard_srcs` (multi.py:54-76). THE CENTRAL DECISION, and the function three resharding
 def mu_bs_none(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
@@ -495,11 +442,9 @@ def ml_needs_copy(mlb_ax: Maybe<&2, U32>) -> Bool:
   Bool.not(ml_whole(mlb_ax))
 
 # `shard_subview` (multi.py:78-85). THREE steps and two of them are builders. The ASSERT is
-def sv_expand.of(is_expand: Bool, inner_sc: Bool) -> Bool:
-  Bool.and(is_expand, inner_sc)
 
 def sv_expand(full_op: O.Op, inner_sc: Bool) -> Bool:
-  sv_expand.of(O.eq_op(full_op, O.OpsEXPAND{}), inner_sc)
+  Bool.and(O.eq_op(full_op, O.OpsEXPAND{}), inner_sc)
 
 def sv_nshard(sh: List<&2, Sh>) -> Nat:
   mu_nshard(sh)
@@ -508,11 +453,9 @@ def sv_axes(sh: List<&2, Sh>) -> List<&2, U32>:
   List.foldl(~&2, ~Sh, ~List<&2, U32>, (acc: List<&2, U32>) => (s: Sh) => List.append(&2, U32, acc, [Sh.ax(s)]), sh, Nil{})
 
 # `_shard` (ops.py:751-756):
-def sv_divides.of(nonzero: Bool, ok: Bool) -> Bool:
-  Bool.and(nonzero, ok)
 
 def sv_divides(+n: U32, dim: U32) -> Bool:
-  sv_divides.of(Bool.not(U32.is_zero(n)), U32.is_zero(U32.mod(dim, n)))
+  Bool.and(Bool.not(U32.is_zero(n)), U32.is_zero(U32.mod(dim, n)))
 
 def sv_div(dim: U32, n: U32) -> Bool:
   sv_divides(n, dim)
@@ -520,18 +463,18 @@ def sv_div(dim: U32, n: U32) -> Bool:
 def sv_sz.of(ok: Bool, dim: U32, n: U32) -> U32:
   match ok:
     case True{}: U32.div(dim, n)
-    case False{}: mu_sym_dim()
+    case False{}: 0
 
 def sv_sz(+dim: U32, +n: U32) -> U32:
   sv_sz.of(sv_div(dim, n), dim, n)
 
 # `alu_multi` (multi.py:87-105). The `can_handle` closure is the whole body of the decision:
 def al_pair(+x: Sh, +y: Sh) -> Bool:
-  mu_and2(U32.is_eq(Sh.ax(x), Sh.ax(y)), U32.is_eq(Sh.n(x), Sh.n(y)))
+  Bool.and(U32.is_eq(Sh.ax(x), Sh.ax(y)), U32.is_eq(Sh.n(x), Sh.n(y)))
 
 def al_sh_eq.go(a: List<&2, Sh>, b: List<&2, Sh>, acc: Bool) -> Bool:
   match a b:
-    case x <> xt y <> yt: al_sh_eq.go(xt, yt, mu_and2(acc, al_pair(x, y)))
+    case x <> xt y <> yt: al_sh_eq.go(xt, yt, Bool.and(acc, al_pair(x, y)))
     case Nil{} Nil{}: acc
     case _ _: False{}
 
@@ -539,8 +482,6 @@ def al_sh_eq(a: List<&2, Sh>, b: List<&2, Sh>) -> Bool:
   al_sh_eq.go(a, b, True{})
 
 # `m.shape == ()` -- a scalar, which broadcasts and needs no sub-view.
-def al_scalar(m_sc: Bool) -> Bool:
-  m_sc
 
 def al_full(m_sc: Bool, m_shape: List<&2, U32>, tgt: List<&2, U32>) -> Bool:
   Bool.and(Bool.not(m_sc), mu_shape_eq(m_shape, tgt))
@@ -549,7 +490,7 @@ def al_handle.of(have_sh: Bool, same_sh: Bool, +m_sc: Bool,
                  m_shape: List<&2, U32>, tgt: List<&2, U32>) -> Bool:
   match have_sh:
     case True{} : same_sh
-    case False{}: Bool.or(al_scalar(m_sc), al_full(m_sc, m_shape, tgt))
+    case False{}: Bool.or(m_sc, al_full(m_sc, m_shape, tgt))
 
 def al_handle(have_sh: Bool, same_sh: Bool, +m_sc: Bool,
              m_shape: List<&2, U32>, tgt: List<&2, U32>) -> Bool:
@@ -558,10 +499,6 @@ def al_handle(have_sh: Bool, same_sh: Bool, +m_sc: Bool,
 def al_nmultis(shs: List<&2, Sh>) -> Nat:
   List.length(&2, Sh, shs)
 
-def al_none(n: Nat) -> Bool:
-  match n:
-    case 0n: True{}
-    case _: False{}
 
 # `reduce_multi` (multi.py:107-123). The decision is the SPLIT of the sharding by `num_axes`,
 type Rd is Data:
@@ -683,7 +620,7 @@ def rs_rev.of(found: Bool, n: Nat, last: Nat) -> Maybe<&2, Nat>:
     case False{}: None{}
 
 def rs_rev(+acc: List<&2, U32>, +w: U32) -> Maybe<&2, Nat>:
-  rs_rev.of(rs_has(acc, w), mu_len(acc), rs_hit(acc, w, mu_len(acc)))
+  rs_rev.of(rs_has(acc, w), List.length(&2, U32, acc), rs_hit(acc, w, List.length(&2, U32, acc)))
 
 def rs_new_ax.of(found: Maybe<&2, Nat>, n: Nat) -> Rs:
   match found:
@@ -691,13 +628,11 @@ def rs_new_ax.of(found: Maybe<&2, Nat>, n: Nat) -> Rs:
     case _       : Rs{False{}, 0, Nil{}}
 
 def rs_new_ax(+acc: List<&2, U32>, w: U32) -> Rs:
-  rs_new_ax.of(rs_rev(acc, w), mu_len(acc))
+  rs_new_ax.of(rs_rev(acc, w), List.length(&2, U32, acc))
 
-def rs_div.of(nonzero: Bool, ok: Bool) -> Bool:
-  Bool.and(nonzero, ok)
 
 def rs_div(+count: U32, dim: U32) -> Bool:
-  rs_div.of(Bool.not(U32.is_zero(count)), U32.is_zero(U32.mod(dim, count)))
+  Bool.and(Bool.not(U32.is_zero(count)), U32.is_zero(U32.mod(dim, count)))
 
 def rs_axis.of.ok(ok: Bool, +r: Rs) -> Rs:
   match ok:
@@ -707,11 +642,9 @@ def rs_axis.of.ok(ok: Bool, +r: Rs) -> Rs:
 def rs_axis.of(+r: Rs, div: Bool) -> Rs:
   rs_axis.of.ok(Bool.and(Rs.ok(r), div), r)
 
-def rs_bd(ax: U32, new_n: List<&2, U32>) -> U32:
-  mu_at(new_n, U32.to_nat(ax))
 
 def rs_axis.dim(r: Rs, +new_n: List<&2, U32>) -> U32:
-  rs_bd(Rs.ax(r), new_n)
+  Maybe.default(&2, U32, List.get(&2, U32, new_n, U32.to_nat(Rs.ax(r))), 0)
 
 def rs_axis.all(+r: Rs, new_n: List<&2, U32>, count: U32) -> Rs:
   rs_axis.of(r, rs_div(count, rs_axis.dim(r, new_n)))
@@ -753,13 +686,11 @@ def ns_count(+n: Ns, ax: U32) -> U32:
   ns_count.go(Ns.axes(n), Ns.counts(n), ax, 0)
 
 def rs_local.one.div(div: Bool, +d: U32, c: U32) -> U32:
-  mu_pick(div, U32.div(d, c), mu_sym_dim())
+  Bool.pick(U32, div, U32.div(d, c), 0)
 
 def rs_local.one.of(sharded: Bool, div: Bool, +d: U32, c: U32) -> U32:
-  mu_pick(sharded, rs_local.one.div(div, d, c), d)
+  Bool.pick(U32, sharded, rs_local.one.div(div, d, c), d)
 
-def rs_local.one.ok(sharded: Bool, legal: Bool) -> Bool:
-  Bool.and(sharded, legal)
 
 def rs_local.one(+n: Ns, +ax: U32, +d: U32) -> U32:
   rs_local.one.of(ns_sharded(n, ax), rs_div(ns_count(n, ax), d), d, ns_count(n, ax))
@@ -774,16 +705,12 @@ def rs_local(+n: Ns) -> List<&2, U32>:
   rs_local.go(Ns.dims(n), n, 0n, Nil{})
 
 # `prod(multi.shape) != prod(new_shape)` -- the FIRST raise (multi.py:126). Both
-def rs_prods.of(a: U32, b: U32) -> Bool:
-  U32.is_eq(a, b)
 
 def rs_prods(+shape: List<&2, U32>, +new_n: List<&2, U32>) -> Bool:
-  rs_prods.of(mu_prod(shape), mu_prod(new_n))
+  U32.is_eq(mu_prod(shape), mu_prod(new_n))
 
 # `expand_multi` (multi.py:142-145) -- the shortest fully-portable body in the
 
-def ex_shift(marg_n: Nat) -> U32:
-  U32.from_nat(marg_n)
 
 def ex_axes.go(sh: List<&2, Sh>, +shift: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match sh:
@@ -811,10 +738,6 @@ def Pi.found(p: Pi) -> Bool:
   match p:
     case Pi{idx, found}: found
 
-def pi_step.go(p: Pi, hit: Bool, i: Nat) -> Pi:
-  match hit:
-    case True{} : Pi{i, True{}}
-    case False{}: p
 
 def pi_step(p: Pi, hit: Bool, i: Nat) -> Pi:
   match hit:
@@ -837,11 +760,9 @@ def pm_index.ans(+p: Pi) -> Maybe<&2, Nat>:
 def pm_index(+marg: List<&2, U32>, w: U32) -> Maybe<&2, Nat>:
   pm_index.ans(pm_index.go(marg, w, 0n, Pi{0n, False{}}))
 
-def mu_head_nat(m: Maybe<&2, Nat>) -> Nat:
-  Maybe.default(&2, Nat, m, 0n)
 
 def pm_ax(+marg: List<&2, U32>, w: U32) -> U32:
-  U32.from_nat(mu_head_nat(pm_index(marg, w)))
+  U32.from_nat(Maybe.default(&2, Nat, pm_index(marg, w), 0n))
 
 # `tuple(root.marg.index(ax) for ax,_ in multi.sharding)` -- the fold.
 def pm_of.go(sh: List<&2, Sh>, +marg: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
@@ -855,7 +776,7 @@ def pm_of(+sh: List<&2, Sh>, marg: List<&2, U32>) -> List<&2, U32>:
 # `flip_multi` (multi.py:183-186) -- a CHECK and a list:
 
 def fl_any(marg: List<&2, U32>, ax: Nat) -> Bool:
-  Bool.not(U32.is_zero(mu_at(marg, ax)))
+  Bool.not(U32.is_zero(Maybe.default(&2, U32, List.get(&2, U32, marg, ax), 0)))
 
 def fl_bad.go(sh: List<&2, Sh>, +marg: List<&2, U32>, acc: Bool) -> Bool:
   match sh:
@@ -892,7 +813,7 @@ def Pd.dim(p: Pd) -> U32:
     case Pd{b, dim}: dim
 
 def Pd.at(+marg: List<&2, Bd>, +shape: List<&2, U32>, +ax: Nat) -> Pd:
-  Pd{mu_bd_at(marg, ax), mu_at(shape, ax)}
+  Pd{mu_bd_at(marg, ax), Maybe.default(&2, U32, List.get(&2, U32, shape, ax), 0)}
 
 def pd_ok.go(+p: Pd) -> Bool:
   Bool.and(U32.is_zero(Bd.s(Pd.b(p))), U32.is_eq(Bd.l(Pd.b(p)), Pd.dim(p)))
@@ -955,7 +876,7 @@ def sk_eq.l(+t: B2) -> Bool:
   U32.is_eq(Bd.l(B2.a(t)), Bd.l(B2.b(t)))
 
 def sk_eq(+t: B2) -> Bool:
-  mu_and2(sk_eq.s(t), sk_eq.l(t))
+  Bool.and(sk_eq.s(t), sk_eq.l(t))
 
 # `(s, l) in part_bounds` -- multi.py:176's membership, and a scan over `Bd`s that
 def sk_in_go(pb: List<&2, Bd>, +b: Bd, acc: Bool) -> Bool:
@@ -964,7 +885,7 @@ def sk_in_go(pb: List<&2, Bd>, +b: Bd, acc: Bool) -> Bool:
     case +x <> +t: sk_in_go(t, b, Bool.or(acc, sk_eq(B2{x, b})))
 
 def sk_at.step(found: Bool, hit: Bool, acc: U32, i: U32) -> U32:
-  mu_pick(mu_and2(Bool.not(found), hit), i, acc)
+  Bool.pick(U32, Bool.and(Bool.not(found), hit), i, acc)
 
 def sk_at.next(i: U32) -> U32:
   U32.add(i, 1)
@@ -991,10 +912,10 @@ def sk_whole_eq(+marg: List<&2, Bd>, +full: List<&2, U32>, +ax: Nat) -> Bool:
 
 #   PARTITION -- the LEGACY device path, `part_bounds.index((s,l))`. multi.py:174-175
 def sk_raise2(bad_n: Bool, one_dev: Bool, in_pb: Bool) -> U32:
-  mu_pick(mu_or3(bad_n, Bool.not(one_dev), Bool.not(in_pb)), 3, 2)
+  Bool.pick(U32, Bool.or(bad_n, Bool.or(Bool.not(one_dev), Bool.not(in_pb))), 3, 2)
 
 def sk_lift(own: Bool, whole: Bool, hi: U32) -> U32:
-  mu_pick(own, 0, mu_pick(whole, 1, hi))
+  Bool.pick(U32, own, 0, Bool.pick(U32, whole, 1, hi))
 
 def sk_kind(own: Bool, whole: Bool, bad_n: Bool, one_dev: Bool, in_pb: Bool) -> U32:
   sk_lift(own, whole, sk_raise2(bad_n, one_dev, in_pb))
@@ -1048,45 +969,35 @@ def st_shift(sh: List<&2, Sh>) -> List<&2, U32>:
 
 def st_off.of(zero: Bool, axis: U32) -> U32:
   match zero:
-    case True{} : mu_sym_dim()
+    case True{} : 0
     case False{}: U32.sub(axis, 1)
 
 def st_off(+axis: U32) -> U32:
   st_off.of(U32.is_zero(axis), axis)
 
-def st_none(n: Nat) -> Bool:
-  al_none(n)
 
 # `index_multi` (multi.py:202-222). THE TWO OWNERSHIP PATTERNS, and the only place in
-def ix_in(x: U32, shard_sz: U32) -> Bool:
-  U32.is_lt(x, shard_sz)
 
 def ix_contig(idx: U32, i: U32, shard_sz: U32) -> U32:
   U32.sub(idx, U32.mul(i, shard_sz))
 
 # `diff = idxs[ax] - rng` and `local = diff // shard_sz` -- the STRIDED pattern.
-def ix_strid(idx: U32, i: U32) -> U32:
-  U32.sub(idx, i)
 
-def ix_mod(diff: U32, shard_sz: U32) -> U32:
-  U32.mod(diff, shard_sz)
 
-def ix_div(diff: U32, shard_sz: U32) -> U32:
-  U32.div(diff, shard_sz)
 
 def ix_strid_ok(diff: U32, shard_sz: U32) -> Bool:
-  U32.is_zero(ix_mod(diff, shard_sz))
+  U32.is_zero(U32.mod(diff, shard_sz))
 
 def ix_w(win: Bool) -> U32:
-  mu_pick(win, 1, 2)
+  Bool.pick(U32, win, 1, 2)
 
 def ix_kind(contig: Bool, strid_mod: Bool, strid_win: Bool) -> U32:
-  mu_pick(contig, 0, mu_pick(strid_mod, ix_w(strid_win), 2))
+  Bool.pick(U32, contig, 0, Bool.pick(U32, strid_mod, ix_w(strid_win), 2))
 
 # `_shard_idx` (multi.py:224-226):
 
 def sx_idx(has_dev: Bool, dev_idx: U32) -> U32:
-  mu_pick(has_dev, dev_idx, 0)
+  Bool.pick(U32, has_dev, dev_idx, 0)
 
 # `copy_multi` (multi.py:228-252). The `str` branch is the one that runs: it reconstructs a
 def cx_put.go(xs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
@@ -1106,11 +1017,9 @@ def cx_key(+idxs: List<&2, U32>, j: Nat) -> List<&2, U32>:
   cx_del(idxs, j, Nil{})
 
 def cx_key_n(k: List<&2, U32>) -> Nat:
-  mu_len(k)
+  List.length(&2, U32, k)
 
 # the DECISION each one makes before it builds. `lower_broadcast_copy` (multi.py:24-27) has
-def lb_fires(c_multi: Bool, x_single: Bool) -> Bool:
-  mu_and2(c_multi, x_single)
 
 def lb_reps(ndev: U32) -> U32:
   ndev
@@ -1119,50 +1028,44 @@ def lb_none(sx_dev_none: Bool) -> Bool:
   sx_dev_none
 
 # `copy_to_one` (multi.py:33-35) -- the SECOND COPY rule, and its guard is the
-def co_fires(c_single: Bool, x_multi: Bool) -> Bool:
-  mu_and2(c_single, x_multi)
 
 def co_same(same: Bool) -> Bool:
   same
 
 # `MSELECT on MSTACK` (multi.py:37): `lambda mstack, ms: mstack.src[ms.arg]` --
-def ms_arg_ok(arg: U32, nsrc: U32) -> Bool:
-  U32.is_lt(arg, nsrc)
 
 def ms_arg.of(ok: Bool, arg: U32) -> U32:
   match ok:
     case True{} : arg
-    case False{}: mu_sym_dim()
+    case False{}: 0
 
 def ms_arg(+arg: U32, nsrc: U32) -> U32:
-  ms_arg.of(ms_arg_ok(arg, nsrc), arg)
+  ms_arg.of(U32.is_lt(arg, nsrc), arg)
 
 # MSELECT BEFORE MOVEMENT (multi.py:41-42) and BEFORE ALU (multi.py:43-44). Both
 def mv_all(c: Bool) -> Bool:
   c
 
 def mv_pick(dev_is_tuple: Bool) -> U32:
-  mu_pick(dev_is_tuple, 1, 0)
+  Bool.pick(U32, dev_is_tuple, 1, 0)
 
 # `store_after_multi` (multi.py:254), `store_value_multi` (:256-258), `store_dest_multi`
 def st_pick(is_unshard: Bool, full: Bool) -> U32:
-  mu_pick(is_unshard, 0, mu_pick(full, 1, 2))
+  Bool.pick(U32, is_unshard, 0, Bool.pick(U32, full, 1, 2))
 
 # `rewrite_into_function` (multi.py:272-278) is NOT PORTED and it is the deepest
-def rw_miss() -> Bool: True{}
-def rw_none() -> Bool: rw_miss()
 
 def mu_early.go(+have: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
   match rej:
     case Nil{}: True{}
-    case o <> t: mu_and2(O.op_in(have, o), mu_early.go(have, t))
+    case o <> t: Bool.and(O.op_in(have, o), mu_early.go(have, t))
 
 # `early_reject` is a NECESSARY CONDITION despite the name (ops.py:1617 is
 def mu_early(+ar: O.Arena, self: U32, rej: List<&2, O.Op>) -> Bool:
   mu_early.go(O.pm_ler(ar, self), rej)
 
 def mu_claimed(+ar: O.Arena, +self: U32, ops: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
-  mu_and2(O.op_in(ops, O.Node.op(O.Arena.node(ar, self))), mu_early(ar, self, rej))
+  Bool.and(O.op_in(ops, O.Node.op(O.Arena.node(ar, self))), mu_early(ar, self, rej))
 
 def mu_src_un.go(has: Bool, +ar: O.Arena, +self: U32, n: U32) -> Bool:
   match has:
@@ -1176,8 +1079,6 @@ def mu_src_un(+ar: O.Arena, +self: U32, +n: U32) -> Bool:
 def mu_src_ms(+ar: O.Arena, +self: U32) -> Bool:
   O.src_op(ar, self, 0, O.OpsMSTACK{})
 
-def mu_src_one(nsrc: U32, n: U32) -> Bool:
-  U32.is_eq(nsrc, n)
 
 def mu_src_src.of(tag: U32, unsh0: Bool, unsh1: Bool, ms0: Bool, mov0: Bool, alu0: Bool,
                   ex2: Bool) -> Bool:
@@ -1207,7 +1108,7 @@ def mu_src_src(tag: U32, +ar: O.Arena, +self: U32) -> Bool:
   mu_src_src.of(tag, mu_src_un(ar, self, 0), mu_src_un(ar, self, 1), mu_src_ms(ar, self),
                 O.op_in(mu_move_ops(), O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))),
                 O.op_in(mu_alu_ops(), O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))),
-                mu_src_one(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1))
+                U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1))
 
 def mu_claim.one(ok: Bool, acc: U32) -> U32:
   match ok:
@@ -1227,8 +1128,7 @@ def mu_claim_full.go(rs: List<&2, O.PMEntry>, +ar: O.Arena, +self: U32, acc: U32
   match rs:
     case Nil{}: acc
     case +e <> +t: mu_claim_full.go(t, ar, self,
-                                    mu_claim.one(mu_and2(mu_claimed(ar, self, O.PMEntry.ops(e), O.PMEntry.rej(e)),
-                                                         mu_src_src(O.PMEntry.tag(e), ar, self)), acc))
+                                    mu_claim.one(Bool.and(mu_claimed(ar, self, O.PMEntry.ops(e), O.PMEntry.rej(e)), mu_src_src(O.PMEntry.tag(e), ar, self)), acc))
 
 def mu_claim_full(ts: List<&2, O.PMEntry>, ar: O.Arena, self: U32) -> U32:
   mu_claim_full.go(ts, ar, self, 0)
@@ -1242,8 +1142,7 @@ def mu_first.go(rs: List<&2, O.PMEntry>, +ar: O.Arena, +self: U32, +held: U32) -
   match rs:
     case Nil{}: held
     case +e <> +t: mu_first.go(t, ar, self,
-                              mu_first.take(Bool.not(mu_and2(U32.is_eq(held, 4294967295),
-                                                    mu_claimed(ar, self, O.PMEntry.ops(e), O.PMEntry.rej(e)))),
+                              mu_first.take(Bool.not(Bool.and(U32.is_eq(held, 4294967295), mu_claimed(ar, self, O.PMEntry.ops(e), O.PMEntry.rej(e)))),
                                             held, O.PMEntry.tag(e)))
 
 def mu_first(ts: List<&2, O.PMEntry>, ar: O.Arena, self: U32) -> U32:
@@ -1351,9 +1250,6 @@ def g() -> G:
      O.Found.i(ms2), O.Found.i(mt), O.Found.i(st), O.Found.i(su)]}
 
 
-def ALLREDUCE() -> U32: O.Ops.value(O.OpsALLREDUCE{})
-def COPY() -> U32: O.Ops.value(O.OpsCOPY{})
-def MSELECT() -> U32: O.Ops.value(O.OpsMSELECT{})
 
 def mt_op.head.go(os: List<&2, O.Op>) -> U32:
   match os:
@@ -1372,7 +1268,6 @@ def mt_entry(ts: List<&2, O.PMEntry>, i: Nat) -> O.PMEntry:
 def mt_op(ts: List<&2, O.PMEntry>, i: Nat) -> U32:
   mt_op.of(O.PMEntry.ops(mt_entry(ts, i)))
 
-def SHRINKV() -> U32: O.Ops.value(O.OpsSHRINK{})
 def mu_head_sh(sh: List<&2, Sh>) -> Sh:
   Maybe.default(&2, Sh, List.head(&2, Sh, sh), Sh{0, 0})
 
@@ -1384,14 +1279,11 @@ def mu_at_sh(sh: List<&2, Sh>, i: Nat) -> Sh:
 def s1(n: U32) -> List<&2, U32>: [n]
 def s2(a: U32, b: U32) -> List<&2, U32>: [a, b]
 def s3(a: U32, b: U32, c: U32) -> List<&2, U32>: [a, b, c]
-def nil32() -> List<&2, U32>: Nil{}
 
 def sh(a: U32) -> List<&2, O.Sint>: [F.sint_of(a)]
 def bs2(a: List<&2, O.Sint>, b: List<&2, O.Sint>) -> Maybe<&2, List<&2, O.Sint>>:
   mu_out_shape([a, b])
 
-def bs3(a: List<&2, O.Sint>, b: List<&2, O.Sint>, c: List<&2, O.Sint>) -> Maybe<&2, List<&2, O.Sint>>:
-  mu_out_shape([a, b, c])
 
 def defs(m: Maybe<&2, List<&2, O.Sint>>) -> List<&2, O.Sint>:
   Maybe.default(&2, List<&2, O.Sint>, m, Nil{})
@@ -1407,11 +1299,9 @@ def bsn.go(refused: Bool, m: Maybe<&2, List<&2, O.Sint>>) -> U32:
     case True{} : 0
     case False{}: slen(defs(m))
 
-def bsn(+m: Maybe<&2, List<&2, O.Sint>>) -> U32:
-  bsn.go(mu_bs_none(m), m)
 
 def bsn2(m: Maybe<&2, List<&2, U32>>) -> U32:
-  U32.from_nat(mu_len(defu(m)))
+  U32.from_nat(List.length(&2, U32, defu(m)))
 
 def refu(m: Maybe<&2, List<&2, U32>>) -> U32:
   yes(Maybe.is_none(&2, List<&2, U32>, m))
@@ -1420,9 +1310,8 @@ def bx_n(m: Maybe<&2, List<&2, U32>>) -> U32:
   bsn2(m)
 
 def bx_a0(m: Maybe<&2, List<&2, U32>>) -> U32:
-  mu_at(defu(m), 0n)
+  Maybe.default(&2, U32, List.get(&2, U32, defu(m), 0n), 0)
 
-def ml_none() -> Maybe<&2, U32>: None{}
 def ml_some(n: U32) -> Maybe<&2, U32>: Some{n}
 
 def one_sh(ax: U32, n: U32) -> List<&2, Sh>: [Sh{ax, n}]
@@ -1431,15 +1320,15 @@ def two_sh(ax: U32, n: U32, bx: U32, m: U32) -> List<&2, Sh>: [Sh{ax, n}, Sh{bx,
 def shrd(sh: List<&2, Sh>, na: U32) -> Rd:
   rd_split(sh, na)
 
-def rdo0(r: Rd) -> U32: mu_at(Rd.off(r), 0n)
-def rdo1(r: Rd) -> U32: mu_at(Rd.off(r), 1n)
-def rdo_n(r: Rd) -> U32: U32.from_nat(mu_len(Rd.off(r)))
+def rdo0(r: Rd) -> U32: Maybe.default(&2, U32, List.get(&2, U32, Rd.off(r), 0n), 0)
+def rdo1(r: Rd) -> U32: Maybe.default(&2, U32, List.get(&2, U32, Rd.off(r), 1n), 0)
+def rdo_n(r: Rd) -> U32: U32.from_nat(List.length(&2, U32, Rd.off(r)))
 
 def rsa(xs: List<&2, U32>) -> List<&2, U32>: rs_acc(xs)
-def rsa1(xs: List<&2, U32>) -> U32: mu_at(rs_acc(xs), 1n)
-def rsa2(xs: List<&2, U32>) -> U32: mu_at(rs_acc(xs), 2n)
-def rsa3(xs: List<&2, U32>) -> U32: mu_at(rs_acc(xs), 3n)
-def rsa_n(xs: List<&2, U32>) -> U32: U32.from_nat(mu_len(rs_acc(xs)))
+def rsa1(xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.get(&2, U32, rs_acc(xs), 1n), 0)
+def rsa2(xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.get(&2, U32, rs_acc(xs), 2n), 0)
+def rsa3(xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.get(&2, U32, rs_acc(xs), 3n), 0)
+def rsa_n(xs: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, rs_acc(xs)))
 
 def mu_bs_none2(m: Maybe<&2, Nat>) -> Bool:
   Maybe.is_none(&2, Nat, m)
@@ -1467,6 +1356,6 @@ def pbl0(pb: List<&2, Bd>) -> U32: Bd.l(pd_head(pb))
 def pbat(pb: List<&2, Bd>, i: Nat) -> U32: Bd.s(mu_bd_at(pb, i))
 def pbn(pb: List<&2, Bd>) -> U32: U32.from_nat(List.length(&2, Bd, pb))
 
-def cxn(k: List<&2, U32>) -> U32: U32.from_nat(mu_len(k))
+def cxn(k: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, k))
 
 # TODO(p3) ops.py:1094  symbol=_min_max  -- `UOp._min_max` is DECLARED here and

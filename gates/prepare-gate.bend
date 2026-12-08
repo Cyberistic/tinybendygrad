@@ -53,17 +53,23 @@ def pr_ear_table() -> O.PMEntrys:
     O.PMEntry{28, [O.OpsAFTER{}], Nil{}},  # 28 AFTER rej=- slen=0 rlen=0 any=0 nalts=0 name=s
   ]}
 def pr_fma_keys() -> List<&2, O.Op>: [O.OpsADD{}, O.OpsAFTER{}, O.OpsAND{}, O.OpsTRUNCDIV{}, O.OpsTRUNCMOD{}, O.OpsCMPEQ{}, O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsEXP2{}, O.OpsFDIV{}, O.OpsDIV{}, O.OpsMOD{}, O.OpsLOG2{}, O.OpsMAX{}, O.OpsMUL{}, O.OpsMULACC{}, O.OpsNEG{}, O.OpsOR{}, O.OpsPOW{}, O.OpsRECIP{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsSIN{}, O.OpsSQRT{}, O.OpsSTAGE{}, O.OpsSUB{}, O.OpsTHREEFRY{}, O.OpsTRUNC{}, O.OpsWHERE{}, O.OpsXOR{}]
-def WMF.fx(w: P.WMF) -> F.Folded:
+type WMF is Data:
+  WMF{fx: F.Folded, items: List<&2, WMI>}
+
+type WMI is Data:
+  WMI{nm: String, i: U32}
+
+def WMF.fx(w: WMF) -> F.Folded:
   match w:
-    case P.WMF{fx, items}: fx
+    case WMF{fx, items}: fx
 def len_strs(xs: List<&2, String>) -> U32: U32.from_nat(List.length(&2, String, xs))
 def row(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
 def rowu(nm: String, v: U32) -> IO(Unit): row(nm, U32.show(v))
 def pr_pd_row(+name: String, +es: List<&2, O.PMEntry>, +op: O.Op) -> IO(Unit):
   do IO<Unit>:
     row(String.concat([name, "_pd_", O.Ops.name.of(op)]),
-      Bool.pick(String, U32.is_zero(len_strs(P.pr_pd_go(es, 0n, op, Nil{}))), "-",
-        String.join(P.pr_pd_go(es, 0n, op, Nil{}), ",")))
+      Bool.pick(String, U32.is_zero(len_strs(P.pr_pd_go(es, 0n, op))), "-",
+        String.join(P.pr_pd_go(es, 0n, op), ",")))
 def pr_keys_go(+name: String, +ops: List<&2, O.Op>, +es: List<&2, O.PMEntry>) -> IO(Unit):
   match ops:
     case Nil{}: IO.print("")
@@ -122,7 +128,7 @@ def g_t1() -> IO(Unit):
 # comparable with CPython's if both sides count the same reachable set, and two
 # arenas would make every fixture a different graph.  The nodes are built in the
 # same order the oracle builds its, so the arena layout agrees as well.
-def wm_fix() -> P.WMF:
+def wm_fix() -> WMF:
   +a4 = P.pr_buf(O.Arena.empty(), 0, 4, "a4", 0)
   +a8 = P.pr_buf(O.Found.ar(a4), 1, 8, "a8", 0)
   +sh22 = P.pr_shp2(O.Found.ar(a8), 2, 2)
@@ -172,21 +178,21 @@ def wm_fix() -> P.WMF:
   +inest = O.Found.i(nest)
   +ist = O.Found.i(st)
   +imom = O.Found.i(mom)
-  P.WMF{F.folded(O.Found.ar(mom)), [
-    P.WMI{"buf", ia4}, P.WMI{"reshape", irs22}, P.WMI{"rs41", irs41}, P.WMI{"rs4", irs4},
-    P.WMI{"permute", ipm22}, P.WMI{"pad", ipd}, P.WMI{"expand", ipe},
-    P.WMI{"index", iix}, P.WMI{"bitcast", ibc}, P.WMI{"cast", icf},
-    P.WMI{"alu", ial}, P.WMI{"after_plain", iaf}, P.WMI{"after_mov", iafm},
-    P.WMI{"after_mov2", iafm2}, P.WMI{"after_idx", iafi}, P.WMI{"nested_mov", inest},
-    P.WMI{"store", ist}, P.WMI{"mov_of_mov", imom}]}
+  WMF{F.folded(O.Found.ar(mom)), [
+    WMI{"buf", ia4}, WMI{"reshape", irs22}, WMI{"rs41", irs41}, WMI{"rs4", irs4},
+    WMI{"permute", ipm22}, WMI{"pad", ipd}, WMI{"expand", ipe},
+    WMI{"index", iix}, WMI{"bitcast", ibc}, WMI{"cast", icf},
+    WMI{"alu", ial}, WMI{"after_plain", iaf}, WMI{"after_mov", iafm},
+    WMI{"after_mov2", iafm2}, WMI{"after_idx", iafi}, WMI{"nested_mov", inest},
+    WMI{"store", ist}, WMI{"mov_of_mov", imom}]}
 def pr_ear_keys() -> List<&2, O.Op>: [O.OpsADD{}, O.OpsAFTER{}, O.OpsALLOC{}, O.OpsALLREDUCE{}, O.OpsAND{}, O.OpsBACKEDGE{}, O.OpsBARRIER{}, O.OpsBINARY{}, O.OpsBITCAST{}, O.OpsBUFFER{}, O.OpsCALL{}, O.OpsCAST{}, O.OpsCMPEQ{}, O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCONST{}, O.OpsCONTIGUOUS_BACKWARD{}, O.OpsCOPY{}, O.OpsDETACH{}, O.OpsDIV{}, O.OpsEND{}, O.OpsENDIF{}, O.OpsEXP2{}, O.OpsEXPAND{}, O.OpsEXTERN{}, O.OpsFDIV{}, O.OpsGETADDR{}, O.OpsIF{}, O.OpsINDEX{}, O.OpsLINEAR{}, O.OpsLOAD{}, O.OpsLOG2{}, O.OpsMAX{}, O.OpsMOD{}, O.OpsMSELECT{}, O.OpsMSTACK{}, O.OpsMUL{}, O.OpsMULACC{}, O.OpsNATIVE{}, O.OpsNEG{}, O.OpsNOOP{}, O.OpsOR{}, O.OpsPAD{}, O.OpsPARAM{}, O.OpsPERMUTE{}, O.OpsPOW{}, O.OpsPROGRAM{}, O.OpsPYLITERAL{}, O.OpsRANGE{}, O.OpsRECIP{}, O.OpsREDUCE{}, O.OpsRESHAPE{}, O.OpsREWRITE_ERROR{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsSHRINK{}, O.OpsSIN{}, O.OpsSINK{}, O.OpsSOURCE{}, O.OpsSPECIAL{}, O.OpsSQRT{}, O.OpsSTACK{}, O.OpsSTAGE{}, O.OpsSTORE{}, O.OpsSUB{}, O.OpsTHREEFRY{}, O.OpsTRUNC{}, O.OpsTRUNCDIV{}, O.OpsTRUNCMOD{}, O.OpsUNSHARD{}, O.OpsWHERE{}, O.OpsWMMA{}, O.OpsXOR{}]
 def g_t5() -> IO(Unit):
   do IO<Unit>:
     pr_t_of("ear", pr_ear_table())
     pr_keys_row("ear", pr_ear_keys(), pr_ear_table())
-def WMF.items(w: P.WMF) -> List<&2, P.WMI>:
+def WMF.items(w: WMF) -> List<&2, WMI>:
   match w:
-    case P.WMF{fx, items}: items
+    case WMF{fx, items}: items
 # THE FIXTURES.  ONE arena for all of them, because a `toposort` SIZE is only
 # comparable with CPython's if both sides count the same reachable set, and two
 # arenas would make every fixture a different graph.  The nodes are built in the
@@ -214,9 +220,9 @@ def sig4(+fx: F.Folded, +self: U32) -> String:
     U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, self)))),
     O.Ops.name.of(O.Node.op(O.Arena.node(ar, self))),
     U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))),
-    P.ops_str(P.src_ops.go(ar, self, List.range(U32.to_nat(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))))), Nil{})),
+    P.ops_str(P.src_ops(ar, self, List.range(U32.to_nat(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))))))),
     P.shape_str(ar, tb, self),
-    P.dt_name.of(F.fold.dt(ar, tb, self))
+    P.dt_name(F.fold.dt(ar, tb, self))
   ], "|")
 # THE WALK ORDER, which for a scheduling pass is the point. Never a count.
 def wm_row(+nm: String, +fx: F.Folded, +self: U32) -> IO(Unit):
@@ -234,13 +240,13 @@ def wm_row(+nm: String, +fx: F.Folded, +self: U32) -> IO(Unit):
 # `wmx` is `-1` for a non-AFTER input and the identity for an AFTER one, which is
 # how the oracle spells it: the question "was the answer `u.src[0]`" only HAS a
 # meaning on the AFTER arm.
-def WMI.nm(w: P.WMI) -> String:
+def WMI.nm(w: WMI) -> String:
   match w:
-    case P.WMI{nm, i}: nm
-def WMI.i(w: P.WMI) -> U32:
+    case WMI{nm, i}: nm
+def WMI.i(w: WMI) -> U32:
   match w:
-    case P.WMI{nm, i}: i
-def wm_go(+fx: F.Folded, +ws: List<&2, P.WMI>) -> IO(Unit):
+    case WMI{nm, i}: i
+def wm_go(+fx: F.Folded, +ws: List<&2, WMI>) -> IO(Unit):
   match ws:
     case Nil{}: IO.print("")
     case w <> t:
