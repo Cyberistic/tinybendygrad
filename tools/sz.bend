@@ -46,13 +46,13 @@ def Dir.rel(d: Dir) -> String:
 
 @unsafe
 def Sz.read_dir(path: String) -> IO(List<String>):
-  import "./runtime/sz.c"
-  import "./runtime/sz.js"
+  import "../tinybendygrad/runtime/sz.c"
+  import "../tinybendygrad/runtime/sz.js"
 
 @unsafe
 def Sz.is_dir(path: String) -> IO(U32):
-  import "./runtime/sz.c"
-  import "./runtime/sz.js"
+  import "../tinybendygrad/runtime/sz.c"
+  import "../tinybendygrad/runtime/sz.js"
 
 
 def is_docstring(quote3: U32, bl: U32) -> U32:

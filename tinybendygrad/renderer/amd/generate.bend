@@ -501,8 +501,6 @@ def field_def.fix_pair(+g: Fd2, +hi: U32, +lo: U32, encs: List<&2, EC>, enums: L
     U32.sub(U32.add(hi, 1), lo))
 
 
-def fmt_exempt(+fmt: String) -> Bool: Bool.or(String.eq(fmt, "DPP"), String.eq(fmt, "SDWA"))
-
 def vgpr_hit(+nm: String, ws: List<&2, String>) -> Bool:
   match ws:
     case Nil{}: False{}
@@ -538,7 +536,7 @@ def field_kind.go(rs: List<&2, R>, +nm: String, +width: U32, +base_fmt: String, 
                   cur: U32) -> U32:
   match rs:
     case Nil{}: cur
-    case +r <> rest: Bool.pick(U32, Bool.and((r_pk(R.pk(r), R.pa(r), nm)), Bool.and((Bool.or(U32.is_zero(R.pb(r)), U32.is_eq(R.pb(r), width))), (Bool.pick(Bool, U32.is_eq((R.pc(r)), 1), Bool.not(fmt_exempt(fmt)), Bool.pick(Bool, U32.is_eq((R.pc(r)), 2), Bool.or(String.eq(base_fmt, "GLOBAL"), String.eq(base_fmt, "SCRATCH")), True{}))))), R.kind(r),
+    case +r <> rest: Bool.pick(U32, Bool.and((r_pk(R.pk(r), R.pa(r), nm)), Bool.and((Bool.or(U32.is_zero(R.pb(r)), U32.is_eq(R.pb(r), width))), (Bool.pick(Bool, U32.is_eq((R.pc(r)), 1), Bool.not(Bool.or(String.eq(fmt, "DPP"), String.eq(fmt, "SDWA"))), Bool.pick(Bool, U32.is_eq((R.pc(r)), 2), Bool.or(String.eq(base_fmt, "GLOBAL"), String.eq(base_fmt, "SCRATCH")), True{}))))), R.kind(r),
       field_kind.go(rest, nm, width, base_fmt, fmt, cur))
 
 def field_def.fix_kind(nm: String, +hi: U32, +lo: U32, +fmt: String, encs: List<&2, EC>,
@@ -954,8 +952,6 @@ def bases.go(encs: List<&2, EC>, +acc: List<&2, EC>) -> List<&2, EC>:
 
 # `base = get_base_fmt(enc_name); base == enc_name` -- the BASE/VARIANT split.
 
-def bases(encs: List<&2, EC>) -> List<&2, EC>: bases.go(sort_encs(encs), Nil{})
-
 def variants.go(encs: List<&2, EC>, +acc: List<&2, EC>) -> List<&2, EC>:
   match encs:
     case Nil{}: acc
@@ -1337,7 +1333,7 @@ def write_ins.body.of(+encs: List<&2, EC>, +eos: List<&2, EO>, +ss: List<&2, SS>
   List.append(&2, String, write_ins.head.of(encs, eos, arch, fixed),
     sdst_classes(eos, tys, variants(encs), fixed, encs,
       variant_classes(variants(encs), encs, eos, ss, fixed,
-        base_classes(bases(encs), encs, eos, tys, ss, fixed, Nil{}))))
+        base_classes(bases.go(sort_encs(encs), Nil{}), encs, eos, tys, ss, fixed, Nil{}))))
 
 def write_ins.body(+encs: List<&2, EC>, +eos: List<&2, EO>, +ss: List<&2, SS>, +tys: List<&2, TY>,
                    +arch: String) -> List<&2, String>:

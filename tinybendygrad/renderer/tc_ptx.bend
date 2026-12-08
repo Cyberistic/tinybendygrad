@@ -205,8 +205,6 @@ def supported_dtypes(+ver: U32) -> List<&2, S.Dt>: sd12.go(ver, Nil{}, [S.boolea
 
 def str_le(a: String, b: String) -> Bool: String.is_le(a, b)
 
-def sorted_names(+ns: List<&2, String>) -> String: String.join(List.sort(String, str_le, ns), ",")
-
 # `py=` is `DType.name` (dtype.py:120-137), not the legacy alias (dtype.py:140-142:
 
 # dtypes.f32)]` -- ptx.py:146. The filter is on `dtype_in`, NOT `dtype_out`, so

@@ -74,18 +74,6 @@ def gconst_raw(+ar: O.Arena, +v: O.Const) -> O.Found: O.UOp.new(ar, O.OpsCONST{}
 type GStk is Data:
   GStk{ar: O.Arena, acc: List<&2, U32>}
 
-def GStk.ar(+s: GStk) -> O.Arena:
-  match s:
-    case GStk{ar, acc}: ar
-
-def GStk.acc(+s: GStk) -> List<&2, U32>:
-  match s:
-    case GStk{ar, acc}: acc
-
-def gstk.push(+ar: O.Arena, acc: List<&2, U32>, v: U32) -> GStk:
-  +c = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
-  GStk{O.Found.ar(c), List.append(&2, U32, acc, [O.Found.i(c)])}
-
 # `shape_to_shape_arg` DOES (`ops.py:112`: `return src[0] if len(src) == 1 else
 def gconst.go(+ar: O.Arena, +v: O.Const) -> O.Found:
   +c = gconst_raw(ar, v)
@@ -894,13 +882,10 @@ def cg_fire.pick(skipped: Bool, +r: GRes, +s: CState, +t0: U32) -> CState:
     case True{}: s
     case _: cg_puts(O.Node.src(O.Arena.node(gs_ar(r), t0)), sink_of(r), CState.with_ar(s, gs_ar(r)))
 
-def cg_fire.of(+r: GRes, +s: CState, +t0: U32) -> CState:
-  cg_fire.pick(gs_is_skip(r), r, s, t0)
-
 def cg_outer.of(gone: Bool, +t0: U32, +s: CState) -> CState:
   match gone:
     case True{}: CState.one_skip(s)
-    case _: cg_fire.of(gr_rewrite(gr_table(), CState.ar_of(s), (cg_ctx.of(gslot(CState.g_of(s), t0), CState.ar_of(s))), t0), s, t0)
+    case _: cg_fire.pick(gs_is_skip((gr_rewrite(gr_table(), CState.ar_of(s), (cg_ctx.of(gslot(CState.g_of(s), t0), CState.ar_of(s))), t0))), (gr_rewrite(gr_table(), CState.ar_of(s), (cg_ctx.of(gslot(CState.g_of(s), t0), CState.ar_of(s))), t0)), s, t0)
 
 # ONE TURN OF THE OUTER LOOP, gradient.py:119-120.
 # `for t0 in reversed(walk)` -- gradient.py:119. The REVERSAL IS NOT AN OPTIMISATION: it is

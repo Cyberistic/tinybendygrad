@@ -82,7 +82,6 @@ type DtN is Data:
 type BArg is Data:
   BArg{name: String, dtype: S.Dt, addr: S.Addr, mutable: Bool, volatile_: Bool, image: Bool}
 
-def dev_base() -> U32: 0
 def dev_clang() -> U32: 1
 def dev_name(+dev: U32) -> String:
   match dev:

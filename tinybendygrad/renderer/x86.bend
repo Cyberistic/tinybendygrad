@@ -107,13 +107,6 @@ def Reg.gpr_list.go(+ixs: List<&2, Nat>, +acc: List<&2, Reg>) -> List<&2, Reg>:
     case Nil{}: acc
     case h <> t: Reg.gpr_list.go(t, List.append(&2, Reg, acc, [Reg.gpr(U32.from_nat(h))]))
 
-def Reg.rname_xmm(+i: U32) -> String: String.concat(["xmm", U32.show(i)])
-
-def Reg.wgpr_push.of(h: Nat, +acc: List<&2, Reg>, arm: U32) -> List<&2, Reg>:
-  match arm:
-    case 1: acc
-    case _: List.append(&2, Reg, acc, [Reg.gpr(U32.from_nat(h))])
-
 def Reg.gpr_hit.of(+ok: Bool, r: Reg, rest: Maybe<&2, Reg>) -> Maybe<&2, Reg>:
   match ok:
     case True{}: Some{r}
@@ -162,8 +155,6 @@ def op_names() -> List<&2, String>: [
     "VROUNDSS", "VROUNDSD", "VSQRTSS", "VSQRTSD", "VADDSS", "VADDSD", "VSUBSS", "VSUBSD",
     "VMULSS", "VMULSD", "VDIVSS", "VDIVSD", "RET",
  ]
-
-def op_len() -> U32: U32.from_nat(List.length(&2, String, op_names()))
 
 # `X86Ops[op.name]` is the forward lookup and `X86Ops(n).name` the reverse; both are
 
@@ -538,27 +529,6 @@ type AsmArg is Data: AsmArg{nm: String, sz: U32, val: U32, imm: Bool}
 type AsmMem is Data: AsmMem{base: String, idx: String, scale: U32, disp: U32}
 type AsmOp is Data: AsmOp{kind: U32, mn: String, tag: String, dsts: List<&2, AsmArg>, has_mem: Bool, mem: AsmMem, srcs: List<&2, AsmArg>}
 
-def AsmOp.kind(o: AsmOp) -> U32:
-  match o:
-    case AsmOp{kind, mn, tag, dsts, has_mem, mem, srcs}: kind
-
-
-def AsmOp.tag(o: AsmOp) -> String:
-  match o:
-    case AsmOp{kind, mn, tag, dsts, has_mem, mem, srcs}: tag
-
-
-
-
-
-
-
-
-
-
-
-
-
 def AsmArg.text(+a: AsmArg) -> String:
   AsmArg{nm, sz, val, imm} = a
   Bool.pick(String, imm, U32.show(val), Reg.strs_lookup.of(Reg.gpr_find_by_name.go(Reg.gpr_list.go(List.range(16n), Nil{}), (nm)), nm, sz))
@@ -567,46 +537,6 @@ def AsmArgs_text(+as: List<&2, AsmArg>) -> List<&2, String>:
   match as:
     case Nil{}: Nil{}
     case h <> t: List.append(&2, String, [AsmArg.text(h)], AsmArgs_text(t))
-
-def AsmMem.idx_part(+m: AsmMem) -> String:
-  AsmMem{_, idx, scale, _} = m
-  Bool.pick(String, String.is_empty(idx), "",
-    String.concat([" + ", idx, "*", U32.show(scale)]))
-
-def AsmMem.disp_part(+m: AsmMem) -> String:
-  AsmMem{_, _, _, disp} = m
-  Bool.pick(String, U32.is_zero(disp), "", String.concat([" + ", U32.show(disp)]))
-
-def AsmMem.text(+m: AsmMem) -> String:
-  AsmMem{base, _, _, _} = m
-  String.concat(["[", base, AsmMem.idx_part(m), AsmMem.disp_part(m), "]"])
-
-def AsmOp.mid(+o: AsmOp) -> List<&2, String>:
-  AsmOp{_, _, _, dsts, has_mem, mem, srcs} = o
-  # THE FOUR ARMS OF `_format_operands`, all of which end in `+ _format(x.src[n:])`:
-  List.concat(&2, String, Bool.pick(List<&2, List<&2, String>>, has_mem,
-    [List.append(&2, String, AsmArgs_text(dsts), [AsmMem.text(mem)]),
-      AsmArgs_text(srcs)],
-    [List.concat(&2, String, [AsmArgs_text(dsts), AsmArgs_text(srcs)])]))
-
-def Asm.droplast(+s: String) -> String:
-  # `s[:-1]`. REVERSE, DROP THE HEAD, REVERSE BACK: `String.drop` drops from the front and
-  String.reverse(String.drop(String.reverse(s), 1n))
-
-def Asm.pad.of(+w: U32, +s: String) -> String:
-  # `f"{mnem:7s}"` pads on the RIGHT with `7 - len` spaces, and a mnemonic of seven or
-  String.concat([s, String.repeat(" ", U32.to_nat(Bool.pick(U32, U32.is_ge(w, 7), 0, U32.sub(7, w))))])
-
-def AsmOp.head(+o: AsmOp) -> String:
-  AsmOp{_, mn, _, _, _, _, _} = o
-  String.concat(["    ", Asm.pad.of(U32.from_nat(String.length((String.to_lower(Bool.pick(String, (Bool.or(String.ends_with(mn, "i"), String.ends_with(mn, "m"))), Asm.droplast(String.drop(mn, 7n)), String.drop(mn, 7n)))))), (String.to_lower(Bool.pick(String, (Bool.or(String.ends_with(mn, "i"), String.ends_with(mn, "m"))), Asm.droplast(String.drop(mn, 7n)), String.drop(mn, 7n)))))])
-
-def AsmOp.line.of(+k: U32, +o: AsmOp) -> String:
-  match k:
-    case 0: String.concat([AsmOp.head(o), " ", String.join(AsmOp.mid(o), ", ")])
-    case 1: AsmOp.head(o)
-    case 2: String.concat([AsmOp.tag(o), ":"])
-    case _: ""
 
 # STAGE 8 -- `render`'s JUMP PATCH. x86.py:775-776.
 

@@ -1446,13 +1446,6 @@ def Target.parse_list_go(cs: List<&2, String>, +acc: List<&2, Target>, ok: Bool)
       Target.parse_list_go(t, List.append(&2, Target, acc, [Maybe.default(&2, Target, (m), Target.of())]),
         Bool.and(ok, Target.parse_list_ok(m)))
 
-def Target.parse_list_of(p: (Bool & List<&2, Target>)) -> Maybe<&2, List<&2, Target>>:
-  (ok, ts) = p
-  Bool.pick(Maybe<&2, List<&2, Target>>, ok, Some{ts}, None{})
-
-def Target.parse_list(s: String) -> Maybe<&2, List<&2, Target>>:
-  Target.parse_list_of(Target.parse_list_go(String.split(s, Char.from_u32(59)), Nil{}, True{}))
-
 # `Target.select` -- `_DEV.target(dev)` (helpers.py:216-218). THE PRECEDENCE
 def Target.select_go(ts: List<&2, Target>, +dev: String) -> Maybe<&2, Target>:
   match ts:
@@ -1461,15 +1454,6 @@ def Target.select_go(ts: List<&2, Target>, +dev: String) -> Maybe<&2, Target>:
       Bool.pick(Maybe<&2, Target>,
         Bool.or(String.is_empty(Target.device(t)), String.eq(Target.device(t), dev)),
         Some{t}, Target.select_go(rest, dev))
-
-def Target.select_of(m: Maybe<&2, Target>, +dev: String) -> Target:
-  match m:
-    case Some{+t}: Target{dev, Target.renderer(t), Target.arch(t), Target.iface(t), Target.indices(t),
-      Target.props(t)}
-    case None{}: Target{dev, "", "", "", "", ""}
-
-def Target.select(+ts: List<&2, Target>, +dev: String) -> Target:
-  Target.select_of(Target.select_go(ts, dev), dev)
 
 # `Target.replacedefault` (helpers.py:229): a field that is EMPTY takes the
 def Target.replacedefault(+t: Target, dev: String, ren: String, arch: String, iface: String, idx: String,

@@ -98,12 +98,10 @@ def has_src.go(+ss: List<&2, U32>, +k: U32, acc: U32) -> U32:
   match ss:
     case Nil{}: acc
     case h <> t: has_src.go(t, k, U32.add(acc, Bool.to_u32(U32.is_eq(h, k))))
-def has_src(+ss: List<&2, U32>, +k: U32) -> U32: has_src.go(ss, k, 0)
-
 def uses.go(+rs: List<&2, R>, +k: U32, acc: U32) -> U32:
   match rs:
     case Nil{}: acc
-    case h <> t: uses.go(t, k, U32.add(acc, has_src(R.srcs(h), k)))
+    case h <> t: uses.go(t, k, U32.add(acc, has_src.go((R.srcs(h)), k, 0)))
 def uses(+rs: List<&2, R>, +k: U32) -> U32: uses.go(rs, k, 0)
 
 def R.at(+rs: List<&2, R>, +k: U32) -> R:

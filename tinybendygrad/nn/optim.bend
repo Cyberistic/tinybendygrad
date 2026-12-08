@@ -188,10 +188,6 @@ type Upd is Data:
 
 # `OptimizerGroup` -- optim.py:62-71. It does NOT call `super().__init__` (the
 
-def op_group.params(o: Optim) -> List<&2, U32>:
-  match o:
-    case Optim{ar, params, buffers, device, param_dtype, fused, lr, pos_params, b, b1, b2, eps, wd, adam, b1_t, b2_t, m, v, momentum, ns_steps, ns_coeffs, nesterov, classic, pre_wd, tcoef}: params
-
 # `zero_grad` on the GROUP -- optim.py:70, `[o.zero_grad() for o in
 
 # `schedule_step` -- optim.py:41-57, the fused arm's SLICE BOUNDS and the return.

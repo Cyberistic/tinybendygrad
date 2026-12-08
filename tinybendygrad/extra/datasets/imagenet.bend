@@ -1,7 +1,7 @@
 #   `{"0": ["0", "0"], ...}` (`fake_imagenet_from_mnist.py:26`), and the reader
 import Base
 import ./__init__.bend as D
-import ../../sz.bend as SZ
+import ../../../tools/sz.bend as SZ
 
 type Load<a, -A: Kind(a)> is Kind(a):
   Has{value: A}
