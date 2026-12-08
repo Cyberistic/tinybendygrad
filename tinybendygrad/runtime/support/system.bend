@@ -1,4 +1,13 @@
 
+
+# TODO(bloat) 360 DEFS AGAINST `system.py`'S 482 LINES AND 91, AND 176 OF THEM ARE
+# ONE-LINE CONSTANT DEFS (`def MAP_FIXED() -> U32: 16`). MEASURED 2026-12-08 IN
+# `wt/rtsup`: the zero-arg family is ioctl numbers, flags and errno, and the method
+# that fits is the one `runtime/support/elf.bend` took in the same unit -- a flag is
+# read by MATCHING the value that selects it, not by naming it in a def, and a
+# family of numbers a gate states as its expectation belongs beside the gate
+# (`gates/system-gate.bend` is 1,689 lines of rows that call ~60 of these by name,
+# so the port and its instrument move TOGETHER or the rows stop compiling).
 #    TODO(p3) runtime/support/system.py:103  symbol=system_paddrs  -- the u64 pagemap read.
 import Base
 import ../../helpers.bend as H

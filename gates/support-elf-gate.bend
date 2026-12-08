@@ -1,210 +1,393 @@
 # gates/support-elf-gate.bend -- THE GATE DRIVER for `tinybendygrad/runtime/support/elf.bend`.
 #
-# THE ROWS MOVED HERE FROM THE PORT FILE. The port file carries the port and
-# this file carries the instrument, and the tree's own convention says so:
-# `gates/README.md:173` -- "a gate's `.bend` driver and its CPython oracle sit in
-# `gates/`, named by the gate that needs them."
-#
-# And the rows are pure consumers: they call the port's defs and define
-# nothing that the port needs.
+# THE ROWS ARE PURE CONSUMERS: they call the port's defs and define nothing the
+# port needs. The field-order strings, the `SHT_*`/`SHF_*` numbers, the blob
+# fixtures and the column formatters are the INSTRUMENT's, so they live here
+# beside the gate and not in the port.
 
 import Base
 import ./../tinybendygrad/runtime/support/elf.bend as P
 import ./../tinybendygrad/helpers.bend as H
+import ./elf-fixtures.bend as F
 
-# elf.py:17's `{P.ELFCLASS32: "Elf32", P.ELFCLASS64: "Elf64"}[blob[P.EI_CLASS]]`. The
-# dict SUBSCRIPT raises KeyError on anything else, so the total form is the name
-# plus the `is64` Bool the rest of the file branches on.
+def row(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
+def urow(nm: String, v: U32) -> IO(Unit): row(nm, U32.show(v))
+def brow(nm: String, v: Bool) -> IO(Unit): row(nm, U32.show(Bool.to_u32(v)))
+
+# --- THE gABI FIELD ORDER, `register_fields` in every `libc.Elf*` --------------
+def F_EHDR() -> String:
+  "e_ident,e_type,e_machine,e_version,e_entry,e_phoff,e_shoff,e_flags,e_ehsize,e_phentsize,e_phnum,e_shentsize,e_shnum,e_shstrndx"
+def F_SHDR() -> String:
+  "sh_name,sh_type,sh_flags,sh_addr,sh_offset,sh_size,sh_link,sh_info,sh_addralign,sh_entsize"
+def F_SYM64() -> String: "st_name,st_info,st_other,st_shndx,st_value,st_size"
+def F_SYM32() -> String: "st_name,st_value,st_size,st_info,st_other,st_shndx"
+def F_RELA() -> String: "r_offset,r_info,r_addend"
+def F_REL() -> String: "r_offset,r_info"
+
+# --- THE CONSTANTS, measured off `autogen/libc.py` ----------------------------
+def ELFMAG() -> U32: 2135247942
+def ELFCLASS32() -> U32: 1
+def SHT_NULL() -> U32: 0
+def SHT_PROGBITS() -> U32: 1
+def SHT_SYMTAB() -> U32: 2
+def SHT_STRTAB() -> U32: 3
+def SHT_RELA() -> U32: 4
+def SHT_NOBITS() -> U32: 8
+def SHT_REL() -> U32: 9
+def SHF_WRITE() -> U32: 1
+def SHF_ALLOC() -> U32: 2
+def SHF_EXECINSTR() -> U32: 4
+
+# --- THE STRUCT SIZES, so a transposed parser shows HERE first ---------------
+def Ehdr.size(x: Bool) -> U32: Bool.pick(U32, x, 64, 52)
+def Shdr.size(x: Bool) -> U32: Bool.pick(U32, x, 64, 40)
+def Sym.size(x: Bool) -> U32: Bool.pick(U32, x, 24, 16)
+
+def Hex.of(+v: U32) -> String:
+  String.concat([P.Hex.byte(U32.shrn(v, 24n)), P.Hex.byte(U32.shrn(v, 16n)),
+                 P.Hex.byte(U32.shrn(v, 8n)), P.Hex.byte(v)])
+def Hex.pair(+v: U32) -> String: String.concat([P.Hex.byte(v), P.Hex.byte(U32.shrn(v, 8n))])
+def Hex.u8(+v: U32) -> String: P.Hex.byte(v)
+
+def magic_hex(+h: String) -> String: P.Blob.slice(h, 0, 4)
+
 def is64(+h: String) -> Bool: U32.is_eq(P.Blob.u8(h, P.EI_CLASS()), P.ELFCLASS64())
 def ecls.name(x: Bool) -> String: Bool.pick(String, x, "Elf64", "Elf32")
 
-def brow(nm: String, v: Bool) -> IO(Unit): P.urow(nm, P.b01(v))
+def u32s.go(xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
+  match xs:
+    case Nil{}: acc
+    case +h <> t: u32s.go(t, List.append(&2, String, acc, [U32.show(h)]))
+def jstr_u(xs: List<&2, U32>) -> String: String.join(u32s.go(xs, Nil{}), ",")
 
+def strs.go(xs: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
+  match xs:
+    case Nil{}: acc
+    case +h <> t: strs.go(t, List.append(&2, String, acc, [h]))
 
-# --- THE GATE ROWS ----------------------------------------------------
-# ===========================================================================
-# THE ROWS.
-# ===========================================================================
+# `W64` is a `U32` in the port; the row spells the high half it does not carry.
+def w64(+v: U32) -> String: String.concat(["0:", U32.show(v)])
+
+# --- THE HEADER ROW, all thirteen fields at their offset ---------------------
+def Ehdr.text(+e: P.Ehdr) -> String:
+  match e:
+    case P.Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize,
+                e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}:
+      String.concat(["e_type@16:", U32.show(e_type), ",e_machine@18:", U32.show(e_machine),
+        ",e_version@20:", U32.show(e_version), ",e_entry@24:", w64(e_entry),
+        ",e_phoff@32:", w64(e_phoff), ",e_shoff@40:", w64(e_shoff), ",e_flags@48:",
+        U32.show(e_flags), ",e_ehsize@52:", U32.show(e_ehsize), ",e_phentsize@54:",
+        U32.show(e_phentsize), ",e_phnum@56:", U32.show(e_phnum), ",e_shentsize@58:",
+        U32.show(e_shentsize), ",e_shnum@60:", U32.show(e_shnum), ",e_shstrndx@62:",
+        U32.show(e_shstrndx)])
+
 def g_glob() -> IO(Unit):
   do IO<Unit>:
-    # --- THE FIELD-ORDER STRINGS. These are the gABI `register_fields` name
-    # lists, and a transposition shows HERE first.
-    P.row("elf_F_EHDR", P.F_EHDR())
-    P.row("elf_F_SHDR", P.F_SHDR())
-    P.row("elf_F_SYM64", P.F_SYM64())
-    P.row("elf_F_SYM32", P.F_SYM32())
-    P.row("elf_F_RELA", P.F_RELA())
-    P.row("elf_F_REL", P.F_REL())
-    # --- THE CONSTANTS, measured off autogen/libc.py.
-    P.urow("elf_c_ELFMAG", P.ELFMAG())
-    P.urow("elf_c_EI_CLASS", P.EI_CLASS())
-    P.urow("elf_c_ELFCLASS32", P.ELFCLASS32())
-    P.urow("elf_c_ELFCLASS64", P.ELFCLASS64())
-    P.urow("elf_c_SHT_NULL", P.SHT_NULL())
-    P.urow("elf_c_SHT_PROGBITS", P.SHT_PROGBITS())
-    P.urow("elf_c_SHT_SYMTAB", P.SHT_SYMTAB())
-    P.urow("elf_c_SHT_STRTAB", P.SHT_STRTAB())
-    P.urow("elf_c_SHT_RELA", P.SHT_RELA())
-    P.urow("elf_c_SHT_NOBITS", P.SHT_NOBITS())
-    P.urow("elf_c_SHT_REL", P.SHT_REL())
-    P.urow("elf_c_SHF_WRITE", P.SHF_WRITE())
-    P.urow("elf_c_SHF_ALLOC", P.SHF_ALLOC())
-    P.urow("elf_c_SHF_EXECINSTR", P.SHF_EXECINSTR())
-    # --- THE BYTE LAYER, against CPython's struct.unpack.
-    P.row("elf_blk_hexlen", U32.show(P.Blob.hexlen(P.B_E64_O())))
-    P.row("elf_blk_bytes", U32.show(P.Blob.nbytes(P.B_E64_O())))
-    P.row("elf_blk_magic_hex", P.Blob.magic_hex(P.B_E64_O()))
-    P.urow("elf_blk_u8_0", P.Blob.u8(P.B_E64_O(), 0))
-    P.urow("elf_blk_u8_1", P.Blob.u8(P.B_E64_O(), 1))
-    P.urow("elf_blk_u8_3", P.Blob.u8(P.B_E64_O(), 3))
-    P.urow("elf_blk_u8_4", P.Blob.u8(P.B_E64_O(), 4))
-    P.urow("elf_blk_le16_16", P.Blob.le16(P.B_E64_O(), 16))
-    P.urow("elf_blk_le16_18", P.Blob.le16(P.B_E64_O(), 18))
-    P.urow("elf_blk_le32_20", P.Blob.le32(P.B_E64_O(), 20))
-    P.urow("elf_blk_le32_40", P.Blob.le32(P.B_E64_O(), 40))
-    P.urow("elf_blk_le32_44", P.Blob.le32(P.B_E64_O(), 44))
-    P.urow("elf_blk_le32_56", P.Blob.le32(P.B_E64_O(), 56))
-    P.urow("elf_blk_le32_60", P.Blob.le32(P.B_E64_O(), 60))
-    P.row("elf_blk_slice_0_4", P.Blob.slice(P.B_E64_O(), 0, 4))
-    P.row("elf_blk_slice_4_4", P.Blob.slice(P.B_E64_O(), 4, 4))
-    P.row("elf_blk_slice_896_16", P.Blob.slice(P.B_E64_O(), 896, 16))
-    # --- THE HEX PARSER. All THREE offsets, and the uppercase arm is 55 not 87 --
-    # the mistake a single-constant spelling makes, which SATURATES U32.
-    P.urow("elf_hexval_0", P.Hex.val(Char.from_u32(48)))
-    P.urow("elf_hexval_9", P.Hex.val(Char.from_u32(57)))
-    P.urow("elf_hexval_a", P.Hex.val(Char.from_u32(97)))
-    P.urow("elf_hexval_f", P.Hex.val(Char.from_u32(102)))
-    P.urow("elf_hexval_A", P.Hex.val(Char.from_u32(65)))
-    P.urow("elf_hexval_F", P.Hex.val(Char.from_u32(70)))
-    P.urow("elf_hexval_z", P.Hex.val(Char.from_u32(122)))
-    P.urow("elf_hexval_g", P.Hex.val(Char.from_u32(103)))
-    P.urow("elf_hexval_slash", P.Hex.val(Char.from_u32(47)))
-    # --- THE HEX FORMATTER, all sixteen nibbles, plus the endianness pair.
-    P.row("elf_hexdig", P.Hex.digit(0n) ++ P.Hex.digit(1n) ++ P.Hex.digit(2n) ++ P.Hex.digit(3n) ++ P.Hex.digit(4n) ++ P.Hex.digit(5n) ++ P.Hex.digit(6n) ++ P.Hex.digit(7n) ++ P.Hex.digit(8n) ++ P.Hex.digit(9n) ++ P.Hex.digit(10n) ++ P.Hex.digit(11n) ++ P.Hex.digit(12n) ++ P.Hex.digit(13n) ++ P.Hex.digit(14n) ++ P.Hex.digit(15n))
-    P.row("elf_hexof_deadbeef", P.Hex.of(3735928559))
-    P.row("elf_hexof_0", P.Hex.of(0))
-    P.row("elf_hexof_ffffffff", P.Hex.of(4294967295))
-    P.row("elf_hexpair_1234", P.Hex.pair(4660))
-    P.row("elf_hexu8_ff", P.Hex.u8(255))
-    P.row("elf_hexu8_00", P.Hex.u8(0))
-    # --- THE MAGIC AND THE CLASS, on EVERY fixture including the two that refuse.
-    brow("elf_magic_e64", P.magic_ok(P.B_E64_O()))
-    brow("elf_magic_ea64", P.magic_ok(P.B_EA64_O()))
-    brow("elf_magic_e32", P.magic_ok(P.B_E32_O()))
-    brow("elf_magic_n64", P.magic_ok(P.B_N64_O()))
-    brow("elf_magic_na64", P.magic_ok(P.B_NA64_O()))
-    brow("elf_magic_n32", P.magic_ok(P.B_N32_O()))
-    brow("elf_magic_ja64", P.magic_ok(P.B_JA64_O()))
-    brow("elf_magic_r64so", P.magic_ok(P.B_R64_SO()))
-    brow("elf_magic_rx64exe", P.magic_ok(P.B_RX64_EXE()))
-    P.urow("elf_ei_class_e64", P.Blob.u8(P.B_E64_O(), P.EI_CLASS()))
-    P.urow("elf_ei_class_ea64", P.Blob.u8(P.B_EA64_O(), P.EI_CLASS()))
-    P.urow("elf_ei_class_e32", P.Blob.u8(P.B_E32_O(), P.EI_CLASS()))
-    P.urow("elf_ei_class_n64", P.Blob.u8(P.B_N64_O(), P.EI_CLASS()))
-    P.urow("elf_ei_class_na64", P.Blob.u8(P.B_NA64_O(), P.EI_CLASS()))
-    P.urow("elf_ei_class_n32", P.Blob.u8(P.B_N32_O(), P.EI_CLASS()))
-    P.urow("elf_ei_class_ja64", P.Blob.u8(P.B_JA64_O(), P.EI_CLASS()))
-    P.urow("elf_ei_class_r64so", P.Blob.u8(P.B_R64_SO(), P.EI_CLASS()))
-    P.urow("elf_ei_class_rx64exe", P.Blob.u8(P.B_RX64_EXE(), P.EI_CLASS()))
-    P.row("elf_ecls_e64", ecls.name(is64(P.B_E64_O())))
-    P.row("elf_ecls_ea64", ecls.name(is64(P.B_EA64_O())))
-    P.row("elf_ecls_e32", ecls.name(is64(P.B_E32_O())))
-    P.row("elf_ecls_n64", ecls.name(is64(P.B_N64_O())))
-    P.row("elf_ecls_na64", ecls.name(is64(P.B_NA64_O())))
-    P.row("elf_ecls_n32", ecls.name(is64(P.B_N32_O())))
-    P.row("elf_ecls_ja64", ecls.name(is64(P.B_JA64_O())))
-    P.row("elf_ecls_r64so", ecls.name(is64(P.B_R64_SO())))
-    P.row("elf_ecls_rx64exe", ecls.name(is64(P.B_RX64_EXE())))
-    brow("elf_is64_e64", is64(P.B_E64_O()))
-    brow("elf_is64_ea64", is64(P.B_EA64_O()))
-    brow("elf_is64_e32", is64(P.B_E32_O()))
-    brow("elf_is64_n64", is64(P.B_N64_O()))
-    brow("elf_is64_na64", is64(P.B_NA64_O()))
-    brow("elf_is64_n32", is64(P.B_N32_O()))
-    brow("elf_is64_ja64", is64(P.B_JA64_O()))
-    brow("elf_is64_r64so", is64(P.B_R64_SO()))
-    brow("elf_is64_rx64exe", is64(P.B_RX64_EXE()))
-    # --- THE STRUCT SIZES, both classes. The AMD packer needs the Elf64 one
-    # (renderer/amd/elf.py:50) so it is gated in BOTH files.
-    P.urow("elf_ehdr_size64", P.Ehdr.size(True{}))
-    P.urow("elf_ehdr_size32", P.Ehdr.size(False{}))
-    P.urow("elf_shdr_size64", P.Shdr.size(True{}))
-    P.urow("elf_shdr_size32", P.Shdr.size(False{}))
-    P.urow("elf_sym_size64", P.Sym.size(True{}))
-    P.urow("elf_sym_size32", P.Sym.size(False{}))
-    P.urow("elf_eident_size", P.Ehdr.e_ident_size())
+    row("elf_F_EHDR", F_EHDR())
+    row("elf_F_SHDR", F_SHDR())
+    row("elf_F_SYM64", F_SYM64())
+    row("elf_F_SYM32", F_SYM32())
+    row("elf_F_RELA", F_RELA())
+    row("elf_F_REL", F_REL())
+    urow("elf_c_ELFMAG", ELFMAG())
+    urow("elf_c_EI_CLASS", P.EI_CLASS())
+    urow("elf_c_ELFCLASS32", ELFCLASS32())
+    urow("elf_c_ELFCLASS64", P.ELFCLASS64())
+    urow("elf_c_SHT_NULL", SHT_NULL())
+    urow("elf_c_SHT_PROGBITS", SHT_PROGBITS())
+    urow("elf_c_SHT_SYMTAB", SHT_SYMTAB())
+    urow("elf_c_SHT_STRTAB", SHT_STRTAB())
+    urow("elf_c_SHT_RELA", SHT_RELA())
+    urow("elf_c_SHT_NOBITS", SHT_NOBITS())
+    urow("elf_c_SHT_REL", SHT_REL())
+    urow("elf_c_SHF_WRITE", SHF_WRITE())
+    urow("elf_c_SHF_ALLOC", SHF_ALLOC())
+    urow("elf_c_SHF_EXECINSTR", SHF_EXECINSTR())
+    row("elf_blk_hexlen", U32.show(P.Blob.hexlen(F.B_E64_O())))
+    row("elf_blk_bytes", U32.show(P.Blob.nbytes(F.B_E64_O())))
+    row("elf_blk_magic_hex", magic_hex(F.B_E64_O()))
+    urow("elf_blk_u8_0", P.Blob.u8(F.B_E64_O(), 0))
+    urow("elf_blk_u8_1", P.Blob.u8(F.B_E64_O(), 1))
+    urow("elf_blk_u8_3", P.Blob.u8(F.B_E64_O(), 3))
+    urow("elf_blk_u8_4", P.Blob.u8(F.B_E64_O(), 4))
+    urow("elf_blk_le16_16", P.Blob.u16(F.B_E64_O(), 16))
+    urow("elf_blk_le16_18", P.Blob.u16(F.B_E64_O(), 18))
+    urow("elf_blk_le32_20", P.Blob.u32(F.B_E64_O(), 20))
+    urow("elf_blk_le32_40", P.Blob.u32(F.B_E64_O(), 40))
+    urow("elf_blk_le32_44", P.Blob.u32(F.B_E64_O(), 44))
+    urow("elf_blk_le32_56", P.Blob.u32(F.B_E64_O(), 56))
+    urow("elf_blk_le32_60", P.Blob.u32(F.B_E64_O(), 60))
+    row("elf_blk_slice_0_4", P.Blob.slice(F.B_E64_O(), 0, 4))
+    row("elf_blk_slice_4_4", P.Blob.slice(F.B_E64_O(), 4, 4))
+    row("elf_blk_slice_896_16", P.Blob.slice(F.B_E64_O(), 896, 16))
+    urow("elf_hexval_0", P.Hex.val(Char.from_u32(48)))
+    urow("elf_hexval_9", P.Hex.val(Char.from_u32(57)))
+    urow("elf_hexval_a", P.Hex.val(Char.from_u32(97)))
+    urow("elf_hexval_f", P.Hex.val(Char.from_u32(102)))
+    urow("elf_hexval_A", P.Hex.val(Char.from_u32(65)))
+    urow("elf_hexval_F", P.Hex.val(Char.from_u32(70)))
+    urow("elf_hexval_z", P.Hex.val(Char.from_u32(122)))
+    urow("elf_hexval_g", P.Hex.val(Char.from_u32(103)))
+    urow("elf_hexval_slash", P.Hex.val(Char.from_u32(47)))
+    row("elf_hexdig", P.Hex.digit(0n) ++ P.Hex.digit(1n) ++ P.Hex.digit(2n) ++ P.Hex.digit(3n) ++ P.Hex.digit(4n) ++ P.Hex.digit(5n) ++ P.Hex.digit(6n) ++ P.Hex.digit(7n) ++ P.Hex.digit(8n) ++ P.Hex.digit(9n) ++ P.Hex.digit(10n) ++ P.Hex.digit(11n) ++ P.Hex.digit(12n) ++ P.Hex.digit(13n) ++ P.Hex.digit(14n) ++ P.Hex.digit(15n))
+    row("elf_hexof_deadbeef", Hex.of(3735928559))
+    row("elf_hexof_0", Hex.of(0))
+    row("elf_hexof_ffffffff", Hex.of(4294967295))
+    row("elf_hexpair_1234", Hex.pair(4660))
+    row("elf_hexu8_ff", Hex.u8(255))
+    row("elf_hexu8_00", Hex.u8(0))
+    brow("elf_magic_e64", P.magic_ok(F.B_E64_O()))
+    brow("elf_magic_ea64", P.magic_ok(F.B_EA64_O()))
+    brow("elf_magic_e32", P.magic_ok(F.B_E32_O()))
+    brow("elf_magic_n64", P.magic_ok(F.B_N64_O()))
+    brow("elf_magic_na64", P.magic_ok(F.B_NA64_O()))
+    brow("elf_magic_n32", P.magic_ok(F.B_N32_O()))
+    brow("elf_magic_ja64", P.magic_ok(F.B_JA64_O()))
+    brow("elf_magic_r64so", P.magic_ok(F.B_R64_SO()))
+    brow("elf_magic_rx64exe", P.magic_ok(F.B_RX64_EXE()))
+    urow("elf_ei_class_e64", P.Blob.u8(F.B_E64_O(), P.EI_CLASS()))
+    urow("elf_ei_class_ea64", P.Blob.u8(F.B_EA64_O(), P.EI_CLASS()))
+    urow("elf_ei_class_e32", P.Blob.u8(F.B_E32_O(), P.EI_CLASS()))
+    urow("elf_ei_class_n64", P.Blob.u8(F.B_N64_O(), P.EI_CLASS()))
+    urow("elf_ei_class_na64", P.Blob.u8(F.B_NA64_O(), P.EI_CLASS()))
+    urow("elf_ei_class_n32", P.Blob.u8(F.B_N32_O(), P.EI_CLASS()))
+    urow("elf_ei_class_ja64", P.Blob.u8(F.B_JA64_O(), P.EI_CLASS()))
+    urow("elf_ei_class_r64so", P.Blob.u8(F.B_R64_SO(), P.EI_CLASS()))
+    urow("elf_ei_class_rx64exe", P.Blob.u8(F.B_RX64_EXE(), P.EI_CLASS()))
+    row("elf_ecls_e64", ecls.name(is64(F.B_E64_O())))
+    row("elf_ecls_ea64", ecls.name(is64(F.B_EA64_O())))
+    row("elf_ecls_e32", ecls.name(is64(F.B_E32_O())))
+    row("elf_ecls_n64", ecls.name(is64(F.B_N64_O())))
+    row("elf_ecls_na64", ecls.name(is64(F.B_NA64_O())))
+    row("elf_ecls_n32", ecls.name(is64(F.B_N32_O())))
+    row("elf_ecls_ja64", ecls.name(is64(F.B_JA64_O())))
+    row("elf_ecls_r64so", ecls.name(is64(F.B_R64_SO())))
+    row("elf_ecls_rx64exe", ecls.name(is64(F.B_RX64_EXE())))
+    brow("elf_is64_e64", is64(F.B_E64_O()))
+    brow("elf_is64_ea64", is64(F.B_EA64_O()))
+    brow("elf_is64_e32", is64(F.B_E32_O()))
+    brow("elf_is64_n64", is64(F.B_N64_O()))
+    brow("elf_is64_na64", is64(F.B_NA64_O()))
+    brow("elf_is64_n32", is64(F.B_N32_O()))
+    brow("elf_is64_ja64", is64(F.B_JA64_O()))
+    brow("elf_is64_r64so", is64(F.B_R64_SO()))
+    brow("elf_is64_rx64exe", is64(F.B_RX64_EXE()))
+    urow("elf_ehdr_size64", Ehdr.size(True{}))
+    urow("elf_ehdr_size32", Ehdr.size(False{}))
+    urow("elf_shdr_size64", Shdr.size(True{}))
+    urow("elf_shdr_size32", Shdr.size(False{}))
+    urow("elf_sym_size64", Sym.size(True{}))
+    urow("elf_sym_size32", Sym.size(False{}))
+    urow("elf_eident_size", 16)
+
+# --- THE SECTION COLUMNS -----------------------------------------------------
+# A FIELD IS READ THROUGH A DEF THAT MATCHES ITS `Shdr` PARAMETER: only a
+# parameter, or a field of one, may be a scrutinee.
+def Shdr.name(+s: P.Shdr) -> U32:
+  match s:
+    case P.Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
+                sh_addralign, sh_entsize}: sh_name
+def Shdr.typ(+s: P.Shdr) -> U32:
+  match s:
+    case P.Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
+                sh_addralign, sh_entsize}: sh_type
+
+# `k` SELECTS THE COLUMN: 0 name, 1 type, 2 flags, 3 addr, 4 offset, 5 size, 6 link,
+# 7 info, 8 addralign, 9 entsize. The 64-bit columns print as `0:value`.
+def cols.of(+s: P.Shdr, +k: U32) -> String:
+  match s:
+    case P.Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
+                sh_addralign, sh_entsize}:
+      match k:
+        case 0: U32.show(sh_name)
+        case 1: U32.show(sh_type)
+        case 2: w64(sh_flags)
+        case 3: w64(sh_addr)
+        case 4: w64(sh_offset)
+        case 5: w64(sh_size)
+        case 6: U32.show(sh_link)
+        case 7: U32.show(sh_info)
+        case 8: w64(sh_addralign)
+        case _: w64(sh_entsize)
+
+# THE 32-BIT HEADER ROW PRINTS THE RAW WORD: `at_text32` did, and its columns are
+# `U32`, not the `0:value` a 64-bit column spells.
+def cols.raw(+s: P.Shdr, +k: U32) -> U32:
+  match s:
+    case P.Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
+                sh_addralign, sh_entsize}:
+      match k:
+        case 2: sh_flags
+        case 3: sh_addr
+        case 4: sh_offset
+        case 5: sh_size
+        case 8: sh_addralign
+        case _: sh_entsize
+
+def cols.go(xs: List<&2, P.ElfSection>, +k: U32, +acc: List<&2, String>) -> List<&2, String>:
+  match xs:
+    case Nil{}: acc
+    case +s <> t:
+      cols.go(t, k, List.append(&2, String, acc, [cols.of(P.ElfSection.header(s), k)]))
+
+def Sec.col(xs: List<&2, P.ElfSection>, k: U32) -> String:
+  String.join(cols.go(xs, k, Nil{}), ",")
+
+def Sec.col.name(xs: List<&2, P.ElfSection>) -> String: Sec.col(xs, 0)
+def Sec.col.typ(xs: List<&2, P.ElfSection>) -> String: Sec.col(xs, 1)
+def Sec.col.flags(xs: List<&2, P.ElfSection>) -> String: Sec.col(xs, 2)
+def Sec.col.addr(xs: List<&2, P.ElfSection>) -> String: Sec.col(xs, 3)
+def Sec.col.off(xs: List<&2, P.ElfSection>) -> String: Sec.col(xs, 4)
+def Sec.col.size(xs: List<&2, P.ElfSection>) -> String: Sec.col(xs, 5)
+def Sec.col.link(xs: List<&2, P.ElfSection>) -> String: Sec.col(xs, 6)
+def Sec.col.info(xs: List<&2, P.ElfSection>) -> String: Sec.col(xs, 7)
+def Sec.col.ent(xs: List<&2, P.ElfSection>) -> String: Sec.col(xs, 9)
+
+def Shdr.text(+x: Bool, +s: P.Shdr) -> String:
+  Bool.pick(String, x,
+    String.concat(["sh_name@0:", U32.show(Shdr.name(s)), ",sh_type@4:", U32.show(Shdr.typ(s)),
+      ",sh_flags@8:", cols.of(s, 2), ",sh_addr@16:", cols.of(s, 3),
+      ",sh_offset@24:", cols.of(s, 4), ",sh_size@32:", cols.of(s, 5),
+      ",sh_link@40:", cols.of(s, 6), ",sh_info@44:", cols.of(s, 7),
+      ",sh_addralign@48:", cols.of(s, 8), ",sh_entsize@56:", cols.of(s, 9)]),
+    String.concat(["sh_name@0:", U32.show(Shdr.name(s)), ",sh_type@4:", U32.show(Shdr.typ(s)),
+      ",sh_flags@8:", U32.show(cols.raw(s, 2)), ",sh_addr@12:", U32.show(cols.raw(s, 3)),
+      ",sh_offset@16:", U32.show(cols.raw(s, 4)), ",sh_size@20:", U32.show(cols.raw(s, 5)),
+      ",sh_link@24:", cols.of(s, 6), ",sh_info@28:", cols.of(s, 7),
+      ",sh_addralign@32:", U32.show(cols.raw(s, 8)), ",sh_entsize@36:", U32.show(cols.raw(s, 9))]))
+
+def hd.go(xs: List<&2, P.ElfSection>, +x: Bool, +acc: List<&2, String>) -> List<&2, String>:
+  match xs:
+    case Nil{}: acc
+    case +s <> t: hd.go(t, x, List.append(&2, String, acc, [Shdr.text(x, P.ElfSection.header(s))]))
+def Sec.hd_text(xs: List<&2, P.ElfSection>, x: Bool) -> String: String.join(hd.go(xs, x, Nil{}), ";")
+
+def names.go(xs: List<&2, P.ElfSection>, +acc: List<&2, String>) -> List<&2, String>:
+  match xs:
+    case Nil{}: acc
+    case +s <> t: names.go(t, List.append(&2, String, acc, [P.ElfSection.name(s)]))
+def Sec.names(xs: List<&2, P.ElfSection>) -> String: String.join(names.go(xs, Nil{}), ",")
+
+def lens.go(xs: List<&2, P.ElfSection>, +acc: List<&2, String>) -> List<&2, String>:
+  match xs:
+    case Nil{}: acc
+    case +s <> t:
+      lens.go(t, List.append(&2, String, acc, [U32.show(P.Blob.nbytes(P.ElfSection.content(s)))]))
+def Sec.lens(xs: List<&2, P.ElfSection>) -> String: String.join(lens.go(xs, Nil{}), ",")
+
+def Sec.content_hex(+s: P.ElfSection) -> String: String.take(P.ElfSection.content(s), 16n)
+
+def str_names.go(xs: List<&2, P.Shdr>, +sstr: String, +acc: List<&2, String>) -> List<&2, String>:
+  match xs:
+    case Nil{}: acc
+    case +s <> t: str_names.go(t, sstr, List.append(&2, String, acc, [P.Str.tab(sstr, Shdr.name(s))]))
+def Str.names(xs: List<&2, P.Shdr>, +sstr: String) -> String:
+  String.join(str_names.go(xs, sstr, Nil{}), ",")
+
+def He.e_shoff(+e: P.Ehdr) -> U32:
+  match e:
+    case P.Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize,
+                e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}: e_shoff
+def He.e_phoff(+e: P.Ehdr) -> U32:
+  match e:
+    case P.Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize,
+                e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}: e_phoff
+def He.e_entry(+e: P.Ehdr) -> U32:
+  match e:
+    case P.Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize,
+                e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}: e_entry
+def He.e_shnum(+e: P.Ehdr) -> U32:
+  match e:
+    case P.Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize,
+                e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}: e_shnum
+def He.e_shstrndx(+e: P.Ehdr) -> U32:
+  match e:
+    case P.Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize,
+                e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}: e_shstrndx
+def He.e_shentsize(+e: P.Ehdr) -> U32:
+  match e:
+    case P.Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize,
+                e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}: e_shentsize
 
 def Sec.ehdr(+t: String, +h: String) -> IO(Unit):
   do IO<Unit>:
-    P.row(String.concat([t, "_hdr"]), P.Ehdr.text(P.Ehdr.at(h, is64(h))))
-    P.row(String.concat([t, "_ehsize"]), U32.show(P.Ehdr.size(is64(h))))
-    P.row(String.concat([t, "_shoff"]), P.W64.text(P.Ehdr.e_shoff(P.Ehdr.at(h, is64(h)))))
-    P.row(String.concat([t, "_phoff"]), P.W64.text(P.Ehdr.e_phoff(P.Ehdr.at(h, is64(h)))))
-    P.row(String.concat([t, "_entry"]), P.W64.text(P.Ehdr.e_entry(P.Ehdr.at(h, is64(h)))))
-    P.row(String.concat([t, "_shnum"]), U32.show(P.Ehdr.e_shnum(P.Ehdr.at(h, is64(h)))))
-    P.row(String.concat([t, "_shstrndx"]), U32.show(P.Ehdr.e_shstrndx(P.Ehdr.at(h, is64(h)))))
-    P.row(String.concat([t, "_shentsize_declared"]), U32.show(P.Ehdr.e_shentsize(P.Ehdr.at(h, is64(h)))))
-    P.row(String.concat([t, "_shdr_stride"]), U32.show(P.Shdr.size(is64(h))))
-    P.row(String.concat([t, "_shdr_nfields"]), U32.show(P.Shdr.nfields(is64(h))))
-    P.row(String.concat([t, "_magic"]), P.Blob.magic_hex(h))
-    P.row(String.concat([t, "_bytes"]), U32.show(P.Blob.nbytes(h)))
-    P.row(String.concat([t, "_is64"]), Bool.show(is64(h)))
+    +x : Bool = is64(h)
+    +e : P.Ehdr = P.Ehdr.at(h, x)
+    row(String.concat([t, "_hdr"]), Ehdr.text(e))
+    row(String.concat([t, "_ehsize"]), U32.show(Ehdr.size(x)))
+    row(String.concat([t, "_shoff"]), w64(He.e_shoff(e)))
+    row(String.concat([t, "_phoff"]), w64(He.e_phoff(e)))
+    row(String.concat([t, "_entry"]), w64(He.e_entry(e)))
+    row(String.concat([t, "_shnum"]), U32.show(He.e_shnum(e)))
+    row(String.concat([t, "_shstrndx"]), U32.show(He.e_shstrndx(e)))
+    row(String.concat([t, "_shentsize_declared"]), U32.show(He.e_shentsize(e)))
+    row(String.concat([t, "_shdr_stride"]), U32.show(Shdr.size(x)))
+    row(String.concat([t, "_shdr_nfields"]), U32.show(U32.div(Shdr.size(x), 10)))
+    row(String.concat([t, "_magic"]), magic_hex(h))
+    row(String.concat([t, "_bytes"]), U32.show(P.Blob.nbytes(h)))
+    row(String.concat([t, "_is64"]), Bool.show(x))
 
 def Sec.all(+t: String, +h: String) -> IO(Unit):
   do IO<Unit>:
-    P.row(String.concat([t, "_nsec"]), U32.show(P.Sections.len(P.Sections.of(h, P.Ehdr.at(h, is64(h)), is64(h)))))
-    P.row(String.concat([t, "_names"]), P.Sec.names(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_hdrtxt"]), P.Sec.hd_text(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h)), is64(h)))
-    P.row(String.concat([t, "_sh_name"]), P.Sec.col.name(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_sh_type"]), P.Sec.col.typ(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_sh_flags"]), P.Sec.col.flags(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_sh_link"]), P.Sec.col.link(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_sh_info"]), P.Sec.col.info(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_sh_addr"]), P.Sec.col.addr(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_sh_offset"]), P.Sec.col.off(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_sh_size"]), P.Sec.col.size(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_sh_entsize"]), P.Sec.col.ent(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_content_lens"]), P.Sec.lens(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h))))
-    P.row(String.concat([t, "_content0"]), P.Sec.content_hex(P.Sections.at_sec(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h)), 0)))
-    P.row(String.concat([t, "_content1"]), P.Sec.content_hex(P.Sections.at_sec(P.Sections.build(h, P.Ehdr.at(h, is64(h)), is64(h)), 1)))
-    P.row(String.concat([t, "_shstrtab_bytes"]), U32.show(P.Blob.nbytes(P.shstrtab(h, P.Ehdr.at(h, is64(h)), is64(h)))))
+    +x : Bool = is64(h)
+    +e : P.Ehdr = P.Ehdr.at(h, x)
+    +ss : List<&2, P.ElfSection> = P.Sections.build(h, e, x)
+    row(String.concat([t, "_nsec"]), U32.show(P.Secs.len(P.Sections.of(h, e, x))))
+    row(String.concat([t, "_names"]), Sec.names(ss))
+    row(String.concat([t, "_hdrtxt"]), Sec.hd_text(ss, x))
+    row(String.concat([t, "_sh_name"]), Sec.col.name(ss))
+    row(String.concat([t, "_sh_type"]), Sec.col.typ(ss))
+    row(String.concat([t, "_sh_flags"]), Sec.col.flags(ss))
+    row(String.concat([t, "_sh_link"]), Sec.col.link(ss))
+    row(String.concat([t, "_sh_info"]), Sec.col.info(ss))
+    row(String.concat([t, "_sh_addr"]), Sec.col.addr(ss))
+    row(String.concat([t, "_sh_offset"]), Sec.col.off(ss))
+    row(String.concat([t, "_sh_size"]), Sec.col.size(ss))
+    row(String.concat([t, "_sh_entsize"]), Sec.col.ent(ss))
+    row(String.concat([t, "_content_lens"]), Sec.lens(ss))
+    row(String.concat([t, "_content0"]), Sec.content_hex(P.Sections.at_sec(ss, 0)))
+    row(String.concat([t, "_content1"]), Sec.content_hex(P.Sections.at_sec(ss, 1)))
+    row(String.concat([t, "_shstrtab_bytes"]), U32.show(P.Blob.nbytes(P.shstrtab(h, e, x))))
 
 def g_sec() -> IO(Unit):
   do IO<Unit>:
-    Sec.ehdr("elf_hdr_e64", P.B_E64_O())
-    Sec.ehdr("elf_hdr_ea64", P.B_EA64_O())
-    Sec.ehdr("elf_hdr_e32", P.B_E32_O())
-    Sec.ehdr("elf_hdr_n64", P.B_N64_O())
-    Sec.ehdr("elf_hdr_na64", P.B_NA64_O())
-    Sec.ehdr("elf_hdr_n32", P.B_N32_O())
-    Sec.ehdr("elf_hdr_ja64", P.B_JA64_O())
-    Sec.ehdr("elf_hdr_r64so", P.B_R64_SO())
-    Sec.ehdr("elf_hdr_rx64exe", P.B_RX64_EXE())
-    Sec.all("elf_sec_e64", P.B_E64_O())
-    Sec.all("elf_sec_ea64", P.B_EA64_O())
-    Sec.all("elf_sec_e32", P.B_E32_O())
-    Sec.all("elf_sec_n64", P.B_N64_O())
-    Sec.all("elf_sec_na64", P.B_NA64_O())
-    Sec.all("elf_sec_n32", P.B_N32_O())
-    Sec.all("elf_sec_ja64", P.B_JA64_O())
+    Sec.ehdr("elf_hdr_e64", F.B_E64_O())
+    Sec.ehdr("elf_hdr_ea64", F.B_EA64_O())
+    Sec.ehdr("elf_hdr_e32", F.B_E32_O())
+    Sec.ehdr("elf_hdr_n64", F.B_N64_O())
+    Sec.ehdr("elf_hdr_na64", F.B_NA64_O())
+    Sec.ehdr("elf_hdr_n32", F.B_N32_O())
+    Sec.ehdr("elf_hdr_ja64", F.B_JA64_O())
+    Sec.ehdr("elf_hdr_r64so", F.B_R64_SO())
+    Sec.ehdr("elf_hdr_rx64exe", F.B_RX64_EXE())
+    Sec.all("elf_sec_e64", F.B_E64_O())
+    Sec.all("elf_sec_ea64", F.B_EA64_O())
+    Sec.all("elf_sec_e32", F.B_E32_O())
+    Sec.all("elf_sec_n64", F.B_N64_O())
+    Sec.all("elf_sec_na64", F.B_NA64_O())
+    Sec.all("elf_sec_n32", F.B_N32_O())
+    Sec.all("elf_sec_ja64", F.B_JA64_O())
 
 def Str.walk(+t: String, +h: String) -> IO(Unit):
   do IO<Unit>:
-    P.row(String.concat([t, "_shstrtab_bytes"]), U32.show(P.Blob.nbytes(P.shstrtab(h, P.Ehdr.at(h, is64(h)), is64(h)))))
-    P.row(String.concat([t, "_shstrtab_head"]), String.take(P.shstrtab(h, P.Ehdr.at(h, is64(h)), is64(h)), 32n))
-    P.row(String.concat([t, "_names"]), P.Str.names(P.Sections.of(h, P.Ehdr.at(h, is64(h)), is64(h)), P.shstrtab(h, P.Ehdr.at(h, is64(h)), is64(h))))
+    +x : Bool = is64(h)
+    +e : P.Ehdr = P.Ehdr.at(h, x)
+    +sstr : String = P.shstrtab(h, e, x)
+    row(String.concat([t, "_shstrtab_bytes"]), U32.show(P.Blob.nbytes(sstr)))
+    row(String.concat([t, "_shstrtab_head"]), String.take(sstr, 32n))
+    row(String.concat([t, "_names"]), Str.names(P.Sections.of(h, e, x), sstr))
 
 def g_str() -> IO(Unit):
   do IO<Unit>:
-    Str.walk("elf_str_e64", P.B_E64_O())
-    Str.walk("elf_str_ea64", P.B_EA64_O())
-    Str.walk("elf_str_e32", P.B_E32_O())
-    Str.walk("elf_str_n64", P.B_N64_O())
-    Str.walk("elf_str_na64", P.B_NA64_O())
-    Str.walk("elf_str_n32", P.B_N32_O())
-    Str.walk("elf_str_ja64", P.B_JA64_O())
-    Str.walk("elf_str_r64so", P.B_R64_SO())
-    Str.walk("elf_str_rx64exe", P.B_RX64_EXE())
+    Str.walk("elf_str_e64", F.B_E64_O())
+    Str.walk("elf_str_ea64", F.B_EA64_O())
+    Str.walk("elf_str_e32", F.B_E32_O())
+    Str.walk("elf_str_n64", F.B_N64_O())
+    Str.walk("elf_str_na64", F.B_NA64_O())
+    Str.walk("elf_str_n32", F.B_N32_O())
+    Str.walk("elf_str_ja64", F.B_JA64_O())
+    Str.walk("elf_str_r64so", F.B_R64_SO())
+    Str.walk("elf_str_rx64exe", F.B_RX64_EXE())
 
 def main() -> IO(Unit):
   do IO<Unit>:

@@ -17,23 +17,6 @@ import ./../uop/weak.bend as WK
 import ./../codegen/kernel.bend as KR
 import ./../codegen/decomp/op.bend as DC
 
-# THE PROGRAM. Upstream's `Compiled.runtime(obj)` (`tinygrad/device.py:402`)
-
-type Prog is Data:
-  Prog{name: String, src: String}
-
-def Prog.name(p: Prog) -> String:
-  match p:
-    case Prog{name, src}: name
-
-def Prog.src(p: Prog) -> String:
-  match p:
-    case Prog{name, src}: src
-
-# `ClangRenderer.render(self, uops)` (`tinygrad/renderer/cstyle.py:268-278`) and
-def program(name: String, kus: List<&2, C.KU>) -> Prog:
-  Prog{name, C.render(C.dev_clang(), True{}, kus)}
-
 # (`tinygrad/schedule/__init__.py:32-80`) IS THE PORT's `schedule()`
 def schedule(ar: O.Arena, sink: U32) -> O.Found:
   SCH.linear(SCH.schedule(ar, sink))
@@ -42,10 +25,6 @@ def schedule(ar: O.Arena, sink: U32) -> O.Found:
 def cc_argv(cc: String, arch: String) -> String:
   CPU.cpu.cc_argv_str(cc, arch)
 
-def compile(src: String, argv: String) -> IO(String):
-  do IO<String>:
-    +elf : String <- IO.try(String, CPU.Cpu.compile(src, argv))
-    IO.pure(String, elf)
 
 # THE RELOCATION. Upstream's step 2 (`ops_cpu.py:34`) is
 def relocate(+elf: String) -> String:
@@ -54,10 +33,6 @@ def relocate(+elf: String) -> String:
   E.Img.body(img)
 
 # THE EXECUTION. Upstream's steps 3-7 (`ops_cpu.py:29-46`) and `__call__`
-def exec(img: String, bufs: String, sizes: String) -> IO(String):
-  do IO<String>:
-    +out : String <- IO.try(String, CPU.Cpu.exec(img, bufs, sizes))
-    IO.pure(String, out)
 
 # `src[0]` -- upstream's `do_to_program` linearizes THE SINK (`codegen/__init__.py:456`),
 type LateRep is Data:
@@ -141,13 +116,6 @@ def lt_hit(on: U32, +h: DC.Hit, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, f
     case 1: lt_take(h, u, rs, fx)
     case _: lt_keep(u, ar, rs, fired, fx)
 
-def lt_pick(c: Bool, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool,
-            +fx: F.Folded) -> Lt:
-  match c:
-    case True{}:
-      +h = lt_rule(ar, u, fx)
-      lt_new(lt_hit(DC.Hit.on(h), h, u, ar, rs, fired, fx), fx)
-    case False{}: lt_new(lt_keep(u, ar, rs, fired, fx), fx)
 
 # `pm_split_ends` -- linearizer.py:88-99, and it is the SECOND half of upstream's
 def se_rev.go(+xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
@@ -436,9 +404,6 @@ def body_kus(+ar: O.Arena, +k: U32) -> (O.Arena & List<&2, C.KU>):
   +lin = LIN.linearize(a2, lst, vms(a2, lst), b2)
   (a2, KC.kuconv.convert(F.folded(a2), lin))
 
-def program.of(p: (O.Arena & List<&2, C.KU>), name: String) -> Prog:
-  (ar, kus) = p
-  program(name, kus)
 
 def body_is_sink(+ar: O.Arena, +k: U32) -> Bool:
   O.eq_op(O.Arena.op(ar, SCH.sc_src0(ar, k)), O.OpsSINK{})
@@ -467,10 +432,6 @@ def kern_pick(+ar: O.Arena, +ks: List<&2, U32>, fallback: U32) -> U32:
   +k = kern_pick.go(ar, ks, 0)
   kern_fb(U32.is_zero(k), k, fallback)
 
-def compile_sink(+ar: O.Arena, sink: U32) -> Prog:
-  +lin = schedule(ar, sink)
-  +ar2 = O.Found.ar(lin)
-  program.of(body_kus(ar2, SCH.sc_src0(ar2, O.Found.i(lin))), "test")
 
 # argument it packs (`ops_cpu.py:51, :61`), and those sizes are a property of the kernel's
 type Kernel is Data:
