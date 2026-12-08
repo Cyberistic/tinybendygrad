@@ -6,11 +6,8 @@ import ../device.bend as D
 import ../LAWS/spec.bend as S
 import ./support/trace.bend as T
 
-def SC_METHOD() -> Nat: 24n
 def SC_INS() -> Nat: 16n
 def SC_OUTS() -> Nat: 8n
-def SC_BYTE_MASK() -> U32: 255
-
 def CALL_ION_ALLOC() -> U32: 0
 def CALL_ION_SHARE() -> U32: 1
 def CALL_MMAP() -> U32: 2
@@ -24,44 +21,19 @@ def CALL_RPC_INIT() -> U32: 9
 def CALL_RPC_INVOKE() -> U32: 10
 def CALL_RPC_INVOKE_ATTRS() -> U32: 11
 def CALL_OPEN_LIB() -> U32: 12
-def CALL_EXEC_LIB() -> U32: 13
 def CALL_CLOSE_LIB() -> U32: 14
-def CALL_OPEN_ION() -> U32: 15
-
 # the method numbers of rpc_sc, as they are PASSED (:70,:146,:152,:169,:176)
-def M_OPEN() -> U32: 0
-def M_CLOSE() -> U32: 1
 def M_INVOKE() -> U32: 2
-def M_INIT() -> U32: 3
-
-def H_INIT() -> U32: 3
-def H_DSP_STOP() -> U32: 4
-def ARGPTR_SIZE() -> U32: 3
-def CONTROL_REQ() -> U32: 3
-def INIT_FLAGS() -> U32: 1
-
-def ION_ALIGN() -> U32: 512
 def ION_SYSTEM_HEAP_ID() -> Nat: 25n
 def ION_FLAG_CACHED() -> U32: 1
-
-def SHELL_ALIGN() -> U32: 4096
-
-def MAX_BUFS() -> U32: 16
 
 # :100 the compiler flags, one string; :100/:111 what wraps it
 def COMPILER_ARGS() -> String:
   "--target=hexagon -mcpu=hexagonv65 -fuse-ld=lld -nostdlib -mhvx=v65 -mhvx-length=128b"
-def ARG_SHARED() -> String: "-shared"
-def ARG_STATIC() -> String: "-static"
 def CACHEKEY() -> String: "compile_dsp"
 
 def COMPILE_TAIL() -> String:
   "-O2 -Wall -Werror -fno-stack-protector -x c -fPIC -ffreestanding -nostdlib - -o <TMP>"
-
-def OPEN_LIB_FP() -> String: "file:///tinylib?entry&_modver=1.0&_dom=cdsp"
-def OPEN_LIB_NUL_LEN() -> U32: 1
-def OPEN_LIB_SENTINEL() -> U32: 255
-
 
 type DspBuf is Data:
   DspBuf{id: U32, va: U32, size: U32, offset: U32, share_fd: U32,
@@ -176,10 +148,10 @@ def dt_nm(d: S.Dt) -> String:
     case S.Dt{pri, bits, cls, nm}: nm
 
 def rpc_sc(method: U32, ins: U32, outs: U32, fds: U32) -> U32:
-  U32.or(U32.or(U32.or(U32.shln(method, SC_METHOD()), U32.shln(ins, SC_INS())),
+  U32.or(U32.or(U32.or(U32.shln(method, 24n), U32.shln(ins, SC_INS())),
                 U32.shln(outs, SC_OUTS())), fds)
 
-def sc_method(sc: U32) -> U32: U32.shrn(sc, SC_METHOD())
+def sc_method(sc: U32) -> U32: U32.shrn(sc, 24n)
 def dt_fmt_none() -> String: ""
 
 def dt_fmt.si(bits: U32) -> String:
@@ -273,8 +245,6 @@ def supported_names.of(+ix: List<&2, Nat>, acc: List<&2, String>) -> List<&2, St
 def supported_names() -> List<&2, String>:
   supported_names.of(List.range(12n), Nil{})
 
-def CFOP_CLANG() -> U32: 18
-def CFOP_DSP() -> U32: 17
 def FD_NONE() -> U32: 4294967295
 
 def fill(n: Nat, +v: U32, acc: List<&2, U32>) -> List<&2, U32>:
@@ -283,9 +253,6 @@ def fill(n: Nat, +v: U32, acc: List<&2, U32>) -> List<&2, U32>:
     case 1n+m: fill(m, v, List.append(&2, U32, acc, [v]))
 
 def fds_head(n: Nat) -> List<&2, U32>: fill(n, FD_NONE(), Nil{})
-
-def ATTR_BUF() -> U32: 0
-def ATTR_DMA() -> U32: 1
 
 def pra.pv_set(nbytes: U32) -> Bool: Bool.not(U32.is_zero(nbytes))
 
@@ -307,10 +274,6 @@ def pra_dma(n: Nat, +fds: List<&2, U32>, acc: List<&2, Pra>) -> List<&2, Pra>:
       match fds:
         case Nil{}: acc
         case fd <> t: pra_dma(m, t, List.append(&2, Pra, acc, [Pra{True{}, 0, 0, fd}]))
-
-def Pra.is_dma(p: Pra) -> Bool:
-  match p:
-    case Pra{is_dma, pv, len, fd}: is_dma
 
 def Pra.pv(p: Pra) -> U32:
   match p:
@@ -346,9 +309,8 @@ def vt_size_byte(i: U32) -> U32: U32.mul(i, 8)
 
 def vt_hi_written(nbytes: U32) -> Bool: U32.is_eq(nbytes, 8)
 def vt_lo_written(nbytes: U32) -> Bool: U32.is_ge(nbytes, 1)
-def prog.too_many(nbufs: U32) -> Bool: U32.is_ge(nbufs, MAX_BUFS())
+def prog.too_many(nbufs: U32) -> Bool: U32.is_ge(nbufs, 16)
 
-def TIMER_BYTES() -> U32: 8
 def prog.nins() -> U32: 2
 def prog.nouts() -> U32: 1
 
@@ -358,7 +320,7 @@ def prog.exec_sc(nbufs: U32) -> U32:
 def prog.call(over: Bool, +nbufs: U32, t: Tr) -> Tr:
   match over:
     case True{}: Tr.refuse_now(t)
-    case False{}: Tr.emit(CALL_EXEC_LIB(), prog.exec_sc(nbufs), t)
+    case False{}: Tr.emit(13, prog.exec_sc(nbufs), t)
 
 def buf.of(id: U32, va: U32, size: U32, share_fd: U32, share_handle: U32,
            has_share: Bool) -> DspBuf:
@@ -414,11 +376,6 @@ def alloc.free(has_share: Bool, nbytes: U32, handle: U32, t: Tr) -> Tr:
   alloc.free.go(alloc.free_calls(has_share, nbytes, handle), t)
 
 
-def ENTRY_FIXED() -> U32: 4
-def ENTRY_TAIL() -> U32: 4
-
-def entry.head1() -> String:
-  "struct dcvs_v2_req req = {.type=7, .dcvs_enable=0, .set_latency=1, .latency=100, .set_dcvs_params=1, .target_corner = 6 /* TURBO */};"
 def entry.dma_slot(i: U32) -> U32: U32.add(i, U32.add(prog.nins(), prog.nouts()))
 
 def mockdsp_boilerplate() -> String:
@@ -442,15 +399,13 @@ def boiler_first_len() -> U32:
   boiler_first_len.go(List.get(&2, String, String.lines(mockdsp_boilerplate()), 0n))
 
 def compiler_args_first(mock: Bool) -> String:
-  Bool.pick(String, mock, ARG_STATIC(), ARG_SHARED())
+  Bool.pick(String, mock, "-static", "-shared")
 
 def compiler_args_has_T(mock: Bool) -> Bool: Bool.not(mock)
 
 # :113 `super().__init__(None if mock else "compile_dsp")`, and tinygrad/runtime/ops_dsp.py:113 then
 def compiler.cachekey_of(+mock: Bool, +ccache: Bool) -> String:
   Bool.pick(String, Bool.and(Bool.not(mock), ccache), CACHEKEY(), "")
-
-def LINK_N() -> U32: 15
 
 def link_section(n: Nat) -> String:
   match n:
@@ -476,7 +431,7 @@ def link_section.of(+ix: List<&2, Nat>, acc: List<&2, String>) -> List<&2, Strin
     case i <> t: link_section.of(t, List.append(&2, String, acc, [link_section(i)]))
 
 def link_sections() -> List<&2, String>:
-  link_section.of(List.range(U32.to_nat(LINK_N())), Nil{})
+  link_section.of(List.range(U32.to_nat(15)), Nil{})
 
 # :106 `[f'.{n} : ALIGN(4096) {{ *(.{n}) }}' for n in sections]` joined by '\n'.
 def link_line(+n: String) -> String:
@@ -489,23 +444,19 @@ def link_lines(+ns: List<&2, String>, +acc: String) -> String:
 
 def link_body() -> String: String.drop(link_lines(link_sections(), ""), 1n)
 
-def LINK_SCRIPT_ARG() -> String: " -T<TMP>"
-
-def dev.open_ion(+t: Tr) -> Tr: Tr.emit(CALL_OPEN_ION(), 0, t)
-
 def dev.shell_spec() -> D.Bspec: D.Bspec{False{}, False{}, False{}, True{}, False{}}
 
 def SC_STALE() -> U32: rpc_sc(M_INVOKE(), 0, 0, 0)
-def SC_INIT_INVOKE() -> U32: rpc_sc(M_INIT(), 0, 0, 0)
+def SC_INIT_INVOKE() -> U32: rpc_sc(3, 0, 0, 0)
 
 def dev.init_dsp.stale(+t: Tr) -> Tr:
   Tr.emit(CALL_OS_CLOSE(), 98, t)
 
 def dev.init_dsp.fresh.go(+t: Tr) -> Tr:
   Tr.emit(CALL_RPC_INVOKE(), SC_INIT_INVOKE(),
-    Tr.emit(CALL_RPC_INIT(), INIT_FLAGS(),
-      Tr.emit(CALL_RPC_CONTROL(), CONTROL_REQ(),
-        Tr.emit(CALL_RPC_GETINFO(), ARGPTR_SIZE(),
+    Tr.emit(CALL_RPC_INIT(), 1,
+      Tr.emit(CALL_RPC_CONTROL(), 3,
+        Tr.emit(CALL_RPC_GETINFO(), 3,
           Tr.emit(CALL_ADSP_OPEN(), 0, t)))))
 
 def dev.init_dsp.fresh(+t: Tr) -> Tr: dev.init_dsp.fresh.go(t)
@@ -520,13 +471,13 @@ def dev.init_dsp(have_fd: Bool, t: Tr) -> Tr:
     case True{}: dev.init_dsp.again(t)
     case False{}: dev.init_dsp.fresh(t)
 
-def OPEN_LIB_NAMED_LEN() -> U32: U32.from_nat(String.length(OPEN_LIB_FP()))
-def dev.open_lib_sc() -> U32: rpc_sc(M_OPEN(), 2, 2, 0)
+def OPEN_LIB_NAMED_LEN() -> U32: U32.from_nat(String.length("file:///tinylib?entry&_modver=1.0&_dom=cdsp"))
+def dev.open_lib_sc() -> U32: rpc_sc(0, 2, 2, 0)
 
 # :146 `FASTRPC_IOCTL_INVOKE(self.rpc_fd, handle=0, sc=..., pra=pra)`.
 def dev.open_lib(+t: Tr) -> Tr: Tr.emit(CALL_OPEN_LIB(), dev.open_lib_sc(), t)
 
-def dev.close_lib_sc() -> U32: rpc_sc(M_CLOSE(), 1, 2, 0)
+def dev.close_lib_sc() -> U32: rpc_sc(1, 1, 2, 0)
 
 def dev.close_lib(+t: Tr) -> Tr: Tr.emit(CALL_CLOSE_LIB(), dev.close_lib_sc(), t)
 
@@ -552,42 +503,33 @@ def dev.exec_lib(+sc: U32, fail_first: Bool, fail_second: Bool, +t: Tr) -> Tr:
 
 
 def RPC_GREET() -> U32: 67240448
-def ARM_NONE() -> U32: 0
-def ARM_HELLO() -> U32: 1
-def ARM_OPEN() -> U32: 2
-def ARM_CLOSE() -> U32: 3
-def ARM_SEEK() -> U32: 4
-def ARM_READ() -> U32: 5
-def ARM_STAT() -> U32: 6
-def ARM_MMAP() -> U32: 7
-
 def rpc.arm_open(sc: U32) -> U32:
   match sc:
-    case 131584: ARM_HELLO()
-    case 319095040: ARM_OPEN()
-    case _: ARM_NONE()
+    case 131584: 1
+    case 319095040: 2
+    case _: 0
 
 def rpc.arm_close(sc: U32) -> U32:
   match sc:
-    case 50397184: ARM_CLOSE()
-    case 151060480: ARM_SEEK()
+    case 50397184: 3
+    case 151060480: 4
     case _: rpc.arm_open(sc)
 
 def rpc.arm_read(sc: U32) -> U32:
   match sc:
-    case 67174912: ARM_READ()
-    case 520225024: ARM_STAT()
+    case 67174912: 5
+    case 520225024: 6
     case _: rpc.arm_close(sc)
 
 def rpc.arm_ids.at(n: Nat) -> U32:
   match n:
-    case 0n: ARM_HELLO()
-    case 1n: ARM_OPEN()
-    case 2n: ARM_CLOSE()
-    case 3n: ARM_SEEK()
-    case 4n: ARM_READ()
-    case 5n: ARM_STAT()
-    case _: ARM_MMAP()
+    case 0n: 1
+    case 1n: 2
+    case 2n: 3
+    case 3n: 4
+    case 4n: 5
+    case 5n: 6
+    case _: 7
 
 def rpc.arm_ids.of(+ix: List<&2, Nat>, acc: List<&2, U32>) -> List<&2, U32>:
   match ix:
@@ -595,11 +537,6 @@ def rpc.arm_ids.of(+ix: List<&2, Nat>, acc: List<&2, U32>) -> List<&2, U32>:
     case i <> t: rpc.arm_ids.of(t, List.append(&2, U32, acc, [rpc.arm_ids.at(i)]))
 
 def rpc.arm_ids() -> List<&2, U32>: rpc.arm_ids.of(List.range(7n), Nil{})
-
-def RPC_MSG_BYTES() -> U32: 16
-def RPC_BUF_BYTES() -> U32: 65536
-def RPC_OBJ_ALIGN() -> U32: 8
-def RPC_SIZE_BYTES() -> U32: 4
 
 def rpc.nin.arm(a: U32) -> U32:
   match a:
@@ -636,12 +573,8 @@ def rpc.cnt_table(+as: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
     case Nil{}: acc
     case a <> t: rpc.cnt_table(t, rpc.arm_cnts(a, acc))
 
-def APPS_STD_SEEK_SET() -> U32: 0
-
-def HEX_DIGITS() -> String: "0123456789ABCDEF"
-
 def u32_hex_digit(n: U32) -> String:
-  String.from_list([Maybe.default(&2, Char, String.get(HEX_DIGITS(), U32.to_nat(n)),
+  String.from_list([Maybe.default(&2, Char, String.get("0123456789ABCDEF", U32.to_nat(n)),
     Char.from_u32(63))])
 
 def u32_hex.go(n: Nat, +v: U32, +acc: String) -> String:
@@ -676,8 +609,6 @@ def mprog.bufs_prefix.go(n: Nat, +bs: List<&2, U32>, acc: List<&2, U32>) -> List
 
 def mprog.bufs_prefix(nbufs: U32) -> List<&2, U32>:
   mprog.bufs_prefix.go(U32.to_nat(nbufs), fx.bufs3(), Nil{})
-
-def MPROG_HEAD() -> U32: 4
 
 def entry.count_sz.of(+ps: List<&2, Param>, got: U32) -> U32:
   match ps:

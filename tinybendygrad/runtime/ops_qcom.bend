@@ -9,13 +9,9 @@
 import Base
 import ../helpers.bend as H
 
-def CP_TYPE7_PKT() -> U32: 1879048192
-def CP_TYPE4_PKT() -> U32: 1073741824
-
 # --- the CP_* opcodes ops_qcom.py passes to `self.cmd` --------------------
 def CP_WAIT_FOR_IDLE() -> U32: 38
 def CP_EVENT_WRITE() -> U32: 70
-def CP_WAIT_MEM_WRITES() -> U32: 18
 def CP_LOAD_STATE6_FRAG() -> U32: 52
 def CP_SET_MARKER() -> U32: 101
 def CP_EXEC_CS() -> U32: 51
@@ -26,10 +22,8 @@ def REG_A6XX_SP_CS_USIZE() -> U32: 43520
 def REG_A6XX_SP_MODE_CNTL() -> U32: 43776
 def REG_A6XX_SP_PERFCTR_SHADER_MASK() -> U32: 44559
 def REG_A6XX_TPL1_MODE_CNTL() -> U32: 45833
-def REG_A6XX_TPL1_DBG_ECO_CNTL() -> U32: 46592
 def REG_A6XX_SP_CS_NDRANGE_0() -> U32: 47504
 def REG_A6XX_SP_CS_CNTL_0() -> U32: 43440
-def REG_A6XX_SP_REG_PROG_ID_0() -> U32: 47491
 def REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET() -> U32: 43453
 def REG_A6XX_SP_CS_INSTR_SIZE() -> U32: 43452
 def REG_A6XX_SP_CS_SAMPLER_BASE() -> U32: 43490
@@ -73,20 +67,15 @@ def qregs() -> List<&2, String>:
    "cp_exec_cs_3", "cp_load_state6_0", "cp_reg_to_mem_0", "cp_wait_reg_mem_0",
    "cp_wait_reg_mem_4", "cp_wait_reg_mem_5"]
 
-def REG_PREFIX() -> String: "REG_"
-def REG_PREFIX_LEN() -> Nat: 4n
-
 # FORWARD. `qreg.a6xx_tex_const_0` -> `REG_A6XX_TEX_CONST_0`.
-def mesa_of(+nm: String) -> String: String.concat([REG_PREFIX(), String.to_upper(nm)])
+def mesa_of(+nm: String) -> String: String.concat(["REG_", String.to_upper(nm)])
 
-def qreg_of(+nm: String) -> String: String.to_lower(String.drop(nm, REG_PREFIX_LEN()))
+def qreg_of(+nm: String) -> String: String.to_lower(String.drop(nm, 4n))
 
 # is this mesa name one the :41 comprehension kept? `name[:4] == 'REG_'`.
-def is_reg_name(+nm: String) -> Bool: String.eq(String.take(nm, REG_PREFIX_LEN()), REG_PREFIX())
+def is_reg_name(+nm: String) -> Bool: String.eq(String.take(nm, 4n), "REG_")
 
 def NO_SUCH_REG() -> U32: 4294967295
-def NO_SUCH_FIELD() -> U32: 4294967295
-
 def qreg_ix.put(hit: Bool, at: U32, got: U32) -> U32:
   Bool.pick(U32, hit, at, got)
 
@@ -181,14 +170,6 @@ def qfields() -> List<&2, Qf>:
    Qf{"cp_wait_reg_mem_4", "MASK", "CP_WAIT_REG_MEM_4_MASK__SHIFT", 0, False{}},
    Qf{"cp_wait_reg_mem_5", "DELAY_LOOP_CYCLES", "CP_WAIT_REG_MEM_5_DELAY_LOOP_CYCLES__SHIFT", 0, False{}}]
 
-def Qf.r(x: Qf) -> String:
-  match x:
-    case Qf{r, f, nm, v, isb}: r
-
-def Qf.f(x: Qf) -> String:
-  match x:
-    case Qf{r, f, nm, v, isb}: f
-
 def Qf.nm(x: Qf) -> String:
   match x:
     case Qf{r, f, nm, v, isb}: nm
@@ -215,7 +196,7 @@ def qfield_ix.go(n: Nat, +r: String, +f: String, vs: List<&2, Qf>, +at: U32, got
             qfield_ix.put(Bool.and(String.eq(rr, r), String.eq(ff, f)), at, got))
 
 def qfield_ix(+r: String, +f: String) -> U32:
-  qfield_ix.go(List.length(&2, Qf, qfields()), r, f, qfields(), 0, NO_SUCH_FIELD())
+  qfield_ix.go(List.length(&2, Qf, qfields()), r, f, qfields(), 0, 4294967295)
 
 def qfield_of(m: Maybe<&2, Qf>) -> Qf:
   match m:
@@ -224,8 +205,6 @@ def qfield_of(m: Maybe<&2, Qf>) -> Qf:
 
 def qfield_at(r: String, f: String) -> Qf:
   qfield_of(List.get(&2, Qf, qfields(), U32.to_nat(qfield_ix(r, f))))
-
-def qfield_v(+r: String, +f: String) -> U32: Qf.v(qfield_at(r, f))
 
 def qreg.bit_of(+on: U32, +row: Qf) -> U32:
   Bool.pick(U32, U32.is_eq(on, 0), 0, Qf.v(row))
@@ -244,8 +223,6 @@ def qreg.of.go2(n: Nat, +val: U32, +r: String, vs: List<&2, Fv>) -> U32:
       match vs:
         case Nil{}: val
         case Fv{f, v} <> t: qreg.of.go2(m, U32.or(val, qreg.one(qfield_at(r, f), v)), r, t)
-
-def qreg.flag(r: String, f: String) -> U32: qfield_v(r, f)
 
 def CTZ_BITS() -> Nat: 32n
 
@@ -269,45 +246,36 @@ def ctz.of(st: Cz) -> U32:
   match st:
     case Cz{got, done}: got
 
-def PARITY_XOR() -> U32: 38505
-
 def parity.round16(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 16n))
 def parity.round8(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 8n))
 def parity.round4(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 4n))
 def parity.folded(+v: U32) -> U32: parity.round4(parity.round8(parity.round16(v)))
 
-def parity.bit(+v: U32) -> U32: U32.and(U32.shrn(PARITY_XOR(), U32.to_nat(U32.and(v, 15))), 1)
+def parity.bit(+v: U32) -> U32: U32.and(U32.shrn(38505, U32.to_nat(U32.and(v, 15))), 1)
 
 def parity(+v: U32) -> U32: parity.bit(parity.folded(v))
 
 # ops_qcom.py:49 and :51 -- THE PACKET HEADERS.
 
-def PKT7_CNT_MASK() -> U32: 16383
-def PKT7_OP_MASK() -> U32: 127
-def PKT4_CNT_MASK() -> U32: 127
-def PKT4_REG_MASK() -> U32: 262143
-
 def pkt7_hdr(+opcode: U32, +cnt: U32) -> U32:
-  U32.or(U32.or(U32.or(U32.or(CP_TYPE7_PKT(), U32.and(cnt, PKT7_CNT_MASK())),
+  U32.or(U32.or(U32.or(U32.or(1879048192, U32.and(cnt, 16383)),
                    U32.shln(parity(cnt), 15n)),
-         U32.shln(U32.and(opcode, PKT7_OP_MASK()), 16n)),
+         U32.shln(U32.and(opcode, 127), 16n)),
          U32.shln(parity(opcode), 23n))
 
 def pkt4_hdr(+reg: U32, +cnt: U32) -> U32:
-  U32.or(U32.or(U32.or(U32.or(CP_TYPE4_PKT(), U32.and(cnt, PKT4_CNT_MASK())),
+  U32.or(U32.or(U32.or(U32.or(1073741824, U32.and(cnt, 127)),
                    U32.shln(parity(cnt), 7n)),
-         U32.shln(U32.and(reg, PKT4_REG_MASK()), 8n)),
+         U32.shln(U32.and(reg, 262143), 8n)),
          U32.shln(parity(reg), 27n))
 
 # ops_qcom.py:57 and :59 -- THE COUNT OF A `cmd`/`reg`.
-
-def ITEMSIZE_TO_WORDS() -> U32: 4
 
 type Qw is Data:
   Qw{u: Bool, sz: U32}
 
 def qwords.is(uop: Bool, itemsize: U32) -> U32:
-  Bool.pick(U32, uop, U32.div(itemsize, ITEMSIZE_TO_WORDS()), 1)
+  Bool.pick(U32, uop, U32.div(itemsize, 4), 1)
 
 def qwords.go(n: Nat, +acc: U32, us: List<&2, Qw>) -> U32:
   match n:
@@ -370,9 +338,7 @@ def kgsl_ix.go(n: Nat, +nm: String, vs: List<&2, Kf>, +at: U32, got: U32) -> U32
         case Kf{nn, sh, mk} <> t: kgsl_ix.go(m, nm, t, U32.add(at, 1),
           kgsl_ix.put(String.eq(nn, nm), at, got))
 
-def NO_SUCH_FLAG() -> U32: 4294967295
-
-def kgsl_ix(+nm: String) -> U32: kgsl_ix.go(List.length(&2, Kf, kgsl_flags()), nm, kgsl_flags(), 0, NO_SUCH_FLAG())
+def kgsl_ix(+nm: String) -> U32: kgsl_ix.go(List.length(&2, Kf, kgsl_flags()), nm, kgsl_flags(), 0, 4294967295)
 
 def kgsl_of(m: Maybe<&2, Kf>) -> Kf:
   match m:
@@ -389,30 +355,9 @@ def kgsl_name_of(m: Maybe<&2, Kf>) -> String:
     case Some{s}: Kf.nm(s)
     case None{}: "?"
 
-def FLAG_PREEMPT() -> String: "KGSL_CONTEXT_PREEMPT_STYLE"
-def FLAG_CACHEMODE() -> String: "KGSL_CACHEMODE"
-
-def OFF_REG_DESC() -> U32: 52       # 0x34, :282
-def OFF_HAS_CONSTS() -> U32: 176    # 0xb0, :274
-def OFF_CONST_TAB() -> U32: 172     # 0xac, :275
-def OFF_IMAGE() -> U32: 192         # 0xc0, :242
-def OFF_IMAGE_SIZE() -> U32: 256    # 0x100, :241
 def OFF_IMAGE_DESC() -> U32: 272    # 0x110, :245
-def DESC_OFF_PRGOFF() -> U32: 196   # image_desc_off + 0xc4, :246
-def DESC_OFF_BRSTK() -> U32: 264    # image_desc_off + 0x108, :246
-def DESC_OFF_PVTMEM() -> U32: 200   # image_desc_off + 0xc8, :247
-def DESC_OFF_SHMEM() -> U32: 216    # image_desc_off + 0xd8, :247
 def DESC_OFF_SAMPCNT() -> U32: 220  # image_desc_off + 0xdc, :253
-def DESC_OFF_KERNEL_DESC() -> U32: 344   # image_desc_off + 0x158, :262
-def REG_OFF_FREGS() -> U32: 20      # reg_desc_off + 0x14, :283
-def REG_OFF_HREGS() -> U32: 24      # reg_desc_off + 0x18, :283
 def DESC_BYTES() -> U32: 32         # struct.unpack("8I"), :264
-def CONST_BYTES() -> U32: 40        # the constant descriptor stride, :279
-def SAMPLER_BYTES() -> U32: 8       # `8 * samp_cnt_in_file`, :262
-def WORD_TO_BYTE() -> U32: 4        # `offset_words * 4`, :266
-def CONST_STRIDE() -> U32: 40       # the constant walk's stride, :279
-def NAME_ALIGN() -> U32: 4          # round_up(..., 4), :262
-def BRSTK_HALVE() -> U32: 2         # `// 2`, :246
 def ALIGN_ZERO() -> U32: 2048       # the shared `2048` in both offset rules
 def TEX_BLOCK() -> U32: 64          # `0x40`, :228 and :272
 
@@ -423,11 +368,8 @@ def pd.regs_terms(+fregs: U32, +hregs: U32) -> U32:
   Bool.pick(U32, U32.is_eq(U32.add(fregs, H.floordiv_u32(H.round_up_u32(hregs, 2), 2)), 0), 1,
     U32.add(fregs, H.floordiv_u32(H.round_up_u32(hregs, 2), 2)))
 
-def REGS_TOTAL() -> U32: 12288
-def REGS_BLOCK() -> U32: 128
-
 def pd.thread_cap(+fregs: U32, +hregs: U32) -> U32:
-  U32.mul(H.floordiv_u32(REGS_TOTAL(), U32.mul(pd.regs_terms(fregs, hregs), REGS_BLOCK())), REGS_BLOCK())
+  U32.mul(H.floordiv_u32(12288, U32.mul(pd.regs_terms(fregs, hregs), 128)), 128)
 
 type Bi is Data:
   Bi{off: U32, typ: U32}
@@ -451,26 +393,6 @@ def Pd.image_offset(p: Pd) -> U32:
     case Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
             samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}: image_offset
 
-def Pd.image_desc_off(p: Pd) -> U32:
-  match p:
-    case Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
-            samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}: image_desc_off
-
-def Pd.prg_offset(p: Pd) -> U32:
-  match p:
-    case Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
-            samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}: prg_offset
-
-def Pd.brnchstck(p: Pd) -> U32:
-  match p:
-    case Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
-            samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}: brnchstck
-
-def Pd.samp_in_file(p: Pd) -> U32:
-  match p:
-    case Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
-            samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}: samp_in_file
-
 def Pd.of() -> Pd:
   Pd{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Nil{}, Nil{}}
 
@@ -485,15 +407,9 @@ def Wb.seen(w: Wb) -> U32:
   match w:
     case Wb{off, seen, alive, bins}: seen
 
-def Wb.alive(w: Wb) -> Bool:
-  match w:
-    case Wb{off, seen, alive, bins}: alive
-
 def Wb.bins(w: Wb) -> List<&2, Bi>:
   match w:
     case Wb{off, seen, alive, bins}: bins
-
-def Wb.of() -> Wb: Wb{0, 0, True{}, Nil{}}
 
 def desc.alive(+off: U32, +bs: List<&2, U32>, +st: Wb) -> Bool:
   Bool.and(U32.is_le(U32.add(off, DESC_BYTES()), U32.from_nat(List.length(&2, U32, bs))),
@@ -503,7 +419,7 @@ def desc.next.at(alive: Bool, +st: Wb, +bs: List<&2, U32>) -> Wb:
   Bool.pick(Wb, alive,
     Wb{U32.add(Wb.off(st), read_lib(bs, Wb.off(st))), U32.add(Wb.seen(st), 1), True{},
        List.append(&2, Bi, Wb.bins(st),
-                   [Bi{U32.mul(read_lib(bs, U32.add(Wb.off(st), 12)), WORD_TO_BYTE()),
+                   [Bi{U32.mul(read_lib(bs, U32.add(Wb.off(st), 12)), 4),
                        read_lib(bs, U32.add(Wb.off(st), 28))}])},
     Wb{Wb.off(st), Wb.seen(st), False{}, Wb.bins(st)})
 
@@ -513,8 +429,8 @@ def desc.walk(n: Nat, +bs: List<&2, U32>, +st: Wb) -> Wb:
     case 1n+m: desc.walk(m, bs, desc.next.at(desc.alive(Wb.off(st), bs, st), st, bs))
 
 def desc.bdoff(+image_desc_off: U32, +name_len: U32, +samp_in_file: U32) -> U32:
-  U32.add(H.round_up_u32(U32.add(U32.add(image_desc_off, DESC_OFF_KERNEL_DESC()), name_len), NAME_ALIGN()),
-          U32.mul(samp_in_file, SAMPLER_BYTES()))
+  U32.add(H.round_up_u32(U32.add(U32.add(image_desc_off, 344), name_len), 4),
+          U32.mul(samp_in_file, 8))
 
 def Bi.off(b: Bi) -> U32:
   match b:
@@ -563,10 +479,6 @@ def Cw.seen(w: Cw) -> U32:
   match w:
     case Cw{off, seen, on, bound, cs}: seen
 
-def Cw.on(w: Cw) -> Bool:
-  match w:
-    case Cw{off, seen, on, bound, cs}: on
-
 def Cw.bound(w: Cw) -> U32:
   match w:
     case Cw{off, seen, on, bound, cs}: bound
@@ -575,17 +487,15 @@ def Cw.cs(w: Cw) -> List<&2, Ci>:
   match w:
     case Cw{off, seen, on, bound, cs}: cs
 
-def Cw.of() -> Cw: Cw{0, 0, True{}, 0, Nil{}}
-
 def const.is32(+bs: List<&2, U32>, +off: U32) -> U32: read_lib(bs, U32.add(off, 24))
 
 def const.size(+bs: List<&2, U32>, +off: U32) -> U32: U32.shln(2, U32.to_nat(const.is32(bs, off)))
 
-def const.alive(+off: U32, +bound: U32) -> Bool: U32.is_le(U32.add(off, CONST_BYTES()), bound)
+def const.alive(+off: U32, +bound: U32) -> Bool: U32.is_le(U32.add(off, 40), bound)
 
 def const.next.at(on: Bool, +st: Cw, +bs: List<&2, U32>) -> Cw:
   Bool.pick(Cw, on,
-    Cw{U32.add(Cw.off(st), CONST_STRIDE()), U32.add(Cw.seen(st), 1), True{}, Cw.bound(st),
+    Cw{U32.add(Cw.off(st), 40), U32.add(Cw.seen(st), 1), True{}, Cw.bound(st),
        List.append(&2, Ci, Cw.cs(st),
                    [Ci{read_lib(bs, Cw.off(st)),
                        U32.mul(read_lib(bs, U32.add(Cw.off(st), 16)), const.size(bs, Cw.off(st))),
@@ -626,21 +536,21 @@ def const.flat.go(n: Nat, cs: List<&2, Ci>, +acc: List<&2, String>) -> String:
 def pd.parse.at(+bs: List<&2, U32>, +name_len: U32, image_offset: U32, image_size: U32,
                 +ido: U32) -> Pd:
   Pd{image_size, image_offset, ido,
-     read_lib(bs, U32.add(ido, DESC_OFF_PRGOFF())),
-     H.floordiv_u32(read_lib(bs, U32.add(ido, DESC_OFF_BRSTK())), BRSTK_HALVE()),
-     read_lib(bs, U32.add(ido, DESC_OFF_PVTMEM())),
-     read_lib(bs, U32.add(ido, DESC_OFF_SHMEM())),
+     read_lib(bs, U32.add(ido, 196)),
+     H.floordiv_u32(read_lib(bs, U32.add(ido, 264)), 2),
+     read_lib(bs, U32.add(ido, 200)),
+     read_lib(bs, U32.add(ido, 216)),
      Bool.pick(U32, U32.is_eq(read_lib(bs, U32.add(ido, DESC_OFF_SAMPCNT())), 0), 0,
                U32.add(read_lib(bs, U32.add(ido, DESC_OFF_SAMPCNT())), 1)),
      read_lib(bs, U32.add(ido, DESC_OFF_SAMPCNT())),
      0, 0,
-     read_lib(bs, U32.add(read_lib(bs, OFF_REG_DESC()), REG_OFF_FREGS())),
-     read_lib(bs, U32.add(read_lib(bs, OFF_REG_DESC()), REG_OFF_HREGS())),
+     read_lib(bs, U32.add(read_lib(bs, 52), 20)),
+     read_lib(bs, U32.add(read_lib(bs, 52), 24)),
      desc.bdoff(ido, name_len, read_lib(bs, U32.add(ido, DESC_OFF_SAMPCNT()))),
      Nil{}, Nil{}}
 
 def pd.parse(+bs: List<&2, U32>, +name_len: U32) -> Pd:
-  pd.parse.at(bs, name_len, read_lib(bs, OFF_IMAGE()), read_lib(bs, OFF_IMAGE_SIZE()),
+  pd.parse.at(bs, name_len, read_lib(bs, 192), read_lib(bs, 256),
               read_lib(bs, OFF_IMAGE_DESC()))
 
 def pd.with_bins(p: Pd, +w: Wb) -> Pd:
@@ -658,14 +568,14 @@ def pd.with_consts(p: Pd, +w: Cw) -> Pd:
       Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
          samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, Cw.cs(w)}
 
-def pd.has_consts(+bs: List<&2, U32>) -> Bool: Bool.not(U32.is_eq(read_lib(bs, OFF_HAS_CONSTS()), 0))
+def pd.has_consts(+bs: List<&2, U32>) -> Bool: Bool.not(U32.is_eq(read_lib(bs, 176), 0))
 
 def fuel.of(+len: U32) -> Nat: U32.to_nat(U32.add(H.ceildiv_u32(len, DESC_BYTES()), 1))
 
 def pd.const_walk(+bs: List<&2, U32>, +p: Pd) -> Cw:
   Bool.pick(Cw, pd.has_consts(bs),
     const.walk(fuel.of(Pd.image_offset(p)), bs,
-      Cw{read_lib(bs, OFF_CONST_TAB()), 0, True{}, Pd.image_offset(p), Nil{}}),
+      Cw{read_lib(bs, 172), 0, True{}, Pd.image_offset(p), Nil{}}),
     Cw{0, 0, False{}, Pd.image_offset(p), Nil{}})
 
 def pd.parse_full(+bs: List<&2, U32>, +name_len: U32) -> Pd:
@@ -677,10 +587,7 @@ def pd.parse_full(+bs: List<&2, U32>, +name_len: U32) -> Pd:
 
 
 def CALL_PARSE() -> U32: 0     # QCOMProgramData(dev, prg.to_elf())   :288
-def CALL_PATCH() -> U32: 1      # patch(buf, [], image)                :291
 def CALL_HIT() -> U32: 2        # the walrus found the key              :287
-def CALL_MINT() -> U32: 3       # UOp.placeholder(... tag="program")    :290
-
 type Call is Data:
   Call{k: U32, arg: U32}
 
@@ -784,17 +691,12 @@ def ce.find(want: Ck, +es: List<&2, Ce>) -> U32:
 
 def qcom.pad_len(+nbytes: U32) -> U32: H.round_up_u32(nbytes, 4)
 
-def qcom.mint(+nbytes: U32, ndevs: U32) -> Call: Call{CALL_MINT(), nbytes}
-
 def qcom.build.go(+hash: U32, +devs: List<&2, U32>, +name_len: U32, +bs: List<&2, U32>,
                   +next_num: U32, +es: List<&2, Ce>, +p: Pd) -> Ce:
   Ce{Ck.of(hash, devs), p, next_num,
-     Tr.emit(CALL_PATCH(), qcom.pad_len(Pd.image_size(p)),
-       Tr.emit(CALL_MINT(), next_num,
+     Tr.emit(1, qcom.pad_len(Pd.image_size(p)),
+       Tr.emit(3, next_num,
          Tr.emit(CALL_PARSE(), Pd.image_size(p), Tr.of())))}
-
-def qcom.push(e: Ce, +es: List<&2, Ce>) -> List<&2, Ce>:
-  List.append(&2, Ce, es, [e])
 
 def ce.get(m: Maybe<&2, Ce>) -> Ce:
   match m:
@@ -840,36 +742,14 @@ def tr.seq.go(n: Nat, steps: List<&2, Tr>, +acc: List<&2, Call>) -> List<&2, Cal
 def CALL_CMD7() -> U32: 4        # self.cmd(opcode, *vals)          :57
 def CALL_CMD4() -> U32: 5        # self.reg(reg, *vals)             :59
 def CALL_IOCTL() -> U32: 6       # an IOCTL_KGSL_* or an mmap        :319-368
-def CALL_SYSCALL() -> U32: 7     # System.write_sysfs               :335
-
 def CALL_OPEN() -> U32: 0        # FileIOInterface('/dev/kgsl-3d0')  :315
-def CALL_DRAWCTXT() -> U32: 1    # IOCTL_KGSL_DRAWCTXT_CREATE        :319
-def CALL_SETPOWER() -> U32: 2    # IOCTL_KGSL_SETPROPERTY           :324
-def CALL_DEVINFO() -> U32: 3     # IOCTL_KGSL_DEVICE_GETPROPERTY     :328
-def CALL_GPUOBJ() -> U32: 4      # IOCTL_KGSL_GPUOBJ_ALLOC           :358
 def CALL_MMAP() -> U32: 5        # self.fd.mmap(...)                 :359
-def CALL_MEMSET() -> U32: 6      # ctypes.memset                     :361
-def CALL_MAPUSER() -> U32: 7     # IOCTL_KGSL_MAP_USER_MEM           :368
-def CALL_SHAREDFREE() -> U32: 8  # IOCTL_KGSL_SHAREDMEM_FREE         :376
-def CALL_GPUOBJFREE() -> U32: 9  # IOCTL_KGSL_GPUOBJ_FREE            :378
 def CALL_MUNMAP() -> U32: 10     # FileIOInterface.munmap            :379
-def CALL_CDSPF() -> U32: 11      # dcache_flush().fxn(...)           :366
-def CALL_DCFLUSH() -> U32: 12    # dcache_flush() itself            :23
-def CALL_READTS() -> U32: 13     # IOCTL_..._READTIMESTAMP_CTXTID    :383
-def CALL_WAITTS() -> U32: 14     # IOCTL_..._WAITTIMESTAMP_CTXTID    :385
-def CALL_SYSFS() -> U32: 15      # System.write_sysfs                :335
-
-
-def FLUSH_WRITE_BACK() -> U32: 0
-def FLUSH_INVALIDATE() -> U32: 1
-def FLUSH_MEMSYNC() -> U32: 2
-def FLUSH_SYNC() -> U32: 3
-
 def flush.op.at(which: Nat) -> U32:
   match which:
     case 0n: CP_EVENT_WRITE()
     case 1n: CP_EVENT_WRITE()
-    case 2n: CP_WAIT_MEM_WRITES()
+    case 2n: 18
     case _: CP_WAIT_FOR_IDLE()
 
 def flush.op(+which: U32) -> U32: flush.op.at(U32.to_nat(which))
@@ -909,16 +789,8 @@ def flush.of(+flags: List<&2, Bool>, +t: Tr) -> Tr:
 def q.cmd(opcode: U32, t: Tr) -> Tr: Tr.emit(CALL_CMD7(), opcode, t)
 def q.reg(regno: U32, t: Tr) -> Tr: Tr.emit(CALL_CMD4(), regno, t)
 
-def RF_RESOURCES() -> U32: 0
-def RF_DIMS() -> U32: 1
-def RF_GPU() -> U32: 2
-def RF_EVENT7() -> U32: 3
-
 def rf.resources(+max_threads: U32, +lx: U32, +ly: U32, +lz: U32) -> Bool:
   U32.is_lt(max_threads, U32.mul(U32.mul(lx, ly), lz))
-
-def DIM_TOTAL() -> U32: 65536
-def DIM_LOCAL() -> U32: 1024
 
 def rf.any_over.go(n: Nat, +gs: List<&2, U32>, +ls: List<&2, U32>, +mx: U32, +hit: Bool) -> Bool:
   match n:
@@ -936,7 +808,7 @@ def rf.any_over(+gs: List<&2, U32>, +ls: List<&2, U32>, +mx: U32) -> Bool:
   rf.any_over.go(List.length(&2, U32, gs), gs, ls, mx, False{})
 
 def rf.dims(+gs: List<&2, U32>, +ls: List<&2, U32>) -> Bool:
-  Bool.and(rf.any_over(gs, ls, DIM_TOTAL()), rf.any_over(ls, ls, DIM_LOCAL()))
+  Bool.and(rf.any_over(gs, ls, 65536), rf.any_over(ls, ls, 1024))
 
 def rf.gpu_ge73(+g0: U32, +g1: U32) -> Bool:
   Bool.or(U32.is_gt(g0, 7), Bool.and(U32.is_eq(g0, 7), U32.is_ge(g1, 3)))
@@ -956,7 +828,7 @@ def exec.pre1.at(which: Nat, t: Tr) -> Tr:
     case 5n: q.reg(REG_A6XX_SP_MODE_CNTL(), t)
     case 6n: q.reg(REG_A6XX_SP_PERFCTR_SHADER_MASK(), t)
     case 7n: q.reg(REG_A6XX_TPL1_MODE_CNTL(), t)
-    case _: q.reg(REG_A6XX_TPL1_DBG_ECO_CNTL(), t)
+    case _: q.reg(46592, t)
 
 def exec.pre1(which: U32, t: Tr) -> Tr: exec.pre1.at(U32.to_nat(which), t)
 
@@ -968,10 +840,8 @@ def exec.pre2(n: Nat, +at: List<&2, U32>, +t: Tr) -> Tr:
         case Nil{}: t
         case a <> rest: exec.pre2(m, rest, exec.pre1(a, t))
 
-def PRE_AT() -> List<&2, U32>: [0, 1, 2, 3, 4, 5, 6, 7, 8]
-
 def exec.pre() -> Tr:
-  Tr.emit(CALL_CMD7(), CP_WAIT_FOR_IDLE(), exec.pre2(9n, PRE_AT(), Tr.of()))
+  Tr.emit(CALL_CMD7(), CP_WAIT_FOR_IDLE(), exec.pre2(9n, [0, 1, 2, 3, 4, 5, 6, 7, 8], Tr.of()))
 
 def exec.mid1.at(which: Nat, +t: Tr) -> Tr:
   match which:
@@ -979,7 +849,7 @@ def exec.mid1.at(which: Nat, +t: Tr) -> Tr:
     case 1n: q.reg(REG_A6XX_SP_CS_CNTL_0(), t)
     case 2n: q.cmd(CP_LOAD_STATE6_FRAG(), t)
     case 3n: q.cmd(CP_LOAD_STATE6_FRAG(), t)
-    case 4n: q.reg(REG_A6XX_SP_REG_PROG_ID_0(), t)
+    case 4n: q.reg(47491, t)
     case 5n: q.reg(REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET(), t)
     case _: q.reg(REG_A6XX_SP_CS_INSTR_SIZE(), t)
 
@@ -992,9 +862,7 @@ def exec.mid.go(n: Nat, +at: List<&2, U32>, +t: Tr) -> Tr:
       match at:
         case Nil{}: t
         case a <> rest: exec.mid.go(m, rest, exec.mid1(a, t))
-def MID_AT() -> List<&2, U32>: [0, 1, 2, 3, 4, 5, 6]
-
-def exec.mid() -> Tr: exec.mid.go(7n, MID_AT(), exec.pre())
+def exec.mid() -> Tr: exec.mid.go(7n, [0, 1, 2, 3, 4, 5, 6], exec.pre())
 
 # THE THREE CONDITIONAL BLOCKS. Each is a LOAD_STATE6_FRAG followed by a BASE
 def exec.base.at(which: Nat) -> U32:
@@ -1007,20 +875,14 @@ def exec.base(+which: U32) -> U32: exec.base.at(U32.to_nat(which))
 
 def exec.block(which: U32, +t: Tr) -> Tr:
   q.reg(exec.base(which), q.cmd(CP_LOAD_STATE6_FRAG(), t))
-def BLOCK_SAMPLER() -> U32: 0
-
 def exec.samp(+samp_cnt: U32, +t: Tr) -> Tr:
   Bool.pick(Tr, U32.is_gt(samp_cnt, 0),
     q.reg(REG_A6XX_TPL1_CS_BORDER_COLOR_BASE(),
-      exec.block(BLOCK_SAMPLER(), t)), t)
-def BLOCK_TEX() -> U32: 1
-
+      exec.block(0, t)), t)
 def exec.tex(+tex_cnt: U32, +t: Tr) -> Tr:
-  Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(BLOCK_TEX(), t), t)
-def BLOCK_UAV() -> U32: 2
-
+  Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, t), t)
 def exec.ibo(+ibo_cnt: U32, +t: Tr) -> Tr:
-  Bool.pick(Tr, U32.is_gt(ibo_cnt, 0), exec.block(BLOCK_UAV(), t), t)
+  Bool.pick(Tr, U32.is_gt(ibo_cnt, 0), exec.block(2, t), t)
 
 def exec.nir_tail(+t: Tr) -> Tr:
   q.cmd(CP_EXEC_CS(), q.reg(REG_A6XX_SP_CS_CONST_CONFIG_0(), t))
@@ -1038,11 +900,11 @@ def exec.of3(+samp_cnt: U32, +tex_cnt: U32, +ibo_cnt: U32, nir: Bool, t: Tr) -> 
 
 def exec.of2(dim: Bool, refused: Bool, samp_cnt: U32, tex_cnt: U32, ibo_cnt: U32,
              nir: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, dim, Tr.refuse(RF_DIMS(), t), exec.of3(samp_cnt, tex_cnt, ibo_cnt, nir, t))
+  Bool.pick(Tr, dim, Tr.refuse(1, t), exec.of3(samp_cnt, tex_cnt, ibo_cnt, nir, t))
 
 def exec.of.at(res: Bool, dim: Bool, refused: Bool, samp_cnt: U32, tex_cnt: U32,
                ibo_cnt: U32, nir: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, res, Tr.refuse(RF_RESOURCES(), t),
+  Bool.pick(Tr, res, Tr.refuse(0, t),
     exec.of2(dim, refused, samp_cnt, tex_cnt, ibo_cnt, nir, t))
 def at3.at(m: Maybe<&2, U32>) -> U32:
   match m:
@@ -1054,9 +916,6 @@ def at3(+xs: List<&2, U32>, n: Nat) -> U32: at3.at(List.get(&2, U32, xs, n))
 def ls0(+xs: List<&2, U32>) -> U32: at3(xs, 0n)
 def ls1(+xs: List<&2, U32>) -> U32: at3(xs, 1n)
 def ls2(+xs: List<&2, U32>) -> U32: at3(xs, 2n)
-
-def FLUSH_WRITE_BACK_ONLY() -> List<&2, Bool>: [True{}, False{}, False{}, False{}]
-def FLUSH_INVALIDATE_ONLY() -> List<&2, Bool>: [False{}, True{}, False{}, False{}]
 
 # READING AN EXEC TRACE. `seen` is the LENGTH -- a count row, because a gate
 
@@ -1106,19 +965,7 @@ def exec.dispatch.go(n: Nat, +cs: List<&2, Call>, +st: Two) -> Two:
         case Call{kk, aa} <> t: exec.dispatch.go(m, t,
           Bool.pick(Two, U32.is_eq(kk, CALL_CMD7()), Two{aa, Two.a(st)}, st))
 
-def IOCTL_DIR() -> U32: 3
-def IOCTL_BASE() -> U32: 9
-def IOCTL_NR() -> U32: 74
-def IOCTL_SIZE() -> U32: 64
-def IOCTL_SHIFT_DIR() -> U32: 30
-def IOCTL_SHIFT_SIZE() -> U32: 16
-def IOCTL_SHIFT_BASE() -> U32: 8
-def IOCTL_SHIFT_NR() -> U32: 0
-
-def LAYOUT_ALIGN() -> U32: 4
-def acc_of(n: Nat, at: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  acc
-def round4(+n: U32) -> U32: H.round_up_u32(n, LAYOUT_ALIGN())
+def round4(+n: U32) -> U32: H.round_up_u32(n, 4)
 
 def layout_args.at(n: Nat, +sizes: List<&2, U32>, +at: U32, +base: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -1139,14 +986,8 @@ def pack_args.at(n: Nat, +offs: List<&2, U32>, +size: U32, +end: U32, +acc: List
     case 1n+m:
       match offs:
         case Nil{}: List.append(&2, U32, acc, [U32.sub(size, end)])
-        case o <> t: pack_args.at(m, t, size, pack_end(U32.add(o, LAYOUT_ALIGN()), end),
+        case o <> t: pack_args.at(m, t, size, pack_end(U32.add(o, 4), end),
           pack_pad(o, end, acc))
-def pack_args.put(n: Nat, size: U32, end: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  pack_args.at(List.length(&2, U32, acc), acc, size, end, Nil{})
-
-def pack_args.cat(+a: List<&2, U32>, b: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, a, b)
-
 def pack_args.ins(n: Nat, +o: U32, +acc: List<&2, U32>, +carried: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: List.append(&2, U32, carried, [o])

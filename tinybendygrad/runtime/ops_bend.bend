@@ -14,8 +14,6 @@ def lane_free(+dt: String) -> Bool:
   Bool.or(String.eq(dt, "void"), Bool.or(String.eq(dt, "weakint"),
                                          String.eq(dt, "weakfloat")))
 
-def LANES_SORTED() -> String: "dtypes.bool dtypes.f32 dtypes.i32 dtypes.u32"
-
 type Res is Data:
   Res{ok: Bool, s: String}
 
@@ -23,7 +21,7 @@ def wire_dtype(+dt: String, op: String) -> Res:
   Bool.pick(Res, Bool.or(lanes(dt), lane_free(dt)), Res{True{}, dt},
     Res{False{}, String.concat([
       "BEND v1 has no lane for dtypes.", dt, " (on ", op, "); it has ",
-      LANES_SORTED()])})
+      "dtypes.bool dtypes.f32 dtypes.i32 dtypes.u32"])})
 
 
 type N is Data:
@@ -294,9 +292,6 @@ def Pkt.lines(p: Pkt) -> List<&2, Line>:
   match p:
     case Pkt{ok, msg, nbufs, lines}: lines
 
-def fld0(xs: List<&2, String>) -> String:
-  Maybe.default(&2, String, List.get(&2, String, xs, 0n), "")
-
 def fld1(xs: List<&2, String>) -> String:
   Maybe.default(&2, String, List.get(&2, String, xs, 1n), "")
 
@@ -341,16 +336,11 @@ def norm2.go(xs: List<&1, String>, acc: List<&2, String>) -> List<&2, String>:
     case h <> t:
       norm2.go(t, List.append(&2, String, acc, [h]))
 
-def norm2(xs: List<&1, String>) -> List<&2, String>:
-  norm2.go(xs, Nil{})
-
-def NLCH() -> Char: Maybe.default(&2, Char, String.get("\n", 0n), ' ')
-
 # the packet with a newline (ops_bend.py:145) and `String.split` KEEPS the empty
 def split_lines(text: String) -> List<&2, String>:
-  drop_final(String.split(text, NLCH()))
+  drop_final(String.split(text, Maybe.default(&2, Char, String.get("\n", 0n), ' ')))
 
-def split_all(s: String) -> List<&2, String>: String.split(s, NLCH())
+def split_all(s: String) -> List<&2, String>: String.split(s, Maybe.default(&2, Char, String.get("\n", 0n), ' '))
 
 def map_dec.go(xs: List<&2, String>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
@@ -428,14 +418,6 @@ def Prog.of(ok: Bool, msg: String, nbufs: U32, in_bufs: List<&2, U32>,
             out_bufs: List<&2, U32>, us: List<&2, N>) -> Prog:
   Prog{ok, msg, nbufs, in_bufs, out_bufs, us}
 
-def Prog.ok(p: Prog) -> Bool:
-  match p:
-    case Prog{ok, msg, nbufs, in_bufs, out_bufs, us}: ok
-
-def Prog.msg(p: Prog) -> String:
-  match p:
-    case Prog{ok, msg, nbufs, in_bufs, out_bufs, us}: msg
-
 def Prog.nbufs(p: Prog) -> U32:
   match p:
     case Prog{ok, msg, nbufs, in_bufs, out_bufs, us}: nbufs
@@ -451,9 +433,6 @@ def Prog.out_bufs(p: Prog) -> List<&2, U32>:
 def Prog.us(p: Prog) -> List<&2, N>:
   match p:
     case Prog{ok, msg, nbufs, in_bufs, out_bufs, us}: us
-
-# PACKET.in is `Prog.src` and nothing else.
-def Prog.src(p: Prog) -> String: Res.s(encode(Prog.us(p)))
 
 def ls_at(+ls: List<&2, Line>, i: Nat) -> Line:
   Maybe.default(&2, Line, List.get(&2, Line, ls, i), Line.of("-", "-", "-", Nil{}))
@@ -492,9 +471,6 @@ def bases.of(+ls: List<&2, Line>) -> List<&2, U32>:
 
 # one entry per line, `base[j]` for the j-th.
 def bases(+ls: List<&2, Line>) -> List<&2, U32>: bases.of(ls)
-
-def base_at(+bs: List<&2, U32>, j: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, bs, U32.to_nat(j)), 0)
 
 def chase.at(+ls: List<&2, Line>, +b: Nat) -> Nat:
   Bool.pick(Nat, Bool.not(is_chain(Line.op(ls_at(ls, b)))), b,
@@ -739,12 +715,6 @@ def zeros(n: Nat) -> List<&2, U32>:
     case 0n: Nil{}
     case 1n+p: zeros.go(Nat.sub(n, 1n), [0])
 
-def Mem.byte(+s: Store, at: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, Store.ms(s), U32.to_nat(at)), 0)
-
-def Mem.put(+s: Store, at: U32, v: U32) -> Store:
-  Store.of(List.set(&2, U32, Store.ms(s), U32.to_nat(at), v), Store.top(s))
-
 def raw_alloc(nbytes: U32, +s: Store) -> (Mem & Store):
   +nb : U32 = nbytes
   (Mem.of(Store.top(s), nb),
@@ -847,16 +817,3 @@ def paint.go(+bs: List<&2, U32>, +at: U32, ms: List<&2, U32>, +n: Nat) -> List<&
 
 def paint(at: U32, ms: List<&2, U32>, bs: List<&2, U32>, n: Nat) -> List<&2, U32>:
   paint.go(bs, at, ms, n)
-
-def Mem.write_bytes(+s: Store, +m: Mem, bs: List<&2, U32>) -> Store:
-  Store.of(paint(Mem.base(m), Store.ms(s), bs, U32.to_nat(Mem.nbytes(m))), Store.top(s))
-
-def rebase(+m0: Mem, s1: Store, +s: Store, +hex: String) -> (Mem & Store):
-  (m0, Mem.write_bytes(s1, m0, hexbytes(hex)))
-
-def paint_mem(p: (Mem & Store), +s: Store, +hex: String) -> (Mem & Store):
-  (m, s1) = p
-  rebase(m, s1, s, hex)
-
-def buffer_from(nbytes: U32, hex: String, +s: Store) -> (Mem & Store):
-  paint_mem(raw_alloc(nbytes, s), s, hex)

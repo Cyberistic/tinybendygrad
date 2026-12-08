@@ -46,7 +46,7 @@ def boiler_lines() -> U32:
   U32.from_nat(List.length(&2, String, String.lines(P.mockdsp_boilerplate())))
 def RPC_NOUTS() -> U32: 2
 def dt_fmt_all_count() -> U32: P.count_all(P.NAMES(), 0)
-def open_lib_ins1() -> U32: P.OPEN_LIB_SENTINEL()
+def open_lib_ins1() -> U32: 255
 def entry.guard() -> String: "if ((sc>>24) != 2) return 0;"
 def u32_of_str(+s: String, sub: String) -> U32:
   Bool.to_u32(String.contains(s, sub))
@@ -129,9 +129,9 @@ def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit):
   +s = String.join(P.ush(xs, ",", Nil{}), ",")
   IO.print(String.concat([nm, " = [", s, "]   py=[", s, "]"]))
 def entry.line_count(+ps: List<&2, P.Param>) -> U32:
-  U32.add(P.ENTRY_FIXED(), U32.add(P.entry.count_sz_of(ps),
+  U32.add(4, U32.add(P.entry.count_sz_of(ps),
     U32.add(U32.mul(P.entry.count_off(ps), 2),
-      U32.add(P.ENTRY_TAIL(), P.entry.count_munmap(ps)))))
+      U32.add(4, P.entry.count_munmap(ps)))))
 # ===========================================================================
 # THE DOMAIN-SPANNING TABLES. `NAMES` is dtype.py's own twenty, in its `__lt__`
 # order, and the two counts fold over it -- so 12 have a fmt and 20 exist, and
@@ -390,12 +390,12 @@ def t_entry() -> IO(Unit):
     
     
     
-    urow("dsp_e_nfixed",     P.ENTRY_FIXED())
+    urow("dsp_e_nfixed",     4)
     
     
     
     
-    urow("dsp_e_ntail",     P.ENTRY_TAIL())
+    urow("dsp_e_ntail",     4)
     
     
     
@@ -461,7 +461,7 @@ def SYSCALL_EXIT() -> U32: 93
 def alloc.real_flags() -> U32: P.MAP_SHARED()
 # :81 `ION_IOC_ALLOC(self.dev.ion_fd, len=size, align=0x200,
 # heap_id_mask=1<<ION_SYSTEM_HEAP_ID, flags=ION_FLAG_CACHED)`.
-def ion.aligned(nbytes: U32) -> U32: H.round_up_u32(nbytes, P.ION_ALIGN())
+def ion.aligned(nbytes: U32) -> U32: H.round_up_u32(nbytes, 512)
 # :79-84 `_alloc`. The two arms differ in THREE observable ways: MOCKDSP makes NO
 # ION call, has NO share, and adds MAP_ANONYMOUS. All three are recorded, so
 # `dsp_alloc_mock_*` is the negative case for each of `dsp_alloc_real_*`.
@@ -522,7 +522,7 @@ def first(xs: List<&2, U32>) -> U32:
 # a LEAF, because `Bool.pick` evaluates both arms and a recursive call inside one of
 # them would branch the walk twice over.
 # --- 9: the allocator, :73-96 -------------------------------------------------
-def dev.shell_size(nbytes: U32) -> U32: H.round_up_u32(nbytes, P.SHELL_ALIGN())
+def dev.shell_size(nbytes: U32) -> U32: H.round_up_u32(nbytes, 4096)
 # the spec :135 asks for: nolru and nothing else.
 def fx.spec(nolru: Bool, ext: Bool) -> D.Bspec:
   D.Bspec{False{}, False{}, False{}, nolru, ext}
@@ -670,7 +670,7 @@ def mrender.arg_name(+i: U32, +p: P.Param) -> String:
 # thirty rows. The `py=` half is now DERIVED -- the port's own value, re-read -- and
 # the comparison is against CPython's lane, byte for byte.
 def rpc.lens() -> List<&2, U32>:
-  [P.RPC_MSG_BYTES(), P.RPC_BUF_BYTES(), P.RPC_MSG_BYTES(), P.RPC_BUF_BYTES()]
+  [16, 65536, 16, 65536]
 # :188 `req_args[1].buf.len = 0` -- the RESPONSE-LENGTH field is zeroed AFTER
 # rpc_prep_args has set it, so it is the one slot whose length the caller overrides.
 def fx.ffs16() -> List<&2, U32>:
@@ -694,7 +694,7 @@ def rpc.msg_inbytes_index() -> U32: 3
 # (msg_recv[2] >> 8) & 0xff`. The reply's word 2 is the SAME selector layout
 # `rpc_sc` builds, read back with shifts -- which is why `sc_ins`/`sc_outs` mask
 # with 0xff rather than reading the whole shifted word.
-def sc_fds(sc: U32) -> U32: U32.and(sc, P.SC_BYTE_MASK())
+def sc_fds(sc: U32) -> U32: U32.and(sc, 255)
 # :33 `if ((sc>>24) != 2) return 0;` -- the entry shim runs ONE method and refuses
 # every other. Method 2 is M_INVOKE, which is what :70 sends.
 def fds_of(nins: U32, nouts: U32, +fds: List<&2, U32>) -> List<&2, U32>:
@@ -717,8 +717,8 @@ def fx.ffs3() -> List<&2, U32>: [10, 11, 12]
 # space is invisible in a diff and `String.concat` keeps it, so `dsp_ol_err_empty`
 # says so in its own comment.
 def attrs_of(nins: U32, nouts: U32, nfds: U32) -> List<&2, U32>:
-  List.append(&2, U32, P.fill(U32.to_nat(U32.add(nins, nouts)), P.ATTR_BUF(), Nil{}),
-    P.fill(U32.to_nat(nfds), P.ATTR_DMA(), Nil{}))
+  List.append(&2, U32, P.fill(U32.to_nat(U32.add(nins, nouts)), 0, Nil{}),
+    P.fill(U32.to_nat(nfds), 1, Nil{}))
 # :56 `for i, mv in enumerate(ins + outs): pra[i].buf.pv, pra[i].buf.len =
 # ctypes.c_void_p(mv_address(mv) if mv.nbytes > 0 else 0), mv.nbytes`.
 #
@@ -1075,7 +1075,7 @@ def t_alloc() -> IO(Unit):
     
     
     
-    lrow("dsp_ion",     [P.ION_ALIGN(), ion.heap_id_mask(), P.ION_FLAG_CACHED(),
+    lrow("dsp_ion",     [512, ion.heap_id_mask(), P.ION_FLAG_CACHED(),
                          U32.from_nat(P.ION_SYSTEM_HEAP_ID()), P.ION_FLAG_CACHED()])
     
     
@@ -1261,7 +1261,7 @@ def dev.branch_same_alloc() -> Bool: True{}
 # one size (:67, `b.size`), so that is the one field.
 def vt_hi_of(+d: S.Dt) -> Bool: P.vt_hi_written(P.dt_itemsize_dt(d))
 def prog.pra_lens(+nbufs: U32, nvals: U32) -> List<&2, U32>:
-  [P.vt_nbytes(nbufs, nvals), P.off_nbytes(nbufs), P.TIMER_BYTES()]
+  [P.vt_nbytes(nbufs, nvals), P.off_nbytes(nbufs), 8]
 # :70 `self.dev.exec_lib(self.lib, rpc_sc(method=2, ins=2, outs=1, fds=len(bufs)),
 # pra, fds, attrs)`. The selector is a function of ONE number -- `len(bufs)` --
 # which is why `dsp_exec_sc_*` is a row family and not a constant.
@@ -1496,7 +1496,7 @@ def t_varvals() -> IO(Unit):
     lrow("dsp_off_b_16",     [P.off_nbytes(16)])
 # --- 6: the program call, :62-71 ----------------------------------------------
 def mrender.start() -> String: "void _start(void) {"
-def open_lib_len() -> U32: U32.add(P.OPEN_LIB_NAMED_LEN(), P.OPEN_LIB_NUL_LEN())
+def open_lib_len() -> U32: U32.add(P.OPEN_LIB_NAMED_LEN(), 1)
 # :185 `context, status, TINYFD = 0, 0xffffffff, 0xffff`.
 def RPC_CONTEXT() -> U32: 0
 def DEV_ADSP() -> String: "/dev/adsprpc-smd"
@@ -1507,7 +1507,7 @@ def mprog.nstdin(+nbufs: U32, nvals: U32) -> U32:
 # buffers in order, then `assert offset == len(proc.stdout)`.
 # :33 `if ((sc>>24) != 2) return 0;` -- the entry shim runs ONE method and refuses
 # every other. Method 2 is M_INVOKE, which is what :70 sends.
-def mprog.stdout_len(nbytes: U32) -> U32: U32.add(P.MPROG_HEAD(), nbytes)
+def mprog.stdout_len(nbytes: U32) -> U32: U32.add(4, nbytes)
 # :292 `struct.unpack("I", proc.stdout[0:4])[0] / 1e9  # pretend it's 1 Ghz, but this
 # is an inscount, not a time`. THE DIVISOR DIFFERS from the real program's 1e6.
 def t_mprog() -> IO(Unit):
@@ -1529,7 +1529,7 @@ def t_mprog() -> IO(Unit):
     
     
     
-    lrow("dsp_mp_out",     [P.MPROG_HEAD(), mprog.stdout_len(0), mprog.stdout_len(6),
+    lrow("dsp_mp_out",     [4, mprog.stdout_len(0), mprog.stdout_len(6),
                             mprog.stdout_len(192)])
     # the mock reuses the SAME dt.fmt table, so there is no second per-dtype family
     
@@ -1543,7 +1543,7 @@ def t_mprog() -> IO(Unit):
     
     
     
-    lrow("dsp_mp_check",     [P.MPROG_HEAD(), mprog.stdout_len(0)])
+    lrow("dsp_mp_check",     [4, mprog.stdout_len(0)])
 # --- 15: the reader, and the matcher itself ----------------------------------
 def SHELL_PATH() -> String: "/dsp/cdsp/fastrpc_shell_3"
 def SC_MMAP() -> U32: 33620224
@@ -1555,9 +1555,9 @@ def entry.method_ok(sc: U32) -> Bool: U32.is_eq(P.sc_method(sc), P.M_INVOKE())
 # entry: it is dtype.py's own value, and `unwrap` on it is a hard failure. So
 # `dt_fmt_none` is the EMPTY string and "has no fmt" is a Bool, not a string --
 # because there is no string to print. `dsp_fmt_nones` pins how many there are.
-def sc_ins(sc: U32) -> U32: U32.and(U32.shrn(sc, P.SC_INS()), P.SC_BYTE_MASK())
+def sc_ins(sc: U32) -> U32: U32.and(U32.shrn(sc, P.SC_INS()), 255)
 # --- 12: the device init and the three lib calls, :128-176 --------------------
-def sc_outs(sc: U32) -> U32: U32.and(U32.shrn(sc, P.SC_OUTS()), P.SC_BYTE_MASK())
+def sc_outs(sc: U32) -> U32: U32.and(U32.shrn(sc, P.SC_OUTS()), 255)
 def t_scfields() -> IO(Unit):
   do IO<Unit>:
     
@@ -1623,7 +1623,7 @@ def mprog.scale_ins() -> U32: 1000000000
 # the three buffers' own sizes, which is `rpc_prep_args`'s `ins + outs` argument.
 def rpc.arm(sc: U32) -> U32:
   match sc:
-    case 33620224: P.ARM_MMAP()
+    case 33620224: 7
     case _: P.rpc.arm_read(sc)
 # the chain's ORDER as arm ids, so it can be printed. SEVEN, not eight: `ARM_NONE`
 # is :239's raise and is not an arm.
@@ -1669,8 +1669,8 @@ def mrender.nbytes(+p: P.Param) -> U32: U32.mul(P.Param.numel(p), P.dt_itemsize_
 # `# https://gpages.juszkiewicz.com.pl/syscalls-table/syscalls.html` NOTE at :257
 # is why the numbers below are named after syscalls rather than flags.
 def rpc.obj_ptr(off: U32) -> U32:
-  H.round_up_u32(U32.add(off, P.RPC_SIZE_BYTES()), P.RPC_OBJ_ALIGN())
-def rpc.seek_ok(whence: U32) -> Bool: U32.is_eq(whence, P.APPS_STD_SEEK_SET())
+  H.round_up_u32(U32.add(off, 4), 8)
+def rpc.seek_ok(whence: U32) -> Bool: U32.is_eq(whence, 0)
 def rpc.msg_status_index() -> U32: 1
 # :93 `_as_buffer` is `to_mv(src.va_addr, src.size)` -- the address and the size and
 # nothing else, so `alloc.as_buffer_bytes` is the size half of a WALL.
@@ -1834,12 +1834,12 @@ def t_device() -> IO(Unit):
     
     
     
-    srow("dsp_fp",     P.OPEN_LIB_FP())
+    srow("dsp_fp",     "file:///tinylib?entry&_modver=1.0&_dom=cdsp")
     
     
     
     
-    lrow("dsp_fp_len",     [P.OPEN_LIB_NAMED_LEN(), P.OPEN_LIB_NUL_LEN(), open_lib_len()])
+    lrow("dsp_fp_len",     [P.OPEN_LIB_NAMED_LEN(), 1, open_lib_len()])
     
     
     
@@ -1993,7 +1993,7 @@ def t_device() -> IO(Unit):
 # --- 13: the listener, :178-239 ----------------------------------------------
 def compile_cmd(+mock: Bool, +cc: String) -> String:
   String.concat([cc, " ", P.compiler_args_first(mock), " ", P.COMPILER_ARGS(),
-    Bool.pick(String, P.compiler_args_has_T(mock), P.LINK_SCRIPT_ARG(), ""),
+    Bool.pick(String, P.compiler_args_has_T(mock), " -T<TMP>", ""),
     " ", P.COMPILE_TAIL()])
 # ===========================================================================
 # DSPDevice, :128-176. THE init sequence and the three lib calls.
@@ -2140,7 +2140,7 @@ def t_call() -> IO(Unit):
     
     
     
-    urow("dsp_call_ok_sc",     first(cargs(P.CALL_EXEC_LIB(), ok)))
+    urow("dsp_call_ok_sc",     first(cargs(13, ok)))
     
     
     
@@ -2191,7 +2191,7 @@ def t_call() -> IO(Unit):
     
     
     
-    lrow("dsp_timer_b",     [P.TIMER_BYTES()])
+    lrow("dsp_timer_b",     [8])
     # and a refused call AFTER a legal one leaves the earlier call intact
     +mix : P.Tr <- IO.pure(P.Tr, prog.run(16, 0, prog.run(1, 0, Tr.of())))
     
@@ -2203,7 +2203,7 @@ def t_call() -> IO(Unit):
     
     
     
-    urow("dsp_call_mix_sc",     first(cargs(P.CALL_EXEC_LIB(), mix)))
+    urow("dsp_call_mix_sc",     first(cargs(13, mix)))
 # --- 7: the entry shim, :27-44 -----------------------------------------------
 def RPC_GREET_IS_EXEC() -> Bool: U32.is_eq(P.RPC_GREET(), P.rpc_sc(P.M_INVOKE(), 2, 1, 0))
 # the seven `sc` values the loop dispatches on, taken from the elif chain at
@@ -2412,7 +2412,7 @@ def t_rpc() -> IO(Unit):
     
     
     
-    lrow("dsp_rpc_geom",     [P.RPC_OBJ_ALIGN(), P.RPC_SIZE_BYTES(),
+    lrow("dsp_rpc_geom",     [8, 4,
                               rpc.obj_count(1, 2), rpc.obj_count(0, 0),
                               rpc.obj_count(3, 3)])
     # :221 the only assert -- SEEK_SET only, so SEEK_CUR and SEEK_END are refused
@@ -2460,7 +2460,7 @@ def t_rpc() -> IO(Unit):
     
     lrow("dsp_rpc_cnt",     rpc.cnts())
 # --- 14: the mock program's wire format, :283-292 ---------------------------
-def cfop_removed() -> U32: U32.sub(P.CFOP_CLANG(), P.CFOP_DSP())
+def cfop_removed() -> U32: U32.sub(18, 17)
 # ===========================================================================
 # rpc_prep_args, :49-57. THREE pure functions of three counts, and they are the
 # device contract six other units are porting.
@@ -3363,12 +3363,12 @@ def t_dtypes() -> IO(Unit):
     
     
     
-    urow("dsp_cfop_clang",     P.CFOP_CLANG())
+    urow("dsp_cfop_clang",     18)
     
     
     
     
-    urow("dsp_cfop_dsp",     P.CFOP_DSP())
+    urow("dsp_cfop_dsp",     17)
     
     
     

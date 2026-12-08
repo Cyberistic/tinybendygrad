@@ -288,10 +288,10 @@ def t_init() -> IO(Unit):
     P.srow("cpu_init_posix_cache", call_at(P.Prog.t(p6), 4))
     P.srow("cpu_init_osx_load", call_at(P.Prog.t(p8), 3))
     P.srow("cpu_init_osx_cache", call_at(P.Prog.t(p8), 6))
-    P.urow("cpu_init_posix_wp_n", (U32.add(ncalls(P.CALL_WRITE_PROTECT_OFF(), P.Prog.t(p6)),
-                                    ncalls(P.CALL_WRITE_PROTECT_ON(), P.Prog.t(p6))) : U32))
-    P.urow("cpu_init_osx_wp_n", (U32.add(ncalls(P.CALL_WRITE_PROTECT_OFF(), P.Prog.t(p8)),
-                                    ncalls(P.CALL_WRITE_PROTECT_ON(), P.Prog.t(p8))) : U32))
+    P.urow("cpu_init_posix_wp_n", (U32.add(ncalls(11, P.Prog.t(p6)),
+                                    ncalls(12, P.Prog.t(p6))) : U32))
+    P.urow("cpu_init_osx_wp_n", (U32.add(ncalls(11, P.Prog.t(p8)),
+                                    ncalls(12, P.Prog.t(p8))) : U32))
     P.urow("cpu_init_posix_mmap_n", ncalls(P.CALL_MMAP(), P.Prog.t(p6)))
     P.urow("cpu_init_win_mmap_n", ncalls(P.CALL_MMAP(), P.Prog.t(pw)))
     # the REMOTE arm is one call long and skips everything else

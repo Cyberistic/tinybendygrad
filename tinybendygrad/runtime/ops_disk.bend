@@ -9,13 +9,8 @@ import ./../device.bend as DV
 
 
 def O_RDWR() -> U32: 2
-def O_CREAT_LINUX() -> U32: 64
-def O_CREAT_MACOS() -> U32: 512
-def O_DIRECT_LINUX() -> U32: 16384
-def O_DIRECT_MACOS() -> U32: 0
-
-def o_creat(osx: Bool) -> U32: Bool.pick(U32, osx, O_CREAT_MACOS(), O_CREAT_LINUX())
-def o_direct(osx: Bool) -> U32: Bool.pick(U32, osx, O_DIRECT_MACOS(), O_DIRECT_LINUX())
+def o_creat(osx: Bool) -> U32: Bool.pick(U32, osx, 512, 64)
+def o_direct(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 16384)
 
 def open_direct(osx: Bool, has: Bool) -> U32: Bool.pick(U32, has, o_direct(osx), 0)
 
@@ -23,40 +18,18 @@ def open_flags(osx: Bool, direct: U32) -> U32:
   U32.or(O_RDWR(), U32.or(o_creat(osx), direct))
 
 def MAP_SHARED() -> U32: 1
-def MAP_LOCKED_LINUX() -> U32: 8192
-def MAP_POPULATE_LINUX() -> U32: 32768
-
 def mem_flags(osx: Bool) -> U32:
   Bool.pick(U32, osx, MAP_SHARED(),
-            U32.or(MAP_SHARED(), U32.or(MAP_POPULATE_LINUX(), MAP_LOCKED_LINUX())))
+            U32.or(MAP_SHARED(), U32.or(32768, 8192)))
 
-def SHM_MODE() -> U32: 384
-
-def MADV_HUGEPAGE_LINUX() -> U32: 14
-def madv_hp(osx: Bool) -> U32: Bool.pick(U32, osx, 0, MADV_HUGEPAGE_LINUX())
+def madv_hp(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 14)
 
 def PAGESIZE_LINUX() -> U32: 4096
-def PAGESIZE_MACOS() -> U32: 16384
 def pagesize(osx: Bool) -> U32:
-  Bool.pick(U32, osx, PAGESIZE_MACOS(), PAGESIZE_LINUX())
-
-def IORING_ENTRIES() -> U32: 4096
-def IORING_OFF_CQ_RING() -> U32: 134217728
-def IORING_OFF_SQES() -> U32: 268435456
-def IORING_OP_READ() -> U32: 22
-def IORING_ENTER_GETEVENTS() -> U32: 1
-def NR_IO_URING_SETUP() -> U32: 425
-def NR_IO_URING_ENTER() -> U32: 426
+  Bool.pick(U32, osx, 16384, PAGESIZE_LINUX())
 
 # read off the `register_fields` lists at autogen/io_uring.py:101 and :76 (the
-def SIZEOF_CQE() -> U32: 16
-def SIZEOF_SQE() -> U32: 64
-
-
-def K_IOURING_SETUP() -> U32: 0     # :54
 def K_MMAP() -> U32: 1              # :36, :57, :58, :60
-def K_SHM_OPEN() -> U32: 2          # :29
-def K_MMAP_SHM() -> U32: 3          # :30
 def K_CLOSE() -> U32: 4             # :31, :45
 def K_OPEN_DIRECT() -> U32: 5       # :33
 def K_OPEN() -> U32: 6              # :34
@@ -64,15 +37,9 @@ def K_FSTAT() -> U32: 7             # :35
 def K_FTRUNCATE() -> U32: 8         # :35
 def K_MADVISE() -> U32: 9           # :39
 def K_MUNMAP() -> U32: 10           # :47
-def K_COPYIN() -> U32: 11           # :90
 def K_COPYOUT() -> U32: 12          # :99, :111
 def K_FILEIO() -> U32: 13           # :94
-def K_SEEK() -> U32: 14             # :95
 def K_READINTO() -> U32: 15         # :97
-def K_FILEIO_CLOSE() -> U32: 16     # the `with` exit at :94
-def K_SQE_STORE() -> U32: 17        # :128
-def K_IORING_ENTER() -> U32: 18     # :130
-
 # THE TYPES.
 
 type Call is Data:
@@ -333,12 +300,10 @@ def dev_cfg(osx: Bool, win: Bool, direct: U32, blockdev: Bool, madv: Bool,
 
 # `Compiled.__init__` (device.py:376) stores the device string VERBATIM, so the
 
-def DISK_PREFIX() -> String: "disk:"
-def SHM_PREFIX() -> String: "shm:"
 def SLASH() -> Char: Char.from_u32(47)
 
 def dsk_filename(name: String) -> String:
-  String.drop(name, String.length(DISK_PREFIX()))
+  String.drop(name, String.length("disk:"))
 
 type Lst is Data:
   Lst{seen: Bool, acc: List<&2, Char>}
@@ -364,7 +329,7 @@ def dsk_lstrip(s: String) -> String:
   String.from_list(Lst.drop(String.to_list(s), Lst{False{}, Nil{}}))
 
 def dev_is_shm(name: String, win: Bool) -> Bool:
-  Bool.and(Bool.not(win), String.starts_with(dsk_filename(name), SHM_PREFIX()))
+  Bool.and(Bool.not(win), String.starts_with(dsk_filename(name), "shm:"))
 
 def dev_tried(d: Dev) -> Dev:
   match d:
@@ -378,11 +343,11 @@ def dev_ioring.store(d: Dev) -> Dev:
 
 def dev_ioring.mmaps(+d: Dev) -> Dev:
   +a: Dev = dev_put(d, Tr.emit(K_MMAP(), 0, Dev.tr(d)))
-  +b: Dev = dev_put(a, Tr.emit(K_MMAP(), IORING_OFF_CQ_RING(), Dev.tr(a)))
-  dev_put(b, Tr.emit(K_MMAP(), IORING_OFF_SQES(), Dev.tr(b)))
+  +b: Dev = dev_put(a, Tr.emit(K_MMAP(), 134217728, Dev.tr(a)))
+  dev_put(b, Tr.emit(K_MMAP(), 268435456, Dev.tr(b)))
 
 def dev_ioring.setup(+d: Dev) -> Dev:
-  dev_put(d, Tr.emit(K_IOURING_SETUP(), IORING_ENTRIES(), Dev.tr(d)))
+  dev_put(d, Tr.emit(0, 4096, Dev.tr(d)))
 
 def dev_ioring.enter(ok: Bool, +d: Dev) -> Dev:
   match ok:
@@ -415,8 +380,8 @@ def dev_have_mem(d: Dev) -> Dev:
 def dev_shm.on(+size: U32, +d: Dev) -> Dev:
   +fd: U32 = Tr.here(Dev.tr(d))
   dev_have_mem(dev_put(d, Tr.emit(K_CLOSE(), fd,
-    Tr.emit(K_MMAP_SHM(), mem_flags(Dev.osx(d)),
-      Tr.emit(K_SHM_OPEN(), SHM_MODE(), Dev.tr(d))))))
+    Tr.emit(3, mem_flags(Dev.osx(d)),
+      Tr.emit(2, 384, Dev.tr(d))))))
 
 def dev_fd(f: U32, d: Dev) -> Dev:
   match d:
@@ -572,11 +537,9 @@ def db_buf.at(open: Bool, +w: Win, +d: Dev) -> DbB:
 def db_buf(+b: Db, d: Dev) -> DbB: db_buf.at(Db.has_mem(b), db_window(b), d)
 
 
-def ALLOC_LRU() -> Bool: False{}
-
 def alloc_copyin.put(x: DbB) -> Dev:
   match x:
-    case DbB{w, +d}: dev_put(d, Tr.emit(K_COPYIN(), Win.size(w), Dev.tr(d)))
+    case DbB{w, +d}: dev_put(d, Tr.emit(11, Win.size(w), Dev.tr(d)))
 
 def alloc_copyout.put(x: DbB) -> Roff:
   match x:
@@ -585,7 +548,7 @@ def alloc_copyout.put(x: DbB) -> Roff:
 def alloc_copyout.posix(b: Db, d: Dev) -> Roff: alloc_copyout.put(db_buf(b, d))
 
 def dsk_reads.done(offs: List<&2, U32>, +d: Dev) -> Roff:
-  Roff{offs, dev_put(d, Tr.emit(K_FILEIO_CLOSE(), 0, Dev.tr(d)))}
+  Roff{offs, dev_put(d, Tr.emit(16, 0, Dev.tr(d)))}
 
 def dsk_reads.go(+chunks: List<&2, U32>, offs: List<&2, U32>, +got: U32,
                  +d: Dev) -> Roff:
@@ -597,7 +560,7 @@ def dsk_reads.go(+chunks: List<&2, U32>, offs: List<&2, U32>, +got: U32,
 
 def alloc_copyout.osx(+chunks: List<&2, U32>, off: U32, fd: U32, +d: Dev) -> Roff:
   +e: Dev = dev_put(d, Tr.emit(K_FILEIO(), fd, Dev.tr(d)))
-  dsk_reads.go(chunks, Nil{}, 0, dev_put(e, Tr.emit(K_SEEK(), off, Dev.tr(e))))
+  dsk_reads.go(chunks, Nil{}, 0, dev_put(e, Tr.emit(14, off, Dev.tr(e))))
 
 def alloc_copyout.at(arm: Bool, +chunks: List<&2, U32>, +b: Db, +d: Dev) -> Roff:
   match arm:
@@ -695,8 +658,8 @@ def shard_at(+seg_len: U32, +size: U32, +off: U32, devsize: U32, +osx: Bool,
 def shard_ioring(seg_len: U32, size: U32, off: U32, devsize: U32, +osx: Bool,
                  +d: Dev) -> ShOut:
   shard_at(seg_len, size, off, devsize, osx,
-           dev_put(d, Tr.emit(K_IORING_ENTER(), IORING_ENTER_GETEVENTS(),
-             Tr.emit(K_SQE_STORE(), 0, Dev.tr(d)))))
+           dev_put(d, Tr.emit(18, 1,
+             Tr.emit(17, 0, Dev.tr(d)))))
 
 def shard.at(go: Bool, +seg_len: U32, +size: U32, +off: U32, +devsize: U32,
              +osx: Bool, +d: Dev) -> ShOut:

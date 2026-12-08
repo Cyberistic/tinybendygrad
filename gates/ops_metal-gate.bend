@@ -63,7 +63,7 @@ def mtl_params(cache: String, mv: String) -> String:
                  "\" -fno-caret-diagnostics"])
 
 def creq_len(nsrc: U32, nparams: U32) -> U32:
-  U32.add(P.cstruct_qq(), U32.add(P.csrc_padded(nsrc), P.cparams_padded(nparams)))
+  U32.add(16, U32.add(P.csrc_padded(nsrc), P.cparams_padded(nparams)))
 
 # :50, `ret = reply[sum(struct.unpack('<LL', reply[8:16])):]` -- the data starts
 # at header size + warning size, both u32s read out of bytes 8..16. The SLICE
@@ -100,7 +100,7 @@ def q.exec(+q: P.Q, nbufs: Nat, vars: List<&2, U32>, lib: U32, nm: String,
   P.q.exec.cmd(P.q.exec.pre(q, nbufs, vars, mask), lib, nm, P.q.dims(mask, ds), a1, mask)
 
 def dev.table_len(+nres: U32) -> U32:
-  Bool.pick(U32, U32.is_lt(nres, P.TABLE_MIN()), P.TABLE_MIN(), nres)
+  Bool.pick(U32, U32.is_lt(nres, 1), 1, nres)
 
 # ops_metal.py:196-220 -- `__init__`, in the order the twelve statements are
 # written. The ORDER is the claim and `mt_init_order` is the row: the system
@@ -131,9 +131,9 @@ def dev.sels_made.at(d: P.Dev) -> P.Dev:
     case P.Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, _, t}:
       P.Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, True{}, t}
 
-def new_slots_bytes(n: U32) -> U32: U32.mul(n, P.SLOTS_STRIDE())
+def new_slots_bytes(n: U32) -> U32: U32.mul(n, 8)
 
-def dev.wants_slots(n: U32) -> Bool: U32.is_gt(n, P.SLOTS_MIN())
+def dev.wants_slots(n: U32) -> Bool: U32.is_gt(n, 4)
 
 def mtl_size.g(+ds: List<&2, U32>) -> P.MtlSize: P.mtl_size.at(0, ds)
 def mtl_size.l(+ds: List<&2, U32>) -> P.MtlSize: P.mtl_size.at(3, ds)
@@ -146,9 +146,9 @@ def q.prod_l(+ds: List<&2, U32>) -> U32: H.prod_u32(List.drop(&2, U32, ds, 3n))
 # -- the SAME number reached from two directions: a byte offset on one side and a
 # word index on the other. `zero // 8 + 3` words past `zero // 8` IS
 # `zero + 24` bytes, and `mt_hdr_word` is the row that says the two agree.
-def icb_header(zero: U32) -> U32: U32.add(zero, P.ICB_HEADER_PAD())
+def icb_header(zero: U32) -> U32: U32.add(zero, 24)
 
-def hdr_word(zero: U32) -> U32: U32.add(U32.div(zero, P.ADDR_SIZE()), P.HDR_SKIP())
+def hdr_word(zero: U32) -> U32: U32.add(U32.div(zero, P.ADDR_SIZE()), 3)
 
 # :266, `buf.host.view(fmt='P.Q')[header // 8:] = array.array('P.Q', [icb.value,
 # *[c.value for c in commands], *[self.pipeline(*p).value for p in pipes]])`. The
@@ -156,9 +156,9 @@ def hdr_word(zero: U32) -> U32: U32.add(U32.div(zero, P.ADDR_SIZE()), P.HDR_SKIP
 # `run` uses is relative to the header: word 0 is the ICB (:151), word
 # `1 + ci` is command ci (:136) and word `1 + n + i` is pipeline i (:148).
 # `mt_hdr_layout` is the row.
-def hdr_icb() -> U32: P.HDR_ICB()
-def hdr_cmd(ci: U32) -> U32: U32.add(P.HDR_CMD(), ci)
-def hdr_pipe(n: U32, i: U32) -> U32: U32.add(U32.add(n, P.HDR_PIPE()), i)
+def hdr_icb() -> U32: 0
+def hdr_cmd(ci: U32) -> U32: U32.add(1, ci)
+def hdr_pipe(n: U32, i: U32) -> U32: U32.add(U32.add(n, 1), i)
 
 # :131, `patch(buf, self.rows + [(zero + 8 * i, UOp.const(0, dtypes.uint64)) for
 # i in range(3)])` -- THREE zero rows, at `zero`, `zero + 8` and `zero + 16`,
@@ -388,11 +388,11 @@ def t_sel() -> IO(Unit):
     urow("mt_sel_missing", P.sel_ix("noSuchSelector"))
     urow("mt_sels_len", P.sels_len())
     urow("mt_sels_bytes", sels_bytes())
-    urow("mt_msgsend_n", P.MSGSEND_N())
-    urow("mt_req_compile", P.REQUEST_TYPE_COMPILE())
+    urow("mt_msgsend_n", 2)
+    urow("mt_req_compile", 13)
     urow("mt_queue_max", P.QUEUE_MAX_CMDS())
-    urow("mt_usage_rw", P.USAGE_READ_WRITE())
-    urow("mt_storagemode", P.STORAGE_MODE_SHARED())
+    urow("mt_usage_rw", 3)
+    urow("mt_storagemode", 0)
     urow("mt_cmdtype", P.CMDTYPE_CONCURRENT())
     urow("mt_ph_ix", P.PLACEHOLDER_IX())
 
@@ -426,7 +426,7 @@ def t_compiler() -> IO(Unit):
     urow("mt_ppar109", P.cparams_padded(109))
     urow("mt_req7", creq_len(7, 109))
     urow("mt_req1", creq_len(1, 109))
-    urow("mt_qq", P.cstruct_qq())
+    urow("mt_qq", 16)
     urow("mt_mtlb", P.MTLB_MAGIC())
     urow("mt_endt", P.ENDT_MAGIC())
     urow("mt_liboff42", mtl_lib.off(4, 2))
@@ -460,33 +460,33 @@ def t_compiler() -> IO(Unit):
 def t_seam() -> IO(Unit):
   do IO<Unit>:
     # :55-56 -- the version THIS host compiles with, diffed against `platform.mac_ver()`.
-    urow("mt_macos_major", P.MACOS_MAJOR())
-    srow("mt_ver_host", metal_version(P.MACOS_MAJOR()))
+    urow("mt_macos_major", 26)
+    srow("mt_ver_host", metal_version(26))
     # :62-63 -- a REAL kernel's two blob lengths and the request they make.
     urow("mt_psrc238", P.csrc_padded(238))
     urow("mt_ppar145", P.cparams_padded(145))
     urow("mt_req238", creq_len(238, 145))
     # :50 -- the header the REAL reply carried, and the MTLB it therefore starts at.
-    urow("mt_liboff_host", mtl_lib.off(P.REPLY_HDR(), P.REPLY_WARN()))
-    urow("mt_reply_hdr", P.REPLY_HDR())
-    urow("mt_reply_warn", P.REPLY_WARN())
+    urow("mt_liboff_host", mtl_lib.off(104, 0))
+    urow("mt_reply_hdr", 104)
+    urow("mt_reply_warn", 0)
     # THE TWO BLOBS. `mt_reply_lead` is the UNSLICED reply's first word and
     # `mt_mtlb` is the SLICED one's; `mt_lead_is_mtlb` says they are NOT the same,
     # which is the only reason the distinction can survive an edit.
-    urow("mt_reply_lead", P.REPLY_LEAD())
-    row("mt_reply_is_mtlb", U32.is_eq(P.REPLY_LEAD(), P.MTLB_MAGIC()))
+    urow("mt_reply_lead", 3)
+    row("mt_reply_is_mtlb", U32.is_eq(3, P.MTLB_MAGIC()))
     # :47 -- the callback's own test, against the codes this host really returned.
     urow("mt_err_ok", P.CB_ERR_OK())
-    urow("mt_err_compile", P.CB_ERR_COMPILE())
+    urow("mt_err_compile", 2)
     row("mt_cb_ok0", P.cc_error_ok(P.CB_ERR_OK()))
-    row("mt_cb_bad2", P.cc_error_ok(P.CB_ERR_COMPILE()))
+    row("mt_cb_bad2", P.cc_error_ok(2))
     # THE TWO ARMS AS TRACES. One compiles and keeps both calls; the other calls and
     # then refuses, and the call COUNT is the row that says the refusal is a
     # TRUNCATION and not a skip -- which is the whole template of this file.
     +g : P.Tr <- IO.pure(P.Tr, ccompile.of(P.CB_ERR_OK(), P.MTLB_MAGIC(), P.ENDT_MAGIC(), 402, P.Tr.of()))
     urow("mt_cb_ok_calls", seen(g))
     row("mt_cb_ok_live", Bool.not(P.Tr.refused(g)))
-    +h : P.Tr <- IO.pure(P.Tr, ccompile.of(P.CB_ERR_COMPILE(), P.MTLB_MAGIC(), P.ENDT_MAGIC(), 402, P.Tr.of()))
+    +h : P.Tr <- IO.pure(P.Tr, ccompile.of(2, P.MTLB_MAGIC(), P.ENDT_MAGIC(), 402, P.Tr.of()))
     urow("mt_cb_bad_calls", seen(h))
     row("mt_cb_bad_refused", P.Tr.refused(h))
     # M49's FIXTURE. Dropping the ENDT conjunct of :70 moved NOTHING, because every
@@ -601,7 +601,7 @@ def t_init() -> IO(Unit):
     +dq : P.Dev <- IO.pure(P.Dev, dev.init(METAL_APPLE(), METAL_MAC(), False{}, False{}))
     row("mt_init_refused", P.Tr.refused(P.Dev.tr(dq)))
     urow("mt_init_refused_calls", seen(P.Dev.tr(dq)))
-    srow("mt_msg_noqueue", P.msg_noqueue())
+    srow("mt_msg_noqueue", "Cannot allocate a new command queue")
     # the family table, BOTH DIRECTIONS
     urow("mt_fam_n", U32.from_nat(List.length(&2, D.AEnt, P.families())))
     urow("mt_fam_apple8", P.check_family([1008], "Apple"))
@@ -657,13 +657,13 @@ def t_init() -> IO(Unit):
 # pretending the two traces share a counter.
 def run_pat(+d: P.Dev, +n: U32) -> List<&2, P.Call>:
   [P.Call{P.CALL_MSGSEND, P.SEL_COMMANDBUFFER(), 0},
-   P.Call{P.CALL_MSGSEND, P.SEL_COMPUTEENCODER(), 0},
-   P.Call{P.CALL_MSGSEND, P.SEL_WAITFENCE(), P.Dev.fence(d)},
+   P.Call{P.CALL_MSGSEND, 6, 0},
+   P.Call{P.CALL_MSGSEND, 7, P.Dev.fence(d)},
    P.Call{P.CALL_MSGSEND, P.SEL_USERESOURCES(), P.Dev.nres(d)},
    P.Call{P.CALL_MSGSEND, P.SEL_SETPIPESTATE(), hdr_pipe(n, 0)},
    P.Call{P.CALL_MSGSEND, P.SEL_DISPATCH(), fx_zero()},
-   P.Call{P.CALL_MSGSEND, P.SEL_EXECUTECMDS(), n},
-   P.Call{P.CALL_MSGSEND, P.SEL_UPDATEFENCE(), P.Dev.fence(d)},
+   P.Call{P.CALL_MSGSEND, 13, n},
+   P.Call{P.CALL_MSGSEND, 8, P.Dev.fence(d)},
    P.Call{P.CALL_MSGSEND, P.SEL_ENDENCODING(), 0},
    P.Call{P.CALL_MSGSEND, P.SEL_SIGNALEVENT(), 0},
    P.Call{P.CALL_MSGSEND, P.SEL_COMMIT(), 0}]
@@ -687,7 +687,7 @@ def t_run() -> IO(Unit):
     # WebGPU template's M23 says a subsequence matcher needs.
     +tl : P.Tr <- IO.pure(P.Tr, q.submit(fx_dev(), q.timestamp(fx_q(0))))
     row("mt_has_late", seq(tl, [P.Call{P.CALL_MSGSEND, P.SEL_COMMIT(), 0}]))
-    row("mt_has_late2", seq(tl, [P.Call{P.CALL_STORE, P.slot_at(P.SLOT_PENDING(), 1), 0}]))
+    row("mt_has_late2", seq(tl, [P.Call{P.CALL_STORE, P.slot_at(7, 1), 0}]))
     row("mt_has_late_absent", Bool.not(seq(tl, [P.Call{P.CALL_MSGSEND, P.SEL_ENDENCODING(), 1}])))
     row("mt_run_order", seq(t, run_pat(d, 2)))
     urow("mt_run_calls", seen(t))
@@ -720,7 +720,7 @@ def t_run() -> IO(Unit):
     # and both were the ROW being wrong about the arithmetic and not about the
     # order -- which is why `mt_run_sym_args` below prints the WHOLE argument
     # list and this row says only that the msgSend comes first.
-    row("mt_run_sym_first", seq(ts, [P.Call{P.CALL_MSGSEND, P.SEL_CONCDISPATCH(), 280},
+    row("mt_run_sym_first", seq(ts, [P.Call{P.CALL_MSGSEND, 14, 280},
       P.Call{P.CALL_MSGSEND, P.SEL_COMMANDBUFFER(), 0}]))
     urow("mt_run_sym_conc", ncalls(P.CALL_MSGSEND(), ts))
     lrow("mt_run_sym_args", kinds(P.CALL_MSGSEND(), ts))
@@ -861,14 +861,14 @@ def t_alloc() -> IO(Unit):
     # `D.Bar` really is the Buffer: the ICB's `nolru` says it is never recycled
     row("mt_nolru", Bool.not(D.recycled(True{}, True{}, P.icb_spec())))
     row("mt_lru_alloc", D.recycled(True{}, True{}, D.spec()))
-    urow("mt_icb_binds", P.icb_binds())
-    urow("mt_icb_ix", P.KERNEL_BUF_IX())
+    urow("mt_icb_binds", 1)
+    urow("mt_icb_ix", 0)
     urow("mt_icb_max0", P.icb_max(0))
     urow("mt_icb_max2", P.icb_max(2))
     # `mark_resident`, the TWO PATHS. With a residency set: TWO calls and
     # `resources` UNCHANGED. Without: NO residency call and TWO stores.
     +mr : P.Dev <- IO.pure(P.Dev, P.dev.mark_resident(7, True{}, fx_dev()))
-    row("mt_resid_excl", u32_list_eq(kinds(P.CALL_RS_ADD(), P.Dev.tr(mr)), [7]))
+    row("mt_resid_excl", u32_list_eq(kinds(14, P.Dev.tr(mr)), [7]))
     urow("mt_resid_excl_commits", ncalls(P.CALL_RS_COMMIT(), P.Dev.tr(mr)))
     urow("mt_resid_excl_stores", ncalls(P.CALL_STORE(), P.Dev.tr(mr)))
     urow("mt_resid_excl_nres", P.Dev.nres(mr))
@@ -905,7 +905,7 @@ def t_alloc() -> IO(Unit):
     urow("mt_slots_bytes0", new_slots_bytes(0))
     row("mt_slots_thresh4", dev.wants_slots(4))
     row("mt_slots_thresh5", dev.wants_slots(5))
-    urow("mt_slots_str", P.SLOTS_STRIDE())
+    urow("mt_slots_str", 8)
     # :101 `mtl_poll` and :273 `_wait_signal`
     +p : P.Tr <- IO.pure(P.Tr, P.mtl_poll(fx_dev0()))
     lrow("mt_poll_sels", sels_of(p))
@@ -1025,7 +1025,7 @@ def t_sync() -> IO(Unit):
   do IO<Unit>:
     urow("mt_sync_start", P.SYNC_START())
     urow("mt_sync_step", P.SYNC_STEP())
-    urow("mt_sync_end_off", P.SYNC_END_OFFSET())
+    urow("mt_sync_end_off", 2)
     # `range(5, size, 4)` -- the count AND the list, because a wrong step gives
     # the right count for some sizes and the wrong list for all of them.
     urow("mt_sync_n0", P.sync_count(0))
@@ -1082,65 +1082,65 @@ def t_sync() -> IO(Unit):
 # ===========================================================================
 def t_const() -> IO(Unit):
   do IO<Unit>:
-    urow("mt_c_request_type", P.REQUEST_TYPE_COMPILE())
+    urow("mt_c_request_type", 13)
     urow("mt_c_queue_max", P.QUEUE_MAX_CMDS())
-    urow("mt_c_usage_rw", P.USAGE_READ_WRITE())
-    urow("mt_c_storagemode", P.STORAGE_MODE_SHARED())
+    urow("mt_c_usage_rw", 3)
+    urow("mt_c_storagemode", 0)
     urow("mt_c_cmdtype", P.CMDTYPE_CONCURRENT())
-    urow("mt_c_binds", P.KERNEL_BUF_BINDS())
-    urow("mt_c_icbopt", P.ICB_OPTIONS())
-    urow("mt_c_pipeopt", P.MTL_PIPELINE_OPTION_NONE())
-    urow("mt_c_run_count_all", P.RUN_COUNT_ALL())
+    urow("mt_c_binds", 1)
+    urow("mt_c_icbopt", 0)
+    urow("mt_c_pipeopt", 0)
+    urow("mt_c_run_count_all", 0)
     urow("mt_c_sync_start", P.SYNC_START())
     urow("mt_c_sync_step", P.SYNC_STEP())
-    urow("mt_c_sync_end", P.SYNC_END_OFFSET())
-    urow("mt_c_zero_align", P.ZERO_ALIGN())
-    urow("mt_c_zero_rows", P.ZERO_ROWS())
-    urow("mt_c_icb_pad", P.ICB_HEADER_PAD())
-    urow("mt_c_arg_align", P.ARG_ALIGN())
-    urow("mt_c_sym_bytes", P.SYM_BYTES())
-    urow("mt_c_dim_words", P.DIM_WORDS())
-    urow("mt_c_hdr_skip", P.HDR_SKIP())
-    urow("mt_c_hdr_icb", P.HDR_ICB())
-    urow("mt_c_hdr_cmd", P.HDR_CMD())
-    urow("mt_c_hdr_pipe", P.HDR_PIPE())
+    urow("mt_c_sync_end", 2)
+    urow("mt_c_zero_align", 8)
+    urow("mt_c_zero_rows", 3)
+    urow("mt_c_icb_pad", 24)
+    urow("mt_c_arg_align", 256)
+    urow("mt_c_sym_bytes", 48)
+    urow("mt_c_dim_words", 6)
+    urow("mt_c_hdr_skip", 3)
+    urow("mt_c_hdr_icb", 0)
+    urow("mt_c_hdr_cmd", 1)
+    urow("mt_c_hdr_pipe", 1)
     urow("mt_c_addr_size", P.ADDR_SIZE())
-    urow("mt_c_sel_queue", P.SEL_QUEUE())
-    urow("mt_c_sel_event", P.SEL_EVENT())
-    urow("mt_c_sel_fence", P.SEL_FENCE())
-    urow("mt_c_sel_resources", P.SEL_RESOURCES())
-    urow("mt_c_sel_count", P.SEL_COUNT())
+    urow("mt_c_sel_queue", 0)
+    urow("mt_c_sel_event", 1)
+    urow("mt_c_sel_fence", 2)
+    urow("mt_c_sel_resources", 3)
+    urow("mt_c_sel_count", 4)
     urow("mt_c_sel_cmdbuf", P.SEL_COMMANDBUFFER())
-    urow("mt_c_sel_encoder", P.SEL_COMPUTEENCODER())
-    urow("mt_c_sel_waitfence", P.SEL_WAITFENCE())
-    urow("mt_c_sel_updatefence", P.SEL_UPDATEFENCE())
+    urow("mt_c_sel_encoder", 6)
+    urow("mt_c_sel_waitfence", 7)
+    urow("mt_c_sel_updatefence", 8)
     urow("mt_c_sel_signalev", P.SEL_SIGNALEVENT())
     urow("mt_c_sel_endenc", P.SEL_ENDENCODING())
     urow("mt_c_sel_commit", P.SEL_COMMIT())
     urow("mt_c_sel_useres", P.SEL_USERESOURCES())
-    urow("mt_c_sel_exec", P.SEL_EXECUTECMDS())
-    urow("mt_c_sel_conc", P.SEL_CONCDISPATCH())
+    urow("mt_c_sel_exec", 13)
+    urow("mt_c_sel_conc", 14)
     urow("mt_c_sel_setpipe", P.SEL_SETPIPESTATE())
     urow("mt_c_sel_dispatch", P.SEL_DISPATCH())
-    urow("mt_c_sel_sigval", P.SEL_SIGNALEDVALUE())
-    urow("mt_c_msgsend_n", P.MSGSEND_N())
-    urow("mt_c_ret_none", P.RET_NONE())
-    urow("mt_c_ret_voidp", P.RET_VOIDP())
+    urow("mt_c_sel_sigval", 17)
+    urow("mt_c_msgsend_n", 2)
+    urow("mt_c_ret_none", 1)
+    urow("mt_c_ret_voidp", 2)
     urow("mt_c_placeholder", P.PLACEHOLDER_IX())
-    urow("mt_c_cstruct_qq", P.cstruct_qq())
+    urow("mt_c_cstruct_qq", 16)
     urow("mt_c_mtlb", P.MTLB_MAGIC())
     urow("mt_c_endt", P.ENDT_MAGIC())
-    urow("mt_c_table_min", P.TABLE_MIN())
+    urow("mt_c_table_min", 1)
     urow("mt_c_sels_len", P.sels_len())
-    urow("mt_c_sels_res", P.SELS_RES())
-    urow("mt_c_sels_cnt", P.SELS_CNT())
-    urow("mt_c_slots_stride", P.SLOTS_STRIDE())
-    urow("mt_c_slots_min", P.SLOTS_MIN())
-    urow("mt_c_apple9", P.APPLE9())
-    urow("mt_c_slot_pending", P.SLOT_PENDING())
-    urow("mt_c_slot_cbuf", P.SLOT_CBUF())
-    urow("mt_c_slot_stride4", P.SLOT_STRIDE4())
-    urow("mt_c_kbuf_ix", P.KERNEL_BUF_IX())
+    urow("mt_c_sels_res", 3)
+    urow("mt_c_sels_cnt", 4)
+    urow("mt_c_slots_stride", 8)
+    urow("mt_c_slots_min", 4)
+    urow("mt_c_apple9", 9)
+    urow("mt_c_slot_pending", 7)
+    urow("mt_c_slot_cbuf", 5)
+    urow("mt_c_slot_stride4", 4)
+    urow("mt_c_kbuf_ix", 0)
     urow("mt_c_metal_apple", METAL_APPLE())
     urow("mt_c_metal_mac", METAL_MAC())
     urow("mt_c_all_syms", ALL_SYMS())

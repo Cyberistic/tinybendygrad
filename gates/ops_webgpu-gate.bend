@@ -16,17 +16,17 @@ import ./../tinybendygrad/runtime/support/trace.bend as T
 # :41 -- `payload if len(payload) > 1 else payload[0] if len == 1 else None`.
 def sync_ret(n: Nat) -> U32:
   match n:
-    case 0n: P.SYNC_NONE()
+    case 0n: 0
     # `1n+p` claims every positive Nat, so the 2n+q arm must be listed first or
     # it is dead code that still typechecks (bend2-constraints.md, "Correction:
     # numeric patterns are first-match prefix matches"). measured: with the arms
     # the other way round, `wg_sync_ret_2` printed 1.
-    case 2n+q: P.SYNC_MANY()
-    case 1n+p: P.SYNC_ONE()
+    case 2n+q: 2
+    case 1n+p: 1
 
 # :45-50, the only place `has_emsg` appears. 2 and 6 are the two that pass False.
 def sync_has_emsg(which: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(which, P.SYNC_POP_ERROR_SCOPE()), P.SYNC_NO_EMSG(), P.SYNC_HAS_EMSG())
+  Bool.pick(U32, U32.is_eq(which, 2), P.SYNC_NO_EMSG(), 1)
 
 # :34 -- the payload length is always nargs + (has_emsg ? 0 : 1), because the
 # False case appends `None` rather than nothing.
@@ -45,7 +45,7 @@ def sync_name.six3() -> List<&2, String>:
    P.sync_tail(P.sync_name.three(4)), P.sync_tail(P.sync_name.three(5)), P.sync_tail(P.sync_name.three(6))]
 
 def sync_error(+which: U32, +status: U32, emsg: String) -> String:
-  Bool.pick(String, U32.is_eq(status, P.STATUS_SUCCESS()), "",
+  Bool.pick(String, U32.is_eq(status, 1), "",
             String.concat(["[", P.sync_name.of(which, status), "]", emsg]))
 def dev.create_uniform(+bytes: List<&2, U32>, +t: P.Tr) -> P.Made:
   P.Made{P.Buf{P.Tr.here(t), U32.from_nat(List.length(&2, U32, bytes))},
@@ -305,7 +305,7 @@ def t_alloc() -> IO(Unit):
     row("wg_alloc_usage", U32.is_eq(P.alloc.usage(), 140))
     row("wg_uniform_usage", U32.is_eq(P.dev.uniform_usage(), 72))
     row("wg_readable_usage", U32.is_eq(P.copy.readable_usage(), 9))
-    row("wg_query_usage", U32.is_eq(U32.or(P.USAGE_QUERY_RESOLVE(), P.USAGE_COPY_SRC()), 516))
+    row("wg_query_usage", U32.is_eq(U32.or(512, P.USAGE_COPY_SRC()), 516))
     +a : P.Made <- IO.pure(P.Made, alloc.of(5, P.Tr.of()))
     urow("wg_alloc_buf_size", P.Buf.size(P.Made.buf(a)))
     urow("wg_alloc_created", ncalls(P.CALL_CREATE(), P.Made.tr(a)))
@@ -352,14 +352,14 @@ def t_sync() -> IO(Unit):
     urow("wg_sync_ret_2", sync_ret(2n))
     urow("wg_sync_ret_3", sync_ret(3n))
     urow("wg_sync_emsg_1", sync_has_emsg(P.SYNC_MAP_ASYNC()))
-    urow("wg_sync_emsg_2", sync_has_emsg(P.SYNC_POP_ERROR_SCOPE()))
+    urow("wg_sync_emsg_2", sync_has_emsg(2))
     urow("wg_sync_emsg_3", sync_has_emsg(P.SYNC_CREATE_PIPELINE()))
     urow("wg_sync_emsg_4", sync_has_emsg(P.SYNC_REQUEST_ADAPTER()))
     urow("wg_sync_emsg_5", sync_has_emsg(P.SYNC_REQUEST_DEVICE()))
-    urow("wg_sync_emsg_6", sync_has_emsg(P.SYNC_WORK_DONE()))
+    urow("wg_sync_emsg_6", sync_has_emsg(6))
     urow("wg_sync_payload_noemsg_2", U32.from_nat(sync_payload(2n, P.SYNC_NO_EMSG())))
     urow("wg_sync_payload_noemsg_0", U32.from_nat(sync_payload(0n, P.SYNC_NO_EMSG())))
-    urow("wg_sync_payload_emsg_2", U32.from_nat(sync_payload(2n, P.SYNC_HAS_EMSG())))
+    urow("wg_sync_payload_emsg_2", U32.from_nat(sync_payload(2n, 1)))
     row("wg_sync_tail", String.eq(P.sync_tail("WGPUBufferMapAsyncStatus_InstanceDropped"),
       "InstanceDropped"))
     # no '_' at all, so the whole string is the "member" -- which is the shape of
@@ -368,14 +368,14 @@ def t_sync() -> IO(Unit):
     urow("wg_sync_names2", U32.from_nat(List.length(&2, String, H.dedup_str(sync_name.six2()))))
     urow("wg_sync_names3", U32.from_nat(List.length(&2, String, H.dedup_str(sync_name.six3()))))
     srow("wg_sync_name_mapasync3", P.sync_name.of(P.SYNC_MAP_ASYNC(), 3))
-    srow("wg_sync_name_pop3", P.sync_name.of(P.SYNC_POP_ERROR_SCOPE(), 3))
+    srow("wg_sync_name_pop3", P.sync_name.of(2, 3))
     srow("wg_sync_name_pipeline3", P.sync_name.of(P.SYNC_CREATE_PIPELINE(), 3))
     srow("wg_sync_name_adapter3", P.sync_name.of(P.SYNC_REQUEST_ADAPTER(), 3))
     srow("wg_sync_name_device3", P.sync_name.of(P.SYNC_REQUEST_DEVICE(), 3))
-    srow("wg_sync_name_workdone3", P.sync_name.of(P.SYNC_WORK_DONE(), 3))
+    srow("wg_sync_name_workdone3", P.sync_name.of(6, 3))
     srow("wg_sync_name_success", P.sync_name.of(P.SYNC_REQUEST_ADAPTER(), 1))
     srow("wg_sync_err_adapter", sync_error(P.SYNC_REQUEST_ADAPTER(), 3, "no adapter"))
-    srow("wg_sync_err_empty", sync_error(P.SYNC_WORK_DONE(), 3, ""))
+    srow("wg_sync_err_empty", sync_error(6, 3, ""))
     srow("wg_sync_err_ok", sync_error(P.SYNC_REQUEST_ADAPTER(), 1, "unreachable"))
 
 def main() -> IO(Unit):

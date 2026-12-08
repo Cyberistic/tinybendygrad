@@ -13,8 +13,8 @@ import ./../tinybendygrad/runtime/ops_disk.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as DV
 
-def map_locked(osx: Bool) -> U32: Bool.pick(U32, osx, 0, P.MAP_LOCKED_LINUX())
-def map_populate(osx: Bool) -> U32: Bool.pick(U32, osx, 0, P.MAP_POPULATE_LINUX())
+def map_locked(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 8192)
+def map_populate(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 32768)
 
 # AN empty trace that keeps the device state, so a gate can read ONE step in
 # isolation and use a WHOLE-trace comparison. This is `ops_webgpu.bend`'s
@@ -32,7 +32,7 @@ def dev_reset(d: P.Dev) -> P.Dev:
 # "shm:" with nothing after it names "/" and not "". That is shm_open's convention
 # (a POSIX name must start with a slash) and it is why `dk_shm_empty` is "/".
 def dsk_shm_name(fn: String) -> String:
-  String.concat(["/", P.dsk_lstrip(String.drop(fn, String.length(P.SHM_PREFIX())))])
+  String.concat(["/", P.dsk_lstrip(String.drop(fn, String.length("shm:")))])
 
 # `Compiled.__init__` (device.py:397) reads the SECOND colon field, so a
 # `disk:2:/tmp/x` names device 2. Nothing in `ops_disk.py` reads it and neither
@@ -264,7 +264,7 @@ def dk_run_e(d: P.Dev, osx: Bool) -> P.ShOut: P.shard_at(2048, 3000, 1500, 65536
 def t_path() -> IO(Unit):
   do IO<Unit>:
     srow("dk_file_plain", P.dsk_filename(DISK()))
-    srow("dk_file_bare", P.dsk_filename(P.DISK_PREFIX()))
+    srow("dk_file_bare", P.dsk_filename("disk:"))
     srow("dk_file_rel", P.dsk_filename("disk:relative.bin"))
     srow("dk_file_dev", P.dsk_filename(DISK_DEV()))
     srow("dk_file_shm", P.dsk_filename(DISK_SHM()))
@@ -289,7 +289,7 @@ def t_path() -> IO(Unit):
     row("dk_is_shm_plain", P.dev_is_shm(DISK(), False{}))
     row("dk_is_shm_shm", P.dev_is_shm(DISK_SHM(), False{}))
     row("dk_is_shm_win", P.dev_is_shm(DISK_SHM(), True{}))
-    row("dk_is_shm_prefix_only", P.dev_is_shm(P.DISK_PREFIX(), False{}))
+    row("dk_is_shm_prefix_only", P.dev_is_shm("disk:", False{}))
     urow("dk_device_id", dsk_device_id("disk:2:/tmp/x"))
 
 # --- 2: the flags, :33, :34, :39, :81 and :103, and the io_uring constants ---
@@ -315,10 +315,10 @@ def t_flags() -> IO(Unit):
     urow("dk_open_odirect_mac", P.open_flags(True{}, P.open_direct(True{}, True{})))
     row("dk_open_has_rdwr", U32.is_eq(U32.and(P.open_flags(False{}, 0), P.O_RDWR()),
                                       P.O_RDWR()))
-    row("dk_open_has_creat", U32.is_eq(U32.and(P.open_flags(False{}, 0), P.O_CREAT_LINUX()),
-                                       P.O_CREAT_LINUX()))
-    row("dk_open_has_creat_mac", U32.is_eq(U32.and(P.open_flags(True{}, 0), P.O_CREAT_MACOS()),
-                                           P.O_CREAT_MACOS()))
+    row("dk_open_has_creat", U32.is_eq(U32.and(P.open_flags(False{}, 0), 64),
+                                       64))
+    row("dk_open_has_creat_mac", U32.is_eq(U32.and(P.open_flags(True{}, 0), 512),
+                                           512))
     row("dk_open_odirect_extra",
         U32.is_gt(P.open_flags(False{}, P.open_direct(False{}, True{})),
                   P.open_flags(False{}, 0)))
@@ -326,19 +326,19 @@ def t_flags() -> IO(Unit):
         U32.is_eq(P.open_flags(True{}, P.open_direct(True{}, True{})), P.open_flags(True{}, 0)))
     urow("dk_pagesize", P.pagesize(False{}))
     urow("dk_pagesize_mac", P.pagesize(True{}))
-    urow("dk_shm_mode", P.SHM_MODE())
+    urow("dk_shm_mode", 384)
     urow("dk_madv_hugepage", P.madv_hp(False{}))
     urow("dk_madv_hugepage_mac", P.madv_hp(True{}))
-    urow("dk_ioring_nr_setup", P.NR_IO_URING_SETUP())
-    urow("dk_ioring_nr_enter", P.NR_IO_URING_ENTER())
-    urow("dk_ioring_entries", P.IORING_ENTRIES())
-    urow("dk_ioring_off_cq", P.IORING_OFF_CQ_RING())
-    urow("dk_ioring_off_sqes", P.IORING_OFF_SQES())
-    urow("dk_ioring_op_read", P.IORING_OP_READ())
-    urow("dk_ioring_getevents", P.IORING_ENTER_GETEVENTS())
-    urow("dk_ioring_cqe", P.SIZEOF_CQE())
-    urow("dk_ioring_sqe", P.SIZEOF_SQE())
-    urow("dk_alloc_lru", Bool.to_u32(P.ALLOC_LRU()))
+    urow("dk_ioring_nr_setup", 425)
+    urow("dk_ioring_nr_enter", 426)
+    urow("dk_ioring_entries", 4096)
+    urow("dk_ioring_off_cq", 134217728)
+    urow("dk_ioring_off_sqes", 268435456)
+    urow("dk_ioring_op_read", 22)
+    urow("dk_ioring_getevents", 1)
+    urow("dk_ioring_cqe", 16)
+    urow("dk_ioring_sqe", 64)
+    urow("dk_alloc_lru", Bool.to_u32(False{}))
 
 # --- 3: the open, :29-40, in order -------------------------------------------
 # THE two order rows reset before the open and compare the whole trace. A reset
@@ -366,8 +366,8 @@ def t_open() -> IO(Unit):
        P.Call{P.K_FTRUNCATE(), 10000}, P.Call{P.K_MMAP(), 10000}, P.Call{P.K_MADVISE(), 14}]))
     # :38-39 RUNS ON BOTH BRANCHES -- `self.mem` is set at :30 as well as :36 --
     # so the shm branch is FOUR calls and not three.
-    row("dk_open_shm_order", P.seq_eq(s0t, [P.Call{P.K_SHM_OPEN(), 384},
-      P.Call{P.K_MMAP_SHM(), 40961}, P.Call{P.K_CLOSE(), 0}, P.Call{P.K_MADVISE(), 14}]))
+    row("dk_open_shm_order", P.seq_eq(s0t, [P.Call{2, 384},
+      P.Call{3, 40961}, P.Call{P.K_CLOSE(), 0}, P.Call{P.K_MADVISE(), 14}]))
     # THE WHOLE TRACE IN ONE STRING, tag and argument for every call: the four
     # io_uring calls `dev_init` made, then the five of the file branch, then the
     # madvise. This is the row that says :33 asked for O_DIRECT, :34 retried
@@ -545,7 +545,7 @@ def t_buf() -> IO(Unit):
     +cir : P.Dev <- IO.pure(P.Dev, dev_reset(rd))
     +ci : P.Dev <- IO.pure(P.Dev, alloc_copyin(v, cir))
     +cit : P.Tr <- IO.pure(P.Tr, P.Dev.tr(ci))
-    row("dk_copyin_at_zero", P.seq_eq(cit, [P.Call{P.K_COPYIN(), 10}]))
+    row("dk_copyin_at_zero", P.seq_eq(cit, [P.Call{11, 10}]))
     # `_copyout`'s non-OSX arm, on the same offset-4 buffer: the WINDOW's size, again
     # not the offset. A different tag from COPYIN on the same fixture, which is what
     # separates the two rows.
@@ -566,8 +566,8 @@ def t_buf() -> IO(Unit):
     +sro : P.Roff <- IO.pure(P.Roff, alloc_copyout([10], P.Db.of(sdo, 10, 0), sdo))
     +sdot : P.Tr <- IO.pure(P.Tr, P.Dev.tr(P.Roff.dev(sro)))
     row("dk_copyout_osx_order", P.seq_eq(rot, [P.Call{P.K_FILEIO(), P.Dev.fd(P.Roff.dev(ro))},
-      P.Call{P.K_SEEK(), 4}, P.Call{P.K_READINTO(), 0}, P.Call{P.K_READINTO(), 10},
-      P.Call{P.K_READINTO(), 22}, P.Call{P.K_FILEIO_CLOSE(), 0}]))
+      P.Call{14, 4}, P.Call{P.K_READINTO(), 0}, P.Call{P.K_READINTO(), 10},
+      P.Call{P.K_READINTO(), 22}, P.Call{16, 0}]))
     srow("dk_copyout_osx_trace", trace_str(rot))
     # `bytes_read` is each read's DESTINATION, and these are the running sums.
     srow("dk_copyout_osx_offs", ujoin(P.Roff.offs(ro)))
@@ -764,9 +764,9 @@ def t_shard() -> IO(Unit):
     +i2 : P.ShOut <- IO.pure(P.ShOut, shard.pick(True{}, True{}, 4096, 10000, 0, 40960,
                                               False{}, fx_plain()))
     row("dk_shard_ioring_order", seq(P.Dev.tr(P.ShOut.d(i2)),
-      [P.Call{P.K_SQE_STORE(), 0}, P.Call{P.K_IORING_ENTER(), 1}]))
-    urow("dk_shard_ioring_sqes", ncalls(P.K_SQE_STORE(), P.Dev.tr(P.ShOut.d(i2))))
-    urow("dk_shard_ioring_enters", ncalls(P.K_IORING_ENTER(), P.Dev.tr(P.ShOut.d(i2))))
+      [P.Call{17, 0}, P.Call{18, 1}]))
+    urow("dk_shard_ioring_sqes", ncalls(17, P.Dev.tr(P.ShOut.d(i2))))
+    urow("dk_shard_ioring_enters", ncalls(18, P.Dev.tr(P.ShOut.d(i2))))
     urow("dk_shard_ioring_copyouts", ncalls(P.K_COPYOUT(), P.Dev.tr(P.ShOut.d(i2))))
 
 # --- 8: io_uring setup, :50-71 ----------------------------------------------
@@ -776,11 +776,11 @@ def t_ioring() -> IO(Unit):
     +pt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(p))
     row("dk_ioring_tried", P.Dev.tried(p))
     row("dk_ioring_stored", P.Dev.ioring(p))
-    row("dk_ioring_order", seq(pt, [P.Call{P.K_IOURING_SETUP(), 4096},
+    row("dk_ioring_order", seq(pt, [P.Call{0, 4096},
       P.Call{P.K_MMAP(), 0}, P.Call{P.K_MMAP(), 134217728}, P.Call{P.K_MMAP(), 268435456}]))
     urow("dk_ioring_n", seen(pt))
     urow("dk_ioring_mmaps", ncalls(P.K_MMAP(), pt))
-    urow("dk_ioring_setup_n", ncalls(P.K_IOURING_SETUP(), pt))
+    urow("dk_ioring_setup_n", ncalls(0, pt))
     # a non-linux host: :15's guard is satisfied and NOTHING is set up, but
     # `_tried_io_uring_init` is STILL True because :51 runs before the test.
     +n : P.Dev <- IO.pure(P.Dev, fx_noioring())

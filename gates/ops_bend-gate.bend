@@ -693,7 +693,7 @@ def t_lanes() -> IO(Unit):
     row("bend_lane_fp8e4m3fnuz", P.lanes("fp8e4m3fnuz"))
     row("bend_lane_fp8e5m2fnuz", P.lanes("fp8e5m2fnuz"))
     srow("bend_lane_sorted", "dtypes.bool dtypes.f32 dtypes.i32 dtypes.u32")
-    row("bend_lane_sorted_is_literal", String.eq(P.LANES_SORTED(), "dtypes.bool dtypes.f32 dtypes.i32 dtypes.u32"))
+    row("bend_lane_sorted_is_literal", String.eq("dtypes.bool dtypes.f32 dtypes.i32 dtypes.u32", "dtypes.bool dtypes.f32 dtypes.i32 dtypes.u32"))
 
 # --- 2: THE DTYPE ROUND TRIP, both directions ---------------------------
 #

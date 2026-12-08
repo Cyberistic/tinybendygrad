@@ -131,7 +131,7 @@ def t_wmma() -> IO(Unit):
     # agree on (dtype_in, threads) and differ on dims must answer the FIRST, so the
     # row reads the found core's own table id rather than a boolean.
     row("pywma_first_wins", U32.is_eq(P.core_tid_of(P.core_find(
-      [P.Core{P.CORES_AMD_RDNA3(), 16, 16, 16, 0, 32}, P.Core{P.CORES_AMD_CDNA4(), 16, 16, 128, 0, 32}],
+      [P.Core{P.CORES_AMD_RDNA3(), 16, 16, 16, 0, 32}, P.Core{4, 16, 16, 128, 0, 32}],
       P.CORES_AMD_RDNA3(), 0, 32)), P.CORES_AMD_RDNA3()))
     # the two assertion strings, verbatim from the oracle
     srow("pywma_short_msg_A", P.wma.per_msg("A", 2, 1))

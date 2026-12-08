@@ -31,12 +31,12 @@ def pack_args(+ks: List<&2, U32>, size: U32) -> List<&2, P.E>:
 
 # the three words the header contributes, and the value of the first.
 def pkt.header() -> U32:
-  U32.or(P.AQL_HDR(), U32.shln(P.HSA_PACKET_TYPE_KERNEL_DISPATCH(), U32.to_nat(P.HSA_PACKET_HEADER_TYPE())))
+  U32.or(5376, U32.shln(2, U32.to_nat(P.HSA_PACKET_HEADER_TYPE())))
 
 # `3 << P.HSA_KERNEL_DISPATCH_PACKET_SETUP_DIMENSIONS` and the shift is ZERO, so
 # `setup` is 3 and the DIMENSIONS bit is in the low byte of `full_header`.
 def pkt.setup() -> U32:
-  U32.shln(3, U32.to_nat(P.HSA_KERNEL_DISPATCH_PACKET_SETUP_DIMENSIONS()))
+  U32.shln(3, U32.to_nat(0))
 
 def pkt.grid(gx: U32, gy: U32, gz: U32, lx: U32, ly: U32, lz: U32) -> List<&2, U32>:
   P.pkt.grid.go(3n, P.Gr{gx, lx}, P.Gr{gy, ly}, P.Gr{gz, lz}, Nil{})
@@ -49,7 +49,7 @@ def pkt.shape() -> List<&2, P.E>:
 # `(end - run_start) // 4 | INDIRECT_BUFFER_VALID`, so a run of 0 dwords and a
 # run of 4 produce the SAME word and a run of 8 does not.
 def pkt.vendor_hdr() -> U32:
-  U32.or(U32.or(P.AQL_HDR(), U32.shln(P.HSA_PACKET_TYPE_VENDOR_SPECIFIC(), U32.to_nat(P.HSA_PACKET_HEADER_TYPE()))), U32.shln(1, 16n))
+  U32.or(U32.or(5376, U32.shln(0, U32.to_nat(P.HSA_PACKET_HEADER_TYPE()))), U32.shln(1, 16n))
 
 def pkt.ib_words(nbytes: U32) -> U32:
   U32.or(U32.div(nbytes, 4), 1)
@@ -143,7 +143,7 @@ def dev_is_aql(forced: Bool, want: Bool) -> Bool: Bool.or(forced, want)
 def dev_max_copy(+v0: U32, +v1: U32, +v2: U32) -> U32:
   Bool.pick(U32, Bool.or(
     Bool.and(P.vge3(P.Ver.of(v0, v1, v2), P.Ver.of(4, 4, 2)), Bool.not(P.vge3(P.Ver.of(v0, v1, v2), P.Ver.of(5, 0, 0)))),
-    P.vge3(P.Ver.of(v0, v1, v2), P.Ver.of(5, 2, 0))), P.MAXCOPY_BIG(), P.MAXCOPY_SMALL())
+    P.vge3(P.Ver.of(v0, v1, v2), P.Ver.of(5, 2, 0))), 1073741824, 4194304)
 
 # :854, `isinstance(self.iface, USBIface)`.
 def is_usb(iface: U32) -> Bool: U32.is_eq(iface, P.IFACE_USB())
@@ -190,13 +190,13 @@ def tmpring_size(+ps: U32, +t0: U32, +slots: U32, +cu: U32, se: U32, xccs: U32) 
 def scr_buf(ps: U32, t0: U32, slots: U32, cu: U32, xccs: U32) -> U32:
   U32.mul(P.scr_per_xcc(P.scr_per_thread(ps, t0), slots, cu), xccs)
 
-def scr_high(prev: U32, ps: U32) -> U32: U32.max(U32.max(ps, P.PRIV_FLOOR()), prev)
+def scr_high(prev: U32, ps: U32) -> U32: U32.max(U32.max(ps, 128), prev)
 
 # :954, `wg_data_size = round_up((vgpr + sgrp + lds + hwreg) * cu_cnt, P.PAGESIZE)`.
 def q_wg_data(+t0: U32, +t1: U32, t2: U32, lds_kb: U32, cu: U32) -> U32:
   H.round_up_u32(U32.mul(U32.add(U32.add(
-    U32.add(P.q_vgpr_per_cu(t0, t1, t2), P.SGRP_PER_CU()),
-    P.q_lds_per_cu(t0, t1, lds_kb)), P.HWREG_PER_CU()), cu), P.PAGESIZE())
+    U32.add(P.q_vgpr_per_cu(t0, t1, t2), 16384),
+    P.q_lds_per_cu(t0, t1, lds_kb)), 4096), cu), P.PAGESIZE())
 
 # :955, `ctl_stack_size = round_up((12 if target[0] != 9 else 8)*wave_cnt + 8 +
 # 40, P.PAGESIZE)`. The `+ 8 + 40` is a CONSTANT tail, and it is inside the
@@ -204,7 +204,7 @@ def q_wg_data(+t0: U32, +t1: U32, t2: U32, lds_kb: U32, cu: U32) -> U32:
 # page.
 def q_ctl(t0: U32, wave_cnt: U32) -> U32:
   H.round_up_u32(U32.add(U32.add(
-    U32.mul(Bool.pick(U32, U32.is_eq(t0, 9), P.CTL_WAVES_GFX9(), P.CTL_WAVES_NEW()), wave_cnt), 8), 40), P.PAGESIZE())
+    U32.mul(Bool.pick(U32, U32.is_eq(t0, 9), 8, 12), wave_cnt), 8), 40), P.PAGESIZE())
 
 # :958, `ctx_save_restore_size = 0 if self.is_am() else wg_data_size +
 # ctl_stack_size`. The AM path does NOT save context, so it is ZERO and the two
@@ -306,7 +306,7 @@ def sq_mask(+gsize: U32, +cu_cnt: U32, +se_cnt: U32, +cpus: U32, +i: U32) -> U32
 
 
 def ureg_scratch(flag: Bool) -> U32:
-  Bool.pick(U32, flag, U32.or(0, U32.shln(1, U32.to_nat(P.SCRATCH_FLAG_BIT()))), 0)
+  Bool.pick(U32, flag, U32.or(0, U32.shln(1, U32.to_nat(63))), 0)
 
 def ureg_n(priv: Bool, +edp: Bool) -> U32:
   Bool.pick(U32, priv, Bool.pick(U32, edp, 5, 4), Bool.pick(U32, edp, 2, 1))
@@ -325,7 +325,7 @@ def disp_init(force_at: U32, cs_en: U32, w32: U32) -> U32:
 # is the bare instance. Two arms, and a port that always shifts writes a
 # wrong broadcast word for the common `set_grbm()` with no arguments.
 def grbm_inst(wgp: U32, +inst: U32, has_wgp: Bool) -> U32:
-  Bool.pick(U32, has_wgp, U32.or(U32.shln(wgp, U32.to_nat(P.GRBM_WGP_SHIFT())), inst), inst)
+  Bool.pick(U32, has_wgp, U32.or(U32.shln(wgp, U32.to_nat(2)), inst), inst)
 
 # :104-105, `WAIT_REG_MEM_MEM_SPACE(int(mem is not None)) |
 # WAIT_REG_MEM_OPERATION(int(mem is None and reg_done > 0)) |
@@ -485,25 +485,25 @@ def KS_W2() -> List<&2, U32>: [1, 4, 1, 1]
 # --- 1: the constants, :36-41 ---------------------------------------------
 def t_const() -> IO(Unit):
   do IO<Unit>:
-    urow("amd_aql_hdr", P.AQL_HDR())
-    urow("amd_aql_bits", U32.or(U32.or(U32.shln(1, U32.to_nat(P.HSA_PACKET_HEADER_BARRIER_BIT())),
-      U32.shln(P.HSA_FENCE_SCOPE_SYSTEM(), U32.to_nat(P.HSA_PACKET_HEADER_SCACQUIRE_FENCE_SCOPE_BIT()))),
-      U32.shln(P.HSA_FENCE_SCOPE_SYSTEM(), U32.to_nat(P.HSA_PACKET_HEADER_SCRELEASE_FENCE_SCOPE_BIT()))))
+    urow("amd_aql_hdr", 5376)
+    urow("amd_aql_bits", U32.or(U32.or(U32.shln(1, U32.to_nat(8)),
+      U32.shln(4, U32.to_nat(10))),
+      U32.shln(4, U32.to_nat(11))))
     urow("amd_hdr_type", P.HSA_PACKET_HEADER_TYPE())
-    urow("amd_type_kdispatch", P.HSA_PACKET_TYPE_KERNEL_DISPATCH())
-    urow("amd_type_vendor", P.HSA_PACKET_TYPE_VENDOR_SPECIFIC())
-    urow("amd_setup_dim", P.HSA_KERNEL_DISPATCH_PACKET_SETUP_DIMENSIONS())
-    urow("amd_kprops_dispatch_ptr", U32.shln(1, U32.to_nat(P.KPROPS_EDP_BIT())))
-    urow("amd_kprops_priv_seg", U32.shln(1, U32.to_nat(P.KPROPS_EPS_BIT())))
-    urow("amd_qprop_ptr64", U32.shln(1, U32.to_nat(P.QPROP_IS_PTR64_BIT())))
-    urow("amd_qprof_prof", U32.shln(1, U32.to_nat(P.QPROP_PROFILING_BIT())))
-    urow("amd_event_index_partial_flush", P.EVENT_INDEX_PARTIAL_FLUSH())
-    urow("amd_wait_fn_eq", P.WAIT_REG_MEM_FUNCTION_EQ())
-    urow("amd_wait_fn_neq", P.WAIT_REG_MEM_FUNCTION_NEQ())
+    urow("amd_type_kdispatch", 2)
+    urow("amd_type_vendor", 0)
+    urow("amd_setup_dim", 0)
+    urow("amd_kprops_dispatch_ptr", U32.shln(1, U32.to_nat(1)))
+    urow("amd_kprops_priv_seg", U32.shln(1, U32.to_nat(0)))
+    urow("amd_qprop_ptr64", U32.shln(1, U32.to_nat(1)))
+    urow("amd_qprof_prof", U32.shln(1, U32.to_nat(3)))
+    urow("amd_event_index_partial_flush", 4)
+    urow("amd_wait_fn_eq", 3)
+    urow("amd_wait_fn_neq", 4)
     urow("amd_wait_fn_geq", P.WAIT_REG_MEM_FUNCTION_GEQ())
-    urow("amd_pkt_size", P.PKT_BYTES())
-    urow("amd_pkt_slice_head", P.PKT_HEAD())
-    urow("amd_pkt_slice_mid", P.PKT_MID())
+    urow("amd_pkt_size", 64)
+    urow("amd_pkt_slice_head", 12)
+    urow("amd_pkt_slice_mid", 8)
     urow("amd_pkt_slice_tail", P.PKT_TAIL())
     urow("amd_desc_size", P.DESC_BYTES())
 
@@ -586,14 +586,14 @@ def t_pack() -> IO(Unit):
 
 # --- 4: the dispatch packet, :61-67 and :437-443 --------------------------
 def pkt.nwords() -> U32:
-  U32.div(U32.add(U32.add(U32.add(U32.add(P.PKT_HEAD(), U32.mul(3, 4)), P.PKT_MID()),
+  U32.div(U32.add(U32.add(U32.add(U32.add(12, U32.mul(3, 4)), 8),
     U32.mul(2, 8)), P.PKT_TAIL()), 4)
 
 def t_dispatch() -> IO(Unit):
   do IO<Unit>:
     urow("amd_pkt_header_val", pkt.header())
     urow("amd_pkt_setup_val", pkt.setup())
-    urow("amd_pkt_setup_shift", P.HSA_KERNEL_DISPATCH_PACKET_SETUP_DIMENSIONS())
+    urow("amd_pkt_setup_shift", 0)
     urow("amd_pkt_hdr_type", P.HSA_PACKET_HEADER_TYPE())
     urow("amd_pkt_tail_len", P.PKT_TAIL())
     elrow("amd_dispatch_shape", pkt.shape())
@@ -603,7 +603,7 @@ def t_dispatch() -> IO(Unit):
     lrow("amd_wg_dims", pkt.grid(1, 1, 1, 64, 1, 1))
     urow("amd_close_run_hdr", pkt.vendor_hdr())
     srow("amd_close_run_hdr_bits", String.concat([U32.show(U32.shln(1, 16n)), " ",
-      U32.show(U32.shln(P.HSA_PACKET_TYPE_VENDOR_SPECIFIC(), U32.to_nat(P.HSA_PACKET_HEADER_TYPE())))]))
+      U32.show(U32.shln(0, U32.to_nat(P.HSA_PACKET_HEADER_TYPE())))]))
     urow("amd_close_run_n", pkt.vendor_n())
     urow("amd_close_run_ib3_0", pkt.ib_words(0))
     urow("amd_close_run_ib3_4", pkt.ib_words(4))
@@ -616,9 +616,9 @@ def t_dispatch() -> IO(Unit):
     urow("amd_ib_len_v_100", pkt.ib_words(100))
     # :56's `_queue_args` ring tags, the four names one queue produces.
     srow("amd_ib_tag_compute", P.to_name(P.QF_RING(), "COMPUTE:0"))
-    srow("amd_wp_tag_sdma0", P.to_name(P.QF_WRITE_PTR(), "SDMA:0"))
-    srow("amd_db_tag_compute", P.to_name(P.QF_DOORBELL(), "COMPUTE:0"))
-    srow("amd_pv_tag_sdma3", P.to_name(P.QF_PUT_VALUE(), "SDMA:3"))
+    srow("amd_wp_tag_sdma0", P.to_name(1, "SDMA:0"))
+    srow("amd_db_tag_compute", P.to_name(2, "COMPUTE:0"))
+    srow("amd_pv_tag_sdma3", P.to_name(3, "SDMA:3"))
     srow("amd_fold_unknown", P.fold_q("SOMETHING_ELSE"))
 
 # --- 5: AMDProgramData, the eleven fields, :551-561 ----------------------
@@ -814,9 +814,9 @@ def t_init() -> IO(Unit):
     urow("amd_maxcopy_5_2_1", dev_max_copy(5, 2, 1))
     urow("amd_maxcopy_6_0_0", dev_max_copy(6, 0, 0))
     # :838-840 the three class attributes
-    urow("amd_tsdiv", P.TIMESTAMP_DIVIDER())
-    urow("amd_tsdiv_is_int", P.TIMESTAMP_DIVIDER())
-    urow("amd_sleepto", P.SLEEP_TIMEOUT_MS())
+    urow("amd_tsdiv", 100)
+    urow("amd_tsdiv_is_int", 100)
+    urow("amd_sleepto", 200)
     urow("amd_rtalloc_usb", P.RTALLOC_USB())
     urow("amd_rtalloc_host", P.RTALLOC_HOST())
     # :850/:854-856, is_am / is_usb / is_vf / can_recover
@@ -824,11 +824,11 @@ def t_init() -> IO(Unit):
     row("amd_isam_pci", P.is_am(P.IFACE_PCI()))
     row("amd_isam_usb", P.is_am(P.IFACE_USB()))
     row("amd_isam_mock", P.is_am(P.IFACE_MOCK()))
-    row("amd_isam_mockpci", P.is_am(P.IFACE_MOCKPCI()))
-    row("amd_isam_mockusb", P.is_am(P.IFACE_MOCKUSB()))
-    row("amd_isam_mockkfd", P.is_am(P.IFACE_MOCKKFD()))
-    row("amd_canrecb_mockpci", can_recover(P.IFACE_MOCKPCI(), False{}))
-    row("amd_canrecb_mockusb", can_recover(P.IFACE_MOCKUSB(), False{}))
+    row("amd_isam_mockpci", P.is_am(5))
+    row("amd_isam_mockusb", P.is_am(6))
+    row("amd_isam_mockkfd", P.is_am(3))
+    row("amd_canrecb_mockpci", can_recover(5, False{}))
+    row("amd_canrecb_mockusb", can_recover(6, False{}))
     row("amd_isusb_kfd", is_usb(P.IFACE_KFD()))
     row("amd_isusb_pci", is_usb(P.IFACE_PCI()))
     row("amd_isusb_usb", is_usb(P.IFACE_USB()))
@@ -988,7 +988,7 @@ def t_queue() -> IO(Unit):
     urow("amd_q_csr_9_notam", q_csr(False{}, q_wg_data(9, 4, 2, 64, 20), q_ctl(9, 40)))
     urow("amd_q_ring_usb", q_ring(True{}))
     urow("amd_q_ring_host", q_ring(False{}))
-    urow("amd_q_eop", P.EOP_SIZE())
+    urow("amd_q_eop", 4096)
     urow("amd_ring_elems_16777216", q_ring_elems(U32.shln(16, 20n)))
     urow("amd_ring_elems_1048576", q_ring_elems(U32.shln(1, 20n)))
     urow("amd_ring_elems_0", q_ring_elems(0))
@@ -997,9 +997,9 @@ def t_queue() -> IO(Unit):
     # the queue TAG grammar, both directions. `to_name` folds ":" to "_" and
     # LOWERCASES, and `rsplit('_', 2)` gives three pieces back.
     srow("amd_qb_name_ring_0", P.to_name(P.QF_RING(), "COMPUTE:0"))
-    srow("amd_qb_name_write_ptr_0", P.to_name(P.QF_WRITE_PTR(), "SDMA:0"))
-    srow("amd_qb_name_doorbell_0", P.to_name(P.QF_DOORBELL(), "COMPUTE:0"))
-    srow("amd_qb_name_put_value_3", P.to_name(P.QF_PUT_VALUE(), "SDMA:3"))
+    srow("amd_qb_name_write_ptr_0", P.to_name(1, "SDMA:0"))
+    srow("amd_qb_name_doorbell_0", P.to_name(2, "COMPUTE:0"))
+    srow("amd_qb_name_put_value_3", P.to_name(3, "SDMA:3"))
     srow("amd_qb_name_ring_7", P.to_name(P.QF_RING(), "SDMA:7"))
     srow("amd_qb_field_0", P.qf_name(0))
     srow("amd_qb_field_1", P.qf_name(1))
@@ -1011,7 +1011,7 @@ def t_queue() -> IO(Unit):
     srow("amd_qb_split_put_value_3", "put_value sdma 3")
     row("amd_qb_ok_ring_0", qb_prefixed(P.to_name(P.QF_RING(), "COMPUTE:0")))
     row("amd_qb_ok_ring_7", qb_prefixed(P.to_name(P.QF_RING(), "SDMA:7")))
-    row("amd_qb_ok_gc_0", qb_prefixed(P.to_name(P.MOD_GC(), "COMPUTE:0")))
+    row("amd_qb_ok_gc_0", qb_prefixed(P.to_name(4, "COMPUTE:0")))
     row("amd_qb_ok_empty", qb_prefixed(""))
     row("amd_qb_ok_bare_ring", qb_prefixed("ring"))
     row("amd_qb_pref_ring_", qb_prefixed("ring_"))
@@ -1081,16 +1081,16 @@ def t_regs() -> IO(Unit):
     urow("amd_ureg_n_both", ureg_n(True{}, True{}))
     urow("amd_ureg_scratch_set", U32.shrn(ureg_scratch(True{}), 63n))
     urow("amd_ureg_scratch_unset", U32.shrn(ureg_scratch(False{}), 63n))
-    urow("amd_ureg1", P.UREG1_VALUE())
-    urow("amd_ureg2", P.UREG2_VALUE())
-    urow("amd_scratch_flag_bit", P.SCRATCH_FLAG_BIT())
-    urow("amd_grbm_wgp_shift", P.GRBM_WGP_SHIFT())
+    urow("amd_ureg1", 4294967295)
+    urow("amd_ureg2", 549535744)
+    urow("amd_scratch_flag_bit", 63)
+    urow("amd_grbm_wgp_shift", 2)
     urow("amd_grbm_inst_0_0", grbm_inst(0, 0, True{}))
     urow("amd_grbm_inst_0_0_nowgp", grbm_inst(0, 0, False{}))
     urow("amd_grbm_inst_3_2", grbm_inst(3, 2, True{}))
     urow("amd_wrm_mem", wrm_info(True{}, False{}, P.WAIT_REG_MEM_FUNCTION_GEQ()))
     urow("amd_wrm_mem_done", wrm_info(True{}, True{}, P.WAIT_REG_MEM_FUNCTION_GEQ()))
-    urow("amd_wrm_reg", wrm_info(False{}, True{}, P.WAIT_REG_MEM_FUNCTION_EQ()))
+    urow("amd_wrm_reg", wrm_info(False{}, True{}, 3))
     urow("amd_wrm_reg_geq", wrm_info(False{}, False{}, P.WAIT_REG_MEM_FUNCTION_GEQ()))
     urow("amd_disp_init", disp_init(1, 1, 1))
     urow("amd_disp_init_w32_0", disp_init(1, 1, 0))

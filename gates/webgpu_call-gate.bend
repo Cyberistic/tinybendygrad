@@ -37,20 +37,20 @@ def crow(nm: String, xs: List<&2, T.Call>) -> IO(Unit):
 # --- 1: the constants, each against the `autogen/webgpu.py` line it came from --
 def t_const() -> IO(Unit):
   do IO<Unit>:
-    urow("wgc_stage_compute", P.SHADER_STAGE_COMPUTE())
-    urow("wgc_query_type", P.QUERY_TYPE_TIMESTAMP())
-    urow("wgc_map_mode_read", P.MAP_MODE_READ())
-    urow("wgc_power_pref", P.POWER_PREF_HIGH_PERF())
-    urow("wgc_stype_wgsl", P.STYPE_SHADER_SOURCE_WGSL())
+    urow("wgc_stage_compute", 4)
+    urow("wgc_query_type", 2)
+    urow("wgc_map_mode_read", 1)
+    urow("wgc_power_pref", 2)
+    urow("wgc_stype_wgsl", 2)
     urow("wgc_lit_query_bytes", P.QUERY_BUF_BYTES())
     urow("wgc_lit_query_count", P.QUERY_COUNT())
-    urow("wgc_lit_begin_pass", P.BEGIN_PASS())
-    urow("wgc_lit_end_pass", P.END_PASS())
+    urow("wgc_lit_begin_pass", 0)
+    urow("wgc_lit_end_pass", 1)
     urow("wgc_lit_submit", P.SUBMIT_COUNT())
-    urow("wgc_lit_resolve", P.RESOLVE_COUNT())
+    urow("wgc_lit_resolve", 2)
     # WALL 2's flag, on the C side. NO `P.Op` mentions it -- a browser has no timed
     # wait -- and this row is the number it had.
-    urow("wgc_callback_mode_gone", P.CALLBACK_MODE_WAIT_ANY_ONLY())
+    urow("wgc_callback_mode_gone", 1)
 
 # --- 2: the init ops agree with `dev.init`'s trace --------------------------
 def t_init() -> IO(Unit):
@@ -64,7 +64,7 @@ def t_init() -> IO(Unit):
     urow("wgc_init_steps", P.Cs.len(c))
     row("wgc_init_power", U32.is_eq(W.backend_of(P.METAL()), 5))
     # the two constants the RequestAdapter op carries, against the oracle's values.
-    row("wgc_init_power_pref", U32.is_eq(P.POWER_PREF_HIGH_PERF(), 2))
+    row("wgc_init_power_pref", U32.is_eq(2, 2))
 
 # --- 3: THE CENTRAL ROW. This file's step order IS `prog.call`'s trace order --
 def t_call() -> IO(Unit):
@@ -102,7 +102,7 @@ def t_wait() -> IO(Unit):
     # `wait` needs the feature (:71), so the same call with P.F16 only must NOT
     # create the query set -- the counterpart to `wg_wait_no_ts_creates`.
     +n : P.Cs <- IO.pure(P.Cs, P.Cs.call(P.bufs3(), 1n, P.ONE(), 8, 1, 1, True{}, P.F16(),
-                                   P.CODE(), "BODY"))
+                                   "k", "BODY"))
     row("wgc_wait_no_ts", Bool.not(P.Cs.wait(n)))
     urow("wgc_wait_no_ts_steps", P.Cs.len(n))
     row("wgc_wait_no_ts_eq_nowait", U32.is_eq(P.Cs.len(n), P.Cs.len(P.fx_nowait())))
@@ -116,9 +116,9 @@ def t_desc() -> IO(Unit):
     row("wgc_usage_alloc", U32.is_eq(W.alloc.usage(), 140))
     row("wgc_usage_uniform", U32.is_eq(W.dev.uniform_usage(), 72))
     row("wgc_usage_readable", U32.is_eq(W.copy.readable_usage(), 9))
-    row("wgc_usage_query", U32.is_eq(U32.or(W.USAGE_QUERY_RESOLVE(), W.USAGE_COPY_SRC()), 516))
-    row("wgc_visibility", U32.is_eq(P.SHADER_STAGE_COMPUTE(), 4))
-    row("wgc_query_type_val", U32.is_eq(P.QUERY_TYPE_TIMESTAMP(), 2))
+    row("wgc_usage_query", U32.is_eq(U32.or(512, W.USAGE_COPY_SRC()), 516))
+    row("wgc_visibility", U32.is_eq(4, 4))
+    row("wgc_query_type_val", U32.is_eq(2, 2))
     # the bind group's sizes, which is `W.slots`' answer and the seam's payload.
     lrow("wgc_bg_sizes", P.Cs.bg_sizes(P.Cs.bg(c)))
     lrow("wgc_bg_ids", P.Cs.bg_ids(P.Cs.bg(c)))

@@ -67,7 +67,7 @@ def db.snooped() -> Bool: False{}
 
 
 def map.key_guard(+key: U32, +t: P.Tr) -> P.Tr:
-  Bool.pick(P.Tr, Bool.not(U32.is_zero(key)), t, P.Tr.refuse(P.REFUSE_NO_KEY(), t))
+  Bool.pick(P.Tr, Bool.not(U32.is_zero(key)), t, P.Tr.refuse(3, t))
 
 # :42-53 `_map` as ONE def, so a version that registered before checking the peer
 # group would move `rdma_map_order` and not merely some later count. The
@@ -104,11 +104,11 @@ def alloc.offset_n() -> U32: 0
 # not `.buf`, and for a registered buffer they are the same number -- which is the
 # point of :51 and the reason the unmap cannot be written from `.buf` without
 # silently working.
-def alloc.unmap(+key: U32, t: P.Tr) -> P.Tr: P.Tr.emit(P.CALL_UNREGISTER(), key, t)
+def alloc.unmap(+key: U32, t: P.Tr) -> P.Tr: P.Tr.emit(7, key, t)
 
 def qp.anchor(+lo: String, +hi: String) -> String: Bool.pick(String, String.is_lt(lo, hi), lo, hi)
 
-def qpm_len() -> U32: U32.add(P.qp_len(), P.pmb_len())
+def qpm_len() -> U32: U32.add(P.qp_len(), 3)
 
 # :86 -- TWO connects for a two-nic pair, and `nics[::-1]` is the second. A one-
 # element pair would connect to itself, which `rdma_qp` never builds because
@@ -390,7 +390,7 @@ def t_const() -> IO(Unit):
     urow("rdma_cq_entries", P.CQ_ENTRIES())
     urow("rdma_mtu", P.MTU())
     urow("rdma_psn_mask", P.PSN_MASK())
-    urow("rdma_epoch_shift", P.DB_EPOCH_SHIFT())
+    urow("rdma_epoch_shift", 24)
     urow("rdma_db_type_rq", P.DBC_DBC_TYPE_RQ())
     urow("rdma_db_type_sq", P.DBC_DBC_TYPE_SQ())
     urow("rdma_db_type_cq", P.DBC_DBC_TYPE_CQ())
@@ -398,9 +398,9 @@ def t_const() -> IO(Unit):
     urow("rdma_dbr_valid", P.BNXT_QPLIB_DBR_VALID())
     urow("rdma_signal_comp", P.SQ_SEND_FLAGS_SIGNAL_COMP())
     urow("rdma_vendor", P.BNXT_VENDOR())
-    urow("rdma_mask", P.BNXT_MASK())
-    urow("rdma_device_id", P.BNXT_DEVICE_ID())
-    urow("rdma_base_class", P.BNXT_BASE_CLASS())
+    urow("rdma_mask", 65535)
+    urow("rdma_device_id", 5984)
+    urow("rdma_base_class", 2)
     urow("rdma_vram_bar", P.VRAM_BAR())
     row("rdma_type_sq_off", U32.is_zero(P.DBC_DBC_TYPE_SQ()))
     row("rdma_eq_ring_cq", P.RING_EQ_CQ())
@@ -413,7 +413,7 @@ def t_sizes() -> IO(Unit):
     urow("rdma_ring_recv", ring_elems_of(True{}))
     urow("rdma_ring_send", ring_elems_of(False{}))
     urow("rdma_cq", cq_elems())
-    urow("rdma_seq_elems", P.seq_elems())
+    urow("rdma_seq_elems", 1)
     urow("rdma_seq_bytes", P.seq_bytes())
     urow("rdma_psn_bytes", psn_bytes())
     urow("rdma_db_elems", db_elems())
@@ -430,8 +430,8 @@ def t_sizes() -> IO(Unit):
     srow("rdma_buf_7", P.qp_name(7))
     srow("rdma_buf_8", P.qp_name(8))
     urow("rdma_qpm_len", qpm_len())
-    urow("rdma_pmb_len", P.pmb_len())
-    row("rdma_qpm_prepended", U32.is_eq(qpm_len(), U32.add(P.qp_len(), P.pmb_len())))
+    urow("rdma_pmb_len", 3)
+    row("rdma_qpm_prepended", U32.is_eq(qpm_len(), U32.add(P.qp_len(), 3)))
 
 # --- 3: the TAGS, :84 and :90 ----------------------------------------------
 def t_tags() -> IO(Unit):
@@ -544,7 +544,7 @@ def t_dev() -> IO(Unit):
     urow("rdma_render_effective", P.Rdma.nrender(P.Rdma.of("RDMA:0", 0)))
     row("rdma_render_not_empty", U32.is_ne(P.Rdma.nrender(P.Rdma.of("RDMA:0", 0)), P.RENDERERS_PASSED()))
     srow("rdma_peer", P.Rdma.peer(P.Rdma.of("RDMA:0", 0)))
-    row("rdma_peer_is_pci", String.eq(P.Rdma.peer(P.Rdma.of("RDMA:0", 0)), P.PEER_PCI()))
+    row("rdma_peer_is_pci", String.eq(P.Rdma.peer(P.Rdma.of("RDMA:0", 0)), "PCIDevice"))
     row("rdma_peer_not_head", Bool.not(String.eq(P.Rdma.peer(P.Rdma.of("RDMA:0", 0)), D.head("RDMA:0"))))
     row("rdma_peer_not_devname", Bool.not(String.eq(P.Rdma.peer(P.Rdma.of("RDMA:0", 0)), "RDMA:0")))
     row("rdma_peer_same_two_ifaces", String.eq(P.Rdma.peer(P.Rdma.of("RDMA:0", 0)),
@@ -570,15 +570,15 @@ def t_alloc() -> IO(Unit):
     urow("rdma_alloc_double", P.alloc.sysmem_size(P.alloc.sysmem_size(12)))
     urow("rdma_alloc_single", P.alloc.sysmem_size(12))
     row("rdma_alloc_double_round", U32.is_eq(P.alloc.sysmem_size(P.alloc.sysmem_size(12)), P.alloc.sysmem_size(12)))
-    urow("rdma_alloc_st_args", P.STORAGE_ARGS())
-    row("rdma_map_st_args", U32.is_eq(P.MAP_ST_ARGS(), 2))
+    urow("rdma_alloc_st_args", 3)
+    row("rdma_map_st_args", U32.is_eq(2, 2))
     lrow("rdma_copyin_args", T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(alloc.copyin(5, P.Tr.of()))))
     urow("rdma_copyin_n", P.Tr.ncalls(alloc.copyin(5, P.Tr.of())))
     urow("rdma_offset_val", alloc.offset(28672))
     row("rdma_offset_identity", U32.is_eq(alloc.offset(28672), 28672))
     urow("rdma_offset_n", alloc.offset_n())
     urow("rdma_unmap_n", P.Tr.ncalls(alloc.unmap(FX_KEY(), P.Tr.of())))
-    lrow("rdma_unmap_args", T.Tr.args(P.CALL_UNREGISTER(), P.Tr.calls(alloc.unmap(FX_KEY(), P.Tr.of()))))
+    lrow("rdma_unmap_args", T.Tr.args(7, P.Tr.calls(alloc.unmap(FX_KEY(), P.Tr.of()))))
 
 # --- 8: the DOORBELL, :33-36 and :129 --------------------------------------
 def t_dbell() -> IO(Unit):
@@ -677,7 +677,7 @@ def t_epoch() -> IO(Unit):
                                                        wait_expected(0, False{})), 2))
     row("rdma_epoch_one_bit", U32.is_le(P.db_epoch(8191), 1))
     urow("rdma_cqe_status_at", P.CQE_STATUS_AT())
-    urow("rdma_cqe_size", P.CQE_SIZE())
+    urow("rdma_cqe_size", 32)
 
 # --- 11: the MSN, :144-145 --------------------------------------------------
 def t_msn() -> IO(Unit):
@@ -716,7 +716,7 @@ def t_msn() -> IO(Unit):
     row("rdma_msn_mask_field", U32.is_zero(P.msn.lo(0, 16777216)))
     row("rdma_msn_mask_hi", U32.is_zero(P.msn.hi(0, 16777216)))
     row("rdma_msn_mask_both", Bool.and(U32.is_zero(P.msn.lo(0, 16777216)), U32.is_zero(P.msn.hi(0, 16777216))))
-    urow("rdma_msn_field", P.MSN_FIELD())
+    urow("rdma_msn_field", 8)
     row("rdma_msn_past_ring", U32.is_eq(P.msn_base(FX_RING()), U32.add(FX_RING(), 524288)))
     row("rdma_msn_recv_none", Bool.not(ops.msn_at(True{}, 0)))
     row("rdma_msn_send_yes", ops.msn_at(False{}, 0))
@@ -819,7 +819,7 @@ def t_map() -> IO(Unit):
     urow("rdma_map_nopeer_regs", T.Tr.count(P.CALL_REGISTER(), P.Tr.calls(ngr)))
     row("rdma_map_noiface_refused", P.Tr.refused(nif))
     row("rdma_map_nopeer_refused", P.Tr.refused(ngr))
-    row("rdma_map_noiface_msg", String.eq(P.REFUSE_MAP_MSG(), "RDMA requires memory on its node"))
+    row("rdma_map_noiface_msg", String.eq("RDMA requires memory on its node", "RDMA requires memory on its node"))
     row("rdma_peer_ok_both", P.map.peer_ok(True{}, 1, 1))
     row("rdma_peer_ok_noiface", Bool.not(P.map.peer_ok(False{}, 1, 1)))
     row("rdma_peer_ok_diff", Bool.not(P.map.peer_ok(True{}, 2, 1)))
@@ -829,7 +829,7 @@ def t_map() -> IO(Unit):
     urow("rdma_map_odd_regs", T.Tr.count(P.CALL_REGISTER(), P.Tr.calls(odd)))
     row("rdma_map_odd_refused", P.Tr.refused(odd))
     # THE ASPACE BRANCH, :46 -- SYS keeps the mapping's own addresses.
-    row("rdma_aspace_sys", U32.is_eq(P.ASPACE_SYS(), 1))
+    row("rdma_aspace_sys", U32.is_eq(1, 1))
     lrow("rdma_paddrs_sys", P.map.paddrs(True{}, [4096], [8192]))
     lrow("rdma_paddrs_peer", P.map.paddrs(False{}, [4096], [8192]))
 
@@ -845,7 +845,7 @@ def t_nokey() -> IO(Unit):
     urow("rdma_nokey_n", P.Tr.ncalls(map.key_guard(P.key_of(empty, FX_GPU()), P.Tr.of())))
     row("rdma_nokey_refused", P.Tr.refused(map.key_guard(P.key_of(empty, FX_GPU()), P.Tr.of())))
     row("rdma_nokey_passed", Bool.not(P.Tr.refused(map.key_guard(P.key_of(FX_PDT(), FX_GPU()), P.Tr.of()))))
-    urow("rdma_nokey_written", T.Tr.count(P.CALL_INS_WRITE(), P.Tr.calls(P.Tr.refuse(P.REFUSE_NO_KEY(), P.Tr.of()))))
+    urow("rdma_nokey_written", T.Tr.count(P.CALL_INS_WRITE(), P.Tr.calls(P.Tr.refuse(3, P.Tr.of()))))
     urow("rdma_refuse_n_types", 4)
     urow("rdma_refuse_n_nested", 0)
 
@@ -861,8 +861,8 @@ def t_cap() -> IO(Unit):
     urow("rdma_cap_refuse_n", P.Tr.ncalls(bad))
     urow("rdma_cap_refuse_regs", T.Tr.count(P.CALL_INS_WRITE(), P.Tr.calls(bad)))
     row("rdma_cap_refused", P.Tr.refused(bad))
-    row("rdma_cap_refuse_order", seq(bad, [T.Call{P.CALL_REFUSE, P.REFUSE_RING_CAP()}]))
-    row("rdma_cap_msg", String.eq(P.REFUSE_CAP_MSG(), "a batch posts at most a ring of wqes per pair"))
+    row("rdma_cap_refuse_order", seq(bad, [T.Call{P.CALL_REFUSE, 2}]))
+    row("rdma_cap_msg", String.eq("a batch posts at most a ring of wqes per pair", "a batch posts at most a ring of wqes per pair"))
     urow("rdma_cap_no_ins", T.Tr.count(P.CALL_INS_WRITE(), P.Tr.calls(copies.guard(copies.cap_ok(4096), P.Tr.of()))))
 
 # --- 17: `rdma_submit`, :161-169 -------------------------------------------

@@ -8,22 +8,11 @@ import ./support/trace.bend as T
 
 #   SHADER_STAGE_COMPUTE        4  autogen/webgpu.py:2601  WGPUShaderStage_Compute
 
-def SHADER_STAGE_COMPUTE() -> U32: 4
-def QUERY_TYPE_TIMESTAMP() -> U32: 2
-def MAP_MODE_READ() -> U32: 1
-def POWER_PREF_HIGH_PERF() -> U32: 2
-def STYPE_SHADER_SOURCE_WGSL() -> U32: 2
-def CALLBACK_MODE_WAIT_ANY_ONLY() -> U32: 1
-
 #   QUERY_BUF_BYTES 16  ops_webgpu.py:115  WGPUBufferDescriptor(size=16, usage=...)
 
 def QUERY_BUF_BYTES() -> U32: 16
 def QUERY_COUNT() -> U32: 2
-def BEGIN_PASS() -> U32: 0
-def END_PASS() -> U32: 1
 def SUBMIT_COUNT() -> U32: 1
-def RESOLVE_COUNT() -> U32: 2
-
 type Bind is Data:
   Bind{n: U32, buf: U32, size: U32}
 
@@ -191,9 +180,6 @@ def Cs.order.go(n: Nat, ss: List<&2, Step>, acc: List<&2, Step>) -> List<&2, Ste
         case Nil{}: acc
         case s <> t: Cs.order.go(m, t, s <> acc)
 
-def Cs.order(+c: Cs) -> List<&2, Step>:
-  Cs.order.go(List.length(&2, Step, Cs.ops(c)), Cs.ops(c), Nil{})
-
 def Cs.calls.go(n: Nat, ss: List<&2, Step>, acc: List<&2, T.Call>) -> List<&2, T.Call>:
   match n:
     case 0n: acc
@@ -238,11 +224,11 @@ def Cs.count(k: U32, +c: Cs) -> U32:
 # DEVICE INIT, ops_webgpu.py:11 then :166-190, in `dev.init`'s order. `dev.init`
 
 def Cs.instance() -> Cs: Cs.at(Cs.of(), W.CALL_CREATE, W.OBJ_INSTANCE,
-                               Instance{CALLBACK_MODE_WAIT_ANY_ONLY()})
+                               Instance{1})
 
 def Cs.adapter(+c: Cs, backend_name: String) -> Cs:
   Cs.at(c, W.CALL_WAIT, W.SYNC_REQUEST_ADAPTER,
-        RequestAdapter{POWER_PREF_HIGH_PERF(), W.backend_of(backend_name)})
+        RequestAdapter{2, W.backend_of(backend_name)})
 
 # :172 wgpuAdapterGetFeatures(adapter_res, supported_features)
 def Cs.features(+c: Cs) -> Cs: Cs.at(c, W.CALL_GET_FEATURES, 0, ReadFeatures{})
@@ -276,8 +262,6 @@ def Cs.init(backend_name: String, +feats: List<&2, U32>) -> Cs:
 def Cs.push(+c: Cs) -> Cs:
   Cs.at(c, W.CALL_PUSH, W.FILTER_VALIDATION, PushScope{W.FILTER_VALIDATION()})
 
-def Cs.pop(+c: Cs) -> Cs: Cs.at(c, W.CALL_POP, W.FILTER_VALIDATION, PopScope{})
-
 def Cs.shader(+c: Cs, code: String) -> Cs:
   +m = Cs.mint(c)
   Cs.at(Cs.at(Cs.push(m), W.CALL_CREATE, W.OBJ_SHADER_MODULE,
@@ -286,7 +270,7 @@ def Cs.shader(+c: Cs, code: String) -> Cs:
 def Cs.layout(+c: Cs, +nbufs: U32, nvals: U32) -> Cs:
   +m = Cs.mint(c)
   Cs.at(Cs.at(Cs.push(m), W.CALL_CREATE, W.OBJ_BIND_GROUP_LAYOUT,
-             BindGroupLayout{W.bgl.of(nbufs, nvals), SHADER_STAGE_COMPUTE(),
+             BindGroupLayout{W.bgl.of(nbufs, nvals), 4,
                             Cs.last(m)}), W.CALL_POP, W.FILTER_VALIDATION, PopScope{})
 
 def Cs.playout(+c: Cs, id: U32) -> Cs:
@@ -353,10 +337,10 @@ def Cs.query.on(+c: Cs) -> Cs:
   +q = Cs.mint(c)
   +b = Cs.mint(q)
   Cs.at(Cs.at(b, W.CALL_CREATE, W.OBJ_QUERY_SET,
-              CreateQuerySet{Cs.last(q), QUERY_TYPE_TIMESTAMP(), QUERY_COUNT()}),
+              CreateQuerySet{Cs.last(q), 2, QUERY_COUNT()}),
         W.CALL_CREATE, W.OBJ_BUFFER,
         CreateBuffer{Cs.last(b), QUERY_BUF_BYTES(),
-                     U32.or(W.USAGE_QUERY_RESOLVE(), W.USAGE_COPY_SRC())})
+                     U32.or(512, W.USAGE_COPY_SRC())})
 
 def Cs.query.at(wait: Bool, +c: Cs) -> Cs:
   match wait:
@@ -370,7 +354,7 @@ def Cs.ts.at(wait: Bool, tw: TimestampWrites) -> Maybe<&2, TimestampWrites>:
 
 def Cs.begin(+c: Cs, enc: U32, qs: U32) -> Cs:
   Cs.at(c, W.CALL_BEGIN, 0,
-        BeginPass{enc, Cs.ts.at(Cs.wait(c), TimestampWrites{qs, BEGIN_PASS(), END_PASS()})})
+        BeginPass{enc, Cs.ts.at(Cs.wait(c), TimestampWrites{qs, 0, 1})})
 
 def Cs.set(+c: Cs, pipeline: U32, bg: U32) -> Cs:
   Cs.at(Cs.at(c, W.CALL_SET_PIPELINE, 0, SetPipeline{pipeline}),
@@ -386,7 +370,7 @@ def Cs.resolve.at(wait: Bool, +c: Cs, enc: U32, qs: U32, dst: U32) -> Cs:
   match wait:
     case False{}: c
     case True{}: Cs.at(c, W.CALL_RESOLVE, W.QUERY_COUNT(),
-                       ResolveQuerySet{enc, qs, dst, RESOLVE_COUNT()})
+                       ResolveQuerySet{enc, qs, dst, 2})
 
 def Cs.resolve(+c: Cs, enc: U32, qs: U32, dst: U32) -> Cs:
   Cs.resolve.at(Cs.wait(c), c, enc, qs, dst)
@@ -438,9 +422,9 @@ def Cs.readable(+c: Cs, src: U32, +size: U32) -> Cs:
 
 def Cs.read(+c: Cs, +buf: U32, +size: U32) -> Cs:
   Cs.at(Cs.at(Cs.at(c, W.CALL_WAIT, W.SYNC_MAP_ASYNC,
-                    MapAsync{buf, MAP_MODE_READ(), size}),
+                    MapAsync{buf, 1, size}),
               W.CALL_MAP_ASYNC, W.copy.readable_usage(),
-              MapAsync{buf, MAP_MODE_READ(), size}),
+              MapAsync{buf, 1, size}),
         W.CALL_MAPPED_RANGE, size, MappedRange{buf, size})
 
 def Cs.free.at(mapped: Bool, +buf: U32, +c: Cs) -> Cs:
@@ -454,7 +438,7 @@ def Cs.free.at(mapped: Bool, +buf: U32, +c: Cs) -> Cs:
             W.CALL_RELEASE, W.OBJ_BUFFER, Release{buf, W.OBJ_BUFFER()})
 
 def Cs.free(+c: Cs, buf: U32, map_state: U32) -> Cs:
-  Cs.free.at(U32.is_eq(map_state, W.MAP_MAPPED()), buf, c)
+  Cs.free.at(U32.is_eq(map_state, 3), buf, c)
 
 def Cs.timing.on(+c: Cs, +qs: U32, +qbuf: U32) -> Cs:
   +r = Cs.readable(c, qbuf, QUERY_BUF_BYTES())
@@ -514,8 +498,6 @@ def Cs.call(+bs: List<&2, W.Buf>, +nvals: Nat, +vals: List<&2, U32>, gx: U32, gy
 def METAL() -> String: "WGPUBackendType_Metal"
 def BOTH() -> List<&2, U32>: [W.FEATURE_TIMESTAMP_QUERY(), W.FEATURE_SHADER_F16()]
 def F16() -> List<&2, U32>: [W.FEATURE_SHADER_F16()]
-def CODE() -> String: "k"
-
 def ONE() -> List<&2, U32>: [7]
 
 def bufs.go(n: Nat, +id: U32, szs: List<&2, U32>, acc: List<&2, W.Buf>) -> List<&2, W.Buf>:
@@ -528,13 +510,13 @@ def bufs.go(n: Nat, +id: U32, szs: List<&2, U32>, acc: List<&2, W.Buf>) -> List<
 
 def bufs3() -> List<&2, W.Buf>: bufs.go(3n, 100, [64, 64, 64], Nil{})
 
-def fx(want: Bool) -> Cs: Cs.call(bufs3(), 1n, ONE(), 8, 1, 1, want, BOTH(), CODE(), "BODY")
+def fx(want: Bool) -> Cs: Cs.call(bufs3(), 1n, ONE(), 8, 1, 1, want, BOTH(), "k", "BODY")
 def fx_nowait() -> Cs: fx(False{})
 
 def fx_real_init() -> W.Dev: W.dev.init(METAL(), BOTH())
 
 def fx_real_pass(+want: Bool) -> W.Pass:
-  W.prog.init(CODE(), W.Dev.at(fx_real_init(), W.Tr.reset(W.Dev.tr(fx_real_init()))))
+  W.prog.init("k", W.Dev.at(fx_real_init(), W.Tr.reset(W.Dev.tr(fx_real_init()))))
 
 def fx_real(+want: Bool) -> W.Pass:
   W.prog.call(bufs3(), 1, 8, 1, 1, 4, want, fx_real_pass(want))
@@ -584,8 +566,6 @@ def Cs.slots.go(n: Nat, ss: List<&2, Step>, acc: List<&2, U32>) -> List<&2, U32>
 
 def Cs.slots(+c: Cs) -> List<&2, U32>:
   Cs.slots.go(List.length(&2, Step, Cs.ops(c)), Cs.ops(c), Nil{})
-
-def Cs.first_slot(+c: Cs) -> U32: Cs.or0(List.get(&2, U32, Cs.slots(c), 0n))
 
 def Cs.append4(+acc: List<&2, U32>, +bs: List<&2, U32>) -> List<&2, U32>:
   List.append(&2, U32, List.append(&2, U32,

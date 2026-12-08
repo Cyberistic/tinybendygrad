@@ -45,39 +45,19 @@ def CALL_GET_LIMITS() -> U32: 22
 
 # the six `synchronous`-wrapped calls, :45-50.
 def SYNC_MAP_ASYNC() -> U32: 1
-def SYNC_POP_ERROR_SCOPE() -> U32: 2
 def SYNC_CREATE_PIPELINE() -> U32: 3
 def SYNC_REQUEST_ADAPTER() -> U32: 4
 def SYNC_REQUEST_DEVICE() -> U32: 5
-def SYNC_WORK_DONE() -> U32: 6
-
 # has_emsg, :45-50. TRUE for 1,3,4,5; FALSE for 2,6.
-def SYNC_HAS_EMSG() -> U32: 1
 def SYNC_NO_EMSG() -> U32: 2
 
 # the :41 collapse.
-def SYNC_NONE() -> U32: 0
-def SYNC_ONE() -> U32: 1
-def SYNC_MANY() -> U32: 2
-
-def SYNC_MISSING() -> String: "None"
-
-def BIND_UNIFORM() -> U32: 1
-def BIND_STORAGE() -> U32: 2
 def FILTER_VALIDATION() -> U32: 1
 def MAP_UNMAPPED() -> U32: 1
-def MAP_MAPPED() -> U32: 3
 def FEATURE_TIMESTAMP_QUERY() -> U32: 3
 def FEATURE_SHADER_F16() -> U32: 8
-def USAGE_MAP_READ() -> U32: 1
 def USAGE_COPY_SRC() -> U32: 4
-def USAGE_COPY_DST() -> U32: 8
-def USAGE_UNIFORM() -> U32: 64
-def USAGE_STORAGE() -> U32: 128
-def USAGE_QUERY_RESOLVE() -> U32: 512
-def STATUS_SUCCESS() -> U32: 1
 def BIND_GROUP_INDEX() -> U32: 0
-def UNIFORM_SIZE() -> U32: 4
 def QUERY_COUNT() -> U32: 2
 def QUERY_BUF_SIZE() -> U32: 16
 
@@ -233,7 +213,7 @@ def sync_name.two.at(which: Nat) -> String:
 def sync_name.two(which: U32) -> String: sync_name.two.at(U32.to_nat(which))
 
 def sync_name.map_async3() -> String: "WGPUBufferMapAsyncStatus_ValidationError"
-def sync_name.pop3() -> String: SYNC_MISSING()
+def sync_name.pop3() -> String: "None"
 def sync_name.pipeline3() -> String: "WGPUCreatePipelineAsyncStatus_ValidationError"
 def sync_name.adapter3() -> String: "WGPURequestAdapterStatus_Unavailable"
 def sync_name.device3() -> String: "WGPURequestDeviceStatus_Error"
@@ -250,8 +230,6 @@ def sync_name.three.at(which: Nat) -> String:
 
 def sync_name.three(which: U32) -> String: sync_name.three.at(U32.to_nat(which))
 
-def UNDER() -> Char: Char.from_u32(95)
-
 def sync_us.go(n: Nat, +pos: U32, +at: U32, cs: List<&2, Char>) -> U32:
   match n:
     case 0n: at
@@ -259,7 +237,7 @@ def sync_us.go(n: Nat, +pos: U32, +at: U32, cs: List<&2, Char>) -> U32:
       match cs:
         case Nil{}: at
         case h <> t: sync_us.go(m, U32.add(pos, 1),
-          Bool.pick(U32, Char.is_eq(h, UNDER()), U32.add(pos, 1), at), t)
+          Bool.pick(U32, Char.is_eq(h, Char.from_u32(95)), U32.add(pos, 1), at), t)
 
 def sync_us.at(n: Nat, cs: List<&2, Char>) -> U32: sync_us.go(n, 0, 0, cs)
 
@@ -271,7 +249,7 @@ def sync_name.of.err(+which: U32, status: U32) -> String:
   Bool.pick(String, U32.is_eq(status, 2), sync_name.two(which), sync_name.three(which))
 
 def sync_name.of(+which: U32, +status: U32) -> String:
-  Bool.pick(String, U32.is_eq(status, STATUS_SUCCESS()), "Success", sync_name.of.err(which, status))
+  Bool.pick(String, U32.is_eq(status, 1), "Success", sync_name.of.err(which, status))
 
 # ops_webgpu.py:11, :166-190 -- device init. The order is the ported structure
 
@@ -404,11 +382,11 @@ def dev.free.at(mapped: Bool, +id: U32, +t: Tr) -> Tr:
     case False{}: Tr.emit(CALL_RELEASE, id, Tr.emit(CALL_DESTROY, id, t))
 
 def dev.free(map_state: U32, id: U32, t: Tr) -> Tr:
-  dev.free.at(U32.is_eq(map_state, MAP_MAPPED()), id, t)
+  dev.free.at(U32.is_eq(map_state, 3), id, t)
 
 # ops_webgpu.py:201-205 -- `create_uniform`. one 4-byte Uniform|CopyDst buffer,
 
-def dev.uniform_usage() -> U32: U32.or(USAGE_UNIFORM(), USAGE_COPY_DST())
+def dev.uniform_usage() -> U32: U32.or(64, 8)
 
 def dev.uniform_bytes.go(n: Nat, +v: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -439,14 +417,14 @@ def copy.write(bytes: List<&2, U32>, t: Tr) -> Tr:
   Tr.emit(CALL_WRITE, U32.from_nat(List.length(&2, U32, bytes)), t)
 
 # ops_webgpu.py:150-163 -- the allocator.
-def alloc.usage() -> U32: U32.or(U32.or(USAGE_STORAGE(), USAGE_COPY_DST()), USAGE_COPY_SRC())
+def alloc.usage() -> U32: U32.or(U32.or(128, 8), USAGE_COPY_SRC())
 
 # `round_up` is helpers.py:247 `ceildiv(x, y) * y`.
 def alloc.size(nbytes: U32) -> U32: H.round_up_u32(nbytes, 4)
 
 def copy.write_len(nbytes: U32) -> U32: H.round_up_u32(nbytes, 4)
 
-def copy.readable_usage() -> U32: U32.or(USAGE_COPY_DST(), USAGE_MAP_READ())
+def copy.readable_usage() -> U32: U32.or(8, 1)
 
 def copy.readable(+size: U32, +t: Tr) -> Made:
   Made{Buf{Tr.here(t), size},
@@ -512,7 +490,7 @@ def prog.init(entry: String, d: Dev) -> Pass:
 
 def bgl.entry.put(+i: U32, nbufs: U32, acc: List<&2, Bgl>) -> List<&2, Bgl>:
   Bgl{U32.add(i, 1),
-      Bool.pick(U32, U32.is_ge(i, nbufs), BIND_UNIFORM(), BIND_STORAGE())} <> acc
+      Bool.pick(U32, U32.is_ge(i, nbufs), 1, 2)} <> acc
 
 def bgl.of.go(n: Nat, +i: U32, +nbufs: U32, acc: List<&2, Bgl>) -> List<&2, Bgl>:
   match n:
@@ -521,7 +499,7 @@ def bgl.of.go(n: Nat, +i: U32, +nbufs: U32, acc: List<&2, Bgl>) -> List<&2, Bgl>
 
 # `bgl_entry(0, 'Uniform'), *(bgl_entry(i+1, ...) for i in range(len(bufs)+len(vals)))`
 def bgl.of(+nbufs: U32, nvals: U32) -> List<&2, Bgl>:
-  List.append(&2, Bgl, [Bgl{0, BIND_UNIFORM()}],
+  List.append(&2, Bgl, [Bgl{0, 1}],
     bgl.of.go(U32.to_nat(U32.add(nbufs, nvals)), 0, nbufs, Nil{}))
 
 def bgl.flat(xs: List<&2, Bgl>, acc: List<&2, U32>) -> List<&2, U32>:
@@ -532,7 +510,7 @@ def bgl.flat(xs: List<&2, Bgl>, acc: List<&2, U32>) -> List<&2, U32>:
 def slots.vals(n: Nat, acc: List<&2, Slot>) -> List<&2, Slot>:
   match n:
     case 0n: acc
-    case 1n+m: slots.vals(m, List.append(&2, Slot, acc, [Slot{False{}, UNIFORM_SIZE()}]))
+    case 1n+m: slots.vals(m, List.append(&2, Slot, acc, [Slot{False{}, 4}]))
 
 def slots.bufs(n: Nat, bs: List<&2, Buf>, acc: List<&2, Slot>) -> List<&2, Slot>:
   match n:
@@ -543,7 +521,7 @@ def slots.bufs(n: Nat, bs: List<&2, Buf>, acc: List<&2, Slot>) -> List<&2, Slot>
         case Buf{id, sz} <> t: slots.bufs(m, t, List.append(&2, Slot, acc, [Slot{True{}, sz}]))
 
 def slots(+bs: List<&2, Buf>, nvals: Nat) -> List<&2, Slot>:
-  slots.vals(nvals, slots.bufs(List.length(&2, Buf, bs), bs, [Slot{False{}, UNIFORM_SIZE()}]))
+  slots.vals(nvals, slots.bufs(List.length(&2, Buf, bs), bs, [Slot{False{}, 4}]))
 
 # THE TABLE IS IN `.agents/slop/tables/runtime-ops_webgpu-1059.md` -- ops_webgpu.py:69-147 -- one program call, as the step list it is. Every step is
 def pass.geometry(p: Pass, gx: U32, gy: U32, gz: U32, local: U32, want: Bool) -> Pass:
@@ -574,7 +552,7 @@ def pass.uniforms.put(p: Pass, is_buf: Bool, sz: U32) -> Pass:
                gx, gy, gz, wait, t}
         case False{}:
           Pass{module, entry, feats, ls, nentries,
-               List.append(&2, U32, sizes, [UNIFORM_SIZE()]), gx, gy, gz, wait,
+               List.append(&2, U32, sizes, [4]), gx, gy, gz, wait,
                Tr.emit(CALL_CREATE, OBJ_BUFFER, t)}
 
 def pass.uniforms.go(n: Nat, p: Pass, ss: List<&2, Slot>) -> Pass:

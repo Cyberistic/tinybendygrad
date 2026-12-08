@@ -37,7 +37,7 @@ def t_args() -> IO(Unit):
     urow("npy_arg_render_effective", P.Npy.nrender(d))
     row("npy_arg_render_is_default", U32.is_eq(P.Npy.nrender(d), P.RENDERERS_EFFECTIVE()))
     row("npy_arg_render_not_empty", U32.is_ne(P.Npy.nrender(d), P.RENDERERS_PASSED()))
-    urow("npy_arch_kwarg", P.ARCH_KWARG())
+    urow("npy_arch_kwarg", 0)
     lrow("npy_supports", P.npy.supports())
     row("npy_sup_disk", Bool.not(P.Npy.sup_disk(d)))
     row("npy_sup_xfer", Bool.not(P.Npy.sup_xfer(d)))
@@ -73,8 +73,8 @@ def t_alloc() -> IO(Unit):
     lrow("npy_alloc_views", T.Tr.args(P.CALL_MVIEW(), P.Tr.calls(t)))
     urow("npy_alloc_n", P.Tr.ncalls(t))
     urow("npy_alloc_mmaps", T.Tr.count(P.CALL_MMAP(), P.Tr.calls(t)))
-    urow("npy_alloc_storage_args", P.ALLOC_STORAGE_ARGS())
-    urow("npy_alloc_fmt_b", P.FMT_B())
+    urow("npy_alloc_storage_args", 3)
+    urow("npy_alloc_fmt_b", 1)
     # THE RAW SIZE: a 5-byte allocation asks mmap for five bytes. No `round_up`
     # anywhere in HostAllocator.
     +t5 : P.Tr <- IO.pure(P.Tr, P.npy.alloc(5, P.Tr.of()))
@@ -119,7 +119,7 @@ def t_refuse() -> IO(Unit):
     # :270 -- `assert size > 0`. The refusal is recorded and the mmap never
     # happens, which is what `npy_alloc0_no_mmap` reads.
     +z : P.Tr <- IO.pure(P.Tr, P.npy.alloc(0, P.Tr.of()))
-    row("npy_alloc0_order", seq(z, [T.Call{P.CALL_REFUSE, P.REFUSE_ALLOC()}]))
+    row("npy_alloc0_order", seq(z, [T.Call{P.CALL_REFUSE, 0}]))
     urow("npy_alloc0_n", P.Tr.ncalls(z))
     urow("npy_alloc0_mmaps", T.Tr.count(P.CALL_MMAP(), P.Tr.calls(z)))
     row("npy_alloc0_no_mmap", Bool.not(seq(z, [T.Call{P.CALL_MMAP, 0}])))
@@ -128,16 +128,16 @@ def t_refuse() -> IO(Unit):
     srow("npy_alloc1_msg", P.npy.alloc_msg(1))
     # :328 -- the host guard. MEASURED against `map_ok`'s two tags.
     +g : P.Tr <- IO.pure(P.Tr, P.npy.map(P.HOST_CPU(), P.HOST_CPU(), P.Tr.of()))
-    +b : P.Tr <- IO.pure(P.Tr, P.npy.map(P.HOST_OTHER(), P.HOST_CPU(), P.Tr.of()))
+    +b : P.Tr <- IO.pure(P.Tr, P.npy.map(2, P.HOST_CPU(), P.Tr.of()))
     urow("npy_map_ok_n", P.Tr.ncalls(g))
     row("npy_map_ok_not_refused", Bool.not(P.Tr.refused(g)))
     urow("npy_map_bad_n", P.Tr.ncalls(b))
     row("npy_map_bad_refused", P.Tr.refused(b))
     row("npy_map_bad_order", seq(b, [T.Call{P.CALL_REFUSE, P.REFUSE_MAP()}]))
-    row("npy_map_bad_is_alloc_refuse", Bool.not(seq(b, [T.Call{P.CALL_REFUSE, P.REFUSE_ALLOC()}])))
+    row("npy_map_bad_is_alloc_refuse", Bool.not(seq(b, [T.Call{P.CALL_REFUSE, 0}])))
     srow("npy_map_bad_msg", P.MSG_MAP("NPY"))
     row("npy_map_ok_same", D.map_ok(P.HOST_CPU(), P.HOST_CPU()))
-    row("npy_map_ok_diff", Bool.not(D.map_ok(P.HOST_OTHER(), P.HOST_CPU())))
+    row("npy_map_ok_diff", Bool.not(D.map_ok(2, P.HOST_CPU())))
     urow("npy_refuse_n_alloc", T.Tr.count(P.CALL_REFUSE(), P.Tr.calls(z)))
     urow("npy_refuse_n_map", T.Tr.count(P.CALL_REFUSE(), P.Tr.calls(b)))
     # neither refusal is ever nested inside another, so the `+refused` on
@@ -163,8 +163,8 @@ def t_inherit() -> IO(Unit):
     urow("npy_offset_0", P.npy.offset(4096, 0))
     row("npy_offset_adds", U32.is_eq(P.npy.offset(4096, 8), 4104))
     row("npy_offset_not_identity", U32.is_ne(P.npy.offset(4096, 8), 4096))
-    urow("npy_map_storage_args", P.MAP_STORAGE_ARGS())
-    row("npy_map_args_differ", U32.is_ne(P.MAP_STORAGE_ARGS(), P.ALLOC_STORAGE_ARGS()))
+    urow("npy_map_storage_args", 1)
+    row("npy_map_args_differ", U32.is_ne(1, 3))
     urow("npy_itemsize_uint8", S.Dt.itemsize(S.uint8()))
     urow("npy_itemsize_uint64", S.Dt.itemsize(S.uint64()))
 

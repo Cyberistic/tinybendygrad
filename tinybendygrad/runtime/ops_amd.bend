@@ -6,97 +6,40 @@ import ../device.bend as D
 import ./support/trace.bend as T
 
 # ops_amd.py:36, "based on a comment in nvd.h".
-def EVENT_INDEX_PARTIAL_FLUSH() -> U32: 4
 # :37-39. The three `WAIT_REG_MEM_FUNCTION_*`.
-def WAIT_REG_MEM_FUNCTION_EQ() -> U32: 3
-def WAIT_REG_MEM_FUNCTION_NEQ() -> U32: 4
 def WAIT_REG_MEM_FUNCTION_GEQ() -> U32: 5
-def AQL_HDR() -> U32: 5376
-def HSA_PACKET_HEADER_BARRIER_BIT() -> U32: 8
-def HSA_FENCE_SCOPE_SYSTEM() -> U32: 4
-def HSA_PACKET_HEADER_SCACQUIRE_FENCE_SCOPE_BIT() -> U32: 10
-def HSA_PACKET_HEADER_SCRELEASE_FENCE_SCOPE_BIT() -> U32: 11
 def HSA_PACKET_HEADER_TYPE() -> U32: 0
-def HSA_PACKET_TYPE_KERNEL_DISPATCH() -> U32: 2
-def HSA_PACKET_TYPE_VENDOR_SPECIFIC() -> U32: 0
-def HSA_KERNEL_DISPATCH_PACKET_SETUP_DIMENSIONS() -> U32: 0
 # `hsa.AMD_KERNEL_CODE_PROPERTIES_*`. The two bits :553 and :560 read.
-def KPROPS_EDP_BIT() -> U32: 1
-def KPROPS_EPS_BIT() -> U32: 0
 # `hsa.amd_queue_t`, :929-930. `AMD_QUEUE_PROPERTIES_IS_PTR64 | ENABLE_PROFILING`.
-def QPROP_IS_PTR64_BIT() -> U32: 1
-def QPROP_PROFILING_BIT() -> U32: 3
-def PKT_BYTES() -> U32: 64
-def PKT_HEAD() -> U32: 12
-def PKT_MID() -> U32: 8
 def PKT_TAIL() -> U32: 16
 def DESC_BYTES() -> U32: 64
-def LDS_GRANULE() -> U32: 512
-def LDS_MASK() -> U32: 511
 # :556, `rsrc1 | ((1<<20) if dev.target[0]==11 else 0)` -- priv=1 for cwsr.
-def RSRC1_PRIV_BIT_GFX11() -> U32: 20
 # :557, `rsrc2 | (lds<<15)`.
-def RSRC2_LDS_SHIFT() -> U32: 15
 # :557, `wave32=bool(kernel_code_properties & 1024)`.
-def WAVE32_BIT() -> U32: 10
 # :883/:996, `mmap.PAGESIZE`.
 def PAGESIZE() -> U32: 4096
 # :976-977, the scratch alignment ladder, keyed on `target[0] != 9`.
 def LANES_PER_WAVE() -> U32: 64
-def GETADDR_BYTES() -> U32: 8
-def MEM_ALIGN_GFX9() -> U32: 1024
-def MEM_ALIGN_NEW() -> U32: 256
 # :974/:990, the floor on a private segment.
-def PRIV_FLOOR() -> U32: 128
 # :951-952, the four per-CU sizes in `wg_data_size`.
-def SGRP_PER_CU() -> U32: 16384
-def HWREG_PER_CU() -> U32: 4096
-def LDS_PER_CU_GFX9_5() -> U32: 65536
-def VGPR_PER_CU_HEAVY() -> U32: 393216
-def VGPR_PER_CU_GFX9() -> U32: 524288
-def VGPR_PER_CU_LIGHT() -> U32: 262144
-def CTL_WAVES_GFX9() -> U32: 8
-def CTL_WAVES_NEW() -> U32: 12
 # :956, the ring size, and :957 the eop buffer.
 def RING_USB() -> U32: U32.shln(1, 20n)
 def RING_HOST() -> U32: U32.shln(16, 20n)
-def EOP_SIZE() -> U32: 4096
 # :880, the two SDMA copy ceilings.
-def MAXCOPY_BIG() -> U32: 1073741824
-def MAXCOPY_SMALL() -> U32: 4194304
 # :838-840, the three class attributes.
-def TIMESTAMP_DIVIDER() -> U32: 100
-def SLEEP_TIMEOUT_MS() -> U32: 200
 def RTALLOC_USB() -> U32: U32.shln(4, 20n)
 def RTALLOC_HOST() -> U32: U32.shln(64, 20n)
 # :99, `wgp << 2 | (instance or 0)`.
-def GRBM_WGP_SHIFT() -> U32: 2
 # :378, the three architected SGPRs of a private segment.
-def SCRATCH_FLAG_BIT() -> U32: 63
-def UREG1_VALUE() -> U32: 4294967295
-def UREG2_VALUE() -> U32: 549535744
 # :891, `ctx.queue_buffer(b.tag)` and :944's allow-list, in Python's order.
 def QF_RING() -> U32: 0
-def QF_WRITE_PTR() -> U32: 1
-def QF_DOORBELL() -> U32: 2
-def QF_PUT_VALUE() -> U32: 3
 # the four device-call kinds the trace carries, as a Tag per class
 def IFACE_KFD() -> U32: 0
 def IFACE_PCI() -> U32: 1
 def IFACE_USB() -> U32: 2
-def IFACE_MOCKKFD() -> U32: 3
 def IFACE_MOCK() -> U32: 4
-def IFACE_MOCKPCI() -> U32: 5
-def IFACE_MOCKUSB() -> U32: 6
-def MOD_OFFSETS() -> U32: 0
-def MOD_SOC() -> U32: 1
-def MOD_PM4() -> U32: 2
 def MOD_SDMA() -> U32: 3
-def MOD_GC() -> U32: 4
 def MOD_NBIO() -> U32: 5
-def MOD_N() -> U32: 6
-
-
 type Tr is Data:
   Tr{calls: List<&2, T.Call>, next: U32, refused: Bool, nth: U32, at: U32}
 
@@ -178,7 +121,7 @@ def Tr.seq(t: Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(Tr.calls(t), pat)
 def args.glob.go(n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
-    case 1n+m: args.glob.go(m, List.append(&2, U32, acc, [GETADDR_BYTES()]))
+    case 1n+m: args.glob.go(m, List.append(&2, U32, acc, [8]))
 
 type Sig is Data:
   Sig{at: U32, next: U32}
@@ -251,7 +194,7 @@ def pkt.grid.go(n: Nat, +a: Gr, +b: Gr, +c: Gr, acc: List<&2, U32>) -> List<&2, 
 
 def pkt.sh_seeds() -> List<&2, E>:
   List.append(&2, E, List.append(&2, E, List.append(&2, E, List.append(&2, E, List.append(&2, E, Nil{},
-    [E{1, PKT_HEAD()}]), [E{0, 4}]), [E{0, 4}]), [E{0, 4}]), [E{1, PKT_MID()}])
+    [E{1, 12}]), [E{0, 4}]), [E{0, 4}]), [E{0, 4}]), [E{1, 8}])
 
 def pkt.sh_tail(n: Nat, acc: List<&2, E>) -> List<&2, E>:
   match n:
@@ -306,25 +249,25 @@ def Pd.epsgpr(x: Pd) -> U32:
     case Pd{desc_off, entry_off, rsrc1, rsrc2, rsrc3, wave32, priv, grp, kaseg, edp, epsgpr}: epsgpr
 
 def pd.lds(gs: U32) -> U32:
-  U32.and(H.floordiv_u32(U32.add(gs, U32.sub(LDS_GRANULE(), 1)), LDS_GRANULE()), LDS_MASK())
+  U32.and(H.floordiv_u32(U32.add(gs, U32.sub(512, 1)), 512), 511)
 
 def pd.lds_cap(lds_kb: U32) -> U32:
-  U32.div(U32.mul(lds_kb, 1024), LDS_GRANULE())
+  U32.div(U32.mul(lds_kb, 1024), 512)
 
 # :556, `rsrc1 | ((1<<20) if dev.target[0]==11 else 0)`.
 def pd.rsrc1_of(+r1: U32, t0: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(t0, 11), U32.or(r1, U32.shln(1, U32.to_nat(RSRC1_PRIV_BIT_GFX11()))), r1)
+  Bool.pick(U32, U32.is_eq(t0, 11), U32.or(r1, U32.shln(1, U32.to_nat(20))), r1)
 
 # :557, `rsrc2 | (lds<<15)`.
 def pd.rsrc2_of(r2: U32, gs: U32) -> U32:
-  U32.or(r2, U32.shln(pd.lds(gs), U32.to_nat(RSRC2_LDS_SHIFT())))
+  U32.or(r2, U32.shln(pd.lds(gs), U32.to_nat(15)))
 
 # :557, `wave32=bool(kernel_code_properties & 1024)`.
 def pd.wave32_of(kp: U32) -> Bool:
-  U32.is_ne(U32.and(kp, U32.shln(1, U32.to_nat(WAVE32_BIT()))), 0)
+  U32.is_ne(U32.and(kp, U32.shln(1, U32.to_nat(10))), 0)
 
-def pd.edp_of(kp: U32) -> U32: U32.and(kp, U32.shln(1, U32.to_nat(KPROPS_EDP_BIT())))
-def pd.epsgpr_of(kp: U32) -> U32: U32.and(kp, U32.shln(1, U32.to_nat(KPROPS_EPS_BIT())))
+def pd.edp_of(kp: U32) -> U32: U32.and(kp, U32.shln(1, U32.to_nat(1)))
+def pd.epsgpr_of(kp: U32) -> U32: U32.and(kp, U32.shln(1, U32.to_nat(0)))
 
 
 type CKey is Data:
@@ -394,13 +337,13 @@ def vge3(+x: Ver, +y: Ver) -> Bool:
 def is_am(+iface: U32) -> Bool:
   Bool.or(U32.is_eq(iface, IFACE_PCI()),
     Bool.or(U32.is_eq(iface, IFACE_USB()),
-      Bool.or(U32.is_eq(iface, IFACE_MOCKPCI()), U32.is_eq(iface, IFACE_MOCKUSB()))))
+      Bool.or(U32.is_eq(iface, 5), U32.is_eq(iface, 6))))
 
 def scr_align(t0: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(t0, 9), MEM_ALIGN_GFX9(), MEM_ALIGN_NEW())
+  Bool.pick(U32, U32.is_eq(t0, 9), 1024, 256)
 
 # :974, `private_segment_size = max(private_segment_size, 128)`.
-def scr_floor(ps: U32) -> U32: U32.max(ps, PRIV_FLOOR())
+def scr_floor(ps: U32) -> U32: U32.max(ps, 128)
 
 def scr_per_thread(ps: U32, t0: U32) -> U32:
   H.round_up_u32(scr_floor(ps), U32.div(scr_align(t0), LANES_PER_WAVE()))
@@ -424,7 +367,7 @@ def tmp_ring(nw: U32, msw: U32, wsc: U32) -> U32:
 
 def q_lds_per_cu(t0: U32, t1: U32, lds_kb: U32) -> U32:
   Bool.pick(U32, Bool.and(U32.is_eq(t0, 9), U32.is_eq(t1, 5)),
-    U32.shln(lds_kb, 10n), LDS_PER_CU_GFX9_5())
+    U32.shln(lds_kb, 10n), 65536)
 
 def q_is_heavy(+t0: U32, +t1: U32, +t2: U32) -> Bool:
   Bool.or(Bool.or(Bool.or(
@@ -434,8 +377,8 @@ def q_is_heavy(+t0: U32, +t1: U32, +t2: U32) -> Bool:
     False{})
 
 def q_vgpr_per_cu(+t0: U32, t1: U32, t2: U32) -> U32:
-  Bool.pick(U32, q_is_heavy(t0, t1, t2), VGPR_PER_CU_HEAVY(),
-    Bool.pick(U32, U32.is_eq(t0, 9), VGPR_PER_CU_GFX9(), VGPR_PER_CU_LIGHT()))
+  Bool.pick(U32, q_is_heavy(t0, t1, t2), 393216,
+    Bool.pick(U32, U32.is_eq(t0, 9), 524288, 262144))
 
 # THE QUEUE TAG GRAMMAR, :943-946 and hcq2.py:66.
 
@@ -459,10 +402,6 @@ def fold_q(+q: String) -> String:
 
 def to_name(f: U32, q: String) -> String:
   String.concat([qf_name(f), "_", fold_q(q)])
-
-def qb_split(tag: String) -> List<&2, U32>:
-  List.append(&2, U32, List.append(&2, U32, List.append(&2, U32, Nil{},
-    [0]), [1]), [2])
 
 def sq_shl5(+x: U32) -> H.I64:
   H.i64_of_hi_lo(U32.or(H.match_hi(H.i32_is_neg(x)), U32.shrn(x, 27n)), U32.shln(x, 5n))
@@ -515,7 +454,7 @@ def dev.imports.go(n: Nat, +id: U32, acc: Tr) -> Tr:
     case 0n: acc
     case 1n+m: dev.imports.go(m, id, Tr.emit(CALL_IMPORT(), id, acc))
 
-def dev.imports(t: Tr) -> Tr: dev.imports.go(U32.to_nat(MOD_N()), 0, t)
+def dev.imports(t: Tr) -> Tr: dev.imports.go(U32.to_nat(6), 0, t)
 
 def dev.tail(t: Tr, ring: U32, gart: U32) -> Tr:
   Tr.emit(CALL_SETUP_RING(), 0, Tr.emit(CALL_ALLOC(), gart,

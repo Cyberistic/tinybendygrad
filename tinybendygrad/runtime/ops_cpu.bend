@@ -36,9 +36,6 @@ def cn_walk(n: Nat, ks: List<&2, U32>, +off: U32, acc: List<&2, U32>) -> List<&2
         case +k <> t: cn_walk(p, t, Cn.next(cn_slot(off, k)), cn_step(off, k, acc))
 
 # `layout_args`' offsets and `ops_cpu.py:70`'s val slots are the SAME walk, and
-def pk.offsets(+ks: List<&2, U32>) -> List<&2, U32>:
-  cn_walk(List.length(&2, U32, ks), ks, 0, Nil{})
-
 # ops_cpu.py:16, `MAP_JIT = 0x0800`, with the NOTE that Python 3.13 adds it to
 def cpu.map_jit() -> U32: 2048
 
@@ -71,10 +68,6 @@ def cpu.link_libs(osx: Bool, win: Bool) -> List<&2, String>:
 # ops_cpu.py:91, `{'amd64':'x86_64', 'aarch64':'arm64'}.get(m, m) + ",native"`.
 type Ca is Data:
   Ca{ix: U32, from: String, to: String}
-
-def Ca.to(r: Ca) -> String:
-  match r:
-    case Ca{ix, from, to}: to
 
 def ca_table() -> List<&2, Ca>:
   [Ca{1, "amd64", "x86_64"}, Ca{2, "aarch64", "arm64"}]
@@ -134,21 +127,10 @@ def cpu.renderers() -> List<&2, Cr>:
 # ops_cpu.py:68, `props={"copy": 0}` -- the CPU has no copy queue, so a staging copy is a
 def cpu.copy_prop() -> U32: 0
 
-def CALL_LOAD_RAW() -> U32: 1
-def CALL_LOAD_JIT() -> U32: 2
-def CALL_LOAD_PROG() -> U32: 3
-def CALL_VIRTUAL_ALLOC() -> U32: 4
 def CALL_MEMMOVE() -> U32: 5
-def CALL_GET_PROCESS() -> U32: 6
-def CALL_FLUSH_ICACHE() -> U32: 7
 # :40 mmap, :41 mv_address, :44 the write, :56 CFUNCTYPE.
 def CALL_MMAP() -> U32: 13
-def CALL_MV_ADDRESS() -> U32: 14
-def CALL_MEM_WRITE() -> U32: 15
-def CALL_CFUNCTYPE() -> U32: 16
 # :63 the remote RPC/POST pair, :65 the cpu_profile enter, :72 the call itself.
-def CALL_RPC() -> U32: 17
-def CALL_POST() -> U32: 18
 def CALL_PROFILE() -> U32: 19
 def CALL_FXN_LVP() -> U32: 20
 def CALL_FXN() -> U32: 21
@@ -156,8 +138,6 @@ def CALL_FXN() -> U32: 21
 def CALL_VIRTUAL_FREE() -> U32: 22
 def CALL_PING() -> U32: 23
 # ops_null.py:61 the EMULATE assert. It is the only call in either file whose
-def CALL_ASSERT_EMULATE() -> U32: 24
-
 # `ops_null.py:61`'s `assert emu == ""` refusing to build a device -- and the
 
 
@@ -202,10 +182,6 @@ def Sub.nm(r: Sub) -> String:
   match r:
     case Sub{ix, nm}: nm
 
-def nr.submit_graph() -> List<&2, Sub>:
-  [Sub{1, "PARAM"}, Sub{2, "CONST"}, Sub{3, "INDEX"}, Sub{4, "PARAM"},
-   Sub{5, "INDEX"}, Sub{6, "LOAD"}, Sub{7, "STORE"}]
-
 # THE CPU PROGRAM STATE. `ops_cpu.py:24` writes four attributes in one
 
 type Prog is Data:
@@ -220,10 +196,6 @@ def Prog.t(p: Prog) -> Tr:
   match p:
     case Prog{name, sig, lvp, elf, osx, rt, addr, liblen, t}: t
 
-def Prog.name(p: Prog) -> String:
-  match p:
-    case Prog{name, sig, lvp, elf, osx, rt, addr, liblen, t}: name
-
 def Prog.sig(p: Prog) -> List<&2, U32>:
   match p:
     case Prog{name, sig, lvp, elf, osx, rt, addr, liblen, t}: sig
@@ -231,18 +203,6 @@ def Prog.sig(p: Prog) -> List<&2, U32>:
 def Prog.lvp(p: Prog) -> Bool:
   match p:
     case Prog{name, sig, lvp, elf, osx, rt, addr, liblen, t}: lvp
-
-def Prog.elf(p: Prog) -> Bool:
-  match p:
-    case Prog{name, sig, lvp, elf, osx, rt, addr, liblen, t}: elf
-
-def Prog.osx(p: Prog) -> Bool:
-  match p:
-    case Prog{name, sig, lvp, elf, osx, rt, addr, liblen, t}: osx
-
-def Prog.rt(p: Prog) -> Bool:
-  match p:
-    case Prog{name, sig, lvp, elf, osx, rt, addr, liblen, t}: rt
 
 def Prog.addr(p: Prog) -> U32:
   match p:
@@ -262,7 +222,7 @@ def prog.remote.at(lvp: Bool, p: Prog) -> Prog:
   match p:
     case Prog{name, sig, lv, elf, osx, rt, addr, +liblen, +t}:
       Prog{name, sig, lvp, elf, osx, rt, Tr.here(t), liblen,
-           Tr.emit(CALL_LOAD_PROG(), liblen, t)}
+           Tr.emit(3, liblen, t)}
 
 # ops_cpu.py:28, `PAGE_EXECUTE_READWRITE, MEM_COMMIT, MEM_RESERVE = 0x40,
 def cpu.page_xrw() -> U32: 64
@@ -284,16 +244,11 @@ def prog.mmap(p: Prog) -> Prog:
            Tr.emit(CALL_MMAP(), cpu.map_flags(osx), t)}
 
 def prog.address(+p: Prog) -> Prog:
-  prog.at(p, Tr.here(Prog.t(p)), CALL_MV_ADDRESS(), Prog.liblen(p))
+  prog.at(p, Tr.here(Prog.t(p)), 14, Prog.liblen(p))
 
 # ops_cpu.py:43 `pthread_jit_write_protect_np(False)` and :45 the same with
-def CALL_WRITE_PROTECT_OFF() -> U32: 11
-def CALL_WRITE_PROTECT_ON() -> U32: 12
-def CALL_CLEAR_CACHE() -> U32: 9
-def CALL_MSYNC() -> U32: 10
-
-def prog.wp.off(+p: Prog) -> Prog: prog.at(p, Prog.addr(p), CALL_WRITE_PROTECT_OFF(), 0)
-def prog.wp.on(+p: Prog) -> Prog: prog.at(p, Prog.addr(p), CALL_WRITE_PROTECT_ON(), 1)
+def prog.wp.off(+p: Prog) -> Prog: prog.at(p, Prog.addr(p), 11, 0)
+def prog.wp.on(+p: Prog) -> Prog: prog.at(p, Prog.addr(p), 12, 1)
 
 def prog.wp.off_at(osx: Bool, +p: Prog) -> Prog:
   match osx:
@@ -306,30 +261,30 @@ def prog.wp.on_at(osx: Bool, +p: Prog) -> Prog:
     case False{}: p
 
 def cpu.load_raw(elf: Bool) -> U32:
-  Bool.pick(U32, elf, CALL_LOAD_JIT(), CALL_LOAD_RAW())
+  Bool.pick(U32, elf, 2, 1)
 
 def prog.load.at(elf: Bool, +p: Prog) -> Prog:
   prog.at(p, Prog.addr(p), cpu.load_raw(elf), Prog.liblen(p))
 
 # ops_cpu.py:44, `self.mem.write(loaded:=self._load(obj.lib, mv_address(self.mem)))`.
-def prog.write(+p: Prog) -> Prog: prog.at(p, Prog.addr(p), CALL_MEM_WRITE(), Prog.liblen(p))
+def prog.write(+p: Prog) -> Prog: prog.at(p, Prog.addr(p), 15, Prog.liblen(p))
 
 # ops_cpu.py:51-54 -- `if 'rt' in DLL._loaded_: rt_lib["__clear_cache"](addr,
 def prog.cache.at(rt: Bool, +addr: U32, +p: Prog) -> Prog:
   match rt:
-    case True{}: prog.at(p, addr, CALL_CLEAR_CACHE(), addr)
-    case False{}: prog.at(p, addr, CALL_MSYNC(), cpu.ms_flags())
+    case True{}: prog.at(p, addr, 9, addr)
+    case False{}: prog.at(p, addr, 10, cpu.ms_flags())
 
 # ops_cpu.py:56 -- `ctypes.CFUNCTYPE(None, ctypes.c_void_p)(self.addr) if self.lvp
 def prog.fxn.at(lvp: Bool, +p: Prog) -> Prog:
-  prog.at(p, Prog.addr(p), CALL_CFUNCTYPE(), Bool.to_u32(lvp))
+  prog.at(p, Prog.addr(p), 16, Bool.to_u32(lvp))
 
 # ops_cpu.py:27-36, `elif sys.platform == "win32":`. Its five seam calls are
 def prog.win.at(lvp: Bool, +p: Prog) -> Prog:
-  +p1: Prog = prog.at(p, Tr.here(Prog.t(p)), CALL_VIRTUAL_ALLOC(), cpu.wr_flags())
+  +p1: Prog = prog.at(p, Tr.here(Prog.t(p)), 4, cpu.wr_flags())
   +p2: Prog = prog.at(p1, Prog.addr(p1), CALL_MEMMOVE(), Prog.liblen(p1))
-  +p3: Prog = prog.at(p2, Prog.addr(p2), CALL_GET_PROCESS(), 0)
-  +p4: Prog = prog.at(p3, Prog.addr(p3), CALL_FLUSH_ICACHE(), Prog.liblen(p3))
+  +p3: Prog = prog.at(p2, Prog.addr(p2), 6, 0)
+  +p4: Prog = prog.at(p3, Prog.addr(p3), 7, Prog.liblen(p3))
   prog.fxn.at(lvp, p4)
 
 # ops_cpu.py:23-56 -- `__init__` as the step list it is. The order IS the
@@ -353,7 +308,7 @@ def lvp.size(nbufs: U32, nvals: U32) -> U32: U32.add(12, U32.mul(prog.nargs(nbuf
 
 # ops_cpu.py:58-73 -- `__call__` as the step list it is.
 def prog.remote_tag(wait: Bool) -> U32:
-  Bool.pick(U32, wait, CALL_RPC(), CALL_POST())
+  Bool.pick(U32, wait, 17, 18)
 
 def prog.call.remote(+p: Prog, nbufs: U32, nvals: U32, wait: Bool) -> Prog:
   prog.at(p, Prog.addr(p), prog.remote_tag(wait), prog.nargs(nbufs, nvals))
@@ -435,8 +390,6 @@ def cpu.synchronize.at(remote: Bool, +c: Cpu) -> Cpu:
     case False{}: c
 
 
-def CALL_NAME_UNKNOWN() -> String: "?"
-
 def call_name.go(k: U32) -> String:
   match k:
     case 25: "CONNECT"
@@ -464,7 +417,7 @@ def call_name.go(k: U32) -> String:
     case 3 : "LOAD_PROG"
     case 2 : "LOAD_JIT"
     case 1 : "LOAD_RAW"
-    case _: CALL_NAME_UNKNOWN()
+    case _: "?"
 
 def tnames.go(n: Nat, cs: List<&2, T.Call>, acc: List<&2, String>) -> List<&2, String>:
   match n:
@@ -531,9 +484,6 @@ def subnames.go(n: Nat, cs: List<&2, Sub>, acc: List<&2, String>) -> List<&2, St
       match cs:
         case Nil{}: acc
         case h <> t: subnames.go(p, t, List.append(&2, String, acc, [Sub.nm(h)]))
-
-def subnames(+xs: List<&2, Sub>) -> List<&2, String>:
-  subnames.go(List.length(&2, Sub, xs), xs, Nil{})
 
 def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
 

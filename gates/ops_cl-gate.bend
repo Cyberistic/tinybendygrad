@@ -24,7 +24,7 @@ def cl_info_checked() -> Bool: False{}
 # cl:29-30 -- the build log is read twice, unchecked, and the raise at :32 is a
 # `CompileError`, not a `RuntimeError` from `check`.
 def cl_build_log_checked() -> Bool: False{}
-def cl_err_aliases() -> U32: U32.sub(P.cl_err_names_n(), P.cl_err_n())
+def cl_err_aliases() -> U32: U32.sub(74, P.cl_err_n())
 
 # cl:18 f"OpenCL Error {status}: {cl_errors.get(status, 'Unknown error')}". The
 # f-string has a DEFAULT, so there is NO `.get(...) is not None` test to port: the
@@ -50,8 +50,8 @@ def cl_has_colon(+cs: List<&2, Char>) -> Bool: P.cl_colon_at(cs, False{})
 def comp.compile(+t: P.Tr) -> P.Tr:
   +t1 = P.comp.from_src(t)
   +t2 = P.comp.build(t1)
-  +t3 = P.comp.prg_info(P.CL_PROGRAM_BINARY_SIZES(), t2)
-  +t4 = P.comp.prg_info(P.CL_PROGRAM_BINARIES(), t3)
+  +t3 = P.comp.prg_info(4453, t2)
+  +t4 = P.comp.prg_info(4454, t3)
   P.comp.release(t4)
 
 # cl:28-32 -- `if build_status != 0:` then the TWO log reads and the raise. The
@@ -70,7 +70,7 @@ def prog.init(+d: P.Dev, +entry: String, libn: U32, +t: P.Tr, +sig: List<&2, P.S
   +t2 = P.prog.binary_check(t1)
   +t3 = P.prog.build(t2)
   +t4 = P.prog.kernel(entry, t3)
-  P.Prog{P.V_CL(), P.Dev.didx(d), P.Dev.ctx(d), P.Tr.here(t1), P.Tr.here(t4), entry,
+  P.Prog{0, P.Dev.didx(d), P.Dev.ctx(d), P.Tr.here(t1), P.Tr.here(t4), entry,
        sig, Nil{}, 1, 1, 1, 1, 1, 1, False{}, t4}
 
 def prog.del(+p: P.Prog) -> P.Tr:
@@ -93,7 +93,7 @@ def cl.pitch(osx: Bool, +s: P.Sig) -> U32: P.cl.pitch.at(osx, P.Sig.w(s), P.Sig.
 # i.e. the OpenCL descriptor's two extents are the Python shape's LAST TWO in the
 # opposite order, because a CL image is row-pitched and a numpy shape is
 # row-major. Two separate defs so the swap is gateable on its own.
-def img.desc_kind() -> U32: P.CL_MEM_OBJECT_IMAGE2D()
+def img.desc_kind() -> U32: 4337
 def img.desc_w(+s: P.Sig) -> U32: P.Sig.w(s)
 def img.desc_h(+s: P.Sig) -> U32: P.Sig.h(s)
 
@@ -154,26 +154,26 @@ def t_vend() -> IO(Unit):
     P.urow("vend_count_cl", P.vend.count())
     P.srowlist("vend_names_cl", P.vend.cl())
     P.urow("vend_len_cl", U32.from_nat(List.length(&2, String, P.vend.cl())))
-    P.srow("vend_alloc_cl", P.vend.name(P.OP_ALLOC()))
+    P.srow("vend_alloc_cl", P.vend.name(19))
     P.srow("vend_setarg_cl", P.vend.name(P.OP_SET_ARG()))
-    P.srow("vend_relkernel_cl", P.vend.name(P.OP_RELEASE_KERNEL()))
-    P.srow("vend_relprg_cl", P.vend.name(P.OP_RELEASE_PRG()))
-    P.srow("vend_initext_cl", P.vend.name(P.OP_INIT()))
-    P.srow("vend_none_cl", P.vend.name(P.OP_NONE()))
+    P.srow("vend_relkernel_cl", P.vend.name(16))
+    P.srow("vend_relprg_cl", P.vend.name(17))
+    P.srow("vend_initext_cl", P.vend.name(6))
+    P.srow("vend_none_cl", P.vend.name(0))
     P.srow("vend_oob", P.vend.name(39))
     # the two ARGUMENT-COLUMN rows and the table width are not per vendor:
     # `vend.argname` is the trace's one `arg` column and `P.OP_N` is the width
     # all three tables are asserted against, so they live with the first file.
     P.srowlist("vend_argnames", P.vend.argname())
     P.urow("vend_len_argnames", U32.from_nat(List.length(&2, String, P.vend.argname())))
-    P.urow("vend_op_n", P.OP_N())
+    P.urow("vend_op_n", 39)
 
 # --- 2: the check table, cl:98/105/114 ----------------------------------
 def t_check() -> IO(Unit):
   do IO<Unit>:
     P.urow("vend_nchecked_cl", P.chk_count())
     P.urow("cl_unchecked_n", U32.from_nat(List.length(&2, U32, P.cl_unchecked())))
-    P.brow("chk_cl_alloc", P.vend.checked(P.OP_ALLOC()))
+    P.brow("chk_cl_alloc", P.vend.checked(19))
     P.brow("cl_probe_checked", cl_probe_checked())
     P.brow("cl_info_checked", cl_info_checked())
     P.brow("cl_build_log_checked", cl_build_log_checked())
@@ -247,11 +247,11 @@ def t_clinit() -> IO(Unit):
     P.urow("cl_init_calls", P.Tr.n(P.Dev.t(fx_gpu())))
     P.urow("cl_init_calls_def", P.Tr.n(P.Dev.t(fx_def())))
     P.urow("cl_init_calls_img", P.Tr.n(P.Dev.t(P.fx_img())))
-    P.urow("cl_init_platforms", P.Tr.count(P.OP_PLATFORMS(), P.Tr.calls(P.Dev.t(fx_gpu()))))
+    P.urow("cl_init_platforms", P.Tr.count(18, P.Tr.calls(P.Dev.t(fx_gpu()))))
     P.urow("cl_init_getdevices", P.Tr.count(P.OP_GET_DEVICES(), P.Tr.calls(P.Dev.t(fx_gpu()))))
     P.urow("cl_init_getdevices_none", P.Tr.count(P.OP_GET_DEVICES(), P.Tr.calls(P.Dev.t(fx_none()))))
-    P.urow("cl_init_ctx", P.Tr.count(P.OP_CTX_CREATE(), P.Tr.calls(P.Dev.t(fx_gpu()))))
-    P.urow("cl_init_queue", P.Tr.count(P.OP_QUEUE_CREATE(), P.Tr.calls(P.Dev.t(fx_gpu()))))
+    P.urow("cl_init_ctx", P.Tr.count(7, P.Tr.calls(P.Dev.t(fx_gpu()))))
+    P.urow("cl_init_queue", P.Tr.count(9, P.Tr.calls(P.Dev.t(fx_gpu()))))
     P.urow("cl_init_info", P.Tr.count(P.OP_GET_DEVICE_INFO(), P.Tr.calls(P.Dev.t(fx_gpu()))))
     P.urow("cl_init_info_img", P.Tr.count(P.OP_GET_DEVICE_INFO(), P.Tr.calls(P.Dev.t(P.fx_img()))))
     P.srowlist("cl_init_info_params", P.Tr.args(P.OP_GET_DEVICE_INFO(), P.Tr.calls(P.Dev.t(P.fx_img()))))
@@ -269,9 +269,9 @@ def t_clinit() -> IO(Unit):
     P.urow("cl_count_none", cl.count(P.cl.probe_init(P.Prb.seed([0, 0]), P.Tr.of())))
     P.urow("cl_didx_empty", P.cl_dev_index(P.DEV0()))
     P.urow("cl_didx_0", P.cl_dev_index("OPENCL:0"))
-    P.urow("cl_didx_2", P.cl_dev_index(P.DEV2()))
-    P.urow("cl_didx_17", P.cl_dev_index(P.DEV17()))
-    P.brow("cl_didx_colon", cl_has_colon(String.to_list(P.DEV2())))
+    P.urow("cl_didx_2", P.cl_dev_index("OPENCL:2"))
+    P.urow("cl_didx_17", P.cl_dev_index("OPENCL:17"))
+    P.brow("cl_didx_colon", cl_has_colon(String.to_list("OPENCL:2")))
     P.brow("cl_didx_nocolon", cl_has_colon(String.to_list(P.DEV0())))
     P.srow("cl_arch_none", P.Dev.arch(fx_gpu()))
     P.srow("cl_arch_img", P.Dev.arch(P.fx_img()))
@@ -293,7 +293,7 @@ def t_climg() -> IO(Unit):
     P.srow("cl_ext_join_a", P.cl.ext_join(EXTS_A()))
     P.srow("cl_ext_join_b", P.cl.ext_join(P.EXTS_B()))
     P.urow("cl_pitch_align", P.cl.PITCH_ALIGN())
-    P.urow("cl_channels", P.IMAGE_CHANNELS())
+    P.urow("cl_channels", 4)
     P.urow("cl_pitch_noosx_8_8", cl.pitch(False{}, P.Sig.of(0, 32, 4, True{}, 8, 8)))
     P.urow("cl_pitch_osx_8_8", cl.pitch(True{}, P.Sig.of(0, 32, 4, True{}, 8, 8)))
     P.urow("cl_pitch_osx_1_1", cl.pitch(True{}, P.Sig.of(0, 16, 2, True{}, 1, 1)))
@@ -317,11 +317,11 @@ def t_climg() -> IO(Unit):
     P.srow("ct_int32", ct.typename(32))
     P.srow("ct_int64", ct.typename(64))
     P.srow("ct_int7", ct.typename(7))
-    P.urow("cl_ptr_sz", P.PTR_SZ())
-    P.urow("arg_size_mem", P.arg.size(P.KIND_MEM(), 4))
-    P.urow("arg_size_image", P.arg.size(P.KIND_IMAGE(), 4))
-    P.urow("arg_size_scalar32", P.arg.size(P.KIND_SCALAR(), 4))
-    P.urow("arg_size_scalar16", P.arg.size(P.KIND_SCALAR(), 2))
+    P.urow("cl_ptr_sz", 8)
+    P.urow("arg_size_mem", P.arg.size(0, 4))
+    P.urow("arg_size_image", P.arg.size(1, 4))
+    P.urow("arg_size_scalar32", P.arg.size(2, 4))
+    P.urow("arg_size_scalar16", P.arg.size(2, 2))
     P.urow("arg_kind_mem", P.arg.kind(P.Sig.of(0, 32, 4, False{}, 0, 0), 3))
     P.urow("arg_kind_scalar", P.arg.kind(P.Sig.of(3, 32, 4, False{}, 0, 0), 3))
     P.urow("arg_kind_image", P.arg.kind(P.Sig.of(1, 16, 2, True{}, 16, 8), 3))
@@ -352,9 +352,9 @@ def t_clprog() -> IO(Unit):
     P.srow("cl_compile_bad_trace", P.vend.trace(P.Tr.calls(comp.compile.bad(P.Tr.of()))))
     P.urow("cl_compile_calls", P.Tr.n(comp.compile(P.Tr.of())))
     P.urow("cl_compile_bad_calls", P.Tr.n(comp.compile.bad(P.Tr.of())))
-    P.srowlist("cl_compile_prginfo", P.Tr.args(P.OP_PRG_INFO(), P.Tr.calls(comp.compile(P.Tr.of()))))
-    P.srowlist("cl_compile_badlog", P.Tr.args(P.OP_BUILD_LOG(), P.Tr.calls(comp.compile.bad(P.Tr.of()))))
-    P.srow("cl_compile_err", P.CL_COMPILE_ERR())
+    P.srowlist("cl_compile_prginfo", P.Tr.args(14, P.Tr.calls(comp.compile(P.Tr.of()))))
+    P.srowlist("cl_compile_badlog", P.Tr.args(13, P.Tr.calls(comp.compile.bad(P.Tr.of()))))
+    P.srow("cl_compile_err", "OpenCL Compile Error\n\n")
     +p : P.Prog <- IO.pure(P.Prog, prog.init(fx_gpu(), "k", 128, P.Tr.of(), sig3()))
     P.srow("cl_prog_init_trace", P.vend.trace(P.Tr.calls(P.Prog.t(p))))
     P.urow("cl_prog_init_calls", P.Tr.n(P.Prog.t(p)))
@@ -364,9 +364,9 @@ def t_clprog() -> IO(Unit):
     P.urow("cl_prog_ctx", P.Prog.ctx(p))
     P.srow("cl_prog_kernel_name", P.Prog.entry(p))
     P.srow("cl_prog_del_trace", P.vend.trace(P.Tr.calls(prog.del(p))))
-    P.srow("cl_prog_del_nokernel", P.vend.trace(P.Tr.calls(prog.del(P.Prog.of(P.V_CL(), "k", Nil{})))))
+    P.srow("cl_prog_del_nokernel", P.vend.trace(P.Tr.calls(prog.del(P.Prog.of(0, "k", Nil{})))))
     P.urow("cl_prog_del_full", P.Tr.n(prog.del(p)))
-    P.urow("cl_prog_del_bare", P.Tr.n(prog.del(P.Prog.of(P.V_CL(), "k", Nil{}))))
+    P.urow("cl_prog_del_bare", P.Tr.n(prog.del(P.Prog.of(0, "k", Nil{}))))
 
 # --- 8: ONE PROGRAM CALL, cl:55-76 -----------------------------------------
 def fx_call3(want: Bool) -> P.Prog:
@@ -393,8 +393,8 @@ def t_clcall() -> IO(Unit):
     P.urow("cl_call_calls_wait", P.Tr.n(P.Prog.t(fx_call3(True{}))))
     P.urow("cl_call_setargs", P.Tr.count(P.OP_SET_ARG(), P.Tr.calls(t)))
     P.urow("cl_call_setargs_img", P.Tr.count(P.OP_SET_ARG(), P.Tr.calls(P.Prog.t(fx_callimg(False{})))))
-    P.urow("cl_call_images", P.Tr.count(P.OP_IMAGE(), P.Tr.calls(P.Prog.t(fx_callimg(False{})))))
-    P.urow("cl_call_images_3", P.Tr.count(P.OP_IMAGE(), P.Tr.calls(t)))
+    P.urow("cl_call_images", P.Tr.count(28, P.Tr.calls(P.Prog.t(fx_callimg(False{})))))
+    P.urow("cl_call_images_3", P.Tr.count(28, P.Tr.calls(t)))
     P.urow("cl_call_gx", P.Prog.gsx(p))
     P.urow("cl_call_gy", P.Prog.gsy(p))
     P.urow("cl_call_gz", P.Prog.gsz(p))
@@ -423,15 +423,15 @@ def t_clalloc() -> IO(Unit):
     P.urow("cl_alloc_id", P.Buf.id(P.Made.buf(a)))
     +f : P.Tr <- IO.pure(P.Tr, P.alloc.free(a))
     P.srow("cl_free_trace", P.vend.trace(P.Tr.calls(f)))
-    P.srowlist("cl_free_args", P.Tr.args(P.OP_FREE(), P.Tr.calls(f)))
+    P.srowlist("cl_free_args", P.Tr.args(21, P.Tr.calls(f)))
     +i : P.Tr <- IO.pure(P.Tr, P.copy.copyin(64, P.Tr.of()))
     P.srow("cl_copyin_trace", P.vend.trace(P.Tr.calls(i)))
-    P.srowlist("cl_copyin_args", P.Tr.args(P.OP_COPY_IN(), P.Tr.calls(i)))
+    P.srowlist("cl_copyin_args", P.Tr.args(25, P.Tr.calls(i)))
     +o : P.Tr <- IO.pure(P.Tr, P.copy.copyout(64, P.Tr.of()))
     P.srow("cl_copyout_trace", P.vend.trace(P.Tr.calls(o)))
-    P.srowlist("cl_copyout_args", P.Tr.args(P.OP_COPY_OUT(), P.Tr.calls(o)))
-    P.urow("cl_copyout_finishes", P.Tr.count(P.OP_FINISH(), P.Tr.calls(o)))
-    P.urow("cl_copyin_finishes", P.Tr.count(P.OP_FINISH(), P.Tr.calls(i)))
+    P.srowlist("cl_copyout_args", P.Tr.args(26, P.Tr.calls(o)))
+    P.urow("cl_copyout_finishes", P.Tr.count(27, P.Tr.calls(o)))
+    P.urow("cl_copyin_finishes", P.Tr.count(27, P.Tr.calls(i)))
     +sy : P.Tr <- IO.pure(P.Tr, P.cl.sync(P.Tr.of()))
     P.srow("cl_sync_trace", P.vend.trace(P.Tr.calls(sy)))
 
@@ -474,8 +474,8 @@ def t_refuse() -> IO(Unit):
     P.urow("cl_refuse_6_launch", P.Tr.count(P.OP_LAUNCH(), P.Tr.calls(P.Prog.t(e))))
     P.urow("cl_refuse_5_args", U32.from_nat(List.length(&2, P.Arg, P.Prog.args(d))))
     P.urow("cl_refuse_6_args", U32.from_nat(List.length(&2, P.Arg, P.Prog.args(e))))
-    P.urow("cl_refuse_5_calls_after_init", U32.sub(P.Tr.n(P.Prog.t(d)), P.PROG_INIT_N()))
-    P.urow("cl_refuse_6_calls_after_init", U32.sub(P.Tr.n(P.Prog.t(e)), P.PROG_INIT_N()))
+    P.urow("cl_refuse_5_calls_after_init", U32.sub(P.Tr.n(P.Prog.t(d)), 4))
+    P.urow("cl_refuse_6_calls_after_init", U32.sub(P.Tr.n(P.Prog.t(e)), 4))
     P.brow("cl_refuse_1_flag", P.Tr.refused(P.Prog.t(a)))
     P.brow("cl_refuse_5_flag", P.Tr.refused(P.Prog.t(d)))
     P.brow("cl_refuse_0_flag", P.Tr.refused(P.Prog.t(fx_call3(False{}))))

@@ -232,8 +232,8 @@ def t_cache() -> IO(Unit):
     +es6 : List<&2, P.Ce> <- IO.pure(List<&2, P.Ce>, ce.put(a6, es5))
     +seq : List<&2, P.Call> <- IO.pure(List<&2, P.Call>, tr.seq([Ce.t(a1), Ce.t(a2), Ce.t(a3), Ce.t(a4), Ce.t(a5), Ce.t(a6)]))
     lrow("qc_ck_ckinds", Tr.kinds(seq))
-    urow("qc_ck_nmint", Tr.count(P.CALL_MINT(), seq))
-    urow("qc_ck_npatch", Tr.count(P.CALL_PATCH(), seq))
+    urow("qc_ck_nmint", Tr.count(3, seq))
+    urow("qc_ck_npatch", Tr.count(1, seq))
     urow("qc_ck_nhit", Tr.count(P.CALL_HIT(), seq))
     urow("qc_ck_nparse", Tr.count(P.CALL_PARSE(), seq))
     urow("qc_ck_len", ce.len(es6))
@@ -760,7 +760,7 @@ def t_hdr() -> IO(Unit):
     urow("qc_h7_exec", q.hdr7(P.CP_EXEC_CS(), 4))
     urow("qc_h7_runcl", q.hdr7(P.CP_RUN_OPENCL(), 0))
     urow("qc_h7_eventinv", q.hdr7(P.CP_EVENT_WRITE(), 1))
-    urow("qc_h7_memwrites", q.hdr7(P.CP_WAIT_MEM_WRITES(), 0))
+    urow("qc_h7_memwrites", q.hdr7(18, 0))
     urow("qc_h7_regtomem", q.hdr7(CP_REG_TO_MEM(), 1))
     urow("qc_h7_waitregmem", q.hdr7(CP_WAIT_REG_MEM(), 5))
     urow("qc_h4_updatecntl", q.hdr4(P.REG_A6XX_SP_UPDATE_CNTL(), 2))
@@ -769,11 +769,11 @@ def t_hdr() -> IO(Unit):
     urow("qc_h4_mode_cntl", q.hdr4(P.REG_A6XX_SP_MODE_CNTL(), 1))
     urow("qc_h4_perfctr", q.hdr4(P.REG_A6XX_SP_PERFCTR_SHADER_MASK(), 1))
     urow("qc_h4_tpl1", q.hdr4(P.REG_A6XX_TPL1_MODE_CNTL(), 1))
-    urow("qc_h4_dbgeco", q.hdr4(P.REG_A6XX_TPL1_DBG_ECO_CNTL(), 1))
+    urow("qc_h4_dbgeco", q.hdr4(46592, 1))
     urow("qc_h4_ndrange", q.hdr4(P.REG_A6XX_SP_CS_NDRANGE_0(), 12))
     urow("qc_h4_cntl0", q.hdr4(P.REG_A6XX_SP_CS_CNTL_0(), 6))
     urow("qc_h4_cntl1", q.hdr4(REG_A6XX_SP_CS_CNTL_1(), 3))
-    urow("qc_h4_regprogid", q.hdr4(P.REG_A6XX_SP_REG_PROG_ID_0(), 5))
+    urow("qc_h4_regprogid", q.hdr4(47491, 5))
     urow("qc_h4_pvtmemstk", q.hdr4(P.REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET(), 1))
     urow("qc_h4_instrsize", q.hdr4(P.REG_A6XX_SP_CS_INSTR_SIZE(), 1))
     urow("qc_h4_sampbase", q.hdr4(P.REG_A6XX_SP_CS_SAMPLER_BASE(), 1))
@@ -957,7 +957,7 @@ def exec.dispatch(+t: P.Tr) -> U32:
 # `sizeof` that exceeded 2^14 would collide with it and a `base` above 255 would
 # be truncated by the kernel. The four fields and the four shifts each get a row.
 # ===========================================================================
-def pack_args.align() -> U32: P.LAYOUT_ALIGN()
+def pack_args.align() -> U32: 4
 # THE PRINTERS, and note `lrow` prints a `List<&2, U32>` as `a,b,c` with NO
 # trailing separator -- a baked-in separator is half a diff (bend2-constraints.md,
 # the `int_*_new` row class).
@@ -999,8 +999,8 @@ def t_pkt() -> IO(Unit):
     urow("qc_pkt4_45833_1", P.pkt4_hdr(45833, 1))
     urow("qc_pkt4_47880_2", P.pkt4_hdr(47880, 2))
     urow("qc_pkt4_43451_1", P.pkt4_hdr(43451, 1))
-    urow("qc_pkt7_tag", P.CP_TYPE7_PKT())
-    urow("qc_pkt4_tag", P.CP_TYPE4_PKT())
+    urow("qc_pkt7_tag", 1879048192)
+    urow("qc_pkt4_tag", 1073741824)
 # --- 8: _read_lib, :53 ---------------------------------------------------
 # `struct.unpack("I", lib[off:off+4])[0]` -- LITTLE endian. The fixture is
 # the oracle's own 16-byte `struct.pack('<4I', 0xDEADBEEF, 1, 0xFFFFFFFF,
@@ -1105,7 +1105,7 @@ def t_parity() -> IO(Unit):
     urow("qc_parity_03fff", P.parity(16383))
     urow("qc_parity_0007f", P.parity(127))
     urow("qc_parity_3ffff", P.parity(262143))
-    urow("qc_parity_xor", P.PARITY_XOR())
+    urow("qc_parity_xor", 38505)
     urow("qc_parity_fold16", P.parity.folded(65535))
     urow("qc_parity_fold3", P.parity.folded(65536))
 # --- 7: pkt7_hdr / pkt4_hdr, :49 and :51 ---------------------------------
@@ -1324,10 +1324,10 @@ def t_const() -> IO(Unit):
     urow("qc_c_CP_REG_TO_MEM", CP_REG_TO_MEM())
     urow("qc_c_CP_RUN_OPENCL", P.CP_RUN_OPENCL())
     urow("qc_c_CP_SET_MARKER", P.CP_SET_MARKER())
-    urow("qc_c_CP_TYPE4_PKT", P.CP_TYPE4_PKT())
-    urow("qc_c_CP_TYPE7_PKT", P.CP_TYPE7_PKT())
+    urow("qc_c_CP_TYPE4_PKT", 1073741824)
+    urow("qc_c_CP_TYPE7_PKT", 1879048192)
     urow("qc_c_CP_WAIT_FOR_IDLE", P.CP_WAIT_FOR_IDLE())
-    urow("qc_c_CP_WAIT_MEM_WRITES", P.CP_WAIT_MEM_WRITES())
+    urow("qc_c_CP_WAIT_MEM_WRITES", 18)
     urow("qc_c_CP_WAIT_REG_MEM", CP_WAIT_REG_MEM())
     urow("qc_c_FMT6_16_16_16_16_FLOAT", FMT6_16_16_16_16_FLOAT())
     urow("qc_c_FMT6_32_32_32_32_FLOAT", FMT6_32_32_32_32_FLOAT())
@@ -1349,10 +1349,10 @@ def t_const() -> IO(Unit):
     urow("qc_c_REG_A6XX_SP_CS_USIZE", P.REG_A6XX_SP_CS_USIZE())
     urow("qc_c_REG_A6XX_SP_MODE_CNTL", P.REG_A6XX_SP_MODE_CNTL())
     urow("qc_c_REG_A6XX_SP_PERFCTR_SHADER_MASK", P.REG_A6XX_SP_PERFCTR_SHADER_MASK())
-    urow("qc_c_REG_A6XX_SP_REG_PROG_ID_0", P.REG_A6XX_SP_REG_PROG_ID_0())
+    urow("qc_c_REG_A6XX_SP_REG_PROG_ID_0", 47491)
     urow("qc_c_REG_A6XX_SP_UPDATE_CNTL", P.REG_A6XX_SP_UPDATE_CNTL())
     urow("qc_c_REG_A6XX_TPL1_CS_BORDER_COLOR_BASE", P.REG_A6XX_TPL1_CS_BORDER_COLOR_BASE())
-    urow("qc_c_REG_A6XX_TPL1_DBG_ECO_CNTL", P.REG_A6XX_TPL1_DBG_ECO_CNTL())
+    urow("qc_c_REG_A6XX_TPL1_DBG_ECO_CNTL", 46592)
     urow("qc_c_REG_A6XX_TPL1_MODE_CNTL", P.REG_A6XX_TPL1_MODE_CNTL())
     urow("qc_c_RM6_COMPUTE", RM6_COMPUTE())
     urow("qc_c_SB6_CS_SHADER", SB6_CS_SHADER())
@@ -1538,10 +1538,10 @@ def kgsl_name_at(ix: U32) -> String: P.kgsl_name_of(List.get(&2, P.Kf, P.kgsl_fl
 # :303. `&` with the mask is what stops `getenv("QCOM_PRIORITY", 8)` from
 # writing bits above PRIORITY's field, and `qc_flag_*` diffs all four.
 def ioctl_cmd() -> U32:
-  U32.or(U32.or(U32.shln(P.IOCTL_DIR(), U32.to_nat(P.IOCTL_SHIFT_DIR())),
-                 U32.shln(P.IOCTL_SIZE(), U32.to_nat(P.IOCTL_SHIFT_SIZE()))),
-         U32.or(U32.shln(P.IOCTL_BASE(), U32.to_nat(P.IOCTL_SHIFT_BASE())),
-                U32.shln(P.IOCTL_NR(), U32.to_nat(P.IOCTL_SHIFT_NR()))))
+  U32.or(U32.or(U32.shln(3, U32.to_nat(30)),
+                 U32.shln(64, U32.to_nat(16))),
+         U32.or(U32.shln(9, U32.to_nat(8)),
+                U32.shln(74, U32.to_nat(0))))
 # ===========================================================================
 # THE KERNEL ARGUMENT LAYOUT -- hcq2.py:74-83, and it is the contract five
 # other units are porting, so it gets its own two defs rather than being folded
@@ -1559,19 +1559,19 @@ def ioctl_cmd() -> U32:
 # ===========================================================================
 def t_submit() -> IO(Unit):
   do IO<Unit>:
-    urow("qc_io_dir", P.IOCTL_DIR())
-    urow("qc_io_base", P.IOCTL_BASE())
-    urow("qc_io_nr", P.IOCTL_NR())
-    urow("qc_io_size", P.IOCTL_SIZE())
+    urow("qc_io_dir", 3)
+    urow("qc_io_base", 9)
+    urow("qc_io_nr", 74)
+    urow("qc_io_size", 64)
     urow("qc_io_cmd", ioctl_cmd())
     urow("qc_io_cmd_dir", U32.shrn(ioctl_cmd(), 30n))
     urow("qc_io_cmd_size", U32.and(U32.shrn(ioctl_cmd(), 16n), 255))
     urow("qc_io_cmd_base", U32.and(U32.shrn(ioctl_cmd(), 8n), 255))
     urow("qc_io_cmd_nr", U32.and(ioctl_cmd(), 255))
-    urow("qc_io_shift_dir", P.IOCTL_SHIFT_DIR())
-    urow("qc_io_shift_size", P.IOCTL_SHIFT_SIZE())
-    urow("qc_io_shift_base", P.IOCTL_SHIFT_BASE())
-    urow("qc_io_shift_nr", P.IOCTL_SHIFT_NR())
+    urow("qc_io_shift_dir", 30)
+    urow("qc_io_shift_size", 16)
+    urow("qc_io_shift_base", 8)
+    urow("qc_io_shift_nr", 0)
 # --- 20: `layout_args` / `pack_args` -- THE KERNEL ARGUMENT LAYOUT ------
 # hcq2.py:69-83. `layout_args` places each word at a 4-BYTE STRIDED offset
 # from the block base -- a u16 argument still occupies four -- and
@@ -1638,27 +1638,27 @@ def FLAG_PRIORITY() -> String: "KGSL_CONTEXT_PRIORITY"
 # per constant rather than a single "the offsets are right" boolean.
 def t_offsets() -> IO(Unit):
   do IO<Unit>:
-    urow("qc_off_reg_desc", P.OFF_REG_DESC())
-    urow("qc_off_has_consts", P.OFF_HAS_CONSTS())
-    urow("qc_off_const_tab", P.OFF_CONST_TAB())
-    urow("qc_off_image", P.OFF_IMAGE())
-    urow("qc_off_image_size", P.OFF_IMAGE_SIZE())
+    urow("qc_off_reg_desc", 52)
+    urow("qc_off_has_consts", 176)
+    urow("qc_off_const_tab", 172)
+    urow("qc_off_image", 192)
+    urow("qc_off_image_size", 256)
     urow("qc_off_image_desc", P.OFF_IMAGE_DESC())
-    urow("qc_desc_off_prgoff", P.DESC_OFF_PRGOFF())
-    urow("qc_desc_off_brstk", P.DESC_OFF_BRSTK())
-    urow("qc_desc_off_pvtmem", P.DESC_OFF_PVTMEM())
-    urow("qc_desc_off_shmem", P.DESC_OFF_SHMEM())
+    urow("qc_desc_off_prgoff", 196)
+    urow("qc_desc_off_brstk", 264)
+    urow("qc_desc_off_pvtmem", 200)
+    urow("qc_desc_off_shmem", 216)
     urow("qc_desc_off_sampcnt", P.DESC_OFF_SAMPCNT())
-    urow("qc_desc_off_kernel_desc", P.DESC_OFF_KERNEL_DESC())
-    urow("qc_reg_off_fregs", P.REG_OFF_FREGS())
-    urow("qc_reg_off_hregs", P.REG_OFF_HREGS())
+    urow("qc_desc_off_kernel_desc", 344)
+    urow("qc_reg_off_fregs", 20)
+    urow("qc_reg_off_hregs", 24)
     urow("qc_desc_bytes", P.DESC_BYTES())
-    urow("qc_const_bytes", P.CONST_BYTES())
-    urow("qc_sampler_bytes", P.SAMPLER_BYTES())
-    urow("qc_word_to_byte", P.WORD_TO_BYTE())
-    urow("qc_const_stride", P.CONST_STRIDE())
-    urow("qc_name_align", P.NAME_ALIGN())
-    urow("qc_brstk_halve", P.BRSTK_HALVE())
+    urow("qc_const_bytes", 40)
+    urow("qc_sampler_bytes", 8)
+    urow("qc_word_to_byte", 4)
+    urow("qc_const_stride", 40)
+    urow("qc_name_align", 4)
+    urow("qc_brstk_halve", 2)
     urow("qc_align_zero", P.ALIGN_ZERO())
     urow("qc_tex_block", P.TEX_BLOCK())
     urow("qc_desc_bdoff0", P.desc.bdoff(288, 8, 0))
@@ -1865,7 +1865,7 @@ def t_flag() -> IO(Unit):
     srow("qc_flagname_3", kgsl_name_at(3))
     urow("qc_flagix_malign", P.kgsl_ix(FLAG_MEMALIGN()))
     urow("qc_flagix_absent", P.kgsl_ix("KGSL_NOSUCH"))
-    srow("qc_flagname_absent", kgsl_name_at(P.NO_SUCH_FLAG()))
+    srow("qc_flagname_absent", kgsl_name_at(4294967295))
 # --- 11: the 62 mesa/kgsl CONSTANTS -------------------------------------
 # Transcribed once each from the oracle, and the oracle reads them off the
 # LIVE autogen modules by walking the AST of ops_qcom.py, so a stale number

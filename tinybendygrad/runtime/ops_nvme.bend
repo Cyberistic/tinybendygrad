@@ -4,51 +4,14 @@ import ../helpers.bend as H
 
 # (`tinygrad/runtime/ops_nvme.py:20`) AND `NVME_NVM_IOSQES = 6`,
 
-def NVME_NVM_IOSQES() -> U32: 6
-def NVME_NVM_IOCQES() -> U32: 4
-
-def SQE() -> U32: 64
-def CQE() -> U32: 16
-
 # `self.entries = 0x1000 // SQE` (`ops_nvme.py:23`). ONE PAGE OF
 def PAGE_SIZE() -> U32: 4096
 def QUEUE_ENTRIES() -> U32: 64
 
 # (`ops_nvme.py:25`). the `2 * qid` stride is the rule: the two
-def NVME_REG_CAP() -> U32: 0
-def NVME_REG_CC() -> U32: 20
-def NVME_REG_CSTS() -> U32: 28
-def NVME_REG_AQA() -> U32: 36
-def NVME_REG_ASQ() -> U32: 40
-def NVME_REG_ACQ() -> U32: 48
-def NVME_REG_DBS() -> U32: 4096
-
-def NVME_CSTS_RDY() -> U32: 1
-def NVME_CC_ENABLE() -> U32: 1
-def NVME_CC_CSS_NVM() -> U32: 0
-def NVME_CC_IOSQES() -> U32: 393216
-def NVME_CC_IOCQES() -> U32: 4194304
-
-def nvme_admin_identify() -> U32: 6
-def nvme_admin_set_features() -> U32: 9
-def nvme_admin_create_cq() -> U32: 5
-def nvme_admin_create_sq() -> U32: 1
-def nvme_cmd_read() -> U32: 2
-
-def NVME_FEAT_NUM_QUEUES() -> U32: 7
-
 # 0x01)` (`ops_nvme.py:19`): VENDOR `0x15b7`, A MASK `0xffff` OVER TWO DEVICE
-def NVME_VENDOR() -> U32: 5559
-def NVME_MASK() -> U32: 65535
-def NVME_DEVICE_ID_1() -> U32: 20528
-def NVME_DEVICE_ID_2() -> U32: 20560
-def NVME_BASE_CLASS() -> U32: 1
-
 # pci.PCI_COMMAND_MASTER` (`ops_nvme.py:37`). MEMORY IS BIT 1 AND MASTER IS
 def PCI_COMMAND() -> U32: 4
-def PCI_COMMAND_MEMORY() -> U32: 2
-def PCI_COMMAND_MASTER() -> U32: 4
-
 # `NVMEQueue.__init__`, `ops_nvme.py:22-25`. THE QUEUE'S GEOMETRY.
 
 type Q is Data:
@@ -64,10 +27,10 @@ def Q.phase(q: Q) -> U32:
 
 # (`ops_nvme.py:38`). so the doorbell address is a function of the device's
 def q.sq_db(qid: U32, +db_stride: U32) -> U32:
-  U32.add(NVME_REG_DBS(), U32.mul(U32.mul(2, qid), db_stride))
+  U32.add(4096, U32.mul(U32.mul(2, qid), db_stride))
 
 def q.cq_db(qid: U32, +db_stride: U32) -> U32:
-  U32.add(NVME_REG_DBS(), U32.mul(U32.add(U32.mul(2, qid), 1), db_stride))
+  U32.add(4096, U32.mul(U32.add(U32.mul(2, qid), 1), db_stride))
 
 # self.regs[NVME_REG_CAP // 4 + 1] << 32` (`ops_nvme.py:38`): THE LOW DWORD
 def cap_db_stride(+hi: U32) -> U32:
@@ -94,18 +57,11 @@ def sqe_words(opcode: U32, slot: U32, nsid: U32, prp1_hi: U32, prp1_lo: U32,
   [cmd_word(opcode, slot), nsid, 0, 0, 0, 0, prp1_lo, prp1_hi,
    0, 0, cdw10, cdw11, 0, 0, 0, 0]
 
-def SQE_WORDS() -> U32: 16
-
 # `prp_table`, `ops_nvme.py:54-63`. THE PAGE TABLE.
-def PRP_LIST_ENTRIES() -> U32: 256
-
 def prp_list_pages(+n: U32) -> U32:
-  H.ceildiv_u32(U32.add(n, 1), PRP_LIST_ENTRIES())
+  H.ceildiv_u32(U32.add(n, 1), 256)
 
 # THE LIST PAGES' BYTES.
-def prp_list_bytes(+n: U32) -> U32:
-  U32.mul(prp_list_pages(n), PAGE_SIZE())
-
 def prp_table_bytes(+n: U32) -> U32:
   H.round_up_u32(U32.mul(16, n), PAGE_SIZE())
 
@@ -113,11 +69,11 @@ def prp_entry_count(+n: U32) -> U32:
   U32.mul(2, n)
 
 def prp_ptr(list_addr: U32, +p: U32) -> U32:
-  U32.add(list_addr, U32.mul(U32.mod(U32.add(p, 1), PRP_LIST_ENTRIES()), 8))
+  U32.add(list_addr, U32.mul(U32.mod(U32.add(p, 1), 256), 8))
 
 # which list page holds page `p + 1`'s slot.
 def prp_ptr_page(+p: U32) -> U32:
-  U32.div(U32.add(p, 1), PRP_LIST_ENTRIES())
+  U32.div(U32.add(p, 1), 256)
 
 def prp_entries.go(pages: List<&2, U32>, +list_addr: U32, +p: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match pages:
@@ -131,15 +87,12 @@ def prp_entries(pages: List<&2, U32>, list_addr: U32) -> List<&2, U32>:
 
 # `NVMEDev.__init__`, `ops_nvme.py:34-56`. THE DEVICE'S IDENTIFY.
 
-def MPSZ_DEFAULT() -> U32: 8
-def MPSZ_MAX() -> U32: 8
-
 def max_xfer(+mpsz: U32) -> U32:
-  U32.shln(4096, U32.to_nat(U32.min(mpsz, MPSZ_MAX())))
+  U32.shln(4096, U32.to_nat(U32.min(mpsz, 8)))
 
 # the `or 8`, as a function. a zero means "not reported".
 def mpsz_or_default(+mpsz: U32) -> U32:
-  Bool.pick(U32, U32.is_zero(mpsz), MPSZ_DEFAULT(), mpsz)
+  Bool.pick(U32, U32.is_zero(mpsz), 8, mpsz)
 
 # THE LBA SHIFT'S INDEX. `128 + 4 * (ident[26] & 0xf) + 2`.
 def lba_shift_index(+nlbaf: U32) -> U32:
@@ -169,7 +122,6 @@ def create_cdw10(+entries: U32, +qid: U32) -> U32:
   U32.or(U32.shln(U32.sub(entries, 1), 16n), qid)
 
 # THE CREATE-CQ's CDW11: `1`. THE CREATE-SQ's IS `q.qid << 16 | 1`.
-def create_cq_cdw11() -> U32: 1
 def create_sq_cdw11(+qid: U32) -> U32:
   U32.or(U32.shln(qid, 16n), 1)
 
@@ -222,8 +174,6 @@ def cmd_pages(+nb: U32) -> U32:
 def has_third_prp(+nb: U32) -> Bool:
   U32.is_eq(cmd_pages(nb), 2)
 
-def cqe_phase_off() -> U32: 12
-
 # the completion's slot: the last slot of the wave.
 def cqe_slot(+n: U32, +k: U32, size: U32, +entries: U32) -> U32:
   U32.mod(U32.add(U32.add(n, U32.mul(k, wave_stride(entries))), U32.sub(size, 1)), entries)
@@ -266,8 +216,6 @@ def fits_device(+soff: U32, +nbytes: U32, size: U32) -> Bool:
 
 # `NVMEAllocator`, `ops_nvme.py:73-82`. THE ALLOCATOR.
 
-def ALLOCATOR_LRU() -> Bool: False{}
-
 def page_list.expand_one(+n: Nat, +p: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
@@ -291,11 +239,8 @@ def page_list.go(paddrs: List<&2, U32>, +sizes: List<&2, U32>, acc: List<&2, U32
 
 # `NVMEIface`, `ops_nvme.py:66-71`. THE INTERFACE.
 
-def IFACE_NVME() -> U32: 1
 def dev.iface_names() -> List<&2, String>: ["NVMEIface"]
 def dev.iface_count() -> U32: 1
-def dev.ifaces() -> List<&2, U32>: [IFACE_NVME()]
-
 def in_use(mounted: Bool, has_holders: Bool) -> Bool:
   Bool.or(mounted, has_holders)
 

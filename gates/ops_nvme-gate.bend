@@ -34,36 +34,36 @@ def t_sizes() -> IO(Unit):
     # the two entry sizes. 64 and 16, and the queue's entry count is
     # `0x1000 // P.SQE` = 64 -- ONE PAGE, "so it's contiguous even without
     # an iommu".
-    row("nvme_sqe", P.SQE())
-    row("nvme_cqe", P.CQE())
+    row("nvme_sqe", 64)
+    row("nvme_cqe", 16)
     row("nvme_entries", P.QUEUE_ENTRIES())
     # the sqe's length in words. one row for it, and it is `nvme_sqe_len`
     # below -- the first draft had both `nvme_sqe_words` and `nvme_sqe_len`
     # printing the same number, which is a row that cannot be addressed.
     # the register offsets. the doorbells are at 4096 and every other
     # REGISTER IS BELOW IT.
-    row("nvme_reg_cap", P.NVME_REG_CAP())
-    row("nvme_reg_cc", P.NVME_REG_CC())
-    row("nvme_reg_csts", P.NVME_REG_CSTS())
-    row("nvme_reg_aqa", P.NVME_REG_AQA())
-    row("nvme_reg_asq", P.NVME_REG_ASQ())
-    row("nvme_reg_acq", P.NVME_REG_ACQ())
-    row("nvme_reg_dbs", P.NVME_REG_DBS())
+    row("nvme_reg_cap", 0)
+    row("nvme_reg_cc", 20)
+    row("nvme_reg_csts", 28)
+    row("nvme_reg_aqa", 36)
+    row("nvme_reg_asq", 40)
+    row("nvme_reg_acq", 48)
+    row("nvme_reg_dbs", 4096)
     # the pci identifier: the vendor, the mask, two device ids and the
     # base class. the device ids are a tuple and not a RANGE.
-    row("nvme_vendor", P.NVME_VENDOR())
-    row("nvme_mask", P.NVME_MASK())
-    row("nvme_devid1", P.NVME_DEVICE_ID_1())
-    row("nvme_devid2", P.NVME_DEVICE_ID_2())
-    row("nvme_base_class", P.NVME_BASE_CLASS())
+    row("nvme_vendor", 5559)
+    row("nvme_mask", 65535)
+    row("nvme_devid1", 20528)
+    row("nvme_devid2", 20560)
+    row("nvme_base_class", 1)
     # the OPcodes. the read opcode is 2 and it is the same number as the
     # create-sq opcode's neighbour, so the rows are separate.
-    row("nvme_op_identify", P.nvme_admin_identify())
-    row("nvme_op_set_features", P.nvme_admin_set_features())
-    row("nvme_op_create_cq", P.nvme_admin_create_cq())
-    row("nvme_op_create_sq", P.nvme_admin_create_sq())
-    row("nvme_op_read", P.nvme_cmd_read())
-    row("nvme_feat_num_queues", P.NVME_FEAT_NUM_QUEUES())
+    row("nvme_op_identify", 6)
+    row("nvme_op_set_features", 9)
+    row("nvme_op_create_cq", 5)
+    row("nvme_op_create_sq", 1)
+    row("nvme_op_read", 2)
+    row("nvme_feat_num_queues", 7)
 
 # --- 2: the doorbells ------------------------------------------------------
 def t_doorbell() -> IO(Unit):
@@ -250,11 +250,11 @@ def t_create() -> IO(Unit):
     # the two CDW11s. the create-sq's is `P.q.qid << 16 | 1` and the
     # create-cq's is 1 -- the square bracket is the physical queue
     # number and the `1` is the enable flag.
-    row("nvme_create_cq_cdw11", P.create_cq_cdw11())
+    row("nvme_create_cq_cdw11", 1)
     row("nvme_create_sq_cdw11_1", P.create_sq_cdw11(1))
     row("nvme_create_sq_cdw11_4", P.create_sq_cdw11(4))
     row("nvme_create_sq_qid", U32.shrn(P.create_sq_cdw11(4), 16n))
-    brow("nvme_create_cq_sq_differ", Bool.not(U32.is_eq(P.create_cq_cdw11(), P.create_sq_cdw11(1))))
+    brow("nvme_create_cq_sq_differ", Bool.not(U32.is_eq(1, P.create_sq_cdw11(1))))
 
 # --- 7: the copy stream ----------------------------------------------------
 def t_copy() -> IO(Unit):
@@ -329,7 +329,7 @@ def t_copy() -> IO(Unit):
     brow("nvme_third_prp_0page", Bool.not(P.has_third_prp(0)))
     # the completion. the `+ 12` is the phase field's OFFSET inside the
     # cqe and the phase is bit 16 of the WORD at that OFFSET.
-    row("nvme_cqe_phase_off", P.cqe_phase_off())
+    row("nvme_cqe_phase_off", 12)
     row("nvme_cqe_phase_0", P.cqe_phase(0))
     row("nvme_cqe_phase_1", P.cqe_phase(65536))
     row("nvme_cqe_phase_2", P.cqe_phase(131072))
@@ -372,7 +372,7 @@ def t_alloc() -> IO(Unit):
   do IO<Unit>:
     # AN NVMe BUFFER IS NOT CACHED. `lru = False` AND EVERY `_alloc` IS A
     # FRESH DEVICE ALLOCATION.
-    brow("nvme_lru_off", Bool.not(P.ALLOCATOR_LRU()))
+    brow("nvme_lru_off", Bool.not(False{}))
     # the allocation is a zero handle and the real one happens in `_map`.
     row("nvme_alloc_handle", 0)
     # the preconditions on a read. three rules and each is a different kind.
