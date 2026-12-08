@@ -72,13 +72,8 @@ def mo_c_i64(v: O.Const) -> H.I64:
     case _: H.i64_of_i32(1)
 
 # `1/math.log(2)` and `math.log(2)` -- elementwise.py:695 and :830. Both are the
-def mo_log2e() -> F32: 1.4426950408889634
-def mo_ln2() -> F32: 0.6931471805599453
-
 # `float("inf")` and `float("-inf")` -- elementwise.py:613. `F32.mul(1e30, 1e30)`
 def mo_inf() -> F32: F32.mul(1.0e30, 1.0e30)
-def mo_neginf() -> F32: F32.neg(mo_inf())
-
 # `self.const_like(v)` (mixin/creation.py:14) is a bare CONST here for the same reason,
 def mo_commit_dt(+fx: F.Folded, +t: T.Tensor) -> S.Dt:
   Maybe.default(&1, S.Dt, D.commit_dtype(mo_dt(fx, T.Tensor.u(t)), None{}, None{}, S.int32()),
@@ -166,8 +161,6 @@ def mo_or(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsOR{}, y)
 def mo_and(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsAND{}, y)
 def mo_add(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsADD{}, y)
 def mo_mul(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsMUL{}, y)
-def mo_maxc(+t: T.Tensor, f: F32) -> T.Tensor: mo_bin_c(t, O.OpsMAX{}, O.CFloat{f})
-
 # `tinygrad/mixin/elementwise.py:49-57`   `logical_not` IS
 def mo_eq(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsCMPEQ{}, y)
 def mo_eqc(+t: T.Tensor, v: O.Const) -> T.Tensor: mo_bin_c(t, O.OpsCMPEQ{}, v)
@@ -197,8 +190,6 @@ def mo_sints.go(+ds: List<&2, O.Const>, acc: List<&2, O.Sint>) -> List<&2, O.Sin
     case Nil{}: acc
     case c <> t: mo_sints.go(t, List.append(&2, O.Sint, acc, [F.sint_of(H.lo32(mo_c_i64(c)))]))
 
-def mo_sints(+ds: List<&2, O.Const>) -> List<&2, O.Sint>: mo_sints.go(ds, Nil{})
-
 def mo_reshape.pick(same: Bool, +t: T.Tensor, +made: T.Tensor) -> T.Tensor:
   match same:
     case True{}: t
@@ -207,7 +198,7 @@ def mo_reshape.pick(same: Bool, +t: T.Tensor, +made: T.Tensor) -> T.Tensor:
 def mo_reshape(+t: T.Tensor, +ds: List<&2, O.Const>) -> T.Tensor:
   +n = T.tn_mop(T.Tensor.ar(t), T.Tensor.u(t), O.OpsRESHAPE{}, T.ADims{ds})
   +made = T.tn_new(O.Found.ar(n), O.Found.i(n))
-  mo_reshape.pick(F.eq_sints(mo_sints(ds), mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))), t, made)
+  mo_reshape.pick(F.eq_sints(mo_sints.go((ds), Nil{}), mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))), t, made)
 
 # `permute` -- movement.py:214. `order_arg != tuple(range(self.ndim))` is `O.eq_u32`
 def mo_permute.pick(isid: Bool, +t: T.Tensor, +ys: List<&2, U32>) -> T.Tensor:
@@ -398,11 +389,9 @@ def StdMean.m(x: StdMean) -> T.Tensor:
     case StdMean{s, m}: m
 
 # `normalize` -- op.py:609-628, the `p == 0` arm ONLY (W7).
-def mo_eps() -> F32: 0.000000000001
-
 def mo_norm0(+axis: List<&2, U32>, +t: T.Tensor) -> T.Tensor:
   +d = mo_sum(True{}, mo_neqc(t, O.CFloat{0.0}), axis)
-  mo_div(t, mo_maxc(d, mo_eps()))
+  mo_div(t, mo_bin_c((d), O.OpsMAX{}, O.CFloat{(0.000000000001)}))
 
 # `exp` -- elementwise.py:511, hoisted because `mixin/elementwise.bend` carries it as
 
@@ -410,12 +399,12 @@ def mo_exp(+t: T.Tensor) -> T.Tensor:
   +d1 = F.least_upper_float(W.wk_dt(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))
   +a = mo_cast_t(t, d1)
   +b = mo_cast_t(a, F.least_upper.of(W.wk_dt(F.folded(T.Tensor.ar(a)), T.Tensor.u(a)), S.single()))
-  mo_cast_t(E.ew_exp2(mo_mul(b, mo_const_t(b, O.CFloat{mo_log2e()}))), d1)
+  mo_cast_t(E.ew_exp2(mo_mul(b, mo_const_t(b, O.CFloat{1.4426950408889634}))), d1)
 
 # `log` -- elementwise.py:830. `return self.log2()*math.log(2)`.
 def mo_log(+t: T.Tensor) -> T.Tensor:
   +l = E.ew_log2(t)
-  mo_mul(l, mo_const_t(l, O.CFloat{mo_ln2()}))
+  mo_mul(l, mo_const_t(l, O.CFloat{0.6931471805599453}))
 
 # `isnan` -- mixin/elementwise.py:610. `self != self`, and `E.ew_ne(t, ETen{t})` IS that.
 def mo_isnan(+t: T.Tensor) -> T.Tensor: mo_neq(t, t)
@@ -428,7 +417,7 @@ def mo_eqmul(+t: T.Tensor, f: F32, on: Bool) -> T.Tensor:
 # `isinf` -- elementwise.py:611-613. `self.eq(inf) * detect_positive +
 def mo_isinf(+ar: O.Arena, dp: Bool, dn: Bool, +t: T.Tensor) -> T.Tensor:
   +em = mo_eqmul(mo_arena(ar, t), mo_inf(), dp)
-  +ei = mo_eqmul(mo_arena(T.Tensor.ar(em), t), mo_neginf(), dn)
+  +ei = mo_eqmul(mo_arena(T.Tensor.ar(em), t), F32.neg(mo_inf()), dn)
   mo_add(em, ei)
 
 # `isfinite` -- elementwise.py:623. `(self.isinf() | self.isnan()).logical_not()`.
@@ -565,13 +554,11 @@ def mo_kis.go(+ds: List<&2, O.Sint>, +acc: List<&2, O.Const>) -> List<&2, O.Cons
     case Nil{}: acc
     case d <> t: mo_kis.go(t, List.append(&2, O.Const, acc, [mo_ki(mo_dim_u32(d))]))
 
-def mo_kis(+ds: List<&2, O.Sint>) -> List<&2, O.Const>: mo_kis.go(ds, Nil{})
-
 def mo_const_like(+ar: O.Arena, +t: T.Tensor, v: O.Const) -> T.Tensor:
   +ds = mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))
   +c = mo_const_t(mo_arena(ar, t), v)
   +s = mo_cast_t(c, W.wk_dt(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))
-  T.tn_alu.put(T.tn_mop(T.Tensor.ar(s), T.Tensor.u(s), O.OpsEXPAND{}, T.ADims{mo_kis(ds)}))
+  T.tn_alu.put(T.tn_mop(T.Tensor.ar(s), T.Tensor.u(s), O.OpsEXPAND{}, T.ADims{mo_kis.go((ds), Nil{})}))
 
 # `where(x, y)` -- elementwise.py:436-437 -- with a TENSOR false branch, which `mo_where`
 def mo_where2(+t: T.Tensor, +x: T.Tensor, +y: T.Tensor) -> T.Tensor:

@@ -480,11 +480,6 @@ def blk.of(m: Maybe<&1, U32>, t: U32) -> Maybe<&1, Blk>:
     case Some{sz}: Some{Blk{1, sz}}
     case None{}: blk.mof(blk.quant(t))
 
-def blk.ofb(m: Maybe<&1, Blk>, t: U32) -> U32:
-  match m:
-    case Some{_}: nobad()
-    case None{}: t
-
 # the `kv` table (:211-214), one pair per step
 
 def kv.put(ok: Bool, x: KV, acc: List<&2, KV>) -> List<&2, KV>:
@@ -527,7 +522,7 @@ def ti_loop(n: Nat, c: Cur, acc: List<&2, TIE>, bad: U32) -> TOut:
       +t = by.t4(Cur.bs(DI.cur(m)))
       +c4 = cr.next(DI.cur(m), 4, Wd.rs(t))
       +f = by.t8(Cur.bs(c4))
-      +z = blk.ofb(blk.of(blk.native(Wd.v(t)), Wd.v(t)), Wd.v(t))
+      +z = H.when_some(&1, &2, Blk, U32, (blk.of(blk.native(Wd.v(t)), Wd.v(t))), _ => nobad(), (Wd.v(t)))
       nm = CS.v(s)
       sh = DI.dims(m)
       ty = Wd.v(t)

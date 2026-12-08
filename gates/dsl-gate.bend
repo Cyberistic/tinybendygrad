@@ -16,7 +16,7 @@ def vdsty_get(raw: U32, vdstx_off: U32) -> U32:
   U32.add(P.VDSTY_LO(), U32.or(U32.shln(raw, P.VDSTY_SHIFT()), P.vdsty_low(vdstx_off)))
 # `(vdstx.offset - 256) & 1) ^ 1` -- the low bit comes from Vdstx and is INVERTED
 # --- R  Reg.__getitem__ -- index, slice, and BOTH refusals -------------
-def Fld.srsc(nm: String, hi: U32, lo: U32) -> P.Fld: P.Fld.of(nm, hi, lo, 0, P.K_SRSC(), 0, 0, P.ALIGN_SRSC())
+def Fld.srsc(nm: String, hi: U32, lo: U32) -> P.Fld: P.Fld.of(nm, hi, lo, 0, 9, 0, 0, 4)
 def src_width_ok(+f: P.Fld) -> Bool: U32.is_eq(U32.add(P.bf_mask(f), 1), P.Fld.valid_n(f))
 # the parenthesised number is dsl.py:158's `actual_size`, which is `1 << bits` -- 512 -- and not
 # the mask, 511. the port printed the mask. CPython never prints this string for an SRC field,
@@ -41,7 +41,7 @@ def src_width_msg(+f: P.Fld) -> String:
 # and either alone is not enough -- a `.h` in a 9-bit field adds no bit, and a
 # `.h` at index >= 128 REFUSES (:196) because 8 bits cannot hold both.
 # --- c the register constants and the space boundaries ----------------
-def Fld.align2(nm: String, hi: U32, lo: U32, al: U32) -> P.Fld: P.Fld.of(nm, hi, lo, 0, P.K_ALIGN(), 0, 0, al)
+def Fld.align2(nm: String, hi: U32, lo: U32, al: U32) -> P.Fld: P.Fld.of(nm, hi, lo, 0, 7, 0, 0, al)
 # THE FLOAT ENCODING PATH. :164 is `_FLOAT_ENC.get(val, 255)`; the first fixture
 # supplies a KNOWN float's offset and the second supplies the 255 a float absent
 # from `_FLOAT_ENC` gets -- the negative half of the same `.get`.
@@ -455,8 +455,8 @@ def MOD_NONE() -> U32: 3
 def F32_FIELDS() -> List<&2, P.Fld>: [P.Fld.fixed("op", 7, 0, 5), P.Fld.plain("A", 23, 8)]
 # --- M  the modifier flags: __neg__ / __abs__ / .h / .l ----------------
 def exempt_width(+off: U32) -> Bool:
-  Bool.or(Bool.and(U32.is_ge(off, P.EXEMPT_LO1()), U32.is_le(off, P.EXEMPT_HI1())),
-          Bool.and(U32.is_ge(off, P.EXEMPT_LO2()), U32.is_le(off, P.EXEMPT_HI2())))
+  Bool.or(Bool.and(U32.is_ge(off, 106), U32.is_le(off, 127)),
+          Bool.and(U32.is_ge(off, 249), U32.is_le(off, 255)))
 # `_needs_literal` (:248-253). `None` and a `Reg` are NEVER literal; an int is
 # literal outside 0..64 and -16..-1; a float is literal when `_FLOAT_ENC` has
 # no entry. The int arm is the same pair of range tests `enc_off` uses, and it
@@ -566,8 +566,8 @@ def VOP2_INT() -> List<&2, P.Vf>:
    P.Vf.of(P.Fld.plain("op_sel", 35, 34), P.Ov.none(), False{}),
    P.Vf.of(P.Fld.sbase("sdst", 41, 36), P.Ov.none(), False{})]
 def no_resize(+off: U32) -> Bool:
-  Bool.or(Bool.or(U32.is_eq(off, P.NORESIZE_A()), U32.is_eq(off, P.NORESIZE_B())),
-         Bool.and(U32.is_ge(off, P.NORESIZE_C()), U32.is_lt(off, P.NORESIZE_D())))
+  Bool.or(Bool.or(U32.is_eq(off, 124), U32.is_eq(off, 125)),
+         Bool.and(U32.is_ge(off, 240), U32.is_lt(off, 256)))
 # the `op_regs` width check's exemption (:339) -- a DIFFERENT pair of ranges,
 # 106..127 and 249..255. Two similar-looking exemption sets in one file, and
 # they are NOT the same; the gate has a row for each boundary.
@@ -618,7 +618,7 @@ def VOP2_NEG() -> List<&2, P.Vf>:
 def VOP2_FCONST() -> List<&2, P.Vf>:
   [P.Vf.of(P.Fld.fixed("op", 7, 0, 0), P.Ov.none(), False{}),
    P.Vf.of(P.Fld.vgpr("vdst", 15, 8), P.Ov.none(), False{}),
-   P.Vf.of(P.Fld.src("src0", 25, 17), P.src_ov_float(P.F0_5_OFF(), True{}), True{}),
+   P.Vf.of(P.Fld.src("src0", 25, 17), P.src_ov_float(240, True{}), True{}),
    P.Vf.of(P.Fld.ssrc("src1", 33, 26), P.src_ov_float(247, True{}), True{}),
    P.Vf.of(P.Fld.plain("op_sel", 35, 34), P.Ov.none(), False{}),
    P.Vf.of(P.Fld.sbase("sdst", 41, 36), P.Ov.none(), False{})]
@@ -628,7 +628,7 @@ def F8_VALS() -> List<&2, P.Vf>: [P.Vf.of(P.Fld.fixed("op", 7, 0, 5), P.Ov.none(
 def ORD_VALS() -> List<&2, P.Vf>:
   [P.Vf.of(P.Fld.plain("first", 7, 0), P.Ov.int(11), True{}), P.Vf.of(P.Fld.plain("second", 7, 0), P.Ov.int(22), True{})]
 def ORD_FIELDS_SWAP() -> List<&2, P.Fld>: [P.Fld.plain("second", 7, 0), P.Fld.plain("first", 7, 0)]
-def base_size(P.hi_max: U32) -> U32: U32.div(U32.add(P.hi_max, P.BASE_SIZE_ROUND()), P.BASE_SIZE_DIV())
+def base_size(P.hi_max: U32) -> U32: U32.div(U32.add(P.hi_max, 8), 8)
 # ===========================================================================
 # THE FIELD CLASSES' `encode`. Each is the class's OWN rule, and a swapped pair
 # here writes the wrong bits into the wrong field, so each is gated against
@@ -865,7 +865,7 @@ def rg5(+r: P.Rg) -> String:
 # about `op_bits`.
 def SCC_OFF() -> U32: 253
 # --- O  op_bits / op_regs / canonical_* / num_srcs ---------------------
-def canon_seed_bits(id: U32) -> U32: P.CANON_SEED()
+def canon_seed_bits(id: U32) -> U32: 32
 # `num_srcs` (:404-410). THREE RUNGS, tested in order, off the OPERAND NAMES
 # and not off `op_bits`. 'src2' is the only spelling of the third source; the
 # first source has three spellings and the second has three.
@@ -884,9 +884,9 @@ def canon_seed_bits(id: U32) -> U32: P.CANON_SEED()
 # `match c: case False{}: b / case True{}: a`, and `Bool.pick(U32, Bool.and(has,
 # U32.is_zero(bits)), ..., 0)` reads exactly as written. The cause was here and not
 # there, and `mod_merge(2, True{}, 1)` was CPython `3` against port `0`.
-def mfma_raw_blgp(raw: U32) -> U32: U32.and(U32.shrn(raw, U32.to_nat(P.ADJ_BLGP_SHIFT())), P.ADJ_MFMA_SEL_MASK())
+def mfma_raw_blgp(raw: U32) -> U32: U32.and(U32.shrn(raw, U32.to_nat(61)), P.ADJ_MFMA_SEL_MASK())
 def adj_vaddr_bits(offen: U32, idxen: U32) -> U32:
-  U32.mul(U32.max(P.REG_MIN(), U32.add(offen, idxen)), P.ADJ_VADDR_MULT())
+  U32.mul(U32.max(P.REG_MIN(), U32.add(offen, idxen)), 32)
 # F8F6F4: `cbsz = getattr(self, 'cbsz') if hasattr(type(self), 'cbsz') else
 # (self._raw >> 8) & 0x7` and the same for blgp at 61 (:373-374). TWO sources
 # for each and the class-wins one is the FIRST arm of a conditional expression,
@@ -898,7 +898,7 @@ def adj_vaddr_bits(offen: U32, idxen: U32) -> U32:
 def is_f8f6f4(name: String) -> Bool: P.has_name_bit(name, "f8f6f4")
 # `op_regs = {k: max(1, v // 32)}` (:381). The `max(1, ...)` is what makes a
 # zero-width operand still one register wide.
-def mfma_raw_cbsz(raw: U32) -> U32: U32.and(U32.shrn(raw, U32.to_nat(P.ADJ_CBSZ_SHIFT())), P.ADJ_MFMA_SEL_MASK())
+def mfma_raw_cbsz(raw: U32) -> U32: U32.and(U32.shrn(raw, U32.to_nat(8)), P.ADJ_MFMA_SEL_MASK())
 # `op_regs = {k: max(1, v // 32)}` (:381). The `max(1, ...)` is what makes a
 # zero-width operand still one register wide.
 def op_regs_of(bits: U32) -> U32: U32.max(P.REG_MIN(), U32.div(bits, P.REG_STRIDE()))
@@ -906,12 +906,12 @@ def op_regs_of(bits: U32) -> U32: U32.max(P.REG_MIN(), U32.div(bits, P.REG_STRID
 # only overwrites on a canonical name -- so an operand dict with no canonical
 # name leaves the seed in place, and the seed is NOT derived from anything.
 def adj_vdst_bits(name: String, has_vdst: Bool) -> U32:
-  Bool.pick(U32, Bool.and(has_vdst, P.has_name_bit(name, "cmp")), P.ADJ_VDST_BITS(), 0)
+  Bool.pick(U32, Bool.and(has_vdst, P.has_name_bit(name, "cmp")), 32, 0)
 def addr_exempt(+cls: String) -> Bool: Bool.or(String.eq(cls, "SCRATCH"), String.eq(cls, "VSCRATCH"))
 # MUBUF/MTBUF: `max(1, self.offen + self.idxen) * 32` (:368). `max(1, ...)` is
 # load-bearing: both zero still gives 32, one register, not zero.
 def adj_src2_bits(+name: String, has_src2: Bool) -> U32:
-  Bool.pick(U32, Bool.and(has_src2, Bool.or(P.has_name_bit(name, "cndmask"), P.has_name_bit(name, "_co_ci_"))), P.ADJ_SRC2_BITS(), 0)
+  Bool.pick(U32, Bool.and(has_src2, Bool.or(P.has_name_bit(name, "cndmask"), P.has_name_bit(name, "_co_ci_"))), 32, 0)
 def g_ops() -> IO(Unit):
   do IO<Unit>:
     urow("adj_src2_cndmask", adj_src2_bits("v_cndmask_f32", True{}))
@@ -1399,12 +1399,12 @@ def S_SZ() -> U32: 106
 def g_const() -> IO(Unit):
   do IO<Unit>:
     srow("const_VCC_LO", rg5(P.Rg{P.VCC_LO(), 1, False{}, False{}, False{}}))
-    srow("const_VCC_HI", rg5(P.Rg{P.VCC_HI(), 1, False{}, False{}, False{}}))
+    srow("const_VCC_HI", rg5(P.Rg{107, 1, False{}, False{}, False{}}))
     srow("const_NULL", rg5(P.Rg{NULL_OFF(), 1, False{}, False{}, False{}}))
     srow("const_OFF", rg5(P.Rg{OFF_OFF(), 1, False{}, False{}, False{}}))
     srow("const_M0", rg5(P.Rg{M0_OFF(), 1, False{}, False{}, False{}}))
     srow("const_EXEC_LO", rg5(P.Rg{P.EXEC_LO(), 1, False{}, False{}, False{}}))
-    srow("const_EXEC_HI", rg5(P.Rg{P.EXEC_HI(), 1, False{}, False{}, False{}}))
+    srow("const_EXEC_HI", rg5(P.Rg{127, 1, False{}, False{}, False{}}))
     srow("const_INV_2PI", rg5(P.Rg{INV_2PI_OFF(), 1, False{}, False{}, False{}}))
     srow("const_SDWA", rg5(P.Rg{SDWA_OFF(), 1, False{}, False{}, False{}}))
     srow("const_DPP", rg5(P.Rg{DPP_OFF(), 1, False{}, False{}, False{}}))

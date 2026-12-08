@@ -54,21 +54,11 @@ type Fld is Data:
 
 def K_PLAIN() -> U32: 0     # BitField
 def K_FIXED() -> U32: 1     # FixedBitField
-def K_SRC() -> U32: 3       # SrcField
-def K_VGPR() -> U32: 4      # VGPRField
-def K_SSRC() -> U32: 6      # SSrcField
-def K_ALIGN() -> U32: 7     # AlignedSGPRField
-def K_SBASE() -> U32: 8     # SBaseField
-def K_SRSC() -> U32: 9      # SRsrcField
-
 type Ov is Data:
   Ov{k: U32, off: U32, sz: U32, neg: Bool, ab: Bool, hi: Bool}
 
-def OV_NONE() -> U32: 0
 def OV_REG() -> U32: 1
 def OV_INT() -> U32: 2
-def OV_FLOAT() -> U32: 3
-
 # The register space, `dsl.py:18-20` and :9-10: `s = src[0:105]`, `v =
 # src[256:511]`, and the eight float encodings at 240..247. A name survives
 # here exactly when another FILE spells it.
@@ -78,10 +68,7 @@ def S_HI() -> U32: 105
 def V_LO() -> U32: 256
 def V_HI() -> U32: 511
 def VCC_LO() -> U32: 106
-def VCC_HI() -> U32: 107
 def EXEC_LO() -> U32: 126
-def EXEC_HI() -> U32: 127
-def F0_5_OFF() -> U32: 240
 def FLOAT_ENC_DEFAULT() -> U32: 255
 def VDSTY_LO() -> U32: 256
 def VDSTY_SHIFT() -> Nat: 1n
@@ -114,7 +101,6 @@ def canon_in() -> List<&2, Nm>:
 def reg_names_n() -> Nat: 32n
 def reg_pairs_n() -> Nat: 2n
 def float_enc_n() -> Nat: 8n
-def canon_fwd_n() -> Nat: 5n
 def canon_in_n() -> Nat: 14n
 
 # A dict lookup is "walk in lockstep and keep the FIRST hit", so the walk is
@@ -144,7 +130,7 @@ def DFLT_OFF() -> U32: 4294967295
 def reg_name_of(off: U32) -> String: nm_name.go(reg_names_n(), off, reg_names(), False{}, "")
 def pair_name_of(off: U32) -> String: nm_name.go(reg_pairs_n(), off, reg_pairs(), False{}, "")
 def float_enc_of(nm: String) -> U32: nm_off.go(float_enc_n(), nm, float_enc(), False{}, FLOAT_ENC_DEFAULT())
-def canon_name(id: U32) -> String: nm_name.go(canon_fwd_n(), id, canon_fwd(), False{}, "")
+def canon_name(id: U32) -> String: nm_name.go(5n, id, canon_fwd(), False{}, "")
 
 # `f"index {key} out of bounds"` (:28) prints the SIGNED key, and Bend has no
 # I32 in the register space, so a U32's two's complement is spelled back here.
@@ -240,7 +226,7 @@ def bf_set(+f: Fld, raw: H.I64, +enc: U32, enc_neg: Bool) -> Wrd:
                         " do not fit a 63-bit instruction word"])})
 
 def src_ov_float(off: U32, known: Bool) -> Ov:
-  Ov{OV_FLOAT(), Bool.pick(U32, known, off, FLOAT_ENC_DEFAULT()), 1, False{}, False{}, False{}}
+  Ov{3, Bool.pick(U32, known, off, FLOAT_ENC_DEFAULT()), 1, False{}, False{}, False{}}
 
 # Inline ints live at 128..192 and inline negatives at 192-n; anything else
 # beyond them is the literal marker, `dsl.py:164-168`.
@@ -414,17 +400,7 @@ def needs_literal(v: Ov) -> Bool:
   Ov{k, off, _, _, _, _} = v
   needs_literal.k(U32.to_nat(k), off)
 
-def ADJ_SRC2_BITS() -> U32: 32     # cndmask / _co_ci_ / VOP3SD / cmp
-def ADJ_VDST_BITS() -> U32: 32
-def ADJ_ADDR_BITS() -> U32: 64
-def ADJ_ADDR_BITS2() -> U32: 32
-def ADJ_SADDR_NULL() -> U32: 124
-def ADJ_SADDR_M0() -> U32: 125
-def ADJ_VADDR_MULT() -> U32: 32    # max(1, offen + idxen) * 32
-def ADJ_CBSZ_SHIFT() -> U32: 8
-def ADJ_BLGP_SHIFT() -> U32: 61
 def ADJ_MFMA_SEL_MASK() -> U32: 7
-def MFMA_CBSZ_LO() -> U32: 0
 def REG_STRIDE() -> U32: 32
 
 def has_name_bit(name: String, sub: String) -> Bool: String.contains(name, sub)
@@ -433,11 +409,11 @@ def is_vop3sd(cls: String) -> Bool: String.contains(cls, "VOP3SD")
 # GLOBAL/FLAT: a narrow address when `saddr` is NULL or M0, unless the op is
 # exempt -- `dsl.py:364` reads the encoded `saddr` back out of the word.
 def adj_addr_bits(+saddr_raw: U32, exempt: Bool) -> U32:
-  +nul = Bool.or(U32.is_eq(saddr_raw, ADJ_SADDR_NULL()), U32.is_eq(saddr_raw, ADJ_SADDR_M0()))
-  Bool.pick(U32, Bool.or(exempt, Bool.not(nul)), ADJ_ADDR_BITS2(), ADJ_ADDR_BITS())
+  +nul = Bool.or(U32.is_eq(saddr_raw, 124), U32.is_eq(saddr_raw, 125))
+  Bool.pick(U32, Bool.or(exempt, Bool.not(nul)), 32, 64)
 
 def mfma_regs(+x: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(x, MFMA_CBSZ_LO()), 8,
+  Bool.pick(U32, U32.is_eq(x, 0), 8,
     Bool.pick(U32, U32.is_eq(x, 1), 8,
       Bool.pick(U32, U32.is_eq(x, 2), 6,
         Bool.pick(U32, U32.is_eq(x, 3), 6, Bool.pick(U32, U32.is_eq(x, 4), 4, 8)))))
@@ -457,19 +433,7 @@ def vs_off.k(k: Nat, is_cdna: Bool) -> Maybe<&2, String>:
 
 def vs_off(+off: U32, is_cdna: Bool) -> Maybe<&2, String>: vs_off.k(U32.to_nat(off), is_cdna)
 
-def CANON_SEED() -> U32: 32
-def BASE_SIZE_ROUND() -> U32: 8
-def BASE_SIZE_DIV() -> U32: 8
 def REG_MIN() -> U32: 1
-
-def EXEMPT_LO1() -> U32: 106
-def EXEMPT_HI1() -> U32: 127
-def EXEMPT_LO2() -> U32: 249
-def EXEMPT_HI2() -> U32: 255
-def NORESIZE_A() -> U32: 124
-def NORESIZE_B() -> U32: 125
-def NORESIZE_C() -> U32: 240
-def NORESIZE_D() -> U32: 256
 
 # THE FIELD CLASSES. `Fld.of` is the only constructor that carries all eight
 # numbers; the rest are dsl.py's five subclasses, and each one's constants are
@@ -486,17 +450,15 @@ def Fld.plain(nm: String, hi: U32, lo: U32) -> Fld:
 def Fld.fixed(nm: String, hi: U32, lo: U32, dflt: U32) -> Fld:
   Fld.of(nm, hi, lo, dflt, K_FIXED(), 0, 0, 1)
 def Fld.src(nm: String, hi: U32, lo: U32) -> Fld:
-  Fld.of(nm, hi, lo, 0, K_SRC(), SRC_LO(), 511, 1)
+  Fld.of(nm, hi, lo, 0, 3, SRC_LO(), 511, 1)
 def Fld.vgpr(nm: String, hi: U32, lo: U32) -> Fld:
-  Fld.of(nm, hi, lo, 0, K_VGPR(), V_LO(), V_HI(), 1)
+  Fld.of(nm, hi, lo, 0, 4, V_LO(), V_HI(), 1)
 def Fld.ssrc(nm: String, hi: U32, lo: U32) -> Fld:
-  Fld.of(nm, hi, lo, 0, K_SSRC(), 0, 255, 1)
+  Fld.of(nm, hi, lo, 0, 6, 0, 255, 1)
 def Fld.sbase(nm: String, hi: U32, lo: U32) -> Fld:
-  Fld.of(nm, hi, lo, 0, K_SBASE(), 0, 0, 2)
+  Fld.of(nm, hi, lo, 0, 8, 0, 0, 2)
 
-def ALIGN_SRSC() -> U32: 4
-
-def Ov.none() -> Ov: Ov{OV_NONE(), 0, 1, False{}, False{}, False{}}
+def Ov.none() -> Ov: Ov{0, 0, 1, False{}, False{}, False{}}
 def Ov.reg(off: U32, sz: U32, neg: Bool, ab: Bool, hi: Bool) -> Ov: Ov{OV_REG(), off, sz, neg, ab, hi}
 def Ov.int(n: U32) -> Ov: Ov{OV_INT(), n, 1, False{}, False{}, False{}}
 

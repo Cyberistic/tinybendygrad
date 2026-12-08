@@ -95,13 +95,8 @@ def least_upper.pick(ok: Bool, m: U32) -> Maybe<&1, S.Dt>:
 def least_upper(+ma: U32, mb: U32) -> Maybe<&1, S.Dt>:
   least_upper.pick(U32.is_zero(ma), U32.and(ma, mb))
 
-def least_upper.picked(m: Maybe<&1, S.Dt>) -> S.Dt:
-  match m:
-    case Some{d}: d
-    case None{}: S.void()
-
 def least_upper.of(a: S.Dt, b: S.Dt) -> S.Dt:
-  least_upper.picked(least_upper(promo_mask(dt_name(a)), promo_mask(dt_name(b))))
+  Maybe.default(&1, S.Dt, (least_upper(promo_mask(dt_name(a)), promo_mask(dt_name(b)))), S.void())
 
 def least_upper_dtypes.go(ds: List<&2, S.Dt>, a: S.Dt) -> S.Dt:
   match ds:
