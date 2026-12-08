@@ -391,22 +391,14 @@ def ew_sig.go(xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
       String.concat([acc, O.Ops.name.of(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
         ew_sig.bits.of(O.Node.arg(O.Arena.node((ar), (u)))), " "]))
 
-def ew_sig.print(nm: String, +xs: List<&2, U32>, +ar: O.Arena) -> IO(Unit):
-  IO.print(String.concat([nm, "=", ew_sig.go(xs, ar,
-    String.concat([U32.show(U32.from_nat(List.length(&2, U32, xs))), " "]))]))
-
 def ew_sig(nm: String, +t: T.Tensor) -> IO(Unit):
-  ew_sig.print(nm, O.UOp.toposort(O.Arena.budget(T.Tensor.ar(t)), T.Tensor.ar(t), T.Tensor.u(t)), T.Tensor.ar(t))
+  IO.print(String.concat([nm, "=", ew_sig.go((O.UOp.toposort(O.Arena.budget(T.Tensor.ar(t)), T.Tensor.ar(t), T.Tensor.u(t))), (T.Tensor.ar(t)), String.concat([U32.show(U32.from_nat(List.length(&2, U32, (O.UOp.toposort(O.Arena.budget(T.Tensor.ar(t)), T.Tensor.ar(t), T.Tensor.u(t)))))), " "]))]))
 
 def ew_dtnm(dt: S.Dt) -> String:
   match dt:
     case S.Dt{pri, bits, cls, nm}: nm
 
-def ew_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}, None{}}
-
-def ew_i32(ar: O.Arena) -> O.Found: O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{ew_buf.arg(0, S.int32())}, O.TNone{})
+def ew_i32(ar: O.Arena) -> O.Found: O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{O.ParamArg{0, (S.int32()), None{}, None{}, S.AGlobal{}, Some{S.D1{0}}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 def ew_ci(ar: O.Arena, v: U32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
 
@@ -470,14 +462,11 @@ def ew_log10(+t: T.Tensor) -> T.Tensor:
   ew_log.mul(ew_log2(t), ew_k.log10_2())
 
 # `exp` -- elementwise.py:511-522, and it is THREE casts, not one:
-def ew_exp.mul(+t: T.Tensor, +c: F32) -> T.Tensor:
-  ew_mul2(t, ew_ct(ew_cf(T.Tensor.ar(t), c)), False{})
-
 def ew_exp(+t: T.Tensor) -> T.Tensor:
   +d1 = F.least_upper_float(W.wk_dt(ew_fx(t), T.Tensor.u(t)))
   +a = ew_cast(t, d1)
   +b = ew_cast(a, F.least_upper.of(W.wk_dt(ew_fx(a), T.Tensor.u(a)), S.single()))
-  ew_cast(ew_exp2(ew_exp.mul(b, ew_k.inv_log2())), d1)
+  ew_cast(ew_exp2(ew_mul2(b, ew_ct(ew_cf(T.Tensor.ar(b), (ew_k.inv_log2()))), False{})), d1)
 
 # THE ACTIVATION FAMILY -- elementwise.py:672-1068. Upstream has EIGHTEEN
 def ew_relu(+t: T.Tensor) -> T.Tensor:

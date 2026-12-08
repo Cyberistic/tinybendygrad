@@ -12,11 +12,8 @@ def nn_mt(x: U32, cnt: U32) -> List<&2, U32>: H.make_tuple_rep(x, cnt)
 def nn_prod(d: U32, k: U32) -> U32: U32.mul(d, U32.sub(k, 1))
 
 def nn_groups(in_c: U32, groups: U32) -> U32: U32.div(in_c, groups)
-def nn_pair.right(+m: U32, +h: U32) -> List<&2, U32>:
-  [h, U32.sub(m, h)]
-
 def nn_pair.left(+d: U32, +k: U32) -> List<&2, U32>:
-  nn_pair.right(nn_prod(d, k), U32.div((nn_prod(d, k)), 2))
+  [(U32.div((nn_prod(d, k)), 2)), U32.sub((nn_prod(d, k)), (U32.div((nn_prod(d, k)), 2)))]
 
 def nn_pad.go(ds: List<&2, U32>, ks: List<&2, U32>, acc: List<&2, List<&2, U32>>) ->
   List<&2, List<&2, U32>>:

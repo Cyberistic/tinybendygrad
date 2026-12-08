@@ -153,15 +153,9 @@ def strong_dtype(+d: S.Dt, di: S.Dt, df: S.Dt) -> S.Dt:
   strong_dtype.cls(S.Dt.cls(d), di, df, d)
 
 # THE TABLE IS IN `.agents/slop/tables/mixin-dtype-290.md` -- commit_dtype -- tinygrad/dtype.py:16-17.
-def commit_dtype.weak(m: Maybe<&1, H.I64>, m2: Maybe<&1, H.I64>, di: S.Dt) -> Maybe<&1, S.Dt>:
-  commit_int(
-    Maybe.default(&1, H.I64, m, md_i64_min_s(64)),
-    Maybe.default(&1, H.I64, m2, md_i64_max_s(64)),
-    di)
-
 def commit_dtype.of(weakint: Bool, +dt: S.Dt, m: Maybe<&1, H.I64>, m2: Maybe<&1, H.I64>, di: S.Dt) -> Maybe<&1, S.Dt>:
   match weakint:
-    case True{}: commit_dtype.weak(m, m2, di)
+    case True{}: commit_int( Maybe.default(&1, H.I64, m, md_i64_min_s(64)), Maybe.default(&1, H.I64, m2, md_i64_max_s(64)), di)
     case False{}: Some{strong_dtype(dt, di, S.single())}
 
 def commit_dtype(+dt: S.Dt, m: Maybe<&1, H.I64>, m2: Maybe<&1, H.I64>, di: S.Dt) -> Maybe<&1, S.Dt>:

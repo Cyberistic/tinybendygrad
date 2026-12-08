@@ -93,9 +93,6 @@ def sys.call_names() -> List<&2, String>:
    "vfio.get_device_fd", "vfio.set_irqs", "connect", "setsockopt", "send",
    "recv", "poller", "resolve", "ncalls"]
 
-def sys.call_name.put(k: U32, +at: U32, got: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(at, k), at, got)
-
 def sys.call_name.go(n: Nat, +k: U32, ns: List<&2, String>, +at: U32, got: U32) -> U32:
   match n:
     case 0n: got
@@ -104,7 +101,7 @@ def sys.call_name.go(n: Nat, +k: U32, ns: List<&2, String>, +at: U32, got: U32) 
         case Nil{}: got
         case _h <> t:
           +nxt = U32.add(at, 1)
-          sys.call_name.go(m, k, t, nxt, sys.call_name.put(k, nxt, got))
+          sys.call_name.go(m, k, t, nxt, Bool.pick(U32, U32.is_eq(nxt, k), nxt, got))
 
 def sys.call_name.at(ns: List<&2, String>, i: U32) -> String:
   Maybe.default(&2, String, (List.get(&2, String, ns, U32.to_nat(i))), "?")
@@ -156,15 +153,8 @@ def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
         case Nil{}: got
         case c <> t: Tr.count.go(m, k, t, U32.add(got, Bool.to_u32(U32.is_eq(Call.k(c), k))))
 
-def Tr.same(k1: U32, k2: U32, a1: U32, a2: U32, s1: String, s2: String) -> Bool:
-  Bool.and(Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2)), String.eq(s1, s2))
-
-def Tr.step.pick(+at: Nat, same: Bool) -> Nat:
-  Bool.pick(Nat, same, Nat.add(at, 1n), at)
-
 def Tr.step.at(+c: Call, +want: Call, +at: Nat) -> Nat:
-  Tr.step.pick(at, Tr.same(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want),
-                           Call.s(c), Call.s(want)))
+  Bool.pick(Nat, (Bool.and(Bool.and(U32.is_eq((Call.k(c)), (Call.k(want))), U32.is_eq((Call.arg(c)), (Call.arg(want)))), String.eq((Call.s(c)), (Call.s(want))))), Nat.add(at, 1n), at)
 
 def Tr.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
   match m:
@@ -205,18 +195,10 @@ def head_u32(m: Maybe<&2, U32>) -> U32:
     case Some{g}: g
     case None{}: 0
 
-def hx.digit.pick(+v: U32, dec: Bool) -> String:
-  Bool.pick(String, dec, String.from_list([Char.from_u32(U32.add(48, v))]),
-    String.from_list([Char.from_u32(U32.add(87, v))]))
-
-def hx.digit(+v: U32) -> String: hx.digit.pick(v, U32.is_lt(v, 10))
-
-def hx.d4.pick(+a: U32, +b: U32, +c: U32, +d: U32) -> String:
-  String.concat([hx.digit(a), hx.digit(b), hx.digit(c), hx.digit(d)])
+def hx.digit(+v: U32) -> String: Bool.pick(String, (U32.is_lt(v, 10)), String.from_list([Char.from_u32(U32.add(48, v))]), String.from_list([Char.from_u32(U32.add(87, v))]))
 
 def hx.d4(+v: U32) -> String:
-  hx.d4.pick(U32.shrn(v, 12n), U32.and(U32.shrn(v, 8n), 15),
-             U32.and(U32.shrn(v, 4n), 15), U32.and(v, 15))
+  String.concat([hx.digit((U32.shrn(v, 12n))), hx.digit((U32.and(U32.shrn(v, 8n), 15))), hx.digit((U32.and(U32.shrn(v, 4n), 15))), hx.digit((U32.and(v, 15)))])
 
 def hx.width(+v: U32) -> U32: Bool.pick(U32, (U32.is_lt(v, 16)), 1, Bool.pick(U32, (U32.is_lt(v, 256)), 2, Bool.pick(U32, (U32.is_lt(v, 4096)), 3, 4)))
 
@@ -261,11 +243,6 @@ def vis.count_at(n: Nat, +v: U32, +acc: List<&2, U32>) -> List<&2, U32>:
 type Ids2 is Data:
   Ids2{n: U32, ids: List<&2, U32>}
 
-def face.all_in.go(+xs: List<&2, U32>, +ndev: U32, +bad: Bool) -> Bool:
-  match xs:
-    case Nil{}: Bool.not(bad)
-    case x <> t: face.all_in.go(t, ndev, Bool.or(bad, Bool.not(U32.is_lt((x), (ndev)))))
-
 def cap.barrier_lib.p2(+osx: U32, have_atomic: Bool, +have_sys: Bool) -> U32:
   Bool.pick(U32, U32.is_eq(osx, CAP_YES()),
     Bool.pick(U32, have_sys, 2, 0),
@@ -279,15 +256,8 @@ def sysfs.want(+expected: String, +value: String) -> String:
 
 def sysfs.read(+path: String, t: Tr) -> Tr: Tr.emit(CALL_READ(), 0, path, t)
 
-def sysfs.raise(needed: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, needed, Tr.fail(t), t)
-
-def sysfs.wrote(+path: String, +value: String, expected: String, +needed: Bool, +t: Tr) -> Tr:
-  sysfs.raise(needed, Bool.pick(Tr, needed, sysfs.read(path, t), t))
-
 def sysfs.again(+path: String, +value: String, expected: String, +needed: Bool, +t: Tr) -> Tr:
-  sysfs.wrote(path, value, expected, needed,
-    Bool.pick(Tr, needed, Tr.emit(CALL_SYSTEM(), 0, sysfs.echo(value, path), t), t))
+  Bool.pick(Tr, needed, Tr.fail((Bool.pick(Tr, needed, sysfs.read(path, (Bool.pick(Tr, needed, Tr.emit(CALL_SYSTEM(), 0, sysfs.echo(value, path), t), t))), (Bool.pick(Tr, needed, Tr.emit(CALL_SYSTEM(), 0, sysfs.echo(value, path), t), t))))), (Bool.pick(Tr, needed, sysfs.read(path, (Bool.pick(Tr, needed, Tr.emit(CALL_SYSTEM(), 0, sysfs.echo(value, path), t), t))), (Bool.pick(Tr, needed, Tr.emit(CALL_SYSTEM(), 0, sysfs.echo(value, path), t), t)))))
 
 def sysfs.apply(+path: String, +value: String, expected: String, ok1: Bool, ok2: Bool,
                 t: Tr) -> Tr:
@@ -370,12 +340,8 @@ def bars.pref_base_hi(+hi: U32, +lo: U32) -> U32: hi
 def bars.put8(xs: List<&2, Cfg>, c: Cfg) -> List<&2, Cfg>:
   List.append(&2, Cfg, xs, [c])
 
-def bars.writes.cmd(+bus: U32, +xs: List<&2, Cfg>) -> List<&2, Cfg>:
-  bars.put8(xs, Cfg.of(4, bus, 0, 0, 7, 1))
-
 def bars.writes.of(+bus: U32, +gpu_bus: U32, +acc: List<&2, Cfg>) -> List<&2, Cfg>:
-  bars.writes.cmd(bus,
-    bars.put8(bars.put8(bars.put8(bars.put8(bars.put8(bars.put8(
+  bars.put8((bars.put8(bars.put8(bars.put8(bars.put8(bars.put8(bars.put8(
       bars.put8(acc,
         Cfg.of(24, bus, 0, 0, bars.buses(bus, gpu_bus), 4)),
         Cfg.of(32, bus, 0, 0, bars.mem_base16(268435456), 2)),
@@ -385,7 +351,7 @@ def bars.writes.of(+bus: U32, +gpu_bus: U32, +acc: List<&2, Cfg>) -> List<&2, Cf
         Cfg.of(38, bus, 0, 0, 65535, 2)),
         Cfg.of(40, bus, 0, 0,
                bars.pref_base_hi(8, 0), 4)),
-        Cfg.of(44, bus, 0, 0, 4294967295, 4)))
+        Cfg.of(44, bus, 0, 0, 4294967295, 4))), Cfg.of(4, bus, 0, 0, 7, 1))
 
 def hx.bitlen.go(n: Nat, +v: U32, +w: U32) -> U32:
   match n:
@@ -408,11 +374,7 @@ def PCI_ROOT() -> String: "/sys/bus/pci/devices/"
 def pci.path(+pcibus: String, +tail: String) -> String:
   String.concat([PCI_ROOT(), pcibus, "/", tail])
 
-def pci.tails() -> List<&2, String>:
-  ["enable", "driver", "driver/unbind", "driver_override", "config", "iommu_group",
-   "resource", "resource", "resource", "reset"]
-
-def pci.tail(i: U32) -> String: Maybe.default(&2, String, (List.get(&2, String, pci.tails(), U32.to_nat(i))), "?")
+def pci.tail(i: U32) -> String: Maybe.default(&2, String, (List.get(&2, String, ["enable", "driver", "driver/unbind", "driver_override", "config", "iommu_group", "resource", "resource", "resource", "reset"], U32.to_nat(i))), "?")
 
 def pci.bus_len(+pcibus: String) -> U32:
   U32.from_nat(List.length(&2, Char, String.to_list(pcibus)))
@@ -447,16 +409,9 @@ def pci.probe.sibs.go(ps: List<&2, String>, +t: Tr) -> Tr:
 def pci.probe.sibs(+pcibus: String, +t: Tr) -> Tr: pci.probe.sibs.go(sib.paths(pcibus), t)
 
 # system.py:226 -- "remove sibling functions of the gpu, if any". A PCI DEVICE
-def pci.probe.config(+pcibus: String, +t: Tr) -> Tr:
-  Tr.emit(CALL_OPEN(), 16777346, pci.path(pcibus, pci.tail(4)), t)
-
-def pci.probe.arm(use_vfio: Bool, +plain: Tr, +vfi: Tr) -> Tr:
-  Bool.pick(Tr, use_vfio, vfi, plain)
-
 def pci.probe.unbound(+pcibus: String, use_vfio: Bool, +bound: Bool, +t: Tr) -> Tr:
   Bool.pick(Tr, bound, Tr.fail(t),
-    pci.probe.config(pcibus, pci.probe.arm(use_vfio,
-      Tr.emit(CALL_WRITE(), pci.flags_enable(), pci.path(pcibus, pci.tail(0)), t), Tr.emit(CALL_WRITE(), 1, pci.path(pcibus, pci.tail(3)), t))))
+    Tr.emit(CALL_OPEN(), 16777346, pci.path(pcibus, pci.tail(4)), (Bool.pick(Tr, use_vfio, (Tr.emit(CALL_WRITE(), 1, pci.path(pcibus, pci.tail(3)), t)), (Tr.emit(CALL_WRITE(), pci.flags_enable(), pci.path(pcibus, pci.tail(0)), t))))))
 
 def pci.probe.drv2(+pcibus: String, +bound: Bool, +t: Tr) -> Tr:
   Bool.pick(Tr, bound, t,
@@ -511,15 +466,12 @@ def u64.carried(+lo: U32, size: U32) -> Bool: U32.is_lt((U32.add(lo, size)), lo)
 def u64.end_hi(lo_hi: U32, lo: U32, size: U32) -> U32:
   U32.add(lo_hi, Bool.to_u32(u64.carried(lo, size)))
 
-def u64.ge(+ah: U32, al: U32, +bh: U32, bl: U32) -> Bool:
-  Bool.or(U32.is_gt(ah, bh), Bool.and(U32.is_eq(ah, bh), U32.is_ge(al, bl)))
-
 def u64.lt(+ah: U32, al: U32, +bh: U32, bl: U32) -> Bool:
   Bool.or(U32.is_lt(ah, bh), Bool.and(U32.is_eq(ah, bh), U32.is_lt(al, bl)))
 
 # the THREE-comparison chain, in two words.
 def face.in_va.p2(+lo_hi: U32, +lo: U32, +end_hi: U32, +end: U32) -> Bool:
-  Bool.and(Bool.and(u64.ge(lo_hi, lo, 256, 0),
+  Bool.and(Bool.and(Bool.or(U32.is_gt(lo_hi, 256), Bool.and(U32.is_eq(lo_hi, 256), U32.is_ge(lo, 0))),
                     u64.lt(lo_hi, lo, end_hi, end)),
            Bool.not(u64.lt(((65536)), ((0)), ((end_hi)), ((end)))))
 

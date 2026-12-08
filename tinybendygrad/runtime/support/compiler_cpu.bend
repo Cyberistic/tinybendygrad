@@ -13,53 +13,24 @@ def ClangCompiler.cpu_of(+xs: List<&2, String>) -> String: ClangCompiler.at(xs, 
 
 def ClangCompiler.feats_tail(+xs: List<&2, String>) -> List<&2, String>: List.drop(&2, String, xs, 2n)
 
-def ClangCompiler.x86_feat(+f: String) -> String:
-  Bool.pick(String, String.starts_with(f, "-"),
-    String.concat(["-mno", f]), String.concat(["-m", f]))
-
 def xf.go(+xs: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
-    case h <> t: xf.go(t, List.append(&2, String, acc, [ClangCompiler.x86_feat(h)]))
-
-def ClangCompiler.arm64_feat(+f: String) -> String:
-  Bool.pick(String, String.starts_with(f, "-"),
-    String.concat(["no", String.drop(f, 1n)]), f)
+    case h <> t: xf.go(t, List.append(&2, String, acc, [Bool.pick(String, String.starts_with(h, "-"), String.concat(["-mno", h]), String.concat(["-m", h]))]))
 
 def af.go(+xs: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
-    case h <> t: af.go(t, List.append(&2, String, acc, [ClangCompiler.arm64_feat(h)]))
-
-def ClangCompiler.arm64_args(+cpu: String, +feats: List<&2, String>) -> List<&2, String>:
-  ["-ffixed-x18", String.concat(["-mcpu=", String.join(
-    List.append(&2, String, [cpu], af.go(feats, [])), "+")])]
-
-def ClangCompiler.riscv64_cpu(+cpu: String) -> String:
-  Bool.pick(String, String.eq(cpu, "native"), "rv64g", cpu)
-
-def ClangCompiler.riscv64_args(+cpu: String, +feats: List<&2, String>) -> List<&2, String>:
-  [String.concat(["-march=", String.join(
-    List.append(&2, String, [ClangCompiler.riscv64_cpu(cpu)], feats), "_")])]
-
-def ClangCompiler.args(+arch: List<&2, String>) -> List<&2, String>:
-  Bool.pick(List<&2, String>, String.eq((ClangCompiler.arch_of(arch)), "x86_64"),
-    List.append(&2, String, [String.concat(["-march=", (ClangCompiler.cpu_of(arch))])], xf.go((ClangCompiler.feats_tail(arch)), [])),
-    Bool.pick(List<&2, String>, String.eq((ClangCompiler.arch_of(arch)), "arm64"),
-      ClangCompiler.arm64_args(ClangCompiler.cpu_of(arch), ClangCompiler.feats_tail(arch)),
-      Bool.pick(List<&2, String>, String.eq((ClangCompiler.arch_of(arch)), "riscv64"),
-        ClangCompiler.riscv64_args(ClangCompiler.cpu_of(arch), ClangCompiler.feats_tail(arch)), [])))
+    case h <> t: af.go(t, List.append(&2, String, acc, [Bool.pick(String, String.starts_with(h, "-"), String.concat(["no", String.drop(h, 1n)]), h)]))
 
 def ClangCompiler.compile_argv(+cc: String, +arch: List<&2, String>) -> List<&2, String>:
   List.append(&2, String, List.append(&2, String,
     List.append(&2, String, [cc], ["-c", "-x", "c", "-O2", "-fPIC", "-ffreestanding", "-fno-math-errno", "-nostdlib", "-fno-ident"]),
-    List.append(&2, String, [String.concat(["--target=", ClangCompiler.arch_of((arch)), "-none-unknown-elf"])], ClangCompiler.args(arch))),
+    List.append(&2, String, [String.concat(["--target=", ClangCompiler.arch_of((arch)), "-none-unknown-elf"])], Bool.pick(List<&2, String>, String.eq((ClangCompiler.arch_of(arch)), "x86_64"), List.append(&2, String, [String.concat(["-march=", (ClangCompiler.cpu_of(arch))])], xf.go((ClangCompiler.feats_tail(arch)), [])), Bool.pick(List<&2, String>, String.eq((ClangCompiler.arch_of(arch)), "arm64"), ["-ffixed-x18", String.concat(["-mcpu=", String.join( List.append(&2, String, [(ClangCompiler.cpu_of(arch))], af.go((ClangCompiler.feats_tail(arch)), [])), "+")])], Bool.pick(List<&2, String>, String.eq((ClangCompiler.arch_of(arch)), "riscv64"), [String.concat(["-march=", String.join( List.append(&2, String, [Bool.pick(String, String.eq((ClangCompiler.cpu_of(arch)), "native"), "rv64g", (ClangCompiler.cpu_of(arch)))], (ClangCompiler.feats_tail(arch))), "_")])], []))))),
     ["-", "-o", "-"])
 
 # `int(x, 16)` for one hex character; the digit value, and -1 for everything else
-def X86Compiler.nibble(+c: Char) -> U32: Bool.pick(U32, Char.is_eq(c, '0'), 0, Bool.pick(U32, Char.is_eq(c, '1'), 1, Bool.pick(U32, Char.is_eq(c, '2'), 2, Bool.pick(U32, Char.is_eq(c, '3'), 3, Bool.pick(U32, Char.is_eq(c, '4'), 4, Bool.pick(U32, Char.is_eq(c, '5'), 5, Bool.pick(U32, Char.is_eq(c, '6'), 6, Bool.pick(U32, Char.is_eq(c, '7'), 7, Bool.pick(U32, Char.is_eq(c, '8'), 8, Bool.pick(U32, Char.is_eq(c, '9'), 9, Bool.pick(U32, Char.is_eq(c, 'a'), 10, Bool.pick(U32, Char.is_eq(c, 'A'), 10, Bool.pick(U32, Char.is_eq(c, 'b'), 11, Bool.pick(U32, Char.is_eq(c, 'B'), 11, Bool.pick(U32, Char.is_eq(c, 'c'), 12, Bool.pick(U32, Char.is_eq(c, 'C'), 12, Bool.pick(U32, Char.is_eq(c, 'd'), 13, Bool.pick(U32, Char.is_eq(c, 'D'), 13, Bool.pick(U32, Char.is_eq(c, 'e'), 14, Bool.pick(U32, Char.is_eq(c, 'E'), 14, Bool.pick(U32, Char.is_eq(c, 'f'), 15, Bool.pick(U32, Char.is_eq(c, 'F'), 15, 4294967295))))))))))))))))))))))
-
-def X86Compiler.is_hex(+c: Char) -> Bool: U32.is_ne(X86Compiler.nibble(c), 4294967295)
+def X86Compiler.is_hex(+c: Char) -> Bool: U32.is_ne(Bool.pick(U32, Char.is_eq(c, '0'), 0, Bool.pick(U32, Char.is_eq(c, '1'), 1, Bool.pick(U32, Char.is_eq(c, '2'), 2, Bool.pick(U32, Char.is_eq(c, '3'), 3, Bool.pick(U32, Char.is_eq(c, '4'), 4, Bool.pick(U32, Char.is_eq(c, '5'), 5, Bool.pick(U32, Char.is_eq(c, '6'), 6, Bool.pick(U32, Char.is_eq(c, '7'), 7, Bool.pick(U32, Char.is_eq(c, '8'), 8, Bool.pick(U32, Char.is_eq(c, '9'), 9, Bool.pick(U32, Char.is_eq(c, 'a'), 10, Bool.pick(U32, Char.is_eq(c, 'A'), 10, Bool.pick(U32, Char.is_eq(c, 'b'), 11, Bool.pick(U32, Char.is_eq(c, 'B'), 11, Bool.pick(U32, Char.is_eq(c, 'c'), 12, Bool.pick(U32, Char.is_eq(c, 'C'), 12, Bool.pick(U32, Char.is_eq(c, 'd'), 13, Bool.pick(U32, Char.is_eq(c, 'D'), 13, Bool.pick(U32, Char.is_eq(c, 'e'), 14, Bool.pick(U32, Char.is_eq(c, 'E'), 14, Bool.pick(U32, Char.is_eq(c, 'f'), 15, Bool.pick(U32, Char.is_eq(c, 'F'), 15, 4294967295)))))))))))))))))))))), 4294967295)
 
 def hx.count(+k: Nat, +cs: List<&2, Char>, +n: U32) -> U32:
   match k:

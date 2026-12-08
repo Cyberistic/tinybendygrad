@@ -386,16 +386,20 @@ def nib(c: U32) -> String:
     case 15: "f"
     case _: "?"
 
-def hex8.strip(+s: String, +n: U32) -> String:
-  Bool.pick(String, U32.is_gt(n, 4095), s,
-    Bool.pick(String, U32.is_gt(n, 255), String.drop(s, 1n),
-      Bool.pick(String, U32.is_gt(n, 15), String.drop(s, 2n), String.drop(s, 3n))))
-
 def hex8(+n: U32) -> String:
-  hex8.strip(String.join([nib(U32.and(U32.shrn(n, 12n), 15)),
+  Bool.pick(String, U32.is_gt(n, 4095), (String.join([nib(U32.and(U32.shrn(n, 12n), 15)),
                           nib(U32.and(U32.shrn(n, 8n), 15)),
                           nib(U32.and(U32.shrn(n, 4n), 15)),
-                          nib(U32.and(n, 15))], ""), n)
+                          nib(U32.and(n, 15))], "")), Bool.pick(String, U32.is_gt(n, 255), String.drop((String.join([nib(U32.and(U32.shrn(n, 12n), 15)),
+                          nib(U32.and(U32.shrn(n, 8n), 15)),
+                          nib(U32.and(U32.shrn(n, 4n), 15)),
+                          nib(U32.and(n, 15))], "")), 1n), Bool.pick(String, U32.is_gt(n, 15), String.drop((String.join([nib(U32.and(U32.shrn(n, 12n), 15)),
+                          nib(U32.and(U32.shrn(n, 8n), 15)),
+                          nib(U32.and(U32.shrn(n, 4n), 15)),
+                          nib(U32.and(n, 15))], "")), 2n), String.drop((String.join([nib(U32.and(U32.shrn(n, 12n), 15)),
+                          nib(U32.and(U32.shrn(n, 8n), 15)),
+                          nib(U32.and(U32.shrn(n, 4n), 15)),
+                          nib(U32.and(n, 15))], "")), 3n))))
 
 def rpc_arm(+f: U32) -> U32:
   Bool.pick(U32, ce_has(d_fns(), f), 1, Bool.pick(U32, ce_has(d_events(), f), 2, 3))

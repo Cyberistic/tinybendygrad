@@ -196,10 +196,6 @@ def Tr.count_s(s: U32, +cs: List<&2, Call>) -> U32:
 def Tr.sels(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
   Tr.sels.go(List.length(&2, Call, cs), k, cs, Nil{})
 
-def Tr.has.step.same3(k1: U32, s1: U32, a1: U32, k2: U32, s2: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2),
-    Bool.and(U32.is_eq(s1, s2), U32.is_eq(a1, a2)))
-
 def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
   match same:
     case True{}: Nat.add(at, 1n)
@@ -209,8 +205,7 @@ def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
   match m:
     case None{}: at
     case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same3(Call.k(c), Call.sel(c), Call.arg(c),
-                                       Call.k(want), Call.sel(want), Call.arg(want)), at)
+      Tr.has.step.hit(Bool.and(U32.is_eq((Call.k(c)), (Call.k(want))), Bool.and(U32.is_eq((Call.sel(c)), (Call.sel(want))), U32.is_eq((Call.arg(c)), (Call.arg(want))))), at)
 
 def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
               +at: Nat) -> Bool:
@@ -414,9 +409,6 @@ def q.exec.sizes.at(sym: Bool, ci: U32, +q: Q) -> Q:
     case True{}: q.exec.sizes.on(ci, q, q.exec.at(Q.nbytes(q)))
     case False{}: q
 
-def q.pipe_of.take(+s: Seen, same: Bool, at: U32) -> Seen:
-  Bool.pick(Seen, Seen.hit(s), s, Bool.pick(Seen, same, Seen{at, True{}}, s))
-
 def q.pipe_of.go(n: Nat, +lib: U32, +nm: String, cs: List<&2, Cmd>, +at: U32, +s: Seen) -> Seen:
   match n:
     case 0n: s
@@ -425,7 +417,7 @@ def q.pipe_of.go(n: Nat, +lib: U32, +nm: String, cs: List<&2, Cmd>, +at: U32, +s
         case Nil{}: s
         case Cmd{+l2, +n2, ds, of, sy} <> t:
           q.pipe_of.go(m, lib, nm, t, U32.add(at, 1),
-                       q.pipe_of.take(s, Bool.and(U32.is_eq(l2, lib), String.eq(n2, nm)), at))
+                       Bool.pick(Seen, Seen.hit(s), s, Bool.pick(Seen, (Bool.and(U32.is_eq(l2, lib), String.eq(n2, nm))), Seen{at, True{}}, s)))
 
 def q.pipe_of(lib: U32, nm: String, +cs: List<&2, Cmd>) -> Seen:
   q.pipe_of.go(List.length(&2, Cmd, cs), lib, nm, cs, 0, Seen{0, False{}})
@@ -646,14 +638,6 @@ def dev.mark_resident.rs(mtl: U32, +add: Bool, t: Tr) -> Tr:
                sel_ix(Bool.pick(String, add, "addAllocation:", "removeAllocation:")), mtl, t)
   Tr.emit(16, sel_ix("commit"), 0, a1)
 
-def dev.mark_resident.res.at(has: Bool, mtl: U32, +add: Bool, +res: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, has, res,
-            Bool.pick(List<&2, U32>, add, List.append(&2, U32, res, [mtl]), res))
-
-def dev.mark_resident.nres.at(has: Bool, +add: Bool, +nres: U32) -> U32:
-  Bool.pick(U32, has, nres,
-            Bool.pick(U32, add, U32.add(nres, 1), U32.sub(nres, 1)))
-
 def dev.mark_resident.rewrite(+nres: U32, t: Tr) -> Tr:
   Tr.emit(CALL_STORE, 4, nres, Tr.emit(CALL_STORE, 3, nres, t))
 
@@ -665,9 +649,9 @@ def dev.mark_resident.tab.at(made: Bool, nres: U32, t: Tr) -> Tr:
 def dev.mark_resident(+mtl: U32, +add: Bool, d: Dev) -> Dev:
   match d:
     case Dev{sysdev, queue, +resid, event, fence, +res, +nres, arch, fam, nics, nslot, +sels_made, +t}:
-      +n2 = dev.mark_resident.nres.at(dev.has_res(resid), add, nres)
+      +n2 = Bool.pick(U32, (dev.has_res(resid)), nres, Bool.pick(U32, add, U32.add(nres, 1), U32.sub(nres, 1)))
       Dev{sysdev, queue, resid, event, fence,
-          dev.mark_resident.res.at(dev.has_res(resid), mtl, add, res), n2, arch,
+          Bool.pick(List<&2, U32>, (dev.has_res(resid)), res, Bool.pick(List<&2, U32>, add, List.append(&2, U32, res, [mtl]), res)), n2, arch,
           fam, nics, nslot, sels_made,
           Bool.pick(Tr, dev.has_res(resid), dev.mark_resident.rs(mtl, add, t),
                     dev.mark_resident.tab.at(sels_made, n2, t))}
@@ -896,20 +880,9 @@ def q.submit.at(nostamps: Bool, many: Bool, +d: Dev, +n: U32, +np: U32, +zero: U
             Bool.pick(Tr, many, q.submit.runs2(d, n, np, zero, val, nores, a9, t),
                       q.submit.runs1(d, n, np, zero, val, nores, a9, t)))
 
-def dev.pipeline.f(pipe_ok: Bool, t: Tr) -> Tr:
-  Tr.refuse(Tr.emit(21,
-                    sel_ix("newComputePipelineStateWithDescriptor_options_reflection_error"),
-                    0, t), pipe_ok)
-
 # :246, `descriptor = metal.MTLComputePipelineDescriptor.new()`
-def dev.pipeline.fun(t: Tr) -> Tr:
-  Tr.emit(19, sel_ix("setComputeFunction"), 0,
-          Tr.emit(18, sel_ix("newFunctionWithName"), 0,
-                  Tr.emit(CALL_MSGSEND, sel_ix("stringWithUTF8String:"), 0, t)))
-
 def dev.pipeline(+lib_ok: Bool, pipe_ok: Bool, t: Tr) -> Tr:
-  dev.pipeline.f(pipe_ok,
-                 Tr.emit(20, sel_ix("setSupportIndirectCommandBuffers"), 0, dev.pipeline.fun(cnew((Tr.refuse(Tr.emit(17, sel_ix("newLibraryWithData_error"), 0, t), lib_ok))))))
+  Tr.refuse(Tr.emit(21, sel_ix("newComputePipelineStateWithDescriptor_options_reflection_error"), 0, (Tr.emit(20, sel_ix("setSupportIndirectCommandBuffers"), 0, Tr.emit(19, sel_ix("setComputeFunction"), 0, Tr.emit(18, sel_ix("newFunctionWithName"), 0, Tr.emit(CALL_MSGSEND, sel_ix("stringWithUTF8String:"), 0, (cnew((Tr.refuse(Tr.emit(17, sel_ix("newLibraryWithData_error"), 0, t), lib_ok)))))))))), pipe_ok)
 
 def icb_spec() -> D.Bspec: D.Bspec{False{}, False{}, False{}, True{}, False{}}
 
@@ -945,15 +918,11 @@ def icb_cmd.go(nat: Nat, +i: U32, +n: U32, t: Tr) -> Tr:
 def icb_cmds(+n: U32, t: Tr) -> Tr:
   icb_cmd.go(U32.to_nat(n), 0, n, t)
 
-def icb_disp(t: Tr) -> Tr:
-  Tr.emit(29, sel_ix("concurrentDispatchThreadgroups_threadsPerThreadgroup"),
-          0, t)
-
 def icb_cmd.setup(off: U32, +lib_ok: Bool, +pipe_ok: Bool, lo: Bool, t: Tr) -> Tr:
   a1 = dev.pipeline(True{}, True{}, (t))
   a2 = Tr.refuse(a1, lo)
   a3 = Tr.emit(CALL_SETKBUF, sel_ix("setKernelBuffer_offset_atIndex"), off, a2)
-  a4 = icb_disp(a3)
+  a4 = Tr.emit(29, sel_ix("concurrentDispatchThreadgroups_threadsPerThreadgroup"), 0, a3)
   Tr.emit(30, sel_ix("setBarrier"), 0, (a4))
 
 def icb_store(header: U32, +n: U32, np: U32, t: Tr) -> Tr:

@@ -115,14 +115,9 @@ def Mx.text(m: Mx) -> String:
     case Mx{v, s, a}:
       String.concat([U32.show(v), ",", U32.show(s), ",", U32.show(a)])
 
-def is_acc_t(+t: U32) -> Bool:
-  Bool.or(U32.is_eq(t, OPR_ACCVGPR()), U32.is_eq(t, OPR_SRC_ACCVGPR()))
-def is_or_t(+t: U32) -> Bool:
-  Bool.or(U32.is_eq(t, OPR_VGPR_OR_ACCVGPR()),
-    Bool.or(U32.is_eq(t, OPR_SRC_VGPR_OR_ACCVGPR()), U32.is_eq(t, OPR_SRC_VGPR_OR_ACCVGPR_OR_CONST())))
 def take_acc(+o: Opr, acc_cd: U32) -> Bool:
   Opr{_, otype} = o
-  Bool.or(is_acc_t(otype), Bool.and(is_or_t(otype), U32.is_eq(acc_cd, 1)))
+  Bool.or(Bool.or(U32.is_eq(otype, OPR_ACCVGPR()), U32.is_eq(otype, OPR_SRC_ACCVGPR())), Bool.and(Bool.or(U32.is_eq(otype, OPR_VGPR_OR_ACCVGPR()), Bool.or(U32.is_eq(otype, OPR_SRC_VGPR_OR_ACCVGPR()), U32.is_eq(otype, OPR_SRC_VGPR_OR_ACCVGPR_OR_CONST()))), U32.is_eq(acc_cd, 1)))
 
 def acc_cons(yes: Bool, name: String, acc: List<&2, String>) -> List<&2, String>:
   match yes:
@@ -137,8 +132,6 @@ def has_name(ns: List<&2, String>, +want: String) -> Bool:
     case Nil{}: False{}
     case h <> t: Bool.or(String.eq(h, want), has_name(t, want))
 
-def in_vgpr(+off: U32) -> Bool:
-  Bool.and(Bool.not(U32.is_lt(off, vgpr_lo())), U32.is_lt(off, vgpr_hi()))
 def apply_v.go(acc: Bool, idx: U32, +m: Mx) -> Mx:
   match acc:
     case True{}: Mx{Mx.v(m), Mx.s(m), U32.max(Mx.a(m), idx)}
@@ -151,15 +144,13 @@ def apply_which(vg: Bool, sg: Bool, off: U32, sz: U32, name: String, names: List
   match vg:
     case True{}: apply_v.go((has_name(names, name)), U32.add(U32.sub((off), vgpr_lo()), (sz)), (m))
     case False{}: apply_s(sg, off, sz, m)
-def apply_off(+off: U32, sz: U32, name: String, names: List<&2, String>, m: Mx) -> Mx:
-  apply_which(in_vgpr(off), U32.is_lt((off), sgpr_hi()), off, sz, name, names, m)
 def apply_reg(+isreg: Bool, +u: Use, names: List<&2, String>, m: Mx) -> Mx:
   match isreg:
     case False{}: m
     case True{}:
       match u:
         case Use{name, kind, is_reg, D.Rg{off, sz, _, _, _}}:
-          apply_off(off, sz, name, names, m)
+          apply_which(Bool.and(Bool.not(U32.is_lt(off, vgpr_lo())), U32.is_lt(off, vgpr_hi())), U32.is_lt((off), sgpr_hi()), off, sz, name, names, m)
 def apply_fixed(fix: Bool, +u: Use, names: List<&2, String>, m: Mx) -> Mx:
   match fix:
     case True{}: m

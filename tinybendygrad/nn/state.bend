@@ -188,14 +188,9 @@ def sd_i64(n: U32) -> H.I64: H.i64_of_i32(n)
 def sd_seek.above(+x: H.I64, +zero: H.I64) -> H.I64:
   Bool.pick(H.I64, H.i64_is_neg(x), zero, x)
 
-def sd_seek.pick.of(m: Maybe<&1, H.I64>, off: H.I64) -> H.I64:
-  match m:
-    case Some{x}: x
-    case None{}: off
-
 def sd_seek.pick(whence: U32, +off: H.I64, +pos: H.I64, +len_: H.I64) -> H.I64:
-  sd_seek.pick.of(List.get(&1, H.I64, [off, H.i64_add(pos, off), H.i64_add(len_, off)],
-    U32.to_nat(whence)), off)
+  Maybe.default(&1, H.I64, (List.get(&1, H.I64, [off, H.i64_add(pos, off), H.i64_add(len_, off)],
+    U32.to_nat(whence))), off)
 
 def sd_seek.clamp(+len_: H.I64, +x: H.I64) -> H.I64:
   Bool.pick(H.I64, H.i64_le(x, len_), x, len_)
@@ -218,17 +213,11 @@ def sd_fc_root(+s: String) -> String:
 def sd_fc_allowed(+m: String) -> Bool:
   List.contains(String, String.eq, sd_fc_whitelist(), sd_fc_root(m))
 
-def sd_dbg_text.gate(open: Bool, t: String) -> String:
-  match open:
-    case True{}: t
-    case _: ""
-
 def sd_fc_dummy(+module: String) -> Bool:
   Bool.not(sd_fc_allowed(module))
 
 def sd_dbg(dbg: U32, +module: String, name: String) -> String:
-  sd_dbg_text.gate(Bool.and(H.debug_ge(dbg, 2), sd_fc_dummy(module)),
-                   String.concat(["WARNING: returning Dummy for ", module, " ", name]))
+  H.if_lazy(&2, String, (Bool.and(H.debug_ge(dbg, 2), sd_fc_dummy(module))), w0 => (String.concat(["WARNING: returning Dummy for ", module, " ", name])), w0 => "")
 
 def sd_row(nm: String, b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, "=", Bool.show(b)]))

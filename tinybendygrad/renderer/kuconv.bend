@@ -19,30 +19,19 @@ def kuconv.srcs.go(+ix: List<&2, U32>, ss: List<&2, U32>, +acc: List<&2, U32>) -
     case s <> t: kuconv.srcs.go(ix, t, List.append(&2, U32, acc, [kuconv.pos.go((ix), (s), 0)]))
 
 # `Ops.END` answer (`ops.py:247`'s ladder), and a void dtype is what makes
-def kuconv.mb_some(m: Maybe<&2, S.Dt>) -> Bool:
-  match m:
-    case Some{_}: True{}
-    case None{} : False{}
-
 def kuconv.dt.go(fuel: Nat, +ar: O.Arena, +tb: F.Table, +a: U32) -> S.Dt:
   match fuel:
     case 0n: S.void()
     case 1n+p:
       +m = F.fold.dt(ar, tb, a)
-      Bool.pick(S.Dt, kuconv.mb_some(m), Maybe.default(&2, S.Dt, m, S.void()),
+      Bool.pick(S.Dt, H.when_some(&2, &2, S.Dt, Bool, m, _ => True{}, False{}), Maybe.default(&2, S.Dt, m, S.void()),
                 kuconv.dt.go(p, ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, a)), U32.to_nat(0)), 0)))
-
-def kuconv.dt(+fx: F.Folded, a: U32) -> S.Dt:
-  kuconv.dt.go(O.Arena.budget(F.Folded.ar(fx)), F.Folded.ar(fx), F.Folded.t(fx), a)
 
 # ADDRSPACE" (`ops.py:896` ANSWERS `None` FOR A SINK).  `S.Aalu{}` IS THE
 def kuconv.addr.go(m: Maybe<&2, Maybe<&2, S.Addr>>) -> S.Addr:
   match m:
     case Some{x}: Maybe.default(&2, S.Addr, x, S.Aalu{})
     case None{}: S.Aalu{}
-
-def kuconv.addr(+fx: F.Folded, a: U32) -> S.Addr:
-  kuconv.addr.go(F.fold.addr(F.Folded.ar(fx), F.Folded.t(fx), a))
 
 # (`ops.py:323`).  a `None` shape and an unknown node are the same empty
 def kuconv.sint(s: O.Sint) -> U32:
@@ -132,10 +121,6 @@ def ku_c.promo2.go(m: Maybe<&2, C.KU>, +done: List<&2, C.KU>, +k: C.KU) -> S.Dt:
 def ku_c.promo2(+done: List<&2, C.KU>, +k: C.KU) -> S.Dt:
   ku_c.promo2.go(ku_c.src(done, C.KU.src1(k)), done, k)
 
-def ku_c.void_op(+op: O.Op) -> Bool:
-  Bool.or(Bool.or(O.eq_op(op, O.OpsSTORE{}), O.eq_op(op, O.OpsEND{})),
-    Bool.or(O.eq_op(op, O.OpsSINK{}), O.eq_op(op, O.OpsNOOP{})))
-
 # THE SHRINK's SIZE: `ops.py:409`'s `tuple(sz for _, sz in self.marg)` -- THE
 def ku_c.size(+done: List<&2, C.KU>, +k: C.KU) -> List<&2, U32>:
   H.when_some(&2, &2, C.KU, List<&2, U32>, (ku_c.src(done, C.KU.src2(k))), s => H.when_some(&1, &2, H.I64, List<&2, U32>, (ku_c.cval((done), s)), n => [H.lo32(n)], Nil{}), Nil{})
@@ -197,22 +182,19 @@ def ku_c.fill.of(+done: List<&2, C.KU>, +op: O.Op, +k: C.KU) -> C.KU:
   +nm = kuconv.numel(sh)
   C.KU{op, dt, ad, nm, sh, C.KU.arg(k), C.KU.srcs(k), C.KU.cc(k)}
 
-def ku_c.fill(+done: List<&2, C.KU>, +k: C.KU) -> C.KU:
-  Bool.pick(C.KU, Bool.and(Bool.not(ku_c.void_op((C.KU.op(k)))), O.eq_dt(C.KU.dtype((k)), S.void())), ku_c.fill.of(done, C.KU.op(k), k), k)
-
 # the pass.  `done` is the completed list, in the same order as the input, so
 def ku_c.go(+rest: List<&2, C.KU>, +done: List<&2, C.KU>) -> List<&2, C.KU>:
   match rest:
     case Nil{}: done
     case h <> t:
-      +k = ku_c.fill(done, h)
+      +k = Bool.pick(C.KU, Bool.and(Bool.not(Bool.or(Bool.or(O.eq_op(((C.KU.op(h))), O.OpsSTORE{}), O.eq_op(((C.KU.op(h))), O.OpsEND{})), Bool.or(O.eq_op(((C.KU.op(h))), O.OpsSINK{}), O.eq_op(((C.KU.op(h))), O.OpsNOOP{})))), O.eq_dt(C.KU.dtype((h)), S.void())), ku_c.fill.of(done, C.KU.op(h), h), h)
       ku_c.go(t, List.append(&2, C.KU, done, [k]))
 
 def kuconv.ku(+fx: F.Folded, +ix: List<&2, U32>, +a: U32) -> C.KU:
   +ar = F.Folded.ar(fx)
   +op = O.Node.op(O.Arena.node(ar, a))
-  +dt = kuconv.dt(fx, a)
-  +ad = kuconv.addr(fx, a)
+  +dt = kuconv.dt.go(O.Arena.budget(F.Folded.ar(fx)), F.Folded.ar(fx), F.Folded.t(fx), a)
+  +ad = kuconv.addr.go(F.fold.addr(F.Folded.ar(fx), F.Folded.t(fx), a))
   +sh = kuconv.shape(fx, a)
   +nm = kuconv.numel(sh)
   +ag = kuconv.arg.of((nm), (dt), O.Node.arg(O.Arena.node((ar), (a))))

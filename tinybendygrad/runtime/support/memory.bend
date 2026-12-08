@@ -317,14 +317,20 @@ def Lad.n(l: Lad) -> U32:
 def Lad.u(l: Lad) -> U32:
   match l:
     case Lad{c, n, u}: u
-def ladder_hit.go(+c: U32, +n: U32, +u: U32) -> Bool:
-  Bool.pick(Bool, Bool.and(Bool.and(has_sz(c), has_sz(n)), has_sz(u)),
-    U32.is_eq(U32.mul(c, n), u), False{})
-def ladder_hit(+l: Lad) -> Bool: ladder_hit.go(Lad.c(l), Lad.n(l), Lad.u(l))
 def pte_ladder.go(+cov: List<&2, U32>, +cnt: List<&2, U32>, +lv: U32) -> Bool:
-  ladder_hit(lad_of(List.get(&2, U32, cov, U32.to_nat(lv)),
+  Bool.pick(Bool, Bool.and(Bool.and(has_sz((Lad.c((lad_of(List.get(&2, U32, cov, U32.to_nat(lv)),
                     List.get(&2, U32, cnt, U32.to_nat(lv)),
-                    List.get(&2, U32, cov, U32.to_nat(U32.sub(lv, 1)))))
+                    List.get(&2, U32, cov, U32.to_nat(U32.sub(lv, 1)))))))), has_sz((Lad.n((lad_of(List.get(&2, U32, cov, U32.to_nat(lv)),
+                    List.get(&2, U32, cnt, U32.to_nat(lv)),
+                    List.get(&2, U32, cov, U32.to_nat(U32.sub(lv, 1))))))))), has_sz((Lad.u((lad_of(List.get(&2, U32, cov, U32.to_nat(lv)),
+                    List.get(&2, U32, cnt, U32.to_nat(lv)),
+                    List.get(&2, U32, cov, U32.to_nat(U32.sub(lv, 1))))))))), U32.is_eq(U32.mul((Lad.c((lad_of(List.get(&2, U32, cov, U32.to_nat(lv)),
+                    List.get(&2, U32, cnt, U32.to_nat(lv)),
+                    List.get(&2, U32, cov, U32.to_nat(U32.sub(lv, 1))))))), (Lad.n((lad_of(List.get(&2, U32, cov, U32.to_nat(lv)),
+                    List.get(&2, U32, cnt, U32.to_nat(lv)),
+                    List.get(&2, U32, cov, U32.to_nat(U32.sub(lv, 1)))))))), (Lad.u((lad_of(List.get(&2, U32, cov, U32.to_nat(lv)),
+                    List.get(&2, U32, cnt, U32.to_nat(lv)),
+                    List.get(&2, U32, cov, U32.to_nat(U32.sub(lv, 1)))))))), False{})
 
 # `_frag_size` -- memory.py:195-202. THE TLB FRAGMENT SIZE, and it is the single
 def frag_lowbit(+x: U32) -> U32: U32.and(x, U32.add(U32.not(x), 1))

@@ -15,13 +15,10 @@ def mangle.ltrim(+cs: List<&2, Char>) -> List<&2, Char>:
     case c <> t: Bool.pick(List<&2, Char>, is_colon(c), mangle.ltrim(t), cs)
 
 # `+cs` is read twice in ONE expression, so both copies are spelled. The guard is
-def mangle.rtrim.go(+c: Char, +t: List<&2, Char>, +r: List<&2, Char>) -> List<&2, Char>:
-  Bool.pick(List<&2, Char>, Bool.and(is_colon(c), List.is_empty(&2, Char, t)), Nil{}, c <> r)
-
 def mangle.rtrim(cs: List<&2, Char>) -> List<&2, Char>:
   match cs:
     case Nil{}: Nil{}
-    case +c <> +t: mangle.rtrim.go(c, t, mangle.rtrim(t))
+    case +c <> +t: Bool.pick(List<&2, Char>, Bool.and(is_colon(c), List.is_empty(&2, Char, t)), Nil{}, c <> (mangle.rtrim(t)))
 
 # step 2: every colon that survives becomes an underscore.
 def mangle.colons(+cs: List<&2, Char>) -> List<&2, Char>:

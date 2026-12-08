@@ -136,14 +136,11 @@ def pack.put(cont: Bool, gap: U32, w: U32, +acc: List<&2, E>) -> List<&2, E>:
   Bool.pick(List<&2, E>, cont, acc,
     List.append(&2, E, acc, [E{1, gap}]))
 
-def pack.one(cont: Bool, gap: U32, +w: U32, acc: List<&2, E>) -> List<&2, E>:
-  List.append(&2, E, pack.put(cont, gap, w, acc), [E{0, w}])
-
 def pack.go(as: List<&2, A>, +end: U32, acc: List<&2, E>) -> List<&2, E>:
   match as:
     case Nil{}: acc
     case +a <> t: pack.go(t, U32.add(A.at(a), A.k(a)),
-      pack.one(U32.is_eq(A.at(a), end), U32.sub(A.at(a), end), A.k(a), acc))
+      List.append(&2, E, pack.put((U32.is_eq(A.at(a), end)), (U32.sub(A.at(a), end)), (A.k(a)), acc), [E{0, (A.k(a))}]))
 
 def pk_end.go(ks: List<&2, U32>, +off: U32) -> U32:
   match ks:
@@ -281,11 +278,8 @@ def hx.digit(+v: U32) -> String:
   Bool.pick(String, U32.is_lt(v, 10), String.from_list([Char.from_u32(U32.add(48, v))]),
     String.from_list([Char.from_u32(U32.add(87, v))]))
 
-def hx.lead(+v: U32) -> String:
-  Bool.pick(String, U32.is_lt(v, 16), "", hx.digit(U32.div(v, 16)))
-
 def hx.sh(+v: U32) -> String:
-  String.concat([hx.lead(v), hx.digit(U32.mod(v, 16))])
+  String.concat([Bool.pick(String, U32.is_lt(v, 16), "", hx.digit(U32.div(v, 16))), hx.digit(U32.mod(v, 16))])
 
 type Ver is Data:
   Ver{ma: U32, mi: U32, st: U32}
@@ -382,15 +376,11 @@ def sq_shl5(+x: U32) -> H.I64:
 
 def sq_masked(raw: U32) -> U32: U32.and(raw, 536870911)
 
-def sq_cu_mask(gsize: U32, cu_cnt: U32, se_cnt: U32, i: U32) -> U32:
-  U32.sub(U32.shln(1, U32.to_nat(U32.add(U32.div(gsize, U32.mul(U32.div(cu_cnt, se_cnt), 4)),
-    Bool.pick(U32, U32.is_eq(i, 0), 1, 0)))), 1)
-
 type Mk is Data:
   Mk{cm: U32, sm: U32}
 
 def sq_mk(gsize: U32, cu_cnt: U32, se_cnt: U32, cpus: U32, i: U32) -> Mk:
-  Mk{sq_cu_mask(gsize, cu_cnt, se_cnt, i), U32.sub(U32.shln(1, U32.to_nat(U32.div((cpus), 2))), 1)}
+  Mk{U32.sub(U32.shln(1, U32.to_nat(U32.add(U32.div(gsize, U32.mul(U32.div(cu_cnt, se_cnt), 4)), Bool.pick(U32, U32.is_eq(i, 0), 1, 0)))), 1), U32.sub(U32.shln(1, U32.to_nat(U32.div((cpus), 2))), 1)}
 
 def Mk.cm(m: Mk) -> U32:
   match m:

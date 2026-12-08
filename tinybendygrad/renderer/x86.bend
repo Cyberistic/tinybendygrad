@@ -36,11 +36,6 @@ def Hex.byte(+b: U32) -> String:
   String.concat([Hex.digit(Hex.nibble(U32.shrn(b, 4n))), Hex.digit(Hex.nibble(b))])
 
 
-def Hex.bytes.go(bs: List<&2, U32>, +acc: String) -> String:
-  match bs:
-    case Nil{}: acc
-    case h <> t: Hex.bytes.go(t, String.concat([acc, Hex.byte(h)]))
-
 # STAGE 1 -- THE REGISTER TABLE. x86.py:173-192.
 
 type Reg is Data:
@@ -94,15 +89,6 @@ def Reg.tail_is_x(+i: U32) -> Bool:
     case 3: True{}
     case _: False{}
 
-def Reg.rname(+i: U32) -> String:
-  Bool.pick(String, U32.is_lt(i, 8), String.concat(["r", Reg.tail(i)]), String.concat(["r", U32.show(i)]))
-
-def Reg.s4n(+i: U32) -> String:
-  Bool.pick(String, U32.is_lt(i, 8), String.concat(["e", Reg.tail(i)]), String.concat(["r", U32.show(i), "d"]))
-
-def Reg.s2n(+i: U32) -> String:
-  Bool.pick(String, U32.is_lt(i, 8), Reg.tail(i), String.concat(["r", U32.show(i), "w"]))
-
 def Reg.s1n.of(+x: Bool, +i: U32) -> String:
   match x:
     case True{}: String.concat([String.take(Reg.tail((i)), 1n), "l"])
@@ -113,7 +99,7 @@ def Reg.s1n(+i: U32) -> String:
   # the one place a SUB-NAME is arithmetic rather than a prefix: the 1-byte form of
   Reg.s1n.of(Reg.tail_is_x(i), i)
 
-def Reg.gpr(+i: U32) -> Reg: Reg.of(Reg.rname(i), i, 8, Reg.s4n(i), Reg.s2n(i), Reg.s1n(i))
+def Reg.gpr(+i: U32) -> Reg: Reg.of(Bool.pick(String, U32.is_lt(i, 8), String.concat(["r", Reg.tail(i)]), String.concat(["r", U32.show(i)])), i, 8, Bool.pick(String, U32.is_lt(i, 8), String.concat(["e", Reg.tail(i)]), String.concat(["r", U32.show(i), "d"])), Bool.pick(String, U32.is_lt(i, 8), Reg.tail(i), String.concat(["r", U32.show(i), "w"])), Reg.s1n(i))
 
 
 def Reg.gpr_list.go(+ixs: List<&2, Nat>, +acc: List<&2, Reg>) -> List<&2, Reg>:
@@ -123,23 +109,10 @@ def Reg.gpr_list.go(+ixs: List<&2, Nat>, +acc: List<&2, Reg>) -> List<&2, Reg>:
 
 def Reg.rname_xmm(+i: U32) -> String: String.concat(["xmm", U32.show(i)])
 
-def Reg.xmm(+i: U32) -> Reg:
-  Reg.of(Reg.rname_xmm(i), i, 16, Reg.rname_xmm(i), Reg.rname_xmm(i), Reg.rname_xmm(i))
-
-def Reg.xmm_list.go(+ixs: List<&2, Nat>, +acc: List<&2, Reg>) -> List<&2, Reg>:
-  match ixs:
-    case Nil{}: acc
-    case h <> t: Reg.xmm_list.go(t, List.append(&2, Reg, acc, [Reg.xmm(U32.from_nat(h))]))
-
 def Reg.wgpr_push.of(h: Nat, +acc: List<&2, Reg>, arm: U32) -> List<&2, Reg>:
   match arm:
     case 1: acc
     case _: List.append(&2, Reg, acc, [Reg.gpr(U32.from_nat(h))])
-
-def Reg.wgpr_push.go(ixs: List<&2, Nat>, +n: U32, +acc: List<&2, Reg>) -> List<&2, Reg>:
-  match ixs:
-    case Nil{}: acc
-    case h <> t: Reg.wgpr_push.go(t, U32.inc(n), Reg.wgpr_push.of(h, acc, Bool.pick(U32, U32.is_eq((n), 4), 1, 0)))
 
 def Reg.gpr_hit.of(+ok: Bool, r: Reg, rest: Maybe<&2, Reg>) -> Maybe<&2, Reg>:
   match ok:
@@ -175,10 +148,6 @@ def Reg.strs_lookup.of(+m: Maybe<&2, Reg>, +nm: String, +sz: U32) -> String:
   match m:
     case Some{r}: Reg.str_of(r, sz)
     case None{}: nm
-
-
-def Reg.strs_lookup(+nm: String, +sz: U32) -> String:
-  Reg.strs_lookup.of(Reg.gpr_find_by_name.go(Reg.gpr_list.go(List.range(16n), Nil{}), (nm)), nm, sz)
 
 
 def op_names() -> List<&2, String>: [
@@ -275,23 +244,15 @@ def Op.is_x.of(m: Maybe<&2, Char>) -> Bool:
     case Some{c}: String.eq(String.from_list([c]), "V")
     case None{}: False{}
 
-def Op.rm1st_lit(+nm: String) -> Bool:
-  Op.has(nm, ["MOV", "VMOVSS", "VMOVSD", "VMOVUPS", "MOVZX", "MOVSX", "MOVSXD", "VMOVD", "VMOVQ",
-              "VCVTTSS2SI", "VCVTTSD2SI", "VCVTPH2PS", "CMPi", "IMULi", "LEA", "VPSRLDQ"])
-
 # THE FORMULA, `x86.py:86`: `Rm1st = {...} | (Rm2nd & TwoAddress)`.
 
 def Op.xmm_ops(+nm: String) -> Bool:
   # `{op for op in X86Ops if op.name.startswith('V')} - GPR_DEST_OPS`
   Bool.and(Op.is_x.of(String.get((nm), 0n)), Bool.not(Op.in_(nm, 6)))
 
-def Op.rm1st(+nm: String) -> Bool:
-  Bool.or(Op.rm1st_lit(nm), Bool.and(Op.in_(nm, 2), Op.in_(nm, 1)))
-
-
 def Op.member(+nm: String, +which: U32) -> Bool:
   match which:
-    case 7: Op.rm1st(nm)
+    case 7: Bool.or(Op.has(nm, ["MOV", "VMOVSS", "VMOVSD", "VMOVUPS", "MOVZX", "MOVSX", "MOVSXD", "VMOVD", "VMOVQ", "VCVTTSS2SI", "VCVTTSD2SI", "VCVTPH2PS", "CMPi", "IMULi", "LEA", "VPSRLDQ"]), Bool.and(Op.in_(nm, 2), Op.in_(nm, 1)))
     case 8: Op.xmm_ops(nm)
     case _: Op.in_(nm, which)
 
@@ -415,10 +376,6 @@ def Enc.imm_int(+k: Nat, +n: Nat, +imm: U32) -> List<&2, U32>:
 def Enc.cat(+a: List<&2, U32>, +b: List<&2, U32>) -> List<&2, U32>:
   List.concat(&2, U32, [a, b])
 
-def Enc.cat3(+a: List<&2, U32>, +b: List<&2, U32>, +c: List<&2, U32>) -> List<&2, U32>:
-  List.concat(&2, U32, [a, b, c])
-
-
 def Enc.or4(+a: U32, +b: U32, +c: U32, +d: U32) -> U32: U32.or(U32.or(a, b), U32.or(c, d))
 
 def Enc.pick3(+bit: Bool, +w: U32) -> U32: Bool.pick(U32, bit, w, 0)
@@ -438,17 +395,12 @@ def Enc.vex_bytes(+small: Bool, +r: U32, +x: U32, +b: U32, +vvvv: U32, +we: U32,
                    Enc.or4(Enc.shl(we, 7n), Enc.shl(Enc.b4(vvvv), 3n), pp, 0)]
 
 
-def Enc.arm16(+sz: U32) -> U32: Bool.pick(U32, U32.is_eq(sz, 2), 1, 0)
-
 def Enc.prefix_byte.of(+sz: U32, +arm: U32) -> List<&2, U32>:
   match arm:
     case 1: [102]
     case _: Nil{}
 
 # the arm-INDEX pattern, used by every threshold in this file. a `match` may only
-
-def Enc.prefix_byte(+sz: U32) -> List<&2, U32>: Enc.prefix_byte.of(sz, Enc.arm16(sz))
-
 
 def Enc.demote_of(+rm_sz: U32, +reg_sz: U32, +no_demote: Bool) -> Bool:
   Bool.and(Bool.or(U32.is_eq(rm_sz, 1), U32.is_eq(reg_sz, 1)), Bool.not(no_demote))
@@ -464,14 +416,10 @@ def Enc.needs_rex(+w: Bool, +r: U32, +x: U32, +b: U32, +reg_sz: U32, +reg: U32, 
     Bool.or(Bool.or(Enc.rex_bit2(reg_sz, reg), Enc.rex_bit2(rm_sz, rm)),
       Bool.and(Bool.and(demote, Bool.not(has_disp)), U32.is_ge((rm), 4))))
 
-def Enc.opc_arm(+opc: U32) -> U32: Bool.pick(U32, U32.is_gt(opc, 255), 1, 0)
-
 def Enc.opcode_bytes.of(+opc: U32, +arm: U32) -> List<&2, U32>:
   match arm:
     case 1: [U32.shrn(opc, 8n), U32.and(opc, 255)]
     case _: [opc]
-
-def Enc.opcode_bytes(+opc: U32) -> List<&2, U32>: Enc.opcode_bytes.of(opc, Enc.opc_arm(opc))
 
 def Enc.modrm_of(+disp_val: U32, +disp_sz: U32, +has_disp: Bool, +rm: U32) -> U32:
   match has_disp:
@@ -511,12 +459,6 @@ def Enc.rex_byte(+w: Bool, +r: U32, +x: U32, +b: U32) -> U32:
   Enc.or4(64, Enc.pick3(w, 8), Enc.pick3(Enc.gt0(r), 4), U32.or((Enc.pick3(Enc.gt0(x), 2)), (b)))
 
 
-def Enc.legacy_head(+nm: String, +r: U32, +x: U32, +b: U32, +sz: U32, +rm: U32, +reg: U32, +rm_sz: U32, +reg_sz: U32, +has_disp: Bool, +no_demote: Bool) -> List<&2, U32>:
-  Enc.legacy_head.of(Enc.prefix_byte(sz),
-    Enc.needs_rex(U32.is_eq(sz, 8), r, x, b, reg_sz, reg, rm_sz, rm,
-      Enc.demote_of(rm_sz, reg_sz, no_demote), has_disp),
-    Enc.rex_byte(U32.is_eq(sz, 8), r, x, b))
-
 # the whole encoder, in the order x86.py emits it: vex or prefix+rex, the opcode,
 
 def mod_of(+nm: String, +rm: U32, +has_disp: Bool, +disp_val: U32, +disp_sz: U32) -> U32:
@@ -526,7 +468,7 @@ def mod_of(+nm: String, +rm: U32, +has_disp: Bool, +disp_val: U32, +disp_sz: U32
 def Enc.emit.head.of(+sel: U32, +nm: String, +reg: U32, +rm: U32, +idx: U32, +rm_sz: U32, +reg_sz: U32, +vvvv: U32, +has_disp: Bool, +no_demote: Bool, +r: U32, +x: U32, +b: U32, +sz: U32, +we: U32) -> List<&2, U32>:
   # `r, _x, b = reg >> 3, idx >> 3, rm >> 3` and `sz = reg_sz or rm_sz` -- both are
   match sel:
-    case 0: Enc.legacy_head(nm, r, x, b, sz, rm, reg, rm_sz, reg_sz, has_disp, no_demote)
+    case 0: Enc.legacy_head.of(Enc.prefix_byte.of(sz, Bool.pick(U32, U32.is_eq(sz, 2), 1, 0)), Enc.needs_rex(U32.is_eq(sz, 8), r, x, b, reg_sz, reg, rm_sz, rm, Enc.demote_of(rm_sz, reg_sz, no_demote), has_disp), Enc.rex_byte(U32.is_eq(sz, 8), r, x, b))
     case _: Enc.vex_bytes(Bool.pick(Bool, Bool.and(U32.is_eq(sel, 1), Bool.and(U32.is_zero(x),
       Bool.and(U32.is_zero(b), U32.is_zero(we)))), True{}, False{}), r, x, b, vvvv, we, sel, Enc.pp(enc_find((nm))))
 
@@ -549,18 +491,10 @@ def Enc.we_of.of(+selw: U32, +xsz: U32, +src1sz: U32) -> U32:
     case 3: Bool.pick(U32, U32.is_eq(xsz, 8), 1, 0)
     case _: 0
 
-def Enc.emit.head(+nm: String, +reg: U32, +rm: U32, +idx: U32, +rm_sz: U32, +reg_sz: U32, +vvvv: U32, +has_disp: Bool, +no_demote: Bool, +we: U32) -> List<&2, U32>:
-  Enc.emit.head.of(Enc.sel(enc_find(nm)), nm, reg, rm, idx, rm_sz, reg_sz, vvvv, has_disp,
-    no_demote, U32.shrn(reg, 3n), U32.shrn(idx, 3n), U32.shrn(rm, 3n),
-    Bool.pick(U32, U32.is_zero(reg_sz), rm_sz, reg_sz), we)
-
 def Enc.sib_field.of(+noidx: Bool, +idx3: U32, +rm3: U32, +rm_sz: U32, +want: Bool) -> List<&2, U32>:
   match want:
     case True{}: [Enc.or4(Enc.shl((Enc.sib_scale.of((rm_sz), (Bool.not(noidx)))), 6n), Enc.shl((idx3), 3n), (rm3), 0)]
     case _: Nil{}
-
-def Enc.sib_field(+has_disp: Bool, +mod: U32, +noidx: Bool, +idx3: U32, +rm3: U32, +rm_sz: U32) -> List<&2, U32>:
-  Enc.sib_field.of(noidx, idx3, rm3, rm_sz, Bool.and(Bool.not((noidx)), Bool.not(U32.is_eq((mod), 3))))
 
 def Enc.imm_bytes(+kind: U32, +n: Nat, +imm: U32) -> List<&2, U32>:
   # kind 0: no immediate. kind 1: `imm_uop.op is Ops.CAST`, packed per its dtype's
@@ -580,11 +514,8 @@ def Enc.tail_bytes.of(+want: Bool, +dsp: List<&2, U32>) -> List<&2, U32>:
 def Enc.emit.tail.of(+head: List<&2, U32>, +opcs: List<&2, U32>, +reg: U32, +rm: U32, +idx: U32,
     +rm_sz: U32, +has_disp: Bool, +disp_val: U32, +disp_sz: U32, +imm_kind: U32, +imm_n: Nat,
     +imm: U32, +mod: U32) -> List<&2, U32>:
-  Enc.cat3(Enc.cat(head, opcs),
-    [Enc.or4(Enc.shl((mod), 6n), Enc.shl((U32.and(reg, 7)), 3n), (Enc.rm3.of((U32.and(rm, 7)), Enc.no_index((U32.and(idx, 7)), (U32.shrn(idx, 3n))))), 0)],
-    Enc.cat(Enc.sib_field(has_disp, mod, Enc.no_index(U32.and(idx, 7), U32.shrn(idx, 3n)),
-      U32.and(idx, 7), U32.and(rm, 7), rm_sz),
-      Enc.cat(Enc.tail_bytes.of(U32.is_lt((mod), 3), Enc.disp_bytes.of(((disp_val)), Bool.pick(U32, U32.is_eq((((disp_sz))), 1), 1, 0))), Enc.imm_bytes(imm_kind, imm_n, imm))))
+  List.concat(&2, U32, [(Enc.cat(head, opcs)), ([Enc.or4(Enc.shl((mod), 6n), Enc.shl((U32.and(reg, 7)), 3n), (Enc.rm3.of((U32.and(rm, 7)), Enc.no_index((U32.and(idx, 7)), (U32.shrn(idx, 3n))))), 0)]), (Enc.cat(Enc.sib_field.of((Enc.no_index(U32.and(idx, 7), U32.shrn(idx, 3n))), (U32.and(idx, 7)), (U32.and(rm, 7)), rm_sz, Bool.and(Bool.not(((Enc.no_index(U32.and(idx, 7), U32.shrn(idx, 3n))))), Bool.not(U32.is_eq((mod), 3)))),
+      Enc.cat(Enc.tail_bytes.of(U32.is_lt((mod), 3), Enc.disp_bytes.of(((disp_val)), Bool.pick(U32, U32.is_eq((((disp_sz))), 1), 1, 0))), Enc.imm_bytes(imm_kind, imm_n, imm))))])
 
 def Enc.emit.tail(+nm: String, +head: List<&2, U32>, +opcs: List<&2, U32>, +reg: U32, +rm: U32, +idx: U32,
     +rm_sz: U32, +has_disp: Bool, +disp_val: U32, +disp_sz: U32, +imm_kind: U32, +imm_n: Nat,
@@ -595,9 +526,8 @@ def Enc.emit.tail(+nm: String, +head: List<&2, U32>, +opcs: List<&2, U32>, +reg:
 def Enc.emit(+nm: String, +reg: U32, +rm: U32, +idx: U32, +rm_sz: U32, +reg_sz: U32,
     +vvvv: U32, +has_disp: Bool, +disp_val: U32, +disp_sz: U32, +imm_kind: U32,
     +imm_n: Nat, +imm: U32, +no_demote: Bool, +xsz: U32, +src1sz: U32) -> List<&2, U32>:
-  Enc.emit.tail(nm, Enc.emit.head(nm, reg, rm, idx, rm_sz, reg_sz, vvvv, has_disp, no_demote,
-      Enc.we_of.of(Enc.we_sel(enc_find((nm))), (xsz), (src1sz))),
-    Enc.opcode_bytes(Enc.demoted_opc(nm, rm, rm_sz, reg_sz, has_disp, no_demote)),
+  Enc.emit.tail(nm, Enc.emit.head.of(Enc.sel(enc_find(nm)), nm, reg, rm, idx, rm_sz, reg_sz, vvvv, has_disp, no_demote, U32.shrn(reg, 3n), U32.shrn(idx, 3n), U32.shrn(rm, 3n), Bool.pick(U32, U32.is_zero(reg_sz), rm_sz, reg_sz), (Enc.we_of.of(Enc.we_sel(enc_find((nm))), (xsz), (src1sz)))),
+    Enc.opcode_bytes.of((Enc.demoted_opc(nm, rm, rm_sz, reg_sz, has_disp, no_demote)), Bool.pick(U32, U32.is_gt((Enc.demoted_opc(nm, rm, rm_sz, reg_sz, has_disp, no_demote)), 255), 1, 0)),
     reg, rm, idx, rm_sz, has_disp, disp_val, disp_sz, imm_kind, imm_n, imm)
 
 # `MOVABS` (x86.py:627) --
@@ -631,7 +561,7 @@ def AsmOp.tag(o: AsmOp) -> String:
 
 def AsmArg.text(+a: AsmArg) -> String:
   AsmArg{nm, sz, val, imm} = a
-  Bool.pick(String, imm, U32.show(val), Reg.strs_lookup(nm, sz))
+  Bool.pick(String, imm, U32.show(val), Reg.strs_lookup.of(Reg.gpr_find_by_name.go(Reg.gpr_list.go(List.range(16n), Nil{}), (nm)), nm, sz))
 
 def AsmArgs_text(+as: List<&2, AsmArg>) -> List<&2, String>:
   match as:
@@ -663,21 +593,13 @@ def Asm.droplast(+s: String) -> String:
   # `s[:-1]`. REVERSE, DROP THE HEAD, REVERSE BACK: `String.drop` drops from the front and
   String.reverse(String.drop(String.reverse(s), 1n))
 
-def Asm.mnem.of(+trim: Bool, +n: String) -> String:
-  String.to_lower(Bool.pick(String, trim, Asm.droplast(String.drop(n, 7n)), String.drop(n, 7n)))
-
-def Asm.mnem(+n: String) -> String:
-  Asm.mnem.of(Bool.or(String.ends_with(n, "i"), String.ends_with(n, "m")), n)
-
 def Asm.pad.of(+w: U32, +s: String) -> String:
   # `f"{mnem:7s}"` pads on the RIGHT with `7 - len` spaces, and a mnemonic of seven or
   String.concat([s, String.repeat(" ", U32.to_nat(Bool.pick(U32, U32.is_ge(w, 7), 0, U32.sub(7, w))))])
 
-def Asm.pad(+s: String) -> String: Asm.pad.of(U32.from_nat(String.length(s)), s)
-
 def AsmOp.head(+o: AsmOp) -> String:
   AsmOp{_, mn, _, _, _, _, _} = o
-  String.concat(["    ", Asm.pad(Asm.mnem(mn))])
+  String.concat(["    ", Asm.pad.of(U32.from_nat(String.length((String.to_lower(Bool.pick(String, (Bool.or(String.ends_with(mn, "i"), String.ends_with(mn, "m"))), Asm.droplast(String.drop(mn, 7n)), String.drop(mn, 7n)))))), (String.to_lower(Bool.pick(String, (Bool.or(String.ends_with(mn, "i"), String.ends_with(mn, "m"))), Asm.droplast(String.drop(mn, 7n)), String.drop(mn, 7n)))))])
 
 def AsmOp.line.of(+k: U32, +o: AsmOp) -> String:
   match k:
@@ -686,39 +608,11 @@ def AsmOp.line.of(+k: U32, +o: AsmOp) -> String:
     case 2: String.concat([AsmOp.tag(o), ":"])
     case _: ""
 
-def AsmOp.line(+o: AsmOp) -> String: AsmOp.line.of(AsmOp.kind(o), o)
-
-def Asm.go(+os: List<&2, AsmOp>, +acc: List<&2, String>) -> List<&2, String>:
-  match os:
-    case Nil{}: acc
-    case h <> t:
-      Asm.go(t, Bool.pick(List<&2, String>, U32.is_eq(AsmOp.kind(h), 3), acc,
-        List.append(&2, String, acc, [AsmOp.line(h)])))
-
 # STAGE 8 -- `render`'s JUMP PATCH. x86.py:775-776.
-
-def RegNames.go(rs: List<&2, Reg>, +acc: List<&2, String>) -> List<&2, String>:
-  match rs:
-    case Nil{}: acc
-    case h <> t: RegNames.go(t, List.append(&2, String, acc, [Reg.name(h)]))
 
 # `len(encodings)` and `len(PARAMS)`: EIGHTY-FIVE entries of which SEVENTY-SEVEN call
 
-def enc_count_walk.go(es: List<&2, Enc>, +i: U32) -> U32:
-  match es:
-    case Nil{}: i
-    case h <> t: enc_count_walk.go(t, U32.inc(i))
-
-def EncCount.encode_calls.go(es: List<&2, Enc>, +i: U32) -> U32:
-  match es:
-    case Nil{}: i
-    case h <> t: EncCount.encode_calls.go(t, Bool.pick(U32, U32.is_zero(Enc.opc(h)), i, U32.inc(i)))
-
-
 # the three that miss, and not the twelve that look like it. An op has no `encode`
-
-def Enc.is_miss(+nm: String) -> U32:
-  Bool.pick(U32, Bool.and(String.eq(Enc.name(enc_find(nm)), "-"), Bool.not(Op.has((nm), ["MOVABS", "JMP", "RET", "JE", "JNE", "JL", "JB", "JGE"]))), 1, 0)
 
 def Enc.missing.of(+nm: String, +acc: List<&2, String>, arm: U32) -> List<&2, String>:
   match arm:
@@ -728,18 +622,12 @@ def Enc.missing.of(+nm: String, +acc: List<&2, String>, arm: U32) -> List<&2, St
 def Enc.missing.go(ns: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
   match ns:
     case Nil{}: acc
-    case +h <> t: Enc.missing.go(t, Enc.missing.of(h, acc, Enc.is_miss(h)))
+    case +h <> t: Enc.missing.go(t, Enc.missing.of(h, acc, Bool.pick(U32, Bool.and(String.eq(Enc.name(enc_find(h)), "-"), Bool.not(Op.has((h), ["MOVABS", "JMP", "RET", "JE", "JNE", "JL", "JB", "JGE"]))), 1, 0)))
 
 def Cls.dropped.go(+ds: List<&2, String>, +nm: String) -> Bool:
   match ds:
     case Nil{}: False{}
     case h <> t: Bool.or(String.eq(nm, h), Cls.dropped.go(t, nm))
-
-def Cls.keep.go(+ns: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
-  match ns:
-    case Nil{}: acc
-    case h <> t:
-      Cls.keep.go(t, Bool.pick(List<&2, String>, Cls.dropped.go(["bf16", "fp8e4m3", "fp8e4m3fnuz", "fp8e5m2", "fp8e5m2fnuz"], (h)), acc, List.append(&2, String, acc, [h])))
 
 def r(+nm: String, +got: String, +want: String) -> String:
   String.concat([nm, " = [", got, "]   py=[", want, "]\n"])

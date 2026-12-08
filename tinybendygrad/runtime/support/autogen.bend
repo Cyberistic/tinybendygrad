@@ -37,14 +37,8 @@ def u32_in(+k: U32, xs: List<&2, U32>) -> Bool:
 
 # SECTION 7 -- `normalize`, autogen.py:100. PORTED.
 
-def py_keywords() -> List<&2, String>:
-  ["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
-   "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import",
-   "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while",
-   "with", "yield"]
-
 def normalize(+n: String) -> String:
-  Bool.pick(String, str_in(n, py_keywords()), String.concat(["_", n]), n)
+  Bool.pick(String, str_in(n, ["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield"]), String.concat(["_", n]), n)
 
 # SECTION 8 -- `attrs`, autogen.py:77.
 
@@ -77,15 +71,10 @@ def colon() -> Char: ':'
 
 def space() -> Char: ' '
 
-def rep_emit2(+pend: Bool, +c: Char) -> List<&2, Char>:
-  Bool.pick(List<&2, Char>, pend,
-    Bool.pick(List<&2, Char>, Char.is_eq(c, colon()), ['_'], [colon(), c]),
-    Bool.pick(List<&2, Char>, Char.is_eq(c, colon()), Nil{}, [c]))
-
 def rep_go2(cs: List<&2, Char>, acc: List<&2, Char>, +pend: Bool) -> List<&2, Char>:
   match cs:
     case Nil{}: List.append(&2, Char, acc, Bool.pick(List<&2, Char>, pend, [colon()], Nil{}))
-    case +c1 <> rest: rep_go2(rest, List.append(&2, Char, acc, rep_emit2(pend, c1)), Bool.pick(Bool, pend, False{}, Char.is_eq(c1, colon())))
+    case +c1 <> rest: rep_go2(rest, List.append(&2, Char, acc, Bool.pick(List<&2, Char>, pend, Bool.pick(List<&2, Char>, Char.is_eq(c1, colon()), ['_'], [colon(), c1]), Bool.pick(List<&2, Char>, Char.is_eq(c1, colon()), Nil{}, [c1]))), Bool.pick(Bool, pend, False{}, Char.is_eq(c1, colon())))
 
 # SECTION 16 -- the MAIN PROLOGUE, autogen.py:273-276. PORTED.
 

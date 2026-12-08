@@ -125,14 +125,8 @@ def mem_numel_of(+ar: O.Arena, self: U32, m: Maybe<&2, O.ParamArg>) -> U32:
     case Some{+pa}: Maybe.default(&2, U32, (O.ParamArg.size(ar, self)), 0)
     case _: 0
 
-def mem_numel(+fx: F.Folded, +self: U32) -> U32:
-  mem_numel_of(F.Folded.ar(fx), self, mem_arg_of(O.Node.arg(O.Arena.node(F.Folded.ar((fx)), (self)))))
-
-def mem_dt(+fx: F.Folded, +self: U32) -> S.Dt:
-  Maybe.default(&2, S.Dt, F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), self), S.void())
-
 def mem_raw(+fx: F.Folded, +self: U32) -> U32:
-  U32.mul(mem_numel(fx, self), S.Dt.itemsize(mem_dt(fx, self)))
+  U32.mul(mem_numel_of(F.Folded.ar(fx), self, mem_arg_of(O.Node.arg(O.Arena.node(F.Folded.ar((fx)), (self))))), S.Dt.itemsize(Maybe.default(&2, S.Dt, F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), self), S.void())))
 
 # `nbytes = round_up(b.max_numel() * b.dtype.itemsize, block_size)` (memory.py:42)
 
@@ -149,9 +143,6 @@ def mem_key(dev: Maybe<&2, S.Dev>, copy: Bool) -> Lane:
     case _: Lane{S.D1{0}, mem_if(copy)}
 
 def mem_is_copy(cp: List<&2, U32>, b: U32) -> Bool: List.contains(U32, U32.is_eq, cp, b)
-
-def mem_key_of(+fx: F.Folded, +self: U32, cp: List<&2, U32>) -> Lane:
-  mem_key(mem_dev(fx, self), mem_is_copy(cp, self))
 
 def mem_eq_ln(+a: Lane, +b: Lane) -> Bool:
   match a b:
@@ -182,9 +173,6 @@ def mem_bf_find(+bs: List<&2, Bf>, +b: U32) -> Maybe<&2, Bf>:
 def mem_cp_one(+cp: List<&2, U32>, +b: U32) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, List.contains(U32, U32.is_eq, cp, b), cp, List.append(&2, U32, cp, [b]))
 
-def mem_tc_add(+i: U32, b: U32, tc: List<&2, Bf>) -> List<&2, Bf>:
-  List.append(&2, Bf, tc, [Bf{b, i, i}])
-
 def mem_cp_add(+bs: List<&2, U32>, +cp: List<&2, U32>) -> List<&2, U32>:
   match bs:
     case Nil{}: cp
@@ -213,10 +201,7 @@ def mem_touch(+i: U32, +bs: List<&2, U32>, +s: Scan) -> Scan:
   match bs s:
     case Nil{} _: s
     case b <> t Scan{tc, bs0, cp}:
-      mem_touch(i, t, Scan{mem_tc_add(i, b, tc), mem_cp_one((bs0), (b)), cp})
-
-def mem_src0_op(+ar: O.Arena, +si: U32) -> O.Op:
-  O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (si))), U32.to_nat(0)), 0)))
+      mem_touch(i, t, Scan{List.append(&2, Bf, tc, [Bf{b, i, i}]), mem_cp_one((bs0), (b)), cp})
 
 def mem_scan_cp(op: O.Op, +bufs: List<&2, U32>, +s: Scan) -> Scan:
   match s:
@@ -227,7 +212,7 @@ def mem_scan_cp(op: O.Op, +bufs: List<&2, U32>, +s: Scan) -> Scan:
 def mem_kern(+si: U32, +ar: O.Arena, +fx: F.Folded, +held: List<&2, U32>, +unpl: List<&2, U32>, +i: U32, +bufs: List<&2, U32>, +s: Scan) -> Scan:
   match s:
     case Scan{tc, bs, cp}:
-      mem_scan_cp(mem_src0_op(ar, si), bufs, mem_touch(i, bufs, Scan{tc, bs, cp}))
+      mem_scan_cp(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (si))), U32.to_nat(0)), 0))), bufs, mem_touch(i, bufs, Scan{tc, bs, cp}))
 
 def mem_scan(+si: List<&2, U32>, +ar: O.Arena, +fx: F.Folded, +held: List<&2, U32>, +unpl: List<&2, U32>, +i: U32, +s: Scan) -> Scan:
   match si:
@@ -282,9 +267,6 @@ def mem_ev_closes(+rest: List<&2, U32>, +tc: List<&2, Bf>, +cp: List<&2, U32>, +
     case Nil{}: acc
     case b <> t: mem_ev_closes(t, tc, cp, List.append(&2, Ev, acc, [mem_ev_close(b, tc, cp)]))
 
-def mem_events(+bs: List<&2, U32>, +tc: List<&2, Bf>, cp: List<&2, U32>) -> List<&2, Ev>:
-  List.sort(Ev, mem_ev_le, mem_ev_closes(bs, tc, cp, mem_ev_opens(bs, tc, Nil{})))
-
 # `total_memory = sum(nbytes.values()) * 2` (memory.py:45)
 
 def mem_sum_nb(+fx: F.Folded, +rest: List<&2, U32>, acc: U32) -> U32:
@@ -314,24 +296,18 @@ def Ev_b(e: Ev) -> U32:
   match e:
     case Ev{i, o, b}: b
 
-def mem_top(+fx: F.Folded, +offs: List<&2, Off>, +e: Ev) -> U32:
-  U32.add(mem_off_go(offs, Ev_b(e), 0), mem_raw(fx, Ev_b(e)))
-
 def mem_ev_lane(+fx: F.Folded, cp: List<&2, U32>, +e: Ev) -> Lane:
-  mem_key_of(fx, Ev_b(e), cp)
+  mem_key(mem_dev(fx, (Ev_b(e))), mem_is_copy(cp, (Ev_b(e))))
 
 def mem_lane_in(+ls: List<&2, Lane>, +ln: Lane, found: Bool) -> Bool:
   match ls:
     case Nil{}: found
     case l <> t: mem_lane_in(t, ln, Bool.or(found, mem_eq_ln(Maybe.default(&2, Lane, List.head(&2, Lane, (ls)), Lane{S.D1{999}, 9}), ln)))
 
-def mem_lane_add(+ls: List<&2, Lane>, +ln: Lane) -> List<&2, Lane>:
-  Bool.pick(List<&2, Lane>, mem_lane_in(ls, ln, False{}), ls, List.append(&2, Lane, ls, [ln]))
-
 def mem_lanes(+fx: F.Folded, +cp: List<&2, U32>, +evs: List<&2, Ev>, +ls: List<&2, Lane>) -> List<&2, Lane>:
   match evs:
     case Nil{}: ls
-    case e <> t: mem_lanes(fx, cp, t, mem_lane_add(ls, mem_ev_lane(fx, cp, e)))
+    case e <> t: mem_lanes(fx, cp, t, Bool.pick(List<&2, Lane>, mem_lane_in(ls, (mem_ev_lane(fx, cp, e)), False{}), ls, List.append(&2, Lane, ls, [(mem_ev_lane(fx, cp, e))])))
 
 # one lane's peak: the max `mem_top` over the events that are on it
 
@@ -340,7 +316,7 @@ def mem_peak_go(+fx: F.Folded, +cp: List<&2, U32>, +offs: List<&2, Off>, +ln: La
     case Nil{}: acc
     case e <> t:
       mem_peak_go(fx, cp, offs, ln, t,
-                  Bool.pick(U32, mem_eq_ln(mem_ev_lane(fx, cp, e), ln), U32.max(acc, mem_top(fx, offs, e)), acc))
+                  Bool.pick(U32, mem_eq_ln(mem_ev_lane(fx, cp, e), ln), U32.max(acc, U32.add(mem_off_go(offs, Ev_b(e), 0), mem_raw(fx, Ev_b(e)))), acc))
 
 def mem_peak(+fx: F.Folded, +cp: List<&2, U32>, +offs: List<&2, Off>, +evs: List<&2, Ev>, +ln: Lane) -> Peak:
   Peak{ln, mem_peak_go(fx, cp, offs, ln, evs, 0)}
@@ -373,7 +349,7 @@ def mem_asz(+ps: List<&2, Peak>, +acc: List<&2, Asz>) -> List<&2, Asz>:
 def mem_plan_of(+fx: F.Folded, +offs: List<&2, Off>, +s: Scan) -> Planned:
   match s:
     case Scan{tc, bs, cp}:
-      +evs = mem_events(bs, tc, cp)
+      +evs = List.sort(Ev, mem_ev_le, mem_ev_closes(bs, tc, cp, mem_ev_opens(bs, tc, Nil{})))
       Planned{tc, bs, evs, U32.mul(mem_sum_nb((fx), (bs), 0), 2), mem_asz((mem_peaks(fx, cp, offs, evs)), Nil{})}
 
 def memory_scan(+fx: F.Folded, +linear: U32) -> Scan:

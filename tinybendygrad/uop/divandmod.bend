@@ -59,21 +59,11 @@ def dm_floordiv.trunc(neg: Bool, exact: Bool, q: U32) -> U32:
     case True{}: H.i32_neg(dm_floordiv.exact(exact, q))
     case False{}: q
 
-def dm_floordiv.put(zero: Bool, neg: Bool, exact: Bool, ax: U32, ay: U32) -> U32:
-  match zero:
-    case True{}: 0
-    case _: dm_floordiv.trunc(neg, exact, U32.div(ax, ay))
-
 def dm_floordiv(+x: U32, +y: U32) -> U32:
-  dm_floordiv.put(U32.is_zero(y), H.cdiv_sign(x, y),
-                  U32.is_zero(U32.mod((H.i32_abs(H.i32_is_neg(x), x)), (H.i32_abs(H.i32_is_neg(y), y)))),
-                  H.i32_abs(H.i32_is_neg(x), x), H.i32_abs(H.i32_is_neg(y), y))
+  H.if_lazy(&2, U32, (U32.is_zero(y)), w0 => 0, w0 => dm_floordiv.trunc((H.cdiv_sign(x, y)), (U32.is_zero(U32.mod((H.i32_abs(H.i32_is_neg(x), x)), (H.i32_abs(H.i32_is_neg(y), y))))), U32.div((H.i32_abs(H.i32_is_neg(x), x)), (H.i32_abs(H.i32_is_neg(y), y)))))
 
 def dm_floormod(+x: U32, +y: U32) -> U32:
   U32.sub(x, U32.mul(dm_floordiv(x, y), y))
-
-def dm_pos(+v: U32) -> Bool:
-  Bool.and(Bool.not(H.i32_is_neg(v)), Bool.not(U32.is_zero(v)))
 
 def dm_isn2(ar: O.Arena, u: U32) -> Bool:
   U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), 2)
@@ -86,9 +76,6 @@ def dm_which.go(s0: Bool, s1: Bool) -> U32:
     case True{} False{}: 0
     case False{} True{}: 1
     case _ _: 2
-
-def dm_which(+ar: O.Arena, +add: U32) -> U32:
-  dm_which.go(dm_is_quot(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, add)), U32.to_nat(0)), 0)), dm_is_quot(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, add)), U32.to_nat(1)), 0)))
 
 # `dtypes.weakint` -- `UPat.var("x", dtypes.weakint)` at divandmod.py:103 and the
 def dm_weak.cls(c: S.Cls) -> Bool:
@@ -153,15 +140,9 @@ def dm_nd.divides(+ar: O.Arena, +x: U32, c: H.I64) -> Maybe<&2, O.Found>:
   +d = O.UOp.divides(O.Arena.budget(ar), ar, c, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(1)), 0))
   H.if_lazy(&2, Maybe<&2, O.Found>, (O.Dv.ok(d)), w0 => Some{O.Dv.f((d))}, w0 => None{})
 
-def dm_nd.pos.go(isconst: Bool, v: H.I64) -> Bool:
-  match isconst:
-    case True{}: Bool.not(H.i64_is_zero(v))
-    case False{}: False{}
-
 # AND THE QUOTIENT IS POSITIVE, AND IT IS `k.vmin > 0` (divandmod.py:23).
 def dm_nd.pos(+k: O.Found) -> Bool:
-  dm_nd.pos.go(O.eq_op(O.Node.op(O.Arena.node(O.Found.ar(k), O.Found.i(k))), O.OpsCONST{}),
-               O.UOp.const_factor(O.Arena.budget(O.Found.ar(k)), O.Found.ar(k), O.Found.i(k)))
+  H.if_lazy(&2, Bool, (O.eq_op(O.Node.op(O.Arena.node(O.Found.ar(k), O.Found.i(k))), O.OpsCONST{})), w0 => Bool.not(H.i64_is_zero((O.UOp.const_factor(O.Arena.budget(O.Found.ar(k)), O.Found.ar(k), O.Found.i(k))))), w0 => False{})
 
 # AND THE ANSWER, AND IT IS `x.src[0] // y % k` (divandmod.py:23) -- A DIV
 def dm_nd.answer(+ar: O.Arena, +x: U32, y: U32, +k: O.Found) -> O.Found:
@@ -183,11 +164,6 @@ def dm_nd.arm.go(isdiv: Bool, ismod: Bool, +ar: O.Arena, +d: U32) -> Maybe<&2, O
   match isdiv:
     case True{}: H.if_lazy(&2, Maybe<&2, O.Found>, (ismod), w0 => dm_nd.arm.go2((ar), (d)), w0 => None{})
     case False{}: None{}
-
-def dm_nd.arm(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
-  dm_nd.arm.go(O.eq_op(O.Node.op(O.Arena.node(ar, d)), O.OpsDIV{}),
-               O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0))), O.OpsMOD{}),
-               ar, d)
 
 # `remove_nested_mod in sum` -- divandmod.py:27-35.  `(a%4 + b)%2 -> (a+b)%2`.
 
@@ -263,20 +239,12 @@ def dm_rnm.put(+ar: O.Arena, +d: U32, op: O.Op, cy: Maybe<&2, U32>, x: U32, y: U
         case None{}: None{}
     case _: None{}
 
-def dm_rnm(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
-  dm_rnm.put(ar, d, O.Node.op(O.Arena.node(ar, d)), dm_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0)),
-             Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0))
-
 # `divide_by_gcd` -- divandmod.py:72-77.  `x//y -> (x//gcd)//(y//gcd)`.
 
 def dm_dg_uops.go(+l: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match l:
     case Nil{}: acc
     case h <> t: dm_dg_uops.go(t, List.append(&2, U32, acc, [h]))
-
-def dm_dg_uops(+ar: O.Arena, x: U32, y: U32) -> List<&2, U32>:
-  dm_dg_uops.go(O.UOp.split_uop(O.Arena.budget(ar), ar, x, O.OpsADD{}),
-               List.append(&2, U32, Nil{}, [y]))
 
 # gcd.val==1)` (divandmod.py:74), AND THE PORT's OWN `dm_val` READS THE `CInt`
 def dm_dg_is_one(+ar: O.Arena, +g: U32) -> Bool:
@@ -298,18 +266,12 @@ def dm_dg_ret(+ar: O.Arena, num: U32, den: U32, +g: U32, op: O.Op) -> Maybe<&2, 
 def dm_dg_arm.hit2(+r: O.Found, ismod: Bool, +ar: O.Arena, g: U32) -> Maybe<&2, O.Found>:
   H.if_lazy(&2, Maybe<&2, O.Found>, (ismod), w0 => Some{O.UOp.new(O.Found.ar(((r))), O.OpsMUL{}, [O.Found.i(((r))), ((g))], O.ANone{}, O.TNone{})}, w0 => Some{(r)})
 
-def dm_dg_arm.hit(ret: Maybe<&2, O.Found>, ismod: Bool, +ar: O.Arena, g: U32) -> Maybe<&2, O.Found>:
-  match ret:
-    case Some{r}: dm_dg_arm.hit2(r, ismod, ar, g)
-    case None{}: None{}
-
 def dm_dg_arm.go(+ar: O.Arena, +d: U32, +g: O.Found, isone: Bool) -> Maybe<&2, O.Found>:
   match isone:
     case True{}: None{}
     case False{}:
-      dm_dg_arm.hit(dm_dg_ret(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0), O.Found.i(g),
-                             O.Node.op(O.Arena.node(ar, d))),
-                    O.eq_op(O.Node.op(O.Arena.node(ar, d)), O.OpsMOD{}), ar, O.Found.i(g))
+      H.when_some(&2, &2, O.Found, Maybe<&2, O.Found>, (dm_dg_ret(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0), O.Found.i(g),
+                             O.Node.op(O.Arena.node(ar, d)))), r => dm_dg_arm.hit2(r, (O.eq_op(O.Node.op(O.Arena.node(ar, d)), O.OpsMOD{})), ar, (O.Found.i(g))), None{})
 
 # `factor_remainder` -- divandmod.py:78-91.  `(d*x+y)//d -> x+y//d`.
 
@@ -767,18 +729,15 @@ def fold_divmod_general.go(+ar: O.Arena, +d: U32, zero: Bool) -> Maybe<&2, O.Fou
   match zero:
     case True{}: None{}
     case False{}:
-      +g = O.UOp.gcd((ar), dm_dg_uops((ar), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0))))
+      +g = O.UOp.gcd((ar), dm_dg_uops.go(O.UOp.split_uop(O.Arena.budget(((ar))), ((ar)), ((Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0))), O.OpsADD{}), List.append(&2, U32, Nil{}, [((Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0)))])))
       dm_first2.go(dm_point.go((ar), (d), O.Node.op(O.Arena.node((ar), (d))), dm_val((ar), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (d))), U32.to_nat(0)), 0)), dm_val((ar), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (d))), U32.to_nat(1)), 0))),
-                     dm_first2.go(dm_nd.arm(ar, d),
-                       dm_first2.go(dm_rnm(ar, d),
+                     dm_first2.go(dm_nd.arm.go(O.eq_op(O.Node.op(O.Arena.node(ar, d)), O.OpsDIV{}), O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0))), O.OpsMOD{}), ar, d),
+                       dm_first2.go(dm_rnm.put(ar, d, O.Node.op(O.Arena.node(ar, d)), dm_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0)),
                          dm_first2.go(dm_ex.arm(ar, d, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0)),
                            dm_first2.go(dm_cg.arm(ar, d, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0)),
                              dm_first2.go(dm_dg_arm.go(O.Found.ar((g)), (d), (g), dm_dg_is_one(O.Found.ar((g)), O.Found.i((g)))),
                                          dm_fr.arm(O.Found.ar(g), d, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(g), d)), U32.to_nat(0)), 0),
                                                    Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(g), d)), U32.to_nat(1)), 0))))))))
-
-def fold_divmod_general(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
-  fold_divmod_general.go(ar, d, dm_zero(ar, d))
 
 #  1. Fast Inline Rules , rule 0 -- divandmod.py:101.
 def dm_0.build(+ar: O.Arena, q: U32, a: U32, +c: U32, d: U32) -> O.Found:
@@ -792,16 +751,8 @@ def dm_0.make.go(+ar: O.Arena, d: U32, +s0: U32, +s1: U32, which: U32) -> O.Foun
     case 0: dm_0.build(ar, s0, s1, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s0)), U32.to_nat(1)), 0), d)
     case _: dm_0.build(ar, s1, s0, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s1)), U32.to_nat(1)), 0), d)
 
-def dm_0.pat.put(+ar: O.Arena, +d: U32, +add: U32, which: U32, op: Bool, self: U32) -> Bool:
-  Bool.and(op, Bool.and(dm_isn2(ar, self), Bool.and(dm_has(dm_val(ar, d)),
-    Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, add)), O.OpsADD{}), Bool.and(dm_isn2(ar, add), U32.is_lt(which, 2))))))
-
 def dm_0.go(+ar: O.Arena, +d: U32, +add: U32, +which: U32, op: Bool, self: U32) -> Maybe<&2, O.Found>:
-  H.if_lazy(&2, Maybe<&2, O.Found>, (Bool.and(dm_0.pat.put(ar, d, add, which, op, self), dm_pos(dm_ival(dm_val(ar, d))))), w0 => Some{dm_0.make.go(((ar)), ((d)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(((ar)), ((add)))), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(((ar)), ((add)))), U32.to_nat(1)), 0), ((which)))}, w0 => None{})
-
-def dm_0.put(+ar: O.Arena, +self: U32) -> Maybe<&2, O.Found>:
-  dm_0.go(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0),
-          dm_which(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)), O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsDIV{}), self)
+  H.if_lazy(&2, Maybe<&2, O.Found>, (Bool.and(Bool.and(op, Bool.and(dm_isn2(ar, self), Bool.and(dm_has(dm_val(ar, d)), Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, add)), O.OpsADD{}), Bool.and(dm_isn2(ar, add), U32.is_lt(which, 2)))))), Bool.and(Bool.not(H.i32_is_neg((dm_ival(dm_val(ar, d))))), Bool.not(U32.is_zero((dm_ival(dm_val(ar, d)))))))), w0 => Some{dm_0.make.go(((ar)), ((d)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(((ar)), ((add)))), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(((ar)), ((add)))), U32.to_nat(1)), 0), ((which)))}, w0 => None{})
 
 #  1. Fast Inline Rules , rule 1 -- divandmod.py:98-100.
 def dm_1.fm(ar: O.Arena, x: U32, d: U32, cm: U32) -> O.Found:
@@ -833,33 +784,13 @@ def dm_cside.go(s0: Bool, s1: Bool) -> U32:
     case False{} True{}: 1
     case _ _: 2
 
-def dm_cside(+ar: O.Arena, +add: U32) -> U32:
-  dm_cside.go(dm_has(dm_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, add)), U32.to_nat(0)), 0))), dm_has(dm_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, add)), U32.to_nat(1)), 0))))
-
-def dm_1.pat.put(+ar: O.Arena, +d: U32, +add: U32, which: U32, weak: Bool, self: U32) -> Bool:
-  Bool.and(dm_isn2(ar, self), Bool.and(dm_has(dm_val(ar, d)),
-    Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, add)), O.OpsADD{}), Bool.and(dm_isn2(ar, add), Bool.and(U32.is_lt(which, 2), weak)))))
-
-def dm_1.armed(ar: O.Arena, op: O.Op, d: U32, add: U32, which: U32, cm: U32, cq: U32, ok: Bool) -> Maybe<&2, O.Found>:
-  match ok:
-    case True{}: Some{dm_1.make(ar, op, d, add, which, cm, cq)}
-    case False{}: None{}
-
 def dm_1.go2(+ar: O.Arena, op: O.Op, +d: U32, +add: U32, +which: U32, weak: Bool, self: U32, +dv: U32, +cv: U32) -> Maybe<&2, O.Found>:
-  dm_1.armed(ar, op, d, add, which, dm_floormod(cv, dv), dm_floordiv(cv, dv),
-             Bool.and(dm_1.pat.put(ar, d, add, which, weak, self),
-                      Bool.not(Bool.or(U32.is_zero(dv), U32.is_eq(dm_floormod(cv, dv), cv)))))
-
-def dm_1.go(+ar: O.Arena, op: O.Op, +d: U32, +add: U32, +which: U32, weak: Bool, self: U32) -> Maybe<&2, O.Found>:
-  dm_1.go2(ar, op, d, add, which, weak, self, dm_ival(dm_val(ar, d)), dm_ival(dm_val((ar), dm_1.pick(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (add))), U32.to_nat(1)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (add))), U32.to_nat(0)), 0), (which)))))
-
-def dm_1.put2(+fx: F.Folded, +self: U32, +add: U32, +which: U32) -> Maybe<&2, O.Found>:
-  dm_1.go(F.Folded.ar(fx), O.Node.op(O.Arena.node(F.Folded.ar(fx), self)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), self)), U32.to_nat(1)), 0),
-          add, which, dm_weak.dt(F.fold.dt((F.Folded.ar(fx)), (F.Folded.t(fx)), (dm_1.pick(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), add)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), add)), U32.to_nat(1)), 0), which)))), self)
+  H.if_lazy(&2, Maybe<&2, O.Found>, (Bool.and(Bool.and(dm_isn2(ar, self), Bool.and(dm_has(dm_val(ar, d)), Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, add)), O.OpsADD{}), Bool.and(dm_isn2(ar, add), Bool.and(U32.is_lt(which, 2), weak))))),
+                      Bool.not(Bool.or(U32.is_zero(dv), U32.is_eq(dm_floormod(cv, dv), cv))))), w0 => Some{dm_1.make(ar, op, d, add, which, (dm_floormod(cv, dv)), (dm_floordiv(cv, dv)))}, w0 => None{})
 
 #  2. Slow Rules  -- divandmod.py:103, the one entry. The weakint conjunct is
 def dm_2.put(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
-  H.if_lazy(&2, Maybe<&2, O.Found>, (dm_weak(fx, self)), w0 => fold_divmod_general(F.Folded.ar((fx)), (self)), w0 => None{})
+  H.if_lazy(&2, Maybe<&2, O.Found>, (dm_weak(fx, self)), w0 => fold_divmod_general.go((F.Folded.ar((fx))), ((self)), dm_zero((F.Folded.ar((fx))), ((self)))), w0 => None{})
 def dm_table() -> O.PMEntrys:
   O.PMEntrys{[O.PMEntry{0, [O.OpsDIV{}], [O.OpsADD{}, O.OpsCONST{}]},                       # 101
              O.PMEntry{1, [O.OpsDIV{}, O.OpsMOD{}], [O.OpsADD{}, O.OpsCONST{}]},         # 103
@@ -883,8 +814,8 @@ def dm_fold(+acc: Hit, m: Maybe<&2, O.Found>) -> Hit:
 
 def dm_apply.pick(tag: U32, +fx: F.Folded, +self: U32, +acc: Hit) -> Hit:
   match tag:
-    case 0: dm_fold(acc, dm_0.put(F.Folded.ar((fx)), (self)))
-    case 1: dm_fold(acc, dm_1.put2(((fx)), ((self)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0), dm_cside(F.Folded.ar(((fx))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0))))
+    case 0: dm_fold(acc, dm_0.go((F.Folded.ar((fx))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar((fx))), ((self)))), U32.to_nat(1)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar((fx))), ((self)))), U32.to_nat(0)), 0), dm_which.go(dm_is_quot((F.Folded.ar((fx))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar((fx))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar((fx))), ((self)))), U32.to_nat(0)), 0)))), U32.to_nat(0)), 0)), dm_is_quot((F.Folded.ar((fx))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar((fx))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar((fx))), ((self)))), U32.to_nat(0)), 0)))), U32.to_nat(1)), 0))), O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar((fx))), ((self)))), O.OpsDIV{}), ((self))))
+    case 1: dm_fold(acc, dm_1.go2((F.Folded.ar((((fx))))), (O.Node.op(O.Arena.node(F.Folded.ar((((fx)))), (((self)))))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar((((fx)))), (((self))))), U32.to_nat(1)), 0)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0)), (dm_cside.go(dm_has(dm_val((F.Folded.ar(((fx)))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(((fx)))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0)))), U32.to_nat(0)), 0))), dm_has(dm_val((F.Folded.ar(((fx)))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(((fx)))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0)))), U32.to_nat(1)), 0))))), (dm_weak.dt(F.fold.dt((F.Folded.ar((((fx))))), (F.Folded.t((((fx))))), (dm_1.pick(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar((((fx)))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0)))), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar((((fx)))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0)))), U32.to_nat(1)), 0), (dm_cside.go(dm_has(dm_val((F.Folded.ar(((fx)))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(((fx)))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0)))), U32.to_nat(0)), 0))), dm_has(dm_val((F.Folded.ar(((fx)))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(((fx)))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0)))), U32.to_nat(1)), 0)))))))))), (((self))), dm_ival(dm_val((F.Folded.ar((((fx))))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar((((fx)))), (((self))))), U32.to_nat(1)), 0)))), dm_ival(dm_val(((F.Folded.ar((((fx)))))), dm_1.pick(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(((F.Folded.ar((((fx)))))), ((Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0))))), U32.to_nat(1)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(((F.Folded.ar((((fx)))))), ((Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0))))), U32.to_nat(0)), 0), ((dm_cside.go(dm_has(dm_val((F.Folded.ar(((fx)))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(((fx)))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0)))), U32.to_nat(0)), 0))), dm_has(dm_val((F.Folded.ar(((fx)))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(((fx)))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(((fx))), ((self)))), U32.to_nat(0)), 0)))), U32.to_nat(1)), 0)))))))))))
     case 2: dm_fold(acc, dm_2.put((fx), (self)))
     case _: acc
 
@@ -893,15 +824,10 @@ def dm_try.pick(ok: Bool, +fx: F.Folded, +self: U32, +acc: Hit, tag: U32) -> Hit
     case True{}: dm_apply.pick((tag), (fx), (self), (acc))
     case False{}: acc
 
-def dm_try(+e: O.PMEntry, +fx: F.Folded, +self: U32, +acc: Hit) -> Hit:
-  dm_try.pick(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(F.Folded.ar(fx), self))),
-                       O.pm_early(dm_table(), F.Folded.ar(fx), self, O.PMEntry.rej(e))),
-              fx, self, acc, O.PMEntry.tag(e))
-
 def dm_scan(+todo: List<&2, O.PMEntry>, +fx: F.Folded, +self: U32, acc: Hit) -> Hit:
   match todo:
     case Nil{}: acc
-    case e <> t: dm_scan(t, fx, self, dm_try(e, fx, self, acc))
+    case e <> t: dm_scan(t, fx, self, dm_try.pick(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(F.Folded.ar(fx), self))), O.pm_early(dm_table(), F.Folded.ar(fx), self, O.PMEntry.rej(e))), fx, self, acc, O.PMEntry.tag(e)))
 
 # `PatternMatcher.rewrite` -- ops.py:1605. `ret is not uop` at ops.py:1610 is the
 def div_and_mod_symbolic(+fx: F.Folded, self: U32) -> Hit:

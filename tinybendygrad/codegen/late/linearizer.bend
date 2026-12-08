@@ -59,14 +59,11 @@ def tb_vs(+t: RaTb, k: U32) -> List<&2, U32>:
 
 # index order and one in reverse (regalloc.py:26 and :28) and spelling them apart
 
-def tb_ins.cat(pre: Bool, +old: List<&2, U32>, +vs: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, pre, List.append(&2, U32, vs, old), List.append(&2, U32, old, vs))
-
 def tb_ins.go(+pre: Bool, +k: U32, +v: U32, +vs: List<&2, U32>, rest: List<&2, RaEn>) -> List<&2, RaEn>:
   match rest:
     case Nil{}  : List.append(&2, RaEn, [RaEn{k, v, vs}], rest)
     case +e <> +r : Bool.pick(List<&2, RaEn>, U32.is_eq(RaEn.k(e), k),
-                   List.append(&2, RaEn, [RaEn{k, v, tb_ins.cat(pre, RaEn.vs(e), vs)}], r),
+                   List.append(&2, RaEn, [RaEn{k, v, Bool.pick(List<&2, U32>, pre, List.append(&2, U32, vs, (RaEn.vs(e))), List.append(&2, U32, (RaEn.vs(e)), vs))}], r),
                    List.append(&2, RaEn, [e], tb_ins.go(pre, k, v, vs, r)))
 
 def tb_ins(pre: Bool, t: RaTb, k: U32, v: U32, vs: List<&2, U32>) -> RaTb:
@@ -215,9 +212,6 @@ def lt_extra(+a: O.Arena, +i: U32) -> U32:
   +isp: Bool = lt_is_param(O.Node.op(O.Arena.node(a, i)))
   Bool.pick(U32, (isp), lt_extra.slot.of(((O.Node.arg(O.Arena.node(a, i))))), u32_none())
 
-def lt_key(rc: U32, len: U32, po: U32, tb: U32) -> U32:
-  U32.add(U32.add(U32.add(U32.mul(rc, 65536), U32.mul(len, 4096)), U32.mul(po, 64)), tb)
-
 # `out_degree` -- linearizer.py:11, :16-17. A COUNT OF OCCURRENCES, not a set
 
 def lt_deg.bump(+acc: RaTb, +s: U32) -> RaTb:
@@ -315,19 +309,13 @@ def lt_tb.rg(+ar: O.Arena, +u: U32, +lst: List<&2, U32>) -> U32:
   +n = lt_nend.go(ar, O.UOp.toposort(O.Arena.budget(ar), ar, e), 0)
   U32.sub(15, Bool.pick(U32, (U32.is_zero(n)), 1, (n)))
 
-def lt_tb.by(isrg: Bool, +ar: O.Arena, +u: U32, +lst: List<&2, U32>) -> U32:
-  match isrg:
-    case True{} : lt_tb.rg(ar, u, lst)
-    case False{}: 0
-
 def lt_tb(+ar: O.Arena, +u: U32, +lst: List<&2, U32>) -> U32:
-  lt_tb.by(O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsRANGE{}), ar, u, lst)
+  H.if_lazy(&2, U32, (O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsRANGE{})), w0 => lt_tb.rg(ar, u, lst), w0 => 0)
 
 def lt_keys.put(+acc: List<&2, LtKey>, +u: U32, +ar: O.Arena, +vm: VM,
                 +lst: List<&2, U32>) -> List<&2, LtKey>:
   List.append(&2, LtKey, acc,
-    [LtKey{lt_key(lt_rc(VM.vs(vm)), U32.from_nat(List.length(&2, U32, VM.vs(vm))), lt_po(ar, u),
-                  lt_tb(ar, u, lst)), u, lt_rc(VM.vs(vm)), lt_extra(ar, u)}])
+    [LtKey{U32.add(U32.add(U32.add(U32.mul((lt_rc(VM.vs(vm))), 65536), U32.mul((U32.from_nat(List.length(&2, U32, VM.vs(vm)))), 4096)), U32.mul((lt_po(ar, u)), 64)), (lt_tb(ar, u, lst))), u, lt_rc(VM.vs(vm)), lt_extra(ar, u)}])
 
 def lt_keys.go(+ar: O.Arena, +lst: List<&2, U32>, +vms: List<&2, U32>, +acc: List<&2, LtKey>) -> List<&2, LtKey>:
   match lst:
@@ -367,11 +355,8 @@ def lt_hq.head(+h: HP) -> U32:
 def lt_hp.hit(zero: Bool, +s: U32, +h: HP, +srt: List<&2, LtKey>) -> HP:
   Bool.pick(HP, zero, HP{lt_hp.push(HP.heap(h), LtKey{lt_nkey(srt, s), s, 0, 0}), HP.tb(h)}, h)
 
-def lt_hp.dec2(+tb: RaTb, +s: U32, heap: List<&2, LtKey>, +srt: List<&2, LtKey>) -> HP:
-  lt_hp.hit(U32.is_zero(tb_get(tb, s)), s, HP{heap, tb}, srt)
-
 def lt_hp.dec(+s: U32, +tb: RaTb, heap: List<&2, LtKey>, +srt: List<&2, LtKey>) -> HP:
-  lt_hp.dec2(lt_deg.dec(tb, s), s, heap, srt)
+  lt_hp.hit(U32.is_zero(tb_get((lt_deg.dec(tb, s)), s)), s, HP{heap, (lt_deg.dec(tb, s))}, srt)
 
 def lt_hp.ss(ss: List<&2, U32>, +h: HP, +srt: List<&2, LtKey>) -> HP:
   match ss:
@@ -379,9 +364,6 @@ def lt_hp.ss(ss: List<&2, U32>, +h: HP, +srt: List<&2, LtKey>) -> HP:
     case s <> +r : lt_hp.ss(r, lt_hp.dec(s, HP.tb(h), HP.heap(h), srt), srt)
 
 # ONE POP: take the head off the queue, then release its srcs.
-
-def lt_hp.pop(v: U32, +h: HP, +srt: List<&2, LtKey>, ar: O.Arena) -> HP:
-  lt_hp.ss(O.Arena.src_without_body(ar, v), HP{List.tail(&2, LtKey, HP.heap(h)), HP.tb(h)}, srt)
 
 type PS is Data:
   PS{hp: HP, v: U32}
@@ -395,7 +377,7 @@ def PS.v(p: PS) -> U32:
     case PS{hp, v}: v
 
 def lt_hq.step(+h: HP, +srt: List<&2, LtKey>, ar: O.Arena) -> PS:
-  PS{lt_hp.pop(lt_hq.head(h), h, srt, ar), lt_hq.head(h)}
+  PS{lt_hp.ss(O.Arena.src_without_body(ar, (lt_hq.head(h))), HP{List.tail(&2, LtKey, HP.heap(h)), HP.tb(h)}, srt), lt_hq.head(h)}
 
 def lt_hq.go(rem: Nat, +h: HP, +srt: List<&2, LtKey>, +ar: O.Arena, +acc: List<&2, U32>) -> List<&2, U32>:
   match rem:
@@ -525,15 +507,12 @@ def lt_epos.go(+ix: List<&2, U32>, +ar: O.Arena, xs: List<&2, U32>, +acc: List<&
     case Nil{}   : acc
     case s <> +r : lt_epos.go(ix, ar, r, List.append(&2, String, acc, [U32.show(lt_pos.of((ix), (s), 0, 4294967295))]))
 
-def lt_edg.piece(ix: List<&2, U32>, +ar: O.Arena, +n: U32, u: U32) -> String:
-  String.concat([U32.show(n), ":", String.join(lt_epos.go((ix), (ar), (O.Arena.src_without_body(ar, u)), Nil{}), " ")])
-
 def lt_edg.go(+ix: List<&2, U32>, rest: List<&2, U32>, +ar: O.Arena, +n: U32,
               +acc: List<&2, String>) -> List<&2, String>:
   match rest:
     case Nil{}   : acc
     case u <> +r : lt_edg.go(ix, r, ar, U32.add(n, 1),
-                 List.append(&2, String, acc, [lt_edg.piece(ix, ar, n, u)]))
+                 List.append(&2, String, acc, [String.concat([U32.show(n), ":", String.join(lt_epos.go((ix), (ar), (O.Arena.src_without_body(ar, u)), Nil{}), " ")])]))
 
 def lt_edg(+ar: O.Arena, +ix: List<&2, U32>) -> String:
   String.join(lt_edg.go(ix, ix, ar, 0, Nil{}), " ")
@@ -650,11 +629,8 @@ def lt_srt_rc(srt: List<&2, LtKey>, +pos: U32) -> U32:
     case Nil{}     : 0
     case +e <> +r  : Bool.pick(U32, U32.is_zero(pos), LtKey.rc(e), lt_srt_rc(r, U32.sub(pos, 1)))
 
-def lt_lin_u.rc(+srt: List<&2, LtKey>, +v: U32) -> U32:
-  lt_srt_rc(srt, lt_nkey(srt, v))
-
 def lt_lin_u.p(+pre: String, pos: U32, +srt: List<&2, LtKey>, +k: KER.K, +v: U32) -> String:
-  String.concat([String.concat([(pre), "_u", U32.show((pos))]), "=", O.Ops.name.of(O.Node.op(O.Arena.node(F.Folded.ar(KER.K.fx((k))), (v)))), " rc=", U32.show(lt_lin_u.rc(srt, v)),
+  String.concat([String.concat([(pre), "_u", U32.show((pos))]), "=", O.Ops.name.of(O.Node.op(O.Arena.node(F.Folded.ar(KER.K.fx((k))), (v)))), " rc=", U32.show(lt_srt_rc(srt, lt_nkey(srt, v))),
                  " po=", U32.show(lt_po(F.Folded.ar(KER.K.fx(k)), v)),
                  " nk=", U32.show(lt_nkey(srt, v))])
 
@@ -693,14 +669,10 @@ def lt_linc_rows() -> IO(Unit):
   lt_rows("linc", linearize(F.Folded.ar(KER.K.fx(lt_fix())), lt_lst_call(), lt_vm_call(), 21),
           lt_srt_call(), lt_fix())
 
-def lt_exmix.hit(+d: LtKey, +e: LtKey) -> Bool:
-  Bool.and(U32.is_eq(LtKey.k(d), LtKey.k(e)),
-           Bool.xor(U32.is_eq(LtKey.ex(d), 4294967295), U32.is_eq(LtKey.ex(e), 4294967295)))
-
 def lt_exmix.pair(+done: List<&2, LtKey>, +e: LtKey, n: U32) -> U32:
   match done:
     case Nil{}    : n
-    case +d <> +r : lt_exmix.pair(r, e, U32.add(n, b2u(lt_exmix.hit(d, e))))
+    case +d <> +r : lt_exmix.pair(r, e, U32.add(n, b2u(Bool.and(U32.is_eq(LtKey.k(d), LtKey.k(e)), Bool.xor(U32.is_eq(LtKey.ex(d), 4294967295), U32.is_eq(LtKey.ex(e), 4294967295))))))
 
 def lt_exmix.go(walk: List<&2, LtKey>, +done: List<&2, LtKey>, n: U32) -> U32:
   match walk:
@@ -737,57 +709,32 @@ def Cfg.ns(c: Cfg) -> RaTb:
   match c:
     case Cfg{dp, ns}: ns
 
-def cfg_cat.a(+xs: List<&2, U32>, +x: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, List.contains(U32, U32.is_eq, xs, x),
-            xs, List.append(&2, U32, xs, [x]))
-
 # THE WALK LIST IS FIRST so the decrease check sees the tail (notes' rule 5).
 
 def cfg_cat(ys: List<&2, U32>, +xs: List<&2, U32>) -> List<&2, U32>:
   match ys:
     case Nil{}   : xs
-    case +y <> +r : cfg_cat(r, cfg_cat.a(xs, y))
+    case +y <> +r : cfg_cat(r, Bool.pick(List<&2, U32>, List.contains(U32, U32.is_eq, xs, y), xs, List.append(&2, U32, xs, [y])))
 
 def cfg_deps(ss: List<&2, U32>, +deps: RaTb, +acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
     case Nil{}   : acc
     case +s <> +r : cfg_deps(r, deps, cfg_cat(tb_vs(deps, s), acc))
 
-def lt_is_loopend(+op: O.Op) -> Bool:
-  Bool.or(lt_is_range(op), lt_is_exit(op))
-
-def lt_is_loopnest(+op: O.Op) -> Bool:
-  Bool.or(lt_is_sink(op), lt_is_exit(op))
-
 def cfg_self(ar: O.Arena, +u: U32, +d: List<&2, U32>) -> List<&2, U32>:
   +op: O.Op = O.Node.op(O.Arena.node(ar, u))
-  Bool.pick(List<&2, U32>, lt_is_loopend(op), List.append(&2, U32, d, [u]), d)
-
-def cfg_nest.dep(+ar: O.Arena, +c: Cfg, +u: U32, +x: U32) -> Bool:
-  Bool.pick(Bool, lt_is_sink(O.Node.op(O.Arena.node(ar, u))),
-            True{}, List.contains(U32, U32.is_eq, tb_vs(Cfg.dp(c), x), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))
-
-def cfg_nest.ok(+ar: O.Arena, +c: Cfg, +u: U32, +x: U32) -> Bool:
-  Bool.and(lt_is_exit(O.Node.op(O.Arena.node(ar, x))),
-           Bool.and(cfg_nest.dep(ar, c, u, x), Bool.not(tb_has(Cfg.ns(c), x))))
-
-def cfg_nest.hit(ok: Bool, +c: Cfg, +x: U32, +u: U32) -> Cfg:
-  Bool.pick(Cfg, ok, Cfg{Cfg.dp(c), tb_put(Cfg.ns(c), x, u, Nil{})}, c)
+  Bool.pick(List<&2, U32>, Bool.or(lt_is_range(op), lt_is_exit(op)), List.append(&2, U32, d, [u]), d)
 
 def cfg_nest(d: List<&2, U32>, +ar: O.Arena, +c: Cfg, +u: U32) -> Cfg:
   match d:
     case Nil{}   : c
-    case +x <> +r : cfg_nest(r, ar, cfg_nest.hit(cfg_nest.ok(ar, c, u, x), c, x, u), u)
+    case +x <> +r : cfg_nest(r, ar, Bool.pick(Cfg, (Bool.and(lt_is_exit(O.Node.op(O.Arena.node(ar, x))), Bool.and(Bool.pick(Bool, lt_is_sink(O.Node.op(O.Arena.node(ar, u))), True{}, List.contains(U32, U32.is_eq, tb_vs(Cfg.dp(c), x), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), Bool.not(tb_has(Cfg.ns(c), x))))), Cfg{Cfg.dp(c), tb_put(Cfg.ns(c), x, u, Nil{})}, c), u)
 
 def cfg_step.of(+c: Cfg, +ar: O.Arena, +u: U32, +d: List<&2, U32>) -> Cfg:
   Cfg{tb_put(Cfg.dp(c), u, 0, cfg_self(ar, u, d)), Cfg.ns(c)}
 
-def cfg_step.go(+c: Cfg, +ar: O.Arena, +u: U32, +d: List<&2, U32>) -> Cfg:
-  Bool.pick(Cfg, lt_is_loopnest(O.Node.op(O.Arena.node(ar, u))),
-            cfg_nest(d, ar, cfg_step.of(c, ar, u, d), u), cfg_step.of(c, ar, u, d))
-
 def cfg_step(+c: Cfg, +ar: O.Arena, +u: U32) -> Cfg:
-  cfg_step.go(c, ar, u, cfg_deps(O.Node.src(O.Arena.node(ar, u)), Cfg.dp(c), Nil{}))
+  Bool.pick(Cfg, Bool.or(lt_is_sink((O.Node.op(O.Arena.node(ar, u)))), lt_is_exit((O.Node.op(O.Arena.node(ar, u))))), cfg_nest((cfg_deps(O.Node.src(O.Arena.node(ar, u)), Cfg.dp(c), Nil{})), ar, cfg_step.of(c, ar, u, (cfg_deps(O.Node.src(O.Arena.node(ar, u)), Cfg.dp(c), Nil{}))), u), cfg_step.of(c, ar, u, (cfg_deps(O.Node.src(O.Arena.node(ar, u)), Cfg.dp(c), Nil{}))))
 
 def cfg_go(rest: List<&2, U32>, +ar: O.Arena, +c: Cfg) -> Cfg:
   match rest:
@@ -797,16 +744,10 @@ def cfg_go(rest: List<&2, U32>, +ar: O.Arena, +c: Cfg) -> Cfg:
 def cfg_ctx(ar: O.Arena) -> Cfg:
   cfg_go(lt_lst(), ar, Cfg{tb_new(), tb_new()})
 
-def cfg_sib.put(+acc: RaTb, +ns: RaTb, +u: U32, +k: U32) -> RaTb:
-  tb_put(acc, u, k, [k])
-
 def cfg_sib.go(+ns: RaTb, ks: List<&2, U32>, +acc: RaTb) -> RaTb:
   match ks:
     case Nil{}   : acc
-    case +k <> +r : cfg_sib.go(ns, r, cfg_sib.put(acc, ns, tb_get(ns, k), k))
-
-def cfg_sib(+ns: RaTb) -> RaTb:
-  cfg_sib.go(ns, tb_keys(ns), tb_new())
+    case +k <> +r : cfg_sib.go(ns, r, tb_put(acc, (tb_get(ns, k)), k, [k]))
 
 type Sb is Data:
   Sb{ks: U32, i: U32}
@@ -825,13 +766,10 @@ def sb_le(a: Sb, b: Sb) -> Bool:
 def sb_ge(a: Sb, b: Sb) -> Bool:
   U32.is_ge(Sb.ks(a), Sb.ks(b))
 
-def cfg_cnt.hit(ok: Bool, +n: U32) -> U32:
-  Bool.pick(U32, ok, U32.add(n, 1), n)
-
 def cfg_cnt(+vs: List<&2, U32>, +deps: RaTb, +x: U32, +n: U32) -> U32:
   match vs:
     case Nil{}   : n
-    case u <> +r : cfg_cnt(r, deps, x, cfg_cnt.hit(List.contains(U32, U32.is_eq, tb_vs(deps, x), u), n))
+    case u <> +r : cfg_cnt(r, deps, x, Bool.pick(U32, (List.contains(U32, U32.is_eq, tb_vs(deps, x), u)), U32.add(n, 1), n))
 
 def cfg_key(+vs: List<&2, U32>, +deps: RaTb, rest: List<&2, U32>) -> List<&2, Sb>:
   match rest:
@@ -843,24 +781,16 @@ def cfg_unkey(srt: List<&2, Sb>, +acc: List<&2, U32>) -> List<&2, U32>:
     case Nil{}   : acc
     case +e <> +r : cfg_unkey(r, List.append(&2, U32, acc, [Sb.i(e)]))
 
-def cfg_order(+vs: List<&2, U32>, +deps: RaTb) -> List<&2, U32>:
-  cfg_unkey(List.sort(Sb, sb_le, cfg_key(vs, deps, vs)), Nil{})
-
 def cfg_edge(rest: List<&2, U32>, +ed: RaTb, +ar: O.Arena) -> RaTb:
   match rest:
     case Nil{}        : ed
     case +x <> +r     : Bool.pick(RaTb, List.is_empty(&2, U32, r), ed,
                           cfg_edge(r, tb_put((ed), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (at(r, 0n)))), U32.to_nat(1)), 0), (x), Nil{}), ar))
 
-def cfg_bucket(+ed: RaTb, +ar: O.Arena, +k: U32, +vs: List<&2, U32>) -> RaTb:
-  Bool.pick(RaTb, lt_is_sink(O.Node.op(O.Arena.node(ar, k))),
-            cfg_edge(vs, ed, ar),
-            cfg_edge(List.append(&2, U32, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, k)), U32.to_nat(1)), 0)], vs), ed, ar))
-
 def cfg_edges(rest: List<&2, RaEn>, +ar: O.Arena, +deps: RaTb, +ed: RaTb) -> RaTb:
   match rest:
     case Nil{}   : ed
-    case +e <> +r : cfg_edges(r, ar, deps, cfg_bucket(ed, ar, RaEn.k(e), cfg_order(RaEn.vs(e), deps)))
+    case +e <> +r : cfg_edges(r, ar, deps, Bool.pick(RaTb, lt_is_sink(O.Node.op(O.Arena.node(ar, (RaEn.k(e))))), cfg_edge((cfg_unkey(List.sort(Sb, sb_le, cfg_key((RaEn.vs(e)), deps, (RaEn.vs(e)))), Nil{})), ed, ar), cfg_edge(List.append(&2, U32, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, (RaEn.k(e)))), U32.to_nat(1)), 0)], (cfg_unkey(List.sort(Sb, sb_le, cfg_key((RaEn.vs(e)), deps, (RaEn.vs(e)))), Nil{}))), ed, ar)))
 
 # `pm_add_control_flow` -- linearizer.py:83-85. ONE rule, ONE op, and the whole
 
@@ -885,27 +815,14 @@ def Cg.ix(+c: Cg) -> U32:
 def cfg_rewrite.put(+f: O.Found) -> Cg:
   Cg{O.Found.ar(f), True{}, O.Found.i(f)}
 
-def cfg_rewrite.new(+ar: O.Arena, ed: RaTb, +x: U32) -> Cg:
-  cfg_rewrite.put(O.UOp.new(ar, O.OpsRANGE{},
-                            List.append(&2, U32, O.Node.src(O.Arena.node(ar, x)), [tb_get(ed, x)]),
-                            O.Node.arg(O.Arena.node(ar, x)), O.Node.tag(O.Arena.node(ar, x))))
-
 def cfg_rewrite(+ar: O.Arena, +ed: RaTb, +x: U32) -> Cg:
   +hit: Bool = tb_has(ed, x)
-  Bool.pick(Cg, hit, cfg_rewrite.new(ar, ed, x), Cg{ar, False{}, x})
+  Bool.pick(Cg, hit, cfg_rewrite.put(O.UOp.new(ar, O.OpsRANGE{}, List.append(&2, U32, O.Node.src(O.Arena.node(ar, x)), [tb_get(ed, x)]), O.Node.arg(O.Arena.node(ar, x)), O.Node.tag(O.Arena.node(ar, x)))), Cg{ar, False{}, x})
 
 def lt_slash.axis(a: O.Arg) -> U32:
   match a:
     case O.ARange{ids, at}: lt_lab.ids(ids)
     case _: 0
-
-def lt_slash.of(+op: O.Op, +a: O.Arg) -> String:
-  Bool.pick(String, lt_is_range(op),
-            String.concat(["RANGE/", U32.show(lt_slash.axis(a))]),
-            O.Ops.name.of(op))
-
-def lt_slash(+ar: O.Arena, +v: U32) -> String:
-  lt_slash.of(O.Node.op(O.Arena.node(ar, v)), O.Node.arg(O.Arena.node(ar, v)))
 
 def cfg_entry(ts: List<&2, O.PMEntry>, n: Nat) -> O.PMEntry:
   Maybe.default(&2, O.PMEntry, List.get(&2, O.PMEntry, ts, n), O.PMEntry{0, Nil{}, Nil{}})
@@ -922,7 +839,7 @@ def cfg_edges_str(rest: List<&2, RaEn>, +ar: O.Arena, +acc: List<&2, String>) ->
   match rest:
     case Nil{}    : acc
     case +e <> +r : cfg_edges_str(r, ar, List.append(&2, String, acc,
-                          [String.concat([lt_slash(ar, RaEn.k(e)), "->",
+                          [String.concat([Bool.pick(String, lt_is_range((O.Node.op(O.Arena.node(ar, (RaEn.k(e)))))), String.concat(["RANGE/", U32.show(lt_slash.axis((O.Node.arg(O.Arena.node(ar, (RaEn.k(e)))))))]), O.Ops.name.of((O.Node.op(O.Arena.node(ar, (RaEn.k(e))))))), "->",
                                           O.Ops.name.of(O.Node.op(O.Arena.node(ar, RaEn.v(e))))])]))
 
 def cfg_edges_row(+ar: O.Arena, +ed: RaTb) -> String:
@@ -931,20 +848,10 @@ def cfg_edges_row(+ar: O.Arena, +ed: RaTb) -> String:
 def cfg_edges_n(+ed: RaTb) -> U32:
   U32.from_nat(nlen(tb_keys(ed)))
 
-def cfg_hit.of(+c: Cg, +ar: O.Arena, +r: U32) -> String:
-  Bool.pick(String, Cg.hit(c),
-            String.concat([U32.show(lt_slash.axis(O.Node.arg(O.Arena.node(ar, r)))), "->[",
-                           String.join(lt_srcs.go(Cg.ar(c), O.Node.src(O.Arena.node(Cg.ar(c), Cg.ix(c))), Nil{}), ","),
-                           "]"]),
-            "-")
-
-def cfg_hit(+ar: O.Arena, +ed: RaTb, +r: U32) -> String:
-  cfg_hit.of(cfg_rewrite(ar, ed, r), ar, r)
-
 def cfg_hits.go(rs: List<&2, U32>, +ar: O.Arena, +ed: RaTb, +acc: List<&2, String>) -> List<&2, String>:
   match rs:
     case Nil{}    : acc
-    case +r <> +t : cfg_hits.go(t, ar, ed, List.append(&2, String, acc, [cfg_hit(ar, ed, r)]))
+    case +r <> +t : cfg_hits.go(t, ar, ed, List.append(&2, String, acc, [Bool.pick(String, Cg.hit((cfg_rewrite(ar, ed, r))), String.concat([U32.show(lt_slash.axis(O.Node.arg(O.Arena.node(ar, r)))), "->[", String.join(lt_srcs.go(Cg.ar((cfg_rewrite(ar, ed, r))), O.Node.src(O.Arena.node(Cg.ar((cfg_rewrite(ar, ed, r))), Cg.ix((cfg_rewrite(ar, ed, r))))), Nil{}), ","), "]"]), "-")]))
 
 def cfg_hits(+ar: O.Arena, +ed: RaTb) -> String:
   String.join(cfg_hits.go([10, 15], ar, ed, Nil{}), " ")
@@ -957,22 +864,15 @@ def cfg_tbl_ops() -> String:
 
 # `do_split_ends` and `pm_split_ends` -- linearizer.py:87-96.
 
-def se_dup1(+acc: List<&2, U32>, +s: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, List.contains(U32, U32.is_eq, acc, s),
-            acc, List.append(&2, U32, acc, [s]))
-
 def se_dedup(ss: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
     case Nil{}   : acc
-    case +s <> +r : se_dedup(r, se_dup1(acc, s))
-
-def se_ranges.of(+ar: O.Arena, +s: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, lt_is_range(O.Node.op(O.Arena.node(ar, s))), [s], Nil{})
+    case +s <> +r : se_dedup(r, Bool.pick(List<&2, U32>, List.contains(U32, U32.is_eq, acc, s), acc, List.append(&2, U32, acc, [s])))
 
 def se_rngs(ss: List<&2, U32>, +ar: O.Arena, +acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
     case Nil{}   : acc
-    case +s <> +r : se_rngs(r, ar, se_dedup(List.append(&2, U32, se_ranges.of(ar, s), acc), acc))
+    case +s <> +r : se_rngs(r, ar, se_dedup(List.append(&2, U32, Bool.pick(List<&2, U32>, lt_is_range(O.Node.op(O.Arena.node(ar, s))), [s], Nil{}), acc), acc))
 
 def se_key(+rngs: List<&2, U32>, +ar: O.Arena, rest: List<&2, U32>) -> List<&2, Sb>:
   match rest:
@@ -1027,14 +927,10 @@ def se_len(+se: Se, skip: U32) -> U32:
 def se_nsrc(+se: Se) -> U32:
   U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(Se.ar(se), Se.i(se)))))
 
-def se_lab.of(+op: O.Op, +a: O.Arg) -> String:
-  String.concat([O.Ops.name.of(op), "/",
-                 Bool.pick(String, lt_is_range(op), U32.show(lt_slash.axis(a)), "-")])
-
 def lt_lab2.go(ix: List<&2, U32>, +ar: O.Arena, +acc: List<&2, String>) -> List<&2, String>:
   match ix:
     case Nil{}   : acc
-    case +v <> +r : lt_lab2.go(r, ar, List.append(&2, String, acc, [se_lab.of(O.Node.op(O.Arena.node(ar, v)), O.Node.arg(O.Arena.node(ar, v)))]))
+    case +v <> +r : lt_lab2.go(r, ar, List.append(&2, String, acc, [String.concat([O.Ops.name.of((O.Node.op(O.Arena.node(ar, v)))), "/", Bool.pick(String, lt_is_range((O.Node.op(O.Arena.node(ar, v)))), U32.show(lt_slash.axis((O.Node.arg(O.Arena.node(ar, v))))), "-")])]))
 
 def se_tbl_len() -> U32:
   KER.n_of(se_tbl())
@@ -1086,7 +982,7 @@ def lt_ar() -> O.Arena:
 def lt_cfged() -> RaTb:
   +ar: O.Arena = lt_ar()
   +c: Cfg = cfg_ctx(lt_ar())
-  cfg_edges(RaTb.es(cfg_sib(Cfg.ns(c))), ar, Cfg.dp(c), tb_new())
+  cfg_edges(RaTb.es(cfg_sib.go((Cfg.ns(c)), tb_keys((Cfg.ns(c))), tb_new())), ar, Cfg.dp(c), tb_new())
 
 def se_ar() -> O.Arena:
   F.Folded.ar(KER.K.fx(se_fix()))

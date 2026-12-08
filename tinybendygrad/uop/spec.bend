@@ -314,9 +314,6 @@ def valid_device_range.axi(op: O.Op, ax: Maybe<&1, O.AxisType>, end: Maybe<&2, H
     case Some{a} _: sp_tri(Bool.and(O.eq_op(op, O.OpsRANGE{}), O.eq_axis(a, O.AXIS_DEVICE{})), True{})
     case _ _: Some{False{}}
 
-def valid_device_range.end(+rng: U32, +fx: F.Folded, ndev: U32) -> Maybe<&1, Bool>:
-  valid_device_range.axi(O.Node.op(O.Arena.node(sp_ar(fx), rng)), arg_axis(sp_arg(fx, rng)), arg_const_int(sp_arg(fx, sp_src0(fx, rng))), ndev)
-
 def validate_index.tie(two: Bool, bad: Bool) -> Maybe<&1, Bool>:
   match two bad:
     case False{} _: Some{True{}}
@@ -384,9 +381,6 @@ def all_same_shapes.go(srcs: List<&2, U32>, +fx: F.Folded, +head: U32, acc: Bool
     case Nil{}: acc
     case s <> t: all_same_shapes.go(t, fx, head, Bool.and(acc, sp_shape_same((fx), (head), (s))))
 
-def all_same_shapes(fx: F.Folded, +srcs: List<&2, U32>) -> Bool:
-  all_same_shapes.go(srcs, fx, all_same_head(srcs), True{})
-
 # `C if b else None` where C is ITSELF tri-state -- which is spec.py:127's shape,
 def sp_tri_v(b: Bool, v: Maybe<&1, Bool>) -> Maybe<&1, Bool>:
   match b:
@@ -415,13 +409,7 @@ def OP_PARAMISH() -> List<&2, O.Op>:
   [O.OpsPARAM{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsAFTER{}]
 
 # `UPat(...).or_bitcasted()` -- spec.py:208.
-def buf_or_bitcasted(+fx: F.Folded, +s: U32) -> Bool:
-  alt_of(sp_op_in(fx, s, OP_PARAMISH()), sp_op(fx, s, O.OpsBITCAST{}), sp_op_in(fx, sp_src0(fx, s), OP_PARAMISH()))
-
 # `UPat.cvar().or_casted()` -- spec.py:208's third src. `UPat.cvar()` IS `UPat(Ops.CONST)`
-def const_or_casted(+fx: F.Folded, +s: U32) -> Bool:
-  alt_of(sp_src_op(fx, s, 0, O.OpsCONST{}), sp_src_op(fx, s, 0, O.OpsCAST{}), sp_op_in(fx, sp_src0(fx, s), [O.OpsCONST{}]))
-
 # `spec_shared` -- spec.py:49-138. Thirty-three rules, and the three every other
 # spec.py:54  (UPat(Ops.NOOP), lambda: True) -- TODO: remove this
 def c_holds_int(+c: S.Cls) -> Bool:
@@ -440,21 +428,8 @@ def val_kind_ok(a: O.Arg, c: S.Cls) -> Bool:
 # spec.py:60  (UPat(Ops.STACK, dtypes.void, src=()), lambda: True)
 # spec.py:61  (UPat(Ops.STACK, src=(UPat(),), allow_any_len=True, name="s"),
 # spec.py:66  (UPat(Ops.WHERE, name="w", src=(UPat(dtype=dtypes.bool), UPat(), UPat())),
-def sh_6.body.of(x: Bool, y: Bool) -> Bool:
-  Bool.or(x, y)
-
-def sh_6.body(+fx: F.Folded, +self: U32) -> Bool:
-  sh_6.body.of(sp_mdw(fx, sp_src(fx, self, 0), sp_dt_v(fx, sp_src(fx, self, 1))),
-               sp_mdw(fx, sp_src(fx, self, 1), sp_dt_v(fx, sp_src(fx, self, 0))))
-
 # spec.py:68  (UPat(GroupOp.Comparison, dtype=dtypes.bool, src=(UPat.var("x"), UPat.var("y"))),
 # `c.dtype in (dtypes.u32, dtypes.weakint)` -- tinygrad/dtype.py:141 aliases `uint` to
-def sp_is_uint_or_weak.go(+m: Maybe<&2, S.Dt>) -> Bool:
-  Bool.or(dt_eq(m, S.uint32()), dt_eq(m, S.weakint()))
-
-def sh_8.body.of(+fx: F.Folded, +c: U32, +x: U32, a: S.Dt) -> Bool:
-  Bool.or(Bool.or(sp_md(fx, c, a), sp_is_uint_or_weak.go(sp_dt((fx), (c)))), sp_base_invalid(fx, x))
-
 def OP_BITS() -> List<&2, O.Op>:
   [O.OpsAND{}, O.OpsOR{}, O.OpsXOR{}, O.OpsSHL{}, O.OpsSHR{}]
 
@@ -477,16 +452,6 @@ def ids_nonempty.go(ids: Maybe<&2, List<&2, U32>>) -> Bool:
 # spec.py:81  (UPat(Ops.RANGE, src=(UPat(),), allow_any_len=True, name="rng"),
 # spec.py:83  (UPat(Ops.INDEX, name="x"),
 # spec.py:86  (UPat(Ops.END, src=(UPat(dtype=dtypes.void),), allow_any_len=True, name="x"),
-def sh_15.pat.of(op: Bool, d: Bool, s: Bool, c: Bool, n: Bool) -> Bool:
-  Bool.and(op, Bool.and(d, Bool.and(s, Bool.and(c, n))))
-
-def sh_15.pat(+fx: F.Folded, +self: U32) -> Bool:
-  sh_15.pat.of(sp_op(fx, self, O.OpsBACKEDGE{}), sp_dt_is(fx, self, S.void()),
-               Bool.and(sp_src_op(fx, self, 1, O.OpsRANGE{}), sp_src_dt(fx, self, 1, S.void())), sp_src_dt(fx, self, 2, S.boolean()), nsrc_is(fx, self, 3))
-
-def sh_15.body.go(a: O.Arg, +cond: U32, +fx: F.Folded) -> Bool:
-  Bool.and(arg_none(a), Bool.and(sp_is_scalar(fx, cond), Bool.not(sp_base_invalid(fx, cond))))
-
 # spec.py:89  (UPat(Ops.BACKEDGE, dtypes.void,
 def is_param(a: O.Arg) -> Bool:
   H.when_some(&1, &2, O.ParamArg, Bool, (arg_param(a)), p => True{}, False{})
@@ -497,12 +462,6 @@ def is_reg_or_local(+m: Maybe<&2, S.Addr>) -> Bool:
 
 # spec.py:93  (UPat(Ops.BUFFER, src=(p_size,), name="x"),
 # spec.py:95  (UPat(Ops.BINARY, dtypes.u8, src=(), name="x"), lambda x: isinstance(x.arg, bytes))
-def OP_AFTER19() -> List<&2, O.Op>:
-  [O.OpsPARAM{}, O.OpsREFPARAM{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsEXTERN{}, O.OpsBINARY{},
-   O.OpsSTAGE{}, O.OpsINDEX{}, O.OpsAFTER{}, O.OpsUNSHARD{}, O.OpsBITCAST{},
-   O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPERMUTE{}, O.OpsPAD{}, O.OpsSHRINK{},
-   O.OpsCONST{}, O.OpsCAST{}, O.OpsNOOP{}, O.OpsSTACK{}]
-
 # spec.py:101 (UPat(Ops.AFTER, src=(UPat(Movement|PARAM|BUFFER|ALLOC|STAGE|INDEX|AFTER|
 # spec.py:104 (UPat(Ops.AFTER, src=(UPat(GroupOp.ALU),), allow_any_len=True, name="x"),
 # spec.py:104 (UPat(Ops.NATIVE, name="x"), lambda x: isinstance(x.arg, NativeInfo) and len(x.src) <= 1).
@@ -521,13 +480,6 @@ def weak_dtype_spec.go(c: S.Cls, d: S.Dt) -> S.Dt:
     case S.CUint{}: S.weakint()
     case S.CSint{}: S.weakint()
     case _: d
-
-def weak_dtype_spec(+d: S.Dt) -> S.Dt:
-  weak_dtype_spec.go(S.Dt.cls(d), d)
-
-def sh_27.body.go(+t: U32, +v: U32, +fx: F.Folded) -> Bool:
-  Bool.or(sp_md(fx, v, sp_dt_v(fx, t)),
-          sp_dt_is(fx, v, weak_dtype_spec(sp_dt_v(fx, t))))
 
 def sh_27.verdict(b: Bool) -> O.Verdict:
   match b:
@@ -561,14 +513,6 @@ def sh_32.tri.of(x: O.Op) -> Maybe<&1, Bool>:
 
 # spec.py:133 (UPat(Ops.STORE, dtypes.void, (UPat(name="x"), UPat())),
 # spec.py:137 (UPat(Ops.WMMA, src=(UPat(), UPat(), UPat()), name="x"),
-def OP_ALU() -> List<&2, O.Op>:
-  [O.OpsEXP2{}, O.OpsLOG2{}, O.OpsSIN{}, O.OpsSQRT{}, O.OpsRECIP{}, O.OpsNEG{},
-   O.OpsTRUNC{}, O.OpsADD{}, O.OpsMUL{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsTRUNCDIV{}, O.OpsMAX{},
-   O.OpsTRUNCMOD{}, O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCMPEQ{}, O.OpsXOR{}, O.OpsOR{},
-   O.OpsAND{}, O.OpsTHREEFRY{}, O.OpsSUB{}, O.OpsFDIV{}, O.OpsPOW{}, O.OpsDIV{},
-   O.OpsMOD{}, O.OpsWHERE{}, O.OpsMULACC{}]
-
-
 def shared_table() -> O.PMEntrys:
   O.PMEntrys{[
     O.PMEntry{0,  [O.OpsSINK{}],               Nil{}},   # 51
@@ -581,7 +525,7 @@ def shared_table() -> O.PMEntrys:
     O.PMEntry{7,  OP_BITS(),                   Nil{}},   # 70
     O.PMEntry{8,  OP_SHIFTS(),                 Nil{}},   # 71
     O.PMEntry{9,  OP_IDIVS(),                  Nil{}},   # 73
-    O.PMEntry{10, OP_ALU(),                    Nil{}},   # 75
+    O.PMEntry{10, [O.OpsEXP2{}, O.OpsLOG2{}, O.OpsSIN{}, O.OpsSQRT{}, O.OpsRECIP{}, O.OpsNEG{}, O.OpsTRUNC{}, O.OpsADD{}, O.OpsMUL{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsTRUNCDIV{}, O.OpsMAX{}, O.OpsTRUNCMOD{}, O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCMPEQ{}, O.OpsXOR{}, O.OpsOR{}, O.OpsAND{}, O.OpsTHREEFRY{}, O.OpsSUB{}, O.OpsFDIV{}, O.OpsPOW{}, O.OpsDIV{}, O.OpsMOD{}, O.OpsWHERE{}, O.OpsMULACC{}],                    Nil{}},   # 75
     O.PMEntry{11, [O.OpsBITCAST{}, O.OpsCAST{}], Nil{}}, # 78
     O.PMEntry{12, [O.OpsRANGE{}],              Nil{}},   # 81
     O.PMEntry{13, [O.OpsINDEX{}],              Nil{}},   # 83
@@ -611,28 +555,28 @@ def sh_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
     case 1: O.pm_when(sp_op((fx), (self), O.OpsNOOP{}), O.VTrue{})
     case 2: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsCONST{}), nsrc_is((fx), (self), 0)), sp_vd((Some{Bool.or(is_invalid_at(sp_ar(((fx))), ((self))), val_kind_ok(sp_arg((fx), (self)), S.Dt.cls(sp_dt_v((fx), (self)))))})))
     case 3: O.pm_when(Bool.and(Bool.and(sp_op((fx), (self), O.OpsSTACK{}), sp_dt_is((fx), (self), S.void())), nsrc_is((fx), (self), 0)), O.VTrue{})
-    case 4: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsSTACK{}), nsrc_ge((fx), (self), 1)), sp_vb(Bool.and(all_same_shapes((fx), sp_srcs((fx), (self))), all_mdw(sp_srcs((fx), (self)), (fx), sp_dt_v((fx), (self)), True{}))))
+    case 4: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsSTACK{}), nsrc_ge((fx), (self), 1)), sp_vb(Bool.and(all_same_shapes.go((sp_srcs((fx), (self))), ((fx)), all_same_head((sp_srcs((fx), (self)))), True{}), all_mdw(sp_srcs((fx), (self)), (fx), sp_dt_v((fx), (self)), True{}))))
     case 5: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsWHERE{}), Bool.and(sp_src_dt((fx), (self), 0, S.boolean()), nsrc_is((fx), (self), 3))), sp_vb(all_mdw(sp_src_from((fx), (self), 1), (fx), sp_dt_v((fx), (self)), True{})))
-    case 6: O.pm_when(Bool.and(sp_op_in((fx), (self), [O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCMPEQ{}]), Bool.and(sp_dt_is((fx), (self), S.boolean()), nsrc_is((fx), (self), 2))), sp_vb(sh_6.body((fx), (self))))
+    case 6: O.pm_when(Bool.and(sp_op_in((fx), (self), [O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCMPEQ{}]), Bool.and(sp_dt_is((fx), (self), S.boolean()), nsrc_is((fx), (self), 2))), sp_vb(Bool.or((sp_mdw(((fx)), sp_src(((fx)), ((self)), 0), sp_dt_v(((fx)), sp_src(((fx)), ((self)), 1)))), (sp_mdw(((fx)), sp_src(((fx)), ((self)), 1), sp_dt_v(((fx)), sp_src(((fx)), ((self)), 0)))))))
     case 7: O.pm_when(sp_op_in((fx), (self), OP_BITS()), sp_vd(sp_tri(any_float(sp_srcs((fx), (self)), (fx), False{}), False{})))
-    case 8: O.pm_when(Bool.and(sp_op_in((fx), (self), OP_SHIFTS()), nsrc_is((fx), (self), 2)), sp_vb(sh_8.body.of((fx), sp_src((fx), (self), 1), sp_src((fx), (self), 0), sp_dt_v((fx), (self)))))
+    case 8: O.pm_when(Bool.and(sp_op_in((fx), (self), OP_SHIFTS()), nsrc_is((fx), (self), 2)), sp_vb(Bool.or(Bool.or(sp_md(((fx)), (sp_src((fx), (self), 1)), (sp_dt_v((fx), (self)))), Bool.or(dt_eq((sp_dt((((fx))), ((sp_src((fx), (self), 1))))), S.uint32()), dt_eq((sp_dt((((fx))), ((sp_src((fx), (self), 1))))), S.weakint()))), sp_base_invalid(((fx)), (sp_src((fx), (self), 0))))))
     case 9: O.pm_when(sp_op_in((fx), (self), OP_IDIVS()), sp_vd(sp_tri(Bool.or(sp_is_int((fx), (self)), any_base_invalid(sp_srcs((fx), (self)), (fx), False{})), False{})))
     case 10: O.pm_when(O.GroupOp.alu(O.Node.op(O.Arena.node(sp_ar((fx)), (self)))), sp_vb(all_mdw(sp_srcs((fx), (self)), (fx), sp_dt_v((fx), (self)), True{})))
     case 11: O.pm_when(Bool.and(sp_op_in((fx), (self), [O.OpsBITCAST{}, O.OpsCAST{}]), nsrc_is((fx), (self), 1)), sp_vb(arg_dt(sp_arg((fx), (self)))))
     case 12: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsRANGE{}), nsrc_is((fx), (self), 1)), sp_vb(ids_nonempty.go(arg_ids((sp_arg((fx), (self)))))))
     case 13: O.pm_when(sp_op((fx), (self), O.OpsINDEX{}), sp_vd(sp_tri(Bool.and(nsrc_ge((fx), (self), 1), all_int_or_base_invalid(sp_src_from((fx), (self), 1), (fx), True{})), True{})))
     case 14: O.pm_when(Bool.and(Bool.and(sp_op((fx), (self), O.OpsEND{}), sp_src_dt((fx), (self), 0, S.void())), nsrc_ge((fx), (self), 1)), sp_vb(Bool.and(arg_none(sp_arg((fx), (self))), all_range_int(sp_src_from((fx), (self), 1), (fx), True{}))))
-    case 15: O.pm_when(sh_15.pat((fx), (self)), sp_vb(sh_15.body.go(sp_arg((fx), (self)), sp_src((fx), (self), 2), (fx))))
+    case 15: O.pm_when(Bool.and((sp_op(((fx)), ((self)), O.OpsBACKEDGE{})), Bool.and((sp_dt_is(((fx)), ((self)), S.void())), Bool.and((Bool.and(sp_src_op(((fx)), ((self)), 1, O.OpsRANGE{}), sp_src_dt(((fx)), ((self)), 1, S.void()))), Bool.and((sp_src_dt(((fx)), ((self)), 2, S.boolean())), (nsrc_is(((fx)), ((self)), 3)))))), sp_vb(Bool.and(arg_none((sp_arg((fx), (self)))), Bool.and(sp_is_scalar(((fx)), (sp_src((fx), (self), 2))), Bool.not(sp_base_invalid(((fx)), (sp_src((fx), (self), 2))))))))
     case 16: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsPARAM{}), nsrc_is((fx), (self), 1)), sp_vb(is_param(sp_arg((fx), (self)))))
     case 17: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsBUFFER{}), nsrc_is((fx), (self), 1)), sp_vb(Bool.and(is_param(sp_arg((fx), (self))), is_reg_or_local(addr_of(sp_addr((fx), (self)))))))
     case 18: O.pm_when(Bool.and(Bool.and(sp_op((fx), (self), O.OpsBINARY{}), sp_dt_is((fx), (self), S.uint8())), nsrc_is((fx), (self), 0)), sp_vb(arg_blob(sp_arg((fx), (self)))))
-    case 19: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsAFTER{}), Bool.and(nsrc_ge((fx), (self), 1), sp_src_in((fx), (self), 0, OP_AFTER19()))), O.VTrue{})
+    case 19: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsAFTER{}), Bool.and(nsrc_ge((fx), (self), 1), sp_src_in((fx), (self), 0, [O.OpsPARAM{}, O.OpsREFPARAM{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsEXTERN{}, O.OpsBINARY{}, O.OpsSTAGE{}, O.OpsINDEX{}, O.OpsAFTER{}, O.OpsUNSHARD{}, O.OpsBITCAST{}, O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPERMUTE{}, O.OpsPAD{}, O.OpsSHRINK{}, O.OpsCONST{}, O.OpsCAST{}, O.OpsNOOP{}, O.OpsSTACK{}]))), O.VTrue{})
     case 20: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsAFTER{}), Bool.and(nsrc_ge((fx), (self), 1), O.GroupOp.alu(O.Node.op(O.Arena.node(sp_ar((fx)), sp_src((fx), (self), 0)))))), sp_vb(sp_is_scalar((fx), sp_src((fx), (self), 0))))
     case 21: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsNATIVE{}), Bool.not(U32.is_lt(1, sp_nsrc(((fx)), ((self)))))), sp_vb(arg_nativeinfo(sp_arg((fx), (self)))))
     case 22: O.pm_when(Bool.and(Bool.and(sp_op((fx), (self), O.OpsCALL{}), sh_23.body_op((fx), (self))), nsrc_ge((fx), (self), 1)), sp_vb(arg_call(sp_arg((fx), (self)))))
     case 23: O.pm_when(sp_op((fx), (self), O.OpsPYLITERAL{}), O.VTrue{})
     case 24: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsBARRIER{}), sp_dt_is((fx), (self), S.void())), O.VTrue{})
-    case 25: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsSTORE{}), nsrc_ge((fx), (self), 2)), sh_27.verdict(sh_27.body.go(sp_src((fx), (self), 0), sp_src((fx), (self), 1), (fx))))
+    case 25: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsSTORE{}), nsrc_ge((fx), (self), 2)), sh_27.verdict(Bool.or(sp_md(((fx)), (sp_src((fx), (self), 1)), sp_dt_v(((fx)), (sp_src((fx), (self), 0)))), sp_dt_is(((fx)), (sp_src((fx), (self), 1)), weak_dtype_spec.go(S.Dt.cls((sp_dt_v(((fx)), (sp_src((fx), (self), 0))))), (sp_dt_v(((fx)), (sp_src((fx), (self), 0)))))))))
     case 26: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsLOAD{}), Bool.and(sh_28.uidx((fx), (self)), nsrc_is((fx), (self), 1))), sp_vd(validate_index((fx), sp_src((fx), (self), 0))))
     case 27: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsLOAD{}), Bool.and(sh_28.uidx((fx), (self)), Bool.and(sp_src_dt((fx), (self), 2, S.boolean()), nsrc_is((fx), (self), 3)))), sp_vd(sp_tri_v(sp_md((fx), sp_src((fx), (self), 1), sp_dt_v((fx), (self))), validate_index((fx), sp_src((fx), (self), 0)))))
     case 28: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsSTORE{}), Bool.and(sh_28.uidx((fx), (self)), nsrc_is((fx), (self), 2))), sp_vd(validate_index((fx), sp_src((fx), (self), 0))))
@@ -670,7 +614,7 @@ def valid_device_range(d: DevOpt,+srcs: List<&2, U32>, +fx: F.Folded) -> Maybe<&
     case DOne{tag}: sp_tri(True{}, U32.is_eq(U32.from_nat(List.length(&2, U32, (srcs))), (0)))
     case DMany{tags}:
                       match srcs:
-                        case r <> Nil{}: valid_device_range.end(r, fx, (U32.from_nat(List.length(&2, U32, tags))))
+                        case r <> Nil{}: valid_device_range.axi(O.Node.op(O.Arena.node(sp_ar(fx), r)), arg_axis(sp_arg(fx, r)), arg_const_int(sp_arg(fx, sp_src0(fx, r))), ((U32.from_nat(List.length(&2, U32, tags)))))
                         case _: Some{False{}}
     case _: Some{True{}}
 
@@ -747,22 +691,11 @@ def te_1.body.of(+p: Pa, srcs: List<&2, U32>, fx: F.Folded) -> Maybe<&1, Bool>:
   H.when_some(&1, &1, Bool, Maybe<&1, Bool>, (valid_device_range(Pa.dev(p), srcs, fx)), v => Some{Bool.and((Bool.and(Pa.size(p), Bool.and(dopt_is(Pa.dev(p)), Pa.buf(p)))), v)}, None{})
 
 # spec.py:148 (UPat(Ops.BUFFER, name="buf"), lambda buf: isinstance(buf.dtype, DType) and
-def te_2.size_ok(+present: Bool) -> Bool:
-  Bool.or(Bool.not(present), present)
-
-def te_2.body.of(+p: Pa,+a: Maybe<&2, S.Addr>, vdr: Maybe<&1, Bool>) -> Bool:
-  match vdr:
-    case Some{v}: Bool.and(Bool.and(Bool.and(Pa.ok(p), Bool.and(Bool.not(Pa.buf(p)), te_2.size_ok(Pa.size(p)))), Bool.and(Bool.or(addr_eq((a), S.AGlobal{}), is_reg_or_local((a))), Bool.or(dopt_none(Pa.dev(p)), Bool.and(addr_eq(a, S.AGlobal{}), dopt_is(Pa.dev(p)))))), v)
-    case _: False{}
-
 # spec.py:151 (UPat(Ops.ALLOC, name="buf"), lambda buf: isinstance(buf.arg, ParamArg) and
 # spec.py:160 (UPat(Ops.PARAM, src=(UPat(Ops.STACK, src=()),), name="buf"), lambda buf: buf.arg.device is None if buf.is_variable else None)
 # spec.py:161 (UPat(Ops.SPECIAL, src=(UPat(dtype=dtypes.weakint),), name="s"), lambda s: isinstance(s.arg, str))
 def OP_REEXP() -> List<&2, O.Op>:
   [O.OpsRESHAPE{}, O.OpsEXPAND{}]
-
-def te_5.dtype(+fx: F.Folded, +s: U32) -> Bool:
-  Bool.or(sp_is_int(fx, s), sp_dt_is(fx, s, S.void()))
 
 # spec.py:166 (UPat((Ops.RESHAPE, Ops.EXPAND), src=(UPat(), UPat(dtype=dtypes.ints+(dtypes.weakint, dtypes.void)))), lambda: True)
 def OP_PADSHRINK() -> List<&2, O.Op>:
@@ -809,12 +742,8 @@ def mselect_ok(+fx: F.Folded, +self: U32) -> Bool:
   mselect_ok.pick(dev_of(sp_dev(fx, sp_src(fx, self, 0))), arg_tuple(sp_arg(fx, self)))
 
 # spec.py:183 (UPat(Ops.MSELECT, name="x"),
-def mstack_body.of(named: Bool, +srcs: List<&2, U32>, head_none: Bool) -> Bool:
-  Bool.or(named, Bool.and(all_same(srcs, all_same_head(srcs), True{}), head_none))
-
 def mstack_body(+fx: F.Folded, +self: U32) -> Bool:
-  mstack_body.of(all_dev(sp_srcs(fx, self), fx, True{}), sp_srcs(fx, self),
-    dopt_none(dev_opt(dev_of(sp_dev(fx, sp_src(fx, self, 0))))))
+  Bool.or((all_dev(sp_srcs(fx, self), fx, True{})), Bool.and(all_same((sp_srcs(fx, self)), all_same_head((sp_srcs(fx, self))), True{}), (dopt_none(dev_opt(dev_of(sp_dev(fx, sp_src(fx, self, 0))))))))
 
 # spec.py:184 (UPat(Ops.MSTACK, name="x"),
 def OP_DETACH() -> List<&2, O.Op>:
@@ -891,7 +820,7 @@ def te_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
     case 1:
             O.pm_when(Bool.and(sp_op(fx, self, O.OpsBUFFER{}), nsrc_ge(fx, self, 1)),
                        sp_vd(sp_tri_v(Bool.and(Pa.ok(pa_of(fx, self)), addr_eq(addr_of(sp_addr(fx, self)), S.AGlobal{})), te_1.body.of(pa_of(fx, self), sp_srcs(fx, self), fx))))
-    case 2: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsALLOC{}), nsrc_ge((fx), (self), 1)), sp_vb(te_2.body.of(pa_of((fx), (self)), addr_of(sp_addr((fx), (self))), valid_device_range(Pa.dev(pa_of((fx), (self))), sp_srcs((fx), (self)), (fx)))))
+    case 2: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsALLOC{}), nsrc_ge((fx), (self), 1)), sp_vb(H.when_some(&1, &2, Bool, Bool, (valid_device_range(Pa.dev(pa_of((fx), (self))), sp_srcs((fx), (self)), (fx))), v => Bool.and(Bool.and(Bool.and(Pa.ok((pa_of((fx), (self)))), Bool.and(Bool.not(Pa.buf((pa_of((fx), (self))))), Bool.or(Bool.not((Pa.size((pa_of((fx), (self)))))), (Pa.size((pa_of((fx), (self)))))))), Bool.and(Bool.or(addr_eq(((addr_of(sp_addr((fx), (self))))), S.AGlobal{}), is_reg_or_local(((addr_of(sp_addr((fx), (self))))))), Bool.or(dopt_none(Pa.dev((pa_of((fx), (self))))), Bool.and(addr_eq((addr_of(sp_addr((fx), (self)))), S.AGlobal{}), dopt_is(Pa.dev((pa_of((fx), (self))))))))), v), False{})))
     case 3:
             O.pm_when(Bool.and(sp_op(fx, self, O.OpsPARAM{}), nsrc_is(fx, self, 1)),
                       sp_vd(sp_tri(Bool.and(Pa.vrange(pa_of(fx, self)), Bool.and(addr_eq(addr_of(sp_addr(fx, self)), S.Aalu{}), sp_is_scalar(fx, self))), dopt_none(Pa.dev(pa_of(fx, self))))))
@@ -900,7 +829,7 @@ def te_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
                       sp_vb(arg_str(sp_arg(fx, self))))
     case 5:
             O.pm_when(Bool.and(Bool.and(sp_op_in(fx, self, OP_REEXP()), nsrc_is(fx, self, 2)),
-                             te_5.dtype(fx, sp_src(fx, self, 1))), O.VTrue{})
+                             Bool.or(sp_is_int(fx, (sp_src(fx, self, 1))), sp_dt_is(fx, (sp_src(fx, self, 1)), S.void()))), O.VTrue{})
     case 6:
             O.pm_when(Bool.and(sp_op_in(fx, self, OP_PADSHRINK()), nsrc_is(fx, self, 3)),
                       sp_vb(sp_shape_same(fx, sp_src(fx, self, 1), sp_src(fx, self, 2))))
@@ -943,10 +872,6 @@ def tensor_rewrite(fx: F.Folded, self: U32) -> O.Verdict:
 
 # `spec_program` -- spec.py:205-228. Nine rules, then `+ spec_shared`.
 # spec.py:205 (UPat(GroupOp.All-{Ops.CONST}, dtypes.weaks), lambda: False)
-def pr_2.pat(+fx: F.Folded, +self: U32) -> Bool:
-  Bool.and(sp_op(fx, self, O.OpsSHRINK{}), Bool.and(buf_or_bitcasted(fx, sp_src(fx, self, 0)),
-    Bool.and(const_or_casted(fx, sp_src(fx, self, 2)), nsrc_is(fx, self, 3))))
-
 # spec.py:208 (UPat(Ops.SHRINK, src=(UPat((Ops.PARAM, Ops.BUFFER, Ops.ALLOC, Ops.AFTER))
 # spec.py:211 (UPat(GroupOp.Movement), lambda: False)
 def OP_BA() -> List<&2, O.Op>:
@@ -954,16 +879,7 @@ def OP_BA() -> List<&2, O.Op>:
 
 # spec.py:214 (UPat((Ops.BUFFER, Ops.ALLOC), name="x"),
 # spec.py:217 (UPat(Ops.CONST, arg=Invalid), lambda: False)
-def pr_6.pat(+fx: F.Folded, +self: U32) -> Bool:
-  Bool.and(sp_op(fx, self, O.OpsIF{}), Bool.and(sp_dt_is(fx, self, S.void()),
-    Bool.and(sp_src_dt(fx, self, 0, S.boolean()),
-      Bool.and(sp_src_in(fx, self, 1, [O.OpsCAST{}, O.OpsINDEX{}, O.OpsSHRINK{}]), nsrc_is(fx, self, 2)))))
-
 # spec.py:220 (UPat(Ops.IF, dtype=dtypes.void,
-def pr_7.pat(+fx: F.Folded, +self: U32) -> Bool:
-  Bool.and(sp_op(fx, self, O.OpsENDIF{}), Bool.and(sp_dt_is(fx, self, S.void()),
-    Bool.and(sp_src_op(fx, self, 0, O.OpsIF{}), nsrc_is(fx, self, 1))))
-
 # spec.py:221 (UPat(Ops.ENDIF, dtype=dtypes.void, src=(UPat(Ops.IF),)), lambda: True)
 # spec.py:224 (UPat(Ops.SPECIAL, src=(UPat(dtype=dtypes.i32),), name="s"), lambda s: isinstance(s.arg, str))
 def OP_ALL() -> List<&2, O.Op>:
@@ -1000,14 +916,14 @@ def pr_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match tag:
     case 0: O.pm_when(Bool.and(Bool.not(U32.is_zero(((self)))), Bool.not(O.GroupOp.defines(O.Node.op(O.Arena.node(sp_ar(((fx))), ((self))))))), sp_vd(sp_tri(Bool.and(Bool.not(sp_op(((fx)), ((self)), O.OpsCAST{})), any_const(sp_srcs(((fx)), ((self))), ((fx)), False{})), False{})))
     case 1: O.pm_when(Bool.and(Bool.and(Bool.not(U32.is_zero((self))), Bool.not(sp_op((fx), (self), O.OpsCONST{}))), sp_is_weak((fx), (self))), O.VFalse{})
-    case 2: O.pm_when(pr_2.pat((fx), (self)), O.VTrue{})
+    case 2: O.pm_when(Bool.and(sp_op(((fx)), ((self)), O.OpsSHRINK{}), Bool.and(alt_of(sp_op_in(((fx)), (sp_src(((fx)), ((self)), 0)), OP_PARAMISH()), sp_op(((fx)), (sp_src(((fx)), ((self)), 0)), O.OpsBITCAST{}), sp_op_in(((fx)), sp_src0(((fx)), (sp_src(((fx)), ((self)), 0))), OP_PARAMISH())), Bool.and(alt_of(sp_src_op(((fx)), (sp_src(((fx)), ((self)), 2)), 0, O.OpsCONST{}), sp_src_op(((fx)), (sp_src(((fx)), ((self)), 2)), 0, O.OpsCAST{}), sp_op_in(((fx)), sp_src0(((fx)), (sp_src(((fx)), ((self)), 2))), [O.OpsCONST{}])), nsrc_is(((fx)), ((self)), 3)))), O.VTrue{})
     case 3: O.pm_when(O.GroupOp.movement(O.Node.op(O.Arena.node(sp_ar((fx)), (self)))), O.VFalse{})
     case 4:
             O.pm_when(Bool.and(sp_op_in(fx, self, OP_BA()), nsrc_is(fx, self, 1)),
                        sp_vb(Bool.and(Pa.ok(pa_of(fx, self)), is_reg_or_local(addr_of(sp_addr(fx, self))))))
     case 5: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsCONST{}), arg_const_invalid(sp_arg((fx), (self)))), O.VFalse{})
-    case 6: O.pm_when(pr_6.pat((fx), (self)), O.VTrue{})
-    case 7: O.pm_when(pr_7.pat((fx), (self)), O.VTrue{})
+    case 6: O.pm_when(Bool.and(sp_op(((fx)), ((self)), O.OpsIF{}), Bool.and(sp_dt_is(((fx)), ((self)), S.void()), Bool.and(sp_src_dt(((fx)), ((self)), 0, S.boolean()), Bool.and(sp_src_in(((fx)), ((self)), 1, [O.OpsCAST{}, O.OpsINDEX{}, O.OpsSHRINK{}]), nsrc_is(((fx)), ((self)), 2))))), O.VTrue{})
+    case 7: O.pm_when(Bool.and(sp_op(((fx)), ((self)), O.OpsENDIF{}), Bool.and(sp_dt_is(((fx)), ((self)), S.void()), Bool.and(sp_src_op(((fx)), ((self)), 0, O.OpsIF{}), nsrc_is(((fx)), ((self)), 1)))), O.VTrue{})
     case 8:
             O.pm_when(Bool.and(Bool.and(sp_op(fx, self, O.OpsSPECIAL{}), sp_src_dt(fx, self, 0, S.int32())), nsrc_is(fx, self, 1)),
                       sp_vb(arg_str(sp_arg(fx, self))))
@@ -1029,19 +945,7 @@ def pr_rewrite(+ts: O.PMEntrys, fx: F.Folded, self: U32) -> O.Verdict:
 def program_rewrite(fx: F.Folded, self: U32) -> O.Verdict:
   pr_rewrite(program_table(), fx, self)
 
-def OP_HCQ0() -> List<&2, O.Op>:
-  [O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsPARAM{}, O.OpsSHRINK{}, O.OpsBITCAST{},
-   O.OpsMSTACK{}, O.OpsMSELECT{}, O.OpsLINEAR{}]
-
-def hq_0.pat(+fx: F.Folded, +self: U32) -> Bool:
-  Bool.and(sp_op(fx, self, O.OpsGETADDR{}), Bool.and(sp_dt_is(fx, self, S.uint64()),
-    Bool.and(after_or(fx, sp_src(fx, self, 0), OP_HCQ0()), nsrc_is(fx, self, 1))))
-
 # `spec_hcq` -- spec.py:230-235. Two rules, then `+ spec_shared`. The device
-def hq_1.pat(+fx: F.Folded, +self: U32) -> Bool:
-  Bool.and(sp_op(fx, self, O.OpsPROGRAM{}), Bool.and(sp_dt_is(fx, self, S.void()),
-    Bool.and(after_or(fx, sp_src(fx, self, 0), [O.OpsBUFFER{}, O.OpsPARAM{}]), nsrc_is(fx, self, 1))))
-
 # spec.py:231 (UPat(Ops.PROGRAM, dtypes.void, src=(UPat((Ops.BUFFER, Ops.PARAM)).or_after(),)),
 def hcq_own() -> O.PMEntrys:
   O.PMEntrys{[
@@ -1053,8 +957,8 @@ def hcq_table() -> O.PMEntrys:
 
 def hq_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match tag:
-    case 0: O.pm_when(hq_0.pat((fx), (self)), sp_vb(is_device(arg_dev(sp_arg((fx), (self))))))
-    case 1: O.pm_when(hq_1.pat((fx), (self)), O.VTrue{})
+    case 0: O.pm_when(Bool.and(sp_op(((fx)), ((self)), O.OpsGETADDR{}), Bool.and(sp_dt_is(((fx)), ((self)), S.uint64()), Bool.and(after_or(((fx)), sp_src(((fx)), ((self)), 0), [O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsPARAM{}, O.OpsSHRINK{}, O.OpsBITCAST{}, O.OpsMSTACK{}, O.OpsMSELECT{}, O.OpsLINEAR{}]), nsrc_is(((fx)), ((self)), 1)))), sp_vb(is_device(arg_dev(sp_arg((fx), (self))))))
+    case 1: O.pm_when(Bool.and(sp_op(((fx)), ((self)), O.OpsPROGRAM{}), Bool.and(sp_dt_is(((fx)), ((self)), S.void()), Bool.and(after_or(((fx)), sp_src(((fx)), ((self)), 0), [O.OpsBUFFER{}, O.OpsPARAM{}]), nsrc_is(((fx)), ((self)), 1)))), O.VTrue{})
     case _: sh_dispatch(U32.sub(tag, 2), fx, self)
 
 def hq_try(ts: O.PMEntrys, +fx: F.Folded, +self: U32, +e: O.PMEntry) -> O.Verdict:
@@ -1077,9 +981,6 @@ def hcq_rewrite(fx: F.Folded, self: U32) -> O.Verdict:
 # spec.py:242 (UPat(Ops.END, src=(UPat(dtype=dtypes.void), UPat()), allow_any_len=True, name="x"),
 # spec.py:246 (UPat(Ops.AFTER, src=(UPat(),), allow_any_len=True), lambda: True)
 # spec.py:249 (UPat((Ops.LOAD, Ops.STORE)), lambda: True) -- all loads/stores
-def full_table.go(a: List<&2, O.PMEntry>, b: List<&2, O.PMEntry>, c: List<&2, O.PMEntry>, d: List<&2, O.PMEntry>, e: List<&2, O.PMEntry>) -> O.PMEntrys:
-  O.PMEntrys{List.append(&2, O.PMEntry, a, List.append(&2, O.PMEntry, b, List.append(&2, O.PMEntry, c, List.append(&2, O.PMEntry, d, e))))}
-
 def full_own() -> O.PMEntrys:
   O.PMEntrys{[
     O.PMEntry{0, [O.OpsREWRITE_ERROR{}], Nil{}},   # 239
@@ -1088,15 +989,9 @@ def full_own() -> O.PMEntrys:
     O.PMEntry{3, [O.OpsLOAD{}, O.OpsSTORE{}], Nil{}}]}  # 249
 
 def full_table() -> O.PMEntrys:
-  full_table.go(O.PMEntrys.es(full_own()), O.PMEntrys.es(bump(4, tensor_own())),
-    O.PMEntrys.es(bump(26, shared_table())), O.PMEntrys.es(bump(60, program_own())),
-    O.PMEntrys.es(bump(69, hcq_own())))
+  O.PMEntrys{List.append(&2, O.PMEntry, (O.PMEntrys.es(full_own())), List.append(&2, O.PMEntry, (O.PMEntrys.es(bump(4, tensor_own()))), List.append(&2, O.PMEntry, (O.PMEntrys.es(bump(26, shared_table()))), List.append(&2, O.PMEntry, (O.PMEntrys.es(bump(60, program_own()))), (O.PMEntrys.es(bump(69, hcq_own())))))))}
 
 # GETADDR rule (`spec.py:230`) went to `spec_shared`'s SINK rule (`spec.py:50`) and
-def fu_block(+tag: U32) -> U32:
-  Bool.pick(U32, U32.is_lt(tag, 26), 1,
-    Bool.pick(U32, U32.is_lt(tag, 60), 2, Bool.pick(U32, U32.is_lt(tag, 69), 3, 4)))
-
 # 27 / 60 / 69, so every tag past `full_own`'s four entered the WRONG table's dispatch;
 def fu_dispatch.of(blk: U32, tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
   match blk:
@@ -1113,7 +1008,7 @@ def fu_dispatch(+tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
     case 1: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsEND{}), Bool.and(sp_src_dt((fx), (self), 0, S.void()), nsrc_ge((fx), (self), 2))), sp_vb(Bool.and(arg_none(sp_arg((fx), (self))), all_int(sp_src_from((fx), (self), 1), (fx), True{}))))
     case 2: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsAFTER{}), nsrc_ge((fx), (self), 1)), O.VTrue{})
     case 3: O.pm_when(sp_op_in((fx), (self), [O.OpsLOAD{}, O.OpsSTORE{}]), O.VTrue{})
-    case _: fu_dispatch.of(fu_block(tag), tag, fx, self)
+    case _: fu_dispatch.of(Bool.pick(U32, U32.is_lt(tag, 26), 1, Bool.pick(U32, U32.is_lt(tag, 60), 2, Bool.pick(U32, U32.is_lt(tag, 69), 3, 4))), tag, fx, self)
 
 def fu_try(ts: O.PMEntrys, +fx: F.Folded, +self: U32, +e: O.PMEntry) -> O.Verdict:
   H.if_lazy(&2, O.Verdict,
@@ -1138,19 +1033,9 @@ def kg_5.body.of(+p: Pa,+a: Maybe<&2, S.Addr>, vdr: Maybe<&1, Bool>) -> Bool:
     case Some{v}: Bool.and(Bool.and(Pa.ok(p), H.if_lazy(&2, Bool, (addr_eq(a, S.AGlobal{})), w0 => (Pa.buf(p)), w0 => (is_reg_or_local(a)))), v)
     case _: False{}
 
-def kg_5.body(+fx: F.Folded, +self: U32) -> Bool:
-  kg_5.body.of(pa_of(fx, self), addr_of(sp_addr(fx, self)),
-               valid_device_range(Pa.dev(pa_of(fx, self)), sp_srcs(fx, self), fx))
-
 # spec.py:265 (UPat(Ops.BUFFER, name="x"), lambda x: isinstance(x.arg, ParamArg) and
-def kg_6.body.of(+p: Pa, a: Maybe<&2, S.Addr>, vdr: Maybe<&1, Bool>) -> Bool:
-  match vdr:
-    case Some{v}: Bool.and(Bool.and(Pa.ok(p), Bool.and(addr_eq(a, S.AGlobal{}), Bool.not(Pa.buf(p)))), v)
-    case _: False{}
-
 def kg_6.body(+fx: F.Folded, +self: U32) -> Bool:
-  kg_6.body.of(pa_of(fx, self), addr_of(sp_addr(fx, self)),
-               valid_device_range(Pa.dev(pa_of(fx, self)), sp_srcs(fx, self), fx))
+  H.when_some(&1, &2, Bool, Bool, (valid_device_range(Pa.dev(pa_of(fx, self)), sp_srcs(fx, self), fx)), v => Bool.and(Bool.and(Pa.ok((pa_of(fx, self))), Bool.and(addr_eq((addr_of(sp_addr(fx, self))), S.AGlobal{}), Bool.not(Pa.buf((pa_of(fx, self)))))), v), False{})
 
 # spec.py:267 (UPat(Ops.ALLOC, name="x"), lambda x: isinstance(x.arg, ParamArg) and
 # spec.py:269 (UPat(Ops.BITCAST), lambda: True)
@@ -1158,10 +1043,6 @@ def kg_6.body(+fx: F.Folded, +self: U32) -> Bool:
 # spec.py:272 (UPat(Ops.MSELECT, name="x"),
 # spec.py:274 (UPat(Ops.RANGE, name="r"), lambda r: r.axis_type is AxisType.DEVICE)
 # spec.py:276 (UPat(Ops.CALL, src=(UPat(tuple(OPAQUE_CALL_BODIES)),), allow_any_len=True), lambda: True)
-def OP_AFTER12() -> List<&2, O.Op>:
-  [O.OpsPARAM{}, O.OpsAFTER{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsMSTACK{}, O.OpsMSELECT{},
-   O.OpsBITCAST{}, O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPERMUTE{}, O.OpsPAD{}, O.OpsSHRINK{}]
-
 # spec.py:278 (UPat(Ops.AFTER, src=(UPat(Movement|PARAM|AFTER|BUFFER|ALLOC|MSTACK|MSELECT|
 def kernel_graph_table() -> O.PMEntrys:
   O.PMEntrys{[
@@ -1186,14 +1067,14 @@ def kg_dispatch(tag: U32, +fx: F.Folded, +self: U32) -> O.Verdict:
     case 2: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsCAST{}), Bool.and(Bool.and(sp_src_op((fx), (self), 0, O.OpsCONST{}), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(sp_ar((fx)), sp_src((fx), (self), 0))))), 0)), nsrc_is((fx), (self), 1))), O.VTrue{})
     case 3: O.pm_when(sp_op((fx), (self), O.OpsSTACK{}), sp_vd(sp_tri(all_const_or_param(sp_srcs((fx), (self)), (fx), True{}), True{})))
     case 4: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsPARAM{}), nsrc_is((fx), (self), 1)), sp_vb(Pa.ok(pa_of((fx), (self)))))
-    case 5: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsBUFFER{}), nsrc_ge((fx), (self), 1)), sp_vb(kg_5.body((fx), (self))))
+    case 5: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsBUFFER{}), nsrc_ge((fx), (self), 1)), sp_vb(kg_5.body.of(pa_of(((fx)), ((self))), addr_of(sp_addr(((fx)), ((self)))), valid_device_range(Pa.dev(pa_of(((fx)), ((self)))), sp_srcs(((fx)), ((self))), ((fx))))))
     case 6: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsALLOC{}), nsrc_ge((fx), (self), 1)), sp_vb(kg_6.body((fx), (self))))
     case 7: O.pm_when(sp_op((fx), (self), O.OpsBITCAST{}), O.VTrue{})
     case 8: O.pm_when(sp_op((fx), (self), O.OpsMSTACK{}), sp_vb(mstack_body((fx), (self))))
     case 9: O.pm_when(sp_op((fx), (self), O.OpsMSELECT{}), sp_vb(mselect_ok((fx), (self))))
     case 10: O.pm_when(sp_op((fx), (self), O.OpsRANGE{}), sp_vb(H.when_some(&1, &2, O.AxisType, Bool, (arg_axis(sp_arg((fx), (self)))), at => O.eq_axis(at, O.AXIS_DEVICE{}), False{})))
     case 11: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsCALL{}), Bool.and(sh_23.body_op((fx), (self)), nsrc_ge((fx), (self), 1))), O.VTrue{})
-    case 12: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsAFTER{}), Bool.and(sp_src_in((fx), (self), 0, OP_AFTER12()), nsrc_ge((fx), (self), 1))), O.VTrue{})
+    case 12: O.pm_when(Bool.and(sp_op((fx), (self), O.OpsAFTER{}), Bool.and(sp_src_in((fx), (self), 0, [O.OpsPARAM{}, O.OpsAFTER{}, O.OpsBUFFER{}, O.OpsALLOC{}, O.OpsMSTACK{}, O.OpsMSELECT{}, O.OpsBITCAST{}, O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPERMUTE{}, O.OpsPAD{}, O.OpsSHRINK{}]), nsrc_ge((fx), (self), 1))), O.VTrue{})
     case _: O.VSkip{}
 
 def kg_try(ts: O.PMEntrys, +fx: F.Folded, +self: U32, +e: O.PMEntry) -> O.Verdict:

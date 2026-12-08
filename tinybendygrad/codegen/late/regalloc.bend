@@ -6,18 +6,10 @@ import ./../../uop/ops.bend as O
 import ./../kernel.bend as KER
 import ./linearizer.bend as LT
 
-def ra_is_pseudo2(+op: O.Op) -> Bool:
-  Bool.or(Bool.or(LT.lt_op_is(op, O.OpsCONST{}), LT.lt_op_is(op, O.OpsCAST{})),
-          Bool.or(LT.lt_op_is(op, O.OpsBITCAST{}), LT.lt_op_is(op, O.OpsNOOP{})))
-
-def ra_is_pseudo3(+op: O.Op) -> Bool:
-  Bool.or(Bool.or(LT.lt_op_is(op, O.OpsAFTER{}), LT.lt_op_is(op, O.OpsBARRIER{})),
-          LT.lt_op_is(op, O.OpsSTACK{}))
-
 # `regalloc.py:101`'s `if x.op in PSEUDO_OPS: return None` is `ra_is_pseudo` and
 
 def ra_is_pseudo(+op: O.Op) -> Bool:
-  Bool.or(ra_is_pseudo2(op), ra_is_pseudo3(op))
+  Bool.or(Bool.or(Bool.or(LT.lt_op_is(op, O.OpsCONST{}), LT.lt_op_is(op, O.OpsCAST{})), Bool.or(LT.lt_op_is(op, O.OpsBITCAST{}), LT.lt_op_is(op, O.OpsNOOP{}))), Bool.or(Bool.or(LT.lt_op_is(op, O.OpsAFTER{}), LT.lt_op_is(op, O.OpsBARRIER{})), LT.lt_op_is(op, O.OpsSTACK{})))
 
 # `regalloc.py:10-97` -- the context, the MAIN LOOP, the rewrite. ported.
 
@@ -191,14 +183,11 @@ def tb_last(+t: LT.RaTb, k: U32) -> U32:
 
 # `tb_put` APPENDS its `vs` -- it is the pair-list primitive (regalloc.py:34-35
 
-def ra_lr.d2.ok(+lp: LT.RaTb, +t: LT.RaTb, +v: U32) -> Bool:
-  Bool.and(LT.tb_has(t, v), U32.is_ne(ra_hi(lp, tb_last(t, v)), 0))
-
 def ra_lr.d2.go(+ds: List<&2, U32>, +i: U32, +t: LT.RaTb, +lp: LT.RaTb) -> LT.RaTb:
   match ds:
     case Nil{}    : t
     case v <> +r  : ra_lr.d2.go(r, i,
-                     Bool.pick(LT.RaTb, ra_lr.d2.ok(lp, t, v),
+                     Bool.pick(LT.RaTb, Bool.and(LT.tb_has(t, v), U32.is_ne(ra_hi(lp, tb_last(t, v)), 0)),
                                LT.tb_put((t), (v), 0, [(ra_hi(lp, tb_last(t, v)))]), t),
                      lp)
 
@@ -246,18 +235,10 @@ def ra_lr.go(rest: List<&2, RaUop>, +i: U32, s: RaSt) -> RaSt:
 
 # `alloc` -- regalloc.py:39-45. pick the register with the furthest next use,
 
-def ra_dist.min(+dj: U32, +d: U32) -> U32:
-  Bool.pick(U32, U32.is_lt(dj, d), dj, d)
-
-def ra_dist.keep(ge: Bool, +j: U32, +i: U32, +d: U32) -> U32:
-  match ge:
-    case True{} : ra_dist.min(U32.sub(j, i), d)
-    case False{}: d
-
 def ra_dist.go(+ls: List<&2, U32>, +i: U32, +d: U32) -> U32:
   match ls:
     case Nil{}   : d
-    case j <> +r : ra_dist.go(r, i, ra_dist.keep(U32.is_le(i, j), j, i, d))
+    case j <> +r : ra_dist.go(r, i, H.if_lazy(&2, U32, (U32.is_le(i, j)), w0 => Bool.pick(U32, U32.is_lt((U32.sub(j, i)), d), (U32.sub(j, i)), d), w0 => d))
 
 def ra_dist(ls: List<&2, U32>, i: U32, d: U32) -> U32:
   ra_dist.go(ls, i, d)
@@ -292,15 +273,11 @@ def RaBd.f(b: RaBd) -> Bool:
 def ra_key(+lv: LT.RaTb, +lr: LT.RaTb, +r: U32, i: U32, +nmx: U32) -> RaBd:
   RaBd{ra_dist(LT.tb_vs(lr, ra_linv(LT.RaTb.es(lv), r)), i, nmx), r, ra_linv(LT.RaTb.es(lv), r), False{}}
 
-def ra_alloc.keep(better: Bool, a: RaBd, b: RaBd) -> RaBd:
-  Bool.pick(RaBd, better, b, a)
-
 def ra_alloc.go(+cs: List<&2, U32>, +lv: LT.RaTb, +lr: LT.RaTb, +i: U32, +nmx: U32, +a: RaBd) -> RaBd:
   match cs:
     case Nil{}   : a
     case r <> +t : ra_alloc.go(t, lv, lr, i, nmx,
-                    ra_alloc.keep(Bool.or(RaBd.f(a), U32.is_lt(RaBd.d(a), RaBd.d(ra_key(lv, lr, r, i, nmx)))),
-                                  a, ra_key(lv, lr, r, i, nmx)))
+                    Bool.pick(RaBd, (Bool.or(RaBd.f(a), U32.is_lt(RaBd.d(a), RaBd.d(ra_key(lv, lr, r, i, nmx))))), (ra_key(lv, lr, r, i, nmx)), a))
 
 def ra_alloc.go2(+cs: List<&2, U32>, +s: RaSt, +i: U32, a: RaBd) -> RaBd:
   ra_alloc.go(cs, RaSt.lv(s), RaSt.lr(s), i, U32.from_nat(List.length(&2, RaUop, RaSt.ops((s)))), a)
@@ -322,15 +299,12 @@ def ra_alloc(+cs: List<&2, U32>, +s: RaSt, +i: U32) -> Al:
   +b: RaBd = ra_alloc.go2(cs, s, i, RaBd{0, 0, LT.u32_none(), True{}})
   ra_alloc.done(U32.is_ne(RaBd.v(b), LT.u32_none()), b, s)
 
-def ra_fill.slot(hit: Bool, +s: RaSt, +v: U32) -> RaSt:
-  Bool.pick(RaSt, hit, s, ra_st.sp(s, LT.tb_put(RaSt.sp(s), v, 1, Nil{})))
-
 def ra_fill.put(+a: Al, +i: U32, +v: U32) -> Al:
   Al{Al.r(a), ra_st.ib(Al.st(a), LT.tb_put(RaSt.ib(Al.st(a)), i, 0,
                                         LT.tb_pput(LT.tb_vs(RaSt.ib(Al.st(a)), i), v, Al.r(a))))}
 
 def ra_fill(+cs: List<&2, U32>, +s: RaSt, +i: U32, +v: U32) -> Al:
-  +s: RaSt = ra_fill.slot(U32.is_ne(LT.tb_get(RaSt.sp(s), v), 0), s, v)
+  +s: RaSt = Bool.pick(RaSt, (U32.is_ne(LT.tb_get(RaSt.sp(s), v), 0)), s, ra_st.sp(s, LT.tb_put(RaSt.sp(s), v, 1, Nil{})))
   ra_fill.put(ra_alloc(cs, s, i), i, v)
 
 def ra_slot(+un: List<&2, Ru>, v: U32) -> String:
@@ -378,11 +352,8 @@ def ra_uses.ex(ex: Bool, +s: RaSt, +i: U32, ss: List<&2, U32>, +ops: List<&2, Ra
     case True{} : s
     case False{}: ra_uses.go(ss, i, s, ops)
 
-def ra_k(op: O.Op, +i: U32) -> U32:
-  Bool.pick(U32, LT.lt_is_range(op), i, U32.add(i, 1))
-
 def ra_def(+cs: List<&2, U32>, +s: RaSt, +i: U32, +op: O.Op, +v: U32) -> RaSt:
-  +a: Al = ra_alloc(cs, s, ra_k(op, i))
+  +a: Al = ra_alloc(cs, s, Bool.pick(U32, LT.lt_is_range(op), i, U32.add(i, 1)))
   ra_put(a, i, v)
 
 def ra_tw.go(+us: List<&2, U32>, cs: List<&2, U32>, +pre: List<&2, U32>) -> List<&2, U32>:
@@ -391,21 +362,10 @@ def ra_tw.go(+us: List<&2, U32>, cs: List<&2, U32>, +pre: List<&2, U32>) -> List
     case +r <> +t  : ra_tw.go(us, t, Bool.pick(List<&2, U32>, u32_in(us, r), pre,
                                               List.append(&2, U32, pre, [r])))
 
-def ra_tw.pre(+hd: U32, cs: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, Bool.and(U32.is_ne(hd, LT.u32_none()), u32_in(cs, hd)), [hd], Nil{})
-
-def ra_tw(+us: List<&2, U32>, +cs: List<&2, U32>) -> List<&2, U32>:
-  ra_tw.go(us, cs, ra_tw.pre(hd0(us), cs))
-
 def ra_uses_tw.go(rest: List<&2, U32>, +lv: LT.RaTb, +ops: List<&2, RaUop>, +acc: List<&2, U32>) -> List<&2, U32>:
   match rest:
     case Nil{}    : acc
     case s <> +r  : ra_uses_tw.go(r, lv, ops, List.append(&2, U32, acc, [ra_lg(lv, ra_rdef(RaUop.ds(ra_at(ops, s))))]))
-
-def ra_cons2(+s: RaSt, +ss: List<&2, U32>, +v: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, RaSt.ta(s),
-            ra_tw(ra_uses_tw.go((ss), (RaSt.lv(s)), (RaSt.ops(s)), Nil{}), ra_cons(RaSt.un(s), v)),
-            ra_cons(RaSt.un(s), v))
 
 def ra_defs.go(rest: List<&2, U32>, +s: RaSt, +i: U32, +op: O.Op, +ss: List<&2, U32>, +un: List<&2, Ru>) -> RaSt:
   match rest:
@@ -415,10 +375,7 @@ def ra_defs.go(rest: List<&2, U32>, +s: RaSt, +i: U32, +op: O.Op, +ss: List<&2, 
 def ra_defs.hd(rest: List<&2, U32>, +s: RaSt, +i: U32, +op: O.Op, +ss: List<&2, U32>, +un: List<&2, Ru>) -> RaSt:
   match rest:
     case Nil{}    : s
-    case +v <> +r  : ra_defs.go(r, ra_def(ra_cons2(s, ss, v), s, i, op, v), i, op, ss, un)
-
-def ra_defs(+s: RaSt, +i: U32, +op: O.Op, +ss: List<&2, U32>, ds: List<&2, U32>) -> RaSt:
-  ra_defs.hd(ds, s, i, op, ss, RaSt.un(s))
+    case +v <> +r  : ra_defs.go(r, ra_def(Bool.pick(List<&2, U32>, RaSt.ta(s), ra_tw.go((ra_uses_tw.go((ss), (RaSt.lv(s)), (RaSt.ops(s)), Nil{})), (ra_cons(RaSt.un(s), v)), Bool.pick(List<&2, U32>, Bool.and(U32.is_ne((hd0((ra_uses_tw.go((ss), (RaSt.lv(s)), (RaSt.ops(s)), Nil{})))), LT.u32_none()), u32_in((ra_cons(RaSt.un(s), v)), (hd0((ra_uses_tw.go((ss), (RaSt.lv(s)), (RaSt.ops(s)), Nil{})))))), [(hd0((ra_uses_tw.go((ss), (RaSt.lv(s)), (RaSt.ops(s)), Nil{}))))], Nil{})), ra_cons(RaSt.un(s), v)), s, i, op, v), i, op, ss, un)
 
 def ra_inloop.go(+ls: List<&2, U32>, +i: U32, +e: U32, +acc: Bool) -> Bool:
   match ls:
@@ -440,14 +397,9 @@ def Su.v(s: Su) -> U32:
   match s:
     case Su{d, f, n, x, v}: v
 
-def su_le.n1(eq: Bool, rest: Bool) -> Bool:
-  match eq:
-    case True{} : rest
-    case False{}: True{}
-
 def su_le.n0(le: Bool, eq: Bool, rest: Bool) -> Bool:
   match le:
-    case True{} : su_le.n1(eq, rest)
+    case True{} : H.if_lazy(&2, Bool, eq, w0 => rest, w0 => True{})
     case False{}: False{}
 
 def su_le(a: Su, b: Su) -> Bool:
@@ -479,26 +431,15 @@ def ra_w.put(+s: RaSt, +v: U32, +r: U32) -> RaSt:
   +s: RaSt = ra_lv(s, v, r)
   ra_st.in(s, LT.tb_put(RaSt.in(s), v, r, Nil{}))
 
-def ra_w.put2(+a: Al, +v: U32) -> RaSt:
-  ra_w.put(Al.st(a), v, Al.r(a))
-
 def ra_w.get(hit: Bool, +s: RaSt, +i: U32, +v: U32) -> RaSt:
   match hit:
-    case True{} : ra_w.put2(ra_fill(ra_cons(RaSt.un(s), v), s, i, v), v)
+    case True{} : ra_w.put(Al.st((ra_fill(ra_cons(RaSt.un(s), v), s, i, v))), v, Al.r((ra_fill(ra_cons(RaSt.un(s), v), s, i, v))))
     case False{}: ra_w.put(s, v, LT.tb_get(RaSt.lv(s), v))
-
-def ra_w.do(+e: Su, +s: RaSt, +i: U32) -> RaSt:
-  ra_w.get(Bool.not(LT.tb_has(RaSt.lv(s), Su.v(e))), s, i, Su.v(e))
-
-def ra_w.block(dup: Bool, blk: Bool, +e: Su, +s: RaSt, +i: U32) -> RaSt:
-  Bool.pick(RaSt, Bool.or(dup, blk), s, ra_w.do(e, s, i))
 
 def ra_w.go(rest: List<&2, Su>, +s: RaSt, +i: U32, +pv: U32) -> RaSt:
   match rest:
     case Nil{}    : s
-    case +e <> +r  : ra_w.go(r, ra_w.block(U32.is_eq(Su.v(e), pv),
-                                          ra_blk.go((ra_cons(RaSt.un(s), Su.v(e))), LT.RaTb.es((RaSt.in(s))), True{}),
-                                          e, s, i),
+    case +e <> +r  : ra_w.go(r, Bool.pick(RaSt, Bool.or((U32.is_eq(Su.v(e), pv)), (ra_blk.go((ra_cons(RaSt.un(s), Su.v(e))), LT.RaTb.es((RaSt.in(s))), True{}))), s, ra_w.get(Bool.not(LT.tb_has(RaSt.lv(s), Su.v(e))), s, i, Su.v(e))),
                            i, Su.v(e))
 
 def ra_pro.us(+s: RaSt, +i: U32) -> List<&2, U32>:
@@ -508,14 +449,9 @@ def ra_pro.us(+s: RaSt, +i: U32) -> List<&2, U32>:
   +e: U32 = LT.tb_get(RaSt.lp(s), i)
   ra_used.go(List.append(&2, LT.RaEn, LT.RaTb.es(lv), LT.RaTb.es(sp)), i, e, lr, Nil{})
 
-def ra_pro.of(+s: RaSt, +i: U32) -> RaSt:
-  ra_st.ns(s, List.append(&2, LT.RaTb, RaSt.ns(s),
-    [RaSt.in(ra_w.go(List.sort(Su, su_le, ra_srt.go((ra_pro.us(s, i)), (i), (RaSt.lr(s)), (RaSt.un(s)), Nil{})),
-                     ra_st.in(s, LT.tb_new()), i, LT.u32_none()))]))
-
 def ra_pro.rn(rng: Bool, +s: RaSt, +i: U32) -> RaSt:
   match rng:
-    case True{} : ra_pro.of(s, i)
+    case True{} : ra_st.ns(s, List.append(&2, LT.RaTb, RaSt.ns(s), [RaSt.in(ra_w.go(List.sort(Su, su_le, ra_srt.go((ra_pro.us(s, i)), (i), (RaSt.lr(s)), (RaSt.un(s)), Nil{})), ra_st.in(s, LT.tb_new()), i, LT.u32_none()))]))
     case False{}: s
 
 def ra_pop(+ns: List<&2, LT.RaTb>) -> List<&2, LT.RaTb>:
@@ -523,35 +459,25 @@ def ra_pop(+ns: List<&2, LT.RaTb>) -> List<&2, LT.RaTb>:
     case Nil{}   : Nil{}
     case t <> +r : r
 
-def ra_epi.ok(+s: RaSt, +v: U32, r: U32) -> Bool:
-  Bool.and(LT.tb_has(RaSt.lv(s), v), U32.is_eq(LT.tb_get(RaSt.lv(s), v), r))
-
-def ra_epi.put(+a: Al, +v: U32) -> RaSt:
-  ra_lv(Al.st(a), v, Al.r(a))
-
 def ra_epi.ent(hit: Bool, +s: RaSt, +i: U32, +v: U32, +r: U32) -> RaSt:
   match hit:
     case True{} : s
-    case False{}: ra_epi.put(ra_fill([r], s, i, v), v)
+    case False{}: ra_lv(Al.st((ra_fill([r], s, i, v))), v, Al.r((ra_fill([r], s, i, v))))
 
 def ra_epi.go(rest: List<&2, LT.RaEn>, +s: RaSt, +i: U32) -> RaSt:
   match rest:
     case Nil{}   : s
-    case +e <> +r : ra_epi.go(r, ra_epi.ent(ra_epi.ok(s, LT.RaEn.k(e), LT.RaEn.v(e)), s, i, LT.RaEn.k(e), LT.RaEn.v(e)), i)
-
-def ra_epi.of(+s: RaSt, +i: U32) -> RaSt:
-  ra_epi.go(LT.RaTb.es(Maybe.default(&2, LT.RaTb, List.head(&2, LT.RaTb, (RaSt.ns(s))), LT.tb_new())), ra_st.ns(s, ra_pop(RaSt.ns(s))), i)
+    case +e <> +r : ra_epi.go(r, ra_epi.ent(Bool.and(LT.tb_has(RaSt.lv(s), (LT.RaEn.k(e))), U32.is_eq(LT.tb_get(RaSt.lv(s), (LT.RaEn.k(e))), (LT.RaEn.v(e)))), s, i, LT.RaEn.k(e), LT.RaEn.v(e)), i)
 
 def ra_epi.ex(ex: Bool, +s: RaSt, +i: U32) -> RaSt:
   match ex:
-    case True{} : ra_epi.of(s, i)
+    case True{} : ra_epi.go(LT.RaTb.es(Maybe.default(&2, LT.RaTb, List.head(&2, LT.RaTb, (RaSt.ns(s))), LT.tb_new())), ra_st.ns(s, ra_pop(RaSt.ns(s))), i)
     case False{}: s
 
 def ra_step(+s: RaSt, +i: U32, +u: RaUop) -> RaSt:
   ra_epi.ex(LT.lt_is_exit(RaUop.op(u)),
            ra_pro.rn(LT.lt_is_range(RaUop.op(u)),
-                     ra_defs(ra_uses.ex(LT.lt_is_exit(RaUop.op(u)), s, i, RaUop.ss(u), RaSt.ops(s)),
-                             i, RaUop.op(u), RaUop.ss(u), RaUop.ds(u)), i),
+                     ra_defs.hd((RaUop.ds(u)), (ra_uses.ex(LT.lt_is_exit(RaUop.op(u)), s, i, RaUop.ss(u), RaSt.ops(s))), i, (RaUop.op(u)), (RaUop.ss(u)), RaSt.un((ra_uses.ex(LT.lt_is_exit(RaUop.op(u)), s, i, RaUop.ss(u), RaSt.ops(s))))), i),
            i)
 
 def ra_run.go(rest: List<&2, RaUop>, +s: RaSt, +i: U32) -> RaSt:
@@ -574,10 +500,6 @@ def Em.ag(+e: Em) -> String:
   match e:
     case Em{op, ag}: ag
 
-def rw_item(cus: Bool, +e: Em) -> String:
-  Bool.pick(String, cus, String.concat([O.Ops.name.of(Em.op(e)), "/", Em.ag(e)]),
-            O.Ops.name.of(Em.op(e)))
-
 def rw_fillarg(slot: String, r: String) -> String:
   String.concat(["('fill', '", slot, "', '", r, "')"])
 
@@ -587,11 +509,8 @@ def ra_reg(+un: List<&2, Ru>, r: U32) -> String:
 def rw_vreg(+s: RaSt, i: U32, +u: RaUop, j: U32) -> U32:
   ra_rdef(RaUop.ds(ra_at(RaSt.ops(s), j)))
 
-def rw_ispill(+s: RaSt, i: U32, +v: U32) -> Bool:
-  Bool.and(LT.tb_has(RaSt.re(s), i), U32.is_ne(LT.tb_get(RaSt.sp(s), v), 0))
-
 def rw_src(+s: RaSt, +i: U32, +u: RaUop, +j: U32) -> Em:
-  Bool.pick(Em, rw_ispill(s, i, rw_vreg(s, i, u, j)),
+  Bool.pick(Em, Bool.and(LT.tb_has(RaSt.re(s), i), U32.is_ne(LT.tb_get(RaSt.sp(s), (rw_vreg(s, i, u, j))), 0)),
             Em{O.OpsCALL{}, rw_fillarg(ra_slot(RaSt.un(s), rw_vreg(s, i, u, j)),
                                         ra_reg(RaSt.un(s), LT.tb_pget(LT.tb_vs(RaSt.re((s)), (i)), (rw_vreg(s, i, u, j)))))},
             Em{RaUop.op(ra_at(RaSt.ops(s), j)), ""})
@@ -609,9 +528,6 @@ def rw_bef.go(+s: RaSt, +i: U32, rest: List<&2, U32>, +acc: List<&2, Em>) -> Lis
                                                            ra_reg(RaSt.un(s), r))}]))
     case _ <> _        : acc
 
-def rw_before(+s: RaSt, +i: U32) -> List<&2, Em>:
-  rw_bef.go(s, i, LT.tb_vs(RaSt.ib(s), i), Nil{})
-
 # THE SPILLS TO APPEND AFTER -- :112, `for v in x.tag if v in spills`.
 
 def rw_aft.go(+s: RaSt, rest: List<&2, U32>, +acc: List<&2, Em>) -> List<&2, Em>:
@@ -627,21 +543,12 @@ def rw_strs(+es: List<&2, Em>, +acc: List<&2, String>) -> List<&2, String>:
   match es:
     case Nil{}   : acc
     case e <> +r : rw_strs(r, List.append(&2, String, acc,
-                      [rw_item(LT.lt_op_is(Em.op(e), O.OpsCALL{}), e)]))
+                      [Bool.pick(String, (LT.lt_op_is(Em.op(e), O.OpsCALL{})), String.concat([O.Ops.name.of(Em.op(e)), "/", Em.ag(e)]), O.Ops.name.of(Em.op(e)))]))
 
 # `before + [nx] + after`, in THAT order: the oracle's `r[1]`.
-
-def rw_items(+s: RaSt, +i: U32, +u: RaUop) -> List<&2, Em>:
-  List.append(&2, Em, List.append(&2, Em, rw_before(s, i), [Em{RaUop.op(u), ""}]),
-              rw_aft.go((s), RaUop.ds((u)), Nil{}))
-
-def rw_one(ps: Bool, +s: RaSt, +i: U32, +u: RaUop) -> String:
-  Bool.pick(String, ps, "-",
-            String.concat([O.Ops.name.of(RaUop.op(u)), "->",
-                           String.join(rw_strs(rw_items(s, i, u), Nil{}), ",")]))
 
 def rw_none.go(rest: List<&2, RaUop>, +i: U32, +s: RaSt, +acc: List<&2, String>) -> List<&2, String>:
   match rest:
     case Nil{}    : acc
     case +u <> +r  : rw_none.go(r, U32.add(i, 1), s,
-                     List.append(&2, String, acc, [rw_one(ra_is_pseudo(RaUop.op(u)), s, i, u)]))
+                     List.append(&2, String, acc, [Bool.pick(String, (ra_is_pseudo(RaUop.op(u))), "-", String.concat([O.Ops.name.of(RaUop.op(u)), "->", String.join(rw_strs(List.append(&2, Em, List.append(&2, Em, rw_bef.go(s, i, LT.tb_vs(RaSt.ib(s), i), Nil{}), [Em{RaUop.op(u), ""}]), rw_aft.go((s), RaUop.ds((u)), Nil{})), Nil{}), ",")]))]))

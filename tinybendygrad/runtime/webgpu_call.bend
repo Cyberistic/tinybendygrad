@@ -101,8 +101,6 @@ def Cs.bg(c: Cs) -> List<&2, Bind>:
   match c:
     case Cs{ops, next, wait, bg}: bg
 
-def Cs.hand(n: U32) -> U32: U32.sub(n, 1)
-
 def Cs.bg_sizes.go(n: Nat, bs: List<&2, Bind>, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
@@ -224,23 +222,10 @@ def Cs.count(k: U32, +c: Cs) -> U32:
 def Cs.instance() -> Cs: Cs.at(Cs.of(), W.CALL_CREATE, 0,
                                Instance{1})
 
-def Cs.adapter(+c: Cs, backend_name: String) -> Cs:
-  Cs.at(c, W.CALL_WAIT, W.SYNC_REQUEST_ADAPTER,
-        RequestAdapter{2, W.backend_of(backend_name)})
-
 # :172 wgpuAdapterGetFeatures(adapter_res, supported_features)
-def Cs.features(+c: Cs) -> Cs: Cs.at(c, 20, 0, ReadFeatures{})
-
 # :175 wgpuSupportedFeaturesFreeMembers(supported_features)
-def Cs.features_free(+c: Cs) -> Cs: Cs.at(c, 21, 0, FreeFeatures{})
-
 # :180 wgpuAdapterGetLimits(adapter_res, supported_limits)
-def Cs.limits(+c: Cs) -> Cs: Cs.at(c, 22, 0, ReadLimits{})
-
 # :184 AdapterRequestDevice(adapter_res, dev_desc) -> self.device_res.
-def Cs.device(+c: Cs, +feats: List<&2, U32>) -> Cs:
-  Cs.at(c, W.CALL_WAIT, 5, RequestDevice{feats})
-
 # :185 wgpuDeviceGetQueue(self.device_res)
 def Cs.queue(+c: Cs) -> Cs:
   match c:
@@ -248,8 +233,8 @@ def Cs.queue(+c: Cs) -> Cs:
                                        GetQueue{next})
 
 def Cs.init(backend_name: String, +feats: List<&2, U32>) -> Cs:
-  a = Cs.adapter(Cs.instance(), backend_name)
-  +d = Cs.device(Cs.limits(Cs.features_free(Cs.features(a))), feats)
+  a = Cs.at((Cs.instance()), W.CALL_WAIT, W.SYNC_REQUEST_ADAPTER, RequestAdapter{2, W.backend_of(backend_name)})
+  +d = Cs.at((Cs.at((Cs.at((Cs.at(a, 20, 0, ReadFeatures{})), 21, 0, FreeFeatures{})), 22, 0, ReadLimits{})), W.CALL_WAIT, 5, RequestDevice{feats})
   Cs.at(Cs.queue(d), W.CALL_RELEASE, 1, ReleaseAdapter{Cs.next(d)})
 
 # ONE PROGRAM CALL, ops_webgpu.py:53-64 then :69-147. Every step names its Python
@@ -292,10 +277,6 @@ def Cs.buf_id(m: Maybe<&2, W.Buf>) -> U32:
     case None{}: 0
     case Some{b}: W.Buf.id(b)
 
-def Cs.caller(i: U32, is_buf: Bool, +bs: List<&2, W.Buf>) -> U32:
-  Bool.pick(U32, is_buf,
-    Cs.buf_id(List.get(&2, W.Buf, bs, Nat.sub(U32.to_nat(i), 1n))), 0)
-
 def Cs.bind.go(n: Nat, +i: U32, +ss: List<&2, W.Slot>, +bs: List<&2, W.Buf>,
                +vs: List<&2, U32>, +c: Cs) -> Cs:
   match n:
@@ -307,7 +288,7 @@ def Cs.bind.go(n: Nat, +i: U32, +ss: List<&2, W.Slot>, +bs: List<&2, W.Buf>,
           Cs.bind.go(m, U32.add(i, 1), t, bs,
                      Bool.pick(List<&2, U32>, Bool.or(is_buf, U32.is_eq(i, 0)), vs,
                        List.drop(&2, U32, vs, 1n)),
-                     Cs.entry(c, i, is_buf, size, Cs.caller(i, is_buf, bs),
+                     Cs.entry(c, i, is_buf, size, Bool.pick(U32, is_buf, Cs.buf_id(List.get(&2, W.Buf, bs, Nat.sub(U32.to_nat(i), 1n))), 0),
                               Cs.or0(List.get(&2, U32, vs, 0n))))
 
 def Cs.group(+c: Cs, layout: U32) -> Cs:
@@ -342,30 +323,15 @@ def Cs.query.at(wait: Bool, +c: Cs) -> Cs:
     case False{}: c
     case True{}: Cs.query.on(c)
 
-def Cs.query(+c: Cs) -> Cs: Cs.query.at(Cs.wait(c), c)
-
-def Cs.begin(+c: Cs, enc: U32, qs: U32) -> Cs:
-  Cs.at(c, 9, 0,
-        BeginPass{enc, Bool.pick(Maybe<&2, TimestampWrites>, Cs.wait(c), Some{TimestampWrites{qs, 0, 1}}, None{})})
-
-def Cs.set(+c: Cs, pipeline: U32, bg: U32) -> Cs:
-  Cs.at(Cs.at(c, 10, 0, SetPipeline{pipeline}),
-        11, 0, SetBindGroup{0, bg})
-
 def Cs.dispatch(+c: Cs, +gx: U32, gy: U32, gz: U32) -> Cs:
   Cs.at(c, W.CALL_DISPATCH, gx, Dispatch{gx, gy, gz})
 
 # :124 -- End(compute_pass)
-def Cs.end(+c: Cs) -> Cs: Cs.at(c, 13, 0, EndPass{})
-
 def Cs.resolve.at(wait: Bool, +c: Cs, enc: U32, qs: U32, dst: U32) -> Cs:
   match wait:
     case False{}: c
     case True{}: Cs.at(c, W.CALL_RESOLVE, W.QUERY_COUNT(),
                        ResolveQuerySet{enc, qs, dst, 2})
-
-def Cs.resolve(+c: Cs, enc: U32, qs: U32, dst: U32) -> Cs:
-  Cs.resolve.at(Cs.wait(c), c, enc, qs, dst)
 
 def Cs.finish(+c: Cs, enc: U32) -> Cs:
   +minted = Cs.mint(c)
@@ -445,8 +411,6 @@ def Cs.timing.at(wait: Bool, +c: Cs, +qs: U32, +qbuf: U32) -> Cs:
     case False{}: c
     case True{}: Cs.timing.on(c, qs, qbuf)
 
-def Cs.timing(+c: Cs, +qs: U32, +qbuf: U32) -> Cs: Cs.timing.at(Cs.wait(c), c, qs, qbuf)
-
 def Cs.call(+bs: List<&2, W.Buf>, +nvals: Nat, +vals: List<&2, U32>, gx: U32, gy: U32,
             gz: U32, want: Bool, +feats: List<&2, U32>, +entry: String,
             +code: String) -> Cs:
@@ -469,22 +433,22 @@ def Cs.call(+bs: List<&2, W.Buf>, +nvals: Nat, +vals: List<&2, U32>, gx: U32, gy
   +pipe = Cs.last(c6)
   +c7 = Cs.encoder(c6)
   +enc = Cs.last(c7)
-  +c8 = Cs.query(c7)
-  +qbuf = Cs.hand(Cs.next(c8))
+  +c8 = Cs.query.at(Cs.wait(c7), c7)
+  +qbuf = U32.sub((Cs.next(c8)), 1)
   +qs = U32.sub(qbuf, 1)
   # :120 begin, :121-124 set, dispatch, end.
-  +c9 = Cs.begin(c8, enc, qs)
-  +c10 = Cs.set(c9, pipe, bg)
+  +c9 = Cs.at(c8, 9, 0, BeginPass{enc, Bool.pick(Maybe<&2, TimestampWrites>, Cs.wait(c8), Some{TimestampWrites{qs, 0, 1}}, None{})})
+  +c10 = Cs.at(Cs.at(c9, 10, 0, SetPipeline{pipe}), 11, 0, SetBindGroup{0, bg})
   +c11 = Cs.dispatch(c10, gx, gy, gz)
-  +c12 = Cs.end(c11)
+  +c12 = Cs.at(c11, 13, 0, EndPass{})
   # :126 `if wait:` resolve, then :128-129 finish and submit.
-  +c13 = Cs.resolve(c12, enc, qs, qbuf)
+  +c13 = Cs.resolve.at(Cs.wait(c12), c12, enc, qs, qbuf)
   +c14 = Cs.finish(c13, enc)
   +cb = Cs.last(c14)
   # :132-138 the seven releases, in CREATION order.
   +c15 = Cs.release(c14, Cs.release.ids(bgl, pl, bg, pipe, enc, W.OBJ_QUERY_SET(), cb))
   # :140-145 `if wait:` the staging read, the map, both frees, the query set.
-  Cs.timing(c15, qs, qbuf)
+  Cs.timing.at(Cs.wait(c15), c15, qs, qbuf)
 
 def METAL() -> String: "WGPUBackendType_Metal"
 def BOTH() -> List<&2, U32>: [3, 8]
@@ -506,11 +470,8 @@ def fx_nowait() -> Cs: fx(False{})
 
 def fx_real_init() -> W.Dev: W.dev.init(METAL(), BOTH())
 
-def fx_real_pass(+want: Bool) -> W.Pass:
-  W.prog.init("k", W.Dev.at(fx_real_init(), W.Tr.reset(W.Dev.tr(fx_real_init()))))
-
 def fx_real(+want: Bool) -> W.Pass:
-  W.prog.call(bufs3(), 1, 8, 1, 1, 4, want, fx_real_pass(want))
+  W.prog.call(bufs3(), 1, 8, 1, 1, 4, want, W.prog.init("k", W.Dev.at(fx_real_init(), W.Tr.reset(W.Dev.tr(fx_real_init())))))
 
 def Cs.mints(op: Op) -> Bool:
   match op:
@@ -558,14 +519,6 @@ def Cs.slots.go(n: Nat, ss: List<&2, Step>, acc: List<&2, U32>) -> List<&2, U32>
 def Cs.slots(+c: Cs) -> List<&2, U32>:
   Cs.slots.go(List.length(&2, Step, Cs.ops(c)), Cs.ops(c), Nil{})
 
-def Cs.append4(+acc: List<&2, U32>, +bs: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, List.append(&2, U32,
-    List.append(&2, U32,
-      List.append(&2, U32, acc, [Cs.or0(List.get(&2, U32, bs, 0n))]),
-      [Cs.or0(List.get(&2, U32, bs, 1n))]),
-    [Cs.or0(List.get(&2, U32, bs, 2n))]),
-    [Cs.or0(List.get(&2, U32, bs, 3n))])
-
 def Cs.uniform_bytes.go(n: Nat, ss: List<&2, Step>, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
@@ -574,7 +527,7 @@ def Cs.uniform_bytes.go(n: Nat, ss: List<&2, Step>, +acc: List<&2, U32>) -> List
         case Nil{}: acc
         case Step{k, a, Uniform{slot, bytes, is_f32}} <> t:
           Cs.uniform_bytes.go(m, t, Bool.pick(List<&2, U32>, is_f32, acc,
-                                 Cs.append4(acc, bytes)))
+                                 List.append(&2, U32, List.append(&2, U32, List.append(&2, U32, List.append(&2, U32, acc, [Cs.or0(List.get(&2, U32, bytes, 0n))]), [Cs.or0(List.get(&2, U32, bytes, 1n))]), [Cs.or0(List.get(&2, U32, bytes, 2n))]), [Cs.or0(List.get(&2, U32, bytes, 3n))])))
         case Step{k, a, op} <> t: Cs.uniform_bytes.go(m, t, acc)
 
 def Cs.uniform_bytes(+c: Cs) -> List<&2, U32>:

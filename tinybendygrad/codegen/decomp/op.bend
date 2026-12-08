@@ -59,11 +59,8 @@ def dc_is_one.arg(+arg: O.Arg) -> Bool:
 
 # `powers_of_two` -- op.py:64, and the two READS of it, which differ.
 
-def dc_pow2.bit(+c: U32) -> U32:
-  U32.and(c, U32.sub(c, 1))
-
 def dc_pow2.is(+c: U32) -> Bool:
-  Bool.and(U32.is_ge(c, 2), U32.is_zero(dc_pow2.bit(c)))
+  Bool.and(U32.is_ge(c, 2), U32.is_zero(U32.and(c, U32.sub(c, 1))))
 
 def dc_pow2(+c: U32) -> U32:
   H.if_lazy(&2, U32, dc_pow2.is(c), z => U32.from_nat(U32.log2(c)), z => 0)
@@ -251,12 +248,6 @@ def dc_is_lt(+ar: O.Arena,+s: U32) -> Bool:
 
 # ---- rule 0 -- op.py:85-86. `!x & !y -> !(x|y)`.
 
-def dc_l0.x(+ar: O.Arena,+u: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0)
-
-def dc_l0.y(+ar: O.Arena,+u: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), U32.to_nat(0)), 0)
-
 # The scrutinee of the `logical_not`, which is `x` itself.
 
 # ---- rule 1 -- op.py:88. `x * 2y -> x << y`. MUL is an `is_any`, so the
@@ -269,30 +260,15 @@ def dc_negside(+ar: O.Arena,+u: U32) -> U32:
   dc_side.go(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), O.OpsNEG{}),
              O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), O.OpsNEG{}))
 
-def dc_l7.x(+ar: O.Arena,+self: U32) -> U32:
-  dc_other(ar, self, dc_negside(ar, self))
-
 def dc_l12.c1(+ar: O.Arena,+self: U32) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0)
 
-def dc_l12.c2(+ar: O.Arena,+self: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), U32.to_nat(1)), 0)
-
 def dc_l12.x(+ar: O.Arena,+self: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(1)), 0)
-
-def dc_l13.x(+ar: O.Arena,+self: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0)
-
-def dc_l13.y(+ar: O.Arena,+self: U32) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(1)), 0)
 
 def dc_mulside(+ar: O.Arena,+u: U32) -> U32:
   dc_side.go(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), O.OpsMUL{}),
              O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), O.OpsMUL{}))
-
-def dc_l14.c(+ar: O.Arena,+self: U32) -> U32:
-  dc_other(ar, self, dc_mulside(ar, self))
 
 def dc_shlside(+ar: O.Arena,+u: U32) -> U32:
   dc_side.go(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), O.OpsSHL{}),
@@ -369,20 +345,9 @@ def dc_l5.build(+ar: O.Arena,+self: U32, m: Maybe<&2, O.Found>) -> Maybe<&2, O.F
 
 # ---- rule 6 -- op.py:105. `x * -1 -> x.alu(NEG)`. `MUL` is an `is_any`, and the
 
-def dc_l7.pat(+ar: O.Arena,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsADD{}),
-    Bool.and(dc_isn2(ar, self), dc_one(dc_negside(ar, self))))
-
 # THE IDENTITY CHECK, on its own so the mutation table has one row to move.
 
-def dc_l12.same(+ar: O.Arena,+self: U32) -> Bool:
-  U32.is_eq(dc_l12.x(ar, self), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), U32.to_nat(0)), 0))
-
 # ---- rule 13 -- op.py:117. `x.ne(y) -> x.alu(CMPEQ, y)`. The pattern is
-
-def dc_l14.pat(+ar: O.Arena,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsADD{}),
-    Bool.and(dc_isn2(ar, self), dc_one(dc_mulside(ar, self))))
 
 # ---- rule 16 -- op.py:124. `x.reciprocal() -> UOp.const(1.0).alu(FDIV, x)`. A
 
@@ -392,10 +357,6 @@ def dc_l16(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
     u => Some{dc_alu2(ar, O.OpsFDIV{}, O.Found.i(dc_cflt((ar), 1.0)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))},
     u => None{})
 
-def dc_l17.pat(+ar: O.Arena,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsMUL{}),
-    Bool.and(dc_isn2(ar, self), dc_one(dc_fdside(ar, self))))
-
 def dc_entry_l(+n: U32) -> Maybe<&2, O.PMEntry>:
   List.get(&2, O.PMEntry, O.PMEntrys.es(dc_l_tab(False{})), U32.to_nat(n))
 
@@ -403,9 +364,6 @@ def dc_rejstr.put(+l: List<&2, O.Op>) -> String:
   match l:
     case Nil{}: "-"
     case _: ""
-
-def dc_l15.c(+ar: O.Arena, +self: U32) -> U32:
-  dc_other(ar, self, dc_shlside(ar, self))
 
 def dc_arity1(+ar: O.Arena, +u: U32) -> U32:
   U32.sub(U32.min(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), 3), 1)
@@ -417,7 +375,7 @@ def dc_lnot(+ar: O.Arena, +x: U32) -> O.Found:
   dc_alu2((O.Found.ar(c)), O.OpsCMPNE{}, (x), (O.Found.i(c)))
 
 def dc_l0.put(+ar: O.Arena,+self: U32) -> Maybe<&2, O.Found>:
-  +o = dc_alu2(ar, O.OpsOR{}, dc_l0.x(ar, self), dc_l0.y(ar, self))
+  +o = dc_alu2(ar, O.OpsOR{}, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), U32.to_nat(0)), 0))
   Some{dc_lnot(O.Found.ar(o), O.Found.i(o))}
 
 def dc_l12.build(+ar: O.Arena,+self: U32) -> O.Found:
@@ -458,26 +416,14 @@ def dc_pick_side(+ar: O.Arena,+u: U32,+which: U32) -> U32:
     case 1: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)
     case _: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)
 
-def dc_l7.y(+ar: O.Arena,+self: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_pick_side(ar, self, dc_negside(ar, self)))), U32.to_nat(0)), 0)
-
 def dc_l14.m(+ar: O.Arena,+self: U32) -> U32:
   dc_pick_side(ar, self, dc_mulside(ar, self))
-
-def dc_l14.a(+ar: O.Arena,+self: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l14.m(ar, self))), U32.to_nat(0)), 0)
-
-def dc_l14.b(+ar: O.Arena,+self: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l14.m(ar, self))), U32.to_nat(1)), 0)
 
 def dc_l15.m(+ar: O.Arena,+self: U32) -> U32:
   dc_pick_side(ar, self, dc_shlside(ar, self))
 
 def dc_l17.d(+ar: O.Arena,+self: U32) -> U32:
   dc_pick_side(ar, self, dc_fdside(ar, self))
-
-def dc_l17.b(+ar: O.Arena,+self: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l17.d(ar, self))), U32.to_nat(1)), 0)
 
 def dc_l17.pat2(+ar: O.Arena,+self: U32) -> Bool:
   +u: U32 = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l17.d(ar, self))), U32.to_nat(0)), 0)
@@ -487,27 +433,21 @@ def dc_l17.pat2(+ar: O.Arena,+self: U32) -> Bool:
 
 def dc_l7(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l7.pat(F.Folded.ar(fx), self),
-    u => Some{dc_alu2(ar, O.OpsSUB{}, dc_l7.x(ar, self), dc_l7.y(ar, self))},
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsADD{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), dc_one(dc_negside((F.Folded.ar(fx)), self)))),
+    u => Some{dc_alu2(ar, O.OpsSUB{}, dc_other(ar, self, dc_negside(ar, self)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_pick_side(ar, self, dc_negside(ar, self)))), U32.to_nat(0)), 0))},
     u => None{})
 
 def dc_l14(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l14.pat(F.Folded.ar(fx), self),
-    u => Some{dc_alu3(ar, O.OpsMULACC{}, dc_l14.a(ar, self),
-                                    dc_l14.b(ar, self), dc_l14.c(ar, self))},
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsADD{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), dc_one(dc_mulside((F.Folded.ar(fx)), self)))),
+    u => Some{dc_alu3(ar, O.OpsMULACC{}, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l14.m(ar, self))), U32.to_nat(0)), 0),
+                                    Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l14.m(ar, self))), U32.to_nat(1)), 0), dc_other(ar, self, dc_mulside(ar, self)))},
     u => None{})
-
-def dc_l17.go(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
-  match ok:
-    case True{}: Some{dc_alu2(ar, O.OpsFDIV{}, dc_other(ar, self, dc_fdside(ar, self)),
-                                    dc_l17.b(ar, self))}
-    case False{}: None{}
 
 def dc_l17(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
   H.if_lazy(&2, Maybe<&2, O.Found>, dc_l17.pat2(F.Folded.ar(fx), self),
-    u => dc_l17.go(ar, self, dc_l17.pat(ar, self)),
+    u => H.if_lazy(&2, Maybe<&2, O.Found>, (Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsMUL{}), Bool.and(dc_isn2(ar, self), dc_one(dc_fdside(ar, self))))), w0 => Some{dc_alu2(ar, O.OpsFDIV{}, dc_other(ar, self, dc_fdside(ar, self)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l17.d(ar, self))), U32.to_nat(1)), 0))}, w0 => None{}),
     u => None{})
 
 def dc_dt.sint(+c: S.Cls) -> Bool:
@@ -591,14 +531,11 @@ def dc_fd.put(+ar: O.Arena,+a: U32,+b: U32,+short: Bool) -> O.Found:
     case True{}: dc_alu2(ar, O.OpsTRUNCDIV{}, a, b)
     case False{}: dc_fd.gen(ar, a, b)
 
-def floordiv_to_idiv(+ar: O.Arena,+a: U32,+b: U32) -> O.Found:
-  dc_fd.put(ar, a, b, dc_both_nonneg(ar, a, b))
-
 # `UPat.var("a")//UPat.var("b")` -- op.py:72. NO dtype conjunct and NO reject
 
 def dc_s1(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  Some{floordiv_to_idiv(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))}
+  Some{dc_fd.put(ar, (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)), dc_both_nonneg(ar, (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))))}
 
 def dc_fm.gen(+ar: O.Arena,+a: U32,+b: U32) -> O.Found:
   +r = dc_alu2(ar, O.OpsTRUNCMOD{}, a, b)
@@ -614,22 +551,16 @@ def dc_fm.put(+ar: O.Arena,+a: U32,+b: U32,+short: Bool) -> O.Found:
     case True{}: dc_alu2(ar, O.OpsTRUNCMOD{}, a, b)
     case False{}: dc_fm.gen(ar, a, b)
 
-def floormod_to_mod(+ar: O.Arena,+a: U32,+b: U32) -> O.Found:
-  dc_fm.put(ar, a, b, dc_both_nonneg(ar, a, b))
-
 # `UPat.var("a")%UPat.var("b")` -- op.py:75.
 
 def dc_s3(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  Some{floormod_to_mod(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))}
-
-def dc_idiv.bad(+ar: O.Arena,+x: U32,+d: U32) -> Bool:
-  Bool.or(dc_end.go(True{}, H.i32_is_neg(d), d), Bool.not(dc_vmin(ar, x)))
+  Some{dc_fm.put(ar, (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)), dc_both_nonneg(ar, (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))))}
 
 # op.py:23 `m, s = magicgu(vmax, d)` is the WALL (see the block above), and so is
 
 def dc_idiv(+ar: O.Arena,+x: U32,+d: U32,+small: Bool) -> Maybe<&2, O.Found>:
-  H.if_lazy(&2, Maybe<&2, O.Found>, (dc_idiv.bad(ar, x, d)), u => None{}, u => H.if_lazy(&2, Maybe<&2, O.Found>, ((small)), u => Some{dc_cint(((ar)), 0)}, u => None{}))
+  H.if_lazy(&2, Maybe<&2, O.Found>, (Bool.or(dc_end.go(True{}, H.i32_is_neg(d), d), Bool.not(dc_vmin(ar, x)))), u => None{}, u => H.if_lazy(&2, Maybe<&2, O.Found>, ((small)), u => Some{dc_cint(((ar)), 0)}, u => None{}))
 
 # `threefry2x32` -- op.py:38-50. FIVE groups of FOUR rounds, all 32-bit, and
 
@@ -679,13 +610,9 @@ def dc_tfg.keys.put(+st: TFP, +ks: List<&2, U32>, i: U32, k0: U32,
     case Some{+k1}: dc_tfg.keys.build(st, k0, k1, i)
     case None{}: st
 
-def dc_tfg.keys.next(+st: TFP, +ks: List<&2, U32>, +i: U32, +k0: U32) -> TFP:
-  dc_tfg.keys.put(st, ks, i, k0,
-                  List.get(&2, U32, ks, U32.to_nat(U32.mod(U32.add(i, 1), 3))))
-
 def dc_tfg.keys.go(+st: TFP, +ks: List<&2, U32>,+i: U32, m: Maybe<&2, U32>) -> TFP:
   match m:
-    case Some{+k0}: dc_tfg.keys.next(st, ks, i, k0)
+    case Some{+k0}: dc_tfg.keys.put(st, ks, i, k0, List.get(&2, U32, ks, U32.to_nat(U32.mod(U32.add(i, 1), 3))))
     case None{}: st
 
 def dc_tfg.keys(+st: TFP, +ks: List<&2, U32>,+i: U32) -> TFP:
@@ -929,15 +856,11 @@ def dc_sfx1.put(+ar: O.Arena, +u: U32, k: U32) -> String:
     case 2: dc_sfx1.go(ar, u, True{})
     case _: dc_sfx1.go(ar, u, False{})
 
-def dc_sfx1(+ar: O.Arena, +u: U32) -> String:
-
-  dc_sfx1.put(ar, u, dc_arity1(ar, u))
-
 def dc_sh1(+ar: O.Arena, +u: U32) -> String:
 
   H.if_lazy(&2, String, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
     uu => dc_lab(ar, u),
-    uu => String.concat([dc_lab(ar, u), "(", dc_sfx1(ar, u), ")"]))
+    uu => String.concat([dc_lab(ar, u), "(", dc_sfx1.put(ar, u, dc_arity1(ar, u)), ")"]))
 
 def dc_sfx2.go(+ar: O.Arena, +u: U32, wide: Bool) -> String:
   match wide:
@@ -953,15 +876,11 @@ def dc_sfx2.put(+ar: O.Arena, +u: U32, k: U32) -> String:
     case 2: dc_sfx2.go(ar, u, True{})
     case _: dc_sfx2.go(ar, u, False{})
 
-def dc_sfx2(+ar: O.Arena, +u: U32) -> String:
-
-  dc_sfx2.put(ar, u, dc_arity1(ar, u))
-
 def dc_sh2(+ar: O.Arena, +u: U32) -> String:
 
   H.if_lazy(&2, String, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
     uu => dc_lab(ar, u),
-    uu => String.concat([dc_lab(ar, u), "(", dc_sfx2(ar, u), ")"]))
+    uu => String.concat([dc_lab(ar, u), "(", dc_sfx2.put(ar, u, dc_arity1(ar, u)), ")"]))
 
 def dc_val(+ar: O.Arena, +u: U32) -> Maybe<&2, U32>:
   dc_val.arg(O.Node.arg(O.Arena.node(ar, u)))
@@ -1000,16 +919,10 @@ def dc_l9.build(+ar: O.Arena, +self: U32) -> O.Found:
   dc_alu2(O.Found.ar(cp), O.OpsCMPLT{}, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(1)), 0),
                              O.Found.i(cp))
 
-def dc_hit_l(+ar: O.Arena,+lt: U32) -> Bool:
-  dc_has(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, lt)), U32.to_nat(0)), 0)))
-
 # `x` is the non-CONST side of the FIRST MUL.
 
 def dc_l10.x(+ar: O.Arena,+self: U32) -> U32:
   dc_other(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), dc_cside(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))
-
-def dc_hit_m(+ar: O.Arena,+m: U32) -> Bool:
-  dc_has(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, m)), U32.to_nat(1)), 0)))
 
 # `-c < x`, and `-c` is `MUL(c, C(-1))` -- `UOp.__neg__` is `self * (-1)`.
 
@@ -1019,27 +932,14 @@ def dc_l11.build(+ar: O.Arena, +self: U32) -> O.Found:
 
 # `c1.val+1 == c2.val-1`. The two CONSTs are the AND's src0.src0 and src1.src1.
 
-def dc_l12.val(+ar: O.Arena,+self: U32) -> Bool:
-  U32.is_eq(U32.add(dc_ival(dc_val(ar, dc_l12.c1(ar, self))), 1),
-            U32.sub(dc_ival(dc_val(ar, dc_l12.c2(ar, self))), 1))
-
-def dc_l13.pat(+ar: O.Arena,+self: U32) -> Bool:
-  Bool.and(dc_is_not(ar, self), O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsCMPNE{}))
-
 def dc_l13(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l13.pat(F.Folded.ar(fx), self),
-    u => Some{dc_alu2(ar, O.OpsCMPEQ{}, dc_l13.x(ar, self), dc_l13.y(ar, self))},
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(dc_is_not((F.Folded.ar(fx)), self), O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0))), O.OpsCMPNE{})),
+    u => Some{dc_alu2(ar, O.OpsCMPEQ{}, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(1)), 0))},
     u => None{})
-
-def dc_cminus1(+ar: O.Arena, +u: U32) -> U32:
-  U32.sub(dc_ival(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), 1)
 
 def dc_cval_s(+ar: O.Arena, +u: U32) -> U32:
   dc_pow2(dc_ival(dc_val(ar, dc_const_side(ar, u))))
-
-def dc_hit_s(+ar: O.Arena, +u: U32) -> Bool:
-  dc_has(dc_val(ar, dc_const_side(ar, u)))
 
 # op.py:64. `dc_cval` is the get (0 for "not a power of two" AND for `1`, which
 
@@ -1047,11 +947,6 @@ def dc_cval(+ar: O.Arena,+u: U32) -> U32:
   dc_pow2(dc_ival(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))))
 
 # `UPat.var("x", dtypes.ints)//UPat.cvar("c")` -- op.py:70. DIV is NOT in
-
-def dc_s0.put(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
-  match ok:
-    case True{}: Some{dc_shr(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), dc_cval(ar, self))}
-    case False{}: None{}
 
 def dc_is_m1(+ar: O.Arena,+u: U32) -> Bool:
   U32.is_eq(dc_ival(dc_val(ar, dc_const_side(ar, u))), 4294967295)
@@ -1063,209 +958,109 @@ def dc_l10.body(+ar: O.Arena,+self: U32) -> O.Found:
   +p = dc_alu2(O.Found.ar(m), O.OpsMUL{}, dc_other(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0), dc_cside(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), O.Found.i(m))
   dc_alu2(O.Found.ar(p), O.OpsCMPLT{}, O.Found.i(p), dc_l10.x(ar, self))
 
-def dc_l10.val(+ar: O.Arena,+m: U32,+neg: Bool) -> Bool:
-  match neg:
-    case True{}: dc_is_m1(ar, m)
-    case False{}: dc_hit_s(ar, m)
-
 # ---- rule 11 -- op.py:113. `-x < c -> -c < x`. Same first MUL as rule 10 but the
-
-def dc_l15.pat(+ar: O.Arena,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsADD{}),
-    Bool.and(dc_isn2(ar, self),
-      Bool.and(dc_one(dc_shlside(ar, self)), dc_hit_m(ar, dc_l15.m(ar, self)))))
-
-def dc_l6.pat(+ar: O.Arena,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsMUL{}),
-    Bool.and(dc_isn2(ar, self), dc_is_m1(ar, self)))
 
 def dc_l6(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l6.pat(F.Folded.ar(fx), self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsMUL{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), dc_is_m1((F.Folded.ar(fx)), self))),
     u => Some{dc_neg((ar), (dc_other(ar, self, dc_cside(ar, self))))},
     u => None{})
 
 def dc_l15.body(+ar: O.Arena,+self: U32) -> O.Found:
   +p = dc_cint(ar, U32.shln(1, U32.to_nat((dc_ival(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l15.m(ar, self))), U32.to_nat(1)), 0)))))))
   dc_alu3(O.Found.ar(p), O.OpsMULACC{}, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, dc_l15.m(ar, self))), U32.to_nat(0)), 0),
-                               O.Found.i(p), dc_l15.c(ar, self))
+                               O.Found.i(p), dc_other(ar, self, dc_shlside(ar, self)))
 
 # `(x << n) + c`. The comment at op.py:120 is the reason this rule exists at
 
 def dc_l15(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l15.pat(F.Folded.ar(fx), self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsADD{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), Bool.and(dc_one(dc_shlside((F.Folded.ar(fx)), self)), dc_has(dc_val((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), (dc_l15.m((F.Folded.ar(fx)), self)))), U32.to_nat(1)), 0)))))),
     u => Some{dc_l15.body(ar, self)},
     u => None{})
 
 def dc_s0.go(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
-  dc_s0.put(ar, self,
-            Bool.and(dc_isn2(ar, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, (Bool.and(dc_isn2(ar, self),
               Bool.and(dc_hit(ar, self),
-                Bool.and(U32.is_ne(dc_cval(ar, self), 0), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), 0)))))
-
-def dc_s0(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
-  dc_s0.go(F.Folded.ar(fx), fx, self)
+                Bool.and(U32.is_ne(dc_cval(ar, self), 0), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), 0))))), w0 => Some{dc_shr(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), dc_cval(ar, self))}, w0 => None{})
 
 def dc_l0.one(+ar: O.Arena, +fx: F.Folded, +s: U32) -> Bool:
   Bool.and(dc_is_not(ar, s), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (s))), U32.to_nat(0)), 0), 2))
 
-def dc_l1.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsMUL{}),
-    Bool.and(dc_isn2(ar, self),
-      Bool.and(dc_one(dc_cside(ar, self)),
-        Bool.and(U32.is_ne(dc_cval_s(ar, self), 0),
-                 dc_dt(fx, dc_other(ar, self, dc_cside(ar, self)), 0)))))
-
 def dc_l1(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l1.pat(F.Folded.ar(fx), fx, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsMUL{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), Bool.and(dc_one(dc_cside((F.Folded.ar(fx)), self)), Bool.and(U32.is_ne(dc_cval_s((F.Folded.ar(fx)), self), 0), dc_dt(fx, dc_other((F.Folded.ar(fx)), self, dc_cside((F.Folded.ar(fx)), self)), 0))))),
     u => Some{dc_shl((ar), (dc_other(ar, self, dc_cside(ar, self))), (dc_cval_s(ar, self)))},
     u => None{})
 
-def dc_l2.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsTRUNCDIV{}),
-    Bool.and(dc_isn2(ar, self),
-      Bool.and(dc_hit(ar, self),
-        Bool.and(U32.is_ne(dc_cval(ar, self), 0), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), 1)))))
-
 def dc_l2(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l2.pat(F.Folded.ar(fx), fx, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsTRUNCDIV{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), Bool.and(dc_hit((F.Folded.ar(fx)), self), Bool.and(U32.is_ne(dc_cval((F.Folded.ar(fx)), self), 0), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0), 1))))),
     u => Some{dc_shr(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), dc_cval(ar, self))},
     u => None{})
 
-def dc_l3.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsTRUNCDIV{}),
-    Bool.and(dc_isn2(ar, self),
-      Bool.and(dc_hit(ar, self),
-        Bool.and(U32.is_ne(dc_cval(ar, self), 0), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), 0)))))
-
-def dc_l4.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsTRUNCDIV{}),
-    Bool.and(dc_isn2(ar, self),
-      Bool.and(dc_hit(ar, self), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), 0))))
-
-def dc_l5.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsTRUNCMOD{}),
-    Bool.and(dc_isn2(ar, self),
-      Bool.and(dc_hit(ar, self), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), 0))))
-
-def dc_l8.leg(+ar: O.Arena, +fx: F.Folded, +self: U32) -> Bool:
-  Bool.and(dc_is_lt(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)),
-    Bool.and(dc_hit(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)),
-             dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0), 0)))
-
 # The pattern is `c < x`, so the CONST is the CMPLT's src0 and `x` its src1.
-
-def dc_l9.leg(+ar: O.Arena, +fx: F.Folded, +self: U32) -> Bool:
-  Bool.and(dc_is_lt(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)),
-    Bool.and(dc_hit_l(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)),
-             dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(1)), 0), 0)))
 
 def dc_l10.mul(+ar: O.Arena,+fx: F.Folded,+m: U32,+neg: Bool) -> Bool:
   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, m)), O.OpsMUL{}),
     Bool.and(dc_isn2(ar, m),
       Bool.and(dc_one(dc_cside(ar, m)),
-        Bool.and(dc_l10.val(ar, m, neg), dc_dt(fx, dc_other(ar, m, dc_cside(ar, m)), 0)))))
-
-def dc_l11.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsCMPLT{}),
-    Bool.and(dc_isn2(ar, self),
-      Bool.and(dc_has(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))),
-               dc_l10.mul(ar, fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), True{}))))
+        Bool.and(H.if_lazy(&2, Bool, neg, w0 => dc_is_m1(ar, m), w0 => dc_has(dc_val(ar, dc_const_side(ar, m)))), dc_dt(fx, dc_other(ar, m, dc_cside(ar, m)), 0)))))
 
 def dc_l11(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l11.pat(F.Folded.ar(fx), fx, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsCMPLT{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), Bool.and(dc_has(dc_val((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(1)), 0))), dc_l10.mul((F.Folded.ar(fx)), fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0), True{})))),
     u => Some{dc_l11.build(ar, self)},
     u => None{})
 
-def dc_l12.leg2(+ar: O.Arena,+fx: F.Folded,+s: U32,+hi: Bool) -> Bool:
-  match hi:
-    case True{}: Bool.and(dc_has(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0))),
-                          dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(1)), 0), 0))
-    case False{}: Bool.and(dc_has(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(1)), 0))),
-                           dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0), 0))
-
-def dc_l0.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsAND{}),
-    Bool.and(dc_isn2(ar, self),
-      Bool.and(dc_l0.one(ar, fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)),
-               dc_l0.one(ar, fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)))))
-
 def dc_l0(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
 
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l0.pat(F.Folded.ar(fx), fx, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsAND{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), Bool.and(dc_l0.one((F.Folded.ar(fx)), fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0)), dc_l0.one((F.Folded.ar(fx)), fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(1)), 0))))),
     u => dc_l0.put(F.Folded.ar(fx), self),
     u => None{})
 
-def dc_l8.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(dc_is_not(ar, self), dc_l8.leg(ar, fx, self))
-
 def dc_l8(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l8.pat(F.Folded.ar(fx), fx, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(dc_is_not((F.Folded.ar(fx)), self), Bool.and(dc_is_lt((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0)), Bool.and(dc_hit((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0)), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0), 0)))),
     u => Some{dc_l8.build(ar, self)},
     u => None{})
 
-def dc_l9.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(dc_is_not(ar, self), dc_l9.leg(ar, fx, self))
-
 def dc_l9(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l9.pat(F.Folded.ar(fx), fx, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(dc_is_not((F.Folded.ar(fx)), self), Bool.and(dc_is_lt((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0)), Bool.and(dc_has(dc_val((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0)))), U32.to_nat(0)), 0))), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0))), U32.to_nat(1)), 0), 0)))),
     u => Some{dc_l9.build(ar, self)},
     u => None{})
 
-def dc_l10.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsCMPLT{}),
-    Bool.and(dc_isn2(ar, self),
-      Bool.and(dc_l10.mul(ar, fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), True{}),
-               dc_l10.mul(ar, fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0), False{}))))
-
 def dc_l10(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l10.pat(F.Folded.ar(fx), fx, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsCMPLT{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), Bool.and(dc_l10.mul((F.Folded.ar(fx)), fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0), True{}), dc_l10.mul((F.Folded.ar(fx)), fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(1)), 0), False{})))),
     u => Some{dc_l10.body(ar, self)},
     u => None{})
 
 def dc_l12.leg(+ar: O.Arena, +fx: F.Folded, +s: U32, +hi: Bool) -> Bool:
 
   H.if_lazy(&2, Bool, dc_is_lt(ar, s),
-    u => dc_l12.leg2(ar, fx, s, hi),
+    u => H.if_lazy(&2, Bool, hi, w0 => Bool.and(dc_has(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0))), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(1)), 0), 0)), w0 => Bool.and(dc_has(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(1)), 0))), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0), 0))),
     u => False{})
 
-def dc_l12.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsAND{}),
-    Bool.and(dc_isn2(ar, self),
-      Bool.and(dc_l12.leg(ar, fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), True{}),
-        Bool.and(dc_l12.leg(ar, fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0), False{}),
-                 dc_l12.same(ar, self)))))
-
 def dc_l12(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
-  H.if_lazy(&2, Maybe<&2, O.Found>, (dc_l12.pat(F.Folded.ar(fx), fx, self)), u => H.if_lazy(&2, Maybe<&2, O.Found>, ((dc_l12.val(F.Folded.ar(fx), self))), u => Some{dc_l12.build(((F.Folded.ar(fx))), ((self)))}, u => None{}), u => None{})
+  H.if_lazy(&2, Maybe<&2, O.Found>, (Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsAND{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), Bool.and(dc_l12.leg((F.Folded.ar(fx)), fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0), True{}), Bool.and(dc_l12.leg((F.Folded.ar(fx)), fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(1)), 0), False{}), U32.is_eq(dc_l12.x((F.Folded.ar(fx)), self), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(1)), 0))), U32.to_nat(0)), 0))))))), u => H.if_lazy(&2, Maybe<&2, O.Found>, ((U32.is_eq(U32.add(dc_ival(dc_val((F.Folded.ar(fx)), dc_l12.c1((F.Folded.ar(fx)), self))), 1), U32.sub(dc_ival(dc_val((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(1)), 0))), U32.to_nat(1)), 0))), 1)))), u => Some{dc_l12.build(((F.Folded.ar(fx))), ((self)))}, u => None{}), u => None{})
 
 # ---- rules 4 and 5 -- op.py:99 and op.py:102-103. The two `fast_idiv` rules,
 
 def dc_l4(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l4.pat(F.Folded.ar(fx), fx, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsTRUNCDIV{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), Bool.and(dc_hit((F.Folded.ar(fx)), self), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0), 0)))),
     u => dc_idiv(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), dc_ival(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))),
                         dc_l4.small(ar, fx, self)),
     u => None{})
-
-def dc_l5.body(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
-  dc_l5.build(ar, self, dc_idiv(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0),
-                                dc_ival(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))),
-                                dc_l4.small(ar, fx, self)))
 
 # `x - d * q` -- op.py:103, and `-` is `dc_sub` (divergence B). `MUL` is
 
 def dc_l5(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l5.pat(F.Folded.ar(fx), fx, self),
-    u => dc_l5.body(ar, fx, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsTRUNCMOD{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), Bool.and(dc_hit((F.Folded.ar(fx)), self), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0), 0)))),
+    u => dc_l5.build(ar, self, dc_idiv(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), dc_ival(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), dc_l4.small(ar, fx, self))),
     u => None{})
 
 def dc_l3.body(+ar: O.Arena,+self: U32) -> O.Found:
@@ -1278,12 +1073,9 @@ def dc_l3.body(+ar: O.Arena,+self: U32) -> O.Found:
 
 def dc_l3(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l3.pat(F.Folded.ar(fx), fx, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsTRUNCDIV{}), Bool.and(dc_isn2((F.Folded.ar(fx)), self), Bool.and(dc_hit((F.Folded.ar(fx)), self), Bool.and(U32.is_ne(dc_cval((F.Folded.ar(fx)), self), 0), dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((F.Folded.ar(fx)), self)), U32.to_nat(0)), 0), 0))))),
     u => Some{dc_l3.body(ar, self)},
     u => None{})
-
-def dc_l18.pat(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsMAX{}), dc_isn2(ar, self))
 
 def dc_l18.body(+ar: O.Arena, +self: U32) -> O.Found:
   +a = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)
@@ -1293,7 +1085,7 @@ def dc_l18.body(+ar: O.Arena, +self: U32) -> O.Found:
 
 def dc_l18(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
   +ar: O.Arena = F.Folded.ar(fx)
-  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l18.pat(F.Folded.ar(fx), self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, Bool.and(O.eq_op(O.Node.op(O.Arena.node((F.Folded.ar(fx)), self)), O.OpsMAX{}), dc_isn2((F.Folded.ar(fx)), self)),
     u => Some{dc_l18.body(ar, self)},
     u => None{})
 
@@ -1325,16 +1117,10 @@ def dc_l_try.pick(+ok: Bool, +fx: F.Folded, +self: U32, +acc: Hit,+tag: U32) -> 
     case True{}: dc_l_apply.pick((tag), (fx), (self), (acc))
     case False{}: acc
 
-def dc_l_try(+e: O.PMEntry, +fx: F.Folded, +self: U32, +acc: Hit) -> Hit:
-  dc_l_try.pick(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(F.Folded.ar(fx), self))),
-                         O.pm_early(dc_l_tab(True{}), F.Folded.ar(fx), self,
-                                    O.PMEntry.rej(e))),
-                fx, self, acc, O.PMEntry.tag(e))
-
 def dc_l_scan(+todo: List<&2, O.PMEntry>, +fx: F.Folded, +self: U32,+acc: Hit) -> Hit:
   match todo:
     case Nil{}: acc
-    case e <> t: dc_l_scan(t, fx, self, dc_l_try(e, fx, self, acc))
+    case e <> t: dc_l_scan(t, fx, self, dc_l_try.pick(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(F.Folded.ar(fx), self))), O.pm_early(dc_l_tab(True{}), F.Folded.ar(fx), self, O.PMEntry.rej(e))), fx, self, acc, O.PMEntry.tag(e)))
 
 def rw_l(+g: Gate,+n: U32) -> Hit:
   +disable_fast_idiv: Bool = False{}
@@ -1344,26 +1130,17 @@ def rw_l(+g: Gate,+n: U32) -> Hit:
 
 # `UPat.var("x", dtypes.ints)%UPat.cvar("c")` -- op.py:74. The lambda tests
 
-def dc_s2.put(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
-  match ok:
-    case True{}: Some{dc_band(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), dc_cminus1(ar, self))}
-    case False{}: None{}
-
 def dc_s2.go(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
-  dc_s2.put(ar, self,
-            Bool.and(dc_isn2(ar, self),
+  H.if_lazy(&2, Maybe<&2, O.Found>, (Bool.and(dc_isn2(ar, self),
               Bool.and(dc_hit(ar, self),
                 Bool.and(dc_is_pow2(dc_ival(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)))),
-                 dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), 0)))))
-
-def dc_s2(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
-  dc_s2.go(F.Folded.ar(fx), fx, self)
+                 dc_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), 0))))), w0 => Some{dc_band(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), U32.sub(dc_ival(dc_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), 1))}, w0 => None{})
 
 def dc_s_apply.pick(+tag: U32, +fx: F.Folded, +self: U32, +acc: Hit) -> Hit:
   match tag:
-    case 0: dc_s_fold(acc, 0, dc_s0(fx, self))
+    case 0: dc_s_fold(acc, 0, dc_s0.go(F.Folded.ar(fx), fx, self))
     case 1: dc_s_fold(acc, 1, dc_s1(fx, self))
-    case 2: dc_s_fold(acc, 2, dc_s2(fx, self))
+    case 2: dc_s_fold(acc, 2, dc_s2.go(F.Folded.ar(fx), fx, self))
     case 3: dc_s_fold(acc, 3, dc_s3(fx, self))
     case 4: dc_s_fold(acc, 4, dc_s4(fx, self))
     case _: acc
@@ -1373,16 +1150,10 @@ def dc_s_try.pick(+ok: Bool, +fx: F.Folded, +self: U32, +acc: Hit,+tag: U32) -> 
     case True{}: dc_s_apply.pick((tag), (fx), (self), (acc))
     case False{}: acc
 
-def dc_s_try(+e: O.PMEntry, +fx: F.Folded, +self: U32, +acc: Hit) -> Hit:
-  dc_s_try.pick(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(F.Folded.ar(fx), self))),
-                         O.pm_early(dc_s_tab(False{}, False{}), F.Folded.ar(fx), self,
-                                    O.PMEntry.rej(e))),
-                fx, self, acc, O.PMEntry.tag(e))
-
 def dc_s_scan(+todo: List<&2, O.PMEntry>, +fx: F.Folded, +self: U32,+acc: Hit) -> Hit:
   match todo:
     case Nil{}: acc
-    case e <> t: dc_s_scan(t, fx, self, dc_s_try(e, fx, self, acc))
+    case e <> t: dc_s_scan(t, fx, self, dc_s_try.pick(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(F.Folded.ar(fx), self))), O.pm_early(dc_s_tab(False{}, False{}), F.Folded.ar(fx), self, O.PMEntry.rej(e))), fx, self, acc, O.PMEntry.tag(e)))
 
 def simplifying_rewrite_patterns(+threefry: Bool, +fx: F.Folded,+self: U32) -> Hit:
   dc_s_scan(O.PMEntrys.es(dc_s_tab(False{}, threefry)), fx, self, miss(F.Folded.ar(fx)))
@@ -1395,15 +1166,10 @@ def rw_s(+g: Gate,+n: U32) -> Hit:
 def tf_hit() -> Hit:
   simplifying_rewrite_patterns(True{}, F.folded(Gate.ar(fixtures())), Gate.tf(fixtures()))
 
-def dc_rejstr.add(+acc: String, +nm: String, first: Bool) -> String:
-  match first:
-    case True{}: nm
-    case False{}: String.concat([acc, ",", nm])
-
 def dc_rejstr.step(+l: List<&2, O.Op>, +acc: String) -> String:
   match l:
     case Nil{}: acc
-    case o <> t: dc_rejstr.step(t, dc_rejstr.add(acc, dc_opname(o), U32.is_eq(U32.from_nat(String.length((acc))), 0)))
+    case o <> t: dc_rejstr.step(t, H.if_lazy(&2, String, (U32.is_eq(U32.from_nat(String.length((acc))), 0)), w0 => (dc_opname(o)), w0 => String.concat([acc, ",", (dc_opname(o))])))
 
 def dc_rejstr(m: Maybe<&2, O.PMEntry>) -> String:
   match m:

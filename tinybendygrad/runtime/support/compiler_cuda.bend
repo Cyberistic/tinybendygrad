@@ -40,17 +40,13 @@ def rst.go(+bs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
 # `str.replace(find, repl)`, EVERY occurrence, in order
 def hc(+cs: List<&2, Char>) -> Char: Maybe.default(&2, Char, List.head(&2, Char, cs), ' ')
 
-def rp.at(+cs: List<&2, Char>, +find: List<&2, Char>) -> Bool:
-  Bool.and(Bool.not(List.is_empty(&2, Char, cs)), Bool.and(Bool.not(List.is_empty(&2, Char, find)),
-    Char.is_eq(hc(cs), hc(find))))
-
 def rp.go(+k: Nat, +cs: List<&2, Char>, +find: List<&2, Char>, +repl: List<&2, Char>,
           +acc: List<&2, Char>) -> List<&2, Char>:
   match k:
     case 0n: acc
     case 1n+p: match cs:
       case Nil{}: acc
-      case h <> t: Bool.pick(List<&2, Char>, rp.at(cs, find),
+      case h <> t: Bool.pick(List<&2, Char>, Bool.and(Bool.not(List.is_empty(&2, Char, cs)), Bool.and(Bool.not(List.is_empty(&2, Char, find)), Char.is_eq(hc(cs), hc(find)))),
         rp.go(p, List.drop(&2, Char, (t), (Nat.sub(String.length(String.from_list(find)), 1n))), find, repl,
           List.append(&2, Char, acc, repl)),
         rp.go(p, t, find, repl, List.append(&2, Char, acc, [h])))

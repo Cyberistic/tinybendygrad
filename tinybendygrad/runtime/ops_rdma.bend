@@ -184,16 +184,13 @@ def log_page(+align: U32) -> U32:
 def has_page(align: U32) -> Bool: Bool.not(U32.is_zero(log_page(align)))
 
 # ops_rdma.py:49 -- `[p + off for p, size in paddrs for off in range(0, size, 1 <<
-def npages_of(+size: U32, +lp: U32) -> U32:
-  Bool.pick(U32, U32.is_zero(lp), 0, U32.div(size, U32.shln(1, U32.to_nat(lp))))
-
 def npages.go(n: Nat, ss: List<&2, U32>, +lp: U32, acc: U32) -> U32:
   match n:
     case 0n: acc
     case 1n+m:
       match ss:
         case Nil{}: acc
-        case s <> r: npages.go(m, r, lp, U32.add(acc, npages_of(s, lp)))
+        case s <> r: npages.go(m, r, lp, U32.add(acc, Bool.pick(U32, U32.is_zero(lp), 0, U32.div(s, U32.shln(1, U32.to_nat(lp))))))
 
 def npages(+ss: List<&2, U32>, +lp: U32) -> U32:
   npages.go(List.length(&2, U32, ss), ss, lp, 0)

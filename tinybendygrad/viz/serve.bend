@@ -84,13 +84,10 @@ def head_of(cs: List<&2, Char>) -> Char:
     case Nil{}: Char.from_u32(48)
     case w <> _r: w
 
-def parse_step(isdig: Bool, +acc: P, h: Char) -> P:
-  Bool.pick(P, isdig, P{U32.add(U32.mul(P.num(acc), 10), U32.sub(Char.to_u32((h)), 48)), P.live(acc)}, P{P.num(acc), False{}})
-
 def parse_go(cs: List<&2, Char>, +acc: P) -> P:
   match cs:
     case Nil{}: acc
-    case +h <> t: parse_go(t, parse_step(Char.is_digit(h), acc, h))
+    case +h <> t: parse_go(t, Bool.pick(P, (Char.is_digit(h)), P{U32.add(U32.mul(P.num(acc), 10), U32.sub(Char.to_u32((h)), 48)), P.live(acc)}, P{P.num(acc), False{}}))
 
 def parse(s: String) -> P: parse_go(String.to_list(s), P{0, True{}})
 
@@ -98,8 +95,6 @@ def alldig(cs: List<&2, Char>, +ok: Bool) -> Bool:
   match cs:
     case Nil{}: ok
     case +h <> t: alldig(t, Bool.and(ok, Char.is_digit(h)))
-
-def is_digits(+s: String) -> Bool: Bool.pick(Bool, String.is_empty(s), False{}, alldig(String.to_list(s), True{}))
 
 def ord1(cs: List<&2, Char>) -> U32:
   match cs:
@@ -236,9 +231,7 @@ def filter_keys(kvs: List<&2, Kv>) -> List<&2, Kv>:
 # upstream's `srender` is at `uop/ops.py:76`. `uop/render.bend`'s `sint_show` is
 def v_of(hi: U32, lo: U32) -> H.I64: H.i64_of_hi_lo(hi, lo)
 
-def dec_of.at(+hi: U32, +lo: U32) -> String: Bool.pick(String, U32.is_zero(hi), U32.show(lo), H.i64_text(v_of(hi, lo)))
-
-def dec_of(+v: H.I64) -> String: dec_of.at(H.hi32(v), H.lo32(v))
+def dec_of(+v: H.I64) -> String: Bool.pick(String, U32.is_zero((H.hi32(v))), U32.show((H.lo32(v))), H.i64_text(v_of((H.hi32(v)), (H.lo32(v)))))
 
 def sint_str(s: O.Sint) -> String:
   match s:
@@ -423,34 +416,16 @@ def tl_name(e: Ev) -> String:
 def tl_emit(d: DevEv, st: U32, +ni: U32, +fi: U32, +acc: TlAcc) -> TlAcc:
   TlAcc{pack_u32(pack_u32(pack_u32(pack_u32(pack_u32(TlAcc.bs(acc), ni), 0), 0), st), fi), TlAcc.sc(acc), ni, fi, U32.add(TlAcc.n(acc), 1), TlAcc.start(acc)}
 
-def tl_emit.fmt(d: DevEv, st: U32, fj: String, +acc: TlAcc) -> TlAcc:
-  tl_emit(d, st, TlAcc.ni(acc), TlAcc.fi(acc), enum_at(enum_pos(TlAcc.sc(acc), fj), acc, False{}))
-
-def tl_emit.all(d: DevEv, st: U32, +nm: String, +fmt: List<&2, Kv>, +acc: TlAcc) -> TlAcc:
-  tl_emit.fmt(d, st, json_obj(fmt), enum_at(enum_pos(TlAcc.sc(acc), nm), acc, True{}))
-
-def tl_step.put.at(st: Maybe<&2, U32>, +d: DevEv, +acc: TlAcc) -> TlAcc:
-  tl_emit.all(d, Maybe.default(&2, U32, (st), 0), tl_name(Ev.of(d)), tl_fmt(Ev.of(d), Dur.dur(d)), acc)
-
-def tl_step.put(+d: DevEv, +acc: TlAcc) -> TlAcc: tl_step.put.at(rel_ts(St.t(d), TlAcc.start(acc)), d, acc)
-
-def keep_of(+d: DevEv) -> Bool: Bool.not(Bool.or(U32.is_zero(F32.to_u32((Dur.dev(d)))), is_point((Ev.of(d)))))
-
 def tl_go(evs: List<&2, DevEv>, +acc: TlAcc) -> TlAcc:
   match evs:
     case Nil{}: acc
-    case +h <> t: Bool.pick(TlAcc, keep_of(h), tl_go(t, acc), tl_step.put(h, acc))
+    case +h <> t: Bool.pick(TlAcc, Bool.not(Bool.or(U32.is_zero(F32.to_u32((Dur.dev(h)))), is_point((Ev.of(h))))), tl_go(t, acc), tl_emit(h, (Maybe.default(&2, U32, ((rel_ts(St.t(h), TlAcc.start(acc)))), 0)), TlAcc.ni((enum_at(enum_pos(TlAcc.sc(acc), (tl_name(Ev.of(h)))), acc, True{}))), TlAcc.fi((enum_at(enum_pos(TlAcc.sc(acc), (tl_name(Ev.of(h)))), acc, True{}))), enum_at(enum_pos(TlAcc.sc((enum_at(enum_pos(TlAcc.sc(acc), (tl_name(Ev.of(h)))), acc, True{}))), (json_obj((tl_fmt(Ev.of(h), Dur.dur(h)))))), (enum_at(enum_pos(TlAcc.sc(acc), (tl_name(Ev.of(h)))), acc, True{})), False{})))
 
 # SECTION 10 -- `encode_mem_free` -- serve.py:257-263.
 def in_list(xs: List<&2, U32>, +v: U32) -> Bool:
   match xs:
     case Nil{}: False{}
     case +h <> t: Bool.pick(Bool, U32.is_eq(h, v), True{}, in_list(t, v))
-
-def buf_mode(+num: U32, +ins: List<&2, U32>, +outs: List<&2, U32>) -> U32:
-  Bool.pick(U32, in_list(ins, num),
-            Bool.pick(U32, in_list(outs, num), 2, 1),
-            Bool.pick(U32, in_list(outs, num), 1, 0))
 
 def buf_num.go(bufs: List<&2, U32>, +key: U32, +i: U32) -> Maybe<&2, U32>:
   match bufs:
@@ -485,7 +460,7 @@ def memfree_row.pack(t: (List<&2, String> & U32), run: U32, num: U32, mode: U32)
   (pack_u32(pack_u32(pack_u32(List.append(&2, U32, (Nil{}), [U32.and((U32.and(mode, 255)), 255)]), run), nid), num), tbl, True{})
 
 def memfree_row.mk(+num: U32, +u: Exec, +sc: List<&2, String>) -> (List<&2, U32> & List<&2, String> & Bool):
-  memfree_row.pack(enum_pos(sc, Exec.nm(u)), Exec.num(u), num, buf_mode(num, Exec.ins(u), Exec.outs(u)))
+  memfree_row.pack(enum_pos(sc, Exec.nm(u)), Exec.num(u), num, Bool.pick(U32, in_list((Exec.ins(u)), num), Bool.pick(U32, in_list((Exec.outs(u)), num), 2, 1), Bool.pick(U32, in_list((Exec.outs(u)), num), 1, 0)))
 
 def memfree_row.at(m: Maybe<&2, U32>, u: Exec, sc: List<&2, String>) -> (List<&2, U32> & List<&2, String> & Bool):
   match m:
@@ -527,13 +502,6 @@ def second_of(ss: List<&2, String>) -> String:
     case Nil{}: ""
     case _h <> t: first_of_str(t)
 
-def dev_base.digit(+p1: String) -> Bool: Bool.and(Bool.not(Bool.pick(Bool, String.is_empty(p1), True{}, False{})), is_digits(p1))
-
-def dev_base.at2(+parts: List<&2, String>, +p1: String) -> String:
-  Bool.pick(String, dev_base.digit(p1), String.concat([first_of_str(parts), ":", p1]), first_of_str(parts))
-
-def dev_base.at(+parts: List<&2, String>) -> String: dev_base.at2(parts, second_of(parts))
-
 def special_of(+p0: String) -> U32:
   Bool.pick(U32, String.eq(p0, "GC"), 0,
     Bool.pick(U32, String.eq(p0, "USER"), 1,
@@ -542,10 +510,7 @@ def special_of(+p0: String) -> U32:
 
 def ds_k(+k: String) -> String: k
 
-def ds_join(+k: String, +sp0: U32, +base: String) -> String:
-  String.concat([Bool.pick(String, String.ends_with(((k)), " Memory"), "true", "false"), "/", U32.show(sp0), "/", base, "/", ds_k(k)])
-
-def device_sort_fn.at(+k: String, +sp0: U32) -> String: ds_join(ds_k(k), sp0, dev_base.at(cl(first_of_str(sp((ds_k(k)))))))
+def device_sort_fn.at(+k: String, +sp0: U32) -> String: String.concat([Bool.pick(String, String.ends_with((((ds_k(k)))), " Memory"), "true", "false"), "/", U32.show(sp0), "/", (Bool.pick(String, Bool.and(Bool.not(Bool.pick(Bool, String.is_empty((second_of((cl(first_of_str(sp((ds_k(k))))))))), True{}, False{})), Bool.pick(Bool, String.is_empty((second_of((cl(first_of_str(sp((ds_k(k))))))))), False{}, alldig(String.to_list((second_of((cl(first_of_str(sp((ds_k(k))))))))), True{}))), String.concat([first_of_str((cl(first_of_str(sp((ds_k(k))))))), ":", (second_of((cl(first_of_str(sp((ds_k(k))))))))]), first_of_str((cl(first_of_str(sp((ds_k(k))))))))), "/", ds_k((ds_k(k)))])
 
 
 def dbl(+v: H.I64) -> H.I64: H.i64_add(v, v)

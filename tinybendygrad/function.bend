@@ -55,31 +55,18 @@ def fn_isvar.of(+op: O.Op, arg: O.Arg, zero: Bool) -> Bool:
 
 def fn_isvar(+f: O.Found) -> Bool:
   fn_isvar.of(fn_op(f), fn_arg(f), H.when_some(&2, &2, List<&2, O.Sint>, Bool, (T.tn_dims(T.tn_new(O.Found.ar(f), O.Found.i(f)))), ds => List.is_empty(&2, O.Sint, ds), False{}))
-def fn_implicit.alloc(+f: O.Found, start: U32) -> Bool:
-  Bool.and(O.eq_op(fn_op(f), O.OpsALLOC{}),
-           Bool.and(fn_bor.of(fn_arg(f)), U32.is_lt(fn_slot.of(fn_arg(f)), start)))
-
 def fn_implicit(+f: O.Found, start: U32) -> Bool:
   Bool.or(Bool.and(fn_isvar(f), U32.is_eq(fn_slot.of(fn_arg(f)), FN_NEG1())),
-          Bool.or(O.eq_op(fn_op(f), O.OpsBUFFER{}), fn_implicit.alloc(f, start)))
+          Bool.or(O.eq_op(fn_op(f), O.OpsBUFFER{}), Bool.and(O.eq_op(fn_op(f), O.OpsALLOC{}), Bool.and(fn_bor.of(fn_arg(f)), U32.is_lt(fn_slot.of(fn_arg(f)), start)))))
 
 # SECTION B -- `UOp.buf_uop` (ops.py:911). `ops.bend` carries it as
-def fn_buf_stop(+op: O.Op, has_src: Bool) -> Bool:
-  Bool.or(Bool.not(has_src),
-          Bool.or(O.eq_op(op, O.OpsBUFFER{}),
-                  Bool.or(O.eq_op(op, O.OpsALLOC{}),
-                          Bool.or(O.eq_op(op, O.OpsPARAM{}), O.eq_op(op, O.OpsSTAGE{})))))
-
 def fn_buf.go(xs: List<&2, U32>, +ar: O.Arena, u: U32) -> U32:
   match xs:
     case Nil{}: u
     case _ <> t: fn_buf.go(t, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))
 
-def fn_buf.node(+op: O.Op, +src: List<&2, U32>, +g: O.Found) -> U32:
-  Bool.pick(U32, fn_buf_stop(op, List.is_empty(&2, U32, src)), fn_u(g), fn_buf.go(src, O.Found.ar(g), fn_u(g)))
-
 def fn_buf(+f: O.Found) -> U32:
-  fn_buf.node(fn_op(f), O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), f)
+  Bool.pick(U32, Bool.or(Bool.not((List.is_empty(&2, U32, (O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))))))), Bool.or(O.eq_op((fn_op(f)), O.OpsBUFFER{}), Bool.or(O.eq_op((fn_op(f)), O.OpsALLOC{}), Bool.or(O.eq_op((fn_op(f)), O.OpsPARAM{}), O.eq_op((fn_op(f)), O.OpsSTAGE{}))))), fn_u(f), fn_buf.go((O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f)))), O.Found.ar(f), fn_u(f)))
 
 # SECTION C -- `add_to_ctx` (function.py:9-13).
 type FnCtx is Data:
@@ -167,23 +154,8 @@ def fn_valinv.of(m: Maybe<&1, U32>, +ar: O.Arena) -> Bool:
     case Some{+b}: F.is_invalid(ar, b)
     case _: False{}
 
-def fn_valinv.of2(+fx: F.Folded, +ar: O.Arena, u: U32) -> Bool:
-  fn_valinv.of(F.fold.base(ar, F.Folded.t(fx), u), ar)
-
-def fn_valinv(+f: O.Found) -> Bool:
-  fn_valinv.of2(F.folded(O.Found.ar(f)), O.Found.ar(f), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), U32.to_nat(1)), 0))
-
-def fn_store_hit.buf(+f: O.Found) -> Bool:
-  fn_realized(O.Found{O.Found.ar(f), fn_buf(O.Found{O.Found.ar(f), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), U32.to_nat(0)), 0)})})
-
-def fn_isstore(+f: O.Found) -> Bool:
-  Bool.and(O.eq_op(fn_op(f), O.OpsSTORE{}), U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))))), 2))
-
-def fn_inv_ins(+ar: O.Arena, +g: O.Found, +acc: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, acc, [fn_buf(O.Found{O.Found.ar(g), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(g), O.Found.i(g))), U32.to_nat(0)), 0)})])
-
 def fn_inv_put(+ar: O.Arena, +g: O.Found, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, Bool.and(fn_isstore(g), Bool.and(fn_valinv(g), Bool.not(fn_store_hit.buf(g)))), fn_inv_ins(ar, g, acc), acc)
+  Bool.pick(List<&2, U32>, Bool.and(Bool.and(O.eq_op(fn_op(g), O.OpsSTORE{}), U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(g), O.Found.i(g))))), 2)), Bool.and(fn_valinv.of(F.fold.base((O.Found.ar(g)), F.Folded.t((F.folded(O.Found.ar(g)))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(g), O.Found.i(g))), U32.to_nat(1)), 0))), (O.Found.ar(g))), Bool.not(fn_realized(O.Found{O.Found.ar(g), fn_buf(O.Found{O.Found.ar(g), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(g), O.Found.i(g))), U32.to_nat(0)), 0)})})))), List.append(&2, U32, acc, [fn_buf(O.Found{O.Found.ar(g), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(g), O.Found.i(g))), U32.to_nat(0)), 0)})]), acc)
 
 def fn_inv_go(xs: List<&2, U32>, +ar: O.Arena, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
@@ -202,22 +174,15 @@ def Ren.acc(r: Ren) -> List<&2, U32>:
   match r:
     case Ren{n, inv, acc}: acc
 
-def fn_renum.slot(+hit: Bool, n: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, hit, List.append(&2, U32, acc, [n]), acc)
-
 def fn_renum.emit(+r: Ren, +g: O.Found) -> Ren:
   match r:
     case Ren{+n, +inv, +acc}: Ren{U32.add(n, H.if_lazy(&2, U32, (List.contains(U32, U32.is_eq, inv, fn_u(g))), u => 1, u => 0)), inv,
-                                  fn_renum.slot(List.contains(U32, U32.is_eq, inv, fn_u(g)), n, acc)}
+                                  Bool.pick(List<&2, U32>, (List.contains(U32, U32.is_eq, inv, fn_u(g))), List.append(&2, U32, acc, [n]), acc)}
 
 def fn_renum.go(xs: List<&2, U32>, +ar: O.Arena, +r: Ren) -> Ren:
   match xs:
     case Nil{}: r
     case h <> t: fn_renum.go(t, ar, fn_renum.emit(r, O.Found{ar, h}))
-
-def fn_renum.go2(+f: O.Found, inv: List<&2, U32>) -> List<&2, U32>:
-  Ren.acc(fn_renum.go(O.UOp.toposort(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f)),
-                     O.Found.ar(f), Ren{0, inv, Nil{}}))
 
 # SECTION F -- `pm_ctx` (function.py:19-25), as a `Data` rule table and THIS
 def pm_ctx() -> O.PMEntrys:
@@ -276,14 +241,12 @@ def fn_try(claimed: Bool, tag: U32, +ar: O.Arena, +c: FnCtx, +g: O.Found) -> Fir
     case _: Fired{False{}, c}
 
 # function.py:78 -- "caller-owned storage left in the graph becomes implicit
-def fn_scan.keep(+c: FnCtx, +f: Fired) -> FnCtx:
-  Bool.pick(FnCtx, Fired.ok(f), Fired.ctx(f), c)
-
 def fn_scan.put.go(todo: List<&2, O.PMEntry>, +g: O.Found, +ar: O.Arena, +c: FnCtx) -> FnCtx:
   match todo:
     case Nil{}: c
-    case +e <> t: fn_scan.put.go(t, g, ar, fn_scan.keep(c, fn_try(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(ar, fn_u(g)))),
-                                                                O.PMEntry.tag(e), ar, c, g)))
+    case +e <> t: fn_scan.put.go(t, g, ar, Bool.pick(FnCtx, Fired.ok((fn_try(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(ar, fn_u(g)))),
+                                                                O.PMEntry.tag(e), ar, c, g))), Fired.ctx((fn_try(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(ar, fn_u(g)))),
+                                                                O.PMEntry.tag(e), ar, c, g))), c))
 
 def fn_scan.put2(+g: O.Found, +ar: O.Arena, +c: FnCtx, rules: O.PMEntrys) -> FnCtx:
   fn_scan.put.go(O.PMEntrys.es(rules), g, ar, c)
@@ -292,10 +255,6 @@ def fn_scan(xs: List<&2, U32>, +ar: O.Arena, +c: FnCtx, +rules: O.PMEntrys) -> F
   match xs:
     case Nil{}: c
     case u <> t: fn_scan(t, ar, fn_scan.put2(O.Found{ar, u}, ar, c, rules), rules)
-
-def fn_pm_ctx(+f: O.Found, +c: FnCtx) -> FnCtx:
-  fn_scan(List.reverse(&2, U32, O.UOp.toposort(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f))),
-          O.Found.ar(f), c, pm_ctx())
 
 # SECTION G -- `_function` (function.py:39-98) and `function` (101-113).
 type Fn is Data:
@@ -486,12 +445,8 @@ def ctx_ops.go(+ar: O.Arena, xs: List<&2, U32>, +acc: List<&2, String>) -> List<
 def ctx_ops(ar: O.Arena, c: FnCtx) -> String:
   String.join(ctx_ops.go(ar, FnCtx.us(c), Nil{}), "|")
 
-def pctx_row(c0: FnCtx, +bot: FnCtx, +top: FnCtx, +ar: O.Arena) -> String:
-  String.concat(["bot=", U32.show(FnCtx.n(bot)), "/", ctx_ops(ar, bot),
-                 " top=", U32.show(FnCtx.n(top)), "/", ctx_ops(ar, top)])
-
 def pctx_of(+c0: FnCtx, +f: O.Found) -> String:
-  pctx_row(c0, fn_pm_ctx(f, c0), fn_scan(O.UOp.toposort(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f)), O.Found.ar(f), c0, pm_ctx()), O.Found.ar(f))
+  String.concat(["bot=", U32.show(FnCtx.n((fn_scan(List.reverse(&2, U32, O.UOp.toposort(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f))), O.Found.ar(f), c0, pm_ctx())))), "/", ctx_ops((O.Found.ar(f)), (fn_scan(List.reverse(&2, U32, O.UOp.toposort(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f))), O.Found.ar(f), c0, pm_ctx()))), " top=", U32.show(FnCtx.n((fn_scan(O.UOp.toposort(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f)), O.Found.ar(f), c0, pm_ctx())))), "/", ctx_ops((O.Found.ar(f)), (fn_scan(O.UOp.toposort(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f)), O.Found.ar(f), c0, pm_ctx())))])
 
 
 def fx_aft(+ar: O.Arena, d: U32, g: U32) -> O.Found:
@@ -618,7 +573,7 @@ def fn_slots.go(xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
     case h <> t: fn_slots.go(t, List.append(&2, String, acc, [U32.show(h)]))
 
 def fn_slots_row(+g: O.Found) -> String:
-  String.concat([String.join(fn_slots.go(fn_renum.go2(g, fn_invalid(g)), Nil{}), "|"),
+  String.concat([String.join(fn_slots.go(Ren.acc(fn_renum.go(O.UOp.toposort(O.Arena.budget(O.Found.ar(g)), O.Found.ar(g), O.Found.i(g)), O.Found.ar(g), Ren{0, (fn_invalid(g)), Nil{}})), Nil{}), "|"),
                  "@", U32.show(fn_ctx_n(O.UOp.toposort(O.Arena.budget(O.Found.ar(g)), O.Found.ar(g), fn_u(g))))])
 
 def renum_one() -> String:
@@ -706,27 +661,14 @@ def ret_int() -> String:
 def ret_none() -> String:
   String.concat(["ret_none=|", fn_ret_msg(FnRet{2, 1})])
 
-def imp_one.of(+g: O.Found) -> String:
-  String.concat(["imp_one=|", fn_implicit_msg.of([fn_u(g)], "f5", O.Found.ar(g))])
-
 def imp_one() -> String:
-  imp_one.of(fx_nbuf(0, 4))
-
-def imp_two.of(+g0: O.Found, +g1: O.Found) -> String:
-  String.concat(["imp_two=|", fn_implicit_msg.of([fn_u(g0), fn_u(g1)], "f5", O.Found.ar(g0))])
+  String.concat(["imp_one=|", fn_implicit_msg.of([fn_u((fx_nbuf(0, 4)))], "f5", O.Found.ar((fx_nbuf(0, 4))))])
 
 def imp_two() -> String:
-  imp_two.of(fx_nbuf(0, 4), fx_nbuf(1, 4))
-
-def imp_tail.of2(+g: O.Found, +c: FnCtx) -> String:
-  String.concat(["imp_tail=", U32.show(fn_ctx_n(fn_imp_take(List.drop(&2, U32, FnCtx.us(c), U32.to_nat(0)), O.Found.ar(g), Nil{}))),
-                 "/", U32.show(fn_ctx_n(fn_imp_take(List.drop(&2, U32, FnCtx.us(c), U32.to_nat(1)), O.Found.ar(g), Nil{})))])
-
-def imp_tail.of(+g: O.Found) -> String:
-  imp_tail.of2(g, fn_add(O.Found.ar(g), FnCtx{Nil{}, Nil{}, 0, False{}, 0}, fn_u(g)))
+  String.concat(["imp_two=|", fn_implicit_msg.of([fn_u((fx_nbuf(0, 4))), fn_u((fx_nbuf(1, 4)))], "f5", O.Found.ar((fx_nbuf(0, 4))))])
 
 def imp_tail() -> String:
-  imp_tail.of(fx_nbuf(0, 4))
+  String.concat(["imp_tail=", U32.show(fn_ctx_n(fn_imp_take(List.drop(&2, U32, FnCtx.us((fn_add(O.Found.ar((fx_nbuf(0, 4))), FnCtx{Nil{}, Nil{}, 0, False{}, 0}, fn_u((fx_nbuf(0, 4)))))), U32.to_nat(0)), O.Found.ar((fx_nbuf(0, 4))), Nil{}))), "/", U32.show(fn_ctx_n(fn_imp_take(List.drop(&2, U32, FnCtx.us((fn_add(O.Found.ar((fx_nbuf(0, 4))), FnCtx{Nil{}, Nil{}, 0, False{}, 0}, fn_u((fx_nbuf(0, 4)))))), U32.to_nat(1)), O.Found.ar((fx_nbuf(0, 4))), Nil{})))])
 
 def dep_enter() -> String:
   String.concat(["dep_enter=", U32.show(Fn.depth(fn_enter(Fn.of())))])
@@ -758,18 +700,8 @@ def fac_fresh() -> String:
 def fac_diff() -> String:
   String.concat(["fac_diff=", bshow(fac_eq.of(function_(True{}, False{}, False{}), function_(False{}, False{}, False{})))])
 
-def callu_ops.of3(+g: O.Found, +xs: List<&2, U32>, n: U32) -> String:
-  String.concat(["callu_ops=", U32.show(n), "/",
-                 ctx_ops(O.Found.ar(g), FnCtx{xs, Nil{}, 0, False{}, 0})])
-
-def callu_ops.of2(+g: O.Found, +xs: List<&2, U32>) -> String:
-  callu_ops.of3(g, xs, U32.from_nat(List.length(&2, U32, xs)))
-
-def callu_ops.of(+g: O.Found) -> String:
-  callu_ops.of2(g, Dedup.r(fn_call_uops.of([fn_u(g), 7, fn_u(g)], Dedup{Nil{}})))
-
 def callu_ops() -> String:
-  callu_ops.of(fx_buf(0, 4, Some{0}))
+  String.concat(["callu_ops=", U32.show((U32.from_nat(List.length(&2, U32, (Dedup.r(fn_call_uops.of([fn_u((fx_buf(0, 4, Some{0}))), 7, fn_u((fx_buf(0, 4, Some{0})))], Dedup{Nil{}}))))))), "/", ctx_ops(O.Found.ar((fx_buf(0, 4, Some{0}))), FnCtx{(Dedup.r(fn_call_uops.of([fn_u((fx_buf(0, 4, Some{0}))), 7, fn_u((fx_buf(0, 4, Some{0})))], Dedup{Nil{}}))), Nil{}, 0, False{}, 0})])
 
 def trace0() -> String:
   String.concat(["trace0=|", fn_trace.of(0, U32.show(3735928559), U32.show(12), "f5")])

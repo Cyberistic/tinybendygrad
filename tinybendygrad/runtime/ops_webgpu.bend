@@ -181,15 +181,10 @@ def sync_us.go(n: Nat, +pos: U32, +at: U32, cs: List<&2, Char>) -> U32:
         case h <> t: sync_us.go(m, U32.add(pos, 1),
           Bool.pick(U32, Char.is_eq(h, Char.from_u32(95)), U32.add(pos, 1), at), t)
 
-def sync_us(+cs: List<&2, Char>) -> U32: sync_us.go((List.length(&2, Char, cs)), 0, 0, cs)
-
-def sync_tail(+s: String) -> String: String.drop(s, U32.to_nat(sync_us(String.to_list(s))))
-
-def sync_name.of.err(+which: U32, status: U32) -> String:
-  Bool.pick(String, U32.is_eq(status, 2), sync_name.two(which), sync_name.three(which))
+def sync_tail(+s: String) -> String: String.drop(s, U32.to_nat(sync_us.go((List.length(&2, Char, (String.to_list(s)))), 0, 0, (String.to_list(s)))))
 
 def sync_name.of(+which: U32, +status: U32) -> String:
-  Bool.pick(String, U32.is_eq(status, 1), "Success", sync_name.of.err(which, status))
+  Bool.pick(String, U32.is_eq(status, 1), "Success", Bool.pick(String, U32.is_eq(status, 2), sync_name.two(which), sync_name.three(which)))
 
 # ops_webgpu.py:11, :166-190 -- device init. The order is the ported structure
 
@@ -240,11 +235,8 @@ def dev.request_adapter(d: Dev, backend_name: String) -> Dev:
       Dev{instance, Tr.here(t), 0, 0, Nil{}, backend_of(backend_name), 0, "",
           Tr.emit(CALL_WAIT, SYNC_REQUEST_ADAPTER, t)}
 
-def keeps_feature(+f: U32) -> Bool:
-  Bool.or(U32.is_eq(f, 3), U32.is_eq(f, 8))
-
 def features_keep.put(+x: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, keeps_feature(x), List.append(&2, U32, acc, [x]), acc)
+  Bool.pick(List<&2, U32>, Bool.or(U32.is_eq(x, 3), U32.is_eq(x, 8)), List.append(&2, U32, acc, [x]), acc)
 
 def features_keep.go(n: Nat, fs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -275,15 +267,11 @@ def dev.get_limits(d: Dev) -> Dev:
       Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch,
           Tr.emit(22, 0, t)}
 
-def dev.arch_of(fs: List<&2, U32>) -> String:
-  Bool.pick(String, List.contains(~U32, ~U32.is_eq, fs, 8),
-            "shader-f16", "")
-
 def dev.derive(d: Dev) -> Dev:
   match d:
     case Dev{instance, adapter, device_res, queue, +features, backend, nrequired, arch, +t}:
       Dev{instance, adapter, device_res, queue, features, backend,
-          U32.from_nat(List.length(&2, U32, features)), dev.arch_of(features), t}
+          U32.from_nat(List.length(&2, U32, features)), Bool.pick(String, List.contains(~U32, ~U32.is_eq, features, 8), "shader-f16", ""), t}
 
 # :184 AdapterRequestDevice(adapter_res, dev_desc) -> self.device_res.
 def dev.request_device(d: Dev) -> Dev:
@@ -373,12 +361,8 @@ def copy.readable(+size: U32, +t: Tr) -> Made:
                  Tr.emit(CALL_CREATE, OBJ_COMMAND_ENCODER,
                    Tr.emit(CALL_CREATE, OBJ_BUFFER, t)))))))}
 
-def copy.read(usage: U32, +size: U32, t: Tr) -> Tr:
-  Tr.emit(6, size,
-    Tr.emit(5, usage, Tr.emit(CALL_WAIT, 1, t)))
-
 def copy.read_made(usage: U32, size: U32, +m: Made) -> Made:
-  Made{Made.buf(m), copy.read(usage, size, Made.tr(m))}
+  Made{Made.buf(m), Tr.emit(6, size, Tr.emit(5, usage, Tr.emit(CALL_WAIT, 1, (Made.tr(m)))))}
 
 # ops_webgpu.py:52-67 -- WebGPUProgram.__init__ / __del__, and the four `wait`
 
@@ -500,9 +484,6 @@ def pass.uniforms.go(n: Nat, p: Pass, ss: List<&2, Slot>) -> Pass:
         case Nil{}: p
         case Slot{is_buf, size} <> t: pass.uniforms.go(m, pass.uniforms.put(p, is_buf, size), t)
 
-def pass.uniforms(+bs: List<&2, Buf>, +nvals: Nat, p: Pass) -> Pass:
-  pass.uniforms.go(Nat.add(Nat.add(1n, List.length(&2, Buf, bs)), nvals), p, slots(bs, nvals))
-
 def pass.group(p: Pass) -> Pass:
   match p:
     case Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait, +t}:
@@ -618,7 +599,7 @@ def prog.call.at(+bs: List<&2, Buf>, +nvals: U32, gx: U32, gy: U32, gz: U32, ls:
   p1 = pass.geometry(p0, gx, gy, gz, ls, want)
   p2 = pass.layout(U32.from_nat(List.length(&2, Buf, bs)), nvals, p1)
   p3 = pass.playout(p2)
-  p4 = pass.uniforms(bs, U32.to_nat(nvals), p3)
+  p4 = pass.uniforms.go(Nat.add(Nat.add(1n, List.length(&2, Buf, bs)), (U32.to_nat(nvals))), p3, slots(bs, (U32.to_nat(nvals))))
   p5 = pass.group(p4)
   p6 = pass.pipeline(p5)
   p7 = pass.encoder(p6)

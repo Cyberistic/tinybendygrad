@@ -103,15 +103,10 @@ def mn.at(+bs: List<&2, U32>, +sub: U32) -> U32:
     U32.or(U32.shrn(byte(bs, U32.add(12, U32.sub(sub, 4))), 4n),
       U32.shln(U32.shrn(byte(bs, U32.add(8, U32.sub(sub, 4))), 6n), 4n)))
 
-def iq.gbyte(+w0: U32, +w1: U32, +c: U32) -> U32:
-  Bool.pick(U32, U32.is_lt(c, 4),
-    U32.and(U32.shrn(w0, Nat.mul(U32.to_nat(c), 8n)), 255),
-    U32.and(U32.shrn(w1, Nat.mul(U32.to_nat(U32.sub(c, 4)), 8n)), 255))
-
 # `wpe` is words per entry: `gguf.py:13`'s split gives TWO for an eight-byte grid and ONE
 def gw(+e: U32, +wpe: U32, +g: List<&2, U32>, +c: U32) -> U32:
   +b = U32.mul(e, wpe)
-  iq.gbyte(byte(g, b), byte(g, U32.add(b, U32.sub(wpe, 1))), c)
+  Bool.pick(U32, U32.is_lt(c, 4), U32.and(U32.shrn((byte(g, b)), Nat.mul(U32.to_nat(c), 8n)), 255), U32.and(U32.shrn((byte(g, U32.add(b, U32.sub(wpe, 1)))), Nat.mul(U32.to_nat(U32.sub(c, 4)), 8n)), 255))
 
 
 def bit.at(+bs: List<&2, U32>, +base: U32, +e: U32) -> U32:
@@ -122,11 +117,6 @@ def pair.at(+bs: List<&2, U32>, +base: U32, +byte_i: U32, +pair: U32) -> U32:
 
 def pk2.byte(+i: U32, +j: U32) -> U32:
   U32.add(U32.add(U32.mul(U32.div(i, 8), 32), U32.mul(U32.mod(i, 2), 16)), j)
-
-def sc2.at(+bs: List<&2, U32>, +base: U32, +sub: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(U32.mod(sub, 2), 0),
-    U32.and(byte(bs, U32.add(base, U32.div(sub, 2))), 15),
-    U32.shrn(byte(bs, U32.add(base, U32.div(sub, 2))), 4n))
 
 def q3k.sc(+bs: List<&2, U32>, +n: U32) -> U32:
   +lo = nib(bs, 96, U32.add(U32.mul(U32.div(n, 8), 16), U32.mod(n, 8)))
@@ -155,31 +145,17 @@ def q6k.xl(+bs: List<&2, U32>, +e: U32) -> U32:
   Bool.pick(U32, U32.is_eq(U32.div(U32.mod(e, 128), 64), 0),
     U32.and(byte(bs, b), 15), U32.shrn(byte(bs, b), 4n))
 
-def q6k.xh(+bs: List<&2, U32>, +e: U32) -> U32:
-  pair.at(bs, 128, U32.add(U32.mul(U32.div(e, 128), 32), U32.mod(e, 32)),
-    U32.div(U32.mod(e, 128), 32))
-
 def q1m.sc(+bs: List<&2, U32>, +s: U32, +a: U32) -> U32:
   +fl = U32.add(U32.mul(s, 2), a)
   U32.and(U32.shrn(le2(bs, U32.add(48, U32.mul(U32.div(fl, 4), 2))),
     Nat.mul(U32.to_nat(U32.mod(fl, 4)), 3n)), 7)
 
 # IQ1_M's f16 scale, reassembled from the four top nibbles of the four uint16s (:159-162)
-def q1m.d(+bs: List<&2, U32>) -> F32:
-  F.F32.from_bits(DT.fp16_f32(
-    U32.or(U32.or(U32.shrn(U32.and(le2(bs, 48), 61440), 12n),
-                  U32.shrn(U32.and(le2(bs, 50), 61440), 8n)),
-           U32.or(U32.shrn(U32.and(le2(bs, 52), 61440), 4n),
-                  U32.and(le2(bs, 54), 61440)))))
-
 def q1m.qh(+bs: List<&2, U32>, +t: U32) -> U32:
   +b = byte(bs, U32.add(32, U32.div(t, 2)))
   Bool.pick(U32, U32.is_eq(U32.mod(t, 2), 0), U32.and(b, 15), U32.shrn(b, 4n))
 
 # the `(grid > 127).where(grid - 256, grid)` reinterpretation, shared by IQ1_S and IQ1_M
-def sx.grid(+v: U32) -> U32:
-  Bool.pick(U32, U32.is_ge(v, 128), U32.sub(v, 256), v)
-
 def q4xs.sc(+bs: List<&2, U32>, +sub: U32) -> U32:
   +lo = Bool.pick(U32, U32.is_eq(U32.mod(sub, 2), 0),
     U32.and(byte(bs, U32.add(4, U32.div(sub, 2))), 15),
@@ -193,10 +169,6 @@ def q4xs.q(+bs: List<&2, U32>, +i: U32) -> U32:
   +b = U32.add(8, U32.add(U32.mul(U32.div(i, 32), 16), U32.mod(k, 16)))
   Bool.pick(U32, U32.is_lt(k, 16), U32.and(byte(bs, b), 15), U32.shrn(byte(bs, b), 4n))
 
-
-def q1s.dl(+bs: List<&2, U32>, +s: U32) -> F32:
-  F32.mul(f16at(bs, 0),
-    F32.add(F32.mul(i32f(U32.and(U32.shrn(le2(bs, U32.add(34, U32.mul(s, 2))), 12n), 7)), 2.0), 1.0))
 
 # `(qh & 0x8000) == 0` chooses the sign of the 0.125 delta
 # `q[i]` = the payload byte plus three bits of `qh`, which is what makes it a 0..2047 row
@@ -214,10 +186,6 @@ def q1s.gv(+bs: List<&2, U32>, +g: List<&2, U32>, +i: U32) -> U32:
 
 
 # `d * ((q >> 28) + 0.5) * 0.25`, left to right
-def q2x.db(+bs: List<&2, U32>, +sub: U32) -> F32:
-  F32.mul(F32.mul(f16at(bs, 0),
-    F32.add(i32f(U32.shrn(le4.at(bs, U32.add(6, U32.mul(sub, 8))), 28n)), 0.5)), 0.25)
-
 # one sign, from bit `k` of `_ggml_iq_signs[(q >> 7*j) & 0x7F]`: a ZERO bit is +1
 def sign.bit(+sgn: List<&2, U32>, +sb: U32, +k: U32) -> F32:
   Bool.pick(F32, U32.is_eq(U32.and(U32.shrn(byte(sgn, sb), U32.to_nat(k)), 1), 0), 1.0,
@@ -230,10 +198,6 @@ def q2x.sg(+gs: Gs, +bs: List<&2, U32>, +i: U32) -> F32:
     U32.mod(i, 8))
 
 # the grid row is the payload BYTE at (group, c), five of the eight being skipped
-def q3x.db(+bs: List<&2, U32>, +sub: U32) -> F32:
-  F32.mul(F32.mul(f16at(bs, 0),
-    F32.add(i32f(U32.shrn(le4.at(bs, U32.add(66, U32.mul(sub, 4))), 28n)), 0.5)), 0.5)
-
 def q3x.sg(+gs: Gs, +bs: List<&2, U32>, +i: U32) -> F32:
   +sub = U32.div(i, 32)
   +j = U32.mod(U32.div(i, 8), 4)
@@ -271,10 +235,10 @@ def dec.el(+t: Typ, +bs: List<&2, U32>, +gs: Gs, +i: U32) -> F32:
         i32f(Maybe.default(&2, U32,
           List.get(&2, U32, Gs.lut(gs), U32.to_nat(q4xs.q(bs, i))), 0)))
     case TQ1S{}:
-      F32.mul(q1s.dl(bs, U32.div(i, 32)),
+      F32.mul(F32.mul(f16at(bs, 0), F32.add(F32.mul(i32f(U32.and(U32.shrn(le2(bs, U32.add(34, U32.mul((U32.div(i, 32)), 2))), 12n), 7)), 2.0), 1.0)),
         F32.add(i32f(q1s.gv(bs, Gs.iq1s(gs), i)), Bool.pick(F32, U32.is_eq(U32.and(le2(bs, U32.add(34, U32.mul(U32.div(i, 32), 2))), 32768), 0), 0.125, F32.neg(0.125))))
     case TQ2X{}:
-      F32.mul(F32.mul(q2x.db(bs, U32.div(i, 32)),
+      F32.mul(F32.mul(F32.mul(F32.mul(f16at(bs, 0), F32.add(i32f(U32.shrn(le4.at(bs, U32.add(6, U32.mul((U32.div(i, 32)), 8))), 28n)), 0.5)), 0.25),
         i32f(gw(byte(bs, U32.add(2, U32.add(U32.mul(U32.div(i, 32), 8), U32.div(U32.mod(i, 32), 8)))), 2, Gs.iq2xxs(gs), U32.mod(i, 8)))),
         q2x.sg(gs, bs, i))
     case TQ2XS{}:
@@ -284,7 +248,7 @@ def dec.el(+t: Typ, +bs: List<&2, U32>, +gs: Gs, +i: U32) -> F32:
         i32f(gw(U32.and(le2(bs, U32.add(2, U32.mul(gi, 2))), 511), 2, Gs.iq2xs(gs), U32.mod(i, 8)))),
         sign.bit(Gs.sgn(gs), U32.shrn(le2(bs, U32.add(2, U32.mul(gi, 2))), 9n), U32.mod(i, 8)))
     case TQ3X{}:
-      F32.mul(F32.mul(q3x.db(bs, U32.div(i, 32)),
+      F32.mul(F32.mul(F32.mul(F32.mul(f16at(bs, 0), F32.add(i32f(U32.shrn(le4.at(bs, U32.add(66, U32.mul((U32.div(i, 32)), 4))), 28n)), 0.5)), 0.5),
         i32f(gw(byte(bs, U32.add(2, U32.div(i, 4))), 1, Gs.iq3xxs(gs), U32.mod(i, 4)))),
         q3x.sg(gs, bs, i))
     case TQ4_1{}:
@@ -319,7 +283,7 @@ def dec.el(+t: Typ, +bs: List<&2, U32>, +gs: Gs, +i: U32) -> F32:
         F32.mul(f16at(bs, 2), i32f(mn.at(bs, sub))))
     case TQ6K{}:
       F32.mul(F32.mul(f16at(bs, 208),
-          i32f(U32.sub(G.sc.sx8(U32.or(q6k.xl(bs, i), U32.shln(q6k.xh(bs, i), 4n))), 32))),
+          i32f(U32.sub(G.sc.sx8(U32.or(q6k.xl(bs, i), U32.shln(pair.at(bs, 128, U32.add(U32.mul(U32.div(i, 128), 32), U32.mod(i, 32)), U32.div(U32.mod(i, 128), 32)), 4n))), 32))),
         i32f(G.sc.sx8(byte(bs, U32.add(192, U32.div(i, 16))))))
     case TMXFP4{}:
       +code = nib(bs, 1, i)
@@ -335,7 +299,7 @@ def dec.el(+t: Typ, +bs: List<&2, U32>, +gs: Gs, +i: U32) -> F32:
       +row = U32.add(byte(bs, U32.add(2, qi)),
         U32.shln(bit.at(bs, 66, U32.add(U32.mul(U32.div(qi, 8), 8), U32.mod(qi, 8))), 8n))
       F32.mul(F32.mul(F32.mul(f16at(bs, 0),
-          F32.add(F32.mul(i32f(sc2.at(bs, 106, s)), 2.0), 1.0)),
+          F32.add(F32.mul(i32f(Bool.pick(U32, U32.is_eq(U32.mod(s, 2), 0), U32.and(byte(bs, U32.add(106, U32.div(s, 2))), 15), U32.shrn(byte(bs, U32.add(106, U32.div(s, 2))), 4n))), 2.0), 1.0)),
           i32f(gw(row, 1, Gs.iq3s(gs), U32.mod(i, 4)))),
         Bool.pick(F32, U32.is_eq(bit.at(bs, 74, i), 0), 1.0, F32.neg(1.0)))
     case TQ2S{}:
@@ -349,9 +313,9 @@ def dec.el(+t: Typ, +bs: List<&2, U32>, +gs: Gs, +i: U32) -> F32:
       F32.mul(F32.mul(db, i32f(gw(row, 2, Gs.iq2s(gs), U32.mod(i, 8)))), sg)
     case TQ1M{}:
       +t = U32.div(i, 8)
-      +dl = F32.mul(q1m.d(bs),
+      +dl = F32.mul(F.F32.from_bits(DT.fp16_f32( U32.or(U32.or(U32.shrn(U32.and(le2(bs, 48), 61440), 12n), U32.shrn(U32.and(le2(bs, 50), 61440), 8n)), U32.or(U32.shrn(U32.and(le2(bs, 52), 61440), 4n), U32.and(le2(bs, 54), 61440))))),
         F32.add(F32.mul(i32f(q1m.sc(bs, U32.div(i, 32), U32.div(U32.mod(i, 32), 16))), 2.0), 1.0))
-      F32.mul(dl, F32.add(i32f(sx.grid(gw(U32.add(byte(bs, t), U32.shln(U32.and(q1m.qh(bs, t), 7), 8n)), 2, Gs.iq1s(gs), U32.mod(i, 8)))),
+      F32.mul(dl, F32.add(i32f(Bool.pick(U32, U32.is_ge((gw(U32.add(byte(bs, t), U32.shln(U32.and(q1m.qh(bs, t), 7), 8n)), 2, Gs.iq1s(gs), U32.mod(i, 8))), 128), U32.sub((gw(U32.add(byte(bs, t), U32.shln(U32.and(q1m.qh(bs, t), 7), 8n)), 2, Gs.iq1s(gs), U32.mod(i, 8))), 256), (gw(U32.add(byte(bs, t), U32.shln(U32.and(q1m.qh(bs, t), 7), 8n)), 2, Gs.iq1s(gs), U32.mod(i, 8))))),
         Bool.pick(F32, U32.is_eq(U32.and(q1m.qh(bs, t), 8), 0), 0.125, F32.neg(0.125))))
 
 def dec.go(k: Nat, +i: U32, +t: Typ, +bs: List<&2, U32>, +gs: Gs,

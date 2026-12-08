@@ -88,9 +88,6 @@ def reg_names() -> List<&2, Nm>:
    Nm{"SCC", 253}, Nm{"SRC_LDS_DIRECT", 254}, Nm{"LIT", 255}]
 
 def reg_pairs() -> List<&2, Nm>: [Nm{"VCC", 106}, Nm{"EXEC", 126}]
-def float_enc() -> List<&2, Nm>:
-  [Nm{"0.5", 240}, Nm{"-0.5", 241}, Nm{"1.0", 242}, Nm{"-1.0", 243},
-   Nm{"2.0", 244}, Nm{"-2.0", 245}, Nm{"4.0", 246}, Nm{"-4.0", 247}]
 def canon_in() -> List<&2, Nm>:
   [Nm{"src0", 0}, Nm{"vsrc0", 0}, Nm{"ssrc0", 0}, Nm{"src1", 1}, Nm{"vsrc1", 1},
    Nm{"ssrc1", 1}, Nm{"src2", 2}, Nm{"vdst", 3}, Nm{"sdst", 3}, Nm{"sdata", 3},
@@ -225,15 +222,11 @@ def src_ov_float(off: U32, known: Bool) -> Ov:
 
 # Inline ints live at 128..192 and inline negatives at 192-n; anything else
 # beyond them is the literal marker, `dsl.py:164-168`.
-def enc_int(+n: U32) -> Res:
-  Bool.pick(Res, U32.is_le(n, 64), Res{U32.add(128, n), ""},
-    Bool.pick(Res, U32.is_ge(n, 4294967280), Res{U32.sub(192, n), ""}, Res{255, ""}))
-
 # `Ov.offset` -> the field's raw bits. K_PLAIN, K_SRC and the aligned classes
 # pass the offset straight through; only the inline-int class needs a base.
 def enc_off.k(k: Nat, +off: U32) -> Res:
   match k:
-    case 2n: enc_int(off)
+    case 2n: Bool.pick(Res, U32.is_le(off, 64), Res{U32.add(128, off), ""}, Bool.pick(Res, U32.is_ge(off, 4294967280), Res{U32.sub(192, off), ""}, Res{255, ""}))
     case 1n: Res{off, ""}
     case 3n: Res{off, ""}
     case 0n: Res{0, ""}
@@ -259,16 +252,11 @@ def src_encode(+v: Ov, +f: Fld) -> Res:
 
 # `VGPRField.encode` (:190-198): the 8-bit `.h` bit, and the REFUSAL when a
 # `.h` register would not fit the eight bits it shares with the index.
-def vgpr_encode.big(ok: Bool, +enc: U32, s: String) -> Res:
-  Bool.pick(Res, ok, Res{U32.or(enc, 128), s},
-    Bad{String.concat(["VGPRField: v[", U32.show(enc),
-                       "].h not encodable in 8-bit field (v[0:127] only for .h)"])})
-
 def vgpr_encode.hi(set: Bool, res: Res) -> Res:
   match res:
     case Bad{msg}: Bad{msg}
     case Res{+enc, +s}:
-      Bool.pick(Res, set, vgpr_encode.big(U32.is_lt(enc, 128), enc, s), Res{enc, s})
+      Bool.pick(Res, set, Bool.pick(Res, (U32.is_lt(enc, 128)), Res{U32.or(enc, 128), s}, Bad{String.concat(["VGPRField: v[", U32.show(enc), "].h not encodable in 8-bit field (v[0:127] only for .h)"])}), Res{enc, s})
 
 def vgpr_encode(+v: Ov, +f: Fld) -> Res:
   match v f:
@@ -504,12 +492,10 @@ def hexhi.go(k: Nat, zero: Bool, +hi: U32, acc: String) -> String:
         case False{}: hexhi.go(j, U32.is_zero(U32.shrn(hi, 4n)), U32.shrn(hi, 4n),
                                String.concat([hex1(U32.and(hi, 15)), acc]))
 
-def hexhi(+hi: U32) -> String: hexhi.go(8n, U32.is_zero(hi), hi, "")
-
 def hexw(+w: H.I64) -> String:
   +hi = H.hi32(w)
   +lo = hex8(H.lo32(w))
-  String.concat(["0x", Bool.pick(String, U32.is_zero(hi), lo, String.concat([hexhi(hi), lo]))])
+  String.concat(["0x", Bool.pick(String, U32.is_zero(hi), lo, String.concat([hexhi.go(8n, U32.is_zero(hi), hi, ""), lo]))])
 
 def bfs.go(r: Wrd) -> String:
   match r:
@@ -554,7 +540,7 @@ def FLOAT_SPELL.go(off: Nat, dflt: String) -> String:
     case _: dflt
 
 def float_enc_of_text(+nm: String) -> String:
-  +off = nm_off.go(float_enc_n(), nm, float_enc(), False{}, FLOAT_ENC_DEFAULT())
+  +off = nm_off.go(float_enc_n(), nm, [Nm{"0.5", 240}, Nm{"-0.5", 241}, Nm{"1.0", 242}, Nm{"-1.0", 243}, Nm{"2.0", 244}, Nm{"-2.0", 245}, Nm{"4.0", 246}, Nm{"-4.0", 247}], False{}, FLOAT_ENC_DEFAULT())
   Bool.pick(String, U32.is_eq(off, DFLT_OFF()), "255", FLOAT_SPELL.go(U32.to_nat(off), ""))
 
 def enc_text(+res: Res) -> String:

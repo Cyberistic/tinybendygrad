@@ -114,10 +114,6 @@ def ssa_many.ago(k: Nat, +n: U32, +c: List<&2, Cnt>, +key: String) -> Ssa2:
       Ssa2{Ssa2.c(rest), List.append(&2, String, [String.concat(["%", (key), U32.show((n))])], Ssa2.ps(rest))}
 
 # the bump is `k`, not one. measured: ptx.py:199 and 209 call `ssa` once per
-def ssa_many(+cs: List<&2, Cnt>, +key: String, +ty: String, +k: U32) -> Ssa2:
-  Bool.pick(Ssa2, U32.is_eq(k, 0), Ssa2{cs, Nil{}},
-    ssa_many.ago(U32.to_nat(k), cnt_n(cs, key), cnt_bump(cs, key, ty, k), key))
-
 # THE TABLE IS IN `.agents/slop/tables/renderer-ptx-339.md` -- THE PREFIX TABLE -- ptx.py:217-219, plus ptx.py:198-209's three allocating
 
 type Pf is Data:
@@ -140,26 +136,7 @@ def is_idx(+op: O.Op) -> Bool: Bool.or(is_op(op, O.OpsINDEX{}), is_op(op, O.OpsS
 def is_reg(+op: O.Op, +addr: S.Addr) -> Bool: Bool.and(is_op(op, O.OpsBUFFER{}), O.eq_addr(addr, S.AReg{}))
 def is_global(+addr: S.Addr) -> Bool: O.eq_addr(addr, S.AGlobal{})
 # ptx.py:201 -- `u.src[0].addrspace in (AddrSpace.REG, AddrSpace.ALU)`. ALU IS
-def on_regsrc(+op: O.Op, +addr: S.Addr) -> Bool:
-  Bool.and(Bool.or(is_idx(op), is_op(op, O.OpsLOAD{})),
-    Bool.or(O.eq_addr(addr, S.AReg{}), O.eq_addr(addr, S.Aalu{})))
-
 # ptx.py:220 -- `if u.op is Ops.RANGE and u.dtype == dtypes.void: prefix = None`.
-def pf.rng(+dt: S.Dt) -> Pf: Bool.pick(Pf, O.eq_dt(dt, S.void()), no_pf(), pf1("ridx", pf.ty_of("", dt), 1, False{}))
-
-def pf.of(+op: O.Op, +dt: S.Dt, +addr: S.Addr, +nmn: U32) -> Pf:
-  Bool.pick(Pf, is_reg(op, addr), pf1("reg", pf.ty_of("", dt), nmn, True{}),
-  Bool.pick(Pf, is_op(op, O.OpsLOAD{}), pf1("val", pf.ty_of("", dt), nmn, U32.is_gt(nmn, 1)),
-  Bool.pick(Pf, is_op(op, O.OpsCAST{}), pf1("cast", pf.ty_of("", dt), 1, False{}),
-  Bool.pick(Pf, is_op(op, O.OpsBITCAST{}), pf1("cast", pf.ty_of("", dt), 1, False{}),
-  Bool.pick(Pf, is_op(op, O.OpsEND{}), pf1("pred", "pred", 1, False{}),
-  Bool.pick(Pf, is_op(op, O.OpsBUFFER{}), pf1("local", "u64", 1, False{}),
-  Bool.pick(Pf, is_idx(op), pf1("bidx", "u64", 1, False{}),
-  Bool.pick(Pf, is_op(op, O.OpsPARAM{}), pf1("dat", Bool.pick(String, is_global(addr), "u64", pf.ty_of("", dt)), 1, False{}),
-  Bool.pick(Pf, is_op(op, O.OpsRANGE{}), pf.rng(dt),
-  Bool.pick(Pf, O.GroupOp.alu(op), pf1("alu", pf.ty_of("", dt), 1, False{}),
-  no_pf()))))))))))
-
 # THE ARM SELECTOR. ptx.py:186-221 is a chain of `if`s whose ORDER is
 
 # empty. A_REG and A_ALLOC are ONE tag because `pf.of` already folded ptx.py:198
@@ -167,20 +144,6 @@ def A_ALIAS() -> U32: 2
 def A_ALLOC() -> U32: 7
 
 # ptx.py:203-205. `LOAD` copies the whole register; `INDEX`/`SHRINK` SUBSCRIPT
-def arm.regsrc(+op: O.Op, idx_ok: Bool) -> U32:
-  Bool.pick(U32, is_op(op, O.OpsLOAD{}), A_ALIAS(),
-  Bool.pick(U32, idx_ok, 4, 5))
-
-def arm.of(+op: O.Op, +addr: S.Addr, idx_ok: Bool) -> U32:
-  Bool.pick(U32, List.contains(~O.Op, O.eq_op, ([O.OpsNOOP{}, O.OpsCONST{}]), (op)), 0,
-  Bool.pick(U32, is_op(op, O.OpsSINK{}), 1,
-  Bool.pick(U32, is_op(op, O.OpsAFTER{}), A_ALIAS(),
-  Bool.pick(U32, is_op(op, O.OpsSTACK{}), 3,
-  Bool.pick(U32, is_reg(op, addr), A_ALLOC(),
-  Bool.pick(U32, on_regsrc(op, addr), arm.regsrc(op, idx_ok),
-  Bool.pick(U32, is_op(op, O.OpsSPECIAL{}), 6,
-  A_ALLOC())))))))
-
 def none_rg() -> Rg: Rg{False{}, Nil{}}
 def rg_at.maybe(m: Maybe<&2, Rg>) -> Rg:
   match m:
@@ -209,15 +172,10 @@ def rg_pick(w: Wal, +s: Wk) -> Rg:
   rg_pick.pick(List.get(&2, String, Rg.p(rg_alias(w, s)), U32.to_nat(idx)))
 
 # `to_function_name` -- helpers.py:157, reached from ptx.py:193 through
-def fn_kp(+c: U32) -> Bool:
-  Bool.or(Bool.or(Bool.and(U32.is_ge(c, 48), U32.is_le(c, 57)),
-      Bool.and(U32.is_ge(c, 65), U32.is_le(c, 90))),
-    Bool.or(Bool.and(U32.is_ge(c, 97), U32.is_le(c, 122)), U32.is_eq(c, 95)))
-
 def fn_name.go(+cs: List<&2, Char>, +acc: String) -> String:
   match cs:
     case Nil{}    : acc
-    case c <> +t  : fn_name.go(t, String.concat([acc, Bool.pick(String, fn_kp(Char.to_u32(c)),
+    case c <> +t  : fn_name.go(t, String.concat([acc, Bool.pick(String, Bool.or(Bool.or(Bool.and(U32.is_ge((Char.to_u32(c)), 48), U32.is_le((Char.to_u32(c)), 57)), Bool.and(U32.is_ge((Char.to_u32(c)), 65), U32.is_le((Char.to_u32(c)), 90))), Bool.or(Bool.and(U32.is_ge((Char.to_u32(c)), 97), U32.is_le((Char.to_u32(c)), 122)), U32.is_eq((Char.to_u32(c)), 95))),
       String.from_list([c]), String.concat([P.hex1(U32.shrn(Char.to_u32(c), 4n)), P.hex1(Char.to_u32(c))]))]))
 
 def fn_name(+s: String) -> String: fn_name.go(String.to_list(s), "")
@@ -232,24 +190,22 @@ def wk_spec(+w: Wal, +s: Wk) -> Wal:
   wk_spec.go(w, String.concat([".reg .u32 %", nm, ";"]), String.concat(["%", nm]))
 
 # ptx.py:185 and 192-193 -- `name` starts at "test" and a SINK carrying an arg
-def wk_name(+w: Wal, +s: Wk) -> Wal: Bool.pick(Wal, is_op(Wk.op(s), O.OpsSINK{}), Wal.nset(w, fn_name(Wk.nm(s))), w)
-
 # ptx.py:221 -- `if prefix: r[u] = ssa(prefix, u, dtype)`, and ptx.py:198-209's
 def wk_alloc.go(+p: Pf, +w: Wal, +s: Wk) -> Wal:
   match p:
     case Pf{has, prefix, ty, k, lst}:
-      +s2 = ssa_many(Wal.c(w), String.concat([(prefix), "_", (ty), "_"]), ty, k)
+      +s2 = Bool.pick(Ssa2, U32.is_eq(k, 0), Ssa2{(Wal.c(w)), Nil{}}, ssa_many.ago(U32.to_nat(k), cnt_n((Wal.c(w)), (String.concat([(prefix), "_", (ty), "_"]))), cnt_bump((Wal.c(w)), (String.concat([(prefix), "_", (ty), "_"])), ty, k), (String.concat([(prefix), "_", (ty), "_"]))))
       Bool.pick(Wal, Pf.has(p), Wal.rput(Wal.cset(w, Ssa2.c(s2)), Rg{Pf.lst(p), Ssa2.ps(s2)}),
         Wal.rput(w, none_rg()))
 
 def wk_alloc(+w: Wal, +s: Wk) -> Wal:
   Wk{op, dt, addr, nmn, _, _, _, _} = s
-  wk_alloc.go(pf.of(op, dt, addr, nmn), w, s)
+  wk_alloc.go(Bool.pick(Pf, is_reg(op, addr), pf1("reg", pf.ty_of("", dt), nmn, True{}), Bool.pick(Pf, is_op(op, O.OpsLOAD{}), pf1("val", pf.ty_of("", dt), nmn, U32.is_gt(nmn, 1)), Bool.pick(Pf, is_op(op, O.OpsCAST{}), pf1("cast", pf.ty_of("", dt), 1, False{}), Bool.pick(Pf, is_op(op, O.OpsBITCAST{}), pf1("cast", pf.ty_of("", dt), 1, False{}), Bool.pick(Pf, is_op(op, O.OpsEND{}), pf1("pred", "pred", 1, False{}), Bool.pick(Pf, is_op(op, O.OpsBUFFER{}), pf1("local", "u64", 1, False{}), Bool.pick(Pf, is_idx(op), pf1("bidx", "u64", 1, False{}), Bool.pick(Pf, is_op(op, O.OpsPARAM{}), pf1("dat", Bool.pick(String, is_global(addr), "u64", pf.ty_of("", dt)), 1, False{}), Bool.pick(Pf, is_op(op, O.OpsRANGE{}), Bool.pick(Pf, O.eq_dt(dt, S.void()), no_pf(), pf1("ridx", pf.ty_of("", dt), 1, False{})), Bool.pick(Pf, O.GroupOp.alu(op), pf1("alu", pf.ty_of("", dt), 1, False{}), no_pf())))))))))), w, s)
 
 def wk1.go(+a: U32, +w: Wal, +s: Wk) -> Wal:
   match a:
     case 0: Wal.rput(w, none_rg())
-    case 1: Wal.rput(wk_name(w, s), none_rg())
+    case 1: Wal.rput(Bool.pick(Wal, is_op(Wk.op(s), O.OpsSINK{}), Wal.nset(w, fn_name(Wk.nm(s))), w), none_rg())
     case 2: Wal.rput(w, rg_alias(w, s))
     case 3: Wal.rput(w, Rg{True{}, st_walk(Wal.r((w)), Wk.refs((s)), Nil{})})
     case 4: Wal.rput(w, rg_pick(w, s))
@@ -257,14 +213,12 @@ def wk1.go(+a: U32, +w: Wal, +s: Wk) -> Wal:
     case 6: wk_spec(w, s)
     case _: wk_alloc(w, s)
 
-def wk1(+w: Wal, +s: Wk) -> Wal: wk1.go(arm.of(Wk.op(s), Wk.addr(s), Wk.idx_ok(s)), w, s)
-
 # ptx.py:204 -- the raise ENDS `render`, so the walk STOPS. `Bool.pick` is
 def wk_all(+ss: List<&2, Wk>, w: Wal) -> Wal:
   match ss:
     case Nil{}   : w
     case s <> +t :
-      +n1 = wk1(w, s)
+      +n1 = wk1.go(Bool.pick(U32, List.contains(~O.Op, O.eq_op, ([O.OpsNOOP{}, O.OpsCONST{}]), ((Wk.op(s)))), 0, Bool.pick(U32, is_op((Wk.op(s)), O.OpsSINK{}), 1, Bool.pick(U32, is_op((Wk.op(s)), O.OpsAFTER{}), A_ALIAS(), Bool.pick(U32, is_op((Wk.op(s)), O.OpsSTACK{}), 3, Bool.pick(U32, is_reg((Wk.op(s)), (Wk.addr(s))), A_ALLOC(), Bool.pick(U32, Bool.and(Bool.or(is_idx((Wk.op(s))), is_op((Wk.op(s)), O.OpsLOAD{})), Bool.or(O.eq_addr((Wk.addr(s)), S.AReg{}), O.eq_addr((Wk.addr(s)), S.Aalu{}))), Bool.pick(U32, is_op((Wk.op(s)), O.OpsLOAD{}), A_ALIAS(), Bool.pick(U32, (Wk.idx_ok(s)), 4, 5)), Bool.pick(U32, is_op((Wk.op(s)), O.OpsSPECIAL{}), 6, A_ALLOC()))))))), w, s)
       Bool.pick(Wal, String.is_empty(Wal.ref(n1)), wk_all(t, n1), n1)
 
 # THE `.reg` BLOCK. ptx.py:229 hands `render_kernel` `c.items()` and ptx.py:165 prints

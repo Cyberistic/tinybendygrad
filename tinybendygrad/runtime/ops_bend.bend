@@ -2,11 +2,8 @@
 
 import ../helpers.bend as H
 
-def is_lane(+dt: String) -> Bool:
-  Bool.or(String.eq(dt, "i32"), String.eq(dt, "u32"))
-
 def lanes(+dt: String) -> Bool:
-  Bool.or(is_lane(dt), Bool.or(String.eq(dt, "f32"), String.eq(dt, "bool")))
+  Bool.or(Bool.or(String.eq(dt, "i32"), String.eq(dt, "u32")), Bool.or(String.eq(dt, "f32"), String.eq(dt, "bool")))
 
 # the three names wire_dtype emits WITHOUT a lane check, :100.
 def lane_free(+dt: String) -> Bool:
@@ -104,9 +101,6 @@ def buf_arg(+n: N) -> String:
   "k:buffer:" ++ U32.show(U32.mul(wire_width(n), N.sz(n)))
 
 # :117 `f"k:param:{u.max_numel()*u.dtype.itemsize}:{letter}"`.
-def param_arg(+n: N) -> String:
-  "k:param:" ++ U32.show(U32.mul(wire_width(n), N.sz(n))) ++ ":" ++ letter_str(letter.of(N.addr(n)))
-
 def const_arg(+n: N) -> String:
   match n:
     case N{_op, _dt, _sz, _numel, _addr, _arg, isint, _srcs, _ndim, _last, _shape}:
@@ -114,19 +108,8 @@ def const_arg(+n: N) -> String:
 
 # :119 `f"k:sp:{u.arg}"`.
 # :125-127, read off `s = u.src[0]`.
-def idx_scale(+us: List<&2, N>, +i: U32) -> U32:
-  U32.div(N.sz(Ns.at(us, Ns.src0(us, i))), N.sz(Ns.at(us, Ns.src0(us, Ns.src0(us, i)))))
-
 # :126 the refusal, verbatim except for the shape repr the seam supplies.
 # the whole INDEX/SHRINK arm :123-128.
-def idx_arg(+us: List<&2, N>, +i: U32) -> Res:
-  Bool.pick(Res, String.eq(N.addr((Ns.at(us, Ns.src0(us, i)))), "ALU"), Res{True{}, "k:idx:0"},
-    Bool.pick(Res, is_image_shape(N.ndim(Ns.at(us, Ns.src0(us, i))),
-                                  N.last(Ns.at(us, Ns.src0(us, i)))),
-      Res{False{}, "BEND v1 has no image addressing for INDEX over " ++ N.shape((Ns.at(us, Ns.src0(us, i))))},
-      Bool.pick(Res, String.eq(N.op((Ns.at(us, Ns.src0(us, i)))), "BITCAST"),
-        Res{True{}, "k:idx:" ++ U32.show(idx_scale(us, i))}, Res{True{}, "-"})))
-
 # :130 `return "-" if (n := wire_width(u)) == 1 else f"k:vec:{n}"`.
 def vec_arg(+n: U32) -> String:
   Bool.pick(String, U32.is_eq(n, 1), "-", "k:vec:" ++ U32.show(n))
@@ -134,10 +117,10 @@ def vec_arg(+n: U32) -> String:
 # `wire_arg(u)` :110-131, arm by arm, IN PYTHON'S ORDER.
 def wire_arg(+us: List<&2, N>, +i: U32) -> Res:
   Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 1), Res{True{}, buf_arg(Ns.at(us, i))},
-    Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 2), Res{True{}, param_arg(Ns.at(us, i))},
+    Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 2), Res{True{}, "k:param:" ++ U32.show(U32.mul(wire_width((Ns.at(us, i))), N.sz((Ns.at(us, i))))) ++ ":" ++ letter_str(letter.of(N.addr((Ns.at(us, i)))))},
       Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 3), Res{True{}, const_arg(Ns.at(us, i))},
         Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 4), Res{True{}, "k:sp:" ++ N.arg((Ns.at(us, i)))},
-          Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 5), idx_arg(us, i),
+          Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 5), Bool.pick(Res, String.eq(N.addr((Ns.at(us, Ns.src0(us, i)))), "ALU"), Res{True{}, "k:idx:0"}, Bool.pick(Res, is_image_shape(N.ndim(Ns.at(us, Ns.src0(us, i))), N.last(Ns.at(us, Ns.src0(us, i)))), Res{False{}, "BEND v1 has no image addressing for INDEX over " ++ N.shape((Ns.at(us, Ns.src0(us, i))))}, Bool.pick(Res, String.eq(N.op((Ns.at(us, Ns.src0(us, i)))), "BITCAST"), Res{True{}, "k:idx:" ++ U32.show(U32.div(N.sz(Ns.at(us, Ns.src0(us, i))), N.sz(Ns.at(us, Ns.src0(us, Ns.src0(us, i))))))}, Res{True{}, "-"}))),
             Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 6),
               Res{True{}, vec_arg(wire_width(Ns.at(us, i)))}, Res{True{}, "-"}))))))
 
@@ -168,34 +151,28 @@ def src_text.go(+xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
     case Nil{}: List.reverse(&2, String, acc)
     case x <> t: src_text.go(t, List.append(&2, String, [U32.show(x)], acc))
 
-def notin_msg(+us: List<&2, N>, i: U32, s: U32) -> String:
-  N.op(Ns.at(us, i)) ++ " reads " ++ N.op(Ns.at(us, s))
-  ++ ", which is not in the uop list"
-
-def order_msg(+us: List<&2, N>, i: U32, +s: U32, i0: U32) -> String:
-  N.op(Ns.at(us, i)) ++ " at " ++ U32.show(i0) ++ " reads " ++ N.op(Ns.at(us, s))
-  ++ " at " ++ U32.show(s) ++ ": not post-order"
-
 # :143 over one node's srcs. `ok=False` is the not-post-order refusal.
 def check_srcs(+us: List<&2, N>, +i: U32, +xs: List<&2, U32>, +i0: U32) -> Res:
   match xs:
     case Nil{}: Res{True{}, ""}
     case s <> t:
       Bool.pick(Res, Bool.or(U32.is_eq(s, 0), U32.is_gt(s, Ns.n(us))),
-        Res{False{}, notin_msg(us, i, s)},
-        Bool.pick(Res, U32.is_ge(s, i), Res{False{}, order_msg(us, i, s, i0)},
+        Res{False{}, N.op(Ns.at(us, i)) ++ " reads " ++ N.op(Ns.at(us, s)) ++ ", which is not in the uop list"},
+        Bool.pick(Res, U32.is_ge(s, i), Res{False{}, N.op(Ns.at(us, i)) ++ " at " ++ U32.show(i0) ++ " reads " ++ N.op(Ns.at(us, s)) ++ " at " ++ U32.show(s) ++ ": not post-order"},
           check_srcs(us, i, t, i0)))
-
-def rstrip1(+s: String) -> String:
-  Bool.pick(String, String.ends_with(s, " "),
-    String.take(s, Nat.sub(String.length(s), 1n)), s)
 
 def line_text(+us: List<&2, N>, +i: U32) -> Res:
   Bool.pick(Res, Res.ok(wire_dtype(N.dt(Ns.at(us, i)), N.op(Ns.at(us, i)))),
     Bool.pick(Res, Res.ok(wire_arg(us, i)),
-      Res{True{}, rstrip1(String.concat([U32.show(i), ": ", N.op(Ns.at(us, i)),
+      Res{True{}, Bool.pick(String, String.ends_with((String.concat([U32.show(i), ": ", N.op(Ns.at(us, i)),
         " ", Res.s(wire_dtype(N.dt(Ns.at(us, i)), N.op(Ns.at(us, i)))), " ",
-        Res.s(wire_arg(us, i)), " ", String.join(src_text.go((N.srcs(Ns.at(us, i))), Nil{}), " ")]))},
+        Res.s(wire_arg(us, i)), " ", String.join(src_text.go((N.srcs(Ns.at(us, i))), Nil{}), " ")])), " "), String.take((String.concat([U32.show(i), ": ", N.op(Ns.at(us, i)),
+        " ", Res.s(wire_dtype(N.dt(Ns.at(us, i)), N.op(Ns.at(us, i)))), " ",
+        Res.s(wire_arg(us, i)), " ", String.join(src_text.go((N.srcs(Ns.at(us, i))), Nil{}), " ")])), Nat.sub(String.length((String.concat([U32.show(i), ": ", N.op(Ns.at(us, i)),
+        " ", Res.s(wire_dtype(N.dt(Ns.at(us, i)), N.op(Ns.at(us, i)))), " ",
+        Res.s(wire_arg(us, i)), " ", String.join(src_text.go((N.srcs(Ns.at(us, i))), Nil{}), " ")]))), 1n)), (String.concat([U32.show(i), ": ", N.op(Ns.at(us, i)),
+        " ", Res.s(wire_dtype(N.dt(Ns.at(us, i)), N.op(Ns.at(us, i)))), " ",
+        Res.s(wire_arg(us, i)), " ", String.join(src_text.go((N.srcs(Ns.at(us, i))), Nil{}), " ")])))},
       Res{False{}, Res.s(wire_arg(us, i))}),
     wire_dtype(N.dt(Ns.at(us, i)), N.op(Ns.at(us, i))))
 
@@ -359,16 +336,9 @@ def drop_head(xs: List<&2, String>) -> List<&2, String>:
     case _ <> t:
       t
 
-def body_of(+src: String) -> List<&2, String>:
-  take_nat(drop_head(split_lines(src)), U32.to_nat(dec(fld1(header_only(src)))))
-
-def parse_ok(+src: String) -> Pkt:
-  Pkt.of(True{}, "", dec(fld2(header_only(src))),
-    parse_body(body_of(src), U32.to_nat(dec(fld1(header_only(src)))), Nil{}))
-
 def parse(+src: String) -> Pkt:
   Bool.pick(Pkt, String.starts_with(first_line(src), "bendexec1 "),
-    parse_ok(src), Pkt.of(False{}, "BEND packet must start with bendexec1, got '" ++ (first_line(src)) ++ "'", 0, Nil{}))
+    Pkt.of(True{}, "", dec(fld2(header_only(src))), parse_body(take_nat(drop_head(split_lines(src)), U32.to_nat(dec(fld1(header_only(src))))), U32.to_nat(dec(fld1(header_only(src)))), Nil{})), Pkt.of(False{}, "BEND packet must start with bendexec1, got '" ++ (first_line(src)) ++ "'", 0, Nil{}))
 
 type Prog is Data:
   Prog{ok: Bool, msg: String, nbufs: U32, in_bufs: List<&2, U32>,
@@ -424,11 +394,8 @@ def bases.go(+ls: List<&2, Line>, +j: U32, +last: U32, +acc: List<&2, U32>, +c: 
         is_chain(Line.op(h)))
 
 # feeds it `u.src[0]-1` -- CPython's `b = u.srcs[0]-1` (ops_bend.py:207) -- so the
-def bases.of(+ls: List<&2, Line>) -> List<&2, U32>:
-  bases.go(ls, 0, 0, Nil{}, is_chain(Line.op(ls_at(ls, 0n))))
-
 # one entry per line, `base[j]` for the j-th.
-def bases(+ls: List<&2, Line>) -> List<&2, U32>: bases.of(ls)
+def bases(+ls: List<&2, Line>) -> List<&2, U32>: bases.go(ls, 0, 0, Nil{}, is_chain(Line.op(ls_at(ls, 0n))))
 
 def chase.at(+ls: List<&2, Line>, +b: Nat) -> Nat:
   Bool.pick(Nat, Bool.not(is_chain(Line.op(ls_at(ls, b)))), b,
@@ -457,19 +424,12 @@ def bufs_before(n: Nat, +p: U32, +ls: List<&2, Line>, +acc: U32) -> U32:
     case 0n:
       acc
 
-def bufs_before.of(ls: List<&2, Line>, +b: U32) -> U32:
-  bufs_before(U32.to_nat(b), b, ls, 0)
-
-def in_bufs.put(+ls: List<&2, Line>, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, is_buf(Line.arg(ls_at(ls, 0n))),
-    List.append(&2, U32, acc, [buf_extent(Line.arg(ls_at(ls, 0n)))]), acc)
-
 def in_bufs.go(+ls: List<&2, Line>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ls:
     case Nil{}:
       acc
     case h <> t:
-      in_bufs.go(t, in_bufs.put(ls, acc))
+      in_bufs.go(t, Bool.pick(List<&2, U32>, is_buf(Line.arg(ls_at(ls, 0n))), List.append(&2, U32, acc, [buf_extent(Line.arg(ls_at(ls, 0n)))]), acc))
 
 def in_bufs(+ls: List<&2, Line>) -> List<&2, U32>: in_bufs.go(ls, Nil{})
 
@@ -477,20 +437,14 @@ def ls_nat(j: U32) -> Nat: U32.to_nat(j)
 
 def is_store(op: String) -> Bool: String.eq(op, "STORE")
 
-def hit_arg(+ls: List<&2, Line>, +j: U32) -> Bool:
-  is_buf(Line.arg(ls_at(ls, ls_nat(store_base.of(ls, ls_nat(j))))))
-
-def hit_idx(+ls: List<&2, Line>, +j: U32) -> U32:
-  bufs_before.of(ls, store_base.of(ls, ls_nat(j)))
-
 # :205 `if u.op != "STORE": continue`, and :209's `if is_buf(...)`.
 def hit(+ls: List<&2, Line>, +h: Line, +j: U32) -> Bool:
-  Bool.and(is_store(Line.op(h)), hit_arg(ls, j))
+  Bool.and(is_store(Line.op(h)), is_buf(Line.arg(ls_at(ls, ls_nat(store_base.of(ls, ls_nat(j)))))))
 
 def add_hit(+ls: List<&2, Line>, +h: Line, +j: U32,
             +acc: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, hit(ls, h, j),
-    List.append(&2, U32, acc, [hit_idx(ls, j)]), acc)
+    List.append(&2, U32, acc, [bufs_before(U32.to_nat((store_base.of(ls, ls_nat(j)))), (store_base.of(ls, ls_nat(j))), ls, 0)]), acc)
 
 def out_go(+ls: List<&2, Line>, +rest: List<&2, Line>,
            +j: U32, +acc: List<&2, U32>) -> List<&2, U32>:
@@ -503,14 +457,8 @@ def out_go(+ls: List<&2, Line>, +rest: List<&2, Line>,
 def out_bufs(+ls: List<&2, Line>) -> List<&2, U32>:
   H.dedup_u32(out_go(ls, ls, 0, Nil{}))
 
-def prog.of.pkt(+us: List<&2, N>, +pk: Pkt) -> Prog:
-  Bool.pick(Prog, Pkt.ok(pk),
-    Prog.of(True{}, "", Pkt.nbufs(pk), in_bufs(Pkt.lines(pk)),
-      out_bufs(Pkt.lines(pk)), us),
-    Prog.of(False{}, Pkt.msg(pk), 0, Nil{}, Nil{}, us))
-
 def prog.of(+us: List<&2, N>) -> Prog:
-  prog.of.pkt(us, parse(Res.s(encode(us))))
+  Bool.pick(Prog, Pkt.ok((parse(Res.s(encode(us))))), Prog.of(True{}, "", Pkt.nbufs((parse(Res.s(encode(us))))), in_bufs(Pkt.lines((parse(Res.s(encode(us)))))), out_bufs(Pkt.lines((parse(Res.s(encode(us)))))), us), Prog.of(False{}, Pkt.msg((parse(Res.s(encode(us))))), 0, Nil{}, Nil{}, us))
 
 type Launch is Data:
   Launch{lx: U32, ly: U32, lz: U32, rc: U32, nout: U32}
@@ -566,9 +514,6 @@ def St.raise_(+s: Step) -> Bool:
   match s:
     case Step{name, msg, raise_}: raise_
 
-def step_text(+s: Step) -> String:
-  Bool.pick(String, St.raise_(s), St.name(s) ++ ": " ++ St.msg(s), St.name(s))
-
 # the trace. `calls` is the ordered list of step texts the seam will perform.
 type Tr is Data:
   Tr{calls: List<&2, String>, refused: Bool}
@@ -585,7 +530,7 @@ def Tr.refused(t: Tr) -> Bool:
 
 def Tr.step(+s: Step, +t: Tr) -> Tr:
   Bool.pick(Tr, Tr.refused(t), t,
-    Tr{List.append(&2, String, Tr.calls(t), [step_text(s)]),
+    Tr{List.append(&2, String, Tr.calls(t), [Bool.pick(String, St.raise_(s), St.name(s) ++ ": " ++ St.msg(s), St.name(s))]),
        Bool.or(St.raise_(s), Tr.refused(t))})
 
 def Tr.walk(+sts: List<&2, Step>, +t: Tr) -> Tr:

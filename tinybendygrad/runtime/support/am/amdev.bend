@@ -36,11 +36,8 @@ def hwip.hwips() -> List<&2, U32>: [1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 15, 16, 17
 def hwip.ids() -> List<&2, U32>: [11, 41, 42, 43, 68, 69, 91, 34, 35, 108, 255, 1, 12, 32, 21, 46, 271, 40, 4, 10, 108, 3, 6, 150, 200, 15, 70, 44]
 def hwip.dupvals() -> List<&2, U32>: [108]
 # `dev_max_copy` comparing a three-part COMPONENTWISE where ops_amd.py:880
-def v.ge2(+an: U32, +ax: U32, +bn: U32, +bx: U32) -> Bool:
-  Bool.or(U32.is_gt(an, bn), Bool.and(U32.is_eq(an, bn), U32.is_ge(ax, bx)))
-
 def v.ge3(+am: U32, +an: U32, +ax: U32, +bm: U32, +bn: U32, +bx: U32) -> Bool:
-  Bool.or(U32.is_gt(am, bm), Bool.and(U32.is_eq(am, bm), v.ge2(an, ax, bn, bx)))
+  Bool.or(U32.is_gt(am, bm), Bool.and(U32.is_eq(am, bm), Bool.or(U32.is_gt(an, bn), Bool.and(U32.is_eq(an, bn), U32.is_ge(ax, bx)))))
 
 def v.lt3(am: U32, an: U32, ax: U32, bm: U32, bn: U32, bx: U32) -> Bool:
   Bool.not(v.ge3(am, an, ax, bm, bn, bx))
@@ -166,7 +163,6 @@ def Tr.refuse(t: Tr) -> Tr:
     case Tr{calls, +refused, +nth, +at}: Tr.refuse.go(refused, nth, at)
 
 def Tr.rd_cfg(addr: U32, size: U32, t: Tr) -> Tr: Tr.emit(0, addr, size, 0, t)
-def Tr.wr_cfg(addr: U32, size: U32, val: U32, t: Tr) -> Tr: Tr.emit(1, addr, size, val, t)
 def Tr.mb_wr(slot: U32, val: U32, t: Tr) -> Tr: Tr.emit(3, slot, 0, val, t)
 def Tr.wreg(reg: U32, val: U32, t: Tr) -> Tr: Tr.emit(6, reg, 4, val, t)
 def Tr.pair(slot: U32, val: U32, t: Tr) -> Tr: Tr.emit(Bool.pick(U32, U32.is_eq(slot, 0), 8, 9), 0, 4, val, t)
@@ -220,18 +216,8 @@ def aspm.seen(c: U32, +cs: List<&2, U32>) -> Bool:
 def aspm.at(+xs: List<&2, U32>, +i: Nat) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, xs, i), 0)
 
-def aspm.more(+links: List<&2, U32>, +seen: List<&2, U32>, +cap: U32, i: Nat) -> Bool:
-  Bool.and(Bool.and(U32.is_ne(cap, 0), Bool.not(aspm.seen(cap, seen))),
-    U32.is_ne(aspm.at(links, i), 16))
-
 # the three things the body does, each gated by the condition. a `Bool.pick`
-def aspm.take(+seen: List<&2, U32>, more: Bool, +cap: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, more, List.append(&2, U32, (seen), [(cap)]), seen)
-
 # PYTHON SHORT-CIRCUITS. `while cap and cap not in seen and
-def aspm.pre(+links: List<&2, U32>, +seen: List<&2, U32>, +cap: U32, i: Nat) -> Bool:
-  Bool.and(U32.is_ne(cap, 0), Bool.not(aspm.seen(cap, seen)))
-
 def aspm.probe(+nexts: List<&2, U32>, pre: Bool, more: Bool, +cap: U32, i: Nat, +t: Tr) -> Tr:
   # THE ORDER IS cap THEN cap + 1, and `Bool.pick`'s arm is a VALUE, so the
   Bool.pick(Tr, pre, Bool.pick(Tr, more,
@@ -243,9 +229,9 @@ def aspm.go(fuel: Nat, +links: List<&2, U32>, +nexts: List<&2, U32>, +seen: List
   match fuel:
     case 0n: Go{cap, seen, t}
     case 1n+m:
-      +pre = aspm.pre(links, seen, cap, i)
-      +more = aspm.more(links, seen, cap, i)
-      aspm.go(m, links, nexts, aspm.take(seen, more, cap),
+      +pre = Bool.and(U32.is_ne(cap, 0), Bool.not(aspm.seen(cap, seen)))
+      +more = Bool.and(Bool.and(U32.is_ne(cap, 0), Bool.not(aspm.seen(cap, seen))), U32.is_ne(aspm.at(links, i), 16))
+      aspm.go(m, links, nexts, Bool.pick(List<&2, U32>, more, List.append(&2, U32, (seen), [(cap)]), seen),
         Bool.pick(U32, (more), U32.and(aspm.at((nexts), (i)), 252), (cap)), Nat.add(i, 1n),
         aspm.probe(nexts, pre, more, cap, i, t))
 
@@ -256,8 +242,7 @@ def aspm.flush(g: Go, raw: U32) -> Tr:
   match g:
     case Go{+cap, +seen, +t}:
       Bool.pick(Tr, Bool.and(U32.is_ne(cap, 0), Bool.not(aspm.seen(cap, seen))),
-        Tr.wr_cfg(U32.add(cap, 16), 2, U32.and(raw, 4294967292),
-          Tr.rd_cfg(U32.add(cap, 16), 2, t)),
+        Tr.emit(1, (U32.add(cap, 16)), 2, (U32.and(raw, 4294967292)), (Tr.rd_cfg(U32.add(cap, 16), 2, t))),
         t)
 
 def aspm.walk(first: U32, +links: List<&2, U32>, +nexts: List<&2, U32>, raw: U32, t: Tr) -> Tr:
@@ -274,23 +259,20 @@ def mb.msgbuf(i: Nat, +req: U32, +addr: U32, +t: Tr) -> Tr:
     case 0n: t
     case 1n+m: mb.msgbuf(m, req, U32.add(addr, 1), Tr.emit(5, (addr), 4, (mb.word_of(req, addr)), (t)))
 
-def mb.req(wait_ready: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, wait_ready,
-    Tr.mb_wr(1, 2,
-      Tr.wait(1, 15000,
-        mb.poll(0, True{}, Tr.mb_wr(0, 0, t)))),
-    Tr.mb_wr(0, 0, t))
-
 # THE WHOLE OF `_vf_mailbox_request`, in order.
 def mb.request(+req: U32, wait_ready: Bool, +t: Tr) -> Tr:
   mb.msgbuf(4n, req, 3670,
-    mb.req(wait_ready,
-      Tr.wait(2, 500,
+    Bool.pick(Tr, wait_ready, Tr.mb_wr(1, 2, Tr.wait(1, 15000, mb.poll(0, True{}, Tr.mb_wr(0, 0, (Tr.wait(2, 500,
         Tr.mb_wr(0, 1,
           mb.poll(0, False{},
             Tr.mb_wr(0, 0,
               mb.poll(0, False{},
-                Tr.wait(0, 1000, t))))))))
+                Tr.wait(0, 1000, t))))))))))), Tr.mb_wr(0, 0, (Tr.wait(2, 500,
+        Tr.mb_wr(0, 1,
+          mb.poll(0, False{},
+            Tr.mb_wr(0, 0,
+              mb.poll(0, False{},
+                Tr.wait(0, 1000, t))))))))))
 
 # amdev.py:254 -- "a VF may only touch the engines inside an access window, take
 def mb.lease(req: U32) -> U32: U32.add(req, 1)
@@ -298,13 +280,10 @@ def mb.lease(req: U32) -> U32: U32.add(req, 1)
 def rv.hi(caddr: U32) -> U32: U32.shrn(caddr, 31n)
 def rv.lo(caddr: U32) -> U32: U32.or(U32.and(caddr, 2147483647), 2147483648)
 
-def rv.word(+caddr: U32, t: Tr) -> Tr:
-  Tr.emit(7, (1), 4, 0, (Tr.wreg(0, rv.lo(caddr), Tr.wreg(6, rv.hi(caddr), t))))
-
 def rv.go(n: Nat, +caddr: U32, +t: Tr) -> Tr:
   match n:
     case 0n: t
-    case 1n+m: rv.go(m, U32.add(caddr, 4), rv.word(caddr, t))
+    case 1n+m: rv.go(m, U32.add(caddr, 4), Tr.emit(7, (1), 4, 0, (Tr.wreg(0, rv.lo(caddr), Tr.wreg(6, rv.hi(caddr), t)))))
 
 def rv.read(+addr: U32, +size: U32, +t: Tr) -> Tr:
   Bool.pick(Tr, Bool.and(U32.is_eq(U32.and(addr, 4), 0),
@@ -387,14 +366,11 @@ def aid.of_group(+aidn: U32, +flags: List<&2, U32>) -> U32:
   aid.mask(aspm.at(flags, b), aspm.at(flags, Nat.add(b, 1n)),
     aspm.at(flags, Nat.add(b, 2n)), aspm.at(flags, Nat.add(b, 3n)))
 
-def aid.keep1(+aidn: U32, maxa: U32, +flags: List<&2, U32>) -> Bool:
-  Bool.and(U32.is_le(aidn, maxa), aid.alive(aid.of_group(aidn, flags)))
-
 def aid.keep(n: Nat, +aidn: U32, +maxa: U32, +flags: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m: aid.keep(m, U32.add(aidn, 1), maxa, flags,
-      Bool.pick(List<&2, U32>, aid.keep1(aidn, maxa, flags),
+      Bool.pick(List<&2, U32>, Bool.and(U32.is_le(aidn, maxa), aid.alive(aid.of_group(aidn, flags))),
         List.append(&2, U32, acc, [aidn]), acc))
 
 def mods.nb(gcmaj: U32, gcmin: U32, gcrev: U32) -> String:

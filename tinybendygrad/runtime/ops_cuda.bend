@@ -4,16 +4,7 @@ import ./ops_cl.bend as CL
 
 # tree `ops_cuda.py` is 126 lines: `count` is at tinygrad/runtime/ops_cuda.py:122 symbol=count and
 
-def vend.cu() -> List<&2, String>:
-  ["", "", "cuDeviceGet", "cuDeviceGetCount", "", "", "cuInit", "cuCtxCreate_v2",
-   "cuCtxSetCurrent", "cuStreamCreate", "", "cuModuleLoadData", "", "", "",
-   "cuModuleGetFunction", "", "", "", "cuMemAlloc_v2", "cuMemHostAlloc",
-   "cuMemFree_v2", "cuMemFreeHost", "cuMemHostRegister_v2", "cuMemHostUnregister",
-   "cuMemcpyAsync", "cuMemcpyAsync", "cuCtxSynchronize", "", "", "cuLaunchKernel",
-   "", "", "", "cuStreamWriteValue64_v2", "cuStreamWaitValue64_v2",
-   "cuLaunchHostFunc", "cuDeviceComputeCapability", ""]
-
-def vend.name(+op: U32) -> String: CL.one_s(List.get(&2, String, vend.cu(), U32.to_nat(op)))
+def vend.name(+op: U32) -> String: CL.one_s(List.get(&2, String, ["", "", "cuDeviceGet", "cuDeviceGetCount", "", "", "cuInit", "cuCtxCreate_v2", "cuCtxSetCurrent", "cuStreamCreate", "", "cuModuleLoadData", "", "", "", "cuModuleGetFunction", "", "", "", "cuMemAlloc_v2", "cuMemHostAlloc", "cuMemFree_v2", "cuMemFreeHost", "cuMemHostRegister_v2", "cuMemHostUnregister", "cuMemcpyAsync", "cuMemcpyAsync", "cuCtxSynchronize", "", "", "cuLaunchKernel", "", "", "", "cuStreamWriteValue64_v2", "cuStreamWaitValue64_v2", "cuLaunchHostFunc", "cuDeviceComputeCapability", ""], U32.to_nat(op)))
 
 # device.py:89 `BufferSpec`, and only the three fields the three allocators read.
 type Spec is Data:

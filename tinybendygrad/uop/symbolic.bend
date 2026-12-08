@@ -275,11 +275,8 @@ def i32_lt(uns: Bool, +x: U32, +y: U32) -> Bool:
 
 # "y if y < x else x", WHICH IS min(x, y). (the executor's
 # `H.floordiv_i32` / `H.floormod_i32` ARE NOT USED because they are WRONG for a
-def i32_fdiv.step(+q: U32, +r: U32, +y: U32) -> U32:
-  Bool.pick(U32, Bool.and(Bool.not(U32.is_zero(r)), Bool.xor(H.i32_is_neg(r), H.i32_is_neg(y))), U32.sub(q, 1), q)
-
 def i32_fdiv.go(zero: Bool, +x: U32, +y: U32) -> U32:
-  Bool.pick(U32, zero, 0, i32_fdiv.step(H.cdiv_i32_go(x, y), U32.sub(x, U32.mul(H.cdiv_i32_go(x, y), y)), y))
+  Bool.pick(U32, zero, 0, Bool.pick(U32, Bool.and(Bool.not(U32.is_zero((U32.sub(x, U32.mul(H.cdiv_i32_go(x, y), y))))), Bool.xor(H.i32_is_neg((U32.sub(x, U32.mul(H.cdiv_i32_go(x, y), y)))), H.i32_is_neg(y))), U32.sub((H.cdiv_i32_go(x, y)), 1), (H.cdiv_i32_go(x, y))))
 
 # is `None{}` rather than a wrapped one, because a wrapped answer is a WRONG
 def i32_shl(+big: Bool, x: U32, n: U32) -> Maybe<&1, U32>:
@@ -466,30 +463,11 @@ def exec_alu.pick(poison: Bool, ints: Bool, mi: Maybe<&1, O.Const>, fs: Bool, mf
     Bool.pick(Maybe<&1, O.Const>, ints, mi,
       Bool.pick(Maybe<&1, O.Const>, fs, mf, None{})))
 
-def exec_alu.of1(poison: Bool, +op: O.Op, dt: S.Dt, +a: O.Const) -> Maybe<&1, O.Const>:
-  exec_alu.pick(poison, ci_fits(a), exec_alu_i32(S.Dt.is_unsigned(dt), op, I3{1, ci_bits(a), 0, 0}),
-    opr_f(a), exec_alu_f32(op, 1, Opr.f(opr(a)), 0.0, 0.0))
-
-def exec_alu.of2(poison: Bool, +op: O.Op, dt: S.Dt, +a: O.Const, +b: O.Const) -> Maybe<&1, O.Const>:
-  exec_alu.pick(poison, Bool.and(ci_fits(a), ci_fits(b)),
-    exec_alu_i32(S.Dt.is_unsigned(dt), op, I3{2, ci_bits(a), ci_bits(b), 0}),
-    Bool.and(opr_f(a), opr_f(b)),
-    exec_alu_f32(op, 2, Opr.f(opr(a)), Opr.f(opr(b)), 0.0))
-
-def exec_alu.of3(poison: Bool, +op: O.Op, dt: S.Dt, +a: O.Const, +b: O.Const, +c: O.Const) -> Maybe<&1, O.Const>:
-  exec_alu.pick(poison, Bool.and(ci_fits(a), Bool.and(ci_fits(b), ci_fits(c))),
-    exec_alu_i32(S.Dt.is_unsigned(dt), op, I3{3, ci_bits(a), ci_bits(b), ci_bits(c)}),
-    Bool.and(opr_f(a), Bool.and(opr_f(b), opr_f(c))),
-    exec_alu_f32(op, 3, Opr.f(opr(a)), Opr.f(opr(b)), Opr.f(opr(c))))
-
-def exec_alu1(+op: O.Op, +dt: S.Dt, +a: O.Const, trunc_it: Bool) -> Maybe<&1, O.Const>:
-  exec_alu.trunc(trunc_it, dt, exec_alu.of1(Bool.and(O.GroupOp.binary((op)), sy_is_invalid_c((a))), op, dt, a))
-
 def exec_alu2(+op: O.Op, +dt: S.Dt, +a: O.Const, +b: O.Const, trunc_it: Bool) -> Maybe<&1, O.Const>:
-  exec_alu.trunc(trunc_it, dt, exec_alu.of2(Bool.and(O.GroupOp.binary((op)), Bool.or(sy_is_invalid_c((a)), sy_is_invalid_c((b)))), op, dt, a, b))
+  exec_alu.trunc(trunc_it, dt, exec_alu.pick((Bool.and(O.GroupOp.binary((op)), Bool.or(sy_is_invalid_c((a)), sy_is_invalid_c((b))))), Bool.and(ci_fits(a), ci_fits(b)), exec_alu_i32(S.Dt.is_unsigned(dt), op, I3{2, ci_bits(a), ci_bits(b), 0}), Bool.and(opr_f(a), opr_f(b)), exec_alu_f32(op, 2, Opr.f(opr(a)), Opr.f(opr(b)), 0.0)))
 
 def exec_alu3(+op: O.Op, +dt: S.Dt, +a: O.Const, +b: O.Const, +c: O.Const, trunc_it: Bool) -> Maybe<&1, O.Const>:
-  exec_alu.trunc(trunc_it, dt, exec_alu.of3(Bool.and(O.GroupOp.binary((op)), Bool.or(sy_is_invalid_c((a)), Bool.or(sy_is_invalid_c((b)), sy_is_invalid_c((c))))), op, dt, a, b, c))
+  exec_alu.trunc(trunc_it, dt, exec_alu.pick((Bool.and(O.GroupOp.binary((op)), Bool.or(sy_is_invalid_c((a)), Bool.or(sy_is_invalid_c((b)), sy_is_invalid_c((c)))))), Bool.and(ci_fits(a), Bool.and(ci_fits(b), ci_fits(c))), exec_alu_i32(S.Dt.is_unsigned(dt), op, I3{3, ci_bits(a), ci_bits(b), ci_bits(c)}), Bool.and(opr_f(a), Bool.and(opr_f(b), opr_f(c))), exec_alu_f32(op, 3, Opr.f(opr(a)), Opr.f(opr(b)), Opr.f(opr(c)))))
 
 # symbolic.py:63-68 spells out. Invalid poisons the value: ops move inside the gate
 def p_invalid(+x: F.Folded, +u: U32) -> Bool: sy_is_invalid_const(x, u)
@@ -660,22 +638,6 @@ def fold_bitcast(+x: F.Folded, +u: U32, +c: U32) -> Maybe<&1, U32>:
 def fca.raw(ok: Bool, m: Maybe<&1, O.Const>) -> Maybe<&1, O.Const>:
   Bool.pick(Maybe<&1, O.Const>, ok, m, None{})
 
-def fca.u1(+x: F.Folded, +u: U32, +v: Maybe<&2, O.Const>) -> Maybe<&1, O.Const>:
-  fca.raw(Maybe.is_some(&2, O.Const, v), exec_alu1(sy_op(x, u), sy_dt1(x, u), sy_maybe_c2(v), False{}))
-
-def fca.b2(+x: F.Folded, +u: U32, +v: Maybe<&2, O.Const>, w: Maybe<&2, O.Const>) -> Maybe<&1, O.Const>:
-  fca.raw(Maybe.is_some(&2, O.Const, v), exec_alu2(sy_op(x, u), sy_dt1(x, u), sy_maybe_c2(v), sy_maybe_c2(w), False{}))
-
-def fca.t3(+x: F.Folded, +u: U32, +v: Maybe<&2, O.Const>, w: Maybe<&2, O.Const>, z: Maybe<&2, O.Const>) -> Maybe<&1, O.Const>:
-  fca.raw(Maybe.is_some(&2, O.Const, v), exec_alu3(sy_op(x, u), sy_dt1(x, u), sy_maybe_c2(v), sy_maybe_c2(w), sy_maybe_c2(z), False{}))
-
-def fca.n(+n: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Const>:
-  Bool.pick(Maybe<&1, O.Const>, U32.is_eq(n, 1), fca.u1(x, u, sy_const_arg(x, sy_src0(x, u))),
-    Bool.pick(Maybe<&1, O.Const>, U32.is_eq(n, 2),
-      fca.b2(x, u, sy_const_arg(x, sy_src0(x, u)), sy_const_arg(x, sy_src1(x, u))),
-      Bool.pick(Maybe<&1, O.Const>, U32.is_eq(n, 3),
-        fca.t3(x, u, sy_const_arg(x, sy_src0(x, u)), sy_const_arg(x, sy_src1(x, u)), sy_const_arg(x, sy_src2(x, u))), None{})))
-
 # the rules. a rule's captures are `src[k]` of the node it matched -- Python's compiled
 
 def p_index_bad(+x: F.Folded, +u: U32) -> Bool:
@@ -733,14 +695,6 @@ def sink_srcs.go(srcs: List<&2, U32>, +x: F.Folded, acc: List<&2, List<&2, U32>>
     case Nil{}: acc
     case s <> t: sink_srcs.go(t, x, List.append(&2, List<&2, U32>, acc, [sink_srcs.of(x, s)]))
 
-def sym_444.put(srcs: List<&2, U32>, +ar: O.Arena, +u: U32) -> O.Found:
-  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, u)), srcs, O.Node.arg(O.Arena.node(ar, u)), O.Node.tag(O.Arena.node(ar, u)))
-
-def sym_444.hit(hit: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match hit:
-    case True{}: Some{sym_444.put(H.flatten_u32(sink_srcs.go(sy_srcs(x, u), x, Nil{})), sy_ar(x), u)}
-    case _     : None{}
-
 # `UPat.alu` (ops.py:1543) hands a COMMUTATIVE op a LIST `src`, and a list is
 type Sw is Data:
   Sw{ok: Bool, a: U32, b: U32}
@@ -771,12 +725,6 @@ def mint_const_like.go(tv: Maybe<&1, O.Const>, +f: O.Found, dt: S.Dt) -> Maybe<&
 
 def mint_const_like(+f: O.Found, +x: F.Folded, +u: U32, v: O.Const) -> Maybe<&1, O.Found>:
   mint_const_like.go(sy_trunc(sy_dt1(x, u), v), f, sy_dt1(x, u))
-
-def mint_false(+f: O.Found, +dt: S.Dt) -> O.Found:
-  mint_cst(Bool.not(O.eq_dt(dt, S.boolean())), O.UOp.new(O.Found.ar(f), O.OpsCONST{}, Nil{}, O.APy{O.CBool{False{}}}, O.TNone{}), dt)
-
-def mint_true(+f: O.Found, +dt: S.Dt) -> O.Found:
-  mint_cst(Bool.not(O.eq_dt(dt, S.boolean())), O.UOp.new(O.Found.ar(f), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{}), dt)
 
 def mint_alu(+op: O.Op, +f: O.Found, +srcs: List<&2, U32>) -> O.Found:
   O.UOp.new(O.Found.ar(f), op, srcs, O.ANone{}, O.TNone{})
@@ -828,10 +776,6 @@ def sym_93.hit(hit: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
 # symbolic.py:99  (UPat(Ops.STORE, src=(UPat(Ops.INDEX, src=(UPat(), invalid_pat),
 # symbolic.py:100-101  (UPat(Ops.LOAD, src=(UPat(Ops.INDEX, ...).or_casted(),),
 # symbolic.py:117  (UPat({ADD, XOR, OR}, src=[UPat.var("x"), UPat.const(0)]),
-def sym_120.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(sy_op_in(x, u, OP_SELF()), sy_nsrc_is(x, u, 2)),
-    Bool.or(p_is_const_0(x, sy_src0(x, u)), p_is_const_0(x, sy_src1(x, u))))
-
 # symbolic.py:120  (UPat.var("x") // UPat.var("x"), lambda x: x.const_like(1))
 # THE REBIND SHAPE, ONCE. `sym_126` (symbolic.py:123, `(x^y)^y`) and `sym_127`
 def p_rebind2(+x: F.Folded, +op: O.Op, +u: U32) -> Bool:
@@ -847,11 +791,7 @@ def p_all_bare.go(srcs: List<&2, U32>, +x: F.Folded, acc: Bool) -> Bool:
 
 # symbolic.py:158  (UPat(GroupOp.ALU-{THREEFRY}, src=bare_const, name="a"),
 def fold_const_alu_f.at(+x: F.Folded, +u: U32, +f: O.Found) -> Maybe<&1, O.Found>:
-  mint_const_like((f), (x), (u), sy_maybe_c(fca.n((sy_nsrc(x, u)), (x), (u))))
-
-def sym_161.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(O.GroupOp.alu(sy_op(x, u)), Bool.not(O.eq_op(sy_op(x, u), O.OpsTHREEFRY{}))),
-    p_all_bare.go(sy_srcs((x), (u)), (x), True{}))
+  mint_const_like((f), (x), (u), sy_maybe_c(Bool.pick(Maybe<&1, O.Const>, U32.is_eq(((sy_nsrc(x, u))), 1), fca.raw(Maybe.is_some(&2, O.Const, (sy_const_arg(((x)), sy_src0(((x)), ((u)))))), exec_alu.trunc((False{}), (sy_dt1(((x)), ((u)))), exec_alu.pick((Bool.and(O.GroupOp.binary(((sy_op(((x)), ((u)))))), sy_is_invalid_c(((sy_maybe_c2((sy_const_arg(((x)), sy_src0(((x)), ((u))))))))))), ci_fits((sy_maybe_c2((sy_const_arg(((x)), sy_src0(((x)), ((u)))))))), exec_alu_i32(S.Dt.is_unsigned((sy_dt1(((x)), ((u))))), (sy_op(((x)), ((u)))), I3{1, ci_bits((sy_maybe_c2((sy_const_arg(((x)), sy_src0(((x)), ((u)))))))), 0, 0}), opr_f((sy_maybe_c2((sy_const_arg(((x)), sy_src0(((x)), ((u)))))))), exec_alu_f32((sy_op(((x)), ((u)))), 1, Opr.f(opr((sy_maybe_c2((sy_const_arg(((x)), sy_src0(((x)), ((u))))))))), 0.0, 0.0)))), Bool.pick(Maybe<&1, O.Const>, U32.is_eq(((sy_nsrc(x, u))), 2), fca.raw(Maybe.is_some(&2, O.Const, (sy_const_arg(((x)), sy_src0(((x)), ((u)))))), exec_alu2(sy_op(((x)), ((u))), sy_dt1(((x)), ((u))), sy_maybe_c2((sy_const_arg(((x)), sy_src0(((x)), ((u)))))), sy_maybe_c2((sy_const_arg(((x)), sy_src1(((x)), ((u)))))), False{})), Bool.pick(Maybe<&1, O.Const>, U32.is_eq(((sy_nsrc(x, u))), 3), fca.raw(Maybe.is_some(&2, O.Const, (sy_const_arg(((x)), sy_src0(((x)), ((u)))))), exec_alu3(sy_op(((x)), ((u))), sy_dt1(((x)), ((u))), sy_maybe_c2((sy_const_arg(((x)), sy_src0(((x)), ((u)))))), sy_maybe_c2((sy_const_arg(((x)), sy_src1(((x)), ((u)))))), sy_maybe_c2((sy_const_arg(((x)), sy_src2(((x)), ((u)))))), False{})), None{})))))
 
 def mint_const_v(m: Maybe<&2, O.Const>, +f: O.Found, +dt: S.Dt) -> Maybe<&1, O.Found>:
   match m:
@@ -861,10 +801,6 @@ def mint_const_v(m: Maybe<&2, O.Const>, +f: O.Found, +dt: S.Dt) -> Maybe<&1, O.F
 # symbolic.py:155  (UPat(Ops.CAST, dtypes.all, name="root", src=(UPat.cvar("c"),)),
 # symbolic.py:157  (UPat(Ops.CAST, dtypes.all, name="root",
 # symbolic.py:162 -- the CASTED spelling of `:161`. The two rules differ in the PATTERN only
-def sym_162.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(O.GroupOp.alu(sy_op(x, u)), Bool.not(O.eq_op(sy_op(x, u), O.OpsTHREEFRY{}))),
-    p_all_casted.go(sy_srcs((x), (u)), (x), True{}))
-
 def p_const(+x: F.Folded, +u: U32) -> Sw:
   sw.of(sy_is_const(x, sy_src0(x, u)), sy_is_const(x, sy_src1(x, u)), sy_src0(x, u), sy_src1(x, u))
 
@@ -880,20 +816,12 @@ def p_cast(+x: F.Folded, +u: U32) -> Sw:
 def p_cast1(+x: F.Folded, +s: U32) -> Bool:
   Bool.and(sy_is_op(x, s, O.OpsCAST{}), sy_nsrc_is(x, s, 1))
 
-def p_cast_to(+x: F.Folded, +s: U32, ds: List<&2, S.Dt>) -> Bool:
-  Bool.and(p_cast1(x, s), p_dt_in(ds, sy_arg_dt(x, s)))
-
 def p_cast_at(+x: F.Folded, +s: U32, want: S.Dt) -> Bool:
   Bool.and(p_cast1(x, s), p_dt1(sy_arg_dt(x, s), want))
 
 # symbolic.py:124  ((UPat.var() % UPat.var("y")).named("base") % UPat.var("y"),
 # symbolic.py:138  (UPat.var("x", dtype=dtypes.bool).eq(UPat.const(True, dtypes.bool)),
 # symbolic.py:144  (UPat.var("x", dtype=dtypes.bool).cast(dtypes.wints).eq(UPat.cvar("c")),
-def sym_144c.pat(+x: F.Folded, +u: U32, +p: Sw) -> Bool:
-  Bool.and(Bool.and(sy_is_op(x, u, O.OpsCMPEQ{}), sy_nsrc_is(x, u, 2)),
-    Bool.and(Sw.ok(p), Bool.and(p_cast_to(x, Sw.a(p), DTS_INTWEAK()),
-      sy_dt_is(x, sy_src0(x, Sw.a(p)), S.boolean()))))
-
 def sym_144c.arm(+c3: U32, +b: U32, +f: O.Found) -> O.Found:
   Bool.pick(O.Found, U32.is_eq(c3, 0), mint_not(f, b),
     Bool.pick(O.Found, U32.is_eq(c3, 1), O.Found{O.Found.ar(f), b},
@@ -939,10 +867,6 @@ def p_mask(+x: F.Folded, +u: U32, +op: O.Op, +p: Sw) -> Bool:
     Bool.and(sy_is_op(x, sy_src0(x, u), O.OpsAND{}),
       Bool.and(sy_nsrc_is(x, sy_src0(x, u), 2), Sw.ok(p))))
 
-def sym_147.gate(+c: Mc) -> Bool:
-  Bool.and(Mc.ok(c), Bool.and(U32.is_le(Mc.k(c), 31),
-    U32.is_eq(U32.or(Mc.m(c), U32.sub(U32.shln(1, U32.to_nat(Mc.k(c))), 1)), 4294967295)))
-
 def sym_147.put(+k: U32, v: U32, +f: O.Found) -> O.Found:
   +c = mint_const(O.UOp.new(O.Found.ar(f), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(k)}}, O.TNone{}), O.CInt{H.i64_of_i32(k)}, S.weakint())
   mint_bin(c, O.OpsSHR{}, v, O.Found.i(c))
@@ -950,22 +874,12 @@ def sym_147.put(+k: U32, v: U32, +f: O.Found) -> O.Found:
 def sym_147(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +p = p_const(x, sy_src0(x, u))
   +c = mc32.of(sy_val(x, Sw.a(p)), sy_val(x, sy_src1(x, u)))
-  H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(p_mask(x, u, O.OpsSHR{}, p), sym_147.gate(c))), w0 => Some{sym_147.put(Mc.k((c)), (Sw.b(p)), mint_ar(sy_ar((x))))}, w0 => None{})
+  H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(p_mask(x, u, O.OpsSHR{}, p), Bool.and(Mc.ok(c), Bool.and(U32.is_le(Mc.k(c), 31), U32.is_eq(U32.or(Mc.m(c), U32.sub(U32.shln(1, U32.to_nat(Mc.k(c))), 1)), 4294967295))))), w0 => Some{sym_147.put(Mc.k((c)), (Sw.b(p)), mint_ar(sy_ar((x))))}, w0 => None{})
 
 # symbolic.py:160-162  (UPat(GroupOp.Binary-{Ops.THREEFRY}, src=[casted_const, bare_const], name="a"),
-def OP_BINARY_3F() -> List<&2, O.Op>:
-  [O.OpsADD{}, O.OpsMUL{}, O.OpsTRUNCDIV{}, O.OpsMAX{}, O.OpsTRUNCMOD{}, O.OpsCMPLT{},
-   O.OpsCMPNE{}, O.OpsCMPEQ{}, O.OpsXOR{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsOR{},
-   O.OpsAND{}, O.OpsSUB{}, O.OpsFDIV{}, O.OpsPOW{}, O.OpsDIV{}, O.OpsMOD{}]
-
 # `dt = promo_dtype(a.src)` -- ops.py:120 -- and `F.promo_dtype` is the same lattice
 def sy_promo(+x: F.Folded, +u: U32) -> S.Dt:
   F.least_upper_dtypes([sy_dt1(x, sy_src0(x, u)), sy_dt1(x, sy_src1(x, u))])
-
-def sym_163.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(sy_nsrc_is(x, u, 2),
-    Bool.and(Bool.not(O.eq_op(sy_op(x, u), O.OpsTHREEFRY{})),
-      Bool.or(Bool.and(p_casted_const((x), sy_src0((x), (u))), p_bare_const((x), sy_src1((x), (u)))), Bool.and(p_bare_const((x), sy_src0((x), (u))), p_casted_const((x), sy_src1((x), (u)))))))
 
 def ccast_cst.of(m: Maybe<&1, O.Const>, +f: O.Found, dt: S.Dt) -> Maybe<&1, O.Found>:
   match m:
@@ -999,11 +913,6 @@ def sym_163.join(m: Maybe<&1, O.Found>, +s: U32, +x: F.Folded, +u: U32, +dt: S.D
     case Some{+a}: sym_163.put(O.Found.i(a), sym_163.at(s, x, a, dt), x, u)
     case _: None{}
 
-def sym_163.hit(gate: Bool, +x: F.Folded, +u: U32, +dt: S.Dt) -> Maybe<&1, O.Found>:
-  match gate:
-    case True{}: sym_163.join(sym_163.at(sy_src0((x), (u)), (x), (mint_ar(sy_ar(x))), (dt)), sy_src1((x), (u)), (x), (u), (dt))
-    case _: None{}
-
 # symbolic.py:192  (((UPat.var(None, dtypes.uint64)<<32)
 def p_shl32(+x: F.Folded, +s: U32) -> Bool:
   Bool.and(Bool.and(sy_is_op(x, s, O.OpsSHL{}), sy_nsrc_is(x, s, 2)),
@@ -1012,32 +921,13 @@ def p_shl32(+x: F.Folded, +s: U32) -> Bool:
 def p_or2(+x: F.Folded, +s: U32) -> Bool:
   Bool.and(sy_is_op(x, s, O.OpsOR{}), sy_nsrc_is(x, s, 2))
 
-def sym_196.pat(+x: F.Folded, +u: U32, +p: Sw) -> Bool:
-  Bool.and(Bool.and(sy_is_op(x, u, O.OpsCAST{}), sy_nsrc_is(x, u, 1)),
-    Bool.and(p_dt1(sy_arg_dt(x, u), S.uint32()),
-      Bool.and(p_or2(x, sy_src0(x, u)),
-        Bool.and(Sw.ok(p), Bool.and(sy_dt_is(x, sy_src0(x, Sw.a(p)), S.uint64()),
-          Bool.and(p_shl32(x, Sw.a(p)),
-            Bool.and(p_cast_at(x, Sw.b(p), S.uint64()),
-              sy_dt_is(x, sy_src0(x, Sw.b(p)), S.uint32()))))))))
-
 def sym_196(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   +p = p_shl(x, sy_src0(x, u))
-  sy_tri((sym_196.pat(x, u, p)), Some{sy_src0((x), Sw.b((p)))})
-
-def sym_197.pat(+x: F.Folded, +u: U32, +p: Sw) -> Bool:
-  Bool.and(Bool.and(sy_is_op(x, u, O.OpsSHR{}), sy_nsrc_is(x, u, 2)),
-    Bool.and(p_is_const_i(x, sy_src1(x, u), H.i64_of_i32(32)),
-      Bool.and(p_or2(x, sy_src0(x, u)),
-        Bool.and(Sw.ok(p), Bool.and(p_shl32(x, Sw.a(p)),
-          Bool.and(p_cast_at(x, sy_src0(x, Sw.a(p)), S.uint64()),
-            Bool.and(sy_dt_is(x, sy_src0(x, sy_src0(x, Sw.a(p))), S.uint32()),
-              Bool.and(p_cast_at(x, Sw.b(p), S.uint64()),
-                sy_dt_is(x, sy_src0(x, Sw.b(p)), S.uint32())))))))))
+  sy_tri((Bool.and(Bool.and(sy_is_op(x, u, O.OpsCAST{}), sy_nsrc_is(x, u, 1)), Bool.and(p_dt1(sy_arg_dt(x, u), S.uint32()), Bool.and(p_or2(x, sy_src0(x, u)), Bool.and(Sw.ok(p), Bool.and(sy_dt_is(x, sy_src0(x, Sw.a(p)), S.uint64()), Bool.and(p_shl32(x, Sw.a(p)), Bool.and(p_cast_at(x, Sw.b(p), S.uint64()), sy_dt_is(x, sy_src0(x, Sw.b(p)), S.uint32()))))))))), Some{sy_src0((x), Sw.b((p)))})
 
 def sym_197(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   +p = p_shl(x, sy_src0(x, u))
-  sy_tri((sym_197.pat(x, u, p)), Some{sy_src0((x), Sw.a((p)))})
+  sy_tri((Bool.and(Bool.and(sy_is_op(x, u, O.OpsSHR{}), sy_nsrc_is(x, u, 2)), Bool.and(p_is_const_i(x, sy_src1(x, u), H.i64_of_i32(32)), Bool.and(p_or2(x, sy_src0(x, u)), Bool.and(Sw.ok(p), Bool.and(p_shl32(x, Sw.a(p)), Bool.and(p_cast_at(x, sy_src0(x, Sw.a(p)), S.uint64()), Bool.and(sy_dt_is(x, sy_src0(x, sy_src0(x, Sw.a(p))), S.uint32()), Bool.and(p_cast_at(x, Sw.b(p), S.uint64()), sy_dt_is(x, sy_src0(x, Sw.b(p)), S.uint32())))))))))), Some{sy_src0((x), Sw.a((p)))})
 
 # symbolic.py:463  ((UPat.var("x") * UPat.var("x") * UPat.var("x")).reciprocal(),
 # symbolic.py:464  ((UPat.var("x") * UPat.cvar("c")).reciprocal(),
@@ -1047,10 +937,6 @@ def OP_BINARY_NC() -> List<&2, O.Op>:
    O.OpsPOW{}, O.OpsDIV{}, O.OpsMOD{}, O.OpsTHREEFRY{}]
 
 def OP_IDEMPOTENT() -> List<&2, O.Op>: [O.OpsAND{}, O.OpsMAX{}, O.OpsOR{}]
-
-def p_one(+x: F.Folded, +u: U32) -> Sw:
-  sw.of(p_is_const_1(x, sy_src0(x, u)), p_is_const_1(x, sy_src1(x, u)),
-    sy_src0(x, u), sy_src1(x, u))
 
 # symbolic.py:84  (UPat(GroupOp.Unary|{Ops.CAST, Ops.BITCAST}, src=(invalid_gate,), name="op"),
 def mint_bitcast(+f: O.Found, a: U32, dt: S.Dt) -> O.Found:
@@ -1069,10 +955,6 @@ def sym_84.put(+x: F.Folded, +u: U32, +f: O.Found) -> O.Found:
   mint_where(inner, sy_src0(x, g), O.Found.i(inner), i)
 
 # symbolic.py:89  (UPat(GroupOp.Binary-GroupOp.Comparison, src=[invalid_pat, UPat()]),
-def sym_89.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(sy_op_in(x, u, OP_BINARY_NC()), sy_nsrc_is(x, u, 2)),
-    Bool.or(p_invalid(x, sy_src0(x, u)), p_invalid(x, sy_src1(x, u))))
-
 # symbolic.py:95  (UPat.var("cond").where(invalid_pat, UPat.var("val")),
 def sym_95.put(+x: F.Folded, +u: U32, +f: O.Found) -> O.Found:
   +n = mint_not(f, sy_src0(x, u))
@@ -1095,11 +977,6 @@ def sym_97.put(+x: F.Folded, +u: U32, +f: O.Found) -> O.Found:
   +w = mint_where(o, a, sy_src1(x, g), sy_src2(x, u))
   mint_where(w, O.Found.i(o), O.Found.i(w), sy_src2(x, g))
 
-def sym_97.hit(hit: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match hit:
-    case True{}: Some{sym_97.put(x, u, mint_ar(sy_ar(x)))}
-    case _     : None{}
-
 # symbolic.py:99  (UPat.var("a").where(UPat.var("b"), invalid_gate), lambda cond,i,x,a,b:
 def sym_99.put(+x: F.Folded, +u: U32, +f: O.Found) -> O.Found:
   +g = sy_src2(x, u)
@@ -1109,42 +986,21 @@ def sym_99.put(+x: F.Folded, +u: U32, +f: O.Found) -> O.Found:
   +w = mint_where(o, a, b, sy_src1(x, g))
   mint_where(w, O.Found.i(o), O.Found.i(w), sy_src2(x, g))
 
-def sym_99.hit(hit: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match hit:
-    case True{}: Some{sym_99.put(x, u, mint_ar(sy_ar(x)))}
-    case _     : None{}
-
 # symbolic.py:121  (UPat({Ops.SHL, Ops.SHR}, src=(UPat.var("x"), UPat.const(0))), lambda x: x)
-def sym_121.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(sy_op_in(x, u, OP_SHIFTS()), sy_nsrc_is(x, u, 2)),
-    p_is_const_0(x, sy_src1(x, u)))
-
 # symbolic.py:122  (UPat.var("x") * 1, lambda x: x)
 # symbolic.py:124  (UPat.var("x") // 1, lambda x: x)
 # symbolic.py:125  (UPat.var("x") // -1, lambda x: -x)
 # symbolic.py:130  (UPat.var("x", dtype=dtypes.bool) & UPat.cvar("c"),
-def sym_130.pat(+x: F.Folded, +u: U32, +p: Sw) -> Bool:
-  Bool.and(Bool.and(sy_is_op(x, u, O.OpsAND{}), sy_nsrc_is(x, u, 2)),
-    Bool.and(Sw.ok(p), sy_dt_is(x, Sw.b(p), S.boolean())))
-
 def sym_130(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   +p = p_const(x, u)
-  H.if_lazy(&1, Maybe<&1, U32>, (sym_130.pat(x, u, p)), w0 => Some{Bool.pick(U32, (sy_val_truthy(x, Sw.a(p))), Sw.b((p)), Sw.a((p)))}, w0 => None{})
+  H.if_lazy(&1, Maybe<&1, U32>, (Bool.and(Bool.and(sy_is_op(x, u, O.OpsAND{}), sy_nsrc_is(x, u, 2)), Bool.and(Sw.ok(p), sy_dt_is(x, Sw.b(p), S.boolean())))), w0 => Some{Bool.pick(U32, (sy_val_truthy(x, Sw.a(p))), Sw.b((p)), Sw.a((p)))}, w0 => None{})
 
 # symbolic.py:131  (UPat.var("x", dtype=dtypes.bool) | UPat.cvar("c"),
-def sym_131.pat(+x: F.Folded, +u: U32, +p: Sw) -> Bool:
-  Bool.and(Bool.and(sy_is_op(x, u, O.OpsOR{}), sy_nsrc_is(x, u, 2)),
-    Bool.and(Sw.ok(p), sy_dt_is(x, Sw.b(p), S.boolean())))
-
 def sym_131(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   +p = p_const(x, u)
-  H.if_lazy(&1, Maybe<&1, U32>, (sym_131.pat(x, u, p)), w0 => Some{Bool.pick(U32, (sy_val_truthy(x, Sw.a(p))), Sw.a((p)), Sw.b((p)))}, w0 => None{})
+  H.if_lazy(&1, Maybe<&1, U32>, (Bool.and(Bool.and(sy_is_op(x, u, O.OpsOR{}), sy_nsrc_is(x, u, 2)), Bool.and(Sw.ok(p), sy_dt_is(x, Sw.b(p), S.boolean())))), w0 => Some{Bool.pick(U32, (sy_val_truthy(x, Sw.a(p))), Sw.a((p)), Sw.b((p)))}, w0 => None{})
 
 # symbolic.py:133  (UPat(GroupOp.Idempotent, src=(UPat.var("x"), UPat.var("x"))), lambda x: x)
-def sym_133.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(sy_op_in(x, u, OP_IDEMPOTENT()), sy_nsrc_is(x, u, 2)),
-    p_same(sy_src0(x, u), sy_src1(x, u)))
-
 # symbolic.py:135  (UPat.var("x", dtype=dtypes.bool).where(UPat.const(True, dtypes.bool),
 # symbolic.py:136  (UPat.var("x", dtype=dtypes.bool).where(UPat.const(False, dtypes.bool),
 def sym_134.inner(+x: F.Folded, +u: U32) -> Bool:
@@ -1157,13 +1013,9 @@ def sym_134.inner(+x: F.Folded, +u: U32) -> Bool:
 # symbolic.py:143  (UPat.var("x") % UPat.var("x"), lambda x: x.const_like(0))
 # symbolic.py:144  (UPat.var("x") ^ UPat.var("x"), lambda x: x.const_like(0))
 # symbolic.py:145  (UPat.var("x") & 0, lambda x: x.const_like(0))
-def sym_145.pat(+x: F.Folded, +u: U32, +p: Sw) -> Bool:
-  Bool.and(Bool.and(sy_is_op(x, u, O.OpsAND{}), sy_nsrc_is(x, u, 2)),
-    Bool.and(Sw.ok(p), p_is_const_0(x, Sw.a(p))))
-
 def sym_145(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   +p = p_const(x, u)
-  sy_tri(sym_145.pat(x, u, p), sy_const_like(x, Sw.b(p), O.CInt{H.i64_of_i32(0)}))
+  sy_tri(Bool.and(Bool.and(sy_is_op(x, u, O.OpsAND{}), sy_nsrc_is(x, u, 2)), Bool.and(Sw.ok(p), p_is_const_0(x, Sw.a(p)))), sy_const_like(x, Sw.b(p), O.CInt{H.i64_of_i32(0)}))
 
 # symbolic.py:155  (UPat.var("x", dtype=dtypes.ints+(dtypes.bool, dtypes.weakint))
 # symbolic.py:167  (UPat.var('x', dtype=dtypes.bool) * UPat.var('y', dtype=dtypes.bool),
@@ -1374,12 +1226,6 @@ def sym_251.ok(+x: F.Folded, +u: U32) -> Bool:
   +dt = sy_dt1(x, u)
   Bool.and(sym_251.g1(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, z))), dt), sym_251.g1(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.hi, F.MBr.b(F.BTable.get(bt, z))), dt))
 
-def sym_251.hit(ok: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match ok:
-    case True{}:
-      sym_251.mk(mint_const_like(mint_ar(sy_ar(x)), x, sym_251.z(x, u), O.CInt{H.i64_of_i32(2)}), x, u)
-    case _: None{}
-
 # symbolic.py:230 -- `commutative`, and it is a composition and not a rule of its own.
 # symbolic.py:248  ((UPat.var("y") + UPat.var("x")) + UPat.var("x") * UPat.cvar("c"),
 def sym_248.prod(+x: F.Folded, +u: U32) -> U32:
@@ -1390,9 +1236,6 @@ def sym_248.prod(+x: F.Folded, +u: U32) -> U32:
 def sym_248.v(+x: F.Folded, +u: U32) -> U32: sym_245.vside(x, sym_248.prod(x, u))
 
 def sym_248.k(+x: F.Folded, +u: U32) -> U32: sym_245.cside(x, sym_248.prod(x, u))
-
-def sym_248.has_src(+x: F.Folded, +s: U32, +v: U32) -> Bool:
-  Bool.or(p_same(sy_src0(x, s), v), p_same(sy_src1(x, s), v))
 
 def sym_248.y(+x: F.Folded, +u: U32) -> U32:
   +i = sym_251.inner(x, u)
@@ -1406,7 +1249,7 @@ def sym_248.pat(+x: F.Folded, +u: U32) -> Bool:
   +z = sym_251.z(x, u)
   Bool.and(Bool.and(sy_is_op(x, u, O.OpsADD{}), sy_nsrc_is(x, u, 2)),
     Bool.and(p_add2(x, i),
-      Bool.or(Bool.and(p_mul_c(x, z), sym_248.has_src(x, i, sym_245.vside(x, z))),
+      Bool.or(Bool.and(p_mul_c(x, z), Bool.or(p_same(sy_src0(x, i), (sym_245.vside(x, z))), p_same(sy_src1(x, i), (sym_245.vside(x, z))))),
               Bool.and(Bool.not(p_mul_c(x, z)),
                 Bool.or(Bool.and(p_mul_c(x, sy_src0(x, i)), p_same(sym_245.vside(x, sy_src0(x, i)), z)),
                         Bool.and(p_mul_c(x, sy_src1(x, i)), p_same(sym_245.vside(x, sy_src1(x, i)), z)))))))
@@ -1456,15 +1299,9 @@ def sym_248.mk(m: Maybe<&1, O.Found>, +x: F.Folded, +u: U32) -> Maybe<&1, O.Foun
       H.if_lazy(&1, Maybe<&1, O.Found>, (sym_248.no_ov(d, O.Found.i(d))), w0 => Some{mint_bin((d), O.OpsADD{}, sym_248.y((x), (u)), O.Found.i((d)))}, w0 => None{})
     case None{}: None{}
 
-def sym_248.hit(ok: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match ok:
-    case True{}:
-      sym_248.mk(mint_const_like(mint_ar(sy_ar(x)), x, sym_248.v(x, u), O.CInt{H.i64_of_i32(1)}), x, u)
-    case _: None{}
-
 def sym_248(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  sym_248.hit(Bool.and(sym_248.pat(x, u),
-    sym_248.iv(sy_val(x, sym_248.k(x, u)), sy_dt1(x, sym_248.v(x, u)))), x, u)
+  H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(sym_248.pat(x, u),
+    sym_248.iv(sy_val(x, sym_248.k(x, u)), sy_dt1(x, sym_248.v(x, u))))), w0 => sym_248.mk(mint_const_like(mint_ar(sy_ar(x)), x, sym_248.v(x, u), O.CInt{H.i64_of_i32(1)}), x, u), w0 => None{})
 
 # symbolic.py:246  ((UPat.var("y") + UPat.var("x") * UPat.cvar("c0")) + UPat.var("x") * UPat.cvar("c1"),
 def sym_246.p2(+x: F.Folded, +u: U32) -> U32:
@@ -1502,20 +1339,15 @@ def sym_246.fit(m: Maybe<&1, H.I64>, +dt: S.Dt) -> Bool:
     case Some{+s}: fits(dt, s)
     case None{}: False{}
 
-def sym_246.done(ok: Bool, +d: O.Found, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match ok:
-    case True{}: Some{mint_bin(d, O.OpsADD{}, sym_246.y(x, u), O.Found.i(d))}
-    case _: None{}
-
 def sym_246.mk(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +z = sym_251.z(x, u)
   +p2 = sym_246.p2(x, u)
   +s = mint_bin(mint_ar(sy_ar(x)), O.OpsADD{}, sym_245.cside(x, p2), sym_245.cside(x, z))
   +d = mint_bin(s, O.OpsMUL{}, sym_245.vside(x, z), O.Found.i(s))
-  sym_246.done(Bool.and(sym_246.fit(sym_246.add(sym_246.cv(sy_val(x, sym_245.cside(x, p2))),
+  H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(sym_246.fit(sym_246.add(sym_246.cv(sy_val(x, sym_245.cside(x, p2))),
                                                  sym_246.cv(sy_val(x, sym_245.cside(x, z)))),
                                     sy_dt1(x, sym_245.vside(x, z))),
-                        sym_248.no_ov(d, O.Found.i(d))), d, x, u)
+                        sym_248.no_ov(d, O.Found.i(d)))), w0 => Some{mint_bin(d, O.OpsADD{}, sym_246.y(x, u), O.Found.i(d))}, w0 => None{})
 
 # symbolic.py:254  (UPat.cvar("y") * (UPat.var("x", dtype=dtypes.weakint) + UPat.cvar("c")),
 def sym_254.add_side(+x: F.Folded, +u: U32) -> U32: Sw.b(p_const(x, u))
@@ -1690,32 +1522,16 @@ def qb.sub(m: Maybe<&1, O.Found>, +base: U32) -> Maybe<&1, O.Found>:
     case Some{+c}: Some{mint_bin(c, O.OpsSUB{}, base, O.Found.i(c))}
     case None{}: None{}
 
-def qb.res2(zero: Bool, +f: O.Found, +k: H.I64, +D: H.I64, +base: U32, +x: F.Folded) -> Maybe<&1, O.Found>:
-  match zero:
-    case True{} : Some{O.Found{O.Found.ar(f), base}}
-    case False{}: qb.sub(mint_const_like(f, x, base, O.CInt{H.i64_mul(k, D)}), base)
-
 def qb.res(+f: O.Found, +k: H.I64, +D: H.I64, +base: U32, +x: F.Folded) -> Maybe<&1, O.Found>:
-  qb.res2(Cmp.is_eq(H.i64_cmp(k, H.i64_of_i32(0))), f, k, D, base, x)
-
-def qb.end2(ok: Bool, +ar: O.Arena, +s: H.I64, +base: U32, +t: H.I64, +D: H.I64, +x: F.Folded) -> Maybe<&1, O.Found>:
-  match ok:
-    case True{} : qb.res(mint_ar(ar), H.i64_sub(H.i64_div(t, D), s), D, base, x)
-    case False{}: None{}
+  H.if_lazy(&1, Maybe<&1, O.Found>, (Cmp.is_eq(H.i64_cmp(k, H.i64_of_i32(0)))), w0 => Some{O.Found{O.Found.ar(f), base}}, w0 => qb.sub(mint_const_like(f, x, base, O.CInt{H.i64_mul(k, D)}), base))
 
 def qb.end(+ar: O.Arena, +q0: U32, +base: U32, +s: H.I64, +num: U32, +a: H.I64, +D: H.I64, +x: F.Folded) -> Maybe<&1, O.Found>:
   +t = H.i64_add(H.i64_sub(pc_v(ar, num, O.OpsADD{}), pc_v(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, q0)), U32.to_nat(0)), 0), O.OpsADD{})), a)
-  qb.end2(Bool.and(U32.is_eq(pc_n(ar, num, O.OpsADD{}), pc_n(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, q0)), U32.to_nat(0)), 0), O.OpsADD{})),
-                   Cmp.is_eq(H.i64_cmp(H.i64_mod(t, D), H.i64_of_i32(0)))),
-          ar, s, base, t, D, x)
-
-def qb.b2(eq: Bool, +ar: O.Arena, +q0: U32, +base: U32, +div: H.I64, +s: H.I64, num0: U32, a0: H.I64, +x: F.Folded) -> Maybe<&1, O.Found>:
-  match eq:
-    case True{} : qb.end(ar, q0, base, s, num0, a0, div, x)
-    case False{}: None{}
+  H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(U32.is_eq(pc_n(ar, num, O.OpsADD{}), pc_n(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, q0)), U32.to_nat(0)), 0), O.OpsADD{})),
+                   Cmp.is_eq(H.i64_cmp(H.i64_mod(t, D), H.i64_of_i32(0))))), w0 => qb.res(mint_ar(ar), H.i64_sub(H.i64_div(t, D), s), D, base, x), w0 => None{})
 
 def qb.b(+ar: O.Arena, +q0: U32, +base: U32, +div: H.I64, +s: H.I64, +qv: H.I64, num0: U32, a0: H.I64, +x: F.Folded) -> Maybe<&1, O.Found>:
-  qb.b2(Cmp.is_eq(H.i64_cmp(qv, div)), ar, q0, base, div, s, num0, a0, x)
+  H.if_lazy(&1, Maybe<&1, O.Found>, (Cmp.is_eq(H.i64_cmp(qv, div))), w0 => qb.end(ar, q0, base, s, num0, a0, div, x), w0 => None{})
 
 def qb.a2(ok: Bool, +ar: O.Arena, +q0: U32, +base: U32, +div: H.I64, +s: H.I64, +qv: H.I64, num0: U32, a0: H.I64, +c: H.I64, +x: F.Folded) -> Maybe<&1, O.Found>:
   match ok:
@@ -1787,14 +1603,9 @@ def sym_129.jalt3(b: Maybe<&1, O.Found>, v: U32, terms: List<&2, U32>, it: U32, 
     case Some{+f}: sym_129.mk2(Some{f}, sym_129.rest(terms, it, v, Nil{}), x, f, mul, div, d0)
     case None{}  : None{}
 
-def sym_129.jalt2(go: Bool, +q: U32, v: U32, terms: List<&2, U32>, it: U32, +div: H.I64, +mul: H.I64, +base: U32, +x: F.Folded, +d0: H.I64) -> Maybe<&1, O.Found>:
-  match go:
-    case True{} : sym_129.jalt3(qb.go(x, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(x), q)), U32.to_nat(0)), 0), base, div), v, terms, it, div, mul, base, x, d0)
-    case False{}: None{}
-
 def sym_129.jalt1(md: Maybe<&1, H.I64>, +q: U32, v: U32, terms: List<&2, U32>, it: U32, +div: H.I64, +mul: H.I64, +base: U32, +x: F.Folded) -> Maybe<&1, O.Found>:
   match md:
-    case Some{+d0}: sym_129.jalt2(Bool.not(H.i64_is_neg(d0)), q, v, terms, it, div, mul, base, x, d0)
+    case Some{+d0}: H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.not(H.i64_is_neg(d0))), w0 => sym_129.jalt3(qb.go(x, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(x), q)), U32.to_nat(0)), 0), base, div), v, terms, it, div, mul, base, x, d0), w0 => None{})
     case None{}   : None{}
 
 def sym_129.jqq(b: Maybe<&1, O.Found>, +q: U32, v: U32, terms: List<&2, U32>, it: U32, +div: H.I64, +mul: H.I64, +base: U32, +x: F.Folded) -> Maybe<&1, O.Found>:
@@ -1806,16 +1617,10 @@ def sym_129.jq(+v: U32, terms: List<&2, U32>, it: U32, +div: H.I64, +mul: H.I64,
   +q = pc_n(F.Folded.ar(x), v, O.OpsMUL{})
   sym_129.jqq(qb.go(x, q, base, div), q, v, terms, it, div, mul, base, x)
 
-def sym_129.jok(ok: Bool, v: U32, terms: List<&2, U32>, it: U32, +div: H.I64, +mul: H.I64, +base: U32, +x: F.Folded) -> Maybe<&1, O.Found>:
-  match ok:
-    case True{} : sym_129.jq(v, terms, it, div, mul, base, x)
-    case False{}: None{}
-
 def sym_129.jone(+v: U32, +terms: List<&2, U32>, +it: U32, +div: H.I64, +mul: H.I64, +base: U32, +x: F.Folded) -> Maybe<&1, O.Found>:
   +ar = F.Folded.ar(x)
-  sym_129.jok(Bool.and(Bool.not(U32.is_eq(v, it)),
-                       Cmp.is_eq(H.i64_cmp(pc_v(ar, v, O.OpsMUL{}), H.i64_mul(div, mul)))),
-              v, terms, it, div, mul, base, x)
+  H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(Bool.not(U32.is_eq(v, it)),
+                       Cmp.is_eq(H.i64_cmp(pc_v(ar, v, O.OpsMUL{}), H.i64_mul(div, mul))))), w0 => sym_129.jq(v, terms, it, div, mul, base, x), w0 => None{})
 
 def sym_129.keep2(m: Maybe<&1, O.Found>) -> Maybe<&1, O.Found>:
   match m:
@@ -1865,23 +1670,12 @@ def sy_is_float_const.go(m: Maybe<&2, O.Const>) -> Bool:
     case _: False{}
 
 # symbolic.py:178  (UPat.var("x") * 0,
-def sym_178.pat(+x: F.Folded, +u: U32, +p: Sw) -> Bool:
-  Bool.and(Bool.and(sy_is_op(x, u, O.OpsMUL{}), sy_nsrc_is(x, u, 2)),
-    Bool.and(Sw.ok(p), Bool.and(p_is_const_0(x, Sw.a(p)), Bool.not(sy_is_float_const.go(sy_val(((x)), ((Sw.b(p)))))))))
-
 def sym_178(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   +p = p_const(x, u)
-  sy_tri(sym_178.pat(x, u, p), sy_const_like(x, Sw.b(p), O.CInt{H.i64_of_i32(0)}))
+  sy_tri(Bool.and(Bool.and(sy_is_op(x, u, O.OpsMUL{}), sy_nsrc_is(x, u, 2)), Bool.and(Sw.ok(p), Bool.and(p_is_const_0(x, Sw.a(p)), Bool.not(sy_is_float_const.go(sy_val(((x)), ((Sw.b(p))))))))), sy_const_like(x, Sw.b(p), O.CInt{H.i64_of_i32(0)}))
 
 # symbolic.py:181  (UPat((Ops.CAST, Ops.BITCAST), name="root"),
-def sym_181.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(sy_op_in(x, u, OP_CASTS()), sy_nsrc_is(x, u, 1)),
-    O.eq_dt(sy_dt1(x, u), sy_dt1(x, sy_src0(x, u))))
-
 # symbolic.py:183  (UPat(Ops.BITCAST, name="root",
-def p_bool_const(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(sy_is_const(x, u), sy_dt_is(x, u, S.boolean()))
-
 # symbolic.py:196  (UPat.var("x").cast(dtypes.bool), lambda x: x != 0)
 def sym_189.put(+x: F.Folded, +u: U32, +f: O.Found) -> O.Found:
   +z = O.UOp.new(O.Found.ar(f), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
@@ -2062,10 +1856,6 @@ def sym_280.second(+x: F.Folded, +u: U32, +bt: F.BTable) -> Bool:
   +ar = F.Folded.ar(x)
   sym_280.le(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.hi, F.MBr.b(F.BTable.get(bt, sy_src0(x, u)))), Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, sy_src1(x, u)))))
 
-def sym_280.pick(+x: F.Folded, +u: U32, +bt: F.BTable) -> U32:
-  Bool.pick(U32, sym_280.first(x, u, bt), sy_src0(x, u),
-    Bool.pick(U32, sym_280.second(x, u, bt), sy_src1(x, u), sy_src0(x, u)))
-
 def sym_280.pat(+x: F.Folded, +u: U32) -> Bool:
   +bt = F.mm.sweep(F.Folded.ar(x), F.Folded.t(x))
   Bool.and(Bool.and(sy_is_op(x, u, O.OpsMAX{}), sy_nsrc_is(x, u, 2)),
@@ -2076,9 +1866,6 @@ def bnd_const(b: F.Bnd) -> Maybe<&2, O.Const>:
     case F.BndInt{neg, +mag}: Some{O.CInt{Bool.pick(H.I64, neg, H.i64_sub(H.i64_of_i32(0), mag), mag)}}
     case F.BndFlt{v}: Some{O.CFloat{v}}
     case F.Bnd{i}: None{}
-
-def p_const_or_cast(+x: F.Folded, +s: U32) -> Bool:
-  Bool.or(sy_is_const(x, s), is_cast_const(x, s))
 
 def sym_276.same2(m: Maybe<&2, F.Bnd>, +a: F.Bnd) -> Bool:
   match m:
@@ -2109,15 +1896,11 @@ def op_274(op: O.Op) -> Bool:
     case O.OpsSPECIAL{} : True{}
     case _              : False{}
 
-def sym_274.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(op_274(sy_op(x, u)), Bool.not(O.eq_dt(sy_dt1(x, u), S.void()))),
-    sym_276.same(F.Folded.ar(x), sym_280.bt(x), u))
-
 # symbolic.py:276  (UPat(Ops.RANGE, src=(UPat.cvar().or_casted(),), name="x"),
 def sym_276(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +ar = F.Folded.ar(x)
   +bt = F.mm.sweep(F.Folded.ar(x), F.Folded.t(x))
-  sy_tri_f(sy_pat_ge((x), (u), O.OpsRANGE{}, 1, Bool.and(p_const_or_cast((x), sy_src0((x), (u))), sym_276.same(F.Folded.ar((x)), sym_280.bt((x)), (u)))), mint_const_v(sym_276.vc(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, u)))), mint_ar(ar), sy_dt1(x, u)))
+  sy_tri_f(sy_pat_ge((x), (u), O.OpsRANGE{}, 1, Bool.and(Bool.or(sy_is_const(((x)), (sy_src0((x), (u)))), is_cast_const(((x)), (sy_src0((x), (u))))), sym_276.same(F.Folded.ar((x)), sym_280.bt((x)), (u)))), mint_const_v(sym_276.vc(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, u)))), mint_ar(ar), sy_dt1(x, u)))
 
 # divandmod.py:101 -- `(x//c + a)//d -> (x + a*c)//(c*d)` for `c>0, d>0`.
 def dm_101.i(+x: F.Folded, +u: U32) -> U32: sy_src0(x, u)
@@ -2157,31 +1940,18 @@ def dm_103.quo2(m: Maybe<&1, O.Found>, +s1: O.Found, +x: F.Folded, +u: U32) -> M
       Some{mint_bin(d, O.OpsADD{}, O.Found.i(d), O.Found.i(k))}
     case None{}: None{}
 
-def dm_103.byop(is_mod: Bool, +s1: O.Found, +c: H.I64, +j: H.I64, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match is_mod:
-    case True{} : Some{mint_bin(s1, O.OpsMOD{}, O.Found.i(s1), sy_src1(x, u))}
-    case False{}: dm_103.quo2(mint_const_like((s1), (x), dm_103.n((x), (u)), O.CInt{H.i64_div((c), (j))}), (s1), (x), (u))
-
 def dm_103.put(m: Maybe<&1, O.Found>, +c: H.I64, +j: H.I64, +x: F.Folded, +u: U32, +n: U32) -> Maybe<&1, O.Found>:
   match m:
     case Some{+r}:
-      dm_103.byop(sy_is_op(x, u, O.OpsMOD{}),
-        mint_bin(r, O.OpsADD{}, dm_103.n(x, u), O.Found.i(r)), c, j, x, u)
+      H.if_lazy(&1, Maybe<&1, O.Found>, (sy_is_op(x, u, O.OpsMOD{})), w0 => Some{mint_bin((mint_bin(r, O.OpsADD{}, dm_103.n(x, u), O.Found.i(r))), O.OpsMOD{}, O.Found.i((mint_bin(r, O.OpsADD{}, dm_103.n(x, u), O.Found.i(r)))), sy_src1(x, u))}, w0 => dm_103.quo2(mint_const_like(((mint_bin(r, O.OpsADD{}, dm_103.n(x, u), O.Found.i(r)))), (x), dm_103.n((x), (u)), O.CInt{H.i64_div((c), (j))}), ((mint_bin(r, O.OpsADD{}, dm_103.n(x, u), O.Found.i(r)))), (x), (u)))
     case None{}: None{}
 
 # A LINEAR `Maybe` IS A `Type` AND NOT A `Data`, so it cannot be bound with `+` and read
-def dm_103.go(gate: Bool, +c: H.I64, +j: H.I64, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match gate:
-    case True{} :
-                  dm_103.put(mint_const_like(mint_ar(sy_ar(x)), x, dm_103.n(x, u), O.CInt{H.i64_mod(c, j)}),
-                             c, j, x, u, sy_src0(x, u))
-    case False{}: None{}
-
 def dm_103.dv(m: Maybe<&2, O.Const>, +c: H.I64, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   match m:
     case Some{O.CInt{+j}}:
-      dm_103.go(Bool.and(Bool.not(Cmp.is_eq(H.i64_cmp(j, H.i64_of_i32(0)))),
-                          Bool.not(Cmp.is_eq(H.i64_cmp(H.i64_mod(c, j), c)))), c, j, x, u)
+      H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(Bool.not(Cmp.is_eq(H.i64_cmp(j, H.i64_of_i32(0)))),
+                          Bool.not(Cmp.is_eq(H.i64_cmp(H.i64_mod(c, j), c))))), w0 => dm_103.put(mint_const_like(mint_ar(sy_ar(x)), x, dm_103.n(x, u), O.CInt{H.i64_mod(c, j)}), c, j, x, u, sy_src0(x, u)), w0 => None{})
     case _: None{}
 
 def dm_103.cv(m: Maybe<&2, O.Const>, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
@@ -2262,16 +2032,11 @@ def sym_302.push2(acc: Maybe<&2, List<&2, U32>>, v: U32) -> Maybe<&2, List<&2, U
     case Some{+l}: Some{List.append(&2, U32, l, [v])}
     case None{}  : Some{[v]}
 
-def sym_302.push(ok: Bool, v: U32, acc: Maybe<&2, List<&2, U32>>) -> Maybe<&2, List<&2, U32>>:
-  match ok:
-    case True{} : sym_302.push2(acc, v)
-    case False{}: None{}
-
 def sym_302.vals(ts: List<&2, U32>, +x: F.Folded, +bt: F.BTable, acc: Maybe<&2, List<&2, U32>>) -> Maybe<&2, List<&2, U32>>:
   match ts:
     case Nil{}: acc
     case +u <> rest:
-      sym_302.vals(rest, x, bt, sym_302.push(sym_302.ok(u, x, bt), sym_302.strip(x, u), acc))
+      sym_302.vals(rest, x, bt, H.if_lazy(&2, Maybe<&2, List<&2, U32>>, (sym_302.ok(u, x, bt)), w0 => sym_302.push2(acc, (sym_302.strip(x, u))), w0 => None{}))
 
 def sym_302.chg(ts: List<&2, U32>, +x: F.Folded, acc: Bool) -> Bool:
   match ts:
@@ -2287,9 +2052,6 @@ def sym_302.adds(ts: List<&2, U32>, +f: O.Found, acc: Maybe<&1, O.Found>) -> May
   match ts:
     case Nil{}: acc
     case t <> rest: sym_302.adds(rest, f, sym_302.onestep(acc, f, t))
-
-def dt_or_weak(+x: F.Folded, +u: U32) -> S.Dt:
-  Bool.pick(S.Dt, O.eq_dt(sy_dt1(x, u), S.void()), S.weakint(), sy_dt1(x, u))
 
 def mint_cst_dt(+f: O.Found, +dt: S.Dt, +v: O.Const) -> Maybe<&1, O.Found>:
   Some{mint_cst(sy_needs_cast(dt, v), O.UOp.new(O.Found.ar(f), O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{}), dt)}
@@ -2308,18 +2070,13 @@ def sym_302.ne2(m: Maybe<&1, O.Found>, +x: F.Folded, +s: O.Found) -> Maybe<&1, O
 
 def sym_302.ne1(m: Maybe<&1, O.Found>, +x: F.Folded) -> Maybe<&1, O.Found>:
   match m:
-    case Some{+s}: sym_302.ne2(mint_cst_dt(s, dt_or_weak(x, O.Found.i(s)), O.CInt{H.i64_of_i32(1)}), x, s)
+    case Some{+s}: sym_302.ne2(mint_cst_dt(s, Bool.pick(S.Dt, O.eq_dt(sy_dt1(x, (O.Found.i(s))), S.void()), S.weakint(), sy_dt1(x, (O.Found.i(s)))), O.CInt{H.i64_of_i32(1)}), x, s)
     case None{}  : None{}
 
 def sym_302.go2(m: Maybe<&2, List<&2, U32>>, +x: F.Folded) -> Maybe<&1, O.Found>:
   match m:
     case Some{+ts}: sym_302.ne1(sym_302.adds(ts, mint_ar(F.Folded.ar(x)), None{}), x)
     case None{}   : None{}
-
-def sym_302.emit(go: Bool, +ts: List<&2, U32>, +x: F.Folded) -> Maybe<&1, O.Found>:
-  match go:
-    case True{} : sym_302.go2(sym_302.vals(ts, x, sym_280.bt(x), None{}), x)
-    case False{}: None{}
 
 def sym_302.pat(+x: F.Folded, +u: U32) -> Bool:
   +l = sy_src0(x, u)
@@ -2330,7 +2087,7 @@ def sym_302.pat(+x: F.Folded, +u: U32) -> Bool:
 def sym_302.run(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +l = sy_src0(x, u)
   +ts = O.UOp.split_uop(U32.to_nat(O.Arena.n(F.Folded.ar(x))), F.Folded.ar(x), sy_src0(x, l), O.OpsADD{})
-  sym_302.emit(sym_302.chg(ts, x, False{}), ts, x)
+  H.if_lazy(&1, Maybe<&1, O.Found>, (sym_302.chg(ts, x, False{})), w0 => sym_302.go2(sym_302.vals(ts, x, sym_280.bt(x), None{}), x), w0 => None{})
 
 # ---- `weak.py:89`, `pm_uncast_const` -------------------------------------------
 def p_uncastable(+x: F.Folded, +s: U32) -> Bool:
@@ -2360,26 +2117,18 @@ def dt_list(ss: List<&2, U32>, +x: F.Folded, +acc: List<&2, S.Dt>) -> List<&2, S
     case Nil{}: acc
     case +s <> rest: dt_list(rest, x, List.append(&2, S.Dt, acc, [sy_dt1(x, s)]))
 
-def uncast.fin(ok: Bool, +new: List<&2, U32>, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match ok:
-    case True{} : Some{mint_replace(mint_ar(F.Folded.ar(x)), x, u, new)}
-    case False{}: None{}
-
 def uncast.check2(ok: Bool, +d: W.Dts, +new: List<&2, U32>, +old: List<&2, U32>, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   match ok:
     case True{}:
-      uncast.fin(Bool.and(O.eq_dt(W.Dts.meet(d), F.least_upper_dtypes(dt_list(old, x, Nil{}))),
-                          O.eq_dt(W.Dts.result(d), sy_dt1(x, u))), new, x, u)
+      H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(O.eq_dt(W.Dts.meet(d), F.least_upper_dtypes(dt_list(old, x, Nil{}))),
+                          O.eq_dt(W.Dts.result(d), sy_dt1(x, u)))), w0 => Some{mint_replace(mint_ar(F.Folded.ar(x)), x, u, new)}, w0 => None{})
     case False{}: None{}
-
-def uncast.check1(+d: W.Dts, +new: List<&2, U32>, +old: List<&2, U32>, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  uncast.check2(W.Dts.some(d), d, new, old, x, u)
 
 def uncast.go(diff: Bool, ok: Bool, +new: List<&2, U32>, +old: List<&2, U32>, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   match diff:
     case True{} :
                   match ok:
-                    case True{} : uncast.check1(W.derived_dtypes(x, u, new), new, old, x, u)
+                    case True{} : uncast.check2(W.Dts.some((W.derived_dtypes(x, u, new))), (W.derived_dtypes(x, u, new)), new, old, x, u)
                     case False{}: None{}
     case False{}: None{}
 
@@ -2390,13 +2139,8 @@ def uncast.mk(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   uncast.go(uc.any(old, x, False{}), True{}, new, old, x, u)
 
 # ---- `movement.py:5-29`, `mop_cleanup` -- NINE RULES AND ONE TABLE ------------------
-def mv.go(none: Bool, +h: M.Hop) -> Maybe<&1, O.Found>:
-  match none:
-    case True{} : None{}
-    case False{}: Some{O.Found{M.hop_ar(h), M.hop_ix(h)}}
-
 def mv.hit(+h: M.Hop) -> Maybe<&1, O.Found>:
-  mv.go(U32.is_zero(M.hop_ix(h)), h)
+  H.if_lazy(&1, Maybe<&1, O.Found>, (U32.is_zero(M.hop_ix(h))), w0 => None{}, w0 => Some{O.Found{M.hop_ar(h), M.hop_ix(h)}})
 
 def mv_run(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   mv.hit(M.hop_self(M.mp_dispatch(tag, F.Folded.t(x), F.Folded.ar(x), u), u))
@@ -2466,10 +2210,6 @@ def rm469.rop(a: O.Arg) -> O.Op:
     case O.AReduce{rop, num_axes}: rop
     case _: O.OpsNOOP{}
 
-def rm469.ok(+rop: O.Op, +x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.or(O.eq_op(rop, O.OpsADD{}), O.eq_op(rop, O.OpsMAX{})),
-           Bool.or(Bool.not(O.eq_op(rop, O.OpsMAX{})), Bool.not(S.Dt.is_unsigned(sy_dt1(x, u)))))
-
 def rm469.emit4(+r: O.Found, +p: Rm469, +one: O.Found) -> Maybe<&1, O.Found>:
   +po = rm469.prod(Rm469.outs(p), r, O.Found.i(one))
   Some{mint_bin(po, O.OpsMUL{}, O.Found.i(r), O.Found.i(po))}
@@ -2479,15 +2219,6 @@ def rm469.emit3(f: Maybe<&1, O.Found>, +x: F.Folded, +u: U32, +axes: List<&2, U3
     case Some{+v}: rm469.emit4(mint_replace(v, x, u, List.append(&2, U32, [O.Found.i(v)], axes)), p, one)
     case None{}: None{}
 
-def rm469.emit(none: Bool, +x: F.Folded, +u: U32, +axes: List<&2, U32>, +p: Rm469, +one: O.Found) -> Maybe<&1, O.Found>:
-  match none:
-    case True{} : None{}
-    case False{}: rm469.emit3(rm469.first(x, u, Rm469.ins(p), one), x, u, axes, p, one)
-
-def rm469.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(sy_is_op(x, u, O.OpsREDUCE{}), sy_nsrc_ge(x, u, 2)),
-           sy_is_op(x, sy_src0(x, u), O.OpsMUL{}))
-
 def rm469.guard(ok: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   match ok:
     case True{} :
@@ -2495,7 +2226,7 @@ def rm469.guard(ok: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
                   +axes = O.Arena.src_from(ar, u, 1)
                   +ts = O.UOp.split_uop(O.Arena.budget(ar), ar, sy_src0(x, u), O.OpsMUL{})
                   +p = rm469.part(ts, rm469.rop(sy_arg(x, u)), axes, x, Rm469{Nil{}, Nil{}})
-                  rm469.emit(rm469.empty(Rm469.outs(p)), x, u, axes, p, O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{}))
+                  H.if_lazy(&1, Maybe<&1, O.Found>, (rm469.empty(Rm469.outs(p))), w0 => None{}, w0 => rm469.emit3(rm469.first(x, u, Rm469.ins(p), (O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{}))), x, u, axes, p, (O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{}))))
     case False{}: None{}
 
 # ---- `symbolic.py:171`, bool MUL is AND -------------------------------------------
@@ -2504,15 +2235,12 @@ def c_f1(m: Maybe<&2, O.Const>) -> Bool:
     case Some{O.CFloat{f}}: F32.is_eq(f, 1.0)
     case _: False{}
 
-def p_c1(+x: F.Folded, +u: U32) -> Bool:
-  Bool.or(p_is_const_i(x, u, H.i64_of_i32(1)), c_f1(sy_val((x), (u))))
-
 # ---- `symbolic.py:465-467`, the three `x/(1+x)` rules -----------------------------
 def p_recip1p(+x: F.Folded, +d: U32, +v: U32) -> Bool:
   +a = sy_src0(x, d)
   Bool.and(Bool.and(sy_is_op(x, d, O.OpsRECIP{}), sy_nsrc_is(x, d, 1)),
     Bool.and(sy_is_op(x, a, O.OpsADD{}), Bool.and(sy_nsrc_is(x, a, 2),
-      Bool.and(p_c1(x, sy_src0(x, a)), p_same(sy_src1(x, a), v)))))
+      Bool.and(Bool.or(p_is_const_i(x, (sy_src0(x, a)), H.i64_of_i32(1)), c_f1(sy_val((x), ((sy_src0(x, a)))))), p_same(sy_src1(x, a), v)))))
 
 def mint_one_sub(+f: O.Found, d: U32) -> O.Found:
   +one = O.UOp.new(O.Found.ar(f), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{1.0}}, O.TNone{})
@@ -2554,19 +2282,11 @@ def mint_ccast.go(is_const: Bool, ar: O.Arena, u: U32, m: Maybe<&2, O.Const>, dt
                     case None{}  : None{}
     case False{}: Some{O.UOp.new(ar, O.OpsCAST{}, [u], O.ADt{dt}, O.TNone{})}
 
-def mint_ccast(+x: F.Folded, +v: U32, u: U32) -> Maybe<&1, O.Found>:
-  mint_ccast.go(sy_is_const(x, v), sy_ar(x), v, sy_val(x, v), Maybe.default(&1, S.Dt, sy_arg_dt(x, u), S.void()))
-
 def sym_309.pat(+x: F.Folded, +u: U32) -> Bool:
   +a = sy_src0(x, u)
   Bool.and(Bool.and(sy_is_op(x, u, O.OpsCAST{}), sy_nsrc_is(x, u, 1)),
     Bool.and(Bool.and(sy_is_op(x, a, O.OpsCAST{}), sy_nsrc_is(x, a, 1)),
       Bool.and(dt_iw(sy_dt1(x, sy_src0(x, a))), dt_iw(sy_dt1(x, a)))))
-
-def sym_309.go(ovf: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match ovf:
-    case True{} : None{}
-    case False{}: mint_ccast(x, sy_src0(x, sy_src0(x, u)), u)
 
 # ---- `symbolic.py:312`, "try to do math in int instead of long" -------------------
 def dt_lw(+d: S.Dt) -> Bool: Bool.or(O.eq_dt(d, S.int64()), dt_intweak(d))
@@ -2575,10 +2295,6 @@ def sym_312.side(k: Bool, +f: O.Found, +ar: O.Arena, +s: U32) -> O.Found:
   match k:
     case True{} : O.UOp.new(O.Found.ar(f), O.OpsCONST{}, Nil{}, O.APy{O.CInt{cval(ar, s)}}, O.TNone{})
     case False{}: O.UOp.new(O.Found.ar(f), O.OpsCAST{}, [s], O.ADt{S.int32()}, O.TNone{})
-
-def sym_312.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(O.GroupOp.binary(sy_op(x, u)), sy_nsrc_is(x, u, 2)),
-    Bool.and(dt_lw(sy_dt1(x, sy_src0(x, u))), dt_lw(sy_dt1(x, sy_src1(x, u)))))
 
 def sym_312.guard(+x: F.Folded, +u: U32) -> Bool:
   +ar = F.Folded.ar(x)
@@ -2744,14 +2460,11 @@ def lt299.guard(+l: Lt, +c: H.I64) -> Bool:
   Bool.and(Bool.and(Lt.ok(l), Cmp.is_gt(H.i64_cmp((d), H.i64_of_i32(1)))),
     Cmp.is_eq(H.i64_cmp(ceil_i64(H.i64_sub(c, Lt.lo(l)), d), ceil_i64(H.i64_sub(c, Lt.hi(l)), d))))
 
-def lt299.mk(+ar: O.Arena, +l: Lt, +c: H.I64) -> Maybe<&1, O.Found>:
-  lt299.pass(lt299.guard(l, c), ar, l, c)
-
 def sym_299.run(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +ar = sy_ar(x)
   +l = lt299.scan(O.UOp.split_uop(O.Arena.budget(ar), ar, sy_src0(x, u), O.OpsADD{}), ar, sym_280.bt(x),
                   Lt{H.i64_zero(), H.i64_zero(), H.i64_zero(), True{}, Nil{}, Nil{}})
-  lt299.mk(ar, l, cval(ar, sy_src1(x, u)))
+  lt299.pass(lt299.guard(l, (cval(ar, sy_src1(x, u)))), ar, l, (cval(ar, sy_src1(x, u))))
 
 # ---- `symbolic.py:200`, a positive const to the power of x -------------------------
 def sym_193.pos(c: O.Const) -> Bool:
@@ -2772,11 +2485,6 @@ def sym_193.go3(f: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
                   +k = O.UOp.new(sy_ar(x), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{sym_193.lg(sy_maybe_c2(sy_val(x, sy_src0(x, u))))}}, O.TNone{})
                   +m = mint_bin(k, O.OpsMUL{}, sy_src1(x, u), O.Found.i(k))
                   Some{mint_alu(O.OpsEXP2{}, m, [O.Found.i(m)])}
-    case False{}: None{}
-
-def sym_193.go2(p: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match p:
-    case True{} : sym_193.go3(S.Cls.is_float(S.Dt.cls(sy_dt1((x), sy_src1((x), (u))))), x, u)
     case False{}: None{}
 
 # ---- `transcendental.py:267`, `xpow_int` -------------------------------------------
@@ -2869,9 +2577,6 @@ def xi.one_like(+f: O.Found, dt: S.Dt) -> O.Found:
 def xi.bitcast(+f: O.Found, v: U32, dt: S.Dt) -> O.Found:
   O.UOp.new(O.Found.ar(f), O.OpsBITCAST{}, [v], O.ADt{dt}, O.TNone{})
 
-def xi.cast_or(d: S.Dt, +ar: O.Arena, +s: U32, +dt: S.Dt) -> O.Found:
-  Bool.pick(O.Found, O.eq_dt(d, dt), O.Found{ar, s}, O.UOp.new(ar, O.OpsCAST{}, [s], O.ADt{dt}, O.TNone{}))
-
 def xi.end(ge0: Bool, +r: O.Found, +x: F.Folded, +u: U32, +dt: S.Dt, +b: O.Found) -> Maybe<&1, O.Found>:
   match ge0:
     case True{} : Some{r}
@@ -2898,7 +2603,7 @@ def xi.end(ge0: Bool, +r: O.Found, +x: F.Folded, +u: U32, +dt: S.Dt, +b: O.Found
 def xi.udt3(m: Maybe<&2, S.Dt>, +x: F.Folded, +u: U32, +dt: S.Dt) -> Maybe<&1, O.Found>:
   match m:
     case Some{+du}:
-                    +b0 = xi.cast_or(sy_dt1(x, sy_src0(x, u)), sy_ar(x), sy_src0(x, u), dt)
+                    +b0 = Bool.pick(O.Found, O.eq_dt((sy_dt1(x, sy_src0(x, u))), dt), O.Found{(sy_ar(x)), (sy_src0(x, u))}, O.UOp.new((sy_ar(x)), O.OpsCAST{}, [(sy_src0(x, u))], O.ADt{dt}, O.TNone{}))
                     +bc = xi.bitcast(b0, O.Found.i(b0), du)
                     +one = xi.one_like(bc, du)
                     +bits = S.Dt.bits(dt)
@@ -2914,17 +2619,12 @@ def xi.udt3(m: Maybe<&2, S.Dt>, +x: F.Folded, +u: U32, +dt: S.Dt) -> Maybe<&1, O
                     xi.end(Bool.not(H.i64_is_neg(lo)), r, x, u, dt, bc)
     case None{}   : None{}
 
-def xi.go(ok: Bool, +x: F.Folded, +u: U32, +dt: S.Dt) -> Maybe<&1, O.Found>:
-  match ok:
-    case True{} : xi.udt3(xi.udt.sleep(S.Dt.is_unsigned(dt), dt, S.Dt.bits(dt)), x, u, dt)
-    case False{}: None{}
-
 # ---- `symbolic.py:451`, the pow rule ----------------------------------------------
 def sym_451.go(i: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   match i:
     case True{} :
                   +dt = sy_dt1(x, u)
-                  xi.go(dt_in(DTS_INTS(), dt), x, u, dt)
+                  H.if_lazy(&1, Maybe<&1, O.Found>, (dt_in(DTS_INTS(), dt)), w0 => xi.udt3(xi.udt.sleep(S.Dt.is_unsigned(dt), dt, S.Dt.bits(dt)), x, u, dt), w0 => None{})
     case False{}: Some{T.xpow(sy_ar(x), sy_src0(x, u), sy_src1(x, u), sy_dt1(x, sy_src1(x, u)))}
 
 # `t.substitute({key: val})`, which is what `symbolic.py:235` needs, reached WITHOUT Bend's `Map`:
@@ -3052,11 +2752,6 @@ def sym_259.not_ix(ix: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
                   +ff = s1.sub(O.Found.ar(tt), sy_src2(x, u), c, O.Found.i(bf))
                   Some{mint_where(ff, c, O.Found.i(tt), O.Found.i(ff))}
 
-def sym_259.hit(occ: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match occ:
-    case True{} : sym_259.not_ix(sym_259.ixs(x, u), x, u)
-    case False{}: None{}
-
 # symbolic.py:308  (UPat.var('x').cast(name="a").cast(name="b"),
 def sym_308.pat(+x: F.Folded, +u: U32) -> Bool:
   +i = sy_src0(x, u)
@@ -3134,10 +2829,6 @@ def sym_316c.mk(m: Maybe<&1, H.I64>, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found
       sym_316c.hit(fits(sy_dt1(x, v), H.i64_neg(True{}, val)), val, v, x)
     case None{}: None{}
 
-def sym_316c.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(sy_is_op(x, u, O.OpsCMPLT{}), sy_nsrc_is(x, u, 2)),
-    Bool.and(p_mul_neg1(x, sy_src0(x, u)), Sw.ok(p_const(x, u))))
-
 def p_range_of(+x: F.Folded, +r: U32, +e: U32) -> Bool:
   Bool.or(Bool.and(sy_is_op(x, r, O.OpsRANGE{}), sy_nsrc_ge(x, r, 1)),
     False{})
@@ -3182,14 +2873,10 @@ def sym_295.no_ov(+f: O.Found, +i: U32) -> Bool:
   Bool.and(sym_295.ovm(sym_276.vc(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, i)))), dt),
            sym_295.ovm(sym_276.vc(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.hi, F.MBr.b(F.BTable.get(bt, i)))), dt))
 
-def sym_295.opok(+x: F.Folded, +u: U32, +i: U32) -> Bool:
-  Bool.or(O.eq_op(sy_op(x, u), O.OpsADD{}),
-    Bool.or(dt_in(DTS_INTWEAK(), sy_dt1(x, sym_284.v(x, i))), p_is_const_neg1(x, sym_284.c(x, i))))
-
 def sym_295.mk(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +i = sym_295.inner(x, u)
   +s = mint_bin(mint_ar(sy_ar(x)), sy_op(x, u), sym_284.v(x, i), sym_295.outer(x, u, i))
-  H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(sym_295.opok(x, u, i), sym_295.no_ov(s, O.Found.i(s)))), w0 => Some{mint_bin((s), sy_op((x), (u)), O.Found.i((s)), sym_284.c((x), (i)))}, w0 => None{})
+  H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(Bool.or(O.eq_op(sy_op(x, u), O.OpsADD{}), Bool.or(dt_in(DTS_INTWEAK(), sy_dt1(x, sym_284.v(x, i))), p_is_const_neg1(x, sym_284.c(x, i)))), sym_295.no_ov(s, O.Found.i(s)))), w0 => Some{mint_bin((s), sy_op((x), (u)), O.Found.i((s)), sym_284.c((x), (i)))}, w0 => None{})
 
 def sym_295(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sy_tri_f(sym_295.pat(x, u), sym_295.mk(x, u))
@@ -3228,17 +2915,11 @@ def sym_290.fit(m: Maybe<&1, H.I64>, +dt: S.Dt) -> Bool:
     case Some{+v}: fits(dt, v)
     case None{}: False{}
 
-def sym_290.hit(ok: Bool, +x: F.Folded, +u: U32, +a: U32) -> Maybe<&1, O.Found>:
-  match ok:
-    case True{}:
-      sym_290.put(mint_const_like(mint_ar(sy_ar(x)), x, sy_src0(x, a), O.CInt{H.i64_of_i32(4294967295)}), x, u, a)
-    case _: None{}
-
 def sym_290.mk(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +a = sy_src0(x, u)
-  sym_290.hit(sym_290.fit(sym_290.sub(sym_290.cv(sy_val(x, sy_src1(x, u))),
+  H.if_lazy(&1, Maybe<&1, O.Found>, (sym_290.fit(sym_290.sub(sym_290.cv(sy_val(x, sy_src1(x, u))),
                                       sym_290.cv(sy_val(x, sy_src0(x, a)))),
-                                 sy_dt1(x, sy_src1(x, a))), x, u, a)
+                                 sy_dt1(x, sy_src1(x, a)))), w0 => sym_290.put(mint_const_like(mint_ar(sy_ar(x)), x, sy_src0(x, a), O.CInt{H.i64_of_i32(4294967295)}), x, u, a), w0 => None{})
 
 def p_consteq(+x: F.Folded, +u: U32, +w: U32) -> Bool: H.when_some(&2, &2, O.Const, Bool, (sy_val(x, u)), a => H.when_some(&2, &2, O.Const, Bool, ((sy_val(x, w))), b => O.eq_const((a), b), False{}), False{})
 
@@ -3297,20 +2978,9 @@ def sy_wself.of(is_where: Bool, differ: Bool, +v: U32) -> Maybe<&1, U32>:
     case _       _      : None{}
 
 # `fold_const_where` -- symbolic.py:113, THE BODY OF THE RULE AT :202.
-def sy_fcw_pick(truthy: Bool, +c0: U32, +c1: U32) -> U32:
-  match truthy:
-    case True{} : c0
-    case False{}: c1
-
 # `symbolic.py:174` -- `((UPat.var("x") * UPat.var("x2")) / UPat.var("x2"), lambda x,x2: x)`.
-def sym_174.deep(+x: F.Folded, +a: U32, +b: U32) -> Bool:
-  Bool.and(Bool.and(sy_is_op(x, a, O.OpsMUL{}), sy_nsrc_is(x, a, 2)),
-    Bool.and(sy_is_op(x, b, O.OpsRECIP{}),
-      Bool.and(U32.is_eq(sy_src0(x, b), sy_src1(x, a)),
-        Bool.not(p_is_const_0(x, sy_src1(x, a))))))
-
 def sym_174.pat(+x: F.Folded, +u: U32) -> Bool:
-  sy_pat_is(x, u, O.OpsMUL{}, 2, Bool.and(p_weakint(x, u), sym_174.deep(x, sy_src0(x, u), sy_src1(x, u))))
+  sy_pat_is(x, u, O.OpsMUL{}, 2, Bool.and(p_weakint(x, u), Bool.and(Bool.and(sy_is_op(x, (sy_src0(x, u)), O.OpsMUL{}), sy_nsrc_is(x, (sy_src0(x, u)), 2)), Bool.and(sy_is_op(x, (sy_src1(x, u)), O.OpsRECIP{}), Bool.and(U32.is_eq(sy_src0(x, (sy_src1(x, u))), sy_src1(x, (sy_src0(x, u)))), Bool.not(p_is_const_0(x, sy_src1(x, (sy_src0(x, u))))))))))
   # AND NOT A DIVERGENCE.
 
 def sym_table() -> O.PMEntrys:
@@ -3357,7 +3027,7 @@ def sym_table() -> O.PMEntrys:
     O.PMEntry{39, [O.OpsCAST{}], Nil{}, },   # 161
     O.PMEntry{40, OP_ALU_NT(),                     Nil{},                           },   # 165
     O.PMEntry{41, OP_ALU_NT(), Nil{}, },   # 166
-    O.PMEntry{42, OP_BINARY_3F(),                   Nil{},                           },   # 167
+    O.PMEntry{42, [O.OpsADD{}, O.OpsMUL{}, O.OpsTRUNCDIV{}, O.OpsMAX{}, O.OpsTRUNCMOD{}, O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCMPEQ{}, O.OpsXOR{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsOR{}, O.OpsAND{}, O.OpsSUB{}, O.OpsFDIV{}, O.OpsPOW{}, O.OpsDIV{}, O.OpsMOD{}],                   Nil{},                           },   # 167
     O.PMEntry{43, [O.OpsMAX{}], Nil{}, },   # 171
     O.PMEntry{44, [O.OpsOR{}], Nil{}, },   # 171
     O.PMEntry{45, [O.OpsAND{}], Nil{}, },   # 171
@@ -3464,22 +3134,22 @@ def sym_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   match tag:
     case 1: sy_tri(Bool.and(Bool.and(sy_op_in(((x)), ((u)), OP_UNARY()), sy_nsrc_is(((x)), ((u)), 1)), p_invalid(((x)), sy_src0(((x)), ((u))))), Some{sy_src0((x), (u))})
     case 5:
-            sy_tri(sym_89.pat(x, u),
+            sy_tri(Bool.and(Bool.and(sy_op_in(x, u, OP_BINARY_NC()), sy_nsrc_is(x, u, 2)), Bool.or(p_invalid(x, sy_src0(x, u)), p_invalid(x, sy_src1(x, u)))),
               Some{Bool.pick(U32, p_invalid(x, sy_src0(x, u)), sy_src0(x, u), sy_src1(x, u))})
     case 7: sy_tri(sy_pat_is(((x)), ((u)), O.OpsWHERE{}, 3, p_invalid(((x)), sy_src0(((x)), ((u))))), Some{sy_src0((x), (u))})
     case 12: sy_tri((sy_pat_is(((x)), ((u)), O.OpsSTORE{}, 2, p_index_bad_or_cast(((x)), sy_src0(((x)), ((u)))))), Some{O.Found.i(O.UOp.new((sy_ar(((x)))), O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{}))})
     case 13: sy_tri((sy_pat_ge(((x)), ((u)), O.OpsLOAD{}, 1, p_index_bad_or_cast(((x)), sy_src0(((x)), ((u)))))), Bool.pick(Maybe<&1, U32>, ((U32.is_eq(sy_nsrc(((x)), ((u))), 1))), sy_const_like(((((x)))), ((((u)))), O.CInt{H.i64_of_i32(0)}), Some{sy_src1((((x))), (((u))))}))
-    case 14: sy_tri(sym_120.pat((x), (u)), Some{Bool.pick(U32, (p_is_const_0((x), sy_src0((x), (u)))), (sy_src1((x), (u))), (sy_src0((x), (u))))})
-    case 15: sy_tri(sym_121.pat((x), (u)), Some{sy_src0((x), (u))})
+    case 14: sy_tri(Bool.and(Bool.and(sy_op_in(((x)), ((u)), OP_SELF()), sy_nsrc_is(((x)), ((u)), 2)), Bool.or(p_is_const_0(((x)), sy_src0(((x)), ((u)))), p_is_const_0(((x)), sy_src1(((x)), ((u)))))), Some{Bool.pick(U32, (p_is_const_0((x), sy_src0((x), (u)))), (sy_src1((x), (u))), (sy_src0((x), (u))))})
+    case 15: sy_tri(Bool.and(Bool.and(sy_op_in(((x)), ((u)), OP_SHIFTS()), sy_nsrc_is(((x)), ((u)), 2)), p_is_const_0(((x)), sy_src1(((x)), ((u))))), Some{sy_src0((x), (u))})
     case 16:
-             +p = p_one(x, u)
+             +p = sw.of(p_is_const_1(x, sy_src0(x, u)), p_is_const_1(x, sy_src1(x, u)), sy_src0(x, u), sy_src1(x, u))
              sy_tri(Bool.and(Bool.and(sy_is_op((x), (u), O.OpsMUL{}), sy_nsrc_is((x), (u), 2)), Sw.ok((p))), Some{Sw.b(p)})
     case 18: sy_tri(sy_pat_is(((x)), ((u)), O.OpsDIV{}, 2, p_is_const_1(((x)), sy_src1(((x)), ((u))))), Some{sy_src0((x), (u))})
     case 20: sy_tri(p_rebind2(((x)), O.OpsXOR{}, ((u))), Some{sy_src0((x), sy_src0((x), (u)))})
     case 21: sy_tri(p_rebind2(((x)), O.OpsMOD{}, ((u))), Some{sy_src0((x), (u))})
     case 23: sym_130(x, u)
     case 24: sym_131(x, u)
-    case 26: sy_tri(sym_133.pat((x), (u)), Some{sy_src0((x), (u))})
+    case 26: sy_tri(Bool.and(Bool.and(sy_op_in(((x)), ((u)), OP_IDEMPOTENT()), sy_nsrc_is(((x)), ((u)), 2)), p_same(sy_src0(((x)), ((u))), sy_src1(((x)), ((u))))), Some{sy_src0((x), (u))})
     case 27: sy_tri_u(sy_pat_is(((x)), ((u)), O.OpsCMPEQ{}, 2, Bool.and(p_is_const_false(((x)), sy_src1(((x)), ((u)))), sym_134.inner(((x)), ((u))))), sy_src0((x), sy_src0((x), (u))))
     case 25: sy_tri(sy_pat_is(((x)), ((u)), O.OpsCMPEQ{}, 2, Bool.and(sy_dt_is(((x)), ((u)), S.boolean()), p_is_const_true(((x)), sy_src1(((x)), ((u)))))), Some{sy_src0((x), (u))})
     case 28: sy_tri(sy_pat_is(((x)), ((u)), O.OpsWHERE{}, 3, Bool.and(p_is_const_true(((x)), sy_src1(((x)), ((u)))), p_is_const_false(((x)), sy_src2(((x)), ((u)))))), Some{sy_src0((x), (u))})
@@ -3487,15 +3157,15 @@ def sym_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
     case 35: sym_145(x, u)
     case 53: sy_tri(sym_174.pat((x), (u)), Some{sy_src0((x), sy_src0((x), (u)))})
     case 54: sym_178(x, u)
-    case 55: sy_tri(sym_181.pat((x), (u)), Some{sy_src0((x), (u))})
-    case 56: sy_tri(sy_pat_is(((x)), ((u)), O.OpsBITCAST{}, 1, p_bool_const(((x)), sy_src0(((x)), ((u))))), fold_bitcast((x), (u), sy_src0((x), (u))))
+    case 55: sy_tri(Bool.and(Bool.and(sy_op_in(((x)), ((u)), OP_CASTS()), sy_nsrc_is(((x)), ((u)), 1)), O.eq_dt(sy_dt1(((x)), ((u))), sy_dt1(((x)), sy_src0(((x)), ((u)))))), Some{sy_src0((x), (u))})
+    case 56: sy_tri(sy_pat_is(((x)), ((u)), O.OpsBITCAST{}, 1, Bool.and(sy_is_const((((x))), (sy_src0(((x)), ((u))))), sy_dt_is((((x))), (sy_src0(((x)), ((u)))), S.boolean()))), fold_bitcast((x), (u), sy_src0((x), (u))))
     case 57: sy_tri_u(sym_186.pat((x), (u)), sy_src0((x), sy_src0((x), (u))))
     case 62: sym_196(x, u)
     case 63: sym_197(x, u)
     case 64:
              sy_wself.of(Bool.and(sy_is_op(x, u, O.OpsWHERE{}), sy_nsrc_is(x, u, 3)),
                          Bool.not(U32.is_eq(sy_src1(x, u), sy_src2(x, u))), sy_src1(x, u))
-    case 97: sy_tri_u(sym_280.pat((x), (u)), sym_280.pick((x), (u), sym_280.bt((x))))
+    case 97: sy_tri_u(sym_280.pat((x), (u)), Bool.pick(U32, sym_280.first(((x)), ((u)), (sym_280.bt((x)))), sy_src0(((x)), ((u))), Bool.pick(U32, sym_280.second(((x)), ((u)), (sym_280.bt((x)))), sy_src1(((x)), ((u))), sy_src0(((x)), ((u))))))
     case 107: sy_tri_u(sym_304.pat((x), (u)), sy_src0((x), (u)))
     case 114: sy_tri_u(Bool.and(Bool.or(sy_is_op(((x)), ((u)), O.OpsAFTER{}), sy_is_op(((x)), ((u)), O.OpsEND{})), sy_nsrc_is(((x)), ((u)), 1)), sy_src0((x), (u)))
     case _: None{}
@@ -3541,14 +3211,6 @@ def p_ig3(+x: F.Folded, +a: U32) -> Bool:
   Bool.and(Bool.and(sy_is_op(x, a, O.OpsWHERE{}), sy_nsrc_is(x, a, 3)),
            sy_is_invalid_const(x, sy_src2(x, a)))
 
-def sym_87.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(O.GroupOp.binary(sy_op(x, u)), sy_nsrc_is(x, u, 2)),
-           p_ig3(x, sy_src0(x, u)))
-
-def sym_88.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.and(O.GroupOp.binary(sy_op(x, u)), sy_nsrc_is(x, u, 2)),
-           p_ig3(x, sy_src1(x, u)))
-
 def sym_87.mk(+f: O.Found, +op: O.Op, +g: U32, +y: U32) -> Maybe<&1, O.Found>:
   +ar = O.Found.ar(f)
   +f1 = mint_alu(op, f, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, g)), U32.to_nat(1)), 0), y])
@@ -3593,11 +3255,6 @@ def sym_90.up(xs: List<&2, U32>, +f: O.Found, +op: O.Op) -> O.Found:
     case Nil{} : f
     case +x <> t: sy_uprod_f(t, O.Found{O.Found.ar(f), x}, op, x)
 
-def sym_90.rep(+ar: O.Arena, +red: U32, +in2: U32) -> O.Found:
-  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, red)),
-            List.append(&2, U32, [in2], O.Arena.src_from(ar, red, 1)),
-            O.Node.arg(O.Arena.node(ar, red)), O.Node.tag(O.Arena.node(ar, red)))
-
 def sym_90.inner(keep: List<&2, U32>, +f: O.Found, +op: O.Op, +ar: O.Arena, +xa: U32, +inv: U32) -> U32:
   match keep:
     case Nil{} : xa
@@ -3610,7 +3267,7 @@ def sym_90.out(lift: List<&2, U32>, +f: O.Found, +op: O.Op, +ar: O.Arena, +red: 
     case Nil{}: None{}
     case _ <> _:
       +fl = sym_90.up(lift, f, op)
-      +fr = sym_90.rep(ar, red, in2)
+      +fr = O.UOp.new(ar, O.Node.op(O.Arena.node(ar, red)), List.append(&2, U32, [in2], O.Arena.src_from(ar, red, 1)), O.Node.arg(O.Arena.node(ar, red)), O.Node.tag(O.Arena.node(ar, red)))
       Some{mint_where(fr, O.Found.i(fl), O.Found.i(fr), inv)}
 
 def sym_90.zero.of(a: O.Arg) -> Bool:
@@ -3664,10 +3321,6 @@ def dm_nd_answer(+x: F.Folded, +u: U32, +k: O.Found) -> O.Found:
   +q = mint_bin(mint_ar(O.Found.ar(k)), O.OpsDIV{}, sy_src0((x), sy_src0((x), (u))), sy_src1(x, u))
   mint_bin(q, O.OpsMOD{}, O.Found.i(q), O.Found.i(k))
 
-def dm_nd.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(sy_is_op(x, u, O.OpsDIV{}),
-              sy_is_op(x, sy_src0(x, u), O.OpsMOD{}))
-
 def dm_nd.k.go(k: Maybe<&1, O.Found>, positive: Bool) -> Maybe<&1, O.Found>:
   match k:
     case Some{kk}: H.if_lazy(&1, Maybe<&1, O.Found>, (positive), u => Some{(kk)}, u => None{})
@@ -3679,10 +3332,6 @@ def dm_nd.k(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
 
 def dm_nd.mk(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   H.when_some(&1, &1, O.Found, Maybe<&1, O.Found>, (dm_nd.k(x, u)), kk => Some{dm_nd_answer((x), (u), kk)}, None{})
-
-def dm_nd.pat2(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(dm_nd.pat(x, u),
-           Bool.and((sy_is_const((x), sy_src1((x), (u)))), U32.is_gt(((Maybe.default(&2, U32, (dm_nd_val.of(sy_val((x), (sy_src1(x, u))))), 0))), 0)))
 
 # the `nested_div` rows -- divandmod.py:23. and they are CPYTHON-confirmed against
 def dm_nd.ans(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
@@ -3742,13 +3391,9 @@ def dm_gcd_arm(+ar: O.Arena, +d: U32) -> Maybe<&1, O.Found>:
   +g = dm_gcd(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0))
   H.if_lazy(&1, Maybe<&1, O.Found>, (p_is_const_1_of(ar, g)), u => None{}, u => dm_gcd_ret((ar), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (d))), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (d))), U32.to_nat(1)), 0), (g)))
 
-def dm_103b.pat(+x: F.Folded, +u: U32) -> Bool:
-  Bool.and(Bool.or(sy_is_op(x, u, O.OpsDIV{}), sy_is_op(x, u, O.OpsMOD{})),
-           Bool.and(sy_nsrc_is(x, u, 2), p_weakint(x, u)))
-
 # (`divandmod.py:19-21` and `:72-96`) -- and the port's own convention is a leaf over two
 def dm_103b.mk(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  H.when_some(&1, &1, O.Found, Maybe<&1, O.Found>, (sy_tri_f(dm_nd.pat2((x), (u)), dm_nd.mk((x), (u)))), f => Some{f}, (dm_gcd_arm(sy_ar(x), u)))
+  H.when_some(&1, &1, O.Found, Maybe<&1, O.Found>, (sy_tri_f(Bool.and(Bool.and(sy_is_op(((x)), ((u)), O.OpsDIV{}), sy_is_op(((x)), sy_src0(((x)), ((u))), O.OpsMOD{})), Bool.and((sy_is_const((((x))), sy_src1((((x))), (((u)))))), U32.is_gt(((Maybe.default(&2, U32, (dm_nd_val.of(sy_val((((x))), (sy_src1(((x)), ((u))))))), 0))), 0))), dm_nd.mk((x), (u)))), f => Some{f}, (dm_gcd_arm(sy_ar(x), u)))
 
 def sym_mint_f(+tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   match tag:
@@ -3756,32 +3401,32 @@ def sym_mint_f(+tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
             sy_tri_f(sy_pat_ge((x), (u), O.OpsSTACK{}, 1, all_invalid.go(sy_srcs((x), (u)), (x), True{})),
               Some{sym_82.put(x, u, mint_ar(sy_ar(x)))})
     case 2: H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(Bool.and(sy_op_in(((x)), ((u)), OP_UNARY()), sy_nsrc_is(((x)), ((u)), 1)), p_where_gate(((x)), ((u)), 0))), w0 => Some{sym_84.put(((x)), ((u)), mint_ar(sy_ar(((x)))))}, w0 => None{})
-    case 3: sy_tri_f(sym_87.pat((x), (u)), sym_87.mk(O.Found{sy_ar((x)), (u)}, sy_op((x), (u)), sy_src0((x), (u)), sy_src1((x), (u))))
-    case 4: sy_tri_f(sym_88.pat((x), (u)), sym_88.mk(O.Found{sy_ar((x)), (u)}, sy_op((x), (u)), sy_src1((x), (u)), sy_src0((x), (u))))
+    case 3: sy_tri_f(Bool.and(Bool.and(O.GroupOp.binary(sy_op(((x)), ((u)))), sy_nsrc_is(((x)), ((u)), 2)), p_ig3(((x)), sy_src0(((x)), ((u))))), sym_87.mk(O.Found{sy_ar((x)), (u)}, sy_op((x), (u)), sy_src0((x), (u)), sy_src1((x), (u))))
+    case 4: sy_tri_f(Bool.and(Bool.and(O.GroupOp.binary(sy_op(((x)), ((u)))), sy_nsrc_is(((x)), ((u)), 2)), p_ig3(((x)), sy_src1(((x)), ((u))))), sym_88.mk(O.Found{sy_ar((x)), (u)}, sy_op((x), (u)), sy_src1((x), (u)), sy_src0((x), (u))))
     case 6: sym_90.go(sy_pat_ge(((x)), ((u)), O.OpsREDUCE{}, 1, sym_90.zero.of(sy_arg((((x))), (((u)))))), (x), (u))
     case 8: sym_93.hit(sy_pat_is(((x)), ((u)), O.OpsWHERE{}, 3, p_where_gate(((x)), ((u)), 0)), (x), (u))
     case 9: sym_95.hit(sy_pat_is(((x)), ((u)), O.OpsWHERE{}, 3, p_invalid(((x)), sy_src1(((x)), ((u))))), p_invalid((x), sy_src2((x), (u))), (x), (u))
-    case 10: sym_97.hit(sy_pat_is(((x)), ((u)), O.OpsWHERE{}, 3, Bool.and(p_gate(((x)), sy_src1(((x)), ((u)))), Bool.not(p_invalid(((x)), sy_src2(((x)), ((u))))))), (x), (u))
-    case 11: sym_99.hit(sy_pat_is(((x)), ((u)), O.OpsWHERE{}, 3, Bool.and(p_gate(((x)), sy_src2(((x)), ((u)))), Bool.not(p_invalid(((x)), sy_src1(((x)), ((u))))))), (x), (u))
+    case 10: H.if_lazy(&1, Maybe<&1, O.Found>, (sy_pat_is(((x)), ((u)), O.OpsWHERE{}, 3, Bool.and(p_gate(((x)), sy_src1(((x)), ((u)))), Bool.not(p_invalid(((x)), sy_src2(((x)), ((u)))))))), w0 => Some{sym_97.put(((x)), ((u)), mint_ar(sy_ar(((x)))))}, w0 => None{})
+    case 11: H.if_lazy(&1, Maybe<&1, O.Found>, (sy_pat_is(((x)), ((u)), O.OpsWHERE{}, 3, Bool.and(p_gate(((x)), sy_src2(((x)), ((u)))), Bool.not(p_invalid(((x)), sy_src1(((x)), ((u)))))))), w0 => Some{sym_99.put(((x)), ((u)), mint_ar(sy_ar(((x)))))}, w0 => None{})
     case 17: sy_tri_f((sy_pat_is(((x)), ((u)), O.OpsDIV{}, 2, p_same(sy_src0(((x)), ((u))), sy_src1(((x)), ((u)))))), mint_const_like(mint_ar(sy_ar(((x)))), ((x)), sy_src0(((x)), ((u))), O.CInt{H.i64_of_i32(1)}))
     case 19: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsDIV{}, 2, p_is_const_i((((x))), (sy_src1(((x)), ((u)))), H.i64_sub(H.i64_of_i32(0), H.i64_of_i32(1)))), Some{mint_neg(mint_ar(sy_ar((x))), sy_src0((x), (u)))})
     case 22: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsADD{}, 2, p_intweak(((x)), ((u)))), sym_129.run((x), (u)))
     case 29: H.if_lazy(&1, Maybe<&1, O.Found>, (sy_pat_is(((x)), ((u)), O.OpsWHERE{}, 3, Bool.and(p_is_const_false(((x)), sy_src1(((x)), ((u)))), p_is_const_true(((x)), sy_src2(((x)), ((u))))))), w0 => Some{mint_not((mint_ar(sy_ar(((x))))), sy_src0((((x))), (((u)))))}, w0 => None{})
     case 30:
              +p = p_cast(x, u)
-             sym_144c.hit(sym_144c.pat(x, u, p), H.when_some(&2, &2, O.Const, U32, (sy_val(x, Sw.b(p))), v => sy_cval3.go(v), 2), p, x)
-    case 32: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsCMPLT{}, 2, p_same(sy_src0(((x)), ((u))), sy_src1(((x)), ((u))))), Some{mint_false(mint_ar(sy_ar((x))), S.boolean())})
+             sym_144c.hit(Bool.and(Bool.and(sy_is_op(x, u, O.OpsCMPEQ{}), sy_nsrc_is(x, u, 2)), Bool.and(Sw.ok(p), Bool.and(Bool.and(p_cast1(x, (Sw.a(p))), p_dt_in((DTS_INTWEAK()), sy_arg_dt(x, (Sw.a(p))))), sy_dt_is(x, sy_src0(x, Sw.a(p)), S.boolean())))), H.when_some(&2, &2, O.Const, U32, (sy_val(x, Sw.b(p))), v => sy_cval3.go(v), 2), p, x)
+    case 32: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsCMPLT{}, 2, p_same(sy_src0(((x)), ((u))), sy_src1(((x)), ((u))))), Some{mint_cst(Bool.not(O.eq_dt((S.boolean()), S.boolean())), O.UOp.new(O.Found.ar((mint_ar(sy_ar((x))))), O.OpsCONST{}, Nil{}, O.APy{O.CBool{False{}}}, O.TNone{}), (S.boolean()))})
     case 33: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsMOD{}, 2, p_same(sy_src0(((x)), ((u))), sy_src1(((x)), ((u))))), mint_const_like(mint_ar(sy_ar((x))), (x), sy_src0((x), (u)), O.CInt{H.i64_of_i32(0)}))
     case 34: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsXOR{}, 2, p_same(sy_src0(((x)), ((u))), sy_src1(((x)), ((u))))), mint_const_like(mint_ar(sy_ar((x))), (x), sy_src0((x), (u)), O.CInt{H.i64_of_i32(0)}))
     case 36: sym_147(x, u)
-    case 37: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsCMPEQ{}, 2, Bool.and(p_same(sy_src0(((x)), ((u))), sy_src1(((x)), ((u)))), p_intish(((x)), sy_src0(((x)), ((u)))))), Some{mint_true(mint_ar(sy_ar((x))), S.boolean())})
+    case 37: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsCMPEQ{}, 2, Bool.and(p_same(sy_src0(((x)), ((u))), sy_src1(((x)), ((u)))), p_intish(((x)), sy_src0(((x)), ((u)))))), Some{mint_cst(Bool.not(O.eq_dt((S.boolean()), S.boolean())), O.UOp.new(O.Found.ar((mint_ar(sy_ar((x))))), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{}), (S.boolean()))})
     case 38: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsCAST{}, 1, sy_is_const(((x)), sy_src0(((x)), ((u))))), mint_const_v(sy_val((x), sy_src0((x), (u))), mint_ar(sy_ar((x))), sy_dt1((x), (u))))
     case 39:
              sy_tri_f(sy_pat_is((x), (u), O.OpsCAST{}, 1, Bool.and(sy_is_op((x), sy_src0((x), (u)), O.OpsCAST{}), Bool.and(sy_nsrc_is((x), sy_src0((x), (u)), 1), sy_is_const((x), sy_src0((x), sy_src0((x), (u))))))),
                mint_const_v(sy_val(x, sy_src0(x, sy_src0(x, u))), mint_ar(sy_ar(x)), sy_dt1(x, u)))
-    case 40: sy_tri_f((sym_161.pat((x), (u))), fold_const_alu_f.at(((x)), ((u)), mint_ar(sy_ar(((x))))))
-    case 41: sy_tri_f((sym_162.pat((x), (u))), fold_const_alu_f.at(((x)), ((u)), mint_ar(sy_ar(((x))))))
-    case 42: sym_163.hit(Bool.and(sym_163.pat((x), (u)), Bool.not(dt_weak_of(sy_promo((x), (u))))), (x), (u), sy_promo((x), (u)))
+    case 40: sy_tri_f((Bool.and(Bool.and(O.GroupOp.alu(sy_op(((x)), ((u)))), Bool.not(O.eq_op(sy_op(((x)), ((u))), O.OpsTHREEFRY{}))), p_all_bare.go(sy_srcs((((x))), (((u)))), (((x))), True{}))), fold_const_alu_f.at(((x)), ((u)), mint_ar(sy_ar(((x))))))
+    case 41: sy_tri_f((Bool.and(Bool.and(O.GroupOp.alu(sy_op(((x)), ((u)))), Bool.not(O.eq_op(sy_op(((x)), ((u))), O.OpsTHREEFRY{}))), p_all_casted.go(sy_srcs((((x))), (((u)))), (((x))), True{}))), fold_const_alu_f.at(((x)), ((u)), mint_ar(sy_ar(((x))))))
+    case 42: H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(Bool.and(sy_nsrc_is(((x)), ((u)), 2), Bool.and(Bool.not(O.eq_op(sy_op(((x)), ((u))), O.OpsTHREEFRY{})), Bool.or(Bool.and(p_casted_const((((x))), sy_src0((((x))), (((u))))), p_bare_const((((x))), sy_src1((((x))), (((u)))))), Bool.and(p_bare_const((((x))), sy_src0((((x))), (((u))))), p_casted_const((((x))), sy_src1((((x))), (((u))))))))), Bool.not(dt_weak_of(sy_promo((x), (u)))))), w0 => sym_163.join(sym_163.at(sy_src0((((x))), (((u)))), (((x))), (mint_ar(sy_ar(((x))))), ((sy_promo((x), (u))))), sy_src1((((x))), (((u)))), (((x))), (((u))), ((sy_promo((x), (u))))), w0 => None{})
     case 50: H.if_lazy(&1, Maybe<&1, O.Found>, (sy_pat_is(((x)), ((u)), O.OpsADD{}, 2, Bool.and(sy_dt_is(((x)), sy_src0(((x)), ((u))), S.boolean()), sy_dt_is(((x)), sy_src1(((x)), ((u))), S.boolean())))), w0 => Some{mint_bin((mint_ar(sy_ar(((x))))), O.OpsOR{}, sy_src0((((x))), (((u)))), sy_src1((((x))), (((u)))))}, w0 => None{})
     case 51: H.if_lazy(&1, Maybe<&1, O.Found>, (sy_pat_is(((x)), ((u)), O.OpsMAX{}, 2, Bool.and(sy_dt_is(((x)), sy_src0(((x)), ((u))), S.boolean()), sy_dt_is(((x)), sy_src1(((x)), ((u))), S.boolean())))), w0 => Some{mint_bin((mint_ar(sy_ar(((x))))), O.OpsOR{}, sy_src0((((x))), (((u)))), sy_src1((((x))), (((u)))))}, w0 => None{})
     case 49: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsMUL{}, 2, Bool.and(sy_dt_is(((x)), sy_src0(((x)), ((u))), S.boolean()), sy_dt_is(((x)), sy_src1(((x)), ((u))), S.boolean()))), Some{mint_bin(mint_ar(sy_ar(((x)))), O.OpsAND{}, sy_src0(((x)), ((u))), sy_src1(((x)), ((u))))})
@@ -3791,9 +3436,9 @@ def sym_mint_f(+tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
                Some{mint_bitcast(mint_ar(sy_ar(x)), sy_src0(x, sy_src0(x, u)), sy_dt1(x, u))})
     case 59: H.if_lazy(&1, Maybe<&1, O.Found>, (sy_pat_is(((x)), ((u)), O.OpsCAST{}, 1, p_cast_at(((x)), ((u)), S.boolean()))), w0 => Some{sym_189.put(((x)), ((u)), mint_ar(sy_ar(((x)))))}, w0 => None{})
     case 60: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsPOW{}, 2, Bool.and(sy_is_const(((x)), sy_src1(((x)), ((u)))), Bool.not(Bool.and(p_const_neg(((x)), sy_src1(((x)), ((u)))), p_intweak(((x)), sy_src0(((x)), ((u)))))))), simplify_pow_f.val(sy_val(((x)), (sy_src1((x), (u)))), ((x)), (sy_src0((x), (u))), (mint_ar(sy_ar((x))))))
-    case 61: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsPOW{}, 2, sy_is_const(((x)), sy_src0(((x)), ((u))))), sym_193.go2(sym_193.pos(sy_maybe_c2(sy_val(((x)), sy_src0(((x)), ((u)))))), ((x)), ((u))))
+    case 61: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsPOW{}, 2, sy_is_const(((x)), sy_src0(((x)), ((u))))), H.if_lazy(&1, Maybe<&1, O.Found>, (sym_193.pos(sy_maybe_c2(sy_val(((x)), sy_src0(((x)), ((u))))))), w0 => sym_193.go3(S.Cls.is_float(S.Dt.cls(sy_dt1(((((x)))), sy_src1(((((x)))), ((((u)))))))), (((x))), (((u)))), w0 => None{}))
     case 65:
-             +ret = sy_fcw_pick(sy_val_truthy(x, sy_src0(x, u)), sy_src1(x, u), sy_src2(x, u))
+             +ret = H.if_lazy(&2, U32, (sy_val_truthy(x, sy_src0(x, u))), w0 => (sy_src1(x, u)), w0 => (sy_src2(x, u)))
              sy_fcw_f.emit(sy_is_const((x), sy_src0((x), (u))),
                            Bool.and(sy_is_const(x, ret),
                                     Bool.and(dt_weak_of(sy_dt1(x, ret)),
@@ -3822,13 +3467,13 @@ def sym_mint_f(+tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
     case 79: sym_248(x, u)
     case 80: sym_248((x), (u))
     case 81: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsADD{}, 2, p_same(sy_src0(((x)), ((u))), sy_src1(((x)), ((u))))), sym_250.build(mint_const_like((mint_ar(sy_ar((x)))), ((x)), sy_src0(((x)), ((u))), O.CInt{H.i64_of_i32(2)}), ((x)), ((u))))
-    case 82: sym_251.hit(Bool.and(sym_251.pat((x), (u)), sym_251.ok((x), (u))), (x), (u))
+    case 82: H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(sym_251.pat((x), (u)), sym_251.ok((x), (u)))), w0 => sym_251.mk(mint_const_like(mint_ar(sy_ar(((x)))), ((x)), sym_251.z(((x)), ((u))), O.CInt{H.i64_of_i32(2)}), ((x)), ((u))), w0 => None{})
     case 83: sy_tri_f(sym_254.pat((x), (u)), sym_254.mk((x), (u)))
     case 84:
              +g = sy_src0(x, u)
              sy_tri_f(sym_256.pat(x, u),
                Some{mint_where(mint_ar(sy_ar(x)), sy_src0(x, g), sy_src2(x, u), sy_src1(x, u))})
-    case 85: sy_tri_f(Bool.and(sy_is_op(((x)), ((u)), O.OpsWHERE{}), sy_nsrc_is(((x)), ((u)), 3)), sym_259.hit(sym_259.occ((x), (u)), (x), (u)))
+    case 85: sy_tri_f(Bool.and(sy_is_op(((x)), ((u)), O.OpsWHERE{}), sy_nsrc_is(((x)), ((u)), 3)), H.if_lazy(&1, Maybe<&1, O.Found>, (sym_259.occ((x), (u))), w0 => sym_259.not_ix(sym_259.ixs(((x)), ((u))), ((x)), ((u))), w0 => None{}))
     case 86:
              sy_tri_f(sy_pat_is((x), (u), O.OpsCMPEQ{}, 2, Bool.and(p_is_const_false((x), sy_src1((x), (u))), sym_271.inner((x), sy_src0((x), (u)), (u)))),
                sym_271.build(mint_const_like(mint_ar(sy_ar(x)), x, sy_src1(x, sy_src0(x, u)), O.CInt{H.i64_of_i32(0)}), x, u))
@@ -3852,7 +3497,7 @@ def sym_mint_f(+tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
     case 93:
              +ar = F.Folded.ar(x)
              +bt = F.mm.sweep(F.Folded.ar(x), F.Folded.t(x))
-             sy_tri_f(sym_274.pat(x, u),
+             sy_tri_f(Bool.and(Bool.and(op_274(sy_op(x, u)), Bool.not(O.eq_dt(sy_dt1(x, u), S.void()))), sym_276.same(F.Folded.ar(x), sym_280.bt(x), u)),
                mint_const_v(sym_276.vc(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, u)))), mint_ar(ar), sy_dt1(x, u)))
     case 94: sym_276(x, u)
     case 95:
@@ -3873,19 +3518,19 @@ def sym_mint_f(+tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
     case 102: sym_295((x), (u))
     case 103: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsCMPLT{}, 2, Bool.and(dt_intweak(sy_dt1(((x)), sy_src0(((x)), ((u))))), sy_is_const(((x)), sy_src1(((x)), ((u)))))), sym_299.run((x), (u)))
     case 104: sym_300(x, u)
-    case 105: sym_316c.mk(Bool.pick(Maybe<&1, H.I64>, sym_316c.pat((x), (u)), sym_316c.iv(sy_val((x), sy_src1((x), (u)))), None{}), (x), (u))
+    case 105: sym_316c.mk(Bool.pick(Maybe<&1, H.I64>, Bool.and(Bool.and(sy_is_op(((x)), ((u)), O.OpsCMPLT{}), sy_nsrc_is(((x)), ((u)), 2)), Bool.and(p_mul_neg1(((x)), sy_src0(((x)), ((u)))), Sw.ok(p_const(((x)), ((u)))))), sym_316c.iv(sy_val((x), sy_src1((x), (u)))), None{}), (x), (u))
     case 106: sy_tri_f(sym_302.pat((x), (u)), sym_302.run((x), (u)))
     case 108:
               sy_tri_f(sym_305.pat(x, u),
                 mint_const_like(mint_ar(sy_ar(x)), x, sy_src0(x, u), O.CInt{H.i64_of_i32(0)}))
     case 109: sym_308(x, u)
-    case 110: sy_tri_f(sym_309.pat((x), (u)), sym_309.go(F.UOp.overflows(sy_ar(((x))), sym_280.bt(((x))), sy_src0(((x)), sy_src0(((x)), ((u)))), sy_dt1(((x)), sy_src0(((x)), ((u))))), ((x)), ((u))))
-    case 111: sy_tri_f(sym_312.pat((x), (u)), sym_312.go(sym_312.guard((x), (u)), (x), (u)))
+    case 110: sy_tri_f(sym_309.pat((x), (u)), H.if_lazy(&1, Maybe<&1, O.Found>, (F.UOp.overflows(sy_ar(((x))), sym_280.bt(((x))), sy_src0(((x)), sy_src0(((x)), ((u)))), sy_dt1(((x)), sy_src0(((x)), ((u)))))), w0 => None{}, w0 => mint_ccast.go(sy_is_const((((x))), (sy_src0((((x))), sy_src0((((x))), (((u))))))), sy_ar((((x)))), (sy_src0((((x))), sy_src0((((x))), (((u)))))), sy_val((((x))), (sy_src0((((x))), sy_src0((((x))), (((u))))))), Maybe.default(&1, S.Dt, sy_arg_dt((((x))), (((u)))), S.void()))))
+    case 111: sy_tri_f(Bool.and(Bool.and(O.GroupOp.binary(sy_op(((x)), ((u)))), sy_nsrc_is(((x)), ((u)), 2)), Bool.and(dt_lw(sy_dt1(((x)), sy_src0(((x)), ((u))))), dt_lw(sy_dt1(((x)), sy_src1(((x)), ((u))))))), sym_312.go(sym_312.guard((x), (u)), (x), (u)))
     case 112: sy_tri_f(sym_316.pat((x), (u)), sym_316.mk((x), (u)))
     case 113: sy_tri_f(Bool.and(sy_is_op(((x)), ((u)), O.OpsAFTER{}), sy_nsrc_ge(((x)), ((u)), 1)), sym_318.mk((x), (u)))
     case 115: sy_tri_f(dm_101.pat((x), (u)), dm_101.mk((x), (u)))
     case 116: sy_tri_f(dm_103.pat((x), (u)), dm_103.cv(sy_val((x), Sw.a(p_const(((x)), sy_src0(((x)), ((u)))))), (x), (u)))
-    case 117: sy_tri_f(dm_103b.pat((x), (u)), dm_103b.mk((x), (u)))
+    case 117: sy_tri_f(Bool.and(Bool.or(sy_is_op(((x)), ((u)), O.OpsDIV{}), sy_is_op(((x)), ((u)), O.OpsMOD{})), Bool.and(sy_nsrc_is(((x)), ((u)), 2), p_weakint(((x)), ((u))))), dm_103b.mk((x), (u)))
     case 118: sy_tri_f(O.GroupOp.broadcastable(sy_op(((x)), ((u)))), uncast.mk((x), (u)))
     case 119: sy_tri_f(Bool.and(sy_is_op(((x)), ((u)), O.OpsPOW{}), sy_nsrc_is(((x)), ((u)), 2)), sym_451.go(S.Cls.is_int(S.Dt.cls(sy_dt1((x), (u)))), (x), (u)))
     case 120: sy_tri_f(sym_453.pat((x), (u)), sym_453.mk((x), (u)))
@@ -3895,53 +3540,34 @@ def sym_mint_f(+tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
     case 123: sy_tri_f(sym_460.pat((x), (u)), sym_460.mk((x), (u)))    case 124: sy_tri_f(sy_pat_is(((x)), ((u)), O.OpsMUL{}, 2, p_recip1p(((x)), sy_src1(((x)), ((u))), sy_src0(((x)), ((u))))), Some{mint_one_sub(mint_ar(sy_ar(((x)))), sy_src1(((x)), ((u))))})
     case 125: sy_tri_f(sym_466.pat((x), (u)), sym_466.put((x), (u)))
     case 126: sy_tri_f(sym_467.pat((x), (u)), sym_467.put((x), (u)))
-    case 127: sy_tri_f(rm469.pat((x), (u)), rm469.guard(rm469.ok(rm469.rop(sy_arg((x), (u))), (x), (u)), (x), (u)))    case 128: sy_tri_f(sym_473.pat((x), (u)), sym_473.mk((x), (u)))
-    case 129: sym_444.hit(Bool.and(sy_op_in(((x)), ((u)), [O.OpsSINK{}]), any_sink_like(sy_srcs(((x)), ((u))), ((x)), False{})), (x), (u))
+    case 127: sy_tri_f(Bool.and(Bool.and(sy_is_op(((x)), ((u)), O.OpsREDUCE{}), sy_nsrc_ge(((x)), ((u)), 2)), sy_is_op(((x)), sy_src0(((x)), ((u))), O.OpsMUL{})), rm469.guard(Bool.and(Bool.or(O.eq_op((rm469.rop(sy_arg((x), (u)))), O.OpsADD{}), O.eq_op((rm469.rop(sy_arg((x), (u)))), O.OpsMAX{})), Bool.or(Bool.not(O.eq_op((rm469.rop(sy_arg((x), (u)))), O.OpsMAX{})), Bool.not(S.Dt.is_unsigned(sy_dt1(((x)), ((u))))))), (x), (u)))    case 128: sy_tri_f(sym_473.pat((x), (u)), sym_473.mk((x), (u)))
+    case 129: H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(sy_op_in(((x)), ((u)), [O.OpsSINK{}]), any_sink_like(sy_srcs(((x)), ((u))), ((x)), False{}))), w0 => Some{O.UOp.new((sy_ar(((x)))), O.Node.op(O.Arena.node((sy_ar(((x)))), ((u)))), (H.flatten_u32(sink_srcs.go(sy_srcs(((x)), ((u))), ((x)), Nil{}))), O.Node.arg(O.Arena.node((sy_ar(((x)))), ((u)))), O.Node.tag(O.Arena.node((sy_ar(((x)))), ((u)))))}, w0 => None{})
     case _ : None{}
 
 def sym_dispatch_f(+tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   H.if_lazy(&1, Maybe<&1, O.Found>, List.contains(U32, U32.is_eq, [0,2,3,4,6,8,9,10,11,17,19,22,29,30,32,33,34,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,58,59,60,61,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,98,99,100,101,102,103,104,105,106,108,109,110,111,112,113,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130], tag), z => sym_mint_f(tag, x, u), z => sy_lift(sym_dispatch(tag, x, u), sy_ar(x)))
 
 # The `ret is not uop` test, `ops.py:1605`, on the FOUND's index.
-def sy_novel_f.hit(same: Bool, +f: O.Found) -> Maybe<&1, O.Found>:
-  match same:
-    case True{}: None{}
-    case _     : Some{f}
-
 def sy_novel_f(+self: U32, m: Maybe<&1, O.Found>) -> Maybe<&1, O.Found>:
   match m:
-    case Some{+f}: sy_novel_f.hit(U32.is_eq(O.Found.i(f), self), f)
+    case Some{+f}: H.if_lazy(&1, Maybe<&1, O.Found>, (U32.is_eq(O.Found.i(f), self)), w0 => None{}, w0 => Some{f})
     case None{} : None{}
 
-def sy_keep_f.go(acc: Maybe<&1, O.Found>, v: Maybe<&1, O.Found>) -> Maybe<&1, O.Found>:
-  match acc:
-    case Some{f}: Some{f}
-    case _      : v
-
-def sym_try_f.pick(ok: Bool, +tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  match ok:
-    case True{}: sy_novel_f(u, sym_dispatch_f(tag, x, u))
-    case _     : None{}
-
 def sym_try_f(ts: O.PMEntrys, +x: F.Folded, +u: U32, +e: O.PMEntry) -> Maybe<&1, O.Found>:
-  sym_try_f.pick(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(sy_ar(x), u))),
-                          O.pm_early(ts, sy_ar(x), u, O.PMEntry.rej(e))),
-                 O.PMEntry.tag(e), x, u)
+  H.if_lazy(&1, Maybe<&1, O.Found>, (Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(sy_ar(x), u))),
+                          O.pm_early(ts, sy_ar(x), u, O.PMEntry.rej(e)))), w0 => sy_novel_f(u, sym_dispatch_f((O.PMEntry.tag(e)), x, u)), w0 => None{})
 
 def sym_scan_f(+ts: O.PMEntrys, +x: F.Folded, +u: U32, todo: List<&2, O.PMEntry>, acc: Maybe<&1, O.Found>) -> Maybe<&1, O.Found>:
   match todo:
     case Nil{}  : acc
-    case e <> t : sym_scan_f(ts, x, u, t, sy_keep_f.go(acc, sym_try_f(ts, x, u, e)))
-
-def sym_rewrite_f(+ts: O.PMEntrys, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
-  sym_scan_f(ts, x, u, O.PMEntrys.es(ts), None{})
+    case e <> t : sym_scan_f(ts, x, u, t, H.when_some(&1, &1, O.Found, Maybe<&1, O.Found>, acc, f => Some{f}, (sym_try_f(ts, x, u, e))))
 
 def sy_found_i(m: Maybe<&1, O.Found>) -> Maybe<&1, U32>:
   match m:
     case Some{+f}: Some{O.Found.i(f)}
     case None{}: None{}
 
-def sym(+x: F.Folded, +u: U32) -> Maybe<&1, U32>: sy_found_i(sym_rewrite_f(sym_table(), (x), (u)))
+def sym(+x: F.Folded, +u: U32) -> Maybe<&1, U32>: sy_found_i(sym_scan_f((sym_table()), ((x)), ((u)), O.PMEntrys.es((sym_table())), None{}))
 
 # `pm_remove_invalid` -- symbolic.py:104-108, and BOTH rules are ported.
 def rm_108.ok(hit: Bool, ok: Bool, +x: F.Folded, +u: U32, z: U32) -> Maybe<&1, U32>:
@@ -3974,25 +3600,16 @@ def rm_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
     case 1: sy_tri((Bool.and(Bool.and(sy_is_op(((x)), ((u)), O.OpsSTACK{}), sy_nsrc_ge(((x)), ((u)), 1)), any_invalid.go(sy_srcs(((x)), ((u))), ((x)), False{}))), Some{sy_replace_src(sy_ar(((x))), ((u)), rm_109.go(sy_srcs(((x)), ((u))), ((x)), sy_dt1(((x)), ((u))), sy_ar(((x)))))})
     case _: None{}
 
-def rm_try.pick(ok: Bool, tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
-  match ok:
-    case True{}: sy_novel(u, rm_dispatch(tag, x, u))
-    case _: None{}
-
 def rm_try(ts: O.PMEntrys, +x: F.Folded, +u: U32, +e: O.PMEntry) -> Maybe<&1, U32>:
-  rm_try.pick(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(sy_ar(x), u))),
-                        O.pm_early(ts, sy_ar(x), u, O.PMEntry.rej(e))),
-              O.PMEntry.tag(e), x, u)
+  H.if_lazy(&1, Maybe<&1, U32>, (Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(sy_ar(x), u))),
+                        O.pm_early(ts, sy_ar(x), u, O.PMEntry.rej(e)))), w0 => sy_novel(u, rm_dispatch((O.PMEntry.tag(e)), x, u)), w0 => None{})
 
 def rm_scan(+ts: O.PMEntrys, +x: F.Folded, +u: U32, todo: List<&2, O.PMEntry>, acc: Maybe<&1, U32>) -> Maybe<&1, U32>:
   match todo:
     case Nil{}: acc
     case e <> t: rm_scan(ts, x, u, t, H.when_some(&1, &1, U32, Maybe<&1, U32>, (acc), i => Some{i}, (rm_try(ts, x, u, e))))
 
-def rm_rewrite(+ts: O.PMEntrys, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
-  rm_scan(ts, x, u, O.PMEntrys.es(ts), None{})
-
 def pm_remove_invalid(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
-  rm_rewrite(rm_table(), x, u)
+  rm_scan((rm_table()), x, u, O.PMEntrys.es((rm_table())), None{})
 
 #   :194's `x.cast(uint64)` IS the node `x` sits under, because `mixin/dtype.py:19`'s

@@ -274,42 +274,24 @@ def by.n(k: Nat, bs: List<&2, U32>, acc: List<&2, U32>) -> Nx:
 
 
 # continuation bytes wanted, 0..3
-def utf8.want(+b: U32) -> Nat:
-  Bool.pick(Nat, U32.is_lt(b, 128), 0n,
-    Bool.pick(Nat, U32.is_lt(b, 224), 1n,
-      Bool.pick(Nat, U32.is_lt(b, 240), 2n, 3n)))
-
-def utf8.cp(+b: U32, +c1: U32, +c2: U32, c3: U32) -> U32:
-  Bool.pick(U32, U32.is_lt(b, 128), b,
-    Bool.pick(U32, U32.is_lt(b, 224),
-      U32.add(U32.shln(U32.and(b, 31), 6n), U32.and(c1, 63)),
-      Bool.pick(U32, U32.is_lt(b, 240),
-        U32.add(U32.shln(U32.and(b, 15), 12n), U32.add(U32.shln(U32.and(c1, 63), 6n), U32.and(c2, 63))),
-        U32.add(U32.shln(U32.and(b, 7), 18n),
-          U32.add(U32.shln(U32.and(c1, 63), 12n),
-            U32.add(U32.shln(U32.and(c2, 63), 6n), U32.and(c3, 63)))))))
-
 def utf8.go(k: Nat, bs: List<&2, U32>, acc: String) -> String:
   match k bs:
     case 0n _: acc
     case 1n+p Nil{}: acc
     case 1n+p +b <> t:
-      +x = by.n(utf8.want(b), t, Nil{})
+      +x = by.n(Bool.pick(Nat, U32.is_lt(b, 128), 0n, Bool.pick(Nat, U32.is_lt(b, 224), 1n, Bool.pick(Nat, U32.is_lt(b, 240), 2n, 3n))), t, Nil{})
       utf8.go(p, Nx.rs(x),
-        SCon{Char.from_u32(utf8.cp(b, Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 0n), 0), Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 1n), 0), Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 2n), 0))), acc})
+        SCon{Char.from_u32(Bool.pick(U32, U32.is_lt(b, 128), b, Bool.pick(U32, U32.is_lt(b, 224), U32.add(U32.shln(U32.and(b, 31), 6n), U32.and((Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 0n), 0)), 63)), Bool.pick(U32, U32.is_lt(b, 240), U32.add(U32.shln(U32.and(b, 15), 12n), U32.add(U32.shln(U32.and((Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 0n), 0)), 63), 6n), U32.and((Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 1n), 0)), 63))), U32.add(U32.shln(U32.and(b, 7), 18n), U32.add(U32.shln(U32.and((Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 0n), 0)), 63), 12n), U32.add(U32.shln(U32.and((Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 1n), 0)), 63), 6n), U32.and((Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 2n), 0)), 63)))))))), acc})
 
 def s.rev(s: String, acc: String) -> String:
   match s:
     case SNil{}: acc
     case SCon{h, t}: s.rev(t, SCon{h, acc})
 
-def utf8.of(+bs: List<&2, U32>) -> String:
-  s.rev(utf8.go(List.length(&2, U32, bs), bs, SNil{}), SNil{})
-
 def cr.str(+c: Cur) -> CS:
   +k = by.t8(Cur.bs(c))
   +x = by.n(U32.to_nat(H.lo32(W8.v(k))), W8.rs(k), Nil{})
-  +s = utf8.of(Nx.gt(x))
+  +s = s.rev(utf8.go(List.length(&2, U32, (Nx.gt(x))), (Nx.gt(x)), SNil{}), SNil{})
   n = cr.next(c, U32.add(8, H.lo32(W8.v(k))), Nx.rs(x))
   CS{n, s}
 
@@ -350,9 +332,6 @@ def rd.fmt(typ: U32) -> Maybe<&1, Fmt>:
 def sc.sx8(+b: U32) -> U32:
   Bool.pick(U32, U32.is_ge(b, 128), U32.or(b, 4294967040), b)
 
-def sc.sx16(+w: U32) -> U32:
-  Bool.pick(U32, U32.is_ge(w, 32768), U32.or(w, 4294901760), w)
-
 def sc.read(+c: Cur, f: Fmt) -> VOut:
   match f:
     case FChr{}:
@@ -366,7 +345,7 @@ def sc.read(+c: Cur, f: Fmt) -> VOut:
       VOut{cr.next(c, 2, Wd.rs(w)), GVInt{Wd.v(w)}, nobad()}
     case FI16{}:
       +w = by.t2(Cur.bs(c))
-      VOut{cr.next(c, 2, Wd.rs(w)), GVInt{sc.sx16(Wd.v(w))}, nobad()}
+      VOut{cr.next(c, 2, Wd.rs(w)), GVInt{Bool.pick(U32, U32.is_ge((Wd.v(w)), 32768), U32.or((Wd.v(w)), 4294901760), (Wd.v(w)))}, nobad()}
     case FU32{}:
       +w = by.t4(Cur.bs(c))
       VOut{cr.next(c, 4, Wd.rs(w)), GVInt{Wd.v(w)}, nobad()}
@@ -429,10 +408,6 @@ def rd.vgo(f: Maybe<&1, Fmt>, typ: U32, c: Cur) -> VOut:
     case None{}: VOut{c, GVInt{0}, typ}
     case Some{+g}: rd.vsome(g, c)
 
-def rd.val(+typ: U32, c: Cur) -> VOut:
-  rd.vgo(rd.fmt(typ), typ, c)
-
-
 def blk.native(t: U32) -> Maybe<&1, U32>:
   match t:
     case 30: Some{2}
@@ -493,7 +468,7 @@ def kv_loop(n: Nat, c: Cur, acc: List<&2, KV>, bad: U32) -> KOut:
     case 1n+p:
       +s = cr.str(c)
       +w = by.t4(Cur.bs(CS.cur(s)))
-      +o = rd.val(Wd.v(w), cr.next(CS.cur(s), 4, Wd.rs(w)))
+      +o = rd.vgo(rd.fmt((Wd.v(w))), (Wd.v(w)), (cr.next(CS.cur(s), 4, Wd.rs(w))))
       k = CS.v(s)
       v = VOut.v(o)
       kv_loop(p, VOut.cur(o), kv.put(U32.is_eq(VOut.bad(o), nobad()), KV{k, v}, acc),

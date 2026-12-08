@@ -56,9 +56,6 @@ def an_zero.go(+ds: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
     case Nil{}: acc
     case d <> t: an_zero.go(t, List.append(&2, U32, acc, [0]))
 
-def an_shrink(+ar: O.Arena, +t: T.Tensor, +ds: List<&2, U32>) -> T.Tensor:
-  MX.mxw_shrink(MO.mo_arena(ar, t), an_zero.go(ds, Nil{}), ds)
-
 # `flatten()` -- movement.py:352. `self.reshape((prod(self.shape),))`.
 def an_tgt.go(+ts: List<&2, O.Sint>, +js: List<&2, O.Sint>, +ax: U32, +i: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match ts:
@@ -89,7 +86,7 @@ def an_gather(+ar: O.Arena, +t: T.Tensor, neg: Bool, +dim: U32, +index: T.Tensor
   +t2 = MO.mo_arena(ar, t)
   +i2 = MO.mo_arena(ar, index)
   +ax = MO.mo_first(MO.mo_ax(neg, t2, dim))
-  +x0 = an_shrink(T.Tensor.ar(t2), t2, an_tgt(t2, i2, ax))
+  +x0 = MX.mxw_shrink(MO.mo_arena((T.Tensor.ar(t2)), t2), an_zero.go((an_tgt(t2, i2, ax)), Nil{}), (an_tgt(t2, i2, ax)))
   +x1 = an_unsqueeze(T.Tensor.ar(x0), x0, True{}, 1)
   +x2 = an_transpose(T.Tensor.ar(x1), x1, U32.sub(U32.from_nat(MO.mo_ndim(F.folded(T.Tensor.ar(x1)), T.Tensor.u(x1))), 1), ax)
   +iu = an_unsqueeze(T.Tensor.ar(x2), i2, True{}, 1)

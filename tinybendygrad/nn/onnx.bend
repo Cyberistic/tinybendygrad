@@ -664,12 +664,6 @@ def Sel.impl(s: Sel) -> String:
   match s:
     case Sel{hit, ver, impl}: impl
 
-def onx_sel_plain(+nm: String) -> Maybe<&1, String>:
-  Bool.pick(Maybe<&1, String>, Maybe.is_some(&1, String, onx_tensor_op(nm)),
-    onx_tensor_op(nm),
-    Bool.pick(Maybe<&1, String>, Maybe.is_some(&1, String, onx_training_op(nm)),
-      Some{"___wrapper"}, Some{nm}))
-
 def onx_dom_same(a: Dom, b: Dom) -> Bool:
   match a b:
     case DomOnnx{} DomOnnx{}: True{}
@@ -700,7 +694,7 @@ def onx_sel_max.go(vs: List<&2, Ver>, +nm: String, +dom: Dom, +ver: U32, +hit: B
 def onx_sel(+nm: String, +dom: Dom, +ver: U32) -> Maybe<&1, String>:
   Bool.pick(Maybe<&1, String>, Bool.not(onx_op_in.go(onnx_ops(), (nm), False{})), None{},
     Bool.pick(Maybe<&1, String>, Bool.not(onx_op_is_versioned.go(onnx_ops_ver(), (nm), False{})),
-      onx_sel_plain(nm),
+      Bool.pick(Maybe<&1, String>, Maybe.is_some(&1, String, onx_tensor_op(nm)), onx_tensor_op(nm), Bool.pick(Maybe<&1, String>, Maybe.is_some(&1, String, onx_training_op(nm)), Some{"___wrapper"}, Some{nm})),
       Bool.pick(Maybe<&1, String>, Bool.not(Sel.hit(onx_sel_max.go(onnx_ops_ver(), nm, dom, ver, False{}, 0, ""))), None{},
         Some{Sel.impl(onx_sel_max.go(onnx_ops_ver(), nm, dom, ver, False{}, 0, ""))})))
 
@@ -732,22 +726,13 @@ def Ap.isupper(a: Ap) -> Bool:
     case ApSameUpper{}: True{}
     case _: False{}
 
-def onx_halve_hi(neg: Bool, +x: H.I64) -> U32:
-  match neg:
-    case True{}: U32.or(U32.shrn(H.hi32(x), 1n), 2147483648)
-    case _: U32.shrn(H.hi32(x), 1n)
-
 def onx_halve.of(+neg: Bool, +x: H.I64) -> H.I64:
-  H.i64_of_hi_lo(onx_halve_hi(neg, x), U32.or(U32.shrn(H.lo32(x), 1n), U32.shln(U32.and(H.hi32(x), 1), 31n)))
+  H.i64_of_hi_lo(H.if_lazy(&2, U32, neg, w0 => U32.or(U32.shrn(H.hi32(x), 1n), 2147483648), w0 => U32.shrn(H.hi32(x), 1n)), U32.or(U32.shrn(H.lo32(x), 1n), U32.shln(U32.and(H.hi32(x), 1), 31n)))
 
 def onx_halve(+x: H.I64) -> H.I64: onx_halve.of(H.i64_is_neg(x), x)
 
-def onx_isub.of(lt: Bool, +a: H.I64, +b: H.I64) -> H.I64:
-  H.i64_of_hi_lo(U32.sub(U32.sub(H.hi32(a), H.hi32(b)), Bool.pick(U32, lt, 1, 0)),
-    U32.sub(H.lo32(a), H.lo32(b)))
-
 def onx_isub(+a: H.I64, +b: H.I64) -> H.I64:
-  onx_isub.of(U32.is_lt(H.lo32(a), H.lo32(b)), a, b)
+  H.i64_of_hi_lo(U32.sub(U32.sub(H.hi32(a), H.hi32(b)), Bool.pick(U32, (U32.is_lt(H.lo32(a), H.lo32(b))), 1, 0)), U32.sub(H.lo32(a), H.lo32(b)))
 
 def onx_i64s(xs: List<&2, U32>) -> List<&2, H.I64>: List.foldl(~&2, ~U32, ~List<&2, H.I64>, (a: List<&2, H.I64>) => (x: U32) => List.append(&2, H.I64, a, [H.i64_of_i32(x)]), xs, Nil{})
 
@@ -792,15 +777,9 @@ def onx_half.n(+n: U32, +xs: List<&2, H.I64>) -> Hal:
   Hal{List.take(&2, H.I64, xs, U32.to_nat(n)),
     List.take(&2, H.I64, List.drop(&2, H.I64, xs, U32.to_nat(n)), U32.to_nat(n))}
 
-def onx_half(+n: U32, +xs: List<&2, H.I64>) -> Hal:
-  Bool.pick(Hal, U32.is_zero(n), Hal{Nil{}, xs}, onx_half.n(n, xs))
-
 # onnx.py:401 -- "(padding_top, padding_left, ..., padding_bottom, padding_right,
-def onx_p2t.of(+hs: Hal) -> List<&2, H.I64>:
-  onx_zip.go(List.reverse(&2, H.I64, Hal.a(hs)), Tl.of(List.reverse(&2, H.I64, Hal.b(hs))), Nil{})
-
 def onx_p2t(+pads: List<&2, H.I64>) -> List<&2, H.I64>:
-  onx_p2t.of(onx_half(U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2), pads))
+  onx_zip.go(List.reverse(&2, H.I64, Hal.a((Bool.pick(Hal, U32.is_zero((U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2))), Hal{Nil{}, pads}, onx_half.n((U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2)), pads))))), Tl.of(List.reverse(&2, H.I64, Hal.b((Bool.pick(Hal, U32.is_zero((U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2))), Hal{Nil{}, pads}, onx_half.n((U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2)), pads)))))), Nil{})
 
 # onnx.py:410 -- "(padding_height, padding_width) -> (padding_top, padding_left,
 
@@ -819,15 +798,10 @@ def onx_auto_pad.second.go(+pads: List<&2, H.I64>, +first: List<&2, H.I64>, acc:
         case Nil{}: acc
         case f <> ft: onx_auto_pad.second.go(t, ft, List.append(&2, H.I64, acc, [onx_isub(p, f)]))
 
-def onx_auto_pad.cat(+pads: List<&2, H.I64>, +up: Bool, +first: List<&2, H.I64>) -> List<&2, H.I64>:
-  List.append(&2, H.I64, first, onx_auto_pad.second.go(pads, first, Nil{}))
-
 def onx_auto_pad(+pads: List<&2, H.I64>, +up: Bool) -> List<&2, H.I64>:
-  onx_auto_pad.cat(pads, up, onx_auto_pad.first.go(pads, up, Nil{}))
+  List.append(&2, H.I64, (onx_auto_pad.first.go(pads, up, Nil{})), onx_auto_pad.second.go(pads, (onx_auto_pad.first.go(pads, up, Nil{})), Nil{}))
 
 #      (onnx.py:417; `make_tuple` is tinygrad/helpers.py:51), so
-
-def onx_rep2(+p_: List<&2, U32>) -> List<&2, U32>: List.append(&2, U32, p_, p_)
 
 def onx_pool_total.go(+is_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, acc: List<&2, H.I64>) -> List<&2, H.I64>:
   match is_:
@@ -842,13 +816,8 @@ def onx_pool_total.go(+is_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32
               onx_pool_total.go(it, kt, st, List.append(&2, H.I64, acc,
                 [onx_isub(H.i64_of_i32(U32.add(U32.mul(U32.div(U32.sub(i, 1), s), s), k)), H.i64_of_i32(i))]))
 
-def onx_pool_pads(valid: Bool, notset: Bool, +is_: List<&2, U32>, +p_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, a: Ap) -> List<&2, H.I64>:
-  Bool.pick(List<&2, H.I64>, valid, List.replicate(H.I64, U32.to_nat(U32.mul(U32.from_nat(List.length(&2, U32, k_)), 2)), H.i64_of_i32(0)),
-    Bool.pick(List<&2, H.I64>, notset, onx_p2t(onx_i64s(Bool.pick(List<&2, U32>, U32.is_eq(U32.from_nat(List.length(&2, U32, p_)), U32.mul(U32.from_nat(List.length(&2, U32, k_)), 2)), p_, onx_rep2(p_)))),
-      onx_p2t(onx_auto_pad(onx_pool_total.go(is_, k_, s_, Nil{}), Ap.isupper(a)))))
-
 def onx_pool_pads_of(+is_: List<&2, U32>, +p_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, +a: Ap) -> List<&2, H.I64>:
-  onx_pool_pads(Ap.isvalid(a), Ap.isnotset(a), is_, p_, k_, s_, a)
+  Bool.pick(List<&2, H.I64>, (Ap.isvalid(a)), List.replicate(H.I64, U32.to_nat(U32.mul(U32.from_nat(List.length(&2, U32, k_)), 2)), H.i64_of_i32(0)), Bool.pick(List<&2, H.I64>, (Ap.isnotset(a)), onx_p2t(onx_i64s(Bool.pick(List<&2, U32>, U32.is_eq(U32.from_nat(List.length(&2, U32, p_)), U32.mul(U32.from_nat(List.length(&2, U32, k_)), 2)), p_, List.append(&2, U32, p_, p_)))), onx_p2t(onx_auto_pad(onx_pool_total.go(is_, k_, s_, Nil{}), Ap.isupper(a)))))
 
 
 type Axes is Data:

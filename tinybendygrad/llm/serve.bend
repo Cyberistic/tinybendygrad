@@ -58,9 +58,6 @@ def Router.split.by(m: Maybe<&1, Nat>, +tag: String, +buf: String, +final: Bool)
       +keep = Nat.sub(String.length(buf), h)
       Split{String.take(buf, keep), False{}, String.drop(buf, keep)}
 
-def Router.split(+tag: String, +buf: String, +final: Bool) -> Split:
-  Router.split.by(Router.at(String.length(buf), tag, buf, 0n), tag, buf, final)
-
 # `serve.py:56-70` -- `route`. The yields become a LIST because the function is pure, and the DEFS ARE
 
 def Router.route.emit(+field: U32, +s: String, +acc: List<&2, Delta>) -> List<&2, Delta>:
@@ -85,7 +82,7 @@ def Router.route.content.mode(mode: U32, +r: Router, +final: Bool, acc: List<&2,
   -> Router & List<&2, Delta>:
   match mode:
     case 3: (r, acc)                                     # a tool_call region emits nothing
-    case _: Router.route.content.by(r, final, acc, Router.split("<tool_call>", Router.buf(r), final))
+    case _: Router.route.content.by(r, final, acc, Router.split.by(Router.at(String.length((Router.buf(r))), ("<tool_call>"), (Router.buf(r)), 0n), ("<tool_call>"), (Router.buf(r)), final))
 
 def Router.route.content(+r: Router, +final: Bool, acc: List<&2, Delta>) -> Router & List<&2, Delta>:
   Router.route.content.mode(Router.mode(r), r, final, acc)

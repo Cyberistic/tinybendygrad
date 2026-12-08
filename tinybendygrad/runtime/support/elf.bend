@@ -331,9 +331,6 @@ def Built.go(+xs: List<&2, ElfSection>, +b: Built, +force: U32) -> Built:
     case Nil{}: b
     case +s <> t: Built.go(t, Built.step(b, s, force), force)
 
-def Built.of(+xs: List<&2, ElfSection>, +force: U32) -> Built:
-  Built.go(xs, Built{Img{Img.zeros(U32.to_nat(Built.prealloc(xs, 0)))}, Nil{}}, force)
-
 # ===========================================================================
 # THE RELOCATIONS, `elf.py:26-51`. `SHT_PROGBITS` is 1, `SHT_SYMTAB` is 2,
 # `SHT_RELA` is 4 and `SHT_REL` is 9; a zero-address `sh_addr` is 0.
@@ -468,7 +465,7 @@ def Relocs.walk(fuel: List<&2, ElfSection>, +h: String, +x: Bool, +secs: List<&2
 
 def elf_loader(+h: String, +e: Ehdr, +x: Bool, +force: U32,
                +libs: List<&2, Link>) -> ElfImage:
-  +b = Built.of(Sections.build(h, e, x), force)
+  +b = Built.go((Sections.build(h, e, x)), Built{Img{Img.zeros(U32.to_nat(Built.prealloc((Sections.build(h, e, x)), 0)))}, Nil{}}, force)
   +secs = Built.secs(b)
   +sym = Sections.at_sec(secs, Secs.symtab(secs, 0, 4294967295))
   +str = ElfSection.content(Sections.at_sec(secs, Secs.link(sym)))
@@ -489,12 +486,6 @@ def elf_loader(+h: String, +e: Ehdr, +x: Bool, +force: U32,
 # "far" fixtures live.
 def Jit.addr(+v: U32) -> H.I64: H.i64_of_hi_lo(0, v)
 
-def Jit.in32(+d: H.I64) -> Bool:
-  Bool.and(H.i64_le(H.i64_of_i32(2147483648), d), H.i64_le(d, H.i64_of_i32(2147483647)))
-
-def Jit.in26(+d: H.I64) -> Bool:
-  Bool.and(H.i64_le(H.i64_of_i32(4261412864), d), H.i64_le(d, H.i64_of_i32(134217724)))
-
 # `elf.py:72`'s `(tgt & ~0xFFF) - (ploc & ~0xFFF)`, whose LOW 32 BITS are all the
 # two `getbits` calls can see.
 def Jit.pg(+tgt: U32, +at: U32) -> U32:
@@ -508,15 +499,12 @@ def Jit.instr(+i: Img, +at: U32) -> U32: Blob.u32(i_hex(i), at)
 
 # THE TRAMPOLINES, `elf.py:67`'s `struct.pack("<HIQ", 0x25FF, 0, tgt-addend)` and
 # `elf.py:82`'s `struct.pack("<IIQ", 0x58000051, 0xD61F0220, tgt)` (padded to 4).
-def Jit.tramp_x86(+d: H.I64) -> String:
-  String.concat(["ff2500000000", Hex.le4(H.lo32(d)), Hex.le4(H.hi32(d))])
-
 # `elf.py:64-68`: in range the word is `i2u(32, tgt-ploc-base)`, out of range a
 # trampoline is PRINTED to the image and the word points at it.
 def Jit.pl32(+i: Img, +base: U32, +at: U32, +tgt: U32, +addend: U32) -> Img:
-  +t = Jit.tramp_x86(H.i64_sub(Jit.addr(tgt), Jit.addr(addend)))
+  +t = String.concat(["ff2500000000", Hex.le4(H.lo32((H.i64_sub(Jit.addr(tgt), Jit.addr(addend))))), Hex.le4(H.hi32((H.i64_sub(Jit.addr(tgt), Jit.addr(addend)))))])
   Bool.pick(Img,
-    Jit.in32(H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base))),
+    Bool.and(H.i64_le(H.i64_of_i32(2147483648), (H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base)))), H.i64_le((H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base))), H.i64_of_i32(2147483647))),
     Img.write(i, at, Hex.le4(U32.sub(U32.sub(tgt, at), base))),
     Img.write(Img.put(i, t), at,
       Hex.le4(U32.sub(U32.add(U32.add(Img.len(i), Blob.nbytes(t)), addend), U32.add(at, 14)))))
@@ -528,7 +516,7 @@ def Jit.call26(+i: Img, +base: U32, +at: U32, +tgt: U32) -> Img:
                       String.concat(["5100005820021fd6", Hex.le4(tgt), "00000000"])])
   +len = U32.add(Img.len(i), Blob.nbytes(t))
   Bool.pick(Img,
-    Jit.in26(H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base))),
+    Bool.and(H.i64_le(H.i64_of_i32(4261412864), (H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base)))), H.i64_le((H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base))), H.i64_of_i32(134217724))),
     Img.write(i, at, Hex.le4(U32.or(Jit.instr(i, at),
                                     H.getbits(U32.sub(U32.sub(tgt, at), base), 2n, 27n)))),
     Img.write(Img.put(i, t), at, Hex.le4(U32.or(Jit.instr(i, at),

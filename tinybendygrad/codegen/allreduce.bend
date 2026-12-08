@@ -53,9 +53,6 @@ def red_sel(+sh: List<&2, O.Sint>, +ndev: U32, +cfg: Cfg) -> Sel:
                    Bool.or(U32.is_ge(ring, 2), Bool.and(worth, U32.is_ge(ring, 1))))}
 
 # THE CHUNKING -- `:36-38`. The factors are tried largest first and the first that divides wins.
-def red_divides(numel: U32, +f: U32) -> Bool:
-  Bool.and(Bool.not(U32.is_zero(f)), U32.is_zero(U32.mod(numel, f)))
-
 def red_head(+xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.head(&2, U32, xs), 0)
 
 def red_factor(fuel: Nat, +found: Bool, +numel: U32, acc: U32, +fs: List<&2, U32>) -> U32:
@@ -65,7 +62,7 @@ def red_factor(fuel: Nat, +found: Bool, +numel: U32, acc: U32, +fs: List<&2, U32
       match fs:
         case Nil{}: acc
         case +x <> t:
-          +ok = red_divides(numel, x)
+          +ok = Bool.and(Bool.not(U32.is_zero(x)), U32.is_zero(U32.mod(numel, x)))
           red_factor(p, Bool.or(found, ok), numel, Bool.pick(U32, Bool.and(Bool.not(found), ok), x, acc), t)
 
 def red_factor_of(+numel: U32) -> U32:

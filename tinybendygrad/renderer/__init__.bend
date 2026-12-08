@@ -24,9 +24,6 @@ def with_storage.arg.of(a: O.Arg, dt: S.Dt) -> O.Arg:
     case O.AParam{pa}: O.AParam{with_storage.arg(pa, dt)}
     case _: a
 
-def with_storage.leaf(+ar: O.Arena, dt: S.Dt, +i: U32) -> O.Found:
-  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, i)), Nil{}, with_storage.arg.of(O.Node.arg(O.Arena.node(ar, i)), dt), O.Node.tag(O.Arena.node(ar, i)))
-
 # `x.replace(src=(with_storage(x.src[0], dt),)+x.src[1:])` -- a new node whose
 def with_storage.rebuild(+ar: O.Arena, dt: S.Dt, +i: U32, +inner: O.Found) -> O.Found:
   O.UOp.new(O.Found.ar(inner), O.Node.op(O.Arena.node(ar, i)),
@@ -38,7 +35,7 @@ def with_storage(fuel: Nat, +ar: O.Arena, +dt: S.Dt, +i: U32, store: Bool) -> O.
     case 0n: O.Found{ar, i}
     case 1n+p:
       match store:
-        case True{}: with_storage.leaf(ar, dt, i)
+        case True{}: O.UOp.new(ar, O.Node.op(O.Arena.node(ar, i)), Nil{}, with_storage.arg.of(O.Node.arg(O.Arena.node(ar, i)), dt), O.Node.tag(O.Arena.node(ar, i)))
         case False{}: with_storage.rebuild(ar, dt, i,
           with_storage(p, ar, dt, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0), with_storage.is_store(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))))))
 
@@ -108,12 +105,8 @@ def supported_dtypes(emu: List<&2, S.Dt>) -> List<&2, S.Dt>: supported_dtypes.go
 
 #   substrate. `TODO(p3) __init__.py:26 symbol=from_uops`.
 
-def pa_g(slot: U32, dt: S.Dt) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}, None{}}
-
 def g_buf() -> O.Found:
-  O.UOp.new.param(O.Arena.empty(), O.OpsPARAM{}, Some{4}, O.AParam{pa_g(0, S.int32())}, O.TNone{})
+  O.UOp.new.param(O.Arena.empty(), O.OpsPARAM{}, Some{4}, O.AParam{O.ParamArg{0, (S.int32()), None{}, None{}, S.AGlobal{}, Some{S.D1{0}}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 def arg_dt.pa.of(d: S.Dt) -> String:
   match d:

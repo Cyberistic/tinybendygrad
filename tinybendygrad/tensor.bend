@@ -156,15 +156,10 @@ def tn_bitwise_not.arith.of(unsigned: Bool, umax: Maybe<&2, U32>, +t: Tensor) ->
     case True{}: H.when_some(&2, &2, U32, Maybe<&2, Tensor>, (umax), v => Some{tn_bitwise_not.xor(H.i64_of_hi_lo(0, v), (t))}, None{})
     case False{}: Some{tn_bitwise_not.xor(H.i64_of_i32(4294967295), t)}
 
-def tn_bitwise_not.of(is_bool: Bool, unsigned: Bool, umax: Maybe<&2, U32>, +t: Tensor) -> Maybe<&2, Tensor>:
-  match is_bool:
-    case True{}: Some{tn_logical_not(t)}
-    case False{}: tn_bitwise_not.arith.of(unsigned, umax, t)
-
 def tn_bitwise_not.go(dt: Maybe<&2, S.Dt>, +t: Tensor) -> Maybe<&2, Tensor>:
   match dt:
     case None{}: Some{tn_bitwise_not.xor(H.i64_of_i32(4294967295), t)}
-    case Some{+x}: tn_bitwise_not.of(S.Dt.is_bool(x), S.Dt.is_unsigned(x), S.Dt.max(x), t)
+    case Some{+x}: H.if_lazy(&2, Maybe<&2, Tensor>, (S.Dt.is_bool(x)), w0 => Some{tn_logical_not(t)}, w0 => tn_bitwise_not.arith.of((S.Dt.is_unsigned(x)), (S.Dt.max(x)), t))
 
 def tn_bitwise_not(+t: Tensor) -> Maybe<&2, Tensor>:
   tn_bitwise_not.go(tn_dtype(t), t)
@@ -488,11 +483,6 @@ def sint_text.of(s: O.Sint) -> String:
 def sint_text(s: O.Sint) -> String:
   sint_text.of(s)
 
-def tn_repr.dims.go(ds: List<&2, O.Sint>, +acc: String) -> String:
-  match ds:
-    case Nil{}: acc
-    case d <> t: tn_repr.dims.go(t, String.concat([acc, sint_text(d), ", "]))
-
 def tn_repr.devname(+dev: Maybe<&2, S.Dev>) -> String:
   match dev:
     case Some{S.D1{tag}}: U32.show(tag)
@@ -589,13 +579,8 @@ def tn_mop.arg_len.of(+arg: MopArg) -> Nat:
 
 # `UOp(op, src=(self,)+UOp.sink(*usrcs).simplify().src)` (ops.py:835), and it takes
 
-def tn_mop.node.of(+ar: O.Arena, +self: U32, +op: O.Op, +usrcs: List<&2, U32>, +sk: O.Found) -> O.Found:
-  O.UOp.new(O.Found.ar(sk), op, List.append(&2, U32, [self], O.Node.src(O.Arena.node(O.Found.ar(sk), O.Found.i(sk)))), O.ANone{}, O.TNone{})
 def tn_mop.node(+ar: O.Arena, +self: U32, +op: O.Op, +usrcs: List<&2, U32>) -> O.Found:
-  tn_mop.node.of(ar, self, op, usrcs, O.UOp.new(ar, O.OpsSINK{}, usrcs, O.ANone{}, O.TNone{}))
-def tn_mop.dims2(+self: U32, +op: O.Op, +f: O.Found) -> O.Found:
-  tn_mop.node(O.Found.ar(f), self, op, [O.Found.i(f)])
-
+  O.UOp.new(O.Found.ar((O.UOp.new(ar, O.OpsSINK{}, usrcs, O.ANone{}, O.TNone{}))), op, List.append(&2, U32, [self], O.Node.src(O.Arena.node(O.Found.ar((O.UOp.new(ar, O.OpsSINK{}, usrcs, O.ANone{}, O.TNone{}))), O.Found.i((O.UOp.new(ar, O.OpsSINK{}, usrcs, O.ANone{}, O.TNone{})))))), O.ANone{}, O.TNone{})
 # `[shape_to_shape_arg(a) for a in src_args]` (ops.py:832-834). Concatenating the raw
 
 # `if len(usrcs) == 0: return UOp(op, src=(self,), arg=arg)` (ops.py:834) -- `arg` is
@@ -610,7 +595,7 @@ def tn_mop.order(+ar: O.Arena, +self: U32, +op: O.Op, ys: List<&2, U32>) -> O.Fo
 
 def tn_mop.usr(+ar: O.Arena, +self: U32, +op: O.Op, +arg: MopArg) -> O.Found:
   match arg:
-    case ADims{ds}: tn_mop.dims2(self, op, tn_shape_arg(tn_sarg.acc(ds, SArg{ar, Nil{}})))
+    case ADims{ds}: tn_mop.node(O.Found.ar((tn_shape_arg(tn_sarg.acc(ds, SArg{ar, Nil{}})))), self, op, [O.Found.i((tn_shape_arg(tn_sarg.acc(ds, SArg{ar, Nil{}}))))])
     case APairs{lo, hi}: tn_mop.pairs(ar, self, op, lo, hi)
     case AOrder{ys}: tn_mop.order(ar, self, op, ys)
 
@@ -762,12 +747,8 @@ type MetaSwap is Data:
 # the wrapper, tensor.py:576-584. the call is the caller's, because Bend has
 # the skip list, tensor.py:588. upstream's own literal, and it is the portable
 # at tensor.py:106 and its reader is `UOp.metadata` (ops.py:752), which is
-def g_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}, None{}}
-
 def g_buf(+ar: O.Arena, slot: U32, size: U32, dt: S.Dt) -> O.Found:
-  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{g_buf.arg(slot, dt)}, O.TNone{})
+  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 # `oracle-cg.py:36`'s `ParamArg(0, dtypes.float32)` builds and what answers shape `()`.
 # --- the printers, and they are ABOVE every row that uses them (see the header) ---
@@ -781,9 +762,4 @@ def g_buf(+ar: O.Arena, slot: U32, size: U32, dt: S.Dt) -> O.Found:
 # --- 18: the assign spine -------------------------------------------------------
 
 # --- `as_param` -- tensor.py:153-154. TWO ROWS, and neither is enough alone. ---------
-def tn_bwd_last.go(ws: List<&2, Tensor>, acc: U32) -> U32:
-  match ws:
-    case Nil{}: acc
-    case w <> t: tn_bwd_last.go(t, Tensor.grad_of(w))
-
 # --- the metadata lane: tensor.py:567-589 ------------------------------------

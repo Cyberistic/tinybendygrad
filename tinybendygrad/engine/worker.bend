@@ -20,13 +20,10 @@ def Task.args(x: Task) -> List<&2, Arg>:
   match x:
     case Task{tag, name, args}: args
 
-def sch_one(+t: Task) -> String:
-  String.concat([U32.show(Task.tag(t)), ":", Task.name(t), "/", U32.show(U32.from_nat(List.length(&2, Arg, Task.args(t))))])
-
 def sch_puts(xs: List<&2, Task>, acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
-    case +h <> t: sch_puts(t, List.append(&2, String, acc, [sch_one(h)]))
+    case +h <> t: sch_puts(t, List.append(&2, String, acc, [String.concat([U32.show(Task.tag(h)), ":", Task.name(h), "/", U32.show(U32.from_nat(List.length(&2, Arg, Task.args(h))))])]))
 
 type Pool is Data:
   Pool{id: U32, procs: U32, init_tag: U32, init_name: String, maxtasks: U32}

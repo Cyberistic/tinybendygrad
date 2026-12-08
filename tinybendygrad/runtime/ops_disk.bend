@@ -338,9 +338,6 @@ def dev_init.at(linux: Bool, ok: Bool, name: String) -> Dev:
   dev_cfg(False{}, False{}, open_direct(False{}, True{}), False{}, True{}, 0,
           dev_ioring_setup(linux, ok, Dev.of(name)))
 
-def dev_fits(+size: U32, +d: Dev) -> Bool:
-  Bool.or(Bool.not(Dev.has_size(d)), U32.is_le(size, Dev.size(d)))
-
 def dev_is_open(+d: Dev) -> Bool: Bool.and(Dev.has_size(d), Dev.has_mem(d))
 
 def dev_warm(d: Dev) -> Dev:
@@ -429,7 +426,7 @@ def dev_might_open.at(shm: Bool, fits: Bool, +size: U32, +d: Dev) -> Dev:
 def dev_might_open(+size: U32, +d: Dev) -> Dev:
   match d:
     case Dev{_name, _size, _has_size, _fd, _has_fd, _refcount, _has_mem, _tried, _ioring, _osx, win, _direct, _blockdev, _madv, _stsize, _t}:
-      dev_might_open.at(dev_is_shm(Dev.name(d), win), dev_fits(size, d), size, d)
+      dev_might_open.at(dev_is_shm(Dev.name(d), win), Bool.or(Bool.not(Dev.has_size(d)), U32.is_le(size, Dev.size(d))), size, d)
 
 def dev_dropped(d: Dev) -> Dev:
   match d:
@@ -437,24 +434,14 @@ def dev_dropped(d: Dev) -> Dev:
       Dev{name, size, hs, fd, hf, U32.sub(rc, 1), hm, tr, io, osx, win, dr, bd,
           mv, ss, t}
 
-def dev_close_fds.at(has_fd: Bool, +d: Dev) -> Dev:
-  Bool.pick(Dev, has_fd, dev_put(d, Tr.emit(4, Dev.fd(d), Dev.tr(d))), d)
-
-def dev_close_mems.at(has_mem: Bool, +d: Dev) -> Dev:
-  Bool.pick(Dev, has_mem, dev_put(d, Tr.emit(10, Dev.size(d), Dev.tr(d))), d)
-
 def dev_closed(d: Dev) -> Dev:
   match d:
     case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}:
       Dev{name, 0, False{}, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}
 
-def dev_close_all(+d: Dev) -> Dev:
-  dev_closed(dev_close_mems.at(Dev.has_mem(d),
-                              dev_close_fds.at(Dev.has_fd(d), d)))
-
 def dev_might_close.at(zero: Bool, +d: Dev) -> Dev:
   match zero:
-    case True{}:  dev_close_all(d)
+    case True{}:  dev_closed(Bool.pick(Dev, (Dev.has_mem(d)), dev_put((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, Tr.emit(4, Dev.fd(d), Dev.tr(d))), d)), Tr.emit(10, Dev.size((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))), Dev.tr((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))))), (Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))))
     case False{}: d
 
 def dev_might_close(+d: Dev) -> Dev:

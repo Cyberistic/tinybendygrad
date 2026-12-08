@@ -161,13 +161,10 @@ def ranges_go(rs: List<&2, RNG>, +ts: List<&2, O.AxisType>, +acc: List<&2, RNG>)
 # `ranges_of`
 # `isinstance(s:=self.full_shape[i], int) and s > 1`, the value half.
 # `t in axis_types and s > 1`
-def dim_sel(+ts: List<&2, O.AxisType>, +h: RNG) -> Bool:
-  hit(Bool.and((List.contains(O.AxisType, O.eq_axis, ts, RNG.t(h))), (Bool.not(U32.is_le((RNG.sz(h)), 1)))))
-
 def dim_go(rs: List<&2, RNG>, +ts: List<&2, O.AxisType>, +acc: List<&2, U32>) -> List<&2, U32>:
   match rs:
     case Nil{}: acc
-    case +h <> t: dim_go(t, ts, sel_put(dim_sel((ts), (h)), (acc)))
+    case +h <> t: dim_go(t, ts, sel_put(hit(Bool.and((List.contains(O.AxisType, O.eq_axis, ((ts)), RNG.t(((h))))), (Bool.not(U32.is_le((RNG.sz(((h)))), 1))))), (acc)))
 
 # `upcastable_dims` -- GLOBAL/LOCAL/WEAK with size > 1.
 def Sched.upcastable_dims(x : Sched) -> List<&2, U32>:
@@ -252,22 +249,16 @@ def put_at.at(here: Bool, acc: List<&2, RNG>, +o: O.OPT, h: RNG) -> List<&2, RNG
     case True{}: List.append(&2, RNG, acc, [rep_rng(h, opt_spl(O.OPT.arg(o)))])
     case False{}: List.append(&2, RNG, acc, [h])
 
-def put_at(+acc: List<&2, RNG>, +o: O.OPT, h: RNG) -> List<&2, RNG>:
-  put_at.at(U32.is_eq(U32.from_nat(List.length(&2, RNG, (acc))), O.OPT.axis((o))), acc, o, h)
-
 def put_go(rs: List<&2, RNG>, +o: O.OPT, +acc: List<&2, RNG>) -> List<&2, RNG>:
   match rs:
     case Nil{}: acc
-    case +h <> t: put_go(t, o, put_at(acc, o, h))
-
-def split_rngs(+x: Sched, +o: O.OPT) -> List<&2, RNG>:
-  List.sort(RNG, rng_le, List.append(&2, RNG, put_go(Sched.rngs(x), o, Nil{}), [new_rng(U32.add(Sched.max_id((x)), 1), (opt_spl(O.OPT.arg(o))))]))
+    case +h <> t: put_go(t, o, put_at.at(U32.is_eq(U32.from_nat(List.length(&2, RNG, (acc))), O.OPT.axis((o))), acc, o, h))
 
 def SPLIT_OPT(axis: U32, amt: U32, t: O.AxisType, top: Bool) -> O.OPT:
   O.OPT{O.OPS_SPLIT{}, axis, O.OA_SPLIT{O.SPL{amt, t, Some{top}}}}
 
 def Sched.split(+x: Sched, +o: O.OPT) -> Sched:
-  Sched{Sched.ren(x), split_rngs(x, o), List.append(&2, O.OPT, Sched.opts(x), [o])}
+  Sched{Sched.ren(x), List.sort(RNG, rng_le, List.append(&2, RNG, put_go(Sched.rngs(x), o, Nil{}), [new_rng(U32.add(Sched.max_id((x)), 1), (opt_spl(O.OPT.arg(o))))])), List.append(&2, O.OPT, Sched.opts(x), [o])}
 
 
 # `is` on two `DEV`s -- `Data` types are nominal, so this is identity.

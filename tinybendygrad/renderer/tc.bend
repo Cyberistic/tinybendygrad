@@ -118,9 +118,6 @@ def Tc.alla(+t: Tc) -> List<&2, U32>: cc2(Tc.la(t), Tc.ea(t))
 def Tc.allb(+t: Tc) -> List<&2, U32>: cc2(Tc.lb(t), Tc.eb(t))
 def Tc.allc(+t: Tc) -> List<&2, U32>: cc2(Tc.lc(t), Tc.ec(t))
 
-def Tc.ealla(+t: Tc) -> List<&2, U32>: cc2(Tc.ea(t), Tc.la(t))
-def Tc.eallb(+t: Tc) -> List<&2, U32>: cc2(Tc.eb(t), Tc.lb(t))
-
 # :12 `axis_coords` -- "tile bit of each tc axis in creation order, n then m
 
 def Tc.used(+t: Tc) -> List<&2, U32>: List.concat(&2, U32, [(Tc.la(t)), (Tc.ea(t)), (Tc.lc(t)), (Tc.ec(t))])
@@ -172,15 +169,12 @@ def cacc(+bs: List<&2, U32>, v: U32, +d: U32) -> U32: cacc.go(bs, v, 0, d, 0)
 def cacc2(+la: List<&2, U32>, +ea: List<&2, U32>, +lane: U32, +elem: U32, +d: U32) -> U32:
   U32.add(cacc(la, lane, d), cacc(ea, elem, d))
 
-def fc_cell(+la: List<&2, U32>, +ea: List<&2, U32>, +lane: U32, +elem: U32, +ax0: U32, +ax1: U32) -> String:
-  String.concat([U32.show(cacc2(la, ea, lane, elem, ax0)), ",", U32.show(cacc2(la, ea, lane, elem, ax1))])
-
 def fc_lane.elems(k: Nat, +n: U32, +lane: U32, +la: List<&2, U32>, +ea: List<&2, U32>, +ax0: U32, +ax1: U32) -> List<&2, String>:
   match k:
     case 0n : Nil{}
     case 1n+m:
       xs = fc_lane.elems(m, U32.add(n, 1), lane, la, ea, ax0, ax1)
-      List.append(&2, String, [fc_cell(la, ea, lane, n, ax0, ax1)], xs)
+      List.append(&2, String, [String.concat([U32.show(cacc2(la, ea, lane, n, ax0)), ",", U32.show(cacc2(la, ea, lane, n, ax1))])], xs)
 
 def fc_lanes(k: Nat, +n: U32, +elems: Nat, +la: List<&2, U32>, +ea: List<&2, U32>, +ax0: U32, +ax1: U32) -> List<&2, String>:
   match k:
@@ -236,8 +230,8 @@ def Tc.lanes(+t: Tc) -> String:
   +lc = ln(Tc.lc(t))
   String.concat([bs(U32.is_eq(ln(Tc.la(t)), lc)), bs(U32.is_eq(ln(Tc.lb(t)), lc)), bs(U32.is_eq(ln(Tc.lc(t)), lc))])
 
-def Tc.kab_a(+t: Tc) -> List<&2, U32>: cd_keeps(AX_K(), Tc.ealla(t))
-def Tc.kab_b(+t: Tc) -> List<&2, U32>: cd_keeps(AX_K(), Tc.eallb(t))
+def Tc.kab_a(+t: Tc) -> List<&2, U32>: cd_keeps(AX_K(), cc2(Tc.ea(t), Tc.la(t)))
+def Tc.kab_b(+t: Tc) -> List<&2, U32>: cd_keeps(AX_K(), cc2(Tc.eb(t), Tc.lb(t)))
 def eq_cs(+xs: List<&2, U32>, +ys: List<&2, U32>) -> Bool:
   match xs ys:
     case Nil{} Nil{}    : True{}
@@ -297,15 +291,11 @@ def tc_pairs(+ts: List<&2, Tc>) -> String:
     case Nil{}   : ""
     case h <> +t : String.concat([dt_name(Tc.di(h)), "->", dt_name(Tc.dou(h)), Bool.pick(String, List.is_empty(&2, Tc, t), "", ","), tc_pairs(t)])
 
-def fc_a(+t: Tc) -> String: fc_str(U32.to_nat(pow2(ln(Tc.la(t)))), U32.to_nat(pow2(ln(Tc.ea(t)))), Tc.la(t), Tc.ea(t), AX_M(), AX_K())
-def fc_c(+t: Tc) -> String: fc_str(U32.to_nat(pow2(ln(Tc.lc(t)))), U32.to_nat(pow2(ln(Tc.ec(t)))), Tc.lc(t), Tc.ec(t), AX_M(), AX_N())
-def fc_b(+t: Tc) -> String: fc_str(U32.to_nat(pow2(ln(Tc.lb(t)))), U32.to_nat(pow2(ln(Tc.eb(t)))), Tc.lb(t), Tc.eb(t), AX_K(), AX_N())
-
 def fc_of.of(oi: U32, +t: Tc) -> String:
   match oi:
-    case 0: fc_a(t)
-    case 1: fc_b(t)
-    case _: fc_c(t)
+    case 0: fc_str(U32.to_nat(pow2(ln(Tc.la(t)))), U32.to_nat(pow2(ln(Tc.ea(t)))), Tc.la(t), Tc.ea(t), AX_M(), AX_K())
+    case 1: fc_str(U32.to_nat(pow2(ln(Tc.lb(t)))), U32.to_nat(pow2(ln(Tc.eb(t)))), Tc.lb(t), Tc.eb(t), AX_K(), AX_N())
+    case _: fc_str(U32.to_nat(pow2(ln(Tc.lc(t)))), U32.to_nat(pow2(ln(Tc.ec(t)))), Tc.lc(t), Tc.ec(t), AX_M(), AX_N())
 
 def ts2() -> Tc: mma(8, S.half(), S.single())
 

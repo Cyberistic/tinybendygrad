@@ -60,9 +60,6 @@ def cr_const_of(+ar: O.Arena, +v: O.Const, +dt: S.Dt) -> T.Tensor:
 def cr_cdims(ds: List<&2, U32>) -> List<&2, O.Const>: List.foldl(~&2, ~U32, ~List<&2, O.Const>, (a: List<&2, O.Const>) => (d: U32) => List.append(&2, O.Const, a, [MO.mo_ki(d)]), ds, Nil{})
 
 # `UOp._mop(Ops.RESHAPE|Ops.EXPAND, arg)` -- ops.py:826-827 + :835 -- for the ONE arg
-def cr_mop(+t: T.Tensor, +op: O.Op, ds: List<&2, U32>) -> T.Tensor:
-  T.tn_alu.put(T.tn_mop(T.Tensor.ar(t), T.Tensor.u(t), op, T.ADims{cr_cdims(ds)}))
-
 # THE TABLE IS IN `.agents/slop/tables/mixin-creation-320.md` -- `expand` -- movement.py:149 -- for `full`'s 0-dim source; see the header's W4 for the
 def cr_expand(+t: T.Tensor, ds: List<&2, U32>) -> T.Tensor: MX.mxw_bcast(t, ds)
 
@@ -72,10 +69,6 @@ def cr_after(+r: T.Tensor, +v: T.Tensor) -> T.Tensor:
   T.tn_alu.put(O.UOp.new(O.Found.ar(s), O.OpsAFTER{}, [T.Tensor.u(r), O.Found.i(s)], O.ANone{}, O.TNone{}))
 
 # creation.py:12 `const` is a `raise NotImplementedError` and is NOT a def here; see
-def cr_alloc.arg(slot: U32, +dt: S.Dt, dev: S.Dev) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{dev},
-    False{}, None{}, None{}, True{}, None{}, None{}}
-
 # `next(UOp.unique_num)` -- ops.py:1191 -- is a MONOTONE counter of ALLOCATIONS, and
 def cr_slot.is_alloc(op: O.Op) -> Bool:
   match op:
@@ -90,9 +83,6 @@ def cr_slot.count(+ns: List<&2, O.Node>, acc: U32) -> U32:
       cr_slot.count(t, U32.add(acc, Bool.pick(U32, cr_slot.is_alloc(O.Node.op(n)), 1, 0)))
 
 # `next(UOp.unique_num)` -- ops.py:1191 -- is a MONOTONE slot counter that "must never be
-def cr_alloc(+ar: O.Arena, +dt: S.Dt, size: U32, dev: S.Dev) -> T.Tensor:
-  T.tn_alu.put(O.UOp.new.param(ar, O.OpsALLOC{}, Some{size}, O.AParam{cr_alloc.arg(cr_slot.count(O.Arena.rev((ar)), 0), dt, dev)}, O.TNone{}))
-
 # `ret.shape == self.shape` for the `reshape(max_shape)` of creation.py:42, where
 def cr_resh.same.of(ds: List<&2, U32>, size: U32) -> Bool:
   match ds:
@@ -103,11 +93,11 @@ def cr_resh.same.of(ds: List<&2, U32>, size: U32) -> Bool:
 def cr_resh(keep: Bool, +t: T.Tensor, ds: List<&2, U32>) -> T.Tensor:
   match keep:
     case True{}: t
-    case _: cr_mop(t, O.OpsRESHAPE{}, ds)
+    case _: T.tn_alu.put(T.tn_mop(T.Tensor.ar(t), T.Tensor.u(t), (O.OpsRESHAPE{}), T.ADims{cr_cdims(ds)}))
 
 # `empty` -- creation.py:23-43. `dt` is ALREADY `to_dtype(dtype) if dtype is not None
 def cr_empty(+ar: O.Arena, dt: Maybe<&1, S.Dt>, +ds: List<&2, U32>, dev: S.Dev) -> T.Tensor:
-  +a = cr_alloc(ar, Maybe.default(&1, S.Dt, dt, S.void()), H.prod_u32(ds), dev)
+  +a = T.tn_alu.put(O.UOp.new.param(ar, O.OpsALLOC{}, Some{(H.prod_u32(ds))}, O.AParam{O.ParamArg{(cr_slot.count(O.Arena.rev((ar)), 0)), (Maybe.default(&1, S.Dt, dt, S.void())), None{}, None{}, S.AGlobal{}, Some{dev}, False{}, None{}, None{}, True{}, None{}, None{}}}, O.TNone{}))
   cr_resh(cr_resh.same.of((ds), (H.prod_u32(ds))), a, ds)
 
 # creation.py:14 `const_like`.

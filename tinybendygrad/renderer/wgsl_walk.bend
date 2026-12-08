@@ -137,10 +137,6 @@ def axis_letter(+nm: String) -> String:
     case _: "?"
 
 # BARE CONST: `codegen/__init__.py:352` RUNS `pm_cast_const` ("commit every const still bare
-def con_text(+dt: S.Dt, +r: R) -> String:
-  String.concat([Bool.pick(String, is_float_dt(dt), FR.repr(R.f(r)), R.str(r)),
-    Bool.pick(String, is_float_dt(dt), "f", Bool.pick(String, Bool.pick(Bool, U32.is_eq(S.Dt.pri((dt)), 6), True{}, False{}), "u", ""))])
-
 def is_reg(a: S.Addr) -> Bool:
   match a:
     case S.AReg{}: True{}
@@ -148,7 +144,7 @@ def is_reg(a: S.Addr) -> Bool:
 
 def tx0(+op: O.Op, +r: R, +nm: String) -> String:
   match op:
-    case O.OpsCONST{}: con_text(R.dt(r), r)
+    case O.OpsCONST{}: String.concat([Bool.pick(String, is_float_dt((R.dt(r))), FR.repr(R.f(r)), R.str(r)), Bool.pick(String, is_float_dt((R.dt(r))), "f", Bool.pick(String, Bool.pick(Bool, U32.is_eq(S.Dt.pri(((R.dt(r)))), 6), True{}, False{}), "u", ""))])
     case O.OpsBUFFER{}: Bool.pick(String, is_reg(R.addr(r)), String.concat([nm, "[0]"]), nm)
     case _: nm
 

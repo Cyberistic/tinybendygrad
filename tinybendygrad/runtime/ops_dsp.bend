@@ -324,14 +324,9 @@ def alloc.alloc.mock(+nbytes: U32, +t: Tr) -> Made:
   Made{buf.of(Tr.here(t), 0, nbytes, 0, 0, False{}),
        Tr.emit(CALL_MMAP(), nbytes, t)}
 
-def alloc.alloc.real.go(+nbytes: U32, +t: Tr) -> Tr:
-  Tr.emit(CALL_MMAP(), nbytes,
-    Tr.emit(1, 1,
-      Tr.emit(0, nbytes, t)))
-
 def alloc.alloc.real(+nbytes: U32, +t: Tr) -> Made:
   Made{buf.of(Tr.here(t), 0, nbytes, 4294967295, 1, True{}),
-       alloc.alloc.real.go(nbytes, t)}
+       Tr.emit(CALL_MMAP(), nbytes, Tr.emit(1, 1, Tr.emit(0, nbytes, t)))}
 
 def alloc.alloc(nbytes: U32, mock: Bool, t: Tr) -> Made:
   match mock:
@@ -425,14 +420,7 @@ def dev.shell_spec() -> D.Bspec: D.Bspec{False{}, False{}, False{}, True{}, Fals
 def SC_STALE() -> U32: rpc_sc(2, 0, 0, 0)
 def SC_INIT_INVOKE() -> U32: rpc_sc(3, 0, 0, 0)
 
-def dev.init_dsp.fresh.go(+t: Tr) -> Tr:
-  Tr.emit(CALL_RPC_INVOKE(), SC_INIT_INVOKE(),
-    Tr.emit(CALL_RPC_INIT(), 1,
-      Tr.emit(8, 3,
-        Tr.emit(CALL_RPC_GETINFO(), 3,
-          Tr.emit(CALL_ADSP_OPEN(), 0, t)))))
-
-def dev.init_dsp.fresh(+t: Tr) -> Tr: dev.init_dsp.fresh.go(t)
+def dev.init_dsp.fresh(+t: Tr) -> Tr: Tr.emit(CALL_RPC_INVOKE(), SC_INIT_INVOKE(), Tr.emit(CALL_RPC_INIT(), 1, Tr.emit(8, 3, Tr.emit(CALL_RPC_GETINFO(), 3, Tr.emit(CALL_ADSP_OPEN(), 0, t)))))
 
 def dev.init_dsp(have_fd: Bool, t: Tr) -> Tr:
   match have_fd:
@@ -453,12 +441,9 @@ def exec_once(+sc: U32, fail: Bool, +t: Tr) -> Tr:
     case True{}: dev.open_lib(t)
     case False{}: Tr.emit(CALL_CLOSE_LIB(), dev.close_lib_sc(), (Tr.emit(CALL_RPC_INVOKE_ATTRS(), sc, dev.open_lib(t))))
 
-def dev.exec_lib.retry(+sc: U32, fail_second: Bool, +t: Tr) -> Tr:
-  exec_once(sc, fail_second, dev.init_dsp(True{}, exec_once(sc, True{}, t)))
-
 def dev.exec_lib(+sc: U32, fail_first: Bool, fail_second: Bool, +t: Tr) -> Tr:
   match fail_first:
-    case True{}: dev.exec_lib.retry(sc, fail_second, t)
+    case True{}: exec_once(sc, fail_second, dev.init_dsp(True{}, exec_once(sc, True{}, t)))
     case False{}: exec_once(sc, False{}, t)
 
 def RPC_GREET() -> U32: 67240448
@@ -524,17 +509,10 @@ def rpc.nout(a: U32) -> U32:
     case 4: 0
     case _: rpc.nout.arm(a)
 
-def rpc.arm_cnts(+a: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, List.append(&2, U32, acc, [rpc.nin(a)]), [rpc.nout(a)])
-
 def rpc.cnt_table(+as: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match as:
     case Nil{}: acc
-    case a <> t: rpc.cnt_table(t, rpc.arm_cnts(a, acc))
-
-def u32_hex_digit(n: U32) -> String:
-  String.from_list([Maybe.default(&2, Char, String.get("0123456789ABCDEF", U32.to_nat(n)),
-    Char.from_u32(63))])
+    case a <> t: rpc.cnt_table(t, List.append(&2, U32, List.append(&2, U32, acc, [rpc.nin(a)]), [rpc.nout(a)]))
 
 def u32_hex.go(n: Nat, +v: U32, +acc: String) -> String:
   match n:
@@ -543,7 +521,7 @@ def u32_hex.go(n: Nat, +v: U32, +acc: String) -> String:
       match v:
         case 0: acc
         case _: u32_hex.go(m, U32.div(v, 16),
-          String.append(acc, u32_hex_digit(U32.mod(v, 16))))
+          String.append(acc, String.from_list([Maybe.default(&2, Char, String.get("0123456789ABCDEF", U32.to_nat((U32.mod(v, 16)))), Char.from_u32(63))])))
 
 def u32_hex(+n: U32) -> String:
   match n:

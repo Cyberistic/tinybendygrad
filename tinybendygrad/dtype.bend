@@ -377,14 +377,10 @@ def commit_int(+lo: H.I64, +hi: H.I64, +di: S.Dt) -> Maybe<&1, S.Dt>:
     commit_int.i32fit(lo, hi))
 
 # +infinity where dtype.py:230 answers x unchanged. MEASURED by this file's gate
-def bf16.round(+bits: U32) -> U32:
-  U32.and(U32.add(U32.add(bits, 32767), U32.and(U32.shrn(bits, 16n), 1)),
-          4294901760)
-
 def Dt.bf16(+bits: U32) -> F32:
   F.F32.from_bits(Bool.pick(U32, U32.is_eq(U32.and(bits, 2139095040),
                                            2139095040), bits,
-                             bf16.round(bits)))
+                             U32.and(U32.add(U32.add(bits, 32767), U32.and(U32.shrn(bits, 16n), 1)), 4294901760)))
 
 def fp16_encode.round(+half: U32, +rem: U32, +halfway: U32) -> U32:
   Bool.pick(U32, Bool.or(U32.is_gt(rem, halfway),
@@ -399,35 +395,17 @@ def fp16_encode.sub(+s: U32, +e: U32, +m: U32) -> U32:
                               U32.and(big, U32.sub(U32.shln(1, sh), 1)),
                               U32.shrn(U32.shln(1, sh), 1n)))
 
-def fp16_encode.norm(+s: U32, +e: U32, +m: U32) -> U32:
-  U32.or(s, fp16_encode.round(U32.add(U32.shln(U32.sub(e, 112), 10n),
-                                      U32.shrn(m, 13n)), U32.and(m, 8191),
-                              4096))
-
-def fp16_encode.arm(sub: Bool, +s: U32, +e: U32, +m: U32) -> U32:
-  match sub:
-    case True{}: fp16_encode.sub(s, e, m)
-    case False{}: fp16_encode.norm(s, e, m)
-
 def fp16_encode.small(sub: Bool, +s: U32, +e: U32, +m: U32) -> U32:
   match sub:
     case True{}: s
-    case False{}: fp16_encode.arm(U32.is_le(e, 112), s, e, m)
-
-def fp16_encode.ovf(ovf: Bool, +s: U32, +e: U32, +m: U32) -> U32:
-  match ovf:
-    case True{}: U32.or(s, 31744)
-    case False{}: fp16_encode.small(U32.is_le(e, 101), s, e, m)
+    case False{}: H.if_lazy(&2, U32, (U32.is_le(e, 112)), w0 => fp16_encode.sub(s, e, m), w0 => U32.or(s, fp16_encode.round(U32.add(U32.shln(U32.sub(e, 112), 10n), U32.shrn(m, 13n)), U32.and(m, 8191), 4096)))
 
 def fp16_encode.of(inf_nan: Bool, +s: U32, +e: U32, +m: U32) -> U32:
   match inf_nan:
     case True{}: U32.or(s, Bool.pick(U32, U32.is_ne(m, 0),
                                      U32.or(31744, 512),
                                      31744))
-    case False{}: fp16_encode.ovf(U32.is_ge(e, 143), s, e, m)
-
-def fp16_encode(+s: U32, +e: U32, +m: U32) -> U32:
-  fp16_encode.of(U32.is_ge(e, 255), s, e, m)
+    case False{}: H.if_lazy(&2, U32, (U32.is_ge(e, 143)), w0 => U32.or(s, 31744), w0 => fp16_encode.small(U32.is_le(e, 101), s, e, m))
 
 def fp16_f32.norm(s: U32, +m: U32) -> U32:
   U32.or(U32.shln(s, 31n),
@@ -461,9 +439,7 @@ def fp16_f32(+h: U32) -> U32:
               U32.and(h, 1023))
 
 def Dt.fp16(+x: F32) -> F32:
-  F.F32.from_bits(fp16_f32(fp16_encode(U32.and(U32.shrn(F32.bits(x), 16n), 32768),
-                                   U32.and(U32.shrn(F32.bits(x), 23n), 255),
-                                   U32.and(F32.bits(x), 8388607))))
+  F.F32.from_bits(fp16_f32(fp16_encode.of(U32.is_ge((U32.and(U32.shrn(F32.bits(x), 23n), 255)), 255), (U32.and(U32.shrn(F32.bits(x), 16n), 32768)), (U32.and(U32.shrn(F32.bits(x), 23n), 255)), (U32.and(F32.bits(x), 8388607)))))
 
 def fp8_pick(kind: U32, k0: U32, k1: U32, k2: U32, k3: U32) -> U32:
   match kind:
@@ -478,28 +454,17 @@ def fp8_decode.sub_pat(sgn: U32, +mant: U32, bias: U32, sig: U32) -> U32:
          U32.or(U32.shln(U32.add(U32.sub(U32.sub(129, bias), sig), k), 23n),
                 U32.and(U32.shln(mant, U32.to_nat(U32.sub(23, k))), 8388607)))
 
-def fp8_decode.norm_pat(sgn: U32, exp: U32, +mant: U32, bias: U32, sig: U32) -> U32:
-  U32.or(U32.shln(sgn, 31n),
-         U32.or(U32.shln(U32.add(U32.sub(U32.add(exp, 127), bias), 0), 23n),
-                U32.shln(mant, U32.to_nat(U32.sub(24, sig)))))
-
 def fp8_decode.value(sub: Bool, +sgn: U32, +exp: U32, +mant: U32, +bias: U32,
                      +sig: U32) -> U32:
   match sub:
     case True{}: fp8_decode.sub_pat(sgn, mant, bias, sig)
-    case False{}: fp8_decode.norm_pat(sgn, exp, mant, bias, sig)
+    case False{}: U32.or(U32.shln(sgn, 31n), U32.or(U32.shln(U32.add(U32.sub(U32.add(exp, 127), bias), 0), 23n), U32.shln(mant, U32.to_nat(U32.sub(24, sig)))))
 
 # dtype.py:272-277 is ONE guard and THREE answers inside it, and the third is a
-def fp8_decode.inf_nan(e5m2: Bool, nan: Bool, inf_: Bool, +sgn: U32) -> U32:
-  Bool.pick(U32, nan, Bool.pick(U32, Bool.and(e5m2, U32.is_eq(sgn, 1)),
-                                4290772992, 2143289344),
-            Bool.pick(U32, inf_, Bool.pick(U32, U32.is_eq(sgn, 1), 4286578688,
-                                           2139095040), 0))
-
 def fp8_decode.sat5(any_: Bool, e5m2: Bool, nan: Bool, inf_: Bool, +sgn: U32,
                     +exp: U32, +mant: U32, bias: U32, sig: U32) -> U32:
   match any_:
-    case True{}: fp8_decode.inf_nan(e5m2, nan, inf_, sgn)
+    case True{}: Bool.pick(U32, nan, Bool.pick(U32, Bool.and(e5m2, U32.is_eq(sgn, 1)), 4290772992, 2143289344), Bool.pick(U32, inf_, Bool.pick(U32, U32.is_eq(sgn, 1), 4286578688, 2139095040), 0))
     case False{}: fp8_decode.value(U32.is_eq(exp, 0), sgn, exp, mant, bias, sig)
 
 def fp8_decode.sat4(+e5m2: Bool, +nan: Bool, +inf_: Bool, +sgn: U32, +exp: U32,
@@ -534,21 +499,13 @@ def fp8_decode.exp_max(+fnuz: Bool, +x: U32, +kind: U32) -> U32:
                  U32.and(x, U32.sub(U32.shln(1, U32.to_nat(U32.sub(fp8_pick(kind, 4, 3, 4, 3), 1))), 1)), fp8_pick(kind, 7, 15, 8, 16), sig,
                  U32.sub(U32.shln(1, U32.to_nat(U32.sub(fp8_pick(kind, 4, 3, 4, 3), 1))), 1))
 
-def fp8_decode.zero(z: Bool, +neg_zero: U32, +x: U32, +kind: U32) -> U32:
-  match z:
-    case True{}: U32.shln(neg_zero, 24n)
-    case False{}: fp8_decode.exp_max(U32.is_ge(kind, 2), x, kind)
-
 def fp8_decode.nz(nan: Bool, neg_zero: U32, +x: U32, +kind: U32) -> U32:
   match nan:
     case True{}: 2143289344
-    case False{}: fp8_decode.zero(U32.is_eq(U32.and(x, 127), 0), neg_zero, x, kind)
-
-def fp8_decode.pre(fnuz: Bool, neg_zero: U32, +x: U32, +kind: U32) -> U32:
-  fp8_decode.nz(Bool.and(fnuz, U32.is_eq(x, 128)), neg_zero, x, kind)
+    case False{}: H.if_lazy(&2, U32, (U32.is_eq(U32.and(x, 127), 0)), w0 => U32.shln(neg_zero, 24n), w0 => fp8_decode.exp_max(U32.is_ge(kind, 2), x, kind))
 
 def fp8_decode(+x: U32, +kind: U32) -> U32:
-  fp8_decode.pre(U32.is_ge(kind, 2), U32.and(x, 128), x, kind)
+  fp8_decode.nz(Bool.and((U32.is_ge(kind, 2)), U32.is_eq(x, 128)), (U32.and(x, 128)), x, kind)
 
 def Dt.fp8_to(bits: U32, +kind: U32) -> F32:
   F.F32.from_bits(fp8_decode(U32.and(bits, 255), kind))
@@ -585,16 +542,9 @@ def fp8_enc.is_fnuz(kind: U32) -> Bool: U32.is_ge(kind, 2)
 def fp8_enc.hu(+cfg: Fp8) -> U32: fp8_enc.shl(1, U32.sub(23, Fp8.at(cfg, 1)))
 
 def fp8_enc.exp_field(xb: U32) -> U32: U32.and(fp8_enc.shr(xb, 23), 255)
-def fp8_enc.mant(+cfg: Fp8, xb: U32) -> U32: U32.and(fp8_enc.shr(xb, U32.sub(24, Fp8.at(cfg, 1))), Fp8.at(cfg, 2))
-
 def fp8_enc.round(+rb: U32, +tie: U32, +res: U32) -> U32:
   Bool.pick(U32, U32.is_gt(rb, tie), U32.add(res, 1),
     Bool.pick(U32, U32.is_eq(rb, tie), U32.add(res, Bool.to_u32(U32.is_eq(U32.and(res, 1), 1))), res))
-
-def fp8_enc.nonfinite(+kind: U32, +xb: U32, +sgn: U32) -> U32:
-  Bool.pick(U32, fp8_enc.is_fnuz(kind), 128,
-    Bool.pick(U32, U32.is_eq(kind, 0), Bool.pick(U32, U32.is_zero(sgn), 127, 255),
-      U32.or(Bool.pick(U32, U32.is_zero(U32.and(xb, 8388607)), 124, 127), sgn)))
 
 def fp8_enc.norm(+cfg: Fp8, +xb: U32, +exp: U32, +mant: U32) -> U32:
   +hu = fp8_enc.hu(cfg)
@@ -613,12 +563,6 @@ def fp8_enc.sub(+cfg: Fp8, +xb: U32, +exp: U32, +mant: U32) -> U32:
   +res = fp8_enc.shr(U32.or(mant, fp8_enc.shl(1, U32.sub(Fp8.at(cfg, 1), 1))), sh)
   fp8_enc.round(U32.and(U32.or(xb, 8388608), U32.sub(fp8_enc.shl(half, 1), 1)), half, res)
 
-def fp8_enc.res(+cfg: Fp8, +absx: U32, +exp: U32, +mant: U32) -> U32:
-  Bool.pick(U32, U32.is_le(absx, Fp8.at(cfg, 3)), 0,
-    Bool.pick(U32, U32.is_gt(absx, Fp8.at(cfg, 4)), Fp8.at(cfg, 5),
-      Bool.pick(U32, U32.is_ge(absx, Fp8.at(cfg, 6)), fp8_enc.norm(cfg, absx, exp, mant),
-        fp8_enc.sub(cfg, absx, exp, mant))))
-
 def fp8_enc.put(+kind: U32, +res: U32, +sgn: U32) -> U32:
   # fnuz has no negative zero, so a zero result carries no sign (dtype.c:86)
   Bool.pick(U32, fp8_enc.is_fnuz(kind), Bool.pick(U32, U32.is_zero(res), 0, U32.or(res, sgn)), U32.or(res, sgn))
@@ -626,8 +570,8 @@ def fp8_enc.put(+kind: U32, +res: U32, +sgn: U32) -> U32:
 def fp8_enc(+cfg: Fp8, +kind: U32, +xb: U32) -> U32:
   +sgn = fp8_enc.shl(U32.and(fp8_enc.shr(xb, 31), 1), 7)
   +exp = U32.add(U32.sub(fp8_enc.exp_field((xb)), 127), Fp8.at((cfg), 0))
-  +res = fp8_enc.res(cfg, U32.and((xb), 2147483647), exp, fp8_enc.mant(cfg, xb))
-  Bool.pick(U32, U32.is_eq(fp8_enc.exp_field(xb), 255), fp8_enc.nonfinite(kind, xb, sgn),
+  +res = Bool.pick(U32, U32.is_le((U32.and((xb), 2147483647)), Fp8.at(cfg, 3)), 0, Bool.pick(U32, U32.is_gt((U32.and((xb), 2147483647)), Fp8.at(cfg, 4)), Fp8.at(cfg, 5), Bool.pick(U32, U32.is_ge((U32.and((xb), 2147483647)), Fp8.at(cfg, 6)), fp8_enc.norm(cfg, (U32.and((xb), 2147483647)), exp, (U32.and(fp8_enc.shr(xb, U32.sub(24, Fp8.at(cfg, 1))), Fp8.at(cfg, 2)))), fp8_enc.sub(cfg, (U32.and((xb), 2147483647)), exp, (U32.and(fp8_enc.shr(xb, U32.sub(24, Fp8.at(cfg, 1))), Fp8.at(cfg, 2)))))))
+  Bool.pick(U32, U32.is_eq(fp8_enc.exp_field(xb), 255), Bool.pick(U32, fp8_enc.is_fnuz(kind), 128, Bool.pick(U32, U32.is_eq(kind, 0), Bool.pick(U32, U32.is_zero(sgn), 127, 255), U32.or(Bool.pick(U32, U32.is_zero(U32.and(xb, 8388607)), 124, 127), sgn))),
     fp8_enc.put(kind, res, sgn))
 
 def Dt.fp8_from(bits: U32, +kind: U32) -> U32:

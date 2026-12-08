@@ -368,8 +368,6 @@ def glsl_keyed.of(+d: S.Dt, is_int: Bool) -> Bool:
     case True{}: True{}
     case False{}: R.is_named(d, "f64") || R.is_named(d, "f32") || R.is_named(d, "f16") || R.is_named(d, "bool")
 
-def glsl_keyed(+d: S.Dt) -> Bool: glsl_keyed.of(d, c.in_ints(d))
-
 def glsl_sym.of(d: S.Dt, is_int: Bool) -> String:
   match is_int:
     case True{}: glsl_sym_int(d)
@@ -380,7 +378,7 @@ def glsl_sym.keyed(+d: S.Dt, keyed: Bool) -> String:
     case True{}: glsl_sym.of(d, c.in_ints(d))
     case False{}: "?"
 
-def glsl_sym(+d: S.Dt) -> String: glsl_sym.keyed(d, glsl_keyed(d))
+def glsl_sym(+d: S.Dt) -> String: glsl_sym.keyed(d, glsl_keyed.of(d, c.in_ints(d)))
 
 # `g(s)` is `getattr(mesa, s)` (nir.py:11) and all twelve symbols are `in_dll`
 def glsl_const(nm: String) -> String: "AttributeError:glsl_type_builtin_double"
@@ -437,10 +435,6 @@ def Nir.sd_kind(n: Nir) -> U32:
     case Nir{name, has_local, has_shared, g0, g1, g2, l0, l1, l2, shared_max, drops_exp2, has_param, sd_kind}: sd_kind
 
 # `supported_dtypes` -- nir.py:244, :253, :321. THREE OVERRIDES, and the
-def sd.drop_base(+d: S.Dt) -> Bool:
-  Bool.or(R.is_named(d, "fp8e4m3") || R.is_named(d, "fp8e5m2") ||
-  R.is_named(d, "fp8e4m3fnuz") || R.is_named(d, "fp8e5m2fnuz"), R.is_named(d, "bf16"))
-
 def sd.drop_nak.of(under: Bool, d: S.Dt) -> Bool:
   match under:
     case True{}: R.is_named(d, "f16")
@@ -457,13 +451,10 @@ def sd.is_drop.of(kind: U32, base: Bool, under53: Bool, d: S.Dt) -> Bool:
     case True{}: True{}
     case False{}: sd.by_kind(kind, under53, d)
 
-def sd.is_drop(+n: Nir, arch: U32, +d: S.Dt) -> Bool:
-  sd.is_drop.of(Nir.sd_kind(n), sd.drop_base(d), U32.is_lt(arch, 53), d)
-
 def sd.go(+n: Nir, +arch: U32, ds: List<&2, S.Dt>, +acc: List<&2, S.Dt>) -> List<&2, S.Dt>:
   match ds:
     case Nil{}: acc
-    case +d <> +t: sd.go(n, arch, t, Bool.pick(List<&2, S.Dt>, sd.is_drop(n, arch, d), acc, List.append(&2, S.Dt, acc, [d])))
+    case +d <> +t: sd.go(n, arch, t, Bool.pick(List<&2, S.Dt>, sd.is_drop.of(Nir.sd_kind(n), Bool.or(R.is_named(d, "fp8e4m3") || R.is_named(d, "fp8e5m2") || R.is_named(d, "fp8e4m3fnuz") || R.is_named(d, "fp8e5m2fnuz"), R.is_named(d, "bf16")), U32.is_lt(arch, 53), d), acc, List.append(&2, S.Dt, acc, [d])))
 
 def supported_dtypes(n: Nir, arch: U32) -> List<&2, S.Dt>: sd.go(n, arch, all_of(), Nil{})
 
@@ -513,14 +504,11 @@ def cfo.is(nm: String) -> Bool:
     case _: False{}
 
 # `k != Ops.EXP2` is the ONLY filter `LVPRenderer` applies (nir.py:262), and
-def cfo.has(+n: Nir, +nm: String) -> Bool:
-  Bool.and(cfo.is(nm), Bool.or(Bool.not(Nir.drops_exp2(n)), Bool.not(String.eq(nm, "EXP2"))))
-
 def cfo.go(+n: Nir, +ns: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
   match ns:
     case Nil{}: acc
     # `Bool.pick(t, cond, X, Y)` is X WHEN cond IS TRUE, so the KEPT arm goes in
-    case +h <> +t: cfo.go(n, t, Bool.pick(List<&2, String>, cfo.has(n, h), List.append(&2, String, acc, [h]), acc))
+    case +h <> +t: cfo.go(n, t, Bool.pick(List<&2, String>, Bool.and(cfo.is(h), Bool.or(Bool.not(Nir.drops_exp2(n)), Bool.not(String.eq(h, "EXP2")))), List.append(&2, String, acc, [h]), acc))
 
 def code_for_op(n: Nir) -> List<&2, String>: cfo.go(n, ["ADD","AND","CMPEQ","CMPLT","CMPNE","EXP2","FDIV","LOG2","MAX","MUL","OR","RECIP","SHL","SHR","SIN","SQRT","TRUNC","TRUNCDIV","TRUNCMOD","WHERE","XOR"], Nil{})
 

@@ -15,18 +15,8 @@ import ./elementwise.bend as E
 def mo_dt(+fx: F.Folded, i: U32) -> S.Dt:
   Maybe.default(&2, S.Dt, F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), i), S.void())
 
-def mo_dims.put(m: Maybe<&2, List<&2, O.Sint>>) -> List<&2, O.Sint>:
-  match m:
-    case Some{ds}: ds
-    case _: Nil{}
-
-def mo_dims.of(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> List<&2, O.Sint>:
-  match m:
-    case Some{ds}: mo_dims.put(ds)
-    case _: Nil{}
-
 def mo_dims(+fx: F.Folded, i: U32) -> List<&2, O.Sint>:
-  mo_dims.of(F.fold.shape(F.Folded.ar(fx), F.Folded.t(fx), i))
+  H.when_some(&2, &2, Maybe<&2, List<&2, O.Sint>>, List<&2, O.Sint>, (F.fold.shape(F.Folded.ar(fx), F.Folded.t(fx), i)), ds => Maybe.default(&2, List<&2, O.Sint>, ds, Nil{}), Nil{})
 
 # `self.ndim` (mixin/movement.py:599) -- `len(self.shape)`.
 def mo_ndim(+fx: F.Folded, i: U32) -> Nat:
@@ -168,7 +158,6 @@ def mo_eqc(+t: T.Tensor, v: O.Const) -> T.Tensor: mo_bin_c(t, O.OpsCMPEQ{}, v)
 # `logical_not` -- `self.cast(dtypes.bool).eq(False)` (`elementwise.py:57`) -- IS
 def mo_notb(+t: T.Tensor) -> T.Tensor: mo_eqc(mo_cast_t(t, S.boolean()), O.CBool{False{}})
 
-def mo_neq(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_notb(mo_eq(t, y))
 def mo_neqc(+t: T.Tensor, v: O.Const) -> T.Tensor: mo_notb(mo_eqc(t, v))
 
 # `sub` -- elementwise.py:121-123. `a, b = self._broadcasted(x, reverse)` and then
@@ -240,11 +229,6 @@ def mo_resolve(neg: Bool, +dim: U32, total: U32) -> U32:
   Bool.pick(U32, neg, U32.sub(total, dim), dim)
 
 # hoisting `_rop` (ops.py:655) as `T.tn_rop`:
-def mo_axis0(zero: Bool, +axis: List<&2, U32>) -> List<&2, U32>:
-  match zero:
-    case True{}: Nil{}
-    case _: axis
-
 # (reduce.py:15, movement.py:81).
 def mo_ax(neg: Bool, +t: T.Tensor, +axis: U32) -> List<&2, U32>:
   [mo_resolve(neg, axis, U32.from_nat(mo_ndim(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))))]
@@ -279,7 +263,7 @@ def mo_reduce.keep(kd: Bool, +src: T.Tensor, +r: T.Tensor, +axis: List<&2, U32>)
 
 def mo_reduce(kd: Bool, +t: T.Tensor, op: O.Op, +axis: List<&2, U32>) -> T.Tensor:
   +fx = F.folded(T.Tensor.ar(t))
-  +a = mo_axis0(Nat.is_eq(mo_ndim(fx, T.Tensor.u(t)), 0n), axis)
+  +a = H.if_lazy(&2, List<&2, U32>, (Nat.is_eq(mo_ndim(fx, T.Tensor.u(t)), 0n)), w0 => Nil{}, w0 => axis)
   +c = mo_cast_t(t, mo_commit_dt(fx, t))
   +n = T.tn_rop(T.Tensor.ar(c), T.Tensor.u(c), op, a)
   mo_reduce.keep(kd, c, T.tn_new(O.Found.ar(n), O.Found.i(n)), a)
@@ -339,12 +323,7 @@ def mo_mean(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   mo_cast_t(mo_divn(n, mo_reduced(t, axis)), od)
 
 # `var` -- op.py:523-549.
-def mo_n_minus.at(hi: Bool, +cor: U32, +n: U32) -> U32:
-  match hi:
-    case True{}: U32.sub(n, cor)
-    case _: 0
-
-def mo_n_minus(+cor: U32, +n: U32) -> U32: mo_n_minus.at(U32.is_lt(cor, n), cor, n)
+def mo_n_minus(+cor: U32, +n: U32) -> U32: H.if_lazy(&2, U32, (U32.is_lt(cor, n)), w0 => U32.sub(n, cor), w0 => 0)
 
 def mo_var(kd: Bool, +cor: U32, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   +od = mo_out_dt(S.Dt.is_float(W.wk_dt(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))), t)
@@ -407,7 +386,7 @@ def mo_log(+t: T.Tensor) -> T.Tensor:
   mo_mul(l, mo_const_t(l, O.CFloat{0.6931471805599453}))
 
 # `isnan` -- mixin/elementwise.py:610. `self != self`, and `E.ew_ne(t, ETen{t})` IS that.
-def mo_isnan(+t: T.Tensor) -> T.Tensor: mo_neq(t, t)
+def mo_isnan(+t: T.Tensor) -> T.Tensor: mo_notb(mo_eq(t, t))
 
 # `eq(x) * detect_positive` -- one arm of `isinf` (elementwise.py:612).
 def mo_eqmul(+t: T.Tensor, f: F32, on: Bool) -> T.Tensor:
@@ -513,12 +492,7 @@ def mo_item_const.of(op: O.Op, a: O.Arg) -> Maybe<&2, O.Const>:
         case _: None{}
     case _: None{}
 
-def mo_item_bounds.of(m: Maybe<&2, H.I64>) -> Maybe<&1, H.I64>:
-  match m:
-    case Some{i}: Some{i}
-    case None{}: None{}
-
-def mo_item_bounds(v: O.Const) -> Maybe<&1, H.I64>: mo_item_bounds.of(F.const_i64.go(v))
+def mo_item_bounds(v: O.Const) -> Maybe<&1, H.I64>: H.when_some(&2, &1, H.I64, Maybe<&1, H.I64>, (F.const_i64.go(v)), i => Some{i}, None{})
 
 def mo_item_dt.p(weak: Bool, +dt: S.Dt, +v: O.Const) -> S.Dt:
   match weak:
@@ -537,16 +511,12 @@ def mo_item_read.c(c: Maybe<&2, O.Const>, +t: T.Tensor) -> MoItem:
     case Some{v}: mo_item_read.dt(T.tn_dtype(t), v)
     case None{}: MoItNoRead{}
 
-def mo_item_read(+t: T.Tensor) -> MoItem: mo_item_read.c(mo_item_const.of(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.Node.arg(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t)))), t)
-
 def mo_item.of.p(one: Bool, +n: U32, +t: T.Tensor) -> MoItem:
   match one:
-    case True{}: mo_item_read(t)
+    case True{}: mo_item_read.c(mo_item_const.of(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.Node.arg(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t)))), t)
     case False{}: MoItNotOne{n}
 
-def mo_item.of(+n: U32, +t: T.Tensor) -> MoItem: mo_item.of.p(U32.is_eq(n, 1), n, t)
-
-def mo_item(+t: T.Tensor) -> MoItem: mo_item.of(H.prod_u32(mo_numel.go(mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)), Nil{})), t)
+def mo_item(+t: T.Tensor) -> MoItem: mo_item.of.p(U32.is_eq((H.prod_u32(mo_numel.go(mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)), Nil{}))), 1), (H.prod_u32(mo_numel.go(mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)), Nil{}))), t)
 
 # `self.const_like(v)` -- creation.py:14 = ops.py:566-568: `UOp.const(v, self.dtype)`,
 def mo_kis.go(+ds: List<&2, O.Sint>, +acc: List<&2, O.Const>) -> List<&2, O.Const>:

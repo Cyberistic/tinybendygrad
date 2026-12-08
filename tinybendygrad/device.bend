@@ -51,12 +51,9 @@ def strip0.go(+r: String, k: Nat, cut: Bool) -> String:
     case True{}: String.take(r, k)
     case False{}: r
 
-def strip0(+r: String) -> String:
-  strip0.go(r, Nat.sub(String.length(r), 2n), String.ends_with(r, ":0"))
-
 # -- device.py:26.
 def canon(+s: String) -> String:
-  strip0(canon.go(s, String.split(s, ':')))
+  strip0.go((canon.go(s, String.split(s, ':'))), Nat.sub(String.length((canon.go(s, String.split(s, ':')))), 2n), String.ends_with((canon.go(s, String.split(s, ':'))), ":0"))
 
 def canon_device.multi(ixs: List<&2, String>) -> List<&2, String>:
   match ixs:
@@ -64,13 +61,10 @@ def canon_device.multi(ixs: List<&2, String>) -> List<&2, String>:
     case h <> t: List.append(&2, String, [canon(h)], canon_device.multi(t))
 
 # device.py:70-72, `is_disk_device`: `any(d.split(":", 1)[0].upper() in
-def is_disk_head(+h: String) -> Bool:
-  Bool.or(String.eq(h, "DISK"), String.eq(h, "NVME"))
-
 def is_disk(ixs: List<&2, String>) -> Bool:
   match ixs:
     case Nil{}: False{}
-    case +k <> t: Bool.pick(Bool, is_disk_head(String.to_upper(head(k))), True{}, is_disk(t))
+    case +k <> t: Bool.pick(Bool, Bool.or(String.eq((String.to_upper(head(k))), "DISK"), String.eq((String.to_upper(head(k))), "NVME")), True{}, is_disk(t))
 
 # `ALL_DEVICES` -- device.py:20. Nine names, and THE ORDER IS THE POLICY.
 
@@ -187,13 +181,10 @@ def stems() -> List<&2, AEnt>:
    AEnt{13, "NVME"}, AEnt{14, "PYTHON"}, AEnt{15, "QCOM"}, AEnt{16, "RDMA"},
    AEnt{17, "WEBGPU"}]
 
-def legacy_off(+h: String) -> Bool:
-  Bool.or(String.eq(h, "DISK"), String.eq(h, "NPY"))
-
 def deprecated(+m: Mk, es: List<&2, AEnt>, acc: U32) -> U32:
   match es:
     case Nil{}: acc
-    case +k <> t: deprecated(m, t, U32.add(acc, Bool.pick(U32, Bool.and(bit(m, AEnt.ix(k)), Bool.not(legacy_off(AEnt.nm(k)))), 1, 0)))
+    case +k <> t: deprecated(m, t, U32.add(acc, Bool.pick(U32, Bool.and(bit(m, AEnt.ix(k)), Bool.not(Bool.or(String.eq((AEnt.nm(k)), "DISK"), String.eq((AEnt.nm(k)), "NPY")))), 1, 0)))
 
 # THE PROFILE RECORDS, device.py:74-84. Four frozen dataclasses, and the only
 
@@ -317,12 +308,8 @@ def base_of.go(+b: Bn) -> U32:
         case False{}: self_ix
 
 # device.py:167, `self._storage is not None and (self._base is None or
-def is_allocated.go(+b: Bn, same: Bool) -> U32:
-  Bool.to_u32(Bool.and(U32.is_ne(Bn.addr(b), 0),
-    Bool.or(Bool.not(Bn.has_base(b)), same)))
-
 def is_allocated.bar(+ar: Bar, +b: Bn) -> U32:
-  is_allocated.go(b, U32.is_eq(Bn.addr(b), Bn.addr(bar_at(ar, base_of.go(b)))))
+  Bool.to_u32(Bool.and(U32.is_ne(Bn.addr(b), 0), Bool.or(Bool.not(Bn.has_base(b)), (U32.is_eq(Bn.addr(b), Bn.addr(bar_at(ar, base_of.go(b))))))))
 
 # device.py:131-132, the base-case asserts. The device equality is the one a
 def bvalid_base.s(+sb: Bn, +sn: Bn) -> Bool:

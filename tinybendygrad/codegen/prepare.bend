@@ -21,12 +21,9 @@ def len_ops(xs: List<&2, O.Op>) -> U32: U32.from_nat(List.length(&2, O.Op, xs))
 
 def braced(+rej: List<&2, O.Op>) -> String: String.concat(["{", ops_str(rej), "}"])
 
-def pr_sint_str(neg: Bool, +lo: U32) -> String:
-  Bool.pick(String, neg, String.concat(["-", U32.show(lo)]), U32.show(lo))
-
 def sint_str(s: O.Sint) -> String:
   match s:
-    case O.SI{+i}: pr_sint_str(H.i64_is_neg(i), H.lo32(i))
+    case O.SI{+i}: Bool.pick(String, (H.i64_is_neg(i)), String.concat(["-", U32.show((H.lo32(i)))]), U32.show((H.lo32(i))))
     case O.SU{u}: U32.show(u)
 
 def show_sints(+xs: List<&2, O.Sint>) -> String:
@@ -70,12 +67,8 @@ def topo_ops(+ar: O.Arena, +tb: F.Table, +ns: List<&2, U32>) -> List<&2, O.Op>:
 # THE Fixture BUILDERS. `ParamArg(slot, dtype, size, name, addrspace, device)`.
 # ---------------------------------------------------------------------------
 
-def pr_pa(slot: U32, name: String, dev: U32) -> O.ParamArg:
-  O.ParamArg{slot, S.int32(), None{}, Some{name}, S.AGlobal{},
-    Some{S.D1{dev}}, False{}, None{}, None{}, False{}, None{}, None{}}
-
 def pr_buf(+ar: O.Arena, slot: U32, size: U32, name: String, dev: U32) -> O.Found:
-  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{pr_pa(slot, name, dev)}, O.TNone{})
+  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{O.ParamArg{slot, S.int32(), None{}, Some{name}, S.AGlobal{}, Some{S.D1{dev}}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 def pr_c1(+ar: O.Arena, v: U32) -> O.Found:
   O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
@@ -141,9 +134,6 @@ type WmA is Data:
 def pr_wm_hop(+op: O.Op) -> Bool: Bool.or(O.GroupOp.movement(op), O.op_in([O.OpsINDEX{}, O.OpsUNSHARD{}, O.OpsBITCAST{}], op))
 
 # the two ops the walk DESCENDS through: the hop set, plus AFTER itself.
-def pr_wm_more(+ar: O.Arena, +me: U32) -> Bool:
-  Bool.or(pr_wm_hop(O.Node.op(O.Arena.node(ar, me))), O.eq_op(O.Node.op(O.Arena.node(ar, me)), O.OpsAFTER{}))
-
 def pr_wm_src0(+ar: O.Arena, +me: U32) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, me)), U32.to_nat(0)), 0)
 
@@ -165,7 +155,7 @@ def pr_wm_spine(fuel: Nat, +st: WmSp) -> List<&2, U32>:
         case WmSp{ar, me, acc, done}:
           match done:
             case True{}: acc
-            case False{}: pr_wm_spine(p, pr_wm_step(pr_wm_more(ar, me), ar, me, acc))
+            case False{}: pr_wm_spine(p, pr_wm_step(Bool.or(pr_wm_hop(O.Node.op(O.Arena.node(ar, me))), O.eq_op(O.Node.op(O.Arena.node(ar, me)), O.OpsAFTER{})), ar, me, acc))
 
 # `*u.src[1:]` reads the tail from index 1 (`pr_wm_mk`), and the AFTER arm fires only when the
 # rebuilt src[0] MOVED -- which is why the rebuild is a thunk and not a `Bool.pick`.

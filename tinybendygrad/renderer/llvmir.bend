@@ -125,17 +125,11 @@ def br4.line(+vol: Bool, +d: S.Dt, +cnt: U32, +varn: String, +idx: String) -> St
 
 # RULE 5, the STACK `insertelement` CHAIN (llvmir.py:102-105). The only LOOP in
 
-def br5.name(+xn: String, +i: U32, +n: U32) -> String:
-  Bool.pick(String, U32.is_eq(U32.add(i, 1), n), xn, String.concat([xn, "_", U32.show(i)]))
-
-def br5.pred(+xn: String, +i: U32) -> String:
-  Bool.pick(String, U32.is_eq(i, 0), "poison", String.concat([xn, "_", U32.show(U32.sub(i, 1))]))
-
 def nth_d(+xs: List<&2, S.Dt>, +i: U32) -> S.Dt: Maybe.default(&2, S.Dt, List.get(&2, S.Dt, xs, U32.to_nat(i)), S.void())
 
 def br5.line(+xn: String, +sdts: List<&2, S.Dt>, +snames: List<&2, String>, cnt: U32, +i: U32) -> String:
-  String.concat(["  ", br5.name(xn, i, U32.from_nat(List.length(&2, S.Dt, (sdts)))), " = insertelement ",
-    lt.t(nth_d(sdts, 0), cnt, False{}), " ", br5.pred(xn, i), ", ",
+  String.concat(["  ", Bool.pick(String, U32.is_eq(U32.add(i, 1), (U32.from_nat(List.length(&2, S.Dt, (sdts))))), xn, String.concat([xn, "_", U32.show(i)])), " = insertelement ",
+    lt.t(nth_d(sdts, 0), cnt, False{}), " ", Bool.pick(String, U32.is_eq(i, 0), "poison", String.concat([xn, "_", U32.show(U32.sub(i, 1))])), ", ",
     lt.of(nth_d(sdts, i)), " ", nth(snames, U32.to_nat(i)), ", i32 ", U32.show(i)])
 
 # RULES 6-10: BITCAST, CAST, TRUNC, the BINARY `lop` and WHERE (llvmir.py:
@@ -228,12 +222,10 @@ def sargs.one(+is_glob: Bool, +d: S.Dt, +nm: String) -> String:
 
 def sargs.many(+xs: List<&2, String>) -> String: String.join(xs, ", ")
 
-def rfn.slot(+abi: String) -> String: Bool.pick(String, String.eq(abi, ""), "", String.concat([" ", abi]))
-
 def rfn.cat(+a: List<&2, String>, +b: List<&2, String>) -> List<&2, String>: List.append(&2, String, a, b)
 
 def rfn.all(+abi: String, +nm: String, +sa: String, +kern: List<&2, String>, +pfx: List<&2, String>) -> String:
-  String.join(rfn.cat(rfn.cat(pfx, rfn.cat([String.concat(["define", rfn.slot((abi)), " void @", (nm), "(", (sa), ") #0"]), "{"], kern)), ["  ret void", "}"]), nl())
+  String.join(rfn.cat(rfn.cat(pfx, rfn.cat([String.concat(["define", Bool.pick(String, String.eq(((abi)), ""), "", String.concat([" ", ((abi))])), " void @", (nm), "(", (sa), ") #0"]), "{"], kern)), ["  ret void", "}"]), nl())
 
 # `CPU._render_footer` -- llvmir.py:210. A CONSTANT STRING with five attributes in
 def ftr.cpu() -> String:

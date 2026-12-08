@@ -73,9 +73,6 @@ def nn_reduce.kept.go(+ns: List<&2, U32>, +axis: List<&2, U32>, +ds: List<&2, U3
           List.append(&2, U32, acc, [Maybe.default(&2, U32, List.get(&2, U32, ds, U32.to_nat(i)), 0)])))
 
 # `if not len(reduce_axis): return self.reshape(kept)` -- ops.py:634. There is
-def nn_reduce.pick(+rn: List<&2, U32>, +t: T.Tensor, +kept: List<&2, U32>, +n: U32, op: O.Op) -> T.Tensor:
-  Bool.pick(T.Tensor, U32.is_eq(nn_len32((rn)), 0), M.mo_reshape(t, nn_ks(kept)), nn_reduce.two(t, rn, n, op))
-
 # THE TABLE IS IN `.agents/slop/tables/nn-layers-225.md` -- `ret.reshape(kept) if axis != reduce_axis else ret` -- ops.py:638. APPLIED
 def nn_reduce.keep(kd: Bool, +src: T.Tensor, +r: T.Tensor,
   +axis: List<&2, U32>) -> T.Tensor:
@@ -85,7 +82,7 @@ def nn_reduce(+t: T.Tensor, +axis: List<&2, U32>, op: O.Op, kd: Bool) -> T.Tenso
   +ds = Maybe.default(&2, List<&2, U32>, nn_shape(t), Nil{})
   +n = nn_len32(ds)
   +rn = nn_reduce.rn.go(axis, ds, Nil{})
-  +red = M.mo_reshape(nn_reduce.pick(rn, t, nn_reduce.kept.go(nn_range(nn_len32(ds)), axis, ds, Nil{}), n, op),
+  +red = M.mo_reshape(Bool.pick(T.Tensor, U32.is_eq(nn_len32((rn)), 0), M.mo_reshape(t, nn_ks((nn_reduce.kept.go(nn_range(nn_len32(ds)), axis, ds, Nil{})))), nn_reduce.two(t, rn, n, op)),
     nn_ks(nn_reduce.kept.go(nn_range(nn_len32(ds)), axis, ds, Nil{})))
   nn_reduce.keep(kd, t, red, axis)
 
@@ -102,11 +99,6 @@ def nn_relu(+x: T.Tensor) -> T.Tensor: T.tn_relu(x)
 # `dot` -- mixin/op.py:367-392 (the vendored `002630241`), the body line by line.
 # CPython's `x.shape[0:-1]` (op.py:390) is the other end: it keeps every dim
 # `x.shape[0:-1]` ++ `[1]*k` ++ `[x.shape[-1]]` -- :387.
-def nn_dot.xshape(+xs: List<&2, U32>, k: U32) -> List<&2, U32>:
-  List.append(&2, U32, List.concat(&2, U32,
-    [List.take(&2, U32, xs, Nat.sub(List.length(&2, U32, xs), 1n)), H.make_tuple_rep(1, k)]),
-    [Maybe.default(&2, U32, List.last(&2, U32, xs), 0)])
-
 def nn_dot.wshape(+ws: List<&2, U32>, k: U32) -> List<&2, U32>:
   +dw = List.length(&2, U32, ws)
   List.concat(&2, U32, [List.take(&2, U32, ws, Nat.sub(List.length(&2, U32, ws), 2n)), H.make_tuple_rep(1, k),
@@ -133,7 +125,7 @@ def nn_dot.mul(+xr: T.Tensor, +wr: T.Tensor, ax: U32, dt: S.Dt) -> Maybe<&2, T.T
 
 def nn_dot.pair(+x: T.Tensor, +w: T.Tensor, +ax: List<&2, U32>, +bw: List<&2, U32>, dt: S.Dt) -> Maybe<&2, T.Tensor>:
   +k = Bool.to_u32(Bool.and(U32.is_ge(nn_len32(ax), 2), U32.is_ge(nn_len32(bw), 2)))
-  +xs = nn_dot.xshape(ax, k)
+  +xs = List.append(&2, U32, List.concat(&2, U32, [List.take(&2, U32, ax, Nat.sub(List.length(&2, U32, ax), 1n)), H.make_tuple_rep(1, k)]), [Maybe.default(&2, U32, List.last(&2, U32, ax), 0)])
   +ws = nn_dot.wshape(bw, k)
   +wr0 = M.mo_reshape(w, nn_ks(ws))
   nn_dot.mul(M.mo_reshape(x, nn_ks(xs)),

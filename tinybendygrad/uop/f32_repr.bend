@@ -56,10 +56,6 @@ def blen.go(f: Nat, +x: U32, +n: U32) -> U32:
 
 def blen(+x: U32) -> U32: blen.go(32n, x, 0)
 
-def is_pow2(+m: U32) -> Bool:
-  U32.is_eq(m, U32.shln(1, Nat.sub(U32.to_nat(blen(m)), 1n)))
-
-
 type Scaled is Data:
   Scaled{+dg: List<&2, U32>, +ex: H.I64}
 
@@ -123,9 +119,6 @@ def dec_cmp(+a: String, +ae: H.I64, +b: String, +be: H.I64) -> Cmp:
     Bool.pick(Cmp, Cmp.is_lt(h), LT{}, GT{}))
 
 
-def fmt.sci_exp(+n: Nat) -> String:
-  Bool.pick(String, Nat.is_lt(n, 10n), String.concat(["0", Nat.show(n)]), Nat.show(n))
-
 def fmt(+d: String, +e: H.I64) -> String:
   +dp = dec_pos(d, e)
   +n = nat_of64(dp)
@@ -138,7 +131,7 @@ def fmt(+d: String, +e: H.I64) -> String:
     u => String.concat([String.take(d, 1n),
       Bool.pick(String, Nat.is_le(2n, String.length(d)), String.concat([".", String.drop(d, 1n)]), ""),
       "e", Bool.pick(String, H.i64_is_neg(H.i64_sub(dp, i64u(1))), "-", "+"),
-      fmt.sci_exp(nat_of64(H.i64_abs(H.i64_sub(dp, i64u(1)))))]))
+      Bool.pick(String, Nat.is_lt((nat_of64(H.i64_abs(H.i64_sub(dp, i64u(1))))), 10n), String.concat(["0", Nat.show((nat_of64(H.i64_abs(H.i64_sub(dp, i64u(1))))))]), Nat.show((nat_of64(H.i64_abs(H.i64_sub(dp, i64u(1)))))))]))
 
 type Ctx is Data:
   Ctx{+d: String, +e: H.I64, +lo: String, +le: H.I64, +hi: String, +he: H.I64, +neg: Bool}
@@ -192,8 +185,6 @@ def search(+f: Nat, +m: Maybe<&2, String>, +c: Ctx) -> String:
 
 def sign_of2(neg: Bool) -> String: Bool.pick(String, neg, "-", "")
 
-def tz(+m: U32) -> Nat: Nat.sub(U32.to_nat(blen(U32.and(m, U32.sub(0, m)))), 1n)
-
 type Bounds is Data:
   Bounds{+lod: List<&2, U32>, +loe: H.I64, +hid: List<&2, U32>, +hie: H.I64}
 
@@ -213,7 +204,7 @@ def repr(+x: F32) -> String:
   +frac = U32.and(b, 8388607)
   +m0 = Bool.pick(U32, U32.is_zero(be), frac, U32.or(frac, 8388608))
   +e0 = Bool.pick(H.I64, U32.is_zero(be), i64n(149), H.i64_sub(i64u(be), i64u(150)))
-  +k = tz(m0)
+  +k = Nat.sub(U32.to_nat(blen(U32.and(m0, U32.sub(0, m0)))), 1n)
   +m = U32.shrn(m0, k)
   +e = H.i64_add(e0, i64u(U32.from_nat(k)))
   H.if_lazy(&2, String, U32.is_eq(be, 255),
@@ -222,4 +213,4 @@ def repr(+x: F32) -> String:
     u => H.if_lazy(&2, String, U32.is_zero(U32.or(be, frac)),
       u => String.concat([sign_of2(neg), "0.0"]),
       u => repr_num(scale(ds_of(U32.show(m)), e),
-        mk_bounds(bound(m, e, False{}, Bool.pick(U32, is_pow2((m)), 55, 54)), bound(m, e, True{}, 54)), neg)))
+        mk_bounds(bound(m, e, False{}, Bool.pick(U32, U32.is_eq(((m)), U32.shln(1, Nat.sub(U32.to_nat(blen(((m)))), 1n))), 55, 54)), bound(m, e, True{}, 54)), neg)))

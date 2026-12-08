@@ -33,9 +33,7 @@ def U1.v(q: U1) -> U32:
   match q:
     case U1{v}: v
 
-def op_repeat1.rp(+t: T.Tensor, +q: PK) -> T.Tensor: CR.cr_expand((MX.mxw_reshape(t, [1, PK.i(q)])), [(PK.k(q)), (PK.i(q))])
-def op_repeat1.put(+x: T.Tensor, +q: PK) -> T.Tensor: MX.mxw_reshape(x, [U32.mul(PK.k(q), PK.i(q))])
-def op_repeat1(+t: T.Tensor, +q: PK) -> T.Tensor: op_repeat1.put(op_repeat1.rp(t, q), q)
+def op_repeat1(+t: T.Tensor, +q: PK) -> T.Tensor: MX.mxw_reshape((CR.cr_expand((MX.mxw_reshape(t, [1, PK.i(q)])), [(PK.k(q)), (PK.i(q))])), [U32.mul(PK.k(q), PK.i(q))])
 
 # file cannot use them. MEASURED, CPython: `shape_to_shape_arg` (ops.py:106-110) is
 def op_mop.of2(+t: T.Tensor, +f: O.Found) -> T.Tensor:
@@ -45,26 +43,15 @@ def op_mop.put2(op: O.Op, +t: T.Tensor, lo: List<&2, O.Const>, hi: List<&2, O.Co
   op_mop.of2(t, T.tn_mop(T.Tensor.ar(t), T.Tensor.u(t), op, T.APairs{lo, hi}))
 
 # `MovementMixin.pad` (movement.py:186) as `_pad_constant` (op.py:282) reaches it:
-def op_padc(+t: T.Tensor, +q: PK) -> T.Tensor: op_mop.put2(O.OpsPAD{}, t, CR.cr_cdims([U32.sub(PK.k(q), 1)]), CR.cr_cdims([U32.add(PK.i(q), U32.sub(PK.k(q), 1))]))
-
 # `_pool` (movement.py:598-616) for `k_ = (k,)`, `stride = 1`, `dilation = 1` on a 1-D
 def op_pool1.o(+q: PK) -> U32: U32.add(U32.sub(PK.i(q), PK.k(q)), 1)
-def op_pool1.f(+q: PK) -> U32: U32.max(1, H.ceildiv_u32(U32.sub(op_pool1.o(q), 1), PK.i(q)))
 # `i * f + d` -- upstream's `movement.py:626-627` uses this number twice and the two
-def op_pool1.iz(+q: PK) -> U32: U32.add(U32.mul(PK.i(q), op_pool1.f(q)), 1)
+def op_pool1.iz(+q: PK) -> U32: U32.add(U32.mul(PK.i(q), U32.max(1, H.ceildiv_u32(U32.sub(op_pool1.o(q), 1), PK.i(q)))), 1)
 def op_pool1.sz(+q: PK) -> U32: U32.mul(PK.k(q), op_pool1.iz(q))
-def op_pool1.kk(+q: PK) -> U32: H.ceildiv_u32(op_pool1.sz(q), PK.i(q))
-def op_pool1.rp(+t: T.Tensor, +q: PK) -> T.Tensor: op_repeat1(t, PK{PK.i(q), op_pool1.kk(q)})
-def op_pool1.sh(+t: T.Tensor, +q: PK) -> T.Tensor:
-  MX.mxw_reshape(op_mop.put2(O.OpsSHRINK{}, op_pool1.rp(t, q), CR.cr_cdims([0]), CR.cr_cdims([op_pool1.sz(q)])), [PK.k(q), op_pool1.iz(q)])
-def op_pool1.p3(+t: T.Tensor, +q: PK) -> T.Tensor:
-  MX.mxw_reshape(op_mop.put2(O.OpsSHRINK{}, op_pool1.sh(t, q), CR.cr_cdims([0, 0]), CR.cr_cdims([PK.k(q), op_pool1.o(q)])), [PK.k(q), op_pool1.o(q), 1])
-def op_pool1.p4(+t: T.Tensor, +q: PK) -> T.Tensor:
-  MX.mxw_reshape(op_mop.put2(O.OpsSHRINK{}, op_pool1.p3(t, q), CR.cr_cdims([0, 0, 0]), CR.cr_cdims([PK.k(q), op_pool1.o(q), 1])), [PK.k(q), op_pool1.o(q)])
-def op_pool1(+t: T.Tensor, +q: PK) -> T.Tensor: MX.mxw_permute(op_pool1.p4(t, q), [1, 0])
+def op_pool1(+t: T.Tensor, +q: PK) -> T.Tensor: MX.mxw_permute(MX.mxw_reshape(op_mop.put2(O.OpsSHRINK{}, MX.mxw_reshape(op_mop.put2(O.OpsSHRINK{}, MX.mxw_reshape(op_mop.put2(O.OpsSHRINK{}, op_repeat1(t, PK{PK.i(q), H.ceildiv_u32(op_pool1.sz(q), PK.i(q))}), CR.cr_cdims([0]), CR.cr_cdims([op_pool1.sz(q)])), [PK.k(q), op_pool1.iz(q)]), CR.cr_cdims([0, 0]), CR.cr_cdims([PK.k(q), op_pool1.o(q)])), [PK.k(q), op_pool1.o(q), 1]), CR.cr_cdims([0, 0, 0]), CR.cr_cdims([PK.k(q), op_pool1.o(q), 1])), [PK.k(q), op_pool1.o(q)]), [1, 0])
 
 # `_cumalu` (op.py:752-756) for `axis = 0` and `op = Ops.ADD` on a 1-D source, which is
-def op_cumalu(+t: T.Tensor, +q: PK) -> T.Tensor: MO.mo_sum(False{}, (op_pool1(op_padc(t, q), PK{U32.add(PK.i(q), U32.sub(PK.k(q), 1)), PK.k(q)})), [1])
+def op_cumalu(+t: T.Tensor, +q: PK) -> T.Tensor: MO.mo_sum(False{}, (op_pool1(op_mop.put2(O.OpsPAD{}, t, CR.cr_cdims([U32.sub(PK.k(q), 1)]), CR.cr_cdims([U32.add(PK.i(q), U32.sub(PK.k(q), 1))])), PK{U32.add(PK.i(q), U32.sub(PK.k(q), 1)), PK.k(q)})), [1])
 
 # `arange` (op.py:166-195) for `stop is None`, `step = 1`, `dtype` GIVEN and
 # `self.pad(pads)` (op.py:754) with `pads = ((n-1, 0),)`, so the pool's `i` is `2n-1` and
@@ -80,9 +67,6 @@ def op_arange(+ar: O.Arena, n: U32, +dev: S.Dev) -> T.Tensor:
 # `arange(n, 0, -1)` -- upstream's `mixin/op.py:887` CALL, and the INDEX VECTOR
 # `_mop(Ops.STACK, arg=tensors[1:])` (ops.py:831-834) for one-dimensional operands, which
 # `cat`'s all-equal-shapes arm (op.py:748), `dim = 0`, TWO operands, which is `self.stack
-def op_cat1(+x: T.Tensor, +y: T.Tensor) -> T.Tensor:
-  MX.mxw_reshape(T.tn_alu.put(O.UOp.new(T.Tensor.ar(y), O.OpsSTACK{}, List.append(&2, U32, [T.Tensor.u(x)], [T.Tensor.u(y)]), O.ANone{}, O.TNone{})), [U32.mul(2, MX.mxm_nth_u(MX.mxw_dims_of(T.Tensor.ar(x), T.Tensor.u(x)), 0))])
-
 # `counter[0:1]` and `counter[1:2]` -- `op.py:74 _getitem`'s SLICE arm on a 1-D source,
 def rd_slice(+t: T.Tensor, k: U32) -> T.Tensor: MX.mxw_shrink(t, [k], [1])
 # `src[0]` / `key[1]` / `src[i]` -- `op.py:74 _getitem`'s INT arm on axis 0, general in
@@ -96,10 +80,7 @@ def rd_tail(+ds: List<&2, U32>) -> List<&2, U32>:
     case Nil{}: Nil{}
     case _ <> t: t
 
-def rd_take.of(+t: T.Tensor, +q: U1, +ds: List<&2, U32>) -> T.Tensor:
-  MX.mxw_reshape(MX.mxw_shrink(t, List.append(&2, U32, [(U1.v(q))], rd_zeros.go((U32.to_nat(U32.sub((MX.mxm_len_u32(ds)), 1))), Nil{})), List.append(&2, U32, [1], rd_tail((ds)))), rd_tail(ds))
-
-def rd_take.scalar(+t: T.Tensor, n: U32) -> T.Tensor: MX.mxw_reshape(rd_take.of(t, U1{n}, [0]), [])
+def rd_take.scalar(+t: T.Tensor, n: U32) -> T.Tensor: MX.mxw_reshape(MX.mxw_reshape(MX.mxw_shrink(t, List.append(&2, U32, [(U1.v((U1{n})))], rd_zeros.go((U32.to_nat(U32.sub((MX.mxm_len_u32(([0]))), 1))), Nil{})), List.append(&2, U32, [1], rd_tail((([0]))))), rd_tail(([0]))), [])
 
 # rand.py:12 `_threefry_random_bits`. THE WHOLE OF THE RANDOMNESS, and it is seven
 
@@ -112,7 +93,7 @@ def rd_tfb.three(+x: T.Tensor, +key: T.Tensor) -> T.Tensor:
 # `x.cast(uint32).cat((x >> 32).cast(uint32))` (rand.py:15). THE CAST IS BUILT FIRST AND THE
 def rd_tfb.cat(+x: T.Tensor) -> T.Tensor:
   +cx = rd_c32(x)
-  op_cat1(cx, rd_c32(MO.mo_bin_c((MO.mo_arena(T.Tensor.ar(cx), x)), O.OpsSHR{}, MO.mo_ki(32))))
+  MX.mxw_reshape(T.tn_alu.put(O.UOp.new(T.Tensor.ar((rd_c32(MO.mo_bin_c((MO.mo_arena(T.Tensor.ar(cx), x)), O.OpsSHR{}, MO.mo_ki(32))))), O.OpsSTACK{}, List.append(&2, U32, [T.Tensor.u(cx)], [T.Tensor.u((rd_c32(MO.mo_bin_c((MO.mo_arena(T.Tensor.ar(cx), x)), O.OpsSHR{}, MO.mo_ki(32)))))]), O.ANone{}, O.TNone{})), [U32.mul(2, MX.mxm_nth_u(MX.mxw_dims_of(T.Tensor.ar(cx), T.Tensor.u(cx)), 0))])
 def rd_tfb(+ar: O.Arena, +key: T.Tensor, +c0: T.Tensor, +c1: T.Tensor) -> T.Tensor:
   rd_tfb.cat(rd_tfb.three(rd_tfb.x(c0, c1), key))
 
@@ -120,13 +101,6 @@ def rd_tfb(+ar: O.Arena, +key: T.Tensor, +c0: T.Tensor, +c1: T.Tensor) -> T.Tens
 
 def rd_bits_half(n: U32) -> U32: H.ceildiv_u32(n, 2)
 def rd_bits.c0(+ar: O.Arena, q: U1, +dev: S.Dev) -> T.Tensor: op_arange(ar, rd_bits_half(U1.v(q)), dev)
-def rd_bits.tfb(+ar: O.Arena, +key: T.Tensor, +ctr: T.Tensor, +q: U1, +dev: S.Dev) -> T.Tensor:
-  rd_tfb(ar, key, rd_bits.c0(ar, q, dev), MO.mo_bin_c((rd_bits.c0(ar, q, dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v((q))))))
-def rd_bits.flat(+b: T.Tensor) -> U32:
-  U32.mul(MX.mxm_nth_u(MX.mxw_dims_of(T.Tensor.ar(b), T.Tensor.u(b)), 0),
-          MX.mxm_nth_u(MX.mxw_dims_of(T.Tensor.ar(b), T.Tensor.u(b)), 1))
-def rd_bits.cat(+b: T.Tensor) -> T.Tensor:
-  MX.mxw_reshape(T.tn_alu.put(O.UOp.new(T.Tensor.ar(b), O.OpsSTACK{}, List.append(&2, U32, [T.Tensor.u(b)], Nil{}), O.ANone{}, O.TNone{})), [rd_bits.flat(b)])
 # rand.py:32 `_bits_to_rand`. `dtypes.finfo(dtype)` (dtype.py:113) is
 
 def rd_nmant(bits: U32) -> U32:
@@ -150,15 +124,8 @@ def rd_one_bits(bits: U32) -> U32:
     case 32: 1065353216
     case _: 0
 
-def rd_shift.put(+dt: S.Dt) -> U32: U32.sub(S.Dt.bits(dt), rd_nmant(S.Dt.bits(dt)))
 def rd_btr.sub(+t: T.Tensor) -> T.Tensor: MO.mo_sub(t, MO.mo_const_t(t, O.CFloat{1.0}))
 def rd_btr.fc(+t: T.Tensor, +dt: S.Dt) -> T.Tensor: E.ew_of(O.UOp.new(T.Tensor.ar(t), O.OpsBITCAST{}, [T.Tensor.u(t)], O.ADt{dt}, O.TNone{}))
-def rd_btr.of(ub: Bool, +ar: O.Arena, +b: T.Tensor, +ds: List<&2, U32>, +dt: S.Dt, +udt: S.Dt) -> T.Tensor:
-  MX.mxw_reshape(rd_btr.sub(rd_btr.fc(MO.mo_bin_c((MO.mo_bin_c((Bool.pick(T.Tensor, ub, E.ew_of(O.UOp.new(ar, O.OpsBITCAST{}, [T.Tensor.u(b)], O.ADt{udt}, O.TNone{})), b)), O.OpsSHR{}, MO.mo_ki(rd_shift.put(((dt)))))), O.OpsOR{}, MO.mo_ki(rd_one_bits(S.Dt.bits(((dt)))))), dt)), ds)
-
-def rd_btr(ub: Bool, +ar: O.Arena, +b: T.Tensor, +ds: List<&2, U32>, +dt: S.Dt) -> T.Tensor:
-  rd_btr.of(ub, ar, b, ds, dt, rd_uint_dt(S.Dt.itemsize((dt))))
-
 # `UOp.clone` (ops.py:882) -- `ret = self.empty_like(device=device); return ret.after(ret.store
 # `dtypes.is_float(dt) and dt not in dtypes.weaks` -- rand.py:63's guard, asked as
 # `_rand` (rand.py:40-43) -- `bits = cls.random_bits(key, counter, ceildiv(prod(shape) *
@@ -168,7 +135,7 @@ def rd_rand.of(contig: Bool, +out: T.Tensor, +ds: List<&2, U32>, +dt: S.Dt, +dev
     case _: out
 
 def rd_rand(contig: Bool, +ar: O.Arena, +key: T.Tensor, +ctr: T.Tensor, +ds: List<&2, U32>, +dt: S.Dt, +dev: S.Dev) -> T.Tensor:
-  rd_rand.of(contig, rd_btr(False{}, ar, rd_bits.cat(rd_bits.tfb(ar, key, ctr, U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}, dev)), ds, dt), ds, dt, dev)
+  rd_rand.of(contig, MX.mxw_reshape(rd_btr.sub(rd_btr.fc(MO.mo_bin_c((MO.mo_bin_c((Bool.pick(T.Tensor, (False{}), E.ew_of(O.UOp.new(ar, O.OpsBITCAST{}, [T.Tensor.u((MX.mxw_reshape(T.tn_alu.put(O.UOp.new(T.Tensor.ar((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}))))))))), O.OpsSTACK{}, List.append(&2, U32, [T.Tensor.u((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)})))))))))], Nil{}), O.ANone{}, O.TNone{})), [U32.mul(MX.mxm_nth_u(MX.mxw_dims_of(T.Tensor.ar((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}))))))))), T.Tensor.u((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)})))))))))), 0), MX.mxm_nth_u(MX.mxw_dims_of(T.Tensor.ar((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}))))))))), T.Tensor.u((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)})))))))))), 1))])))], O.ADt{(rd_uint_dt(S.Dt.itemsize((dt))))}, O.TNone{})), (MX.mxw_reshape(T.tn_alu.put(O.UOp.new(T.Tensor.ar((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}))))))))), O.OpsSTACK{}, List.append(&2, U32, [T.Tensor.u((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)})))))))))], Nil{}), O.ANone{}, O.TNone{})), [U32.mul(MX.mxm_nth_u(MX.mxw_dims_of(T.Tensor.ar((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}))))))))), T.Tensor.u((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)})))))))))), 0), MX.mxm_nth_u(MX.mxw_dims_of(T.Tensor.ar((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}))))))))), T.Tensor.u((rd_tfb(ar, key, rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev), MO.mo_bin_c((rd_bits.c0(ar, (U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)}), dev)), O.OpsADD{}, MO.mo_ki(rd_bits_half(U1.v(((U1{H.ceildiv_u32(U32.mul(H.prod_u32((ds)), S.Dt.itemsize((dt))), 4)})))))))))), 1))])))), O.OpsSHR{}, MO.mo_ki(U32.sub(S.Dt.bits((((dt)))), rd_nmant(S.Dt.bits((((dt))))))))), O.OpsOR{}, MO.mo_ki(rd_one_bits(S.Dt.bits(((dt)))))), dt)), ds), ds, dt, dev)
 
 # rand.py:46 `_next_counter` -- ported over an INJECTED counter tensor, WITH THE WRITE.
 

@@ -183,36 +183,25 @@ def px_pline(+i: U32) -> String:
     case _:  px_p3()
 def bslash() -> String: String.from_list([Char.from_u32(92)])
 
-def esc1(+c: Char) -> String:
-  Bool.pick(String, U32.is_eq(Char.to_u32(c), 9), String.concat([bslash(), "t"]),
-    Bool.pick(String, U32.is_eq(Char.to_u32(c), 10), String.concat([bslash(), "n"]), String.from_list([c])))
-
 def esc.go(+s: String, +acc: String) -> String:
   match s:
     case SNil{}     : acc
-    case SCon{c, t} : esc.go(t, String.concat([acc, esc1(c)]))
+    case SCon{c, t} : esc.go(t, String.concat([acc, Bool.pick(String, U32.is_eq(Char.to_u32(c), 9), String.concat([bslash(), "t"]), Bool.pick(String, U32.is_eq(Char.to_u32(c), 10), String.concat([bslash(), "n"]), String.from_list([c])))]))
 
 def esc(+s: String) -> String: esc.go(s, "")
 
 def q(+s: String) -> String: String.concat(["'", esc(s), "'"])
 
 # `Renderer.supported_dtypes` (__init__.py:85) is
-def px_base_dtypes() -> List<&2, S.Dt>:
-  [S.boolean(), S.int8(), S.int16(), S.int32(), S.int64(), S.uint8(), S.uint16(), S.uint32(),
-   S.uint64(), S.half(), S.bfloat16(), S.single(), S.double()]
-
-def sd_keep(+ver: U32, +dt: S.Dt) -> Bool:
-  Bool.and(Bool.or(Bool.not(O.eq_dt(dt, S.half())), U32.is_ge(ver, 53)), Bool.not(O.eq_dt(dt, S.bfloat16())))
-
 # A KEEP-FILTER. The recursion is called ONCE, through the `+rest` binder, and
 def sd12.go(+ver: U32, +acc: List<&2, S.Dt>, +ds: List<&2, S.Dt>) -> List<&2, S.Dt>:
   match ds:
     case Nil{}   : acc
     case d <> +t :
       +rest = sd12.go(ver, acc, t)
-      Bool.pick(List<&2, S.Dt>, sd_keep(ver, d), List.append(&2, S.Dt, [d], rest), rest)
+      Bool.pick(List<&2, S.Dt>, Bool.and(Bool.or(Bool.not(O.eq_dt(d, S.half())), U32.is_ge(ver, 53)), Bool.not(O.eq_dt(d, S.bfloat16()))), List.append(&2, S.Dt, [d], rest), rest)
 
-def supported_dtypes(+ver: U32) -> List<&2, S.Dt>: sd12.go(ver, Nil{}, px_base_dtypes())
+def supported_dtypes(+ver: U32) -> List<&2, S.Dt>: sd12.go(ver, Nil{}, [S.boolean(), S.int8(), S.int16(), S.int32(), S.int64(), S.uint8(), S.uint16(), S.uint32(), S.uint64(), S.half(), S.bfloat16(), S.single(), S.double()])
 
 def str_le(a: String, b: String) -> Bool: String.is_le(a, b)
 
@@ -221,14 +210,12 @@ def sorted_names(+ns: List<&2, String>) -> String: String.join(List.sort(String,
 # `py=` is `DType.name` (dtype.py:120-137), not the legacy alias (dtype.py:140-142:
 
 # dtypes.f32)]` -- ptx.py:146. The filter is on `dtype_in`, NOT `dtype_out`, so
-def dsh_half.keep(+t: T.Tc) -> Bool: Bool.or(O.eq_dt(T.Tc.di(t), S.half()), O.eq_dt(T.Tc.di(t), S.single()))
-
 def dsh_half.go(+ts: List<&2, T.Tc>, +acc: List<&2, T.Tc>) -> List<&2, T.Tc>:
   match ts:
     case Nil{}   : acc
     case t <> +r :
       +rest = dsh_half.go(r, acc)
-      Bool.pick(List<&2, T.Tc>, dsh_half.keep(t), List.append(&2, T.Tc, [t], rest), rest)
+      Bool.pick(List<&2, T.Tc>, Bool.or(O.eq_dt(T.Tc.di(t), S.half()), O.eq_dt(T.Tc.di(t), S.single())), List.append(&2, T.Tc, [t], rest), rest)
 
 # is this string for sm_53, sm_75 and sm_80 (dtype.py:120-137, ptx.py:230-231).
 

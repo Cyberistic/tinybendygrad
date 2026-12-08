@@ -58,9 +58,6 @@ def bc_reshape.pick(same: Bool, +ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.
       +sk = O.shape_arg_found(ar, ds)
       O.UOp.new(O.Found.ar(sk), O.OpsRESHAPE{}, [x, O.Found.i(sk)], O.ANone{}, O.TNone{})
 
-def bc_reshape(+ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.Found:
-  bc_reshape.pick(O.eq_u32(IX.rr_dims(ar, F.Folded.t(F.folded(ar)), x), ds), ar, x, ds)
-
 def bc_expand.pick(empty: Bool, +ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.Found:
   match empty:
     case True{}: O.Found{ar, x}
@@ -68,18 +65,12 @@ def bc_expand.pick(empty: Bool, +ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.
       +sk = O.shape_arg_found(ar, ds)
       O.UOp.new(O.Found.ar(sk), O.OpsEXPAND{}, [x, O.Found.i(sk)], O.ANone{}, O.TNone{})
 
-def bc_expand(+ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.Found:
-  bc_expand.pick(U32.is_zero(U32.from_nat(List.length(&2, U32, ds))), ar, x, ds)
-
 def bc_permute.pick(same: Bool, +ar: O.Arena, +x: U32, +ys: List<&2, U32>) -> O.Found:
   match same:
     case True{}: O.Found{ar, x}
     case _:
       +sk = O.shape_arg_found(ar, ys)
       O.UOp.new(O.Found.ar(sk), O.OpsPERMUTE{}, [x, O.Found.i(sk)], O.ANone{}, O.TNone{})
-
-def bc_permute(+ar: O.Arena, +x: U32, +ys: List<&2, U32>) -> O.Found:
-  bc_permute.pick(O.eq_u32(ys, bc_range(List.length(&2, U32, ys))), ar, x, ys)
 
 # an expand onto a narrower shape is CPython's `ValueError` (movement.py:131) -- and
 def bcast.of(+ar: O.Arena, +x: U32, +src: List<&2, U32>, +dst: List<&2, U32>) -> O.Found:
@@ -92,9 +83,9 @@ def bcast.of(+ar: O.Arena, +x: U32, +src: List<&2, U32>, +dst: List<&2, U32>) ->
                                       U32.to_nat(U32.from_nat(List.length(&2, U32, mg)))))})
   +perm = List.append(&2, U32, bs, BcPm.acc(pm))
   +marg = List.append(&2, U32, List.take(&2, U32, dst, List.length(&2, U32, bs)), mg)
-  +sqt = bc_reshape(ar, x, bc_sq.go((src), (tail), Nil{}))
-  +ex = bc_expand(O.Found.ar(sqt), O.Found.i(sqt), marg)
-  bc_permute(O.Found.ar(ex), O.Found.i(ex), perm)
+  +sqt = bc_reshape.pick(O.eq_u32(IX.rr_dims(ar, F.Folded.t(F.folded(ar)), x), (bc_sq.go((src), (tail), Nil{}))), ar, x, (bc_sq.go((src), (tail), Nil{})))
+  +ex = bc_expand.pick(U32.is_zero(U32.from_nat(List.length(&2, U32, marg))), (O.Found.ar(sqt)), (O.Found.i(sqt)), marg)
+  bc_permute.pick(O.eq_u32(perm, bc_range(List.length(&2, U32, perm))), (O.Found.ar(ex)), (O.Found.i(ex)), perm)
 
 def bcast(+ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.Found:
   bcast.of(ar, x, IX.rr_dims(ar, F.Folded.t(F.folded(ar)), x), ds)

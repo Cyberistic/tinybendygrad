@@ -23,12 +23,10 @@ def q.at(+xs: List<&2, U32>, +n: Nat) -> U32:
 def hx2.digit(+d: U32) -> Char:
   Char.from_u32(U32.add(U32.add(48, Bool.pick(U32, U32.is_gt(d, 9), 39, 0)), d))
 
-def hx2.pair(+b: U32) -> String: String.from_list([hx2.digit(U32.shrn(b, 4n)), hx2.digit(U32.and(b, 15))])
-
 def hx2.go(bs: List<&2, U32>, +acc: String) -> String:
   match bs:
     case Nil{}: acc
-    case +h <> t: hx2.go(t, String.append(acc, hx2.pair(h)))
+    case +h <> t: hx2.go(t, String.append(acc, String.from_list([hx2.digit(U32.shrn(h, 4n)), hx2.digit(U32.and(h, 15))])))
 
 def add2(acc: U32, h: U32) -> U32: U32.add(acc, h)
 

@@ -232,9 +232,6 @@ def mxm_marg.sel(ord_: Bool, dim: Bool, pair: Bool, +ar: O.Arena, i: U32) -> MxM
     case True{}: MOrder{mxm_ys(ar, i)}
     case _: mxm_marg.sel2(dim, pair, ar, i)
 
-def mxm_marg.of(+op: O.Op, +ar: O.Arena, i: U32) -> MxMarg:
-  mxm_marg.sel(O.op_in([O.OpsPERMUTE{}], op), O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}], op), O.op_in([O.OpsPAD{}, O.OpsSHRINK{}], op), ar, i)
-
 # `xs[i] for i in marg` -- the PERMUTE arm (ops.py:417), with NO validity check.
 # `xs[i] for i in marg` -- the PERMUTE arm (ops.py:417). `List.append` puts the
 def mxm_pick.go(+xs: List<&2, U32>, ys: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
@@ -278,11 +275,6 @@ def mxm_shape.sel4(exp: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
     case True{}: mx_cat(MxMarg.ds(m), ps)
     case _: MxMarg.ds(m)
 
-def mxm_shape.sel3(pair: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
-  match pair:
-    case True{}: List.reverse(&2, U32, mxm_szs.go(MxMarg.ps(m), Nil{}))
-    case _: mxm_shape.sel4(MxMarg.is_expand(m), m, ps)
-
 # ops.py:416's validity check reused as the discriminator instead of as a guard. A
 def mxm_shape.ord.sel(perm: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
   match perm:
@@ -295,32 +287,23 @@ def mxm_shape.ord(+m: MxMarg, +ps: List<&2, U32>) -> List<&2, U32>:
 def mxm_shape.sel2(dim: Bool, pair: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
   match dim:
     case True{}: mxm_shape.sel4(MxMarg.is_expand(m), m, ps)
-    case _: mxm_shape.sel3(pair, m, ps)
+    case _: H.if_lazy(&2, List<&2, U32>, pair, w0 => List.reverse(&2, U32, mxm_szs.go(MxMarg.ps(m), Nil{})), w0 => mxm_shape.sel4(MxMarg.is_expand(m), m, ps))
 
 def mxm_shape.sel(ord_: Bool, dim: Bool, pair: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
   match ord_:
     case True{}: mxm_shape.ord(m, ps)
     case _: mxm_shape.sel2(dim, pair, m, ps)
 
-def mxm_shape(+m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
-  mxm_shape.sel(MxMarg.is_ord(m), MxMarg.is_dim(m), MxMarg.is_pair(m), m, ps)
-
 # SECTION E -- THE WHOLE OF `_pool`'s SHAPE, movement.py:602-616. The twelve
 # `noop ++ o_ ++ k_`. `o_` (movement.py:604) is the only comprehension the OUTPUT depends on;
 def mx_show(xs: List<&2, U32>) -> String: String.join(List.foldl(~&2, ~U32, ~List<&2, String>, (a: List<&2, String>) => (x: U32) => List.append(&2, String, a, [U32.show(x)]), xs, Nil{}), ",")
-
-def mx_pool_shape.of2(+lead: List<&2, U32>, +i: List<&2, U32>, +k: List<&2, U32>, s: List<&2, U32>, d: List<&2, U32>) -> List<&2, U32>:
-  mx_cat(mx_cat(lead, mx_pool_out(i, d, k, s)), k)
 
 # movement.py:599 asserts against -- is what pins the `0` arm.
 def mx_dropn(+nd: U32, +ni: U32) -> U32:
   Bool.pick(U32, U32.is_lt(nd, ni), 0, U32.sub(nd, ni))
 
-def mx_pool_shape.of(+shp: List<&2, U32>, +k: List<&2, U32>, +s: List<&2, U32>, +d: List<&2, U32>, +nd: U32, +ni: U32) -> List<&2, U32>:
-  mx_pool_shape.of2(List.take(&2, U32, shp, U32.to_nat(mx_dropn(nd, ni))), mx_i_(U32.to_nat(nd), U32.to_nat(ni), shp), k, s, d)
-
 def mx_pool_shape(+shp: List<&2, U32>, +k: List<&2, U32>, s: List<&2, U32>, d: List<&2, U32>) -> List<&2, U32>:
-  mx_pool_shape.of(shp, k, s, d, mxm_len_u32(shp), mxm_len_u32((k)))
+  mx_cat(mx_cat((List.take(&2, U32, shp, U32.to_nat(mx_dropn((mxm_len_u32(shp)), (mxm_len_u32((k))))))), mx_pool_out((mx_i_(U32.to_nat((mxm_len_u32(shp))), U32.to_nat((mxm_len_u32((k)))), shp)), d, k, s)), k)
 
 # A CONST of an int, which is `UOp.const(x)` (ops.py:608) for a shape dim.
 # A STACK of CONSTs, which is `shape_to_shape_arg` (ops.py:104-110) for a length > 1.
@@ -370,7 +353,7 @@ def mxw_shape_of(fuel: Nat, mv: Bool, +ar: O.Arena, +u: U32) -> List<&2, U32>:
   match fuel mv:
     case 0n _: Nil{}
     case _ False{}: mxw_fold_shape.go(MO.mo_dims(F.folded(ar), u), Nil{})
-    case 1n+p True{}: mxm_shape(mxm_marg.of(O.Node.op(O.Arena.node(ar, u)), ar, u), mxw_shape_of(p, O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPAD{}, O.OpsSHRINK{}, O.OpsPERMUTE{}], O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))
+    case 1n+p True{}: mxm_shape.sel(MxMarg.is_ord((mxm_marg.sel(O.op_in([O.OpsPERMUTE{}], (O.Node.op(O.Arena.node(ar, u)))), O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}], (O.Node.op(O.Arena.node(ar, u)))), O.op_in([O.OpsPAD{}, O.OpsSHRINK{}], (O.Node.op(O.Arena.node(ar, u)))), ar, u))), MxMarg.is_dim((mxm_marg.sel(O.op_in([O.OpsPERMUTE{}], (O.Node.op(O.Arena.node(ar, u)))), O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}], (O.Node.op(O.Arena.node(ar, u)))), O.op_in([O.OpsPAD{}, O.OpsSHRINK{}], (O.Node.op(O.Arena.node(ar, u)))), ar, u))), MxMarg.is_pair((mxm_marg.sel(O.op_in([O.OpsPERMUTE{}], (O.Node.op(O.Arena.node(ar, u)))), O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}], (O.Node.op(O.Arena.node(ar, u)))), O.op_in([O.OpsPAD{}, O.OpsSHRINK{}], (O.Node.op(O.Arena.node(ar, u)))), ar, u))), (mxm_marg.sel(O.op_in([O.OpsPERMUTE{}], (O.Node.op(O.Arena.node(ar, u)))), O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}], (O.Node.op(O.Arena.node(ar, u)))), O.op_in([O.OpsPAD{}, O.OpsSHRINK{}], (O.Node.op(O.Arena.node(ar, u)))), ar, u)), (mxw_shape_of(p, O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPAD{}, O.OpsSHRINK{}, O.OpsPERMUTE{}], O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))))
 
 def mxw_dims_of(+ar: O.Arena, +u: U32) -> List<&2, U32>:
   mxw_shape_of(O.Arena.budget(ar), O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPAD{}, O.OpsSHRINK{}, O.OpsPERMUTE{}], O.Node.op(O.Arena.node(ar, u))), ar, u)
@@ -398,12 +381,10 @@ def mxw_pick(same: Bool, +t: T.Tensor, +made: T.Tensor) -> T.Tensor:
     case _: made
 
 # --- reshape (movement.py:164-184) -----------------------------------------
-def mxw_reshape.put(+t: T.Tensor, +n: O.Found) -> T.Tensor:
-  T.tn_new(O.Found.ar(n), O.Found.i(n))
-
 def mxw_reshape.of(+t: T.Tensor, +sk: O.Found) -> T.Tensor:
-  mxw_reshape.put(t, O.UOp.new(O.Found.ar(sk), O.OpsRESHAPE{},
-                              List.append(&2, U32, [T.Tensor.u(t)], [O.Found.i(sk)]), O.ANone{}, O.TNone{}))
+  T.tn_new(O.Found.ar((O.UOp.new(O.Found.ar(sk), O.OpsRESHAPE{},
+                              List.append(&2, U32, [T.Tensor.u(t)], [O.Found.i(sk)]), O.ANone{}, O.TNone{}))), O.Found.i((O.UOp.new(O.Found.ar(sk), O.OpsRESHAPE{},
+                              List.append(&2, U32, [T.Tensor.u(t)], [O.Found.i(sk)]), O.ANone{}, O.TNone{}))))
 
 def mxw_reshape.go(+t: T.Tensor, +ds: List<&2, U32>) -> T.Tensor:
   mxw_reshape.of(t, mxw_stk(ds, T.Tensor.ar(t), Nil{}))
@@ -413,23 +394,17 @@ def mxw_reshape(+t: T.Tensor, +ds: List<&2, U32>) -> T.Tensor:
   mxw_pick(mxw_same(T.Tensor.ar(made), T.Tensor.u(made), T.Tensor.u(t)), t, made)
 
 # --- permute (movement.py:214-231) ------------------------------------------
-def mxw_perm_of(+t: T.Tensor, +n: O.Found) -> T.Tensor:
-  T.tn_new(O.Found.ar(n), O.Found.i(n))
-
 def mxw_permute.go(+t: T.Tensor, +ys: List<&2, U32>) -> T.Tensor:
   +sk = G.stkN(T.Tensor.ar(t), ys)
-  mxw_perm_of(t, O.UOp.new(O.Found.ar(sk), O.OpsPERMUTE{}, [T.Tensor.u(t), O.Found.i(sk)], O.ANone{}, O.TNone{}))
+  T.tn_new(O.Found.ar((O.UOp.new(O.Found.ar(sk), O.OpsPERMUTE{}, [T.Tensor.u(t), O.Found.i(sk)], O.ANone{}, O.TNone{}))), O.Found.i((O.UOp.new(O.Found.ar(sk), O.OpsPERMUTE{}, [T.Tensor.u(t), O.Found.i(sk)], O.ANone{}, O.TNone{}))))
 
 def mxw_permute(+t: T.Tensor, +ys: List<&2, U32>) -> T.Tensor:
   mxw_pick(O.eq_u32(ys, MO.mo_range(mxw_len_nat(mxw_dims_of(T.Tensor.ar(t), T.Tensor.u(t))))),
            t, mxw_permute.go(t, ys))
 
 # --- pad / shrink (movement.py:186-212) ------------------------------------
-def mxw_pairs_node2(+ar: O.Arena, +t: T.Tensor, +op: O.Op, +a: O.Found, +b: O.Found) -> T.Tensor:
-  T.tn_new(O.Found.ar(O.UOp.new(ar, op, [T.Tensor.u(t), O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})), O.Found.i(O.UOp.new(ar, op, [T.Tensor.u(t), O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})))
-
 def mxw_pairs_node(+t: T.Tensor, +op: O.Op, +a: O.Found, +b: O.Found) -> T.Tensor:
-  mxw_pairs_node2(O.Found.ar(b), t, op, a, b)
+  T.tn_new(O.Found.ar(O.UOp.new((O.Found.ar(b)), op, [T.Tensor.u(t), O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})), O.Found.i(O.UOp.new((O.Found.ar(b)), op, [T.Tensor.u(t), O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})))
 
 # --- pad (movement.py:186-190) ----------------------------------------------
 def mxw_pad.put(+t: T.Tensor, +op: O.Op, +a: O.Found, +his: List<&2, U32>) -> T.Tensor:
@@ -445,11 +420,8 @@ def mxw_pad(+t: T.Tensor, +los: List<&2, U32>, +his: List<&2, U32>) -> T.Tensor:
   mxw_pick(mxw_same(T.Tensor.ar(made), T.Tensor.u(made), T.Tensor.u(t)), t, made)
 
 # --- shrink (movement.py:192-212) -------------------------------------------
-def mxw_shrink.put(+t: T.Tensor, +op: O.Op, +a: O.Found, +sizes: List<&2, U32>) -> T.Tensor:
-  mxw_pairs_node(t, op, a, mxw_stk(sizes, O.Found.ar(a), Nil{}))
-
 def mxw_shrink.go(+t: T.Tensor, +offs: List<&2, U32>, +sizes: List<&2, U32>) -> T.Tensor:
-  mxw_shrink.put(t, O.OpsSHRINK{}, mxw_stk(offs, T.Tensor.ar(t), Nil{}), sizes)
+  mxw_pairs_node(t, (O.OpsSHRINK{}), (mxw_stk(offs, T.Tensor.ar(t), Nil{})), mxw_stk(sizes, O.Found.ar((mxw_stk(offs, T.Tensor.ar(t), Nil{}))), Nil{}))
 
 def mxw_shrink(+t: T.Tensor, +offs: List<&2, U32>, +sizes: List<&2, U32>) -> T.Tensor:
   +made = mxw_shrink.go(t, offs, sizes)
@@ -526,11 +498,8 @@ def mxf_flip.go(+axes: List<&2, U32>, +ret: T.Tensor) -> T.Tensor:
 
 def mxw_flip(+t: T.Tensor, +axes: List<&2, U32>) -> T.Tensor: mxf_flip.go(axes, t)
 
-def mxw_base.of(+b: T.Tensor, a: U32, c: U32, d: U32, e: U32) -> T.Tensor:
-  mxw_reshape.of(b, G.stk4(T.Tensor.ar(b), a, c, d, e))
-
 def mxw_base() -> T.Tensor:
-  mxw_base.of(mxw_buf(O.Arena.empty(), 0, 256), 1, 4, 8, 8)
+  mxw_reshape.of((mxw_buf(O.Arena.empty(), 0, 256)), G.stk4(T.Tensor.ar((mxw_buf(O.Arena.empty(), 0, 256))), 1, 4, 8, 8))
 
 
 # (movement.py:149-162) for a CONCRETE target.

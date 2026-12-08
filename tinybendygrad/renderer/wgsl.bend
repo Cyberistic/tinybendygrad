@@ -37,15 +37,12 @@ def bu_stop(+op: O.Op) -> Bool:
     case O.OpsMSTACK{}: True{}
     case _: False{}
 
-def bu_go2(+ar: O.Arena, +x: U32) -> Bool:
-  Bool.and(Bool.not(U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, x)))))), Bool.not(bu_stop(O.Node.op(O.Arena.node(ar, x)))))
-
 def bu_go(fuel: Nat, go: Bool, +ar: O.Arena, +s: U32) -> U32:
   match fuel:
     case 0n   : s
     case 1n+f :
       match go:
-        case True{} : bu_go(f, bu_go2(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0)), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0))
+        case True{} : bu_go(f, Bool.and(Bool.not(U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0)))))))), Bool.not(bu_stop(O.Node.op(O.Arena.node(ar, (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0))))))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0))
         case False{}: s
 
 def packed_size(+n: U32, +dt: S.Dt, addr: S.Addr) -> U32:
@@ -123,12 +120,7 @@ def wi_axis.of(x: U32) -> Maybe<&1, String>:
     case _: None{}
 
 # totalization is the EMPTY STRING for the whole def, and `gpudims.py:37` builds
-def code_for_workitem.ret(isg: Bool, m: Maybe<&1, String>) -> String:
-  match m:
-    case Some{s}: String.concat(["i32(", Bool.pick(String, isg, "gindex", "lindex"), ".", s, ")"])
-    case None{}  : ""
-
-def code_for_workitem(isg: Bool, x: U32) -> String: code_for_workitem.ret(isg, wi_axis.of(x))
+def code_for_workitem(isg: Bool, x: U32) -> String: H.when_some(&1, &2, String, String, (wi_axis.of(x)), s => String.concat(["i32(", Bool.pick(String, isg, "gindex", "lindex"), ".", s, ")"]), "")
 
 # :62 `type_map`. Nine dtypes, and a KeyError for every other one. The `case _:`
 def type_map(+dt: S.Dt) -> String:
@@ -194,15 +186,11 @@ def render_cast.cls(cls: S.Cls, +bits: U32, ret: String) -> String:
     case _         : ret
 
 # `u.dtype in (dtypes.u8, dtypes.u16)` and `in (dtypes.i8,
-def rc_narrow(+dt: S.Dt) -> Bool:
-  Bool.and(Bool.and(U32.is_lt(S.Dt.itemsize(dt), 4), S.Dt.is_int(dt)),
-    Bool.or(U32.is_eq(S.Dt.bits(dt), 8), U32.is_eq(S.Dt.bits(dt), 16)))
-
 def render_cast.of(narrow: Bool, cls: S.Cls, +bits: U32, +ret: String) -> String:
   Bool.pick(String, narrow, render_cast.cls(cls, bits, ret), ret)
 
 def render_cast(+dt: S.Dt, val: String) -> String:
-  render_cast.of(rc_narrow(dt), S.Dt.cls(dt), S.Dt.bits(dt),
+  render_cast.of(Bool.and(Bool.and(U32.is_lt(S.Dt.itemsize(dt), 4), S.Dt.is_int(dt)), Bool.or(U32.is_eq(S.Dt.bits(dt), 8), U32.is_eq(S.Dt.bits(dt), 16))), S.Dt.cls(dt), S.Dt.bits(dt),
     String.concat([type_map(dt), "(", val, ")"]))
 
 # :103 `_render_dtype` -- `return "var"`, for every dtype, every size, every
@@ -349,15 +337,10 @@ def bd_is_global(a: S.Addr) -> Bool:
     case S.AGlobal{}: True{}
     case _           : False{}
 
-def bd_tail(+b: Buf) -> String:
-  Bool.pick(String, bd_is_global(Buf.addr(b)),
-    String.concat([":array<", buf_map(Buf.numel(b), Buf.dt(b), Buf.addr(b)), ">"]),
-    String.concat([":", buf_map(Buf.numel(b), Buf.dt(b), Buf.addr(b))]))
-
 def bd_one(+b: Buf, k: U32) -> String:
   String.concat(["@group(0) @binding(", U32.show(U32.add(k, 1)), ")",
     Bool.pick(String, bd_is_global(Buf.addr(b)), "var<storage,read_write>", "var<uniform>"),
-    Buf.name(b), bd_tail(b), ";"])
+    Buf.name(b), Bool.pick(String, bd_is_global(Buf.addr(b)), String.concat([":array<", buf_map(Buf.numel(b), Buf.dt(b), Buf.addr(b)), ">"]), String.concat([":", buf_map(Buf.numel(b), Buf.dt(b), Buf.addr(b))])), ";"])
 
 # `bind_it = iter(range(len(bufs)))` and `next(bind_it)+1`: the binding number
 def bd_go.go(bs: List<&2, Buf>, +k: U32, +acc: List<&2, String>) -> List<&2, String>:
@@ -372,10 +355,6 @@ def ls_show(ss: List<&2, U32>) -> List<&2, String>:
   match ss:
     case Nil{}: Nil{}
     case h <> t: sint_str(h) <> ls_show(t)
-
-def rk_sig(fn: String) -> String:
-  String.concat([fn, "(@builtin(workgroup_id) gindex: vec3<u32>,",
-    "@builtin(local_invocation_id) lindex: vec3<u32>) {\n"])
 
 def rk_f16(half: Bool) -> String:
   Bool.pick(String, half, "enable f16;\n", "")
@@ -394,19 +373,15 @@ def Scan.half(s: Scan) -> Bool:
 
 def rk_body(+fn: String, +part: Part, bufs: List<&2, Buf>, +sc: Scan) -> String:
   String.concat([rk_f16(Scan.half(sc)), rk_nan(), rk_inf(), String.join(List.append(&2, String, (Part.work(part)), bd_go.go((bufs), 0, Nil{})), "\n"),
-    String.concat(["\n@compute @workgroup_size(", String.join(ls_show(((Scan.sz(sc)))), ","), ") fn "]), rk_sig(fn), String.join(Part.rest(part), "\n"), "\n}"])
+    String.concat(["\n@compute @workgroup_size(", String.join(ls_show(((Scan.sz(sc)))), ","), ") fn "]), String.concat([fn, "(@builtin(workgroup_id) gindex: vec3<u32>,", "@builtin(local_invocation_id) lindex: vec3<u32>) {\n"]), String.join(Part.rest(part), "\n"), "\n}"])
 
 def render_kernel(+fn: String, +kernel: List<&2, String>, +bufs: List<&2, Buf>, +sc: Scan) -> String:
   rk_body(fn, rk_partition(kernel), bufs, sc)
 
 # :121 supported_dtypes -- `{bool, char, uchar, short, ushort, int32, uint32,
 
-def sd_go(a: Bool, +ds: List<&2, S.Dt>) -> List<&2, S.Dt>:
-  Bool.pick(List<&2, S.Dt>, a, List.append(&2, S.Dt, ds, [S.half()]), ds)
-
 def supported_dtypes(arch: String) -> List<&2, S.Dt>:
-  sd_go(String.contains(arch, "shader-f16"),
-    [S.boolean(), S.int8(), S.uint8(), S.int16(), S.uint16(), S.int32(), S.uint32(), S.single()])
+  Bool.pick(List<&2, S.Dt>, (String.contains(arch, "shader-f16")), List.append(&2, S.Dt, ([S.boolean(), S.int8(), S.uint8(), S.int16(), S.uint16(), S.int32(), S.uint32(), S.single()]), [S.half()]), ([S.boolean(), S.int8(), S.uint8(), S.int16(), S.uint16(), S.int32(), S.uint32(), S.single()]))
 
 def dt_show(go: List<&2, S.Dt>, acc: List<&2, String>) -> List<&2, String>:
   match go:
@@ -422,13 +397,6 @@ def dt_sort(xs: List<&2, String>) -> List<&2, String>:
   List.foldl(~&2, ~String, ~List<&2, String>, (acc: List<&2, String>) => (h: String) => st_ins(h, acc), xs, Nil{})
 
 # `string_rewrite.rewrite` (cstyle.py:245-250). So `ctx[x]` is not a fold and not
-
-def p_uints(+dt: S.Dt) -> Bool:
-  Bool.or(Bool.or(O.eq_dt(dt, S.uint8()), O.eq_dt(dt, S.uint16())),
-    Bool.or(O.eq_dt(dt, S.uint32()), O.eq_dt(dt, S.uint64())))
-
-def p_cuint(+dt: S.Dt) -> Bool:
-  Bool.or(Bool.or(O.eq_dt(dt, S.uint8()), O.eq_dt(dt, S.uint16())), O.eq_dt(dt, S.uint32()))
 
 def p_bsrc(+dt: S.Dt) -> Bool:
   Bool.or(Bool.or(O.eq_dt(dt, S.int16()), O.eq_dt(dt, S.uint16())), O.eq_dt(dt, S.uint32()))
@@ -461,14 +429,14 @@ def sr_idx(+dt: S.Dt, +s0: O.Op, pk: Bool, +x: String) -> String:
   Bool.pick(String, Bool.and(Bool.and(O.eq_dt(dt, S.uint32()), O.eq_op(s0, O.OpsINDEX{})), pk), x, "NOMATCH")
 
 def sr_neg(+dt: S.Dt, +x: String) -> String:
-  Bool.pick(String, p_uints(dt), String.concat(["(0-", x, ")"]), "NOMATCH")
+  Bool.pick(String, Bool.or(Bool.or(O.eq_dt(dt, S.uint8()), O.eq_dt(dt, S.uint16())), Bool.or(O.eq_dt(dt, S.uint32()), O.eq_dt(dt, S.uint64()))), String.concat(["(0-", x, ")"]), "NOMATCH")
 
 # (ops.py:632: `.cast` folds away at exactly bool/weakint/weakfloat), so this is
 def sr_cbool(+dt: S.Dt, v: Bool) -> String:
   Bool.pick(String, O.eq_dt(dt, S.boolean()), Bool.pick(String, v, "true", "false"), "NOMATCH")
 
 def sr_cuint(+dt: S.Dt, +v: H.I64) -> String:
-  Bool.pick(String, p_cuint(dt), String.concat([H.i64_dec(H.i64_of_hi_lo(0, H.lo32((v)))), "u"]), "NOMATCH")
+  Bool.pick(String, Bool.or(Bool.or(O.eq_dt(dt, S.uint8()), O.eq_dt(dt, S.uint16())), O.eq_dt(dt, S.uint32())), String.concat([H.i64_dec(H.i64_of_hi_lo(0, H.lo32((v)))), "u"]), "NOMATCH")
 
 def sr_ci32.trunc(+v: H.I64) -> H.I64: H.i64_of_i32(H.lo32(v))
 
@@ -590,12 +558,8 @@ def u32_show(us: List<&2, U32>) -> List<&2, String>:
     case Nil{}: Nil{}
     case h <> t: U32.show(h) <> u32_show(t)
 
-def r_pk1(+nm: String, +d: S.Dt, +a: S.Addr, pk: String, bm: String) -> String:
-  String.concat([r("is_packed " ++ nm, bs(is_packed(d, a)), pk),
-    r("buf_map " ++ nm, buf_map(16, d, a), bm)])
-
 def r_pk(+nm: String, +d: S.Dt, +a: S.Addr, pk: String, bm: String) -> String:
-  r_pk1(nm, d, a, pk, bm)
+  String.concat([r("is_packed " ++ nm, bs(is_packed(d, a)), pk), r("buf_map " ++ nm, buf_map(16, d, a), bm)])
 
 def r_ps(+nm: String, +d: S.Dt, +a: S.Addr, +n: U32, py: String) -> String:
   r("packed_size " ++ nm, U32.show(packed_size(n, d, a)), py)
@@ -604,37 +568,7 @@ def r_pk8(+nm: String, +d: S.Dt, pg: String, pl: String, pr: String, bg: String,
   String.concat([r_pk(nm ++ " GLOBAL", d, S.AGlobal{}, pg, bg), r_pk(nm ++ " LOCAL", d, S.ALocal{}, pl, bl),
     r_pk(nm ++ " REG", d, S.AReg{}, pr, br)])
 
-def r_pk_all() -> String:
-  String.concat([
-    r_pk8("uchar", S.uint8(), "True", "True", "False", "atomic<u32>", "atomic<u32>", "u32"),
-    r_pk8("char", S.int8(), "True", "True", "False", "atomic<u32>", "atomic<u32>", "i32"),
-    r_pk8("ushort", S.uint16(), "True", "True", "False", "atomic<u32>", "atomic<u32>", "u32"),
-    r_pk8("short", S.int16(), "True", "True", "False", "atomic<u32>", "atomic<u32>", "i32"),
-    r_pk8("bool", S.boolean(), "True", "True", "False", "atomic<u32>", "atomic<u32>", "bool"),
-    r_pk8("half", S.half(), "False", "False", "False", "f16", "f16", "f16"),
-    r_pk8("float", S.single(), "False", "False", "False", "f32", "f32", "f32"),
-    r_pk8("int32", S.int32(), "False", "False", "False", "i32", "i32", "i32")])
-
-def r_ps_all() -> String:
-  String.concat([r_ps("uchar 16", S.uint8(), S.AGlobal{}, 16, "4"),
-    r_ps("uchar 17", S.uint8(), S.AGlobal{}, 17, "5"),
-    r_ps("ushort 16", S.uint16(), S.AGlobal{}, 16, "8"),
-    r_ps("ushort 17", S.uint16(), S.AGlobal{}, 17, "9"),
-    r_ps("half 16", S.half(), S.AGlobal{}, 16, "16"),
-    r_ps("half 17", S.half(), S.AGlobal{}, 17, "17"),
-    r_ps("float 16", S.single(), S.AGlobal{}, 16, "16"),
-    r_ps("int32 16", S.int32(), S.AGlobal{}, 16, "16"),
-    r_ps("uchar 16 REG", S.uint8(), S.AReg{}, 16, "16")])
-
 def r_sz(us: List<&2, U32>) -> String: String.join(u32_show(us), ",")
-
-def r_rk_sz(+f: Fx) -> String:
-  r("rk_sz mixed", r_sz(rk_sz(Fx.ar(f), fx_tb(f), fx_uops(f))), "8,2")
-
-def r_rk_half(+f: Fx) -> String:
-  r("rk_half mixed", bs(rk_half(Fx.ar(f), fx_tb(f), fx_uops(f))), "True")
-
-def r_rk_half_no(+ar: O.Arena) -> String: r("rk_half none", bs(rk_half(ar, F.UOp.fold(ar), Nil{})), "False")
 
 def bufs_alu() -> List<&2, Buf>:
   [Buf{"data0_4", S.single(), S.AGlobal{}, 4}, Buf{"data1_4", S.single(), S.AGlobal{}, 4},
@@ -662,27 +596,9 @@ def r_pt() -> String:
 # A MODULE ROW has no `py=` half, and that is deliberate. The expectation for
 def rk_row(nm: String, got: String) -> String: String.concat([nm, " = [", got, "]\n"])
 
-def r_rk_mixed(+f: Fx) -> String:
-  rk_row("rk mixed", one_line(render_kernel("K_mixed", kern_mixed(), [Buf{"data0_16", S.uint8(), S.AGlobal{}, 16}, Buf{"t0", S.single(), S.ALocal{}, 1}],
-    rk_scan(Fx.ar(f), fx_tb(f), fx_uops(f)))))
-
 def r_tm1(+nm: String, +d: S.Dt, py: String) -> String: r("type_map " ++ nm, type_map(d), py)
 
-def r_tms() -> String:
-  String.concat([r_tm1("float", S.single(), "f32"), r_tm1("uchar", S.uint8(), "u32"),
-    r_tm1("ushort", S.uint16(), "u32"), r_tm1("short", S.int16(), "i32"),
-    r_tm1("char", S.int8(), "i32"), r_tm1("int32", S.int32(), "i32"),
-    r_tm1("uint32", S.uint32(), "u32"), r_tm1("bool", S.boolean(), "bool"),
-    r_tm1("half", S.half(), "f16")])
-
 def r_rc1(+nm: String, +d: S.Dt, py: String) -> String: r("render_cast " ++ nm, render_cast(d, "V"), py)
-
-def r_rcs() -> String:
-  String.concat([r_rc1("uchar", S.uint8(), "(u32(V)&255u)"), r_rc1("ushort", S.uint16(), "(u32(V)&65535u)"),
-    r_rc1("char", S.int8(), "(((i32(V)&255)^128)-128)"),
-    r_rc1("short", S.int16(), "(((i32(V)&65535)^32768)-32768)"),
-    r_rc1("int32", S.int32(), "i32(V)"), r_rc1("uint32", S.uint32(), "u32(V)"),
-    r_rc1("float", S.single(), "f32(V)"), r_rc1("half", S.half(), "f16(V)")])
 
 def r_consts() -> String:
   String.concat([r("barrier", barrier(), "workgroupBarrier();"), r("nan", nan(), "nan()"),
@@ -693,11 +609,6 @@ def r_consts() -> String:
 def r_pf3(+nm: String, +d: S.Dt, e: String, w: String, k: String) -> String:
   String.concat([r("pf_elems " ++ nm, U32.show(pf_elems(d)), e),
     r("pf_width " ++ nm, U32.show(pf_width(d)), w), r("pf_mask " ++ nm, U32.show(pf_mask(d)), k)])
-
-def r_pfs() -> String:
-  String.concat([r_pf3("uchar", S.uint8(), "4", "8", "255"), r_pf3("char", S.int8(), "4", "8", "255"),
-    r_pf3("ushort", S.uint16(), "2", "16", "65535"), r_pf3("short", S.int16(), "2", "16", "65535"),
-    r_pf3("half", S.half(), "2", "16", "65535"), r_pf3("int32", S.int32(), "1", "32", "4294967295")])
 
 def r_wm(+mask: U32, +shift: U32, py: String) -> String:
   r("wmask " ++ U32.show(mask) ++ "_" ++ U32.show(shift), U32.show(U32.xor(U32.shln((mask), U32.to_nat((shift))), 4294967295)), py)
@@ -712,39 +623,11 @@ def r_nan5(+nm: String, +d: S.Dt, b: String, e: String, m: String, k: String, t:
     r("nan_thr " ++ nm, H.i64_dec(nan_thr(d)), t)])
 
 # `nan_mask` and `nan_thr` are 64-bit answers and they print in decimal, so the two
-def r_nans() -> String:
-  String.concat([r_nan5("float", S.single(), "32", "8", "23", "2147483647", "2139095040"),
-    r_nan5("half", S.half(), "16", "5", "10", "32767", "31744"),
-    r_nan5("bfloat16", S.bfloat16(), "16", "8", "7", "32767", "32640"),
-    r_nan5("double", S.double(), "64", "11", "52", "9223372036854775807", "9218868437227405312")])
-
 # `getattr(dtypes, f"uint{bs}")` -- the bitcast TARGET of the whole rule.
-def r_nan_uint() -> String:
-  String.concat([r("nan_uint float", dt_name(nan_uint(S.single())), "u32"),
-    r("nan_uint half", dt_name(nan_uint(S.half())), "u16"),
-    r("nan_uint double", dt_name(nan_uint(S.double())), "u64")])
-
 def r_cfo1(+op: O.Op, py: String) -> String:
   r("code_for_op " ++ O.Ops.name.of(op), code_for_op.of(op, "A", "B", "C"), py)
 
-def r_cfos() -> String:
-  String.concat([r_cfo1(O.OpsSQRT{}, "sqrt(A)"), r_cfo1(O.OpsRECIP{}, "(1/A)"), r_cfo1(O.OpsNEG{}, "-A"),
-    r_cfo1(O.OpsEXP2{}, "exp2(A)"), r_cfo1(O.OpsLOG2{}, "log2(A)"), r_cfo1(O.OpsSIN{}, "sin(A)"),
-    r_cfo1(O.OpsTRUNC{}, "trunc(A)"), r_cfo1(O.OpsAND{}, "(A&B)"), r_cfo1(O.OpsXOR{}, "(A^B)"),
-    r_cfo1(O.OpsOR{}, "(A|B)"), r_cfo1(O.OpsADD{}, "(A+B)"), r_cfo1(O.OpsSUB{}, "(A-B)"),
-    r_cfo1(O.OpsMUL{}, "(A*B)"), r_cfo1(O.OpsTRUNCMOD{}, "(A%B)"), r_cfo1(O.OpsTRUNCDIV{}, "(A/B)"),
-    r_cfo1(O.OpsFDIV{}, "(A/B)"),
-    r_cfo1(O.OpsCMPNE{}, "(A!=B)"), r_cfo1(O.OpsSHR{}, "(A>>B)"), r_cfo1(O.OpsSHL{}, "(A<<B)"),
-    r_cfo1(O.OpsCMPLT{}, "(A<B)"), r_cfo1(O.OpsCMPEQ{}, "(A==B)"), r_cfo1(O.OpsWHERE{}, "select(C,B,A)"),
-    r_cfo1(O.OpsLOAD{}, "UNHANDLED(Ops.LOAD)"),
-    r_cfo1(O.OpsMAX{}, "UNHANDLED(Ops.MAX)"), r_cfo1(O.OpsPOW{}, "UNHANDLED(Ops.POW)")])
-
 def r_wi1(+k: String, isg: Bool, x: U32, py: String) -> String: r("workitem " ++ k, code_for_workitem(isg, x), py)
-
-def r_wis() -> String:
-  String.concat([r_wi1("g0", True{}, 0, "i32(gindex.x)"), r_wi1("g1", True{}, 1, "i32(gindex.y)"),
-    r_wi1("g2", True{}, 2, "i32(gindex.z)"), r_wi1("l0", False{}, 0, "i32(lindex.x)"),
-    r_wi1("l1", False{}, 1, "i32(lindex.y)"), r_wi1("l2", False{}, 2, "i32(lindex.z)")])
 
 # the IndexError arm of `'xyz'[int(x)]`.
 def r_sd1(+arch: String, py: String) -> String: r("supported_dtypes " ++ arch, String.join(dt_sort(dt_show((supported_dtypes(arch)), Nil{})), ","), py)
@@ -753,10 +636,6 @@ def r_sds() -> String:
   String.concat([r_sd1("", "bool,f32,i16,i32,i8,u16,u32,u8"),
     r_sd1("shader-f16", "bool,f16,f32,i16,i32,i8,u16,u32,u8")])
 
-def r_rds() -> String:
-  String.concat([r("render_dtype float", render_dtype(S.single(), True{}), "var"),
-    r("_render_dtype uchar global", _render_dtype(S.uint8(), 1, S.AGlobal{}, True{}, True{}, Nil{}), "var")])
-
 # `self.r[key]` dict (cstyle.py:207), and the oracle puts THE SAME LITERAL in
 
 def r_sr(+nm: String, got: String, py: String) -> String: r("sr " ++ nm, got, py)
@@ -764,45 +643,13 @@ def r_sr(+nm: String, got: String, py: String) -> String: r("sr " ++ nm, got, py
 def r_srneg(i: U32, +nm: String, got: String, py: String) -> String:
   r("srneg " ++ U32.show(i) ++ " " ++ nm, got, py)
 
-def r_srneg_0() -> String:
-  String.concat([r_srneg(0, "cast i32", sr_idx(S.int32(), O.OpsINDEX{}, True{}, "B[1]"), "NOMATCH"),
-    r_srneg(1, "neg f32", sr_neg(S.single(), "S"), "NOMATCH"),
-    r_srneg(2, "cast i32", sr_cbool(S.int32(), True{}), "NOMATCH"),
-    r_srneg(3, "cast i32", sr_cuint(S.int32(), H.i64_of_hi_lo(0, 3)), "NOMATCH"),
-    r_srneg(4, "cast u32", sr_ci32(S.uint32(), H.i64_of_hi_lo(0, 3)), "NOMATCH"),
-    r_srneg(5, "const", sr_buffer(O.OpsCONST{}, "data0_16", 16, S.uint8(), S.AGlobal{}), "NOMATCH"),
-    r_srneg(6, "bitcast u32", sr_bhalf(S.uint32(), S.uint32(), "S"), "NOMATCH"),
-    r_srneg(7, "bitcast half", sr_buchar(S.half(), "S"), "NOMATCH"),
-    r_srneg(8, "bitcast uchar", sr_bchar(S.uint8(), "S"), "NOMATCH"),
-    r_srneg(9, "bitcast half", sr_bushort(S.half(), S.uint32(), "S"), "NOMATCH"),
-    r_srneg(10, "bitcast half", sr_bshort(S.half(), S.uint32(), "S"), "NOMATCH"),
-    r_srneg(11, "const", sr_bany(O.OpsCONST{}, S.single(), "S"), "NOMATCH"),
-    r_srneg(12, "load 2", sr_lgate(1, "B[1]", "B[1]", 16, S.uint8(), S.AGlobal{}, "V", "G"), "NOMATCH"),
-    r_srneg(13, "load 3", sr_load(3, "B[1]", 16, S.uint8(), S.AGlobal{}), "NOMATCH"),
-    r_srneg(14, "store u8", one_line(sr_rmw(O.OpsCONST{}, O.OpsINDEX{}, True{}, False{}, "B[1]", "W", "NV")), "NOMATCH"),
-    r_srneg(15, "store 3", sr_store(3, "B", "V"), "NOMATCH"),
-    r_srneg(16, "const", sr_index(O.OpsCONST{}, True{}, "B", "(I0+I1)"), "NOMATCH")])
-
 # rules 0-2: the packed INDEX, the unsigned negation, the bool CONST
-def r_sr_0() -> String:
-  String.concat([r_sr("idx packed", sr_idx(S.uint32(), O.OpsINDEX{}, True{}, "B[1]"), "B[1]"),
-    r_sr("idx plain", sr_idx(S.uint32(), O.OpsINDEX{}, False{}, "B[1]"), "NOMATCH"),
-    r_sr("neg", sr_neg(S.uint32(), "X"), "(0-X)"),
-    r_sr("cbool 1", sr_cbool(S.boolean(), True{}), "true"), r_sr("cbool 0", sr_cbool(S.boolean(), False{}), "false")])
-
 # rules 3-4: the two CONST casts. the fixture is the weakint CONST's own value as
 def r_cu1(+nm: String, hi: U32, lo: U32, py: String) -> String:
   r("sr cuchar " ++ nm, sr_cuint(S.uint32(), H.i64_of_hi_lo(hi, lo)), py)
 
 def r_ci1(+nm: String, hi: U32, lo: U32, py: String) -> String:
   r("sr ci32 " ++ nm, sr_ci32(S.int32(), H.i64_of_hi_lo(hi, lo)), py)
-
-def r_sr_3() -> String:
-  String.concat([r_cu1("255", 0, 255, "255u"), r_cu1("-1", 4294967295, 4294967295, "4294967295u"),
-    r_cu1("4294967295", 0, 4294967295, "4294967295u"), r_cu1("4294967296", 1, 0, "0u"),
-    r_ci1("7", 0, 7, "7"),
-    r_ci1("-3", 4294967295, 4294967293, "i32(-3)"), r_ci1("4294967295", 0, 4294967295, "i32(-1)"),
-    r_ci1("4294967296", 1, 0, "0")])
 
 def r_sb1(+nm: String, +bn: String, +d: S.Dt, a: S.Addr, n: U32, py: String) -> String:
   r("sr buffer " ++ nm, sr_buffer(O.OpsBUFFER{}, bn, n, d, a), py)
@@ -812,23 +659,6 @@ def r_sr_5() -> String:
     r_sb1("local", "t0", S.single(), S.ALocal{}, 1, "var<workgroup> t0: array<f32,1>;"),
     r_sb1("reg", "r0", S.single(), S.AReg{}, 1, "var r0: array<f32,1>;")])
 
-def r_sr_6() -> String:
-  String.concat([r_sr("bhalf", sr_bhalf(S.half(), S.uint32(), "S"), "bitcast<vec2<f16>>(S)[0]"),
-    r_sr("buchar", sr_buchar(S.uint8(), "S"), "bitcast<u32>(S&0xFF)"),
-    r_sr("bchar", sr_bchar(S.int8(), "S"), "((i32(S&0xFF)<<24)>>24)"),
-    r_sr("bushort", sr_bushort(S.uint16(), S.int32(), "S"), "bitcast<u32>(S&0xFFFF)"),
-    r_sr("bushort half", sr_bushort(S.uint16(), S.half(), "S"), "bitcast<u32>(vec2<f16>(S,0))"),
-    r_sr("bshort", sr_bshort(S.int16(), S.int32(), "S"), "((i32(S&0xFFFF)<<16)>>16)"),
-    r_sr("bshort half", sr_bshort(S.int16(), S.half(), "S"), "bitcast<i32>(vec2<f16>(S,0))"),
-    r_sr("bany", sr_bany(O.OpsBITCAST{}, S.single(), "S"), "bitcast<f32>(S)")])
-
-def r_sr_12() -> String:
-  String.concat([r_sr("lgate packed", sr_lgate(3, "B[1]", "B[1]", 16, S.uint8(), S.AGlobal{}, "V", "G"),
-      "select(V, atomicLoad(&B[1]), G)"),
-    r_sr("lgate plain", sr_lgate(3, "B[1]", "B[1]", 16, S.single(), S.AGlobal{}, "V", "G"), "select(V, B[1], G)"),
-    r_sr("load packed", sr_load(1, "B[1]", 16, S.uint8(), S.AGlobal{}), "atomicLoad(&B[1])"),
-    r_sr("load plain", sr_load(1, "B[1]", 16, S.single(), S.AGlobal{}), "B[1]")])
-
 def r_sr_14() -> String:
   String.concat([r_sr("rmw nv", one_line(sr_rmw(O.OpsAND{}, O.OpsCAST{}, True{}, True{}, "B[1]", "W", "NV")),
       "atomicAnd(&B[1],W);\\n  atomicAdd(&B[1],NV);"),
@@ -836,25 +666,10 @@ def r_sr_14() -> String:
     r_sr("rmw plain", sr_rmw(O.OpsCONST{}, O.OpsINDEX{}, False{}, False{}, "B", "W", "NV"), "NOMATCH"),
     r_sr("store", sr_store(2, "B", "V"), "B = V;")])
 
-def r_sr_16() -> String:
-  String.concat([r_sr("index add", sr_index(O.OpsINDEX{}, True{}, "B", "(I0+I1)"), "B[I0+I1]"),
-    r_sr("index const", sr_index(O.OpsINDEX{}, False{}, "B", "I0"), "B[I0]"),
-    r_sr("index unbalanced", sr_index(O.OpsINDEX{}, True{}, "B", "(I0)+(I1)"), "B[(I0)+(I1)]")])
-
 # THE ORDER, AS THREE ROWS, and they are the only rows here that are not a
-def r_sr_pick() -> String:
-  String.concat([r_sr("pick bitcast", String.join(u32_show([sr_pick_bitcast(S.half(), S.uint32()),
-    sr_pick_bitcast(S.uint8(), S.uint32()), sr_pick_bitcast(S.int8(), S.uint32()),
-    sr_pick_bitcast(S.uint16(), S.uint32()), sr_pick_bitcast(S.int16(), S.uint32()),
-    sr_pick_bitcast(S.single(), S.half()), sr_pick_bitcast(S.half(), S.half())]), ","),
-    "6,7,8,9,10,11,11"),
-    r_sr("pick load", String.join(u32_show([sr_pick_load(3), sr_pick_load(1)]), ","), "12,13"),
-    r_sr("pick store", String.join(u32_show([sr_pick_store(2, O.OpsAND{}, O.OpsCAST{}),
-      sr_pick_store(2, O.OpsCONST{}, O.OpsINDEX{})]), ","), "14,15")])
-
 def rows() -> String:
   +fx = fx_mixed()
-  String.concat([r_tms(), r_tm1("double", S.double(), "UNHANDLED(dtypes.f64)"), r_rcs(), r_consts(), r_pfs(), r_wms(), r_nans(), r_nan_uint(),
-    r_cfos(), r_wis(), r_wi1("l3", False{}, 3, ""), r_sds(), r_rds(), r_pk_all(), r_ps_all(), r("rk_sz none", r_sz(rk_sz_pad(Nil{})), "1"), r_rk_sz(fx), r_rk_half(fx),
-    r_rk_half_no(O.Arena.empty()), r_bd(), r_pt(), rk_row("rk alu", one_line(render_kernel("E_4", kern_alu(), bufs_alu(), Scan{[1], False{}}))), r_rk_mixed(fx), rk_row("rk empty", one_line(render_kernel("K_empty", Nil{}, Nil{}, Scan{[1], False{}}))), String.concat([r_sr_0(), r_sr_3(), r_sr_5(), r_sr_6(), r_sr_12(), r_sr_14(), r_sr_16(), r_sr_pick()]), r_srneg_0()])
+  String.concat([String.concat([r_tm1("float", S.single(), "f32"), r_tm1("uchar", S.uint8(), "u32"), r_tm1("ushort", S.uint16(), "u32"), r_tm1("short", S.int16(), "i32"), r_tm1("char", S.int8(), "i32"), r_tm1("int32", S.int32(), "i32"), r_tm1("uint32", S.uint32(), "u32"), r_tm1("bool", S.boolean(), "bool"), r_tm1("half", S.half(), "f16")]), r_tm1("double", S.double(), "UNHANDLED(dtypes.f64)"), String.concat([r_rc1("uchar", S.uint8(), "(u32(V)&255u)"), r_rc1("ushort", S.uint16(), "(u32(V)&65535u)"), r_rc1("char", S.int8(), "(((i32(V)&255)^128)-128)"), r_rc1("short", S.int16(), "(((i32(V)&65535)^32768)-32768)"), r_rc1("int32", S.int32(), "i32(V)"), r_rc1("uint32", S.uint32(), "u32(V)"), r_rc1("float", S.single(), "f32(V)"), r_rc1("half", S.half(), "f16(V)")]), r_consts(), String.concat([r_pf3("uchar", S.uint8(), "4", "8", "255"), r_pf3("char", S.int8(), "4", "8", "255"), r_pf3("ushort", S.uint16(), "2", "16", "65535"), r_pf3("short", S.int16(), "2", "16", "65535"), r_pf3("half", S.half(), "2", "16", "65535"), r_pf3("int32", S.int32(), "1", "32", "4294967295")]), r_wms(), String.concat([r_nan5("float", S.single(), "32", "8", "23", "2147483647", "2139095040"), r_nan5("half", S.half(), "16", "5", "10", "32767", "31744"), r_nan5("bfloat16", S.bfloat16(), "16", "8", "7", "32767", "32640"), r_nan5("double", S.double(), "64", "11", "52", "9223372036854775807", "9218868437227405312")]), String.concat([r("nan_uint float", dt_name(nan_uint(S.single())), "u32"), r("nan_uint half", dt_name(nan_uint(S.half())), "u16"), r("nan_uint double", dt_name(nan_uint(S.double())), "u64")]),
+    String.concat([r_cfo1(O.OpsSQRT{}, "sqrt(A)"), r_cfo1(O.OpsRECIP{}, "(1/A)"), r_cfo1(O.OpsNEG{}, "-A"), r_cfo1(O.OpsEXP2{}, "exp2(A)"), r_cfo1(O.OpsLOG2{}, "log2(A)"), r_cfo1(O.OpsSIN{}, "sin(A)"), r_cfo1(O.OpsTRUNC{}, "trunc(A)"), r_cfo1(O.OpsAND{}, "(A&B)"), r_cfo1(O.OpsXOR{}, "(A^B)"), r_cfo1(O.OpsOR{}, "(A|B)"), r_cfo1(O.OpsADD{}, "(A+B)"), r_cfo1(O.OpsSUB{}, "(A-B)"), r_cfo1(O.OpsMUL{}, "(A*B)"), r_cfo1(O.OpsTRUNCMOD{}, "(A%B)"), r_cfo1(O.OpsTRUNCDIV{}, "(A/B)"), r_cfo1(O.OpsFDIV{}, "(A/B)"), r_cfo1(O.OpsCMPNE{}, "(A!=B)"), r_cfo1(O.OpsSHR{}, "(A>>B)"), r_cfo1(O.OpsSHL{}, "(A<<B)"), r_cfo1(O.OpsCMPLT{}, "(A<B)"), r_cfo1(O.OpsCMPEQ{}, "(A==B)"), r_cfo1(O.OpsWHERE{}, "select(C,B,A)"), r_cfo1(O.OpsLOAD{}, "UNHANDLED(Ops.LOAD)"), r_cfo1(O.OpsMAX{}, "UNHANDLED(Ops.MAX)"), r_cfo1(O.OpsPOW{}, "UNHANDLED(Ops.POW)")]), String.concat([r_wi1("g0", True{}, 0, "i32(gindex.x)"), r_wi1("g1", True{}, 1, "i32(gindex.y)"), r_wi1("g2", True{}, 2, "i32(gindex.z)"), r_wi1("l0", False{}, 0, "i32(lindex.x)"), r_wi1("l1", False{}, 1, "i32(lindex.y)"), r_wi1("l2", False{}, 2, "i32(lindex.z)")]), r_wi1("l3", False{}, 3, ""), r_sds(), String.concat([r("render_dtype float", render_dtype(S.single(), True{}), "var"), r("_render_dtype uchar global", _render_dtype(S.uint8(), 1, S.AGlobal{}, True{}, True{}, Nil{}), "var")]), String.concat([ r_pk8("uchar", S.uint8(), "True", "True", "False", "atomic<u32>", "atomic<u32>", "u32"), r_pk8("char", S.int8(), "True", "True", "False", "atomic<u32>", "atomic<u32>", "i32"), r_pk8("ushort", S.uint16(), "True", "True", "False", "atomic<u32>", "atomic<u32>", "u32"), r_pk8("short", S.int16(), "True", "True", "False", "atomic<u32>", "atomic<u32>", "i32"), r_pk8("bool", S.boolean(), "True", "True", "False", "atomic<u32>", "atomic<u32>", "bool"), r_pk8("half", S.half(), "False", "False", "False", "f16", "f16", "f16"), r_pk8("float", S.single(), "False", "False", "False", "f32", "f32", "f32"), r_pk8("int32", S.int32(), "False", "False", "False", "i32", "i32", "i32")]), String.concat([r_ps("uchar 16", S.uint8(), S.AGlobal{}, 16, "4"), r_ps("uchar 17", S.uint8(), S.AGlobal{}, 17, "5"), r_ps("ushort 16", S.uint16(), S.AGlobal{}, 16, "8"), r_ps("ushort 17", S.uint16(), S.AGlobal{}, 17, "9"), r_ps("half 16", S.half(), S.AGlobal{}, 16, "16"), r_ps("half 17", S.half(), S.AGlobal{}, 17, "17"), r_ps("float 16", S.single(), S.AGlobal{}, 16, "16"), r_ps("int32 16", S.int32(), S.AGlobal{}, 16, "16"), r_ps("uchar 16 REG", S.uint8(), S.AReg{}, 16, "16")]), r("rk_sz none", r_sz(rk_sz_pad(Nil{})), "1"), r("rk_sz mixed", r_sz(rk_sz(Fx.ar(fx), fx_tb(fx), fx_uops(fx))), "8,2"), r("rk_half mixed", bs(rk_half(Fx.ar(fx), fx_tb(fx), fx_uops(fx))), "True"),
+    r("rk_half none", bs(rk_half((O.Arena.empty()), F.UOp.fold((O.Arena.empty())), Nil{})), "False"), r_bd(), r_pt(), rk_row("rk alu", one_line(render_kernel("E_4", kern_alu(), bufs_alu(), Scan{[1], False{}}))), rk_row("rk mixed", one_line(render_kernel("K_mixed", kern_mixed(), [Buf{"data0_16", S.uint8(), S.AGlobal{}, 16}, Buf{"t0", S.single(), S.ALocal{}, 1}], rk_scan(Fx.ar(fx), fx_tb(fx), fx_uops(fx))))), rk_row("rk empty", one_line(render_kernel("K_empty", Nil{}, Nil{}, Scan{[1], False{}}))), String.concat([String.concat([r_sr("idx packed", sr_idx(S.uint32(), O.OpsINDEX{}, True{}, "B[1]"), "B[1]"), r_sr("idx plain", sr_idx(S.uint32(), O.OpsINDEX{}, False{}, "B[1]"), "NOMATCH"), r_sr("neg", sr_neg(S.uint32(), "X"), "(0-X)"), r_sr("cbool 1", sr_cbool(S.boolean(), True{}), "true"), r_sr("cbool 0", sr_cbool(S.boolean(), False{}), "false")]), String.concat([r_cu1("255", 0, 255, "255u"), r_cu1("-1", 4294967295, 4294967295, "4294967295u"), r_cu1("4294967295", 0, 4294967295, "4294967295u"), r_cu1("4294967296", 1, 0, "0u"), r_ci1("7", 0, 7, "7"), r_ci1("-3", 4294967295, 4294967293, "i32(-3)"), r_ci1("4294967295", 0, 4294967295, "i32(-1)"), r_ci1("4294967296", 1, 0, "0")]), r_sr_5(), String.concat([r_sr("bhalf", sr_bhalf(S.half(), S.uint32(), "S"), "bitcast<vec2<f16>>(S)[0]"), r_sr("buchar", sr_buchar(S.uint8(), "S"), "bitcast<u32>(S&0xFF)"), r_sr("bchar", sr_bchar(S.int8(), "S"), "((i32(S&0xFF)<<24)>>24)"), r_sr("bushort", sr_bushort(S.uint16(), S.int32(), "S"), "bitcast<u32>(S&0xFFFF)"), r_sr("bushort half", sr_bushort(S.uint16(), S.half(), "S"), "bitcast<u32>(vec2<f16>(S,0))"), r_sr("bshort", sr_bshort(S.int16(), S.int32(), "S"), "((i32(S&0xFFFF)<<16)>>16)"), r_sr("bshort half", sr_bshort(S.int16(), S.half(), "S"), "bitcast<i32>(vec2<f16>(S,0))"), r_sr("bany", sr_bany(O.OpsBITCAST{}, S.single(), "S"), "bitcast<f32>(S)")]), String.concat([r_sr("lgate packed", sr_lgate(3, "B[1]", "B[1]", 16, S.uint8(), S.AGlobal{}, "V", "G"), "select(V, atomicLoad(&B[1]), G)"), r_sr("lgate plain", sr_lgate(3, "B[1]", "B[1]", 16, S.single(), S.AGlobal{}, "V", "G"), "select(V, B[1], G)"), r_sr("load packed", sr_load(1, "B[1]", 16, S.uint8(), S.AGlobal{}), "atomicLoad(&B[1])"), r_sr("load plain", sr_load(1, "B[1]", 16, S.single(), S.AGlobal{}), "B[1]")]), r_sr_14(), String.concat([r_sr("index add", sr_index(O.OpsINDEX{}, True{}, "B", "(I0+I1)"), "B[I0+I1]"), r_sr("index const", sr_index(O.OpsINDEX{}, False{}, "B", "I0"), "B[I0]"), r_sr("index unbalanced", sr_index(O.OpsINDEX{}, True{}, "B", "(I0)+(I1)"), "B[(I0)+(I1)]")]), String.concat([r_sr("pick bitcast", String.join(u32_show([sr_pick_bitcast(S.half(), S.uint32()), sr_pick_bitcast(S.uint8(), S.uint32()), sr_pick_bitcast(S.int8(), S.uint32()), sr_pick_bitcast(S.uint16(), S.uint32()), sr_pick_bitcast(S.int16(), S.uint32()), sr_pick_bitcast(S.single(), S.half()), sr_pick_bitcast(S.half(), S.half())]), ","), "6,7,8,9,10,11,11"), r_sr("pick load", String.join(u32_show([sr_pick_load(3), sr_pick_load(1)]), ","), "12,13"), r_sr("pick store", String.join(u32_show([sr_pick_store(2, O.OpsAND{}, O.OpsCAST{}), sr_pick_store(2, O.OpsCONST{}, O.OpsINDEX{})]), ","), "14,15")])]), String.concat([r_srneg(0, "cast i32", sr_idx(S.int32(), O.OpsINDEX{}, True{}, "B[1]"), "NOMATCH"), r_srneg(1, "neg f32", sr_neg(S.single(), "S"), "NOMATCH"), r_srneg(2, "cast i32", sr_cbool(S.int32(), True{}), "NOMATCH"), r_srneg(3, "cast i32", sr_cuint(S.int32(), H.i64_of_hi_lo(0, 3)), "NOMATCH"), r_srneg(4, "cast u32", sr_ci32(S.uint32(), H.i64_of_hi_lo(0, 3)), "NOMATCH"), r_srneg(5, "const", sr_buffer(O.OpsCONST{}, "data0_16", 16, S.uint8(), S.AGlobal{}), "NOMATCH"), r_srneg(6, "bitcast u32", sr_bhalf(S.uint32(), S.uint32(), "S"), "NOMATCH"), r_srneg(7, "bitcast half", sr_buchar(S.half(), "S"), "NOMATCH"), r_srneg(8, "bitcast uchar", sr_bchar(S.uint8(), "S"), "NOMATCH"), r_srneg(9, "bitcast half", sr_bushort(S.half(), S.uint32(), "S"), "NOMATCH"), r_srneg(10, "bitcast half", sr_bshort(S.half(), S.uint32(), "S"), "NOMATCH"), r_srneg(11, "const", sr_bany(O.OpsCONST{}, S.single(), "S"), "NOMATCH"), r_srneg(12, "load 2", sr_lgate(1, "B[1]", "B[1]", 16, S.uint8(), S.AGlobal{}, "V", "G"), "NOMATCH"), r_srneg(13, "load 3", sr_load(3, "B[1]", 16, S.uint8(), S.AGlobal{}), "NOMATCH"), r_srneg(14, "store u8", one_line(sr_rmw(O.OpsCONST{}, O.OpsINDEX{}, True{}, False{}, "B[1]", "W", "NV")), "NOMATCH"), r_srneg(15, "store 3", sr_store(3, "B", "V"), "NOMATCH"), r_srneg(16, "const", sr_index(O.OpsCONST{}, True{}, "B", "(I0+I1)"), "NOMATCH")])])
 

@@ -179,10 +179,6 @@ def Tr.seq.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&
 def Tr.seq(+k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
   Tr.seq.go(List.length(&2, Call, cs), k, cs, Nil{})
 
-def Tr.has.step.same(+c: Call, +w: Call) -> Bool:
-  Bool.and(Bool.and(U32.is_eq(Call.k(c), Call.k(w)), U32.is_eq(Call.a(c), Call.a(w))),
-           Bool.and(U32.is_eq(Call.b(c), Call.b(w)), U32.is_eq(Call.c(c), Call.c(w))))
-
 def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
   match same:
     case True{}: Nat.add(at, 1n)
@@ -191,7 +187,7 @@ def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
 def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
   match m:
     case None{}: at
-    case Some{+want}: Tr.has.step.hit(Tr.has.step.same(c, want), at)
+    case Some{+want}: Tr.has.step.hit(Bool.and(Bool.and(U32.is_eq(Call.k(c), Call.k(want)), U32.is_eq(Call.a(c), Call.a(want))), Bool.and(U32.is_eq(Call.b(c), Call.b(want)), U32.is_eq(Call.c(c), Call.c(want)))), at)
 
 def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
               +at: Nat) -> Bool:
@@ -475,12 +471,10 @@ def seenq.go(n: Nat, +bs: List<&2, E>, +dev: U32, +q: U32, hit: Bool) -> Bool:
         case Nil{}: hit
         case b <> t: seenq.go(m, t, dev, q, Bool.or(hit, is_pair(b, dev, q)))
 
-def seenq(+bs: List<&2, E>, dev: U32, +q: U32) -> Bool: seenq.go(List.length(&2, E, bs), bs, dev, q, False{})
-
 def ehd(+xs: List<&2, E>) -> E: Maybe.default(&2, E, (List.head(&2, E, xs)), E{0, 0, 0, 0})
 
 def qlist.new(+b: E, +t: List<&2, E>, +dev: U32) -> Bool:
-  Bool.and(U32.is_eq(E.dev(b), dev), Bool.not(seenq(t, dev, E.q(b))))
+  Bool.and(U32.is_eq(E.dev(b), dev), Bool.not(seenq.go(List.length(&2, E, t), t, dev, (E.q(b)), False{})))
 
 def qlist.next(+rest: List<&2, E>, +dev: U32) -> Bool:
   qlist.new(ehd(rest), List.tail(&2, E, rest), dev)
@@ -567,18 +561,11 @@ def lasttag.go(n: Nat, +bs: List<&2, E>, +dev: U32, +q: U32, +tag: U32, got: U32
         case +b <> t: lasttag.go(m, t, dev, q, U32.add(tag, 1),
                                 Bool.pick(U32, is_pair(b, dev, q), tag, got))
 
-def lasttag(+bs: List<&2, E>, dev: U32, q: U32) -> U32:
-  lasttag.go(List.length(&2, E, bs), bs, dev, q, 0, 0)
-
-
-def same_slot(+bs: List<&2, E>, +t: U32, +tag: U32) -> Bool:
-  Bool.and(U32.is_lt(t, tag), is_pair(elem(bs, t), E.dev(elem(bs, tag)), E.q(elem(bs, tag))))
-
 def prevt.go(n: Nat, +bs: List<&2, E>, +tag: U32, +t: U32, best: U32) -> U32:
   match n:
     case 0n: best
     case 1n+m: prevt.go(m, bs, tag, U32.add(t, 1),
-                  Bool.pick(U32, same_slot(bs, t, tag), t, best))
+                  Bool.pick(U32, Bool.and(U32.is_lt(t, tag), is_pair(elem(bs, t), E.dev(elem(bs, tag)), E.q(elem(bs, tag)))), t, best))
 
 def prevt(+bs: List<&2, E>, +tag: U32) -> U32: prevt.go(List.length(&2, E, bs), bs, tag, 0, tag)
 
@@ -590,11 +577,8 @@ def qfirst.go(n: Nat, qs: List<&2, U32>, +got: U32) -> U32:
         case Nil{}: got
         case +h <> t: qfirst.go(m, t, Bool.pick(U32, U32.is_zero(got), h, got))
 
-def qfirst(+qs: List<&2, U32>) -> U32: qfirst.go(List.length(&2, U32, qs), qs, 0)
-
-
 def epi(+bs: List<&2, E>, +dev: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(nq(bs, dev), 1), qfirst(qlist(bs, dev)), 1)
+  Bool.pick(U32, U32.is_eq(nq(bs, dev), 1), qfirst.go(List.length(&2, U32, (qlist(bs, dev))), (qlist(bs, dev)), 0), 1)
 
 def qname(q: U32) -> String:
   match q:
@@ -613,7 +597,7 @@ def sig_tags.go(n: Nat, +ps: List<&2, E>, +bs: List<&2, E>, +acc: List<&2, U32>)
         case Nil{}: acc
         case p <> t: sig_tags.go(m, t, bs,
           Bool.pick(List<&2, U32>, signs(bs, E.dev(p), E.q(p)),
-            List.append(&2, U32, acc, [lasttag(bs, E.dev(p), E.q(p))]), acc))
+            List.append(&2, U32, acc, [lasttag.go(List.length(&2, E, bs), bs, (E.dev(p)), (E.q(p)), 0, 0)]), acc))
 
 def sig_tags(+bs: List<&2, E>) -> List<&2, U32>:
   sig_tags.go(U32.to_nat(npairs(bs)), pairs(bs), bs, Nil{})
@@ -629,16 +613,11 @@ def member.go(n: Nat, xs: List<&2, U32>, +x: U32, hit: Bool) -> Bool:
 def member(+xs: List<&2, U32>, x: U32) -> Bool: member.go(List.length(&2, U32, xs), xs, x, False{})
 
 
-def overlaps(+bs: List<&2, E>, +i: U32, +t: U32) -> Bool:
-  Bool.or(Bool.or(U32.is_eq(E.r(elem(bs, i)), E.w(elem(bs, t))),
-                  U32.is_eq(E.w(elem(bs, i)), E.w(elem(bs, t)))),
-          U32.is_eq(E.w(elem(bs, i)), E.r(elem(bs, t))))
-
 def deps.go(n: Nat, +bs: List<&2, E>, +i: U32, +t: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m: deps.go(m, bs, i, U32.add(t, 1),
-                 Bool.pick(List<&2, U32>, Bool.and(U32.is_lt(t, i), overlaps(bs, i, t)),
+                 Bool.pick(List<&2, U32>, Bool.and(U32.is_lt(t, i), Bool.or(Bool.or(U32.is_eq(E.r(elem(bs, i)), E.w(elem(bs, t))), U32.is_eq(E.w(elem(bs, i)), E.w(elem(bs, t)))), U32.is_eq(E.w(elem(bs, i)), E.r(elem(bs, t))))),
                    List.append(&2, U32, acc, [t]), acc))
 
 def deps(+bs: List<&2, E>, i: U32) -> List<&2, U32>:
@@ -666,8 +645,6 @@ def maxdep.go(n: Nat, +ds: List<&2, U32>, +bs: List<&2, E>, +q: U32, +best: U32)
         case d <> t: maxdep.go(m, t, bs, q,
                  Bool.pick(U32, U32.is_eq(E.q(elem(bs, d)), q), U32.max(best, d), best))
 
-def maxdep(+bs: List<&2, E>, +i: U32, q: U32) -> U32: maxdep.go(List.length(&2, U32, deps(bs, i)), deps(bs, i), bs, q, 0)
-
 def waits.go(n: Nat, +ls: List<&2, U32>, +bs: List<&2, E>, +i: U32, +acc: List<&2, Ins>) -> List<&2, Ins>:
   match n:
     case 0n: acc
@@ -676,7 +653,7 @@ def waits.go(n: Nat, +ls: List<&2, U32>, +bs: List<&2, E>, +i: U32, +acc: List<&
         case Nil{}: acc
         case q <> t: waits.go(m, t, bs, i,
                  List.append(&2, Ins, acc, [Ins{2, qsig(bs, 1, q),
-                                               U32.add(maxdep(bs, i, q), 1), 0}]))
+                                               U32.add(maxdep.go(List.length(&2, U32, deps(bs, i)), deps(bs, i), bs, q, 0), 1), 0}]))
 
 def waits(+bs: List<&2, E>, +i: U32) -> List<&2, Ins>: waits.go(List.length(&2, U32, latest(bs, i)), latest(bs, i), bs, i, Nil{})
 
@@ -697,34 +674,12 @@ def start_ins(+dev: U32) -> List<&2, Ins>:
 
 def cat2(+a: List<&2, Ins>, +b: List<&2, Ins>) -> List<&2, Ins>: List.concat(&2, Ins, [a, b])
 
-def pre_ts(+bs: List<&2, E>, tag: U32, +profile: Bool, +acc: List<&2, Ins>) -> List<&2, Ins>:
-  Bool.pick(List<&2, Ins>, profile,
-    List.append(&2, Ins, acc, [Ins{3, stamp_n(bs, tag, profile), 0, 0}]), acc)
-
-def post_ts(+bs: List<&2, E>, tag: U32, +profile: Bool, +acc: List<&2, Ins>) -> List<&2, Ins>:
-  Bool.pick(List<&2, Ins>, profile,
-    List.append(&2, Ins, acc, [Ins{3, U32.add(stamp_n(bs, tag, profile), 1), 0, 0}]), acc)
-
-def signal_at(+bs: List<&2, E>, +tag: U32, +acc: List<&2, Ins>) -> List<&2, Ins>:
-  Bool.pick(List<&2, Ins>, member(sig_tags(bs), tag),
-    List.append(&2, Ins, acc, [Ins{4, qsig(bs, 1, E.q(elem(bs, tag))),
-                                       U32.add(tag, 1), 0}]), acc)
-
-def call_block(+bs: List<&2, E>, +tag: U32, +profile: Bool) -> List<&2, Ins>:
-  signal_at(bs, tag,
-    post_ts(bs, tag, profile,
-      List.append(&2, Ins, pre_ts(bs, tag, profile, waits(bs, tag)),
-                  [Ins{6, tag, 0, 0}])))
-
 def pair_tags.go(n: Nat, +bs: List<&2, E>, +p: E, +t: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m: pair_tags.go(m, bs, p, U32.add(t, 1),
                  Bool.pick(List<&2, U32>, is_pair(elem(bs, t), E.dev(p), E.q(p)),
                    List.append(&2, U32, acc, [t]), acc))
-
-def pair_tags(+bs: List<&2, E>, +p: E) -> List<&2, U32>:
-  pair_tags.go(List.length(&2, E, bs), bs, p, 0, Nil{})
 
 def blocks_of.go(n: Nat, +ts: List<&2, U32>, +bs: List<&2, E>, +profile: Bool,
                  +acc: List<&2, Ins>) -> List<&2, Ins>:
@@ -734,11 +689,7 @@ def blocks_of.go(n: Nat, +ts: List<&2, U32>, +bs: List<&2, E>, +profile: Bool,
       match ts:
         case Nil{}: acc
         case t <> rest: blocks_of.go(m, rest, bs, profile,
-                           List.concat(&2, Ins, [acc, call_block(bs, t, profile)]))
-
-def blocks_of(+ts: List<&2, U32>, +bs: List<&2, E>, profile: Bool) -> List<&2, Ins>:
-  blocks_of.go(List.length(&2, U32, ts), ts, bs, profile, Nil{})
-
+                           List.concat(&2, Ins, [acc, Bool.pick(List<&2, Ins>, member(sig_tags(bs), t), List.append(&2, Ins, (Bool.pick(List<&2, Ins>, profile, List.append(&2, Ins, (List.append(&2, Ins, Bool.pick(List<&2, Ins>, profile, List.append(&2, Ins, (waits(bs, t)), [Ins{3, stamp_n(bs, t, profile), 0, 0}]), (waits(bs, t))), [Ins{6, t, 0, 0}])), [Ins{3, U32.add(stamp_n(bs, t, profile), 1), 0, 0}]), (List.append(&2, Ins, Bool.pick(List<&2, Ins>, profile, List.append(&2, Ins, (waits(bs, t)), [Ins{3, stamp_n(bs, t, profile), 0, 0}]), (waits(bs, t))), [Ins{6, t, 0, 0}])))), [Ins{4, qsig(bs, 1, E.q(elem(bs, t))), U32.add(t, 1), 0}]), (Bool.pick(List<&2, Ins>, profile, List.append(&2, Ins, (List.append(&2, Ins, Bool.pick(List<&2, Ins>, profile, List.append(&2, Ins, (waits(bs, t)), [Ins{3, stamp_n(bs, t, profile), 0, 0}]), (waits(bs, t))), [Ins{6, t, 0, 0}])), [Ins{3, U32.add(stamp_n(bs, t, profile), 1), 0, 0}]), (List.append(&2, Ins, Bool.pick(List<&2, Ins>, profile, List.append(&2, Ins, (waits(bs, t)), [Ins{3, stamp_n(bs, t, profile), 0, 0}]), (waits(bs, t))), [Ins{6, t, 0, 0}])))))]))
 
 def epi_waits_n(+bs: List<&2, E>, +dev: U32) -> U32:
   Bool.pick(U32, U32.is_eq(dev, 1), U32.sub(nq(bs, dev), 1), npairs(bs))
@@ -752,18 +703,8 @@ def times(n: U32, dev: U32) -> List<&2, Ins>: times.go(U32.to_nat(n), Nil{}, dev
 
 def bump(dev: U32) -> Ins: Ins{5, 4294967295, dev, 1}
 
-def epi_tail(+bs: List<&2, E>, +dev: U32) -> List<&2, Ins>:
-  List.concat(&2, Ins, [times(epi_waits_n(bs, dev), dev), [bump(dev)]])
-
-
-def is_epi_pair(+bs: List<&2, E>, +p: E) -> Bool:
-  Bool.and(U32.is_eq(E.dev(p), 1), U32.is_eq(E.q(p), epi(bs, 1)))
-
 def queue_tail(+bs: List<&2, E>, +p: E, +acc: List<&2, Ins>) -> List<&2, Ins>:
-  Bool.pick(List<&2, Ins>, is_epi_pair(bs, p), cat2(acc, epi_tail(bs, 1)), acc)
-
-def queue_of(+bs: List<&2, E>, +p: E, profile: Bool) -> List<&2, Ins>:
-  queue_tail(bs, p, cat2(start_ins(E.dev(p)), blocks_of(pair_tags(bs, p), bs, profile)))
+  Bool.pick(List<&2, Ins>, Bool.and(U32.is_eq(E.dev(p), 1), U32.is_eq(E.q(p), epi(bs, 1))), cat2(acc, List.concat(&2, Ins, [times(epi_waits_n(bs, 1), 1), [bump(1)]])), acc)
 
 def pair_streams.go(n: Nat, +ps: List<&2, E>, +bs: List<&2, E>, +profile: Bool,
                     +acc: List<&2, Ins>) -> List<&2, Ins>:
@@ -773,7 +714,7 @@ def pair_streams.go(n: Nat, +ps: List<&2, E>, +bs: List<&2, E>, +profile: Bool,
       match ps:
         case Nil{}: acc
         case p <> t: pair_streams.go(m, t, bs, profile,
-                         List.concat(&2, Ins, [acc, queue_of(bs, p, profile)]))
+                         List.concat(&2, Ins, [acc, queue_tail(bs, p, cat2(start_ins(E.dev(p)), blocks_of.go(List.length(&2, U32, (pair_tags.go(List.length(&2, E, bs), bs, p, 0, Nil{}))), (pair_tags.go(List.length(&2, E, bs), bs, p, 0, Nil{})), bs, profile, Nil{})))]))
 
 # :281 -- the peer device's epilogue queue gets `_start_ins` because it is empty.
 def queues_of(+bs: List<&2, E>, +profile: Bool) -> List<&2, Ins>:
@@ -858,9 +799,6 @@ def bz_alloc2(f: D.BFound, n2: U32, dt: S.Dt) -> Bz:
   match f:
     case D.BFound{ar, i}: Bz{ar, 4, 2, i, U32.mul(n2, S.Dt.itemsize(dt)), "CPU"}
 
-def bz_alloc(+ar: D.Bar, +dev_ix: U32, +n: U32, +dt: S.Dt) -> Bz:
-  bz_alloc2(bz_new(ar, dev_ix, bz_max1(n), dt, D.Bspec{False{}, True{}, False{}, False{}, False{}}), bz_max1(n), dt)
-
 def bz_hit2(nb: U32, ar: D.Bar, level: U32, kind: U32, buf: U32) -> Bz:
   Bz{ar, level, kind, buf, nb, "CPU"}
 
@@ -871,7 +809,7 @@ def bz_pick(+level: U32, +kind: U32, +buf: U32, +nb: U32, +ar: D.Bar,
     case 1: bz_hit2(nb, ar, 1, kind, buf)
     case 2: bz_hit2(nb, ar, 2, kind, buf)
     case 3: bz_hit2(nb, ar, 3, 2, buf)
-    case _: bz_alloc(ar, dev_ix, n, dt)
+    case _: bz_alloc2(bz_new(ar, dev_ix, bz_max1(n), dt, D.Bspec{False{}, True{}, False{}, False{}, False{}}), bz_max1(n), dt)
 
 def bz_of(r: D.LkRes, +ar: D.Bar, +dev_ix: U32, +n: U32, +dt: S.Dt) -> Bz:
   match r:

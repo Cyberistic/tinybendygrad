@@ -81,10 +81,8 @@ def hexdig_is_digit(+c: U32) -> Bool: Bool.and(U32.is_ge(c, 48), U32.is_le(c, 57
 
 def hexdig_is_lower(+c: U32) -> Bool: Bool.and(U32.is_ge(c, 97), U32.is_le(c, 102))
 
-def hexdig_is_upper(+c: U32) -> Bool: Bool.and(U32.is_ge(c, 65), U32.is_le(c, 70))
-
 def hexdig_ok(+c: U32) -> Bool:
-  Bool.or(hexdig_is_digit(c), Bool.or(hexdig_is_lower(c), hexdig_is_upper(c)))
+  Bool.or(hexdig_is_digit(c), Bool.or(hexdig_is_lower(c), Bool.and(U32.is_ge(c, 65), U32.is_le(c, 70))))
 
 def hexdig_val(+c: U32) -> U32:
   Bool.pick(U32, hexdig_is_digit(c), U32.sub(c, 48),
@@ -193,11 +191,7 @@ def bits_of(+c: O.Const) -> U32:
 def elem_of(+b: U32, d: S.Dt) -> Elem: Sc{b, d}
 
 # ends with `truncate.get(dtype)(result)` (ops.py:1435) and `truncate` for the
-def dt_mask(+d: S.Dt) -> U32:
-  Bool.pick(U32, Bool.and(S.Dt.is_unsigned(d), U32.is_lt(S.Dt.bits(d), 32)),
-    U32.sub(U32.shln(1, U32.to_nat(S.Dt.bits(d))), 1), 4294967295)
-
-def dt_masked(+b: U32, +d: S.Dt) -> U32: U32.and(b, dt_mask(d))
+def dt_masked(+b: U32, +d: S.Dt) -> U32: U32.and(b, Bool.pick(U32, Bool.and(S.Dt.is_unsigned(d), U32.is_lt(S.Dt.bits(d), 32)), U32.sub(U32.shln(1, U32.to_nat(S.Dt.bits(d))), 1), 4294967295))
 
 def got(c: Maybe<&1, O.Const>, +d: S.Dt) -> Elem:
   match c:
@@ -205,10 +199,6 @@ def got(c: Maybe<&1, O.Const>, +d: S.Dt) -> Elem:
     case None{}: elem_of(0, d)
 
 # `python_alu` (ops.py:1417-1424) is a PYTHON-NUMBER table, so the ops whose
-def op_is_mathy(op: O.Op) -> Bool:
-  O.op_in([O.OpsLOG2{}, O.OpsEXP2{}, O.OpsSQRT{}, O.OpsRECIP{}, O.OpsSIN{},
-    O.OpsPOW{}], op)
-
 # `ops_python.py:126-127` increments `values[u][j]`, and :129 compares against
 def b_of(+e: Elem) -> U32:
   match e:
@@ -216,16 +206,9 @@ def b_of(+e: Elem) -> U32:
     case _: 0
 
 # the lane input is a value, not a bit pattern. ops.py:1425 picks the lane from
-def f32_i32(+b: U32) -> F32:
-  Bool.pick(F32, U32.is_ge(b, 2147483648), F32.neg(U32.to_f32(U32.sub(0, b))), U32.to_f32(b))
-
-def f_of.dt(+d: S.Dt, +b: U32) -> F32:
-  Bool.pick(F32, S.Dt.is_float(d), F.F32.from_bits(b),
-    Bool.pick(F32, S.Dt.is_unsigned(d), U32.to_f32(b), f32_i32(b)))
-
 def f_of(+e: Elem) -> F32:
   match e:
-    case Sc{b, d}: f_of.dt(d, b)
+    case Sc{b, d}: Bool.pick(F32, S.Dt.is_float(d), F.F32.from_bits(b), Bool.pick(F32, S.Dt.is_unsigned(d), U32.to_f32(b), Bool.pick(F32, U32.is_ge(b, 2147483648), F32.neg(U32.to_f32(U32.sub(0, b))), U32.to_f32(b))))
     case _: 0.0
 
 def ci_of(+e: Elem) -> U32: b_of(e)
@@ -234,37 +217,28 @@ def cf_of(+e: Elem) -> F32: f_of(e)
 
 # they ARE ops.py:1432-1435's body, and reusing them is the point.
 def alu_lane(+op: O.Op, f1: Bool, f2: Bool, f3: Bool) -> Bool:
-  Bool.or(op_is_mathy(op), Bool.or(f1, Bool.or(f2, f3)))
-
-def alu1i(+op: O.Op, +dt: S.Dt, +a: Elem) -> Elem:
-  got(SY.exec_alu_i32(S.Dt.is_unsigned(dt), op, SY.I3{1, ci_of(a), 0, 0}), dt)
+  Bool.or(O.op_in([O.OpsLOG2{}, O.OpsEXP2{}, O.OpsSQRT{}, O.OpsRECIP{}, O.OpsSIN{}, O.OpsPOW{}], op), Bool.or(f1, Bool.or(f2, f3)))
 
 def alu1.by(+op: O.Op, +dt: S.Dt, +a: Elem, f: Bool) -> Elem:
   match f:
     case True{}: got(SY.exec_alu_f32(op, 1, cf_of(a), 0.0, 0.0), dt)
-    case False{}: alu1i(op, dt, a)
+    case False{}: got(SY.exec_alu_i32(S.Dt.is_unsigned(dt), op, SY.I3{1, ci_of(a), 0, 0}), dt)
 
 def alu1(+op: O.Op, +dt: S.Dt, +a: Elem) -> Elem:
   alu1.by(op, dt, a, alu_lane(op, is_f(a), False{}, False{}))
 
-def alu2i(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem) -> Elem:
-  got(SY.exec_alu_i32(S.Dt.is_unsigned(dt), op, SY.I3{2, ci_of(a), ci_of(b), 0}), dt)
-
 def alu2.by(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem, f: Bool) -> Elem:
   match f:
     case True{}: got(SY.exec_alu_f32(op, 2, cf_of(a), cf_of(b), 0.0), dt)
-    case False{}: alu2i(op, dt, a, b)
+    case False{}: got(SY.exec_alu_i32(S.Dt.is_unsigned(dt), op, SY.I3{2, ci_of(a), ci_of(b), 0}), dt)
 
 def alu2(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem) -> Elem:
   alu2.by(op, dt, a, b, alu_lane(op, is_f(a), is_f(b), False{}))
 
-def alu3i(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem, +c: Elem) -> Elem:
-  got(SY.exec_alu_i32(S.Dt.is_unsigned(dt), op, SY.I3{3, ci_of(a), ci_of(b), ci_of(c)}), dt)
-
 def alu3.by(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem, +c: Elem, f: Bool) -> Elem:
   match f:
     case True{}: got(SY.exec_alu_f32(op, 3, cf_of(a), cf_of(b), cf_of(c)), dt)
-    case False{}: alu3i(op, dt, a, b, c)
+    case False{}: got(SY.exec_alu_i32(S.Dt.is_unsigned(dt), op, SY.I3{3, ci_of(a), ci_of(b), ci_of(c)}), dt)
 
 def alu3(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem, +c: Elem) -> Elem:
   alu3.by(op, dt, a, b, c, alu_lane(op, is_f(a), is_f(b), is_f(c)))
@@ -370,16 +344,7 @@ def Uop.run2(+u: Uop, +run: U32) -> Uop:
   Uop{Uop.op(u), Uop.dt(u), Uop.kind(u), Uop.a(u), Uop.b(u), Uop.slot(u), run, Uop.srcs(u), Uop.sslot(u)}
 
 # A RANGE OWNS TWO SLOTS, and the second is why. ops_python.py:124 reads
-def Uop.vec(+u: Uop) -> U32: Bool.pick(U32, U32.is_eq(Uop.a(u), 0), 1, Uop.a(u))
-
-def Uop.run_of.op(+op: O.Op, +u: Uop) -> U32:
-  Bool.pick(U32, O.op_in([O.OpsLOAD{}, O.OpsSTORE{}], op), Uop.vec(u),
-    Bool.pick(U32, O.eq_op(op, O.OpsSTACK{}), U32.from_nat(List.length(&2, U32, Uop.srcs((u)))),
-      Bool.pick(U32, O.eq_op(op, O.OpsRANGE{}), 2, 1)))
-
-def Uop.run_of(+u: Uop) -> U32: Uop.run_of.op(Uop.op(u), u)
-
-def Uop.run1(+u: Uop) -> Uop: Uop.run2(u, Uop.run_of(u))
+def Uop.run1(+u: Uop) -> Uop: Uop.run2(u, Bool.pick(U32, O.op_in([O.OpsLOAD{}, O.OpsSTORE{}], (Uop.op(u))), Bool.pick(U32, U32.is_eq(Uop.a(u), 0), 1, Uop.a(u)), Bool.pick(U32, O.eq_op((Uop.op(u)), O.OpsSTACK{}), U32.from_nat(List.length(&2, U32, Uop.srcs((u)))), Bool.pick(U32, O.eq_op((Uop.op(u)), O.OpsRANGE{}), 2, 1))))
 
 # -- `storage_fmt_for_dtype` (ops_python.py:96), 1 for bool and 4 for the other
 type Buf is Data:
@@ -481,12 +446,10 @@ type Load is Data:
   Load{us: List<&2, Uop>, fs: List<&2, Buf>, ms: List<&2, List<&2, U32>>,
        n: U32, nb: U32}
 
-def Prog.bases.next(+f: Buf, +at: U32) -> U32: U32.add(at, U32.mul(Buf.w(f), Buf.e(f)))
-
 def Prog.bases.put(+fs: List<&2, Buf>, +at: U32) -> List<&2, Buf>:
   match fs:
     case Nil{}: Nil{}
-    case f <> t: Buf{at, Buf.w(f), Buf.e(f), Buf.dt(f)} <> Prog.bases.put(t, Prog.bases.next(f, at))
+    case f <> t: Buf{at, Buf.w(f), Buf.e(f), Buf.dt(f)} <> Prog.bases.put(t, U32.add(at, U32.mul(Buf.w(f), Buf.e(f))))
 
 def Build.us(+b: Build) -> List<&2, Uop>:
   match b:
@@ -533,9 +496,6 @@ def Build.sbn(+b: Build) -> U32:
     case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: sbn
 
 # ONE list, walked once: the packet buffers FIRST (by A1 they are buffer ids
-def Prog.bases(+b: Build) -> List<&2, Buf>:
-  Prog.bases.put(List.append(&2, Buf, Build.sp(b), Build.ss(b)), 0)
-
 def Prog.pad(+n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
@@ -559,10 +519,6 @@ def Prog.chunks(+flat: List<&2, U32>, +n: Nat, cur: List<&2, U32>,
     case (h <> t) 0n: Prog.chunks(t, 63n, h <> Nil{}, List.reverse(&2, U32, cur) <> acc)
     case (h <> t) 1n+p: Prog.chunks(t, p, h <> cur, acc)
 
-def Prog.bytes(+b: Build, fs: List<&2, Buf>) -> List<&2, List<&2, U32>>:
-  Prog.chunks(List.reverse(&2, U32,
-    Prog.zeros(List.drop(&2, Buf, fs, U32.to_nat(Build.nb(b))), Build.bp(b))), 64n, Nil{}, Nil{})
-
 def Prog.flat.chunk(+c: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match c:
     case Nil{}: acc
@@ -574,21 +530,17 @@ def Prog.flat(+ms: List<&2, List<&2, U32>>, acc: List<&2, U32>) -> List<&2, U32>
     case c <> t: Prog.flat(t, Prog.flat.chunk(c, acc))
 
 def Prog.load.put(+b: Build, us: List<&2, Uop>, +fs: List<&2, Buf>) -> Load:
-  Load{us, fs, Prog.bytes(b, fs), Build.nu(b), Build.nb(b)}
+  Load{us, fs, Prog.chunks(List.reverse(&2, U32, Prog.zeros(List.drop(&2, Buf, fs, U32.to_nat(Build.nb(b))), Build.bp(b))), 64n, Nil{}, Nil{}), Build.nu(b), Build.nb(b)}
 
 def Prog.load.at(+b: Build, us: List<&2, Uop>, fs: List<&2, Buf>, +ok: Bool) -> Maybe<&2, Load>:
   H.if_lazy(&2, Maybe<&2, Load>, (ok), u => Some{Prog.load.put((b), (us), (fs))}, u => None{})
 
 def Prog.load(+b: Build) -> Maybe<&2, Load>:
-  Prog.load.at(b, Uop.slots(List.reverse(&2, Uop, Build.us(b))), Prog.bases(b), Build.ok(b))
+  Prog.load.at(b, Uop.slots(List.reverse(&2, Uop, Build.us(b))), Prog.bases.put(List.append(&2, Buf, Build.sp(b), Build.ss(b)), 0), Build.ok(b))
 
 def Prog.hdr.put(+b: Build, +named: Bool, +some: Bool, +nu: U32, +nb: U32) -> Build:
   Build{Build.us(b), Build.sp(b), Build.ss(b), Build.bp(b), nu, nb, Build.nbp(b), Build.sbn(b), Build.pn(b), Build.slot(b),
         Bool.and(Build.ok(b), Bool.and(named, some))}
-
-def Prog.hdr.of(+ws: List<&2, String>, +b: Build) -> Build:
-  Prog.hdr.put(b, String.eq(w(ws, 0n), "bendexec1"), U32.is_gt(num_of(num(w(ws, 1n))), 0),
-    num_of(num(w(ws, 1n))), num_of(num(w(ws, 2n))))
 
 # `bendexec1 <nuops> <nbuffers>`, read as strictly as the rest
 def Prog.one.put(+b: Build, +slot: U32, +u: Uop, +ok: Bool) -> Build:
@@ -604,39 +556,18 @@ def Prog.alloc.sp(+b: Build, +f: Buf) -> Build:
   Build{Build.us(b), List.append(&2, Buf, Build.sp(b), [f]), Build.ss(b), Build.bp(b), Build.nu(b), Build.nb(b), U32.add(Build.nbp(b), 1),
         Build.sbn(b), Build.pn(b), Build.slot(b), Build.ok(b)}
 
-def Prog.alloc.at(+u: Uop, +b: Build, +scratch: Bool) -> Build:
-  Bool.pick(Build, scratch, Prog.alloc.ss(b, Buf.make(Uop.dt(u), Uop.a(u))),
-    Prog.alloc.sp(b, Buf.make(Uop.dt(u), Uop.a(u))))
-
-def Prog.scratch(+u: Uop) -> Bool: Bool.or(U32.is_eq(Uop.kind(u), 4), U32.is_eq(Uop.kind(u), 5))
-
 # THE KINDS THAT BIND A BUFFER, and nothing else. ops_python.py:99-105 binds a
-def Prog.binds(+u: Uop) -> Bool:
-  Bool.or(Bool.or(U32.is_eq(Uop.kind(u), 2), U32.is_eq(Uop.kind(u), 3)),
-    Bool.or(U32.is_eq(Uop.kind(u), 4), U32.is_eq(Uop.kind(u), 5)))
-
 def Prog.alloc.at2(+u: Uop, +b: Build, +binds: Bool) -> Build:
   match binds:
-    case True{}: Prog.alloc.at(u, b, Prog.scratch(u))
+    case True{}: Bool.pick(Build, (Bool.or(U32.is_eq(Uop.kind(u), 4), U32.is_eq(Uop.kind(u), 5))), Prog.alloc.ss(b, Buf.make(Uop.dt(u), Uop.a(u))), Prog.alloc.sp(b, Buf.make(Uop.dt(u), Uop.a(u))))
     case False{}: b
-
-def Prog.alloc(+u: Uop, +b: Build) -> Build: Prog.alloc.at2(u, b, Prog.binds(u))
-
-def Prog.pkt(+u: Uop) -> Bool: Bool.or(U32.is_eq(Uop.kind(u), 2), U32.is_eq(Uop.kind(u), 3))
-
-def Prog.one.bid(+u: Uop, +b: Build) -> U32:
-  Bool.pick(U32, Prog.pkt(u), Build.nbp(b), U32.add(Build.nb(b), Build.sbn(b)))
-
-def Prog.one.two(+u: Uop, +b: Build) -> Build:
-  Prog.one.put(Prog.alloc(u, b), Build.slot(b),
-    Uop.slot1(u, Build.slot(b), Prog.one.bid(u, b)), Bool.not(U32.is_ge(Uop.kind((u)), 14)))
 
 def Prog.one.no(+b: Build) -> Build:
   Build{Build.us(b), Build.sp(b), Build.ss(b), Build.bp(b), Build.nu(b), Build.nb(b), Build.nbp(b), Build.sbn(b), U32.add(Build.pn(b), 1), Build.slot(b), False{}}
 
 def Prog.one.of(m: Maybe<&2, Uop>, +b: Build) -> Build:
   match m:
-    case Some{+u}: Prog.one.two(u, b)
+    case Some{+u}: Prog.one.put(Prog.alloc.at2(u, b, Bool.or(Bool.or(U32.is_eq(Uop.kind(u), 2), U32.is_eq(Uop.kind(u), 3)), Bool.or(U32.is_eq(Uop.kind(u), 4), U32.is_eq(Uop.kind(u), 5)))), Build.slot(b), Uop.slot1(u, Build.slot(b), Bool.pick(U32, Bool.or(U32.is_eq(Uop.kind(u), 2), U32.is_eq(Uop.kind(u), 3)), Build.nbp(b), U32.add(Build.nb(b), Build.sbn(b)))), Bool.not(U32.is_ge(Uop.kind((u)), 14)))
     case None{}: Prog.one.no(b)
 
 def Prog.hex.go(+cs: List<&2, Char>, +hi: U32, +high: Bool, acc: List<&2, U32>) -> List<&2, U32>:
@@ -797,20 +728,10 @@ def Uop.of.go(ws: List<&2, String>, +k: Nat, +slot: U32, +u: Uop) -> Maybe<&2, U
     case h <> t 7n: Some{Uop.run1(Uop.add(u, Uop.of.sr(h)))}
     case _ <> t _ : None{}
 
-def Prog.one(l: String, +b: Build) -> Build: Prog.one.of(Uop.of.go(words(l), 0n, (Build.slot(b)), Uop{O.OpsSINK{}, S.void(), 0, 0, 0, 0, 1, Nil{}, Nil{}}), b)
-
-def Prog.parse.k(+h: String, +k: U32) -> U32:
-  Bool.pick(U32, String.is_empty(h), k, U32.add(k, 1))
-
-def Prog.parse.at(+h: String, +k: U32, +b: Build) -> Build:
-  Bool.pick(Build, String.is_empty(h), b,
-    Bool.pick(Build, U32.is_eq(k, 0), Prog.hdr.of(words((h)), (b)),
-      Bool.pick(Build, U32.is_le(k, Build.nu(b)), Prog.one(h, b), Prog.hex(h, b))))
-
 def Prog.parse.go(ls: List<&2, String>, +k: U32, +b: Build) -> Build:
   match ls:
     case Nil{}: b
-    case +h <> t: Prog.parse.go(t, Prog.parse.k(h, k), Prog.parse.at(h, k, b))
+    case +h <> t: Prog.parse.go(t, Bool.pick(U32, String.is_empty(h), k, U32.add(k, 1)), Bool.pick(Build, String.is_empty(h), b, Bool.pick(Build, U32.is_eq(k, 0), Prog.hdr.put(((b)), String.eq(w((words((h))), 0n), "bendexec1"), U32.is_gt(num_of(num(w((words((h))), 1n))), 0), num_of(num(w((words((h))), 1n))), num_of(num(w((words((h))), 2n)))), Bool.pick(Build, U32.is_le(k, Build.nu(b)), Prog.one.of(Uop.of.go(words(h), 0n, (Build.slot(b)), Uop{O.OpsSINK{}, S.void(), 0, 0, 0, 0, 1, Nil{}, Nil{}}), b), Prog.hex(h, b)))))
 
 type St is Data:
   St{us: List<&2, Uop>, fs: List<&2, Buf>, vals: List<&2, U32>,
@@ -867,11 +788,6 @@ def Args.at(+h: String, +k: U32, +a: Args) -> Args:
             Bool.pick(Args, U32.is_eq(k, 3), Args{path, gx, num_of(num(h)), gz, vals, ok},
               Bool.pick(Args, U32.is_eq(k, 4), Args{path, gx, gy, num_of(num(h)), vals, ok},
                 Args{path, gx, gy, gz, List.append(&2, U32, vals, [num_of(num(h))]), ok})))))
-
-def Args.go(as: List<String>, +k: U32, +a: Args) -> Maybe<&2, Args>:
-  match as:
-    case Nil{}: Some{a}
-    case h <> t: Args.go(t, U32.add(k, 1), Args.at(h, k, a))
 
 def Prog.st(+p: Prog) -> St:
   match p:
@@ -944,9 +860,6 @@ def Prog.backedge.r(+p: Prog, +u: Uop, av: Array<Elem> & Bool) -> Prog & Array<E
   match av:
     case (a1, c): (Prog.backedge.at(p, u, c), a1)
 
-def Prog.backedge(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  Prog.backedge.r(p, u, Val.istrue(Val.at(a, Uop.nth(Uop.sslot(u), 2n))))
-
 def Prog.loop.at(+u: Uop, +r: U32, +hit: U32, +i: U32) -> U32:
   H.if_lazy(&2, U32, (Bool.and(O.op_in([O.OpsEND{}, O.OpsBACKEDGE{}], Uop.op((u))), U32.is_eq(Uop.src1(u), r))), u => (i), u => (hit))
 
@@ -959,19 +872,12 @@ def Prog.put(+p: Prog, a: Array<Elem>, +u: Uop, +e: Elem) -> Prog & Array<Elem>:
   Prog.vput(p, a, Uop.slot(u), e)
 
 # THE VISITED FLAG of a RANGE, in the slot after its counter (see Uop.run_of.op)
-def Prog.flag.put(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  (p, Val.put(a, U32.add(Uop.slot(u), 1), elem_of(1, Uop.dt(u))))
-
 def Prog.rng.nxt.by(+c: U32, seen: Bool) -> U32:
   match seen:
     case True{}: U32.add(c, 1)
     case False{}: c
 
 # the counter is deleted when the LOOP exits. ops_python.py:132 does
-def Prog.rng.del(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  (p, Val.put(Val.put(a, Uop.slot(u), elem_of(0, Uop.dt(u))),
-    U32.add(Uop.slot(u), 1), elem_of(0, Uop.dt(u))))
-
 def Prog.rng.over.x(+at: U32, av: Prog & Array<Elem>) -> Prog & Array<Elem>:
   match av:
     case (p2, a2): (Prog.at(p2, at), a2)
@@ -983,13 +889,13 @@ def Prog.rng.put.n(+p: Prog, +u: Uop, av: Prog & Array<Elem>) -> Prog & Array<El
 def Prog.rng.put.by(+p: Prog, a: Array<Elem>, +u: Uop, seen: Bool, +nxt: U32) -> Prog & Array<Elem>:
   match seen:
     case True{}: Prog.put(p, a, u, elem_of(nxt, Uop.dt(u)))
-    case False{}: Prog.rng.put.n(p, u, Prog.flag.put(p, a, u))
+    case False{}: Prog.rng.put.n(p, u, (p, Val.put(a, U32.add(Uop.slot(u), 1), elem_of(1, Uop.dt(u)))))
 
 def Prog.rng.over(+p: Prog, a: Array<Elem>, +u: Uop, +over: Bool, +seen: Bool, +nxt: U32) -> Prog & Array<Elem>:
   match p:
     case Prog{_st, _gd, _ms, _mk, pc, _bad, _dead, _un}:
       match over:
-        case True{}: Prog.rng.over.x(U32.add(Prog.loop.go(Prog.us((p)), (pc), 0, 0), 1), Prog.rng.del(p, a, u))
+        case True{}: Prog.rng.over.x(U32.add(Prog.loop.go(Prog.us((p)), (pc), 0, 0), 1), (p, Val.put(Val.put(a, Uop.slot(u), elem_of(0, Uop.dt(u))), U32.add(Uop.slot(u), 1), elem_of(0, Uop.dt(u)))))
         case False{}: Prog.rng.put.by(p, a, u, seen, nxt)
 
 def Prog.rng.t3(+p: Prog, +u: Uop, +seen: Bool, +nxt: U32, av: Array<Elem> & U32) -> Prog & Array<Elem>:
@@ -1011,33 +917,14 @@ def Prog.rng.go(void: Bool, +p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<E
     case True{}: (Prog.next(p), a)
     case False{}: Prog.rng.t1(p, u, Val.istrue(Val.at(a, U32.add(Uop.slot(u), 1))))
 
-def Prog.rng(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  Prog.rng.go(U32.is_eq(S.Dt.itemsize(Uop.dt(u)), 0), p, a, u)
-
 def Prog.ifs.r(+p: Prog, +u: Uop, av: Array<Elem> & Bool) -> Prog & Array<Elem>:
   match av:
     case (a1, t): (Prog.next(Prog.mk1(p, Bool.and(Maybe.default(&2, Bool, List.get(&2, Bool, Prog.mk(p), 0n), True{}), t) <> Prog.mk(p))), a1)
 
-def Prog.ifs(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  Prog.ifs.r(p, u, Val.istrue(Val.at(a, Uop.nth(Uop.sslot(u), 0n))))
-
-def Prog.param.put(+vals: List<&2, U32>, +pv: U32, +p: Prog, arr: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  Prog.put(Prog.pv1(p), arr, u, elem_of(Maybe.default(&2, U32, List.get(&2, U32, (vals), U32.to_nat((pv))), 0), Uop.dt(u)))
-
 def Prog.param.at.by(is_vals: Bool, +p: Prog, arr: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   match is_vals:
-    case True{}: Prog.param.put(St.vals(Prog.st((p))), Gd.pv(Prog.gd((p))), p, arr, u)
+    case True{}: Prog.put(Prog.pv1(p), arr, u, elem_of(Maybe.default(&2, U32, List.get(&2, U32, ((St.vals(Prog.st((p))))), U32.to_nat(((Gd.pv(Prog.gd((p))))))), 0), Uop.dt(u)))
     case False{}: Prog.put(p, arr, u, Bf{Uop.b(u)})
-
-def Prog.param(+p: Prog, arr: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  Prog.param.at.by(U32.is_eq(Uop.kind(u), 6), p, arr, u)
-
-def Prog.idx(+gx: U32, +gy: U32, +gz: U32, +a: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(a, 0), gx, Bool.pick(U32, U32.is_eq(a, 1), gy,
-    Bool.pick(U32, U32.is_eq(a, 2), gz, 0)))
-
-def Prog.special(+p: Prog, arr: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  Prog.put(p, arr, u, elem_of(Prog.idx(Gd.gx(Prog.gd((p))), Gd.gy(Prog.gd((p))), Prog.gz(p), Uop.a(u)), Uop.dt(u)))
 
 # `src_values[0][i][0]` (ops_python.py:114) -- the lane-0 element of a vector
 # `zip(src_values[0], src_values[1])` (ops_python.py:121) pairs the BUFFER
@@ -1055,9 +942,6 @@ def Prog.ix.alu.r(+p: Prog, +slot: U32, +s0: U32, av: Array<Elem> & Elem) -> Pro
   match av:
     case (a1, v1): Prog.ix.alu.t(p, slot, Val.at(a1, U32.add(s0, Elem.bits(v1))))
 
-def Prog.ix.alu(+p: Prog, a: Array<Elem>, +slot: U32, +sslot: List<&2, U32>) -> Prog & Array<Elem>:
-  Prog.ix.alu.r(p, slot, Uop.nth(sslot, 0n), Val.at(a, Uop.nth(sslot, 1n)))
-
 def Prog.ix.mem.t(+p: Prog, +slot: U32, +ad: U32, +v0: Elem, av: Array<Elem> & Elem) -> Prog & Array<Elem>:
   match av:
     case (a2, v1): Prog.ix.put(p, a2, slot, Prog.index.mem.s0(v0, v1, ad))
@@ -1066,22 +950,16 @@ def Prog.ix.mem.r(+p: Prog, +slot: U32, +ad: U32, +s1: U32, av: Array<Elem> & El
   match av:
     case (a1, v0): Prog.ix.mem.t(p, slot, ad, v0, Val.at(a1, s1))
 
-def Prog.ix.mem(+p: Prog, a: Array<Elem>, +slot: U32, +sslot: List<&2, U32>, +ad: U32) -> Prog & Array<Elem>:
-  Prog.ix.mem.r(p, slot, ad, Uop.nth(sslot, 1n), Val.at(a, Uop.nth(sslot, 0n)))
-
 def Prog.index.at.by(alu: Bool, +p: Prog, a: Array<Elem>, +slot: U32, +sslot: List<&2, U32>,
   +ad: U32) -> Prog & Array<Elem>:
   match alu:
-    case True{}: Prog.ix.alu(p, a, slot, sslot)
-    case False{}: Prog.ix.mem(p, a, slot, sslot, ad)
-
-def Prog.index.at(+p: Prog, a: Array<Elem>, +ad: U32, +slot: U32, +sslot: List<&2, U32>) -> Prog & Array<Elem>:
-  Prog.index.at.by(U32.is_eq(ad, 0), p, a, slot, sslot, ad)
+    case True{}: Prog.ix.alu.r(p, slot, Uop.nth(sslot, 0n), Val.at(a, Uop.nth(sslot, 1n)))
+    case False{}: Prog.ix.mem.r(p, slot, ad, Uop.nth(sslot, 1n), Val.at(a, Uop.nth(sslot, 0n)))
 
 def Prog.index(+p: Prog, arr: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   match u:
     case Uop{op, dt, kind, a, b, slot, run, srcs, sslot}:
-      Prog.index.at(p, arr, a, slot, sslot)
+      Prog.index.at.by(U32.is_eq(a, 0), p, arr, slot, sslot, a)
 
 def Prog.stack.copy(es: List<&2, Elem>, a: Array<Elem>, +slot: U32, +k: Nat) -> Array<Elem>:
   match es:
@@ -1129,17 +1007,11 @@ def Prog.stack.by.r(+p: Prog, +u: Uop, av: Array<Elem> & List<&2, Elem>) -> Prog
           (Prog.step.vs.f(Prog.st(p), Prog.gd(p), ms, Prog.mk(p), pc, Prog.bad(p),
             dead, un, False{}), Prog.stack.copy(es, a1, Uop.slot(u), 0n))
 
-def Prog.stack.by(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  Prog.stack.by.r(p, u, Prog.stack.all(Uop.sslot(u), a))
-
 # for x in src_values[0]]` (ops_python.py:137-138). `DType.const` (dtype.py:84) IS the value
-def f32_int_bits(+x: F32) -> U32:
-  Bool.pick(U32, F32.is_lt(x, 0.0), U32.sub(0, F32.to_u32(F32.abs(x))), F32.to_u32(x))
-
 def Prog.cast.dt(+dst: S.Dt, src: S.Dt, +e: Elem) -> Elem:
   Bool.pick(Elem, S.Dt.is_bool(dst), elem_of(Bool.to_u32(Elem.is_true(e)), dst),
     Bool.pick(Elem, S.Dt.is_float(dst), elem_of(F32.bits(f_of(e)), dst),
-      Bool.pick(Elem, S.Dt.is_float(src), elem_of(dt_masked(f32_int_bits(f_of(e)), dst), dst),
+      Bool.pick(Elem, S.Dt.is_float(src), elem_of(dt_masked(Bool.pick(U32, F32.is_lt((f_of(e)), 0.0), U32.sub(0, F32.to_u32(F32.abs((f_of(e))))), F32.to_u32((f_of(e)))), dst), dst),
         elem_of(dt_masked(Elem.bits(e), dst), dst))))
 
 # pointer of src[0] at `+ j*_step`. A THREE-src LOAD is ops_python.py:24's gated
@@ -1148,11 +1020,8 @@ def Prog.cast.at.r(+p: Prog, +u: Uop, dst: S.Dt, src: S.Dt, av: Array<Elem> & El
   match av:
     case (a1, v): Prog.put(p, a1, u, Prog.cast.dt(dst, src, v))
 
-def Prog.cast.at(+p: Prog, a: Array<Elem>, +u: Uop, dst: S.Dt, src: S.Dt) -> Prog & Array<Elem>:
-  Prog.cast.at.r(p, u, dst, src, Val.at(a, Uop.nth(Uop.sslot(u), 0n)))
-
 def Prog.cast(+p: Prog, arr: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  Prog.cast.at(p, arr, u, Uop.dt(u), Uop.dt(Uop.at(Prog.us(p), Uop.nth(Uop.srcs(u), 0n))))
+  Prog.cast.at.r(p, u, (Uop.dt(u)), (Uop.dt(Uop.at(Prog.us(p), Uop.nth(Uop.srcs(u), 0n)))), Val.at(arr, Uop.nth(Uop.sslot(u), 0n)))
 
 def Prog.lane.of(+f: Buf, +dt: S.Dt) -> U32:
   Bool.pick(U32, U32.is_lt(S.Dt.itemsize(dt), Buf.w(f)), 1,
@@ -1365,15 +1234,9 @@ def Prog.store.bind.s(+p: Prog, +u: Uop, av: Array<Elem> & Sb) -> Prog & Array<E
           Prog.store.bind.m(p, sb, u,
             Prog.store.at(U32.to_nat(Uop.run(u)), sb, 0, ms, Val.at(a1, Sb.slot(sb))))
 
-def Prog.store.bind(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  Prog.store.bind.s(p, u, Prog.store.sb.f(St.fs(Prog.st(p)), a, St.us(Prog.st(p)), Prog.mk(p), u))
-
 def Prog.after.r(+p: Prog, +u: Uop, av: Array<Elem> & Elem) -> Prog & Array<Elem>:
   match av:
     case (a1, v): Prog.put(p, a1, u, v)
-
-def Prog.after(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
-  Prog.after.r(p, u, Val.at(a, Uop.nth(Uop.sslot(u), 0n)))
 
 def Prog.al.one.r(p: Prog, op: O.Op, dt: S.Dt, slot: U32, av: Array<Elem> & Elem) -> Prog & Array<Elem>:
   match av:
@@ -1431,13 +1294,10 @@ def Prog.ld1.e(+p: Prog, +hap: Bool, av: Array<Elem> & Bool) -> Prog & Array<Ele
           (Prog.step.vs.f(Prog.st(p), Prog.gd(p), ms, Prog.mk(p), pc, Prog.bad(p),
             dead, un, Bool.and(hap, ob)), a1)
 
-def Prog.ld1.d(+p: Prog, +u: Uop, +hap: Bool, a: Array<Elem>) -> Prog & Array<Elem>:
-  Prog.ld1.e(p, hap, Prog.oob.f(a, St.fs(Prog.st(p)), Uop.run(u), Uop.sslot(u)))
-
 def Prog.ld1.c(+p: Prog, +u: Uop, +three: Bool, +sslot: List<&2, U32>,
   av: Array<Elem> & Bool) -> Prog & Array<Elem>:
   match av:
-    case (a1, hap): Prog.ld1.d(p, u, hap, a1)
+    case (a1, hap): Prog.ld1.e(p, hap, Prog.oob.f(a1, St.fs(Prog.st(p)), Uop.run(u), Uop.sslot(u)))
 
 def Prog.ld1.b(+p: Prog, +u: Uop, +three: Bool, +sslot: List<&2, U32>,
   av: Array<Elem> & Lb) -> Prog & Array<Elem>:
@@ -1448,14 +1308,10 @@ def Prog.ld1.b(+p: Prog, +u: Uop, +three: Bool, +sslot: List<&2, U32>,
           Prog.ld1.c(p, u, three, sslot,
             Prog.ld.happens.f.q((three), Val.at((Prog.ldator(l, ms, Uop.run(u), a1)), Uop.nth((sslot), 2n))))
 
-def Prog.ld1.go(+p: Prog, a: Array<Elem>, +u: Uop, +three: Bool, +sslot: List<&2, U32>) -> Prog & Array<Elem>:
-  Prog.ld1.b(p, u, three, sslot,
-    Prog.ld.sb.f(a, St.fs(Prog.st(p)), Uop.dt(u), Uop.slot(u), three, sslot))
-
 def Prog.ld1(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   match u:
     case Uop{op, dt, kind, _a, b, slot, rn, srcs, sslot}:
-      Prog.ld1.go(p, a, u, U32.is_eq(U32.from_nat(List.length(&2, U32, srcs)), 3), sslot)
+      Prog.ld1.b(p, u, (U32.is_eq(U32.from_nat(List.length(&2, U32, srcs)), 3)), sslot, Prog.ld.sb.f(a, St.fs(Prog.st(p)), Uop.dt(u), Uop.slot(u), (U32.is_eq(U32.from_nat(List.length(&2, U32, srcs)), 3)), sslot))
 
 def Prog.dispatch(+p: Prog, a: Array<Elem>, +u: Uop, op: O.Op) -> Prog & Array<Elem>:
   match op:
@@ -1463,22 +1319,22 @@ def Prog.dispatch(+p: Prog, a: Array<Elem>, +u: Uop, op: O.Op) -> Prog & Array<E
     case O.OpsSINK{}: (Prog.next(p), a)
     case O.OpsNOOP{}: (Prog.next(p), a)
     case O.OpsEND{}: (Prog.at(p, Uop.src1(u)), a)
-    case O.OpsBACKEDGE{}: Prog.backedge(p, a, u)
-    case O.OpsRANGE{}: Prog.rng(p, a, u)
-    case O.OpsIF{}: Prog.ifs(p, a, u)
+    case O.OpsBACKEDGE{}: Prog.backedge.r(p, u, Val.istrue(Val.at(a, Uop.nth(Uop.sslot(u), 2n))))
+    case O.OpsRANGE{}: Prog.rng.go(U32.is_eq(S.Dt.itemsize(Uop.dt(u)), 0), p, a, u)
+    case O.OpsIF{}: Prog.ifs.r(p, u, Val.istrue(Val.at(a, Uop.nth(Uop.sslot(u), 0n))))
     case O.OpsENDIF{}: (Prog.next(Prog.mk1(p, List.tail(&2, Bool, Prog.mk(p)))), a)
-    case O.OpsPARAM{}: Prog.param(p, a, u)
+    case O.OpsPARAM{}: Prog.param.at.by(U32.is_eq(Uop.kind(u), 6), p, a, u)
     case O.OpsBUFFER{}: Prog.put(p, a, u, Bf{Uop.b(u)})
     case O.OpsCONST{}: Prog.put(p, a, u, elem_of(Uop.a(u), Uop.dt(u)))
-    case O.OpsSPECIAL{}: Prog.special(p, a, u)
+    case O.OpsSPECIAL{}: Prog.put(p, a, u, elem_of(Bool.pick(U32, U32.is_eq((Uop.a(u)), 0), (Gd.gx(Prog.gd((p)))), Bool.pick(U32, U32.is_eq((Uop.a(u)), 1), (Gd.gy(Prog.gd((p)))), Bool.pick(U32, U32.is_eq((Uop.a(u)), 2), (Prog.gz(p)), 0))), Uop.dt(u)))
     case O.OpsINDEX{}: Prog.index(p, a, u)
     case O.OpsSHRINK{}: Prog.index(p, a, u)
-    case O.OpsSTACK{}: Prog.stack.by(p, a, u)
+    case O.OpsSTACK{}: Prog.stack.by.r(p, u, Prog.stack.all(Uop.sslot(u), a))
     case O.OpsBITCAST{}: Prog.cast(p, a, u)
     case O.OpsCAST{}: Prog.cast(p, a, u)
     case O.OpsLOAD{}: Prog.ld1(p, a, u)
-    case O.OpsSTORE{}: Prog.store.bind(p, a, u)
-    case O.OpsAFTER{}: Prog.after(p, a, u)
+    case O.OpsSTORE{}: Prog.store.bind.s(p, u, Prog.store.sb.f(St.fs(Prog.st(p)), a, St.us(Prog.st(p)), Prog.mk(p), u))
+    case O.OpsAFTER{}: Prog.after.r(p, u, Val.at(a, Uop.nth(Uop.sslot(u), 0n)))
     case _: Prog.alu(p, a, u)
 
 def FUEL() -> Nat: 4000000n
@@ -1542,12 +1398,6 @@ def Prog.write.slash(+cs: List<&2, Char>, +at: U32, +best: U32) -> U32:
     case h <> t: Prog.write.slash(t, U32.add(at, 1), Bool.pick(U32, Char.is_eq(h, SLASH()), U32.add(at, 1), best))
 
 # the directory of the packet's path, which is where PACKET.out goes
-def Prog.write.out(+path: String) -> String:
-  String.concat([String.take(path,
-    U32.to_nat(Prog.write.slash(String.to_list(path), 0, 0))), "PACKET.out"])
-
-def Prog.line.hex(cs: List<&2, Char>) -> String: String.from_list(cs)
-
 def Prog.line.dig(+v: U32) -> Char:
   Bool.pick(Char, U32.is_lt(v, 10), Char.from_u32(U32.add(48, v)), Char.from_u32(U32.add(87, v)))
 
@@ -1563,9 +1413,9 @@ def Prog.line(+f: Buf, +ms: List<&2, List<&2, U32>>) -> String:
   match f:
     case Buf{base, _w, _e, _dt}:
       String.concat([U32.show(U32.mul(Buf.w(f), Buf.e(f))), " ",
-        Prog.line.hex(List.reverse(&2, Char,
+        String.from_list((List.reverse(&2, Char,
           Prog.line.go(List.drop(&2, U32, Prog.flat(ms, Nil{}), U32.to_nat(base)),
-            U32.to_nat(U32.mul(Buf.w(f), Buf.e(f))), Nil{}))), "\n"])
+            U32.to_nat(U32.mul(Buf.w(f), Buf.e(f))), Nil{})))), "\n"])
 
 def Prog.out.at(+fs: List<&2, Buf>, +ms: List<&2, List<&2, U32>>, +nb: Nat, +n: Nat,
   acc: List<&2, String>) -> List<&2, String>:
@@ -1595,7 +1445,7 @@ def Prog.write.open(nb: U32, r: Result<&1, &1, U32 & String, File>, +pr: Prog) -
 def Prog.write(nb: U32, +pr: Prog, +args: Args) -> IO(Unit):
   match args:
     case Args{path, _gx, _gy, _gz, _vals, _ok}:
-      IO.bind(Result<&1, &1, U32 & String, File>, Unit, File.open(Prog.write.out(path), "w"),
+      IO.bind(Result<&1, &1, U32 & String, File>, Unit, File.open(String.concat([String.take(path, U32.to_nat(Prog.write.slash(String.to_list(path), 0, 0))), "PACKET.out"]), "w"),
         r => Prog.write.open(nb, r, pr))
 
 def Prog.done.go2.bad(+bad: Bool, +args: Args, +pr: Prog, nb: U32) -> IO(Unit):
@@ -1699,12 +1549,6 @@ def Rend.bad(+r: Rend) -> Bool:
     case Rend{device, renderer, arch, tid, ncores, bad}: bad
 
 # `tc.get_amd(arch)` (tc.py:99) is a FOUR-KEY dict whose DEFAULT is amd_rdna3, so
-def cores_of_amd(+arch: String) -> U32:
-  Bool.pick(U32, String.eq(arch, "gfx942"), 3,
-    Bool.pick(U32, String.eq(arch, "gfx950"), 4,
-      Bool.pick(U32, Bool.or(String.eq(arch, "gfx1200"), String.eq(arch, "gfx1201")),
-        5, 2)))
-
 # `tc.get_cuda(arch)` (tc.py:68) is `int(arch[3:]) >= 89 / 80 / 75` with an EMPTY
 def cores_of_cuda(+arch: String) -> U32:
   +v : U32 = num_of(num(String.drop(arch, 3n)))
@@ -1715,7 +1559,7 @@ def cores_of_cuda(+arch: String) -> U32:
 def render.of(+t: H.Target, +emulate: String, +image: Bool) -> Rend:
   +dev : String = H.Target.device(t)
   +arch : String = H.Target.arch(t)
-  +a1 : U32 = cores_of_amd(arch)
+  +a1 : U32 = Bool.pick(U32, String.eq(arch, "gfx942"), 3, Bool.pick(U32, String.eq(arch, "gfx950"), 4, Bool.pick(U32, Bool.or(String.eq(arch, "gfx1200"), String.eq(arch, "gfx1201")), 5, 2)))
   +a2 : U32 = cores_of_cuda(arch)
   Bool.pick(Rend, Bool.not(String.eq(emulate, "")),
     Rend{dev, "PYTHON", arch, 0, 0, True{}},

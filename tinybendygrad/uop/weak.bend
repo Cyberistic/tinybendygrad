@@ -234,18 +234,11 @@ def cconst_val(ar: O.Arena, self: U32) -> O.Const: cconst_val.of(O.Node.arg(O.Ar
 # mixin/dtype.py:36 `cast`: `self if self.dtype == (dt := to_dtype(dtype)) else CAST(self, dt)`
 # THE ARENA IS A VALUE: a mint answers the arena it grew, so a walk over a src list threads
 # it, and these three take the arena instead of reading it off the fold.
-def wk_cast_in(+ar: O.Arena, +fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
-  Bool.pick(O.Found, wk_eq_dt(wk_dt(fx, self), dt), O.Found{ar, self},
-    O.UOp.new(ar, O.OpsCAST{}, [self], O.ADt{dt}, O.TNone{}))
-
 def wk_cc_in(+ar: O.Arena, +fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
   +v = wk_const_of(wk_dt_const(dt, cconst_val(ar, self)))
   Bool.pick(O.Found, wk_op_is(fx, self, O.OpsCONST{}),
     O.UOp.new(ar, O.OpsCAST{}, [O.Found.i(O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{}))], O.ADt{dt}, O.TNone{}),
-    wk_cast_in(ar, fx, self, dt))
-
-def wk_bare_in(+ar: O.Arena, +fx: F.Folded, +s: U32, +dt: S.Dt) -> O.Found:
-  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{wk_const_of(wk_dt_const(dt, cconst_val(ar, s)))}, O.TNone{})
+    Bool.pick(O.Found, wk_eq_dt(wk_dt(fx, self), dt), O.Found{ar, self}, O.UOp.new(ar, O.OpsCAST{}, [self], O.ADt{dt}, O.TNone{})))
 
 def wk_cast_at(+fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
   Bool.pick(O.Found, wk_eq_dt(wk_dt(fx, self), dt), O.Found{F.Folded.ar(fx), self},
@@ -334,13 +327,9 @@ def wk_dtshape_dt(m: Maybe<&2, F.DtShape>) -> Maybe<&2, S.Dt>:
     case None{}: None{}
 
 # dtype_from_uop(u.op, src, u.arg) with the node's OWN op and arg
-def wk_dtype_at(+fx: F.Folded, +self: U32, dss: List<&2, F.Derived>) -> Maybe<&2, S.Dt>:
-  wk_dtshape_dt(F.dt_shape(F.Folded.ar(fx), self, O.Node.op(O.Arena.node(F.Folded.ar(fx), self)),
-    O.Node.arg(O.Arena.node(F.Folded.ar(fx), self)), dss))
-
 def derived_dtypes(+fx: F.Folded, +self: U32, +ss: List<&2, U32>) -> Dts:
   +meet = wk_meet(fx, ss)
-  +rdt = Maybe.default(&2, S.Dt, wk_dtype_at(fx, self, wk_deriveds(fx, ss)), S.void())
+  +rdt = Maybe.default(&2, S.Dt, wk_dtshape_dt(F.dt_shape(F.Folded.ar(fx), self, O.Node.op(O.Arena.node(F.Folded.ar(fx), self)), O.Node.arg(O.Arena.node(F.Folded.ar(fx), self)), (wk_deriveds(fx, ss)))), S.void())
   +ok = Bool.and(O.GroupOp.broadcastable(O.Node.op(O.Arena.node(F.Folded.ar(fx), self))), Bool.not(dt_weak(meet)))
   Bool.pick(Dts, Bool.and(ok, Bool.not(dt_weak(rdt))),
     Dts{True{}, meet, rdt}, Dts{False{}, S.void(), S.void()})
@@ -365,12 +354,9 @@ def commit_srcs(+fx: F.Folded, ss: List<&2, U32>, +dt: S.Dt, +bare: Bool,
     case +s <> t, (+ar, +done):
       +head = Bool.pick(O.Found, wk_is_weak(fx, s),
         Bool.pick(O.Found, Bool.and(bare, wk_is_weak_const(fx, s)),
-          wk_bare_in(ar, fx, s, dt), wk_cc_in(ar, fx, s, dt)),
+          O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{wk_const_of(wk_dt_const(dt, cconst_val(ar, s)))}, O.TNone{}), wk_cc_in(ar, fx, s, dt)),
         O.Found{ar, s})
       commit_srcs(fx, t, dt, bare, (O.Found.ar(head), List.append(&2, U32, done, [O.Found.i(head)])))
-
-def commit_srcs_list(+fx: F.Folded, ss: List<&2, U32>, +dt: S.Dt, +bare: Bool) -> (O.Arena & List<&2, U32>):
-  commit_srcs(fx, ss, dt, bare, (F.Folded.ar(fx), Nil{}))
 
 def commit_put(p: (O.Arena & List<&2, U32>), +self: U32) -> O.Found:
   match p:
@@ -379,7 +365,7 @@ def commit_put(p: (O.Arena & List<&2, U32>), +self: U32) -> O.Found:
 def commit_srcs_at(+fx: F.Folded, +self: U32, +dt: S.Dt) -> Maybe<&2, O.Found>:
   +ss = wk_srcs(fx, self)
   +d = derived_dtypes(fx, self, ss)
-  +f = commit_put(commit_srcs_list(fx, ss, dt, Dts.some(d)), self)
+  +f = commit_put(commit_srcs(fx, ss, dt, (Dts.some(d)), (F.Folded.ar(fx), Nil{})), self)
   Bool.pick(Maybe<&2, O.Found>,
     Bool.and(Bool.not(Bool.pick(Bool, wk_sealed((dt)), Bool.or(Bool.not((Dts.some(d))), wk_any_weak_const((fx), (ss))), False{})), Bool.not(U32.is_eq(O.Found.i(f), self))),
     Some{f}, None{})
@@ -432,15 +418,11 @@ def commit_weak_consts.walked(some: Bool, dt: ODt, +fx: F.Folded, +self: U32, +s
         O.Found{F.Folded.ar(fx), self})
 
 # ---- uncast_const -- weak.py:80-87 ---------------------------------------------------
-def uncast_hit(+fx: F.Folded, +s: U32) -> Bool:
-  Bool.and(Bool.and(wk_op_is(fx, s, O.OpsCAST{}), Bool.not(wk_is_weak(fx, s))),
-    wk_is_weak_const(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), s)), U32.to_nat(0)), 0)))
-
 def uncast_walk(+fx: F.Folded, ss: List<&2, U32>) -> List<&2, U32>:
   match ss:
     case Nil{}: Nil{}
     case +s <> t:
-      +head = Bool.pick(U32, uncast_hit(fx, s), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), s)), U32.to_nat(0)), 0), s)
+      +head = Bool.pick(U32, Bool.and(Bool.and(wk_op_is(fx, s, O.OpsCAST{}), Bool.not(wk_is_weak(fx, s))), wk_is_weak_const(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), s)), U32.to_nat(0)), 0))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), s)), U32.to_nat(0)), 0), s)
       List.append(&2, U32, [head], uncast_walk(fx, t))
 
 def uncast_const(+src: List<&2, U32>, +fx: F.Folded, +self: U32, +ss: List<&2, U32>) -> Maybe<&2, O.Found>:
@@ -449,9 +431,6 @@ def uncast_const(+src: List<&2, U32>, +fx: F.Folded, +self: U32, +ss: List<&2, U
     Bool.or(Bool.not(wk_eq_dt(Dts.meet(d), wk_meet(fx, ss))),
       Bool.not(wk_eq_dt(Dts.result(d), wk_dt(fx, self)))))
   Bool.pick(Maybe<&2, O.Found>, bad, None{}, Some{replace_in(F.Folded.ar((fx)), (self), (src))})
-
-def uncast_const_fx(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
-  uncast_const(uncast_walk(fx, wk_srcs(fx, self)), fx, self, wk_srcs(fx, self))
 
 # ---- cast_consts -- weak.py:89-96 ----------------------------------------------------
 def wk_cdt(+d: S.Dt) -> S.Dt:
@@ -517,7 +496,7 @@ def wk_rule(ok: Bool, tag: U32, which: Bool, +fx: F.Folded, +self: U32) -> Maybe
         case 0 True{}: commit_weak_srcs(fx, self)
         case 2 False{}: wk_cast_consts(fx, self)
         case _ True{}: wk_store_cast(fx, self)
-        case _ False{}: uncast_const_fx(fx, self)
+        case _ False{}: uncast_const(uncast_walk(fx, wk_srcs(fx, self)), fx, self, wk_srcs(fx, self))
 
 def wk_scan(+ts: O.PMEntrys, +which: Bool, +fx: F.Folded, +self: U32, todo: List<&2, O.PMEntry>,
   acc: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:

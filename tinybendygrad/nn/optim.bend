@@ -144,10 +144,6 @@ def op_nop(o: Optim) -> List<&2, NewOpt>:
 
 # `zero_grad` -- optim.py:29-33. `for param in self.params: param.grad = None`.
 
-def op_zg.put(xs: List<&2, T.Tensor>, +acc: List<&2, U32>) -> List<&2, U32>:
-  match xs:
-    case Nil{}: acc
-    case x <> t: op_zg.put(t, List.append(&2, U32, acc, [T.Tensor.u(T.Tensor.grad_set(x, 0))]))
 def op_set_params(o: Optim, ps: List<&2, U32>) -> Optim:
   match o:
     case Optim{ar, params, buffers, device, param_dtype, fused, lr, pos_params, b, b1, b2, eps, wd, adam, b1_t, b2_t, m, v, momentum, ns_steps, ns_coeffs, nesterov, classic, pre_wd, tcoef}:
@@ -196,17 +192,7 @@ def op_group.params(o: Optim) -> List<&2, U32>:
   match o:
     case Optim{ar, params, buffers, device, param_dtype, fused, lr, pos_params, b, b1, b2, eps, wd, adam, b1_t, b2_t, m, v, momentum, ns_steps, ns_coeffs, nesterov, classic, pre_wd, tcoef}: params
 
-def op_group.gather(xs: List<&2, Optim>, +acc: List<&2, U32>) -> List<&2, U32>:
-  match xs:
-    case Nil{}: acc
-    case x <> t: op_group.gather(t, H.flatten_u32([op_group.params(x), acc]))
-
 # `zero_grad` on the GROUP -- optim.py:70, `[o.zero_grad() for o in
-
-def op_zg_u(xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
-  match xs:
-    case Nil{}: acc
-    case x <> t: op_zg_u(t, List.append(&2, U32, acc, [T.Tensor.u(T.Tensor.grad_set(T.tn_wrap_uop(O.Arena.empty(), x), 0))]))
 
 # `schedule_step` -- optim.py:41-57, the fused arm's SLICE BOUNDS and the return.
 
@@ -288,11 +274,8 @@ def op_mulf(ar: O.Arena, v: F32, +a: T.Tensor) -> T.Tensor:
 
 # THE TRUST RATIO, optim.py:115, and it is the only place in this file where the
 
-def op_trust.else_(+ar: O.Arena, +r1: T.Tensor, +r2: T.Tensor, wd: F32, tcoef: F32) -> T.Tensor:
-  op_where(op_cmplt1(ar, r2), op_div_t(op_mulf(ar, tcoef, r1), op_add(r2, op_mulf(ar, wd, r1))), 1.0)
-
 def op_trust.outer(+ar: O.Arena, +q: T.Tensor, +r1: T.Tensor, +r2: T.Tensor, wd: F32, tcoef: F32) -> T.Tensor:
-  op_where(q, op_trust.else_(op_ar(q), r1, r2, wd, tcoef), 1.0)
+  op_where(q, op_where(op_cmplt1((op_ar(q)), r2), op_div_t(op_mulf((op_ar(q)), tcoef, r1), op_add(r2, op_mulf((op_ar(q)), wd, r1))), 1.0), 1.0)
 
 def op_trust(+ar: O.Arena, +t: U32, g: U32, wd: F32, tcoef: F32) -> T.Tensor:
   op_trust.outer(ar, op_cmplt1(ar, op_normsq(op_detach(ar, t))),

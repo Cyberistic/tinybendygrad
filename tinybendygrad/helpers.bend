@@ -488,16 +488,6 @@ def f32_dig.put(k: Nat, +d: Dig) -> Dig:
       match d:
         case Dig{n, +f}: f32_dig.put(p, Dig{U32.add(U32.mul(n, 10), f32_dig.d(f)), F32.sub(F32.mul(f, 10.0), U32.to_f32(f32_dig.d(f)))})
 
-def f32_round.tied(+n: U32, +r: F32) -> U32:
-  Bool.pick(U32, F32.is_eq(r, 0.0), Bool.pick(U32, U32.is_zero(U32.and(n, 1)), n, U32.add(n, 1)), U32.add(n, 1))
-
-def f32_round.up(+n: U32, +f: F32) -> U32:
-  Bool.pick(U32, U32.is_gt(f32_dig.d(f), 5), U32.add(n, 1),
-    f32_round.tied(n, F32.sub(F32.mul(f, 10.0), U32.to_f32(f32_dig.d(f)))))
-
-def f32_round(+n: U32, +f: F32) -> U32:
-  Bool.pick(U32, U32.is_lt(f32_dig.d(f), 5), n, f32_round.up(n, f))
-
 def f32_p10.go(k: Nat, acc: U32) -> U32:
   match k:
     case 0n: acc
@@ -514,15 +504,10 @@ def f32_digits.go(k: Nat, +v: U32, acc: String) -> String:
     case Succ{p}: f32_digits.go(p, U32.div(v, 10),
       String.append(String.from_list([Char.from_u32(U32.add(48, U32.mod(v, 10)))]), acc))
 
-def f32_fixed.text3(neg: Bool, +ip: U32, frac: String, dot: Bool) -> String:
-  f32_fixed.put(neg, Bool.pick(String, dot,
-    String.append(String.append(U32.show(ip), "."), frac), U32.show(ip)))
-
 def f32_fixed.text2(neg: Bool, +dp: Nat, +ip: U32, +d: Dig) -> String:
   +p = f32_p10.go((dp), 1)
-  +n = U32.add(U32.mul(ip, p), f32_round(Dig.n(d), Dig.f(d)))
-  f32_fixed.text3(neg, U32.div(n, p), f32_digits.go((dp), (U32.mod(n, p)), ""),
-    Bool.not(Nat.is_eq(dp, 0n)))
+  +n = U32.add(U32.mul(ip, p), Bool.pick(U32, U32.is_lt(f32_dig.d((Dig.f(d))), 5), (Dig.n(d)), Bool.pick(U32, U32.is_gt(f32_dig.d((Dig.f(d))), 5), U32.add((Dig.n(d)), 1), Bool.pick(U32, F32.is_eq((F32.sub(F32.mul((Dig.f(d)), 10.0), U32.to_f32(f32_dig.d((Dig.f(d)))))), 0.0), Bool.pick(U32, U32.is_zero(U32.and((Dig.n(d)), 1)), (Dig.n(d)), U32.add((Dig.n(d)), 1)), U32.add((Dig.n(d)), 1)))))
+  f32_fixed.put(neg, Bool.pick(String, (Bool.not(Nat.is_eq(dp, 0n))), String.append(String.append(U32.show((U32.div(n, p))), "."), (f32_digits.go((dp), (U32.mod(n, p)), ""))), U32.show((U32.div(n, p)))))
 
 def f32_fixed.text1(+m: F32, +dp: Nat, neg: Bool) -> String:
   +ip = F32.to_u32(F32.trunc(m))
@@ -559,9 +544,6 @@ def f32_show.put2(iv: Bool, x: F32, neg: Bool) -> String:
     case True{}: f32_fixed.put(neg, U32.show(F32.to_u32(F32.abs(x))))
     case False{}: f32_fixed.body(x, 6n)
 
-def f32_show.put(+iv: Bool, +x: F32) -> String:
-  f32_show.put2(iv, x, f32_is_neg(x))
-
 def f32_show.special(nan: Bool, fin: Bool, neg: Bool) -> Maybe<&1, String>:
   match nan:
     case True{}: Some{"nan"}
@@ -573,13 +555,8 @@ def f32_show.special(nan: Bool, fin: Bool, neg: Bool) -> Maybe<&1, String>:
             case True{}: Some{"-inf"}
             case False{}: Some{"inf"}
 
-def f32_show.go2(s: Maybe<&1, String>, +x: F32) -> String:
-  match s:
-    case Some{t}: t
-    case None{}: f32_show.put(f32_is_int_valued(f32_is_finite(x), x), x)
-
 def f32_show(+x: F32) -> String:
-  f32_show.go2(f32_show.special(f32_is_nan(x), f32_is_finite(x), f32_is_neg(x)), x)
+  Maybe.default(&1, String, (f32_show.special(f32_is_nan(x), f32_is_finite(x), f32_is_neg(x))), f32_show.put2((f32_is_int_valued(f32_is_finite(x), x)), x, f32_is_neg(x)))
 
 # Python's f-string field width is a right-justified minimum width: s.rjust(w)
 def pad.n.go(gt: Bool, w: U32, n: U32) -> U32:
@@ -964,27 +941,12 @@ def i64_neg(neg: Bool, +x: I64) -> I64:
 def i64_abs(+x: I64) -> I64:
   i64_neg(i64_is_neg(x), x)
 
-def i64_shl.put(low: Bool, +hi: U32, +lo: U32, +k: Nat) -> I64:
-  Bool.pick(I64, low, i64_of_hi_lo(U32.or(U32.shln(hi, k), U32.shrn(lo, Nat.sub(32n, k))), U32.shln(lo, k)), i64_of_hi_lo(U32.shln(lo, Nat.sub(k, 32n)), 0))
-
 def i64_shl(+x: I64, +k: Nat) -> I64:
-  i64_shl.put(U32.is_le(U32.from_nat(k), 32), hi32(x), lo32(x), k)
+  Bool.pick(I64, (U32.is_le(U32.from_nat(k), 32)), i64_of_hi_lo(U32.or(U32.shln((hi32(x)), k), U32.shrn((lo32(x)), Nat.sub(32n, k))), U32.shln((lo32(x)), k)), i64_of_hi_lo(U32.shln((lo32(x)), Nat.sub(k, 32n)), 0))
 
 # the right shift, and it is arithmetic. `tinygrad/uop/ops.py:1429` binds `Ops.SHR` to
-def i64_shr.lo(+neg: Bool, +hi: U32, +lo: U32, +k: Nat) -> I64:
-  i64_of_hi_lo(U32.or(U32.shrn(hi, k), U32.shln(match_hi(neg), Nat.sub(32n, k))),
-    U32.or(U32.shrn(lo, k), U32.shln(hi, Nat.sub(32n, k))))
-
-def i64_shr.hi(+neg: Bool, +hi: U32, +k: Nat) -> I64:
-  i64_of_hi_lo(match_hi(neg), U32.or(U32.shrn(hi, Nat.sub(k, 32n)),
-    U32.shln(match_hi(neg), Nat.sub(64n, k))))
-
-def i64_shr.put(+neg: Bool, +hi: U32, +lo: U32, +k: Nat) -> I64:
-  Bool.pick(I64, U32.is_le(U32.from_nat(k), 32), i64_shr.lo(neg, hi, lo, k),
-    i64_shr.hi(neg, hi, k))
-
 def i64_shr(+x: I64, +k: Nat) -> I64:
-  i64_shr.put(i64_is_neg(x), hi32(x), lo32(x), k)
+  Bool.pick(I64, U32.is_le(U32.from_nat(k), 32), i64_of_hi_lo(U32.or(U32.shrn((hi32(x)), k), U32.shln(match_hi((i64_is_neg(x))), Nat.sub(32n, k))), U32.or(U32.shrn((lo32(x)), k), U32.shln((hi32(x)), Nat.sub(32n, k)))), i64_of_hi_lo(match_hi((i64_is_neg(x))), U32.or(U32.shrn((hi32(x)), Nat.sub(k, 32n)), U32.shln(match_hi((i64_is_neg(x))), Nat.sub(64n, k)))))
 
 
 type DivSt is Data:
@@ -992,10 +954,6 @@ type DivSt is Data:
 
 def u64_lt(+ah: U32, al: U32, +bh: U32, bl: U32) -> Bool:
   Bool.or(U32.is_lt(ah, bh), Bool.and(U32.is_eq(ah, bh), U32.is_lt(al, bl)))
-
-def div_bit(bh: U32, bl: U32, +k: Nat) -> U32:
-  Bool.pick(U32, U32.is_lt(U32.from_nat(k), 32), U32.and(U32.shrn(bl, k), 1),
-    U32.and(U32.shrn(bh, Nat.sub(k, 32n)), 1))
 
 def div_shift(s: DivSt, bit: U32) -> DivSt:
   match s:
@@ -1036,7 +994,7 @@ def div_loop(+k: Nat, +n: I64, +d: I64, s: DivSt) -> DivMod:
     case 0n:
       match s:
         case DivSt{q, r, up, sub}: DivMod{q, r}
-    case 1n+p: div_loop(p, n, d, div_qbit(p, div_fit(div_shift(s, div_bit(hi32(n), lo32(n), p)), d)))
+    case 1n+p: div_loop(p, n, d, div_qbit(p, div_fit(div_shift(s, Bool.pick(U32, U32.is_lt(U32.from_nat(p), 32), U32.and(U32.shrn((lo32(n)), p), 1), U32.and(U32.shrn((hi32(n)), Nat.sub(p, 32n)), 1))), d)))
 
 # `floordiv` / `floormod` ON THE PAIR (helpers.py:76-78) and `math.gcd`
 
@@ -1109,9 +1067,6 @@ def i64_dec.text(+cs: List<&2, U32>, +acc: String) -> String:
     case c <> t:
       i64_dec.text(t, String.append(acc, String.from_list([Char.from_u32(U32.add(c, 48))])))
 
-def i64_dec.put(neg: Bool, +body: String) -> String:
-  Bool.pick(String, neg, String.append("-", body), body)
-
 def i64_dec.digits.arm(c: Bool, yes: U32, no: U32) -> U32:
   match c:
     case True{}: yes
@@ -1160,10 +1115,11 @@ def u32_dec.go(fuel: Nat, +n: U32, +acc: List<&2, Char>) -> List<&2, Char>:
 def u32_dec(+n: U32) -> String: String.from_list(u32_dec.go(u32_nd(10n, n), n, Nil{}))
 
 def i64_dec.slow(+x: I64) -> String:
-  i64_dec.put(i64_is_neg(x),
-    i64_dec.text(i64_dec.trim(List.reverse(&2, U32,
+  Bool.pick(String, (i64_is_neg(x)), String.append("-", (i64_dec.text(i64_dec.trim(List.reverse(&2, U32,
       i64_dec.go(U32.to_nat(i64_dec.digits(i64_abs(x))), Nil{},
-        u64_divmod(i64_abs(x), i64_of_i32(10))))), SNil{}))
+        u64_divmod(i64_abs(x), i64_of_i32(10))))), SNil{}))), (i64_dec.text(i64_dec.trim(List.reverse(&2, U32,
+      i64_dec.go(U32.to_nat(i64_dec.digits(i64_abs(x))), Nil{},
+        u64_divmod(i64_abs(x), i64_of_i32(10))))), SNil{})))
 
 def i64_dec(+x: I64) -> String:
   Bool.pick(String, U32.is_eq(hi32(x), 0), u32_dec(lo32(x)), i64_dec.slow(x))
@@ -1205,15 +1161,8 @@ def u64_mul32(p: PP) -> I64:
   match p:
     case PP{p00, p01, p10, p11, cross, carry, t, hi}: i64_of_hi_lo(hi, t)
 
-def u64_mul_parts(+al: U32, +ah: U32, +bl: U32, +bh: U32) -> I64:
-  i64_add(u64_mul32(pp_core(al, bl)),
-    i64_of_hi_lo(U32.add(U32.mul(al, bh), U32.mul(ah, bl)), 0))
-
-def u64_mul(+a: I64, +b: I64) -> I64:
-  u64_mul_parts(lo32(a), hi32(a), lo32(b), hi32(b))
-
 def i64_mul(+a: I64, +b: I64) -> I64:
-  i64_neg(Bool.xor(i64_is_neg(a), i64_is_neg(b)), u64_mul(i64_abs(a), i64_abs(b)))
+  i64_neg(Bool.xor(i64_is_neg(a), i64_is_neg(b)), i64_add(u64_mul32(pp_core((lo32((i64_abs(a)))), (lo32((i64_abs(b)))))), i64_of_hi_lo(U32.add(U32.mul((lo32((i64_abs(a)))), (hi32((i64_abs(b))))), U32.mul((hi32((i64_abs(a)))), (lo32((i64_abs(b)))))), 0)))
 
 # `cdiv` / `cmod` ON THE PAIR, UPSTREAM'S SPELLING (helpers.py:74-75)
 
@@ -1264,9 +1213,6 @@ def kv_conflict.pick(found: Maybe<&1, U32>, kv: KV) -> Bool:
     case Some{v}: U32.is_ne(v, kv_val(kv))
 
 # a repeat of the SAME value is not a conflict; Python dedups the pair set first
-def kv_conflict(seen: List<&2, KV>, +kv: KV) -> Bool:
-  kv_conflict.pick(kv_find.go(seen, kv_key(kv), None{}), kv)
-
 # The flag rides in the accumulator, not beside the list, so the walk is one call
 type Merged is Data:
   Merged{bad: Bool, seen: List<&2, KV>}
@@ -1288,7 +1234,7 @@ def merge_dicts.go(l: List<&2, KV>, +m: Merged) -> Merged:
   match l:
     case Nil{}: m
     case +kv <> t:
-      merge_dicts.go(t, merge_dicts.add(kv_conflict(merged_seen(m), kv), kv, m))
+      merge_dicts.go(t, merge_dicts.add(kv_conflict.pick(kv_find.go((merged_seen(m)), kv_key(kv), None{}), kv), kv, m))
 
 # None is Python's RuntimeError: a key carried two different values
 # partition -- `for s in itr: (ret[0] if fxn(s) else ret[1]).append(s)`.

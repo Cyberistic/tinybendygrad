@@ -273,13 +273,10 @@ def nvm.words(ws: List<&2, U32>, h: U32, acc: List<&2, T.Call>) -> List<&2, T.Ca
     case Nil{}: acc
     case w <> t: nvm.words(t, h, List.append(&2, T.Call, acc, [T.Call{CALL_WORD(), w}]))
 
-def nvm.words.of(ws: List<&2, U32>, +h: U32) -> List<&2, T.Call>:
-  nvm.words(ws, h, [T.Call{CALL_WORD(), h}])
-
 def nvm.emit.go(+refused: Bool, +h: U32, ws: List<&2, U32>, +calls: List<&2, T.Call>,
                 +next: U32, +bad_at: U32, +seen: U32) -> Tr:
   Tr{Bool.pick(List<&2, T.Call>, refused, calls,
-               List.append(&2, T.Call, calls, nvm.words.of(ws, h))), next,
+               List.append(&2, T.Call, calls, nvm.words(ws, h, [T.Call{CALL_WORD(), h}]))), next,
      bad_at, seen, refused}
 
 def nvm.emit(subc: U32, mthd: U32, nvals: U32, typ: U32, ws: List<&2, U32>,
@@ -372,14 +369,9 @@ def cq.copy.at(n: U32, sh: U32, sl: U32, dh: U32, dl: U32, len: U32, +t: Tr) -> 
 def cq.copy(+sz: U32, sh: U32, sl: U32, dh: U32, dl: U32, t: Tr) -> Tr:
   cq.copy.at(copy.nsteps(sz), sh, sl, dh, dl, copy.step.of(sz, 0), t)
 
-def cq.sem2(h: U32, l: U32, v: U32, typ: U32, t: Tr) -> Tr:
-  nvm.emit(4, 768, nvm.words_of(NVALS_ONE()), NVM_TYP2(),
-           [flags.dma_sem(typ)], t)
-
 def cq.semaphore(+h: U32, +l: U32, +v: U32, typ: U32, t: Tr) -> Tr:
-  cq.sem2(h, l, v, typ,
-    nvm.emit(4, 576, nvm.words_of(NVALS_HILO3()), NVM_TYP2(),
-             [h, l, v], t))
+  nvm.emit(4, 768, nvm.words_of(NVALS_ONE()), NVM_TYP2(), [flags.dma_sem(typ)], (nvm.emit(4, 576, nvm.words_of(NVALS_HILO3()), NVM_TYP2(),
+             [h, l, v], t)))
 
 type Slot is Data:
   Slot{at: U32, next: U32}
@@ -428,12 +420,8 @@ def Wv.at(m: Maybe<&2, U32>, d: U32) -> U32:
 
 def allocs(t: Tr) -> List<&2, U32>: T.Tr.args(CALL_ALLOC(), Tr.calls(t))
 def seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
-def iowr.pack(sz: U32, nr: U32) -> U32:
-  U32.or(U32.or(U32.shln(3, 30n), U32.shln(sz, 16n)),
-         U32.or(U32.shln(70, 8n), nr))
-
 def iowr.cmd(nbytes: U32, nr: U32) -> U32:
-  iowr.pack(U32.and(nbytes, 8191), U32.and(nr, 255))
+  U32.or(U32.or(U32.shln(3, 30n), U32.shln((U32.and(nbytes, 8191)), 16n)), U32.or(U32.shln(70, 8n), (U32.and(nr, 255))))
 
 def qmd.ver.of(compute: U32) -> U32:
   Bool.pick(U32, U32.is_ge(compute, 52672), QMD_VER5(), QMD_VER3())
@@ -616,12 +604,8 @@ def cq.pm.at(pma: Bool, t: Tr) -> Tr:
     case True{}: nvm.emit(1, 320, nvm.words_of(NVALS_ONE()), NVM_TYP2(), [0], t)
     case False{}: t
 
-def cq.pcas2.at(pcas2: U32, t: Tr) -> Tr:
-  nvm.emit(1, 704, nvm.words_of(NVALS_ONE()), NVM_TYP2(),
-           [pcas2], t)
-
 def cq.exec.at(prev: Bool, pma: Bool, qmd_addr_hi: U32, pcas2: U32, +t: Tr) -> Tr:
-  Bool.pick(Tr, prev, t, cq.pcas2.at(pcas2, nvm.emit(1, 692, nvm.words_of(NVALS_ONE()), NVM_TYP2(), [qmd_addr_hi], cq.pm.at(pma, t))))
+  Bool.pick(Tr, prev, t, nvm.emit(1, 704, nvm.words_of(NVALS_ONE()), NVM_TYP2(), [pcas2], (nvm.emit(1, 692, nvm.words_of(NVALS_ONE()), NVM_TYP2(), [qmd_addr_hi], cq.pm.at(pma, t)))))
 
 def cq.exec(prev: Bool, pma: Bool, qmd_addr_hi: U32, pcas2: U32, t: Tr) -> Tr:
   cq.exec.at(prev, pma, qmd_addr_hi, pcas2, t)
@@ -637,13 +621,10 @@ def PKey.dev0(k: PKey) -> U32:
   match k:
     case PKey{src3, dev0, dev1}: dev0
 
-def pc.same(+a: PKey, +b: PKey) -> Bool:
-  Bool.and(U32.is_eq(PKey.src3(a), PKey.src3(b)), U32.is_eq(PKey.dev0(a), PKey.dev0(b)))
-
 def pc.find.go(+k: PKey, ks: List<&2, PKey>, +at: U32, got: U32) -> U32:
   match ks:
     case Nil{}: got
-    case +x <> t: pc.find.go(k, t, U32.add(at, 1), Bool.pick(U32, pc.same(k, x), at, got))
+    case +x <> t: pc.find.go(k, t, U32.add(at, 1), Bool.pick(U32, Bool.and(U32.is_eq(PKey.src3(k), PKey.src3(x)), U32.is_eq(PKey.dev0(k), PKey.dev0(x))), at, got))
 
 def pc.find.at(+k: PKey, +ks: List<&2, PKey>) -> U32:
   pc.find.go(k, ks, 0, U32.from_nat(List.length(&2, PKey, ks)))
@@ -686,32 +667,17 @@ def PC.at(+p: PC, cnt: U32, ks: List<&2, PKey>, misses: U32, hits: U32,
 def pc.new_id(p: PC) -> U32: PC.next(p)
 
 # `if (cached := cache.get(key)) is None: ... cache[key] = ...` -- the branch is a
-def pc.hit_arm(+p: PC) -> PC:
-  PC.at(p, PC.n(p), PC.ks(p), PC.miss(p), U32.add(PC.hit(p), 1), PC.ord(p), PC.next(p))
-
-def pc.miss_arm(k: PKey, +p: PC) -> PC:
-  PC.at(p, U32.add(PC.n(p), 1), List.append(&2, PKey, PC.ks(p), [k]),
-        U32.add(PC.miss(p), 1), PC.hit(p),
-        List.append(&2, U32, PC.ord(p), [pc.new_id(p)]), U32.add(PC.next(p), 1))
-
-def pc.put.at(found: U32, +k: PKey, +p: PC) -> PC:
-  Bool.pick(PC, U32.is_lt(found, U32.from_nat(List.length(&2, PKey, PC.ks(p)))),
-            pc.hit_arm(p), pc.miss_arm(k, p))
-
-def pc.put(+k: PKey, +p: PC) -> PC: pc.put.at(pc.find(k, PC.ks(p)), k, p)
+def pc.put(+k: PKey, +p: PC) -> PC: Bool.pick(PC, U32.is_lt((pc.find(k, PC.ks(p))), U32.from_nat(List.length(&2, PKey, PC.ks(p)))), PC.at(p, PC.n(p), PC.ks(p), PC.miss(p), U32.add(PC.hit(p), 1), PC.ord(p), PC.next(p)), PC.at(p, U32.add(PC.n(p), 1), List.append(&2, PKey, PC.ks(p), [k]), U32.add(PC.miss(p), 1), PC.hit(p), List.append(&2, U32, PC.ord(p), [pc.new_id(p)]), U32.add(PC.next(p), 1)))
 
 def dev.gpput_off(off: U32, entries: U32) -> U32:
   U32.add(U32.add(off, U32.mul(entries, 8)), 140)
-
-def dev.fifos_ring(+r: D.BFound, entries: U32, off: U32) -> D.BFound:
-  D.bview(D.BFound.ar(r), 0, entries, S.uint64(), off)
 
 def dev.fifos_pair(+r: D.BFound, entries: U32, off: U32) -> D.BFound:
   D.bview(D.BFound.ar(r), 0, 1, S.uint32(), dev.gpput_off(off, entries))
 
 def dev.fifos_root(+entries: U32, +off: U32) -> D.BFound:
-  dev.fifos_ring(D.bnew(D.bar_empty(),
-                  D.root(3, 3145728, S.uint8(), D.spec())), entries, off)
+  D.bview(D.BFound.ar((D.bnew(D.bar_empty(),
+                  D.root(3, 3145728, S.uint8(), D.spec())))), 0, entries, S.uint64(), off)
 
 def alloc.page_size(+size: U32, uncached: Bool, host: Bool, mock: Bool) -> U32:
   Bool.pick(U32, Bool.or(uncached, host), 16384,
@@ -744,12 +710,8 @@ def to_name(+parts: List<&2, String>) -> String:
 
 def dev.reg_nchunks(n: U32) -> U32: H.ceildiv_u32(n, 124)
 
-def dev.reg_clen.at(rem: U32, chunks: U32) -> U32:
-  Bool.pick(U32, U32.is_zero(chunks), 0, rem)
-
 def dev.reg_clen(+n: U32) -> U32:
-  dev.reg_clen.at(U32.sub(n, U32.mul(U32.sub(dev.reg_nchunks(n), 1), 124)),
-                  dev.reg_nchunks(n))
+  Bool.pick(U32, U32.is_zero((dev.reg_nchunks(n))), 0, (U32.sub(n, U32.mul(U32.sub(dev.reg_nchunks(n), 1), 124))))
 
 def prof.sm_base(sm: U32) -> U32:
   match sm:
@@ -769,11 +731,7 @@ def query_litter.at(+ix: U32) -> Bool:
 
 def query_litter(ix: U32) -> Bool: query_litter.at(ix)
 
-def query_name.at(lit: Bool) -> String:
-  Bool.pick(String, lit, "NV2080_CTRL_GR_INFO_INDEX_LITTER_",
-    "NV2080_CTRL_GR_INFO_INDEX_")
-
-def query_name(ix: U32) -> String: query_name.at(query_litter(ix))
+def query_name(ix: U32) -> String: Bool.pick(String, (query_litter(ix)), "NV2080_CTRL_GR_INFO_INDEX_LITTER_", "NV2080_CTRL_GR_INFO_INDEX_")
 
 def query_ix.at(+ix: U32) -> U32:
   Bool.pick(U32, U32.is_eq(ix, 0), 20, Bool.pick(U32, U32.is_eq(ix, 1), 23,

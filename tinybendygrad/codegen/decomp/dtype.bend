@@ -277,10 +277,6 @@ def l2i_cast.ldt(sel: U32, m: Maybe<&2, S.Dt>, +ar: O.Arena, +a0: U32, +dt: S.Dt
     case 3: Some{l2i_cast3(ar, a0, dt, xdt)}
     case _: H.when_some(&2, &2, S.Dt, Maybe<&2, W2>, m, d => l2i_cast.got(sel, ar, a0, dt, d, xdt), None{})
 
-def l2i_cast(+ar: O.Arena, +dt: S.Dt, +xdt: S.Dt, +ws: List<&2, U32>) -> Maybe<&2, W2>:
-  l2i_cast.ldt(dd_cast_sel(dd_is_long(dt), dd_is_float(xdt), dd_is_float(dt)),
-    l2i_dt(dt), ar, nth(ws, 0n), dt, xdt)
-
 # -- BITCAST (dtype.py:40)
 
 def l2i_bitcast(+ar: O.Arena, +dt: S.Dt, +ws: List<&2, U32>) -> W2:
@@ -714,7 +710,7 @@ def l2i_cdiv(isdiv: Bool, +ar: O.Arena, +dt: S.Dt, +xdt: S.Dt, +zero: U32, +ws: 
 def l2i.go(+ar: O.Arena, +zero: U32, +op: O.Op, +dt: S.Dt, +xdt: S.Dt, +ws: List<&2, U32>) -> Maybe<&2, W2>:
   match op:
     case O.OpsNEG{}: Some{l2i_sub(ar, dt, xdt, ws4(zero, zero, nth(ws, 0n), nth(ws, 1n)))}
-    case O.OpsCAST{}: l2i_cast(ar, dt, xdt, ws)
+    case O.OpsCAST{}: l2i_cast.ldt(dd_cast_sel(dd_is_long(dt), dd_is_float(xdt), dd_is_float(dt)), l2i_dt(dt), ar, nth(ws, 0n), dt, xdt)
     case O.OpsBITCAST{}: Some{l2i_bitcast(ar, dt, ws)}
     case O.OpsSHL{}: Some{l2i_shl(ar, dt, xdt, zero, ws)}
     case O.OpsSHR{}: Some{l2i_shr(ar, dt, xdt, zero, ws)}
@@ -915,9 +911,6 @@ def f2f.down.norm.g(r: Maybe<&2, O.Found>, +tudt: S.Dt, +ar: O.Arena, +fr: S.Dt,
     case Some{O.Found{+xa, +xi}}: f2f.down.norm.put(tudt, xa, xi, fr, to)
     case None{}: dd_const.int(ar, H.i64_of_i32(0), tudt)
 
-def f2f.down.norm(+ar: O.Arena, +ns: O.Found, +fm: U32, +tm: U32, +fr: S.Dt, +to: S.Dt) -> O.Found:
-  f2f.down.norm.g(rne(ar, O.Found.i(ns), U32.sub(fm, tm)), f2f.udt(to), ar, fr, to)
-
 def f2f.down.uf(+ar: O.Arena, +v: O.Found, +fm: U32, +fe: U32, +fr: S.Dt, +to: S.Dt) -> O.Found:
   +a = T.tx_shr(ar, O.Found.i(v), fm)
   +b = dd_band(O.Found.ar(a), O.Found.i(a), dd_mask1(fe))
@@ -981,7 +974,7 @@ def f2f.narrow(+v: O.Found, +udt: S.Dt, +fe: U32, +fm: U32, +te: U32, +tm: U32, 
   +ts = S.Dt.bits(to)
   +sg = f2f.down.sign(O.Found.ar(v), v, fs, ts)
   +ns = dd_band((O.Found.ar(sg)), O.Found.i((v)), dd_mask1(U32.sub((fs), 1)))
-  +nr = f2f.down.norm(O.Found.ar(ns), ns, fm, tm, fr, to)
+  +nr = f2f.down.norm.g(rne((O.Found.ar(ns)), O.Found.i(ns), U32.sub(fm, tm)), f2f.udt(to), (O.Found.ar(ns)), fr, to)
   +uf = f2f.down.uf(O.Found.ar(nr), v, fm, fe, fr, to)
   +nm = f2f.down.mant(O.Found.ar(uf), ns, fm, tm, dd_is_e4m3(to))
   +nn = f2f.down.npat(O.Found.ar(nm), sg, nm, te, tm, to)
@@ -1004,13 +997,10 @@ def f2f.down.has(mx: Maybe<&2, F32>, sat: Bool, +fe: U32, +fm: U32, +te: U32, +t
       +bc = T.tx_bitcast(ar, v, fr)
       f2f.clamped(f2f_clamp.mx(f2f_clamp_max((to)), (dd_is_fp8(to)), (fr), (O.Found.ar(bc)), (O.Found.i(bc))), f2f.udt(fr), fe, fm, te, tm, fr, to)
 
-def f2f.down(sat: Bool, +fe: U32, +fm: U32, +te: U32, +tm: U32, +ar: O.Arena, +v: U32, +fr: S.Dt, +to: S.Dt) -> Maybe<&2, O.Found>:
-  f2f.down.has(f2f_clamp_max(to), sat, fe, fm, te, tm, ar, v, fr, to)
-
 def f2f.sel(sel: U32, +fe: U32, +fm: U32, +te: U32, +tm: U32, +ar: O.Arena, +v: U32, +fr: S.Dt, +to: S.Dt, +sat: Bool) -> Maybe<&2, O.Found>:
   match sel:
     case 0: Some{f2f.up(fe, fm, te, tm, ar, v, fr, to)}
-    case 1: f2f.down(sat, fe, fm, te, tm, ar, v, fr, to)
+    case 1: f2f.down.has(f2f_clamp_max(to), sat, fe, fm, te, tm, ar, v, fr, to)
     case _: None{}
 
 def f2f(+ar: O.Arena, +v: U32, +fr: S.Dt, +to: S.Dt, +sat: Bool) -> Maybe<&2, O.Found>:
@@ -1038,15 +1028,9 @@ def graph_rewrite(x: U32, pm: O.PMEntrys, ctx: U32, bottom_up: Bool) -> Maybe<&2
 
 # THE TABLE IS IN `.agents/slop/tables/codegen-decomp-dtype-2159.md` -- `do_dtype_decomps` -- dtype.py:208-216. The one thing here that is NOT the
 
-def dd_cval.go(neg: Bool, +lo: U32, +hi: U32) -> String:
-  match neg:
-    case True{}: String.concat(["C(-", U32.show(U32.sub(0, lo)), ")"])
-    case False{}: String.concat(["C(", Bool.pick(String, U32.is_zero(hi), U32.show(lo),
-      String.concat([U32.show(hi), ":", U32.show(lo)])), ")"])
-
 def dd_cval(i: H.I64) -> String:
   match i:
-    case H.I64{+hi, +lo}: dd_cval.go(H.i32_is_neg(hi), lo, hi)
+    case H.I64{+hi, +lo}: H.if_lazy(&2, String, (H.i32_is_neg(hi)), w0 => String.concat(["C(-", U32.show(U32.sub(0, lo)), ")"]), w0 => String.concat(["C(", Bool.pick(String, U32.is_zero(hi), U32.show(lo), String.concat([U32.show(hi), ":", U32.show(lo)])), ")"]))
 
 def dd_lab.name(m: Maybe<&2, String>, +k: String) -> String:
   match m:
@@ -1082,14 +1066,8 @@ def dd_sfx1.put(+ar: O.Arena, +u: U32, k: U32) -> String:
     case 2: dd_sfx1.go(ar, u, True{})
     case _: dd_sfx1.go(ar, u, False{})
 
-def dd_sh1.go(+ar: O.Arena, +u: U32, leaf: Bool) -> String:
-  match leaf:
-    case True{}: dd_lab(ar, u)
-    case False{}: String.concat([dd_lab(ar, u), "(", dd_sfx1.put(ar, u,
-                                 U32.sub(U32.min(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), 3), 1)), ")"])
-
 def dd_sh1(+ar: O.Arena, +u: U32) -> String:
-  dd_sh1.go(ar, u, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))))
+  H.if_lazy(&2, String, (U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))))), w0 => dd_lab(ar, u), w0 => String.concat([dd_lab(ar, u), "(", dd_sfx1.put(ar, u, U32.sub(U32.min(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), 3), 1)), ")"]))
 
 def dd_sfx2.put(+ar: O.Arena, +u: U32, k: U32) -> String:
   match k:
@@ -1100,14 +1078,8 @@ def dd_sfx2.put(+ar: O.Arena, +u: U32, k: U32) -> String:
     case _: String.concat([dd_sh1(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ",",
                            dd_sh1(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))])
 
-def dd_tree.go(+ar: O.Arena, +u: U32, leaf: Bool) -> String:
-  match leaf:
-    case True{}: dd_lab(ar, u)
-    case False{}: String.concat([dd_lab(ar, u), "(", dd_sfx2.put(ar, u,
-                                  U32.sub(U32.min(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), 3), 1)), ")"])
-
 def dd_tree(+ar: O.Arena, +u: U32) -> String:
-  dd_tree.go(ar, u, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))))
+  H.if_lazy(&2, String, (U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))))), w0 => dd_lab(ar, u), w0 => String.concat([dd_lab(ar, u), "(", dd_sfx2.put(ar, u, U32.sub(U32.min(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), 3), 1)), ")"]))
 
 def dd_fuel(+ar: O.Arena) -> Nat:
   U32.to_nat(U32.add(U32.shln(O.Arena.n(ar), 5n), 64))
@@ -1121,9 +1093,6 @@ def dd_join.dash(first: Bool, acc: String) -> String:
   match first:
     case True{}: "-"
     case False{}: acc
-
-def dd_sig1(+ar: O.Arena, +u: U32) -> String:
-  String.concat([P.dc_opname(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))))])
 
 #     `dtype.py:22`'s `zero = UOp.const(0, dt)` is interned by `ucache` the first
 
@@ -1182,7 +1151,7 @@ def dd_esig(+ar: O.Arena, f: Nat, +xs: List<&2, U32>, +first: Bool, +acc: String
       match xs:
         case Nil{}: acc
         case u <> t:
-          s = dd_join.add(first, acc, dd_sig1(ar, u))
+          s = dd_join.add(first, acc, String.concat([P.dc_opname(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))))]))
           dd_esig(ar, q, t, False{}, s)
 
 def dd_ck.arg(+arg: O.Arg) -> Bool:
@@ -1191,11 +1160,6 @@ def dd_ck.arg(+arg: O.Arg) -> Bool:
     case O.APy{O.CFloat{f}}: True{}
     case O.APy{O.CBool{+b}}: True{}
     case _: False{}
-
-def dd_join.ck(first: Bool, k: Bool, +acc: String, +s: String) -> String:
-  match k:
-    case True{}: dd_join.add(first, acc, s)
-    case False{}: acc
 
 def dd_eck(+ar: O.Arena, f: Nat, +xs: List<&2, U32>, +first: Bool, +acc: String) -> String:
   match f:
@@ -1206,7 +1170,7 @@ def dd_eck(+ar: O.Arena, f: Nat, +xs: List<&2, U32>, +first: Bool, +acc: String)
         case u <> t:
           +k = dd_ck.arg(O.Node.arg(O.Arena.node((ar), (u))))
           nf = Bool.and(first, Bool.not(k))
-          s = dd_join.ck(first, k, acc, dd_lab(ar, u))
+          s = H.if_lazy(&2, String, k, w0 => dd_join.add(first, acc, (dd_lab(ar, u))), w0 => acc)
           dd_eck(ar, q, t, nf, s)
 
 type Ga is Data:
@@ -1226,9 +1190,6 @@ def Ga.s(ga: Ga) -> String:
 
 # (`NotImplementedError`, dtype.py:81). An arm this file does not build names
 
-def dd_ref(ar: O.Arena, from: U32, to: U32, +nm: String) -> String:
-  String.concat([nm, "=refused:", "NotImplementedError", "\n", nm, "n=", U32.show(U32.sub(to, from)), "\n"])
-
 def dd_gap(ar: O.Arena, from: U32, to: U32, +nm: String) -> String:
   String.concat([nm, "=refused:", "unported", "\n", nm, "n=", U32.show(U32.sub(to, from)), "\n"])
 
@@ -1240,7 +1201,7 @@ def rows.body(+nm: String, ok: Bool, +u: U32, +ar: O.Arena, +from: U32, +to: U32
       String.concat([nm, "=", dd_tree(ar, u), "\n", nm, "n=", U32.show(U32.sub(to, from)),
                      "\n", nm, "sig=", dd_esig(ar, f, c, True{}, ""),
                      "\n", nm, "k=", dd_eck(ar, f, c, True{}, ""), "\n"])
-    case False{}: dd_ref(ar, from, to, nm)
+    case False{}: String.concat([nm, "=refused:", "NotImplementedError", "\n", nm, "n=", U32.show(U32.sub(to, from)), "\n"])
 
 def rows.put(+nm: String, ok: Bool, u: U32, +ar: O.Arena, +from: U32) -> String:
   rows.body(nm, ok, u, ar, from, O.Arena.n(ar))
@@ -1299,9 +1260,6 @@ def dd_wpool.go(n: Nat, +ar: O.Arena, +ns: List<&2, U32>, isw: Bool, +slot: U32,
       dd_wpool.go(p, O.Found.ar(f), List.append(&2, U32, ns, [O.Found.i(f)]),
                   U32.is_lt((k2), 4), U32.div(U32.sub((k2), 4), 5), k2)
 
-def dd_wpool.step(n: Nat, +ar: O.Arena, +ns: List<&2, U32>, +slot: U32, +k: U32) -> Nd:
-  dd_wpool.go(n, ar, ns, U32.is_lt(k, 4), slot, k)
-
 def Ga.pool(ga: Ga, k: Nat) -> U32:
   match ga:
     case Ga{+ar, n, s, +ps, +w, z, o}: nth(w, k)
@@ -1326,23 +1284,15 @@ def dd_l2i.row(nm: String, +k: S.Dt) -> String:
 def dd_f2f.row(nm: String, +k: S.Dt) -> String:
   String.concat([nm, "=", dd_dtb.to(k, f2f_dt(k)), "\n"])
 
-def dd_text.head() -> String:
-  String.concat([dd_l2i.row("l2idt0", S.int64()), dd_l2i.row("l2idt1", S.uint64()),
-    dd_f2f.row("f2fdt0", S.fp8e4m3()), dd_f2f.row("f2fdt1", S.fp8e5m2()),
-    dd_f2f.row("f2fdt2", S.fp8e4m3fnuz()), dd_f2f.row("f2fdt3", S.fp8e5m2fnuz()),
-    dd_f2f.row("f2fdt4", S.half()), dd_f2f.row("f2fdt5", S.bfloat16()),
-    dd_f2f.row("f2fdt6", S.single()), dd_f2f.row("f2fdt7", S.double()),
-    dd_f2f.row("f2fdt8", S.int32()), "# l2i\n"])
-
 def fixtures.put(+ar: O.Arena, +ns: List<&2, U32>) -> Ga:
-  Ga{ar, O.Arena.n(ar), dd_text.head(), ns, ns, 0, 0}
+  Ga{ar, O.Arena.n(ar), String.concat([dd_l2i.row("l2idt0", S.int64()), dd_l2i.row("l2idt1", S.uint64()), dd_f2f.row("f2fdt0", S.fp8e4m3()), dd_f2f.row("f2fdt1", S.fp8e5m2()), dd_f2f.row("f2fdt2", S.fp8e4m3fnuz()), dd_f2f.row("f2fdt3", S.fp8e5m2fnuz()), dd_f2f.row("f2fdt4", S.half()), dd_f2f.row("f2fdt5", S.bfloat16()), dd_f2f.row("f2fdt6", S.single()), dd_f2f.row("f2fdt7", S.double()), dd_f2f.row("f2fdt8", S.int32()), "# l2i\n"]), ns, ns, 0, 0}
 
 def fixtures.nd(nd: Nd) -> Ga:
   match nd:
     case Nd{+ar, +ns}: fixtures.put(ar, ns)
 
 def fixtures() -> Ga:
-  fixtures.nd(dd_wpool.step(24n, O.Arena.empty(), Nil{}, 0, 0))
+  fixtures.nd(dd_wpool.go(24n, (O.Arena.empty()), (Nil{}), U32.is_lt(0, 4), 0, 0))
 
 # `l2i`'s ONE tinygrad refusal is `case _: raise NotImplementedError` (dtype.py:81),
 
@@ -1394,9 +1344,6 @@ def l2i.put(+nm: String, +two: Bool, +lo: U32, +hi: U32, +ar: O.Arena, +from: U3
   +e = String.concat([nm, "k=", dd_eck(ar, f, g, True{}, ""), "\n"])
   String.concat([a, b, c, d, e])
 
-def l2i.put.put2(+nm: String, two: Bool, lo: U32, hi: U32, +ar: O.Arena, +from: U32) -> String:
-  l2i.put(nm, two, lo, hi, ar, from, O.Arena.n(ar))
-
 def l2i.gone(nm: String, +ga: Ga) -> Ga:
   match ga:
     case Ga{+ar, +n, +s, +ps, +w, z, o}: Ga{ar, n, String.concat([s, rows.put(nm, False{}, 0, ar, n)]), ps, w, z, o}
@@ -1414,7 +1361,7 @@ def l2i.two(nm: String, w: W2, +ga: Ga, from: U32) -> Ga:
       match ga:
         case Ga{a, +n, +t, +ps, +w2, z, o}:
           +k = O.Arena.n(ar)
-          Ga{ar, k, String.concat([(t), l2i.put.put2((nm), (U32.is_ne(hi, 0)), (lo), (hi), (ar), (from))]), ps, w2, z, o}
+          Ga{ar, k, String.concat([(t), l2i.put(((nm)), ((U32.is_ne(hi, 0))), ((lo)), ((hi)), ((ar)), ((from)), O.Arena.n(((ar))))]), ps, w2, z, o}
 
 def l2i.got(nm: String, r: Maybe<&2, W2>, +ga: Ga, from: U32) -> Ga:
   match r:

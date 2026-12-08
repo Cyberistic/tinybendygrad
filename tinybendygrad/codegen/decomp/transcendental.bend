@@ -275,38 +275,6 @@ def tx_cast_same(+ar: O.Arena, +x: U32, +dt: S.Dt, same: Bool) -> O.Found:
     u => O.Found{ar, x},
     u => tx_cast(ar, x, dt))
 
-def SIN32() -> List<&2, F32>:
-  [0.0000026083159809786593541503, F32.neg(0.0001981069071916863322258),
-   0.00833307858556509017944336, F32.neg(0.166666597127914428710938), 1.0]
-
-def SIN64() -> List<&2, F32>:
-  [0.00000000000000000000797255955009037868891952,
-   0.00000000000000000281009972710863200091251,
-   F32.neg(0.000000000000000000764712219118158833288484),
-   0.000000000160590430605664501629054,
-   F32.neg(0.0000000250521083763502045810755),
-   0.00000275573192239198747630416,
-   F32.neg(0.000198412698412696162806809),
-   0.00833333333333332974823815,
-   F32.neg(0.166666666666666657414808), 1.0]
-
-def EXP232() -> List<&2, F32>:
-  [0.0001535920892, 0.001339262701, 0.009618384764, 0.05550347269,
-   0.2402264476, 0.6931471825, 1.0]
-
-def EXP264() -> List<&2, F32>:
-  [0.0000000004434359082926529454, 0.000000007073164598085707425,
-   0.0000001017819260921760451, 0.000001321543872511327615,
-   0.0000152527335351758473, 0.0001540353045101147808,
-   0.001333355814670499073, 0.009618129107597600536,
-   0.05550410866482046596, 0.2402265069591012214,
-   0.6931471805599452862, 1.0]
-
-def LOG264() -> List<&2, F32>:
-  [0.2211941750456081490, 0.2200768693152277689, 0.2623708057488514656,
-   0.3205977477944495502, 0.4121985945485324709, 0.5770780162997058982,
-   0.96179669392608091449]
-
 # `polyN` -- helpers.py:153, `functools.reduce(lambda acc,c: acc*x+c, p, 0.0)`.
 
 def tx_poly.go(cs: List<&2, F32>, +ar: O.Arena, +acc: U32, +x: U32) -> O.Found:
@@ -328,7 +296,7 @@ def trig_poly(+ar: O.Arena, +d: U32, cs: List<&2, F32>) -> O.Found:
   tx_alu2(O.Found.ar(p), O.OpsMUL{}, d, O.Found.i(p))
 
 def sin_poly(+ar: O.Arena, +d: U32, +d64: Bool) -> O.Found:
-  trig_poly(ar, d, H.if_lazy(&2, List<&2, F32>, (d64), u => SIN64(), u => SIN32()))
+  trig_poly(ar, d, H.if_lazy(&2, List<&2, F32>, (d64), u => [0.00000000000000000000797255955009037868891952, 0.00000000000000000281009972710863200091251, F32.neg(0.000000000000000000764712219118158833288484), 0.000000000160590430605664501629054, F32.neg(0.0000000250521083763502045810755), 0.00000275573192239198747630416, F32.neg(0.000198412698412696162806809), 0.00833333333333332974823815, F32.neg(0.166666666666666657414808), 1.0], u => [0.0000026083159809786593541503, F32.neg(0.0001981069071916863322258), 0.00833307858556509017944336, F32.neg(0.166666597127914428710938), 1.0]))
 
 def _ifand.and(+ar: O.Arena, +q: U32, +n: U32) -> O.Found:
   +k = tx_ci(ar, n)
@@ -728,7 +696,7 @@ def xexp2(+ar: O.Arena, +d: U32, +d64: Bool) -> O.Found:
   +x = tx_lazy_map(O.Found.ar(inf), d, O.Found.i(zero), O.Found.i(zero), O.Found.i(zero), d)
   +q = rintk(O.Found.ar(x), O.Found.i(x), S.single())
   +s = tx_sub(O.Found.ar(q), O.Found.i(x), O.Found.i(q), True{})
-  +u = tx_poly(O.Found.ar(s), O.Found.i(s), H.if_lazy(&2, List<&2, F32>, (d64), u => EXP264(), u => EXP232()))
+  +u = tx_poly(O.Found.ar(s), O.Found.i(s), H.if_lazy(&2, List<&2, F32>, (d64), u => [0.0000000004434359082926529454, 0.000000007073164598085707425, 0.0000001017819260921760451, 0.000001321543872511327615, 0.0000152527335351758473, 0.0001540353045101147808, 0.001333355814670499073, 0.009618129107597600536, 0.05550410866482046596, 0.2402265069591012214, 0.6931471805599452862, 1.0], u => [0.0001535920892, 0.001339262701, 0.009618384764, 0.05550347269, 0.2402264476, 0.6931471825, 1.0]))
   +l = ldexp2k(O.Found.ar(u), O.Found.i(u), O.Found.i(q), S.single())
   xexp2.tail.upper((O.Found.ar(l)), (O.Found.i(l)), (d))
 
@@ -785,7 +753,7 @@ def xlog2.head(+ar: O.Arena, +d: U32, +d64: Bool) -> O.Found:
   +x = tx_alu2(O.Found.ar(rc), O.OpsMUL{}, O.Found.i(mo), O.Found.i(rc))
   +x2 = tx_alu2(O.Found.ar(x), O.OpsMUL{}, O.Found.i(x), O.Found.i(x))
   +ta = O.Found.ar(x2)
-  +t = tx_poly(ta, O.Found.i(x2), H.if_lazy(&2, List<&2, F32>, (d64), u => LOG264(), u => [0.4374550283, 0.5764790177, 0.961801290512]))
+  +t = tx_poly(ta, O.Found.i(x2), H.if_lazy(&2, List<&2, F32>, (d64), u => [0.2211941750456081490, 0.2200768693152277689, 0.2623708057488514656, 0.3205977477944495502, 0.4121985945485324709, 0.5770780162997058982, 0.96179669392608091449], u => [0.4374550283, 0.5764790177, 0.961801290512]))
   +xx = tx_alu2(O.Found.ar(t), O.OpsMUL{}, O.Found.i(x), O.Found.i(x2))
   +r0 = tx_alu2(O.Found.ar(xx), O.OpsMUL{}, O.Found.i(t), O.Found.i(xx))
   +r1 = tx_alu2(O.Found.ar(r0), O.OpsADD{}, O.Found.i(r0), O.Found.i(e))
@@ -894,18 +862,6 @@ def tx_tab.exp2(+has: Bool, +force: Bool) -> List<&2, O.PMEntry>:
     u => [O.PMEntry{0, [O.OpsEXP2{}], Nil{}}, O.PMEntry{1, [O.OpsEXP2{}], Nil{}}],
     u => Nil{})
 
-def tx_tab.log2.go(k: Bool, +base: U32) -> List<&2, O.PMEntry>:
-  match k:
-    case True{}: [O.PMEntry{base, [O.OpsLOG2{}], Nil{}},
-                  O.PMEntry{U32.add(base, 1), [O.OpsLOG2{}], Nil{}}]
-    case False{}: Nil{}
-
-def tx_tab.sin.go(k: Bool, +base: U32) -> List<&2, O.PMEntry>:
-  match k:
-    case True{}: [O.PMEntry{base, [O.OpsSIN{}], Nil{}},
-                  O.PMEntry{U32.add(base, 1), [O.OpsSIN{}], Nil{}}]
-    case False{}: Nil{}
-
 def tx_tab.sqrt(+has: Bool, +force: Bool, +base: U32) -> List<&2, O.PMEntry>:
   H.if_lazy(&2, List<&2, O.PMEntry>, tx_tab.keep(has, force), z => [O.PMEntry{base, [O.OpsSQRT{}], Nil{}}], z => Nil{})
 
@@ -915,17 +871,13 @@ def tx_tab.len(+a: List<&2, O.PMEntry>, +b: List<&2, O.PMEntry>,
 
 def tx_tab(+e2: Bool, +l2: Bool, +sn: Bool, +sq: Bool, +f: Bool) -> O.PMEntrys:
   +a = tx_tab.exp2(e2, f)
-  +b = tx_tab.log2.go(tx_tab.keep((l2), (f)), (U32.from_nat(List.length(&2, O.PMEntry, a))))
-  +c = tx_tab.sin.go(tx_tab.keep((sn), (f)), (tx_tab.len(a, b, Nil{}, Nil{})))
+  +b = H.if_lazy(&2, List<&2, O.PMEntry>, (tx_tab.keep((l2), (f))), w0 => [O.PMEntry{((U32.from_nat(List.length(&2, O.PMEntry, a)))), [O.OpsLOG2{}], Nil{}}, O.PMEntry{U32.add(((U32.from_nat(List.length(&2, O.PMEntry, a)))), 1), [O.OpsLOG2{}], Nil{}}], w0 => Nil{})
+  +c = H.if_lazy(&2, List<&2, O.PMEntry>, (tx_tab.keep((sn), (f))), w0 => [O.PMEntry{((tx_tab.len(a, b, Nil{}, Nil{}))), [O.OpsSIN{}], Nil{}}, O.PMEntry{U32.add(((tx_tab.len(a, b, Nil{}, Nil{}))), 1), [O.OpsSIN{}], Nil{}}], w0 => Nil{})
   +d = tx_tab.sqrt(sq, f, tx_tab.len(a, b, c, Nil{}))
   O.PMEntrys{List.append(&2, O.PMEntry, a, List.append(&2, O.PMEntry, b, List.append(&2, O.PMEntry, c, d)))}
 
 def tx_tab.n(+t: O.PMEntrys) -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(t)))
-
-def tx_tab.at(+t: O.PMEntrys, +i: U32) -> O.PMEntry:
-  Maybe.default(&2, O.PMEntry, List.get(&2, O.PMEntry, O.PMEntrys.es(t), U32.to_nat(i)),
-                O.PMEntry{0, Nil{}, Nil{}})
 
 def txp.range(+dt: S.Dt, +lo: U32, +vmax: U32, +nm: String) -> O.ParamArg:
   O.ParamArg{0, dt, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(vmax)}}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
@@ -972,16 +924,11 @@ def tx_row(+ar: O.Arena, +u: U32) -> String:
   String.concat([U32.show(u), ",", tx_opname(O.Node.op(O.Arena.node(ar, u))), ",",
                  tx_carg(ar, u), ",", tx_srcs.step(O.Node.src(O.Arena.node(ar, u)), ar, "-", True{})])
 
-def tx_win.add(acc: String, +tag: String, +i: U32, +ar: O.Arena, first: Bool) -> String:
-  match first:
-    case True{}: String.concat(["a_", tag, "=", tx_row(ar, i)])
-    case False{}: String.concat([acc, "\na_", tag, "=", tx_row(ar, i)])
-
 def tx_win.go(+tag: String, +k: Nat, +i: U32, +ar: O.Arena, acc: String,
               first: Bool) -> String:
   match k:
     case 0n: acc
-    case 1n+p: tx_win.go(tag, p, U32.add(i, 1), ar, tx_win.add(acc, tag, i, ar, first), False{})
+    case 1n+p: tx_win.go(tag, p, U32.add(i, 1), ar, H.if_lazy(&2, String, first, w0 => String.concat(["a_", tag, "=", tx_row(ar, i)]), w0 => String.concat([acc, "\na_", tag, "=", tx_row(ar, i)])), False{})
 
 def tx_win(+tag: String, +ar: O.Arena) -> String:
   tx_win.go(tag, U32.to_nat(O.Arena.n(ar)), 0, ar, "", True{})
@@ -1010,16 +957,6 @@ def tx_dt_nm(dt: S.Dt) -> String:
   match dt:
     case S.Dt{pri, bits, cls, nm}: tx_dt_nm.pri(pri, nm)
 
-def tx_tab.ot() -> String:
-  String.concat([tx_dt_nm(S.fp8e4m3()), ",", tx_dt_nm(S.fp8e5m2()), ",",
-                 tx_dt_nm(S.fp8e4m3fnuz()), ",", tx_dt_nm(S.fp8e5m2fnuz()), ",",
-                 tx_dt_nm(S.bfloat16())])
-
-def tx_tab.rej.add(+acc: String, +nm: String, first: Bool) -> String:
-  match first:
-    case True{}: nm
-    case False{}: String.concat([acc, ",", nm])
-
 def tx_tab.rejstr.empty(l: List<&2, O.Op>) -> Bool:
   match l:
     case Nil{}: True{}
@@ -1028,7 +965,7 @@ def tx_tab.rejstr.empty(l: List<&2, O.Op>) -> Bool:
 def tx_tab.rejstr.go(+l: List<&2, O.Op>, +acc: String, first: Bool) -> String:
   match l:
     case Nil{}: acc
-    case o <> t: tx_tab.rejstr.go(t, tx_tab.rej.add(acc, tx_opname(o), first), False{})
+    case o <> t: tx_tab.rejstr.go(t, H.if_lazy(&2, String, first, w0 => (tx_opname(o)), w0 => String.concat([acc, ",", (tx_opname(o))])), False{})
 
 def tx_tab.rejstr(+l: List<&2, O.Op>) -> String:
   H.if_lazy(&2, String, (tx_tab.rejstr.empty(l)), u => "-", u => (tx_tab.rejstr.go(l, "", tx_tab.rejstr.empty(l))))
@@ -1049,10 +986,10 @@ def tx_tab.issq(l: List<&2, O.Op>) -> Bool:
     case Nil{}: False{}
 
 def tx_tab.row(+t: O.PMEntrys, +i: U32) -> String:
-  +e = tx_tab.at(t, i)
+  +e = Maybe.default(&2, O.PMEntry, List.get(&2, O.PMEntry, O.PMEntrys.es(t), U32.to_nat(i)), O.PMEntry{0, Nil{}, Nil{}})
   +x = U32.is_eq(U32.mod((O.PMEntry.tag(e)), 2), 1)
   +sq = tx_tab.issq(O.PMEntry.ops(e))
   String.concat([tx_opname(tx_tab.head(O.PMEntry.ops(e))), "|",
-                 tx_tab.rejstr(O.PMEntry.rej(e)), "|", H.if_lazy(&2, String, (sq), u => "-", u => H.if_lazy(&2, String, ((x)), u => tx_tab.ot(), u => String.concat([tx_dt_nm(S.half()), ",", tx_dt_nm(S.single()), ",", tx_dt_nm(S.double())]))), "|",
+                 tx_tab.rejstr(O.PMEntry.rej(e)), "|", H.if_lazy(&2, String, (sq), u => "-", u => H.if_lazy(&2, String, ((x)), u => String.concat([tx_dt_nm(S.fp8e4m3()), ",", tx_dt_nm(S.fp8e5m2()), ",", tx_dt_nm(S.fp8e4m3fnuz()), ",", tx_dt_nm(S.fp8e5m2fnuz()), ",", tx_dt_nm(S.bfloat16())]), u => String.concat([tx_dt_nm(S.half()), ",", tx_dt_nm(S.single()), ",", tx_dt_nm(S.double())]))), "|",
                  H.if_lazy(&2, String, (x), u => "x", u => "-")])
 

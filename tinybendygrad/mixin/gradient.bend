@@ -86,13 +86,6 @@ def gstk.push(+ar: O.Arena, acc: List<&2, U32>, v: U32) -> GStk:
   +c = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
   GStk{O.Found.ar(c), List.append(&2, U32, acc, [O.Found.i(c)])}
 
-def gstk.go(ys: List<&2, U32>, +s: GStk) -> O.Found:
-  match ys:
-    case Nil{}:
-      O.UOp.new(GStk.ar(s), O.OpsSTACK{}, GStk.acc(s), O.ANone{}, O.TNone{})
-    case v <> t:
-      gstk.go(t, gstk.push(GStk.ar(s), GStk.acc(s), v))
-
 # `shape_to_shape_arg` DOES (`ops.py:112`: `return src[0] if len(src) == 1 else
 def gconst.go(+ar: O.Arena, +v: O.Const) -> O.Found:
   +c = gconst_raw(ar, v)
@@ -162,10 +155,7 @@ def gr_0.pick(m: Maybe<&2, S.Dt>, +ar: O.Arena, +ctx: U32) -> GRes:
     case Some{dt}: gr_0.fire(dt, ar, ctx)
     case None{}: GSkip{}
 
-def gr_0.go(+ar: O.Arena, ctx: U32, +self: U32, +fx: F.Folded) -> GRes:
-  gr_0.pick(dt_of(F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (self))), U32.to_nat(0)), 0))), ar, ctx)
-
-def gr_0(+ar: O.Arena, +ctx: U32, self: U32) -> GRes: gr_0.go(ar, ctx, self, F.folded(ar))
+def gr_0(+ar: O.Arena, +ctx: U32, self: U32) -> GRes: gr_0.pick(dt_of(F.fold.dt(F.Folded.ar((F.folded(ar))), F.Folded.t((F.folded(ar))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (self))), U32.to_nat(0)), 0))), ar, ctx)
 
 # --- 1. RECIP -- gradient.py:68. `(-ctx * ret * ret,)`
 def gr_1.go(+ar: O.Arena, ctx: U32, +ret: U32) -> GRes:
@@ -535,8 +525,6 @@ def gr_21.go(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
 # --- 24. COPY -- gradient.py:90.
 # --- 25. UNSHARD -- gradient.py:91. `ctx.shard(ret.device, ret.axis).src`
 # --- 26. SINK -- gradient.py:94. `ctx.src`
-def gr_25(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes: fired(O.Node.src(O.Arena.node(ar, ctx)), ar)
-
 # --- 27. AFTER with a CALL -- gradient.py:95-96.
 def gr_26(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
 
@@ -548,8 +536,6 @@ def gr_28.pick(ok: Bool, ar: O.Arena, +ctx: U32) -> GRes:
   match ok:
     case True{}: fired([0, ctx], ar)
     case False{}: GSkip{}
-
-def gr_28.go(+ar: O.Arena, +ctx: U32, self: U32) -> GRes: gr_28.pick(gr_29_same(ar, self), ar, ctx)
 
 # --- 30. AFTER, partial store -- gradient.py:100-101. `partial_store_gradient(ctx, dest, view)`
 def gr_29(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
@@ -620,10 +606,10 @@ def gr_dispatch.go(tag: U32, +ar: O.Arena, +ctx: U32, self: U32) -> GRes:
     case 22: GSkip{}
     case 23: GSkip{}
     case 24: GSkip{}
-    case 25: gr_25(ar, ctx, self)
+    case 25: fired(O.Node.src(O.Arena.node(ar, ctx)), ar)
     case 26: gr_26(ar, ctx, self)
     case 27: GSkip{}
-    case 28: gr_28.go((ar), (ctx), (self))
+    case 28: gr_28.pick(gr_29_same(((ar)), ((self))), ((ar)), ((ctx)))
     case 29: gr_29(ar, ctx, self)
     case 30: fired([0, (ctx)], (ar))
     case 31: gr_31(ar, ctx, self)
@@ -819,13 +805,10 @@ def sink_of(r: GRes) -> List<&2, U32>:
     case GSkip{}: Nil{}
     case GFired{gs, ar}: gs
 
-def cg_sum.done(+d: O.Found, at: Nat, +s: CState) -> CState:
-  CState.with_ar(CState.with_g(s, gput.at(CState.g_of(s), at, O.Found.i(d))), O.Found.ar(d))
-
 def cg_sum.noop(is_noop: Bool, +sl: GSlot, +s: CState, +v: U32) -> CState:
   match is_noop:
     case True{}: CState.with_g(s, gput.at(CState.g_of(s), GSlot.at_of(sl), v))
-    case _: cg_sum.done(gadd(CState.ar_of(s), GSlot.v_of(sl), v), GSlot.at_of(sl), s)
+    case _: CState.with_ar(CState.with_g(s, gput.at(CState.g_of(s), (GSlot.at_of(sl)), O.Found.i((gadd(CState.ar_of(s), GSlot.v_of(sl), v))))), O.Found.ar((gadd(CState.ar_of(s), GSlot.v_of(sl), v))))
 
 def cg_sum.add(+sl: GSlot, +s: CState, +v: U32) -> CState:
   cg_sum.noop(O.eq_op(O.Node.op(O.Arena.node(CState.ar_of(s), GSlot.v_of(sl))), O.OpsNOOP{}), sl, s, v)
@@ -914,13 +897,10 @@ def cg_fire.pick(skipped: Bool, +r: GRes, +s: CState, +t0: U32) -> CState:
 def cg_fire.of(+r: GRes, +s: CState, +t0: U32) -> CState:
   cg_fire.pick(gs_is_skip(r), r, s, t0)
 
-def cg_fire.go(+t0: U32, +s: CState, ctx: U32) -> CState:
-  cg_fire.of(gr_rewrite(gr_table(), CState.ar_of(s), ctx, t0), s, t0)
-
 def cg_outer.of(gone: Bool, +t0: U32, +s: CState) -> CState:
   match gone:
     case True{}: CState.one_skip(s)
-    case _: cg_fire.go(t0, s, cg_ctx.of(gslot(CState.g_of(s), t0), CState.ar_of(s)))
+    case _: cg_fire.of(gr_rewrite(gr_table(), CState.ar_of(s), (cg_ctx.of(gslot(CState.g_of(s), t0), CState.ar_of(s))), t0), s, t0)
 
 # ONE TURN OF THE OUTER LOOP, gradient.py:119-120.
 # `for t0 in reversed(walk)` -- gradient.py:119. The REVERSAL IS NOT AN OPTIMISATION: it is
@@ -1007,16 +987,10 @@ def dag_walk_sig.go(xs: List<&2, U32>, +ar: O.Arena, +acc: String) -> String:
     case +u <> t: dag_walk_sig.go(t, ar, dag_join(dag_one(ar, u), acc))
 
 # THE WALK'S SIGNATURE -- `oracle_dag_walk`, byte for byte.
-def dag_walk_sig.of(+d: Dag) -> String:
-  dag_walk_sig.go(Deep.walk_of(_deepwalk(Dag.r_of(d), dag_targets(d), Dag.ar_of(d))), Dag.ar_of(d), "")
-
-def dag_walk_sig() -> String: dag_walk_sig.of(dag())
+def dag_walk_sig() -> String: dag_walk_sig.go(Deep.walk_of(_deepwalk(Dag.r_of((dag())), dag_targets((dag())), Dag.ar_of((dag())))), Dag.ar_of((dag())), "")
 
 # `len(walk)` -- `oracle_dag_walk_n`.
-def dag_walk_n.of(+d: Dag) -> U32:
-  U32.from_nat(List.length(&2, U32, Deep.walk_of(_deepwalk(Dag.r_of(d), dag_targets(d), Dag.ar_of(d)))))
-
-def dag_walk_n() -> U32: dag_walk_n.of(dag())
+def dag_walk_n() -> U32: U32.from_nat(List.length(&2, U32, Deep.walk_of(_deepwalk(Dag.r_of((dag())), dag_targets((dag())), Dag.ar_of((dag()))))))
 
 def dag_grads_n() -> U32: U32.from_nat(List.length(&2, U32, Grads.ks_of((CState.g_of(dag_grads(dag()))))))
 
@@ -1025,12 +999,7 @@ def dag_inpath.go(ns: List<&2, U32>, fs: List<&2, Bool>, +acc: String) -> String
     case _ <> t f <> u: dag_inpath.go(t, u, dag_join(U32.show(Bool.to_u32(f)), acc))
     case _ _: acc
 
-def dag_inpath.put(+p: Itp) -> String: dag_inpath.go(Itp.nodes_of(p), Itp.flags_of(p), "")
-
-def dag_inpath.of(+d: Dag) -> String:
-  dag_inpath.put(_deepwalk.vis(Dag.ar_of(d), dag_targets(d), Dag.r_of(d)))
-
-def dag_inpath() -> String: dag_inpath.of(dag())
+def dag_inpath() -> String: dag_inpath.go(Itp.nodes_of((_deepwalk.vis(Dag.ar_of((dag())), dag_targets((dag())), Dag.r_of((dag()))))), Itp.flags_of((_deepwalk.vis(Dag.ar_of((dag())), dag_targets((dag())), Dag.r_of((dag()))))), "")
 
 # `sum(1 for x in ts if in_target_path[x])` -- `oracle_dag_n_inpath`.
 def dag_count.add(f: Bool, +n: U32) -> U32: Bool.pick(U32, f, U32.add(n, 1), n)
@@ -1040,12 +1009,7 @@ def dag_count.go(ns: List<&2, U32>, fs: List<&2, Bool>, acc: U32) -> U32:
     case _ <> t f <> u: dag_count.go(t, u, dag_count.add(f, acc))
     case _ _: acc
 
-def dag_count.of(+p: Itp) -> U32: dag_count.go(Itp.nodes_of(p), Itp.flags_of(p), 0)
-
-def dag_n_inpath.of(+d: Dag) -> U32:
-  dag_count.of(_deepwalk.vis(Dag.ar_of(d), dag_targets(d), Dag.r_of(d)))
-
-def dag_n_inpath() -> U32: dag_n_inpath.of(dag())
+def dag_n_inpath() -> U32: dag_count.go(Itp.nodes_of((_deepwalk.vis(Dag.ar_of((dag())), dag_targets((dag())), Dag.r_of((dag()))))), Itp.flags_of((_deepwalk.vis(Dag.ar_of((dag())), dag_targets((dag())), Dag.r_of((dag()))))), 0)
 
 def dag_skip_n() -> U32: CState.skip_of(dag_grads(dag()))
 
@@ -1060,19 +1024,13 @@ def dag_keys() -> String:
   +d = dag()
   dag_keys.go(Grads.ks_of(CState.g_of(dag_grads(d))), Dag.ar_of(d), "")
 
-def dag_nnodes(+ar: O.Arena, k: U32) -> U32:
-  U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, k)))
-
 def dag_grad_root.of(hit: Maybe<&2, GSlot>, +ar: O.Arena) -> String:
   match hit:
-    case Some{+sl}: String.concat([U32.show(dag_nnodes(ar, GSlot.v_of(sl))), " root=", dag_one(ar, GSlot.v_of(sl))])
+    case Some{+sl}: String.concat([U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, (GSlot.v_of(sl)))))), " root=", dag_one(ar, GSlot.v_of(sl))])
     case None{}: "NONE"
 
-def dag_grad_root.at(+s: CState, k: U32) -> String:
-  dag_grad_root.of(gslot(CState.g_of(s), k), CState.ar_of(s))
-
 def dag_grad_root.put(+d: Dag, k: U32) -> String:
-  dag_grad_root.at(dag_grads(d), k)
+  dag_grad_root.of(gslot(CState.g_of((dag_grads(d))), k), CState.ar_of((dag_grads(d))))
 
 def dag_grad_a(+d: Dag) -> String: dag_grad_root.put(d, Dag.a_of(d))
 def dag_grad_b(+d: Dag) -> String: dag_grad_root.put(d, Dag.b_of(d))

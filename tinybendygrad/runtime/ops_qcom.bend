@@ -184,13 +184,9 @@ def CTZ_BITS() -> Nat: 32n
 type Cz is Data:
   Cz{got: U32, done: Bool}
 
-def ctz.step.at(bit: Bool, +got: U32, done: Bool) -> Cz:
-  Bool.pick(Cz, done, Cz{got, True{}},
-    Bool.pick(Cz, bit, Cz{got, True{}}, Cz{U32.add(got, 1), False{}}))
-
 def ctz.step(v: U32, +st: Cz) -> Cz:
   match st:
-    case Cz{+got, done}: ctz.step.at(U32.is_eq(U32.and(v, 1), 1), got, done)
+    case Cz{+got, done}: Bool.pick(Cz, done, Cz{got, True{}}, Bool.pick(Cz, (U32.is_eq(U32.and(v, 1), 1)), Cz{got, True{}}, Cz{U32.add(got, 1), False{}}))
 
 def ctz.go(n: Nat, +v: U32, +st: Cz) -> Cz:
   match n:
@@ -201,10 +197,7 @@ def ctz.of(st: Cz) -> U32:
   match st:
     case Cz{got, done}: got
 
-def parity.round16(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 16n))
-def parity.round8(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 8n))
-def parity.round4(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 4n))
-def parity.folded(+v: U32) -> U32: parity.round4(parity.round8(parity.round16(v)))
+def parity.folded(+v: U32) -> U32: U32.xor((U32.xor((U32.xor(v, U32.shrn(v, 16n))), U32.shrn((U32.xor(v, U32.shrn(v, 16n))), 8n))), U32.shrn((U32.xor((U32.xor(v, U32.shrn(v, 16n))), U32.shrn((U32.xor(v, U32.shrn(v, 16n))), 8n))), 4n))
 
 def parity(+v: U32) -> U32: U32.and(U32.shrn(38505, U32.to_nat(U32.and((parity.folded(v)), 15))), 1)
 
@@ -300,12 +293,8 @@ def ALIGN_ZERO() -> U32: 2048       # the shared `2048` in both offset rules
 def pd.shared_unit(+shmem: U32) -> U32:
   Bool.pick(U32, U32.is_eq(shmem, 0), 1, H.floordiv_u32(U32.sub(shmem, 1), 1024))
 
-def pd.regs_terms(+fregs: U32, +hregs: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(U32.add(fregs, H.floordiv_u32(H.round_up_u32(hregs, 2), 2)), 0), 1,
-    U32.add(fregs, H.floordiv_u32(H.round_up_u32(hregs, 2), 2)))
-
 def pd.thread_cap(+fregs: U32, +hregs: U32) -> U32:
-  U32.mul(H.floordiv_u32(12288, U32.mul(pd.regs_terms(fregs, hregs), 128)), 128)
+  U32.mul(H.floordiv_u32(12288, U32.mul(Bool.pick(U32, U32.is_eq(U32.add(fregs, H.floordiv_u32(H.round_up_u32(hregs, 2), 2)), 0), 1, U32.add(fregs, H.floordiv_u32(H.round_up_u32(hregs, 2), 2))), 128)), 128)
 
 type Bi is Data:
   Bi{off: U32, typ: U32}
@@ -344,34 +333,19 @@ def Wb.bins(w: Wb) -> List<&2, Bi>:
   match w:
     case Wb{off, seen, alive, bins}: bins
 
-def desc.alive(+off: U32, +bs: List<&2, U32>, +st: Wb) -> Bool:
-  Bool.and(U32.is_le(U32.add(off, DESC_BYTES()), U32.from_nat(List.length(&2, U32, bs))),
-           Bool.not(U32.is_eq(read_lib(bs, off), 0)))
-
-def desc.next.at(alive: Bool, +st: Wb, +bs: List<&2, U32>) -> Wb:
-  Bool.pick(Wb, alive,
-    Wb{U32.add(Wb.off(st), read_lib(bs, Wb.off(st))), U32.add(Wb.seen(st), 1), True{},
-       List.append(&2, Bi, Wb.bins(st),
-                   [Bi{U32.mul(read_lib(bs, U32.add(Wb.off(st), 12)), 4),
-                       read_lib(bs, U32.add(Wb.off(st), 28))}])},
-    Wb{Wb.off(st), Wb.seen(st), False{}, Wb.bins(st)})
-
 def desc.walk(n: Nat, +bs: List<&2, U32>, +st: Wb) -> Wb:
   match n:
     case 0n: st
-    case 1n+m: desc.walk(m, bs, desc.next.at(desc.alive(Wb.off(st), bs, st), st, bs))
+    case 1n+m: desc.walk(m, bs, Bool.pick(Wb, (Bool.and(U32.is_le(U32.add((Wb.off(st)), DESC_BYTES()), U32.from_nat(List.length(&2, U32, bs))), Bool.not(U32.is_eq(read_lib(bs, (Wb.off(st))), 0)))), Wb{U32.add(Wb.off(st), read_lib(bs, Wb.off(st))), U32.add(Wb.seen(st), 1), True{}, List.append(&2, Bi, Wb.bins(st), [Bi{U32.mul(read_lib(bs, U32.add(Wb.off(st), 12)), 4), read_lib(bs, U32.add(Wb.off(st), 28))}])}, Wb{Wb.off(st), Wb.seen(st), False{}, Wb.bins(st)}))
 
 def desc.bdoff(+image_desc_off: U32, +name_len: U32, +samp_in_file: U32) -> U32:
   U32.add(H.round_up_u32(U32.add(U32.add(image_desc_off, 344), name_len), 4),
           U32.mul(samp_in_file, 8))
 
-def desc.is_keep(+typ: U32) -> Bool:
-  Bool.not(Bool.or(U32.is_eq(typ, 1), U32.is_eq(typ, 2)))
-
 def desc.keep.put(+b: Bi, +acc: List<&2, U32>) -> List<&2, U32>:
   match b:
     case Bi{off, typ}:
-      Bool.pick(List<&2, U32>, desc.is_keep(typ), List.append(&2, U32, acc, [off]), acc)
+      Bool.pick(List<&2, U32>, Bool.not(Bool.or(U32.is_eq(typ, 1), U32.is_eq(typ, 2))), List.append(&2, U32, acc, [off]), acc)
 
 def desc.buf_offs.go(n: Nat, bs: List<&2, Bi>, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -422,19 +396,10 @@ def const.size(+bs: List<&2, U32>, +off: U32) -> U32: U32.shln(2, U32.to_nat(con
 
 def const.alive(+off: U32, +bound: U32) -> Bool: U32.is_le(U32.add(off, 40), bound)
 
-def const.next.at(on: Bool, +st: Cw, +bs: List<&2, U32>) -> Cw:
-  Bool.pick(Cw, on,
-    Cw{U32.add(Cw.off(st), 40), U32.add(Cw.seen(st), 1), True{}, Cw.bound(st),
-       List.append(&2, Ci, Cw.cs(st),
-                   [Ci{read_lib(bs, Cw.off(st)),
-                       U32.mul(read_lib(bs, U32.add(Cw.off(st), 16)), const.size(bs, Cw.off(st))),
-                       const.size(bs, Cw.off(st))}])},
-    Cw{Cw.off(st), Cw.seen(st), False{}, Cw.bound(st), Cw.cs(st)})
-
 def const.walk(n: Nat, +bs: List<&2, U32>, +st: Cw) -> Cw:
   match n:
     case 0n: st
-    case 1n+m: const.walk(m, bs, const.next.at(const.alive(Cw.off(st), Cw.bound(st)), st, bs))
+    case 1n+m: const.walk(m, bs, Bool.pick(Cw, (const.alive(Cw.off(st), Cw.bound(st))), Cw{U32.add(Cw.off(st), 40), U32.add(Cw.seen(st), 1), True{}, Cw.bound(st), List.append(&2, Ci, Cw.cs(st), [Ci{read_lib(bs, Cw.off(st)), U32.mul(read_lib(bs, U32.add(Cw.off(st), 16)), const.size(bs, Cw.off(st))), const.size(bs, Cw.off(st))}])}, Cw{Cw.off(st), Cw.seen(st), False{}, Cw.bound(st), Cw.cs(st)}))
 
 def const.flat.at(+c: Ci, +acc: List<&2, String>) -> List<&2, String>:
   match c:
@@ -655,9 +620,6 @@ def flush.cnt.at(which: Nat) -> U32:
 
 def at_of(at: List<&2, U32>, n: Nat) -> U32: Maybe.default(&2, U32, (List.get(&2, U32, at, n)), 0)
 
-def flush.step(which: U32, on: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, on, Tr.emit(CALL_CMD7(), flush.op.at(U32.to_nat((which))), t), t)
-
 # THE INDEX LIST IS WALKED IN PARALLEL with the flag list, and that is the only
 def flush.go(n: Nat, flags: List<&2, Bool>, +at: List<&2, U32>, +t: Tr) -> Tr:
   match n:
@@ -668,7 +630,7 @@ def flush.go(n: Nat, flags: List<&2, Bool>, +at: List<&2, U32>, +t: Tr) -> Tr:
         case f <> r:
           match at:
             case Nil{}: t
-            case a <> rest: flush.go(m, r, rest, flush.step(a, f, t))
+            case a <> rest: flush.go(m, r, rest, Bool.pick(Tr, f, Tr.emit(CALL_CMD7(), flush.op.at(U32.to_nat((a))), t), t))
 
 def ISSUE_AT() -> List<&2, U32>: [0, 1, 2, 3]
 
@@ -757,25 +719,12 @@ def exec.base.at(which: Nat) -> U32:
 
 def exec.block(which: U32, +t: Tr) -> Tr:
   q.reg(exec.base.at(U32.to_nat((which))), q.cmd(52, t))
-def exec.samp(+samp_cnt: U32, +t: Tr) -> Tr:
-  Bool.pick(Tr, U32.is_gt(samp_cnt, 0),
-    q.reg(45440,
-      exec.block(0, t)), t)
-def exec.tex(+tex_cnt: U32, +t: Tr) -> Tr:
-  Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, t), t)
-def exec.ibo(+ibo_cnt: U32, +t: Tr) -> Tr:
-  Bool.pick(Tr, U32.is_gt(ibo_cnt, 0), exec.block(2, t), t)
-
-def exec.tail(nir: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, nir, q.cmd(CP_EXEC_CS(), q.reg(47511, t)), q.cmd(CP_RUN_OPENCL(), t))
-
 def FLUSH_EXEC() -> List<&2, Bool>: [True{}, False{}, False{}, False{}]
 
 def exec.config(t: Tr) -> Tr: q.reg(43451, t)
 
 def exec.of3(+samp_cnt: U32, +tex_cnt: U32, +ibo_cnt: U32, nir: Bool, t: Tr) -> Tr:
-  flush.of(FLUSH_EXEC(), exec.tail(nir, exec.config(exec.ibo(ibo_cnt,
-    exec.tex(tex_cnt, exec.samp(samp_cnt, exec.mid()))))))
+  flush.of(FLUSH_EXEC(), Bool.pick(Tr, nir, q.cmd(CP_EXEC_CS(), q.reg(47511, (exec.config(Bool.pick(Tr, U32.is_gt(ibo_cnt, 0), exec.block(2, (Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))), (Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))))))), q.cmd(CP_RUN_OPENCL(), (exec.config(Bool.pick(Tr, U32.is_gt(ibo_cnt, 0), exec.block(2, (Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))), (Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))))))))
 
 def exec.of2(dim: Bool, refused: Bool, samp_cnt: U32, tex_cnt: U32, ibo_cnt: U32,
              nir: Bool, +t: Tr) -> Tr:
@@ -839,21 +788,16 @@ def exec.dispatch.go(n: Nat, +cs: List<&2, Call>, +st: Two) -> Two:
         case Call{kk, aa} <> t: exec.dispatch.go(m, t,
           Bool.pick(Two, U32.is_eq(kk, CALL_CMD7()), Two{aa, Two.a(st)}, st))
 
-def round4(+n: U32) -> U32: H.round_up_u32(n, 4)
-
 def layout_args.at(n: Nat, +sizes: List<&2, U32>, +at: U32, +base: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m:
       match sizes:
         case Nil{}: acc
-        case s <> t: layout_args.at(m, t, U32.add(at, round4(s)), base,
+        case s <> t: layout_args.at(m, t, U32.add(at, H.round_up_u32(s, 4)), base,
           List.append(&2, U32, acc, [U32.add(base, at)]))
 
 def pack_end(+o: U32, +end: U32) -> U32: Bool.pick(U32, U32.is_lt(end, o), o, end)
-def pack_pad(+o: U32, +end: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(o, end), acc, List.append(&2, U32, acc, [U32.sub(o, end)]))
-
 def pack_args.at(n: Nat, +offs: List<&2, U32>, +size: U32, +end: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: List.append(&2, U32, acc, [U32.sub(size, end)])
@@ -861,7 +805,7 @@ def pack_args.at(n: Nat, +offs: List<&2, U32>, +size: U32, +end: U32, +acc: List
       match offs:
         case Nil{}: List.append(&2, U32, acc, [U32.sub(size, end)])
         case o <> t: pack_args.at(m, t, size, pack_end(U32.add(o, 4), end),
-          pack_pad(o, end, acc))
+          Bool.pick(List<&2, U32>, U32.is_eq(o, end), acc, List.append(&2, U32, acc, [U32.sub(o, end)])))
 def pack_args.ins(n: Nat, +o: U32, +acc: List<&2, U32>, +carried: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: List.append(&2, U32, carried, [o])
@@ -872,21 +816,15 @@ def pack_args.ins(n: Nat, +o: U32, +acc: List<&2, U32>, +carried: List<&2, U32>)
           List.append(&2, U32, carried, [o]),
           pack_args.ins(m, o, t, List.append(&2, U32, carried, [h])))
 
-def pack_args.sort.put(+o: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  pack_args.ins(List.length(&2, U32, acc), o, acc, Nil{})
-
 def pack_args.sort(n: Nat, +offs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m:
       match offs:
         case Nil{}: acc
-        case o <> t: pack_args.sort(m, t, pack_args.sort.put(o, acc))
-def pack_args.sorted.at(+sorted: List<&2, U32>, size: U32) -> List<&2, U32>:
-  pack_args.at(List.length(&2, U32, sorted), sorted, size, 0, Nil{})
-
+        case o <> t: pack_args.sort(m, t, pack_args.ins(List.length(&2, U32, acc), o, acc, Nil{}))
 def pack_args.sorted(+offs: List<&2, U32>, size: U32) -> List<&2, U32>:
-  pack_args.sorted.at(pack_args.sort(List.length(&2, U32, offs), offs, Nil{}), size)
+  pack_args.at(List.length(&2, U32, (pack_args.sort(List.length(&2, U32, offs), offs, Nil{}))), (pack_args.sort(List.length(&2, U32, offs), offs, Nil{})), size, 0, Nil{})
 
 def ush(xs: List<&2, U32>, +sep: String, +acc: List<&2, String>) -> List<&2, String>:
   match xs:

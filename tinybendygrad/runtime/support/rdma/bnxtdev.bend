@@ -126,17 +126,8 @@ def const(nm: String) -> U32:
 type Lay is Data:
   Lay{names: List<&2, String>, at: List<&2, U32>, w: List<&2, U32>}
 
-def layouts() -> List<&2, Lay>:
-  [Lay{["reserved64_1", "reserved64_2", "reserved64_3", "cqe_type_toggle", "status", "reserved16", "opaque"],
-        [0, 8, 16, 24, 25, 26, 28], [8, 8, 8, 1, 1, 2, 4]},
-   Lay{["error_code", "req_type", "seq_id", "resp_len"], [0, 2, 4, 6], [2, 2, 2, 2]},
-   Lay{["cmdq_pbl", "cmdq_size_cmdq_lvl", "creq_ring_id", "prod_idx"], [0, 8, 10, 12], [8, 2, 2, 4]},
-   Lay{["opcode", "cmd_size", "flags", "cookie", "resp_size", "reserved8", "resp_addr"], [0, 1, 2, 4, 6, 7, 8], [1, 1, 2, 2, 1, 1, 8]},
-   Lay{["type", "flags", "kind", "pad5", "size", "pad20", "va", "key", "size"], [0, 1, 2, 3, 8, 12, 32, 40, 44], [1, 1, 1, 5, 4, 20, 8, 4, 4]},
-   Lay{["type", "flags", "kind", "pad29", "va", "key", "size"], [0, 1, 2, 3, 32, 40, 44], [1, 1, 1, 29, 8, 4, 4]}]
-
 def layouts.get(i: Nat) -> Lay:
-  Maybe.default(&2, Lay, List.get(&2, Lay, layouts(), i), Lay{[], [], []})
+  Maybe.default(&2, Lay, List.get(&2, Lay, [Lay{["reserved64_1", "reserved64_2", "reserved64_3", "cqe_type_toggle", "status", "reserved16", "opaque"], [0, 8, 16, 24, 25, 26, 28], [8, 8, 8, 1, 1, 2, 4]}, Lay{["error_code", "req_type", "seq_id", "resp_len"], [0, 2, 4, 6], [2, 2, 2, 2]}, Lay{["cmdq_pbl", "cmdq_size_cmdq_lvl", "creq_ring_id", "prod_idx"], [0, 8, 10, 12], [8, 2, 2, 4]}, Lay{["opcode", "cmd_size", "flags", "cookie", "resp_size", "reserved8", "resp_addr"], [0, 1, 2, 4, 6, 7, 8], [1, 1, 2, 2, 1, 1, 8]}, Lay{["type", "flags", "kind", "pad5", "size", "pad20", "va", "key", "size"], [0, 1, 2, 3, 8, 12, 32, 40, 44], [1, 1, 1, 5, 4, 20, 8, 4, 4]}, Lay{["type", "flags", "kind", "pad29", "va", "key", "size"], [0, 1, 2, 3, 32, 40, 44], [1, 1, 1, 29, 8, 4, 4]}], i), Lay{[], [], []})
 
 def layout.names(l: Lay) -> List<&2, String>:
   match l:

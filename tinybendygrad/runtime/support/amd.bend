@@ -2,11 +2,8 @@
 #   TODO(p3) amd.py:34 -- `getattr(tinygrad.runtime.autogen.am, submod)`.
 import Base
 
-def getbits.mask(+width: U32) -> U32:
-  Bool.pick(U32, U32.is_ge(width, 32), 4294967295, U32.sub(U32.shln(1, U32.to_nat(width)), 1))
-
 def getbits(+val: U32, +start: U32, +end: U32) -> U32:
-  U32.and(U32.shrn(val, U32.to_nat(start)), getbits.mask(U32.add(U32.sub((end), (start)), 1)))
+  U32.and(U32.shrn(val, U32.to_nat(start)), Bool.pick(U32, U32.is_ge((U32.add(U32.sub((end), (start)), 1)), 32), 4294967295, U32.sub(U32.shln(1, U32.to_nat((U32.add(U32.sub((end), (start)), 1)))), 1)))
 
 def hd(+xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.head(&2, U32, xs), 0)
 
@@ -68,17 +65,13 @@ def ar.go(+tups: List<&2, List<&2, U32>>, +segment: U32, +offset: U32, +acc: Lis
 
 def hc(+cs: List<&2, Char>) -> Char: Maybe.default(&2, Char, List.head(&2, Char, cs), ' ')
 
-def rep.at(+cs: List<&2, Char>, +needle: List<&2, Char>) -> Bool:
-  Bool.and(Bool.not(List.is_empty(&2, Char, cs)), Bool.and(Bool.not(List.is_empty(&2, Char, needle)),
-    Char.is_eq(hc(cs), hc(needle))))
-
 def rep.scan(+k: Nat, +m: Nat, +cs: List<&2, Char>, +needle: List<&2, Char>,
              +repl: List<&2, Char>, +acc: List<&2, Char>) -> List<&2, Char>:
   match k:
     case 0n: acc
     case 1n+p: match cs:
       case Nil{}: acc
-      case h <> t: Bool.pick(List<&2, Char>, rep.at(cs, needle),
+      case h <> t: Bool.pick(List<&2, Char>, Bool.and(Bool.not(List.is_empty(&2, Char, cs)), Bool.and(Bool.not(List.is_empty(&2, Char, needle)), Char.is_eq(hc(cs), hc(needle)))),
         rep.scan(p, m, List.drop(&2, Char, (t), (m)), needle, repl, List.append(&2, Char, acc, repl)),
         rep.scan(p, m, t, needle, repl, List.append(&2, Char, acc, [h])))
 
@@ -93,9 +86,3 @@ def import_module.pick_last(+xs: List<&2, String>) -> String:
   match xs:
     case Nil{}: ""
     case h <> t: Bool.pick(String, List.is_empty(&2, String, t), h, import_module.pick_last(t))
-
-def SRT.go(+xs: List<&2, String>, +acc: String) -> String:
-  match xs:
-    case Nil{}: acc
-    case h <> t: SRT.go(t, Bool.pick(String, String.is_gt(h, acc), h, acc))
-

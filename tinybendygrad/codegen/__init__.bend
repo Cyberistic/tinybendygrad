@@ -12,13 +12,11 @@ def wr.has.of(r: Sigma<&1, &1, Map<&2, U32>, _ => Bool>) -> Bool:
   match r:
     case Tuple{m, v}: v
 
-def wr.rebuild.one(+s: U32, +repl: Map<&2, U32>) -> U32:
-  Bool.pick(U32, wr.has.of(Map.has(&2, U32, (repl), U32.show((s)))), R.cu32(repl, s), s)
 def wr.rebuild.go(+srcs: List<&2, U32>, +ar: O.Arena, +u: U32, +repl: Map<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match srcs:
     case Nil{}: acc
     case +s <> t:
-      wr.rebuild.go(t, ar, u, repl, List.append(&2, U32, acc, [wr.rebuild.one(s, repl)]))
+      wr.rebuild.go(t, ar, u, repl, List.append(&2, U32, acc, [Bool.pick(U32, wr.has.of(Map.has(&2, U32, (repl), U32.show((s)))), R.cu32(repl, s), s)]))
 
 def wr.rebuild.found(f: O.Found, u: U32, repl: Map<&2, U32>) -> (O.Arena & Map<&2, U32>):
   match f:
@@ -31,11 +29,9 @@ def wr.step.rebuild(u: U32, p: (O.Arena & Map<&2, U32>)) -> (O.Arena & U32 & Map
   (ar, +repl) = p
   (ar, R.cu32(repl, u), repl)
 
-def wr.step.scan(+ar: O.Arena, +pm: O.PMEntrys, +u: U32, +repl: Map<&2, U32>, +ctx: O.CTX, +rebuilt: U32) -> Map<&2, U32>:
-  Map.set(&2, U32, repl, U32.show(u), Maybe.default(&2, U32, O.pm_rewrite_m(pm, ar, u, ctx), rebuilt))
 def wr.step.of(+pm: O.PMEntrys, +u: U32, +ctx: O.CTX, p: (O.Arena & U32 & Map<&2, U32>)) -> (O.Arena & Map<&2, U32>):
   (+ar, rebuilt, repl) = p
-  (ar, wr.step.scan(ar, pm, u, repl, ctx, rebuilt))
+  (ar, Map.set(&2, U32, repl, U32.show(u), Maybe.default(&2, U32, O.pm_rewrite_m(pm, ar, u, ctx), rebuilt)))
 def wr.step(+pm: O.PMEntrys, +u: U32, +ctx: O.CTX, acc: (O.Arena & Map<&2, U32>)) -> (O.Arena & Map<&2, U32>):
   (ar, repl) = acc
   wr.step.of(pm, u, ctx, wr.step.rebuild(u, wr.rebuild(ar, u, repl)))
@@ -89,19 +85,13 @@ def unified_rewrite.go(fuel: Nat, +done: U32, +prev: U32, +w: Rewritten, +pm: O.
     case 0n: Bool.pick(Rewritten, unified_rewrite.same(prev, w), Rewritten.hit(w, done), Rewritten.cap(w, done))
     case 1n+f: Bool.pick(Rewritten, unified_rewrite.same(prev, w), Rewritten.hit(w, done), unified_rewrite.go(f, U32.add(done, 1), Rewritten.index(w, prev), walk_rewrite.lift(walk_rewrite(Rewritten.ar((w)), (Rewritten.index(w, prev)), (pm), (ctx))), pm, ctx))
 
-def unified_rewrite(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -> Rewritten:
-  unified_rewrite.go(Nat.sub(FIXPOINT_PASSES(), 1n), 1, 0, walk_rewrite.lift(walk_rewrite(ar, sink, pm, ctx)), pm, ctx)
-
-def unified_rewrite_ec(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -> Rewritten:
-  unified_rewrite.go(Nat.sub(FIXPOINT_PASSES(), 1n), 1, 0, walk_rewrite.lift(walk_rewrite_ec(ar, sink, pm, ctx)), pm, ctx)
-
 # `graph_rewrite` -- the dispatcher, ops.py:1888-1890. Upstream's body is two
 def graph_rewrite(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX, walk: Bool) -> Rewritten:
-  Bool.pick(Rewritten, walk, walk_rewrite.lift(walk_rewrite((ar), (sink), (pm), (ctx))), unified_rewrite(ar, sink, pm, ctx))
+  Bool.pick(Rewritten, walk, walk_rewrite.lift(walk_rewrite((ar), (sink), (pm), (ctx))), unified_rewrite.go(Nat.sub(FIXPOINT_PASSES(), 1n), 1, 0, walk_rewrite.lift(walk_rewrite(ar, sink, pm, ctx)), pm, ctx))
 
 # `graph_rewrite(..., enter_calls=True)` -- the SAME dispatch over the `ec` walks.
 def graph_rewrite_ec(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX, walk: Bool) -> Rewritten:
-  Bool.pick(Rewritten, walk, walk_rewrite.lift(walk_rewrite_ec((ar), (sink), (pm), (ctx))), unified_rewrite_ec(ar, sink, pm, ctx))
+  Bool.pick(Rewritten, walk, walk_rewrite.lift(walk_rewrite_ec((ar), (sink), (pm), (ctx))), unified_rewrite.go(Nat.sub(FIXPOINT_PASSES(), 1n), 1, 0, walk_rewrite.lift(walk_rewrite_ec(ar, sink, pm, ctx)), pm, ctx))
 
 # `UOp.substitute` -- ops.py:514. Upstream spells it
 def sub_has.of2(r: Sigma<&1, &1, Map<&2, U32>, _ => Bool>) -> Bool:
@@ -118,11 +108,8 @@ def sub_fix.of(fuel: Nat, +ar: O.Arena, +u: U32, +dvars: Map<&2, U32>, has: Bool
     case 1n+m True{}:
       sub_fix.of(m, ar, R.cu32(dvars, u), dvars, sub_has(dvars, R.cu32(dvars, u)))
 
-def sub_fix(+ar: O.Arena, +u: U32, +dvars: Map<&2, U32>, fuel: Nat) -> U32:
-  sub_fix.of(fuel, ar, u, dvars, sub_has(dvars, u))
-
 def sub_one(+ar: O.Arena, +u: U32, +dvars: Map<&2, U32>, +repl: Map<&2, U32>) -> O.Found:
-  +f = sub_fix(ar, u, dvars, O.Arena.budget(ar))
+  +f = sub_fix.of((O.Arena.budget(ar)), ar, u, dvars, sub_has(dvars, u))
   O.UOp.new(ar, O.Node.op(O.Arena.node(ar, f)), wr.rebuild.go(O.Node.src(O.Arena.node(ar, f)), ar, f, repl, Nil{}), O.Node.arg(O.Arena.node(ar, f)), O.Node.tag(O.Arena.node(ar, f)))
 def wr.step_sub(+dvars: Map<&2, U32>, +u: U32, acc: (O.Arena & Map<&2, U32>)) -> (O.Arena & Map<&2, U32>):
   (ar, +repl) = acc
@@ -183,17 +170,8 @@ def sc_is_state(+ar: O.Arena, +i: U32) -> Bool:
   Bool.or(sc_is(ar, i, O.OpsBUFFER{}),
     Bool.or(sc_is(ar, i, O.OpsALLOC{}), sc_is(ar, i, O.OpsPARAM{})))
 
-def sc_is_state5(+ar: O.Arena, +i: U32) -> Bool:
-  Bool.or(sc_is_after(ar, i), sc_is_state(ar, i))
-
 def sc_is_multi(+ar: O.Arena, +i: U32) -> Bool:
   Bool.or(sc_is(ar, i, O.OpsMSELECT{}), sc_is(ar, i, O.OpsMSTACK{}))
-
-def sc_is_kernel(+ar: O.Arena, +i: U32) -> Bool:
-  Bool.or(sc_is(ar, i, O.OpsCALL{}), sc_is(ar, i, O.OpsEND{}))
-
-def sc_is_buf_uop(+ar: O.Arena, +i: U32) -> Bool:
-  Bool.or(sc_is_state(ar, i), Bool.or(sc_is(ar, i, O.OpsSTAGE{}), sc_is(ar, i, O.OpsMSTACK{})))
 
 def sc_fuel(+ar: O.Arena) -> Nat:
   Nat.mul(O.Arena.budget(ar), O.Arena.budget(ar))
@@ -208,16 +186,11 @@ def sc_body.of(op: O.Op, src0: U32) -> Maybe<&2, U32>:
 def sc_body(+ar: O.Arena, +self: U32) -> Maybe<&2, U32>:
   sc_body.of(sc_op(ar, self), sc_src0(ar, self))
 
-def sc_store.of(gate: Maybe<&2, U32>, +self: U32, +val: U32) -> List<&2, U32>:
-  match gate:
-    case Some{g}: [self, val, g]
-    case None{} : [self, val]
-
 # `_unwrap_src` -- __init__.py:14-16. The one loop in the first 30 lines:
 
 def sc_go(+ar: O.Arena, +s: U32) -> Bool:
   Bool.and(Bool.not(U32.is_zero(sc_nsrc(ar, s))),
-    Bool.not(Bool.or(sc_is_state5(ar, s), sc_is_multi(ar, s))))
+    Bool.not(Bool.or(Bool.or(sc_is_after(ar, s), sc_is_state(ar, s)), sc_is_multi(ar, s))))
 
 def unwrap.go(fuel: Nat, go: Bool, +ar: O.Arena, +s: U32) -> U32:
   match fuel:
@@ -233,7 +206,7 @@ def sc_unwrap(+ar: O.Arena, +s: U32) -> U32:
 # `buf_uop`'s while loop -- ops.py:931. `unwrap.go`'s shape with a WIDER stop
 
 def sc_buf_go(+ar: O.Arena, +i: U32) -> Bool:
-  Bool.and(Bool.not(U32.is_zero(sc_nsrc(ar, i))), Bool.not(sc_is_buf_uop(ar, i)))
+  Bool.and(Bool.not(U32.is_zero(sc_nsrc(ar, i))), Bool.not(Bool.or(sc_is_state(ar, i), Bool.or(sc_is(ar, i, O.OpsSTAGE{}), sc_is(ar, i, O.OpsMSTACK{})))))
 
 def buf.go(fuel: Nat, go: Bool, +ar: O.Arena, +s: U32) -> U32:
   match fuel:
@@ -280,7 +253,7 @@ def Split.ds(x: Split) -> List<&2, U32>:
     case Split{ks, ds}: ds
 
 def sp_step(+ar: O.Arena, +s: U32, +sp: Split) -> Split:
-  +cls = Bool.pick(U32, sc_is_kernel(ar, s), 0, Bool.pick(U32, sc_is_after(ar, s), 1, 2))
+  +cls = Bool.pick(U32, Bool.or(sc_is(ar, s, O.OpsCALL{}), sc_is(ar, s, O.OpsEND{})), 0, Bool.pick(U32, sc_is_after(ar, s), 1, 2))
   Split{Bool.pick(List<&2, U32>, U32.is_zero(cls),
                  List.append(&2, U32, Split.ks(sp), [s]), Split.ks(sp)),
         Bool.pick(List<&2, U32>, U32.is_eq(cls, 1),
@@ -314,12 +287,9 @@ def sc_topo.cx(rest: List<&2, O.Frame>, t: O.Topo) -> O.Topo:
     case O.Topo{cache, stack, calls}: O.Topo{cache, rest, calls}
 
 # (ops.py:1317) -- because `create_schedule` calls `toposort(gate_kernel_sink)`
-def sc_topo.push(ar: O.Arena, +n: U32, rest: List<&2, O.Frame>) -> List<&2, O.Frame>:
-  O.Arena.push_srcs(O.Arena.src_without_body(ar, n), O.Frame{n, True{}} <> rest)
-
 def sc_topo.keep2(ar: O.Arena, +n: U32, cache: List<&2, U32>, calls: Bool, rest: List<&2, O.Frame>, ok: Bool) -> O.Topo:
   match ok:
-    case True{} : O.Topo{cache, sc_topo.push(ar, n, rest), calls}
+    case True{} : O.Topo{cache, O.Arena.push_srcs(O.Arena.src_without_body(ar, n), O.Frame{n, True{}} <> rest), calls}
     case False{}: O.Topo{cache, rest, calls}
 
 def sc_topo.keep(ok: Bool, ar: O.Arena, +n: U32, rest: List<&2, O.Frame>, t: O.Topo) -> O.Topo:
@@ -391,9 +361,6 @@ def LinBinds.m(x: LinBinds) -> Map<&2, U32>:
   match x:
     case LinBinds{ar, m}: m
 
-def sc_lb_var(+ar: O.Arena, +x: U32) -> Bool:
-  sc_var.of(sc_op(ar, x), sc_arg(ar, x), F.param_shape(ar, x, sc_arg(ar, x)))
-
 def sc_lb_alu(op: O.Op, arg: O.Arg) -> Bool:
   match op arg:
     case O.OpsPARAM{} O.AParam{pa}: O.eq_addr(O.ParamArg.addrspace(pa), S.Aalu{})
@@ -402,7 +369,7 @@ def sc_lb_alu(op: O.Op, arg: O.Arg) -> Bool:
 def sc_lb_set(+x: U32, +k: U32, +r: LinBinds) -> LinBinds:
   +ar = LinBinds.ar(r)
   +f = F.UOp.unbound(ar, x)
-  +u = Bool.pick(U32, sc_lb_var(ar, x), O.Found.i(f), x)
+  +u = Bool.pick(U32, sc_var.of(sc_op(ar, x), sc_arg(ar, x), F.param_shape(ar, x, sc_arg(ar, x))), O.Found.i(f), x)
   LinBinds{O.Found.ar(f), Map.set(&2, U32, LinBinds.m(r), U32.show(k), u)}
 
 def sc_lb_one(+x: U32, +k: U32, +r: LinBinds) -> LinBinds:
@@ -456,14 +423,11 @@ def sc_subs_one.of(m: Maybe<&2, F.VarR>, +binds: Map<&2, U32>, +r: LinBinds) -> 
     case None{}: None{}
     case Some{+vr}: Some{sc_subs_vars(F.VarR.xs(vr), binds, LinBinds{F.VarR.ar(vr), LinBinds.m(r)})}
 
-def sc_subs_one(+x: U32, +tb: F.Table, +binds: Map<&2, U32>, +r: LinBinds) -> Maybe<&2, LinBinds>:
-  sc_subs_one.of(F.UOp.variables(LinBinds.ar(r), tb, x, O.Arena.budget(LinBinds.ar(r))), binds, r)
-
 def sc_subs_srcs(xs: List<&2, U32>, +tb: F.Table, +binds: Map<&2, U32>, +acc: Maybe<&2, LinBinds>) -> Maybe<&2, LinBinds>:
   match xs acc:
     case Nil{} _: acc
     case _ None{}: None{}
-    case x <> t Some{r}: sc_subs_srcs(t, tb, binds, sc_subs_one(x, tb, binds, r))
+    case x <> t Some{r}: sc_subs_srcs(t, tb, binds, sc_subs_one.of(F.UOp.variables(LinBinds.ar(r), tb, x, O.Arena.budget(LinBinds.ar(r))), binds, r))
 
 def sc_apply_subs(+ar: O.Arena, +si: U32, +binds: Map<&2, U32>) -> Maybe<&2, LinBinds>:
   +fx = F.folded(ar)
@@ -501,13 +465,10 @@ def sc_src_one.of(p: (O.Arena & Maybe<&2, U32> & Map<&2, U32>), +r: SSub) -> SSu
   (ar, ms, m) = p
   SSub{ar, List.append(&2, U32, SSub.xs(r), [sc_maybe_u32(ms)])}
 
-def sc_src_one(+x: U32, +subs: Map<&2, U32>, +r: SSub) -> SSub:
-  sc_src_one.of(UOp.substitute(SSub.ar(r), x, subs), r)
-
 def sc_src_lst(xs: List<&2, U32>, +subs: Map<&2, U32>, +r: SSub) -> SSub:
   match xs:
     case Nil{}: r
-    case x <> t: sc_src_lst(t, subs, sc_src_one(x, subs, r))
+    case x <> t: sc_src_lst(t, subs, sc_src_one.of(UOp.substitute(SSub.ar(r), x, subs), r))
 
 def sc_ab3.of(m: Maybe<&2, LinBinds>, +si: U32) -> Maybe<&2, SBind>:
   match m:
@@ -564,53 +525,33 @@ def Ctx.rds(x: Ctx) -> List<&2, Rd>:
     case Ctx{kids, degs, wrns, rds}: rds
 
 # `children.get(k, [])`
-def kg_pick(hit: Bool, acc: List<&2, U32>, vs: List<&2, U32>) -> List<&2, U32>:
-  match hit:
-    case True{} : vs
-    case False{}: acc
-
 def kg_go(+ks: List<&2, Kid>, +k: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match ks:
     case Nil{}          : acc
-    case Kid{j, vs} <> t: kg_go(t, k, kg_pick(U32.is_eq(j, k), acc, vs))
+    case Kid{j, vs} <> t: kg_go(t, k, H.if_lazy(&2, List<&2, U32>, (U32.is_eq(j, k)), w0 => vs, w0 => acc))
 
 def kg(c: Ctx, +k: U32) -> List<&2, U32>:
   kg_go(Ctx.kids(c), k, Nil{})
 
 # `writes.get(s, [])`
-def wg_pick(hit: Bool, acc: List<&2, Wrt>, vs: List<&2, Wrt>) -> List<&2, Wrt>:
-  match hit:
-    case True{} : vs
-    case False{}: acc
-
 def wg_go(+ws: List<&2, Wrn>, +s: U32, acc: List<&2, Wrt>) -> List<&2, Wrt>:
   match ws:
     case Nil{}           : acc
-    case Wrn{j, vs} <> t : wg_go(t, s, wg_pick(U32.is_eq(j, s), acc, vs))
+    case Wrn{j, vs} <> t : wg_go(t, s, H.if_lazy(&2, List<&2, Wrt>, (U32.is_eq(j, s)), w0 => vs, w0 => acc))
 
 def wg(c: Ctx, +s: U32) -> List<&2, Wrt>:
   wg_go(Ctx.wrns(c), s, Nil{})
 
 # `in_degree.get(k, 0)`
-def dg_pick(hit: Bool, acc: U32, d: U32) -> U32:
-  match hit:
-    case True{} : d
-    case False{}: acc
-
 def dg_go(+ds: List<&2, Dep>, +k: U32, acc: U32) -> U32:
   match ds:
     case Nil{}          : acc
-    case Dep{j, d} <> t : dg_go(t, k, dg_pick(U32.is_eq(j, k), acc, d))
+    case Dep{j, d} <> t : dg_go(t, k, H.if_lazy(&2, U32, (U32.is_eq(j, k)), w0 => d, w0 => acc))
 
 def dg(c: Ctx, +k: U32) -> U32:
   dg_go(Ctx.degs(c), k, 0)
 
 #   RAW  `children.setdefault(t, []).append(k)`   __init__.py:55 -> `ka(c, t, k)`
-def ka_tail(found: Bool, key: U32, val: U32) -> List<&2, Kid>:
-  match found:
-    case True{} : Nil{}
-    case False{}: [Kid{key, [val]}]
-
 def ka_pick(hit: Bool, r: List<&2, Kid>, j: U32, vs: List<&2, U32>, val: U32) -> List<&2, Kid>:
   match hit:
     case True{} : List.append(&2, Kid, [Kid{j, List.append(&2, U32, vs, [val])}], r)
@@ -618,7 +559,7 @@ def ka_pick(hit: Bool, r: List<&2, Kid>, j: U32, vs: List<&2, U32>, val: U32) ->
 
 def ka_go(+ks: List<&2, Kid>, found: Bool, +key: U32, +val: U32) -> List<&2, Kid>:
   match ks:
-    case Nil{}          : ka_tail(found, key, val)
+    case Nil{}          : H.if_lazy(&2, List<&2, Kid>, found, w0 => Nil{}, w0 => [Kid{key, [val]}])
     case Kid{j, vs} <> t:
       r = ka_go(t, Bool.or(found, U32.is_eq(j, key)), key, val)
       ka_pick(U32.is_eq(j, key), r, j, vs, val)
@@ -632,11 +573,6 @@ def km_go(+ts: List<&2, U32>, +c: Ctx, +val: U32) -> Ctx:
     case Nil{}    : c
     case t <> rest: km_go(rest, ka(c, t, val), val)
 
-def da_tail(found: Bool, k: U32, n: U32) -> List<&2, Dep>:
-  match found:
-    case True{} : Nil{}
-    case False{}: [Dep{k, n}]
-
 def da_pick(hit: Bool, r: List<&2, Dep>, j: U32, d: U32, k: U32, n: U32) -> List<&2, Dep>:
   match hit:
     case True{} : List.append(&2, Dep, [Dep{j, U32.add(d, n)}], r)
@@ -644,7 +580,7 @@ def da_pick(hit: Bool, r: List<&2, Dep>, j: U32, d: U32, k: U32, n: U32) -> List
 
 def da_go(+ds: List<&2, Dep>, found: Bool, +k: U32, +n: U32) -> List<&2, Dep>:
   match ds:
-    case Nil{}          : da_tail(found, k, n)
+    case Nil{}          : H.if_lazy(&2, List<&2, Dep>, found, w0 => Nil{}, w0 => [Dep{k, n}])
     case Dep{j, d} <> t :
       r = da_go(t, Bool.or(found, U32.is_eq(j, k)), k, n)
       da_pick(U32.is_eq(j, k), r, j, d, k, n)
@@ -653,11 +589,6 @@ def da(+c: Ctx, +k: U32, n: U32) -> Ctx:
   Ctx.of(Ctx.kids(c), da_go(Ctx.degs(c), False{}, k, n), Ctx.wrns(c), Ctx.rds(c))
 
 # `writes.setdefault(s, []).append(w)`
-def wa_tail(found: Bool, s: U32, +w: Wrt) -> List<&2, Wrn>:
-  match found:
-    case True{} : Nil{}
-    case False{}: [Wrn{s, [w]}]
-
 def wa_pick(hit: Bool, r: List<&2, Wrn>, j: U32, vs: List<&2, Wrt>, s: U32, w: Wrt) -> List<&2, Wrn>:
   match hit:
     case True{} : List.append(&2, Wrn, [Wrn{j, List.append(&2, Wrt, vs, [w])}], r)
@@ -665,7 +596,7 @@ def wa_pick(hit: Bool, r: List<&2, Wrn>, j: U32, vs: List<&2, Wrt>, s: U32, w: W
 
 def wa_go(+ws: List<&2, Wrn>, found: Bool, +s: U32, +w: Wrt) -> List<&2, Wrn>:
   match ws:
-    case Nil{}           : wa_tail(found, s, w)
+    case Nil{}           : H.if_lazy(&2, List<&2, Wrn>, found, w0 => Nil{}, w0 => [Wrn{s, [w]}])
     case Wrn{j, vs} <> t :
       r = wa_go(t, Bool.or(found, U32.is_eq(j, s)), s, w)
       wa_pick(U32.is_eq(j, s), r, j, vs, s, w)
@@ -705,8 +636,6 @@ def nk_go(+ks: List<&2, U32>, +pk: List<&2, U32>, acc: List<&2, U32>) -> List<&2
     case Nil{}    : acc
     case k <> rest: nk_go(rest, pk, nk_pick(List.contains(U32, U32.is_eq, pk, k), acc, k))
 
-def sc_pks(+ar: O.Arena, +prev: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, sc_is_after(ar, prev), Split.ks(sc_split(ar, prev)), Nil{})
 # `kernel_deps = k.src[0].src[1:] if k.op is END else k.src[1:]`
 def sc_kdeps.of(op: O.Op, +ar: O.Arena, +k: U32) -> List<&2, U32>:
   match op:
@@ -735,32 +664,27 @@ def sk(fuel: Nat, +ar: O.Arena, +u: U32, ks: List<&2, U32>, +adsts: List<&2, U32
 def sw_wr(+ar: O.Arena, +u: U32, +c: Ctx, ks: List<&2, U32>) -> Ctx:
   +s0 = sc_unwrap(ar, sc_src0(ar, u))
   Ctx.of(Ctx.kids(c), Ctx.degs(c),
-         wa_go(Ctx.wrns(c), False{}, s0, Wrt{u, nk_go((ks), (sc_pks(ar, s0)), Nil{})}), Ctx.rds(c))
+         wa_go(Ctx.wrns(c), False{}, s0, Wrt{u, nk_go((ks), (Bool.pick(List<&2, U32>, sc_is_after(ar, s0), Split.ks(sc_split(ar, s0)), Nil{})), Nil{})}), Ctx.rds(c))
 def sw_run(+c: Ctx, +ar: O.Arena, +u: U32, +sp: Split) -> Ctx:
   match sp:
     case Split{ks, ds}:
       sk(O.Arena.budget(ar), ar, u, ks, sc_states_of(ar, ds), sw_wr(ar, u, c, ks))
 
-def sw.ar(after: Bool, +ar: O.Arena, +u: U32, +c: Ctx) -> Ctx:
-  Bool.pick(Ctx, after, sw_run(c, ar, u, sc_split(ar, u)), c)
 def sa(fuel: Nat, +ar: O.Arena, us: List<&2, U32>, +c: Ctx) -> Ctx:
   match fuel:
     case 0n: c
     case 1n+p:
       match us:
         case Nil{}     : c
-        case +u <> rest: sa(p, ar, rest, sw.ar(sc_is_after(ar, u), ar, u, c))
+        case +u <> rest: sa(p, ar, rest, Bool.pick(Ctx, (sc_is_after(ar, u)), sw_run(c, ar, u, sc_split(ar, u)), c))
 
 def pass1(+ar: O.Arena, +sink: U32) -> Ctx:
   sa(O.Arena.budget(ar), ar, sc_topo_of(O.Arena.budget(ar), ar, sink), Ctx.of(Nil{}, Nil{}, Nil{}, Nil{}))
 
 # PASS TWO, the WAR loop, `__init__.py:59-65`. Three defs for three scopes.
 
-def wt_keep(+ar: O.Arena, +k: U32, +t: U32) -> Bool:
-  Bool.and(Bool.not(U32.is_eq(t, k)), Bool.not(sc_in_bs(ar, k, t)))
-
 def wt(+ar: O.Arena, +k: U32, +t: U32, +c: Ctx) -> Ctx:
-  Bool.pick(Ctx, wt_keep(ar, k, t), ka(da(c, t, 1), k, t), c)
+  Bool.pick(Ctx, Bool.and(Bool.not(U32.is_eq(t, k)), Bool.not(sc_in_bs(ar, k, t))), ka(da(c, t, 1), k, t), c)
 def wt_go(fuel: Nat, ts: List<&2, U32>, +ar: O.Arena, +k: U32, +c: Ctx) -> Ctx:
   match fuel:
     case 0n: c
@@ -1006,14 +930,9 @@ def sv_get.go(vs: List<&2, VVal>, +nm: String, acc: O.Const) -> O.Const:
 def sv_get(vs: List<&2, VVal>, nm: String, d: O.Const) -> O.Const:
   sv_get.go(vs, nm, d)
 
-def sv_set_tail(found: Bool, +nm: String, +v: O.Const) -> List<&2, VVal>:
-  match found:
-    case True{} : Nil{}
-    case False{}: [VVal{nm, v}]
-
 def sv_set_go(+vs: List<&2, VVal>, found: Bool, +nm: String, +val: O.Const) -> List<&2, VVal>:
   match vs:
-    case Nil{}: sv_set_tail(found, nm, val)
+    case Nil{}: H.if_lazy(&2, List<&2, VVal>, found, w0 => Nil{}, w0 => [VVal{nm, val}])
     case VVal{+j, +v} <> t:
       List.append(&2, VVal, [VVal{j, v}], sv_set_go(t, Bool.or(found, String.eq(j, nm)), nm, val))
 
@@ -1086,17 +1005,8 @@ def lsl_pre(arg: O.Arg) -> Bool:
     case O.ACall{ci}: O.CallInfo.precompile(ci)
     case _           : False{}
 
-def lsl_ok(pre: Bool, +ar: O.Arena, +fn: U32) -> Bool:
-  Bool.and(Bool.and(sc_is(ar, fn, O.OpsSINK{}), Bool.not(sc_gate.ker(sc_arg(ar, fn)))), pre)
-
-def lsl_of(ok: Bool, fn: U32) -> Maybe<&2, U32>:
-  match ok:
-    case True{} : Some{fn}
-    case False{}: None{}
-
 def lower_sink_to_linear(+ar: O.Arena, +call: U32) -> Maybe<&2, U32>:
-  lsl_of(lsl_ok(lsl_pre(sc_arg(ar, call)), ar, Maybe.default(&2, U32, sc_body(ar, call), 0)),
-    sc_src0(ar, call))
+  H.if_lazy(&2, Maybe<&2, U32>, (Bool.and(Bool.and(sc_is(ar, (Maybe.default(&2, U32, sc_body(ar, call), 0)), O.OpsSINK{}), Bool.not(sc_gate.ker(sc_arg(ar, (Maybe.default(&2, U32, sc_body(ar, call), 0)))))), (lsl_pre(sc_arg(ar, call))))), w0 => Some{(sc_src0(ar, call))}, w0 => None{})
 
 # 5. `copy_kernel_to_store` -- __init__.py:161-163, and
 
@@ -1105,8 +1015,6 @@ def cks_dev(arg: O.Arg) -> Maybe<&2, S.Dev>:
     case O.AParam{pa}: O.ParamArg.device(pa)
     case _            : None{}
 
-def cks_dev.same(+ar: O.Arena, +d: U32, +s: U32) -> Bool:
-  O.eq_opt_dev(cks_dev(sc_arg(ar, d)), cks_dev(sc_arg(ar, s)))
 def cks_disk(disk: List<&2, U32>, m: Maybe<&2, S.Dev>) -> Bool:
   match m:
     case Some{dev}:
@@ -1116,16 +1024,12 @@ def cks_disk(disk: List<&2, U32>, m: Maybe<&2, S.Dev>) -> Bool:
     case None{}    : False{}
 
 def cks_fire(disk: List<&2, U32>, +ar: O.Arena, +dst: U32, +src: U32) -> Bool:
-  Bool.and(cks_dev.same(ar, dst, src), Bool.not(cks_disk(disk, cks_dev(sc_arg(ar, dst)))))
-
-def cks_rep(+ar: O.Arena, +call: U32, +head: U32) -> O.Found:
-  O.UOp.new(ar, sc_op(ar, call),
-    List.append(&2, U32, [head], sc_src_from(ar, call, 1)), sc_arg(ar, call), sc_tag(ar, call))
+  Bool.and(O.eq_opt_dev(cks_dev(sc_arg(ar, dst)), cks_dev(sc_arg(ar, src))), Bool.not(cks_disk(disk, cks_dev(sc_arg(ar, dst)))))
 
 def copy_kernel_to_store(disk: List<&2, U32>, +ar: O.Arena, +call: U32, +dst: U32, +src: U32) -> Maybe<&2, O.Found>:
-  +st = O.UOp.new((ar), O.OpsSTORE{}, sc_store.of((None{}), (dst), (src)), O.ANone{}, O.TNone{})
+  +st = O.UOp.new((ar), O.OpsSTORE{}, H.when_some(&2, &2, U32, List<&2, U32>, ((None{})), g => [((dst)), ((src)), g], [((dst)), ((src))]), O.ANone{}, O.TNone{})
   Bool.pick(Maybe<&2, O.Found>, Bool.not(cks_fire(disk, ar, dst, src)),
-            Some{cks_rep(O.Found.ar(st), call, O.Found.i(st))}, None{})
+            Some{O.UOp.new((O.Found.ar(st)), sc_op((O.Found.ar(st)), call), List.append(&2, U32, [(O.Found.i(st))], sc_src_from((O.Found.ar(st)), call, 1)), sc_arg((O.Found.ar(st)), call), sc_tag((O.Found.ar(st)), call))}, None{})
 def simplify_copy_kernel.ok(disk: List<&2, U32>, +ar: O.Arena, +dst: U32, +src: U32) -> Bool:
   cks_fire(disk, ar, dst, src)
 
@@ -1134,17 +1038,12 @@ def simplify_copy_kernel.ok(disk: List<&2, U32>, +ar: O.Arena, +dst: U32, +src: 
 type Ads is Data:
   Ads{ds: List<&2, S.Dev>}
 
-def asd_seen_of(hit: Bool, acc: Bool) -> Bool:
-  match hit:
-    case True{} : True{}
-    case False{}: acc
-
 def asd_seen_go(+ds: List<&2, S.Dev>, +d: Maybe<&2, S.Dev>, acc: Bool) -> Bool:
   match ds:
     case Nil{}     : acc
     case v <> rest :
       match d:
-        case Some{w}: asd_seen_go(rest, d, asd_seen_of(O.eq_dev(v, w), acc))
+        case Some{w}: asd_seen_go(rest, d, H.if_lazy(&2, Bool, (O.eq_dev(v, w)), w0 => True{}, w0 => acc))
         case None{}  : asd_seen_go(rest, d, acc)
 
 def asd_cls(ispar: Bool, hasdev: Bool, seen: Bool) -> U32:
@@ -1258,11 +1157,6 @@ def ca_arg.slot(arg: O.Arg) -> Maybe<&2, U32>:
     case _           : None{}
 
 # `slot >= 0` on a Python int is `slot < 2**31` on the port's U32.
-def ca_fresh(s: Maybe<&2, U32>, +as: List<&2, O.Aa>, +b: U32) -> Bool:
-  match s:
-    case Some{v}: Bool.and(U32.is_lt(v, 2147483648), Bool.not(O.aa_has(as, b)))
-    case None{}  : False{}
-
 type CaPut is Data:
   CaPut{c: O.CallifyCtx, a: Maybe<&2, O.Found>}
 
@@ -1279,19 +1173,16 @@ def ca_hit.of(m: Maybe<&2, U32>, +ar: O.Arena, +c: O.CallifyCtx) -> CaPut:
     case Some{v}: CaPut{c, Some{O.Found{ar, v}}}
     case None{}  : CaPut{c, None{}}
 
-def ca_hit(+ar: O.Arena, +c: O.CallifyCtx, +b: U32) -> CaPut:
-  ca_hit.of(O.ag_go(O.CallifyCtx.allocs(c), b, None{}), ar, c)
-
 def ca_new(fresh: Bool, +pa: O.ParamArg, +ar: O.Arena, +c: O.CallifyCtx, +b: U32) -> CaPut:
   match fresh:
     case True{}:
       +f = O.UOp.new(ar, sc_op(ar, b), sc_srcs(ar, b), O.AParam{pa}, sc_tag(ar, b))
       CaPut{O.aa_put(c, b, O.Found.i(f)), Some{f}}
-    case False{}: ca_hit(ar, c, b)
+    case False{}: ca_hit.of(O.ag_go(O.CallifyCtx.allocs(c), b, None{}), ar, c)
 
 def canonicalize_alloc.pa(m: Maybe<&2, O.ParamArg>, n: U32, s: Maybe<&2, U32>, +as: List<&2, O.Aa>, +ar: O.Arena, +c: O.CallifyCtx, +b: U32) -> CaPut:
   match m:
-    case Some{pa}: ca_new(ca_fresh(s, as, b), ca_slot.of(pa, n), ar, c, b)
+    case Some{pa}: ca_new(H.when_some(&2, &2, U32, Bool, s, v => Bool.and(U32.is_lt(v, 2147483648), Bool.not(O.aa_has(as, b))), False{}), ca_slot.of(pa, n), ar, c, b)
     case None{}  : CaPut{c, None{}}
 
 def canonicalize_alloc(+c: O.CallifyCtx, +ar: O.Arena, +b: U32) -> CaPut:

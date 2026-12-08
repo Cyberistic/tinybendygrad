@@ -100,15 +100,8 @@ def zero_variant(t: O.AxisType, top: Bool, ax: U32) -> Bool:
 type SCORE is Data:
   SCORE{i: U32, ok: Bool, lib: U32, ops: U32, t: U32}
 
-def plus_scores() -> List<&2, SCORE>:
-  List.append(&2, SCORE, List.append(&2, SCORE, List.append(&2, SCORE,
-    [SCORE{1, True{}, 11, 100, 14446}],
-    [SCORE{11, True{}, 21, 50, 6471}]),
-    [SCORE{121, True{}, 31, 25, 3663}]),
-    [SCORE{129, True{}, 41, 75, 7625}])
-
 def plus_dropped() -> U32:
-  U32.sub(4, U32.from_nat(List.length(&2, SCORE, plus_scores())))
+  U32.sub(4, U32.from_nat(List.length(&2, SCORE, List.append(&2, SCORE, List.append(&2, SCORE, List.append(&2, SCORE, [SCORE{1, True{}, 11, 100, 14446}], [SCORE{11, True{}, 21, 50, 6471}]), [SCORE{121, True{}, 31, 25, 3663}]), [SCORE{129, True{}, 41, 75, 7625}]))))
 
 def drop(ok: Bool, seen: Bool) -> Bool:
   Bool.or(Bool.not(ok), seen)
