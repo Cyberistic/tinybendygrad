@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""schedstore-gate.py -- THE GATE for `tinybendygrad/schedule/__init__.bend`'s deferred region.
+"""schedstore-gate.py -- THE GATE for `tinybendygrad/codegen/__init__.bend`'s deferred region.
 
     .venv/bin/python gates/schedstore-gate.py
 
@@ -15,7 +15,7 @@ rule bodies of the region the port's own header DEFERS:
       if is_store_after(u): ctx.stores.append(u)
 
 WHAT THIS GATE IS FOR. The port ALREADY HAS ALL EIGHT BODIES --
-`tinybendygrad/schedule/__init__.bend` has `is_store_after` at :1231,
+`tinybendygrad/codegen/__init__.bend` has `is_store_after` at :1231,
 `collect_stores` at :1376, `canonicalize_alloc` at :1833,
 `lower_sink_to_linear` at :1443, `copy_kernel_to_store` at :1549,
 `simplify_copy_kernel.ok` at :1575, `assert_all_same_devices` at :1669 and

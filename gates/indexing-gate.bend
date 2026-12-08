@@ -1,4 +1,4 @@
-# gates/indexing-gate.bend -- THE GATE DRIVER for `tinybendygrad/schedule/indexing.bend`.
+# gates/indexing-gate.bend -- THE GATE DRIVER for `tinybendygrad/codegen/indexing.bend`.
 #
 # THE ROWS MOVED HERE FROM THE PORT FILE. THE PORT FILE CARRIES THE PORT AND
 # THIS FILE CARRIES THE INSTRUMENT, AND THE TREE's OWN CONVENTION SAYS SO:
@@ -9,7 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
-import ./../tinybendygrad/schedule/indexing.bend as P
+import ./../tinybendygrad/codegen/indexing.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/uop/ops.bend as O
 

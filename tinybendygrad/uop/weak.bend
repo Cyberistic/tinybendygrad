@@ -826,7 +826,7 @@ def wrep.srcs.go(ss: List<&2, U32>, +rep: List<&2, WRep>, +acc: List<&2, U32>) -
     case s <> t: wrep.srcs.go(t, rep, List.append(&2, U32, acc, [wrep_get(rep, s)]))
 
 # the fold is rebuilt per round because a rule mints nodes and the fold is a table over
-# the arena: `eng_fix` in `schedule/rangeify.bend` rebuilds for the same reason.
+# the arena: `eng_fix` in `codegen/rangeify.bend` rebuilds for the same reason.
 # an answer that is the SAME node is not a firing: upstream's engine drops `ret is not uop`,
 # and `pm_cast_const` answers `u.replace(...)` unconditionally. Without this filter the
 # fixpoint would run its fuel out on a rule that agrees with itself.

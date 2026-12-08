@@ -1,4 +1,4 @@
-# gates/allreduce-gate.bend -- THE GATE DRIVER for `tinybendygrad/schedule/allreduce.bend`.
+# gates/allreduce-gate.bend -- THE GATE DRIVER for `tinybendygrad/codegen/allreduce.bend`.
 #
 # THE ROWS MOVED HERE FROM THE PORT FILE. THE PORT FILE CARRIES THE PORT AND
 # THIS FILE CARRIES THE INSTRUMENT, AND THE TREE's OWN CONVENTION SAYS SO:
@@ -9,7 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
-import ./../tinybendygrad/schedule/allreduce.bend as P
+import ./../tinybendygrad/codegen/allreduce.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O
@@ -150,10 +150,10 @@ def hv_cs2_n() -> U32: U32.from_nat(List.length(&2, P.Chk, P.red_cs_of(1000, 2))
 #     The BUFFER side is the thing multi.py cannot build, so that one rule's body is
 #     the wall above. Its `red.arg` is the `AAllred{rop, dev}` arg.
 #   * `schedule/__init__.py` owns the allocator-shaped side of nothing here -- all of
-#     `schedule/memory.bend` -- but both files are read by the SAME planner pass, so
+#     `codegen/memory.bend` -- but both files are read by the SAME planner pass, so
 #     the caller must run `memory_plan_rewrite` and then `red_sel`: a planned buffer
 #     is not yet a plannable one until it knows which reduction its buffer will take.
-#   * NOTHING ELSE IS PUBLIC. `red_head` is duplicated in `schedule/memory.bend` as
+#   * NOTHING ELSE IS PUBLIC. `red_head` is duplicated in `codegen/memory.bend` as
 #     `mem_head`; hoisting it into `helpers.bend` is the right home and is not this
 #     unit's file.
 # under the threshold with RING on: NAIVE. Together with `sel_big` this is the

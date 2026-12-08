@@ -1,4 +1,4 @@
-# gates/hcq2-gate.bend -- THE GATE DRIVER for `tinybendygrad/runtime/support/hcq2.bend`.
+# gates/hcq2-gate.bend -- THE GATE DRIVER for `tinybendygrad/codegen/hcq2.bend`.
 #
 # THE ROWS MOVED HERE FROM THE PORT FILE. THE PORT FILE CARRIES THE PORT AND
 # THIS FILE CARRIES THE INSTRUMENT, AND THE TREE's OWN CONVENTION SAYS SO:
@@ -9,7 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
-import ./../tinybendygrad/runtime/support/hcq2.bend as P
+import ./../tinybendygrad/codegen/hcq2.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as D
 import ./../tinybendygrad/LAWS/spec.bend as S

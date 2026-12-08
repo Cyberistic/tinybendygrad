@@ -190,11 +190,11 @@ DRIVERS = {
 def port_rows(rel: str) -> tuple[list | None, str]:
     """the PORT's lane, through the lock and the watchdog.  `(rows, why)`.
 
-    `rel` is the path BELOW the port root -- the census's own key, `renderer/isa/x86.bend`
+    `rel` is the path BELOW the port root -- the census's own key, `renderer/x86.bend`
     -- and the port root is `tinybendygrad/`, so the two are joined here and not at
     every call site.  (Joining them at the call site is how the first run of this
     census answered "the driver is absent" for all THIRTEEN lanes: it looked for
-    `<repo>/renderer/isa/x86.bend`, which is not a path in this tree.)
+    `<repo>/renderer/x86.bend`, which is not a path in this tree.)
     """
     src = ROOT / DRIVERS[rel] if rel in DRIVERS else PORT_ROOT / rel
     if not src.is_file():

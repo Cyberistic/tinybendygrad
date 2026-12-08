@@ -9,7 +9,7 @@ written, and whether it is the set upstream declared AT THE PIN THE PORT CITES.
 WHY THIS INSTRUMENT, AND IT IS NOT THE ONE THAT ALREADY EXISTS. `gates/vendordep-census-gate.py`
 MEASURES THE FILE GRAPH, and its own header states the finding this file starts from: "`HCQ_DEVS`
 is defined in `device.py` and merely IMPORTED by `hcq2.py`, and the port declares it in
-`runtime/support/hcq2.bend`. A name-keyed census scores that pair as covered. It is not." THAT IS
+`codegen/hcq2.bend`. A name-keyed census scores that pair as covered. It is not." THAT IS
 THE WRONG-FILE HALF, and it is measured THERE. WHAT IS MEASURED NOWHERE IS THE VALUE HALF: which
 devices are IN the port's set, whether the port's set is upstream's set, whether the port's
 CITATION of that set resolves, and whether the port's LAG is attributed. Those are four different
@@ -69,7 +69,7 @@ GIT_REPO = GATE_ROOT
 HCQ_PATH = "tinygrad/runtime/support/hcq2.py"
 DEV_PATH = "tinygrad/device.py"
 UPSTREAM = "refs/remotes/upstream/master"
-PORT_HCQ = "tinybendygrad/runtime/support/hcq2.bend"
+PORT_HCQ = "tinybendygrad/codegen/hcq2.bend"
 PORT_DEVICE = "tinybendygrad/device.bend"
 
 SKIP_DIRS = {".git", ".venv", "references", "__pycache__", "node_modules"}

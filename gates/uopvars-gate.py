@@ -5,7 +5,7 @@
     .venv/bin/python gates/uopvars-gate.py
 
 TWENTY ROWS, TWO LANES. These three names were WALL C of
-`tinybendygrad/schedule/__init__.bend`'s deferral: `resolve_linear_call` stands
+`tinybendygrad/codegen/__init__.bend`'s deferral: `resolve_linear_call` stands
 on `variables()`, which stands on `is_variable` and `unbound`, and none of the
 three existed. A `variables()` that drops one of its two arms answers a
 PLAUSIBLE parameter set and is wrong, so the rows are the only thing that can
@@ -117,7 +117,7 @@ if __name__ == "__main__":
             GATE,
             "uopvars-gate: 49 rows, 2 lanes -- `is_variable` (ops.py:1009), "
             "`unbound` (:1027) and `variables` (:1037), WALL C of "
-            "`schedule/__init__.bend`'s deferral, AND `sc_linear_binds` "
+            "`codegen/__init__.bend`'s deferral, AND `sc_linear_binds` "
             "(`__init__.py:104-106`), the CONSUMER that makes the first two "
             "live. The four conjuncts of `is_variable` are one row each, "
             "`ub_same_as_unbound` is an IDENTITY and not a field comparison, "

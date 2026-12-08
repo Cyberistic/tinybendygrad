@@ -643,7 +643,7 @@ def GroupOp.opaque_call_bodies(op: Op) -> Bool:
 #
 # TODO(p3) NativeInfo.code is `Any` and this port carries only a `String`. A renderer
 # enum member would speak through its module-qualified repr (`uir.py:78`), and the port
-# has no `X86Ops` on the UOp lane -- its instructions are `renderer/isa/x86.bend`'s
+# has no `X86Ops` on the UOp lane -- its instructions are `renderer/x86.bend`'s
 # `AsmOp`. So instruction identity and the backtick repr are not representable.
 type NativeInfo is Data:
   NativeInfo{code: String, fmt: Bool}
@@ -3616,7 +3616,10 @@ def gate_kernel_sink.arg(arg: Arg) -> Bool:
 # TODO(p3) ops.py:1124  def _sym_fxn
 # TODO(p3) ops.py:1135  def sym_infer
 # TODO(p3) ops.py:1139  def render
-# TODO(p3) ops.py:1147  def render_uir  -- upstream's `pyrender` was DELETED before this pin.
+# TODO(p3) uir.py:93  def render_uir  -- BLOCKED, and `parse_uir` (uir.py:155) with it: `uir.py` is a
+#   RENDERER/PARSER of PYTHON OBJECTS -- `dataclasses.fields` reflection over args, `Enum`/`DType`
+#   name tables, `re` for the tokenizer, and `eval` for a backticked object. The port's UOp is an
+#   ARENA INDEX, so there is no object to reflect over and nothing for `eval` to rebuild.
 # TODO(p3) ops.py:1188  def alloc  -- BLOCKED, and ends `ret.view_as(shape)`.
 # TODO(p3) ops.py:1160  def alloc_like  -- BLOCKED, and delegates to `alloc`.
 # TODO(p3) ops.py:1163  def placeholder  -- BLOCKED, and ends `view_as`.
@@ -4430,11 +4433,11 @@ def UOp.divides(fuel: Nat, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
 #     `def usum(self, *uops) -> Self: return functools.reduce(operator.or_ if
 #      self.dtype is dtypes.bool else operator.add, argfix(*uops), self)`
 #
-# AND IT LIVES HERE AND NOT IN `schedule/indexing.bend`, AND THE REASON IS THE
-# IMPORT DIRECTION.  MEASURED 2026-11-24: `schedule/indexing.bend` IMPORTS
+# AND IT LIVES HERE AND NOT IN `codegen/indexing.bend`, AND THE REASON IS THE
+# IMPORT DIRECTION.  MEASURED 2026-11-24: `codegen/indexing.bend` IMPORTS
 # `uop/ops.bend`, SO `uop/` CANNOT IMPORT `schedule/` -- AND `uop/divandmod.bend`
 # NEEDS `usum` FOR THE `remove_nested_mod` ARM (`divandmod.py:33`).  SO IT IS
-# HERE, WHERE BOTH CAN REACH IT, AND `schedule/indexing.bend`'s `rr_usum` IS
+# HERE, WHERE BOTH CAN REACH IT, AND `codegen/indexing.bend`'s `rr_usum` IS
 # THE SAME OPERATION AND IS REPLACED BY THIS.
 #
 # AND THE SHAPE IS A LIST AND NOT A VARARG, AND THE SEMANTICS ARE THE SAME:
@@ -4444,7 +4447,7 @@ def UOp.divides(fuel: Nat, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
 # THE IDENTITY `CONST 0` (`identity_element(Ops.ADD, dt)` IS `0`, ops.py:57).
 #
 # AND THE ASSOCIATION IS LEFT-NESTED BECAUSE UPSTREAM'S `reduce` IS, AND
-# `schedule/indexing.bend`'s `rr_usum` IS RIGHT-NESTED (`x <> t => ADD(x,
+# `codegen/indexing.bend`'s `rr_usum` IS RIGHT-NESTED (`x <> t => ADD(x,
 # rr_usum(t))`) AND IS NOT CHANGED BY THIS.  THE REASON IS MEASURED: THE
 # CORPUS COMPARES CANONICAL FORMS BYTE-IDENTICALLY, SO A DIFFERENT
 # ASSOCIATION IN THE RESHAPE'S AXIS COMBINATION WOULD BE A CORPUS DIVERGENCE --

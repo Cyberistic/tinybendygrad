@@ -23,7 +23,7 @@
 # IT IS THE RULE THE PORT'S OWN HEADER CALLED "the clearest case" of the ctx
 # DICT: `CallifyCtx` is a dataclass of a list, a dict, a set and another list.
 #
-# AND THE PORT ALREADY HAS ALL EIGHT BODIES -- `tinybendygrad/schedule/__init__.bend`
+# AND THE PORT ALREADY HAS ALL EIGHT BODIES -- `tinybendygrad/codegen/__init__.bend`
 # has `is_store_after` at :1231, `collect_stores` at :1376, `canonicalize_alloc`
 # at :1833, `lower_sink_to_linear` at :1443, `copy_kernel_to_store` at :1549,
 # `simplify_copy_kernel.ok` at :1575, `assert_all_same_devices` at :1669 and
@@ -111,7 +111,7 @@ import Base
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as SP
 import ./../tinybendygrad/uop/ops.bend as O
-import ./../tinybendygrad/schedule/__init__.bend as S
+import ./../tinybendygrad/codegen/__init__.bend as S
 
 def row(nm: String, v: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", v]))

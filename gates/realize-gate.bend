@@ -1,4 +1,5 @@
-# gates/realize-gate.bend -- THE GATE DRIVER for `tinybendygrad/schedule/realize.bend`.
+# gates/realize-gate.bend -- THE GATE DRIVER for the realize fixture, now appended to
+# `tinybendygrad/engine/realize.bend`.
 #
 # THE ROWS MOVED HERE FROM THE PORT FILE. THE PORT FILE CARRIES THE PORT AND
 # THIS FILE CARRIES THE INSTRUMENT, AND THE TREE's OWN CONVENTION SAYS SO:
@@ -9,13 +10,13 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
-import ./../tinybendygrad/schedule/realize.bend as P
+import ./../tinybendygrad/engine/realize.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/tensor.bend as T
 import ./../tinybendygrad/mixin/movement.bend as MX
-import ./../tinybendygrad/schedule/__init__.bend as SCH
+import ./../tinybendygrad/codegen/__init__.bend as SCH
 
 def rz_row.line(nm: String, got: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", got]))
@@ -33,26 +34,25 @@ def rz_row_nodes() -> String:
   +q = P.rz_built()
   U32.show(P.rz_nodes(q))
 # the port's own scheduler, on the port's own sink. `SCH.schedule` is
-# `create_schedule` (`schedule/__init__.bend:1128 symbol=schedule`), and it wants a SINK OF
+# `create_schedule` (`codegen/__init__.bend:1863 symbol=schedule`), and it wants a SINK OF
 # AFTERs WHOSE SECOND SRC IS A KERNEL -- a CALL or an END -- because
-# `_split_after` (`schedule/__init__.bend:462 symbol=sc_split`) partitions the AFTER's srcs
+# `_split_after` (`codegen/__init__.bend:965 symbol=sc_split`) partitions the AFTER's srcs
 # into kernels and dependencies.
 # the port's own scheduler, on the port's own sink. `SCH.schedule` is
-# `create_schedule` (`schedule/__init__.bend:1128 symbol=schedule`), and it wants a SINK OF
+# `create_schedule` (`codegen/__init__.bend:1863 symbol=schedule`), and it wants a SINK OF
 # AFTERs WHOSE SECOND SRC IS A KERNEL -- a CALL or an END -- because
-# `_split_after` (`schedule/__init__.bend:462 symbol=sc_split`) partitions the AFTER's srcs
+# `_split_after` (`codegen/__init__.bend:965 symbol=sc_split`) partitions the AFTER's srcs
 # into kernels and dependencies.
 def rz_row_lin() -> String:
   +q = P.rz_built()
   +l = SCH.schedule(P.RZProg.ar(q), P.RZProg.sink(q))
   U32.show(U32.from_nat(List.length(&2, U32, SCH.Lin.out(l))))
-# the port's own engine, on the port's own sink. - and this row moved to
-# `rangify.bend` ON 2026-10-30, AND THE MOVE IS THE POINT:
-# `realize.bend` IMPORTS `rangeify.bend` (THE ENGINE) AND `rangify.bend` IMPORTS
-# `realize.bend` (THE FIXTURE), - SO `rangeify.bend` COULD NOT IMPORT
-# `rangify.bend` -- WHICH IS WHERE `run_rangeify` LIVES -- AND THE ENGINE's
-# stage 1 was an empty table. - and the MOVE makes the edge one-way:
-# `rangify.bend` -> `rangeify.bend`, AND `rangeify.bend` -> NOTHING BACK.
+# the port's own engine, on the port's own sink. - and this row moved OUT of this
+# gate ON 2026-10-30, AND THE MOVE IS THE POINT:
+# `realize.bend` IMPORTS `rangeify.bend` AND THE ENGINE HALF IMPORTS `realize.bend`
+# (THE FIXTURE), - SO THE ENGINE's stage 1 was an empty table while the two halves
+# were separate files. They are ONE file now (`codegen/rangeify.bend`), and the row
+# lives in `gates/rangify-gate.bend`, which imports it.
 def rz_row_params() -> String:
   +q = P.rz_built()
   String.join(P.rz_params.go(O.Arena.budget(P.RZProg.ar(q)), [P.RZProg.sink(q)], P.RZProg.ar(q),

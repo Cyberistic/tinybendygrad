@@ -427,7 +427,7 @@ def dt_fmt_none() -> String: ""
 #
 # `pri` is load-bearing for the ONE pair `bits` cannot separate: `f16` is `bits 16` and
 # `fmt` `e`, `bf16` is `bits 16` and `fmt` None. Same split as
-# `renderer/llvmir.bend`'s `lt.fp` and `renderer/isa/x86.bend`'s `Op.to_int.fp`.
+# `renderer/llvmir.bend`'s `lt.fp` and `renderer/x86.bend`'s `Op.to_int.fp`.
 def dt_fmt.si(bits: U32) -> String:
   match bits:
     case 8: "b"

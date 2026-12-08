@@ -321,7 +321,7 @@ def code_tokens(body: str, rel: str) -> list[str]:
     """The tokens in a CODE position: comments and docstrings removed.
 
     **`.bend` IS NOT STRIPPED.** A recipe's oracle name lives in a header COMMENT, and that
-    comment IS the recipe's declaration of its oracle -- `tinybendygrad/runtime/support/hcq2.bend`
+    comment IS the recipe's declaration of its oracle -- `tinybendygrad/codegen/hcq2.bend`
     names four oracle files there and nowhere else. Stripping comments from a recipe would
     delete the finding.
     """

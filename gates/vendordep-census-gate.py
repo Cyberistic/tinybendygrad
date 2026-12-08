@@ -10,7 +10,7 @@ this tree READS it". NEITHER answers this question:
   * `gapcensus.py` compares module NAMES (`os.walk` + `basename`), and this file's whole
     finding is that a NAME match is not a dependency -- `HCQ_DEVS` is defined in
     `device.py` and merely IMPORTED by `hcq2.py`, and the port declares it in
-    `runtime/support/hcq2.bend`. A name-keyed census scores that pair as covered. It is not.
+    `codegen/hcq2.bend`. A name-keyed census scores that pair as covered. It is not.
   * `revendor-struct.py` reads only FIVE structural break classes (field/signature/enum)
     and its population is pinned `OLD, NEW = "91b8cb5fa", "upstream"` -- upstream commit
     2026-10-02, i.e. THE PREVIOUS re-vendor. It measured 89 changed files against its own

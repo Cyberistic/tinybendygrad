@@ -1,4 +1,4 @@
-# gates/rangify-gate.bend -- THE GATE DRIVER for `tinybendygrad/schedule/rangify.bend`.
+# gates/rangify-gate.bend -- THE GATE DRIVER for `tinybendygrad/codegen/rangeify.bend`.
 #
 # THE ROWS MOVED HERE FROM THE PORT FILE. THE PORT FILE CARRIES THE PORT AND
 # THIS FILE CARRIES THE INSTRUMENT, AND THE TREE's OWN CONVENTION SAYS SO:
@@ -9,18 +9,17 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
-import ./../tinybendygrad/schedule/rangify.bend as P
+import ./../tinybendygrad/codegen/rangeify.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/uop/fold.bend as F
-import ./../tinybendygrad/schedule/indexing.bend as IX
-import ./../tinybendygrad/schedule/realize.bend as RZ
-import ./../tinybendygrad/schedule/rangeify.bend as RG
+import ./../tinybendygrad/codegen/indexing.bend as IX
+import ./../tinybendygrad/engine/realize.bend as RZ
 
 def rr_row_kg() -> String:
   +q = RZ.rz_built()
   +k = P.rr_kernel_graph(RZ.RZProg.ar(q), RZ.RZProg.sink(q))
-  RG.eng_dump(O.Found.ar(k), O.Found.i(k))
+  P.eng_dump(O.Found.ar(k), O.Found.i(k))
 # the rebuilt srcs of one node: the old srcs, => and each is the rebuilt
 # CHILD IF IT IS IN THE MAP.
 def rr_row_out(plant: Bool) -> String:
@@ -59,10 +58,10 @@ def rr_row_tbl() -> String:
   String.join(P.rr_tbl_str.go(P.RrMap.tbl(m), Nil{}), " ")
 # THE COMPLETE ENGINE, INCLUDING `run_rangeify` -- the row `realize.bend` could not
 # hold, and it was REMOVED there without being added here, which is why this def
-# exists. `realize.bend` imports `rangeify.bend` (the engine) and THIS file imports
-# `realize.bend` (the fixture), so `rangeify.bend` could not import `rangify.bend`
-# and its stage 1 was an empty table. the row lives here and the edge stays one-way:
-# `rangify.bend` -> `rangeify.bend`, and nothing back.
+# exists. `realize.bend` imports `rangeify.bend` and THIS file imports `realize.bend`
+# (the fixture), so the engine's stage 1 had no home while the two halves were separate
+# files. They are ONE file now (`codegen/rangeify.bend`), so the row and the engine it
+# measures are the same import, `P`.
 #
 # THE NAME IS `rz_eng` AND NOT `rr_eng` ON PURPOSE: `.agents/slop/rangify/rz_before.rows:7`
 # records that row's value from BEFORE the move, so the comparison is against a
@@ -120,17 +119,17 @@ def rr_row_wall() -> String:
   U32.show(P.rr_wall_count.go(ns, ar, ctx, 0))
 # THE COMPLETE ENGINE, INCLUDING `run_rangeify` -- the row `realize.bend` could not
 # hold, and it was REMOVED there without being added here, which is why this def
-# exists. `realize.bend` imports `rangeify.bend` (the engine) and THIS file imports
-# `realize.bend` (the fixture), so `rangeify.bend` could not import `rangify.bend`
-# and its stage 1 was an empty table. the row lives here and the edge stays one-way:
-# `rangify.bend` -> `rangeify.bend`, and nothing back.
+# exists. `realize.bend` imports `rangeify.bend` and THIS file imports `realize.bend`
+# (the fixture), so the engine's stage 1 had no home while the two halves were separate
+# files. They are ONE file now (`codegen/rangeify.bend`), so the row and the engine it
+# measures are the same import, `P`.
 #
 # THE NAME IS `rz_eng` AND NOT `rr_eng` ON PURPOSE: `.agents/slop/rangify/rz_before.rows:7`
 # records that row's value from BEFORE the move, so the comparison is against a
 # MEASUREMENT rather than against a name invented to match.
 def rr_row_eng() -> String:
   +q = RZ.rz_built()
-  String.join(RG.eng_drive(RG.eng_stages(), RG.eng_fresh(RG.Eng{RZ.RZProg.ar(q), Nil{}}),
+  String.join(P.eng_drive(P.eng_stages(), P.eng_fresh(P.Eng{RZ.RZProg.ar(q), Nil{}}),
                             RZ.RZProg.sink(q), 0, "rz", Nil{}), "\n")
 def rr_row_dims() -> String:
   +q = RZ.rz_built()

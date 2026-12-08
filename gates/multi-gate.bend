@@ -1,4 +1,4 @@
-# gates/multi-gate.bend -- THE GATE DRIVER for `tinybendygrad/schedule/multi.bend`.
+# gates/multi-gate.bend -- THE GATE DRIVER for `tinybendygrad/codegen/multi.bend`.
 #
 # THE ROWS MOVED HERE FROM THE PORT FILE. THE PORT FILE CARRIES THE PORT AND
 # THIS FILE CARRIES THE INSTRUMENT, AND THE TREE's OWN CONVENTION SAYS SO:
@@ -9,7 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
-import ./../tinybendygrad/schedule/multi.bend as P
+import ./../tinybendygrad/codegen/multi.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O

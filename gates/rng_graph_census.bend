@@ -1,4 +1,4 @@
-# rng_graph_census.bend -- A GRAPH CENSUS over `tinybendygrad/schedule/rangeify.bend`'s ELEVEN
+# rng_graph_census.bend -- A GRAPH CENSUS over `tinybendygrad/codegen/rangeify.bend`'s ELEVEN
 # rule tables: every (TABLE, NODE) pair over the port's own 66-node fixture, printed with the
 # toposort OP SEQUENCE, the ARG and the TAG of whatever the rewrite ANSWERED.
 #
@@ -108,7 +108,7 @@
 import Base
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/uop/movement.bend as M
-import ./../tinybendygrad/schedule/rangeify.bend as R
+import ./../tinybendygrad/codegen/rangeify.bend as R
 
 def srow(nm: String, v: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", v]))

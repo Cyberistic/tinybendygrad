@@ -25,7 +25,7 @@
 # `.bend` and another unit's. They stay here because upstream builds the kernargs
 # through `pack_args` at `tinygrad/runtime/ops_null.py:33`, the `kernargs` line --
 # and `pack_args` is imported at `tinygrad/runtime/ops_null.py:9`.
-# THE FIX IS TO MOVE THEM to `runtime/support/hcq2.bend`;
+# THE FIX IS TO MOVE THEM to `codegen/hcq2.bend`;
 # flagged here and in the report, not done, because hcq2.bend is read-only here.
 import Base
 import ../helpers.bend as H

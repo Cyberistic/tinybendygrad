@@ -11,8 +11,8 @@
 import Base
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/uop/fold.bend as F
-import ./../tinybendygrad/schedule/indexing.bend as IX
-import ./../tinybendygrad/schedule/rangeify.bend as RF
+import ./../tinybendygrad/codegen/indexing.bend as IX
+import ./../tinybendygrad/codegen/rangeify.bend as RF
 import ./../tinybendygrad/mixin/movement.bend as MX
 import ./../tinybendygrad/mixin/bcast.bend as BC
 import ./../tinybendygrad/tensor.bend as T

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""schedsched-oracle.py -- CPython's answer for the rows `tinybendygrad/schedule/__init__.bend`
+"""schedsched-oracle.py -- CPython's answer for the rows `tinybendygrad/codegen/__init__.bend`
 prints about `create_schedule` (`tinygrad/schedule/__init__.py:32-80`).
 
-WHY THIS FILE EXISTS. `schedule/__init__.bend` emits 111 rows from its own `main()` and NOT ONE
+WHY THIS FILE EXISTS. `codegen/__init__.bend` emits 111 rows from its own `main()` and NOT ONE
 of them was compared against CPython: `gates/schedstore-oracle.py` covers the twelve rule bodies
 and never calls `create_schedule`. Every expectation in that file's comments was a reading of
 `.agents/slop/notes/sched-truth.py`, and that script is GONE (`find .agents -name 'sched-truth*'`

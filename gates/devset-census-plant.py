@@ -6,7 +6,7 @@ BECAUSE ONE LANE RED IS NOT EVIDENCE.
     .venv/bin/python gates/devset-census-plant.py --falsify  # ARM 1's expectation INVERTED; exit 1
 
 **THE PLANT NEVER WRITES THE TREE.** Every arm runs in a `tempfile.mkdtemp()` scratch that
-mirrors the two files the gate reads out of the port tree -- `tinybendygrad/runtime/support/hcq2.bend`
+mirrors the two files the gate reads out of the port tree -- `tinybendygrad/codegen/hcq2.bend`
 and `tinybendygrad/device.bend` -- and the gate is pointed at the scratch with `--root` while its
 GIT calls are pointed at the REAL repo with `--repo`. That split is why the scratch does not have
 to be a git repo: the pin lives in git and the port lives in the scratch.
@@ -56,7 +56,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GATE = ROOT / "gates" / "devset-census-gate.py"
-PORT_FILES = ("tinybendygrad/runtime/support/hcq2.bend", "tinybendygrad/device.bend")
+PORT_FILES = ("tinybendygrad/codegen/hcq2.bend", "tinybendygrad/device.bend")
 
 L_CITE = "4 the port's CITED LINE resolves AT the pin"
 L_TABLES = "2 the port's THREE parallel tables agree with EACH OTHER"

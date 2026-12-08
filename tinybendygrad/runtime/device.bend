@@ -6,9 +6,9 @@
 # by `.agents/slop/pipelinecensus/callers.py`: `compile_sink` has 0 callers under
 # `tinybendygrad/`; its seven callers are all `.agents/slop/browser/` lanes.
 #
-#   * `schedule/__init__.bend:1295` `schedule(+ar, +sink) -> Lin` IS upstream's
+#   * `codegen/__init__.bend:1863` `schedule(+ar, +sink) -> Lin` IS upstream's
 #     `create_schedule` (`tinygrad/schedule/__init__.py:32-80`), and
-#     `schedule/__init__.bend:1292` `linear(+x: Lin) -> O.Found` IS upstream's
+#     `codegen/__init__.bend:1831` `linear(+x: Lin) -> O.Found` IS upstream's
 #     `return UOp(Ops.LINEAR, src=tuple(linearized))`
 #     (`tinygrad/schedule/__init__.py:80`).
 #   * `renderer/cstyle.bend:2364` `render(+dev, cpu, +kus) -> String` IS upstream's
@@ -63,7 +63,7 @@
 # THE LAST LINK EXISTS AND IS `body_kus` (`:378`): it takes a kernel index, runs the four
 # lowerer passes, the toposort, `codegen/late/linearizer.bend:762 linearize` and
 # `renderer/kuconv.bend:349 kuconv.convert`, and answers a `List<KU>` in the grown arena.
-# MEASURED 2026-11-19: `compile_sink` on `rangify.bend`'s `rr_kernel_graph` output renders
+# MEASURED 2026-11-19: `compile_sink` on `rangeify.bend`'s `rr_kernel_graph` output renders
 # 665 bytes of C for the (4,3)@(3,5) matmul, so the `List<U32> -> List<KU>` conversion is
 # NOT missing and `kuconv.dt` DOES answer the KU record's dtype from the fold.
 #
@@ -88,7 +88,7 @@ import ./../uop/ops.bend as O
 import ./../LAWS/spec.bend as S
 import ./../helpers.bend as H
 import ./../renderer/cstyle.bend as C
-import ./../schedule/__init__.bend as SCH
+import ./../codegen/__init__.bend as SCH
 import ./ops_cpu.bend as CPU
 import ./support/elf.bend as E
 import ./../uop/fold.bend as F
@@ -126,8 +126,8 @@ def program(name: String, kus: List<&2, C.KU>) -> Prog:
 
 # THE SCHEDULER. Upstream's `create_schedule(sched_sink)`
 # (`tinygrad/schedule/__init__.py:32-80`) IS THE PORT's `schedule()`
-# (`schedule/__init__.bend:1124` symbol=schedule), and `linear`
-# (`schedule/__init__.bend:1121` symbol=linear) IS upstream's
+# (`codegen/__init__.bend:1863` symbol=schedule), and `linear`
+# (`codegen/__init__.bend:1831` symbol=linear) IS upstream's
 # `return UOp(Ops.LINEAR, src=tuple(linearized))` (`__init__.py:80`).
 #
 # - this is the caller the port's scheduler did not have, and it is why the
@@ -214,7 +214,7 @@ def exec(img: String, bufs: String, sizes: String) -> IO(String):
 type LateRep is Data:
   LateRep{old: U32, new: U32}
 
-# THE LOOP STATE IS A RECORD AND NOT A TUPLE. `rangify.bend` records the reason for the
+# THE LOOP STATE IS A RECORD AND NOT A TUPLE. `rangeify.bend` records the reason for the
 # same choice on the same shape: a three-element `Pair` whose middle Kind is a `List`
 # "fails kind inference in Base" (`(_ => Bool)`), so the state is a record and the
 # accessors are the fields.

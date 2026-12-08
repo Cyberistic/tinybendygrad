@@ -2,12 +2,15 @@
 #
 # partial, and one part is not portable at all -- which is the finding.
 #
-# `llm/cli.py` is 223 lines in three pieces:
+# `llm/cli.py` is 155 lines at this pin, and `SimpleTokenizer` is NO LONGER ONE OF THEM: it moved
+# to `tinygrad/llm/tokenizer.py` (102 lines), so the file `llm/tokenizer.bend` would mirror does not
+# exist in the port and CANNOT be written 1:1.
 #
-#   1. `SimpleTokenizer` -- NOT PORTABLE AS WRITTEN. `__init__` builds a SPLIT REGEX out of
-#      `unicodedata.category` ranges (`ucat_range`, compacted with `itertools.groupby`) and compiles it
-#      with `re`; `encode` is then `_split_to_word.findall` + a greedy BPE merge. Bend has no regex
-#      engine and no Unicode category table, so this is a LANGUAGE-CAPABILITY gap and not an oversight.
+# TODO(p3) tokenizer.py:4  class SimpleTokenizer  -- BLOCKED, a LANGUAGE-CAPABILITY gap and not an
+#   oversight. `__init__` builds a SPLIT REGEX out of `unicodedata.category` ranges (`ucat_range`,
+#   compacted with `itertools.groupby`) and compiles it with `re`; `encode` is then
+#   `_split_to_word.findall` + a greedy BPE merge; `stream_decoder` is a `codecs` incremental
+#   UTF-8 decoder. Bend has no regex engine, no Unicode category table and no codecs.
 #
 # - and `end_turn`'s one dependency is expressed as a parameter, not reconstructed: upstream writes
 # `self.tok.decode([self.tok.eos_id])`, and `decode` is a concatenation of the token's BYTES followed by

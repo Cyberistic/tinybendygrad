@@ -68,7 +68,7 @@ phase table's cell STEMS BY NAME (`stem_of("viz/") == "viz"`, so `P3/VIZ` "contr
 `viz/` at P8) and could not tell a FEATURE from a DIRECTORY. MEASURED 2026-10-21: all six
 `P3/VIZ` sites are trailing labels on a wall about upstream's `pyrender` round-trip, whose
 consumers are all in `tinygrad/uop/`, and the ONE compound in the tree that is an ownership
-statement -- `schedule/memory.bend:1654`, *"P6/runtime owns the allocator"* -- AGREES with
+statement -- `codegen/memory.bend:1654`, *"P6/runtime owns the allocator"* -- AGREES with
 the table. The markers are obedient; the READING was wrong. C5 now reads a compound as two
 PARTIES and only contradicts the table when the compound ASSERTS OWNERSHIP and the two
 parties disagree.

@@ -1,4 +1,4 @@
-# gates/rangeify-gate.bend -- THE GATE DRIVER for `tinybendygrad/schedule/rangeify.bend`.
+# gates/rangeify-gate.bend -- THE GATE DRIVER for `tinybendygrad/codegen/rangeify.bend`.
 #
 # THE ROWS MOVED HERE FROM THE PORT FILE. THE PORT FILE CARRIES THE PORT AND
 # THIS FILE CARRIES THE INSTRUMENT, AND THE TREE's OWN CONVENTION SAYS SO:
@@ -9,7 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
-import ./../tinybendygrad/schedule/rangeify.bend as P
+import ./../tinybendygrad/codegen/rangeify.bend as P
 import ./fixtures/rangeify.bend as T
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S

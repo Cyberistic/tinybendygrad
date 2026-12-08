@@ -115,7 +115,7 @@ def measure(text, label=""):
 
   ⚠ THE DUPLICATES ARE COUNTED OVER THE LINES THE READER ACCEPTS, NOT OVER EVERY LINE THE
   WRITER EMITTED, and the difference is 13 measurements on one lane in this tree.
-  `schedule/prepare.bend`'s oracle prints 14 `== SECTION ==` banners; `boundary()` reads their
+  `codegen/prepare.bend`'s oracle prints 14 `== SECTION ==` banners; `boundary()` reads their
   first `=` and gives them all the name `""`, so a census over WRITER rows reads one name
   printed 14 times and calls it a 13-measurement duplicate.  It is not: `rebase-gate.py:row()`
   refuses a row with an EMPTY name -- deliberately, and with the argument in its own docstring

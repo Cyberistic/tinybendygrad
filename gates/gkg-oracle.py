@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gkg-oracle.py -- CPython's answer for the ENGINE rows `tinybendygrad/schedule/rangeify.bend`
+"""gkg-oracle.py -- CPython's answer for the ENGINE rows `tinybendygrad/codegen/rangeify.bend`
 prints about `get_kernel_graph` (`tinygrad/schedule/rangeify.py:341-376`).
 
 WHY THIS FILE EXISTS. `rangeify.bend` prints 159 rows and NO GATE DIFFED ANY OF THEM against

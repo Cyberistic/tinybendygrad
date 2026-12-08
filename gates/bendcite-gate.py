@@ -322,7 +322,7 @@ class Corpus:
     `tinybendygrad/dtype.bend:634` cites `base.bend:1250` and the port's `base.bend` is
     56 lines while the compiler's `references/bend/bend2/base.bend` is **three thousand**-odd;
     the import rule picked the port's file and reported a DANGLING line for a pointer that
-    is about the COMPILER's `base.bend`. And `tinybendygrad/schedule/__init__.bend:1371`
+    is about the COMPILER's `base.bend`. And `tinybendygrad/codegen/__init__.bend:1371`
     cites `spec.bend:3121` where `LAWS/spec.bend` is 869 lines and `uop/spec.bend` is
     3,473. The citing file's OWN IMPORTS settle a bare basename the range does not:
     the port writes `import ./../uop/ops.bend as O`, so the import NAMES the path a bare

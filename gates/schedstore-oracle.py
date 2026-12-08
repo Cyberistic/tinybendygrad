@@ -3,7 +3,7 @@
 
 The two lanes share no code: the Bend lane calls the PORT's `is_store_after`,
 `collect_stores` and `canonicalize_alloc` from
-`tinybendygrad/schedule/__init__.bend`, this lane calls CPython's from
+`tinybendygrad/codegen/__init__.bend`, this lane calls CPython's from
 `tinygrad/schedule` and asks the same questions. A row agrees only if two
 implementations of the property say so.
 

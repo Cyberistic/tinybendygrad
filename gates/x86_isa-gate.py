@@ -8,7 +8,7 @@ FOUR LANES, AND THE THIRD IS THE ONE A DIFF CANNOT DO.
 
   1. `py`  CPython's own answer, computed by `gates/x86_isa-oracle.py` from the LIVE
      `tinygrad/renderer/isa/x86.py`.
-  2. `bd`  THE PORT's answer, `bin/bend tinybendygrad/renderer/isa/x86.bend`.
+  2. `bd`  THE PORT's answer, `bin/bend tinybendygrad/renderer/x86.bend`.
   3. `bn`  THE SAME PORT, COMPILED, so the two are compared and not the same file read
      twice.
   4. `gen` THE PORT'S OWN SOURCE against the GENERATOR'S OUTPUT.  A diff cannot see a
@@ -56,7 +56,7 @@ from gatekit import ART, DEAD, FAIL, PASS, REFUSED, SKIP  # noqa: E402
 
 NAME = "x86_isa-gate"
 OUT = ART / NAME
-DRIVER = ROOT / "tinybendygrad" / "renderer" / "isa" / "x86.bend"
+DRIVER = ROOT / "tinybendygrad" / "renderer" / "x86.bend"
 ORACLE = HERE / "x86_isa-oracle.py"
 PLANT = HERE / "x86_isa-plant.py"
 PY = ROOT / ".venv" / "bin" / "python"

@@ -5,8 +5,10 @@
 
 #       `renderer`'s CAST arm, `str(x.dtype)[7:]` (render.py:102), which strips
 # `tinygrad/uop/spec.py:41` now PRINTS `render_uir(lst)` under `DEBUG >= 3` instead of
-# EXECUTING a rendered string. `render_uir` is `tinygrad/uop/render.py:65
-# (tinygrad/uop/ops.py:1147 symbol=render_uir). So there is NO upstream round trip to port, and
+# EXECUTING a rendered string, and `render_uir` is `tinygrad/uop/uir.py:93`, NOT `render.py`.
+# So there is NO upstream round trip to port -- MEASURED at this pin, `uir.py` also holds
+# `parse_uir` (uir.py:155), and it is a PARSER OF PYTHON OBJECTS (`re`, `eval`, dataclass
+# reflection), which an arena-index UOp has nothing to feed; see `uop/ops.bend`'s TODO list.
 # DEPENDENCIES. `render.py:3-4` imports NINE names -- eight from `uop.ops` and
 #                             consumer's identity (`render.py:163`:
 # so all four were open until now. Everything below is MEASURED, and every

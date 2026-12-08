@@ -7,7 +7,7 @@
 `tinygrad/schedule/__init__.py:32-80` -- the function `lower_sink_to_linear` calls and the one
 `create_linear_with_vars` reaches through it.
 
-WHAT WAS WRONG, AND IT IS THE REASON THIS FILE EXISTS. `tinybendygrad/schedule/__init__.bend`
+WHAT WAS WRONG, AND IT IS THE REASON THIS FILE EXISTS. `tinybendygrad/codegen/__init__.bend`
 emits 135 rows from its own `main()`: the fixtures `fx0`..`fx8`, the four dicts' sizes, the
 gated toposort, and the LINEAR that `create_schedule` returns. NOT ONE OF THEM WAS COMPARED
 AGAINST CPYTHON -- `gates/schedstore-oracle.py` covers the twelve rule bodies and never calls
@@ -50,7 +50,7 @@ schedules one. Before this gate the only evidence for that was the port comparin
 itself.
 
 FIVE PLANTS, FIVE RED, AND TWO OF THEM MOVED ZERO ROWS UNTIL 2026-11-03. MEASURED, each a TEXT
-edit to `tinybendygrad/schedule/__init__.bend` and the rows it moves:
+edit to `tinybendygrad/codegen/__init__.bend` and the rows it moves:
 
   `sc_gate.of`'s SINK arm -> `True{}`          7 rows: gate_ki and all six fx8_*
   `sc_gate.of`'s LINEAR arm -> `True{}`        7 rows: gate_lin and all six fx10_*
@@ -133,7 +133,7 @@ PINS = tuple((lane, row) for lane in ("py", "bd")
 GATE = Gate(
     "schedsched-gate",
     # THE DRIVER, AND NOT THE LIBRARY. `d404c64d9` MOVED THE 135 GATE ROWS OUT OF
-    # `tinybendygrad/schedule/__init__.bend` AND INTO `gates/schedule-init-gate.bend` (the
+    # `tinybendygrad/codegen/__init__.bend` AND INTO `gates/schedule-init-gate.bend` (the
     # port file was 3439 lines and 964 of them were gate rows), AND THIS FIELD WAS NOT
     # MOVED WITH THEM -- so the port lane ran the LIBRARY, which has no `main` and answers
     # bend's proof check: TWO lines, "ALL PROOFS CHECK". MEASURED: the driver emits 135

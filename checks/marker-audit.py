@@ -37,7 +37,7 @@ MARKER = re.compile(r'^\s*#\s*(?:TODO\(p3\)|WALL\(p3\))')
 #
 # MEASURED 2026-11-10: `tinybendygrad/` CARRIES 149 `WALL(p3)` OCCURRENCES IN 17 FILES,
 # OF which 105 ARE markers (THE other 44 ARE references -- A line that names a marker rather
-# THAN being one).  - AND `schedule/rangeify.bend` ALONE has 30, WHICH is why the ledger'S
+# THAN being one).  - AND `codegen/rangeify.bend` ALONE has 30, WHICH is why the ledger'S
 # `MARKERFORM` ITEM said "30" AND measured it in one file.  - AND every one of the 105 STATES
 # A reason (MEASURED with this file's OWN `WALL` PATTERN), - SO accepting the form adds 105
 # WALLS and 0 BACKLOG -- AND a population that moves by 105 WALLS and 0 WORK is a population

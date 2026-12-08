@@ -18,8 +18,8 @@ import Base
 import ../tinybendygrad/renderer/wgsl.bend as V
 import ../tinybendygrad/renderer/wgsl_walk.bend as W
 import ../tinybendygrad/renderer/cstyle.bend as C
-import ../tinybendygrad/schedule/__init__.bend as SCH
-import ../tinybendygrad/schedule/rangify.bend as RNG
+import ../tinybendygrad/codegen/__init__.bend as SCH
+import ../tinybendygrad/codegen/rangeify.bend as RNG
 import ../tinybendygrad/runtime/device.bend as DEV
 import ../tinybendygrad/uop/ops.bend as O
 import ../tinybendygrad/uop/render.bend as R

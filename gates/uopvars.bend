@@ -3,7 +3,7 @@
 #
 #   .venv/bin/python gates/uopvars-gate.py
 #
-# WHAT IT MEASURES, AND WHY THESE THREE NAMES. `schedule/__init__.bend`'s
+# WHAT IT MEASURES, AND WHY THESE THREE NAMES. `codegen/__init__.bend`'s
 # `resolve_linear_call` stands on `variables()`, which stands on `is_variable`
 # and `unbound`. They were WALL C of that file's deferral and all three were
 # absent; a `variables()` that drops one of its two arms answers a PLAUSIBLE
@@ -31,7 +31,7 @@ import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as SP
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/uop/fold.bend as F
-import ./../tinybendygrad/schedule/__init__.bend as SC
+import ./../tinybendygrad/codegen/__init__.bend as SC
 import ./../tinybendygrad/codegen/__init__.bend as CG
 
 def bf(v: Bool) -> String: Bool.pick(String, v, "1", "0")

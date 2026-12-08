@@ -11,8 +11,8 @@ import ../tinybendygrad/uop/ops.bend as O
 import ../tinybendygrad/tensor.bend as T
 import ../tinybendygrad/mixin/movement.bend as MX
 import ../tinybendygrad/mixin/elementwise.bend as E
-import ../tinybendygrad/schedule/rangify.bend as RNG
-import ../tinybendygrad/schedule/__init__.bend as SCH
+import ../tinybendygrad/codegen/rangeify.bend as RNG
+import ../tinybendygrad/codegen/__init__.bend as SCH
 
 def rows() -> List<&2, String>:
   +a = MX.mxw_buf(O.Arena.empty(), 0, 256)

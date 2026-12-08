@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rng_graph_census-gate.py -- A GRAPH CENSUS over `tinybendygrad/schedule/rangeify.bend`'s
+"""rng_graph_census-gate.py -- A GRAPH CENSUS over `tinybendygrad/codegen/rangeify.bend`'s
 ELEVEN rule tables, and the FIRST gate this schedule layer has ever had.
 
     .venv/bin/python gates/rng_graph_census-gate.py
@@ -15,7 +15,7 @@ now agree with CPython byte for byte. See THE THREE FINDINGS at the foot.
 
 THE POPULATION IS DISCOVERED, ON BOTH SIDES, AND THE ROWS ARE BUILT NOT LISTED. A ROW is a
 (TABLE, NODE) pair. TABLE ranges over the port's eleven `*_table` defs -- `rb nic nv aprt sk gs ct
-fb dg lb ab`, MEASURED `grep -c '^def [a-z]*_table' tinybendygrad/schedule/rangeify.bend` = 11 --
+fb dg lb ab`, MEASURED `grep -c '^def [a-z]*_table' tinybendygrad/codegen/rangeify.bend` = 11 --
 and NODE ranges over `rangeify.bend`'s own `G.ix`, whose length is 66 (that file's `lay` row,
 `t_lay` at :1984). So `ROWS` below is a COMPREHENSION over those two, not a typed list, and
 `rows=len(ROWS)` is 726. BOTH LANES EMIT ALL 726, refusals included, so the two row counts agree
@@ -102,7 +102,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gatekit import Gate, gate
 
 ROOT = Path(__file__).resolve().parents[1]
-RANGEIFY = ROOT / "tinybendygrad/schedule/rangeify.bend"
+RANGEIFY = ROOT / "tinybendygrad/codegen/rangeify.bend"
 
 # THE COMMENT ABOVE THIS LINE USED TO CLAIM BOTH NUMBERS WERE DISCOVERED AND NEITHER WAS.
 # It read "THE TWO DISCOVERY RULES ... Eleven is `grep -c '^def [a-z]*_table' ...` (MEASURED) ...

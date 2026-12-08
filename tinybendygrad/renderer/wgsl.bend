@@ -52,7 +52,7 @@ def addr_is_reg(a: S.Addr) -> Bool:
 def is_packed(+dt: S.Dt, addr: S.Addr) -> Bool:
   Bool.and(Bool.and(U32.is_lt(S.Dt.itemsize(dt), 4), Bool.not(O.eq_dt(dt, S.half()))), Bool.not(addr_is_reg(addr)))
 
-# `buf_uop` -- ops.py:925. The while loop, as a fuel fold: `schedule/__init__.bend`
+# `buf_uop` -- ops.py:925. The while loop, as a fuel fold: `codegen/__init__.bend`
 # measured this exact shape (`sc_buf_uop`), and the mutation that dropping
 # STAGE|MSTACK from the stop set moves two rows THERE, so the stop set is the
 # five ops ops.py:926-931 stops at and not the three a first reading suggests.

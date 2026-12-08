@@ -1399,7 +1399,7 @@ def kern_blind_holds() -> bool:
          ONE DISAGREES WITH IT.** `device.bend:340 tag_of` is DISK 6, NPY 10, PYTHON 13,
          EVERYTHING ELSE 0 -- built to decide `ALLOW_DEVICE_USAGE` (`device.py:31`), and it
          puts CPU, METAL, AMD, NV, CUDA, QCOM, CL, DSP, WEBGPU and every typo on the same
-         0. And `schedule/memory.bend:971` is `disk() = S.D1{1}`, where `tag_of("DISK")` is
+         0. And `codegen/memory.bend:971` is `disk() = S.D1{1}`, where `tag_of("DISK")` is
          6; `uop/validate.bend:2519` records the disagreement and refuses to arbitrate it.
          **`device_vocab_holds` asserts `tag_of`'s arm list, so the sentinel growing an arm
          takes this guard RED** -- a guard that only checked absences could not notice that.

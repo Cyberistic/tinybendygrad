@@ -4,7 +4,7 @@
 # harness reported 0 for all 30 mutations in one unit and 0 for all 68 in
 # another).
 #
-#   lane bd   ./bin/bend tinybendygrad/schedule/__init__.bend
+#   lane bd   ./bin/bend tinybendygrad/codegen/__init__.bend
 #   lane bn   the native build, if the tree has one
 #   lane py   .venv/bin/python oracles/schedule-bodies/sb-oracle.py
 #
@@ -121,7 +121,7 @@ cd "$(dirname "$0")/.."
 IN=oracles/schedule-bodies
 D=$(mktemp -d) || { echo "== REFUSED, NOT A VERDICT: mktemp -d failed: the gate cannot write its run's files without a work directory"; exit 3; }
 trap 'rm -rf "$D"' EXIT INT TERM
-PORT=tinybendygrad/schedule/__init__.bend
+PORT=tinybendygrad/codegen/__init__.bend
 BEND=.venv/bin/python\ checks/bounded.py\ --seconds\ 900\ --mb\ 2048\ --\ ./bin/bend
 # THE BASELINE IS GIT-TRACKED. It was written under .agents/slop/schedule-bodies/, which is
 # pruned scratch and had no protection; the oracle role directory at the repo root

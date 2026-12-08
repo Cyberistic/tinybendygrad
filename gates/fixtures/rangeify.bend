@@ -1,11 +1,11 @@
-# gates/fixtures/rangeify.bend -- the five rows `tinybendygrad/schedule/rangeify.bend`
+# gates/fixtures/rangeify.bend -- the five rows `tinybendygrad/codegen/rangeify.bend`
 # is measured on, moved out of the port. The port keeps the rules; `b2u` and
 # `rf_ranges_miss` stay in it and are reached through `P.`.
 #
 # `gates/rangeify-gate.bend` drives these rows.
 
 import Base
-import ./../../tinybendygrad/schedule/rangeify.bend as P
+import ./../../tinybendygrad/codegen/rangeify.bend as P
 import ./../../tinybendygrad/uop/ops.bend as O
 
 # THE ROOT OP OF AN ENTRY, AS ITS `Ops` NUMBER. The number is the declaration

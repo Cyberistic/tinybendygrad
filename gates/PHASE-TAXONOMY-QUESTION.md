@@ -148,7 +148,7 @@ and the sixth, which is a numbered-list item rather than a claim:
    marker's subject (`spec.py`) = P3. The compound's left slot adds nothing the tag does not
    already say, which is why it never contradicts anything.
 2. **The right slot is a SECOND PARTY, not a subordinate.** The same notation is used seven
-   times with a **PHASE** in the right slot — `P3/P6` at `schedule/allreduce.bend:697`,
+   times with a **PHASE** in the right slot — `P3/P6` at `codegen/allreduce.bend:697`,
    `uop/fold.bend:6540`, `uop/fold.bend:6747`, `uop/ops.bend:5008`, `uop/ops.bend:8888`,
    `uop/symbolic.bend:3113`, and `P3/P4` at `uop/ops.bend:3190`. "P3 owns P6" is not a
    sentence, so the compound **cannot** mean ownership. At `uop/ops.bend:3190` the tree reads
@@ -161,7 +161,7 @@ and the sixth, which is a numbered-list item rather than a claim:
    the FEATURE the marker is about.** The tree says so at 3105: *"the whole feature is a
    debug view"*.
 4. **The one compound that IS an ownership claim agrees with the table.**
-   `tinybendygrad/schedule/memory.bend:1686` reads *"P6/runtime owns the allocator."* — there
+   `tinybendygrad/codegen/memory.bend:1686` reads *"P6/runtime owns the allocator."* — there
    the compound is the grammatical **subject** of "owns", and `runtime/` IS P6. The six VIZ
    compounds are trailing LABELS after a WALL description; they are not subjects of "owns".
 5. **What `VIZ` names is a FEATURE, and it collides with a directory NAME.** The six
@@ -193,8 +193,8 @@ and the sixth, which is a numbered-list item rather than a claim:
 
 ```
   file:line                       file-phase  tag   kind     X resolves to
-  schedule/allreduce.bend:697           P4     -  PHASE    P6
-  schedule/memory.bend:1686             P4     -  CELL     runtime/ -> P6
+  codegen/allreduce.bend:697           P4     -  PHASE    P6
+  codegen/memory.bend:1686             P4     -  CELL     runtime/ -> P6
   uop/fold.bend:6540                   P3    p3  PHASE    P6
   uop/fold.bend:6747                   P3    p3  PHASE    P6
   uop/ops.bend:3190                    P3     -  PHASE    P4

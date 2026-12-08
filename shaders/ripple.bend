@@ -22,7 +22,7 @@
 # THE NEIGHBOUR (`max(coord.x - 1, 0)`) AND `pad` ZERO-FILLS, SO THE EDGE IS A ZERO BORDER
 # AND NOT A CLAMPED ONE. IT IS THE SAME CHOICE THE SHADER's `fwidth` MAKES.
 #
-# THE RENDER IS THE PORT's: `schedule/rangify.bend`'s rangeify (so the `PAD`s AND THE
+# THE RENDER IS THE PORT's: `codegen/rangeify.bend`'s rangeify (so the `PAD`s AND THE
 # `SHRINK`s BECOME RANGE ARITHMETIC AND NO `PAD` SURVIVES), then
 # `renderer/wgsl.bend`'s `render_kernel` (so the WGSL IS THE PORT's WGSL AND NOT A COPY OF
 # IT). THE RESULT IS A `@compute` SHADER WITH `var<storage,read_write>` BINDINGS -- WHICH
@@ -51,7 +51,7 @@ def RP_DAMP() -> F32: 0.995
 
 # A BUFFER AND NOT AN ALLOC: THE WGSL LANE BINDS A GLOBAL BUFFER AS
 # `var<storage,read_write>` AND THE PORT's Tensor PATH HAS NO ALLOC AT REALIZE TIME
-# (`schedule/realize.bend`'s OWN POINT 2 SAYS SO). THE SLOT IS THE BUFFER's NUMBER AND
+# (`engine/realize.bend`'s OWN POINT 2 SAYS SO). THE SLOT IS THE BUFFER's NUMBER AND
 # THE BINDING ORDER IS THE KERNEL's CALL's SRCS.
 def rp_buf(+ar: O.Arena, slot: U32) -> T.Tensor:
   +b = O.UOp.new_buffer(ar, S.D1{0}, RP_SZ(), S.single(), Some{slot})

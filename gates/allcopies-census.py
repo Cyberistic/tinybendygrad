@@ -4,9 +4,9 @@ r"""allcopies-census.py -- CENSUS EVERY CONSTRUCT THAT ENUMERATES `Ops`, and gra
     .venv/bin/python gates/allcopies-census.py            # the census
     .venv/bin/python gates/allcopies-census.py --rows F   # TSV: class, n, file:line, site, missing, extra
 
-WHAT IT IS FOR. `GS_ALL` (schedule/rangeify.bend) and `OP_ALL` (uop/spec.bend) are written-out copies of
+WHAT IT IS FOR. `GS_ALL` (codegen/rangeify.bend) and `OP_ALL` (uop/spec.bend) are written-out copies of
 one predicate -- "the set of every op" -- and both were reported as 76 against upstream's 75, both
-omitting `CONST`. `dd_ops.all` (codegen/decomp/dtype.bend), `pr_ear_keys` (schedule/prepare.bend),
+omitting `CONST`. `dd_ops.all` (codegen/decomp/dtype.bend), `pr_ear_keys` (codegen/prepare.bend),
 `op_list` (viz/serve.bend) and `all_ops` (uop/ops.bend) are more copies of the same predicate. This
 finds all of them, counts them, and says which agree with upstream. It does not decide whether they
 should -- see the CONSUMERS section, which is the evidence for that question.

@@ -3042,7 +3042,7 @@ def dt_is(+x: Folded, i: U32, want: S.Dt) -> Bool:
 def UOp.dtype(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, S.Dt>:
   fold.dt(ar, tb, i)
 
-# `UOp.variables` -- ops.py:1037, THE NAME `schedule/__init__.bend`'s
+# `UOp.variables` -- ops.py:1037, THE NAME `codegen/__init__.bend`'s
 # caller's copy would not find them. MEASURED: the first draft answered
 type VarR is Data:
   VarR{ar: O.Arena, xs: List<&2, U32>}

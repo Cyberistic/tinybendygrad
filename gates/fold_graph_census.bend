@@ -14,7 +14,7 @@
 #   :247  UOp.dtype      :267  UOp.is_invalid  :454  UOp.shape
 #   :600  UOp.const_like :782  UOp.base        :1102 UOp.vmin   :1104 UOp.vmax
 # SIX are answered by this port. `const_like` (ops.py:600) is NOT: it is a named WALL
-# in `schedule/rangeify.bend` ("needs `DType.const` and `_mop(EXPAND)`"), and there is
+# in `codegen/rangeify.bend` ("needs `DType.const` and `_mop(EXPAND)`"), and there is
 # no `fold.bend` def for it -- `grep '^def .*const_like' uop/fold.bend` is EMPTY. So a
 # census of the port's fold can print six of the seven, and the seventh is the
 # FINDING, not a missing row.

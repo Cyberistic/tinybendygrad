@@ -1,4 +1,4 @@
-# gates/schedule-init-gate.bend -- THE GATE DRIVER for `tinybendygrad/schedule/__init__.bend`.
+# gates/schedule-init-gate.bend -- THE GATE DRIVER for `tinybendygrad/codegen/__init__.bend`.
 #
 # THE ROWS MOVED HERE FROM THE PORT FILE. The port file carries the port and
 # this file carries the instrument, and the tree's own convention says so:
@@ -9,7 +9,7 @@
 # nothing that the port needs.
 
 import Base
-import ./../tinybendygrad/schedule/__init__.bend as P
+import ./../tinybendygrad/codegen/__init__.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O

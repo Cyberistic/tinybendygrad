@@ -63,7 +63,7 @@
 # per-device `Compiled.link_buffer`, and their ONE consumer, `bufferize_buf` in
 # `tinygrad/runtime/support/hcq2.py:481-495`. THAT IS PORTED AND LIVE: the
 # registry, the resolution and `to_name` are the twenty-six `lk_*`/`tn_*` rows
-# below, and `bufferize_buf` is `tinybendygrad/runtime/support/hcq2.bend`,
+# below, and `bufferize_buf` is `tinybendygrad/codegen/hcq2.bend`,
 # sixty-two rows against CPython's own function.
 #
 # the seven rows that went with the table, and what covers each of them now:

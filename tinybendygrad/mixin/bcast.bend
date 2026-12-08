@@ -21,7 +21,7 @@
 import Base
 import ./../uop/ops.bend as O
 import ./../uop/fold.bend as F
-import ./../schedule/indexing.bend as IX
+import ./../codegen/indexing.bend as IX
 
 # `self.shape` -- the fold's CONCRETE dims. A caller with a MOVEMENT-aware read passes
 # its own dims to `bcast.of`, which is why the dims are a parameter and not a call.

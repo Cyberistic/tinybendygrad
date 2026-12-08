@@ -354,6 +354,12 @@ def get_parameters(o: Obj) -> List<&2, T.Tensor>:
 # the table, and the row prints the spelling, so the mismatch between the two
 # vocabularies is visible rather than smoothed over.
 
+# TODO(p3) hf.py:9  def hf_load  -- BLOCKED, and there is no `llm/hf.bend` to hold it. It needs
+#   `Tensor.shard` (SEARCHED: zero `def .*shard` in `tensor.bend`), a multidevice
+#   `Device[d].renderer.supported_dtypes()` (SEARCHED: absent, and `extra/models/unet.bend:56`
+#   already records it MISSING), plus a closure that MUTATES a `weights` dict keyed by `id()` and
+#   `pop`s from it. `e4m3fn_to_fnuz` alone is portable; `hf_load` is not.
+
 type Sd is Data:
   Sd{k: String, d: S.Dt}
 

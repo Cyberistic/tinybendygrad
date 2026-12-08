@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """gkg-gate.py -- THE GATE for `get_kernel_graph`'s ENGINE, which is the seven stages
-`tinybendygrad/schedule/rangeify.bend` drives (`eng_stages`, `eng_run`, `eng_fix`).
+`tinybendygrad/codegen/rangeify.bend` drives (`eng_stages`, `eng_run`, `eng_fix`).
 
     .venv/bin/python gates/gkg-gate.py
 
@@ -220,7 +220,7 @@ PORT_ONLY = (
 
 GATE = Gate(
     "gkg-gate",
-    bend="tinybendygrad/schedule/rangeify.bend",
+    bend="tinybendygrad/codegen/rangeify.bend",
     oracle="gates/gkg-oracle.py",
     rows=ROWS,
     compared=COMPARED,

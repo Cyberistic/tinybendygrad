@@ -1,4 +1,4 @@
-# gates/prepare-gate.bend -- THE GATE DRIVER for `tinybendygrad/schedule/prepare.bend`.
+# gates/prepare-gate.bend -- THE GATE DRIVER for `tinybendygrad/codegen/prepare.bend`.
 #
 # THE ROWS MOVED HERE FROM THE PORT FILE. THE PORT FILE CARRIES THE PORT AND
 # THIS FILE CARRIES THE INSTRUMENT, AND THE TREE's OWN CONVENTION SAYS SO:
@@ -9,7 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
-import ./../tinybendygrad/schedule/prepare.bend as P
+import ./../tinybendygrad/codegen/prepare.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O
@@ -351,7 +351,7 @@ def g_wm() -> IO(Unit):
 #   * `fco_*` (100 rows) and `pr_*` (90 rows) -- `forward_call_outputs` and
 #     `prepare_rangeify`.  Both are gated by `graph_rewrite` (W1) and
 #     `UOp.substitute` (W2): the first is a fixpoint over a worklist with a rebuilt
-#     todo, and the second IS a rewrite of every node.  `schedule/indexing.bend`
+#     todo, and the second IS a rewrite of every node.  `codegen/indexing.bend`
 #     records the same `graph_rewrite` wall from the other side.
 #   * `cl_*` (600+ rows) -- the per-rule FIRING rows, and they are the biggest
 #     un-ported prize.  Each is "how many rules CLAIM this node, which ones, and

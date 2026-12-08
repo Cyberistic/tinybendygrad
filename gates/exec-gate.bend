@@ -3,7 +3,7 @@
 #
 # THREE KERNELS, EACH FROM THE PORT'S OWN PIPELINE:
 #
-#   1. FORWARD. `schedule/realize.bend`'s `rz_matmul(2,3,2)` -- a 2x3 @ 3x2 built with the
+#   1. FORWARD. `engine/realize.bend`'s `rz_matmul(2,3,2)` -- a 2x3 @ 3x2 built with the
 #      port's own tensor API (`mxw_buf` -> `mxw_reshape` -> `mxw_permute` -> `tn_mul` ->
 #      REDUCE -> `assign`) -- through `schedule()` -> `codegen` -> `cstyle` ->
 #      `Cpu.compile` -> `jit_loader` -> `Cpu.exec`. Buffer 0 is read back.
@@ -20,8 +20,8 @@ import Base
 import ./../tinybendygrad/runtime/device.bend as D
 import ./../tinybendygrad/runtime/ops_cpu.bend as CPU
 import ./../tinybendygrad/runtime/support/compiler_cpu.bend as CC
-import ./../tinybendygrad/schedule/realize.bend as RZ
-import ./../tinybendygrad/schedule/rangify.bend as P
+import ./../tinybendygrad/engine/realize.bend as RZ
+import ./../tinybendygrad/codegen/rangeify.bend as P
 import ./../tinybendygrad/tensor.bend as T
 import ./../tinybendygrad/mixin/gradient.bend as G
 import ./../tinybendygrad/mixin/movement.bend as MX

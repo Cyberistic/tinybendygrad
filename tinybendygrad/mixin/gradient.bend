@@ -34,7 +34,7 @@ import ./../LAWS/spec.bend as S
 import ./../helpers.bend as H
 import ./../uop/ops.bend as O
 import ./../uop/fold.bend as F
-import ./../schedule/indexing.bend as IX
+import ./../codegen/indexing.bend as IX
 import ./bcast.bend as BC
 
 
@@ -1749,7 +1749,7 @@ def cg_edge.diff(d: Bool, +a: List<&2, U32>, +b: List<&2, U32>, +s: CState, +k: 
 # THE ARM BINDS PLAINLY AND ROUTES THROUGH `eq`, and that is not style. MEASURED 2026-11-24:
 # `case Some{+a} Some{+b}` COMPILES on a two-scrutinee match and NEVER MATCHES -- the cover
 # arm takes every pair, the port's edge fix-up is dead code, and nothing says so. The `+` on a
-# pattern binder is a TWO-READ marker (a one-read binder is plain: `renderer/isa/x86.bend:352`)
+# pattern binder is a TWO-READ marker (a one-read binder is plain: `renderer/x86.bend:352`)
 # and the compiler accepts it without checking it here. The plain binder reads each value ONCE
 # and hands it to `eq`, whose `+` params are the duplicable form `cg_edge.axes` already uses.
 def cg_edge.eq(+a: List<&2, U32>, +b: List<&2, U32>, +s: CState, +k: U32, +v: U32) -> CState:

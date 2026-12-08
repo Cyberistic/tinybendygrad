@@ -2155,7 +2155,7 @@ def pool_push(+t: Tr) -> Tr: Tr.emit(CALL_AUTORELPUSH, PLACEHOLDER_IX(), 0, t)
 #   :219  `Compiled.pm_link += ...` -- M2's ANSWER: the ICB is now built by the
 #         LINK matcher, and `new_icb` (:251) survives as its BODY.
 # The port of the registry and of its consumer lives in `device.bend` (the
-# `lk_*` rows) and in `tinybendygrad/runtime/support/hcq2.bend`
+# `lk_*` rows) and in `tinybendygrad/codegen/hcq2.bend`
 # (`bufferize_buf`), and Metal's CONTRIBUTIONS to it are NOT ported.
 #
 # SO the seventeen rows that measured this block are gone, and so are the four

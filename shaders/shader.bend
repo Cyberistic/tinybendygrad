@@ -123,7 +123,7 @@ def sh_graph_on(+xv: T.Tensor, +yv: T.Tensor) -> O.Found:
 # INPUTS ARE A PARAMETER because the two callers need DIFFERENT nodes for the same shape: the
 # graph gate must build `Tensor.empty`'s `ALLOC` (that is what CPython builds), and the runner
 # must build a `BUFFER` (`mxw_buf`), because the port's Tensor path has no ALLOC at realize
-# time -- `schedule/realize.bend`'s own point 2 says so and `UOp.new_buffer` is a `TODO(p3)`.
+# time -- `engine/realize.bend`'s own point 2 says so and `UOp.new_buffer` is a `TODO(p3)`.
 
 def sh_graph() -> O.Found:
   +ar = O.Arena.empty()

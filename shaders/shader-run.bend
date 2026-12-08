@@ -19,8 +19,8 @@
 #                        rather than an error.
 #   rr_kernel_graph      `SCH.schedule` IS `create_schedule`: `pass1`/`sa` WALK existing
 #                        `Ops.AFTER` nodes and CREATE none, so the kernel graph must exist
-#                        FIRST. `schedule/rangeify.bend:2570` still calls that stage
-#                        "NOT PORTED" while `schedule/rangify.bend` has the driver.
+#                        FIRST. `codegen/rangeify.bend:2570` still calls that stage
+#                        "NOT PORTED" while the engine half below has the driver.
 #   per-body linearize   `LT.linearize` takes ONE kernel (`linrender`'s `g_lin` is a single
 #                        sink); handing it the `LINEAR` renders `UNHANDLED(Ops.LINEAR)`.
 #   vms                  `[count, width..]` per node, and `Nil{}` is NOT a default: every
@@ -31,7 +31,7 @@
 # THE UNRESOLVED DEFECT, NOW PINNED. The kernel graph ITSELF carries the formula -- `eng_dump`
 # shows `SINK(AFTER(INDEX, END(STORE, RANGE x4)))` and the `SQRT`, `RECIP`, `MAX` and the two
 # `PAD`s -- and the loss is the `PAD`: the rangify apply CONSUMES the `SHRINK` but keeps the
-# `PAD` as a wall (`rr_ap_wall_hit`, `schedule/rangify.bend:1474`), so the `PAD` reaches the
+# `PAD` as a wall (`rr_ap_wall_hit`, `codegen/rangeify.bend:4795`), so the `PAD` reaches the
 # kernel graph with a 2-D marg over a flattened graph, the fold refuses it, the `END` loses
 # its fold row, and the schedule has no kernel to build. `README.md` has the chain and
 # upstream's cure. `buf-schedules.bend` is the control: the same chain over `a + b` on two
@@ -40,7 +40,7 @@
 #
 # AND THE FOURTH LINK, WHICH IS A MISSING PORT AND NOT A WIRING GAP: an ALLOC has no
 # realize-time rebind. `UOp.new_buffer` is `TODO(p3)` in `ops.bend`, and upstream's
-# `linear_with_vars` (`tensor.py:184`) swaps ALLOC for BUFFER there. `schedule/realize.bend`'s
+# `linear_with_vars` (`tensor.py:184`) swaps ALLOC for BUFFER there. `engine/realize.bend`'s
 # own point 2 records that the port's Tensor path dodges it by building BUFFERs directly --
 # which is why this runner takes `mxw_buf` and why a graph built the `Tensor.empty` way cannot
 # be scheduled at all.
@@ -56,9 +56,8 @@ import ../tinybendygrad/helpers.bend as H
 import ../tinybendygrad/tensor.bend as T
 import ../tinybendygrad/mixin/creation.bend as CR
 import ../tinybendygrad/mixin/movement.bend as MX
-import ../tinybendygrad/schedule/rangify.bend as RNG
-import ../tinybendygrad/schedule/rangeify.bend as RG
-import ../tinybendygrad/schedule/__init__.bend as SCH
+import ../tinybendygrad/codegen/rangeify.bend as RG
+import ../tinybendygrad/codegen/__init__.bend as SCH
 import ../tinybendygrad/codegen/late/linearizer.bend as LT
 import ../tinybendygrad/renderer/kuconv.bend as KUC
 import ../tinybendygrad/renderer/cstyle.bend as C
@@ -259,7 +258,7 @@ def diag.of(+kg: O.Found, +lin: SCH.Lin) -> List<&2, String>:
    String.concat(["kg=", RG.eng_dump(O.Found.ar(kg), O.Found.i(kg))])]
 
 def build.of(+sk: O.Found, label: String) -> Kern:
-  +kg = RNG.rr_kernel_graph(O.Found.ar(sk), O.Found.i(sk))
+  +kg = RG.rr_kernel_graph(O.Found.ar(sk), O.Found.i(sk))
   +lin = SCH.schedule(O.Found.ar(kg), O.Found.i(kg))
   +ar = SCH.lin_ar(lin)
   +ref = Bool.pick(String, SCH.sched_unbacked(O.Found.ar(kg), O.Found.i(kg)), refused_of(kg), "")

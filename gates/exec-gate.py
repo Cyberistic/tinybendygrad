@@ -5,7 +5,7 @@
     .venv/bin/python gates/exec-gate.py --plant     # a wrong answer must go RED
 
 THE SUBJECT is `gates/exec-gate.bend`, three kernels in one run, all from the port's own code:
-1. `schedule/realize.bend`'s `rz_matmul(2,3,2)` -- a 2x3 @ 3x2 built with the port's tensor
+1. `engine/realize.bend`'s `rz_matmul(2,3,2)` -- a 2x3 @ 3x2 built with the port's tensor
    API -- through `schedule()` -> `codegen` -> `renderer/cstyle.bend` -> `runtime/device.bend`'s
    `build_sink` -> `run_kernel` (`Cpu.compile` -> `jit_loader` -> `Cpu.exec`).
 2. `compute_gradient` over the same graph, the LEFT operand's grad realized through the same

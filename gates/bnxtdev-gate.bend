@@ -1608,7 +1608,7 @@ def show_str(xs: List<&2, U32>) -> String: join_u32(xs)
 # these six lists were dead until this gate. `.agents/slop/dead-defs2.py` found
 # `P.send_pack_names`, `P.send_pack_at`, `P.send_pack_w`, `P.recv_pack_names`,
 # `P.recv_pack_at` and `P.recv_pack_w` never called by anything, which is the
-# `schedule/indexing.bend` lesson: a def nothing calls is invisible to every
+# `codegen/indexing.bend` lesson: a def nothing calls is invisible to every
 # other check, and M16 of the mutation table is a blind spot for the same
 # reason.
 
@@ -1769,7 +1769,7 @@ def main() -> IO(Unit):
 # | 20 | :153 -- the CREQ consumer index is unmasked, so it is 32 bits and not 8 | 2 | `creq_nq_arm_index` and `creq_nq_arm_index_256`. Two and not four because 255 fits in eight bits either way. |
 # | 21 | :154 -- `<` becomes `<=`, so the threshold event itself becomes a skip | 1 | `rcfw_skip_192` ONLY, and that row exists for this mutation: 191 is a skip either way and 192 is the whole boundary. `rcfw_skip_0` and `rcfw_skip_191` are the negative case one value away. |
 # | 22 | :86 -- the wait's `resp_len` conjunct is dropped | 1 | `dev_gate_len0` ONLY -- the zero-length response is the ONLY case where the two conjuncts differ, so a one-row fixture is the whole claim and `dev_gate_ok` is the negative case beside it. |
-# | 23 | :136-138 -- the FIRMWARE_FIRST flag is applied to the UNMASKED write index | 1 | `op_rcfw_prod_wrap` ONLY. This was a BLIND SPOT until `t_ops` existed: `rcfw.prod_write` was a def nothing called, which is the `schedule/indexing.bend` lesson -- a def nothing calls is invisible to every other check, and thirteen other trace-emitting defs were in the same state. |
+# | 23 | :136-138 -- the FIRMWARE_FIRST flag is applied to the UNMASKED write index | 1 | `op_rcfw_prod_wrap` ONLY. This was a BLIND SPOT until `t_ops` existed: `rcfw.prod_write` was a def nothing called, which is the `codegen/indexing.bend` lesson -- a def nothing calls is invisible to every other check, and thirteen other trace-emitting defs were in the same state. |
 # | 24 | :186 -- `level << 2` "fixes" the zero `LVL_SFT` into the page-size field | 5 | four `mr_LVLPG_*` and `mr_lvl_roundtrip`. `P.CMDQ_REGISTER_MR_LVL_SFT` is 0 and that is a fact about the FIELD, so a version that "fixes" the missing shift moves the level into the page size. |
 # | 25 | :19 -- the RECEIVE header gets the size in word 2, which its 29-byte pad covers | 3 | `wqe_0_R`, `wqe_2_R` and `recv_2_W2`. A receive's work queue element says nothing about its length in the header, which is why `ops_rdma.py:141` supplies it as a separate word. |
 # | 26 | :18 -- the INVERTED reading `ops_rdma.bend`'s COMMENT gives, applied to the SEND arm | 5 | `hdr0_SEND_KIND_AT16`, `hdr0_SEND_REAL` and the three `wqe_*_S` rows. This is the contradiction reported at the top of this file, as a mutation: the comment claims `type << 16 | flags << 8 | kind`, and applying it moves five rows. |

@@ -895,7 +895,7 @@ def rs_d_wbuf(ar: O.Arena, n: U32) -> String:
 #     `ALLOW_DEVICE_USAGE`, and it puts CPU, METAL, AMD, NV, CUDA, QCOM, CL, DSP, WEBGPU
 #     and every typo on the same 0. `device_vocab_holds` reads its arm list out of
 #     `device.bend`'s CODE every run, so if it grows an arm this wall goes RED.
-#   * and there is a SECOND tag space that disagrees with it: `schedule/memory.bend:971`
+#   * and there is a SECOND tag space that disagrees with it: `codegen/memory.bend:971`
 #     is `disk() = S.D1{1}` where `tag_of("DISK")` is 6, which `uop/validate.bend:2519`
 #     records and refuses to arbitrate.
 # So printing a tag would print a sentinel that no name can be checked against, and a row

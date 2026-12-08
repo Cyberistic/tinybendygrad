@@ -47,7 +47,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from bendlock import bend_lock  # noqa: E402
 
-DRIVER = ROOT / "tinybendygrad" / "renderer" / "isa" / "x86.bend"
+DRIVER = ROOT / "tinybendygrad" / "renderer" / "x86.bend"
 COPY = ROOT / "tinybendygrad" / "renderer" / "isa" / "x86_isa-plant.bend"
 ORACLE = HERE / "x86_isa-oracle.py"
 PY = ROOT / ".venv" / "bin" / "python"

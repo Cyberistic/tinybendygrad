@@ -82,8 +82,8 @@ What the hunt established on the way is worth more than the render:
   test answers `F`, so the shrink is kept; the double call in `mxw_pairs_node2` is wasted
   work, not a defect);
 * rangify **consumes the `SHRINK`s** — `rr_mvx`'s arm puts `r+off` in the range table
-  (`rangify.bend:680`, upstream `indexing.py:166`) and the node answers its src per Rule 5 —
-  but **keeps the `PAD`s**: `rr_ap_wall_hit` (`rangify.bend:1474`) names pad a wall, so the
+  (`codegen/rangeify.bend:3827`, upstream `indexing.py:166`) and the node answers its src per Rule 5 —
+  but **keeps the `PAD`s**: `rr_ap_wall_hit` (`codegen/rangeify.bend:4795`) names pad a wall, so the
   node passes into the kernel graph unchanged. Upstream's kernel graph holds **no** movement
   ops (`get_kernel_graph`, `rangeify.py:341`: "convert movement ops to ranges");
 * the surviving `PAD`'s 2-D marg meets the flattened kernel graph and **the fold refuses it**

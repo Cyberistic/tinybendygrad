@@ -246,7 +246,7 @@ def resolve(up: Upstream, cited: str, cite_line: int, port_file: str,
     # THE PORT MIRRORS `tinygrad/`, NOT `examples/`. So when a bare basename
     # names a file in BOTH corpora and the port's own directory settles
     # nothing, the `tinygrad/` one is the subject -- a citation of
-    # `helpers.py` from `schedule/memory.bend` is upstream's `helpers.py`,
+    # `helpers.py` from `codegen/memory.bend` is upstream's `helpers.py`,
     # and `examples/openpilot/helpers.py` is a DIFFERENT file that happens to
     # share a basename.
     if len(cands) > 1:

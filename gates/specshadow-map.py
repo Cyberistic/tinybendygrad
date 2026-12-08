@@ -491,7 +491,7 @@ def main() -> int:
 
   print("# 5. CALL SITES. A CALL is a use, in code, in a file that imports the port's `uop/spec.bend` --")
   print("#    the only files that CAN call a `.bend` def. A MENTION is a comment, and the `WALL(p3)`")
-  print("#    note in `schedule/__init__.bend` NAMES `verify_tensor` while calling nothing: counting a")
+  print("#    note in `codegen/__init__.bend` NAMES `verify_tensor` while calling nothing: counting a")
   print("#    wall as a reader is how an unfinished gate gets reported as a live one. A COLLISION is a")
   print("#    use in a file that does not import the module; `test/helpers.py:24` defines its OWN")
   print("#    `full_rewrite`, so 24 uses of that name there are not 24 call sites.")

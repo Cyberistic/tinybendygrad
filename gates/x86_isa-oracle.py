@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""x86_isa-oracle.py -- the ONLY source of `py=` text in tinybendygrad/renderer/isa/x86.bend.
+"""x86_isa-oracle.py -- the ONLY source of `py=` text in tinybendygrad/renderer/x86.bend.
 
 EVERY expectation is produced by CALLING CPython on tinygrad/renderer/isa/x86.py.
 Nothing here is transcribed; where a value could be mistyped it is not written by

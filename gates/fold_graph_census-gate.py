@@ -12,7 +12,7 @@ THE POPULATION. `tinygrad/uop/ops.py` names SEVEN fold properties -- `dtype` (:2
 (:1102), `vmax` (:1104) -- and the port answers SIX of them:
 `UOp.dtype`/`fold.dt`, `is_invalid`, `UOp.shape`/`fold.shape`, `UOp.base`/`fold.base`,
 `UOp.vmin`, `UOp.vmax`. `const_like` is NOT ported: it is a named WALL in
-`schedule/rangeify.bend` ("needs `DType.const` and `_mop(EXPAND)`"), and
+`codegen/rangeify.bend` ("needs `DType.const` and `_mop(EXPAND)`"), and
 `grep '^def .*const_like' tinybendygrad/uop/fold.bend` is EMPTY. So the census covers
 six of the seven, and the seventh is the FINDING.
 
