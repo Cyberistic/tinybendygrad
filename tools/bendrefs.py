@@ -18,11 +18,26 @@ CALL = re.compile(r'(?<![A-Za-z_0-9.])(?:[A-Za-z_0-9]+\.)*([A-Za-z_0-9]+)\(\)')
 
 
 def corpus():
+    """Every `.bend` a deletion can break, INCLUDING the scratch drivers.
+
+    `.agents/slop/graphcmp.bend` is a real caller: the corpus lane's settle probe
+    compiles it. `glob('**/*.bend')` never descends into a dot-directory, so it was
+    invisible, a dead-def sweep deleted names it calls, and `differ run` refused with
+    "the bend lane did not settle". This is an `os.walk` so the population is
+    discovered. Two things are not the tree and are skipped: the upstream clone, and
+    any subtree that is itself a copy of the repo (it has its own `tinybendygrad/`,
+    so it is a recording of an old experiment, not a caller).
+    """
     out = {}
-    for p in sorted(glob.glob('**/*.bend', recursive=True)):
-        if p.startswith(('references/', '.agents/')):
+    for root, dirs, names in os.walk('.'):
+        if root != '.' and os.path.isdir(os.path.join(root, 'tinybendygrad')):
+            dirs[:] = []
             continue
-        out[p] = open(p, encoding='utf8').read()
+        dirs[:] = [d for d in dirs if os.path.join(root, d) != './references']
+        for n in sorted(names):
+            if n.endswith('.bend'):
+                p = os.path.join(root, n)[2:]
+                out[p] = open(p, encoding='utf8').read()
     return out
 
 
