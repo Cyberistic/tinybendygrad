@@ -130,11 +130,8 @@ def sd_put(+es: List<&2, Ent>, +e: Ent) -> List<&2, Ent>:
 def sd_update.step(acc: List<&2, Ent>, e: Ent) -> List<&2, Ent>:
   sd_put(acc, e)
 
-def sd_update(es: List<&2, Ent>) -> List<&2, Ent>:
-  List.foldl(~&2, ~Ent, ~List<&2, Ent>, sd_update.step, es, Nil{})
-
 def sd_collapsed(o: Obj) -> List<&2, Ent>:
-  sd_update(get_state_dict(o))
+  List.foldl(~&2, ~Ent, ~List<&2, Ent>, sd_update.step, get_state_dict(o), Nil{})
 
 # `get_parameters(obj)` -- state.py:126, `list(get_state_dict(obj).values())`.
 def sd_values.step(acc: List<&2, T.Tensor>, e: Ent) -> List<&2, T.Tensor>:
@@ -222,14 +219,8 @@ def sd_fc_dot() -> Char: Char.from_u32(46)
 def sd_fc_root(+s: String) -> String:
   Maybe.default(&2, String, List.head(&2, String, String.split(s, sd_fc_dot())), "")
 
-def sd_fc_allowed.of(root: String) -> Bool:
-  List.contains(String, String.eq, sd_fc_whitelist(), root)
-
 def sd_fc_allowed(+m: String) -> Bool:
-  sd_fc_allowed.of(sd_fc_root(m))
-
-def sd_dbg_text(+module: String, name: String) -> String:
-  String.concat(["WARNING: returning Dummy for ", module, " ", name])
+  List.contains(String, String.eq, sd_fc_whitelist(), sd_fc_root(m))
 
 def sd_dbg_text.gate(open: Bool, t: String) -> String:
   match open:
@@ -241,7 +232,7 @@ def sd_fc_dummy(+module: String) -> Bool:
 
 def sd_dbg(dbg: U32, +module: String, name: String) -> String:
   sd_dbg_text.gate(Bool.and(H.debug_ge(dbg, 2), sd_fc_dummy(module)),
-                   sd_dbg_text(module, name))
+                   String.concat(["WARNING: returning Dummy for ", module, " ", name]))
 
 def sd_row(nm: String, b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, "=", Bool.show(b)]))
@@ -295,10 +286,7 @@ def sd_rt.hit(m: Maybe<&1, String>, k: String) -> Bool:
     case Some{got}: String.eq(got, k)
     case None{}: False{}
 
-def sd_rt(dt: S.Dt, k: String) -> Bool:
-  sd_rt.hit(sd_name(dt), k)
-
 def sd_inv_all(es: List<&2, Sd>) -> Bool:
   match es:
     case Nil{}: True{}
-    case +e <> t: Bool.and(sd_rt(Sd.d(e), Sd.k(e)), sd_inv_all(t))
+    case +e <> t: Bool.and(sd_rt.hit(sd_name(Sd.d(e)), Sd.k(e)), sd_inv_all(t))

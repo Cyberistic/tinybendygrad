@@ -59,10 +59,7 @@ def cr_const_of(+ar: O.Arena, +v: O.Const, +dt: S.Dt) -> T.Tensor:
   cr_cast(D.md_dt_eq(c0, de), T.tn_const(ar, v2), de)
 
 # `shape_to_shape_arg`'s `UOp.const(x)` per dim (tinygrad/uop/ops.py:105). `T.tn_mop`'s `ADims{ds}`
-def cr_cdims.go(ds: List<&2, U32>, acc: List<&2, O.Const>) -> List<&2, O.Const>:
-  List.foldl(~&2, ~U32, ~List<&2, O.Const>, (a: List<&2, O.Const>) => (d: U32) => List.append(&2, O.Const, a, [MO.mo_ki(d)]), ds, acc)
-
-def cr_cdims(ds: List<&2, U32>) -> List<&2, O.Const>: cr_cdims.go(ds, Nil{})
+def cr_cdims(ds: List<&2, U32>) -> List<&2, O.Const>: List.foldl(~&2, ~U32, ~List<&2, O.Const>, (a: List<&2, O.Const>) => (d: U32) => List.append(&2, O.Const, a, [MO.mo_ki(d)]), ds, Nil{})
 
 # `UOp._mop(Ops.RESHAPE|Ops.EXPAND, arg)` -- ops.py:826-827 + :835 -- for the ONE arg
 def cr_mop(+t: T.Tensor, +op: O.Op, ds: List<&2, U32>) -> T.Tensor:

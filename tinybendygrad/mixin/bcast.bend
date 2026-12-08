@@ -4,9 +4,6 @@ import ./../uop/ops.bend as O
 import ./../uop/fold.bend as F
 import ./../codegen/indexing.bend as IX
 
-def bc_dims(+ar: O.Arena, +u: U32) -> List<&2, U32>:
-  IX.rr_dims(ar, F.Folded.t(F.folded(ar)), u)
-
 def bc_range.go(fuel: Nat, +i: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match fuel:
     case 0n: acc
@@ -58,9 +55,6 @@ def bc_perm.go(+ss: List<&2, U32>, +dd: List<&2, U32>, +r: BcPm) -> BcPm:
 def bc_perm(+ss: List<&2, U32>, +dd: List<&2, U32>, +r: BcPm) -> BcPm: bc_perm.go(ss, dd, r)
 
 # builds NO node (`tn_mop`'s EMPTY-arg NOOP, ops.py:823), and an identity PERMUTE or
-def bc_same(+ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> Bool:
-  O.eq_u32(bc_dims(ar, x), ds)
-
 def bc_reshape.pick(same: Bool, +ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.Found:
   match same:
     case True{}: O.Found{ar, x}
@@ -69,7 +63,7 @@ def bc_reshape.pick(same: Bool, +ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.
       O.UOp.new(O.Found.ar(sk), O.OpsRESHAPE{}, [x, O.Found.i(sk)], O.ANone{}, O.TNone{})
 
 def bc_reshape(+ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.Found:
-  bc_reshape.pick(bc_same(ar, x, ds), ar, x, ds)
+  bc_reshape.pick(O.eq_u32(IX.rr_dims(ar, F.Folded.t(F.folded(ar)), x), ds), ar, x, ds)
 
 def bc_expand.pick(empty: Bool, +ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.Found:
   match empty:
@@ -107,4 +101,4 @@ def bcast.of(+ar: O.Arena, +x: U32, +src: List<&2, U32>, +dst: List<&2, U32>) ->
   bc_permute(O.Found.ar(ex), O.Found.i(ex), perm)
 
 def bcast(+ar: O.Arena, +x: U32, +ds: List<&2, U32>) -> O.Found:
-  bcast.of(ar, x, bc_dims(ar, x), ds)
+  bcast.of(ar, x, IX.rr_dims(ar, F.Folded.t(F.folded(ar)), x), ds)

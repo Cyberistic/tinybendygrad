@@ -179,9 +179,6 @@ def cast_at(+fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
 
 # bitcast -- tinygrad/dtype.py:51-53.
 
-def bitcast_at.blocked(src: S.Dt, dt: S.Dt) -> Bool:
-  Bool.or(md_weak(src), md_weak(dt))
-
 def bitcast_at.of(blocked: Bool, same: Bool, +fx: F.Folded, +self: U32, +dt: S.Dt) -> Maybe<&2, O.Found>:
   match blocked:
     case True{}: None{}
@@ -191,7 +188,7 @@ def bitcast_at.of(blocked: Bool, same: Bool, +fx: F.Folded, +self: U32, +dt: S.D
         case False{}: Some{O.UOp.new(md_ar(fx), O.OpsBITCAST{}, [self], O.ADt{dt}, O.TNone{})}
 
 def bitcast_at(+fx: F.Folded, +self: U32, +dt: S.Dt) -> Maybe<&2, O.Found>:
-  bitcast_at.of(bitcast_at.blocked(md_dt(fx, self), dt), md_dt_eq(md_dt(fx, self), dt), fx, self, dt)
+  bitcast_at.of(Bool.or(md_weak(md_dt(fx, self)), md_weak(dt)), md_dt_eq(md_dt(fx, self), dt), fx, self, dt)
 
 # THE EIGHT NAMED CASTS -- tinygrad/dtype.py:79-142. Python spells each as `return self.cast(dtypes.X)`
 

@@ -35,9 +35,6 @@ def Router.at(+fuel: Nat, +tag: String, +buf: String, +i: Nat) -> Maybe<&1, Nat>
         Router.at(q, tag, buf, Nat.add(i, 1n)))
 
 #: `serve.py:50` -- `if tag in self.buf`. The FUEL LEADS because a self-call must decrease an argument and
-def Router.find(+tag: String, +buf: String) -> Maybe<&1, Nat>:
-  Router.at(String.length(buf), tag, buf, 0n)
-
 #: splitter must hold back: `tag.startswith(buf[-i:])` in `serve.py:52`.
 def Router.hold.at(+fuel: Nat, +tag: String, +buf: String, +i: Nat, +best: Nat, +len: Nat) -> Nat:
   match fuel:
@@ -66,7 +63,7 @@ def Router.split.by(m: Maybe<&1, Nat>, +tag: String, +buf: String, +final: Bool)
       Split{String.take(buf, keep), False{}, String.drop(buf, keep)}
 
 def Router.split(+tag: String, +buf: String, +final: Bool) -> Split:
-  Router.split.by(Router.find(tag, buf), tag, buf, final)
+  Router.split.by(Router.at(String.length(buf), tag, buf, 0n), tag, buf, final)
 
 # `serve.py:56-70` -- `route`. The yields become a LIST because the function is pure, and the DEFS ARE
 

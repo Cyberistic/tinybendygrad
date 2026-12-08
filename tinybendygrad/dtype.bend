@@ -19,12 +19,8 @@ def dtypes.f16() -> S.Dt: S.half()
 def dtypes.f32() -> S.Dt: S.single()
 def dtypes.f64() -> S.Dt: S.double()
 
-# the fp8 group, as dtype.py's `dtypes.fp8s`
-def dtypes.fp8s() -> List<&2, S.Dt>:
-  [S.fp8e4m3(), S.fp8e5m2(), S.fp8e4m3fnuz(), S.fp8e5m2fnuz()]
-
 def dtypes.floats() -> List<&2, S.Dt>:
-  List.append(&2, S.Dt, dtypes.fp8s(), [S.half(), S.bfloat16(), S.single(), S.double()])
+  List.append(&2, S.Dt, [S.fp8e4m3(), S.fp8e5m2(), S.fp8e4m3fnuz(), S.fp8e5m2fnuz()], [S.half(), S.bfloat16(), S.single(), S.double()])
 
 def dtypes.uints() -> List<&2, S.Dt>:
   [S.uint8(), S.uint16(), S.uint32(), S.uint64()]
@@ -32,12 +28,9 @@ def dtypes.uints() -> List<&2, S.Dt>:
 def dtypes.sints() -> List<&2, S.Dt>:
   [S.int8(), S.int16(), S.int32(), S.int64()]
 
-def dtypes.ints() -> List<&2, S.Dt>:
-  List.append(&2, S.Dt, dtypes.uints(), dtypes.sints())
-
 # dtype.py's `dtypes.all`: every dtype a value can have.
 def dtypes.all() -> List<&2, S.Dt>:
-  List.append(&2, S.Dt, List.append(&2, S.Dt, dtypes.floats(), dtypes.ints()),
+  List.append(&2, S.Dt, List.append(&2, S.Dt, dtypes.floats(), List.append(&2, S.Dt, dtypes.uints(), dtypes.sints())),
     [S.boolean()])
 
 
@@ -110,9 +103,6 @@ def least_upper.picked(m: Maybe<&1, S.Dt>) -> S.Dt:
 def least_upper.of(a: S.Dt, b: S.Dt) -> S.Dt:
   least_upper.picked(least_upper(promo_mask(dt_name(a)), promo_mask(dt_name(b))))
 
-def least_upper_mask(a: S.Dt, b: S.Dt) -> Maybe<&1, S.Dt>:
-  least_upper(promo_mask(dt_name(a)), promo_mask(dt_name(b)))
-
 def least_upper_dtypes.go(ds: List<&2, S.Dt>, a: S.Dt) -> S.Dt:
   match ds:
     case Nil{}: a
@@ -130,7 +120,7 @@ def least_upper_float.cls(cls: S.Cls, dt: S.Dt, dflt: S.Dt) -> Maybe<&1, S.Dt>:
   match cls:
     case S.CWeakInt{}: Some{S.weakfloat()}
     case S.CFloat{}: Some{dt}
-    case _: least_upper_mask(dt, dflt)
+    case _: least_upper(promo_mask(dt_name(dt)), promo_mask(dt_name(dflt)))
 
 def least_upper_float(+dt: S.Dt, dflt: S.Dt) -> Maybe<&1, S.Dt>:
   least_upper_float.cls(S.Dt.cls(dt), dt, dflt)
@@ -204,11 +194,8 @@ def rank_of(nm: String) -> Nat:
 def can_lossless_cast.hit(row: U32, +bit: U32) -> Bool:
   U32.is_eq(U32.and(row, bit), bit)
 
-def can_lossless_cast.pair(row: U32, r: Nat) -> Bool:
-  can_lossless_cast.hit(row, U32.shln(1, r))
-
 def can_lossless_cast(d0: S.Dt, d1: S.Dt) -> Bool:
-  can_lossless_cast.pair(can_lossless_cast.row(dt_name(d0)), rank_of(dt_name(d1)))
+  can_lossless_cast.hit(can_lossless_cast.row(dt_name(d0)), U32.shln(1, rank_of(dt_name(d1))))
 
 
 def sum_acc_dtype.cls(cls: S.Cls, dt: S.Dt, sum: S.Dt) -> S.Dt:
@@ -493,21 +480,6 @@ def fp8_pick(kind: U32, k0: U32, k1: U32, k2: U32, k3: U32) -> U32:
     case 2: k2
     case _: k3
 
-def fp8_bias(kind: U32) -> U32:
-  fp8_pick(kind, 7, 15, 8, 16)
-
-def fp8_sig(kind: U32) -> U32:
-  fp8_pick(kind, 4, 3, 4, 3)
-
-def fp8_exp_max(kind: U32) -> U32:
-  U32.sub(U32.shln(1, U32.to_nat(U32.sub(8, fp8_sig(kind)))), 1)
-
-def fp8_mant_max(kind: U32) -> U32:
-  U32.sub(U32.shln(1, U32.to_nat(U32.sub(fp8_sig(kind), 1))), 1)
-
-def fp8_is_fnuz(kind: U32) -> Bool:
-  U32.is_ge(kind, 2)
-
 def fp8_decode.sub_pat(sgn: U32, +mant: U32, bias: U32, sig: U32) -> U32:
   +k = U32.from_nat(U32.log2(mant))
   U32.or(U32.shln(sgn, 31n),
@@ -562,32 +534,29 @@ def fp8_decode.sat(e5m2: Bool, sat: Bool, +sgn: U32, +exp: U32, +mant: U32,
 
 # The three fields dtype.py:274 reads off x, then the saturating arm -- whose
 def fp8_decode.exp_max(+fnuz: Bool, +x: U32, +kind: U32) -> U32:
-  +sig = fp8_sig(kind)
-  +exp = U32.and(U32.shrn(x, U32.to_nat(U32.sub(sig, 1))), fp8_exp_max(kind))
+  +sig = fp8_pick(kind, 4, 3, 4, 3)
+  +exp = U32.and(U32.shrn(x, U32.to_nat(U32.sub(sig, 1))), U32.sub(U32.shln(1, U32.to_nat(U32.sub(8, fp8_pick(kind, 4, 3, 4, 3)))), 1))
   fp8_decode.sat(U32.is_eq(kind, 1),
-                 Bool.and(Bool.not(fnuz), U32.is_eq(exp, fp8_exp_max(kind))),
+                 Bool.and(Bool.not(fnuz), U32.is_eq(exp, U32.sub(U32.shln(1, U32.to_nat(U32.sub(8, fp8_pick(kind, 4, 3, 4, 3)))), 1))),
                  U32.shrn(U32.and(x, 128), 7n), exp,
-                 U32.and(x, fp8_mant_max(kind)), fp8_bias(kind), sig,
-                 fp8_mant_max(kind))
+                 U32.and(x, U32.sub(U32.shln(1, U32.to_nat(U32.sub(fp8_pick(kind, 4, 3, 4, 3), 1))), 1)), fp8_pick(kind, 7, 15, 8, 16), sig,
+                 U32.sub(U32.shln(1, U32.to_nat(U32.sub(fp8_pick(kind, 4, 3, 4, 3), 1))), 1))
 
 def fp8_decode.zero(z: Bool, +neg_zero: U32, +x: U32, +kind: U32) -> U32:
   match z:
     case True{}: U32.shln(neg_zero, 24n)
-    case False{}: fp8_decode.exp_max(fp8_is_fnuz(kind), x, kind)
-
-def fp8_decode.finite(+neg_zero: U32, +x: U32, +kind: U32) -> U32:
-  fp8_decode.zero(U32.is_eq(U32.and(x, 127), 0), neg_zero, x, kind)
+    case False{}: fp8_decode.exp_max(U32.is_ge(kind, 2), x, kind)
 
 def fp8_decode.nz(nan: Bool, neg_zero: U32, +x: U32, +kind: U32) -> U32:
   match nan:
     case True{}: 2143289344
-    case False{}: fp8_decode.finite(neg_zero, x, kind)
+    case False{}: fp8_decode.zero(U32.is_eq(U32.and(x, 127), 0), neg_zero, x, kind)
 
 def fp8_decode.pre(fnuz: Bool, neg_zero: U32, +x: U32, +kind: U32) -> U32:
   fp8_decode.nz(Bool.and(fnuz, U32.is_eq(x, 128)), neg_zero, x, kind)
 
 def fp8_decode(+x: U32, +kind: U32) -> U32:
-  fp8_decode.pre(fp8_is_fnuz(kind), U32.and(x, 128), x, kind)
+  fp8_decode.pre(U32.is_ge(kind, 2), U32.and(x, 128), x, kind)
 
 def Dt.fp8_to(bits: U32, +kind: U32) -> F32:
   F.F32.from_bits(fp8_decode(U32.and(bits, 255), kind))

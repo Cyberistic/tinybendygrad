@@ -27,9 +27,6 @@ def mx_zip2.go(a: List<&2, U32>, b: List<&2, U32>, acc: List<&2, List<&2, U32>>)
     case Nil{} _ <> _: Nil{}
     case _ <> _ Nil{}: Nil{}
 
-def mx_zip2(a: List<&2, U32>, b: List<&2, U32>) -> List<&2, List<&2, U32>>:
-  mx_zip2.go(a, b, Nil{})
-
 # `zip(a, b, c)` as TRIPLES, for `flatten((k, o, s) for ...)` (movement.py:613).
 def mx_zip3.go(a: List<&2, U32>, b: List<&2, U32>, c: List<&2, U32>, acc: List<&2, List<&2, U32>>) -> List<&2, List<&2, U32>>:
   match a b c:
@@ -45,9 +42,6 @@ def mx_ofd(o: U32, s: U32, d: U32) -> U32: U32.sub(U32.mul(o, s), d)
 def mx_isneg_ofd(o: U32, s: U32, d: U32) -> Bool: U32.is_lt(U32.mul(o, s), d)
 
 # `k * (i * f + d)` -- the dilation-extended window (movement.py:608 and :610,
-def mx_kid(k: U32, i: U32, f: U32, d: U32) -> U32:
-  U32.mul(k, U32.add(U32.mul(i, f), d))
-
 def mx_vec4s.go(a: List<&2, U32>, b: List<&2, U32>, c: List<&2, U32>, d: List<&2, U32>, n: List<&2, Bool>, acc: List<&2, U32>) -> List<&2, U32>:
   match a b c d n:
     case Nil{} Nil{} Nil{} Nil{} Nil{}: acc
@@ -86,11 +80,8 @@ def mx_pool_out(i: List<&2, U32>, d: List<&2, U32>, k: List<&2, U32>, s: List<&2
   mx_pool_out.go(i, d, k, s, Nil{})
 
 # `f_ = [smax(1, ceildiv(o*s - d, i)) for o,s,i,d in zip(o_,s_,i_,d_)]` (movement.py:605),
-def mx_fs.of(neg: Bool, o: U32, s: U32, d: U32, i: U32) -> U32:
-  mx_smax1(mx_ceildiv_s(neg, mx_ofd(o, s, d), i))
-
 def mx_fs(+o: U32, +s: U32, i: U32, +d: U32) -> U32:
-  mx_fs.of(mx_isneg_ofd(o, s, d), o, s, d, i)
+  mx_smax1(mx_ceildiv_s(mx_isneg_ofd(o, s, d), mx_ofd(o, s, d), i))
 
 def mx_pool_f.go(o: List<&2, U32>, s: List<&2, U32>, i: List<&2, U32>, d: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match o s i d:
@@ -109,7 +100,7 @@ def mx_pool_kid.go(k: List<&2, U32>, i: List<&2, U32>, f: List<&2, U32>, d: List
   match k i f d:
     case Nil{} Nil{} Nil{} Nil{}: acc
     case a <> t b <> u c <> v e <> r:
-      mx_pool_kid.go(t, u, v, r, List.append(&2, U32, acc, [mx_kid(a, b, c, e)]))
+      mx_pool_kid.go(t, u, v, r, List.append(&2, U32, acc, [U32.mul(a, U32.add(U32.mul(b, c), e))]))
     case Nil{} _ _ _ : Nil{}
     case _ Nil{} _ _ : Nil{}
     case _ _ Nil{} _ : Nil{}
@@ -159,55 +150,38 @@ def mxm_const_val.of(y: O.Arg) -> U32:
     case O.APy{v}: mxm_val(v)
     case _: 0
 
-def mxm_const_val(ar: O.Arena, i: U32) -> U32:
-  mxm_const_val.of(O.Node.arg(O.Arena.node(ar, i)))
-def mxm_nth(+srcs: List<&2, U32>, n: Nat) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, srcs, n), 0)
-
 def mxm_nth_u(+srcs: List<&2, U32>, ix: U32) -> U32:
-  mxm_nth(srcs, U32.to_nat(ix))
-
-def mxm_not_const(+ar: O.Arena, +srcs: List<&2, U32>, ix: U32) -> Bool:
-  Bool.not(mxm_is_const(ar, mxm_nth_u(srcs, ix)))
+  Maybe.default(&2, U32, List.get(&2, U32, srcs, U32.to_nat(ix)), 0)
 
 def mxm_as_shape.at(bad: Bool, +ar: O.Arena, +srcs: List<&2, U32>, ix: U32) -> List<&2, U32>:
   match bad:
     case True{}: Nil{}
-    case _: [mxm_const_val(ar, mxm_nth_u(srcs, ix))]
+    case _: [mxm_const_val.of(O.Node.arg(O.Arena.node(ar, mxm_nth_u(srcs, ix))))]
 
 def mxm_as_shape.go(k: Nat, +ar: O.Arena, +srcs: List<&2, U32>, +bad: Bool, acc: List<&2, U32>, +ix: U32) -> List<&2, U32>:
   match k:
     case 0n: acc
-    case 1n+p: mxm_as_shape.go(p, ar, srcs, Bool.or(bad, mxm_not_const(ar, srcs, ix)), List.append(&2, U32, acc, mxm_as_shape.at(bad, ar, srcs, ix)), U32.add(ix, 1))
+    case 1n+p: mxm_as_shape.go(p, ar, srcs, Bool.or(bad, Bool.not(mxm_is_const(ar, mxm_nth_u(srcs, ix)))), List.append(&2, U32, acc, mxm_as_shape.at(bad, ar, srcs, ix)), U32.add(ix, 1))
 def mxm_as_shape.of(+ar: O.Arena, +srcs: List<&2, U32>) -> List<&2, U32>:
   mxm_as_shape.go(List.length(&2, U32, srcs), ar, srcs, False{}, Nil{}, 0)
 
 # (ops.py:108) answers the BARE node for a length-1 shape, and CPython's `as_shape` (ops.py:806)
 def mxm_as_shape.sel(isconst: Bool, +ar: O.Arena, i: U32) -> List<&2, U32>:
   match isconst:
-    case True{}: [mxm_const_val(ar, i)]
+    case True{}: [mxm_const_val.of(O.Node.arg(O.Arena.node(ar, i)))]
     case _: mxm_as_shape.of(ar, O.Node.src(O.Arena.node(ar, i)))
 
 def mxm_as_shape(+ar: O.Arena, +i: U32) -> List<&2, U32>:
   mxm_as_shape.sel(mxm_is_const(ar, i), ar, i)
 
 # THE TABLE IS IN `.agents/slop/tables/mixin-movement-510.md` -- SECTION D -- `marg` (ops.py:814-819) and `_shape`'s movement arms (ops.py:409-431).
-def mxm_arg_op(op: O.Op) -> Bool:
-  O.op_in([O.OpsPERMUTE{}], op)
-
 # IS A MOVEMENT OP WHOSE `marg` IS A SHAPE -- RESHAPE and EXPAND.
-def mxm_dim_op(op: O.Op) -> Bool:
-  O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}], op)
-
-def mxm_pair_op(op: O.Op) -> Bool:
-  O.op_in([O.OpsPAD{}, O.OpsSHRINK{}], op)
-
 # `marg` (`ops.py:772`) reads PERMUTE's order from `src[1].as_shape`; the `arg` tuple is
 def mxm_ys(+ar: O.Arena, i: U32) -> List<&2, U32>:
   mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))
 
 def mxm_marg_pair(+ar: O.Arena, +i: U32) -> List<&2, List<&2, U32>>:
-  mx_zip2(mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)), mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(2)), 0)))
+  mx_zip2.go(mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)), mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(2)), 0)), Nil{})
 
 type MxMarg is Data:
   MDim{ds: List<&2, U32>, expand: Bool}
@@ -254,11 +228,8 @@ def mxm_marg.sel3(pair: Bool, +ar: O.Arena, i: U32) -> MxMarg:
     case True{}: MPair{mxm_marg_pair(ar, i)}
     case _: MDim{Nil{}, False{}}
 
-def mxm_expand(+ar: O.Arena, i: U32) -> Bool:
-  O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsEXPAND{})
-
 def mxm_marg.dim(+ar: O.Arena, +i: U32) -> MxMarg:
-  MDim{mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)), mxm_expand(ar, i)}
+  MDim{mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)), O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsEXPAND{})}
 
 def mxm_marg.sel2(dim: Bool, pair: Bool, +ar: O.Arena, i: U32) -> MxMarg:
   match dim:
@@ -271,23 +242,14 @@ def mxm_marg.sel(ord_: Bool, dim: Bool, pair: Bool, +ar: O.Arena, i: U32) -> MxM
     case _: mxm_marg.sel2(dim, pair, ar, i)
 
 def mxm_marg.of(+op: O.Op, +ar: O.Arena, i: U32) -> MxMarg:
-  mxm_marg.sel(mxm_arg_op(op), mxm_dim_op(op), mxm_pair_op(op), ar, i)
-
-def mxm_marg(+ar: O.Arena, +i: U32) -> MxMarg:
-  mxm_marg.of(O.Node.op(O.Arena.node(ar, i)), ar, i)
-
-def MxP.sz(p: List<&2, U32>) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, p, 1n), 0)
+  mxm_marg.sel(O.op_in([O.OpsPERMUTE{}], op), O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}], op), O.op_in([O.OpsPAD{}, O.OpsSHRINK{}], op), ar, i)
 
 # `xs[i] for i in marg` -- the PERMUTE arm (ops.py:417), with NO validity check.
-def mxm_pick(xs: List<&2, U32>, y: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, xs, U32.to_nat(y)), 0)
-
 # `xs[i] for i in marg` -- the PERMUTE arm (ops.py:417). `List.append` puts the
 def mxm_pick.go(+xs: List<&2, U32>, ys: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match ys:
     case Nil{}: acc
-    case y <> t: mxm_pick.go(xs, t, List.append(&2, U32, [mxm_pick(xs, y)], acc))
+    case y <> t: mxm_pick.go(xs, t, List.append(&2, U32, [Maybe.default(&2, U32, List.get(&2, U32, xs, U32.to_nat(y)), 0)], acc))
 
 def mxm_pick_all(xs: List<&2, U32>, ys: List<&2, U32>) -> List<&2, U32>:
   List.reverse(&2, U32, mxm_pick.go(xs, ys, Nil{}))
@@ -296,27 +258,15 @@ def mxm_pick_all(xs: List<&2, U32>, ys: List<&2, U32>) -> List<&2, U32>:
 def mxm_szs.go(+ps: List<&2, List<&2, U32>>, acc: List<&2, U32>) -> List<&2, U32>:
   match ps:
     case Nil{}: acc
-    case p <> t: mxm_szs.go(t, List.append(&2, U32, [MxP.sz(p)], acc))
-
-def mxm_szs(ps: List<&2, List<&2, U32>>) -> List<&2, U32>:
-  List.reverse(&2, U32, mxm_szs.go(ps, Nil{}))
+    case p <> t: mxm_szs.go(t, List.append(&2, U32, [Maybe.default(&2, U32, List.get(&2, U32, p, 1n), 0)], acc))
 
 # `tuple(self.marg) + ps` -- the EXPAND arm (ops.py:413). `mx_cat` is `xs ++ ys` and
-def mxm_shape.expand(m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
-  mx_cat(MxMarg.ds(m), ps)
-
 # `ps` unchanged -- the FLIP arm (ops.py:429) and the RESHAPE arm's `ps is None`
-def mxm_reshape_shape(m: MxMarg) -> List<&2, U32>:
-  MxMarg.ds(m)
-
 # `sorted(self.marg) != list(range(len(ps)))` (ops.py:415) -- the PERMUTE validity check, and
 def mxm_perm_lt.go(+ys: List<&2, U32>, +n: U32, sofar: Bool) -> Bool:
   match ys:
     case Nil{}: sofar
     case y <> t: mxm_perm_lt.go(t, n, Bool.and(sofar, U32.is_lt(y, n)))
-
-def mxm_perm_lt(ys: List<&2, U32>, +n: U32) -> Bool:
-  mxm_perm_lt.go(ys, n, True{})
 
 def mxm_mem.go(+ys: List<&2, U32>, +y: U32, sofar: Bool) -> Bool:
   match ys sofar:
@@ -324,28 +274,22 @@ def mxm_mem.go(+ys: List<&2, U32>, +y: U32, sofar: Bool) -> Bool:
     case _ True{}: True{}
     case z <> t _: mxm_mem.go(t, y, Bool.or(sofar, U32.is_eq(z, y)))
 
-def mxm_mem(+ys: List<&2, U32>, y: U32) -> Bool:
-  mxm_mem.go(ys, y, False{})
-
 def mxm_dup(+ys: List<&2, U32>, +seen: List<&2, U32>, dup: Bool) -> Bool:
   match ys:
     case Nil{}: dup
-    case y <> t: mxm_dup(t, List.append(&2, U32, seen, [y]), Bool.or(dup, mxm_mem(seen, y)))
-
-def mxm_perm_ok(lt: Bool, dup: Bool) -> Bool:
-  Bool.and(lt, Bool.not(dup))
+    case y <> t: mxm_dup(t, List.append(&2, U32, seen, [y]), Bool.or(dup, mxm_mem.go(seen, y, False{})))
 
 def mxm_len_u32(xs: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, xs))
 
 # THE TABLE IS IN `.agents/slop/tables/mixin-movement-763.md` -- THE WHOLE OF `_shape` FOR A MOVEMENT OP (ops.py:409-431), as a DISPATCH on the
 def mxm_shape.sel4(exp: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
   match exp:
-    case True{}: mxm_shape.expand(m, ps)
-    case _: mxm_reshape_shape(m)
+    case True{}: mx_cat(MxMarg.ds(m), ps)
+    case _: MxMarg.ds(m)
 
 def mxm_shape.sel3(pair: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
   match pair:
-    case True{}: mxm_szs(MxMarg.ps(m))
+    case True{}: List.reverse(&2, U32, mxm_szs.go(MxMarg.ps(m), Nil{}))
     case _: mxm_shape.sel4(MxMarg.is_expand(m), m, ps)
 
 # ops.py:416's validity check reused as the discriminator instead of as a guard. A
@@ -355,7 +299,7 @@ def mxm_shape.ord.sel(perm: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32
     case _: ps
 
 def mxm_shape.ord(+m: MxMarg, +ps: List<&2, U32>) -> List<&2, U32>:
-  mxm_shape.ord.sel(mxm_perm_ok(mxm_perm_lt(MxMarg.ys(m), mxm_len_u32(ps)), mxm_dup(MxMarg.ys(m), Nil{}, False{})), m, ps)
+  mxm_shape.ord.sel(Bool.and(mxm_perm_lt.go(MxMarg.ys(m), mxm_len_u32(ps), True{}), Bool.not(mxm_dup(MxMarg.ys(m), Nil{}, False{}))), m, ps)
 
 def mxm_shape.sel2(dim: Bool, pair: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
   match dim:
@@ -374,16 +318,10 @@ def mxm_shape(+m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
 def mx_pool_ni(k: List<&2, U32>) -> U32: mxm_len_u32(k)
 
 # `noop ++ o_ ++ k_`. `o_` (movement.py:604) is the only comprehension the OUTPUT depends on;
-def mx_shows.go(xs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
-  List.foldl(~&2, ~U32, ~List<&2, String>, (a: List<&2, String>) => (x: U32) => List.append(&2, String, a, [U32.show(x)]), xs, acc)
-
-def mx_show(xs: List<&2, U32>) -> String: String.join(mx_shows.go(xs, Nil{}), ",")
-
-def mx_pool_shape.join(lead: List<&2, U32>, out: List<&2, U32>, tail: List<&2, U32>) -> List<&2, U32>:
-  mx_cat(mx_cat(lead, out), tail)
+def mx_show(xs: List<&2, U32>) -> String: String.join(List.foldl(~&2, ~U32, ~List<&2, String>, (a: List<&2, String>) => (x: U32) => List.append(&2, String, a, [U32.show(x)]), xs, Nil{}), ",")
 
 def mx_pool_shape.of2(+lead: List<&2, U32>, +i: List<&2, U32>, +k: List<&2, U32>, s: List<&2, U32>, d: List<&2, U32>) -> List<&2, U32>:
-  mx_pool_shape.join(lead, mx_pool_out(i, d, k, s), k)
+  mx_cat(mx_cat(lead, mx_pool_out(i, d, k, s)), k)
 
 # movement.py:599 asserts against -- is what pins the `0` arm.
 def mx_dropn(+nd: U32, +ni: U32) -> U32:
@@ -399,9 +337,6 @@ def mx_pool_shape(+shp: List<&2, U32>, +k: List<&2, U32>, s: List<&2, U32>, d: L
 def G.ci(v: U32) -> O.Const: O.CInt{H.i64_of_i32(v)}
 
 # A STACK of CONSTs, which is `shape_to_shape_arg` (ops.py:104-110) for a length > 1.
-def G.mstack(+ar: O.Arena, +ys: List<&2, U32>) -> O.Found:
-  O.UOp.new(ar, O.OpsSTACK{}, ys, O.ANone{}, O.TNone{})
-
 # A RESHAPE, whose marg is `src[1].as_shape` (ops.py:815).
 def G.c1(+ar: O.Arena, v: U32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{G.ci(v)}, O.TNone{})
 
@@ -411,7 +346,7 @@ def G.stk4(+ar: O.Arena, a: U32, b: U32, c: U32, d: U32) -> O.Found:
   +a1 = G.c1(O.Found.ar(a0), b)
   +a2 = G.c1(O.Found.ar(a1), c)
   +a3 = G.c1(O.Found.ar(a2), d)
-  G.mstack(O.Found.ar(a3), [O.Found.i(a0), O.Found.i(a1), O.Found.i(a2), O.Found.i(a3)])
+  O.UOp.new(O.Found.ar(a3), O.OpsSTACK{}, [O.Found.i(a0), O.Found.i(a1), O.Found.i(a2), O.Found.i(a3)], O.ANone{}, O.TNone{})
 
 # `O.shape_arg`, WHICH IS UPSTREAM's `shape_to_shape_arg` (`ops.py:108-112`)
 def G.stkN(+ar: O.Arena, ys: List<&2, U32>) -> O.Found:
@@ -432,35 +367,26 @@ def mxw_buf(+ar: O.Arena, slot: U32, size: U32) -> T.Tensor:
 def mxw_stk.done(+ar: O.Arena, +acc: List<&2, U32>) -> O.Found:
   match acc:
     case v <> Nil{}: O.Found{ar, v}
-    case _: G.mstack(ar, acc)
+    case _: O.UOp.new(ar, O.OpsSTACK{}, acc, O.ANone{}, O.TNone{})
 
 def mxw_stk(+vs: List<&2, U32>, +ar: O.Arena, +acc: List<&2, U32>) -> O.Found:
   match vs:
     case Nil{}: mxw_stk.done(ar, acc)
     case v <> t: mxw_stk(t, O.Found.ar(G.c1(ar, v)), List.append(&2, U32, acc, [O.Found.i(G.c1(ar, v))]))
 
-def mxw_mv(op: O.Op) -> Bool:
-  O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPAD{}, O.OpsSHRINK{}, O.OpsPERMUTE{}], op)
-
-def mxw_dims(+ar: O.Arena, u: U32) -> List<&2, O.Sint>:
-  MO.mo_dims(F.folded(ar), u)
-
 def mxw_fold_shape.go(+ds: List<&2, O.Sint>, acc: List<&2, U32>) -> List<&2, U32>:
   match ds:
     case Nil{}: acc
     case d <> t: mxw_fold_shape.go(t, List.append(&2, U32, acc, [MO.mo_dim_u32(d)]))
 
-def mxw_fold_shape(ar: O.Arena, u: U32) -> List<&2, U32>:
-  mxw_fold_shape.go(mxw_dims(ar, u), Nil{})
-
 def mxw_shape_of(fuel: Nat, mv: Bool, +ar: O.Arena, +u: U32) -> List<&2, U32>:
   match fuel mv:
     case 0n _: Nil{}
-    case _ False{}: mxw_fold_shape(ar, u)
-    case 1n+p True{}: mxm_shape(mxm_marg(ar, u), mxw_shape_of(p, mxw_mv(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))
+    case _ False{}: mxw_fold_shape.go(MO.mo_dims(F.folded(ar), u), Nil{})
+    case 1n+p True{}: mxm_shape(mxm_marg.of(O.Node.op(O.Arena.node(ar, u)), ar, u), mxw_shape_of(p, O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPAD{}, O.OpsSHRINK{}, O.OpsPERMUTE{}], O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))
 
 def mxw_dims_of(+ar: O.Arena, +u: U32) -> List<&2, U32>:
-  mxw_shape_of(O.Arena.budget(ar), mxw_mv(O.Node.op(O.Arena.node(ar, u))), ar, u)
+  mxw_shape_of(O.Arena.budget(ar), O.op_in([O.OpsRESHAPE{}, O.OpsEXPAND{}, O.OpsPAD{}, O.OpsSHRINK{}, O.OpsPERMUTE{}], O.Node.op(O.Arena.node(ar, u))), ar, u)
 
 # (movement.py:185/:190/:194/:231/:254). It asks for ABSENCE of a difference rather than
 def mxw_len_nat(xs: List<&2, U32>) -> Nat: List.length(&2, U32, xs)
@@ -468,22 +394,16 @@ def mxw_len_nat(xs: List<&2, U32>) -> Nat: List.length(&2, U32, xs)
 def mxw_same(+ar: O.Arena, +ret: U32, +self: U32) -> Bool:
   O.eq_u32(mxw_dims_of(ar, ret), mxw_dims_of(ar, self))
 
-def mxw_count(+ar: O.Arena, +u: U32) -> U32:
-  U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, u)))
-
 def mxw_srcops.go(+ar: O.Arena, +ss: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match ss:
     case Nil{}: acc
     case s <> t: mxw_srcops.go(ar, t, List.append(&2, String, acc, [O.Ops.name(O.Node.op(O.Arena.node(ar, s)))]))
 
-def mxw_srcops(+ar: O.Arena, +ss: List<&2, U32>) -> List<&2, String>:
-  mxw_srcops.go(ar, ss, Nil{})
-
 def mxw_sig(+ar: O.Arena, +u: U32) -> String:
-  String.concat(["n=", U32.show(mxw_count(ar, u)),
+  String.concat(["n=", U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, u)))),
                   " op=", O.Ops.name(O.Node.op(O.Arena.node(ar, u))),
                   " nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
-                  " srcops=", String.join(mxw_srcops(ar, O.Node.src(O.Arena.node(ar, u))), "|")])
+                  " srcops=", String.join(mxw_srcops.go(ar, O.Node.src(O.Arena.node(ar, u)), Nil{}), "|")])
 
 def mxw_pick(same: Bool, +t: T.Tensor, +made: T.Tensor) -> T.Tensor:
   match same:
@@ -518,11 +438,8 @@ def mxw_permute(+t: T.Tensor, +ys: List<&2, U32>) -> T.Tensor:
            t, mxw_permute.go(t, ys))
 
 # --- pad / shrink (movement.py:186-212) ------------------------------------
-def mxw_pairs_new(+ar: O.Arena, +op: O.Op, +t: T.Tensor, +a: O.Found, +b: O.Found) -> O.Found:
-  O.UOp.new(ar, op, [T.Tensor.u(t), O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})
-
 def mxw_pairs_node2(+ar: O.Arena, +t: T.Tensor, +op: O.Op, +a: O.Found, +b: O.Found) -> T.Tensor:
-  T.tn_new(O.Found.ar(mxw_pairs_new(ar, op, t, a, b)), O.Found.i(mxw_pairs_new(ar, op, t, a, b)))
+  T.tn_new(O.Found.ar(O.UOp.new(ar, op, [T.Tensor.u(t), O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})), O.Found.i(O.UOp.new(ar, op, [T.Tensor.u(t), O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})))
 
 def mxw_pairs_node(+t: T.Tensor, +op: O.Op, +a: O.Found, +b: O.Found) -> T.Tensor:
   mxw_pairs_node2(O.Found.ar(b), t, op, a, b)
@@ -614,7 +531,7 @@ def mxf_axis.at(+ret: T.Tensor, small: Bool, +sh: List<&2, U32>, +axis: U32, +n:
 
 def mxf_axis(+ret: T.Tensor, +axis: U32) -> T.Tensor:
   +sh = mxw_dims_of(T.Tensor.ar(ret), T.Tensor.u(ret))
-  +n = mxm_pick(sh, axis)
+  +n = Maybe.default(&2, U32, List.get(&2, U32, sh, U32.to_nat(axis)), 0)
   mxf_axis.at(ret, U32.is_lt(n, 2), sh, axis, n)
 
 def mxf_flip.go(+axes: List<&2, U32>, +ret: T.Tensor) -> T.Tensor:

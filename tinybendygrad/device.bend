@@ -27,11 +27,8 @@ def bit(+m: Mk, ix: U32) -> Bool:
   U32.is_eq(U32.and(U32.shrn(Mk.m(m), U32.to_nat(U32.sub(ix, 1))), 1), 1)
 
 
-def part.at(m: Maybe<&2, String>) -> String:
-  Maybe.default(&2, String, m, "")
-
 def part(ix: String, k: Nat) -> String:
-  part.at(List.get(&2, String, String.split(ix, ':'), k))
+  Maybe.default(&2, String, List.get(&2, String, String.split(ix, ':'), k), "")
 
 # `ix.split(":", 1)[0]` -- `get_class`'s `x` (device.py:36), `is_disk_device`'s
 def head(ix: String) -> String:
@@ -176,14 +173,11 @@ def rm_suffix.go(+r: String, s: String, has: Bool) -> String:
 def rm_suffix(+r: String, +s: String) -> String:
   rm_suffix.go(r, s, String.ends_with(r, s))
 
-def go_keep(w: Bool, k: Bool) -> U32:
-  Bool.pick(U32, Bool.or(w, Bool.not(k)), 1, 0)
-
 def iface_filter(+m: Mk, es: List<&2, AEnt>, +want_mock: Bool, acc: U32) -> U32:
   match es:
     case Nil{}: acc
     case k <> t: iface_filter(m, t, want_mock,
-                              U32.add(acc, go_keep(want_mock, bit(m, AEnt.ix(k)))))
+                              U32.add(acc, Bool.pick(U32, Bool.or(want_mock, Bool.not(bit(m, AEnt.ix(k)))), 1, 0)))
 
 # device.py:55, `assert (dev:=next((d for d in self._devices if d not in
 def stems() -> List<&2, AEnt>:
@@ -196,13 +190,10 @@ def stems() -> List<&2, AEnt>:
 def legacy_off(+h: String) -> Bool:
   Bool.or(String.eq(h, "DISK"), String.eq(h, "NPY"))
 
-def go_dep(+m: Mk, h: String, ix: U32) -> U32:
-  Bool.pick(U32, Bool.and(bit(m, ix), Bool.not(legacy_off(h))), 1, 0)
-
 def deprecated(+m: Mk, es: List<&2, AEnt>, acc: U32) -> U32:
   match es:
     case Nil{}: acc
-    case +k <> t: deprecated(m, t, U32.add(acc, go_dep(m, AEnt.nm(k), AEnt.ix(k))))
+    case +k <> t: deprecated(m, t, U32.add(acc, Bool.pick(U32, Bool.and(bit(m, AEnt.ix(k)), Bool.not(legacy_off(AEnt.nm(k)))), 1, 0)))
 
 # THE PROFILE RECORDS, device.py:74-84. Four frozen dataclasses, and the only
 
@@ -278,9 +269,6 @@ def bar_bot() -> Bn:
 def bar_at(+ar: Bar, i: U32) -> Bn:
   Maybe.default(&1, Bn, bar_at.go(Bar.nodes(ar), U32.to_nat(i)), bar_bot())
 
-def bar_next(+ar: Bar) -> U32:
-  U32.from_nat(List.length(&2, Bn, Bar.nodes(ar)))
-
 def Bn.self_ix(+x: Bn) -> U32:
   match x:
     case Bn{self_ix, dev, size, dt, off, base, has_base, addr, sp}: self_ix
@@ -345,14 +333,11 @@ def bnew.stamp(b: Bn, ix: U32) -> Bn:
     case Bn{self_ix, dev, size, dt, off, base, has_base, addr, sp}:
       Bn{ix, dev, size, dt, off, base, has_base, addr, sp}
 
-def bnew.grow(ns: List<&2, Bn>, b: Bn, ix: U32) -> Bar:
-  Bar{List.append(&2, Bn, ns, [bnew.stamp(b, ix)])}
-
 def bnew.of(+ar: Bar) -> BFound:
-  BFound{ar, U32.sub(bar_next(ar), 1)}
+  BFound{ar, U32.sub(U32.from_nat(List.length(&2, Bn, Bar.nodes(ar))), 1)}
 
 def bnew(+ar: Bar, b: Bn) -> BFound:
-  bnew.of(bnew.grow(Bar.nodes(ar), b, bar_next(ar)))
+  bnew.of(Bar{List.append(&2, Bn, Bar.nodes(ar), [bnew.stamp(b, U32.from_nat(List.length(&2, Bn, Bar.nodes(ar))))])})
 
 def root(dev: U32, size: U32, dt: S.Dt, sp: Bspec) -> Bn:
   Bn{0, dev, size, dt, 0, 0, False{}, 0, sp}
@@ -387,11 +372,8 @@ type Cap is Data:
   Cap{cap: U32, size: U32, ext: Bool}
 
 # device.py:189, `GlobalCounters.mem_used += self.nbytes` and the per-device
-def go_add_same(+b: Bn, dev: U32) -> Bool:
-  U32.is_eq(Bn.dev(b), dev)
-
 def go_add2(+b: Bn, dev: U32) -> U32:
-  Bool.pick(U32, go_add_same(b, dev), nbytes.go(b), 0)
+  Bool.pick(U32, U32.is_eq(Bn.dev(b), dev), nbytes.go(b), 0)
 
 def mem_used(+ar: Bar, ixs: List<&2, U32>, +dev: U32, acc: U32) -> U32:
   match ixs:
@@ -457,12 +439,9 @@ def needs_compile(ck: Bool, hit: Bool) -> Bool:
 type Amt is Data:
   Amt{n: U32, a: U32}
 
-def round_up2(a: U32, q: U32) -> U32:
-  U32.div(q, a)
-
 def round_up.go(x: Amt) -> U32:
   match x:
-    case Amt{n, +a}: U32.mul(round_up2(a, U32.add(n, U32.sub(a, 1))), a)
+    case Amt{n, +a}: U32.mul(U32.div(U32.add(n, U32.sub(a, 1)), a), a)
 
 def round_up(n: U32, a: U32) -> U32:
   round_up.go(Amt{n, a})
@@ -486,17 +465,11 @@ def go_slot.go(e: Ent) -> Sig:
   match e:
     case Ent{+off, +k}: Sig{round_up(off, k), U32.add(round_up(off, k), k)}
 
-def go_slot(off: U32, k: U32) -> Sig:
-  go_slot.go(Ent{off, k})
-
-def isig.step(s: Sig, acc: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, acc, [Sig.at(s)])
-
 def isig.go(sig: List<&2, U32>, +off: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match sig:
     case Nil{}: acc
-    case +k <> t: isig.go(t, Sig.next(go_slot(off, k)),
-                         isig.step(go_slot(off, k), acc))
+    case +k <> t: isig.go(t, Sig.next(go_slot.go(Ent{off, k})),
+                         List.append(&2, U32, acc, [Sig.at(go_slot.go(Ent{off, k}))]))
 
 def iter_sig(sig: List<&2, U32>) -> List<&2, U32>:
   isig.go(sig, 0, Nil{})
@@ -610,16 +583,10 @@ def link_scan.go(es: List<&2, Lk>, +k1: String, +k2: String, a1: LkHit, a2: LkHi
                        Bool.pick(LkHit, String.eq(name, k1), LkHit{True{}, kind, buf}, a1),
                        Bool.pick(LkHit, String.eq(name, k2), LkHit{True{}, kind, buf}, a2))
 
-def link_scan(es: List<&2, Lk>, +k1: String, +k2: String) -> LkTwo:
-  link_scan.go(es, k1, k2, LkHit{False{}, 2, 0}, LkHit{False{}, 2, 0})
-
 def link_resolve(regs: List<&2, Lk>, name: Maybe<&2, String>, dev: String, hook: Hook) -> LkRes:
   match name:
     case None{}: LkRes{0, 2, 0}
-    case Some{+n}: link_two(1, link_scan(regs, n, to_name([dev, n])), hook)
-
-def lk_ar16(+ar: Bar) -> Bar:
-  BFound.ar(bnew(ar, root(7, 16, S.uint8(), spec())))
+    case Some{+n}: link_two(1, link_scan.go(regs, n, to_name([dev, n]), LkHit{False{}, 2, 0}, LkHit{False{}, 2, 0}), hook)
 
 def lk_ar64.go(n: Nat, +ar: Bar) -> Bar:
   match n:
@@ -627,4 +594,4 @@ def lk_ar64.go(n: Nat, +ar: Bar) -> Bar:
     case 1n+m: lk_ar64.go(m, BFound.ar(bnew(ar, root(7, 64, S.uint8(), spec()))))
 
 def lk_arena() -> Bar:
-  lk_ar16(lk_ar64.go(6n, BFound.ar(bnew(bar_empty(), bar_bot()))))
+  BFound.ar(bnew(lk_ar64.go(6n, BFound.ar(bnew(bar_empty(), bar_bot()))), root(7, 16, S.uint8(), spec())))

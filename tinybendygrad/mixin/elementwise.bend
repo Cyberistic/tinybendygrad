@@ -24,9 +24,6 @@ def ew_is_invalid.go(op: O.Op, arg: O.Arg) -> Bool:
     case O.OpsCONST{} O.APy{O.CInvalid{}}: True{}
     case _ _: False{}
 
-def ew_is_invalid(+fx: F.Folded, +b: U32) -> Bool:
-  ew_is_invalid.go(O.Node.op(O.Arena.node(F.Folded.ar(fx), b)), O.Node.arg(O.Arena.node(F.Folded.ar(fx), b)))
-
 def ew_is_const(+fx: F.Folded, +b: U32) -> Bool:
   O.eq_op(O.Node.op(O.Arena.node(F.Folded.ar(fx), b)), O.OpsCONST{})
 
@@ -35,9 +32,6 @@ def ew_of(+f: O.Found) -> T.Tensor:
 
 def ew_fx(+t: T.Tensor) -> F.Folded:
   F.folded(T.Tensor.ar(t))
-
-def ew_dt(+t: T.Tensor) -> S.Dt:
-  W.wk_dt(ew_fx(t), T.Tensor.u(t))
 
 # `t.cast(dt)` -- mixin/dtype.py:19, `self if self.dtype == dt else
 def ew_cast.at(+ar: O.Arena, +t: T.Tensor, +dt: S.Dt) -> T.Tensor:
@@ -133,7 +127,7 @@ def ew_promote(+ar: O.Arena, +t: T.Tensor, +od: S.Dt) -> T.Tensor:
   +fx = F.folded(ar)
   +b = ew_base(fx, T.Tensor.u(t))
   +dt = W.wk_dt(fx, T.Tensor.u(t))
-  ew_promote.at(ew_is_invalid(fx, b), Bool.and(W.dt_weak(dt), ew_is_const(fx, b)),
+  ew_promote.at(ew_is_invalid.go(O.Node.op(O.Arena.node(F.Folded.ar(fx), b)), O.Node.arg(O.Arena.node(F.Folded.ar(fx), b))), Bool.and(W.dt_weak(dt), ew_is_const(fx, b)),
     O.eq_dt(dt, wd), ar, t, od, wd)
 
 # `_broadcasted` -- elementwise.py:24-34, and `_binop` -- elementwise.py:36.
@@ -206,12 +200,9 @@ def ew_dt_max_i64.of(m: Maybe<&2, U32>, d: H.I64) -> H.I64:
     case Some{v}: H.i64_of_i32(v)
     case _: d
 
-def ew_dt_max_i64(+t: T.Tensor) -> H.I64:
-  ew_dt_max_i64.of(ew_dt_max(t), H.i64_of_i32(4294967295))
-
 def ew_xor_const(un: Bool, +t: T.Tensor) -> T.Tensor:
   match un:
-    case True{}: ew_binop(O.OpsXOR{}, t, ECon{O.CInt{ew_dt_max_i64(t)}}, False{})
+    case True{}: ew_binop(O.OpsXOR{}, t, ECon{O.CInt{ew_dt_max_i64.of(ew_dt_max(t), H.i64_of_i32(4294967295))}}, False{})
     case _: ew_binop(O.OpsXOR{}, t, ECon{O.CInt{H.i64_of_i32(4294967295)}}, False{})
 
 def ew_bitwise_not.go(b: Bool, un: Bool, +t: T.Tensor) -> T.Tensor:
@@ -291,16 +282,13 @@ def ew_floor(+t: T.Tensor) -> T.Tensor:
   ew_where.of(l, ETen{bm1}, ETen{bb})
 
 def ew_needs_float(+t: T.Tensor) -> Bool:
-  +dt = ew_dt(t)
+  +dt = W.wk_dt(ew_fx(t), T.Tensor.u(t))
   Bool.or(S.Dt.is_int(dt), S.Dt.is_bool(dt))
 
 def ew_cast_if_int.at(need: Bool, +t: T.Tensor) -> T.Tensor:
   match need:
     case True{}: ew_cast(t, S.single())
     case _: t
-
-def ew_cast_if_int(+t: T.Tensor) -> T.Tensor:
-  ew_cast_if_int.at(ew_needs_float(t), t)
 
 def ew_div_round(rm: Rm, +d: T.Tensor) -> T.Tensor:
   match rm:
@@ -309,7 +297,7 @@ def ew_div_round(rm: Rm, +d: T.Tensor) -> T.Tensor:
     case _: d
 
 def ew_div_float(rm: Rm, +a: T.Tensor, +b: T.Tensor) -> T.Tensor:
-  +c = ew_cast_if_int(a)
+  +c = ew_cast_if_int.at(ew_needs_float(a), a)
   +r = ew_reciprocal(ew_rebase(T.Tensor.ar(c), b))
   ew_div_round(rm, ew_alu2(O.OpsMUL{}, c, r))
 
@@ -425,10 +413,7 @@ def ew_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
   O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
     False{}, None{}, None{}, False{}, None{}, None{}}
 
-def ew_buf(+ar: O.Arena, dt: S.Dt) -> O.Found:
-  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{ew_buf.arg(0, dt)}, O.TNone{})
-
-def ew_i32(ar: O.Arena) -> O.Found: ew_buf(ar, S.int32())
+def ew_i32(ar: O.Arena) -> O.Found: O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{ew_buf.arg(0, S.int32())}, O.TNone{})
 
 def ew_ci(ar: O.Arena, v: U32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
 
@@ -498,9 +483,9 @@ def ew_exp.mul(+t: T.Tensor, +c: F32) -> T.Tensor:
   ew_mul2(t, ew_ct(ew_cf(T.Tensor.ar(t), c)), False{})
 
 def ew_exp(+t: T.Tensor) -> T.Tensor:
-  +d1 = F.least_upper_float(ew_dt(t))
+  +d1 = F.least_upper_float(W.wk_dt(ew_fx(t), T.Tensor.u(t)))
   +a = ew_cast(t, d1)
-  +b = ew_cast(a, F.least_upper.of(ew_dt(a), S.single()))
+  +b = ew_cast(a, F.least_upper.of(W.wk_dt(ew_fx(a), T.Tensor.u(a)), S.single()))
   ew_cast(ew_exp2(ew_exp.mul(b, ew_k.inv_log2())), d1)
 
 # THE ACTIVATION FAMILY -- elementwise.py:672-1068. Upstream has EIGHTEEN

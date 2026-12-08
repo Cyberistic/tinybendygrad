@@ -55,49 +55,27 @@ def W4.o1(+q: W4) -> U32:
   H.ceildiv_u32(U32.sub(W4.i1(q), U32.mul(W4.d1(q), U32.sub(W4.k1(q), 1))), W4.s1(q))
 
 # shrink for stride is possible"                                  movement.py:621-622
-def W4.f0(+q: W4) -> U32:
-  U32.max(1, H.ceildiv_u32(U32.sub(U32.mul(W4.o0(q), W4.s0(q)), W4.d0(q)), W4.i0(q)))
-def W4.f1(+q: W4) -> U32:
-  U32.max(1, H.ceildiv_u32(U32.sub(U32.mul(W4.o1(q), W4.s1(q)), W4.d1(q)), W4.i1(q)))
-
 # sz = k*(i*f + d) -- the size the axis is shrunk to            movement.py:626
 def W4.sz0(+q: W4) -> U32:
-  U32.mul(W4.k0(q), U32.add(U32.mul(W4.i0(q), W4.f0(q)), W4.d0(q)))
+  U32.mul(W4.k0(q), U32.add(U32.mul(W4.i0(q), U32.max(1, H.ceildiv_u32(U32.sub(U32.mul(W4.o0(q), W4.s0(q)), W4.d0(q)), W4.i0(q)))), W4.d0(q)))
 def W4.sz1(+q: W4) -> U32:
-  U32.mul(W4.k1(q), U32.add(U32.mul(W4.i1(q), W4.f1(q)), W4.d1(q)))
+  U32.mul(W4.k1(q), U32.add(U32.mul(W4.i1(q), U32.max(1, H.ceildiv_u32(U32.sub(U32.mul(W4.o1(q), W4.s1(q)), W4.d1(q)), W4.i1(q)))), W4.d1(q)))
 
 #                                                               movement.py:623-624
 def W4.kk0(+q: W4) -> U32:
-  H.ceildiv_u32(U32.mul(W4.k0(q), U32.add(U32.mul(W4.i0(q), W4.f0(q)), W4.d0(q))), W4.i0(q))
+  H.ceildiv_u32(U32.mul(W4.k0(q), U32.add(U32.mul(W4.i0(q), U32.max(1, H.ceildiv_u32(U32.sub(U32.mul(W4.o0(q), W4.s0(q)), W4.d0(q)), W4.i0(q)))), W4.d0(q))), W4.i0(q))
 def W4.kk1(+q: W4) -> U32:
-  H.ceildiv_u32(U32.mul(W4.k1(q), U32.add(U32.mul(W4.i1(q), W4.f1(q)), W4.d1(q))), W4.i1(q))
+  H.ceildiv_u32(U32.mul(W4.k1(q), U32.add(U32.mul(W4.i1(q), U32.max(1, H.ceildiv_u32(U32.sub(U32.mul(W4.o1(q), W4.s1(q)), W4.d1(q)), W4.i1(q)))), W4.d1(q))), W4.i1(q))
 
 # `noop` -- movement.py:618 `noop = [None] * (self.ndim - len(k_))`
 def W4.lead(+q: W4) -> List<&2, U32>: [W4.b0(q), W4.b1(q)]
 
-def W4.lift(+q: W4) -> List<&2, U32>:
-  [W4.b0(q), W4.b1(q), 1, W4.i0(q), 1, W4.i1(q)]
-def W4.tiled(+q: W4) -> List<&2, U32>:
-  [W4.b0(q), W4.b1(q), W4.kk0(q), W4.i0(q), W4.kk1(q), W4.i1(q)]
-def W4.jn(+q: W4) -> List<&2, U32>:
-  [W4.b0(q), W4.b1(q), U32.mul(W4.kk0(q), W4.i0(q)), U32.mul(W4.kk1(q), W4.i1(q))]
-
 # `noop ++ [k*(i*f+d)]` -- the SHRINK sizes                     movement.py:626
-def W4.szp(+q: W4) -> List<&2, U32>:
-  pool_sh(W4.lead(q), [W4.sz0(q), W4.sz1(q)])
-
 # `noop ++ flatten((k, i*f+d))`                                  movement.py:627
 def W4.kz(+q: W4) -> List<&2, U32>: [W4.k0(q), W4.sz0(q), W4.k1(q), W4.sz1(q)]
 
 # `noop ++ flatten((k, o*s))` and `noop ++ flatten((k, o, s))`   movement.py:629
-def W4.os(+q: W4) -> List<&2, U32>:
-  pool_sh(W4.lead(q), [W4.k0(q), U32.mul(W4.o0(q), W4.s0(q)), W4.k1(q), U32.mul(W4.o1(q), W4.s1(q))])
-def W4.kos(+q: W4) -> List<&2, U32>:
-  [W4.k0(q), W4.o0(q), W4.s0(q), W4.k1(q), W4.o1(q), W4.s1(q)]
-
 # `noop ++ flatten((k, o, 1))` and `noop ++ flatten((k, o))`    movement.py:630
-def W4.ko1(+q: W4) -> List<&2, U32>:
-  pool_sh(W4.lead(q), [W4.k0(q), W4.o0(q), 1, W4.k1(q), W4.o1(q), 1])
 def W4.ko(+q: W4) -> List<&2, U32>: [W4.k0(q), W4.o0(q), W4.k1(q), W4.o1(q)]
 
 # movement.py:632 `x.permute(*range(len(noop)), *[len(noop) + i*2 + 1 for i in
@@ -105,24 +83,24 @@ def W4.perm(+q: W4) -> List<&2, U32>: [0, 1, 3, 5, 2, 4]
 
 # `_pool` (movement.py:614-632), TWO SPATIAL AXES, in upstream's own order.
 def pool_rep.rp(+t: T.Tensor, +q: W4) -> T.Tensor:
-  CR.cr_expand(MX.mxw_reshape(t, W4.lift(q)), W4.tiled(q))
-def pool_rep.put(+x: T.Tensor, +q: W4) -> T.Tensor: MX.mxw_reshape(x, W4.jn(q))
+  CR.cr_expand(MX.mxw_reshape(t, [W4.b0(q), W4.b1(q), 1, W4.i0(q), 1, W4.i1(q)]), [W4.b0(q), W4.b1(q), W4.kk0(q), W4.i0(q), W4.kk1(q), W4.i1(q)])
+def pool_rep.put(+x: T.Tensor, +q: W4) -> T.Tensor: MX.mxw_reshape(x, [W4.b0(q), W4.b1(q), U32.mul(W4.kk0(q), W4.i0(q)), U32.mul(W4.kk1(q), W4.i1(q))])
 def pool_rep(+t: T.Tensor, +q: W4) -> T.Tensor: pool_rep.put(pool_rep.rp(t, q), q)
 
 # movement.py:626  x = x.shrink_to(noop ++ [k*(i*f+d)])
-def pool_shr(+t: T.Tensor, +q: W4) -> T.Tensor: MX.mxw_shrink(t, [0, 0, 0, 0], W4.szp(q))
+def pool_shr(+t: T.Tensor, +q: W4) -> T.Tensor: MX.mxw_shrink(t, [0, 0, 0, 0], pool_sh(W4.lead(q), [W4.sz0(q), W4.sz1(q)]))
 
 # movement.py:627  x = x.reshape(noop ++ flatten((k, i*f+d)))
 def pool_resh0(+t: T.Tensor, +q: W4) -> T.Tensor:
   MX.mxw_reshape(t, pool_sh(W4.lead(q), W4.kz(q)))
 
 # movement.py:629  x = x.shrink_to(noop ++ flatten((k, o*s))).reshape(...)
-def pool_str(+t: T.Tensor, +q: W4) -> T.Tensor: MX.mxw_shrink(t, [0, 0, 0, 0], W4.os(q))
+def pool_str(+t: T.Tensor, +q: W4) -> T.Tensor: MX.mxw_shrink(t, [0, 0, 0, 0], pool_sh(W4.lead(q), [W4.k0(q), U32.mul(W4.o0(q), W4.s0(q)), W4.k1(q), U32.mul(W4.o1(q), W4.s1(q))]))
 def pool_resh1(+t: T.Tensor, +q: W4) -> T.Tensor:
-  MX.mxw_reshape(t, pool_sh(W4.lead(q), W4.kos(q)))
+  MX.mxw_reshape(t, pool_sh(W4.lead(q), [W4.k0(q), W4.o0(q), W4.s0(q), W4.k1(q), W4.o1(q), W4.s1(q)]))
 
 # movement.py:630  x = x.shrink_to(noop ++ flatten((k, o, 1))).reshape(...)
-def pool_kd(+t: T.Tensor, +q: W4) -> T.Tensor: MX.mxw_shrink(t, [0, 0, 0, 0, 0, 0], W4.ko1(q))
+def pool_kd(+t: T.Tensor, +q: W4) -> T.Tensor: MX.mxw_shrink(t, [0, 0, 0, 0, 0, 0], pool_sh(W4.lead(q), [W4.k0(q), W4.o0(q), 1, W4.k1(q), W4.o1(q), 1]))
 def pool_resh2(+t: T.Tensor, +q: W4) -> T.Tensor:
   MX.mxw_reshape(t, pool_sh(W4.lead(q), W4.ko(q)))
 
@@ -130,10 +108,8 @@ def pool_resh2(+t: T.Tensor, +q: W4) -> T.Tensor:
 def pool_perm(+t: T.Tensor, +q: W4) -> T.Tensor: MX.mxw_permute(t, W4.perm(q))
 
 # movement.py:629-630 folded into two defs so the chain is READABLE, and that is
-def pool_nd.mid(+t: T.Tensor, +q: W4) -> T.Tensor:
-  pool_resh1(pool_str(pool_resh0(pool_shr(pool_rep(t, q), q), q), q), q)
 def pool_nd(+t: T.Tensor, +q: W4) -> T.Tensor:
-  pool_perm(pool_resh2(pool_kd(pool_nd.mid(t, q), q), q), q)
+  pool_perm(pool_resh2(pool_kd(pool_resh1(pool_str(pool_resh0(pool_shr(pool_rep(t, q), q), q), q), q), q), q), q)
 
 # `max_pool2d` (mixin/op.py:1333-1376), THE UNPADDED ARM.
 
@@ -164,20 +140,11 @@ def BN.sh(+q: BN) -> List<&2, U32>:
     case BN{c, h, w}: [1, c, 1, 1]
 
 # op.py:1695  x = self - mean.reshape(shape)
-def pool_bn.cen(+x: T.Tensor, +m: T.Tensor, +q: BN) -> T.Tensor:
-  MO.mo_sub(x, MX.mxw_reshape(m, BN.sh(q)))
 # op.py:1696  if weight is not None: x = x * weight.reshape(shape)
-def pool_bn.wt(+x: T.Tensor, +w: T.Tensor, +q: BN) -> T.Tensor:
-  MO.mo_mul(x, MX.mxw_reshape(w, BN.sh(q)))
 # op.py:1697  ret = x.mul(invstd.reshape(shape) if len(invstd.shape) == len(axis_) else invstd)
-def pool_bn.iv(+x: T.Tensor, +v: T.Tensor, +q: BN) -> T.Tensor:
-  MO.mo_mul(x, MX.mxw_reshape(v, BN.sh(q)))
 # op.py:1698  return (ret + bias.reshape(shape)) if bias is not None else ret
-def pool_bn.bi(+x: T.Tensor, +b: T.Tensor, +q: BN) -> T.Tensor:
-  MO.mo_add(x, MX.mxw_reshape(b, BN.sh(q)))
-
 def pool_bn(+x: T.Tensor, +w: T.Tensor, +b: T.Tensor, +m: T.Tensor, +iv: T.Tensor, +q: BN) -> T.Tensor:
-  pool_bn.bi(pool_bn.iv(pool_bn.wt(pool_bn.cen(x, m, q), w, q), iv, q), b, q)
+  MO.mo_add(MO.mo_mul(MO.mo_mul(MO.mo_sub(x, MX.mxw_reshape(m, BN.sh(q))), MX.mxw_reshape(w, BN.sh(q))), MX.mxw_reshape(iv, BN.sh(q))), MX.mxw_reshape(b, BN.sh(q)))
 
 # `batch_var.add(self.eps).rsqrt()` (nn/__init__.py:59). `mo_rsqrt` IS NOT A DEF
 # `calc_stats` (nn/__init__.py:41-50) -- the two means and the centred square

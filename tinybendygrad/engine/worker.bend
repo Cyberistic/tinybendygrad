@@ -1,9 +1,6 @@
 # worker.bend -- tinygrad/engine/worker.py:55. The worker PROCESS POOL: a generic pool of
 import Base
 
-def w_na(xs: List<&2, Arg>) -> U32:
-  U32.from_nat(List.length(&2, Arg, xs))
-
 type Arg is Data:
   AU32{v: U32}
   AStr{s: String}
@@ -23,11 +20,8 @@ def Task.args(x: Task) -> List<&2, Arg>:
   match x:
     case Task{tag, name, args}: args
 
-def Task.nargs(x: Task) -> U32:
-  w_na(Task.args(x))
-
 def sch_one(+t: Task) -> String:
-  String.concat([U32.show(Task.tag(t)), ":", Task.name(t), "/", U32.show(Task.nargs(t))])
+  String.concat([U32.show(Task.tag(t)), ":", Task.name(t), "/", U32.show(U32.from_nat(List.length(&2, Arg, Task.args(t))))])
 
 def sch_puts(xs: List<&2, Task>, acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -68,11 +62,8 @@ def mclear_str.go(m: Maybe<&2, String>) -> String:
     case Some{s}: s
     case _: "None"
 
-def mclear_str.at(present: Bool, +m: Maybe<&2, String>) -> String:
-  Bool.pick(String, present, mclear_str.go(m), "None")
-
 def m_clear_str(+m: Maybe<&2, String>) -> String:
-  mclear_str.at(has_str(m), m)
+  Bool.pick(String, has_str(m), mclear_str.go(m), "None")
 
 def fs(x: Mod) -> String:
   m_clear_str(Mod.file(x))

@@ -273,9 +273,6 @@ def by.n(k: Nat, bs: List<&2, U32>, acc: List<&2, U32>) -> Nx:
     case 1n+p h <> t: by.n(p, t, h <> acc)
 
 
-def u32get(xs: List<&2, U32>, n: Nat) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, xs, n), 0)
-
 # continuation bytes wanted, 0..3
 def utf8.want(+b: U32) -> Nat:
   Bool.pick(Nat, U32.is_lt(b, 128), 0n,
@@ -292,9 +289,6 @@ def utf8.cp(+b: U32, +c1: U32, +c2: U32, c3: U32) -> U32:
           U32.add(U32.shln(U32.and(c1, 63), 12n),
             U32.add(U32.shln(U32.and(c2, 63), 6n), U32.and(c3, 63)))))))
 
-def s.cons(h: Char, t: String) -> String:
-  SCon{h, t}
-
 def utf8.go(k: Nat, bs: List<&2, U32>, acc: String) -> String:
   match k bs:
     case 0n _: acc
@@ -302,12 +296,12 @@ def utf8.go(k: Nat, bs: List<&2, U32>, acc: String) -> String:
     case 1n+p +b <> t:
       +x = by.n(utf8.want(b), t, Nil{})
       utf8.go(p, Nx.rs(x),
-        s.cons(Char.from_u32(utf8.cp(b, u32get(Nx.gt(x), 0n), u32get(Nx.gt(x), 1n), u32get(Nx.gt(x), 2n))), acc))
+        SCon{Char.from_u32(utf8.cp(b, Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 0n), 0), Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 1n), 0), Maybe.default(&2, U32, List.get(&2, U32, Nx.gt(x), 2n), 0))), acc})
 
 def s.rev(s: String, acc: String) -> String:
   match s:
     case SNil{}: acc
-    case SCon{h, t}: s.rev(t, s.cons(h, acc))
+    case SCon{h, t}: s.rev(t, SCon{h, acc})
 
 def utf8.of(+bs: List<&2, U32>) -> String:
   s.rev(utf8.go(List.length(&2, U32, bs), bs, SNil{}), SNil{})
@@ -476,9 +470,6 @@ def blk.quant(t: U32) -> Maybe<&1, Blk>:
     case 2: Some{Blk{32, 18}}
     case _: None{}
 
-def blk.ofn(sz: U32) -> Maybe<&1, Blk>:
-  Some{Blk{1, sz}}
-
 def blk.mof(q: Maybe<&1, Blk>) -> Maybe<&1, Blk>:
   match q:
     case Some{+b}: Some{b}
@@ -486,7 +477,7 @@ def blk.mof(q: Maybe<&1, Blk>) -> Maybe<&1, Blk>:
 
 def blk.of(m: Maybe<&1, U32>, t: U32) -> Maybe<&1, Blk>:
   match m:
-    case Some{sz}: blk.ofn(sz)
+    case Some{sz}: Some{Blk{1, sz}}
     case None{}: blk.mof(blk.quant(t))
 
 def blk.ofb(m: Maybe<&1, Blk>, t: U32) -> U32:

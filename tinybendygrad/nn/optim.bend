@@ -37,9 +37,6 @@ def numel.of(m: Maybe<&2, List<&2, O.Sint>>) -> U32:
     case Some{ds}: H.prod_u32(numel.go(ds))
     case None{}: 0
 
-def op_numel(+t: T.Tensor) -> U32:
-  numel.of(T.tn_dims(t))
-
 #   params, buffers, device, param_dtype, fused, lr, pos_params   (optim.py:13-22)
 
 type Optim is Data:
@@ -91,19 +88,13 @@ def op_filter.of(want: Bool, xs: List<&2, T.Tensor>) -> List<&2, U32>:
 
 # (optim.py:22) -- the exclusive prefix sum of the parameter SIZES with the
 
-def op_last.idx(xs: List<&2, U32>) -> Nat:
-  Nat.sub(List.length(&2, U32, xs), 1n)
-
 def op_last(+xs: List<&2, U32>) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, xs, op_last.idx(xs)), 0)
-
-def op_acc.push(+acc: List<&2, U32>, x: T.Tensor) -> List<&2, U32>:
-  List.append(&2, U32, acc, [U32.add(op_last(acc), op_numel(x))])
+  Maybe.default(&2, U32, List.get(&2, U32, xs, Nat.sub(List.length(&2, U32, xs), 1n)), 0)
 
 def op_acc.go(xs: List<&2, T.Tensor>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
     case Nil{}: acc
-    case x <> t: op_acc.go(t, op_acc.push(acc, x))
+    case x <> t: op_acc.go(t, List.append(&2, U32, acc, [U32.add(op_last(acc), numel.of(T.tn_dims(x)))]))
 
 def op_acc(params: List<&2, T.Tensor>) -> List<&2, U32>:
   op_acc.go(params, [0])
@@ -119,9 +110,6 @@ def op_pos.of(fused: Bool, params: List<&2, T.Tensor>) -> List<&2, U32>:
 # `self.param_dtype = to_dtype(getenv("OPTIM_DTYPE", "float32"))` (optim.py:17).
 
 #    dtype=least_upper_dtype(dtypes.default_float, dtypes.f32))` (optim.py:20).
-
-def op_lr_dtype(default_float: S.Dt) -> S.Dt:
-  DT.least_upper_dtypes([default_float, S.single()])
 
 # `_new_optim_param` -- optim.py:24-27. THREE arms, and the arm selector is a
 
@@ -147,7 +135,7 @@ def op_nop.arm(fused: Bool, dev: S.Dev, szs: List<&2, U32>, pp: List<&2, U32>) -
     case False{} S.D1{tag}: map_nzs(szs)
 
 def op_numel_u(ar: O.Arena, u: U32) -> U32:
-  op_numel(T.tn_wrap_uop(ar, u))
+  numel.of(T.tn_dims(T.tn_wrap_uop(ar, u)))
 
 def op_nop.sizes(+ar: O.Arena, xs: List<&2, U32>) -> List<&2, U32>:
   match xs:
@@ -199,7 +187,7 @@ def op_new(+params: List<&2, T.Tensor>, dev: Maybe<&2, S.Dev>, pdt: Maybe<&1, S.
   op_new.of(True{}, Optim{O.Arena.empty(),
     op_filter.of(True{}, params), op_filter.of(False{}, params),
     Maybe.default(&2, S.Dev, dev, S.D1{0}),
-    Maybe.default(&1, S.Dt, pdt, op_lr_dtype(dflt)),
+    Maybe.default(&1, S.Dt, pdt, DT.least_upper_dtypes([dflt, S.single()])),
     fused, lr, op_pos.of(fused, params),
     b, b1, b2, eps, wd, lam, b1_t, b2_t, m, v,
     mom, ns_steps, ns_coeffs, nesterov, classic, pre_wd, tcoef})
@@ -209,9 +197,6 @@ type Upd is Data:
 
 # `OptimizerGroup` -- optim.py:62-71. It does NOT call `super().__init__` (the
 
-def op_group.cat(xs: List<&2, U32>, ys: List<&2, U32>) -> List<&2, U32>:
-  H.flatten_u32([xs, ys])
-
 def op_group.params(o: Optim) -> List<&2, U32>:
   match o:
     case Optim{ar, params, buffers, device, param_dtype, fused, lr, pos_params, b, b1, b2, eps, wd, adam, b1_t, b2_t, m, v, momentum, ns_steps, ns_coeffs, nesterov, classic, pre_wd, tcoef}: params
@@ -219,17 +204,14 @@ def op_group.params(o: Optim) -> List<&2, U32>:
 def op_group.gather(xs: List<&2, Optim>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
     case Nil{}: acc
-    case x <> t: op_group.gather(t, op_group.cat(op_group.params(x), acc))
+    case x <> t: op_group.gather(t, H.flatten_u32([op_group.params(x), acc]))
 
 # `zero_grad` on the GROUP -- optim.py:70, `[o.zero_grad() for o in
-
-def op_grad_zero(u: U32) -> U32:
-  T.Tensor.u(T.Tensor.grad_set(T.tn_wrap_uop(O.Arena.empty(), u), 0))
 
 def op_zg_u(xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
     case Nil{}: acc
-    case x <> t: op_zg_u(t, List.append(&2, U32, acc, [op_grad_zero(x)]))
+    case x <> t: op_zg_u(t, List.append(&2, U32, acc, [T.Tensor.u(T.Tensor.grad_set(T.tn_wrap_uop(O.Arena.empty(), x), 0))]))
 
 # `schedule_step` -- optim.py:41-57, the fused arm's SLICE BOUNDS and the return.
 
@@ -247,12 +229,9 @@ def op_f32(ar: O.Arena, v: F32) -> T.Tensor:
 def op_add(+a: T.Tensor, +b: T.Tensor) -> T.Tensor:
   T.tn_binop(a, b, O.OpsADD{})
 
-def op_mul.node(ar: O.Arena, a: U32, b: U32) -> T.Tensor:
-  T.tn_alu.of(ar, a, O.OpsMUL{}, [b])
-
 # `self * self` -- elementwise.py:575 `square`, and the SAME index twice.
 def op_square(ar: O.Arena, +a: U32) -> T.Tensor:
-  op_mul.node(ar, a, a)
+  T.tn_alu.of(ar, a, O.OpsMUL{}, [a])
 
 # `lhs * rhs` -- elementwise.py:125 `__mul__`, the same merge rule as `op_add`. The ORDER
 def op_mul_l(+a: T.Tensor, +b: T.Tensor) -> T.Tensor:
@@ -263,18 +242,12 @@ def op_where(+q: T.Tensor, +x: T.Tensor, y: F32) -> T.Tensor:
   T.tn_where(q, x, T.tn_const(op_ar(x), O.CFloat{y}))
 
 # `sqrt` -- elementwise.py:480, `self.alu(Ops.SQRT)`. A ZERO-src node, and `op_trust`
-def op_sqrt.node(ar: O.Arena, a: U32) -> T.Tensor:
-  T.tn_alu.of(ar, a, O.OpsSQRT{}, Nil{})
-
 def op_sqrt(+a: T.Tensor) -> T.Tensor:
-  op_sqrt.node(op_ar(a), T.Tensor.u(a))
+  T.tn_alu.of(op_ar(a), T.Tensor.u(a), O.OpsSQRT{}, Nil{})
 
 # `reciprocal` -- elementwise.py:460, `self.alu(Ops.RECIP)`.
-def op_recip.node(ar: O.Arena, a: U32) -> T.Tensor:
-  T.tn_alu.of(ar, a, O.OpsRECIP{}, Nil{})
-
 def op_recip(+a: T.Tensor) -> T.Tensor:
-  op_recip.node(op_ar(a), T.Tensor.u(a))
+  T.tn_alu.of(op_ar(a), T.Tensor.u(a), O.OpsRECIP{}, Nil{})
 
 # `a / b` -- elementwise.py:250, `a.alu(Ops.MUL, b.reciprocal())`. THERE IS NO DIVISION ALU
 def op_div_t(+a: T.Tensor, +b: T.Tensor) -> T.Tensor:
@@ -295,11 +268,8 @@ def op_neg(+a: T.Tensor) -> T.Tensor:
 def op_apply(+t: T.Tensor, up: U32) -> T.Tensor:
   op_add(t, op_neg(T.tn_wrap_uop(op_ar(t), up)))
 
-def op_cast.id(m: Maybe<&2, T.Tensor>, d: T.Tensor) -> T.Tensor:
-  Maybe.default(&2, T.Tensor, m, d)
-
 def op_cast(+t: T.Tensor, dt: S.Dt) -> T.Tensor:
-  op_cast.id(T.tn_cast.of(op_ar(t), Some{T.Tensor.u(t)}, Some{dt}), t)
+  Maybe.default(&2, T.Tensor, T.tn_cast.of(op_ar(t), Some{T.Tensor.u(t)}, Some{dt}), t)
 
 # `LARS._step` -- optim.py:109-129, in SOURCE ORDER. Eight `if`s in Python and each
 
@@ -309,33 +279,18 @@ def op_ndim.of(m: Maybe<&2, List<&2, O.Sint>>) -> Nat:
     case Some{ds}: List.length(&2, O.Sint, ds)
     case None{}: 0n
 
-def op_ndim(t: T.Tensor) -> Nat:
-  op_ndim.of(T.tn_dims(t))
-
-def op_axes.push(acc: List<&2, U32>, n: Nat) -> List<&2, U32>:
-  List.append(&2, U32, acc, [U32.from_nat(n)])
-
 def op_axes.go(+n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
-    case 1n+p: op_axes.go(p, op_axes.push(acc, n))
-
-def op_axes(n: Nat) -> List<&2, U32>:
-  op_axes.go(n, Nil{})
-
-def op_sum.axes(ar: O.Arena, a: U32) -> Nat:
-  op_ndim(T.tn_wrap_uop(ar, a))
+    case 1n+p: op_axes.go(p, List.append(&2, U32, acc, [U32.from_nat(n)]))
 
 def op_sum(+ar: O.Arena, +a: U32) -> T.Tensor:
-  T.tn_alu.put(T.tn_rop(ar, a, O.OpsADD{}, op_axes(op_sum.axes(ar, a))))
+  T.tn_alu.put(T.tn_rop(ar, a, O.OpsADD{}, op_axes.go(op_ndim.of(T.tn_dims(T.tn_wrap_uop(ar, a))), Nil{})))
 
 # `r1 = t.detach().square().sum().sqrt()` -- optim.py:113. `square` is elementwise.py:575,
 def op_normsq(+a: T.Tensor) -> T.Tensor:
   +s = op_square(op_ar(a), T.Tensor.u(a))
   op_sqrt(op_sum(T.Tensor.ar(s), T.Tensor.u(s)))
-
-def op_normsq_u(+ar: O.Arena, +a: U32) -> T.Tensor:
-  op_normsq(T.tn_wrap_uop(ar, a))
 
 # THE FLOAT-ON-THE-LEFT MULTIPLY. `tcoef * r1` (optim.py:115) and
 def op_mulf(ar: O.Arena, v: F32, +a: T.Tensor) -> T.Tensor:
@@ -343,30 +298,15 @@ def op_mulf(ar: O.Arena, v: F32, +a: T.Tensor) -> T.Tensor:
 
 # THE TRUST RATIO, optim.py:115, and it is the only place in this file where the
 
-def op_trust.den(+ar: O.Arena, +r1: T.Tensor, +r2: T.Tensor, wd: F32) -> T.Tensor:
-  op_add(r2, op_mulf(ar, wd, r1))
-
-def op_trust.ratio(+ar: O.Arena, +r1: T.Tensor, +r2: T.Tensor, wd: F32, tcoef: F32) -> T.Tensor:
-  op_div_t(op_mulf(ar, tcoef, r1), op_trust.den(ar, r1, r2, wd))
-
-def op_trust.inner(+ar: O.Arena, +q: T.Tensor, +r1: T.Tensor, +r2: T.Tensor, wd: F32, tcoef: F32) -> T.Tensor:
-  op_where(q, op_trust.ratio(ar, r1, r2, wd, tcoef), 1.0)
-
 def op_trust.else_(+ar: O.Arena, +r1: T.Tensor, +r2: T.Tensor, wd: F32, tcoef: F32) -> T.Tensor:
-  op_trust.inner(ar, op_cmplt1(ar, r2), r1, r2, wd, tcoef)
+  op_where(op_cmplt1(ar, r2), op_div_t(op_mulf(ar, tcoef, r1), op_add(r2, op_mulf(ar, wd, r1))), 1.0)
 
 def op_trust.outer(+ar: O.Arena, +q: T.Tensor, +r1: T.Tensor, +r2: T.Tensor, wd: F32, tcoef: F32) -> T.Tensor:
   op_where(q, op_trust.else_(op_ar(q), r1, r2, wd, tcoef), 1.0)
 
-def op_trust.r1(+ar: O.Arena, t: U32) -> T.Tensor:
-  op_normsq(op_detach(ar, t))
-
-def op_trust.r2(+ar: O.Arena, g: U32) -> T.Tensor:
-  op_normsq_u(ar, g)
-
 def op_trust(+ar: O.Arena, +t: U32, g: U32, wd: F32, tcoef: F32) -> T.Tensor:
-  op_trust.outer(ar, op_cmplt1(ar, op_trust.r1(ar, t)),
-    op_trust.r1(ar, t), op_trust.r2(ar, g), wd, tcoef)
+  op_trust.outer(ar, op_cmplt1(ar, op_normsq(op_detach(ar, t))),
+    op_normsq(op_detach(ar, t)), op_normsq(T.tn_wrap_uop(ar, g)), wd, tcoef)
 
 # `if self.pre_wd and self.wd > 0: g = g + self.wd * t.detach()` -- optim.py:117
 def op_prewd(+ar: O.Arena, g: U32, t: U32, wd: F32) -> T.Tensor:
@@ -377,12 +317,9 @@ def op_lr_mul(+ar: O.Arena, g: U32, +r: T.Tensor, lr: U32) -> T.Tensor:
   op_mul_l(op_mul_l(T.tn_wrap_uop(ar, g), r), T.tn_wrap_uop(ar, lr))
 
 # `self.b[i].assign(self.momentum * self.b[i] + g)` -- optim.py:121. The ASSIGN SPINE is
-def op_mom.mix(+ar: O.Arena, +b: U32, g: U32, momentum: F32) -> T.Tensor:
-  op_add(op_mulf(ar, momentum, T.tn_wrap_uop(ar, b)), T.tn_wrap_uop(ar, g))
-
 # the assign spine is built on the mix's arena (`T.Tensor.ar(m)`): the ADD grew it, so the
 def op_mom(+ar: O.Arena, +b: U32, g: U32, momentum: F32) -> T.Tensor:
-  +m = op_mom.mix(ar, b, g, momentum)
+  +m = op_add(op_mulf(ar, momentum, T.tn_wrap_uop(ar, b)), T.tn_wrap_uop(ar, g))
   T.tn_alu.put(T.tn_assign_store(T.Tensor.ar(m), b, T.Tensor.u(m)))
 
 # `g = (g + self.momentum * self.b[i]) if self.nesterov else self.b[i]` -- optim.py:122
@@ -398,9 +335,6 @@ def op_postwd(+ar: O.Arena, g: U32, t: U32, lr: U32, wd: F32) -> T.Tensor:
 
 # `LAMB._step` -- optim.py:161-179. The structure is LARS's with a different numerator,
 
-def op_1mb(b: F32) -> F32:
-  F32.sub(1.0, b)
-
 # `(self.lr * r * up).cast(t.dtype)` -- optim.py:178.
 def op_lamb_up(+up: T.Tensor, r: T.Tensor, lr: T.Tensor) -> T.Tensor:
   op_cast(op_mul_l(op_mul_l(lr, r), up), S.single())
@@ -408,26 +342,20 @@ def op_lamb_up(+up: T.Tensor, r: T.Tensor, lr: T.Tensor) -> T.Tensor:
 # `(self.b1 * self.m[i] + (1.0 - self.b1) * g).cast(self.m[i].dtype)` -- optim.py:167
 def op_mstep(+ar: O.Arena, m: U32, g: U32, +b1: F32) -> T.Tensor:
   +a = op_mulf(ar, b1, T.tn_wrap_uop(ar, m))
-  op_cast(op_add(a, op_mulf(op_ar(a), op_1mb(b1), T.tn_wrap_uop(op_ar(a), g))), S.single())
+  op_cast(op_add(a, op_mulf(op_ar(a), F32.sub(1.0, b1), T.tn_wrap_uop(op_ar(a), g))), S.single())
 
 # `(self.b2 * self.v[i] + (1.0 - self.b2) * (g * g)).cast(...)` -- optim.py:168, and the
 def op_vstep(+ar: O.Arena, v: U32, +g: U32, +b2: F32) -> T.Tensor:
   +a = op_mulf(ar, b2, T.tn_wrap_uop(ar, v))
   +sq = op_square(op_ar(a), g)
-  op_cast(op_add(a, op_mulf(op_ar(sq), op_1mb(b2), sq)), S.single())
+  op_cast(op_add(a, op_mulf(op_ar(sq), F32.sub(1.0, b2), sq)), S.single())
 
 # `m_hat = self.m[i] / (1.0 - self.b1_t)` -- optim.py:169. `b1_t` is a TENSOR, so the
-def op_hat.den(+ar: O.Arena, +t: T.Tensor) -> T.Tensor:
-  op_add(T.tn_const(ar, O.CFloat{1.0}), op_neg(t))
-
-def op_hat.num(+ar: O.Arena, bt: U32) -> T.Tensor:
-  op_hat.den(ar, T.tn_wrap_uop(ar, bt))
-
 def op_mhat(+ar: O.Arena, m: U32, b1_t: U32) -> T.Tensor:
-  op_div_t(T.tn_wrap_uop(ar, m), op_hat.num(ar, b1_t))
+  op_div_t(T.tn_wrap_uop(ar, m), op_add(T.tn_const(ar, O.CFloat{1.0}), op_neg(T.tn_wrap_uop(ar, b1_t))))
 
 def op_vhat(+ar: O.Arena, v: U32, b2_t: U32) -> T.Tensor:
-  op_div_t(T.tn_wrap_uop(ar, v), op_hat.num(ar, b2_t))
+  op_div_t(T.tn_wrap_uop(ar, v), op_add(T.tn_const(ar, O.CFloat{1.0}), op_neg(T.tn_wrap_uop(ar, b2_t))))
 
 
 # --- the printers, and they are ABOVE every row that uses them ----------------

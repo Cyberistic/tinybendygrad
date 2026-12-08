@@ -42,9 +42,6 @@ def mo_dim_at(+fx: F.Folded, +i: U32, k: U32) -> U32:
   mo_dim_u32(Maybe.default(&2, O.Sint, List.get(&2, O.Sint, mo_dims(fx, i), U32.to_nat(k)), F.sint_of(1)))
 
 # NEGATIVE AXIS (UPSTREAM'S `_resolve_dim`, reduce.py:15), AND `mo_range` BUILDS
-def mo_at(+ds: List<&2, O.Sint>, +n: U32) -> U32:
-  U32.sub(n, U32.from_nat(List.length(&2, O.Sint, ds)))
-
 # `tuple(range(n))` -- `permute`'s identity test (movement.py:214) and
 def mo_range.go(n: Nat, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -109,9 +106,6 @@ def mo_weakconst.cls(cls: S.Cls, +isc: Bool) -> Bool:
     case S.CWeakFloat{}: isc
     case _: False{}
 
-def mo_weakconst(+fx: F.Folded, +t: T.Tensor) -> Bool:
-  mo_weakconst.cls(S.Dt.cls(W.wk_dt(fx, T.Tensor.u(t))), E.ew_is_const(fx, E.ew_base(fx, T.Tensor.u(t))))
-
 def mo_arena(+ar: O.Arena, +t: T.Tensor) -> T.Tensor: T.tn_new(ar, T.Tensor.u(t))
 
 def mo_remint.at(same: Bool, +fx: F.Folded, +t: T.Tensor, +wd: S.Dt) -> T.Tensor:
@@ -128,7 +122,7 @@ def mo_promote.at(inv: Bool, wc: Bool, same: Bool, +fx: F.Folded, +t: T.Tensor, 
 
 def mo_promote(+fx: F.Folded, +t: T.Tensor, +od: S.Dt) -> T.Tensor:
   +wd = W.weak_dtype(od)
-  mo_promote.at(F.is_invalid(F.Folded.ar(fx), T.Tensor.u(t)), mo_weakconst(fx, t),
+  mo_promote.at(F.is_invalid(F.Folded.ar(fx), T.Tensor.u(t)), mo_weakconst.cls(S.Dt.cls(W.wk_dt(fx, T.Tensor.u(t))), E.ew_is_const(fx, E.ew_base(fx, T.Tensor.u(t)))),
     D.md_dt_eq(W.wk_dt(fx, T.Tensor.u(t)), wd), fx, t, od, wd)
 
 # `_broadcasted` (elementwise.py:24-34) and `_binop` (:36), hoisted because W9 took
@@ -232,7 +226,7 @@ def mo_squeeze.go(+ds: List<&2, O.Sint>, +dim: U32, +n: U32, +acc: List<&2, O.Co
   match ds:
     case Nil{}: acc
     case c <> +t: mo_squeeze.go(t, dim, n,
-      Bool.pick(List<&2, O.Const>, U32.is_eq(mo_at(ds, n), dim), acc,
+      Bool.pick(List<&2, O.Const>, U32.is_eq(U32.sub(n, U32.from_nat(List.length(&2, O.Sint, ds))), dim), acc,
         List.append(&2, O.Const, acc, [mo_ki(mo_dim_u32(c))])))
 
 def mo_squeeze_dims(+t: T.Tensor, +dim: U32) -> List<&2, O.Const>:
@@ -276,14 +270,11 @@ def mo_iaxis.go(axis: List<&2, U32>, +i: U32) -> Bool:
 
 def mo_iaxis(+axis: List<&2, U32>, i: U32) -> Bool: mo_iaxis.go(axis, i)
 
-def mo_keep_one(inaxis: Bool, d: O.Sint) -> U32:
-  Bool.pick(U32, inaxis, 1, mo_dim_u32(d))
-
 def mo_keep_ds.go(+ds: List<&2, O.Sint>, +axis: List<&2, U32>, +n: U32, +acc: List<&2, O.Const>) -> List<&2, O.Const>:
   match ds:
     case Nil{}: acc
     case d <> +t: mo_keep_ds.go(t, axis, n,
-      List.append(&2, O.Const, acc, [mo_ki(mo_keep_one(mo_iaxis(axis, mo_at(ds, n)), d))]))
+      List.append(&2, O.Const, acc, [mo_ki(Bool.pick(U32, mo_iaxis(axis, U32.sub(n, U32.from_nat(List.length(&2, O.Sint, ds)))), 1, mo_dim_u32(d)))]))
 
 def mo_keep_ds(+t: T.Tensor, +axis: List<&2, U32>) -> List<&2, O.Const>:
   +ds = mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))
@@ -338,7 +329,7 @@ def mo_reduced.go(+ds: List<&2, O.Sint>, +axis: List<&2, U32>, +n: U32, +acc: U3
   match ds:
     case Nil{}: acc
     case d <> +t: mo_reduced.go(t, axis, n,
-      Bool.pick(U32, mo_iaxis(axis, mo_at(ds, n)), U32.mul(acc, mo_dim_u32(d)), acc))
+      Bool.pick(U32, mo_iaxis(axis, U32.sub(n, U32.from_nat(List.length(&2, O.Sint, ds)))), U32.mul(acc, mo_dim_u32(d)), acc))
 
 def mo_reduced(+t: T.Tensor, +axis: List<&2, U32>) -> U32:
   +ds = mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))
@@ -519,9 +510,6 @@ def mo_numel.go(+ds: List<&2, O.Sint>, +acc: List<&2, U32>) -> List<&2, U32>:
     case Nil{}: acc
     case d <> t: mo_numel.go(t, List.append(&2, U32, acc, [mo_dim_u32(d)]))
 
-def mo_numel(+t: T.Tensor) -> U32:
-  H.prod_u32(mo_numel.go(mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)), Nil{}))
-
 # `item` -- op.py:22-33. `assert self.numel() == 1; return self.data()[(0,)*len(self.shape)]`.
 type MoItem is Data:
   MoItVal{dt: S.Dt, v: O.Const}
@@ -535,9 +523,6 @@ def mo_item_const.of(op: O.Op, a: O.Arg) -> Maybe<&2, O.Const>:
         case O.APy{v}: Some{v}
         case _: None{}
     case _: None{}
-
-def mo_item_const(+t: T.Tensor) -> Maybe<&2, O.Const>:
-  mo_item_const.of(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.Node.arg(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))))
 
 def mo_item_bounds.of(m: Maybe<&2, H.I64>) -> Maybe<&1, H.I64>:
   match m:
@@ -563,7 +548,7 @@ def mo_item_read.c(c: Maybe<&2, O.Const>, +t: T.Tensor) -> MoItem:
     case Some{v}: mo_item_read.dt(T.tn_dtype(t), v)
     case None{}: MoItNoRead{}
 
-def mo_item_read(+t: T.Tensor) -> MoItem: mo_item_read.c(mo_item_const(t), t)
+def mo_item_read(+t: T.Tensor) -> MoItem: mo_item_read.c(mo_item_const.of(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.Node.arg(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t)))), t)
 
 def mo_item.of.p(one: Bool, +n: U32, +t: T.Tensor) -> MoItem:
   match one:
@@ -572,7 +557,7 @@ def mo_item.of.p(one: Bool, +n: U32, +t: T.Tensor) -> MoItem:
 
 def mo_item.of(+n: U32, +t: T.Tensor) -> MoItem: mo_item.of.p(U32.is_eq(n, 1), n, t)
 
-def mo_item(+t: T.Tensor) -> MoItem: mo_item.of(mo_numel(t), t)
+def mo_item(+t: T.Tensor) -> MoItem: mo_item.of(H.prod_u32(mo_numel.go(mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)), Nil{})), t)
 
 # `self.const_like(v)` -- creation.py:14 = ops.py:566-568: `UOp.const(v, self.dtype)`,
 def mo_kis.go(+ds: List<&2, O.Sint>, +acc: List<&2, O.Const>) -> List<&2, O.Const>:
@@ -630,13 +615,10 @@ def mo_isclose(+ar: O.Arena, +t: T.Tensor, +y: T.Tensor, rtol: F32, atol: F32, e
   mo_or(mo_or(fc, ioc), nc)
 
 # `all` -- reduce.py:117-132. `self.bool().max(axis, keepdim)`.
-def mo_all(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
-  mo_max(kd, mo_cast_t(t, S.boolean()), axis)
-
 # `allclose` -- op.py:1021. `self.isclose(other, ...).all()`.
 def mo_allclose(+ar: O.Arena, +t: T.Tensor, +y: T.Tensor, rtol: F32, atol: F32, eqnan: Bool) -> T.Tensor:
   +c = mo_isclose(ar, t, y, rtol, atol, eqnan)
-  mo_all(False{}, c, mo_ax_all(c))
+  mo_max(False{}, mo_cast_t(c, S.boolean()), mo_ax_all(c))
 
 # `logaddexp` -- elementwise.py:594-598.
 def mo_logaddexp(+t: T.Tensor, other: E.Ew) -> T.Tensor:
@@ -679,15 +661,12 @@ def mo_cval_of.op(op: O.Op, +ar: O.Arena, u: U32) -> String:
     case O.OpsCONST{}: String.concat(["=", mo_cval_of.arg(O.Node.arg(O.Arena.node(ar, u)))])
     case _: ""
 
-def mo_cval_of(+ar: O.Arena, +u: U32) -> String:
-  mo_cval_of.op(O.Node.op(O.Arena.node(ar, u)), ar, u)
-
 def mo_valsig.go(xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
   match xs:
     case Nil{}: acc
     case +u <> t: mo_valsig.go(t, ar, String.concat([acc,
       O.Ops.name.of(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
-      mo_cval_of(ar, u), " "]))
+      mo_cval_of.op(O.Node.op(O.Arena.node(ar, u)), ar, u), " "]))
 
 def mo_valsig.of(+ar: O.Arena, i: U32) -> String:
   +xs = O.UOp.toposort(O.Arena.budget(ar), ar, i)
@@ -720,19 +699,16 @@ def mo_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
   O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
     False{}, None{}, None{}, False{}, None{}, None{}}
 
-def mo_buf4(+ar: O.Arena, dt: S.Dt) -> O.Found:
-  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{mo_buf.arg(0, dt)}, O.TNone{})
-
 def mo_fx1d() -> T.Tensor:
-  +b = mo_buf4(O.Arena.empty(), S.single())
+  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{mo_buf.arg(0, S.single())}, O.TNone{})
   T.tn_wrap_uop(O.Found.ar(b), O.Found.i(b))
 
 def mo_i1d() -> T.Tensor:
-  +b = mo_buf4(O.Arena.empty(), S.int32())
+  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{mo_buf.arg(0, S.int32())}, O.TNone{})
   T.tn_wrap_uop(O.Found.ar(b), O.Found.i(b))
 
 def mo_fx2d() -> T.Tensor:
-  +b = mo_buf4(O.Arena.empty(), S.single())
+  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{mo_buf.arg(0, S.single())}, O.TNone{})
   +x = T.tn_wrap_uop(O.Found.ar(b), O.Found.i(b))
   +r = T.tn_mop(T.Tensor.ar(x), T.Tensor.u(x), O.OpsRESHAPE{}, T.ADims{[mo_ki(2), mo_ki(2)]})
   T.tn_new(O.Found.ar(r), O.Found.i(r))
@@ -748,13 +724,10 @@ def mo_fx2d() -> T.Tensor:
 
 # --- 22-25: the softmax family, and `t_two_rules`.
 
-def mo_shape.go(ds: List<&2, O.Sint>, acc: String) -> String:
-  List.foldl(~&2, ~O.Sint, ~String, (a: String) => (d: O.Sint) => String.concat([a, "(", U32.show(mo_dim_u32(d)), ")"]), ds, acc)
-
 def mo_shape.put(nm: String, sh: String, dt: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", sh, " ", dt]))
 
 def mo_shape(nm: String, +fx: F.Folded, +i: U32) -> IO(Unit):
-  mo_shape.put(nm, mo_shape.go(mo_dims(fx, i), ""), E.ew_dtnm(mo_dt(fx, i)))
+  mo_shape.put(nm, List.foldl(~&2, ~O.Sint, ~String, (a: String) => (d: O.Sint) => String.concat([a, "(", U32.show(mo_dim_u32(d)), ")"]), mo_dims(fx, i), ""), E.ew_dtnm(mo_dt(fx, i)))
 
 # TODO(p3) mixin/op.py:885 `argmax` -- blocked on `Tensor.arange` (op.py:166), whose port is

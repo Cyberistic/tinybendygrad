@@ -42,9 +42,6 @@ def nn_reduce.mem(+axis: List<&2, U32>, +i: U32) -> Bool:
     case Nil{}: False{}
     case a <> t: Bool.pick(Bool, U32.is_eq(a, i), True{}, nn_reduce.mem(t, i))
 
-def nn_reduce.at(+ds: List<&2, U32>, i: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, ds, U32.to_nat(i)), 0)
-
 def nn_reduce.rest.go(+ns: List<&2, U32>, +axis: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ns:
     case Nil{}: acc
@@ -52,26 +49,20 @@ def nn_reduce.rest.go(+ns: List<&2, U32>, +axis: List<&2, U32>, +acc: List<&2, U
       nn_reduce.rest.go(tail, axis,
         Bool.pick(List<&2, U32>, nn_reduce.mem(axis, i), acc, List.append(&2, U32, acc, [i])))
 
-def nn_reduce.rest(ns: List<&2, U32>, axis: List<&2, U32>) -> List<&2, U32>:
-  nn_reduce.rest.go(ns, axis, Nil{})
-
 # ops.py:633. IT IS NOT OPTIONAL: an axis of size 1 is excluded from the permute
 def nn_reduce.rn.go(+axis: List<&2, U32>, +ds: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match axis:
     case Nil{}: acc
     case a <> at:
       nn_reduce.rn.go(at, ds,
-        Bool.pick(List<&2, U32>, U32.is_eq(nn_reduce.at(ds, a), 1), acc,
+        Bool.pick(List<&2, U32>, U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, ds, U32.to_nat(a)), 0), 1), acc,
           List.append(&2, U32, acc, [a])))
-
-def nn_reduce.rn(axis: List<&2, U32>, ds: List<&2, U32>) -> List<&2, U32>:
-  nn_reduce.rn.go(axis, ds, Nil{})
 
 def nn_reduce.empty(rn: List<&2, U32>) -> Bool: U32.is_eq(nn_len32(rn), 0)
 
 # `self.permute(perm)` then `_rop`'s REDUCE -- ops.py:636-637. The axis handed to
 def nn_reduce.two(+t: T.Tensor, +rn: List<&2, U32>, +n: U32, op: O.Op) -> T.Tensor:
-  +p = M.mo_permute(t, List.concat(&2, U32, [rn, nn_reduce.rest(nn_range(n), rn)]))
+  +p = M.mo_permute(t, List.concat(&2, U32, [rn, nn_reduce.rest.go(nn_range(n), rn, Nil{})]))
   +r = T.tn_rop(T.Tensor.ar(p), T.Tensor.u(p), op, nn_range(nn_len32(rn)))
   T.tn_new(O.Found.ar(r), O.Found.i(r))
 
@@ -83,17 +74,11 @@ def nn_reduce.kept.go(+ns: List<&2, U32>, +axis: List<&2, U32>, +ds: List<&2, U3
     case i <> tail:
       nn_reduce.kept.go(tail, axis, ds,
         Bool.pick(List<&2, U32>, nn_reduce.mem(axis, i), acc,
-          List.append(&2, U32, acc, [nn_reduce.at(ds, i)])))
-
-def nn_reduce.kept(+ds: List<&2, U32>, +axis: List<&2, U32>) -> List<&2, U32>:
-  nn_reduce.kept.go(nn_range(nn_len32(ds)), axis, ds, Nil{})
+          List.append(&2, U32, acc, [Maybe.default(&2, U32, List.get(&2, U32, ds, U32.to_nat(i)), 0)])))
 
 # `if not len(reduce_axis): return self.reshape(kept)` -- ops.py:634. There is
-def nn_reduce.none(+t: T.Tensor, +kept: List<&2, U32>) -> T.Tensor:
-  M.mo_reshape(t, nn_ks(kept))
-
 def nn_reduce.pick(+rn: List<&2, U32>, +t: T.Tensor, +kept: List<&2, U32>, +n: U32, op: O.Op) -> T.Tensor:
-  Bool.pick(T.Tensor, nn_reduce.empty(rn), nn_reduce.none(t, kept), nn_reduce.two(t, rn, n, op))
+  Bool.pick(T.Tensor, nn_reduce.empty(rn), M.mo_reshape(t, nn_ks(kept)), nn_reduce.two(t, rn, n, op))
 
 # THE TABLE IS IN `.agents/slop/tables/nn-layers-225.md` -- `ret.reshape(kept) if axis != reduce_axis else ret` -- ops.py:638. APPLIED
 def nn_reduce.keep(kd: Bool, +src: T.Tensor, +r: T.Tensor,
@@ -103,9 +88,9 @@ def nn_reduce.keep(kd: Bool, +src: T.Tensor, +r: T.Tensor,
 def nn_reduce(+t: T.Tensor, +axis: List<&2, U32>, op: O.Op, kd: Bool) -> T.Tensor:
   +ds = Maybe.default(&2, List<&2, U32>, nn_shape(t), Nil{})
   +n = nn_len32(ds)
-  +rn = nn_reduce.rn(axis, ds)
-  +red = M.mo_reshape(nn_reduce.pick(rn, t, nn_reduce.kept(ds, axis), n, op),
-    nn_ks(nn_reduce.kept(ds, axis)))
+  +rn = nn_reduce.rn.go(axis, ds, Nil{})
+  +red = M.mo_reshape(nn_reduce.pick(rn, t, nn_reduce.kept.go(nn_range(nn_len32(ds)), axis, ds, Nil{}), n, op),
+    nn_ks(nn_reduce.kept.go(nn_range(nn_len32(ds)), axis, ds, Nil{})))
   nn_reduce.keep(kd, t, red, axis)
 
 # `sum` -- mixin/reduce.py:20, on top of `nn_reduce`. The HEAD is `mo_sum`'s own
@@ -119,22 +104,16 @@ def nn_sum(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
 def nn_relu(+x: T.Tensor) -> T.Tensor: T.tn_relu(x)
 
 # `dot` -- mixin/op.py:367-392 (the vendored `002630241`), the body line by line.
-def nn_dotk(+dx: U32, +dw: U32) -> U32:
-  Bool.to_u32(Bool.and(U32.is_ge(dx, 2), U32.is_ge(dw, 2)))
-
 # CPython's `x.shape[0:-1]` (op.py:390) is the other end: it keeps every dim
-def nn_tail_drop(+xs: List<&2, U32>, n: Nat) -> List<&2, U32>:
-  List.take(&2, U32, xs, Nat.sub(List.length(&2, U32, xs), n))
-
 # `x.shape[0:-1]` ++ `[1]*k` ++ `[x.shape[-1]]` -- :387.
 def nn_dot.xshape(+xs: List<&2, U32>, k: U32) -> List<&2, U32>:
   List.append(&2, U32, List.concat(&2, U32,
-    [nn_tail_drop(xs, 1n), H.make_tuple_rep(1, k)]),
+    [List.take(&2, U32, xs, Nat.sub(List.length(&2, U32, xs), 1n)), H.make_tuple_rep(1, k)]),
     [Maybe.default(&2, U32, List.last(&2, U32, xs), 0)])
 
 def nn_dot.wshape(+ws: List<&2, U32>, k: U32) -> List<&2, U32>:
   +dw = List.length(&2, U32, ws)
-  List.concat(&2, U32, [nn_tail_drop(ws, 2n), H.make_tuple_rep(1, k),
+  List.concat(&2, U32, [List.take(&2, U32, ws, Nat.sub(List.length(&2, U32, ws), 2n)), H.make_tuple_rep(1, k),
     List.drop(&2, U32, ws, Nat.sub(dw, Nat.min(dw, 2n)))])
 
 def nn_umin(a: U32, b: U32) -> U32: U32.min(a, b)
@@ -156,17 +135,14 @@ def nn_dot.dts(xdt: Maybe<&2, S.Dt>, wdt: Maybe<&2, S.Dt>) -> Maybe<&2, S.Dt>:
     case None{}: None{}
 
 # `mixin/reduce.py:20` hoisted (mixin/op.bend:797), downcast-and-cast-back
-def nn_dot.tail(+xw: T.Tensor, ax: U32, dt: S.Dt) -> T.Tensor:
-  M.mo_cast_t(nn_sum(False{}, xw, [ax]), dt)
-
 # CPython's SECOND REFUSAL IS AT `(x*w)`: `_broadcast_shape` (ops.py:80) RAISES
 def nn_dot.mul(+xr: T.Tensor, +wr: T.Tensor, ax: U32, dt: S.Dt) -> Maybe<&2, T.Tensor>:
   +xw = T.tn_mul(xr, wr)
   Maybe.bind(&2, List<&2, U32>, T.Tensor, nn_shape(xw),
-    s => Bool.pick(Maybe<&2, T.Tensor>, List.is_empty(&2, U32, s), None{}, Some{nn_dot.tail(xw, ax, dt)}))
+    s => Bool.pick(Maybe<&2, T.Tensor>, List.is_empty(&2, U32, s), None{}, Some{M.mo_cast_t(nn_sum(False{}, xw, [ax]), dt)}))
 
 def nn_dot.pair(+x: T.Tensor, +w: T.Tensor, +ax: List<&2, U32>, +bw: List<&2, U32>, dt: S.Dt) -> Maybe<&2, T.Tensor>:
-  +k = nn_dotk(nn_len32(ax), nn_len32(bw))
+  +k = Bool.to_u32(Bool.and(U32.is_ge(nn_len32(ax), 2), U32.is_ge(nn_len32(bw), 2)))
   +xs = nn_dot.xshape(ax, k)
   +ws = nn_dot.wshape(bw, k)
   +wr0 = M.mo_reshape(w, nn_ks(ws))
@@ -185,16 +161,13 @@ def nn_dot.guard(+ax: List<&2, U32>, +bw: List<&2, U32>) -> Bool:
       xl => Maybe.map(&2, U32, Bool, wl => U32.is_eq(xl, wl),
         List.get(&2, U32, bw, Nat.sub(dw, Nat.min(dw, 2n))))))
 
-def nn_dot.rd(+ax: List<&2, U32>, +bw: List<&2, U32>) -> Bool:
-  Bool.and(U32.is_gt(nn_len32(ax), 0), Bool.and(U32.is_gt(nn_len32(bw), 0), nn_dot.guard(ax, bw)))
-
 def nn_dot.body(dt: Maybe<&2, S.Dt>, +x: T.Tensor, +w: T.Tensor, ax: List<&2, U32>, bw: List<&2, U32>) -> Maybe<&2, T.Tensor>:
   match dt:
     case Some{d}: nn_dot.pair(x, w, ax, bw, d)
     case None{}: None{}
 
 def nn_dot.go(+x: T.Tensor, +w: T.Tensor, +ax: List<&2, U32>, +bw: List<&2, U32>) -> Maybe<&2, T.Tensor>:
-  Bool.pick(Maybe<&2, T.Tensor>, nn_dot.rd(ax, bw),
+  Bool.pick(Maybe<&2, T.Tensor>, Bool.and(U32.is_gt(nn_len32(ax), 0), Bool.and(U32.is_gt(nn_len32(bw), 0), nn_dot.guard(ax, bw))),
     nn_dot.body(nn_dot.dts(T.tn_dtype(x), T.tn_dtype(w)), x, w, ax, bw), None{})
 
 def nn_dot(+x: T.Tensor, +w: T.Tensor) -> Maybe<&2, T.Tensor>:
@@ -203,12 +176,6 @@ def nn_dot(+x: T.Tensor, +w: T.Tensor) -> Maybe<&2, T.Tensor>:
       bw => nn_dot.go(x, w, ax, bw)))
 
 # `nn.Linear.__call__` -- tinygrad/nn/__init__.py:180,
-def nn_transpose.put(+t: T.Tensor, ds: List<&2, U32>) -> T.Tensor:
-  M.mo_permute(t, List.set(&2, U32, List.set(&2, U32, nn_range(nn_len32(ds)), 0n, 1), 1n, 0))
-
-def nn_transpose(+t: T.Tensor) -> Maybe<&2, T.Tensor>:
-  Maybe.map(&2, List<&2, U32>, T.Tensor, ds => nn_transpose.put(t, ds), nn_shape(t))
-
 # `x.add(bias) if bias is not None else x` -- op.py:1269. The `tn_add` node's
 def nn_linear.add(+y: T.Tensor, bias: Maybe<&2, T.Tensor>) -> Maybe<&2, T.Tensor>:
   match bias:
@@ -216,7 +183,7 @@ def nn_linear.add(+y: T.Tensor, bias: Maybe<&2, T.Tensor>) -> Maybe<&2, T.Tensor
     case None{}: Some{y}
 
 def nn_linear(+x: T.Tensor, +w: T.Tensor, bias: Maybe<&2, T.Tensor>) -> Maybe<&2, T.Tensor>:
-  Maybe.bind(&2, T.Tensor, T.Tensor, nn_transpose(w),
+  Maybe.bind(&2, T.Tensor, T.Tensor, Maybe.map(&2, List<&2, U32>, T.Tensor, ds => M.mo_permute(w, List.set(&2, U32, List.set(&2, U32, nn_range(nn_len32(ds)), 0n, 1), 1n, 0)), nn_shape(w)),
     wt => Maybe.bind(&2, T.Tensor, T.Tensor, nn_dot(x, wt), d => nn_linear.add(d, bias)))
 
 # `conv2d` -- mixin/op.py:1562-1603. the wall named at `THE PORT's `nn/__init__.bend` WALL BLOCK`
@@ -276,17 +243,11 @@ def nn_pool.dil.go(+i: List<&2, U32>, +f: List<&2, U32>, +d: List<&2, U32>,
       List.append(&2, U32, acc, [U32.add(U32.mul(a, b), c)]))
     case _ _ _: acc
 
-def nn_pool.dil(i: List<&2, U32>, f: List<&2, U32>, d: List<&2, U32>) -> List<&2, U32>:
-  nn_pool.dil.go(i, f, d, Nil{})
-
 # `o * s` -- the STRIDED OUTPUT COUNT (movement.py:629), elementwise.
 def nn_zipmul.go(+a: List<&2, U32>, +b: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match a b:
     case x <> at y <> bt: nn_zipmul.go(at, bt, List.append(&2, U32, acc, [U32.mul(x, y)]))
     case _ _: acc
-
-def nn_zipmul(a: List<&2, U32>, b: List<&2, U32>) -> List<&2, U32>:
-  nn_zipmul.go(a, b, Nil{})
 
 # `flatten((k, o, s) for ...)` -- movement.py:629 -- the THREE entries of each
 def nn_zipcat3.go(+a: List<&2, U32>, +b: List<&2, U32>, +c: List<&2, U32>,
@@ -296,13 +257,7 @@ def nn_zipcat3.go(+a: List<&2, U32>, +b: List<&2, U32>, +c: List<&2, U32>,
       List.append(&2, U32, List.append(&2, U32, List.append(&2, U32, acc, [x]), [y]), [z]))
     case _ _ _: acc
 
-def nn_zipcat3(a: List<&2, U32>, b: List<&2, U32>, c: List<&2, U32>) -> List<&2, U32>:
-  nn_zipcat3.go(a, b, c, Nil{})
-
 # the noop axes, as the source's own dims.
-def nn_pool.noop(+padded: List<&2, U32>, nn: U32) -> List<&2, U32>:
-  List.take(&2, U32, padded, U32.to_nat(nn))
-
 def nn_pool.go(+t: T.Tensor, +padded: List<&2, U32>, +k: List<&2, U32>,
   +s: List<&2, U32>, +d: List<&2, U32>, +nd: U32, +ni: U32) -> T.Tensor:
   +nn = MX.mx_dropn(nd, ni)
@@ -310,14 +265,14 @@ def nn_pool.go(+t: T.Tensor, +padded: List<&2, U32>, +k: List<&2, U32>,
   +os = MX.mx_pool_out(iv, d, k, s)
   +fs = MX.mx_pool_f(os, s, iv, d)
   +sz = MX.mx_pool_kid(k, iv, fs, d)
-  +dl = nn_pool.dil(iv, fs, d)
-  +np = nn_pool.noop(padded, nn)
+  +dl = nn_pool.dil.go(iv, fs, d, Nil{})
+  +np = List.take(&2, U32, padded, U32.to_nat(nn))
   +a = nn_repeat(t, padded, MX.mx_cat(nn_ones(nn), MX.mx_pool_rep.go(k, sz, iv, Nil{})))
   +b = nn_shrink_to(a, MX.mx_cat(np, sz))
   +c = MX.mxw_reshape(b, MX.mx_cat(np, nn_zipcat(k, dl)))
-  +e = nn_shrink_to(c, MX.mx_cat(np, nn_zipcat(k, nn_zipmul(os, s))))
-  +f2 = MX.mxw_reshape(e, MX.mx_cat(np, nn_zipcat3(k, os, s)))
-  +g = nn_shrink_to(f2, MX.mx_cat(np, nn_zipcat3(k, os, nn_ones(ni))))
+  +e = nn_shrink_to(c, MX.mx_cat(np, nn_zipcat(k, nn_zipmul.go(os, s, Nil{}))))
+  +f2 = MX.mxw_reshape(e, MX.mx_cat(np, nn_zipcat3.go(k, os, s, Nil{})))
+  +g = nn_shrink_to(f2, MX.mx_cat(np, nn_zipcat3.go(k, os, nn_ones(ni), Nil{})))
   +h = MX.mxw_reshape(g, MX.mx_cat(np, nn_zipcat(k, os)))
   MX.mxw_permute(h, MX.mx_pool_perm(nn, ni))
 
@@ -342,9 +297,6 @@ def nn_pads.grp.go(+ps: List<&2, U32>, +acc: List<&2, List<&2, U32>>) -> List<&2
     case a <> b <> rest:
       nn_pads.grp.go(rest, List.append(&2, List<&2, U32>, acc, [[a, b]]))
     case _: acc
-
-def nn_pads.grp(ps: List<&2, U32>) -> List<&2, List<&2, U32>>:
-  List.reverse(&2, List<&2, U32>, nn_pads.grp.go(ps, Nil{}))
 
 # --- `_pad_constant(..., 0.0)` -- op.py:282-290 ------------------------------
 def nn_pad.his.go(+shp: List<&2, U32>, +pb: List<&2, U32>, +pa: List<&2, U32>,
@@ -380,15 +332,9 @@ def nn_cnv.axes.go(+hs: List<&2, U32>, +t: U32, +acc: List<&2, U32>) -> List<&2,
     case Nil{}: acc
     case h <> rest: nn_cnv.axes.go(rest, t, List.append(&2, U32, acc, [U32.sub(t, U32.add(h, 1))]))
 
-def nn_cnv.axes(t: U32, ni: U32) -> List<&2, U32>:
-  nn_cnv.axes.go(nn_range(U32.add(ni, 1)), t, Nil{})
-
-def nn_cnv.wt(groups: U32, rcout: U32, ni: U32, cin: U32, k: List<&2, U32>) -> List<&2, U32>:
-  List.concat(&2, U32, [[1, groups, rcout], nn_ones(ni), [cin], k])
-
 # `(x * w).sum([...], keepdim=True).reshape(bs, cout, *oyx)` -- :1585-1586.
 def nn_cnv.dot(+a: T.Tensor, +b: T.Tensor, +ni: U32, +ds: List<&2, U32>, dt: S.Dt) -> T.Tensor:
-  +r = nn_sum(True{}, T.tn_mul(a, b), nn_cnv.axes(U32.add(4, U32.mul(2, ni)), ni))
+  +r = nn_sum(True{}, T.tn_mul(a, b), nn_cnv.axes.go(nn_range(U32.add(ni, 1)), U32.add(4, U32.mul(2, ni)), Nil{}))
   MX.mxw_reshape(M.mo_cast_t(r, dt), ds)
 
 # --- `nn_conv2d` -- THE ENTRY, op.py:1591-1603 -----------------------------
@@ -396,25 +342,10 @@ def nn_pad.his(+pb: List<&2, U32>, +pa: List<&2, U32>, +xs: List<&2, U32>, nn: U
   +sp = List.drop(&2, U32, xs, U32.to_nat(U32.sub(nn_len32(xs), nn_len32(pb))))
   MX.mx_cat(List.take(&2, U32, xs, U32.to_nat(nn)), nn_pad.his.go(sp, pb, pa, Nil{}))
 
-def nn_conv.pad(+x: T.Tensor, +his: List<&2, U32>, +pb: List<&2, U32>, nn: U32) -> T.Tensor:
-  MX.mxw_pad(x, MX.mx_cat(nn_zeros(U32.to_nat(nn)), pb), his)
-
-def nn_cnv.pre(v: U32, bs: U32, groups: U32, cin: U32, p: List<&2, U32>, k: List<&2, U32>) -> List<&2, U32>:
-  List.concat(&2, U32, [[bs, groups, cin, v], p, k])
-
-def nn_cnv.out(bs: U32, cout: U32, p: List<&2, U32>) -> List<&2, U32>:
-  List.concat(&2, U32, [[bs, cout], p])
-
 # `Conv2d.__init__` builds `Tensor.uniform(out_channels, ...)` (nn/__init__.py:107)
-def nn_cnv.bias(cout: U32, ni: U32) -> List<&2, U32>:
-  List.concat(&2, U32, [[1, cout], nn_ones(ni)])
-
-def nn_cnv.add.put(+ret: T.Tensor, +b: T.Tensor, ds: List<&2, U32>) -> T.Tensor:
-  T.tn_add(ret, MX.mxw_reshape(b, ds))
-
 def nn_cnv.add(+ret: T.Tensor, bias: Maybe<&2, T.Tensor>, ni: U32, cout: U32) -> Maybe<&2, T.Tensor>:
   match bias:
-    case Some{b}: Some{nn_cnv.add.put(ret, b, nn_cnv.bias(cout, ni))}
+    case Some{b}: Some{T.tn_add(ret, MX.mxw_reshape(b, List.concat(&2, U32, [[1, cout], nn_ones(ni)])))}
     case None{}: Some{ret}
 
 def nn_cnv.build(dt: Maybe<&2, S.Dt>, +x: T.Tensor, +w: T.Tensor, +xs: List<&2, U32>,
@@ -433,12 +364,12 @@ def nn_cnv.build(dt: Maybe<&2, S.Dt>, +x: T.Tensor, +w: T.Tensor, +xs: List<&2, 
       +cout = nn_pad.at(ws, 0n)
       +cin = nn_pad.at(ws, 1n)
       +rcout = NN.nn_groups(cout, groups)
-      +p = nn_pool.go(nn_conv.pad(x, his, pb, nn), his, k, s_, d_, nd, ni)
-      +e = nn_expand(MX.mxw_reshape(p, nn_cnv.pre(1, bs, groups, cin, os, k)),
-        nn_cnv.pre(rcout, bs, groups, cin, os, k))
+      +p = nn_pool.go(MX.mxw_pad(x, MX.mx_cat(nn_zeros(U32.to_nat(nn)), pb), his), his, k, s_, d_, nd, ni)
+      +e = nn_expand(MX.mxw_reshape(p, List.concat(&2, U32, [[bs, groups, cin, 1], os, k])),
+        List.concat(&2, U32, [[bs, groups, cin, rcout], os, k]))
       Some{nn_cnv.dot(MX.mxw_permute(e, nn_cnv.perm(ni)),
-        MX.mxw_reshape(w, nn_cnv.wt(groups, rcout, ni, cin, k)), ni,
-        nn_cnv.out(bs, cout, os), d)}
+        MX.mxw_reshape(w, List.concat(&2, U32, [[1, groups, rcout], nn_ones(ni), [cin], k])), ni,
+        List.concat(&2, U32, [[bs, cout], os]), d)}
     case None{}: None{}
 
 def nn_conv2d.go(+x: T.Tensor, +w: T.Tensor, +xs: List<&2, U32>, +ws: List<&2, U32>,
@@ -446,7 +377,7 @@ def nn_conv2d.go(+x: T.Tensor, +w: T.Tensor, +xs: List<&2, U32>, +ws: List<&2, U
   bias: Maybe<&2, T.Tensor>) -> Maybe<&2, T.Tensor>:
   +ni = nn_len32(nn_cnv.k(ws))
   +nd = nn_len32(xs)
-  +gs = nn_pads.grp(nn_pads(padding, pad_v, U32.mul(2, ni)))
+  +gs = List.reverse(&2, List<&2, U32>, nn_pads.grp.go(nn_pads(padding, pad_v, U32.mul(2, ni)), Nil{}))
   +pb = nn_pad.pb.go(gs, Nil{})
   +cout = nn_pad.at(ws, 0n)
   Maybe.bind(&2, T.Tensor, T.Tensor,

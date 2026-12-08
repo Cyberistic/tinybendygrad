@@ -101,9 +101,6 @@ def ac.go(n: Nat, xs: List<&2, String>, a: Ac) -> Ac:
 
 def tail2.at(n: Nat, xs: List<&2, String>) -> U32: Ac.acc(ac.go(n, xs, Ac{0, 0}))
 
-def tail2.at2(+s: String) -> U32:
-  tail2.at(List.length(&2, String, String.split(s, SLASH_C())), String.split(s, SLASH_C()))
-
 def drop2.at(n: Nat, rooted: Bool, tail: U32, +s: String) -> String:
   match n:
     case 0n: ""
@@ -114,7 +111,7 @@ def drop2.at(n: Nat, rooted: Bool, tail: U32, +s: String) -> String:
 
 def drop2(+s: String) -> String:
   drop2.at(List.length(&2, String, String.split(s, SLASH_C())), String.starts_with(s, SLASH()),
-           tail2.at2(s), s)
+           tail2.at(List.length(&2, String, String.split(s, SLASH_C())), String.split(s, SLASH_C())), s)
 
 # nn/torch.py:3 `-- `PurePath.as_posix()`. A char fold and not a `String.replace`,
 def posix.put(+h: Char, +acc: List<&2, Char>) -> List<&2, Char>:

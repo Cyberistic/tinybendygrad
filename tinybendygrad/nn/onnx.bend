@@ -402,15 +402,9 @@ type OnnxNode is Data:
 def onx_row(nm: String, b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, "=", Bool.show(b)]))
 
-def onx_join.go(xs: List<&2, String>, acc: List<&2, String>) -> List<&2, String>:
-  List.foldl(~&2, ~String, ~List<&2, String>, (a: List<&2, String>) => (x: String) => List.append(&2, String, a, [x]), xs, acc)
+def onx_join(xs: List<&2, String>) -> String: String.join(List.foldl(~&2, ~String, ~List<&2, String>, (a: List<&2, String>) => (x: String) => List.append(&2, String, a, [x]), xs, Nil{}), ",")
 
-def onx_join(xs: List<&2, String>) -> String: String.join(onx_join.go(xs, Nil{}), ",")
-
-def onx_u32s.go(xs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
-  List.foldl(~&2, ~U32, ~List<&2, String>, (a: List<&2, String>) => (x: U32) => List.append(&2, String, a, [U32.show(x)]), xs, acc)
-
-def onx_u32s(xs: List<&2, U32>) -> String: String.join(onx_u32s.go(xs, Nil{}), ",")
+def onx_u32s(xs: List<&2, U32>) -> String: String.join(List.foldl(~&2, ~U32, ~List<&2, String>, (a: List<&2, String>) => (x: U32) => List.append(&2, String, a, [U32.show(x)]), xs, Nil{}), ",")
 
 def onx_odt_codes() -> List<&2, U32>: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 16]
 def onx_at_codes() -> List<&2, U32>: [1, 2, 3, 4, 5, 6, 7, 8]
@@ -539,10 +533,7 @@ def onx_odt_inv_real.go(cs: List<&2, U32>, acc: Bool) -> Bool:
 
 def onx_odt_inv() -> Bool: onx_odt_inv_real.go(onx_odt_codes(), True{})
 
-def onx_odt_inv_tbl.go(cs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
-  List.foldl(~&2, ~U32, ~List<&2, String>, (a: List<&2, String>) => (c: U32) => List.append(&2, String, a, [U32.show(onx_odt_inv_one(c))]), cs, acc)
-
-def onx_odt_inv_tbl() -> String: String.join(onx_odt_inv_tbl.go(onx_odt_codes(), Nil{}), ",")
+def onx_odt_inv_tbl() -> String: String.join(List.foldl(~&2, ~U32, ~List<&2, String>, (a: List<&2, String>) => (c: U32) => List.append(&2, String, a, [U32.show(onx_odt_inv_one(c))]), onx_odt_codes(), Nil{}), ",")
 
 def onx_odt_inv_neg() -> Bool: U32.is_eq(onx_odt_of_dt(onx_odt_codes(), DT.dtypes.weakfloat()), 0)
 
@@ -787,15 +778,12 @@ def onx_sel_max.go(vs: List<&2, Ver>, +nm: String, +dom: Dom, +ver: U32, +hit: B
         Bool.pick(String, onx_elig(v, dom, nm, ver),
           Bool.pick(String, U32.is_gt(Ver.v(v), bv), Ver.i(v), bi), bi))
 
-def onx_sel_max(nm: String, dom: Dom, ver: U32, +hit: Bool, +bv: U32, +bi: String) -> Sel:
-  onx_sel_max.go(onnx_ops_ver(), nm, dom, ver, hit, bv, bi)
-
 def onx_sel(+nm: String, +dom: Dom, +ver: U32) -> Maybe<&1, String>:
   Bool.pick(Maybe<&1, String>, Bool.not(onx_op_in(nm)), None{},
     Bool.pick(Maybe<&1, String>, Bool.not(onx_op_is_versioned(nm)),
       onx_sel_plain(nm),
-      Bool.pick(Maybe<&1, String>, Bool.not(Sel.hit(onx_sel_max(nm, dom, ver, False{}, 0, ""))), None{},
-        Some{Sel.impl(onx_sel_max(nm, dom, ver, False{}, 0, ""))})))
+      Bool.pick(Maybe<&1, String>, Bool.not(Sel.hit(onx_sel_max.go(onnx_ops_ver(), nm, dom, ver, False{}, 0, ""))), None{},
+        Some{Sel.impl(onx_sel_max.go(onnx_ops_ver(), nm, dom, ver, False{}, 0, ""))})))
 
 type Ap is Data:
   ApNotset{}
@@ -825,33 +813,24 @@ def Ap.isupper(a: Ap) -> Bool:
     case ApSameUpper{}: True{}
     case _: False{}
 
-def onx_halve_lo(+x: H.I64) -> U32:
-  U32.or(U32.shrn(H.lo32(x), 1n), U32.shln(U32.and(H.hi32(x), 1), 31n))
-
 def onx_halve_hi(neg: Bool, +x: H.I64) -> U32:
   match neg:
     case True{}: U32.or(U32.shrn(H.hi32(x), 1n), 2147483648)
     case _: U32.shrn(H.hi32(x), 1n)
 
 def onx_halve.of(+neg: Bool, +x: H.I64) -> H.I64:
-  H.i64_of_hi_lo(onx_halve_hi(neg, x), onx_halve_lo(x))
+  H.i64_of_hi_lo(onx_halve_hi(neg, x), U32.or(U32.shrn(H.lo32(x), 1n), U32.shln(U32.and(H.hi32(x), 1), 31n)))
 
 def onx_halve(+x: H.I64) -> H.I64: onx_halve.of(H.i64_is_neg(x), x)
 
-def onx_isub.borrow(lt: Bool) -> U32:
-  Bool.pick(U32, lt, 1, 0)
-
 def onx_isub.of(lt: Bool, +a: H.I64, +b: H.I64) -> H.I64:
-  H.i64_of_hi_lo(U32.sub(U32.sub(H.hi32(a), H.hi32(b)), onx_isub.borrow(lt)),
+  H.i64_of_hi_lo(U32.sub(U32.sub(H.hi32(a), H.hi32(b)), Bool.pick(U32, lt, 1, 0)),
     U32.sub(H.lo32(a), H.lo32(b)))
 
 def onx_isub(+a: H.I64, +b: H.I64) -> H.I64:
   onx_isub.of(U32.is_lt(H.lo32(a), H.lo32(b)), a, b)
 
-def onx_i64s.go(xs: List<&2, U32>, acc: List<&2, H.I64>) -> List<&2, H.I64>:
-  List.foldl(~&2, ~U32, ~List<&2, H.I64>, (a: List<&2, H.I64>) => (x: U32) => List.append(&2, H.I64, a, [H.i64_of_i32(x)]), xs, acc)
-
-def onx_i64s(xs: List<&2, U32>) -> List<&2, H.I64>: onx_i64s.go(xs, Nil{})
+def onx_i64s(xs: List<&2, U32>) -> List<&2, H.I64>: List.foldl(~&2, ~U32, ~List<&2, H.I64>, (a: List<&2, H.I64>) => (x: U32) => List.append(&2, H.I64, a, [H.i64_of_i32(x)]), xs, Nil{})
 
 type Hal is Data:   # NOT `Pair` -- that is a Base constructor, rule 24's family
   Hal{a: List<&2, H.I64>, b: List<&2, H.I64>}
@@ -890,9 +869,6 @@ def onx_zip.go(a: List<&2, H.I64>, +b: Tl, +acc: List<&2, H.I64>) -> List<&2, H.
       onx_zip.go(t, Tl.of(Tl.tl(b)),
         List.append(&2, H.I64, List.append(&2, H.I64, acc, [x]), [Tl.hd(b)]))
 
-def onx_zip(a: List<&2, H.I64>, b: List<&2, H.I64>) -> List<&2, H.I64>:
-  onx_zip.go(a, Tl.of(b), Nil{})
-
 def onx_half.n(+n: U32, +xs: List<&2, H.I64>) -> Hal:
   Hal{List.take(&2, H.I64, xs, U32.to_nat(n)),
     List.take(&2, H.I64, List.drop(&2, H.I64, xs, U32.to_nat(n)), U32.to_nat(n))}
@@ -902,7 +878,7 @@ def onx_half(+n: U32, +xs: List<&2, H.I64>) -> Hal:
 
 # onnx.py:401 -- "(padding_top, padding_left, ..., padding_bottom, padding_right,
 def onx_p2t.of(+hs: Hal) -> List<&2, H.I64>:
-  onx_zip(List.reverse(&2, H.I64, Hal.a(hs)), List.reverse(&2, H.I64, Hal.b(hs)))
+  onx_zip.go(List.reverse(&2, H.I64, Hal.a(hs)), Tl.of(List.reverse(&2, H.I64, Hal.b(hs))), Nil{})
 
 def onx_p2t(+pads: List<&2, H.I64>) -> List<&2, H.I64>:
   onx_p2t.of(onx_half(U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2), pads))
@@ -932,16 +908,7 @@ def onx_auto_pad(+pads: List<&2, H.I64>, +up: Bool) -> List<&2, H.I64>:
 
 #      (onnx.py:417; `make_tuple` is tinygrad/helpers.py:51), so
 
-def onx_pool_valid(+k_: List<&2, U32>) -> List<&2, H.I64>:
-  List.replicate(H.I64, U32.to_nat(U32.mul(U32.from_nat(List.length(&2, U32, k_)), 2)), H.i64_of_i32(0))
-
-def onx_p2t_full(+p_: List<&2, U32>, +k_: List<&2, U32>) -> Bool:
-  U32.is_eq(U32.from_nat(List.length(&2, U32, p_)), U32.mul(U32.from_nat(List.length(&2, U32, k_)), 2))
-
 def onx_rep2(+p_: List<&2, U32>) -> List<&2, U32>: List.append(&2, U32, p_, p_)
-
-def onx_pool_notset(+p_: List<&2, U32>, +k_: List<&2, U32>) -> List<&2, H.I64>:
-  onx_p2t(onx_i64s(Bool.pick(List<&2, U32>, onx_p2t_full(p_, k_), p_, onx_rep2(p_))))
 
 def onx_pool_total.go(+is_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, acc: List<&2, H.I64>) -> List<&2, H.I64>:
   match is_:
@@ -956,16 +923,10 @@ def onx_pool_total.go(+is_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32
               onx_pool_total.go(it, kt, st, List.append(&2, H.I64, acc,
                 [onx_isub(H.i64_of_i32(U32.add(U32.mul(U32.div(U32.sub(i, 1), s), s), k)), H.i64_of_i32(i))]))
 
-def onx_pool_total(+is_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>) -> List<&2, H.I64>:
-  onx_pool_total.go(is_, k_, s_, Nil{})
-
-def onx_pool_same(+is_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, a: Ap) -> List<&2, H.I64>:
-  onx_p2t(onx_auto_pad(onx_pool_total(is_, k_, s_), Ap.isupper(a)))
-
 def onx_pool_pads(valid: Bool, notset: Bool, +is_: List<&2, U32>, +p_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, a: Ap) -> List<&2, H.I64>:
-  Bool.pick(List<&2, H.I64>, valid, onx_pool_valid(k_),
-    Bool.pick(List<&2, H.I64>, notset, onx_pool_notset(p_, k_),
-      onx_pool_same(is_, k_, s_, a)))
+  Bool.pick(List<&2, H.I64>, valid, List.replicate(H.I64, U32.to_nat(U32.mul(U32.from_nat(List.length(&2, U32, k_)), 2)), H.i64_of_i32(0)),
+    Bool.pick(List<&2, H.I64>, notset, onx_p2t(onx_i64s(Bool.pick(List<&2, U32>, U32.is_eq(U32.from_nat(List.length(&2, U32, p_)), U32.mul(U32.from_nat(List.length(&2, U32, k_)), 2)), p_, onx_rep2(p_)))),
+      onx_p2t(onx_auto_pad(onx_pool_total.go(is_, k_, s_, Nil{}), Ap.isupper(a)))))
 
 def onx_pool_pads_of(+is_: List<&2, U32>, +p_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, +a: Ap) -> List<&2, H.I64>:
   onx_pool_pads(Ap.isvalid(a), Ap.isnotset(a), is_, p_, k_, s_, a)
@@ -986,13 +947,7 @@ def onx_axes(+xs: List<&2, U32>, noop: Bool) -> Axes:
   Bool.pick(Axes, List.is_empty(&2, U32, xs), Axes{Bool.not(noop), Nil{}}, Axes{False{}, xs})
 
 
-def onx_i64s_str.go(xs: List<&2, H.I64>, acc: List<&2, String>) -> List<&2, String>:
-  List.foldl(~&2, ~H.I64, ~List<&2, String>, (a: List<&2, String>) => (x: H.I64) => List.append(&2, String, a, [H.i64_text(x)]), xs, acc)
-
-def onx_i64s_str(xs: List<&2, H.I64>) -> String: String.join(onx_i64s_str.go(xs, Nil{}), ",")
-
-def onx_ap_tbl() -> String:
-  onx_join([Ap.nm(ApNotset{}), Ap.nm(ApSameUpper{}), Ap.nm(ApSameLower{}), Ap.nm(ApValid{})])
+def onx_i64s_str(xs: List<&2, H.I64>) -> String: String.join(List.foldl(~&2, ~H.I64, ~List<&2, String>, (a: List<&2, String>) => (x: H.I64) => List.append(&2, String, a, [H.i64_text(x)]), xs, Nil{}), ",")
 
 # the seven versioned rows, as `name/domain/version/impl`
 def onx_ver_tbl.go(vs: List<&2, Ver>, acc: List<&2, String>) -> List<&2, String>:
@@ -1017,7 +972,7 @@ def onx_ops_rows() -> IO(Unit):
     _ : Unit <- onx_row("onnx_ops_ver_n", U32.is_eq(onnx_ops_ver_n(), 7))
     _ : Unit <- IO.print(String.concat(["onnx_ops_tbl=", onx_join(onnx_ops())]))
     _ : Unit <- IO.print(String.concat(["onnx_ver_tbl=", onx_ver_tbl()]))
-    _ : Unit <- IO.print(String.concat(["onnx_ap_tbl=", onx_ap_tbl()]))
+    _ : Unit <- IO.print(String.concat(["onnx_ap_tbl=", onx_join([Ap.nm(ApNotset{}), Ap.nm(ApSameUpper{}), Ap.nm(ApSameLower{}), Ap.nm(ApValid{})])]))
     _ : Unit <- IO.print(String.concat(["onnx_sel_conv=", onx_sel_str("Conv", DomOnnx{}, 1)]))
     _ : Unit <- IO.print(String.concat(["onnx_sel_conv20=", onx_sel_str("Conv", DomOnnx{}, 20)]))
     _ : Unit <- IO.print(String.concat(["onnx_sel_neg=", onx_sel_str("Neg", DomOnnx{}, 1)]))

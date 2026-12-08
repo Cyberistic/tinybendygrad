@@ -77,9 +77,6 @@ def E_T10K_IMAGES() -> Ds:
 def E_T10K_LABELS() -> Ds:
   Ds{"t10k_labels", LABELS_T10K(), SKIP_IDX1(), 10008, 1}
 
-def mn_entries() -> List<&2, Ds>:
-  [E_TRAIN_IMAGES(), E_TRAIN_LABELS(), E_T10K_IMAGES(), E_T10K_LABELS()]
-
 def dst_rows.go(xs: List<&2, Ds>, acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
@@ -87,16 +84,16 @@ def dst_rows.go(xs: List<&2, Ds>, acc: List<&2, String>) -> List<&2, String>:
       dst_rows.go(t, List.append(&2, String, acc,
         [String.concat([Ds.nm(x), ":", U32.show(Ds.rows(x))])]))
 
-def dst_mnist() -> String: String.join(dst_rows.go(mn_entries(), Nil{}), " ")
+def dst_mnist() -> String: String.join(dst_rows.go([E_TRAIN_IMAGES(), E_TRAIN_LABELS(), E_T10K_IMAGES(), E_T10K_LABELS()], Nil{}), " ")
 
 def ds_files.go(xs: List<&2, Ds>, acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
     case +x <> t: ds_files.go(t, List.append(&2, String, acc, [Ds.file(x)]))
 
-def ds_files() -> String: String.join(ds_files.go(mn_entries(), Nil{}), ",")
+def ds_files() -> String: String.join(ds_files.go([E_TRAIN_IMAGES(), E_TRAIN_LABELS(), E_T10K_IMAGES(), E_T10K_LABELS()], Nil{}), ",")
 
-def dst_mn_n() -> U32: U32.from_nat(List.length(&2, Ds, mn_entries()))
+def dst_mn_n() -> U32: U32.from_nat(List.length(&2, Ds, [E_TRAIN_IMAGES(), E_TRAIN_LABELS(), E_T10K_IMAGES(), E_T10K_LABELS()]))
 
 # THE NEGATIVE FIXTURE for THE CLAIM: the idx3 payload under the idx1 skip.
 def E_SKIP8() -> Ds:

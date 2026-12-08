@@ -374,12 +374,9 @@ def TlAcc.start(+a: TlAcc) -> H.I64:
   match a:
     case TlAcc{bs, scache, ni, fi, n, start}: start
 
-def TlAcc.of(bs: List<&2, U32>, scache: List<&2, String>, ni: U32, fi: U32, n: U32, start: H.I64) -> TlAcc:
-  TlAcc{bs, scache, ni, fi, n, start}
-
 def enum_at.at(+tbl: List<&2, String>, +idx: U32, +acc: TlAcc, name: Bool) -> TlAcc:
-  Bool.pick(TlAcc, name, TlAcc.of(TlAcc.bs(acc), tbl, idx, TlAcc.fi(acc), TlAcc.n(acc), TlAcc.start(acc)),
-            TlAcc.of(TlAcc.bs(acc), tbl, TlAcc.ni(acc), idx, TlAcc.n(acc), TlAcc.start(acc)))
+  Bool.pick(TlAcc, name, TlAcc{TlAcc.bs(acc), tbl, idx, TlAcc.fi(acc), TlAcc.n(acc), TlAcc.start(acc)},
+            TlAcc{TlAcc.bs(acc), tbl, TlAcc.ni(acc), idx, TlAcc.n(acc), TlAcc.start(acc)})
 
 def enum_at(t: (List<&2, String> & U32), +acc: TlAcc, name: Bool) -> TlAcc:
   (tbl, idx) = t
@@ -409,10 +406,6 @@ def is_point(e: Ev) -> Bool:
 
 def tl_keep(dur: F32, e: Ev) -> Bool: Bool.not(Bool.or(U32.is_zero(F32.to_u32(dur)), is_point(e)))
 
-def tl_pack5(d: DevEv, st: U32, ni: U32, fi: U32, +acc: TlAcc) -> List<&2, U32>:
-  pack_u32(pack_u32(pack_u32(pack_u32(pack_u32(TlAcc.bs(acc), ni), 0), 0), st), fi)
-
-
 def Tk.display(t: Tk) -> String:
   match t:
     case Tk{display, keys, ret}: display
@@ -425,13 +418,10 @@ def rate(v: F32, dur: F32) -> U32: F32.to_u32(F32.div(v, F32.mul(dur, 0.000001))
 
 def tl_fmt.str(s: String) -> List<&2, Kv>: [Kv.of("metadata", json_str(s))]
 
-def tl_fmt.num(n: H.I64, f: F32, dur: F32) -> List<&2, Kv>:
-  List.append(&2, Kv, [Kv.ofu("B/s", rate(f, dur))], [Kv.ofi("B", n)])
-
 def tl_fmt.ret(r: Ret, dur: F32) -> List<&2, Kv>:
   match r:
     case RStr{s}: tl_fmt.str(s)
-    case RInt{n, f}: tl_fmt.num(n, f, dur)
+    case RInt{n, f}: List.append(&2, Kv, [Kv.ofu("B/s", rate(f, dur))], [Kv.ofi("B", n)])
     case RTb{rows}: [Kv.ofu("tb", u32n(List.length(&2, String, rows)))]
     case RNone{}: Nil{}
 
@@ -448,7 +438,7 @@ def tl_name(e: Ev) -> String:
     case EvGraph{ents, sigs}: "batched"
 
 def tl_emit(d: DevEv, st: U32, +ni: U32, +fi: U32, +acc: TlAcc) -> TlAcc:
-  TlAcc.of(tl_pack5(d, st, ni, fi, acc), TlAcc.sc(acc), ni, fi, U32.add(TlAcc.n(acc), 1), TlAcc.start(acc))
+  TlAcc{pack_u32(pack_u32(pack_u32(pack_u32(pack_u32(TlAcc.bs(acc), ni), 0), 0), st), fi), TlAcc.sc(acc), ni, fi, U32.add(TlAcc.n(acc), 1), TlAcc.start(acc)}
 
 def tl_emit.fmt(d: DevEv, st: U32, fj: String, +acc: TlAcc) -> TlAcc:
   tl_emit(d, st, TlAcc.ni(acc), TlAcc.fi(acc), enum_at(enum_pos(TlAcc.sc(acc), fj), acc, False{}))
@@ -461,23 +451,17 @@ def rel_lo(m: Maybe<&2, U32>) -> U32:
     case Some{v}: v
     case None{}: 0
 
-def tl_step.put.emit(st: Maybe<&2, U32>, d: DevEv, +nm: String, +fmt: List<&2, Kv>, +acc: TlAcc) -> TlAcc:
-  tl_emit.all(d, rel_lo(st), nm, fmt, acc)
-
 def tl_step.put.at(st: Maybe<&2, U32>, +d: DevEv, +acc: TlAcc) -> TlAcc:
-  tl_step.put.emit(st, d, tl_name(Ev.of(d)), tl_fmt(Ev.of(d), Dur.dur(d)), acc)
+  tl_emit.all(d, rel_lo(st), tl_name(Ev.of(d)), tl_fmt(Ev.of(d), Dur.dur(d)), acc)
 
 def tl_step.put(+d: DevEv, +acc: TlAcc) -> TlAcc: tl_step.put.at(rel_ts(St.t(d), TlAcc.start(acc)), d, acc)
 
 def keep_of(+d: DevEv) -> Bool: tl_keep(Dur.dev(d), Ev.of(d))
 
-def tl_step(keep: Bool, +d: DevEv, tail: TlAcc, +acc: TlAcc) -> TlAcc:
-  Bool.pick(TlAcc, keep, tail, tl_step.put(d, acc))
-
 def tl_go(evs: List<&2, DevEv>, +acc: TlAcc) -> TlAcc:
   match evs:
     case Nil{}: acc
-    case +h <> t: tl_step(keep_of(h), h, tl_go(t, acc), acc)
+    case +h <> t: Bool.pick(TlAcc, keep_of(h), tl_go(t, acc), tl_step.put(h, acc))
 
 # SECTION 10 -- `encode_mem_free` -- serve.py:257-263.
 def in_list(xs: List<&2, U32>, +v: U32) -> Bool:
@@ -532,9 +516,6 @@ def memfree_row.at(m: Maybe<&2, U32>, u: Exec, sc: List<&2, String>) -> (List<&2
     case Some{num}: memfree_row.mk(num, u, sc)
     case None{}: (Nil{}, sc, False{})
 
-def memfree_row(+u: Exec, +key: U32, sc: List<&2, String>) -> (List<&2, U32> & List<&2, String> & Bool):
-  memfree_row.at(buf_num(Exec.bufs(u), key), u, sc)
-
 # `b"".join(...)` over a LIST OF LISTS OF BYTES.
 def concat_bytes(bs: List<&2, U32>, more: List<&2, U32>) -> List<&2, U32>:
   match bs:
@@ -550,7 +531,7 @@ def memfree_go.at(t: (List<&2, U32> & List<&2, String> & Bool), more: (List<&2, 
 def memfree_go(execs: List<&2, Exec>, +key: U32, +sc: List<&2, String>) -> (List<&2, U32> & List<&2, String> & Bool):
   match execs:
     case Nil{}: (Nil{}, sc, True{})
-    case +h <> t: memfree_go.at(memfree_row(h, key, sc), memfree_go(t, key, sc))
+    case +h <> t: memfree_go.at(memfree_row.at(buf_num(Exec.bufs(h), key), h, sc), memfree_go(t, key, sc))
 
 # `struct.pack("<BIII", 0, ts, key, len(ei_encoding))` -- a `B` then THREE `I`s.
 def count(bs: List<&2, U32>, acc: U32) -> U32:
@@ -638,10 +619,7 @@ def row_one.pair(+ss: List<&2, String>) -> Bool:
     case _h <> Nil{}: False{}
     case _h <> _t <> _r: True{}
 
-def row_one.mk(+ss: List<&2, String>) -> String:
-  String.concat(["[", U32.show(ord_of(first_of_str(ss))), ", ", U32.show(P.num(parse(second_of(ss)))), "]"])
-
 def row_one.at(+ss: List<&2, String>) -> String:
-  Bool.pick(String, row_one.pair(ss), row_one.mk(ss), "[999, 999]")
+  Bool.pick(String, row_one.pair(ss), String.concat(["[", U32.show(ord_of(first_of_str(ss))), ", ", U32.show(P.num(parse(second_of(ss)))), "]"]), "[999, 999]")
 
 # SECTION 12 -- `row_tuple` -- serve.py:300-301. This is the sharpest function
