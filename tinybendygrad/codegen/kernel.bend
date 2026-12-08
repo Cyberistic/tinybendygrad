@@ -223,24 +223,13 @@ def kn_alu_loadable(+tb: F.Table, +ar: O.Arena, i: U32) -> Bool:
 type Sub is Data:
   Sub{was: U32, now: U32}
 
-def Sub.was(s: Sub) -> U32:
-  match s:
-    case Sub{was, now}: was
-
-def Sub.now(s: Sub) -> U32:
-  match s:
-    case Sub{was, now}: now
-
 def lw_find.same(s: Sub, x: U32) -> Bool:
-  U32.is_eq(Sub.was(s), x)
-
+  match s:
+    case Sub{was, now}: U32.is_eq(was, x)
 def lw_find.hit(same: Bool, s: Sub, hold: U32) -> U32:
-  match same:
-    case True{} : Sub.now(s)
-    case False{}: hold
-
-# `replaced.get(x, x)` -- the FIRST match, since a key is written at most once.
-
+  match same s:
+    case True{}  Sub{was, now}: now
+    case False{} Sub{was, now}: hold
 def lw_find.go(ss: List<&2, Sub>, +x: U32, hold: U32) -> U32:
   match ss:
     case Nil{}    : hold
@@ -530,9 +519,8 @@ def K.ix(k: K) -> List<&2, U32>:
     case K{fx, ix}: ix
 
 def K.at(+k: K, +n: Nat) -> U32:
-  +ix: List<&2, U32> = K.ix(k)
-  Maybe.default(&2, U32, List.get(&2, U32, ix, n), 0)
-
+  match k:
+    case K{fx, ix}: Maybe.default(&2, U32, List.get(&2, U32, ix, n), 0)
 def pa1(slot: U32) -> O.ParamArg:
   O.ParamArg{slot, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
              None{}, False{}, None{}, None{}}
