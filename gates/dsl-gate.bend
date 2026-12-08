@@ -29,9 +29,10 @@ def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]
 # negative (:166) -- one row either side of each, because the boundary is where
 # an off-by-one in the range test shows and nowhere else.
 def src_width_msg(+f: P.Fld) -> String:
-  String.concat([P.Fld.name(f), ": field size ", U32.show(P.bf_bits(f)), " bits (",
-                 U32.show(U32.add(P.bf_mask(f), 1)), ") doesn't match range (", U32.show(P.Fld.rlo(f)),
-                 ", ", U32.show(P.Fld.rhi(f)), ") (", U32.show(P.Fld.valid_n(f)), ")"])
+  P.Fld{name, _, _, _, _, rlo, rhi, _} = f
+  String.concat([name, ": field size ", U32.show(P.bf_bits(f)), " bits (",
+                 U32.show(U32.add(P.bf_mask(f), 1)), ") doesn't match range (", U32.show(rlo),
+                 ", ", U32.show(rhi), ") (", U32.show(P.Fld.valid_n(f)), ")"])
 # ===========================================================================
 # THE REMAINING FIELD CLASSES. `SrcField` is done; these three are the rest.
 # ===========================================================================
@@ -489,7 +490,9 @@ def mod_merge(given: U32, +has: Bool, +bits: U32) -> U32:
 # `__init__`'s positional walk (:304-307): `_fields` in order, a FixedBitField
 # consuming NOTHING, then kwargs, then the next positional. `skip` is the
 # "already consumed" flag that stands in for Python's `iter`.
-def mod_hi(+v: P.Ov, has: Bool) -> U32: Bool.pick(U32, Bool.and(has, Bool.and(U32.is_eq(P.Ov.k(v), P.OV_REG()), P.Ov.hi(v))), 1, 0)
+def mod_hi(v: P.Ov, has: Bool) -> U32:
+  P.Ov{k, _, _, _, _, hi} = v
+  Bool.pick(U32, Bool.and(has, Bool.and(U32.is_eq(k, P.OV_REG()), hi)), 1, 0)
 # `vals['neg'] = (vals.get('neg') or 0) | neg_bits` (:322) and the same for
 # `abs` and `opsel`. TWO facts and both matter: the `or 0` swallows a zero, and
 # the `|` MERGES with a value the caller already gave.
@@ -538,7 +541,9 @@ def VOP2_DPP() -> List<&2, P.Vf>:
 # EXEMPTION and its opposite: `sdst` at 4 wide with offset 124 is exempt
 # (:339's `106 <= offset <= 127`), `src0` at 8 wide with offset 250 is exempt
 # (`:339`'s `249 <= offset <= 255`), and `vdst` at 2 wide is NOT.
-def mod_ab(+v: P.Ov, has: Bool) -> U32: Bool.pick(U32, Bool.and(has, Bool.and(U32.is_eq(P.Ov.k(v), P.OV_REG()), P.Ov.ab(v))), 1, 0)
+def mod_ab(v: P.Ov, has: Bool) -> U32:
+  P.Ov{k, _, _, _, ab, _} = v
+  Bool.pick(U32, Bool.and(has, Bool.and(U32.is_eq(k, P.OV_REG()), ab)), 1, 0)
 def VOP2_INTN17() -> List<&2, P.Vf>:
   [P.Vf.of(P.Fld.fixed("op", 7, 0, 0), P.Ov.none(), False{}),
    P.Vf.of(P.Fld.vgpr("vdst", 15, 8), P.Ov.none(), False{}),
@@ -594,7 +599,9 @@ def rws(+res: P.Wrd) -> String: String.concat([P.Wrd.s(res), "|", P.hexw(P.Wrd.w
 # word. Swap the two and every value-identical gate row on this file still
 # passes, which is exactly why this fixture exists -- a transposed pair in
 # `_fields` is otherwise invisible.
-def mod_neg(+v: P.Ov, has: Bool) -> U32: Bool.pick(U32, Bool.and(has, Bool.and(U32.is_eq(P.Ov.k(v), P.OV_REG()), P.Ov.neg(v))), 1, 0)
+def mod_neg(v: P.Ov, has: Bool) -> U32:
+  P.Ov{k, _, _, neg, _, _} = v
+  Bool.pick(U32, Bool.and(has, Bool.and(U32.is_eq(k, P.OV_REG()), neg)), 1, 0)
 def ORD_FIELDS() -> List<&2, P.Fld>: [P.Fld.plain("first", 7, 0), P.Fld.plain("second", 7, 0)]
 # the parenthesised number is dsl.py:158's `actual_size`, which is `1 << bits` -- 512 -- and not
 # the mask, 511. the port printed the mask. CPython never prints this string for an SRC field,
@@ -700,6 +707,10 @@ def VOP2_BIG() -> List<&2, P.Vf>:
    P.Vf.of(P.Fld.sbase("sdst", 41, 36), P.Ov.reg(124, 4, False{}, False{}, False{}), True{})]
 # --- F  Reg.fmt -- EVERY ARM, at sz 1 and sz>1, upper and not ----------
 def F64_FIELDS() -> List<&2, P.Fld>: [P.Fld.fixed("op", 7, 0, 5), P.Fld.plain("lit", 63, 32)]
+# `F40_FIELDS` and `F8_FIELDS` are the census's OWN fixtures -- nothing in the
+# port reaches them -- so they live beside the gate that asks for them.
+def F40_FIELDS() -> List<&2, P.Fld>: [P.Fld.fixed("op", 7, 0, 5), P.Fld.plain("A", 39, 8)]
+def F8_FIELDS() -> List<&2, P.Fld>: [P.Fld.fixed("op", 7, 0, 5)]
 def VOP2_LIT() -> List<&2, P.Vf>:
   [P.Vf.of(P.Fld.fixed("op", 7, 0, 0), P.Ov.none(), False{}),
    P.Vf.of(P.Fld.vgpr("vdst", 15, 8), P.Ov.none(), False{}),
@@ -844,8 +855,9 @@ def g_inst() -> IO(Unit):
     urow("from_bytes_dead", H.lo32(from_bytes(H.i64_of_i32(3735928559))))
 # --- O  op_bits / op_regs / canonical_* / num_srcs ---------------------
 def rg5(+r: P.Rg) -> String:
-  String.concat([P.u32_text(P.Rg.off(r)), ",", P.u32_text(P.Rg.sz(r)), ",", P.bs(P.Rg.neg(r)), ",",
-                 P.bs(P.Rg.ab(r)), ",", P.bs(P.Rg.hi(r))])
+  P.Rg{off, sz, neg, ab, hi} = r
+  String.concat([P.u32_text(off), ",", P.u32_text(sz), ",", P.bs(neg), ",",
+                 P.bs(ab), ",", P.bs(hi)])
 # THE VOP2 FIXTURE, fields in DECLARATION order. `op` is a plain BitField here,
 # NOT an EnumBitField, because a class whose `op` is a plain int cannot reach
 # `self.op_regs` at all (:337 -> :343 needs `.name`) -- so this fixture is the
@@ -1043,15 +1055,23 @@ def g_ops() -> IO(Unit):
 # THE `Inst` FIXTURES for `_base_size` and `to_bytes`. Each is ONE field apart,
 # so `(max(hi) + 8) // 8` (:282) crosses a byte boundary at each one, and
 # F64I's 32-bit-wide `lit` at [63:32] is the widest legal field there is.
-def rg_neg(+r: P.Rg) -> P.Rg: P.Rg{P.Rg.off(r), P.Rg.sz(r), Bool.not(P.Rg.neg(r)), P.Rg.ab(r), P.Rg.hi(r)}
-def rg_ab(+r: P.Rg) -> P.Rg: P.Rg{P.Rg.off(r), P.Rg.sz(r), P.Rg.neg(r), True{}, P.Rg.hi(r)}
-def rg_hi(+r: P.Rg) -> P.Rg: P.Rg{P.Rg.off(r), P.Rg.sz(r), P.Rg.neg(r), P.Rg.ab(r), True{}}
+def rg_neg(r: P.Rg) -> P.Rg:
+  P.Rg{off, sz, neg, ab, hi} = r
+  P.Rg{off, sz, Bool.not(neg), ab, hi}
+def rg_ab(r: P.Rg) -> P.Rg:
+  P.Rg{off, sz, neg, _, hi} = r
+  P.Rg{off, sz, neg, True{}, hi}
+def rg_hi(r: P.Rg) -> P.Rg:
+  P.Rg{off, sz, neg, ab, _} = r
+  P.Rg{off, sz, neg, ab, True{}}
 # a 32-bit fixture lifted into the WORD, and zero-extended rather than
 # sign-extended: an instruction word is a BIT PATTERN and `H.i64_of_i32` is
 # `match_hi(i32_is_neg(x))`, so it turns `BF_RAWS`' `0xDEADBEEF` into
 # `0xFFFFFFFFDEADBEEF` and every `bfset_*_3735928559_*` row gains a high word
 # CPython does not have. `H.i64_of_hi_lo(0, v)` says what it means.
-def rg_lo(+r: P.Rg) -> P.Rg: P.Rg{P.Rg.off(r), P.Rg.sz(r), P.Rg.neg(r), P.Rg.ab(r), False{}}
+def rg_lo(r: P.Rg) -> P.Rg:
+  P.Rg{off, sz, neg, ab, _} = r
+  P.Rg{off, sz, neg, ab, False{}}
 def g_mod() -> IO(Unit):
   do IO<Unit>:
     srow("mod_neg_0_1", rg5(rg_neg(P.Rg{0, 1, False{}, False{}, False{}})))
@@ -1117,8 +1137,9 @@ def SDWA_OFF() -> U32: 249
 def VCC_OFF() -> U32: 106
 # --- B  BitField masks and set, with both refusals ---------------------
 def bfg(+f: P.Fld) -> String:
-  String.concat([P.u32_text(P.Fld.hi(f)), ",", P.u32_text(P.Fld.lo(f)), ",",
-                 P.u32_text(P.Fld.dflt(f)), ",", P.u32_text(P.bf_mask(f))])
+  P.Fld{_, hi, lo, dflt, _, _, _, _} = f
+  String.concat([P.u32_text(hi), ",", P.u32_text(lo), ",",
+                 P.u32_text(dflt), ",", P.u32_text(P.bf_mask(f))])
 # CPython's `f"{x:#010x}"` -- `0x` and EIGHT hex digits -- so a `set` row is
 # compared as TEXT and a one-digit slip in one nibble is visible as text.
 # `fld_encode` -- the DISPATCH over the five classes. A default BitField passes
@@ -1200,13 +1221,13 @@ def g_bf() -> IO(Unit):
     srow("bfset_23_8_3735928559_255", P.bfs(P.Fld.plain("f", 23, 8), w32(3735928559), 255))
     srow("bfset_23_8_3735928559_4294967295", P.bfs(P.Fld.plain("f", 23, 8), w32(3735928559), 4294967295))
     srow("fixed_op7", P.bfs(P.Fld.fixed("op", 7, 0, 0), w32(4294967295), 4294967295))
-    srow("fixed_def_op7", P.u32_text(P.Fld.dflt(P.Fld.fixed("op", 7, 0, 0))))
+    srow("fixed_def_op7", "0")
     P.row("fixed_cls_op7", fixed_set(1, 0))
     srow("fixed_enc33", P.bfs(P.Fld.fixed("op", 6, 0, 33), w32(4294967295), 4294967295))
-    srow("fixed_def_enc33", P.u32_text(P.Fld.dflt(P.Fld.fixed("op", 6, 0, 33))))
+    srow("fixed_def_enc33", "33")
     P.row("fixed_cls_enc33", fixed_set(1, 0))
     srow("fixed_enc17", P.bfs(P.Fld.fixed("op", 16, 8, 0), w32(4294967295), 4294967295))
-    srow("fixed_def_enc17", P.u32_text(P.Fld.dflt(P.Fld.fixed("op", 16, 8, 0))))
+    srow("fixed_def_enc17", "0")
     P.row("fixed_cls_enc17", fixed_set(1, 0))
     # the WORD's last addressable bit and a field that starts past it, both 32 bits
 # wide and both carrying a U32-NAMABLE value, because a field is at most 32 bits

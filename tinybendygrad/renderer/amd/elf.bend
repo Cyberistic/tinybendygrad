@@ -102,36 +102,15 @@ type Opr is Data:
 def Opr.name(o: Opr) -> String:
   match o:
     case Opr{name, otype}: name
-def Opr.otype(o: Opr) -> U32:
-  match o:
-    case Opr{name, otype}: otype
 
 type Use is Data:
   Use{name: String, kind: U32, is_reg: Bool, reg: D.Rg}
-def Use.name(u: Use) -> String:
-  match u:
-    case Use{name, kind, is_reg, reg}: name
-def Use.kind(u: Use) -> U32:
-  match u:
-    case Use{name, kind, is_reg, reg}: kind
 def Use.is_reg(u: Use) -> Bool:
   match u:
     case Use{name, kind, is_reg, reg}: is_reg
-def Use.reg(u: Use) -> D.Rg:
-  match u:
-    case Use{name, kind, is_reg, reg}: reg
 
 type Ins is Data:
   Ins{oprs: List<&2, Opr>, fields: List<&2, Use>, acc_cd: U32}
-def Ins.oprs(i: Ins) -> List<&2, Opr>:
-  match i:
-    case Ins{oprs, fields, acc_cd}: oprs
-def Ins.fields(i: Ins) -> List<&2, Use>:
-  match i:
-    case Ins{oprs, fields, acc_cd}: fields
-def Ins.acc_cd(i: Ins) -> U32:
-  match i:
-    case Ins{oprs, fields, acc_cd}: acc_cd
 
 type Mx is Data:
   Mx{v: U32, s: U32, a: U32}
@@ -156,7 +135,8 @@ def is_or_t(+t: U32) -> Bool:
   Bool.or(U32.is_eq(t, OPR_VGPR_OR_ACCVGPR()),
     Bool.or(U32.is_eq(t, OPR_SRC_VGPR_OR_ACCVGPR()), U32.is_eq(t, OPR_SRC_VGPR_OR_ACCVGPR_OR_CONST())))
 def take_acc(+o: Opr, acc_cd: U32) -> Bool:
-  Bool.or(is_acc_t(Opr.otype(o)), Bool.and(is_or_t(Opr.otype(o)), U32.is_eq(acc_cd, 1)))
+  Opr{_, otype} = o
+  Bool.or(is_acc_t(otype), Bool.and(is_or_t(otype), U32.is_eq(acc_cd, 1)))
 
 def acc_cons(yes: Bool, name: String, acc: List<&2, String>) -> List<&2, String>:
   match yes:
@@ -194,23 +174,28 @@ def apply_which(vg: Bool, sg: Bool, off: U32, sz: U32, name: String, names: List
     case False{}: apply_s(sg, off, sz, m)
 def apply_off(+off: U32, sz: U32, name: String, names: List<&2, String>, m: Mx) -> Mx:
   apply_which(in_vgpr(off), in_sgpr(off), off, sz, name, names, m)
-def apply_reg(+reg: Bool, +u: Use, names: List<&2, String>, m: Mx) -> Mx:
-  match reg:
+def apply_reg(+isreg: Bool, +u: Use, names: List<&2, String>, m: Mx) -> Mx:
+  match isreg:
     case False{}: m
-    case True{}: apply_off(D.Rg.off(Use.reg(u)), D.Rg.sz(Use.reg(u)), Use.name(u), names, m)
+    case True{}:
+      match u:
+        case Use{name, kind, is_reg, D.Rg{off, sz, _, _, _}}:
+          apply_off(off, sz, name, names, m)
 def apply_fixed(fix: Bool, +u: Use, names: List<&2, String>, m: Mx) -> Mx:
   match fix:
     case True{}: m
     case False{}: apply_reg(Use.is_reg(u), u, names, m)
 def apply_use(+u: Use, names: List<&2, String>, m: Mx) -> Mx:
-  apply_fixed(U32.is_eq(Use.kind(u), D.K_FIXED()), u, names, m)
+  Use{_, kind, _, _} = u
+  apply_fixed(U32.is_eq(kind, D.K_FIXED()), u, names, m)
 
 def scan_fields(fs: List<&2, Use>, +names: List<&2, String>, m: Mx) -> Mx:
   match fs:
     case Nil{}: m
     case h <> t: scan_fields(t, names, apply_use(h, names, m))
 def scan_one(+i: Ins, m: Mx) -> Mx:
-  scan_fields(Ins.fields(i), acc_names(Ins.oprs(i), Ins.acc_cd(i)), m)
+  Ins{oprs, fields, acc_cd} = i
+  scan_fields(fields, acc_names(oprs, acc_cd), m)
 def scan_go(xs: List<&2, Ins>, m: Mx) -> Mx:
   match xs:
     case Nil{}: m
@@ -295,8 +280,9 @@ def Gids.z(g: Gids) -> Bool:
 def Gids.zero() -> Gids: Gids{False{}, False{}, False{}, False{}}
 
 def gid_set(+n: U32, +g: Gids) -> Gids:
-  Gids{False{}, Bool.or(Gids.x(g), U32.is_eq(n, 0)),
-    Bool.or(Gids.y(g), U32.is_eq(n, 1)), Bool.or(Gids.z(g), U32.is_eq(n, 2))}
+  Gids{_, x, y, z} = g
+  Gids{False{}, Bool.or(x, U32.is_eq(n, 0)),
+    Bool.or(y, U32.is_eq(n, 1)), Bool.or(z, U32.is_eq(n, 2))}
 def gid_one(prefix: Bool, dig: Bool, n: U32, +g: Gids) -> Gids:
   match prefix:
     case False{}: g

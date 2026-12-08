@@ -1,13 +1,20 @@
 # tinybendygrad/renderer/amd/dsl.bend -- port of tinygrad/renderer/amd/dsl.py
-
-# dsl.py:239-242 imports three GENERATED operand tables and merges them:
+#
+# `dsl.py` is an EXPRESSION ALGEBRA: `Reg` is a window on a 512-entry register
+# space, five `BitField` classes encode and decode it, and `Inst` packs one
+# little-endian word. So this file is a decision table and a few shifts, and
+# NOTHING in it is a field accessor: a single-constructor record is opened with
+# `K{..} = v`, which says what `def K.f` says with one fewer name.
+#
+# What keeps a NAME is the DATA the census spells: a register offset, a field
+# kind, a modifier bit. Those are the module's vocabulary, not its plumbing.
 
 import Base
 import ../../helpers.bend as H
 
 def u32_text(v: U32) -> String: U32.show(v)
 def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
-# `dsl.py:18-20`. `Reg` is a WINDOW on the 512-entry src space: an offset, a
+
 type Rg is Data:
   Rg{off: U32, sz: U32, neg: Bool, ab: Bool, hi: Bool}
 
@@ -15,9 +22,31 @@ type Res is Data:
   Res{v: U32, s: String}
   Bad{msg: String}
 
+def Res.v(r: Res) -> U32:
+  match r:
+    case Res{v, s}: v
+    case Bad{msg}: 0
+def Res.s(r: Res) -> String:
+  match r:
+    case Res{v, s}: s
+    case Bad{msg}: ""
+def Res.msg(r: Res) -> String:
+  match r:
+    case Res{v, s}: ""
+    case Bad{msg}: msg
+
 type Wrd is Data:
   Wrd{w: H.I64, s: String}
   WBad{msg: String}
+
+def Wrd.w(r: Wrd) -> H.I64:
+  match r:
+    case Wrd{w, s}: w
+    case WBad{msg}: H.i64_zero()
+def Wrd.s(r: Wrd) -> String:
+  match r:
+    case Wrd{w, s}: s
+    case WBad{msg}: msg
 
 type Fld is Data:
   Fld{name: String, hi: U32, lo: U32, dflt: U32, kind: U32, rlo: U32, rhi: U32,
@@ -25,180 +54,41 @@ type Fld is Data:
 
 def K_PLAIN() -> U32: 0     # BitField
 def K_FIXED() -> U32: 1     # FixedBitField
-def K_ENUM() -> U32: 2      # EnumBitField
 def K_SRC() -> U32: 3       # SrcField
 def K_VGPR() -> U32: 4      # VGPRField
-def K_SGPR() -> U32: 5      # SGPRField
 def K_SSRC() -> U32: 6      # SSrcField
 def K_ALIGN() -> U32: 7     # AlignedSGPRField
 def K_SBASE() -> U32: 8     # SBaseField
 def K_SRSC() -> U32: 9      # SRsrcField
-def K_VDSTY() -> U32: 10    # VDSTYField
 
 type Ov is Data:
   Ov{k: U32, off: U32, sz: U32, neg: Bool, ab: Bool, hi: Bool}
+
 def OV_NONE() -> U32: 0
 def OV_REG() -> U32: 1
 def OV_INT() -> U32: 2
 def OV_FLOAT() -> U32: 3
 
-type Arg is Data:
-  Arg{name: String, v: Ov, has: Bool}
-
-type Opd is Data:
-  Opd{name: String, bits: U32}
+# The register space, `dsl.py:18-20` and :9-10: `s = src[0:105]`, `v =
+# src[256:511]`, and the eight float encodings at 240..247. A name survives
+# here exactly when another FILE spells it.
+def SRC_SZ() -> U32: 512
+def SRC_LO() -> U32: 0
+def S_HI() -> U32: 105
+def V_LO() -> U32: 256
+def V_HI() -> U32: 511
+def VCC_LO() -> U32: 106
+def VCC_HI() -> U32: 107
+def EXEC_LO() -> U32: 126
+def EXEC_HI() -> U32: 127
+def F0_5_OFF() -> U32: 240
+def FLOAT_ENC_DEFAULT() -> U32: 255
+def VDSTY_LO() -> U32: 256
+def VDSTY_SHIFT() -> Nat: 1n
 
 type Nm is Data:
   Nm{name: String, off: U32}
 
-def SRC_SZ() -> U32: 512
-def SRC_LO() -> U32: 0
-def SRC_HI() -> U32: 511
-
-def S_HI() -> U32: 105          # s = src[0:105] -> SZPR 106
-def TTMP_HI() -> U32: 123
-def V_LO() -> U32: 256          # v = src[256:511]
-def V_HI() -> U32: 511
-def VCC_LO() -> U32: 106
-def VCC_HI() -> U32: 107
-def VCC_SZ() -> U32: 2
-def EXEC_LO() -> U32: 126
-def EXEC_HI() -> U32: 127
-def EXEC_SZ() -> U32: 2
-def F0_5_OFF() -> U32: 240
-def F_NEG_0_5_OFF() -> U32: 241
-def F1_0_OFF() -> U32: 242
-def F_NEG_1_0_OFF() -> U32: 243
-def F2_0_OFF() -> U32: 244
-def F_NEG_2_0_OFF() -> U32: 245
-def F4_0_OFF() -> U32: 246
-def F_NEG_4_0_OFF() -> U32: 247
-def F_N_OFF() -> U32: 8
-def FLOAT_ENC_DEFAULT() -> U32: 255
-
-def F_N() -> U32: 8
-def SUB_BITS() -> U32: 31
-
-def FMT_V_LO() -> U32: 256      # 256 <= o < 512
-def FMT_V_HI() -> U32: 512
-def FMT_S_HI() -> U32: 106      # o < 106
-def FMT_PAIR_SZ() -> U32: 2     # sz == 2 and o in _PAIRS
-def FMT_TTMP_LO() -> U32: 108   # 108 <= o < 124
-def FMT_TTMP_HI() -> U32: 124
-def FMT_INT_LO() -> U32: 128    # 128 <= o <= 192  ->  str(o - 128)
-def FMT_INT_HI() -> U32: 192
-def FMT_NEG_LO() -> U32: 193    # 193 <= o <= 208  ->  str(-(o - 192))
-def FMT_NEG_HI() -> U32: 208
-def FMT_INT_BASE() -> U32: 128
-def FMT_NEG_BASE() -> U32: 192
-def FMT_RNG_LO() -> U32: 240
-def FMT_RNG_HI() -> U32: 256
-
-# constants (0.5, -0.5, 1.0, -1.0, 2.0, -2.0, 4.0, -4.0, 1/(2*PI))" -- dsl.py:79-80,
-
-def BRACKET_MULTI() -> U32: 1   # sz > 1
-
-def SRC_VALID_LO() -> U32: 0
-def SRC_VALID_HI() -> U32: 511
-def SRC_VALID_N() -> U32: 512   # hi - lo + 1, and 2 ** (hi - lo + 1)
-def SRC_FIELD_BITS() -> U32: 9
-def VGPR_VALID_LO() -> U32: 256
-def VGPR_VALID_HI() -> U32: 511
-def VGPR_VALID_N() -> U32: 256
-def VGPR_FIELD_BITS() -> U32: 8
-def SGPR_VALID_LO() -> U32: 0
-def SGPR_VALID_HI() -> U32: 127
-def SGPR_VALID_N() -> U32: 128
-def SGPR_FIELD_BITS() -> U32: 7
-def SSRC_VALID_LO() -> U32: 0
-def SSRC_VALID_HI() -> U32: 255
-def SSRC_VALID_N() -> U32: 256
-def SSRC_FIELD_BITS() -> U32: 8
-
-def INT_MIN() -> U32: 0
-def INT_MAX() -> U32: 64
-def NEG_MIN() -> U32: 4294967280   # -16, two's complement: no I32 in Bend
-def NEG_MAX() -> U32: 4294967295   # -1
-def NEG_OFF_BASE() -> U32: 192     # offset = 192 - val
-def INT_OFF_BASE() -> U32: 128     # offset = 128 + val
-def INT_N() -> U32: 65             # 0..64 inclusive, :252
-
-# half" -- dsl.py:192, upstream's comment ON THE `.h` ENCODING. THE `.h`
-def VGPR_HI_MASK() -> U32: 128
-def VGPR_HI_BITS() -> U32: 8
-
-def ALIGN_DEFAULT() -> U32: 2
-def ALIGN_SBASE() -> U32: 2
-def ALIGN_SRSC() -> U32: 4
-def ALIGN_SHIFT_2() -> U32: 1      # 2 .bit_length() - 1
-def ALIGN_SHIFT_4() -> U32: 2      # 4 .bit_length() - 1
-
-def VDSTY_SHIFT() -> Nat: 1n
-def VDSTY_XOR() -> U32: 1
-def VDSTY_LO() -> U32: 256
-
-def BASE_SIZE_ROUND() -> U32: 8
-def BASE_SIZE_DIV() -> U32: 8
-def LIT_MARKER() -> U32: 255
-def LIT32_MASK() -> U32: 4294967295
-
-def WORD_HI() -> U32: 63
-def WORD_BITS() -> U32: 32
-def WORD_BYTE() -> U32: 4
-def WORD_BYTE_SHIFT() -> Nat: 32n
-def HEX_NIBBLES() -> Nat: 8n
-def HEX_BYTE() -> Nat: 8n
-
-def MOD_SRC0_BIT() -> U32: 1
-def MOD_SRC1_BIT() -> U32: 2
-def MOD_SRC2_BIT() -> U32: 4
-def MOD_VDST_BIT() -> U32: 8
-
-def REG_STRIDE() -> U32: 32
-def REG_MIN() -> U32: 1
-
-def ADJ_SRC2_BITS() -> U32: 32     # cndmask / _co_ci_ / VOP3SD / cmp
-def ADJ_VDST_BITS() -> U32: 32
-def ADJ_ADDR_BITS() -> U32: 64
-def ADJ_ADDR_BITS2() -> U32: 32
-def ADJ_SADDR_NULL() -> U32: 124
-def ADJ_SADDR_M0() -> U32: 125
-def ADJ_VADDR_MULT() -> U32: 32    # max(1, offen + idxen) * 32
-def ADJ_CBSZ_SHIFT() -> U32: 8
-def ADJ_BLGP_SHIFT() -> U32: 61
-def ADJ_MFMA_SEL_MASK() -> U32: 7
-def MFMA_CBSZ_LO() -> U32: 0
-def MFMA_CBSZ_HI() -> U32: 4
-def MFMA_B0() -> U32: 8
-def MFMA_B1() -> U32: 8
-def MFMA_B2() -> U32: 6
-def MFMA_B3() -> U32: 6
-def MFMA_B4() -> U32: 4
-def MFMA_DEFAULT() -> U32: 8
-
-def CANON_SEED() -> U32: 32
-def CANON_N() -> U32: 5
-
-def NSRC_MAX() -> U32: 3
-def NSRC_TWO() -> U32: 2
-def NSRC_ONE() -> U32: 1
-def NSRC_ZERO() -> U32: 0
-
-def VS_LIT_OFF() -> U32: 255
-def VS_SDWA_OFF() -> U32: 249
-def VS_DPP8_OFF() -> U32: 249
-def VS_DPP16_OFF() -> U32: 250
-
-def EXEMPT_LO1() -> U32: 106
-def EXEMPT_HI1() -> U32: 127
-def EXEMPT_LO2() -> U32: 249
-def EXEMPT_HI2() -> U32: 255
-def NORESIZE_A() -> U32: 124
-def NORESIZE_B() -> U32: 125
-def NORESIZE_C() -> U32: 240
-def NORESIZE_D() -> U32: 256
-
-# EXECZ@252" -- dsl.py:9-10, upstream's comment ON THIS TABLE. THE TWO
 def reg_names() -> List<&2, Nm>:
   [Nm{"FLAT_SCRATCH_LO", 102}, Nm{"FLAT_SCRATCH_HI", 103}, Nm{"XNACK_MASK_LO", 104},
    Nm{"XNACK_MASK_HI", 105}, Nm{"VCC_LO", 106}, Nm{"VCC_HI", 107}, Nm{"NULL", 124},
@@ -210,13 +100,10 @@ def reg_names() -> List<&2, Nm>:
    Nm{"SDWA", 249}, Nm{"DPP", 250}, Nm{"VCCZ", 251}, Nm{"EXECZ", 252},
    Nm{"SCC", 253}, Nm{"SRC_LDS_DIRECT", 254}, Nm{"LIT", 255}]
 
-def reg_pairs() -> List<&2, Nm>:
-  [Nm{"VCC", 106}, Nm{"EXEC", 126}]
-
+def reg_pairs() -> List<&2, Nm>: [Nm{"VCC", 106}, Nm{"EXEC", 126}]
 def float_enc() -> List<&2, Nm>:
   [Nm{"0.5", 240}, Nm{"-0.5", 241}, Nm{"1.0", 242}, Nm{"-1.0", 243},
    Nm{"2.0", 244}, Nm{"-2.0", 245}, Nm{"4.0", 246}, Nm{"-4.0", 247}]
-
 def canon_fwd() -> List<&2, Nm>:
   [Nm{"s0", 0}, Nm{"s1", 1}, Nm{"s2", 2}, Nm{"d", 3}, Nm{"data", 4}]
 def canon_in() -> List<&2, Nm>:
@@ -224,7 +111,14 @@ def canon_in() -> List<&2, Nm>:
    Nm{"ssrc1", 1}, Nm{"src2", 2}, Nm{"vdst", 3}, Nm{"sdst", 3}, Nm{"sdata", 3},
    Nm{"data", 4}, Nm{"vdata", 4}, Nm{"data0", 4}, Nm{"vsrc", 4}]
 
-# THE LOOKUPS. A dict lookup is "walk in lockstep and keep the FIRST hit", so
+def reg_names_n() -> Nat: 32n
+def reg_pairs_n() -> Nat: 2n
+def float_enc_n() -> Nat: 8n
+def canon_fwd_n() -> Nat: 5n
+def canon_in_n() -> Nat: 14n
+
+# A dict lookup is "walk in lockstep and keep the FIRST hit", so the walk is
+# structural and the found flag rides along.
 def nm_name.go(n: Nat, +off: U32, xs: List<&2, Nm>, +found: Bool, got: String) -> String:
   match n:
     case 0n: got
@@ -245,663 +139,395 @@ def nm_off.go(n: Nat, +want: String, xs: List<&2, Nm>, +found: Bool, got: U32) -
           +h = String.eq(nm, want)
           nm_off.go(m, want, t, Bool.or(found, h), Bool.pick(U32, Bool.and(Bool.not(found), h), o, got))
 
-def Res.v.go(+r: Res, dflt: U32) -> U32:
-  match r:
-    case Res{v, s}: v
-    case Bad{msg}: dflt
-
-def Res.v(r: Res) -> U32:
-  Res.v.go(r, 0)
-
-def Res.s.go(+r: Res, dflt: String) -> String:
-  match r:
-    case Res{v, s}: s
-    case Bad{msg}: dflt
-
-def Res.s(r: Res) -> String:
-  Res.s.go(r, "")
-
-def Res.msg.go(+r: Res, dflt: String) -> String:
-  match r:
-    case Res{v, s}: dflt
-    case Bad{msg}: msg
-
-def Res.msg(r: Res) -> String:
-  Res.msg.go(r, "")
-
-def Wrd.w(r: Wrd) -> H.I64:
-  match r:
-    case Wrd{w, s}: w
-    case WBad{msg}: H.i64_zero()
-
-def Wrd.s(r: Wrd) -> String:
-  match r:
-    case Wrd{w, s}: s
-    case WBad{msg}: msg
-
-def Rg.off(r: Rg) -> U32: match r: case Rg{o, s, n, a, h}: o
-def Rg.sz(r: Rg) -> U32: match r: case Rg{o, s, n, a, h}: s
-def Rg.neg(r: Rg) -> Bool: match r: case Rg{o, s, n, a, h}: n
-def Rg.ab(r: Rg) -> Bool: match r: case Rg{o, s, n, a, h}: a
-def Rg.hi(r: Rg) -> Bool: match r: case Rg{o, s, n, a, h}: h
-
-def Fld.name(f: Fld) -> String: match f: case Fld{name, hi, lo, dflt, kind, rlo, rhi, align}: name
-def Fld.hi(f: Fld) -> U32: match f: case Fld{name, hi, lo, dflt, kind, rlo, rhi, align}: hi
-def Fld.lo(f: Fld) -> U32: match f: case Fld{name, hi, lo, dflt, kind, rlo, rhi, align}: lo
-def Fld.dflt(f: Fld) -> U32: match f: case Fld{name, hi, lo, dflt, kind, rlo, rhi, align}: dflt
-def Fld.kind(f: Fld) -> U32: match f: case Fld{name, hi, lo, dflt, kind, rlo, rhi, align}: kind
-def Fld.rlo(f: Fld) -> U32: match f: case Fld{name, hi, lo, dflt, kind, rlo, rhi, align}: rlo
-def Fld.rhi(f: Fld) -> U32: match f: case Fld{name, hi, lo, dflt, kind, rlo, rhi, align}: rhi
-def Fld.align(f: Fld) -> U32: match f: case Fld{name, hi, lo, dflt, kind, rlo, rhi, align}: align
-
-def Ov.k(v: Ov) -> U32: match v: case Ov{k, off, sz, neg, ab, hi}: k
-def Ov.off(v: Ov) -> U32: match v: case Ov{k, off, sz, neg, ab, hi}: off
-def Ov.sz(v: Ov) -> U32: match v: case Ov{k, off, sz, neg, ab, hi}: sz
-def Ov.neg(v: Ov) -> Bool: match v: case Ov{k, off, sz, neg, ab, hi}: neg
-def Ov.ab(v: Ov) -> Bool: match v: case Ov{k, off, sz, neg, ab, hi}: ab
-def Ov.hi(v: Ov) -> Bool: match v: case Ov{k, off, sz, neg, ab, hi}: hi
-
-def Opd.name(o: Opd) -> String: match o: case Opd{name, bits}: name
-def Opd.bits(o: Opd) -> U32: match o: case Opd{name, bits}: bits
-
 def DFLT_OFF() -> U32: 4294967295
 
-def reg_names_n() -> Nat: 32n
-def reg_pairs_n() -> Nat: 2n
-def float_enc_n() -> Nat: 8n
-def canon_fwd_n() -> Nat: 5n
-def canon_in_n() -> Nat: 14n
 def reg_name_of(off: U32) -> String: nm_name.go(reg_names_n(), off, reg_names(), False{}, "")
 def pair_name_of(off: U32) -> String: nm_name.go(reg_pairs_n(), off, reg_pairs(), False{}, "")
-def float_enc_name(off: U32) -> String: nm_name.go(float_enc_n(), off, float_enc(), False{}, "")
 def float_enc_of(nm: String) -> U32: nm_off.go(float_enc_n(), nm, float_enc(), False{}, FLOAT_ENC_DEFAULT())
 def canon_name(id: U32) -> String: nm_name.go(canon_fwd_n(), id, canon_fwd(), False{}, "")
 
-def key_text.go(neg: Bool, key: U32, dflt: String) -> String:
-  match neg:
-    case True{}: String.concat(["-", u32_text(U32.sub(0, key))])
-    case False{}: dflt
-
-def key_text(+key: U32, neg: Bool) -> String: key_text.go(neg, key, u32_text(key))
-
-def reg_at.go(bad: Bool, +r: Rg, +key: U32, +neg: Bool) -> Res:
-  match bad:
-    case True{}: Bad{String.concat(["index ", key_text(key, neg), " out of bounds for size ", u32_text(Rg.sz(r))])}
-    case False{}: Res{0, ""}
-
-# `src[a:b]` (:24-27). FOUR tests, in source order, and only the first two can
-def reg_slice.go(bad: Bool, start_neg: Bool, stop_neg: Bool, +start: U32, +stop: U32, +r: Rg) -> Res:
-  match bad:
-    case True{}:
-      Bad{String.concat(["slice [", key_text(start, start_neg), ":", key_text(stop, stop_neg), "] out of bounds for size ", u32_text(Rg.sz(r))])}
-    case False{}: Res{0, ""}
-
-# `Reg.fmt` -- :44-62. EIGHT arms, and a transposed pair of them is a silently
+# `f"index {key} out of bounds"` (:28) prints the SIGNED key, and Bend has no
+# I32 in the register space, so a U32's two's complement is spelled back here.
+def key_text(+key: U32, +neg: Bool) -> String:
+  Bool.pick(String, neg, String.concat(["-", u32_text(U32.sub(0, key))]), u32_text(key))
 
 def reg_at(+key: U32, +key_neg: Bool, +r: Rg) -> Res:
-  reg_at.go(Bool.or(key_neg, U32.is_ge(key, Rg.sz(r))), r, key, key_neg)
+  Rg{_, +sz, _, _, _} = r
+  Bool.pick(Res, Bool.or(key_neg, U32.is_ge(key, sz)),
+    Bad{String.concat(["index ", key_text(key, key_neg), " out of bounds for size ", u32_text(sz)])},
+    Res{0, ""})
 
-# `f"index {key} out of bounds"` (:28) prints the SIGNED key, and Bend has no
-def reg_slice(+start: U32, +start_neg: Bool, has_start: Bool, +stop: U32, +stop_neg: Bool,
-              has_stop: Bool, +r: Rg) -> Res:
-  reg_slice.go(Bool.or(Bool.or(start_neg, stop_neg), U32.is_ge(stop, Rg.sz(r))),
-               start_neg, stop_neg, start, stop, r)
-def fmt_unknown_msg(o: U32, sz: U32) -> String:
-  String.concat(["unknown register: offset=", U32.show(o), ", sz=", U32.show(sz)])
-def fmt_idx.go(one: Bool, pfx: String, +idx: U32, +sz: U32, +brk: Bool) -> String:
-  match one:
-    case True{}: String.concat([pfx, Bool.pick(String, brk, "[", ""), U32.show(idx), Bool.pick(String, brk, "]", "")])
-    case False{}: String.concat([pfx, "[", U32.show(idx), ":", U32.show(U32.add(idx, U32.sub(sz, 1))), "]"])
+# `src[a:b]` (:24-27). FOUR tests in source order, and only the first two can
+# refuse.
+def reg_slice(+start: U32, +start_neg: Bool, has_start: Bool, +stop: U32,
+              +stop_neg: Bool, has_stop: Bool, +r: Rg) -> Res:
+  Rg{_, +sz, _, _, _} = r
+  Bool.pick(Res, Bool.or(Bool.or(start_neg, stop_neg), U32.is_ge(stop, sz)),
+    Bad{String.concat(["slice [", key_text(start, start_neg), ":", key_text(stop, stop_neg),
+                       "] out of bounds for size ", u32_text(sz)])},
+    Res{0, ""})
 
-def fmt_idx(pfx: String, +idx: U32, +sz: U32, +brk: Bool) -> String:
-  fmt_idx.go(U32.is_eq(sz, 1), pfx, idx, sz, brk)
-def fmt_case(+nm: String, upper: Bool) -> String:
-  Bool.pick(String, upper, nm, String.to_lower(nm))
-def has_name(off: U32) -> Bool: Bool.not(String.eq(reg_name_of(off), ""))
-def has_pair(off: U32) -> Bool: Bool.not(String.eq(pair_name_of(off), ""))
-def vgpr_off(+o: U32) -> Bool: Bool.and(U32.is_ge(o, FMT_V_LO()), U32.is_lt(o, FMT_V_HI()))
-def ttmp_off(+o: U32) -> Bool: Bool.and(U32.is_ge(o, FMT_TTMP_LO()), U32.is_lt(o, FMT_TTMP_HI()))
-def inl_int(+o: U32) -> Bool: Bool.and(U32.is_ge(o, FMT_INT_LO()), U32.is_le(o, FMT_INT_HI()))
-def inl_neg(+o: U32) -> Bool: Bool.and(U32.is_ge(o, FMT_NEG_LO()), U32.is_le(o, FMT_NEG_HI()))
+def fmt_idx(+pfx: String, +idx: U32, +sz: U32, +brk: Bool) -> String:
+  Bool.pick(String, U32.is_eq(sz, 1),
+    String.concat([pfx, Bool.pick(String, brk, "[", ""), U32.show(idx),
+                   Bool.pick(String, brk, "]", "")]),
+    String.concat([pfx, "[", U32.show(idx), ":", U32.show(U32.add(idx, U32.sub(sz, 1))), "]"]))
 
-def fmt_base.a7(v: Bool, o: U32, sz: U32, brk: Bool, upper: Bool) -> Res:
-  match v:
-    case True{}: Res{0, String.concat(["-", U32.show(U32.sub(o, FMT_NEG_BASE()))])}
-    case False{}: Bad{fmt_unknown_msg(o, sz)}
-def fmt_base.a6(v: Bool, +o: U32, sz: U32, brk: Bool, upper: Bool) -> Res:
-  match v:
-    case True{}: Res{0, U32.show(U32.sub(o, FMT_INT_BASE()))}
-    case False{}: fmt_base.a7(inl_neg(o), o, sz, brk, upper)
-def fmt_base.a5(v: Bool, +o: U32, sz: U32, brk: Bool, upper: Bool) -> Res:
-  match v:
-    case True{}: Res{0, fmt_idx("ttmp", U32.sub(o, FMT_TTMP_LO()), sz, brk)}
-    case False{}: fmt_base.a6(inl_int(o), o, sz, brk, upper)
-def fmt_base.a4(v: Bool, +o: U32, sz: U32, brk: Bool, upper: Bool) -> Res:
-  match v:
-    case True{}: Res{0, fmt_case(reg_name_of(o), upper)}
-    case False{}: fmt_base.a5(ttmp_off(o), o, sz, brk, upper)
-def fmt_base.a3(v: Bool, +o: U32, sz: U32, brk: Bool, upper: Bool) -> Res:
-  match v:
-    case True{}: Res{0, fmt_case(pair_name_of(o), upper)}
-    case False{}: fmt_base.a4(has_name(o), o, sz, brk, upper)
-def fmt_base.a2(v: Bool, +o: U32, +sz: U32, brk: Bool, upper: Bool) -> Res:
-  match v:
-    case True{}: Res{0, fmt_idx("s", o, sz, brk)}
-    case False{}: fmt_base.a3(Bool.and(U32.is_eq(sz, FMT_PAIR_SZ()), has_pair(o)), o, sz, brk, upper)
-def fmt_base.a1(v: Bool, +o: U32, sz: U32, brk: Bool, upper: Bool) -> Res:
-  match v:
-    case True{}: Res{0, fmt_idx("v", U32.sub(o, FMT_V_LO()), sz, brk)}
-    case False{}: fmt_base.a2(U32.is_lt(o, FMT_S_HI()), o, sz, brk, upper)
+# `Reg.fmt` -- :44-62. EIGHT arms in SOURCE ORDER, and a transposed pair of
+# them is a silently wrong kernel, so the order is the specification. The
+# ranges are dsl.py's own: 256..511 v, <106 s, a pair at sz==2, a named
+# register, 108..123 ttmp, 128..192 an int, 193..208 a negated int.
+def fmt_base(+o: U32, +sz: U32, +brk: Bool, +upper: Bool) -> Res:
+  Bool.pick(Res, Bool.and(U32.is_ge(o, 256), U32.is_lt(o, 512)),
+    Res{0, fmt_idx("v", U32.sub(o, V_LO()), sz, brk)},
+  Bool.pick(Res, U32.is_lt(o, 106),
+    Res{0, fmt_idx("s", o, sz, brk)},
+  Bool.pick(Res, Bool.and(U32.is_eq(sz, 2), Bool.not(String.eq(pair_name_of(o), ""))),
+    Res{0, Bool.pick(String, upper, pair_name_of(o), String.to_lower(pair_name_of(o)))},
+  Bool.pick(Res, Bool.not(String.eq(reg_name_of(o), "")),
+    Res{0, Bool.pick(String, upper, reg_name_of(o), String.to_lower(reg_name_of(o)))},
+  Bool.pick(Res, Bool.and(U32.is_ge(o, 108), U32.is_lt(o, 124)),
+    Res{0, fmt_idx("ttmp", U32.sub(o, 108), sz, brk)},
+  Bool.pick(Res, Bool.and(U32.is_ge(o, 128), U32.is_le(o, 192)),
+    Res{0, U32.show(U32.sub(o, 128))},
+  Bool.pick(Res, Bool.and(U32.is_ge(o, 193), U32.is_le(o, 208)),
+    Res{0, String.concat(["-", U32.show(U32.sub(o, 192))])},
+    Bad{String.concat(["unknown register: offset=", U32.show(o), ", sz=", U32.show(sz)])})))))))
 
-def fmt_base(+o: U32, sz: U32, brk: Bool, upper: Bool) -> Res: fmt_base.a1(vgpr_off(o), o, sz, brk, upper)
-
-def fmt_suffix.hi(hi: Bool, +base: String) -> String:
-  Bool.pick(String, hi, String.concat([base, ".h"]), base)
-
-def fmt_suffix.abs(ab: Bool, +base: String, upper: Bool) -> String:
-  Bool.pick(String, ab, Bool.pick(String, upper, String.concat(["abs(", base, ")"]), String.concat(["|", base, "|"])), base)
-def fmt_suffix.neg(neg: Bool, +s: String, base: String, upper: Bool) -> String:
-  Bool.pick(String, neg, String.concat(["-", s]), s)
-
-def fmt_suffix(+base: String, +r: Rg, +upper: Bool) -> String:
-  fmt_suffix.neg(Rg.neg(r), fmt_suffix.abs(Rg.ab(r), fmt_suffix.hi(Rg.hi(r), base), upper), base, upper)
-def fmt_sz(+sz_ov: U32, +r: Rg) -> U32: Bool.pick(U32, U32.is_zero(sz_ov), Rg.sz(r), sz_ov)
-
-def reg_fmt.mods(res: Res, +r: Rg, upper: Bool) -> Res:
+# `Reg.fmt`'s modifiers: `.h`, then abs, then neg -- in that order, because
+# `-|x|.h` is the string dsl.py builds.
+def reg_fmt.mods(res: Res, +r: Rg, +upper: Bool) -> Res:
   match res:
-    case Res{v, s}: Res{v, fmt_suffix(s, r, upper)}
     case Bad{msg}: Bad{msg}
+    case Res{+v, +s}:
+      Rg{_, _, +neg, +ab, +hi} = r
+      +h = Bool.pick(String, hi, String.concat([s, ".h"]), s)
+      +a = Bool.pick(String, ab,
+        Bool.pick(String, upper, String.concat(["abs(", h, ")"]), String.concat(["|", h, "|"])), h)
+      Res{v, Bool.pick(String, neg, String.concat(["-", a]), a)}
 
-def reg_fmt.base(+sz: U32, +r: Rg, sz_ov: U32, parens: Bool, +upper: Bool) -> Res:
-  reg_fmt.mods(fmt_base(Rg.off(r), sz, Bool.or(parens, U32.is_gt(sz, BRACKET_MULTI())), upper), r, upper)
+def reg_fmt(+r: Rg, +sz_ov: U32, parens: Bool, +upper: Bool) -> Res:
+  Rg{+off, +sz, _, _, _} = r
+  +n = Bool.pick(U32, U32.is_zero(sz_ov), sz, sz_ov)
+  reg_fmt.mods(fmt_base(off, n, Bool.or(parens, U32.is_gt(n, 1)), upper), r, upper)
 
-def reg_fmt.go(+r: Rg, +sz_ov: U32, parens: Bool, upper: Bool) -> Res:
-  reg_fmt.base(fmt_sz(sz_ov, r), r, sz_ov, parens, upper)
-def reg_fmt(+r: Rg, sz_ov: U32, parens: Bool, upper: Bool) -> Res: reg_fmt.go(r, sz_ov, parens, upper)
-def reg_repr(+r: Rg) -> Res: reg_fmt(r, 0, True{}, True{})
+# `BitField.mask` (:103). A 32-bit field cannot be built with a shift, and
+# `dsl.py`'s literal IS 0xFFFFFFFF, so the width-32 arm is its own.
+def bf_mask(+f: Fld) -> U32:
+  Fld{_, +hi, +lo, _, _, _, _, _} = f
+  +bits = U32.add(U32.sub(hi, lo), 1)
+  Bool.pick(U32, U32.is_eq(bits, 32), 4294967295, U32.sub(U32.shln(1, U32.to_nat(bits)), 1))
 
-
-def bf_bits(+f: Fld) -> U32: U32.add(U32.sub(Fld.hi(f), Fld.lo(f)), 1)
-
-def bf_mask.w(wide: Bool, +f: Fld) -> U32:
-  match wide:
-    case True{}: LIT32_MASK()
-    case False{}: U32.sub(U32.shln(1, U32.to_nat(bf_bits(f))), 1)
-
-def bf_mask(+f: Fld) -> U32: bf_mask.w(U32.is_eq(bf_bits(f), 32), f)
-
-def bf_in_word(+f: Fld) -> Bool: U32.is_le(Fld.hi(f), WORD_HI())
+def bf_bits(+f: Fld) -> U32:
+  Fld{_, +hi, +lo, _, _, _, _, _} = f
+  U32.add(U32.sub(hi, lo), 1)
 
 def wplaced(enc: U32, lo: U32) -> H.I64: H.i64_shl(H.i64_of_i32(enc), U32.to_nat(lo))
 
-def bf_raw_get(+raw: H.I64, +lo: U32, mask: U32) -> U32:
-  +m = H.i64_and(raw, wplaced(mask, lo))
-  Bool.pick(U32, U32.is_lt(lo, WORD_BITS()), H.lo32(m), H.hi32(m))
-
-def bf_set_msg(+f: Fld, enc: U32) -> String:
-  String.concat(["field '", Fld.name(f), "': value ", U32.show(enc), " doesn't fit in ", U32.show(bf_bits(f)), " bits"])
-
-# the second refusal, and it is the port's own. dsl.py:118 names the field's
-def bf_word_msg(+f: Fld) -> String:
-  String.concat(["field '", Fld.name(f), "': bits ", U32.show(Fld.hi(f)), "..",
-                 U32.show(Fld.lo(f)), " do not fit a ", U32.show(WORD_HI()),
-                 "-bit instruction word"])
-
-def bf_set.masked(+f: Fld, +raw: H.I64) -> H.I64:
-  H.i64_and(raw, H.i64_not(wplaced(bf_mask(f), Fld.lo(f))))
-
-def bf_set.placed(f: Fld, enc: U32) -> H.I64: wplaced(enc, Fld.lo(f))
-
-def bf_set.over(over: Bool, +f: Fld, raw: H.I64, enc: U32) -> Wrd:
-  match over:
-    case True{}: WBad{bf_set_msg(f, enc)}
-    case False{}: Wrd{H.i64_or(bf_set.masked(f, raw), bf_set.placed(f, enc)), ""}
-
-def bf_set.go(fits: Bool, over: Bool, +f: Fld, raw: H.I64, enc: U32) -> Wrd:
-  match fits:
-    case True{}: bf_set.over(over, f, raw, enc)
-    case False{}: WBad{bf_word_msg(f)}
-
-# `encoded < 0 or encoded > self.mask` (:118), held as U32. `enc_neg` IS the
+# `BitField.set` (:110-129), BOTH refusals. dsl.py's `_raw` is a Python int and
+# cannot overflow; `H.i64_shl` SATURATES past 63 and would write a clean zero
+# where `blgp` belongs, so a field in word two is refused LOUDLY instead.
 def bf_set(+f: Fld, raw: H.I64, +enc: U32, enc_neg: Bool) -> Wrd:
-  bf_set.go(bf_in_word(f), Bool.or(enc_neg, U32.is_gt(enc, bf_mask(f))), f, raw, enc)
+  Fld{+name, +hi, +lo, _, _, _, _, _} = f
+  +bits = bf_bits(f)
+  +mask = bf_mask(f)
+  Bool.pick(Wrd, U32.is_le(hi, 63),
+    Bool.pick(Wrd, Bool.or(enc_neg, U32.is_gt(enc, mask)),
+      WBad{String.concat(["field '", name, "': value ", U32.show(enc), " doesn't fit in ",
+                          U32.show(bits), " bits"])},
+      Wrd{H.i64_or(H.i64_and(raw, H.i64_not(wplaced(mask, lo))), wplaced(enc, lo)), ""}),
+    WBad{String.concat(["field '", name, "': bits ", U32.show(hi), "..", U32.show(lo),
+                        " do not fit a 63-bit instruction word"])})
 
+def src_ov_float(off: U32, known: Bool) -> Ov:
+  Ov{OV_FLOAT(), Bool.pick(U32, known, off, FLOAT_ENC_DEFAULT()), 1, False{}, False{}, False{}}
 
-def src_ov_float(off: U32, known: Bool) -> Ov: Ov{OV_FLOAT(), Bool.pick(U32, known, off, FLOAT_ENC_DEFAULT()), 1, False{}, False{}, False{}}
+# Inline ints live at 128..192 and inline negatives at 192-n; anything else
+# beyond them is the literal marker, `dsl.py:164-168`.
+def enc_int(+n: U32) -> Res:
+  Bool.pick(Res, U32.is_le(n, 64), Res{U32.add(128, n), ""},
+    Bool.pick(Res, U32.is_ge(n, 4294967280), Res{U32.sub(192, n), ""}, Res{255, ""}))
 
-def enc_off.int.neg(neg: Bool, +n: U32) -> Res:
-  match neg:
-    case True{}: Res{U32.sub(NEG_OFF_BASE(), n), ""}
-    case False{}: Res{LIT_MARKER(), ""}
-
-def inl_neg_val(n: U32) -> Bool: U32.is_ge(n, NEG_MIN())
-
-
-def enc_off.int.go(pos: Bool, +n: U32) -> Res:
-  match pos:
-    case True{}: Res{U32.add(INT_OFF_BASE(), n), ""}
-    case False{}: enc_off.int.neg(inl_neg_val(n), n)
-
-def inl_int_val(n: U32) -> Bool: U32.is_le(n, INT_MAX())
-
-def enc_off.int(+n: U32) -> Res: enc_off.int.go(inl_int_val(n), n)
-
-def enc_off.k(k: Nat, +v: Ov) -> Res:
+# `Ov.offset` -> the field's raw bits. K_PLAIN, K_SRC and the aligned classes
+# pass the offset straight through; only the inline-int class needs a base.
+def enc_off.k(k: Nat, +off: U32) -> Res:
   match k:
+    case 2n: enc_int(off)
+    case 1n: Res{off, ""}
+    case 3n: Res{off, ""}
     case 0n: Res{0, ""}
-    case 1n: Res{Ov.off(v), ""}
-    case 2n: enc_off.int(Ov.off(v))
-    case 3n: Res{Ov.off(v), ""}
     case _: Res{0, ""}
 
+def enc_off(v: Ov) -> Res:
+  Ov{k, off, _, _, _, _} = v
+  enc_off.k(U32.to_nat(k), off)
 
-def enc_off(+v: Ov) -> Res: enc_off.k(U32.to_nat(Ov.k(v)), v)
-
-def src_encode.fit(inr: Bool, +f: Fld, +off: U32, s: String) -> Res:
-  match inr:
-    case True{}: Res{U32.sub(off, Fld.rlo(f)), s}
-    case False{}: Bad{String.concat([Fld.name(f), ": offset ", U32.show(off), " out of range (", U32.show(Fld.rlo(f)), ", ", U32.show(Fld.rhi(f)), ")"])}
-
-
-def off_in(+off: U32, +f: Fld) -> Bool: Bool.and(U32.is_ge(off, Fld.rlo(f)), U32.is_le(off, Fld.rhi(f)))
-
-def src_encode.range(res: Res, +f: Fld) -> Res:
+def src_encode.fit(ok: Bool, res: Res, +f: Fld) -> Res:
   match res:
     case Bad{msg}: Bad{msg}
-    case Res{+off, s}: src_encode.fit(off_in(off, f), f, off, s)
+    case Res{+off, s}:
+      Fld{+name, _, _, _, _, +rlo, +rhi, _} = f
+      Bool.pick(Res, ok, Res{U32.sub(off, rlo), s},
+        Bad{String.concat([name, ": offset ", U32.show(off), " out of range (",
+                           U32.show(rlo), ", ", U32.show(rhi), ")"])})
 
-def src_encode(v: Ov, f: Fld) -> Res: src_encode.range(enc_off(v), f)
+def src_encode(+v: Ov, +f: Fld) -> Res:
+  Fld{_, _, _, _, _, +rlo, +rhi, _} = f
+  +e = enc_off(v)
+  src_encode.fit(Bool.and(U32.is_ge(Res.v(e), rlo), U32.is_le(Res.v(e), rhi)), e, f)
 
-def src_decode(raw: U32, f: Fld) -> Rg: Rg{U32.add(raw, Fld.rlo(f)), 1, False{}, False{}, False{}}
+# `VGPRField.encode` (:190-198): the 8-bit `.h` bit, and the REFUSAL when a
+# `.h` register would not fit the eight bits it shares with the index.
+def vgpr_encode.big(ok: Bool, +enc: U32, s: String) -> Res:
+  Bool.pick(Res, ok, Res{U32.or(enc, 128), s},
+    Bad{String.concat(["VGPRField: v[", U32.show(enc),
+                       "].h not encodable in 8-bit field (v[0:127] only for .h)"])})
 
-def Fld.valid_n(+f: Fld) -> U32: U32.add(U32.sub(Fld.rhi(f), Fld.rlo(f)), 1)
-
-def vgpr_encode.big.go(big: Bool, enc: U32, e: U32, s: String) -> Res:
-  match big:
-    case True{}:
-      Bad{String.concat(["VGPRField: v[", U32.show(e), "].h not encodable in 8-bit field (v[0:127] only for .h)"])}
-    case False{}: Res{enc, s}
-
-
-def vgpr_encode.big(enc: U32, +f: Fld, +e: U32, s: String) -> Res:
-  vgpr_encode.big.go(U32.is_ge(e, VGPR_HI_MASK()), enc, e, s)
-
-def vgpr_encode.range(res: Res, +v: Ov, +f: Fld) -> Res:
+def vgpr_encode.hi(set: Bool, res: Res) -> Res:
   match res:
     case Bad{msg}: Bad{msg}
-    case Res{+enc, s}: vgpr_encode.big(enc, f, enc, s)
+    case Res{+enc, +s}:
+      Bool.pick(Res, set, vgpr_encode.big(U32.is_lt(enc, 128), enc, s), Res{enc, s})
 
+def vgpr_encode(+v: Ov, +f: Fld) -> Res:
+  match v f:
+    case Ov{_, _, _, _, _, hb} Fld{_, +hi, +lo, _, _, _, _, _}:
+      vgpr_encode.hi(Bool.and(hb, U32.is_eq(U32.add(U32.sub(hi, lo), 1), 8)), src_encode(v, f))
 
-def vgpr_encode.fit(set: Bool, res: Res, +v: Ov, +f: Fld) -> Res:
-  match set:
-    case True{}: vgpr_encode.range(res, v, f)
-    case False{}: res
+# `AlignedSGPRField` (:200-219). The shift is `align.bit_length() - 1`, so 2
+# aligns to 1 and 4 to 2 -- NOT the alignment itself.
+def al_shift_of(f: Fld) -> U32:
+  Fld{_, _, _, _, _, _, _, align} = f
+  Bool.pick(U32, U32.is_eq(align, 2), 1, 2)
 
-def vgpr_or(set: Bool, res: Res, f: Fld) -> Res:
-  match res:
-    case Bad{msg}: Bad{msg}
-    case Res{+enc, s}: Res{Bool.pick(U32, set, U32.or(enc, VGPR_HI_MASK()), enc), s}
+def al_encode(+v: Ov, +f: Fld) -> Res:
+  match v f:
+    case Ov{k, +off, _, _, _, _} Fld{+name, _, _, _, _, _, _, +align}:
+      +sgpr = Bool.and(U32.is_ge(off, 0), U32.is_lt(off, 128))
+      Bool.pick(Res, U32.is_eq(k, OV_REG()),
+        Bool.pick(Res, Bool.and(sgpr, U32.is_eq(U32.and(off, U32.sub(align, 1)), 0)),
+          Res{U32.shrn(off, U32.to_nat(al_shift_of(f))), ""},
+          Bool.pick(Res, Bool.not(sgpr),
+            Bad{String.concat([name, " requires SGPR, got offset ", U32.show(off)])},
+            Bad{String.concat([name, " requires ", U32.show(align), "-aligned SGPR, got s[",
+                               U32.show(off), "]"])})),
+        Bool.pick(Res, Bool.and(U32.is_eq(k, OV_INT()), U32.is_zero(off)), Res{0, ""},
+          Bad{String.concat([name, " requires Reg, got ", U32.show(k)])}))
 
-def vgpr_encode.hi(+set: Bool, +v: Ov, +f: Fld) -> Res: vgpr_or(set, vgpr_encode.fit(set, src_encode(v, f), v, f), f)
+def vdsty_low(vdstx_off: U32) -> U32: U32.xor(U32.and(U32.sub(vdstx_off, VDSTY_LO()), 1), 1)
 
-def vgpr_hbit(v: Ov, f: Fld) -> Bool: Bool.and(Ov.hi(v), U32.is_eq(bf_bits(f), VGPR_HI_BITS()))
+# `VDSTYField` (:221-232): a VGPR index in [256,512) packed into nine bits.
+def vdsty_encode(v: Ov) -> Res:
+  Ov{k, +off, _, _, _, _} = v
+  Bool.pick(Res, U32.is_eq(k, OV_REG()),
+    Bool.pick(Res, Bool.and(U32.is_ge(off, VDSTY_LO()), U32.is_lt(off, 512)),
+      Res{U32.shrn(U32.sub(off, VDSTY_LO()), VDSTY_SHIFT()), ""},
+      Bad{String.concat(["VDSTYField requires VGPR, got offset ", U32.show(off)])}),
+    Bad{"VDSTYField requires Reg, got int"})
 
-def vgpr_encode(+v: Ov, +f: Fld) -> Res: vgpr_encode.hi(vgpr_hbit(v, f), v, f)
-
-# This def read `U32.sub(Fld.align(f), 1)`, so for `_align = 4` (`dsl.py:219 SRsrcField`) it
-def al_shift_of.two() -> U32: ALIGN_SHIFT_2()
-def al_shift_of.four() -> U32: ALIGN_SHIFT_4()
-def al_shift_of.is2(a: U32) -> Bool: U32.is_eq(a, 2)
-
-def al_shift_of.go(a: U32) -> U32:
-  Bool.pick(U32, al_shift_of.is2(a), al_shift_of.two(), al_shift_of.four())
-
-def al_shift_of(f: Fld) -> U32: al_shift_of.go(Fld.align(f))
-
-def al_encode.why(notsgpr: Bool, +v: Ov, +f: Fld) -> Res:
-  match notsgpr:
-    case True{}: Bad{String.concat([Fld.name(f), " requires SGPR, got offset ", U32.show(Ov.off(v))])}
-    case False{}:
-      Bad{String.concat([Fld.name(f), " requires ", U32.show(Fld.align(f)), "-aligned SGPR, got s[", U32.show(Ov.off(v)), "]"])}
-
-
-def al_sgpr_hi() -> U32: 128
-
-def al_in_sgpr(+v: Ov) -> Bool: Bool.and(U32.is_ge(Ov.off(v), SGPR_VALID_LO()), U32.is_lt(Ov.off(v), al_sgpr_hi()))
-
-def al_encode.chk(ok: Bool, +v: Ov, f: Fld) -> Res:
-  match ok:
-    case True{}: Res{U32.shrn(Ov.off(v), U32.to_nat(al_shift_of(f))), ""}
-    case False{}: al_encode.why(Bool.not(al_in_sgpr(v)), v, f)
-
-def al_aligned(v: Ov, f: Fld) -> Bool: U32.is_eq(U32.and(Ov.off(v), U32.sub(Fld.align(f), 1)), 0)
-
-def al_encode.zero(zero: Bool, +v: Ov, f: Fld) -> Res:
-  match zero:
-    case True{}: Res{0, ""}
-    case False{}: Bad{String.concat([Fld.name(f), " requires Reg, got ", U32.show(Ov.k(v))])}
-
-def al_encode.reg(isreg: Bool, +zero: Bool, +v: Ov, +f: Fld) -> Res:
-  match isreg:
-    case True{}: al_encode.chk(Bool.and(al_in_sgpr(v), al_aligned(v, f)), v, f)
-    case False{}: al_encode.zero(zero, v, f)
-
-def al_is_reg(v: Ov) -> Bool: U32.is_eq(Ov.k(v), OV_REG())
-
-def al_encode.w(zero: Bool, +v: Ov, f: Fld) -> Res: al_encode.reg(al_is_reg(v), zero, v, f)
-
-def al_forms(f: Fld, +v: Ov) -> Bool: Bool.and(U32.is_eq(Ov.k(v), OV_INT()), U32.is_zero(Ov.off(v)))
-
-def al_encode(+v: Ov, +f: Fld) -> Res: al_encode.w(al_forms(f, v), v, f)
-
-def vdsty_hi() -> U32: 512
-def al_decode(raw: U32, f: Fld) -> Rg: Rg{U32.shln(raw, U32.to_nat(al_shift_of(f))), 1, False{}, False{}, False{}}
-
-def vdsty_not_reg() -> String: "VDSTYField requires Reg, got int"
-
-def vdsty_encode.why(isreg: Bool, +v: Ov) -> Res:
-  match isreg:
-    case True{}: Bad{String.concat(["VDSTYField requires VGPR, got offset ", U32.show(Ov.off(v))])}
-    case False{}: Bad{vdsty_not_reg()}
-
-# `__get__` (:227-232): raw -> vgpr_idx = (raw << 1) | ((vdstx.offset - 256 & 1) ^ 1)
-
-def vdsty_encode.chk(ok: Bool, +v: Ov) -> Res:
-  match ok:
-    case True{}: Res{U32.shrn(U32.sub(Ov.off(v), VDSTY_LO()), VDSTY_SHIFT()), ""}
-    case False{}: vdsty_encode.why(U32.is_eq(Ov.k(v), OV_REG()), v)
-
-def vdsty_ok(+v: Ov) -> Bool: Bool.and(U32.is_eq(Ov.k(v), OV_REG()), Bool.and(U32.is_ge(Ov.off(v), VDSTY_LO()), U32.is_lt(Ov.off(v), vdsty_hi())))
-
-def vdsty_encode(+v: Ov) -> Res: vdsty_encode.chk(vdsty_ok(v), v)
-
-def vdsty_low(vdstx_off: U32) -> U32: U32.xor(U32.and(U32.sub(vdstx_off, VDSTY_LO()), 1), VDSTY_XOR())
-
-
-def enum_encode(enc: U32, is_member: Bool) -> Bool: Bool.not(is_member)
-
-# `Inst` -- :270-456. The LOGIC, with the autogen DATA as arguments.
+# THE INSTRUCTION. `Vf` is one (field, value, present) triple, and its list IS
+# `dsl.py:334-335`'s `_fields` order: `set` is a masked overwrite, so the LAST
+# write wins and a transposed field list is a silently different word.
 type Vf is Data:
   Vf{f: Fld, v: Ov, has: Bool}
 
-def src_bit.vdst(name: String, rest: U32) -> U32:
-  Bool.pick(U32, String.eq(name, "vdst"), MOD_VDST_BIT(), rest)
-
-def src_bit.s2(name: String, rest: U32) -> U32: Bool.pick(U32, String.eq(name, "src2"), MOD_SRC2_BIT(), rest)
-
-
-def src_bit.s1(name: String, rest: U32) -> U32: Bool.pick(U32, String.eq(name, "src1"), MOD_SRC1_BIT(), rest)
-
-def src_bit.s0(name: String, rest: U32) -> U32: Bool.pick(U32, String.eq(name, "src0"), MOD_SRC0_BIT(), rest)
-
-def src_bit(+name: String) -> U32:
-  src_bit.s2(name, src_bit.s1(name, src_bit.s0(name, src_bit.vdst(name, 0))))
-
-# which of the three masks is being accumulated. dsl.py:313-319 keeps three
-def MOD_NEG() -> U32: 0     # neg_bits   (dsl.py:317)
-def MOD_ABS() -> U32: 1     # abs_bits   (dsl.py:318)  `Reg.abs_`; the census spells it `ab`
-def MOD_OPSEL() -> U32: 2   # opsel_bits (dsl.py:319)
-def mod_mask.pick.go(hit: Bool, +bit: U32, +acc: U32) -> U32:
-  match hit:
-    case True{}: U32.or(acc, bit)
-    case False{}: acc
-
-# `if reg.neg` / `if reg.abs_` / `if reg.hi` (:317-319) -- the three tests the loop
-def mod_hit.opsel(m: U32, +v: Ov, rest: Bool) -> Bool: Bool.pick(Bool, U32.is_eq(m, MOD_OPSEL()), Ov.hi(v), rest)
-def mod_hit.ab(m: U32, +v: Ov, rest: Bool) -> Bool: Bool.pick(Bool, U32.is_eq(m, MOD_ABS()), Ov.ab(v), rest)
-def mod_hit.neg(m: U32, +v: Ov, rest: Bool) -> Bool: Bool.pick(Bool, U32.is_eq(m, MOD_NEG()), Ov.neg(v), rest)
-def mod_hit(+m: U32, +v: Ov) -> Bool: mod_hit.neg(m, v, mod_hit.ab(m, v, mod_hit.opsel(m, v, False{})))
-
-def mod_mask.pick(named: Bool, isreg: Bool, +bit: U32, +acc: U32) -> U32: mod_mask.pick.go(Bool.and(named, isreg), bit, acc)
-
-# dsl.py:316-319 -- `if reg.neg: neg_bits |= (1 << bit)`. ALL THREE CLAUSES AT ONCE,
-def mod_mask.one(m: U32, nm: String, +v: Ov, +has: Bool, +bit: U32, +acc: U32) -> U32:
-  mod_mask.pick(U32.is_eq(src_bit(nm), bit), Bool.and(has, Bool.and(U32.is_eq(Ov.k(v), OV_REG()), mod_hit(m, v))), bit, acc)
-
-def mod_mask.go(+m: U32, vfs: List<&2, Vf>, +acc: U32, +bit: U32) -> U32:
-  match vfs:
-    case Nil{}: acc
-    case Vf{f, v, has} <> t: mod_mask.go(m, t, mod_mask.one(m, Fld.name(f), v, has, bit, acc), bit)
-
-def mod_mask(m: U32, bit: U32, vfs: List<&2, Vf>) -> U32: mod_mask.go(m, vfs, 0, bit)
-
-def bind.take(name: String, f: Fld, kwname: String, kwsz: U32, kwhas: Bool, has: Bool) -> Bool:
-  Bool.or(U32.is_eq(Fld.kind(f), K_FIXED()), Bool.or(kwhas, has))
-
-def too_many(n_left: U32) -> Bool: U32.is_gt(n_left, 0)
-
-def Vf.f(vf: Vf) -> Fld: match vf: case Vf{f, v, has}: f
-
-def enc_big(+enc: Res, +f: Fld) -> Bool: Bool.not(U32.is_le(Res.v(enc), bf_mask(f)))
-
-def raw_step.set(ok: Bool, +vf: Vf, +raw: H.I64, +enc: Res) -> Wrd:
-  match ok:
-    case True{}: bf_set(Vf.f(vf), raw, Res.v(enc), enc_big(enc, Vf.f(vf)))
-    case False{}: WBad{Res.msg(enc)}
-
-def enc_ok(e: Res) -> Bool:
-  match e:
-    case Res{v, s}: True{}
-    case Bad{msg}: False{}
-
-
-def raw_step.go(+enc: Res, +vf: Vf, +raw: H.I64) -> Wrd:
-  raw_step.set(enc_ok(enc), vf, raw, enc)
-
-def Vf.v(vf: Vf) -> Ov: match vf: case Vf{f, v, has}: v
-def Vf.has(vf: Vf) -> Bool: match vf: case Vf{f, v, has}: has
-
-def typed_encode(k: Nat, +vf: Vf) -> Res:
-  match k:
-    case 3n: src_encode(Vf.v(vf), Vf.f(vf))
-    case 4n: vgpr_encode(Vf.v(vf), Vf.f(vf))
-    case 5n: src_encode(Vf.v(vf), Vf.f(vf))
-    case 6n: src_encode(Vf.v(vf), Vf.f(vf))
-    case 7n: al_encode(Vf.v(vf), Vf.f(vf))
-    case 8n: al_encode(Vf.v(vf), Vf.f(vf))
-    case 9n: al_encode(Vf.v(vf), Vf.f(vf))
-    case 10n: vdsty_encode(Vf.v(vf))
-    case _: Res{Ov.off(Vf.v(vf)), ""}
-
-# (240-255)" -- dsl.py:178-179, upstream's comment ON THE SKIP. THE RESIZE IS
-
-def fld_encode.k(k: Nat, +vf: Vf) -> Res:
-  match k:
-    case 0n: Res{Ov.off(Vf.v(vf)), ""}
-    case 1n: Res{Fld.dflt(Vf.f(vf)), ""}
-    case 2n: Res{Ov.off(Vf.v(vf)), ""}
-    case _: typed_encode(U32.to_nat(Fld.kind(Vf.f(vf))), vf)
-
-# `if val is None: val = self.default` (dsl.py:114), which is the FIRST LINE of `set`
-def fld_encode.dflt(k: Nat, +f: Fld) -> Res:
-  match k:
-    case 10n: Bad{vdsty_not_reg()}
-    case _: Res{Fld.dflt(f), ""}
-
-def fld_encode.go(has: Bool, +vf: Vf) -> Res:
-  match has:
-    case True{}: fld_encode.k(U32.to_nat(Fld.kind(Vf.f(vf))), vf)
-    case False{}: fld_encode.dflt(U32.to_nat(Fld.kind(Vf.f(vf))), Vf.f(vf))
-
-def fld_encode(+vf: Vf) -> Res: fld_encode.go(Vf.has(vf), vf)
-
-def raw_step(+vf: Vf, raw: H.I64) -> Wrd: raw_step.go(fld_encode(vf), vf, raw)
-
 def Vf.of(f: Fld, v: Ov, has: Bool) -> Vf: Vf{f, v, has}
 
-def needs_literal.k(k: Nat, +v: Ov) -> Bool:
+def MOD_SRC0_BIT() -> U32: 1
+def MOD_SRC1_BIT() -> U32: 2
+def MOD_SRC2_BIT() -> U32: 4
+def MOD_VDST_BIT() -> U32: 8
+def MOD_NEG() -> U32: 0     # neg_bits   (dsl.py:317)
+def MOD_ABS() -> U32: 1     # abs_bits   (dsl.py:318)
+def MOD_OPSEL() -> U32: 2   # opsel_bits (dsl.py:319)
+
+def src_bit(+name: String) -> U32:
+  Bool.pick(U32, String.eq(name, "src0"), MOD_SRC0_BIT(),
+    Bool.pick(U32, String.eq(name, "src1"), MOD_SRC1_BIT(),
+      Bool.pick(U32, String.eq(name, "src2"), MOD_SRC2_BIT(),
+        Bool.pick(U32, String.eq(name, "vdst"), MOD_VDST_BIT(), 0))))
+
+def mod_hit(+m: U32, v: Ov) -> Bool:
+  Ov{_, _, _, +neg, +ab, +hi} = v
+  Bool.pick(Bool, U32.is_eq(m, MOD_NEG()), neg,
+    Bool.pick(Bool, U32.is_eq(m, MOD_ABS()), ab,
+      Bool.pick(Bool, U32.is_eq(m, MOD_OPSEL()), hi, False{})))
+
+# dsl.py:313-319, ONE accumulator per modifier: a clause is "this field's name
+# owns this bit AND the value is a Reg AND that modifier is set".
+def mod_mask(+m: U32, +bit: U32, vfs: List<&2, Vf>) -> U32:
+  match vfs:
+    case Nil{}: 0
+    case Vf{f, +v, +has} <> t:
+      match f v:
+        case Fld{+name, _, _, _, _, _, _, _} Ov{k, _, _, _, _, _}:
+          +one = Bool.and(U32.is_eq(src_bit(name), bit),
+            Bool.and(has, Bool.and(U32.is_eq(k, OV_REG()), mod_hit(m, v))))
+          +rest = mod_mask(m, bit, t)
+          Bool.pick(U32, one, U32.or(bit, rest), rest)
+
+def fld_encode.k(k: Nat, +dflt: U32, +off: U32, +f: Fld, +v: Ov, has: Bool) -> Res:
   match k:
-    case 0n: False{}
-    case 1n: False{}
-    case 2n: Bool.not(Bool.or(inl_int_val(Ov.off(v)), inl_neg_val(Ov.off(v))))
+    case 0n: Bool.pick(Res, has, Res{off, ""}, Res{dflt, ""})
+    case 1n: Res{dflt, ""}
+    case 2n: Bool.pick(Res, has, Res{off, ""}, Res{dflt, ""})
+    case 3n: Bool.pick(Res, has, src_encode(v, f), Res{dflt, ""})
+    case 4n: Bool.pick(Res, has, vgpr_encode(v, f), Res{dflt, ""})
+    case 5n: Bool.pick(Res, has, src_encode(v, f), Res{dflt, ""})
+    case 6n: Bool.pick(Res, has, src_encode(v, f), Res{dflt, ""})
+    case 7n: Bool.pick(Res, has, al_encode(v, f), Res{dflt, ""})
+    case 8n: Bool.pick(Res, has, al_encode(v, f), Res{dflt, ""})
+    case 9n: Bool.pick(Res, has, al_encode(v, f), Res{dflt, ""})
+    case 10n: Bool.pick(Res, has, vdsty_encode(v), Bad{"VDSTYField requires Reg, got int"})
+    case _: Bool.pick(Res, has, Res{off, ""}, Res{dflt, ""})
+
+def fld_encode(+f: Fld, +v: Ov, has: Bool) -> Res:
+  match f v:
+    case Fld{_, _, _, dflt, kind, _, _, _} Ov{_, off, _, _, _, _}:
+      fld_encode.k(U32.to_nat(kind), dflt, off, f, v, has)
+
+def raw_step.go(res: Res, +f: Fld, raw: H.I64) -> Wrd:
+  match res:
+    case Bad{msg}: WBad{msg}
+    case Res{+val, s}: bf_set(f, raw, val, Bool.not(U32.is_le(val, bf_mask(f))))
+
+def raw_step(+vf: Vf, raw: H.I64) -> Wrd:
+  Vf{+f, v, has} = vf
+  raw_step.go(fld_encode(f, v, has), f, raw)
+
+def raw_walk.go(+vfs: List<&2, Vf>, prior: Wrd) -> Wrd:
+  match vfs:
+    case Nil{}: prior
+    case +h <> t:
+      match prior:
+        case WBad{msg}: WBad{msg}
+        case Wrd{praw, pacc}: raw_walk.go(t, raw_step(h, praw))
+
+def raw_walk(vfs: List<&2, Vf>) -> Wrd: raw_walk.go(vfs, Wrd{H.i64_zero(), ""})
+
+def needs_literal.k(k: Nat, +off: U32) -> Bool:
+  match k:
+    case 2n: Bool.not(Bool.or(U32.is_le(off, 64), U32.is_ge(off, 4294967280)))
     case _: False{}
 
-def needs_literal(+v: Ov) -> Bool: needs_literal.k(U32.to_nat(Ov.k(v)), v)
+def needs_literal(v: Ov) -> Bool:
+  Ov{k, off, _, _, _, _} = v
+  needs_literal.k(U32.to_nat(k), off)
 
-
-def ADJ_WAVE32() -> U32: 1
-def ADJ_IS_CDNA() -> U32: 1
+def ADJ_SRC2_BITS() -> U32: 32     # cndmask / _co_ci_ / VOP3SD / cmp
+def ADJ_VDST_BITS() -> U32: 32
+def ADJ_ADDR_BITS() -> U32: 64
+def ADJ_ADDR_BITS2() -> U32: 32
+def ADJ_SADDR_NULL() -> U32: 124
+def ADJ_SADDR_M0() -> U32: 125
+def ADJ_VADDR_MULT() -> U32: 32    # max(1, offen + idxen) * 32
+def ADJ_CBSZ_SHIFT() -> U32: 8
+def ADJ_BLGP_SHIFT() -> U32: 61
+def ADJ_MFMA_SEL_MASK() -> U32: 7
+def MFMA_CBSZ_LO() -> U32: 0
+def REG_STRIDE() -> U32: 32
 
 def has_name_bit(name: String, sub: String) -> Bool: String.contains(name, sub)
 def is_vop3sd(cls: String) -> Bool: String.contains(cls, "VOP3SD")
 
-def adj_sdst_bits(cls: String, has_sdst: Bool) -> U32:
-  Bool.pick(U32, Bool.and(has_sdst, is_vop3sd(cls)), ADJ_SRC2_BITS(), 0)
-
-# GLOBAL/FLAT: `saddr_val = (self._raw >> saddr.lo) & saddr.mask` (:364) reads
-def adj_addr_bits.y(narrow: Bool) -> U32:
-  match narrow:
-    case True{}: ADJ_ADDR_BITS2()
-    case False{}: ADJ_ADDR_BITS()
-
-
-def adj_addr_bits.x(nul: Bool, exempt: Bool) -> U32: adj_addr_bits.y(Bool.or(exempt, Bool.not(nul)))
-
+# GLOBAL/FLAT: a narrow address when `saddr` is NULL or M0, unless the op is
+# exempt -- `dsl.py:364` reads the encoded `saddr` back out of the word.
 def adj_addr_bits(+saddr_raw: U32, exempt: Bool) -> U32:
-  adj_addr_bits.x(Bool.or(U32.is_eq(saddr_raw, ADJ_SADDR_NULL()), U32.is_eq(saddr_raw, ADJ_SADDR_M0())), exempt)
-
-def mfma_bits.c(+blgp: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(blgp, MFMA_CBSZ_LO()), MFMA_B1(),
-  Bool.pick(U32, U32.is_eq(blgp, 1), MFMA_B2(),
-  Bool.pick(U32, U32.is_eq(blgp, 2), MFMA_B3(),
-  Bool.pick(U32, U32.is_eq(blgp, 3), MFMA_B4(), MFMA_DEFAULT()))))
-
-def mfma_bits.b(+cbsz: U32, +blgp: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(cbsz, MFMA_CBSZ_LO()), mfma_bits.c(blgp),
-  Bool.pick(U32, U32.is_eq(cbsz, 1), mfma_bits.c(blgp),
-  Bool.pick(U32, U32.is_eq(cbsz, 2), U32.mul(6, REG_STRIDE()), U32.mul(mfma_bits.c(blgp), REG_STRIDE()))))
-
-def mfma_bits.w(a: U32, b: U32) -> U32: U32.mul(a, REG_STRIDE())
-
+  +nul = Bool.or(U32.is_eq(saddr_raw, ADJ_SADDR_NULL()), U32.is_eq(saddr_raw, ADJ_SADDR_M0()))
+  Bool.pick(U32, Bool.or(exempt, Bool.not(nul)), ADJ_ADDR_BITS2(), ADJ_ADDR_BITS())
 
 def mfma_regs(+x: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(x, MFMA_CBSZ_LO()), MFMA_B0(),
-  Bool.pick(U32, U32.is_eq(x, 1), MFMA_B1(),
-  Bool.pick(U32, U32.is_eq(x, 2), MFMA_B2(),
-  Bool.pick(U32, U32.is_eq(x, 3), MFMA_B3(),
-  Bool.pick(U32, U32.is_eq(x, 4), MFMA_B4(), MFMA_DEFAULT())))))
+  Bool.pick(U32, U32.is_eq(x, MFMA_CBSZ_LO()), 8,
+    Bool.pick(U32, U32.is_eq(x, 1), 8,
+      Bool.pick(U32, U32.is_eq(x, 2), 6,
+        Bool.pick(U32, U32.is_eq(x, 3), 6, Bool.pick(U32, U32.is_eq(x, 4), 4, 8)))))
 
-def mfma_bits(cbsz: U32, blgp: U32) -> U32:
-  mfma_bits.w(mfma_regs(cbsz), mfma_regs(blgp))
-
-def mfma_b_of(cbsz: U32) -> U32: mfma_regs(cbsz)
-
-def num_srcs.a0(+has_s0: Bool) -> U32: Bool.pick(U32, has_s0, NSRC_ONE(), NSRC_ZERO())
-
-# `_variant_suffix` (:423-437). 255 -> _LIT, 249 -> _SDWA or _DPP8 by arch,
-
-def num_srcs.a1(+has_s1: Bool, +has_s0: Bool) -> U32:
-  match has_s1:
-    case True{}: NSRC_TWO()
-    case False{}: num_srcs.a0(has_s0)
-
-def num_srcs.a2(not2: Bool, +has_s1: Bool, +has_s0: Bool) -> U32:
-  match not2:
-    case True{}: num_srcs.a1(has_s1, has_s0)
-    case False{}: NSRC_MAX()
+def mfma_bits(cbsz: U32, blgp: U32) -> U32: U32.mul(mfma_regs(cbsz), REG_STRIDE())
 
 def num_srcs(has_src2: Bool, has_s1: Bool, has_s0: Bool) -> U32:
-  num_srcs.a2(Bool.not(has_src2), has_s1, has_s0)
+  Bool.pick(U32, has_src2, 3, Bool.pick(U32, has_s1, 2, Bool.pick(U32, has_s0, 1, 0)))
 
-def vs_off.k(k: Nat, +off: U32, is_cdna: Bool) -> Maybe<&2, String>:
+# `_variant_suffix` (:423-437). 255 -> _LIT, 249 -> _SDWA or _DPP8 by arch.
+def vs_off.k(k: Nat, is_cdna: Bool) -> Maybe<&2, String>:
   match k:
-    case 250n: Some{"_DPP16"}
     case 249n: Some{Bool.pick(String, is_cdna, "_SDWA", "_DPP8")}
+    case 250n: Some{"_DPP16"}
     case 255n: Some{"_LIT"}
     case _: None{}
 
-def vs_off(+off: U32, is_cdna: Bool) -> Maybe<&2, String>:
-  vs_off.k(U32.to_nat(off), off, is_cdna)
+def vs_off(+off: U32, is_cdna: Bool) -> Maybe<&2, String>: vs_off.k(U32.to_nat(off), is_cdna)
 
-def vs_of.go(r: Maybe<&2, String>, dflt: String) -> String:
-  match r:
-    case Some{s}: s
-    case None{}: dflt
+def CANON_SEED() -> U32: 32
+def BASE_SIZE_ROUND() -> U32: 8
+def BASE_SIZE_DIV() -> U32: 8
+def REG_MIN() -> U32: 1
 
-def vs_of(r: Maybe<&2, String>) -> String:
-  vs_of.go(r, "")
+def EXEMPT_LO1() -> U32: 106
+def EXEMPT_HI1() -> U32: 127
+def EXEMPT_LO2() -> U32: 249
+def EXEMPT_HI2() -> U32: 255
+def NORESIZE_A() -> U32: 124
+def NORESIZE_B() -> U32: 125
+def NORESIZE_C() -> U32: 240
+def NORESIZE_D() -> U32: 256
 
-# THE GATE. Every `py=` below was produced by CALLING CPython --
-
-def eqr(+a: Res, +b: Res) -> Bool: U32.is_eq(Res.v(a), Res.v(b))
-def eqrs(+a: Res, +b: Res) -> Bool: String.eq(Res.s(a), Res.s(b))
-def eqrm(+a: Res, +b: Res) -> Bool: String.eq(Res.msg(a), Res.msg(b))
-
+# THE FIELD CLASSES. `Fld.of` is the only constructor that carries all eight
+# numbers; the rest are dsl.py's five subclasses, and each one's constants are
+# `dsl.py:133-232`'s.
 def Fld.of(nm: String, hi: U32, lo: U32, dflt: U32, kind: U32, rlo: U32, rhi: U32, align: U32) -> Fld:
   Fld{nm, hi, lo, dflt, kind, rlo, rhi, align}
 
-def Fld.plain(nm: String, hi: U32, lo: U32) -> Fld: Fld.of(nm, hi, lo, 0, K_PLAIN(), 0, 0, 1)
-def Fld.fixed(nm: String, hi: U32, lo: U32, dflt: U32) -> Fld: Fld.of(nm, hi, lo, dflt, K_FIXED(), 0, 0, 1)
-def Fld.src(nm: String, hi: U32, lo: U32) -> Fld: Fld.of(nm, hi, lo, 0, K_SRC(), SRC_VALID_LO(), SRC_VALID_HI(), 1)
-def Fld.vgpr(nm: String, hi: U32, lo: U32) -> Fld: Fld.of(nm, hi, lo, 0, K_VGPR(), VGPR_VALID_LO(), VGPR_VALID_HI(), 1)
-def Fld.sgpr(nm: String, hi: U32, lo: U32) -> Fld: Fld.of(nm, hi, lo, 0, K_SGPR(), SGPR_VALID_LO(), SGPR_VALID_HI(), 1)
-def Fld.ssrc(nm: String, hi: U32, lo: U32) -> Fld: Fld.of(nm, hi, lo, 0, K_SSRC(), SSRC_VALID_LO(), SSRC_VALID_HI(), 1)
-def Fld.sbase(nm: String, hi: U32, lo: U32) -> Fld: Fld.of(nm, hi, lo, 0, K_SBASE(), 0, 0, ALIGN_SBASE())
-def Fld.vdsty(nm: String) -> Fld: Fld.of(nm, 0, 0, 0, K_VDSTY(), 0, 0, 1)
+def Fld.valid_n(+f: Fld) -> U32:
+  Fld{_, _, _, _, _, +rlo, +rhi, _} = f
+  U32.add(U32.sub(rhi, rlo), 1)
+
+def Fld.plain(nm: String, hi: U32, lo: U32) -> Fld:
+  Fld.of(nm, hi, lo, 0, K_PLAIN(), 0, 0, 1)
+def Fld.fixed(nm: String, hi: U32, lo: U32, dflt: U32) -> Fld:
+  Fld.of(nm, hi, lo, dflt, K_FIXED(), 0, 0, 1)
+def Fld.src(nm: String, hi: U32, lo: U32) -> Fld:
+  Fld.of(nm, hi, lo, 0, K_SRC(), SRC_LO(), 511, 1)
+def Fld.vgpr(nm: String, hi: U32, lo: U32) -> Fld:
+  Fld.of(nm, hi, lo, 0, K_VGPR(), V_LO(), V_HI(), 1)
+def Fld.ssrc(nm: String, hi: U32, lo: U32) -> Fld:
+  Fld.of(nm, hi, lo, 0, K_SSRC(), 0, 255, 1)
+def Fld.sbase(nm: String, hi: U32, lo: U32) -> Fld:
+  Fld.of(nm, hi, lo, 0, K_SBASE(), 0, 0, 2)
+
+def ALIGN_SRSC() -> U32: 4
 
 def Ov.none() -> Ov: Ov{OV_NONE(), 0, 1, False{}, False{}, False{}}
 def Ov.reg(off: U32, sz: U32, neg: Bool, ab: Bool, hi: Bool) -> Ov: Ov{OV_REG(), off, sz, neg, ab, hi}
 def Ov.int(n: U32) -> Ov: Ov{OV_INT(), n, 1, False{}, False{}, False{}}
 
-def fields_of.go(fs: List<&2, Fld>, +acc: String) -> String:
+def fields_of(fs: List<&2, Fld>) -> String:
   match fs:
-    case Nil{}: acc
-    case Fld{nm, hi, lo, dflt, kind, rlo, rhi, align} <> t:
-      fields_of.go(t, String.concat([acc, nm, ":", U32.show(hi), ":", U32.show(lo), ","]))
+    case Nil{}: ""
+    case Fld{nm, hi, lo, _, _, _, _, _} <> t:
+      String.concat([nm, ":", U32.show(hi), ":", U32.show(lo), ",", fields_of(t)])
 
-
-def fields_of(fs: List<&2, Fld>) -> String: fields_of.go(fs, "")
-
-def hi_max.go(fs: List<&2, Fld>, +acc: U32) -> U32:
+def hi_max(fs: List<&2, Fld>) -> U32:
   match fs:
-    case Nil{}: acc
-    case Fld{nm, hi, lo, dflt, kind, rlo, rhi, align} <> t: hi_max.go(t, U32.max(acc, hi))
+    case Nil{}: 0
+    case Fld{_, hi, _, _, _, _, _, _} <> t: U32.max(hi, hi_max(t))
 
-# gate 1: the tables, both directions, and one row per entry.
+# THE GATE'S HELPERS. Each exists because a generated row needs it.
 
-def hi_max(fs: List<&2, Fld>) -> U32: hi_max.go(fs, 0)
-
-# THE GATE'S HELPERS. Each exists because a generated row needs it, and NONE of
 def bs(b: Bool) -> String: Bool.pick(String, b, "True", "False")
 
-def rg_add(+r: Rg, n: U32) -> Rg: Rg{U32.add(Rg.off(r), n), Rg.sz(r), Rg.neg(r), Rg.ab(r), Rg.hi(r)}
-
-def rg_eq2(+a: Rg, +b: Rg) -> Bool:
-  Bool.and(U32.is_eq(Rg.off(a), Rg.off(b)), U32.is_eq(Rg.sz(a), Rg.sz(b)))
-
-# a `BitField` as `hi,lo,default,mask` -- dsl.py:103's four values, in order.
-
-def rg_eq.w(head: Bool, neg: Bool, rest: Bool) -> Bool: Bool.and(head, Bool.and(neg, rest))
-
-def beq(a: Bool, b: Bool) -> Bool: Bool.not(Bool.xor(a, b))
-
 def rg_eq(+a: Rg, +b: Rg) -> Bool:
-  rg_eq.w(rg_eq2(a, b), beq(Rg.neg(a), Rg.neg(b)),
-          Bool.and(beq(Rg.ab(a), Rg.ab(b)), beq(Rg.hi(a), Rg.hi(b))))
+  match a b:
+    case Rg{oa, sa, na, aba, hia} Rg{ob, sb, nb, abb, hib}:
+      Bool.and(Bool.and(U32.is_eq(oa, ob), U32.is_eq(sa, sb)),
+        Bool.and(Bool.not(Bool.xor(na, nb)),
+          Bool.and(Bool.not(Bool.xor(aba, abb)), Bool.not(Bool.xor(hia, hib)))))
 
-def hexn.go(i: Nat, dflt: String) -> String:
-  match i:
-    case 0n: "0"
-    case 1n: "1"
-    case 2n: "2"
-    case 3n: "3"
-    case 4n: "4"
-    case 5n: "5"
-    case 6n: "6"
-    case 7n: "7"
-    case 8n: "8"
-    case 9n: "9"
-    case 10n: "a"
-    case 11n: "b"
-    case 12n: "c"
-    case 13n: "d"
-    case 14n: "e"
-    case _: dflt
+def hex1(v: U32) -> String:
+  +n = U32.and(v, 15)
+  String.from_list([Char.from_u32(Bool.pick(U32, U32.is_lt(n, 10),
+    U32.add(48, n), U32.add(97, U32.sub(n, 10))))])
 
-
-def hexn(i: Nat) -> String: hexn.go(i, "f")
-
-def hex1(v: U32) -> String: hexn(U32.to_nat(U32.and(v, 15)))
+def hex2(+v: U32) -> String: String.concat([hex1(U32.shrn(v, 4n)), hex1(v)])
 
 def hex4(+v: U32) -> String:
   String.concat([hex1(U32.shrn(v, 12n)), hex1(U32.shrn(v, 8n)),
@@ -910,7 +536,8 @@ def hex4(+v: U32) -> String:
 def hex8(+v: U32) -> String:
   String.concat([hex4(U32.shrn(v, 16n)), hex4(U32.and(v, 65535))])
 
-# CPython's `f"{x:#010x}"` -- OF A WORD. `#010x` pads to a WIDTH, and a word
+# CPython's `f"{x:#010x}"` -- OF A WORD. `#010x` pads to a WIDTH, so the high
+# WORD is omitted rather than zero-printed and the low half keeps its zeros.
 def hexhi.go(k: Nat, zero: Bool, +hi: U32, acc: String) -> String:
   match k:
     case 0n: acc
@@ -920,37 +547,33 @@ def hexhi.go(k: Nat, zero: Bool, +hi: U32, acc: String) -> String:
         case False{}: hexhi.go(j, U32.is_zero(U32.shrn(hi, 4n)), U32.shrn(hi, 4n),
                                String.concat([hex1(U32.and(hi, 15)), acc]))
 
-def hexhi(+hi: U32) -> String: hexhi.go(HEX_NIBBLES(), U32.is_zero(hi), hi, "")
+def hexhi(+hi: U32) -> String: hexhi.go(8n, U32.is_zero(hi), hi, "")
 
-# the high WORD is omitted rather than zero-printed, and that is the whole
 def hexw(+w: H.I64) -> String:
   +hi = H.hi32(w)
   +lo = hex8(H.lo32(w))
   String.concat(["0x", Bool.pick(String, U32.is_zero(hi), lo, String.concat([hexhi(hi), lo]))])
+
+def bf_in_word(+f: Fld) -> Bool:
+  Fld{_, +hi, _, _, _, _, _, _} = f
+  U32.is_le(hi, 63)
 
 def bfs.go(r: Wrd) -> String:
   match r:
     case Wrd{w, s}: hexw(w)
     case WBad{msg}: String.concat(["REFUSE:", msg])
 
-def bfs(+f: Fld, raw: H.I64, +val: U32) -> String: bfs.go(bf_set(f, raw, val, False{}))
+def bfs(f: Fld, raw: H.I64, +val: U32) -> String: bfs.go(bf_set(f, raw, val, False{}))
 
-def is_some.go(m: Maybe<&2, String>, dflt: Bool) -> Bool:
+def is_some(m: Maybe<&2, String>) -> Bool:
   match m:
     case Some{s}: True{}
-    case None{}: dflt
-
-# `int.from_bytes(data[:base_size], 'little')` (:442) -- the DECODE half of
-
-def is_some(m: Maybe<&2, String>) -> Bool: is_some.go(m, False{})
-
-def hexnib(v: U32, n: Nat) -> String: hex1(U32.shrn(v, Nat.mul(n, 4n)))
-def hex2(+v: U32) -> String: String.concat([hexnib(v, 1n), hexnib(v, 0n)])
+    case None{}: False{}
 
 def wbyte(+w: H.I64, +b: Nat) -> U32:
-  +i = Nat.mul(b, HEX_BYTE())
-  Bool.pick(U32, U32.is_lt(U32.from_nat(b), WORD_BYTE()),
-    U32.shrn(H.lo32(w), i), U32.shrn(H.hi32(w), Nat.sub(i, WORD_BYTE_SHIFT())))
+  +i = Nat.mul(b, 8n)
+  Bool.pick(U32, U32.is_lt(U32.from_nat(b), 4),
+    U32.shrn(H.lo32(w), i), U32.shrn(H.hi32(w), Nat.sub(i, 32n)))
 
 def bytes_of.go(n: Nat, +b: Nat, +w: H.I64, acc: String) -> String:
   match n:
@@ -959,31 +582,12 @@ def bytes_of.go(n: Nat, +b: Nat, +w: H.I64, acc: String) -> String:
 
 def bytes_of(w: H.I64, sz: U32) -> String: bytes_of.go(U32.to_nat(sz), 0n, w, "")
 
-# `raw_walk` -- the `__init__` write walk (:334-335): `for name, field in
-def raw_walk.go(vfs: List<&2, Vf>, prior: Wrd) -> Wrd:
-  match vfs:
-    case Nil{}: prior
-    case Vf{f, v, has} <> t:
-      match prior:
-        case WBad{msg}: WBad{msg}
-        case Wrd{praw, pacc}: raw_walk.go(t, raw_step(Vf.of(f, v, has), praw))
-
-def raw_walk(vfs: List<&2, Vf>) -> Wrd: raw_walk.go(vfs, Wrd{H.i64_zero(), ""})
-
-
-def F8_FIELDS() -> List<&2, Fld>: [Fld.fixed("op", 7, 0, 5)]
-def F40_FIELDS() -> List<&2, Fld>: [Fld.fixed("op", 7, 0, 5), Fld.plain("A", 39, 8)]
-def canon_of_text.pick(miss: Bool, id: U32) -> String:
-  match miss:
-    case True{}: "None"
-    case False{}: canon_name(id)
-
-
-def canon_of_text(+id: U32) -> String: canon_of_text.pick(U32.is_eq(id, DFLT_OFF()), id)
+def canon_of_text(+id: U32) -> String:
+  Bool.pick(String, U32.is_eq(id, DFLT_OFF()), "None", canon_name(id))
 
 def ref(msg: String) -> String: String.concat(["REFUSE:", msg])
 
-# the SAME eight strings `_NAMES` holds at dsl.py:14, which is what makes the
+# the SAME eight strings `_NAMES` holds at dsl.py:14
 def FLOAT_SPELL.go(off: Nat, dflt: String) -> String:
   match off:
     case 240n: "0.5"
@@ -996,28 +600,18 @@ def FLOAT_SPELL.go(off: Nat, dflt: String) -> String:
     case 247n: "-4.0"
     case _: dflt
 
-
 def FLOAT_SPELL(off: U32) -> String: FLOAT_SPELL.go(U32.to_nat(off), "")
 
-def float_enc_of_text.pick2(miss: Bool, off: U32) -> String:
-  match miss:
-    case True{}: "255"
-    case False{}: FLOAT_SPELL(off)
+def float_enc_of_text(+nm: String) -> String:
+  +off = float_enc_of(nm)
+  Bool.pick(String, U32.is_eq(off, DFLT_OFF()), "255", FLOAT_SPELL(off))
 
-def float_enc_of_text(+nm: String) -> String: float_enc_of_text.pick2(U32.is_eq(float_enc_of(nm), DFLT_OFF()), float_enc_of(nm))
+def enc_text(+res: Res) -> String:
+  match res:
+    case Res{v, s}: u32_text(v)
+    case Bad{msg}: ref(msg)
 
-def enc_text.go(ok: Bool, +res: Res) -> String:
-  match ok:
-    case True{}: u32_text(Res.v(res))
-    case False{}: ref(Res.msg(res))
-
-
-def enc_text(+res: Res) -> String: enc_text.go(enc_ok(res), res)
-
-def vs_text.go(m: Maybe<&2, String>, dflt: String) -> String:
+def vs_text(m: Maybe<&2, String>) -> String:
   match m:
     case Some{s}: s
-    case None{}: dflt
-
-
-def vs_text(m: Maybe<&2, String>) -> String: vs_text.go(m, "None")
+    case None{}: "None"

@@ -1,6 +1,5 @@
 # `tinygrad/renderer/tc.py:60-66` (upstream's `cuda_81616` and the five tables
 
-
 import Base
 import ./../helpers.bend as H
 import ./../LAWS/spec.bend as S
@@ -11,34 +10,6 @@ import ./tc.bend as T
 
 type Px is Data:
   Px{suffix: String, prefix: String, barrier: String, gmax: List<&2, U32>, lmax: List<&2, U32>, smax: U32, ver: U32}
-
-def Px.suffix(p: Px) -> String:
-  match p:
-    case Px{suffix, prefix, barrier, gmax, lmax, smax, ver}: suffix
-
-def Px.prefix(p: Px) -> String:
-  match p:
-    case Px{suffix, prefix, barrier, gmax, lmax, smax, ver}: prefix
-
-def Px.barrier(p: Px) -> String:
-  match p:
-    case Px{suffix, prefix, barrier, gmax, lmax, smax, ver}: barrier
-
-def Px.gmax(p: Px) -> List<&2, U32>:
-  match p:
-    case Px{suffix, prefix, barrier, gmax, lmax, smax, ver}: gmax
-
-def Px.lmax(p: Px) -> List<&2, U32>:
-  match p:
-    case Px{suffix, prefix, barrier, gmax, lmax, smax, ver}: lmax
-
-def Px.smax(p: Px) -> U32:
-  match p:
-    case Px{suffix, prefix, barrier, gmax, lmax, smax, ver}: smax
-
-def Px.ver(p: Px) -> U32:
-  match p:
-    case Px{suffix, prefix, barrier, gmax, lmax, smax, ver}: ver
 
 # `CUDARenderer.global_max/local_max/shared_max` -- ptx.py:139 inherits them and
 def px_gmax() -> List<&2, U32>: [2147483647, 65535, 65535]
@@ -220,7 +191,6 @@ def op_asm(op: O.Op, +d: String, +a: String, +b: String, +c: String, +name: Stri
       [String.concat(["selp.", Bool.pick(String, String.eq(name, "f16"), "b16", name), " ", d, ", ", b, ", ", c, ", ", a, ";"])])
     case _: []
 
-
 def supports_half() -> List<&2, O.Op>:
   [O.OpsEXP2{}, O.OpsADD{}, O.OpsMUL{}, O.OpsMAX{}, O.OpsCMPLT{}, O.OpsWHERE{}, O.OpsTRUNC{}]
 
@@ -241,12 +211,10 @@ def dsh.go(+ops: List<&2, O.Op>, +acc: List<&2, O.Op>) -> List<&2, O.Op>:
 
 def doesnt_support_half() -> List<&2, O.Op>: dsh.go(asm_keys(), Nil{})
 
-
 def modifier(+fa: Dtf, +fb: Dtf, +a: S.Dt, +b: S.Dt) -> String:
   Bool.pick(String, Bool.and(Dtf.is_int(fa), Dtf.is_float(fb)), ".rzi",
     Bool.pick(String, Bool.and(Dtf.is_float(fa), Bool.or(U32.is_lt(S.Dt.itemsize(a), S.Dt.itemsize(b)),
       Bool.or(Dtf.is_int(fb), O.eq_dt(b, S.boolean())))), ".rn", ""))
-
 
 def pm_n_rules() -> U32: 8
 
@@ -437,34 +405,6 @@ def dtmap_out(dt: S.Dt) -> String: Bool.pick(String, O.eq_dt(dt, S.single()), "f
 type Wmr is Data:
   Wmr{ra: List<&2, String>, rb: List<&2, String>, rc: List<&2, String>, wa: List<&2, String>, wb: List<&2, String>, wc: List<&2, String>, ro: List<&2, String>}
 
-def Wmr.ra(w: Wmr) -> List<&2, String>:
-  match w:
-    case Wmr{ra, rb, rc, wa, wb, wc, ro}: ra
-
-def Wmr.rb(w: Wmr) -> List<&2, String>:
-  match w:
-    case Wmr{ra, rb, rc, wa, wb, wc, ro}: rb
-
-def Wmr.rc(w: Wmr) -> List<&2, String>:
-  match w:
-    case Wmr{ra, rb, rc, wa, wb, wc, ro}: rc
-
-def Wmr.wa(w: Wmr) -> List<&2, String>:
-  match w:
-    case Wmr{ra, rb, rc, wa, wb, wc, ro}: wa
-
-def Wmr.wb(w: Wmr) -> List<&2, String>:
-  match w:
-    case Wmr{ra, rb, rc, wa, wb, wc, ro}: wb
-
-def Wmr.wc(w: Wmr) -> List<&2, String>:
-  match w:
-    case Wmr{ra, rb, rc, wa, wb, wc, ro}: wc
-
-def Wmr.ro(w: Wmr) -> List<&2, String>:
-  match w:
-    case Wmr{ra, rb, rc, wa, wb, wc, ro}: ro
-
 def epr(+dt: S.Dt) -> U32: U32.div(4, S.Dt.itemsize(dt))
 
 def at(+xs: List<&2, String>, +i: U32) -> String: Maybe.default(&2, String, List.get(&2, String, xs, U32.to_nat(i)), "")
@@ -497,15 +437,17 @@ def j(+xs: List<&2, String>) -> String: String.join(xs, ", ")
 def sp12() -> String: String.repeat(" ", 12n)
 
 def mma_line(n: U32, m: U32, k: U32, +di: S.Dt, +dou: S.Dt, +w: Wmr) -> String:
+  Wmr{_, _, _, wa, wb, wc, _} = w
   String.concat(["mma.sync.aligned.m", U32.show(m), "n", U32.show(n), "k", U32.show(k), ".row.col.",
     dtmap_out(dou), ".", dtmap_in(di), ".", dtmap_in(di), ".", dtmap_out(dou), sp12(),
-    "{", j(Wmr.wc(w)), "}, {", j(Wmr.wa(w)), "}, {", j(Wmr.wb(w)), "}, {", j(Wmr.wc(w)), "};"])
+    "{", j(wc), "}, {", j(wa), "}, {", j(wb), "}, {", j(wc), "};"])
 
 def render_wmma(n: U32, m: U32, k: U32, +di: S.Dt, +dou: S.Dt, +w: Wmr) -> List<&2, String>:
+  Wmr{ra, rb, rc, wa, wb, wc, ro} = w
   +o1 = U32.is_eq(epr(di), 1)
   +o2 = U32.is_eq(epr(dou), 1)
-  List.concat(&2, String, [pack_all(Wmr.ra(w), Wmr.wa(w), o1, Nil{}), pack_all(Wmr.rb(w), Wmr.wb(w), o1, Nil{}),
-    pack_all(Wmr.rc(w), Wmr.wc(w), o2, Nil{}), [mma_line(n, m, k, di, dou, w)], unpack_all(Wmr.ro(w), Wmr.wc(w), o2, Nil{})])
+  List.concat(&2, String, [pack_all(ra, wa, o1, Nil{}), pack_all(rb, wb, o1, Nil{}),
+    pack_all(rc, wc, o2, Nil{}), [mma_line(n, m, k, di, dou, w)], unpack_all(ro, wc, o2, Nil{})])
 
 # `render_kernel` -- ptx.py:163-169. THE HEADER, one row per emitted line.
 type Pr is Data:

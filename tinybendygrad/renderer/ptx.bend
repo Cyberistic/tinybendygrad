@@ -2,7 +2,6 @@
 
 # `ssa` COUNTER (ptx.py:180-183), the per-op register assignment (ptx.py:185-221),
 
-
 import Base
 import ./tc_ptx.bend as P
 import ./tc.bend as T
@@ -13,16 +12,14 @@ import ./../uop/ops.bend as O
 
 type Rg is Data:
   Rg{is_list: Bool, parts: List<&2, String>}
-def Rg.l(r: Rg) -> Bool:
-  match r:
-    case Rg{is_list, parts}: is_list
 def Rg.p(r: Rg) -> List<&2, String>:
   match r:
     case Rg{is_list, parts}: parts
 
 def rgl.of(+r: Rg) -> String:
-  Bool.pick(String, Rg.l(r), String.concat(["{", String.join(Rg.p(r), ", "), "}"]),
-    Maybe.default(&2, String, List.get(&2, String, Rg.p(r), 0n), ""))
+  Rg{is_list, parts} = r
+  Bool.pick(String, is_list, String.concat(["{", String.join(parts, ", "), "}"]),
+    Maybe.default(&2, String, List.get(&2, String, parts, 0n), ""))
 
 type Cnt is Data:
   Cnt{key: String, ty: String, n: U32}
@@ -70,24 +67,15 @@ type Wk is Data:
 def Wk.op(w: Wk) -> O.Op:
   match w:
     case Wk{op, dt, addr, nmn, nm, refs, idx, idx_ok}: op
-def Wk.dt(w: Wk) -> S.Dt:
-  match w:
-    case Wk{op, dt, addr, nmn, nm, refs, idx, idx_ok}: dt
 def Wk.addr(w: Wk) -> S.Addr:
   match w:
     case Wk{op, dt, addr, nmn, nm, refs, idx, idx_ok}: addr
-def Wk.nmn(w: Wk) -> U32:
-  match w:
-    case Wk{op, dt, addr, nmn, nm, refs, idx, idx_ok}: nmn
 def Wk.nm(w: Wk) -> String:
   match w:
     case Wk{op, dt, addr, nmn, nm, refs, idx, idx_ok}: nm
 def Wk.refs(w: Wk) -> List<&2, U32>:
   match w:
     case Wk{op, dt, addr, nmn, nm, refs, idx, idx_ok}: refs
-def Wk.idx(w: Wk) -> U32:
-  match w:
-    case Wk{op, dt, addr, nmn, nm, refs, idx, idx_ok}: idx
 def Wk.idx_ok(w: Wk) -> Bool:
   match w:
     case Wk{op, dt, addr, nmn, nm, refs, idx, idx_ok}: idx_ok
@@ -140,15 +128,6 @@ type Pf is Data:
 def Pf.has(p: Pf) -> Bool:
   match p:
     case Pf{has, prefix, ty, k, lst}: has
-def Pf.prefix(p: Pf) -> String:
-  match p:
-    case Pf{has, prefix, ty, k, lst}: prefix
-def Pf.ty(p: Pf) -> String:
-  match p:
-    case Pf{has, prefix, ty, k, lst}: ty
-def Pf.k(p: Pf) -> U32:
-  match p:
-    case Pf{has, prefix, ty, k, lst}: k
 def Pf.lst(p: Pf) -> Bool:
   match p:
     case Pf{has, prefix, ty, k, lst}: lst
@@ -245,7 +224,8 @@ def rg_src0(+s: Wk) -> U32: Maybe.default(&2, U32, List.get(&2, U32, Wk.refs(s),
 def rg_alias(w: Wal, +s: Wk) -> Rg: rg_at(w, rg_src0(s))
 
 def rg_pick(w: Wal, +s: Wk) -> Rg:
-  rg_pick.pick(List.get(&2, String, Rg.p(rg_alias(w, s)), U32.to_nat(Wk.idx(s))))
+  Wk{_, _, _, _, _, _, idx, _} = s
+  rg_pick.pick(List.get(&2, String, Rg.p(rg_alias(w, s)), U32.to_nat(idx)))
 
 # `to_function_name` -- helpers.py:157, reached from ptx.py:193 through
 def fn_kp(+c: U32) -> Bool:
@@ -263,10 +243,12 @@ def fn_name(+s: String) -> String: fn_name.go(String.to_list(s), "")
 
 # ptx.py:207 and 228 -- `r[u] = "%" + u.arg`, and the `.reg .u32` line is
 def wk_spec.go(+w: Wal, +line: String, +reg: String) -> Wal:
-  Wal.rput(Wal.kset(w, List.append(&2, String, [P.fmt(line)], Wal.kern(w))), Rg{False{}, [reg]})
+  Wal{_, _, kern, _, _} = w
+  Wal.rput(Wal.kset(w, List.append(&2, String, [P.fmt(line)], kern)), Rg{False{}, [reg]})
 
 def wk_spec(+w: Wal, +s: Wk) -> Wal:
-  wk_spec.go(w, String.concat([".reg .u32 %", Wk.nm(s), ";"]), String.concat(["%", Wk.nm(s)]))
+  Wk{_, _, _, _, nm, _, _, _} = s
+  wk_spec.go(w, String.concat([".reg .u32 %", nm, ";"]), String.concat(["%", nm]))
 
 # ptx.py:185 and 192-193 -- `name` starts at "test" and a SINK carrying an arg
 def wk_name(+w: Wal, +s: Wk) -> Wal: Bool.pick(Wal, is_op(Wk.op(s), O.OpsSINK{}), Wal.nset(w, fn_name(Wk.nm(s))), w)
@@ -280,7 +262,8 @@ def wk_alloc.go(+p: Pf, +w: Wal, +s: Wk) -> Wal:
         Wal.rput(w, none_rg()))
 
 def wk_alloc(+w: Wal, +s: Wk) -> Wal:
-  wk_alloc.go(pf.of(Wk.op(s), Wk.dt(s), Wk.addr(s), Wk.nmn(s)), w, s)
+  Wk{op, dt, addr, nmn, _, _, _, _} = s
+  wk_alloc.go(pf.of(op, dt, addr, nmn), w, s)
 
 def wk1.go(+a: U32, +w: Wal, +s: Wk) -> Wal:
   match a:
@@ -314,18 +297,13 @@ def reg_go(+cs: List<&2, Cnt>, +acc: List<&2, String>) -> List<&2, String>:
     case c <> +t : reg_go(t, List.append(&2, String, acc, [reg_line(Cnt.key(c), Cnt.ty(c), Cnt.n(c))]))
 
 def reg_block(+w: Wal) -> List<&2, String>:
-  List.concat(&2, String, [reg_go(Wal.c(w), Nil{}), Wal.kern(w)])
+  Wal{_, c, kern, _, _} = w
+  List.concat(&2, String, [reg_go(c, Nil{}), kern])
 
 # THE GATE ROWS.
 
 type Wt is Data:
   Wt{nm: String, want: String}
-def Wt.nm(+w: Wt) -> String:
-  match w:
-    case Wt{nm, want}: nm
-def Wt.want(+w: Wt) -> String:
-  match w:
-    case Wt{nm, want}: want
 
 # the computed side, one entry per row -- a list, not one concatenated string,
 def r_go.put(+r: Rg, i: U32, +s: Wk) -> List<&2, String>:
@@ -346,13 +324,15 @@ def reg_lines(+ls: List<&2, String>, +i: U32, acc: List<&2, String>) -> List<&2,
       List.append(&2, String, [P.esc(l)], rest)
 
 def gots.fix(+w: Wal) -> List<&2, String>:
+  Wal{_, _, _, nm, _} = w
   +ls = reg_block(w)
   List.concat(&2, String, [[U32.show(U32.from_nat(List.length(&2, String, ls)))],
-    reg_lines(ls, 0, Nil{}), [String.concat([P.px_pline(3), " ", Wal.nm(w), " ("])]])
+    reg_lines(ls, 0, Nil{}), [String.concat([P.px_pline(3), " ", nm, " ("])]])
 
 # non-empty only when ptx.py:204 fired, and then NOTHING ELSE is produced -- the
 def gots.happy(+ss: List<&2, Wk>, +w: Wal) -> List<&2, String>:
-  List.concat(&2, String, [r_go(ss, Wal.r(w), 0, Nil{}), gots.fix(w)])
+  Wal{r, _, _, _, _} = w
+  List.concat(&2, String, [r_go(ss, r, 0, Nil{}), gots.fix(w)])
 
 def gots.seal(+ls: List<&2, String>, n: U32) -> List<&2, String>:
   List.append(&2, String, ls, [U32.show(n)])
@@ -366,7 +346,8 @@ def gots(+nm: String, +ss: List<&2, Wk>) -> List<&2, String>:
   gots.of(Wal.ref(wk_all(ss, wal0())), ss, wk_all(ss, wal0()))
 
 def zip1(+g: String, +nm: String, +w: Wt) -> String:
-  T.r(String.concat([nm, Wt.nm(w)]), g, Wt.want(w))
+  Wt{nm, want} = w
+  T.r(String.concat([nm, nm]), g, want)
 
 def zip.over(+gs: List<&2, String>, +nm: String, +i: U32) -> String:
   match gs:
