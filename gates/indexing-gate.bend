@@ -9,6 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
+import fixtures/indexing.bend as T
 import ./../tinybendygrad/codegen/indexing.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/uop/ops.bend as O
@@ -17,7 +18,7 @@ def row(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v])
 def rowu(nm: String, v: U32) -> IO(Unit): row(nm, U32.show(v))
 # `has0`/`has2` and `nr_passthru` are `int(...)` in the oracle, so they take the
 # 1/0 row and not the True/False one.
-def ix_leaflen(n: U32) -> U32: U32.from_nat(String.length(P.ix_ss_leaf(0, n)))
+def ix_leaflen(n: U32) -> U32: U32.from_nat(String.length(T.ix_ss_leaf(0, n)))
 # `ss{n}_len` is the LEAF CHAIN's length, and it is the WHOLE of `_stack_select`
 # only while `hi - lo <= 8`; above the cutoff the oracle renders the BINARY TREE,
 # which is the wall (see above). So the row is printed for the `n <= 8` fixtures,
@@ -41,21 +42,21 @@ def ix_ss_le8(n: U32) -> Bool: Bool.not(U32.is_gt(n, 8))
 # because a selection sort over one or two elements cannot be wrong.
 def ix_ss_row(+n: U32) -> IO(Unit):
   ix_ss_len_row(n, ix_ss_le8(n))
-def ix_rng_axis(+ar: O.Arena, +i: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, P.ix_rng_id(ar, i), 0n), 0)
+def ix_rng_axis(+ar: O.Arena, +i: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, T.ix_rng_id(ar, i), 0n), 0)
 def ix_bax_neg_str(neg: Bool) -> String:
-  Bool.pick(String, neg, "raise", P.ix_show_u(Nil{}))
+  Bool.pick(String, neg, "raise", T.ix_show_u(Nil{}))
 def g_bax() -> IO(Unit):
   do IO<Unit>:
-    row("bax0", P.ix_show_u(P.ix_bax([1], [4])))
-    row("bax1", P.ix_show_u(P.ix_bax([1], [1])))
-    row("bax2", P.ix_show_u(P.ix_bax([3], [4, 3])))
-    row("bax3", P.ix_show_u(P.ix_bax([1, 3], [4, 3])))
-    row("bax4", P.ix_show_u(P.ix_bax([4, 3], [4, 3])))
-    row("bax5", P.ix_show_u(P.ix_bax([1, 1], [4, 1])))
-    row("bax6", P.ix_show_u(P.ix_bax([1, 3, 1], [4, 3, 5])))
-    row("bax7", P.ix_show_u(P.ix_bax([2, 1], [2, 3])))
-    row("bax8", P.ix_show_u(P.ix_bax([1, 1, 1], [2, 3, 4])))
-    row("bax9", P.ix_show_u(P.ix_bax(Nil{}, [2, 3])))
+    row("bax0", T.ix_show_u(P.ix_bax([1], [4])))
+    row("bax1", T.ix_show_u(P.ix_bax([1], [1])))
+    row("bax2", T.ix_show_u(P.ix_bax([3], [4, 3])))
+    row("bax3", T.ix_show_u(P.ix_bax([1, 3], [4, 3])))
+    row("bax4", T.ix_show_u(P.ix_bax([4, 3], [4, 3])))
+    row("bax5", T.ix_show_u(P.ix_bax([1, 1], [4, 1])))
+    row("bax6", T.ix_show_u(P.ix_bax([1, 3, 1], [4, 3, 5])))
+    row("bax7", T.ix_show_u(P.ix_bax([2, 1], [2, 3])))
+    row("bax8", T.ix_show_u(P.ix_bax([1, 1, 1], [2, 3, 4])))
+    row("bax9", T.ix_show_u(P.ix_bax(Nil{}, [2, 3])))
     row("bax_neg", ix_bax_neg_str(P.ix_bax_neg([4, 3], [4])))
     IO.print("")
 # 4. `apply_movement_op`. THE GATE, and the reason every row prints the FULL id
@@ -69,12 +70,12 @@ def g_bax() -> IO(Unit):
 #    types, and why the axis-type column reads `?` for a range that came back
 #    RANGE, which is `mv_pad1_at=?|10` and not a formatting artefact.
 def ix_rej_str(+rej: List<&2, O.Op>) -> String:
-  Bool.pick(String, U32.is_zero(U32.from_nat(List.length(&2, O.Op, rej))), "-", P.ix_ops_str(rej))
+  Bool.pick(String, U32.is_zero(U32.from_nat(List.length(&2, O.Op, rej))), "-", T.ix_ops_str(rej))
 # An EMPTY op set prints `W3`, not an empty string: in `pm_apply_rangeify` rule 3
 # the empty list IS `UPat(GroupOp.All)` and an empty string would claim the rule
 # claims nothing, which is the opposite of the truth.
 def ix_ops_or_wall(+ops: List<&2, O.Op>) -> String:
-  Bool.pick(String, U32.is_zero(U32.from_nat(List.length(&2, O.Op, ops))), "W3", P.ix_ops_str(ops))
+  Bool.pick(String, U32.is_zero(U32.from_nat(List.length(&2, O.Op, ops))), "W3", T.ix_ops_str(ops))
 def ix_tbl_row(+tag: String, +k: U32, +e: O.PMEntry) -> IO(Unit):
   do IO<Unit>:
     row(String.concat([tag, "_", U32.show(k), "_ops"]), ix_ops_or_wall(O.PMEntry.ops(e)))
@@ -97,7 +98,7 @@ def rowb(nm: String, b: Bool) -> IO(Unit): row(nm, Bool.show(b))
 def g_ac() -> IO(Unit):
   do IO<Unit>:
     rowu("ac_n", ix_ac_len())
-    row("ac_sorted", P.ix_ops_str(P.ix_ac_ops()))
+    row("ac_sorted", T.ix_ops_str(P.ix_ac_ops()))
     rowb("ac_after", P.ix_ac(O.OpsAFTER{}))
     rowb("ac_alloc", P.ix_ac(O.OpsALLOC{}))
     rowb("ac_buffer", P.ix_ac(O.OpsBUFFER{}))
@@ -120,34 +121,34 @@ def g_ac() -> IO(Unit):
 #    `src[:1]` from `src` even where both read 1.
 # did src index `k` survive? `()` and `src[:1]` differ only here.
 def ix_mv_reshape_ids(+f: P.IxFixture) -> String:
-  Bool.pick(String, P.ix_mv_reshape_1d(f), P.ix_show_ids(P.IxFixture.ar(f), P.IxFixture.rs(f)), "W3")
-def ix_mv_row_n(+m: P.IxMv) -> U32: U32.from_nat(List.length(&2, String, P.IxMv.ids(m)))
+  Bool.pick(String, T.ix_mv_reshape_1d(f), T.ix_show_ids(P.IxFixture.ar(f), T.IxFixture.rs(f)), "W3")
+def ix_mv_row_n(+m: P.IxMv) -> U32: U32.from_nat(List.length(&2, String, T.IxMv.ids(m)))
 # The `_add` column is the DECISION with no rendering: `o != 0` for SHRINK and
 # `f != 0` for FLIP, one character per dim.
-def ix_mv_row_ids(+m: P.IxMv) -> String: P.ix_str(P.IxMv.ids(m))
+def ix_mv_row_ids(+m: P.IxMv) -> String: T.ix_str(T.IxMv.ids(m))
 def ix_mv_flag_row(+tag: String, +nm: String, +fs: List<&2, U32>, +new: String) -> IO(Unit):
-  +m = P.ix_mv_walk(fs, new)
+  +m = T.ix_mv_walk(fs, new)
   do IO<Unit>:
     row(String.concat(["mv_", tag, nm, "_ids"]), ix_mv_row_ids(m))
     rowu(String.concat(["mv_", tag, nm, "_n"]), ix_mv_row_n(m))
-    row(String.concat(["mv_", tag, nm, "_add"]), P.ix_mv_adds(fs))
+    row(String.concat(["mv_", tag, nm, "_add"]), T.ix_mv_adds(fs))
 # THE ARM'S OWN DECISION is what builds its flags, which is the point: a mutation
 # of `ix_mv_flip_is_add` or `ix_mv_shrink_is_add` moved NOTHING while `ix_mv_walk`
 # re-derived `not is_zero(f)` from the raw number. Both are BLIND SPOTS the
 # mutation table found, and both are now the ONLY source of their flags.
 def ix_mv_reshape_n(+f: P.IxFixture) -> U32:
-  Bool.pick(U32, P.ix_mv_reshape_1d(f), U32.from_nat(List.length(&2, U32, P.IxFixture.rs(f))), 0)
+  Bool.pick(U32, T.ix_mv_reshape_1d(f), U32.from_nat(List.length(&2, U32, T.IxFixture.rs(f))), 0)
 def ix_mv_expand_row(+nm: String, +f: P.IxFixture, +narg: U32) -> IO(Unit):
-  +rs = P.ix_mv_expand(P.ix_mk_u(narg), P.IxFixture.rs(f))
+  +rs = P.ix_mv_expand(T.ix_mk_u(narg), T.IxFixture.rs(f))
   do IO<Unit>:
-    row(String.concat(["mv_expand", nm, "_ids"]), P.ix_show_ids(P.IxFixture.ar(f), rs))
+    row(String.concat(["mv_expand", nm, "_ids"]), T.ix_show_ids(P.IxFixture.ar(f), rs))
     rowu(String.concat(["mv_expand", nm, "_n"]), U32.from_nat(List.length(&2, U32, rs)))
-    row(String.concat(["mv_expand", nm, "_at"]), P.ix_at_str(P.IxFixture.ar(f), rs))
+    row(String.concat(["mv_expand", nm, "_at"]), T.ix_at_str(P.IxFixture.ar(f), rs))
 # `EXPANDS` supplies FOUR ranges for the first four fixtures and THREE for the
 # last two, so the row count moves when the drop is wrong.
 def g_expand() -> IO(Unit):
-  +r4 = P.ix_rngs(4, 0)
-  +r3 = P.ix_rngs(3, 0)
+  +r4 = T.ix_rngs(4, 0)
+  +r3 = T.ix_rngs(3, 0)
   do IO<Unit>:
     ix_mv_expand_row("0", r4, 0)
     ix_mv_expand_row("1", r4, 1)
@@ -166,7 +167,7 @@ def g_expand() -> IO(Unit):
 # range and the answer is the input unchanged. That is `mv_reshape2_ids=R0`, and
 # `mv_reshape*_n` is the range count.
 def ix_mv_shrink_row(+nm: String, +offs: List<&2, U32>) -> IO(Unit):
-  ix_mv_flag_row("shrink", nm, P.ix_mv_shrink_flags(offs), "ADD")
+  ix_mv_flag_row("shrink", nm, T.ix_mv_shrink_flags(offs), "ADD")
 def g_shrink() -> IO(Unit):
   do IO<Unit>:
     ix_mv_shrink_row("0", [0, 0])
@@ -179,16 +180,16 @@ def ix_const_val(+ar: O.Arena, +i: U32) -> U32:
   P.ix_const_arg.of(O.Node.arg(O.Arena.node(ar, i)))
 def ix_mv_raise_str(raises: Bool) -> String: Bool.pick(String, raises, "raise", "no-raise")
 def ix_ds_has(n: U32, k: U32) -> Bool: U32.is_lt(k, n)
-def ix_mv_row_ats(+m: P.IxMv) -> String: String.join(P.IxMv.ats(m), "|")
+def ix_mv_row_ats(+m: P.IxMv) -> String: String.join(T.IxMv.ats(m), "|")
 def ix_mv_perm_row(+nm: String, +f: P.IxFixture, +arg: List<&2, U32>) -> IO(Unit):
-  +rs = P.ix_mv_permute(arg, P.IxFixture.rs(f))
+  +rs = P.ix_mv_permute(arg, T.IxFixture.rs(f))
   do IO<Unit>:
-    row(String.concat(["mv_perm", nm, "_ids"]), P.ix_show_ids(P.IxFixture.ar(f), rs))
+    row(String.concat(["mv_perm", nm, "_ids"]), T.ix_show_ids(P.IxFixture.ar(f), rs))
     rowu(String.concat(["mv_perm", nm, "_n"]), U32.from_nat(List.length(&2, U32, rs)))
-    row(String.concat(["mv_perm", nm, "_at"]), P.ix_at_str(P.IxFixture.ar(f), rs))
+    row(String.concat(["mv_perm", nm, "_at"]), T.ix_at_str(P.IxFixture.ar(f), rs))
 def g_perm() -> IO(Unit):
-  +r0 = P.ix_rngs(2, 0)
-  +r2 = P.ix_rngs(3, 0)
+  +r0 = T.ix_rngs(2, 0)
+  +r2 = T.ix_rngs(3, 0)
   do IO<Unit>:
     ix_mv_perm_row("0", r0, [0, 1])
     ix_mv_perm_row("1", r0, [1, 0])
@@ -218,13 +219,13 @@ def IxCtx.empty() -> P.IxCtx:
 # caller supplies the counter and `nr_4_idx=1` is that, not a fudge.
 def g_asort() -> IO(Unit):
   do IO<Unit>:
-    row("argsort0", P.ix_show_u(P.ix_asort([1, 0])))
-    row("argsort1", P.ix_show_u(P.ix_asort([0, 1])))
-    row("argsort2", P.ix_show_u(P.ix_asort([2, 0, 1])))
-    row("argsort3", P.ix_show_u(P.ix_asort([1, 2, 0])))
-    row("argsort4", P.ix_show_u(P.ix_asort([0, 2, 1])))
-    row("argsort5", P.ix_show_u(P.ix_asort([2, 1, 0])))
-    row("argsort6", P.ix_show_u(P.ix_asort([3, 1, 2, 0])))
+    row("argsort0", T.ix_show_u(P.ix_asort([1, 0])))
+    row("argsort1", T.ix_show_u(P.ix_asort([0, 1])))
+    row("argsort2", T.ix_show_u(P.ix_asort([2, 0, 1])))
+    row("argsort3", T.ix_show_u(P.ix_asort([1, 2, 0])))
+    row("argsort4", T.ix_show_u(P.ix_asort([0, 2, 1])))
+    row("argsort5", T.ix_show_u(P.ix_asort([2, 1, 0])))
+    row("argsort6", T.ix_show_u(P.ix_asort([3, 1, 2, 0])))
     IO.print("")
 # THE LEAF CHAIN, and it is UNARY so it ports:
 #
@@ -283,42 +284,42 @@ def g_ss() -> IO(Unit):
 # An EMPTY reject set prints `-`, not an empty string, because that is what the
 # oracle prints and a row whose VALUES differ for formatting cannot be diffed.
 def ix_nr_two(a: U32, b: U32) -> U32:
-  P.ix_nr_next(P.ix_nr_next(0, U32.is_eq(a, 1)), U32.is_eq(b, 1))
+  T.ix_nr_next(T.ix_nr_next(0, U32.is_eq(a, 1)), U32.is_eq(b, 1))
 def g_ds_row(+op: O.Op, +nm: String, +f: O.Found) -> IO(Unit):
   do IO<Unit>:
-    rowu(String.concat(["ds_", nm, "_srcs"]), P.ix_ds_n(O.Found.ar(f), op, O.Found.i(f)))
-    rowi(String.concat(["ds_", nm, "_has0"]), ix_ds_has(P.ix_ds_n(O.Found.ar(f), op, O.Found.i(f)), 0))
-    rowi(String.concat(["ds_", nm, "_has2"]), ix_ds_has(P.ix_ds_n(O.Found.ar(f), op, O.Found.i(f)), 2))
+    rowu(String.concat(["ds_", nm, "_srcs"]), T.ix_ds_n(O.Found.ar(f), op, O.Found.i(f)))
+    rowi(String.concat(["ds_", nm, "_has0"]), ix_ds_has(T.ix_ds_n(O.Found.ar(f), op, O.Found.i(f)), 0))
+    rowi(String.concat(["ds_", nm, "_has2"]), ix_ds_has(T.ix_ds_n(O.Found.ar(f), op, O.Found.i(f)), 2))
 # did src index `k` survive? `()` and `src[:1]` differ only here.
 def g_ds() -> IO(Unit):
-  +p = P.ix_g3(O.OpsPARAM{})
-  +b = P.ix_g3(O.OpsBUFFER{})
-  +al = P.ix_g3(O.OpsALLOC{})
-  +rg = P.ix_g3(O.OpsRANGE{})
-  +sp = P.ix_g3(O.OpsSPECIAL{})
+  +p = T.ix_g3(O.OpsPARAM{})
+  +b = T.ix_g3(O.OpsBUFFER{})
+  +al = T.ix_g3(O.OpsALLOC{})
+  +rg = T.ix_g3(O.OpsRANGE{})
+  +sp = T.ix_g3(O.OpsSPECIAL{})
   do IO<Unit>:
     g_ds_row(O.OpsPARAM{}, "param", p)
     g_ds_row(O.OpsBUFFER{}, "buffer", b)
     g_ds_row(O.OpsALLOC{}, "alloc", al)
     g_ds_row(O.OpsRANGE{}, "range", rg)
     g_ds_row(O.OpsSPECIAL{}, "special", sp)
-    g_ds_row(O.OpsINDEX{}, "index", P.ix_g3(O.OpsINDEX{}))
-    g_ds_row(O.OpsSTAGE{}, "stage", P.ix_g3(O.OpsSTAGE{}))
-    g_ds_row(O.OpsREDUCE{}, "reduce", P.ix_g3(O.OpsREDUCE{}))
-    g_ds_row(O.OpsAFTER{}, "after", P.ix_g3(O.OpsAFTER{}))
-    g_ds_row(O.OpsEND{}, "end", P.ix_g3(O.OpsEND{}))
-    g_ds_row(O.OpsBACKEDGE{}, "backedge", P.ix_g3(O.OpsBACKEDGE{}))
-    g_ds_row(O.OpsCOPY{}, "copy", P.ix_g3(O.OpsCOPY{}))
-    g_ds_row(O.OpsPAD{}, "pad", P.ix_g3(O.OpsPAD{}))
-    g_ds_row(O.OpsSHRINK{}, "shrink", P.ix_g3(O.OpsSHRINK{}))
-    g_ds_row(O.OpsEXPAND{}, "expand", P.ix_g3(O.OpsEXPAND{}))
-    g_ds_row(O.OpsRESHAPE{}, "reshape", P.ix_g3(O.OpsRESHAPE{}))
-    g_ds_row(O.OpsPERMUTE{}, "permute", P.ix_g3(O.OpsPERMUTE{}))
-    g_ds_row(O.OpsADD{}, "add", P.ix_g3(O.OpsADD{}))
-    g_ds_row(O.OpsMUL{}, "mul", P.ix_g3(O.OpsMUL{}))
-    g_ds_row(O.OpsSINK{}, "sink", P.ix_g3(O.OpsSINK{}))
-    g_ds_row(O.OpsCONST{}, "const", P.ix_g3(O.OpsCONST{}))
-    g_ds_row(O.OpsSTORE{}, "store", P.ix_g3(O.OpsSTORE{}))
+    g_ds_row(O.OpsINDEX{}, "index", T.ix_g3(O.OpsINDEX{}))
+    g_ds_row(O.OpsSTAGE{}, "stage", T.ix_g3(O.OpsSTAGE{}))
+    g_ds_row(O.OpsREDUCE{}, "reduce", T.ix_g3(O.OpsREDUCE{}))
+    g_ds_row(O.OpsAFTER{}, "after", T.ix_g3(O.OpsAFTER{}))
+    g_ds_row(O.OpsEND{}, "end", T.ix_g3(O.OpsEND{}))
+    g_ds_row(O.OpsBACKEDGE{}, "backedge", T.ix_g3(O.OpsBACKEDGE{}))
+    g_ds_row(O.OpsCOPY{}, "copy", T.ix_g3(O.OpsCOPY{}))
+    g_ds_row(O.OpsPAD{}, "pad", T.ix_g3(O.OpsPAD{}))
+    g_ds_row(O.OpsSHRINK{}, "shrink", T.ix_g3(O.OpsSHRINK{}))
+    g_ds_row(O.OpsEXPAND{}, "expand", T.ix_g3(O.OpsEXPAND{}))
+    g_ds_row(O.OpsRESHAPE{}, "reshape", T.ix_g3(O.OpsRESHAPE{}))
+    g_ds_row(O.OpsPERMUTE{}, "permute", T.ix_g3(O.OpsPERMUTE{}))
+    g_ds_row(O.OpsADD{}, "add", T.ix_g3(O.OpsADD{}))
+    g_ds_row(O.OpsMUL{}, "mul", T.ix_g3(O.OpsMUL{}))
+    g_ds_row(O.OpsSINK{}, "sink", T.ix_g3(O.OpsSINK{}))
+    g_ds_row(O.OpsCONST{}, "const", T.ix_g3(O.OpsCONST{}))
+    g_ds_row(O.OpsSTORE{}, "store", T.ix_g3(O.OpsSTORE{}))
     IO.print("")
 # 3. `broadcast_axes` -- ops.py:87-92.  The ORDER is load-bearing: the leading
 #    `range(nleft)` comes first and the `resolve(s == 1)` filter second, so
@@ -338,20 +339,20 @@ def ix_tbl_of(+tag: String, +ts: O.PMEntrys) -> IO(Unit):
 # and `par_3_ops` is the first; `rg -n "PMEntry" uop/ops.bend` is the evidence.
 def g_tbl() -> IO(Unit):
   do IO<Unit>:
-    rowu("grm_n", ix_pme_n(O.PMEntrys.es(P.grm_table())))
-    rowu("par_n", ix_pme_n(O.PMEntrys.es(P.par_table())))
-    rowu("pfd_n", ix_pme_n(O.PMEntrys.es(P.pfd_table())))
-    ix_tbl_of("grm", P.grm_table())
-    ix_tbl_of("par", P.par_table())
-    ix_tbl_of("pfd", P.pfd_table())
+    rowu("grm_n", ix_pme_n(O.PMEntrys.es(T.grm_table())))
+    rowu("par_n", ix_pme_n(O.PMEntrys.es(T.par_table())))
+    rowu("pfd_n", ix_pme_n(O.PMEntrys.es(T.pfd_table())))
+    ix_tbl_of("grm", T.grm_table())
+    ix_tbl_of("par", T.par_table())
+    ix_tbl_of("pfd", T.pfd_table())
     IO.print("")
 def ix_pad_row(+nm: String, +offs: List<&2, U32>, +szs: List<&2, U32>, +shs: List<&2, U32>) -> IO(Unit):
-  +m = P.ix_mv_walk(P.ix_pad_flags(offs, szs, shs), "WHERE")
+  +m = T.ix_mv_walk(T.ix_pad_flags(offs, szs, shs), "WHERE")
   do IO<Unit>:
     row(String.concat(["mv_pad", nm, "_ids"]), ix_mv_row_ids(m))
     rowu(String.concat(["mv_pad", nm, "_n"]), ix_mv_row_n(m))
     row(String.concat(["mv_pad", nm, "_at"]), ix_mv_row_ats(m))
-    row(String.concat(["mv_pad", nm, "_noop"]), P.ix_pad_noops(offs, szs, shs))
+    row(String.concat(["mv_pad", nm, "_noop"]), T.ix_pad_noops(offs, szs, shs))
 def g_pad() -> IO(Unit):
   do IO<Unit>:
     ix_pad_row("0", [0, 0], [4, 3], [4, 3])
@@ -367,7 +368,7 @@ def g_pad() -> IO(Unit):
 # separate `k` that started at 0n and took `case 0n` on the first step, so `arg`
 # was always the empty list, nothing was dropped, and every `mv_expand*_ids` row
 # printed the WHOLE range list.
-def ix_mv_raises(op: O.Op) -> Bool: Bool.not(P.ix_mv_is_movement(op))
+def ix_mv_raises(op: O.Op) -> Bool: Bool.not(T.ix_mv_is_movement(op))
 def ix_mv_reshape_row(+nm: String, +f: P.IxFixture) -> IO(Unit):
   do IO<Unit>:
     row(String.concat(["mv_reshape", nm, "_ids"]), ix_mv_reshape_ids(f))
@@ -375,9 +376,9 @@ def ix_mv_reshape_row(+nm: String, +f: P.IxFixture) -> IO(Unit):
 # THE RAISE ARM -- indexing.py:186, `case _: raise RuntimeError`. `ix_mv_raises`
 # is the `case _:` REVERSE and `mv_add_raises` is its row.
 def g_reshape() -> IO(Unit):
-  +r0 = P.ix_rngs(2, 0)
-  +r2 = P.ix_rngs(3, 0)
-  +r1 = P.ix_rngs(1, 0)
+  +r0 = T.ix_rngs(2, 0)
+  +r2 = T.ix_rngs(3, 0)
+  +r1 = T.ix_rngs(1, 0)
   do IO<Unit>:
     ix_mv_reshape_row("0", r0)
     ix_mv_reshape_row("1", r2)
@@ -389,35 +390,35 @@ def g_reshape() -> IO(Unit):
 # the rotations, because `mv_perm0_ids=R0,R1` and `mv_perm1_ids=R1,R0` are the
 # same length and the same shape and only the id ORDER separates them.
 def ix_mv_flip_row(+nm: String, +fs: List<&2, U32>) -> IO(Unit):
-  +m = P.ix_mv_walk(P.ix_mv_flip_flags(fs), "ADD")
+  +m = T.ix_mv_walk(T.ix_mv_flip_flags(fs), "ADD")
   do IO<Unit>:
     row(String.concat(["mv_flip", nm, "_ids"]), ix_mv_row_ids(m))
     rowu(String.concat(["mv_flip", nm, "_n"]), ix_mv_row_n(m))
     row(String.concat(["mv_flip", nm, "_at"]), ix_mv_row_ats(m))
-    row(String.concat(["mv_flip", nm, "_add"]), P.ix_mv_adds(fs))
+    row(String.concat(["mv_flip", nm, "_add"]), T.ix_mv_adds(fs))
 def ix_nr_passthru(+ar: O.Arena, +i: U32, ridx: U32) -> Bool:
-  U32.is_eq(P.ix_nr_through(ar, i, ridx), i)
+  U32.is_eq(T.ix_nr_through(ar, i, ridx), i)
 def IxCtx.at(ridx: U32) -> P.IxCtx:
   P.IxCtx{P.IxMap{Nil{}}, P.IxSet{Nil{}}, P.IxRMap{Nil{}}, ridx}
 # a context with a realize map and nothing ELSE. - upstream fills the realize
 # map before the RANGE-map LOOP (`indexing.py:188`), so the LOOP's context
 # STARTS WITH IT.
 def g_nr() -> IO(Unit):
-  +r77 = P.ix_rngs(1, 77)
-  +a = P.ix_new_range(IxCtx.at(0), O.Arena.empty(), 1, O.AXIS_WEAK{})
-  +b = P.ix_new_range(IxCtx.at(1), O.Arena.empty(), 4, O.AXIS_WEAK{})
-  +c = P.ix_new_range(IxCtx.at(1), O.Arena.empty(), 3, O.AXIS_REDUCE{})
+  +r77 = T.ix_rngs(1, 77)
+  +a = T.ix_new_range(IxCtx.at(0), O.Arena.empty(), 1, O.AXIS_WEAK{})
+  +b = T.ix_new_range(IxCtx.at(1), O.Arena.empty(), 4, O.AXIS_WEAK{})
+  +c = T.ix_new_range(IxCtx.at(1), O.Arena.empty(), 3, O.AXIS_REDUCE{})
   do IO<Unit>:
-    rowu("nridx_start", P.IxCtx.ridx(IxCtx.empty()))
+    rowu("nridx_start", T.IxCtx.ridx(IxCtx.empty()))
     row("nr_1_op", O.Ops.name.of(O.Node.op(O.Arena.node(O.Found.ar(a), O.Found.i(a)))))
     row("nr_1_val", U32.show(ix_const_val(O.Found.ar(a), O.Found.i(a))))
     row("nr_4_op", O.Ops.name.of(O.Node.op(O.Arena.node(O.Found.ar(b), O.Found.i(b)))))
     rowu("nr_4_idx", ix_rng_axis(O.Found.ar(b), O.Found.i(b)))
-    row("nr_4_at", O.AxisType.name(P.ix_rng_at(O.Found.ar(b), O.Found.i(b))))
+    row("nr_4_at", O.AxisType.name(T.ix_rng_at(O.Found.ar(b), O.Found.i(b))))
     row("nr_3_op", O.Ops.name.of(O.Node.op(O.Arena.node(O.Found.ar(c), O.Found.i(c)))))
-    row("nr_3_at", O.AxisType.name(P.ix_rng_at(O.Found.ar(c), O.Found.i(c))))
-    rowi("nr_passthru", ix_nr_passthru(P.IxFixture.ar(r77), Maybe.default(&2, U32, List.get(&2, U32, P.IxFixture.rs(r77), 0n), 0), 900))
-    rowi("nr_1_passthru", ix_nr_passthru(P.IxFixture.ar(r77), Maybe.default(&2, U32, List.get(&2, U32, P.IxFixture.rs(r77), 0n), 0), 901))
+    row("nr_3_at", O.AxisType.name(T.ix_rng_at(O.Found.ar(c), O.Found.i(c))))
+    rowi("nr_passthru", ix_nr_passthru(P.IxFixture.ar(r77), Maybe.default(&2, U32, List.get(&2, U32, T.IxFixture.rs(r77), 0n), 0), 900))
+    rowi("nr_1_passthru", ix_nr_passthru(P.IxFixture.ar(r77), Maybe.default(&2, U32, List.get(&2, U32, T.IxFixture.rs(r77), 0n), 0), 901))
     rowu("nr_counter_after_two_ones", ix_nr_two(1, 1))
     rowu("nr_counter_after_two_ranges", ix_nr_two(4, 5))
     IO.print("")

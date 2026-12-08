@@ -9,6 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
+import fixtures/prepare.bend as T
 import ./../tinybendygrad/codegen/prepare.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
@@ -79,10 +80,10 @@ def pr_keys_go(+name: String, +ops: List<&2, O.Op>, +es: List<&2, O.PMEntry>) ->
         pr_keys_go(name, t, es)
 def pr_keys_row(+name: String, +ops: List<&2, O.Op>, +ts: O.PMEntrys) -> IO(Unit):
   do IO<Unit>:
-    rowu(String.concat([name, "_keys"]), P.len_ops(ops))
+    rowu(String.concat([name, "_keys"]), T.len_ops(ops))
     pr_keys_go(name, ops, O.PMEntrys.es(ts))
 def rej_str(+rej: List<&2, O.Op>) -> String:
-  Bool.pick(String, U32.is_zero(P.len_ops(rej)), "{}", P.braced(rej))
+  Bool.pick(String, U32.is_zero(T.len_ops(rej)), "{}", T.braced(rej))
 def len_pme(es: List<&2, O.PMEntry>) -> U32: U32.from_nat(List.length(&2, O.PMEntry, es))
 def b2u(b: Bool) -> U32: Bool.pick(U32, b, 1, 0)
 def pr_dsk_keys() -> List<&2, O.Op>: [O.OpsCOPY{}]
@@ -93,7 +94,7 @@ def pr_dsk_table() -> O.PMEntrys:
   ]}
 def pr_t_row(+name: String, +k: U32, +e: O.PMEntry) -> IO(Unit):
   do IO<Unit>:
-    row(String.concat([name, "_", U32.show(k), "_ops"]), P.ops_str(O.PMEntry.ops(e)))
+    row(String.concat([name, "_", U32.show(k), "_ops"]), T.ops_str(O.PMEntry.ops(e)))
     row(String.concat([name, "_", U32.show(k), "_rej"]), rej_str(O.PMEntry.rej(e)))
 def pr_t_go(+name: String, +es: List<&2, O.PMEntry>, +k: Nat) -> IO(Unit):
   match es:
@@ -129,19 +130,19 @@ def g_t1() -> IO(Unit):
 # arenas would make every fixture a different graph.  The nodes are built in the
 # same order the oracle builds its, so the arena layout agrees as well.
 def wm_fix() -> WMF:
-  +a4 = P.pr_buf(O.Arena.empty(), 0, 4, "a4", 0)
-  +a8 = P.pr_buf(O.Found.ar(a4), 1, 8, "a8", 0)
-  +sh22 = P.pr_shp2(O.Found.ar(a8), 2, 2)
-  +sh4 = P.pr_shp1(O.Found.ar(sh22), 4)
-  +sh41 = P.pr_shp2(O.Found.ar(sh4), 4, 1)
-  +rs22 = P.pr_reshape(O.Found.ar(sh41), a4, sh22)
-  +rs41 = P.pr_reshape(O.Found.ar(rs22), a4, sh41)
-  +rs4 = P.pr_reshape(O.Found.ar(rs41), a4, sh4)
-  +pm22 = P.pr_perm(O.Found.ar(rs4), rs22, 1, 0)
-  +c0 = P.pr_shp1(O.Found.ar(pm22), 0)
-  +pd = P.pr_pad(O.Found.ar(c0), a4, c0, sh4)
-  +pe = P.pr_expand(O.Found.ar(pd), a4, sh4)
-  +r0 = P.pr_range(O.Found.ar(pe), 4, 0)
+  +a4 = T.pr_buf(O.Arena.empty(), 0, 4, "a4", 0)
+  +a8 = T.pr_buf(O.Found.ar(a4), 1, 8, "a8", 0)
+  +sh22 = T.pr_shp2(O.Found.ar(a8), 2, 2)
+  +sh4 = T.pr_shp1(O.Found.ar(sh22), 4)
+  +sh41 = T.pr_shp2(O.Found.ar(sh4), 4, 1)
+  +rs22 = T.pr_reshape(O.Found.ar(sh41), a4, sh22)
+  +rs41 = T.pr_reshape(O.Found.ar(rs22), a4, sh41)
+  +rs4 = T.pr_reshape(O.Found.ar(rs41), a4, sh4)
+  +pm22 = T.pr_perm(O.Found.ar(rs4), rs22, 1, 0)
+  +c0 = T.pr_shp1(O.Found.ar(pm22), 0)
+  +pd = T.pr_pad(O.Found.ar(c0), a4, c0, sh4)
+  +pe = T.pr_expand(O.Found.ar(pd), a4, sh4)
+  +r0 = T.pr_range(O.Found.ar(pe), 4, 0)
   +ix = O.UOp.new(O.Found.ar(r0), O.OpsINDEX{}, [O.Found.i(a4), O.Found.i(r0)], O.ANone{}, O.TNone{})
   +bc = O.UOp.new(O.Found.ar(ix), O.OpsBITCAST{}, [O.Found.i(a4)], O.ADt{S.single()}, O.TNone{})
   # UNSHARD is one of the three extra hop ops and its arm is in `pr_wm_hop`, but it is NOT a
@@ -151,15 +152,15 @@ def wm_fix() -> WMF:
   # port bug, and the mutation M09 below is the check that the arm is live.
   +bcx = O.UOp.new(O.Found.ar(bc), O.OpsINDEX{}, [O.Found.i(a8), O.Found.i(r0)], O.ANone{}, O.TNone{})
   +cf = O.UOp.new(O.Found.ar(bcx), O.OpsCAST{}, [O.Found.i(a4)], O.ADt{S.single()}, O.TNone{})
-  +al = P.pr_alu2(O.Found.ar(cf), O.OpsADD{}, a4, a4)
-  +e4 = P.pr_end(O.Found.ar(al), a4)
-  +af = P.pr_after(O.Found.ar(e4), a4, e4)
-  +afm = P.pr_after(O.Found.ar(af), rs22, e4)
-  +afm2 = P.pr_after(O.Found.ar(afm), pm22, e4)
-  +afi = P.pr_after(O.Found.ar(afm2), ix, e4)
-  +nest = P.pr_reshape(O.Found.ar(afi), pm22, sh4)
-  +st = P.pr_store(O.Found.ar(nest), a4, a4)
-  +mom = P.pr_perm(O.Found.ar(st), rs22, 0, 1)
+  +al = T.pr_alu2(O.Found.ar(cf), O.OpsADD{}, a4, a4)
+  +e4 = T.pr_end(O.Found.ar(al), a4)
+  +af = T.pr_after(O.Found.ar(e4), a4, e4)
+  +afm = T.pr_after(O.Found.ar(af), rs22, e4)
+  +afm2 = T.pr_after(O.Found.ar(afm), pm22, e4)
+  +afi = T.pr_after(O.Found.ar(afm2), ix, e4)
+  +nest = T.pr_reshape(O.Found.ar(afi), pm22, sh4)
+  +st = T.pr_store(O.Found.ar(nest), a4, a4)
+  +mom = T.pr_perm(O.Found.ar(st), rs22, 0, 1)
   +ia4 = O.Found.i(a4)
   +irs22 = O.Found.i(rs22)
   +irs41 = O.Found.i(rs41)
@@ -207,7 +208,7 @@ def topo_str(+fx: F.Folded, +self: U32) -> String:
   +ar = F.Folded.ar(fx)
   +tb = F.Folded.t(fx)
   +ns = O.UOp.toposort(O.Arena.budget(ar), ar, self)
-  P.ops_str(P.topo_ops(ar, tb, ns))
+  T.ops_str(T.topo_ops(ar, tb, ns))
 # THE FIXTURE BUILDERS. `O.Found` is `ops.bend`'s `(arena, node)` pair, and a
 # node is an arena INDEX, so every fixture is built once and the arena is what
 # every reader sees.
@@ -220,7 +221,7 @@ def sig4(+fx: F.Folded, +self: U32) -> String:
     U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, self)))),
     O.Ops.name.of(O.Node.op(O.Arena.node(ar, self))),
     U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))),
-    P.ops_str(P.src_ops(ar, self, List.range(U32.to_nat(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))))))),
+    T.ops_str(T.src_ops(ar, self, List.range(U32.to_nat(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))))))),
     P.shape_str(ar, tb, self),
     P.dt_name(F.fold.dt(ar, tb, self))
   ], "|")

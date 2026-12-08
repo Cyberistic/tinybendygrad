@@ -703,9 +703,6 @@ def times(n: U32, dev: U32) -> List<&2, Ins>: times.go(U32.to_nat(n), Nil{}, dev
 
 def bump(dev: U32) -> Ins: Ins{5, 4294967295, dev, 1}
 
-def queue_tail(+bs: List<&2, E>, +p: E, +acc: List<&2, Ins>) -> List<&2, Ins>:
-  Bool.pick(List<&2, Ins>, Bool.and(U32.is_eq(E.dev(p), 1), U32.is_eq(E.q(p), epi(bs, 1))), cat2(acc, List.concat(&2, Ins, [times(epi_waits_n(bs, 1), 1), [bump(1)]])), acc)
-
 def pair_streams.go(n: Nat, +ps: List<&2, E>, +bs: List<&2, E>, +profile: Bool,
                     +acc: List<&2, Ins>) -> List<&2, Ins>:
   match n:
@@ -714,7 +711,7 @@ def pair_streams.go(n: Nat, +ps: List<&2, E>, +bs: List<&2, E>, +profile: Bool,
       match ps:
         case Nil{}: acc
         case p <> t: pair_streams.go(m, t, bs, profile,
-                         List.concat(&2, Ins, [acc, queue_tail(bs, p, cat2(start_ins(E.dev(p)), blocks_of.go(List.length(&2, U32, (pair_tags.go(List.length(&2, E, bs), bs, p, 0, Nil{}))), (pair_tags.go(List.length(&2, E, bs), bs, p, 0, Nil{})), bs, profile, Nil{})))]))
+                         List.concat(&2, Ins, [acc, Bool.pick(List<&2, Ins>, Bool.and(U32.is_eq(E.dev(p), 1), U32.is_eq(E.q(p), epi(bs, 1))), cat2((cat2(start_ins(E.dev(p)), blocks_of.go(List.length(&2, U32, (pair_tags.go(List.length(&2, E, bs), bs, p, 0, Nil{}))), (pair_tags.go(List.length(&2, E, bs), bs, p, 0, Nil{})), bs, profile, Nil{}))), List.concat(&2, Ins, [times(epi_waits_n(bs, 1), 1), [bump(1)]])), (cat2(start_ins(E.dev(p)), blocks_of.go(List.length(&2, U32, (pair_tags.go(List.length(&2, E, bs), bs, p, 0, Nil{}))), (pair_tags.go(List.length(&2, E, bs), bs, p, 0, Nil{})), bs, profile, Nil{}))))]))
 
 # :281 -- the peer device's epilogue queue gets `_start_ins` because it is empty.
 def queues_of(+bs: List<&2, E>, +profile: Bool) -> List<&2, Ins>:

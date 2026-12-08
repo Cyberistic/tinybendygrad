@@ -829,13 +829,10 @@ def linear(+x: Lin) -> O.Found:
   O.UOp.new(Lin.ar(x), O.OpsLINEAR{}, Lin.out(x), O.ANone{}, O.TNone{})
 
 # `schedule/__init__.py:46`: `if k.op is Ops.END: assert k.src[0].op is Ops.CALL,
-def sc_unbacked(+ar: O.Arena, +i: U32) -> Bool:
-  Bool.and(sc_is(ar, i, O.OpsEND{}), Bool.not(sc_is(ar, sc_src0(ar, i), O.OpsCALL{})))
-
 def sched_unbacked.go(+ar: O.Arena, +us: List<&2, U32>, acc: Bool) -> Bool:
   match us:
     case Nil{}: acc
-    case u <> t: sched_unbacked.go(ar, t, Bool.or(acc, sc_unbacked(ar, u)))
+    case u <> t: sched_unbacked.go(ar, t, Bool.or(acc, Bool.and(sc_is(ar, u, O.OpsEND{}), Bool.not(sc_is(ar, sc_src0(ar, u), O.OpsCALL{})))))
 
 def sched_unbacked(+ar: O.Arena, +sink: U32) -> Bool:
   sched_unbacked.go(ar, sc_topo_of(O.Arena.budget(ar), ar, sink), False{})

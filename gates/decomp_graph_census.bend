@@ -46,6 +46,7 @@
 # the printers come first and the fixtures come last.
 
 import Base
+import fixtures/decomp_dtype.bend as T
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O
@@ -82,7 +83,7 @@ def dc_tok(a: O.Arena, u: U32, g: O.Arg) -> String:
 
 def dc_tok.at(+a: O.Arena, +u: U32) -> String: dc_tok(a, u, O.Node.arg(O.Arena.node(a, u)))
 
-# `D.dd_esig` with `D.dd_sig1` swapped for `dc_tok.at`. The CONE AND THE JOIN are the port's
+# `T.dd_esig` with `D.dd_sig1` swapped for `dc_tok.at`. The CONE AND THE JOIN are the port's
 # and are not re-derived: a census that walked its own cone would be comparing its walk.
 def dc_esig(+ar: O.Arena, f: Nat, +xs: List<&2, U32>, +first: Bool, +acc: String) -> String:
   match f:
@@ -91,7 +92,7 @@ def dc_esig(+ar: O.Arena, f: Nat, +xs: List<&2, U32>, +first: Bool, +acc: String
       match xs:
         case Nil{}: acc
         case u <> t:
-          s = D.dd_join.add(first, acc, dc_tok.at(ar, u))
+          s = T.dd_join.add(first, acc, dc_tok.at(ar, u))
           dc_esig(ar, q, t, False{}, s)
 
 # `l2i` answers `Maybe<W2>`; `W2.hi == 0` IS "ONE NODE" (dtype.bend:2664), which is how a
@@ -102,8 +103,8 @@ def dc_roots(two: Bool, lo: U32, hi: U32) -> List<&2, U32>:
     case False{}: [lo]
 
 def dc_sig.put(+ar: O.Arena, two: Bool, +lo: U32, +hi: U32) -> String:
-  +f = D.dd_fuel(ar)
-  dc_esig(ar, f, D.dd_cone(f, ar, dc_roots(two, lo, hi)), True{}, "")
+  +f = T.dd_fuel(ar)
+  dc_esig(ar, f, T.dd_cone(f, ar, dc_roots(two, lo, hi)), True{}, "")
 
 def dc_sig.w2(+ar: O.Arena, w: D.W2) -> String:
   match w:
@@ -116,17 +117,17 @@ def dc_sig.of(m: Maybe<&2, D.W2>, +ar: O.Arena) -> String:
 
 # `f2f` answers ONE node, so its cone is rooted at that node alone.
 def dc_sig1(+ar: O.Arena, +u: U32) -> String:
-  +f = D.dd_fuel(ar)
-  dc_esig(ar, f, D.dd_cone(f, ar, [u]), True{}, "")
+  +f = T.dd_fuel(ar)
+  dc_esig(ar, f, T.dd_cone(f, ar, [u]), True{}, "")
 
 # ------------------------------------------------------------- the `l2i` fixtures
 
 # ONE `l2i` ROW. `fixtures()` is rebuilt per row and `dd_ws` reads the pool off THAT arena.
 def dc_l2i1(+nm: String, +op: O.Op, +dt: S.Dt, +xdt: S.Dt, base: Nat, nw: U32) -> List<&2, String>:
-  +ga = D.fixtures()
-  +ws = D.dd_ws(ga, base, nw)
-  +r = D.l2i(D.Ga.ar(ga), op, dt, xdt, ws)
-  dc_put(nm, dc_sig.of(r, D.Ga.ar(ga)))
+  +ga = T.fixtures()
+  +ws = T.dd_ws(ga, base, nw)
+  +r = D.l2i(T.Ga.ar(ga), op, dt, xdt, ws)
+  dc_put(nm, dc_sig.of(r, T.Ga.ar(ga)))
 
 # dtype.bend:2746-2800 `l2i.pick`, its pool-fed arms in the port's own order.
 def dc_l2i_pick(+i: U32) -> List<&2, String>:
@@ -209,8 +210,8 @@ def dc_lc.put(+nm: String, +dt: S.Dt, +xdt: S.Dt, +c: O.Found) -> List<&2, Strin
     case O.Found{+ar, +i}: dc_put(nm, dc_sig.of(D.l2i(ar, O.OpsCAST{}, dt, xdt, [i]), ar))
 
 def dc_lc1(+nm: String, +v: U32, +dt: S.Dt, +xdt: S.Dt) -> List<&2, String>:
-  +ga = D.fixtures()
-  dc_lc.put(nm, dt, xdt, D.dd_const.int(D.Ga.ar(ga), H.i64_of_i32(v), xdt))
+  +ga = T.fixtures()
+  dc_lc.put(nm, dt, xdt, D.dd_const.int(T.Ga.ar(ga), H.i64_of_i32(v), xdt))
 
 def dc_lc_pick(+i: U32) -> List<&2, String>:
   match i:
@@ -232,8 +233,8 @@ def dc_up.sig(w: D.W2) -> String:
     case D.W2{+ar, +lo, +hi}: dc_sig.put(ar, U32.is_ne(hi, 0), lo, hi)
 
 def dc_up() -> List<&2, String>:
-  +ga = D.fixtures()
-  +r = D.unpack32(D.Ga.ar(ga), D.Ga.pool(ga, 9n), S.uint32())
+  +ga = T.fixtures()
+  +r = D.unpack32(T.Ga.ar(ga), T.Ga.pool(ga, 9n), S.uint32())
   dc_put("up", dc_up.sig(r))
 
 # THE SECOND `unpack32` FIXTURE, AND IT IS THE ONE THAT MAKES A BITCAST'S `ADt` LOAD-BEARING.
@@ -252,8 +253,8 @@ def dc_up() -> List<&2, String>:
 # is false and the argument is read. CPython's `unpack32` takes no dtype and bitcasts
 # unconditionally (ops.py:13), so the same two fixtures select the same two graphs.
 def dc_up2() -> List<&2, String>:
-  +ga = D.fixtures()
-  +r = D.unpack32(D.Ga.ar(ga), D.Ga.pool(ga, 4n), S.int32())
+  +ga = T.fixtures()
+  +r = D.unpack32(T.Ga.ar(ga), T.Ga.pool(ga, 4n), S.int32())
   dc_put("uq", dc_up.sig(r))
 
 # THE ANSWER'S OWN ARENA, NOT THE ONE HANDED IN. `f2f` GROWS the arena, so a cone read off
@@ -273,8 +274,8 @@ def dc_f2f_put(nm: String, m: Maybe<&2, O.Found>) -> List<&2, String>:
     case None{}: dc_put(nm, "refused:unported")
 
 def dc_f2f1(+nm: String, +fr: S.Dt, +to: S.Dt) -> List<&2, String>:
-  +ga = D.fixtures()
-  +p = D.dd_par(D.Ga.ar(ga), nm, D.f2f.udt(fr))
+  +ga = T.fixtures()
+  +p = T.dd_par(T.Ga.ar(ga), nm, D.f2f.udt(fr))
   +r = D.f2f(O.Found.ar(p), O.Found.i(p), fr, to, True{})
   dc_f2f_put(nm, r)
 

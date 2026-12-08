@@ -6,6 +6,7 @@
 #   bin/bend .agents/slop/l2ipool/probe64.bend
 
 import ../../../tinybendygrad/helpers.bend as H
+import ../../../gates/fixtures/decomp_dtype.bend as T
 import ../../../tinybendygrad/LAWS/spec.bend as S
 import ../../../tinybendygrad/uop/ops.bend as O
 import ../../../tinybendygrad/codegen/decomp/dtype.bend as D
@@ -14,10 +15,10 @@ import ../../../gates/decomp_graph_census.bend as C
 # THE CENSUS'S OWN `dc_l2i1`: rebuild `fixtures()` per cell, read the pool off THAT arena,
 # and print the DEEP CONE with the census's own `dc_sig.of`.
 def p64(+nm: String, +op: O.Op, +dt: S.Dt, +xdt: S.Dt, base: Nat, nw: U32) -> List<&2, String>:
-  +ga = D.fixtures()
-  +ws = D.dd_ws(ga, base, nw)
-  +r = D.l2i(D.Ga.ar(ga), op, dt, xdt, ws)
-  C.dc_put(nm, C.dc_sig.of(r, D.Ga.ar(ga)))
+  +ga = T.fixtures()
+  +ws = T.dd_ws(ga, base, nw)
+  +r = D.l2i(T.Ga.ar(ga), op, dt, xdt, ws)
+  C.dc_put(nm, C.dc_sig.of(r, T.Ga.ar(ga)))
 
 def main() -> IO(Unit):
   do IO<Unit>:

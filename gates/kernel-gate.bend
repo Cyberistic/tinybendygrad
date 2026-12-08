@@ -7,6 +7,7 @@
 # Every row calls a port def through `P.` and defines nothing the port needs.
 
 import Base
+import ./fixtures/kernel.bend as T
 import ./../tinybendygrad/codegen/kernel.bend as P
 
 import ./../tinybendygrad/helpers.bend as H
@@ -45,14 +46,14 @@ def k_ops.go(ids: List<&2, U32>, +ar: O.Arena) -> String:
     case v <> t  : String.concat([O.Ops.name.of(P.kn_op(ar, v)), " ", k_ops.go(t, ar)])
 
 def k_ops() -> String:
-  +kx = P.kn_fixture()
+  +kx = T.kn_fixture()
   k_ops.go(P.K.ix(kx), F.Folded.ar(P.K.fx(kx)))
 
 def k_pos.ar(+kx: P.K) -> U32:
   O.Arena.n(F.Folded.ar(P.K.fx(kx)))
 
 def k_pos() -> U32:
-  U32.from_nat(List.length(&2, U32, P.K.ix(P.kn_fixture())))
+  U32.from_nat(List.length(&2, U32, P.K.ix(T.kn_fixture())))
 
 # WHICH ENTRY IS THE STALE ONE. `k_dup` is the first position whose node is not the
 # one the interning order expects: the fixture's ix list is built from `Found.i`
@@ -87,53 +88,53 @@ def k_ix.go(ids: List<&2, U32>) -> String:
     case +v <> t: String.concat([U32.show(v), " ", k_ix.go(t)])
 
 def k_ix() -> String:
-  k_ix.go(P.K.ix(P.kn_fixture()))
+  k_ix.go(P.K.ix(T.kn_fixture()))
 
 def k_dup() -> U32:
-  +kx = P.kn_fixture()
+  +kx = T.kn_fixture()
   k_dup.go(P.K.ix(kx), 0, 0)
 
 def k_pos_same() -> U32:
-  +kx = P.kn_fixture()
+  +kx = T.kn_fixture()
   P.k2u(U32.is_eq(k_pos(), k_pos.ar(kx)))
 
 def main() -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- row("np_len", P.k_np_len())
-    b : Unit <- row("cfa_len", P.k_cfa_len())
-    c : Unit <- row("al_len", P.k_al_len())
-    d : Unit <- row("ib_len", P.k_ib_len())
-    e : Unit <- row("ab_len", P.k_ab_len())
-    f : Unit <- row("tp_len", P.k_tp_len())
-    h : Unit <- row("np_fresh", P.k_np_fresh())
-    i : Unit <- row("np_slot", P.k_np_slot())
-    j : Unit <- row("np_next", P.k_np_next())
-    k : Unit <- row("np_set", P.k_np_set())
-    l : Unit <- row("np_twice", P.k_np_twice())
-    m : Unit <- row("rm", P.k_rm())
-    n : Unit <- row("rm_unroll", P.k_rm_unroll())
-    o : Unit <- row("rm_loop", P.k_rm_loop())
-    p : Unit <- row("bitcast", P.k_bitcast())
-    q : Unit <- row("alu_sqrt", P.k_alu_sqrt())
-    r : Unit <- row("alu_sin", P.k_alu_sin())
-    s : Unit <- row("alu_add", P.k_alu_add())
-    s1 : Unit <- row("alu_recip", P.k_alu_recip())
-    t : Unit <- row("ab_grow", P.k_ab_grow())
-    u : Unit <- row("ab_nsrc", P.k_ab_nsrc())
-    v : Unit <- row("ab_miss", P.k_ab_miss())
-    w : Unit <- row("stage_pr1", P.k_stage_pr1())
-    x : Unit <- row("stage_pr2", P.k_stage_pr2())
-    y : Unit <- row("stage_pr3", P.k_stage_pr3())
-    z : Unit <- row("stage_pr4", P.k_stage_pr4())
-    c2 : Unit <- row("cfg", P.k_cfg())
-    d2 : Unit <- row("cfg_ctx", P.k_cfg_ctx())
-    f2 : Unit <- row("lw_miss_nsrc", P.k_lw_miss_nsrc())
-    h2 : Unit <- row("lw_find", P.k_lw_find())
-    i2 : Unit <- row("lw_hit", P.k_lw_hit())
-    j2 : Unit <- row("lw_sub_1", P.k_lw_sub_1())
+    a : Unit <- row("np_len", T.k_np_len())
+    b : Unit <- row("cfa_len", T.k_cfa_len())
+    c : Unit <- row("al_len", T.k_al_len())
+    d : Unit <- row("ib_len", T.k_ib_len())
+    e : Unit <- row("ab_len", T.k_ab_len())
+    f : Unit <- row("tp_len", T.k_tp_len())
+    h : Unit <- row("np_fresh", T.k_np_fresh())
+    i : Unit <- row("np_slot", T.k_np_slot())
+    j : Unit <- row("np_next", T.k_np_next())
+    k : Unit <- row("np_set", T.k_np_set())
+    l : Unit <- row("np_twice", T.k_np_twice())
+    m : Unit <- row("rm", T.k_rm())
+    n : Unit <- row("rm_unroll", T.k_rm_unroll())
+    o : Unit <- row("rm_loop", T.k_rm_loop())
+    p : Unit <- row("bitcast", T.k_bitcast())
+    q : Unit <- row("alu_sqrt", T.k_alu_sqrt())
+    r : Unit <- row("alu_sin", T.k_alu_sin())
+    s : Unit <- row("alu_add", T.k_alu_add())
+    s1 : Unit <- row("alu_recip", T.k_alu_recip())
+    t : Unit <- row("ab_grow", T.k_ab_grow())
+    u : Unit <- row("ab_nsrc", T.k_ab_nsrc())
+    v : Unit <- row("ab_miss", T.k_ab_miss())
+    w : Unit <- row("stage_pr1", T.k_stage_pr1())
+    x : Unit <- row("stage_pr2", T.k_stage_pr2())
+    y : Unit <- row("stage_pr3", T.k_stage_pr3())
+    z : Unit <- row("stage_pr4", T.k_stage_pr4())
+    c2 : Unit <- row("cfg", T.k_cfg())
+    d2 : Unit <- row("cfg_ctx", T.k_cfg_ctx())
+    f2 : Unit <- row("lw_miss_nsrc", T.k_lw_miss_nsrc())
+    h2 : Unit <- row("lw_find", T.k_lw_find())
+    i2 : Unit <- row("lw_hit", T.k_lw_hit())
+    j2 : Unit <- row("lw_sub_1", T.k_lw_sub_1())
     a2 : Unit <- row("pos", k_pos())
     a3 : Unit <- row("dup", k_dup())
     a4 : Unit <- row("pos_same", k_pos_same())
     a6 : Unit <- srow("ix", k_ix())
     a5 : Unit <- srow("ops", k_ops())
-    srow("ab", P.k_ab())
+    srow("ab", T.k_ab())

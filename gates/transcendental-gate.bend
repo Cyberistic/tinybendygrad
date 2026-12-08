@@ -7,6 +7,7 @@
 # Every row calls a port def through `P.` and defines nothing the port needs.
 
 import Base
+import fixtures/decomp_transcendental.bend as T
 import ./../tinybendygrad/codegen/decomp/transcendental.bend as P
 import ./fixtures/transcendental.bend as TW
 
@@ -32,13 +33,13 @@ def win(+nm: String, +v: String) -> IO(Unit):
 # ONE SELF-CALL AND NO `IO` IN AN ARM. Printing an entry and then recursing needs
 # a `do` block inside a `match` arm, and arm-printing plus a helper is MUTUAL
 # RECURSION, which Bend refuses; so the rows are built as one String and printed
-# once, exactly as `P.tx_win` does for a node window.
+# once, exactly as `T.tx_win` does for a node window.
 # the entry count is the Nat fuel and it is the first parameter, because Bend
 # wants a decreasing self-call read left to right and `i` only ever goes up.
 def tx_tab_go.e(+k: Nat, +nm: String, +t: O.PMEntrys, +i: U32) -> String:
   match k:
     case 0n: ""
-    case 1n+p: String.concat(["\ne_", nm, U32.show(i), "=", P.tx_tab.row(t, i),
+    case 1n+p: String.concat(["\ne_", nm, U32.show(i), "=", T.tx_tab.row(t, i),
                               tx_tab_go.e(p, nm, t, U32.add(i, 1))])
 
 # THE SEPARATOR LEADS, so the string has no trailing newline and `IO.print`'s own
@@ -61,45 +62,45 @@ def gate() -> IO(Unit):
     row("mt_f64", P.mantissa_bits(S.double()))
     row("eb_f64", P.exponent_bias(S.double()))
     row("em_f64", P.exponent_mask(S.double()))
-    row("n_rintk", P.tx_n(TW.w_rintk()))
-    win("a_rintk", P.tx_win("rintk", TW.w_rintk()))
-    row("n_pow2if", P.tx_n(TW.w_pow2if()))
-    win("a_pow2if", P.tx_win("pow2if", TW.w_pow2if()))
-    row("n_ilogb", P.tx_n(TW.w_ilogb()))
-    win("a_ilogb", P.tx_win("ilogb", TW.w_ilogb()))
-    row("n_ldexp3", P.tx_n(TW.w_ldexp3()))
-    win("a_ldexp3", P.tx_win("ldexp3", TW.w_ldexp3()))
-    row("n_ldexp2", P.tx_n(TW.w_ldexp2()))
-    win("a_ldexp2", P.tx_win("ldexp2", TW.w_ldexp2()))
-    row("n_frexp", P.tx_n(TW.w_frexp()))
-    win("a_frexp", P.tx_win("frexp", TW.w_frexp()))
-    row("n_cw", P.tx_n(TW.w_cw()))
-    win("a_cw", P.tx_win("cw", TW.w_cw()))
-    row("n_ph", P.tx_n(TW.w_ph()))
-    win("a_ph", P.tx_win("ph", TW.w_ph()))
-    row("n_sp", P.tx_n(TW.w_sp()))
-    win("a_sp", P.tx_win("sp", TW.w_sp()))
-    row("n_sps", P.tx_n(TW.w_sps()))
-    win("a_sps", P.tx_win("sps", TW.w_sps()))
-    row("n_spl", P.tx_n(TW.w_spl()))
-    win("a_spl", P.tx_win("spl", TW.w_spl()))
-    row("n_xsinf", P.tx_n(TW.w_xsinf()))
-    win("a_xsinf", P.tx_win("xsinf", TW.w_xsinf()))
-    row("n_xsin", P.tx_n(TW.w_xsin()))
-    win("a_xsin", P.tx_win("xsin", TW.w_xsin()))
-    row("n_xexp2", P.tx_n(TW.w_xexp2()))
-    win("a_xexp2", P.tx_win("xexp2", TW.w_xexp2()))
-    row("n_xlog2", P.tx_n(TW.w_xlog2()))
-    win("a_xlog2", P.tx_win("xlog2", TW.w_xlog2()))
-    row("n_xpow", P.tx_n(TW.w_xpow()))
-    win("a_xpow", P.tx_win("xpow", TW.w_xpow()))
+    row("n_rintk", T.tx_n(TW.w_rintk()))
+    win("a_rintk", T.tx_win("rintk", TW.w_rintk()))
+    row("n_pow2if", T.tx_n(TW.w_pow2if()))
+    win("a_pow2if", T.tx_win("pow2if", TW.w_pow2if()))
+    row("n_ilogb", T.tx_n(TW.w_ilogb()))
+    win("a_ilogb", T.tx_win("ilogb", TW.w_ilogb()))
+    row("n_ldexp3", T.tx_n(TW.w_ldexp3()))
+    win("a_ldexp3", T.tx_win("ldexp3", TW.w_ldexp3()))
+    row("n_ldexp2", T.tx_n(TW.w_ldexp2()))
+    win("a_ldexp2", T.tx_win("ldexp2", TW.w_ldexp2()))
+    row("n_frexp", T.tx_n(TW.w_frexp()))
+    win("a_frexp", T.tx_win("frexp", TW.w_frexp()))
+    row("n_cw", T.tx_n(TW.w_cw()))
+    win("a_cw", T.tx_win("cw", TW.w_cw()))
+    row("n_ph", T.tx_n(TW.w_ph()))
+    win("a_ph", T.tx_win("ph", TW.w_ph()))
+    row("n_sp", T.tx_n(TW.w_sp()))
+    win("a_sp", T.tx_win("sp", TW.w_sp()))
+    row("n_sps", T.tx_n(TW.w_sps()))
+    win("a_sps", T.tx_win("sps", TW.w_sps()))
+    row("n_spl", T.tx_n(TW.w_spl()))
+    win("a_spl", T.tx_win("spl", TW.w_spl()))
+    row("n_xsinf", T.tx_n(TW.w_xsinf()))
+    win("a_xsinf", T.tx_win("xsinf", TW.w_xsinf()))
+    row("n_xsin", T.tx_n(TW.w_xsin()))
+    win("a_xsin", T.tx_win("xsin", TW.w_xsin()))
+    row("n_xexp2", T.tx_n(TW.w_xexp2()))
+    win("a_xexp2", T.tx_win("xexp2", TW.w_xexp2()))
+    row("n_xlog2", T.tx_n(TW.w_xlog2()))
+    win("a_xlog2", T.tx_win("xlog2", TW.w_xlog2()))
+    row("n_xpow", T.tx_n(TW.w_xpow()))
+    win("a_xpow", T.tx_win("xpow", TW.w_xpow()))
     # THE TABLE, for the FIVE (ops, force) PAIRS the oracle sweeps. `non` is
     # "every op except the three transcendentals, no force", `force` is the same
     # with force, `nosq` is "every op except SQRT", `empty` is no ops at all and
     # `all` is every op -- the last is the ONE THAT MUST BE EMPTY and is why the
     # table cannot be a constant.
-    rows("sw30", P.tx_carg(TW.w_xsin(), 157))
-    rows("sw7", P.tx_carg(TW.w_xsin7(), 157))
+    rows("sw30", T.tx_carg(TW.w_xsin(), 157))
+    rows("sw7", T.tx_carg(TW.w_xsin7(), 157))
     IO.print(tx_tab_head("non", P.tx_tab(False{}, False{}, False{}, True{}, False{})))
     IO.print(tx_tab_head("force", P.tx_tab(False{}, False{}, False{}, True{}, True{})))
     IO.print(tx_tab_head("nosq", P.tx_tab(True{}, True{}, True{}, False{}, False{})))

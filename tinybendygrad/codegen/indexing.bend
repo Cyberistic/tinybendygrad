@@ -107,9 +107,6 @@ def IxCtx.rmap(x: IxCtx) -> IxMap:
   match x:
     case IxCtx{rmap, nrem, rngm, ridx}: rmap
 
-def IxCtx.ridx(x: IxCtx) -> U32:
-  match x:
-    case IxCtx{rmap, nrem, rngm, ridx}: ridx
 
 def IxCtx.nrem(x: IxCtx) -> IxSet:
   match x:
@@ -191,8 +188,6 @@ def ix_ds_list(+op: O.Op, +ss: List<&2, U32>) -> List<&2, U32>:
 
 # `argsort` -- helpers.py, read at indexing.py:174 (`Ops.PERMUTE`). FULLY
 
-def ix_ds_n(+ar: O.Arena, +op: O.Op, i: U32) -> U32:
-  Bool.pick(U32, (ix_ds_zero(op)), 0, U32.from_nat(List.length(&2, U32, ix_ds_take((ix_ds_one(op)), (O.Node.src(O.Arena.node(ar, i)))))))
 
 def ix_aslot_better(+k: Nat, y: U32, bestv: U32, +placed: List<&2, U32>) -> Bool:
   Bool.and(Bool.not(Bool.not(U32.is_zero(Maybe.default(&2, U32, List.get(&2, U32, (placed), (k)), 0)))), U32.is_lt((y), (bestv)))
@@ -233,22 +228,10 @@ def ix_asort(+ys: List<&2, U32>) -> List<&2, U32>:
 # `apply_movement_op` -- indexing.py:170-187. THE ARITHMETIC, AND THE GATE.
 
 
-def ix_axis_ids.of(arg: O.Arg, op: O.Op) -> Maybe<&2, List<&2, U32>>:
-  match arg op:
-    case O.ARange{ids, at} O.OpsRANGE{}: Some{ids}
-    case _ _: None{}
-
-def ix_axis_at.of(arg: O.Arg, op: O.Op) -> Maybe<&2, O.AxisType>:
-  match arg op:
-    case O.ARange{ids, at} O.OpsRANGE{}: Some{at}
-    case _ _: None{}
 
 
-def ix_rng_id(+ar: O.Arena, +i: U32) -> List<&2, U32>:
-  Maybe.default(&2, List<&2, U32>, (ix_axis_ids.of(O.Node.arg(O.Arena.node(ar, i)), O.Node.op(O.Arena.node(ar, i)))), Nil{})
 
-def ix_rng_at(+ar: O.Arena, +i: U32) -> O.AxisType:
-  Maybe.default(&2, O.AxisType, (ix_axis_at.of(O.Node.arg(O.Arena.node(ar, i)), O.Node.op(O.Arena.node(ar, i)))), O.AXIS_LOOP{})
+
 
 
 
@@ -258,7 +241,6 @@ def ix_const_arg.of(a: O.Arg) -> U32:
     case O.APy{O.CInt{i}}: H.lo32(i)
     case _: 0
 
-def ix_mv_is_movement(op: O.Op) -> Bool: O.GroupOp.movement(op)
 
 
 def ix_mv_permute.go(+ps: List<&2, U32>, +rs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
@@ -284,8 +266,6 @@ def ix_mv_expand(+arg: List<&2, U32>, +rngs: List<&2, U32>) -> List<&2, U32>:
 
 # `IndexingContext.new_range` -- indexing.py:18-21. FULLY PORTED on the
 
-def ix_nr_through(ar: O.Arena, +i: U32, ridx: U32) -> U32:
-  Bool.pick(U32, O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsRANGE{}), i, ridx)
 
 
 def ix_nr_pick(one: Bool, at: O.AxisType, +ar: O.Arena, s: U32, ridx: U32) -> O.Found:
@@ -298,10 +278,7 @@ def ix_nr_pick(one: Bool, at: O.AxisType, +ar: O.Arena, s: U32, ridx: U32) -> O.
 
 # the counter advance, which is the WHOLE of the mutability `new_range` has.
 
-def ix_new_range(+ctx: IxCtx, +ar: O.Arena, +s: U32, at: O.AxisType) -> O.Found:
-  ix_nr_pick(U32.is_eq(s, 1), at, ar, s, IxCtx.ridx(ctx))
 
-def ix_nr_next(+ridx: U32, one: Bool) -> U32: Bool.pick(U32, one, ridx, U32.add(ridx, 1))
 
 # the abstract `new_range` -- `indexing.py:18-21`, the same decision without
 
@@ -388,10 +365,6 @@ def ix_br_go(+rngs: List<&2, U32>, +j: Nat, +nleft: U32, +baxes: List<&2, U32>, 
 def broadcast_rngs(op: O.Op, +src: List<&2, U32>, +x: List<&2, U32>, +rngs: List<&2, U32>) -> List<&2, U32>:
   H.if_lazy(&2, List<&2, U32>, (Bool.not(O.GroupOp.broadcastable((op)))), w0 => rngs, w0 => ix_br_go(rngs, 0n, ix_bax_nleft(src, x), ix_bax(src, x), Nil{}))
 
-def ix_cbis_one.lst(+hit: Bool, +xs: List<&2, O.Op>, op: O.Op) -> Bool:
-  match xs:
-    case Nil{}: False{}
-    case x <> t: Bool.pick(Bool, hit, True{}, ix_cbis_one.lst(hit, t, op))
 
 
 
@@ -414,10 +387,6 @@ def ix_rmap_set(+rm: IxMap, k: U32, e: IxReal) -> IxMap:
   IxMap{List.append(&2, IxReal, IxMap.es(IxMap{ix_rmap_del.go((IxMap.es((rm))), ((k)), Nil{})}), [e])}
 
 # the realize map's read: the entry, so the axes are readable.
-def ix_rmap_get.go(+es: List<&2, IxReal>, +k: U32, acc: Maybe<&2, IxReal>) -> Maybe<&2, IxReal>:
-  match es:
-    case Nil{}: acc
-    case e <> t: ix_rmap_get.go(t, k, Bool.pick(Maybe<&2, IxReal>, U32.is_eq(IxReal.n(e), k), Some{e}, acc))
 
 
 def ix_rngm_get.go(+es: List<&2, IxRngs>, +k: U32, +acc: Maybe<&2, IxRngs>) -> Maybe<&2, IxRngs>:
@@ -435,11 +404,6 @@ def ix_rngm_has(+rm: IxRMap, k: U32) -> Bool:
 # --- pm_generate_realize_map -- indexing.py:45-54, FOUR rules -------------
 
 # --- pm_generate_realize_map -- indexing.py:45-54, FOUR rules --------------
-def grm_table() -> O.PMEntrys:
-  O.PMEntrys{[O.PMEntry{0, [O.OpsCALL{}], Nil{}},
-             O.PMEntry{1, [O.OpsSTORE{}], Nil{}},
-             O.PMEntry{2, [O.OpsMSELECT{}, O.OpsMSTACK{}], Nil{}},
-             O.PMEntry{3, [O.OpsSTORE{}], Nil{}}]}
 
 # --- pm_apply_rangeify -- indexing.py:136-147, FIVE rules ------------------
 
@@ -447,56 +411,23 @@ def grm_table() -> O.PMEntrys:
 
 # `GroupOp.Movement` (tinygrad/uop/__init__.py:118) is SIX ops and
 
-def par_table() -> O.PMEntrys:
-  O.PMEntrys{[O.PMEntry{0, [O.OpsREDUCE{}], Nil{}},
-             O.PMEntry{1, [O.OpsPAD{}], Nil{}},
-             O.PMEntry{2, [O.OpsSTACK{}], Nil{}},
-             O.PMEntry{3, Nil{}, Nil{}},
-             O.PMEntry{4, [O.OpsEXPAND{}, O.OpsPAD{}, O.OpsPERMUTE{}, O.OpsRESHAPE{}, O.OpsSHRINK{}], Nil{}}]}
-
-
-def pfd_table() -> O.PMEntrys: O.PMEntrys{[O.PMEntry{0, [O.OpsSTAGE{}], Nil{}}]}
 
 
 
-def ix_show_u.go(+xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
-  match xs:
-    case Nil{}: acc
-    case x <> t: ix_show_u.go(t, List.append(&2, String, acc, [U32.show(x)]))
 
 
-def ix_str(+xs: List<&2, String>) -> String: String.join(xs, ",")
-
-def ix_show_u(+xs: List<&2, U32>) -> String: ix_str(ix_show_u.go(xs, Nil{}))
-
-def ix_show_ids.go(+ar: O.Arena, +ss: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
-  match ss:
-    case Nil{}: acc
-    case s <> t: ix_show_ids.go(ar, t, List.append(&2, String, acc, [Bool.pick(String, (O.eq_op(O.Node.op(O.Arena.node(ar, s)), O.OpsRANGE{})), String.concat(["R", ix_show_u(ix_rng_id(ar, s))]), O.Ops.name.of(O.Node.op(O.Arena.node(ar, s))))]))
-
-def ix_show_ids(+ar: O.Arena, +ss: List<&2, U32>) -> String:
-  ix_str(ix_show_ids.go(ar, ss, Nil{}))
-
-def ix_at_str.go(+ar: O.Arena, +ss: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
-  match ss:
-    case Nil{}: acc
-    case s <> t: ix_at_str.go(ar, t, List.append(&2, String, acc, [Bool.pick(String, (O.eq_op(O.Node.op(O.Arena.node(ar, s)), O.OpsRANGE{})), O.AxisType.name(ix_rng_at((ar), (s))), "?")]))
 
 
-def ix_at_str(+ar: O.Arena, +ss: List<&2, U32>) -> String:
-  String.join(ix_at_str.go(ar, ss, Nil{}), "|")
-
-def ix_g3.at2(op: O.Op, +a0: O.Found, +a1: O.Found) -> O.Found:
-  +a2 = O.UOp.new(O.Found.ar(a1), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
-  O.UOp.new(O.Found.ar(a2), op, [O.Found.i(a0), O.Found.i(a1), O.Found.i(a2)], O.ANone{}, O.TNone{})
 
 
-def ix_g3.at(op: O.Op, +a0: O.Found) -> O.Found:
-  +a1 = O.UOp.new(O.Found.ar(a0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
-  ix_g3.at2(op, a0, a1)
 
-def ix_g3(op: O.Op) -> O.Found:
-  ix_g3.at(op, O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32((0))}}, O.TNone{}))
+
+
+
+
+
+
+
 
 
 type IxFixture is Data:
@@ -506,31 +437,13 @@ def IxFixture.ar(r: IxFixture) -> O.Arena:
   match r:
     case IxFixture{ar, rs}: ar
 
-def IxFixture.rs(r: IxFixture) -> List<&2, U32>:
-  match r:
-    case IxFixture{ar, rs}: rs
 
 
-def ix_rngs.go(n: Nat, +ar: O.Arena, +base: U32, +k: Nat, acc: List<&2, U32>) -> IxFixture:
-  match n:
-    case 0n: IxFixture{ar, acc}
-    case 1n+p:
-      +c = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(U32.add(base, 4))}}, O.TNone{})
-      +r = O.UOp.new.shp(O.Found.ar(c), O.OpsRANGE{}, [O.Found.i(c)], O.ARange{[U32.add(base, U32.from_nat(k))], O.AXIS_LOOP{}}, O.TNone{}, 0)
-      ix_rngs.go(p, O.Found.ar(r), base, Nat.add(k, 1n), List.append(&2, U32, acc, [O.Found.i(r)]))
 
-def ix_rngs(n: U32, base: U32) -> IxFixture:
-  ix_rngs.go(U32.to_nat(n), O.Arena.empty(), base, 0n, Nil{})
 
 # 1. `ALWAYS_CONTIGUOUS` -- indexing.py:24-26.  THREE POSITIVES would be a weak
 
-def ix_ops_str.go(+ops: List<&2, O.Op>, +acc: List<&2, String>) -> List<&2, String>:
-  match ops:
-    case Nil{}: acc
-    case o <> t: ix_ops_str.go(t, List.append(&2, String, acc, [O.Ops.name.of(o)]))
 
-def ix_ops_str(+ops: List<&2, O.Op>) -> String:
-  ix_str(ix_ops_str.go(ops, Nil{}))
 
 
 # the axis ids of an `ix_rngs` fixture, which are the node indices it holds
@@ -541,88 +454,28 @@ def ix_ops_str(+ops: List<&2, O.Op>) -> String:
 type IxMv is Data:
   IxMv{ids: List<&2, String>, ats: List<&2, String>}
 
-def IxMv.ids(m: IxMv) -> List<&2, String>:
-  match m:
-    case IxMv{ids, ats}: ids
-
-def IxMv.ats(m: IxMv) -> List<&2, String>:
-  match m:
-    case IxMv{ids, ats}: ats
-
-def ix_mv_put(isnew: Bool, k: U32, new: String, +m: IxMv) -> IxMv:
-  match isnew:
-    case True{}:
-      IxMv{List.append(&2, String, IxMv.ids(m), [new]), List.append(&2, String, IxMv.ats(m), ["?"])}
-    case False{}:
-      IxMv{List.append(&2, String, IxMv.ids(m), [String.concat(["R", U32.show(k)])]), List.append(&2, String, IxMv.ats(m), ["LOOP"])}
-
-def ix_mv_walk.go(+fs: List<&2, U32>, +new: String, +k: Nat, +m: IxMv) -> IxMv:
-  match fs:
-    case Nil{}: m
-    case f <> t: ix_mv_walk.go(t, new, Nat.add(k, 1n), ix_mv_put(Bool.not(U32.is_zero(f)), U32.from_nat(k), new, m))
-
-def ix_mv_walk(+fs: List<&2, U32>, +new: String) -> IxMv:
-  ix_mv_walk.go(fs, new, 0n, IxMv{Nil{}, Nil{}})
-
-def ix_mv_adds.go(+fs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
-  match fs:
-    case Nil{}: acc
-    case f <> t: ix_mv_adds.go(t, List.append(&2, String, acc, [U32.show(f)]))
-
-def ix_mv_adds(+fs: List<&2, U32>) -> String: ix_str(ix_mv_adds.go(fs, Nil{}))
 
 
-def ix_mv_shrink_flags.go(+offs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
-  match offs:
-    case Nil{}: acc
-    case o <> t: ix_mv_shrink_flags.go(t, List.append(&2, U32, acc, [Bool.to_u32(Bool.not(U32.is_zero((o))))]))
-
-def ix_mv_shrink_flags(+offs: List<&2, U32>) -> List<&2, U32>: ix_mv_shrink_flags.go(offs, Nil{})
-
-def ix_mv_flip_flags.go(+fs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
-  match fs:
-    case Nil{}: acc
-    case f <> t: ix_mv_flip_flags.go(t, List.append(&2, U32, acc, [Bool.to_u32(Bool.not(U32.is_zero((f))))]))
-
-def ix_mv_flip_flags(+fs: List<&2, U32>) -> List<&2, U32>: ix_mv_flip_flags.go(fs, Nil{})
-
-def ix_pad_k(offs: List<&2, U32>, szs: List<&2, U32>, shs: List<&2, U32>, +k: Nat) -> Bool:
-  Bool.and(U32.is_eq((Maybe.default(&2, U32, List.get(&2, U32, szs, k), 0)), (Maybe.default(&2, U32, List.get(&2, U32, shs, k), 0))), U32.is_zero((Maybe.default(&2, U32, List.get(&2, U32, offs, k), 0))))
 
 
-def ix_pad_flags.go(n: Nat, +k: Nat, +offs: List<&2, U32>, +szs: List<&2, U32>, +shs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+p: ix_pad_flags.go(p, Nat.add(k, 1n), offs, szs, shs, List.append(&2, U32, acc, [Bool.to_u32(Bool.not(ix_pad_k(offs, szs, shs, k)))]))
 
-def ix_pad_flags(+offs: List<&2, U32>, +szs: List<&2, U32>, +shs: List<&2, U32>) -> List<&2, U32>:
-  ix_pad_flags.go(U32.to_nat(U32.from_nat(List.length(&2, U32, szs))), 0n, offs, szs, shs, Nil{})
 
-def ix_pad_noops.go(n: Nat, +k: Nat, +offs: List<&2, U32>, +szs: List<&2, U32>, +shs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
-  match n:
-    case 0n: acc
-    case 1n+p: ix_pad_noops.go(p, Nat.add(k, 1n), offs, szs, shs, List.append(&2, String, acc, [U32.show(Bool.to_u32(ix_pad_k(offs, szs, shs, k)))]))
 
-def ix_pad_noops(+offs: List<&2, U32>, +szs: List<&2, U32>, +shs: List<&2, U32>) -> String:
-  ix_str(ix_pad_noops.go(U32.to_nat(U32.from_nat(List.length(&2, U32, szs))), 0n, offs, szs, shs, Nil{}))
 
-def ix_mk_u.go(n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+p: ix_mk_u.go(p, List.append(&2, U32, acc, [0]))
 
-def ix_mk_u(n: U32) -> List<&2, U32>: ix_mk_u.go(U32.to_nat(n), Nil{})
 
-def ix_mv_reshape_1d(+f: IxFixture) -> Bool: U32.is_eq(U32.from_nat(List.length(&2, U32, IxFixture.rs(f))), 1)
 
-def ix_ss_chain.go(n: Nat, +i: U32, +hi: U32, acc: List<&2, String>) -> List<&2, String>:
-  match n:
-    case 0n: acc
-    case 1n+p:
-      ix_ss_chain.go(p, U32.add(i, 1), hi, List.append(&2, String, acc, [String.concat(["E", U32.show(U32.sub(hi, U32.add(i, 1)))])]))
 
-def ix_ss_leaf(lo: U32, +hi: U32) -> String:
-  String.concat([String.join(ix_ss_chain.go(U32.to_nat(U32.sub(hi, lo)), 0, hi, Nil{}), "|"), String.concat(["|r", U32.show(U32.sub((hi), 1))])])
+
+
+
+
+
+
+
+
+
+
 
 # `flatten_bufferize` (rangeify.py:233-245, `rangeify.bend`'s `fb_0`) needs
 
