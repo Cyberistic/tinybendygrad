@@ -1438,9 +1438,6 @@ def fu_scan(+ts: O.PMEntrys, +fx: F.Folded, +self: U32, todo: List<&2, O.PMEntry
 def fu_rewrite(+ts: O.PMEntrys, fx: F.Folded, self: U32) -> O.Verdict:
   fu_scan(ts, fx, self, O.PMEntrys.es(ts), O.VSkip{})
 
-def full_rewrite(fx: F.Folded, self: U32) -> O.Verdict:
-  fu_rewrite(full_table(), fx, self)
-
 # `spec_kernel_graph` -- spec.py:254-280. Thirteen rules and NOTHING appended:
 def kg_0(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsSINK{}), sp_dt_is(fx, self, S.void())), O.VTrue{})
@@ -1581,9 +1578,6 @@ def topo_budget.f(xs: List<&2, O.Node>, acc: U32) -> U32:
     case Nil{}: acc
     case nd <> t: topo_budget.f(t, U32.add(acc, U32.from_nat(List.length(&2, U32, O.Node.src(nd)))))
 
-def topo_budget(+fx: F.Folded) -> Nat:
-  U32.to_nat(U32.add(1, U32.add(O.Arena.n(sp_ar(fx)), topo_budget.f(O.Arena.rev(sp_ar(fx)), 0))))
-
 def bad.pick(v: O.Verdict, i: U32) -> Maybe<&2, U32>:
   match v:
     case O.VTrue{}: None{}
@@ -1624,24 +1618,6 @@ def kg_verify(+ts: O.PMEntrys, +fx: F.Folded, rest: List<&2, U32>, bad: Maybe<&2
     case Nil{} _: bad
     case +i <> t None{}: kg_verify(ts, fx, t, bad.pick(kg_rewrite(ts, fx, i), i))
     case _ <> t Some{j}: Some{j}
-
-def verify_shared(+fx: F.Folded, sink: U32) -> Maybe<&2, U32>:
-  sh_verify(shared_table(), fx, O.UOp.toposort(topo_budget(fx), sp_ar(fx), sink), None{})
-
-def verify_tensor(+fx: F.Folded, sink: U32) -> Maybe<&2, U32>:
-  te_verify(tensor_table(), fx, O.UOp.toposort(topo_budget(fx), sp_ar(fx), sink), None{})
-
-def verify_program(+fx: F.Folded, sink: U32) -> Maybe<&2, U32>:
-  pr_verify(program_table(), fx, O.UOp.toposort(topo_budget(fx), sp_ar(fx), sink), None{})
-
-def verify_hcq(+fx: F.Folded, sink: U32) -> Maybe<&2, U32>:
-  hq_verify(hcq_table(), fx, O.UOp.toposort(topo_budget(fx), sp_ar(fx), sink), None{})
-
-def verify_full(+fx: F.Folded, sink: U32) -> Maybe<&2, U32>:
-  fu_verify(full_table(), fx, O.UOp.toposort(topo_budget(fx), sp_ar(fx), sink), None{})
-
-def verify_kernel_graph(+fx: F.Folded, sink: U32) -> Maybe<&2, U32>:
-  kg_verify(kernel_graph_table(), fx, O.UOp.toposort(topo_budget(fx), sp_ar(fx), sink), None{})
 
 def buf_param() -> O.ParamArg:
   O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},

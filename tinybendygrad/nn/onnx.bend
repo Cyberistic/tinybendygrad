@@ -363,47 +363,13 @@ type Dim is Data:
   DimI{v: U32}
   DimP{nm: String}
 
-def Dim.v(d: Dim) -> U32:
-  match d:
-    case DimI{v}: v
-    case DimP{nm}: 0
-
-def Dim.isp(d: Dim) -> Bool:
-  match d:
-    case DimI{v}: False{}
-    case DimP{nm}: True{}
-
 # `OpSetId(domain: Domain, version: int)` -- :53
 type OpSetId is Data:
   OpSetId{dom: Dom, ver: U32}
 
-def OpSetId.d(o: OpSetId) -> Dom:
-  match o:
-    case OpSetId{dom, ver}: dom
-
-def OpSetId.v(o: OpSetId) -> U32:
-  match o:
-    case OpSetId{dom, ver}: ver
-
 # `OnnxValue(shape, dtype, is_optional, is_sequence)` -- :57-62
 type OnnxValue is Data:
   OnnxValue{shape: List<&2, Dim>, dtype: S.Dt, opt: Bool, seq: Bool}
-
-def OnnxValue.shape(v: OnnxValue) -> List<&2, Dim>:
-  match v:
-    case OnnxValue{shape, dtype, opt, seq}: shape
-
-def OnnxValue.dtype(v: OnnxValue) -> S.Dt:
-  match v:
-    case OnnxValue{shape, dtype, opt, seq}: dtype
-
-def OnnxValue.opt(v: OnnxValue) -> Bool:
-  match v:
-    case OnnxValue{shape, dtype, opt, seq}: opt
-
-def OnnxValue.seq(v: OnnxValue) -> Bool:
-  match v:
-    case OnnxValue{shape, dtype, opt, seq}: seq
 
 type AVal is Data:
   Af{v: F32}
@@ -429,42 +395,9 @@ def AVal.at(a: AVal) -> U32:
 type Att is Data:
   Att{k: String, code: U32, v: AVal}
 
-def Att.k(a: Att) -> String:
-  match a:
-    case Att{k, code, v}: k
-
-def Att.code(a: Att) -> U32:
-  match a:
-    case Att{k, code, v}: code
-
-def Att.v(a: Att) -> AVal:
-  match a:
-    case Att{k, code, v}: v
-
 # `OnnxNode(op, opset_id, inputs, outputs, opts)` -- :64-70
 type OnnxNode is Data:
   OnnxNode{op: String, opset: OpSetId, ins: List<&2, String>, outs: List<&2, String>, opts: List<&2, Att>}
-
-def OnnxNode.op(n: OnnxNode) -> String:
-  match n:
-    case OnnxNode{op, opset, ins, outs, opts}: op
-
-def OnnxNode.opset(n: OnnxNode) -> OpSetId:
-  match n:
-    case OnnxNode{op, opset, ins, outs, opts}: opset
-
-def OnnxNode.ins(n: OnnxNode) -> List<&2, String>:
-  match n:
-    case OnnxNode{op, opset, ins, outs, opts}: ins
-
-def OnnxNode.outs(n: OnnxNode) -> List<&2, String>:
-  match n:
-    case OnnxNode{op, opset, ins, outs, opts}: outs
-
-def OnnxNode.opts(n: OnnxNode) -> List<&2, Att>:
-  match n:
-    case OnnxNode{op, opset, ins, outs, opts}: opts
-
 
 def onx_row(nm: String, b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, "=", Bool.show(b)]))
@@ -575,8 +508,6 @@ def onx_odt_all_members.go(cs: List<&2, U32>, acc: Bool) -> Bool:
       onx_odt_all_members.go(t, Bool.and(acc, Maybe.is_some(&1, String, onx_odt_name(c))))
 
 def onx_odt_all_members() -> Bool: onx_odt_all_members.go(onx_odt_codes(), True{})
-
-def onx_hole_codes() -> List<&2, U32>: [0, 1, 8, 14, 15]
 
 def onx_odt_holes() -> String:
   onx_join([onx_odt_key_of(0), onx_odt_key_of(1), onx_odt_key_of(8),
@@ -818,10 +749,6 @@ type Sel is Data:
 def Sel.hit(s: Sel) -> Bool:
   match s:
     case Sel{hit, ver, impl}: hit
-
-def Sel.ver(s: Sel) -> U32:
-  match s:
-    case Sel{hit, ver, impl}: ver
 
 def Sel.impl(s: Sel) -> String:
   match s:

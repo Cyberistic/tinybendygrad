@@ -23,17 +23,12 @@ def px_p1() -> String: ".target TARGET"
 def px_p2() -> String: ".address_size 64"
 def px_p3() -> String: ".visible .entry"
 
-def px_prefix() -> String:
-  String.concat([px_p0(), nl(), px_p1(), nl(), px_p2(), nl(), px_p3()])
-
 def tab() -> String: String.from_list([Char.from_u32(9)])
 
 def px_barrier() -> String: String.concat(["bar.sync", tab(), "0;"])
 
 # `suffix = "PTX"` -- ptx.py:138.
 def px_suffix() -> String: "PTX"
-
-def ptx_of(+ver: U32) -> Px: Px{px_suffix(), px_prefix(), px_barrier(), px_gmax(), px_lmax(), px_smax(), ver}
 
 # `types` / `mem_types` / `cast_types` -- ptx.py:156-161.
 def types_pri(pri: U32) -> String:
@@ -98,11 +93,6 @@ def cast_types_of(+dt: S.Dt) -> String:
         case _:              cast_types_pri(pri)
 
 # `mem_type(x)` -- ptx.py:59: `'shared' if x.addrspace == AddrSpace.LOCAL else
-
-def mem_type(addr: S.Addr) -> String:
-  match addr:
-    case S.ALocal{}: "shared"
-    case _:          "global"
 
 #   TODO(p3) ptx.py:13  render_val's DOUBLE arm -- `struct.pack("d", ...)` is 64
 

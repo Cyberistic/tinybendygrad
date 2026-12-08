@@ -75,14 +75,6 @@ def ew_rebase(ar: O.Arena, +t: T.Tensor) -> T.Tensor:
 def ew_rebase.at(ar: O.Arena, u: U32) -> T.Tensor:
   T.tn_new(ar, u)
 
-def ew_newer(longer: Bool, +a: O.Arena, +b: O.Arena) -> O.Arena:
-  match longer:
-    case True{}: a
-    case _: b
-
-def ew_newer.of(+a: O.Arena, +b: O.Arena) -> O.Arena:
-  ew_newer(U32.is_ge(O.Arena.n(a), O.Arena.n(b)), a, b)
-
 type Tw is Data:
   Tw{a: T.Tensor, b: T.Tensor}
 
@@ -404,9 +396,6 @@ def ew_k.selu_alpha() -> F32: 1.6732632
 
 def ew_k.selu_gamma() -> F32: 1.050701
 
-def ew_row(nm: String, b: Bool) -> IO(Unit):
-  IO.print(String.concat([nm, "=", Bool.show(b)]))
-
 def ew_sig.bits.of(a: O.Arg) -> String:
   match a:
     case O.APy{O.CFloat{f}}: String.concat(["=", U32.show(F32.bits(f))])
@@ -425,25 +414,12 @@ def ew_sig.print(nm: String, +xs: List<&2, U32>, +ar: O.Arena) -> IO(Unit):
   IO.print(String.concat([nm, "=", ew_sig.go(xs, ar,
     String.concat([U32.show(U32.from_nat(List.length(&2, U32, xs))), " "]))]))
 
-def ew_nnodes(+ar: O.Arena, i: U32) -> U32:
-  U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, i)))
-
 def ew_sig(nm: String, +t: T.Tensor) -> IO(Unit):
   ew_sig.print(nm, O.UOp.toposort(O.Arena.budget(T.Tensor.ar(t)), T.Tensor.ar(t), T.Tensor.u(t)), T.Tensor.ar(t))
-
-def ew_cnt(nm: String, +t: T.Tensor) -> IO(Unit):
-  IO.print(String.concat([nm, "=", U32.show(ew_nnodes(T.Tensor.ar(t), T.Tensor.u(t)))]))
-
-def ew_opname(nm: String, +t: T.Tensor, u: U32) -> IO(Unit):
-  IO.print(String.concat([nm, "=", O.Ops.name.of(O.Node.op(O.Arena.node(T.Tensor.ar(t), u)))]))
 
 def ew_dtnm(dt: S.Dt) -> String:
   match dt:
     case S.Dt{pri, bits, cls, nm}: nm
-
-def ew_dtsrc(nm: String, +t: T.Tensor, k: U32) -> IO(Unit):
-  +fx = F.folded(T.Tensor.ar(t))
-  IO.print(String.concat([nm, "=", ew_dtnm(W.wk_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), T.Tensor.u(t))), U32.to_nat(k)), 0)))]))
 
 def ew_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
   O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
@@ -452,8 +428,6 @@ def ew_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
 def ew_buf(+ar: O.Arena, dt: S.Dt) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{ew_buf.arg(0, dt)}, O.TNone{})
 
-def ew_f32(ar: O.Arena) -> O.Found: ew_buf(ar, S.single())
-def ew_i8(ar: O.Arena) -> O.Found: ew_buf(ar, S.int8())
 def ew_i32(ar: O.Arena) -> O.Found: ew_buf(ar, S.int32())
 
 def ew_ci(ar: O.Arena, v: U32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
@@ -462,73 +436,9 @@ def ew_cf(ar: O.Arena, +f: F32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O
 def ew_cbool(ar: O.Arena, b: Bool) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{b}}, O.TNone{})
 
 # `Invalid` -- tinygrad/dtype.py:36, the singleton an OPTIONAL dtype's absent
-def ew_cinvalid(ar: O.Arena) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInvalid{}}, O.TNone{})
-
-def ew_t(+f: O.Found) -> T.Tensor: T.tn_new(O.Found.ar(f), O.Found.i(f))
 def ew_ct(+b: O.Found) -> T.Tensor: T.tn_wrap_uop(O.Found.ar(b), O.Found.i(b))
 
-def ew_ctrue() -> Ew: ECon{O.CBool{True{}}}
-def ew_cfalse() -> Ew: ECon{O.CBool{False{}}}
-
 # --- 1: THE TWELVE OPS tensor.bend's dunder table names -------------------------
-def g_add() -> T.Tensor:
-  +c5 = ew_ci(O.Arena.empty(), 5)
-  +c3 = ew_ci(O.Found.ar(c5), 3)
-  ew_add(ew_ct(c3), ETen{ew_ct(c5)}, False{})
-
-def g_add_f() -> T.Tensor:
-  +b = ew_f32(O.Arena.empty())
-  +c = ew_ci(O.Found.ar(b), 3)
-  ew_add(ew_ct(b), ETen{ew_ct(c)}, False{})
-
-def g_add_rev() -> T.Tensor:
-  +c = ew_ci(O.Arena.empty(), 3)
-  +b = ew_f32(O.Found.ar(c))
-  ew_add(ew_ct(b), ETen{ew_ct(c)}, True{})
-
-def g_add_int8() -> T.Tensor:
-  +a = ew_i8(O.Arena.empty())
-  +b = ew_i32(O.Found.ar(a))
-  ew_add(ew_ct(a), ETen{ew_ct(b)}, False{})
-
-def g_mul() -> T.Tensor:
-  +c5 = ew_ci(O.Arena.empty(), 5)
-  +c3 = ew_ci(O.Found.ar(c5), 3)
-  ew_mul(ew_ct(c3), ETen{ew_ct(c5)}, False{})
-
-def g_bin1(op: O.Op, v: U32) -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  +c = ew_ci(O.Found.ar(b), v)
-  ew_binop(op, ew_ct(b), ETen{ew_ct(c)}, False{})
-
-def g_ne() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  +c = ew_ci(O.Found.ar(b), 3)
-  ew_ne(ew_ct(b), ETen{ew_ct(c)}, False{})
-
-def g_rev(+t: T.Tensor, +e: Ew) -> T.Tensor:
-  ew_ge(t, e, True{})
-
-def g_gt() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  +c = ew_ci(O.Found.ar(b), 3)
-  ew_gt(ew_ct(c), ETen{ew_ct(b)})
-
-def g_le() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  +c = ew_ci(O.Found.ar(b), 3)
-  g_rev(ew_ct(c), ETen{ew_ct(b)})
-
-def g_ge() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  +c = ew_ci(O.Found.ar(b), 3)
-  ew_ge(ew_ct(b), ETen{ew_ct(c)}, False{})
-
-def g_eq() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  +c = ew_ci(O.Found.ar(b), 3)
-  ew_eq(ew_ct(b), ETen{ew_ct(c)})
-
 type Un is Data:
   UDetach{}
   UContigBwd{}
@@ -648,44 +558,17 @@ def ew_selu(+t: T.Tensor, +alpha: F32, +gamma: F32) -> T.Tensor:
 
 def g_i32() -> T.Tensor: ew_ct(ew_ci(O.Arena.empty(), 5))
 
-def g_f32c() -> T.Tensor: ew_ct(ew_cf(O.Arena.empty(), 1.0))
-def g_i32c(v: U32, +t: T.Tensor) -> T.Tensor: ew_ct(ew_ci(T.Tensor.ar(t), v))
-
-def g_wf_wi() -> T.Tensor:
-  +f = g_f32c()
-  g_i32c(2, f)
-
 def g_threefry() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   c = ew_ci(O.Found.ar(b), 3)
   ew_threefry(ew_ct(b), ETen{ew_ct(c)})
 
-def g_neg_i() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  ew_neg(ew_ct(b))
-
-def g_neg_b() -> T.Tensor:
-  +n = ew_cbool(O.Arena.empty(), True{})
-  ew_neg(ew_ct(n))
-
-def g_lnot_b() -> T.Tensor:
-  +n = ew_cbool(O.Arena.empty(), True{})
-  ew_logical_not(ew_ct(n))
-
 # the int row is the one with a CAST in it: `cast(bool)` on a non-bool.
-def g_lnot_i() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  ew_logical_not(ew_ct(b))
-
 def g_where() -> T.Tensor:
   +ct = ew_cbool(O.Arena.empty(), True{})
   +c1 = ew_ci(O.Found.ar(ct), 1)
   c2 = ew_ci(O.Found.ar(c1), 2)
   ew_where(ew_ct(ct), ETen{ew_ct(c1)}, ETen{ew_ct(c2)})
-
-def g_square() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  ew_square(ew_ct(b))
 
 def g_mod() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
@@ -694,79 +577,5 @@ def g_mod() -> T.Tensor:
   fx = F.folded(O.Found.ar(c))
   ew_mod(t, ETen{ew_ct(c)}, False{})
 
-def g_fmod() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  +c = ew_ci(O.Found.ar(b), 3)
-  t = ew_ct(b)
-  fx = F.folded(O.Found.ar(c))
-  ew_fmod(t, ETen{ew_ct(c)}, False{})
-
-def g_promo_weak_keep() -> T.Tensor:
-  +c5 = ew_ci(O.Arena.empty(), 5)
-  c3 = ew_ci(O.Found.ar(c5), 3)
-  ew_add(ew_ct(c3), ETen{ew_ct(c5)}, False{})
-
-def g_promo_weak_keep2() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  c = ew_ci(O.Found.ar(b), 3)
-  ew_add(ew_ct(b), ETen{ew_ct(c)}, False{})
-
-def g_promo_remint() -> T.Tensor:
-  +b = ew_f32(O.Arena.empty())
-  c = ew_ci(O.Found.ar(b), 3)
-  ew_add(ew_ct(b), ETen{ew_ct(c)}, False{})
-
-def g_promo_cast() -> T.Tensor:
-  +a = ew_i8(O.Arena.empty())
-  b = ew_i32(O.Found.ar(a))
-  ew_add(ew_ct(a), ETen{ew_ct(b)}, False{})
-
-def g_promo_bool_cast() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  n = ew_cbool(O.Found.ar(b), True{})
-  ew_add(ew_ct(b), ETen{ew_ct(n)}, False{})
-
-def g_promo_bool_keep() -> T.Tensor:
-  +ct = ew_cbool(O.Arena.empty(), True{})
-  cf = ew_cbool(O.Found.ar(ct), False{})
-  ew_add(ew_ct(ct), ETen{ew_ct(cf)}, False{})
-
-def g_promo_invalid() -> T.Tensor:
-  +b = ew_f32(O.Arena.empty())
-  n = ew_cinvalid(O.Found.ar(b))
-  ew_add(ew_ct(b), ETen{ew_ct(n)}, False{})
-
 # and mutation M5 measured zero. `DETACH` is the node for this: ops.py:787 says
-def g_remint_recurse() -> T.Tensor:
-  +b = ew_f32(O.Arena.empty())
-  +c = ew_ci(O.Found.ar(b), 3)
-  +m = ew_detach(ew_ct(c))
-  ew_add(ew_ct(b), ETen{m}, False{})
-
-def g_both() -> T.Tensor:
-  +b = ew_i32(O.Arena.empty())
-  +t = ew_ct(b)
-  ew_add(t, ETen{t}, False{})
-
-def g_sub8() -> T.Tensor:
-  +a = ew_i8(O.Arena.empty())
-  +b = ew_i32(O.Found.ar(a))
-  ew_sub.of(ew_ct(a), ETen{ew_ct(b)}, False{})
-
-def g_sub() -> T.Tensor:
-  +c5 = ew_ci(O.Arena.empty(), 5)
-  c3 = ew_ci(O.Found.ar(c5), 3)
-  ew_sub.of(ew_ct(c3), ETen{ew_ct(c5)}, False{})
-
-def ew_opname_root(nm: String, +t: T.Tensor) -> IO(Unit):
-  ew_opname(nm, t, T.Tensor.u(t))
-
-def ew_opname_src(nm: String, +t: T.Tensor, k: U32) -> IO(Unit):
-  ew_opname(nm, t, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), U32.to_nat(k)), 0))
-
 # (elementwise.py:31) is a CONJUNCTION, and every other fixture in this file holds a
-def g_promo_nonconst() -> T.Tensor:
-  +w = ew_buf(O.Arena.empty(), S.weakint())
-  +s = ew_add(ew_ct(w), ETen{ew_ct(w)}, False{})
-  +b = ew_i32(T.Tensor.ar(s))
-  ew_add(s, ETen{ew_ct(b)}, False{})

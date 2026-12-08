@@ -27,9 +27,6 @@ def sint_u.of(s: O.Sint) -> U32:
     case O.SI{i}: i64_lo(i)
     case O.SU{u}: u
 
-def sint_u(s: O.Sint) -> U32:
-  sint_u.of(s)
-
 def numel.go(ds: List<&2, O.Sint>) -> List<&2, U32>:
   match ds:
     case Nil{}: Nil{}
@@ -119,13 +116,7 @@ def op_pos.of(fused: Bool, params: List<&2, T.Tensor>) -> List<&2, U32>:
 
 # `if lr < 0: raise ValueError(f"Invalid learning rate: {lr}")` (optim.py:12).
 
-def op_lr_ok(lr: F32) -> Bool:
-  Bool.not(F32.is_lt(lr, 0.0))
-
 # `self.param_dtype = to_dtype(getenv("OPTIM_DTYPE", "float32"))` (optim.py:17).
-
-def op_param_dtype(nm: String) -> Maybe<&1, S.Dt>:
-  DT.to_dtype(nm)
 
 #    dtype=least_upper_dtype(dtypes.default_float, dtypes.f32))` (optim.py:20).
 
@@ -181,12 +172,6 @@ def op_set_params(o: Optim, ps: List<&2, U32>) -> Optim:
         b, b1, b2, eps, wd, adam, b1_t, b2_t, m, v,
         momentum, ns_steps, ns_coeffs, nesterov, classic, pre_wd, tcoef}
 
-def op_zero_grad.of(+o: Optim, xs: List<&2, T.Tensor>) -> Optim:
-  op_set_params(o, op_zg.put(xs, Nil{}))
-
-def op_zg_params(params: List<&2, T.Tensor>) -> List<&2, U32>:
-  op_zg.put(params, Nil{})
-
 # `_apply_update` -- optim.py:60, `return t.detach() - up.to(t.device)`.
 
 def op_detach(ar: O.Arena, t: U32) -> T.Tensor:
@@ -227,24 +212,14 @@ type Upd is Data:
 def op_group.cat(xs: List<&2, U32>, ys: List<&2, U32>) -> List<&2, U32>:
   H.flatten_u32([xs, ys])
 
-def op_group.of(o: Optim, params: List<&2, U32>, buffers: List<&2, U32>) -> List<&2, U32>:
-  op_group.cat(params, buffers)
-
 def op_group.params(o: Optim) -> List<&2, U32>:
   match o:
     case Optim{ar, params, buffers, device, param_dtype, fused, lr, pos_params, b, b1, b2, eps, wd, adam, b1_t, b2_t, m, v, momentum, ns_steps, ns_coeffs, nesterov, classic, pre_wd, tcoef}: params
-
-def op_group.buffers(o: Optim) -> List<&2, U32>:
-  match o:
-    case Optim{ar, params, buffers, device, param_dtype, fused, lr, pos_params, b, b1, b2, eps, wd, adam, b1_t, b2_t, m, v, momentum, ns_steps, ns_coeffs, nesterov, classic, pre_wd, tcoef}: buffers
 
 def op_group.gather(xs: List<&2, Optim>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
     case Nil{}: acc
     case x <> t: op_group.gather(t, op_group.cat(op_group.params(x), acc))
-
-def op_group(xs: List<&2, Optim>) -> List<&2, U32>:
-  op_group.gather(xs, Nil{})
 
 # `zero_grad` on the GROUP -- optim.py:70, `[o.zero_grad() for o in
 
@@ -256,29 +231,10 @@ def op_zg_u(xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
     case Nil{}: acc
     case x <> t: op_zg_u(t, List.append(&2, U32, acc, [op_grad_zero(x)]))
 
-def op_group.zero_grad(xs: List<&2, Optim>) -> List<&2, U32>:
-  op_zg_u(op_group(xs), Nil{})
-
 # `schedule_step` -- optim.py:41-57, the fused arm's SLICE BOUNDS and the return.
 
 # `extra + self.params + self.buffers` (optim.py:57) is a THREE-way concat, so it
-def op_sched.ret(+o: Optim, ups: Upd) -> List<&2, U32>:
-  match ups:
-    case Upd{updates, extra}:
-      op_group.cat(extra, op_group.of(o, op_group.params(o), op_group.buffers(o)))
-
-def op_sched.of(training: Bool, +o: Optim, ups: Upd) -> Maybe<&2, List<&2, U32>>:
-  match training:
-    case False{}: None{}
-    case True{}: Some{op_sched.ret(o, ups)}
-
 # `out[0][self.pos_params[i]:self.pos_params[i+1]].reshape(tt.shape)` (optim.py:53)
-def op_slice.lo(pp: List<&2, U32>, i: Nat) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, pp, i), 0)
-
-def op_slice.hi(pp: List<&2, U32>, i: Nat) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, pp, Nat.add(i, 1n)), 0)
-
 # `LARS._step` -- optim.py:109-129, the whole body. EIGHT `if`s in Python and
 
 def op_f32(ar: O.Arena, v: F32) -> T.Tensor:

@@ -262,13 +262,6 @@ def wk_ccast(+fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
       [O.Found.i(O.UOp.new(F.Folded.ar(fx), O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{}))], O.ADt{dt}, O.TNone{}),
     wk_cast_at(fx, self, dt))
 
-def wk_const_at(+fx: F.Folded, +dt: S.Dt, cv: Maybe<&1, O.Const>) -> O.Found:
-  O.UOp.new(F.Folded.ar(fx), O.OpsCAST{},
-    [O.Found.i(O.UOp.new(F.Folded.ar(fx), O.OpsCONST{}, Nil{}, O.APy{wk_const_of(cv)}, O.TNone{}))], O.ADt{dt}, O.TNone{})
-
-def wk_bare_const(+fx: F.Folded, +s: U32, +dt: S.Dt) -> O.Found:
-  O.UOp.new(F.Folded.ar(fx), O.OpsCONST{}, Nil{}, O.APy{wk_const_of(wk_dt_const(dt, cconst_val(F.Folded.ar(fx), s)))}, O.TNone{})
-
 def wk_remint_folds(dt: S.Dt) -> Bool:
   match dt:
     case S.Dt{pri, bits, S.CWeakInt{}, nm}: True{}

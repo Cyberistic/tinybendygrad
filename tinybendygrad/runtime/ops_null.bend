@@ -6,8 +6,6 @@ import ../LAWS/spec.bend as S
 import ./ops_cpu.bend as C
 import ./support/trace.bend as T
 
-def nr.copy_prop() -> U32: 1
-
 # ops_null.py:22, `EXEC, COPY, WAIT, STORE, TIMESTAMP = range(5)`. Five tags,
 def NEXEC() -> U32: 0
 def NCOPY() -> U32: 1
@@ -43,10 +41,6 @@ type Nk is Data:
 type EvA is Data:
   EvA{hit: Bool, id: U32, evs: List<&2, Nk>}
 
-def EvA.evs(a: EvA) -> List<&2, Nk>:
-  match a:
-    case EvA{hit, id, evs}: evs
-
 # ops_null.py:38-46 -- `NullProgram`, the emulated executor. It is FORTY-EIGHT
 type Sg is Data:
   Sg{ix: U32, nm: String, sz: U32}
@@ -55,35 +49,11 @@ type St is Data:
   St{nbytes: U32, pairs: List<&2, U32>}
 
 # ops_null.py:48-52 -- `NullAllocator`. FOUR lines of source and the only 64-BIT
-def nva.base() -> Nat: Nat.mul(1024n, 1073741824n)
-def nva.step() -> Nat: Nat.mul(2n, 2147483648n)
-
-def nalloc.va(k: Nat) -> Nat: Nat.add(nva.base(), Nat.mul(k, nva.step()))
-
-def nalloc.copyout_msg() -> String: "no copyout on NULL"
-
-def nalloc.copyout_ok(allow: U32) -> U32: Bool.to_u32(Bool.not(U32.is_zero(allow)))
-
-def nalloc.copyin_nops() -> U32: 0
-
-def nalloc.map_is_null(dev: String) -> Bool: String.starts_with(dev, "NULL")
-
 # ops_null.py:11-19 -- `NullRenderer`. Four attributes and TWO code_for_op
 
 
 
-def ndev.compiled_bufferize_n() -> U32: 3
-
-def ndev.timeline_n() -> U32: 2
-
-def ndev.link_nbytes(n: U32, dt: S.Dt) -> U32: U32.mul(n, S.Dt.itemsize(dt))
-def ndev.link_ext_ptr() -> U32: 1
-
-
 # `dedup` -- `list(dict.fromkeys(x))`, which RETAINS LIST ORDER (helpers.py:23) --
-def ndev.renderers_pre() -> U32: 27
-
-
 type Zz is Data:
   Zz{ix: U32, nm: String, z: U32}
 
@@ -92,18 +62,6 @@ type Zz is Data:
 type Nul is Data:
   Nul{dev: String, renders: List<&2, C.Cr>, enc: List<&2, String>, bufz: U32,
       host: String, tl: U32, t: C.Tr}
-
-def Nul.dev(n: Nul) -> String:
-  match n:
-    case Nul{dev, renders, enc, bufz, host, tl, t}: dev
-
-def Nul.renders(n: Nul) -> List<&2, C.Cr>:
-  match n:
-    case Nul{dev, renders, enc, bufz, host, tl, t}: renders
-
-def Nul.tl(n: Nul) -> U32:
-  match n:
-    case Nul{dev, renders, enc, bufz, host, tl, t}: tl
 
 type Pk is Data:
   Pk{ks: List<&2, U32>, e: U32}

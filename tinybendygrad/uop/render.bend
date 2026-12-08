@@ -265,14 +265,6 @@ def tag_str.go(xs: List<&2, U32>) -> List<&2, String>:
     case Nil{}: Nil{}
     case h <> t: "<UOp>" <> tag_str.go(t)
 
-def tag_str(t: O.Tag) -> String:
-  match t:
-    case O.TNone{}: "None"
-    case O.TBool{b}: Bool.show(b)
-    case O.TStr{s}: s
-    case O.TInt{i}: U32.show(i)
-    case O.TTuple{xs}: String.concat(["(", String.join(tag_str.go(xs), ", "), ")"])
-
 def tag_repr(t: O.Tag) -> String:
   match t:
     case O.TNone{}: "None"
@@ -286,9 +278,6 @@ def tag_is_none(t: O.Tag) -> Bool:
   match t:
     case O.TNone{}: True{}
     case _: False{}
-
-def tagstr(+t: O.Tag) -> String:
-  Bool.pick(String, tag_is_none(t), "", String.concat([", tag=", tag_str(t)]))
 
 # `syms` -- render.py:25. `for debug`: the spelling of each binary operator, and
 
@@ -414,8 +403,6 @@ def Ctx.map(c: Ctx) -> Map<&2, String>:
   match c:
     case Ctx{m}: m
 
-def ctx_new() -> Ctx: Ctx{Map.new(&2, String)}
-
 def ctx_put(c: Ctx, u: U32, s: String) -> Ctx:
   Ctx{Map.set(&2, String, Ctx.map(c), U32.show(u), s)}
 
@@ -425,13 +412,6 @@ def ctx_get.of(r: Sigma<&1, &1, Map<&2, String>, _ => String>) -> String:
 
 def ctx_get(c: Ctx, u: U32) -> String:
   ctx_get.of(Map.get(String, "", Ctx.map(c), U32.show(u)))
-
-def ctx_has.of(r: Sigma<&1, &1, Map<&2, String>, _ => Bool>) -> Bool:
-  match r:
-    case Tuple{m, b}: b
-
-def ctx_has(c: Ctx, u: U32) -> Bool:
-  ctx_has.of(Map.has(&2, String, Ctx.map(c), U32.show(u)))
 
 # `srcs` -- render.py:84.
 
@@ -757,12 +737,6 @@ def rws_ren(intr: Bool, +ren: String, last: U32, i: U32, +u: U32, +ctx: Ctx, +re
     RWS{ctx_put(ctx, u, k), List.append(&2, Bind, ret, [Bind{k, ren}]), dep, trn},
     RWS{ctx_put(ctx, u, ren), ret, dep, trn})
 
-def rws_ret(st: RWS) -> List<&2, Bind>:
-  match st:
-    case RWS{ctx, ret, dep, trn}: ret
-
-def last_of(xs: List<&2, U32>) -> U32: Maybe.default(&2, U32, List.last(&2, U32, xs), 0)
-
 def op_depth(+ar: O.Arena, u: U32, +dep: Map<&2, U32>) -> U32:
   U32.add(1, op_depth.go(O.Node.src(O.Arena.node(ar, u)), dep, 0))
 
@@ -846,9 +820,6 @@ def rws.go(lst: List<&2, U32>, +ar: O.Arena, +tb: F.Table, +last: U32, +i: U32, 
     case Nil{}: st
     case +u <> t: rws.go(t, ar, tb, last, U32.add(i, 1), rws_step(ar, tb, last, i, u, st))
 
-def render_with_splits(+ar: O.Arena, +tb: F.Table, +lst: List<&2, U32>, +trn: Map<&2, U32>) -> List<&2, Bind>:
-  rws_ret(rws.go(lst, ar, tb, last_of(lst), 0, RWS{ctx_new(), Nil{}, Map.new(&2, U32), trn}))
-
 def ret_row(p: Bind) -> String:
   match p:
     case Bind{k, +v}: String.concat([k, " = ", Bool.pick(String, H.is_wrapped(v), H.strip_parens(v), v)])
@@ -857,8 +828,6 @@ def ret_rows.go(ps: List<&2, Bind>) -> List<&2, String>:
   match ps:
     case Nil{}: Nil{}
     case p <> t: ret_row(p) <> ret_rows.go(t)
-
-def ret_rows(ps: List<&2, Bind>) -> List<&2, String>: ret_rows.go(ps)
 
 def cons_bump(+ar: O.Arena, +u: U32, +s: U32, +c: Cons) -> Cons:
   match c:
@@ -888,9 +857,6 @@ def consumers.go(lst: List<&2, U32>, +ar: O.Arena, +c: Cons) -> Cons:
   match lst:
     case Nil{}: c
     case +u <> t: consumers.go(t, ar, consumers.step(ar, u, c))
-
-def consumers.new(+ar: O.Arena, lst: List<&2, U32>) -> Cons:
-  consumers.go(lst, ar, Cons{Map.new(&2, U32), Map.new(&2, U32), Map.new(&2, U32)})
 
 def uses(+ar: O.Arena, v: U32, u: U32) -> U32: uses.go(O.Node.src(O.Arena.node(ar, v)), u, 0)
 
@@ -923,29 +889,12 @@ def to_render.go(lst: List<&2, U32>, +ar: O.Arena, +cs: Cons, +tr: Map<&2, U32>)
     case Nil{}: tr
     case +u <> t: to_render.go(t, ar, cs, tr_keep(O.Node.op(O.Arena.node(ar, u)), ar, u, tr_push(O.Node.op(O.Arena.node(ar, u)), ar, u, tr), cs))
 
-def to_render(+ar: O.Arena, +lst: List<&2, U32>, ast: U32) -> Map<&2, U32>:
-  to_render.go(lst, ar, consumers.new(ar, lst), tr_set(Map.new(&2, U32), ast))
-
-def pyrender.of(+ar: O.Arena, +tb: F.Table, +ast: U32, +lst: List<&2, U32>) -> String:
-  String.join(ret_rows(render_with_splits(ar, tb, lst, to_render(ar, lst, ast))), "\n")
-
-def pyrender(+ar: O.Arena, +tb: F.Table, +ast: U32) -> String:
-  pyrender.of(ar, tb, ast, O.UOp.toposort(O.Arena.budget(ar), ar, ast))
-
 #   ops.py:497` in ops.bend. `multirange_str` and `range_str` ARE ported here
 def pa1() -> O.ParamArg:
   O.ParamArg{1, S.single(), None{}, None{}, S.AGlobal{}, Some{S.D1{2}},
     False{}, None{}, None{}, False{}, None{}, None{}}
 
-def pa2() -> O.ParamArg:
-  O.ParamArg{2, S.int32(), None{}, Some{"g"}, S.AGlobal{}, None{},
-    False{}, None{}, None{}, False{}, None{}, None{}}
-
 # the arena fixtures that drive `pyrender`. render.py:143 is the whole repr
-def pa3() -> O.ParamArg:
-  O.ParamArg{3, S.single(), None{}, None{}, S.ALocal{}, None{},
-    True{}, Some{O.Img{2, 2}}, None{}, False{}, None{}, None{}}
-
 # `u.body` is `u.src[0]` -- ops.py:562-565 -- and it is a `# TODO(p3)` in
 
 
@@ -1001,9 +950,5 @@ def pu_line.go(+f: H.Flags, +rt: F.RTable, +tb: F.Table, +ar: O.Arena, +uops: Li
   match t:
     case Nil{}: acc
     case +h <> r: pu_line.go(f, rt, tb, ar, uops, r, List.append(&2, String, acc, [pu_line(f, rt, tb, ar, uops, i, h)]), U32.add(i, 1))
-
-def print_uops(+ar: O.Arena, +uops: List<&2, U32>) -> List<&2, String>:
-  pu_line.go(H.Flags.defaults(), F.Ranged.rt(F.ranged(ar)), F.UOp.fold(ar), ar, uops, uops, Nil{}, 0)
-
 
 # `pyrender` -- render.py:143-167. `lst = list(ast.toposort())`, the to_render

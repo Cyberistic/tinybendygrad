@@ -307,8 +307,6 @@ def text_len(+code_len: U32) -> U32:
 def text_off() -> U32: H.round_up_u32(EHDR_SIZE(), AMD_ISA_ALIGN_BYTES())
 def roff(text: U32) -> U32:
   H.round_up_u32(U32.add(text_off(), text), AMD_KERNEL_CODE_ALIGN_BYTES())
-def strtab_off(text: U32) -> U32: U32.add(roff(text), KD_SIZE())
-
 # elf.py:85-88. strtab starts with one NUL; each name is ascii plus a NUL.
 def sh_step(at: U32, name: String) -> U32:
   U32.add(U32.add(at, U32.from_nat(String.length(name))), 1)
@@ -316,8 +314,6 @@ def sh_name0() -> U32: 1
 def sh_name1() -> U32: sh_step(sh_name0(), ".text")
 def sh_name2() -> U32: sh_step(sh_name1(), ".rodata")
 def strtab_len() -> U32: sh_step(sh_name2(), ".strtab")
-def shdr_off(text: U32) -> U32: U32.add(strtab_off(text), strtab_len())
-
 def entry_of(text: U32) -> H.I64:
   H.i64_sub(H.i64_of_hi_lo(0, 0), H.i64_of_i32(text))
 

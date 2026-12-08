@@ -554,10 +554,6 @@ def hexw(+w: H.I64) -> String:
   +lo = hex8(H.lo32(w))
   String.concat(["0x", Bool.pick(String, U32.is_zero(hi), lo, String.concat([hexhi(hi), lo]))])
 
-def bf_in_word(+f: Fld) -> Bool:
-  Fld{_, +hi, _, _, _, _, _, _} = f
-  U32.is_le(hi, 63)
-
 def bfs.go(r: Wrd) -> String:
   match r:
     case Wrd{w, s}: hexw(w)

@@ -9,22 +9,14 @@ import Base
 
 def CT_VOID() -> U32: 0
 def CT_ID() -> U32: 1
-def CT_I32() -> U32: 2
 def CT_U32() -> U32: 3
 def CT_U64() -> U32: 4
 def CT_BOOL() -> U32: 5
-def CT_CHARP() -> U32: 6
 def CT_CLASS() -> U32: 7
 def CT_INST() -> U32: 8
 
-def POOL_PUSH() -> String: "objc_autoreleasePoolPush"
-def POOL_POP() -> String: "objc_autoreleasePoolPop"
 def SYM_MSGSEND() -> String: "objc_msgSend"
 def SYM_SELNAME() -> String: "sel_registerName"
-def SYM_GETCLASS() -> String: "objc_getClass"
-def SYM_DDCREATE() -> String: "dispatch_data_create"
-
-
 def is_colon(c: Char) -> Bool: Char.is_eq(c, ':')
 
 # step 1: drop every leading and trailing colon.
@@ -147,8 +139,6 @@ def msg_argc(declared: List<&2, U32>) -> U32:
     case d <> r: U32.add(2, U32.from_nat(List.length(&2, U32, declared)))
 
 # `cstyle.py:268` emits an `extern` for each. A device program that sent
-
-def msg_recv.is_cls(m: Msg) -> Bool: Msg.clsmeth(m)
 
 def msg_receiver(inst: U32, cls: U32, clsmeth: Bool) -> U32: Bool.pick(U32, clsmeth, cls, inst)
 
@@ -282,10 +272,6 @@ def Call.a0(c: Call) -> U32:
 def Call.a1(c: Call) -> U32:
   match c:
     case Call{sym, a0, a1, a2}: a1
-def Call.a2(c: Call) -> U32:
-  match c:
-    case Call{sym, a0, a1, a2}: a2
-
 # `Tr.at` answers a `Maybe`, because an index past the end is not a slot and a
 def Tr.at(t: Tr, k: U32) -> Maybe<&2, Call>:
   List.get(&2, Call, Tr.calls(t), U32.to_nat(k))

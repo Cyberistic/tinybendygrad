@@ -38,8 +38,6 @@ def IFACE_KFD() -> U32: 0
 def IFACE_PCI() -> U32: 1
 def IFACE_USB() -> U32: 2
 def IFACE_MOCK() -> U32: 4
-def MOD_SDMA() -> U32: 3
-def MOD_NBIO() -> U32: 5
 type Tr is Data:
   Tr{calls: List<&2, T.Call>, next: U32, refused: Bool, nth: U32, at: U32}
 

@@ -161,10 +161,6 @@ def ra_st.in(+s: RaSt, t: LT.RaTb) -> RaSt:
   RaSt{RaSt.lr(s), RaSt.lp(s), RaSt.sp(s), RaSt.re(s), RaSt.ib(s), RaSt.lv(s),
        RaSt.ns(s), t, RaSt.ops(s), RaSt.un(s), RaSt.ta(s)}
 
-def ra_st0(ops: List<&2, RaUop>, un: List<&2, Ru>, ta: Bool) -> RaSt:
-  RaSt{LT.tb_new(), LT.tb_new(), LT.tb_new(), LT.tb_new(), LT.tb_new(), LT.tb_new(), Nil{}, LT.tb_new(),
-       ops, un, ta}
-
 def ra_nm(+s: RaSt) -> U32:
   U32.from_nat(List.length(&2, RaUop, RaSt.ops(s)))
 
@@ -470,22 +466,6 @@ def ra_used.go(es: List<&2, LT.RaEn>, +i: U32, +e: U32, +lr: LT.RaTb, +acc: List
 type Su is Data:
   Su{d: U32, f: U32, n: String, x: U32, v: U32}
 
-def Su.d(s: Su) -> U32:
-  match s:
-    case Su{d, f, n, x, v}: d
-
-def Su.f(s: Su) -> U32:
-  match s:
-    case Su{d, f, n, x, v}: f
-
-def Su.n(s: Su) -> String:
-  match s:
-    case Su{d, f, n, x, v}: n
-
-def Su.x(s: Su) -> U32:
-  match s:
-    case Su{d, f, n, x, v}: x
-
 def Su.v(s: Su) -> U32:
   match s:
     case Su{d, f, n, x, v}: v
@@ -542,11 +522,6 @@ def ra_w.get(hit: Bool, +s: RaSt, +i: U32, +v: U32) -> RaSt:
   match hit:
     case True{} : ra_w.put2(ra_fill(ra_cons(RaSt.un(s), v), s, i, v), v)
     case False{}: ra_w.put(s, v, LT.tb_get(RaSt.lv(s), v))
-
-def ra_w.step(skip: Bool, +e: Su, +s: RaSt, +i: U32) -> RaSt:
-  match skip:
-    case True{} : s
-    case False{}: ra_w.get(U32.is_ne(LT.tb_get(RaSt.lv(s), Su.v(e)), LT.u32_none()), s, i, Su.v(e))
 
 def ra_w.do(+e: Su, +s: RaSt, +i: U32) -> RaSt:
   ra_w.get(Bool.not(LT.tb_has(RaSt.lv(s), Su.v(e))), s, i, Su.v(e))
@@ -624,33 +599,6 @@ def ra_run.go(rest: List<&2, RaUop>, +s: RaSt, +i: U32) -> RaSt:
     case u <> +r : ra_run.go(r, ra_step(s, i, u), U32.add(i, 1))
 
 # regalloc.py:13-97 -- THE WHOLE CONSTRUCTOR. The live ranges are built first,
-
-def ra_run(+ops: List<&2, RaUop>, +un: List<&2, Ru>, +ta: Bool) -> RaSt:
-  +s: RaSt = ra_st0(ops, un, ta)
-  ra_run.go(ops, ra_lr.go(List.reverse(&2, RaUop, ops), U32.sub(ra_nm(s), 1), s), 0)
-
-def ra_un0() -> List<&2, Ru>:
-  [Ru{"rax", 0, [0]}, Ru{"rcx", 1, [1]}, Ru{"rdx", 2, [2]}, Ru{"rsi", 3, [3]},
-   Ru{"rbx", 4, [4]}, Ru{"rbp", 5, [5]}, Ru{"v0", 6, [0, 4]}, Ru{"v1", 7, [1, 5]},
-   Ru{"v2", 8, [2, 3]}, Ru{"v3", 9, [4, 0]}, Ru{"v4", 10, [1, 2]}]
-
-def ra_ops0() -> List<&2, RaUop>:
-  [RaUop{O.OpsCONST{}, Nil{}, Nil{}},
-   RaUop{O.OpsCALL{}, [0], [6]}, RaUop{O.OpsCALL{}, [0], [7]}, RaUop{O.OpsCALL{}, [0], [8]},
-   RaUop{O.OpsCALL{}, [0], [9]}, RaUop{O.OpsCALL{}, [1], Nil{}}, RaUop{O.OpsCALL{}, [2], Nil{}},
-   RaUop{O.OpsCALL{}, [3, 4], [10]}, RaUop{O.OpsCONST{}, Nil{}, Nil{}},
-   RaUop{O.OpsCALL{}, [1], Nil{}}, RaUop{O.OpsCALL{}, [2, 3], Nil{}}, RaUop{O.OpsCALL{}, [4], Nil{}}]
-
-def ra_un2() -> List<&2, Ru>:
-  [Ru{"rax", 0, [0]}, Ru{"rcx", 1, [1]}, Ru{"rbx", 3, [2]},
-   Ru{"v0", 3, [0]}, Ru{"v5", 4, [1]}, Ru{"v2", 5, [0]}]
-
-def ra_ops2() -> List<&2, RaUop>:
-  [RaUop{O.OpsCONST{}, Nil{}, Nil{}},
-   RaUop{O.OpsCALL{}, [0], [3]}, RaUop{O.OpsCALL{}, [0], [4]},
-   RaUop{O.OpsRANGE{}, [0], Nil{}},
-   RaUop{O.OpsCALL{}, [1, 2], [5]},
-   RaUop{O.OpsEND{}, [4, 3], Nil{}}]
 
 # `regalloc_rewrite` -- regalloc.py:99-114, and what the rows can see.
 
@@ -745,16 +693,3 @@ def rw_none.go(rest: List<&2, RaUop>, +i: U32, +s: RaSt, +acc: List<&2, String>)
     case Nil{}    : acc
     case +u <> +r  : rw_none.go(r, U32.add(i, 1), s,
                      List.append(&2, String, acc, [rw_one(ra_is_pseudo(RaUop.op(u)), s, i, u)]))
-
-def rw_none(+s: RaSt) -> String:
-  String.join(rw_none.go(RaSt.ops(s), 0, s, Nil{}), " ")
-
-def ra0() -> RaSt:
-  ra_run(ra_ops0(), ra_un0(), False{})
-
-def ra1() -> RaSt:
-  ra_run(ra_ops0(), ra_un0(), True{})
-
-def ra2() -> RaSt:
-  ra_run(ra_ops2(), ra_un2(), False{})
-

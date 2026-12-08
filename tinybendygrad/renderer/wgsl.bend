@@ -8,9 +8,6 @@ import ./../helpers.bend as H
 
 # sign bit, then let the arithmetic shift fill" -- wgsl.py:6, upstream's
 
-def se_shift(width: U32) -> U32: U32.sub(32, width)
-
-
 def pf_elems(+dt: S.Dt) -> U32: U32.div(4, S.Dt.itemsize(dt))
 
 def pf_width(+dt: S.Dt) -> U32: U32.mul(8, S.Dt.itemsize(dt))
@@ -53,55 +50,14 @@ def bu_go(fuel: Nat, go: Bool, +ar: O.Arena, +s: U32) -> U32:
         case True{} : bu_go(f, bu_go2(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0)), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0))
         case False{}: s
 
-def w_buf_uop(+ar: O.Arena, +s: U32) -> U32: bu_go(O.Arena.budget(ar), bu_go2(ar, s), ar, s)
-
-
 def packed_size(+n: U32, +dt: S.Dt, addr: S.Addr) -> U32:
   Bool.pick(U32, is_packed(dt, addr), H.ceildiv_u32(n, pf_elems(dt)), n)
 
 # `max_numel` -- the product of the shape's dims. `F.fold.shape` answers
-def nm_sh2(m: Maybe<&2, List<&2, O.Sint>>) -> List<&2, O.Sint>:
-  match m:
-    case Some{x}: x
-    case None{}: Nil{}
-
-def nm_sh(+m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> List<&2, O.Sint>:
-  match m:
-    case Some{x}: nm_sh2(x)
-    case None{}: Nil{}
-
-def nm_one(s: O.Sint) -> U32:
-  match s:
-    case O.SI{i}: H.lo32(i)
-    case O.SU{u}: 0
-
-def w_numel(+ar: O.Arena, +tb: F.Table, +u: U32) -> U32:
-  List.foldl(~&2, ~O.Sint, ~U32, (acc: U32) => (h: O.Sint) => U32.mul(acc, nm_one(h)), nm_sh(F.fold.shape(ar, tb, u)), 1)
-
 def w_dt(+ar: O.Arena, +tb: F.Table, +u: U32) -> S.Dt:
   Maybe.default(&2, S.Dt, F.fold.dt(ar, tb, u), S.void())
 
 # which is ops.py:913's `return AddrSpace.REG` default -- and it is the SAFE
-def w_addr.of(m: Maybe<&2, Maybe<&2, S.Addr>>) -> S.Addr:
-  match m:
-    case Some{x}:
-      match x:
-        case Some{a}: a
-        case None{}: S.AReg{}
-    case None{}: S.AReg{}
-
-def w_addr(+ar: O.Arena, +tb: F.Table, +u: U32) -> S.Addr: w_addr.of(F.fold.addr(ar, tb, u))
-
-def w_is_store(ar: O.Arena, u: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsSTORE{})
-
-def w_packed_dt(+ar: O.Arena, +tb: F.Table, +u: U32) -> S.Dt:
-  Bool.pick(S.Dt, w_is_store(ar, u), w_dt(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)),
-    w_dt(ar, tb, w_buf_uop(ar, u)))
-
-def is_packed_of(+ar: O.Arena, +tb: F.Table, +u: U32) -> Bool:
-  is_packed(w_packed_dt(ar, tb, u), w_addr(ar, tb, w_buf_uop(ar, u)))
-
-
 type Fi is Data:
   Fi{e: U32, m: U32}
 
@@ -153,15 +109,6 @@ def nan_uint.of(b: U32) -> S.Dt:
 def nan_uint(+dt: S.Dt) -> S.Dt: nan_uint.of(nan_bs(dt))
 
 # stored to, masked (a gated store loads with 3 srcs)" -- wgsl.py:39,
-
-def prw_is(ar: O.Arena, u: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsLOAD{})
-
-def prw_cast(+ar: O.Arena, +tb: F.Table, +c: U32) -> Bool:
-  Bool.and(Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, c)), O.OpsCAST{}), O.eq_dt(w_dt(ar, tb, c), S.uint32())),
-    U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, c)))), 1))
-
-def prw_of(+ar: O.Arena, +tb: F.Table, +u: U32) -> Bool:
-  Bool.and(prw_is(ar, u), prw_cast(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))
 
 def global_max() -> List<&2, U32>: [65535, 65535, 65535]
 

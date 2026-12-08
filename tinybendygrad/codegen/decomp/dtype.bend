@@ -61,10 +61,6 @@ def dd_is_i32(+dt: S.Dt) -> Bool:
   match dt:
     case S.Dt{pri, bits, cls, nm}: U32.is_eq(pri, 5)
 
-def dd_is_f64(+dt: S.Dt) -> Bool:
-  match dt:
-    case S.Dt{pri, bits, cls, nm}: U32.is_eq(pri, 15)
-
 def dd_is_uint(+dt: S.Dt) -> Bool:
   match dt:
     case S.Dt{pri, bits, cls, nm}: S.Cls.is_unsigned(cls)
@@ -213,38 +209,7 @@ def unpack32(+ar: O.Arena, +v: U32, +xdt: S.Dt) -> W2:
 
 # `reindex` -- dtype.py:14-18. The SHRINK arm's `assert mul == 1` is a `raise`
 
-def reindex.plus(+ar: O.Arena, +i1: U32, +off: U32) -> O.Found:
-  +c = dd_wk(ar, H.i64_of_i32(off))
-  dd_add(O.Found.ar(c), i1, O.Found.i(c))
-
 # `i1 * mul` for a Python-int `mul`. NOT a `SHL`: dtype.py writes `*`.
-
-def reindex.scaled(+ar: O.Arena, +i1: U32, +off: U32, +mul: U32) -> O.Found:
-  +cm = dd_wk(ar, H.i64_of_i32(mul))
-  +m = dd_mul(O.Found.ar(cm), i1, O.Found.i(cm))
-  +co = dd_wk(O.Found.ar(m), H.i64_of_i32(off))
-  dd_add(O.Found.ar(co), O.Found.i(m), O.Found.i(co))
-
-def reindex.new1(shrink: Bool, +ar: O.Arena, +i1: U32, +off: U32, +mul: U32) -> O.Found:
-  match shrink:
-    case True{}: reindex.plus(ar, i1, off)
-    case False{}: reindex.scaled(ar, i1, off, mul)
-
-def reindex.go(shrink: Bool, +ar: O.Arena, +idx: U32, +new1: O.Found, +one: Bool) -> Maybe<&2, O.Found>:
-  match shrink:
-    case True{}:
-      match one:
-        case True{}: Some{O.UOp.new(ar, O.OpsINDEX{}, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(0)), 0), O.Found.i(new1)],
-          O.Node.arg(O.Arena.node(ar, idx)), O.Node.tag(O.Arena.node(ar, idx)))}
-        case False{}: None{}
-    case False{}: Some{O.UOp.new(ar, O.Node.op(O.Arena.node(ar, idx)),
-      List.append(&2, U32, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(0)), 0), O.Found.i(new1)], O.Arena.src_from(ar, idx, 2)),
-      O.Node.arg(O.Arena.node(ar, idx)), O.Node.tag(O.Arena.node(ar, idx)))}
-
-def reindex(+ar: O.Arena, +idx: U32, +off: U32, +mul: U32) -> Maybe<&2, O.Found>:
-  +shrink = O.eq_op(O.Node.op(O.Arena.node(ar, idx)), O.OpsSHRINK{})
-  reindex.go(shrink, ar, idx,
-    reindex.new1(shrink, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(1)), 0), off, mul), U32.is_eq(mul, 1))
 
 # `l2i` -- dtype.py:21-81, "long as 2 ints". TAOCP 4.3.1.
 
@@ -796,37 +761,6 @@ def l2i(+ar: O.Arena, +op: O.Op, +dt: S.Dt, +xdt: S.Dt, +ws: List<&2, U32>) -> M
 
 # `l2i_define` -- dtype.py:83-86. A DEFINES node becomes one with the 32-bit
 
-def l2i_define.size2(m: Maybe<&2, U32>) -> Maybe<&2, U32>:
-  match m:
-    case Some{n}: Some{U32.mul(n, 2)}
-    case None{}: None{}
-
-def l2i_define.arg(dt: S.Dt, +pa: O.ParamArg) -> O.Arg:
-  O.AParam{O.ParamArg{O.ParamArg.slot(pa), dt,
-    O.ParamArg.vmin_vmax(pa), O.ParamArg.name(pa),
-    O.ParamArg.addrspace(pa), O.ParamArg.device(pa), O.ParamArg.volatile(pa),
-    O.ParamArg.image(pa), O.ParamArg.buffer(pa), O.ParamArg.bind_on_realize(pa),
-    O.ParamArg.val(pa), O.ParamArg.spec(pa)}}
-
-def l2i_define.put(m: Maybe<&2, S.Dt>, +ar: O.Arena, +self: U32, +tag: O.Tag, +pa: O.ParamArg) -> Maybe<&2, O.Found>:
-  match m:
-    case None{}: None{}
-    case Some{dt}: Some{O.UOp.new(ar, O.Node.op(O.Arena.node(ar, self)), Nil{}, l2i_define.arg(dt, pa), tag)}
-
-def l2i_define.sel(alu: Bool, m: Maybe<&2, S.Dt>, +ar: O.Arena, +self: U32, +tag: O.Tag, +pa: O.ParamArg) -> Maybe<&2, O.Found>:
-  match alu:
-    case True{}: None{}
-    case False{}: l2i_define.put(m, ar, self, tag, pa)
-
-def l2i_define.isalu(a: S.Addr) -> Bool:
-  match a:
-    case S.Aalu{}: True{}
-    case _: False{}
-
-def l2i_define(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> Maybe<&2, O.Found>:
-  l2i_define.sel(l2i_define.isalu(O.ParamArg.addrspace(pa)),
-    l2i_dt(O.ParamArg.dtype(pa)), ar, self, O.Node.tag(O.Arena.node(ar, self)), pa)
-
 # `rne` -- dtype.py:99, "round to nearest even" on a fixed-point word.
 
 def dd_mask1(+k: U32) -> U32:
@@ -1149,131 +1083,21 @@ def f2f(+ar: O.Arena, +v: U32, +fr: S.Dt, +to: S.Dt, +sat: Bool) -> Maybe<&2, O.
   +down = Bool.and(U32.is_ge(fe, te), U32.is_gt(fm, tm))
   f2f.sel(f2f.sel2(wide, down), fe, fm, te, tm, ar, v, fr, to, sat)
 
-def dd_ops.cmp() -> List<&2, O.Op>:
-  [O.OpsCMPEQ{}, O.OpsCMPLT{}, O.OpsCMPNE{}]
-
 # catch-all ARM at dtype.py:173, and the only set that is a DIFFERENCE, so it
-
-def dd_ops.alu11() -> List<&2, O.Op>:
-  [O.OpsADD{}, O.OpsAND{}, O.OpsBITCAST{}, O.OpsTRUNCDIV{}, O.OpsTRUNCMOD{}, O.OpsEXP2{}, O.OpsFDIV{}, O.OpsDIV{},
-   O.OpsMOD{}, O.OpsLOG2{}, O.OpsMAX{}, O.OpsMUL{}, O.OpsMULACC{}, O.OpsNEG{}, O.OpsOR{}, O.OpsPOW{},
-   O.OpsRECIP{}, O.OpsSIN{}, O.OpsSQRT{}, O.OpsSUB{}, O.OpsTHREEFRY{}, O.OpsTRUNC{}, O.OpsXOR{}]
-
-def dd_ops.alu() -> List<&2, O.Op>:
-  [O.OpsADD{}, O.OpsAND{}, O.OpsBITCAST{}, O.OpsTRUNCDIV{}, O.OpsTRUNCMOD{}, O.OpsCMPEQ{}, O.OpsCMPLT{}, O.OpsCMPNE{},
-   O.OpsEXP2{}, O.OpsFDIV{}, O.OpsDIV{}, O.OpsMOD{}, O.OpsINDEX{}, O.OpsLOG2{}, O.OpsMAX{}, O.OpsMUL{},
-   O.OpsMULACC{}, O.OpsNEG{}, O.OpsOR{}, O.OpsPOW{}, O.OpsRECIP{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsSIN{},
-   O.OpsSQRT{}, O.OpsSTACK{}, O.OpsSUB{}, O.OpsTHREEFRY{}, O.OpsTRUNC{}, O.OpsWHERE{}, O.OpsXOR{}]
-
-def dd_ops.all() -> List<&2, O.Op>:
-  [O.OpsADD{}, O.OpsAFTER{}, O.OpsALLOC{}, O.OpsALLREDUCE{}, O.OpsAND{}, O.OpsBACKEDGE{}, O.OpsBARRIER{},
-   O.OpsBINARY{}, O.OpsBITCAST{}, O.OpsBUFFER{}, O.OpsCALL{}, O.OpsCAST{}, O.OpsTRUNCDIV{}, O.OpsTRUNCMOD{}, O.OpsCMPEQ{},
-   O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCONST{}, O.OpsCONTIGUOUS_BACKWARD{}, O.OpsCOPY{},
-   O.OpsDETACH{}, O.OpsEND{}, O.OpsENDIF{}, O.OpsEXP2{}, O.OpsEXPAND{}, O.OpsEXTERN{}, O.OpsFDIV{},
-   O.OpsDIV{}, O.OpsMOD{}, O.OpsGETADDR{}, O.OpsIF{}, O.OpsINDEX{},
-   O.OpsLINEAR{}, O.OpsLOAD{}, O.OpsLOG2{}, O.OpsMAX{}, O.OpsMSELECT{}, O.OpsMSTACK{}, O.OpsMUL{},
-   O.OpsMULACC{}, O.OpsNATIVE{}, O.OpsNEG{}, O.OpsNOOP{}, O.OpsOR{}, O.OpsPAD{}, O.OpsPARAM{}, O.OpsPERMUTE{}, O.OpsPOW{},
-   O.OpsPROGRAM{}, O.OpsPYLITERAL{}, O.OpsRANGE{}, O.OpsRECIP{}, O.OpsREDUCE{}, O.OpsREFPARAM{},
-   O.OpsRESHAPE{},
-   O.OpsREWRITE_ERROR{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsSHRINK{}, O.OpsSIN{}, O.OpsSINK{}, O.OpsSOURCE{},
-   O.OpsSPECIAL{}, O.OpsSQRT{}, O.OpsSTACK{}, O.OpsSTAGE{}, O.OpsSTORE{}, O.OpsSUB{}, O.OpsTHREEFRY{},
-   O.OpsTRUNC{}, O.OpsUNSHARD{}, O.OpsWHERE{}, O.OpsWMMA{}, O.OpsXOR{}]
-
-def pm_long_decomp() -> O.PMEntrys:
-  O.PMEntrys{[
-    # 150  GroupOp.All, any dtype
-    O.PMEntry{0,  dd_ops.all(), Nil{}},
-    # 151  GroupOp.Defines at a long dtype
-    O.PMEntry{1,  [O.OpsALLOC{}, O.OpsBINARY{}, O.OpsBUFFER{}, O.OpsPARAM{}, O.OpsREFPARAM{}], Nil{}},
-    # 152  INDEX at a long dtype
-    O.PMEntry{2,  [O.OpsINDEX{}], Nil{}},
-    # 154  STORE of an index at a long dtype
-    O.PMEntry{3,  [O.OpsSTORE{}], Nil{}},
-    # 157  a Comparison over long-dtype operands
-    O.PMEntry{4,  dd_ops.cmp(), Nil{}},
-    # 159  CAST from a long word
-    O.PMEntry{5,  [O.OpsCAST{}], Nil{}},
-    # 162  CAST of a CONST, rejected on CONST -- the ONLY entry with a reject
-    O.PMEntry{6,  [O.OpsCAST{}], [O.OpsCONST{}]},
-    # 164  CAST from a long word, long target
-    O.PMEntry{7,  [O.OpsCAST{}], Nil{}},
-    # 166  CAST into a long from anywhere
-    O.PMEntry{8,  [O.OpsCAST{}], Nil{}},
-    # 168  SHL / SHR at a long dtype
-    O.PMEntry{9,  [O.OpsSHL{}, O.OpsSHR{}], Nil{}},
-    # 170  WHERE at a long dtype
-    O.PMEntry{10, [O.OpsWHERE{}], Nil{}},
-    # 173  ALU minus Comparison minus SHL/SHR/WHERE, plus BITCAST
-    O.PMEntry{11, dd_ops.alu11(), Nil{}},
-    # 176  LOAD at a long dtype
-    O.PMEntry{12, [O.OpsLOAD{}], Nil{}}]}
-
-def pm_float_decomp() -> O.PMEntrys:
-  O.PMEntrys{[
-    # 182  GroupOp.Defines at a float dtype
-    O.PMEntry{0,  [O.OpsALLOC{}, O.OpsBUFFER{}, O.OpsPARAM{}], Nil{}},
-    # 185  INDEX / SHRINK over a converted node
-    O.PMEntry{1,  [O.OpsINDEX{}, O.OpsSHRINK{}], Nil{}},
-    # 188  LOAD at a float dtype
-    O.PMEntry{2,  [O.OpsLOAD{}], Nil{}},
-    # 190  BITCAST over a LOAD, rejected on LOAD
-    O.PMEntry{3,  [O.OpsBITCAST{}], [O.OpsLOAD{}]},
-    # 193  BITCAST from a float
-    O.PMEntry{4,  [O.OpsBITCAST{}], Nil{}},
-    # 196  BITCAST to a float
-    O.PMEntry{5,  [O.OpsBITCAST{}], Nil{}},
-    # 198  CAST to a float
-    O.PMEntry{6,  [O.OpsCAST{}], Nil{}},
-    # 200  ALU, plus STACK and INDEX
-    O.PMEntry{7,  dd_ops.alu(), Nil{}},
-    # 202  STORE of a converted value
-    O.PMEntry{8,  [O.OpsSTORE{}], [O.OpsBITCAST{}]},
-    # 204  STORE of a float value
-    O.PMEntry{9,  [O.OpsSTORE{}], Nil{}}]}
-
-def pm_dtype_decomps() -> O.PMEntrys:
-  O.PMEntrys{[
-    # 220  GroupOp.All restricted by DTYPE
-    O.PMEntry{0,  dd_ops.all(), Nil{}},
-    # 223  the SINK that runs the whole pass
-    O.PMEntry{1,  [O.OpsSINK{}], Nil{}}]}
 
 def graph_rewrite(x: U32, pm: O.PMEntrys, ctx: U32, bottom_up: Bool) -> Maybe<&2, U32>:
 
   None{}
 
-def split_l2i(ctx: U32, op: O.Op, dt: S.Dt, ws: List<&2, U32>) -> Maybe<&2, W2>:
-  None{}
-
 # `l2i_rewrite_idx` -- dtype.py:94
-
-def l2i_rewrite_idx(ctx: U32, idx: U32) -> Maybe<&2, U32>:
-  graph_rewrite(idx, pm_long_decomp(), 0, True{})
 
 # `f2f_load` -- dtype.py:136-139. `x.max_numel()` picks the single-value arm or
 
-def f2f_load(x: U32, fr: S.Dt, to: S.Dt) -> Maybe<&2, U32>:
-  graph_rewrite(x, pm_float_decomp(), 0, True{})
-
 # `f2f_store` -- dtype.py:141-143
-
-def f2f_store(st: U32, idx: U32, val: U32, fr: S.Dt, to: S.Dt) -> Maybe<&2, U32>:
-  graph_rewrite(st, pm_float_decomp(), 0, True{})
 
 # `f2f_rewrite` -- dtype.py:145
 
-def f2f_rewrite(ctx: U32, x: U32) -> Maybe<&2, U32>:
-  graph_rewrite(x, pm_float_decomp(), 0, True{})
-
 # THE TABLE IS IN `.agents/slop/tables/codegen-decomp-dtype-2159.md` -- `do_dtype_decomps` -- dtype.py:208-216. The one thing here that is NOT the
-
-def do_dtype_decomps.pmf(isfl: Bool, fr: S.Dt, c: U32) -> O.PMEntrys:
-  match isfl:
-    case True{}: pm_float_decomp()
-    case False{}: pm_long_decomp()
-
-def do_dtype_decomps(sink: U32, ctx: U32) -> Maybe<&2, U32>:
-  graph_rewrite(sink, do_dtype_decomps.pmf(False{}, S.uint32(), 0), 0, True{})
 
 def dd_cval.go(neg: Bool, +lo: U32, +hi: U32) -> String:
   match neg:
@@ -1464,36 +1288,6 @@ def Ga.s(ga: Ga) -> String:
   match ga:
     case Ga{ar, n, s, ps, w, z, o}: s
 
-def Ga.ps(ga: Ga) -> List<&2, U32>:
-  match ga:
-    case Ga{ar, n, s, ps, w, z, o}: ps
-
-def Ga.w(ga: Ga, k: Nat) -> U32:
-  match ga:
-    case Ga{ar, n, s, ps, +w, z, o}: nth(w, k)
-
-def Ga.z(ga: Ga) -> U32:
-  match ga:
-    case Ga{ar, n, s, ps, w, z, o}: z
-
-def Ga.o(ga: Ga) -> U32:
-  match ga:
-    case Ga{ar, n, s, ps, w, z, o}: o
-
-def Ga.bare(ga: Ga, ar: O.Arena, n: U32, s: String) -> Ga:
-  match ga:
-    case Ga{a, _, t, ps, w, z, o}: Ga{ar, n, s, ps, w, z, o}
-
-def Ga.mark(ga: Ga) -> Ga:
-  match ga:
-    case Ga{+ar, n, s, ps, w, z, o}:
-      +k = O.Arena.n(ar)
-      Ga{ar, k, s, ps, w, z, o}
-
-def Ga.acc(ga: Ga, ar: O.Arena, n: U32, s: String) -> Ga:
-  match ga:
-    case Ga{a, _, t, ps, w, z, o}: Ga{ar, n, String.concat([t, s]), ps, w, z, o}
-
 # (`NotImplementedError`, dtype.py:81). An arm this file does not build names
 
 def dd_ref(ar: O.Arena, from: U32, to: U32, +nm: String) -> String:
@@ -1529,28 +1323,10 @@ def dd_pool.go(n: Nat, +ar: O.Arena, +nm: String, +dt: S.Dt, +acc: List<&2, U32>
       +f = dd_par(ar, nm2, dt)
       dd_pool.go(p, O.Found.ar(f), nm, dt, List.append(&2, U32, acc, [O.Found.i(f)]))
 
-def dd_pool5(+ar: O.Arena, +nm: String, +dt: S.Dt) -> List<&2, U32>:
-  dd_pool.go(5n, ar, nm, dt, Nil{})
-
 # `WORD`: one word per `f2f_dt` VALUE, so u8 stands for all four fp8 layouts.
-
-def dd_words(+ar: O.Arena) -> List<&2, U32>:
-  +a = dd_par(ar, "w", S.uint8())
-  +b = dd_par(O.Found.ar(a), "w", S.uint16())
-  +c = dd_par(O.Found.ar(b), "w", S.uint32())
-  +d = dd_par(O.Found.ar(c), "w", S.uint64())
-  [O.Found.i(a), O.Found.i(b), O.Found.i(c), O.Found.i(d)]
 
 type Nd is Data:
   Nd{ar: O.Arena, ns: List<&2, U32>}
-
-def Nd.ar(nd: Nd) -> O.Arena:
-  match nd:
-    case Nd{ar, ns}: ar
-
-def Nd.ns(nd: Nd) -> List<&2, U32>:
-  match nd:
-    case Nd{ar, ns}: ns
 
 def dd_wpool.slot(k: U32) -> U32:
   U32.div(U32.sub(k, 4), 5)
@@ -1602,9 +1378,6 @@ def dd_wpool.step(n: Nat, +ar: O.Arena, +ns: List<&2, U32>, +slot: U32, +k: U32)
 def Ga.pool(ga: Ga, k: Nat) -> U32:
   match ga:
     case Ga{+ar, n, s, +ps, +w, z, o}: nth(w, k)
-
-def Ga.word(ga: Ga, k: Nat) -> U32:
-  Ga.pool(ga, k)
 
 # THE ROWS. One def per fixture family, each a PURE fold over the text.
 
@@ -1848,11 +1621,6 @@ def dd_cmx.rows(n: Nat, +i: U32, +ga: Ga) -> Ga:
 # the `f2f` rows -- dtype.py:101-125, the whole region, which had no row at all.
 type Fx is Data:
   Fx{ar: O.Arena, i: U32}
-
-def f2f.fx(r: Maybe<&2, O.Found>, +ar: O.Arena) -> Fx:
-  match r:
-    case Some{+f}: Fx{O.Found.ar(f), O.Found.i(f)}
-    case None{}: Fx{ar, 0}
 
 def f2f.got.put(nm: String, r: Maybe<&2, O.Found>, +s: String, +ar: O.Arena, +ps: List<&2, U32>, +w: List<&2, U32>, n: U32, z: U32, o: U32, from: U32) -> Ga:
   match r:

@@ -1991,8 +1991,6 @@ def opt_dts(dt: Maybe<&2, S.Dt>) -> Maybe<&2, List<&2, S.Dt>>:
 
 # `any` / `or_casted` / `or_bitcasted` / `or_after` -- ops.py:1487-1493.
 
-def UPat.any(pat: Pat, src: List<&2, U32>) -> PatFound:
-  UPat.of(pat, None{}, None{}, STuple{src}, None{}, None{}, False{}, None{}, True{})
 # `var` / `cvar` / `const` -- ops.py:1495-1501. `@functools.cache` is the intern
 
 # The one-src sugar -- ops.py:1504-1522. Each is `UPat.of` with a fixed `op` and
@@ -3756,17 +3754,11 @@ def arg_same(a1: Arg, a2: Arg) -> Bool:
 def Arena.arg(ar: Arena, i: U32) -> Arg:
   Node.arg(Arena.node(ar, i))
 
-def Arena.depth(ar: Arena, i: U32) -> U32:
-  Node.d(Arena.node(ar, i))
-
 def Arena.op(ar: Arena, i: U32) -> Op:
   Node.op(Arena.node(ar, i))
 
 def Arena.srcs(ar: Arena, i: U32) -> List<&2, U32>:
   Node.src(Arena.node(ar, i))
-
-def Arena.merge(+base: Arena, +other: Arena) -> Merge:
-  Merge.go(Arena.flat(other), base, Nil{})
 
 def Arena.next(ar: Arena) -> U32:
   Arena.n(ar)

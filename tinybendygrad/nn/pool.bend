@@ -12,9 +12,6 @@ import ./../extra/datasets/__init__.bend as D
 # ops: THERE IS NO POOL OP, UPSTREAM OR HERE. `tinygrad/uop/__init__.py:13-97`
 def pool_sh(a: List<&2, U32>, b: List<&2, U32>) -> List<&2, U32>: List.concat(&2, U32, [a, b])
 
-def pool_prod.go(ds: List<&2, U32>, acc: U32) -> U32:
-  List.foldl(~&2, ~U32, ~U32, (a: U32) => (d: U32) => U32.mul(a, d), ds, acc)
-
 # through every reshape as its `noop` (movement.py:618), and `i k s d` are the
 
 type W4 is Data:
@@ -151,42 +148,10 @@ def pool_avgpool(+t: T.Tensor, +q: W4) -> T.Tensor: MO.mo_mean(False{}, pool_nd(
 type AP is Data:
   AP{b0: U32, b1: U32, i0: U32, i1: U32, o0: U32, o1: U32}
 
-def A.b0(q: AP) -> U32:
-  match q:
-    case AP{b0, b1, i0, i1, o0, o1}: b0
-def A.b1(q: AP) -> U32:
-  match q:
-    case AP{b0, b1, i0, i1, o0, o1}: b1
-def A.i0(q: AP) -> U32:
-  match q:
-    case AP{b0, b1, i0, i1, o0, o1}: i0
-def A.i1(q: AP) -> U32:
-  match q:
-    case AP{b0, b1, i0, i1, o0, o1}: i1
-def A.o0(q: AP) -> U32:
-  match q:
-    case AP{b0, b1, i0, i1, o0, o1}: o0
-def A.o1(q: AP) -> U32:
-  match q:
-    case AP{b0, b1, i0, i1, o0, o1}: o1
-def AP.win(+q: AP) -> List<&2, U32>:
-  [A.b0(q), A.b1(q), A.o0(q), U32.div(A.i0(q), A.o0(q)), A.o1(q), U32.div(A.i1(q), A.o1(q))]
-
-def pool_adaptive_avg(+t: T.Tensor, +q: AP) -> T.Tensor:
-  MO.mo_mean(False{}, MX.mxw_reshape(t, AP.win(q)), [3, 5])
-
 # ResNet classifier applies. NOT `tinygrad/helpers.py:53`'s list comprehension,
 
 def pool_flatten(+t: T.Tensor, +b0: U32, +rest: U32) -> T.Tensor:
   MX.mxw_reshape(t, [b0, rest])
-
-def pool_flatten_prod(+ds: List<&2, U32>) -> U32: pool_prod.go(List.drop(&2, U32, ds, 1n), 1)
-
-def pool_head.of(m: Maybe<&2, U32>) -> U32:
-  match m:
-    case Some{s}: s
-    case _: 0
-def pool_head(+ds: List<&2, U32>) -> U32: pool_head.of(List.get(&2, U32, ds, 0n))
 
 # `Tensor.batchnorm` (mixin/op.py:1678-1698) -- op.py:1693-1698 IS:
 
@@ -215,26 +180,6 @@ def pool_bn(+x: T.Tensor, +w: T.Tensor, +b: T.Tensor, +m: T.Tensor, +iv: T.Tenso
   pool_bn.bi(pool_bn.iv(pool_bn.wt(pool_bn.cen(x, m, q), w, q), iv, q), b, q)
 
 # `batch_var.add(self.eps).rsqrt()` (nn/__init__.py:59). `mo_rsqrt` IS NOT A DEF
-def pool_rsqrt(+t: T.Tensor) -> T.Tensor: MO.mo_recip(E.ew_sqrt(t))
-
 # `calc_stats` (nn/__init__.py:41-50) -- the two means and the centred square
-def pool_bn_stats.mean(+x: T.Tensor, +axis: List<&2, U32>) -> T.Tensor: MO.mo_mean(False{}, x, axis)
-def pool_bn_stats.cen(+x: T.Tensor, +m: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
-  MO.mo_mean(False{}, MO.mo_mul(MO.mo_sub(x, m), MO.mo_sub(x, m)), axis)
-
-
-def pool_sh_str.go(ds: List<&2, U32>, acc: String) -> String:
-  List.foldl(~&2, ~U32, ~String, (a: String) => (d: U32) => String.concat([a, "(", U32.show(d), ")"]), ds, acc)
-def pool_shape(nm: String, +t: T.Tensor) -> IO(Unit):
-  IO.print(String.concat([nm, "=", pool_sh_str.go(MX.mxw_dims_of(T.Tensor.ar(t), T.Tensor.u(t)), "")]))
-def pool_shs(nm: String, ds: List<&2, U32>) -> IO(Unit):
-  IO.print(String.concat([nm, "=", pool_sh_str.go(ds, "")]))
-
 # trailing axes produces. It is `W4.ko(q)` (movement.py:630) with the window axes
-def W4.out(+q: W4) -> List<&2, U32>:
-  pool_sh(W4.lead(q), [W4.o0(q), W4.o1(q)])
-
 # `[b0, b1, o0, o1]` for adaptive pooling, same reasoning.
-def A.out(+q: AP) -> List<&2, U32>:
-  [A.b0(q), A.b1(q), A.o0(q), A.o1(q)]
-

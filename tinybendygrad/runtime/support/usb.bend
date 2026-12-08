@@ -115,14 +115,7 @@ def Call.c(x: Call) -> U32:
     case Call{k, a, b, c}: c
 
 # The tail's head. It is here so `M31`'s off-by-one edit COMPILES -- answering
-def head_name(xs: List<&2, String>, dflt: String) -> String:
-  match xs:
-    case Nil{}: dflt
-    case h <> t: h
-
 def K_OPEN() -> U32: 8
-def K_EVENTS() -> U32: 20
-
 type Tr is Data:
   Tr{calls: List<&2, Call>, next: U32, bad_at: U32, seen: U32, refused: Bool}
 
@@ -149,16 +142,7 @@ def Tr.emit(+k: U32, a: U32, b: U32, c: U32, t: Tr) -> Tr:
 # ops_amd.bend records as `TODO(p3) runtime/ops_amd.py:789  symbol=__init__  USB3.list_devices`.
 
 # :326 `usb_handle_events_timeout(handle, usb_stack(uint64, 0, 0))`
-def usb_reap(pending: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, pending, Tr.emit(K_EVENTS(), 0, 0, 0, t), t)
-
-
-
-
 # THE TWO WALRUS GLOBALS at 6, and they are constants that are NOT table entries.
-def LIBUSB_CLASS_IMAGE() -> U32: 6
-def LIBUSB_CLASS_PTP() -> U32: 6
-
 # THE STRUCT ROWS. The field lists are printed as the ROUND TRIP of the literal
 
 

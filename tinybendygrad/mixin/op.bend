@@ -120,9 +120,6 @@ def mo_remint.at(same: Bool, +fx: F.Folded, +t: T.Tensor, +wd: S.Dt) -> T.Tensor
     case _: +f = E.ew_remint(4n, F.Folded.ar(fx), T.Tensor.u(t), wd)
              T.tn_new(O.Found.ar(f), O.Found.i(f))
 
-def mo_remint(+fx: F.Folded, +t: T.Tensor, +wd: S.Dt) -> T.Tensor:
-  mo_remint.at(D.md_dt_eq(W.wk_dt(fx, T.Tensor.u(t)), wd), fx, t, wd)
-
 def mo_promote.at(inv: Bool, wc: Bool, same: Bool, +fx: F.Folded, +t: T.Tensor, od: S.Dt, +wd: S.Dt) -> T.Tensor:
   match inv wc:
     case True{}  _       : mo_arena(F.Folded.ar(fx), t)

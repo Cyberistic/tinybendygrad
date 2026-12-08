@@ -44,23 +44,13 @@ def TO_MV_CAST() -> U32: 2
 def MMIO_INDEX() -> U32: 3
 # :136, :148, :171, :215 -- `pt.valid(i)`
 def PT_VALID() -> U32: 4
-def PT_IS_PAGE() -> U32: 5
 def PT_ENTRY() -> U32: 6
 # :141 -- `pt.address(i)`
-def PT_ADDRESS() -> U32: 7
 # :169 -- `pt.supports_huge_page(paddr+off)`
-def PT_SUPPORTS_HUGE() -> U32: 8
 def PT_SET_ENTRY() -> U32: 9
 # :141, :193 -- `pt_t(dev, addr, lv=)`
-def PT_T() -> U32: 10
-def MM_PALLOC() -> U32: 11
 # :149, :288 -- `self.dev.mm.pfree(paddr, ptable=True)`
-def MM_PFREE() -> U32: 12
 # :285 -- `self.dev.vram[paddr:paddr+size] = bytes(size)`. The zeroing write.
-def VRAM_ZERO() -> U32: 13
-def MM_DEBUG_PRINT() -> U32: 14
-def ON_RANGE_MAPPED() -> U32: 15
-
 # memory.py:253, :249, :284 -- `round_up(size, 0x1000)`, the physical page.
 def PAGE_4K() -> U32: 4096
 # memory.py:202 -- the `- 12` in `_frag_size`. The fragment table starts at
@@ -116,8 +106,6 @@ def mmio_make.go(h: U32, addr: U32, nbytes: U32, fmt: U32, +t: Tr) -> MvT:
   mmio_cast(mmio_of(h, addr, nbytes, fmt), t)
 def mmio_make_t(+t: Tr, addr: U32, nbytes: U32, fmt: U32) -> MvT:
   mmio_make.go(Tr.here(t), addr, nbytes, fmt, t)
-def mmio_make(+t: Tr, addr: U32, nbytes: U32, fmt: U32) -> Mv:
-  MvT.m(mmio_make_t(t, addr, nbytes, fmt))
 # `struct.calcsize` as a table, BOTH directions. `size -> fmt` is a SEARCH and
 type Csz is Data:
   Csz{sz: U32, fmt: String}

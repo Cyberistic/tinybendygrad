@@ -24,10 +24,6 @@ def an_ones(n: Nat, +acc: List<&2, O.Const>) -> List<&2, O.Const>:
     case 1n+p: an_ones(p, List.append(&2, O.Const, acc, [MO.mo_ki(1)]))
 
 # `argmax`'s `(self.shape[axis], *[1] * (self.ndim - axis - 1))` -- `ndim - axis` entries.
-def an_rs(+ds: List<&2, O.Sint>, ax: U32, n: U32) -> List<&2, O.Const>:
-  List.append(&2, O.Const, [MO.mo_ki(n)],
-    an_ones(U32.to_nat(U32.sub(U32.sub(U32.from_nat(List.length(&2, O.Sint, ds)), ax), 1)), Nil{}))
-
 # `unsqueeze(dim)` -- movement.py:301. `dim = self._resolve_dim(dim, extra=True)`, then
 def an_unsq.go(+ds: List<&2, O.Sint>, +dim: U32, +i: U32, +acc: List<&2, O.Const>) -> List<&2, O.Const>:
   match ds:
@@ -64,9 +60,6 @@ def an_shrink(+ar: O.Arena, +t: T.Tensor, +ds: List<&2, U32>) -> T.Tensor:
   MX.mxw_shrink(MO.mo_arena(ar, t), an_zero.go(ds, Nil{}), ds)
 
 # `flatten()` -- movement.py:352. `self.reshape((prod(self.shape),))`.
-def an_flatten(+ar: O.Arena, +t: T.Tensor) -> T.Tensor:
-  MX.mxw_reshape(MO.mo_arena(ar, t), [MO.mo_numel(t)])
-
 def an_tgt.go(+ts: List<&2, O.Sint>, +js: List<&2, O.Sint>, +ax: U32, +i: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match ts:
     case Nil{}: acc
@@ -81,31 +74,7 @@ def an_tgt(+t: T.Tensor, +index: T.Tensor, ax: U32) -> List<&2, U32>:
     MO.mo_dims(F.folded(T.Tensor.ar(index)), T.Tensor.u(index)), ax, 0, Nil{})
 
 # `argmax` -- op.py:885-906.
-def an_argmax.at(kd: Bool, +ar: O.Arena, +t: T.Tensor, +axl: List<&2, U32>, +dev: S.Dev) -> T.Tensor:
-  +t2 = MO.mo_arena(ar, t)
-  +ax = MO.mo_first(axl)
-  +n = MO.mo_dim_at(F.folded(T.Tensor.ar(t2)), T.Tensor.u(t2), ax)
-  +m = MO.mo_eq(t2, MO.mo_max(True{}, t2, axl))
-  +a = RD.op_arange_neg(T.Tensor.ar(m), n, dev)
-  +rs = MO.mo_reshape(a, an_rs(MO.mo_dims(F.folded(T.Tensor.ar(t2)), T.Tensor.u(t2)), ax, n))
-  +idx = MO.mo_mul(m, rs)
-  +imx = MO.mo_max(kd, idx, axl)
-  MO.mo_cast_t(MO.mo_sub(MO.mo_const_t(imx, MO.mo_ki(n)), imx), S.int32())
-
-def an_argmax.flat(+kd: Bool, +ar: O.Arena, +t: T.Tensor, +dev: S.Dev) -> T.Tensor:
-  +f = an_flatten(ar, t)
-  an_argmax.at(kd, T.Tensor.ar(f), f, [0], dev)
-
-def an_argmax(+kd: Bool, +ar: O.Arena, +t: T.Tensor, +neg: Bool, +axis: Maybe<&2, U32>, +dev: S.Dev) -> T.Tensor:
-  H.if_lazy(&2, T.Tensor, Maybe.is_none(&2, U32, axis),
-    u => an_argmax.flat(kd, ar, t, dev),
-    u => an_argmax.at(kd, ar, t, MO.mo_ax(neg, MO.mo_arena(ar, t), Maybe.default(&2, U32, axis, 0)), dev))
-
 # `argmin` -- op.py:909. `self._inverse().argmax(axis=axis, keepdim=keepdim)`, and `_inverse`
-def an_argmin(kd: Bool, +ar: O.Arena, +t: T.Tensor, neg: Bool, +axis: Maybe<&2, U32>, +dev: S.Dev) -> T.Tensor:
-  +n = MO.mo_inverse(S.Dt.is_float(W.wk_dt(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))), MO.mo_arena(ar, t))
-  an_argmax(kd, T.Tensor.ar(n), n, neg, axis, dev)
-
 # `_one_hot_along_dim` -- op.py:1028-1030.
 def an_one_hot(+ar: O.Arena, +t: T.Tensor, +neg: Bool, +dim: U32, +num: U32, +dev: S.Dev) -> T.Tensor:
   +t2 = MO.mo_arena(ar, t)
@@ -115,11 +84,6 @@ def an_one_hot(+ar: O.Arena, +t: T.Tensor, +neg: Bool, +dim: U32, +num: U32, +de
   MO.mo_eq(t2, MO.mo_reshape(a, List.append(&2, O.Const, [MO.mo_ki(num)], an_ones(U32.to_nat(off), Nil{}))))
 
 # `one_hot` -- op.py:1041. `self[..., None]._one_hot_along_dim(num_classes).where(1, 0)`.
-def an_one_hot_t(+ar: O.Arena, +t: T.Tensor, +num: U32, +dev: S.Dev) -> T.Tensor:
-  +u = an_unsqueeze(ar, t, True{}, 1)
-  +oh = an_one_hot(T.Tensor.ar(u), u, True{}, 1, num, dev)
-  MO.mo_where(oh, MO.mo_const_t(oh, MO.mo_ki(1)), MO.mo_ki(0))
-
 # `gather` -- op.py:1046-1073.
 def an_gather(+ar: O.Arena, +t: T.Tensor, neg: Bool, +dim: U32, +index: T.Tensor, +dev: S.Dev) -> T.Tensor:
   +t2 = MO.mo_arena(ar, t)

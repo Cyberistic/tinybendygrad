@@ -282,9 +282,6 @@ def vms_reach.go(+es: List<&2, U32>, +ss: List<&2, List<&2, U32>>, +u: U32,
           vms_reach.go(t, st, u, Bool.pick(List<&2, U32>, F.mem_u32(s, u),
                          List.append(&2, U32, acc, [e]), acc))
 
-def vms_reach(+ar: O.Arena, +es: List<&2, U32>, +u: U32, +fuel: Nat) -> List<&2, U32>:
-  vms_reach.go(es, vms_slices(ar, es, fuel), u, Nil{})
-
 def vms_cons.go(+ar: O.Arena, +ns: List<&2, U32>, +u: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match ns:
     case Nil{}: acc
@@ -305,9 +302,6 @@ def vms_isect.go(+ar: O.Arena, +es: List<&2, U32>, +cs: List<&2, U32>, +acc: Lis
     case Nil{}: acc
     case e <> t: vms_isect.go(ar, t, cs, Bool.pick(List<&2, U32>,
                    vms_all.go(ar, cs, e, True{}), List.append(&2, U32, acc, [e]), acc))
-
-def vms_isect(+ar: O.Arena, +es: List<&2, U32>, +cs: List<&2, U32>) -> List<&2, U32>:
-  vms_isect.go(ar, es, cs, Nil{})
 
 def vms_u.go(+ar: O.Arena, +es: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match es:
@@ -340,9 +334,6 @@ def vms_nd(+ar: O.Arena, +ns: List<&2, U32>) -> U32:
 
 def vms_dep.slices(+es: List<&2, U32>, +ss: List<&2, List<&2, U32>>, +u: U32) -> U32:
   U32.from_nat(List.length(&2, U32, vms_reach.go(es, ss, u, Nil{})))
-
-def vms_dep(+ar: O.Arena, +es: List<&2, U32>, +u: U32, +fuel: Nat) -> U32:
-  vms_dep.slices(es, vms_slices(ar, es, fuel), u)
 
 def vms_min(+a: U32, +b: U32) -> U32: Bool.pick(U32, U32.is_lt(a, b), a, b)
 
@@ -408,11 +399,6 @@ def body_kus(+ar: O.Arena, +k: U32) -> (O.Arena & List<&2, C.KU>):
 def body_is_sink(+ar: O.Arena, +k: U32) -> Bool:
   O.eq_op(O.Node.op(O.Arena.node(ar, SCH.sc_src0(ar, k))), O.OpsSINK{})
 
-def kern_fb(zero: Bool, k: U32, fallback: U32) -> U32:
-  match zero:
-    case True{} : fallback
-    case False{}: k
-
 def kern_pick.zero(hit: Bool, k: U32, acc: U32) -> U32:
   match hit:
     case True{} : k
@@ -427,11 +413,6 @@ def kern_pick.go(+ar: O.Arena, +xs: List<&2, U32>, acc: U32) -> U32:
   match xs:
     case Nil{}: acc
     case k <> t: kern_pick.go(ar, t, kern_pick.one(body_is_sink(ar, k), k, acc))
-
-def kern_pick(+ar: O.Arena, +ks: List<&2, U32>, fallback: U32) -> U32:
-  +k = kern_pick.go(ar, ks, 0)
-  kern_fb(U32.is_zero(k), k, fallback)
-
 
 # argument it packs (`ops_cpu.py:51, :61`), and those sizes are a property of the kernel's
 type Kernel is Data:

@@ -69,8 +69,6 @@ def volsp(vol: Bool) -> String: Bool.pick(String, vol, "volatile ", "")
 
 # `lconst` -- llvmir.py:19-24. THE FOUR-WAY DISPATCH plus the inf/nan arm.
 
-def lconst_neg(pos: Bool) -> Bool: Bool.not(pos)
-
 # the sign rides bit 7 of the top BYTE and nowhere ELSE, so byte 0 is `0x7F`
 
 def lc.arm(flt: Bool, fp8: Bool) -> String:

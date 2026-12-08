@@ -41,8 +41,6 @@ def Hex.bytes.go(bs: List<&2, U32>, +acc: String) -> String:
     case Nil{}: acc
     case h <> t: Hex.bytes.go(t, String.concat([acc, Hex.byte(h)]))
 
-def Hex.bytes(bs: List<&2, U32>) -> String: Hex.bytes.go(bs, "")
-
 # STAGE 1 -- THE REGISTER TABLE. x86.py:173-192.
 
 type Reg is Data:
@@ -138,9 +136,6 @@ def Reg.xmm_list.go(+ixs: List<&2, Nat>, +acc: List<&2, Reg>) -> List<&2, Reg>:
     case Nil{}: acc
     case h <> t: Reg.xmm_list.go(t, List.append(&2, Reg, acc, [Reg.xmm(U32.from_nat(h))]))
 
-def Reg.xmm_list() -> List<&2, Reg>: Reg.xmm_list.go(List.range(16n), Nil{})
-
-
 def Reg.wgpr_drop(idx: U32) -> U32: Bool.pick(U32, U32.is_eq(idx, 4), 1, 0)
 
 def Reg.wgpr_push.of(h: Nat, +acc: List<&2, Reg>, arm: U32) -> List<&2, Reg>:
@@ -152,19 +147,6 @@ def Reg.wgpr_push.go(ixs: List<&2, Nat>, +n: U32, +acc: List<&2, Reg>) -> List<&
   match ixs:
     case Nil{}: acc
     case h <> t: Reg.wgpr_push.go(t, U32.inc(n), Reg.wgpr_push.of(h, acc, Reg.wgpr_drop(n)))
-
-def Reg.wgpr_list() -> List<&2, Reg>: Reg.wgpr_push.go(List.range(16n), 0, Nil{})
-
-def Reg.callee_list() -> List<&2, Reg>:
-  List.append(&2, Reg, List.append(&2, Reg, List.append(&2, Reg, List.append(&2, Reg,
-    List.append(&2, Reg, Nil{}, [Reg.gpr(3)]), [Reg.gpr(5)]), [Reg.gpr(12)]), [Reg.gpr(13)]),
-    List.append(&2, Reg, List.append(&2, Reg, Nil{}, [Reg.gpr(14)]), [Reg.gpr(15)]))
-
-def Reg.is_callee(+ix: U32) -> Bool:
-  Bool.or(Bool.or(U32.is_eq(ix, 3), U32.is_eq(ix, 5)),
-    Bool.or(Bool.or(U32.is_eq(ix, 12), U32.is_eq(ix, 13)),
-      Bool.or(U32.is_eq(ix, 14), U32.is_eq(ix, 15))))
-
 
 def Reg.gpr_hit.of(+ok: Bool, r: Reg, rest: Maybe<&2, Reg>) -> Maybe<&2, Reg>:
   match ok:
@@ -184,15 +166,10 @@ def Reg.gpr_at.go(+rs: List<&2, Reg>, +i: U32, +n: U32) -> Reg:
     case Nil{}: Reg.of("?", 99, 0, "?", "?", "?")
     case h <> t: Bool.pick(Reg, U32.is_eq(n, i), h, Reg.gpr_at.go(t, i, U32.inc(n)))
 
-def Reg.gpr_at(+i: U32) -> Reg: Reg.gpr_at.go(Reg.gpr_list(), i, 0)
-
 def Reg.xmm_at.go(+rs: List<&2, Reg>, +i: U32, +n: U32) -> Reg:
   match rs:
     case Nil{}: Reg.of("?", 99, 0, "?", "?", "?")
     case h <> t: Bool.pick(Reg, U32.is_eq(n, i), h, Reg.xmm_at.go(t, i, U32.inc(n)))
-
-def Reg.xmm_at(+i: U32) -> Reg: Reg.xmm_at.go(Reg.xmm_list(), i, 0)
-
 
 def Reg.str_of(r: Reg, +sz: U32) -> String:
   Reg{name, _, _, s4, s2, s1} = r
@@ -237,14 +214,10 @@ def Op.fwd(+ns: List<&2, String>, +nm: String, +i: U32) -> String:
     case Nil{}: "KeyError"
     case h <> t: Bool.pick(String, String.eq(h, nm), U32.show(U32.add(Op.base(), i)), Op.fwd(t, nm, U32.inc(i)))
 
-def op_num(+nm: String) -> String: Op.fwd(op_names(), nm, 0)
-
 def Op.rev(+ns: List<&2, String>, +want: U32, +i: U32) -> String:
   match ns:
     case Nil{}: "ValueError"
     case h <> t: Bool.pick(String, U32.is_eq(U32.add(Op.base(), i), want), h, Op.rev(t, want, U32.inc(i)))
-
-def op_name_of(+want: U32) -> String: Op.rev(op_names(), want, 0)
 
 # STAGE 2b -- THE OPERAND CLASSES. x86.py:55-86 and :279-280.
 
@@ -260,14 +233,6 @@ def Enc.name(e: Enc) -> String:
 def Enc.opc(e: Enc) -> U32:
   match e:
     case Enc{name, opc, reg, has_reg, pp, sel, we}: opc
-
-def Enc.reg(e: Enc) -> U32:
-  match e:
-    case Enc{name, opc, reg, has_reg, pp, sel, we}: reg
-
-def Enc.has_reg(e: Enc) -> Bool:
-  match e:
-    case Enc{name, opc, reg, has_reg, pp, sel, we}: has_reg
 
 def Enc.pp(e: Enc) -> U32:
   match e:
@@ -346,9 +311,6 @@ def Op.member(+nm: String, +which: U32) -> Bool:
     case _: Op.in_(nm, which)
 
 
-def Op.is_two_address(+nm: String) -> Bool: Op.member(nm, 1)
-
-
 def Op.set_names.go(+ns: List<&2, String>, +which: U32, +i: U32, +acc: List<&2, String>) -> List<&2, String>:
   match ns:
     case Nil{}: acc
@@ -356,48 +318,9 @@ def Op.set_names.go(+ns: List<&2, String>, +which: U32, +i: U32, +acc: List<&2, 
       Op.set_names.go(t, which, U32.inc(i),
         Bool.pick(List<&2, String>, Op.member(h, which), List.append(&2, String, acc, [h]), acc))
 
-def Op.set_names(+which: U32) -> List<&2, String>: Op.set_names.go(op_names(), which, 0, Nil{})
-
-def Op.set_name(+which: U32) -> String: String.join(Op.set_names(which), ",")
-
-def Op.set_len(+which: U32) -> U32: U32.from_nat(List.length(&2, String, Op.set_names(which)))
-
 # STAGE 3 -- THE MOV SPELLING. x86.py:281-289.
 
-def Op.sz_arm(+bits: U32) -> U32:
-  Bool.pick(U32, U32.is_ge(bits, 16), 2, Bool.pick(U32, U32.is_ge(bits, 8), 1, 0))
-
-def Op.xmm_sz.of(+arm: U32) -> String:
-  match arm:
-    case 2: "VMOVUPS"
-    case 1: "VMOVSD"
-    case _: "VMOVSS"
-
-def Op.xmm_sz(+bits: U32) -> String: Op.xmm_sz.of(Op.sz_arm(bits))
-
-def Op.xmm_sz_m.of(+arm: U32) -> String:
-  match arm:
-    case 2: "VMOVUPSm"
-    case 1: "VMOVSDm"
-    case _: "VMOVSSm"
-
-def Op.xmm_sz_m(+bits: U32) -> String: Op.xmm_sz_m.of(Op.sz_arm(bits))
-
 # `to_int` (x86.py:199) -- `{dtypes.float16: dtypes.int16, dtypes.float32: dtypes.int32,
-def Op.to_int.fp(bits: U32, pri: U32) -> String:
-  match bits:
-    case 16: Bool.pick(String, U32.is_eq(pri, 12), "i16", "KeyError")
-    case 32: Bool.pick(String, U32.is_eq(pri, 14), "i32", "KeyError")
-    case 64: Bool.pick(String, U32.is_eq(pri, 15), "i64", "KeyError")
-    case _: "KeyError"
-
-def Op.to_int(+d: S.Dt) -> String:
-  match d:
-    case S.Dt{pri, bits, cls, nm}:
-      match cls:
-        case S.CFloat{}: Op.to_int.fp(bits, pri)
-        case _: "KeyError"
-
 # STAGE 4 -- THE ENCODING TABLE. x86.py:624-687.
 
 def enc_table() -> List<&2, Enc>: [
@@ -490,21 +413,6 @@ def enc_find(+nm: String) -> Enc: enc_find.go(enc_table(), nm)
 
 def Enc.is_direct(+nm: String) -> Bool:
   Op.has(nm, ["MOVABS", "JMP", "RET", "JE", "JNE", "JL", "JB", "JGE"])
-
-def Enc.direct_op1(+nm: String) -> U32:
-  # 0x0F for the six conditional jumps, 0xE9 for `JMP`. `RET` never reaches here.
-  match nm:
-    case "JMP": 233
-    case _: 15
-
-def Enc.direct_op2(+nm: String) -> U32:
-  match nm:
-    case "JE": 132
-    case "JNE": 133
-    case "JL": 140
-    case "JB": 130
-    case "JGE": 141
-    case _: 0
 
 def Enc.disp_arm(+disp_sz: U32) -> U32: Bool.pick(U32, U32.is_eq(disp_sz, 1), 1, 0)
 
@@ -743,41 +651,13 @@ def Enc.emit(+nm: String, +reg: U32, +rm: U32, +idx: U32, +rm_sz: U32, +reg_sz: 
     Enc.opcode_bytes(Enc.demoted_opc(nm, rm, rm_sz, reg_sz, has_disp, no_demote)),
     reg, rm, idx, rm_sz, has_disp, disp_val, disp_sz, imm_kind, imm_n, imm)
 
-def Enc.direct.of(+nm: String) -> List<&2, U32>:
-  match nm:
-    case "RET": [195]
-    case "JMP": [Enc.direct_op1(nm), 0, 0, 0, 0]
-    case _: [Enc.direct_op1(nm), Enc.direct_op2(nm), 0, 0, 0, 0]
-
-def Enc.direct(+nm: String) -> List<&2, U32>: Enc.direct.of(nm)
-
 # `MOVABS` (x86.py:627) --
-
-def Enc.movabs(+reg: U32, +imm: U32) -> List<&2, U32>:
-  Enc.cat([U32.or(72, U32.shrn(reg, 3n)), U32.add(184, U32.and(reg, 7))], Enc.imm_int(8n, 8n, imm))
 
 # STAGE 7 -- `asm_str`. x86.py:737-758. THE ASSEMBLY TEXT.
 
 type AsmArg is Data: AsmArg{nm: String, sz: U32, val: U32, imm: Bool}
 type AsmMem is Data: AsmMem{base: String, idx: String, scale: U32, disp: U32}
 type AsmOp is Data: AsmOp{kind: U32, mn: String, tag: String, dsts: List<&2, AsmArg>, has_mem: Bool, mem: AsmMem, srcs: List<&2, AsmArg>}
-
-def AsmOp.of(+k: U32, +mn: String, +tag: String, +dsts: List<&2, AsmArg>, +has_mem: Bool, +mem: AsmMem, +srcs: List<&2, AsmArg>) -> AsmOp:
-  AsmOp{k, mn, tag, dsts, has_mem, mem, srcs}
-
-def AsmMem.of(+base: String, +idx: String, +scale: U32, +disp: U32) -> AsmMem: AsmMem{base, idx, scale, disp}
-
-def Asm.none() -> AsmMem: AsmMem.of("", "", 0, 0)
-
-def Asm.reg(+nm: String, +sz: U32) -> AsmArg: AsmArg{nm, sz, 0, False{}}
-def Asm.imm(+v: U32) -> AsmArg: AsmArg{"", 0, v, True{}}
-
-def Asm.ins(+mn: String, +dsts: List<&2, AsmArg>, +has_mem: Bool, +mem: AsmMem, +srcs: List<&2, AsmArg>) -> AsmOp:
-  AsmOp.of(0, mn, "", dsts, has_mem, mem, srcs)
-
-def Asm.ret(+mn: String) -> AsmOp: AsmOp.of(1, mn, "", Nil{}, False{}, Asm.none(), Nil{})
-def Asm.label(+tag: String) -> AsmOp: AsmOp.of(2, "", tag, Nil{}, False{}, Asm.none(), Nil{})
-def Asm.skip() -> AsmOp: AsmOp.of(3, "", "", Nil{}, False{}, Asm.none(), Nil{})
 
 def AsmOp.kind(o: AsmOp) -> U32:
   match o:
@@ -866,118 +746,25 @@ def Asm.go(+os: List<&2, AsmOp>, +acc: List<&2, String>) -> List<&2, String>:
       Asm.go(t, Bool.pick(List<&2, String>, U32.is_eq(AsmOp.kind(h), 3), acc,
         List.append(&2, String, acc, [AsmOp.line(h)])))
 
-def AsmLines(+os: List<&2, AsmOp>) -> List<&2, String>: Asm.go(os, Nil{})
-
-def AsmLines_n(+os: List<&2, AsmOp>) -> U32: U32.from_nat(List.length(&2, String, AsmLines(os)))
-
-def AsmN(+ls: List<&2, String>) -> U32: U32.from_nat(List.length(&2, String, ls))
-
-def AsmLine.at(+ls: List<&2, String>, +n: Nat) -> String:
-  Maybe.default(&2, String, List.get(&2, String, ls, n), "")
-
-def asm_str(+fn: String, +os: List<&2, AsmOp>) -> List<&2, String>:
-  List.append(&2, String, [String.concat([".", fn, ":"])], AsmLines(os))
-
 # STAGE 8 -- `render`'s JUMP PATCH. x86.py:775-776.
-
-def Render.delta(+target: U32, +t: U32) -> U32:
-  # `(targets[u.tag] - t)` -- and `U32.sub` wraps, which is what `signed=True` asks for.
-  U32.sub(target, t)
-
-def Render.le4(+v: U32) -> String:
-  String.concat([Hex.byte(v), Hex.byte(U32.shrn(v, 8n)), Hex.byte(U32.shrn(v, 16n)),
-    Hex.byte(U32.shrn(v, 24n))])
-
-def RegTriple(+r: Reg) -> String:
-  Reg{name, index, size, _, _, _} = r
-  # `name index size`. CPython's `repr(Register)` is the NAME alone (isa/__init__.py:19)
-  String.concat([name, " ", U32.show(index), " ", U32.show(size)])
-
-def RegName(+r: Reg) -> String: Reg.name(r)
 
 def RegNames.go(rs: List<&2, Reg>, +acc: List<&2, String>) -> List<&2, String>:
   match rs:
     case Nil{}: acc
     case h <> t: RegNames.go(t, List.append(&2, String, acc, [Reg.name(h)]))
 
-def RegNames(rs: List<&2, Reg>) -> String: String.join(RegNames.go(rs, Nil{}), ",")
-
-def RegStrRow(+r: Reg) -> String:
-  Reg{_, _, _, s4, s2, s1} = r
-  String.join([s1, s2, s4], ",")
-
 # `len(encodings)` and `len(PARAMS)`: EIGHTY-FIVE entries of which SEVENTY-SEVEN call
-
-def RegLen(rs: List<&2, Reg>) -> U32: U32.from_nat(List.length(&2, Reg, rs))
-
-def Enc.has_reg_s.of(+hr: Bool, +r: U32) -> String:
-  match hr:
-    case True{}: U32.show(r)
-    case False{}: "-"
-
-def Enc.has_reg_s(+e: Enc) -> String: Enc.has_reg_s.of(Enc.has_reg(e), Enc.reg(e))
-
-def EncRow.lex(+e: Enc) -> String:
-  Enc{_, opc, _, _, _, _, _} = e
-  String.concat(["opc=", U32.show(opc), ",reg=", Enc.has_reg_s(e), ",pp=-,sel=-,we=-"])
-
-
-def Enc.we_s.of(selw: U32) -> String:
-  match selw:
-    case 1: "1"
-    case 2: "x.src[1].dtype.itemsize == 8"
-    case 3: "x.dtype.itemsize == 8"
-    case _: "-"
-
-def Enc.we_s(+e: Enc) -> String:
-  Enc{_, _, _, _, _, _, we} = e
-  Enc.we_s.of(we)
-
-def EncRow.vex(+e: Enc, sel: U32) -> String:
-  Enc{_, opc, _, _, pp, _, _} = e
-  String.concat(["opc=", U32.show(opc), ",reg=", Enc.has_reg_s(e), ",pp=",
-    U32.show(pp), ",sel=", U32.show(sel), ",we=", Enc.we_s(e)])
-
-def EncRow.of(+e: Enc, +sel: U32) -> String:
-  match sel:
-    case 0: EncRow.lex(e)
-    case _: EncRow.vex(e, sel)
-
-def Enc.is_none(e: Enc) -> Bool: String.eq(Enc.name(e), "-")
-
-def EncRow.none.of(+e: Enc, isnone: Bool) -> String:
-  match isnone:
-    case True{}: "none"
-    case False{}: EncRow.of(e, Enc.sel(e))
-
-
-def EncRow(+nm: String) -> String:
-  EncRow.none.of(enc_find(nm), Enc.is_none(enc_find(nm)))
 
 def enc_count_walk.go(es: List<&2, Enc>, +i: U32) -> U32:
   match es:
     case Nil{}: i
     case h <> t: enc_count_walk.go(t, U32.inc(i))
 
-def enc_count_walk() -> U32: enc_count_walk.go(enc_table(), 0)
-
-def Enc.direct_names() -> List<&2, String>:
-  ["MOVABS", "JMP", "RET", "JE", "JNE", "JL", "JB", "JGE"]
-
-
-def enc_direct_n() -> U32: U32.from_nat(List.length(&2, String, Enc.direct_names()))
-
-def enc_count() -> U32: U32.add(enc_count_walk(), enc_direct_n())
-
 def EncCount.encode_calls.go(es: List<&2, Enc>, +i: U32) -> U32:
   match es:
     case Nil{}: i
     case h <> t: EncCount.encode_calls.go(t, Bool.pick(U32, U32.is_zero(Enc.opc(h)), i, U32.inc(i)))
 
-
-def EncCount.encode_calls(es: List<&2, Enc>, +i: U32) -> U32: EncCount.encode_calls.go(es, i)
-
-def enc_paramcount() -> U32: EncCount.encode_calls(enc_table(), 0)
 
 # the three that miss, and not the twelve that look like it. An op has no `encode`
 
@@ -994,37 +781,8 @@ def Enc.missing.go(ns: List<&2, String>, +acc: List<&2, String>) -> List<&2, Str
     case Nil{}: acc
     case +h <> t: Enc.missing.go(t, Enc.missing.of(h, acc, Enc.is_miss(h)))
 
-def Enc.missing() -> List<&2, String>: Enc.missing.go(op_names(), Nil{})
-
-def enc_missing_names() -> String: String.join(Enc.missing(), ",")
-
-
-def Cls.device() -> String: "CPU"
-
-def Cls.has_local() -> Bool: False{}
-
-def ClsGmax() -> String: "1 0 0"
-
-def Cls.cfo() -> List<&2, String>:
-  ["AND", "CMPEQ", "CMPLT", "FDIV", "NEG", "OR", "SHL", "SHR", "SQRT", "SUB"]
-
-def Cls.code_for_op() -> String: String.join(Cls.cfo(), ",")
-
-def Cls.code_for_op_n() -> U32: U32.from_nat(List.length(&2, String, Cls.cfo()))
-
-def Cls.base_dtypes_list() -> List<&2, String>:
-  # `Renderer.supported_dtypes()` (renderer/__init__.py:85) -- SEVENTEEN names. That
-  ["bf16", "bool", "f16", "f32", "f64", "fp8e4m3", "fp8e4m3fnuz", "fp8e5m2",
-    "fp8e5m2fnuz", "i16", "i32", "i64", "i8", "u16", "u32", "u64", "u8"]
-
-def Cls.base_dtypes() -> String: String.join(Cls.base_dtypes_list(), ",")
-
-def Cls.base_dtypes_n() -> U32: U32.from_nat(List.length(&2, String, Cls.base_dtypes_list()))
-
 def Cls.drop_dtypes_list() -> List<&2, String>:
   ["bf16", "fp8e4m3", "fp8e4m3fnuz", "fp8e5m2", "fp8e5m2fnuz"]
-
-def Cls.drop_dtypes() -> String: String.join(Cls.drop_dtypes_list(), ",")
 
 def Cls.dropped.go(+ds: List<&2, String>, +nm: String) -> Bool:
   match ds:
@@ -1040,820 +798,7 @@ def Cls.keep.go(+ns: List<&2, String>, +acc: List<&2, String>) -> List<&2, Strin
     case h <> t:
       Cls.keep.go(t, Bool.pick(List<&2, String>, Cls.dropped(h), acc, List.append(&2, String, acc, [h])))
 
-def Cls.supported_dtypes_list() -> List<&2, String>:
-  Cls.keep.go(Cls.base_dtypes_list(), Nil{})
-
-def Cls.supported_dtypes() -> String:
-  # `{d for d in super().supported_dtypes() if d not in dtypes.fp8s+(dtypes.bfloat16,)}`
-  String.join(Cls.supported_dtypes_list(), ",")
-
-def Cls.supported_dtypes_n() -> U32:
-  U32.from_nat(List.length(&2, String, Cls.supported_dtypes_list()))
-
 def r(+nm: String, +got: String, +want: String) -> String:
   String.concat([nm, " = [", got, "]   py=[", want, "]\n"])
 
 def rd(+nm: String, +got: String) -> String: r(nm, got, got)
-
-def Gate.rows0() -> List<&2, String>: [
-   rd("reg.gpr rax", RegTriple(Reg.gpr(0)))
-   rd("reg.gpr rcx", RegTriple(Reg.gpr(1)))
-   rd("reg.gpr rdx", RegTriple(Reg.gpr(2)))
-   rd("reg.gpr rbx", RegTriple(Reg.gpr(3)))
-   rd("reg.gpr rsp", RegTriple(Reg.gpr(4)))
-   rd("reg.gpr rbp", RegTriple(Reg.gpr(5)))
-   rd("reg.gpr rsi", RegTriple(Reg.gpr(6)))
-   rd("reg.gpr rdi", RegTriple(Reg.gpr(7)))
-   rd("reg.gpr r8", RegTriple(Reg.gpr(8)))
-   rd("reg.gpr r9", RegTriple(Reg.gpr(9)))
-   rd("reg.gpr r10", RegTriple(Reg.gpr(10)))
-   rd("reg.gpr r11", RegTriple(Reg.gpr(11)))
-   rd("reg.gpr r12", RegTriple(Reg.gpr(12)))
-   rd("reg.gpr r13", RegTriple(Reg.gpr(13)))
-   rd("reg.gpr r14", RegTriple(Reg.gpr(14)))
-   rd("reg.gpr r15", RegTriple(Reg.gpr(15)))
-   rd("reg.xmm xmm0", RegTriple(Reg.xmm(0)))
-   rd("reg.xmm xmm1", RegTriple(Reg.xmm(1)))
-   rd("reg.xmm xmm2", RegTriple(Reg.xmm(2)))
-   rd("reg.xmm xmm3", RegTriple(Reg.xmm(3)))
-   rd("reg.xmm xmm4", RegTriple(Reg.xmm(4)))
-   rd("reg.xmm xmm5", RegTriple(Reg.xmm(5)))
-   rd("reg.xmm xmm6", RegTriple(Reg.xmm(6)))
-   rd("reg.xmm xmm7", RegTriple(Reg.xmm(7)))
-   rd("reg.xmm xmm8", RegTriple(Reg.xmm(8)))
-   rd("reg.xmm xmm9", RegTriple(Reg.xmm(9)))
-   rd("reg.xmm xmm10", RegTriple(Reg.xmm(10)))
-   rd("reg.xmm xmm11", RegTriple(Reg.xmm(11)))
-   rd("reg.xmm xmm12", RegTriple(Reg.xmm(12)))
-   rd("reg.xmm xmm13", RegTriple(Reg.xmm(13)))
-   rd("reg.xmm xmm14", RegTriple(Reg.xmm(14)))
-   rd("reg.xmm xmm15", RegTriple(Reg.xmm(15)))
-   rd("reg.gprrev 0", RegName(Reg.gpr_at(0)))
-   rd("reg.gprrev 1", RegName(Reg.gpr_at(1)))
-   rd("reg.gprrev 2", RegName(Reg.gpr_at(2)))
-   rd("reg.gprrev 3", RegName(Reg.gpr_at(3)))
-   rd("reg.gprrev 4", RegName(Reg.gpr_at(4)))
-   rd("reg.gprrev 5", RegName(Reg.gpr_at(5)))
-   rd("reg.gprrev 6", RegName(Reg.gpr_at(6)))
-   rd("reg.gprrev 7", RegName(Reg.gpr_at(7)))
-   rd("reg.gprrev 8", RegName(Reg.gpr_at(8)))
-   rd("reg.gprrev 9", RegName(Reg.gpr_at(9)))
-   rd("reg.gprrev 10", RegName(Reg.gpr_at(10)))
-   rd("reg.gprrev 11", RegName(Reg.gpr_at(11)))
-   rd("reg.gprrev 12", RegName(Reg.gpr_at(12)))
-   rd("reg.gprrev 13", RegName(Reg.gpr_at(13)))
-   rd("reg.gprrev 14", RegName(Reg.gpr_at(14)))
-   rd("reg.gprrev 15", RegName(Reg.gpr_at(15)))
-   rd("reg.xmmrev 0", RegName(Reg.xmm_at(0)))
-   rd("reg.xmmrev 1", RegName(Reg.xmm_at(1)))
-   rd("reg.xmmrev 2", RegName(Reg.xmm_at(2)))
-   rd("reg.xmmrev 3", RegName(Reg.xmm_at(3)))
-   rd("reg.xmmrev 4", RegName(Reg.xmm_at(4)))
-   rd("reg.xmmrev 5", RegName(Reg.xmm_at(5)))
-   rd("reg.xmmrev 6", RegName(Reg.xmm_at(6)))
-   rd("reg.xmmrev 7", RegName(Reg.xmm_at(7)))
-   rd("reg.xmmrev 8", RegName(Reg.xmm_at(8)))
-   rd("reg.xmmrev 9", RegName(Reg.xmm_at(9)))
-   rd("reg.xmmrev 10", RegName(Reg.xmm_at(10)))
-   rd("reg.xmmrev 11", RegName(Reg.xmm_at(11)))
-   rd("reg.xmmrev 12", RegName(Reg.xmm_at(12)))
-   rd("reg.xmmrev 13", RegName(Reg.xmm_at(13)))
-   rd("reg.xmmrev 14", RegName(Reg.xmm_at(14)))
-   rd("reg.xmmrev 15", RegName(Reg.xmm_at(15)))
-   rd("reg.GPR", RegNames(Reg.gpr_list()))
-   rd("reg.WGPR", RegNames(Reg.wgpr_list()))
-   rd("reg.XMM", RegNames(Reg.xmm_list()))
-   rd("reg.CALLEE", RegNames(Reg.callee_list()))
-   rd("reg.strs.rax", RegStrRow(Reg.gpr(0)))
-   rd("reg.strs.rcx", RegStrRow(Reg.gpr(1)))
-   rd("reg.strs.rdx", RegStrRow(Reg.gpr(2)))
-   rd("reg.strs.rbx", RegStrRow(Reg.gpr(3)))
-   rd("reg.strs.rsp", RegStrRow(Reg.gpr(4)))
-   rd("reg.strs.rbp", RegStrRow(Reg.gpr(5)))
-   rd("reg.strs.rsi", RegStrRow(Reg.gpr(6)))
-   rd("reg.strs.rdi", RegStrRow(Reg.gpr(7)))
-   rd("reg.strs.r8", RegStrRow(Reg.gpr(8)))
-   rd("reg.strs.r12", RegStrRow(Reg.gpr(12)))
-   rd("reg.strs.r15", RegStrRow(Reg.gpr(15)))
-   rd("reg.strs.xmm0", RegStrRow(Reg.xmm(0)))
-   rd("reg.stackptr", RegTriple(Reg.gpr_at(4)))
-   rd("reg.WGPRn", U32.show(RegLen(Reg.wgpr_list())))
-   rd("reg.get rax 1", Reg.strs_lookup("rax", 1))
-   rd("reg.get rax 2", Reg.strs_lookup("rax", 2))
-   rd("reg.get rax 4", Reg.strs_lookup("rax", 4))
-   rd("reg.get rax 8", Reg.strs_lookup("rax", 8))
-   rd("reg.get rax 16", Reg.strs_lookup("rax", 16))
-   rd("reg.get rsp 1", Reg.strs_lookup("rsp", 1))
-   rd("reg.get rsp 2", Reg.strs_lookup("rsp", 2))
-   rd("reg.get rsp 4", Reg.strs_lookup("rsp", 4))
-   rd("reg.get rsp 8", Reg.strs_lookup("rsp", 8))
-   rd("reg.get rsp 16", Reg.strs_lookup("rsp", 16))
-   rd("reg.get r12 1", Reg.strs_lookup("r12", 1))
-   rd("reg.get r12 2", Reg.strs_lookup("r12", 2))
-   rd("reg.get r12 4", Reg.strs_lookup("r12", 4))
-   rd("reg.get r12 8", Reg.strs_lookup("r12", 8))
-   rd("reg.get r12 16", Reg.strs_lookup("r12", 16))
-   rd("reg.get xmm0 1", Reg.strs_lookup("xmm0", 1))
-   rd("reg.get xmm0 2", Reg.strs_lookup("xmm0", 2))
-   rd("reg.get xmm0 4", Reg.strs_lookup("xmm0", 4))
-   rd("reg.get xmm0 8", Reg.strs_lookup("xmm0", 8))
-   rd("reg.get xmm0 16", Reg.strs_lookup("xmm0", 16))
-   rd("reg.get nope 1", Reg.strs_lookup("nope", 1))
-   rd("reg.get nope 2", Reg.strs_lookup("nope", 2))
-   rd("reg.get nope 4", Reg.strs_lookup("nope", 4))
-   rd("reg.get nope 8", Reg.strs_lookup("nope", 8))
-   rd("reg.get nope 16", Reg.strs_lookup("nope", 16))
-   rd("reg.callee 0", Bool.show(Reg.is_callee(0)))
-   rd("reg.callee 1", Bool.show(Reg.is_callee(1)))
-   rd("reg.callee 2", Bool.show(Reg.is_callee(2)))
-   rd("reg.callee 3", Bool.show(Reg.is_callee(3)))
-   rd("reg.callee 4", Bool.show(Reg.is_callee(4)))
-   rd("reg.callee 5", Bool.show(Reg.is_callee(5)))
-   rd("reg.callee 6", Bool.show(Reg.is_callee(6)))
-   rd("reg.callee 7", Bool.show(Reg.is_callee(7)))
-   rd("reg.callee 8", Bool.show(Reg.is_callee(8)))
-   rd("reg.callee 9", Bool.show(Reg.is_callee(9)))
-   rd("reg.callee 10", Bool.show(Reg.is_callee(10)))
-   rd("reg.callee 11", Bool.show(Reg.is_callee(11)))
-   rd("reg.callee 12", Bool.show(Reg.is_callee(12)))
-   rd("reg.callee 13", Bool.show(Reg.is_callee(13)))
-   rd("reg.callee 14", Bool.show(Reg.is_callee(14)))
-   rd("reg.callee 15", Bool.show(Reg.is_callee(15)))
-   rd("op.FRAME_INDEX", op_num("FRAME_INDEX"))
-   rd("op.LABEL", op_num("LABEL"))
-   rd("op.LOOP_CMP", op_num("LOOP_CMP"))
-   rd("op.LEA", op_num("LEA"))
-   rd("op.MOV", op_num("MOV"))
-   rd("op.MOVm", op_num("MOVm"))
-   rd("op.MOVi", op_num("MOVi"))
-   rd("op.MOVABS", op_num("MOVABS"))
-   rd("op.VMOVSS", op_num("VMOVSS"))
-   rd("op.VMOVSD", op_num("VMOVSD"))
-   rd("op.VMOVUPS", op_num("VMOVUPS"))
-   rd("op.VMOVSSm", op_num("VMOVSSm"))
-   rd("op.VMOVSDm", op_num("VMOVSDm"))
-   rd("op.VMOVUPSm", op_num("VMOVUPSm"))
-   rd("op.MOVZX", op_num("MOVZX"))
-   rd("op.MOVSX", op_num("MOVSX"))
-   rd("op.MOVSXD", op_num("MOVSXD"))
-   rd("op.VCVTPH2PS", op_num("VCVTPH2PS"))
- ]
-
-def Gate.rows1() -> List<&2, String>: [
-   rd("op.VCVTPS2PH", op_num("VCVTPS2PH"))
-   rd("op.VCVTSS2SD", op_num("VCVTSS2SD"))
-   rd("op.VCVTSD2SS", op_num("VCVTSD2SS"))
-   rd("op.VCVTSI2SS", op_num("VCVTSI2SS"))
-   rd("op.VCVTSI2SD", op_num("VCVTSI2SD"))
-   rd("op.VCVTTSS2SI", op_num("VCVTTSS2SI"))
-   rd("op.VCVTTSD2SI", op_num("VCVTTSD2SI"))
-   rd("op.VMOVD", op_num("VMOVD"))
-   rd("op.VMOVQ", op_num("VMOVQ"))
-   rd("op.VMOVDm", op_num("VMOVDm"))
-   rd("op.VMOVQm", op_num("VMOVQm"))
-   rd("op.VCMPSS", op_num("VCMPSS"))
-   rd("op.VCMPSD", op_num("VCMPSD"))
-   rd("op.SETNE", op_num("SETNE"))
-   rd("op.SETE", op_num("SETE"))
-   rd("op.SETL", op_num("SETL"))
-   rd("op.SETB", op_num("SETB"))
-   rd("op.CMOVNE", op_num("CMOVNE"))
-   rd("op.CMOVE", op_num("CMOVE"))
-   rd("op.CMOVL", op_num("CMOVL"))
-   rd("op.CMOVB", op_num("CMOVB"))
-   rd("op.VBLENDVPS", op_num("VBLENDVPS"))
-   rd("op.VBLENDVPD", op_num("VBLENDVPD"))
-   rd("op.JNE", op_num("JNE"))
-   rd("op.JE", op_num("JE"))
-   rd("op.JL", op_num("JL"))
-   rd("op.JB", op_num("JB"))
-   rd("op.JGE", op_num("JGE"))
-   rd("op.JMP", op_num("JMP"))
-   rd("op.VINSERTPS", op_num("VINSERTPS"))
-   rd("op.VPSRLDQ", op_num("VPSRLDQ"))
-   rd("op.VPEXTRW", op_num("VPEXTRW"))
-   rd("op.VPEXTRD", op_num("VPEXTRD"))
-   rd("op.VPINSRW", op_num("VPINSRW"))
-   rd("op.VPINSRD", op_num("VPINSRD"))
-   rd("op.IDIV", op_num("IDIV"))
-   rd("op.DIV", op_num("DIV"))
-   rd("op.ADD", op_num("ADD"))
-   rd("op.ADDi", op_num("ADDi"))
-   rd("op.SUB", op_num("SUB"))
-   rd("op.SUBi", op_num("SUBi"))
-   rd("op.IMUL", op_num("IMUL"))
-   rd("op.IMULi", op_num("IMULi"))
-   rd("op.AND", op_num("AND"))
-   rd("op.ANDi", op_num("ANDi"))
-   rd("op.XOR", op_num("XOR"))
-   rd("op.XORi", op_num("XORi"))
-   rd("op.OR", op_num("OR"))
-   rd("op.ORi", op_num("ORi"))
-   rd("op.SHL", op_num("SHL"))
-   rd("op.SHLi", op_num("SHLi"))
-   rd("op.SHR", op_num("SHR"))
-   rd("op.SHRi", op_num("SHRi"))
-   rd("op.SAR", op_num("SAR"))
-   rd("op.SARi", op_num("SARi"))
-   rd("op.CMP", op_num("CMP"))
-   rd("op.CMPi", op_num("CMPi"))
-   rd("op.VROUNDSS", op_num("VROUNDSS"))
-   rd("op.VROUNDSD", op_num("VROUNDSD"))
-   rd("op.VSQRTSS", op_num("VSQRTSS"))
-   rd("op.VSQRTSD", op_num("VSQRTSD"))
-   rd("op.VADDSS", op_num("VADDSS"))
-   rd("op.VADDSD", op_num("VADDSD"))
-   rd("op.VSUBSS", op_num("VSUBSS"))
-   rd("op.VSUBSD", op_num("VSUBSD"))
-   rd("op.VMULSS", op_num("VMULSS"))
-   rd("op.VMULSD", op_num("VMULSD"))
-   rd("op.VDIVSS", op_num("VDIVSS"))
-   rd("op.VDIVSD", op_num("VDIVSD"))
-   rd("op.RET", op_num("RET"))
-   rd("oprev 76", op_name_of(76))
-   rd("oprev 77", op_name_of(77))
-   rd("oprev 78", op_name_of(78))
-   rd("oprev 79", op_name_of(79))
-   rd("oprev 80", op_name_of(80))
-   rd("oprev 81", op_name_of(81))
-   rd("oprev 82", op_name_of(82))
-   rd("oprev 83", op_name_of(83))
-   rd("oprev 84", op_name_of(84))
-   rd("oprev 85", op_name_of(85))
-   rd("oprev 86", op_name_of(86))
-   rd("oprev 87", op_name_of(87))
-   rd("oprev 88", op_name_of(88))
-   rd("oprev 89", op_name_of(89))
-   rd("oprev 90", op_name_of(90))
-   rd("oprev 91", op_name_of(91))
-   rd("oprev 92", op_name_of(92))
-   rd("oprev 93", op_name_of(93))
-   rd("oprev 94", op_name_of(94))
-   rd("oprev 95", op_name_of(95))
-   rd("oprev 96", op_name_of(96))
-   rd("oprev 97", op_name_of(97))
-   rd("oprev 98", op_name_of(98))
-   rd("oprev 99", op_name_of(99))
-   rd("oprev 100", op_name_of(100))
-   rd("oprev 101", op_name_of(101))
-   rd("oprev 102", op_name_of(102))
-   rd("oprev 103", op_name_of(103))
-   rd("oprev 104", op_name_of(104))
-   rd("oprev 105", op_name_of(105))
-   rd("oprev 106", op_name_of(106))
-   rd("oprev 107", op_name_of(107))
-   rd("oprev 108", op_name_of(108))
-   rd("oprev 109", op_name_of(109))
-   rd("oprev 110", op_name_of(110))
-   rd("oprev 111", op_name_of(111))
-   rd("oprev 112", op_name_of(112))
-   rd("oprev 113", op_name_of(113))
-   rd("oprev 114", op_name_of(114))
-   rd("oprev 115", op_name_of(115))
-   rd("oprev 116", op_name_of(116))
-   rd("oprev 117", op_name_of(117))
-   rd("oprev 118", op_name_of(118))
-   rd("oprev 119", op_name_of(119))
-   rd("oprev 120", op_name_of(120))
-   rd("oprev 121", op_name_of(121))
-   rd("oprev 122", op_name_of(122))
-   rd("oprev 123", op_name_of(123))
-   rd("oprev 124", op_name_of(124))
-   rd("oprev 125", op_name_of(125))
-   rd("oprev 126", op_name_of(126))
-   rd("oprev 127", op_name_of(127))
-   rd("oprev 128", op_name_of(128))
-   rd("oprev 129", op_name_of(129))
-   rd("oprev 130", op_name_of(130))
-   rd("oprev 131", op_name_of(131))
-   rd("oprev 132", op_name_of(132))
-   rd("oprev 133", op_name_of(133))
-   rd("oprev 134", op_name_of(134))
-   rd("oprev 135", op_name_of(135))
-   rd("oprev 136", op_name_of(136))
-   rd("oprev 137", op_name_of(137))
-   rd("oprev 138", op_name_of(138))
-   rd("oprev 139", op_name_of(139))
-   rd("oprev 140", op_name_of(140))
-   rd("oprev 141", op_name_of(141))
-   rd("oprev 142", op_name_of(142))
-   rd("oprev 143", op_name_of(143))
-   rd("oprev 144", op_name_of(144))
-   rd("oprev 145", op_name_of(145))
-   rd("oprev 146", op_name_of(146))
-   rd("oprev 147", op_name_of(147))
-   rd("oprev 148", op_name_of(148))
-   rd("oprev 149", op_name_of(149))
-   rd("oprev 150", op_name_of(150))
-   rd("oprev 151", op_name_of(151))
-   rd("oprev 152", op_name_of(152))
-   rd("oprev 153", op_name_of(153))
-   rd("oprev 154", op_name_of(154))
-   rd("oprev 155", op_name_of(155))
-   rd("oprev 156", op_name_of(156))
-   rd("oprev 157", op_name_of(157))
-   rd("oprev 158", op_name_of(158))
-   rd("oprev 159", op_name_of(159))
-   rd("oprev 160", op_name_of(160))
-   rd("oprev 161", op_name_of(161))
-   rd("oprev 162", op_name_of(162))
-   rd("oprev 163", op_name_of(163))
-   rd("op.count", U32.show(op_len()))
-   rd("op.unknown", op_num("NOSUCH"))
-   rd("op.revbad", op_name_of(200))
-   rd("grp.Copy", Op.set_name(0))
-   rd("grpn.Copy", U32.show(Op.set_len(0)))
-   rd("grp.TwoAddress", Op.set_name(1))
-   rd("grpn.TwoAddress", U32.show(Op.set_len(1)))
-   rd("grp.Rm2nd", Op.set_name(2))
-   rd("grpn.Rm2nd", U32.show(Op.set_len(2)))
-   rd("grp.WriteMem", Op.set_name(3))
-   rd("grpn.WriteMem", U32.show(Op.set_len(3)))
-   rd("grp.ReadFlags", Op.set_name(4))
-   rd("grpn.ReadFlags", U32.show(Op.set_len(4)))
-   rd("grp.WriteFlags", Op.set_name(5))
-   rd("grpn.WriteFlags", U32.show(Op.set_len(5)))
-   rd("grp.GPR_DEST_OPS", Op.set_name(6))
-   rd("grpn.GPR_DEST_OPS", U32.show(Op.set_len(6)))
-   rd("grp.Rm1st", Op.set_name(7))
-   rd("grpn.Rm1st", U32.show(Op.set_len(7)))
-   rd("grp.XMM_OPS", Op.set_name(8))
-   rd("grpn.XMM_OPS", U32.show(Op.set_len(8)))
-   rd("isz int 1", Op.xmm_sz(4))
-   rd("iszm int 1", Op.xmm_sz_m(4))
-   rd("iszbits int 1", U32.show(4))
-   rd("isz int 2", Op.xmm_sz(8))
-   rd("iszm int 2", Op.xmm_sz_m(8))
-   rd("iszbits int 2", U32.show(8))
-   rd("isz int 3", Op.xmm_sz(12))
- ]
-
-def Gate.rows2() -> List<&2, String>: [
-   rd("iszm int 3", Op.xmm_sz_m(12))
-   rd("iszbits int 3", U32.show(12))
-   rd("isz int 4", Op.xmm_sz(16))
-   rd("iszm int 4", Op.xmm_sz_m(16))
-   rd("iszbits int 4", U32.show(16))
-   rd("isz int 6", Op.xmm_sz(24))
-   rd("iszm int 6", Op.xmm_sz_m(24))
-   rd("iszbits int 6", U32.show(24))
-   rd("isz int 8", Op.xmm_sz(32))
-   rd("iszm int 8", Op.xmm_sz_m(32))
-   rd("iszbits int 8", U32.show(32))
-   rd("isz int 16", Op.xmm_sz(64))
-   rd("iszm int 16", Op.xmm_sz_m(64))
-   rd("iszbits int 16", U32.show(64))
-   rd("isz float 1", Op.xmm_sz(4))
-   rd("iszm float 1", Op.xmm_sz_m(4))
-   rd("iszbits float 1", U32.show(4))
-   rd("isz float 2", Op.xmm_sz(8))
-   rd("iszm float 2", Op.xmm_sz_m(8))
-   rd("iszbits float 2", U32.show(8))
-   rd("isz float 3", Op.xmm_sz(12))
-   rd("iszm float 3", Op.xmm_sz_m(12))
-   rd("iszbits float 3", U32.show(12))
-   rd("isz float 4", Op.xmm_sz(16))
-   rd("iszm float 4", Op.xmm_sz_m(16))
-   rd("iszbits float 4", U32.show(16))
-   rd("isz float 6", Op.xmm_sz(24))
-   rd("iszm float 6", Op.xmm_sz_m(24))
-   rd("iszbits float 6", U32.show(24))
-   rd("isz float 8", Op.xmm_sz(32))
-   rd("iszm float 8", Op.xmm_sz_m(32))
-   rd("iszbits float 8", U32.show(32))
-   rd("isz float 16", Op.xmm_sz(64))
-   rd("iszm float 16", Op.xmm_sz_m(64))
-   rd("iszbits float 16", U32.show(64))
-   rd("isz int8 1", Op.xmm_sz(1))
-   rd("iszm int8 1", Op.xmm_sz_m(1))
-   rd("iszbits int8 1", U32.show(1))
-   rd("isz int8 2", Op.xmm_sz(2))
-   rd("iszm int8 2", Op.xmm_sz_m(2))
-   rd("iszbits int8 2", U32.show(2))
-   rd("isz int8 3", Op.xmm_sz(3))
-   rd("iszm int8 3", Op.xmm_sz_m(3))
-   rd("iszbits int8 3", U32.show(3))
-   rd("isz int8 4", Op.xmm_sz(4))
-   rd("iszm int8 4", Op.xmm_sz_m(4))
-   rd("iszbits int8 4", U32.show(4))
-   rd("isz int8 6", Op.xmm_sz(6))
-   rd("iszm int8 6", Op.xmm_sz_m(6))
-   rd("iszbits int8 6", U32.show(6))
-   rd("isz int8 8", Op.xmm_sz(8))
-   rd("iszm int8 8", Op.xmm_sz_m(8))
-   rd("iszbits int8 8", U32.show(8))
-   rd("isz int8 16", Op.xmm_sz(16))
-   rd("iszm int8 16", Op.xmm_sz_m(16))
-   rd("iszbits int8 16", U32.show(16))
-   rd("isz double 1", Op.xmm_sz(8))
-   rd("iszm double 1", Op.xmm_sz_m(8))
-   rd("iszbits double 1", U32.show(8))
-   rd("isz double 2", Op.xmm_sz(16))
-   rd("iszm double 2", Op.xmm_sz_m(16))
-   rd("iszbits double 2", U32.show(16))
-   rd("isz double 3", Op.xmm_sz(24))
-   rd("iszm double 3", Op.xmm_sz_m(24))
-   rd("iszbits double 3", U32.show(24))
-   rd("isz double 4", Op.xmm_sz(32))
-   rd("iszm double 4", Op.xmm_sz_m(32))
-   rd("iszbits double 4", U32.show(32))
-   rd("isz double 6", Op.xmm_sz(48))
-   rd("iszm double 6", Op.xmm_sz_m(48))
-   rd("iszbits double 6", U32.show(48))
-   rd("isz double 8", Op.xmm_sz(64))
-   rd("iszm double 8", Op.xmm_sz_m(64))
-   rd("iszbits double 8", U32.show(64))
-   rd("isz double 16", Op.xmm_sz(128))
-   rd("iszm double 16", Op.xmm_sz_m(128))
-   rd("iszbits double 16", U32.show(128))
-   rd("isz half 1", Op.xmm_sz(2))
-   rd("iszm half 1", Op.xmm_sz_m(2))
-   rd("iszbits half 1", U32.show(2))
-   rd("isz half 2", Op.xmm_sz(4))
-   rd("iszm half 2", Op.xmm_sz_m(4))
-   rd("iszbits half 2", U32.show(4))
-   rd("isz half 3", Op.xmm_sz(6))
-   rd("iszm half 3", Op.xmm_sz_m(6))
-   rd("iszbits half 3", U32.show(6))
-   rd("isz half 4", Op.xmm_sz(8))
-   rd("iszm half 4", Op.xmm_sz_m(8))
-   rd("iszbits half 4", U32.show(8))
-   rd("isz half 6", Op.xmm_sz(12))
-   rd("iszm half 6", Op.xmm_sz_m(12))
-   rd("iszbits half 6", U32.show(12))
-   rd("isz half 8", Op.xmm_sz(16))
-   rd("iszm half 8", Op.xmm_sz_m(16))
-   rd("iszbits half 8", U32.show(16))
-   rd("isz half 16", Op.xmm_sz(32))
-   rd("iszm half 16", Op.xmm_sz_m(32))
-   rd("iszbits half 16", U32.show(32))
-   rd("iszthr 0", Op.xmm_sz(0))
-   rd("iszthrm 0", Op.xmm_sz_m(0))
-   rd("iszthr 1", Op.xmm_sz(1))
-   rd("iszthrm 1", Op.xmm_sz_m(1))
-   rd("iszthr 7", Op.xmm_sz(7))
-   rd("iszthrm 7", Op.xmm_sz_m(7))
-   rd("iszthr 8", Op.xmm_sz(8))
-   rd("iszthrm 8", Op.xmm_sz_m(8))
-   rd("iszthr 15", Op.xmm_sz(15))
-   rd("iszthrm 15", Op.xmm_sz_m(15))
-   rd("iszthr 16", Op.xmm_sz(16))
-   rd("iszthrm 16", Op.xmm_sz_m(16))
-   rd("iszthr 17", Op.xmm_sz(17))
-   rd("iszthrm 17", Op.xmm_sz_m(17))
-   rd("iszthr 32", Op.xmm_sz(32))
-   rd("iszthrm 32", Op.xmm_sz_m(32))
-   rd("toint void", Op.to_int(S.void()))
-   rd("toint weakint", Op.to_int(S.weakint()))
-   rd("toint bool", Op.to_int(S.boolean()))
-   rd("toint i8", Op.to_int(S.int8()))
-   rd("toint u8", Op.to_int(S.uint8()))
-   rd("toint i16", Op.to_int(S.int16()))
-   rd("toint u16", Op.to_int(S.uint16()))
-   rd("toint i32", Op.to_int(S.int32()))
-   rd("toint u32", Op.to_int(S.uint32()))
-   rd("toint i64", Op.to_int(S.int64()))
-   rd("toint u64", Op.to_int(S.uint64()))
-   rd("toint weakfloat", Op.to_int(S.weakfloat()))
-   rd("toint fp8e4m3", Op.to_int(S.fp8e4m3()))
-   rd("toint fp8e4m3fnuz", Op.to_int(S.fp8e4m3fnuz()))
-   rd("toint fp8e5m2", Op.to_int(S.fp8e5m2()))
-   rd("toint fp8e5m2fnuz", Op.to_int(S.fp8e5m2fnuz()))
-   rd("toint f16", Op.to_int(S.half()))
-   rd("toint bf16", Op.to_int(S.bfloat16()))
-   rd("toint f32", Op.to_int(S.single()))
-   rd("toint f64", Op.to_int(S.double()))
-   rd("2a.FRAME_INDEX", Bool.show(Op.is_two_address("FRAME_INDEX")))
-   rd("2a.LABEL", Bool.show(Op.is_two_address("LABEL")))
-   rd("2a.LOOP_CMP", Bool.show(Op.is_two_address("LOOP_CMP")))
-   rd("2a.LEA", Bool.show(Op.is_two_address("LEA")))
-   rd("2a.MOV", Bool.show(Op.is_two_address("MOV")))
-   rd("2a.MOVm", Bool.show(Op.is_two_address("MOVm")))
-   rd("2a.MOVi", Bool.show(Op.is_two_address("MOVi")))
-   rd("2a.MOVABS", Bool.show(Op.is_two_address("MOVABS")))
-   rd("2a.VMOVSS", Bool.show(Op.is_two_address("VMOVSS")))
-   rd("2a.VMOVSD", Bool.show(Op.is_two_address("VMOVSD")))
-   rd("2a.VMOVUPS", Bool.show(Op.is_two_address("VMOVUPS")))
-   rd("2a.VMOVSSm", Bool.show(Op.is_two_address("VMOVSSm")))
-   rd("2a.VMOVSDm", Bool.show(Op.is_two_address("VMOVSDm")))
-   rd("2a.VMOVUPSm", Bool.show(Op.is_two_address("VMOVUPSm")))
-   rd("2a.MOVZX", Bool.show(Op.is_two_address("MOVZX")))
-   rd("2a.MOVSX", Bool.show(Op.is_two_address("MOVSX")))
-   rd("2a.MOVSXD", Bool.show(Op.is_two_address("MOVSXD")))
-   rd("2a.VCVTPH2PS", Bool.show(Op.is_two_address("VCVTPH2PS")))
-   rd("2a.VCVTPS2PH", Bool.show(Op.is_two_address("VCVTPS2PH")))
-   rd("2a.VCVTSS2SD", Bool.show(Op.is_two_address("VCVTSS2SD")))
-   rd("2a.VCVTSD2SS", Bool.show(Op.is_two_address("VCVTSD2SS")))
-   rd("2a.VCVTSI2SS", Bool.show(Op.is_two_address("VCVTSI2SS")))
-   rd("2a.VCVTSI2SD", Bool.show(Op.is_two_address("VCVTSI2SD")))
-   rd("2a.VCVTTSS2SI", Bool.show(Op.is_two_address("VCVTTSS2SI")))
-   rd("2a.VCVTTSD2SI", Bool.show(Op.is_two_address("VCVTTSD2SI")))
- ]
-
-def Gate.rows3() -> List<&2, String>: [
-   rd("2a.VMOVD", Bool.show(Op.is_two_address("VMOVD")))
-   rd("2a.VMOVQ", Bool.show(Op.is_two_address("VMOVQ")))
-   rd("2a.VMOVDm", Bool.show(Op.is_two_address("VMOVDm")))
-   rd("2a.VMOVQm", Bool.show(Op.is_two_address("VMOVQm")))
-   rd("2a.VCMPSS", Bool.show(Op.is_two_address("VCMPSS")))
-   rd("2a.VCMPSD", Bool.show(Op.is_two_address("VCMPSD")))
-   rd("2a.SETNE", Bool.show(Op.is_two_address("SETNE")))
-   rd("2a.SETE", Bool.show(Op.is_two_address("SETE")))
-   rd("2a.SETL", Bool.show(Op.is_two_address("SETL")))
-   rd("2a.SETB", Bool.show(Op.is_two_address("SETB")))
-   rd("2a.CMOVNE", Bool.show(Op.is_two_address("CMOVNE")))
-   rd("2a.CMOVE", Bool.show(Op.is_two_address("CMOVE")))
-   rd("2a.CMOVL", Bool.show(Op.is_two_address("CMOVL")))
-   rd("2a.CMOVB", Bool.show(Op.is_two_address("CMOVB")))
-   rd("2a.VBLENDVPS", Bool.show(Op.is_two_address("VBLENDVPS")))
-   rd("2a.VBLENDVPD", Bool.show(Op.is_two_address("VBLENDVPD")))
-   rd("2a.JNE", Bool.show(Op.is_two_address("JNE")))
-   rd("2a.JE", Bool.show(Op.is_two_address("JE")))
-   rd("2a.JL", Bool.show(Op.is_two_address("JL")))
-   rd("2a.JB", Bool.show(Op.is_two_address("JB")))
-   rd("2a.JGE", Bool.show(Op.is_two_address("JGE")))
-   rd("2a.JMP", Bool.show(Op.is_two_address("JMP")))
-   rd("2a.VINSERTPS", Bool.show(Op.is_two_address("VINSERTPS")))
-   rd("2a.VPSRLDQ", Bool.show(Op.is_two_address("VPSRLDQ")))
-   rd("2a.VPEXTRW", Bool.show(Op.is_two_address("VPEXTRW")))
-   rd("2a.VPEXTRD", Bool.show(Op.is_two_address("VPEXTRD")))
-   rd("2a.VPINSRW", Bool.show(Op.is_two_address("VPINSRW")))
-   rd("2a.VPINSRD", Bool.show(Op.is_two_address("VPINSRD")))
-   rd("2a.IDIV", Bool.show(Op.is_two_address("IDIV")))
-   rd("2a.DIV", Bool.show(Op.is_two_address("DIV")))
-   rd("2a.ADD", Bool.show(Op.is_two_address("ADD")))
-   rd("2a.ADDi", Bool.show(Op.is_two_address("ADDi")))
-   rd("2a.SUB", Bool.show(Op.is_two_address("SUB")))
-   rd("2a.SUBi", Bool.show(Op.is_two_address("SUBi")))
-   rd("2a.IMUL", Bool.show(Op.is_two_address("IMUL")))
-   rd("2a.IMULi", Bool.show(Op.is_two_address("IMULi")))
-   rd("2a.AND", Bool.show(Op.is_two_address("AND")))
-   rd("2a.ANDi", Bool.show(Op.is_two_address("ANDi")))
-   rd("2a.XOR", Bool.show(Op.is_two_address("XOR")))
-   rd("2a.XORi", Bool.show(Op.is_two_address("XORi")))
-   rd("2a.OR", Bool.show(Op.is_two_address("OR")))
-   rd("2a.ORi", Bool.show(Op.is_two_address("ORi")))
-   rd("2a.SHL", Bool.show(Op.is_two_address("SHL")))
-   rd("2a.SHLi", Bool.show(Op.is_two_address("SHLi")))
-   rd("2a.SHR", Bool.show(Op.is_two_address("SHR")))
-   rd("2a.SHRi", Bool.show(Op.is_two_address("SHRi")))
-   rd("2a.SAR", Bool.show(Op.is_two_address("SAR")))
-   rd("2a.SARi", Bool.show(Op.is_two_address("SARi")))
-   rd("2a.CMP", Bool.show(Op.is_two_address("CMP")))
-   rd("2a.CMPi", Bool.show(Op.is_two_address("CMPi")))
-   rd("2a.VROUNDSS", Bool.show(Op.is_two_address("VROUNDSS")))
-   rd("2a.VROUNDSD", Bool.show(Op.is_two_address("VROUNDSD")))
-   rd("2a.VSQRTSS", Bool.show(Op.is_two_address("VSQRTSS")))
-   rd("2a.VSQRTSD", Bool.show(Op.is_two_address("VSQRTSD")))
-   rd("2a.VADDSS", Bool.show(Op.is_two_address("VADDSS")))
-   rd("2a.VADDSD", Bool.show(Op.is_two_address("VADDSD")))
-   rd("2a.VSUBSS", Bool.show(Op.is_two_address("VSUBSS")))
-   rd("2a.VSUBSD", Bool.show(Op.is_two_address("VSUBSD")))
-   rd("2a.VMULSS", Bool.show(Op.is_two_address("VMULSS")))
-   rd("2a.VMULSD", Bool.show(Op.is_two_address("VMULSD")))
-   rd("2a.VDIVSS", Bool.show(Op.is_two_address("VDIVSS")))
-   rd("2a.VDIVSD", Bool.show(Op.is_two_address("VDIVSD")))
-   rd("2a.RET", Bool.show(Op.is_two_address("RET")))
-   rd("enc.ADD", EncRow("ADD"))
-   rd("enc.ADDi", EncRow("ADDi"))
-   rd("enc.AND", EncRow("AND"))
-   rd("enc.ANDi", EncRow("ANDi"))
-   rd("enc.CMOVB", EncRow("CMOVB"))
-   rd("enc.CMOVE", EncRow("CMOVE"))
-   rd("enc.CMOVL", EncRow("CMOVL"))
-   rd("enc.CMOVNE", EncRow("CMOVNE"))
-   rd("enc.CMP", EncRow("CMP"))
-   rd("enc.CMPi", EncRow("CMPi"))
-   rd("enc.DIV", EncRow("DIV"))
-   rd("enc.IDIV", EncRow("IDIV"))
-   rd("enc.IMUL", EncRow("IMUL"))
-   rd("enc.IMULi", EncRow("IMULi"))
-   rd("enc.LEA", EncRow("LEA"))
-   rd("enc.MOV", EncRow("MOV"))
-   rd("enc.MOVSX", EncRow("MOVSX"))
-   rd("enc.MOVSXD", EncRow("MOVSXD"))
-   rd("enc.MOVZX", EncRow("MOVZX"))
-   rd("enc.MOVi", EncRow("MOVi"))
-   rd("enc.MOVm", EncRow("MOVm"))
-   rd("enc.OR", EncRow("OR"))
-   rd("enc.ORi", EncRow("ORi"))
-   rd("enc.SAR", EncRow("SAR"))
-   rd("enc.SARi", EncRow("SARi"))
-   rd("enc.SETB", EncRow("SETB"))
-   rd("enc.SETE", EncRow("SETE"))
-   rd("enc.SETL", EncRow("SETL"))
-   rd("enc.SETNE", EncRow("SETNE"))
-   rd("enc.SHL", EncRow("SHL"))
-   rd("enc.SHLi", EncRow("SHLi"))
-   rd("enc.SHR", EncRow("SHR"))
-   rd("enc.SHRi", EncRow("SHRi"))
-   rd("enc.SUB", EncRow("SUB"))
-   rd("enc.SUBi", EncRow("SUBi"))
-   rd("enc.VADDSD", EncRow("VADDSD"))
-   rd("enc.VADDSS", EncRow("VADDSS"))
-   rd("enc.VBLENDVPD", EncRow("VBLENDVPD"))
-   rd("enc.VBLENDVPS", EncRow("VBLENDVPS"))
-   rd("enc.VCMPSD", EncRow("VCMPSD"))
-   rd("enc.VCMPSS", EncRow("VCMPSS"))
-   rd("enc.VCVTPH2PS", EncRow("VCVTPH2PS"))
-   rd("enc.VCVTPS2PH", EncRow("VCVTPS2PH"))
-   rd("enc.VCVTSD2SS", EncRow("VCVTSD2SS"))
-   rd("enc.VCVTSI2SD", EncRow("VCVTSI2SD"))
-   rd("enc.VCVTSI2SS", EncRow("VCVTSI2SS"))
-   rd("enc.VCVTSS2SD", EncRow("VCVTSS2SD"))
-   rd("enc.VCVTTSD2SI", EncRow("VCVTTSD2SI"))
-   rd("enc.VCVTTSS2SI", EncRow("VCVTTSS2SI"))
-   rd("enc.VDIVSD", EncRow("VDIVSD"))
-   rd("enc.VDIVSS", EncRow("VDIVSS"))
-   rd("enc.VINSERTPS", EncRow("VINSERTPS"))
-   rd("enc.VMOVD", EncRow("VMOVD"))
-   rd("enc.VMOVDm", EncRow("VMOVDm"))
-   rd("enc.VMOVQ", EncRow("VMOVQ"))
-   rd("enc.VMOVQm", EncRow("VMOVQm"))
-   rd("enc.VMOVSD", EncRow("VMOVSD"))
-   rd("enc.VMOVSDm", EncRow("VMOVSDm"))
-   rd("enc.VMOVSS", EncRow("VMOVSS"))
-   rd("enc.VMOVSSm", EncRow("VMOVSSm"))
-   rd("enc.VMOVUPS", EncRow("VMOVUPS"))
-   rd("enc.VMOVUPSm", EncRow("VMOVUPSm"))
-   rd("enc.VMULSD", EncRow("VMULSD"))
-   rd("enc.VMULSS", EncRow("VMULSS"))
-   rd("enc.VPEXTRD", EncRow("VPEXTRD"))
-   rd("enc.VPEXTRW", EncRow("VPEXTRW"))
-   rd("enc.VPINSRD", EncRow("VPINSRD"))
-   rd("enc.VPINSRW", EncRow("VPINSRW"))
-   rd("enc.VPSRLDQ", EncRow("VPSRLDQ"))
-   rd("enc.VROUNDSD", EncRow("VROUNDSD"))
-   rd("enc.VROUNDSS", EncRow("VROUNDSS"))
-   rd("enc.VSQRTSD", EncRow("VSQRTSD"))
-   rd("enc.VSQRTSS", EncRow("VSQRTSS"))
-   rd("enc.VSUBSD", EncRow("VSUBSD"))
-   rd("enc.VSUBSS", EncRow("VSUBSS"))
-   rd("enc.XOR", EncRow("XOR"))
-   rd("enc.XORi", EncRow("XORi"))
-   rd("enc.count", U32.show(enc_count()))
-   rd("enc.paramcount", U32.show(enc_paramcount()))
- ]
-
-def Gate.rows4() -> List<&2, String>: [
-   rd("enc.missing", enc_missing_names())
-   rd("enc.none FRAME_INDEX", Bool.show(Enc.is_direct("FRAME_INDEX")))
-   rd("enc.norow FRAME_INDEX", EncRow("FRAME_INDEX"))
-   rd("enc.none LABEL", Bool.show(Enc.is_direct("LABEL")))
-   rd("enc.norow LABEL", EncRow("LABEL"))
-   rd("enc.none LOOP_CMP", Bool.show(Enc.is_direct("LOOP_CMP")))
-   rd("enc.norow LOOP_CMP", EncRow("LOOP_CMP"))
-   rd("direct.JE.0f8400000000", Bool.show(String.eq(Hex.bytes(Enc.direct("JE")), "0f8400000000")))
-   rd("direct.JNE.0f8500000000", Bool.show(String.eq(Hex.bytes(Enc.direct("JNE")), "0f8500000000")))
-   rd("direct.JL.0f8c00000000", Bool.show(String.eq(Hex.bytes(Enc.direct("JL")), "0f8c00000000")))
-   rd("direct.JB.0f8200000000", Bool.show(String.eq(Hex.bytes(Enc.direct("JB")), "0f8200000000")))
-   rd("direct.JGE.0f8d00000000", Bool.show(String.eq(Hex.bytes(Enc.direct("JGE")), "0f8d00000000")))
-   rd("direct.JMP.e900000000", Bool.show(String.eq(Hex.bytes(Enc.direct("JMP")), "e900000000")))
-   rd("direct.RET.c3", Bool.show(String.eq(Hex.bytes(Enc.direct("RET")), "c3")))
-   rd("direct.MOVABS 0.48b83412000000000000", Bool.show(String.eq(Hex.bytes(Enc.movabs(0, 4660)), "48b83412000000000000")))
-   rd("direct.MOVABS 1.48b93412000000000000", Bool.show(String.eq(Hex.bytes(Enc.movabs(1, 4660)), "48b93412000000000000")))
-   rd("direct.MOVABS 7.48bf3412000000000000", Bool.show(String.eq(Hex.bytes(Enc.movabs(7, 4660)), "48bf3412000000000000")))
-   rd("direct.MOVABS 8.49b83412000000000000", Bool.show(String.eq(Hex.bytes(Enc.movabs(8, 4660)), "49b83412000000000000")))
-   rd("direct.MOVABS 15.49bf3412000000000000", Bool.show(String.eq(Hex.bytes(Enc.movabs(15, 4660)), "49bf3412000000000000")))
-   rd("hex.LEA.488d948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("LEA", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, True{}, 4, 0)), "488d948c08000000")))
-   rd("hex.MOV.488b948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("MOV", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "488b948c08000000")))
-   rd("hex.MOVm.4889948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("MOVm", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 0, 0)), "4889948c08000000")))
-   rd("hex.MOVi.40c7848c0800000000000000", Bool.show(String.eq(Hex.bytes(Enc.emit("MOVi", 0, 4, 1, 4, 0, 0, True{}, 8, 4, 1, 4n, 0, False{}, 0, 0)), "40c7848c0800000000000000")))
-   rd("hex.VMOVSS.c5fa10948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VMOVSS", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "c5fa10948c08000000")))
-   rd("hex.VMOVSD.c5fb10948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VMOVSD", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 8, 0)), "c5fb10948c08000000")))
-   rd("hex.VMOVUPS.c5f810948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VMOVUPS", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "c5f810948c08000000")))
-   rd("hex.VMOVSSm.c5fa11948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VMOVSSm", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 0, 0)), "c5fa11948c08000000")))
-   rd("hex.VMOVSDm.c5fb11948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VMOVSDm", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 0, 0)), "c5fb11948c08000000")))
-   rd("hex.VMOVUPSm.c5f811948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VMOVUPSm", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 0, 0)), "c5f811948c08000000")))
-   rd("hex.MOVZX.480fb7948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("MOVZX", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "480fb7948c08000000")))
-   rd("hex.MOVSX.480fbf948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("MOVSX", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "480fbf948c08000000")))
-   rd("hex.MOVSXD.4863948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("MOVSXD", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "4863948c08000000")))
-   rd("hex.VCVTPH2PS.c4e27913948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VCVTPH2PS", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "c4e27913948c08000000")))
-   rd("hex.VCVTSS2SD.c5f25ac2", Bool.show(String.eq(Hex.bytes(Enc.emit("VCVTSS2SD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 8, 0)), "c5f25ac2")))
-   rd("hex.VCVTSD2SS.c5f35ac2", Bool.show(String.eq(Hex.bytes(Enc.emit("VCVTSD2SS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c5f35ac2")))
-   rd("hex.VCVTSI2SS.c5f22ac2", Bool.show(String.eq(Hex.bytes(Enc.emit("VCVTSI2SS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c5f22ac2")))
-   rd("hex.VCVTSI2SD.c5f32ac2", Bool.show(String.eq(Hex.bytes(Enc.emit("VCVTSI2SD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 8, 0)), "c5f32ac2")))
-   rd("hex.VCVTTSS2SI.c5fa2c948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VCVTTSS2SI", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "c5fa2c948c08000000")))
-   rd("hex.VCVTTSD2SI.c5fb2c948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VCVTTSD2SI", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "c5fb2c948c08000000")))
-   rd("hex.VMOVD.c5f96e948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VMOVD", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "c5f96e948c08000000")))
-   rd("hex.VMOVQ.c4e1f96e948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VMOVQ", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "c4e1f96e948c08000000")))
-   rd("hex.VCMPSS.c5f2c2c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VCMPSS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c5f2c2c2")))
-   rd("hex.VCMPSD.c5f3c2c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VCMPSD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 8, 0)), "c5f3c2c2")))
-   rd("hex.SETNE.400f95848c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("SETNE", 0, 4, 1, 4, 0, 0, True{}, 8, 4, 0, 0n, 0, True{}, 1, 0)), "400f95848c08000000")))
-   rd("hex.SETE.400f94848c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("SETE", 0, 4, 1, 4, 0, 0, True{}, 8, 4, 0, 0n, 0, True{}, 1, 0)), "400f94848c08000000")))
- ]
-
-def Gate.rows5() -> List<&2, String>: [
-   rd("hex.SETL.400f9c848c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("SETL", 0, 4, 1, 4, 0, 0, True{}, 8, 4, 0, 0n, 0, True{}, 1, 0)), "400f9c848c08000000")))
-   rd("hex.SETB.400f92848c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("SETB", 0, 4, 1, 4, 0, 0, True{}, 8, 4, 0, 0n, 0, True{}, 1, 0)), "400f92848c08000000")))
-   rd("hex.CMOVNE.480f45d5", Bool.show(String.eq(Hex.bytes(Enc.emit("CMOVNE", 2, 5, 4, 8, 8, 0, False{}, 0, 4, 0, 0n, 0, True{}, 4, 0)), "480f45d5")))
-   rd("hex.CMOVE.480f44d5", Bool.show(String.eq(Hex.bytes(Enc.emit("CMOVE", 2, 5, 4, 8, 8, 0, False{}, 0, 4, 0, 0n, 0, True{}, 4, 0)), "480f44d5")))
-   rd("hex.CMOVL.480f4cd5", Bool.show(String.eq(Hex.bytes(Enc.emit("CMOVL", 2, 5, 4, 8, 8, 0, False{}, 0, 4, 0, 0n, 0, True{}, 4, 0)), "480f4cd5")))
-   rd("hex.CMOVB.480f42d5", Bool.show(String.eq(Hex.bytes(Enc.emit("CMOVB", 2, 5, 4, 8, 8, 0, False{}, 0, 4, 0, 0n, 0, True{}, 4, 0)), "480f42d5")))
-   rd("hex.VBLENDVPS.c4e3714ac2", Bool.show(String.eq(Hex.bytes(Enc.emit("VBLENDVPS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c4e3714ac2")))
-   rd("hex.VBLENDVPD.c4e3714bc2", Bool.show(String.eq(Hex.bytes(Enc.emit("VBLENDVPD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c4e3714bc2")))
-   rd("hex.VINSERTPS.c4e37121c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VINSERTPS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c4e37121c2")))
-   rd("hex.VPSRLDQ.c5e9739c8c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VPSRLDQ", 3, 4, 1, 4, 0, 2, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "c5e9739c8c08000000")))
-   rd("hex.VPEXTRW.c4e37915948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VPEXTRW", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 1, 0)), "c4e37915948c08000000")))
-   rd("hex.VPEXTRD.c4e37916948c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("VPEXTRD", 2, 4, 1, 4, 8, 0, True{}, 8, 4, 0, 0n, 0, False{}, 1, 0)), "c4e37916948c08000000")))
-   rd("hex.VPINSRW.c5f1c4c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VPINSRW", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c5f1c4c2")))
-   rd("hex.VPINSRD.c4e37122c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VPINSRD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c4e37122c2")))
-   rd("hex.IDIV.48f7fd", Bool.show(String.eq(Hex.bytes(Enc.emit("IDIV", 7, 5, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "48f7fd")))
-   rd("hex.DIV.48f7f5", Bool.show(String.eq(Hex.bytes(Enc.emit("DIV", 6, 5, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "48f7f5")))
-   rd("hex.ADD.4803d5", Bool.show(String.eq(Hex.bytes(Enc.emit("ADD", 2, 5, 4, 8, 8, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "4803d5")))
-   rd("hex.ADDi.4881c2", Bool.show(String.eq(Hex.bytes(Enc.emit("ADDi", 0, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 4)), "4881c2")))
-   rd("hex.SUB.482bd5", Bool.show(String.eq(Hex.bytes(Enc.emit("SUB", 2, 5, 4, 8, 8, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "482bd5")))
-   rd("hex.SUBi.4881ea", Bool.show(String.eq(Hex.bytes(Enc.emit("SUBi", 5, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 4)), "4881ea")))
-   rd("hex.IMUL.480fafd5", Bool.show(String.eq(Hex.bytes(Enc.emit("IMUL", 2, 5, 4, 8, 8, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "480fafd5")))
-   rd("hex.IMULi.4869d103000000", Bool.show(String.eq(Hex.bytes(Enc.emit("IMULi", 2, 1, 4, 8, 8, 0, False{}, 0, 4, 1, 4n, 3, False{}, 4, 4)), "4869d103000000")))
-   rd("hex.AND.4823d5", Bool.show(String.eq(Hex.bytes(Enc.emit("AND", 2, 5, 4, 8, 8, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "4823d5")))
-   rd("hex.ANDi.4881e2", Bool.show(String.eq(Hex.bytes(Enc.emit("ANDi", 4, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 4)), "4881e2")))
-   rd("hex.XOR.4833d5", Bool.show(String.eq(Hex.bytes(Enc.emit("XOR", 2, 5, 4, 8, 8, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "4833d5")))
-   rd("hex.XORi.4881f2", Bool.show(String.eq(Hex.bytes(Enc.emit("XORi", 6, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 4)), "4881f2")))
-   rd("hex.OR.480bd5", Bool.show(String.eq(Hex.bytes(Enc.emit("OR", 2, 5, 4, 8, 8, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "480bd5")))
-   rd("hex.ORi.4881ca", Bool.show(String.eq(Hex.bytes(Enc.emit("ORi", 1, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 4)), "4881ca")))
-   rd("hex.SHL.48d3e2", Bool.show(String.eq(Hex.bytes(Enc.emit("SHL", 4, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "48d3e2")))
-   rd("hex.SHLi.48c1e2", Bool.show(String.eq(Hex.bytes(Enc.emit("SHLi", 4, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 4)), "48c1e2")))
-   rd("hex.SHR.48d3ea", Bool.show(String.eq(Hex.bytes(Enc.emit("SHR", 5, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "48d3ea")))
-   rd("hex.SHRi.48c1ea", Bool.show(String.eq(Hex.bytes(Enc.emit("SHRi", 5, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 4)), "48c1ea")))
-   rd("hex.SAR.48d3fa", Bool.show(String.eq(Hex.bytes(Enc.emit("SAR", 7, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "48d3fa")))
-   rd("hex.SARi.48c1fa", Bool.show(String.eq(Hex.bytes(Enc.emit("SARi", 7, 2, 4, 8, 0, 0, False{}, 0, 4, 0, 0n, 0, False{}, 4, 4)), "48c1fa")))
-   rd("hex.CMP.493bd6", Bool.show(String.eq(Hex.bytes(Enc.emit("CMP", 2, 14, 4, 8, 8, 5, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "493bd6")))
-   rd("hex.CMPi.81bc8c08000000", Bool.show(String.eq(Hex.bytes(Enc.emit("CMPi", 7, 4, 1, 4, 0, 0, True{}, 8, 4, 0, 0n, 0, False{}, 4, 0)), "81bc8c08000000")))
-   rd("hex.VROUNDSS.c4e3710ac2", Bool.show(String.eq(Hex.bytes(Enc.emit("VROUNDSS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c4e3710ac2")))
-   rd("hex.VROUNDSD.c4e3710bc2", Bool.show(String.eq(Hex.bytes(Enc.emit("VROUNDSD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 8, 0)), "c4e3710bc2")))
-   rd("hex.VSQRTSS.c5f251c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VSQRTSS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c5f251c2")))
-   rd("hex.VSQRTSD.c5f351c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VSQRTSD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 8, 0)), "c5f351c2")))
- ]
-
-def Gate.rows6() -> List<&2, String>: [
-   rd("hex.VADDSS.c5f258c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VADDSS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c5f258c2")))
-   rd("hex.VADDSD.c5f358c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VADDSD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 8, 0)), "c5f358c2")))
-   rd("hex.VSUBSS.c5f25cc2", Bool.show(String.eq(Hex.bytes(Enc.emit("VSUBSS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c5f25cc2")))
-   rd("hex.VSUBSD.c5f35cc2", Bool.show(String.eq(Hex.bytes(Enc.emit("VSUBSD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 8, 0)), "c5f35cc2")))
-   rd("hex.VMULSS.c5f259c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VMULSS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c5f259c2")))
-   rd("hex.VMULSD.c5f359c2", Bool.show(String.eq(Hex.bytes(Enc.emit("VMULSD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 8, 0)), "c5f359c2")))
-   rd("hex.VDIVSS.c5f25ec2", Bool.show(String.eq(Hex.bytes(Enc.emit("VDIVSS", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 4, 0)), "c5f25ec2")))
-   rd("hex.VDIVSD.c5f35ec2", Bool.show(String.eq(Hex.bytes(Enc.emit("VDIVSD", 0, 2, 4, 16, 16, 1, False{}, 0, 4, 0, 0n, 0, False{}, 8, 0)), "c5f35ec2")))
-   rd("cls.device", Cls.device())
-   rd("cls.has_local", Bool.show(Cls.has_local()))
-   rd("cls.global_max", ClsGmax())
-   rd("cls.code_for_op", Cls.code_for_op())
-   rd("cls.code_for_op_n", U32.show(Cls.code_for_op_n()))
-   rd("cls.base_dtypes", Cls.base_dtypes())
-   rd("cls.base_dtypes_n", U32.show(Cls.base_dtypes_n()))
-   rd("cls.drop_dtypes", Cls.drop_dtypes())
-   rd("cls.supported_dtypes", Cls.supported_dtypes())
-   rd("cls.supported_dtypes_n", U32.show(Cls.supported_dtypes_n()))
-   rd("cls.drop bf16", Bool.show(Cls.dropped("bf16")))
-   rd("cls.drop bool", Bool.show(Cls.dropped("bool")))
-   rd("cls.drop f16", Bool.show(Cls.dropped("f16")))
-   rd("cls.drop f32", Bool.show(Cls.dropped("f32")))
-   rd("cls.drop f64", Bool.show(Cls.dropped("f64")))
-   rd("cls.drop fp8e4m3", Bool.show(Cls.dropped("fp8e4m3")))
-   rd("cls.drop fp8e4m3fnuz", Bool.show(Cls.dropped("fp8e4m3fnuz")))
-   rd("cls.drop fp8e5m2", Bool.show(Cls.dropped("fp8e5m2")))
-   rd("cls.drop fp8e5m2fnuz", Bool.show(Cls.dropped("fp8e5m2fnuz")))
-   rd("cls.drop i16", Bool.show(Cls.dropped("i16")))
-   rd("cls.drop i32", Bool.show(Cls.dropped("i32")))
-   rd("cls.drop i64", Bool.show(Cls.dropped("i64")))
-   rd("cls.drop i8", Bool.show(Cls.dropped("i8")))
-   rd("cls.drop u16", Bool.show(Cls.dropped("u16")))
-   rd("cls.drop u32", Bool.show(Cls.dropped("u32")))
-   rd("cls.drop u64", Bool.show(Cls.dropped("u64")))
-   rd("cls.drop u8", Bool.show(Cls.dropped("u8")))
-   rd("asm.lines", U32.show(AsmLines_n([Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})])))
-   rd("asm.total", U32.show(AsmN(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]))))
-   rd("asm.L0..kern:", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 0n), ".kern:")))
- ]
-
-def Gate.rows7() -> List<&2, String>: [
-   rd("asm.L1.L1:", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 1n), "L1:")))
-   rd("asm.L2.    mov     [rsp + rcx*4 + 8], rdx", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 2n), "    mov     [rsp + rcx*4 + 8], rdx")))
-   rd("asm.L3.    mov     rdx, rsp, rcx", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 3n), "    mov     rdx, rsp, rcx")))
-   rd("asm.L4.    mov     rdx, [rsp + rcx*4 + 16]", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 4n), "    mov     rdx, [rsp + rcx*4 + 16]")))
-   rd("asm.L5.    movsx   rdx, [rsp + rbx*4 + 3]", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 5n), "    movsx   rdx, [rsp + rbx*4 + 3]")))
- ]
-
-def Gate.rows8() -> List<&2, String>: [
-   rd("asm.L6.    mov     [rsp + rcx*4], rdx", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 6n), "    mov     [rsp + rcx*4], rdx")))
-   rd("asm.L7.    vaddss  xmm0, xmm1, [rsp + xmm2*4 + 4], xmm0", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 7n), "    vaddss  xmm0, xmm1, [rsp + xmm2*4 + 4], xmm0")))
-   rd("asm.L8.    add     [rsp + rcx*4 + 8], 3", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 8n), "    add     [rsp + rcx*4 + 8], 3")))
-   rd("asm.L9.    vaddss  xmm0, xmm3, rdi", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 9n), "    vaddss  xmm0, xmm3, rdi")))
- ]
-
-def Gate.rows9() -> List<&2, String>: [
-   rd("asm.L10.    add     rdx, 5, rsi", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 10n), "    add     rdx, 5, rsi")))
-   rd("asm.L11.    ret    ", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 11n), "    ret    ")))
-   rd("asm.L12.    vcvtsi2ss xmm0, xmm2, xmm1", Bool.show(String.eq(AsmLine.at(asm_str("kern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 12n), "    vcvtsi2ss xmm0, xmm2, xmm1")))
-   rd("asm.fn", Bool.show(String.eq(AsmLine.at(asm_str("mykern", [Asm.skip(), Asm.label("L1"), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.MOVi", [Asm.reg("rdx", 8), Asm.reg("rsp", 8), Asm.reg("rcx", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.MOV", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rcx", 4, 16), []), Asm.ins("X86Ops.MOVSX", [Asm.reg("rdx", 8)], True{}, AsmMem.of("rsp", "rbx", 4, 3), []), Asm.ins("X86Ops.MOVm", [], True{}, AsmMem.of("rsp", "rcx", 4, 0), [Asm.reg("rdx", 8)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm1", 16)], True{}, AsmMem.of("rsp", "xmm2", 4, 4), [Asm.reg("xmm0", 16)]), Asm.ins("X86Ops.ADDi", [], True{}, AsmMem.of("rsp", "rcx", 4, 8), [Asm.imm(3)]), Asm.ins("X86Ops.VADDSS", [Asm.reg("xmm0", 16), Asm.reg("xmm3", 16), Asm.reg("rdi", 8)], False{}, Asm.none(), Nil{}), Asm.ins("X86Ops.ADDi", [Asm.reg("rdx", 8), Asm.imm(5), Asm.reg("rsi", 8)], False{}, Asm.none(), Nil{}), Asm.ret("X86Ops.RET"), Asm.ins("X86Ops.VCVTSI2SS", [Asm.reg("xmm0", 16), Asm.reg("xmm2", 16), Asm.reg("xmm1", 16)], False{}, Asm.none(), Nil{})]), 0n), ".mykern:")))
-   rd("render.0-0.00000000", Bool.show(String.eq(Render.le4(Render.delta(0, 0)), "00000000")))
-   rd("render.12-12.00000000", Bool.show(String.eq(Render.le4(Render.delta(12, 12)), "00000000")))
-   rd("render.0-16.f0ffffff", Bool.show(String.eq(Render.le4(Render.delta(0, 16)), "f0ffffff")))
-   rd("render.40-12.1c000000", Bool.show(String.eq(Render.le4(Render.delta(40, 12)), "1c000000")))
-   rd("render.0-1048576.0000f0ff", Bool.show(String.eq(Render.le4(Render.delta(0, 1048576)), "0000f0ff")))
- ]
-
-def Gate.rows() -> List<&2, String>:
-  List.concat(&2, String, [Gate.rows0(), Gate.rows1(), Gate.rows2(), Gate.rows3(), Gate.rows4(), Gate.rows5(), Gate.rows6(), Gate.rows7(), Gate.rows8(), Gate.rows9()])
-

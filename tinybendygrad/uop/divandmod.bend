@@ -340,9 +340,6 @@ def dm_dg_uops(+ar: O.Arena, x: U32, y: U32) -> List<&2, U32>:
   dm_dg_uops.go(O.UOp.split_uop(O.Arena.budget(ar), ar, x, O.OpsADD{}),
                List.append(&2, U32, Nil{}, [y]))
 
-def dm_dg_diag_uops(+ar: O.Arena, x: U32, y: U32) -> U32:
-  U32.from_nat(List.length(&2, U32, dm_dg_uops(ar, x, y)))
-
 def dm_dg_gcd(+ar: O.Arena, x: U32, y: U32) -> O.Found:
   O.UOp.gcd(ar, dm_dg_uops(ar, x, y))
 
@@ -407,10 +404,6 @@ def dm_dg_arm.go(+ar: O.Arena, +d: U32, +g: O.Found, isone: Bool) -> Maybe<&2, O
       dm_dg_arm.hit(dm_dg_ret(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0), O.Found.i(g),
                              O.Node.op(O.Arena.node(ar, d))),
                     O.eq_op(O.Node.op(O.Arena.node(ar, d)), O.OpsMOD{}), ar, O.Found.i(g))
-
-def dm_dg_arm(+ar: O.Arena, +d: U32) -> Maybe<&2, O.Found>:
-  +g = dm_dg_gcd(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0))
-  dm_dg_arm.go(O.Found.ar(g), d, g, dm_dg_is_one(O.Found.ar(g), O.Found.i(g)))
 
 def dm_dg_arm.g(+ar: O.Arena, +d: U32, +g: O.Found) -> Maybe<&2, O.Found>:
   dm_dg_arm.go(O.Found.ar(g), d, g, dm_dg_is_one(O.Found.ar(g), O.Found.i(g)))
@@ -599,9 +592,6 @@ def dm_cd.cval(+ar: O.Arena, +y: U32) -> U32:
 
 def dm_cd.ok2(isconst: Bool, +c: U32) -> Bool:
   Bool.and(isconst, Bool.and(Bool.not(H.i32_is_neg(c)), Bool.not(U32.is_zero(c))))
-
-def dm_cd.ok(+ar: O.Arena, +y: U32) -> Bool:
-  dm_cd.ok2(dm_cd.isconst(ar, y), dm_cd.cval(ar, y))
 
 # (divandmod.py:16) -- AND `UOp.pop_const_val` ANSWERS `None` WHEN NOTHING WAS
 def dm_pc.cv.go(c: O.Const) -> U32:

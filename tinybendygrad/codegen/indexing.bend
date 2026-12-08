@@ -161,14 +161,6 @@ def ix_ac(w: O.Op) -> Bool: ix_mem1(w, ix_ac_ops())
 
 #   ix_resolve_ne1(s)          ==  resolve(s != 1)                       (indexing.py:21)
 
-def ix_resolve_concrete(s: U32, d: U32) -> Bool: Bool.not(U32.is_eq(s, d))
-
-
-
-
-
-
-
 def ix_bag.of(+ns: U32, +no: U32) -> U32: Bool.pick(U32, U32.is_lt(no, ns), 0, U32.sub(no, ns))
 
 def ix_nleft.of(ns: U32, no: U32) -> U32: ix_bag.of(ns, no)
@@ -622,10 +614,6 @@ def ix_early_rest.go(+rej: List<&2, O.Op>, +have: List<&2, O.Op>, +sofar: Bool) 
     case r <> t: ix_early_rest.go(t, have, Bool.and(sofar, O.op_in(have, r)))
 
 # --- pm_generate_realize_map -- indexing.py:45-54, FOUR rules -------------
-
-def ix_early_rest(rej: List<&2, O.Op>, have: List<&2, O.Op>) -> Bool:
-  ix_early_rest.go(rej, have, True{})
-
 
 # --- pm_generate_realize_map -- indexing.py:45-54, FOUR rules --------------
 def grm_table() -> O.PMEntrys:

@@ -76,28 +76,14 @@ def PArg.slot(p: PArg) -> U32:
   match p:
     case PArg{is_pv, has_val, is_alu, has_vm, slot, nm, dev}: slot
 
-def PArg.nm(p: PArg) -> Maybe<&2, String>:
-  match p:
-    case PArg{is_pv, has_val, is_alu, has_vm, slot, nm, dev}: nm
-
 def PArg.dev(p: PArg) -> Maybe<&2, S.Dev>:
   match p:
     case PArg{is_pv, has_val, is_alu, has_vm, slot, nm, dev}: dev
 
 # -- realize.py:15's filter. The FOURTH conjunct of `is_variable`, `_shape == ()`
-def PArg.has_val(p: PArg) -> Bool:
-  match p:
-    case PArg{is_pv, has_val, is_alu, has_vm, slot, nm, dev}: has_val
-
 def PArg.is_pv(p: PArg) -> Bool:
   match p:
     case PArg{is_pv, has_val, is_alu, has_vm, slot, nm, dev}: is_pv
-
-def rz_bound_var.go(ar: O.Arena, self: U32, +p: PArg) -> Bool:
-  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsPARAM{}), Bool.and(PArg.is_pv(p), PArg.has_val(p)))
-
-def rz_bound_var(+ar: O.Arena, +self: U32) -> Bool:
-  rz_bound_var.go(ar, self, PArg.of(O.Node.arg(O.Arena.node(ar, self))))
 
 # `s.is_variable` -- ops.py:1009: `self.op is Ops.PARAM and self.arg.vmin_vmax is not
 def rz_is_var.go(ar: O.Arena, self: U32, +p: PArg) -> Bool:
@@ -135,17 +121,6 @@ def rz_to_from(n: U32, lo: U32) -> List<&2, U32>:
   rz_to(U32.to_nat(n), lo)
 
 # `x.expr` -- ops.py:1026, `unwrap(self.arg.name)`, read only off a PARAM or a
-def rz_expr_s.some(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{s}: s
-    case _: ""
-
-def rz_expr_s(m: Maybe<&2, String>) -> String:
-  rz_expr_s.some(m)
-
-def rz_expr(ar: O.Arena, self: U32) -> String:
-  rz_expr_s(PArg.nm(PArg.of(O.Node.arg(O.Arena.node(ar, self)))))
-
 # for s in call.src[1:] if s.is_bound_var}`, realize.py:18. The VALUE is kept as
 type Bnd is Data:
   Bnd{nm: String, cv: O.Const}
@@ -153,10 +128,6 @@ type Bnd is Data:
 def Bnd.nm(b: Bnd) -> String:
   match b:
     case Bnd{nm, cv}: nm
-
-def Bnd.cv(b: Bnd) -> O.Const:
-  match b:
-    case Bnd{nm, cv}: cv
 
 def pa_bound.mk(nm: Maybe<&2, String>, val: Maybe<&2, O.Const>, +ar: O.Arena) -> Maybe<&2, Bnd>:
   match nm val:
@@ -203,9 +174,6 @@ def RList.at(r: RList, n: U32) -> U32:
 def RList.is_op(+r: RList, n: U32, want: O.Op) -> Bool:
   O.eq_op(O.Node.op(O.Arena.node(RList.ar(r), RList.at(r, n))), want)
 
-def RList.is_at(+r: RList, n: U32, dflt: U32) -> Bool:
-  U32.is_eq(RList.at(r, n), dflt)
-
 def rz_replace(+ar: O.Arena, +self: U32, src: List<&2, U32>) -> O.Found:
   O.UOp.new(ar, O.Node.op(O.Arena.node(ar, self)), src, O.Node.arg(O.Arena.node(ar, self)), O.Node.tag(O.Arena.node(ar, self)))
 
@@ -224,17 +192,6 @@ def rz_find.walk(+nm: String, t: List<&2, Bnd>, acc: Maybe<&2, Bnd>) -> Maybe<&2
     case +b <> u: rz_find.walk(nm, u, rz_find.got(String.eq(Bnd.nm(b), nm), b, acc))
 
 # `UOp.const(s.arg.val)` -- realize.py:18, minted at the one moment the map is
-def rz_find.mint(b: Bnd, +ar: O.Arena) -> O.Found:
-  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{Bnd.cv(b)}, O.TNone{})
-
-def rz_find.found(+ar: O.Arena, dflt: U32, m: Maybe<&2, Bnd>) -> O.Found:
-  match m:
-    case Some{b}: rz_find.mint(b, ar)
-    case _: O.Found{ar, dflt}
-
-def rz_find(bnds: List<&2, Bnd>, +ar: O.Arena, nm: String, dflt: U32) -> O.Found:
-  rz_find.found(ar, dflt, rz_find.walk(nm, bnds, None{}))
-
 # `self.arg.params` -- THE PIN'S `ProgramInfo.params`, WHICH IS `ops.py:1346`'s THIRD
 def rz_pvars.go(a: O.Arg) -> List<&2, U32>:
   match a:
@@ -245,9 +202,6 @@ def rz_pvars(ar: O.Arena, prg: U32) -> List<&2, U32>:
   rz_pvars.go(O.Node.arg(O.Arena.node(ar, prg)))
 
 # realize.py:18 is the SAME UNCONDITIONAL `call.src[1:]` as :15, so it is the same slice
-def rz_bound_map(+ar: O.Arena, call: U32) -> List<&2, Bnd>:
-  rz_bound.walk(ar, O.Arena.src_from(ar, call, 1), Nil{})
-
 # `realize.py:16` AT `186fbba2a` WAS `get_call_var_uops`:
 def kp_lin_srcs.go(one: Bool, +ar: O.Arena, prg: U32) -> List<&2, U32>:
   match one:
@@ -327,21 +281,6 @@ def kernel_params(+ar: O.Arena, +prg: U32) -> List<&2, U32>:
   +lin = kp_lin_params(ar, prg)
   kp_sort.go(kp_merge(lin, kp_uncovered(ar, lin, rz_pvars(ar, prg))), Nil{}, ar)
 
-def ka_slotless.pa(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> O.Found:
-  match pa:
-    case O.ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
-      O.UOp.new(ar, O.Node.op(O.Arena.node(ar, self)), O.Node.src(O.Arena.node(ar, self)),
-                O.AParam{O.ParamArg{O.ParamArg.no_slot(), dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}},
-                O.Node.tag(O.Arena.node(ar, self)))
-
-def ka_slotless.go(+ar: O.Arena, +self: U32, a: O.Arg) -> O.Found:
-  match a:
-    case O.AParam{+pa}: ka_slotless.pa(ar, self, pa)
-    case _: O.Found{ar, self}
-
-def ka_slotless(+ar: O.Arena, +self: U32) -> O.Found:
-  ka_slotless.go(ar, self, O.Node.arg(O.Arena.node(ar, self)))
-
 def ka_dtype.go(a: O.Arg) -> S.Dt:
   match a:
     case O.AParam{pa}: O.ParamArg.dtype(pa)
@@ -410,18 +349,6 @@ def OutsIns.outs(o: OutsIns) -> List<&2, U32>:
 def OutsIns.ins(o: OutsIns) -> List<&2, U32>:
   match o:
     case OutsIns{outs, ins}: ins
-
-def OutsIns.n_out(o: OutsIns) -> U32:
-  U32.from_nat(List.length(&2, U32, OutsIns.outs(o)))
-
-def OutsIns.n_in(o: OutsIns) -> U32:
-  U32.from_nat(List.length(&2, U32, OutsIns.ins(o)))
-
-def OutsIns.at_out(o: OutsIns, n: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, OutsIns.outs(o), U32.to_nat(n)), 99)
-
-def OutsIns.at_in(o: OutsIns, n: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, OutsIns.ins(o), U32.to_nat(n)), 99)
 
 def oi_nil() -> OutsIns:
   OutsIns{Nil{}, Nil{}}
@@ -682,60 +609,8 @@ type ExecContext is Type:
   ExecContext{var_vals: Map<&1, H.I64>, input_uops: List<&1, U32>, update_stats: Bool, jit: Bool, wait: Bool,
               timeout: Maybe<&1, U32>, cache: Bool}
 
-def ExecContext.of() -> ExecContext:
-  ExecContext{Map.new(&1, H.I64), Nil{}, True{}, False{}, False{}, None{}, True{}}
-
 # realize.py:288 -- `ExecContext(var_vals or {}, update_stats=False, wait=True,
-def ExecContext.of_time(update_stats: Bool, wait: Bool, timeout: Maybe<&1, U32>, cache: Bool) -> ExecContext:
-  ExecContext{Map.new(&1, H.I64), Nil{}, update_stats, False{}, wait, timeout, cache}
-
 # realize.py:284 -- `ExecContext(var_vals or {}, tuple(inputs), update_stats, jit,
-def ExecContext.of_run(var_vals: Map<&1, H.I64>, inputs: List<&1, U32>, update_stats: Bool, jit: Bool, wait: Bool) -> ExecContext:
-  ExecContext{var_vals, inputs, update_stats, jit, wait, None{}, True{}}
-
-def ExecContext.update_stats(c: ExecContext) -> Bool:
-  match c:
-    case ExecContext{var_vals, input_uops, update_stats, jit, wait, timeout, cache}: update_stats
-
-def ExecContext.jit(c: ExecContext) -> Bool:
-  match c:
-    case ExecContext{var_vals, input_uops, update_stats, jit, wait, timeout, cache}: jit
-
-def ExecContext.wait(c: ExecContext) -> Bool:
-  match c:
-    case ExecContext{var_vals, input_uops, update_stats, jit, wait, timeout, cache}: wait
-
-def ExecContext.cache(c: ExecContext) -> Bool:
-  match c:
-    case ExecContext{var_vals, input_uops, update_stats, jit, wait, timeout, cache}: cache
-
-def ExecContext.timeout(c: ExecContext) -> Maybe<&1, U32>:
-  match c:
-    case ExecContext{var_vals, input_uops, update_stats, jit, wait, timeout, cache}: timeout
-
-def ExecContext.input_uops(c: ExecContext) -> List<&1, U32>:
-  match c:
-    case ExecContext{var_vals, input_uops, update_stats, jit, wait, timeout, cache}: input_uops
-
-def ExecContext.n_input(c: ExecContext) -> U32:
-  U32.from_nat(List.length(&1, U32, ExecContext.input_uops(c)))
-
-def ExecContext.has_timeout.m(m: Maybe<&1, U32>) -> Bool:
-  match m:
-    case Some{_}: True{}
-    case _: False{}
-
-def ExecContext.has_timeout(c: ExecContext) -> Bool:
-  ExecContext.has_timeout.m(ExecContext.timeout(c))
-
-def ExecContext.timeout_or0.m(m: Maybe<&1, U32>) -> U32:
-  match m:
-    case Some{v}: v
-    case _: 0
-
-def ExecContext.timeout_or0(c: ExecContext) -> U32:
-  ExecContext.timeout_or0.m(ExecContext.timeout(c))
-
 # `_resolve` -- realize.py:128-131, as ONE self-recursive def with a NESTED `match`.
 def rz_res.v(+f: O.Found, +b: U32, +ar: O.Arena) -> O.Found:
   rz_replace(O.Found.ar(f), b, O.Found.i(f) <> O.Arena.src_from(ar, b, 1))
@@ -839,16 +714,6 @@ def flatten_rewrite(+ar: O.Arena, +self: U32) -> O.Verdict:
 # pm_validate -- realize.py:209-214. The table is TWO entries because Python's is
 def va_claim(+ar: O.Arena, +self: U32) -> Bool:
   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsCALL{}), O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsSINK{}))
-
-def va_0(+ar: O.Arena, +self: U32) -> O.Verdict:
-  O.pm_when(va_claim(ar, self), O.VTrue{})
-
-# `va_1` really is `fl_0`: the SAME flatten body, reached through the second table.
-def va_1(+ar: O.Arena, +self: U32) -> O.Verdict:
-  fl_0(ar, self)
-
-def validate_table() -> O.PMEntrys:
-  O.PMEntrys{[O.PMEntry{0, [O.OpsCALL{}], Nil{}}, O.PMEntry{1, [O.OpsLINEAR{}], [O.OpsLINEAR{}]}]}
 
 # pm_beam -- realize.py:217-220, the only rule here with a fully ported body.
 def bm_claim(+ar: O.Arena, +self: U32) -> Bool:
@@ -1061,116 +926,6 @@ def Land.k(l: Land) -> U32:
     case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
               varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: k
 
-def Land.g0(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: g0
-
-def Land.g1(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: g1
-
-def Land.callP(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callP
-
-def Land.callS(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callS
-
-def Land.callV(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callV
-
-def Land.callE(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callE
-
-def Land.callK0(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callK0
-
-def Land.lin(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: lin
-
-def Land.lin2(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: lin2
-
-def Land.progV(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: progV
-
-def Land.progM(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: progM
-
-def Land.nbnd(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: nbnd
-
-def Land.varM(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: varM
-
-def Land.g2(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: g2
-
-def Land.callBuf(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callBuf
-
-def Land.callD(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callD
-
-def Land.callN(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callN
-
-def Land.callC(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callC
-
-def Land.bc(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: bc
-
-def Land.callK2(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callK2
-
-def Land.callM(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callM
-
-def Land.callH(l: Land) -> U32:
-  match l:
-    case Land{ar, fx, k, g0, g1, callP, callS, callV, callE, callK0, lin, lin2, progV, progM, nbnd,
-              varM, g2, callBuf, callD, callN, callC, bc, callH, callM, callK2}: callH
-
 def main_arena() -> Land:
   +a0 = O.Arena.empty()
   +n1 = O.UOp.new(a0, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(3)}}, O.TNone{})
@@ -1284,13 +1039,7 @@ def beam_rewrite(+ar: O.Arena, +self: U32) -> O.Verdict:
 def bl_of(b: Bool) -> U32:
   bl_u(b, 1, 0)
 
-def row_s(nm: String, v: String) -> IO(Unit):
-  IO.print(String.concat([nm, "=", v]))
-
 # --- the entry count over a compiled table.
-def tlen(ts: O.PMEntrys) -> U32:
-  U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(ts)))
-
 # --- realize.py:15 `get_call_arg_uops`
 def ka_of(+l: Pl, n: U32) -> RList:
   +c = Pl.call(l, n)
@@ -1300,15 +1049,6 @@ def ka_of(+l: Pl, n: U32) -> RList:
 # --- realize.py:43 `get_call_name`: the PROGRAM arm is `ast.src[0].arg.name`, so
 
 # 'name'` inside the live `tinygrad/engine/realize.py:26`, whose `ast.arg.name == "encdec"`
-def row_s2(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{s}: s
-    case _: "None"
-
-def gate_count() -> U32: 66
-
-
-
 #      upstream `tinygrad/mixin/op.py:386-392` (`dot`),
 def rz_input(+ar: O.Arena, slot: U32, size: U32, ds: List<&2, U32>) -> T.Tensor:
   MX.mxw_reshape.go(MX.mxw_buf(ar, slot, size), ds)

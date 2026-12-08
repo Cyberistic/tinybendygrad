@@ -45,22 +45,7 @@ def gs_ar(r: GRes) -> O.Arena:
     case GSkip{}: O.Arena.empty()
     case GFired{gs, ar}: ar
 
-def gs_hole(r: GRes, n: Nat) -> Bool: U32.is_zero(gs_get(r, n))
-
 # `sum(1 for g in gs if g is not None)` -- `gradient.py:129`'s `if v is None: continue`
-def gs_solid.one(b: Bool) -> U32:
-  match b:
-    case True{}: 0
-    case False{}: 1
-
-def gs_solid.go(gs: List<&2, U32>, acc: U32) -> U32:
-  List.foldl(~&2, ~U32, ~U32, (a: U32) => (g: U32) => U32.add(a, gs_solid.one(U32.is_zero(g))), gs, acc)
-
-def gs_solid(r: GRes) -> U32:
-  match r:
-    case GSkip{}: 0
-    case GFired{gs, ar}: gs_solid.go(gs, 0)
-
 # `math.pi/2` -- gradient.py:69 `(math.pi/2 - ret.src[0]).sin() * ctx`.
 def k_pi_2() -> O.Const: O.CFloat{1.5707963267948966}
 # `math.log(2)` -- gradient.py:70, :71, :77.
@@ -75,9 +60,6 @@ def k_fone() -> O.Const: O.CFloat{1.0}
 def k_fhalf() -> O.Const: O.CFloat{0.5}
 def k_ftwo() -> O.Const: O.CFloat{2.0}
 def k_fmone() -> O.Const: O.CFloat{F32.neg(1.0)}
-def k_izero() -> O.Const: O.CInt{H.i64_of_i32(0)}
-def k_ione() -> O.Const: O.CInt{H.i64_of_i32(1)}
-
 # `gnew` threads the grown arena explicitly; `UOp.alu` in ops.bend has the same effect.
 
 def gnew(+ar: O.Arena, +op: O.Op, +srcs: List<&2, U32>, +arg: O.Arg) -> O.Found:
@@ -167,10 +149,6 @@ def gcmplt(+ar: O.Arena, x: U32, y: U32) -> O.Found: gnew(ar, O.OpsCMPLT{}, [x, 
 def geq(+ar: O.Arena, x: U32, y: U32) -> O.Found: gnew(ar, O.OpsCMPEQ{}, [x, y], O.ANone{})
 
 # `logical_not(x)` is `cast(bool).eq(False)` (`elementwise.py:57`), and `eq` is
-def gnot(+ar: O.Arena, x: U32) -> O.Found:
-  +t = gconst_raw(ar, O.CBool{False{}})
-  gnew(O.Found.ar(t), O.OpsCMPEQ{}, [x, O.Found.i(t)], O.ANone{})
-
 # `x.pow(e)` -- `elementwise.py:567`, `alu(Ops.POW, exponent)`.
 def gpow(+ar: O.Arena, b: U32, e: U32) -> O.Found: gnew(ar, O.OpsPOW{}, [b, e], O.ANone{})
 
@@ -855,10 +833,6 @@ def dw_walk(ar: O.Arena, +p: Itp, ns: List<&2, U32>, fs: List<&2, Bool>) -> List
 type Deep is Data:
   Deep{itp: Itp, walk: List<&2, U32>}
 
-def Deep.itp_of(d: Deep) -> Itp:
-  match d:
-    case Deep{itp, walk}: itp
-
 def Deep.walk_of(d: Deep) -> List<&2, U32>:
   match d:
     case Deep{itp, walk}: walk
@@ -1176,11 +1150,6 @@ def dag_walk_sig.of(+d: Dag) -> String:
 
 def dag_walk_sig() -> String: dag_walk_sig.of(dag())
 
-# `len(root.toposort())` -- `oracle_dag_n_toposort`.
-def dag_n_topo() -> U32:
-  +d = dag()
-  U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(Dag.ar_of(d)), Dag.ar_of(d), Dag.r_of(d))))
-
 # `len(walk)` -- `oracle_dag_walk_n`.
 def dag_walk_n.of(+d: Dag) -> U32:
   U32.from_nat(List.length(&2, U32, Deep.walk_of(_deepwalk(Dag.r_of(d), dag_targets(d), Dag.ar_of(d)))))
@@ -1191,11 +1160,6 @@ def dag_grads_n.of(+d: Dag) -> U32:
   U32.from_nat(Grads.n(CState.g_of(dag_grads(d))))
 
 def dag_grads_n() -> U32: dag_grads_n.of(dag())
-
-def dag_row.of(+d: Dag) -> String:
-  String.concat([dag_walk_sig.of(d), " | grads_n=", U32.show(dag_grads_n.of(d))])
-
-def dag_row() -> String: dag_row.of(dag())
 
 def dag_inpath.go(ns: List<&2, U32>, fs: List<&2, Bool>, +acc: String) -> String:
   match ns fs:

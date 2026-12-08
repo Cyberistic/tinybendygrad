@@ -29,8 +29,6 @@ def u32_list_text.go(xs: List<&2, U32>, +acc: String) -> String:
 type Pn is Data:
   Pn{name: String, off: U32}
 
-def Pn.of(nm: String, off: U32) -> Pn: Pn{nm, off}
-
 def pn_name.go(n: Nat, +off: U32, xs: List<&2, Pn>, +found: Bool, got: String) -> String:
   match n:
     case 0n: got

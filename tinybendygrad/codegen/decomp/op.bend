@@ -107,11 +107,6 @@ def dc_side.go(+s0: Bool,+s1: Bool) -> U32:
     case False{} True{}: 1
     case _ _: 2
 
-def dc_pick(+ar: O.Arena,+u: U32,+which: U32) -> U32:
-  match which:
-    case 0: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)
-    case _: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)
-
 def dc_alu2(+ar: O.Arena,+op: O.Op,+x: U32,+y: U32) -> O.Found:
   O.UOp.new(ar, op, [x, y], O.ANone{}, O.TNone{})
 
@@ -397,11 +392,6 @@ def dc_lab.bool(+b: Bool) -> String:
   match b:
     case True{}: "C(True)"
     case False{}: "C(False)"
-
-def dc_rejlen(m: Maybe<&2, O.PMEntry>,+k: U32) -> U32:
-  match m:
-    case Some{+e}: U32.from_nat(List.length(&2, O.Op, O.PMEntry.rej(e)))
-    case None{}: k
 
 def Hit.tg(+x: Hit) -> U32:
   match x:
@@ -864,9 +854,6 @@ def dc_s_tab(+shifts: Bool,+threefry: Bool) -> O.PMEntrys:
 
 def dc_entry_s(+n: U32) -> Maybe<&2, O.PMEntry>:
   List.get(&2, O.PMEntry, O.PMEntrys.es(dc_s_tab(False{}, False{})), U32.to_nat(n))
-
-def dc_side_of(+ar: O.Arena,+u: U32,+x0: Bool,+x1: Bool) -> U32:
-  dc_side.go(x0, x1)
 
 type Gate is Data:
   Gate{ar: O.Arena, rs: List<&2, U32>, tf: U32}

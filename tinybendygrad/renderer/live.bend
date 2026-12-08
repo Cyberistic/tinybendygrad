@@ -5,8 +5,6 @@ import ./../LAWS/spec.bend as S
 import ./../helpers.bend as H
 import ./../base.bend as F
 
-def nlch() -> Char: Maybe.default(&2, Char, String.get("\n", 0n), ' ')
-
 def fld(ws: List<&2, String>, i: Nat) -> String:
   Maybe.default(&2, String, List.get(&2, String, ws, i), "")
 
@@ -243,8 +241,6 @@ def ku_ws.r(+ws: List<&2, String>) -> C.KU:
 def ku_ws(+ws: List<&2, String>) -> C.KU:
   ku_ws.r(ws)
 
-def ku_of(l: String) -> C.KU: ku_ws(String.split(l, ' '))
-
 def ku_all(+xs: List<&2, String>, skip: Nat, +fields: List<&2, String>, +acc: List<&2, C.KU>) -> List<&2, C.KU>:
   match xs:
     case Nil{}:
@@ -259,10 +255,6 @@ def ku_all(+xs: List<&2, String>, skip: Nat, +fields: List<&2, String>, +acc: Li
         case 2n+k: ku_all(t, Nat.add(k, 1n), List.append(&2, String, [h], fields), acc)
 
 @unsafe
-def Wire.split(s: String) -> IO(List<&2, String>):
-  import "./wire.c"
-  import "./wire.js"
-
 type Wire.Both is Data:
   Wire.Both{ss: List<&2, List<&2, String>>, ns: List<&2, List<&2, U32>>}
 
@@ -270,9 +262,6 @@ type Wire.Both is Data:
 def Wire.both(s: String) -> IO(Wire.Both):
   import "./wire.c"
   import "./wire.js"
-
-def kus_bytes(xs: List<&2, String>) -> List<&2, C.KU>:
-  List.reverse(&2, C.KU, ku_all(xs, 0n, Nil{}, Nil{}))
 
 def take(n: U32, xs: List<&2, U32>) -> List<&2, U32>:
   List.take(&2, U32, xs, U32.to_nat(n))
@@ -342,9 +331,6 @@ def kus_rows.go(+ss: List<&2, List<&2, String>>, +ns: List<&2, List<&2, U32>>, +
 
 def kus_rows(+ss: List<&2, List<&2, String>>, +ns: List<&2, List<&2, U32>>) -> List<&2, C.KU>:
   List.reverse(&2, C.KU, kus_rows.go(ss, ns, Nil{}))
-
-def kus_rows.io(+ss: List<&2, List<&2, String>>, +ns: List<&2, List<&2, U32>>) -> IO(List<&2, C.KU>):
-  IO.pure(List<&2, C.KU>, kus_rows(ss, ns))
 
 def wire_rows(b: Wire.Both) -> List<&2, C.KU>:
   match b:

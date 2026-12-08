@@ -371,8 +371,6 @@ def r_fix(+nm: String, +ss: List<&2, Wk>, +ws: List<&2, Wt>) -> String:
   zip.of(nm, ws, gots(nm, ss), 0)
 
 # ==== BEGIN GENERATED FIXTURES
-def r_fns() -> String: String.concat([T.rd(String.concat(["to_function_name ", "'test'"]), fn_name("test")), T.rd(String.concat(["to_function_name ", "'my kernel'"]), fn_name("my kernel")), T.rd(String.concat(["to_function_name ", "'MyKernel'"]), fn_name("MyKernel")), T.rd(String.concat(["to_function_name ", "'a-b'"]), fn_name("a-b")), T.rd(String.concat(["to_function_name ", "'x$y.z'"]), fn_name("x$y.z")), T.rd(String.concat(["to_function_name ", "'  lead'"]), fn_name("  lead")), T.rd(String.concat(["to_function_name ", "'trail  '"]), fn_name("trail  ")), T.rd(String.concat(["to_function_name ", "'a b c'"]), fn_name("a b c")), T.rd(String.concat(["to_function_name ", "'a~b'"]), fn_name("a~b")), T.rd(String.concat(["to_function_name ", "'a/b'"]), fn_name("a/b")), T.rd(String.concat(["to_function_name ", "'a:b'"]), fn_name("a:b")), T.rd(String.concat(["to_function_name ", "'a0b'"]), fn_name("a0b")), T.rd(String.concat(["to_function_name ", "'a_b'"]), fn_name("a_b"))])
-
 def f1_alu_ss() -> List<&2, Wk>:
    [Wk{O.OpsCONST{}, S.weakint(), S.Aalu{}, 1, "", [], 0, True{}},
    Wk{O.OpsBUFFER{}, S.single(), S.AGlobal{}, 4, "", [0], 0, True{}},

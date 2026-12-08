@@ -83,7 +83,6 @@ def m0() -> U32: mk(0)
 def m1() -> U32: mk(1)
 def m2() -> U32: mk(2)
 def m3() -> U32: mk(3)
-def m01() -> List<&2, U32>: cd2(mk(0), mk(1))
 def m012() -> List<&2, U32>: cd3(mk(0), mk(1), mk(2))
 def n012() -> List<&2, U32>: cd3(nk(0), nk(1), nk(2))
 
@@ -156,14 +155,6 @@ def Tc.threads(+t: Tc) -> U32: pow2(ln(Tc.lc(t)))
 
 type Kv is Data:
   Kv{ks: List<&2, U32>, vs: List<&2, U32>}
-
-def Kv.ks(k: Kv) -> List<&2, U32>:
-  match k:
-    case Kv{ks, vs}: ks
-
-def Kv.vs(k: Kv) -> List<&2, U32>:
-  match k:
-    case Kv{ks, vs}: vs
 
 def Kv.of_a(+t: Tc) -> Kv: Kv{Tc.alla(t), cc2(Tc.lc(t), List.reverse(&2, U32, List.take(&2, U32, Tc.bu(t), U32.to_nat(ln(Tc.ea(t))))))}
 def Kv.of_b(+t: Tc) -> Kv: Kv{Tc.allb(t), cc2(Tc.lc(t), List.reverse(&2, U32, List.take(&2, U32, Tc.bu(t), U32.to_nat(ln(Tc.eb(t))))))}

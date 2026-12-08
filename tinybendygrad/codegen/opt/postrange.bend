@@ -16,14 +16,6 @@ def opt_amt(a: O.OPTARG) -> U32:
     case O.OA_TC{O.TC{any, sel, lvl, use}}: sel
     case _: 0
 
-def opt_top(a: O.OPTARG) -> Bool:
-  match a:
-    case O.OA_SPLIT{O.SPL{amt, t, top}}:
-      match top:
-        case Some{b}: b
-        case _: False{}
-    case _: False{}
-
 def opt_target(a: O.OPTARG) -> O.AxisType:
   match a:
     case O.OA_SPLIT{O.SPL{amt, t, top}}: t
@@ -118,10 +110,6 @@ def Sched.opts(x: Sched) -> List<&2, O.OPT>:
   match x:
     case Sched{ren, rngs, opts}: opts
 
-def Sched.copy(x : Sched) -> Sched:
-  match x:
-    case Sched{ren, rngs, opts}: Sched{ren, rngs, opts}
-
 def Sched.of(ren: REN, rngs: List<&2, RNG>) -> Sched:
   Sched{ren, List.sort(RNG, rng_le, rngs), Nil{}}
 
@@ -146,10 +134,6 @@ def types_go(rs: List<&2, RNG>, acc: List<&2, O.AxisType>) -> List<&2, O.AxisTyp
     case h <> t: types_go(t, List.append(&2, O.AxisType, acc, [RNG.t(h)]))
 
 # `axis_types`
-def Sched.axis_types(x : Sched) -> List<&2, O.AxisType>:
-  types_go(Sched.rngs(x), Nil{})
-
-
 def hit(b: Bool) -> Bool:
   b
 
@@ -183,10 +167,6 @@ def ranges_go(rs: List<&2, RNG>, +ts: List<&2, O.AxisType>, +acc: List<&2, RNG>)
     case +h <> t: ranges_go(t, ts, ranges_put(sel(ts, h), acc, h))
 
 # `ranges_of`
-def Sched.ranges_of(x: Sched, ts: List<&2, O.AxisType>) -> List<&2, RNG>:
-  ranges_go(Sched.rngs(x), ts, Nil{})
-
-
 # `isinstance(s:=self.full_shape[i], int) and s > 1`, the value half.
 def gt1(sz: U32) -> Bool:
   Bool.not(U32.is_le(sz, 1))
@@ -250,10 +230,6 @@ def Sched.upcast_size(x : Sched) -> U32:
   up_go(Sched.rngs(x), 1)
 
 # `if up//tc_up > max_up or lcl > max_lcl: continue` -- search.py:98.
-def ul_ok(up: U32, lcl: U32, tc_up: U32, max_up: U32, max_lcl: U32) -> Bool:
-  Bool.and(U32.is_le(U32.div(up, tc_up), max_up), U32.is_le(lcl, max_lcl))
-
-
 type MAXA is Data:
   MAXA{m: U32}
 
@@ -391,18 +367,11 @@ def opt_ok.tc(a: O.TC, +x: Sched, no_opts: U32) -> Bool:
         # `check(len(self.applied_opts) == 0, "tensor core opts must be first")`
         U32.is_zero(no_opts))
 
-def Sched.tc_up(x : Sched) -> U32:
-  1
-
-
 def plus_sched() -> Sched:
   Sched.of(REN.python(), [RNG{0, O.AXIS_GLOBAL{}, 4}])
 
 def reduce_sched() -> Sched:
   Sched.of(REN.python(), [RNG{0, O.AXIS_GLOBAL{}, 16}, RNG{0, O.AXIS_REDUCE{}, 32}])
-
-def matmul_sched() -> Sched:
-  Sched.of(REN.python(), [RNG{0, O.AXIS_GLOBAL{}, 64}, RNG{0, O.AXIS_GLOBAL{}, 64}, RNG{0, O.AXIS_REDUCE{}, 64}])
 
 def b2u(b: Bool) -> U32:
   Bool.pick(U32, b, 1, 0)

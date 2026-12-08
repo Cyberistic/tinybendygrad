@@ -16,28 +16,59 @@ DEF = re.compile(r'^def ([A-Za-z_0-9]+(?:\.[A-Za-z_0-9]+)*)\s*\(([^)]*)\)')
 TOKEN = re.compile(r'[A-Za-z_0-9]+(?:\.[A-Za-z_0-9]+)*')
 CALL = re.compile(r'(?<![A-Za-z_0-9.])(?:[A-Za-z_0-9]+\.)*([A-Za-z_0-9]+)\(\)')
 
+# The tree the port IS. `.agents/slop` is a scratch yard of 13,652 `.bend` files,
+# 8,592 of them dead throwaway copies; walking it made 7,036 generated files under
+# `cpuseam/gen/` pin real names and hid every dead def from the sweep.
+ROOTS = ('tinybendygrad', 'gates', 'checks', 'examples', 'shaders',
+         'oracles', 'langs', 'runs')
+# A scratch driver is live only if a checker NAMES it. This regex is the tree's own
+# write site for that path, so the set is discovered, never hand-listed.
+SLOP_REF = re.compile(r'\.agents/slop/[A-Za-z0-9_./-]+\.bend')
+SLOP_TOOLS = ('checks', 'gates')
 
-def corpus():
-    """Every `.bend` a deletion can break, INCLUDING the scratch drivers.
 
-    `.agents/slop/graphcmp.bend` is a real caller: the corpus lane's settle probe
-    compiles it. `glob('**/*.bend')` never descends into a dot-directory, so it was
-    invisible, a dead-def sweep deleted names it calls, and `differ run` refused with
-    "the bend lane did not settle". This is an `os.walk` so the population is
-    discovered. Two things are not the tree and are skipped: the upstream clone, and
-    any subtree that is itself a copy of the repo (it has its own `tinybendygrad/`,
-    so it is a recording of an old experiment, not a caller).
-    """
-    out = {}
-    for root, dirs, names in os.walk('.'):
-        if root != '.' and os.path.isdir(os.path.join(root, 'tinybendygrad')):
+def _walk(root, out):
+    for dirpath, dirs, names in os.walk(root):
+        # a subtree with its own `tinybendygrad/` is a snapshot of the repo, not the tree
+        if dirpath != root and os.path.isdir(os.path.join(dirpath, 'tinybendygrad')):
             dirs[:] = []
             continue
-        dirs[:] = [d for d in dirs if os.path.join(root, d) != './references']
         for n in sorted(names):
             if n.endswith('.bend'):
-                p = os.path.join(root, n)[2:]
+                p = os.path.join(dirpath, n)
                 out[p] = open(p, encoding='utf8').read()
+
+
+def drivers():
+    """The `.agents/slop` `.bend` files a checker names, `strays/` excluded.
+
+    `graphcmp.bend` is a real caller -- the corpus lane's settle probe compiles it --
+    so it must count. A stray is a record of an old experiment, not a caller.
+    """
+    found = set()
+    for d in SLOP_TOOLS:
+        for n in sorted(os.listdir(d)):
+            if not n.endswith(('.py', '.sh')):
+                continue
+            text = open(os.path.join(d, n), encoding='utf8', errors='replace').read()
+            for m in SLOP_REF.finditer(text):
+                p = m.group(0)
+                if p.startswith('.agents/slop/strays/'):
+                    continue
+                if os.path.isfile(p):
+                    found.add(p)
+    return sorted(found)
+
+
+def corpus():
+    """Every `.bend` a deletion can break: the port, its instruments, and the
+    scratch drivers a checker names. A recording of an old tree is not a caller."""
+    out = {}
+    for root in ROOTS:
+        if os.path.isdir(root):
+            _walk(root, out)
+    for p in drivers():
+        out[p] = open(p, encoding='utf8').read()
     return out
 
 

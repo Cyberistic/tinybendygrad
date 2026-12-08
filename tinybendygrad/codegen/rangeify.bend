@@ -25,12 +25,6 @@ def rf_shape.go(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2,
 def rf_shape(+fx: F.Folded, self: U32) -> Maybe<&2, List<&2, O.Sint>>:
   rf_shape.go(F.fold.shape(rf_ar(fx), rf_tb(fx), self))
 
-def rf_shape_is.go(a: Maybe<&2, List<&2, O.Sint>>, b: Maybe<&2, List<&2, O.Sint>>) -> Bool:
-  match a b:
-    case Some{x} Some{y}: F.eq_sints(x, y)
-    case _ _: False{}
-
-
 def rf_dt(+fx: F.Folded, self: U32) -> Maybe<&2, S.Dt>:
   F.fold.dt(rf_ar(fx), rf_tb(fx), self)
 
@@ -754,12 +748,6 @@ def rf_stage_tail(+ar: O.Arena, b2: U32, idx: U32) -> Bool:
 def rf_same_tail(+ar: O.Arena, +self: U32) -> Bool:
   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsINDEX{}), rf_stage_tail(ar, self, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))
 
-def rf_shape_empty.go(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
-  match m:
-    case Some{Nil{}}: True{}
-    case _: False{}
-
-
 def ct_4.of(pat: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
   match pat:
     case True{} : M.Hop{ar, 0}
@@ -1054,13 +1042,6 @@ def rf_binary_ternary() -> List<&2, O.Op>:
 
 
 # UPSTREAM SAYS SO AT rangeify.py:187: "NOTE: this -1 is for the output buffer".
-def Nat.to_bool(n: Nat) -> Bool:
-  match n:
-    case 0n: False{}
-    case _: True{}
-
-
-
 def lb_0(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop: M.Hop{ar, 0}
 
 def lb_dispatch.go(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
@@ -3273,12 +3254,6 @@ def rr_run_rangeify(+ar: O.Arena, sink: U32) -> O.Found:
 def rr_kernel_graph(+ar: O.Arena, sink: U32) -> O.Found:
   +r = rr_run_rangeify(ar, sink)
   eng_after_rangeify(O.Found.ar(r), O.Found.i(r))
-def rr_kernel_graph.map.go(p: (O.Arena & RrMap), +sink: U32, +tb: F.Table) -> (O.Found & RrMap):
-  (+ar, +m) = p
-  +f = rr_run_rangeify.go((ar, m), sink, tb)
-  (eng_after_rangeify(O.Found.ar(f), O.Found.i(f)), m)
-
-
 def rr_ap_rebuilt.go(+ar: O.Arena, +ss: List<&2, U32>, +es: List<&2, ApRep>,
                      +acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
@@ -3337,18 +3312,6 @@ def rr_tbl_str.go(+tbl: List<&2, IX.IxRange>, +acc: List<&2, String>) -> List<&2
                       ":", U32.show(IX.IxRange.ext(e))])]))
 
 # THE RANGE MAP'S ENTRY FOR ONE NODE (`indexing.py:306`, the port's `rr_p5`) -- the row that
-def rr_rngm_row.of(p: (O.Arena & RrMap), +n: U32) -> String:
-  (+a, +m) = p
-  +rngm = IX.IxCtx.rngm(RrMap.ctx(m))
-  +e = IX.ix_rngm_get(rngm, n)
-  String.concat(["rm=", Bool.show(IX.ix_rmap_has(IX.IxCtx.rmap(RrMap.ctx(m)), n)),
-                 " ", Bool.show(IX.ix_rngm_has(rngm, n)),
-                 " in=", rr_dims_str(rr_ap_inp.of(e)),
-                 " out=", rr_dims_str(rr_ap_out.of(e)),
-                 " tbl=", U32.show(U32.from_nat(List.length(&2, IX.IxRange, RrMap.tbl(m)))),
-                 " rmn=", U32.show(U32.from_nat(List.length(&2, IX.IxRngs, IX.IxRMap.es(rngm)))),
-                 " rmapn=", U32.show(U32.from_nat(List.length(&2, IX.IxReal, IX.IxMap.es(IX.IxCtx.rmap(RrMap.ctx(m))))))])
-
 def rr_rngm_ins.go(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ps: List<&2, U32>,
                    +acc: List<&2, String>) -> List<&2, String>:
   match ps:
@@ -3361,17 +3324,6 @@ def rr_rngm_ins.go(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ps: List<&2, U32>,
       rr_rngm_ins.go(ar, tbl, t, List.append(&2, String, acc,
         [String.concat([U32.show(p), ":", U32.show(k), ":", op])]))
 
-def rr_rngm_ins(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ps: List<&2, U32>) -> String:
-  String.join(rr_rngm_ins.go(ar, tbl, ps, Nil{}), " ")
-
-def rr_rngm_ins_row.of(p: (O.Arena & RrMap), +n: U32) -> String:
-  (+a, +m) = p
-  +e = IX.ix_rngm_get(IX.IxCtx.rngm(RrMap.ctx(m)), n)
-  String.concat(["in=", rr_rngm_ins(a, RrMap.tbl(m), rr_ap_inp.of(e)),
-                 " out=", rr_rngm_ins(a, RrMap.tbl(m), rr_ap_out.of(e))])
-
-
-
 def rr_rmap_row.go(+ar: O.Arena, +rm: IX.IxMap, +ns: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match ns:
     case Nil{}: acc
@@ -3379,8 +3331,3 @@ def rr_rmap_row.go(+ar: O.Arena, +rm: IX.IxMap, +ns: List<&2, U32>, +acc: List<&
       rr_rmap_row.go(ar, rm, t,
         Bool.pick(List<&2, String>, IX.ix_rmap_has(rm, x),
           List.append(&2, String, acc, [String.concat([U32.show(x), ":", rr_node_str(ar, x)])]), acc))
-
-def rr_rmap_row.of(p: (O.Arena & RrMap), +ns: List<&2, U32>) -> String:
-  (+a, +m) = p
-  String.join(rr_rmap_row.go(a, IX.IxCtx.rmap(RrMap.ctx(m)), ns, Nil{}), ",")
-

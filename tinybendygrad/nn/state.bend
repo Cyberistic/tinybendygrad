@@ -7,8 +7,6 @@ import ./../uop/ops.bend as O
 
 # HAVING. `get_state_dict` (state.py:89) is a LADDER over six Python types that
 
-def sd_dot() -> Char: Char.from_u32(46)
-
 type St is Data:
   SDHead{acc: List<&2, Char>}
   SDKeep{acc: List<&2, Char>}
@@ -121,9 +119,6 @@ def sd_fuel() -> Nat: 64n
 def get_state_dict(o: Obj) -> List<&2, Ent>:
   gsd.go(sd_fuel(), [It{"", o}], Nil{})
 
-def get_state_dict.pf(o: Obj, pf: String) -> List<&2, Ent>:
-  gsd.go(sd_fuel(), [It{pf, o}], Nil{})
-
 # `state_dict.update` -- state.py:109/111. A `dict` collapses a repeated key to
 def sd_put(+es: List<&2, Ent>, +e: Ent) -> List<&2, Ent>:
   match es:
@@ -140,9 +135,6 @@ def sd_update(es: List<&2, Ent>) -> List<&2, Ent>:
 
 def sd_collapsed(o: Obj) -> List<&2, Ent>:
   sd_update(get_state_dict(o))
-
-def sd_collapsed.pf(o: Obj, pf: String) -> List<&2, Ent>:
-  sd_update(get_state_dict.pf(o, pf))
 
 # `get_parameters(obj)` -- state.py:126, `list(get_state_dict(obj).values())`.
 def sd_values.step(acc: List<&2, T.Tensor>, e: Ent) -> List<&2, T.Tensor>:
@@ -259,9 +251,6 @@ def sd_keys(es: List<&2, Ent>) -> String:
 
 def sd_spellings(es: List<&2, Sd>) -> String:
   List.foldl(~&2, ~Sd, ~String, (acc: String) => (e: Sd) => String.concat([acc, Sd.k(e), ","]), es, "")
-
-def sd_strip_keys(o: Obj) -> String:
-  sd_keys(sd_collapsed.pf(o, sd_strip("")))
 
 def sd_t1() -> T.Tensor:
   T.tn_const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})

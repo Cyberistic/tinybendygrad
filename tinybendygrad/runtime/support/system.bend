@@ -53,8 +53,6 @@ def O_RDWR_SYNC_CLOEXEC() -> U32: 16777346         # 0x40002  -- os.O_RDWR|O_SYN
 def LOCK_EX() -> U32: 2
 def LOCK_NB() -> U32: 4
 def PCI_COMMAND() -> U32: 4
-def PCI_STATUS() -> U32: 6
-def PCI_BASE_ADDRESS_0() -> U32: 16                # 0x10
 def PCI_PRIMARY_BUS() -> U32: 24                   # 0x18
 def PCI_MEMORY_BASE() -> U32: 32                   # 0x20
 def PCI_MEMORY_LIMIT() -> U32: 34                  # 0x22
@@ -62,29 +60,18 @@ def PCI_PREF_MEMORY_BASE() -> U32: 36              # 0x24
 def PCI_PREF_MEMORY_LIMIT() -> U32: 38             # 0x26
 def PCI_PREF_BASE_UPPER32() -> U32: 40             # 0x28
 def PCI_PREF_LIMIT_UPPER32() -> U32: 44            # 0x2c
-def PCI_COMMAND_IO() -> U32: 1
-def PCI_COMMAND_MEMORY() -> U32: 2
-def PCI_COMMAND_MASTER() -> U32: 4
 def PCI_COMMAND_ALL() -> U32: 7                    # IO | MEMORY | MASTER, :151/:185
 def PCI_EXT_CAP_ID_REBAR() -> U32: 21              # 0x15
 def PCI_BASE_ADDRESS_SPACE() -> U32: 1
-def PCI_BASE_ADDRESS_MEM_TYPE_64() -> U32: 4
 def PCI_BASE_ADDRESS_MEM_PREFETCH() -> U32: 8
 
 # --- the two iokit/vfio/atomic constants that are just numbers --------------
-def VFIO_NOIOMMU_IOMMU() -> U32: 8
-def VFIO_PCI_MSI_IRQ_INDEX() -> U32: 1
-def ATOMIC_SEQ_CST() -> U32: 5                     # `__ATOMIC_SEQ_CST:=5`, :89
-def PCI_CLASS_SHIFT() -> U32: 16                   # `>> 16`, :116/:122
-def SMALL_BAR() -> U32: 268435456                  # (256 << 20), :300
 def HUGE_LO() -> U32: 2097152                      # (2 << 20) -- the contiguous cap :99
 def PAGESIZE_LINUX() -> U32: 4096                  # 0x1000 -- Linux mmap.PAGESIZE
 def TWO_MB() -> U32: 2097152                       # 2 << 20  -- the 2MB align, :181/:315
 def EIGHT_MB() -> U32: 8388608                     # 8 << 20  -- the ladder's threshold :315
 def FOUR_KB() -> U32: 4096                         # 4 << 10  -- the ladder's floor :315
 def PAGE_4K() -> U32: 4096                         # 0x1000 -- the page-align refusals :339
-def IOMEM_SLOT() -> U32: 4096                      # 0x1000 -- the `(paddr, 0x1000)` pair
-
 type Call is Data:
   Call{k: U32, arg: U32, s: String}
 
@@ -110,29 +97,6 @@ type Face is Data:
 type CfgSp is Data:
   CfgSp{words: List<&2, U32>}
 
-def CfgSp.maybe(m: Maybe<&2, U32>) -> U32:
-  match m:
-    case Some{g}: g
-    case None{}: 0
-
-def CfgSp.at(ws: List<&2, U32>, dword: U32) -> U32:
-  CfgSp.maybe(List.get(&2, U32, ws, U32.to_nat(dword)))
-
-def CfgSp.at32(s: CfgSp, dword: U32) -> U32:
-  match s:
-    case CfgSp{+words}: CfgSp.at(words, dword)
-
-def CfgSp.of(ws: List<&2, U32>) -> CfgSp: CfgSp{ws}
-
-
-def Tr.have_atomic(t: Tr) -> Bool:
-  match t:
-    case Tr{calls, next, reserved, have_atomic, have_sys, refused}: have_atomic
-
-def Tr.have_sys(t: Tr) -> Bool:
-  match t:
-    case Tr{calls, next, reserved, have_atomic, have_sys, refused}: have_sys
-
 def Tr.reserved(t: Tr) -> List<&2, U32>:
   match t:
     case Tr{calls, next, reserved, have_atomic, have_sys, refused}: reserved
@@ -141,16 +105,6 @@ def Tr.fail(t: Tr) -> Tr:
   match t:
     case Tr{calls, next, reserved, have_atomic, have_sys, refused}:
       Tr{calls, next, reserved, have_atomic, have_sys, True{}}
-
-def Tr.set_atomic(t: Tr) -> Tr:
-  match t:
-    case Tr{calls, next, reserved, have_atomic, have_sys, refused}:
-      Tr{calls, next, reserved, True{}, have_sys, refused}
-
-def Tr.set_sys(t: Tr) -> Tr:
-  match t:
-    case Tr{calls, next, reserved, have_atomic, have_sys, refused}:
-      Tr{calls, next, reserved, have_atomic, True{}, refused}
 
 def Tr.here(t: Tr) -> U32: match t: case Tr{_, next, _, _, _, _}: next
 
@@ -338,11 +292,6 @@ def hx.digit.pick(+v: U32, dec: Bool) -> String:
 
 def hx.digit(+v: U32) -> String: hx.digit.pick(v, U32.is_lt(v, 10))
 
-def hx.d2.pick(+hi: U32, +lo: U32) -> String:
-  String.concat([hx.digit(hi), hx.digit(lo)])
-
-def hx.d2(+v: U32) -> String: hx.d2.pick(U32.shrn(v, 4n), U32.and(v, 15))
-
 def hx.d4.pick(+a: U32, +b: U32, +c: U32, +d: U32) -> String:
   String.concat([hx.digit(a), hx.digit(b), hx.digit(c), hx.digit(d)])
 
@@ -401,40 +350,13 @@ def mapflag_name.pick(+i: U32) -> String:
   Bool.pick(String, U32.is_ge(i, U32.from_nat(List.length(&2, String, mapflag_names()))),
     "?", mapflag_name.at(mapflag_names(), i))
 
-def vis.count.pick(lo: U32, +hi: U32, empty: Bool) -> U32:
-  Bool.pick(U32, empty, 0, U32.add(U32.sub(hi, lo), 1))
-
-def vis.count(+lo: U32, +hi: U32) -> U32: vis.count.pick(lo, hi, U32.is_le(hi, lo))
-
 def vis.count_at(n: Nat, +v: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m: vis.count_at(m, U32.add(v, 1), List.append(&2, U32, acc, [v]))
 
-def vis.range.go(n: Nat, +lo: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  vis.count_at(n, lo, acc)
-
-def vis.range(+lo: U32, hi: U32) -> List<&2, U32>:
-  vis.range.go(U32.to_nat(vis.count(lo, hi)), lo, Nil{})
-
 type Ids2 is Data:
   Ids2{n: U32, ids: List<&2, U32>}
-
-def Ids2.counted(+xs: List<&2, U32>, n: U32) -> Ids2: Ids2{n, xs}
-
-def Ids2.of(+xs: List<&2, U32>) -> Ids2:
-  Ids2.counted(xs, U32.from_nat(List.length(&2, U32, xs)))
-
-def Ids2.ids(i: Ids2) -> List<&2, U32>:
-  match i:
-    case Ids2{n, ids}: ids
-
-def Ids2.n(i: Ids2) -> U32:
-  match i:
-    case Ids2{n, ids}: n
-
-def face.select(n: U32, +i: Ids2) -> U32:
-  Bool.pick(U32, U32.is_eq(Ids2.n(i), 0), n, Ids2.n(i))
 
 def face.one_in(x: U32, ndev: U32) -> Bool: U32.is_lt(x, ndev)
 
@@ -442,11 +364,6 @@ def face.all_in.go(+xs: List<&2, U32>, +ndev: U32, +bad: Bool) -> Bool:
   match xs:
     case Nil{}: Bool.not(bad)
     case x <> t: face.all_in.go(t, ndev, Bool.or(bad, Bool.not(face.one_in(x, ndev))))
-
-def face.all_in(xs: List<&2, U32>, ndev: U32) -> Bool: face.all_in.go(xs, ndev, False{})
-
-def vis.is_range(dash_at: U32) -> Bool: U32.is_ne(dash_at, 0)
-
 
 def LIB_NONE() -> U32: 0
 def LIB_ATOMIC() -> U32: 1
@@ -502,9 +419,6 @@ def sys.reserve_va.put(va_start: U32, va_size: U32, osx: U32, seen: Bool, +t: Tr
   Bool.pick(Tr, seen, t, sys.reserve_va.take(va_start, va_size, osx, t))
 
 def MMAP_BASE_LINUX() -> U32: 40993                 # 0xa021 = SHARED|ANON|POPULATE|LOCKED
-
-def ALLOC_HUGE_VADDRNZ() -> U32: 303153
-def ALLOC_PLAIN_VADDRNZ() -> U32: 41009
 
 # `flags`, split so the gate can ask each term.
 def alloc.huge(size: U32, +contiguous: Bool, pagesize: U32) -> U32:
@@ -566,21 +480,13 @@ def scan.keeps(vndr: U32, vendor: U32, device: U32, masks: List<&2, U32>,
   Bool.and(U32.is_eq(vndr, vendor), scan.any(device, masks, lists))
 
 def scan.cap_id(hdr: U32) -> U32: U32.and(hdr, 255)
-def scan.cap_next(hdr: U32) -> U32: U32.and(hdr, 255)
-
-def pci.read_prop(lo: U32, hi: U32) -> U32: lo
-
 # signature, MEASURED out of `usb.py:137`:
 
 def BAR_LOOP_BOUND() -> U32: 24
 def BAR_OFF_STEP32() -> U32: 4
 def BAR_OFF_STEP64() -> U32: 8
-def CAP_PTR_START() -> U32: 256                   # 0x100
-def REBAR_CTRL_OFF() -> U32: 4                    # cap_ptr + 0x04
 def REBAR_CTRL_MASK() -> U32: 4294959359          # ~0x1F00 as a u32 == 0xffffe0ff
-def REBAR_SHIFT() -> U32: 8
 def LO_MASK() -> U32: 4294967280                  # 0xfffffff0
-def NOT_F() -> U32: 4294967295                     # ~0xf, the 32-bit form
 def MEM_BASE_USB() -> U32: 268435456              # 0x10000000
 def PREF_BASE_HI() -> U32: 8                      # (32 << 30) >> 32
 def PREF_BASE_LO() -> U32: 0                      # (32 << 30) & 0xffffffff
@@ -590,9 +496,6 @@ def U16MAX() -> U32: 65535
 
 def Cfg.of(byte_addr: U32, bus: U32, dev: U32, fn: U32, value: U32, size: U32) -> Cfg:
   Cfg{byte_addr, bus, dev, fn, value, size, True{}}
-
-def Cfg.rd(byte_addr: U32, bus: U32, dev: U32, fn: U32, size: U32) -> Cfg:
-  Cfg{byte_addr, bus, dev, fn, 0, size, False{}}
 
 def Cfg.byte_addr(c: Cfg) -> U32:
   match c:
@@ -669,17 +572,10 @@ def bars.rebar_size(cap: U32) -> U32:
 
 def bars.bar_mem.pick(+hit: Bool) -> U32: Bool.pick(U32, hit, 1, 0)
 
-def bars.bar_64(cfg: U32) -> U32: U32.and(cfg, PCI_BASE_ADDRESS_MEM_TYPE_64())
-
 def bars.step.pick(+bar_off: U32, step: U32) -> U32: U32.add(bar_off, step)
 
 def PCI_ROOT() -> String: "/sys/bus/pci/devices/"
-def VFIO_MODULE() -> String: "/sys/module/vfio"
-def VFIO_NOIOMMU_PARAM() -> String: "/sys/module/vfio/parameters/enable_unsafe_noiommu_mode"
-def VFIO_DEV() -> String: "/dev/vfio/vfio"
 def VFIO_NOIOMMU() -> String: "/dev/vfio/noiommu-"
-def DRIVERS_PROBE() -> String: "/sys/bus/pci/drivers_probe"
-
 def pci.path(+pcibus: String, +tail: String) -> String:
   String.concat([PCI_ROOT(), pcibus, "/", tail])
 
@@ -711,7 +607,6 @@ def sib.n() -> U32: U32.sub(SIB_HI(), SIB_LO())
 def pci.flags_enable() -> U32: O_RDWR()
 def pci.flags_unbind() -> U32: O_WRONLY()
 def pci.flags_override() -> U32: O_WRONLY()
-def pci.flags_probe() -> U32: O_WRONLY()
 def pci.flags_config() -> U32: O_RDWR_SYNC_CLOEXEC()
 def sib.walk(n: Nat, +fn: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -940,8 +835,6 @@ def SOL_SOCKET() -> U32: 65535
 def SO_SNDBUF() -> U32: 4097
 def SO_RCVBUF() -> U32: 4098
 def IPPROTO_TCP() -> U32: 6
-def NODELAY_ON() -> U32: 1
-
 def rpc.port.pick(+has_colon: Bool, +port: U32) -> U32:
   Bool.pick(U32, has_colon, port, REMOTE_DEFAULT_PORT())
 
@@ -953,8 +846,6 @@ def rpc.opts(os: List<&2, U32>, +t: Tr) -> Tr:
     case o <> u: rpc.opts(u, Tr.emit(CALL_SETSOCKOPT(), SOL_SOCKET(), U32.show(o), t))
 
 def MOCK_HEADS() -> List<&2, String>: ["MOCK"]
-
-def LOCKPATH() -> String: "/tmp/unique/am_0000:03:00.0.lock"
 
 def cfgs.pick(+c: Cfg, +acc: List<&2, String>) -> List<&2, String>:
   List.append(&2, String, acc, [String.concat([U32.show(Cfg.byte_addr(c)), "/",

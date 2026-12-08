@@ -10,12 +10,6 @@ import ./mixin/dtype.bend as D
 type Tensors is Data:
   Tensors{ts: List<&2, U32>}
 
-def Tensors.of() -> Tensors:
-  Tensors{Nil{}}
-
-def Tensors.of_list(ts: List<&2, U32>) -> Tensors:
-  Tensors{ts}
-
 def Tensors.ts(xs: Tensors) -> List<&2, U32>:
   match xs:
     case Tensors{ts}: ts
@@ -25,9 +19,6 @@ def Tensors.holds.go(+u: U32, +ts: List<&2, U32>) -> Bool:
   match ts:
     case Nil{}: False{}
     case t <> rest: Bool.pick(Bool, U32.is_eq(u, t), True{}, Tensors.holds.go(u, rest))
-
-def Tensors.holds(xs: Tensors, +u: U32) -> Bool:
-  Tensors.holds.go(u, Tensors.ts(xs))
 
 # `u in all_uops` -- tensor.py:488's `t.uop in all_uops`. The same walk, and it is
 def Tensors.member(+u: U32, xs: List<&2, U32>) -> Bool:
@@ -188,9 +179,6 @@ def tn_logical_not(+t: Tensor) -> Tensor:
   tn_logical_not.cmpeq(cast, false_c)
 
 # `bitwise_not` -- elementwise.py:145, body at :156-157. three arms, and all three are
-def tn_bitwise_not.cast(+ar: O.Arena, +u: U32) -> O.Found:
-  O.UOp.new(ar, O.OpsCAST{}, [u], O.ADt{S.boolean()}, O.TNone{})
-
 # src[1], which is `_binop`'s `lhs.alu(op, rhs)` (elementwise.py:37).
 def tn_bitwise_not.xor(lit: H.I64, +t: Tensor) -> Tensor:
   +c = O.UOp.new(Tensor.ar(t), O.OpsCONST{}, Nil{}, O.APy{O.CInt{lit}}, O.TNone{})
@@ -604,23 +592,7 @@ def tn_is_param_(+t: Tensor, is_param: Bool) -> Tensor:
   Tensor{Tensor.ar(t), Tensor.u(t), is_param, Tensor.grad_of(t)}
 
 # `__hash__` -- tensor.py:134. `return id(self)`, and an arena index IS a graph node's
-def tn_hash(+t: Tensor) -> U32:
-  Tensor.u(t)
-
 # `__bool__` -- tensor.py:136. `raise TypeError("__bool__ on Tensor is not defined")`.
-def tn_len.first(ds: List<&2, O.Sint>) -> Maybe<&2, U32>:
-  match ds:
-    case Nil{}: None{}
-    case d <> _: Some{O.SInt.u(d)}
-
-def tn_len.of(m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, U32>:
-  match m:
-    case Some{ds}: tn_len.first(ds)
-    case None{}: None{}
-
-def tn_len(+t: Tensor) -> Maybe<&2, U32>:
-  tn_len.of(tn_dims(t))
-
 # `__repr__` -- tinygrad/tensor.py:127-130. `f"<UOp {ld.device} {ld.shape}
 
 def dt_name.of(dt: S.Dt) -> String:
@@ -643,23 +615,10 @@ def tn_repr.dims.go(ds: List<&2, O.Sint>, +acc: String) -> String:
     case Nil{}: acc
     case d <> t: tn_repr.dims.go(t, String.concat([acc, sint_text(d), ", "]))
 
-def tn_repr.dims(shape: Maybe<&2, List<&2, O.Sint>>) -> String:
-  match shape:
-    case Some{ds}: String.concat(["(", tn_repr.dims.go(ds, ""), ")"])
-    case _: "()"
-
 def tn_repr.devname(+dev: Maybe<&2, S.Dev>) -> String:
   match dev:
     case Some{S.D1{tag}}: U32.show(tag)
     case _: "None"
-
-def tn_repr.grad.of(none: Bool) -> String:
-  match none:
-    case True{}: "None"
-    case _: "0"
-
-def tn_repr.grad(g: U32) -> String:
-  tn_repr.grad.of(U32.is_zero(g))
 
 def tn_repr.dt.of(m: Maybe<&2, S.Dt>) -> S.Dt:
   match m:
@@ -669,13 +628,6 @@ def tn_repr.dt.of(m: Maybe<&2, S.Dt>) -> S.Dt:
 def tn_repr.dt(+t: Tensor) -> S.Dt:
   tn_repr.dt.of(tn_dtype(t))
 
-def tn_repr.of(+dev: Maybe<&2, S.Dev>, shape: Maybe<&2, List<&2, O.Sint>>, dt: S.Dt, g: U32) -> String:
-  String.concat(["<Tensor <UOp ", tn_repr.devname(dev), " ", tn_repr.dims(shape), " ", dt_name(dt),
-    "> on ", tn_repr.devname(dev), " with grad ", tn_repr.grad(g), ">"])
-
-def tn_repr(+t: Tensor) -> String:
-  tn_repr.of(tn_dev(t), tn_dims(t), tn_repr.dt(t), Tensor.grad_of(t))
-
 # __init__ -- tensor.py:57-99. The dispatch over what `data` IS. The isinstance ladder over
 
 type Data1 is Data:
@@ -683,18 +635,6 @@ type Data1 is Data:
   DConst{v: O.Const}         # isinstance(data, ConstType)      -- tensor.py:74
   DMade{i: O.Found}          # list/tuple/bytes/ndarray/Path: the uop the maker already
 # TODO(p3) ops.py:610  symbol=UOp.const  -- `UOp.const(0.0, _dtype)`, an F32 literal.
-def tn_init.none() -> Maybe<&2, O.Found>:
-  None{}
-
-def tn_init.arm(+d: Data1) -> Maybe<&2, O.Found>:
-  match d:
-    case DNone{}: tn_init.none()
-    case DConst{v}: Some{O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{})}
-    case DMade{i}: Some{i}
-
-def tn_init.keep(+i: O.Found) -> Maybe<&2, U32>:
-  Some{O.Found.i(i)}
-
 # `if self.match_dtype == (dtype,): return self` (ops.py:1512) -- the early-out IS
 def tn_cast.dt_is.of(m: Maybe<&2, S.Dt>, +d: S.Dt) -> Bool:
   match m:
@@ -726,55 +666,9 @@ def tn_cast.of(ar: O.Arena, m: Maybe<&2, U32>, dt: Maybe<&2, S.Dt>) -> Maybe<&2,
     case None{}: None{}
 
 # data.copy_to_device(_device)` (tensor.py:94) is WALL 2 (`copy_to_device` is
-def tn_init.of(m: Maybe<&2, O.Found>, dt: Maybe<&2, S.Dt>) -> Maybe<&2, Tensor>:
-  match m:
-    case Some{+i}: tn_cast.of(O.Found.ar(i), tn_init.keep(i), dt)
-    case None{}: None{}
-
-def tn_init(d: Data1, dt: Maybe<&2, S.Dt>) -> Maybe<&2, Tensor>:
-  tn_init.of(tn_init.arm(d), dt)
-
 # `replace` -- tensor.py:227-234. `assert self.shape == x.shape, f"replace shape
 
-def tn_replace.same.go(xs: List<&2, O.Sint>, b: Maybe<&2, List<&2, O.Sint>>) -> Bool:
-  match b:
-    case Some{ys}: F.eq_sints(xs, ys)
-    case None{}: False{}
-
-def tn_replace.same.of(+a: Maybe<&2, List<&2, O.Sint>>, b: Maybe<&2, List<&2, O.Sint>>) -> Bool:
-  match a:
-    case Some{xs}: tn_replace.same.go(xs, b)
-    case None{}: False{}
-
-def tn_replace.same(+t: Tensor, +x: Tensor) -> Bool:
-  tn_replace.same.of(tn_dims(t), tn_dims(x))
-
-def tn_replace.of(same: Bool, +t: Tensor, +x: Tensor) -> Maybe<&2, Tensor>:
-  match same:
-    case True{}: Some{tn_new(Tensor.ar(t), Tensor.u(x))}
-    case _: None{}
-def tn_replace(+t: Tensor, +x: Tensor) -> Maybe<&2, Tensor>:
-  tn_replace.of(tn_replace.same(t, x), t, x)
-
 # `as_param` -- tensor.py:153-154. `def as_param(self, slot): return
-def tn_as_param.of(slot: U32, +src: O.ParamArg) -> O.ParamArg:
-  # states), and `param_like` CLEARS `val` upstream (ops.py:1300) so re-slotting a bound
-  O.ParamArg{slot, O.ParamArg.dtype(src), None{}, None{},
-    S.AGlobal{}, O.ParamArg.device(src), False{}, None{}, None{}, False{}, None{}, None{}}
-
-def tn_as_param.go(pa: O.ParamArg, +ar: O.Arena, slot: U32) -> Maybe<&2, Tensor>:
-  +ns = O.UOp.new(ar, O.OpsPARAM{}, Nil{},
-    O.AParam{tn_as_param.of(slot, pa)}, O.TNone{})
-  Some{tn_new(O.Found.ar(ns), O.Found.i(ns))}
-
-def tn_as_param.src(arg: O.Arg, +ar: O.Arena, slot: U32) -> Maybe<&2, Tensor>:
-  match arg:
-    case O.AParam{pa}: tn_as_param.go(pa, ar, slot)
-    case _: None{}
-
-def tn_as_param(+ar: O.Arena, +t: Tensor, slot: U32) -> Maybe<&2, Tensor>:
-  tn_as_param.src(O.Node.arg(O.Arena.node(ar, Tensor.u(t))), ar, slot)
-
 # `shape_to_shape_arg` -- ops.py:104. `src = tuple(x if isinstance(x, UOp) else
 
 type SArg is Data:
@@ -1004,14 +898,6 @@ def tn_assign_store(+ar: O.Arena, +self: U32, +x: U32) -> O.Found:
   O.UOp.after(O.Found.ar(st), self, [O.Found.i(st)])
 
 # the `ib` walk, tensor.py:261. `GroupOp.movement` IS ported, so the op test is ported
-def tn_ib_walk.of(mv: Bool, +ar: O.Arena, +self: U32) -> U32:
-  match mv:
-    case True{}: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)
-    case _: self
-
-def tn_ib_walk(+ar: O.Arena, +self: U32) -> U32:
-  tn_ib_walk.of(O.GroupOp.movement(O.Node.op(O.Arena.node(ar, self))), ar, self)
-
 # TODO(p3) tensor.py:236  assign's other eight arms -- WALL 2 (`_buffer`,
 
 def tn_need_grad.is_float.go(m: Maybe<&2, S.Dt>) -> Bool:
@@ -1093,74 +979,13 @@ type MetaSwap is Data:
   MetaSwap{now: MetaCell, old: Maybe<&2, O.Metadata>}
 
 # `_ContextVar.get` -- tensor.py:570.
-def tn_meta_get(c: MetaCell) -> Maybe<&2, O.Metadata>:
-  match c:
-    case MetaCell{st}: st
-
 # `_ContextVar.set` -- tensor.py:571-573.
-def tn_meta_set(c: MetaCell, x: Maybe<&2, O.Metadata>) -> MetaSwap:
-  match c:
-    case MetaCell{st}: MetaSwap{MetaCell{x}, st}
-
-def MetaSwap.now(s: MetaSwap) -> MetaCell:
-  match s:
-    case MetaSwap{now, old}: now
-
-def MetaSwap.old(s: MetaSwap) -> Maybe<&2, O.Metadata>:
-  match s:
-    case MetaSwap{now, old}: old
-
-def MetaScope.eff(s: MetaScope) -> Maybe<&2, O.Metadata>:
-  match s:
-    case MetaScope{eff, token}: eff
-
-def MetaScope.token(s: MetaScope) -> Maybe<&2, O.Metadata>:
-  match s:
-    case MetaScope{eff, token}: token
-
-def md_name(m: O.Metadata) -> String:
-  match m:
-    case O.Metadata{name, backward}: name
-
-def md_show(m: Maybe<&2, O.Metadata>) -> String:
-  match m:
-    case Some{x}: md_name(x)
-    case _: "none"
-
 # `TRACEMETA < 1` -- the guard's FIRST term, tensor.py:578.
-def tn_meta_off(tm: U32) -> Bool:
-  U32.is_lt(tm, 1)
-
 # `_METADATA.get() is not None` -- the guard's SECOND term.
-def tn_meta_is_set(cur: Maybe<&2, O.Metadata>) -> Bool:
-  match cur:
-    case Some{m}: True{}
-    case None{}: False{}
-
 # the guard, tensor.py:578. both terms matter: the first is "tracemeta is off"
-def tn_meta_guarded(tm: U32, cur: Maybe<&2, O.Metadata>) -> Bool:
-  Bool.or(tn_meta_off(tm), tn_meta_is_set(cur))
-
 # the wrapper, tensor.py:576-584. the call is the caller's, because Bend has
-def tn_meta_enter(tm: U32, +c: MetaCell, name: String) -> MetaScope:
-  +sw = tn_meta_set(c, Some{O.Metadata{name, False{}}})
-  Bool.pick(MetaScope, tn_meta_guarded(tm, tn_meta_get(c)),
-    MetaScope{tn_meta_get(c), MetaSwap.old(sw)},
-    MetaScope{tn_meta_get(MetaSwap.now(sw)), MetaSwap.old(sw)})
-
 # the skip list, tensor.py:588. upstream's own literal, and it is the portable
-def tn_meta_skip() -> List<&2, String>:
-  ["__class__", "__del__", "__init__", "__new__", "__repr__", "backward", "sequential", "gradient"]
-
-def tn_meta_excluded(name: String) -> Bool:
-  List.contains(String, String.eq, tn_meta_skip(), name)
-
 # at tensor.py:106 and its reader is `UOp.metadata` (ops.py:752), which is
-def tn_meta_carries(tm: U32, c: MetaCell, +name: String) -> Maybe<&2, O.Metadata>:
-  Bool.pick(Maybe<&2, O.Metadata>, tn_meta_excluded(name),
-    None{},
-    MetaScope.eff(tn_meta_enter(tm, c, name)))
-
 def g_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
   O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
     False{}, None{}, None{}, False{}, None{}, None{}}
@@ -1168,29 +993,8 @@ def g_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
 def g_buf(+ar: O.Arena, slot: U32, size: U32, dt: S.Dt) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{g_buf.arg(slot, dt)}, O.TNone{})
 
-def g_t4a(+ar: O.Found) -> O.Found:
-  g_buf(O.Found.ar(ar), 0, 4, S.int32())
-
 # `oracle-cg.py:36`'s `ParamArg(0, dtypes.float32)` builds and what answers shape `()`.
-def g_sbuf(+ar: O.Arena, slot: U32) -> O.Found:
-  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{1},
-    O.AParam{O.ParamArg{slot, S.single(), None{}, None{}, S.AGlobal{},
-      Some{S.D1{0}}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
-
-def g_c1(+f: O.Found) -> O.Found:
-  O.UOp.new(O.Found.ar(f), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
-
 # --- the printers, and they are ABOVE every row that uses them (see the header) ---
-
-def tn_none(m: Maybe<&2, U32>) -> Bool:
-  match m:
-    case Some{x}: False{}
-    case _: True{}
-
-def tn_none_t(m: Maybe<&2, Tensor>) -> Bool:
-  match m:
-    case Some{x}: False{}
-    case _: True{}
 
 # --- 1-5: the const and alu rows -------------------------------------------------
 
@@ -1198,53 +1002,12 @@ def tn_none_t(m: Maybe<&2, Tensor>) -> Bool:
 
 
 
-def tn_rop_arg.put(rop: O.Op, num_axes: U32) -> IO(Unit):
-  IO.print(String.concat(["tn_rop_arg=", O.Ops.name.of(rop), "/", U32.show(num_axes)]))
-
-def tn_rop_arg.go(arg: O.Arg) -> IO(Unit):
-  match arg:
-    case O.AReduce{rop, num_axes}: tn_rop_arg.put(rop, num_axes)
-    case _: IO.print("tn_rop_arg=not-a-reduce")
-def tn_rop_arg.of(ar: O.Arena, i: U32) -> IO(Unit):
-  tn_rop_arg.go(O.Node.arg(O.Arena.node(ar, i)))
-
 # --- 18: the assign spine -------------------------------------------------------
 
-def tn_hash.of(+x: Tensor, y: Tensor, z: Tensor) -> Bool:
-  Bool.and(U32.is_eq(tn_hash(x), tn_hash(y)), Bool.not(U32.is_eq(tn_hash(x), tn_hash(z))))
-
 # --- `as_param` -- tensor.py:153-154. TWO ROWS, and neither is enough alone. ---------
-def tn_param_slot.of(arg: O.Arg) -> U32:
-  match arg:
-    case O.AParam{pa}: O.ParamArg.slot(pa)
-    case _: O.ParamArg.no_slot()
-
-def tn_asparam_sig.slot(m: Maybe<&2, Tensor>) -> String:
-  match m:
-    case Some{+t}:
-      String.concat(["tn_asparam_slot=",
-        U32.show(tn_param_slot.of(O.Node.arg(O.Arena.node(Tensor.ar(t), Tensor.u(t)))))])
-    case None{}: "tn_asparam_slot=declined"
-
-def tn_asparam_sig.ne(m: Maybe<&2, Tensor>, src: U32) -> String:
-  match m:
-    case Some{+t}: String.concat(["tn_asparam_ne=",
-      Bool.show(Bool.not(U32.is_eq(tn_param_slot.of(O.Node.arg(O.Arena.node(Tensor.ar(t), Tensor.u(t)))), src)))])
-    case None{}: "tn_asparam_ne=declined"
-
-def tn_need_grad.n.of(xs: List<&2, U32>) -> IO(Unit):
-  IO.print(String.concat(["tn_needgrad=", U32.show(U32.from_nat(List.length(&2, U32, xs)))]))
-
-def tn_need_grad.n(ar: O.Arena, self: U32, scope: Tensors) -> IO(Unit):
-  tn_need_grad.n.of(tn_need_grad(ar, self, scope))
-
 def tn_bwd_last.go(ws: List<&2, Tensor>, acc: U32) -> U32:
   match ws:
     case Nil{}: acc
     case w <> t: tn_bwd_last.go(t, Tensor.grad_of(w))
-
-def tn_holds.of(+x: O.Found, y: O.Found) -> Bool:
-  Bool.and(Tensors.holds(Tensors.of_list([O.Found.i(x)]), O.Found.i(x)),
-    Bool.not(Tensors.holds(Tensors.of_list([O.Found.i(x)]), O.Found.i(y))))
 
 # --- the metadata lane: tensor.py:567-589 ------------------------------------

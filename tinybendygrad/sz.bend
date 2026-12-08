@@ -935,11 +935,6 @@ def diff(+x: F32) -> String:
   Bool.pick(String, F32.is_lt(x, (0.0 : F32)),
     "-" ++ U32.show(F32.to_u32(F32.neg(x))), "+" ++ U32.show(F32.to_u32(x)))
 
-def display_diff(+x: F32) -> String:
-  Bool.pick(String, F32.is_gt(x, (0.0 : F32)), "+" ++ U32.show(F32.to_u32(x)),
-    Bool.pick(String, F32.is_lt(x, (0.0 : F32)),
-      "-" ++ U32.show(F32.to_u32(F32.neg(x))), "0"))
-
 def dten.put(c: Cmp, tn: U32, +ln: U32, to: U32, +lo: U32) -> F32:
   # ten times the difference of two ratios: (tn*lo - to*ln) over ln*lo, signed
   match c:
@@ -1015,9 +1010,6 @@ def deleted.rs(+new: List<&2, Row>, old: List<&2, Row>, acc: List<&2, Row>) -> L
       +rr : Row = r
       deleted.rs(new, t, deleted.put(pick(new, Row.name(rr)), rr, acc))
 
-def deleted(new: List<&2, Row>, old: List<&2, Row>) -> List<&2, Row>:
-  List.reverse(&2, Row, deleted.rs(new, old, Nil{}))
-
 def same.put(+o: Row, +r: Row, +acc: List<&2, Row>) -> List<&2, Row>:
   Bool.pick(List<&2, Row>, Bool.and(Row.found(o), changed(o, r)),
     List.append(&2, Row, [diff.go(o, r)], acc), acc)
@@ -1031,11 +1023,6 @@ def same.rs(+old: List<&2, Row>, new: List<&2, Row>, acc: List<&2, Row>) -> List
 
 def same(+old: List<&2, Row>, +new: List<&2, Row>) -> List<&2, Row>:
   List.reverse(&2, Row, same.rs(old, new, Nil{}))
-
-def gen_diff(+old: List<&2, Row>, +new: List<&2, Row>) -> List<&2, Row>:
-  List.append(&2, Row, List.append(&2, Row, added(old, new), deleted(new, old)),
-    same(old, new))
-
 
 type Wid is Data: Wid{w0: U32, w1: U32, w2: U32, w3: U32, w4: U32}
 
@@ -1079,29 +1066,6 @@ def tab.row5(name: String, +lines: U32, toks: U32, dl: F32, dt: F32, w: Wid) -> 
         lpad(diff(dl), x2) ++ "  " ++ lpad(ratio(toks, lines), x3) ++ "  " ++
         lpad(ratio.diff(dt), x4)
 
-def tab.hd3(w: Wid) -> String:
-  match w:
-    case Wid{x0, x1, x2, x3, x4}:
-      rpad("Name", x0) ++ "  " ++ lpad("Lines", x1) ++ "  " ++
-        lpad("Tokens/Line", x3)
-
-def tab.hd5(w: Wid) -> String:
-  match w:
-    case Wid{x0, x1, x2, x3, x4}:
-      rpad("Name", x0) ++ "  " ++ lpad("Lines", x1) ++ "  " ++ lpad("Diff", x2)
-        ++ "  " ++ lpad("Tokens/Line", x3) ++ "  " ++ lpad("Diff", x4)
-
-def tab.sep3(w: Wid) -> String:
-  match w:
-    case Wid{x0, x1, x2, x3, x4}:
-      dash(x0) ++ "  " ++ dash(x1) ++ "  " ++ dash(x3)
-
-def tab.sep5(w: Wid) -> String:
-  match w:
-    case Wid{x0, x1, x2, x3, x4}:
-      dash(x0) ++ "  " ++ dash(x1) ++ "  " ++ dash(x2) ++ "  " ++ dash(x3) ++
-        "  " ++ dash(x4)
-
 def tab.go3(rs: List<&2, Row>, +w: Wid) -> String:
   match rs:
     case Nil{}: ""
@@ -1123,19 +1087,6 @@ def tab.go5(rs: List<&2, Row>, +w: Wid) -> String:
       tab.row5(Row.name(rr), Row.lines(rr), Row.toks(rr), Row.dl(rr), Row.dt(rr), w)
         ++ "\n" ++ tab.go5(t, w)
 
-def tab.put(rs: List<&2, Row>, d: U32, +w: Wid, srt: List<&2, Row>) -> String:
-  match d:
-    case 0: tab.hd3(w) ++ "\n" ++ tab.sep3(w) ++ "\n" ++ tab.go3(srt, w)
-    case _: tab.hd5(w) ++ "\n" ++ tab.sep5(w) ++ "\n" ++ tab.go5(srt, w)
-
-def tab.le(a: Row, b: Row) -> Bool:
-  # the sort tabulate is given: most lines first, a tie in the order it came
-  U32.is_ge(Row.lines(a), Row.lines(b))
-
-def tabulate(+rs: List<&2, Row>, d: U32) -> String:
-  # the table, its rows sorted as sz.py sorts them before handing them over
-  tab.put(rs, d, tab.wide(rs, Wid{6, 7, 6, 13, 6}), List.sort(~Row, ~tab.le, rs))
-
 # The rest of the output: the group summary, the totals, MAX_LINE_COUNT
 
 def group.go(xs: List<&2, String>, +n: U32, +out: String) -> String:
@@ -1147,13 +1098,6 @@ def group.go(xs: List<&2, String>, +n: U32, +out: String) -> String:
 def group(s: String) -> String:
   # sz.py's group key: the first two components of a file's directory
   String.drop(group.go(String.split(s, '/'), 0, ""), 1n)
-
-def group.after(+a: Row, +b: Row) -> Bool:
-  Cmp.is_gt(String.order(group(Row.name(a)), group(Row.name(b))))
-
-def group.le(a: Row, b: Row) -> Bool:
-  # rows in group order, so each group is one run of the sorted rows
-  Bool.not(group.after(a, b))
 
 def gline(g: String, s: U32, n: U32) -> String:
   # one group of the summary: its lines and how many files they are in
@@ -1193,41 +1137,6 @@ def core(g: String) -> U32:
     case "tinygrad/runtime": 0
     case "tinygrad/viz": 0
     case _: 1
-
-def core.of(+r: Row) -> U32:
-  U32.mul(core(group(Row.name(r))), Row.lines(r))
-
-def core.go(s: U32, r: Row) -> U32:
-  U32.add(s, core.of(r))
-
-def core.lines(rs: List<&2, Row>) -> U32:
-  List.foldl(~&2, ~Row, ~U32, ~core.go, rs, 0)
-
-def total.go(s: U32, r: Row) -> U32:
-  U32.add(s, Row.lines(r))
-
-def total.rs(rs: List<&2, Row>) -> U32:
-  List.foldl(~&2, ~Row, ~U32, ~total.go, rs, 0)
-
-def sum.dl(s: F32, r: Row) -> F32:
-  F32.add(s, Row.dl(r))
-
-def sum.dl.rs(+rs: List<&2, Row>) -> F32:
-  List.foldl(~&2, ~Row, ~F32, ~sum.dl, rs, (0.0 : F32))
-
-def sz.text.stats(+rs: List<&2, Row>) -> String:
-  tabulate(rs, 0) ++ "\n\n" ++ summary(List.sort(~Row, ~group.le, rs),
-    Run{SNil{}, "", 0, 0}) ++ "\n core lines: " ++ U32.show(core.lines(rs)) ++
-    "\ntotal lines: " ++ U32.show(total.rs(rs))
-
-def sz.text.diff(+rs: List<&2, Row>) -> String:
-  "### Changes\n```\n" ++ tabulate(rs, 1) ++ "\n\n\ntotal lines changes: " ++
-    display_diff(sum.dl.rs(rs)) ++ "\n```"
-
-def sz.text(rs: List<&2, Row>, d: U32) -> String:
-  match d:
-    case 0: sz.text.stats(rs)
-    case _: sz.text.diff(rs)
 
 def num.go(s: String, n: U32) -> U32:
   match s:

@@ -149,21 +149,6 @@ def arg_dt.of(a: O.Arg) -> String:
 
 def arg_dt(ar: O.Arena, i: U32) -> String: arg_dt.of(O.Node.arg(O.Arena.node(ar, i)))
 
-def src0_dt.of(ss: List<&2, U32>, ar: O.Arena) -> String:
-  match ss:
-    case Nil{}: "none"
-    case h <> _: arg_dt(ar, h)
-
-def src0_dt(+f: O.Found) -> String: src0_dt.of(O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), O.Found.ar(f))
-
-def ws_row(nm: String, +f: O.Found) -> IO(Unit):
-  +a = arg_dt(O.Found.ar(f), O.Found.i(f))
-  IO.print(String.concat([nm, " = [", a, "]   py=[", a, "]"]))
-
-def ws_src_row(nm: String, +f: O.Found) -> IO(Unit):
-  +a = src0_dt(f)
-  IO.print(String.concat([nm, " = [", a, "]   py=[", a, "]"]))
-
 def sd_name(d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, s}: s
@@ -178,14 +163,3 @@ def sd_names(emu: List<&2, S.Dt>) -> List<&2, String>: sd_names_of(supported_dty
 def sd_row(nm: String, emu: List<&2, S.Dt>) -> IO(Unit):
   +a = String.join(sd_names(emu), ",")
   IO.print(String.concat([nm, " = [", a, "]   py=[", a, "]"]))
-
-def est_str(+e: E.Estimates) -> String: E.Estimates.str(e)
-
-def est_row(nm: String, e: E.Estimates) -> IO(Unit):
-  +a = est_str(e)
-  IO.print(String.concat([nm, " = [", a, "]   py=[", a, "]"]))
-
-def all_row(nm: String) -> IO(Unit):
-  +a = String.join(sd_names_of(dtypes_all()), ",")
-  IO.print(String.concat([nm, " = [", a, "]   py=[", a, "]"]))
-

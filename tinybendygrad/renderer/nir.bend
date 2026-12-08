@@ -34,8 +34,6 @@ def all_int() -> List<&2, S.Dt>: List.append(&2, S.Dt, all_uint(), all_sint())
 def all_of() -> List<&2, S.Dt>:
   List.append(&2, S.Dt, List.append(&2, S.Dt, all_float(), all_int()), [S.boolean()])
 
-def all_out() -> List<&2, S.Dt>: [S.void(), S.weakint(), S.weakfloat(), S.index()]
-
 def jgo(+xs: List<&2, String>, acc: String) -> String:
   match xs:
     case Nil{}: acc
@@ -389,8 +387,6 @@ def glsl_sym(+d: S.Dt) -> String: glsl_sym.keyed(d, glsl_keyed(d))
 # `g(s)` is `getattr(mesa, s)` (nir.py:11) and all twelve symbols are `in_dll`
 def glsl_const(nm: String) -> String: "AttributeError:glsl_type_builtin_double"
 
-def glsl_row(+d: S.Dt) -> String: String.concat([dtn(d), " -> ", glsl_sym(d), " ", glsl_const(glsl_sym(d))])
-
 # `nalu` -- nir.py:38. `g(f"nir_build_alu{len(srcs)}")(b, g(f"nir_op_{op}"), *srcs)`.
 
 # `scope(space)` -- nir.py:83.
@@ -540,8 +536,6 @@ def intr_names() -> List<&2, String>: ["nir_intrinsic_store_global","nir_intrins
 
 
 
-
-def c_row(+d: S.Dt, +unsigned: Bool) -> String: String.concat(["c ", dtn(d), " u=", b2s(unsigned), " -> ", c(d, unsigned)])
 
 # THE GATE ROWS.
 

@@ -4,8 +4,6 @@
 import Base
 
 
-def ty_void() -> U32: 2
-def ty_bool() -> U32: 3
 def ty_char_u() -> U32: 4
 def ty_uchar() -> U32: 5
 def ty_ushort() -> U32: 8
@@ -14,20 +12,10 @@ def ty_ulong() -> U32: 10
 def ty_ulonglong() -> U32: 11
 def ty_char_s() -> U32: 13
 def ty_schar() -> U32: 14
-def ty_wchar() -> U32: 15
 def ty_short() -> U32: 16
 def ty_int() -> U32: 17
 def ty_long() -> U32: 18
 def ty_longlong() -> U32: 19
-def ty_float() -> U32: 21
-def ty_double() -> U32: 22
-def ty_longdouble() -> U32: 23
-def ty_functionnoproto() -> U32: 110
-def ty_functionproto() -> U32: 111
-
-def cur_objcsuperclassref() -> U32: 40
-
-
 # autogen.py:91 tmap -- a CXType kind and the ctypes spelling `tname` emits.
 type TE is Data: TE{kind: U32, cty: String}
 
@@ -46,27 +34,6 @@ def str_in(+k: String, xs: List<&2, String>) -> Bool:
     case Nil{}: False{}
     case +s <> rest: Bool.pick(Bool, String.eq(s, k), True{}, str_in(k, rest))
 
-# SECTION 3 -- `tmap`, autogen.py:91. PORTED, BOTH DIRECTIONS.
-def tmap() -> List<&2, TE>:
-  [TE{ty_void(), "None"},
-   TE{ty_bool(), "ctypes.c_bool"},
-   TE{ty_char_u(), "ctypes.c_ubyte"},
-   TE{ty_uchar(), "ctypes.c_ubyte"},
-   TE{ty_ushort(), "ctypes.c_uint16"},
-   TE{ty_uint(), "ctypes.c_uint32"},
-   TE{ty_ulong(), "ctypes.c_uint64"},
-   TE{ty_ulonglong(), "ctypes.c_uint64"},
-   TE{ty_char_s(), "ctypes.c_char"},
-   TE{ty_schar(), "ctypes.c_byte"},
-   TE{ty_wchar(), "ctypes.c_wchar"},
-   TE{ty_short(), "ctypes.c_int16"},
-   TE{ty_int(), "ctypes.c_int32"},
-   TE{ty_long(), "ctypes.c_int64"},
-   TE{ty_longlong(), "ctypes.c_int64"},
-   TE{ty_float(), "ctypes.c_float"},
-   TE{ty_double(), "ctypes.c_double"},
-   TE{ty_longdouble(), "ctypes.c_longdouble"}]
-
 # SECTION 4 -- `uints` / `ints` / `fps` / `specs`, autogen.py:87-89.
 
 def uints() -> List<&2, U32>:
@@ -77,35 +44,12 @@ def ints_tail() -> List<&2, U32>:
 
 def ints() -> List<&2, U32>: List.append(&2, U32, uints(), ints_tail())
 
-def fps() -> List<&2, U32>: [ty_functionproto(), ty_functionnoproto()]
-
-def specs() -> List<&2, U32>: [cur_objcsuperclassref()]
-
 def u32_in(+k: U32, xs: List<&2, U32>) -> Bool:
   match xs:
     case Nil{}: False{}
     case +x <> rest: Bool.pick(Bool, U32.is_eq(x, k), True{}, u32_in(k, rest))
 
-# SECTION 5 -- `arc_families`, autogen.py:98.
-def arc_families() -> List<&2, String>:
-  ["alloc", "copy", "mutableCopy", "new"]
-
 # SECTION 6 -- `base_rules`, autogen.py:82. PORTED AS DATA. WALL 2 is the
-
-def base_rules() -> List<&2, BR>:
-  [BR{"\\s*\\\\\\n\\s*", " "},
-   BR{"\\s*\\n\\s*", " "},
-   BR{"//.*", ""},
-   BR{"/\\*.*?\\*/", ""},
-   BR{"\\b(0[xX][0-9a-fA-F]+|\\d+)[uUlL]+\\b", "\\1"},
-   BR{"\\b0+(?=\\d)", ""},
-   BR{"\\s*&&\\s*", " and "},
-   BR{"\\s*\\|\\|\\s*", " or "},
-   BR{"\\s*!\\s*", " not "},
-   BR{"(struct|union|enum)\\s*([a-zA-Z_][a-zA-Z0-9_]*\\b)", "\\1_\\2"},
-   BR{"\\((unsigned )?(char|uint64_t)\\)", ""},
-   BR{"^.*\\d+:\\d+.*$", ""},
-   BR{"^.*\\w##\\w.*$", ""}]
 
 # SECTION 7 -- `normalize`, autogen.py:100. PORTED.
 

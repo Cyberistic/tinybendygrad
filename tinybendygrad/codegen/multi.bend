@@ -329,21 +329,7 @@ def mu_has_dev.go(+ar: O.Arena, rs: List<&2, U32>, acc: Bool) -> Bool:
 
 
 # `mstack_early_shrink` (multi.py:14-22) -- the per-src decision, which is the
-def mu_mstack_branch.copy(same_dev: Bool) -> U32:
-  match same_dev:
-    case True{}: 0
-    case False{}: 1
-
-def mu_mstack_branch.of(is_copy: Bool, same_dev: Bool) -> U32:
-  match is_copy:
-    case True{}: mu_mstack_branch.copy(same_dev)
-    case False{}: 2
-
-
 # THE TABLE IS IN `.agents/slop/tables/schedule-multi-669.md` -- `shard_srcs` (multi.py:54-76). THE CENTRAL DECISION, and the function three resharding
-def mu_bs_none(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
-  Maybe.is_none(&2, List<&2, O.Sint>, m)
-
 # `out_shape = _broadcast_shape(*[x.shape for x in msrcs])` (multi.py:65). The
 def mu_sh_put(sh: Maybe<&2, F.Shapes>, x: List<&2, O.Sint>) -> Maybe<&2, F.Shapes>:
   match sh:
@@ -1293,12 +1279,6 @@ def defu(m: Maybe<&2, List<&2, U32>>) -> List<&2, U32>:
 
 def slen(xs: List<&2, O.Sint>) -> U32:
   U32.from_nat(List.length(&2, O.Sint, xs))
-
-def bsn.go(refused: Bool, m: Maybe<&2, List<&2, O.Sint>>) -> U32:
-  match refused:
-    case True{} : 0
-    case False{}: slen(defs(m))
-
 
 def bsn2(m: Maybe<&2, List<&2, U32>>) -> U32:
   U32.from_nat(List.length(&2, U32, defu(m)))

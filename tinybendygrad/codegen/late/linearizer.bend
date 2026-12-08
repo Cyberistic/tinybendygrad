@@ -594,12 +594,6 @@ def lt_is_sink(op: O.Op) -> Bool:
 def lt_is_end(op: O.Op) -> Bool:
   lt_op_is(op, O.OpsEND{})
 
-def lt_is_const(op: O.Op) -> Bool:
-  lt_op_is(op, O.OpsCONST{})
-
-def lt_is_cast(op: O.Op) -> Bool:
-  lt_op_is(op, O.OpsCAST{})
-
 def lt_srt() -> List<&2, LtKey>:
   +k: KER.K = lt_fix()
   lt_sorted(lt_keys(F.Folded.ar(KER.K.fx(k)), lt_lst(), lt_vm_lst()))

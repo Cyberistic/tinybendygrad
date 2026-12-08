@@ -55,16 +55,6 @@ def no_color_of.go(+n: Nc) -> Bool:
 def no_color_of(v: String) -> Bool:
   no_color_of.go(nc_walk(nc_digits(v), Nc{True{}, False{}}))
 
-def getenv_str.go(v: Result<&1, &1, U32 & String, String>, d: String) -> String:
-  match v:
-    case Done{value}: value
-    case Fail{error}: d
-
-def getenv_str(k: String, d: String) -> IO(String):
-  do IO<String>:
-    v : Result<&1, &1, U32 & String, String> <- IO.get_env(k)
-    return getenv_str.go(v, d)
-
 # reader and both arms call it. helpers.py:163 is the whole of `getenv`:
 type Gi is Data:
   Gi{st: U32, v: U32}
@@ -159,24 +149,8 @@ def debug() -> IO(U32):
 def debug_ge(dbg: U32, n: U32) -> Bool:
   U32.is_ge(dbg, n)
 
-def debug_print.of(empty: Bool, s: String) -> IO(Unit):
-  match empty:
-    case True{}: IO.pure(Unit, Unit{})
-    case _: IO.print(s)
-
-def debug_print(+s: String) -> IO(Unit):
-  debug_print.of(String.is_empty(s), s)
-
 def Flags.of(nc: String, df: String, di: String, sd: String) -> Flags:
   Flags{no_color_of(nc), df, di, sd}
-
-def Flags.from_env() -> IO(Flags):
-  do IO<Flags>:
-    nc : String <- getenv_str("NO_COLOR", "")
-    df : String <- getenv_str("DEFAULT_FLOAT", "float32")
-    di : String <- getenv_str("DEFAULT_INT", "int32")
-    sd : String <- getenv_str("SUM_DTYPE", "float32")
-    return Flags.of(nc, df, di, sd)
 
 # Context -- `class Context(contextlib.ContextDecorator)`, helpers.py:170
 
@@ -187,9 +161,6 @@ type Ctx is Data:
   Ctx{old_context: List<&2, CV>, entered: Flags}
 
 # the kwargs entry, `Context(DEFAULT_FLOAT="bfloat16")`
-def Context.arg(k: String, +v: String) -> CV:
-  CV{k, Bool.not(String.is_empty(v)), v}
-
 def Context.cv_key(cv: CV) -> String:
   match cv:
     case CV{k, nc, v}: k
@@ -211,9 +182,6 @@ def Flags.snap.go(+f: Flags, cvs: List<&2, CV>, acc: List<&2, CV>) -> List<&2, C
     case Nil{}: acc
     case cv <> t: Flags.snap.go(f, t, List.append(&2, CV, acc, [Flags.snap1(f, Context.cv_key(cv))]))
 
-def Flags.snap(f: Flags, cvs: List<&2, CV>) -> List<&2, CV>:
-  Flags.snap.go(f, cvs, Nil{})
-
 # TODO(p6) helpers.py:176  `ContextVar._cache[k]` is a KeyError for a name that is
 def Flags.put1.go(k: String, cnnc: Bool, v: String, nc: Bool, df: String, di: String, sd: String) -> Flags:
   match k:
@@ -234,24 +202,6 @@ def Flags.put.go(cvs: List<&2, CV>, acc: Flags) -> Flags:
   match cvs:
     case Nil{}: acc
     case cv <> t: Flags.put.go(t, Flags.put1(acc, cv))
-
-def Flags.put(f: Flags, cvs: List<&2, CV>) -> Flags:
-  Flags.put.go(cvs, f)
-
-def Context.__enter__(+f: Flags, +cvs: List<&2, CV>) -> Ctx:
-  Ctx{Flags.snap(f, cvs), Flags.put(f, cvs)}
-
-def Context.inside(c: Ctx) -> Flags:
-  match c:
-    case Ctx{old_context, entered}: entered
-
-def Context.old(c: Ctx) -> List<&2, CV>:
-  match c:
-    case Ctx{old_context, entered}: old_context
-
-def Context.__exit__(c: Ctx, f: Flags) -> Flags:
-  Flags.put(f, Context.old(c))
-
 
 def prod_u32(xs: List<&2, U32>) -> U32:
   match xs:
@@ -311,21 +261,6 @@ def dedup_str(xs: List<&2, String>) -> List<&2, String>:
     case h <> t: dedup_str.go(h, dedup_str(t))
 
 
-def argfix_bad(sequence_with_others: Bool) -> Maybe<&1, U32>:
-  match sequence_with_others:
-    case True{}: Some{0}
-    case False{}: None{}
-
-def argfix1(a: U32) -> List<&2, U32>:
-  [a]
-
-def argfix2(a: U32, b: U32) -> List<&2, U32>:
-  [a, b]
-
-def argfix_seq(xs: List<&2, U32>) -> List<&2, U32>:
-  xs
-
-
 type Ix is Data:
   Ix{i: U32, v: U32}
 
@@ -379,12 +314,6 @@ def all_same_str.go(xs: List<&2, String>, +head: String) -> Bool:
   match xs:
     case Nil{}: True{}
     case h <> t: Bool.and(String.eq(h, head), all_same_str.go(t, head))
-
-def all_same_str(xs: List<&2, String>) -> Bool:
-  match xs:
-    case Nil{}: True{}
-    case h <> t: all_same_str.go(t, h)
-
 
 type ShapeRes is Data:
   SNoShape{}                      # Python: ()
@@ -450,9 +379,6 @@ type Frame is Data:
 
 type Stk is Data:
   Stk{fs: List<&2, Frame>}
-
-def stk.init() -> Stk:
-  Stk{Nil{}}
 
 # append a child's shape to the innermost open group
 def stk.grow(fv: List<&2, ShapeRes>, t: List<&2, Frame>, v: ShapeRes) -> List<&2, Frame>:
@@ -527,18 +453,7 @@ def get_shape.go(k: Nat, ws: List<&2, GIn>, st: Stk) -> ShapeRes:
             case Ns{v}: get_shape.go(p, t, stk.push2(st, SNoShape{}))
             case Nl{ss}: get_shape.go(p, st.splice(ss, {GC{} : GIn} <> t), stk.open(st))
 
-def nest_nodes() -> Nat:
-  1000000n
-
 # a scalar is (), so a leaf root is answered before the walk starts
-def get_shape.root(n: Nest, k: Nat) -> ShapeRes:
-  match n:
-    case Ns{v}: SNoShape{}
-    case Nl{ss}: get_shape.go(k, [GN{n}], stk.init())
-
-def get_shape(n: Nest) -> ShapeRes:
-  get_shape.root(n, nest_nodes())
-
 def is_image_shape.tail(last: Maybe<&2, U32>) -> Bool:
   match last:
     case Some{x}: U32.is_eq(x, 4)
@@ -563,11 +478,6 @@ def is_image_shape.go(+d: List<&2, U32>) -> Bool:
 def is_image_shape(r: ShapeRes) -> Bool:
   is_image_shape.go(is_image_shape.rank(r))
 
-def all_int_nest(n: Nest) -> Bool:
-  match n:
-    case Ns{v}: True{}
-    case Nl{ss}: False{}
-
 def fully_flatten.go(k: Nat, ws: List<&2, Nest>, acc: List<&2, Nest>) -> List<&2, Nest>:
   match k:
     case 0n: List.reverse(&2, Nest, acc)
@@ -576,11 +486,6 @@ def fully_flatten.go(k: Nat, ws: List<&2, Nest>, acc: List<&2, Nest>) -> List<&2
         case Nil{}: List.reverse(&2, Nest, acc)
         case Ns{v} <> t: fully_flatten.go(p, t, Ns{v} <> acc)
         case Nl{ss} <> t: fully_flatten.go(p, st.spread(ss, t), acc)
-
-def fully_flatten_nest(n: Nest) -> List<&2, Nest>:
-  match n:
-    case Ns{v}: [n]
-    case Nl{ss}: fully_flatten.go(nest_nodes(), ss, Nil{})
 
 # flatten -- `[item for sublist in l for item in sublist]`
 def flatten_u32(l: List<&2, List<&2, U32>>) -> List<&2, U32>:
@@ -670,9 +575,6 @@ def f32_fixed.text2(neg: Bool, +dp: Nat, +ip: U32, +d: Dig) -> String:
 def f32_fixed.text1(+m: F32, +dp: Nat, neg: Bool) -> String:
   +ip = F32.to_u32(F32.trunc(m))
   f32_fixed.text2(neg, dp, ip, f32_dig(dp, F32.sub(m, U32.to_f32(ip))))
-
-def f32_fixed.text(x: F32, dp: Nat, m: F32) -> String:
-  f32_fixed.text1(m, dp, f32_is_neg(x))
 
 def f32_fixed.body(+x: F32, dp: Nat) -> String:
   f32_fixed.text1(F32.abs(x), dp, f32_is_neg(x))
@@ -790,38 +692,6 @@ def colored(f: Flags, st: String, color: Maybe<&1, U32>, background: Bool) -> St
   colored.go(f, st, color, background)
 
 # colorize_float -- f"{x:7.2f}x", green below 0.75, red above 1.15, else yellow
-def colorize_float.hi(gt: Bool) -> Maybe<&1, U32>:
-  match gt:
-    case True{}: Some{1}
-    case False{}: Some{3}
-
-def colorize_float.pick(lt: Bool, gt: Bool) -> Maybe<&1, U32>:
-  match lt:
-    case True{}: Some{2}
-    case False{}: colorize_float.hi(gt)
-
-def colorize_float(f: Flags, +x: F32) -> String:
-  colored(f, String.append(pad_left(f32_fixed(x, 2n), 7), "x"),
-    colorize_float.pick(F32.is_lt(x, 0.75), F32.is_gt(x, 1.15)), False{})
-
-
-def time_to_str.ms(t: F32, w: U32) -> String:
-  String.append(pad_left(f32_fixed(F32.mul(t, 1000.0), 2n), w), "ms")
-
-def time_to_str.us(t: F32, w: U32) -> String:
-  String.append(pad_left(f32_fixed(F32.mul(t, 1000000.0), 2n), w), "us")
-
-def time_to_str.pick(gt10: Bool, gt001: Bool, t: F32, w: U32) -> String:
-  match gt10:
-    case True{}: String.append(pad_left(f32_fixed(t, 2n), w), "s ")
-    case False{}:
-      match gt001:
-        case True{}: time_to_str.ms(t, w)
-        case False{}: time_to_str.us(t, w)
-
-def time_to_str(+t: F32, w: U32) -> String:
-  time_to_str.pick(F32.is_gt(t, 10.0), F32.is_gt(t, 0.01), t, w)
-
 def size_to_str.mb(s: U32) -> String:
   String.append(f32_fixed(F32.div(U32.to_f32(s), 1048576.0), 2n), " MB")
 
@@ -883,13 +753,6 @@ def ansistrip.go(cs: List<&2, Char>, acc: List<&2, Char>, n: Nat, q: Nat) -> Lis
 def ansistrip(s: String) -> String:
   String.from_list(ansistrip.go(String.to_list(s), Nil{}, 0n, 0n))
 
-def ansilen(s: String) -> Nat:
-  String.length(ansistrip(s))
-
-def ansipad(+s: String, w: U32) -> String:
-  String.append(s, String.repeat(" ", U32.to_nat(pad.n(w, U32.from_nat(ansilen(s))))))
-
-
 def make_tuple_rep.go(n: Nat, +x: U32) -> List<&2, U32>:
   match n:
     case 0n: Nil{}
@@ -897,16 +760,6 @@ def make_tuple_rep.go(n: Nat, +x: U32) -> List<&2, U32>:
 
 def make_tuple_rep(x: U32, cnt: U32) -> List<&2, U32>:
   make_tuple_rep.go(U32.to_nat(cnt), x)
-
-def make_tuple_of(x: U32) -> List<&2, U32>:
-  [x]
-
-def to_tuple_u32(x: U32) -> List<&2, U32>:
-  [x]
-
-def to_tuple_seq(xs: List<&2, U32>) -> List<&2, U32>:
-  xs
-
 
 def fg_pairs(p: List<&2, U32>) -> List<&2, List<&2, U32>>:
   match p:
@@ -924,45 +777,15 @@ def fg_skip(n: Nat, xs: List<&2, U32>) -> List<&2, U32>:
         case Nil{}: Nil{}
         case _ <> t: fg_skip(p, t)
 
-def flat_to_grouped(+padding: List<&2, U32>) -> List<&2, List<&2, U32>>:
-  List.reverse(&2, List<&2, U32>, fg_pairs(fg_skip(Nat.mod(List.length(&2, U32, padding), 2n), padding)))
-
-
 def resolve_pool_pads_int.go(n: Nat, +p: U32) -> List<&2, U32>:
   match n:
     case 0n: Nil{}
     case Succ{q}: p <> resolve_pool_pads_int.go(q, p)
 
-def resolve_pool_pads_int(p: U32, dims: U32) -> List<&2, U32>:
-  resolve_pool_pads_int.go(U32.to_nat(U32.mul(2, dims)), p)
-
 def pool_pads_dup.go(ps: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match ps:
     case Nil{}: List.reverse(&2, U32, acc)
     case +h <> t: pool_pads_dup.go(t, List.append(&2, U32, acc, [h, h]))
-
-def pool_pads_dup(p: List<&2, U32>) -> List<&2, U32>:
-  pool_pads_dup.go(p, Nil{})
-
-def resolve_pool_pads.pick(isdims: Bool, p: List<&2, U32>) -> Maybe<&1, List<&2, U32>>:
-  match isdims:
-    case True{}: Some{pool_pads_dup(p)}
-    case False{}: None{}
-
-def resolve_pool_pads.step(istwodims: Bool, isdims: Bool, p: List<&2, U32>, dims: U32) ->
-  Maybe<&1, List<&2, U32>>:
-  match istwodims:
-    case True{}: Some{p}
-    case False{}: resolve_pool_pads.pick(isdims, p)
-
-def resolve_pool_pads.n(two: Bool, dims: Bool, p: List<&2, U32>, dims2: U32) ->
-  Maybe<&1, List<&2, U32>>:
-  resolve_pool_pads.step(two, dims, p, dims2)
-
-def resolve_pool_pads(+p: List<&2, U32>, +dims: U32) -> Maybe<&1, List<&2, U32>>:
-  resolve_pool_pads.n(U32.is_eq(U32.from_nat(List.length(&2, U32, p)), U32.mul(2, dims)),
-    U32.is_eq(U32.from_nat(List.length(&2, U32, p)), dims), p, dims)
-
 
 def bal.next.step(c: U32, d: U32) -> U32:
   match c:
@@ -1096,9 +919,6 @@ def cdiv_i32_go(+x: U32, +y: U32) -> U32:
 def cmod_i32(+x: U32, +y: U32) -> U32:
   U32.sub(x, U32.mul(cdiv_i32_go(x, y), y))
 
-def floormod_i32(+x: U32, +y: U32) -> U32:
-  U32.sub(x, U32.mul(floordiv_i32(x, y), y))
-
 def floordiv_u32(x: U32, y: U32) -> U32:
   U32.div(x, y)
 
@@ -1112,9 +932,6 @@ def cmod_u32(+x: U32, +y: U32) -> U32:
   U32.sub(x, U32.mul(cdiv_u32(x, y), y))
 
 
-def ceildiv_i32(num: U32, amt: U32) -> U32:
-  i32_neg(floordiv_i32(num, i32_neg(amt)))
-
 def div0(zero: Bool, v: U32) -> U32:
   match zero:
     case True{}: 0
@@ -1126,14 +943,8 @@ def ceildiv_u32(+num: U32, +amt: U32) -> U32:
 def round_up_i32(num: U32, +amt: U32) -> U32:
   U32.mul(floordiv_i32(U32.add(U32.add(num, amt), 4294967295), amt), amt)
 
-def round_down_i32(num: U32, amt: U32) -> U32:
-  i32_neg(round_up_i32(i32_neg(num), amt))
-
 def round_up_u32(num: U32, +amt: U32) -> U32:
   U32.mul(ceildiv_u32(num, amt), amt)
-
-def round_down_u32(num: U32, amt: U32) -> U32:
-  i32_neg(round_up_u32(i32_neg(num), amt))
 
 def next_power2.go(k: Nat, lt: Bool, +x: U32, +p: U32) -> U32:
   match k:
@@ -1513,18 +1324,6 @@ def i64_mul(+a: I64, +b: I64) -> I64:
 
 # `cdiv` / `cmod` ON THE PAIR, UPSTREAM'S SPELLING (helpers.py:74-75)
 
-def cdiv_i64.of(zero: Bool, neg: Bool, q: I64) -> I64:
-  match zero:
-    case True{}: i64_zero()
-    case False{}: i64_neg(neg, q)
-
-def cdiv_i64(+x: I64, +y: I64) -> I64:
-  cdiv_i64.of(i64_is_zero(y), Bool.xor(i64_is_neg(x), i64_is_neg(y)),
-    divmod_q(u64_divmod(i64_abs(x), i64_abs(y))))
-
-def cmod_i64(+x: I64, +y: I64) -> I64:
-  i64_sub(x, i64_mul(cdiv_i64(x, y), y))
-
 def data64_hi(r: U32 & U32) -> U32:
   (hi, lo) = r
   hi
@@ -1537,30 +1336,11 @@ def data64(x: I64) -> U32 & U32:
   match x:
     case I64{hi, lo}: (hi, lo)
 
-def data64_le(x: I64) -> U32 & U32:
-  match x:
-    case I64{hi, lo}: (lo, hi)
-
-def to_be32(+val: U32) -> U32:
-  U32.or(U32.or(U32.shln(U32.and(val, 255), 24n), U32.shln(U32.and(U32.shrn(val, 8n), 255), 16n)),
-    U32.or(U32.shln(U32.and(U32.shrn(val, 16n), 255), 8n), U32.and(U32.shrn(val, 24n), 255)))
-
-def to_be64(val: I64) -> I64:
-  match val:
-    case I64{hi, lo}: I64{to_be32(lo), to_be32(hi)}
-
 def bit_mask(w: Nat) -> U32:
   U32.sub(U32.shln(1, w), 1)
 
 def getbits(value: U32, +start: Nat, end: Nat) -> U32:
   U32.and(U32.shrn(value, start), bit_mask(Nat.add(Nat.sub(end, start), 1n)))
-
-# i2u -- `value if value >= 0 else (1 << bits) + value`
-def i2u(neg: Bool, bits: Nat, value: U32) -> U32:
-  match neg:
-    case True{}: U32.add(U32.shln(1, bits), value)
-    case False{}: value
-
 
 type KV is Data:
   KV{k: String, v: U32}
@@ -1627,18 +1407,6 @@ def merge_dicts.go(l: List<&2, KV>, +m: Merged) -> Merged:
       merge_dicts.go(t, merge_dicts.add(kv_conflict(merged_seen(m), kv), kv, m))
 
 # None is Python's RuntimeError: a key carried two different values
-def merge_dicts.pick(m: Merged) -> Maybe<&1, List<&2, KV>>:
-  match m:
-    case Merged{bad, seen}:
-      match bad:
-        case True{}: None{}
-        case False{}: Some{seen}
-
-def merge_dicts(ds: List<&2, List<&2, KV>>) -> Maybe<&1, List<&2, KV>>:
-  match ds:
-    case Nil{}: Some{Nil{}}
-    case d0 <> r: merge_dicts.pick(merge_dicts.go(List.concat(&2, KV, r), merged_of(False{}, d0)))
-
 # partition -- `for s in itr: (ret[0] if fxn(s) else ret[1]).append(s)`.
 
 type Parted is Data:
@@ -1665,21 +1433,6 @@ def part_go(xs: List<&2, U32>, +sel: U32, p: Parted) -> Parted:
     case Nil{}: p
     case +h <> t: part_go(t, sel, part_put(p, part_test(sel, h), h))
 
-def part_out(p: Parted) -> List<&2, U32> & List<&2, U32>:
-  match p:
-    case Parted{yes, no}: (yes, no)
-
-def part_yes(r: List<&2, U32> & List<&2, U32>) -> List<&2, U32>:
-  (a, b) = r
-  a
-
-def part_no(r: List<&2, U32> & List<&2, U32>) -> List<&2, U32>:
-  (a, b) = r
-  b
-
-def partition(sel: U32, itr: List<&2, U32>) -> List<&2, U32> & List<&2, U32>:
-  part_out(part_go(itr, sel, Parted{Nil{}, Nil{}}))
-
 def if_lazy(a, -A: Kind(a), b: Bool, t: Unit -> A, f: Unit -> A) -> A:
   match b:
     case True{}: t(Unit{})
@@ -1691,49 +1444,13 @@ def when_some(a, b, -A: Kind(a), -B: Kind(b), m: Maybe<a, A>, f: A -> B, d: B) -
     case None{}: d
 
 
-def unwrap_or(m: Maybe<&1, U32>, d: U32) -> U32:
-  match m:
-    case Some{v}: v
-    case None{}: d
-
-def get_single(xs: List<&2, U32>) -> Maybe<&1, U32>:
-  match xs:
-    case Nil{}: None{}
-    case h <> t:
-      match t:
-        case Nil{}: Some{h}
-        case _: None{}
-
 # THE TABLE IS IN `.agents/slop/tables/helpers-2544.md` -- GlobalCounters -- `class GlobalCounters`, helpers.py:302
 
 type Counters is Data:
   Counters{global_ops: U32, global_mem: U32, time_sum_s: F32, kernel_count: U32,
            mem_used: U32, mem_used_per_device: List<&2, Mupd>}
 
-def GlobalCounters.init() -> Counters:
-  Counters{0, 0, 0.0, 0, 0, Nil{}}
-
 # `reset` (:310). `used` and `devs` ride through UNCHANGED on purpose; see the header.
-def GlobalCounters.reset(c: Counters) -> Counters:
-  match c:
-    case Counters{ops, mem, t, k, used, devs}: Counters{0, 0, 0.0, 0, used, devs}
-
-def GlobalCounters.bump_ops(c: Counters, d: U32) -> Counters:
-  match c:
-    case Counters{ops, mem, t, k, used, devs}: Counters{U32.add(ops, d), mem, t, k, used, devs}
-
-def GlobalCounters.bump_mem(c: Counters, d: U32) -> Counters:
-  match c:
-    case Counters{ops, mem, t, k, used, devs}: Counters{ops, U32.add(mem, d), t, k, used, devs}
-
-def GlobalCounters.bump_kernel(c: Counters) -> Counters:
-  match c:
-    case Counters{ops, mem, t, k, used, devs}: Counters{ops, mem, t, U32.add(k, 1), used, devs}
-
-def GlobalCounters.bump_mem_used(c: Counters, d: U32) -> Counters:
-  match c:
-    case Counters{ops, mem, t, k, used, devs}: Counters{ops, mem, t, k, U32.add(used, d), devs}
-
 type Mupd is Data:
   Mupd{dev: U32, n: U32}
 
@@ -1760,9 +1477,6 @@ def GlobalCounters.mupd_put.go(xs: List<&2, Mupd>, +dev: U32, +n: U32, found: Bo
     case +e <> t: GlobalCounters.mupd_put.go(t, dev, n, Bool.or(found, U32.is_eq(GlobalCounters.mupd_dev(e), dev)),
       GlobalCounters.mupd_put.step(U32.is_eq(GlobalCounters.mupd_dev(e), dev), e, dev, n, out))
 
-def GlobalCounters.mupd_put(dev: U32, n: U32, xs: List<&2, Mupd>) -> List<&2, Mupd>:
-  GlobalCounters.mupd_put.go(xs, dev, n, False{}, Nil{})
-
 def GlobalCounters.mupd_get.pick(found: U32, same: Bool, +e: Mupd) -> U32:
   match same:
     case True{}: GlobalCounters.mupd_num(e)
@@ -1773,39 +1487,10 @@ def GlobalCounters.mupd_get.go(xs: List<&2, Mupd>, +dev: U32, found: U32) -> U32
     case Nil{}: found
     case +e <> t: GlobalCounters.mupd_get.go(t, dev, GlobalCounters.mupd_get.pick(found, U32.is_eq(GlobalCounters.mupd_dev(e), dev), e))
 
-def GlobalCounters.mupd_get(dev: U32, xs: List<&2, Mupd>) -> U32:
-  GlobalCounters.mupd_get.go(xs, dev, 0)
-
-def GlobalCounters.mem_used_add(c: Counters, +dev: U32, +d: U32) -> Counters:
-  match c:
-    case Counters{ops, mem, t, k, used, +devs}:
-      Counters{ops, mem, t, k, used,
-        GlobalCounters.mupd_put(dev, U32.add(GlobalCounters.mupd_get(dev, devs), d), devs)}
-
-
-def Timing.now() -> IO(Nat):
-  IO.now()
-
-def Timing.report.text(prefix: String, st: Nat, en: Nat) -> String:
-  String.append(String.append(prefix,
-    pad_left(f32_fixed(F32.div(U32.to_f32(U32.from_nat(Nat.sub(en, st))), 1000000.0), 2n), 6)), " ms")
-
-def Timing.report.go(enabled: Bool, s: String) -> IO(Unit):
-  match enabled:
-    case True{}: IO.print(s)
-    case False{}: IO.pure(Unit, Unit{})
-
-def Timing.report(enabled: Bool, prefix: String, st: Nat, en: Nat) -> IO(Unit):
-  Timing.report.go(enabled, Timing.report.text(prefix, st, en))
-
 # trange -- `def trange(n:int, kwargs) -> tqdm[int]`, helpers.py:619
 
 type Tqdm is Data:
   Tqdm{t: U32, seq: List<&2, Nat>}
-
-def trange(+n: U32) -> Tqdm:
-  Tqdm{n, List.range(U32.to_nat(n))}
-
 
 def lines.done(f: File, value: String) -> IO(List<&2, String>):
   IO.bind(Unit, List<&2, String>, File.close(f),

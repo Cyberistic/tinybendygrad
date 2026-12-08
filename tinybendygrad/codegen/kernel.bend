@@ -75,17 +75,8 @@ def kn_nsrc(+ar: O.Arena, i: U32) -> U32:
 def kn_srcs(+ar: O.Arena, i: U32) -> List<&2, U32>:
   O.Node.src(O.Arena.node(ar, i))
 
-def kn_src_from(+ar: O.Arena, i: U32, k: U32) -> List<&2, U32>:
-  O.Arena.src_from(ar, i, k)
-
 def kn_is(+ar: O.Arena, i: U32, want: O.Op) -> Bool:
   O.eq_op(kn_op(ar, i), want)
-
-def kn_nsrc_is(+ar: O.Arena, i: U32, n: U32) -> Bool:
-  U32.is_eq(kn_nsrc(ar, i), n)
-
-def kn_nsrc_ge(+ar: O.Arena, i: U32, n: U32) -> Bool:
-  U32.is_ge(kn_nsrc(ar, i), n)
 
 # `pm_cast_float_alu` -- __init__.py:244-247. the op set and the table are
 
@@ -102,9 +93,6 @@ def cfa_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsSIN{}, O.OpsLOG2{}, O.OpsEXP2{}, O.OpsSQRT{}, O.OpsRECIP{}], Nil{}}]
 
 # `UOp.replace` -- ops.py:252, with `arg` and `tag` as PARAMETERS. The arena
-
-def kn_replace(op: O.Op, arg: O.Arg, +ar: O.Arena, +self: U32, src: List<&2, U32>) -> Ker:
-  ker_hit(O.UOp.new(ar, op, src, arg, kn_tag(ar, self)))
 
 # PASS 1 -- `do_number_param`, __init__.py:33-36. PORTED IN FULL.
 
@@ -263,9 +251,6 @@ def kn_map1.of(+loadable: Bool, s: U32, +r: ALS) -> ALS:
     case False{}:
       ALS{ALS.ar(r), List.append(&2, U32, ALS.ss(r), [s])}
 
-def kn_map1(+tb: F.Table, +s: U32, +r: ALS) -> ALS:
-  kn_map1.of(kn_alu_loadable(tb, ALS.ar(r), s), s, r)
-
 # `maybe_load(s)` -- `u.load() if u.addrspace in (GLOBAL, LOCAL, REG) else u` (codegen/__init__.py:205),
 
 def mem_flag.code(+op: O.Op) -> U32:
@@ -376,12 +361,6 @@ def pm_add_loads(+fx: F.Folded, +ar: O.Arena, +sub: List<&2, Sub>, +fm: List<&2,
 
 # `_is_local_store` -- __init__.py:247. PORTED. `x.op is Ops.STORE and
 
-def ib_local.addr(m: Maybe<&2, Maybe<&2, S.Addr>>, bad: Bool) -> Bool:
-  kn_alu_loadable.go(m, bad)
-
-def ib_local(+tb: F.Table, +ar: O.Arena, +i: U32) -> Bool:
-  Bool.and(kn_is(ar, i, O.OpsSTORE{}), ib_local.addr(F.fold.addr(ar, tb, i), False{}))
-
 # `pm_implicit_barriers` -- __init__.py:266-269. TWO rules, and BOTH are WALLS, but
 
 def ib_table() -> List<&2, O.PMEntry>:
@@ -441,9 +420,6 @@ def lw_answer(+fired: Maybe<&2, Ker>, nu: U32) -> U32:
 
 # `# TODO(p3) __init__.py:412  pm.rewrite(nu, ctx)` -- `ctx` is the RENDERER for
 
-def lw_tail(rest: Line, +step: Line) -> Line:
-  Line{Line.subs(step), Line.out(rest)}
-
 def lw_step(+subs: List<&2, Sub>, +acc: List<&2, U32>, fired: Maybe<&2, Ker>, +ar: O.Arena, +u: U32) -> Line:
   +who: U32 = lw_answer(fired, lw_nu(subs, ar, u))
   Line{lw_install(subs, u, who), List.append(&2, U32, acc, [who])}
@@ -455,19 +431,9 @@ def lw_go(lst: List<&2, U32>, +subs: List<&2, Sub>, +acc: List<&2, U32>, +ar: O.
 
 # `# TODO(p3) __init__.py:394  replaced: dict[UOp, UOp]` -- a mutable dict becomes a
 
-def line_rewrite(+lst: List<&2, U32>, +ar: O.Arena, fired: Maybe<&2, Ker>) -> Line:
-  lw_go(lst, Nil{}, Nil{}, ar, fired)
-
 # `to_program_config` -- __init__.py:509-510. ELEVEN ENV FLAGS, and this is the
 
 # `pm_to_program` -- __init__.py:466-472. FIVE rules, ONE PER STAGE, and this is
-
-def k_lins(+ar: O.Arena, self: U32) -> U32:
-  kn_src(ar, self, 1)
-
-def k_is_ins(+ar: O.Arena, self: U32) -> Bool:
-  +first: U32 = kn_src(ar, self, 1)
-  Bool.or(U32.is_zero(first), kn_is(ar, first, O.OpsNATIVE{}))
 
 def tp_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{1, [O.OpsPROGRAM{}], Nil{}},   # :467 PROGRAM(SINK)                    -> LINEAR
@@ -557,17 +523,11 @@ def KN.param(+np: NP) -> O.ParamArg:
 def k_of(+kx: K, n: Nat) -> Ker:
   pm_alloc_to_buf(F.Folded.ar(K.fx(kx)), K.at(kx, n))
 
-def k_al(+kx: K, n: Nat) -> Ker:
-  pm_add_loads(K.fx(kx), F.Folded.ar(K.fx(kx)), Nil{}, Nil{}, K.at(kx, n))
-
 def k_np_of(+kx: K, n: Nat, c: U32) -> NP:
   pm_number_params(c, F.Folded.ar(K.fx(kx)), K.at(kx, n))
 
 def k_stage(+kx: K, n: Nat) -> U32:
   tp_stage(F.Folded.ar(K.fx(kx)), K.at(kx, n))
-
-def k_op(nm: String, +kx: K, n: Nat) -> String:
-  O.Ops.name.of(kn_op(F.Folded.ar(K.fx(kx)), K.at(kx, n)))
 
 def k_np_len() -> U32:
   n_of(np_table())
@@ -636,13 +596,6 @@ def k_alu_add() -> U32:
 def k_alu_recip() -> U32:
   k2u(kn_alu_is(O.OpsRECIP{}))
 
-def k_al_store_nsrc() -> U32:
-  +kx = kn_fixture()
-  kn_nsrc(Ker.ar(k_al(kx, 11n)), Ker.at(k_al(kx, 11n)))
-
-def k_al_sqrt() -> U32:
-  k2u(U32.is_zero(Ker.at(k_al(kn_fixture(), 10n))))
-
 def k_ab() -> String:
   +kx = kn_fixture()
   O.Ops.name.of(kn_op(Ker.ar(k_of(kx, 12n)), Ker.at(k_of(kx, 12n))))
@@ -703,11 +656,6 @@ def k_lw_sub_1() -> U32:
   +kx = kn_fixture()
   lw_at(lw_map(O.Node.src(O.Arena.node(F.Folded.ar(K.fx(kx)), K.at(kx, 11n))),
                lw_install(Nil{}, K.at(kx, 10n), K.at(kx, 11n))), 1n)
-
-def k_lw_sub_0() -> U32:
-  +kx = kn_fixture()
-  lw_at(lw_map(O.Node.src(O.Arena.node(F.Folded.ar(K.fx(kx)), K.at(kx, 11n))),
-               lw_install(Nil{}, K.at(kx, 10n), K.at(kx, 11n))), 0n)
 
 # ---- `pm_reduce_local`'s `lower_reduce` (codegen/__init__.py:183-195) -------------
 
@@ -846,11 +794,6 @@ def lr_ur.put(acc: Maybe<&2, O.Found>, +a: O.Arena, rop: O.Op, u: U32) -> Maybe<
   match acc:
     case None{} : Some{O.Found{a, u}}
     case Some{f}: Some{O.UOp.new(a, rop, [O.Found.i(f), u], O.ANone{}, O.TNone{})}
-
-def lr_ur.fold(a: O.Arena, mi: Maybe<&2, U32>, rop: O.Op, acc: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
-  match mi:
-    case None{} : acc
-    case Some{u}: lr_ur.put(acc, a, rop, u)
 
 def lr_ur.step(m: Maybe<&2, O.Found>, rop: O.Op, acc: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
   match m:

@@ -332,9 +332,6 @@ def mem_total_memory(+fx: F.Folded, +bs: List<&2, U32>) -> U32:
 
 # lane's peak starts at 0: both are the identity a `defaultdict` would have created.
 
-def mem_off_head(offs: List<&2, Off>) -> Off:
-  Maybe.default(&2, Off, List.head(&2, Off, offs), Off{0, 0})
-
 def Off_val(d: Off) -> U32:
   match d:
     case Off{b, o}: o
@@ -358,9 +355,6 @@ def mem_top(+fx: F.Folded, +offs: List<&2, Off>, +e: Ev) -> U32:
 
 def mem_ev_lane(+fx: F.Folded, cp: List<&2, U32>, +e: Ev) -> Lane:
   mem_key_of(fx, Ev_b(e), cp)
-
-def mem_ev_head(evs: List<&2, Ev>) -> Ev:
-  Maybe.default(&2, Ev, List.head(&2, Ev, evs), Ev{99, 9, 99})
 
 def mem_lane_head(ls: List<&2, Lane>) -> Lane:
   Maybe.default(&2, Lane, List.head(&2, Lane, ls), Lane{S.D1{999}, 9})

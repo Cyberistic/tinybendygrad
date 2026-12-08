@@ -348,22 +348,6 @@ def Built.of(+xs: List<&2, ElfSection>, +force: U32) -> Built:
 # `SHT_RELA` is 4 and `SHT_REL` is 9; a zero-address `sh_addr` is 0.
 # ===========================================================================
 
-def Reloc.r_at(+r: Reloc) -> U32:
-  match r:
-    case Reloc{rl_at, rl_tgt, rl_type, rl_addend}: rl_at
-
-def Reloc.r_tgt(+r: Reloc) -> U32:
-  match r:
-    case Reloc{rl_at, rl_tgt, rl_type, rl_addend}: rl_tgt
-
-def Reloc.r_type(+r: Reloc) -> U32:
-  match r:
-    case Reloc{rl_at, rl_tgt, rl_type, rl_addend}: rl_type
-
-def Reloc.r_addend(+r: Reloc) -> U32:
-  match r:
-    case Reloc{rl_at, rl_tgt, rl_type, rl_addend}: rl_addend
-
 def Secs.type(+s: ElfSection) -> U32:
   match s:
     case ElfSection{sec_name, sec_hdr, sec_content}:
@@ -391,16 +375,6 @@ def Secs.ent(+s: ElfSection) -> U32:
       match sec_hdr:
         case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
                   sh_addralign, sh_entsize}: sh_entsize
-
-def Shdr.addr(+s: Shdr) -> U32:
-  match s:
-    case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-              sh_addralign, sh_entsize}: sh_addr
-
-def Shdr.size_(+s: Shdr) -> U32:
-  match s:
-    case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-              sh_addralign, sh_entsize}: sh_size
 
 def Secs.link(+s: ElfSection) -> U32:
   match s:
@@ -512,20 +486,6 @@ def elf_loader(+h: String, +e: Ehdr, +x: Bool, +force: U32,
   ElfImage{Img.body(Built.img(b)), secs,
            List.append(&2, Reloc, Relocs.walk(secs, h, x, secs, str, off, ent, libs, False{}, Nil{}),
                        Relocs.walk(secs, h, x, secs, str, off, ent, libs, True{}, Nil{}))}
-
-def elf_image_body(+e: ElfImage) -> String:
-  match e:
-    case ElfImage{ei_hex, ei_secs, ei_relocs}: ei_hex
-
-def elf_image_secs(+e: ElfImage) -> List<&2, ElfSection>:
-  match e:
-    case ElfImage{ei_hex, ei_secs, ei_relocs}: ei_secs
-
-def elf_image_relocs(+e: ElfImage) -> List<&2, Reloc>:
-  match e:
-    case ElfImage{ei_hex, ei_secs, ei_relocs}: ei_relocs
-
-def elf_image_len(+e: ElfImage) -> U32: Blob.nbytes(elf_image_body(e))
 
 # ===========================================================================
 # relocate, `elf.py:59-88`. THE NINE ARMS: `R_X86_64_PC32` 2, `PLT32` 4,

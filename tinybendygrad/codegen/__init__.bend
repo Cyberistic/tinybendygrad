@@ -153,10 +153,6 @@ def pm_post_sched_cache() -> O.PMEntrys:
   O.PMEntrys{[O.PMEntry{3, [O.OpsPARAM{}], Nil{}}, O.PMEntry{4, [O.OpsALLOC{}], Nil{}}]}
 
 # A test ALLOC.
-def test_alloc(ar: O.Arena) -> O.Found:
-  O.UOp.new.param(ar, O.OpsALLOC{}, Some{1}, O.ABad{}, O.TNone{})
-
-
 type Fx is Data: Fx{ar: O.Arena, sink: U32, ctx: O.CTX}
 
 
@@ -434,9 +430,6 @@ def sc_lb_step(xs: List<&2, U32>, +k: U32, +r: LinBinds) -> LinBinds:
 
 def sc_linear_binds_outer(+outer: Map<&2, U32>, +ar: O.Arena, +call: U32) -> LinBinds:
   sc_lb_step(sc_src_from(ar, call, 1), 0, LinBinds{ar, outer})
-
-def sc_linear_binds(+ar: O.Arena, +call: U32) -> LinBinds:
-  sc_linear_binds_outer(Map.new(&2, U32), ar, call)
 
 # `subs` -- __init__.py:109, and it is `variables()`'s ONLY CALLER, so it is what
 def sc_subs_var.hit(miss: Bool, +b: U32, +v: U32, +r: LinBinds) -> LinBinds:
@@ -1134,20 +1127,6 @@ def lsl_of(ok: Bool, fn: U32) -> Maybe<&2, U32>:
 def lower_sink_to_linear(+ar: O.Arena, +call: U32) -> Maybe<&2, U32>:
   lsl_of(lsl_ok(lsl_pre(sc_arg(ar, call)), ar, Maybe.default(&2, U32, sc_body(ar, call), 0)),
     sc_src0(ar, call))
-
-def lower_sink_to_linear.p_sink(+ar: O.Arena, +call: U32) -> Bool:
-  sc_is(ar, Maybe.default(&2, U32, sc_body(ar, call), 0), O.OpsSINK{})
-
-def lower_sink_to_linear.p_ki(+ar: O.Arena, +call: U32) -> Bool:
-  sc_gate.ker(sc_arg(ar, Maybe.default(&2, U32, sc_body(ar, call), 0)))
-
-def lower_sink_to_linear.p_pre(+ar: O.Arena, +call: U32) -> Bool:
-  lsl_pre(sc_arg(ar, call))
-
-def lower_sink_to_linear.p_ok(+ar: O.Arena, +call: U32) -> Bool:
-  Bool.and(Bool.and(lower_sink_to_linear.p_sink(ar, call),
-    Bool.not(lower_sink_to_linear.p_ki(ar, call))),
-    lower_sink_to_linear.p_pre(ar, call))
 
 # 5. `copy_kernel_to_store` -- __init__.py:161-163, and
 

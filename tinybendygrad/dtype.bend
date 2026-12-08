@@ -5,8 +5,6 @@ import ./helpers.bend as H
 import ./base.bend as F
 
 
-def dtypes.void() -> S.Dt: S.void()
-def dtypes.weakint() -> S.Dt: S.weakint()
 def dtypes.bool() -> S.Dt: S.boolean()
 def dtypes.i8() -> S.Dt: S.int8()
 def dtypes.u8() -> S.Dt: S.uint8()
@@ -17,12 +15,7 @@ def dtypes.u32() -> S.Dt: S.uint32()
 def dtypes.i64() -> S.Dt: S.int64()
 def dtypes.u64() -> S.Dt: S.uint64()
 def dtypes.weakfloat() -> S.Dt: S.weakfloat()
-def dtypes.fp8e4m3() -> S.Dt: S.fp8e4m3()
-def dtypes.fp8e4m3fnuz() -> S.Dt: S.fp8e4m3fnuz()
-def dtypes.fp8e5m2() -> S.Dt: S.fp8e5m2()
-def dtypes.fp8e5m2fnuz() -> S.Dt: S.fp8e5m2fnuz()
 def dtypes.f16() -> S.Dt: S.half()
-def dtypes.bf16() -> S.Dt: S.bfloat16()
 def dtypes.f32() -> S.Dt: S.single()
 def dtypes.f64() -> S.Dt: S.double()
 
@@ -47,11 +40,6 @@ def dtypes.all() -> List<&2, S.Dt>:
   List.append(&2, S.Dt, List.append(&2, S.Dt, dtypes.floats(), dtypes.ints()),
     [S.boolean()])
 
-
-def promo_mask.void(nm: String) -> U32:
-  match nm:
-    case "void": 0
-    case _: 0
 
 def promo_mask(nm: String) -> U32:
   match nm:
@@ -686,45 +674,13 @@ def fp8_enc(+cfg: Fp8, +kind: U32, +xb: U32) -> U32:
 def Dt.fp8_from(bits: U32, +kind: U32) -> U32:
   fp8_enc(fp8_cfg(kind), kind, bits)
 
-def Dt.i64_trunc(x: H.I64) -> H.I64:
-  x
-
-def Dt.i64_floor_div(a: H.I64, b: H.I64) -> H.I64:
-  H.i64_div(a, b)
-
-def Dt.i64_floor_mod(a: H.I64, b: H.I64) -> H.I64:
-  H.i64_mod(a, b)
-
-def Dt.i64_cdiv(+a: H.I64, +b: H.I64) -> H.I64:
-  H.cdiv_i64(a, b)
-
-def Dt.i64_cmod(+a: H.I64, +b: H.I64) -> H.I64:
-  H.cmod_i64(a, b)
-
 # what makes this def TOTAL where the spelling in helpers.py:66-69 is not.
-def Dt.i64_ceildiv.above(an: Bool, bn: Bool) -> Bool:
-  Bool.not(Bool.xor(an, bn))
-
-def Dt.i64_ceildiv.of(zero: Bool, +q: H.I64, +r: H.I64, up: Bool) -> H.I64:
-  Bool.pick(H.I64, zero, H.i64_zero(),
-    H.i64_add(q, H.i64_bit(Bool.to_u32(Bool.and(up, Bool.not(H.i64_is_zero(r)))))))
-
-def Dt.i64_ceildiv(+a: H.I64, +b: H.I64) -> H.I64:
-  Dt.i64_ceildiv.of(H.i64_is_zero(b), H.cdiv_i64(a, b), H.cmod_i64(a, b),
-    Dt.i64_ceildiv.above(H.i64_is_neg(a), H.i64_is_neg(b)))
-
 def fp8_kind(nm: String) -> U32:
   match nm:
     case "fp8e4m3": 0
     case "fp8e5m2": 1
     case "fp8e4m3fnuz": 2
     case _: 3
-
-def float_to_bf16(x: F32) -> F32:
-  Dt.bf16(F32.bits(x))
-
-def float_to_fp16(x: F32) -> F32:
-  Dt.fp16(x)
 
 def float_to_fp8(x: F32, dtype: S.Dt) -> U32:
   Dt.fp8_from(F32.bits(x), fp8_kind(dt_name(dtype)))

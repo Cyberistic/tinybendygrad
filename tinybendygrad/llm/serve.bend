@@ -3,7 +3,6 @@ import Base
 
 # serve.py:44-47 -- the router's four modes. Upstream carries them as `str`; the value is that they are
 
-def Router.undecided() -> U32: 0    # no output yet; a leading `<think>` decides
 def Router.reasoning() -> U32: 1
 def Router.content() -> U32: 2
 def Router.tool() -> U32: 3
@@ -17,9 +16,6 @@ type Delta is Data:
 
 type Router is Data:
   Router{buf: String, mode: U32}
-
-def Router.of(+reasoning: Bool) -> Router:
-  Router{"", Bool.pick(U32, reasoning, Router.reasoning(), Router.undecided())}
 
 def Router.buf(r: Router) -> String:
   match r:
@@ -109,50 +105,5 @@ def Router.route.reason.matched(matched: Bool, +r: Router, +final: Bool, acc: Li
     case True{}:
       Router.route.content(Router{rest, Router.content()}, final,
         Router.route.emit(Delta.reasoning(), before, acc))
-
-def Router.route.reason.by(+r: Router, +final: Bool, acc: List<&2, Delta>, sp: Split)
-  -> Router & List<&2, Delta>:
-  match sp:
-    case Split{before, matched, rest}:
-      Router.route.reason.matched(matched, r, final, acc, before, rest)
-
-def Router.route.reason(+r: Router, +final: Bool, acc: List<&2, Delta>) -> Router & List<&2, Delta>:
-  Router.route.reason.by(r, final, acc, Router.split("</think>", Router.buf(r), final))
-
-def Router.holds(+r: Router, +final: Bool) -> Bool:
-  Bool.and(Bool.not(final),
-    Bool.and(Nat.is_lt(String.length(Router.buf(r)), 5n), String.starts_with("<think>", Router.buf(r))))
-
-def Router.route.decide.think(is_think: Bool, +r: Router, +final: Bool, acc: List<&2, Delta>)
-  -> Router & List<&2, Delta>:
-  match is_think:
-    case True{}:
-      Router.route.reason(Router{String.drop(Router.buf(r), 5n), Router.reasoning()}, final, acc)
-    case False{}:
-      Router.route.content(Router{Router.buf(r), Router.content()}, final, acc)
-
-def Router.route.decide.by(hold: Bool, +r: Router, +final: Bool, acc: List<&2, Delta>)
-  -> Router & List<&2, Delta>:
-  match hold:
-    case True{}: (r, acc)
-    case False{}:
-      Router.route.decide.think(String.starts_with(Router.buf(r), "<think>"), r, final, acc)
-
-def Router.route.decide(+r: Router, +final: Bool, acc: List<&2, Delta>) -> Router & List<&2, Delta>:
-  Router.route.decide.by(Router.holds(r, final), r, final, acc)
-
-def Router.route.go.mode(mode: U32, +r: Router, +final: Bool, acc: List<&2, Delta>)
-  -> Router & List<&2, Delta>:
-  match mode:
-    case 1: Router.route.reason(r, final, acc)
-    case 2: Router.route.content(r, final, acc)
-    case 3: (r, acc)
-    case _: Router.route.decide(r, final, acc)
-
-def Router.route.go(+r: Router, +final: Bool, acc: List<&2, Delta>) -> Router & List<&2, Delta>:
-  Router.route.go.mode(Router.mode(r), r, final, acc)
-
-def Router.route(+r: Router, +piece: String, +final: Bool) -> Router & List<&2, Delta>:
-  Router.route.go(Router{String.concat([Router.buf(r), piece]), Router.mode(r)}, final, Nil{})
 
 # TODO(parity): `parse_tool_call` (serve.py:10-30) -- needs a hand-written matcher for two regexes and a

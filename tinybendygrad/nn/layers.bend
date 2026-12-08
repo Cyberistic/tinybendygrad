@@ -462,23 +462,4 @@ def nn_conv2d(+x: T.Tensor, +w: T.Tensor, groups: U32, stride: U32, dilation: U3
 
 #          float32 is "f32" (tinygrad/dtype.py:136, `DType.new(14, 32, "f32",
 
-def nn_row.buf(+ar: O.Arena, slot: U32, size: U32) -> T.Tensor: MX.mxw_buf(ar, slot, size)
-
-def nn_row.t(ns: List<&2, U32>, slot: U32, size: U32) -> T.Tensor:
-  MX.mxw_reshape(MX.mxw_buf(O.Arena.empty(), slot, size), ns)
-
-def nn_row.shp.of(+t: T.Tensor) -> String:
-  MX.mx_show(Maybe.default(&2, List<&2, U32>, nn_shape(t), Nil{}))
-
-def nn_row.shp(m: Maybe<&2, T.Tensor>) -> String:
-  match m:
-    case Some{t}: nn_row.shp.of(t)
-    case None{}: "NONE"
-
-def nn_row.line(nm: String, got: String, want: String) -> IO(Unit):
-  IO.print(String.concat([nm, " got=", got, " want=", want]))
-
 # `Tensor.relu` -- elementwise.py:674. `(1, 4, 8, 8)` in, `(1, 4, 8, 8)` out.
-def nn_row_relu() -> IO(Unit):
-  nn_row.line("relu", nn_row.shp(Some{nn_relu(nn_row.t([1, 4, 8, 8], 0, 256))}), "1,4,8,8")
-

@@ -11,9 +11,3 @@ type Ga is Data:
 
 type Gt is Data:
   Gt{d: U32, lf: String}
-
-def move_where_load(+a: Ga) -> Gt:
-  match a:
-    case Ga{inv, cn, ld, lf, same}:
-      Bool.pick(Gt, inv, Gt{0, "0.0"},
-                Bool.pick(Gt, Bool.or(cn, same), Gt{0, lf}, Gt{U32.add(ld, 1), lf}))

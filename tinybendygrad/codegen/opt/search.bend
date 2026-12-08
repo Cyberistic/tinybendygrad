@@ -21,20 +21,8 @@ def CFG.padto() -> CFG:
 # the four `getenv` readings, read straight off `c`: `PARTS` was a second record of
 # the same four fields, so it and its four getters were five defs of indirection.
 # `getenv("BEAM_UPCAST_MAX", 256)`
-def CFG.upcast_max(c: CFG) -> U32:
-  match c:
-    case CFG{padto, tc, tc_opt, upcast_max, local_max, min_progress, allow_test_size}: upcast_max
-
 # `getenv("BEAM_LOCAL_MAX", 1024)`
-def CFG.local_max(c: CFG) -> U32:
-  match c:
-    case CFG{padto, tc, tc_opt, upcast_max, local_max, min_progress, allow_test_size}: local_max
-
 # `getenv("BEAM_MIN_PROGRESS", 0.01)/1e6` -- 0.01ms, which is 10 MICROSECONDS.
-def CFG.min_progress(c: CFG) -> U32:
-  match c:
-    case CFG{padto, tc, tc_opt, upcast_max, local_max, min_progress, allow_test_size}: min_progress
-
 def CFG.padto_on(c: CFG) -> Bool:
   match c:
     case CFG{padto, tc, tc_opt, upcast_max, local_max, min_progress, allow_test_size}: padto
@@ -111,26 +99,6 @@ def zero_variant(t: O.AxisType, top: Bool, ax: U32) -> Bool:
 
 type SCORE is Data:
   SCORE{i: U32, ok: Bool, lib: U32, ops: U32, t: U32}
-
-def SCORE.i(h: SCORE) -> U32:
-  match h:
-    case SCORE{i, ok, lib, ops, t}: i
-
-def SCORE.ok(h: SCORE) -> Bool:
-  match h:
-    case SCORE{i, ok, lib, ops, t}: ok
-
-def SCORE.lib(h: SCORE) -> U32:
-  match h:
-    case SCORE{i, ok, lib, ops, t}: lib
-
-def SCORE.ops(h: SCORE) -> U32:
-  match h:
-    case SCORE{i, ok, lib, ops, t}: ops
-
-def SCORE.t(h: SCORE) -> U32:
-  match h:
-    case SCORE{i, ok, lib, ops, t}: t
 
 def plus_scores() -> List<&2, SCORE>:
   List.append(&2, SCORE, List.append(&2, SCORE, List.append(&2, SCORE,

@@ -3015,7 +3015,4 @@ def dt_str(m: Maybe<&2, S.Dt>) -> String:
 def Kahn.settled(ar: O.Arena, tb: Table) -> Bool:
   Nat.is_eq(Table.len(tb), U32.to_nat(O.Arena.next(ar)))
 
-def UOp.dtype(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, S.Dt>:
-  fold.dt(ar, tb, i)
-
 # `UOp.variables` -- ops.py:1037, THE NAME `codegen/__init__.bend`'s

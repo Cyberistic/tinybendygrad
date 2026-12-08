@@ -39,9 +39,6 @@ def mx_zip3.go(a: List<&2, U32>, b: List<&2, U32>, c: List<&2, U32>, acc: List<&
     case _ Nil{} _ : Nil{}
     case _ _ Nil{} : Nil{}
 
-def mx_zip3(a: List<&2, U32>, b: List<&2, U32>, c: List<&2, U32>) -> List<&2, List<&2, U32>>:
-  mx_zip3.go(a, b, c, Nil{})
-
 # `s` the stride, `d` the dilation (movement.py:606), and the difference CAN be
 def mx_ofd(o: U32, s: U32, d: U32) -> U32: U32.sub(U32.mul(o, s), d)
 
@@ -62,9 +59,6 @@ def mx_vec4s.go(a: List<&2, U32>, b: List<&2, U32>, c: List<&2, U32>, d: List<&2
     case _ _ _ Nil{} _ : Nil{}
     case _ _ _ _ Nil{} : Nil{}
 
-def mx_vec4s(a: List<&2, U32>, b: List<&2, U32>, c: List<&2, U32>, d: List<&2, U32>, n: List<&2, Bool>) -> List<&2, U32>:
-  mx_vec4s.go(a, b, c, d, n, Nil{})
-
 # SECTION B -- `_pool` (movement.py:598). Its TWELVE lines are four list-valued
 def mx_drop(nd: Nat, nk: Nat) -> Nat:
   match nd nk:
@@ -77,8 +71,6 @@ def mx_i_(nd: Nat, nk: Nat, shp: List<&2, U32>) -> List<&2, U32>:
   List.drop(&2, U32, shp, mx_drop(nd, nk))
 
 # (tinygrad/mixin/movement.py:616-614, :616) are `[1] * len(noop)` and `range(len(noop))`, and
-def mx_nnoop(nd: Nat, nk: Nat) -> Nat: mx_drop(nd, nk)
-
 # :604). The numerator is `i - d*(k-1)`, which movement.py:603 asserts is `>= 0`
 def mx_pool_out.go(i: List<&2, U32>, d: List<&2, U32>, k: List<&2, U32>, s: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match i d k s:
@@ -403,8 +395,6 @@ def mx_pool_shape.of(+shp: List<&2, U32>, +k: List<&2, U32>, +s: List<&2, U32>, 
 def mx_pool_shape(+shp: List<&2, U32>, +k: List<&2, U32>, s: List<&2, U32>, d: List<&2, U32>) -> List<&2, U32>:
   mx_pool_shape.of(shp, k, s, d, mxm_len_u32(shp), mx_pool_ni(k))
 
-def mx_ulen(xs: List<&2, U32>) -> U32: mxm_len_u32(xs)
-
 # A CONST of an int, which is `UOp.const(x)` (ops.py:608) for a shape dim.
 def G.ci(v: U32) -> O.Const: O.CInt{H.i64_of_i32(v)}
 
@@ -428,11 +418,6 @@ def G.stkN(+ar: O.Arena, ys: List<&2, U32>) -> O.Found:
   O.shape_arg_found(ar, ys)
 
 # one row, three fixtures, and they are the three ways ops.py:416's check can fail: a real
-def mxm_b2u(b: Bool) -> U32:
-  Bool.pick(U32, b, 1, 0)
-
-def mx_perm_is(lt: Bool, dup: Bool) -> Bool: mxm_perm_ok(lt, dup)
-
 def mxw_pbuf(slot: U32) -> O.ParamArg:
   O.ParamArg{slot, S.single(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
              False{}, None{}, None{}, False{}, None{}, None{}}

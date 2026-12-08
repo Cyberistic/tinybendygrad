@@ -54,17 +54,11 @@ def rw_src0(ar: O.Arena, i: U32) -> U32:
 def rw_nsrc(ar: O.Arena, i: U32) -> U32:
   U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, i))))
 
-def rw_srcs(ar: O.Arena, i: U32) -> List<&2, U32>:
-  O.Node.src(O.Arena.node(ar, i))
-
 def rw_src_from(ar: O.Arena, i: U32, k: U32) -> List<&2, U32>:
   O.Arena.src_from(ar, i, k)
 
 def rw_is(+ar: O.Arena, i: U32, want: O.Op) -> Bool:
   O.eq_op(rw_op(ar, i), want)
-
-def rw_nsrc_is(ar: O.Arena, i: U32, n: U32) -> Bool:
-  U32.is_eq(rw_nsrc(ar, i), n)
 
 def rw_nsrc_ge(ar: O.Arena, i: U32, n: U32) -> Bool:
   U32.is_ge(rw_nsrc(ar, i), n)
@@ -100,7 +94,3 @@ def G.at(g: G, n: Nat) -> U32:
 
 def n_of(ts: List<&2, O.PMEntry>) -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, ts))
-
-def Rew.src0(+x: Rew) -> U32:
-  rw_src0(Rew.ar(x), Rew.at(x))
-

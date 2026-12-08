@@ -75,22 +75,10 @@ def PE.mn(e: PE) -> String:
   match e:
     case PE{en, +mn, op, code}: mn
 
-def PE.op(e: PE) -> U32:
-  match e:
-    case PE{en, mn, +op, code}: op
-
 def PE.code(e: PE) -> String:
   match e:
     case PE{en, mn, +op, +code}: code
 
-
-def Suf.old(s: Suf) -> String:
-  match s:
-    case Suf{old, new}: old
-
-def Suf.new(s: Suf) -> String:
-  match s:
-    case Suf{old, new}: new
 
 def rep.hit(nh: Char, +c: Char) -> Bool: Char.is_eq(c, nh)
 
@@ -148,36 +136,12 @@ def repl(s: String, old: String, new: String) -> String:
   String.from_list(str_repl_all(String.to_list(s), String.to_list(old), String.to_list(new)))
 
 
-def strip_prefix(+s: String, +p: String) -> String:
-  Bool.pick(String, String.starts_with(s, p), String.drop(s, String.length(p)), s)
-
 # SECTION 2 -- the CONFIG TABLES, generate.py:11-42.  PORTED AS DATA, in
-
-def enc_suffixes() -> List<&2, String>: ["_NSA1"]
-
-def skip_encodings() -> List<&2, String>: ["NSA"]
 
 def enc_suffix_map() -> List<&2, Suf>:
   [Suf{"_VOP_SDWA_SDST_ENC", "_SDWA_SDST"}, Suf{"_INST_LITERAL", "_LIT"},
    Suf{"_VOP_DPP16", "_DPP16"}, Suf{"_VOP_DPP8", "_DPP8"}, Suf{"_VOP_SDWA", "_SDWA"},
    Suf{"_VOP_DPP", "_DPP16"}, Suf{"_MFMA", "_MFMA"}]
-
-def field_renames() -> List<&2, Suf>:
-  [Suf{"opsel_hi_2", "opsel_hi2"}, Suf{"op_sel_hi_2", "opsel_hi2"}, Suf{"op_sel", "opsel"},
-   Suf{"bound_ctrl", "bc"}, Suf{"tgt", "target"}, Suf{"row_en", "row"}, Suf{"unorm", "unrm"},
-   Suf{"clamp", "clmp"}, Suf{"wait_exp", "waitexp"}, Suf{"simm32", "literal"},
-   Suf{"dpp_ctrl", "dpp"}, Suf{"acc_cd", "acc_cd"}, Suf{"acc", "acc"},
-   Suf{"dst_sel", "dst_sel"}, Suf{"dst_unused", "dst_unused"},
-   Suf{"src0_sel", "src0_sel"}, Suf{"src1_sel", "src1_sel"}]
-
-
-def name_map() -> List<&2, Suf>:
-  [Suf{"VOP3_SDST_ENC", "VOP3SD"}, Suf{"VOP3_SDST_ENC_LIT", "VOP3SD_LIT"},
-   Suf{"VOP3_SDST_ENC_DPP16", "VOP3SD_DPP16"}, Suf{"VOP3_SDST_ENC_DPP8", "VOP3SD_DPP8"},
-   Suf{"VOPDXY", "VOPD"}, Suf{"VOPDXY_LIT", "VOPD_LIT"}, Suf{"VDS", "DS"}]
-
-
-def OP.of(n: U32, nm: String) -> OP: OP{n, nm}
 
 def OP.op(o: OP) -> U32:
   match o:
@@ -187,28 +151,11 @@ def OP.nm(o: OP) -> String:
   match o:
     case OP{+op, +nm}: nm
 
-def fixes() -> List<&2, FX>:
-  [FX{"rdna3", [FF{"SOPK", [OP.of(22, "S_SUBVECTOR_LOOP_BEGIN"), OP.of(23, "S_SUBVECTOR_LOOP_END")]},
-                FF{"FLAT", [OP.of(55, "FLAT_ATOMIC_CSUB_U32")]}]},
-   FX{"rdna4", [FF{"SOP1", [OP.of(80, "S_GET_BARRIER_STATE"), OP.of(81, "S_BARRIER_INIT"),
-                             OP.of(82, "S_BARRIER_JOIN")]},
-                FF{"SOPP", [OP.of(9, "S_WAITCNT"), OP.of(21, "S_BARRIER_LEAVE")]}]},
-   FX{"cdna", [FF{"DS", [OP.of(152, "DS_GWS_SEMA_RELEASE_ALL"), OP.of(154, "DS_GWS_SEMA_V"),
-                         OP.of(156, "DS_GWS_SEMA_P")]},
-               FF{"VOP3P", [OP.of(44, "V_MFMA_LD_SCALE_B32"), OP.of(62, "V_MFMA_F32_16X16X8_XF32"),
-                             OP.of(63, "V_MFMA_F32_32X32X4_XF32")]}]}]
-
-
-def field_fixes() -> List<&2, FLX>:
-  [FLX{"cdna", [FL{"VOP3P", [Fx3{"opsel_hi2", 14, 14}]}]}]
-
 # `FIXED_FIELDS` -- {arch: {encoding: {field: int | (encoding, opcode)}}}.  A
 
 def fixed_fields() -> List<&2, Fd2>:
   [Fd2{"VOP3PX2", "x2encoding", "VOP3P", "V_MFMA_LD_SCALE_B32", True{}},
    Fd2{"VOP3PX2", "abid", "1", "", False{}}]
-
-def archs() -> List<&2, String>: ["rdna3", "rdna4", "cdna"]
 
 # THE INDEXED READER, shared: `xs[i]` as a COUNTDOWN, not as a comparison.
 
@@ -223,10 +170,6 @@ def str_at(xs: List<&2, String>, n: Nat) -> String:
 # `ARCHS[a]["xml"]`, as a walk over the arch list rather than `List.get`: the
 
 def slen(s: String) -> U32: U32.from_nat(String.length(s))
-
-def arch_xml(i: Nat) -> String: str_at(archs(), i)
-
-def xml_url() -> String: "https://gpuopen.com/download/AMD_GPU_MR_ISA_XML_2025_09_05.zip"
 
 # bit sizes across archs and breaks generation." -- generate.py:16, upstream's
 
@@ -247,8 +190,6 @@ def strip_enc.sfx(sfx: List<&2, String>, s: String) -> String:
     case Nil{}: strip_enc.map(enc_suffix_map(), s)
     case +h <> +t: strip_enc.sfx(t, repl(s, h, ""))
 
-def strip_enc(name: String) -> String: strip_enc.sfx(enc_suffixes(), strip_prefix(name, "ENC_"))
-
 # `_norm_field`: one `.replace` per entry, IN INSERTION ORDER.
 
 def norm_field.go(rs: List<&2, Suf>, acc: String) -> String:
@@ -256,47 +197,7 @@ def norm_field.go(rs: List<&2, Suf>, acc: String) -> String:
     case Nil{}: acc
     case Suf{old, new} <> rest: norm_field.go(rest, repl(acc, old, new))
 
-def norm_field(name: String) -> String: norm_field.go(field_renames(), name)
-
 # `_map_flat`: FLAT/GLOBAL/SCRATCH share ONE opcode field and are told apart by
-
-def map_flat.glbl_b(+enc_name: String) -> Bool:
-  Bool.or(String.eq(enc_name, "FLAT_GLBL"), String.eq(enc_name, "FLAT_GLOBAL"))
-
-def map_flat.five_b(+enc_name: String) -> Bool:
-  Bool.or(String.eq(enc_name, "FLAT"), Bool.or(String.eq(enc_name, "VFLAT"),
-    Bool.or(String.eq(enc_name, "VGLOBAL"), String.eq(enc_name, "VSCRATCH"))))
-
-def map_flat.v(enc_name: String) -> String: Bool.pick(String, String.starts_with(enc_name, "V"), "V", "")
-
-
-def map_flat.scratch_instr.of(enc_name: String, scr: Bool) -> String:
-  match scr:
-    case True{}: map_flat.v(enc_name) ++ "SCRATCH"
-    case False{}: map_flat.v(enc_name) ++ "FLAT"
-
-def map_flat.by_instr.of(enc_name: String, instr_name: String, glob: Bool) -> String:
-  match glob:
-    case True{}: map_flat.v(enc_name) ++ "GLOBAL"
-    case False{}: map_flat.scratch_instr.of(enc_name, String.starts_with(instr_name, "SCRATCH_"))
-
-def map_flat.prefixed.of(enc_name: String, +instr_name: String, five: Bool) -> String:
-  match five:
-    case True{}: map_flat.by_instr.of(enc_name, instr_name, String.starts_with(instr_name, "GLOBAL_"))
-    case False{}: enc_name
-
-def map_flat.scratch.of(+enc_name: String, instr_name: String, scr: Bool) -> String:
-  match scr:
-    case True{}: "SCRATCH"
-    case False{}: map_flat.prefixed.of(enc_name, instr_name, map_flat.five_b(enc_name))
-
-def map_flat.of(+enc_name: String, instr_name: String, glbl: Bool) -> String:
-  match glbl:
-    case True{}: "GLOBAL"
-    case False{}: map_flat.scratch.of(enc_name, instr_name, String.eq(enc_name, "FLAT_SCRATCH"))
-
-def map_flat(+enc_name: String, instr_name: String) -> String:
-  map_flat.of(enc_name, instr_name, map_flat.glbl_b(enc_name))
 
 def variant_suffixes() -> List<&2, String>: ["_LIT", "_DPP16", "_DPP8", "_SDWA_SDST", "_SDWA", "_MFMA"]
 
@@ -493,12 +394,6 @@ def sort_fields(fs: List<&2, Fld>) -> List<&2, Fld>: List.sort(Fld, fld_le, fs)
 # `field_def` is generate.py:295-318 and it is a SEVENTEEN-ARM LADDER over
 
 def K2_BIT() -> U32: 0
-
-def K2_ENCBITS() -> U32: 1
-
-def K2_FIXINT() -> U32: 2
-
-def K2_FIXEMB() -> U32: 3
 
 def K2_ENOP() -> U32: 4
 
@@ -832,8 +727,6 @@ def field_def(nm: String, hi: U32, lo: U32, fmt: String, bits: String, has_bits:
               fixed: List<&2, Fd2>, encs: List<&2, EC>, enums: List<&2, EO>) -> String:
   field_def.enc(nm, hi, lo, fmt, bits, has_bits, fixed, encs, enums)
 
-def EO.of(f: String, os_: List<&2, OP>) -> EO: EO{f, os_}
-
 def EC.fields(e: EC) -> List<&2, Fld>:
   match e:
     case EC{name, fields, bits, has_bits}: fields
@@ -841,8 +734,6 @@ def EC.fields(e: EC) -> List<&2, Fld>:
 def EC.has_bits(e: EC) -> Bool:
   match e:
     case EC{name, fields, bits, has_bits}: has_bits
-
-def EC.of(nm: String, fs: List<&2, Fld>, bits: String, hb: Bool) -> EC: EC{nm, fs, bits, hb}
 
 def ec_le(a: EC, b: EC) -> Bool: String.is_lt(EC.name(a), EC.name(b))
 
@@ -913,11 +804,6 @@ def write_enum.go(eos: List<&2, EO>, +acc: List<&2, String>) -> List<&2, String>
       write_enum.one(EO.fmt(e), sort_ops(EO.ops(e)), acc)))
 
 
-def write_enum(eos: List<&2, EO>) -> List<&2, String>:
-  write_enum.go(sort_eos(eos), [
-    "# autogenerated from AMD ISA XML - do not edit",
-    "from tinygrad.runtime.autogen.amd.common import ReprEnum, Fmt, FMT_BITS, OpType  # noqa: F401", ""])
-
 def FB.nm(f: FB) -> String:
   match f:
     case FB{+nm, bits}: nm
@@ -926,20 +812,11 @@ def FB.bits(f: FB) -> U32:
   match f:
     case FB{+nm, bits}: bits
 
-def fb_le(a: FB, b: FB) -> Bool: String.is_lt(FB.nm(a), FB.nm(b))
-
-def sort_fbs(fs: List<&2, FB>) -> List<&2, FB>: List.sort(FB, fb_le, fs)
-
 def str_le(a: String, b: String) -> Bool: String.is_lt(a, b)
 
 def sort_strs(xs: List<&2, String>) -> List<&2, String>: List.sort(String, str_le, xs)
 
 # `fmt_allowed`, generate.py:361-364, and `write_operands`/`fmt_val`,
-
-def write_common.head() -> List<&2, String>:
-  ["# autogenerated from AMD ISA XML - do not edit", "from enum import Enum, auto", "",
-   "class ReprEnum(Enum):", "  \"\"\"Enum with clean repr that roundtrips with eval().\"\"\"",
-   "  def __repr__(self): return f\"{type(self).__name__}.{self.name}\"", "", "class Fmt(Enum):"]
 
 def write_common.fmt_bits.go(fbs: List<&2, FB>, acc: List<&2, String>) -> List<&2, String>:
   match fbs:
@@ -948,34 +825,15 @@ def write_common.fmt_bits.go(fbs: List<&2, FB>, acc: List<&2, String>) -> List<&
       write_common.fmt_bits.go(t, List.append(&2, String, acc,
         ["  Fmt." ++ FB.nm(f) ++ ": " ++ U32.show(FB.bits(f)) ++ ","]))
 
-def write_common.fmt_bits(fbs: List<&2, FB>) -> List<&2, String>:
-  write_common.fmt_bits.go(fbs, Nil{})
-
 def write_common.fmt_names.go(fbs: List<&2, FB>, acc: List<&2, String>) -> List<&2, String>:
   match fbs:
     case Nil{}: acc
     case +f <> +t: write_common.fmt_names.go(t, List.append(&2, String, acc, ["  " ++ FB.nm(f) ++ " = auto()"]))
 
-def write_common.fmt_names(fbs: List<&2, FB>) -> List<&2, String>:
-  write_common.fmt_names.go(fbs, Nil{})
-
 def write_common.ot_names.go(ots: List<&2, String>, acc: List<&2, String>) -> List<&2, String>:
   match ots:
     case Nil{}: acc
     case +o <> +t: write_common.ot_names.go(t, List.append(&2, String, acc, ["  " ++ o ++ " = auto()"]))
-
-def write_common.ot_names(ots: List<&2, String>) -> List<&2, String>:
-  write_common.ot_names.go(ots, Nil{})
-
-def write_common.tail(+fbs: List<&2, FB>, ots: List<&2, String>) -> List<&2, String>:
-  List.append(&2, String,
-    List.append(&2, String,
-      List.append(&2, String, write_common.fmt_names(fbs), ["", "FMT_BITS = {"]),
-      write_common.fmt_bits(fbs)),
-    List.append(&2, String, ["}", "", "class OpType(Enum):"], write_common.ot_names(ots)))
-
-def write_common(fbs: List<&2, FB>, ots: List<&2, String>) -> List<&2, String>:
-  List.append(&2, String, write_common.head(), write_common.tail(sort_fbs(fbs), sort_strs(ots)))
 
 def OI.nm(o: OI) -> String:
   match o:
@@ -1029,8 +887,6 @@ def ty_le(a: TY, b: TY) -> Bool:
 def fixed_of(+arch: String) -> List<&2, Fd2>:
   Bool.pick(List<&2, Fd2>, String.eq(arch, "cdna"), fixed_fields(), Nil{})
 
-def sort_tys(tys: List<&2, TY>) -> List<&2, TY>: List.sort(TY, ty_le, tys)
-
 def write_operands.cells.go(ois: List<&2, OI>, acc: List<&2, String>) -> List<&2, String>:
   match ois:
     case Nil{}: acc
@@ -1038,14 +894,6 @@ def write_operands.cells.go(ois: List<&2, OI>, acc: List<&2, String>) -> List<&2
 
 def write_operands.cells(ois: List<&2, OI>) -> List<&2, String>:
   write_operands.cells.go(ois, Nil{})
-
-def write_operands.tail2(head: List<&2, String>, rows: List<&2, String>) -> List<&2, String>:
-  List.append(&2, String, head, List.append(&2, String, rows, ["}"]))
-
-def write_operands.tail(rows: List<&2, String>, head: List<&2, String>) -> List<&2, String>:
-  write_operands.tail2(List.append(&2, String, head,
-    ["# instruction operand info: {Op: {field: (Fmt, size_bits, OpType)}}", "OPERANDS = {"]),
-    rows)
 
 def VF.name(v: VF) -> String:
   match v:
@@ -1073,10 +921,6 @@ def valid_pairs.eos(eos: List<&2, EO>, acc: List<&2, VF>) -> List<&2, VF>:
     case Nil{}: acc
     case +e <> +t: valid_pairs.eos(t, List.append(&2, VF, acc, valid_pairs.ops(EO.ops(e), EO.fmt(e), Nil{})))
 
-def valid_pairs(eos: List<&2, EO>) -> List<&2, VF>:
-  valid_pairs.eos(eos, Nil{})
-
-
 def used_bases.go(tys: List<&2, TY>, +vs: List<&2, VF>, +acc: List<&2, String>) -> List<&2, String>:
   match tys:
     case Nil{}: acc
@@ -1099,19 +943,10 @@ def dedup_adj(xs: List<&2, String>) -> List<&2, String>:
     case Nil{}: Nil{}
     case +x <> +t: dedup_adj.go(t, x, [x])
 
-def used_bases(tys: List<&2, TY>, vs: List<&2, VF>) -> List<&2, String>:
-  dedup_adj(sort_strs(used_bases.go(tys, vs, Nil{})))
-
 def used_bases.names.go(bs: List<&2, String>, acc: List<&2, String>) -> List<&2, String>:
   match bs:
     case Nil{}: acc
     case +b <> +t: used_bases.names.go(t, List.append(&2, String, acc, [b ++ "Op"]))
-
-def used_bases.ops(tys: List<&2, TY>, eos: List<&2, EO>) -> List<&2, String>:
-  used_bases.names.go(used_bases(tys, valid_pairs(eos)), Nil{})
-
-def write_operands.enum_names(tys: List<&2, TY>, eos: List<&2, EO>) -> List<&2, String>:
-  sort_strs(used_bases.ops(tys, eos))
 
 def write_operands.keep(+t: TY, vs: List<&2, VF>) -> Bool:
   vf_hit(vs, TY.name(t), TY.base(t))
@@ -1124,14 +959,6 @@ def write_operands.rows.go(tys: List<&2, TY>, +vs: List<&2, VF>, +acc: List<&2, 
         List.append(&2, String, acc,
           ["  " ++ TY.base(t) ++ "Op." ++ TY.name(t) ++ ": {" ++
            String.join(write_operands.cells(sort_ois(TY.flds(t))), ", ") ++ "},"]), acc))
-
-def write_operands(+tys: List<&2, TY>, +eos: List<&2, EO>, +arch: String) -> List<&2, String>:
-  write_operands.tail(
-    write_operands.rows.go(sort_tys(tys), valid_pairs(eos), Nil{}), [
-      "# autogenerated from AMD ISA XML - do not edit",
-      "from tinygrad.runtime.autogen.amd.common import Fmt, OpType",
-      "from tinygrad.runtime.autogen.amd." ++ arch ++ ".enum import " ++
-        String.join(write_operands.enum_names(tys, eos), ", "), ""])
 
 # FOLD 5 -- `write_pcode`, generate.py:484-499.  The only emitter whose product
 
@@ -1185,9 +1012,6 @@ def pcode_entry.eos(eos: List<&2, EO>, +ps: List<&2, PK>, +acc: List<&2, PE>) ->
     case Nil{}: acc
     case +e <> +t: pcode_entry.eos(t, ps, pcode_entry.go(EO.ops(e), EO.fmt(e), ps, acc))
 
-def pcode_entry(eos: List<&2, EO>, ps: List<&2, PK>) -> List<&2, PE>: pcode_entry.eos(eos, ps, Nil{})
-
-
 def pcode_enums.go(es: List<&2, PE>, +acc: List<&2, String>) -> List<&2, String>:
   match es:
     case Nil{}: acc
@@ -1195,28 +1019,12 @@ def pcode_enums.go(es: List<&2, PE>, +acc: List<&2, String>) -> List<&2, String>
 
 # `sorted(entries, key=lambda x: (x[0], x[2]))` -- by ENUM then OPCODE, never by
 
-def pe_le(a: PE, b: PE) -> Bool:
-  match a b:
-    case PE{+en1, mn1, op1, code1} PE{+en2, mn2, op2, code2}:
-      Bool.or(String.is_lt(en1, en2), Bool.and(String.eq(en1, en2), U32.is_le(op1, op2)))
-
 def pcode_line(+e: PE) -> String: "  " ++ PE.en(e) ++ "." ++ PE.mn(e) ++ ": " ++ repr_str(PE.code(e)) ++ ","
 
 def pcode_lines.go(es: List<&2, PE>, +acc: List<&2, String>) -> List<&2, String>:
   match es:
     case Nil{}: acc
     case +e <> +t: pcode_lines.go(t, List.append(&2, String, acc, [pcode_line(e)]))
-
-def write_pcode.head(ens: List<&2, String>, +arch: String) -> List<&2, String>:
-  List.append(&2, String, [
-    "# autogenerated from AMD ISA PDF - do not edit", "# ruff: noqa: E501",
-    "from tinygrad.runtime.autogen.amd." ++ arch ++ ".enum import " ++ String.join(ens, ", "),
-    "", "PCODE = {"], Nil{})
-
-def write_pcode(+ps: List<&2, PK>, +eos: List<&2, EO>, +arch: String) -> List<&2, String>:
-  List.append(&2, String,
-    write_pcode.head(sort_strs(dedup_adj(pcode_enums.go(pcode_entry(eos, ps), Nil{}))), arch),
-    List.append(&2, String, pcode_lines.go(List.sort(PE, pe_le, pcode_entry(eos, ps)), Nil{}), ["}"]))
 
 # `write_ins`, generate.py:289-462: the CLASS TREE and the helpers.
 
@@ -1278,8 +1086,6 @@ def SS.sfx(s: SS) -> String:
 def SS.gs(s: SS) -> List<&2, SG>:
   match s:
     case SS{sfx, gs}: gs
-
-def sg_hit(g: SG, op: U32) -> Bool: u32_in(op, SG.ops(g))
 
 def sg_go.step(+g: SG, +fmt: String, +acc: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, String.eq(SG.fmt(g), fmt), u32_union(acc, SG.ops(g)), acc)
@@ -1871,9 +1677,6 @@ def write_ins.head.of(+encs: List<&2, EC>, +eos: List<&2, EO>, +arch: String,
    "import functools", ""]
 
 # THE GATE.
-def write_ins.head(encs: List<&2, EC>, +eos: List<&2, EO>, +arch: String) -> List<&2, String>:
-  write_ins.head.of(encs, eos, arch, fixed_of(arch))
-
 def write_ins.body.of(+encs: List<&2, EC>, +eos: List<&2, EO>, +ss: List<&2, SS>, +tys: List<&2, TY>,
                       +arch: String, +fixed: List<&2, Fd2>) -> List<&2, String>:
   List.append(&2, String, write_ins.head.of(encs, eos, arch, fixed),
@@ -1891,28 +1694,6 @@ def write_ins(+encs: List<&2, EC>, +eos: List<&2, EO>, +ss: List<&2, SS>, +tys: 
   helpers(eos, encs, ss, tys, write_ins.body(encs, eos, ss, tys, arch))
 
 
-def fx_encs() -> List<&2, EC>:
-  [EC.of("DPP", [Fld.of("encoding", 31, 31), Fld.of("op", 20, 17), Fld.of("vdst", 10, 3), Fld.of("src0", 2, 0)], "1", True{}), EC.of("FLAT", [Fld.of("encoding", 31, 31), Fld.of("op", 29, 18), Fld.of("seg", 17, 15), Fld.of("offset", 14, 0)], "1", True{}), EC.of("GLOBAL", [Fld.of("encoding", 31, 31), Fld.of("op", 29, 18), Fld.of("offset", 14, 0)], "1", True{}), EC.of("HWREG", [Fld.of("encoding", 16, 10), Fld.of("op", 9, 0)], "0", True{}), EC.of("MSG", [Fld.of("encoding", 17, 12), Fld.of("op", 11, 0)], "0", True{}), EC.of("SCRATCH", [Fld.of("encoding", 31, 31), Fld.of("op", 29, 18), Fld.of("offset", 13, 0)], "1", True{}), EC.of("SDWA", [Fld.of("encoding", 31, 31), Fld.of("opx", 16, 15), Fld.of("opy", 14, 13), Fld.of("src0", 8, 0)], "1", True{}), EC.of("SM", [Fld.of("encoding", 25, 25), Fld.of("op", 17, 16), Fld.of("saddr", 31, 25), Fld.of("sdst", 24, 18), Fld.of("sdata", 12, 6)], "1", True{}), EC.of("SOP1", [Fld.of("encoding", 23, 23), Fld.of("op", 22, 16), Fld.of("saddr", 31, 24), Fld.of("ssrc0", 15, 8), Fld.of("soffset", 7, 1), Fld.of("sdst", 6, 0)], "1", True{}), EC.of("SOPK", [Fld.of("encoding", 27, 27), Fld.of("op", 23, 16), Fld.of("sbase", 31, 26), Fld.of("srsrc", 15, 11), Fld.of("ssamp", 10, 6), Fld.of("simm16", 5, 0)], "1", True{}), EC.of("VOP1", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("vdst", 16, 9), Fld.of("clmp", 8, 7), Fld.of("src0", 6, 0)], "1", True{}), EC.of("VOP1_DPP16", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("dpp", 8, 0)], "1", True{}), EC.of("VOP1_DPP8", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("row", 8, 6), Fld.of("bank_mask", 5, 0)], "1", True{}), EC.of("VOP1_LIT", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("literal", 15, 0)], "1", True{}), EC.of("VOP1_SDWA", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("sdst", 9, 0)], "1", True{}), EC.of("VOP1_SDWA_SDST", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("sdst", 9, 0)], "1", True{}), EC.of("VOP2", [Fld.of("encoding", 31, 31), Fld.of("op", 25, 17), Fld.of("vdst", 16, 9), Fld.of("src0", 8, 0)], "1", True{}), EC.of("VOP3", [Fld.of("encoding", 31, 31), Fld.of("op", 22, 16), Fld.of("src0", 8, 0)], "1", True{}), EC.of("VOP3B", [Fld.of("encoding", 31, 31), Fld.of("op", 25, 17), Fld.of("src0", 8, 0)], "1", True{}), EC.of("VOP3P", [Fld.of("encoding", 31, 31), Fld.of("op", 30, 21), Fld.of("opsel_hi", 20, 19), Fld.of("opsel_hi2", 18, 17), Fld.of("vdst", 16, 9), Fld.of("vdsty", 8, 8), Fld.of("src0", 7, 0)], "1", True{}), EC.of("VOP3PX2", [Fld.of("encoding", 31, 31), Fld.of("op", 29, 26), Fld.of("x2encoding", 25, 20), Fld.of("vdst", 17, 10), Fld.of("src0", 9, 0)], "1", True{}), EC.of("VOP3P_MFMA", [Fld.of("encoding", 31, 31), Fld.of("op", 29, 18), Fld.of("vdst", 9, 6), Fld.of("src2", 5, 0)], "1", True{}), EC.of("VOPC", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("src0", 8, 0)], "1", True{})]
-
-def fx_eos() -> List<&2, EO>:
-  [EO.of("DPP", [OP.of(0, "V_DOT2ACC_F32_F16")]), EO.of("FLAT", [OP.of(16, "FLAT_LOAD_DWORD"), OP.of(18, "FLAT_LOAD_BYTE"), OP.of(55, "FLAT_ATOMIC_CSUB_U32"), OP.of(84, "S_ADDTID")]), EO.of("GLOBAL", [OP.of(16, "GLOBAL_LOAD_DWORD"), OP.of(55, "GLOBAL_ATOMIC_CSUB_U32"), OP.of(84, "GLOBAL_ADDTID")]), EO.of("HWREG", [OP.of(1, "HWREG_VCCZ"), OP.of(16, "HWREG_SCC")]), EO.of("MSG", [OP.of(2, "MSG_GS_DONE"), OP.of(64, "MSG_NOP")]), EO.of("SCRATCH", [OP.of(17, "SCRATCH_LOAD_BYTE")]), EO.of("SDWA", [OP.of(0, "V_SDWA_F32_16")]), EO.of("SM", [OP.of(0, "S_NOP")]), EO.of("SOP1", [OP.of(21, "S_CNTNCK"), OP.of(80, "S_BARRIER_INIT")]), EO.of("SOPK", [OP.of(22, "S_SUBVECTOR_LOOP_BEGIN")]), EO.of("VFLAT", [OP.of(16, "VFLAT_LOAD_DWORD")]), EO.of("VGLOBAL", [OP.of(16, "VGLOBAL_LOAD_DWORD")]), EO.of("VOP1", [OP.of(0, "V_CNPY"), OP.of(4, "V_CABS_I32"), OP.of(6, "V_ABS_I32"), OP.of(256, "V_ADDTID"), OP.of(512, "V_DOT2ACC_F32_F16")]), EO.of("VOP1_DPP16", [OP.of(0, "V_DOT2ACC_F32_F16")]), EO.of("VOP1_DPP8", [OP.of(0, "V_DOT2ACC_F32_F16")]), EO.of("VOP1_LIT", [OP.of(0, "V_CNPY")]), EO.of("VOP1_SDST", [OP.of(4, "V_CABS_I32")]), EO.of("VOP1_SDWA", [OP.of(0, "V_SDWA_F32_16")]), EO.of("VOP1_SDWA_SDST", [OP.of(0, "V_SDWA_F32_16")]), EO.of("VOP2", [OP.of(0, "V_CNDMASK_B32"), OP.of(1, "V_DOT2ACC_F32_F16"), OP.of(768, "V_LOP3")]), EO.of("VOP3", [OP.of(0, "V_CMP_F32"), OP.of(255, "V_CMP_LT_F32"), OP.of(300, "V_ADD_F32"), OP.of(512, "V_MAD_F32"), OP.of(513, "V_FMA_F32")]), EO.of("VOP3B", [OP.of(0, "V_CMPX_F32")]), EO.of("VOP3P", [OP.of(0, "V_MFMA_F32_16X16X1F32"), OP.of(44, "V_MFMA_LD_SCALE_B32")]), EO.of("VOP3PX2", [OP.of(0, "V_MFMA_LD_SCALE_B32")]), EO.of("VOP3P_MFMA", [OP.of(0, "V_MFMA_F32_16X16X1F32")]), EO.of("VOP3_SDST", [OP.of(255, "V_CMP_LT_F32")]), EO.of("VOPC", [OP.of(64, "V_CMP_EQ_F32"), OP.of(65, "V_CMP_LT_F32"), OP.of(128, "V_CMPX_EQ_F32")]), EO.of("VSCRATCH", [OP.of(17, "VSCRATCH_LOAD_BYTE")])]
-
-def fx_tys() -> List<&2, TY>:
-  [TY{"FLAT_ATOMIC_CSUB_U32", "FLAT", [OI{"data", "FLAT", 32, "OPR_DATA"}]}, TY{"FLAT_LOAD_BYTE", "FLAT", [OI{"addr", "FLAT", 64, "OPR_ADDR"}]}, TY{"FLAT_LOAD_DWORD", "FLAT", [OI{"addr", "FLAT", 64, "OPR_ADDR"}, OI{"data", "FLAT", 32, "OPR_DATA"}]}, TY{"GLOBAL_ADDTID", "GLOBAL", [OI{"src0", "GLOBAL", 64, "OPR_SRC"}]}, TY{"GLOBAL_ATOMIC_CSUB_U32", "GLOBAL", [OI{"data", "GLOBAL", 32, "OPR_DATA"}]}, TY{"GLOBAL_LOAD_DWORD", "GLOBAL", [OI{"addr", "GLOBAL", 64, "OPR_ADDR"}, OI{"data", "GLOBAL", 32, "OPR_DATA"}]}, TY{"HWREG_VCCZ", "HWREG", [OI{"op", "None", 8, "OPR_HWREG"}]}, TY{"MSG_GS_DONE", "MSG", [OI{"op", "None", 8, "OPR_SENDMSG_RTN"}]}, TY{"SCRATCH_LOAD_BYTE", "SCRATCH", [OI{"addr", "SCRATCH", 64, "OPR_ADDR"}]}, TY{"S_ADDTID", "FLAT", [OI{"src0", "FLAT", 64, "OPR_SRC"}]}, TY{"S_BARRIER_INIT", "SOP1", [OI{"ssrc0", "SOP1", 8, "OPR_SREG_SRC"}]}, TY{"S_CNTNCK", "SOP1", [OI{"sdst", "None", 0, ""}]}, TY{"S_NOP", "SM", [OI{"sdata", "None", 0, ""}]}, TY{"S_SUBVECTOR_LOOP_BEGIN", "SOPK", [OI{"simm16", "None", 16, ""}]}, TY{"VFLAT_LOAD_DWORD", "VFLAT", [OI{"data", "VFLAT", 32, "OPR_DATA"}]}, TY{"VGLOBAL_LOAD_DWORD", "VGLOBAL", [OI{"data", "VGLOBAL", 32, "OPR_DATA"}]}, TY{"VSCRATCH_LOAD_BYTE", "VSCRATCH", [OI{"addr", "VSCRATCH", 64, "OPR_ADDR"}]}, TY{"V_ABS_I32", "VOP1", [OI{"vdst", "VOP1", 8, "OPR_VGPR"}]}, TY{"V_ADDTID", "VOP1", [OI{"src0", "VOP1", 32, "OPR_SRC"}]}, TY{"V_ADD_F32", "VOP3", [OI{"vdst", "VOP3", 8, "OPR_VGPR"}]}, TY{"V_CABS_I32", "VOP1", [OI{"src0", "VOP1", 32, "OPR_SRC_ABS"}, OI{"vdst", "VOP1", 8, "OPR_SREG"}]}, TY{"V_CMPX_EQ_F32", "VOPC", [OI{"src0", "VOPC", 32, "OPR_SRC"}]}, TY{"V_CMPX_F32", "VOP3B", [OI{"src0", "VOP3B", 32, "OPR_SRC"}]}, TY{"V_CMP_EQ_F32", "VOPC", [OI{"src0", "VOPC", 32, "OPR_SRC"}]}, TY{"V_CMP_F32", "VOP3", [OI{"src0", "VOP3", 32, "OPR_SRC"}]}, TY{"V_CMP_LT_F32", "VOP3", [OI{"src0", "VOP3", 32, "OPR_SRC_ABS"}]}, TY{"V_CMP_LT_F32", "VOPC", [OI{"src0", "VOPC", 32, "OPR_SRC_NEG"}]}, TY{"V_CNDMASK_B32", "VOP2", [OI{"vdst", "VOP2", 8, "OPR_VGPR"}]}, TY{"V_CNPY", "VOP1", [OI{"src0", "VOP1", 32, "OPR_SRC_NTZ"}, OI{"vdst", "VOP1", 8, "OPR_VGPR"}]}, TY{"V_DOT2ACC_F32_F16", "DPP", [OI{"vdst", "DPP", 8, "OPR_VGPR"}]}, TY{"V_DOT2ACC_F32_F16", "VOP1", [OI{"vdst", "VOP1", 8, "OPR_SREG"}]}, TY{"V_DOT2ACC_F32_F16", "VOP2", [OI{"vdst", "VOP2", 8, "OPR_SREG"}]}, TY{"V_FMA_F32", "VOP3", [OI{"vdst", "VOP3", 8, "OPR_VGPR"}]}, TY{"V_LOP3", "VOP2", [OI{"vdst", "VOP2", 8, "OPR_VGPR"}]}, TY{"V_MAD_F32", "VOP3", [OI{"vdst", "VOP3", 8, "OPR_VGPR"}]}, TY{"V_MFMA_F32_16X16X1F32", "VOP3P", [OI{"src0", "VOP3P", 32, "OPR_SRC_ABS"}, OI{"vdst", "VOP3P", 4, "OPR_VGPR"}]}, TY{"V_MFMA_LD_SCALE_B32", "VOP3P", [OI{"src0", "VOP3P", 32, "OPR_SRC"}]}, TY{"V_MFMA_LD_SCALE_B32", "VOP3PX2", [OI{"src0", "VOP3PX2", 32, "OPR_SRC"}]}, TY{"V_MFMA_LD_SCALE_B32", "VOP3P_MFMA", [OI{"src0", "VOP3P_MFMA", 32, "OPR_SRC"}]}, TY{"V_SDWA_F32_16", "SDWA", [OI{"src0", "SDWA", 32, "OPR_SRC"}]}]
-
-def fx_fbs() -> List<&2, FB>:
-  [FB{"BF16", 16}, FB{"FLOAT", 32}, FB{"FP16", 16}, FB{"NONE", 0}, FB{"UINT", 32}, FB{"VOP1", 32}, FB{"VOP1PP", 32}, FB{"VOP2", 32}, FB{"VOP3", 64}, FB{"VOP3P", 64}, FB{"VOPC", 32}]
-
-def fx_ots() -> List<&2, String>:
-  ["OPR_ADDR", "OPR_DATA", "OPR_HWREG", "OPR_SENDMSG_RTN", "OPR_SRC", "OPR_SRC_ABS", "OPR_SRC_NEG", "OPR_SRC_NTZ", "OPR_SREG", "OPR_SREG_SRC", "OPR_VGPR"]
-
-
-def fx_ssx() -> List<&2, SS>:
-  [SS{"_LIT", [SG{"VOP1", [0]}]}, SS{"_MFMA", [SG{"VOP3P", [44]}]}]
-
-
-def fx_ps() -> List<&2, PK>:
-  [PK{"V_ADDTID", 256, "V_ADDTID()\nT0 = EXEC;"}, PK{"V_ADD_F32", 300, "V_ADD_F32(vdst, src0)\nÎ"}, PK{"V_CNPY", 0, "V_CNPY(dst, src0)\n{\ndst = src0;\n} // end"}]
 # `write_pcode` emits `{code!r}` (generate.py:497), so CPython's OWN output holds
 def gl.go(+nm: String, got: List<&2, String>, +i: Nat) -> String:
   match got:
@@ -1921,9 +1702,3 @@ def gl.go(+nm: String, got: List<&2, String>, +i: Nat) -> String:
       +p = h
       rest = gl.go(nm, t, Nat.add(i, 1n))
       String.concat([String.concat([rd(String.concat([nm, " | ", U32.show(U32.from_nat(i))]), p), "\n"]), rest])
-
-def gl(+nm: String, +got: List<&2, String>) -> IO(Unit):
-  +rs = gl.go(nm, got, 0n)
-  +cnt = U32.show(U32.from_nat(List.length(&2, String, got)))
-  IO.print(String.concat([rs, rd(String.concat([nm, " lines"]), cnt)]))
-

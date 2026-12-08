@@ -510,10 +510,6 @@ def r_gep(nm: String, +xn: String, +d: S.Dt, +cnt: U32, +s0: String, +d1: S.Dt, 
   r(String.concat(["gep ", nm]), gep_line(xn, d, cnt, s0, d1, s1), py)
 
 # `fp8 max cpython` is `str(amd_fp8s('gfx942')[0].max)` -- the SPELLING the port
-def r_f32show(py: String) -> String: r("f32show 240.0", F32.show(240.0), py)
-
-def r_fpmax(spelt: String, py: String) -> String: r("fp8 max cpython", spelt, py)
-
 # THE GENERATED ROWS. `nl-oracle.py`'s `bend` mode, verbatim.
 
 def r_ldts() -> String:

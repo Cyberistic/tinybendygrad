@@ -134,9 +134,6 @@ def cr_committed.of(given: Bool, +dt: S.Dt, +self_dt: S.Dt, m: Maybe<&1, H.I64>,
     case True{}: Some{dt}
     case _:      D.commit_dtype(self_dt, m, m2, S.int32())
 
-def cr_committed(given: Bool, +dt: S.Dt, +self_dt: S.Dt, m: Maybe<&1, H.I64>, m2: Maybe<&1, H.I64>) -> Maybe<&1, S.Dt>:
-  cr_committed.of(given, dt, self_dt, m, m2)
-
 # `self._uop.empty_like(dtype, device)` -- creation.py:50, which is ops.py:864-869:
 def cr_empty_like(+ar: O.Arena, given: Bool, +dt: S.Dt, +self_dt: S.Dt, m: Maybe<&1, H.I64>, m2: Maybe<&1, H.I64>, +ds: List<&2, U32>, dev: S.Dev) -> T.Tensor:
   cr_empty(ar, cr_committed.of(given, dt, self_dt, m, m2), ds, dev)
@@ -215,16 +212,6 @@ def cr_srcops.go(+ar: O.Arena, xs: List<&2, U32>, acc: List<&2, String>) -> List
     case Nil{}:  acc
     case v <> t: cr_srcops.go(ar, t, List.append(&2, String, acc, [O.Ops.name.of(O.Node.op(O.Arena.node(ar, v)))]))
 
-def cr_srcops.of(+ar: O.Arena, u: U32) -> String:
-  String.join(cr_srcops.go(ar, O.Node.src(O.Arena.node(ar, u)), Nil{}), "|")
-
-def cr_srcops(+ar: O.Arena, u: U32) -> String: cr_srcops.of(ar, u)
-
-def cr_dims.go(ds: List<&2, O.Sint>, acc: List<&2, String>) -> List<&2, String>:
-  List.foldl(~&2, ~O.Sint, ~List<&2, String>, (a: List<&2, String>) => (d: O.Sint) => List.append(&2, String, a, [U32.show(MO.mo_dim_u32(d))]), ds, acc)
-
-def cr_dims(ds: List<&2, O.Sint>) -> String: String.concat(["(", String.join(cr_dims.go(ds, Nil{}), ","), ")"])
-
 def cr_one.of(ar: O.Arena, nm: String, n: String) -> String: String.concat([nm, "/", n])
 
 def cr_one(+ar: O.Arena, +c: CU) -> String:
@@ -234,61 +221,6 @@ def cr_topo.go(xs: List<&2, U32>, +ar: O.Arena, acc: List<&2, String>) -> List<&
   match xs:
     case Nil{}:  acc
     case u <> t: cr_topo.go(t, ar, List.append(&2, String, acc, [cr_one(ar, CU{u})]))
-
-def cr_topo(xs: List<&2, U32>, +ar: O.Arena) -> String:
-  String.join(cr_topo.go(xs, ar, Nil{}), " ")
-
-def cr_g.of(nm: String, +ar: O.Arena, +c: CU, +xs: List<&2, U32>) -> IO(Unit):
-  IO.print(String.concat([nm, "=", U32.show(U32.from_nat(List.length(&2, U32, xs))), " op=",
-    O.Ops.name.of(O.Node.op(O.Arena.node(ar, CU.u(c)))), " nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c)))))),
-    " srcops=", cr_srcops(ar, CU.u(c)), " topo=", cr_topo(xs, ar)]))
-
-def cr_d_root.of(+ar: O.Arena, +c: CU, after: Bool) -> CU:
-  match after:
-    case True{}: CU{Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c))), U32.to_nat(0)), 0)}
-    case _: c
-
-def cr_d_root(+ar: O.Arena, +c: CU) -> CU:
-  cr_d_root.of(ar, c, O.eq_op(O.Node.op(O.Arena.node(ar, CU.u(c))), O.OpsAFTER{}))
-
-def cr_d.put(nm: String, sh: String, dt: String) -> IO(Unit):
-  IO.print(String.concat([nm, "=shape=", sh, " dtype=", dt]))
-
-def cr_d.of(nm: String, +ar: O.Arena, +c: CU) -> IO(Unit):
-  cr_d.put(nm, cr_dims(MO.mo_dims(F.folded(ar), CU.u(cr_d_root(ar, c)))),
-    T.dt_name(T.tn_repr.dt(T.tn_new(ar, CU.u(cr_d_root(ar, c))))))
-
-def cr_t_root.of(+ar: O.Arena, +c: CU, after: Bool, exp: Bool) -> CU:
-  match after exp:
-    case True{}  _       : CU{Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c))), U32.to_nat(0)), 0)}
-    case False{} True{}  : CU{Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c))), U32.to_nat(0)), 0)}
-    case False{} False{} : c
-
-def cr_t_root(+ar: O.Arena, +c: CU) -> CU:
-  cr_t_root.of(ar, c, O.eq_op(O.Node.op(O.Arena.node(ar, CU.u(c))), O.OpsAFTER{}),
-    O.eq_op(O.Node.op(O.Arena.node(ar, CU.u(c))), O.OpsEXPAND{}))
-
-def cr_t.of(nm: String, +ar: O.Arena, +c: CU) -> IO(Unit):
-  IO.print(String.concat([nm, "=dtype=", T.dt_name(T.tn_repr.dt(T.tn_new(ar, CU.u(cr_t_root(ar, c)))))]))
-
-def cr_row.of(+nm: String, +ar: O.Arena, +c: CU, +xs: List<&2, U32>) -> IO(Unit):
-  do IO<Unit>:
-    cr_g.of(String.concat([nm, "_g"]), ar, c, xs)
-    cr_d.of(String.concat([nm, "_d"]), ar, c)
-
-def cr_row(nm: String, +t: T.Tensor) -> IO(Unit):
-  cr_row.of(nm, T.Tensor.ar(t), CU{T.Tensor.u(t)},
-    O.UOp.toposort(O.Arena.budget(T.Tensor.ar(t)), T.Tensor.ar(t), T.Tensor.u(t)))
-
-def cr_rowt.of(+nm: String, +ar: O.Arena, +c: CU, +xs: List<&2, U32>) -> IO(Unit):
-  do IO<Unit>:
-    cr_g.of(String.concat([nm, "_g"]), ar, c, xs)
-    cr_t.of(String.concat([nm, "_t"]), ar, c)
-
-def cr_rowt(nm: String, +t: T.Tensor) -> IO(Unit):
-  cr_rowt.of(nm, T.Tensor.ar(t), CU{T.Tensor.u(t)},
-    O.UOp.toposort(O.Arena.budget(T.Tensor.ar(t)), T.Tensor.ar(t), T.Tensor.u(t)))
-
 
 def cr_in.go(+ar: O.Arena, +c: CU, xs: List<&2, U32>) -> Bool:
   match xs:
@@ -307,27 +239,10 @@ def cr_new(+ar: O.Arena, +b: T.Tensor, +a: T.Tensor) -> U32:
     O.UOp.toposort(O.Arena.budget(T.Tensor.ar(b)), T.Tensor.ar(b), T.Tensor.u(b)),
     O.UOp.toposort(O.Arena.budget(T.Tensor.ar(a)), T.Tensor.ar(a), T.Tensor.u(a)), 0)
 
-def cr_store_val.of(+ar: O.Arena, c: CU) -> U32: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c))), U32.to_nat(1)), 0))), U32.to_nat(1)), 0)
-
-
 def cr_fx2d() -> T.Tensor: MO.mo_fx2d()
 
 # --- empty (creation.py:23) and empty_like (:45)
 
 # `ParamArg(..., bind_on_realize=True)` at creation.py:41, and `addrspace` defaulting to
-def cr_alloc_pa.of(a: O.Arg) -> O.ParamArg:
-  match a:
-    case O.AParam{pa}: pa
-    case _: O.ParamArg.of(0, S.void())
-
-def cr_alloc_pa(+ar: O.Arena, n: U32) -> O.ParamArg: cr_alloc_pa.of(O.Node.arg(O.Arena.node(ar, n)))
-
-def cr_bl(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
-
 # root IS the reshape over the alloc (creation.py:42) whenever the reshape was not a
-def cr_alloc_rows(+ar: O.Arena, +c: CU) -> IO(Unit):
-  do IO<Unit>:
-    cr_bl("alloc_bind", O.ParamArg.bind_on_realize(cr_alloc_pa(ar, CU.u(c))))
-    cr_bl("alloc_addr", O.eq_addr(O.ParamArg.addrspace(cr_alloc_pa(ar, CU.u(c))), S.AGlobal{}))
-
 #   ref_empty_weak{,int}   `dt in dtypes.weaks` -- creation.py:37's own guard. The port's

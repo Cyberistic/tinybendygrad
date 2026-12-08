@@ -186,9 +186,6 @@ def cs_str.go(+cs: List<&2, Z>, +acc: String, sep: String) -> String:
 def cs_str(cs: List<&2, Z>) -> String:
   cs_str.go(cs, "", "")
 
-def Sol.empty() -> Sol:
-  Sol{Nil{}, Nil{}, Nil{}}
-
 def Sol.es(+s: Sol) -> List<&2, Bind>:
   match s:
     case Sol{cs, es, ms}: es
@@ -230,9 +227,6 @@ def Sol.mm.go(+ms: List<&2, MRng>, +k: U32) -> Maybe<&1, MRng>:
 
 def Sol.mm(+s: Sol, u: U32) -> Maybe<&1, MRng>:
   Sol.mm.go(Sol.ms(s), u)
-
-def Sol.put_mm(+s: Sol, u: U32, lo: U32, hi: U32) -> Sol:
-  Sol{Sol.cs(s), Sol.es(s), List.append(&2, MRng, Sol.ms(s), [MRng{u, lo, hi}])}
 
 def MM.lo(m: MM) -> U32:
   match m:
@@ -543,9 +537,6 @@ def rt_first(+ts: List<&2, RTag>) -> U32:
 def ren_unsup(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   Ren{s, zat.miss(String.concat([O.Ops.name(O.Node.op(O.Arena.node(ar, self))), " is not supported by z3"]))}
 
-def VTopo.empty() -> VTopo:
-  VTopo{Nil{}, Nil{}}
-
 def vz_push_srcs.go(+srcs: List<&2, U32>, st: List<&2, VFr>) -> List<&2, VFr>:
   match srcs:
     case Nil{}: st
@@ -578,16 +569,7 @@ def vz_zat(m: Maybe<&1, Z>, i: U32, n: U32) -> Z:
     case None{}: ZSym{String.concat(["dv_mask_missing@", U32.show(i), "/n=", U32.show(n)]), False{}}
 
 # WALL(p3) validate.py:99  the `{solver.model()}` tail of the sat message. -- BLOCKED: needs `solver.model()`, a Z3 SOLVER OUTPUT on the `z3.sat` branch of the out-of-bounds report (`validate.py:98`). The port has no Z3, and a model cannot be rendered without solving -- which the file says two lines above, so this line is the marker for a documented wall rather than a new gap.
-def vd_model() -> String:
-  "solver.model() is not ported"
-
 # WALL(p3) validate.py:100  the `{solver.reason_unknown()}` tail. -- BLOCKED: needs `solver.reason_unknown()` on the `z3.unknown` branch -- the same shape as `:99`, the other non-unsat arm.
-def vd_reason() -> String:
-  "solver.reason_unknown() is not ported"
-
-def vz_rewrite_failed(idx: U32, gate: U32, +acc: Vz) -> Bool:
-  Bool.or(U32.is_zero(idx), U32.is_zero(gate))
-
 def bv_max4(+p: MM, +q: MM) -> U32:
   bv_max(bv_max(bv_one(MM.hi(p)), bv_one(MM.hi(q))), bv_max(bv_one(MM.lo(p)), bv_one(MM.lo(q))))
 
@@ -921,9 +903,6 @@ def z3_and.sw(na: Bool, +nb: Bool, +w: Wv, +a: Z, +b: Z) -> Maybe<&1, Z>:
 def z3_and(m: Maybe<&1, U32>, +a: Z, +b: Z) -> Maybe<&1, Z>:
   Bool.pick(Maybe<&1, Z>, Z.is_b(a), Some{ZAnd{a, b}}, z3_and.sw(Z.is_num(a), Z.is_num(b), wv(m), a, b))
 
-def z3_and.pw4(nb: Bool, +w: Wv, +a: Z, +b: Z) -> Maybe<&1, Z>:
-  z3_and.pw5(nb, w, Z.num(a), ZLit{0, False{}})
-
 def ren_9.bv.z(zero: Bool, one: Bool, +a: ZAt, +b: ZAt, +w: Wv) -> Maybe<&1, Z>:
   Bool.pick(Maybe<&1, Z>, zero, z3_and(wv0(w), ZAt.t(a), ZAt.t(b)),
     Bool.pick(Maybe<&1, Z>, one, z3_or(wv0(w), ZAt.t(a), ZAt.t(b)), z3_xor(bv_xor(), w, ZAt.t(a), ZAt.t(b))))
@@ -952,10 +931,6 @@ def ren_9.go(op: O.Op, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
 
 def ren_9(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   ren_9.go(O.Node.op(O.Arena.node(ar, self)), ar, s, self)
-
-def Rep.sz(r: Rep) -> U32:
-  match r:
-    case Rep{sz, vs, cs, term}: sz
 
 def Rep.vs(r: Rep) -> List<&2, String>:
   match r:
@@ -1017,9 +992,6 @@ def dv_bin(+ar: O.Arena, op: O.Op, hi: U32, k: U32) -> O.Found:
 
 def dv_and.mm2(+ar: O.Arena, +t: O.Found) -> List<&2, MRng>:
   mm_i(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, O.Found.i(t))), U32.to_nat(0)), 0), 0, 99)
-
-def n_z3_alu() -> U32:
-  U32.from_nat(List.length(&2, O.Op, z3_alu_ops()))
 
 def dv_and.mm(+ar: O.Arena, +t: O.Found) -> List<&2, MRng>:
   dv_and.mm2(ar, t)
@@ -1262,12 +1234,6 @@ def dv_and21() -> String:
   dv_and.of(O.Arena.empty(), "dv_and21", 21)
 
 # `c2d` -- `copy_to_device`'s REFUSALS, ops.py:759/761/763, AS GATE ROWS.
-def c2d_pa(slot: U32, dt: S.Dt) -> O.ParamArg: O.ParamArg.of(slot, dt)
-
-def c2d_pat(slot: U32, dt: S.Dt) -> O.ParamArg:
-  O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{O.s5.d1(0)},
-             False{}, None{}, None{}, False{}, None{}, None{}}
-
 # `ops-501-oracle.py:61` sets 9. The second of the four differences. `sp0` IS the
 
 # `ParamArg.device is None` on node 4's src0. `UOp.device` (ops.py:887-899) has no SHRINK arm,

@@ -136,16 +136,6 @@ def mantissa_bits(dt: S.Dt) -> U32:
 def exponent_mask(dt: S.Dt) -> U32:
   U32.sub(tx_powi32(tx_finfo_e(dt)), 1)
 
-def tx_is_tt.pri(pri: U32) -> Bool:
-  match pri:
-    case 12: True{}
-    case 14: True{}
-    case _: U32.is_eq(pri, 15)
-
-def tx_is_tt(dt: S.Dt) -> Bool:
-  match dt:
-    case S.Dt{pri, bits, cls, nm}: tx_is_tt.pri(pri)
-
 def tx_same(dt: S.Dt) -> Bool:
   match dt:
     case S.Dt{pri, bits, cls, nm}: U32.is_ne(pri, 12)
@@ -1001,17 +991,6 @@ def tx_tab.n(+t: O.PMEntrys) -> U32:
 def tx_tab.at(+t: O.PMEntrys, +i: U32) -> O.PMEntry:
   Maybe.default(&2, O.PMEntry, List.get(&2, O.PMEntry, O.PMEntrys.es(t), U32.to_nat(i)),
                 O.PMEntry{0, Nil{}, Nil{}})
-
-def tx_t_apply.sqrt(+ar: O.Arena, +d: U32, +dt: S.Dt) -> O.Found:
-  +h = tx_cf(ar, 0.5)
-  xpow(O.Found.ar(h), d, O.Found.i(h), dt)
-
-def tx_t_apply(+op: O.Op, +ar: O.Arena, +d: U32, +dt: S.Dt) -> O.Found:
-  match op:
-    case O.OpsEXP2{}: xexp2(ar, d, tx_d64(dt))
-    case O.OpsLOG2{}: xlog2(ar, d, tx_d64(dt))
-    case O.OpsSIN{}: xsin(ar, d, dt, tx_d64(dt), False{}, 30.0)
-    case _: tx_t_apply.sqrt(ar, d, dt)
 
 def txp.range(+dt: S.Dt, +lo: U32, +vmax: U32, +nm: String) -> O.ParamArg:
   O.ParamArg{0, dt, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(vmax)}}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}

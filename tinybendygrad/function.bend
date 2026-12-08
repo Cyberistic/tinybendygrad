@@ -151,13 +151,6 @@ def FnCtx.n(+c: FnCtx) -> U32:
   match c:
     case FnCtx{us, inv, start, added, slot}: fn_ctx_n(us)
 
-def FnCtx.hold.of(us: List<&2, U32>, inv: List<&2, U32>, start: U32, slot: U32) -> FnCtx:
-  FnCtx{us, inv, start, True{}, slot}
-
-def FnCtx.hold(+c: FnCtx, slot: U32) -> FnCtx:
-  match c:
-    case FnCtx{us, inv, start, added, slot0}: FnCtx.hold.of(us, inv, start, slot)
-
 # The capture arm is `x.param_like(len(ctx[0]))`, a SEAM (tinygrad/function.py:11), so the
 def fn_add.grow(+hit: Bool, +us: List<&2, U32>, x: U32) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, hit, us, List.append(&2, U32, us, [x]))
@@ -574,9 +567,6 @@ def fn_trace.indent.go(d: Nat, +acc: List<&2, String>) -> List<&2, String>:
     case 0n: acc
     case Succ{p}: fn_trace.indent.go(p, List.append(&2, String, acc, ["  "]))
 
-def fn_implicit_msg(name: String, +ar: O.Arena, +c: FnCtx, +num_explicit: U32) -> String:
-  fn_implicit_msg.of(fn_implicit_bufs(ar, c, num_explicit), name, ar)
-
 def fn_trace.ind.of(depth: U32, acc: List<&2, String>) -> String:
   String.concat(fn_trace.indent.go(U32.to_nat(depth), acc))
 
@@ -644,17 +634,8 @@ def fx_store.of(+ar: O.Arena, b: U32, v: U32) -> O.Found:
 def fx_sink(+ar: O.Arena, srcs: List<&2, U32>) -> O.Found:
   fx_node(ar, O.OpsSINK{}, srcs, O.ANone{})
 
-def fx_store(+ar: O.Arena, b: U32, v: U32) -> O.Found:
-  fx_store.of(ar, b, v)
-
-def fx_after.of(+ar: O.Arena, d: U32, g: U32) -> O.Found:
-  fx_node(ar, O.OpsAFTER{}, [d, g], O.ANone{})
-
 def fx_add(+ar: O.Arena, x: U32, y: U32) -> O.Found:
   fx_node(ar, O.OpsADD{}, [x, y], O.ANone{})
-
-def fx_after(+ar: O.Arena, d: U32, g: U32) -> O.Found:
-  fx_after.of(ar, d, g)
 
 def b2u(b: Bool) -> U32:
   match b:
@@ -857,10 +838,6 @@ def pctx_table.one(i: U32, +e: O.PMEntry) -> String:
 type Ix is Data:
   Ix{i: U32, acc: List<&2, String>}
 
-def Ix.acc(x: Ix) -> List<&2, String>:
-  match x:
-    case Ix{i, acc}: acc
-
 def Ix.grow(+e: O.PMEntry, x: Ix) -> Ix:
   match x:
     case Ix{+i, +acc}: Ix{U32.add(i, 1), List.append(&2, String, acc, [pctx_table.one(i, e)])}
@@ -869,15 +846,6 @@ def pctx_table.go(es: List<&2, O.PMEntry>, x: Ix) -> Ix:
   match es:
     case Nil{}: x
     case +e <> t: pctx_table.go(t, Ix.grow(e, x))
-
-def pctx_table.put(x: Ix) -> List<&2, String>:
-  Ix.acc(x)
-
-def pctx_table.of(ts: O.PMEntrys) -> String:
-  String.join(pctx_table.put(pctx_table.go(O.PMEntrys.es(ts), Ix{0, Nil{}})), " ")
-
-def pctx_table() -> String:
-  pctx_table.of(pm_ctx())
 
 # A realized BUFFER alone: CPython captures 1 node, `BUFFER` -- rule 0.
 def pctx_buf() -> String:

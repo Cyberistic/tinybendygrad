@@ -12,8 +12,6 @@ def pack_u8(acc: List<&2, U32>, +v: U32) -> List<&2, U32>: List.append(&2, U32, 
 def pack_u32(acc: List<&2, U32>, +v: U32) -> List<&2, U32>:
   List.append(&2, U32, acc, [U32.and(v, 255), U32.and(U32.shrn(v, 8n), 255), U32.and(U32.shrn(v, 16n), 255), U32.and(U32.shrn(v, 24n), 255)])
 
-def pack_u64(acc: List<&2, U32>, +v: H.I64) -> List<&2, U32>: pack_u32(pack_u32(acc, H.lo32(v)), H.hi32(v))
-
 def hexdig(n: Nat) -> String:
   match n:
     case 0n: "0"
@@ -61,7 +59,6 @@ def jcat2(ss: List<&2, String>) -> String:
 
 def s1(s: String) -> List<&2, String>: [s]
 
-def splitc(s: String, c: Char) -> List<&2, String>: String.split(s, c)
 def sp(s: String) -> List<&2, String>: String.split(s, Char.from_u32(32))
 def cl(s: String) -> List<&2, String>: String.split(s, Char.from_u32(58))
 
@@ -222,11 +219,6 @@ def is_some(m: Maybe<&2, String>) -> Bool:
     case Some{s}: True{}
     case None{}: False{}
 
-def maybe_json(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "null"
-
 def Kv.maybe_kv(k: String, m: Maybe<&2, String>) -> Kv:
   match m:
     case Some{s}: Kv{k, json_str(s)}
@@ -284,10 +276,6 @@ def nc_of(+f: H.Flags) -> Bool:
 
 def fmt_colored(f: H.Flags, +s: String) -> String: Bool.pick(String, nc_of(f), H.ansistrip(s), s)
 
-def canonicalize_ast_is(op: O.Op, is_ki: Bool) -> Bool:
-  match op:
-    case O.OpsSINK{}: is_ki
-    case _p: False{}# ===========================================================================
 def u32n(i: Nat) -> U32: U32.from_nat(i)
 
 def enum_pos(ss: List<&2, String>, +s: String) -> (List<&2, String> & U32):
@@ -295,10 +283,6 @@ def enum_pos(ss: List<&2, String>, +s: String) -> (List<&2, String> & U32):
     case Nil{}: (List.append(&2, String, ss, [s]), 0)
     case +h <> +t: Bool.pick((List<&2, String> & U32), String.eq(h, s),
                             (ss, u32n(Nat.sub(List.length(&2, String, ss), 1n))), enum_pos(t, s))
-
-def enum_str(ss: List<&2, String>, s: String) -> (List<&2, String> & U32): enum_pos(ss, s)
-
-def tbl_text(+ss: List<&2, String>) -> String: String.concat([jcat2(ss), "|", Nat.show(List.length(&2, String, ss))])
 
 def option(m: Maybe<&2, U32>) -> U32:
   match m:
@@ -353,29 +337,14 @@ def td_at(tds: List<&2, Td>, +dev: String, d: H.I64) -> H.I64:
     case Nil{}: d
     case Td{k, v} <> +t: Bool.pick(H.I64, String.eq(k, dev), v, td_at(t, dev, d))
 
-def cpu_ts_diff(tds: List<&2, Td>, dev: String) -> H.I64: td_at(tds, dev, H.i64_of_i32(0))
-
-def Ev.ts(e: Ev) -> H.I64:
-  match e:
-    case EvRange{st, en, name, dev, pk}: st
-    case EvPoint{ts, nm, key, dev}: ts
-    case EvGraph{ents, sigs}: H.i64_of_i32(0)
-
 # `e.sigs[id]` over a LIST (device.py:86 types `sigs` as `list[Decimal]`, not a
 def sig_at.go(sigs: List<&2, H.I64>, +id: Nat, d: H.I64) -> H.I64:
   match sigs:
     case Nil{}: d
     case +h <> t: Bool.pick(H.I64, Nat.is_eq(id, 0n), h, sig_at.go(t, Nat.sub(id, 1n), d))
 
-def sig_at(sigs: List<&2, H.I64>, id: U32) -> H.I64: sig_at.go(sigs, U32.to_nat(id), H.i64_of_i32(0))
-
 type FlatEv is Data:
   FlatEv{st: H.I64, en: H.I64, ev: Ev}
-
-def ev_en(m: Maybe<&2, H.I64>, st: H.I64) -> H.I64:
-  match m:
-    case Some{v}: v
-    case None{}: st
 
 # SECTION 9 -- `timeline_layout` -- serve.py:232-255.
 type TlAcc is Data:
@@ -448,10 +417,6 @@ def Tk.display(t: Tk) -> String:
   match t:
     case Tk{display, keys, ret}: display
 
-def Tk.keys(t: Tk) -> List<&2, String>:
-  match t:
-    case Tk{display, keys, ret}: keys
-
 def Tk.ret(t: Tk) -> Ret:
   match t:
     case Tk{display, keys, ret}: ret
@@ -514,18 +479,6 @@ def tl_go(evs: List<&2, DevEv>, +acc: TlAcc) -> TlAcc:
     case Nil{}: acc
     case +h <> t: tl_step(keep_of(h), h, tl_go(t, acc), acc)
 
-def tl_header.at(bs: List<&2, U32>, +acc: TlAcc) -> TlAcc:
-  TlAcc.of(bs, TlAcc.sc(acc), TlAcc.ni(acc), TlAcc.fi(acc), TlAcc.n(acc), TlAcc.start(acc))
-
-def tl_header(+acc: TlAcc) -> TlAcc:
-  tl_header.at(pack_u32(pack_u8(Nil{}, 0), TlAcc.n(acc)), acc)
-
-def timeline_layout(evs: List<&2, DevEv>, start: H.I64) -> TlAcc:
-  tl_header(tl_go(evs, TlAcc.of(Nil{}, Nil{}, 0, 0, 0, start)))
-
-def tl_row(+acc: TlAcc, ns: H.I64) -> String:
-  String.concat([hex_of(TlAcc.bs(acc)), "/ns", H.i64_text(ns), "/", Nat.show(List.length(&2, U32, TlAcc.bs(acc)))])
-
 # SECTION 10 -- `encode_mem_free` -- serve.py:257-263.
 def in_list(xs: List<&2, U32>, +v: U32) -> Bool:
   match xs:
@@ -546,9 +499,6 @@ def buf_num(bufs: List<&2, U32>, key: U32) -> Maybe<&2, U32>: buf_num.go(bufs, k
 
 type Exec is Data:
   Exec{n: U32, bufs: List<&2, U32>, ins: List<&2, U32>, outs: List<&2, U32>, nm: String}
-
-def Exec.of(n: U32, bufs: List<&2, U32>, ins: List<&2, U32>, outs: List<&2, U32>, nm: String) -> Exec:
-  Exec{n, bufs, ins, outs, nm}
 
 def Exec.num(+u: Exec) -> U32:
   match u:
@@ -607,20 +557,6 @@ def count(bs: List<&2, U32>, acc: U32) -> U32:
   match bs:
     case Nil{}: acc
     case _h <> t: count(t, U32.add(acc, 1))
-
-def memfree_head(t: (List<&2, U32> & List<&2, String> & Bool), key: U32, ts: U32) -> (List<&2, U32> & List<&2, String> & Bool):
-  (bs, sc, ok) = t
-  (pack_u32(pack_u32(pack_u32(pack_u8(Nil{}, 0), ts), key), count(bs, 0)), sc, ok)
-
-def encode_mem_free(execs: List<&2, Exec>, +key: U32, ts: U32, sc: List<&2, String>) -> (List<&2, U32> & List<&2, String> & Bool):
-  memfree_head(memfree_go(execs, key, sc), key, ts)
-
-def memfree_hex.at(bs: List<&2, U32>, sc: List<&2, String>, ok: Bool) -> String:
-  String.concat([Bool.pick(String, ok, hex_of(bs), "NONE"), "/", tbl_text(sc)])
-
-def memfree_hex(t: (List<&2, U32> & List<&2, String> & Bool)) -> String:
-  (bs, sc, ok) = t
-  memfree_hex.at(bs, sc, ok)
 
 # SECTION 11 -- `graph_layout` -- serve.py:265-290. TWO BRANCHES on
 
@@ -695,15 +631,6 @@ def q_at.go(qs: List<&2, Kv>, +k: String, +d: String) -> String:
   match qs:
     case Nil{}: d
     case +h <> t: Bool.pick(String, String.eq(Kv.key(h), k), Kv.val(h), q_at.go(t, k, d))
-
-def q_at(+qs: List<&2, Kv>, +k: String) -> String:
-  q_at.go(qs, k, "0")
-
-def get_int_row.at(+first: String) -> String:
-  String.concat([first, "|", U32.show(P.num(parse(first)))])
-
-def get_int_row(+qs: List<&2, Kv>, +k: String) -> String:
-  get_int_row.at(q_at(qs, k))
 
 def row_one.pair(+ss: List<&2, String>) -> Bool:
   match ss:

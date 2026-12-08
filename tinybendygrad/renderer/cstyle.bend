@@ -83,11 +83,6 @@ type BArg is Data:
 
 def dev_base() -> U32: 0
 def dev_clang() -> U32: 1
-def dev_opencl() -> U32: 2
-def dev_metal() -> U32: 3
-def dev_cuda() -> U32: 4
-def dev_hip() -> U32: 5
-
 def dev_name(+dev: U32) -> String:
   match dev:
     case 0: "BASE"
@@ -229,15 +224,6 @@ def dt_name(+d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, s}: s
 
-def tm_get.of(r: Sigma<&1, &1, Map<&2, String>, _ => String>) -> String:
-  match r:
-    case Tuple{m, v}: v
-
-def tm_get(+m: Map<&2, String>, +nm: String) -> Sigma<&1, &1, Map<&2, String>, _ => String>:
-  Map.get(String, nm, m, nm)
-
-def type_name(+m: Map<&2, String>, +d: S.Dt) -> String: tm_get.of(tm_get(m, dt_name(d)))
-
 def Kv.go(ks: Kv, +m: Map<&2, String>) -> Map<&2, String>:
   match ks:
     case KvEnd{}: m
@@ -245,46 +231,11 @@ def Kv.go(ks: Kv, +m: Map<&2, String>) -> Map<&2, String>:
 
 def tm(ks: Kv) -> Map<&2, String>: Kv.go(ks, Map.new(&2, String))
 
-def type_map.base() -> Map<&2, String>:
-  tm(Kv{"bool", "bool", Kv{"i8", "signed char", Kv{"u8", "unsigned char",
-    Kv{"i16", "short", Kv{"u16", "unsigned short", Kv{"i32", "int",
-    Kv{"u32", "unsigned int", Kv{"i64", "long", Kv{"u64", "unsigned long",
-    Kv{"f16", "half", Kv{"bf16", "__bf16", Kv{"f32", "float",
-    Kv{"f64", "double", Kv{"void", "void", KvEnd{}}}}}}}}}}}}}}})
-
-def type_map_over(ks: Kv) -> Map<&2, String>: Kv.go(ks, type_map.base())
-
 # `{dtypes.bool: "_Bool", dtypes.f16: "__fp16"}` -- cstyle.py:290. TWO entries.
-def type_map.clang() -> Map<&2, String>:
-  type_map_over(Kv{"bool", "_Bool", Kv{"f16", "__fp16", KvEnd{}}})
-
 # cstyle.py:334. SIX entries, and the fp8 group is ABSENT -- so all four fp8
-def type_map.opencl() -> Map<&2, String>:
-  type_map_over(Kv{"i8", "char", Kv{"u8", "uchar", Kv{"u32", "uint",
-    Kv{"u16", "ushort", Kv{"u64", "ulong", Kv{"bf16", "ushort", KvEnd{}}}}}}})
-
 # cstyle.py:376. TWO entries.
-def type_map.metal() -> Map<&2, String>:
-  type_map_over(Kv{"u32", "uint", Kv{"bf16", "bfloat", KvEnd{}}})
-
 # cstyle.py:441. FOUR entries -- and the two FNUZ fp8 dtypes are NOT among them,
-def type_map.cuda() -> Map<&2, String>:
-  type_map_over(Kv{"fp8e5m2", "__nv_fp8_e5m2", Kv{"fp8e4m3", "__nv_fp8_e4m3", Kv{"bf16", "nv_bfloat16", Kv{"u32", "uint", KvEnd{}}}}})
-
 # cstyle.py:520-522. `{CStyleLanguage.type_map, {d: ("hip_fp8","hip_bf8")[fp8_index(d)] for d in fp8s}}`
-def type_map.hip() -> Map<&2, String>:
-  type_map_over(Kv{"fp8e4m3", "hip_fp8", Kv{"fp8e5m2", "hip_bf8",
-    Kv{"fp8e4m3fnuz", "hip_fp8", Kv{"fp8e5m2fnuz", "hip_bf8", KvEnd{}}}}})
-
-def type_map.of(+dev: U32) -> Map<&2, String>:
-  match dev:
-    case 1: type_map.clang()
-    case 2: type_map.opencl()
-    case 3: type_map.metal()
-    case 4: type_map.cuda()
-    case 5: type_map.hip()
-    case _: type_map.base()
-
 # `.replace(" ", "_")` -- cstyle.py:189, and it is on the `sz > 1` branch ONLY.
 def under_split(nm: String) -> List<&2, String>: String.split(nm, ' ')
 
@@ -424,8 +375,6 @@ def rd_name_at(+dev: U32, +d: S.Dt, vect: Bool) -> String:
     case True{}: under_code(dev, dt_name(d))
     case False{}: rd_base_name(dev, d)
 
-def rd_name(+dev: U32, +d: S.Dt, vect: Bool) -> String: rd_name_at(dev, d, vect)
-
 def rd_body_at(+dev: U32, +d: S.Dt, +sz: U32, vect: Bool) -> String:
   match vect:
     case True{}: rd_name_at(dev, d, True{}) ++ U32.show(sz)
@@ -461,9 +410,6 @@ def is_alu_addr(+a: S.Addr) -> Bool:
   match a:
     case S.Aalu{}: True{}
     case _: False{}
-
-def idx_is_const_idx(+ar: O.Arena, +idx: U32) -> Bool:
-  Bool.and(is_cast(O.Node.op(O.Arena.node(ar, idx))), is_const(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(0)), 0)))))
 
 def swizzle_char.of(m: Maybe<&2, Char>) -> String:
   match m:
@@ -775,11 +721,6 @@ def KUArg.param_volatile(a: KUArg) -> Bool:
     case KAParam{slot, name, volatile_, bytes}: volatile_
     case _: False{}
 
-def KUArg.param_bytes(a: KUArg) -> U32:
-  match a:
-    case KAParam{slot, name, volatile_, bytes}: bytes
-    case _: 0
-
 def KUArg.range_axis(a: KUArg) -> O.AxisType:
   match a:
     case KARange{axis, ids}: axis
@@ -789,11 +730,6 @@ def KUArg.range_ids(a: KUArg) -> List<&2, U32>:
   match a:
     case KARange{axis, ids}: ids
     case _: Nil{}
-
-def KUArg.index_off(a: KUArg) -> U32:
-  match a:
-    case KAIndex{off, is_add}: off
-    case _: 0
 
 # `idx.arg == Ops.ADD` (cstyle.py:174) -- the INDEX's OWN arg is the `Ops` enum
 def KUArg.index_is_add(a: KUArg) -> Bool:
@@ -1216,8 +1152,6 @@ def st_set.p(+st: St, i: U32, +ps: List<&2, String>) -> St:
   +r = St.r(st)
   +d = U32.sub(U32.sub(Rows.n(r), 1), i)
   st_set.r(ps, Rows.bi(r, d), Rows.off(r, d), st)
-def st_set(+st: St, i: U32, x: String) -> St: st_set.p(st, i, [x])
-
 def st_kernel(+st: St, x: String) -> St:
   St.of(St.r(st), List.append(&2, String, [x], St.kernel(st)), St.bufs(st), St.c(st), St.depth(st), St.name(st))
 
@@ -1409,10 +1343,6 @@ def ku_inline(+op: O.Op, +k: KU, +kus: List<&2, List<&2, KU>>) -> Bool:
   KU{_, _, _, numel, _, _, _, _} = k
   Bool.and(Bool.or(Bool.not(is_cast(op)), U32.is_eq(numel, 1)),
     ku_inline2(op, k, kus))
-
-def BArg.image(b: BArg) -> Bool:
-  match b:
-    case BArg{name, dtype, addr, mutable, volatile_, image}: image
 
 # of a non-finite CONST (cstyle.py:559) and `special` is `any(Ops.SPECIAL)`
 def barrier.of(+dev: U32) -> String:
@@ -1952,6 +1882,3 @@ def flat_rows(+bs: List<&2, List<&2, List<&2, String>>>) -> List<&2, List<&2, St
   match bs:
     case Nil{}: Nil{}
     case b <> t: List.append(&2, List<&2, String>, flat_rows(t), b)
-
-def render_r(dev: U32, kus: List<&2, KU>) -> List<&2, String>:
-  joins(flat_rows(Rows.ts(St.r(_render(dev, kus)))), Nil{})

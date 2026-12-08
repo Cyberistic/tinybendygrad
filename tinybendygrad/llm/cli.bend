@@ -5,28 +5,6 @@ import ./gguf.bend as G
 
 # cli.py:13-16 -- the preset is a behaviour class, not a name. Upstream normalises `qwen35`/`qwen35moe`
 
-def Preset.llama() -> U32: 0        # llama3, llama-v3, llama-bpe, gpt-4o -- the default branch
-def Preset.olmo() -> U32: 1
-def Preset.kimi_k2() -> U32: 2
-def Preset.qwen2() -> U32: 3        # qwen2, qwen35, qwen35moe
-def Preset.glm4() -> U32: 4
-def Preset.tekken() -> U32: 5
-
-def Preset.of(+s: String) -> Maybe<&1, U32>:
-  match s:
-    case "llama3": Some{0}
-    case "llama-v3": Some{0}
-    case "llama-bpe": Some{0}
-    case "gpt-4o": Some{0}
-    case "olmo": Some{1}
-    case "kimi-k2": Some{2}
-    case "qwen2": Some{3}
-    case "qwen35": Some{3}
-    case "qwen35moe": Some{3}
-    case "glm4": Some{4}
-    case "tekken": Some{5}
-    case _: None{}
-
 # cli.py:109-117 -- `role`. `Maybe` for the same reason: tekken RAISES for a role it does not have
 
 def Template.role(+preset: U32, +role: String) -> Maybe<&1, String>:
@@ -79,14 +57,6 @@ def Tokenizer.loop(+rest: List<&2, U32>, m: Maybe<&1, Tok>, +vocab: List<&2, Tok
           match tok:
             case Tok{tid, bytes}:
               Tokenizer.loop(t, Tok.find(vocab, h), vocab, List.concat(&2, U32, [acc, bytes]))
-
-def Tokenizer.decode.start(+vocab: List<&2, Tok>, +ids: List<&2, U32>) -> Maybe<&1, List<&2, U32>>:
-  match ids:
-    case Nil{}: Some{Nil{}}
-    case h <> t: Tokenizer.loop(t, Tok.find(vocab, h), vocab, Nil{})
-
-def Tokenizer.decode(+vocab: List<&2, Tok>, +ids: List<&2, U32>) -> Maybe<&1, String>:
-  Maybe.map(&1, List<&2, U32>, String, b => G.utf8.of(b), Tokenizer.decode.start(vocab, ids))
 
 #: cli.py:82 -- `token_id in (self.eos_id, self.eot_id, self.eom_id)`. Upstream carries three `int|None`;
 def Tokenizer.is_end(+ends: List<&2, U32>, +tid: U32) -> Bool:
@@ -150,23 +120,4 @@ def Template.render.fold(+xs: List<&2, RMsg>, +preset: U32, +eos: String, acc: S
               Template.render.fold(t, preset, eos,
                 String.concat([acc, role, content, Template.end_turn(preset, eos)]))
 
-def Template.render.join(m: Maybe<&1, String>, r: Maybe<&1, String>) -> Maybe<&1, String>:
-  match m:
-    case None{}: None{}
-    case Some{s}:
-      match r:
-        case None{}: None{}
-        case Some{rs}: Some{String.concat([s, rs])}
-
-def Template.render.tail(m: Maybe<&1, String>, +preset: U32, +gen: Bool) -> Maybe<&1, String>:
-  match gen:
-    case False{}: m
-    case True{}: Template.render.join(m, Template.role(preset, "assistant"))
-
 #: cli.py:126 -- `bos` is the tokenizer's BOS token ALREADY DECODED (the same seam `end_turn` takes its
-def Template.render(+preset: U32, +bos: String, +eos: String, +msgs: List<&2, Msg>, +gen: Bool)
-  -> Maybe<&1, String>:
-  +head = String.concat([bos, Bool.pick(String, U32.is_eq(preset, 4), "<sop>", "")])
-  Template.render.tail(Template.render.fold(Template.render.prep(msgs, preset, Nil{}), preset, eos, head),
-    preset, gen)
-
