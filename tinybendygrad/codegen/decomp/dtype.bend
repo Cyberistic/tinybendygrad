@@ -23,7 +23,6 @@ def W2.hi(x: W2) -> U32:
   match x:
     case W2{ar, lo, hi}: hi
 
-
 def nth.go(ws: List<&2, U32>, n: Nat, k: U32) -> U32:
   match ws:
     case Nil{}: k
@@ -41,7 +40,6 @@ def ws4(+a: U32, +b: U32, +c: U32, +d: U32) -> List<&2, U32>: [a, b, c, d]
 
 def ws5(+a: U32, +b: U32, +c: U32, +d: U32, +e: U32) -> List<&2, U32>: [a, b, c, d, e]
 
-
 def dd_is_long(+dt: S.Dt) -> Bool:
   match dt:
     case S.Dt{pri, +bits, cls, nm}: U32.is_eq(bits, 64)
@@ -53,7 +51,6 @@ def dd_is_float(+dt: S.Dt) -> Bool:
 def dd_is_fp8(+dt: S.Dt) -> Bool:
   match dt:
     case S.Dt{pri, +bits, +cls, nm}: Bool.and(S.Cls.is_float(cls), U32.is_eq(bits, 8))
-
 
 def dd_is_e4m3(+dt: S.Dt) -> Bool:
   match dt:
@@ -116,24 +113,23 @@ def dd_const.int(+ar: O.Arena, +v: H.I64, +dt: S.Dt) -> O.Found:
   +c = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{v}}, O.TNone{})
   O.UOp.new(O.Found.ar(c), O.OpsCAST{}, [O.Found.i(c)], O.ADt{dt}, O.TNone{})
 
-
 def dd_wk(+ar: O.Arena, +v: H.I64) -> O.Found:
   O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{v}}, O.TNone{})
 
 # `remint`'s RESULT -- `mixin/elementwise.py:29-31` promotes a weak CONST to
+
 def dd_wf(+ar: O.Arena, +v: F32) -> O.Found:
   O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{v}}, O.TNone{})
-
 
 def dd_cf(+ar: O.Arena, +v: F32, +dt: S.Dt) -> O.Found:
   +c = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{v}}, O.TNone{})
   O.UOp.new(O.Found.ar(c), O.OpsCAST{}, [O.Found.i(c)], O.ADt{dt}, O.TNone{})
 
-
 def dd_clike(+ar: O.Arena, +v: H.I64, +dt: S.Dt) -> O.Found:
   dd_const.int(ar, v, dt)
 
 # `x.bitcast(dt)` -- mixin/dtype.py:53, `return self if self.dtype == dt else
+
 def dd_bcast(isu: Bool, +ar: O.Arena, +x: U32, +dt: S.Dt) -> O.Found:
   match isu:
     case True{}: O.Found{ar, x}
@@ -197,6 +193,7 @@ def dd_cast_bool(+ar: O.Arena, +x: U32, isb: Bool) -> O.Found:
     case False{}: O.Found{ar, x}
 
 # `31 - n`, which is `n.__rsub__(31)`: `elementwise.py:297` REVERSES, so the
+
 def dd_rsub31(+ar: O.Arena, +n: U32) -> O.Found:
   +c = dd_wk(ar, H.i64_of_i32(31))
   +m = dd_wk(O.Found.ar(c), H.i64_of_i32(4294967295))
@@ -250,6 +247,7 @@ def reindex(+ar: O.Arena, +idx: U32, +off: U32, +mul: U32) -> Maybe<&2, O.Found>
     reindex.new1(shrink, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(1)), 0), off, mul), U32.is_eq(mul, 1))
 
 # `l2i` -- dtype.py:21-81, "long as 2 ints". TAOCP 4.3.1.
+
 def dd_cast_sel(lng: Bool, srcfl: Bool, flt: Bool) -> U32:
   match lng:
     case True{}: Bool.pick(U32, srcfl, 1, 0)
@@ -307,6 +305,7 @@ def l2i_cast1(+ar: O.Arena, +x: U32, +ldt: S.Dt, +xdt: S.Dt) -> W2:
   W2{O.Found.ar(hi), loi, O.Found.i(hi)}
 
 # `elementwise.py:255`: both operands are integers so the `TRUNCDIV`/`DIV`
+
 def l2i_cast3.bitc(isu: Bool, +ar: O.Arena, +a0: U32) -> O.Found:
   dd_bcast(isu, ar, a0, S.uint32())
 
@@ -323,6 +322,7 @@ def l2i_cast.got(sel: U32, +ar: O.Arena, +a0: U32, +dt: S.Dt, +ldt: S.Dt, +xdt: 
     case _: None{}
 
 # `lg7` measured -- the `else` at dtype.py:39 is `a0.bitcast(dtypes.uint).cast(dt)`
+
 def l2i_cast.wide(sel: U32, m: Maybe<&2, S.Dt>, +ar: O.Arena, +a0: U32, +dt: S.Dt, +xdt: S.Dt) -> Maybe<&2, W2>:
   match m:
     case Some{d}: l2i_cast.got(sel, ar, a0, dt, d, xdt)
@@ -346,6 +346,7 @@ def l2i_bitcast(+ar: O.Arena, +dt: S.Dt, +ws: List<&2, U32>) -> W2:
   W2{O.Found.ar(hi), li, O.Found.i(hi)}
 
 # -- SHL (dtype.py:41-44)
+
 def l2i_shift.band(+isu: Bool, +ar: O.Arena, +b0: U32) -> O.Found:
   +m = dd_band(ar, b0, 31)
   dd_cast_fold(O.Found.ar(m), O.Found.i(m), S.uint32(), isu)
@@ -398,6 +399,7 @@ def l2i_shr.fill(+ar: O.Arena, +a1: U32, +zero: U32, signed: Bool) -> O.Found:
     case False{}: O.Found{ar, zero}
 
 # -- ADD (dtype.py:50)
+
 def l2i_shr(+ar: O.Arena, +dt: S.Dt, +xdt: S.Dt, +zero: U32, +ws: List<&2, U32>) -> W2:
   +isu = O.eq_dt(xdt, S.uint32())
   +w = l2i_shift.words(isu, ar, ws)
@@ -423,6 +425,7 @@ def l2i_shr(+ar: O.Arena, +dt: S.Dt, +xdt: S.Dt, +zero: U32, +ws: List<&2, U32>)
   W2{O.Found.ar(r1), O.Found.i(r0b), O.Found.i(r1)}
 
 # `low.bitcast(dtypes.uint) < a0.bitcast(dtypes.uint)` at dtype.py:50 and
+
 def dd_bc(isu: Bool, +ar: O.Arena, +x: U32) -> O.Found:
   match isu:
     case True{}: O.Found{ar, x}
@@ -456,6 +459,7 @@ def l2i_sub(+ar: O.Arena, +ad: S.Dt, +bd: S.Dt, +ws: List<&2, U32>) -> W2:
   W2{O.Found.ar(hi), O.Found.i(lo), O.Found.i(hi)}
 
 # -- MUL (dtype.py:52-55)
+
 def l2i_mul.w(+ar: O.Arena, +dt: S.Dt, +x: U32, +y: U32) -> W2:
   +m = dd_mul(ar, x, y)
   +mar = O.Found.ar(m)
@@ -467,6 +471,7 @@ def l2i_mul.w(+ar: O.Arena, +dt: S.Dt, +x: U32, +y: U32) -> W2:
   W2{O.Found.ar(lo2), O.Found.i(hi2), O.Found.i(lo2)}
 
 # the outer half of dtype.py:55 -- `(a00*b00).bitcast(dt)` and
+
 def l2i_mul.p(+ar: O.Arena, +dt: S.Dt, +a0: U32, +a1: U32, +b0: U32, +b1: U32, +a00: U32, +b00: U32, +a01: U32, +b01: U32) -> W2:
   +p0 = dd_mul(ar, a00, b00)
   +p = T.tx_bitcast(O.Found.ar(p0), O.Found.i(p0), dt)
@@ -479,6 +484,7 @@ def l2i_mul.p(+ar: O.Arena, +dt: S.Dt, +a0: U32, +a1: U32, +b0: U32, +b1: U32, +
   W2{O.Found.ar(w4), O.Found.i(p), O.Found.i(w4)}
 
 # dtype.py:54 hands `l2i` FOUR words, in this order:
+
 def l2i_mul(+ar: O.Arena, +dt: S.Dt, +xdt: S.Dt, +ws: List<&2, U32>) -> W2:
   +ua = unpack32(ar, nth(ws, 0n), xdt)
   +ub = unpack32(W2.ar(ua), nth(ws, 2n), xdt)
@@ -493,6 +499,7 @@ def l2i_mul(+ar: O.Arena, +dt: S.Dt, +xdt: S.Dt, +ws: List<&2, U32>) -> W2:
   l2i_add(W2.ar(pw), dt, dt, ws4(ml, mh, W2.lo(pw), W2.hi(pw)))
 
 # -- comparisons (dtype.py:75-77)
+
 def l2i_cmplt(+ar: O.Arena, +xdt: S.Dt, +ws: List<&2, U32>) -> W2:
   +isu = O.eq_dt(xdt, S.uint32())
   +lt = dd_lt1(ar, nth(ws, 1n), nth(ws, 3n))
@@ -599,7 +606,6 @@ def Cd.bn(x: Cd) -> U32:
 def l2i_cdiv.neg(+ar: O.Arena, +z: U32, +a0: U32, +a1: U32) -> W2:
   l2i_sub(ar, S.uint32(), S.uint32(), ws4(z, z, a0, a1))
 
-
 def l2i_cdiv.abs.c(+ar: O.Arena, +bni: U32, +zi: U32, +ub0: U32, +ub1: U32, +ani: U32, +zr: U32, +ai: U32, +a1i: U32) -> Cd:
   # dtype.py:61's `n` IS THE B-SIDE NEGATION -- `(n:=l2i(Ops.NEG, dtypes.uint, ub0,
   +nb = l2i_cdiv.neg(ar, zi, ub0, ub1)
@@ -609,7 +615,6 @@ def l2i_cdiv.abs.c(+ar: O.Arena, +bni: U32, +zi: U32, +ub0: U32, +ub1: U32, +ani
   +bi = O.Found.i(b)
   +b1i = O.Found.i(b1a)
   Cd{bar, zr, ai, a1i, bi, b1i, zr, zr, zr, zr, ani, bni}
-
 
 def l2i_cdiv.abs.b(+ar: O.Arena, +ani: U32, +zi: U32, +ua0: U32, +ua1: U32, +n0: U32, +n1: U32, +zero: U32, +b1: U32, +zr: U32, +ub0: U32, +ub1: U32, +na: W2) -> Cd:
   +a = dd_where(ar, ani, n0, ua0)
@@ -690,7 +695,6 @@ def l2i_cdiv.step(+ar: O.Arena, +c: Cd, +i: U32) -> Cd:
   +war = W2.ar(w)
   Cd{war, z, Cd.a0(c), Cd.a1(c), Cd.b0(c), Cd.b1(c), wl, wh, Cd.q0(q), Cd.q1(q), Cd.an(c), Cd.bn(c)}
 
-
 def l2i_cdiv.loop(k: Nat, +c: Cd, +i: U32) -> Cd:
   match k:
     case 0n: c
@@ -699,11 +703,11 @@ def l2i_cdiv.loop(k: Nat, +c: Cd, +i: U32) -> Cd:
       l2i_cdiv.loop(p, d, U32.sub(i, 1))
 
 # `return r if op is Ops.TRUNCMOD else q` -- dtype.py:74. SO `isdiv` ANSWERS `q` AND
+
 def l2i_cdiv.uns(isdiv: Bool, +ar: O.Arena, +c: Cd) -> W2:
   match isdiv:
     case True{}: W2{ar, Cd.q0(c), Cd.q1(c)}
     case False{}: W2{ar, Cd.r0(c), Cd.r1(c)}
-
 
 def l2i_cdiv.cdiv(+ar: O.Arena, +an: U32, +bn: U32, +nq: W2, +qq: W2) -> W2:
   +s = dd_xor(ar, an, bn)
@@ -711,7 +715,6 @@ def l2i_cdiv.cdiv(+ar: O.Arena, +an: U32, +bn: U32, +nq: W2, +qq: W2) -> W2:
   +r0 = dd_where(O.Found.ar(s), si, W2.lo(nq), W2.lo(qq))
   +r1 = dd_where(O.Found.ar(r0), si, W2.hi(nq), W2.hi(qq))
   W2{O.Found.ar(r1), O.Found.i(r0), O.Found.i(r1)}
-
 
 def l2i_cdiv.cmod(+ar: O.Arena, +an: U32, +nr: W2, +rr: W2) -> W2:
   +r0 = dd_where(ar, an, W2.lo(nr), W2.lo(rr))
@@ -722,7 +725,6 @@ def l2i_cdiv.tail(isdiv: Bool, +ar: O.Arena, +an: U32, +bn: U32, +nq: W2, +qq: W
   match isdiv:
     case True{}: l2i_cdiv.cdiv(ar, an, bn, nq, qq)
     case False{}: l2i_cdiv.cmod(ar, an, nr, rr)
-
 
 def l2i_cdiv.signed(isdiv: Bool, +ar: O.Arena, +dt: S.Dt, +c: Cd) -> W2:
   +z = Cd.z(c)
@@ -759,7 +761,6 @@ def l2i_cdiv.sign(sgn: Bool, +ar: O.Arena, +xdt: S.Dt, +zero: U32, +a0: U32, +a1
       +zar = O.Found.ar(z)
       Cd{zar, zi, a0, a1, b0, b1, zi, zi, zi, zi, zi, zi}
 
-
 def l2i_cdiv(isdiv: Bool, +ar: O.Arena, +dt: S.Dt, +xdt: S.Dt, +zero: U32, +ws: List<&2, U32>) -> W2:
   +sgn = dd_is_i32(dt)
   +c = l2i_cdiv.sign(sgn, ar, xdt, zero, nth(ws, 0n), nth(ws, 1n), nth(ws, 2n), nth(ws, 3n))
@@ -794,11 +795,11 @@ def l2i(+ar: O.Arena, +op: O.Op, +dt: S.Dt, +xdt: S.Dt, +ws: List<&2, U32>) -> M
   l2i.go(O.Found.ar(zero), O.Found.i(zero), op, dt, xdt, ws)
 
 # `l2i_define` -- dtype.py:83-86. A DEFINES node becomes one with the 32-bit
+
 def l2i_define.size2(m: Maybe<&2, U32>) -> Maybe<&2, U32>:
   match m:
     case Some{n}: Some{U32.mul(n, 2)}
     case None{}: None{}
-
 
 def l2i_define.arg(dt: S.Dt, +pa: O.ParamArg) -> O.Arg:
   O.AParam{O.ParamArg{O.ParamArg.slot(pa), dt,
@@ -817,7 +818,6 @@ def l2i_define.sel(alu: Bool, m: Maybe<&2, S.Dt>, +ar: O.Arena, +self: U32, +tag
     case True{}: None{}
     case False{}: l2i_define.put(m, ar, self, tag, pa)
 
-
 def l2i_define.isalu(a: S.Addr) -> Bool:
   match a:
     case S.Aalu{}: True{}
@@ -828,6 +828,7 @@ def l2i_define(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> Maybe<&2, O.Found>:
     l2i_dt(O.ParamArg.dtype(pa)), ar, self, O.Node.tag(O.Arena.node(ar, self)), pa)
 
 # `rne` -- dtype.py:99, "round to nearest even" on a fixed-point word.
+
 def dd_mask1(+k: U32) -> U32:
   U32.sub(T.tx_powi32(k), 1)
 
@@ -884,7 +885,6 @@ def f2f_clamp_max(+dt: S.Dt) -> Maybe<&2, F32>:
 def dd_wkf(+ar: O.Arena, +v: F32) -> O.Found:
   O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{v}}, O.TNone{})
 
-
 def dd_inf() -> F32:
   F32.pow(10.0, F32.from_nat(40n))
 
@@ -924,7 +924,6 @@ def f2f.sel3(down: Bool) -> U32:
     case True{}: 1
     case False{}: 2
 
-
 def f2f.sel2(wide: Bool, down: Bool) -> U32:
   match wide:
     case True{}: 0
@@ -944,23 +943,23 @@ def f2f.qmask(+ar: O.Arena, +k: U32, +j: U32) -> O.Found:
   dd_wk(ar, H.i64_shl(H.i64_of_i32(dd_mask1(k)), U32.to_nat(j)))
 
 # `qnan = shl(shl(1, te) - 1, tm) | shl(1, tm - 1)`, dtype.py:108. BOTH operands of that
+
 def f2f.qnan.c(+ar: O.Arena, +k: U32, +j: U32) -> O.Found:
   +m = H.i64_shl(H.i64_of_i32(dd_mask1(k)), U32.to_nat(j))
   +o = H.i64_shl(H.i64_of_i32(1), U32.to_nat(U32.sub(j, 1)))
   dd_wk(ar, H.i64_or(m, o))
 
 # `shl(shl(1, k) - 1, j)`, the `nan` pattern of dtype.py:106 and :120. `shl` is
+
 def f2f.sign(+ar: O.Arena, +udt: S.Dt, +v: U32, +fs: U32, +ts: U32) -> O.Found:
   +s = dd_wk(ar, T.tx_powi(U32.sub(fs, 1)))
   +a = T.tx_alu2(O.Found.ar(s), O.OpsAND{}, v, O.Found.i(s))
   +c = P.dc_cast(O.Found.ar(a), O.Found.i(a), udt)
   T.tx_shl(O.Found.ar(c), O.Found.i(c), U32.sub(ts, fs))
 
-
 def f2f.nosign(+ar: O.Arena, +udt: S.Dt, +v: U32, +fs: U32) -> O.Found:
   +a = dd_band(ar, v, dd_mask1(U32.sub(fs, 1)))
   P.dc_cast(O.Found.ar(a), O.Found.i(a), udt)
-
 
 def f2f.norm(+ar: O.Arena, +ns: O.Found, +fm: U32, +tm: U32, +fr: S.Dt, +to: S.Dt) -> O.Found:
   +a = T.tx_shl(ar, O.Found.i(ns), U32.sub(tm, fm))
@@ -969,12 +968,10 @@ def f2f.norm(+ar: O.Arena, +ns: O.Found, +fm: U32, +tm: U32, +fr: S.Dt, +to: S.D
                                      U32.to_nat(tm)))
   dd_add(O.Found.ar(bf), O.Found.i(a), O.Found.i(bf))
 
-
 def f2f.qnan(+ar: O.Arena, +ns: O.Found, +fm: U32, +tm: U32, +te: U32) -> O.Found:
   +a = T.tx_shl(ar, O.Found.i(ns), U32.sub(tm, fm))
   +qm = f2f.qmask(O.Found.ar(a), te, tm)
   dd_or(O.Found.ar(qm), O.Found.i(a), O.Found.i(qm))
-
 
 def f2f.fnuz(+ar: O.Arena, +ns: O.Found, +sg: O.Found, +ex: O.Found, +nm: O.Found, +te: U32, +tm: U32) -> O.Found:
   +z = dd_wk(ar, H.i64_of_i32(0))
@@ -986,7 +983,6 @@ def f2f.fnuz(+ar: O.Arena, +ns: O.Found, +sg: O.Found, +ex: O.Found, +nm: O.Foun
   +w = dd_where(O.Found.ar(e), O.Found.i(e), O.Found.i(z), O.Found.i(nm))
   +s = dd_or(O.Found.ar(w), O.Found.i(sg), O.Found.i(w))
   dd_where(O.Found.ar(s), O.Found.i(fn), O.Found.i(q), O.Found.i(s))
-
 
 def f2f.isnan(+ar: O.Arena, +ns: O.Found, +ex: O.Found, +fe: U32, +fm: U32, e4m3: Bool) -> O.Found:
   match e4m3:
@@ -1027,11 +1023,11 @@ def f2f.down.sign(+ar: O.Arena, +v: O.Found, +fs: U32, +ts: U32) -> O.Found:
   +b = dd_wk(O.Found.ar(a), T.tx_powi(U32.sub(ts, 1)))
   T.tx_alu2(O.Found.ar(b), O.OpsAND{}, O.Found.i(a), O.Found.i(b))
 
-
 def f2f.down.nosign(+ar: O.Arena, +v: O.Found, +fs: U32) -> O.Found:
   dd_band(ar, O.Found.i(v), dd_mask1(U32.sub(fs, 1)))
 
 # arguments Python ints (transcendental.py:20), so the whole offset is one CONST and the
+
 def f2f.down.norm.put(+tudt: S.Dt, +ar: O.Arena, +xi: U32, +fr: S.Dt, +to: S.Dt) -> O.Found:
   +k = dd_wk(ar, H.i64_shl(H.i64_sub(H.i64_of_i32(T.exponent_bias(fr)), H.i64_of_i32(T.exponent_bias(to))),
                            U32.to_nat(T.tx_finfo_m(to))))
@@ -1042,7 +1038,6 @@ def f2f.down.norm.g(r: Maybe<&2, O.Found>, +tudt: S.Dt, +ar: O.Arena, +fr: S.Dt,
   match r:
     case Some{O.Found{+xa, +xi}}: f2f.down.norm.put(tudt, xa, xi, fr, to)
     case None{}: dd_const.int(ar, H.i64_of_i32(0), tudt)
-
 
 def f2f.down.norm(+ar: O.Arena, +ns: O.Found, +fm: U32, +tm: U32, +fr: S.Dt, +to: S.Dt) -> O.Found:
   f2f.down.norm.g(rne(ar, O.Found.i(ns), U32.sub(fm, tm)), f2f.udt(to), ar, fr, to)
@@ -1129,7 +1124,6 @@ def f2f.clamped(m: Maybe<&2, O.Found>, +udt: S.Dt, +fe: U32, +fm: U32, +te: U32,
     case None{}: None{}
     case Some{O.Found{+ca, +ci}}: f2f.clamped.put(udt, fe, fm, te, tm, ca, ci, fr, to)
 
-
 def f2f.down.has(mx: Maybe<&2, F32>, sat: Bool, +fe: U32, +fm: U32, +te: U32, +tm: U32, +ar: O.Arena, +v: U32, +fr: S.Dt, +to: S.Dt) -> Maybe<&2, O.Found>:
   match mx:
     case None{}: None{}
@@ -1154,7 +1148,6 @@ def f2f(+ar: O.Arena, +v: U32, +fr: S.Dt, +to: S.Dt, +sat: Bool) -> Maybe<&2, O.
   +wide = Bool.and(U32.is_le(fe, te), U32.is_lt(fm, tm))
   +down = Bool.and(U32.is_ge(fe, te), U32.is_gt(fm, tm))
   f2f.sel(f2f.sel2(wide, down), fe, fm, te, tm, ar, v, fr, to, sat)
-
 
 def dd_ops.cmp() -> List<&2, O.Op>:
   [O.OpsCMPEQ{}, O.OpsCMPLT{}, O.OpsCMPNE{}]
@@ -1245,14 +1238,9 @@ def pm_dtype_decomps() -> O.PMEntrys:
     # 223  the SINK that runs the whole pass
     O.PMEntry{1,  [O.OpsSINK{}], Nil{}}]}
 
-
-def graph_rewrite.wall(x: U32) -> Maybe<&2, U32>:
-  None{}
-
-# `split_l2i` -- dtype.py:88-92. Both word halves of a node ask for the same
-
 def graph_rewrite(x: U32, pm: O.PMEntrys, ctx: U32, bottom_up: Bool) -> Maybe<&2, U32>:
-  graph_rewrite.wall(x)
+
+  None{}
 
 def split_l2i(ctx: U32, op: O.Op, dt: S.Dt, ws: List<&2, U32>) -> Maybe<&2, W2>:
   None{}
@@ -1286,7 +1274,6 @@ def do_dtype_decomps.pmf(isfl: Bool, fr: S.Dt, c: U32) -> O.PMEntrys:
 
 def do_dtype_decomps(sink: U32, ctx: U32) -> Maybe<&2, U32>:
   graph_rewrite(sink, do_dtype_decomps.pmf(False{}, S.uint32(), 0), 0, True{})
-
 
 def dd_cval.go(neg: Bool, +lo: U32, +hi: U32) -> String:
   match neg:
@@ -1435,7 +1422,6 @@ def dd_esig(+ar: O.Arena, f: Nat, +xs: List<&2, U32>, +first: Bool, +acc: String
           s = dd_join.add(first, acc, dd_sig1(ar, u))
           dd_esig(ar, q, t, False{}, s)
 
-
 def dd_ck.arg(+arg: O.Arg) -> Bool:
   match arg:
     case O.APy{O.CInt{i}}: True{}
@@ -1451,7 +1437,6 @@ def dd_join.ck(first: Bool, k: Bool, +acc: String, +s: String) -> String:
     case True{}: dd_join.add(first, acc, s)
     case False{}: acc
 
-
 def dd_eck(+ar: O.Arena, f: Nat, +xs: List<&2, U32>, +first: Bool, +acc: String) -> String:
   match f:
     case 0n: dd_join.dash(first, acc)
@@ -1463,7 +1448,6 @@ def dd_eck(+ar: O.Arena, f: Nat, +xs: List<&2, U32>, +first: Bool, +acc: String)
           nf = Bool.and(first, Bool.not(k))
           s = dd_join.ck(first, k, acc, dd_lab(ar, u))
           dd_eck(ar, q, t, nf, s)
-
 
 type Ga is Data:
   Ga{ar: O.Arena, n: U32, s: String, ps: List<&2, U32>, w: List<&2, U32>, z: U32, o: U32}
@@ -1511,6 +1495,7 @@ def Ga.acc(ga: Ga, ar: O.Arena, n: U32, s: String) -> Ga:
     case Ga{a, _, t, ps, w, z, o}: Ga{ar, n, String.concat([t, s]), ps, w, z, o}
 
 # (`NotImplementedError`, dtype.py:81). An arm this file does not build names
+
 def dd_ref(ar: O.Arena, from: U32, to: U32, +nm: String) -> String:
   String.concat([nm, "=refused:", "NotImplementedError", "\n", nm, "n=", U32.show(U32.sub(to, from)), "\n"])
 
@@ -1530,7 +1515,6 @@ def rows.body(+nm: String, ok: Bool, +u: U32, +ar: O.Arena, +from: U32, +to: U32
 def rows.put(+nm: String, ok: Bool, u: U32, +ar: O.Arena, +from: U32) -> String:
   rows.body(nm, ok, u, ar, from, O.Arena.n(ar))
 
-
 def dd_par(+ar: O.Arena, +nm: String, +dt: S.Dt) -> O.Found:
   O.UOp.new(ar, O.OpsPARAM{}, Nil{}, O.AParam{O.ParamArg{0, dt,
     Some{O.PyRange{H.i64_of_i32(0), H.i64_of_i32(0)}}, Some{nm}, S.Aalu{}, None{},
@@ -1549,13 +1533,13 @@ def dd_pool5(+ar: O.Arena, +nm: String, +dt: S.Dt) -> List<&2, U32>:
   dd_pool.go(5n, ar, nm, dt, Nil{})
 
 # `WORD`: one word per `f2f_dt` VALUE, so u8 stands for all four fp8 layouts.
+
 def dd_words(+ar: O.Arena) -> List<&2, U32>:
   +a = dd_par(ar, "w", S.uint8())
   +b = dd_par(O.Found.ar(a), "w", S.uint16())
   +c = dd_par(O.Found.ar(b), "w", S.uint32())
   +d = dd_par(O.Found.ar(c), "w", S.uint64())
   [O.Found.i(a), O.Found.i(b), O.Found.i(c), O.Found.i(d)]
-
 
 type Nd is Data:
   Nd{ar: O.Arena, ns: List<&2, U32>}
@@ -1636,7 +1620,6 @@ def dd_dtb.maybe(key: S.Dt, d: Maybe<&2, S.Dt>) -> String:
 def dd_dtb.to(key: S.Dt, m: Maybe<&2, S.Dt>) -> String:
   dd_dtb.maybe(key, m)
 
-
 def dd_l2i.row(nm: String, +k: S.Dt) -> String:
   String.concat([nm, "=", dd_dtb.to(k, l2i_dt(k)), "\n"])
 
@@ -1691,6 +1674,7 @@ def dd_ws.go(n: Nat, +k: U32, +ps: List<&2, U32>, +acc: List<&2, U32>) -> List<&
     case 1n+p: dd_ws.go(p, U32.add(k, 1), ps, List.append(&2, U32, acc, [nth(ps, U32.to_nat(k))]))
 
 # the first `nw` pool words from `base`; the oracle's `ws(xdt, n)`.
+
 def dd_ws(ga: Ga, base: Nat, nw: U32) -> List<&2, U32>:
   match ga:
     case Ga{+ar, n, s, +ps, +w, z, o}: dd_ws.go(U32.to_nat(nw), U32.from_nat(base), ps, Nil{})
@@ -1723,6 +1707,7 @@ def l2i.gone(nm: String, +ga: Ga) -> Ga:
     case Ga{+ar, +n, +s, +ps, +w, z, o}: Ga{ar, n, String.concat([s, rows.put(nm, False{}, 0, ar, n)]), ps, w, z, o}
 
 # `l2i` returned `None`. Not dtype.py:81. The float-target CAST arm is the only
+
 def l2i.gap(nm: String, +ga: Ga) -> Ga:
   match ga:
     case Ga{+ar, +n, +s, +ps, +w, z, o}:
@@ -1756,6 +1741,7 @@ def l2i.one(nm: String, +op: O.Op, +dt: S.Dt, +xdt: S.Dt, base: Nat, nw: U32, +g
   l2i.went(nm, dd_l2i_ok(op), op, dt, xdt, base, nw, ga)
 
 # `n=` counts only what the call interns. dtype.py:28-32. `long` is `dtypes.i64`
+
 def l2i.const.put(+nm: String, +dt: S.Dt, +xdt: S.Dt, +c: O.Found, +ga: Ga) -> Ga:
   match c:
     case O.Found{+ar, +i}:
@@ -1820,6 +1806,7 @@ def unpack.one(nm: String, +ga: Ga) -> Ga:
   l2i.two(nm, unpack32(Ga.ar(ga), Ga.pool(ga, 9n), S.uint32()), ga, from)
 
 # ---- `hi42`: the `hi` of `dtype.py:42` AS THE ANSWER of a fixture
+
 def l2i.hi.put(nm: String, r: Maybe<&2, W2>, +ga: Ga, from: U32) -> Ga:
   match r:
     case Some{W2{+ar, +lo, +hi}}: l2i.two(nm, W2{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, hi)), U32.to_nat(2)), 0), 0}, ga, from)
@@ -1877,6 +1864,7 @@ def f2f.got(nm: String, r: Maybe<&2, O.Found>, +ga: Ga, from: U32) -> Ga:
     case Ga{+ar, n, +s, +ps, +w, z, o}: f2f.got.put(nm, r, s, ar, ps, w, n, z, o, from)
 
 # UINT: dtype.py:142 `f2f(val.bitcast(f2f_dt[to]), to, fr)` and dtype.py:196
+
 def f2f.one(nm: String, +nmv: String, +fr: S.Dt, +to: S.Dt, +ga: Ga) -> Ga:
   match ga:
     case Ga{+ar, n, s, ps, w, z, o}:

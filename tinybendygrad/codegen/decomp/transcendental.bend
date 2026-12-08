@@ -1,7 +1,6 @@
 
 #  26  helpers   fold    polyN                      PORTED IN FULL (helpers.py:153)
 
-
 # 5. `dtypes.finfo` (dtype.py:202) IS NOT `(bits-1-x, ...)`: bfloat16 and
 
 #    `ops.py:233` writes `UOp.const` as `CONST(b).cast(dtype)`. `ops.bend`'s
@@ -12,7 +11,6 @@ import Base
 import ./../../helpers.bend as H
 import ./../../LAWS/spec.bend as S
 import ./../../uop/ops.bend as O
-
 
 def tx_ci(+ar: O.Arena, +v: U32) -> O.Found:
   O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
@@ -57,15 +55,18 @@ def tx_cb(+ar: O.Arena, b: Bool) -> O.Found:
   tx_cbo(ar, b)
 
 # `eq` / `ne` / `logical_not` -- mixin/elementwise.py:332-336 and :57 AT THE PIN.
+
 def tx_eq(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
   tx_alu2(ar, O.OpsCMPEQ{}, x, y)
 
 # `logical_not` -- mixin/elementwise.py:57 AT THE PIN, `self.cast(dtypes.bool).eq(False)`.
+
 def tx_lnot(+ar: O.Arena, +x: U32) -> O.Found:
   +f = tx_cb(ar, False{})
   tx_alu2(O.Found.ar(f), O.OpsCMPEQ{}, x, O.Found.i(f))
 
 # `ne(x, y)` IS `eq(x, y).logical_not()` AT THE PIN, SO IT IS `CMPEQ(CMPEQ(x, y), False)`.
+
 def tx_ne(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
   +eq = tx_eq(ar, x, y)
   tx_lnot(O.Found.ar(eq), O.Found.i(eq))
@@ -77,6 +78,7 @@ def tx_bitcast(+ar: O.Arena, +x: U32, +dt: S.Dt) -> O.Found:
   O.UOp.new(ar, O.OpsBITCAST{}, [x], O.ADt{dt}, O.TNone{})
 
 # `shr`/`shl` -- lines 19-20, and header note 1.
+
 def tx_shr(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
   +c = tx_pow2(ar, y)
   tx_alu2(O.Found.ar(c), O.OpsDIV{}, x, O.Found.i(c))
@@ -158,7 +160,6 @@ def tx_d64(dt: S.Dt) -> Bool:
   match dt:
     case S.Dt{pri, bits, cls, nm}: U32.is_eq(pri, 15)
 
-
 def tx_int_dt(dt: S.Dt) -> S.Dt:
   match dt:
     case S.Dt{pri, bits, cls, nm}:
@@ -181,6 +182,7 @@ def tx_sub.i(+ar: O.Arena, +x: U32, +y: U32, +n: O.Found) -> O.Found:
   tx_alu2(O.Found.ar(m), O.OpsADD{}, x, O.Found.i(m))
 
 # `self * (-1)` -- elementwise.py:77, `neg`. `-1` IS A PYTHON INT, so `_broadcasted`
+
 def tx_negf(+ar: O.Arena) -> O.Found:
   tx_cf(O.Found.ar(tx_ci(ar, H.i32_neg(1))), F32.neg(1.0))
 
@@ -189,13 +191,11 @@ def tx_sub.f(+ar: O.Arena, +x: U32, +y: U32, +n: O.Found) -> O.Found:
   +m = tx_alu2(O.Found.ar(f), O.OpsMUL{}, y, O.Found.i(f))
   tx_alu2(O.Found.ar(m), O.OpsADD{}, x, O.Found.i(m))
 
-def tx_sub.go(+ar: O.Arena, +x: U32, +y: U32, +n: O.Found, pf: Bool) -> O.Found:
-  match pf:
-    case True{}: tx_sub.f(ar, x, y, n)
-    case False{}: tx_sub.i(ar, x, y, n)
-
 def tx_sub(+ar: O.Arena, +x: U32, +y: U32, pf: Bool) -> O.Found:
-  tx_sub.go(ar, x, y, tx_ci(ar, H.i32_neg(1)), pf)
+  +n: O.Found = tx_ci(ar, H.i32_neg(1))
+  H.if_lazy(&1, O.Found, pf,
+    u => tx_sub.f(ar, x, y, n),
+    u => tx_sub.i(ar, x, y, n))
 
 def pow2if(+ar: O.Arena, +q: U32, +out: S.Dt) -> O.Found:
   +b = tx_ci(ar, exponent_bias(out))
@@ -248,7 +248,6 @@ def frexp.exponent(+ar: O.Arena, +bits: U32, +dt: S.Dt) -> O.Found:
   +m = tx_ci(O.Found.ar(f), exponent_mask(dt))
   tx_alu2(O.Found.ar(m), O.OpsAND{}, O.Found.i(f), O.Found.i(m))
 
-
 def frexp.m1(dt: S.Dt) -> H.I64:
   match dt:
     case S.Dt{pri, bits, cls, nm}:
@@ -266,6 +265,7 @@ def frexp.m2(dt: S.Dt) -> H.I64:
         case _: H.i64_of_hi_lo(1073217536, 0)
 
 # The normalised mantissa -- `((bits & m1) | m2).bitcast(d.dtype)`.
+
 def frexp.mantissa(+ar: O.Arena, +bits: U32, +dt: S.Dt) -> O.Found:
   +k = tx_ci64(ar, frexp.m1(dt))
   +n = tx_alu2(O.Found.ar(k), O.OpsAND{}, bits, O.Found.i(k))
@@ -291,15 +291,11 @@ def tx_pintf(+ar: O.Arena, +v: U32) -> O.Found:
   +i = tx_ci(ar, v)
   tx_cf(O.Found.ar(i), U32.to_f32(v))
 
-def tx_cast_same.go(+ar: O.Arena, +x: U32, +dt: S.Dt, same: Bool) -> O.Found:
-  match same:
-    case True{}: O.Found{ar, x}
-    case False{}: tx_cast(ar, x, dt)
-
 def tx_cast_same(+ar: O.Arena, +x: U32, +dt: S.Dt, same: Bool) -> O.Found:
-  tx_cast_same.go(ar, x, dt, same)
 
-# the operand's dtype (`dtype.py:84`), so a coefficient is an F32 bit pattern and
+  H.if_lazy(&1, O.Found, same,
+    u => O.Found{ar, x},
+    u => tx_cast(ar, x, dt))
 
 def SIN32() -> List<&2, F32>:
   [0.0000026083159809786593541503, F32.neg(0.0001981069071916863322258),
@@ -364,7 +360,6 @@ def trig_poly(+ar: O.Arena, +d: U32, cs: List<&2, F32>) -> O.Found:
 def sin_poly(+ar: O.Arena, +d: U32, +d64: Bool) -> O.Found:
   trig_poly(ar, d, trig_coeffs(d64))
 
-
 def _ifand.and(+ar: O.Arena, +q: U32, +n: U32) -> O.Found:
   +k = tx_ci(ar, n)
   tx_alu2(O.Found.ar(k), O.OpsAND{}, q, O.Found.i(k))
@@ -397,7 +392,6 @@ def sin_poly_large(+ar: O.Arena, +d: U32, +q: U32, +d64: Bool) -> O.Found:
   +ph = tx_cf(O.Found.ar(nm), 1.0)
   +w2 = tx_alu3(O.Found.ar(ph), O.OpsWHERE{}, O.Found.i(c2), O.Found.i(nm), O.Found.i(ph))
   tx_alu2(O.Found.ar(w2), O.OpsMUL{}, O.Found.i(r), O.Found.i(w2))
-
 
 type Red is Data:
   Red{ar: O.Arena, r: U32, q: U32}
@@ -444,13 +438,17 @@ def shr_lazy(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
   tx_cast(O.Found.ar(s), O.Found.i(s), S.uint32())
 
 # so `x.cast(dtypes.u64)` ELIDES (mixin/dtype.py:19) and only `y` casts, and
+
 def hp_mul(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
   +b = tx_cast(ar, y, S.uint64())
   tx_alu2(O.Found.ar(b), O.OpsMUL{}, x, O.Found.i(b))
 
 def tx_pa0(+ar: O.Arena, +i: U32, +an: O.Found) -> O.Found: ph_take(6n, 0, ar, i, an, 0)
+
 def tx_pa1(+ar: O.Arena, +i: U32, +an: O.Found) -> O.Found: ph_take(5n, 0, ar, i, an, 1)
+
 def tx_pa2(+ar: O.Arena, +i: U32, +an: O.Found) -> O.Found: ph_take(4n, 0, ar, i, an, 2)
+
 def tx_pa3(+ar: O.Arena, +i: U32, +an: O.Found) -> O.Found: ph_take(3n, 0, ar, i, an, 3)
 
 type As is Data:
@@ -543,6 +541,7 @@ def ph_qr(+ar: O.Arena, +p: U32, +f: U32, +inter: S.Dt, +same: Bool, +dt: S.Dt) 
   Red{O.Found.ar(w2), O.Found.i(w), O.Found.i(w2)}
 
 # `mixin/dtype.py:19`), which is what `same` says. `a_ph25` is the row.
+
 def ph_ia(+ar: O.Arena, +f: U32, +inter: S.Dt, +same: Bool) -> O.Found:
   +c = tx_cf(ar, 4294967296.0)
   +fc = tx_cast_same(O.Found.ar(c), f, inter, same)
@@ -560,6 +559,7 @@ def ph_ec(+ar: O.Arena, +e: U32) -> O.Found:
   tx_alu2(O.Found.ar(b), O.OpsAND{}, O.Found.i(a), O.Found.i(b))
 
 # `offset = 32 - e` -- line 86 -- on the REBOUND `e`, and `-` is `ADD(32, MUL(e,-1))`.
+
 def ph_off(+ar: O.Arena, +ec: O.Found) -> O.Found:
   +c = tx_ci(ar, 32)
   +n = tx_ci(O.Found.ar(c), H.i32_neg(1))
@@ -582,12 +582,13 @@ def payne_hanek_reduction(+ar: O.Arena, +d: U32, +dt: S.Dt, +same: Bool,
   +p = ph_p(O.Found.ar(lo), ia, hi, mi, lo)
   ph_qr(O.Found.ar(p), O.Found.i(p), f, inter, same, dt)
 
-
 # LAST addend is `(qdh + q) * -PI_D`, i.e. the quadrant sum is formed ONCE.
+
 def tx_cw32.rest3(+ar: O.Arena, +q: U32, +s: O.Found) -> O.Found:
   +a = tx_cf(ar, F32.neg(0.00000000012154201256553420762))
   +m = tx_alu2(O.Found.ar(a), O.OpsMUL{}, q, O.Found.i(a))
   tx_alu2(O.Found.ar(m), O.OpsADD{}, O.Found.i(m), O.Found.i(s))
+
 def tx_cw32.rest2(+ar: O.Arena, +q: U32, +s: O.Found) -> O.Found:
   +a = tx_cf(ar, F32.neg(0.0000000019841872589410058936))
   +m = tx_alu2(O.Found.ar(a), O.OpsMUL{}, q, O.Found.i(a))
@@ -691,9 +692,10 @@ def cody_waite_reduction(+ar: O.Arena, +d: U32, +dt: S.Dt) -> Red:
                             tx_d64(dt), tx_f16(dt), dt, qdh)
 
 def tx_inf() -> F32: F32.div(1.0, 0.0)
-def tx_ninf() -> F32: F32.neg(tx_inf())
-def tx_nan() -> F32: F32.div(0.0, 0.0)
 
+def tx_ninf() -> F32: F32.neg(tx_inf())
+
+def tx_nan() -> F32: F32.div(0.0, 0.0)
 
 def tx_lazy_map(+ar: O.Arena, +x: U32, +inf: U32, +_inf: U32, +nan: U32,
                +ratio: U32) -> O.Found:
@@ -714,7 +716,6 @@ def xsin.sign(+ar: O.Arena, +x: U32) -> O.Found:
   +ph = tx_cf(O.Found.ar(nm), 1.0)
   +w1 = tx_alu3(O.Found.ar(ph), O.OpsWHERE{}, O.Found.i(lt), O.Found.i(nm), O.Found.i(ph))
   tx_alu3(O.Found.ar(w1), O.OpsWHERE{}, O.Found.i(n1), O.Found.i(w1), O.Found.i(z))
-
 
 def xsin.slow(+ar: O.Arena, +xa: U32, +dt: S.Dt, +d64: Bool, +sw: F32,
               +xs: U32) -> O.Found:
@@ -792,8 +793,6 @@ def xexp2(+ar: O.Arena, +d: U32, +d64: Bool) -> O.Found:
   +l = ldexp2k(O.Found.ar(u), O.Found.i(u), O.Found.i(q), S.single())
   xexp2.tail(O.Found.ar(l), O.Found.i(l), d)
 
-
-
 def log_coeffs(d64: Bool) -> List<&2, F32>:
   match d64:
     case True{}: LOG264()
@@ -827,7 +826,6 @@ def xlog2.slo(+ar: O.Arena, +x: U32, +r2: U32, +sl: U32, +d: U32, +lt: O.Found) 
   +sx = tx_alu2(ar, O.OpsMUL{}, x, sl)
   +r3 = tx_alu2(O.Found.ar(sx), O.OpsADD{}, r2, O.Found.i(sx))
   xlog2.clamp(O.Found.ar(r3), O.Found.i(r3), d, lt)
-
 
 def xlog2.head(+ar: O.Arena, +d: U32, +d64: Bool) -> O.Found:
   +fm = tx_cf(ar, 0.0001)
@@ -888,6 +886,7 @@ def Xp.io(+x: Xp) -> U32:
     case Xp{ar, ret, ni, io}: io
 
 # `ret = (base < 0).where(-base, base).log2().mul(exponent).exp2()` -- line 258.
+
 def xpow.ret(+ar: O.Arena, +base: U32, +ex: U32) -> Xp:
   +z = tx_pintf(ar, 0)
   +lt = tx_alu2(O.Found.ar(z), O.OpsCMPLT{}, base, O.Found.i(z))
@@ -901,6 +900,7 @@ def xpow.ret(+ar: O.Arena, +base: U32, +ex: U32) -> Xp:
   Xp{O.Found.ar(rt), O.Found.i(rt), 0, 0}
 
 # int32 CAST both operands are ints (elementwise.py:216), and its `2` is the
+
 def xpow.flags(+xp: Xp, +ex: U32, +edt: S.Dt) -> Xp:
   +ci = tx_cast(Xp.ar(xp), ex, S.int32())
   +cf = tx_cast(O.Found.ar(ci), O.Found.i(ci), edt)
@@ -928,6 +928,7 @@ def xpow.negbase(+xp: Xp, +base: U32) -> O.Found:
   tx_alu3(O.Found.ar(w2), O.OpsWHERE{}, Xp.ni(xp), O.Found.i(w1), O.Found.i(w2))
 
 #   def eq(self, x):  return self._binop(Ops.CMPEQ, x, False)   # elementwise.py:335
+
 def xpow.zero(+ar: O.Arena, +ex: U32) -> O.Found:
   +z = tx_pintf(ar, 0)
   tx_eq(O.Found.ar(z), ex, O.Found.i(z))
@@ -953,13 +954,11 @@ def tx_tab.keep(has: Bool, force: Bool) -> Bool:
     case True{}: True{}
     case False{}: Bool.not(has)
 
-def tx_tab.exp2.go(k: Bool) -> List<&2, O.PMEntry>:
-  match k:
-    case True{}: [O.PMEntry{0, [O.OpsEXP2{}], Nil{}}, O.PMEntry{1, [O.OpsEXP2{}], Nil{}}]
-    case False{}: Nil{}
-
 def tx_tab.exp2(+has: Bool, +force: Bool) -> List<&2, O.PMEntry>:
-  tx_tab.exp2.go(tx_tab.keep(has, force))
+
+  H.if_lazy(&2, List<&2, O.PMEntry>, tx_tab.keep(has, force),
+    u => [O.PMEntry{0, [O.OpsEXP2{}], Nil{}}, O.PMEntry{1, [O.OpsEXP2{}], Nil{}}],
+    u => Nil{})
 
 def tx_tab.log2.go(k: Bool, +base: U32) -> List<&2, O.PMEntry>:
   match k:
@@ -1016,10 +1015,8 @@ def tx_t_apply(+op: O.Op, +ar: O.Arena, +d: U32, +dt: S.Dt) -> O.Found:
     case O.OpsSIN{}: xsin(ar, d, dt, tx_d64(dt), False{}, 30.0)
     case _: tx_t_apply.sqrt(ar, d, dt)
 
-
 def txp.range(+dt: S.Dt, +lo: U32, +vmax: U32, +nm: String) -> O.ParamArg:
   O.ParamArg{0, dt, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(vmax)}}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
-
 
 def tx_opname(+op: O.Op) -> String: String.drop(O.Ops.name(op), 4n)
 
@@ -1089,8 +1086,8 @@ def tx_win(+tag: String, +ar: O.Arena) -> String:
 
 def tx_n(+ar: O.Arena) -> U32: O.Arena.n(ar)
 
-
 # `dtypes.floats` -- dtype.py:213 -- IS A TABLE in this order, and BOTH `dtype=`
+
 def tx_dt_nm.fnuz.f(f: Bool, base: String) -> String:
   match f:
     case True{}: String.concat([base, "fnuz"])

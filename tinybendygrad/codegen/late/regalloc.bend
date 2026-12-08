@@ -19,7 +19,6 @@ def ra_is_pseudo3(+op: O.Op) -> Bool:
 def ra_is_pseudo(+op: O.Op) -> Bool:
   Bool.or(ra_is_pseudo2(op), ra_is_pseudo3(op))
 
-
 # `regalloc.py:10-97` -- the context, the MAIN LOOP, the rewrite. ported.
 
 type Ru is Data:
@@ -42,7 +41,6 @@ def ra_rnil() -> Ru:
 
 def ra_uni(+rs: List<&2, Ru>, k: U32) -> Ru:
   Maybe.default(&2, Ru, List.get(&2, Ru, rs, U32.to_nat(k)), ra_rnil())
-
 
 type RaUop is Data:
   RaUop{op: O.Op, ss: List<&2, U32>, ds: List<&2, U32>}
@@ -82,7 +80,6 @@ def u32_in.go(+xs: List<&2, U32>, +k: U32) -> Bool:
 
 def u32_in(xs: List<&2, U32>, k: U32) -> Bool:
   u32_in.go(xs, k)
-
 
 type RaSt is Data:
   RaSt{lr: LT.RaTb, lp: LT.RaTb, sp: LT.RaTb, re: LT.RaTb, ib: LT.RaTb, lv: LT.RaTb,
@@ -183,6 +180,7 @@ def Al.st(+a: Al) -> RaSt:
     case Al{r, st}: st
 
 # THE LIVE-RANGE PASS -- regalloc.py:22-29. BACKWARD, and the fuel is the
+
 def ra_lr.d1.go(rest: List<&2, U32>, +i: U32, +t: LT.RaTb) -> LT.RaTb:
   match rest:
     case Nil{}   : t
@@ -190,6 +188,7 @@ def ra_lr.d1.go(rest: List<&2, U32>, +i: U32, +t: LT.RaTb) -> LT.RaTb:
                                                LT.tb_ins(True{}, t, v, 0, [i]), t))
 
 # STEP 2, regalloc.py:28 -- `lr[v].append(n)` where `n` is the max loop end over
+
 def ra_hi.go(+es: List<&2, LT.RaEn>, +lo: U32, +best: U32) -> U32:
   match es:
     case Nil{}   : best
@@ -204,6 +203,7 @@ def tb_last(+t: LT.RaTb, k: U32) -> U32:
   Maybe.default(&2, U32, List.last(&2, U32, LT.tb_vs(t, k)), 0)
 
 # `tb_put` APPENDS its `vs` -- it is the pair-list primitive (regalloc.py:34-35
+
 def ra_lr.d2.put(+t: LT.RaTb, +v: U32, n: U32) -> LT.RaTb:
   LT.tb_put(t, v, 0, [n])
 
@@ -231,6 +231,7 @@ def ra_rdefs(+ops: List<&2, RaUop>, ss: List<&2, U32>) -> List<&2, U32>:
   ra_rdefs.go(ss, ops, Nil{})
 
 # regalloc.py:29 -- `loops[idx] = max(j for j,x in enumerate(uops) if u in x.src)`.
+
 def ra_lastuse.go(+ops: List<&2, RaUop>, +i: U32, +k: U32, +best: U32) -> U32:
   match ops:
     case Nil{}    : best
@@ -245,6 +246,7 @@ def ra_lr.d1(+s: RaSt, +i: U32, +u: RaUop) -> RaSt:
                           i, RaSt.lr(s)))
 
 # `regalloc.py:23`'s `continue`, and `ra_lr.lp` is :29.
+
 def ra_lr.ps(ps: Bool, s: RaSt, +i: U32, +u: RaUop) -> RaSt:
   match ps:
     case True{} : s
@@ -265,6 +267,7 @@ def ra_lr.go(rest: List<&2, RaUop>, +i: U32, s: RaSt) -> RaSt:
     case u <> +r : ra_lr.go(r, U32.sub(i, 1), ra_lr.st(s, i, u))
 
 # `alloc` -- regalloc.py:39-45. pick the register with the furthest next use,
+
 def ra_dist.min(+dj: U32, +d: U32) -> U32:
   Bool.pick(U32, U32.is_lt(dj, d), dj, d)
 
@@ -325,6 +328,7 @@ def ra_alloc.go2(+cs: List<&2, U32>, +s: RaSt, +i: U32, a: RaBd) -> RaBd:
   ra_alloc.go(cs, RaSt.lv(s), RaSt.lr(s), i, ra_nm(s), a)
 
 # `live.pop(vreg)` -- the ONLY deletion in the pass, and a FILTER.
+
 def ra_del.go(+es: List<&2, LT.RaEn>, +k: U32) -> List<&2, LT.RaEn>:
   match es:
     case Nil{}   : Nil{}
@@ -339,13 +343,9 @@ def ra_alloc.done(hit: Bool, +b: RaBd, +s: RaSt) -> Al:
     case True{} : Al{RaBd.r(b), ra_st.lv(s, ra_del(RaSt.lv(s), RaBd.v(b)))}
     case False{}: Al{RaBd.r(b), s}
 
-def ra_alloc.of(+cs: List<&2, U32>, +s: RaSt, +i: U32, +b: RaBd) -> Al:
-  ra_alloc.done(U32.is_ne(RaBd.v(b), LT.u32_none()), b, s)
-
 def ra_alloc(+cs: List<&2, U32>, +s: RaSt, +i: U32) -> Al:
-  ra_alloc.of(cs, s, i, ra_alloc.go2(cs, s, i, RaBd{0, 0, LT.u32_none(), True{}}))
-
-# `fill` -- regalloc.py:48-53. assign a spill slot, allocate, record the fill.
+  +b: RaBd = ra_alloc.go2(cs, s, i, RaBd{0, 0, LT.u32_none(), True{}})
+  ra_alloc.done(U32.is_ne(RaBd.v(b), LT.u32_none()), b, s)
 
 def ra_fill.slot(hit: Bool, +s: RaSt, +v: U32) -> RaSt:
   Bool.pick(RaSt, hit, s, ra_st.sp(s, LT.tb_put(RaSt.sp(s), v, 1, Nil{})))
@@ -354,11 +354,9 @@ def ra_fill.put(+a: Al, +i: U32, +v: U32) -> Al:
   Al{Al.r(a), ra_st.ib(Al.st(a), LT.tb_put(RaSt.ib(Al.st(a)), i, 0,
                                         LT.tb_pput(LT.tb_vs(RaSt.ib(Al.st(a)), i), v, Al.r(a))))}
 
-def ra_fill.of(+cs: List<&2, U32>, +s: RaSt, +i: U32, v: U32) -> Al:
+def ra_fill(+cs: List<&2, U32>, +s: RaSt, +i: U32, +v: U32) -> Al:
+  +s: RaSt = ra_fill.slot(U32.is_ne(LT.tb_get(RaSt.sp(s), v), 0), s, v)
   ra_fill.put(ra_alloc(cs, s, i), i, v)
-
-def ra_fill(cs: List<&2, U32>, +s: RaSt, i: U32, +v: U32) -> Al:
-  ra_fill.of(cs, ra_fill.slot(U32.is_ne(LT.tb_get(RaSt.sp(s), v), 0), s, v), i, v)
 
 def ra_slot(+un: List<&2, Ru>, v: U32) -> String:
   String.concat(["slot:", Ru.nm(ra_uni(un, v))])
@@ -367,10 +365,12 @@ def ra_cons(+un: List<&2, Ru>, v: U32) -> List<&2, U32>:
   Ra.cs(ra_uni(un, v))
 
 # THE MAIN LOOP -- regalloc.py:55-97.
+
 def ra_set(+s: RaSt, i: U32, v: U32, r: U32) -> RaSt:
   ra_st.re(s, LT.tb_pset(RaSt.re(s), i, v, r))
 
 # `live[v] = r` -- :62, :76, :88, :97, the ASSIGNMENT alone.
+
 def ra_lv(+s: RaSt, +v: U32, +r: U32) -> RaSt:
   ra_st.lv(s, LT.tb_put(RaSt.lv(s), v, r, Nil{}))
 
@@ -409,11 +409,9 @@ def ra_uses.ex(ex: Bool, +s: RaSt, +i: U32, ss: List<&2, U32>, +ops: List<&2, Ra
 def ra_k(op: O.Op, +i: U32) -> U32:
   Bool.pick(U32, LT.lt_is_range(op), i, U32.add(i, 1))
 
-def ra_def.put(+a: Al, i: U32, v: U32) -> RaSt:
+def ra_def(+cs: List<&2, U32>, +s: RaSt, +i: U32, +op: O.Op, +v: U32) -> RaSt:
+  +a: Al = ra_alloc(cs, s, ra_k(op, i))
   ra_put(a, i, v)
-
-def ra_def(cs: List<&2, U32>, +s: RaSt, +i: U32, +op: O.Op, v: U32) -> RaSt:
-  ra_def.put(ra_alloc(cs, s, ra_k(op, i)), i, v)
 
 def ra_tw.go(+us: List<&2, U32>, cs: List<&2, U32>, +pre: List<&2, U32>) -> List<&2, U32>:
   match cs:
@@ -627,12 +625,10 @@ def ra_run.go(rest: List<&2, RaUop>, +s: RaSt, +i: U32) -> RaSt:
     case u <> +r : ra_run.go(r, ra_step(s, i, u), U32.add(i, 1))
 
 # regalloc.py:13-97 -- THE WHOLE CONSTRUCTOR. The live ranges are built first,
-def ra_run.of(+s: RaSt, +ops: List<&2, RaUop>) -> RaSt:
+
+def ra_run(+ops: List<&2, RaUop>, +un: List<&2, Ru>, +ta: Bool) -> RaSt:
+  +s: RaSt = ra_st0(ops, un, ta)
   ra_run.go(ops, ra_lr.go(List.reverse(&2, RaUop, ops), U32.sub(ra_nm(s), 1), s), 0)
-
-def ra_run(+ops: List<&2, RaUop>, un: List<&2, Ru>, ta: Bool) -> RaSt:
-  ra_run.of(ra_st0(ops, un, ta), ops)
-
 
 def ra_un0() -> List<&2, Ru>:
   [Ru{"rax", 0, [0]}, Ru{"rcx", 1, [1]}, Ru{"rdx", 2, [2]}, Ru{"rsi", 3, [3]},
@@ -715,6 +711,7 @@ def rw_before(+s: RaSt, +i: U32) -> List<&2, Em>:
   rw_bef.go(s, i, LT.tb_vs(RaSt.ib(s), i), Nil{})
 
 # THE SPILLS TO APPEND AFTER -- :112, `for v in x.tag if v in spills`.
+
 def rw_aft.go(+s: RaSt, rest: List<&2, U32>, +acc: List<&2, Em>) -> List<&2, Em>:
   match rest:
     case Nil{}    : acc
@@ -734,6 +731,7 @@ def rw_strs(+es: List<&2, Em>, +acc: List<&2, String>) -> List<&2, String>:
                       [rw_item(LT.lt_op_is(Em.op(e), O.OpsCALL{}), e)]))
 
 # `before + [nx] + after`, in THAT order: the oracle's `r[1]`.
+
 def rw_items(+s: RaSt, +i: U32, +u: RaUop) -> List<&2, Em>:
   List.append(&2, Em, List.append(&2, Em, rw_before(s, i), [Em{RaUop.op(u), ""}]),
               rw_after(s, u))
@@ -751,7 +749,6 @@ def rw_none.go(rest: List<&2, RaUop>, +i: U32, +s: RaSt, +acc: List<&2, String>)
 
 def rw_none(+s: RaSt) -> String:
   String.join(rw_none.go(RaSt.ops(s), 0, s, Nil{}), " ")
-
 
 def ra0() -> RaSt:
   ra_run(ra_ops0(), ra_un0(), False{})

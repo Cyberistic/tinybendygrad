@@ -1,7 +1,5 @@
 
 
-
-
 # carries a `TODO(p3) ... def index` marker -- TODO(p3) ops.py:549  symbol=index --
 
 import Base
@@ -10,7 +8,6 @@ import ./../base.bend as B
 import ./../LAWS/spec.bend as S
 import ./../uop/ops.bend as O
 import ./../uop/fold.bend as F
-
 
 type Ker is Data:
   Ker{ar: O.Arena, at: U32}
@@ -27,6 +24,7 @@ def ker_hit(+f: O.Found) -> Ker:
   Ker{O.Found.ar(f), O.Found.i(f)}
 
 # `ret is not uop` -- ops.py:1618, inverted exactly as `hop_self` inverts it.
+
 def ker_self.of(drop: Bool, +r: Ker) -> Ker:
   match drop:
     case True{} : Ker{Ker.ar(r), 0}
@@ -55,6 +53,7 @@ def n_of(ts: List<&2, O.PMEntry>) -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, ts))
 
 # THE READERS. `O.Arena`'s readers return BARE values, not `Maybe`.
+
 def kn_op(+ar: O.Arena, i: U32) -> O.Op:
   O.Node.op(O.Arena.node(ar, i))
 
@@ -89,6 +88,7 @@ def kn_nsrc_ge(+ar: O.Arena, i: U32, n: U32) -> Bool:
   U32.is_ge(kn_nsrc(ar, i), n)
 
 # `pm_cast_float_alu` -- __init__.py:244-247. the op set and the table are
+
 def kn_alu_is(op: O.Op) -> Bool:
   match op:
     case O.OpsSIN{}       : True{}
@@ -102,6 +102,7 @@ def cfa_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsSIN{}, O.OpsLOG2{}, O.OpsEXP2{}, O.OpsSQRT{}, O.OpsRECIP{}], Nil{}}]
 
 # `UOp.replace` -- ops.py:252, with `arg` and `tag` as PARAMETERS. The arena
+
 def kn_replace(op: O.Op, arg: O.Arg, +ar: O.Arena, +self: U32, src: List<&2, U32>) -> Ker:
   ker_hit(O.UOp.new(ar, op, src, arg, kn_tag(ar, self)))
 
@@ -114,6 +115,7 @@ def kn_slot.of(a: O.Arg, none: U32) -> U32:
 
 def u32_none() -> U32:
   O.ParamArg.no_slot()
+
 def kn_slot(+ar: O.Arena, i: U32) -> U32:
   kn_slot.of(kn_arg(ar, i), u32_none())
 
@@ -148,13 +150,10 @@ def kn_np.next(fresh: Bool, n: U32) -> U32:
     case True{} : U32.add(n, 1)
     case False{}: n
 
-def kn_np.of(+fresh: Bool, +ar: O.Arena, i: U32, +n: U32) -> NP:
+def kn_np(+ar: O.Arena, +i: U32, +n: U32) -> NP:
+  +fresh: Bool = kn_slot_missing(ar, i)
   NP{kn_np.go(fresh, ar, i, n), kn_np.next(fresh, n)}
 
-def kn_np(+ar: O.Arena, +i: U32, n: U32) -> NP:
-  kn_np.of(kn_slot_missing(ar, i), ar, i, n)
-
-# The table: `pm_number_params`, __init__.py:36-40. ONE rule, `UPat(PARAM,
 def np_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsPARAM{}], Nil{}}]   # __init__.py:39  UPat(Ops.PARAM, name="x")
 
@@ -163,14 +162,10 @@ def np_try.go(ok: Bool, +ar: O.Arena, +self: U32, +np: NP) -> Ker:
     case True{} : ker_self(NP.k(np), self)
     case False{}: Ker{ar, 0}
 
-def pm_number_params.of(ok: Bool, +np: NP, +ar: O.Arena, +self: U32) -> NP:
-  NP{np_try.go(ok, ar, self, np), NP.n(np)}
-
 def pm_number_params(+n: U32, +ar: O.Arena, +self: U32) -> NP:
-  pm_number_params.of(O.op_in([O.OpsPARAM{}], O.Node.op(O.Arena.node(ar, self))), kn_np(ar, self, n), ar, self)
-
-# `build_range_map` -- __init__.py:40-45. ported, and the port is now wrong.
-
+  +ok: Bool = O.op_in([O.OpsPARAM{}], O.Node.op(O.Arena.node(ar, self)))
+  +np: NP = kn_np(ar, self, n)
+  NP{np_try.go(ok, ar, self, np), NP.n(np)}
 
 def kn_unroll.ax(t: O.AxisType) -> Bool:
   match t:
@@ -184,6 +179,7 @@ def kn_unroll.at(m: Maybe<&2, O.AxisType>) -> Bool:
     case None{}  : False{}
 
 # `axis_type` is a `Maybe` whose `_` arm is the `None` of `ops.py:507`'s assert.
+
 def kn_is_expand0(tb: F.Table, +ar: O.Arena, +i: U32) -> Bool:
   Bool.and(kn_is(ar, i, O.OpsRANGE{}), kn_unroll.at(F.UOp.axis_type(ar, i)))
 
@@ -197,10 +193,12 @@ def kn_range_map_n(+tb: F.Table, +ar: O.Arena) -> U32:
   kn_rm_len.go(U32.to_nat(O.Arena.n(ar)), tb, ar, U32.sub(O.Arena.n(ar), 1), 0)
 
 # `is_shape_changing_bitcast` and `maybe_load` -- __init__.py:226-227. BOTH
+
 def kn_is_bitcast(+ar: O.Arena, i: U32) -> Bool:
   kn_is(ar, i, O.OpsBITCAST{})
 
 # __init__.py:227  u.addrspace` needs `Derived.addr` to answer for an Elementwise
+
 def kn_alu_loadable.addr(ad: S.Addr, bad: Bool) -> Bool:
   match ad:
     case S.AGlobal{}: Bool.or(bad, True{})
@@ -242,6 +240,7 @@ def lw_find.hit(same: Bool, s: Sub, hold: U32) -> U32:
     case False{}: hold
 
 # `replaced.get(x, x)` -- the FIRST match, since a key is written at most once.
+
 def lw_find.go(ss: List<&2, Sub>, +x: U32, hold: U32) -> U32:
   match ss:
     case Nil{}    : hold
@@ -264,6 +263,7 @@ def ALS.ss(x: ALS) -> List<&2, U32>:
 # `maybe_load` (`codegen/__init__.py:205`) tests `u.addrspace` of the NEW node. The port asked
 
 # `maybe_load` -- ONE SOURCE, LOADED IF LOADABLE, IN THE ARENA THE CALLER CARRIES.
+
 def kn_map1.of(+loadable: Bool, s: U32, +r: ALS) -> ALS:
   match loadable:
     case True{}:
@@ -276,6 +276,7 @@ def kn_map1(+tb: F.Table, +s: U32, +r: ALS) -> ALS:
   kn_map1.of(kn_alu_loadable(tb, ALS.ar(r), s), s, r)
 
 # `maybe_load(s)` -- `u.load() if u.addrspace in (GLOBAL, LOCAL, REG) else u` (codegen/__init__.py:205),
+
 def mem_flag.code(+op: O.Op) -> U32:
   match op:
     case O.OpsBUFFER{}: 1
@@ -311,6 +312,7 @@ def flag_get(+fm: List<&2, Sub>, +k: U32) -> Bool:
   Maybe.default(&2, Bool, flag_get.go(k, fm), False{})
 
 # A MEMORY NODE IS LOADED; AN ALU NODE IS LEFT ALONE.
+
 def kn_map1.sub2(mem: Bool, +s2: U32, +r: ALS) -> ALS:
   match mem:
     case True{} : kn_map1.of(True{}, s2, r)
@@ -336,6 +338,7 @@ def al_1(+sub: List<&2, Sub>, +fm: List<&2, Sub>, +ar: O.Arena, +self: U32) -> K
   al_0.of(kn_is(ar, self, O.OpsSTORE{}), ar, self, al_store_src(sub, fm, ar, self))
 
 # The table: `pm_add_loads`, __init__.py:223-227. TWO rules, and the first is a
+
 def al_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsREDUCE{}, O.OpsWMMA{}, O.OpsSTACK{}], Nil{}},   # :224 Elementwise|{REDUCE,WMMA,STACK}
    O.PMEntry{1, [O.OpsSTORE{}], Nil{}}]                                # :226 STORE
@@ -381,6 +384,7 @@ def pm_add_loads(+fx: F.Folded, +ar: O.Arena, +sub: List<&2, Sub>, +fm: List<&2,
   al_scan(al_table(), sub, fm, ar, self, Ker{ar, 0})
 
 # `_is_local_store` -- __init__.py:247. PORTED. `x.op is Ops.STORE and
+
 def ib_local.addr(m: Maybe<&2, Maybe<&2, S.Addr>>, bad: Bool) -> Bool:
   kn_alu_loadable.go(m, bad)
 
@@ -388,11 +392,13 @@ def ib_local(+tb: F.Table, +ar: O.Arena, +i: U32) -> Bool:
   Bool.and(kn_is(ar, i, O.OpsSTORE{}), ib_local.addr(F.fold.addr(ar, tb, i), False{}))
 
 # `pm_implicit_barriers` -- __init__.py:266-269. TWO rules, and BOTH are WALLS, but
+
 def ib_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsAFTER{}], Nil{}},      # :271  AFTER add_raw_barrier
    O.PMEntry{1, [O.OpsEND{}, O.OpsBACKEDGE{}], Nil{}}]   # :272  END|BACKEDGE add_war_barrier
 
 # `pm_alloc_to_buf` -- __init__.py:406. ONE rule, and it is the WHOLE of the
+
 def ab_new(+ar: O.Arena, +self: U32) -> Ker:
   ker_hit(O.UOp.new(ar, O.OpsBUFFER{}, O.Node.src(O.Arena.node(ar, self)), kn_arg(ar, self), kn_tag(ar, self)))
 
@@ -408,7 +414,6 @@ def pm_alloc_to_buf(+ar: O.Arena, +self: U32) -> Ker:
   ab_try.go(O.op_in([O.OpsALLOC{}], O.Node.op(O.Arena.node(ar, self))), ar, self)
 
 # `line_rewrite` -- __init__.py:408-416. PORTED IN FULL, and it is the SECOND
-
 
 def lw_install(ss: List<&2, Sub>, u: U32, now: U32) -> List<&2, Sub>:
   List.append(&2, Sub, [Sub{u, now}], ss)
@@ -447,21 +452,25 @@ def lw_answer(+fired: Maybe<&2, Ker>, nu: U32) -> U32:
   lw_answer.of(fired, nu)
 
 # `# TODO(p3) __init__.py:412  pm.rewrite(nu, ctx)` -- `ctx` is the RENDERER for
+
 def lw_tail(rest: Line, +step: Line) -> Line:
   Line{Line.subs(step), Line.out(rest)}
 
 def lw_step(+subs: List<&2, Sub>, +acc: List<&2, U32>, fired: Maybe<&2, Ker>, +ar: O.Arena, +u: U32) -> Line:
   lw_put(lw_answer(fired, lw_nu(subs, ar, u)), subs, u, acc)
+
 def lw_go(lst: List<&2, U32>, +subs: List<&2, Sub>, +acc: List<&2, U32>, +ar: O.Arena, +fired: Maybe<&2, Ker>) -> Line:
   match lst:
     case Nil{}   : Line{subs, acc}
     case +u <> t : lw_go(t, Line.subs(lw_step(subs, acc, fired, ar, u)), Line.out(lw_step(subs, acc, fired, ar, u)), ar, fired)
 
 # `# TODO(p3) __init__.py:394  replaced: dict[UOp, UOp]` -- a mutable dict becomes a
+
 def line_rewrite(+lst: List<&2, U32>, +ar: O.Arena, fired: Maybe<&2, Ker>) -> Line:
   lw_go(lst, Nil{}, Nil{}, ar, fired)
 
 # `to_program_config` -- __init__.py:509-510. ELEVEN ENV FLAGS, and this is the
+
 def cfg_len() -> U32:
   12
 
@@ -469,6 +478,7 @@ def cfg_ctx_len() -> U32:
   14
 
 # `pm_to_program` -- __init__.py:466-472. FIVE rules, ONE PER STAGE, and this is
+
 def tp_ins(+first: U32, ar: O.Arena) -> Bool:
   Bool.or(U32.is_zero(first), kn_is(ar, first, O.OpsNATIVE{}))
 
@@ -508,9 +518,6 @@ def tp_stage(+ar: O.Arena, +self: U32) -> U32:
               Nat.is_eq(U32.to_nat(kn_nsrc(ar, self)), 2n),
               Nat.is_eq(U32.to_nat(kn_nsrc(ar, self)), 3n))
 
-
-
-
 type K is Data:
   K{fx: F.Folded, ix: List<&2, U32>}
 
@@ -522,11 +529,9 @@ def K.ix(k: K) -> List<&2, U32>:
   match k:
     case K{fx, ix}: ix
 
-def K.at.go(ix: List<&2, U32>, n: Nat) -> U32:
+def K.at(+k: K, +n: Nat) -> U32:
+  +ix: List<&2, U32> = K.ix(k)
   Maybe.default(&2, U32, List.get(&2, U32, ix, n), 0)
-
-def K.at(k: K, n: Nat) -> U32:
-  K.at.go(K.ix(k), n)
 
 def pa1(slot: U32) -> O.ParamArg:
   O.ParamArg{slot, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
@@ -582,7 +587,6 @@ def k_stage(+kx: K, n: Nat) -> U32:
 
 def k_op(nm: String, +kx: K, n: Nat) -> String:
   O.Ops.name.of(kn_op(F.Folded.ar(K.fx(kx)), K.at(kx, n)))
-
 
 def k_np_len() -> U32:
   n_of(np_table())
@@ -722,7 +726,6 @@ def k_lw_sub_0() -> U32:
   lw_at(lw_map(O.Node.src(O.Arena.node(F.Folded.ar(K.fx(kx)), K.at(kx, 11n))),
                lw_install(Nil{}, K.at(kx, 10n), K.at(kx, 11n))), 0n)
 
-
 # ---- `pm_reduce_local`'s `lower_reduce` (codegen/__init__.py:183-195) -------------
 
 type LRep is Data:
@@ -744,6 +747,7 @@ def lr_srcs.go(ss: List<&2, U32>, +rep: List<&2, LRep>, +acc: List<&2, U32>) -> 
     case s <> t: lr_srcs.go(t, rep, List.append(&2, U32, acc, [lr_get(rep, s)]))
 
 # identity_element -- ops.py:57: `dt.const({ADD: 0, MUL: 1, MAX: dt.min}[op])`.
+
 def lr_ident.max(isf: Bool, m: Maybe<&2, U32>, +ar: O.Arena) -> Maybe<&2, O.Found>:
   match isf:
     case True{}: Some{O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{B.F32.from_bits(4286578688)}}, O.TNone{})}
@@ -773,6 +777,7 @@ def lr_dt(+ar: O.Arena, +u: U32) -> S.Dt:
   lr_dt.in(F.fold.dt(ar, F.UOp.fold(ar), u))
 
 # `x for x in inp.ranges`, and `[x for x in ys if x not in keep]`.
+
 def lr_rngrs(+ar: O.Arena, +inp: U32) -> List<&2, U32>:
   +g = F.ranged(ar)
   F.Rng.rs(F.rng_of(F.Ranged.ar(g), F.Ranged.rt(g), inp))
@@ -799,6 +804,7 @@ def lr_pa(slot: U32, dt: S.Dt) -> O.ParamArg:
   O.ParamArg{slot, dt, None{}, None{}, S.AReg{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 # `alloc_like(r, slot, REG)` for a SCALAR output (see the subsets above).
+
 def lr_alloc(ar: O.Arena, slot: U32, dt: S.Dt) -> O.Found:
   O.UOp.new.param(ar, O.OpsALLOC{}, Some{1}, O.AParam{lr_pa(slot, dt)}, O.TNone{})
 
@@ -869,6 +875,7 @@ def lr_ur.step(m: Maybe<&2, O.Found>, rop: O.Op, acc: Maybe<&2, O.Found>) -> May
     case Some{+f}: lr_ur.put(acc, O.Found.ar(f), rop, O.Found.i(f))
 
 # `go` is a PARAMETER: a helper that computed it would have to call back into this loop.
+
 def lr_g_of(m: Maybe<&2, O.Found>, ar: O.Arena) -> O.Found:
   match m:
     case Some{f}: f
@@ -954,6 +961,7 @@ def lower_reduce_all(+ar: O.Arena, +root: U32) -> O.Found:
   lr_sweep.go(O.toposort(O.Arena.budget(ar), ar, O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{root, False{}}]), False{}}), ar, root, Nil{})
 
 # renderer (`__init__.py:405`) and `cstyle` has no ALLOC rule. Same sweep shape as
+
 def ab_pick.zero(zero: Bool, ar: O.Arena, i: U32, f: O.Found) -> O.Found:
   match zero:
     case True{} : f

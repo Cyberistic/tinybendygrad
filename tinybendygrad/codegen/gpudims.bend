@@ -1,6 +1,5 @@
 
 
-
 # Rows 34 and 35 are the two RULES of `pm_device_to_var`, gpudims.py:91-100,
 
 import Base
@@ -9,7 +8,6 @@ import ./../LAWS/spec.bend as S
 import ./../uop/ops.bend as O
 import ./../uop/fold.bend as F
 import ./rewriter.bend as RW
-
 
 def pm_device_to_var() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsRANGE{}], Nil{}},                 # gpudims.py:93 RANGE axis DEVICE -> variable
@@ -21,6 +19,7 @@ def pm_group_gpudims() -> List<&2, O.PMEntry>:
    O.PMEntry{2, [O.OpsEND{}], [O.OpsPARAM{}]}]          # gpudims.py:96 (pm_device_to_var)
 
 # `pm_range_to_special` -- HEAD's NEW table, gpudims.py:103-106. Two entries
+
 def pm_range_to_special() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsRANGE{}], Nil{}},                 # gpudims.py:105 RANGE GLOBAL/LOCAL -> SPECIAL
    O.PMEntry{1, [O.OpsEND{}], Nil{}}]                    # linearizer.py:95 do_split_ends (pm_split_ends)
@@ -58,12 +57,10 @@ def rs_new.of1(+at: O.AxisType, id: U32, +ar: O.Arena, +i: U32) -> RW.Rew:
 
 def rs_new(+ar: O.Arena, +i: U32) -> RW.Rew: rs_new.of1(rs_at(ar, i), rs_idlast(ar, i), ar, i)
 
-def rs_rule.of(claimed: Bool, isrange: Bool, +ar: O.Arena, +i: U32) -> RW.Rew:
-  Bool.pick(RW.Rew, Bool.and(isrange, claimed), rs_new(ar, i), RW.Rew{ar, 0})
-
 def rs_rule(+ar: O.Arena, +i: U32) -> RW.Rew:
-  rs_rule.of(rs_claimed(rs_at(ar, i)), RW.rw_is(ar, i, O.OpsRANGE{}), ar, i)
-
+  +claimed: Bool = rs_claimed(rs_at(ar, i))
+  +isrange: Bool = RW.rw_is(ar, i, O.OpsRANGE{})
+  Bool.pick(RW.Rew, Bool.and(isrange, claimed), rs_new(ar, i), RW.Rew{ar, 0})
 
 def rsg_at(+c: O.Found, id: U32, at: O.AxisType) -> O.Found:
   O.UOp.new.shp(O.Found.ar(c), O.OpsRANGE{}, [O.Found.i(c)], O.ARange{[id], at}, O.TNone{}, 0)
@@ -85,11 +82,10 @@ def g_rs() -> RW.G:
 
 def rs_of(+gx: RW.G, n: Nat) -> RW.Rew: rs_rule(F.Folded.ar(RW.G.fx(gx)), RW.G.at(gx, n))
 
-def rs_opname.of(gone: Bool, nm: String) -> String:
-  Bool.pick(String, gone, "NONE", nm)
-
 def rs_opname(+r: RW.Rew) -> String:
-  rs_opname.of(U32.is_zero(RW.Rew.at(r)), O.Ops.name(RW.rw_op(RW.Rew.ar(r), RW.Rew.at(r))))
+  +gone: Bool = U32.is_zero(RW.Rew.at(r))
+  +nm: String = O.Ops.name(RW.rw_op(RW.Rew.ar(r), RW.Rew.at(r)))
+  Bool.pick(String, gone, "NONE", nm)
 
 def rs_nm.of(a: O.Arg) -> String:
   match a:
