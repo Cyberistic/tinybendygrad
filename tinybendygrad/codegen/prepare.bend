@@ -52,12 +52,12 @@ def src_ops.go(+ar: O.Arena, +self: U32, ns: List<&2, Nat>, acc: List<&2, O.Op>)
   match ns:
     case Nil{}: acc
     case n <> t:
-      src_ops.go(ar, self, t, List.append(&2, O.Op, acc, [O.Arena.op(ar, O.Arena.src(ar, self, U32.from_nat(n)))]))
+      src_ops.go(ar, self, t, List.append(&2, O.Op, acc, [O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(U32.from_nat(n))), 0)))]))
 
 def topo_ops.go(+ar: O.Arena, +tb: F.Table, +ns: List<&2, U32>, acc: List<&2, O.Op>) -> List<&2, O.Op>:
   match ns:
     case Nil{}: acc
-    case n <> t: topo_ops.go(ar, tb, t, List.append(&2, O.Op, acc, [O.Arena.op(ar, n)]))
+    case n <> t: topo_ops.go(ar, tb, t, List.append(&2, O.Op, acc, [O.Node.op(O.Arena.node(ar, n))]))
 
 def topo_ops(+ar: O.Arena, +tb: F.Table, +ns: List<&2, U32>) -> List<&2, O.Op>:
   topo_ops.go(ar, tb, ns, Nil{})
@@ -71,7 +71,7 @@ def dt_name.of(m: Maybe<&2, S.Dt>) -> String:
     case Some{d}: dt_name(d)
     case None{}: "ERR"
 
-def pr_c(v: U32) -> O.Found: O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(v)})
+def pr_c(v: U32) -> O.Found: O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
 
 # `ParamArg(slot, dtype, size, name, addrspace, device)` -- ops.py:696 read
 
@@ -83,10 +83,10 @@ def pr_buf(+ar: O.Arena, slot: U32, size: U32, name: String, dev: U32) -> O.Foun
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{pr_pa(slot, name, dev)}, O.TNone{})
 
 def pr_range(+ar: O.Arena, n: U32, ax: U32) -> O.Found:
-  +z = O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
-  O.UOp.range_end(O.Found.ar(z), O.Found.i(z), [ax], O.AXIS_WEAK{})
+  +z = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(n)}}, O.TNone{})
+  O.UOp.new.shp(O.Found.ar(z), O.OpsRANGE{}, [O.Found.i(z)], O.ARange{[ax], O.AXIS_WEAK{}}, O.TNone{}, 0)
 
-def pr_c1(+ar: O.Arena, v: U32) -> O.Found: O.UOp.const(ar, O.CInt{H.i64_of_i32(v)})
+def pr_c1(+ar: O.Arena, v: U32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
 
 # `UOp(Ops.STACK, src=(CONST(a), CONST(b)))` is `as_shape`'s tuple form (ops.py:811)
 def pr_shp1(+ar: O.Arena, a: U32) -> O.Found:
@@ -126,12 +126,12 @@ def pr_after(ar: O.Arena, +self: O.Found, +e: O.Found) -> O.Found:
   O.UOp.new(ar, O.OpsAFTER{}, [O.Found.i(self), O.Found.i(e)], O.ANone{}, O.TNone{})
 
 def pr_alu2(ar: O.Arena, op: O.Op, +a: O.Found, +b: O.Found) -> O.Found:
-  O.UOp.alu(ar, op, [O.Found.i(a), O.Found.i(b)])
+  O.UOp.new(ar, op, [O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})
 
 def pr_store(ar: O.Arena, +d: O.Found, +v: O.Found) -> O.Found:
   O.UOp.new(ar, O.OpsSTORE{}, [O.Found.i(d), O.Found.i(v)], O.ANone{}, O.TNone{})
 
-def pr_sink(+a: O.Found) -> O.Found: O.UOp.sink(O.Found.ar(a), [O.Found.i(a)])
+def pr_sink(+a: O.Found) -> O.Found: O.UOp.new(O.Found.ar(a), O.OpsSINK{}, [O.Found.i(a)], O.ANone{}, O.TNone{})
 
 # OWN `PatternMatcher` objects: `pat.op` IS `pdict`'s key (ops.py:1598) and
 
@@ -186,7 +186,7 @@ def pr_wm_push(+st: WmSp) -> WmSp:
   pr_wm_push.of(WmSp.ar(st), WmSp.me(st), WmSp.acc(st), WmSp.done(st))
 
 def pr_wm_step.go.of(+ar: O.Arena, +me: U32, +acc: List<&2, U32>) -> WmSp:
-  WmSp{ar, O.Arena.src0(ar, me), pr_wm_pre(me, acc), False{}}
+  WmSp{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, me)), U32.to_nat(0)), 0), pr_wm_pre(me, acc), False{}}
 
 def pr_wm_step.go(+st: WmSp) -> WmSp:
   pr_wm_step.go.of(WmSp.ar(st), WmSp.me(st), WmSp.acc(st))
@@ -198,7 +198,7 @@ def pr_wm_step.end(+st: WmSp) -> WmSp:
   pr_wm_step.end.of(WmSp.ar(st), WmSp.me(st), WmSp.acc(st), WmSp.done(st))
 
 def pr_wm_more(+ar: O.Arena, +me: U32) -> Bool:
-  Bool.or(pr_wm_hop(O.Arena.op(ar, me)), O.op_is(ar, me, O.OpsAFTER{}))
+  Bool.or(pr_wm_hop(O.Node.op(O.Arena.node(ar, me))), O.eq_op(O.Node.op(O.Arena.node(ar, me)), O.OpsAFTER{}))
 
 def pr_wm_step(more: Bool, +st: WmSp) -> WmSp:
   match more:
@@ -257,7 +257,7 @@ def pr_wm_after.of(+ar: O.Arena, +b: U32, s0: U32, +n: U32) -> WmA:
   pr_wm_keep_a(U32.is_eq(b, s0), ar, n, b)
 
 def pr_wm_after(+n: U32, +a: WmA) -> WmA:
-  pr_wm_after.of(WmA.ar(a), WmA.ans(a), O.Arena.src0(WmA.ar(a), n), n)
+  pr_wm_after.of(WmA.ar(a), WmA.ans(a), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(WmA.ar(a), n)), U32.to_nat(0)), 0), n)
 
 def pr_wm_keep.of(hop: Bool, isafter: Bool, +n: U32, +a: WmA) -> WmA:
   match isafter:
@@ -265,7 +265,7 @@ def pr_wm_keep.of(hop: Bool, isafter: Bool, +n: U32, +a: WmA) -> WmA:
     case False{}: pr_wm_keep(hop, n, a)
 
 def pr_wm_arm(+n: U32, +a: WmA) -> WmA:
-  pr_wm_keep.of(pr_wm_hop(O.Arena.op(WmA.ar(a), n)), O.op_is(WmA.ar(a), n, O.OpsAFTER{}), n, a)
+  pr_wm_keep.of(pr_wm_hop(O.Node.op(O.Arena.node(WmA.ar(a), n))), O.eq_op(O.Node.op(O.Arena.node(WmA.ar(a), n)), O.OpsAFTER{}), n, a)
 
 def pr_wm_fold(+ns: List<&2, U32>, a: WmA) -> WmA:
   match ns:
@@ -287,8 +287,8 @@ def pr_wm_wmx.yes(b: U32, s0: U32) -> String: Bool.pick(String, U32.is_eq(b, s0)
 
 def pr_wm_wmx.of(isafter: Bool, +ar: O.Arena, +self: U32, b: U32) -> String:
   match isafter:
-    case True{}: pr_wm_wmx.yes(b, O.Arena.src0(ar, self))
+    case True{}: pr_wm_wmx.yes(b, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))
     case False{}: "-1"
 
 def pr_wm_wmx(+ar: O.Arena, +self: U32, b: U32) -> String:
-  pr_wm_wmx.of(O.op_is(ar, self, O.OpsAFTER{}), ar, self, b)
+  pr_wm_wmx.of(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsAFTER{}), ar, self, b)

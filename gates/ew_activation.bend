@@ -114,8 +114,8 @@ def dr.ids.go(xs: List<&2, U32>, acc: String) -> String:
 
 # ONE NODE: `<id> <op> <dtype> <arg> <src ids...>`.
 def dr.node.at(+ar: O.Arena, +fx: F.Folded, +u: U32) -> String:
-  String.concat([U32.show(u), " ", dr.op.of(O.Arena.op(ar, u)), " ", dr.dt.of(W.wk_dt(fx, u)),
-    " ", dr.arg.of(O.Arena.arg(ar, u)), " ", dr.ids.go(O.Arena.srcs(ar, u), "")])
+  String.concat([U32.show(u), " ", dr.op.of(O.Node.op(O.Arena.node(ar, u))), " ", dr.dt.of(W.wk_dt(fx, u)),
+    " ", dr.arg.of(O.Node.arg(O.Arena.node(ar, u))), " ", dr.ids.go(O.Node.src(O.Arena.node(ar, u)), "")])
 
 # THE METHODS, AS A SUM, because a `Bool.pick` over the ten rows would build all ten
 # graphs for every fixture and the node COUNT of the fixture would be ten graphs.

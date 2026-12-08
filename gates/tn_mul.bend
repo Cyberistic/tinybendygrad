@@ -34,7 +34,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # rhs's uop appended to the src list; `tn_square` calls `tn_mul(self, self)`, so
 # the two srcs are equal.
 def mk_tensor(v: U32) -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(v)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -43,13 +43,13 @@ def row_mul_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_mul(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMUL{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMUL{})
 
 def row_mul_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_mul(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_mul_srcs() -> Bool:
   +c = mk_tensor(3)
@@ -61,21 +61,21 @@ def row_mul_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_mul(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMUL{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMUL{}))
 
 # ROW 5-8: tn_rmul -- the `reverse=True` arm of `tn_mul.go`.
 def row_rmul_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_rmul(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMUL{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMUL{})
 
 def row_rmul_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_rmul(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_rmul_srcs() -> Bool:
   +c = mk_tensor(3)
@@ -87,20 +87,20 @@ def row_rmul_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_rmul(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMUL{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMUL{}))
 
 # ROW 9-12: tn_square -- `tn_mul(t, t)`. The srcs are (t, t) -- the same uop
 # in both positions.
 def row_square_op() -> Bool:
   +t = mk_tensor(3)
   +r = T.tn_square(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMUL{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMUL{})
 
 def row_square_arg() -> Bool:
   +t = mk_tensor(3)
   +r = T.tn_square(t)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_square_srcs() -> Bool:
   +t = mk_tensor(3)
@@ -110,8 +110,8 @@ def row_square_srcs() -> Bool:
 def row_square_pure() -> Bool:
   +t = mk_tensor(3)
   +r = T.tn_square(t)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMUL{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMUL{}))
 
 # ROW 13: the three defs are REACHABLE -- the audit's wall text said
 # `__mul__` was unwritten.

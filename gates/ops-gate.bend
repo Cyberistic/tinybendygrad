@@ -49,7 +49,7 @@ def range_start_str(op: P.Op) -> String:
     case _: "!KeyError"
 
 def gate_kernel_sink(+ar: P.Arena, +x: U32) -> Bool:
-  P.gate_kernel_sink.of(P.Arena.op(ar, x), P.Arena.arg(ar, x))
+  P.gate_kernel_sink.of(P.Node.op(P.Arena.node(ar, x)), P.Node.arg(P.Arena.node(ar, x)))
 
 # FOUR, not five: `P.Arena.empty()` parks a BOTTOM sentinel at index 0 that is not
 # a UOp, so a four-node graph has `P.Arena.next(ar) == 5` and a four-element
@@ -68,23 +68,23 @@ def gate_kernel_sink(+ar: P.Arena, +x: U32) -> Bool:
 # builds OpsRANGE, ops.py:660) and the supplied node is a CONST, so self-first means
 # src[0]=RANGE and src[1]=CONST. The bug answers exactly the reverse.
 def t_after_puts_self_first() -> Bool:
-  +c = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(0)})
-  +e = P.UOp.range_end(P.Found.ar(c), P.Found.i(c), [0], P.AXIS_GLOBAL{})
+  +c = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(0)}}, P.TNone{})
+  +e = P.UOp.new.shp(P.Found.ar(c), P.OpsRANGE{}, [P.Found.i(c)], P.ARange{[0], P.AXIS_GLOBAL{}}, P.TNone{}, 0)
   +a = P.UOp.after(P.Found.ar(e), P.Found.i(e), [P.Found.i(c)])
   +ar = P.Found.ar(a)
-  Bool.and(P.op_is(ar, P.Found.i(a), P.OpsAFTER{}),
-  Bool.and(P.op_is(ar, P.Arena.src(ar, P.Found.i(a), 0), P.OpsRANGE{}),
-           P.op_is(ar, P.Arena.src(ar, P.Found.i(a), 1), P.OpsCONST{})))
+  Bool.and(P.eq_op(P.Node.op(P.Arena.node(ar, P.Found.i(a))), P.OpsAFTER{}),
+  Bool.and(P.eq_op(P.Node.op(P.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, P.Found.i(a))), U32.to_nat(0)), 0))), P.OpsRANGE{}),
+           P.eq_op(P.Node.op(P.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, P.Found.i(a))), U32.to_nat(1)), 0))), P.OpsCONST{})))
 
 # the same for `P.UOp.end` (ops.py:619): self first, supplied node second.
 def t_end_puts_self_first() -> Bool:
-  +c = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(0)})
-  +e = P.UOp.range_end(P.Found.ar(c), P.Found.i(c), [0], P.AXIS_GLOBAL{})
+  +c = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(0)}}, P.TNone{})
+  +e = P.UOp.new.shp(P.Found.ar(c), P.OpsRANGE{}, [P.Found.i(c)], P.ARange{[0], P.AXIS_GLOBAL{}}, P.TNone{}, 0)
   +e2 = P.UOp.end(P.Found.ar(e), P.Found.i(e), [P.Found.i(c)])
   +ar = P.Found.ar(e2)
-  Bool.and(P.op_is(ar, P.Found.i(e2), P.OpsEND{}),
-  Bool.and(P.op_is(ar, P.Arena.src(ar, P.Found.i(e2), 0), P.OpsRANGE{}),
-           P.op_is(ar, P.Arena.src(ar, P.Found.i(e2), 1), P.OpsCONST{})))
+  Bool.and(P.eq_op(P.Node.op(P.Arena.node(ar, P.Found.i(e2))), P.OpsEND{}),
+  Bool.and(P.eq_op(P.Node.op(P.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, P.Found.i(e2))), U32.to_nat(0)), 0))), P.OpsRANGE{}),
+           P.eq_op(P.Node.op(P.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, P.Found.i(e2))), U32.to_nat(1)), 0))), P.OpsCONST{})))
 
 def t_toposort() -> Bool:
   +f = P.g_chain()
@@ -162,29 +162,29 @@ def t_ops_name() -> Bool:
       Bool.and(String.eq(P.Ops.name.of(P.OpsADD{}), "ADD"), String.eq(P.Ops.name.of(P.OpsNATIVE{}), "NATIVE"))))
 
 def t_var_interns() -> Bool:
-  OF.t_var_interns.of(P.UPat.var(P.Pat{[]}, Some{"x"}, None{}))
+  OF.t_var_interns.of(P.UPat.of(P.Pat{[]}, None{}, P.opt_dts(None{}), P.SNone{}, None{}, Some{"x"}, False{}, None{}, False{}))
 
 
 
 
 def t_broadcast_repeats() -> Bool:
-  OF.t_broadcast_repeats.go(P.UPat.broadcast(P.pat_base(), 0))
+  OF.t_broadcast_repeats.go(P.UPat.broadcast(P.PatFound.pat(P.UPat.of(P.Pat{[]}, None{}, P.opt_dts(None{}), P.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})), 0))
 
 
 
 def t_required_len() -> Bool:
-  OF.t_required_len.of(P.pat_nth(P.UPat.broadcast(P.pat_base(), 0), 1),
-                    P.pat_nth(P.UPat.f(P.pat_base(), 0, P.OpsADD{}), 1))
+  OF.t_required_len.of(P.pat_nth(P.UPat.broadcast(P.PatFound.pat(P.UPat.of(P.Pat{[]}, None{}, P.opt_dts(None{}), P.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})), 0), 1),
+                    P.pat_nth(P.UPat.of(P.PatFound.pat(P.UPat.of(P.Pat{[]}, None{}, P.opt_dts(None{}), P.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})), Some{[P.OpsADD{}]}, None{}, P.STuple{[0]}, None{}, None{}, False{}, None{}, False{}), 1))
 
 
 def t_alu_permutes() -> Bool:
-  OF.t_alu_permutes.of(P.UPat.alu(P.pat_base(), 0, P.OpsADD{}, 1),
-                    P.UPat.alu(P.pat_base(), 0, P.OpsCAST{}, 1))
+  OF.t_alu_permutes.of(P.UPat.alu(P.PatFound.pat(P.UPat.of(P.Pat{[]}, None{}, P.opt_dts(None{}), P.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})), 0, P.OpsADD{}, 1),
+                    P.UPat.alu(P.PatFound.pat(P.UPat.of(P.Pat{[]}, None{}, P.opt_dts(None{}), P.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})), 0, P.OpsCAST{}, 1))
 
 
 
 def t_early_reject() -> Bool:
-  OF.t_early_reject.of(P.UPat.early_reject(P.pat_nth(P.UPat.f(P.pat_base_op(), 0, P.OpsADD{}), 1)))
+  OF.t_early_reject.of(P.UPat.early_reject(P.pat_nth(P.UPat.of(P.PatFound.pat(P.UPat.of(P.Pat{[]}, Some{[P.OpsCONST{}]}, P.opt_dts(None{}), P.SNone{}, None{}, Some{"c"}, False{}, None{}, False{})), Some{[P.OpsADD{}]}, None{}, P.STuple{[0]}, None{}, None{}, False{}, None{}, False{}), 1)))
 
 
 
@@ -244,7 +244,7 @@ def native_arg_str.go(a: P.Arg) -> String:
     case _: "!ANative"
 
 def native_arg_str(+ar: P.Arena, i: U32) -> String:
-  native_arg_str.go(P.Arena.arg(ar, i))
+  native_arg_str.go(P.Node.arg(P.Arena.node(ar, i)))
 
 # THE DEFAULT, `NativeInfo.fmt: bool = False` (ops.py:1384). A STRING row for the same
 # reason `native_arg_str` is: the answer is a PAIR, and a Bool row cannot say which.
@@ -313,7 +313,7 @@ def blob_same(bs1: List<&2, U32>, bs2: List<&2, U32>) -> Bool:
 def blob_ucount(bs1: List<&2, U32>, bs2: List<&2, U32>) -> U32:
   +u = P.UOp.new(P.Arena.empty(), P.OpsBINARY{}, Nil{}, P.ABlob{bs1}, P.TNone{})
   +v = P.UOp.new(P.Found.ar(u), P.OpsBINARY{}, Nil{}, P.ABlob{bs2}, P.TNone{})
-  U32.sub(P.Arena.next(P.Found.ar(v)), 1)
+  U32.sub(P.Arena.n(P.Found.ar(v)), 1)
 
 def t_blob_interns() -> Bool: blob_same(BLOB_A(), BLOB_A())
 
@@ -340,14 +340,14 @@ def blob_bytes(a: P.Arg) -> List<&2, U32>:
 # would leave both of those answering 0. The trailing comma is Python's 1-tuple comma.
 def s_blob_shape() -> String:
   +u = P.UOp.new(P.Arena.empty(), P.OpsBINARY{}, Nil{}, P.ABlob{BLOB_A()}, P.TNone{})
-  String.concat(["(", Nat.show(List.length(&2, U32, blob_bytes(P.Arena.arg(P.Found.ar(u), P.Found.i(u))))), ",)"])
+  String.concat(["(", Nat.show(List.length(&2, U32, blob_bytes(P.Node.arg(P.Arena.node(P.Found.ar(u), P.Found.i(u)))))), ",)"])
 
 # the CONTENT, read back out of the node rather than asserted about it. This is the row
 # that pins the REPRESENTATION: whatever the key compares, it must read back as
 # CPython reads `list(u.arg)`.
 def s_blob_content() -> String:
   +u = P.UOp.new(P.Arena.empty(), P.OpsBINARY{}, Nil{}, P.ABlob{BLOB_A()}, P.TNone{})
-  U32s.str(blob_bytes(P.Arena.arg(P.Found.ar(u), P.Found.i(u))))
+  U32s.str(blob_bytes(P.Node.arg(P.Arena.node(P.Found.ar(u), P.Found.i(u)))))
 
 # THE NODE-COUNT SWEEP, and it is here because of a measured failure in this repo: four
 # aliasing bugs in `codegen/decomp/dtype.bend` agreed at one arena size and broke at the
@@ -384,7 +384,7 @@ def blob_sweep_ar.go(bss: List<&2, List<&2, U32>>, +ar: P.Arena) -> P.Arena:
 def t_blob_sweep() -> Bool: blob_sweep.go(blob_sweep_blobs(), P.Arena.empty(), 0)
 
 def s_blob_sweep_count() -> String:
-  U32.show(U32.sub(P.Arena.next(blob_sweep_ar.go(blob_sweep_blobs(), P.Arena.empty())), 1))
+  U32.show(U32.sub(P.Arena.n(blob_sweep_ar.go(blob_sweep_blobs(), P.Arena.empty())), 1))
 
 # ---------------------------------------------------------------------------
 # AFLOAT -- `P.Arg`'s BARE-float arm, the OTHER half of the intern key. ops.py:201.
@@ -488,20 +488,20 @@ def g_mstack(n: U32) -> P.Found:
   # is an index into a FOUR-node one -- MEASURED: the src ops printed
   # `RANGE MSTACK MSTACK` and the node count printed 2, and `mstack_puts_self_first`
   # answered False. `P.Found.ar` of the previous node is the only way to carry the growth.
-  +c0 = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(4)})
-  +r = P.UOp.range_end(P.Found.ar(c0), P.Found.i(c0), [0], P.AXIS_WEAK{})
+  +c0 = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(4)}}, P.TNone{})
+  +r = P.UOp.new.shp(P.Found.ar(c0), P.OpsRANGE{}, [P.Found.i(c0)], P.ARange{[0], P.AXIS_WEAK{}}, P.TNone{}, 0)
   +ri = P.Found.i(r)
-  +b = P.UOp.const(P.Found.ar(r), P.CInt{H.i64_of_i32(1)})
+  +b = P.UOp.new(P.Found.ar(r), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{})
   +bi = P.Found.i(b)
-  +c = P.UOp.const(P.Found.ar(b), P.CInt{H.i64_of_i32(2)})
+  +c = P.UOp.new(P.Found.ar(b), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(2)}}, P.TNone{})
   g_mstack.go(n, P.Found.ar(c), ri, bi, P.Found.i(c))
 
 def t_mstack_puts_self_first() -> Bool:
   +f = g_mstack(2)
   +ar = P.Found.ar(f)
-  Bool.and(P.op_is(ar, P.Found.i(f), P.OpsMSTACK{}),
-  Bool.and(P.op_is(ar, P.Arena.src(ar, P.Found.i(f), 0), P.OpsRANGE{}),
-           P.op_is(ar, P.Arena.src(ar, P.Found.i(f), 1), P.OpsCONST{})))
+  Bool.and(P.eq_op(P.Node.op(P.Arena.node(ar, P.Found.i(f))), P.OpsMSTACK{}),
+  Bool.and(P.eq_op(P.Node.op(P.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, P.Found.i(f))), U32.to_nat(0)), 0))), P.OpsRANGE{}),
+           P.eq_op(P.Node.op(P.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, P.Found.i(f))), U32.to_nat(1)), 0))), P.OpsCONST{})))
 
 # ONE BUILD PER ROW. `g_mstack` returns a `P.Found` over an affine arena, so calling it
 # twice to get `.ar` and `.i` would read TWO arenas and print a signature over one node
@@ -649,23 +649,23 @@ def t_eqax() -> Bool:
 # facts DO match, because the flip is in the arg and not in the graph.
 # ---------------------------------------------------------------------------
 def g_rng_weak1() -> P.Found:
-  +c = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(1)})
-  P.UOp.range_end(P.Found.ar(c), P.Found.i(c), [0], P.AXIS_WEAK{})
+  +c = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{})
+  P.UOp.new.shp(P.Found.ar(c), P.OpsRANGE{}, [P.Found.i(c)], P.ARange{[0], P.AXIS_WEAK{}}, P.TNone{}, 0)
 
 def g_rng_loop1() -> P.Found:
-  +c = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(2)})
-  P.UOp.range_end(P.Found.ar(c), P.Found.i(c), [0], P.AXIS_LOOP{})
+  +c = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(2)}}, P.TNone{})
+  P.UOp.new.shp(P.Found.ar(c), P.OpsRANGE{}, [P.Found.i(c)], P.ARange{[0], P.AXIS_LOOP{}}, P.TNone{}, 0)
 
 def g_rng_dev3() -> P.Found:
-  +c = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(3)})
-  P.UOp.range_end(P.Found.ar(c), P.Found.i(c), [0], P.AXIS_DEVICE{})
+  +c = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(3)}}, P.TNone{})
+  P.UOp.new.shp(P.Found.ar(c), P.OpsRANGE{}, [P.Found.i(c)], P.ARange{[0], P.AXIS_DEVICE{}}, P.TNone{}, 0)
 
 def g_rng_loopfn() -> P.Found:
   P.UOp.loop(P.Arena.empty(), 7)
 
 def g_rng_twoid() -> P.Found:
-  +c = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(2)})
-  P.UOp.range_end(P.Found.ar(c), P.Found.i(c), [0, 1], P.AXIS_LOOP{})
+  +c = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(2)}}, P.TNone{})
+  P.UOp.new.shp(P.Found.ar(c), P.OpsRANGE{}, [P.Found.i(c)], P.ARange{[0, 1], P.AXIS_LOOP{}}, P.TNone{}, 0)
 
 # Two RANGE nodes, one arena, same end / ids / axis / tag. The only difference
 # is the tail depth. `P.Found.i` is the intern index — identity, not the depth
@@ -674,17 +674,17 @@ def g_rng_twoid() -> P.Found:
 # `P.Arena.depth(ib) == db` into this bool makes a collision print False (both
 # indices are the first node) and the row no longer moves.
 def Uc.same(+da: U32, +db: U32, +ids: List<&2, U32>) -> Bool:
-  +c = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(4)})
-  +a = P.UOp.range_shaped(P.Found.ar(c), P.Found.i(c), ids, P.AXIS_WEAK{}, da)
-  +b = P.UOp.range_shaped(P.Found.ar(a), P.Found.i(c), ids, P.AXIS_WEAK{}, db)
+  +c = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(4)}}, P.TNone{})
+  +a = P.UOp.new.shp(P.Found.ar(c), P.OpsRANGE{}, [P.Found.i(c)], P.ARange{ids, P.AXIS_WEAK{}}, P.TNone{}, da)
+  +b = P.UOp.new.shp(P.Found.ar(a), P.OpsRANGE{}, [P.Found.i(c)], P.ARange{ids, P.AXIS_WEAK{}}, P.TNone{}, db)
   U32.is_eq(P.Found.i(a), P.Found.i(b))
 
 def Uc.depth(+da: U32, +db: U32, +ids: List<&2, U32>) -> String:
-  +c = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(4)})
-  +a = P.UOp.range_shaped(P.Found.ar(c), P.Found.i(c), ids, P.AXIS_WEAK{}, da)
-  +b = P.UOp.range_shaped(P.Found.ar(a), P.Found.i(c), ids, P.AXIS_WEAK{}, db)
-  String.concat([U32.show(P.Arena.depth(P.Found.ar(b), P.Found.i(a))), ",",
-                 U32.show(P.Arena.depth(P.Found.ar(b), P.Found.i(b)))])
+  +c = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(4)}}, P.TNone{})
+  +a = P.UOp.new.shp(P.Found.ar(c), P.OpsRANGE{}, [P.Found.i(c)], P.ARange{ids, P.AXIS_WEAK{}}, P.TNone{}, da)
+  +b = P.UOp.new.shp(P.Found.ar(a), P.OpsRANGE{}, [P.Found.i(c)], P.ARange{ids, P.AXIS_WEAK{}}, P.TNone{}, db)
+  String.concat([U32.show(P.Node.d(P.Arena.node(P.Found.ar(b), P.Found.i(a)))), ",",
+                 U32.show(P.Node.d(P.Arena.node(P.Found.ar(b), P.Found.i(b))))])
 
 # --- THE AXIS CPYTHON LANE. Row order matches `.agents/slop/ops-oracle.py` EXACTLY and
 # --- the gate is a byte diff, so a row added on one side and not the other is a diff and
@@ -800,9 +800,9 @@ def AxTypes.of(m: Maybe<&2, P.AxisType>) -> String:
 def t_rng_row(+nm: String, +ar: P.Arena, +self: U32) -> IO(Unit):
   do IO<Unit>:
     P.srow("rng_" ++ nm, P.Rng.sig(ar, self))
-    P.srow("rngarg_" ++ nm, Rng.arg(P.Arena.arg(ar, self)))
-    P.srow("axid_" ++ nm, AxIds.of(P.UOp.axis_id(P.Arena.arg(ar, self))))
-    P.srow("axt_" ++ nm, AxTypes.of(P.UOp.axis_type(P.Arena.arg(ar, self))))
+    P.srow("rngarg_" ++ nm, Rng.arg(P.Node.arg(P.Arena.node(ar, self))))
+    P.srow("axid_" ++ nm, AxIds.of(P.UOp.axis_id(P.Node.arg(P.Arena.node(ar, self)))))
+    P.srow("axt_" ++ nm, AxTypes.of(P.UOp.axis_type(P.Node.arg(P.Arena.node(ar, self)))))
 
 # ONE BUILD PER ROW, one def per fixture. `g_rng_*` returns a `P.Found` over an affine
 # arena, so `main` cannot call it twice to get `.ar` and `.i`: the two calls build two
@@ -874,39 +874,39 @@ def Bsl.op_in(+ar: P.Arena, +self: U32, want: List<&2, P.Op>) -> Bool:
 # with CONST(2). A range's end is a src of its own, which is why there are three
 # CONSTs here and not two.
 def g_bsl_chain() -> P.Found:
-  +c0 = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(0)})
-  +c1 = P.UOp.const(P.Found.ar(c0), P.CInt{H.i64_of_i32(1)})
-  +c2 = P.UOp.const(P.Found.ar(c1), P.CInt{H.i64_of_i32(2)})
-  +r0 = P.UOp.range_end(P.Found.ar(c2), P.Found.i(c1), [0], P.AXIS_LOOP{})
-  +a0 = P.UOp.alu(P.Found.ar(r0), P.OpsADD{}, [P.Found.i(r0), P.Found.i(c0)])
-  P.UOp.alu(P.Found.ar(a0), P.OpsADD{}, [P.Found.i(a0), P.Found.i(c2)])
+  +c0 = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(0)}}, P.TNone{})
+  +c1 = P.UOp.new(P.Found.ar(c0), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{})
+  +c2 = P.UOp.new(P.Found.ar(c1), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(2)}}, P.TNone{})
+  +r0 = P.UOp.new.shp(P.Found.ar(c2), P.OpsRANGE{}, [P.Found.i(c1)], P.ARange{[0], P.AXIS_LOOP{}}, P.TNone{}, 0)
+  +a0 = P.UOp.new(P.Found.ar(r0), P.OpsADD{}, [P.Found.i(r0), P.Found.i(c0)], P.ANone{}, P.TNone{})
+  P.UOp.new(P.Found.ar(a0), P.OpsADD{}, [P.Found.i(a0), P.Found.i(c2)], P.ANone{}, P.TNone{})
 
 # CALL(ADD(CONST(1), CONST(2)), CONST(9)). The BODY is src[0] and
 # `src_without_body` is `src[1:]`, so the three body nodes are not in the slice.
 def g_bsl_call() -> P.Found:
-  +c1 = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(1)})
-  +c2 = P.UOp.const(P.Found.ar(c1), P.CInt{H.i64_of_i32(2)})
-  +c9 = P.UOp.const(P.Found.ar(c2), P.CInt{H.i64_of_i32(9)})
-  +b = P.UOp.alu(P.Found.ar(c9), P.OpsADD{}, [P.Found.i(c1), P.Found.i(c2)])
+  +c1 = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{})
+  +c2 = P.UOp.new(P.Found.ar(c1), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(2)}}, P.TNone{})
+  +c9 = P.UOp.new(P.Found.ar(c2), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(9)}}, P.TNone{})
+  +b = P.UOp.new(P.Found.ar(c9), P.OpsADD{}, [P.Found.i(c1), P.Found.i(c2)], P.ANone{}, P.TNone{})
   P.UOp.new(P.Found.ar(b), P.OpsCALL{}, [P.Found.i(b), P.Found.i(c9)], P.ACall{P.CallInfo.of()}, P.TNone{})
 
 # ADD(CALL(..), CONST(2)) -- the same CALL, one level down.
 def g_bsl_nest() -> P.Found:
-  +c1 = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(1)})
-  +c2 = P.UOp.const(P.Found.ar(c1), P.CInt{H.i64_of_i32(2)})
-  +c9 = P.UOp.const(P.Found.ar(c2), P.CInt{H.i64_of_i32(9)})
-  +b = P.UOp.alu(P.Found.ar(c9), P.OpsADD{}, [P.Found.i(c1), P.Found.i(c2)])
+  +c1 = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{})
+  +c2 = P.UOp.new(P.Found.ar(c1), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(2)}}, P.TNone{})
+  +c9 = P.UOp.new(P.Found.ar(c2), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(9)}}, P.TNone{})
+  +b = P.UOp.new(P.Found.ar(c9), P.OpsADD{}, [P.Found.i(c1), P.Found.i(c2)], P.ANone{}, P.TNone{})
   +cl = P.UOp.new(P.Found.ar(b), P.OpsCALL{}, [P.Found.i(b), P.Found.i(c9)], P.ACall{P.CallInfo.of()}, P.TNone{})
-  P.UOp.alu(P.Found.ar(cl), P.OpsADD{}, [P.Found.i(cl), P.Found.i(c2)])
+  P.UOp.new(P.Found.ar(cl), P.OpsADD{}, [P.Found.i(cl), P.Found.i(c2)], P.ANone{}, P.TNone{})
 
 # BACKEDGE(RANGE(DEVICE, 0), CONST(0), RANGE(DEVICE, 0)) -- ops.py:617's
 # `self.backedge(loop, cond)` with `cond` the same node as `self`, so the walk
 # meets the RANGE twice and the shared node must appear ONCE.
 def g_bsl_backedge() -> P.Found:
-  +c0 = P.UOp.const(P.Arena.empty(), P.CInt{H.i64_of_i32(0)})
-  +c1 = P.UOp.const(P.Found.ar(c0), P.CInt{H.i64_of_i32(1)})
-  +r = P.UOp.range_end(P.Found.ar(c1), P.Found.i(c1), [0], P.AXIS_DEVICE{})
-  P.UOp.backedge(P.Found.ar(r), P.Found.i(r), P.Found.i(c0), P.Found.i(r))
+  +c0 = P.UOp.new(P.Arena.empty(), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(0)}}, P.TNone{})
+  +c1 = P.UOp.new(P.Found.ar(c0), P.OpsCONST{}, Nil{}, P.APy{P.CInt{H.i64_of_i32(1)}}, P.TNone{})
+  +r = P.UOp.new.shp(P.Found.ar(c1), P.OpsRANGE{}, [P.Found.i(c1)], P.ARange{[0], P.AXIS_DEVICE{}}, P.TNone{}, 0)
+  P.UOp.new(P.Found.ar(r), P.OpsBACKEDGE{}, [P.Found.i(r), P.Found.i(c0), P.Found.i(r)], P.ANone{}, P.TNone{})
 
 # ONE PURE DEF PER ROW, named after the row, because a `do IO<Unit>` block can
 # only bind an `IO` -- so the arena has to be built in a def BODY. That is the
@@ -1263,7 +1263,7 @@ def s5.dr.of(+ar: P.Arena, xs: List<&2, U32>) -> String:
   match xs:
     case Nil{}: "-"
     case +h <> _:
-      String.concat([P.s5.name(ar, h), ":", s5.maybe_i64(s5.cend.of(P.Arena.arg(ar, P.Arena.src(ar, h, 0))))])
+      String.concat([P.s5.name(ar, h), ":", s5.maybe_i64(s5.cend.of(P.Node.arg(P.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, h)), U32.to_nat(0)), 0)))))])
 
 def s5.dr(d: P.DRng) -> String:
   match d:
@@ -1288,11 +1288,11 @@ def s5.gate(+ar: P.Arena) -> IO(Unit):
 # re-labelling of the fixtures. The arithmetic being easy is exactly why it needs
 # a row.
 def s5.idx(+ar: P.Arena, +f: P.S5) -> IO(Unit):
-  P.srow("s5_idx", String.concat([P.Ops.name(P.Arena.op(ar, P.S5.c(f))), ",",
-    P.Ops.name(P.Arena.op(ar, P.S5.b(f))), ",", P.Ops.name(P.Arena.op(ar, P.S5.p(f))), ",",
-    P.Ops.name(P.Arena.op(ar, P.S5.a(f))), ",", P.Ops.name(P.Arena.op(ar, P.S5.r1(f))), ",",
-    P.Ops.name(P.Arena.op(ar, P.S5.r2(f))), ",", P.Ops.name(P.Arena.op(ar, P.S5.us(f))), ",",
-    P.Ops.name(P.Arena.op(ar, P.S5.bc(f))), ",", P.Ops.name(P.Arena.op(ar, P.S5.af(f)))]))
+  P.srow("s5_idx", String.concat([P.Ops.name(P.Node.op(P.Arena.node(ar, P.S5.c(f)))), ",",
+    P.Ops.name(P.Node.op(P.Arena.node(ar, P.S5.b(f)))), ",", P.Ops.name(P.Node.op(P.Arena.node(ar, P.S5.p(f)))), ",",
+    P.Ops.name(P.Node.op(P.Arena.node(ar, P.S5.a(f)))), ",", P.Ops.name(P.Node.op(P.Arena.node(ar, P.S5.r1(f)))), ",",
+    P.Ops.name(P.Node.op(P.Arena.node(ar, P.S5.r2(f)))), ",", P.Ops.name(P.Node.op(P.Arena.node(ar, P.S5.us(f)))), ",",
+    P.Ops.name(P.Node.op(P.Arena.node(ar, P.S5.bc(f)))), ",", P.Ops.name(P.Node.op(P.Arena.node(ar, P.S5.af(f))))]))
 
 
 
@@ -1318,7 +1318,7 @@ def clike.val(x: P.CLike) -> P.Const:
 def UOp.ufix.of(ar: P.Arena, hit: Maybe<&2, U32>, v: P.Const) -> P.Found:
   match hit:
     case Some{u}: P.Found{ar, u}
-    case None{}: P.UOp.const(ar, v)
+    case None{}: P.UOp.new(ar, P.OpsCONST{}, Nil{}, P.APy{v}, P.TNone{})
 def UOp.ufix.of2(ar: P.Arena, +x: P.CLike) -> P.Found:
   UOp.ufix.of(ar, clike.uop_of(x), clike.val(x))
 
@@ -1336,7 +1336,7 @@ def UOp.body.of(op: P.Op, src0: U32) -> Maybe<&2, U32>:
     case _: None{}
 
 def UOp.body(+ar: P.Arena, +self: U32) -> Maybe<&2, U32>:
-  UOp.body.of(P.Arena.op(ar, self), P.Arena.src0(ar, self))
+  UOp.body.of(P.Node.op(P.Arena.node(ar, self)), Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, self)), U32.to_nat(0)), 0))
 
 # `is_inline_call` -- ops.py:567. `self.op is Ops.CALL and self.body.op is
 # Ops.SINK and self.body.arg is None and not self.arg.precompile`. FOUR conjuncts
@@ -1369,10 +1369,10 @@ def UOp.is_inline_call.of(heads: Bool, barg: P.Arg, +arg: P.Arg) -> Maybe<&2, Bo
     case False{}: Some{False{}}
 
 def UOp.is_inline_call(+ar: P.Arena, +self: U32) -> Maybe<&2, Bool>:
-  +b = P.Arena.src0(ar, self)
+  +b = Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, self)), U32.to_nat(0)), 0)
   UOp.is_inline_call.of(
-    Bool.and(P.eq_op(P.Arena.op(ar, self), P.OpsCALL{}), P.eq_op(P.Arena.op(ar, b), P.OpsSINK{})),
-    P.Arena.arg(ar, b), P.Arena.arg(ar, self))
+    Bool.and(P.eq_op(P.Node.op(P.Arena.node(ar, self)), P.OpsCALL{}), P.eq_op(P.Node.op(P.Arena.node(ar, b)), P.OpsSINK{})),
+    P.Node.arg(P.Arena.node(ar, b)), P.Node.arg(P.Arena.node(ar, self)))
 
 # ===========================================================================
 # the counter -- `collections.Counter` over node lists, as a list of pairs.
@@ -1622,7 +1622,7 @@ def UOp.huo.bor(arg: P.Arg) -> Bool:
 
 def UOp.huo.at(fuel: Nat, +ar: P.Arena, x: U32) -> Bool:
   +b = P.UOp.unsharded_base(fuel, ar, x)
-  Bool.and(P.eq_op(P.Arena.op(ar, b), P.OpsALLOC{}), UOp.huo.bor(P.Arena.arg(ar, b)))
+  Bool.and(P.eq_op(P.Node.op(P.Arena.node(ar, b)), P.OpsALLOC{}), UOp.huo.bor(P.Node.arg(P.Arena.node(ar, b))))
 
 # `Bool.or` does not short-circuit, so the whole list is walked even once the
 # answer is known. That is not an optimisation miss: it is what makes the fold's
@@ -1641,7 +1641,7 @@ def UOp.has_unbound_outputs.of(op: P.Op, fuel: Nat, ar: P.Arena, xs: List<&2, U3
     case _: False{}
 
 def UOp.has_unbound_outputs(fuel: Nat, +ar: P.Arena, +self: U32) -> Bool:
-  UOp.has_unbound_outputs.of(P.Arena.op(ar, self), fuel, ar, P.Arena.src_from(ar, self, 1))
+  UOp.has_unbound_outputs.of(P.Node.op(P.Arena.node(ar, self)), fuel, ar, P.Arena.src_from(ar, self, 1))
 
 
 def sg.unbound.rows(+ar: P.Arena) -> IO(Unit):
@@ -1707,8 +1707,8 @@ def sg.seps(ar: P.Arena, xs: List<&2, U32>) -> String: P.s5.seps(ar, xs)
 # it. That is the whole of what `sg_cconst_i32` is for, and it is why this def
 # takes the `P.Found` rather than the caller's arena.
 def sg.minted.of(+ar: P.Arena, +f: P.Found) -> String:
-  String.concat([P.Ops.name(P.Arena.op(ar, P.Found.i(f))), "/", sg.seps(ar, P.Arena.srcs(ar, P.Found.i(f))),
-    " ", P.sg.ctor(P.Arena.arg(ar, P.Found.i(f))), " t=", P.sg.tag(P.Arena.tag(ar, P.Found.i(f)))])
+  String.concat([P.Ops.name(P.Node.op(P.Arena.node(ar, P.Found.i(f)))), "/", sg.seps(ar, P.Node.src(P.Arena.node(ar, P.Found.i(f)))),
+    " ", P.sg.ctor(P.Node.arg(P.Arena.node(ar, P.Found.i(f)))), " t=", P.sg.tag(P.Node.tag(P.Arena.node(ar, P.Found.i(f))))])
 
 def sg.minted.go(ar: P.Arena, f: P.Found) -> String: sg.minted.of(ar, f)
 
@@ -1726,7 +1726,7 @@ def sg.minted.row(nm: String, +f: P.Found) -> IO(Unit): P.srow(nm, sg.minted.go(
 # reason the exception's name is in the row.
 def sg.maybe.go(hit: Maybe<&2, U32>, ar: P.Arena) -> String:
   match hit:
-    case Some{i}: String.concat(["some:", P.Ops.name(P.Arena.op(ar, i))])
+    case Some{i}: String.concat(["some:", P.Ops.name(P.Node.op(P.Arena.node(ar, i)))])
     case None{}: "none:RuntimeError"
 
 def sg.pre.go(hit: Maybe<&2, Bool>) -> String:
@@ -1740,12 +1740,12 @@ def sg.pre.go(hit: Maybe<&2, Bool>) -> String:
 # `body.arg is None`, `add` is `op is CALL`, and `cfun` is the AttributeError.
 def sg.invalid.isinv.of(+f: P.Found) -> Bool: P.UOp.is_invalid(P.Found.ar(f), P.Found.i(f))
 
-def sg.invalid.isinv(ar: P.Arena) -> Bool: sg.invalid.isinv.of(P.UOp.invalid(ar))
+def sg.invalid.isinv(ar: P.Arena) -> Bool: sg.invalid.isinv.of(P.UOp.new(ar, P.OpsCONST{}, Nil{}, P.APy{P.CInvalid{}}, P.TNone{}))
 
 def sg.idx.go(+ar: P.Arena, xs: List<&2, U32>, acc: String) -> String:
   match xs:
     case Nil{}: acc
-    case h <> t: sg.idx.go(ar, t, String.concat([acc, P.Ops.name(P.Arena.op(ar, h)), ","]))
+    case h <> t: sg.idx.go(ar, t, String.concat([acc, P.Ops.name(P.Node.op(P.Arena.node(ar, h))), ","]))
 
 def sg.idx.of(ar: P.Arena) -> String: sg.idx.go(ar, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26], "")
 
@@ -1753,7 +1753,7 @@ def sg.idx.str(ar: P.Arena) -> String: sg.idx.of(ar)
 
 def sg.idx.tail(ar: P.Arena) -> IO(Unit): P.srow("sg_idx", sg.idx.str(ar))
 
-def sg.ufix.name(+f: P.Found) -> String: P.Ops.name(P.Arena.op(P.Found.ar(f), P.Found.i(f)))
+def sg.ufix.name(+f: P.Found) -> String: P.Ops.name(P.Node.op(P.Arena.node(P.Found.ar(f), P.Found.i(f))))
 
 # THE INDEX ROW. Every fixture's index is its POSITION in the literal node list
 # above and this prints the op name of each in that order, so a miscount is a
@@ -1773,7 +1773,7 @@ def sg.index.rows2(+ar: P.Arena) -> IO(Unit):
     c : Unit <- sg.minted.row("sg_store_gate", P.UOp.store(ar, 5, 1, Some{2}))
     d : Unit <- sg.minted.row("sg_native_none", P.UOp.native(ar, "x", False{}, None{}))
     g : Unit <- sg.minted.row("sg_native_src", P.UOp.native(ar, "x", False{}, Some{6}))
-    h : Unit <- sg.minted.row("sg_wmma", P.UOp.wmma(ar, 5, 1, 6, [16, 16, 16], S.int32(), 32, None{}))
+    h : Unit <- sg.minted.row("sg_wmma", P.UOp.new(ar, P.OpsWMMA{}, [5, 1, 6], P.AWmma{[16, 16, 16], S.int32(), 32, None{}}, P.TNone{}))
     i : Unit <- sg.ufix.rows(ar)
     sg.idx.tail(ar)
 
@@ -1802,7 +1802,7 @@ def sg.index.rows(+ar: P.Arena) -> IO(Unit):
 
 def sg.const.of(+ar: P.Arena) -> IO(Unit):
   do IO<Unit>:
-    x : Unit <- sg.minted.row("sg_invalid", P.UOp.invalid(ar))
+    x : Unit <- sg.minted.row("sg_invalid", P.UOp.new(ar, P.OpsCONST{}, Nil{}, P.APy{P.CInvalid{}}, P.TNone{}))
     row("sg_isinv_ci", sg.invalid.isinv(ar))
 
 # `sg_reduce_none` is the row the `AReduce` normalisation cannot be dropped from: a
@@ -1913,11 +1913,11 @@ def s5.movers.rest(+ar: P.Arena) -> IO(Unit):
 
 def s5.movers(+ar: P.Arena) -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- s5.minted.row("s5_barrier", P.UOp.barrier(ar, 2, Nil{}))
-    b : Unit <- s5.minted.row("s5_bufferize", P.UOp.bufferize(ar, 2, Nil{}))
-    c : Unit <- s5.minted.row("s5_bufferize_arg", P.UOp.bufferize(ar, 2, [1]))
-    d : Unit <- s5.minted.row("s5_allreduce", P.UOp.allreduce(ar, 4, P.OpsADD{}, S.Dn{[1, 1]}))
-    e : Unit <- s5.minted.row("s5_mselect", P.UOp.mselect(ar, 2, 0))
+    a : Unit <- s5.minted.row("s5_barrier", P.UOp.new(ar, P.OpsBARRIER{}, List.append(&2, U32, [2], Nil{}), P.ABad{}, P.TNone{}))
+    b : Unit <- s5.minted.row("s5_bufferize", P.UOp.new(ar, P.OpsSTAGE{}, List.append(&2, U32, [2], Nil{}), P.ABad{}, P.TNone{}))
+    c : Unit <- s5.minted.row("s5_bufferize_arg", P.UOp.new(ar, P.OpsSTAGE{}, List.append(&2, U32, [2], [1]), P.ABad{}, P.TNone{}))
+    d : Unit <- s5.minted.row("s5_allreduce", P.UOp.new(ar, P.OpsALLREDUCE{}, [4], P.AAllred{P.OpsADD{}, S.Dn{[1, 1]}}, P.TNone{}))
+    e : Unit <- s5.minted.row("s5_mselect", P.UOp.new(ar, P.OpsMSELECT{}, [2], P.AInt{0}, P.TNone{}))
     s5.movers.rest(ar)
 
 # ONE entry point for the whole block, so `main` gets one line and the fuel is
@@ -2081,8 +2081,8 @@ def vr.expr.rows(+ar: P.Arena) -> IO(Unit):
 # the index out of ITS OWN arena gets the bottom, which is a NOOP. The `rra_arena`
 # row reads the op from the RETURNED arena on purpose.
 def rra.hit(fuel: Nat, +ar: P.Arena, rb: U32, +st: U32) -> Bool:
-  Bool.and(P.eq_op(P.Arena.op(ar, st), P.OpsSTORE{}),
-    U32.is_eq(P.UOp.unsharded_base(fuel, ar, P.Arena.src(ar, st, 0)), rb))
+  Bool.and(P.eq_op(P.Node.op(P.Arena.node(ar, st)), P.OpsSTORE{}),
+    U32.is_eq(P.UOp.unsharded_base(fuel, ar, Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, st)), U32.to_nat(0)), 0)), rb))
 
 # THE FILTER, and it is ONE def rather than three. The first draft split it into
 # `filter.go` / `at` / `put` so each `match` would scrutinise a binder -- and that is
@@ -2130,7 +2130,7 @@ def rra.one(+stores: List<&2, U32>) -> Maybe<&2, U32>:
 def rra.pick(isparam: Bool, +ar: P.Arena, r: U32, st: U32) -> P.Found:
   match isparam:
     case True{}: P.UOp.after(ar, r, [st])
-    case False{}: P.Found{ar, P.Arena.src(ar, st, 1)}
+    case False{}: P.Found{ar, Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(ar, st)), U32.to_nat(1)), 0)}
 
 # The `Maybe` from `rra.one` is a COMPUTED value, so the `match` that opens it lives
 # in a def that RECEIVES it. `done` does not call back, so this is one-directional
@@ -2138,11 +2138,11 @@ def rra.pick(isparam: Bool, +ar: P.Arena, r: U32, st: U32) -> P.Found:
 def rra.done(+ar: P.Arena, r: U32, rb: U32, hit: Maybe<&2, U32>) -> Maybe<&2, P.Found>:
   match hit:
     case None{}: None{}
-    case Some{st}: Some{rra.pick(P.eq_op(P.Arena.op(ar, rb), P.OpsPARAM{}), ar, r, st)}
+    case Some{st}: Some{rra.pick(P.eq_op(P.Node.op(P.Arena.node(ar, rb)), P.OpsPARAM{}), ar, r, st)}
 
 def resolve_returned_after(+fuel: Nat, +ar: P.Arena, +r: U32, t: U32) -> Maybe<&2, P.Found>:
   +rb = P.UOp.unsharded_base(fuel, ar, r)
-  +stores = rra.filter.go(fuel, ar, P.Arena.srcs(ar, t), Nil{}, rb)
+  +stores = rra.filter.go(fuel, ar, P.Node.src(P.Arena.node(ar, t)), Nil{}, rb)
   rra.done(ar, r, rb, rra.one(stores))
 
 # ==== the `rra_*` fixture and rows =========================================
@@ -2222,7 +2222,7 @@ def rra.arena() -> P.Arena:
 # it PRINTS as `Ops.NOOP`.
 def rra.show(m: Maybe<&2, P.Found>) -> String:
   match m:
-    case Some{+f}: String.concat(["some:", P.Ops.name(P.Arena.op(P.Found.ar(f), P.Found.i(f)))])
+    case Some{+f}: String.concat(["some:", P.Ops.name(P.Node.op(P.Arena.node(P.Found.ar(f), P.Found.i(f))))])
     case None{}: "none"
 
 def rra.row(nm: String, +ar: P.Arena, r: U32, t: U32) -> IO(Unit):
@@ -2239,11 +2239,11 @@ def rra.row(nm: String, +ar: P.Arena, r: U32, t: U32) -> IO(Unit):
 # arena happened to be that size.
 def rra.next(base: U32, hit: Maybe<&2, P.Found>) -> String:
   match hit:
-    case Some{+f}: U32.show(U32.sub(P.Arena.next(P.Found.ar(f)), base))
+    case Some{+f}: U32.show(U32.sub(P.Arena.n(P.Found.ar(f)), base))
     case None{}: "none"
 
 def rra.count(+ar: P.Arena, r: U32, t: U32) -> String:
-  rra.next(P.Arena.next(ar), resolve_returned_after(P.Arena.budget(ar), ar, r, t))
+  rra.next(P.Arena.n(ar), resolve_returned_after(P.Arena.budget(ar), ar, r, t))
 
 # rra_val and rra_param are a PAIR and neither is worth having alone. Both have
 # exactly one matching store; they differ only in whether `r.unsharded_base.op` is
@@ -2339,12 +2339,12 @@ def vrn_f7(p: P.ParamArg) -> S.Addr:
 
 def vrn_row(nm: String, +f: P.Found) -> IO(Unit):
   +ar = P.Found.ar(f)
-  +p = vrn_pa_of(P.Arena.arg(ar, P.Found.i(f)))
+  +p = vrn_pa_of(P.Node.arg(P.Arena.node(ar, P.Found.i(f))))
   P.srow(nm, String.concat([
     "slot=", Bool.pick(String, U32.is_eq(P.ParamArg.slot(p), P.ParamArg.no_slot()), "-1", U32.show(P.ParamArg.slot(p))),
     " name=", vrn_opts(vrn_f3(p)), " addr=", vrn_addr_name(vrn_f7(p)),
     " lo=", vrn_lo(vrn_f4(p)), " hi=", vrn_hi(vrn_f4(p)),
-    " nsrc=", U32.show(P.Arena.nsrc(ar, P.Found.i(f)))]))
+    " nsrc=", U32.show(U32.from_nat(List.length(&2, U32, P.Node.src(P.Arena.node(ar, P.Found.i(f))))))]))
 
 def vrn_rows(+ar: P.Arena) -> IO(Unit):
   do IO<Unit>:
@@ -2510,7 +2510,7 @@ def vals.alu.put.of(is_alu: Bool, h: U32, acc: List<&2, U32>) -> List<&2, U32>:
     case False{}: acc
 
 def vals.alu.put(ar: P.Arena, +h: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  vals.alu.put.of(P.pa.is_alu.of(P.Arena.arg(ar, h)), h, acc)
+  vals.alu.put.of(P.pa.is_alu.of(P.Node.arg(P.Arena.node(ar, h))), h, acc)
 
 def vals.alu.go(+ar: P.Arena, xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
@@ -2659,7 +2659,7 @@ def vd_rows(+ar: P.Arena) -> IO(Unit):
 # ===========================================================================
 
 def fs.srcs(ar: P.Arena, u: U32) -> List<&2, U32>:
-  P.Arena.srcs(ar, u)
+  P.Node.src(P.Arena.node(ar, u))
 
 # the PARAM list holds `P.PSlot` and not the node INDEX, because the sort key is
 # the PARAM's SLOT and `List.sort`'s comparator must be a TOP-LEVEL DEF: a
@@ -2974,7 +2974,7 @@ def UOp.set.end(e: Maybe<&2, List<&2, U32>>) -> List<&2, U32>:
 def UOp.set(+ar: P.Arena, +self: U32, val: U32, end: Maybe<&2, List<&2, U32>>) -> P.Found:
   +s = P.UOp.store(ar, self, val, None{})
   +e = P.UOp.end(P.Found.ar(s), P.Found.i(s), UOp.set.end(end))
-  P.UOp.after(P.Found.ar(e), P.Arena.src(P.Found.ar(s), self, 0), [P.Found.i(e)])
+  P.UOp.after(P.Found.ar(e), Maybe.default(&2, U32, List.get(&2, U32, P.Node.src(P.Arena.node(P.Found.ar(s), self)), U32.to_nat(0)), 0), [P.Found.i(e)])
 
 # ==== the `set_*` fixture and rows =========================================
 #
@@ -3035,11 +3035,11 @@ def set_deep.go(+ar: P.Arena, xs: List<&2, U32>, +acc: String, first: Bool) -> S
   match xs:
     case Nil{}: acc
     case +i <> t:
-      set_deep.go(ar, t, Bool.pick(String, first, String.concat([acc, P.Ops.name(P.Arena.op(ar, i))]),
-        String.concat([acc, " ", P.Ops.name(P.Arena.op(ar, i))])), False{})
+      set_deep.go(ar, t, Bool.pick(String, first, String.concat([acc, P.Ops.name(P.Node.op(P.Arena.node(ar, i)))]),
+        String.concat([acc, " ", P.Ops.name(P.Node.op(P.Arena.node(ar, i)))])), False{})
 
 def set_deep(+ar: P.Arena, +i: U32) -> String:
-  String.concat([P.Ops.name(P.Arena.op(ar, i)), "(", set_deep.go(ar, P.Arena.srcs(ar, i), "", True{}), ")"])
+  String.concat([P.Ops.name(P.Node.op(P.Arena.node(ar, i))), "(", set_deep.go(ar, P.Node.src(P.Arena.node(ar, i)), "", True{}), ")"])
 
 def set_row(nm: String, +ar: P.Arena, subj: U32, val: U32, end: Maybe<&2, List<&2, U32>>) -> IO(Unit):
   +f = UOp.set(ar, subj, val, end)

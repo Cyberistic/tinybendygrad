@@ -36,7 +36,7 @@ def kuconv.dt.go(fuel: Nat, +ar: O.Arena, +tb: F.Table, +a: U32) -> S.Dt:
     case 1n+p:
       +m = F.fold.dt(ar, tb, a)
       Bool.pick(S.Dt, kuconv.mb_some(m), Maybe.default(&2, S.Dt, m, S.void()),
-                kuconv.dt.go(p, ar, tb, O.Arena.src0(ar, a)))
+                kuconv.dt.go(p, ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, a)), U32.to_nat(0)), 0)))
 
 def kuconv.dt(+fx: F.Folded, a: U32) -> S.Dt:
   kuconv.dt.go(O.Arena.budget(F.Folded.ar(fx)), F.Folded.ar(fx), F.Folded.t(fx), a)
@@ -94,7 +94,7 @@ def kuconv.arg.of(nm: U32, dt: S.Dt, arg: O.Arg) -> C.KUArg:
     case _: C.KANone{}
 
 def kuconv.arg(+ar: O.Arena, +fx: F.Folded, a: U32, nm: U32, dt: S.Dt) -> C.KUArg:
-  kuconv.arg.of(nm, dt, O.Arena.arg(ar, a))
+  kuconv.arg.of(nm, dt, O.Node.arg(O.Arena.node(ar, a)))
 
 # ANSWERS `(ssimplify(self),)` FOR AN EXPRESSION (`ops.py:783-786`).  A FOLD
 def ku_c.src(+done: List<&2, C.KU>, p: U32) -> Maybe<&2, C.KU>:
@@ -237,7 +237,7 @@ def ku_c.inc(hit: Bool, acc: U32) -> U32:
 def ku_c.cc.go(+ar: O.Arena, +ix: List<&2, U32>, +u: U32, acc: U32) -> U32:
   match ix:
     case Nil{}: acc
-    case x <> t: ku_c.cc.go(ar, t, u, ku_c.inc(ku_c.has(O.Arena.srcs(ar, x), u), acc))
+    case x <> t: ku_c.cc.go(ar, t, u, ku_c.inc(ku_c.has(O.Node.src(O.Arena.node(ar, x)), u), acc))
 
 def ku_c.cc(+ar: O.Arena, +ix: List<&2, U32>, u: U32) -> U32: ku_c.cc.go(ar, ix, u, 0)
 
@@ -261,13 +261,13 @@ def ku_c.go(+rest: List<&2, C.KU>, +done: List<&2, C.KU>) -> List<&2, C.KU>:
 
 def kuconv.ku(+fx: F.Folded, +ix: List<&2, U32>, +a: U32) -> C.KU:
   +ar = F.Folded.ar(fx)
-  +op = O.Arena.op(ar, a)
+  +op = O.Node.op(O.Arena.node(ar, a))
   +dt = kuconv.dt(fx, a)
   +ad = kuconv.addr(fx, a)
   +sh = kuconv.shape(fx, a)
   +nm = kuconv.numel(sh)
   +ag = kuconv.arg(ar, fx, a, nm, dt)
-  +ss = kuconv.srcs(ix, O.Arena.srcs(ar, a))
+  +ss = kuconv.srcs(ix, O.Node.src(O.Arena.node(ar, a)))
   +cc = ku_c.cc(ar, ix, a)
   C.KU{op, dt, ad, nm, sh, ag, ss, cc}
 

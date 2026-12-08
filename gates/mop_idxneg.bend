@@ -40,7 +40,7 @@ def row(nm: String, v: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", v]))
 
 def const(ar: O.Arena, v: H.I64) -> O.Found:
-  O.UOp.const(ar, O.CInt{v})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{v}}, O.TNone{})
 
 # STACK(CONST 3, CONST 5, CONST 7) -- THREE elements, so `-1` is the LAST and `-3` is the
 # FIRST, and `-4` is out of range on both ends.
@@ -79,7 +79,7 @@ def val_of(h: M.Hop) -> String:
   match h:
     case M.Hop{har, ix}:
       +i = ix
-      val_of.at(O.UOp.is_none(i), har, i)
+      val_of.at(U32.is_zero(i), har, i)
 
 def mcl(k: H.I64) -> String:
   +f = idx(k)

@@ -45,7 +45,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # `CMPEQ(MUL, CONST)` where CPython has `CMPEQ(CONST, CONST)` -- one node, wrong srcs, right
 # count, invisible to every row here).
 def mk_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -53,19 +53,19 @@ def mk_tensor() -> T.Tensor:
 def row_isfinite_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_isfinite(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{})
 
 # Top arg: None (every ALU node carries ANone).
 def row_isfinite_arg() -> Bool:
   +t = mk_tensor()
   +r = T.tn_isfinite(t)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 # Top has 2 srcs: the (OR or CAST-wrapping-OR) and the CONST{False}.
 def row_isfinite_top_srcs() -> Bool:
   +t = mk_tensor()
   +r = T.tn_isfinite(t)
-  U32.is_eq(O.Arena.nsrc(T.Tensor.ar(r), T.Tensor.u(r)), 2)
+  U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))))), 2)
 
 def row_isfinite_reachable() -> Bool:
   True{}
@@ -81,14 +81,14 @@ def row_isfinite_src1_is_const() -> Bool:
   +r = T.tn_isfinite(t)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsCONST{})
 
 def row_isfinite_src1_is_not_self() -> Bool:
   +t = mk_tensor()
   +r = T.tn_isfinite(t)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  Bool.not(U32.is_eq(O.Arena.src(ar, i, 1), i))
+  Bool.not(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0), i))
 
 # WHAT THIS GATE DOES NOT SEE, STATED RATHER THAN ASSUMED. `tn_isfinite.armul` builds its
 # MUL in the arena the CONST grew, and a port that built it in `eq`'s arena instead would

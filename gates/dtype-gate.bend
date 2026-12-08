@@ -43,7 +43,7 @@ def g_fix() -> P.Fix:
   +c3 = P.fx_wi(O.Arena.empty())
   +c5 = P.fx_wi2(O.Arena.empty(), c3)
   +wi = O.UOp.new(O.Found.ar(c5), O.OpsADD{}, [O.Found.i(c3), O.Found.i(c5)], O.ANone{}, O.TNone{})
-  +ch = O.UOp.const(O.Found.ar(wi), O.CFloat{1.0})
+  +ch = O.UOp.new(O.Found.ar(wi), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{1.0}}, O.TNone{})
   +wf = O.UOp.new(O.Found.ar(ch), O.OpsCAST{}, [O.Found.i(ch)], O.ADt{S.half()}, O.TNone{})
   +ci = O.UOp.new(O.Found.ar(wf), O.OpsCAST{}, [O.Found.i(wf)], O.ADt{S.int32()}, O.TNone{})
   +ub = O.UOp.new(O.Found.ar(ci), O.OpsCAST{}, [O.Found.i(ci)], O.ADt{S.uint8()}, O.TNone{})
@@ -202,7 +202,7 @@ def same_node(+h: O.Found, want: U32) -> Bool: U32.is_eq(O.Found.i(h), want)
 
 def t_cast_same_is_self() -> Bool: same_node(P.cast_at(f_fx(g_fix()), f_wi(g_fix()), S.weakint()), f_wi(g_fix()))
 def t_cast_mints() -> Bool: Bool.not(same_node(P.cast_at(f_fx(g_fix()), f_wi(g_fix()), S.int32()), f_wi(g_fix())))
-def op_is_at(+h: O.Found, want: O.Op) -> Bool: O.eq_op(O.Arena.op(O.Found.ar(h), O.Found.i(h)), want)
+def op_is_at(+h: O.Found, want: O.Op) -> Bool: O.eq_op(O.Node.op(O.Arena.node(O.Found.ar(h), O.Found.i(h))), want)
 
 def t_cast_mint_is_cast() -> Bool: op_is_at(P.cast_at(f_fx(g_fix()), f_wi(g_fix()), S.int32()), O.OpsCAST{})
 def arg_is_dt(arg: O.Arg, want: S.Dt) -> Bool:
@@ -210,7 +210,7 @@ def arg_is_dt(arg: O.Arg, want: S.Dt) -> Bool:
     case O.ADt{dt}: P.md_dt_eq(dt, want)
     case _: False{}
 
-def arg_is(+h: O.Found, want: S.Dt) -> Bool: arg_is_dt(O.Arena.arg(O.Found.ar(h), O.Found.i(h)), want)
+def arg_is(+h: O.Found, want: S.Dt) -> Bool: arg_is_dt(O.Node.arg(O.Arena.node(O.Found.ar(h), O.Found.i(h))), want)
 
 def t_cast_target_is_arg() -> Bool: arg_is(P.cast_at(f_fx(g_fix()), f_wi(g_fix()), S.int32()), S.int32())
 # The concrete source is legal to cast, so `cast` does not refuse where `bitcast` does.
@@ -290,7 +290,7 @@ def bitcast_minted(+fx: F.Folded, +self: U32, +t: S.Dt) -> Bool:
 
 
 def xor_one(+fx: F.Folded, +self: U32, +t: S.Dt) -> U32:
-  Bool.to_u32(Bool.not(O.eq_bool(cast_minted(fx, self, t), bitcast_minted(fx, self, t))))
+  Bool.to_u32(Bool.not(Bool.not(Bool.xor(cast_minted(fx, self, t), bitcast_minted(fx, self, t)))))
 
 def xor_count.go(+fx: F.Folded, +self: U32, +ts: List<&2, S.Dt>, acc: U32) -> U32:
   match ts:

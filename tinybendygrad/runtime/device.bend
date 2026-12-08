@@ -48,7 +48,7 @@ def Lt.fx(x: Lt) -> F.Folded: match x: case Lt{ar, rs, fired, fx}: fx
 
 # THE FOLD CONTINUES OVER THE NODES THE REBUILD MINTS.
 def lt_fx(+ar: O.Arena, +fx: F.Folded) -> F.Folded:
-  F.folded.from(ar, F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
+  F.folded.from(ar, F.Folded.t(fx), O.Arena.n(F.Folded.ar(fx)))
 
 def lt_new(+l: Lt, +fx: F.Folded) -> Lt:
   Lt{Lt.ar(l), Lt.rs(l), Lt.fired(l), lt_fx(Lt.ar(l), fx)}
@@ -73,8 +73,8 @@ def lt_srcs.go(+ss: List<&2, U32>, +rs: List<&2, LateRep>, +acc: List<&2, U32>) 
     case s <> t: lt_srcs.go(t, rs, List.append(&2, U32, acc, [lt_get(rs, s)]))
 
 def lt_rebuild(+ar: O.Arena, +u: U32, +rs: List<&2, LateRep>) -> O.Found:
-  O.UOp.new(ar, O.Arena.op(ar, u), lt_srcs.go(O.Arena.srcs(ar, u), rs, Nil{}),
-            O.Arena.arg(ar, u), O.Arena.tag(ar, u))
+  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, u)), lt_srcs.go(O.Node.src(O.Arena.node(ar, u)), rs, Nil{}),
+            O.Node.arg(O.Arena.node(ar, u)), O.Node.tag(O.Arena.node(ar, u)))
 
 # `decomp/op.py:116` adds the two `ADD -> MULACC` rules only `if Ops.MULACC in ops`,
 def lt_is_mulacc(+tg: U32) -> Bool: Bool.or(U32.is_eq(tg, 14), U32.is_eq(tg, 15))
@@ -131,7 +131,7 @@ def se_wrap.go(+rs: List<&2, U32>, +ar: O.Arena, +b: U32) -> O.Found:
       se_wrap.go(t, O.Found.ar(f), O.Found.i(f))
 
 def se_end(+u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, +fx: F.Folded) -> Lt:
-  +b = lt_get(rs, O.Arena.src0(ar, u))
+  +b = lt_get(rs, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))
   +f = se_wrap.go(se_rev.go(O.Arena.src_from(ar, u, 1), Nil{}), ar, b)
   lt_put(O.Found.ar(f), u, O.Found.i(f), rs, True{}, fx)
 
@@ -150,7 +150,7 @@ def lt_pick2(c: Bool, isend: Bool, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>
     case False{}: lt_new(lt_keep(u, ar, rs, fired, fx), fx)
 
 def lt_step(+u: U32, +st: Lt) -> Lt:
-  +op = O.Arena.op(Lt.ar(st), u)
+  +op = O.Node.op(O.Arena.node(Lt.ar(st), u))
   lt_pick2(Bool.or(lt_claimed(op), O.eq_op(op, O.OpsEND{})), O.eq_op(op, O.OpsEND{}),
            u, Lt.ar(st), Lt.rs(st), Lt.fired(st), Lt.fx(st))
 
@@ -195,8 +195,8 @@ def al_subs(+rs: List<&2, LateRep>) -> List<&2, KR.Sub>:
 
 # has already recorded. No recursion: the recursion `ops.py:876-880` reads as is `op -> all-srcs -> op`,
 def al_src0_mem(+ar: O.Arena, +fm: List<&2, KR.Sub>, +u: U32) -> Bool:
-  Bool.pick(Bool, U32.is_zero(O.Arena.nsrc(ar, u)), False{},
-            KR.flag_get(fm, O.Arena.src0(ar, u)))
+  Bool.pick(Bool, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), False{},
+            KR.flag_get(fm, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))
 
 def al_bit(b: Bool) -> U32: Bool.pick(U32, b, 1, 0)
 
@@ -204,7 +204,7 @@ def al_step(+fx0: F.Folded, +u: U32, p: (Lt & List<&2, KR.Sub>)) -> (Lt & List<&
   (+st, +fm) = p
   +al = KR.pm_add_loads(fx0, Lt.ar(st), al_subs(Lt.rs(st)), fm, u)
   (al_keep(Bool.or(U32.is_zero(KR.Ker.at(al)), U32.is_eq(KR.Ker.at(al), u)), al, u, st),
-   List.append(&2, KR.Sub, fm, [KR.Sub{u, al_bit(KR.mem_flag(O.Arena.op(Lt.ar(st), u),
+   List.append(&2, KR.Sub, fm, [KR.Sub{u, al_bit(KR.mem_flag(O.Node.op(O.Arena.node(Lt.ar(st), u)),
                                                              al_src0_mem(Lt.ar(st), fm, u)))}]))
 
 def al_pass.go(+fx0: F.Folded, +us: List<&2, U32>, p: (Lt & List<&2, KR.Sub>)) -> (Lt & List<&2, KR.Sub>):
@@ -244,20 +244,20 @@ def rg_ext.n(fuel: Nat, +ar: O.Arena, +i: U32) -> U32:
   match fuel:
     case 0n: 1
     case 1n+p:
-      Bool.pick(U32, O.eq_op(O.Arena.op(ar, i), O.OpsCAST{}),
-                rg_ext.n(p, ar, O.Arena.src0(ar, i)), rg_ext.arg(O.Arena.arg(ar, i)))
+      Bool.pick(U32, O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsCAST{}),
+                rg_ext.n(p, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0)), rg_ext.arg(O.Node.arg(O.Arena.node(ar, i))))
 
 def rg_ext.pick(z: Bool, v: U32) -> U32: Bool.pick(U32, z, 1, v)
 
 def rg_ext(+ar: O.Arena, +r: U32) -> U32:
-  +v = rg_ext.n(2n, ar, O.Arena.src0(ar, r))
+  +v = rg_ext.n(2n, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(0)), 0))
   rg_ext.pick(U32.is_zero(v), v)
 
 def vms_ends.go(+ar: O.Arena, +ns: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ns:
     case Nil{}: acc
     case n <> t: vms_ends.go(ar, t, Bool.pick(List<&2, U32>,
-                   O.eq_op(O.Arena.op(ar, n), O.OpsEND{}), List.append(&2, U32, acc, [n]), acc))
+                   O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsEND{}), List.append(&2, U32, acc, [n]), acc))
 
 def vms_ends(+ar: O.Arena, +lst: List<&2, U32>) -> List<&2, U32>:
   vms_ends.go(ar, lst, Nil{})
@@ -289,7 +289,7 @@ def vms_cons.go(+ar: O.Arena, +ns: List<&2, U32>, +u: U32, +acc: List<&2, U32>) 
   match ns:
     case Nil{}: acc
     case v <> t: vms_cons.go(ar, t, u, Bool.pick(List<&2, U32>,
-                   F.mem_u32(O.Arena.srcs(ar, v), u), List.append(&2, U32, acc, [v]), acc))
+                   F.mem_u32(O.Node.src(O.Arena.node(ar, v)), u), List.append(&2, U32, acc, [v]), acc))
 
 def vms_cons(+ar: O.Arena, +ns: List<&2, U32>, +u: U32) -> List<&2, U32>:
   vms_cons.go(ar, ns, u, Nil{})
@@ -332,7 +332,7 @@ def vms_row.go(+ar: O.Arena, +rs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2
 def vms_nd.go(+ar: O.Arena, +ns: List<&2, U32>, +acc: U32) -> U32:
   match ns:
     case Nil{}: acc
-    case n <> t: vms_nd.go(ar, t, Bool.pick(U32, O.eq_op(O.Arena.op(ar, n), O.OpsEND{}),
+    case n <> t: vms_nd.go(ar, t, Bool.pick(U32, O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsEND{}),
                                           U32.add(acc, 1), acc))
 
 def vms_nd(+ar: O.Arena, +ns: List<&2, U32>) -> U32:
@@ -390,7 +390,7 @@ def vms.go(+ar: O.Arena, +es: List<&2, U32>, +ss: List<&2, List<&2, U32>>,
     case Nil{}: acc
     case u <> t:
       vms.go(ar, es, ss, ns, t, fuel, List.append(&2, U32, acc,
-        vms_one2(O.eq_op(O.Arena.op(ar, u), O.OpsRANGE{}), ar, es, ss, ns, u, fuel)))
+        vms_one2(O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsRANGE{}), ar, es, ss, ns, u, fuel)))
 
 def vms(+ar: O.Arena, +lst: List<&2, U32>) -> List<&2, U32>:
   +es = vms_ends(ar, lst)
@@ -406,7 +406,7 @@ def body_kus(+ar: O.Arena, +k: U32) -> (O.Arena & List<&2, C.KU>):
 
 
 def body_is_sink(+ar: O.Arena, +k: U32) -> Bool:
-  O.eq_op(O.Arena.op(ar, SCH.sc_src0(ar, k)), O.OpsSINK{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, SCH.sc_src0(ar, k))), O.OpsSINK{})
 
 def kern_fb(zero: Bool, k: U32, fallback: U32) -> U32:
   match zero:

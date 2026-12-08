@@ -70,7 +70,7 @@ def row(nm: String, +f: O.Found) -> IO(Unit):
   +x = F.folded(ar)
   +tb = F.Folded.t(x)
   +i = O.Found.i(f)
-  IO.print(String.concat([nm, "=", shapev(ar, F.UOp.shape(ar, tb, i)), " nsrc=", U32.show(O.Arena.nsrc(ar, i))]))
+  IO.print(String.concat([nm, "=", shapev(ar, F.fold.shape(ar, tb, i)), " nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, i)))))]))
 
 # IDENTITY: two sizes, one arena, are they the same node? CPython hash-conses a UOp
 # by (op, src, arg), so the size is in the key only if it is in `src` or in `arg`.

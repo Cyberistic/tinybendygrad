@@ -118,7 +118,7 @@ def fr_try.go(ok: Bool, +ar: O.Arena, +self: U32, +e: O.PMEntry) -> RW.Rew:
     case False{}: RW.Rew{ar, 0}
 
 def fr_try(+ar: O.Arena, +self: U32, +e: O.PMEntry) -> RW.Rew:
-  fr_try.go(Bool.and(O.pm_claimed(O.PMEntry.ops(e), ar, self),
+  fr_try.go(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(ar, self))),
                      fr_early(ar, self, O.PMEntry.rej(e))), ar, self, e)
 
 def fr_scan(rs: List<&2, O.PMEntry>, +ar: O.Arena, +self: U32, +h: RW.Rew) -> RW.Rew:
@@ -208,8 +208,8 @@ def ru_ret.of(empty: Bool, +ar: O.Arena, +self: U32, ps: List<&2, U32>) -> RW.Re
 
 def ru_scale.of(add: Bool, mul: Bool, +r: RW.Rew, bnd: U32, +ar: O.Arena) -> RW.Rew:
   match add mul:
-    case True{} False{}: RW.rew_hit(O.UOp.alu(ar, O.OpsMUL{}, [RW.Rew.at(r), bnd]))
-    case False{} True{} : RW.rew_hit(O.UOp.alu(ar, O.OpsPOW{}, [RW.Rew.at(r), bnd]))
+    case True{} False{}: RW.rew_hit(O.UOp.new(ar, O.OpsMUL{}, [RW.Rew.at(r), bnd], O.ANone{}, O.TNone{}))
+    case False{} True{} : RW.rew_hit(O.UOp.new(ar, O.OpsPOW{}, [RW.Rew.at(r), bnd], O.ANone{}, O.TNone{}))
     case _ _            : r
 
 def ru_scale.go(+rop: O.Op, ss: List<&2, U32>, +r: RW.Rew, +ar: O.Arena) -> RW.Rew:
@@ -276,21 +276,21 @@ def red(ar: O.Arena, x: U32, rngs: List<&2, U32>, rop: O.Op, na: U32) -> O.Found
   O.UOp.new(ar, O.OpsREDUCE{}, List.append(&2, U32, [x], rngs), O.AReduce{rop, na}, O.TNone{})
 
 def g() -> RW.G:
-  +c0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(0)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
-  +c2 = O.UOp.const(O.Found.ar(c1), O.CInt{H.i64_of_i32(2)})
-  +c4 = O.UOp.const(O.Found.ar(c2), O.CInt{H.i64_of_i32(4)})
-  +sp = O.UOp.special(O.Found.ar(c4), O.Found.i(c4), "0")
+  +c0 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c2 = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
+  +c4 = O.UOp.new(O.Found.ar(c2), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
+  +sp = O.UOp.new(O.Found.ar(c4), O.OpsSPECIAL{}, [O.Found.i(c4)], O.AStr{"0"}, O.TNone{})
   +buf = O.UOp.new.param(O.Found.ar(sp), O.OpsBUFFER{}, Some{4}, O.AParam{psize(Some{4})}, O.TNone{})
-  +r0 = O.UOp.range_end(O.Found.ar(buf), O.Found.i(c4), [0], O.AXIS_LOOP{})
-  +r1 = O.UOp.range_end(O.Found.ar(r0), O.Found.i(c2), [1], O.AXIS_LOOP{})
-  +r2 = O.UOp.range_end(O.Found.ar(r1), O.Found.i(c4), [2], O.AXIS_LOOP{})
+  +r0 = O.UOp.new.shp(O.Found.ar(buf), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[0], O.AXIS_LOOP{}}, O.TNone{}, 0)
+  +r1 = O.UOp.new.shp(O.Found.ar(r0), O.OpsRANGE{}, [O.Found.i(c2)], O.ARange{[1], O.AXIS_LOOP{}}, O.TNone{}, 0)
+  +r2 = O.UOp.new.shp(O.Found.ar(r1), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[2], O.AXIS_LOOP{}}, O.TNone{}, 0)
   +rd1 = red(O.Found.ar(r2), O.Found.i(c0), [O.Found.i(r0)], O.OpsADD{}, 1)
   +rd2 = red(O.Found.ar(rd1), O.Found.i(c1), [O.Found.i(r0), O.Found.i(r1)], O.OpsADD{}, 2)
   +en1 = O.UOp.new(O.Found.ar(rd2), O.OpsEND{}, [O.Found.i(rd1), O.Found.i(r0)], O.ANone{}, O.TNone{})
-  +p1 = O.UOp.range_end(O.Found.ar(en1), O.Found.i(c0), [3], O.AXIS_LOOP{})
-  +r3 = O.UOp.range_end(O.Found.ar(p1), O.Found.i(c1), [4], O.AXIS_LOOP{})
-  +mx1 = O.UOp.alu(O.Found.ar(r3), O.OpsMAX{}, [O.Found.i(c1), O.Found.i(c2)])
+  +p1 = O.UOp.new.shp(O.Found.ar(en1), O.OpsRANGE{}, [O.Found.i(c0)], O.ARange{[3], O.AXIS_LOOP{}}, O.TNone{}, 0)
+  +r3 = O.UOp.new.shp(O.Found.ar(p1), O.OpsRANGE{}, [O.Found.i(c1)], O.ARange{[4], O.AXIS_LOOP{}}, O.TNone{}, 0)
+  +mx1 = O.UOp.new(O.Found.ar(r3), O.OpsMAX{}, [O.Found.i(c1), O.Found.i(c2)], O.ANone{}, O.TNone{})
   +rd3 = red(O.Found.ar(mx1), O.Found.i(mx1), [O.Found.i(r0), O.Found.i(r1), O.Found.i(r2)], O.OpsMAX{}, 3)
   +rd4 = red(O.Found.ar(rd3), O.Found.i(c1), [O.Found.i(r0)], O.OpsADD{}, 1)
   +cal = O.UOp.new(O.Found.ar(rd4), O.OpsCALL{}, [O.Found.i(sp)], O.ANone{}, O.TNone{})
@@ -316,7 +316,7 @@ def ru_op_name.of(gone: Bool, nm: String) -> String:
     case False{}: nm
 
 def ru_op_name(+ar: O.Arena, +i: U32) -> String:
-  ru_op_name.of(O.UOp.is_none(i), O.Ops.name.of(RW.rw_op(ar, i)))
+  ru_op_name.of(U32.is_zero(i), O.Ops.name.of(RW.rw_op(ar, i)))
 
 def ru_answer(+gx: RW.G, +n: Nat) -> String:
   ru_op_name(RW.Rew.ar(ru_of(gx, n)), RW.Rew.at(ru_of(gx, n)))

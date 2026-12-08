@@ -114,7 +114,7 @@ def is_invalid_of(a: O.Arg, op: O.Op) -> Bool:
     case _ _: False{}
 
 def is_invalid_at(+ar: O.Arena, +self: U32) -> Bool:
-  is_invalid_of(O.Arena.arg(ar, self), O.Arena.op(ar, self))
+  is_invalid_of(O.Node.arg(O.Arena.node(ar, self)), O.Node.op(O.Arena.node(ar, self)))
 
 def sp_is_invalid(fx: F.Folded, self: U32) -> Bool:
   is_invalid_at(sp_ar(fx), self)
@@ -158,13 +158,13 @@ def addr_eq(got: Maybe<&2, S.Addr>, want: S.Addr) -> Bool:
     case None{}: False{}
 
 def sp_nsrc(+fx: F.Folded, self: U32) -> U32:
-  O.Arena.nsrc(sp_ar(fx), self)
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(sp_ar(fx), self))))
 
 def nsrc_is(+fx: F.Folded, self: U32, n: U32) -> Bool:
   U32.is_eq(sp_nsrc(fx, self), n)
 
 def sp_arg(+fx: F.Folded, self: U32) -> O.Arg:
-  O.Arena.arg(sp_ar(fx), self)
+  O.Node.arg(O.Arena.node(sp_ar(fx), self))
 
 # `isinstance(x.arg, DType)` -- spec.py:79. `ADt` IS the DType arm.
 def arg_dt(a: O.Arg) -> Bool:
@@ -297,7 +297,7 @@ def all_int(srcs: List<&2, U32>, +fx: F.Folded, acc: Bool) -> Bool:
     case s <> t: all_int(t, fx, Bool.and(acc, sp_is_int(fx, s)))
 
 def sp_range_int(+fx: F.Folded, +s: U32) -> Bool:
-  Bool.and(O.op_is(sp_ar(fx), s, O.OpsRANGE{}), sp_is_int(fx, s))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(sp_ar(fx), s)), O.OpsRANGE{}), sp_is_int(fx, s))
 
 # `u.op is Ops.RANGE and dtypes.is_int(u.dtype)` -- spec.py:87.
 def all_range_int(srcs: List<&2, U32>, +fx: F.Folded, acc: Bool) -> Bool:
@@ -308,10 +308,10 @@ def all_range_int(srcs: List<&2, U32>, +fx: F.Folded, acc: Bool) -> Bool:
 def any_const(srcs: List<&2, U32>, +fx: F.Folded, acc: Bool) -> Bool:
   match srcs:
     case Nil{}: acc
-    case s <> t: any_const(t, fx, Bool.or(acc, O.op_is(sp_ar(fx), s, O.OpsCONST{})))
+    case s <> t: any_const(t, fx, Bool.or(acc, O.eq_op(O.Node.op(O.Arena.node(sp_ar(fx), s)), O.OpsCONST{})))
 
 def sp_op_in(+fx: F.Folded, s: U32, ops: List<&2, O.Op>) -> Bool:
-  O.op_in(ops, O.Arena.op(sp_ar(fx), s))
+  O.op_in(ops, O.Node.op(O.Arena.node(sp_ar(fx), s)))
 
 def sp_const_or_param(+fx: F.Folded, s: U32) -> Bool:
   sp_op_in(fx, s, [O.OpsCONST{}, O.OpsPARAM{}])
@@ -335,7 +335,7 @@ def shp_len_is(srcs: List<&2, U32>, n: U32) -> Bool:
   U32.is_eq(U32.from_nat(List.length(&2, U32, srcs)), n)
 
 def sp_src0(+fx: F.Folded, self: U32) -> U32:
-  O.Arena.src0(sp_ar(fx), self)
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(sp_ar(fx), self)), U32.to_nat(0)), 0)
 
 def i64_is(n: U32, v: H.I64) -> Bool:
   Cmp.is_eq(H.i64_cmp(H.i64_of_i32(n), v))
@@ -348,7 +348,7 @@ def valid_device_range.axi(op: O.Op, ax: Maybe<&1, O.AxisType>, end: Maybe<&2, H
     case _ _: Some{False{}}
 
 def valid_device_range.end(+rng: U32, +fx: F.Folded, ndev: U32) -> Maybe<&1, Bool>:
-  valid_device_range.axi(O.Arena.op(sp_ar(fx), rng), arg_axis(sp_arg(fx, rng)), arg_const_int(sp_arg(fx, sp_src0(fx, rng))), ndev)
+  valid_device_range.axi(O.Node.op(O.Arena.node(sp_ar(fx), rng)), arg_axis(sp_arg(fx, rng)), arg_const_int(sp_arg(fx, sp_src0(fx, rng))), ndev)
 
 def valid_device_range.n(srcs: List<&2, U32>, +fx: F.Folded, ndev: U32) -> Maybe<&1, Bool>:
   match srcs:
@@ -371,10 +371,10 @@ def validate_index(+fx: F.Folded, +uidx: U32) -> Maybe<&1, Bool>:
 def sp_ler.go(srcs: List<&2, U32>, +ar: O.Arena, acc: List<&2, O.Op>) -> List<&2, O.Op>:
   match srcs:
     case Nil{}: acc
-    case s <> t: sp_ler.go(t, ar, List.append(&2, O.Op, acc, [O.Arena.op(ar, s)]))
+    case s <> t: sp_ler.go(t, ar, List.append(&2, O.Op, acc, [O.Node.op(O.Arena.node(ar, s))]))
 
 def sp_ler(+ar: O.Arena, self: U32) -> List<&2, O.Op>:
-  sp_ler.go(O.Arena.srcs(ar, self), ar, Nil{})
+  sp_ler.go(O.Node.src(O.Arena.node(ar, self)), ar, Nil{})
 
 def sp_early.go(+have: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
   match rej:
@@ -385,24 +385,24 @@ def sp_early(ar: O.Arena, self: U32, rej: List<&2, O.Op>) -> Bool:
   sp_early.go(sp_ler(ar, self), rej)
 
 def sp_claimed(ops: List<&2, O.Op>, ar: O.Arena, self: U32) -> Bool:
-  O.op_in(ops, O.Arena.op(ar, self))
+  O.op_in(ops, O.Node.op(O.Arena.node(ar, self)))
 
 # the folds and readers the rules share. a rule body is Python's lambda with `self`
 
 def sp_src(fx: F.Folded, self: U32, n: U32) -> U32:
-  O.Arena.src(sp_ar(fx), self, n)
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(sp_ar(fx), self)), U32.to_nat(n)), 0)
 
 def sp_srcs(fx: F.Folded, self: U32) -> List<&2, U32>:
-  O.Arena.srcs(sp_ar(fx), self)
+  O.Node.src(O.Arena.node(sp_ar(fx), self))
 
 def sp_src_from(fx: F.Folded, self: U32, k: U32) -> List<&2, U32>:
   O.Arena.src_from(sp_ar(fx), self, k)
 
 def sp_op(fx: F.Folded, self: U32, want: O.Op) -> Bool:
-  O.op_is(sp_ar(fx), self, want)
+  O.eq_op(O.Node.op(O.Arena.node(sp_ar(fx), self)), want)
 
 def sp_src_op(+fx: F.Folded, self: U32, n: U32, want: O.Op) -> Bool:
-  O.op_is(sp_ar(fx), sp_src(fx, self, n), want)
+  O.eq_op(O.Node.op(O.Arena.node(sp_ar(fx), sp_src(fx, self, n))), want)
 
 def sp_src_in(+fx: F.Folded, self: U32, n: U32, ops: List<&2, O.Op>) -> Bool:
   sp_op_in(fx, sp_src(fx, self, n), ops)
@@ -551,7 +551,7 @@ def sh_9(+fx: F.Folded, +self: U32) -> O.Verdict:
 
 # spec.py:75  (UPat(GroupOp.ALU, name="x"),
 def sh_10(+fx: F.Folded, +self: U32) -> O.Verdict:
-  O.pm_when(O.GroupOp.alu(O.Arena.op(sp_ar(fx), self)), sp_vb(all_mdw(sp_srcs(fx, self), fx, sp_dt_v(fx, self), True{})))
+  O.pm_when(O.GroupOp.alu(O.Node.op(O.Arena.node(sp_ar(fx), self))), sp_vb(all_mdw(sp_srcs(fx, self), fx, sp_dt_v(fx, self), True{})))
 
 # spec.py:78  (UPat((Ops.BITCAST, Ops.CAST), src=(UPat(),), name="x"), lambda x: isinstance(x.arg, DType))
 def sh_11(+fx: F.Folded, +self: U32) -> O.Verdict:
@@ -626,14 +626,14 @@ def sh_19(+fx: F.Folded, +self: U32) -> O.Verdict:
 
 # spec.py:104 (UPat(Ops.AFTER, src=(UPat(GroupOp.ALU),), allow_any_len=True, name="x"),
 def sh_20(+fx: F.Folded, +self: U32) -> O.Verdict:
-  O.pm_when(Bool.and(sp_op(fx, self, O.OpsAFTER{}), Bool.and(nsrc_ge(fx, self, 1), O.GroupOp.alu(O.Arena.op(sp_ar(fx), sp_src(fx, self, 0))))), sp_vb(sp_is_scalar(fx, sp_src(fx, self, 0))))
+  O.pm_when(Bool.and(sp_op(fx, self, O.OpsAFTER{}), Bool.and(nsrc_ge(fx, self, 1), O.GroupOp.alu(O.Node.op(O.Arena.node(sp_ar(fx), sp_src(fx, self, 0)))))), sp_vb(sp_is_scalar(fx, sp_src(fx, self, 0))))
 
 # spec.py:104 (UPat(Ops.NATIVE, name="x"), lambda x: isinstance(x.arg, NativeInfo) and len(x.src) <= 1).
 def sh_21(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsNATIVE{}), nsrc_le1(fx, self)), sp_vb(arg_nativeinfo(sp_arg(fx, self))))
 
 def sh_23.body_op(+fx: F.Folded, self: U32) -> Bool:
-  O.GroupOp.opaque_call_bodies(O.Arena.op(sp_ar(fx), sp_src(fx, self, 0)))
+  O.GroupOp.opaque_call_bodies(O.Node.op(O.Arena.node(sp_ar(fx), sp_src(fx, self, 0))))
 
 # spec.py:106 (UPat(Ops.CALL, src=(UPat(tuple(OPAQUE_CALL_BODIES)),), allow_any_len=True, name="x"),
 def sh_23(+fx: F.Folded, +self: U32) -> O.Verdict:
@@ -711,7 +711,7 @@ def sh_32.tri.of(x: O.Op) -> Maybe<&1, Bool>:
 
 # spec.py:133 (UPat(Ops.STORE, dtypes.void, (UPat(name="x"), UPat())),
 def sh_32(+fx: F.Folded, +self: U32) -> O.Verdict:
-  O.pm_when(Bool.and(sp_op(fx, self, O.OpsSTORE{}), Bool.and(sp_dt_is(fx, self, S.void()), nsrc_is(fx, self, 2))), sp_vd(sh_32.tri.of(O.Arena.op(sp_ar(fx), sp_src(fx, self, 0)))))
+  O.pm_when(Bool.and(sp_op(fx, self, O.OpsSTORE{}), Bool.and(sp_dt_is(fx, self, S.void()), nsrc_is(fx, self, 2))), sp_vd(sh_32.tri.of(O.Node.op(O.Arena.node(sp_ar(fx), sp_src(fx, self, 0))))))
 
 # spec.py:137 (UPat(Ops.WMMA, src=(UPat(), UPat(), UPat()), name="x"),
 def sh_33(+fx: F.Folded, +self: U32) -> O.Verdict:
@@ -1195,7 +1195,7 @@ def tensor_rewrite(fx: F.Folded, self: U32) -> O.Verdict:
   te_rewrite(tensor_table(), fx, self)
 
 def pr_0.claims(+fx: F.Folded, +self: U32) -> Bool:
-  Bool.and(Bool.not(O.UOp.is_none(self)), Bool.not(O.GroupOp.defines(O.Arena.op(sp_ar(fx), self))))
+  Bool.and(Bool.not(U32.is_zero(self)), Bool.not(O.GroupOp.defines(O.Node.op(O.Arena.node(sp_ar(fx), self)))))
 
 def pr_0.body(+fx: F.Folded, +self: U32) -> Bool:
   Bool.and(Bool.not(sp_op(fx, self, O.OpsCAST{})), any_const(sp_srcs(fx, self), fx, False{}))
@@ -1206,7 +1206,7 @@ def pr_0(+fx: F.Folded, +self: U32) -> O.Verdict:
 
 # spec.py:205 (UPat(GroupOp.All-{Ops.CONST}, dtypes.weaks), lambda: False)
 def pr_1(+fx: F.Folded, +self: U32) -> O.Verdict:
-  O.pm_when(Bool.and(Bool.and(Bool.not(O.UOp.is_none(self)), Bool.not(sp_op(fx, self, O.OpsCONST{}))), sp_is_weak(fx, self)), O.VFalse{})
+  O.pm_when(Bool.and(Bool.and(Bool.not(U32.is_zero(self)), Bool.not(sp_op(fx, self, O.OpsCONST{}))), sp_is_weak(fx, self)), O.VFalse{})
 
 def pr_2.pat(+fx: F.Folded, +self: U32) -> Bool:
   Bool.and(sp_op(fx, self, O.OpsSHRINK{}), Bool.and(buf_or_bitcasted(fx, sp_src(fx, self, 0)),
@@ -1218,7 +1218,7 @@ def pr_2(+fx: F.Folded, +self: U32) -> O.Verdict:
 
 # spec.py:211 (UPat(GroupOp.Movement), lambda: False)
 def pr_3(+fx: F.Folded, +self: U32) -> O.Verdict:
-  O.pm_when(O.GroupOp.movement(O.Arena.op(sp_ar(fx), self)), O.VFalse{})
+  O.pm_when(O.GroupOp.movement(O.Node.op(O.Arena.node(sp_ar(fx), self))), O.VFalse{})
 
 def OP_BA() -> List<&2, O.Op>:
   [O.OpsBUFFER{}, O.OpsALLOC{}]
@@ -1451,7 +1451,7 @@ def kg_1(+fx: F.Folded, +self: U32) -> O.Verdict:
 
 # spec.py:259 (UPat(Ops.CAST, src=(UPat(Ops.CONST, src=()),)), lambda: True)
 def kg_2(+fx: F.Folded, +self: U32) -> O.Verdict:
-  O.pm_when(Bool.and(sp_op(fx, self, O.OpsCAST{}), Bool.and(Bool.and(sp_src_op(fx, self, 0, O.OpsCONST{}), U32.is_eq(O.Arena.nsrc(sp_ar(fx), sp_src(fx, self, 0)), 0)), nsrc_is(fx, self, 1))), O.VTrue{})
+  O.pm_when(Bool.and(sp_op(fx, self, O.OpsCAST{}), Bool.and(Bool.and(sp_src_op(fx, self, 0, O.OpsCONST{}), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(sp_ar(fx), sp_src(fx, self, 0))))), 0)), nsrc_is(fx, self, 1))), O.VTrue{})
 
 # spec.py:260 (UPat(Ops.STACK, name="s"),
 def kg_3(+fx: F.Folded, +self: U32) -> O.Verdict:
@@ -1582,7 +1582,7 @@ def topo_budget.f(xs: List<&2, O.Node>, acc: U32) -> U32:
     case nd <> t: topo_budget.f(t, U32.add(acc, U32.from_nat(List.length(&2, U32, O.Node.src(nd)))))
 
 def topo_budget(+fx: F.Folded) -> Nat:
-  U32.to_nat(U32.add(1, U32.add(O.Arena.next(sp_ar(fx)), topo_budget.f(O.Arena.rev(sp_ar(fx)), 0))))
+  U32.to_nat(U32.add(1, U32.add(O.Arena.n(sp_ar(fx)), topo_budget.f(O.Arena.rev(sp_ar(fx)), 0))))
 
 def bad.pick(v: O.Verdict, i: U32) -> Maybe<&2, U32>:
   match v:

@@ -22,28 +22,28 @@ def land.put(fx: F.Folded, k: U32, noop: U32, sink: U32, fsub: U32, isub: U32, s
   Land{fx, k, noop, sink, fsub, isub, stack, shl_f, shl_i, backedge, prog, ga_plain, ga_after}
 
 def main_arena() -> Land:
-  +n1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(3)})
+  +n1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(3)}}, O.TNone{})
   +n2 = O.UOp.new(O.Found.ar(n1), O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{})
   +n3 = O.UOp.new(O.Found.ar(n2), O.OpsSINK{}, [O.Found.i(n2)], O.ANone{}, O.TNone{})
-  +n4 = O.UOp.const(O.Found.ar(n3), O.CFloat{7.0})
-  +n5 = O.UOp.const(O.Found.ar(n4), O.CFloat{8.0})
-  +n6 = O.UOp.alu(O.Found.ar(n5), O.OpsSUB{}, [O.Found.i(n4), O.Found.i(n5)])
-  +n7 = O.UOp.const(O.Found.ar(n6), O.CInt{H.i64_of_i32(11)})
+  +n4 = O.UOp.new(O.Found.ar(n3), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{7.0}}, O.TNone{})
+  +n5 = O.UOp.new(O.Found.ar(n4), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{8.0}}, O.TNone{})
+  +n6 = O.UOp.new(O.Found.ar(n5), O.OpsSUB{}, [O.Found.i(n4), O.Found.i(n5)], O.ANone{}, O.TNone{})
+  +n7 = O.UOp.new(O.Found.ar(n6), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(11)}}, O.TNone{})
   +n8 = O.UOp.new(O.Found.ar(n7), O.OpsCAST{}, [O.Found.i(n1)], O.ADt{S.int32()}, O.TNone{})
-  +n9 = O.UOp.alu(O.Found.ar(n8), O.OpsSUB{}, [O.Found.i(n8), O.Found.i(n7)])
+  +n9 = O.UOp.new(O.Found.ar(n8), O.OpsSUB{}, [O.Found.i(n8), O.Found.i(n7)], O.ANone{}, O.TNone{})
   +n10 = O.UOp.new(O.Found.ar(n9), O.OpsSTACK{}, [O.Found.i(n6), O.Found.i(n9)], O.ANone{}, O.TNone{})
-  +n11 = O.UOp.alu(O.Found.ar(n10), O.OpsSHL{}, [O.Found.i(n6), O.Found.i(n1)])
-  +n12 = O.UOp.alu(O.Found.ar(n11), O.OpsSHL{}, [O.Found.i(n9), O.Found.i(n1)])
+  +n11 = O.UOp.new(O.Found.ar(n10), O.OpsSHL{}, [O.Found.i(n6), O.Found.i(n1)], O.ANone{}, O.TNone{})
+  +n12 = O.UOp.new(O.Found.ar(n11), O.OpsSHL{}, [O.Found.i(n9), O.Found.i(n1)], O.ANone{}, O.TNone{})
   +n13 = O.UOp.loop(O.Found.ar(n12), 0)
-  +n14 = O.UOp.const(O.Found.ar(n13), O.CBool{True{}})
-  +n15 = O.UOp.backedge(O.Found.ar(n14), O.Found.i(n1), O.Found.i(n13), O.Found.i(n14))
+  +n14 = O.UOp.new(O.Found.ar(n13), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
+  +n15 = O.UOp.new(O.Found.ar(n14), O.OpsBACKEDGE{}, [O.Found.i(n1), O.Found.i(n13), O.Found.i(n14)], O.ANone{}, O.TNone{})
   +n16 = O.UOp.new(O.Found.ar(n15), O.OpsLINEAR{}, [O.Found.i(n2)], O.ANone{}, O.TNone{})
   +n17 = O.UOp.new(O.Found.ar(n16), O.OpsSOURCE{}, Nil{}, O.ANone{}, O.TNone{})
   # the BINARY whose arg is `b"abcd"`: `ABlob` holds the BYTES, because ops.py:201's
   # (`binary_n`, spec.py:96's `isinstance(x.arg, bytes)`), and it is still 4.
   +n18 = O.UOp.new(O.Found.ar(n17), O.OpsBINARY{}, Nil{}, O.ABlob{[97, 98, 99, 100]}, O.TNone{})
   +n19 = O.UOp.new(O.Found.ar(n18), O.OpsPROGRAM{}, [O.Found.i(n3), O.Found.i(n16), O.Found.i(n17), O.Found.i(n18)], O.AProgram{O.ProgramInfo.of()}, O.TNone{})
-  +n20 = O.UOp.special(O.Found.ar(n19), O.Found.i(n1), "0")
+  +n20 = O.UOp.new(O.Found.ar(n19), O.OpsSPECIAL{}, [O.Found.i(n1)], O.AStr{"0"}, O.TNone{})
   +n21 = O.UOp.new.param(O.Found.ar(n20), O.OpsBUFFER{}, Some{4}, O.AParam{P.buf_param()}, O.TNone{})
   +n22 = O.UOp.new(O.Found.ar(n21), O.OpsAFTER{}, [O.Found.i(n21)], O.ANone{}, O.TNone{})
   +n23 = O.UOp.new(O.Found.ar(n22), O.OpsGETADDR{}, [O.Found.i(n21)], O.ADev{S.D1{0}}, O.TNone{})
@@ -112,8 +112,8 @@ def mdev_param() -> O.ParamArg:
              False{}, None{}, Some{0}, False{}, None{}, None{}}
 
 def main_mdev(ax: O.AxisType) -> Mdev:
-  +d1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(2)})
-  +d2 = O.UOp.range_end(O.Found.ar(d1), O.Found.i(d1), [0], ax)
+  +d1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
+  +d2 = O.UOp.new.shp(O.Found.ar(d1), O.OpsRANGE{}, [O.Found.i(d1)], O.ARange{[0], ax}, O.TNone{}, 0)
   +d3 = O.UOp.new.param(O.Found.ar(d2), O.OpsBUFFER{}, Some{4}, O.AParam{mdev_param()}, O.TNone{})
   Mdev{F.folded(O.Found.ar(d3)), O.Found.i(d3)}
 

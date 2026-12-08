@@ -115,7 +115,7 @@ def rs_go(f: Nat, +ar: O.Arena, +st: List<&2, U32>, +seen: List<&2, U32>) -> Lis
         case Nil{}: seen
         case +u <> rest:
           hit = rs_has(rs_fuel(ar), seen, u)
-          st2 = rs_push(rs_fuel(ar), O.Arena.srcs(ar, u), rest)
+          st2 = rs_push(rs_fuel(ar), O.Node.src(O.Arena.node(ar, u)), rest)
           rs_go(q, ar, st2, rs_add(hit, u, seen))
 
 def rs_cone.go(+ar: O.Arena, f: Nat, roots: List<&2, U32>) -> List<&2, U32>:
@@ -193,7 +193,7 @@ def rs_pay.var(f: Nat, +ar: O.Arena, xs: List<&2, U32>, +acc: String, first: Boo
       match xs:
         case Nil{}: rs_ids.dash(first, acc)
         case +h <> t:
-          s = rs_join2.add(first, acc, rs_pay.paname(O.Arena.arg(ar, h)))
+          s = rs_join2.add(first, acc, rs_pay.paname(O.Node.arg(O.Arena.node(ar, h))))
           rs_pay.var(q, ar, t, s, False{})
 
 # PARAMS ; GLOBALS ; OUTS ; INS -- `realize.py:24-27`'s two lists, `realize.py:17`'s
@@ -363,13 +363,13 @@ def rs_pslot.go(a: O.Arg) -> U32:
 # `APy` payload like every other arg's, so `rs_s1.go`'s `is_const` Bool (which existed only
 # because a `match` may not scrutinise a computed value) is gone.
 def rs_s1.base(+ar: O.Arena, +u: U32) -> String:
-  String.concat([O.Ops.name.of(O.Arena.op(ar, u)), "/", U32.show(O.Arena.nsrc(ar, u))])
+  String.concat([O.Ops.name.of(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))))])
 
 def rs_s1(ar: O.Arena, +u: U32) -> String:
   +a = ar
-  String.concat([rs_s1.slot(O.Arena.op(a, u), rs_pslot.go(O.Arena.arg(a, u)),
+  String.concat([rs_s1.slot(O.Node.op(O.Arena.node(a, u)), rs_pslot.go(O.Node.arg(O.Arena.node(a, u))),
                             rs_s1.base(a, u)),
-                 rs_pay(O.Arena.arg(a, u), a)])
+                 rs_pay(O.Node.arg(O.Arena.node(a, u)), a)])
 
 # THE FIVE `_resolve` VIEW OPS -- realize.py:129-131 plus HEAD's `Ops.GETADDR`.
 def rs_is_view(+op: O.Op) -> Bool:
@@ -382,8 +382,8 @@ def rs_is_view(+op: O.Op) -> Bool:
     case _: False{}
 
 def rs_s2(+ar: O.Arena, +u: U32) -> String:
-  Bool.pick(String, rs_is_view(O.Arena.op(ar, u)),
-            String.concat([rs_s1(ar, u), "<-", rs_s1(ar, O.Arena.src(ar, u, 0))]),
+  Bool.pick(String, rs_is_view(O.Node.op(O.Arena.node(ar, u))),
+            String.concat([rs_s1(ar, u), "<-", rs_s1(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))]),
             rs_s1(ar, u))
 
 def rs_join.add(first: Bool, +acc: String, +s: String) -> String:
@@ -509,13 +509,13 @@ def rs_call(+ar: O.Arena, src: List<&2, U32>) -> O.Found:
 # It holds only while every node here is DISTINCT -- `UOp.new` hash-conses, so a repeat
 # would take no slot and renumber everything after it.
 def rs_x42(+ar: O.Arena) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(1)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
 
 def rs_x43(+ar: O.Arena) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(0)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
 
 def rs_x44(+ar: O.Arena) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(2)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
 
 def rs_x45(+ar: O.Arena) -> O.Found:
   O.UOp.new(ar, O.OpsSHRINK{}, [10, 44, 45], O.ANone{}, O.TNone{})
@@ -663,7 +663,7 @@ def rs_inputs() -> List<&2, U32>:
 # LINE and the order is part of the contract. `0 arg` ... `14 dnum`.
 
 def rs_is_call(ar: O.Arena, n: U32) -> Bool:
-  O.op_is(ar, n, O.OpsCALL{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsCALL{})
 
 # THE NINE CALL-ONLY DRIVERS, and CPython's reason for each: `UOp.body` (ops.py:562)
 # raises for a non-CALL, and `_resolve`'s `inputs[b.arg.slot]` and `estimate_uop`'s
@@ -707,8 +707,7 @@ def rs_d_beam.go(+f: O.Found) -> String:
   String.concat(["11:", String.concat([rs_cone_sig(rs_fuel(O.Found.ar(f)), O.Found.ar(f),
                                                  rs_cone(O.Found.ar(f), [O.Found.i(f)]),
                                                  "", True{})]),
-                         ":b=", U32.show(RZ.rz_kernel_beam(O.Arena.arg(O.Found.ar(f),
-                                                                    O.Arena.src(O.Found.ar(f), O.Found.i(f), 0))))])
+                         ":b=", U32.show(RZ.rz_kernel_beam(O.Node.arg(O.Arena.node(O.Found.ar(f), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), U32.to_nat(0)), 0)))))])
 
 def rs_d_flat(ar: O.Arena, +n: U32) -> String:
   +a = ar
@@ -827,7 +826,7 @@ def rs_rl(+r: RZ.RList) -> String:
 # THE SPELLING: ONE TAG IS `rs_cpu()` AND TWO ARE `rs_duo()`. THAT IS COMPLETE FOR THIS
 # FIXTURE, WHOSE DEVICE VOCABULARY HAS EXACTLY TWO MEMBERS.
 def rs_call_dev(+ar: O.Arena, call: U32) -> S.Dev:
-  +tags = RZ.gk_dev.of(O.Arena.src(ar, call, 1), ar)
+  +tags = RZ.gk_dev.of(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, call)), U32.to_nat(1)), 0), ar)
   n = U32.from_nat(List.length(&2, U32, tags))
   Bool.pick(S.Dev, U32.is_eq(n, 2), rs_duo(), rs_cpu())
 
@@ -1014,7 +1013,7 @@ def rs_one(b: Bool) -> U32:
 # at each call site and the twelve share nothing but `rs_one`.
 
 def rs_hit_program(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsPROGRAM{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsPROGRAM{}))
 
 def rs_cnt_program(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1026,7 +1025,7 @@ def rs_cnt_program(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_store(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsSTORE{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsSTORE{}))
 
 def rs_cnt_store(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1038,7 +1037,7 @@ def rs_cnt_store(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_native(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsNATIVE{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsNATIVE{}))
 
 def rs_cnt_native(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1050,7 +1049,7 @@ def rs_cnt_native(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_range(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsRANGE{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsRANGE{}))
 
 def rs_cnt_range(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1062,7 +1061,7 @@ def rs_cnt_range(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_param(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsPARAM{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsPARAM{}))
 
 def rs_cnt_param(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1074,7 +1073,7 @@ def rs_cnt_param(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_sink(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsSINK{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsSINK{}))
 
 def rs_cnt_sink(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1086,7 +1085,7 @@ def rs_cnt_sink(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_linear(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsLINEAR{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsLINEAR{}))
 
 def rs_cnt_linear(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1098,7 +1097,7 @@ def rs_cnt_linear(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_mselect(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsMSELECT{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsMSELECT{}))
 
 def rs_cnt_mselect(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1110,7 +1109,7 @@ def rs_cnt_mselect(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_shrink(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsSHRINK{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsSHRINK{}))
 
 def rs_cnt_shrink(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1122,7 +1121,7 @@ def rs_cnt_shrink(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_bitcast(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsBITCAST{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsBITCAST{}))
 
 def rs_cnt_bitcast(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1134,7 +1133,7 @@ def rs_cnt_bitcast(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_mstack(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsMSTACK{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsMSTACK{}))
 
 def rs_cnt_mstack(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:
@@ -1146,7 +1145,7 @@ def rs_cnt_mstack(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
 
 
 def rs_hit_getaddr(ar: O.Arena, n: U32) -> U32:
-  rs_one(O.op_is(ar, n, O.OpsGETADDR{}))
+  rs_one(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsGETADDR{}))
 
 def rs_cnt_getaddr(f: Nat, +ar: O.Arena, +n: U32, acc: U32) -> U32:
   match f:

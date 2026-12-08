@@ -129,20 +129,20 @@ def pb(slot: U32, nm: String) -> O.ParamArg:
 
 # A BUFFER with a size CONST src, the way `g_buf` builds one.
 def buf(slot: U32, nm: String, ar: O.Arena) -> O.Found:
-  +z = O.UOp.const(ar, O.CInt{H.i64_of_i32(4)})
+  +z = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   O.UOp.new(O.Found.ar(z), O.OpsBUFFER{}, [O.Found.i(z)], O.AParam{pb(slot, nm)}, O.TNone{})
 
 # An ALLOC -- `Ops.ALLOC` with a `ParamArg`, the same shape as the BUFFER.
 def alloc(slot: U32, nm: String, ar: O.Arena) -> O.Found:
-  +z = O.UOp.const(ar, O.CInt{H.i64_of_i32(4)})
+  +z = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   O.UOp.new(O.Found.ar(z), O.OpsALLOC{}, [O.Found.i(z)], O.AParam{pb(slot, nm)}, O.TNone{})
 
 # `UOp(Ops.SINK, src=(UOp(Ops.STORE, src=(c0, cn)),))` -- the kernel body.
 def body(n: U32, ar: O.Arena) -> O.Found:
-  +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(0)})
-  +cn = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(n)})
+  +c0 = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +cn = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(n)}}, O.TNone{})
   +st = O.UOp.new(O.Found.ar(cn), O.OpsSTORE{}, [O.Found.i(c0), O.Found.i(cn)], O.ANone{}, O.TNone{})
-  O.UOp.sink(O.Found.ar(st), [O.Found.i(st)])
+  O.UOp.new(O.Found.ar(st), O.OpsSINK{}, [O.Found.i(st)], O.ANone{}, O.TNone{})
 
 # ===========================================================================
 # THE FIXTURE.  ONE arena, built in ONE order, so every node has an index.
@@ -294,8 +294,8 @@ def fx() -> Fx:
   +bd = body(1, O.Found.ar(al))
   +cl = O.UOp.new(O.Found.ar(bd), O.OpsCALL{}, [O.Found.i(bd), O.Found.i(b)], O.ANone{}, O.TNone{})
   +en = O.UOp.new(O.Found.ar(cl), O.OpsEND{}, [O.Found.i(cl)], O.ANone{}, O.TNone{})
-  +c1 = O.UOp.const(O.Found.ar(en), O.CInt{H.i64_of_i32(1)})
-  +c4 = O.UOp.const(O.Found.ar(c1), O.CInt{H.i64_of_i32(4)})
+  +c1 = O.UOp.new(O.Found.ar(en), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c4 = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   +sto = O.UOp.new(O.Found.ar(c4), O.OpsSTORE{}, [O.Found.i(b), O.Found.i(c1)], O.ANone{}, O.TNone{})
   +rsa = O.UOp.new(O.Found.ar(sto), O.OpsRESHAPE{}, [O.Found.i(al), O.Found.i(c4)], O.ANone{}, O.TNone{})
   +rsb = O.UOp.new(O.Found.ar(rsa), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(c4)], O.ANone{}, O.TNone{})
@@ -348,7 +348,7 @@ def calls() -> List<&2, U32>:
    Fx.saRsa(fx()), Fx.saRsb(fx()), Fx.saRsast(fx()), Fx.call(fx())]
 
 def ctx() -> O.CallifyCtx:
-  S.cs_run(O.callify_ctx(), Fx.ar(fx()), calls())
+  S.cs_run(O.CallifyCtx.of(Nil{}, Nil{}, Nil{}, Nil{}), Fx.ar(fx()), calls())
 
 def count(l: List<&2, U32>) -> U32:
   U32.from_nat(List.length(&2, U32, l))
@@ -377,7 +377,7 @@ def opname.of(op: O.Op) -> String:
     case _           : "?"
 
 def opname(ar: O.Arena, i: U32) -> String:
-  opname.of(O.Arena.op(ar, i))
+  opname.of(O.Node.op(O.Arena.node(ar, i)))
 
 def ops2(l: List<&2, U32>) -> String:
   match l:
@@ -510,7 +510,7 @@ def CaS.i(x: CaS) -> U32:
   CaS.i.of(CaS.a(x))
 
 def Ca.slot(+x: CaS) -> String:
-  ca_slot.of(S.ca_arg.slot(O.Arena.arg(CaS.ar(x), CaS.i(x))))
+  ca_slot.of(S.ca_arg.slot(O.Node.arg(O.Arena.node(CaS.ar(x), CaS.i(x)))))
 
 # `canonicalize_alloc(ctx, ar, b)` -- the port's own def. THE ANSWER IS A NEW
 # NODE, SO THE GROWN ARENA IS INSIDE IT: `CaPut.a` is a `Maybe<&2, O.Found>`
@@ -528,7 +528,7 @@ def ca_step(c: O.CallifyCtx, +ar: O.Arena, b: U32) -> CaS:
   ca_step.of(S.canonicalize_alloc(c, ar, b), ar)
 
 # THE FOUR CALLS, IN UPSTREAM'S ORDER, AND EACH ONE THREADS THE ARENA.
-def ca_s1() -> CaS: ca_step(O.callify_ctx(), Ca.ar(ca()), Ca.al7(ca()))
+def ca_s1() -> CaS: ca_step(O.CallifyCtx.of(Nil{}, Nil{}, Nil{}, Nil{}), Ca.ar(ca()), Ca.al7(ca()))
 def ca_s2() -> CaS: ca_step(CaS.c(ca_s1()), CaS.ar(ca_s1()), Ca.al9(ca()))
 def ca_s3() -> CaS: ca_step(CaS.c(ca_s2()), CaS.ar(ca_s2()), Ca.al9b(ca()))
 def ca_s4() -> CaS: ca_step(CaS.c(ca_s3()), CaS.ar(ca_s3()), Ca.alneg(ca()))
@@ -626,7 +626,7 @@ def Ck.cl(x: Ck) -> U32:
     case Ck{ar, c0, c1, d0, d1, x0, x1, cl}: cl
 
 def ckbuf(slot: U32, nm: String, pa: O.ParamArg, ar: O.Arena) -> O.Found:
-  +z = O.UOp.const(ar, O.CInt{H.i64_of_i32(4)})
+  +z = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   O.UOp.new(O.Found.ar(z), O.OpsBUFFER{}, [O.Found.i(z)], O.AParam{pa}, O.TNone{})
 
 def ck() -> Ck:
@@ -636,7 +636,7 @@ def ck() -> Ck:
   +d1 = ckbuf(3, "b", pbd(3, "b"), O.Found.ar(d0))
   +x0 = ckbuf(4, "a", pbx(4, "a"), O.Found.ar(d1))
   +x1 = ckbuf(5, "b", pbx(5, "b"), O.Found.ar(x0))
-  +bd = O.UOp.sink(O.Found.ar(x1), [])
+  +bd = O.UOp.new(O.Found.ar(x1), O.OpsSINK{}, [], O.ANone{}, O.TNone{})
   +cl = O.UOp.new(O.Found.ar(bd), O.OpsCALL{}, [O.Found.i(bd), O.Found.i(b0), O.Found.i(b1)],
                   O.ANone{}, O.TNone{})
   Ck{O.Found.ar(cl), O.Found.i(b0), O.Found.i(b1), O.Found.i(d0), O.Found.i(d1),
@@ -678,7 +678,7 @@ def lsl_ci(pre: Bool) -> O.CallInfo:
   O.CallInfo{False{}, pre, False{}, False{}, None{}}
 
 def lsl_sinkcall(pre: Bool, ar: O.Arena) -> O.Found:
-  +sk = O.UOp.sink(ar, [])
+  +sk = O.UOp.new(ar, O.OpsSINK{}, [], O.ANone{}, O.TNone{})
   O.UOp.new(O.Found.ar(sk), O.OpsCALL{}, [O.Found.i(sk)], O.ACall{lsl_ci(pre)}, O.TNone{})
 
 def lsl_kerncall(ar: O.Arena) -> O.Found:
@@ -760,12 +760,12 @@ def Ad.none(x: Ad) -> U32:
 def ad() -> Ad:
   +p0 = ads_param(0, "p", Some{SP.D1{0}}, O.Arena.empty())
   +p1 = ads_param(1, "q", Some{SP.D1{0}}, O.Found.ar(p0))
-  +s1 = O.UOp.sink(O.Found.ar(p1), [O.Found.i(p0), O.Found.i(p1)])
+  +s1 = O.UOp.new(O.Found.ar(p1), O.OpsSINK{}, [O.Found.i(p0), O.Found.i(p1)], O.ANone{}, O.TNone{})
   +q0 = ads_param(0, "p", Some{SP.D1{0}}, O.Found.ar(s1))
   +q1 = ads_param(1, "q", Some{SP.D1{1}}, O.Found.ar(q0))
-  +s2 = O.UOp.sink(O.Found.ar(q1), [O.Found.i(q0), O.Found.i(q1)])
+  +s2 = O.UOp.new(O.Found.ar(q1), O.OpsSINK{}, [O.Found.i(q0), O.Found.i(q1)], O.ANone{}, O.TNone{})
   +r0 = ads_param(0, "p", None{}, O.Found.ar(s2))
-  +s3 = O.UOp.sink(O.Found.ar(r0), [O.Found.i(r0)])
+  +s3 = O.UOp.new(O.Found.ar(r0), O.OpsSINK{}, [O.Found.i(r0)], O.ANone{}, O.TNone{})
   Ad{O.Found.ar(s3), O.Found.i(s1), O.Found.i(s2), O.Found.i(s3)}
 
 def ads_n(a: S.Ads) -> U32:

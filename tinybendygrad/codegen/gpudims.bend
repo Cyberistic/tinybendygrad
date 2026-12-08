@@ -54,7 +54,7 @@ def rs_idlast.of(ids: List<&2, U32>) -> U32:
 def rs_idlast(ar: O.Arena, +i: U32) -> U32: rs_idlast.of(rs_ids(ar, i))
 
 def rs_new.of1(+at: O.AxisType, id: U32, +ar: O.Arena, +i: U32) -> RW.Rew:
-  RW.rew_hit(O.UOp.new(ar, O.OpsSPECIAL{}, O.Arena.srcs(ar, i), O.AStr{rs_name(at, id)}, O.Arena.tag(ar, i)))
+  RW.rew_hit(O.UOp.new(ar, O.OpsSPECIAL{}, O.Node.src(O.Arena.node(ar, i)), O.AStr{rs_name(at, id)}, O.Node.tag(O.Arena.node(ar, i))))
 
 def rs_new(+ar: O.Arena, +i: U32) -> RW.Rew: rs_new.of1(rs_at(ar, i), rs_idlast(ar, i), ar, i)
 
@@ -66,11 +66,11 @@ def rs_rule(+ar: O.Arena, +i: U32) -> RW.Rew:
 
 
 def rsg_at(+c: O.Found, id: U32, at: O.AxisType) -> O.Found:
-  O.UOp.range_end(O.Found.ar(c), O.Found.i(c), [id], at)
+  O.UOp.new.shp(O.Found.ar(c), O.OpsRANGE{}, [O.Found.i(c)], O.ARange{[id], at}, O.TNone{}, 0)
 
 def g_rs() -> RW.G:
-  +c4 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
-  +rg = O.UOp.range_end(O.Found.ar(c4), O.Found.i(c4), [0], O.AXIS_GLOBAL{})
+  +c4 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
+  +rg = O.UOp.new.shp(O.Found.ar(c4), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[0], O.AXIS_GLOBAL{}}, O.TNone{}, 0)
   +rl = rsg_at(rg, 1, O.AXIS_LOCAL{})
   +rw = rsg_at(rl, 2, O.AXIS_WARP{})
   +rk = rsg_at(rw, 3, O.AXIS_LOOP{})
@@ -89,7 +89,7 @@ def rs_opname.of(gone: Bool, nm: String) -> String:
   Bool.pick(String, gone, "NONE", nm)
 
 def rs_opname(+r: RW.Rew) -> String:
-  rs_opname.of(O.UOp.is_none(RW.Rew.at(r)), O.Ops.name(RW.rw_op(RW.Rew.ar(r), RW.Rew.at(r))))
+  rs_opname.of(U32.is_zero(RW.Rew.at(r)), O.Ops.name(RW.rw_op(RW.Rew.ar(r), RW.Rew.at(r))))
 
 def rs_nm.of(a: O.Arg) -> String:
   match a:
@@ -101,7 +101,7 @@ def rs_nm(ar: O.Arena, i: U32) -> String: rs_nm.of(RW.rw_arg(ar, i))
 def rs_argname.of(gone: Bool, nm: String) -> String:
   Bool.pick(String, gone, "NONE", nm)
 
-def rs_argname(+r: RW.Rew) -> String: rs_argname.of(O.UOp.is_none(RW.Rew.at(r)), rs_nm(RW.Rew.ar(r), RW.Rew.at(r)))
+def rs_argname(+r: RW.Rew) -> String: rs_argname.of(U32.is_zero(RW.Rew.at(r)), rs_nm(RW.Rew.ar(r), RW.Rew.at(r)))
 
 def rw_tag_str.of(t: O.Tag) -> String:
   match t:

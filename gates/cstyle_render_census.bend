@@ -320,8 +320,8 @@ def for_rb(+devs: List<&2, U32>, +addrs: List<&2, U32>) -> IO(Unit):
 # comment explains: a second shape of the index's arg on which the old port branched and the
 # fixed `render_index` does not.
 def ri_world() -> O.Arena:
-  +a0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(7)})
-  +a1 = O.UOp.const(O.Found.ar(a0), O.CInt{H.i64_of_i32(0)})
+  +a0 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(7)}}, O.TNone{})
+  +a1 = O.UOp.new(O.Found.ar(a0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
   +a2 = O.UOp.new(O.Found.ar(a1), O.OpsCAST{}, [O.Found.i(a1)], O.ADt{S.int32()}, O.TNone{})
   +a3 = O.UOp.new(O.Found.ar(a2), O.OpsREDUCE{}, [O.Found.i(a1)], O.AReduce{O.OpsADD{}, 0}, O.TNone{})
   O.Found.ar(O.UOp.new(O.Found.ar(a3), O.OpsREDUCE{}, [O.Found.i(a1)], O.AOpLit{O.OpsADD{}}, O.TNone{}))

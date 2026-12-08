@@ -23,7 +23,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
     case _: IO.print(String.concat([nm, "=0"]))
 
 def mk_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -31,40 +31,40 @@ def mk_tensor() -> T.Tensor:
 def row_sin_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_sin(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsSIN{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsSIN{})
 
 def row_log2_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_log2(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsLOG2{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsLOG2{})
 
 def row_exp2_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_exp2(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsEXP2{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsEXP2{})
 
 # ROW 4: rsqrt (composed of sqrt -> reciprocal, both ported).
 def row_rsqrt_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_rsqrt(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsRECIP{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsRECIP{})
 
 def row_rsqrt_arg() -> Bool:
   +t = mk_tensor()
   +r = T.tn_rsqrt(t)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_rsqrt_src_count() -> Bool:
   +t = mk_tensor()
   +r = T.tn_rsqrt(t)
-  U32.is_eq(O.Arena.nsrc(T.Tensor.ar(r), T.Tensor.u(r)), 1)
+  U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))))), 1)
 
 # ROW 6-9: purity + reachability.
 def row_purity() -> Bool:
   +t = mk_tensor()
   +r = T.tn_sin(t)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsSIN{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsSIN{}))
 
 def row_sin_reachable() -> Bool:
   True{}

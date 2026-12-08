@@ -36,7 +36,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # A CONST{CInt{N}} tensor. The fixture is a CONST so the graph stays simple --
 # the gate checks the GRAPH SHAPE (op/arg/srcs), not arithmetic semantics.
 def mk_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -48,13 +48,13 @@ def mk_tensor() -> T.Tensor:
 def row_ceil_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_ceil(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsWHERE{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsWHERE{})
 
 # ROW 2: the WHERE's arg is None.
 def row_ceil_arg() -> Bool:
   +t = mk_tensor()
   +r = T.tn_ceil(t)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 # ROW 3: the WHERE has 3 srcs (cond, b+1, b). `n_srcs == 3` is what the
 # CPython oracle checks (oracle's `len(r.uop.src) == 3`), and it is what
@@ -64,15 +64,15 @@ def row_ceil_arg() -> Bool:
 def row_ceil_three_srcs() -> Bool:
   +t = mk_tensor()
   +r = T.tn_ceil(t)
-  U32.is_eq(O.Arena.nsrc(T.Tensor.ar(r), T.Tensor.u(r)), 3)
+  U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))))), 3)
 
 # ROW 4: the input still has its original op (CONST) -- tn_ceil does not
 # mutate. Same shape as `tn_relu`'s `relu_does_not_mutate_input` row.
 def row_ceil_pure() -> Bool:
   +t = mk_tensor()
   +r = T.tn_ceil(t)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{}),
-    Bool.not(O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCONST{})))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{}),
+    Bool.not(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCONST{})))
 
 # ROW 5: the WHERE's cond src is a CMPLT (the `self > b` inequality built
 # by `tn_rcmplt`). The oracle asserts the same: CPython's `(self > b)` is
@@ -81,14 +81,14 @@ def row_ceil_pure() -> Bool:
 def row_ceil_cond_op.head(ar: O.Arena, srcs: List<&2, U32>) -> Bool:
   match srcs:
     case c <> _:
-      O.eq_op(O.Arena.op(ar, c), O.OpsCMPLT{})
+      O.eq_op(O.Node.op(O.Arena.node(ar, c)), O.OpsCMPLT{})
     case _:
       False{}
 
 def row_ceil_cond_is_cmplt() -> Bool:
   +t = mk_tensor()
   +r = T.tn_ceil(t)
-  row_ceil_cond_op.head(T.Tensor.ar(r), O.Arena.srcs(T.Tensor.ar(r), T.Tensor.u(r)))
+  row_ceil_cond_op.head(T.Tensor.ar(r), O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))))
 
 # ===========================================================================
 # ROW 6-11: tn_floor -- the WHERE chain `(self < b).where(b-1, b)`.
@@ -98,27 +98,27 @@ def row_ceil_cond_is_cmplt() -> Bool:
 def row_floor_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_floor(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsWHERE{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsWHERE{})
 
 # ROW 7: the WHERE's arg is None.
 def row_floor_arg() -> Bool:
   +t = mk_tensor()
   +r = T.tn_floor(t)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 # ROW 8: the WHERE has 3 srcs (cond, b-1, b).
 def row_floor_three_srcs() -> Bool:
   +t = mk_tensor()
   +r = T.tn_floor(t)
-  U32.is_eq(O.Arena.nsrc(T.Tensor.ar(r), T.Tensor.u(r)), 3)
+  U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))))), 3)
 
 # ROW 9: the input still has its original op (CONST) -- tn_floor does not
 # mutate. Same shape as `tn_relu`'s row.
 def row_floor_pure() -> Bool:
   +t = mk_tensor()
   +r = T.tn_floor(t)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{}),
-    Bool.not(O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCONST{})))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{}),
+    Bool.not(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCONST{})))
 
 # ROW 10: the WHERE's cond src is a CMPLT (the `self < b` inequality built
 # by `tn_cmplt`). The oracle asserts the same: CPython's `(self < b)` is
@@ -126,14 +126,14 @@ def row_floor_pure() -> Bool:
 def row_floor_cond_op.head(ar: O.Arena, srcs: List<&2, U32>) -> Bool:
   match srcs:
     case c <> _:
-      O.eq_op(O.Arena.op(ar, c), O.OpsCMPLT{})
+      O.eq_op(O.Node.op(O.Arena.node(ar, c)), O.OpsCMPLT{})
     case _:
       False{}
 
 def row_floor_cond_is_cmplt() -> Bool:
   +t = mk_tensor()
   +r = T.tn_floor(t)
-  row_floor_cond_op.head(T.Tensor.ar(r), O.Arena.srcs(T.Tensor.ar(r), T.Tensor.u(r)))
+  row_floor_cond_op.head(T.Tensor.ar(r), O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))))
 
 # ROW 11: both defs are REACHABLE -- the audit's wall text said `ceil` and
 # `floor` were unwritten.
@@ -149,14 +149,14 @@ def row_ceil_src1_is_add() -> Bool:
   +r = T.tn_ceil(c)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsADD{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsADD{})
 
 def row_floor_src1_is_add() -> Bool:
   +c = mk_tensor()
   +r = T.tn_floor(c)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsADD{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsADD{})
 
 # `floor`'s `b-1` IS AN `ADD` WHOSE src[1] IS A MUL BY -1, and this row is what names it.
 def row_floor_src1_is_mul_by_neg1() -> Bool:
@@ -164,7 +164,7 @@ def row_floor_src1_is_mul_by_neg1() -> Bool:
   +r = T.tn_floor(c)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, O.Arena.src(ar, i, 1), 1)), O.OpsMUL{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), U32.to_nat(1)), 0))), O.OpsMUL{})
 
 # THE CONST VALUES, WHICH THE `*_src1_*` ROWS ABOVE STILL DO NOT CHECK. Those say src[1] is an
 # ADD; these say the ADD's second operand is the CONST 1 and not whatever index 0 happened to
@@ -177,7 +177,7 @@ def row_ceil_c1_is_const1() -> Bool:
   +r = T.tn_ceil(c)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_arg(O.Arena.arg(ar, O.Arena.src(ar, O.Arena.src(ar, i, 1), 1)),
+  O.eq_arg(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), U32.to_nat(1)), 0))),
     O.APy{O.CInt{H.i64_of_i32(1)}})
 
 def row_floor_c1_is_const1() -> Bool:
@@ -185,7 +185,7 @@ def row_floor_c1_is_const1() -> Bool:
   +r = T.tn_floor(c)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_arg(O.Arena.arg(ar, O.Arena.src(ar, O.Arena.src(ar, O.Arena.src(ar, i, 1), 1), 0)),
+  O.eq_arg(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), U32.to_nat(1)), 0))), U32.to_nat(0)), 0))),
     O.APy{O.CInt{H.i64_of_i32(1)}})
 
 def main() -> IO(Unit):

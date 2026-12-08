@@ -25,10 +25,10 @@ def ew_is_invalid.go(op: O.Op, arg: O.Arg) -> Bool:
     case _ _: False{}
 
 def ew_is_invalid(+fx: F.Folded, +b: U32) -> Bool:
-  ew_is_invalid.go(O.Arena.op(F.Folded.ar(fx), b), O.Arena.arg(F.Folded.ar(fx), b))
+  ew_is_invalid.go(O.Node.op(O.Arena.node(F.Folded.ar(fx), b)), O.Node.arg(O.Arena.node(F.Folded.ar(fx), b)))
 
 def ew_is_const(+fx: F.Folded, +b: U32) -> Bool:
-  O.eq_op(O.Arena.op(F.Folded.ar(fx), b), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(F.Folded.ar(fx), b)), O.OpsCONST{})
 
 def ew_of(+f: O.Found) -> T.Tensor:
   T.tn_wrap_uop(O.Found.ar(f), O.Found.i(f))
@@ -81,7 +81,7 @@ def ew_newer(longer: Bool, +a: O.Arena, +b: O.Arena) -> O.Arena:
     case _: b
 
 def ew_newer.of(+a: O.Arena, +b: O.Arena) -> O.Arena:
-  ew_newer(U32.is_ge(O.Arena.next(a), O.Arena.next(b)), a, b)
+  ew_newer(U32.is_ge(O.Arena.n(a), O.Arena.n(b)), a, b)
 
 type Tw is Data:
   Tw{a: T.Tensor, b: T.Tensor}
@@ -95,21 +95,21 @@ def Tw.b(x: Tw) -> T.Tensor:
     case Tw{a, b}: b
 
 def ew_join(+x: T.Tensor, +y: T.Tensor) -> Tw:
-  +m = O.Arena.merge(T.Tensor.ar(x), T.Tensor.ar(y))
+  +m = O.Merge.go(O.Arena.flat(T.Tensor.ar(y)), T.Tensor.ar(x), Nil{})
   Tw{ew_rebase.at(O.Merge.ar(m), T.Tensor.u(x)),
-     ew_rebase.at(O.Merge.ar(m), O.Merge.at(m, T.Tensor.u(y)))}
+     ew_rebase.at(O.Merge.ar(m), Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(m), U32.to_nat(T.Tensor.u(y))), 0))}
 
 def ew_alu2(op: O.Op, +x: T.Tensor, +y: T.Tensor) -> T.Tensor:
   +j = ew_join(x, y)
   T.tn_alu(Tw.a(j), op, [T.Tensor.u(Tw.b(j))])
 
 def ew_alu3(op: O.Op, +c: T.Tensor, +x: T.Tensor, +y: T.Tensor) -> T.Tensor:
-  +m1 = O.Arena.merge(T.Tensor.ar(c), T.Tensor.ar(x))
-  +m2 = O.Arena.merge(O.Merge.ar(m1), T.Tensor.ar(y))
+  +m1 = O.Merge.go(O.Arena.flat(T.Tensor.ar(x)), T.Tensor.ar(c), Nil{})
+  +m2 = O.Merge.go(O.Arena.flat(T.Tensor.ar(y)), O.Merge.ar(m1), Nil{})
   +cr = ew_rebase.at(O.Merge.ar(m2), T.Tensor.u(c))
   T.tn_alu(cr, op,
-    [T.Tensor.u(ew_rebase.at(O.Merge.ar(m2), O.Merge.at(m1, T.Tensor.u(x)))),
-     T.Tensor.u(ew_rebase.at(O.Merge.ar(m2), O.Merge.at(m2, T.Tensor.u(y))))])
+    [T.Tensor.u(ew_rebase.at(O.Merge.ar(m2), Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(m1), U32.to_nat(T.Tensor.u(x))), 0))),
+     T.Tensor.u(ew_rebase.at(O.Merge.ar(m2), Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(m2), U32.to_nat(T.Tensor.u(y))), 0)))])
 
 def ew_ufix.at(ist: Bool, +t: T.Tensor, +e: Ew) -> T.Tensor:
   match ist:
@@ -412,13 +412,13 @@ def ew_sig.bits.of(a: O.Arg) -> String:
     case O.APy{O.CFloat{f}}: String.concat(["=", U32.show(F32.bits(f))])
     case _: SNil{}
 
-def ew_sig.bits(+ar: O.Arena, u: U32) -> String: ew_sig.bits.of(O.Arena.arg(ar, u))
+def ew_sig.bits(+ar: O.Arena, u: U32) -> String: ew_sig.bits.of(O.Node.arg(O.Arena.node(ar, u)))
 
 def ew_sig.go(xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
   match xs:
     case Nil{}: acc
     case +u <> t: ew_sig.go(t, ar,
-      String.concat([acc, O.Ops.name.of(O.Arena.op(ar, u)), "/", U32.show(O.Arena.nsrc(ar, u)),
+      String.concat([acc, O.Ops.name.of(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
         ew_sig.bits(ar, u), " "]))
 
 def ew_sig.print(nm: String, +xs: List<&2, U32>, +ar: O.Arena) -> IO(Unit):
@@ -435,7 +435,7 @@ def ew_cnt(nm: String, +t: T.Tensor) -> IO(Unit):
   IO.print(String.concat([nm, "=", U32.show(ew_nnodes(T.Tensor.ar(t), T.Tensor.u(t)))]))
 
 def ew_opname(nm: String, +t: T.Tensor, u: U32) -> IO(Unit):
-  IO.print(String.concat([nm, "=", O.Ops.name.of(O.Arena.op(T.Tensor.ar(t), u))]))
+  IO.print(String.concat([nm, "=", O.Ops.name.of(O.Node.op(O.Arena.node(T.Tensor.ar(t), u)))]))
 
 def ew_dtnm(dt: S.Dt) -> String:
   match dt:
@@ -443,7 +443,7 @@ def ew_dtnm(dt: S.Dt) -> String:
 
 def ew_dtsrc(nm: String, +t: T.Tensor, k: U32) -> IO(Unit):
   +fx = F.folded(T.Tensor.ar(t))
-  IO.print(String.concat([nm, "=", ew_dtnm(W.wk_dt(fx, O.Arena.src(F.Folded.ar(fx), T.Tensor.u(t), k)))]))
+  IO.print(String.concat([nm, "=", ew_dtnm(W.wk_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), T.Tensor.u(t))), U32.to_nat(k)), 0)))]))
 
 def ew_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
   O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
@@ -456,13 +456,13 @@ def ew_f32(ar: O.Arena) -> O.Found: ew_buf(ar, S.single())
 def ew_i8(ar: O.Arena) -> O.Found: ew_buf(ar, S.int8())
 def ew_i32(ar: O.Arena) -> O.Found: ew_buf(ar, S.int32())
 
-def ew_ci(ar: O.Arena, v: U32) -> O.Found: O.UOp.const(ar, O.CInt{H.i64_of_i32(v)})
+def ew_ci(ar: O.Arena, v: U32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
 
-def ew_cf(ar: O.Arena, +f: F32) -> O.Found: O.UOp.const(ar, O.CFloat{f})
-def ew_cbool(ar: O.Arena, b: Bool) -> O.Found: O.UOp.const(ar, O.CBool{b})
+def ew_cf(ar: O.Arena, +f: F32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{f}}, O.TNone{})
+def ew_cbool(ar: O.Arena, b: Bool) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{b}}, O.TNone{})
 
 # `Invalid` -- tinygrad/dtype.py:36, the singleton an OPTIONAL dtype's absent
-def ew_cinvalid(ar: O.Arena) -> O.Found: O.UOp.const(ar, O.CInvalid{})
+def ew_cinvalid(ar: O.Arena) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInvalid{}}, O.TNone{})
 
 def ew_t(+f: O.Found) -> T.Tensor: T.tn_new(O.Found.ar(f), O.Found.i(f))
 def ew_ct(+b: O.Found) -> T.Tensor: T.tn_wrap_uop(O.Found.ar(b), O.Found.i(b))
@@ -762,7 +762,7 @@ def ew_opname_root(nm: String, +t: T.Tensor) -> IO(Unit):
   ew_opname(nm, t, T.Tensor.u(t))
 
 def ew_opname_src(nm: String, +t: T.Tensor, k: U32) -> IO(Unit):
-  ew_opname(nm, t, O.Arena.src(T.Tensor.ar(t), T.Tensor.u(t), k))
+  ew_opname(nm, t, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), U32.to_nat(k)), 0))
 
 # (elementwise.py:31) is a CONJUNCTION, and every other fixture in this file holds a
 def g_promo_nonconst() -> T.Tensor:

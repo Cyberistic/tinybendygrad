@@ -20,8 +20,8 @@ def row(nm: String, b: Bool) -> IO(Unit):
 def sig.go(xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
   match xs:
     case Nil{}: acc
-    case +u <> t: sig.go(t, ar, String.concat([acc, O.Ops.name.of(O.Arena.op(ar, u)), "/",
-      U32.show(O.Arena.nsrc(ar, u)), " "]))
+    case +u <> t: sig.go(t, ar, String.concat([acc, O.Ops.name.of(O.Node.op(O.Arena.node(ar, u))), "/",
+      U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), " "]))
 
 def sig.len(xs: List<&2, U32>) -> U32:
   U32.from_nat(List.length(&2, U32, xs))

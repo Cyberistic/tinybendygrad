@@ -172,7 +172,7 @@ def pval(+a: O.Arena, +u: U32, +p: O.ParamArg) -> String:
 # fp8e4m3 fp8e4m3fnuz fp8e5m2 fp8e5m2fnuz f16 bf16 f32 f64` (spec.bend:719-742) and
 # `dtypes_hold` asserts that field-by-field. SO THERE IS NO TRANSLATION TABLE ON EITHER SIDE.
 def tok.plain(+a: O.Arena, +u: U32) -> String:
-  String.concat([O.Ops.name.of(O.Arena.op(a, u)), "/", U32.show(O.Arena.nsrc(a, u))])
+  String.concat([O.Ops.name.of(O.Node.op(O.Arena.node(a, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(a, u)))))])
 
 # `OP/arity`, OR THE STRING THE CALLER ALREADY BUILT. A `match` may not scrutinise a
 # computed value, so the op test arrives as a `Bool` -- the `.of` that every other census
@@ -201,7 +201,7 @@ def tok.arg(+a: O.Arena, +u: U32, g: O.Arg) -> String:
     case O.ADt{d}:    tok.of(a, u, True{}, String.concat([tok.plain(a, u), "[", T.dt_name(d), "]"]))
     case _:           tok.of(a, u, False{}, "")
 
-def tok(+a: O.Arena, +u: U32) -> String: tok.arg(a, u, O.Arena.arg(a, u))
+def tok(+a: O.Arena, +u: U32) -> String: tok.arg(a, u, O.Node.arg(O.Arena.node(a, u)))
 
 def cgo(xs: List<&2, U32>, +ar: O.Arena, acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -452,12 +452,12 @@ def sh.go(+fam: Nat, +pfx: String, shs: List<&2, List<&2, U32>>, +n: Nat) -> IO(
 # `full`s must SHARE. `in_expand` asks the question directly instead of inferring it from
 # a node count. `cr_store_val` in `creation.bend` is the same descent and is spelled here
 # because its `CU` record is that file's own printer's, not a published vocabulary.
-def sval(+ar: O.Arena, u: U32) -> U32: O.Arena.src(ar, O.Arena.src(ar, u, 1), 1)
+def sval(+ar: O.Arena, u: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), U32.to_nat(1)), 0)
 
 def shared_expand(+a: T.Tensor, +b: T.Tensor) -> Bool:
   U32.is_eq(sval(T.Tensor.ar(b), T.Tensor.u(b)), sval(T.Tensor.ar(a), T.Tensor.u(a)))
 
-def selfref(+ar: O.Arena, +u: U32) -> Bool: C.cr_in(ar, u, O.Arena.srcs(ar, u))
+def selfref(+ar: O.Arena, +u: U32) -> Bool: C.cr_in(ar, u, O.Node.src(O.Arena.node(ar, u)))
 
 # THE WHOLE TAIL IN ONE ARENA AND IN ONE DEF, and the five `in_*` prints are in `sorted`
 # ORDER so `expected_rows()` in the gate can name them with `sorted(...)` and need not

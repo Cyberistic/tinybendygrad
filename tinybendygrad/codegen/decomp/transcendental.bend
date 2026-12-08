@@ -15,17 +15,17 @@ import ./../../uop/ops.bend as O
 
 
 def tx_ci(+ar: O.Arena, +v: U32) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(v)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
 
 def tx_ci64(+ar: O.Arena, +x: H.I64) -> O.Found:
-  O.UOp.const(ar, O.CInt{x})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{x}}, O.TNone{})
 
 def tx_cf(+ar: O.Arena, +v: F32) -> O.Found:
-  O.UOp.const(ar, O.CFloat{v})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{v}}, O.TNone{})
 
 def tx_cf_neg0(+ar: O.Arena) -> O.Found:
-  +i = O.Arena.next(ar)
-  O.Found{O.intern.put(ar, O.Node{O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.neg(0.0)}}, O.TNone{}, 0, O.Ops.value(O.OpsCONST{})}), i}
+  +i = O.Arena.n(ar)
+  O.Found{O.Arena.put(ar, O.Node{O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.neg(0.0)}}, O.TNone{}, 0, O.Ops.value(O.OpsCONST{})}), i}
 
 def tx_powi.go(wide: Bool, +y: U32) -> H.I64:
   match wide:
@@ -40,18 +40,18 @@ def tx_pow2(+ar: O.Arena, +y: U32) -> O.Found:
   tx_ci64(ar, p)
 
 def tx_alu1(+ar: O.Arena, +op: O.Op, +x: U32) -> O.Found:
-  O.UOp.alu(ar, op, [x])
+  O.UOp.new(ar, op, [x], O.ANone{}, O.TNone{})
 
 def tx_alu2(+ar: O.Arena, +op: O.Op, +x: U32, +y: U32) -> O.Found:
-  O.UOp.alu(ar, op, [x, y])
+  O.UOp.new(ar, op, [x, y], O.ANone{}, O.TNone{})
 
 def tx_alu3(+ar: O.Arena, +op: O.Op, +x: U32, +y: U32, +z: U32) -> O.Found:
-  O.UOp.alu(ar, op, [x, y, z])
+  O.UOp.new(ar, op, [x, y, z], O.ANone{}, O.TNone{})
 
 def tx_cbo(+ar: O.Arena, b: Bool) -> O.Found:
   match b:
-    case True{}: O.UOp.const(ar, O.CBool{True{}})
-    case False{}: O.UOp.const(ar, O.CBool{False{}})
+    case True{}: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
+    case False{}: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{False{}}}, O.TNone{})
 
 def tx_cb(+ar: O.Arena, b: Bool) -> O.Found:
   tx_cbo(ar, b)
@@ -1057,7 +1057,7 @@ def tx_carg.put(+arg: O.Arg, k: String) -> String:
     case _: k
 
 def tx_carg(+ar: O.Arena, +u: U32) -> String:
-  tx_carg.put(O.Arena.arg(ar, u), "-")
+  tx_carg.put(O.Node.arg(O.Arena.node(ar, u)), "-")
 
 def tx_srcs.add(acc: String, s: U32, first: Bool) -> String:
   match first:
@@ -1070,8 +1070,8 @@ def tx_srcs.step(+xs: List<&2, U32>, +ar: O.Arena, acc: String, first: Bool) -> 
     case s <> t: tx_srcs.step(t, ar, tx_srcs.add(acc, s, first), False{})
 
 def tx_row(+ar: O.Arena, +u: U32) -> String:
-  String.concat([U32.show(u), ",", tx_opname(O.Arena.op(ar, u)), ",",
-                 tx_carg(ar, u), ",", tx_srcs.step(O.Arena.srcs(ar, u), ar, "-", True{})])
+  String.concat([U32.show(u), ",", tx_opname(O.Node.op(O.Arena.node(ar, u))), ",",
+                 tx_carg(ar, u), ",", tx_srcs.step(O.Node.src(O.Arena.node(ar, u)), ar, "-", True{})])
 
 def tx_win.add(acc: String, +tag: String, +i: U32, +ar: O.Arena, first: Bool) -> String:
   match first:
@@ -1085,9 +1085,9 @@ def tx_win.go(+tag: String, +k: Nat, +i: U32, +ar: O.Arena, acc: String,
     case 1n+p: tx_win.go(tag, p, U32.add(i, 1), ar, tx_win.add(acc, tag, i, ar, first), False{})
 
 def tx_win(+tag: String, +ar: O.Arena) -> String:
-  tx_win.go(tag, U32.to_nat(O.Arena.next(ar)), 0, ar, "", True{})
+  tx_win.go(tag, U32.to_nat(O.Arena.n(ar)), 0, ar, "", True{})
 
-def tx_n(+ar: O.Arena) -> U32: O.Arena.next(ar)
+def tx_n(+ar: O.Arena) -> U32: O.Arena.n(ar)
 
 
 # `dtypes.floats` -- dtype.py:213 -- IS A TABLE in this order, and BOTH `dtype=`

@@ -37,8 +37,8 @@ def sh_arg(a: O.Arg) -> String:
     case _: "?"
 
 def sh_row(+ar: O.Arena, +tb: F.Table, +k: U32, +d: U32) -> String:
-  String.concat([U32.show(d), " ", O.Ops.name(O.Arena.op(ar, k)), " ",
-    sh_dt(F.UOp.dtype(ar, tb, k)), " ", sh_arg(O.Arena.arg(ar, k))])
+  String.concat([U32.show(d), " ", O.Ops.name(O.Node.op(O.Arena.node(ar, k))), " ",
+    sh_dt(F.fold.dt(ar, tb, k)), " ", sh_arg(O.Node.arg(O.Arena.node(ar, k)))])
 
 # THE WALK. `fuel` is the arena's node count, which bounds the unfolding because every
 # printed node consumes one; the `case 0n` arm is unreachable on a well-formed graph and is
@@ -57,7 +57,7 @@ def sh_walk(fuel: Nat, +ar: O.Arena, +tb: F.Table, ss: List<&2, U32>, +d: U32) -
         case +s <> rest:
           do IO<Unit>:
             h : Unit <- IO.print(sh_row(ar, tb, s, d))
-            c : Unit <- sh_walk(p, ar, tb, O.Arena.srcs(ar, s), U32.add(d, 1))
+            c : Unit <- sh_walk(p, ar, tb, O.Node.src(O.Arena.node(ar, s)), U32.add(d, 1))
             r : Unit <- sh_walk(p, ar, tb, rest, d)
             IO.pure(Unit, r)
 
@@ -66,6 +66,6 @@ def main() -> IO(Unit):
     +f : O.Found <- IO.pure(O.Found, SH.sh_graph())
     +x : F.Folded <- IO.pure(F.Folded, F.folded(O.Found.ar(f)))
     h : Unit <- IO.print("# shader=aa-circle")
-    r : Unit <- sh_walk(U32.to_nat(O.Arena.next(O.Found.ar(f))), F.Folded.ar(x),
+    r : Unit <- sh_walk(U32.to_nat(O.Arena.n(O.Found.ar(f))), F.Folded.ar(x),
       F.Folded.t(x), [O.Found.i(f)], 0)
     IO.pure(Unit, r)

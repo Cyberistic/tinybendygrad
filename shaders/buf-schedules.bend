@@ -19,7 +19,7 @@ def rows() -> List<&2, String>:
   +b = MX.mxw_buf(T.Tensor.ar(a), 1, 256)
   +s = E.ew_add(a, E.ETen{b}, False{})
   +st = T.tn_assign_store(T.Tensor.ar(s), T.Tensor.u(b), T.Tensor.u(s))
-  +sk = O.UOp.sink(O.Found.ar(st), [O.Found.i(st)])
+  +sk = O.UOp.new(O.Found.ar(st), O.OpsSINK{}, [O.Found.i(st)], O.ANone{}, O.TNone{})
   +kg = RNG.rr_kernel_graph(O.Found.ar(sk), O.Found.i(sk))
   +lin = SCH.schedule(O.Found.ar(kg), O.Found.i(kg))
   [String.concat(["kernels=", U32.show(U32.from_nat(List.length(&2, U32, SCH.lin_kernels(lin))))])]

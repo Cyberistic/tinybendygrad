@@ -62,23 +62,23 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # CONST, so `_hits` is true and `_val` is still absent, because `APy{CFloat{}}` carries an F32
 # and this reader hands back an I64.
 def g_add_const() -> O.Found:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(7)})
-  O.UOp.alu(O.Found.ar(c), O.OpsADD{}, [O.Found.i(c), O.Found.i(c)])
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(7)}}, O.TNone{})
+  O.UOp.new(O.Found.ar(c), O.OpsADD{}, [O.Found.i(c), O.Found.i(c)], O.ANone{}, O.TNone{})
 
 # Right op, but `src[1]` is a RANGE and not a CONST.
 def g_add_noconst() -> O.Found:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(2)})
-  +r = O.UOp.range_end(O.Found.ar(c), O.Found.i(c), [0], O.AXIS_LOOP{})
-  O.UOp.alu(O.Found.ar(r), O.OpsADD{}, [O.Found.i(r), O.Found.i(r)])
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
+  +r = O.UOp.new.shp(O.Found.ar(c), O.OpsRANGE{}, [O.Found.i(c)], O.ARange{[0], O.AXIS_LOOP{}}, O.TNone{}, 0)
+  O.UOp.new(O.Found.ar(r), O.OpsADD{}, [O.Found.i(r), O.Found.i(r)], O.ANone{}, O.TNone{})
 
 # Right second src, WRONG op -- the row that says the op is compared and not merely assumed.
 def g_mul_const() -> O.Found:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(7)})
-  O.UOp.alu(O.Found.ar(c), O.OpsMUL{}, [O.Found.i(c), O.Found.i(c)])
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(7)}}, O.TNone{})
+  O.UOp.new(O.Found.ar(c), O.OpsMUL{}, [O.Found.i(c), O.Found.i(c)], O.ANone{}, O.TNone{})
 
 def g_add_cfloat() -> O.Found:
-  +c = O.UOp.const(O.Arena.empty(), O.CFloat{2.5})
-  O.UOp.alu(O.Found.ar(c), O.OpsADD{}, [O.Found.i(c), O.Found.i(c)])
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{2.5}}, O.TNone{})
+  O.UOp.new(O.Found.ar(c), O.OpsADD{}, [O.Found.i(c), O.Found.i(c)], O.ANone{}, O.TNone{})
 
 # MATCHED RATHER THAN PASSED ON, because `Maybe<&1, H.I64>` is the reader's lifetime and the
 # printer's is its own -- the same rebind `wk-cd.bend`'s `show` does.
@@ -119,7 +119,7 @@ def ss_rows(+nm: String, +f: O.Found) -> IO(Unit):
 
 def g_ss_const() -> O.Found:
   +ar = O.Arena.empty()
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(7)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(7)}}, O.TNone{})
 
 # CAST of a CONST -- `cconst` is the forced cast, so this node's op is CAST and its src[0] is CONST.
 def g_ss_cast() -> O.Found:
@@ -148,21 +148,21 @@ def g_ss_cast_param() -> O.Found:
 # `where` itself.
 def g_valid() -> O.Found:
   +ar0 = O.Arena.empty()
-  +fc = O.UOp.const(ar0, O.CBool{True{}})
-  +fi = O.UOp.const(O.Found.ar(fc), O.CInt{H.i64_of_i32(7)})
-  +fn = O.UOp.invalid(O.Found.ar(fi))
-  O.UOp.valid_of(O.Found.ar(fn), O.Found.i(fi), O.Found.i(fn), O.Found.i(fc))
+  +fc = O.UOp.new(ar0, O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
+  +fi = O.UOp.new(O.Found.ar(fc), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(7)}}, O.TNone{})
+  +fn = O.UOp.new(O.Found.ar(fi), O.OpsCONST{}, Nil{}, O.APy{O.CInvalid{}}, O.TNone{})
+  O.UOp.new(O.Found.ar(fn), O.OpsWHERE{}, [O.Found.i(fc), O.Found.i(fi), O.Found.i(fn)], O.ANone{}, O.TNone{})
 
 def valid_rows(+f: O.Found) -> IO(Unit):
   do IO<Unit>:
     a : Unit <- prow(String.concat(["valid_is_where=",
-      Bool.show(O.eq_op(O.Arena.op(O.Found.ar(f), O.Found.i(f)), O.OpsWHERE{}))]))
+      Bool.show(O.eq_op(O.Node.op(O.Arena.node(O.Found.ar(f), O.Found.i(f))), O.OpsWHERE{}))]))
     b : Unit <- prow(String.concat(["valid_src0=",
-      O.sg.ctor(O.Arena.arg(O.Found.ar(f), O.Arena.src0(O.Found.ar(f), O.Found.i(f))))]))
+      O.sg.ctor(O.Node.arg(O.Arena.node(O.Found.ar(f), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), U32.to_nat(0)), 0))))]))
     c : Unit <- prow(String.concat(["valid_src1=",
-      O.sg.ctor(O.Arena.arg(O.Found.ar(f), O.Arena.src(O.Found.ar(f), O.Found.i(f), 1)))]))
+      O.sg.ctor(O.Node.arg(O.Arena.node(O.Found.ar(f), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), U32.to_nat(1)), 0))))]))
     prow(String.concat(["valid_src2=",
-      O.sg.ctor(O.Arena.arg(O.Found.ar(f), O.Arena.src(O.Found.ar(f), O.Found.i(f), 2)))]))
+      O.sg.ctor(O.Node.arg(O.Arena.node(O.Found.ar(f), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), U32.to_nat(2)), 0))))]))
 
 # THE COUNTER'S THREE CLAIMS ARE AT THE END: AND THEY ARE THE FIRST ROWS THAT NEED A
 # MULTISET, WHICH IS THE PRIMITIVE `UOp.gcd` AND `UOp.divide_exact` ARE BLOCKED ON.

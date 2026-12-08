@@ -213,10 +213,10 @@ def CU.u(c: CU) -> U32:
 def cr_srcops.go(+ar: O.Arena, xs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}:  acc
-    case v <> t: cr_srcops.go(ar, t, List.append(&2, String, acc, [O.Ops.name.of(O.Arena.op(ar, v))]))
+    case v <> t: cr_srcops.go(ar, t, List.append(&2, String, acc, [O.Ops.name.of(O.Node.op(O.Arena.node(ar, v)))]))
 
 def cr_srcops.of(+ar: O.Arena, u: U32) -> String:
-  String.join(cr_srcops.go(ar, O.Arena.srcs(ar, u), Nil{}), "|")
+  String.join(cr_srcops.go(ar, O.Node.src(O.Arena.node(ar, u)), Nil{}), "|")
 
 def cr_srcops(+ar: O.Arena, u: U32) -> String: cr_srcops.of(ar, u)
 
@@ -228,7 +228,7 @@ def cr_dims(ds: List<&2, O.Sint>) -> String: String.concat(["(", String.join(cr_
 def cr_one.of(ar: O.Arena, nm: String, n: String) -> String: String.concat([nm, "/", n])
 
 def cr_one(+ar: O.Arena, +c: CU) -> String:
-  cr_one.of(ar, O.Ops.name.of(O.Arena.op(ar, CU.u(c))), U32.show(O.Arena.nsrc(ar, CU.u(c))))
+  cr_one.of(ar, O.Ops.name.of(O.Node.op(O.Arena.node(ar, CU.u(c)))), U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c)))))))
 
 def cr_topo.go(xs: List<&2, U32>, +ar: O.Arena, acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -240,16 +240,16 @@ def cr_topo(xs: List<&2, U32>, +ar: O.Arena) -> String:
 
 def cr_g.of(nm: String, +ar: O.Arena, +c: CU, +xs: List<&2, U32>) -> IO(Unit):
   IO.print(String.concat([nm, "=", U32.show(U32.from_nat(List.length(&2, U32, xs))), " op=",
-    O.Ops.name.of(O.Arena.op(ar, CU.u(c))), " nsrc=", U32.show(O.Arena.nsrc(ar, CU.u(c))),
+    O.Ops.name.of(O.Node.op(O.Arena.node(ar, CU.u(c)))), " nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c)))))),
     " srcops=", cr_srcops(ar, CU.u(c)), " topo=", cr_topo(xs, ar)]))
 
 def cr_d_root.of(+ar: O.Arena, +c: CU, after: Bool) -> CU:
   match after:
-    case True{}: CU{O.Arena.src(ar, CU.u(c), 0)}
+    case True{}: CU{Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c))), U32.to_nat(0)), 0)}
     case _: c
 
 def cr_d_root(+ar: O.Arena, +c: CU) -> CU:
-  cr_d_root.of(ar, c, O.eq_op(O.Arena.op(ar, CU.u(c)), O.OpsAFTER{}))
+  cr_d_root.of(ar, c, O.eq_op(O.Node.op(O.Arena.node(ar, CU.u(c))), O.OpsAFTER{}))
 
 def cr_d.put(nm: String, sh: String, dt: String) -> IO(Unit):
   IO.print(String.concat([nm, "=shape=", sh, " dtype=", dt]))
@@ -260,13 +260,13 @@ def cr_d.of(nm: String, +ar: O.Arena, +c: CU) -> IO(Unit):
 
 def cr_t_root.of(+ar: O.Arena, +c: CU, after: Bool, exp: Bool) -> CU:
   match after exp:
-    case True{}  _       : CU{O.Arena.src(ar, CU.u(c), 0)}
-    case False{} True{}  : CU{O.Arena.src(ar, CU.u(c), 0)}
+    case True{}  _       : CU{Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c))), U32.to_nat(0)), 0)}
+    case False{} True{}  : CU{Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c))), U32.to_nat(0)), 0)}
     case False{} False{} : c
 
 def cr_t_root(+ar: O.Arena, +c: CU) -> CU:
-  cr_t_root.of(ar, c, O.eq_op(O.Arena.op(ar, CU.u(c)), O.OpsAFTER{}),
-    O.eq_op(O.Arena.op(ar, CU.u(c)), O.OpsEXPAND{}))
+  cr_t_root.of(ar, c, O.eq_op(O.Node.op(O.Arena.node(ar, CU.u(c))), O.OpsAFTER{}),
+    O.eq_op(O.Node.op(O.Arena.node(ar, CU.u(c))), O.OpsEXPAND{}))
 
 def cr_t.of(nm: String, +ar: O.Arena, +c: CU) -> IO(Unit):
   IO.print(String.concat([nm, "=dtype=", T.dt_name(T.tn_repr.dt(T.tn_new(ar, CU.u(cr_t_root(ar, c)))))]))
@@ -307,7 +307,7 @@ def cr_new(+ar: O.Arena, +b: T.Tensor, +a: T.Tensor) -> U32:
     O.UOp.toposort(O.Arena.budget(T.Tensor.ar(b)), T.Tensor.ar(b), T.Tensor.u(b)),
     O.UOp.toposort(O.Arena.budget(T.Tensor.ar(a)), T.Tensor.ar(a), T.Tensor.u(a)), 0)
 
-def cr_store_val.of(+ar: O.Arena, c: CU) -> U32: O.Arena.src(ar, O.Arena.src(ar, CU.u(c), 1), 1)
+def cr_store_val.of(+ar: O.Arena, c: CU) -> U32: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c))), U32.to_nat(1)), 0))), U32.to_nat(1)), 0)
 
 
 def cr_fx2d() -> T.Tensor: MO.mo_fx2d()
@@ -320,7 +320,7 @@ def cr_alloc_pa.of(a: O.Arg) -> O.ParamArg:
     case O.AParam{pa}: pa
     case _: O.ParamArg.of(0, S.void())
 
-def cr_alloc_pa(+ar: O.Arena, n: U32) -> O.ParamArg: cr_alloc_pa.of(O.Arena.arg(ar, n))
+def cr_alloc_pa(+ar: O.Arena, n: U32) -> O.ParamArg: cr_alloc_pa.of(O.Node.arg(O.Arena.node(ar, n)))
 
 def cr_bl(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
 

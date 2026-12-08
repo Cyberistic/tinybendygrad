@@ -49,7 +49,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # Build a CONST{CInt{N}} tensor. The four defs build a binary op with the rhs's
 # uop appended to the src list, exactly as `tn_add`/`tn_sub`/`tn_pow` do.
 def mk_tensor(v: U32) -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(v)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -58,13 +58,13 @@ def row_fdiv_op() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_fdiv(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsDIV{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsDIV{})
 
 def row_fdiv_arg() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_fdiv(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_fdiv_srcs() -> Bool:
   +c = mk_tensor(7)
@@ -76,21 +76,21 @@ def row_fdiv_pure() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_fdiv(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsDIV{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsDIV{}))
 
 # ROW 5-8: tn_rfdiv -- the `reverse=True` arm of `tn_fdiv.go`.
 def row_rfdiv_op() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_rfdiv(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsDIV{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsDIV{})
 
 def row_rfdiv_arg() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_rfdiv(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_rfdiv_srcs() -> Bool:
   +c = mk_tensor(7)
@@ -102,21 +102,21 @@ def row_rfdiv_pure() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_rfdiv(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsDIV{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsDIV{}))
 
 # ROW 9-12: tn_mod -- same shape as tn_fdiv, with OpsMOD instead of OpsDIV.
 def row_mod_op() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_mod(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMOD{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMOD{})
 
 def row_mod_arg() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_mod(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_mod_srcs() -> Bool:
   +c = mk_tensor(7)
@@ -128,8 +128,8 @@ def row_mod_pure() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_mod(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMOD{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMOD{}))
 
 # ROW 13: tn_rmod -- the `reverse=True` arm of `tn_mod.go`. Reuses tn_mod for
 # the op/arg; the srcs row is the row that distinguishes the two arms.
@@ -137,13 +137,13 @@ def row_rmod_op() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_rmod(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMOD{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMOD{})
 
 def row_rmod_arg() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_rmod(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_rmod_srcs() -> Bool:
   +c = mk_tensor(7)
@@ -155,8 +155,8 @@ def row_rmod_pure() -> Bool:
   +c = mk_tensor(7)
   +d = mk_tensor(2)
   +r = T.tn_rmod(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMOD{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMOD{}))
 
 # ROW 14: the four defs are REACHABLE -- the audit's wall text said the three
 # dunders were unwritten.

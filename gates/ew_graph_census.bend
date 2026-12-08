@@ -58,9 +58,9 @@ def Cw.c(x: Cw) -> T.Tensor:
     case Cw{a, b, c}: c
 
 def world() -> Cw:
-  +n0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
-  +n1 = O.UOp.const(O.Found.ar(n0), O.CInt{H.i64_of_i32(7)})
-  +n2 = O.UOp.const(O.Found.ar(n1), O.CBool{True{}})
+  +n0 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
+  +n1 = O.UOp.new(O.Found.ar(n0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(7)}}, O.TNone{})
+  +n2 = O.UOp.new(O.Found.ar(n1), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
   +ar = O.Found.ar(n2)
   Cw{T.Tensor{ar, O.Found.i(n0), True{}, 0},
      T.Tensor{ar, O.Found.i(n1), True{}, 0},
@@ -77,8 +77,8 @@ def world() -> Cw:
 # so `int % float` must take the FLOAT arm. MEASURED in the oracle lane, where CPython is
 # asked the same question.
 def wmix() -> Cw:
-  +n0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(7)})
-  +n1 = O.UOp.const(O.Found.ar(n0), O.CFloat{2.5})
+  +n0 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(7)}}, O.TNone{})
+  +n1 = O.UOp.new(O.Found.ar(n0), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{2.5}}, O.TNone{})
   Cw{T.Tensor{O.Found.ar(n1), O.Found.i(n0), True{}, 0},
      T.Tensor{O.Found.ar(n1), O.Found.i(n1), True{}, 0},
      T.Tensor{O.Found.ar(n1), O.Found.i(n0), True{}, 0}}
@@ -97,7 +97,7 @@ def wmix() -> Cw:
 # this row existed; it uses `O.Arena.merge` now. A COLLAPSE SHOWS AS A NODE COUNT, so this row
 # is 2 before the fix and 3 after, and CPython's `t4().add(t7())` is 3.
 def sib_const(v: U32) -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(v)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
   T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
 
 def sig_ew_add_siblings() -> String:

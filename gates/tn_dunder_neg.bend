@@ -25,14 +25,14 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # Build a CONST{CBool{True}} tensor. `tn_dunder_neg` delegates to `tn_neg`, which
 # dispatches to `tn_logical_not` on a bool input. The result op IS the CMPEQ.
 def mk_bool_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CBool{True{}})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
 # Build a CONST{CInt{4}} tensor. `tn_dunder_neg` delegates to `tn_neg`, which
 # dispatches to `tn_neg.arith` on a non-bool input. The result op IS the MUL.
 def mk_int_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -40,27 +40,27 @@ def mk_int_tensor() -> T.Tensor:
 def row_dunder_neg_bool_op() -> Bool:
   +t = mk_bool_tensor()
   +r = T.tn_dunder_neg(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{})
 
 # ROW 2: int input -> MUL (the `tn_neg.arith` arm, via the dunder wrapper).
 def row_dunder_neg_int_op() -> Bool:
   +t = mk_int_tensor()
   +r = T.tn_dunder_neg(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMUL{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMUL{})
 
 # ROW 3: int input -> the MUL's srcs are [self, -1_const]. m1's index is read from
 # the arena as src[1] of the MUL (the same value the eq_u32 below compares against).
 def row_dunder_neg_int_srcs() -> Bool:
   +t = mk_int_tensor()
   +r = T.tn_dunder_neg(t)
-  O.eq_u32(O.Arena.srcs(T.Tensor.ar(r), T.Tensor.u(r)),
-    [T.Tensor.u(t), O.Arena.src(T.Tensor.ar(r), T.Tensor.u(r), 1)])
+  O.eq_u32(O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))),
+    [T.Tensor.u(t), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), U32.to_nat(1)), 0)])
 
 # ROW 4: int input -> the input is NOT mutated (the input uop's op is still CONST).
 def row_dunder_neg_int_pure() -> Bool:
   +t = mk_int_tensor()
   +r = T.tn_dunder_neg(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{})
 
 # ROW 5: the dunder's def is REACHABLE -- the audit's wall text did not name it.
 def row_dunder_neg_reachable() -> Bool:

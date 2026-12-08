@@ -22,7 +22,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # tensor on both srcs. The same shape is what `mo_isnan` (`mixin/op.bend:970`)
 # builds at the reduction layer. A CONST{1.0} is the cheapest valid input.
 def mk_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CFloat{1.0})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{1.0}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -30,12 +30,12 @@ def mk_tensor() -> T.Tensor:
 def row_isnan_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_isnan(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{})
 
 def row_isnan_arg() -> Bool:
   +t = mk_tensor()
   +r = T.tn_isnan(t)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 # `self != self` is a CMPEQ with the SAME tensor on BOTH srcs. NaN is the only
 # float where `x == x` is false, so the same-tensor CMPEQ IS the NaN test.
@@ -44,15 +44,15 @@ def row_isnan_arg() -> Bool:
 def row_isnan_self_srcs() -> Bool:
   +t = mk_tensor()
   +r = T.tn_isnan(t)
-  Bool.and(U32.is_eq(O.Arena.nsrc(T.Tensor.ar(r), T.Tensor.u(r)), 2),
-    Bool.and(U32.is_eq(O.Arena.src(T.Tensor.ar(r), T.Tensor.u(r), 0), T.Tensor.u(t)),
-      U32.is_eq(O.Arena.src(T.Tensor.ar(r), T.Tensor.u(r), 1), T.Tensor.u(t))))
+  Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))))), 2),
+    Bool.and(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), U32.to_nat(0)), 0), T.Tensor.u(t)),
+      U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), U32.to_nat(1)), 0), T.Tensor.u(t))))
 
 def row_isnan_pure() -> Bool:
   +t = mk_tensor()
   +r = T.tn_isnan(t)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{}))
 
 def row_isnan_reachable() -> Bool:
   True{}

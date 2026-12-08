@@ -45,8 +45,8 @@ def bg.syms.go(+ar: O.Arena, +ss: List<&2, U32>, +acc: List<&2, String>) -> Stri
     case h <> t: bg.syms.go(ar, t, List.append(&2, String, acc, [bg.sym.of(F.sym_dim(ar, h))]))
 
 def bg.stack(+ar: O.Arena, +u: U32) -> String:
-  +s1 = O.Arena.src(ar, u, 1)
-  bg.syms.go(ar, O.Arena.srcs(ar, s1), Nil{})
+  +s1 = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)
+  bg.syms.go(ar, O.Node.src(O.Arena.node(ar, s1)), Nil{})
 
 # ONE PAIR. `x` is the source TENSOR's node, reshaped to `src`; the dance runs on it.
 def bg.pair(name: String, +src: List<&2, U32>, +dst: List<&2, U32>) -> String:
@@ -55,9 +55,9 @@ def bg.pair(name: String, +src: List<&2, U32>, +dst: List<&2, U32>) -> String:
   +f = BC.bcast(T.Tensor.ar(x), T.Tensor.u(x), dst)
   +ar = O.Found.ar(f)
   +r = O.Found.i(f)
-  +e = O.Arena.src(ar, r, 0)
-  String.concat([name, "=", RF.eng_op_name(O.Arena.op(ar, r)), "/",
-                 RF.eng_op_name(O.Arena.op(ar, e)), "/", bg.dims(ar, e)])
+  +e = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(0)), 0)
+  String.concat([name, "=", RF.eng_op_name(O.Node.op(O.Arena.node(ar, r))), "/",
+                 RF.eng_op_name(O.Node.op(O.Arena.node(ar, e))), "/", bg.dims(ar, e)])
 
 def bg.rows() -> List<&2, String>:
   [bg.pair("b_rank_up", [3], [2, 3]),

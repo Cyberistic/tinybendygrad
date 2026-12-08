@@ -51,7 +51,7 @@ import ./fixtures/spec.bend as SF
 # FOLLOWS the value) and the BINARY's dtype FOLLOWS its `bytes` arg, so the two lanes build the same
 # node from their own constructors without agreeing on how to spell the constant.
 def bin_node() -> O.Found:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   O.UOp.new(O.Found.ar(c), O.OpsBINARY{}, [O.Found.i(c)], O.ABlob{[97, 98, 99, 100]}, O.TNone{})
 
 def row(nm: String, v: U32) -> IO(Unit):

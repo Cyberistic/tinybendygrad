@@ -75,8 +75,8 @@ def dsig.go(xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
   match xs:
     case Nil{}: acc
     case +u <> t: dsig.go(t, ar, String.concat([acc,
-      O.Ops.name.of(O.Arena.op(ar, u)), "/", U32.show(O.Arena.nsrc(ar, u)), ":",
-      arg_of(O.Arena.arg(ar, u)), " "]))
+      O.Ops.name.of(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), ":",
+      arg_of(O.Node.arg(O.Arena.node(ar, u))), " "]))
 
 def dsig(+ar: O.Arena, i: U32) -> String:
   +xs = O.UOp.toposort(O.Arena.budget(ar), ar, i)

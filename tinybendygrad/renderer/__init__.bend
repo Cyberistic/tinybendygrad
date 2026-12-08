@@ -25,13 +25,13 @@ def with_storage.arg.of(a: O.Arg, dt: S.Dt) -> O.Arg:
     case _: a
 
 def with_storage.leaf(+ar: O.Arena, dt: S.Dt, +i: U32) -> O.Found:
-  O.UOp.new(ar, O.Arena.op(ar, i), Nil{}, with_storage.arg.of(O.Arena.arg(ar, i), dt), O.Arena.tag(ar, i))
+  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, i)), Nil{}, with_storage.arg.of(O.Node.arg(O.Arena.node(ar, i)), dt), O.Node.tag(O.Arena.node(ar, i)))
 
 # `x.replace(src=(with_storage(x.src[0], dt),)+x.src[1:])` -- a new node whose
 def with_storage.rebuild(+ar: O.Arena, dt: S.Dt, +i: U32, +inner: O.Found) -> O.Found:
-  O.UOp.new(O.Found.ar(inner), O.Arena.op(ar, i),
+  O.UOp.new(O.Found.ar(inner), O.Node.op(O.Arena.node(ar, i)),
     List.append(&2, U32, [O.Found.i(inner)], O.Arena.src_from(ar, i, 1)),
-    O.Arena.arg(ar, i), O.Arena.tag(ar, i))
+    O.Node.arg(O.Arena.node(ar, i)), O.Node.tag(O.Arena.node(ar, i)))
 
 def with_storage(fuel: Nat, +ar: O.Arena, +dt: S.Dt, +i: U32, store: Bool) -> O.Found:
   match fuel:
@@ -40,7 +40,7 @@ def with_storage(fuel: Nat, +ar: O.Arena, +dt: S.Dt, +i: U32, store: Bool) -> O.
       match store:
         case True{}: with_storage.leaf(ar, dt, i)
         case False{}: with_storage.rebuild(ar, dt, i,
-          with_storage(p, ar, dt, O.Arena.src0(ar, i), with_storage.is_store(O.Arena.op(ar, O.Arena.src0(ar, i)))))
+          with_storage(p, ar, dt, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0), with_storage.is_store(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))))))
 
 # `Estimates` -- __init__.py:15-61. THE RECORD IS IN `./estimates.bend`, WHICH
 def is_alu(op: O.Op) -> Bool:
@@ -147,14 +147,14 @@ def arg_dt.of(a: O.Arg) -> String:
     case O.AParam{pa}: arg_dt.pa(pa)
     case _: "None"
 
-def arg_dt(ar: O.Arena, i: U32) -> String: arg_dt.of(O.Arena.arg(ar, i))
+def arg_dt(ar: O.Arena, i: U32) -> String: arg_dt.of(O.Node.arg(O.Arena.node(ar, i)))
 
 def src0_dt.of(ss: List<&2, U32>, ar: O.Arena) -> String:
   match ss:
     case Nil{}: "none"
     case h <> _: arg_dt(ar, h)
 
-def src0_dt(+f: O.Found) -> String: src0_dt.of(O.Arena.srcs(O.Found.ar(f), O.Found.i(f)), O.Found.ar(f))
+def src0_dt(+f: O.Found) -> String: src0_dt.of(O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), O.Found.ar(f))
 
 def ws_row(nm: String, +f: O.Found) -> IO(Unit):
   +a = arg_dt(O.Found.ar(f), O.Found.i(f))

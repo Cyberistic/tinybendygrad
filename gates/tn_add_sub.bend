@@ -37,7 +37,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # rhs's uop appended to the src list; `tn_sub` and `tn_rsub` build a SUB with
 # the same shape.
 def mk_tensor(v: U32) -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(v)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -46,13 +46,13 @@ def row_add_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_add(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsADD{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsADD{})
 
 def row_add_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_add(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_add_srcs() -> Bool:
   +c = mk_tensor(3)
@@ -64,21 +64,21 @@ def row_add_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_add(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsADD{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsADD{}))
 
 # ROW 5-8: tn_radd -- the `reverse=True` arm of `tn_add.go`.
 def row_radd_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_radd(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsADD{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsADD{})
 
 def row_radd_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_radd(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_radd_srcs() -> Bool:
   +c = mk_tensor(3)
@@ -90,8 +90,8 @@ def row_radd_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_radd(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsADD{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsADD{}))
 
 # ROW 9-12: tn_sub. NOT THE SAME SHAPE AS tn_add, and this block used to claim it was.
 # CPython's `Tensor.sub` (elementwise.py:103) is `a.alu(Ops.ADD, -b)`, so `-` builds
@@ -101,13 +101,13 @@ def row_sub_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_sub(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsADD{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsADD{})
 
 def row_sub_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_sub(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_sub_src0_is_self() -> Bool:
   +c = mk_tensor(3)
@@ -115,7 +115,7 @@ def row_sub_src0_is_self() -> Bool:
   +r = T.tn_sub(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  U32.is_eq(O.Arena.src(ar, i, 0), T.Tensor.u(c))
+  U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0), T.Tensor.u(c))
 
 def row_sub_src1_is_neg_x() -> Bool:
   +c = mk_tensor(3)
@@ -123,27 +123,27 @@ def row_sub_src1_is_neg_x() -> Bool:
   +r = T.tn_sub(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsMUL{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsMUL{})
 
 def row_sub_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_sub(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsADD{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsADD{}))
 
 # ROW 13-16: tn_rsub -- the `reverse=True` arm of `tn_sub.go`.
 def row_rsub_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_rsub(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsADD{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsADD{})
 
 def row_rsub_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_rsub(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_rsub_src0_is_x() -> Bool:
   +c = mk_tensor(3)
@@ -151,7 +151,7 @@ def row_rsub_src0_is_x() -> Bool:
   +r = T.tn_rsub(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  U32.is_eq(O.Arena.src(ar, i, 0), T.Tensor.u(c))
+  U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0), T.Tensor.u(c))
 
 def row_rsub_src1_is_neg_self() -> Bool:
   +c = mk_tensor(3)
@@ -159,14 +159,14 @@ def row_rsub_src1_is_neg_self() -> Bool:
   +r = T.tn_rsub(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsMUL{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsMUL{})
 
 def row_rsub_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_rsub(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsADD{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsADD{}))
 
 # ROW 17: the four defs are REACHABLE -- the audit's wall text said `__add__`
 # and `__sub__` were unwritten.

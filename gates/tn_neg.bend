@@ -31,14 +31,14 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # Build a CONST{CBool{True}} tensor. `tn_neg` dispatches to `tn_logical_not` on a bool
 # input, and the result op IS the CMPEQ from that helper.
 def mk_bool_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CBool{True{}})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
 # Build a CONST{CInt{4}} tensor. `tn_neg` dispatches to `tn_neg.arith` on a non-bool
 # input, and the result op IS the MUL with the `-1` const.
 def mk_int_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -46,13 +46,13 @@ def mk_int_tensor() -> T.Tensor:
 def row_neg_bool_op() -> Bool:
   +t = mk_bool_tensor()
   +r = T.tn_neg(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{})
 
 # ROW 2: the CMPEQ's arg is ANone{}.
 def row_neg_bool_arg() -> Bool:
   +t = mk_bool_tensor()
   +r = T.tn_neg(t)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 # AND THE `CMPEQ`'s `src[1]` IS THE BOOL `False` -- AND THIS IS
 # THE ROW THAT CAN GO RED, BECAUSE THE OP ROW ALONE CANNOT: A
@@ -61,8 +61,8 @@ def row_neg_bool_arg() -> Bool:
 # AT THE PIN `f5ac54685074`), AND THE OLD SPELLING WAS
 # `CMPNE(x, True)`, AND THE VALUE IS THE WHOLE DIFFERENCE.
 def row_neg_bool_src1.go(+r: T.Tensor) -> Bool:
-  +s1 = O.Arena.src(T.Tensor.ar(r), T.Tensor.u(r), 1)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), s1), O.APy{O.CBool{False{}}})
+  +s1 = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), U32.to_nat(1)), 0)
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), s1)), O.APy{O.CBool{False{}}})
 
 def row_neg_bool_src1() -> Bool:
   +t = mk_bool_tensor()
@@ -81,14 +81,14 @@ def row_neg_int_srcs() -> Bool:
   +r = T.tn_neg(t)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  Bool.and(U32.is_eq(O.Arena.src(ar, i, 0), T.Tensor.u(t)),
-    O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsCONST{}))
+  Bool.and(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0), T.Tensor.u(t)),
+    O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsCONST{}))
 
 # ROW 3: on an int input, `tn_neg` builds a MUL (the `tn_neg.arith` arm).
 def row_neg_int_op() -> Bool:
   +t = mk_int_tensor()
   +r = T.tn_neg(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsMUL{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsMUL{})
 
 # ROW 4: the MUL's srcs are [self, -1_const]. m1's index is read from the arena as
 # src[1] of the MUL (the same value the eq_u32 below compares against), and the
@@ -103,7 +103,7 @@ def row_neg_int_src1_is_not_self() -> Bool:
   +r = T.tn_neg(t)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  Bool.not(U32.is_eq(O.Arena.src(ar, i, 1), i))
+  Bool.not(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0), i))
 
 # ROW 5: the result is a NEW node, not the input's index.
 def row_neg_int_new() -> Bool:
@@ -115,7 +115,7 @@ def row_neg_int_new() -> Bool:
 def row_neg_int_pure() -> Bool:
   +t = mk_int_tensor()
   +r = T.tn_neg(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{})
 
 # ROW 7: the defs are REACHABLE -- the audit's wall text said `tn_neg` was unwritten.
 def row_neg_reachable() -> Bool:

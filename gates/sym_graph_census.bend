@@ -368,7 +368,7 @@ def ins(ns: List<&2, U32>, u: U32) -> List<&2, U32>: List.append(&2, U32, ns, [u
 # in an order this walk cannot explain -- `(sink (group x) c2)` printed
 # `0:SINK 1:x 2:GROUP 3:c2`, which visits the GRANDCHILD before its own parent. The fold names
 # no arena and appends one src at a time, so the order is the fold's own.
-def srcs.at(ar: O.Arena, u: U32) -> List<&2, U32>: O.Arena.srcs(ar, u)
+def srcs.at(ar: O.Arena, u: U32) -> List<&2, U32>: O.Node.src(O.Arena.node(ar, u))
 
 # THE ORDER CONTROL, and it is what makes the `ss.go` claim a MEASUREMENT rather than a guess:
 # it prints the arena's OWN src handles for the root, with no walk in it at all. MEASURED on
@@ -530,8 +530,8 @@ def rows.go(fuel: Nat, +ns: List<&2, U32>, +ar: O.Arena, +k: Nat, acc: String) -
     case 1n+p: match ns:
       case Nil{}: acc
       case u <> r: rows.go(p, r, ar, Nat.add(k, 1n),
-                           String.concat([acc, Nat.show(k), ":", head.at(O.eq_op(O.Arena.op(ar, u), O.OpsCONST{}), O.eq_op(O.Arena.op(ar, u), O.OpsPARAM{}),
-                                           O.Arena.arg(ar, u), O.Arena.op(ar, u)), ":",
+                           String.concat([acc, Nat.show(k), ":", head.at(O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsCONST{}), O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsPARAM{}),
+                                           O.Node.arg(O.Arena.node(ar, u)), O.Node.op(O.Arena.node(ar, u))), ":",
                                           srcs.tx(u, ar, ns), ";"]))
 
 def graph(u: U32, +ar: O.Arena) -> String: rows.go(FUEL(), pre(u, ar), ar, 0n, "")
@@ -550,7 +550,7 @@ def graph(u: U32, +ar: O.Arena) -> String: rows.go(FUEL(), pre(u, ar), ar, 0n, "
 # MEASURED on `t_sink`: `sym` answers 5, the handed arena's `Arena.next` is 5,
 # `sym_12.pat` is True, and `sym_12.put`'s own `Found` renders 5 in ITS arena as
 # `0:SINK:1,2;1:x:;2:c2:` -- CPython's `(SINK x c2)`. The port was RIGHT.
-def minted(ar: O.Arena, i: U32) -> Bool: U32.is_ge(i, O.Arena.next(ar))
+def minted(ar: O.Arena, i: U32) -> Bool: U32.is_ge(i, O.Arena.n(ar))
 
 def ans.at(+i: U32, +ar: O.Arena) -> String: Bool.pick(String, minted(ar, i), "minted", graph(i, ar))
 

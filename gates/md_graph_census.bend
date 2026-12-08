@@ -81,9 +81,9 @@ def Mw.half(x: Mw) -> U32:
     case Mw{fx, wi, wf, bl, i32, half}: half
 
 def world() -> Mw:
-  +c0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(3)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CFloat{1.0})
-  +c2 = O.UOp.const(O.Found.ar(c1), O.CBool{True{}})
+  +c0 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(3)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{1.0}}, O.TNone{})
+  +c2 = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
   +c3 = O.UOp.new(O.Found.ar(c2), O.OpsCAST{}, [O.Found.i(c0)], O.ADt{S.int32()}, O.TNone{})
   +c4 = O.UOp.new(O.Found.ar(c3), O.OpsCAST{}, [O.Found.i(c1)], O.ADt{S.half()}, O.TNone{})
   +ar = O.Found.ar(c4)
@@ -98,7 +98,7 @@ def md_arg_of(arg: O.Arg) -> String:
     case _: "-"
 
 def md_arg(ar: O.Arena, self: U32) -> String:
-  md_arg_of(O.Arena.arg(ar, self))
+  md_arg_of(O.Node.arg(O.Arena.node(ar, self)))
 
 def md_line(nm: String, +ar: O.Arena, +self: U32) -> IO(Unit):
   IO.print(String.concat([nm, "=", O.Rng.sig(ar, self), " arg=", md_arg(ar, self)]))

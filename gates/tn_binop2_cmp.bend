@@ -35,7 +35,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # to the src list; `tn_cmpne`/`tn_dunder_ge`/`tn_dunder_le` build a CMPEQ (from
 # `tn_logical_not`) on top of a CMPEQ/CMPLT; `tn_eq` builds ONE CMPEQ.
 def mk_tensor(v: U32) -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(v)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -44,13 +44,13 @@ def row_cmplt_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_cmplt(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPLT{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPLT{})
 
 def row_cmplt_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_cmplt(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_cmplt_srcs() -> Bool:
   +c = mk_tensor(3)
@@ -62,21 +62,21 @@ def row_cmplt_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_cmplt(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPLT{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPLT{}))
 
 # ROW 5-8: tn_rcmplt (elementwise.py:324, the `reverse=True` arm).
 def row_rcmplt_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_rcmplt(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPLT{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPLT{})
 
 def row_rcmplt_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_rcmplt(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_rcmplt_srcs() -> Bool:
   +c = mk_tensor(3)
@@ -88,21 +88,21 @@ def row_rcmplt_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_rcmplt(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPLT{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPLT{}))
 
 # ROW 9-12: tn_cmpne (elementwise.py:339, via ne at :333).
 def row_cmpne_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_cmpne(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{})
 
 def row_cmpne_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_cmpne(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 # AND `ne` IS TWO NODES AT THE PIN -- `ne` IS `self.eq(x).
 # logical_not()` (`mixin/elementwise.py:332-333`) AND `logical_not` IS
@@ -114,8 +114,8 @@ def row_cmpne_arg() -> Bool:
 # BEND SPENDS A BINDER WHEN IT READS AN INDEX, SO THE TWO
 # READS ARE TWO DEFS.
 def row_cmpne_srcs.go(+r: T.Tensor) -> Bool:
-  +s0 = O.Arena.src(T.Tensor.ar(r), T.Tensor.u(r), 0)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), s0), O.OpsCMPEQ{})
+  +s0 = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), U32.to_nat(0)), 0)
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), s0)), O.OpsCMPEQ{})
 
 def row_cmpne_srcs() -> Bool:
   +c = mk_tensor(3)
@@ -126,8 +126,8 @@ def row_cmpne_srcs() -> Bool:
 # AND THE OUTER `CMPEQ`'s `src[1]` IS THE BOOL `False` -- AND
 # THAT IS WHAT `logical_not` IS (`cast(bool).eq(False)`, `elementwise.py:57`).
 def row_cmpne_src1.go(+r: T.Tensor) -> Bool:
-  +s1 = O.Arena.src(T.Tensor.ar(r), T.Tensor.u(r), 1)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), s1), O.APy{O.CBool{False{}}})
+  +s1 = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), U32.to_nat(1)), 0)
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), s1)), O.APy{O.CBool{False{}}})
 
 def row_cmpne_src1() -> Bool:
   +c = mk_tensor(3)
@@ -139,8 +139,8 @@ def row_cmpne_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_cmpne(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{}))
 
 # ROW 17-20: tn_dunder_ge (elementwise.py:327). The chain
 # `tn_logical_not(tn_cmplt(t, x))` produces a CMPNE on top of the CMPLT, so the
@@ -149,26 +149,26 @@ def row_ge_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_dunder_ge(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{})
 
 def row_ge_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_dunder_ge(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_ge_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_dunder_ge(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{}))
 
 # AND `ge` IS `logical_not(CMPLT(t, x))` -- SO THE INNER `CMPLT`'s
 # SRCS ARE (t, x).
 def row_ge_src0.go(+r: T.Tensor) -> Bool:
-  +s0 = O.Arena.src(T.Tensor.ar(r), T.Tensor.u(r), 0)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), s0), O.OpsCMPLT{})
+  +s0 = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), U32.to_nat(0)), 0)
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), s0)), O.OpsCMPLT{})
 
 def row_ge_src0() -> Bool:
   +c = mk_tensor(3)
@@ -184,26 +184,26 @@ def row_le_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_dunder_le(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{})
 
 def row_le_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_dunder_le(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_le_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_dunder_le(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{}))
 
 # AND `le` IS `logical_not(CMPLT(x, t))` -- SO THE INNER `CMPLT`'s
 # SRCS ARE (x, t), THE REVERSE ORDER.
 def row_le_src0.go(+r: T.Tensor) -> Bool:
-  +s0 = O.Arena.src(T.Tensor.ar(r), T.Tensor.u(r), 0)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), s0), O.OpsCMPLT{})
+  +s0 = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), U32.to_nat(0)), 0)
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), s0)), O.OpsCMPLT{})
 
 def row_le_src0() -> Bool:
   +c = mk_tensor(3)
@@ -216,13 +216,13 @@ def row_eq_op() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_eq(c, d)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{})
 
 def row_eq_arg() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_eq(c, d)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 # AND `eq` IS ONE NODE -- `_binop(Ops.CMPEQ, x, False)` (`elementwise.py:336`)
 # IS THE COMPARISON AND NOT A NEGATION OF ONE -- AND SO ITS
@@ -237,8 +237,8 @@ def row_eq_pure() -> Bool:
   +c = mk_tensor(3)
   +d = mk_tensor(5)
   +r = T.tn_eq(c, d)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{}))
 
 # ROW 29: every one of the seven defs is REACHABLE -- the wall text said all
 # seven dunders/comparisons were unwritten.

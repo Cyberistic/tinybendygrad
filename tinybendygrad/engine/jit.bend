@@ -203,8 +203,8 @@ def ii_arg_none(a: O.Arg) -> Bool:
     case _: False{}
 
 def ii_flat(+ar: O.Arena, +v: U32) -> Bool:
-  Bool.and(O.op_is(ar, v, O.OpsNOOP{}),
-           Bool.and(U32.is_zero(O.Arena.nsrc(ar, v)), ii_arg_none(O.Arena.arg(ar, v))))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, v)), O.OpsNOOP{}),
+           Bool.and(U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, v))))), ii_arg_none(O.Node.arg(O.Arena.node(ar, v)))))
 
 def ii_noop_repr() -> String:
   "UOp(Ops.NOOP, arg=None, src=())"

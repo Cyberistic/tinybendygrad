@@ -91,7 +91,7 @@ def rr_row_walk() -> String:
                  " first=", U32.show(Maybe.default(&2, U32, List.head(&2, U32, ns), 0)),
                  " last=", U32.show(P.rr_list_last(ns, 0)),
                  " sink=", U32.show(sink),
-                 " arena_next=", U32.show(O.Arena.next(ar))])
+                 " arena_next=", U32.show(O.Arena.n(ar))])
 def rr_row_arena() -> String:
   +q = RZ.rz_built()
   +ar = RZ.RZProg.ar(q)

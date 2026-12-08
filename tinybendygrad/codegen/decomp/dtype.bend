@@ -113,20 +113,20 @@ def f2f_dt(+dt: S.Dt) -> Maybe<&2, S.Dt>:
 # MEASURED, not read off `truncate`: `DType.const` (tinygrad/dtype.py:79-84) ends `... else
 
 def dd_const.int(+ar: O.Arena, +v: H.I64, +dt: S.Dt) -> O.Found:
-  +c = O.UOp.const(ar, O.CInt{v})
+  +c = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{v}}, O.TNone{})
   O.UOp.new(O.Found.ar(c), O.OpsCAST{}, [O.Found.i(c)], O.ADt{dt}, O.TNone{})
 
 
 def dd_wk(+ar: O.Arena, +v: H.I64) -> O.Found:
-  O.UOp.const(ar, O.CInt{v})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{v}}, O.TNone{})
 
 # `remint`'s RESULT -- `mixin/elementwise.py:29-31` promotes a weak CONST to
 def dd_wf(+ar: O.Arena, +v: F32) -> O.Found:
-  O.UOp.const(ar, O.CFloat{v})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{v}}, O.TNone{})
 
 
 def dd_cf(+ar: O.Arena, +v: F32, +dt: S.Dt) -> O.Found:
-  +c = O.UOp.const(ar, O.CFloat{v})
+  +c = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{v}}, O.TNone{})
   O.UOp.new(O.Found.ar(c), O.OpsCAST{}, [O.Found.i(c)], O.ADt{dt}, O.TNone{})
 
 
@@ -237,17 +237,17 @@ def reindex.go(shrink: Bool, +ar: O.Arena, +idx: U32, +new1: O.Found, +one: Bool
   match shrink:
     case True{}:
       match one:
-        case True{}: Some{O.UOp.new(ar, O.OpsINDEX{}, [O.Arena.src0(ar, idx), O.Found.i(new1)],
-          O.Arena.arg(ar, idx), O.Arena.tag(ar, idx))}
+        case True{}: Some{O.UOp.new(ar, O.OpsINDEX{}, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(0)), 0), O.Found.i(new1)],
+          O.Node.arg(O.Arena.node(ar, idx)), O.Node.tag(O.Arena.node(ar, idx)))}
         case False{}: None{}
-    case False{}: Some{O.UOp.new(ar, O.Arena.op(ar, idx),
-      List.append(&2, U32, [O.Arena.src0(ar, idx), O.Found.i(new1)], O.Arena.src_from(ar, idx, 2)),
-      O.Arena.arg(ar, idx), O.Arena.tag(ar, idx))}
+    case False{}: Some{O.UOp.new(ar, O.Node.op(O.Arena.node(ar, idx)),
+      List.append(&2, U32, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(0)), 0), O.Found.i(new1)], O.Arena.src_from(ar, idx, 2)),
+      O.Node.arg(O.Arena.node(ar, idx)), O.Node.tag(O.Arena.node(ar, idx)))}
 
 def reindex(+ar: O.Arena, +idx: U32, +off: U32, +mul: U32) -> Maybe<&2, O.Found>:
-  +shrink = O.op_is(ar, idx, O.OpsSHRINK{})
+  +shrink = O.eq_op(O.Node.op(O.Arena.node(ar, idx)), O.OpsSHRINK{})
   reindex.go(shrink, ar, idx,
-    reindex.new1(shrink, ar, O.Arena.src(ar, idx, 1), off, mul), U32.is_eq(mul, 1))
+    reindex.new1(shrink, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(1)), 0), off, mul), U32.is_eq(mul, 1))
 
 # `l2i` -- dtype.py:21-81, "long as 2 ints". TAOCP 4.3.1.
 def dd_cast_sel(lng: Bool, srcfl: Bool, flt: Bool) -> U32:
@@ -810,7 +810,7 @@ def l2i_define.arg(dt: S.Dt, +pa: O.ParamArg) -> O.Arg:
 def l2i_define.put(m: Maybe<&2, S.Dt>, +ar: O.Arena, +self: U32, +tag: O.Tag, +pa: O.ParamArg) -> Maybe<&2, O.Found>:
   match m:
     case None{}: None{}
-    case Some{dt}: Some{O.UOp.new(ar, O.Arena.op(ar, self), Nil{}, l2i_define.arg(dt, pa), tag)}
+    case Some{dt}: Some{O.UOp.new(ar, O.Node.op(O.Arena.node(ar, self)), Nil{}, l2i_define.arg(dt, pa), tag)}
 
 def l2i_define.sel(alu: Bool, m: Maybe<&2, S.Dt>, +ar: O.Arena, +self: U32, +tag: O.Tag, +pa: O.ParamArg) -> Maybe<&2, O.Found>:
   match alu:
@@ -825,7 +825,7 @@ def l2i_define.isalu(a: S.Addr) -> Bool:
 
 def l2i_define(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> Maybe<&2, O.Found>:
   l2i_define.sel(l2i_define.isalu(O.ParamArg.addrspace(pa)),
-    l2i_dt(O.ParamArg.dtype(pa)), ar, self, O.Arena.tag(ar, self), pa)
+    l2i_dt(O.ParamArg.dtype(pa)), ar, self, O.Node.tag(O.Arena.node(ar, self)), pa)
 
 # `rne` -- dtype.py:99, "round to nearest even" on a fixed-point word.
 def dd_mask1(+k: U32) -> U32:
@@ -882,7 +882,7 @@ def f2f_clamp_max(+dt: S.Dt) -> Maybe<&2, F32>:
   f2f_clamp_max.sel(U32.is_le(T.tx_finfo_m(dt), 23), dt)
 
 def dd_wkf(+ar: O.Arena, +v: F32) -> O.Found:
-  O.UOp.const(ar, O.CFloat{v})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{v}}, O.TNone{})
 
 
 def dd_inf() -> F32:
@@ -1320,15 +1320,15 @@ def dd_lab(ar: O.Arena, u: U32) -> String:
 
 def dd_sfx1.go(+ar: O.Arena, +u: U32, wide: Bool) -> String:
   match wide:
-    case True{}: String.concat([dd_lab(ar, O.Arena.src0(ar, u)), ",",
-                                dd_lab(ar, O.Arena.src(ar, u, 1)), ",",
-                                dd_lab(ar, O.Arena.src(ar, u, 2))])
-    case False{}: String.concat([dd_lab(ar, O.Arena.src0(ar, u)), ",",
-                                 dd_lab(ar, O.Arena.src(ar, u, 1))])
+    case True{}: String.concat([dd_lab(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ",",
+                                dd_lab(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ",",
+                                dd_lab(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(2)), 0))])
+    case False{}: String.concat([dd_lab(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ",",
+                                 dd_lab(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))])
 
 def dd_sfx1.put(+ar: O.Arena, +u: U32, k: U32) -> String:
   match k:
-    case 0: dd_lab(ar, O.Arena.src0(ar, u))
+    case 0: dd_lab(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))
     case 2: dd_sfx1.go(ar, u, True{})
     case _: dd_sfx1.go(ar, u, False{})
 
@@ -1336,31 +1336,31 @@ def dd_sh1.go(+ar: O.Arena, +u: U32, leaf: Bool) -> String:
   match leaf:
     case True{}: dd_lab(ar, u)
     case False{}: String.concat([dd_lab(ar, u), "(", dd_sfx1.put(ar, u,
-                                 U32.sub(U32.min(O.Arena.nsrc(ar, u), 3), 1)), ")"])
+                                 U32.sub(U32.min(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), 3), 1)), ")"])
 
 def dd_sh1(+ar: O.Arena, +u: U32) -> String:
-  dd_sh1.go(ar, u, U32.is_zero(O.Arena.nsrc(ar, u)))
+  dd_sh1.go(ar, u, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))))
 
 def dd_sfx2.put(+ar: O.Arena, +u: U32, k: U32) -> String:
   match k:
-    case 0: dd_sh1(ar, O.Arena.src0(ar, u))
-    case 2: String.concat([dd_sh1(ar, O.Arena.src0(ar, u)), ",",
-                           dd_sh1(ar, O.Arena.src(ar, u, 1)), ",",
-                           dd_sh1(ar, O.Arena.src(ar, u, 2))])
-    case _: String.concat([dd_sh1(ar, O.Arena.src0(ar, u)), ",",
-                           dd_sh1(ar, O.Arena.src(ar, u, 1))])
+    case 0: dd_sh1(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))
+    case 2: String.concat([dd_sh1(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ",",
+                           dd_sh1(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ",",
+                           dd_sh1(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(2)), 0))])
+    case _: String.concat([dd_sh1(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ",",
+                           dd_sh1(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))])
 
 def dd_tree.go(+ar: O.Arena, +u: U32, leaf: Bool) -> String:
   match leaf:
     case True{}: dd_lab(ar, u)
     case False{}: String.concat([dd_lab(ar, u), "(", dd_sfx2.put(ar, u,
-                                  U32.sub(U32.min(O.Arena.nsrc(ar, u), 3), 1)), ")"])
+                                  U32.sub(U32.min(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), 3), 1)), ")"])
 
 def dd_tree(+ar: O.Arena, +u: U32) -> String:
-  dd_tree.go(ar, u, U32.is_zero(O.Arena.nsrc(ar, u)))
+  dd_tree.go(ar, u, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))))
 
 def dd_fuel(+ar: O.Arena) -> Nat:
-  U32.to_nat(U32.add(U32.shln(O.Arena.next(ar), 5n), 64))
+  U32.to_nat(U32.add(U32.shln(O.Arena.n(ar), 5n), 64))
 
 def dd_join.add(first: Bool, +acc: String, +s: String) -> String:
   match first:
@@ -1373,7 +1373,7 @@ def dd_join.dash(first: Bool, acc: String) -> String:
     case False{}: acc
 
 def dd_sig1(+ar: O.Arena, +u: U32) -> String:
-  String.concat([P.dc_opname(O.Arena.op(ar, u)), "/", U32.show(O.Arena.nsrc(ar, u))])
+  String.concat([P.dc_opname(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))))])
 
 #     `dtype.py:22`'s `zero = UOp.const(0, dt)` is interned by `ucache` the first
 
@@ -1404,11 +1404,11 @@ def dd_rs.add(nat: Bool, u: U32, xs: List<&2, U32>) -> List<&2, U32>:
     case False{}: xs
 
 def dd_seen(ar: O.Arena) -> Nat:
-  U32.to_nat(O.Arena.next(ar))
+  U32.to_nat(O.Arena.n(ar))
 
 def dd_rs.more(nat: Bool, +ar: O.Arena, +u: U32, st: List<&2, U32>) -> List<&2, U32>:
   match nat:
-    case True{}: dd_rs.push(U32.to_nat(O.Arena.nsrc(ar, u)), O.Arena.srcs(ar, u), st)
+    case True{}: dd_rs.push(U32.to_nat(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), O.Node.src(O.Arena.node(ar, u)), st)
     case False{}: st
 
 def dd_rs.go(f: Nat, +ar: O.Arena, +st: List<&2, U32>, +seen: List<&2, U32>) -> List<&2, U32>:
@@ -1444,7 +1444,7 @@ def dd_ck.arg(+arg: O.Arg) -> Bool:
     case _: False{}
 
 def dd_ck(+ar: O.Arena, +u: U32) -> Bool:
-  dd_ck.arg(O.Arena.arg(ar, u))
+  dd_ck.arg(O.Node.arg(O.Arena.node(ar, u)))
 
 def dd_join.ck(first: Bool, k: Bool, +acc: String, +s: String) -> String:
   match k:
@@ -1503,7 +1503,7 @@ def Ga.bare(ga: Ga, ar: O.Arena, n: U32, s: String) -> Ga:
 def Ga.mark(ga: Ga) -> Ga:
   match ga:
     case Ga{+ar, n, s, ps, w, z, o}:
-      +k = O.Arena.next(ar)
+      +k = O.Arena.n(ar)
       Ga{ar, k, s, ps, w, z, o}
 
 def Ga.acc(ga: Ga, ar: O.Arena, n: U32, s: String) -> Ga:
@@ -1528,7 +1528,7 @@ def rows.body(+nm: String, ok: Bool, +u: U32, +ar: O.Arena, +from: U32, +to: U32
     case False{}: dd_ref(ar, from, to, nm)
 
 def rows.put(+nm: String, ok: Bool, u: U32, +ar: O.Arena, +from: U32) -> String:
-  rows.body(nm, ok, u, ar, from, O.Arena.next(ar))
+  rows.body(nm, ok, u, ar, from, O.Arena.n(ar))
 
 
 def dd_par(+ar: O.Arena, +nm: String, +dt: S.Dt) -> O.Found:
@@ -1652,7 +1652,7 @@ def dd_text.head() -> String:
     dd_f2f.row("f2fdt8", S.int32()), "# l2i\n"])
 
 def fixtures.put(+ar: O.Arena, +ns: List<&2, U32>) -> Ga:
-  Ga{ar, O.Arena.next(ar), dd_text.head(), ns, ns, 0, 0}
+  Ga{ar, O.Arena.n(ar), dd_text.head(), ns, ns, 0, 0}
 
 def fixtures.nd(nd: Nd) -> Ga:
   match nd:
@@ -1716,7 +1716,7 @@ def l2i.put(+nm: String, +two: Bool, +lo: U32, +hi: U32, +ar: O.Arena, +from: U3
   String.concat([a, b, c, d, e])
 
 def l2i.put.put2(+nm: String, two: Bool, lo: U32, hi: U32, +ar: O.Arena, +from: U32) -> String:
-  l2i.put(nm, two, lo, hi, ar, from, O.Arena.next(ar))
+  l2i.put(nm, two, lo, hi, ar, from, O.Arena.n(ar))
 
 def l2i.gone(nm: String, +ga: Ga) -> Ga:
   match ga:
@@ -1726,7 +1726,7 @@ def l2i.gone(nm: String, +ga: Ga) -> Ga:
 def l2i.gap(nm: String, +ga: Ga) -> Ga:
   match ga:
     case Ga{+ar, +n, +s, +ps, +w, z, o}:
-      Ga{ar, n, String.concat([s, dd_gap(ar, n, O.Arena.next(ar), nm)]), ps, w, z, o}
+      Ga{ar, n, String.concat([s, dd_gap(ar, n, O.Arena.n(ar), nm)]), ps, w, z, o}
 
 def l2i.put3(+nm: String, two: Bool, lo: U32, hi: U32, ar: O.Arena, from: U32, +t: String) -> String:
   String.concat([t, l2i.put.put2(nm, two, lo, hi, ar, from)])
@@ -1736,7 +1736,7 @@ def l2i.two(nm: String, w: W2, +ga: Ga, from: U32) -> Ga:
     case W2{+ar, +lo, +hi}:
       match ga:
         case Ga{a, +n, +t, +ps, +w2, z, o}:
-          +k = O.Arena.next(ar)
+          +k = O.Arena.n(ar)
           Ga{ar, k, l2i.put3(nm, U32.is_ne(hi, 0), lo, hi, ar, from, t), ps, w2, z, o}
 
 def l2i.got(nm: String, r: Maybe<&2, W2>, +ga: Ga, from: U32) -> Ga:
@@ -1759,7 +1759,7 @@ def l2i.one(nm: String, +op: O.Op, +dt: S.Dt, +xdt: S.Dt, base: Nat, nw: U32, +g
 def l2i.const.put(+nm: String, +dt: S.Dt, +xdt: S.Dt, +c: O.Found, +ga: Ga) -> Ga:
   match c:
     case O.Found{+ar, +i}:
-      +from = O.Arena.next(ar)
+      +from = O.Arena.n(ar)
       l2i.got(nm, l2i(ar, O.OpsCAST{}, dt, xdt, [i]), ga, from)
 
 def l2i.const(+nm: String, +v: U32, +dt: S.Dt, +xdt: S.Dt, +ga: Ga) -> Ga:
@@ -1822,7 +1822,7 @@ def unpack.one(nm: String, +ga: Ga) -> Ga:
 # ---- `hi42`: the `hi` of `dtype.py:42` AS THE ANSWER of a fixture
 def l2i.hi.put(nm: String, r: Maybe<&2, W2>, +ga: Ga, from: U32) -> Ga:
   match r:
-    case Some{W2{+ar, +lo, +hi}}: l2i.two(nm, W2{ar, O.Arena.src(ar, hi, 2), 0}, ga, from)
+    case Some{W2{+ar, +lo, +hi}}: l2i.two(nm, W2{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, hi)), U32.to_nat(2)), 0), 0}, ga, from)
     case None{}: l2i.gap(nm, ga)
 
 def l2i.hi42(nm: String, +ga: Ga) -> Ga:
@@ -1870,7 +1870,7 @@ def f2f.fx(r: Maybe<&2, O.Found>, +ar: O.Arena) -> Fx:
 def f2f.got.put(nm: String, r: Maybe<&2, O.Found>, +s: String, +ar: O.Arena, +ps: List<&2, U32>, +w: List<&2, U32>, n: U32, z: U32, o: U32, from: U32) -> Ga:
   match r:
     case Some{+f}: Ga{O.Found.ar(f), n, String.concat([s, rows.put(nm, True{}, O.Found.i(f), O.Found.ar(f), from)]), ps, w, z, o}
-    case None{}: Ga{ar, n, String.concat([s, dd_gap(ar, from, O.Arena.next(ar), nm)]), ps, w, z, o}
+    case None{}: Ga{ar, n, String.concat([s, dd_gap(ar, from, O.Arena.n(ar), nm)]), ps, w, z, o}
 
 def f2f.got(nm: String, r: Maybe<&2, O.Found>, +ga: Ga, from: U32) -> Ga:
   match ga:
@@ -1882,7 +1882,7 @@ def f2f.one(nm: String, +nmv: String, +fr: S.Dt, +to: S.Dt, +ga: Ga) -> Ga:
     case Ga{+ar, n, s, ps, w, z, o}:
       +p = dd_par(ar, nmv, f2f.udt(fr))
       +pa = O.Found.ar(p)
-      +from = O.Arena.next(pa)
+      +from = O.Arena.n(pa)
       f2f.got(nm, f2f(pa, O.Found.i(p), fr, to, True{}), Ga{pa, n, s, ps, w, z, o}, from)
 
 def f2f.pick(i: U32, +ga: Ga) -> Ga:

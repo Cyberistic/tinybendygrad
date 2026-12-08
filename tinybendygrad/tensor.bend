@@ -48,13 +48,13 @@ def Tensor.u(+t: Tensor) -> U32:
     case Tensor{ar, uop, is_param, grad}: uop
 
 def tn_device(+t: Tensor) -> Maybe<&2, Maybe<&2, S.Dev>>:
-  F.UOp.device(Tensor.ar(t), F.UOp.fold(Tensor.ar(t)), Tensor.u(t))
+  F.fold.device(Tensor.ar(t), F.UOp.fold(Tensor.ar(t)), Tensor.u(t))
 
 def tn_shape(+t: Tensor) -> Maybe<&2, Maybe<&2, List<&2, O.Sint>>>:
-  F.UOp.shape(Tensor.ar(t), F.UOp.fold(Tensor.ar(t)), Tensor.u(t))
+  F.fold.shape(Tensor.ar(t), F.UOp.fold(Tensor.ar(t)), Tensor.u(t))
 
 def tn_dtype(+t: Tensor) -> Maybe<&2, S.Dt>:
-  F.UOp.dtype(Tensor.ar(t), F.UOp.fold(Tensor.ar(t)), Tensor.u(t))
+  F.fold.dt(Tensor.ar(t), F.UOp.fold(Tensor.ar(t)), Tensor.u(t))
 
 
 def tn_dims.put(m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, List<&2, O.Sint>>:
@@ -96,21 +96,21 @@ def tn_alu.put(+f: O.Found) -> Tensor:
 
 
 def tn_alu.of(+ar: O.Arena, uop: U32, +op: O.Op, srcs: List<&2, U32>) -> Tensor:
-  tn_alu.put(O.UOp.alu(ar, op, List.append(&2, U32, [uop], srcs)))
+  tn_alu.put(O.UOp.new(ar, op, List.append(&2, U32, [uop], srcs), O.ANone{}, O.TNone{}))
 
 def tn_binop(+base: Tensor, +other: Tensor, +op: O.Op) -> Tensor:
-  +m = O.Arena.merge(Tensor.ar(base), Tensor.ar(other))
-  tn_alu.of(O.Merge.ar(m), Tensor.u(base), op, [O.Merge.at(m, Tensor.u(other))])
+  +m = O.Merge.go(O.Arena.flat(Tensor.ar(other)), Tensor.ar(base), Nil{})
+  tn_alu.of(O.Merge.ar(m), Tensor.u(base), op, [Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(m), U32.to_nat(Tensor.u(other))), 0)])
 
 def tn_srcs_are(+r: Tensor, +c: Tensor, +d: Tensor) -> Bool:
-  +m = O.Arena.merge(Tensor.ar(c), Tensor.ar(d))
-  O.eq_u32(O.Arena.srcs(Tensor.ar(r), Tensor.u(r)), [Tensor.u(c), O.Merge.at(m, Tensor.u(d))])
+  +m = O.Merge.go(O.Arena.flat(Tensor.ar(d)), Tensor.ar(c), Nil{})
+  O.eq_u32(O.Node.src(O.Arena.node(Tensor.ar(r), Tensor.u(r))), [Tensor.u(c), Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(m), U32.to_nat(Tensor.u(d))), 0)])
 
 def tn_where_srcs_are(+r: Tensor, +cond: Tensor, +x: Tensor, +y: Tensor) -> Bool:
-  +mx = O.Arena.merge(Tensor.ar(cond), Tensor.ar(x))
-  +my = O.Arena.merge(O.Merge.ar(mx), Tensor.ar(y))
-  O.eq_u32(O.Arena.srcs(Tensor.ar(r), Tensor.u(r)),
-    [Tensor.u(cond), O.Merge.at(mx, Tensor.u(x)), O.Merge.at(my, Tensor.u(y))])
+  +mx = O.Merge.go(O.Arena.flat(Tensor.ar(x)), Tensor.ar(cond), Nil{})
+  +my = O.Merge.go(O.Arena.flat(Tensor.ar(y)), O.Merge.ar(mx), Nil{})
+  O.eq_u32(O.Node.src(O.Arena.node(Tensor.ar(r), Tensor.u(r))),
+    [Tensor.u(cond), Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(mx), U32.to_nat(Tensor.u(x))), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(my), U32.to_nat(Tensor.u(y))), 0)])
 
 
 def Tensor.flag(+t: Tensor) -> Bool:
@@ -151,8 +151,8 @@ def tn_reciprocal(+t: Tensor) -> Tensor:
 
 # `threefry` -- elementwise.py:457. `return self.alu(Ops.THREEFRY, seed)`. The seed
 def tn_threefry(+t: Tensor, +seed: Tensor) -> Tensor:
-  +m = O.Arena.merge(Tensor.ar(t), Tensor.ar(seed))
-  tn_alu.of(O.Merge.ar(m), Tensor.u(t), O.OpsTHREEFRY{}, [O.Merge.at(m, Tensor.u(seed))])
+  +m = O.Merge.go(O.Arena.flat(Tensor.ar(seed)), Tensor.ar(t), Nil{})
+  tn_alu.of(O.Merge.ar(m), Tensor.u(t), O.OpsTHREEFRY{}, [Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(m), U32.to_nat(Tensor.u(seed))), 0)])
 
 # `sin` -- elementwise.py:494. `return self.alu(Ops.SIN)`. Same shape as `tn_trunc`.
 def tn_sin(+t: Tensor) -> Tensor:
@@ -173,10 +173,10 @@ def tn_rsqrt(+t: Tensor) -> Tensor:
 
 # `where` -- elementwise.py:426. The no-broadcasting case (both x and y are already Tensors of
 def tn_where(+cond: Tensor, +x: Tensor, +y: Tensor) -> Tensor:
-  +mx = O.Arena.merge(Tensor.ar(cond), Tensor.ar(x))
-  +my = O.Arena.merge(O.Merge.ar(mx), Tensor.ar(y))
+  +mx = O.Merge.go(O.Arena.flat(Tensor.ar(x)), Tensor.ar(cond), Nil{})
+  +my = O.Merge.go(O.Arena.flat(Tensor.ar(y)), O.Merge.ar(mx), Nil{})
   tn_alu.of(O.Merge.ar(my), Tensor.u(cond), O.OpsWHERE{},
-    [O.Merge.at(mx, Tensor.u(x)), O.Merge.at(my, Tensor.u(y))])
+    [Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(mx), U32.to_nat(Tensor.u(x))), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(my), U32.to_nat(Tensor.u(y))), 0)])
 
 # THE TABLE IS IN `.agents/slop/tables/tensor-453.md` -- `logical_not` -- elementwise.py:57 AT `f5ac54685074`. `return
 def tn_logical_not.cmpeq(+cast: O.Found, +false_c: O.Found) -> Tensor:
@@ -184,7 +184,7 @@ def tn_logical_not.cmpeq(+cast: O.Found, +false_c: O.Found) -> Tensor:
 
 def tn_logical_not(+t: Tensor) -> Tensor:
   +cast = D.cast_at(F.folded(Tensor.ar(t)), Tensor.u(t), S.boolean())
-  +false_c = O.UOp.const(O.Found.ar(cast), O.CBool{False{}})
+  +false_c = O.UOp.new(O.Found.ar(cast), O.OpsCONST{}, Nil{}, O.APy{O.CBool{False{}}}, O.TNone{})
   tn_logical_not.cmpeq(cast, false_c)
 
 # `bitwise_not` -- elementwise.py:145, body at :156-157. three arms, and all three are
@@ -193,7 +193,7 @@ def tn_bitwise_not.cast(+ar: O.Arena, +u: U32) -> O.Found:
 
 # src[1], which is `_binop`'s `lhs.alu(op, rhs)` (elementwise.py:37).
 def tn_bitwise_not.xor(lit: H.I64, +t: Tensor) -> Tensor:
-  +c = O.UOp.const(Tensor.ar(t), O.CInt{lit})
+  +c = O.UOp.new(Tensor.ar(t), O.OpsCONST{}, Nil{}, O.APy{O.CInt{lit}}, O.TNone{})
   tn_alu.of(O.Found.ar(c), Tensor.u(t), O.OpsXOR{}, [O.Found.i(c)])
 
 def tn_bitwise_not.signed(+t: Tensor) -> Tensor:
@@ -224,7 +224,7 @@ def tn_bitwise_not(+t: Tensor) -> Maybe<&2, Tensor>:
 
 # `neg` -- elementwise.py:74. TWO ARMS, and BOTH are ported here. The bool arm IS
 def tn_neg.arith(+t: Tensor) -> Tensor:
-  +m1 = O.UOp.const(Tensor.ar(t), O.CInt{H.i64_of_i32(4294967295)})
+  +m1 = O.UOp.new(Tensor.ar(t), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4294967295)}}, O.TNone{})
   tn_alu.of(O.Found.ar(m1), Tensor.u(t), O.OpsMUL{}, [O.Found.i(m1)])
 
 def tn_neg.go(is_bool: Bool, +t: Tensor) -> Tensor:
@@ -288,7 +288,7 @@ def tn_radd(+lhs: Tensor, +rhs: Tensor) -> Tensor:
 
 # `__sub__` -- elementwise.py:270. `return self.sub(x)`. The no-broadcasting case is portable:
 def tn_sub.m1(+b: Tensor) -> Tensor:
-  +c = O.UOp.const(Tensor.ar(b), O.CInt{H.i64_of_i32(4294967295)})
+  +c = O.UOp.new(Tensor.ar(b), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4294967295)}}, O.TNone{})
   tn_new(O.Found.ar(c), O.Found.i(c))
 
 def tn_sub.neg(+b: Tensor) -> Tensor:
@@ -322,7 +322,7 @@ def tn_rcmplt(+lhs: Tensor, +rhs: Tensor) -> Tensor:
 
 # `relu` -- elementwise.py:674. `(self > 0).where(self, 0)`. The wall text at
 def tn_relu.c0(+t: Tensor) -> O.Found:
-  O.UOp.const(Tensor.ar(t), O.CInt{H.i64_of_i32(0)})
+  O.UOp.new(Tensor.ar(t), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
 
 def tn_relu.c0t(+c0: O.Found) -> Tensor:
   tn_alu.put(c0)
@@ -339,7 +339,7 @@ def tn_relu(+t: Tensor) -> Tensor:
 
 # `relu6` -- elementwise.py:697. `((r := self.relu()) < 6).where(r, 6)`. Same shape as
 def tn_relu6.c6(+t: Tensor) -> O.Found:
-  O.UOp.const(Tensor.ar(t), O.CInt{H.i64_of_i32(6)})
+  O.UOp.new(Tensor.ar(t), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(6)}}, O.TNone{})
 
 def tn_relu6.c6t(+c6: O.Found) -> Tensor:
   tn_alu.put(c6)
@@ -363,7 +363,7 @@ def tn_ceil.gt(+t: Tensor, +b: Tensor) -> Tensor:
   tn_rcmplt(t, b)
 
 def tn_ceil.c1(+t: Tensor) -> O.Found:
-  O.UOp.const(Tensor.ar(t), O.CInt{H.i64_of_i32(1)})
+  O.UOp.new(Tensor.ar(t), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
 
 def tn_ceil.c1t(+c1: O.Found) -> Tensor:
   tn_alu.put(c1)
@@ -387,7 +387,7 @@ def tn_floor.lt(+t: Tensor, +b: Tensor) -> Tensor:
   tn_cmplt(t, b)
 
 def tn_floor.c1(+t: Tensor) -> O.Found:
-  O.UOp.const(Tensor.ar(t), O.CInt{H.i64_of_i32(1)})
+  O.UOp.new(Tensor.ar(t), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
 
 def tn_floor.c1t(+c1: O.Found) -> Tensor:
   tn_alu.put(c1)
@@ -548,16 +548,16 @@ def tn_isnan(+t: Tensor) -> Tensor:
 
 # `isfinite` -- elementwise.py:623. `(self.isinf() | self.isnan()).logical_not()`.
 def tn_isfinite.cinf(+ar: O.Arena) -> O.Found:
-  O.UOp.const(ar, O.CFloat{F32.mul(1.0e30, 1.0e30)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.mul(1.0e30, 1.0e30)}}, O.TNone{})
 def tn_isfinite.cneginf(+ar: O.Arena) -> O.Found:
-  O.UOp.const(ar, O.CFloat{F32.neg(F32.mul(1.0e30, 1.0e30))})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.neg(F32.mul(1.0e30, 1.0e30))}}, O.TNone{})
 def tn_isfinite.ct(+c: O.Found) -> Tensor:
   tn_new(O.Found.ar(c), O.Found.i(c))
 # `self.eq(inf)` -- `eq` IS `_binop(Ops.CMPEQ, x, False)` (`mixin/elementwise.py:335-336` AT
 def tn_isfinite.eqarm(+t: Tensor, +c: Tensor) -> Tensor:
   tn_binop(t, c, O.OpsCMPEQ{})
 def tn_isfinite.armul(+eq: Tensor) -> Tensor:
-  +tc = O.UOp.const(Tensor.ar(eq), O.CBool{True{}})
+  +tc = O.UOp.new(Tensor.ar(eq), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
   tn_alu.of(O.Found.ar(tc), Tensor.u(eq), O.OpsMUL{}, [O.Found.i(tc)])
 
 # `promote` -- elementwise.py:29-33, `_broadcasted`'s inner closure, for `self` ALONE against
@@ -597,7 +597,7 @@ def tn_wrap_uop(+ar: O.Arena, uop: U32) -> Tensor:
 
 # `const` -- tensor.py:122. `Tensor(UOp.const(b, dtype))`.
 def tn_const(+ar: O.Arena, v: O.Const) -> Tensor:
-  tn_alu.put(O.UOp.const(ar, v))
+  tn_alu.put(O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{}))
 
 # `is_param_` -- tensor.py:124-126. `self.is_param = is_param; return self` is
 def tn_is_param_(+t: Tensor, is_param: Bool) -> Tensor:
@@ -689,7 +689,7 @@ def tn_init.none() -> Maybe<&2, O.Found>:
 def tn_init.arm(+d: Data1) -> Maybe<&2, O.Found>:
   match d:
     case DNone{}: tn_init.none()
-    case DConst{v}: Some{O.UOp.const(O.Arena.empty(), v)}
+    case DConst{v}: Some{O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{})}
     case DMade{i}: Some{i}
 
 def tn_init.keep(+i: O.Found) -> Maybe<&2, U32>:
@@ -773,7 +773,7 @@ def tn_as_param.src(arg: O.Arg, +ar: O.Arena, slot: U32) -> Maybe<&2, Tensor>:
     case _: None{}
 
 def tn_as_param(+ar: O.Arena, +t: Tensor, slot: U32) -> Maybe<&2, Tensor>:
-  tn_as_param.src(O.Arena.arg(ar, Tensor.u(t)), ar, slot)
+  tn_as_param.src(O.Node.arg(O.Arena.node(ar, Tensor.u(t))), ar, slot)
 
 # `shape_to_shape_arg` -- ops.py:104. `src = tuple(x if isinstance(x, UOp) else
 
@@ -789,7 +789,7 @@ def SArg.ys(+a: SArg) -> List<&2, U32>:
     case SArg{ar, ys}: ys
 
 def tn_sarg.push(+a: SArg, c: O.Const) -> SArg:
-  +k = O.UOp.const(SArg.ar(a), c)
+  +k = O.UOp.new(SArg.ar(a), O.OpsCONST{}, Nil{}, O.APy{c}, O.TNone{})
   SArg{O.Found.ar(k), List.append(&2, U32, SArg.ys(a), [O.Found.i(k)])}
 
 def tn_sarg.acc(ds: List<&2, O.Const>, +a: SArg) -> SArg:
@@ -846,9 +846,9 @@ def tn_mop.node2(+ar: O.Arena, +self: U32, +op: O.Op, srcs: List<&2, U32>) -> O.
 # `UOp(op, src=(self,)+UOp.sink(*usrcs).simplify().src)` (ops.py:835), and it takes
 
 def tn_mop.node.of(+ar: O.Arena, +self: U32, +op: O.Op, +usrcs: List<&2, U32>, +sk: O.Found) -> O.Found:
-  tn_mop.node2(O.Found.ar(sk), self, op, O.Arena.srcs(O.Found.ar(sk), O.Found.i(sk)))
+  tn_mop.node2(O.Found.ar(sk), self, op, O.Node.src(O.Arena.node(O.Found.ar(sk), O.Found.i(sk))))
 def tn_mop.node(+ar: O.Arena, +self: U32, +op: O.Op, +usrcs: List<&2, U32>) -> O.Found:
-  tn_mop.node.of(ar, self, op, usrcs, O.UOp.sink(ar, usrcs))
+  tn_mop.node.of(ar, self, op, usrcs, O.UOp.new(ar, O.OpsSINK{}, usrcs, O.ANone{}, O.TNone{}))
 def tn_mop.dims2(+self: U32, +op: O.Op, +f: O.Found) -> O.Found:
   tn_mop.node(O.Found.ar(f), self, op, [O.Found.i(f)])
 
@@ -1006,11 +1006,11 @@ def tn_assign_store(+ar: O.Arena, +self: U32, +x: U32) -> O.Found:
 # the `ib` walk, tensor.py:261. `GroupOp.movement` IS ported, so the op test is ported
 def tn_ib_walk.of(mv: Bool, +ar: O.Arena, +self: U32) -> U32:
   match mv:
-    case True{}: O.Arena.src0(ar, self)
+    case True{}: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)
     case _: self
 
 def tn_ib_walk(+ar: O.Arena, +self: U32) -> U32:
-  tn_ib_walk.of(O.GroupOp.movement(O.Arena.op(ar, self)), ar, self)
+  tn_ib_walk.of(O.GroupOp.movement(O.Node.op(O.Arena.node(ar, self))), ar, self)
 
 # TODO(p3) tensor.py:236  assign's other eight arms -- WALL 2 (`_buffer`,
 
@@ -1178,7 +1178,7 @@ def g_sbuf(+ar: O.Arena, slot: U32) -> O.Found:
       Some{S.D1{0}}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 def g_c1(+f: O.Found) -> O.Found:
-  O.UOp.const(O.Found.ar(f), O.CInt{H.i64_of_i32(1)})
+  O.UOp.new(O.Found.ar(f), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
 
 # --- the printers, and they are ABOVE every row that uses them (see the header) ---
 
@@ -1206,7 +1206,7 @@ def tn_rop_arg.go(arg: O.Arg) -> IO(Unit):
     case O.AReduce{rop, num_axes}: tn_rop_arg.put(rop, num_axes)
     case _: IO.print("tn_rop_arg=not-a-reduce")
 def tn_rop_arg.of(ar: O.Arena, i: U32) -> IO(Unit):
-  tn_rop_arg.go(O.Arena.arg(ar, i))
+  tn_rop_arg.go(O.Node.arg(O.Arena.node(ar, i)))
 
 # --- 18: the assign spine -------------------------------------------------------
 
@@ -1223,13 +1223,13 @@ def tn_asparam_sig.slot(m: Maybe<&2, Tensor>) -> String:
   match m:
     case Some{+t}:
       String.concat(["tn_asparam_slot=",
-        U32.show(tn_param_slot.of(O.Arena.arg(Tensor.ar(t), Tensor.u(t))))])
+        U32.show(tn_param_slot.of(O.Node.arg(O.Arena.node(Tensor.ar(t), Tensor.u(t)))))])
     case None{}: "tn_asparam_slot=declined"
 
 def tn_asparam_sig.ne(m: Maybe<&2, Tensor>, src: U32) -> String:
   match m:
     case Some{+t}: String.concat(["tn_asparam_ne=",
-      Bool.show(Bool.not(U32.is_eq(tn_param_slot.of(O.Arena.arg(Tensor.ar(t), Tensor.u(t))), src)))])
+      Bool.show(Bool.not(U32.is_eq(tn_param_slot.of(O.Node.arg(O.Arena.node(Tensor.ar(t), Tensor.u(t)))), src)))])
     case None{}: "tn_asparam_ne=declined"
 
 def tn_need_grad.n.of(xs: List<&2, U32>) -> IO(Unit):

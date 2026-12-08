@@ -67,7 +67,7 @@ def mem_collect.push.of(multi: Bool, srcs: List<&2, U32>, t: List<&2, U32>) -> L
     case _: t
 
 def mem_collect.push(+ar: O.Arena, +u: U32, t: List<&2, U32>) -> List<&2, U32>:
-  mem_collect.push.of(mem_collect.is_multi(O.Arena.op(ar, u)), O.Arena.srcs(ar, u), t)
+  mem_collect.push.of(mem_collect.is_multi(O.Node.op(O.Arena.node(ar, u))), O.Node.src(O.Arena.node(ar, u)), t)
 
 def mem_collect.wl(+ar: O.Arena, todo: List<&2, U32>) -> List<&2, U32>:
   match todo:
@@ -77,7 +77,7 @@ def mem_collect.wl(+ar: O.Arena, todo: List<&2, U32>) -> List<&2, U32>:
 def mem_collect.hit(+ar: O.Arena, todo: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match todo:
     case Nil{}: acc
-    case +u <> t: mem_collect.of(mem_collect.is_buf(O.Arena.op(ar, u)), u, acc)
+    case +u <> t: mem_collect.of(mem_collect.is_buf(O.Node.op(O.Arena.node(ar, u))), u, acc)
 
 def mem_collect(fuel: Nat, +ar: O.Arena, +todo: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match fuel:
@@ -137,7 +137,7 @@ def mem_arg.of(a: O.Arg) -> Maybe<&2, O.ParamArg>:
     case _: None{}
 
 def mem_arg(+fx: F.Folded, +self: U32) -> Maybe<&2, O.ParamArg>:
-  mem_arg.of(O.Arena.arg(F.Folded.ar(fx), self))
+  mem_arg.of(O.Node.arg(O.Arena.node(F.Folded.ar(fx), self)))
 
 def mem_numel_of(+ar: O.Arena, self: U32, m: Maybe<&2, O.ParamArg>) -> U32:
   match m:
@@ -328,7 +328,7 @@ def mem_kern_cp3(store: Bool, bufs: List<&2, U32>, cp: List<&2, U32>) -> List<&2
     case _: cp
 
 def mem_kern_cp(+ar: O.Arena, si: U32, bufs: List<&2, U32>, cp: List<&2, U32>) -> List<&2, U32>:
-  mem_kern_cp3(mem_is_store(O.Arena.op(ar, O.Arena.src0(ar, si))), bufs, cp)
+  mem_kern_cp3(mem_is_store(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, si)), U32.to_nat(0)), 0)))), bufs, cp)
 
 def mem_scan_cp2(+s: Scan, cp: List<&2, U32>) -> Scan:
   Scan{Scan.tc(s), Scan.bs(s), cp}
@@ -351,8 +351,8 @@ def mem_scan(fuel: Nat, +i: U32, +ar: O.Arena, +pl: Plan, +rest: List<&2, U32>, 
 
 # return linear` (memory.py:34) is checked by the CALLER on the returned table, and
 def mem_scan.of(+ar: O.Arena, +pl: Plan, +linear: U32) -> Scan:
-  mem_scan((List.length(&2, U32, O.Arena.srcs(ar, linear))), 0, ar, pl,
-           O.Arena.srcs(ar, linear), Scan{Nil{}, Nil{}, Nil{}})
+  mem_scan((List.length(&2, U32, O.Node.src(O.Arena.node(ar, linear)))), 0, ar, pl,
+           O.Node.src(O.Arena.node(ar, linear)), Scan{Nil{}, Nil{}, Nil{}})
 
 # THE EVENTS -- memory.py:43-44.
 def mem_ev_o_of(open: Bool) -> U32:
@@ -648,7 +648,7 @@ def mdev_cl() -> S.Dev: S.Dn{[2, 4]}
 def unpl() -> List<&2, U32>: [1, 4]
 
 def walk_of() -> Walk:
-  +n1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
+  +n1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   +n2 = O.UOp.new.param(O.Found.ar(n1), O.OpsBUFFER{}, Some{16}, O.AParam{mem_buf(0, cpu())}, O.TNone{})
   +n3 = O.UOp.new(O.Found.ar(n2), O.OpsMSELECT{}, [O.Found.i(n2)], O.ATuple{[0]}, O.TNone{})
   +n4 = O.UOp.new(O.Found.ar(n3), O.OpsMSTACK{}, [O.Found.i(n3), O.Found.i(n3)], O.ANone{}, O.TNone{})
@@ -685,7 +685,7 @@ def plan_plan(fx: F.Folded) -> Plan:
   Plan{fx, Nil{}, unpl()}
 
 def proj_of() -> Proj:
-  +n1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
+  +n1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   +n2 = O.UOp.new.param(O.Found.ar(n1), O.OpsBUFFER{}, Some{1024}, O.AParam{mem_buf(0, cpu())}, O.TNone{})
   +n3 = O.UOp.new.param(O.Found.ar(n2), O.OpsBUFFER{}, Some{2048}, O.AParam{mem_buf(1, cpu())}, O.TNone{})
   +n4 = O.UOp.new.param(O.Found.ar(n3), O.OpsBUFFER{}, Some{512}, O.AParam{mem_buf(2, cpu())}, O.TNone{})
@@ -694,13 +694,13 @@ def proj_of() -> Proj:
   +n7 = O.UOp.new.param(O.Found.ar(n6), O.OpsBUFFER{}, Some{64}, O.AParam{mem_buf(5, cpu())}, O.TNone{})
   +n8 = O.UOp.new.param(O.Found.ar(n7), O.OpsBUFFER{}, Some{4096}, O.AParam{mem_buf(6, disk())}, O.TNone{})
   +n9 = O.UOp.new(O.Found.ar(n8), O.OpsSTORE{}, [O.Found.i(n2), O.Found.i(n3)], O.ANone{}, O.TNone{})
-  +n10 = O.UOp.sink(O.Found.ar(n9), [O.Found.i(n9), O.Found.i(n3)])
+  +n10 = O.UOp.new(O.Found.ar(n9), O.OpsSINK{}, [O.Found.i(n9), O.Found.i(n3)], O.ANone{}, O.TNone{})
   +n11 = O.UOp.new(O.Found.ar(n10), O.OpsSTORE{}, [O.Found.i(n2), O.Found.i(n4)], O.ANone{}, O.TNone{})
-  +n12 = O.UOp.sink(O.Found.ar(n11), [O.Found.i(n11), O.Found.i(n4)])
-  +n13 = O.UOp.alu(O.Found.ar(n12), O.OpsADD{}, [O.Found.i(n5), O.Found.i(n6)])
-  +n14 = O.UOp.sink(O.Found.ar(n13), [O.Found.i(n13), O.Found.i(n5), O.Found.i(n6)])
-  +n15 = O.UOp.alu(O.Found.ar(n14), O.OpsMUL{}, [O.Found.i(n5), O.Found.i(n7)])
-  +n16 = O.UOp.sink(O.Found.ar(n15), [O.Found.i(n15), O.Found.i(n5), O.Found.i(n7)])
+  +n12 = O.UOp.new(O.Found.ar(n11), O.OpsSINK{}, [O.Found.i(n11), O.Found.i(n4)], O.ANone{}, O.TNone{})
+  +n13 = O.UOp.new(O.Found.ar(n12), O.OpsADD{}, [O.Found.i(n5), O.Found.i(n6)], O.ANone{}, O.TNone{})
+  +n14 = O.UOp.new(O.Found.ar(n13), O.OpsSINK{}, [O.Found.i(n13), O.Found.i(n5), O.Found.i(n6)], O.ANone{}, O.TNone{})
+  +n15 = O.UOp.new(O.Found.ar(n14), O.OpsMUL{}, [O.Found.i(n5), O.Found.i(n7)], O.ANone{}, O.TNone{})
+  +n16 = O.UOp.new(O.Found.ar(n15), O.OpsSINK{}, [O.Found.i(n15), O.Found.i(n5), O.Found.i(n7)], O.ANone{}, O.TNone{})
   +n17 = O.UOp.new(O.Found.ar(n16), O.OpsLINEAR{},
                   [O.Found.i(n10), O.Found.i(n12), O.Found.i(n14), O.Found.i(n16)], O.ANone{}, O.TNone{})
   Proj{F.folded(O.Found.ar(n17)), O.Found.i(n17), O.Found.i(n2), O.Found.i(n3), O.Found.i(n4),
@@ -872,19 +872,19 @@ def mem_absent(bs: List<&2, U32>, b: U32) -> U32:
   mem_absent.of(b, bs)
 
 def empty_of() -> Proj:
-  +n1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
+  +n1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   +n2 = O.UOp.new.param(O.Found.ar(n1), O.OpsBUFFER{}, Some{4096}, O.AParam{mem_buf(0, disk())}, O.TNone{})
   +n3 = O.UOp.new(O.Found.ar(n2), O.OpsNATIVE{}, Nil{}, O.ANative{O.NativeInfo{"x", False{}}}, O.TNone{})
-  +n4 = O.UOp.sink(O.Found.ar(n3), [O.Found.i(n3)])
+  +n4 = O.UOp.new(O.Found.ar(n3), O.OpsSINK{}, [O.Found.i(n3)], O.ANone{}, O.TNone{})
   +n5 = O.UOp.new(O.Found.ar(n4), O.OpsLINEAR{}, [O.Found.i(n4)], O.ANone{}, O.TNone{})
   Proj{F.folded(O.Found.ar(n5)), O.Found.i(n5), O.Found.i(n2), O.Found.i(n2), O.Found.i(n2),
        O.Found.i(n2), O.Found.i(n2), O.Found.i(n2), O.Found.i(n2)}
 
 def unaligned_of() -> Proj:
-  +n1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
+  +n1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   +n2 = O.UOp.new.param(O.Found.ar(n1), O.OpsBUFFER{}, Some{100}, O.AParam{mem_buf(0, cpu())}, O.TNone{})
   +n3 = O.UOp.new(O.Found.ar(n2), O.OpsADD{}, [O.Found.i(n2), O.Found.i(n2)], O.ANone{}, O.TNone{})
-  +n4 = O.UOp.sink(O.Found.ar(n3), [O.Found.i(n3), O.Found.i(n2)])
+  +n4 = O.UOp.new(O.Found.ar(n3), O.OpsSINK{}, [O.Found.i(n3), O.Found.i(n2)], O.ANone{}, O.TNone{})
   +n5 = O.UOp.new(O.Found.ar(n4), O.OpsLINEAR{}, [O.Found.i(n4)], O.ANone{}, O.TNone{})
   Proj{F.folded(O.Found.ar(n5)), O.Found.i(n5), O.Found.i(n2), O.Found.i(n2), O.Found.i(n2),
        O.Found.i(n2), O.Found.i(n2), O.Found.i(n2), O.Found.i(n2)}

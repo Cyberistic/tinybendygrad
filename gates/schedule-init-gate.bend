@@ -76,10 +76,10 @@ def g_buf(+slot: U32, +nm: String, ar: O.Arena) -> O.Found:
 
 # `UOp(Ops.SINK, src=(UOp(Ops.STORE, src=(UOp.const(0), UOp.const(n))),))`
 def g_body(+n: U32, ar: O.Arena) -> O.Found:
-  +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(0)})
-  +cn = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(n)})
+  +c0 = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +cn = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(n)}}, O.TNone{})
   +st = O.UOp.new(O.Found.ar(cn), O.OpsSTORE{}, [O.Found.i(c0), O.Found.i(cn)], O.ANone{}, O.TNone{})
-  O.UOp.sink(O.Found.ar(st), [O.Found.i(st)])
+  O.UOp.new(O.Found.ar(st), O.OpsSINK{}, [O.Found.i(st)], O.ANone{}, O.TNone{})
 
 # fx1: A1 <- K1, then AF1(AFTER(A1,K1)), AF2(AFTER(AF1, E2(K2))) where
 # K2 = CALL(body(2), B1, v-bound-3), and TOP1 = SINK(AF2, SINK(A1)).
@@ -94,8 +94,8 @@ def fx1() -> O.Found:
   +e2 = O.UOp.new(O.Found.ar(k2), O.OpsEND{}, [O.Found.i(k2)], O.ANone{}, O.TNone{})
   +f1 = O.UOp.new(O.Found.ar(e2), O.OpsAFTER{}, [O.Found.i(a), O.Found.i(k1)], O.ANone{}, O.TNone{})
   +f2 = O.UOp.new(O.Found.ar(f1), O.OpsAFTER{}, [O.Found.i(f1), O.Found.i(e2)], O.ANone{}, O.TNone{})
-  +sa = O.UOp.sink(O.Found.ar(f2), [O.Found.i(a)])
-  O.UOp.sink(O.Found.ar(sa), [O.Found.i(f2), O.Found.i(sa)])
+  +sa = O.UOp.new(O.Found.ar(f2), O.OpsSINK{}, [O.Found.i(a)], O.ANone{}, O.TNone{})
+  O.UOp.new(O.Found.ar(sa), O.OpsSINK{}, [O.Found.i(f2), O.Found.i(sa)], O.ANone{}, O.TNone{})
 
 # fx2: three kernels on TWO states, A2 written twice. Ka and Kb both write A2, so
 # Kb READS the state AFa superseded and Ka must run AFTER it -- the WAR edge.
@@ -111,8 +111,8 @@ def fx2() -> O.Found:
   +fa = O.UOp.new(O.Found.ar(kc), O.OpsAFTER{}, [O.Found.i(a), O.Found.i(ka)], O.ANone{}, O.TNone{})
   +fb = O.UOp.new(O.Found.ar(fa), O.OpsAFTER{}, [O.Found.i(fa), O.Found.i(kb)], O.ANone{}, O.TNone{})
   +fc = O.UOp.new(O.Found.ar(fb), O.OpsAFTER{}, [O.Found.i(x), O.Found.i(kc)], O.ANone{}, O.TNone{})
-  +sa = O.UOp.sink(O.Found.ar(fc), [O.Found.i(a)])
-  O.UOp.sink(O.Found.ar(sa), [O.Found.i(fb), O.Found.i(fc), O.Found.i(sa)])
+  +sa = O.UOp.new(O.Found.ar(fc), O.OpsSINK{}, [O.Found.i(a)], O.ANone{}, O.TNone{})
+  O.UOp.new(O.Found.ar(sa), O.OpsSINK{}, [O.Found.i(fb), O.Found.i(fc), O.Found.i(sa)], O.ANone{}, O.TNone{})
 
 # fx3: AG1(AFTER(A3,K3)), AG2(AFTER(AG1,K3)) -- the nested AFTER chain, and the
 # `AFTER(AFTER(...))` case `sched-truth.py` builds for `buf_uop`.
@@ -122,8 +122,8 @@ def fx3() -> O.Found:
   +k3 = O.UOp.new(O.Found.ar(d3), O.OpsCALL{}, [O.Found.i(d3), O.Found.i(a)], O.ANone{}, O.TNone{})
   +g1 = O.UOp.new(O.Found.ar(k3), O.OpsAFTER{}, [O.Found.i(a), O.Found.i(k3)], O.ANone{}, O.TNone{})
   +g2 = O.UOp.new(O.Found.ar(g1), O.OpsAFTER{}, [O.Found.i(g1), O.Found.i(k3)], O.ANone{}, O.TNone{})
-  +sa = O.UOp.sink(O.Found.ar(g2), [O.Found.i(a)])
-  O.UOp.sink(O.Found.ar(sa), [O.Found.i(g2), O.Found.i(sa)])
+  +sa = O.UOp.new(O.Found.ar(g2), O.OpsSINK{}, [O.Found.i(a)], O.ANone{}, O.TNone{})
+  O.UOp.new(O.Found.ar(sa), O.OpsSINK{}, [O.Found.i(g2), O.Found.i(sa)], O.ANone{}, O.TNone{})
 
 # fx5: the RAW-dep path and the backward-slice suppression, which no other fixture
 # reaches. `Kb` reads BOTH A5 and `AFa`, so `AFa` is a read state that is an AFTER
@@ -139,16 +139,16 @@ def fx5() -> O.Found:
   +fa = O.UOp.new(O.Found.ar(ka), O.OpsAFTER{}, [O.Found.i(a), O.Found.i(ka)], O.ANone{}, O.TNone{})
   +kb = O.UOp.new(O.Found.ar(fa), O.OpsCALL{}, [O.Found.i(d2), O.Found.i(a), O.Found.i(fa)], O.ANone{}, O.TNone{})
   +fb = O.UOp.new(O.Found.ar(kb), O.OpsAFTER{}, [O.Found.i(fa), O.Found.i(kb)], O.ANone{}, O.TNone{})
-  +sa = O.UOp.sink(O.Found.ar(fb), [O.Found.i(a)])
-  O.UOp.sink(O.Found.ar(sa), [O.Found.i(fb), O.Found.i(sa)])
+  +sa = O.UOp.new(O.Found.ar(fb), O.OpsSINK{}, [O.Found.i(a)], O.ANone{}, O.TNone{})
+  O.UOp.new(O.Found.ar(sa), O.OpsSINK{}, [O.Found.i(fb), O.Found.i(sa)], O.ANone{}, O.TNone{})
 
 # fx4: the two ops that `buf_uop`'s stop set adds to `{BUFFER, ALLOC, PARAM}` and
 # that no other fixture has. `MSTACK(a, a)` is Python's `UOp(Ops.MSTACK, src=(a,
 # a))` and `STAGE(c0, c1)` its two-source form.
 def fx4() -> O.Found:
   +a = g_buf(0, "a4", O.Arena.empty())
-  +c0 = O.UOp.const(O.Found.ar(a), O.CInt{H.i64_of_i32(0)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
+  +c0 = O.UOp.new(O.Found.ar(a), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   +st = O.UOp.new(O.Found.ar(c1), O.OpsSTAGE{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
   O.UOp.new(O.Found.ar(st), O.OpsMSTACK{}, [O.Found.i(a), O.Found.i(a)], O.ANone{}, O.TNone{})
 
@@ -241,8 +241,8 @@ def fx1.vu() -> O.Found:
 # treatment: built by itself, in its own arena.
 def fx4.st() -> O.Found:
   +a = g_buf(0, "a4b", O.Arena.empty())
-  +c0 = O.UOp.const(O.Found.ar(a), O.CInt{H.i64_of_i32(0)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
+  +c0 = O.UOp.new(O.Found.ar(a), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   O.UOp.new(O.Found.ar(c1), O.OpsSTAGE{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
 
 # ===========================================================================
@@ -265,7 +265,7 @@ def fx4.st() -> O.Found:
 # A port whose gate says True for every SINK schedules one.
 # ===========================================================================
 def fx0() -> O.Found:
-  O.UOp.sink(O.Arena.empty(), Nil{})
+  O.UOp.new(O.Arena.empty(), O.OpsSINK{}, Nil{}, O.ANone{}, O.TNone{})
 
 def fx7() -> O.Found:
   +a = g_buf(0, "a7", O.Arena.empty())
@@ -276,10 +276,10 @@ def fx7() -> O.Found:
   +f1 = O.UOp.new(O.Found.ar(k1), O.OpsAFTER{}, [O.Found.i(a), O.Found.i(k1)], O.ANone{}, O.TNone{})
   +k3 = O.UOp.new(O.Found.ar(f1), O.OpsCALL{}, [O.Found.i(d3), O.Found.i(a2)], O.ANone{}, O.TNone{})
   +g = O.UOp.new(O.Found.ar(k3), O.OpsAFTER{}, [O.Found.i(a2), O.Found.i(k3)], O.ANone{}, O.TNone{})
-  +body2 = O.UOp.sink(O.Found.ar(g), [O.Found.i(g)])
+  +body2 = O.UOp.new(O.Found.ar(g), O.OpsSINK{}, [O.Found.i(g)], O.ANone{}, O.TNone{})
   +k2 = O.UOp.new(O.Found.ar(body2), O.OpsCALL{}, [O.Found.i(body2), O.Found.i(a2)], O.ANone{}, O.TNone{})
-  +sa = O.UOp.sink(O.Found.ar(k2), [O.Found.i(a)])
-  O.UOp.sink(O.Found.ar(sa), [O.Found.i(f1), O.Found.i(k2), O.Found.i(sa)])
+  +sa = O.UOp.new(O.Found.ar(k2), O.OpsSINK{}, [O.Found.i(a)], O.ANone{}, O.TNone{})
+  O.UOp.new(O.Found.ar(sa), O.OpsSINK{}, [O.Found.i(f1), O.Found.i(k2), O.Found.i(sa)], O.ANone{}, O.TNone{})
 
 def fx8() -> O.Found:
   +a = g_buf(0, "a8", O.Arena.empty())
@@ -287,8 +287,8 @@ def fx8() -> O.Found:
   +k1 = O.UOp.new(O.Found.ar(d1), O.OpsCALL{}, [O.Found.i(d1), O.Found.i(a)], O.ANone{}, O.TNone{})
   +f1 = O.UOp.new(O.Found.ar(k1), O.OpsAFTER{}, [O.Found.i(a), O.Found.i(k1)], O.ANone{}, O.TNone{})
   +kin = O.UOp.new(O.Found.ar(f1), O.OpsSINK{}, [O.Found.i(f1)], O.AKernel{O.KernelInfo.of()}, O.TNone{})
-  +sa = O.UOp.sink(O.Found.ar(kin), [O.Found.i(a)])
-  O.UOp.sink(O.Found.ar(sa), [O.Found.i(kin), O.Found.i(sa)])
+  +sa = O.UOp.new(O.Found.ar(kin), O.OpsSINK{}, [O.Found.i(a)], O.ANone{}, O.TNone{})
+  O.UOp.new(O.Found.ar(sa), O.OpsSINK{}, [O.Found.i(kin), O.Found.i(sa)], O.ANone{}, O.TNone{})
 
 # fx9 THE `sc_kdeps.of` END WITNESS.  `create_schedule` reads a kernel's BUFFER DEPS off
 # `k.src[0].src[1:]` when `k` is an END (`__init__.py:47`, because an END wraps a CALL and
@@ -311,8 +311,8 @@ def fx9() -> O.Found:
   +ky = O.UOp.new(O.Found.ar(fb), O.OpsCALL{}, [O.Found.i(d3), O.Found.i(b)], O.ANone{}, O.TNone{})
   +ey = O.UOp.new(O.Found.ar(ky), O.OpsEND{}, [O.Found.i(ky)], O.ANone{}, O.TNone{})
   +ge = O.UOp.new(O.Found.ar(ey), O.OpsAFTER{}, [O.Found.i(fb), O.Found.i(ey)], O.ANone{}, O.TNone{})
-  +sa = O.UOp.sink(O.Found.ar(ge), [O.Found.i(b)])
-  O.UOp.sink(O.Found.ar(sa), [O.Found.i(ge), O.Found.i(sa)])
+  +sa = O.UOp.new(O.Found.ar(ge), O.OpsSINK{}, [O.Found.i(b)], O.ANone{}, O.TNone{})
+  O.UOp.new(O.Found.ar(sa), O.OpsSINK{}, [O.Found.i(ge), O.Found.i(sa)], O.ANone{}, O.TNone{})
 
 # fx10 THE `sc_gate.of` LINEAR WITNESS.  `gate_kernel_sink` rejects a LINEAR (`ops.py:1916`), so
 # a LINEAR reachable from the sink STOPS the walk and its whole subtree is never scheduled: zero
@@ -325,8 +325,8 @@ def fx10() -> O.Found:
   +k1 = O.UOp.new(O.Found.ar(d1), O.OpsCALL{}, [O.Found.i(d1), O.Found.i(a)], O.ANone{}, O.TNone{})
   +f1 = O.UOp.new(O.Found.ar(k1), O.OpsAFTER{}, [O.Found.i(a), O.Found.i(k1)], O.ANone{}, O.TNone{})
   +ln = O.UOp.new(O.Found.ar(f1), O.OpsLINEAR{}, [O.Found.i(f1)], O.ANone{}, O.TNone{})
-  +sa = O.UOp.sink(O.Found.ar(ln), [O.Found.i(a)])
-  O.UOp.sink(O.Found.ar(sa), [O.Found.i(ln), O.Found.i(sa)])
+  +sa = O.UOp.new(O.Found.ar(ln), O.OpsSINK{}, [O.Found.i(a)], O.ANone{}, O.TNone{})
+  O.UOp.new(O.Found.ar(sa), O.OpsSINK{}, [O.Found.i(ln), O.Found.i(sa)], O.ANone{}, O.TNone{})
 
 # fx11/fx12 THE `schedule_vars` FIXTURES -- `used_vars` and `var_vals`, `__init__.py:279-291`.
 #
@@ -344,10 +344,10 @@ def sv_var(+ar: O.Arena, nm: String, val: U32) -> O.Found:
   O.UOp.new.param(ar, O.OpsPARAM{}, None{}, O.AParam{g_pv(nm, Some{O.CInt{H.i64_of_i32(val)}})}, O.TNone{})
 
 def sv_body(+ar: O.Arena, +vb: U32, +vw: U32) -> O.Found:
-  +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(0)})
-  +sm = O.UOp.alu(O.Found.ar(c0), O.OpsADD{}, [vb, vw])
+  +c0 = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +sm = O.UOp.new(O.Found.ar(c0), O.OpsADD{}, [vb, vw], O.ANone{}, O.TNone{})
   +st = O.UOp.new(O.Found.ar(sm), O.OpsSTORE{}, [O.Found.i(c0), O.Found.i(sm)], O.ANone{}, O.TNone{})
-  O.UOp.sink(O.Found.ar(st), [O.Found.i(st)])
+  O.UOp.new(O.Found.ar(st), O.OpsSINK{}, [O.Found.i(st)], O.ANone{}, O.TNone{})
 
 def svfx_ok() -> O.Found:
   +vb = sv_var(O.Arena.empty(), "v", 3)
@@ -371,7 +371,7 @@ def svfx_ok() -> O.Found:
   +bs = O.UOp.new(O.Found.ar(nv), O.OpsCALL{},
     [O.Found.i(lin), O.Found.i(vb), O.Found.i(vu), O.Found.i(vw), O.Found.i(w2), O.Found.i(nv)],
     O.ANone{}, O.TNone{})
-  O.UOp.sink(O.Found.ar(bs), [O.Found.i(bs)])
+  O.UOp.new(O.Found.ar(bs), O.OpsSINK{}, [O.Found.i(bs)], O.ANone{}, O.TNone{})
 
 # fx12 is the MISMATCH: one name, two values. Python RAISES here and a raise cannot be a row,
 # so the port carries `bad` and the row is that flag.
@@ -384,7 +384,7 @@ def svfx_bad() -> O.Found:
   +lin = O.UOp.new(O.Found.ar(k1), O.OpsLINEAR{}, [O.Found.i(k1)], O.ANone{}, O.TNone{})
   +bs = O.UOp.new(O.Found.ar(lin), O.OpsCALL{},
     [O.Found.i(lin), O.Found.i(vb), O.Found.i(v7)], O.ANone{}, O.TNone{})
-  O.UOp.sink(O.Found.ar(bs), [O.Found.i(bs)])
+  O.UOp.new(O.Found.ar(bs), O.OpsSINK{}, [O.Found.i(bs)], O.ANone{}, O.TNone{})
 
 # `r = r * 10 + x`, and `mark` is `k.src[0].src[0].src[1].val` -- the STORE's
 # value CONST. `H` has `i32 -> i64` and no way back, so the DIGIT is picked by
@@ -395,9 +395,9 @@ def gate.digit.pick(hit: Bool, acc: U32, n: U32) -> U32:
     case False{}: acc
 
 def gate.digit(+i: H.I64) -> U32:
-  gate.digit.pick(O.eq_i64(i, H.i64_of_i32(1)),
-    gate.digit.pick(O.eq_i64(i, H.i64_of_i32(2)),
-      gate.digit.pick(O.eq_i64(i, H.i64_of_i32(3)), 0, 3), 2), 1)
+  gate.digit.pick(Cmp.is_eq(H.i64_cmp(i, H.i64_of_i32(1))),
+    gate.digit.pick(Cmp.is_eq(H.i64_cmp(i, H.i64_of_i32(2))),
+      gate.digit.pick(Cmp.is_eq(H.i64_cmp(i, H.i64_of_i32(3))), 0, 3), 2), 1)
 
 def gate.val.c(c: O.Const) -> H.I64:
   match c:
@@ -499,8 +499,8 @@ def t_bs_Kb_Ka() -> U32: b2u(P.sc_in_bs(fx2.ar(), fx2.kb(), fx2.ka()))
 # fx2: `topo_n 22 lin_n 3 lin_op LINEAR / marks 231 nsrcs 222`
 def t_fx1_topo() -> U32: U32.from_nat(List.length(&2, U32, P.sc_topo_of(O.Arena.budget(fx1.ar()), fx1.ar(), fx1.top())))
 def t_fx2_topo() -> U32: U32.from_nat(List.length(&2, U32, P.sc_topo_of(O.Arena.budget(fx2.ar()), fx2.ar(), fx2.top())))
-def t_fx1_nodes() -> U32: O.Arena.next(fx1.ar())
-def t_fx2_nodes() -> U32: O.Arena.next(fx2.ar())
+def t_fx1_nodes() -> U32: O.Arena.n(fx1.ar())
+def t_fx2_nodes() -> U32: O.Arena.n(fx2.ar())
 
 # THE ARENA IS `P.Lin.ar`, NOT `fx1.ar()`: `k.replace(src=...)` interned the
 # linearized kernels, so they live at indices past `fx1.ar()`'s end and reading
@@ -586,7 +586,7 @@ def t_fx3.lin.marks(+l: P.Lin) -> U32:
 def t_fx3.lin.of(+l: P.Lin) -> U32:
   U32.from_nat(List.length(&2, U32, P.Lin.out(l)))
 
-def t_fx5_nodes() -> U32: O.Arena.next(fx5.ar())
+def t_fx5_nodes() -> U32: O.Arena.n(fx5.ar())
 def t_fx5_topo() -> U32: U32.from_nat(List.length(&2, U32, P.sc_topo_of(O.Arena.budget(fx5.ar()), fx5.ar(), fx5.top())))
 def t_fx5_lin_n() -> U32: t_fx3.lin.of(P.schedule(fx5.ar(), fx5.top()))
 def t_fx3.lin.op(+f: O.Found) -> U32:

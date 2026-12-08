@@ -11,22 +11,22 @@ def fn_u(+f: O.Found) -> U32:
   O.Found.i(f)
 
 def fn_op(+f: O.Found) -> O.Op:
-  O.Arena.op(O.Found.ar(f), O.Found.i(f))
+  O.Node.op(O.Arena.node(O.Found.ar(f), O.Found.i(f)))
 
 def fn_arg(+f: O.Found) -> O.Arg:
-  O.Arena.arg(O.Found.ar(f), O.Found.i(f))
+  O.Node.arg(O.Arena.node(O.Found.ar(f), O.Found.i(f)))
 
 def fn_srcs(+f: O.Found) -> List<&2, U32>:
-  O.Arena.srcs(O.Found.ar(f), O.Found.i(f))
+  O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f)))
 
 def fn_src0(+f: O.Found) -> U32:
-  O.Arena.src0(O.Found.ar(f), O.Found.i(f))
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), U32.to_nat(0)), 0)
 
 def fn_nsrc(+f: O.Found) -> U32:
-  O.Arena.nsrc(O.Found.ar(f), O.Found.i(f))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f)))))
 
 def fn_src(+f: O.Found, n: U32) -> U32:
-  O.Arena.src(O.Found.ar(f), O.Found.i(f), n)
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(f), O.Found.i(f))), U32.to_nat(n)), 0)
 
 # SECTION A -- `is_implicit_storage` (function.py:15-17) and the readers it
 def FN_NEG1() -> U32: O.ParamArg.no_slot()
@@ -108,7 +108,7 @@ def fn_buf_stop(+op: O.Op, has_src: Bool) -> Bool:
 def fn_buf.go(xs: List<&2, U32>, +ar: O.Arena, u: U32) -> U32:
   match xs:
     case Nil{}: u
-    case _ <> t: fn_buf.go(t, ar, O.Arena.src0(ar, u))
+    case _ <> t: fn_buf.go(t, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))
 
 def fn_buf.pick(stop: Bool, me: U32, walked: U32) -> U32:
   Bool.pick(U32, stop, me, walked)
@@ -214,7 +214,7 @@ def fn_bslice.go(xs: List<&2, U32>, +s: BsSt) -> List<&2, U32>:
     case h <> t: fn_bslice.go(t, fn_bslice.of(BsSt{h, BsSt.self(s), BsSt.acc(s)}))
 
 def fn_bslice.of2(+f: O.Found) -> List<&2, U32>:
-  fn_bslice.go(O.UOp.toposort_nocalls(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f)),
+  fn_bslice.go(O.toposort(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{O.Found.i(f), False{}}]), False{}}),
                BsSt{O.Found.i(f), O.Found.i(f), Nil{}})
 
 def fn_bslice(+f: O.Found) -> List<&2, U32>:
@@ -261,7 +261,7 @@ def fn_inv_go(xs: List<&2, U32>, +ar: O.Arena, +acc: List<&2, U32>) -> List<&2, 
     case u <> t: fn_inv_go(t, ar, fn_inv_put(ar, O.Found{ar, u}, acc))
 
 def fn_invalid(+f: O.Found) -> List<&2, U32>:
-  fn_inv_go(O.UOp.toposort_nocalls(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f)),
+  fn_inv_go(O.toposort(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{O.Found.i(f), False{}}]), False{}}),
             O.Found.ar(f), Nil{})
 
 # (`UOp.substitute` IS `graph_rewrite`, ops.py:532). `n` is INCREMENTED for every
@@ -339,7 +339,7 @@ def fn_r1.noparam2(+f: O.Found) -> Bool:
   fn_r1.noparam(fn_bslice(f), O.Found.ar(f))
 
 def fn_r1.some2(+f: O.Found, s: FnSt) -> Bool:
-  fn_r1.some(O.UOp.toposort_nocalls(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Found.i(f)), s)
+  fn_r1.some(O.toposort(O.Arena.budget(O.Found.ar(f)), O.Found.ar(f), O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{O.Found.i(f), False{}}]), False{}}), s)
 
 def fn_r1.of2(first: Bool, second: Bool) -> Bool:
   Bool.and(first, second)
@@ -390,7 +390,7 @@ def fn_scan.keep(+c: FnCtx, +f: Fired) -> FnCtx:
 def fn_scan.put.go(todo: List<&2, O.PMEntry>, +g: O.Found, +ar: O.Arena, +c: FnCtx) -> FnCtx:
   match todo:
     case Nil{}: c
-    case +e <> t: fn_scan.put.go(t, g, ar, fn_scan.keep(c, fn_try(O.pm_claimed(O.PMEntry.ops(e), ar, fn_u(g)),
+    case +e <> t: fn_scan.put.go(t, g, ar, fn_scan.keep(c, fn_try(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(ar, fn_u(g)))),
                                                                 O.PMEntry.tag(e), ar, c, g)))
 
 def fn_scan.put2(+g: O.Found, +ar: O.Arena, +c: FnCtx, rules: O.PMEntrys) -> FnCtx:
@@ -668,7 +668,7 @@ def bshow(b: Bool) -> String:
 def ctx_ops.go(+ar: O.Arena, xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
-    case u <> t: ctx_ops.go(ar, t, List.append(&2, String, acc, [O.Ops.name(O.Arena.op(ar, u))]))
+    case u <> t: ctx_ops.go(ar, t, List.append(&2, String, acc, [O.Ops.name(O.Node.op(O.Arena.node(ar, u)))]))
 
 def ctx_ops(ar: O.Arena, c: FnCtx) -> String:
   String.join(ctx_ops.go(ar, FnCtx.us(c), Nil{}), "|")
@@ -921,7 +921,7 @@ def bs_n() -> String:
   +v = fx_inval(O.Found.ar(b))
   +k = fx_aft(O.Found.ar(v), fn_u(b), fn_u(v))
   String.concat(["bs_n=", U32.show(fn_ctx_n(fn_bslice(k))),
-                 " bs_top=", U32.show(fn_ctx_n(O.UOp.toposort_nocalls(O.Arena.budget(O.Found.ar(k)), O.Found.ar(k), fn_u(k))))])
+                 " bs_top=", U32.show(fn_ctx_n(O.toposort(O.Arena.budget(O.Found.ar(k)), O.Found.ar(k), O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{fn_u(k), False{}}]), False{}})))])
 
 def fn_ret_of(k: U32) -> FnRet:
   FnRet{k, 1}

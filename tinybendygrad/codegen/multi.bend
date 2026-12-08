@@ -67,7 +67,7 @@ def mu_const_int.go(a: O.Arg) -> U32:
     case _: mu_sym_count()
 
 def mu_const_int(ar: O.Arena, +self: U32) -> U32:
-  mu_const_int.go(O.Arena.arg(ar, self))
+  mu_const_int.go(O.Node.arg(O.Arena.node(ar, self)))
 
 def mu_count.is(ok: Bool, v: U32) -> U32:
   match ok:
@@ -75,8 +75,8 @@ def mu_count.is(ok: Bool, v: U32) -> U32:
     case False{}: mu_sym_count()
 
 def mu_count(+ar: O.Arena, +rng: U32) -> U32:
-  mu_count.is(Bool.and(O.op_is(ar, rng, O.OpsRANGE{}), Bool.not(U32.is_zero(O.Arena.nsrc(ar, rng)))),
-              mu_const_int(ar, O.Arena.src0(ar, rng)))
+  mu_count.is(Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, rng)), O.OpsRANGE{}), Bool.not(U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, rng))))))),
+              mu_const_int(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, rng)), U32.to_nat(0)), 0)))
 
 # THE SHARDING -- `UOp.sharding` (ops.py:707), which is two lines:
 def mu_axes.go(a: O.Arg) -> List<&2, U32>:
@@ -85,7 +85,7 @@ def mu_axes.go(a: O.Arg) -> List<&2, U32>:
     case _: Nil{}
 
 def mu_axes(ar: O.Arena, +self: U32) -> List<&2, U32>:
-  mu_axes.go(O.Arena.arg(ar, self))
+  mu_axes.go(O.Node.arg(O.Arena.node(ar, self)))
 
 def mu_counts.acc(+ar: O.Arena, rs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match rs:
@@ -107,7 +107,7 @@ def mu_shard.zip.go(unsh: Bool, +ar: O.Arena, +self: U32) -> List<&2, Sh>:
     case False{}: Nil{}
 
 def mu_shard.zip(+ar: O.Arena, +self: U32) -> List<&2, Sh>:
-  mu_shard.zip.go(O.op_is(ar, self, O.OpsUNSHARD{}), ar, self)
+  mu_shard.zip.go(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsUNSHARD{}), ar, self)
 
 # (`len(multi.sharding) != 1`, multi.py:176), so a sharding that lost an axis
 def mu_nshard(sh: List<&2, Sh>) -> Nat:
@@ -123,7 +123,7 @@ def mu_axis.go(ok: Bool, v: U32) -> Maybe<&2, U32>:
     case False{}: None{}
 
 def mu_axis(+ar: O.Arena, +self: U32) -> Maybe<&2, U32>:
-  mu_axis.go(Bool.and(O.op_is(ar, self, O.OpsUNSHARD{}),
+  mu_axis.go(Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsUNSHARD{}),
                       U32.is_eq(U32.from_nat(mu_nshard(mu_shard.zip(ar, self))), 1)),
              mu_head32(List.head(&2, U32, mu_axes(ar, self))))
 
@@ -361,7 +361,7 @@ def mu_at_of.go(a: O.Arg) -> Maybe<&2, O.AxisType>:
     case _: None{}
 
 def mu_at_of(ar: O.Arena, self: U32) -> Maybe<&2, O.AxisType>:
-  mu_at_of.go(O.Arena.arg(ar, self))
+  mu_at_of.go(O.Node.arg(O.Arena.node(ar, self)))
 
 def mu_is_dev.go(m: Maybe<&2, O.AxisType>) -> Bool:
   match m:
@@ -1162,7 +1162,7 @@ def mu_early(+ar: O.Arena, self: U32, rej: List<&2, O.Op>) -> Bool:
   mu_early.go(O.pm_ler(ar, self), rej)
 
 def mu_claimed(+ar: O.Arena, +self: U32, ops: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
-  mu_and2(O.pm_claimed(ops, ar, self), mu_early(ar, self, rej))
+  mu_and2(O.op_in(ops, O.Node.op(O.Arena.node(ar, self))), mu_early(ar, self, rej))
 
 def mu_src_un.go(has: Bool, +ar: O.Arena, +self: U32, n: U32) -> Bool:
   match has:
@@ -1170,7 +1170,7 @@ def mu_src_un.go(has: Bool, +ar: O.Arena, +self: U32, n: U32) -> Bool:
     case False{}: False{}
 
 def mu_src_un(+ar: O.Arena, +self: U32, +n: U32) -> Bool:
-  mu_src_un.go(U32.is_gt(O.Arena.nsrc(ar, self), n), ar, self, n)
+  mu_src_un.go(U32.is_gt(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), n), ar, self, n)
 
 # `src[0].op is Ops.MSTACK` -- `replace_allreduce`'s rules 2 and 3.
 def mu_src_ms(+ar: O.Arena, +self: U32) -> Bool:
@@ -1205,9 +1205,9 @@ def mu_src_src.of(tag: U32, unsh0: Bool, unsh1: Bool, ms0: Bool, mov0: Bool, alu
 
 def mu_src_src(tag: U32, +ar: O.Arena, +self: U32) -> Bool:
   mu_src_src.of(tag, mu_src_un(ar, self, 0), mu_src_un(ar, self, 1), mu_src_ms(ar, self),
-                O.pm_claimed(mu_move_ops(), ar, O.Arena.src0(ar, self)),
-                O.pm_claimed(mu_alu_ops(), ar, O.Arena.src0(ar, self)),
-                mu_src_one(O.Arena.nsrc(ar, self), 1))
+                O.op_in(mu_move_ops(), O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))),
+                O.op_in(mu_alu_ops(), O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))),
+                mu_src_one(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1))
 
 def mu_claim.one(ok: Bool, acc: U32) -> U32:
   match ok:
@@ -1315,12 +1315,12 @@ def g_st(g: G) -> U32: g_n(g, 12n)
 def g_su(g: G) -> U32: g_n(g, 13n)
 def g_ms(g: G) -> U32: g_n(g, 9n)
 def g() -> G:
-  +c4 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
-  +c8 = O.UOp.const(O.Found.ar(c4), O.CInt{H.i64_of_i32(8)})
-  +c24 = O.UOp.const(O.Found.ar(c8), O.CInt{H.i64_of_i32(24)})
+  +c4 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
+  +c8 = O.UOp.new(O.Found.ar(c4), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(8)}}, O.TNone{})
+  +c24 = O.UOp.new(O.Found.ar(c8), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(24)}}, O.TNone{})
   # UOp.range(len(devices), -1, AxisType.DEVICE) -- multi.py:60's sharding_rng
-  +rd = O.UOp.range_end(O.Found.ar(c24), O.Found.i(c4), [4294967295], O.AXIS_DEVICE{})
-  +rd2 = O.UOp.range_end(O.Found.ar(rd), O.Found.i(c8), [4294967294], O.AXIS_DEVICE{})
+  +rd = O.UOp.new.shp(O.Found.ar(c24), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[4294967295], O.AXIS_DEVICE{}}, O.TNone{}, 0)
+  +rd2 = O.UOp.new.shp(O.Found.ar(rd), O.OpsRANGE{}, [O.Found.i(c8)], O.ARange{[4294967294], O.AXIS_DEVICE{}}, O.TNone{}, 0)
   +b8 = O.UOp.new(O.Found.ar(rd2), O.OpsBUFFER{}, [O.Found.i(c24)],
                   O.AParam{g_psize(0)}, O.TNone{})
   +b24 = O.UOp.new(O.Found.ar(b8), O.OpsBUFFER{}, [O.Found.i(c24)],

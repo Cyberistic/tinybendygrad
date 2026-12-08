@@ -33,7 +33,7 @@ def ker_self.of(drop: Bool, +r: Ker) -> Ker:
     case False{}: r
 
 def ker_self(+r: Ker, self: U32) -> Ker:
-  ker_self.of(Bool.or(U32.is_eq(Ker.at(r), self), O.UOp.is_none(Ker.at(r))), r)
+  ker_self.of(Bool.or(U32.is_eq(Ker.at(r), self), U32.is_zero(Ker.at(r))), r)
 
 def b2u.of(empty: Bool, r: U32) -> U32:
   match empty:
@@ -49,32 +49,32 @@ def k2u(b: Bool) -> U32:
   k2u.of(b, 1)
 
 def b2u(have: U32, r: U32) -> U32:
-  b2u.of(O.UOp.is_none(have), r)
+  b2u.of(U32.is_zero(have), r)
 
 def n_of(ts: List<&2, O.PMEntry>) -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, ts))
 
 # THE READERS. `O.Arena`'s readers return BARE values, not `Maybe`.
 def kn_op(+ar: O.Arena, i: U32) -> O.Op:
-  O.Arena.op(ar, i)
+  O.Node.op(O.Arena.node(ar, i))
 
 def kn_arg(+ar: O.Arena, i: U32) -> O.Arg:
-  O.Arena.arg(ar, i)
+  O.Node.arg(O.Arena.node(ar, i))
 
 def kn_tag(+ar: O.Arena, i: U32) -> O.Tag:
-  O.Arena.tag(ar, i)
+  O.Node.tag(O.Arena.node(ar, i))
 
 def kn_src(+ar: O.Arena, i: U32, n: U32) -> U32:
-  O.Arena.src(ar, i, n)
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(n)), 0)
 
 def kn_src0(+ar: O.Arena, i: U32) -> U32:
-  O.Arena.src0(ar, i)
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0)
 
 def kn_nsrc(+ar: O.Arena, i: U32) -> U32:
-  O.Arena.nsrc(ar, i)
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, i))))
 
 def kn_srcs(+ar: O.Arena, i: U32) -> List<&2, U32>:
-  O.Arena.srcs(ar, i)
+  O.Node.src(O.Arena.node(ar, i))
 
 def kn_src_from(+ar: O.Arena, i: U32, k: U32) -> List<&2, U32>:
   O.Arena.src_from(ar, i, k)
@@ -136,7 +136,7 @@ def NP.n(x: NP) -> U32:
     case NP{k, n}: n
 
 def kn_param_slot(+ar: O.Arena, +i: U32, slot: U32) -> Ker:
-  ker_hit(O.UOp.new(ar, kn_op(ar, i), O.Arena.srcs(ar, i), O.AParam{pa(slot)}, kn_tag(ar, i)))
+  ker_hit(O.UOp.new(ar, kn_op(ar, i), O.Node.src(O.Arena.node(ar, i)), O.AParam{pa(slot)}, kn_tag(ar, i)))
 
 def kn_np.go(fresh: Bool, +ar: O.Arena, i: U32, slot: U32) -> Ker:
   match fresh:
@@ -167,7 +167,7 @@ def pm_number_params.of(ok: Bool, +np: NP, +ar: O.Arena, +self: U32) -> NP:
   NP{np_try.go(ok, ar, self, np), NP.n(np)}
 
 def pm_number_params(+n: U32, +ar: O.Arena, +self: U32) -> NP:
-  pm_number_params.of(O.pm_claimed([O.OpsPARAM{}], ar, self), kn_np(ar, self, n), ar, self)
+  pm_number_params.of(O.op_in([O.OpsPARAM{}], O.Node.op(O.Arena.node(ar, self))), kn_np(ar, self, n), ar, self)
 
 # `build_range_map` -- __init__.py:40-45. ported, and the port is now wrong.
 
@@ -194,7 +194,7 @@ def kn_rm_len.go(fuel: Nat, +tb: F.Table, +ar: O.Arena, +last: U32, acc: U32) ->
                              U32.add(acc, k2u(kn_is_expand0(tb, ar, last))))
 
 def kn_range_map_n(+tb: F.Table, +ar: O.Arena) -> U32:
-  kn_rm_len.go(U32.to_nat(O.Arena.next(ar)), tb, ar, U32.sub(O.Arena.next(ar), 1), 0)
+  kn_rm_len.go(U32.to_nat(O.Arena.n(ar)), tb, ar, U32.sub(O.Arena.n(ar), 1), 0)
 
 # `is_shape_changing_bitcast` and `maybe_load` -- __init__.py:226-227. BOTH
 def kn_is_bitcast(+ar: O.Arena, i: U32) -> Bool:
@@ -323,8 +323,8 @@ def kn_map_load.go(ss: List<&2, U32>, +sub: List<&2, Sub>, +fm: List<&2, Sub>, r
 
 def al_0.of(+shaped: Bool, +ar: O.Arena, +self: U32, +r: ALS) -> Ker:
   match shaped:
-    case True{} : ker_hit(O.UOp.new(ALS.ar(r), O.Arena.op(ar, self), ALS.ss(r),
-                                   O.Arena.arg(ar, self), O.Arena.tag(ar, self)))
+    case True{} : ker_hit(O.UOp.new(ALS.ar(r), O.Node.op(O.Arena.node(ar, self)), ALS.ss(r),
+                                   O.Node.arg(O.Arena.node(ar, self)), O.Node.tag(O.Arena.node(ar, self))))
     case False{}: Ker{ar, 0}
 
 def al_store_src(+sub: List<&2, Sub>, +fm: List<&2, Sub>, +ar: O.Arena, +self: U32) -> ALS:
@@ -360,14 +360,14 @@ def al_try.go(ok: Bool, tag: U32, +sub: List<&2, Sub>, +fm: List<&2, Sub>,
 def al_next(h: Ker, r: Ker) -> Ker:
   match h r:
     case Ker{ha, +hn} Ker{ra, rn}:
-      Bool.pick(Ker, O.UOp.is_none(hn), Ker{ra, rn}, Ker{ha, hn})
+      Bool.pick(Ker, U32.is_zero(hn), Ker{ra, rn}, Ker{ha, hn})
 
 def al_elemwise(+ar: O.Arena, i: U32) -> Bool:
-  +op = O.Arena.op(ar, i)
+  +op = O.Node.op(O.Arena.node(ar, i))
   Bool.or(O.GroupOp.unary(op), Bool.or(O.GroupOp.binary(op), O.GroupOp.ternary(op)))
 
 def al_ok(+ops: List<&2, O.Op>, +ar: O.Arena, +self: U32) -> Bool:
-  Bool.or(O.pm_claimed(ops, ar, self), al_elemwise(ar, self))
+  Bool.or(O.op_in(ops, O.Node.op(O.Arena.node(ar, self))), al_elemwise(ar, self))
 
 def al_scan(rs: List<&2, O.PMEntry>, +sub: List<&2, Sub>, +fm: List<&2, Sub>, +ar: O.Arena,
             +self: U32, +h: Ker) -> Ker:
@@ -394,7 +394,7 @@ def ib_table() -> List<&2, O.PMEntry>:
 
 # `pm_alloc_to_buf` -- __init__.py:406. ONE rule, and it is the WHOLE of the
 def ab_new(+ar: O.Arena, +self: U32) -> Ker:
-  ker_hit(O.UOp.new(ar, O.OpsBUFFER{}, O.Arena.srcs(ar, self), kn_arg(ar, self), kn_tag(ar, self)))
+  ker_hit(O.UOp.new(ar, O.OpsBUFFER{}, O.Node.src(O.Arena.node(ar, self)), kn_arg(ar, self), kn_tag(ar, self)))
 
 def ab_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsALLOC{}], Nil{}}]   # __init__.py:405  UPat(Ops.ALLOC, name="x")
@@ -405,7 +405,7 @@ def ab_try.go(ok: Bool, +ar: O.Arena, +self: U32) -> Ker:
     case False{}: Ker{ar, 0}
 
 def pm_alloc_to_buf(+ar: O.Arena, +self: U32) -> Ker:
-  ab_try.go(O.pm_claimed([O.OpsALLOC{}], ar, self), ar, self)
+  ab_try.go(O.op_in([O.OpsALLOC{}], O.Node.op(O.Arena.node(ar, self))), ar, self)
 
 # `line_rewrite` -- __init__.py:408-416. PORTED IN FULL, and it is the SECOND
 
@@ -422,7 +422,7 @@ def lw_map(+ss: List<&2, U32>, +subs: List<&2, Sub>) -> List<&2, U32>:
   lw_map.go(ss, subs)
 
 def lw_nu(+subs: List<&2, Sub>, +ar: O.Arena, +u: U32) -> U32:
-  O.Found.i(O.UOp.new(ar, kn_op(ar, u), lw_map(O.Arena.srcs(ar, u), subs), kn_arg(ar, u), kn_tag(ar, u)))
+  O.Found.i(O.UOp.new(ar, kn_op(ar, u), lw_map(O.Node.src(O.Arena.node(ar, u)), subs), kn_arg(ar, u), kn_tag(ar, u)))
 
 type Line is Data:
   Line{subs: List<&2, Sub>, out: List<&2, U32>}
@@ -533,16 +533,16 @@ def pa1(slot: U32) -> O.ParamArg:
              None{}, False{}, None{}, None{}}
 
 def kn_fixture() -> K:
-  +c0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(0)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
-  +c4 = O.UOp.const(O.Found.ar(c1), O.CInt{H.i64_of_i32(4)})
-  +sp = O.UOp.special(O.Found.ar(c4), O.Found.i(c4), "0")
+  +c0 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c4 = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
+  +sp = O.UOp.new(O.Found.ar(c4), O.OpsSPECIAL{}, [O.Found.i(c4)], O.AStr{"0"}, O.TNone{})
   +b7 = O.UOp.new(O.Found.ar(sp), O.OpsBUFFER{}, [O.Found.i(sp)], O.AParam{pa1(7)}, O.TNone{})
   +b3 = O.UOp.new(O.Found.ar(b7), O.OpsBUFFER{}, [O.Found.i(sp)], O.AParam{pa1(3)}, O.TNone{})
   +prm = O.UOp.new(O.Found.ar(b3), O.OpsPARAM{}, [O.Found.i(sp)], O.AParam{pa1(u32_none())}, O.TNone{})
-  +ru = O.UOp.range_end(O.Found.ar(prm), O.Found.i(c4), [0], O.AXIS_UNROLL{})
-  +rl = O.UOp.range_end(O.Found.ar(ru), O.Found.i(c4), [1], O.AXIS_LOOP{})
-  +sq1 = O.UOp.alu(O.Found.ar(rl), O.OpsSQRT{}, [O.Found.i(c0)])
+  +ru = O.UOp.new.shp(O.Found.ar(prm), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[0], O.AXIS_UNROLL{}}, O.TNone{}, 0)
+  +rl = O.UOp.new.shp(O.Found.ar(ru), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[1], O.AXIS_LOOP{}}, O.TNone{}, 0)
+  +sq1 = O.UOp.new(O.Found.ar(rl), O.OpsSQRT{}, [O.Found.i(c0)], O.ANone{}, O.TNone{})
   +st1 = O.UOp.new(O.Found.ar(sq1), O.OpsSTORE{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
   +al1 = O.UOp.new(O.Found.ar(st1), O.OpsALLOC{}, [O.Found.i(c1)], O.ANone{}, O.TNone{})
   +rd1 = O.UOp.new(O.Found.ar(al1), O.OpsREDUCE{}, [O.Found.i(sq1), O.Found.i(ru)], O.AReduce{O.OpsADD{}, 1}, O.TNone{})
@@ -566,7 +566,7 @@ def KN.param.arg(a: O.Arg) -> O.ParamArg:
                         False{}, None{}, None{}, False{}, None{}, None{}}
 
 def KN.param(+np: NP) -> O.ParamArg:
-  KN.param.arg(O.Arena.arg(Ker.ar(NP.k(np)), Ker.at(NP.k(np))))
+  KN.param.arg(O.Node.arg(O.Arena.node(Ker.ar(NP.k(np)), Ker.at(NP.k(np)))))
 
 def k_of(+kx: K, n: Nat) -> Ker:
   pm_alloc_to_buf(F.Folded.ar(K.fx(kx)), K.at(kx, n))
@@ -616,7 +616,7 @@ def k_np_next() -> U32:
 
 def k_np_set() -> U32:
   +kx = kn_fixture()
-  k2u(O.UOp.is_none(Ker.at(NP.k(k_np_of(kx, 6n, 3)))))
+  k2u(U32.is_zero(Ker.at(NP.k(k_np_of(kx, 6n, 3)))))
 
 def k_np_twice() -> U32:
   +kx = kn_fixture()
@@ -656,7 +656,7 @@ def k_al_store_nsrc() -> U32:
   kn_nsrc(Ker.ar(k_al(kx, 11n)), Ker.at(k_al(kx, 11n)))
 
 def k_al_sqrt() -> U32:
-  k2u(O.UOp.is_none(Ker.at(k_al(kn_fixture(), 10n))))
+  k2u(U32.is_zero(Ker.at(k_al(kn_fixture(), 10n))))
 
 def k_ab() -> String:
   +kx = kn_fixture()
@@ -668,11 +668,11 @@ def k_ab_nsrc() -> U32:
 
 def k_ab_grow() -> U32:
   +kx = kn_fixture()
-  U32.sub(O.Arena.next(Ker.ar(k_of(kx, 12n))), O.Arena.next(F.Folded.ar(K.fx(kx))))
+  U32.sub(O.Arena.n(Ker.ar(k_of(kx, 12n))), O.Arena.n(F.Folded.ar(K.fx(kx))))
 
 def k_ab_miss() -> U32:
   +kx = kn_fixture()
-  k2u(O.UOp.is_none(Ker.at(k_of(kx, 6n))))
+  k2u(U32.is_zero(Ker.at(k_of(kx, 6n))))
 
 def k_stage_pr1() -> U32:
   +kx = kn_fixture()
@@ -698,7 +698,7 @@ def k_cfg_ctx() -> U32:
 
 def k_lw_miss_nsrc() -> U32:
   +kx = kn_fixture()
-  U32.from_nat(List.length(&2, U32, lw_map(O.Arena.srcs(F.Folded.ar(K.fx(kx)), K.at(kx, 11n)), Nil{})))
+  U32.from_nat(List.length(&2, U32, lw_map(O.Node.src(O.Arena.node(F.Folded.ar(K.fx(kx)), K.at(kx, 11n))), Nil{})))
 
 def k_lw_find() -> U32:
   +kx = kn_fixture()
@@ -714,12 +714,12 @@ def lw_at(xs: List<&2, U32>, n: Nat) -> U32:
 
 def k_lw_sub_1() -> U32:
   +kx = kn_fixture()
-  lw_at(lw_map(O.Arena.srcs(F.Folded.ar(K.fx(kx)), K.at(kx, 11n)),
+  lw_at(lw_map(O.Node.src(O.Arena.node(F.Folded.ar(K.fx(kx)), K.at(kx, 11n))),
                lw_install(Nil{}, K.at(kx, 10n), K.at(kx, 11n))), 1n)
 
 def k_lw_sub_0() -> U32:
   +kx = kn_fixture()
-  lw_at(lw_map(O.Arena.srcs(F.Folded.ar(K.fx(kx)), K.at(kx, 11n)),
+  lw_at(lw_map(O.Node.src(O.Arena.node(F.Folded.ar(K.fx(kx)), K.at(kx, 11n))),
                lw_install(Nil{}, K.at(kx, 10n), K.at(kx, 11n))), 0n)
 
 
@@ -746,10 +746,10 @@ def lr_srcs.go(ss: List<&2, U32>, +rep: List<&2, LRep>, +acc: List<&2, U32>) -> 
 # identity_element -- ops.py:57: `dt.const({ADD: 0, MUL: 1, MAX: dt.min}[op])`.
 def lr_ident.max(isf: Bool, m: Maybe<&2, U32>, +ar: O.Arena) -> Maybe<&2, O.Found>:
   match isf:
-    case True{}: Some{O.UOp.const(ar, O.CFloat{B.F32.from_bits(4286578688)})}
+    case True{}: Some{O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{B.F32.from_bits(4286578688)}}, O.TNone{})}
     case False{}:
       match m:
-        case Some{bits}: Some{O.UOp.const(ar, O.CInt{H.i64_of_i32(bits)})}
+        case Some{bits}: Some{O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(bits)}}, O.TNone{})}
         case None{}: None{}
 
 def lr_ident.mx(+dt: S.Dt, +ar: O.Arena) -> Maybe<&2, O.Found>:
@@ -775,7 +775,7 @@ def lr_dt(+ar: O.Arena, +u: U32) -> S.Dt:
 # `x for x in inp.ranges`, and `[x for x in ys if x not in keep]`.
 def lr_rngrs(+ar: O.Arena, +inp: U32) -> List<&2, U32>:
   +g = F.ranged(ar)
-  F.Rng.rs(F.UOp.ranges(F.Ranged.ar(g), F.Ranged.rt(g), inp))
+  F.Rng.rs(F.rng_of(F.Ranged.ar(g), F.Ranged.rt(g), inp))
 
 def lr_find.go(+xs: List<&2, U32>, +y: U32, hit: Bool) -> Bool:
   match xs:
@@ -803,14 +803,14 @@ def lr_alloc(ar: O.Arena, slot: U32, dt: S.Dt) -> O.Found:
   O.UOp.new.param(ar, O.OpsALLOC{}, Some{1}, O.AParam{lr_pa(slot, dt)}, O.TNone{})
 
 def lr_acc(rop: O.Op, +inp: U32, +rs: List<&2, U32>, idc: O.Found, +ar: O.Arena, +self: U32) -> Maybe<&2, O.Found>:
-  +a0 = lr_alloc(ar, O.Arena.next(ar), lr_dt(ar, self))
+  +a0 = lr_alloc(ar, O.Arena.n(ar), lr_dt(ar, self))
   +a = O.Found.ar(a0)
   +acc = O.Found.i(a0)
   +ir = lr_drop(lr_rngrs(a, inp), rs)
   +i1 = O.UOp.after(a, acc, ir)
   +s1 = O.UOp.store(O.Found.ar(i1), O.Found.i(i1), O.Found.i(idc), None{})
   +i2 = O.UOp.after(O.Found.ar(s1), acc, List.concat(&2, U32, [[O.Found.i(s1)], rs]))
-  +n1 = O.UOp.alu(O.Found.ar(i2), rop, [O.Found.i(i2), inp])
+  +n1 = O.UOp.new(O.Found.ar(i2), rop, [O.Found.i(i2), inp], O.ANone{}, O.TNone{})
   +s2 = O.UOp.store(O.Found.ar(n1), O.Found.i(i2), O.Found.i(n1), None{})
   +e2 = O.UOp.end(O.Found.ar(s2), O.Found.i(s2), rs)
   Some{O.UOp.after(O.Found.ar(e2), acc, [O.Found.i(e2)])}
@@ -825,11 +825,11 @@ def LR_MAX() -> U32: 32
 def lr_extent.alt(m: Maybe<&2, U32>, +ar: O.Arena, +n: U32) -> Maybe<&2, U32>:
   match m:
     case Some{v}: Some{v}
-    case None{} : O.ParamArg.size.const(O.Arena.arg(ar, O.Arena.src0(ar, n)))
+    case None{} : O.ParamArg.size.const(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, n)), U32.to_nat(0)), 0))))
 
 def lr_extent(+ar: O.Arena, +r: U32) -> Maybe<&2, U32>:
-  +n = O.Arena.src0(ar, r)
-  lr_extent.alt(O.ParamArg.size.const(O.Arena.arg(ar, n)), ar, n)
+  +n = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(0)), 0)
+  lr_extent.alt(O.ParamArg.size.const(O.Node.arg(O.Arena.node(ar, n))), ar, n)
 
 def lr_pickb(b: Bool, a: U32, c: U32) -> U32:
   match b:
@@ -840,8 +840,8 @@ def lr_sub.go(+ns: List<&2, U32>, +ar: O.Arena, +rg: U32, +val: U32, +rep: List<
   match ns:
     case Nil{}: (ar, rep)
     case n <> t:
-      +srcs = lr_srcs.go(O.Arena.srcs(ar, n), rep, Nil{})
-      +f = O.UOp.new(ar, O.Arena.op(ar, n), srcs, O.Arena.arg(ar, n), O.Arena.tag(ar, n))
+      +srcs = lr_srcs.go(O.Node.src(O.Arena.node(ar, n)), rep, Nil{})
+      +f = O.UOp.new(ar, O.Node.op(O.Arena.node(ar, n)), srcs, O.Node.arg(O.Arena.node(ar, n)), O.Node.tag(O.Arena.node(ar, n)))
       lr_sub.go(t, O.Found.ar(f), rg, val, LRep{n, lr_pickb(U32.is_eq(n, rg), val, O.Found.i(f))} <> rep)
 
 def lr_one.fin(p: (O.Arena & List<&2, LRep>), +inp: U32) -> Maybe<&2, O.Found>:
@@ -856,7 +856,7 @@ def lr_one(+ar: O.Arena, i0: U32, +inp: U32, +rg: U32) -> Maybe<&2, O.Found>:
 def lr_ur.put(acc: Maybe<&2, O.Found>, +a: O.Arena, rop: O.Op, u: U32) -> Maybe<&2, O.Found>:
   match acc:
     case None{} : Some{O.Found{a, u}}
-    case Some{f}: Some{O.UOp.alu(a, rop, [O.Found.i(f), u])}
+    case Some{f}: Some{O.UOp.new(a, rop, [O.Found.i(f), u], O.ANone{}, O.TNone{})}
 
 def lr_ur.fold(a: O.Arena, mi: Maybe<&2, U32>, rop: O.Op, acc: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
   match mi:
@@ -905,8 +905,8 @@ def lr_small(+ar: O.Arena, +self: U32) -> Maybe<&2, U32>:
 
 def lr_pick.go(m: Maybe<&2, U32>, +rop: O.Op, +ar: O.Arena, +self: U32) -> Maybe<&2, O.Found>:
   match m:
-    case Some{+k}: lr_ur.copies(Nat.add(U32.to_nat(k), 4n), U32.is_lt(0, k), 0, k, ar, rop, O.Arena.src0(ar, self), O.Arena.src(ar, self, 1), None{})
-    case None{} : lr_go(lr_ident(rop, ar, lr_dt(ar, self)), rop, O.Arena.src0(ar, self), O.Arena.src_from(ar, self, 1), ar, self)
+    case Some{+k}: lr_ur.copies(Nat.add(U32.to_nat(k), 4n), U32.is_lt(0, k), 0, k, ar, rop, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0), None{})
+    case None{} : lr_go(lr_ident(rop, ar, lr_dt(ar, self)), rop, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), O.Arena.src_from(ar, self, 1), ar, self)
 
 def lr_pick(rop: O.Op, +ar: O.Arena, +self: U32) -> Maybe<&2, O.Found>:
   lr_pick.go(lr_small(ar, self), rop, ar, self)
@@ -920,7 +920,7 @@ def lower_reduce.of(arg: O.Arg, +ar: O.Arena, +self: U32) -> Maybe<&2, O.Found>:
     case _: None{}
 
 def lower_reduce(+ar: O.Arena, +self: U32) -> Maybe<&2, O.Found>:
-  lower_reduce.of(O.Arena.arg(ar, self), ar, self)
+  lower_reduce.of(O.Node.arg(O.Arena.node(ar, self)), ar, self)
 
 def lr_norm(same: Bool, f: O.Found) -> Maybe<&2, O.Found>:
   match same:
@@ -944,14 +944,14 @@ def lr_sweep.go(+ns: List<&2, U32>, +ar: O.Arena, +root: U32, +rep: List<&2, LRe
   match ns:
     case Nil{}: O.Found{ar, lr_get(rep, root)}
     case n <> t:
-      +srcs = lr_srcs.go(O.Arena.srcs(ar, n), rep, Nil{})
-      +f = O.UOp.new(ar, O.Arena.op(ar, n), srcs, O.Arena.arg(ar, n), O.Arena.tag(ar, n))
+      +srcs = lr_srcs.go(O.Node.src(O.Arena.node(ar, n)), rep, Nil{})
+      +f = O.UOp.new(ar, O.Node.op(O.Arena.node(ar, n)), srcs, O.Node.arg(O.Arena.node(ar, n)), O.Node.tag(O.Arena.node(ar, n)))
       +m = lr_once(O.Found.ar(f), O.Found.i(f))
       +g = lr_g(m, f)
       lr_sweep.go(t, O.Found.ar(g), root, LRep{n, O.Found.i(g)} <> rep)
 
 def lower_reduce_all(+ar: O.Arena, +root: U32) -> O.Found:
-  lr_sweep.go(O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, root), ar, root, Nil{})
+  lr_sweep.go(O.toposort(O.Arena.budget(ar), ar, O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{root, False{}}]), False{}}), ar, root, Nil{})
 
 # renderer (`__init__.py:405`) and `cstyle` has no ALLOC rule. Same sweep shape as
 def ab_pick.zero(zero: Bool, ar: O.Arena, i: U32, f: O.Found) -> O.Found:
@@ -967,11 +967,11 @@ def ab_sweep.go(+ns: List<&2, U32>, +ar: O.Arena, +root: U32, +rep: List<&2, LRe
   match ns:
     case Nil{}: O.Found{ar, lr_get(rep, root)}
     case n <> t:
-      +srcs = lr_srcs.go(O.Arena.srcs(ar, n), rep, Nil{})
-      +f = O.UOp.new(ar, O.Arena.op(ar, n), srcs, O.Arena.arg(ar, n), O.Arena.tag(ar, n))
+      +srcs = lr_srcs.go(O.Node.src(O.Arena.node(ar, n)), rep, Nil{})
+      +f = O.UOp.new(ar, O.Node.op(O.Arena.node(ar, n)), srcs, O.Node.arg(O.Arena.node(ar, n)), O.Node.tag(O.Arena.node(ar, n)))
       +k = pm_alloc_to_buf(O.Found.ar(f), O.Found.i(f))
       +g = ab_pick(k, f)
       ab_sweep.go(t, O.Found.ar(g), root, LRep{n, O.Found.i(g)} <> rep)
 
 def alloc_to_buf_all(+ar: O.Arena, +root: U32) -> O.Found:
-  ab_sweep.go(O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, root), ar, root, Nil{})
+  ab_sweep.go(O.toposort(O.Arena.budget(ar), ar, O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{root, False{}}]), False{}}), ar, root, Nil{})

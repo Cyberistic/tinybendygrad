@@ -43,14 +43,14 @@ def bu_stop(+op: O.Op) -> Bool:
     case _: False{}
 
 def bu_go2(+ar: O.Arena, +x: U32) -> Bool:
-  Bool.and(Bool.not(U32.is_zero(O.Arena.nsrc(ar, x))), Bool.not(bu_stop(O.Arena.op(ar, x))))
+  Bool.and(Bool.not(U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, x)))))), Bool.not(bu_stop(O.Node.op(O.Arena.node(ar, x)))))
 
 def bu_go(fuel: Nat, go: Bool, +ar: O.Arena, +s: U32) -> U32:
   match fuel:
     case 0n   : s
     case 1n+f :
       match go:
-        case True{} : bu_go(f, bu_go2(ar, O.Arena.src0(ar, s)), ar, O.Arena.src0(ar, s))
+        case True{} : bu_go(f, bu_go2(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0)), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0))
         case False{}: s
 
 def w_buf_uop(+ar: O.Arena, +s: U32) -> U32: bu_go(O.Arena.budget(ar), bu_go2(ar, s), ar, s)
@@ -92,10 +92,10 @@ def w_addr.of(m: Maybe<&2, Maybe<&2, S.Addr>>) -> S.Addr:
 
 def w_addr(+ar: O.Arena, +tb: F.Table, +u: U32) -> S.Addr: w_addr.of(F.fold.addr(ar, tb, u))
 
-def w_is_store(ar: O.Arena, u: U32) -> Bool: O.eq_op(O.Arena.op(ar, u), O.OpsSTORE{})
+def w_is_store(ar: O.Arena, u: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsSTORE{})
 
 def w_packed_dt(+ar: O.Arena, +tb: F.Table, +u: U32) -> S.Dt:
-  Bool.pick(S.Dt, w_is_store(ar, u), w_dt(ar, tb, O.Arena.src(ar, u, 1)),
+  Bool.pick(S.Dt, w_is_store(ar, u), w_dt(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)),
     w_dt(ar, tb, w_buf_uop(ar, u)))
 
 def is_packed_of(+ar: O.Arena, +tb: F.Table, +u: U32) -> Bool:
@@ -154,14 +154,14 @@ def nan_uint(+dt: S.Dt) -> S.Dt: nan_uint.of(nan_bs(dt))
 
 # stored to, masked (a gated store loads with 3 srcs)" -- wgsl.py:39,
 
-def prw_is(ar: O.Arena, u: U32) -> Bool: O.eq_op(O.Arena.op(ar, u), O.OpsLOAD{})
+def prw_is(ar: O.Arena, u: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsLOAD{})
 
 def prw_cast(+ar: O.Arena, +tb: F.Table, +c: U32) -> Bool:
-  Bool.and(Bool.and(O.eq_op(O.Arena.op(ar, c), O.OpsCAST{}), O.eq_dt(w_dt(ar, tb, c), S.uint32())),
-    U32.is_eq(O.Arena.nsrc(ar, c), 1))
+  Bool.and(Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, c)), O.OpsCAST{}), O.eq_dt(w_dt(ar, tb, c), S.uint32())),
+    U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, c)))), 1))
 
 def prw_of(+ar: O.Arena, +tb: F.Table, +u: U32) -> Bool:
-  Bool.and(prw_is(ar, u), prw_cast(ar, tb, O.Arena.src0(ar, u)))
+  Bool.and(prw_is(ar, u), prw_cast(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))
 
 def global_max() -> List<&2, U32>: [65535, 65535, 65535]
 
@@ -292,19 +292,19 @@ def sp_name.of(a: O.Arg) -> String:
     case O.AStr{s}: s
     case _         : ""
 
-def sp_name(+ar: O.Arena, +u: U32) -> String: sp_name.of(O.Arena.arg(ar, u))
+def sp_name(+ar: O.Arena, +u: U32) -> String: sp_name.of(O.Node.arg(O.Arena.node(ar, u)))
 
 def sp_is_local(+nm: String) -> Bool: String.eq(String.take(nm, 1n), "l")
 
 # `u.src[0].ssimplify()` -- ops.py:1384, a symbolic fold. It folds a CAST OF A
-def ss_is(+ar: O.Arena, +x: U32) -> Bool: O.eq_op(O.Arena.op(ar, x), O.OpsCONST{})
+def ss_is(+ar: O.Arena, +x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsCONST{})
 
 def ss_val.of(a: O.Arg) -> U32:
   match a:
     case O.APy{O.CInt{i}}: H.lo32(i)
     case _                 : 0
 
-def ss_val(ar: O.Arena, +x: U32) -> U32: ss_val.of(O.Arena.arg(ar, x))
+def ss_val(ar: O.Arena, +x: U32) -> U32: ss_val.of(O.Node.arg(O.Arena.node(ar, x)))
 
 def ss_of(ar: O.Arena, +x: U32) -> U32: ss_val(ar, x)
 
@@ -312,7 +312,7 @@ def ss_go.go(f: Nat, +ar: O.Arena, +x: U32) -> U32:
   match f:
     case 0n: 0
     case 1n+g: Bool.pick(U32, ss_is(ar, x), ss_of(ar, x),
-      Bool.pick(U32, O.eq_op(O.Arena.op(ar, x), O.OpsCAST{}), ss_go.go(g, ar, O.Arena.src0(ar, x)), 0))
+      Bool.pick(U32, O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsCAST{}), ss_go.go(g, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0)), 0))
 
 def ssimp(+ar: O.Arena, +x: U32) -> U32: ss_go.go(4n, ar, x)
 
@@ -339,7 +339,7 @@ def ls_put.of(isl: Bool, +acc: List<&2, Ls>, e: Ls) -> List<&2, Ls>:
   Bool.pick(List<&2, Ls>, isl, List.append(&2, Ls, acc, [e]), acc)
 
 def ls_put(+ar: O.Arena, +tb: F.Table, +u: U32, acc: List<&2, Ls>) -> List<&2, Ls>:
-  ls_put.of(sp_is_local(sp_name(ar, u)), acc, Ls{sp_name(ar, u), ssimp(ar, O.Arena.src0(ar, u))})
+  ls_put.of(sp_is_local(sp_name(ar, u)), acc, Ls{sp_name(ar, u), ssimp(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))})
 
 def ls_go.go(fuel: Nat, +ar: O.Arena, +tb: F.Table, us: List<&2, U32>, +acc: List<&2, Ls>) -> List<&2, Ls>:
   match fuel:
@@ -625,7 +625,7 @@ def r(+nm: String, +got: String, +want: String) -> String:
 
 def one_line(+s: String) -> String: String.join(String.split(s, '\n'), "\\n")
 
-def f_const(+ar: O.Arena, n: U32) -> O.Found: O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
+def f_const(+ar: O.Arena, n: U32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(n)}}, O.TNone{})
 
 def f_cast_dt(+c: O.Found, d: S.Dt) -> O.Found:
   O.UOp.new(O.Found.ar(c), O.OpsCAST{}, [O.Found.i(c)], O.ADt{d}, O.TNone{})
@@ -654,10 +654,10 @@ def fx_mixed() -> Fx:
   +c8 = f_const(a, 8)
   +i8 = f_cast_dt(c8, S.int32())
   +k8 = f_cast_dt(i8, S.weakint())
-  +s0 = O.UOp.special(O.Found.ar(k8), O.Found.i(k8), "l0")
+  +s0 = O.UOp.new(O.Found.ar(k8), O.OpsSPECIAL{}, [O.Found.i(k8)], O.AStr{"l0"}, O.TNone{})
   +c2 = f_const(O.Found.ar(s0), 2)
   +k2 = f_cast_dt(f_cast_dt(c2, S.int32()), S.weakint())
-  +s1 = O.UOp.special(O.Found.ar(k2), O.Found.i(k2), "l1")
+  +s1 = O.UOp.new(O.Found.ar(k2), O.OpsSPECIAL{}, [O.Found.i(k2)], O.AStr{"l1"}, O.TNone{})
   +c0 = f_const(O.Found.ar(s1), 0)
   +ch = f_cast_dt(c0, S.half())
   Fx{O.Found.ar(ch), O.Found.i(s0), O.Found.i(s1), O.Found.i(ch)}

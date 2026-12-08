@@ -67,30 +67,30 @@ def probe(+nm: String, +i: U32, +fx: F.Folded) -> IO(Unit):
 # dtypes.float32)` -- a CONST cannot carry a float dtype in either tree, so the dtype
 # lives in the CAST and the SHAPE src's dtype is f32 on BOTH sides.
 def reshape_f32() -> O.Found:
-  +src = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
-  +fc = O.UOp.const(O.Found.ar(src), O.CFloat{1.0})
+  +src = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +fc = O.UOp.new(O.Found.ar(src), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{1.0}}, O.TNone{})
   +shp = O.UOp.new(O.Found.ar(fc), O.OpsCAST{}, [O.Found.i(fc)], O.ADt{S.single()}, O.TNone{})
   O.UOp.new(O.Found.ar(shp), O.OpsRESHAPE{}, [O.Found.i(src), O.Found.i(shp)], O.ANone{}, O.TNone{})
 
 # THE CONTROL: the same RESHAPE with an INT shape. `te_5`'s dtype clause admits it, so
 # the row must not move when the commit is reversed.
 def reshape_i32() -> O.Found:
-  +src = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
-  +c = O.UOp.const(O.Found.ar(src), O.CInt{H.i64_of_i32(2)})
+  +src = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c = O.UOp.new(O.Found.ar(src), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
   +shp = O.UOp.new(O.Found.ar(c), O.OpsCAST{}, [O.Found.i(c)], O.ADt{S.int32()}, O.TNone{})
   O.UOp.new(O.Found.ar(shp), O.OpsRESHAPE{}, [O.Found.i(src), O.Found.i(shp)], O.ANone{}, O.TNone{})
 
 # FIXTURE TWO. A RANGE with TWO srcs. Upstream's `spec.py:81` is `src=(UPat(),)` -- a
 # ONE-tuple -- so exactly one src, and the port's `sh_12` used to be `nsrc_ge(1)`.
 def range2() -> O.Found:
-  +c1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
-  +c2 = O.UOp.const(O.Found.ar(c1), O.CInt{H.i64_of_i32(2)})
+  +c1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c2 = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
   O.UOp.new(O.Found.ar(c2), O.OpsRANGE{}, [O.Found.i(c1), O.Found.i(c2)],
             O.ARange{[O.Found.i(c1)], O.AXIS_WEAK{}}, O.TNone{})
 
 # THE CONTROL: the same RANGE with ONE src, which `sh_12` matches either way.
 def range1() -> O.Found:
-  +c1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
+  +c1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   O.UOp.new(O.Found.ar(c1), O.OpsRANGE{}, [O.Found.i(c1)],
             O.ARange{[O.Found.i(c1)], O.AXIS_WEAK{}}, O.TNone{})
 
@@ -98,17 +98,17 @@ def range1() -> O.Found:
 # puts the condition's dtype in the PATTERN (`UPat(dtype=dtypes.bool)`), so an int
 # condition cannot match it.
 def backedge_int() -> O.Found:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   +loop = O.UOp.loop(O.Found.ar(c), 0)
-  O.UOp.backedge(O.Found.ar(loop), O.Found.i(c), O.Found.i(loop), O.Found.i(c))
+  O.UOp.new(O.Found.ar(loop), O.OpsBACKEDGE{}, [O.Found.i(c), O.Found.i(loop), O.Found.i(c)], O.ANone{}, O.TNone{})
 
 # THE CONTROL: the same BACKEDGE with a BOOL-typed condition, which `sh_15` matches
 # either way. The bool is a CAST over the CONST, because a CONST carries weakint.
 def backedge_bool() -> O.Found:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   +b = O.UOp.new(O.Found.ar(c), O.OpsCAST{}, [O.Found.i(c)], O.ADt{S.boolean()}, O.TNone{})
   +loop = O.UOp.loop(O.Found.ar(b), 0)
-  O.UOp.backedge(O.Found.ar(loop), O.Found.i(c), O.Found.i(loop), O.Found.i(b))
+  O.UOp.new(O.Found.ar(loop), O.OpsBACKEDGE{}, [O.Found.i(c), O.Found.i(loop), O.Found.i(b)], O.ANone{}, O.TNone{})
 
 # FIXTURE FOUR. A GLOBAL BUFFER with ZERO srcs. Upstream's `spec.py:150` is
 # `src=(p_size,), allow_any_len=True` -- `allow_any_len` relaxes the length ABOVE the

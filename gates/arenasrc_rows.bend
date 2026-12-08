@@ -65,12 +65,12 @@ def threaded(+e: O.Arena, size: Maybe<&2, U32>) -> O.Found:
 def show(nm: String, +f: O.Found) -> String:
   +ar = O.Found.ar(f)
   +self = O.Found.i(f)
-  +s0 = O.Arena.src0(ar, self)
+  +s0 = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)
   +pre = nm
-  String.concat([pre, "_src0_op=", O.Ops.name.of(O.Arena.op(ar, s0)),
+  String.concat([pre, "_src0_op=", O.Ops.name.of(O.Node.op(O.Arena.node(ar, s0))),
                  " ", pre, "_size=", mshow(O.ParamArg.size(ar, self)),
-                 " ", pre, "_nsrc=", U32.show(O.Arena.nsrc(ar, self)),
-                 " ", pre, "_next=", U32.show(O.Arena.next(ar))])
+                 " ", pre, "_nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))),
+                 " ", pre, "_next=", U32.show(O.Arena.n(ar))])
 
 def tensor_found(mb: T.Tensor) -> O.Found:
   match mb:

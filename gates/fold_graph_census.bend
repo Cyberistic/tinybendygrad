@@ -94,7 +94,7 @@ def shapev(+ar: O.Arena, m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> String:
 
 def basev(+ar: O.Arena, m: Maybe<&1, U32>) -> String:
   match m:
-    case Some{b}: O.Ops.name(O.Arena.op(ar, b))
+    case Some{b}: O.Ops.name(O.Node.op(O.Arena.node(ar, b)))
     case None{}: "ABSENT"
 
 def selfv(i: U32, m: Maybe<&1, U32>) -> String:
@@ -122,14 +122,14 @@ def row(nm: String, +f: O.Found) -> IO(Unit):
   +tb = F.Folded.t(x)
   +i = O.Found.i(f)
   +sg = F.sig4(ar, i)
-  +dt = dtv(F.UOp.dtype(ar, tb, i))
-  +sh = shapev(ar, F.UOp.shape(ar, tb, i))
+  +dt = dtv(F.fold.dt(ar, tb, i))
+  +sh = shapev(ar, F.fold.shape(ar, tb, i))
   +bs = basev(ar, F.UOp.base(ar, tb, i))
   +sl = selfv(i, F.UOp.base(ar, tb, i))
   +iv = b01(F.is_invalid(ar, i))
   +bt = F.mm.sweep(ar, tb)
-  +vm = bndv(F.UOp.vmin(ar, bt, i))
-  +vx = bndv(F.UOp.vmax(ar, bt, i))
+  +vm = bndv(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, i))))
+  +vx = bndv(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.hi, F.MBr.b(F.BTable.get(bt, i))))
   IO.print(String.concat([nm, "=", sg, " dtype=", dt, " shape=", sh, " base=", bs,
     " self=", sl, " invalid=", iv, " vmin=", vm, " vmax=", vx]))
 
@@ -142,7 +142,7 @@ def pa(dt: S.Dt, vmm: Maybe<&2, O.PyRange>) -> O.ParamArg:
   O.ParamArg{0, dt, vmm, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def cst(ar: O.Arena, n: U32) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(n)}}, O.TNone{})
 
 def buf(ar: O.Arena, dt: S.Dt, size: U32) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{pa(dt, None{})}, O.TNone{})
@@ -169,17 +169,17 @@ def marg22(ar: O.Arena) -> O.Found:
   +c1 = cst(O.Found.ar(c0), 2)
   stk2(O.Found.ar(c1), c0, c1)
 
-def f_c_int3() -> O.Found: O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(3)})
+def f_c_int3() -> O.Found: O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(3)}}, O.TNone{})
 
-def f_c_int4() -> O.Found: O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
+def f_c_int4() -> O.Found: O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
 
-def f_c_float() -> O.Found: O.UOp.const(O.Arena.empty(), O.CFloat{1.0})
+def f_c_float() -> O.Found: O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{1.0}}, O.TNone{})
 
-def f_c_bool_t() -> O.Found: O.UOp.const(O.Arena.empty(), O.CBool{True{}})
+def f_c_bool_t() -> O.Found: O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
 
-def f_c_bool_f() -> O.Found: O.UOp.const(O.Arena.empty(), O.CBool{False{}})
+def f_c_bool_f() -> O.Found: O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CBool{False{}}}, O.TNone{})
 
-def f_c_invalid() -> O.Found: O.UOp.const(O.Arena.empty(), O.CInvalid{})
+def f_c_invalid() -> O.Found: O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInvalid{}}, O.TNone{})
 
 def f_buf_i32() -> O.Found: buf(O.Arena.empty(), S.int32(), 4)
 
@@ -234,11 +234,11 @@ def f_detach_resh() -> O.Found:
 
 def f_range5() -> O.Found:
   +c = cst(O.Arena.empty(), 5)
-  O.UOp.range_end(O.Found.ar(c), O.Found.i(c), [0], O.AXIS_LOOP{})
+  O.UOp.new.shp(O.Found.ar(c), O.OpsRANGE{}, [O.Found.i(c)], O.ARange{[0], O.AXIS_LOOP{}}, O.TNone{}, 0)
 
 def f_special4() -> O.Found:
   +c = cst(O.Arena.empty(), 4)
-  O.UOp.special(O.Found.ar(c), O.Found.i(c), "N")
+  O.UOp.new(O.Found.ar(c), O.OpsSPECIAL{}, [O.Found.i(c)], O.AStr{"N"}, O.TNone{})
 
 def f_threefry() -> O.Found:
   +a = cst(O.Arena.empty(), 0)
@@ -277,7 +277,7 @@ def var(ar: O.Arena, lo: U32, hi: U32, nm: String) -> O.Found:
 def f_expand_sym_pos() -> O.Found:
   +b = buf(O.Arena.empty(), S.int32(), 4)
   +e = cst(O.Found.ar(b), 99)
-  +n = O.UOp.special(O.Found.ar(e), O.Found.i(e), "N")
+  +n = O.UOp.new(O.Found.ar(e), O.OpsSPECIAL{}, [O.Found.i(e)], O.AStr{"N"}, O.TNone{})
   +c = cst(O.Found.ar(n), 2)
   +k = stk2(O.Found.ar(c), c, n)
   bin2(O.Found.ar(k), O.OpsEXPAND{}, b, k)
@@ -289,7 +289,7 @@ def f_expand_sym_pos() -> O.Found:
 def f_expand_sym() -> O.Found:
   +b = buf(O.Arena.empty(), S.int32(), 4)
   +e = cst(O.Found.ar(b), 0)
-  +n = O.UOp.special(O.Found.ar(e), O.Found.i(e), "N")
+  +n = O.UOp.new(O.Found.ar(e), O.OpsSPECIAL{}, [O.Found.i(e)], O.AStr{"N"}, O.TNone{})
   +c = cst(O.Found.ar(n), 2)
   +k = stk2(O.Found.ar(c), c, n)
   bin2(O.Found.ar(k), O.OpsEXPAND{}, b, k)

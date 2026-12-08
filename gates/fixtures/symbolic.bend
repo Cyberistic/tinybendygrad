@@ -17,7 +17,7 @@ def t_nd.isconst4.go(isconst: Bool, arg: O.Arg) -> Bool:
     case _: False{}
 
 def t_nd.isconst4(+ar: O.Arena, +i: U32) -> Bool:
-  t_nd.isconst4.go(O.eq_op(O.Arena.op(ar, i), O.OpsCONST{}), O.Arena.arg(ar, i))
+  t_nd.isconst4.go(O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsCONST{}), O.Node.arg(O.Arena.node(ar, i)))
 
 def t_nd.isconst2.go(isconst: Bool, arg: O.Arg) -> Bool:
   match arg:
@@ -25,12 +25,12 @@ def t_nd.isconst2.go(isconst: Bool, arg: O.Arg) -> Bool:
     case _: False{}
 
 def t_nd.isconst2(+ar: O.Arena, +i: U32) -> Bool:
-  t_nd.isconst2.go(O.eq_op(O.Arena.op(ar, i), O.OpsCONST{}), O.Arena.arg(ar, i))
+  t_nd.isconst2.go(O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsCONST{}), O.Node.arg(O.Arena.node(ar, i)))
 
 def t_nd.shape8(+f: O.Found, +ans: O.Node, a1: U32, d0: U32, d1: U32) -> Bool:
   +ar = O.Found.ar(f)
   Bool.and(Bool.and(O.eq_op(O.Node.op(ans), O.OpsMOD{}),
-                    O.eq_op(O.Arena.op(ar, d0), O.OpsPARAM{})),
+                    O.eq_op(O.Node.op(O.Arena.node(ar, d0)), O.OpsPARAM{})),
            Bool.and(t_nd.isconst4(ar, d1), t_nd.isconst2(ar, a1)))
 
 def t_nd.shape7(+f: O.Found, +ans: O.Node, a1: U32, d0: U32, d1: U32) -> Bool:
@@ -69,13 +69,13 @@ def t_nd.graph(+k: H.I64, +c: H.I64) -> O.Found:
   +ar0 = O.Arena.empty()
   +fx = O.UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(20), S.weakint())
   +ar1 = O.Found.ar(fx)
-  +ck = O.UOp.const(ar1, O.CInt{k})
+  +ck = O.UOp.new(ar1, O.OpsCONST{}, Nil{}, O.APy{O.CInt{k}}, O.TNone{})
   +ar2 = O.Found.ar(ck)
-  +cc = O.UOp.const(ar2, O.CInt{c})
+  +cc = O.UOp.new(ar2, O.OpsCONST{}, Nil{}, O.APy{O.CInt{c}}, O.TNone{})
   +ar3 = O.Found.ar(cc)
-  +m = O.UOp.alu(ar3, O.OpsMOD{}, [O.Found.i(fx), O.Found.i(ck)])
+  +m = O.UOp.new(ar3, O.OpsMOD{}, [O.Found.i(fx), O.Found.i(ck)], O.ANone{}, O.TNone{})
   +ar4 = O.Found.ar(m)
-  O.UOp.alu(ar4, O.OpsDIV{}, [O.Found.i(m), O.Found.i(cc)])
+  O.UOp.new(ar4, O.OpsDIV{}, [O.Found.i(m), O.Found.i(cc)], O.ANone{}, O.TNone{})
 
 def t_nd_rewrite() -> Bool:
   +f = t_nd.graph(H.i64_of_i32(8), H.i64_of_i32(4))

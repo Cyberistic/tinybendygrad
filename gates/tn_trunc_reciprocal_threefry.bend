@@ -22,7 +22,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
     case _: IO.print(String.concat([nm, "=0"]))
 
 def mk_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -30,32 +30,32 @@ def mk_tensor() -> T.Tensor:
 def row_trunc_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_trunc(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsTRUNC{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsTRUNC{})
 
 def row_trunc_pure() -> Bool:
   +t = mk_tensor()
   +r = T.tn_trunc(t)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsTRUNC{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsTRUNC{}))
 
 # ROW 3-4: tn_reciprocal.
 def row_reciprocal_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_reciprocal(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsRECIP{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsRECIP{})
 
 def row_reciprocal_pure() -> Bool:
   +t = mk_tensor()
   +r = T.tn_reciprocal(t)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsRECIP{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsRECIP{}))
 
 # ROW 5-7: tn_threefry.
 def row_threefry_op() -> Bool:
   +t = mk_tensor()
   +s = mk_tensor()
   +r = T.tn_threefry(t, s)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsTHREEFRY{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsTHREEFRY{})
 
 def row_threefry_srcs() -> Bool:
   +t = mk_tensor()
@@ -67,7 +67,7 @@ def row_threefry_arg() -> Bool:
   +t = mk_tensor()
   +s = mk_tensor()
   +r = T.tn_threefry(t, s)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 # ROW 8-9: all three reachable.
 def row_trunc_reachable() -> Bool:

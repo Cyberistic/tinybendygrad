@@ -56,7 +56,7 @@ def dsig.go(xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
   match xs:
     case Nil{}: acc
     case +u <> t: dsig.go(t, ar, String.concat([acc,
-      O.Ops.name.of(O.Arena.op(ar, u)), "/", U32.show(O.Arena.nsrc(ar, u)), " "]))
+      O.Ops.name.of(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), " "]))
 
 def dsig(+ar: O.Arena, i: U32) -> String:
   +xs = O.UOp.toposort(O.Arena.budget(ar), ar, i)
@@ -161,7 +161,7 @@ def world() -> W:
   +t13 = G.gwhere(O.Found.ar(t12), O.Found.i(c1), O.Found.i(c3), O.Found.i(c4))
   +t16 = G.gnew(O.Found.ar(t13), O.OpsSTAGE{}, [O.Found.i(c3)], O.ANone{})
   +t18 = G.gnew(O.Found.ar(t16), O.OpsEXPAND{}, [O.Found.i(c3)], O.ANone{})
-  +t26 = O.UOp.sink(O.Found.ar(t18), [O.Found.i(c3), O.Found.i(c4)])
+  +t26 = O.UOp.new(O.Found.ar(t18), O.OpsSINK{}, [O.Found.i(c3), O.Found.i(c4)], O.ANone{}, O.TNone{})
   +s29 = G.gnew(O.Found.ar(t26), O.OpsSTORE{}, [O.Found.i(G.fx_buf(O.Found.ar(t26), 0)), O.Found.i(c3)], O.ANone{})
   +t29 = G.gnew(O.Found.ar(s29), O.OpsAFTER{}, [O.Found.i(G.fx_buf(O.Found.ar(t26), 0)), O.Found.i(s29)], O.ANone{})
   +t31 = G.gnew(O.Found.ar(t29), O.OpsSTORE{}, [O.Found.i(c3), O.Found.i(c4)], O.ANone{})

@@ -270,7 +270,7 @@ def vz_cval.go(a: O.Arg) -> Maybe<&1, U32>:
     case _: None{}
 
 def vz_cval(ar: O.Arena, i: U32) -> Maybe<&1, U32>:
-  vz_cval.go(O.Arena.arg(ar, i))
+  vz_cval.go(O.Node.arg(O.Arena.node(ar, i)))
 
 def vz_mm.put(cval: Maybe<&1, U32>, m: Maybe<&1, MRng>) -> Maybe<&1, MM>:
   match cval:
@@ -325,13 +325,13 @@ def ZAt.v(a: ZAt) -> String:
     case ZAt{hit, t, v}: v
 
 def zat.rank(+ar: O.Arena, +self: U32, n: U32, rule: String) -> String:
-  String.concat([rule, ": ", O.Ops.name(O.Arena.op(ar, self)), " has ",
-                 U32.show(O.Arena.nsrc(ar, self)), " srcs, needs ", U32.show(U32.add(n, 1))])
+  String.concat([rule, ": ", O.Ops.name(O.Node.op(O.Arena.node(ar, self))), " has ",
+                 U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))), " srcs, needs ", U32.show(U32.add(n, 1))])
 
 def zat.src(+ar: O.Arena, +s: Sol, +self: U32, +n: U32, +rule: String) -> ZAt:
-  Bool.pick(ZAt, U32.is_ge(n, O.Arena.nsrc(ar, self)),
+  Bool.pick(ZAt, U32.is_ge(n, U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))),
             zat.miss(zat.rank(ar, self, n, rule)),
-            zat.of(Sol.find(s, O.Arena.src(ar, self, n)), zat.rank(ar, self, n, rule)))
+            zat.of(Sol.find(s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(n)), 0)), zat.rank(ar, self, n, rule)))
 
 def zall(+a: ZAt, +b: ZAt) -> Bool:
   Bool.and(ZAt.hit(a), ZAt.hit(b))
@@ -499,10 +499,10 @@ def ren_t4_op(+op: O.Op) -> Bool:
                   Bool.or(O.eq_op(op, O.OpsCMPNE{}), O.eq_op(op, O.OpsCMPEQ{}))))
 
 def ren_t7(+ar: O.Arena, +self: U32) -> Bool:
-  O.eq_op(O.Arena.op(ar, self), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsCONST{})
 
 def ren_t8(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Arena.op(ar, self), O.OpsCAST{}), U32.is_eq(O.Arena.nsrc(ar, self), 1))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsCAST{}), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1))
 
 # `tuple(z3_alu)` -- the ELEVEN keys of validate.py:77-48. A list is the honest
 def z3_alu_ops() -> List<&2, O.Op>:
@@ -533,7 +533,7 @@ def ren_10.why(op: String) -> String:
 def rt(hit: Bool, tag: U32) -> RTag: RTag{hit, tag}
 
 def ren_t10(+ar: O.Arena, +self: U32) -> Bool:
-  O.GroupOp.alu(O.Arena.op(ar, self))
+  O.GroupOp.alu(O.Node.op(O.Arena.node(ar, self)))
 
 def rt_first(+ts: List<&2, RTag>) -> U32:
   match ts:
@@ -541,7 +541,7 @@ def rt_first(+ts: List<&2, RTag>) -> U32:
     case RTag{+hit, tag} <> rest: Bool.pick(U32, hit, tag, rt_first(rest))
 
 def ren_unsup(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
-  Ren{s, zat.miss(String.concat([O.Ops.name(O.Arena.op(ar, self)), " is not supported by z3"]))}
+  Ren{s, zat.miss(String.concat([O.Ops.name(O.Node.op(O.Arena.node(ar, self))), " is not supported by z3"]))}
 
 def VTopo.empty() -> VTopo:
   VTopo{Nil{}, Nil{}}
@@ -564,7 +564,7 @@ def vz_drop_sink(+xs: List<&2, U32>, +ar: O.Arena, +acc: List<&2, U32>) -> List<
   match xs:
     case Nil{}: acc
     case u <> t:
-      vz_drop_sink(t, ar, Bool.pick(List<&2, U32>, O.eq_op(O.Arena.op(ar, u), O.OpsSINK{}),
+      vz_drop_sink(t, ar, Bool.pick(List<&2, U32>, O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsSINK{}),
                                     acc, List.append(&2, U32, acc, [u])))
 
 def vz_term.of(m: Maybe<&1, Z>) -> String:
@@ -653,7 +653,7 @@ def ren_7(+ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) -> Ren:
 
 def ren_8(+ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) -> Ren:
   ren_8.put(zat.src(ar, s, self, 0, "rule 8 x"),
-            S.Dt.is_bool(vz_dt(fx, O.Arena.src(ar, self, 0))), S.Dt.is_bool(vz_dt(fx, self)), s)
+            S.Dt.is_bool(vz_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), S.Dt.is_bool(vz_dt(fx, self)), s)
 
 def ren_9.b2.put(+k: U32, +a: ZAt, +b: ZAt, +s: Sol) -> Ren:
   Bool.pick(Ren, zall(a, b), Ren{s, zat.hit(ren_9.b2.mk(k, ZAt.t(a), ZAt.t(b)))}, Ren{s, zat.miss(zwhy(a, b))})
@@ -674,16 +674,16 @@ def t_invalid.arg(a: O.Arg) -> Bool:
     case _: False{}
 
 def ren_t2(+ar: O.Arena, +self: U32) -> Bool:
-  ren_t2.put(O.Arena.op(ar, self))
+  ren_t2.put(O.Node.op(O.Arena.node(ar, self)))
 
 def ren_t5_x(+ar: O.Arena, +fx: F.Folded, +self: U32) -> Bool:
-  dt_in_ints(vz_dt(fx, O.Arena.src(ar, self, 0)))
+  dt_in_ints(vz_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))
 
 def t_invalid_arg(a: O.Arg) -> Bool:
   t_invalid.arg(a)
 
 def ren_t9(+ar: O.Arena, +self: U32) -> Bool:
-  List.contains(O.Op, O.eq_op, z3_alu_ops(), O.Arena.op(ar, self))
+  List.contains(O.Op, O.eq_op, z3_alu_ops(), O.Node.op(O.Arena.node(ar, self)))
 
 def ren_10.b2(k: U32, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   ren_10.b2.put(k, zat.src(ar, s, self, 0, "rule 10 src0"), zat.src(ar, s, self, 1, "rule 10 src1"), s)
@@ -708,7 +708,7 @@ def vz_push_srcs(+srcs: List<&2, U32>, st: List<&2, VFr>) -> List<&2, VFr>:
 
 def vz_push(ar: O.Arena, +n: U32, +t: VTopo) -> VTopo:
   match t:
-    case VTopo{cache, stack}: VTopo{cache, vz_push_srcs(O.Arena.srcs(ar, n), VFr{n, True{}} <> stack)}
+    case VTopo{cache, stack}: VTopo{cache, vz_push_srcs(O.Node.src(O.Arena.node(ar, n)), VFr{n, True{}} <> stack)}
 
 # `ops.py:302` is `if node in cache: continue` -- a THIRD branch, checked on EVERY pop before
 def vz_vs(acc: Vz) -> List<&2, String>:
@@ -737,7 +737,7 @@ def bv_w.go(a: Maybe<&1, MM>, b: Maybe<&1, MM>) -> Maybe<&1, U32>:
     case None{}: None{}
 
 def bv_w(+ar: O.Arena, +s: Sol, +self: U32) -> Maybe<&1, U32>:
-  bv_w.go(vz_mm(ar, s, O.Arena.src(ar, self, 0)), vz_mm(ar, s, O.Arena.src(ar, self, 1)))
+  bv_w.go(vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)), vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)))
 
 def z3_shift.go(k: Nat, +is_shr: Bool, +a: Z, +b: Z, +lo: U32, +i: U32) -> Z:
   match k:
@@ -748,15 +748,15 @@ def create_var(+s: Sol, m: Maybe<&1, MM>, is_bool: Bool,+nm: String, miss: Strin
   Bool.pick(Ren, is_bool, Ren{s, zat.hit(ZSym{nm, True{}})}, create_var.bound(s, m, nm, miss))
 
 def cv_arg_name(ar: O.Arena, i: U32) -> String:
-  cv_arg_name.put(pa_name(O.Arena.arg(ar, i)))
+  cv_arg_name.put(pa_name(O.Node.arg(O.Arena.node(ar, i))))
 
 def ren_3_name(+ar: O.Arena, +self: U32, n: U32) -> String:
-  Bool.pick(String, ren_3_defines(O.Arena.op(ar, self)), cv_arg_name(ar, self),
-            cv_name(O.Arena.op(ar, self), n))
+  Bool.pick(String, ren_3_defines(O.Node.op(O.Arena.node(ar, self))), cv_arg_name(ar, self),
+            cv_name(O.Node.op(O.Arena.node(ar, self)), n))
 
 def ren_4(+ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) -> Ren:
   create_var(s, vz_mm(ar, s, self), S.Dt.is_bool(vz_dt(fx, self)),
-             cv_name(O.Arena.op(ar, self), Sol.n(s)), "rule 4 create_var: unknown bounds")
+             cv_name(O.Node.op(O.Arena.node(ar, self)), Sol.n(s)), "rule 4 create_var: unknown bounds")
 
 def ren_5.put(+x: ZAt, +m: DtMin, +s: Sol) -> Ren:
   Bool.pick(Ren, Bool.and(DtMin.got(m), ZAt.hit(x)), (Ren{s, zat.hit(ren_5.mod(x, m))}), (Ren{s, zat.miss(ren_5.why.str(m, ZAt.v(x)))}))
@@ -776,7 +776,7 @@ def ren_t3.put(+op: O.Op) -> Bool:
   Bool.or(O.eq_op(op, O.OpsLOAD{}), ren_3_defines(op))
 
 def ren_t6(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Arena.op(ar, self), O.OpsCONST{}), t_invalid_arg(O.Arena.arg(ar, self)))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsCONST{}), t_invalid_arg(O.Node.arg(O.Arena.node(ar, self))))
 
 def ren_10.go(op: O.Op, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   match op:
@@ -788,13 +788,13 @@ def ren_10.go(op: O.Op, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
     case O.OpsCMPEQ{}: ren_10.b2(6, ar, s, self)
     case O.OpsNEG{}: ren_10.b1(ar, s, self)
     case O.OpsMULACC{}: ren_10.b3(ar, s, self)
-    case _: Ren{s, zat.miss(ren_10.why(O.Ops.name(O.Arena.op(ar, self))))}
+    case _: Ren{s, zat.miss(ren_10.why(O.Ops.name(O.Node.op(O.Arena.node(ar, self)))))}
 
 def vz_keep(+op: O.Op, dt: S.Dt) -> Bool:
   Bool.and(vz_not_mem(op), Bool.or(dt_kept(dt), O.eq_op(op, O.OpsSINK{})))
 
 def vz_step.seen(cache: List<&2, U32>, +n: U32,+ar: O.Arena, +fx: F.Folded, +rest: List<&2, VFr>, +c: List<&2, U32>) -> VTopo:
-  Bool.pick(VTopo, List.contains(U32, U32.is_eq, cache, n), VTopo{c, rest}, Bool.pick(VTopo, vz_keep(O.Arena.op(ar, n), vz_dt(fx, n)), vz_push(ar, n, VTopo{c, rest}), VTopo{c, rest}))
+  Bool.pick(VTopo, List.contains(U32, U32.is_eq, cache, n), VTopo{c, rest}, Bool.pick(VTopo, vz_keep(O.Node.op(O.Arena.node(ar, n)), vz_dt(fx, n)), vz_push(ar, n, VTopo{c, rest}), VTopo{c, rest}))
 
 def vz_step.vis(ar: O.Arena, +fx: F.Folded, +n: U32, visited: Bool, rest: List<&2, VFr>, +cache: List<&2, U32>) -> VTopo:
   match visited:
@@ -838,19 +838,19 @@ def ren_9.w3(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
                zat.src(ar, s, self, 2, "rule 9 b"), s)
 
 def t_invalid(+ar: O.Arena, +i: U32) -> Bool:
-  t_invalid.go(O.Arena.op(ar, i), O.Arena.arg(ar, i))
+  t_invalid.go(O.Node.op(O.Arena.node(ar, i)), O.Node.arg(O.Arena.node(ar, i)))
 
 def ren_t3(+ar: O.Arena, +self: U32) -> Bool:
-  ren_t3.put(O.Arena.op(ar, self))
+  ren_t3.put(O.Node.op(O.Arena.node(ar, self)))
 
 def ren_t4(+ar: O.Arena, +fx: F.Folded, +self: U32) -> Bool:
-  Bool.and(Bool.and(ren_t4_op(O.Arena.op(ar, self)), U32.is_ge(O.Arena.nsrc(ar, self), 1)), dt_in_floats(vz_dt(fx, O.Arena.src(ar, self, 0))))
+  Bool.and(Bool.and(ren_t4_op(O.Node.op(O.Arena.node(ar, self))), U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1)), dt_in_floats(vz_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))))
 
 def ren_t5(+ar: O.Arena, +fx: F.Folded, +self: U32) -> Bool:
-  Bool.and(Bool.and(Bool.and(ren_t4_op(O.Arena.op(ar, self)), U32.is_eq(O.Arena.nsrc(ar, self), 1)), dt_in_ints(vz_dt(fx, self))), ren_t5_x(ar, fx, self))
+  Bool.and(Bool.and(Bool.and(ren_t4_op(O.Node.op(O.Arena.node(ar, self))), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1)), dt_in_ints(vz_dt(fx, self))), ren_t5_x(ar, fx, self))
 
 def ren_10(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
-  ren_10.go(O.Arena.op(ar, self), ar, s, self)
+  ren_10.go(O.Node.op(O.Arena.node(ar, self)), ar, s, self)
 
 def vz_topo(fuel: Nat, +ar: O.Arena, +fx: F.Folded, t: VTopo) -> List<&2, U32>:
   match fuel:
@@ -862,7 +862,7 @@ def vz_one.put(+acc: Vz, r: Ren, u: U32) -> Vz:
     case Ren{s, a}: vz_one.hit(acc, s, a, u)
 
 def ren_t1(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(O.eq_op(O.Arena.op(ar, self), O.OpsWHERE{}), Bool.and(U32.is_eq(O.Arena.nsrc(ar, self), 3), t_invalid(ar, O.Arena.src(ar, self, 2))))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsWHERE{}), Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 3), t_invalid(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(2)), 0))))
 
 def ren_tag(+ar: O.Arena, +fx: F.Folded, +self: U32) -> U32:
   rt_first([rt(ren_t1(ar, self), 0), rt(ren_t2(ar, self), 1), rt(ren_t3(ar, self), 2),
@@ -880,7 +880,7 @@ def ren_9.sh.put(is_shr: Bool, +a: ZAt, +b: ZAt, m: Maybe<&1, MM>, +s: Sol) -> R
 
 def ren_9.sh(is_shr: Bool, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   ren_9.sh.put(is_shr, zat.src(ar, s, self, 0, "rule 9 a"), zat.src(ar, s, self, 1, "rule 9 b"),
-               vz_mm(ar, s, O.Arena.src(ar, self, 1)), s)
+               vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)), s)
 
 def z3_xor(+k: U32, +w: Wv, +a: Z, +b: Z) -> Maybe<&1, Z>:
   z3_xor.m2(Z.is_b(a), z3_xor.m1(Z.num(b), a, z3_xor.wv(w, a, b, k)),
@@ -951,7 +951,7 @@ def ren_9.go(op: O.Op, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
     case _: ren_9.w3(ar, s, self)
 
 def ren_9(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
-  ren_9.go(O.Arena.op(ar, self), ar, s, self)
+  ren_9.go(O.Node.op(O.Arena.node(ar, self)), ar, s, self)
 
 def Rep.sz(r: Rep) -> U32:
   match r:
@@ -997,18 +997,18 @@ def mm_i(n: U32, lo: U32, hi: U32) -> List<&2, MRng>:
   [MRng{n, lo, hi}]
 
 def fx_const(ar: O.Arena, v: U32) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_hi_lo(0, v)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_hi_lo(0, v)}}, O.TNone{})
 
 def fx_const_bool(ar: O.Arena, b: Bool) -> O.Found:
-  O.UOp.const(ar, O.CBool{b})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{b}}, O.TNone{})
 
 def fx_const_invalid(ar: O.Arena) -> O.Found:
-  O.UOp.const(ar, O.CInvalid{})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInvalid{}}, O.TNone{})
 
 # type (ops.py:97), which is why `dv_range_global` and `dv_range_loop` must print
 def fx_range(+ar: O.Arena, n: U32, ids: List<&2, U32>, at: O.AxisType) -> O.Found:
   +e = fx_const(ar, n)
-  O.UOp.range_end(O.Found.ar(e), O.Found.i(e), ids, at)
+  O.UOp.new.shp(O.Found.ar(e), O.OpsRANGE{}, [O.Found.i(e)], O.ARange{ids, at}, O.TNone{}, 0)
 
 def dv_bin(+ar: O.Arena, op: O.Op, hi: U32, k: U32) -> O.Found:
   +r = fx_range(ar, hi, [0], O.AXIS_GLOBAL{})
@@ -1016,7 +1016,7 @@ def dv_bin(+ar: O.Arena, op: O.Op, hi: U32, k: U32) -> O.Found:
   O.UOp.new(O.Found.ar(c), op, [O.Found.i(r), O.Found.i(c)], O.ANone{}, O.TNone{})
 
 def dv_and.mm2(+ar: O.Arena, +t: O.Found) -> List<&2, MRng>:
-  mm_i(O.Arena.src(ar, O.Found.i(t), 0), 0, 99)
+  mm_i(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, O.Found.i(t))), U32.to_nat(0)), 0), 0, 99)
 
 def n_z3_alu() -> U32:
   U32.from_nat(List.length(&2, O.Op, z3_alu_ops()))
@@ -1033,15 +1033,15 @@ def range_str.go(a: O.Arg) -> String:
     case _: ""
 
 def range_str(ar: O.Arena, i: U32) -> String:
-  range_str.go(O.Arena.arg(ar, i))
+  range_str.go(O.Node.arg(O.Arena.node(ar, i)))
 
 def ren_2_name.go(op: O.Op, +ar: O.Arena, i: U32) -> String:
   match op:
-    case O.OpsSPECIAL{}: range_str.go(O.Arena.arg(ar, i))
+    case O.OpsSPECIAL{}: range_str.go(O.Node.arg(O.Arena.node(ar, i)))
     case _: String.concat(["r", range_str(ar, i)])
 
 def ren_2_name(+ar: O.Arena, +i: U32) -> String:
-  ren_2_name.go(O.Arena.op(ar, i), ar, i)
+  ren_2_name.go(O.Node.op(O.Arena.node(ar, i)), ar, i)
 
 def ren_2(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   ren_2.put(zat.src(ar, s, self, 0, "rule 2 vmax"), ren_2_name(ar, self), s)
@@ -1081,7 +1081,7 @@ def uops_to_z3.of(+ar: O.Arena, ms: List<&2, MRng>, snk: O.Found) -> Vz:
 
 def uops_to_z3.sink(+ar: O.Arena, ms: List<&2, MRng>, idx: U32, gate: U32) -> Vz:
   +gt: U32 = gate
-  +snk: O.Found = O.UOp.sink(ar, [idx, gt])
+  +snk: O.Found = O.UOp.new(ar, O.OpsSINK{}, [idx, gt], O.ANone{}, O.TNone{})
   vz_add_mask(uops_to_z3.of(O.Found.ar(snk), ms, snk), gt)
 
 def uops_to_z3(+ar: O.Arena, +ms: List<&2, MRng>, idx: U32, gate: U32) -> Vz:
@@ -1109,10 +1109,10 @@ def dv_shr2.of(+ar: O.Arena, nm: String) -> String:
 def vz_ops.go(+xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
   match xs:
     case Nil{}: acc
-    case h <> t: vz_ops.go(t, ar, String.concat([acc, O.Ops.name(O.Arena.op(ar, h)), " "]))
+    case h <> t: vz_ops.go(t, ar, String.concat([acc, O.Ops.name(O.Node.op(O.Arena.node(ar, h))), " "]))
 
 def vz_walk_ops(nm: String, +ar: O.Arena, idx: U32, gate: U32) -> String:
-  +snk: O.Found = O.UOp.sink(ar, [idx, gate])
+  +snk: O.Found = O.UOp.new(ar, O.OpsSINK{}, [idx, gate], O.ANone{}, O.TNone{})
   +a: O.Arena = O.Found.ar(snk)
   +b: String = nm
   String.concat(["\n", b, "_walk = ",

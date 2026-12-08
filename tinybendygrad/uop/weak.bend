@@ -75,12 +75,12 @@ def wk_eq_dt(+x: S.Dt, +y: S.Dt) -> Bool:
 def wk_dt(+fx: F.Folded, i: U32) -> S.Dt:
   Maybe.default(&2, S.Dt, F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), i), S.void())
 
-def wk_srcs(fx: F.Folded, self: U32) -> List<&2, U32>: O.Arena.srcs(F.Folded.ar(fx), self)
+def wk_srcs(fx: F.Folded, self: U32) -> List<&2, U32>: O.Node.src(O.Arena.node(F.Folded.ar(fx), self))
 
-def wk_src1(fx: F.Folded, self: U32) -> U32: O.Arena.src(F.Folded.ar(fx), self, 1)
+def wk_src1(fx: F.Folded, self: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), self)), U32.to_nat(1)), 0)
 
 def wk_op_is(fx: F.Folded, self: U32, want: O.Op) -> Bool:
-  O.eq_op(O.Arena.op(F.Folded.ar(fx), self), want)
+  O.eq_op(O.Node.op(O.Arena.node(F.Folded.ar(fx), self)), want)
 
 def wk_is_weak(fx: F.Folded, i: U32) -> Bool: dt_weak(wk_dt(fx, i))
 
@@ -100,7 +100,7 @@ def wk_ready(+fx: F.Folded, +self: U32) -> Bool:
 
 # `UOp.const` -- ops.py:629-635. `wk_bare_const` and this read the same value truncation
 def replace_in(+ar: O.Arena, +self: U32, +src: List<&2, U32>) -> O.Found:
-  O.UOp.new(ar, O.Arena.op(ar, self), src, O.Arena.arg(ar, self), O.Arena.tag(ar, self))
+  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, self)), src, O.Node.arg(O.Arena.node(ar, self)), O.Node.tag(O.Arena.node(ar, self)))
 
 def wk_replace(+fx: F.Folded, +self: U32, +src: List<&2, U32>) -> O.Found:
   replace_in(F.Folded.ar(fx), self, src)
@@ -124,7 +124,7 @@ def wk_bnd_f(m: Maybe<&2, F.Bnd>) -> Maybe<&1, F32>:
 
 def wk_same(lo: Maybe<&1, H.I64>, hi: Maybe<&1, H.I64>) -> Bool:
   match lo hi:
-    case Some{a} Some{b}: O.eq_i64(a, b)
+    case Some{a} Some{b}: Cmp.is_eq(H.i64_cmp(a, b))
     case _ _: False{}
 
 def wk_same_f(lo: Maybe<&1, F32>, hi: Maybe<&1, F32>) -> Bool:
@@ -137,28 +137,28 @@ def wk_eval_int(+fx: F.Folded, +bt: F.BTable, +i: U32) -> Maybe<&1, H.I64>:
   +ar = F.Folded.ar(fx)
   Bool.pick(Maybe<&1, H.I64>,
     Bool.and(D.dt_is_int(wk_dt(fx, i)),
-      wk_same(wk_bnd(F.UOp.vmin(ar, bt, i)), wk_bnd(F.UOp.vmax(ar, bt, i)))),
-    wk_bnd(F.UOp.vmin(ar, bt, i)), None{})
+      wk_same(wk_bnd(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, i)))), wk_bnd(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.hi, F.MBr.b(F.BTable.get(bt, i)))))),
+    wk_bnd(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, i)))), None{})
 
 def wk_eval_float(+fx: F.Folded, +bt: F.BTable, +i: U32) -> Maybe<&1, F32>:
   +ar = F.Folded.ar(fx)
   Bool.pick(Maybe<&1, F32>,
     Bool.and(D.dt_is_float(wk_dt(fx, i)),
-      wk_same_f(wk_bnd_f(F.UOp.vmin(ar, bt, i)), wk_bnd_f(F.UOp.vmax(ar, bt, i)))),
-    wk_bnd_f(F.UOp.vmin(ar, bt, i)), None{})
+      wk_same_f(wk_bnd_f(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, i)))), wk_bnd_f(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.hi, F.MBr.b(F.BTable.get(bt, i)))))),
+    wk_bnd_f(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, i)))), None{})
 
 def wk_eval_bool(+fx: F.Folded, +bt: F.BTable, +i: U32) -> Maybe<&1, H.I64>:
   +ar = F.Folded.ar(fx)
   Bool.pick(Maybe<&1, H.I64>,
     Bool.and(D.dt_is_bool(wk_dt(fx, i)),
-      wk_same(wk_bnd(F.UOp.vmin(ar, bt, i)), wk_bnd(F.UOp.vmax(ar, bt, i)))),
-    wk_bnd(F.UOp.vmin(ar, bt, i)), None{})
+      wk_same(wk_bnd(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, i)))), wk_bnd(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.hi, F.MBr.b(F.BTable.get(bt, i)))))),
+    wk_bnd(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, i)))), None{})
 
 # `commit_dtype` (dtype.py:16) -- `commit_int(self._uop.vmin, self._uop.vmax, default_int)`
 def wk_commit_dtype(+fx: F.Folded, +bt: F.BTable, +i: U32) -> Maybe<&1, S.Dt>:
   D.commit_dtype(wk_dt(fx, i),
-    wk_bnd(F.UOp.vmin(F.Folded.ar(fx), bt, i)),
-    wk_bnd(F.UOp.vmax(F.Folded.ar(fx), bt, i)), S.int32())
+    wk_bnd(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.lo, F.MBr.b(F.BTable.get(bt, i)))),
+    wk_bnd(Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.hi, F.MBr.b(F.BTable.get(bt, i)))), S.int32())
 
 # `UOp.is_virtual` -- ops.py:902, `self.device is None or self.dtype in dtypes.weaks`
 def no_dev(m: Maybe<&2, Maybe<&2, S.Dev>>) -> Bool:
@@ -232,7 +232,7 @@ def cconst_val.of(a: O.Arg) -> O.Const:
     case O.APy{v}: v
     case _: O.CInvalid{}
 
-def cconst_val(ar: O.Arena, self: U32) -> O.Const: cconst_val.of(O.Arena.arg(ar, self))
+def cconst_val(ar: O.Arena, self: U32) -> O.Const: cconst_val.of(O.Node.arg(O.Arena.node(ar, self)))
 
 # mixin/dtype.py:36 `cast`: `self if self.dtype == (dt := to_dtype(dtype)) else CAST(self, dt)`
 # THE ARENA IS A VALUE: a mint answers the arena it grew, so a walk over a src list threads
@@ -244,11 +244,11 @@ def wk_cast_in(+ar: O.Arena, +fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
 def wk_cc_in(+ar: O.Arena, +fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
   +v = wk_const_of(wk_dt_const(dt, cconst_val(ar, self)))
   Bool.pick(O.Found, wk_op_is(fx, self, O.OpsCONST{}),
-    O.UOp.new(ar, O.OpsCAST{}, [O.Found.i(O.UOp.const(ar, v))], O.ADt{dt}, O.TNone{}),
+    O.UOp.new(ar, O.OpsCAST{}, [O.Found.i(O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{}))], O.ADt{dt}, O.TNone{}),
     wk_cast_in(ar, fx, self, dt))
 
 def wk_bare_in(+ar: O.Arena, +fx: F.Folded, +s: U32, +dt: S.Dt) -> O.Found:
-  O.UOp.const(ar, wk_const_of(wk_dt_const(dt, cconst_val(ar, s))))
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{wk_const_of(wk_dt_const(dt, cconst_val(ar, s)))}, O.TNone{})
 
 def wk_cast_at(+fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
   Bool.pick(O.Found, wk_eq_dt(wk_dt(fx, self), dt), O.Found{F.Folded.ar(fx), self},
@@ -259,15 +259,15 @@ def wk_ccast(+fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
   +v = wk_const_of(wk_dt_const(dt, cconst_val(F.Folded.ar(fx), self)))
   Bool.pick(O.Found, wk_op_is(fx, self, O.OpsCONST{}),
     O.UOp.new(F.Folded.ar(fx), O.OpsCAST{},
-      [O.Found.i(O.UOp.const(F.Folded.ar(fx), v))], O.ADt{dt}, O.TNone{}),
+      [O.Found.i(O.UOp.new(F.Folded.ar(fx), O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{}))], O.ADt{dt}, O.TNone{}),
     wk_cast_at(fx, self, dt))
 
 def wk_const_at(+fx: F.Folded, +dt: S.Dt, cv: Maybe<&1, O.Const>) -> O.Found:
   O.UOp.new(F.Folded.ar(fx), O.OpsCAST{},
-    [O.Found.i(O.UOp.const(F.Folded.ar(fx), wk_const_of(cv)))], O.ADt{dt}, O.TNone{})
+    [O.Found.i(O.UOp.new(F.Folded.ar(fx), O.OpsCONST{}, Nil{}, O.APy{wk_const_of(cv)}, O.TNone{}))], O.ADt{dt}, O.TNone{})
 
 def wk_bare_const(+fx: F.Folded, +s: U32, +dt: S.Dt) -> O.Found:
-  O.UOp.const(F.Folded.ar(fx), wk_const_of(wk_dt_const(dt, cconst_val(F.Folded.ar(fx), s))))
+  O.UOp.new(F.Folded.ar(fx), O.OpsCONST{}, Nil{}, O.APy{wk_const_of(wk_dt_const(dt, cconst_val(F.Folded.ar(fx), s)))}, O.TNone{})
 
 def wk_remint_folds(dt: S.Dt) -> Bool:
   match dt:
@@ -287,12 +287,12 @@ def wk_remint_go(fuel: Nat, isc: Bool, +ar: O.Arena, +u: U32, +dt: S.Dt) -> O.Fo
     case 0n _        : O.Found{ar, u}
     case 1n+p True{} : wk_remint_cast(ar, u, dt)
     case 1n+p False{}:
-      +it = O.Arena.src0(ar, u)
-      +r = wk_remint_go(p, O.eq_op(O.Arena.op(ar, it), O.OpsCONST{}), ar, it, dt)
+      +it = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)
+      +r = wk_remint_go(p, O.eq_op(O.Node.op(O.Arena.node(ar, it)), O.OpsCONST{}), ar, it, dt)
       replace_in(O.Found.ar(r), u, List.append(&2, U32, [O.Found.i(r)], O.Arena.src_from(ar, u, 1)))
 
 def wk_remint(fuel: Nat, +ar: O.Arena, +u: U32, +dt: S.Dt) -> O.Found:
-  wk_remint_go(fuel, O.eq_op(O.Arena.op(ar, u), O.OpsCONST{}), ar, u, dt)
+  wk_remint_go(fuel, O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsCONST{}), ar, u, dt)
 
 # ---- derived_dtypes -- weak.py:11-14 --------------------------------------------------
 type Dts is Data:
@@ -316,7 +316,7 @@ def wk_dts(+fx: F.Folded, ss: List<&2, U32>) -> List<&2, S.Dt>:
     case s <> t: List.append(&2, S.Dt, [wk_dt(fx, s)], wk_dts(fx, t))
 
 # promo_dtype -- ops.py:120, which the port hoisted into `fold.bend`.
-def wk_meet(+fx: F.Folded, ss: List<&2, U32>) -> S.Dt: F.promo_dtype(wk_dts(fx, ss))
+def wk_meet(+fx: F.Folded, ss: List<&2, U32>) -> S.Dt: F.least_upper_dtypes(wk_dts(fx, ss))
 
 def wk_flat(~A: Data, m: Maybe<&2, Maybe<&2, A>>) -> Maybe<&2, A>:
   match m:
@@ -348,13 +348,13 @@ def wk_dtshape_dt(m: Maybe<&2, F.DtShape>) -> Maybe<&2, S.Dt>:
 
 # dtype_from_uop(u.op, src, u.arg) with the node's OWN op and arg
 def wk_dtype_at(+fx: F.Folded, +self: U32, dss: List<&2, F.Derived>) -> Maybe<&2, S.Dt>:
-  wk_dtshape_dt(F.dt_shape(F.Folded.ar(fx), self, O.Arena.op(F.Folded.ar(fx), self),
-    O.Arena.arg(F.Folded.ar(fx), self), dss))
+  wk_dtshape_dt(F.dt_shape(F.Folded.ar(fx), self, O.Node.op(O.Arena.node(F.Folded.ar(fx), self)),
+    O.Node.arg(O.Arena.node(F.Folded.ar(fx), self)), dss))
 
 def derived_dtypes(+fx: F.Folded, +self: U32, +ss: List<&2, U32>) -> Dts:
   +meet = wk_meet(fx, ss)
   +rdt = Maybe.default(&2, S.Dt, wk_dtype_at(fx, self, wk_deriveds(fx, ss)), S.void())
-  +ok = Bool.and(O.GroupOp.broadcastable(O.Arena.op(F.Folded.ar(fx), self)), Bool.not(dt_weak(meet)))
+  +ok = Bool.and(O.GroupOp.broadcastable(O.Node.op(O.Arena.node(F.Folded.ar(fx), self))), Bool.not(dt_weak(meet)))
   Bool.pick(Dts, Bool.and(ok, Bool.not(dt_weak(rdt))),
     Dts{True{}, meet, rdt}, Dts{False{}, S.void(), S.void()})
 
@@ -409,13 +409,13 @@ def commit_weak_srcs(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
 
 # a store's value is committed at the dtype its index states -- weak.py:37-38
 def wk_store_cast(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
-  +dt = wk_dt(fx, O.Arena.src0(F.Folded.ar(fx), self))
+  +dt = wk_dt(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), self)), U32.to_nat(0)), 0))
   +hit = wk_ccast(fx, wk_src1(fx, self), dt)
   Bool.pick(Maybe<&2, O.Found>,
     Bool.and(wk_sealed(dt), wk_op_is(fx, wk_src1(fx, self), O.OpsCONST{})),
     None{},
     Some{replace_in(O.Found.ar(hit), self,
-      List.append(&2, U32, [O.Arena.src0(F.Folded.ar(fx), self), O.Found.i(hit)],
+      List.append(&2, U32, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), self)), U32.to_nat(0)), 0), O.Found.i(hit)],
         O.Arena.src_from(F.Folded.ar(fx), self, 2)))})
 
 # ---- commit_weak_consts -- weak.py:7-8 ------------------------------------------------
@@ -450,13 +450,13 @@ def commit_weak_consts.walked(some: Bool, dt: ODt, +fx: F.Folded, +self: U32, +s
 # ---- uncast_const -- weak.py:80-87 ---------------------------------------------------
 def uncast_hit(+fx: F.Folded, +s: U32) -> Bool:
   Bool.and(Bool.and(wk_op_is(fx, s, O.OpsCAST{}), Bool.not(wk_is_weak(fx, s))),
-    wk_is_weak_const(fx, O.Arena.src0(F.Folded.ar(fx), s)))
+    wk_is_weak_const(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), s)), U32.to_nat(0)), 0)))
 
 def uncast_walk(+fx: F.Folded, ss: List<&2, U32>) -> List<&2, U32>:
   match ss:
     case Nil{}: Nil{}
     case +s <> t:
-      +head = Bool.pick(U32, uncast_hit(fx, s), O.Arena.src0(F.Folded.ar(fx), s), s)
+      +head = Bool.pick(U32, uncast_hit(fx, s), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), s)), U32.to_nat(0)), 0), s)
       List.append(&2, U32, [head], uncast_walk(fx, t))
 
 def uncast_const(+src: List<&2, U32>, +fx: F.Folded, +self: U32, +ss: List<&2, U32>) -> Maybe<&2, O.Found>:
@@ -490,9 +490,9 @@ def wk_cast_consts(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
   +ss = wk_srcs(fx, self)
   +d = derived_dtypes(fx, self, ss)
   +f0 = commit_weak_consts.walked(Dts.some(d), ODt{Dts.some(d), Dts.meet(d)}, fx, self, ss)
-  +fx2 = F.folded.from(O.Found.ar(f0), F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
+  +fx2 = F.folded.from(O.Found.ar(f0), F.Folded.t(fx), O.Arena.n(F.Folded.ar(fx)))
   Bool.pick(Maybe<&2, O.Found>,
-    Bool.and(wk_op_is(fx, self, O.OpsCAST{}), wk_op_is(fx, O.Arena.src0(F.Folded.ar(fx), self), O.OpsCONST{})),
+    Bool.and(wk_op_is(fx, self, O.OpsCAST{}), wk_op_is(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(F.Folded.ar(fx), self)), U32.to_nat(0)), 0), O.OpsCONST{})),
     None{},
     Some{commit_put(wk_cc_list(fx2, wk_srcs(fx2, O.Found.i(f0)), (O.Found.ar(f0), Nil{})), O.Found.i(f0))})
 
@@ -545,7 +545,7 @@ def wk_scan(+ts: O.PMEntrys, +which: Bool, +fx: F.Folded, +self: U32, todo: List
   match todo:
     case Nil{}: acc
     case +e <> t:
-      +ok = Bool.and(O.pm_claimed(O.PMEntry.ops(e), F.Folded.ar(fx), self),
+      +ok = Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(F.Folded.ar(fx), self))),
         O.pm_early(ts, F.Folded.ar(fx), self, O.PMEntry.rej(e)))
       wk_scan(ts, which, fx, self, t, wk_keep(acc, wk_rule(ok, O.PMEntry.tag(e), which, fx, self)))
 
@@ -575,7 +575,7 @@ def wk_fix(fuel: Nat, stop: Bool, +ts: O.PMEntrys, +which: U32, +fx: F.Folded, +
       +m = wk_once(ts, which, fx, u)
       +hit = Maybe.is_some(&2, O.Found, m)
       +f = Maybe.default(&2, O.Found, m, O.Found{F.Folded.ar(fx), u})
-      +fx2 = F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
+      +fx2 = F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.n(F.Folded.ar(fx)))
       wk_fix(p, Bool.not(hit), ts, which, fx2, O.Found.i(f),
         Bool.pick(Maybe<&2, O.Found>, hit, Some{f}, last))
 
@@ -597,20 +597,20 @@ def wk_sweep(+ts: O.PMEntrys, +which: U32, nodes: List<&2, U32>, +ar: O.Arena, +
   match nodes:
     case Nil{}: O.Found{ar, wrep_get(rep, root)}
     case +n <> t:
-      +f = O.UOp.new(ar, O.Arena.op(ar, n), wrep_srcs(O.Arena.srcs(ar, n), rep), O.Arena.arg(ar, n),
-        O.Arena.tag(ar, n))
-      +fx1 = F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
+      +f = O.UOp.new(ar, O.Node.op(O.Arena.node(ar, n)), wrep_srcs(O.Node.src(O.Arena.node(ar, n)), rep), O.Node.arg(O.Arena.node(ar, n)),
+        O.Node.tag(O.Arena.node(ar, n)))
+      +fx1 = F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.n(F.Folded.ar(fx)))
       +m = wk_fix(O.Arena.budget(ar), False{}, ts, which, fx1, O.Found.i(f), None{})
       +g = Maybe.default(&2, O.Found, m, f)
-      +fx2 = F.folded.from(O.Found.ar(g), F.Folded.t(fx1), O.Arena.next(F.Folded.ar(fx1)))
+      +fx2 = F.folded.from(O.Found.ar(g), F.Folded.t(fx1), O.Arena.n(F.Folded.ar(fx1)))
       wk_sweep(ts, which, t, O.Found.ar(g), root,
         WRep{n, Maybe.default(&2, U32, Maybe.map(&2, O.Found, U32, z => O.Found.i(z), m), O.Found.i(f))} <> rep, fx2)
 
 # `weak.py:35` then `:89` then `:98`, each to fixpoint over its own table
 def wk_commit(+ar: O.Arena, +root: U32) -> O.Found:
-  +c = wk_sweep(wk_commit_table(), 0, O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, root), ar, root, Nil{},
+  +c = wk_sweep(wk_commit_table(), 0, O.toposort(O.Arena.budget(ar), ar, O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{root, False{}}]), False{}}), ar, root, Nil{},
     F.folded(ar))
-  +u = wk_sweep(wk_cast_table(), 2, O.UOp.toposort_nocalls(O.Arena.budget(O.Found.ar(c)), O.Found.ar(c), O.Found.i(c)),
+  +u = wk_sweep(wk_cast_table(), 2, O.toposort(O.Arena.budget(O.Found.ar(c)), O.Found.ar(c), O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{O.Found.i(c), False{}}]), False{}}),
     O.Found.ar(c), O.Found.i(c), Nil{}, F.folded(O.Found.ar(c)))
-  wk_sweep(wk_uncast_table(), 1, O.UOp.toposort_nocalls(O.Arena.budget(O.Found.ar(u)), O.Found.ar(u), O.Found.i(u)),
+  wk_sweep(wk_uncast_table(), 1, O.toposort(O.Arena.budget(O.Found.ar(u)), O.Found.ar(u), O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{O.Found.i(u), False{}}]), False{}}),
     O.Found.ar(u), O.Found.i(u), Nil{}, F.folded(O.Found.ar(u)))

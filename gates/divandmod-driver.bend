@@ -71,16 +71,16 @@ def nm.of(fs: List<&2, String>, k: Nat) -> U32:
 # ---- THE GRAPH, AND IT IS THE ARM's OWN SHAPE: `(x%k + y + z)%c`.
 
 def gp.param(+ar: O.Arena, w: String) -> O.Found:
-  +sz = O.UOp.const(ar, O.CInt{H.i64_of_i32(4)})
+  +sz = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   O.UOp.new(O.Found.ar(sz), O.OpsPARAM{}, [O.Found.i(sz)], O.AParam{P.dm_param(S.weakint(), w)}, O.TNone{})
 
 
 def gp.const(+ar: O.Arena, v: U32) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(v)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
 
 
 def gp.alu(+ar: O.Arena, op: O.Op, a: U32, b: U32) -> O.Found:
-  O.UOp.alu(ar, op, [a, b])
+  O.UOp.new(ar, op, [a, b], O.ANone{}, O.TNone{})
 
 
 # AND THE TERM's NAME, AND IT IS `y` AND `z` FOR THE TERMS BESIDE THE INNER
@@ -117,8 +117,8 @@ def gp.sum(n: Nat, +k: Nat, +acc: O.Found) -> O.Found:
 
 def gp.modroot(+ar: O.Arena, a: U32, b: U32, ismod: Bool) -> O.Found:
   match ismod:
-    case True{}: O.UOp.alu(ar, O.OpsMOD{}, [a, b])
-    case False{}: O.UOp.alu(ar, O.OpsDIV{}, [a, b])
+    case True{}: O.UOp.new(ar, O.OpsMOD{}, [a, b], O.ANone{}, O.TNone{})
+    case False{}: O.UOp.new(ar, O.OpsDIV{}, [a, b], O.ANone{}, O.TNone{})
 
 # ---- THE ANSWER, AND IT IS THE PORT's OWN CANONICAL FORM.
 
@@ -350,7 +350,7 @@ def dr.two() -> List<&2, O.Op>:
   dr.two.go(List.get(&2, O.PMEntry, O.PMEntrys.es(P.dm_table()), 2n))
 
 def dr.reach(+r: O.Found) -> Bool:
-  O.pm_claimed(dr.two(), O.Found.ar(r), O.Found.i(r))
+  O.op_in(dr.two(), O.Node.op(O.Arena.node(O.Found.ar(r), O.Found.i(r))))
 
 # AND THE CANONICAL FORM, AND IT IS A **FULL** RENDER AND NOT THE PORT's OWN
 # `P.dm_sh2`.  MEASURED 2026-11-24: `dm_sh2` IS A **TWO-LEVEL** RENDER -- THE
@@ -374,7 +374,7 @@ def dr.lab(+ar: O.Arena, u: U32) -> String:
 # src"), SO RENDERING IT WOULD PUT THE SIZE IN THE FORM AND THE SIZE IS NOT
 # PART OF THE CLAIM.
 def dr.leafof(+ar: O.Arena, +u: U32) -> Bool:
-  Bool.or(O.eq_op(O.Arena.op(ar, u), O.OpsCONST{}), O.eq_op(O.Arena.op(ar, u), O.OpsPARAM{}))
+  Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsCONST{}), O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsPARAM{}))
 
 def dr.form.go(fuel: Nat, leaf: Bool, +ar: O.Arena, +u: U32) -> String:
   match fuel:
@@ -382,8 +382,8 @@ def dr.form.go(fuel: Nat, leaf: Bool, +ar: O.Arena, +u: U32) -> String:
     case 1n++p:
       match leaf:
         case True{}: dr.lab(ar, u)
-        case False{}: String.concat([dr.lab(ar, u), "(", dr.form.go(p, dr.leafof(ar, O.Arena.src0(ar, u)), ar, O.Arena.src0(ar, u)),
-                                     ",", dr.form.go(p, dr.leafof(ar, O.Arena.src(ar, u, 1)), ar, O.Arena.src(ar, u, 1)), ")"])
+        case False{}: String.concat([dr.lab(ar, u), "(", dr.form.go(p, dr.leafof(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)),
+                                     ",", dr.form.go(p, dr.leafof(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"])
 
 def dr.form(+ar: O.Arena, +u: U32) -> String:
   dr.form.go(O.Arena.budget(ar), dr.leafof(ar, u), ar, u)
@@ -414,9 +414,9 @@ def dr.val.kind2(isconst: Bool, issub: Bool, ismul: Bool) -> Nat:
             case False{}: 3n
 
 def dr.val.kind(+ar: O.Arena, +u: U32) -> Nat:
-  dr.val.kind2(O.eq_op(O.Arena.op(ar, u), O.OpsCONST{}),
-                O.eq_op(O.Arena.op(ar, u), O.OpsSUB{}),
-                O.eq_op(O.Arena.op(ar, u), O.OpsMUL{}))
+  dr.val.kind2(O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsCONST{}),
+                O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsSUB{}),
+                O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsMUL{}))
 
 # AND IT IS **ONE** RECURSIVE DEF AND NOT TWO, BECAUSE `val` AND `bin` NEED
 # EACH OTHER AND BEND REFUSES MUTUAL RECURSION, AND THE FUEL IS THE ARENA's
@@ -436,11 +436,11 @@ def dr.ans.d(+ar: O.Arena, +r: O.Found) -> String:
   String.concat(["rz=", Bool.show(Bool.and(dr.reach(r), P.dm_zero(ar, O.Found.i(r)))),
                   " on=", U32.show(P.Hit.on(h)),
                   " i=", U32.show(P.Hit.i(h)),
-                  " ar_ne=", Bool.show(U32.is_eq(O.Arena.next(P.Hit.ar(h)), O.Arena.next(ar))),
+                  " ar_ne=", Bool.show(U32.is_eq(O.Arena.n(P.Hit.ar(h)), O.Arena.n(ar))),
                   " form=", P.dm_sh2(P.Hit.ar(h), P.Hit.i(h)),
-                  " r_ar_ne=", Bool.show(U32.is_eq(O.Arena.next(O.Found.ar(r)), O.Arena.next(ar))),
-                  " rop=", O.Ops.name.of(O.Arena.op(O.Found.ar(r), O.Found.i(r))),
-                  " rsrcs=", U32.show(O.Arena.nsrc(O.Found.ar(r), O.Found.i(r)))])
+                  " r_ar_ne=", Bool.show(U32.is_eq(O.Arena.n(O.Found.ar(r)), O.Arena.n(ar))),
+                  " rop=", O.Ops.name.of(O.Node.op(O.Arena.node(O.Found.ar(r), O.Found.i(r)))),
+                  " rsrcs=", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(r), O.Found.i(r))))))])
 
 # AND THE ARENA THE ANSWER IS READ IN IS **THE ONE THE FOLD GREW** AND NOT THE
 # ONE THE GRAPH WAS BUILT IN: `P.Hit` CARRIES `ar`, `i` AND `on`, AND `ar` IS

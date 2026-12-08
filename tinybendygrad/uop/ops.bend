@@ -290,15 +290,6 @@ def GroupOp.defines(op: Op) -> Bool:
     case OpsBINARY{}: True{}
     case _: False{}
 
-def GroupOp.irreducible(op: Op) -> Bool:
-  match op:
-    case OpsCONST{}: True{}
-    case OpsSPECIAL{}: True{}
-    case OpsRANGE{}: True{}
-    case OpsPARAM{}: True{}
-    case OpsGETADDR{}: True{}
-    case _: False{}
-
 def GroupOp.movement(op: Op) -> Bool:
   match op:
     case OpsRESHAPE{}: True{}
@@ -306,35 +297,6 @@ def GroupOp.movement(op: Op) -> Bool:
     case OpsPERMUTE{}: True{}
     case OpsPAD{}: True{}
     case OpsSHRINK{}: True{}
-    case _: False{}
-
-def GroupOp.commutative(op: Op) -> Bool:
-  match op:
-    case OpsADD{}: True{}
-    case OpsMUL{}: True{}
-    case OpsMAX{}: True{}
-    case OpsCMPNE{}: True{}
-    case OpsCMPEQ{}: True{}
-    case OpsXOR{}: True{}
-    case OpsAND{}: True{}
-    case OpsOR{}: True{}
-    case _: False{}
-
-def GroupOp.associative(op: Op) -> Bool:
-  match op:
-    case OpsADD{}: True{}
-    case OpsMUL{}: True{}
-    case OpsAND{}: True{}
-    case OpsOR{}: True{}
-    case OpsMAX{}: True{}
-    case OpsXOR{}: True{}
-    case _: False{}
-
-def GroupOp.idempotent(op: Op) -> Bool:
-  match op:
-    case OpsOR{}: True{}
-    case OpsAND{}: True{}
-    case OpsMAX{}: True{}
     case _: False{}
 
 def GroupOp.reduce(op: Op) -> Bool:
@@ -349,13 +311,6 @@ def GroupOp.comparison(op: Op) -> Bool:
     case OpsCMPLT{}: True{}
     case OpsCMPNE{}: True{}
     case OpsCMPEQ{}: True{}
-    case _: False{}
-
-def GroupOp.effect(op: Op) -> Bool:
-  match op:
-    case OpsSTORE{}: True{}
-    case OpsCALL{}: True{}
-    case OpsBARRIER{}: True{}
     case _: False{}
 
 def GroupOp.alu(+op: Op) -> Bool:
@@ -476,17 +431,10 @@ type Sint is Data:
   SU{u: U32}
 
 def SInt.of(i: H.I64) -> Sint: SI{i}
-def SInt.uop(u: U32) -> Sint: SU{u}
-
 def SInt.is_int(s: Sint) -> Bool:
   match s:
     case SI{i}: True{}
     case SU{u}: False{}
-
-def SInt.uop_of(s: Sint) -> Maybe<&1, U32>:
-  match s:
-    case SI{i}: None{}
-    case SU{u}: Some{u}
 
 type PyRange is Data:
   PyRange{lo: H.I64, hi: H.I64}
@@ -546,10 +494,6 @@ type OPTARG is Data:
 
 type OPT is Data:
   OPT{op: OPTOPS, axis: U32, arg: OPTARG}
-
-def OPT.op(x: OPT) -> OPTOPS:
-  match x:
-    case OPT{op, axis, arg}: op
 
 def OPT.axis(x: OPT) -> U32:
   match x:
@@ -729,13 +673,6 @@ def Arena.of(+ns: List<&2, Node>) -> Arena:
   Arena{List.reverse(&2, Node, ns), Arena.of.go(ns, Nil{}, Nil{}),
     U32.from_nat(List.length(&2, Node, ns))}
 
-# ops.py:842 says must never be reset, and the arena's length IS that counter.
-def Arena.next(ar: Arena) -> U32:
-  Arena.n(ar)
-
-def UOp.is_none(u: U32) -> Bool:
-  U32.is_zero(u)
-
 def Arena.at.chunk.go(cs: List<&2, Node>, k: Nat) -> Maybe<&1, Node>:
   match cs k:
     case Nil{} _:
@@ -763,30 +700,6 @@ def Arena.node.at(hit: Maybe<&1, Node>) -> Node:
 def Arena.node(ar: Arena, i: U32) -> Node:
   Arena.node.at(Arena.at(ar, i))
 
-def Arena.depth(ar: Arena, i: U32) -> U32:
-  Node.d(Arena.node(ar, i))
-
-def Arena.op(ar: Arena, i: U32) -> Op:
-  Node.op(Arena.node(ar, i))
-
-def Arena.arg(ar: Arena, i: U32) -> Arg:
-  Node.arg(Arena.node(ar, i))
-
-def Arena.tag(ar: Arena, i: U32) -> Tag:
-  Node.tag(Arena.node(ar, i))
-
-def Arena.srcs(ar: Arena, i: U32) -> List<&2, U32>:
-  Node.src(Arena.node(ar, i))
-
-def Arena.src(ar: Arena, i: U32, n: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(n)), 0)
-
-def Arena.src0(ar: Arena, i: U32) -> U32:
-  Arena.src(ar, i, 0)
-
-def Arena.nsrc(ar: Arena, i: U32) -> U32:
-  U32.from_nat(List.length(&2, U32, Node.src(Arena.node(ar, i))))
-
 def Arena.src_from.go(xs: List<&2, U32>, k: Nat) -> List<&2, U32>:
   match xs k:
     case Nil{} 0n: Nil{}
@@ -804,9 +717,6 @@ def Arena.src_to.go(xs: List<&2, U32>, k: Nat) -> List<&2, U32>:
     case h <> t 0n: Nil{}
     case h <> t 1n+p: h <> Arena.src_to.go(t, p)
 
-def Arena.src_to(ar: Arena, i: U32, k: U32) -> List<&2, U32>:
-  Arena.src_to.go(Node.src(Arena.node(ar, i)), U32.to_nat(k))
-
 # `self.src_without_body` -- ops.py:1327. It is `self.src[1:]` for a CALL and
 def Arena.src_without_body.op(op: Op, src: List<&2, U32>) -> List<&2, U32>:
   match op:
@@ -819,11 +729,6 @@ def Arena.src_without_body.node(nd: Node) -> List<&2, U32>:
 
 def Arena.src_without_body(ar: Arena, i: U32) -> List<&2, U32>:
   Arena.src_without_body.node(Arena.node(ar, i))
-
-def SInt.i(x: Sint) -> H.I64:
-  match x:
-    case SI{i}: i
-    case _: H.i64_of_i32(0)
 
 def SInt.u(x: Sint) -> U32:
   match x:
@@ -840,9 +745,6 @@ def ParamArg.slot(x: ParamArg) -> U32:
 
 # because a Variable is bound by NAME (function.py:15-17), and `param_like` then
 def ParamArg.no_slot() -> U32: 4294967295
-
-def ParamArg.has_slot(x: ParamArg) -> Bool:
-  Bool.not(U32.is_eq(ParamArg.slot(x), ParamArg.no_slot()))
 
 def ParamArg.dtype(x: ParamArg) -> S.Dt:
   match x:
@@ -920,10 +822,6 @@ def KernelInfo.kernel(x: KernelInfo) -> Bool:
   match x:
     case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}: kernel
 
-# helpers.py:156 is `''.join([c if c in (letters+digits+'_') else
-def KernelInfo.function_name(x: KernelInfo) -> String:
-  KernelInfo.name(x)
-
 def ProgramInfo.global_size(x: ProgramInfo) -> List<&2, H.I64>:
   match x:
     case ProgramInfo{global_size, local_size, params, globals, outs, ins, target}: global_size
@@ -981,13 +879,6 @@ def NativeInfo.fmt(x: NativeInfo) -> Bool:
   match x:
     case NativeInfo{code, fmt}: fmt
 
-def HCQInfo.skip_wait(x: HCQInfo) -> Bool:
-  match x:
-    case HCQInfo{device, kernels, estimates, slots, skip_wait}: skip_wait
-
-def eq_bool(x: Bool, y: Bool) -> Bool:
-  Bool.not(Bool.xor(x, y))
-
 def eq_op(x: Op, y: Op) -> Bool:
   U32.is_eq(Ops.value(x), Ops.value(y))
 
@@ -998,13 +889,10 @@ def eq_u32(ys: List<&2, U32>, zs: List<&2, U32>) -> Bool:
     case Nil{} _ <> _: False{}
     case _ <> _ Nil{}: False{}
 
-def eq_i64(x: H.I64, y: H.I64) -> Bool:
-  Cmp.is_eq(H.i64_cmp(x, y))
-
 def eq_bool_list(ys: List<&2, Bool>, zs: List<&2, Bool>) -> Bool:
   match ys zs:
     case Nil{} Nil{}: True{}
-    case y <> t w <> u: Bool.and(eq_bool(y, w), eq_bool_list(t, u))
+    case y <> t w <> u: Bool.and(Bool.not(Bool.xor(y, w)), eq_bool_list(t, u))
     case Nil{} _ <> _: False{}
     case _ <> _ Nil{}: False{}
 
@@ -1014,12 +902,10 @@ def bools_of.go(+xs: List<&2, U32>) -> List<&2, Bool>:
     case Nil{}: Nil{}
     case h <> t: Bool.not(U32.is_zero(h)) <> bools_of.go(t)
 
-def bools_of(+xs: List<&2, U32>) -> List<&2, Bool>: bools_of.go(xs)
-
 def eq_i64s(xs: List<&2, H.I64>, ys: List<&2, H.I64>) -> Bool:
   match xs ys:
     case Nil{} Nil{}: True{}
-    case x <> t y <> u: Bool.and(eq_i64(x, y), eq_i64s(t, u))
+    case x <> t y <> u: Bool.and(Cmp.is_eq(H.i64_cmp(x, y)), eq_i64s(t, u))
     case Nil{} _ <> _: False{}
     case _ <> _ Nil{}: False{}
 
@@ -1046,7 +932,7 @@ def eq_opt_str(x: Maybe<&2, String>, y: Maybe<&2, String>) -> Bool:
 
 def eq_pyrange(x: PyRange, y: PyRange) -> Bool:
   match x y:
-    case PyRange{lo, hi} PyRange{lo2, hi2}: Bool.and(eq_i64(lo, lo2), eq_i64(hi, hi2))
+    case PyRange{lo, hi} PyRange{lo2, hi2}: Bool.and(Cmp.is_eq(H.i64_cmp(lo, lo2)), Cmp.is_eq(H.i64_cmp(hi, hi2)))
 
 def eq_img(x: Img, y: Img) -> Bool:
   match x y:
@@ -1070,8 +956,8 @@ def eq_opt_img(x: Maybe<&2, Img>, y: Maybe<&2, Img>) -> Bool:
 def eq_bspec(x: D.Bspec, y: D.Bspec) -> Bool:
   match x y:
     case D.Bspec{uncached, cpu_access, host, nolru, ext_ptr} D.Bspec{u2, c2, h2, n2, e2}:
-      Bool.and(eq_bool(uncached, u2), Bool.and(eq_bool(cpu_access, c2),
-        Bool.and(eq_bool(host, h2), Bool.and(eq_bool(nolru, n2), eq_bool(ext_ptr, e2)))))
+      Bool.and(Bool.not(Bool.xor(uncached, u2)), Bool.and(Bool.not(Bool.xor(cpu_access, c2)),
+        Bool.and(Bool.not(Bool.xor(host, h2)), Bool.and(Bool.not(Bool.xor(nolru, n2)), Bool.not(Bool.xor(ext_ptr, e2))))))
 
 def eq_opt_bspec(x: Maybe<&2, D.Bspec>, y: Maybe<&2, D.Bspec>) -> Bool:
   match x y:
@@ -1080,24 +966,11 @@ def eq_opt_bspec(x: Maybe<&2, D.Bspec>, y: Maybe<&2, D.Bspec>) -> Bool:
     case None{} Some{b}: False{}
     case Some{a} None{}: False{}
 
-def eq_dev.d1(y: S.Dev, +tag: U32) -> Bool:
-  match y:
-    case S.D1{t2}: U32.is_eq(tag, t2)
-    case _: False{}
-
-def eq_dev.n(y: S.Dev, +tags: List<&2, U32>) -> Bool:
-  match y:
-    case S.Dn{t2}: eq_u32(tags, t2)
-    case _: False{}
-
-def eq_dev.sel(x: S.Dev, y: S.Dev) -> Bool:
-  match x:
-    case S.D1{tag}: eq_dev.d1(y, tag)
-    case S.Dn{tags}: eq_dev.n(y, tags)
-
 def eq_dev(x: S.Dev, y: S.Dev) -> Bool:
-  eq_dev.sel(x, y)
-
+  match x y:
+    case S.D1{tag} S.D1{t2}: U32.is_eq(tag, t2)
+    case S.Dn{tags} S.Dn{t2}: eq_u32(tags, t2)
+    case _ _: False{}
 def eq_opt_dev(x: Maybe<&2, S.Dev>, y: Maybe<&2, S.Dev>) -> Bool:
   match x y:
     case None{} None{}: True{}
@@ -1105,13 +978,10 @@ def eq_opt_dev(x: Maybe<&2, S.Dev>, y: Maybe<&2, S.Dev>) -> Bool:
     case None{} Some{b}: False{}
     case Some{a} None{}: False{}
 
-def eq_optops(x: OPTOPS, y: OPTOPS) -> Bool:
-  U32.is_eq(OPTOPS.value(x), OPTOPS.value(y))
-
 def eq_optbool(x: Maybe<&2, Bool>, y: Maybe<&2, Bool>) -> Bool:
   match x y:
     case None{} None{}: True{}
-    case Some{a} Some{b}: eq_bool(a, b)
+    case Some{a} Some{b}: Bool.not(Bool.xor(a, b))
     case None{} Some{b}: False{}
     case Some{a} None{}: False{}
 
@@ -1123,7 +993,7 @@ def eq_spl(x: SPL, y: SPL) -> Bool:
 def eq_tc(x: TC, y: TC) -> Bool:
   match x y:
     case TC{a, b, c, d} TC{e, f, g, h}:
-      Bool.and(eq_bool(a, e), Bool.and(U32.is_eq(b, f), Bool.and(U32.is_eq(c, g), U32.is_eq(d, h))))
+      Bool.and(Bool.not(Bool.xor(a, e)), Bool.and(U32.is_eq(b, f), Bool.and(U32.is_eq(c, g), U32.is_eq(d, h))))
 
 def eq_optarg(x: OPTARG, y: OPTARG) -> Bool:
   match x y:
@@ -1136,7 +1006,7 @@ def eq_optarg(x: OPTARG, y: OPTARG) -> Bool:
 def eq_opt(x: OPT, y: OPT) -> Bool:
   match x y:
     case OPT{a, b, c} OPT{d, e, f}:
-      Bool.and(eq_optops(a, d), Bool.and(U32.is_eq(b, e), eq_optarg(c, f)))
+      Bool.and(U32.is_eq(OPTOPS.value(a), OPTOPS.value(d)), Bool.and(U32.is_eq(b, e), eq_optarg(c, f)))
 
 def eq_opts(xs: List<&2, OPT>, ys: List<&2, OPT>) -> Bool:
   match xs ys:
@@ -1152,55 +1022,16 @@ def KernelInfo.eq_opts(x: Maybe<&2, List<&2, OPT>>, y: Maybe<&2, List<&2, OPT>>)
     case None{} Some{b}: False{}
     case Some{a} None{}: False{}
 
-def eq_cls.CVoid(x: S.Cls, y: S.Cls) -> Bool:
-  match y:
-    case S.CVoid{}: True{}
-    case _: False{}
-
-def eq_cls.CWeakInt(x: S.Cls, y: S.Cls) -> Bool:
-  match y:
-    case S.CWeakInt{}: True{}
-    case _: False{}
-
-def eq_cls.CBool(x: S.Cls, y: S.Cls) -> Bool:
-  match y:
-    case S.CBool{}: True{}
-    case _: False{}
-
-def eq_cls.CUint(x: S.Cls, y: S.Cls) -> Bool:
-  match y:
-    case S.CUint{}: True{}
-    case _: False{}
-
-def eq_cls.CSint(x: S.Cls, y: S.Cls) -> Bool:
-  match y:
-    case S.CSint{}: True{}
-    case _: False{}
-
-def eq_cls.CFloat(x: S.Cls, y: S.Cls) -> Bool:
-  match y:
-    case S.CFloat{}: True{}
-    case _: False{}
-
-def eq_cls.CWeakFloat(x: S.Cls, y: S.Cls) -> Bool:
-  match y:
-    case S.CWeakFloat{}: True{}
-    case _: False{}
-
-# `eq_dt(weakfloat, weakfloat)` FALSE -- dtype.py's `DType` is `@dataclass(frozen=True,
-def eq_cls.sel(x: S.Cls, y: S.Cls) -> Bool:
-  match x:
-    case S.CVoid{}: eq_cls.CVoid(x, y)
-    case S.CWeakInt{}: eq_cls.CWeakInt(x, y)
-    case S.CBool{}: eq_cls.CBool(x, y)
-    case S.CUint{}: eq_cls.CUint(x, y)
-    case S.CSint{}: eq_cls.CSint(x, y)
-    case S.CFloat{}: eq_cls.CFloat(x, y)
-    case _: eq_cls.CWeakFloat(x, y)
-
 def eq_cls(x: S.Cls, y: S.Cls) -> Bool:
-  eq_cls.sel(x, y)
-
+  match x y:
+    case S.CVoid{} S.CVoid{}: True{}
+    case S.CWeakInt{} S.CWeakInt{}: True{}
+    case S.CBool{} S.CBool{}: True{}
+    case S.CUint{} S.CUint{}: True{}
+    case S.CSint{} S.CSint{}: True{}
+    case S.CFloat{} S.CFloat{}: True{}
+    case S.CWeakFloat{} S.CWeakFloat{}: True{}
+    case _ _: False{}
 # False and `eq_addr(Aalu, AReg)` True. dtype.py:51-54's `AddrSpace` is a plain
 def eq_addr(x: S.Addr, y: S.Addr) -> Bool:
   match x:
@@ -1246,60 +1077,19 @@ def eq_dt(x: S.Dt, y: S.Dt) -> Bool:
 def eq_axis(x: AxisType, y: AxisType) -> Bool:
   U32.is_eq(AxisType.value(x), AxisType.value(y))
 
-def eq_const.CBool(y: Const, +b: Bool) -> Bool:
-  match y:
-    case CBool{c}: eq_bool(b, c)
-    case _: False{}
-
-def eq_const.CInt(y: Const, +i: H.I64) -> Bool:
-  match y:
-    case CInt{j}: eq_i64(i, j)
-    case _: False{}
-
-def eq_const.CFloat(y: Const, +f: F32) -> Bool:
-  match y:
-    case CFloat{g}: U32.is_eq(F32.bits(f), F32.bits(g))
-    case _: False{}
-
-def eq_const.CInvalid(y: Const) -> Bool:
-  match y:
-    case CInvalid{}: True{}
-    case _: False{}
-
-def eq_const.sel(x: Const, y: Const) -> Bool:
-  match x:
-    case CBool{b}: eq_const.CBool(y, b)
-    case CInt{i}: eq_const.CInt(y, i)
-    case CFloat{f}: eq_const.CFloat(y, f)
-    case _: eq_const.CInvalid(y)
-
 def eq_const(x: Const, y: Const) -> Bool:
-  eq_const.sel(x, y)
-
-def eq_opt_const(x: Maybe<&2, Const>, y: Maybe<&2, Const>) -> Bool:
   match x y:
-    case None{} None{}: True{}
-    case Some{a} Some{b}: eq_const(a, b)
-    case None{} Some{b}: False{}
-    case Some{a} None{}: False{}
-
-# `ops.py:201`'s key is `(op, src, arg, tag, type(arg))`, so `type(arg)` disambiguates the
-def eq_pynest.CBool(y: Const, +b: Bool) -> Bool:
-  match y:
-    case CBool{y1}: eq_bool(b, y1)
-    case CInt{y1}: eq_bool(Bool.not(Cmp.is_eq(H.i64_cmp(y1, H.i64_of_i32(0)))), b)
-    case _: False{}
-
-def eq_pynest.CInt(y: Const, +i: H.I64) -> Bool:
-  match y:
-    case CInt{y1}: eq_i64(i, y1)
-    case _: False{}
-
+    case CBool{b} CBool{c}: Bool.not(Bool.xor(b, c))
+    case CInt{i} CInt{j}: Cmp.is_eq(H.i64_cmp(i, j))
+    case CFloat{f} CFloat{g}: U32.is_eq(F32.bits(f), F32.bits(g))
+    case CInvalid{} CInvalid{}: True{}
+    case _ _: False{}
 def eq_pynest(y: Const, z: Const) -> Bool:
-  match y:
-    case CBool{b}: eq_pynest.CBool(z, b)
-    case CInt{i}: eq_pynest.CInt(z, i)
-    case _: eq_const(y, z)
+  match y z:
+    case CBool{b} CBool{c}: Bool.not(Bool.xor(b, c))
+    case CBool{b} CInt{i}: Bool.not(Bool.xor(Bool.not(Cmp.is_eq(H.i64_cmp(i, H.i64_of_i32(0)))), b))
+    case CInt{i} CInt{j}: Cmp.is_eq(H.i64_cmp(i, j))
+    case p q: eq_const(p, q)
 
 def eq_opt_pynest(x: Maybe<&2, Const>, y: Maybe<&2, Const>) -> Bool:
   match x y:
@@ -1317,8 +1107,8 @@ def eq_paramarg(x: ParamArg, y: ParamArg) -> Bool:
         Bool.and(eq_opt_pyrange(vmin_vmax, v2),
         Bool.and(eq_opt_str(name, n2),
         Bool.and(eq_addr(addrspace, a2), Bool.and(eq_opt_dev(device, dv2),
-        Bool.and(eq_bool(volatile, vo2), Bool.and(eq_opt_img(image, i2),
-        Bool.and(eq_opt_u32(buffer, b2), Bool.and(eq_bool(bind_on_realize, br2),
+        Bool.and(Bool.not(Bool.xor(volatile, vo2)), Bool.and(eq_opt_img(image, i2),
+        Bool.and(eq_opt_u32(buffer, b2), Bool.and(Bool.not(Bool.xor(bind_on_realize, br2)),
           Bool.and(eq_opt_pynest(val, w2), eq_opt_bspec(spec, sp2))))))))))))
 
 def eq_estimates(x: E.Estimates, y: E.Estimates) -> Bool:
@@ -1338,7 +1128,7 @@ def eq_kernelinfo(x: KernelInfo, y: KernelInfo) -> Bool:
     case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel} KernelInfo{n2, o2, p2, e2, b2, op2, k2}:
       Bool.and(String.eq(name, n2), Bool.and(eq_opts(applied_opts, o2),
         Bool.and(KernelInfo.eq_opts(opts_to_apply, p2), Bool.and(KernelInfo.eq_estimates(estimates, e2),
-        Bool.and(U32.is_eq(beam, b2), Bool.and(eq_bool(optimized, op2), eq_bool(kernel, k2)))))))
+        Bool.and(U32.is_eq(beam, b2), Bool.and(Bool.not(Bool.xor(optimized, op2)), Bool.not(Bool.xor(kernel, k2))))))))
 
 def eq_target(x: H.Target, y: H.Target) -> Bool:
   match x y:
@@ -1357,7 +1147,7 @@ def eq_programinfo(x: ProgramInfo, y: ProgramInfo) -> Bool:
 
 def eq_nativeinfo(x: NativeInfo, y: NativeInfo) -> Bool:
   match x y:
-    case NativeInfo{code, fmt} NativeInfo{c2, f2}: Bool.and(String.eq(code, c2), eq_bool(fmt, f2))
+    case NativeInfo{code, fmt} NativeInfo{c2, f2}: Bool.and(String.eq(code, c2), Bool.not(Bool.xor(fmt, f2)))
 
 def eq_hcqkern(x: HCQKern, y: HCQKern) -> Bool:
   match x y:
@@ -1392,7 +1182,7 @@ def eq_hcqinfo(x: HCQInfo, y: HCQInfo) -> Bool:
   match x y:
     case HCQInfo{device, kernels, estimates, slots, skip_wait} HCQInfo{d2, k2, e2, s2, w2}:
       Bool.and(eq_hcqstrs(device, d2), Bool.and(eq_hcqkerns(kernels, k2),
-        Bool.and(eq_estimates(estimates, e2), Bool.and(eq_hcqslots(slots, s2), eq_bool(skip_wait, w2)))))
+        Bool.and(eq_estimates(estimates, e2), Bool.and(eq_hcqslots(slots, s2), Bool.not(Bool.xor(skip_wait, w2))))))
 
 def eq_opt_hcq(x: Maybe<&2, HCQInfo>, y: Maybe<&2, HCQInfo>) -> Bool:
   match x y:
@@ -1403,182 +1193,45 @@ def eq_opt_hcq(x: Maybe<&2, HCQInfo>, y: Maybe<&2, HCQInfo>) -> Bool:
 def eq_callinfo(x: CallInfo, y: CallInfo) -> Bool:
   match x y:
     case CallInfo{grad_fxn, precompile, precompile_backward, inline, hcq} CallInfo{g2, p2, b2, i2, h2}:
-      Bool.and(eq_bool(grad_fxn, g2), Bool.and(eq_bool(precompile, p2),
-        Bool.and(eq_bool(precompile_backward, b2), Bool.and(eq_bool(inline, i2), eq_opt_hcq(hcq, h2)))))
+      Bool.and(Bool.not(Bool.xor(grad_fxn, g2)), Bool.and(Bool.not(Bool.xor(precompile, p2)),
+        Bool.and(Bool.not(Bool.xor(precompile_backward, b2)), Bool.and(Bool.not(Bool.xor(inline, i2)), eq_opt_hcq(hcq, h2)))))
 
-def eq_arg.ANone(y: Arg) -> Bool:
-  match y:
-    case ANone{}: True{}
-    case _: False{}
-
-def eq_arg.ADt(y: Arg, +dt: S.Dt) -> Bool:
-  match y:
-    case ADt{y1}: eq_dt(dt, y1)
-    case _: False{}
-
-def eq_arg.APy(y: Arg, +v: Const) -> Bool:
-  match y:
-    case APy{y1}: eq_const(v, y1)
-    case _: False{}
-
-def eq_arg.AParam(y: Arg, +pa: ParamArg) -> Bool:
-  match y:
-    case AParam{y1}: eq_paramarg(pa, y1)
-    case _: False{}
-
-def eq_arg.ANative(y: Arg, +ni: NativeInfo) -> Bool:
-  match y:
-    case ANative{y1}: eq_nativeinfo(ni, y1)
-    case _: False{}
-
-def eq_arg.ACall(y: Arg, +ci: CallInfo) -> Bool:
-  match y:
-    case ACall{y1}: eq_callinfo(ci, y1)
-    case _: False{}
-
-def eq_arg.AKernel(y: Arg, +ki: KernelInfo) -> Bool:
-  match y:
-    case AKernel{y1}: eq_kernelinfo(ki, y1)
-    case _: False{}
-
-def eq_arg.AProgram(y: Arg, +pi: ProgramInfo) -> Bool:
-  match y:
-    case AProgram{y1}: eq_programinfo(pi, y1)
-    case _: False{}
-
-def eq_arg.ARange(y: Arg, +ids: List<&2, U32>, +at: AxisType) -> Bool:
-  match y:
-    case ARange{y1, y2}: Bool.and(eq_u32(ids, y1), eq_axis(at, y2))
-    case _: False{}
-
-def eq_arg.AReduce(y: Arg, +rop: Op, +num_axes: U32) -> Bool:
-  match y:
-    case AReduce{y1, y2}: Bool.and(U32.is_eq(Ops.value(rop), Ops.value(y1)), U32.is_eq(num_axes, y2))
-    case _: False{}
-
-def eq_arg.AOpLit(y: Arg, +op: Op) -> Bool:
-  match y:
-    case AOpLit{y1}: U32.is_eq(Ops.value(op), Ops.value(y1))
-    case _: False{}
-
-def eq_arg.AWmma(y: Arg, +dims: List<&2, U32>, +dt: S.Dt, +threads: U32, +tc: Maybe<&2, List<&2, U32>>) -> Bool:
-  match y:
-    case AWmma{y1, y2, y3, y4}: Bool.and(eq_u32(dims, y1), Bool.and(eq_dt(dt, y2), Bool.and(U32.is_eq(threads, y3), eq_opt_u32s(tc, y4))))
-    case _: False{}
-
-def eq_arg.ATuple(y: Arg, +ys: List<&2, U32>) -> Bool:
-  match y:
-    case ATuple{y1}: eq_u32(ys, y1)
-    case _: False{}
-
-def eq_arg.ABoolList(y: Arg, +bs: List<&2, Bool>) -> Bool:
-  match y:
-    case ABoolList{y1}: eq_bool_list(bs, y1)
-    case _: False{}
-
-def eq_arg.AStr(y: Arg, +s: String) -> Bool:
-  match y:
-    case AStr{y1}: String.eq(s, y1)
-    case _: False{}
-
-def eq_arg.AAllred(y: Arg, +rop: Op, +dev: S.Dev) -> Bool:
-  match y:
-    case AAllred{y1, y2}: Bool.and(U32.is_eq(Ops.value(rop), Ops.value(y1)), eq_dev(dev, y2))
-    case _: False{}
-
-def eq_arg.ADev(y: Arg, +dev: S.Dev) -> Bool:
-  match y:
-    case ADev{y1}: eq_dev(dev, y1)
-    case _: False{}
-
-# same ucache key: ONE node where `ops.py:201`'s key, which holds the `bytes` object
-def eq_arg.ABlob(y: Arg, +bs: List<&2, U32>) -> Bool:
-  match y:
-    case ABlob{y1}: eq_u32(bs, y1)
-    case _: False{}
-
-def eq_arg.AInt(y: Arg, +i: U32) -> Bool:
-  match y:
-    case AInt{y1}: U32.is_eq(i, y1)
-    case _: False{}
-
-# element `ops.py:201`'s key holds -- the key is
-def eq_arg.AFloat(y: Arg, +f: F32) -> Bool:
-  match y:
-    case AFloat{y1}: F32.is_eq(f, y1)
-    case _: False{}
-
-def eq_arg.ABad(y: Arg) -> Bool:
-  match y:
-    case ABad{}: True{}
-    case _: False{}
-
-def eq_arg.sel(x: Arg, y: Arg) -> Bool:
-  match x:
-    case ANone{}: eq_arg.ANone(y)
-    case ADt{dt}: eq_arg.ADt(y, dt)
-    case APy{v}: eq_arg.APy(y, v)
-    case AParam{pa}: eq_arg.AParam(y, pa)
-    case ANative{ni}: eq_arg.ANative(y, ni)
-    case ACall{ci}: eq_arg.ACall(y, ci)
-    case AKernel{ki}: eq_arg.AKernel(y, ki)
-    case AProgram{pi}: eq_arg.AProgram(y, pi)
-    case ARange{ids, at}: eq_arg.ARange(y, ids, at)
-    case AReduce{rop, num_axes}: eq_arg.AReduce(y, rop, num_axes)
-    case AOpLit{op}: eq_arg.AOpLit(y, op)
-    case AWmma{dims, dt, threads, tc}: eq_arg.AWmma(y, dims, dt, threads, tc)
-    case ATuple{ys}: eq_arg.ATuple(y, ys)
-    case ABoolList{bs}: eq_arg.ABoolList(y, bs)
-    case AStr{s}: eq_arg.AStr(y, s)
-    case AAllred{rop, dev}: eq_arg.AAllred(y, rop, dev)
-    case ADev{dev}: eq_arg.ADev(y, dev)
-    case ABlob{bs}: eq_arg.ABlob(y, bs)
-    case AInt{i}: eq_arg.AInt(y, i)
-    case AFloat{f}: eq_arg.AFloat(y, f)
-    case ABad{}: eq_arg.ABad(y)
-
+# `ops.py:201`'s ucache key is `(op, src, arg, tag, type(arg))`: an arm per pair of argument
+# kinds, and the wildcard answers every unlisted pair. BLOBs compare by value, `bytes` or not.
 def eq_arg(x: Arg, y: Arg) -> Bool:
-  eq_arg.sel(x, y)
-
-def eq_tag.TNone(y: Tag) -> Bool:
-  match y:
-    case TNone{}: True{}
-    case _: False{}
-
-# `ops.py:201`'s key is `(op, src, arg, tag, type(arg))`. It carries `type(arg)` and NOT
-def eq_tag.TBool(y: Tag, +b: Bool) -> Bool:
-  match y:
-    case TBool{y1}: eq_bool(b, y1)
-    case TInt{y1}: eq_bool(Bool.not(U32.is_zero(y1)), b)
-    case _: False{}
-
-def eq_tag.TStr(y: Tag, +s: String) -> Bool:
-  match y:
-    case TStr{y1}: String.eq(s, y1)
-    case _: False{}
-
-def eq_tag.TInt(y: Tag, +i: U32) -> Bool:
-  match y:
-    case TInt{y1}: U32.is_eq(i, y1)
-    case TBool{y1}: eq_bool(Bool.not(U32.is_zero(i)), y1)
-    case _: False{}
-
-def eq_tag.TTuple(y: Tag, +xs: List<&2, U32>) -> Bool:
-  match y:
-    case TTuple{y1}: eq_u32(xs, y1)
-    case _: False{}
-
-def eq_tag.sel(x: Tag, y: Tag) -> Bool:
-  match x:
-    case TNone{}: eq_tag.TNone(y)
-    case TBool{b}: eq_tag.TBool(y, b)
-    case TStr{s}: eq_tag.TStr(y, s)
-    case TInt{i}: eq_tag.TInt(y, i)
-    case TTuple{xs}: eq_tag.TTuple(y, xs)
-
+  match x y:
+    case ANone{} ANone{}: True{}
+    case ADt{dt} ADt{y1}: eq_dt(dt, y1)
+    case APy{v} APy{y1}: eq_const(v, y1)
+    case AParam{pa} AParam{y1}: eq_paramarg(pa, y1)
+    case ANative{ni} ANative{y1}: eq_nativeinfo(ni, y1)
+    case ACall{ci} ACall{y1}: eq_callinfo(ci, y1)
+    case AKernel{ki} AKernel{y1}: eq_kernelinfo(ki, y1)
+    case AProgram{pi} AProgram{y1}: eq_programinfo(pi, y1)
+    case ARange{ids, at} ARange{y1, y2}: Bool.and(eq_u32(ids, y1), eq_axis(at, y2))
+    case AReduce{rop, num_axes} AReduce{y1, y2}: Bool.and(U32.is_eq(Ops.value(rop), Ops.value(y1)), U32.is_eq(num_axes, y2))
+    case AOpLit{op} AOpLit{y1}: U32.is_eq(Ops.value(op), Ops.value(y1))
+    case AWmma{dims, dt, threads, tc} AWmma{y1, y2, y3, y4}: Bool.and(eq_u32(dims, y1), Bool.and(eq_dt(dt, y2), Bool.and(U32.is_eq(threads, y3), eq_opt_u32s(tc, y4))))
+    case ATuple{ys} ATuple{y1}: eq_u32(ys, y1)
+    case ABoolList{bs} ABoolList{y1}: eq_bool_list(bs, y1)
+    case AStr{s} AStr{y1}: String.eq(s, y1)
+    case AAllred{rop, dev} AAllred{y1, y2}: Bool.and(U32.is_eq(Ops.value(rop), Ops.value(y1)), eq_dev(dev, y2))
+    case ADev{dev} ADev{y1}: eq_dev(dev, y1)
+    case ABlob{bs} ABlob{y1}: eq_u32(bs, y1)
+    case AInt{i} AInt{y1}: U32.is_eq(i, y1)
+    case AFloat{f} AFloat{y1}: F32.is_eq(f, y1)
+    case ABad{} ABad{}: True{}
+    case _ _: False{}
 def eq_tag(x: Tag, y: Tag) -> Bool:
-  eq_tag.sel(x, y)
-
+  match x y:
+    case TNone{} TNone{}: True{}
+    case TBool{b} TBool{y1}: Bool.not(Bool.xor(b, y1))
+    case TBool{b} TInt{y1}: Bool.not(Bool.xor(Bool.not(U32.is_zero(y1)), b))
+    case TStr{s} TStr{y1}: String.eq(s, y1)
+    case TInt{i} TInt{y1}: U32.is_eq(i, y1)
+    case TInt{i} TBool{y1}: Bool.not(Bool.xor(Bool.not(U32.is_zero(i)), y1))
+    case TTuple{xs} TTuple{y1}: eq_u32(xs, y1)
+    case _ _: False{}
 def eq_node(x: Node, y: Node) -> Bool:
   match x y:
     case Node{op, src, arg, tag, d, ov} Node{o2, s2, a2, t2, d2, ov2}:
@@ -1657,18 +1310,6 @@ def UPat.match_dtype(u: UPat) -> Maybe<&2, List<&2, S.Dt>>:
   match u:
     case UPat{_, md, _, _, _, _, _, _, _, _}: md
 
-def UPat.arg(u: UPat) -> Maybe<&2, Arg>:
-  match u:
-    case UPat{_, _, a, _, _, _, _, _, _, _}: a
-
-def UPat.name(u: UPat) -> Maybe<&2, String>:
-  match u:
-    case UPat{_, _, _, n, _, _, _, _, _, _}: n
-
-def UPat.src_in(u: UPat) -> SrcArg:
-  match u:
-    case UPat{_, _, _, _, si, _, _, _, _, _}: si
-
 def UPat.src(u: UPat) -> List<&2, UpAlt>:
   match u:
     case UPat{_, _, _, _, _, s, _, _, _, _}: s
@@ -1676,10 +1317,6 @@ def UPat.src(u: UPat) -> List<&2, UpAlt>:
 def UPat.is_any(u: UPat) -> Bool:
   match u:
     case UPat{_, _, _, _, _, _, b, _, _, _}: b
-
-def UPat.strict_length(u: UPat) -> Bool:
-  match u:
-    case UPat{_, _, _, _, _, _, _, b, _, _}: b
 
 def UPat.required_len(u: UPat) -> U32:
   match u:
@@ -1732,9 +1369,6 @@ def Arena.put(+ar: Arena, +node: Node) -> Arena:
 def intern.put(+ar: Arena, +want: Node) -> Arena:
   Arena.put(ar, want)
 
-def intern.get(ar: Arena, hit: Maybe<&2, U32>) -> Maybe<&2, U32>:
-  hit
-
 def UOp.make.intern.put(+ar: Arena, hit: Maybe<&2, U32>, +want: Node) -> Arena:
   match hit:
     case Some{i}: ar
@@ -1752,7 +1386,7 @@ def UOp.make(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag) -> 
 def UOp.of.intern.put(+ar: Arena, hit: Maybe<&2, U32>, +want: Node) -> U32:
   match hit:
     case Some{i}: i
-    case None{}: U32.sub(Arena.next(ar), 1)
+    case None{}: U32.sub(Arena.n(ar), 1)
 
 # `Metadata` is helpers.py:293's `(name, backward)` record, and ops.py is where
 
@@ -1863,8 +1497,8 @@ def eq_upat(x: UPat, y: UPat) -> Bool:
       Bool.and(eq_opt_str(n1, n2),
       Bool.and(eq_in_src(si1, si2),
       Bool.and(eq_inalts(s1, s2),
-      Bool.and(eq_bool(y1, y2),
-      Bool.and(eq_bool(l1, l2),
+      Bool.and(Bool.not(Bool.xor(y1, y2)),
+      Bool.and(Bool.not(Bool.xor(l1, l2)),
                 U32.is_eq(r1, r2)))))))))
 
 def pintern.find.pick(hit: Bool, k: U32, +nxt: Maybe<&2, U32>) -> Maybe<&2, U32>:
@@ -1882,28 +1516,13 @@ def pintern.find(us: List<&2, UPat>, +k: U32, +want: UPat) -> Maybe<&2, U32>:
 def pintern.put(+pat: Pat, +want: UPat) -> Pat:
   Pat{List.append(&2, UPat, Pat.upats(pat), [want])}
 
-def pintern.of(pat: Pat, hit: Maybe<&2, U32>) -> U32:
-  match hit:
-    case Some{i}: i
-    case None{}: U32.from_nat(List.length(&2, UPat, Pat.upats(pat)))
-
-def Pat.of.put(pat: Pat, i: U32) -> PatFound:
-  PatFound{pat, i}
-
 type Metadata is Data:
   Metadata{name: String, backward: Bool}
 
 # the `metadata` property, ops.py:775, which is the one getter. Python returns
 
-def UOp.metadata(m: Maybe<&2, Metadata>) -> Maybe<&2, Metadata>:
-  m
-
 type Found is Data:
   Found{ar: Arena, i: U32}
-
-def Found.of(p: Arena & U32) -> Found:
-  (a, i) = p
-  Found{a, i}
 
 def Found.ar(f: Found) -> Arena:
   match f:
@@ -1949,11 +1568,6 @@ def Merge.go(nodes: List<&2, Node>, +ar: Arena, +map: List<&2, U32>) -> Merge:
           +f = UOp.new(ar, op, Merge.remap(map, src), arg, tag)
           Merge.go(t, Found.ar(f), List.append(&2, U32, map, [Found.i(f)]))
 
-def Arena.merge(+base: Arena, +other: Arena) -> Merge:
-  Merge.go(Arena.flat(other), base, Nil{})
-
-def Merge.at(+x: Merge, i: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, Merge.map(x), U32.to_nat(i)), 0)
 def UOp.new.shp.of(+ar: Arena, +made: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag, +depth: U32) -> Found:
   Found{made, UOp.of.shp(made, op, src, arg, tag, depth)}
 
@@ -1961,25 +1575,6 @@ def UOp.new.shp(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag, 
   UOp.new.shp.of(ar, UOp.make.shp(ar, op, src, arg, tag, depth), op, src, arg, tag, depth)
 
 # The syntactic sugar of ops.py:557-737, in Python's order, and only the part
-def UOp.sink(ar: Arena, +srcs: List<&2, U32>) -> Found:
-  UOp.new(ar, OpsSINK{}, srcs, ANone{}, TNone{})
-
-# alu -- ops.py:630. `UOp(op, src=(self, *src), kwargs)`
-def UOp.alu(ar: Arena, +op: Op, +srcs: List<&2, U32>) -> Found:
-  UOp.new(ar, op, srcs, ANone{}, TNone{})
-
-# `where` -- mixin/elementwise.py:426, `self.alu(Ops.WHERE, x, y)`, i.e.
-def UOp.where(ar: Arena, +cond: U32, +x: U32, +y: U32) -> Found:
-  UOp.new(ar, OpsWHERE{}, [cond, x, y], ANone{}, TNone{})
-
-# `valid` -- ops.py:664. `cond.where(self, self.const_like(Invalid))`, and for the CONST case
-def UOp.valid_of(ar: Arena, +self: U32, +inv: U32, +cond: U32) -> Found:
-  UOp.where(ar, cond, self, inv)
-
-# backedge -- ops.py:620. `UOp(Ops.BACKEDGE, src=(self, loop, cond))`
-def UOp.backedge(ar: Arena, +self: U32, +loop: U32, +cond: U32) -> Found:
-  UOp.new(ar, OpsBACKEDGE{}, [self, loop, cond], ANone{}, TNone{})
-
 # after -- ops.py:621. `UOp(Ops.AFTER, src=(self,)+src, kwargs) if len(src) else self`
 def UOp.after.go(srcs: List<&2, U32>, ar: Arena, self: U32, made: Found) -> Found:
   match srcs:
@@ -2025,39 +1620,20 @@ def UOp.replace.go(same: Bool, +new_op: Op, +new_src: List<&2, U32>, +new_arg: A
     case True{}: Found{ar, self}
     case False{}: UOp.new(ar, new_op, new_src, new_arg, new_tag)
 
-def UOp.replace.same.cur.op(new_op: Op, cur_op: Op, new_src: List<&2, U32>, cur_src: List<&2, U32>, new_arg: Arg, cur_arg: Arg, new_tag: Tag, cur_tag: Tag) -> Bool:
-  eq_op(new_op, cur_op)
-
-def UOp.replace.same.cur.src(new_op: Op, cur_op: Op, new_src: List<&2, U32>, cur_src: List<&2, U32>, new_arg: Arg, cur_arg: Arg, new_tag: Tag, cur_tag: Tag) -> Bool:
-  eq_u32(new_src, cur_src)
-
-def UOp.replace.same.cur.arg(new_op: Op, cur_op: Op, new_src: List<&2, U32>, cur_src: List<&2, U32>, new_arg: Arg, cur_arg: Arg, new_tag: Tag, cur_tag: Tag) -> Bool:
-  eq_arg(new_arg, cur_arg)
-
-def UOp.replace.same.cur.tag(new_op: Op, cur_op: Op, new_src: List<&2, U32>, cur_src: List<&2, U32>, new_arg: Arg, cur_arg: Arg, new_tag: Tag, cur_tag: Tag) -> Bool:
-  eq_tag(new_tag, cur_tag)
-
-def UOp.replace.all_same(same_op: Bool, same_src: Bool, same_arg: Bool, same_tag: Bool) -> Bool:
-  Bool.and(Bool.and(same_op, same_src), Bool.and(same_arg, same_tag))
-
 def UOp.replace(+ar: Arena, +self: U32, +mop: Maybe<&2, Op>, +msrc: Maybe<&2, List<&2, U32>>, +marg: Maybe<&2, Arg>, +mtag: Maybe<&2, Tag>) -> Found:
-  +cur_op = Arena.op(ar, self)
-  +cur_src = Arena.srcs(ar, self)
-  +cur_arg = Arena.arg(ar, self)
-  +cur_tag = Arena.tag(ar, self)
+  +cur_op = Node.op(Arena.node(ar, self))
+  +cur_src = Node.src(Arena.node(ar, self))
+  +cur_arg = Node.arg(Arena.node(ar, self))
+  +cur_tag = Node.tag(Arena.node(ar, self))
   +new_op = Maybe.default(&2, Op, mop, cur_op)
   +new_src = Maybe.default(&2, List<&2, U32>, msrc, cur_src)
   +new_arg = Maybe.default(&2, Arg, marg, cur_arg)
   +new_tag = Maybe.default(&2, Tag, mtag, cur_tag)
-  same_op = UOp.replace.same.cur.op(new_op, cur_op, new_src, cur_src, new_arg, cur_arg, new_tag, cur_tag)
-  same_src = UOp.replace.same.cur.src(new_op, cur_op, new_src, cur_src, new_arg, cur_arg, new_tag, cur_tag)
-  same_arg = UOp.replace.same.cur.arg(new_op, cur_op, new_src, cur_src, new_arg, cur_arg, new_tag, cur_tag)
-  same_tag = UOp.replace.same.cur.tag(new_op, cur_op, new_src, cur_src, new_arg, cur_arg, new_tag, cur_tag)
-  UOp.replace.go(UOp.replace.all_same(same_op, same_src, same_arg, same_tag), new_op, new_src, new_arg, new_tag, ar, self)
-
-# cast -- mixin/dtype.py:19. `return self if self.dtype == dt else self.alu(Ops.CAST, arg=dt)`.
-def UOp.cast(ar: Arena, self: U32, dt: S.Dt) -> Found:
-  UOp.new(ar, OpsCAST{}, [self], ADt{dt}, TNone{})
+  same_op = eq_op(new_op, cur_op)
+  same_src = eq_u32(new_src, cur_src)
+  same_arg = eq_arg(new_arg, cur_arg)
+  same_tag = eq_tag(new_tag, cur_tag)
+  UOp.replace.go(Bool.and(Bool.and(same_op, same_src), Bool.and(same_arg, same_tag)), new_op, new_src, new_arg, new_tag, ar, self)
 
 def UOp.replicate.go(+self: U32, n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -2067,16 +1643,6 @@ def UOp.replicate.go(+self: U32, n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
 def UOp.replicate(+self: U32, n: U32) -> List<&2, U32>:
   UOp.replicate.go(self, U32.to_nat(n), Nil{})
 
-# broadcast -- ops.py:612. `if count == 1: return self`; else `UOp(Ops.STACK,
-def UOp.broadcast.go(isone: Bool, ar: Arena, +self: U32, made: Found) -> Found:
-  match isone:
-    case True{}: Found{ar, self}
-    case False{}: made
-
-def UOp.broadcast(+ar: Arena, +self: U32, +count: U32) -> Found:
-  UOp.broadcast.go(U32.is_eq(count, 1), ar, self,
-    UOp.new(ar, OpsSTACK{}, UOp.replicate(self, count), ANone{}, TNone{}))
-
 # const -- ops.py:631. `UOp(Ops.CONST, arg=dtype.const(b), src=()).cast(dtype)`
 def UOp.const(ar: Arena, +v: Const) -> Found:
   UOp.new(ar, OpsCONST{}, Nil{}, APy{v}, TNone{})
@@ -2084,15 +1650,8 @@ def UOp.const(ar: Arena, +v: Const) -> Found:
 # `shape_to_shape_arg` -- ops.py:103-107, NEW to this file. Upstream:
 def shape_to_shape_arg.of(+ar: Arena, +made: Arena, n: Maybe<&2, U32>) -> Found:
   match n:
-    case Some{k}: UOp.const(made, CInt{H.i64_of_i32(k)})
+    case Some{k}: UOp.new(made, OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(k)}}, TNone{})
     case None{}: UOp.new(made, OpsSTACK{}, Nil{}, ANone{}, TNone{})
-
-def shape_to_shape_arg(+ar: Arena, n: Maybe<&2, U32>) -> U32:
-  Found.i(shape_to_shape_arg.of(ar, ar, n))
-
-# `src=(shape_to_shape_arg(...),)+UOp.device_range_src(device)` -- ops.py:829, :1187,
-def shape_arg.const(+ar: Arena, v: U32) -> Found:
-  UOp.const(ar, CInt{H.i64_of_i32(v)})
 
 type ShapeArg is Data:
   ShapeArg{ar: Arena, acc: List<&2, U32>}
@@ -2106,7 +1665,7 @@ def ShapeArg.acc(+s: ShapeArg) -> List<&2, U32>:
     case ShapeArg{ar, acc}: acc
 
 def shape_arg.push(+ar: Arena, acc: List<&2, U32>, v: U32) -> ShapeArg:
-  +c = shape_arg.const(ar, v)
+  +c = UOp.new(ar, OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(v)}}, TNone{})
   ShapeArg{Found.ar(c), List.append(&2, U32, acc, [Found.i(c)])}
 
 def shape_arg.go(ys: List<&2, U32>, +s: ShapeArg) -> Found:
@@ -2118,16 +1677,13 @@ def shape_arg.go(ys: List<&2, U32>, +s: ShapeArg) -> Found:
 
 def shape_arg_found(ar: Arena, ys: List<&2, U32>) -> Found:
   match ys:
-    case v <> Nil{}: shape_arg.const(ar, v)
+    case v <> Nil{}: UOp.new(ar, OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(v)}}, TNone{})
     case _: shape_arg.go(ys, ShapeArg{ar, Nil{}})
 
 def shape_arg(ar: Arena, ys: List<&2, U32>) -> U32:
   Found.i(shape_arg_found(ar, ys))
 
 # `src=(shape_to_shape_arg(...),)+UOp.device_range_src(device)` -- ops.py:829, :1187,
-def param_src(+ar: Arena, n: Maybe<&2, U32>) -> List<&2, U32>:
-  [shape_to_shape_arg(ar, n)]
-
 # `gates/../sizetosrc/paramsrc_probe.bend` over both spellings on one BUFFER:
 def UOp.new.param(+ar: Arena, +op: Op, n: Maybe<&2, U32>, arg: Arg, tag: Tag) -> Found:
   +f = shape_to_shape_arg.of(ar, ar, n)
@@ -2161,7 +1717,7 @@ def ParamArg.size.cast.op(op: Op, arg: Arg) -> Maybe<&2, U32>:
     case _: None{}
 
 def ParamArg.size.cast(+ar: Arena, +n: U32) -> Maybe<&2, U32>:
-  ParamArg.size.cast.op(Node.op(Arena.node(ar, Arena.src0(ar, n))), Arena.arg(ar, Arena.src0(ar, n)))
+  ParamArg.size.cast.op(Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, n)), U32.to_nat(0)), 0))), Node.arg(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, n)), U32.to_nat(0)), 0))))
 
 def ParamArg.size.alt(m: Maybe<&2, U32>, +ar: Arena, +n: U32) -> Maybe<&2, U32>:
   match m:
@@ -2169,17 +1725,10 @@ def ParamArg.size.alt(m: Maybe<&2, U32>, +ar: Arena, +n: U32) -> Maybe<&2, U32>:
     case None{} : ParamArg.size.cast(ar, n)
 
 def ParamArg.size.of(+ar: Arena, self: U32, +n: U32) -> Maybe<&2, U32>:
-  ParamArg.size.alt(ParamArg.size.node(Node.op(Arena.node(ar, n)), Arena.arg(ar, n)), ar, n)
+  ParamArg.size.alt(ParamArg.size.node(Node.op(Arena.node(ar, n)), Node.arg(Arena.node(ar, n))), ar, n)
 
 def ParamArg.size(+ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  ParamArg.size.of(ar, self, Arena.src0(ar, self))
-
-# range -- ops.py:642. `UOp(Ops.RANGE, src=(sint_to_uop(end, dtype),)+src,
-def UOp.range_shaped(ar: Arena, +end: U32, +ids: List<&2, U32>, at: AxisType, depth: U32) -> Found:
-  UOp.new.shp(ar, OpsRANGE{}, [end], ARange{ids, at}, TNone{}, depth)
-
-def UOp.range_end(ar: Arena, +end: U32, +ids: List<&2, U32>, at: AxisType) -> Found:
-  UOp.range_shaped(ar, end, ids, at, 0)
+  ParamArg.size.of(ar, self, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0))
 
 # axis_id / axis_type -- ops.py:499-505 upstream, 502-508 at the pin. Both assert
 def UOp.axis_id(arg: Arg) -> Maybe<&2, List<&2, U32>>:
@@ -2194,7 +1743,7 @@ def UOp.axis_type(arg: Arg) -> Maybe<&2, AxisType>:
 
 # loop -- ops.py:644. `UOp(Ops.RANGE, src=(UOp(Ops.NOOP),), arg=(AxisType.WEAK, axis_id))`
 def UOp.loop.go(+made: Found, +axis_id: U32) -> Found:
-  UOp.range_end(Found.ar(made), Found.i(made), [axis_id], AXIS_WEAK{})
+  UOp.new.shp(Found.ar(made), OpsRANGE{}, [Found.i(made)], ARange{[axis_id], AXIS_WEAK{}}, TNone{}, 0)
 
 def UOp.loop(+ar: Arena, axis_id: U32) -> Found:
   UOp.loop.go(UOp.new(ar, OpsNOOP{}, Nil{}, ANone{}, TNone{}), axis_id)
@@ -2228,7 +1777,7 @@ def Arena.push_srcs(+srcs: List<&2, U32>, st: List<&2, Frame>) -> List<&2, Frame
 
 def Topo.srcs_of(ar: Arena, +n: U32, calls: Bool) -> List<&2, U32>:
   match calls:
-    case True{}: Arena.srcs(ar, n)
+    case True{}: Node.src(Arena.node(ar, n))
     case False{}: Arena.src_without_body(ar, n)
 
 def Topo.push.srcs(ar: Arena, +n: U32, t: Topo) -> List<&2, U32>:
@@ -2264,19 +1813,16 @@ def Topo.cache_of(t: Topo) -> List<&2, U32>:
   match t:
     case Topo{cache, stack, calls}: cache
 
-def Arena.edges.f(e: U32, nd: Node) -> U32:
-  U32.add(e, U32.from_nat(List.length(&2, U32, Node.src(nd))))
-
 def Arena.edges.go(ns: List<&2, Node>, acc: U32) -> U32:
   match ns:
     case Nil{}: acc
-    case nd <> t: Arena.edges.go(t, U32.add(acc, Arena.edges.f(0, nd)))
+    case nd <> t: Arena.edges.go(t, U32.add(acc, U32.add(0, U32.from_nat(List.length(&2, U32, Node.src(nd))))))
 
 def Arena.edges(ar: Arena) -> U32:
   Arena.edges.go(Arena.rev(ar), 0)
 
 def Arena.budget(+ar: Arena) -> Nat:
-  U32.to_nat(U32.add(Arena.next(ar), Arena.edges(ar)))
+  U32.to_nat(U32.add(Arena.n(ar), Arena.edges(ar)))
 
 def toposort(fuel: Nat, +ar: Arena, t: Topo) -> List<&2, U32>:
   match fuel:
@@ -2286,12 +1832,6 @@ def toposort(fuel: Nat, +ar: Arena, t: Topo) -> List<&2, U32>:
 def UOp.toposort(fuel: Nat, +ar: Arena, self: U32) -> List<&2, U32>:
   toposort(fuel, ar, Topo.push(ar, self, Topo.empty()))
 
-def UOp.topovisit(fuel: Nat, +ar: Arena, self: U32) -> List<&2, U32>:
-  UOp.toposort(fuel, ar, self)
-
-def UOp.toposort_nocalls(fuel: Nat, +ar: Arena, self: U32) -> List<&2, U32>:
-  toposort(fuel, ar, Topo{Nil{}, List.append(&2, Frame, Nil{}, [Frame{self, False{}}]), False{}})
-
 # the backward slice -- ops.py:280, :286, :289. three defs, one walk.
 def bsl.go(+self: U32, xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
@@ -2299,7 +1839,7 @@ def bsl.go(+self: U32, xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
     case +h <> t: bsl.go(self, t, Bool.pick(List<&2, U32>, U32.is_eq(h, self), acc, List.append(&2, U32, acc, [h])))
 
 def UOp.backward_slice(fuel: Nat, +ar: Arena, +self: U32) -> List<&2, U32>:
-  bsl.go(self, UOp.toposort_nocalls(fuel, ar, self), Nil{})
+  bsl.go(self, toposort(fuel, ar, Topo{Nil{}, List.append(&2, Frame, Nil{}, [Frame{self, False{}}]), False{}}), Nil{})
 
 def UOp.backward_slice_with_self(fuel: Nat, +ar: Arena, +self: U32) -> List<&2, U32>:
   self <> UOp.backward_slice(fuel, ar, self)
@@ -2413,23 +1953,6 @@ def early_of(+pat: Pat, s: SrcArg, custom: Maybe<&2, List<&2, Op>>, alts: List<&
     case Some{ers}: ers
     case None{}: early_scan(pat, s, alts)
 
-# `dtype` -- ops.py:1480. `self.match_dtype[0] if ... else dtypes.void`.
-def dt_head.of.head(h: Maybe<&2, S.Dt>) -> S.Dt:
-  match h:
-    case Some{d}: d
-    case None{}: S.void()
-
-def dt_head.of(md: Maybe<&2, List<&2, S.Dt>>) -> S.Dt:
-  match md:
-    case Some{ds}: dt_head.of.head(List.head(&2, S.Dt, ds))
-    case None{}: S.void()
-
-def UPat.dtype(u: UPat) -> S.Dt:
-  dt_head.of(UPat.match_dtype(u))
-
-def prepend(self: U32, src: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, [self], src)
-
 # `named` -- ops.py:1485. Every field is carried across, and `not
 def UPat.of.miss(+pat: Pat, want: UPat) -> PatFound:
   PatFound{pintern.put(pat, want), U32.from_nat(List.length(&2, UPat, Pat.upats(pat)))}
@@ -2458,10 +1981,6 @@ def UPat.of(
            early_of(pat, src, custom_early_reject, alts_of(src))}
   UPat.of.put(pat, u)
 
-def UPat.named.put(u: UPat, name: String, pat: Pat) -> PatFound:
-  match u:
-    case UPat{op, md, arg, _, si, _, any, sl, _, _}: UPat.of(
-      pat, op, md, si, arg, Some{name}, Bool.not(sl), None{}, any)
 def opt_dts.one(dt: Maybe<&2, S.Dt>) -> Maybe<&2, List<&2, S.Dt>>:
   match dt:
     case Some{d}: Some{[d]}
@@ -2470,129 +1989,13 @@ def opt_dts.one(dt: Maybe<&2, S.Dt>) -> Maybe<&2, List<&2, S.Dt>>:
 def opt_dts(dt: Maybe<&2, S.Dt>) -> Maybe<&2, List<&2, S.Dt>>:
   opt_dts.one(dt)
 
-def UPat.var(pat: Pat, name: Maybe<&2, String>, dt: Maybe<&2, S.Dt>) -> PatFound:
-  UPat.of(pat, None{}, opt_dts(dt), SNone{}, None{}, name, False{}, None{}, False{})
-
-def UPat.named.of(hit: Maybe<&2, UPat>, name: String, pat: Pat) -> PatFound:
-  match hit:
-    case Some{u}: UPat.named.put(u, name, pat)
-    case None{}: UPat.var(pat, Some{name}, None{})
-
-def UPat.named(+pat: Pat, k: U32, name: String) -> PatFound:
-  UPat.named.of(List.get(&2, UPat, Pat.upats(pat), U32.to_nat(k)), name, pat)
-
 # `any` / `or_casted` / `or_bitcasted` / `or_after` -- ops.py:1487-1493.
 
 def UPat.any(pat: Pat, src: List<&2, U32>) -> PatFound:
   UPat.of(pat, None{}, None{}, STuple{src}, None{}, None{}, False{}, None{}, True{})
-def UPat.or_any.pair(chosen: U32, +wrapped: PatFound) -> PatFound:
-  UPat.any(PatFound.pat(wrapped), [chosen, PatFound.i(wrapped)])
-def or_pick(pat: Pat, k: U32, name: Maybe<&2, String>) -> U32:
-  match name:
-    case None{}: k
-    case Some{nm}: PatFound.i(UPat.named(pat, k, nm))
-def UPat.or_any.wrap(pat: Pat, k: U32, name: Maybe<&2, String>, wrap: Op, any_len: Bool) -> PatFound:
-  UPat.of(pat, Some{[wrap]}, None{}, STuple{[k]}, None{}, name, any_len, None{}, False{})
-
-def UPat.or_any(+pat: Pat, +k: U32, +name: Maybe<&2, String>, wrap: Op, any_len: Bool) -> PatFound:
-  UPat.or_any.pair(or_pick(pat, k, name), UPat.or_any.wrap(pat, k, name, wrap, any_len))
-
-def UPat.or_casted(pat: Pat, k: U32, name: Maybe<&2, String>) -> PatFound:
-  UPat.or_any(pat, k, name, OpsCAST{}, False{})
-
-def UPat.or_bitcasted(pat: Pat, k: U32, name: Maybe<&2, String>) -> PatFound:
-  UPat.or_any(pat, k, name, OpsBITCAST{}, False{})
-
-def UPat.or_after(pat: Pat, k: U32, name: Maybe<&2, String>) -> PatFound:
-  UPat.or_any(pat, k, name, OpsAFTER{}, True{})
-
 # `var` / `cvar` / `const` -- ops.py:1495-1501. `@functools.cache` is the intern
 
-def UPat.cvar(pat: Pat, name: Maybe<&2, String>, dt: Maybe<&2, S.Dt>, arg: Maybe<&2, Arg>) -> PatFound:
-  UPat.of(pat, Some{[OpsCONST{}]}, opt_dts(dt), SNone{}, arg, name, False{}, None{}, False{})
-
-def UPat.const(pat: Pat, b: Const, dt: Maybe<&2, S.Dt>) -> PatFound:
-  UPat.of(pat, Some{[OpsCONST{}]}, opt_dts(dt), SNone{}, Some{APy{b}}, None{}, False{}, None{}, False{})
-
 # The one-src sugar -- ops.py:1504-1522. Each is `UPat.of` with a fixed `op` and
-
-def UPat.f(pat: Pat, k: U32, op: Op) -> PatFound:
-  UPat.of(pat, Some{[op]}, None{}, STuple{[k]}, None{}, None{}, False{}, None{}, False{})
-
-def UPat.sink(pat: Pat, srcs: List<&2, U32>) -> PatFound:
-  UPat.of(pat, Some{[OpsSINK{}]}, None{}, STuple{srcs}, None{}, None{}, False{}, None{}, False{})
-
-def UPat.index(pat: Pat, k: U32, srcs: List<&2, U32>) -> PatFound:
-  UPat.of(pat, Some{[OpsINDEX{}]}, None{}, STuple{prepend(k, srcs)}, None{}, None{}, False{}, None{}, False{})
-
-def UPat.load(pat: Pat, k: U32, srcs: List<&2, U32>) -> PatFound:
-  UPat.of(pat, Some{[OpsLOAD{}]}, None{}, STuple{prepend(k, srcs)}, None{}, None{}, False{}, None{}, False{})
-
-def UPat.store(pat: Pat, k: U32, srcs: List<&2, U32>) -> PatFound:
-  UPat.of(pat, Some{[OpsSTORE{}]}, None{}, STuple{prepend(k, srcs)}, None{}, None{}, False{}, None{}, False{})
-
-def UPat.end(pat: Pat, k: U32, srcs: List<&2, U32>) -> PatFound:
-  UPat.of(pat, Some{[OpsEND{}]}, None{}, STuple{prepend(k, srcs)}, None{}, None{}, False{}, None{}, False{})
-
-def UPat.backedge(pat: Pat, k: U32, loop: U32, cond: U32) -> PatFound:
-  UPat.of(pat, Some{[OpsBACKEDGE{}]}, None{}, STuple{[k, loop, cond]}, None{}, None{}, False{}, None{}, False{})
-
-# `reduce` -- ops.py:1516. `arg = kwargs.pop('arg', None); if isinstance(arg, Ops):
-def UPat.reduce.md(u: UPat, arg: Maybe<&2, Arg>, k: U32, srcs: List<&2, U32>, pat: Pat) -> PatFound:
-  match u:
-    case UPat{_, md, _, _, _, _, _, _, _, _}: UPat.of(
-      pat, Some{[OpsREDUCE{}]}, md, STuple{prepend(k, srcs)}, arg, None{}, False{}, None{}, False{})
-
-def UPat.reduce.put(hit: Maybe<&2, UPat>, arg: Maybe<&2, Arg>, k: U32, srcs: List<&2, U32>, pat: Pat) -> PatFound:
-  match hit:
-    case Some{u}: UPat.reduce.md(u, arg, k, srcs, pat)
-    case None{}: UPat.var(pat, None{}, None{})
-
-def UPat.reduce.of(+pat: Pat, +k: U32, srcs: List<&2, U32>, arg: Maybe<&2, Arg>) -> PatFound:
-  UPat.reduce.put(List.get(&2, UPat, Pat.upats(pat), U32.to_nat(k)), arg, k, srcs, pat)
-
-def UPat.reduce(+pat: Pat, k: U32, srcs: List<&2, U32>, rop: Op, ax: U32) -> PatFound:
-  UPat.reduce.of(pat, k, srcs, Some{AReduce{rop, ax}})
-
-# `cast` -- ops.py:1510. The short-circuit `if dtype is not None and
-def UPat.bitcast.put(pat: Pat, u: UPat, dt: Maybe<&2, S.Dt>, k: U32) -> PatFound:
-  match u:
-    case UPat{_, _, _, _, _, _, _, _, _, _}: UPat.of(
-      pat, Some{[OpsBITCAST{}]}, opt_dts(dt), STuple{[k]}, None{}, None{}, False{}, None{}, False{})
-
-def UPat.cast.same(same: Bool, +u: UPat, +dt: Maybe<&2, S.Dt>, k: U32, pat: Pat) -> PatFound:
-  match same:
-    case True{}: PatFound{pat, k}
-    case False{}: UPat.bitcast.put(pat, u, dt, k)
-def is_same_dt.of(want: Maybe<&2, List<&2, S.Dt>>, got: Maybe<&2, List<&2, S.Dt>>) -> Bool:
-  match want:
-    case Some{w}:
-      match got:
-        case Some{g}: eq_dt_list(w, g)
-        case None{}: False{}
-    case None{}: False{}
-
-def is_same_dt(md: Maybe<&2, List<&2, S.Dt>>, +dt: Maybe<&2, S.Dt>) -> Bool:
-  is_same_dt.of(opt_dts(dt), md)
-
-def UPat.cast.md(+u: UPat, +dt: Maybe<&2, S.Dt>, k: U32, pat: Pat) -> PatFound:
-  UPat.cast.same(is_same_dt(UPat.match_dtype(u), dt), u, dt, k, pat)
-
-def UPat.cast.of(hit: Maybe<&2, UPat>, dt: Maybe<&2, S.Dt>, k: U32, pat: Pat) -> PatFound:
-  match hit:
-    case Some{u}: UPat.cast.md(u, dt, k, pat)
-    case None{}: UPat.var(pat, None{}, None{})
-
-def UPat.cast(+pat: Pat, +k: U32, dt: Maybe<&2, S.Dt>) -> PatFound:
-  UPat.cast.of(List.get(&2, UPat, Pat.upats(pat), U32.to_nat(k)), dt, k, pat)
-
-def UPat.bitcast.of(hit: Maybe<&2, UPat>, dt: Maybe<&2, S.Dt>, k: U32, pat: Pat) -> PatFound:
-  match hit:
-    case Some{u}: UPat.bitcast.put(pat, u, dt, k)
-    case None{}: UPat.var(pat, None{}, None{})
-
-def UPat.bitcast(+pat: Pat, +k: U32, dt: Maybe<&2, S.Dt>) -> PatFound:
-  UPat.bitcast.of(List.get(&2, UPat, Pat.upats(pat), U32.to_nat(k)), dt, k, pat)
 
 # `broadcast` -- ops.py:1519. `src=self` is a UPat, not a tuple, so this is the
 def UPat.broadcast.put(pat: Pat, u: UPat, k: U32) -> PatFound:
@@ -2603,38 +2006,21 @@ def UPat.broadcast.put(pat: Pat, u: UPat, k: U32) -> PatFound:
 def UPat.broadcast.of(hit: Maybe<&2, UPat>, +k: U32, pat: Pat) -> PatFound:
   match hit:
     case Some{u}: UPat.broadcast.put(pat, u, k)
-    case None{}: UPat.var(pat, None{}, None{})
+    case None{}: UPat.of(pat, None{}, opt_dts(None{}), SNone{}, None{}, None{}, False{}, None{}, False{})
 
 def UPat.broadcast(+pat: Pat, +k: U32) -> PatFound:
   UPat.broadcast.of(List.get(&2, UPat, Pat.upats(pat), U32.to_nat(k)), k, pat)
-
-# `after` -- ops.py:1520
-def UPat.after.put(pat: Pat, u: UPat, k: U32, srcs: List<&2, U32>) -> PatFound:
-  match u:
-    case UPat{_, md, _, _, _, _, _, _, _, _}: UPat.of(
-      pat, Some{[OpsAFTER{}]}, md, STuple{prepend(k, srcs)}, None{}, None{}, False{}, None{}, False{})
-
-def UPat.after.of(hit: Maybe<&2, UPat>, +k: U32, +srcs: List<&2, U32>, pat: Pat) -> PatFound:
-  match hit:
-    case Some{u}: UPat.after.put(pat, u, k, srcs)
-    case None{}: UPat.var(pat, None{}, None{})
-
-def UPat.after(+pat: Pat, +k: U32, srcs: List<&2, U32>) -> PatFound:
-  UPat.after.of(List.get(&2, UPat, Pat.upats(pat), U32.to_nat(k)), k, srcs, pat)
 
 # `alu` -- ops.py:1531.
 def UPat.alu.src.of(pat: Pat, comm: Bool, op: Op, +k: U32, other: U32, md: Maybe<&2, List<&2, S.Dt>>) -> PatFound:
   match comm:
     case True{}: UPat.of(pat, Some{[op]}, md, SList{[k, other]}, None{}, None{}, False{}, None{}, False{})
     case False{}: UPat.of(pat, Some{[op]}, md, STuple{[k, other]}, None{}, None{}, False{}, None{}, False{})
-def is_one_of(op: Op, want: Op) -> Bool:
-  U32.is_eq(Ops.value(op), Ops.value(want))
-
 def is_comm(+op: Op) -> Bool:
-  Bool.or(is_one_of(op, OpsADD{}), Bool.or(is_one_of(op, OpsMUL{}),
-  Bool.or(is_one_of(op, OpsMAX{}), Bool.or(is_one_of(op, OpsAND{}),
-  Bool.or(is_one_of(op, OpsOR{}), Bool.or(is_one_of(op, OpsXOR{}),
-  Bool.or(is_one_of(op, OpsCMPEQ{}), is_one_of(op, OpsCMPNE{}))))))))
+  Bool.or(U32.is_eq(Ops.value(op), Ops.value(OpsADD{})), Bool.or(U32.is_eq(Ops.value(op), Ops.value(OpsMUL{})),
+  Bool.or(U32.is_eq(Ops.value(op), Ops.value(OpsMAX{})), Bool.or(U32.is_eq(Ops.value(op), Ops.value(OpsAND{})),
+  Bool.or(U32.is_eq(Ops.value(op), Ops.value(OpsOR{})), Bool.or(U32.is_eq(Ops.value(op), Ops.value(OpsXOR{})),
+  Bool.or(U32.is_eq(Ops.value(op), Ops.value(OpsCMPEQ{})), U32.is_eq(Ops.value(op), Ops.value(OpsCMPNE{})))))))))
 
 def UPat.alu.src(+pat: Pat, md: Maybe<&2, List<&2, S.Dt>>, +op: Op, +k: U32, other: U32) -> PatFound:
   UPat.alu.src.of(pat, is_comm(op), op, k, other, md)
@@ -2665,7 +2051,7 @@ def UPat.alu.put(+pat: Pat, u: UPat, +op: Op, +k: U32, +other: U32) -> PatFound:
 def UPat.alu.of(hit: Maybe<&2, UPat>, op: Op, +k: U32, +other: U32, pat: Pat) -> PatFound:
   match hit:
     case Some{u}: UPat.alu.put(pat, u, op, k, other)
-    case None{}: UPat.var(pat, None{}, None{})
+    case None{}: UPat.of(pat, None{}, opt_dts(None{}), SNone{}, None{}, None{}, False{}, None{}, False{})
 
 def UPat.alu(+pat: Pat, +k: U32, op: Op, other: U32) -> PatFound:
   UPat.alu.of(List.get(&2, UPat, Pat.upats(pat), U32.to_nat(k)), op, k, other, pat)
@@ -2717,20 +2103,12 @@ def pm_when.of(b: Bool, v: Verdict) -> Verdict:
 def pm_when(b: Bool, v: Verdict) -> Verdict:
   pm_when.of(b, v)
 
-def op_is(ar: Arena, self: U32, want: Op) -> Bool:
-  eq_op(Arena.op(ar, self), want)
-
-def pm_r_sink(ar: Arena, self: U32) -> Verdict:
-  pm_when(op_is(ar, self, OpsSINK{}), VTrue{})
 def pm_r_cast(+ar: Arena, +self: U32) -> Verdict:
-  pm_when(Bool.or(op_is(ar, self, OpsCAST{}), op_is(ar, self, OpsBITCAST{})), VTrue{})
-def pm_r_noop(ar: Arena, self: U32) -> Verdict:
-  pm_when(op_is(ar, self, OpsNOOP{}), VTrue{})
-
+  pm_when(Bool.or(eq_op(Node.op(Arena.node(ar, self)), OpsCAST{}), eq_op(Node.op(Arena.node(ar, self)), OpsBITCAST{})), VTrue{})
 def pm_dispatch(tag: U32, ar: Arena, self: U32) -> Verdict:
   match tag:
-    case 0: pm_r_sink(ar, self)
-    case 1: pm_r_noop(ar, self)
+    case 0: pm_when(eq_op(Node.op(Arena.node(ar, self)), OpsSINK{}), VTrue{})
+    case 1: pm_when(eq_op(Node.op(Arena.node(ar, self)), OpsNOOP{}), VTrue{})
     case 2: pm_r_cast(ar, self)
     case _: VSkip{}
 
@@ -2739,8 +2117,6 @@ def pm_try.go(ok: Bool, tag: U32, ar: Arena, self: U32) -> Verdict:
     case True{}: pm_dispatch(tag, ar, self)
     case False{}: VSkip{}
 
-def pm_try.of(claimed: Bool, early: Bool, tag: U32, ar: Arena, self: U32) -> Verdict:
-  pm_try.go(Bool.and(claimed, early), tag, ar, self)
 def op_in.go(ops: List<&2, Op>, +want: U32, hit: Bool) -> Bool:
   match ops:
     case Nil{}: hit
@@ -2752,17 +2128,14 @@ def op_in.go(ops: List<&2, Op>, +want: U32, hit: Bool) -> Bool:
 def op_in(ops: List<&2, Op>, +want: Op) -> Bool:
   op_in.go(ops, Ops.value(want), False{})
 
-def pm_claimed(ops: List<&2, Op>, ar: Arena, self: U32) -> Bool:
-  op_in(ops, Arena.op(ar, self))
-
 # `any(x.op in ops for x in self.backward_slice)` -- ops.py:289. Python's comment
 def op_in_bsl.go(+ar: Arena, +want: List<&2, Op>, xs: List<&2, U32>, acc: Bool) -> Bool:
   match xs:
     case Nil{}: acc
-    case h <> t: op_in_bsl.go(ar, want, t, Bool.or(acc, op_in(want, Arena.op(ar, h))))
+    case h <> t: op_in_bsl.go(ar, want, t, Bool.or(acc, op_in(want, Node.op(Arena.node(ar, h)))))
 
 def UOp.op_in_backward_slice_with_self(fuel: Nat, +ar: Arena, +self: U32, +want: List<&2, Op>) -> Bool:
-  Bool.or(op_in(want, Arena.op(ar, self)), op_in_bsl.go(ar, want, UOp.backward_slice(fuel, ar, self), False{}))
+  Bool.or(op_in(want, Node.op(Arena.node(ar, self))), op_in_bsl.go(ar, want, UOp.backward_slice(fuel, ar, self), False{}))
 
 def pm_early.go(+have: List<&2, Op>, rej: List<&2, Op>) -> Bool:
   match rej:
@@ -2775,24 +2148,21 @@ def pm_ler.fold(ns: List<&2, Nat>, +ar: Arena, +self: U32, acc: List<&2, Op>) ->
   match ns:
     case Nil{}: acc
     case n <> t: pm_ler.fold(t, ar, self,
-      List.append(&2, Op, acc, [Arena.op(ar, Arena.src(ar, self, U32.from_nat(n)))]))
+      List.append(&2, Op, acc, [Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(U32.from_nat(n))), 0)))]))
 
 def pm_ler(+ar: Arena, +self: U32) -> List<&2, Op>:
-  pm_ler.put(pm_ler.fold(List.range(U32.to_nat(Arena.nsrc(ar, self))), ar, self, Nil{}))
+  pm_ler.put(pm_ler.fold(List.range(U32.to_nat(U32.from_nat(List.length(&2, U32, Node.src(Arena.node(ar, self)))))), ar, self, Nil{}))
 
 def pm_early(ts: PMEntrys, ar: Arena, self: U32, rej: List<&2, Op>) -> Bool:
   pm_early.go(pm_ler(ar, self), rej)
 
 def pm_try(ts: PMEntrys, +ar: Arena, +self: U32, +e: PMEntry) -> Verdict:
-  pm_try.of(pm_claimed(PMEntry.ops(e), ar, self), pm_early(ts, ar, self, PMEntry.rej(e)), PMEntry.tag(e), ar, self)
+  pm_try.go(Bool.and(op_in(PMEntry.ops(e), Node.op(Arena.node(ar, self))), pm_early(ts, ar, self, PMEntry.rej(e))), PMEntry.tag(e), ar, self)
 
 def pm_scan(+ts: PMEntrys, +ar: Arena, +self: U32, todo: List<&2, PMEntry>, acc: Verdict) -> Verdict:
   match todo:
     case Nil{}: acc
     case e <> t: pm_scan(ts, ar, self, t, pm_keep(acc, pm_try(ts, ar, self, e)))
-
-def pm_rewrite(+ts: PMEntrys, ar: Arena, self: U32) -> Verdict:
-  pm_scan(ts, ar, self, PMEntrys.es(ts), VSkip{})
 
 type Aa is Data:
   Aa{b: U32, v: U32}
@@ -2802,9 +2172,6 @@ type CallifyCtx is Data:
 
 def CallifyCtx.of(replacements: List<&2, U32>, allocs: List<&2, Aa>, views: List<&2, U32>, stores: List<&2, U32>) -> CallifyCtx:
   CallifyCtx{replacements, allocs, views, stores}
-
-def callify_ctx() -> CallifyCtx:
-  CallifyCtx.of(Nil{}, Nil{}, Nil{}, Nil{})
 
 def CallifyCtx.replacements(x: CallifyCtx) -> List<&2, U32>:
   match x:
@@ -2822,14 +2189,6 @@ def CallifyCtx.stores(x: CallifyCtx) -> List<&2, U32>:
   match x:
     case CallifyCtx{replacements, allocs, views, stores}: stores
 
-def Aa.b(x: Aa) -> U32:
-  match x:
-    case Aa{b, v}: b
-
-def Aa.v(x: Aa) -> U32:
-  match x:
-    case Aa{b, v}: v
-
 def ag_pick(hit: Bool, acc: Maybe<&2, U32>, v: U32) -> Maybe<&2, U32>:
   match hit:
     case True{} : Some{v}
@@ -2839,9 +2198,6 @@ def ag_go(+as: List<&2, Aa>, +b: U32, acc: Maybe<&2, U32>) -> Maybe<&2, U32>:
   match as:
     case Nil{}       : acc
     case Aa{j, v} <> t: ag_go(t, b, ag_pick(U32.is_eq(j, b), acc, v))
-
-def aa_get(+c: CallifyCtx, +b: U32) -> Maybe<&2, U32>:
-  ag_go(CallifyCtx.allocs(c), b, None{})
 
 def ap_tail(found: Bool, +b: U32, +v: U32) -> List<&2, Aa>:
   match found:
@@ -2905,7 +2261,7 @@ def pm_r_cast_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
   Some{self}
 
 def pm_r_noop_m(+ctx: CTX, ar: Arena, self: U32) -> Maybe<&2, U32>:
-  Some{Arena.src(ar, self, 0)}
+  Some{Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0)}
 
 def pm_r_param_m.slot(arg: Arg) -> U32:
   match arg:
@@ -2921,7 +2277,7 @@ def pm_r_param_m.go(slot: U32, +ctx: CTX) -> Maybe<&2, U32>:
     case _ CCallify{c}: None{}
 
 def pm_r_param_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  pm_r_param_m.go(pm_r_param_m.slot(Arena.arg(ar, self)), ctx)
+  pm_r_param_m.go(pm_r_param_m.slot(Node.arg(Arena.node(ar, self))), ctx)
 
 def pm_r_alloc_m.at.go(xs: List<&2, U32>, n: Nat) -> Maybe<&2, U32>:
   match xs:
@@ -2958,7 +2314,7 @@ def tag_is_none(t: Tag) -> Bool:
 
 # TAG 40 -- ops.py:1873 symbol=pm_drop_after. `pm_drop_after`:
 def pm_r_drop_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  Some{Arena.src(ar, self, 0)}
+  Some{Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0)}
 
 # TAG 42 -- ops.py:1864 symbol=_pm_resolve_params. `_pm_resolve_params`:
 def pm_r_rp_m.slot(arg: Arg) -> U32:
@@ -2974,7 +2330,7 @@ def pm_r_rp_m.at(+ctx: CTX, slot: U32) -> Maybe<&2, U32>:
     case CCallify{c} _: None{}
 
 def pm_r_rp_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  pm_r_rp_m.at(ctx, pm_r_rp_m.slot(Arena.arg(ar, self)))
+  pm_r_rp_m.at(ctx, pm_r_rp_m.slot(Node.arg(Arena.node(ar, self))))
 
 def pm_dispatch_m(tag: U32, ar: Arena, self: U32, +ctx: CTX) -> Maybe<&2, U32>:
   match tag:
@@ -2992,11 +2348,8 @@ def pm_try_m.go(ok: Bool, tag: U32, ar: Arena, self: U32, +ctx: CTX) -> Maybe<&2
     case True{}: pm_dispatch_m(tag, ar, self, ctx)
     case False{}: None{}
 
-def pm_try_m.of(claimed: Bool, early: Bool, tag: U32, ar: Arena, self: U32, ctx: CTX) -> Maybe<&2, U32>:
-  pm_try_m.go(Bool.and(claimed, early), tag, ar, self, ctx)
-
 def pm_try_m(ts: PMEntrys, +ar: Arena, +self: U32, +e: PMEntry, +ctx: CTX) -> Maybe<&2, U32>:
-  pm_try_m.of(pm_claimed(PMEntry.ops(e), ar, self), pm_early(ts, ar, self, PMEntry.rej(e)), PMEntry.tag(e), ar, self, ctx)
+  pm_try_m.go(Bool.and(op_in(PMEntry.ops(e), Node.op(Arena.node(ar, self))), pm_early(ts, ar, self, PMEntry.rej(e))), PMEntry.tag(e), ar, self, ctx)
 
 def pm_scan_m(+ts: PMEntrys, +ar: Arena, +self: U32, todo: List<&2, PMEntry>, acc: Maybe<&2, U32>, +ctx: CTX) -> Maybe<&2, U32>:
   match todo:
@@ -3009,34 +2362,8 @@ def pm_scan_m(+ts: PMEntrys, +ar: Arena, +self: U32, todo: List<&2, PMEntry>, ac
 def pm_rewrite_m(+ts: PMEntrys, +ar: Arena, +self: U32, +ctx: CTX) -> Maybe<&2, U32>:
   pm_scan_m(ts, ar, self, PMEntrys.es(ts), None{}, ctx)
 
-# linearity. `ops.py:1565` symbol=PatternMatcher.rewrite and `ops.py:1663` symbol=TrackedPatternMatcher.rewrite type the pass's `ctx` as `ctx=None`, and each lambda
-def pm_r_tag_m.of(untagged: Bool, made: Found) -> Maybe<&2, Found>:
-  Bool.pick(Maybe<&2, Found>, untagged, None{}, Some{made})
-
 def pm_r_tag_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, Found>:
-  pm_r_tag_m.of(tag_is_none(Arena.tag(ar, self)),
-    UOp.new(ar, Arena.op(ar, self), Arena.srcs(ar, self), Arena.arg(ar, self), TNone{}))
-
-# TAG 43 -- ops.py:1863 symbol=_substitute. `_substitute`:
-def pm_sub_m.of(r: Sigma<&1, &1, Map<&2, U32>, _ => U32>, s: Sigma<&1, &1, Map<&2, U32>, _ => Bool>) -> Maybe<&2, U32>:
-  match r, s:
-    case Tuple{m, v}, Tuple{n, b}: Bool.pick(Maybe<&2, U32>, b, Some{v}, None{})
-
-def pm_sub_m(+ctx: Map<&2, U32>, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  pm_sub_m.of(Map.get(U32, 0, ctx, U32.show(self)), Map.has(&2, U32, ctx, U32.show(self)))
-
-# and each entry's three fields are `ops.py:1604`'s `[p, None, p.early_reject]`
-def pm_substitute() -> PMEntrys:
-  PMEntrys{[PMEntry{43, all_ops(), Nil{}}]}
-
-def pm_resolve_params() -> PMEntrys:
-  PMEntrys{[PMEntry{42, [OpsPARAM{}], Nil{}}]}
-
-def pm_remove_all_tags() -> PMEntrys:
-  PMEntrys{[PMEntry{41, all_ops(), Nil{}}]}
-
-def pm_drop_after_table() -> PMEntrys:
-  PMEntrys{[PMEntry{40, [OpsAFTER{}], Nil{}}]}
+  Bool.pick(Maybe<&2, Found>, tag_is_none(Node.tag(Arena.node(ar, self))), None{}, Some{UOp.new(ar, Node.op(Arena.node(ar, self)), Node.src(Arena.node(ar, self)), Node.arg(Arena.node(ar, self)), TNone{})})
 
 # order (ops.py:1618's `return ret` on the first non-None).
 def pm_try_f.go(ok: Bool, +ar: Arena, +self: U32, +ctx: CTX) -> Maybe<&2, Found>:
@@ -3044,11 +2371,8 @@ def pm_try_f.go(ok: Bool, +ar: Arena, +self: U32, +ctx: CTX) -> Maybe<&2, Found>
     case True{}: pm_r_tag_m(ctx, ar, self)
     case False{}: None{}
 
-def pm_try_f.of(claimed: Bool, early: Bool, +ar: Arena, +self: U32, +ctx: CTX) -> Maybe<&2, Found>:
-  pm_try_f.go(Bool.and(claimed, early), ar, self, ctx)
-
 def pm_try_f(ts: PMEntrys, +ar: Arena, +self: U32, +e: PMEntry, +ctx: CTX) -> Maybe<&2, Found>:
-  pm_try_f.of(pm_claimed(PMEntry.ops(e), ar, self), pm_early(ts, ar, self, PMEntry.rej(e)), ar, self, ctx)
+  pm_try_f.go(Bool.and(op_in(PMEntry.ops(e), Node.op(Arena.node(ar, self))), pm_early(ts, ar, self, PMEntry.rej(e))), ar, self, ctx)
 
 def pm_scan_f(+ts: PMEntrys, +ar: Arena, +self: U32, todo: List<&2, PMEntry>, acc: Maybe<&2, Found>, +ctx: CTX) -> Maybe<&2, Found>:
   match todo:
@@ -3058,46 +2382,43 @@ def pm_scan_f(+ts: PMEntrys, +ar: Arena, +self: U32, todo: List<&2, PMEntry>, ac
         case Some{value}: acc
         case None{}: pm_scan_f(ts, ar, self, t, pm_try_f(ts, ar, self, e, ctx), ctx)
 
-def pm_rewrite_f(+ts: PMEntrys, +ar: Arena, +self: U32, +ctx: CTX) -> Maybe<&2, Found>:
-  pm_scan_f(ts, ar, self, PMEntrys.es(ts), None{}, ctx)
-
 # ops.py:1609 is `if not early_reject.issubset(ler): continue`, so the rule FIRES
 def src_op(+ar: Arena, self: U32, n: U32, want: Op) -> Bool:
-  op_is(ar, Arena.src(ar, self, n), want)
+  eq_op(Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(n)), 0))), want)
 
 # `UPatCompileError` -- ops.py:1588 raises when a pattern's source cannot be read,
 def UOp.base.peel(+ar: Arena, +self: U32) -> Bool:
-  Bool.or(GroupOp.movement(Arena.op(ar, self)), eq_op(Arena.op(ar, self), OpsDETACH{}))
+  Bool.or(GroupOp.movement(Node.op(Arena.node(ar, self))), eq_op(Node.op(Arena.node(ar, self)), OpsDETACH{}))
 
 def UOp.base(fuel: Nat, +ar: Arena, +self: U32) -> U32:
   match fuel:
     case 0n: self
-    case 1n+p: UOp.base(p, ar, Bool.pick(U32, UOp.base.peel(ar, self), Arena.src(ar, self, 0), self))
+    case 1n+p: UOp.base(p, ar, Bool.pick(U32, UOp.base.peel(ar, self), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0), self))
 
 # `unsharded_base` -- ops.py:792. Python's second and third arms are `self.src[0]
 def UOp.unsharded_base.peel(+ar: Arena, +self: U32) -> Bool:
-  Bool.or(UOp.base.peel(ar, self), eq_op(Arena.op(ar, self), OpsUNSHARD{}))
+  Bool.or(UOp.base.peel(ar, self), eq_op(Node.op(Arena.node(ar, self)), OpsUNSHARD{}))
 
 def UOp.unsharded_base(fuel: Nat, +ar: Arena, +self: U32) -> U32:
   match fuel:
     case 0n: self
-    case 1n+p: UOp.unsharded_base(p, ar, Bool.pick(U32, UOp.unsharded_base.peel(ar, self), Arena.src(ar, self, 0), self))
+    case 1n+p: UOp.unsharded_base(p, ar, Bool.pick(U32, UOp.unsharded_base.peel(ar, self), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0), self))
 
 # `storage_base` -- ops.py:801. Python is `b = self.unsharded_base; while b.op in
 def UOp.storage_base.peel(+ar: Arena, +self: U32) -> Bool:
   Bool.or(UOp.unsharded_base.peel(ar, self),
-    Bool.or(eq_op(Arena.op(ar, self), OpsBITCAST{}), eq_op(Arena.op(ar, self), OpsAFTER{})))
+    Bool.or(eq_op(Node.op(Arena.node(ar, self)), OpsBITCAST{}), eq_op(Node.op(Arena.node(ar, self)), OpsAFTER{})))
 
 def UOp.storage_base(fuel: Nat, +ar: Arena, +self: U32) -> U32:
   match fuel:
     case 0n: self
-    case 1n+p: UOp.storage_base(p, ar, Bool.pick(U32, UOp.storage_base.peel(ar, self), Arena.src(ar, self, 0), self))
+    case 1n+p: UOp.storage_base(p, ar, Bool.pick(U32, UOp.storage_base.peel(ar, self), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0), self))
 
 # `without_after` -- ops.py:623. `self.src[0].without_after if self.op is Ops.AFTER
 def UOp.without_after(fuel: Nat, +ar: Arena, +self: U32) -> U32:
   match fuel:
     case 0n: self
-    case 1n+p: UOp.without_after(p, ar, Bool.pick(U32, eq_op(Arena.op(ar, self), OpsAFTER{}), Arena.src(ar, self, 0), self))
+    case 1n+p: UOp.without_after(p, ar, Bool.pick(U32, eq_op(Node.op(Arena.node(ar, self)), OpsAFTER{}), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0), self))
 
 # `buf_uop` -- ops.py:925. NOT a peel: Python walks while `len(s.src) and s.op not
 def UOp.buf_uop.cont(op: Op) -> Bool:
@@ -3111,19 +2432,19 @@ def UOp.buf_uop.cont(op: Op) -> Bool:
     case _: True{}
 
 def UOp.buf_uop.walk(+ar: Arena, +self: U32) -> Bool:
-  Bool.and((Arena.nsrc(ar, self) > 0 : U32), UOp.buf_uop.cont(Arena.op(ar, self)))
+  Bool.and((U32.from_nat(List.length(&2, U32, Node.src(Arena.node(ar, self)))) > 0 : U32), UOp.buf_uop.cont(Node.op(Arena.node(ar, self))))
 
 def UOp.buf_uop(fuel: Nat, +ar: Arena, +self: U32) -> U32:
   match fuel:
     case 0n: self
-    case 1n+p: UOp.buf_uop(p, ar, Bool.pick(U32, UOp.buf_uop.walk(ar, self), Arena.src(ar, self, 0), self))
+    case 1n+p: UOp.buf_uop(p, ar, Bool.pick(U32, UOp.buf_uop.walk(ar, self), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0), self))
 
 # `has_buffer_identity` -- ops.py:952. A `U32 -> Bool` walk, so the same shape
 def op_in3(+op: Op) -> Bool:
   Bool.or(eq_op(op, OpsRESHAPE{}), Bool.or(eq_op(op, OpsUNSHARD{}), eq_op(op, OpsMSELECT{})))
 
 def UOp.has_buffer_identity.walk(after_ok: Bool, +ar: Arena, +self: U32) -> Bool:
-  Bool.or(op_in3(Arena.op(ar, self)), Bool.and(after_ok, eq_op(Arena.op(ar, self), OpsAFTER{})))
+  Bool.or(op_in3(Node.op(Arena.node(ar, self))), Bool.and(after_ok, eq_op(Node.op(Arena.node(ar, self)), OpsAFTER{})))
 
 def UOp.has_buffer_identity.term(op: Op) -> Bool:
   match op:
@@ -3135,27 +2456,12 @@ def UOp.has_buffer_identity.term(op: Op) -> Bool:
 
 def UOp.has_buffer_identity(fuel: Nat, +after_ok: Bool, +ar: Arena, +self: U32) -> Bool:
   match fuel:
-    case 0n: UOp.has_buffer_identity.term(Arena.op(ar, self))
+    case 0n: UOp.has_buffer_identity.term(Node.op(Arena.node(ar, self)))
     case 1n+p: Bool.pick(Bool, UOp.has_buffer_identity.walk(after_ok, ar, self),
-      UOp.has_buffer_identity(p, after_ok, ar, Arena.src(ar, self, 0)),
-      UOp.has_buffer_identity.term(Arena.op(ar, self)))
+      UOp.has_buffer_identity(p, after_ok, ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0)),
+      UOp.has_buffer_identity.term(Node.op(Arena.node(ar, self))))
 
 # THE MOVERS -- ops.py:624 `barrier`, :679 `bufferize`, :680 `allreduce`,
-def UOp.bufferize(ar: Arena, +self: U32, +args: List<&2, U32>) -> Found:
-  UOp.new(ar, OpsSTAGE{}, List.append(&2, U32, [self], args), ABad{}, TNone{})
-
-# `barrier` -- ops.py:624. `UOp(Ops.BARRIER, src=(self,)+src)`, self FIRST, the
-def UOp.barrier(ar: Arena, +self: U32, +src: List<&2, U32>) -> Found:
-  UOp.new(ar, OpsBARRIER{}, List.append(&2, U32, [self], src), ABad{}, TNone{})
-
-# `allreduce` -- ops.py:680. `UOp(Ops.ALLREDUCE, src=(self,), arg=(op, device))`
-def UOp.allreduce(ar: Arena, +self: U32, +rop: Op, +dev: S.Dev) -> Found:
-  UOp.new(ar, OpsALLREDUCE{}, [self], AAllred{rop, dev}, TNone{})
-
-# `mselect` -- ops.py:772. `UOp(Ops.MSELECT, src=(self,), arg=arg)` where `arg` is
-def UOp.mselect(ar: Arena, +self: U32, k: U32) -> Found:
-  UOp.new(ar, OpsMSELECT{}, [self], AInt{k}, TNone{})
-
 # `sharding` -- ops.py:707. `tuple(zip(self.arg, self.src[1:])) if self.op is
 type Shard is Data: Shard{ax: U32, rng: U32}
 
@@ -3171,8 +2477,8 @@ def sharding.pair(arg: Arg, ar: Arena, self: U32) -> List<&2, Shard>:
     case _: Nil{}
 
 def UOp.sharding(+ar: Arena, +self: U32) -> List<&2, Shard>:
-  Bool.pick(List<&2, Shard>, eq_op(Arena.op(ar, self), OpsUNSHARD{}),
-    sharding.pair(Arena.arg(ar, self), ar, self), Nil{})
+  Bool.pick(List<&2, Shard>, eq_op(Node.op(Arena.node(ar, self)), OpsUNSHARD{}),
+    sharding.pair(Node.arg(Arena.node(ar, self)), ar, self), Nil{})
 
 # `split_uop` -- ops.py:685. `if self.op is sep: for s in self.src: yield from
 type Wk is Data: Wk{work: List<&2, U32>, out: List<&2, U32>}
@@ -3184,7 +2490,7 @@ def Wk.out(w: Wk) -> List<&2, U32>:
 type Nd is Data: Nd{go: Bool, srcs: List<&2, U32>, i: U32}
 
 def UOp.split_uop.node(+ar: Arena, +sep: Op, +h: U32) -> Nd:
-  Nd{op_is(ar, h, sep), Arena.srcs(ar, h), h}
+  Nd{eq_op(Node.op(Arena.node(ar, h)), sep), Node.src(Arena.node(ar, h)), h}
 
 def split_uop.step(nd: Nd, work: List<&2, U32>, out: List<&2, U32>) -> Wk:
   match nd:
@@ -3232,31 +2538,31 @@ def gate_kernel_sink.of(op: Op, +arg: Arg) -> Bool:
     case _: True{}
 
 def gate_kernel_sink(+ar: Arena, +x: U32) -> Bool:
-  gate_kernel_sink.of(Arena.op(ar, x), Arena.arg(ar, x))
+  gate_kernel_sink.of(Node.op(Arena.node(ar, x)), Node.arg(Arena.node(ar, x)))
 
 # TODO(p3) ops.py:1212  def call
 
 def g_const() -> Found:
-  UOp.const(Arena.empty(), CInt{H.i64_of_i32(3)})
+  UOp.new(Arena.empty(), OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(3)}}, TNone{})
 
 def g_rng() -> Found:
-  +c0 = UOp.const(Arena.empty(), CInt{H.i64_of_i32(1)})
-  UOp.range_end(Found.ar(c0), Found.i(c0), [1], AXIS_DEVICE{})
+  +c0 = UOp.new(Arena.empty(), OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(1)}}, TNone{})
+  UOp.new.shp(Found.ar(c0), OpsRANGE{}, [Found.i(c0)], ARange{[1], AXIS_DEVICE{}}, TNone{}, 0)
 
 def g_special() -> Found:
   +r = g_rng()
-  UOp.special(Found.ar(r), Found.i(r), "g")
+  UOp.new(Found.ar(r), OpsSPECIAL{}, [Found.i(r)], AStr{"g"}, TNone{})
 
 def g_cycle() -> Found:
   +sp = g_special()
   +r = g_rng()
-  UOp.backedge(Found.ar(sp), Found.i(sp), Found.i(r), Found.i(sp))
+  UOp.new(Found.ar(sp), OpsBACKEDGE{}, [Found.i(sp), Found.i(r), Found.i(sp)], ANone{}, TNone{})
 
 def g_chain() -> Found:
-  +c0 = UOp.const(Arena.empty(), CInt{H.i64_of_i32(0)})
-  +r0 = UOp.range_end(Found.ar(c0), Found.i(c0), [0], AXIS_LOOP{})
-  +a0 = UOp.alu(Found.ar(r0), OpsADD{}, [Found.i(r0), Found.i(c0)])
-  UOp.range_end(Found.ar(a0), Found.i(a0), [0], AXIS_GLOBAL{})
+  +c0 = UOp.new(Arena.empty(), OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(0)}}, TNone{})
+  +r0 = UOp.new.shp(Found.ar(c0), OpsRANGE{}, [Found.i(c0)], ARange{[0], AXIS_LOOP{}}, TNone{}, 0)
+  +a0 = UOp.new(Found.ar(r0), OpsADD{}, [Found.i(r0), Found.i(c0)], ANone{}, TNone{})
+  UOp.new.shp(Found.ar(a0), OpsRANGE{}, [Found.i(a0)], ARange{[0], AXIS_GLOBAL{}}, TNone{}, 0)
 
 # ops.py:621 `UOp.after` builds `src=(self,)+src`, so SELF IS src[0]. This row exists
 # the same for `UOp.end` (ops.py:619): self first, supplied node second.
@@ -3264,11 +2570,11 @@ def key_same(p: Node, q: Node) -> Bool: eq_node(p, q)
 
 # dtype.py:59-62 is the oracle and it is an IDENTITY: `DType` is
 def g_cast_twice(+dt: S.Dt) -> U32:
-  +c = UOp.const(Arena.empty(), CInt{H.i64_of_i32(0)})
+  +c = UOp.new(Arena.empty(), OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(0)}}, TNone{})
   +ar = Found.ar(c)
   +a = UOp.new(ar, OpsCAST{}, [Found.i(c)], ADt{dt}, TNone{})
   +b = UOp.new(Found.ar(a), OpsCAST{}, [Found.i(c)], ADt{dt}, TNone{})
-  Arena.next(Found.ar(b))
+  Arena.n(Found.ar(b))
 
 # dtype.py:51-54's `AddrSpace` is an `IntEnum` with four members and no
 # `ParamArg.addrspace` is the seventh field and is a BARE `S.Addr` (ops.py:23-36
@@ -3276,17 +2582,11 @@ def g_param_addr(slot: U32, as: S.Addr) -> ParamArg:
   ParamArg{slot, S.uint32(), None{}, None{}, as, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def g_param_twice(+p1: ParamArg, +p2: ParamArg) -> U32:
-  +c = UOp.const(Arena.empty(), CInt{H.i64_of_i32(0)})
+  +c = UOp.new(Arena.empty(), OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(0)}}, TNone{})
   +ar = Found.ar(c)
   +a = UOp.new(ar, OpsPARAM{}, [Found.i(c)], AParam{p1}, TNone{})
   +b = UOp.new(Found.ar(a), OpsPARAM{}, [Found.i(c)], AParam{p2}, TNone{})
-  Arena.next(Found.ar(b))
-
-def pat_base.of(f: PatFound) -> Pat:
-  PatFound.pat(f)
-
-def pat_base() -> Pat:
-  pat_base.of(UPat.var(Pat{[]}, Some{"x"}, None{}))
+  Arena.n(Found.ar(b))
 
 def pat_nth.of(hit: Maybe<&2, UPat>) -> UPat:
   match hit:
@@ -3300,12 +2600,6 @@ def n_alts_of(alts: List<&2, UpAlt>) -> U32:
   match alts:
     case Nil{}: 0
     case _ <> t: U32.add(1, n_alts_of(t))
-def pat_base_op.of(f: PatFound) -> Pat:
-  PatFound.pat(f)
-
-def pat_base_op() -> Pat:
-  pat_base_op.of(UPat.cvar(Pat{[]}, Some{"c"}, None{}, None{}))
-
 # matters, because spec.py:201's reject set is four ops and the broken version
 def g_ler.put(+leaf: Arena, four: Arena) -> Found:
   Found{four, 1}
@@ -3318,22 +2612,22 @@ def Rng.srcops.go(+ar: Arena, xs: List<&2, U32>, +acc: String, +first: Bool) -> 
   match xs:
     case Nil{}: acc
     case +h <> t:
-      Rng.srcops.go(ar, t, Bool.pick(String, first, acc ++ Ops.name(Arena.op(ar, h)),
-        acc ++ " " ++ Ops.name(Arena.op(ar, h))), False{})
+      Rng.srcops.go(ar, t, Bool.pick(String, first, acc ++ Ops.name(Node.op(Arena.node(ar, h))),
+        acc ++ " " ++ Ops.name(Node.op(Arena.node(ar, h)))), False{})
 
 # `+first` starts FALSE and not TRUE, because `seeded` has ALREADY put the head's name
 def Rng.srcops.seeded(+ar: Arena, xs: List<&2, U32>) -> String:
   match xs:
     case Nil{}: "-"
-    case +h <> t: Rng.srcops.go(ar, t, Ops.name(Arena.op(ar, h)), False{})
+    case +h <> t: Rng.srcops.go(ar, t, Ops.name(Node.op(Arena.node(ar, h))), False{})
 
 def Rng.srcops(+ar: Arena, self: U32) -> String:
-  Rng.srcops.seeded(ar, Arena.srcs(ar, self))
+  Rng.srcops.seeded(ar, Node.src(Arena.node(ar, self)))
 
 def Rng.sig(+ar: Arena, +self: U32) -> String:
   String.concat([
     Nat.show(List.length(&2, U32, UOp.toposort(Arena.budget(ar), ar, self))), " ",
-    Ops.name(Arena.op(ar, self)), "/", U32.show(Arena.nsrc(ar, self)), " ",
+    Ops.name(Node.op(Arena.node(ar, self))), "/", U32.show(U32.from_nat(List.length(&2, U32, Node.src(Arena.node(ar, self))))), " ",
     Rng.srcops(ar, self)])
 
 def row(nm: String, b: Bool) -> IO(Unit):
@@ -3403,7 +2697,7 @@ def S5.af(f: S5) -> U32:
   match f:
     case S5{c, b, p, a, r1, r2, us, bc, af}: af
 
-def s5.name(ar: Arena, i: U32) -> String: Ops.name(Arena.op(ar, i))
+def s5.name(ar: Arena, i: U32) -> String: Ops.name(Node.op(Arena.node(ar, i)))
 
 def s5.seps.go(+ar: Arena, xs: List<&2, U32>, acc: String) -> String:
   match xs:
@@ -3417,11 +2711,11 @@ def s5.seps(+ar: Arena, xs: List<&2, U32>) -> String:
 
 def s5.minted.of.go(+ar: Arena, +f: Found, srcs: List<&2, U32>) -> String:
   match srcs:
-    case Nil{}: Ops.name(Arena.op(ar, Found.i(f)))
-    case _ <> _: String.concat([Ops.name(Arena.op(ar, Found.i(f))), "/", s5.seps(ar, srcs)])
+    case Nil{}: Ops.name(Node.op(Arena.node(ar, Found.i(f))))
+    case _ <> _: String.concat([Ops.name(Node.op(Arena.node(ar, Found.i(f)))), "/", s5.seps(ar, srcs)])
 
 def s5.minted.of(+ar: Arena, +f: Found) -> String:
-  s5.minted.of.go(ar, f, Arena.srcs(ar, Found.i(f)))
+  s5.minted.of.go(ar, f, Node.src(Arena.node(ar, Found.i(f))))
 
 def s5.minted.go(ar: Arena, f: Found) -> String: s5.minted.of(ar, f)
 
@@ -3471,11 +2765,7 @@ def UOp.is_invalid.of(op: Op, arg: Arg) -> Bool:
     case _ _: False{}
 
 def UOp.is_invalid(+ar: Arena, +self: U32) -> Bool:
-  UOp.is_invalid.of(Arena.op(ar, self), Arena.arg(ar, self))
-
-# `invalid` -- ops.py:663. `UOp.const(Invalid)`: a CONST whose `APy` payload is the
-def UOp.invalid(ar: Arena) -> Found:
-  UOp.const(ar, CInvalid{})
+  UOp.is_invalid.of(Node.op(Arena.node(ar, self)), Node.arg(Arena.node(ar, self)))
 
 # `reduce` -- ops.py:671. `arg = kwargs.pop('arg', None); if isinstance(arg, Ops):
 def UOp.reduce.arg(rop: Maybe<&2, Op>) -> Arg:
@@ -3488,7 +2778,7 @@ def UOp.reduce(ar: Arena, self: U32, srcs: List<&2, U32>, rop: Maybe<&2, Op>) ->
 
 # `cconst` -- ops.py:640. `UOp(Ops.CAST, src=(UOp.const(b),), arg=dtype)`. A FORCED
 def UOp.cconst(+ar: Arena, v: Const, dt: S.Dt) -> Found:
-  +c = UOp.const(ar, v)
+  +c = UOp.new(ar, OpsCONST{}, Nil{}, APy{v}, TNone{})
   UOp.new(Found.ar(c), OpsCAST{}, [Found.i(c)], ADt{dt}, TNone{})
 
 # `ssimplify` -- ops.py:92. TWO ARMS AND A CAST:
@@ -3501,28 +2791,28 @@ def cval_arg(a: Arg) -> Maybe<&1, Const>:
 
 def ssimplify_of(op: Op, +ar: Arena, +i: U32) -> Maybe<&1, Const>:
   match op:
-    case OpsCONST{}: cval_arg(Arena.arg(ar, i))
-    case OpsCAST{}: cval_arg(Arena.arg(ar, Arena.src0(ar, i)))
+    case OpsCONST{}: cval_arg(Node.arg(Arena.node(ar, i)))
+    case OpsCAST{}: cval_arg(Node.arg(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(0)), 0))))
     case _: None{}
 
 def UOp.ssimplify_val(+ar: Arena, +i: U32) -> Maybe<&1, Const>:
-  ssimplify_of(Arena.op(ar, i), ar, i)
+  ssimplify_of(Node.op(Arena.node(ar, i)), ar, i)
 
 def UOp.ssimplify_is_val(+ar: Arena, +i: U32) -> Bool:
-  Bool.or(eq_op(Arena.op(ar, i), OpsCONST{}),
-          Bool.and(eq_op(Arena.op(ar, i), OpsCAST{}),
-                   eq_op(Arena.op(ar, Arena.src0(ar, i)), OpsCONST{})))
+  Bool.or(eq_op(Node.op(Arena.node(ar, i)), OpsCONST{}),
+          Bool.and(eq_op(Node.op(Arena.node(ar, i)), OpsCAST{}),
+                   eq_op(Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(0)), 0))), OpsCONST{})))
 
 def UOp.pop_const_val(+ar: Arena, +i: U32, op: Op) -> Maybe<&1, Const>:
   Bool.pick(Maybe<&1, Const>,
-            Bool.and(eq_op(Arena.op(ar, i), op),
-                     eq_op(Arena.op(ar, Arena.src(ar, i, 1)), OpsCONST{})),
-            cval_arg(Arena.arg(ar, Arena.src(ar, i, 1))),
+            Bool.and(eq_op(Node.op(Arena.node(ar, i)), op),
+                     eq_op(Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0))), OpsCONST{})),
+            cval_arg(Node.arg(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0)))),
             None{})
 
 def UOp.pop_const_hits(+ar: Arena, +i: U32, op: Op) -> Bool:
-  Bool.and(eq_op(Arena.op(ar, i), op),
-           eq_op(Arena.op(ar, Arena.src(ar, i, 1)), OpsCONST{}))
+  Bool.and(eq_op(Node.op(Arena.node(ar, i)), op),
+           eq_op(Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0))), OpsCONST{}))
 
 # `UOp.const_factor` -- ops.py:1048, "largest known int that divides self".
 def cf.cv.c(c: Const) -> H.I64:
@@ -3536,7 +2826,7 @@ def cf.cv(m: Maybe<&1, Const>) -> H.I64:
     case None{}  : H.i64_of_i32(1)
 
 def cf.mul.val(+ar: Arena, i: U32, k: U32) -> H.I64:
-  cf.cv(cval_arg(Arena.arg(ar, Arena.src(ar, i, k))))
+  cf.cv(cval_arg(Node.arg(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(k)), 0)))))
 
 def cf.mul.b(c1: Bool, +ar: Arena, i: U32) -> H.I64:
   match c1:
@@ -3549,8 +2839,8 @@ def cf.mul.a(c0: Bool, +ar: Arena, +i: U32, c1: Bool) -> H.I64:
     case False{}: cf.mul.b(c1, ar, i)
 
 def cf.mul(+ar: Arena, +i: U32) -> H.I64:
-  cf.mul.a(eq_op(Arena.op(ar, Arena.src(ar, i, 0)), OpsCONST{}), ar, i,
-           eq_op(Arena.op(ar, Arena.src(ar, i, 1)), OpsCONST{}))
+  cf.mul.a(eq_op(Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(0)), 0))), OpsCONST{}), ar, i,
+           eq_op(Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0))), OpsCONST{}))
 
 # `const_factor`'s DEFAULT arm is upstream's `return 1` (ops.py:1020), for a PARAM as much
 def cf.local.go(op: Op, arg: Arg, +ar: Arena, +i: U32) -> H.I64:
@@ -3562,7 +2852,7 @@ def cf.local.go(op: Op, arg: Arg, +ar: Arena, +i: U32) -> H.I64:
     case _         : H.i64_of_i32(1)
 
 def cf.local(+ar: Arena, +i: U32) -> H.I64:
-  cf.local.go(Arena.op(ar, i), Arena.arg(ar, i), ar, i)
+  cf.local.go(Node.op(Arena.node(ar, i)), Node.arg(Arena.node(ar, i)), ar, i)
 
 def cf.keep(op: Op) -> Bool:
   match op:
@@ -3572,7 +2862,7 @@ def cf.keep(op: Op) -> Bool:
 
 def cf.next(nxt: Bool, +rest: List<&2, U32>, +ar: Arena, +h: U32) -> List<&2, U32>:
   match nxt:
-    case True{} : List.concat(&2, U32, [Arena.srcs(ar, h), rest])
+    case True{} : List.concat(&2, U32, [Node.src(Arena.node(ar, h)), rest])
     case False{}: rest
 
 def cf.walk(fuel: Nat, +ar: Arena, todo: List<&2, U32>, out: List<&2, U32>) -> List<&2, U32>:
@@ -3581,7 +2871,7 @@ def cf.walk(fuel: Nat, +ar: Arena, todo: List<&2, U32>, out: List<&2, U32>) -> L
     case 1n+p Nil{}: out
     case 0n +h <> rest: out
     case 1n+p +h <> rest:
-      cf.walk(p, ar, cf.next(cf.keep(Arena.op(ar, h)), rest, ar, h), List.append(&2, U32, out, [h]))
+      cf.walk(p, ar, cf.next(cf.keep(Node.op(Arena.node(ar, h))), rest, ar, h), List.append(&2, U32, out, [h]))
 # ops.py:1073-1079 -- `UOp.gcd` and `UOp.divide_exact`.
 
 def cf.sum(ns: List<&2, U32>, +ar: Arena, acc: H.I64) -> H.I64:
@@ -3595,7 +2885,7 @@ def cf.top(keep: Bool, fuel: Nat, +ar: Arena, i: U32) -> H.I64:
     case False{}: cf.local(ar, i)
 
 def UOp.const_factor(fuel: Nat, +ar: Arena, +i: U32) -> H.I64:
-  cf.top(cf.keep(Arena.op(ar, i)), fuel, ar, i)
+  cf.top(cf.keep(Node.op(Arena.node(ar, i))), fuel, ar, i)
 
 type Ctr is Data:
   Ctr{k: U32, n: U32}
@@ -3635,9 +2925,6 @@ def ctr_bump.found2(+same: Bool, +found: Bool) -> Bool:
     case True{}: True{}
     case False{}: found
 
-def ctr_bump.found(+c: Ctr, +k: U32, +found: Bool) -> Bool:
-  ctr_bump.found2(ctr_bump.same(c, k), found)
-
 def ctr_bump.pick(+same: Bool, +hit: List<&2, Ctr>, +miss: List<&2, Ctr>) -> List<&2, Ctr>:
   match same:
     case True{}: hit
@@ -3655,7 +2942,7 @@ def ctr_bump.hit(+c: Ctr, +k: U32, +acc: List<&2, Ctr>) -> List<&2, Ctr>:
 def ctr_bump.go(+l: List<&2, Ctr>, +k: U32, +acc: List<&2, Ctr>, +found: Bool) -> List<&2, Ctr>:
   match l:
     case Nil{}: ctr_bump.end(found, acc, k)
-    case c <> t: ctr_bump.go(t, k, ctr_bump.hit(c, k, acc), ctr_bump.found(c, k, found))
+    case c <> t: ctr_bump.go(t, k, ctr_bump.hit(c, k, acc), ctr_bump.found2(ctr_bump.same(c, k), found))
 
 def ctr_bump(+l: List<&2, Ctr>, +k: U32, +acc: List<&2, Ctr>) -> List<&2, Ctr>: ctr_bump.go(l, k, acc, False{})
 
@@ -3748,33 +3035,33 @@ def dv.is1(+v: H.I64) -> Bool: Cmp.is_eq(H.i64_cmp(v, H.i64_of_i32(1)))
 def dv.const2(+z: Bool, +f: Found, +val: H.I64, +v: H.I64) -> Dv:
   match z:
     case True{}:
-      +c = UOp.const(Found.ar(f), CInt{H.i64_div(val, v)})
+      +c = UOp.new(Found.ar(f), OpsCONST{}, Nil{}, APy{CInt{H.i64_div(val, v)}}, TNone{})
       dv.yes(c, Found.i(c))
     case False{}: dv.no(f)
 
 def dv.add(ok: Bool, +da: Dv, +db: Dv) -> Dv:
   match ok:
     case True{}:
-      +m = UOp.alu(Found.ar(Dv.f(db)), OpsADD{}, [Dv.i(da), Dv.i(db)])
+      +m = UOp.new(Found.ar(Dv.f(db)), OpsADD{}, [Dv.i(da), Dv.i(db)], ANone{}, TNone{})
       dv.yes(m, Found.i(m))
     case False{}: dv.no(Dv.f(db))
 
 def dv.mul.b(ok1: Bool, +da: Dv, +db: Dv, +s0: U32) -> Dv:
   match ok1:
     case True{}:
-      +m = UOp.alu(Found.ar(Dv.f(db)), OpsMUL{}, [s0, Dv.i(db)])
+      +m = UOp.new(Found.ar(Dv.f(db)), OpsMUL{}, [s0, Dv.i(db)], ANone{}, TNone{})
       dv.yes(m, Found.i(m))
     case False{}: dv.no(Dv.f(db))
 
 def dv.mul.a(ok0: Bool, +da: Dv, +db: Dv, s0: U32, s1: U32) -> Dv:
   match ok0:
     case True{}:
-      +m = UOp.alu(Found.ar(Dv.f(db)), OpsMUL{}, [Dv.i(da), s1])
+      +m = UOp.new(Found.ar(Dv.f(db)), OpsMUL{}, [Dv.i(da), s1], ANone{}, TNone{})
       dv.yes(m, Found.i(m))
     case False{}: dv.mul.b(Dv.ok(db), da, db, s0)
 
 def dv.const1(+ar: Arena, +i: U32, +v: H.I64, +f: Found) -> Dv:
-  +val = cf.cv(cval_arg(Arena.arg(ar, i)))
+  +val = cf.cv(cval_arg(Node.arg(Arena.node(ar, i))))
   dv.const2(H.i64_is_zero(H.i64_mod(val, v)), f, val, v)
 
 def UOp.divides.op(+fuel: Nat, +op: Op, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
@@ -3784,27 +3071,27 @@ def UOp.divides.op(+fuel: Nat, +op: Op, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
       match op:
         case OpsCONST{}: dv.const1(ar, i, v, Dv.f(Dv{False{}, Found{ar, 0}, 0}))
         case OpsADD{}  :
-          +da = UOp.divides.op(p, Arena.op(ar, Arena.src(ar, i, 0)), ar, v, Arena.src(ar, i, 0))
-          +db = UOp.divides.op(p, Arena.op(ar, Arena.src(ar, i, 1)), Found.ar(Dv.f(da)), v, Arena.src(ar, i, 1))
+          +da = UOp.divides.op(p, Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(0)), 0))), ar, v, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(0)), 0))
+          +db = UOp.divides.op(p, Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0))), Found.ar(Dv.f(da)), v, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0))
           dv.add(Bool.and(Dv.ok(da), Dv.ok(db)), da, db)
         case OpsMUL{}  :
-          +ma = UOp.divides.op(p, Arena.op(ar, Arena.src(ar, i, 0)), ar, v, Arena.src(ar, i, 0))
+          +ma = UOp.divides.op(p, Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(0)), 0))), ar, v, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(0)), 0))
 # `UOp.gcd` AND `UOp.divide_exact` -- ops.py:1073-1079.
-          +mb = UOp.divides.op(p, Arena.op(ar, Arena.src(ar, i, 1)), Found.ar(Dv.f(ma)), v, Arena.src(ar, i, 1))
-          dv.mul.a(Dv.ok(ma), ma, mb, Arena.src(ar, i, 0), Arena.src(ar, i, 1))
+          +mb = UOp.divides.op(p, Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0))), Found.ar(Dv.f(ma)), v, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0))
+          dv.mul.a(Dv.ok(ma), ma, mb, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0))
         case _         : dv.no(Found{ar, 0})
 
 def UOp.divides.one(one: Bool, +fuel: Nat, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
   match one:
     case True{} : Dv{True{}, Found{ar, i}, i}
-    case False{}: UOp.divides.op(fuel, Arena.op(ar, i), ar, v, i)
+    case False{}: UOp.divides.op(fuel, Node.op(Arena.node(ar, i)), ar, v, i)
 
 def UOp.divides(fuel: Nat, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
   UOp.divides.one(dv.is1(v), fuel, ar, v, i)
 
 # `UOp.usum` -- mixin/elementwise.py:40.
 def UOp.usum.pair(+f: Found, x: U32, +ar: Arena) -> Found:
-  UOp.alu(Found.ar(f), OpsADD{}, [Found.i(f), x])
+  UOp.new(Found.ar(f), OpsADD{}, [Found.i(f), x], ANone{}, TNone{})
 
 def UOp.usum.go(xs: List<&2, U32>, +acc: Found, +ar: Arena) -> Found:
   match xs:
@@ -3813,20 +3100,17 @@ def UOp.usum.go(xs: List<&2, U32>, +acc: Found, +ar: Arena) -> Found:
 
 def UOp.usum(+ar: Arena, +xs: List<&2, U32>) -> Found:
   match xs:
-    case Nil{}: UOp.const(ar, CInt{H.i64_of_i32(0)})
+    case Nil{}: UOp.new(ar, OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(0)}}, TNone{})
     case x <> Nil{}: Found{ar, x}
     case x <> t: UOp.usum.go(t, Found{ar, x}, ar)
 
 # THE TABLE IS IN `.agents/slop/tables/uop-ops-6972.md` -- `UOp.gcd` AND `UOp.divide_exact` -- ops.py:1073-1079.
 def UOp.pop_const_node.isconst(+ar: Arena, +i: U32) -> Bool:
-  eq_op(Arena.op(ar, Arena.src(ar, i, 1)), OpsCONST{})
-
-def UOp.pop_const_node.ismul(+ar: Arena, +i: U32, +op: Op) -> Bool:
-  eq_op(Arena.op(ar, i), op)
+  eq_op(Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0))), OpsCONST{})
 
 def UOp.pop_const_node.hit(+ar: Arena, +i: U32, +op: Op, +self: U32, isc: Bool) -> U32:
   match isc:
-    case True{}: Arena.src(ar, i, 0)
+    case True{}: Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(0)), 0)
     case False{}: self
 
 def UOp.pop_const_node.hit2(+ar: Arena, +i: U32, +op: Op, +self: U32, ism: Bool) -> U32:
@@ -3836,17 +3120,14 @@ def UOp.pop_const_node.hit2(+ar: Arena, +i: U32, +op: Op, +self: U32, ism: Bool)
 
 def UOp.pop_const_node.hit3(+ar: Arena, +i: U32, +op: Op, +self: U32, two: Bool) -> U32:
   match two:
-    case True{}: UOp.pop_const_node.hit2(ar, i, op, self, UOp.pop_const_node.ismul(ar, i, op))
+    case True{}: UOp.pop_const_node.hit2(ar, i, op, self, eq_op(Node.op(Arena.node(ar, i)), op))
     case False{}: self
 
 def UOp.pop_const_node(+ar: Arena, +i: U32, +op: Op) -> U32:
-  UOp.pop_const_node.hit3(ar, i, op, i, U32.is_eq(Arena.nsrc(ar, i), 2))
-
-def UOp.gcd.counter(+fuel: Nat, +ar: Arena, +i: U32) -> List<&2, Ctr>:
-  ctr_of(UOp.split_uop(fuel, ar, i, OpsMUL{}))
+  UOp.pop_const_node.hit3(ar, i, op, i, U32.is_eq(U32.from_nat(List.length(&2, U32, Node.src(Arena.node(ar, i)))), 2))
 
 def UOp.gcd.count.step(+ar: Arena, +h: U32, +acc: List<&2, List<&2, Ctr>>) -> List<&2, List<&2, Ctr>>:
-  List.append(&2, List<&2, Ctr>, acc, [UOp.gcd.counter(Arena.budget(ar), ar, h)])
+  List.append(&2, List<&2, Ctr>, acc, [ctr_of(UOp.split_uop(Arena.budget(ar), ar, h, OpsMUL{}))])
 
 def UOp.gcd.count.go(+ar: Arena, +l: List<&2, U32>, +acc: List<&2, List<&2, Ctr>>) -> List<&2, List<&2, Ctr>>:
   match l:
@@ -3898,13 +3179,13 @@ def UOp.gcd.prod(+c: List<&2, Ctr>) -> List<&2, U32>:
 def UOp.gcd.const2(+ar: Arena, +uops: List<&2, U32>, g: H.I64) -> Found:
   match uops:
     case Nil{}: Found{ar, 0}
-    case x <> _ : UOp.const(ar, CInt{g})
+    case x <> _ : UOp.new(ar, OpsCONST{}, Nil{}, APy{CInt{g}}, TNone{})
 
 def UOp.gcd.const(+ar: Arena, +uops: List<&2, U32>) -> Found:
   UOp.gcd.const2(ar, uops, UOp.gcd.gcd(UOp.gcd.cfactors(Arena.budget(ar), ar, uops)))
 
 def UOp.gcd.answer.mul2(+made: Found, +h: U32) -> Found:
-  UOp.alu(Found.ar(made), OpsMUL{}, [Found.i(made), h])
+  UOp.new(Found.ar(made), OpsMUL{}, [Found.i(made), h], ANone{}, TNone{})
 
 # `UOp.divide_exact` -- ops.py:1038-1047.
 type Ds is Data:
@@ -3957,9 +3238,6 @@ def UOp.divide_exact.den.go(+c: List<&2, Ctr>, +num: List<&2, Ctr>, ok: Bool) ->
     case Nil{}: ok
     case h <> t: UOp.divide_exact.den.go(t, num, Bool.and(ok, UOp.divide_exact.den.ok(h, num)))
 
-def UOp.divide_exact.den.all(+num: List<&2, Ctr>, +den: List<&2, Ctr>) -> Bool:
-  UOp.divide_exact.den.go(den, num, True{})
-
 def Dq.ok(+d: Dq) -> Bool:
   match d:
     case Dq{ok, f}: ok
@@ -3973,15 +3251,8 @@ def Dq.no(+ar: Arena) -> Dq:
 
 def UOp.divide_exact.add(+ar: Arena, +da: Dq, +db: Dq, +ok: Bool) -> Dq:
   match ok:
-    case True{}: Dq{True{}, UOp.alu(Found.ar(Dq.f(db)), OpsADD{}, [Found.i(Dq.f(da)), Found.i(Dq.f(db))])}
+    case True{}: Dq{True{}, UOp.new(Found.ar(Dq.f(db)), OpsADD{}, [Found.i(Dq.f(da)), Found.i(Dq.f(db))], ANone{}, TNone{})}
     case False{}: Dq.no(ar)
-
-# 1 (`ops.py:81`: `{Ops.ADD:0, Ops.MUL:1, Ops.MAX:dt.min}[op]`). -- MEASURED 2026-11-09:
-def UOp.divide_exact.cval(+ar: Arena, +v: U32) -> H.I64:
-  cf.cv(UOp.pop_const_val(ar, v, OpsMUL{}))
-
-def UOp.divide_exact.constval(+ar: Arena, +v: U32) -> H.I64:
-  cf.cv(cval_arg(Arena.arg(ar, v)))
 
 def UOp.divide_exact.dv(+d: Dv, +ok: Bool) -> Dq:
   match ok:
@@ -3989,21 +3260,15 @@ def UOp.divide_exact.dv(+d: Dv, +ok: Bool) -> Dq:
     case False{}: Dq.no(Found.ar(Dv.f(d)))
 
 def UOp.divide_exact.start(+ar: Arena, +self: U32, +v: U32) -> Found:
-  UOp.const(ar, CInt{H.i64_div(UOp.divide_exact.cval(ar, self), UOp.divide_exact.cval(ar, v))})
+  UOp.new(ar, OpsCONST{}, Nil{}, APy{CInt{H.i64_div(cf.cv(UOp.pop_const_val(ar, self, OpsMUL{})), cf.cv(UOp.pop_const_val(ar, v, OpsMUL{})))}}, TNone{})
 
 def UOp.divide_exact.mod0(+c: H.I64, d: H.I64, zero: Bool) -> Bool:
   match zero:
     case True{}: False{}
     case False{}: H.i64_is_zero(H.i64_mod(c, d))
 
-def UOp.divide_exact.ar(+m: Found) -> Arena:
-  Found.ar(m)
-
-def UOp.divide_exact.i(+m: Found) -> U32:
-  Found.i(m)
-
 def UOp.divide_exact.mul8(+m: Found, +nh: U32) -> Found:
-  UOp.alu(UOp.divide_exact.ar(m), OpsMUL{}, [UOp.divide_exact.i(m), nh])
+  UOp.new(Found.ar(m), OpsMUL{}, [Found.i(m), nh], ANone{}, TNone{})
 
 def UOp.divide_exact.mul7(+t: List<&2, U32>, +m: Found, +h: U32) -> Dq:
   match t:
@@ -4040,7 +3305,7 @@ def UOp.divide_exact.mul3(+ar: Arena, +self: U32, +v: U32, +fac: U32, +div_fac: 
   +num = ctr_of(UOp.split_uop(Arena.budget(ar), ar, fac, OpsMUL{}))
   +den = ctr_of(UOp.split_uop(Arena.budget(ar), ar, div_fac, OpsMUL{}))
   UOp.divide_exact.mul4b(ar, self, v, fac, div_fac, start, num, den,
-                         UOp.divide_exact.den.all(num, den))
+                         UOp.divide_exact.den.go(den, num, True{}))
 
 def UOp.divide_exact.mul2(+ar: Arena, +self: U32, +v: U32, fac: U32, div_fac: U32, mod0: Bool,
                           start: Found) -> Dq:
@@ -4052,8 +3317,8 @@ def UOp.divide_exact.mul(+ar: Arena, +self: U32, +v: U32) -> Dq:
   UOp.divide_exact.mul2(ar, self, v,
                         UOp.pop_const_node(ar, self, OpsMUL{}),
                         UOp.pop_const_node(ar, v, OpsMUL{}),
-                        UOp.divide_exact.mod0(UOp.divide_exact.cval(ar, self), UOp.divide_exact.cval(ar, v),
-                                              H.i64_is_zero(UOp.divide_exact.cval(ar, v))),
+                        UOp.divide_exact.mod0(cf.cv(UOp.pop_const_val(ar, self, OpsMUL{})), cf.cv(UOp.pop_const_val(ar, v, OpsMUL{})),
+                                              H.i64_is_zero(cf.cv(UOp.pop_const_val(ar, v, OpsMUL{})))),
                         UOp.divide_exact.start(ar, self, v))
 
 # COMPUTED VALUE -- "a parameter or field scrutinee (a match cannot
@@ -4063,9 +3328,9 @@ def UOp.divide_exact.op(fuel: Nat, op: Op, +ar: Arena, +v: U32, +self: U32) -> D
     case 1n++p:
       match op:
         case OpsADD{}:
-          +da = UOp.divide_exact.op(p, Arena.op(ar, Arena.src(ar, self, 0)), ar, v, Arena.src(ar, self, 0))
-          +db = UOp.divide_exact.op(p, Arena.op(Found.ar(Dq.f(da)), Arena.src(ar, self, 1)),
-                                    Found.ar(Dq.f(da)), v, Arena.src(ar, self, 1))
+          +da = UOp.divide_exact.op(p, Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0))), ar, v, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0))
+          +db = UOp.divide_exact.op(p, Node.op(Arena.node(Found.ar(Dq.f(da)), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(1)), 0))),
+                                    Found.ar(Dq.f(da)), v, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(1)), 0))
           UOp.divide_exact.add(ar, da, db, Bool.and(Dq.ok(da), Dq.ok(db)))
         case OpsMUL{}: UOp.divide_exact.mul(ar, self, v)
         case _: Dq.no(ar)
@@ -4073,27 +3338,24 @@ def UOp.divide_exact.op(fuel: Nat, op: Op, +ar: Arena, +v: U32, +self: U32) -> D
 def UOp.divide_exact.cst(isconst: Bool, +ar: Arena, +self: U32, +v: U32) -> Dq:
   match isconst:
     case True{}:
-      +dv = UOp.divides(Arena.budget(ar), ar, UOp.divide_exact.constval(ar, v), self)
+      +dv = UOp.divides(Arena.budget(ar), ar, cf.cv(cval_arg(Node.arg(Arena.node(ar, v)))), self)
       UOp.divide_exact.dv(dv, Dv.ok(dv))
-    case False{}: UOp.divide_exact.op(Arena.budget(ar), Arena.op(ar, self), ar, v, self)
+    case False{}: UOp.divide_exact.op(Arena.budget(ar), Node.op(Arena.node(ar, self)), ar, v, self)
 
 def UOp.divide_exact.one(same: Bool, +ar: Arena, +self: U32, +v: U32) -> Dq:
   match same:
-    case True{}: Dq{True{}, UOp.const(ar, CInt{H.i64_of_i32(1)})}
-    case False{}: UOp.divide_exact.cst(eq_op(Arena.op(ar, v), OpsCONST{}), ar, self, v)
+    case True{}: Dq{True{}, UOp.new(ar, OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(1)}}, TNone{})}
+    case False{}: UOp.divide_exact.cst(eq_op(Node.op(Arena.node(ar, v)), OpsCONST{}), ar, self, v)
 
 def UOp.divide_exact(+ar: Arena, +self: U32, +v: U32) -> Dq:
   UOp.divide_exact.one(U32.is_eq(self, v), ar, self, v)
-
-def UOp.gcd.prod.elems(+c: List<&2, Ctr>) -> List<&2, U32>:
-  UOp.gcd.prod(c)
 
 def UOp.gcd.answer(+ar: Arena, +uops: List<&2, U32>) -> Found:
   match uops:
     case Nil{}: Found{ar, 0}
     case x <> _ :
-      +c = UOp.const(ar, CInt{UOp.gcd.gcd(UOp.gcd.cfactors(Arena.budget(ar), ar, uops))})
-      UOp.gcd.answer.mul(UOp.gcd.prod.elems(ctr_inter(UOp.gcd.count(ar, UOp.gcd.terms(ar, uops)))), c)
+      +c = UOp.new(ar, OpsCONST{}, Nil{}, APy{CInt{UOp.gcd.gcd(UOp.gcd.cfactors(Arena.budget(ar), ar, uops))}}, TNone{})
+      UOp.gcd.answer.mul(UOp.gcd.prod(ctr_inter(UOp.gcd.count(ar, UOp.gcd.terms(ar, uops)))), c)
 
 def UOp.gcd.mk2(+ar: Arena, +uops: List<&2, U32>, empty: Bool) -> Found:
   match empty:
@@ -4108,17 +3370,13 @@ def UOp.gcd(+ar: Arena, +uops: List<&2, U32>) -> Found:
     case Nil{}: Found{ar, 0}
     case h <> t: UOp.gcd.mk(ar, uops)
 
-# `index` -- ops.py:578. `UOp(Ops.INDEX, src=(self,)+tuple(new_srcs))`, and above it
-def UOp.index.isconst(ar: Arena, k: U32) -> Bool:
-  eq_op(Arena.op(ar, k), OpsCONST{})
-
 def UOp.index.slot.go(arg: Arg) -> U32:
   match arg:
     case APy{CInt{i}}: H.lo32(i)
     case _: 0
 
 def UOp.index.slot(+ar: Arena, self: U32, k: U32) -> U32:
-  Arena.src(ar, self, UOp.index.slot.go(Arena.arg(ar, k)))
+  Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(UOp.index.slot.go(Node.arg(Arena.node(ar, k))))), 0)
 
 def UOp.index.pick(hit: Bool, +ar: Arena, self: U32, k: U32) -> Found:
   match hit:
@@ -4126,7 +3384,7 @@ def UOp.index.pick(hit: Bool, +ar: Arena, self: U32, k: U32) -> Found:
     case False{}: UOp.new(ar, OpsINDEX{}, [self, k], ANone{}, TNone{})
 
 def UOp.index.guard(+ar: Arena, self: U32, k: U32) -> Bool:
-  Bool.and(eq_op(Arena.op(ar, self), OpsSTACK{}), UOp.index.isconst(ar, k))
+  Bool.and(eq_op(Node.op(Arena.node(ar, self)), OpsSTACK{}), eq_op(Node.op(Arena.node(ar, k)), OpsCONST{}))
 
 def UOp.index.one(+ar: Arena, +self: U32, +k: U32) -> Found:
   UOp.index.pick(UOp.index.guard(ar, self, k), ar, self, k)
@@ -4149,10 +3407,6 @@ def UOp.store.srcs(+self: U32, +val: U32, gate: Maybe<&2, U32>) -> List<&2, U32>
 
 def UOp.store(ar: Arena, +self: U32, +val: U32, gate: Maybe<&2, U32>) -> Found:
   UOp.new(ar, OpsSTORE{}, UOp.store.srcs(self, val, gate), ANone{}, TNone{})
-
-# `wmma` -- ops.py:649. `UOp(Ops.WMMA, src=(a, b, acc), arg=(dims, a.dtype,
-def UOp.wmma(ar: Arena, a: U32, b: U32, acc: U32, dims: List<&2, U32>, dt: S.Dt, threads: U32, tc: Maybe<&2, List<&2, U32>>) -> Found:
-  UOp.new(ar, OpsWMMA{}, [a, b, acc], AWmma{dims, dt, threads, tc}, TNone{})
 
 def sg.tag(t: Tag) -> String:
   match t:
@@ -4177,8 +3431,8 @@ def sg.ctor(arg: Arg) -> String:
 
 # `ufix` -- ops.py:606. THREE rows and the third is the one the def exists for:
 def UOp.device_range_src.dn(ar: Arena, +tags: List<&2, U32>) -> DRng:
-  +c = UOp.const(ar, CInt{H.i64_of_i32(U32.from_nat(List.length(&2, U32, tags)))})
-  DRng.of(UOp.range_end(Found.ar(c), Found.i(c), [0], AXIS_DEVICE{}))
+  +c = UOp.new(ar, OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(U32.from_nat(List.length(&2, U32, tags)))}}, TNone{})
+  DRng.of(UOp.new.shp(Found.ar(c), OpsRANGE{}, [Found.i(c)], ARange{[0], AXIS_DEVICE{}}, TNone{}, 0))
 
 def UOp.device_range_src(ar: Arena, +dev: S.Dev) -> DRng:
   match dev:
@@ -4189,7 +3443,7 @@ def UOp.device_range_src(ar: Arena, +dev: S.Dev) -> DRng:
 def UOp.copy_to_device.inp(ar: Arena, +self: U32, k: Maybe<&2, U32>) -> Found:
   match k:
     case None{}: Found{ar, self}
-    case Some{j}: UOp.mselect(ar, self, j)
+    case Some{j}: UOp.new(ar, OpsMSELECT{}, [self], AInt{j}, TNone{})
 
 def UOp.copy_to_device(+ar: Arena, +self: U32, k: Maybe<&2, U32>, +dev: S.Dev) -> Found:
   +f = UOp.copy_to_device.inp(ar, self, k)
@@ -4211,7 +3465,7 @@ def UOp.getaddr.op(op: Op) -> Bool:
     case _: False{}
 
 def UOp.getaddr.peel(fuel: Nat, +ar: Arena, +self: U32) -> Bool:
-  UOp.getaddr.op(Arena.op(ar, UOp.without_after(fuel, ar, self)))
+  UOp.getaddr.op(Node.op(Arena.node(ar, UOp.without_after(fuel, ar, self))))
 
 def UOp.getaddr.go(peels: Bool, ar: Arena, +self: U32, made: Found) -> Found:
   match peels:
@@ -4231,7 +3485,7 @@ def UOp.expr.go(arg: Arg) -> Maybe<&2, String>:
     case _: None{}
 
 def UOp.expr(+ar: Arena, +self: U32) -> Maybe<&2, String>:
-  UOp.expr.go(Arena.arg(ar, self))
+  UOp.expr.go(Node.arg(Arena.node(ar, self)))
 
 # DONE(p3) ops.py:1048  def const_factor
 def UOp.variable.pa.of(base: ParamArg, nm: String, r: PyRange) -> ParamArg:
@@ -4247,12 +3501,6 @@ def UOp.variable(+ar: Arena, nm: String, lo: H.I64, hi: H.I64, dt: S.Dt) -> Foun
   UOp.new(ar, OpsPARAM{}, Nil{}, AParam{UOp.variable.pa(nm, lo, hi, dt)}, TNone{})
 
 # `ProgramInfo.launch_dims` -- ops.py:1352 -- AND `ProgramInfo.from_sink`
-def fs.arg(ar: Arena, u: U32) -> Arg:
-  Arena.arg(ar, u)
-
-def fs.op(ar: Arena, u: U32) -> Op:
-  Arena.op(ar, u)
-
 type PSlot is Data:
   PSlot{slot: U32, node: U32}
 
@@ -4287,7 +3535,7 @@ def fs.pinfo.of(+a: Arg) -> Maybe<&2, PInfo>:
     case _: None{}
 
 def fs.pinfo(ar: Arena, u: U32) -> Maybe<&2, PInfo>:
-  fs.pinfo.of(fs.arg(ar, u))
+  fs.pinfo.of(Node.arg(Arena.node(ar, u)))
 
 def fs.slot.of(a: Arg) -> Maybe<&2, U32>:
   match a:
@@ -4298,7 +3546,7 @@ def fs.slot.of(a: Arg) -> Maybe<&2, U32>:
     case _: None{}
 
 def fs.slot(ar: Arena, u: U32) -> Maybe<&2, U32>:
-  fs.slot.of(fs.arg(ar, u))
+  fs.slot.of(Node.arg(Arena.node(ar, u)))
 
 def fs.buf_slot(fuel: Nat, op: Op, +ar: Arena, +s: U32) -> Maybe<&2, U32>:
   match fuel:
@@ -4311,28 +3559,28 @@ def fs.buf_slot(fuel: Nat, op: Op, +ar: Arena, +s: U32) -> Maybe<&2, U32>:
         case OpsSTAGE{}: None{}
         case OpsMSTACK{}: None{}
         case OpsMSELECT{}: None{}
-        case _: fs.buf_slot(f, fs.op(ar, Arena.src0(ar, s)), ar, Arena.src0(ar, s))
+        case _: fs.buf_slot(f, Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, s)), U32.to_nat(0)), 0))), ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, s)), U32.to_nat(0)), 0))
 
 def fs.buf_slot.of(+ar: Arena, +s: U32) -> Maybe<&2, U32>:
-  fs.buf_slot(Arena.budget(ar), fs.op(ar, s), ar, s)
+  fs.buf_slot(Arena.budget(ar), Node.op(Arena.node(ar, s)), ar, s)
 
 def fs.idx.cast.of(op: Op, +ar: Arena, +u: U32) -> Maybe<&2, U32>:
   match op:
-    case OpsINDEX{}: Some{Arena.src0(ar, Arena.src0(ar, u))}
+    case OpsINDEX{}: Some{Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, u)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0)}
     case _: None{}
 
 def fs.idx.cast(+ar: Arena, +u: U32) -> Maybe<&2, U32>:
-  fs.idx.cast.of(fs.op(ar, Arena.src0(ar, Arena.src0(ar, u))), ar, u)
+  fs.idx.cast.of(Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, u)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0))), ar, u)
 
 def fs.idx.of(op: Op, +ar: Arena, +u: U32) -> Maybe<&2, U32>:
   match op:
-    case OpsINDEX{}: Some{Arena.src0(ar, u)}
-    case OpsSHRINK{}: Some{Arena.src0(ar, u)}
+    case OpsINDEX{}: Some{Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, u)), U32.to_nat(0)), 0)}
+    case OpsSHRINK{}: Some{Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, u)), U32.to_nat(0)), 0)}
     case OpsCAST{}: fs.idx.cast(ar, u)
     case _: None{}
 
 def fs.idx(+ar: Arena, +u: U32) -> Maybe<&2, U32>:
-  fs.idx.of(fs.op(ar, Arena.src0(ar, u)), ar, u)
+  fs.idx.of(Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, u)), U32.to_nat(0)), 0))), ar, u)
 
 def fs.sp.local.of(cs: List<&2, Char>) -> Bool:
   match cs:
@@ -4355,11 +3603,8 @@ def fs.sp.dim.last(m: Maybe<&2, Char>) -> Maybe<&2, U32>:
     case Some{c}: fs.sp.dim.digit(c)
     case None{}: None{}
 
-def fs.sp.dim.of(cs: List<&2, Char>) -> Maybe<&2, U32>:
-  fs.sp.dim.last(List.last(&2, Char, cs))
-
 def fs.sp.dim(nm: String) -> Maybe<&2, U32>:
-  fs.sp.dim.of(String.to_list(nm))
+  fs.sp.dim.last(List.last(&2, Char, String.to_list(nm)))
 
 def fs.sp.val.of(m: Maybe<&1, Const>) -> Maybe<&2, H.I64>:
   match m:
@@ -4367,7 +3612,7 @@ def fs.sp.val.of(m: Maybe<&1, Const>) -> Maybe<&2, H.I64>:
     case _: None{}
 
 def fs.sp.val(+ar: Arena, u: U32) -> Maybe<&2, H.I64>:
-  fs.sp.val.of(UOp.ssimplify_val(ar, Arena.src0(ar, u)))
+  fs.sp.val.of(UOp.ssimplify_val(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, u)), U32.to_nat(0)), 0)))
 
 def fs.sp.put.of(local: Bool, dim: Nat, v: H.I64, +sz: Sz) -> Maybe<&2, Sz>:
   match local:
@@ -4397,7 +3642,7 @@ def fs.sp.step.of(op: Op, a: Arg, +ar: Arena, +u: U32, sz: Sz) -> Maybe<&2, Sz>:
     case _: Some{sz}
 
 def fs.sp.step(+ar: Arena, +u: U32, sz: Sz) -> Maybe<&2, Sz>:
-  fs.sp.step.of(fs.op(ar, u), fs.arg(ar, u), ar, u, sz)
+  fs.sp.step.of(Node.op(Arena.node(ar, u)), Node.arg(Arena.node(ar, u)), ar, u, sz)
 
 def fs.param.put(+p: PInfo, +u: U32, +params: List<&2, PSlot>, +globals: List<&2, U32>, +outs: List<&2, U32>, +ins: List<&2, U32>) -> FS:
   Bool.pick(FS, PInfo.alu(p),
@@ -4415,7 +3660,7 @@ def fs.param(ar: Arena, u: U32, +acc: FS) -> FS:
 
 def fs.io_slot(+ar: Arena, +u: U32) -> Maybe<&2, U32>:
   Maybe.bind(&2, U32, U32, fs.idx(ar, u), idx =>
-    Maybe.bind(&2, U32, U32, fs.buf_slot.of(ar, Arena.src0(ar, idx)), slot =>
+    Maybe.bind(&2, U32, U32, fs.buf_slot.of(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, idx)), U32.to_nat(0)), 0)), slot =>
       Some{slot}))
 
 # `(outs if u.op is Ops.STORE else ins).append(buf.arg.slot)` (ops.py:1368). The
@@ -4428,7 +3673,7 @@ def fs.io.maybe(+ar: Arena, +u: U32, acc: FS) -> Maybe<&2, FS>:
   match acc:
     case FS{params, globals, outs, ins}:
       Maybe.bind(&2, U32, FS, fs.io_slot(ar, u), slot =>
-        Some{fs.io.put(eq_op(Arena.op(ar, u), OpsSTORE{}), slot, params, globals, outs, ins)})
+        Some{fs.io.put(eq_op(Node.op(Arena.node(ar, u)), OpsSTORE{}), slot, params, globals, outs, ins)})
 
 def fs.io(ar: Arena, u: U32, +acc: FS) -> FS:
   Maybe.default(&2, FS, fs.io.maybe(ar, u, acc), acc)
@@ -4440,7 +3685,7 @@ def fs.step.io.of(is_io: Bool, +ar: Arena, +u: U32, +acc: FS) -> Maybe<&2, FS>:
     case False{}: Some{acc}
 
 def fs.step.io(+ar: Arena, +u: U32, +acc: FS) -> Maybe<&2, FS>:
-  fs.step.io.of(Bool.or(eq_op(Arena.op(ar, u), OpsSTORE{}), eq_op(Arena.op(ar, u), OpsLOAD{})), ar, u, acc)
+  fs.step.io.of(Bool.or(eq_op(Node.op(Arena.node(ar, u)), OpsSTORE{}), eq_op(Node.op(Arena.node(ar, u)), OpsLOAD{})), ar, u, acc)
 
 def fs.step.of(is_param: Bool, +ar: Arena, +u: U32, +acc: FS) -> Maybe<&2, FS>:
   match is_param:
@@ -4448,7 +3693,7 @@ def fs.step.of(is_param: Bool, +ar: Arena, +u: U32, +acc: FS) -> Maybe<&2, FS>:
     case False{}: fs.step.io(ar, u, acc)
 
 def fs.step(+ar: Arena, +u: U32, +acc: FS) -> Maybe<&2, FS>:
-  fs.step.of(eq_op(Arena.op(ar, u), OpsPARAM{}), ar, u, acc)
+  fs.step.of(eq_op(Node.op(Arena.node(ar, u)), OpsPARAM{}), ar, u, acc)
 
 def fs.go(+ar: Arena, todo: List<&2, U32>, +acc: FS) -> Maybe<&2, FS>:
   match todo:
@@ -4463,16 +3708,10 @@ def fs.sz.go(+ar: Arena, todo: List<&2, U32>, +sz: Sz) -> Maybe<&2, Sz>:
     case +u <> t:
       Maybe.bind(&2, Sz, Sz, fs.sp.step(ar, u, sz), s2 => fs.sz.go(ar, t, s2))
 
-def fs.slots(xs: List<&2, U32>) -> List<&2, U32>:
-  List.sort(U32, U32.is_le, H.dedup_u32(xs))
-
 def fs.nodes(xs: List<&2, PSlot>) -> List<&2, U32>:
   match xs:
     case Nil{}: Nil{}
     case PSlot{slot, node} <> t: node <> fs.nodes(t)
-
-def fs.params(xs: List<&2, PSlot>) -> List<&2, U32>:
-  fs.nodes(List.sort(PSlot, PSlot.le, xs))
 
 def fs.oi(+globals: List<&2, U32>, +outs: List<&2, U32>, +ins: List<&2, U32>) -> OI:
   Bool.pick(OI, Bool.and(List.is_empty(&2, U32, outs), List.is_empty(&2, U32, ins)),
@@ -4481,14 +3720,14 @@ def fs.oi(+globals: List<&2, U32>, +outs: List<&2, U32>, +ins: List<&2, U32>) ->
 
 def fs.finish.pair(oi: OI, gs: List<&2, H.I64>, ls: List<&2, H.I64>, params: List<&2, U32>, globals: List<&2, U32>, tgt: H.Target) -> ProgramInfo:
   match oi:
-    case OI{o, i}: ProgramInfo{gs, ls, params, globals, fs.slots(o), fs.slots(i), tgt}
+    case OI{o, i}: ProgramInfo{gs, ls, params, globals, List.sort(U32, U32.is_le, H.dedup_u32(o)), List.sort(U32, U32.is_le, H.dedup_u32(i)), tgt}
 
 def fs.finish(acc: FS, sz: Sz, tgt: H.Target) -> ProgramInfo:
   match acc:
     case FS{params, +globals, outs, ins}:
       match sz:
         case Sz{gs, ls}:
-          fs.finish.pair(fs.oi(globals, outs, ins), gs, ls, fs.params(params), fs.slots(globals), tgt)
+          fs.finish.pair(fs.oi(globals, outs, ins), gs, ls, fs.nodes(List.sort(PSlot, PSlot.le, params)), List.sort(U32, U32.is_le, H.dedup_u32(globals)), tgt)
 
 def fs.one() -> H.I64: H.i64_of_i32(1)
 
@@ -4513,3 +3752,47 @@ def arg_same(a1: Arg, a2: Arg) -> Bool:
   +u = UOp.new(Arena.empty(), OpsSINK{}, Nil{}, a1, TNone{})
   +v = UOp.new(Found.ar(u), OpsSINK{}, Nil{}, a2, TNone{})
   U32.is_eq(Found.i(u), Found.i(v))
+
+def Arena.arg(ar: Arena, i: U32) -> Arg:
+  Node.arg(Arena.node(ar, i))
+
+def Arena.depth(ar: Arena, i: U32) -> U32:
+  Node.d(Arena.node(ar, i))
+
+def Arena.op(ar: Arena, i: U32) -> Op:
+  Node.op(Arena.node(ar, i))
+
+def Arena.srcs(ar: Arena, i: U32) -> List<&2, U32>:
+  Node.src(Arena.node(ar, i))
+
+def Arena.merge(+base: Arena, +other: Arena) -> Merge:
+  Merge.go(Arena.flat(other), base, Nil{})
+
+def Arena.next(ar: Arena) -> U32:
+  Arena.n(ar)
+
+def UOp.allreduce(ar: Arena, +self: U32, +rop: Op, +dev: S.Dev) -> Found:
+  UOp.new(ar, OpsALLREDUCE{}, [self], AAllred{rop, dev}, TNone{})
+
+# `mselect` -- ops.py:772. `UOp(Ops.MSELECT, src=(self,), arg=arg)` where `arg` is
+
+def UOp.backedge(ar: Arena, +self: U32, +loop: U32, +cond: U32) -> Found:
+  UOp.new(ar, OpsBACKEDGE{}, [self, loop, cond], ANone{}, TNone{})
+
+# after -- ops.py:621. `UOp(Ops.AFTER, src=(self,)+src, kwargs) if len(src) else self`
+
+def UOp.mselect(ar: Arena, +self: U32, k: U32) -> Found:
+  UOp.new(ar, OpsMSELECT{}, [self], AInt{k}, TNone{})
+
+# `sharding` -- ops.py:707. `tuple(zip(self.arg, self.src[1:])) if self.op is
+
+def UOp.range_shaped(ar: Arena, +end: U32, +ids: List<&2, U32>, at: AxisType, depth: U32) -> Found:
+  UOp.new.shp(ar, OpsRANGE{}, [end], ARange{ids, at}, TNone{}, depth)
+
+def UOp.range_end(ar: Arena, +end: U32, +ids: List<&2, U32>, at: AxisType) -> Found:
+  UOp.range_shaped(ar, end, ids, at, 0)
+
+# axis_id / axis_type -- ops.py:499-505 upstream, 502-508 at the pin. Both assert
+
+def UOp.wmma(ar: Arena, a: U32, b: U32, acc: U32, dims: List<&2, U32>, dt: S.Dt, threads: U32, tc: Maybe<&2, List<&2, U32>>) -> Found:
+  UOp.new(ar, OpsWMMA{}, [a, b, acc], AWmma{dims, dt, threads, tc}, TNone{})

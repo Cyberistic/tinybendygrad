@@ -30,9 +30,9 @@ def addr_s(m: Maybe<&2, Maybe<&2, S.Addr>>) -> String:
 
 def rows() -> List<&2, String>:
   +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{256}, O.AParam{MX.mxw_pbuf(0)}, O.TNone{})
-  +c = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(7)})
+  +c = O.UOp.new(O.Found.ar(b), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(7)}}, O.TNone{})
   +ix = O.UOp.new(O.Found.ar(c), O.OpsINDEX{}, [O.Found.i(b), O.Found.i(c)], O.ANone{}, O.TNone{})
-  +c2 = O.UOp.const(O.Found.ar(ix), O.CInt{H.i64_of_i32(8)})
+  +c2 = O.UOp.new(O.Found.ar(ix), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(8)}}, O.TNone{})
   +ix2 = O.UOp.new(O.Found.ar(c2), O.OpsINDEX{}, [O.Found.i(b), O.Found.i(c2)], O.ANone{}, O.TNone{})
   +ml = O.UOp.new(O.Found.ar(ix2), O.OpsMUL{}, [O.Found.i(ix), O.Found.i(ix2)], O.ANone{}, O.TNone{})
   +ar = O.Found.ar(ml)
@@ -46,15 +46,15 @@ def rows() -> List<&2, String>:
   [String.concat(["buffer_addr=", addr_s(F.fold.addr(ar, tb, O.Found.i(b)))]),
    String.concat(["index_addr=", addr_s(F.fold.addr(ar, tb, O.Found.i(ix)))]),
    String.concat(["index_loadable=", yn(K.kn_alu_loadable(tb, ar, O.Found.i(ix)))]),
-   String.concat(["mapped_op=", O.Ops.name(O.Arena.op(K.ALS.ar(mm), Maybe.default(&2, U32, List.get(&2, U32, K.ALS.ss(mm), 0n), 0)))]),
+   String.concat(["mapped_op=", O.Ops.name(O.Node.op(O.Arena.node(K.ALS.ar(mm), Maybe.default(&2, U32, List.get(&2, U32, K.ALS.ss(mm), 0n), 0))))]),
    String.concat(["mul_fired=", yn(Bool.not(U32.is_eq(mi, O.Found.i(ml))))]),
-   String.concat(["mul_at_op=", O.Ops.name(O.Arena.op(ma, mi))]),
+   String.concat(["mul_at_op=", O.Ops.name(O.Node.op(O.Arena.node(ma, mi)))]),
    String.concat(["at0=", U32.show(mi)]),
-   String.concat(["arena_next=", U32.show(O.Arena.next(ma))]),
-   String.concat(["tried_op=", O.Ops.name(O.Arena.op(K.Ker.ar(tr), K.Ker.at(tr)))]),
-   String.concat(["al0_op=", O.Ops.name(O.Arena.op(K.Ker.ar(a0), K.Ker.at(a0)))]),
-   String.concat(["al0_nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Arena.srcs(K.Ker.ar(a0), K.Ker.at(a0)))))]),
-   String.concat(["mul_at_src0_op=", O.Ops.name(O.Arena.op(ma, O.Arena.src(ma, mi, 0)))])]
+   String.concat(["arena_next=", U32.show(O.Arena.n(ma))]),
+   String.concat(["tried_op=", O.Ops.name(O.Node.op(O.Arena.node(K.Ker.ar(tr), K.Ker.at(tr))))]),
+   String.concat(["al0_op=", O.Ops.name(O.Node.op(O.Arena.node(K.Ker.ar(a0), K.Ker.at(a0))))]),
+   String.concat(["al0_nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(K.Ker.ar(a0), K.Ker.at(a0))))))]),
+   String.concat(["mul_at_src0_op=", O.Ops.name(O.Node.op(O.Arena.node(ma, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ma, mi)), U32.to_nat(0)), 0))))])]
 
 def put(rs: List<&2, String>) -> IO(Unit):
   match rs:

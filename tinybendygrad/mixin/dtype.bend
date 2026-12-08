@@ -208,9 +208,9 @@ def cast_short(+fx: F.Folded, +self: U32) -> O.Found: cast_at(fx, self, S.int16(
 type Fix is Data:
   Fix{fx: F.Folded, wi: U32, ch: U32, wf: U32, i32: U32, ub: U32}
 
-def fx_wi(ar: O.Arena) -> O.Found: O.UOp.const(ar, O.CInt{H.i64_of_i32(3)})
+def fx_wi(ar: O.Arena) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(3)}}, O.TNone{})
 
-def fx_wi2(ar: O.Arena, +a: O.Found) -> O.Found: O.UOp.const(O.Found.ar(a), O.CInt{H.i64_of_i32(5)})
+def fx_wi2(ar: O.Arena, +a: O.Found) -> O.Found: O.UOp.new(O.Found.ar(a), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(5)}}, O.TNone{})
 
 def f_i32(f: Fix) -> U32:
   match f:

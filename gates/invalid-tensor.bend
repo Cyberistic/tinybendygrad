@@ -54,7 +54,7 @@ import ./../tinybendygrad/uop/ops.bend as O
 # TELL "CMPLT" FROM "CMPEQ" FROM "CMPNE" -- THREE WRONG ANSWERS THAT ALL PASS -- SO THE ROWS
 # SPELL THE NAME AND THE ORACLE SPELLS THE SAME NAME.
 def opname(ar: O.Arena, i: U32) -> String:
-  O.Ops.name.of(O.Arena.op(ar, i))
+  O.Ops.name.of(O.Node.op(O.Arena.node(ar, i)))
 
 def opname_row(nm: String, ar: O.Arena, i: U32) -> IO(Unit):
   O.srow(nm, opname(ar, i))
@@ -67,7 +67,7 @@ def bool_row(nm: String, v: Bool) -> IO(Unit):
 # A COUNT, AS THE ORACLE SPELLS IT: THE NUMBER OF SRCS. `U32.show` IS THE PORT's OWN SPELLING
 # OF AN UNSIGNED INTEGER.
 def nsrc_row(nm: String, ar: O.Arena, i: U32) -> IO(Unit):
-  IO.print(String.concat([nm, "=", U32.show(O.Arena.nsrc(ar, i))]))
+  IO.print(String.concat([nm, "=", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, i)))))]))
 
 # ---- THE GRAPH --------------------------------------------------------------------------
 
@@ -88,25 +88,25 @@ def nsrc_row(nm: String, ar: O.Arena, i: U32) -> IO(Unit):
 #   LOAD-BEARING HERE ... threaded wrongly the three srcs all read `ANone{}`".
 # SO ONE ARENA, AND EVERY NODE BUILT FROM THE PREVIOUS NODE's ARENA.
 def g_cond(ar: O.Arena) -> O.Found:
-  +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(0)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
-  O.UOp.alu(O.Found.ar(c1), O.OpsCMPLT{}, [O.Found.i(c0), O.Found.i(c1)])
+  +c0 = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  O.UOp.new(O.Found.ar(c1), O.OpsCMPLT{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
 
 # `idx` -- `UOp(Ops.STACK, src=tuple(UOp.const(x) for x in range(3)))`. A RAW STACK WITH
 # THREE SRCS, NOT UPSTREAM's `UOp.group` -- `group` IS `UOp(Ops.STACK).after(*srcs)`, WHICH IS
 # AN `AFTER` OVER THE STACK, AND THE PIN HAS NO `UOp.stack` AT ALL. THE TEST SPELLS THE STACK
 # DIRECTLY, SO THE PORT SPELLS IT DIRECTLY: `O.UOp.new(ar, OpsSTACK{}, [c0,c1,c2], ANone{}, TNone{})`.
 def g_idx(ar: O.Arena) -> O.Found:
-  +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(0)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
-  +c2 = O.UOp.const(O.Found.ar(c1), O.CInt{H.i64_of_i32(2)})
+  +c0 = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c2 = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
   O.UOp.new(O.Found.ar(c2), O.OpsSTACK{}, [O.Found.i(c0), O.Found.i(c1), O.Found.i(c2)],
             O.ANone{}, O.TNone{})
 
 # `inv` -- `UOp.invalid()` -- ops.py:635 `UOp.const(Invalid)`: A CONST WHOSE PAYLOAD IS THE
 # `Invalid` SINGLETON. THE PORT's SPELLING IS `O.UOp.invalid`, WHICH IS `UOp.const(CInvalid{})`.
 def g_inv(ar: O.Arena) -> O.Found:
-  O.UOp.invalid(ar)
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInvalid{}}, O.TNone{})
 
 # `out` -- `cond.where(idx, UOp.invalid())` -- mixin/elementwise.py:425: `x, y =
 # self.ufix(x)._broadcasted(y); return self.alu(Ops.WHERE, x, y)`. SO THE WHERE's SRCS ARE
@@ -120,8 +120,8 @@ def g_inv(ar: O.Arena) -> O.Found:
 # IDENTITY, SO NOTHING IS CAST AND NOTHING IS REPLACED. THE PORT's `O.UOp.where` SPELLS THE
 #   SAME THREE SRCS, AND THESE ROWS ARE WHAT SAY SO.
 def g_out(ar: O.Arena, +cond: O.Found, +idx: O.Found) -> O.Found:
-  +inv = O.UOp.invalid(ar)
-  O.UOp.where(O.Found.ar(inv), O.Found.i(cond), O.Found.i(idx), O.Found.i(inv))
+  +inv = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInvalid{}}, O.TNone{})
+  O.UOp.new(O.Found.ar(inv), O.OpsWHERE{}, [O.Found.i(cond), O.Found.i(idx), O.Found.i(inv)], O.ANone{}, O.TNone{})
 
 # ---- THE ROWS ---------------------------------------------------------------------------
 
@@ -139,31 +139,31 @@ def rows() -> IO(Unit):
     # THE CONDITION. `CMPLT` AND NOT A FOLDED CONST AND NOT `CMPEQ`.
     a : Unit <- opname_row("cond_op", O.Found.ar(cond), O.Found.i(cond))
     b : Unit <- nsrc_row("cond_nsrc", O.Found.ar(cond), O.Found.i(cond))
-    c : Unit <- opname_row("cond_src0_op", O.Found.ar(cond), O.Arena.src(O.Found.ar(cond), O.Found.i(cond), 0))
-    d : Unit <- opname_row("cond_src1_op", O.Found.ar(cond), O.Arena.src(O.Found.ar(cond), O.Found.i(cond), 1))
+    c : Unit <- opname_row("cond_src0_op", O.Found.ar(cond), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(cond), O.Found.i(cond))), U32.to_nat(0)), 0))
+    d : Unit <- opname_row("cond_src1_op", O.Found.ar(cond), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(cond), O.Found.i(cond))), U32.to_nat(1)), 0))
     # THE STACK. A RAW STACK WITH THREE CONST SRCS.
     e : Unit <- opname_row("idx_op", O.Found.ar(idx), O.Found.i(idx))
     f : Unit <- nsrc_row("idx_nsrc", O.Found.ar(idx), O.Found.i(idx))
-    g : Unit <- opname_row("idx_src0_op", O.Found.ar(idx), O.Arena.src(O.Found.ar(idx), O.Found.i(idx), 0))
-    h : Unit <- opname_row("idx_src1_op", O.Found.ar(idx), O.Arena.src(O.Found.ar(idx), O.Found.i(idx), 1))
-    i : Unit <- opname_row("idx_src2_op", O.Found.ar(idx), O.Arena.src(O.Found.ar(idx), O.Found.i(idx), 2))
+    g : Unit <- opname_row("idx_src0_op", O.Found.ar(idx), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(idx), O.Found.i(idx))), U32.to_nat(0)), 0))
+    h : Unit <- opname_row("idx_src1_op", O.Found.ar(idx), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(idx), O.Found.i(idx))), U32.to_nat(1)), 0))
+    i : Unit <- opname_row("idx_src2_op", O.Found.ar(idx), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(idx), O.Found.i(idx))), U32.to_nat(2)), 0))
     # THE INVALID, BEFORE ANY WHERE TOUCHES IT: A CONST, AND INVALID.
     j : Unit <- opname_row("inv_op", O.Found.ar(inv), O.Found.i(inv))
     k : Unit <- bool_row("inv_is_invalid", O.UOp.is_invalid(O.Found.ar(inv), O.Found.i(inv)))
     # THE WHERE, AND ITS THREE SRCS. THE ORDER IS THE CLAIM: `(cond, x, y)`.
     l : Unit <- opname_row("out_op", O.Found.ar(out), O.Found.i(out))
     m : Unit <- nsrc_row("out_nsrc", O.Found.ar(out), O.Found.i(out))
-    n : Unit <- opname_row("out_src0_op", O.Found.ar(out), O.Arena.src(O.Found.ar(out), O.Found.i(out), 0))
-    o : Unit <- opname_row("out_src1_op", O.Found.ar(out), O.Arena.src(O.Found.ar(out), O.Found.i(out), 1))
-    p : Unit <- opname_row("out_src2_op", O.Found.ar(out), O.Arena.src(O.Found.ar(out), O.Found.i(out), 2))
+    n : Unit <- opname_row("out_src0_op", O.Found.ar(out), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(out), O.Found.i(out))), U32.to_nat(0)), 0))
+    o : Unit <- opname_row("out_src1_op", O.Found.ar(out), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(out), O.Found.i(out))), U32.to_nat(1)), 0))
+    p : Unit <- opname_row("out_src2_op", O.Found.ar(out), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(out), O.Found.i(out))), U32.to_nat(2)), 0))
     # THE PROPERTY THE TEST IS NAMED FOR: THE THIRD SRC IS BARE -- A CONST -- AND IT IS
     # STILL INVALID AFTER THE WHERE. A WHERE THAT CAST IT, EXPANDED IT, OR DROPPED IT
     #   FAILS ONE OF THESE TWO ROWS.
-    q : Unit <- bool_row("out_src2_is_invalid", O.UOp.is_invalid(O.Found.ar(out), O.Arena.src(O.Found.ar(out), O.Found.i(out), 2)))
+    q : Unit <- bool_row("out_src2_is_invalid", O.UOp.is_invalid(O.Found.ar(out), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(out), O.Found.i(out))), U32.to_nat(2)), 0)))
     # AND THE THREE WHOLE NODES SURVIVE BY IDENTITY, WHICH IS WHAT CPython's `_broadcasted`
     # MEASURED: THE WHERE DOES NOT RE-SPELL ITS SRCS.
-    r : Unit <- bool_row("out_src0_is_cond", U32.is_eq(O.Arena.src(O.Found.ar(out), O.Found.i(out), 0), O.Found.i(cond)))
-    s : Unit <- bool_row("out_src1_is_idx", U32.is_eq(O.Arena.src(O.Found.ar(out), O.Found.i(out), 1), O.Found.i(idx)))
+    r : Unit <- bool_row("out_src0_is_cond", U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(out), O.Found.i(out))), U32.to_nat(0)), 0), O.Found.i(cond)))
+    s : Unit <- bool_row("out_src1_is_idx", U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(out), O.Found.i(out))), U32.to_nat(1)), 0), O.Found.i(idx)))
   # AND THE `return Unit{}` IS LOAD-BEARING, NOT DECORATION. MEASURED 2026-11-10: A `do`
   # BLOCK THAT IS THE WHOLE BODY OF A DEF NEEDS IT -- WITHOUT IT `bend` ANSWERS "expected : a
   # term (the keyword 'def' cannot head one)" AND POINTS AT THE NEXT `def`, WHICH IS A

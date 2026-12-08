@@ -21,7 +21,7 @@ def t_nv_rs_is_src0() -> U32:
   P.b2u(U32.is_eq(M.hop_ix(P.nv_rewrite(P.g_ar(P.g()), P.g_rs(P.g()))), P.g_b4(P.g())))
 def t_noopf_e_nx() -> U32: P.b2u(P.is_noop_after_dep(P.g_ar(P.g()), P.g_e1(P.g())))
 def t_sk_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.sk_table()))
-def t_ct8b_devnone() -> U32: P.b2u(P.rf_dev_is_none(P.G.fx(P.g()), M.mp_src(P.ar_of(P.g_mstb(P.g())), P.g_mstb(P.g()), 0)))
+def t_ct8b_devnone() -> U32: P.b2u(P.rf_dev_is_none(P.G.fx(P.g()), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(P.ar_of(P.g_mstb(P.g())), P.g_mstb(P.g()))), U32.to_nat(0)), 0)))
 # THE REBUILD, as the src op SEQUENCE. py: `ct8_ix_ms_devless out=INDEX/nsrc1/
 # srcops=[CONST]` and `ct8_ix_ms_rng out=INDEX/nsrc2/srcops=[CONST,RANGE]`, and
 # `Ops.CONST.value` is 58 while `Ops.RANGE.value` is 53 -- both asked of CPython.
@@ -35,8 +35,7 @@ def t_dg_ixpa_ans() -> U32:
 def t_ab4_stg2() -> U32: P.b2u(P.ab_4_claim(P.g_ar(P.g()), P.g_st2(P.g())))
 # `ab_7`: the CALL keeps its arity and its src0 becomes the RESHAPE's src0.
 def t_ab7_cli_nsrc() -> U32:
-  M.mp_nsrc(M.hop_ar(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_cli(P.g()))),
-            M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_cli(P.g()))))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_cli(P.g()))), M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_cli(P.g())))))))
 # THE ARG ROWS, and why they had to be written at all. `mp_replace` was widened from
 # `(op, ar, self, src)` to `(op, arg, ar, self, src)` because `UOp.replace` (ops.py:252)
 # takes `arg` as a KWARG -- `kwargs.pop("arg", self.arg)` -- so a rule that replaces only
@@ -60,16 +59,15 @@ def t_ab7_cli_nsrc() -> U32:
 # every CALL rebuilds to a Kernel.
 def t_ab7_clik0_arg() -> U32:
   P.b2u(O.eq_arg(O.AKernel{O.KernelInfo.of()},
-               M.mp_arg(M.hop_ar(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik0(P.g()))),
-                        M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik0(P.g()))))))
+               O.Node.arg(O.Arena.node(M.hop_ar(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik0(P.g()))), M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik0(P.g())))))))
 # the OTHER repaired site a CALL reaches, `no_indexing_calls` (rangeify.py:158).
 # py: `nic_clik` nsrc=2, `arg_is_own_kernel=1`, `nic_claim_clik=1` (first-wins:
 # exactly one pattern claims it, so this is not another rule's answer).
-def t_aprt_pgloT_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_pgt(P.g())))))
+def t_aprt_pgloT_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_pgt(P.g())))))
 def t_nic_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.nic_table()))
 def t_mops_root2() -> U32: T.t_root_n(P.ct_entry(2n))
 def t_rb_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.rb_table()))
-def t_aprt_r0t_none() -> U32: P.b2u(Bool.not(O.UOp.is_none(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_r0t(P.g()))))))
+def t_aprt_r0t_none() -> U32: P.b2u(Bool.not(U32.is_zero(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_r0t(P.g()))))))
 def t_ab4_stg3() -> U32: P.b2u(P.ab_4_claim(P.g_ar(P.g()), P.g_st3(P.g())))
 def t_ct4d_tail() -> U32: P.b2u(P.rf_stage_tail(P.g_ar(P.g()), P.g_ct4d(P.g()), P.g_ixb4(P.g())))
 # THE CLAIM AS A BOOL, restricted to one entry: "tag 4's rule claims a STAGE".
@@ -80,7 +78,7 @@ def t_ct_root(e: O.PMEntry) -> U32: P.b2u(O.op_in(O.PMEntry.ops(e), O.OpsSTAGE{}
 # THE ROOT/SUB ROWS. `mops_root0/1/2` are the pdict KEYS of the three `pm_mops`
 # rules (17, 13, 55) and `mops_child_fb` is the PATTERN's child set (6 ops). They
 # are DIFFERENT facts and the port had them as one, which is the whole defect.
-def t_nic_calls_ans() -> U32: P.b2u(Bool.not(O.UOp.is_none(M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_cls(P.g()))))))
+def t_nic_calls_ans() -> U32: P.b2u(Bool.not(U32.is_zero(M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_cls(P.g()))))))
 # THE ROOT/SUB ROWS. `mops_root0/1/2` are the pdict KEYS of the three `pm_mops`
 # rules (17, 13, 55) and `mops_child_fb` is the PATTERN's child set (6 ops). They
 # are DIFFERENT facts and the port had them as one, which is the whole defect.
@@ -89,7 +87,7 @@ def t_noopf_b4() -> U32: P.b2u(P.is_noop_after_dep(P.g_ar(P.g()), P.g_b4(P.g()))
 # the INDEX arm: the CALL's src0 becomes the STAGE, so the arity is 2 and the
 # src0 is NOT the INDEX's src0 (which is the CALL's own INDEX).
 def t_nic_calli_nsrc() -> U32:
-  M.mp_nsrc(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_cli(P.g()))), M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_cli(P.g()))))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_cli(P.g()))), M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_cli(P.g())))))))
 # the MSTACK arm: the CALL's src0 is a MSTACK whose srcs were both stripped, and
 # `strip(SH1) = SH1` while `strip(SH0) = B4`, so the arity is still 2.
 def t_eng_tables() -> U32: P.eng_table_n()
@@ -121,10 +119,10 @@ def t_ren7_next() -> U32: P.rf_renumber_next(7)
 # the AxisType half: `r.arg[1:]` KEEPS it, and `ren_axis_weak` is the row that
 # says the port preserved it rather than rebuilding the arg from scratch.
 def t_dg_r0t_ans() -> U32:
-  P.b2u(Bool.not(O.UOp.is_none(M.hop_ix(P.dg_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_r0t(P.g()))))))
+  P.b2u(Bool.not(U32.is_zero(M.hop_ix(P.dg_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_r0t(P.g()))))))
 # the AxisType of the node `rf_renumber` BUILT. A rule that rebuilt the whole arg
 # would leave this at whatever it hard-coded, so this is the row for `r.arg[1:]`.
-def t_nic_b4_ans() -> U32: P.b2u(Bool.not(O.UOp.is_none(M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_b4(P.g()))))))
+def t_nic_b4_ans() -> U32: P.b2u(Bool.not(U32.is_zero(M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_b4(P.g()))))))
 # the INDEX arm: the CALL's src0 becomes the STAGE, so the arity is 2 and the
 # src0 is NOT the INDEX's src0 (which is the CALL's own INDEX).
 def t_rej_ab8() -> U32: U32.from_nat(List.length(&2, O.Op, O.PMEntry.rej(P.ab_entry(8n))))
@@ -160,8 +158,7 @@ def t_eng_stages() -> U32: P.eng_stage_n()
 def t_ct4a_tail() -> U32: P.b2u(P.rf_stage_tail(P.g_ar(P.g()), P.g_ct4a(P.g()), P.g_ixb4(P.g())))
 def t_nic_clik_arg() -> U32:
   P.b2u(O.eq_arg(O.AKernel{O.KernelInfo.of()},
-               M.mp_arg(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_clik(P.g()))),
-                        M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_clik(P.g()))))))
+               O.Node.arg(O.Arena.node(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_clik(P.g()))), M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_clik(P.g())))))))
 # the two reject sets, spelled: `ct_4` is `{INDEX}` and `dg_3` is `{PARAM}`, and a
 # MISSPELLING of either turns a necessary condition into a false one.
 def t_ct5b_pat() -> U32: P.b2u(P.ct_5_claim(P.g_ar(P.g()), P.g_ct5b(P.g())))
@@ -198,10 +195,10 @@ def t_fb_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.fb_table()))
 # `dg_2`'s three conjuncts, one row each, because they are three DIFFERENT
 # reasons a PARAM is not a kernel-local slot and only the first is about the tag.
 def t_dg2_pat() -> U32: P.b2u(P.rf_param_tagged(P.g_ar(P.g()), P.g_pgt(P.g())))
-def t_nv_b4_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.nv_rewrite(P.g_ar(P.g()), P.g_b4(P.g())))))
+def t_nv_b4_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.nv_rewrite(P.g_ar(P.g()), P.g_b4(P.g())))))
 # `STORE(x,x)` -> NOOP. TWO rows: the op and the arity, because a NOOP with a src
 # would be a different bug and `rb_self_nsrc = 0` is what says "no srcs".
-def t_aprt_paluT_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_pat(P.g())))))
+def t_aprt_paluT_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_pat(P.g())))))
 def t_ct8r0_arg() -> U32:
   P.b2u(O.eq_arg(O.ARange{[7], O.AXIS_LOOP{}},
                P.ct8_arg(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8r0(P.g())))))
@@ -209,14 +206,14 @@ def t_ct8r0_arg() -> U32:
 # `AXIS_WEAK` so that a rule which rebuilt the arg from scratch -- or answered
 # `None`, whose arg is `ANone` -- FAILS this row instead of passing it.
 def t_ct5k_claim() -> U32: P.ct_claim_n(P.ct_table(), P.ar_of(P.g_ct5k(P.g())), P.g_ct5k(P.g()))
-def t_aprt_b4_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_b4(P.g())))))
+def t_aprt_b4_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_b4(P.g())))))
 # THE FULL CLAIM, and the row the brief demands: 2 for the two-src STAGE (tags 3
 # and 4) and 1 for the three-src one (tag 3 only, because `ab_4`'s src is a STRICT
 # two-tuple). Two rules claim ONE node, they DISAGREE, and a first-wins->
 # conjunction mutation moves these two and nothing else.
 def t_claim_ab_stg2() -> U32: P.claim_full(P.ab_table(), P.G.fx(P.g()), P.g_ar(P.g()), P.g_st2(P.g()))
 def t_eng_a() -> String: String.join(P.eng_fixture_rows(P.efx_a(), "a", 14n), "\n")
-def t_aprt_none() -> U32: P.b2u(Bool.not(O.UOp.is_none(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_r0(P.g()))))))
+def t_aprt_none() -> U32: P.b2u(Bool.not(U32.is_zero(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_r0(P.g()))))))
 def t_claim_ops_stg3() -> U32: P.claim_n(P.ab_table(), P.g_ar(P.g()), P.g_st3(P.g()))
 # THE FULL CLAIM, and the row the brief demands: 2 for the two-src STAGE (tags 3
 # and 4) and 1 for the three-src one (tag 3 only, because `ab_4`'s src is a STRICT
@@ -247,8 +244,7 @@ def t_ct5c_claim() -> U32: P.ct_claim_n(P.ct_table(), P.ar_of(P.g_ct5c(P.g())), 
 # goes first. `py=` from `.agents/slop/rf-arg-oracle.py`, which reports
 # `arg_is_own_kernel=1` and `arg_is_none=0` for the rebuild.
 def t_ab7_clik_nsrc() -> U32:
-  M.mp_nsrc(M.hop_ar(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik(P.g()))),
-            M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik(P.g()))))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik(P.g()))), M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik(P.g())))))))
 # the rebuild kept the node's OWN Kernel arg -- py: `arg_is_own_kernel=1`
 # THE ROWS, one line per group; every `py=` is printed by CPython, never typed.
 #
@@ -299,32 +295,31 @@ def t_ct8r_srcops() -> U32:
   T.t_srcops_eq(P.hop_srcops(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8r(P.g()))), ".58.53")
 # and the answer is a NEW node rather than the input: py `ct8_ix_ms_devless
 # is_self=0`. A rule that rebuilt nothing would answer `self` and this would be 0.
-def t_ct4d_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct4d(P.g())))))
+def t_ct4d_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct4d(P.g())))))
 # -- ct_5: the claim on all three arms, and the claim PREDICATE alone ----------
 # py: `ct5_const_claim = 2`, `ct5_cast_claim = 2`, `ct5_buf_claim = 1` -- the
 # BUFFER child is claimed by tag 3 ALONE and the CONST/CAST children by 3 and 5.
 def t_ren_axis_in_dev() -> U32: P.b2u(O.eq_axis(P.rf_axis(P.g_ar(P.g()), P.g_rgd(P.g())), O.AXIS_DEVICE{}))
-def t_aprt_pglob() -> U32: P.b2u(Bool.not(O.UOp.is_none(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_pg(P.g()))))))
+def t_aprt_pglob() -> U32: P.b2u(Bool.not(U32.is_zero(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_pg(P.g()))))))
 # the OTHER repaired site a CALL reaches, `no_indexing_calls` (rangeify.py:158).
 # py: `nic_clik` nsrc=2, `arg_is_own_kernel=1`, `nic_claim_clik=1` (first-wins:
 # exactly one pattern claims it, so this is not another rule's answer).
 def t_nic_clik_nsrc() -> U32:
-  M.mp_nsrc(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_clik(P.g()))),
-            M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_clik(P.g()))))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_clik(P.g()))), M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_clik(P.g())))))))
 def t_ren_next() -> U32: P.rf_renumber_next(0)
 def t_szs_sh1_is_src0() -> U32:
   P.b2u(U32.is_eq(M.hop_ix(P.strip_zero_offset_shrink(P.g_ar(P.g()), P.g_sh1(P.g()))), P.g_b4(P.g())))
 def t_mops_root0() -> U32: T.t_root_n(P.ct_entry(0n))
-def t_ab8_stc0_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_stc0(P.g())))))
-def t_ren_untagged_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.rf_renumber(P.g_ar(P.g()), P.g_r0(P.g()), 0))))
+def t_ab8_stc0_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_stc0(P.g())))))
+def t_ren_untagged_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.rf_renumber(P.g_ar(P.g()), P.g_r0(P.g()), 0))))
 # the two reject sets, spelled: `ct_4` is `{INDEX}` and `dg_3` is `{PARAM}`, and a
 # MISSPELLING of either turns a necessary condition into a false one.
 def t_rej_ct4() -> U32: U32.from_nat(List.length(&2, O.Op, O.PMEntry.rej(P.ct_entry(4n))))
 def t_fb_sym_stg3() -> U32: P.b2u(P.rf_fb_sym(P.g_ar(P.g()), P.g_st3(P.g())))
 # `ab_8`: a STORE of an Invalid constant is a NOOP with no srcs, and a STORE of
 # anything else is not rewritten. `ab_8_sti`/`ab_8_std` are the two sides.
-def t_aprt_palu_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_pa(P.g())))))
-def t_nic_callm_ans() -> U32: P.b2u(Bool.not(O.UOp.is_none(M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g()))))))
+def t_aprt_palu_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.aprt_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_pa(P.g())))))
+def t_nic_callm_ans() -> U32: P.b2u(Bool.not(U32.is_zero(M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g()))))))
 def t_ct8r_axis() -> U32: P.b2u(O.eq_axis(P.ct8_axis_n(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8r(P.g()))), O.AXIS_LOOP{}))
 def t_eng_b() -> String: String.join(P.eng_fixture_rows(P.efx_b(), "b", 13n), "\n")
 # THE COUNTS. The number of stages the engine drives is SEVEN
@@ -332,7 +327,7 @@ def t_eng_b() -> String: String.join(P.eng_fixture_rows(P.efx_b(), "b", 13n), "\
 # drive is EIGHT of this file's ten -- `fb` and `dg` are not in
 # `get_kernel_graph`'s seven rewrites.
 def t_rb_self_nsrc() -> U32:
-  M.mp_nsrc(M.hop_ar(P.rb_rewrite(P.g_ar(P.g()), P.g_sts(P.g()))), M.hop_ix(P.rb_rewrite(P.g_ar(P.g()), P.g_sts(P.g()))))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.rb_rewrite(P.g_ar(P.g()), P.g_sts(P.g()))), M.hop_ix(P.rb_rewrite(P.g_ar(P.g()), P.g_sts(P.g())))))))
 # THE OTHER SIDE of the identity check. `STORE(B4, BX)` is a two-src STORE whose
 # srcs are DIFFERENT nodes, and the rule must NOT fire: without `upat.py:100-105`
 # this row would be 1 and every real store would be deleted.
@@ -347,8 +342,7 @@ def t_ren_axis_out() -> U32:
 # the rebuild kept the node's OWN Kernel arg -- py: `arg_is_own_kernel=1`
 def t_ab7_clik_arg() -> U32:
   P.b2u(O.eq_arg(O.AKernel{O.KernelInfo.of()},
-               M.mp_arg(M.hop_ar(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik(P.g()))),
-                        M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik(P.g()))))))
+               O.Node.arg(O.Arena.node(M.hop_ar(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik(P.g()))), M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_clik(P.g())))))))
 # the negative, the twin with no arg, one row from the positive at the same shape:
 # py: `arg_is_own_kernel=0 arg_is_none=1`. So `ab7_clik_arg` is not passing because
 # every CALL rebuilds to a Kernel.
@@ -364,11 +358,11 @@ def t_ct8d_srcops() -> U32:
 # the MSTACK arm: the CALL's src0 is a MSTACK whose srcs were both stripped, and
 # `strip(SH1) = SH1` while `strip(SH0) = B4`, so the arity is still 2.
 def t_nic_callm_src0_nsrc() -> U32:
-  M.mp_nsrc(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g()))), M.mp_src0(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g()))), M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g())))))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g()))), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g()))), M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_clm(P.g()))))), U32.to_nat(0)), 0)))))
 def t_spec() -> U32: P.b2u(P.rf_spec())
 # the device REFUSAL as a truncated trace: the answer is absent, and the reason is
 # the one conjunct. py: `ct8_ix_dev out=None`.
-def t_ct8b_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8b(P.g())))))
+def t_ct8b_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8b(P.g())))))
 # -- ct_7: the CLAIM only; the body is the `_min_max` wall ---------------------
 # py: `ct7_ix_after tag7_nbind=1 first_tag=7`. The body CRASHES on that shape
 # rather than answering -- see the `ct_7` comment above, `ct7_empty_ended_ranges_
@@ -385,7 +379,7 @@ def t_gs_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.gs_table()))
 # shifts every own tag by, and the ROOT/SUB rows above are its three pdict keys.
 def t_lb_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.lb_table()))
 def t_raf_after_nsrc() -> U32:
-  M.mp_nsrc(M.hop_ar(P.remove_noop_afters(P.g_ar(P.g()), P.g_af(P.g()))), M.hop_ix(P.remove_noop_afters(P.g_ar(P.g()), P.g_af(P.g()))))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(M.hop_ar(P.remove_noop_afters(P.g_ar(P.g()), P.g_af(P.g()))), M.hop_ix(P.remove_noop_afters(P.g_ar(P.g()), P.g_af(P.g())))))))
 # the PREDICATE on its own, so a table entry with the right op set and a body that
 # lost its child test is visible, and the reverse.
 def t_ct5c_pat() -> U32: P.b2u(P.ct_5_claim(P.g_ar(P.g()), P.g_ct5c(P.g())))
@@ -393,11 +387,11 @@ def t_ab_len() -> U32: U32.from_nat(List.length(&2, O.PMEntry, P.ab_table()))
 # `s.device is None` -- the fold's OUTER `Maybe`, and the two rows are the
 # refusal pair: CT8D's `s` is a CONST and CT8B's is a device-carrying BUFFER.
 # py: `ct8_devless_s device_is_none=1`, `ct8_dev_s device_is_none=0`.
-def t_ct8d_devnone() -> U32: P.b2u(P.rf_dev_is_none(P.G.fx(P.g()), M.mp_src(P.ar_of(P.g_mstc(P.g())), P.g_mstc(P.g()), 0)))
+def t_ct8d_devnone() -> U32: P.b2u(P.rf_dev_is_none(P.G.fx(P.g()), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(P.ar_of(P.g_mstc(P.g())), P.g_mstc(P.g()))), U32.to_nat(0)), 0)))
 def t_fb_two_stg2() -> U32: P.b2u(P.rf_fb_two(P.g_ar(P.g()), P.g_st2(P.g())))
 def t_szs_n0_is_self() -> U32:
   P.b2u(U32.is_eq(M.hop_ix(P.strip_zero_offset_shrink(P.g_ar(P.g()), P.g_n0(P.g()))), P.g_n0(P.g())))
-def t_ct7b_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct7b(P.g())))))
+def t_ct7b_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct7b(P.g())))))
 # THE CLAIM COUNT. `claim(h, acc)` asks "did this rule CLAIM the node", which is
 # the `rf_claimed` half of the `try` WITHOUT the dispatch -- so it is a count of
 # patterns that match, not of rewrites that fired. It is a separate fold from the
@@ -420,7 +414,7 @@ def t_eng_order() -> U32: 1
 # py: `ct4A_out = BUFFER/nsrc0/srcops=[]` -- CPython answers a node. The port's
 # answer is the `UOp.shrink` wall, so this row is the PORT'S absence and the
 # divergence is recorded rather than smoothed into an agreeing row.
-def t_ct4a_ans() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct4a(P.g())))))
+def t_ct4a_ans() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct4a(P.g())))))
 # THE REFUSAL, which is the `!=` on the two tails: CT4D's STAGE tail is R1 and its
 # INDEX's is R0. Two rows, the comparison itself and the absent answer, so a rule
 # that ignored the comparison would move the second and not the first.
@@ -437,7 +431,7 @@ def t_ct4b_claim() -> U32: P.ct_claim_n(P.ct_table(), P.ar_of(P.g_ct4b(P.g())), 
 # py: `ct4A_out = BUFFER/nsrc0/srcops=[]` -- CPython answers a node. The port's
 # answer is the `UOp.shrink` wall, so this row is the PORT'S absence and the
 # divergence is recorded rather than smoothed into an agreeing row.
-def t_nic_calli_ans() -> U32: P.b2u(Bool.not(O.UOp.is_none(M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_cli(P.g()))))))
+def t_nic_calli_ans() -> U32: P.b2u(Bool.not(U32.is_zero(M.hop_ix(P.nic_rewrite(P.g_ar(P.g()), P.g_cli(P.g()))))))
 def t_raf_after1_is_src0() -> U32:
   P.b2u(U32.is_eq(M.hop_ix(P.remove_noop_afters(P.g_ar(P.g()), P.g_af1(P.g()))), P.g_b4(P.g())))
 # -- ct_7: the CLAIM only; the body is the `_min_max` wall ---------------------
@@ -448,13 +442,12 @@ def t_raf_after1_is_src0() -> U32:
 # `ct_src.of`'s tag-7 body test) sharp: with only `ct7a_claim` present, M30 moved
 # NOTHING, because the predicate is written out longhand and no fold reads it.
 def t_ct7a_claim() -> U32:
-  P.b2u(Bool.and(M.mp_is(P.ar_of(P.g_ct7a(P.g())), P.g_ct7a(P.g()), O.OpsINDEX{}),
-               M.mp_is(P.ar_of(P.g_ct7a(P.g())), M.mp_src0(P.ar_of(P.g_ct7a(P.g())), P.g_ct7a(P.g())), O.OpsAFTER{})))
+  P.b2u(Bool.and(O.eq_op(O.Node.op(O.Arena.node(P.ar_of(P.g_ct7a(P.g())), P.g_ct7a(P.g()))), O.OpsINDEX{}),
+               O.eq_op(O.Node.op(O.Arena.node(P.ar_of(P.g_ct7a(P.g())), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(P.ar_of(P.g_ct7a(P.g())), P.g_ct7a(P.g()))), U32.to_nat(0)), 0))), O.OpsAFTER{})))
 # `ab_8`: a STORE of an Invalid constant is a NOOP with no srcs, and a STORE of
 # anything else is not rewritten. `ab_8_sti`/`ab_8_std` are the two sides.
 def t_ab8_sti() -> U32:
-  P.b2u(M.mp_is(M.hop_ar(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_sti(P.g()))),
-              M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_sti(P.g()))), O.OpsNOOP{}))
+  P.b2u(O.eq_op(O.Node.op(O.Arena.node(M.hop_ar(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_sti(P.g()))), M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_sti(P.g()))))), O.OpsNOOP{}))
 # -- ct_4: the claim on the discriminating shape, and on its mirror ------------
 # py: `ct4A_claim = 2` (tags 3 and 4) and `ct4B_claim = 0`.
 def t_ct4a_claim() -> U32: P.ct_claim_n(P.ct_table(), P.g_ar(P.g()), P.g_ct4a(P.g()))
@@ -462,26 +455,26 @@ def t_ct8r_arg() -> U32:
   P.b2u(O.eq_arg(O.ARange{[7], O.AXIS_LOOP{}},
                P.ct8_arg(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct8r(P.g())))))
 def t_raf_afterk_none() -> U32:
-  P.b2u(O.UOp.is_none(M.hop_ix(P.remove_noop_afters(P.g_ar(P.g()), P.g_afk(P.g())))))
+  P.b2u(U32.is_zero(M.hop_ix(P.remove_noop_afters(P.g_ar(P.g()), P.g_afk(P.g())))))
 def t_stages() -> U32: U32.from_nat(List.length(&2, U32, P.rf_stages()))
 def t_fb_two_stg3() -> U32: P.b2u(P.rf_fb_two(P.g_ar(P.g()), P.g_st3(P.g())))
 # `END(NOOP)` -> NOOP, a node ALREADY in the arena. Positive because the rule
 # returns the bound name, not `uop`, so `ret is not uop` holds.
 def t_rb_e_n0() -> U32:
   P.b2u(U32.is_eq(M.hop_ix(P.rb_rewrite(P.g_ar(P.g()), P.g_e0(P.g()))), P.g_n0(P.g())))
-def t_rb_ixstg_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.rb_rewrite(P.g_ar(P.g()), P.g_ixs(P.g())))))
+def t_rb_ixstg_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.rb_rewrite(P.g_ar(P.g()), P.g_ixs(P.g())))))
 # the ANSWER, and it is the `DType.const` + `_mop` wall. py:
 # `ct5_stg_of_const out=EXPAND/nsrc2/srcops=[CONST,CONST]`, so the CPython answer's
 # src op SEQUENCE is ".58.58" -- recorded here and in the oracle, NOT restated as a
 # Bend row, because a row comparing a literal with itself cannot fail.
-def t_ct5c_ans() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct5c(P.g())))))
+def t_ct5c_ans() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.ct_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ct5c(P.g())))))
 # -- ct_8: the claim, the device gate, the rebuild and THE ARG -----------------
 # py: `ct8_devless_claim = 1` and `ct8_bare_mstack claim_n = 0`.
 def t_ab8_std_none() -> U32:
-  P.b2u(O.UOp.is_none(M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_sts(P.g())))))
+  P.b2u(U32.is_zero(M.hop_ix(P.ab_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_sts(P.g())))))
 # `ab_7`: the CALL keeps its arity and its src0 becomes the RESHAPE's src0.
 def t_rej_dg3() -> U32: U32.from_nat(List.length(&2, O.Op, O.PMEntry.rej(P.dg_entry(3n))))
-def t_nv_rsi_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.nv_rewrite(P.g_ar(P.g()), P.g_rsi(P.g())))))
+def t_nv_rsi_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.nv_rewrite(P.g_ar(P.g()), P.g_rsi(P.g())))))
 # the four rows that close the fixture gaps, and what each one is for. Each was
 # added because a MEASURED mutation moved nothing, and a row that cannot fail is
 # not a row. `rf-mut.py` in `.agents/slop/` re-measures all of them.
@@ -507,7 +500,7 @@ def t_raf_aftn_is_src0() -> U32:
 # THE OTHER SIDE of the identity check. `STORE(B4, BX)` is a two-src STORE whose
 # srcs are DIFFERENT nodes, and the rule must NOT fire: without `upat.py:100-105`
 # this row would be 1 and every real store would be deleted.
-def t_rb_diff_none() -> U32: P.b2u(O.UOp.is_none(M.hop_ix(P.rb_rewrite(P.g_ar(P.g()), P.g_std(P.g())))))
+def t_rb_diff_none() -> U32: P.b2u(U32.is_zero(M.hop_ix(P.rb_rewrite(P.g_ar(P.g()), P.g_std(P.g())))))
 # `END(NOOP)` -> NOOP, a node ALREADY in the arena. Positive because the rule
 # returns the bound name, not `uop`, so `ret is not uop` holds.
 def t_ct7a_cnt() -> U32: P.ct_claim_n(P.ct_table(), P.ar_of(P.g_ct7a(P.g())), P.g_ct7a(P.g()))
@@ -534,11 +527,11 @@ def t_ren_axis_weak() -> U32: P.b2u(O.eq_axis(P.rf_axis(P.g_ar(P.g()), P.g_r0t(P
 # `STORE(x,x)` -> NOOP. TWO rows: the op and the arity, because a NOOP with a src
 # would be a different bug and `rb_self_nsrc = 0` is what says "no srcs".
 def t_rb_self_is_noop() -> U32:
-  P.b2u(M.mp_is(M.hop_ar(P.rb_rewrite(P.g_ar(P.g()), P.g_sts(P.g()))), M.hop_ix(P.rb_rewrite(P.g_ar(P.g()), P.g_sts(P.g()))), O.OpsNOOP{}))
+  P.b2u(O.eq_op(O.Node.op(O.Arena.node(M.hop_ar(P.rb_rewrite(P.g_ar(P.g()), P.g_sts(P.g()))), M.hop_ix(P.rb_rewrite(P.g_ar(P.g()), P.g_sts(P.g()))))), O.OpsNOOP{}))
 # and its negative: an INDEX of a GLOBAL PARAM does NOT answer. The row prints
 # the ABSENCE, so it is `_none` and its 1 is the passing value.
 def t_dg_ixpg_none() -> U32:
-  P.b2u(O.UOp.is_none(M.hop_ix(P.dg_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ipg(P.g())))))
+  P.b2u(U32.is_zero(M.hop_ix(P.dg_rewrite(P.G.fx(P.g()), P.g_ar(P.g()), P.g_ipg(P.g())))))
 # `dg_2`'s three conjuncts, one row each, because they are three DIFFERENT
 # reasons a PARAM is not a kernel-local slot and only the first is about the tag.
 # THE OP-SET COUNT, and the two rows are EQUAL -- that is the point. Both STAGEs

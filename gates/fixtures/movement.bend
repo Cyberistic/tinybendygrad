@@ -43,11 +43,11 @@ def pimage(h: U32, w: U32) -> O.ParamArg:
              Some{O.Img{h, w}}, None{}, False{}, None{}, None{}}
 
 def g() -> G:
-  +c0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(0)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
-  +c2 = O.UOp.const(O.Found.ar(c1), O.CInt{H.i64_of_i32(2)})
-  +c4 = O.UOp.const(O.Found.ar(c2), O.CInt{H.i64_of_i32(4)})
-  +sp = O.UOp.special(O.Found.ar(c4), O.Found.i(c4), "0")
+  +c0 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c2 = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
+  +c4 = O.UOp.new(O.Found.ar(c2), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
+  +sp = O.UOp.new(O.Found.ar(c4), O.OpsSPECIAL{}, [O.Found.i(c4)], O.AStr{"0"}, O.TNone{})
   +b4 = O.UOp.new.param(O.Found.ar(sp), O.OpsBUFFER{}, Some{4}, O.AParam{psize(Some{4})}, O.TNone{})
   +b0 = O.UOp.new.param(O.Found.ar(b4), O.OpsBUFFER{}, None{}, O.AParam{psize(None{})}, O.TNone{})
   +b24 = O.UOp.new.param(O.Found.ar(b0), O.OpsBUFFER{}, None{}, O.AParam{pimage(2, 4)}, O.TNone{})
@@ -84,7 +84,7 @@ def g() -> G:
   +k2 = O.UOp.new(O.Found.ar(k1), O.OpsINDEX{}, [O.Found.i(k1), O.Found.i(o2)], O.ANone{}, O.TNone{})
   +ki = O.UOp.new(O.Found.ar(k2), O.OpsINDEX{}, [O.Found.i(b24), O.Found.i(stk)], O.ANone{}, O.TNone{})
   +k3 = O.UOp.new(O.Found.ar(ki), O.OpsINDEX{}, [O.Found.i(ki), O.Found.i(o2)], O.ANone{}, O.TNone{})
-  +add = O.UOp.alu(O.Found.ar(k3), O.OpsADD{}, [O.Found.i(c0), O.Found.i(c1)])
+  +add = O.UOp.new(O.Found.ar(k3), O.OpsADD{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
   G{F.folded(O.Found.ar(add)),
     [0,
      O.Found.i(c0), O.Found.i(c1), O.Found.i(c2), O.Found.i(c4), O.Found.i(sp),
@@ -108,7 +108,7 @@ def g_node(+n: Nat) -> U32:
   G.at(g(), n)
 
 def g_marg(+n: Nat) -> Maybe<&1, List<&2, P.Marg>>:
-  P.marg_add(g_ar(), g_node(n), P.mp_src0(g_ar(), g_node(n)))
+  P.marg_add(g_ar(), g_node(n), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(g_ar(), g_node(n))), U32.to_nat(0)), 0))
 
 def marg_n.go(m: Maybe<&1, List<&2, P.Marg>>) -> Nat:
   match m:
@@ -134,20 +134,20 @@ def t_mop_len() -> U32:
 
 def t_shrink1_ns() -> U32:
   +h = rw(g(), 13n)
-  P.mp_nsrc(P.hop_ar(h), P.hop_ix(h))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(P.hop_ar(h), P.hop_ix(h)))))
 
 def shr_o(+ar: O.Arena, r: U32) -> H.I64:
-  P.mp_const_val(ar, P.mp_src(ar, r, 1))
+  P.mp_const_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(1)), 0))
 
 def shr_n(+ar: O.Arena, r: U32) -> H.I64:
-  P.mp_const_val(ar, P.mp_src(ar, r, 2))
+  P.mp_const_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(2)), 0))
 
 def t_shrink1_marg() -> U32:
   +h = rw(g(), 13n)
   marg_pair(shr_o(P.hop_ar(h), P.hop_ix(h)), shr_n(P.hop_ar(h), P.hop_ix(h)))
 
 def t_shrink2() -> U32:
-  b2u(O.UOp.is_none(P.hop_ix(rw(g(), 17n))))
+  b2u(U32.is_zero(P.hop_ix(rw(g(), 17n))))
 
 def t_shrink2_marg() -> U32:
   marg_enc.go(marg_un.go(g_marg(17n)), 0)
@@ -160,7 +160,7 @@ def t_marg_n2() -> U32:
 
 def t_reshape_pick() -> U32:
   +h = rw(g(), 20n)
-  b2u(P.mp_is(P.hop_ar(h), P.mp_src(P.hop_ar(h), P.hop_ix(h), 1), O.OpsSTACK{}))
+  b2u(O.eq_op(O.Node.op(O.Arena.node(P.hop_ar(h), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(P.hop_ar(h), P.hop_ix(h))), U32.to_nat(1)), 0))), O.OpsSTACK{}))
 
 def t_reshape_noop() -> U32:
   P.hop_ix(rw(g(), 21n))
@@ -179,15 +179,15 @@ def t_const_idx2() -> U32:
 
 def t_const_idx3() -> U32:
   +h = rw(g(), 30n)
-  P.mp_nsrc(P.hop_ar(h), P.hop_ix(h))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(P.hop_ar(h), P.hop_ix(h)))))
 
 def t_const_idx5() -> U32:
   +h = rw(g(), 31n)
-  P.mp_nsrc(P.hop_ar(h), P.hop_ix(h))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(P.hop_ar(h), P.hop_ix(h)))))
 
 def t_idx_idx() -> U32:
   +h = rw(g(), 33n)
-  P.mp_nsrc(P.hop_ar(h), P.hop_ix(h))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(P.hop_ar(h), P.hop_ix(h)))))
 
 # `C1` -- one src, a CONST, on a STACK buffer, which is ops.py:223's early return. Reading 2
 def t_idx_pick() -> U32:
@@ -195,13 +195,13 @@ def t_idx_pick() -> U32:
 
 def t_idx_shaped() -> U32:
   +h = rw(g(), 36n)
-  P.mp_nsrc(P.hop_ar(h), P.hop_ix(h))
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(P.hop_ar(h), P.hop_ix(h)))))
 
 def t_idx_shaped_bad() -> U32:
-  b2u(O.UOp.is_none(P.hop_ix(rw(g(), 37n))))
+  b2u(U32.is_zero(P.hop_ix(rw(g(), 37n))))
 
 def t_unclaimed() -> U32:
-  b2u(O.UOp.is_none(P.hop_ix(rw(g(), 38n))))
+  b2u(U32.is_zero(P.hop_ix(rw(g(), 38n))))
 
 def t_rej_pair() -> U32:
   P.hop_ix(rw(g(), 30n))
@@ -209,12 +209,12 @@ def t_rej_pair() -> U32:
 def t_grow_new() -> U32:
   +gx = g()
   +h = P.mop_cleanup(G.fx(gx), G.at(gx, 33n))
-  U32.sub(O.Arena.next(P.hop_ar(h)), O.Arena.next(F.Folded.ar(G.fx(gx))))
+  U32.sub(O.Arena.n(P.hop_ar(h)), O.Arena.n(F.Folded.ar(G.fx(gx))))
 
 def t_grow_same() -> U32:
   +gx = g()
   +h = P.mop_cleanup(G.fx(gx), G.at(gx, 29n))
-  U32.sub(O.Arena.next(P.hop_ar(h)), O.Arena.next(F.Folded.ar(G.fx(gx))))
+  U32.sub(O.Arena.n(P.hop_ar(h)), O.Arena.n(F.Folded.ar(G.fx(gx))))
 
 def t_twice() -> U32:
   +gx = g()
@@ -228,8 +228,8 @@ def t_twice() -> U32:
 
 # `ret is not uop`, ops.py:1611. The answer IS `self` -> `rewrite` returns None -> 1. This
 def t_ret_self() -> U32:
-  b2u(O.UOp.is_none(P.hop_ix(P.hop_self(P.Hop{O.Arena.empty(), 0}, 0))))
+  b2u(U32.is_zero(P.hop_ix(P.hop_self(P.Hop{O.Arena.empty(), 0}, 0))))
 
 # A NEW index against a DIFFERENT self: `ret is not None and ret is not uop` holds, so the
 def t_ret_new() -> U32:
-  b2u(O.UOp.is_none(P.hop_ix(P.hop_self(P.Hop{O.Arena.empty(), 3}, 2))))
+  b2u(U32.is_zero(P.hop_ix(P.hop_self(P.Hop{O.Arena.empty(), 3}, 2))))

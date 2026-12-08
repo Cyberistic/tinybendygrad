@@ -212,9 +212,9 @@ def sig4(+fx: F.Folded, +self: U32) -> String:
   +tb = F.Folded.t(fx)
   String.join([
     U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, self)))),
-    O.Ops.name.of(O.Arena.op(ar, self)),
-    U32.show(O.Arena.nsrc(ar, self)),
-    P.ops_str(P.src_ops.go(ar, self, List.range(U32.to_nat(O.Arena.nsrc(ar, self))), Nil{})),
+    O.Ops.name.of(O.Node.op(O.Arena.node(ar, self))),
+    U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))),
+    P.ops_str(P.src_ops.go(ar, self, List.range(U32.to_nat(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))))), Nil{})),
     P.shape_str(ar, tb, self),
     P.dt_name.of(F.fold.dt(ar, tb, self))
   ], "|")

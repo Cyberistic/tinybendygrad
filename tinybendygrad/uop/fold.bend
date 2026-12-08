@@ -100,19 +100,13 @@ def unary_dt.go(bad: Bool, dt: S.Dt) -> S.Dt:
 
 # THE SHAPE ALGEBRA. `sint` is ops.py:1925's `int|UOp` and `ops.bend` already
 
-def one_i64() -> H.I64:
-  H.i64_of_i32(1)
-
 def bcast_dim.is_uop_or_ne_1(s: O.Sint) -> Bool:
   match s:
     case O.SU{u}: True{}
-    case O.SI{i}: Bool.not(O.eq_i64(i, one_i64()))
+    case O.SI{i}: Bool.not(Cmp.is_eq(H.i64_cmp(i, H.i64_of_i32(1))))
 
 def sint_of(+n: U32) -> O.Sint:
   O.SI{H.i64_of_i32(n)}
-
-def sint_one() -> O.Sint:
-  sint_of(1)
 
 type Sized is Data:
   Sized{n: Nat, s: List<&2, O.Sint>}
@@ -136,7 +130,7 @@ def sized(s: List<&2, O.Sint>) -> Sized:
 def ones.go(+n: Nat, acc: List<&2, O.Sint>) -> List<&2, O.Sint>:
   match n:
     case 0n: acc
-    case 1n+p: ones.go(p, List.append(&2, O.Sint, acc, [sint_one()]))
+    case 1n+p: ones.go(p, List.append(&2, O.Sint, acc, [sint_of(1)]))
 
 def pad_to(+x: Sized, +m: Nat) -> Sized:
   sized(List.append(&2, O.Sint, ones.go(Nat.sub(m, Sized.n(x)), Nil{}), Sized.s(x)))
@@ -175,12 +169,9 @@ def param_shape.of.img(img: Maybe<&2, O.Img>, size: Maybe<&2, U32>) -> List<&2, 
     case Some{i}: param_shape.img(i)
     case None{}: param_shape.size(size)
 
-def param_shape.pa(+pa: O.ParamArg, size: Maybe<&2, U32>) -> List<&2, O.Sint>:
-  param_shape.of.img(O.ParamArg.image(pa), size)
-
 def param_shape.of(arg: O.Arg, size: Maybe<&2, U32>) -> List<&2, O.Sint>:
   match arg:
-    case O.AParam{pa}: param_shape.pa(pa, size)
+    case O.AParam{pa}: param_shape.of.img(O.ParamArg.image(pa), size)
     case _: Nil{}
 
 def param_shape(+ar: O.Arena, self: U32, arg: O.Arg) -> List<&2, O.Sint>:
@@ -191,7 +182,7 @@ def eq_sint(+x: O.Sint, y: O.Sint) -> Bool:
   match x:
     case O.SI{i}:
       match y:
-        case O.SI{j}: O.eq_i64(i, j)
+        case O.SI{j}: Cmp.is_eq(H.i64_cmp(i, j))
         case _: False{}
     case O.SU{u}:
       match y:
@@ -224,14 +215,8 @@ def eq_sints(xs: List<&2, O.Sint>, ys: List<&2, O.Sint>) -> Bool:
     case Nil{} _ <> _: False{}
     case _ <> _ Nil{}: False{}
 
-def take_n(xs: List<&2, O.Sint>, +n: Nat) -> List<&2, O.Sint>:
-  List.take(&2, O.Sint, xs, n)
-
 def drop_last(+x: Sized) -> Sized:
-  sized(take_n(Sized.s(x), Nat.sub(Sized.n(x), 1n)))
-
-def wmma_shapes.go(ws: List<&2, Sized>, acc: List<&2, Sized>) -> List<&2, Sized>:
-  List.foldl(~&2, ~Sized, ~List<&2, Sized>, (a: List<&2, Sized>) => (w: Sized) => List.append(&2, Sized, a, [drop_last(w)]), ws, acc)
+  sized(List.take(&2, O.Sint, Sized.s(x), Nat.sub(Sized.n(x), 1n)))
 
 def drop_n(xs: List<&2, O.Sint>, +n: Nat) -> List<&2, O.Sint>:
   List.drop(&2, O.Sint, xs, n)
@@ -292,7 +277,7 @@ def bcast_dim.rest(+x: O.Sint, t: List<&2, O.Sint>) -> Maybe<&2, O.Sint>:
 
 def bcast_dim.pair(ks: List<&2, O.Sint>) -> Maybe<&2, O.Sint>:
   match ks:
-    case Nil{}: Some{sint_one()}
+    case Nil{}: Some{sint_of(1)}
     case x <> t: bcast_dim.rest(x, t)
 
 def add_if(a, -A: Kind(a), ok: Bool, x: A, acc: List<a, A>) -> List<a, A>:
@@ -350,12 +335,9 @@ def dt_of(dt: S.Dt, m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, DtShape>:
     case Some{ds}: Some{DtShape{dt, Some{ds}}}
     case None{}: Some{DtShape{dt, None{}}}
 
-def param_ds.shape(dt: S.Dt, arg: O.Arg, size: Maybe<&2, U32>) -> Maybe<&2, DtShape>:
-  dt_of(dt, Some{param_shape.of(arg, size)})
-
 def param_ds.pick(m: Maybe<&1, S.Dt>, arg: O.Arg, size: Maybe<&2, U32>) -> Maybe<&2, DtShape>:
   match m:
-    case Some{dt}: param_ds.shape(dt, arg, size)
+    case Some{dt}: dt_of(dt, Some{param_shape.of(arg, size)})
     case None{}: None{}
 
 def bitcast_ds.shape(dt: S.Dt, out: U32, inp: U32, m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, DtShape>:
@@ -366,25 +348,10 @@ def dt_of_if(ok: Bool, dt: S.Dt, m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, Dt
     case True{}: dt_of(dt, m)
     case False{}: None{}
 
-def addr_ds() -> Maybe<&2, DtShape>:
-  dt_of(S.uint64(), Some{Nil{}})
-
-def wmma_ds.put(dt: S.Dt, b: Maybe<&2, List<&2, O.Sint>>, last: Maybe<&2, O.Sint>) -> Maybe<&2, DtShape>:
-  Maybe.bind(&2, O.Sint, DtShape, last, d => dt_of(dt, Maybe.map(&2, List<&2, O.Sint>, List<&2, O.Sint>, ws => List.append(&2, O.Sint, ws, [d]), b)))
-
-def wmma_ds.of(dt: S.Dt, b: Maybe<&2, List<&2, O.Sint>>, last: Maybe<&2, O.Sint>) -> Maybe<&2, DtShape>:
-  Maybe.bind(&2, List<&2, O.Sint>, DtShape, b, ws => wmma_ds.put(dt, Some{ws}, last))
-
-def reduce_ds.go(dt: S.Dt, m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, DtShape>:
-  dt_of(dt, m)
-
 def const_ds.pick(m: Maybe<&1, S.Dt>) -> Maybe<&2, DtShape>:
   match m:
     case Some{dt}: dt_of(dt, Some{Nil{}})
     case None{}: None{}
-
-def dt_of_nil(dt: S.Dt) -> DtShape:
-  DtShape{dt, Some{Nil{}}}
 
 type Gathered is Data:
   Gathered{acc: List<&2, Derived>, ok: Bool}
@@ -396,16 +363,6 @@ def Gathered.acc(g: Gathered) -> List<&2, Derived>:
 def Gathered.ok(g: Gathered) -> Bool:
   match g:
     case Gathered{acc, ok}: ok
-
-def Kahn.gather.ok(hit: Maybe<&2, Derived>, ok: Bool) -> Bool:
-  match hit:
-    case Some{d}: ok
-    case None{}: False{}
-
-def Kahn.gather.push(hit: Maybe<&2, Derived>, acc: List<&2, Derived>) -> List<&2, Derived>:
-  match hit:
-    case Some{d}: List.append(&2, Derived, acc, [d])
-    case None{}: acc
 
 def Kahn.gather.done(acc: List<&2, Derived>, ok: Bool) -> Maybe<&2, List<&2, Derived>>:
   match ok:
@@ -420,15 +377,6 @@ def Derived.dt(d: Derived) -> S.Dt:
     case Derived{dt, shape, dev, addr, base, unbase, sbase, ended}: dt
 
 # `self.src[k]`, as the fold answered it. Six wrappers over the same `List.get`, because
-def src_dt(k: U32, ss: List<&2, Derived>) -> S.Dt:
-  Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(k)), Derived.unknown()))
-
-def rlike(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  dt_of(src_dt(0, ss), Some{Nil{}})
-
-def dts_of.go(ss: List<&2, Derived>, acc: List<&2, S.Dt>) -> List<&2, S.Dt>:
-  List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, acc)
-
 def fold.dt.of(m: Maybe<&2, Derived>) -> Maybe<&2, S.Dt>:
   match m:
     case Some{d}: Some{Derived.dt(d)}
@@ -437,9 +385,6 @@ def fold.dt.of(m: Maybe<&2, Derived>) -> Maybe<&2, S.Dt>:
 def Derived.shape(d: Derived) -> Maybe<&2, List<&2, O.Sint>>:
   match d:
     case Derived{dt, shape, dev, addr, base, unbase, sbase, ended}: shape
-
-def src_shape(k: U32, ss: List<&2, Derived>) -> Maybe<&2, List<&2, O.Sint>>:
-  Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(k)), Derived.unknown()))
 
 # THE SRC LIST AND ITS LENGTH, the second count-and-list of this file. `Srcs.tail` is
 type Srcs is Data:
@@ -450,14 +395,11 @@ def Srcs.ss(x: Srcs) -> List<&2, Derived>:
     case Srcs{ss, n}: ss
 
 def bitcast_ds.shape.of(+dt: S.Dt, +x: Srcs) -> Maybe<&2, DtShape>:
-  bitcast_ds.shape(dt, S.Dt.itemsize(dt), S.Dt.itemsize(src_dt(0, Srcs.ss(x))), src_shape(0, Srcs.ss(x)))
+  bitcast_ds.shape(dt, S.Dt.itemsize(dt), S.Dt.itemsize(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, Srcs.ss(x), U32.to_nat(0)), Derived.unknown()))), Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, Srcs.ss(x), U32.to_nat(0)), Derived.unknown())))
 
 def Srcs.n(x: Srcs) -> Nat:
   match x:
     case Srcs{ss, n}: n
-
-def Srcs.tail(x: Srcs) -> List<&2, Derived>:
-  List.drop(&2, Derived, Srcs.ss(x), 1n)
 
 def srcs.go(ss: List<&2, Derived>, n: Nat, acc: List<&2, Derived>) -> Srcs:
   match ss:
@@ -473,7 +415,7 @@ def bitcast_ds.pick(m: Maybe<&1, S.Dt>, ss: List<&2, Derived>) -> Maybe<&2, DtSh
     case None{}: None{}
 
 def stack_ds.ds(dt: S.Dt, ss: List<&2, Derived>, n: U32) -> Maybe<&2, DtShape>:
-  Maybe.bind(&2, List<&2, O.Sint>, DtShape, src_shape(0, ss),
+  Maybe.bind(&2, List<&2, O.Sint>, DtShape, Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())),
     ds => dt_of(dt, Some{List.append(&2, O.Sint, [sint_of(n)], ds)}))
 
 def stack_ds.go(dt: S.Dt, ss: List<&2, Derived>, +n: Nat) -> Maybe<&2, DtShape>:
@@ -482,7 +424,7 @@ def stack_ds.go(dt: S.Dt, ss: List<&2, Derived>, +n: Nat) -> Maybe<&2, DtShape>:
     case 1n+p: stack_ds.ds(dt, ss, U32.from_nat(Nat.add(p, 1n)))
 
 def stack_ds.of(+x: Srcs) -> Maybe<&2, DtShape>:
-  stack_ds.go(promo_dtype(dts_of.go(Srcs.ss(x), Nil{})), Srcs.ss(x), Srcs.n(x))
+  stack_ds.go(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), Srcs.ss(x), Nil{})), Srcs.ss(x), Srcs.n(x))
 
 def stack_ds(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   stack_ds.of(srcs(ss))
@@ -492,22 +434,16 @@ def reduce_dims.put(+x: Sized, +n: U32) -> Maybe<&2, List<&2, O.Sint>>:
     drop_n(Sized.s(x), U32.to_nat(n)))
 
 def reduce_dims(ss: List<&2, Derived>, +n: U32) -> Maybe<&2, List<&2, O.Sint>>:
-  Maybe.bind(&2, List<&2, O.Sint>, List<&2, O.Sint>, src_shape(0, ss),
+  Maybe.bind(&2, List<&2, O.Sint>, List<&2, O.Sint>, Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())),
     ps => reduce_dims.put(sized(ps), n))
 
 def thru0(+ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  dt_of(src_dt(0, ss), src_shape(0, ss))
-
-def store_ds(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  dt_of(S.void(), src_shape(0, ss))
+  dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())))
 
 def cast_ds.pick(m: Maybe<&1, S.Dt>, ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   match m:
-    case Some{dt}: dt_of(dt, src_shape(0, ss))
+    case Some{dt}: dt_of(dt, Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())))
     case None{}: None{}
-
-def src_last(k: U32, ss: List<&2, Derived>) -> Maybe<&2, O.Sint>:
-  Maybe.bind(&2, List<&2, O.Sint>, O.Sint, src_shape(k, ss), ds => List.last(&2, O.Sint, ds))
 
 def all_shaped.go(ss: List<&2, Derived>, ok: Bool) -> Bool:
   match ss:
@@ -532,12 +468,6 @@ def shapes_of.acc(m: Maybe<&2, List<&2, O.Sint>>, acc: Maybe<&2, Shapes>) -> May
 def shapes_of.acc2(acc: Maybe<&2, Shapes>, d: Derived) -> Maybe<&2, Shapes>:
   shapes_of.acc(Derived.shape(d), acc)
 
-def shapes_of.go(ss: List<&2, Derived>, acc: Maybe<&2, Shapes>) -> Maybe<&2, Shapes>:
-  List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, acc)
-
-def all_shapes(ss: List<&2, Derived>) -> Maybe<&2, Shapes>:
-  shapes_of.go(ss, Some{Shapes{Nil{}, 0n}})
-
 # `input_shapes = [x._shape for x in self.src if x._shape is not None]` -- ops.py:372,
 def some_shapes.put(+ds: List<&2, O.Sint>, +acc: Maybe<&2, Shapes>) -> Maybe<&2, Shapes>:
   match acc:
@@ -554,18 +484,12 @@ def some_shapes.go(ss: List<&2, Derived>, +acc: Maybe<&2, Shapes>) -> Maybe<&2, 
     case Nil{}: acc
     case d <> t: some_shapes.go(t, some_shapes.acc2(acc, Derived.shape(d)))
 
-def some_shapes(+ss: List<&2, Derived>) -> Maybe<&2, Shapes>:
-  some_shapes.go(ss, Some{Shapes{Nil{}, 0n}})
-
 def where_ds.of(+x: Srcs) -> Maybe<&2, DtShape>:
-  dt_of_if(S.Dt.is_bool(src_dt(0, Srcs.ss(x))), promo_dtype(dts_of.go(Srcs.tail(x), Nil{})),
-    bcast_shape(all_shapes(Srcs.ss(x))))
+  dt_of_if(S.Dt.is_bool(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, Srcs.ss(x), U32.to_nat(0)), Derived.unknown()))), promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), List.drop(&2, Derived, Srcs.ss(x), 1n), Nil{})),
+    bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, Srcs.ss(x), Some{Shapes{Nil{}, 0n}})))
 
 def where_ds(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   where_ds.of(srcs(ss))
-
-def alu_ds(dt: S.Dt, ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  dt_of(dt, bcast_shape(all_shapes(ss)))
 
 def dims_of.go(ss: List<&2, Derived>, acc: List<&2, O.Sint>) -> List<&2, O.Sint>:
   List.foldl(~&2, ~Derived, ~List<&2, O.Sint>, (a: List<&2, O.Sint>) => (d: Derived) => List.append(&2, O.Sint, a, shape_of(d)), ss, acc)
@@ -574,12 +498,12 @@ def dims_of(ss: List<&2, Derived>) -> List<&2, O.Sint>:
   dims_of.go(ss, Nil{})
 
 def index_shape.put(ar: O.Arena, i: U32, base: List<&2, O.Sint>, +x: Srcs) -> Maybe<&2, List<&2, O.Sint>>:
-  some_if(&2, List<&2, O.Sint>, all_shaped(Srcs.tail(x)),
-    List.append(&2, O.Sint, dims_of(Srcs.tail(x)),
+  some_if(&2, List<&2, O.Sint>, all_shaped(List.drop(&2, Derived, Srcs.ss(x), 1n)),
+    List.append(&2, O.Sint, dims_of(List.drop(&2, Derived, Srcs.ss(x), 1n)),
       drop_n(base, Nat.sub(Srcs.n(x), 1n))))
 
 def index_shape.of(ar: O.Arena, i: U32, +x: Srcs) -> Maybe<&2, List<&2, O.Sint>>:
-  Maybe.bind(&2, List<&2, O.Sint>, List<&2, O.Sint>, src_shape(0, Srcs.ss(x)),
+  Maybe.bind(&2, List<&2, O.Sint>, List<&2, O.Sint>, Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, Srcs.ss(x), U32.to_nat(0)), Derived.unknown())),
     base => index_shape.put(ar, i, base, x))
 
 def fold.shape.of(m: Maybe<&2, Derived>) -> Maybe<&2, Maybe<&2, List<&2, O.Sint>>>:
@@ -591,17 +515,11 @@ def Derived.dev(d: Derived) -> Maybe<&2, S.Dev>:
   match d:
     case Derived{dt, shape, dev, addr, base, unbase, sbase, ended}: dev
 
-def src_dev(k: U32, ss: List<&2, Derived>) -> Maybe<&2, S.Dev>:
-  Derived.dev(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(k)), Derived.unknown()))
-
 def first_dev.acc2(acc: Maybe<&2, S.Dev>, d: Derived) -> Maybe<&2, S.Dev>:
   Maybe.or(&2, S.Dev, acc, Derived.dev(d))
 
-def first_dev.go(ss: List<&2, Derived>, acc: Maybe<&2, S.Dev>) -> Maybe<&2, S.Dev>:
-  List.foldl(~&2, ~Derived, ~Maybe<&2, S.Dev>, first_dev.acc2, ss, acc)
-
 def first_dev(ss: List<&2, Derived>) -> Maybe<&2, S.Dev>:
-  first_dev.go(ss, None{})
+  List.foldl(~&2, ~Derived, ~Maybe<&2, S.Dev>, first_dev.acc2, ss, None{})
 
 def fold.device.of(m: Maybe<&2, Derived>) -> Maybe<&2, Maybe<&2, S.Dev>>:
   match m:
@@ -612,9 +530,6 @@ def Derived.addr(d: Derived) -> Maybe<&2, S.Addr>:
   match d:
     case Derived{dt, shape, dev, addr, base, unbase, sbase, ended}: addr
 
-def src_addr(k: U32, ss: List<&2, Derived>) -> Maybe<&2, S.Addr>:
-  Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(k)), Derived.unknown()))
-
 def fold.addr.of(m: Maybe<&2, Derived>) -> Maybe<&2, Maybe<&2, S.Addr>>:
   match m:
     case Some{d}: Some{Derived.addr(d)}
@@ -624,12 +539,9 @@ def Derived.base(d: Derived) -> U32:
   match d:
     case Derived{dt, shape, dev, addr, base, unbase, sbase, ended}: base
 
-def src_base(k: U32, ss: List<&2, Derived>) -> U32:
-  Derived.base(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(k)), Derived.unknown()))
-
 def base_of.go(ss: List<&2, Derived>, i: U32, steps: Bool) -> U32:
   match steps:
-    case True{}: src_base(0, ss)
+    case True{}: Derived.base(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
     case False{}: i
 
 def fold.base.of(m: Maybe<&2, Derived>) -> Maybe<&1, U32>:
@@ -646,9 +558,6 @@ def Derived.sbase(d: Derived) -> U32:
   match d:
     case Derived{dt, shape, dev, addr, base, unbase, sbase, ended}: sbase
 
-def src_sbase(k: U32, ss: List<&2, Derived>) -> U32:
-  Derived.sbase(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(k)), Derived.unknown()))
-
 def fold.unbase.of(m: Maybe<&2, Derived>) -> Maybe<&1, U32>:
   match m:
     case Some{d}: Some{Derived.unbase(d)}
@@ -663,16 +572,10 @@ def Derived.ended(d: Derived) -> List<&2, U32>:
   match d:
     case Derived{dt, shape, dev, addr, base, unbase, sbase, ended}: ended
 
-def src_ended(k: U32, ss: List<&2, Derived>) -> List<&2, U32>:
-  Derived.ended(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(k)), Derived.unknown()))
-
 def ended_of.list(ss: List<&2, Derived>, acc: List<&2, List<&2, U32>>) -> List<&2, List<&2, U32>>:
   match ss:
     case Nil{}: acc
     case d <> t: ended_of.list(t, List.append(&2, List<&2, U32>, acc, [Derived.ended(d)]))
-
-def ended_of.flat(ss: List<&2, Derived>, k: Nat) -> List<&2, U32>:
-  H.flatten_u32(ended_of.list(List.drop(&2, Derived, ss, k), Nil{}))
 
 def fold.ended.of(m: Maybe<&2, Derived>) -> Maybe<&2, List<&2, U32>>:
   match m:
@@ -684,11 +587,6 @@ def late() -> Maybe<&2, DtShape>:
   Some{DtShape{S.void(), None{}}}
 
 # `Ops.INS` (ops.py:339-341), `Ops.CUSTOM_FUNCTION` (ops.py:374) and `Ops.CALL`
-def nil_ds.shape(+dt: S.Dt) -> Maybe<&2, DtShape>:
-  match dt:
-    case S.Dt{_, _, S.CVoid{}, _}: late()
-    case _: Some{dt_of_nil(dt)}
-
 # NOOP is in `_shape`'s "late ops don't have shape" arm: no shape, dtype void.
 
 # `len(self.arg)` (ops.py:365). `ABlob` now holds the BYTES -- ops.py:201's key holds
@@ -700,9 +598,6 @@ def binary_n.of(arg: O.Arg) -> U32:
 def binary_n(arg: O.Arg) -> U32:
   binary_n.of(arg)
 
-def binary_ds(arg: O.Arg) -> Maybe<&2, DtShape>:
-  dt_of(S.uint8(), Some{[sint_of(binary_n(arg))]})
-
 def param_dt(arg: O.Arg) -> Maybe<&1, S.Dt>:
   match arg:
     case O.AParam{pa}: Some{O.ParamArg.dtype(pa)}
@@ -713,9 +608,6 @@ def param_ds(+arg: O.Arg, size: Maybe<&2, U32>) -> Maybe<&2, DtShape>:
   param_ds.pick(param_dt(arg), arg, size)
 
 # ops.py:130-132: a CALL's dtype is its `src[0]`'s (`case Ops.CALL: return src[0].dtype`),
-def call_ds(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  thru0(ss)
-
 # NATIVE -- ops.py:146-147 `return src[0].dtype if src else dtypes.void`, and ops.py:381
 def native_ds(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   match ss:
@@ -749,10 +641,10 @@ def is_param.of(op: O.Op) -> Bool:
     case _: False{}
 
 def is_param(+ar: O.Arena, i: U32) -> Bool:
-  is_param.of(O.Arena.op(ar, O.Arena.src0(ar, i)))
+  is_param.of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))))
 
 def index_dt(ar: O.Arena, i: U32, +ss: List<&2, Derived>) -> S.Dt:
-  index_dt.go(is_param(ar, i), is_image_shape(src_shape(0, ss)), src_dt(0, ss))
+  index_dt.go(is_param(ar, i), is_image_shape(Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))), Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())))
 
 def index_ds.of(+ar: O.Arena, +i: U32, +x: Srcs) -> Maybe<&2, DtShape>:
   dt_of(index_dt(ar, i, Srcs.ss(x)), index_shape.of(ar, i, x))
@@ -770,13 +662,10 @@ def wmma_shapes.put(ds: List<&2, Sized>, acc: Shapes) -> Shapes:
     ds, acc)
 
 def wmma_shapes.of(sh: Shapes) -> Shapes:
-  wmma_shapes.put(wmma_shapes.go(Shapes.ds(sh), Nil{}), Shapes{Nil{}, 0n})
-
-def wmma_ds.go(dt: S.Dt, ws: Maybe<&2, Shapes>, last: Maybe<&2, O.Sint>) -> Maybe<&2, DtShape>:
-  wmma_ds.of(dt, bcast_shape(Maybe.map(&2, Shapes, Shapes, wmma_shapes.of, ws)), last)
+  wmma_shapes.put(List.foldl(~&2, ~Sized, ~List<&2, Sized>, (a: List<&2, Sized>) => (w: Sized) => List.append(&2, Sized, a, [drop_last(w)]), Shapes.ds(sh), Nil{}), Shapes{Nil{}, 0n})
 
 def wmma_ds(+ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  wmma_ds.go(src_dt(2, ss), all_shapes(List.take(&2, Derived, ss, 3n)), src_last(2, ss))
+  Maybe.bind(&2, List<&2, O.Sint>, DtShape, bcast_shape(Maybe.map(&2, Shapes, Shapes, wmma_shapes.of, List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, List.take(&2, Derived, ss, 3n), Some{Shapes{Nil{}, 0n}}))), ws => Maybe.bind(&2, O.Sint, DtShape, Maybe.bind(&2, List<&2, O.Sint>, O.Sint, Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(2)), Derived.unknown())), ds => List.last(&2, O.Sint, ds)), d => dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(2)), Derived.unknown())), Maybe.map(&2, List<&2, O.Sint>, List<&2, O.Sint>, ws => List.append(&2, O.Sint, ws, [d]), Some{ws}))))
 
 # `marg` -- ops.py:813, RESHAPE's arm of it, and the reason RESHAPE is the one
 def const_i64.go(v: O.Const) -> Maybe<&2, H.I64>:
@@ -792,44 +681,33 @@ def const_i64(a: O.Arg) -> Maybe<&2, H.I64>:
     case _       : None{}
 
 # (ops.py:430 and ops.py:378). This is the block `dt_shape`'s two deferred arms were
-def rng_width.const(op: O.Op, +ar: O.Arena, e: U32) -> Maybe<&2, H.I64>:
-  match op:
-    case O.OpsCONST{}: const_i64(O.Arena.arg(ar, e))
-    case _: None{}
-
-def rng_width.passes(op: O.Op) -> Bool:
-  match op:
-    case O.OpsAFTER{}: True{}
-    case O.OpsCAST{}: True{}
-    case _: False{}
-
 def rng_width.end3(op: O.Op, +ar: O.Arena, +e: U32) -> Maybe<&2, H.I64>:
   match op:
-    case O.OpsCONST{}: const_i64(O.Arena.arg(ar, e))
+    case O.OpsCONST{}: const_i64(O.Node.arg(O.Arena.node(ar, e)))
     case _: None{}
 
 def rng_width.end2(op: O.Op, +ar: O.Arena, +e: U32) -> Maybe<&2, H.I64>:
   match op:
-    case O.OpsCONST{}: const_i64(O.Arena.arg(ar, e))
-    case O.OpsAFTER{}: rng_width.end3(O.Arena.op(ar, O.Arena.src(ar, e, 0)), ar, O.Arena.src(ar, e, 0))
-    case O.OpsCAST{}: rng_width.end3(O.Arena.op(ar, O.Arena.src(ar, e, 0)), ar, O.Arena.src(ar, e, 0))
+    case O.OpsCONST{}: const_i64(O.Node.arg(O.Arena.node(ar, e)))
+    case O.OpsAFTER{}: rng_width.end3(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0))
+    case O.OpsCAST{}: rng_width.end3(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0))
     case _: None{}
 
 def rng_width.end(op: O.Op, +ar: O.Arena, +e: U32) -> Maybe<&2, H.I64>:
   match op:
-    case O.OpsCONST{}: const_i64(O.Arena.arg(ar, e))
-    case O.OpsAFTER{}: rng_width.end2(O.Arena.op(ar, O.Arena.src(ar, e, 0)), ar, O.Arena.src(ar, e, 0))
-    case O.OpsCAST{}: rng_width.end2(O.Arena.op(ar, O.Arena.src(ar, e, 0)), ar, O.Arena.src(ar, e, 0))
+    case O.OpsCONST{}: const_i64(O.Node.arg(O.Arena.node(ar, e)))
+    case O.OpsAFTER{}: rng_width.end2(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0))
+    case O.OpsCAST{}: rng_width.end2(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0))
     case _: None{}
 
 def rng_width.at(op: O.Op, +ar: O.Arena, +r: U32) -> Maybe<&2, H.I64>:
   match op:
-    case O.OpsRANGE{}: rng_width.end(O.Arena.op(ar, O.Arena.src(ar, r, 0)), ar, O.Arena.src(ar, r, 0))
-    case O.OpsSPECIAL{}: rng_width.end(O.Arena.op(ar, O.Arena.src(ar, r, 0)), ar, O.Arena.src(ar, r, 0))
+    case O.OpsRANGE{}: rng_width.end(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(0)), 0))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(0)), 0))
+    case O.OpsSPECIAL{}: rng_width.end(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(0)), 0))), ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(0)), 0))
     case _: None{}
 
 def rng_width.of(+ar: O.Arena, +r: U32) -> Maybe<&2, H.I64>:
-  rng_width.at(O.Arena.op(ar, r), ar, r)
+  rng_width.at(O.Node.op(O.Arena.node(ar, r)), ar, r)
 
 def rng_width(+ar: O.Arena, r: U32) -> Maybe<&2, H.I64>:
   rng_width.of(ar, r)
@@ -863,7 +741,7 @@ def stage_widths.go(tail: List<&2, U32>, +ar: O.Arena, +i: U32, +k: U32,
   match tail:
     case Nil{}: acc
     case _ <> tl: stage_widths.go(tl, ar, i, U32.add(k, 1),
-      stage_shape.put(rng_width(ar, O.Arena.src(ar, i, k)), acc))
+      stage_shape.put(rng_width(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(k)), 0)), acc))
 
 def stage_widths(+ar: O.Arena, +i: U32) -> Maybe<&2, List<&2, O.Sint>>:
   stage_widths.go(O.Arena.src_from(ar, i, 1), ar, i, 1, Some{Nil{}})
@@ -880,14 +758,14 @@ def pre_all(pre: List<&2, O.Sint>, m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, 
 
 def stage_shape.of(pre: Maybe<&2, List<&2, O.Sint>>, +ss: List<&2, Derived>) -> Maybe<&2, List<&2, O.Sint>>:
   match pre:
-    case Some{xs}: pre_all(xs, src_shape(0, ss))
+    case Some{xs}: pre_all(xs, Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())))
     case None{}: None{}
 
 def stage_shape(+ar: O.Arena, +i: U32, +ss: List<&2, Derived>) -> Maybe<&2, List<&2, O.Sint>>:
   stage_shape.of(stage_widths(ar, i), ss)
 
 def stage_ds(+ar: O.Arena, +i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  dt_of(src_dt(0, ss), stage_shape(ar, i, ss))
+  dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), stage_shape(ar, i, ss))
 
 # `sym_dim` -- THE `ssimplify` WALL, CLOSED. `as_shape`'s two arms (ops.py:807-808)
 def sym_dim.signable(+lo: H.I64, +hi: H.I64) -> Bool:
@@ -897,23 +775,20 @@ def sym_dim.signable(+lo: H.I64, +hi: H.I64) -> Bool:
 def sym_dim.range(r: Maybe<&2, O.PyRange>, s: U32) -> Maybe<&1, O.Sint>:
   match r:
     case Some{O.PyRange{+lo, +hi}}:
-      Bool.pick(Maybe<&1, O.Sint>, O.eq_i64(lo, hi),
+      Bool.pick(Maybe<&1, O.Sint>, Cmp.is_eq(H.i64_cmp(lo, hi)),
         Some{O.SI{lo}}, Bool.pick(Maybe<&1, O.Sint>, sym_dim.signable(lo, hi),
         Some{O.SU{s}}, None{}))
     case None{}: None{}
 
-def sym_dim.pa(pa: O.ParamArg, s: U32) -> Maybe<&1, O.Sint>:
-  sym_dim.range(O.ParamArg.vmin_vmax(pa), s)
-
 def sym_dim.spec(e: Maybe<&2, H.I64>, s: U32) -> Maybe<&1, O.Sint>:
   match e:
-    case Some{+v}: Bool.pick(Maybe<&1, O.Sint>, O.eq_i64(v, H.i64_of_i32(1)),
+    case Some{+v}: Bool.pick(Maybe<&1, O.Sint>, Cmp.is_eq(H.i64_cmp(v, H.i64_of_i32(1))),
                 Some{sint_of(0)}, Some{O.SU{s}})
     case None{} : None{}
 
 def sym_dim.end(+ss: List<&2, U32>, +ar: O.Arena, i: U32) -> Maybe<&1, O.Sint>:
   match ss:
-    case e <> _: sym_dim.spec(const_i64(O.Arena.arg(ar, e)), i)
+    case e <> _: sym_dim.spec(const_i64(O.Node.arg(O.Arena.node(ar, e))), i)
     case Nil{}  : None{}
 
 def sym_dim.val(i: Maybe<&2, H.I64>) -> Maybe<&1, O.Sint>:
@@ -924,12 +799,12 @@ def sym_dim.val(i: Maybe<&2, H.I64>) -> Maybe<&1, O.Sint>:
 def sym_dim.of(a: O.Arg, +i: U32, +ar: O.Arena) -> Maybe<&1, O.Sint>:
   match a:
     case O.APy{v}    : sym_dim.val(const_i64.go(v))
-    case O.AParam{pa}: sym_dim.pa(pa, i)
-    case O.AStr{s}   : sym_dim.end(O.Arena.srcs(ar, i), ar, i)
+    case O.AParam{pa}: sym_dim.range(O.ParamArg.vmin_vmax(pa), i)
+    case O.AStr{s}   : sym_dim.end(O.Node.src(O.Arena.node(ar, i)), ar, i)
     case _            : None{}
 
 def sym_dim(+ar: O.Arena, +i: U32) -> Maybe<&1, O.Sint>:
-  sym_dim.of(O.Arena.arg(ar, i), i, ar)
+  sym_dim.of(O.Node.arg(O.Arena.node(ar, i)), i, ar)
 
 type Marg is Data:
   Marg{ds: List<&2, O.Sint>, ok: Bool}
@@ -955,18 +830,15 @@ def marg.stack.go(ss: List<&2, U32>, +ar: O.Arena, +x: Marg) -> Maybe<&2, List<&
     case Nil{}   : marg.done(x)
     case s <> t  : marg.stack.go(t, ar, marg.step(sym_dim(ar, s), x))
 
-def marg.one(+ar: O.Arena, i: U32) -> Maybe<&2, List<&2, O.Sint>>:
-  marg.done(marg.step(sym_dim(ar, i), Marg{Nil{}, True{}}))
-
 # (ops.py:806) and `if self.op is not Ops.STACK: return (ssimplify(self),)`
 def marg.of(k: O.Op, +ar: O.Arena, i: U32) -> Maybe<&2, List<&2, O.Sint>>:
   match k:
-    case O.OpsSTACK{}: marg.stack.go(O.Arena.srcs(ar, i), ar, Marg{Nil{}, True{}})
-    case _           : marg.one(ar, i)
+    case O.OpsSTACK{}: marg.stack.go(O.Node.src(O.Arena.node(ar, i)), ar, Marg{Nil{}, True{}})
+    case _           : marg.done(marg.step(sym_dim(ar, i), Marg{Nil{}, True{}}))
 
 def marg(+ar: O.Arena, i: U32) -> Maybe<&2, List<&2, O.Sint>>:
-  +s = O.Arena.src(ar, i, 1)
-  marg.of(O.Arena.op(ar, s), ar, s)
+  +s = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)
+  marg.of(O.Node.op(O.Arena.node(ar, s)), ar, s)
 
 def both(m: Maybe<&2, List<&2, O.Sint>>, n: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, List<&2, O.Sint>>:
   match m n:
@@ -975,12 +847,12 @@ def both(m: Maybe<&2, List<&2, O.Sint>>, n: Maybe<&2, List<&2, O.Sint>>) -> Mayb
 
 # `src[2]` (`tuple(zip(self.src[1].as_shape, self.src[2].as_shape))`, ops.py:817)
 def marg.at(k: U32, +ar: O.Arena, i: U32) -> Maybe<&2, List<&2, O.Sint>>:
-  +s = O.Arena.src(ar, i, k)
-  marg.of(O.Arena.op(ar, s), ar, s)
+  +s = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(k)), 0)
+  marg.of(O.Node.op(O.Arena.node(ar, s)), ar, s)
 
 # `case Ops.EXPAND: return tuple(self.marg) + ps` -- ops.py:414-415. THE ONLY
 def expand_ds(+ar: O.Arena, i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  dt_of(src_dt(0, ss), both(marg(ar, i), src_shape(0, ss)))
+  dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), both(marg(ar, i), Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))))
 
 # pad and shrink -- ops.py:419-428. the two arms are one walk.
 def some_u32(ok: Bool, +x: U32) -> Maybe<&1, U32>:
@@ -1004,24 +876,15 @@ def Tri.of3(s: U32, o: U32, z: Maybe<&1, U32>) -> Maybe<&1, Tri>:
     case Some{c}: Some{Tri{s, o, c}}
     case None{}  : None{}
 
-def Tri.put3(s: U32, o: U32, z: O.Sint) -> Maybe<&1, Tri>:
-  Tri.of3(s, o, count_of(z))
-
 def Tri.of2(s: U32, o: Maybe<&1, U32>, z: O.Sint) -> Maybe<&1, Tri>:
   match o:
-    case Some{b}: Tri.put3(s, b, z)
+    case Some{b}: Tri.of3(s, b, count_of(z))
     case None{}  : None{}
-
-def Tri.put2(s: U32, o: O.Sint, z: O.Sint) -> Maybe<&1, Tri>:
-  Tri.of2(s, count_of(o), z)
 
 def Tri.of1(s: Maybe<&1, U32>, o: O.Sint, z: O.Sint) -> Maybe<&1, Tri>:
   match s:
-    case Some{a}: Tri.put2(a, o, z)
+    case Some{a}: Tri.of2(a, count_of(o), z)
     case None{}  : None{}
-
-def Tri.of(s: O.Sint, o: O.Sint, z: O.Sint) -> Maybe<&1, Tri>:
-  Tri.of1(count_of(s), o, z)
 
 def Tri.le(t: Tri, +pad: Bool) -> Bool:
   match t:
@@ -1047,7 +910,7 @@ def Pairs.ok(x: Pairs) -> Bool:
 def pad_shrink.go(ps: List<&2, O.Sint>, os: List<&2, O.Sint>, szs: List<&2, O.Sint>, +pad: Bool, +x: Pairs) -> Pairs:
   match ps os szs:
     case p <> pt, o <> ot, +z <> zt : pad_shrink.go(pt, ot, zt, pad,
-      Pairs{List.append(&2, O.Sint, Pairs.szs(x), [z]), tri_ok(Tri.of(p, o, z), pad, Pairs.ok(x))})
+      Pairs{List.append(&2, O.Sint, Pairs.szs(x), [z]), tri_ok(Tri.of1(count_of(p), o, z), pad, Pairs.ok(x))})
     case Nil{} Nil{} Nil{}          : x
     case _ _ _                      : Pairs{Pairs.szs(x), False{}}
 
@@ -1118,22 +981,16 @@ def perm.go(ys: List<&2, U32>, +ps: List<&2, O.Sint>, +x: Perm) -> Perm:
     case Nil{}  : Perm{Perm.ds(x), Perm.seen(x), Perm.ok(x)}
     case y <> +t : perm.go(t, ps, perm_add(perm_step(y, t, ps), x))
 
-def perm_init(ys: List<&2, U32>, +ps: List<&2, O.Sint>) -> Perm:
-  perm.go(ys, ps, Perm{Nil{}, Nil{}, True{}})
-
 # `GroupOp.PassthroughDType` (`tinygrad/uop/__init__.py:118`), so `dtype_from_uop`
-def move_ds(ok: Bool, shape: Maybe<&2, List<&2, O.Sint>>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  dt_of(src_dt(0, ss), Bool.pick(Maybe<&2, List<&2, O.Sint>>, ok, shape, None{}))
-
 # tuple(ps[i] for i in self.marg)` -- ops.py:402-404. Two checks, and they are the two
 def perm_ds.check(+x: Perm, +ss: List<&2, Derived>, lenok: Bool) -> Maybe<&2, DtShape>:
-  move_ds(Bool.and(Perm.ok(x), lenok), Some{Perm.ds(x)}, ss)
+  dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), Bool.pick(Maybe<&2, List<&2, O.Sint>>, Bool.and(Perm.ok(x), lenok), Some{Perm.ds(x)}, None{}))
 
 def perm_ds.of(+ys: List<&2, U32>, ps: Maybe<&2, List<&2, O.Sint>>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   match ps:
-    case Some{+p}: perm_ds.check(perm_init(ys, p), ss,
+    case Some{+p}: perm_ds.check(perm.go(ys, p, Perm{Nil{}, Nil{}, True{}}), ss,
       Nat.is_eq(List.length(&2, U32, ys), List.length(&2, O.Sint, p)))
-    case None{}  : move_ds(False{}, None{}, ss)
+    case None{}  : dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), Bool.pick(Maybe<&2, List<&2, O.Sint>>, False{}, None{}, None{}))
 
 # THE ORDER IS A SHAPE ARG IN `src[1]` -- upstream's `_mop` (`ops.py:784`) builds
 def order_cnt.put(c: Maybe<&1, U32>, acc: Maybe<&2, List<&2, U32>>) -> Maybe<&2, List<&2, U32>>:
@@ -1157,24 +1014,24 @@ def order_cnt(m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, List<&2, U32>>:
     case None{}  : None{}
 
 def order_srcs(+ar: O.Arena, i: U32) -> Maybe<&2, List<&2, U32>>:
-  +s = O.Arena.src(ar, i, 1)
-  order_cnt(marg.of(O.Arena.op(ar, s), ar, s))
+  +s = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)
+  order_cnt(marg.of(O.Node.op(O.Arena.node(ar, s)), ar, s))
 
 # `case Ops.PERMUTE: return tuple(ps[i] for i in self.marg)` -- ops.py:430. The source's
 def perm_ds(+ar: O.Arena, i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  perm_ds.of(Maybe.default(&2, List<&2, U32>, order_srcs(ar, i), Nil{}), src_shape(0, ss), ss)
+  perm_ds.of(Maybe.default(&2, List<&2, U32>, order_srcs(ar, i), Nil{}), Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), ss)
 
 # `case Ops.PAD: return tuple(sz for _,sz in self.marg)` -- ops.py:419-422, and SHRINK is
 def pair_ds.put(x: Maybe<&1, Pairs>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   match x:
-    case Some{+v}: move_ds(Pairs.ok(v), Some{Pairs.szs(v)}, ss)
-    case None{}  : move_ds(False{}, None{}, ss)
+    case Some{+v}: dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), Bool.pick(Maybe<&2, List<&2, O.Sint>>, Pairs.ok(v), Some{Pairs.szs(v)}, None{}))
+    case None{}  : dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), Bool.pick(Maybe<&2, List<&2, O.Sint>>, False{}, None{}, None{}))
 
 def pad_ds(+ar: O.Arena, +i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  pair_ds.put(pair3.of(True{}, src_shape(0, ss), marg.at(1, ar, i), marg.at(2, ar, i)), ss)
+  pair_ds.put(pair3.of(True{}, Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), marg.at(1, ar, i), marg.at(2, ar, i)), ss)
 
 def shrink_ds(+ar: O.Arena, +i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  pair_ds.put(pair3.of(False{}, src_shape(0, ss), marg.at(1, ar, i), marg.at(2, ar, i)), ss)
+  pair_ds.put(pair3.of(False{}, Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), marg.at(1, ar, i), marg.at(2, ar, i)), ss)
 
 # THE TWO CHECKS, ops.py:408-410, and they are ONE walk.
 type Prod is Data:
@@ -1217,9 +1074,6 @@ def reshape_ok(+ps: Prod, +m: Prod) -> Bool:
       U32.is_eq(Prod.n(ps), Prod.n(m))))
 
 # so this positional read is `src[0]` as `ops.py:406` spells it. The whole-list walks
-def reshape_ps(+ss: List<&2, Derived>) -> Maybe<&2, List<&2, O.Sint>>:
-  src_shape(0, ss)
-
 # `if self.src[0].op is Ops.NOOP: return self.marg` (ops.py:346, "special
 def reshape_ds.go(noop: Bool, m: Maybe<&2, List<&2, O.Sint>>, ok: Bool, dt: S.Dt) -> Maybe<&2, DtShape>:
   match noop:
@@ -1227,7 +1081,7 @@ def reshape_ds.go(noop: Bool, m: Maybe<&2, List<&2, O.Sint>>, ok: Bool, dt: S.Dt
     case False{}: dt_of_if(ok, dt, m)
 
 def reshape_ds.of(noop: Bool, +ar: O.Arena, +i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  reshape_ds.go(noop, marg(ar, i), reshape_ok(marg_prod(reshape_ps(ss)), marg_prod(marg(ar, i))), src_dt(0, ss))
+  reshape_ds.go(noop, marg(ar, i), reshape_ok(marg_prod(Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))), marg_prod(marg(ar, i))), Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())))
 
 def is_noop.of(op: O.Op) -> Bool:
   match op:
@@ -1235,7 +1089,7 @@ def is_noop.of(op: O.Op) -> Bool:
     case _          : False{}
 
 def reshape_ds(+ar: O.Arena, +i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  reshape_ds.of(is_noop.of(O.Arena.op(ar, O.Arena.src0(ar, i))), ar, i, ss)
+  reshape_ds.of(is_noop.of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0)))), ar, i, ss)
 
 def num_axes(arg: O.Arg) -> U32:
   match arg:
@@ -1243,7 +1097,7 @@ def num_axes(arg: O.Arg) -> U32:
     case _: 0
 
 def reduce_ds(arg: O.Arg, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  reduce_ds.go(src_dt(0, ss), reduce_dims(ss, num_axes(arg)))
+  dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), reduce_dims(ss, num_axes(arg)))
 
 def cconst_dt.val(v: O.Const) -> Maybe<&1, S.Dt>:
   match v:
@@ -1326,9 +1180,9 @@ def device_of(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, ss: List<&2, Derived>) 
     case O.OpsPARAM{}: device_of.param(arg)
     case O.OpsBUFFER{}: device_of.param(arg)
     case O.OpsALLOC{}: device_of.param(arg)
-    case O.OpsSTAGE{}: src_dev(0, ss)
-    case O.OpsAFTER{}: src_dev(0, ss)
-    case O.OpsMSELECT{}: device_of.msel(src_dev(0, ss), arg)
+    case O.OpsSTAGE{}: Derived.dev(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case O.OpsAFTER{}: Derived.dev(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case O.OpsMSELECT{}: device_of.msel(Derived.dev(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), arg)
     case O.OpsMSTACK{}: mstack_dev(ss)
     case O.OpsCOPY{}: device_of.copy(arg)
     case O.OpsALLREDUCE{}: device_of.allred(arg)
@@ -1374,13 +1228,10 @@ def addrspace_of.ew(ew: Bool, ss: List<&2, Derived>) -> Maybe<&2, S.Addr>:
     case True{}: one_addr(ss)
     case False{}: None{}
 
-def addrspace_of.alu(op: O.Op, ss: List<&2, Derived>) -> Maybe<&2, S.Addr>:
-  addrspace_of.ew(O.GroupOp.elementwise(op), ss)
-
 def addrspace_of.mv(mv: Bool, op: O.Op, ss: List<&2, Derived>) -> Maybe<&2, S.Addr>:
   match mv:
-    case True{}: src_addr(0, ss)
-    case False{}: addrspace_of.alu(op, ss)
+    case True{}: Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case False{}: addrspace_of.ew(O.GroupOp.elementwise(op), ss)
 
 def addrspace_of.rest(+op: O.Op, ss: List<&2, Derived>) -> Maybe<&2, S.Addr>:
   addrspace_of.mv(O.GroupOp.movement(op), op, ss)
@@ -1398,15 +1249,15 @@ def addrspace_of(arg: O.Arg, op: O.Op, ss: List<&2, Derived>) -> Maybe<&2, S.Add
     case O.OpsSPECIAL{}: Some{S.Aalu{}}
     case O.OpsRANGE{}: Some{S.Aalu{}}
     case O.OpsCONST{}: Some{S.Aalu{}}
-    case O.OpsINDEX{}: src_addr(0, ss)
-    case O.OpsCAST{}: src_addr(0, ss)
-    case O.OpsAFTER{}: src_addr(0, ss)
-    case O.OpsREDUCE{}: src_addr(0, ss)
-    case O.OpsSTORE{}: src_addr(0, ss)
-    case O.OpsMSTACK{}: src_addr(0, ss)
-    case O.OpsMSELECT{}: src_addr(0, ss)
-    case O.OpsEND{}: src_addr(0, ss)
-    case O.OpsUNSHARD{}: src_addr(0, ss)
+    case O.OpsINDEX{}: Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case O.OpsCAST{}: Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case O.OpsAFTER{}: Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case O.OpsREDUCE{}: Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case O.OpsSTORE{}: Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case O.OpsMSTACK{}: Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case O.OpsMSELECT{}: Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case O.OpsEND{}: Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
+    case O.OpsUNSHARD{}: Derived.addr(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
     case O.OpsSTACK{}: one_addr(ss)
     case O.OpsWMMA{}: one_addr(ss)
     case _: addrspace_of.rest(op, ss)
@@ -1451,7 +1302,7 @@ def sbase_of.steps(+op: O.Op) -> Bool:
 
 def sbase_of.go(ss: List<&2, Derived>, i: U32, steps: Bool) -> U32:
   match steps:
-    case True{}: src_sbase(0, ss)
+    case True{}: Derived.sbase(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))
     case False{}: i
 
 def sbase_of(i: U32, op: O.Op, ss: List<&2, Derived>) -> U32:
@@ -1472,17 +1323,14 @@ def is_invalid.go(op: O.Op, arg: O.Arg) -> Bool:
     case O.OpsCONST{}: is_cinvalid(arg)
     case _: False{}
 
-def is_invalid.of(op: O.Op, arg: O.Arg) -> Bool:
-  is_invalid.go(op, arg)
-
 def is_invalid(+ar: O.Arena, +u: U32) -> Bool:
-  is_invalid.of(O.Arena.op(ar, u), O.Arena.arg(ar, u))
+  is_invalid.go(O.Node.op(O.Arena.node(ar, u)), O.Node.arg(O.Arena.node(ar, u)))
 
 def unary_dt(ar: O.Arena, +ss: List<&2, Derived>) -> S.Dt:
-  unary_dt.go(is_invalid(ar, src_base(0, ss)), src_dt(0, ss))
+  unary_dt.go(is_invalid(ar, Derived.base(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown()))), Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())))
 
 def unary_ds(ar: O.Arena, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  dt_of(unary_dt(ar, ss), src_shape(0, ss))
+  dt_of(unary_dt(ar, ss), Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())))
 
 def int_or_invalid(ar: O.Arena, +d: Derived) -> Bool:
   Bool.or(S.Dt.is_int(Derived.dt(d)), is_invalid(ar, Derived.base(d)))
@@ -1496,7 +1344,7 @@ def all_int_or_invalid(ar: O.Arena, ss: List<&2, Derived>) -> Bool:
   all_int_or_invalid.go(ar, ss, True{})
 
 def shift_ds.of(ar: O.Arena, +x: Srcs) -> Maybe<&2, DtShape>:
-  dt_of_if(all_int_or_invalid(ar, Srcs.ss(x)), src_dt(0, Srcs.ss(x)), bcast_shape(all_shapes(Srcs.ss(x))))
+  dt_of_if(all_int_or_invalid(ar, Srcs.ss(x)), Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, Srcs.ss(x), U32.to_nat(0)), Derived.unknown())), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, Srcs.ss(x), Some{Shapes{Nil{}, 0n}})))
 
 def shift_ds(ar: O.Arena, ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   shift_ds.of(ar, srcs(ss))
@@ -1523,16 +1371,10 @@ def unshard_dim.put(mem: Bool, w: Maybe<&2, H.I64>, s: O.Sint) -> Maybe<&2, O.Si
     case True{}: unshard_dim.mul(w, s)
     case False{}: Some{s}
 
-def unshard_dim.of(mem: Bool, w: Maybe<&2, H.I64>, s: O.Sint) -> Maybe<&2, O.Sint>:
-  unshard_dim.put(mem, w, s)
-
 def unshard_w.at(m: Maybe<&2, U32>, +ar: O.Arena, +i: U32) -> Maybe<&2, H.I64>:
   match m:
-    case Some{p}: rng_width(ar, O.Arena.src(ar, i, U32.add(1, p)))
+    case Some{p}: rng_width(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(U32.add(1, p))), 0))
     case None{}: None{}
-
-def unshard_w.of(+ar: O.Arena, +i: U32, axis: List<&2, U32>, +a: U32) -> Maybe<&2, H.I64>:
-  unshard_w.at(idx_u32(axis, a), ar, i)
 
 def unshard_one(s: O.Sint, acc: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, List<&2, O.Sint>>:
   match acc:
@@ -1549,16 +1391,16 @@ def unshard_ds.go(ps: List<&2, O.Sint>, +ar: O.Arena, +i: U32, +axis: List<&2, U
   match ps:
     case Nil{}: acc
     case s <> tl: unshard_ds.go(tl, ar, i, axis, U32.add(a, 1),
-      unshard_put(unshard_dim.of(mem_u32(axis, a), unshard_w.of(ar, i, axis, a), s), acc))
+      unshard_put(unshard_dim.put(mem_u32(axis, a), unshard_w.at(idx_u32(axis, a), ar, i), s), acc))
 
 def unshard_ds.of(axis: List<&2, U32>, +ar: O.Arena, +i: U32, ps: Maybe<&2, List<&2, O.Sint>>,
     +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   match ps:
-    case Some{ds}: dt_of(src_dt(0, ss), unshard_ds.go(ds, ar, i, axis, 0, Some{Nil{}}))
+    case Some{ds}: dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), unshard_ds.go(ds, ar, i, axis, 0, Some{Nil{}}))
     case None{}: None{}
 
 def unshard_ds(+ar: O.Arena, +i: U32, arg: O.Arg, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
-  unshard_ds.of(unshard_axis.of(arg), ar, i, src_shape(0, ss), ss)
+  unshard_ds.of(unshard_axis.of(arg), ar, i, Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), ss)
 
 # THE LADDER. `dtype_from_uop` (ops.py:124) and `UOp._shape` (ops.py:329), together:
 
@@ -1569,18 +1411,18 @@ def dt_shape(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, +ss: List<&2, Derived>) 
     case O.OpsPARAM{}: param_ds(arg, O.ParamArg.size(ar, i))
     case O.OpsREFPARAM{}: param_ds(arg, O.ParamArg.size(ar, i))
     case O.OpsEXTERN{}: param_ds(arg, O.ParamArg.size(ar, i))
-    case O.OpsCALL{}: call_ds(ss)
+    case O.OpsCALL{}: thru0(ss)
     case O.OpsNATIVE{}: native_ds(ss)
     case O.OpsCAST{}: cast_ds(arg, ss)
     case O.OpsBITCAST{}: bitcast_ds(arg, ss)
     case O.OpsCONST{}: const_ds(arg)
-    case O.OpsBINARY{}: binary_ds(arg)
+    case O.OpsBINARY{}: dt_of(S.uint8(), Some{[sint_of(binary_n(arg))]})
     case O.OpsNOOP{}: dt_of(S.void(), None{})
     case O.OpsINDEX{}: index_ds(ar, i, ss)
     case O.OpsSTACK{}: stack_ds(ss)
     case O.OpsWMMA{}: wmma_ds(ss)
     case O.OpsREDUCE{}: reduce_ds(arg, ss)
-    case O.OpsGETADDR{}: addr_ds()
+    case O.OpsGETADDR{}: dt_of(S.uint64(), Some{Nil{}})
 
     # `reshape_ds` above: ops.py:346 and ops.py:409.
     case O.OpsRESHAPE{}: reshape_ds(ar, i, ss)
@@ -1592,8 +1434,8 @@ def dt_shape(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, +ss: List<&2, Derived>) 
     # `case Ops.PERMUTE:` -- ops.py:402-404 symbol=_shape. AND NOW IT IS THE
     case O.OpsPERMUTE{}: perm_ds(ar, i, ss)
 
-    case O.OpsRANGE{}: rlike(ss)
-    case O.OpsSPECIAL{}: rlike(ss)
+    case O.OpsRANGE{}: dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), Some{Nil{}})
+    case O.OpsSPECIAL{}: dt_of(Derived.dt(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())), Some{Nil{}})
 
     case O.OpsREWRITE_ERROR{}: late()
     case O.OpsPROGRAM{}: late()
@@ -1617,7 +1459,7 @@ def dt_shape(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, +ss: List<&2, Derived>) 
     case O.OpsALLREDUCE{}: thru0(ss)
     case O.OpsNEG{}: thru0(ss)
     case O.OpsTRUNC{}: thru0(ss)
-    case O.OpsSTORE{}: store_ds(ss)
+    case O.OpsSTORE{}: dt_of(S.void(), Derived.shape(Maybe.default(&2, Derived, List.get(&2, Derived, ss, U32.to_nat(0)), Derived.unknown())))
 
     case O.OpsEXP2{}: unary_ds(ar, ss)
     case O.OpsLOG2{}: unary_ds(ar, ss)
@@ -1625,28 +1467,28 @@ def dt_shape(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, +ss: List<&2, Derived>) 
     case O.OpsSQRT{}: unary_ds(ar, ss)
     case O.OpsRECIP{}: unary_ds(ar, ss)
 
-    case O.OpsCMPLT{}: alu_ds(S.boolean(), ss)
-    case O.OpsCMPNE{}: alu_ds(S.boolean(), ss)
-    case O.OpsCMPEQ{}: alu_ds(S.boolean(), ss)
-    case O.OpsFDIV{}: alu_ds(least_upper_float(promo_dtype(dts_of.go(ss, Nil{}))), ss)
-    case O.OpsTHREEFRY{}: alu_ds(S.uint64(), ss)
+    case O.OpsCMPLT{}: dt_of(S.boolean(), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsCMPNE{}: dt_of(S.boolean(), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsCMPEQ{}: dt_of(S.boolean(), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsFDIV{}: dt_of(least_upper_float(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{}))), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsTHREEFRY{}: dt_of(S.uint64(), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
     case O.OpsSHL{}: shift_ds(ar, ss)
     case O.OpsSHR{}: shift_ds(ar, ss)
     case O.OpsWHERE{}: where_ds(ss)
 
-    case O.OpsADD{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsMUL{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsTRUNCDIV{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsMAX{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsTRUNCMOD{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsXOR{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsOR{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsAND{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsSUB{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsPOW{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsDIV{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsMOD{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
-    case O.OpsMULACC{}: alu_ds(promo_dtype(dts_of.go(ss, Nil{})), ss)
+    case O.OpsADD{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsMUL{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsTRUNCDIV{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsMAX{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsTRUNCMOD{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsXOR{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsOR{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsAND{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsSUB{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsPOW{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsDIV{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsMOD{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
+    case O.OpsMULACC{}: dt_of(promo_dtype(List.foldl(~&2, ~Derived, ~List<&2, S.Dt>, (a: List<&2, S.Dt>) => (d: Derived) => List.append(&2, S.Dt, a, [Derived.dt(d)]), ss, Nil{})), bcast_shape(List.foldl(~&2, ~Derived, ~Maybe<&2, Shapes>, shapes_of.acc2, ss, Some{Shapes{Nil{}, 0n}})))
 
     # `("all_shapes" + bcast_shape)`, and that was the half that was wrong.
     case O.OpsSTAGE{}: stage_ds(ar, i, ss)
@@ -1654,10 +1496,10 @@ def dt_shape(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, +ss: List<&2, Derived>) 
     case O.OpsUNSHARD{}: unshard_ds(ar, i, arg, ss)
 
 def ended_of.call(+ar: O.Arena, +i: U32) -> List<&2, U32>:
-  O.Arena.src_from(ar, i, O.range_start(O.Arena.op(ar, i)))
+  O.Arena.src_from(ar, i, O.range_start(O.Node.op(O.Arena.node(ar, i))))
 
 def ended_of.one(ar: O.Arena, i: U32) -> List<&2, U32>:
-  [O.Arena.src(ar, i, 1)]
+  [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)]
 
 def is_range.of(op: O.Op) -> Bool:
   match op:
@@ -1665,7 +1507,7 @@ def is_range.of(op: O.Op) -> Bool:
     case _: False{}
 
 def is_range(ar: O.Arena, +s: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  add_if(&2, U32, is_range.of(O.Arena.op(ar, s)), s, acc)
+  add_if(&2, U32, is_range.of(O.Node.op(O.Arena.node(ar, s))), s, acc)
 
 def ranges_only(+ar: O.Arena, srcs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match srcs:
@@ -1683,8 +1525,8 @@ def ended_of(+ar: O.Arena, i: U32, op: O.Op, ss: List<&2, Derived>) -> List<&2, 
     case O.OpsSTAGE{}: O.Arena.src_from(ar, i, O.range_start(op))
     case O.OpsREDUCE{}: O.Arena.src_from(ar, i, O.range_start(op))
     case O.OpsLINEAR{}: O.Arena.src_from(ar, i, O.range_start(op))
-    case O.OpsAFTER{}: ended_of.flat(ss, 1n)
-    case O.OpsBARRIER{}: ended_of.flat(ss, 0n)
+    case O.OpsAFTER{}: H.flatten_u32(ended_of.list(List.drop(&2, Derived, ss, 1n), Nil{}))
+    case O.OpsBARRIER{}: H.flatten_u32(ended_of.list(List.drop(&2, Derived, ss, 0n), Nil{}))
     case O.OpsUNSHARD{}: O.Arena.src_from(ar, i, 1)
     case _: Nil{}
 
@@ -1738,13 +1580,10 @@ def Kahn.roll.of(end: Bool, +tb: Table) -> Table:
     case False{}: tb
 
 def Kahn.roll(tb: Table, i: U32) -> Table:
-  Kahn.roll.of(chunk_end(i), tb)
+  Kahn.roll.of(U32.is_zero(U32.and(U32.add(i, 1), 31)), tb)
 
 def Table.len(+tb: Table) -> Nat:
   Nat.add(List.length(&2, List<&2, Resolved>, Table.cs(tb)), List.length(&2, Resolved, Table.cur(tb)))
-
-def Kahn.get.eq(i: U32, ri: U32) -> Bool:
-  U32.is_eq(i, ri)
 
 def Kahn.get.at(ok: Bool, rd: Derived) -> Maybe<&2, Derived>:
   match ok:
@@ -1757,7 +1596,7 @@ def Kahn.get.chunk.go(+i: U32, es: List<&2, Resolved>, acc: Maybe<&2, Derived>) 
     case Resolved{ri, rd} <> rest:
       match acc:
         case Some{d}: acc
-        case None{}: Kahn.get.chunk.go(i, rest, Kahn.get.at(Kahn.get.eq(i, ri), rd))
+        case None{}: Kahn.get.chunk.go(i, rest, Kahn.get.at(U32.is_eq(i, ri), rd))
 
 def Kahn.get.chunk(i: U32, es: List<&2, Resolved>) -> Maybe<&2, Derived>:
   Kahn.get.chunk.go(i, es, None{})
@@ -1782,9 +1621,6 @@ def Kahn.get(+i: U32, +tb: Table) -> Maybe<&2, Derived>:
 
 
 
-def Kahn.settled(ar: O.Arena, tb: Table) -> Bool:
-  Nat.is_eq(Table.len(tb), U32.to_nat(O.Arena.next(ar)))
-
 def UOp.axis_id.of(arg: O.Arg, op: O.Op) -> Maybe<&2, List<&2, U32>>:
   match arg op:
     case O.ARange{ids, at} O.OpsRANGE{}: Some{ids}
@@ -1792,7 +1628,7 @@ def UOp.axis_id.of(arg: O.Arg, op: O.Op) -> Maybe<&2, List<&2, U32>>:
 
 # `UOp.axis_id` and `UOp.axis_type` -- ops.py:502 and ops.py:507. NOT a fold
 def UOp.axis_id(+ar: O.Arena, +i: U32) -> Maybe<&2, List<&2, U32>>:
-  UOp.axis_id.of(O.Arena.arg(ar, i), O.Arena.op(ar, i))
+  UOp.axis_id.of(O.Node.arg(O.Arena.node(ar, i)), O.Node.op(O.Arena.node(ar, i)))
 
 def UOp.axis_type.of(arg: O.Arg, op: O.Op) -> Maybe<&2, O.AxisType>:
   match arg op:
@@ -1800,7 +1636,7 @@ def UOp.axis_type.of(arg: O.Arg, op: O.Op) -> Maybe<&2, O.AxisType>:
     case _ _: None{}
 
 def UOp.axis_type(+ar: O.Arena, +i: U32) -> Maybe<&2, O.AxisType>:
-  UOp.axis_type.of(O.Arena.arg(ar, i), O.Arena.op(ar, i))
+  UOp.axis_type.of(O.Node.arg(O.Arena.node(ar, i)), O.Node.op(O.Arena.node(ar, i)))
 
 # `UOp.is_variable` / `UOp.variables` -- ops.py:1009 and :1037, AND THE TWO NAMES
 
@@ -1812,18 +1648,6 @@ def mm.u64.of(ok: Bool, +hi: U32, +lo: U32) -> Maybe<&2, H.I64>:
 def mm.u64.lt(+eh: U32, el: U32, +fh: U32, fl: U32) -> Bool:
   Bool.or(U32.is_lt(eh, fh), Bool.and(U32.is_eq(eh, fh), U32.is_lt(el, fl)))
 
-def mm.u64.le(+eh: U32, el: U32, +fh: U32, fl: U32) -> Bool:
-  Bool.or(U32.is_lt(eh, fh), Bool.and(U32.is_eq(eh, fh), U32.is_le(el, fl)))
-
-def mm.u64.eq(+eh: U32, el: U32, fh: U32, fl: U32) -> Bool:
-  Bool.and(U32.is_eq(eh, fh), U32.is_eq(el, fl))
-
-def mm.u64.is_zero(+hi: U32, lo: U32) -> Bool:
-  Bool.and(U32.is_zero(lo), U32.is_zero(hi))
-
-def mm.u64.is_one(+hi: U32, lo: U32) -> Bool:
-  Bool.and(U32.is_zero(hi), U32.is_eq(lo, 1))
-
 def mm.u32c(+a: U32, b: U32) -> U32:
   Bool.pick(U32, U32.is_lt(U32.add(a, b), a), 1, 0)
 
@@ -1834,11 +1658,6 @@ def mm.u64.add(+ah: U32, +al: U32, bh: U32, +bl: U32) -> Maybe<&2, H.I64>:
 
 def mm.u64w.sub(+ah: U32, +al: U32, +bh: U32, +bl: U32) -> H.I64:
   H.i64_of_hi_lo(U32.sub(ah, U32.add(bh, mm.u32c(bl, U32.sub(al, bl)))), U32.sub(al, bl))
-
-def mm.u64.sub(+ah: U32, +al: U32, +bh: U32, +bl: U32) -> Maybe<&2, H.I64>:
-  +lo = U32.sub(al, bl)
-  +hi = U32.sub(ah, U32.add(bh, mm.u32c(bl, U32.sub(al, bl))))
-  mm.u64.of(Bool.not(mm.u64.lt(ah, al, bh, bl)), hi, lo)
 
 def mm.u32x16(+x: U32) -> U32: U32.shrn(x, 16n)
 
@@ -1858,7 +1677,7 @@ def mm.u32m(+a: U32, +b: U32) -> H.I64:
 def mm.u64.join(+t0: H.I64, +t1: H.I64, +t2: H.I64, +t3: H.I64) -> Maybe<&2, H.I64>:
   +s = U32.add(U32.add(H.hi32(t0), H.lo32(t1)), H.lo32(t2))
   +u = U32.add(U32.add(U32.add(H.hi32(t1), H.hi32(t2)), H.lo32(t3)), U32.shrn(s, 32n))
-  mm.u64.of(Bool.and(mm.u64.is_zero(H.hi32(t3), 0), mm.u64.is_zero(u, 0)),
+  mm.u64.of(Bool.and(Bool.and(U32.is_zero(0), U32.is_zero(H.hi32(t3))), Bool.and(U32.is_zero(0), U32.is_zero(u))),
     U32.or(U32.and(s, 4294967295), U32.shln(U32.and(u, 4294967295), 32n)),
     H.lo32(t0))
 
@@ -1869,38 +1688,26 @@ def mm.u64.mul(+ah: U32, +al: U32, +bh: U32, +bl: U32) -> Maybe<&2, H.I64>:
 def mm.u64.shl.lo(+ah: U32, +al: U32, +k: Nat) -> H.I64:
   H.i64_of_hi_lo(U32.or(U32.shln(ah, k), U32.shrn(al, Nat.sub(32n, k))), U32.shln(al, k))
 
-def mm.u64.shl.hi(+ah: U32, +al: U32, +k: Nat) -> H.I64:
-  H.i64_of_hi_lo(U32.shln(al, Nat.sub(k, 32n)), 0)
-
-def mm.u64.shl.lo_half(+k: Nat) -> Bool:
-  U32.is_lt(U32.from_nat(k), 32)
-
 def mm.u64.shl.put(lo: Bool, +ah: U32, +al: U32, +k: Nat) -> H.I64:
-  Bool.pick(H.I64, lo, mm.u64.shl.lo(ah, al, k), mm.u64.shl.hi(ah, al, k))
-
-def mm.u64.shl.under32(+k: Nat) -> Bool:
-  U32.is_le(U32.from_nat(k), 32)
+  Bool.pick(H.I64, lo, mm.u64.shl.lo(ah, al, k), H.i64_of_hi_lo(U32.shln(al, Nat.sub(k, 32n)), 0))
 
 def mm.u64.shl.lost32(+k: Nat) -> Nat: Nat.sub(32n, k)
 
 def mm.u64.shl.lost64(+k: Nat) -> Nat: Nat.sub(64n, k)
 
 def mm.u64.shl.lost(+k: Nat) -> Nat:
-  Bool.pick(Nat, mm.u64.shl.under32(k), mm.u64.shl.lost32(k), mm.u64.shl.lost64(k))
+  Bool.pick(Nat, U32.is_le(U32.from_nat(k), 32), mm.u64.shl.lost32(k), mm.u64.shl.lost64(k))
 
 def mm.u64.shl.ok32(+ah: U32, al: U32, +k: Nat) -> Bool:
   Bool.pick(Bool, U32.is_zero(U32.from_nat(k)), True{},
     U32.is_zero(U32.shrn(ah, mm.u64.shl.lost(k))))
 
-def mm.u64.shl.okhi(+ah: U32, al: U32, +k: Nat) -> Bool:
-  Bool.and(U32.is_zero(ah), U32.is_zero(U32.shrn(al, mm.u64.shl.lost(k))))
-
 def mm.u64.shl.ok(+ah: U32, +al: U32, +k: Nat) -> Bool:
-  Bool.pick(Bool, mm.u64.shl.under32(k), mm.u64.shl.ok32(ah, al, k), mm.u64.shl.okhi(ah, al, k))
+  Bool.pick(Bool, U32.is_le(U32.from_nat(k), 32), mm.u64.shl.ok32(ah, al, k), Bool.and(U32.is_zero(ah), U32.is_zero(U32.shrn(al, mm.u64.shl.lost(k)))))
 
 def mm.u64.shl.of(ok: Bool, +ah: U32, +al: U32, +k: Nat) -> Maybe<&2, H.I64>:
   match ok:
-    case True{}: Some{mm.u64.shl.put(mm.u64.shl.lo_half(k), ah, al, k)}
+    case True{}: Some{mm.u64.shl.put(U32.is_lt(U32.from_nat(k), 32), ah, al, k)}
     case False{}: None{}
 
 def mm.u64.shl(+ah: U32, +al: U32, +k: Nat) -> Maybe<&2, H.I64>:
@@ -1915,17 +1722,6 @@ def mm.u64.shr(+ah: U32, +al: U32, +k: Nat) -> H.I64:
   mm.u64.shr.go(k, ah, al)
 
 
-def mm.u64.and(ah: U32, al: U32, bh: U32, bl: U32) -> H.I64:
-  H.i64_of_hi_lo(U32.and(ah, bh), U32.and(al, bl))
-
-def mm.u64.or(ah: U32, al: U32, bh: U32, bl: U32) -> H.I64:
-  H.i64_of_hi_lo(U32.or(ah, bh), U32.or(al, bl))
-
-def mm.u64.xor(ah: U32, al: U32, bh: U32, bl: U32) -> H.I64:
-  H.i64_of_hi_lo(U32.xor(ah, bh), U32.xor(al, bl))
-
-def mm.u64.not(ah: U32, al: U32) -> H.I64:
-  H.i64_of_hi_lo(U32.not(ah), U32.not(al))
 type mm.MMSt is Data:
   mm.MMSt{qh: U32, ql: U32, rh: U32, rl: U32, up: Bool, qb: Bool}
 
@@ -1953,20 +1749,11 @@ def mm.MMSt.qb(x: mm.MMSt) -> Bool:
   match x:
     case mm.MMSt{qh, ql, rh, rl, up, qb}: qb
 
-def mm.dm.low_half(k: Nat) -> Bool:
-  U32.is_lt(U32.from_nat(k), 32)
-
-def mm.dm.bit.hi(+bh: U32, +bl: U32, +k: Nat) -> U32:
-  U32.and(U32.shrn(bh, Nat.sub(k, 32n)), 1)
-
-def mm.dm.bit.lo(+bh: U32, +bl: U32, +k: Nat) -> U32:
-  U32.and(U32.shrn(bl, k), 1)
-
 def mm.dm.bit(+bh: U32, +bl: U32, +k: Nat, low: Bool) -> U32:
-  Bool.pick(U32, low, mm.dm.bit.lo(bh, bl, k), mm.dm.bit.hi(bh, bl, k))
+  Bool.pick(U32, low, U32.and(U32.shrn(bl, k), 1), U32.and(U32.shrn(bh, Nat.sub(k, 32n)), 1))
 
 def mm.dm.get_bit(+bh: U32, +bl: U32, +k: Nat) -> U32:
-  mm.dm.bit(bh, bl, k, mm.dm.low_half(k))
+  mm.dm.bit(bh, bl, k, U32.is_lt(U32.from_nat(k), 32))
 
 def mm.dm.put(qh: U32, ql: U32, +r: H.I64) -> mm.MMSt:
   match r:
@@ -2001,23 +1788,12 @@ def mm.dm.qbit.at(low: Bool, +k: Nat, set: Bool, +s: mm.MMSt) -> mm.MMSt:
 
 def mm.dm.step(+k: Nat, +s: mm.MMSt, +bh: U32, +bl: U32, +dh: U32, +dl: U32) -> mm.MMSt:
   +f = mm.dm.fit(mm.dm.shift(s, mm.dm.get_bit(bh, bl, k)), dh, dl)
-  mm.dm.qbit.at(mm.dm.low_half(k), k, mm.MMSt.qb(f), f)
+  mm.dm.qbit.at(U32.is_lt(U32.from_nat(k), 32), k, mm.MMSt.qb(f), f)
 
 def mm.dm.loop(+k: Nat, +bh: U32, +bl: U32, +dh: U32, +dl: U32, +s: mm.MMSt) -> mm.MMSt:
   match k:
     case 0n: s
     case 1n+p: mm.dm.loop(p, bh, bl, dh, dl, mm.dm.step(p, s, bh, bl, dh, dl))
-
-def mm.dm_run(nh: U32, nl: U32, dh: U32, dl: U32) -> mm.MMSt:
-  mm.dm.loop(64n, nh, nl, dh, dl, mm.MMSt{0, 0, 0, 0, False{}, False{}})
-
-def mm.dm_show(+d: mm.MMSt) -> String:
-  String.concat(["q=", H.i64_text(H.i64_of_hi_lo(mm.MMSt.qh(d), mm.MMSt.ql(d))), " r=", H.i64_text(H.i64_of_hi_lo(mm.MMSt.rh(d), mm.MMSt.rl(d)))])
-
-def mm_show(m: Maybe<&2, H.I64>) -> String:
-  match m:
-    case Some{x}: H.i64_text(x)
-    case None{}: "OVER"
 
 # `int(x).bit_length()` -- ops.py:1110's mask width. SOLVED, NOT ROUTED AROUND.
 def mm.bl32.p16(+x: U32) -> U32: Bool.pick(U32, U32.is_ge(x, 65536), U32.shrn(x, 16n), x)
@@ -2048,20 +1824,10 @@ def mm.bl32(+x: U32) -> U32:
 def mm.bl64(+hi: U32, +lo: U32) -> U32:
   Bool.pick(U32, U32.is_zero(hi), mm.bl32(lo), U32.add(32, mm.bl32(hi)))
 
-def mm.mask.lo(+k: U32) -> U32:
-  U32.shrn(4294967295, Nat.sub(32n, U32.to_nat(k)))
-
-def mm.mask.hi(+k: U32) -> U32:
-  U32.shrn(4294967295, Nat.sub(64n, U32.to_nat(k)))
-
 def mm.mask64(+k: U32) -> H.I64:
-  H.i64_of_hi_lo(mm.mask.hi(k), mm.mask.lo(k))
+  H.i64_of_hi_lo(U32.shrn(4294967295, Nat.sub(64n, U32.to_nat(k))), U32.shrn(4294967295, Nat.sub(32n, U32.to_nat(k))))
 
 # THE `Maybe` IS WRAPPING AND NOT REAL: `&` of two in-window pairs is in-window, so this
-def mm_mask64(+s0h: U32, +s0l: U32, s1h: U32, s1l: U32) -> Maybe<&2, H.I64>:
-  +mk = mm.mask64(mm.bl64(s0h, s0l))
-  Some{mm.u64.and(s1h, s1l, H.hi32(mk), H.lo32(mk))}
-
 # limit tinygrad has" is TRUE for the nine integer dtypes and FALSE for `weakint`, whose
 
 type Bnd is Data:
@@ -2108,13 +1874,10 @@ def bnd_int(+top: Bool, +sgn: Bool, +bits: U32) -> Bnd:
 def bnd_fmax(+top: Bool, +m: Nat) -> Bnd:
   Bool.pick(Bnd, top, bnd_f(F32.from_nat(m)), bnd_f(F32.neg(F32.from_nat(m))))
 
-def bnd_bool(+top: Bool) -> Bnd:
-  bnd_i(False{}, Bool.pick(H.I64, top, H.i64_of_hi_lo(0, 1), H.i64_of_hi_lo(0, 0)))
-
 def bnd_lim(+d: S.Dt, top: Bool) -> Bnd:
   match d:
-    case S.Dt{0, 1, S.CBool{}, _}: bnd_bool(top)
-    case S.Dt{0, 0, S.CVoid{}, _}: bnd_bool(top)
+    case S.Dt{0, 1, S.CBool{}, _}: bnd_i(False{}, Bool.pick(H.I64, top, H.i64_of_hi_lo(0, 1), H.i64_of_hi_lo(0, 0)))
+    case S.Dt{0, 0, S.CVoid{}, _}: bnd_i(False{}, Bool.pick(H.I64, top, H.i64_of_hi_lo(0, 1), H.i64_of_hi_lo(0, 0)))
     case S.Dt{0, 800, S.CWeakInt{}, _}: bnd_int(top, True{}, 800)
     case S.Dt{1, 8, S.CSint{}, _}: bnd_int(top, True{}, 8)
     case S.Dt{2, 8, S.CUint{}, _}: bnd_int(top, False{}, 8)
@@ -2150,6 +1913,7 @@ def Bnd2.hi(b: Bnd2) -> Bnd:
 
 def bnd2_show(+b: Bnd2) -> String:
   String.concat(["lo=", bnd_show(Bnd2.lo(b)), " hi=", bnd_show(Bnd2.hi(b))])
+
 def mm.MM2.get(m: Maybe<&2, Bnd2>, fb: Bnd2) -> Bnd2:
   match m:
     case Some{x}: x
@@ -2158,8 +1922,6 @@ def mm.MM2.get(m: Maybe<&2, Bnd2>, fb: Bnd2) -> Bnd2:
 type SInt2 is Data:
   SNok{neg: Bool, mag: H.I64}
   SNsat{neg: Bool}
-
-def bnd.sn.zero() -> SInt2: SNok{False{}, H.i64_of_hi_lo(0, 0)}
 
 def bnd.same(a: Bool, b: Bool) -> Bool: Bool.not(Bool.xor(a, b))
 
@@ -2175,7 +1937,7 @@ def bnd.sn.out(s: SInt2) -> Bnd:
     case SNsat{neg}: Bool.pick(Bnd, neg, bnd_ninf(), bnd_pinf())
 
 def bnd.sn.put.sign(neg: Bool, +g: H.I64) -> Bool:
-  Bool.pick(Bool, mm.u64.is_zero(H.hi32(g), H.lo32(g)), False{}, neg)
+  Bool.pick(Bool, Bool.and(U32.is_zero(H.lo32(g)), U32.is_zero(H.hi32(g))), False{}, neg)
 
 # SAME Python int as `0` and a DIFFERENT `Bnd`, so the gate string differs. It is the same
 def bnd.sn.put(neg: Bool, m: Maybe<&2, H.I64>) -> SInt2:
@@ -2219,9 +1981,6 @@ def bnd.sub(a: Bnd, b: Bnd) -> Bnd: bnd.sn.out(bnd.sn.add(bnd.sn.of(a), bnd.sn.n
 
 def bnd.mul(a: Bnd, b: Bnd) -> Bnd: bnd.sn.out(bnd.sn.mul(bnd.sn.of(a), bnd.sn.of(b)))
 
-def bnd.not(a: Bnd) -> Bnd:
-  bnd.add(bnd.sn.out(bnd.sn.neg(bnd.sn.of(a))), bnd_i(True{}, H.i64_of_hi_lo(0, 1)))
-
 def mm.narrow(+mag: H.I64) -> U32: mm.bl64(H.hi32(mag), H.lo32(mag))
 
 def mm.shamt.lo32(+mag: H.I64) -> U32: H.lo32(mag)
@@ -2243,17 +2002,17 @@ def bnd.sn.shl(s: SInt2, +k: Nat) -> SInt2:
     case SNsat{neg}: SNsat{neg}
     case SNok{neg, +mag}: bnd.sn.put(neg, mm.u64.shl(H.hi32(mag), H.lo32(mag), k))
 
-def mm.shremask(+k: U32) -> H.I64: H.i64_of_hi_lo(mm.mask.hi(k), mm.mask.lo(k))
+def mm.shremask(+k: U32) -> H.I64: H.i64_of_hi_lo(U32.shrn(4294967295, Nat.sub(64n, U32.to_nat(k))), U32.shrn(4294967295, Nat.sub(32n, U32.to_nat(k))))
 
 def bnd.sn.shr.rem(+k: Nat) -> H.I64:
   Bool.pick(H.I64, U32.is_ge(U32.from_nat(k), 32), mm.shremask(U32.from_nat(k)),
-    H.i64_of_hi_lo(0, mm.mask.lo(U32.from_nat(k))))
+    H.i64_of_hi_lo(0, U32.shrn(4294967295, Nat.sub(32n, U32.to_nat(U32.from_nat(k))))))
 
 def bnd.sn.shr.neg(+mag: H.I64, +k: Nat) -> SInt2:
   +q = mm.u64.shr(H.hi32(mag), H.lo32(mag), k)
   +mk = bnd.sn.shr.rem(k)
-  +r = mm.u64.and(H.hi32(mag), H.lo32(mag), H.hi32(mk), H.lo32(mk))
-  bnd.sn.put(True{}, mm.u64.add(H.hi32(q), H.lo32(q), 0, Bool.pick(U32, mm.u64.is_zero(H.hi32(r), H.lo32(r)), 0, 1)))
+  +r = H.i64_of_hi_lo(U32.and(H.hi32(mag), H.hi32(mk)), U32.and(H.lo32(mag), H.lo32(mk)))
+  bnd.sn.put(True{}, mm.u64.add(H.hi32(q), H.lo32(q), 0, Bool.pick(U32, Bool.and(U32.is_zero(H.lo32(r)), U32.is_zero(H.hi32(r))), 0, 1)))
 
 def bnd.sn.shr.go(neg: Bool, +mag: H.I64, +k: Nat) -> SInt2:
   Bool.pick(SInt2, neg, bnd.sn.shr.neg(mag, k), SNok{False{}, mm.u64.shr(H.hi32(mag), H.lo32(mag), k)})
@@ -2287,7 +2046,7 @@ def bnd.eq(+a: Bnd, +b: Bnd) -> Bool:
   match a b:
     case Bnd{i} Bnd{j}: U32.is_eq(i, j)
     case BndInt{na, ma} BndInt{nb, mb}:
-      Bool.and(bnd.same(na, nb), mm.u64.eq(H.hi32(ma), H.lo32(ma), H.hi32(mb), H.lo32(mb)))
+      Bool.and(bnd.same(na, nb), Bool.and(U32.is_eq(H.hi32(ma), H.hi32(mb)), U32.is_eq(H.lo32(ma), H.lo32(mb))))
     case BndFlt{fa} BndFlt{fb}: F32.is_eq(fa, fb)
     case _ _: False{}
 
@@ -2300,7 +2059,7 @@ def bnd_tf(c: Bool) -> Bnd: Bool.pick(Bnd, c, bnd_i(False{}, H.i64_of_hi_lo(0, 1
 def mm.i64.is_neg(+i: H.I64) -> Bool: U32.is_eq(U32.shrn(H.hi32(i), 31n), 1)
 
 def mm.i64.mag(+i: H.I64) -> H.I64:
-  +c = mm.u64.not(H.hi32(i), H.lo32(i))
+  +c = H.i64_of_hi_lo(U32.not(H.hi32(i)), U32.not(H.lo32(i)))
   H.i64_of_hi_lo(U32.add(H.hi32(c), mm.u32c(H.lo32(c), 1)), U32.add(H.lo32(c), 1))
 
 def mm.i64.to_bnd(+i: H.I64) -> Bnd:
@@ -2308,14 +2067,11 @@ def mm.i64.to_bnd(+i: H.I64) -> Bnd:
 
 def mm.unbound() -> Bnd2: Bnd2{bnd_ninf(), bnd_pinf()}
 
-def mm.src2(+xs: List<&2, Bnd2>, k: U32) -> Bnd2:
-  Maybe.default(&2, Bnd2, List.get(&2, Bnd2, xs, U32.to_nat(k)), mm.unbound())
+def mm.s0(+xs: List<&2, Bnd2>) -> Bnd2: Maybe.default(&2, Bnd2, List.get(&2, Bnd2, xs, U32.to_nat(0)), mm.unbound())
 
-def mm.s0(+xs: List<&2, Bnd2>) -> Bnd2: mm.src2(xs, 0)
+def mm.s1(+xs: List<&2, Bnd2>) -> Bnd2: Maybe.default(&2, Bnd2, List.get(&2, Bnd2, xs, U32.to_nat(1)), mm.unbound())
 
-def mm.s1(+xs: List<&2, Bnd2>) -> Bnd2: mm.src2(xs, 1)
-
-def mm.s2(+xs: List<&2, Bnd2>) -> Bnd2: mm.src2(xs, 2)
+def mm.s2(+xs: List<&2, Bnd2>) -> Bnd2: Maybe.default(&2, Bnd2, List.get(&2, Bnd2, xs, U32.to_nat(2)), mm.unbound())
 
 def mm.default(+d: S.Dt) -> Bnd2: Bnd2{bnd_lim(d, False{}), bnd_lim(d, True{})}
 
@@ -2336,19 +2092,10 @@ def dt_is.is_bool(+d: S.Dt) -> Bool:
     case _: False{}
 
 # `dtypes.weaks` -- dtype.py:160 -- is `(weakint, weakfloat)`, and `S.Cls` names the
-def dt_is.is_weak(+d: S.Dt) -> Bool:
-  match d:
-    case S.Dt{_, _, S.CWeakInt{}, _}: True{}
-    case S.Dt{_, _, S.CWeakFloat{}, _}: True{}
-    case _: False{}
-
 def dt_is.is_void(+d: S.Dt) -> Bool:
   match d:
     case S.Dt{_, _, S.CVoid{}, _}: True{}
     case _: False{}
-
-def mm.bin.enter(op: O.Op, +d: S.Dt) -> Bool:
-  Bool.and(O.GroupOp.binary(op), dt_is.not_float(d))
 
 def bnd_bin.nonneg(b: Bnd) -> Bool:
   match b:
@@ -2358,7 +2105,7 @@ def bnd_bin.nonneg(b: Bnd) -> Bool:
 def bnd_bin.and_gate(+s1: Bnd2, d: S.Dt) -> Bool:
   Bool.and(dt_is.is_int(d), Bool.and(bnd.eq(Bnd2.lo(s1), Bnd2.hi(s1)), bnd_bin.nonneg(Bnd2.lo(s1))))
 
-def mm.and64(+ah: U32, +al: U32, +bh: U32, +bl: U32) -> H.I64: mm.u64.and(ah, al, bh, bl)
+def mm.and64(+ah: U32, +al: U32, +bh: U32, +bl: U32) -> H.I64: H.i64_of_hi_lo(U32.and(ah, bh), U32.and(al, bl))
 
 def mm.bin.and_int.mask.go(+ma: H.I64, nc: Bool, +mc: H.I64) -> Bnd:
   +mk = mm.mask64(mm.narrow(ma))
@@ -2376,7 +2123,7 @@ def mm.bin.and_int.go(+s0: Bnd2, +s1: Bnd2) -> Bnd2:
 
 def bnd.nz(b: Bnd) -> Bool:
   match b:
-    case BndInt{neg, +mag}: Bool.or(neg, Bool.not(mm.u64.is_zero(H.hi32(mag), H.lo32(mag))))
+    case BndInt{neg, +mag}: Bool.or(neg, Bool.not(Bool.and(U32.is_zero(H.lo32(mag)), U32.is_zero(H.hi32(mag)))))
     case _: True{}
 
 def bnd.and(+a: Bnd, b: Bnd) -> Bnd: Bool.pick(Bnd, bnd.nz(a), b, a)
@@ -2436,7 +2183,7 @@ def mm.bin.sh.ok(+s0: Bnd2, +s1: Bnd2) -> Bool:
 
 def mm.bin.xor(gate: Bool, +s0: Bnd2, +s1: Bnd2) -> Maybe<&2, Bnd2>:
   match gate:
-    case True{}: Some{Bnd2{bnd.not(Bnd2.hi(s0)), bnd.not(Bnd2.lo(s0))}}
+    case True{}: Some{Bnd2{bnd.add(bnd.sn.out(bnd.sn.neg(bnd.sn.of(Bnd2.hi(s0)))), bnd_i(True{}, H.i64_of_hi_lo(0, 1))), bnd.add(bnd.sn.out(bnd.sn.neg(bnd.sn.of(Bnd2.lo(s0)))), bnd_i(True{}, H.i64_of_hi_lo(0, 1)))}}
     case False{}: None{}
 
 def bnd_minus_one() -> Bnd: bnd_i(True{}, H.i64_of_hi_lo(0, 1))
@@ -2543,22 +2290,16 @@ def mm.i64.same(+i: H.I64) -> Bnd2:
   +b = mm.i64.to_bnd(i)
   Bnd2{b, b}
 
-def mm.const.b(b: Bool) -> Maybe<&2, Bnd2>:
-  Bool.pick(Maybe<&2, Bnd2>, b, Some{Bnd2{bnd_tf(True{}), bnd_tf(True{})}}, Some{Bnd2{bnd_tf(False{}), bnd_tf(False{})}})
-
 def mm.const.v(v: O.Const) -> Maybe<&2, Bnd2>:
   match v:
-    case O.CBool{b}: mm.const.b(b)
+    case O.CBool{b}: Bool.pick(Maybe<&2, Bnd2>, b, Some{Bnd2{bnd_tf(True{}), bnd_tf(True{})}}, Some{Bnd2{bnd_tf(False{}), bnd_tf(False{})}})
     case O.CInt{i}: Some{mm.i64.same(i)}
     case O.CFloat{f}: mm.const.f.of(f)
     case O.CInvalid{}: None{}
 
-def mm.const.got(v: O.Const, +d: S.Dt) -> Bnd2:
-  mm.MM2.get(mm.const.v(v), mm.default(d))
-
 def mm.const(arg: O.Arg, +d: S.Dt) -> Bnd2:
   match arg:
-    case O.APy{v}: mm.const.got(v, d)
+    case O.APy{v}: mm.MM2.get(mm.const.v(v), mm.default(d))
     case _: mm.default(d)
 
 def bnd.is_flt(b: Bnd) -> Bool:
@@ -2610,7 +2351,7 @@ def mm.lift.rest(+op: O.Op, +srcs: List<&2, Bnd2>, arg: O.Arg, +d: S.Dt) -> Bnd2
     case _: mm.default(d)
 
 def mm.lift(+op: O.Op, +srcs: List<&2, Bnd2>, arg: O.Arg, +d: S.Dt) -> Bnd2:
-  mm.MM2.get(mm.lift.bin(mm.bin.enter(op, d), op, srcs, d), mm.lift.rest(op, srcs, arg, d))
+  mm.MM2.get(mm.lift.bin(Bool.and(O.GroupOp.binary(op), dt_is.not_float(d)), op, srcs, d), mm.lift.rest(op, srcs, arg, d))
 
 type Folded is Data:
   Folded{ar: O.Arena, tb: Table}
@@ -2627,43 +2368,11 @@ def g_buf() -> O.ParamArg:
   O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
     False{}, None{}, None{}, False{}, None{}, None{}}
 
-def g_add() -> O.Found:
-  +z = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(0)})
-  +s = O.UOp.special(O.Found.ar(z), O.Found.i(z), "4")
-  +b = O.UOp.new.param(O.Found.ar(s), O.OpsBUFFER{}, Some{4}, O.AParam{g_buf()}, O.TNone{})
-  +c = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(3)})
-  O.UOp.alu(O.Found.ar(c), O.OpsADD{}, [O.Found.i(b), O.Found.i(c)])
-
-def g_marg22(ar: O.Arena) -> O.Found:
-  +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(2)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(2)})
-  O.UOp.new(O.Found.ar(c1), O.OpsSTACK{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
-
 # `UOp(op, src=(self,)+UOp.sink(*usrcs).simplify().src)` (ops.py:835).
-def g_resh22() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_buf()}, O.TNone{})
-  +k = g_marg22(O.Found.ar(b))
-  O.UOp.new(O.Found.ar(k), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(k)], O.ANone{}, O.TNone{})
-
 def dt_is.pick(m: Maybe<&2, S.Dt>, want: S.Dt) -> Bool:
   match m:
     case Some{d}: O.eq_dt(d, want)
     case None{}: False{}
-
-def axis_is.go(m: Maybe<&2, O.AxisType>, a: O.AxisType) -> Bool:
-  match m:
-    case Some{t}: O.eq_axis(t, a)
-    case None{}: False{}
-
-def axis_at(+x: Folded, i: U32, a: O.AxisType) -> Bool:
-  axis_is.go(UOp.axis_type(Folded.ar(x), i), a)
-
-def mm_row(nm: String, got: String) -> IO(Unit):
-  IO.print(String.concat(["mm_", nm, " ", got]))
-
-def bl_row(nm: String, got: String) -> IO(Unit):
-  IO.print(String.concat(["bl_", nm, " ", got]))
-
 
 def lf_row(nm: String, b: Bnd2) -> IO(Unit):
   IO.print(String.concat(["lf_", nm, " ", bnd2_show(b)]))
@@ -2676,22 +2385,12 @@ def lf_c2(+a: Bnd, +b: Bnd) -> List<&2, Bnd2>: [Bnd2{a, a}, Bnd2{b, b}]
 
 def lf_c3(+a: Bnd, +b: Bnd, +c: Bnd) -> List<&2, Bnd2>: [Bnd2{a, a}, Bnd2{b, b}, Bnd2{c, c}]
 
-def lf_c4(+a: Bnd, +b: Bnd, +c: Bnd, +d: Bnd) -> List<&2, Bnd2>:
-  [Bnd2{a, a}, Bnd2{b, b}, Bnd2{c, c}, Bnd2{d, d}]
-
 def lf_pa(lo: H.I64, hi: H.I64) -> O.Arg:
   O.AParam{O.ParamArg{0, S.int32(), Some{O.PyRange{lo, hi}}, None{}, S.AGlobal{}, None{},
     False{}, None{}, None{}, False{}, None{}, None{}}}
 
-def dt_row(nm: String, lo: Bnd, hi: Bnd) -> IO(Unit):
-  IO.print(String.concat(["bl_dt_", nm, " lo=", bnd_show(lo), " hi=", bnd_show(hi)]))
-
 def fold.ended(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, List<&2, U32>>:
   fold.ended.of(Kahn.get(i, tb))
-
-# `UOp.ended_ranges` -- ops.py:470
-def UOp.ended_ranges(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, List<&2, U32>>:
-  fold.ended(ar, tb, i)
 
 def fold.base(ar: O.Arena, tb: Table, i: U32) -> Maybe<&1, U32>:
   fold.base.of(Kahn.get(i, tb))
@@ -2714,35 +2413,11 @@ def UOp.storage_base(ar: O.Arena, tb: Table, i: U32) -> Maybe<&1, U32>:
   fold.sbase(ar, tb, i)
 
 # `UOp.is_virtual` -- ops.py:891. `self.device is None or self.dtype in dtypes.weaks`
-def dev_none(m: Maybe<&2, S.Dev>) -> Bool:
-  match m:
-    case None{}: True{}
-    case _: False{}
-
-def is_virtual.go(d: Derived) -> Bool:
-  match d:
-    case Derived{dt, shape, dev, addr, base, unbase, sbase, ended}:
-      Bool.or(dev_none(dev), dt_is.is_weak(dt))
-
-def is_virtual.of(m: Maybe<&2, Derived>) -> Maybe<&1, Bool>:
-  match m:
-    case Some{d}: Some{is_virtual.go(d)}
-    case None{}: None{}
-
-def fold.is_virtual(ar: O.Arena, tb: Table, i: U32) -> Maybe<&1, Bool>:
-  is_virtual.of(Kahn.get(i, tb))
-
-def UOp.is_virtual(ar: O.Arena, tb: Table, i: U32) -> Maybe<&1, Bool>:
-  fold.is_virtual(ar, tb, i)
-
 def fold.addr(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, Maybe<&2, S.Addr>>:
   fold.addr.of(Kahn.get(i, tb))
 
 def fold.device(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, Maybe<&2, S.Dev>>:
   fold.device.of(Kahn.get(i, tb))
-
-def UOp.device(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, Maybe<&2, S.Dev>>:
-  fold.device(ar, tb, i)
 
 def fold.shape(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, Maybe<&2, List<&2, O.Sint>>>:
   fold.shape.of(Kahn.get(i, tb))
@@ -2767,7 +2442,7 @@ def UOp.is_variable.of(+arg: O.Arg, +op: O.Op, +sh: Maybe<&2, Maybe<&2, List<&2,
     case _ _: False{}
 
 def UOp.is_variable(+ar: O.Arena, +tb: Table, +i: U32) -> Bool:
-  UOp.is_variable.of(O.Arena.arg(ar, i), O.Arena.op(ar, i), fold.shape(ar, tb, i))
+  UOp.is_variable.of(O.Node.arg(O.Arena.node(ar, i)), O.Node.op(O.Arena.node(ar, i)), fold.shape(ar, tb, i))
 
 # `UOp.unbound` -- ops.py:1027. `self.replace(arg=replace(self.arg, val=None),
 def UOp.unbound.arg(+x: O.ParamArg) -> O.ParamArg:
@@ -2778,14 +2453,11 @@ def UOp.unbound.arg(+x: O.ParamArg) -> O.ParamArg:
 
 def UOp.unbound.of(+arg: O.Arg, +ar: O.Arena, +i: U32) -> O.Found:
   match arg:
-    case O.AParam{pa}: O.UOp.new(ar, O.Arena.op(ar, i), O.Arena.srcs(ar, i), O.AParam{UOp.unbound.arg(pa)}, O.TNone{})
+    case O.AParam{pa}: O.UOp.new(ar, O.Node.op(O.Arena.node(ar, i)), O.Node.src(O.Arena.node(ar, i)), O.AParam{UOp.unbound.arg(pa)}, O.TNone{})
     case _: O.Found{ar, i}
 
 def UOp.unbound(+ar: O.Arena, +i: U32) -> O.Found:
-  UOp.unbound.of(O.Arena.arg(ar, i), ar, i)
-
-def UOp.shape(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, Maybe<&2, List<&2, O.Sint>>>:
-  fold.shape(ar, tb, i)
+  UOp.unbound.of(O.Node.arg(O.Arena.node(ar, i)), ar, i)
 
 def fold.dt(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, S.Dt>:
   fold.dt.of(Kahn.get(i, tb))
@@ -2794,9 +2466,6 @@ def dt_is(+x: Folded, i: U32, want: S.Dt) -> Bool:
   dt_is.pick(fold.dt(Folded.ar(x), Folded.t(x), i), want)
 
 # answer well-founded. ops.py spells that `recursive_property` (ops.py:218).
-
-def UOp.dtype(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, S.Dt>:
-  fold.dt(ar, tb, i)
 
 # `UOp.variables` -- ops.py:1037, THE NAME `codegen/__init__.bend`'s
 type VarR is Data:
@@ -2833,7 +2502,7 @@ def UOp.variables.mint.of(+e: Maybe<&2, H.I64>, +d: Maybe<&2, S.Dt>, +r: VarR) -
 
 def UOp.variables.at(+tb: Table, +x: U32, +at: O.AxisType, +r: VarR) -> Maybe<&2, VarR>:
   match at:
-    case O.AXIS_DEVICE{}: UOp.variables.mint.of(rng_width.of(VarR.ar(r), x), UOp.dtype(VarR.ar(r), tb, x), r)
+    case O.AXIS_DEVICE{}: UOp.variables.mint.of(rng_width.of(VarR.ar(r), x), fold.dt(VarR.ar(r), tb, x), r)
     case _: Some{r}
 
 def UOp.variables.step.of(+acc: Maybe<&2, VarR>, +op: O.Op, +arg: O.Arg, +tb: Table, +x: U32) -> Maybe<&2, VarR>:
@@ -2847,7 +2516,7 @@ def UOp.variables.go(+xs: List<&2, U32>, fuel: Nat, +tb: Table, +acc: Maybe<&2, 
   match xs acc:
     case Nil{} _: acc
     case _ None{}: None{}
-    case x <> t Some{r}: UOp.variables.go(t, fuel, tb, UOp.variables.step.of(acc, O.Arena.op(VarR.ar(r), x), O.Arena.arg(VarR.ar(r), x), tb, x))
+    case x <> t Some{r}: UOp.variables.go(t, fuel, tb, UOp.variables.step.of(acc, O.Node.op(O.Arena.node(VarR.ar(r), x)), O.Node.arg(O.Arena.node(VarR.ar(r), x)), tb, x))
 
 def UOp.variables(+ar: O.Arena, +tb: Table, +i: U32, +fuel: Nat) -> Maybe<&2, VarR>:
   UOp.variables.go(O.UOp.backward_slice_with_self(fuel, ar, i), fuel, tb, Some{VarR{ar, Nil{}}})
@@ -2861,9 +2530,6 @@ def Kahn.gather.go(srcs: List<&2, U32>, +tb: Table, +g: Gathered) -> Maybe<&2, L
   match srcs:
     case Nil{}: Kahn.gather.done(Gathered.acc(g), Gathered.ok(g))
     case s <> t: Kahn.gather.go(t, tb, Kahn.gather.step(Kahn.get(s, tb), g))
-
-def Kahn.gather.of(srcs: List<&2, U32>, tb: Table) -> Maybe<&2, List<&2, Derived>>:
-  Kahn.gather.go(srcs, tb, Gathered{Nil{}, True{}})
 
 def Kahn.ans.of(d: Maybe<&2, Derived>, +i: U32, +tb: Table) -> Table:
   match d:
@@ -2879,7 +2545,7 @@ def Kahn.step.of(gs: Maybe<&2, List<&2, Derived>>, +ar: O.Arena, nd: O.Node, i: 
     case None{}: tb
 
 def Kahn.step(+ar: O.Arena, +nd: O.Node, i: U32, +tb: Table) -> Table:
-  Kahn.step.of(Kahn.gather.of(O.Node.src(nd), tb), ar, nd, i, tb)
+  Kahn.step.of(Kahn.gather.go(O.Node.src(nd), tb, Gathered{Nil{}, True{}}), ar, nd, i, tb)
 
 def Kahn.walk(+ar: O.Arena, ns: List<&2, O.Node>, +i: U32, +tb: Table) -> Table:
   match ns:
@@ -2975,7 +2641,7 @@ def RTable.roll.of(end: Bool, +tb: RTable) -> RTable:
     case False{}: tb
 
 def RTable.roll(tb: RTable, i: U32) -> RTable:
-  RTable.roll.of(chunk_end(i), tb)
+  RTable.roll.of(U32.is_zero(U32.and(U32.add(i, 1), 31)), tb)
 
 def RTable.get.at(hit: Bool, r: Rng) -> Maybe<&2, Rng>:
   match hit:
@@ -3017,7 +2683,7 @@ def rng_of.put(i: U32, pre: Bool, +r: Rng) -> Rng:
   Rng{i, Bool.pick(List<&2, U32>, pre, Rng.i(r) <> Rng.rs(r), Rng.rs(r)), Rng.ok(r)}
 
 def rng_of(+ar: O.Arena, t: RTable, +i: U32) -> Rng:
-  rng_of.put(i, is_range.of(O.Arena.op(ar, i)), RTable.get(t, i))
+  rng_of.put(i, is_range.of(O.Node.op(O.Arena.node(ar, i))), RTable.get(t, i))
 
 def rng_union.put(+acc: Rng, +s: Rng) -> Rng:
   Rng{Rng.i(acc), Bool.pick(List<&2, U32>, Rng.ok(s), set_union(Rng.rs(acc), Rng.rs(s)), Rng.rs(acc)),
@@ -3049,7 +2715,7 @@ def del_of.row(+r: Rng) -> Del:
   Del{Rng.rs(r), Rng.ok(r)}
 
 def del_of.er(+ar: O.Arena, +t: RTable, +er: U32) -> Del:
-  Bool.pick(Del, is_range.of(O.Arena.op(ar, er)), Del{[er], True{}}, del_of.row(RTable.get(t, er)))
+  Bool.pick(Del, is_range.of(O.Node.op(O.Arena.node(ar, er))), Del{[er], True{}}, del_of.row(RTable.get(t, er)))
 
 def rng_dels.go(+ar: O.Arena, +t: RTable, ers: List<&2, U32>, +acc: Del) -> Del:
   match ers:
@@ -3068,7 +2734,7 @@ def rng_del.put(+acc: Rng, +d: Del) -> Rng:
   Rng{Rng.i(acc), set_del(Rng.rs(acc), Del.ds(d), Nil{}), Bool.and(Rng.ok(acc), Del.ok(d))}
 
 def rng_of.got(+ar: O.Arena, +t: RTable, +i: U32, d: Del) -> Rng:
-  rng_del.put(rng_union(ar, t, O.Arena.srcs(ar, i), i), d)
+  rng_del.put(rng_union(ar, t, O.Node.src(O.Arena.node(ar, i)), i), d)
 
 def rng_of.node(+ar: O.Arena, +main: Table, +t: RTable, +i: U32) -> Rng:
   rng_of.got(ar, t, i, rng_dels(ar, t, fold.ended(ar, main, i)))
@@ -3080,9 +2746,6 @@ def rng_sweep.go(+ar: O.Arena, +main: Table, ns: List<&2, O.Node>, +k: U32, +t: 
 
 def rng_sweep(+ar: O.Arena, +main: Table) -> RTable:
   rng_sweep.go(ar, main, O.Arena.rev(ar), 0, RTable{Nil{}, Nil{}, 0})
-
-def UOp.ranges(ar: O.Arena, rt: RTable, i: U32) -> Rng:
-  rng_of(ar, rt, i)
 
 type Ranged is Data:
   Ranged{ar: O.Arena, rt: RTable}
@@ -3150,11 +2813,11 @@ def mm.gather(+t: BTable, ss: List<&2, U32>) -> Maybe<&2, List<&2, Bnd2>>:
 
 def mm.node.of(d: Maybe<&2, S.Dt>, +ar: O.Arena, +i: U32, ss: Maybe<&2, List<&2, Bnd2>>) -> MBr:
   match d ss:
-    case Some{dt} Some{xs}: MBr{i, Some{mm.lift(O.Arena.op(ar, i), xs, O.Arena.arg(ar, i), dt)}}
+    case Some{dt} Some{xs}: MBr{i, Some{mm.lift(O.Node.op(O.Arena.node(ar, i)), xs, O.Node.arg(O.Arena.node(ar, i)), dt)}}
     case _ _: MBr{i, None{}}
 
 def mm.node(+ar: O.Arena, +main: Table, +t: BTable, +i: U32) -> MBr:
-  mm.node.of(fold.dt(ar, main, i), ar, i, mm.gather(t, O.Arena.srcs(ar, i)))
+  mm.node.of(fold.dt(ar, main, i), ar, i, mm.gather(t, O.Node.src(O.Arena.node(ar, i))))
 
 def mm.sweep.go(+ar: O.Arena, +main: Table, ns: List<&2, O.Node>, +k: U32, +t: BTable) -> BTable:
   match ns:
@@ -3164,16 +2827,7 @@ def mm.sweep.go(+ar: O.Arena, +main: Table, ns: List<&2, O.Node>, +k: U32, +t: B
 def mm.sweep(+ar: O.Arena, +main: Table) -> BTable:
   mm.sweep.go(ar, main, O.Arena.rev(ar), 0, BTable{Nil{}})
 
-def UOp.min_max(ar: O.Arena, bt: BTable, i: U32) -> Maybe<&2, Bnd2>:
-  MBr.b(BTable.get(bt, i))
-
 # `vmin` and `vmax` -- ops.py:1100 and ops.py:1102, the two halves by name. They are
-def UOp.vmin(ar: O.Arena, bt: BTable, i: U32) -> Maybe<&2, Bnd>:
-  Maybe.map(&2, Bnd2, Bnd, Bnd2.lo, UOp.min_max(ar, bt, i))
-
-def UOp.vmax(ar: O.Arena, bt: BTable, i: U32) -> Maybe<&2, Bnd>:
-  Maybe.map(&2, Bnd2, Bnd, Bnd2.hi, UOp.min_max(ar, bt, i))
-
 # `overflows` -- ops.py:661: `self.vmin < dtype.min or dtype.max < self.vmax`.
 def ovf.mag(k: U32) -> H.I64: H.i64_shl(H.i64_of_i32(1), U32.to_nat(k))
 
@@ -3215,7 +2869,7 @@ def ovf.lo(lo: Maybe<&2, Bnd>, hi: Maybe<&2, Bnd>, signed: Bool, +bits: U32, wid
 def ovf.f(+ar: O.Arena, +bt: BTable, +i: U32, w: Bool, sgn: Maybe<&1, Bool>, +bits: U32) -> Bool:
   match w:
     case True{} : False{}
-    case False{}: ovf.lo(UOp.vmin(ar, bt, i), UOp.vmax(ar, bt, i), Maybe.default(&1, Bool, sgn, False{}), bits, U32.is_gt(bits, 63))
+    case False{}: ovf.lo(Maybe.map(&2, Bnd2, Bnd, Bnd2.lo, MBr.b(BTable.get(bt, i))), Maybe.map(&2, Bnd2, Bnd, Bnd2.hi, MBr.b(BTable.get(bt, i))), Maybe.default(&1, Bool, sgn, False{}), bits, U32.is_gt(bits, 63))
 
 def ovf.cls(ar: O.Arena, bt: BTable, i: U32, +cls: S.Cls, +bits: U32) -> Bool:
   match cls:
@@ -3227,19 +2881,16 @@ def UOp.overflows(ar: O.Arena, bt: BTable, i: U32, +dt: S.Dt) -> Bool:
   ovf.cls(ar, bt, i, S.Dt.cls(dt), S.Dt.bits(dt))
 
 # `UOp.bool_slice` -- ops.py:284-287:
-def bs.dt(+ar: O.Arena, +bt: BTable, i: U32) -> Bool:
-  dt_is(folded(ar), i, S.boolean())
-
 def UOp.bs_reach(fuel: Nat, +ar: O.Arena, todo: List<&2, U32>, +want: U32) -> Bool:
   match fuel todo:
     case 0n Nil{}: False{}
     case 1n+p Nil{}: False{}
     case 0n +h <> rest: False{}
     case 1n+p +h <> rest:
-      Bool.or(U32.is_eq(h, want), UOp.bs_reach(p, ar, List.concat(&2, U32, [O.Arena.srcs(ar, h), rest]), want))
+      Bool.or(U32.is_eq(h, want), UOp.bs_reach(p, ar, List.concat(&2, U32, [O.Node.src(O.Arena.node(ar, h)), rest]), want))
 
 def UOp.bool_slice_has(fuel: Nat, +ar: O.Arena, +bt: BTable, root: U32, +want: U32) -> Bool:
-  Bool.and(bs.dt(ar, bt, want), UOp.bs_reach(fuel, ar, [root], want))
+  Bool.and(dt_is(folded(ar), want, S.boolean()), UOp.bs_reach(fuel, ar, [root], want))
 
 type MMed is Data:
   MMed{ar: O.Arena, bt: BTable}
@@ -3258,95 +2909,7 @@ def MMed.of(+ar: O.Arena, +tb: Table) -> MMed:
 def min_maxed(+ar: O.Arena) -> MMed:
   MMed.of(ar, UOp.fold(ar))
 
-def rg_rng(ar: O.Arena, end: U32, axis: U32) -> O.Found:
-  O.UOp.range_end(ar, end, [axis], O.AXIS_LOOP{})
-
-def rg_c(ar: O.Arena, n: U32) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
-
-def rg_st(ar: O.Arena, a: O.Found, b: O.Found) -> O.Found:
-  O.UOp.new(ar, O.OpsSTACK{}, [O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})
-
-def rg_native(ar: O.Arena) -> O.Found:
-  O.UOp.native(ar, "myext", False{}, None{})
-
-def rg_f_none() -> O.Found:
-  rg_c(O.Arena.empty(), 4)
-
-def rg_f_self() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-
-def rg_f_two() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-  +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  rg_st(O.Found.ar(r1), r0, r1)
-
-def rg_f_rev() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-  +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  rg_st(O.Found.ar(r1), r1, r0)
-
-def rg_f_dup() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-  O.UOp.new(O.Found.ar(r0), O.OpsADD{}, [O.Found.i(r0), O.Found.i(r0)], O.ANone{}, O.TNone{})
-
-def rg_f_end() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-  +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  +r2 = rg_rng(O.Found.ar(r1), O.Found.i(c), 2)
-  O.UOp.end(O.Found.ar(r2), O.Found.i(r0), [O.Found.i(r1), O.Found.i(r2)])
-
-def rg_f_after() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-  +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  +e = O.UOp.end(O.Found.ar(r1), O.Found.i(r0), [O.Found.i(r1)])
-  O.UOp.after(O.Found.ar(e), O.Found.i(c), [O.Found.i(e)])
-
-def rg_f_barrier() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-  +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  +r2 = rg_rng(O.Found.ar(r1), O.Found.i(c), 2)
-  +e = O.UOp.end(O.Found.ar(r2), O.Found.i(r0), [O.Found.i(r1)])
-  O.UOp.new(O.Found.ar(e), O.OpsBARRIER{}, [O.Found.i(e), O.Found.i(r2)], O.ANone{}, O.TNone{})
-
-def rg_f_er() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-  +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  +st = rg_st(O.Found.ar(r1), r1, r1)
-  O.UOp.backedge(O.Found.ar(st), O.Found.i(r0), O.Found.i(st), O.Found.i(c))
-
 # dtype off `src[0].dtype` (ops.py:130) and NEVER off the arg -- `arg=dtypes.i32` and
-def rg_call(ar: O.Arena, body: U32, a: U32, b: U32) -> O.Found:
-  O.UOp.new(ar, O.OpsCALL{}, [body, a, b], O.ACall{O.CallInfo.of()}, O.TNone{})
-
-def rg_f_call_cf() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-  +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  +cf = rg_native(O.Found.ar(r1))
-  rg_call(O.Found.ar(cf), O.Found.i(cf), O.Found.i(r0), O.Found.i(r1))
-
-def rg_f_call_c() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-  +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  rg_call(O.Found.ar(r1), O.Found.i(c), O.Found.i(r0), O.Found.i(r1))
-
-def rg_f_absent() -> O.Found:
-  +c = rg_c(O.Arena.empty(), 4)
-  +r0 = rg_rng(O.Found.ar(c), O.Found.i(c), 0)
-  +r1 = rg_rng(O.Found.ar(r0), O.Found.i(c), 1)
-  +st = rg_st(O.Found.ar(r1), r0, r1)
-  O.UOp.new(O.Found.ar(st), O.OpsSTAGE{}, [O.Found.i(c), O.Found.i(st)], O.ANone{}, O.TNone{})
-
 def ids_str.go(xs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
@@ -3355,69 +2918,15 @@ def ids_str.go(xs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
 def ids_str(xs: List<&2, U32>) -> String:
   String.concat(["(", String.join(ids_str.go(xs, Nil{}), ","), ")"])
 
-def rng_lab.of(+ar: O.Arena, i: U32) -> String:
-  String.concat(["R", ids_str(Maybe.default(&2, List<&2, U32>, UOp.axis_id(ar, i), Nil{}))])
-
 def rng_lab.go(+ar: O.Arena, rs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match rs:
     case Nil{}: acc
-    case x <> t: rng_lab.go(ar, t, List.append(&2, String, acc, [rng_lab.of(ar, x)]))
-
-def rng_str(+ar: O.Arena, r: Rng) -> String:
-  match r:
-    case Rng{i, rs, True{}}: String.concat(["[", String.join(rng_lab.go(ar, rs, Nil{}), ","), "]"])
-    case Rng{i, rs, False{}}: "ABSENT"
-
-def rng_of_row(nm: String, +f: O.Found) -> IO(Unit):
-  +x = ranged(O.Found.ar(f))
-  IO.print(String.concat(["rg_", nm, " ranges=",
-    rng_str(Ranged.ar(x), UOp.ranges(Ranged.ar(x), Ranged.rt(x), O.Found.i(f)))]))
+    case x <> t: rng_lab.go(ar, t, List.append(&2, String, acc, [String.concat(["R", ids_str(Maybe.default(&2, List<&2, U32>, UOp.axis_id(ar, x), Nil{}))])]))
 
 # THE MOVEMENT FIXTURES AND ROWS: `dt_shape`'s arms for ops.py:414-431's five
-def g_mv_pa() -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}, None{}}
-
-def g_mv_st23(ar: O.Arena) -> O.Found:
-  +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(2)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(3)})
-  O.UOp.new(O.Found.ar(c1), O.OpsSTACK{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
-
-def g_mv_r23_of(+b: O.Found) -> O.Found:
-  +k = g_mv_st23(O.Found.ar(b))
-  O.UOp.new(O.Found.ar(k), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(k)], O.ANone{}, O.TNone{})
-
-def g_mv_r23() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{6}, O.AParam{g_mv_pa()}, O.TNone{})
-  g_mv_r23_of(b)
-
 # (`shape_to_shape_arg` returns `src[0]` for a 1-tuple, ops.py:110), which is what
-def g_mv_exp1() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +c = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(2)})
-  O.UOp.new(O.Found.ar(c), O.OpsEXPAND{}, [O.Found.i(b), O.Found.i(c)], O.ANone{}, O.TNone{})
-
-def g_mv_exp23() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +k = g_mv_st23(O.Found.ar(b))
-  O.UOp.new(O.Found.ar(k), O.OpsEXPAND{}, [O.Found.i(b), O.Found.i(k)], O.ANone{}, O.TNone{})
-
 # shape arm reads `ps` (through the NOOP, ops.py:441's `return self.src[0]._shape`)
-def g_mv_expnoop() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +n = O.UOp.new(O.Found.ar(b), O.OpsNOOP{}, [O.Found.i(b)], O.ANone{}, O.TNone{})
-  +c = O.UOp.const(O.Found.ar(n), O.CInt{H.i64_of_i32(2)})
-  O.UOp.new(O.Found.ar(c), O.OpsEXPAND{}, [O.Found.i(n), O.Found.i(c)], O.ANone{}, O.TNone{})
-
 # ops.py:408's `all(x >= 0)` is DECIDABLE while `sym_dim` is not, so it refuses.
-def g_mv_expsym() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +z = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(0)})
-  +n = O.UOp.special(O.Found.ar(z), O.Found.i(z), "N")
-  +c = O.UOp.const(O.Found.ar(n), O.CInt{H.i64_of_i32(2)})
-  +k = O.UOp.new(O.Found.ar(c), O.OpsSTACK{}, [O.Found.i(c), O.Found.i(n)], O.ANone{}, O.TNone{})
-  O.UOp.new(O.Found.ar(k), O.OpsEXPAND{}, [O.Found.i(b), O.Found.i(k)], O.ANone{}, O.TNone{})
-
 # `UOp.variable(name, lo, hi)` -- ops.py:1015-1018 -- is `ParamArg(slot, weakint,
 def g_mv_var(ar: O.Arena, lo: H.I64, hi: H.I64, nm: String) -> O.Found:
   O.UOp.new(ar, O.OpsPARAM{}, Nil{},
@@ -3425,131 +2934,18 @@ def g_mv_var(ar: O.Arena, lo: H.I64, hi: H.I64, nm: String) -> O.Found:
       S.Aalu{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})
 
 # off CPython's own default, not typed.
-def g_mv_var_n(ar: O.Arena, nm: String) -> O.Found:
-  g_mv_var(ar, H.i64_of_i32(0), H.i64_of_i32(16777215), nm)
-
 # ops.py:410's `resolve(..., False)` DEFAULT and so no raise.
-def g_mv_reshsym_nm() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +n = g_mv_var_n(O.Found.ar(b), "n")
-  +m = g_mv_var_n(O.Found.ar(n), "m")
-  +k = O.UOp.new(O.Found.ar(m), O.OpsSTACK{}, [O.Found.i(n), O.Found.i(m)], O.ANone{}, O.TNone{})
-  O.UOp.new(O.Found.ar(k), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(k)], O.ANone{}, O.TNone{})
-
 # symbolic.py:269 fires and `ssimplify` hands back the INT 3: the shape is `(3,1)`
-def g_mv_reshsym_pt() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{3}, O.AParam{g_mv_pa()}, O.TNone{})
-  +p = g_mv_var(O.Found.ar(b), H.i64_of_i32(3), H.i64_of_i32(3), "p")
-  +c = O.UOp.const(O.Found.ar(p), O.CInt{H.i64_of_i32(1)})
-  +k = O.UOp.new(O.Found.ar(c), O.OpsSTACK{}, [O.Found.i(p), O.Found.i(c)], O.ANone{}, O.TNone{})
-  O.UOp.new(O.Found.ar(k), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(k)], O.ANone{}, O.TNone{})
-
-def g_mv_expsym_pos() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +e = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(99)})
-  +n = O.UOp.special(O.Found.ar(e), O.Found.i(e), "N")
-  +c = O.UOp.const(O.Found.ar(n), O.CInt{H.i64_of_i32(2)})
-  +k = O.UOp.new(O.Found.ar(c), O.OpsSTACK{}, [O.Found.i(c), O.Found.i(n)], O.ANone{}, O.TNone{})
-  O.UOp.new(O.Found.ar(k), O.OpsEXPAND{}, [O.Found.i(b), O.Found.i(k)], O.ANone{}, O.TNone{})
-
 # `src[0]` ITSELF (ops.py:108), so `as_shape` takes its THIRD arm,
-def g_mv_reshbare_n() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +n = g_mv_var_n(O.Found.ar(b), "n")
-  O.UOp.new(O.Found.ar(n), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(n)], O.ANone{}, O.TNone{})
-
-def g_mv_reshbare_q() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +q = g_mv_var(O.Found.ar(b), H.i64_of_i32(4), H.i64_of_i32(4), "q")
-  O.UOp.new(O.Found.ar(q), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(q)], O.ANone{}, O.TNone{})
-
 # `bool(sx.vmin) if sx.vmin == sx.vmax else False` (ops.py:66), so it is DECIDABLE --
-def g_mv_reshbare_w() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +w = g_mv_var(O.Found.ar(b), H.i64_of_i32(0), H.i64_of_i32(3), "w")
-  O.UOp.new(O.Found.ar(w), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(w)], O.ANone{}, O.TNone{})
-
 # `shape_to_shape_arg` of a ONE-element tuple, which returns `src[0]` (ops.py:110) --
-def g_mv_cst(ar: O.Arena, n: U32) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
-
-def g_mv_st01(ar: O.Arena) -> O.Found:
-  +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(0)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
-  O.UOp.new(O.Found.ar(c1), O.OpsSTACK{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
-
-def g_mv_st65(ar: O.Arena) -> O.Found:
-  +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(6)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(5)})
-  O.UOp.new(O.Found.ar(c1), O.OpsSTACK{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
-
-def g_mv_st21(ar: O.Arena) -> O.Found:
-  +c0 = O.UOp.const(ar, O.CInt{H.i64_of_i32(2)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
-  O.UOp.new(O.Found.ar(c1), O.OpsSTACK{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
-
-def g_mv_shr23() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{6}, O.AParam{g_mv_pa()}, O.TNone{})
-  +r = g_mv_r23_of(b)
-  +o = g_mv_st01(O.Found.ar(r))
-  +z = g_mv_st21(O.Found.ar(o))
-  O.UOp.new(O.Found.ar(z), O.OpsSHRINK{}, [O.Found.i(r), O.Found.i(o), O.Found.i(z)], O.ANone{}, O.TNone{})
-
-def g_mv_pad1() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +o = g_mv_cst(O.Found.ar(b), 0)
-  +z = g_mv_cst(O.Found.ar(o), 6)
-  O.UOp.new(O.Found.ar(z), O.OpsPAD{}, [O.Found.i(b), O.Found.i(o), O.Found.i(z)], O.ANone{}, O.TNone{})
-
-def g_mv_shr1() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +o = g_mv_cst(O.Found.ar(b), 1)
-  +z = g_mv_cst(O.Found.ar(o), 2)
-  O.UOp.new(O.Found.ar(z), O.OpsSHRINK{}, [O.Found.i(b), O.Found.i(o), O.Found.i(z)], O.ANone{}, O.TNone{})
-
-def g_mv_pad23() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{6}, O.AParam{g_mv_pa()}, O.TNone{})
-  +r = g_mv_r23_of(b)
-  +o = g_mv_st01(O.Found.ar(r))
-  +z = g_mv_st65(O.Found.ar(o))
-  O.UOp.new(O.Found.ar(z), O.OpsPAD{}, [O.Found.i(r), O.Found.i(o), O.Found.i(z)], O.ANone{}, O.TNone{})
-
 # PAD whose marg is LONGER than ps -- `len(ps) != len(self.marg)`, ops.py:421's first
-def g_mv_padr() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +o = g_mv_st01(O.Found.ar(b))
-  +z = g_mv_st65(O.Found.ar(o))
-  O.UOp.new(O.Found.ar(z), O.OpsPAD{}, [O.Found.i(b), O.Found.i(o), O.Found.i(z)], O.ANone{}, O.TNone{})
-
-def g_mv_padr2() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +o = g_mv_cst(O.Found.ar(b), 1)
-  +z = g_mv_cst(O.Found.ar(o), 3)
-  O.UOp.new(O.Found.ar(z), O.OpsPAD{}, [O.Found.i(b), O.Found.i(o), O.Found.i(z)], O.ANone{}, O.TNone{})
-
-def g_mv_shrbad() -> O.Found:
-  +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
-  +o = g_mv_cst(O.Found.ar(b), 1)
-  +z = g_mv_cst(O.Found.ar(o), 4)
-  O.UOp.new(O.Found.ar(z), O.OpsSHRINK{}, [O.Found.i(b), O.Found.i(o), O.Found.i(z)], O.ANone{}, O.TNone{})
-
 # HAS TWO SRCS -- UPSTREAM's `_mop` (`ops.py:784,790-791`) BUILDS IT AS
-def g_mv_perm(ys: List<&2, U32>) -> O.Found:
-  +r = g_mv_r23()
-  +sk = O.shape_arg_found(O.Found.ar(r), ys)
-  O.UOp.new(O.Found.ar(sk), O.OpsPERMUTE{}, [O.Found.i(r), O.Found.i(sk)], O.ANone{}, O.TNone{})
-
-def g_mv_perm10() -> O.Found: g_mv_perm([1, 0])
-
 # PERMUTE with a REPEATED index -- `sorted((0, 0)) != list(range(2))`, ops.py:417.
-def g_mv_permrep() -> O.Found: g_mv_perm([0, 0])
-
-def g_mv_permlen() -> O.Found: g_mv_perm([1, 0, 2])
-
 def sig_srcops.go(+ar: O.Arena, +ss: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match ss:
     case Nil{}: acc
-    case s <> t: sig_srcops.go(ar, t, List.append(&2, String, acc, [O.Ops.name(O.Arena.op(ar, s))]))
+    case s <> t: sig_srcops.go(ar, t, List.append(&2, String, acc, [O.Ops.name(O.Node.op(O.Arena.node(ar, s)))]))
 
 def sig_srcops(+ar: O.Arena, +ss: List<&2, U32>) -> List<&2, String>:
   sig_srcops.go(ar, ss, Nil{})
@@ -3559,138 +2955,15 @@ def sig_count(+ar: O.Arena, +u: U32) -> U32:
 
 def sig4(+ar: O.Arena, +u: U32) -> String:
   String.concat(["n=", U32.show(sig_count(ar, u)),
-                  " op=", O.Ops.name(O.Arena.op(ar, u)),
-                  " nsrc=", U32.show(O.Arena.nsrc(ar, u)),
-                  " srcops=", String.join(sig_srcops(ar, O.Arena.srcs(ar, u)), "|")])
-
-def mmk_str(m: Maybe<&2, Bnd2>) -> String:
-  match m:
-    case Some{b}: bnd2_show(b)
-    case None{}  : "ABSENT"
-
-def mmk_end(m: Maybe<&2, Bnd>) -> String:
-  match m:
-    case Some{b}: bnd_show(b)
-    case None{}  : "ABSENT"
-
-def mmk_row(pfx: String, nm: String, +x: MMed, +u: U32) -> IO(Unit):
-  IO.print(String.concat([pfx, nm, " ", sig4(MMed.ar(x), u), " ",
-                          mmk_str(UOp.min_max(MMed.ar(x), MMed.bt(x), u))]))
-
-def mmk_of(pfx: String, nm: String, +f: O.Found) -> IO(Unit):
-  mmk_row(pfx, nm, min_maxed(O.Found.ar(f)), O.Found.i(f))
-
-def mw_c(ar: O.Arena, n: U32) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
+                  " op=", O.Ops.name(O.Node.op(O.Arena.node(ar, u))),
+                  " nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
+                  " srcops=", String.join(sig_srcops(ar, O.Node.src(O.Arena.node(ar, u))), "|")])
 
 def mw_pa(dt: S.Dt, vmm: Maybe<&2, O.PyRange>) -> O.ParamArg:
   O.ParamArg{0, dt, vmm, None{}, S.AGlobal{}, None{},
     False{}, None{}, None{}, False{}, None{}, None{}}
 
-def mw_b(+ar: O.Arena) -> O.Found:
-  O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, O.AParam{mw_pa(S.int32(), None{})}, O.TNone{})
-
-def mw_bin(op: O.Op, a: U32, b: U32) -> O.Found:
-  +x = mw_c(O.Arena.empty(), a)
-  +y = mw_c(O.Found.ar(x), b)
-  O.UOp.new(O.Found.ar(y), op, [O.Found.i(x), O.Found.i(y)], O.ANone{}, O.TNone{})
-
-def mw_nested() -> O.Found:
-  +a = mw_c(O.Arena.empty(), 3)
-  +b = mw_c(O.Found.ar(a), 4)
-  +m = O.UOp.new(O.Found.ar(b), O.OpsMUL{}, [O.Found.i(a), O.Found.i(b)], O.ANone{}, O.TNone{})
-  +d = mw_c(O.Found.ar(m), 10)
-  +e = mw_c(O.Found.ar(d), 3)
-  +s = O.UOp.new(O.Found.ar(e), O.OpsSUB{}, [O.Found.i(d), O.Found.i(e)], O.ANone{}, O.TNone{})
-  O.UOp.new(O.Found.ar(s), O.OpsADD{}, [O.Found.i(m), O.Found.i(s)], O.ANone{}, O.TNone{})
-
-def mw_rng(end: U32) -> O.Found:
-  +c = mw_c(O.Arena.empty(), end)
-  O.UOp.range_end(O.Found.ar(c), O.Found.i(c), [0], O.AXIS_LOOP{})
-
-def mw_spec(end: U32) -> O.Found:
-  +c = mw_c(O.Arena.empty(), end)
-  O.UOp.special(O.Found.ar(c), O.Found.i(c), "N")
-
 # A STACK OF THREE DIFFERENT VALUES, so `min`/`max` over the srcs cannot be answered by
-def mw_stack() -> O.Found:
-  +a = mw_c(O.Arena.empty(), 1)
-  +b = mw_c(O.Found.ar(a), 4294967294)
-  +c = mw_c(O.Found.ar(b), 5)
-  O.UOp.new(O.Found.ar(c), O.OpsSTACK{}, [O.Found.i(a), O.Found.i(b), O.Found.i(c)], O.ANone{}, O.TNone{})
-
-def mw_pad() -> O.Found:
-  +p = O.UOp.new.param(O.Arena.empty(), O.OpsPARAM{}, Some{4}, O.AParam{mw_pa(S.int32(), Some{O.PyRange{H.i64_of_i32(5), H.i64_of_i32(9)}})}, O.TNone{})
-
-  +o = mw_c(O.Found.ar(p), 0)
-  +z = mw_c(O.Found.ar(o), 11)
-  O.UOp.new(O.Found.ar(z), O.OpsPAD{}, [O.Found.i(p), O.Found.i(o), O.Found.i(z)], O.ANone{}, O.TNone{})
-
-def mw_param() -> O.Found:
-  O.UOp.new.param(O.Arena.empty(), O.OpsPARAM{}, Some{4}, O.AParam{mw_pa(S.int32(), Some{O.PyRange{H.i64_of_i32(4294967293), H.i64_of_i32(7)}})}, O.TNone{})
-
-def mw_threefry() -> O.Found:
-  +a = mw_c(O.Arena.empty(), 0)
-  +b = mw_c(O.Found.ar(a), 0)
-  +c = mw_c(O.Found.ar(b), 0)
-  O.UOp.new(O.Found.ar(c), O.OpsTHREEFRY{}, [O.Found.i(a), O.Found.i(b), O.Found.i(c)], O.ANone{}, O.TNone{})
-
-def mw_buf_i64() -> O.Found:
-  O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{mw_pa(S.int64(), None{})}, O.TNone{})
-
-def mw_noop() -> O.Found:
-  +b = mw_b(O.Arena.empty())
-  O.UOp.new(O.Found.ar(b), O.OpsNOOP{}, [O.Found.i(b)], O.ANone{}, O.TNone{})
-
-def mw_stage() -> O.Found:
-  +a = mw_c(O.Arena.empty(), 0)
-  O.UOp.new(O.Found.ar(a), O.OpsSTAGE{}, [O.Found.i(a)], O.ANone{}, O.TNone{})
-
-def mw_sibling(st: O.Found) -> O.Found:
-  +b = mw_c(O.Found.ar(st), 2)
-  +c = mw_c(O.Found.ar(b), 5)
-  O.UOp.new(O.Found.ar(c), O.OpsADD{}, [O.Found.i(b), O.Found.i(c)], O.ANone{}, O.TNone{})
-
-def mw_backedge() -> O.Found:
-  +c4 = mw_c(O.Arena.empty(), 4)
-  +sp = O.UOp.special(O.Found.ar(c4), O.Found.i(c4), "N")
-  +c5 = mw_c(O.Found.ar(sp), 5)
-  +rg = O.UOp.range_end(O.Found.ar(c5), O.Found.i(c5), [0], O.AXIS_LOOP{})
-  O.UOp.backedge(O.Found.ar(rg), O.Found.i(sp), O.Found.i(rg), O.Found.i(sp))
-
-def mw_reshape() -> O.Found:
-  +b = mw_b(O.Arena.empty())
-  +c = mw_c(O.Found.ar(b), 4)
-  +sp = O.UOp.special(O.Found.ar(c), O.Found.i(c), "N")
-  O.UOp.new(O.Found.ar(sp), O.OpsRESHAPE{}, [O.Found.i(b)], O.ATuple{[O.Found.i(sp)]}, O.TNone{})
-
-def mw_vmin() -> IO(Unit):
-  +x = min_maxed(O.Found.ar(mw_buf_i64()))
-  IO.print(String.concat(["mmk_vmin ", sig4(MMed.ar(x), 1), " ",
-                          mmk_end(UOp.vmin(MMed.ar(x), MMed.bt(x), 1))]))
-
-def mw_vmax() -> IO(Unit):
-  +x = min_maxed(O.Found.ar(mw_buf_i64()))
-  IO.print(String.concat(["mmk_vmax ", sig4(MMed.ar(x), 1), " ",
-                          mmk_end(UOp.vmax(MMed.ar(x), MMed.bt(x), 1))]))
-
-def mmk_backedge() -> IO(Unit):
-  +f = mw_backedge()
-  +x = min_maxed(O.Found.ar(f))
-  +be = O.Found.i(f)
-  do IO<Unit>:
-    mmk_row("mmk_", "backedge", x, be)
-    mmk_row("mmk_", "backedge_sp", x, O.Arena.src(MMed.ar(x), be, 0))
-    mmk_row("mmk_", "backedge_rg", x, O.Arena.src(MMed.ar(x), be, 1))
-
-def mmk_sibling() -> IO(Unit):
-  +st = mw_stage()
-  +f = mw_sibling(st)
-  +x = min_maxed(O.Found.ar(f))
-  do IO<Unit>:
-    mmk_row("mmkx_", "sibling_stage", x, O.Found.i(st))
-    mmk_row("mmk_", "sibling", x, O.Found.i(f))
-
 # FALSE now: `sym_dim` answers symbolic dims, so the index is the node the dim IS,
 def dim_str.name.go(n: Maybe<&2, String>) -> String:
   match n:
@@ -3705,7 +2978,7 @@ def dim_str.name(a: O.Arg) -> String:
 
 def dim_str(+ar: O.Arena, d: O.Sint) -> String:
   match d:
-    case O.SU{+u}: String.concat(["U(", O.Ops.name(O.Arena.op(ar, u)), ":", dim_str.name(O.Arena.arg(ar, u)), ")"])
+    case O.SU{+u}: String.concat(["U(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ":", dim_str.name(O.Node.arg(O.Arena.node(ar, u))), ")"])
     case O.SI{i}: U32.show(H.lo32(i))
 
 def dims_str.go(+ar: O.Arena, ds: List<&2, O.Sint>, acc: List<&2, String>) -> List<&2, String>:
@@ -3736,100 +3009,13 @@ def dt_str(m: Maybe<&2, S.Dt>) -> String:
     case Some{d}: dt_nm(d)
     case None{}  : "ABSENT"
 
-def mv_row(nm: String, +x: Folded, +u: U32) -> IO(Unit):
-  IO.print(String.concat(["mv_", nm, " ", sig4(Folded.ar(x), u),
-                          " shape=", shape_str(Folded.ar(x), UOp.shape(Folded.ar(x), Folded.t(x), u)),
-                          " dtype=", dt_str(UOp.dtype(Folded.ar(x), Folded.t(x), u))]))
-
-def mv_of(nm: String, +f: O.Found) -> IO(Unit):
-  mv_row(nm, folded(O.Found.ar(f)), O.Found.i(f))
-
-def dt_w(nm: String, +bits: U32, top: Bool) -> IO(Unit):
-  dt_row(nm, bnd_int(False{}, True{}, bits), bnd_int(True{}, False{}, bits))
-
-
 # answers are DIFFERENT somewhere. A port that answered `base` three times
-def vb_pa() -> O.ParamArg:
-  O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
-    False{}, None{}, None{}, False{}, None{}, None{}}
-
-def vb_buf() -> O.Found:
-  O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{vb_pa()}, O.TNone{})
-
-def vb_add() -> O.Found:
-  +b = vb_buf()
-  +c = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(3)})
-  O.UOp.new(O.Found.ar(c), O.OpsADD{}, [O.Found.i(b), O.Found.i(c)], O.ANone{}, O.TNone{})
-
-def vb_mv() -> O.Found:
-  +b = vb_buf()
-  +c = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(2)})
-  O.UOp.new(O.Found.ar(c), O.OpsEXPAND{}, [O.Found.i(b), O.Found.i(c)], O.ANone{}, O.TNone{})
-
-def vb_us() -> O.Found:
-  +b = vb_buf()
-  +c = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(4)})
-  +r = O.UOp.range_end(O.Found.ar(c), O.Found.i(c), [0], O.AXIS_DEVICE{})
-  O.UOp.new(O.Found.ar(r), O.OpsUNSHARD{}, [O.Found.i(b), O.Found.i(r)], O.ATuple{[0]}, O.TNone{})
-
-def vb_abc() -> O.Found:
-  +b = vb_buf()
-  +c = O.UOp.new(O.Found.ar(b), O.OpsBITCAST{}, [O.Found.i(b)], O.ADt{S.int32()}, O.TNone{})
-  O.UOp.new(O.Found.ar(c), O.OpsAFTER{}, [O.Found.i(c)], O.ANone{}, O.TNone{})
-
-def vb_cst() -> O.Found:
-  O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(3)})
-
-def vb_cast() -> O.Found:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(3)})
-  O.UOp.new(O.Found.ar(c), O.OpsCAST{}, [O.Found.i(c)], O.ADt{S.int32()}, O.TNone{})
-
-def vb_wc() -> O.Found:
-  +b = vb_buf()
-  O.UOp.new(O.Found.ar(b), O.OpsCAST{}, [O.Found.i(b)], O.ADt{S.weakint()}, O.TNone{})
-
-def vb_wf() -> O.Found:
-  +b = vb_buf()
-  O.UOp.new(O.Found.ar(b), O.OpsCAST{}, [O.Found.i(b)], O.ADt{S.weakfloat()}, O.TNone{})
-
-def vb_eus() -> O.Found:
-  +b = vb_buf()
-  +c = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(4)})
-  +r = O.UOp.range_end(O.Found.ar(c), O.Found.i(c), [0], O.AXIS_DEVICE{})
-  +u = O.UOp.new(O.Found.ar(r), O.OpsUNSHARD{}, [O.Found.i(b), O.Found.i(r)], O.ATuple{[0]}, O.TNone{})
-  +e = O.UOp.const(O.Found.ar(u), O.CInt{H.i64_of_i32(2)})
-  O.UOp.new(O.Found.ar(e), O.OpsEXPAND{}, [O.Found.i(u), O.Found.i(e)], O.ANone{}, O.TNone{})
-
-def vb_name(m: Maybe<&1, U32>, +ar: O.Arena) -> String:
-  match m:
-    case Some{u}: O.Ops.name(O.Arena.op(ar, u))
-    case None{}: "ABSENT"
-
-def vb_self(m: Maybe<&1, U32>, u: U32) -> Bool:
-  match m:
-    case Some{v}: U32.is_eq(v, u)
-    case None{}: False{}
-
-def vb_virt(m: Maybe<&1, Bool>) -> String:
-  match m:
-    case Some{b}: Bool.show(b)
-    case None{}: "ABSENT"
-
-def vb_row(nm: String, +f: O.Found) -> IO(Unit):
-  +x = folded(O.Found.ar(f))
-  +u = O.Found.i(f)
-  +ar = Folded.ar(x)
-  +tb = Folded.t(x)
-  IO.print(String.concat(["vb_", nm,
-    " op=", O.Ops.name(O.Arena.op(ar, u)),
-    " nsrc=", U32.show(O.Arena.nsrc(ar, u)),
-    " base=", vb_name(UOp.base(ar, tb, u), ar),
-    " bself=", Bool.show(vb_self(UOp.base(ar, tb, u), u)),
-    " unbase=", vb_name(UOp.unsharded_base(ar, tb, u), ar),
-    " uself=", Bool.show(vb_self(UOp.unsharded_base(ar, tb, u), u)),
-    " sbase=", vb_name(UOp.storage_base(ar, tb, u), ar),
-    " sself=", Bool.show(vb_self(UOp.storage_base(ar, tb, u), u)),
-    " virt=", vb_virt(UOp.is_virtual(ar, tb, u))]))
-
-
 # the one line that covers many: `simplify` (ops.py:495) is `graph_rewrite(self, symbolic)`,
+
+def Kahn.settled(ar: O.Arena, tb: Table) -> Bool:
+  Nat.is_eq(Table.len(tb), U32.to_nat(O.Arena.next(ar)))
+
+def UOp.dtype(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, S.Dt>:
+  fold.dt(ar, tb, i)
+
+# `UOp.variables` -- ops.py:1037, THE NAME `codegen/__init__.bend`'s

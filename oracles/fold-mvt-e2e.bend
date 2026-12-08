@@ -19,7 +19,7 @@ def buf(size: U32) -> O.Found:
   O.UOp.new(O.Arena.empty(), O.OpsBUFFER{}, Nil{}, O.AParam{pa(size)}, O.TNone{})
 
 def cst(ar: O.Arena, n: U32) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(n)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(n)}}, O.TNone{})
 
 # EXPAND(BUFFER(4), CONST(2)) <- STORE(const, expanded)
 def g_expand_store() -> O.Found:
@@ -59,7 +59,7 @@ def dt_nm(d: S.Dt) -> String:
 
 def settled_str(+f: O.Found) -> String:
   +x = F.folded(O.Found.ar(f))
-  Bool.show(F.Kahn.settled(F.Folded.ar(x), F.Folded.t(x)))
+  Bool.show(Nat.is_eq(F.Table.len(F.Folded.t(x)), U32.to_nat(O.Arena.n(F.Folded.ar(x)))))
 
 # LOCAL, not `F.shape_str`: the ORIGINAL fold.bend has no such printer, and this probe
 # has to run against BOTH versions to measure what changed.
@@ -75,7 +75,7 @@ def shape_str.of(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> String:
 
 def shape_str(+f: O.Found) -> String:
   +x = F.folded(O.Found.ar(f))
-  shape_str.of(F.UOp.shape(F.Folded.ar(x), F.Folded.t(x), O.Found.i(f)))
+  shape_str.of(F.fold.shape(F.Folded.ar(x), F.Folded.t(x), O.Found.i(f)))
 
 # A `match` MAY NOT SCRUTINISE A CALL, so the `Maybe` is a PARAMETER of its own def --
 # the same split `fliplen`-by-hand costs everywhere else in this port.
@@ -86,10 +86,10 @@ def dt_str.of(m: Maybe<&2, S.Dt>) -> String:
 
 def dt_str(+f: O.Found) -> String:
   +x = F.folded(O.Found.ar(f))
-  dt_str.of(F.UOp.dtype(F.Folded.ar(x), F.Folded.t(x), O.Found.i(f)))
+  dt_str.of(F.fold.dt(F.Folded.ar(x), F.Folded.t(x), O.Found.i(f)))
 
 def op_str(+f: O.Found) -> String:
-  O.Ops.name(O.Arena.op(O.Found.ar(f), O.Found.i(f)))
+  O.Ops.name(O.Node.op(O.Arena.node(O.Found.ar(f), O.Found.i(f))))
 
 def report(nm: String, +f: O.Found) -> IO(Unit):
   IO.print(String.concat(["mv_e2e_", nm, " root=", op_str(f), " settled=", settled_str(f),

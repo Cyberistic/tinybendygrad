@@ -49,7 +49,7 @@ def k_ops() -> String:
   k_ops.go(P.K.ix(kx), F.Folded.ar(P.K.fx(kx)))
 
 def k_pos.ar(+kx: P.K) -> U32:
-  O.Arena.next(F.Folded.ar(P.K.fx(kx)))
+  O.Arena.n(F.Folded.ar(P.K.fx(kx)))
 
 def k_pos() -> U32:
   U32.from_nat(List.length(&2, U32, P.K.ix(P.kn_fixture())))

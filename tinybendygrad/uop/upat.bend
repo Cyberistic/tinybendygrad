@@ -1083,12 +1083,12 @@ def is_none(+f: O.PatFound, has_ctx: Bool) -> Bool:
 
 
 def pat_var() -> O.PatFound:
-  O.UPat.var(O.Pat{Nil{}}, Some{"x"}, None{})
+  O.UPat.of(O.Pat{Nil{}}, None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})
 
 
 def pat_add() -> O.PatFound:
-  a = O.UPat.var(O.Pat{Nil{}}, Some{"a"}, None{})
-  b = O.UPat.var(O.PatFound.pat(a), Some{"b"}, None{})
+  a = O.UPat.of(O.Pat{Nil{}}, None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"a"}, False{}, None{}, False{})
+  b = O.UPat.of(O.PatFound.pat(a), None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"b"}, False{}, None{}, False{})
   O.UPat.of(O.PatFound.pat(b), Some{[O.OpsADD{}]}, None{}, O.STuple{[0, 1]}, None{}, None{}, False{}, None{}, False{})
 
 
@@ -1098,20 +1098,20 @@ def pat_repeat() -> O.PatFound:
 
 
 def pat_any() -> O.PatFound:
-  a = O.UPat.var(O.Pat{Nil{}}, Some{"a"}, None{})
-  b = O.UPat.var(O.PatFound.pat(a), Some{"b"}, None{})
+  a = O.UPat.of(O.Pat{Nil{}}, None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"a"}, False{}, None{}, False{})
+  b = O.UPat.of(O.PatFound.pat(a), None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"b"}, False{}, None{}, False{})
   O.UPat.of(O.PatFound.pat(b), None{}, None{}, O.STuple{[0, 1]}, None{}, None{}, False{}, None{}, True{})
 
 
 def pat_rep_src() -> O.PatFound:
   m = O.UPat.of(O.Pat{Nil{}}, Some{[O.OpsMUL{}]}, None{}, O.SNone{}, None{}, Some{"m"}, False{}, None{}, False{})
-  i = O.UPat.var(O.PatFound.pat(m), Some{"i"}, None{})
+  i = O.UPat.of(O.PatFound.pat(m), None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"i"}, False{}, None{}, False{})
   a = O.UPat.of(O.PatFound.pat(i), Some{[O.OpsADD{}]}, None{}, O.SOne{0}, None{}, None{}, False{}, None{}, False{})
   O.UPat.of(O.PatFound.pat(a), Some{[O.OpsINDEX{}]}, None{}, O.STuple{[2, 1]}, None{}, None{}, False{}, None{}, False{})
 
 
 def pat_rep_src_src() -> O.PatFound:
-  p = O.UPat.var(O.Pat{Nil{}}, Some{"p"}, None{})
+  p = O.UPat.of(O.Pat{Nil{}}, None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"p"}, False{}, None{}, False{})
   m = O.UPat.of(O.PatFound.pat(p), Some{[O.OpsMUL{}]}, None{}, O.STuple{[0]}, None{}, Some{"m"}, False{}, None{}, False{})
   O.UPat.of(O.PatFound.pat(m), Some{[O.OpsINDEX{}]}, None{}, O.SOne{1}, None{}, None{}, False{}, None{}, False{})
 
@@ -1124,7 +1124,7 @@ def pat_any_rep() -> O.PatFound:
 
 
 def pat_dup_store() -> O.PatFound:
-  a = O.UPat.var(O.Pat{Nil{}}, Some{"a"}, None{})
+  a = O.UPat.of(O.Pat{Nil{}}, None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"a"}, False{}, None{}, False{})
   m = O.UPat.of(O.PatFound.pat(a), Some{[O.OpsADD{}]}, None{}, O.STuple{[0, 0]}, None{}, Some{"m"}, False{}, None{}, False{})
   O.UPat.of(O.PatFound.pat(m), Some{[O.OpsMUL{}]}, None{}, O.SOne{1}, None{}, None{}, False{}, None{}, False{})
 

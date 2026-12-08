@@ -25,7 +25,7 @@ def hop_first.of(b: Bool, +hold: U32, r: U32) -> U32:
     case False{}: hold
 
 def hop_first(+hold: U32, r: U32) -> U32:
-  hop_first.of(O.UOp.is_none(hold), hold, r)
+  hop_first.of(U32.is_zero(hold), hold, r)
 
 def hop_next(h: Hop, r: Hop) -> Hop:
   match h r:
@@ -38,48 +38,9 @@ def hop_self.of(drop: Bool, +r: Hop) -> Hop:
     case False{}: r
 
 def hop_self(+r: Hop, self: U32) -> Hop:
-  hop_self.of(Bool.or(U32.is_eq(hop_ix(r), self), O.UOp.is_none(hop_ix(r))), r)
-
-def mp_op(ar: O.Arena, i: U32) -> O.Op:
-  O.Arena.op(ar, i)
-
-def mp_arg(ar: O.Arena, i: U32) -> O.Arg:
-  O.Arena.arg(ar, i)
-
-def mp_tag(ar: O.Arena, i: U32) -> O.Tag:
-  O.Arena.tag(ar, i)
-
-def mp_src(ar: O.Arena, i: U32, n: U32) -> U32:
-  O.Arena.src(ar, i, n)
-
-def mp_src0(ar: O.Arena, i: U32) -> U32:
-  O.Arena.src0(ar, i)
-
-def mp_nsrc(ar: O.Arena, i: U32) -> U32:
-  O.Arena.nsrc(ar, i)
-
-def mp_srcs(ar: O.Arena, i: U32) -> List<&2, U32>:
-  O.Arena.srcs(ar, i)
-
-def mp_src_from(ar: O.Arena, i: U32, k: U32) -> List<&2, U32>:
-  O.Arena.src_from(ar, i, k)
-
-def mp_is(ar: O.Arena, i: U32, want: O.Op) -> Bool:
-  O.eq_op(mp_op(ar, i), want)
-
-def mp_nsrc_is(ar: O.Arena, i: U32, n: U32) -> Bool:
-  U32.is_eq(mp_nsrc(ar, i), n)
-
-def mp_nsrc_ge(ar: O.Arena, i: U32, n: U32) -> Bool:
-  U32.is_ge(mp_nsrc(ar, i), n)
-
-def mp_nat(ss: List<&2, U32>) -> Nat:
-  List.length(&2, U32, ss)
+  hop_self.of(Bool.or(U32.is_eq(hop_ix(r), self), U32.is_zero(hop_ix(r))), r)
 
 # `x.shape` -- ops.py:456, which is `_shape` unless `_shape` is None, in which case it
-def mp_shape(tb: F.Table, ar: O.Arena, i: U32) -> Maybe<&2, Maybe<&2, List<&2, O.Sint>>>:
-  F.fold.shape(ar, tb, i)
-
 def shp_of(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> Maybe<&2, List<&2, O.Sint>>:
   match m:
     case Some{s}: s
@@ -92,7 +53,7 @@ def shp_same.go(a: Maybe<&2, List<&2, O.Sint>>, b: Maybe<&2, List<&2, O.Sint>>) 
     case _ _: False{}
 
 def shp_same(+tb: F.Table, +ar: O.Arena, j: U32, k: U32) -> Bool:
-  shp_same.go(shp_of(mp_shape(tb, ar, j)), shp_of(mp_shape(tb, ar, k)))
+  shp_same.go(shp_of(F.fold.shape(ar, tb, j)), shp_of(F.fold.shape(ar, tb, k)))
 
 # `all(x.shape == () for x in xs)` -- `movement.py:25`. `()` is the empty shape
 def shp_one.go(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
@@ -101,7 +62,7 @@ def shp_one.go(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
     case _: False{}
 
 def shp_one(+tb: F.Table, ar: O.Arena, i: U32) -> Bool:
-  shp_one.go(shp_of(mp_shape(tb, ar, i)))
+  shp_one.go(shp_of(F.fold.shape(ar, tb, i)))
 
 def shp_each.go(xs: List<&2, U32>, rest: List<&2, U32>, +tb: F.Table, +ar: O.Arena) -> Bool:
   match xs rest:
@@ -124,7 +85,7 @@ def shp_n_is.go(m: Maybe<&1, Nat>, n: Nat) -> Bool:
     case None{}: False{}
 
 def shp_n_is(+tb: F.Table, ar: O.Arena, i: U32, n: Nat) -> Bool:
-  shp_n_is.go(shp_n(shp_of(mp_shape(tb, ar, i))), n)
+  shp_n_is.go(shp_n(shp_of(F.fold.shape(ar, tb, i))), n)
 
 def arg_tuple(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
   match a:
@@ -170,9 +131,6 @@ def mp_py_index(v: H.I64, n: Nat) -> Maybe<&1, U32>:
   mp_py_index.of(H.i64_is_neg(i), i, H.i64_of_i32(U32.from_nat(n)))
 
 # `x.arg[n]` -- the permutation composition of `movement.py:14`.
-def list_at(xs: List<&2, U32>, n: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, xs, U32.to_nat(n)), 0)
-
 def const_is(m: Maybe<&2, H.I64>, n: Nat) -> Bool:
   match m:
     case Some{v}: Cmp.is_eq(H.i64_cmp(v, H.i64_of_i32(U32.from_nat(n))))
@@ -181,16 +139,13 @@ def const_is(m: Maybe<&2, H.I64>, n: Nat) -> Bool:
 # `UOp.index` -- ops.py:559. Three of these nine rules call it and it belongs in ops.bend
 def mp_index.pick(sel: Maybe<&1, U32>, ar: O.Arena, self: U32) -> U32:
   match sel:
-    case Some{v}: mp_src(ar, self, v)
+    case Some{v}: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(v)), 0)
     case None{}  : 0
-
-def mp_index.new(+ar: O.Arena, self: U32, extra: List<&2, U32>) -> Hop:
-  mp_hit(O.UOp.new(ar, O.OpsINDEX{}, List.append(&2, U32, [self], extra), O.ANone{}, O.TNone{}))
 
 def mp_index.of(sel: Maybe<&1, U32>, one: Bool, stack: Bool, +ar: O.Arena, self: U32, extra: List<&2, U32>) -> Hop:
   match one stack:
     case True{} True{}: Hop{ar, mp_index.pick(sel, ar, self)}
-    case _ _: mp_index.new(ar, self, extra)
+    case _ _: mp_hit(O.UOp.new(ar, O.OpsINDEX{}, List.append(&2, U32, [self], extra), O.ANone{}, O.TNone{}))
 
 def mp_const_val.of(m: Maybe<&2, H.I64>) -> H.I64:
   match m:
@@ -198,7 +153,7 @@ def mp_const_val.of(m: Maybe<&2, H.I64>) -> H.I64:
     case None{}: H.i64_of_i32(0)
 
 def mp_const_val(ar: O.Arena, i: U32) -> H.I64:
-  mp_const_val.of(const_i64(mp_arg(ar, i)))
+  mp_const_val.of(const_i64(O.Node.arg(O.Arena.node(ar, i))))
 
 # which is the `None` here. `self` is the STACK, because `tinygrad/uop/ops.py:561` indexes
 def mp_stack_val.pos(k: Maybe<&1, U32>) -> Maybe<&1, U32>:
@@ -208,7 +163,7 @@ def mp_stack_val.pos(k: Maybe<&1, U32>) -> Maybe<&1, U32>:
 
 def mp_stack_val.of(e: Maybe<&1, H.I64>, +ar: O.Arena, self: U32) -> Maybe<&1, U32>:
   match e:
-    case Some{v}: mp_stack_val.pos(mp_py_index(v, mp_nat(mp_srcs(ar, self))))
+    case Some{v}: mp_stack_val.pos(mp_py_index(v, List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))))
     case None{}  : None{}
 
 def mp_stack_val.head(extra: List<&2, U32>, +ar: O.Arena, self: U32) -> Maybe<&1, U32>:
@@ -220,15 +175,12 @@ def mp_stack_val(+ar: O.Arena, self: U32, extra: List<&2, U32>) -> Maybe<&1, U32
   mp_stack_val.head(extra, ar, self)
 
 def mp_index(+ar: O.Arena, +self: U32, +extra: List<&2, U32>) -> Hop:
-  mp_index.of(mp_stack_val(ar, self, extra), Nat.is_eq(mp_nat(extra), 1n), mp_is(ar, self, O.OpsSTACK{}), ar, self, extra)
+  mp_index.of(mp_stack_val(ar, self, extra), Nat.is_eq(List.length(&2, U32, extra), 1n), O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsSTACK{}), ar, self, extra)
 
 # CAST of one (ops.py:259-262).
-def mp_const(ar: O.Arena, i: U32) -> Maybe<&2, H.I64>:
-  const_i64(mp_arg(ar, i))
-
 # `UOp.replace` -- ops.py:252. `new_args = (kwargs.pop("op", self.op), kwargs.pop("src",
 def mp_replace(op: O.Op, arg: O.Arg, +ar: O.Arena, +self: U32, src: List<&2, U32>) -> Hop:
-  mp_hit(O.UOp.new(ar, op, src, arg, mp_tag(ar, self)))
+  mp_hit(O.UOp.new(ar, op, src, arg, O.Node.tag(O.Arena.node(ar, self))))
 
 # `as_shape` -- ops.py:807 -- and `marg` -- ops.py:813, SHRINK's arm.
 def as_shape.one.of(v: Maybe<&2, H.I64>) -> Maybe<&1, List<&2, H.I64>>:
@@ -237,13 +189,13 @@ def as_shape.one.of(v: Maybe<&2, H.I64>) -> Maybe<&1, List<&2, H.I64>>:
     case None{}  : None{}
 
 def as_shape.one(+ar: O.Arena, +i: U32) -> Maybe<&1, List<&2, H.I64>>:
-  as_shape.one.of(mp_const(ar, i))
+  as_shape.one.of(const_i64(O.Node.arg(O.Arena.node(ar, i))))
 
 # `shape_to_shape_arg` (ops.py:104) raises unless every element is an int.
 def as_shape.allc.go(ss: List<&2, U32>, +ar: O.Arena) -> Bool:
   match ss:
     case Nil{}  : True{}
-    case x <> t : Bool.and(mp_is(ar, x, O.OpsCONST{}), as_shape.allc.go(t, ar))
+    case x <> t : Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsCONST{}), as_shape.allc.go(t, ar))
 
 def as_shape.vals.go(ss: List<&2, U32>, +ar: O.Arena, acc: List<&2, H.I64>) -> List<&2, H.I64>:
   match ss:
@@ -256,7 +208,7 @@ def as_shape.stack.of(ok: Bool, ss: List<&2, H.I64>) -> Maybe<&1, List<&2, H.I64
     case False{}: None{}
 
 def as_shape.stack(+ar: O.Arena, +i: U32) -> Maybe<&1, List<&2, H.I64>>:
-  as_shape.stack.of(as_shape.allc.go(mp_srcs(ar, i), ar), as_shape.vals.go(mp_srcs(ar, i), ar, Nil{}))
+  as_shape.stack.of(as_shape.allc.go(O.Node.src(O.Arena.node(ar, i)), ar), as_shape.vals.go(O.Node.src(O.Arena.node(ar, i)), ar, Nil{}))
 
 def as_shape.of_op(c: Bool, s: Bool, +ar: O.Arena, +i: U32) -> Maybe<&1, List<&2, H.I64>>:
   match c s:
@@ -265,7 +217,7 @@ def as_shape.of_op(c: Bool, s: Bool, +ar: O.Arena, +i: U32) -> Maybe<&1, List<&2
     case _ _             : None{}
 
 def as_shape(+ar: O.Arena, +i: U32) -> Maybe<&1, List<&2, H.I64>>:
-  as_shape.of_op(mp_is(ar, i, O.OpsCONST{}), mp_is(ar, i, O.OpsSTACK{}), ar, i)
+  as_shape.of_op(O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsCONST{}), O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsSTACK{}), ar, i)
 
 type Marg is Data:
   Marg{o: H.I64, n: H.I64}
@@ -309,14 +261,14 @@ def marg_add.of(ox: Maybe<&1, List<&2, H.I64>>, nx: Maybe<&1, List<&2, H.I64>>,
     case _ _ _ _                         : None{}
 
 def marg_add(+ar: O.Arena, +x: U32, +s: U32) -> Maybe<&1, List<&2, Marg>>:
-  marg_add.of(as_shape(ar, mp_src(ar, x, 1)), as_shape(ar, mp_src(ar, x, 2)),
-              as_shape(ar, mp_src(ar, s, 1)), as_shape(ar, mp_src(ar, s, 2)))
+  marg_add.of(as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(1)), 0)), as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(2)), 0)),
+              as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(1)), 0)), as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(2)), 0)))
 
 # merge adjacent SHRINKs (movement.py:7-8)
 def mp_0.shrink(+ar: O.Arena, +self: U32, +m: Marg) -> Hop:
-  +o = O.UOp.const(ar, O.CInt{Marg.o(m)})
-  +s = O.UOp.const(O.Found.ar(o), O.CInt{Marg.n(m)})
-  mp_hit(O.UOp.new(O.Found.ar(s), O.OpsSHRINK{}, [mp_src0(ar, self), O.Found.i(o), O.Found.i(s)], O.ANone{}, O.TNone{}))
+  +o = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{Marg.o(m)}}, O.TNone{})
+  +s = O.UOp.new(O.Found.ar(o), O.OpsCONST{}, Nil{}, O.APy{O.CInt{Marg.n(m)}}, O.TNone{})
+  mp_hit(O.UOp.new(O.Found.ar(s), O.OpsSHRINK{}, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), O.Found.i(o), O.Found.i(s)], O.ANone{}, O.TNone{}))
 
 # buildable exactly when `UOp.sink(*usrcs).simplify()` is ops.py:515's EARLY
 def mp_0.of(pat: Bool, m: Maybe<&1, List<&2, Marg>>, +ar: O.Arena, +self: U32) -> Hop:
@@ -325,31 +277,31 @@ def mp_0.of(pat: Bool, m: Maybe<&1, List<&2, Marg>>, +ar: O.Arena, +self: U32) -
     case _ _                        : Hop{ar, 0}
 
 def mp_0(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
-  mp_0.of(mp_is(ar, mp_src0(ar, self), O.OpsSHRINK{}), marg_add(ar, self, mp_src0(ar, self)), ar, self)
+  mp_0.of(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsSHRINK{}), marg_add(ar, self, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)), ar, self)
 
 # merge adjacent RESHAPEs (movement.py:10)
 def mp_1.of(pat: Bool, +ar: O.Arena, +self: U32) -> Hop:
   match pat:
-    case True{}: mp_replace(O.OpsRESHAPE{}, mp_arg(ar, self), ar, self, [mp_src0(ar, mp_src0(ar, self)), mp_src(ar, self, 1)])
+    case True{}: mp_replace(O.OpsRESHAPE{}, O.Node.arg(O.Arena.node(ar, self)), ar, self, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)])
     case False{}: Hop{ar, 0}
 
 def mp_1(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
-  mp_1.of(Bool.and(mp_nsrc_is(ar, self, 2), mp_is(ar, mp_src0(ar, self), O.OpsRESHAPE{})), ar, self)
+  mp_1.of(Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 2), O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsRESHAPE{})), ar, self)
 
 # remove noop RESHAPEs (movement.py:12)
 def mp_2.of(pat: Bool, ok: Bool, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
   match pat ok:
-    case True{} True{}: Hop{ar, mp_src0(ar, self)}
+    case True{} True{}: Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
     case _ _           : Hop{ar, 0}
 
 def mp_2(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
-  mp_2.of(mp_nsrc_is(ar, self, 2), shp_same(tb, ar, mp_src0(ar, self), self), tb, ar, self)
+  mp_2.of(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 2), shp_same(tb, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), self), tb, ar, self)
 
 # merge PERMUTEs (movement.py:14)
 def mp_perm.go(todo: List<&2, U32>, +p2: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match todo:
     case Nil{}  : acc
-    case i <> t : mp_perm.go(t, p2, List.append(&2, U32, acc, [list_at(p2, i)]))
+    case i <> t : mp_perm.go(t, p2, List.append(&2, U32, acc, [Maybe.default(&2, U32, List.get(&2, U32, p2, U32.to_nat(i)), 0)]))
 
 def mp_perm(p2: List<&2, U32>, xa: List<&2, U32>) -> List<&2, U32>:
   mp_perm.go(xa, p2, Nil{})
@@ -361,19 +313,19 @@ def mp_3.of(pat: Bool, xa: Maybe<&2, List<&2, U32>>, x2a: Maybe<&2, List<&2, U32
             +ar: O.Arena, +self: U32) -> Hop:
   match pat xa x2a:
     case True{} Some{perm} Some{p2}:
-      +x2 = mp_src0(ar, self)
+      +x2 = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)
       +perm2 = mp_perm(p2, perm)
       mp_replace(O.OpsPERMUTE{}, O.ANone{}, ar, x2, mp_perm_srcs(ar, perm2, x2))
     case _ _ _ : Hop{ar, 0}
 
 def mp_3(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
-  mp_3.of(Bool.and(mp_nsrc_is(ar, self, 1), mp_is(ar, mp_src0(ar, self), O.OpsPERMUTE{})),
-          arg_tuple(mp_arg(ar, self)), arg_tuple(mp_arg(ar, mp_src0(ar, self))), ar, self)
+  mp_3.of(Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1), O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsPERMUTE{})),
+          arg_tuple(O.Node.arg(O.Arena.node(ar, self))), arg_tuple(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))), ar, self)
 
 # remove noop PERMUTEs -- WAS movement.py:16-17, REMOVED UPSTREAM in 9fa22cc4f
 def mp_4.of(ok: Bool, +ar: O.Arena, +self: U32) -> Hop:
   match ok:
-    case True{} : Hop{ar, mp_src0(ar, self)}
+    case True{} : Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
     case False{}: Hop{ar, 0}
 
 def mp_ident.at(todo: Maybe<&2, List<&2, U32>>, k: Nat, ok: Bool) -> Bool:
@@ -386,17 +338,17 @@ def mp_ident.at(todo: Maybe<&2, List<&2, U32>>, k: Nat, ok: Bool) -> Bool:
       mp_ident.at(Some{t}, 1n+kk, U32.is_eq(i, U32.from_nat(kk)))
 
 def mp_4(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
-  mp_4.of(mp_ident.at(arg_tuple(mp_arg(ar, self)), 0n, True{}), ar, self)
+  mp_4.of(mp_ident.at(arg_tuple(O.Node.arg(O.Arena.node(ar, self))), 0n, True{}), ar, self)
 
 # STACK on INDEX CONST (movement.py:18-19)
 def mp_5.of(pat: Bool, ok: Bool, elems: Bool, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
   match pat ok elems:
-    case True{} True{} True{}: Hop{ar, mp_src0(ar, mp_src0(ar, self))}
+    case True{} True{} True{}: Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0)}
     case _ _ _                : Hop{ar, 0}
 
 def mp_5.one(+ar: O.Arena, +x: U32, k: Nat) -> Bool:
-  Bool.and(mp_is(ar, x, O.OpsINDEX{}),
-           Bool.and(mp_nsrc_is(ar, x, 2), const_is(mp_const(ar, mp_src(ar, x, 1)), k)))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsINDEX{}),
+           Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, x)))), 2), const_is(const_i64(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(1)), 0)))), k)))
 
 def mp_5.each.at(ss: List<&2, U32>, +ar: O.Arena, +k: Nat, ok: Bool) -> Bool:
   match ss ok:
@@ -408,49 +360,49 @@ def mp_5.each(ss: List<&2, U32>, ar: O.Arena, k: Nat) -> Bool:
   mp_5.each.at(ss, ar, k, True{})
 
 def mp_5(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
-  mp_5.of(mp_nsrc_ge(ar, self, 1), shp_same(tb, ar, mp_src0(ar, mp_src0(ar, self)), self),
-          mp_5.each(mp_srcs(ar, self), ar, 0n), tb, ar, self)
+  mp_5.of(U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1), shp_same(tb, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0), self),
+          mp_5.each(O.Node.src(O.Arena.node(ar, self)), ar, 0n), tb, ar, self)
 
 # const INDEX into STACK is src (movement.py:21-22)
 def mp_stack_src.of(k: Maybe<&1, U32>, ar: O.Arena, stk: U32) -> Maybe<&1, U32>:
   match k:
-    case Some{v}: Some{mp_src(ar, stk, v)}
+    case Some{v}: Some{Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, stk)), U32.to_nat(v)), 0)}
     case None{}  : None{}
 
 def mp_stack_src(+ar: O.Arena, self: U32) -> Maybe<&1, U32>:
   +s = self
-  +stk = mp_src0(ar, s)
-  mp_stack_src.of(mp_py_index(mp_const_val(ar, mp_src(ar, s, 1)), mp_nat(mp_srcs(ar, stk))),
+  +stk = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0)
+  mp_stack_src.of(mp_py_index(mp_const_val(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(1)), 0)), List.length(&2, U32, O.Node.src(O.Arena.node(ar, stk)))),
                   ar, stk)
 
 def mp_6.of(pat: Bool, two: Bool, src: Maybe<&1, U32>, +ar: O.Arena, +self: U32) -> Hop:
   match pat two src:
     case True{} True{} Some{k} : Hop{ar, k}
-    case True{} False{} Some{k}: mp_index(ar, k, mp_src_from(ar, self, 2))
+    case True{} False{} Some{k}: mp_index(ar, k, O.Arena.src_from(ar, self, 2))
     case _ _ _                 : Hop{ar, 0}
 
 def mp_6(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
-  mp_6.of(Bool.and(mp_nsrc_ge(ar, self, 2),
-                   Bool.and(mp_is(ar, mp_src0(ar, self), O.OpsSTACK{}),
-                            mp_is(ar, mp_src(ar, self, 1), O.OpsCONST{}))),
-          mp_nsrc_is(ar, self, 2), mp_stack_src(ar, self), ar, self)
+  mp_6.of(Bool.and(U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 2),
+                   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsSTACK{}),
+                            O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), O.OpsCONST{}))),
+          U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 2), mp_stack_src(ar, self), ar, self)
 
 # INDEX on INDEX is INDEX (movement.py:24-25)
 def mp_7.of(pat: Bool, outer: Bool, inner: Bool, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
   match pat outer inner:
-    case True{} True{} True{}: mp_index(ar, mp_src0(ar, mp_src0(ar, self)),
-                                         List.append(&2, U32, mp_src_from(ar, mp_src0(ar, self), 1), mp_src_from(ar, self, 1)))
+    case True{} True{} True{}: mp_index(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0),
+                                         List.append(&2, U32, O.Arena.src_from(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), 1), O.Arena.src_from(ar, self, 1)))
     case _ _ _                : Hop{ar, 0}
 
 def mp_7(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
-  mp_7.of(Bool.and(mp_nsrc_ge(ar, self, 1), mp_is(ar, mp_src0(ar, self), O.OpsINDEX{})),
-          shp_each(tb, ar, mp_src_from(ar, self, 1)),
-          shp_each(tb, ar, mp_src_from(ar, mp_src0(ar, self), 1)), tb, ar, self)
+  mp_7.of(Bool.and(U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1), O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsINDEX{})),
+          shp_each(tb, ar, O.Arena.src_from(ar, self, 1)),
+          shp_each(tb, ar, O.Arena.src_from(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), 1)), tb, ar, self)
 
 # INDEX ON SHAPED INDEX IS STILL SPECIALIZED. movement.py:25 -- upstream marks
 def mp_8.node(+ar: O.Arena, +self: U32) -> Hop:
-  +inner = mp_index(ar, mp_src(ar, mp_src0(ar, self), 1), mp_src_from(ar, self, 1))
-  mp_hit(O.UOp.new(hop_ar(inner), O.OpsINDEX{}, [mp_src(ar, mp_src0(ar, self), 0), hop_ix(inner)], O.ANone{}, O.TNone{}))
+  +inner = mp_index(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(1)), 0), O.Arena.src_from(ar, self, 1))
+  mp_hit(O.UOp.new(hop_ar(inner), O.OpsINDEX{}, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0), hop_ix(inner)], O.ANone{}, O.TNone{}))
 
 def mp_8.of(pat: Bool, ok: Bool, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
   match pat ok:
@@ -458,10 +410,10 @@ def mp_8.of(pat: Bool, ok: Bool, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
     case _ _           : Hop{ar, 0}
 
 def mp_8(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
-  mp_8.of(Bool.and(mp_nsrc_ge(ar, self, 1),
-                   Bool.and(mp_is(ar, mp_src0(ar, self), O.OpsINDEX{}),
-                            mp_nsrc_is(ar, mp_src0(ar, self), 2))),
-          shp_n_is(tb, ar, mp_src(ar, mp_src0(ar, self), 1), mp_nat(mp_src_from(ar, self, 1))),
+  mp_8.of(Bool.and(U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1),
+                   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsINDEX{}),
+                            U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))))), 2))),
+          shp_n_is(tb, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(1)), 0), List.length(&2, U32, O.Arena.src_from(ar, self, 1))),
           tb, ar, self)
 
 # `early_reject` -- ops.py:1609 with the set from ops.py:1477, a NECESSARY CONDITION:
@@ -492,7 +444,7 @@ def mp_try.go(ok: Bool, tag: U32, +tb: F.Table, +ar: O.Arena, +self: U32) -> Hop
     case False{}: Hop{ar, 0}
 
 def mp_try(+tb: F.Table, +ar: O.Arena, +self: U32, +ler: List<&2, O.Op>, +e: O.PMEntry) -> Hop:
-  mp_try.go(Bool.and(O.pm_claimed(O.PMEntry.ops(e), ar, self), mp_early(ar, self, O.PMEntry.rej(e))),
+  mp_try.go(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(ar, self))), mp_early(ar, self, O.PMEntry.rej(e))),
            O.PMEntry.tag(e), tb, ar, self)
 
 def mp_scan(rs: List<&2, O.PMEntry>, +tb: F.Table, +ler: List<&2, O.Op>, +self: U32, +h: Hop) -> Hop:

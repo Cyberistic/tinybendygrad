@@ -87,7 +87,7 @@ import ./../tinybendygrad/mixin/movement.bend as MX
 def gf_srcs.go(+ar: O.Arena, +ss: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match ss:
     case Nil{}: acc
-    case s <> t: gf_srcs.go(ar, t, List.append(&2, String, acc, [O.Ops.name(O.Arena.op(ar, s))]))
+    case s <> t: gf_srcs.go(ar, t, List.append(&2, String, acc, [O.Ops.name(O.Node.op(O.Arena.node(ar, s)))]))
 
 # THE PERMUTE ORDER IS PRINTED, BECAUSE `Ops.PERMUTEx1` CANNOT TELL ONE PERMUTATION FROM
 # ANOTHER AND A REVERSED ONE IS STILL A PERMUTATION. MEASURED: with the row carrying only the
@@ -109,9 +109,9 @@ def gf_node.at(perm: Bool, +ar: O.Arena, +n: U32, base: String) -> String:
   String.concat([base, "{", MX.mx_show(gf_ord.sel(perm, ar, n)), "}"])
 
 def gf_node(perm: Bool, +ar: O.Arena, +n: U32) -> String:
-  gf_node.at(perm, ar, n, String.concat([O.Ops.name(O.Arena.op(ar, n)), "x",
-                                         U32.show(O.Arena.nsrc(ar, n)), "[",
-                                         String.join(gf_srcs.go(ar, O.Arena.srcs(ar, n), Nil{}), ","), "]"]))
+  gf_node.at(perm, ar, n, String.concat([O.Ops.name(O.Node.op(O.Arena.node(ar, n))), "x",
+                                         U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, n))))), "[",
+                                         String.join(gf_srcs.go(ar, O.Node.src(O.Arena.node(ar, n)), Nil{}), ","), "]"]))
 
 # `toposort` is already in walk order and the walk APPENDS, so this walk accumulates forward
 # and needs no `List.reverse` -- unlike every other `.go` in `mixin/movement.bend` which walks a
@@ -121,7 +121,7 @@ def gf_one.go(+ar: O.Arena, +ns: List<&2, U32>, acc: List<&2, String>) -> List<&
     case Nil{}: acc
     case n <> t:
       gf_one.go(ar, t, List.append(&2, String, acc,
-        [gf_node(O.op_in([O.OpsPERMUTE{}], O.Arena.op(ar, n)), ar, n)]))
+        [gf_node(O.op_in([O.OpsPERMUTE{}], O.Node.op(O.Arena.node(ar, n))), ar, n)]))
 
 def gf_row(nm: String, +ar: O.Arena, +u: U32, cut: Nat) -> IO(Unit):
   IO.print(String.concat([nm, "=",
@@ -154,12 +154,12 @@ def gf_trow(nm: String, +t: T.Tensor, cut: Nat) -> IO(Unit): gf_row(nm, T.Tensor
 # its own `Arena.empty()` and grouping against the LAST one's arena printed `Ops.NOOPx0[]` for
 # `group1` and all four other rows.
 def gf_groups() -> IO(Unit):
-  +a = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
-  +b = O.UOp.const(O.Found.ar(a), O.CInt{H.i64_of_i32(2)})
-  +c = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(3)})
-  +d = O.UOp.const(O.Found.ar(c), O.CInt{H.i64_of_i32(4)})
-  +e = O.UOp.const(O.Found.ar(d), O.CInt{H.i64_of_i32(5)})
-  +f = O.UOp.const(O.Found.ar(e), O.CInt{H.i64_of_i32(6)})
+  +a = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +b = O.UOp.new(O.Found.ar(a), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
+  +c = O.UOp.new(O.Found.ar(b), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(3)}}, O.TNone{})
+  +d = O.UOp.new(O.Found.ar(c), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
+  +e = O.UOp.new(O.Found.ar(d), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(5)}}, O.TNone{})
+  +f = O.UOp.new(O.Found.ar(e), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(6)}}, O.TNone{})
   +ar = O.Found.ar(f)
   +r0 = O.UOp.group(ar, Nil{})
   +r1 = O.UOp.group(ar, [O.Found.i(a)])

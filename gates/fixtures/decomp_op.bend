@@ -22,7 +22,7 @@ def t_nrules_s3f() -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(P.dc_s_tab(False{}, True{}))))
 
 def t_grown.go(+s: Bool,+n: U32, +h: P.Hit) -> U32:
-  U32.sub(O.Arena.next(P.Hit.ar(h)), O.Arena.next(P.Gate.ar(P.fixtures())))
+  U32.sub(O.Arena.n(P.Hit.ar(h)), O.Arena.n(P.Gate.ar(P.fixtures())))
 
 def t_out.put(+on: U32, +h: P.Hit) -> String:
   match on:
@@ -62,7 +62,7 @@ def t_grown(+n: U32) -> U32:
   t_grown.go(U32.is_lt(n, 9), n, t_hit(n))
 
 def t_tf_grown() -> U32:
-  U32.sub(O.Arena.next(P.Hit.ar(P.tf_hit())), O.Arena.next(P.Gate.ar(P.fixtures())))
+  U32.sub(O.Arena.n(P.Hit.ar(P.tf_hit())), O.Arena.n(P.Gate.ar(P.fixtures())))
 
 # THE THREEFRY ROWS, in the FIVE-rule table, which is a DIFFERENT table.
 def t_tf_on() -> U32:

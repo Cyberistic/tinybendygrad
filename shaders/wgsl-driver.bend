@@ -52,7 +52,7 @@ def all(p: (O.Arena & List<&2, String>)) -> String:
 # WRAPPED IN A SINK FIRST, SO A PROGRAM THAT ALREADY ENDS IN ONE IS WRAPPED TWICE -- AND
 # `rr_kernel_graph` READS THE OUTER ONE, WHICH IS THE SAME GRAPH.
 def graph_of(+st: O.Found) -> O.Found:
-  +sk = O.UOp.sink(O.Found.ar(st), [O.Found.i(st)])
+  +sk = O.UOp.new(O.Found.ar(st), O.OpsSINK{}, [O.Found.i(st)], O.ANone{}, O.TNone{})
   RNG.rr_kernel_graph(O.Found.ar(sk), O.Found.i(sk))
 
 def lin_of(+kg: O.Found) -> SCH.Lin:
@@ -69,7 +69,7 @@ def census.go(+ar: O.Arena, +ns: List<&2, U32>, +acc: List<&2, String>) -> List<
   match ns:
     case Nil{}: acc
     case n <> t:
-      +op = O.Ops.name.of(O.Arena.op(ar, n))
+      +op = O.Ops.name.of(O.Node.op(O.Arena.node(ar, n)))
       census.go(ar, t, List.append(&2, String, acc, [op]))
 
 def census_of(+ar: O.Arena, +root: U32) -> String:
@@ -103,7 +103,7 @@ def dump_val.of(v: O.Arg) -> String:
     case _: ""
 
 def dump_val(+ar: O.Arena, +n: U32) -> String:
-  dump_val.of(O.Arena.arg(ar, n))
+  dump_val.of(O.Node.arg(O.Arena.node(ar, n)))
 
 # THE SRCs ARE PRINTED AS THEIR ARENA INDEX, SO A CONST's VALUE CAN BE LOOKED UP: THE
 # DUMP IS A GRAPH, NOT A LIST OF NAMES.
@@ -114,8 +114,8 @@ def dump_srcs.go(+ar: O.Arena, +xs: List<&2, U32>, +acc: List<&2, String>) -> Li
       dump_srcs.go(ar, t, List.append(&2, String, acc, [String.concat(["#", U32.show(x)])]))
 
 def dump_line(+ar: O.Arena, +n: U32) -> String:
-  String.concat(["#", U32.show(n), " ", O.Ops.name.of(O.Arena.op(ar, n)), dump_val(ar, n), "(",
-    String.join(dump_srcs.go(ar, O.Arena.srcs(ar, n), Nil{}), ","), ")"])
+  String.concat(["#", U32.show(n), " ", O.Ops.name.of(O.Node.op(O.Arena.node(ar, n))), dump_val(ar, n), "(",
+    String.join(dump_srcs.go(ar, O.Node.src(O.Arena.node(ar, n)), Nil{}), ","), ")"])
 
 def dump.go(+ar: O.Arena, +ns: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match ns:

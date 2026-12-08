@@ -134,7 +134,7 @@ def bnd_u32(b: F.Bnd) -> U32:
     case F.BndFlt{v}: 0
 
 def w_of(+ar: O.Arena, +bt: F.BTable, +r: U32) -> U32:
-  bnd_u32(Maybe.default(&2, F.Bnd, F.UOp.vmax(ar, bt, r), F.bnd_pinf()))
+  bnd_u32(Maybe.default(&2, F.Bnd, Maybe.map(&2, F.Bnd2, F.Bnd, F.Bnd2.hi, F.MBr.b(F.BTable.get(bt, r))), F.bnd_pinf()))
 
 def widths_go(+ar: O.Arena, +bt: F.BTable, rs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match rs:
@@ -146,7 +146,7 @@ def vms_go(+ar: O.Arena, +bt: F.BTable, +rt: F.RTable, ns: List<&2, U32>,
   match ns:
     case Nil{}: acc
     case +n <> t:
-      +w = widths_go(ar, bt, F.Rng.rs(F.UOp.ranges(ar, rt, n)), Nil{})
+      +w = widths_go(ar, bt, F.Rng.rs(F.rng_of(ar, rt, n)), Nil{})
       vms_go(ar, bt, rt, t,
         List.concat(&2, U32, [acc, [U32.from_nat(List.length(&2, U32, w))], w]))
 
@@ -156,11 +156,11 @@ def vms_go(+ar: O.Arena, +bt: F.BTable, +rt: F.RTable, ns: List<&2, U32>,
 # AND THE BODY IS NEVER RENDERED. THE BODY IS THE CALL's FIRST SRC (`k.body`) ✓.
 def cus_body.pick(+ar: O.Arena, +k: U32, iscall: Bool) -> U32:
   match iscall:
-    case True{}: O.Arena.src0(ar, k)
+    case True{}: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, k)), U32.to_nat(0)), 0)
     case False{}: k
 
 def cus_body(+ar: O.Arena, +k: U32) -> U32:
-  cus_body.pick(ar, k, O.eq_op(O.Arena.op(ar, k), O.OpsCALL{}))
+  cus_body.pick(ar, k, O.eq_op(O.Node.op(O.Arena.node(ar, k)), O.OpsCALL{}))
 
 
 # THE PORT's OWN CHAIN, NOT A SECOND COPY: `runtime/device.bend`'s `body_kus` IS
@@ -235,26 +235,26 @@ def sink_of() -> O.Found:
 # UPSTREAM WOULD HAVE ASSERTED: the END's src0 and its op.
 def refused_of(+kg: O.Found) -> String:
   +ar = O.Found.ar(kg)
-  +end = O.Arena.src(ar, O.Arena.src0(ar, O.Found.i(kg)), 1)
-  String.concat(["END src[0] should be KERNEL, not ", O.Ops.name(O.Arena.op(ar, O.Arena.src0(ar, end)))])
+  +end = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, O.Found.i(kg))), U32.to_nat(0)), 0))), U32.to_nat(1)), 0)
+  String.concat(["END src[0] should be KERNEL, not ", O.Ops.name(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, end)), U32.to_nat(0)), 0))))])
 
 def diag.of(+kg: O.Found, +lin: SCH.Lin) -> List<&2, String>:
   +ar = SCH.lin_ar(lin)
   +ks = SCH.lin_kernels(lin)
   +k0 = Maybe.default(&2, U32, List.get(&2, U32, ks, 0n), 0)
   +lf = SCH.linear(lin)
-  +ns = O.UOp.toposort_nocalls(O.Arena.budget(O.Found.ar(lf)), O.Found.ar(lf), O.Found.i(lf))
-  [String.concat(["graph_nodes=", U32.show(O.Arena.next(O.Found.ar(kg)))]),
-   String.concat(["sink_op=", O.Ops.name(O.Arena.op(O.Found.ar(kg), O.Found.i(kg)))]),
+  +ns = O.toposort(O.Arena.budget(O.Found.ar(lf)), O.Found.ar(lf), O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{O.Found.i(lf), False{}}]), False{}})
+  [String.concat(["graph_nodes=", U32.show(O.Arena.n(O.Found.ar(kg)))]),
+   String.concat(["sink_op=", O.Ops.name(O.Node.op(O.Arena.node(O.Found.ar(kg), O.Found.i(kg))))]),
    String.concat(["kernels=", U32.show(U32.from_nat(List.length(&2, U32, ks)))]),
-   String.concat(["lin_nodes=", U32.show(O.Arena.next(O.Found.ar(lf)))]),
+   String.concat(["lin_nodes=", U32.show(O.Arena.n(O.Found.ar(lf)))]),
    String.concat(["topo=", U32.show(U32.from_nat(List.length(&2, U32, ns)))]),
-   String.concat(["kout0=", O.Ops.name(O.Arena.op(ar, k0))]),
-   String.concat(["kout0_src0=", O.Ops.name(O.Arena.op(ar, O.Arena.src(ar, k0, 0)))]),
-   String.concat(["body_nodes=", U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, k0))))]),
-   String.concat(["body_value_nodes=", U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, O.Arena.src(ar, k0, 1)))))]) ,
+   String.concat(["kout0=", O.Ops.name(O.Node.op(O.Arena.node(ar, k0)))]),
+   String.concat(["kout0_src0=", O.Ops.name(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, k0)), U32.to_nat(0)), 0))))]),
+   String.concat(["body_nodes=", U32.show(U32.from_nat(List.length(&2, U32, O.toposort(O.Arena.budget(ar), ar, O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{k0, False{}}]), False{}}))))]),
+   String.concat(["body_value_nodes=", U32.show(U32.from_nat(List.length(&2, U32, O.toposort(O.Arena.budget(ar), ar, O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, k0)), U32.to_nat(1)), 0), False{}}]), False{}}))))]) ,
    String.concat(["kout0_dump=", RG.eng_dump(ar, k0)]),
-   String.concat(["kout0_nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Arena.srcs(ar, k0))))]),
+   String.concat(["kout0_nsrc=", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, k0)))))]),
    String.concat(["kg=", RG.eng_dump(O.Found.ar(kg), O.Found.i(kg))])]
 
 def build.of(+sk: O.Found, label: String) -> Kern:
@@ -268,7 +268,7 @@ def build.of(+sk: O.Found, label: String) -> Kern:
 # THE CIRCLE: THE SAME GRAPH THE GATE's LANES COMPARE.
 def build() -> Kern:
   +st = sink_of()
-  +sk = O.UOp.sink(O.Found.ar(st), [O.Found.i(st)])
+  +sk = O.UOp.new(O.Found.ar(st), O.OpsSINK{}, [O.Found.i(st)], O.ANone{}, O.TNone{})
   build.of(sk, "circle")
 
 # THE RIPPLE: THE PORT's OWN WAVE EQUATION (`shaders/ripple.bend`), FOUR BUFFERS AND ONE

@@ -62,7 +62,7 @@ def vd(+n: U32) -> String:
   Bool.pick(String, U32.is_eq(n, 1), "1", Bool.pick(String, U32.is_zero(n), "0", "9"))
 
 def nsrc_s(ar: O.Arena, i: U32) -> String:
-  U32.show(O.Arena.nsrc(ar, i))
+  U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, i)))))
 
 # TWO ROWS PER FIXTURE, AND THE SPLIT IS THE POINT. ONE row carries the four facts both lanes
 # agree on -- the op, the src count, the dtype and the shape, plus the FOUR of the FIVE spec
@@ -74,9 +74,9 @@ def row(+nm: String, +f: O.Found) -> IO(Unit):
   +i = O.Found.i(f)
   +pr = Sp.pr_rewrite(Sp.program_table(), fx, i)
   do IO<Unit>:
-    a : Unit <- IO.print(String.concat([nm, "=op=", O.Ops.name(O.Arena.op(ar, i)), " nsrc=", nsrc_s(ar, i),
-      " dtype=", dtv(F.UOp.dtype(ar, tb, i)),
-      " shape=", shapev(ar, F.UOp.shape(ar, tb, i)),
+    a : Unit <- IO.print(String.concat([nm, "=op=", O.Ops.name(O.Node.op(O.Arena.node(ar, i))), " nsrc=", nsrc_s(ar, i),
+      " dtype=", dtv(F.fold.dt(ar, tb, i)),
+      " shape=", shapev(ar, F.fold.shape(ar, tb, i)),
       " st=", vd(Sp.show_v(Sp.tensor_rewrite(fx, i))),
       " sf=", vd(Sp.show_v(Sp.fu_rewrite(Sp.full_table(), fx, i))),
       " sh=", vd(Sp.show_v(Sp.hq_rewrite(Sp.hcq_table(), fx, i))),
@@ -92,7 +92,7 @@ def row(+nm: String, +f: O.Found) -> IO(Unit):
 # ONE ARENA PER FIXTURE, so no row can read a sibling's node.
 # ===========================================================================
 
-def cst_f32(ar: O.Arena) -> O.Found: O.UOp.const(ar, O.CFloat{1.0})
+def cst_f32(ar: O.Arena) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{1.0}}, O.TNone{})
 
 def pa(dt: S.Dt) -> O.ParamArg:
   O.ParamArg{0, dt, None{}, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}

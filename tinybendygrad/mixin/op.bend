@@ -58,7 +58,7 @@ def mo_range(n: Nat) -> List<&2, U32>: mo_range.go(n, Nil{})
 def mo_ki(n: U32) -> O.Const: O.CInt{H.i64_of_i32(n)}
 
 def mo_const_t(+t: T.Tensor, v: O.Const) -> T.Tensor:
-  +f = O.UOp.const(T.Tensor.ar(t), v)
+  +f = O.UOp.new(T.Tensor.ar(t), O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{})
   T.tn_new(O.Found.ar(f), O.Found.i(f))
 
 def mo_cast_in(+fx: F.Folded, +t: T.Tensor, +dt: S.Dt) -> T.Tensor:
@@ -148,8 +148,8 @@ def mo_bin_out(+fx: F.Folded, +t: T.Tensor, +y: T.Tensor) -> S.Dt:
 
 # `lhs.alu(op, rhs)` is `UOp(op, src=(self, *src))` (tensor.py:116, ops.py:627), so
 def mo_bin(+t: T.Tensor, op: O.Op, +y: T.Tensor) -> T.Tensor:
-  +m = O.Arena.merge(T.Tensor.ar(t), T.Tensor.ar(y))
-  +y2 = T.tn_new(O.Merge.ar(m), O.Merge.at(m, T.Tensor.u(y)))
+  +m = O.Merge.go(O.Arena.flat(T.Tensor.ar(y)), T.Tensor.ar(t), Nil{})
+  +y2 = T.tn_new(O.Merge.ar(m), Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(m), U32.to_nat(T.Tensor.u(y))), 0))
   +fx = F.folded(O.Merge.ar(m))
   +od = mo_bin_out(fx, t, y2)
   +l = mo_promote(fx, t, od)
@@ -158,8 +158,8 @@ def mo_bin(+t: T.Tensor, op: O.Op, +y: T.Tensor) -> T.Tensor:
 
 # `div`. `mo_bin` IS `_binop` (elementwise.py:36) -- promote both, then `alu` -- and
 def mo_alu(+t: T.Tensor, op: O.Op, +y: T.Tensor) -> T.Tensor:
-  +m = O.Arena.merge(T.Tensor.ar(t), T.Tensor.ar(y))
-  +y2 = T.tn_new(O.Merge.ar(m), O.Merge.at(m, T.Tensor.u(y)))
+  +m = O.Merge.go(O.Arena.flat(T.Tensor.ar(y)), T.Tensor.ar(t), Nil{})
+  +y2 = T.tn_new(O.Merge.ar(m), Maybe.default(&2, U32, List.get(&2, U32, O.Merge.map(m), U32.to_nat(T.Tensor.u(y))), 0))
   +fx = F.folded(O.Merge.ar(m))
   +l = mo_promote(fx, t, mo_bin_out(fx, t, y2))
   mo_alu2(T.Tensor.ar(l), T.Tensor.u(l), op, T.Tensor.u(y2))
@@ -540,7 +540,7 @@ def mo_item_const.of(op: O.Op, a: O.Arg) -> Maybe<&2, O.Const>:
     case _: None{}
 
 def mo_item_const(+t: T.Tensor) -> Maybe<&2, O.Const>:
-  mo_item_const.of(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.Arena.arg(T.Tensor.ar(t), T.Tensor.u(t)))
+  mo_item_const.of(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.Node.arg(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))))
 
 def mo_item_bounds.of(m: Maybe<&2, H.I64>) -> Maybe<&1, H.I64>:
   match m:
@@ -679,17 +679,17 @@ def mo_cval_of.arg(arg: O.Arg) -> String:
 # the value of the node at `u`, or "" when it is not a CONST.
 def mo_cval_of.op(op: O.Op, +ar: O.Arena, u: U32) -> String:
   match op:
-    case O.OpsCONST{}: String.concat(["=", mo_cval_of.arg(O.Arena.arg(ar, u))])
+    case O.OpsCONST{}: String.concat(["=", mo_cval_of.arg(O.Node.arg(O.Arena.node(ar, u)))])
     case _: ""
 
 def mo_cval_of(+ar: O.Arena, +u: U32) -> String:
-  mo_cval_of.op(O.Arena.op(ar, u), ar, u)
+  mo_cval_of.op(O.Node.op(O.Arena.node(ar, u)), ar, u)
 
 def mo_valsig.go(xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
   match xs:
     case Nil{}: acc
     case +u <> t: mo_valsig.go(t, ar, String.concat([acc,
-      O.Ops.name.of(O.Arena.op(ar, u)), "/", U32.show(O.Arena.nsrc(ar, u)),
+      O.Ops.name.of(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
       mo_cval_of(ar, u), " "]))
 
 def mo_valsig.of(+ar: O.Arena, i: U32) -> String:
@@ -703,7 +703,7 @@ def mo_sig.go(xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
   match xs:
     case Nil{}: acc
     case +u <> t: mo_sig.go(t, ar, String.concat([acc,
-      O.Ops.name.of(O.Arena.op(ar, u)), "/", U32.show(O.Arena.nsrc(ar, u)), " "]))
+      O.Ops.name.of(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), " "]))
 
 def mo_sig.of(+ar: O.Arena, i: U32) -> String:
   +xs = O.UOp.toposort(O.Arena.budget(ar), ar, i)

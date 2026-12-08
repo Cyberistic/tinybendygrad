@@ -58,12 +58,12 @@ type Bitnot is Data:
   Bitnot{reached: Maybe<&2, T.Tensor>, t: T.Tensor}
 
 def mk_bitnot() -> Bitnot:
-  +c = O.UOp.const(O.Arena.empty(), O.CBool{True{}})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
   +t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   Bitnot{T.tn_bitwise_not(t), t}
 
 def bnot(+r: T.Tensor) -> Bool:
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{})
 
 # ROW 1: the outer op is CMPEQ.
 def row_op(+b: Bitnot) -> Bool:
@@ -78,12 +78,12 @@ def row_arg(+b: Bitnot) -> Bool:
   match b:
     case Bitnot{m, t}:
       match m:
-        case Some{+r}: O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+        case Some{+r}: O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
         case None{}: False{}
 
 def src1_is_true_const(+r: T.Tensor) -> Bool:
   +ar = T.Tensor.ar(r)
-  O.eq_arg(O.Arena.arg(ar, O.Arena.src(ar, T.Tensor.u(r), 1)), O.APy{O.CBool{True{}}})
+  O.eq_arg(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, T.Tensor.u(r))), U32.to_nat(1)), 0))), O.APy{O.CBool{True{}}})
 
 # ROW 3: the srcs are the INPUT and the True CONST.
 def row_srcs(+b: Bitnot) -> Bool:
@@ -100,7 +100,7 @@ def row_cast_folded(+b: Bitnot) -> Bool:
   match b:
     case Bitnot{m, t}:
       match m:
-        case Some{+r}: U32.is_eq(O.Arena.src0(T.Tensor.ar(r), T.Tensor.u(r)), T.Tensor.u(t))
+        case Some{+r}: U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), U32.to_nat(0)), 0), T.Tensor.u(t))
         case None{}: False{}
 
 def row_input_is_bool.go(dt: Maybe<&2, S.Dt>) -> Bool:
@@ -118,18 +118,18 @@ def row_input_is_bool(+b: Bitnot) -> Bool:
 # ROW 6: the input is NOT mutated -- it still has op CONST.
 def row_pure(+b: Bitnot) -> Bool:
   match b:
-    case Bitnot{m, t}: O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{})
+    case Bitnot{m, t}: O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{})
 
 # ROW 7: THE THIRD ARM. `CInt{4}` is weakint and SIGNED, so CPython takes `self ^ -1`
 # (`elementwise.py:157`) and the top op must be XOR, not CMPEQ. This is the only row on a
 # non-bool fixture; `None` is `Dt.max`'s refusal and is a FAIL, not a skip.
 def row_signed_xor.go(m: Maybe<&2, T.Tensor>) -> Bool:
   match m:
-    case Some{+t}: O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsXOR{})
+    case Some{+t}: O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsXOR{})
     case None{}: False{}
 
 def row_signed_xor() -> Bool:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   row_signed_xor.go(T.tn_bitwise_not(t))
 

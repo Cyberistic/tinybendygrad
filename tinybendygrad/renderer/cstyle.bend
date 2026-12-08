@@ -510,7 +510,7 @@ def is_alu_addr(+a: S.Addr) -> Bool:
     case _: False{}
 
 def idx_is_const_idx(+ar: O.Arena, +idx: U32) -> Bool:
-  Bool.and(is_cast(O.Arena.op(ar, idx)), is_const(O.Arena.op(ar, O.Arena.src0(ar, idx))))
+  Bool.and(is_cast(O.Node.op(O.Arena.node(ar, idx))), is_const(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(0)), 0)))))
 
 def swizzle_char.of(m: Maybe<&2, Char>) -> String:
   match m:
@@ -524,7 +524,7 @@ def swizzle_val.of(+a: O.Arg) -> U32:
     case O.APy{O.CInt{i}}: H.lo32(i)
     case _: 0
 
-def swizzle_val(+ar: O.Arena, +idx: U32) -> U32: swizzle_val.of(O.Arena.arg(ar, O.Arena.src0(ar, idx)))
+def swizzle_val(+ar: O.Arena, +idx: U32) -> U32: swizzle_val.of(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(0)), 0))))
 
 def swizzle_letter(+ar: O.Arena, +idx: U32) -> String:
   "." ++ swizzle_char(U32.to_nat(swizzle_val(ar, idx)))

@@ -144,9 +144,9 @@ def dmc.field(fs: List<&2, String>, k: U32) -> String:
 # `T.trees()` builds for `r13`..`r16`.
 def dmc.arena(op: O.Op, a: U32, b: U32) -> O.Found:
   +ar = O.Arena.empty()
-  +ca = O.UOp.const(ar, O.CInt{H.i64_of_i32(a)})
-  +cb = O.UOp.const(O.Found.ar(ca), O.CInt{H.i64_of_i32(b)})
-  O.UOp.alu(O.Found.ar(cb), op, [O.Found.i(ca), O.Found.i(cb)])
+  +ca = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(a)}}, O.TNone{})
+  +cb = O.UOp.new(O.Found.ar(ca), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(b)}}, O.TNone{})
+  O.UOp.new(O.Found.ar(cb), op, [O.Found.i(ca), O.Found.i(cb)], O.ANone{}, O.TNone{})
 
 # THE DENOTATION of a folded node, read off the tree the port ANSWERED with. A
 # CONST is its own value; the `SUB(x, MUL(q, y))` `P.dm_point.sub` builds is `x - q*y`,
@@ -161,10 +161,10 @@ def dmc.den.const(ar: O.Arena, i: U32) -> U32:
   P.dm_ival(P.dm_val(ar, i))
 
 def dmc.den.mul(+ar: O.Arena, +m: U32) -> U32:
-  U32.mul(dmc.den.const(ar, O.Arena.src0(ar, m)), dmc.den.const(ar, O.Arena.src(ar, m, 1)))
+  U32.mul(dmc.den.const(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, m)), U32.to_nat(0)), 0)), dmc.den.const(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, m)), U32.to_nat(1)), 0)))
 
 def dmc.den.sub(+ar: O.Arena, +d: U32) -> U32:
-  U32.sub(dmc.den.const(ar, O.Arena.src0(ar, d)), dmc.den.mul(ar, O.Arena.src(ar, d, 1)))
+  U32.sub(dmc.den.const(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(0)), 0)), dmc.den.mul(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, d)), U32.to_nat(1)), 0)))
 
 def dmc.den.go(op: O.Op, ar: O.Arena, i: U32) -> U32:
   match op:
@@ -173,7 +173,7 @@ def dmc.den.go(op: O.Op, ar: O.Arena, i: U32) -> U32:
     case _: 0
 
 def dmc.den(+ar: O.Arena, +i: U32) -> U32:
-  dmc.den.go(O.Arena.op(ar, i), ar, i)
+  dmc.den.go(O.Node.op(O.Arena.node(ar, i)), ar, i)
 
 # THE TWO CANONICAL ANSWERS, plus the one Python REFUSES. `CONST n` is a folded
 # value and `nofold` is its `None`. `RAISED` is its `ZeroDivisionError`, and this
@@ -208,7 +208,7 @@ def dmc.of.put.go(zero: Bool, +h: P.Hit) -> String:
   dmc.out(zero, h)
 
 def dmc.of.put.reach(+f: O.Found) -> Bool:
-  O.pm_claimed(dmc.two(), O.Found.ar(f), O.Found.i(f))
+  O.op_in(dmc.two(), O.Node.op(O.Arena.node(O.Found.ar(f), O.Found.i(f))))
 
 # the case: `op|a|b`, one line. The zero test is on the ROOT, which is the index
 # the scan was given, and it runs on the arena the scan ran on.

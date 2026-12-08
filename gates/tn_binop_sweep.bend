@@ -37,7 +37,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
     case _: IO.print(String.concat([nm, "=0"]))
 
 def lhs() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(3)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(3)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -54,8 +54,8 @@ def rhs() -> T.Tensor:
 def sweep(+r: T.Tensor, want: O.Op) -> Bool:
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  Bool.and(O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), want),
-    Bool.not(U32.is_eq(O.Arena.src(ar, i, 1), i)))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), want),
+    Bool.not(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0), i)))
 
 
 def tn_add.sweep() -> Bool:
@@ -135,8 +135,8 @@ def tn_xor.sweep() -> Bool:
 def sweep_rev(+r: T.Tensor, want: O.Op) -> Bool:
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  Bool.and(O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 0)), want),
-    Bool.not(U32.is_eq(O.Arena.src(ar, i, 0), i)))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))), want),
+    Bool.not(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0), i)))
 
 def tn_radd.sweep() -> Bool:
   sweep_rev(T.tn_radd(lhs(), rhs()), O.OpsADD{})

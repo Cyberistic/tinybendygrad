@@ -54,9 +54,9 @@ def probe(+nm: String, +i: U32, +fx: F.Folded) -> IO(Unit):
 # from its srcs, so `ADD(CONST(1), CONST(2))` is int64 and SCALAR -- and the shape is
 # what `spec.py:104` asks about.
 def after_alu() -> O.Found:
-  +c1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
-  +c2 = O.UOp.const(O.Found.ar(c1), O.CInt{H.i64_of_i32(2)})
-  +add = O.UOp.alu(O.Found.ar(c2), O.OpsADD{}, [O.Found.i(c1), O.Found.i(c2)])
+  +c1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c2 = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
+  +add = O.UOp.new(O.Found.ar(c2), O.OpsADD{}, [O.Found.i(c1), O.Found.i(c2)], O.ANone{}, O.TNone{})
   O.UOp.new(O.Found.ar(add), O.OpsAFTER{}, [O.Found.i(add)], O.ANone{}, O.TNone{})
 
 # FIXTURE TWO. `buf_param()` is a GLOBAL BUFFER of int32, and the value is an int64
@@ -66,7 +66,7 @@ def after_alu() -> O.Found:
 # non-weak int is spelled here, and `int64 != weakint` is the mismatch.
 def store_bad() -> O.Found:
   +buf = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{Sp.buf_param()}, O.TNone{})
-  +c = O.UOp.const(O.Found.ar(buf), O.CInt{H.i64_of_i32(1)})
+  +c = O.UOp.new(O.Found.ar(buf), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   +val = O.UOp.new(O.Found.ar(c), O.OpsCAST{}, [O.Found.i(c)], O.ADt{S.int64()}, O.TNone{})
   O.UOp.store(O.Found.ar(val), O.Found.i(buf), O.Found.i(val), None{})
 

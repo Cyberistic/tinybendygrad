@@ -29,7 +29,7 @@ def rew_self.of(drop: Bool, +r: Rew) -> Rew:
     case False{}: r
 
 def rew_self(+r: Rew, self: U32) -> Rew:
-  rew_self.of(Bool.or(U32.is_eq(Rew.at(r), self), O.UOp.is_none(Rew.at(r))), r)
+  rew_self.of(Bool.or(U32.is_eq(Rew.at(r), self), U32.is_zero(Rew.at(r))), r)
 
 def b2u.of(b: Bool, lo: U32) -> U32:
   match b:
@@ -37,7 +37,7 @@ def b2u.of(b: Bool, lo: U32) -> U32:
     case False{}: 0
 
 def b2u(have: U32, r: U32) -> U32:
-  b2u.of(O.UOp.is_none(have), r)
+  b2u.of(U32.is_zero(have), r)
 
 def rew_next(h: Rew, r: Rew) -> Rew:
   match h r:
@@ -46,25 +46,25 @@ def rew_next(h: Rew, r: Rew) -> Rew:
 # THE READERS. `O.Arena`'s readers return BARE values, not `Maybe`.
 
 def rw_op(ar: O.Arena, i: U32) -> O.Op:
-  O.Arena.op(ar, i)
+  O.Node.op(O.Arena.node(ar, i))
 
 def rw_arg(ar: O.Arena, i: U32) -> O.Arg:
-  O.Arena.arg(ar, i)
+  O.Node.arg(O.Arena.node(ar, i))
 
 def rw_tag(ar: O.Arena, i: U32) -> O.Tag:
-  O.Arena.tag(ar, i)
+  O.Node.tag(O.Arena.node(ar, i))
 
 def rw_src(ar: O.Arena, i: U32, n: U32) -> U32:
-  O.Arena.src(ar, i, n)
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(n)), 0)
 
 def rw_src0(ar: O.Arena, i: U32) -> U32:
-  O.Arena.src0(ar, i)
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0)
 
 def rw_nsrc(ar: O.Arena, i: U32) -> U32:
-  O.Arena.nsrc(ar, i)
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, i))))
 
 def rw_srcs(ar: O.Arena, i: U32) -> List<&2, U32>:
-  O.Arena.srcs(ar, i)
+  O.Node.src(O.Arena.node(ar, i))
 
 def rw_src_from(ar: O.Arena, i: U32, k: U32) -> List<&2, U32>:
   O.Arena.src_from(ar, i, k)

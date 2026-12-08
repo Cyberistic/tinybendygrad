@@ -25,25 +25,25 @@ def row(nm: String, v: Bool) -> IO(Unit):
 # CAST IS AN IDENTITY AND NEITHER LANE MINTS ONE. `gates/tn_bitwise_not.bend` is the row that
 # witnesses it (`bitnot_identity_cast_folded`).
 def mk_bool_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CBool{True{}})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
 def row_logical_not_op() -> Bool:
   +t = mk_bool_tensor()
   +r = T.tn_logical_not(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{})
 
 def row_logical_not_arg() -> Bool:
   +t = mk_bool_tensor()
   +r = T.tn_logical_not(t)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_logical_not_pure() -> Bool:
   +t = mk_bool_tensor()
   +r = T.tn_logical_not(t)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{}),
-    O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCMPEQ{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{}),
+    O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCMPEQ{}))
 
 def row_logical_not_reachable() -> Bool:
   True{}
@@ -54,7 +54,7 @@ def row_logical_not_reachable() -> Bool:
 # appended and its index names a slot the CMPNE then takes -- the node becomes its own
 # `src[1]`. That is the bug the four rows above cannot see, and these two see it.
 def mk_int_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -63,26 +63,26 @@ def row_int_src1_is_const() -> Bool:
   +r = T.tn_logical_not(t)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsCONST{})
 
 def row_int_graph_has_2_srcs() -> Bool:
   +t = mk_int_tensor()
   +r = T.tn_logical_not(t)
-  U32.is_eq(O.Arena.nsrc(T.Tensor.ar(r), T.Tensor.u(r)), 2)
+  U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))))), 2)
 
 def row_int_src1_is_not_self() -> Bool:
   +t = mk_int_tensor()
   +r = T.tn_logical_not(t)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  Bool.not(U32.is_eq(O.Arena.src(ar, i, 1), i))
+  Bool.not(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0), i))
 
 def row_int_src0_is_cast() -> Bool:
   +t = mk_int_tensor()
   +r = T.tn_logical_not(t)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 0)), O.OpsCAST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))), O.OpsCAST{})
 
 def main() -> IO(Unit):
   do IO<Unit>:

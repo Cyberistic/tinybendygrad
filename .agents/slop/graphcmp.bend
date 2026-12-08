@@ -550,7 +550,7 @@ def pparam.of(a: O.Arg, +ar: O.Arena, k: U32) -> String:
     case _: "N"
 
 def pparam(+ar: O.Arena, +k: U32) -> String:
-  pparam.of(O.Arena.arg(ar, k), ar, k)
+  pparam.of(O.Node.arg(O.Arena.node(ar, k)), ar, k)
 
 def pparam.go(+ar: O.Arena, +ys: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match ys:
@@ -715,7 +715,7 @@ def srcs.go(+ss: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
     case s <> r: srcs.go(r, List.append(&2, String, acc, [i(s)]))
 
 def srclist(+ar: O.Arena, +k: U32) -> String:
-  String.concat(["n(", String.join(srcs.go(O.Arena.srcs(ar, k), Nil{}), ","), ")"])
+  String.concat(["n(", String.join(srcs.go(O.Node.src(O.Arena.node(ar, k)), Nil{}), ","), ")"])
 
 # ONE NODE, EIGHT CHUNKS. The fold table is passed in rather than re-run per node:
 # folding twice is two walks of the whole arena per answer, and this file has 18 rows.
@@ -723,10 +723,10 @@ def srclist(+ar: O.Arena, +k: U32) -> String:
 # alternative is six defs, one per field, and a field added later would be added to only
 # one of them.
 def row(+ar: O.Arena, +tb: F.Table, +k: U32) -> String:
-  String.concat([chunk(i(k)), " ", chunk(O.Ops.name.of(O.Arena.op(ar, k))), " ",
-    chunk(dt_str(F.UOp.dtype(ar, tb, k))), " ", chunk(shape_str(F.UOp.shape(ar, tb, k))), " ",
-    chunk(i(O.Arena.depth(ar, k))), " ",
-    chunk(argstr(ar, k, O.Arena.arg(ar, k), O.Arena.depth(ar, k))), " ", chunk(srclist(ar, k))])
+  String.concat([chunk(i(k)), " ", chunk(O.Ops.name.of(O.Node.op(O.Arena.node(ar, k)))), " ",
+    chunk(dt_str(F.fold.dt(ar, tb, k))), " ", chunk(shape_str(F.fold.shape(ar, tb, k))), " ",
+    chunk(i(O.Node.d(O.Arena.node(ar, k)))), " ",
+    chunk(argstr(ar, k, O.Node.arg(O.Arena.node(ar, k)), O.Node.d(O.Arena.node(ar, k)))), " ", chunk(srclist(ar, k))])
 
 def rows.go(+ar: O.Arena, +tb: F.Table, ks: List<&2, U32>) -> IO(Unit):
   match ks:
@@ -2071,7 +2071,7 @@ def g_stage() -> O.Found:
 #     CPython   ALLOC slot 0
 #     the port  ALLOC slot 1
 # and the cause is `mixin/creation.bend`'s `cr_alloc` (creation.bend:377), which mints
-# `cr_alloc.arg(O.Arena.next(ar), dt, dev)` -- the arena's LENGTH -- where upstream mints
+# `cr_alloc.arg(O.Arena.n(ar), dt, dev)` -- the arena's LENGTH -- where upstream mints
 # `next(UOp.unique_num)` (ops.py:1208), a MONOTONE counter.
 #
 # **THE CORPUS CANNOT SEE THIS DEFECT, AND THE REASON IS STRUCTURAL.**  Every other graph

@@ -34,7 +34,7 @@ def wr.rebuild.found(f: O.Found, u: U32, repl: Map<&2, U32>) -> (O.Arena & Map<&
     case O.Found{ar, i}: (ar, Map.set(&2, U32, repl, U32.show(u), i))
 
 def wr.rebuild(+ar: O.Arena, +u: U32, +repl: Map<&2, U32>) -> (O.Arena & Map<&2, U32>):
-  wr.rebuild.found(O.UOp.new(ar, O.Arena.op(ar, u), wr.rebuild.go(O.Arena.srcs(ar, u), ar, u, repl, Nil{}), O.Arena.arg(ar, u), O.Arena.tag(ar, u)), u, repl)
+  wr.rebuild.found(O.UOp.new(ar, O.Node.op(O.Arena.node(ar, u)), wr.rebuild.go(O.Node.src(O.Arena.node(ar, u)), ar, u, repl, Nil{}), O.Node.arg(O.Arena.node(ar, u)), O.Node.tag(O.Arena.node(ar, u))), u, repl)
 
 def wr.step.try_rule(+u: U32, r: Maybe<&2, U32>, repl: Map<&2, U32>, rebuilt: U32) -> Map<&2, U32>:
   match r:
@@ -77,10 +77,10 @@ def walk_rewrite.put(+sink: U32, p: (O.Arena & Map<&2, U32>)) -> (O.Arena & Mayb
 
 # `walk_rewrite` is the MLIR-style single-pass driver (ops.py:1790).
 def walk_rewrite(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -> (O.Arena & Maybe<&2, U32> & Map<&2, U32>):
-  walk_rewrite.put(sink, wr.go(O.UOp.toposort_nocalls(U32.to_nat(O.Arena.next(ar)), ar, sink), pm, ctx, (ar, Map.new(&2, U32))))
+  walk_rewrite.put(sink, wr.go(O.toposort(U32.to_nat(O.Arena.n(ar)), ar, O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{sink, False{}}]), False{}}), pm, ctx, (ar, Map.new(&2, U32))))
 
 def walk_rewrite_ec(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -> (O.Arena & Maybe<&2, U32> & Map<&2, U32>):
-  walk_rewrite.put(sink, wr.go(O.UOp.toposort(U32.to_nat(O.Arena.next(ar)), ar, sink), pm, ctx, (ar, Map.new(&2, U32))))
+  walk_rewrite.put(sink, wr.go(O.UOp.toposort(U32.to_nat(O.Arena.n(ar)), ar, sink), pm, ctx, (ar, Map.new(&2, U32))))
 
 # THE PASS BOUND. `REWRITE_STACK_LIMIT = 250000` upstream (ops.py:1622) bounds a
 def FIXPOINT_PASSES() -> Nat:
@@ -150,7 +150,7 @@ def sub_fix(+ar: O.Arena, +u: U32, +dvars: Map<&2, U32>, fuel: Nat) -> U32:
   sub_fix.of(fuel, ar, u, dvars, sub_has(dvars, u))
 
 def sub_one.of(+f: U32, +ar: O.Arena, +repl: Map<&2, U32>) -> O.Found:
-  O.UOp.new(ar, O.Arena.op(ar, f), wr.rebuild.go(O.Arena.srcs(ar, f), ar, f, repl, Nil{}), O.Arena.arg(ar, f), O.Arena.tag(ar, f))
+  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, f)), wr.rebuild.go(O.Node.src(O.Arena.node(ar, f)), ar, f, repl, Nil{}), O.Node.arg(O.Arena.node(ar, f)), O.Node.tag(O.Arena.node(ar, f)))
 
 def sub_one(+ar: O.Arena, +u: U32, +dvars: Map<&2, U32>, +repl: Map<&2, U32>) -> O.Found:
   sub_one.of(sub_fix(ar, u, dvars, O.Arena.budget(ar)), ar, repl)
@@ -166,7 +166,7 @@ def wr.go_sub(lst: List<&2, U32>, +dvars: Map<&2, U32>, acc: (O.Arena & Map<&2, 
     case +u <> t: wr.go_sub(t, dvars, wr.step_sub(dvars, u, acc))
 
 def UOp.substitute(+ar: O.Arena, +sink: U32, +dvars: Map<&2, U32>) -> (O.Arena & Maybe<&2, U32> & Map<&2, U32>):
-  walk_rewrite.put(sink, wr.go_sub(O.UOp.toposort_nocalls(U32.to_nat(O.Arena.next(ar)), ar, sink), dvars, (ar, Map.new(&2, U32))))
+  walk_rewrite.put(sink, wr.go_sub(O.toposort(U32.to_nat(O.Arena.n(ar)), ar, O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{sink, False{}}]), False{}}), dvars, (ar, Map.new(&2, U32))))
 
 # `tinygrad/schedule/__init__.py:96-101` is a `PatternMatcher` of exactly two
 def pm_post_sched_cache() -> O.PMEntrys:
@@ -186,28 +186,28 @@ type Fx is Data: Fx{ar: O.Arena, sink: U32, ctx: O.CTX}
 
 
 def sc_op(ar: O.Arena, i: U32) -> O.Op:
-  O.Arena.op(ar, i)
+  O.Node.op(O.Arena.node(ar, i))
 
 def sc_arg(ar: O.Arena, i: U32) -> O.Arg:
-  O.Arena.arg(ar, i)
+  O.Node.arg(O.Arena.node(ar, i))
 
 def sc_tag(ar: O.Arena, i: U32) -> O.Tag:
-  O.Arena.tag(ar, i)
+  O.Node.tag(O.Arena.node(ar, i))
 
 def sc_src(ar: O.Arena, i: U32, n: U32) -> U32:
-  O.Arena.src(ar, i, n)
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(n)), 0)
 
 def sc_src0(ar: O.Arena, i: U32) -> U32:
-  O.Arena.src0(ar, i)
+  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0)
 
 def sc_srcs(ar: O.Arena, i: U32) -> List<&2, U32>:
-  O.Arena.srcs(ar, i)
+  O.Node.src(O.Arena.node(ar, i))
 
 def sc_src_from(ar: O.Arena, i: U32, k: U32) -> List<&2, U32>:
   O.Arena.src_from(ar, i, k)
 
 def sc_nsrc(ar: O.Arena, i: U32) -> U32:
-  O.Arena.nsrc(ar, i)
+  U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, i))))
 
 def sc_is(ar: O.Arena, i: U32, want: O.Op) -> Bool:
   O.eq_op(sc_op(ar, i), want)
@@ -580,8 +580,8 @@ def sc_ab3.of(m: Maybe<&2, LinBinds>, +si: U32) -> Maybe<&2, SBind>:
     case None{}: None{}
     case Some{+lb}:
       +r = sc_src_lst(sc_srcs(LinBinds.ar(lb), si), LinBinds.m(lb), SSub{LinBinds.ar(lb), Nil{}})
-      +f = O.UOp.new(SSub.ar(r), O.Arena.op(SSub.ar(r), si), SSub.xs(r),
-                     O.Arena.arg(SSub.ar(r), si), O.Arena.tag(SSub.ar(r), si))
+      +f = O.UOp.new(SSub.ar(r), O.Node.op(O.Arena.node(SSub.ar(r), si)), SSub.xs(r),
+                     O.Node.arg(O.Arena.node(SSub.ar(r), si)), O.Node.tag(O.Arena.node(SSub.ar(r), si)))
       Some{SBind{O.Found.ar(f), O.Found.i(f)}}
 
 def sc_apply_binds3(+ar: O.Arena, +si: U32, +binds: Map<&2, U32>) -> Maybe<&2, SBind>:
@@ -589,7 +589,7 @@ def sc_apply_binds3(+ar: O.Arena, +si: U32, +binds: Map<&2, U32>) -> Maybe<&2, S
 
 # `t not in k.backward_slice` -- ops.py:1378 is `toposort(enter_calls=False)` minus
 def sc_in_bs(+ar: O.Arena, +k: U32, +t: U32) -> Bool:
-  List.contains(U32, U32.is_eq, O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, k), t)
+  List.contains(U32, U32.is_eq, O.toposort(O.Arena.budget(ar), ar, O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{k, False{}}]), False{}}), t)
 
 
 type Kid is Data:
@@ -1368,7 +1368,7 @@ type RWk is Data:
   RJoin{p: Maybe<&2, SBind>, lin: U32, binds: Map<&2, U32>, t: List<&2, U32>, acc: List<&2, U32>}
 
 def rwk_lin(+ar: O.Arena, +lin: U32, +acc: List<&2, U32>) -> Maybe<&2, SBind>:
-  +f = O.UOp.new(ar, O.Arena.op(ar, lin), acc, O.Arena.arg(ar, lin), O.Arena.tag(ar, lin))
+  +f = O.UOp.new(ar, O.Node.op(O.Arena.node(ar, lin)), acc, O.Node.arg(O.Arena.node(ar, lin)), O.Node.tag(O.Arena.node(ar, lin)))
   Some{SBind{O.Found.ar(f), O.Found.i(f)}}
 
 def sc_resolve(fuel: Nat, w: RWk) -> Maybe<&2, SBind>:
@@ -1458,7 +1458,7 @@ def ca_hit.of(m: Maybe<&2, U32>, +ar: O.Arena, +c: O.CallifyCtx) -> CaPut:
     case None{}  : CaPut{c, None{}}
 
 def ca_hit(+ar: O.Arena, +c: O.CallifyCtx, +b: U32) -> CaPut:
-  ca_hit.of(O.aa_get(c, b), ar, c)
+  ca_hit.of(O.ag_go(O.CallifyCtx.allocs(c), b, None{}), ar, c)
 
 def ca_new(fresh: Bool, +pa: O.ParamArg, +ar: O.Arena, +c: O.CallifyCtx, +b: U32) -> CaPut:
   match fresh:
@@ -1506,7 +1506,7 @@ def CRes.ctx(x: CRes) -> O.CallifyCtx: match x: case CRes{ar, i, ctx, repl}: ctx
 def CRes.repl(x: CRes) -> Map<&2, U32>: match x: case CRes{ar, i, ctx, repl}: repl
 
 def sc_ccb_assemble(+ar: O.Arena, +u: U32, +ctx: O.CallifyCtx, +repl: Map<&2, U32>, srcs: List<&2, U32>) -> CRes:
-  +f = O.UOp.new(ar, sc_op(ar, u), srcs, sc_arg(ar, u), O.Arena.tag(ar, u))
+  +f = O.UOp.new(ar, sc_op(ar, u), srcs, sc_arg(ar, u), O.Node.tag(O.Arena.node(ar, u)))
   CRes{O.Found.ar(f), O.Found.i(f), ctx, Map.set(&2, U32, repl, U32.show(u), O.Found.i(f))}
 
 def sc_canon(fuel: Nat, w: CWk) -> CRes:
@@ -1517,7 +1517,7 @@ def sc_canon(fuel: Nat, w: CWk) -> CRes:
     case 0n CAlloc{ar, u, i, ok, ctx, repl}: CRes{ar, i, ctx, repl}
     case 1n++k CGo{+ar, +u, O.OpsCALL{}, ctx, repl}:
       +bo = sc_src0(ar, u)
-      +r = sc_canon(k, CGo{ar, bo, sc_op(ar, bo), O.callify_ctx(), Map.new(&2, U32)})
+      +r = sc_canon(k, CGo{ar, bo, sc_op(ar, bo), O.CallifyCtx.of(Nil{}, Nil{}, Nil{}, Nil{}), Map.new(&2, U32)})
       sc_canon(k, CRec{CRes.ar(r), CRes.i(r), u, ctx, repl})
     case 1n++k CGo{+ar, +u, O.OpsALLOC{}, ctx, repl}:
       +p = canonicalize_alloc(ctx, ar, u)
@@ -1539,10 +1539,10 @@ def sc_canon(fuel: Nat, w: CWk) -> CRes:
 
 def canonicalize_call_body(+ar: O.Arena, +c: U32) -> O.Found:
   +bo = sc_src0(ar, c)
-  +r = sc_canon(O.Arena.budget(ar), CGo{ar, bo, sc_op(ar, bo), O.callify_ctx(), Map.new(&2, U32)})
+  +r = sc_canon(O.Arena.budget(ar), CGo{ar, bo, sc_op(ar, bo), O.CallifyCtx.of(Nil{}, Nil{}, Nil{}, Nil{}), Map.new(&2, U32)})
   +ar2 = CRes.ar(r)
   O.UOp.new(ar2, sc_op(ar2, c), List.append(&2, U32, [CRes.i(r)], sc_src_from(ar2, c, 1)),
-            sc_arg(ar2, c), O.Arena.tag(ar2, c))
+            sc_arg(ar2, c), O.Node.tag(O.Arena.node(ar2, c)))
 
 
 def gate.code(op: O.Op) -> U32:

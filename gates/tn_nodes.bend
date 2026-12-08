@@ -51,7 +51,7 @@ import ./../tinybendygrad/uop/weak.bend as W
 import ./../tinybendygrad/tensor.bend as T
 
 def t4() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -119,9 +119,9 @@ def srcpos(+ar: O.Arena, all: List<&2, U32>, n: Nat, ss: List<&2, U32>) -> List<
     case _: srcpos.go(ar, all, n, ss, Nil{})
 
 def one(+ar: O.Arena, +h: U32, all: List<&2, U32>, n: Nat) -> String:
-  String.concat([O.Ops.name(O.Arena.op(ar, h)), "/", U32.show(O.Arena.nsrc(ar, h)),
-                 " srcs=", String.join(srcpos(ar, all, n, O.Arena.srcs(ar, h)), "|"),
-                 " arg=", argstr(O.Arena.arg(ar, h)), " dt=", dtnm(ar, h)])
+  String.concat([O.Ops.name(O.Node.op(O.Arena.node(ar, h))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, h))))),
+                 " srcs=", String.join(srcpos(ar, all, n, O.Node.src(O.Arena.node(ar, h))), "|"),
+                 " arg=", argstr(O.Node.arg(O.Arena.node(ar, h))), " dt=", dtnm(ar, h)])
 
 # ONE STRING, ONE PRINT, FIFTEEN LINES. `gatekit` counts LINES, so the rows are lines
 # whether they arrive from fifteen prints or one, and a single fold keeps `arena`, `all`

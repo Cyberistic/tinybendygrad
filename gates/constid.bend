@@ -16,12 +16,12 @@
 # THE SPLIT.  Upstream's `ConstFloat.__eq__` says `nan == nan` for ANY two nans while its
 # `__hash__` is `hash(self.bits)` (`dtype.py:16-21`), so upstream's OWN hash table keeps two
 # nans with different payloads apart: `__eq__` and `__hash__` contradict each other.  The
-# port's `eq_const.CFloat` compares the BITS, so it agrees with upstream's hash table.
+# port's `eq_const` compares a CFLOAT's BITS, so it agrees with upstream's hash table.
 #
 # EVERY COUNT BELOW IS A COUNT OF KEYS IN ONE HASH TABLE.  Upstream's hash table is
 # `UOpMetaClass.ucache` and its key is `(op, src, arg, tag, type(arg))` (`ops.py:201`); the
 # port's is the ARENA, whose intern is `intern.find` -- a scan over the node list whose key
-# comparison is `eq_node` -> `eq_arg` -> `eq_arg.APy` -> `eq_const` -> `eq_const.CFloat`.
+# comparison is `eq_node` -> `eq_arg` -> `eq_const`, which compares a CFLOAT's BITS.
 # The oracle counts the entries in ONE dict keyed by upstream's OWN key tuple.
 
 import Base
@@ -61,26 +61,26 @@ def merge_f32_bits() -> U32: F32.bits(0.1)
 # pair is a count that measured nothing.
 def merge_keys_control() -> U32:
   +ar0 = O.Arena.empty()
-  +a = O.UOp.const(ar0, O.CFloat{0.1})
-  +b = O.UOp.const(O.Found.ar(a), O.CFloat{0.5})
-  U32.sub(O.Arena.next(O.Found.ar(b)), 1)
+  +a = O.UOp.new(ar0, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{0.1}}, O.TNone{})
+  +b = O.UOp.new(O.Found.ar(a), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{0.5}}, O.TNone{})
+  U32.sub(O.Arena.n(O.Found.ar(b)), 1)
 
 # TWO NANS OF THE SAME PAYLOAD: one key.  Upstream's dict says one entry, and the reason
 # upstream says it is NOT `__eq__` -- it is `__hash__`, which is `hash(self.bits)`.
 def split_keys_same() -> U32:
   +ar0 = O.Arena.empty()
-  +a = O.UOp.const(ar0, O.CFloat{F.F32.from_bits(NAN_P1())})
-  +b = O.UOp.const(O.Found.ar(a), O.CFloat{F.F32.from_bits(NAN_P1())})
-  U32.sub(O.Arena.next(O.Found.ar(b)), 1)
+  +a = O.UOp.new(ar0, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F.F32.from_bits(NAN_P1())}}, O.TNone{})
+  +b = O.UOp.new(O.Found.ar(a), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F.F32.from_bits(NAN_P1())}}, O.TNone{})
+  U32.sub(O.Arena.n(O.Found.ar(b)), 1)
 
 # THE REACHABLE NAN: `F32.div(0.0, 0.0)`, which is how `t_float_nan_interns` makes one.
 # Upstream's `DType.const` CANONICALISES a nan to `math.nan` (`dtype.py:81-82`), so the
 # reachable upstream const nan is exactly ONE payload and one key -- and so is this one.
 def split_keys_reachable() -> U32:
   +ar0 = O.Arena.empty()
-  +a = O.UOp.const(ar0, O.CFloat{F32.div(0.0, 0.0)})
-  +b = O.UOp.const(O.Found.ar(a), O.CFloat{F32.div(0.0, 0.0)})
-  U32.sub(O.Arena.next(O.Found.ar(b)), 1)
+  +a = O.UOp.new(ar0, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.div(0.0, 0.0)}}, O.TNone{})
+  +b = O.UOp.new(O.Found.ar(a), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.div(0.0, 0.0)}}, O.TNone{})
+  U32.sub(O.Arena.n(O.Found.ar(b)), 1)
 
 # ---------------------------------------------------------------------------
 # THE DECLARED DIVERGENCE.  Three rows, and ALL of them are pinned on both sides.
@@ -90,18 +90,18 @@ def split_keys_reachable() -> U32:
 # BOTTOM sentinel at index 0, so `Arena.next` is the key count plus one.
 def merge_keys() -> U32:
   +ar0 = O.Arena.empty()
-  +a = O.UOp.const(ar0, O.CFloat{0.1})
-  +b = O.UOp.const(O.Found.ar(a), O.CFloat{0.10000000149011612})
-  U32.sub(O.Arena.next(O.Found.ar(b)), 1)
+  +a = O.UOp.new(ar0, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{0.1}}, O.TNone{})
+  +b = O.UOp.new(O.Found.ar(a), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{0.10000000149011612}}, O.TNone{})
+  U32.sub(O.Arena.n(O.Found.ar(b)), 1)
 
 # THE SAME COUNT FOR THE PAIR WHOSE VALUE IS VISIBLE.  `16777217.0` and `16777216.0` are
 # TWO DIFFERENT DOUBLES upstream -- `0x4170000010000000` and `0x4170000000000000` -- and
 # ONE f32 here: `0x4B800000` for both.
 def merge_keys_int() -> U32:
   +ar0 = O.Arena.empty()
-  +a = O.UOp.const(ar0, O.CFloat{16777217.0})
-  +b = O.UOp.const(O.Found.ar(a), O.CFloat{16777216.0})
-  U32.sub(O.Arena.next(O.Found.ar(b)), 1)
+  +a = O.UOp.new(ar0, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{16777217.0}}, O.TNone{})
+  +b = O.UOp.new(O.Found.ar(a), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{16777216.0}}, O.TNone{})
+  U32.sub(O.Arena.n(O.Found.ar(b)), 1)
 
 # THE VALUE the constant HOLDS, at six decimal places.  Upstream holds the double
 # 16777217.0; the port holds the f32 of it, which is 16777216.0.
@@ -116,13 +116,13 @@ def merge_value_text() -> String: H.f32_fixed.body(16777217.0, VALUE_DP())
 # the float to JavaScript, whose `NaN` is a single value, and answers 1.
 def split_keys_distinct() -> U32:
   +ar0 = O.Arena.empty()
-  +a = O.UOp.const(ar0, O.CFloat{F.F32.from_bits(NAN_P1())})
-  +b = O.UOp.const(O.Found.ar(a), O.CFloat{F.F32.from_bits(NAN_P2())})
-  U32.sub(O.Arena.next(O.Found.ar(b)), 1)
+  +a = O.UOp.new(ar0, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F.F32.from_bits(NAN_P1())}}, O.TNone{})
+  +b = O.UOp.new(O.Found.ar(a), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F.F32.from_bits(NAN_P2())}}, O.TNone{})
+  U32.sub(O.Arena.n(O.Found.ar(b)), 1)
 
 # WHAT THE PORT'S KEY COMPARATOR ANSWERS for the two payloads.
 def split_eq_distinct() -> Bool:
-  O.eq_const.CFloat(O.CFloat{F.F32.from_bits(NAN_P1())}, F.F32.from_bits(NAN_P2()))
+  O.eq_const(O.CFloat{F.F32.from_bits(NAN_P1())}, O.CFloat{F.F32.from_bits(NAN_P2())})
 
 # THE BITS OF THE SECOND PAYLOAD AFTER THE ROUND TRIP.  The C lane keeps 0x7FC00001; the
 # JS lane collapses it onto 0x7FC00000.

@@ -71,7 +71,7 @@ def rf_base(+fx: F.Folded, self: U32) -> U32:
 
 # `x.ended_ranges` -- ops.py:470 -- PORTED, as `F.UOp.ended_ranges`.
 def rf_ended(+fx: F.Folded, self: U32) -> List<&2, U32>:
-  Maybe.default(&2, List<&2, U32>, F.UOp.ended_ranges(rf_ar(fx), rf_tb(fx), self), Nil{})
+  Maybe.default(&2, List<&2, U32>, F.fold.ended(rf_ar(fx), rf_tb(fx), self), Nil{})
 
 # `x.axis_type` -- ops.py:1054 -- PORTED, and NOT a fold property: a RANGE's arg
 def rf_axis.go(m: Maybe<&2, O.AxisType>) -> O.AxisType:
@@ -108,7 +108,7 @@ def rf_empty_tag() -> O.Tag: O.TTuple{Nil{}}
 def rf_no_tag() -> O.Tag: O.TNone{}
 
 def rf_tag_is_empty(ar: O.Arena, self: U32) -> Bool:
-  O.eq_tag(M.mp_tag(ar, self), rf_empty_tag())
+  O.eq_tag(O.Node.tag(O.Arena.node(ar, self)), rf_empty_tag())
 
 # `UOp.ranges` -- ops.py:497, and the set algebra behind it (`_ranges`, ops.py:483).
 def rf_ranges_miss() -> Bool: True{}
@@ -117,13 +117,13 @@ def rf_in_ranges(ar: O.Arena, r: U32) -> Bool: False{}
 
 # `is_noop_after_dep` -- rangeify.py:248-247. FULLY PORTED, and the smallest complete
 def noopf.at(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsNOOP{}), M.mp_nsrc_is(ar, self, 0))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsNOOP{}), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 0))
 
 def rf_has_src(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.not(U32.is_zero(M.mp_nsrc(ar, self)))
+  Bool.not(U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))))
 
 def noopf.cont(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsEND{}), rf_has_src(ar, self))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsEND{}), rf_has_src(ar, self))
 
 # and it is unreachable in practice because `UOp.end` (ops.py:619) returns `self` when
 type Nd is Data:
@@ -137,7 +137,7 @@ def noopf_done(ar: O.Arena, node: U32) -> Bool:
   noopf.at(ar, node)
 
 def noopf_next(+ar: O.Arena, +node: U32) -> Nd:
-  Nd{M.mp_src0(ar, node), noopf.cont(ar, M.mp_src0(ar, node))}
+  Nd{Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, node)), U32.to_nat(0)), 0), noopf.cont(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, node)), U32.to_nat(0)), 0))}
 
 def noopf_go(fuel: Nat, +ar: O.Arena, n: Nd) -> Bool:
   match fuel:
@@ -163,15 +163,15 @@ def raf.keep.go(+ar: O.Arena, xs: List<&2, U32>, acc: List<&2, U32>) -> List<&2,
     case +x <> t: raf.keep.go(ar, t, List.append(&2, U32, acc, raf.keep(x, Bool.not(is_noop_after_dep(ar, x)))))
 
 def raf.keep_srcs(+ar: O.Arena, +self: U32) -> List<&2, U32>:
-  raf.keep.go(ar, O.Arena.src_from(ar, self, 1), [M.mp_src0(ar, self)])
+  raf.keep.go(ar, O.Arena.src_from(ar, self, 1), [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)])
 
 def raf_one(kept: List<&2, U32>) -> Bool:
   Nat.is_eq(List.length(&2, U32, kept), 1n)
 
 def rna_pick(one: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
   match one:
-    case True{} : M.Hop{ar, M.mp_src0(ar, self)}
-    case False{}: M.mp_replace(M.mp_op(ar, self), M.mp_arg(ar, self), ar, self, raf.keep_srcs(ar, self))
+    case True{} : M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
+    case False{}: M.mp_replace(O.Node.op(O.Arena.node(ar, self)), O.Node.arg(O.Arena.node(ar, self)), ar, self, raf.keep_srcs(ar, self))
 
 def remove_noop_afters.of(one: Bool, shrank: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
   match shrank:
@@ -180,13 +180,13 @@ def remove_noop_afters.of(one: Bool, shrank: Bool, +ar: O.Arena, +self: U32) -> 
 
 def remove_noop_afters(+ar: O.Arena, +self: U32) -> M.Hop:
   remove_noop_afters.of(raf_one(raf.keep_srcs(ar, self)),
-                           Bool.not(U32.is_eq(M.mp_nsrc(ar, self),
+                           Bool.not(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))),
                                               U32.from_nat(List.length(&2, U32, raf.keep_srcs(ar, self))))),
                            ar, self)
 
 # `strip_zero_offset_shrink` -- rangeify.py:140-141. PORTED, with the symbolic half of
 def rf_offsets(+ar: O.Arena, self: U32) -> Maybe<&1, List<&2, H.I64>>:
-  M.as_shape(ar, M.mp_src(ar, self, 1))
+  M.as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))
 
 def rf_is_zero.go(m: Maybe<&2, H.I64>) -> Bool:
   match m:
@@ -206,13 +206,13 @@ def rf_zero_off.go(m: Maybe<&1, List<&2, H.I64>>) -> Bool:
 def rf_strip.of(shrink: Bool, zero: Bool, +ar: O.Arena, self: U32) -> M.Hop:
   match shrink:
     case True{} : match zero:
-                  case True{} : M.Hop{ar, M.mp_src0(ar, self)}
+                  case True{} : M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
                   case False{}: M.Hop{ar, self}
     case False{}: M.Hop{ar, self}
 
 def strip_zero_offset_shrink(+ar: O.Arena, +self: U32) -> M.Hop:
-  rf_strip.of(M.mp_is(ar, self, O.OpsSHRINK{}),
-              Bool.and(M.mp_is(ar, self, O.OpsSHRINK{}), rf_zero_off.go(rf_offsets(ar, self))),
+  rf_strip.of(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsSHRINK{}),
+              Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsSHRINK{}), rf_zero_off.go(rf_offsets(ar, self))),
               ar, self)
 
 def rf_strip_ix(ar: O.Arena, self: U32) -> U32:
@@ -232,16 +232,16 @@ def Bld.ys(b: Bld) -> List<&2, U32>:
 
 def nic.of(ix: Bool, sh: Bool, ar: O.Arena, x: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match ix:
-    case True{} : List.append(&2, U32, acc, [M.mp_src0(ar, x)])
+    case True{} : List.append(&2, U32, acc, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0)])
     case False{}: match sh:
                   case True{} : List.append(&2, U32, acc, [rf_strip_ix(ar, x)])
                   case False{}: List.append(&2, U32, acc, [x])
 
-def ar_is_index(ar: O.Arena, x: U32) -> Bool: M.mp_is(ar, x, O.OpsINDEX{})
+def ar_is_index(ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsINDEX{})
 
-def ar_is_shrink(ar: O.Arena, x: U32) -> Bool: M.mp_is(ar, x, O.OpsSHRINK{})
+def ar_is_shrink(ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsSHRINK{})
 
-def ar_is_mstack(ar: O.Arena, x: U32) -> Bool: M.mp_is(ar, x, O.OpsMSTACK{})
+def ar_is_mstack(ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsMSTACK{})
 
 def nic.mstack_srcs.go(+ar: O.Arena, ss: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
@@ -249,7 +249,7 @@ def nic.mstack_srcs.go(+ar: O.Arena, ss: List<&2, U32>, acc: List<&2, U32>) -> L
     case s <> t: nic.mstack_srcs.go(ar, t, List.append(&2, U32, acc, [rf_strip_ix(ar, s)]))
 
 def nic.mstack_srcs(+ar: O.Arena, x: U32) -> List<&2, U32>:
-  nic.mstack_srcs.go(ar, M.mp_srcs(ar, x), Nil{})
+  nic.mstack_srcs.go(ar, O.Node.src(O.Arena.node(ar, x)), Nil{})
 
 def nic.mstack_new(+ar: O.Arena, x: U32) -> M.Hop:
   M.mp_hit(O.UOp.new(ar, O.OpsMSTACK{}, nic.mstack_srcs(ar, x), O.ANone{}, O.TNone{}))
@@ -271,11 +271,11 @@ def nic.go(fuel: Nat, +b: Bld, todo: List<&2, U32>) -> Bld:
                 case +x <> t  : nic.go(p, nic.one(Bld.ar(b), x, Bld.ys(b)), t)
 
 def rf_no_indexing_calls_of(fuel: Nat, +ar: O.Arena, self: U32) -> Bld:
-  nic.go(fuel, Bld{ar, Nil{}}, M.mp_srcs(ar, self))
+  nic.go(fuel, Bld{ar, Nil{}}, O.Node.src(O.Arena.node(ar, self)))
 
 # the rule: the fold, then the rebuild in the arena the fold ended with.
 def no_indexing_calls.fin(+self: U32, +b: Bld) -> M.Hop:
-  M.mp_replace(M.mp_op(Bld.ar(b), self), M.mp_arg(Bld.ar(b), self), Bld.ar(b), self, Bld.ys(b))
+  M.mp_replace(O.Node.op(O.Arena.node(Bld.ar(b), self)), O.Node.arg(O.Arena.node(Bld.ar(b), self)), Bld.ar(b), self, Bld.ys(b))
 
 def no_indexing_calls(+ar: O.Arena, +self: U32) -> M.Hop:
   no_indexing_calls.fin(self, rf_no_indexing_calls_of(O.Arena.budget(ar), ar, self))
@@ -283,7 +283,7 @@ def no_indexing_calls(+ar: O.Arena, +self: U32) -> M.Hop:
 # `renumber_range` -- rangeify.py:299-303. FULLY PORTED, and the FIRST place this file has
 def rf_renumber.of(tagged: Bool, +ar: O.Arena, +self: U32, n: U32) -> M.Hop:
   match tagged:
-    case True{} : M.mp_hit(O.UOp.new(ar, O.OpsRANGE{}, M.mp_srcs(ar, self),
+    case True{} : M.mp_hit(O.UOp.new(ar, O.OpsRANGE{}, O.Node.src(O.Arena.node(ar, self)),
                                     O.ARange{[n], rf_axis(ar, self)}, rf_no_tag()))
     case False{}: M.Hop{ar, 0}
 
@@ -294,7 +294,7 @@ def rf_renumber_next(n: U32) -> U32: U32.add(n, 1)
 
 # `x.rtag` -- ops.py:257 -- is `replace(tag=tag)`: a rebuild with a NEW tag and
 def rf_rtag.found(+ar: O.Arena, +self: U32, t: O.Tag) -> O.Found:
-  O.UOp.new(ar, M.mp_op(ar, self), M.mp_srcs(ar, self), M.mp_arg(ar, self), t)
+  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, self)), O.Node.src(O.Arena.node(ar, self)), O.Node.arg(O.Arena.node(ar, self)), t)
 
 def rf_rtag(+ar: O.Arena, +self: U32, t: O.Tag) -> M.Hop:
   M.mp_hit(rf_rtag.found(ar, self, t))
@@ -307,7 +307,7 @@ def rf_param_rtag.of(alu: Bool, +ar: O.Arena, self: U32) -> M.Hop:
     case False{}: rf_rtag(ar, self, rf_empty_tag())
 
 def rf_alu_param(+fx: F.Folded, +ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsPARAM{}), rf_addr_eq(fx, self, S.Aalu{}))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsPARAM{}), rf_addr_eq(fx, self, S.Aalu{}))
 
 def rf_param_rtag(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
   rf_param_rtag.of(rf_alu_param(fx, ar, self), ar, self)
@@ -322,15 +322,15 @@ def rf_early(ar: O.Arena, self: U32, rej: List<&2, O.Op>) -> Bool:
   rf_early.go(O.pm_ler(ar, self), rej)
 
 def rf_claimed(+ar: O.Arena, +self: U32, ops: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
-  Bool.and(O.pm_claimed(ops, ar, self), rf_early(ar, self, rej))
+  Bool.and(O.op_in(ops, O.Node.op(O.Arena.node(ar, self))), rf_early(ar, self, rej))
 
 # `ret is not uop` -- tinygrad/uop/ops.py:1618 -- IS `M.hop_self`, applied ONCE PER TABLE in
 def rb_ident(+ar: O.Arena, +self: U32) -> Bool:
-  U32.is_eq(M.mp_src(ar, self, 0), M.mp_src(ar, self, 1))
+  U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))
 
 # the pattern's own half: `UPat.var("x").store(UPat.var("x"))` is a two-src STORE
 def rb_self_store(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_nsrc_is(ar, self, 2), rb_ident(ar, self))
+  Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 2), rb_ident(ar, self))
 
 def rb_1.of(same: Bool, +ar: O.Arena) -> M.Hop:
   match same:
@@ -342,11 +342,11 @@ def rb_1(+ar: O.Arena, self: U32) -> M.Hop:
 
 def rb_2.of(noop: Bool, +ar: O.Arena, self: U32) -> M.Hop:
   match noop:
-    case True{} : M.Hop{ar, M.mp_src0(ar, self)}
+    case True{} : M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
     case False{}: M.Hop{ar, 0}
 
 def rb_2(+ar: O.Arena, +self: U32) -> M.Hop:
-  rb_2.of(M.mp_is(ar, M.mp_src0(ar, self), O.OpsNOOP{}), ar, self)
+  rb_2.of(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsNOOP{}), ar, self)
 
 # rb_0: `remove_bufferize` -- rangeify.py:48-102, and it is NOT PORTED. The wall is spelled
 def rb_0_map.go(+bs: List<&2, U32>, +rs: List<&2, U32>, +m: Map<&2, U32>) -> Map<&2, U32>:
@@ -365,8 +365,8 @@ def rb_0.pick(p: (O.Arena & Maybe<&2, U32> & Map<&2, U32>), +self: U32) -> M.Hop
     case None{}: M.Hop{ar, self}
 
 def rb_0(+ar: O.Arena, +self: U32) -> M.Hop:
-  +buf = M.mp_src0(ar, self)
-  +val = M.mp_src0(ar, buf)
+  +buf = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)
+  +val = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, buf)), U32.to_nat(0)), 0)
   +m = rb_0_map(O.Arena.src_from(ar, buf, 1), O.Arena.src_from(ar, self, 1))
   rb_0.pick(CG.UOp.substitute(ar, val, m), self)
 
@@ -434,7 +434,7 @@ def nic_rewrite(+ar: O.Arena, self: U32) -> M.Hop:
 # TABLE 3: `pm_no_views` -- rangeify.py:367-168. ONE RULE, body FULLY PORTED, and it is the
 def nv_0.of(pat: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
   match pat:
-    case True{} : M.Hop{ar, M.mp_src0(ar, self)}
+    case True{} : M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
     case False{}: M.Hop{ar, 0}
 
 # (ops.py:206), which is why `GroupOp.movement` includes it.
@@ -449,11 +449,11 @@ def rf_is_bufid5(op: O.Op) -> Bool:
     case _: False{}
 
 def rf_nv_mv(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.or(M.mp_is(ar, self, O.OpsRESHAPE{}), M.mp_is(ar, self, O.OpsSHRINK{}))
+  Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsRESHAPE{}), O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsSHRINK{}))
 
 def rf_nv_pat(+ar: O.Arena, +self: U32) -> Bool:
   Bool.and(rf_nv_mv(ar, self),
-           Bool.and(M.mp_nsrc_ge(ar, self, 1), rf_is_bufid5(M.mp_op(ar, M.mp_src0(ar, self)))))
+           Bool.and(U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1), rf_is_bufid5(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))))))
 
 def nv_0(+ar: O.Arena, +self: U32) -> M.Hop:
   nv_0.of(rf_nv_pat(ar, self), ar, self)
@@ -531,7 +531,7 @@ def db_argm(arg: O.Arg, n: Maybe<&2, U32>, +ar: O.Arena, slot: U32) -> Maybe<&2,
     case _: None{}
 
 def debuf(+ar: O.Arena, slot: U32, +buf: U32) -> Maybe<&2, O.Found>:
-  db_argm(O.Arena.arg(ar, buf), O.ParamArg.size(ar, buf), ar, slot)
+  db_argm(O.Node.arg(O.Arena.node(ar, buf)), O.ParamArg.size(ar, buf), ar, slot)
 
 # `if any(r.axis_type is not DEVICE for r in x.ranges)` -- rangeify.py:327. `x.ranges` is
 def sk_ax(ax: O.AxisType) -> Bool:
@@ -548,8 +548,8 @@ def sk_aft.go(+ar: O.Arena, +tb: F.Table, +ns: List<&2, U32>, +acc: List<&2, U32
   match ns:
     case Nil{}: acc
     case x <> t:
-      +u = Bool.pick(List<&2, U32>, O.eq_op(O.Arena.op(ar, x), O.OpsAFTER{}),
-                     F.set_union(acc, F.Rng.rs(F.UOp.ranges(ar, F.rng_sweep(ar, tb), x))), acc)
+      +u = Bool.pick(List<&2, U32>, O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsAFTER{}),
+                     F.set_union(acc, F.Rng.rs(F.rng_of(ar, F.rng_sweep(ar, tb), x))), acc)
       sk_aft.go(ar, tb, t, u)
 
 def sk_rg_del.go(+xs: List<&2, U32>, +ds: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
@@ -559,9 +559,9 @@ def sk_rg_del.go(+xs: List<&2, U32>, +ds: List<&2, U32>, +acc: List<&2, U32>) ->
 
 def sk_open(+ar: O.Arena, +self: U32) -> Bool:
   +g = F.ranged(ar)
-  +r = F.UOp.ranges(F.Ranged.ar(g), F.Ranged.rt(g), self)
+  +r = F.rng_of(F.Ranged.ar(g), F.Ranged.rt(g), self)
   +tb = F.Folded.t(F.folded(ar))
-  +ended = Maybe.default(&2, List<&2, U32>, F.UOp.ended_ranges(ar, tb, self), Nil{})
+  +ended = Maybe.default(&2, List<&2, U32>, F.fold.ended(ar, tb, self), Nil{})
   +afts = sk_aft.go(ar, tb, O.UOp.toposort(O.Arena.budget(ar), ar, self), Nil{})
   Bool.and(F.Rng.ok(r),
            sk_axs.go(ar, sk_rg_del.go(sk_rg_del.go(F.Rng.rs(r), ended, Nil{}), afts, Nil{}), True{}))
@@ -600,20 +600,20 @@ def sk_walk(fuel: Nat, todo: List<&2, U32>,
           (+ar, +bs, +rs, +sn, bad) = acc
           +seen = sk_mem(sn, n)
           +take = Bool.not(seen)
-          +ispar = M.mp_is(ar, n, O.OpsPARAM{})
-          +isbuf = Bool.or(M.mp_is(ar, n, O.OpsBUFFER{}),
-                    Bool.or(M.mp_is(ar, n, O.OpsALLOC{}),
-                     Bool.or(M.mp_is(ar, n, O.OpsMSTACK{}), M.mp_is(ar, n, O.OpsMSELECT{}))))
-          +isrng = M.mp_is(ar, n, O.OpsRANGE{})
+          +ispar = O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsPARAM{})
+          +isbuf = Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsBUFFER{}),
+                    Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsALLOC{}),
+                     Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsMSTACK{}), O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsMSELECT{}))))
+          +isrng = O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsRANGE{})
           # `handle_after` -- rangeify.py:290-296 -- IS NOT A REFUSAL. Upstream REPLACES the AFTER
-          +isafter = M.mp_is(ar, n, O.OpsAFTER{})
+          +isafter = O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsAFTER{})
           # `to_define_global` (`rangeify.py:283-296`) DOES NOT NAME A STAGE AT ALL: A
-          +isref = Bool.or(M.mp_is(ar, n, O.OpsSTAGE{}), M.mp_is(ar, n, O.OpsCALL{}))
-          +alu = Bool.and(ispar, sk_alu(F.addrspace_of.param(O.Arena.arg(ar, n))))
+          +isref = Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsSTAGE{}), O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsCALL{}))
+          +alu = Bool.and(ispar, sk_alu(F.addrspace_of.param(O.Node.arg(O.Arena.node(ar, n)))))
           +addbuf = Bool.and(take, Bool.or(isbuf, Bool.or(isafter, Bool.and(ispar, Bool.not(alu)))))
           +refuse = Bool.and(take, Bool.or(isref, alu))
           +descend = Bool.and(take, Bool.not(Bool.or(isbuf, Bool.or(ispar, Bool.or(isrng, Bool.or(isafter, isref))))))
-          sk_walk(p, sk_todo(descend, O.Arena.srcs(ar, n), t),
+          sk_walk(p, sk_todo(descend, O.Node.src(O.Arena.node(ar, n)), t),
                   (ar, sk_addl(addbuf, n, bs), sk_addl(Bool.and(take, isrng), n, rs),
                    sk_addl(take, n, sn), Bool.or(bad, refuse)))
 
@@ -630,11 +630,11 @@ def sk_mset(hit: Bool, key: String, v: U32, +dv: Map<&2, U32>) -> Map<&2, U32>:
 # `after.buf_uop` IS `after.src[0]` (`ops.py:246`'s `buf_uop` arm reads the base), so debuf reads
 def sk_dbuf.of(isafter: Bool, +ar: O.Arena, i: U32, +b: U32) -> Maybe<&2, O.Found>:
   match isafter:
-    case True{} : debuf(ar, i, O.Arena.src0(ar, b))
+    case True{} : debuf(ar, i, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, b)), U32.to_nat(0)), 0))
     case False{}: debuf(ar, i, b)
 
 def sk_dbuf(+ar: O.Arena, i: U32, +b: U32) -> Maybe<&2, O.Found>:
-  sk_dbuf.of(M.mp_is(ar, b, O.OpsAFTER{}), ar, i, b)
+  sk_dbuf.of(O.eq_op(O.Node.op(O.Arena.node(ar, b)), O.OpsAFTER{}), ar, i, b)
 
 def sk_db.go(+bs: List<&2, U32>, +i: U32,
              acc: (O.Arena & Map<&2, U32> & Bool)) -> (O.Arena & Map<&2, U32> & Bool):
@@ -655,7 +655,7 @@ def sk_rg.go(+rs: List<&2, U32>, +i: U32,
     case Nil{}: acc
     case r <> t:
       (+ar, +dv, bad) = acc
-      +f = O.UOp.new(ar, O.OpsRANGE{}, M.mp_srcs(ar, r), O.ARange{[i], rf_axis(ar, r)}, rf_no_tag())
+      +f = O.UOp.new(ar, O.OpsRANGE{}, O.Node.src(O.Arena.node(ar, r)), O.ARange{[i], rf_axis(ar, r)}, rf_no_tag())
       sk_rg.go(t, U32.add(i, 1), (O.Found.ar(f), Map.set(&2, U32, dv, U32.show(r), O.Found.i(f)), bad))
 
 # `ret.sink(arg=KernelInfo()).call(*lctx.map.values())` -- rangeify.py:335. `UOp.sink` here
@@ -765,20 +765,20 @@ def rf_mops_en(ar: O.Arena) -> M.Hop: rf_foreign("prepare.py:82", ar, 0)
 
 # TABLE 7: `pm_const_buffer_folding` -- rangeify.py:115-129. NINE RULES: the three `pm_mops`
 def ct_6_casted(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsCAST{}), M.mp_nsrc_is(ar, self, 1))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsCAST{}), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1))
 
 # `allow_any_len`, so `UPat.__init__` (ops.py:1478-1481) sets `required_len = 1`
 def rf_ix_1src(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsINDEX{}), M.mp_nsrc_is(ar, self, 1))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsINDEX{}), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1))
 
 def ct_6_pat(+ar: O.Arena, +self: U32) -> Bool:
   Bool.and(rf_ix_1src(ar, self),
-           Bool.or(M.mp_is(ar, M.mp_src0(ar, self), O.OpsCONST{}),
-                   ct_6_casted(ar, M.mp_src0(ar, self))))
+           Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsCONST{}),
+                   ct_6_casted(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))))
 
 def ct_6.of(alt: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
   match alt:
-    case True{} : M.Hop{ar, M.mp_src0(ar, self)}
+    case True{} : M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
     case False{}: M.Hop{ar, 0}
 
 # INDEX over a CONST is exactly what `_mop_index` (prepare.py:67) builds, so the node is
@@ -790,7 +790,7 @@ def rf_stage_tail(+ar: O.Arena, b2: U32, idx: U32) -> Bool:
   O.eq_u32(O.Arena.src_from(ar, b2, 1), O.Arena.src_from(ar, idx, 1))
 
 def rf_same_tail(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, M.mp_src0(ar, self), O.OpsINDEX{}), rf_stage_tail(ar, self, M.mp_src0(ar, self)))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsINDEX{}), rf_stage_tail(ar, self, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))
 
 def rf_shape_empty.go(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
   match m:
@@ -813,10 +813,10 @@ def ct_3(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop: M.Hop{ar, 0}
 
 # ct_5: `b.const_like(c.val)` -- rangeify.py:120. The CLAIM is ported here (it was
 def ct_5_claim(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsSTAGE{}),
-           Bool.and(M.mp_nsrc_ge(ar, self, 1),
-                    Bool.or(M.mp_is(ar, M.mp_src0(ar, self), O.OpsCONST{}),
-                            ct_6_casted(ar, M.mp_src0(ar, self)))))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsSTAGE{}),
+           Bool.and(U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1),
+                    Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsCONST{}),
+                            ct_6_casted(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))))
 
 def ct_5(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop: M.Hop{ar, 0}
 
@@ -824,20 +824,20 @@ def ct_5(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop: M.Hop{ar, 0}
 def ct_7(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop: M.Hop{ar, 0}
 
 def ct_7_claim(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsINDEX{}),
-           Bool.and(M.mp_nsrc_ge(ar, self, 1),
-                    M.mp_is(ar, M.mp_src0(ar, self), O.OpsAFTER{})))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsINDEX{}),
+           Bool.and(U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1),
+                    O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsAFTER{})))
 
 # ct_8: the deviceless-mstack arm -- rangeify.py:127-128. the claim and the rebuild are
 def ct_8_claim(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsINDEX{}),
-           Bool.and(M.mp_nsrc_ge(ar, self, 1),
-                    M.mp_is(ar, M.mp_src0(ar, self), O.OpsMSTACK{})))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsINDEX{}),
+           Bool.and(U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1),
+                    O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsMSTACK{})))
 
 def ct_8.of(devless: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
   match devless:
-    case True{} : M.mp_replace(M.mp_op(ar, self), M.mp_arg(ar, self), ar, self,
-                               List.append(&2, U32, [M.mp_src(ar, M.mp_src0(ar, self), 0)], O.Arena.src_from(ar, self, 1)))
+    case True{} : M.mp_replace(O.Node.op(O.Arena.node(ar, self)), O.Node.arg(O.Arena.node(ar, self)), ar, self,
+                               List.append(&2, U32, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0)], O.Arena.src_from(ar, self, 1)))
     case False{}: M.Hop{ar, 0}
 
 def dev_none_shape(d: S.Dev) -> Bool: True{}
@@ -852,7 +852,7 @@ def rf_dev_is_none(+fx: F.Folded, +s: U32) -> Bool:
 
 def ct_8(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
   ct_8.of(Bool.and(ct_8_claim(ar, self),
-                   rf_dev_is_none(fx, M.mp_src(ar, M.mp_src0(ar, self), 0))), ar, self)
+                   rf_dev_is_none(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), U32.to_nat(0)), 0))), ar, self)
 
 def ct_dispatch.go(tag: U32, +fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
   match tag:
@@ -915,7 +915,7 @@ def fb_tbl.go(+ns: List<&2, U32>, +acc: List<&2, IX.IxRange>) -> List<&2, IX.IxR
 
 # THE SHAPE IS THE VALUE'S, NOT THE STAGE'S. `ops.py:360-362` gives a STAGE
 def fb_vdims(+ar: O.Arena, +tb: F.Table, +self: U32) -> List<&2, U32>:
-  IX.rr_dims(ar, tb, O.Arena.src0(ar, self))
+  IX.rr_dims(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))
 
 def fb_closed(+ar: O.Arena, +self: U32) -> U32:
   U32.from_nat(List.length(&2, U32, O.Arena.src_from(ar, self, 1)))
@@ -932,7 +932,7 @@ def fb_ok.guard(+ar: O.Arena, +tb: F.Table, +self: U32) -> Bool:
 def fb_mk.fin(p: (O.Arena & List<&2, IX.IxRange>), +self: U32, +dims: List<&2, U32>) -> M.Hop:
   (+ar, +es) = p
   +f = IX.ix_rg_node(O.AXIS_WEAK{}, ar, IX.ix_tbl_at(es, 0))
-  +st = O.UOp.new(O.Found.ar(f), O.OpsSTAGE{}, [O.Arena.src0(ar, self), O.Found.i(f)], O.ANone{}, O.TNone{})
+  +st = O.UOp.new(O.Found.ar(f), O.OpsSTAGE{}, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), O.Found.i(f)], O.ANone{}, O.TNone{})
   +sh = O.shape_arg_found(O.Found.ar(st), dims)
   M.mp_hit(O.UOp.new(O.Found.ar(sh), O.OpsRESHAPE{}, [O.Found.i(st), O.Found.i(sh)], O.ANone{}, O.TNone{}))
 
@@ -953,14 +953,14 @@ def rf_fb_collapse(two: Bool, +fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
     case False{}: fb_mk.pick(fb_ok.guard(ar, F.Folded.t(fx), self), fx, ar, self)
 
 def rf_fb_two(+ar: O.Arena, +self: U32) -> Bool:
-  U32.is_eq(M.mp_nsrc(ar, self), 2)
+  U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 2)
 
 def rf_fb_sym.one(ok: Bool, acc: Bool) -> Bool:
   match ok:
     case True{} : True{}
     case False{}: acc
 def rf_fb_symr(+ar: O.Arena, +r: U32) -> Bool:
-  Bool.and(M.mp_is(ar, r, O.OpsRANGE{}), Bool.not(M.mp_is(ar, M.mp_src0(ar, r), O.OpsCONST{})))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, r)), O.OpsRANGE{}), Bool.not(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(0)), 0))), O.OpsCONST{})))
 
 def rf_fb_sym.go(+ar: O.Arena, rs: List<&2, U32>, acc: Bool) -> Bool:
   match rs:
@@ -1003,11 +1003,11 @@ def fb_rewrite(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
 # TABLE 9: `to_define_global` -- rangeify.py:311-328. SEVEN RULES, and it is the one table
 def dg_3.of(alu: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
   match alu:
-    case True{} : M.Hop{ar, M.mp_src0(ar, self)}
+    case True{} : M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
     case False{}: M.Hop{ar, 0}
 
 def dg_3(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
-  dg_3.of(rf_addr_eq(fx, M.mp_src0(ar, self), S.Aalu{}), ar, self)
+  dg_3.of(rf_addr_eq(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), S.Aalu{}), ar, self)
 
 # dg_6: `renumber_range` -- rangeify.py:297, ported above. The dispatch threads
 def dg_6_of(n: U32) -> U32: n
@@ -1144,11 +1144,11 @@ def lb_rewrite(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
 # TABLE 11: `pm_add_buffers` -- rangeify.py:364-272. TEN RULES, the BIGGEST composition in
 def ab_7_src.go(is_rs: Bool, ar: O.Arena, x: U32) -> U32:
   match is_rs:
-    case True{} : M.mp_src0(ar, x)
+    case True{} : Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0)
     case False{}: x
 
 def ab_7_src(+ar: O.Arena, +x: U32) -> U32:
-  ab_7_src.go(M.mp_is(ar, x, O.OpsRESHAPE{}), ar, x)
+  ab_7_src.go(O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsRESHAPE{}), ar, x)
 
 def ab_7.one(ar: O.Arena, x: U32, acc: List<&2, U32>) -> List<&2, U32>:
   List.append(&2, U32, acc, [ab_7_src(ar, x)])
@@ -1159,19 +1159,19 @@ def ab_7_srcs.go(+ar: O.Arena, ss: List<&2, U32>, acc: List<&2, U32>) -> List<&2
     case x <> t: ab_7_srcs.go(ar, t, ab_7.one(ar, x, acc))
 
 def ab_7_srcs(+ar: O.Arena, self: U32) -> List<&2, U32>:
-  ab_7_srcs.go(ar, M.mp_srcs(ar, self), Nil{})
+  ab_7_srcs.go(ar, O.Node.src(O.Arena.node(ar, self)), Nil{})
 
 def ab_7(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
-  M.mp_replace(M.mp_op(ar, self), M.mp_arg(ar, self), ar, self, ab_7_srcs(ar, self))
+  M.mp_replace(O.Node.op(O.Arena.node(ar, self)), O.Node.arg(O.Arena.node(ar, self)), ar, self, ab_7_srcs(ar, self))
 
 def rf_is_invalid_const(ar: O.Arena, x: U32) -> Bool:
-  O.eq_arg(M.mp_arg(ar, x), O.APy{O.CInvalid{}})
+  O.eq_arg(O.Node.arg(O.Arena.node(ar, x)), O.APy{O.CInvalid{}})
 
 def ab_8.pat(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsSTORE{}),
-           Bool.and(M.mp_nsrc_is(ar, self, 2),
-                    Bool.and(M.mp_is(ar, M.mp_src(ar, self, 1), O.OpsCONST{}),
-                             rf_is_invalid_const(ar, M.mp_src(ar, self, 1)))))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsSTORE{}),
+           Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 2),
+                    Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), O.OpsCONST{}),
+                             rf_is_invalid_const(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)))))
 
 def ab_8.of(pat: Bool, +ar: O.Arena) -> M.Hop:
   match pat:
@@ -1185,16 +1185,16 @@ def ab_8(+fx: F.Folded, +ar: O.Arena, self: U32) -> M.Hop:
 def ab_4(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop: M.Hop{ar, 0}
 
 def ab_4_claim(+ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsSTAGE{}), M.mp_nsrc_is(ar, self, 2))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsSTAGE{}), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 2))
 
 # ab_5: the weak-cast INDEX arm -- rangeify.py:259-260. NOT PORTED as a rewrite
 def ab_5_cast(+fx: F.Folded, +ar: O.Arena, +c: U32) -> Bool:
-  Bool.and(M.mp_is(ar, c, O.OpsCAST{}),
-           Bool.and(M.mp_nsrc_is(ar, c, 1), rf_weak_dt(fx, c)))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, c)), O.OpsCAST{}),
+           Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, c)))), 1), rf_weak_dt(fx, c)))
 
 def ab_5_claim(+fx: F.Folded, +ar: O.Arena, +self: U32) -> Bool:
-  Bool.and(M.mp_is(ar, self, O.OpsINDEX{}),
-           Bool.and(M.mp_nsrc_ge(ar, self, 1), ab_5_cast(fx, ar, M.mp_src0(ar, self))))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsINDEX{}),
+           Bool.and(U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1), ab_5_cast(fx, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))))
 
 def ab_5(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop: M.Hop{ar, 0}
 
@@ -1289,18 +1289,18 @@ def g_buf(slot: U32, n: U32, a: S.Addr) -> O.Arena:
 def g_c(v: H.I64) -> O.Const: O.CInt{v}
 
 def g() -> G:
-  +c0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(0)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
-  +c2 = O.UOp.const(O.Found.ar(c1), O.CInt{H.i64_of_i32(2)})
-  +c4 = O.UOp.const(O.Found.ar(c2), O.CInt{H.i64_of_i32(4)})
-  +sp = O.UOp.special(O.Found.ar(c4), O.Found.i(c4), "0")
+  +c0 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c2 = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
+  +c4 = O.UOp.new(O.Found.ar(c2), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
+  +sp = O.UOp.new(O.Found.ar(c4), O.OpsSPECIAL{}, [O.Found.i(c4)], O.AStr{"0"}, O.TNone{})
   # A BUFFER'S SRC IS ONE SIZE CONST AND NOT A SPECIAL. `UOp._buffer` (ops.py:831) is
   +b4 = O.UOp.new(O.Found.ar(sp), O.OpsBUFFER{}, [O.Found.i(c4)],
                   O.AParam{g_psize(0, S.AGlobal{})}, O.TNone{})
   +bx = O.UOp.new(O.Found.ar(b4), O.OpsBUFFER{}, [O.Found.i(c4)],
                   O.AParam{g_psize(1, S.AGlobal{})}, O.TNone{})
-  +r0 = O.UOp.range_end(O.Found.ar(bx), O.Found.i(c4), [0], O.AXIS_WEAK{})
-  +r1 = O.UOp.range_end(O.Found.ar(r0), O.Found.i(c4), [1], O.AXIS_WEAK{})
+  +r0 = O.UOp.new.shp(O.Found.ar(bx), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[0], O.AXIS_WEAK{}}, O.TNone{}, 0)
+  +r1 = O.UOp.new.shp(O.Found.ar(r0), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[1], O.AXIS_WEAK{}}, O.TNone{}, 0)
   +n0 = O.UOp.new(O.Found.ar(r1), O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{})
   +nx = O.UOp.new(O.Found.ar(n0), O.OpsNOOP{}, [O.Found.i(c0)], O.ANone{}, O.TNone{})
   +e0 = O.UOp.new(O.Found.ar(nx), O.OpsEND{}, [O.Found.i(n0)], O.ANone{}, O.TNone{})
@@ -1371,7 +1371,7 @@ def g() -> G:
                      O.ANone{}, O.TNone{})
   +ct7a = O.UOp.new(O.Found.ar(ct8r0), O.OpsINDEX{}, [O.Found.i(af)], O.ANone{}, O.TNone{})
   +ct7b = O.UOp.new(O.Found.ar(ct7a), O.OpsINDEX{}, [O.Found.i(r0), O.Found.i(af)], O.ANone{}, O.TNone{})
-  +rgd = O.UOp.range_end(O.Found.ar(ct7b), O.Found.i(c4), [2], O.AXIS_DEVICE{})
+  +rgd = O.UOp.new.shp(O.Found.ar(ct7b), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[2], O.AXIS_DEVICE{}}, O.TNone{}, 0)
   +rgt = rf_rtag.found(O.Found.ar(rgd), O.Found.i(rgd), rf_empty_tag())
   G{F.folded(O.Found.ar(rgt)),
     [O.Found.i(c0), O.Found.i(c1), O.Found.i(c2), O.Found.i(c4), O.Found.i(sp),
@@ -1469,7 +1469,7 @@ def ren_axis0.go(a: O.Arg) -> U32:
     case _: 0
 
 def ren_axis0(+n: U32, +ar: O.Arena, +self: U32) -> U32:
-  ren_axis0.go(M.mp_arg(M.hop_ar(rf_renumber(ar, self, n)), M.hop_ix(rf_renumber(ar, self, n))))
+  ren_axis0.go(O.Node.arg(O.Arena.node(M.hop_ar(rf_renumber(ar, self, n)), M.hop_ix(rf_renumber(ar, self, n)))))
 
 def claim.one(ok: Bool, acc: U32) -> U32:
   match ok:
@@ -1512,9 +1512,9 @@ def claim_full(ts: List<&2, O.PMEntry>, fx: F.Folded, ar: O.Arena, self: U32) ->
 def srcops.go(+ar: O.Arena, ss: List<&2, U32>, acc: String) -> String:
   match ss:
     case Nil{}     : acc
-    case +x <> t  : srcops.go(ar, t, String.concat([acc, ".", U32.show(O.Ops.value(M.mp_op(ar, x)))]))
+    case +x <> t  : srcops.go(ar, t, String.concat([acc, ".", U32.show(O.Ops.value(O.Node.op(O.Arena.node(ar, x))))]))
 
-def srcops_n(+ar: O.Arena, self: U32) -> String: srcops.go(ar, M.mp_srcs(ar, self), "")
+def srcops_n(+ar: O.Arena, self: U32) -> String: srcops.go(ar, O.Node.src(O.Arena.node(ar, self)), "")
 
 def hop_srcops(+r: M.Hop) -> String: srcops_n(M.hop_ar(r), M.hop_ix(r))
 
@@ -1532,7 +1532,7 @@ def ct_src.of(tag: U32, mop: Bool, tail: Bool, cvar: Bool, cvar2: Bool, after: B
 
 def ct_src_n(tag: U32, +ar: O.Arena, +ix: U32) -> Bool:
   ct_src.of(tag,
-            O.GroupOp.movement(M.mp_op(ar, M.mp_src0(ar, ix))),
+            O.GroupOp.movement(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, ix)), U32.to_nat(0)), 0)))),
             rf_same_tail(ar, ix),
             ct_5_claim(ar, ix),
             ct_6_pat(ar, ix),
@@ -1553,7 +1553,7 @@ def claim_ct.go(rs: List<&2, O.PMEntry>, +ar: O.Arena, +ix: U32, acc: U32) -> U3
 
 def ct_claim_n(ts: List<&2, O.PMEntry>, ar: O.Arena, ix: U32) -> U32: claim_ct.go(ts, ar, ix, 0)
 
-def ct8_arg(+r: M.Hop) -> O.Arg: M.mp_arg(M.hop_ar(r), M.hop_ix(r))
+def ct8_arg(+r: M.Hop) -> O.Arg: O.Node.arg(O.Arena.node(M.hop_ar(r), M.hop_ix(r)))
 
 def ct8_axis.go(a: O.Arg) -> O.AxisType:
   match a:
@@ -1640,7 +1640,7 @@ def Eng.fx(+e: Eng) -> F.Folded:
 
 def eng_fresh(+e: Eng) -> Eng: Eng{Eng.ar(e), Nil{}, Eng.fx(e)}
 
-def eng_fuel(+ar: O.Arena) -> Nat: U32.to_nat(U32.add(O.Arena.next(ar), 4))
+def eng_fuel(+ar: O.Arena) -> Nat: U32.to_nat(U32.add(O.Arena.n(ar), 4))
 
 def eng_hop_ar(+h: M.Hop) -> O.Arena:
   match h:
@@ -1688,7 +1688,7 @@ def eng_fix.go(fuel: Nat, +st: Stg, +fx: F.Folded, +ar: O.Arena, +self: U32, fir
       match fired:
         case True{}:
           +a = eng_hop_ar(h)
-          +fx2 = F.folded.from(a, F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
+          +fx2 = F.folded.from(a, F.Folded.t(fx), O.Arena.n(F.Folded.ar(fx)))
           +h2 = eng_apply(st, fx2, a, ix)
           eng_fix.go(p, st, fx2, a, ix, Bool.not(U32.is_eq(eng_hop_ix(h2), 0)), eng_hop_ix(h2), h2, h)
         case False{}: last
@@ -1722,12 +1722,12 @@ def eng_node(st: Stg, +e: Eng, +n: U32) -> Eng:
   +rep = Eng.rep(e)
   +fx = Eng.fx(e)
   +cur = rep_get(rep, n)
-  +srcs = eng_srcs.go(rep, O.Arena.srcs(ar, cur), Nil{})
-  +f = O.UOp.new(ar, O.Arena.op(ar, cur), srcs, O.Arena.arg(ar, cur), O.Arena.tag(ar, cur))
-  +fx1 = F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
+  +srcs = eng_srcs.go(rep, O.Node.src(O.Arena.node(ar, cur)), Nil{})
+  +f = O.UOp.new(ar, O.Node.op(O.Arena.node(ar, cur)), srcs, O.Node.arg(O.Arena.node(ar, cur)), O.Node.tag(O.Arena.node(ar, cur)))
+  +fx1 = F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.n(F.Folded.ar(fx)))
   +e1 = eng_put(e, n, M.Hop{O.Found.ar(f), O.Found.i(f)}, fx1)
   +h = eng_fix(st, fx1, O.Found.ar(f), O.Found.i(f))
-  +fx2 = F.folded.from(eng_hop_ar(h), F.Folded.t(fx1), O.Arena.next(F.Folded.ar(fx1)))
+  +fx2 = F.folded.from(eng_hop_ar(h), F.Folded.t(fx1), O.Arena.n(F.Folded.ar(fx1)))
   eng_put(e1, n, h, fx2)
 
 def eng_sweep(ns: List<&2, U32>, +st: Stg, +e: Eng) -> Eng:
@@ -1742,7 +1742,7 @@ def eng_range.go(ns: List<&2, Nat>, acc: List<&2, U32>) -> List<&2, U32>:
 
 # is one of them. CPython does not enter a CALL's body unless `enter_calls` (`ops.py:298`,
 def eng_run(st: Stg, +ar: O.Arena, root: U32) -> Eng:
-  eng_sweep(O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, root), st,
+  eng_sweep(O.toposort(O.Arena.budget(ar), ar, O.Topo{Nil{}, List.append(&2, O.Frame, Nil{}, [O.Frame{root, False{}}]), False{}}), st,
     eng_fresh(Eng{ar, Nil{}, F.folded(ar)}))
 
 # THE COUNT of the nodes a stage MOVED.
@@ -1791,11 +1791,11 @@ def eng_argkey(+ar: O.Arena, +self: U32, a: O.Arg) -> String:
 def eng_src_names.go(+ar: O.Arena, ss: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match ss:
     case Nil{}: acc
-    case s <> t: eng_src_names.go(ar, t, List.append(&2, String, acc, [eng_op_name(M.mp_op(ar, s))]))
+    case s <> t: eng_src_names.go(ar, t, List.append(&2, String, acc, [eng_op_name(O.Node.op(O.Arena.node(ar, s)))]))
 
 def eng_node_str(+ar: O.Arena, +n: U32) -> String:
-  String.concat([eng_op_name(M.mp_op(ar, n)), ":", eng_argkey(ar, n, M.mp_arg(ar, n)), ":",
-                 String.join(eng_src_names.go(ar, O.Arena.srcs(ar, n), Nil{}), ",")])
+  String.concat([eng_op_name(O.Node.op(O.Arena.node(ar, n))), ":", eng_argkey(ar, n, O.Node.arg(O.Arena.node(ar, n))), ":",
+                 String.join(eng_src_names.go(ar, O.Node.src(O.Arena.node(ar, n)), Nil{}), ",")])
 
 def eng_dump.mark(+seen: List<&2, U32>, n: U32, s: Bool) -> List<&2, U32>:
   match s:
@@ -1821,7 +1821,7 @@ def eng_dump.go(fuel: Nat, todo: List<&2, U32>, +ar: O.Arena, +seen: List<&2, U3
         case n <> t:
           +nn = n
           +s = List.contains(U32, U32.is_eq, seen, nn)
-          eng_dump.go(p, eng_dump.push(seen, nn, s, t, O.Arena.srcs(ar, nn)), ar,
+          eng_dump.go(p, eng_dump.push(seen, nn, s, t, O.Node.src(O.Arena.node(ar, nn))), ar,
                       eng_dump.mark(seen, nn, s), nn, eng_dump.emit(nn, s, acc, ar))
 
 def eng_dump(+ar: O.Arena, +root: U32) -> String:
@@ -1829,8 +1829,8 @@ def eng_dump(+ar: O.Arena, +root: U32) -> String:
 
 
 def efx_a() -> G:
-  +c0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(0)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(1)})
+  +c0 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   +ci = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CInvalid{}}, O.TNone{})
   +n0 = O.UOp.new(O.Found.ar(ci), O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{})
   +e0 = O.UOp.new(O.Found.ar(n0), O.OpsEND{}, [O.Found.i(n0)], O.ANone{}, O.TNone{})
@@ -1852,7 +1852,7 @@ def efx_a() -> G:
     O.Found.i(sts), O.Found.i(sti), O.Found.i(afn), O.Found.i(top)]}
 
 def efx_b() -> G:
-  +c1 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
+  +c1 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
   +ci = O.UOp.new(O.Found.ar(c1), O.OpsCONST{}, Nil{}, O.APy{O.CInvalid{}}, O.TNone{})
   +n0 = O.UOp.new(O.Found.ar(ci), O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{})
   +e0 = O.UOp.new(O.Found.ar(n0), O.OpsEND{}, [O.Found.i(n0)], O.ANone{}, O.TNone{})
@@ -1949,11 +1949,11 @@ def rr_op_name(op: O.Op) -> String:
 def rr_src_names.go(+ar: O.Arena, ss: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match ss:
     case Nil{}: acc
-    case s <> t: rr_src_names.go(ar, t, List.append(&2, String, acc, [rr_op_name(O.Arena.op(ar, s))]))
+    case s <> t: rr_src_names.go(ar, t, List.append(&2, String, acc, [rr_op_name(O.Node.op(O.Arena.node(ar, s)))]))
 
 def rr_node_str(+ar: O.Arena, +n: U32) -> String:
-  String.concat([rr_op_name(O.Arena.op(ar, n)), ":", RZ.rz_argkey(ar, n), ":",
-                 String.join(rr_src_names.go(ar, O.Arena.srcs(ar, n), Nil{}), ",")])
+  String.concat([rr_op_name(O.Node.op(O.Arena.node(ar, n))), ":", RZ.rz_argkey(ar, n), ":",
+                 String.join(rr_src_names.go(ar, O.Node.src(O.Arena.node(ar, n)), Nil{}), ",")])
 
 # own `dump` (`eng-oracle.py:79`) and NOT the port's `eng_dump` (a BFS). The
 def rr_dump.go(fuel: Nat, todo: List<&2, U32>, +ar: O.Arena, +seen: List<&2, U32>, +n: U32,
@@ -1965,7 +1965,7 @@ def rr_dump.go(fuel: Nat, todo: List<&2, U32>, +ar: O.Arena, +seen: List<&2, U32
         case Nil{}: acc
         case +x <> t:
           +s = List.contains(U32, U32.is_eq, seen, x)
-          rr_dump.go(p, List.concat(&2, U32, [t, O.Arena.srcs(ar, x)]), ar,
+          rr_dump.go(p, List.concat(&2, U32, [t, O.Node.src(O.Arena.node(ar, x))]), ar,
                      Bool.pick(List<&2, U32>, s, seen, List.append(&2, U32, seen, [x])),
                      x,
                      Bool.pick(List<&2, String>, s, acc,
@@ -1976,11 +1976,11 @@ def rr_dump(+ar: O.Arena, +root: U32) -> String:
 
 # 2. THE REALIZE MAP -- `pm_generate_realize_map` (`indexing.py:45-54`), FOUR
 def rr_war(+ar: O.Arena, +u: U32) -> Bool:
-  IX.ix_war_hit(ar, O.Arena.src0(ar, u), O.Arena.src(ar, u, 1))
+  IX.ix_war_hit(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))
 
 # RULE 3's BODY: `ctx.realize_map[src] = None` (`indexing.py:35`). IT IS GATED
 def rr_war_real(+ar: O.Arena, u: U32) -> List<&2, IX.IxReal>:
-  [IX.realize(O.Arena.src(ar, u, 1))]
+  [IX.realize(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))]
 
 # RULE 0's BODY: `ix_realize_custom` (`indexing.bend:1010` symbol=ix_realize_custom).
 def rr_call_real(+ar: O.Arena, u: U32) -> List<&2, IX.IxReal>:
@@ -2000,18 +2000,18 @@ def rr_store_entries(+ar: O.Arena, +u: U32) -> List<&2, IX.IxReal>:
     rr_store_real(ar, u))
 
 def rr_is_store(+ar: O.Arena, u: U32) -> Bool:
-  O.eq_op(O.Arena.op(ar, u), O.OpsSTORE{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsSTORE{})
 
 def rr_is_call(+ar: O.Arena, u: U32) -> Bool:
-  O.eq_op(O.Arena.op(ar, u), O.OpsCALL{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsCALL{})
 
 def rr_is_mstack(+ar: O.Arena, +u: U32) -> Bool:
-  Bool.or(O.eq_op(O.Arena.op(ar, u), O.OpsMSELECT{}),
-          O.eq_op(O.Arena.op(ar, u), O.OpsMSTACK{}))
+  Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsMSELECT{}),
+          O.eq_op(O.Node.op(O.Arena.node(ar, u)), O.OpsMSTACK{}))
 
 def rr_call_is_custom(+ar: O.Arena, +u: U32) -> Bool:
-  Bool.or(O.eq_op(O.Arena.op(ar, O.Arena.src0(ar, u)), O.OpsSINK{}),
-          O.eq_op(O.Arena.op(ar, O.Arena.src0(ar, u)), O.OpsPROGRAM{}))
+  Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), O.OpsSINK{}),
+          O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), O.OpsPROGRAM{}))
 
 # (`indexing.py:36-37`) AND THE REALIZED NODE IS WHERE UPSTREAM SEEDS THE PROPAGATION
 def rr_realize_one(+ar: O.Arena, +u: U32) -> List<&2, IX.IxReal>:
@@ -2113,7 +2113,7 @@ def rr_cons.go(+topo: List<&2, U32>, +ar: O.Arena, +x: U32, +acc: List<&2, U32>)
   match topo:
     case Nil{}: acc
     case c <> t:
-      +ds = rr_dsrcs(ar, O.Arena.op(ar, c), O.Arena.srcs(ar, c))
+      +ds = rr_dsrcs(ar, O.Node.op(O.Arena.node(ar, c)), O.Node.src(O.Arena.node(ar, c)))
       rr_cons.go(t, ar, x,
         Bool.pick(List<&2, U32>, List.contains(U32, U32.is_eq, ds, x),
                   List.append(&2, U32, acc, [c]), acc))
@@ -2193,9 +2193,9 @@ def rr_new.all(+ds: List<&2, U32>, +tbl: List<&2, IX.IxRange>, +acc: List<&2, U3
       +n = rr_new.one(IX.ix_nr_is_one(e), e, tbl)
       rr_new.all(t, RrRs.tbl(n), List.append(&2, U32, acc, RrRs.rs(n)))
 
-def rr_is_after(+ar: O.Arena, +x: U32) -> Bool: O.eq_op(O.Arena.op(ar, x), O.OpsAFTER{})
-def rr_is_reduce(+ar: O.Arena, +x: U32) -> Bool: O.eq_op(O.Arena.op(ar, x), O.OpsREDUCE{})
-def rr_is_stack(+ar: O.Arena, +x: U32) -> Bool: O.eq_op(O.Arena.op(ar, x), O.OpsSTACK{})
+def rr_is_after(+ar: O.Arena, +x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsAFTER{})
+def rr_is_reduce(+ar: O.Arena, +x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsREDUCE{})
+def rr_is_stack(+ar: O.Arena, +x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsSTACK{})
 
 # `indexing.py:202-208`: no ranges on calls, afters, mstacks and mselects.
 def rr_skip(+ar: O.Arena, +x: U32) -> Bool:
@@ -2203,7 +2203,7 @@ def rr_skip(+ar: O.Arena, +x: U32) -> Bool:
 
 # `GroupOp.Elementwise.union({Ops.REDUCE})` -- `indexing.py:264`.
 def rr_is_elemwise(+ar: O.Arena, +x: U32) -> Bool:
-  Bool.or(O.GroupOp.elementwise(O.Arena.op(ar, x)), rr_is_reduce(ar, x))
+  Bool.or(O.GroupOp.elementwise(O.Node.op(O.Arena.node(ar, x))), rr_is_reduce(ar, x))
 
 # 4f. THE AXES. `realize_map[x] = list(range(len(x.shape)))` (`indexing.py:231`)
 
@@ -2239,7 +2239,7 @@ def rr_ended_one.bcast(bc: Bool, +ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +c:
 def rr_ended_one(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +c: U32, +x: U32,
                  has: Maybe<&2, IX.IxRngs>) -> List<&2, U32>:
   match has:
-    case Some{e}: rr_ended_one.bcast(O.GroupOp.broadcastable(O.Arena.op(ar, c)), ar, tb, ctx, c, x, e)
+    case Some{e}: rr_ended_one.bcast(O.GroupOp.broadcastable(O.Node.op(O.Arena.node(ar, c))), ar, tb, ctx, c, x, e)
     case _: Nil{}
 
 def rr_ended.go(+cs: List<&2, U32>, +ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +x: U32,
@@ -2277,7 +2277,7 @@ def rr_cons_rngs(+ctx: IX.IxCtx, +cs: List<&2, U32>) -> List<&2, U32>:
 # ONE CONSUMER's RANGES: `broadcast_rngs(c, x, rctx.range_map[c][0])`.
 def rr_one_rngs.of(m: Maybe<&2, IX.IxRngs>, +ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +c: U32, +x: U32) -> List<&2, U32>:
   match m:
-    case Some{e}: IX.broadcast_rngs(O.Arena.op(ar, c), IX.rr_dims(ar, tb, x), IX.rr_dims(ar, tb, c), IX.IxRngs.inp(e))
+    case Some{e}: IX.broadcast_rngs(O.Node.op(O.Arena.node(ar, c)), IX.rr_dims(ar, tb, x), IX.rr_dims(ar, tb, c), IX.IxRngs.inp(e))
     case _: Nil{}
 
 def rr_one_rngs(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +c: U32, +x: U32) -> List<&2, U32>:
@@ -2353,7 +2353,7 @@ def rr_marg.of2(m: Maybe<&2, List<&2, U32>>) -> List<&2, U32>:
 
 # `UOp(op, src=(self,)+UOp.sink(*usrcs).simplify().src)` (ops.py:790-791), so the target
 def rr_dim_of(+ar: O.Arena, +n: U32) -> U32:
-  Maybe.default(&2, U32, O.ParamArg.size.const(O.Arena.arg(ar, n)), 0)
+  Maybe.default(&2, U32, O.ParamArg.size.const(O.Node.arg(O.Arena.node(ar, n))), 0)
 
 def rr_stack_dims.go(+ar: O.Arena, +ss: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
@@ -2366,8 +2366,8 @@ def rr_marg.op(op: O.Op, +ar: O.Arena, +n: U32) -> List<&2, U32>:
     case _: [rr_dim_of(ar, n)]
 
 def rr_marg.src(+ar: O.Arena, +x: U32) -> List<&2, U32>:
-  +n = O.Arena.src(ar, x, 1)
-  rr_marg.op(O.Arena.op(ar, n), ar, n)
+  +n = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(1)), 0)
+  rr_marg.op(O.Node.op(O.Arena.node(ar, n)), ar, n)
 
 def rr_marg.fb(m: Maybe<&2, List<&2, U32>>, +ar: O.Arena, +x: U32) -> List<&2, U32>:
   match m:
@@ -2375,7 +2375,7 @@ def rr_marg.fb(m: Maybe<&2, List<&2, U32>>, +ar: O.Arena, +x: U32) -> List<&2, U
     case _: rr_marg.src(ar, x)
 
 def rr_marg(+ar: O.Arena, +x: U32) -> List<&2, U32>:
-  rr_marg.fb(rr_marg.of(O.Arena.arg(ar, x)), ar, x)
+  rr_marg.fb(rr_marg.of(O.Node.arg(O.Arena.node(ar, x))), ar, x)
 
 # a,(off,_) in zip(rngs, arg))` (indexing.py:166). ONE ADD, and it needs no `valid` --
 def rr_shr.zs.go(+offs: List<&2, U32>, +acc: List<&2, Bool>) -> List<&2, Bool>:
@@ -2403,7 +2403,7 @@ def rr_shr.go(+ps: List<&2, U32>, +offs: List<&2, U32>, +zs: List<&2, Bool>, +ar
                 case False{}:
                   +f = IX.ix_rg_node(O.AXIS_WEAK{}, ar, IX.ix_tbl_at(tbl, pos))
                   +c = O.UOp.cconst(O.Found.ar(f), O.CInt{H.i64_of_i32(o)}, S.int32())
-                  +d = O.UOp.alu(O.Found.ar(c), O.OpsADD{}, [O.Found.i(f), O.Found.i(c)])
+                  +d = O.UOp.new(O.Found.ar(c), O.OpsADD{}, [O.Found.i(f), O.Found.i(c)], O.ANone{}, O.TNone{})
                   rr_shr.go(pt, ot, zt, O.Found.ar(d), tbl,
                             List.append(&2, IX.IxRange, acc, [IX.ix_rg_n(O.Found.i(d))]))
 
@@ -2416,13 +2416,13 @@ def rr_pad.cst(+ar: O.Arena, v: U32) -> O.Found:
   O.UOp.cconst(ar, O.CInt{H.i64_of_i32(v)}, S.int32())
 
 def rr_pad.invalid(+ar: O.Arena) -> O.Found:
-  O.UOp.const(ar, O.CInvalid{})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInvalid{}}, O.TNone{})
 
 # THE `r >= off` HALF: `NOT (r < off)`, AS UPSTREAM WRITES IT.
 def rr_pad.ge(+ar: O.Arena, +r: U32, +off: U32) -> O.Found:
-  +nlt = O.UOp.alu(ar, O.OpsCMPLT{}, [r, off])
-  +fb = O.UOp.const(O.Found.ar(nlt), O.CBool{False{}})
-  O.UOp.alu(O.Found.ar(fb), O.OpsCMPEQ{}, [O.Found.i(nlt), O.Found.i(fb)])
+  +nlt = O.UOp.new(ar, O.OpsCMPLT{}, [r, off], O.ANone{}, O.TNone{})
+  +fb = O.UOp.new(O.Found.ar(nlt), O.OpsCONST{}, Nil{}, O.APy{O.CBool{False{}}}, O.TNone{})
+  O.UOp.new(O.Found.ar(fb), O.OpsCMPEQ{}, [O.Found.i(nlt), O.Found.i(fb)], O.ANone{}, O.TNone{})
 
 # ONE AXIS OF THE PAD ARM. `keep` IS UPSTREAM's `(sz == sh and off == 0)`.
 def rr_pad.arm(keep: Bool, +ar: O.Arena, +pos: U32, +o: U32, +e: U32, +sh: U32,
@@ -2434,13 +2434,13 @@ def rr_pad.arm(keep: Bool, +ar: O.Arena, +pos: U32, +o: U32, +e: U32, +sh: U32,
       +n = O.Found.i(f)
       +c0 = rr_pad.cst(O.Found.ar(f), o)
       +ch = rr_pad.cst(O.Found.ar(c0), sh)
-      +hi = O.UOp.alu(O.Found.ar(ch), O.OpsADD{}, [O.Found.i(ch), O.Found.i(c0)])
-      +lo = O.UOp.alu(O.Found.ar(hi), O.OpsSUB{}, [n, O.Found.i(c0)])
-      +lt = O.UOp.alu(O.Found.ar(lo), O.OpsCMPLT{}, [n, O.Found.i(hi)])
+      +hi = O.UOp.new(O.Found.ar(ch), O.OpsADD{}, [O.Found.i(ch), O.Found.i(c0)], O.ANone{}, O.TNone{})
+      +lo = O.UOp.new(O.Found.ar(hi), O.OpsSUB{}, [n, O.Found.i(c0)], O.ANone{}, O.TNone{})
+      +lt = O.UOp.new(O.Found.ar(lo), O.OpsCMPLT{}, [n, O.Found.i(hi)], O.ANone{}, O.TNone{})
       +ge = rr_pad.ge(O.Found.ar(lt), n, O.Found.i(c0))
-      +cnd = O.UOp.alu(O.Found.ar(ge), O.OpsAND{}, [O.Found.i(ge), O.Found.i(lt)])
+      +cnd = O.UOp.new(O.Found.ar(ge), O.OpsAND{}, [O.Found.i(ge), O.Found.i(lt)], O.ANone{}, O.TNone{})
       +inv = rr_pad.invalid(O.Found.ar(cnd))
-      +v = O.UOp.valid_of(O.Found.ar(inv), O.Found.i(lo), O.Found.i(inv), O.Found.i(cnd))
+      +v = O.UOp.new(O.Found.ar(inv), O.OpsWHERE{}, [O.Found.i(cnd), O.Found.i(lo), O.Found.i(inv)], O.ANone{}, O.TNone{})
       (O.Found.ar(v), List.append(&2, IX.IxRange, acc, [IX.ix_rg_n(O.Found.i(v))]))
 
 # THE IDENTITY TEST, AS UPSTREAM WRITES IT: `sz == sh and off == 0`.
@@ -2470,15 +2470,15 @@ def rr_pad.go(+ps: List<&2, U32>, +offs: List<&2, U32>, +ends: List<&2, U32>,
 def rr_pad(+ar: O.Arena, +tb: F.Table, +x: U32, +out: List<&2, U32>,
            +tbl: List<&2, IX.IxRange>) -> (O.Arena & List<&2, IX.IxRange>):
   +offs = rr_marg(ar, x)
-  +ends = MX.mxm_as_shape(ar, O.Arena.src(ar, x, 2))
-  +dims = IX.rr_dims(ar, tb, O.Arena.src0(ar, x))
+  +ends = MX.mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(2)), 0))
+  +dims = IX.rr_dims(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0))
   rr_pad.go(out, offs, ends, dims, (ar, Nil{}), tbl)
 
 def rr_mvx(op: O.Op, +ar: O.Arena, +tb: F.Table, +x: U32, +arg: List<&2, U32>, +out: List<&2, U32>, +tbl: List<&2, IX.IxRange>) -> (O.Arena & List<&2, IX.IxRange>):
   match op:
     case O.OpsPERMUTE{}: (ar, IX.rr_ents.go(IX.ix_mv_permute(arg, out), tbl, Nil{}))
     case O.OpsEXPAND{} : (ar, IX.rr_ents.go(IX.ix_mv_expand(arg, out), tbl, Nil{}))
-    case O.OpsRESHAPE{}: IX.rr_reshape(ar, IX.rr_dims(ar, tb, O.Arena.src0(ar, x)), arg, out, tbl)
+    case O.OpsRESHAPE{}: IX.rr_reshape(ar, IX.rr_dims(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0)), arg, out, tbl)
     case O.OpsSHRINK{} : rr_shrink(ar, x, out, tbl)
     case O.OpsPAD{}    : rr_pad(ar, tb, x, out, tbl)
     case _: (ar, IX.rr_ents.go(out, tbl, Nil{}))
@@ -2521,11 +2521,11 @@ def rr_p0(+ar: O.Arena, +tb: F.Table, +rev: List<&2, U32>, +m: RrMap, +x: U32) -
 # (`ops.py:118-121` is the DTYPE group; the shape arm is the dst's) -- so reading the dst's own
 def rr_p1.shape.go(isstore: Bool, +ar: O.Arena, +tb: F.Table, +x: U32) -> List<&2, U32>:
   match isstore:
-    case True{}: IX.rr_dims(ar, tb, O.Arena.src0(ar, x))
+    case True{}: IX.rr_dims(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0))
     case False{}: IX.rr_dims(ar, tb, x)
 
 def rr_p1.shape(+ar: O.Arena, +tb: F.Table, +x: U32) -> List<&2, U32>:
-  rr_p1.shape.go(O.eq_op(O.Arena.op(ar, x), O.OpsSTORE{}), ar, tb, x)
+  rr_p1.shape.go(O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsSTORE{}), ar, tb, x)
 
 def rr_p1.real(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +m: RrMap, +x: U32) -> RrMap:
   +shape = rr_p1.shape(ar, tb, x)
@@ -2598,7 +2598,7 @@ def rr_p3.exp.go(isexp: Bool, +ar: O.Arena, +tbl: List<&2, IX.IxRange>, +out: Li
     case False{}: False{}
 
 def rr_p3.exp(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +m: RrMap, +x: U32) -> Bool:
-  rr_p3.exp.go(O.eq_op(O.Arena.op(ar, x), O.OpsEXPAND{}), ar, tbl, RrMap.out(m), x)
+  rr_p3.exp.go(O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsEXPAND{}), ar, tbl, RrMap.out(m), x)
 
 def rr_p3(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +m: RrMap, +x: U32) -> RrMap:
   RrMap.put(m, RrMap.out(m), RrMap.inp(m),
@@ -2626,13 +2626,13 @@ def rr_p4.move.of(p: (O.Arena & List<&2, IX.IxRange>), isstack: Bool, +m: RrMap,
 
 def rr_p4.move(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +m: RrMap, +x: U32) -> (O.Arena & RrMap):
   +out = RrMap.out(m)
-  +op = O.Arena.op(ar, x)
+  +op = O.Node.op(O.Arena.node(ar, x))
   +arg = rr_marg(ar, x)
   rr_p4.move.of(rr_mvx(op, ar, tb, x, arg, out, RrMap.tbl(m)), rr_is_stack(ar, x), m, out)
 
 def rr_p4.reduce(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +m: RrMap, +x: U32) -> RrMap:
-  +n = rr_new.all(List.take(&2, U32, IX.rr_dims(ar, tb, O.Arena.src0(ar, x)),
-                            U32.to_nat(rr_reduce_n.of(O.Arena.arg(ar, x)))),
+  +n = rr_new.all(List.take(&2, U32, IX.rr_dims(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0)),
+                            U32.to_nat(rr_reduce_n.of(O.Node.arg(O.Arena.node(ar, x))))),
                   RrMap.tbl(m), Nil{})
   RrMap{RrMap.ctx(m), RrMap.ends(m), RrRs.tbl(n), RrMap.out(m),
         List.append(&2, U32, RrRs.rs(n), RrMap.out(m)), RrMap.e(m), RrMap.b(m), RrMap.ne(m)}
@@ -2750,11 +2750,11 @@ def rr_range_row.go(+ns: List<&2, U32>, +k: Nat, +ctx: IX.IxCtx, +tbl: List<&2, 
       rr_range_row.go(t, Nat.add(k, 1n), ctx, tbl, ar,
         List.append(&2, String, acc, rr_range_one.of(e, k, ctx, tbl, ar, n)))
 
-def rr_ap_reduce(+ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Arena.op(ar, x), O.OpsREDUCE{})
-def rr_ap_pad(+ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Arena.op(ar, x), O.OpsPAD{})
-def rr_ap_stack(+ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Arena.op(ar, x), O.OpsSTACK{})
-def rr_ap_index(+ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Arena.op(ar, x), O.OpsINDEX{})
-def rr_ap_store(+ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Arena.op(ar, x), O.OpsSTORE{})
+def rr_ap_reduce(+ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsREDUCE{})
+def rr_ap_pad(+ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsPAD{})
+def rr_ap_stack(+ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsSTACK{})
+def rr_ap_index(+ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsINDEX{})
+def rr_ap_store(+ar: O.Arena, x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsSTORE{})
 
 # the srcs that get indexed by the ranges (`indexing.py:80`):
 def rr_ap_indexable.of(op: O.Op) -> Bool:
@@ -2767,11 +2767,11 @@ def rr_ap_indexable.of(op: O.Op) -> Bool:
     case O.OpsAFTER{}: True{}
     case _: False{}
 
-def rr_ap_indexable(+ar: O.Arena, x: U32) -> Bool: rr_ap_indexable.of(O.Arena.op(ar, x))
+def rr_ap_indexable(+ar: O.Arena, x: U32) -> Bool: rr_ap_indexable.of(O.Node.op(O.Arena.node(ar, x)))
 
 # the data srcs (`indexing.py:68-71`) -- the port's own `rr_dsrcs` is this already
 def rr_ap_dsrc_n(+ar: O.Arena, +x: U32) -> U32:
-  U32.from_nat(List.length(&2, U32, rr_dsrcs(ar, O.Arena.op(ar, x), O.Arena.srcs(ar, x))))
+  U32.from_nat(List.length(&2, U32, rr_dsrcs(ar, O.Node.op(O.Arena.node(ar, x)), O.Node.src(O.Arena.node(ar, x)))))
 
 # THE REALIZED SRCS (`indexing.py:82`): `s in ctx.realize_map`.
 def rr_ap_realized(+ctx: IX.IxCtx, s: U32) -> Bool: IX.ix_rmap_has(IX.IxCtx.rmap(ctx), s)
@@ -2790,7 +2790,7 @@ def rr_ap_inp.of(m: Maybe<&2, IX.IxRngs>) -> List<&2, U32>:
 
 # THE INDEXED CASE (`indexing.py:80-81`): `new_src = new_src.index(*src_rngs)`, AND
 def rr_ap_bcast(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +x: U32, +s: U32) -> List<&2, U32>:
-  IX.broadcast_rngs(O.Arena.op(ar, x), IX.rr_dims(ar, tb, x), IX.rr_dims(ar, tb, s),
+  IX.broadcast_rngs(O.Node.op(O.Arena.node(ar, x)), IX.rr_dims(ar, tb, x), IX.rr_dims(ar, tb, s),
                     rr_ap_inp.of(IX.ix_rngm_get(IX.IxCtx.rngm(ctx), x)))
 
 # one SRC, rebuilt (`indexing.py:78-94`). => and the two cases are disjoint: a SRC is
@@ -2985,11 +2985,11 @@ def rr_ap_srcs(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +ctx: IX.
 
 # RULE 4 -- `GroupOp.All-{Ops.STAGE, Ops.INDEX}` (`indexing.py:138`):
 def rr_ap_r4_skip(+ar: O.Arena, +x: U32) -> Bool:
-  Bool.or(rr_ap_index(ar, x), O.eq_op(O.Arena.op(ar, x), O.OpsSTAGE{}))
+  Bool.or(rr_ap_index(ar, x), O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsSTAGE{}))
 
 def rr_ap_r4_node(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx,
                   +x: U32) -> O.Found:
-  +ss = O.Arena.srcs(ar, x)
+  +ss = O.Node.src(O.Arena.node(ar, x))
   +ns = rr_ap_srcs(ar, tb, tbl, ctx, x, ss)
   O.UOp.replace(ApSrcs.ar(ns), x, None{}, Some{ApSrcs.ss(ns)}, None{}, None{})
 
@@ -3005,7 +3005,7 @@ def rr_ap_red_num.of(+a: O.Arg) -> U32:
     case _: 0
 
 def rr_ap_red_num(+ar: O.Arena, +x: U32) -> U32:
-  rr_ap_red_num.of(O.Arena.arg(ar, x))
+  rr_ap_red_num.of(O.Node.arg(O.Arena.node(ar, x)))
 
 def rr_ap_red_op.of(+a: O.Arg) -> O.Op:
   match a:
@@ -3013,7 +3013,7 @@ def rr_ap_red_op.of(+a: O.Arg) -> O.Op:
     case _: O.OpsADD{}
 
 def rr_ap_red_op(+ar: O.Arena, +x: U32) -> O.Op:
-  rr_ap_red_op.of(O.Arena.arg(ar, x))
+  rr_ap_red_op.of(O.Node.arg(O.Arena.node(ar, x)))
 
 def rr_ap_red_hit(+ar: O.Arena, +ctx: IX.IxCtx, +x: U32) -> Bool:
   Bool.and(rr_ap_reduce(ar, x),
@@ -3028,7 +3028,7 @@ def rr_ap_red_new(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +ctx: 
   +rs = List.take(&2, U32, rr_ap_inp.of(IX.ix_rngm_get(IX.IxCtx.rngm(ctx), x)), U32.to_nat(n))
   +rn = rr_ap_rng_nodes(ar2, tbl, rs)
   +ar3 = ApSrcs.ar(rn)
-  +srcs = List.append(&2, U32, [O.Arena.src(ar2, O.Found.i(bx), 0)], ApSrcs.ss(rn))
+  +srcs = List.append(&2, U32, [Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar2, O.Found.i(bx))), U32.to_nat(0)), 0)], ApSrcs.ss(rn))
   rop = rr_ap_red_op(ar2, x)
   +ropm = {Some{rop} : Maybe<&2, O.Op>}
   +arg = O.UOp.reduce.arg(ropm)
@@ -3044,18 +3044,18 @@ def rr_ap_wall_hit(+ar: O.Arena, +ctx: IX.IxCtx, +x: U32) -> Bool:
   Bool.and(IX.ix_rngm_has(IX.IxCtx.rngm(ctx), x), rr_ap_stack(ar, x))
 
 # RULE 2 -- `PAD` -> `WHERE` (`indexing.py:98-103`, `convert_pad_to_where_to_keep_behavior_local`):
-def rr_ap_is_where(+ar: O.Arena, n: U32) -> Bool: O.eq_op(O.Arena.op(ar, n), O.OpsWHERE{})
+def rr_ap_is_where(+ar: O.Arena, n: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsWHERE{})
 
 def rr_ap_valid.true(+ar: O.Arena) -> O.Found:
-  O.UOp.const(ar, O.CBool{True{}})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
 
 def rr_ap_valid.pick(+ar: O.Arena, +n: U32, t: U32, iv: Bool) -> U32:
   match iv:
-    case True{}: O.Arena.src(ar, n, 0)
+    case True{}: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, n)), U32.to_nat(0)), 0)
     case False{}: t
 
 def rr_ap_valid.where(+ar: O.Arena, +n: U32, t: U32) -> U32:
-  rr_ap_valid.pick(ar, n, t, O.UOp.is_invalid(ar, O.Arena.src(ar, n, 2)))
+  rr_ap_valid.pick(ar, n, t, O.UOp.is_invalid(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, n)), U32.to_nat(2)), 0)))
 
 def rr_ap_valid.pick2(+ar: O.Arena, +n: U32, t: U32, w: Bool) -> U32:
   match w:
@@ -3074,7 +3074,7 @@ def rr_ap_valid.go(+ps: List<&2, U32>, +tbl: List<&2, IX.IxRange>, +acc: U32, +t
     case p <> pt:
       +f = IX.ix_rg_node(O.AXIS_WEAK{}, ar, IX.ix_tbl_at(tbl, p))
       +v = rr_ap_valid.of(O.Found.ar(f), O.Found.i(f), t)
-      +c = O.UOp.alu(O.Found.ar(f), O.OpsAND{}, [acc, v])
+      +c = O.UOp.new(O.Found.ar(f), O.OpsAND{}, [acc, v], O.ANone{}, O.TNone{})
       rr_ap_valid.go(pt, tbl, O.Found.i(c), t, O.Found.ar(c))
 
 # (`indexing.py:99`), AND THE `INDEX` HALF OF IT (`indexing.py:100`) IS ABOUT `INDEX`
@@ -3086,10 +3086,10 @@ def rr_ap_pad_where.go(+ps: List<&2, U32>, +tbl: List<&2, IX.IxRange>,
                        p: (O.Arena & U32), +ar: O.Arena, +x: U32, +tb: F.Table,
                        +ctx: IX.IxCtx) -> O.Found:
   (ar1, v) = p
-  +z = O.UOp.const(ar1, O.CFloat{0.0})
-  +s0 = rr_ap_src.of(O.Found.ar(z), tb, tbl, ctx, x, O.Arena.src(ar, x, 0), 0,
+  +z = O.UOp.new(ar1, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{0.0}}, O.TNone{})
+  +s0 = rr_ap_src.of(O.Found.ar(z), tb, tbl, ctx, x, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0), 0,
                       rr_ap_dsrc_n(ar, x))
-  O.UOp.where(O.Found.ar(s0), v, O.Found.i(s0), O.Found.i(z))
+  O.UOp.new(O.Found.ar(s0), O.OpsWHERE{}, [v, O.Found.i(s0), O.Found.i(z)], O.ANone{}, O.TNone{})
 
 def rr_ap_pad_where(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx, +x: U32,
                     +tb: F.Table) -> O.Found:
@@ -3106,13 +3106,13 @@ def rr_ap_pad_some(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx, +x:
 # RULE 5 -- `GroupOp.Movement` (`indexing.py:127-128`):
 def rr_ap_mv.of(op: O.Op) -> Bool: O.GroupOp.movement(op)
 
-def rr_ap_mv(+ar: O.Arena, x: U32) -> Bool: rr_ap_mv.of(O.Arena.op(ar, x))
+def rr_ap_mv(+ar: O.Arena, x: U32) -> Bool: rr_ap_mv.of(O.Node.op(O.Arena.node(ar, x)))
 
 # name="x")`, `indexing.py:140`), => - - AND LEAVING THAT OUT MAKES IT
 def rr_ap_r5_hit(+ar: O.Arena, +ctx: IX.IxCtx, +x: U32) -> Bool:
   Bool.and(rr_ap_mv(ar, x),
     Bool.or(IX.ix_rngm_has(IX.IxCtx.rngm(ctx), x),
-            rr_ap_index(ar, O.Arena.src(ar, x, 0))))
+            rr_ap_index(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0))))
 
 def rr_ap_r5.some(+ar: O.Arena, +s: U32) -> Maybe<&2, O.Found>:
   +f = rr_ap_keep(ar, s)
@@ -3120,7 +3120,7 @@ def rr_ap_r5.some(+ar: O.Arena, +s: U32) -> Maybe<&2, O.Found>:
 
 def rr_ap_r5(+ar: O.Arena, +ctx: IX.IxCtx, +x: U32) -> Maybe<&2, O.Found>:
   Bool.pick(Maybe<&2, O.Found>, rr_ap_r5_hit(ar, ctx, x),
-            rr_ap_r5.some(ar, O.Arena.src(ar, x, 0)), None{})
+            rr_ap_r5.some(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0)), None{})
 
 # RULES 4 THEN 5, IN UPSTREAM's ORDER.
 def rr_ap_r45.go(+ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRange>, +ctx: IX.IxCtx,
@@ -3210,7 +3210,7 @@ def rr_ap_final_srcs(+fin: List<&2, ApRep>, +ss: List<&2, U32>) -> List<&2, U32>
 
 # excludes `INDEX` and `STAGE` (`indexing.py:138`), => and the `END`'s rule-4
 def rr_ap_fresh_one(+ar: O.Arena, +i: U32, +fin: List<&2, ApRep>) -> ApFin:
-  +ss = O.Arena.srcs(ar, i)
+  +ss = O.Node.src(O.Arena.node(ar, i))
   +ms = rr_ap_final_srcs(fin, ss)
   +f = O.UOp.replace(ar, i, None{}, Some{ms}, None{}, None{})
   ApFin.of(O.Found.ar(f), ap_rep_put(fin, i, O.Found.i(f)))
@@ -3232,14 +3232,14 @@ def rr_ap_walk.go(+fuel: Nat, +ar: O.Arena, +tb: F.Table, +tbl: List<&2, IX.IxRa
       match ns:
         case Nil{}: ApFin.of(ar, fin)
         case x <> t:
-          +before = O.Arena.next(ar)
+          +before = O.Arena.n(ar)
           +fx = rr_ap_fix_val(ar, tb, tbl, ctx, x)
           +ar2 = O.Found.ar(fx)
-          +after = O.Arena.next(ar2)
+          +after = O.Arena.n(ar2)
           +fr = rr_ap_fresh.go(U32.to_nat(U32.sub(after, before)), before, ar2, fin)
           +ar3 = ApFin.ar(fr)
           +fin2 = ApFin.fin(fr)
-          +ms = rr_ap_final_srcs(fin2, O.Arena.srcs(ar3, O.Found.i(fx)))
+          +ms = rr_ap_final_srcs(fin2, O.Node.src(O.Arena.node(ar3, O.Found.i(fx))))
           +g = O.UOp.replace(ar3, O.Found.i(fx), None{}, Some{ms}, None{}, None{})
           +ar4 = O.Found.ar(g)
           +i = O.Found.i(g)
@@ -3292,7 +3292,7 @@ def rg_rngs.go(+ar: O.Arena, +ns: List<&2, U32>, +acc: List<&2, U32>) -> List<&2
     case Nil{}: acc
     case n <> t:
       +u = Bool.pick(List<&2, U32>,
-             Bool.and(O.eq_op(O.Arena.op(ar, n), O.OpsRANGE{}), Bool.not(F.mem_u32(acc, n))),
+             Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsRANGE{}), Bool.not(F.mem_u32(acc, n))),
              List.append(&2, U32, acc, [n]), acc)
       rg_rngs.go(ar, t, u)
 
@@ -3300,7 +3300,7 @@ def rg_afts.go(+ar: O.Arena, +ns: List<&2, U32>, +acc: List<&2, U32>) -> List<&2
   match ns:
     case Nil{}: acc
     case n <> t:
-      +u = Bool.pick(List<&2, U32>, O.eq_op(O.Arena.op(ar, n), O.OpsAFTER{}),
+      +u = Bool.pick(List<&2, U32>, O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsAFTER{}),
                      F.set_union(acc, rg_rngs.go(ar, O.UOp.toposort(O.Arena.budget(ar), ar, n), Nil{})), acc)
       rg_afts.go(ar, t, u)
 
@@ -3320,10 +3320,10 @@ def rr_widen.end(+ar: O.Arena, +e: U32, +tb: F.Table) -> O.Found:
   +ns = O.UOp.toposort(O.Arena.budget(ar), ar, e)
   +closed = rw_ended(ar, e)
   +extra = rg_minus.go(rg_minus.go(rw_ranges(ar, e), rg_afts.go(ar, ns, Nil{}), Nil{}), closed, Nil{})
-  O.UOp.end(ar, O.Arena.src0(ar, e), List.concat(&2, U32, [closed, extra]))
+  O.UOp.end(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, e)), U32.to_nat(0)), 0), List.concat(&2, U32, [closed, extra]))
 
 def rr_widen.node(+ar: O.Arena, +n: U32, +rs: List<&2, WRep>) -> O.Found:
-  O.UOp.new(ar, O.Arena.op(ar, n), rw_srcs.go(O.Arena.srcs(ar, n), rs, Nil{}), O.Arena.arg(ar, n), O.Arena.tag(ar, n))
+  O.UOp.new(ar, O.Node.op(O.Arena.node(ar, n)), rw_srcs.go(O.Node.src(O.Arena.node(ar, n)), rs, Nil{}), O.Node.arg(O.Arena.node(ar, n)), O.Node.tag(O.Arena.node(ar, n)))
 
 def rr_widen.op3(p: (Bool & O.Found), +tb: F.Table) -> O.Found:
   (cl, +b) = p
@@ -3337,7 +3337,7 @@ def rr_widen.op2(+b: O.Found, isend: Bool, +tb: F.Table) -> O.Found:
     case False{}: b
 
 def rr_widen.op(+ar: O.Arena, +n: U32, +rs: List<&2, WRep>, +tb: F.Table) -> O.Found:
-  rr_widen.op2(rr_widen.node(ar, n, rs), O.eq_op(O.Arena.op(ar, n), O.OpsEND{}), tb)
+  rr_widen.op2(rr_widen.node(ar, n, rs), O.eq_op(O.Node.op(O.Arena.node(ar, n)), O.OpsEND{}), tb)
 
 def rr_widen.one(+n: U32, p: (O.Arena & List<&2, WRep>), +tb: F.Table) -> (O.Arena & List<&2, WRep>):
   (+ar, +rs) = p
@@ -3423,8 +3423,8 @@ def rr_ap_out.of(m: Maybe<&2, IX.IxRngs>) -> List<&2, U32>:
 def rr_reduce_reading(+ar: O.Arena, +tb: F.Table, +x: U32) -> String:
   +red = rr_is_reduce(ar, x)
   Bool.pick(String, red,
-    String.concat(["n=", U32.show(rr_reduce_n.of(O.Arena.arg(ar, x))),
-                   " src0=", rr_dims_str(IX.rr_dims(ar, tb, O.Arena.src0(ar, x)))]),
+    String.concat(["n=", U32.show(rr_reduce_n.of(O.Node.arg(O.Arena.node(ar, x)))),
+                   " src0=", rr_dims_str(IX.rr_dims(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0)))]),
     "")
 
 def rr_dims_row.go(+ns: List<&2, U32>, +ar: O.Arena, +tb: F.Table,
@@ -3464,7 +3464,7 @@ def rr_rngm_ins.go(+ar: O.Arena, +tbl: List<&2, IX.IxRange>, +ps: List<&2, U32>,
       +e = IX.ix_tbl_at(tbl, p)
       +f = IX.ix_rg_node(O.AXIS_WEAK{}, ar, e)
       +k = IX.IxRange.kind(e)
-      +op = rr_op_name(O.Arena.op(O.Found.ar(f), O.Found.i(f)))
+      +op = rr_op_name(O.Node.op(O.Arena.node(O.Found.ar(f), O.Found.i(f))))
       rr_rngm_ins.go(ar, tbl, t, List.append(&2, String, acc,
         [String.concat([U32.show(p), ":", U32.show(k), ":", op])]))
 

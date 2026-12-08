@@ -67,7 +67,7 @@ def dc_put(+nm: String, +s: String) -> List<&2, String>:
 # walk with `dd_sig1` replaced; `P.dc_opname` is the ONE place a bare op name is spelled
 # (op.bend:1508), and `O.dt_name` the ONE place a dtype's name is (ops.bend:5825).
 def dc_tok.plain(+a: O.Arena, +u: U32) -> String:
-  String.concat([P.dc_opname(O.Arena.op(a, u)), "/", U32.show(O.Arena.nsrc(a, u))])
+  String.concat([P.dc_opname(O.Node.op(O.Arena.node(a, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(a, u)))))])
 
 def dc_tok.cast(a: O.Arena, u: U32, d: S.Dt) -> String:
   String.concat([dc_tok.plain(a, u), "[", O.dt_name(d), "]"])
@@ -80,7 +80,7 @@ def dc_tok(a: O.Arena, u: U32, g: O.Arg) -> String:
     case O.ADt{d}: dc_tok.cast(a, u, d)
     case _:        dc_tok.plain(a, u)
 
-def dc_tok.at(+a: O.Arena, +u: U32) -> String: dc_tok(a, u, O.Arena.arg(a, u))
+def dc_tok.at(+a: O.Arena, +u: U32) -> String: dc_tok(a, u, O.Node.arg(O.Arena.node(a, u)))
 
 # `D.dd_esig` with `D.dd_sig1` swapped for `dc_tok.at`. The CONE AND THE JOIN are the port's
 # and are not re-derived: a census that walked its own cone would be comparing its walk.

@@ -81,13 +81,13 @@ def int_at(nm: String, k: H.I64, dt: S.Dt) -> IO(Unit):
 
 def flt_at(nm: String, k: F32) -> IO(Unit):
   +ar = O.Arena.empty()
-  +f = O.UOp.const(ar, O.CFloat{k})
+  +f = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{k}}, O.TNone{})
   +med = F.min_maxed(O.Found.ar(f))
   pr(shf(nm, W.wk_eval_float(F.folded(F.MMed.ar(med)), F.MMed.bt(med), O.Found.i(f))))
 
 def bool_at(nm: String, b: Bool) -> IO(Unit):
   +ar = O.Arena.empty()
-  +f = O.UOp.const(ar, O.CBool{b})
+  +f = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{b}}, O.TNone{})
   +med = F.min_maxed(O.Found.ar(f))
   pr(sh(nm, W.wk_eval_bool(F.folded(F.MMed.ar(med)), F.MMed.bt(med), O.Found.i(f))))
 
@@ -136,7 +136,7 @@ def param_of(dt: S.Dt) -> Maybe<&1, O.Found>:
 def pm_built(nm: String, m: Maybe<&1, O.Found>) -> String:
   match m:
     case Some{O.Found{a, i}}: String.concat([nm, "_built=",
-      Bool.show(O.eq_op(O.Arena.op(a, i), O.OpsPARAM{}))])
+      Bool.show(O.eq_op(O.Node.op(O.Arena.node(a, i)), O.OpsPARAM{}))])
     case _: String.concat([nm, "_built=none"])
 
 # THE SECOND ROW IS NOT THE DTYPE, and it was until `sg.ctor` answered `other`: `AParam` has no arm
@@ -153,9 +153,9 @@ def param_of_on(+ar: O.Arena, +dt: S.Dt) -> O.Found:
 
 def pm_alloc(nm: String, dt: S.Dt) -> U32:
   +ar = O.Arena.empty()
-  +before = O.Arena.next(ar)
+  +before = O.Arena.n(ar)
   +made = param_of_on(ar, dt)
-  U32.sub(O.Arena.next(O.Found.ar(made)), before)
+  U32.sub(O.Arena.n(O.Found.ar(made)), before)
 
 def pm(+nm: String, +dt: S.Dt) -> IO(Unit):
   do IO<Unit>:

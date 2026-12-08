@@ -120,11 +120,11 @@ def hsig.of(fired: Bool, +h: M.Hop) -> String:
   match fired:
     case True{}: "none"
     case False{}: String.concat([O.Rng.sig(M.hop_ar(h), M.hop_ix(h)),
-                                 " arg=", O.sg.ctor(M.mp_arg(M.hop_ar(h), M.hop_ix(h))),
-                                 " t=", O.sg.tag(M.mp_tag(M.hop_ar(h), M.hop_ix(h)))])
+                                 " arg=", O.sg.ctor(O.Node.arg(O.Arena.node(M.hop_ar(h), M.hop_ix(h)))),
+                                 " t=", O.sg.tag(O.Node.tag(O.Arena.node(M.hop_ar(h), M.hop_ix(h))))])
 
 def hsig(+h: M.Hop) -> String:
-  hsig.of(O.UOp.is_none(M.hop_ix(h)), h)
+  hsig.of(U32.is_zero(M.hop_ix(h)), h)
 
 def nm(t: String, n: Nat) -> String: String.concat([t, "_", Nat.show(n)])
 

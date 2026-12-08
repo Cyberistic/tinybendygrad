@@ -151,10 +151,10 @@ def Fix.cg(f: Fix) -> U32:
     case Fix{fx, wl, a, c, b, bs, cg}: cg
 
 def c_int(ar: O.Arena, k: U32) -> O.Found:
-  O.UOp.const(ar, O.CInt{H.i64_of_i32(k)})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(k)}}, O.TNone{})
 
 def c_flt(ar: O.Arena, f: F32) -> O.Found:
-  O.UOp.const(ar, O.CFloat{f})
+  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{f}}, O.TNone{})
 
 # `UOp.const(v, dtypes.f16)`: the bare weakfloat CONST, then the CAST.
 def cast_half(ar: O.Arena, +f: O.Found) -> O.Found:
@@ -292,7 +292,7 @@ def t_ready_all.go(+f: Fix, ns: List<&2, Nat>, acc: Bool) -> Bool:
 
 # --- the fold claims -----------------------------------------------------
 def t_ready_all(+f: Fix) -> Bool:
-  t_ready_all.go(f, List.range(U32.to_nat(O.Arena.next(F.Folded.ar(Fix.fx(f))))), True{})
+  t_ready_all.go(f, List.range(U32.to_nat(O.Arena.n(F.Folded.ar(Fix.fx(f))))), True{})
 
 def t_meet_a_half(+f: Fix) -> Bool:
   P.wk_eq_dt(P.wk_meet(Fix.fx(f), P.wk_srcs(Fix.fx(f), Fix.a(f))), S.half())
@@ -503,7 +503,7 @@ def disjoint() -> Bool:
 # because for these fixtures the other rules happen to agree with the gate; this row is what
 # notices the gate being gone.
 def claimed_store_b(+f: Fix) -> Bool:
-  O.pm_claimed(P.OP_BC(), F.Folded.ar(Fix.fx(f)), Fix.b(f))
+  O.op_in(P.OP_BC(), O.Node.op(O.Arena.node(F.Folded.ar(Fix.fx(f)), Fix.b(f))))
 
 # a CAST is not Broadcastable either, so `derived_dtypes` is None on it as well as on a
 # STORE. Mutation 5 drops the `broadcastable` guard and BOTH of these rows move.

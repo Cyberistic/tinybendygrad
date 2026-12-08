@@ -111,8 +111,8 @@ def g_buf0_i64() -> O.ParamArg:
 # RESHAPE(BUFFER(11), STACK(CONST 1, CONST 11)) -- `Tensor(b"Hello World").reshape(1, -1)`.
 def g_1x11() -> T.Tensor:
   +b = g_buf11()
-  +c0 = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(1)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(11)})
+  +c0 = O.UOp.new(O.Found.ar(b), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(11)}}, O.TNone{})
   +shp = O.UOp.new(O.Found.ar(c1), O.OpsSTACK{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
   +rs = O.UOp.new(O.Found.ar(shp), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(shp)], O.ANone{}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(rs), O.Found.i(rs), True{}, 0}
@@ -123,8 +123,8 @@ def g_1x11() -> T.Tensor:
 # OF `(0,)`, WHICH IS WHAT MAKES THE RESHAPE RESOLVE AT ALL.
 def g_1x0() -> T.Tensor:
   +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{0}, O.AParam{g_buf0_i64()}, O.TNone{})
-  +c0 = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(1)})
-  +c1 = O.UOp.const(O.Found.ar(c0), O.CInt{H.i64_of_i32(0)})
+  +c0 = O.UOp.new(O.Found.ar(b), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(1)}}, O.TNone{})
+  +c1 = O.UOp.new(O.Found.ar(c0), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(0)}}, O.TNone{})
   +shp = O.UOp.new(O.Found.ar(c1), O.OpsSTACK{}, [O.Found.i(c0), O.Found.i(c1)], O.ANone{}, O.TNone{})
   +rs = O.UOp.new(O.Found.ar(shp), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(shp)], O.ANone{}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(rs), O.Found.i(rs), True{}, 0}
@@ -136,7 +136,7 @@ def g_1x0() -> T.Tensor:
 # the gate is the CONST's extent and is a PARAMETER here").
 def g_12() -> T.Tensor:
   +b = g_buf12()
-  +c = O.UOp.const(O.Found.ar(b), O.CInt{H.i64_of_i32(12)})
+  +c = O.UOp.new(O.Found.ar(b), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(12)}}, O.TNone{})
   +shp = O.UOp.new(O.Found.ar(c), O.OpsSTACK{}, [O.Found.i(c)], O.ANone{}, O.TNone{})
   +rs = O.UOp.new(O.Found.ar(shp), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(shp)], O.ANone{}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(rs), O.Found.i(rs), True{}, 0}

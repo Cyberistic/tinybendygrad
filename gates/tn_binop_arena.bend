@@ -36,7 +36,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
     case _: IO.print(String.concat([nm, "=0"]))
 
 def const_at(v: U32) -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(v)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -57,7 +57,7 @@ def src1_is_caller_operand.at0() -> Bool:
   +r = T.tn_add(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.Arena.op(T.Tensor.ar(d), T.Tensor.u(d)))
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.Node.op(O.Arena.node(T.Tensor.ar(d), T.Tensor.u(d))))
 
 def src1_is_caller_operand.at1() -> Bool:
   +c = const_at(3)
@@ -65,7 +65,7 @@ def src1_is_caller_operand.at1() -> Bool:
   +r = T.tn_add(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.Arena.op(T.Tensor.ar(d), T.Tensor.u(d)))
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.Node.op(O.Arena.node(T.Tensor.ar(d), T.Tensor.u(d))))
 
 def src1_is_caller_operand.at2() -> Bool:
   +c = const_at(3)
@@ -73,7 +73,7 @@ def src1_is_caller_operand.at2() -> Bool:
   +r = T.tn_add(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.Arena.op(T.Tensor.ar(d), T.Tensor.u(d)))
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.Node.op(O.Arena.node(T.Tensor.ar(d), T.Tensor.u(d))))
 
 # THE OP ROWS, which say WHAT src[1] actually is. Depth 0 is a CONST, depth 1 is the ADD
 # itself, depth 2 is the NOOP bottom. CPython answers CONST, MUL, MUL on the same three.
@@ -83,7 +83,7 @@ def src1_op_is_const.at0() -> Bool:
   +r = T.tn_add(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsCONST{})
 
 def src1_op_is_the_add.at1() -> Bool:
   +c = const_at(3)
@@ -91,7 +91,7 @@ def src1_op_is_the_add.at1() -> Bool:
   +r = T.tn_add(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  U32.is_eq(O.Arena.src(ar, i, 1), i)
+  U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0), i)
 
 def src1_op_is_noop.at2() -> Bool:
   +c = const_at(3)
@@ -99,7 +99,7 @@ def src1_op_is_noop.at2() -> Bool:
   +r = T.tn_add(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsNOOP{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsNOOP{})
 
 # src[0] IS ALWAYS RIGHT, at every depth: `lhs.u` is 0 and `tn_alu` prepends it into the
 # node it builds in `lhs.ar`. These three rows say so, so the gate is not read as "tn_add is
@@ -110,7 +110,7 @@ def src0_is_caller_lhs.at0() -> Bool:
   +r = T.tn_add(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 0)), O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)))
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))), O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))))
 
 def src0_is_caller_lhs.at1() -> Bool:
   +c = const_at(3)
@@ -118,7 +118,7 @@ def src0_is_caller_lhs.at1() -> Bool:
   +r = T.tn_add(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 0)), O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)))
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))), O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))))
 
 def src0_is_caller_lhs.at2() -> Bool:
   +c = const_at(3)
@@ -126,7 +126,7 @@ def src0_is_caller_lhs.at2() -> Bool:
   +r = T.tn_add(c, d)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 0)), O.Arena.op(T.Tensor.ar(c), T.Tensor.u(c)))
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))), O.Node.op(O.Arena.node(T.Tensor.ar(c), T.Tensor.u(c))))
 
 def main() -> IO(Unit):
   do IO<Unit>:

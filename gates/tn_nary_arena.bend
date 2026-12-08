@@ -30,12 +30,12 @@ def row(nm: String, v: Bool) -> IO(Unit):
     case _: IO.print(String.concat([nm, "=0"]))
 
 def t_true() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CBool{True{}})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
 def t_false() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CBool{False{}})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CBool{False{}}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -59,37 +59,37 @@ def src0_is_cond_d1() -> Bool:
   +r = T.tn_where(t_true(), t_false(), d1())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 0)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))), O.OpsCONST{})
 
 def src1_is_x_d1() -> Bool:
   +r = T.tn_where(t_true(), t_false(), d1())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsCONST{})
 
 def src2_is_y_d1() -> Bool:
   +r = T.tn_where(t_true(), t_false(), d1())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 2)), O.OpsADD{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(2)), 0))), O.OpsADD{})
 
 def src0_is_cond_d0() -> Bool:
   +r = T.tn_where(t_true(), d0(), d0())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 0)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))), O.OpsCONST{})
 
 def src1_is_x_d0() -> Bool:
   +r = T.tn_where(t_true(), d0(), d0())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsCONST{})
 
 def src2_is_y_d0() -> Bool:
   +r = T.tn_where(t_true(), d0(), d0())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 2)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(2)), 0))), O.OpsCONST{})
 
 # ALL THREE AT DEPTH 1, which is the case no bare-const driver ever built.
 def all_depth1() -> Bool:
@@ -97,22 +97,22 @@ def all_depth1() -> Bool:
     T.tn_add(t_false(), t_false()))
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  Bool.and(O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 0)), O.OpsADD{}),
-    Bool.and(O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsADD{}),
-      O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 2)), O.OpsADD{})))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))), O.OpsADD{}),
+    Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsADD{}),
+      O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(2)), 0))), O.OpsADD{})))
 
 # NO SRC IS THE BOTTOM, at either depth.
 def no_src_is_noop_d1() -> Bool:
   +r = T.tn_where(t_true(), t_false(), d1())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  Bool.not(O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 2)), O.OpsNOOP{}))
+  Bool.not(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(2)), 0))), O.OpsNOOP{}))
 
 def no_src_is_noop_d0() -> Bool:
   +r = T.tn_where(t_true(), t_false(), d0())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  Bool.not(O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 2)), O.OpsNOOP{}))
+  Bool.not(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(2)), 0))), O.OpsNOOP{}))
 
 # `tn_threefry` HAS TWO OPERANDS and the same defect, so it is measured here rather than in a
 # gate of its own: at depth 1 its `src[1]` was the bottom.
@@ -120,19 +120,19 @@ def threefry_src1_is_mul_d1() -> Bool:
   +r = T.tn_threefry(t_true(), d1())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsADD{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsADD{})
 
 def threefry_src0_is_const_d1() -> Bool:
   +r = T.tn_threefry(t_true(), d1())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 0)), O.OpsCONST{})
+  O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(0)), 0))), O.OpsCONST{})
 
 def threefry_no_src_is_noop_d1() -> Bool:
   +r = T.tn_threefry(t_true(), d1())
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  Bool.not(O.eq_op(O.Arena.op(ar, O.Arena.src(ar, i, 1)), O.OpsNOOP{}))
+  Bool.not(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))), O.OpsNOOP{}))
 
 def main() -> IO(Unit):
   do IO<Unit>:

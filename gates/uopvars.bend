@@ -86,7 +86,7 @@ def ubrows() -> IO(Unit):
   +a1 = param(O.Found.ar(a0), varpa(10, None{}))
   +ub = F.UOp.unbound(O.Found.ar(a1), O.Found.i(a0))
   +ar = O.Found.ar(ub)
-  +arg = O.Arena.arg(ar, O.Found.i(ub))
+  +arg = O.Node.arg(O.Arena.node(ar, O.Found.i(ub)))
   do IO<Unit>:
     p : Unit <- IO.print(String.concat(["ub_val_none=", ubval(arg)]))
     q : Unit <- IO.print(String.concat(["ub_name_kept=", ubname(arg)]))
@@ -142,10 +142,10 @@ def oneof_h(xs: List<&2, U32>) -> U32:
   oneof_h.of(oneof_go(xs))
 
 def devrows_vm(+r: F.VarR) -> String:
-  devvmax(O.Arena.arg(F.VarR.ar(r), oneof_h(F.VarR.xs(r))))
+  devvmax(O.Node.arg(O.Arena.node(F.VarR.ar(r), oneof_h(F.VarR.xs(r)))))
 
 def devrows_nm(+r: F.VarR) -> String:
-  devname(O.Arena.arg(F.VarR.ar(r), oneof_h(F.VarR.xs(r))))
+  devname(O.Node.arg(O.Arena.node(F.VarR.ar(r), oneof_h(F.VarR.xs(r)))))
 
 def devrows_v(m: Maybe<&2, F.VarR>) -> String:
   match m:
@@ -175,23 +175,23 @@ def vvar(nm: String, hi: U32) -> O.Found:
 
 def v2same() -> O.Found:
   +a = vvar("v", 7)
-  O.UOp.alu(O.Found.ar(a), O.OpsADD{}, [O.Found.i(a), O.Found.i(a)])
+  O.UOp.new(O.Found.ar(a), O.OpsADD{}, [O.Found.i(a), O.Found.i(a)], O.ANone{}, O.TNone{})
 
 def v2diff() -> O.Found:
   +a = vvar("v", 7)
   +w = O.UOp.variable(O.Found.ar(a), "w", H.i64_zero(), H.i64_of_i32(3), SP.weakint())
-  O.UOp.alu(O.Found.ar(w), O.OpsADD{}, [O.Found.i(a), O.Found.i(w)])
+  O.UOp.new(O.Found.ar(w), O.OpsADD{}, [O.Found.i(a), O.Found.i(w)], O.ANone{}, O.TNone{})
 
 def vrng(at: O.AxisType) -> O.Found:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(8)})
-  O.UOp.range_end(O.Found.ar(c), O.Found.i(c), [0], at)
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(8)}}, O.TNone{})
+  O.UOp.new.shp(O.Found.ar(c), O.OpsRANGE{}, [O.Found.i(c)], O.ARange{[0], at}, O.TNone{}, 0)
 
 # the range and a variable TOGETHER, so `vs_device` is 2 and `vs_weak` is 1:
 # the difference is the AXIS, not the presence of the range
 def vrngvar(at: O.AxisType) -> O.Found:
   +r = vrng(at)
   +v = O.UOp.variable(O.Found.ar(r), "v", H.i64_zero(), H.i64_of_i32(7), SP.weakint())
-  O.UOp.alu(O.Found.ar(v), O.OpsADD{}, [O.Found.i(r), O.Found.i(v)])
+  O.UOp.new(O.Found.ar(v), O.OpsADD{}, [O.Found.i(r), O.Found.i(v)], O.ANone{}, O.TNone{})
 
 
 # ---- `binds` -- the CONSUMER, schedule/__init__.py:104-106 -------------------
@@ -226,7 +226,7 @@ def LBFx.a2(x: LBFx) -> U32:
 # the first draft asserted `binds[0] == 1` and the arena gave `2`, so the row went
 # red while the DEF was right.
 def lbcall() -> LBFx:
-  +body = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_zero()})
+  +body = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_zero()}}, O.TNone{})
   +a0 = param(O.Found.ar(body), pa(0, rng(7), SP.Aalu{}, None{}, Some{"a"}))
   +a1 = param(O.Found.ar(a0), pa(1, rng(7), SP.Aalu{}, Some{O.CInt{H.i64_of_i32(3)}}, Some{"b"}))
   +a2 = param(O.Found.ar(a1), pa(2, None{}, SP.Aalu{}, None{}, Some{"c"}))
@@ -263,7 +263,7 @@ def lbrows(+fx: LBFx) -> IO(Unit):
   do IO<Unit>:
     p1 : Unit <- IO.print(String.concat(["lb_k0_self=", bf(U32.is_eq(lbget(m, "0"), LBFx.a0(fx)))]))
     p2 : Unit <- IO.print(String.concat(["lb_k1_moved=", bf(Bool.not(U32.is_eq(lbget(m, "1"), LBFx.a1(fx))))]))
-    p3 : Unit <- IO.print(String.concat(["lb_k1_unbound=", lbval(O.Arena.arg(ar, lbget(m, "1")))]))
+    p3 : Unit <- IO.print(String.concat(["lb_k1_unbound=", lbval(O.Node.arg(O.Arena.node(ar, lbget(m, "1"))))]))
     p4 : Unit <- IO.print(String.concat(["lb_k2_self=", bf(U32.is_eq(lbget(m, "2"), LBFx.a2(fx)))]))
     p5 : Unit <- IO.print(String.concat(["lb_gone=", bf(U32.is_eq(lbget(m, "3"), O.ParamArg.no_slot()))]))
     p6 : Unit <- IO.print(String.concat(["lb_outer_keep=", bf(U32.is_eq(lbget(m, "9"), 42))]))
@@ -292,7 +292,7 @@ def SubFx.v2(x: SubFx) -> U32:
 # the body holds slot 2's ALU variable; the call's one positional src is slot 0's
 def subscall() -> SubFx:
   +v2 = param(O.Arena.empty(), pa(2, rng(3), SP.Aalu{}, None{}, None{}))
-  +body = O.UOp.alu(O.Found.ar(v2), O.OpsADD{}, [O.Found.i(v2), O.Found.i(v2)])
+  +body = O.UOp.new(O.Found.ar(v2), O.OpsADD{}, [O.Found.i(v2), O.Found.i(v2)], O.ANone{}, O.TNone{})
   +v0 = param(O.Found.ar(body), pa(0, rng(7), SP.Aalu{}, None{}, None{}))
   +c = O.UOp.new(O.Found.ar(v0), O.OpsCALL{}, [O.Found.i(body), O.Found.i(v0)], O.ANone{}, O.TNone{})
   SubFx{c, O.Found.i(v0), O.Found.i(v2)}
@@ -373,9 +373,9 @@ def SubF.ar(x: SubF) -> O.Arena:
 def subfx() -> SubF:
   +v = param(O.Arena.empty(), pa(0, rng(7), SP.Aalu{}, None{}, Some{"v"}))
   +w = param(O.Found.ar(v), pa(1, rng(7), SP.Aalu{}, None{}, Some{"w"}))
-  +c2 = O.UOp.const(O.Found.ar(w), O.CInt{H.i64_of_i32(2)})
-  +g = O.UOp.alu(O.Found.ar(c2), O.OpsADD{}, [O.Found.i(v), O.Found.i(c2)])
-  +c = O.UOp.const(O.Found.ar(g), O.CInt{H.i64_of_i32(9)})
+  +c2 = O.UOp.new(O.Found.ar(w), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(2)}}, O.TNone{})
+  +g = O.UOp.new(O.Found.ar(c2), O.OpsADD{}, [O.Found.i(v), O.Found.i(c2)], O.ANone{}, O.TNone{})
+  +c = O.UOp.new(O.Found.ar(g), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(9)}}, O.TNone{})
   SubF{O.Found.ar(c), O.Found.i(g), O.Found.i(v), O.Found.i(c), O.Found.i(w)}
 
 def subsink.of(m: Maybe<&2, U32>) -> U32:
@@ -413,8 +413,8 @@ def subrows(+fx: SubF) -> IO(Unit):
   +r2 = subrun(fx, dch)
   do IO<Unit>:
     p1 : Unit <- IO.print(String.concat(["sub_none=", bf(U32.is_eq(SubR.i(subrun(fx, Map.new(&2, U32))), SubF.g(fx)))]))
-    p2 : Unit <- IO.print(String.concat(["sub_src=", bf(U32.is_eq(O.Arena.src0(SubR.ar(r1), SubR.i(r1)), SubF.c(fx)))]))
-    IO.print(String.concat(["sub_chain=", bf(U32.is_eq(O.Arena.src0(SubR.ar(r2), SubR.i(r2)), SubF.c(fx)))]))
+    p2 : Unit <- IO.print(String.concat(["sub_src=", bf(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(SubR.ar(r1), SubR.i(r1))), U32.to_nat(0)), 0), SubF.c(fx)))]))
+    IO.print(String.concat(["sub_chain=", bf(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(SubR.ar(r2), SubR.i(r2))), U32.to_nat(0)), 0), SubF.c(fx)))]))
 
 
 # ---- `apply_binds` ARM 3 -- __init__.py:110-111, the last piece ---------------
@@ -427,7 +427,7 @@ def ab3run(+fx: SubFx, binds: Map<&2, U32>) -> Maybe<&2, SC.SBind>:
 def ab3_src.of(m: Maybe<&2, SC.SBind>, +fx: SubFx) -> String:
   match m:
     case None{}: "NONE"
-    case Some{+b}: bf(U32.is_eq(O.Arena.src(SC.SBind.ar(b), SC.SBind.i(b), 1), SubFx.v2(fx)))
+    case Some{+b}: bf(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(SC.SBind.ar(b), SC.SBind.i(b))), U32.to_nat(1)), 0), SubFx.v2(fx)))
 
 def ab3_src(+fx: SubFx) -> String:
   ab3_src.of(ab3run(fx, subsonly("0", SubFx.v2(fx))), fx)
@@ -436,8 +436,8 @@ def ab3_body.of(m: Maybe<&2, SC.SBind>, +fx: SubFx) -> String:
   match m:
     case None{}: "NONE"
     case Some{+b}:
-      bf(U32.is_eq(O.Arena.src(SC.SBind.ar(b), SC.SBind.i(b), 0),
-                   O.Arena.src(O.Found.ar(SubFx.f(fx)), O.Found.i(SubFx.f(fx)), 0)))
+      bf(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(SC.SBind.ar(b), SC.SBind.i(b))), U32.to_nat(0)), 0),
+                   Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(SubFx.f(fx)), O.Found.i(SubFx.f(fx)))), U32.to_nat(0)), 0)))
 
 def ab3_body(+fx: SubFx) -> String:
   ab3_body.of(ab3run(fx, subsonly("0", SubFx.v2(fx))), fx)
@@ -504,7 +504,7 @@ def abfx() -> ABF:
   +pc = O.UOp.new(O.Found.ar(progb), O.OpsCALL{}, [O.Found.i(progb)], O.ANone{}, O.TNone{})
   +linb = O.UOp.new(O.Found.ar(pc), O.OpsLINEAR{}, Nil{}, O.ANone{}, O.TNone{})
   +lc = O.UOp.new(O.Found.ar(linb), O.OpsCALL{}, [O.Found.i(linb)], O.ANone{}, O.TNone{})
-  +g = O.UOp.alu(O.Found.ar(lc), O.OpsADD{}, [O.Found.i(pp), O.Found.i(pp)])
+  +g = O.UOp.new(O.Found.ar(lc), O.OpsADD{}, [O.Found.i(pp), O.Found.i(pp)], O.ANone{}, O.TNone{})
   +px = param(O.Found.ar(g), pa(0, rng(9), SP.Aalu{}, None{}, None{}))
   ABF{O.Found.ar(px), O.Found.i(pc), O.Found.i(lc), O.Found.i(g), O.Found.i(pp), O.Found.i(px)}
 
@@ -531,7 +531,7 @@ def ab_arm1(+fx: ABF) -> String:
 def ab_arm3.of(m: Maybe<&2, SC.SBind>, +px: U32) -> String:
   match m:
     case None{}: "0"
-    case Some{+b}: bf(U32.is_eq(O.Arena.src0(SC.SBind.ar(b), SC.SBind.i(b)), px))
+    case Some{+b}: bf(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(SC.SBind.ar(b), SC.SBind.i(b))), U32.to_nat(0)), 0), px))
 
 def ab_arm3(+fx: ABF) -> String:
   ab_arm3.of(SC.sc_apply_binds(ABF.ar(fx), ABF.g(fx), subsonly("0", ABF.px(fx))), ABF.px(fx))
@@ -577,7 +577,7 @@ def ecfx() -> ECF:
 def ec_src0.of(m: Maybe<&2, U32>, +ar: O.Arena) -> U32:
   match m:
     case None{}: O.ParamArg.no_slot()
-    case Some{s}: O.Arena.src0(ar, s)
+    case Some{s}: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0)
 
 def ec_default(+fx: ECF) -> String:
   +rw = CG.graph_rewrite(ECF.ar(fx), ECF.call(fx), CG.pm_post_sched_cache(), O.CArgs{[ECF.px(fx)]}, True{})
@@ -599,7 +599,7 @@ def sub_nocalls.of(m: (O.Arena & Maybe<&2, U32> & Map<&2, U32>), +pp: U32) -> St
   (ar, ms, m2) = m
   match ms:
     case None{}: "0"
-    case Some{s}: bf(U32.is_eq(O.Arena.src0(ar, s), pp))
+    case Some{s}: bf(U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, s)), U32.to_nat(0)), 0), pp))
 
 def sub_nocalls(+fx: ECF) -> String:
   sub_nocalls.of(CG.UOp.substitute(ECF.ar(fx), ECF.call(fx), subsonly(U32.show(ECF.pp(fx)), ECF.px(fx))), ECF.pp(fx))
@@ -612,7 +612,7 @@ def ab_nest.of(m: Maybe<&2, SC.SBind>) -> String:
   match m:
     case None{}: "0"
     case Some{+b}:
-      bf(O.eq_op(SC.sc_op(SC.SBind.ar(b), O.Arena.src0(SC.SBind.ar(b), SC.SBind.i(b))), O.OpsLINEAR{}))
+      bf(O.eq_op(SC.sc_op(SC.SBind.ar(b), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(SC.SBind.ar(b), SC.SBind.i(b))), U32.to_nat(0)), 0)), O.OpsLINEAR{}))
 
 def ab_nest() -> String:
   +fx = abfx()
@@ -676,10 +676,10 @@ def ccb_slot.of(arg: O.Arg) -> U32:
 # `src0` of the CALL is its BODY; the ALLOC is `src0` of that body, so the row
 # descends one level per wrapper it built.
 def ccb_src0_slot(+ar: O.Arena, +bo: U32) -> U32:
-  ccb_slot.of(SC.sc_arg(ar, O.Arena.src0(ar, bo)))
+  ccb_slot.of(SC.sc_arg(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, bo)), U32.to_nat(0)), 0)))
 
 def ccb_body_alloc_slot(+ar: O.Arena, +r: U32) -> U32:
-  ccb_src0_slot(ar, O.Arena.src0(ar, r))
+  ccb_src0_slot(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, r)), U32.to_nat(0)), 0))
 
 def ccb_one() -> String:
   +a = mkalloc(O.Arena.empty(), 3)
@@ -701,7 +701,7 @@ def ccb_nested() -> String:
   +co = mkcall(O.Found.ar(so), O.Found.i(so))
   +r = SC.canonicalize_call_body(O.Found.ar(co), O.Found.i(co))
   +ar = O.Found.ar(r)
-  +inner = O.Arena.src0(ar, O.Arena.src0(ar, O.Found.i(r)))
+  +inner = Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, O.Found.i(r))), U32.to_nat(0)), 0))), U32.to_nat(0)), 0)
   bf(U32.is_eq(ccb_body_alloc_slot(ar, inner), O.ParamArg.no_slot()))
 
 def main() -> IO(Unit):
@@ -712,9 +712,9 @@ def main() -> IO(Unit):
     d : Unit <- ivrow("iv_alu_bound", param(O.Arena.empty(), varpa(10, Some{O.CInt{H.i64_of_i32(5)}})))
     e : Unit <- ivrow("iv_variable", vvar("v", 7))
     f2 : Unit <- ivrow("iv_alu_img", param(O.Arena.empty(), pa_img(4, rng(10))))
-    g : Unit <- ivrow("iv_not_param", O.UOp.const(O.Arena.empty(), O.CInt{H.i64_zero()}))
+    g : Unit <- ivrow("iv_not_param", O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_zero()}}, O.TNone{}))
     h : Unit <- ubrows()
-    i : Unit <- vsrow("vs_none", O.UOp.const(O.Arena.empty(), O.CInt{H.i64_zero()}))
+    i : Unit <- vsrow("vs_none", O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_zero()}}, O.TNone{}))
     j : Unit <- vsrow("vs_one", vvar("v", 7))
     k : Unit <- vsrow("vs_dedup", v2same())
     l : Unit <- vsrow("vs_two", v2diff())

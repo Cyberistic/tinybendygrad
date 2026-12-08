@@ -322,5 +322,5 @@ def cube_prog() -> O.Found:
   +val = cube_picture(ar)
   +out = MX.mxw_reshape.go(cube_buf(T.Tensor.ar(val), 0, SZ()), [N(), N()])
   +st = T.tn_assign_store(T.Tensor.ar(out), T.Tensor.u(out), T.Tensor.u(val))
-  +sk = O.UOp.sink(O.Found.ar(st), [O.Found.i(st)])
+  +sk = O.UOp.new(O.Found.ar(st), O.OpsSINK{}, [O.Found.i(st)], O.ANone{}, O.TNone{})
   O.Found{O.Found.ar(sk), O.Found.i(sk)}

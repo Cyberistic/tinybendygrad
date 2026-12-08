@@ -18,7 +18,7 @@ def row(nm: String, v: Bool) -> IO(Unit):
     case _: IO.print(String.concat([nm, "=0"]))
 
 def mk_tensor() -> T.Tensor:
-  +c = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(4)})
+  +c = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   t : T.Tensor = T.Tensor{O.Found.ar(c), O.Found.i(c), True{}, 0}
   t
 
@@ -34,28 +34,28 @@ def relu_src2_is_const0() -> Bool:
   +r = T.tn_relu(t)
   +ar = T.Tensor.ar(r)
   +i = T.Tensor.u(r)
-  O.eq_arg(O.Arena.arg(ar, O.Arena.src(ar, i, 2)), O.APy{O.CInt{H.i64_of_i32(0)}})
+  O.eq_arg(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(2)), 0))), O.APy{O.CInt{H.i64_of_i32(0)}})
 
 def row_relu_op() -> Bool:
   +t = mk_tensor()
   +r = T.tn_relu(t)
-  O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsWHERE{})
+  O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsWHERE{})
 
 def row_relu_arg() -> Bool:
   +t = mk_tensor()
   +r = T.tn_relu(t)
-  O.eq_arg(O.Arena.arg(T.Tensor.ar(r), T.Tensor.u(r)), O.ANone{})
+  O.eq_arg(O.Node.arg(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.ANone{})
 
 def row_relu_pure() -> Bool:
   +t = mk_tensor()
   +r = T.tn_relu(t)
-  Bool.and(O.eq_op(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.OpsCONST{}),
-    Bool.not(O.eq_op(O.Arena.op(T.Tensor.ar(r), T.Tensor.u(r)), O.OpsCONST{})))
+  Bool.and(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(t), T.Tensor.u(t))), O.OpsCONST{}),
+    Bool.not(O.eq_op(O.Node.op(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))), O.OpsCONST{})))
 
 def row_relu_three_srcs() -> Bool:
   +t = mk_tensor()
   +r = T.tn_relu(t)
-  U32.is_eq(O.Arena.nsrc(T.Tensor.ar(r), T.Tensor.u(r)), 3)
+  U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(T.Tensor.ar(r), T.Tensor.u(r))))), 3)
 
 def row_relu_reachable() -> Bool:
   True{}
