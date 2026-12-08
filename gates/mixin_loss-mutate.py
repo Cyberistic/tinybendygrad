@@ -9,7 +9,7 @@ indistinguishable from a gate that cannot go red, and the tree's own rule is tha
 no row that CANNOT move is a table of coincidences. So every row here is ONE edit, applied to a
 byte snapshot, run through the REAL gate, and reverted; the row records whether the gate moved.
 
-THE FIVE ROWS, and what each is for.
+THE SEVEN ROWS, and what each is for.
 
   M1  `ls_one_minus` drops its explicit arena and reads `t`'s own. `mo_const_t` interns into the
       arena of the tensor it is GIVEN and `mo_sub` folds the RIGHT-hand operand's arena, so this
@@ -23,6 +23,12 @@ THE FIVE ROWS, and what each is for.
       invisible to any row whose reduction arm happens to be the one hard-coded.
   M5  A CONTROL: a comment-only edit. Nothing may move, and that is the point -- a table whose
       every row moves is as uninformative as one whose none do.
+  M6  `nll_loss`'s `mean` arm re-wraps `masked_weight` into the arena of `nll`'s own sum instead
+      of that sum's RESULT, so the two REDUCEs share one index node and `mo_div` promotes
+      nothing: 77 nodes against CPython's 78. This is the defect this file landed at, kept as a
+      row so the shape of it is checkable and not only described.
+  M7  `sparse_categorical_crossentropy`'s `where(loss_mask, loss, 0)` -> `1`. One CONST payload,
+      which no count and no shape can see.
 
 A ROW THAT WAS REMOVED, AND WHY. M1's first draft dropped the `mo_arena` re-wrap around `x` in
 `ls_bce_unreduced` and EXPECTED to move, because an earlier draft of the port added that re-wrap
@@ -54,8 +60,8 @@ GATE = [str(ROOT / ".venv" / "bin" / "python"), str(HERE / "mixin_loss-gate.py")
 MUTATIONS = (
   ("M1_one_minus_drops_arena",
    "MOVES -- the arena threaded by hand",
-   "  +t2 = M.mo_arena(ar, t)",
-   "  +t2 = t"),
+   "def ls_one_minus(+ar: O.Arena, +t: T.Tensor) -> T.Tensor:\n  +t2 = M.mo_arena(ar, t)",
+   "def ls_one_minus(+ar: O.Arena, +t: T.Tensor) -> T.Tensor:\n  +t2 = t"),
   ("M2_const_one_to_two",
    "MOVES -- only a val row can see it",
    "  +c1 = M.mo_const_t(t2, O.CFloat{1.0})",
@@ -72,6 +78,20 @@ MUTATIONS = (
    "MUST NOT MOVE -- the control",
    "def ls_bce(r: LsRed, +x: T.Tensor, +y: T.Tensor) -> T.Tensor:",
    "def ls_bce(r: LsRed, +x: T.Tensor, +y: T.Tensor) -> T.Tensor:  # control"),
+  # M6 IS THE ROW FOR THE DEFECT THAT LANDED `nll_loss` AT 77 AGAINST CPYTHON'S 78, and it is
+  # the arena rule again with a different shape: `nll`'s arena already holds `num`'s REDUCE, so
+  # re-wrapping the weight into it hands the second REDUCE the FIRST one's index, the two sums
+  # become one node, and `mo_div` promotes nothing.
+  ("M6_nll_share_the_numerator_arena",
+   "MOVES -- 78 nodes become 77",
+   "  +den = M.mo_sum(False{}, M.mo_arena(T.Tensor.ar(num), w), M.mo_ax_all(w))",
+   "  +den = M.mo_sum(False{}, M.mo_arena(T.Tensor.ar(nll), w), M.mo_ax_all(w))"),
+  # M7 is `where(loss_mask, loss, 1)` instead of `0`: one CONST payload, no count and no shape.
+  # Only a `val` row can see it, and this is the row that says the `sc2_*` values are pinned.
+  ("M7_where_const_zero_to_one",
+   "MOVES -- only a val row can see it",
+   "  +un = M.mo_where(M.mo_arena(T.Tensor.ar(loss), mask), loss, M.mo_ki(0))",
+   "  +un = M.mo_where(M.mo_arena(T.Tensor.ar(loss), mask), loss, M.mo_ki(1))"),
 )
 
 

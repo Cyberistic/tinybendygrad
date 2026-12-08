@@ -123,3 +123,12 @@ rows("ce2_sum", x2().cross_entropy(_lab, reduction='sum'))
 rows("ce2_mean", x2().cross_entropy(_lab))
 rows("cel2_mean", x2().cross_entropy(_lab, label_smoothing=0.1))
 rows("ces2_mean", x2().cross_entropy(y2()))
+
+# --- 24-29: `sparse_categorical_crossentropy` (op.py:1758) and `nll_loss` (op.py:1811) on
+# the same `(2,3)` logits and `(2,)` int32 labels, all three arms. `nll_loss` takes
+# LOG-PROBABILITIES upstream, so the mean row is `log_softmax().nll_loss(labels)` and the
+# other two arms reduce the same tensor.
+for _red in ("none", "sum", "mean"):
+  rows(f"sc2_{_red}", x2().sparse_categorical_crossentropy(_lab, reduction=_red))
+for _red in ("none", "sum", "mean"):
+  rows(f"nll2_{_red}", x2().log_softmax().nll_loss(_lab, reduction=_red))

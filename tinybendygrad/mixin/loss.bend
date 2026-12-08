@@ -1,5 +1,6 @@
 # mixin/loss.bend -- tinygrad/mixin/op.py's LOSS SECTION: `_do_reduction` (:1725),
-# `binary_crossentropy` (:1731) and `binary_crossentropy_logits` (:1745).
+# `binary_crossentropy` (:1731), `binary_crossentropy_logits` (:1745), `cross_entropy`
+# (:1785), `sparse_categorical_crossentropy` (:1758) and `nll_loss` (:1811).
 #
 # A SIDE-B EXTRACTION (op.py 998-1980), not an append to `mixin/op.bend`, which is side A and
 # owned by another unit. Nothing here re-declares an `mo_*` def: `mixin/op.bend` is IMPORTED
@@ -8,9 +9,12 @@
 # THE ARENA RULE is the whole difficulty. `mo_bin` merges its operands' arenas and the merge is
 # the identity only on a CHAIN, so every build passes the arena of the node it was built from:
 # `ls_one_minus` re-wraps `t` before interning its CONST because `mo_const_t` interns into the
-# arena of the tensor it is GIVEN.
+# arena of the tensor it is GIVEN. An arena is a persistent CHUNKED LIST, so a node built into
+# an OLD snapshot lands at the index the newer snapshot has already used -- it does not append,
+# it OVERWRITES -- and every `mo_arena(T.Tensor.ar(prev), t)` below exists to keep the operand
+# on the newest chain rather than to document an order.
 #
-# THE GATE. `gates/mixin_loss-gate.py`, 54 rows over three lanes, against
+# THE GATE. `gates/mixin_loss-gate.py`, 87 rows over three lanes, against
 # `gates/mixin_loss-oracle.py`: a graph SIGNATURE, a CONST's PAYLOAD, or a FOLDED SHAPE.
 
 import Base
@@ -140,12 +144,87 @@ def ls_cross_entropy(r: LsRed, +ar: O.Arena, +x: T.Tensor, +y: T.Tensor, +ls: F3
   +lp = M.mo_log_softmax(M.mo_arena(T.Tensor.ar(y2), x), axl)
   M.mo_neg(ls_do_reduction(r, M.mo_sum(False{}, M.mo_mul(lp, y2), axl)))
 
-# TODO(p3) mixin/op.py:1760 `sparse_categorical_crossentropy` -- ported and MEASURED
-#   against CPython on a `(2,3)` logits / `(2,)` int32 label fixture: the port prints 72
-#   nodes against CPython's 73 and the missing one is the `CAST/1` `mo_div` owes between the
-#   `loss_mask.sum()` and its `RECIP` -- `-unreduced.sum() / loss_mask.sum()` promotes an
-#   `int32` REDUCE to f32 upstream, and `mo_div`'s promote arm does not fire on it (`wk_dt`
-#   of a `REDUCE` of a BOOL source). NOT LANDED: a row must compare, not pin.
-# TODO(p3) mixin/op.py:1812 `nll_loss` -- ported and MEASURED: 104 nodes against CPython's
-#   78 for `log_softmax().nll_loss(labels)`, so the body is still wrong (an arena/order
-#   defect in `ls_nll.*`, not a substrate wall). NOT LANDED for the same reason.
+# `sparse_categorical_crossentropy` -- op.py:1758-1783, with `ignore_index = -1` and
+# `label_smoothing = 0`, which is the arm this port has; a non-zero smoothing would take
+# `log_probs.mean(-1)`, and `mean` is `mo_mean`, so the arm is one more `mo_bin`.
+#     log_probs = self.log_softmax()
+#     loss_mask = Y.ne(ignore_index)
+#     y = Y.unsqueeze(-1)._one_hot_along_dim(self.shape[-1], dim=-1)
+#     loss = (log_probs * y).sum(-1)
+#     unreduced = loss_mask.where(loss, 0)
+#     return -unreduced.sum() / loss_mask.sum() if reduction == "mean" else -unreduced._do_reduction(reduction)
+#
+# THE ARENA WALKS ONE BRANCH AT A TIME, and this is the whole of what is new here. Python
+# builds `loss_mask` from `Y`, `y` from `Y`, and multiplies against `log_probs`, which is a
+# THIRD branch; an arena is a chunked list, so an index from one branch names a different
+# node in another. Every step below therefore re-wraps the older operand into the arena of
+# the node built after it -- `mo_arena` -- and the order is Python's.
+#
+# TODO(p3) op.py:1769  `ignore_index` is a parameter here it is the ONE default, -1.
+# TODO(p3) op.py:1772  the `label_smoothing > 0` arm adds `label_smoothing * log_probs.mean(-1)`
+#   to a scaled `loss`; no row pins it.
+# TODO(p3) op.py:1767  the `label_smoothing` range assert and the device-mismatch `raise` have
+#   no form in Bend.
+def ls_ignore() -> O.Const: O.CInt{H.i64_neg(True{}, H.i64_of_i32(1))}
+
+def ls_sce_mask(+ar: O.Arena, +y: T.Tensor) -> T.Tensor:
+  M.mo_neqc(M.mo_arena(ar, y), ls_ignore())
+
+def ls_sce_one(+ar: O.Arena, +y: T.Tensor, +n: U32, +dev: S.Dev) -> T.Tensor:
+  +u = AN.an_unsqueeze(ar, y, True{}, 1)
+  AN.an_one_hot(T.Tensor.ar(u), u, True{}, 1, n, dev)
+
+def ls_sce_mean(+u: T.Tensor, +mask: T.Tensor) -> T.Tensor:
+  +num = M.mo_neg(M.mo_sum(False{}, u, M.mo_ax_all(u)))
+  +den = M.mo_sum(False{}, M.mo_arena(T.Tensor.ar(num), mask), M.mo_ax_all(mask))
+  M.mo_div(num, den)
+
+# `-unreduced.sum() / loss_mask.sum() if reduction == "mean" else -unreduced._do_reduction
+# (reduction)` -- op.py:1783. A `match` and not two `if_lazy` arms, because `r` would be
+# read by both and a `Data` is linear.
+def ls_sce_r(r: LsRed, +u: T.Tensor, +mask: T.Tensor) -> T.Tensor:
+  match r:
+    case LsMean{}: ls_sce_mean(u, mask)
+    case LsNone{}: M.mo_neg(u)
+    case LsSum{}: M.mo_neg(ls_do_reduction(r, u))
+
+def ls_sce(r: LsRed, +ar: O.Arena, +x: T.Tensor, +y: T.Tensor, +dev: S.Dev) -> T.Tensor:
+  +ax = M.mo_ax(True{}, x, 1)
+  +lp = M.mo_log_softmax(M.mo_arena(ar, x), ax)
+  +mask = ls_sce_mask(T.Tensor.ar(lp), y)
+  +n = M.mo_dim_at(F.folded(T.Tensor.ar(lp)), T.Tensor.u(lp), M.mo_first(ax))
+  +oh = ls_sce_one(T.Tensor.ar(mask), y, n, dev)
+  +loss = M.mo_sum(False{}, M.mo_mul(lp, oh), ax)
+  +un = M.mo_where(M.mo_arena(T.Tensor.ar(loss), mask), loss, M.mo_ki(0))
+  ls_sce_r(r, un, M.mo_arena(T.Tensor.ar(un), mask))
+
+# `nll_loss` -- op.py:1811-1832, with `weight = None` and `ignore_index = None`, so
+# `weight = Y.const_like(1)` (a `CONST EXPAND`) and `masked_weight` is that tensor.
+#
+# TODO(p3) op.py:1819  a given `weight` takes `weight.gather(0, Y.flatten()).reshape(Y.shape)`.
+# TODO(p3) op.py:1820  a given `ignore_index` multiplies the weight by `Y.ne(ignore_index)`.
+def ls_nll_term(+ar: O.Arena, +lp: T.Tensor, +y: T.Tensor, +w: T.Tensor, +cd: U32,
+    +dev: S.Dev) -> T.Tensor:
+  +iy = AN.an_unsqueeze(ar, y, False{}, cd)
+  +g = AN.an_gather(T.Tensor.ar(iy), lp, False{}, cd, iy, dev)
+  M.mo_mul(M.mo_neg(M.mo_squeeze(g, cd)), w)
+
+# `nll.sum() / masked_weight.sum()` -- op.py:1824. `w` is re-wrapped into `num`'s arena and
+# NOT into `nll`'s, because `num`'s REDUCE already occupies the index `nll`'s arena would
+# hand the weight's: the two sums then intern ONE node and `mo_div` reads its own numerator
+# as the denominator, promoting nothing and printing 77 against CPython's 78.
+def ls_nll_mean(+nll: T.Tensor, +w: T.Tensor) -> T.Tensor:
+  +num = M.mo_sum(False{}, nll, M.mo_ax_all(nll))
+  +den = M.mo_sum(False{}, M.mo_arena(T.Tensor.ar(num), w), M.mo_ax_all(w))
+  M.mo_div(num, den)
+
+def ls_nll_r(r: LsRed, +nll: T.Tensor, +w: T.Tensor) -> T.Tensor:
+  match r:
+    case LsMean{}: ls_nll_mean(nll, w)
+    case LsNone{}: nll
+    case LsSum{}: ls_do_reduction(r, nll)
+
+def ls_nll(r: LsRed, +ar: O.Arena, +x: T.Tensor, +y: T.Tensor, +dev: S.Dev) -> T.Tensor:
+  +cd = Bool.pick(U32, Nat.is_eq(M.mo_ndim(F.folded(T.Tensor.ar(x)), T.Tensor.u(x)), 1n), 0, 1)
+  +w = M.mo_const_like(ar, y, M.mo_ki(1))
+  ls_nll_r(r, ls_nll_term(T.Tensor.ar(w), x, y, w, cd, dev), w)

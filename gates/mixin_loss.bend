@@ -2,10 +2,12 @@
 #
 #   .venv/bin/python gates/mixin_loss-gate.py
 #
-# WHAT IT MEASURES. Two upstream names in `tinygrad/mixin/op.py`'s loss section that the port
-# did not have: `_do_reduction` (:1725) and `binary_crossentropy` (:1731). Thirty-six rows --
-# twelve subjects times three kinds -- and each row is printed from the port's own arena by
-# `mixin/op.bend`'s printers, so this lane and `gates/mixin_loss-oracle.py` diff byte for byte.
+# WHAT IT MEASURES. Six upstream names in `tinygrad/mixin/op.py`'s loss section: `_do_reduction`
+# (:1725), `binary_crossentropy` (:1731), `binary_crossentropy_logits` (:1745),
+# `sparse_categorical_crossentropy` (:1758), `cross_entropy` (:1785) and `nll_loss` (:1811).
+# Eighty-seven rows -- twenty-nine subjects times three kinds -- and each row is printed from
+# the port's own arena by `mixin/op.bend`'s printers, so this lane and
+# `gates/mixin_loss-oracle.py` diff byte for byte.
 #
 # NOTHING IS EXECUTED. Every row is the SIGNATURE of the lazy graph, a CONST's PAYLOAD, or a
 # FOLDED SHAPE, so no device is needed and no `DEV` is read.
@@ -154,6 +156,27 @@ def t_ces2_mean() -> IO(Unit):
   +p = fx2()
   rows("ces2_mean", L.ls_cross_entropy(L.LsMean{}, T.Tensor.ar(LsPair.y(p)), LsPair.x(p), LsPair.y(p), 0.0, S.D1{0}))
 
+# --- 24-29: `sparse_categorical_crossentropy` (op.py:1758) and `nll_loss` (op.py:1811) on
+# the SAME `(2,3)` logits and `(2,)` int32 labels as the `ce2_*` rows, all three arms.
+# `nll_loss`'s `self` is LOG-PROBABILITIES, so its rows take `log_softmax()` first -- which
+# is why its `nll2_*` counts are larger than the `sc2_*` ones and why the two losses cannot
+# share a fixture builder.
+def sc(nm: String, r: L.LsRed, +p: LsPair) -> IO(Unit):
+  rows(nm, L.ls_sce(r, T.Tensor.ar(LsPair.y(p)), LsPair.x(p), LsPair.y(p), S.D1{0}))
+
+def t_sc2_none() -> IO(Unit): sc("sc2_none", L.LsNone{}, fxce())
+def t_sc2_sum() -> IO(Unit): sc("sc2_sum", L.LsSum{}, fxce())
+def t_sc2_mean() -> IO(Unit): sc("sc2_mean", L.LsMean{}, fxce())
+
+def nll(nm: String, r: L.LsRed, +p: LsPair) -> IO(Unit):
+  +x = LsPair.x(p)
+  +lp = M.mo_log_softmax(x, [1])
+  rows(nm, L.ls_nll(r, T.Tensor.ar(lp), lp, LsPair.y(p), S.D1{0}))
+
+def t_nll2_none() -> IO(Unit): nll("nll2_none", L.LsNone{}, fxce())
+def t_nll2_sum() -> IO(Unit): nll("nll2_sum", L.LsSum{}, fxce())
+def t_nll2_mean() -> IO(Unit): nll("nll2_mean", L.LsMean{}, fxce())
+
 def main() -> IO(Unit):
   do IO<Unit>:
     a1 : Unit <- t_red1_none()
@@ -178,4 +201,10 @@ def main() -> IO(Unit):
     c2 : Unit <- t_ce2_sum()
     c3 : Unit <- t_ce2_mean()
     c4 : Unit <- t_cel2_mean()
-    t_ces2_mean()
+    c5 : Unit <- t_ces2_mean()
+    c6 : Unit <- t_sc2_none()
+    c7 : Unit <- t_sc2_sum()
+    c8 : Unit <- t_sc2_mean()
+    c9 : Unit <- t_nll2_none()
+    c10 : Unit <- t_nll2_sum()
+    t_nll2_mean()
