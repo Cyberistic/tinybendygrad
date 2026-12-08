@@ -12,11 +12,8 @@ def wr.has.of(r: Sigma<&1, &1, Map<&2, U32>, _ => Bool>) -> Bool:
   match r:
     case Tuple{m, v}: v
 
-def wr.has(+m: Map<&2, U32>, +k: U32) -> Bool:
-  wr.has.of(Map.has(&2, U32, m, U32.show(k)))
-
 def wr.rebuild.one(+s: U32, +repl: Map<&2, U32>) -> U32:
-  Bool.pick(U32, wr.has(repl, s), R.cu32(repl, s), s)
+  Bool.pick(U32, wr.has.of(Map.has(&2, U32, (repl), U32.show((s)))), R.cu32(repl, s), s)
 def wr.rebuild.go(+srcs: List<&2, U32>, +ar: O.Arena, +u: U32, +repl: Map<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match srcs:
     case Nil{}: acc
@@ -84,22 +81,13 @@ def walk_rewrite.lift(p: (O.Arena & Maybe<&2, U32> & Map<&2, U32>)) -> Rewritten
   (ar, r, repl) = p
   Rewritten{ar, r, repl, 1, False{}}
 
-def walk_rewrite.counted(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -> Rewritten:
-  walk_rewrite.lift(walk_rewrite(ar, sink, pm, ctx))
-
-def walk_rewrite_ec.counted(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -> Rewritten:
-  walk_rewrite.lift(walk_rewrite_ec(ar, sink, pm, ctx))
-
-def walk_rewrite.pass(+sink: U32, +pm: O.PMEntrys, +ctx: O.CTX, +w: Rewritten) -> Rewritten:
-  walk_rewrite.lift(walk_rewrite(Rewritten.ar(w), sink, pm, ctx))
-
 # THE TABLE IS IN `.agents/slop/tables/codegen-__init__-380.md` -- THE FIXPOINT, ops.py:1777-1885.
 def unified_rewrite.same(+prev: U32, w: Rewritten) -> Bool: U32.is_eq(prev, Rewritten.index(w, prev))
 
 def unified_rewrite.go(fuel: Nat, +done: U32, +prev: U32, +w: Rewritten, +pm: O.PMEntrys, +ctx: O.CTX) -> Rewritten:
   match fuel:
     case 0n: Bool.pick(Rewritten, unified_rewrite.same(prev, w), Rewritten.hit(w, done), Rewritten.cap(w, done))
-    case 1n+f: Bool.pick(Rewritten, unified_rewrite.same(prev, w), Rewritten.hit(w, done), unified_rewrite.go(f, U32.add(done, 1), Rewritten.index(w, prev), walk_rewrite.pass(Rewritten.index(w, prev), pm, ctx, w), pm, ctx))
+    case 1n+f: Bool.pick(Rewritten, unified_rewrite.same(prev, w), Rewritten.hit(w, done), unified_rewrite.go(f, U32.add(done, 1), Rewritten.index(w, prev), walk_rewrite.lift(walk_rewrite(Rewritten.ar((w)), (Rewritten.index(w, prev)), (pm), (ctx))), pm, ctx))
 
 def unified_rewrite(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -> Rewritten:
   unified_rewrite.go(Nat.sub(FIXPOINT_PASSES(), 1n), 1, 0, walk_rewrite.lift(walk_rewrite(ar, sink, pm, ctx)), pm, ctx)
@@ -109,11 +97,11 @@ def unified_rewrite_ec(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX) -
 
 # `graph_rewrite` -- the dispatcher, ops.py:1888-1890. Upstream's body is two
 def graph_rewrite(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX, walk: Bool) -> Rewritten:
-  Bool.pick(Rewritten, walk, walk_rewrite.counted(ar, sink, pm, ctx), unified_rewrite(ar, sink, pm, ctx))
+  Bool.pick(Rewritten, walk, walk_rewrite.lift(walk_rewrite((ar), (sink), (pm), (ctx))), unified_rewrite(ar, sink, pm, ctx))
 
 # `graph_rewrite(..., enter_calls=True)` -- the SAME dispatch over the `ec` walks.
 def graph_rewrite_ec(+ar: O.Arena, +sink: U32, +pm: O.PMEntrys, +ctx: O.CTX, walk: Bool) -> Rewritten:
-  Bool.pick(Rewritten, walk, walk_rewrite_ec.counted(ar, sink, pm, ctx), unified_rewrite_ec(ar, sink, pm, ctx))
+  Bool.pick(Rewritten, walk, walk_rewrite.lift(walk_rewrite_ec((ar), (sink), (pm), (ctx))), unified_rewrite_ec(ar, sink, pm, ctx))
 
 # `UOp.substitute` -- ops.py:514. Upstream spells it
 def sub_has.of2(r: Sigma<&1, &1, Map<&2, U32>, _ => Bool>) -> Bool:
@@ -224,9 +212,6 @@ def sc_store.of(gate: Maybe<&2, U32>, +self: U32, +val: U32) -> List<&2, U32>:
   match gate:
     case Some{g}: [self, val, g]
     case None{} : [self, val]
-
-def sc_store(ar: O.Arena, +self: U32, +val: U32, gate: Maybe<&2, U32>) -> O.Found:
-  O.UOp.new(ar, O.OpsSTORE{}, sc_store.of(gate, self, val), O.ANone{}, O.TNone{})
 
 # `_unwrap_src` -- __init__.py:14-16. The one loop in the first 30 lines:
 
@@ -647,9 +632,6 @@ def km_go(+ts: List<&2, U32>, +c: Ctx, +val: U32) -> Ctx:
     case Nil{}    : c
     case t <> rest: km_go(rest, ka(c, t, val), val)
 
-def km(c: Ctx, ts: List<&2, U32>, val: U32) -> Ctx:
-  km_go(ts, c, val)
-
 def da_tail(found: Bool, k: U32, n: U32) -> List<&2, Dep>:
   match found:
     case True{} : Nil{}
@@ -713,9 +695,6 @@ def ts_go(+ar: O.Arena, sts: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>
     case Nil{}     : acc
     case s <> rest : ts_go(ar, rest, ts_step(ar, s, acc))
 
-def sc_ts(+ar: O.Arena, sts: List<&2, U32>) -> List<&2, U32>:
-  ts_go(ar, sts, Nil{})
-
 def nk_pick(have: Bool, acc: List<&2, U32>, k: U32) -> List<&2, U32>:
   match have:
     case True{} : acc
@@ -728,9 +707,6 @@ def nk_go(+ks: List<&2, U32>, +pk: List<&2, U32>, acc: List<&2, U32>) -> List<&2
 
 def sc_pks(+ar: O.Arena, +prev: U32) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, sc_is_after(ar, prev), Split.ks(sc_split(ar, prev)), Nil{})
-def sc_newks(+pk: List<&2, U32>, ks: List<&2, U32>) -> List<&2, U32>:
-  nk_go(ks, pk, Nil{})
-
 # `kernel_deps = k.src[0].src[1:] if k.op is END else k.src[1:]`
 def sc_kdeps.of(op: O.Op, +ar: O.Arena, +k: U32) -> List<&2, U32>:
   match op:
@@ -742,8 +718,8 @@ def sc_kdeps(+ar: O.Arena, +k: U32) -> List<&2, U32>:
 
 # ONE KERNEL, `__init__.py:45-56`: the `setdefault`, the reads, the RAW `t`s.
 def sk_one.of(+rsts: List<&2, U32>, +c: Ctx, +u: U32, +k: U32, adsts: List<&2, U32>, +ar: O.Arena) -> Ctx:
-  +ts = sc_ts(ar, List.append(&2, U32, rsts, adsts))
-  km(da(rd(c, rsts, u, k), k, U32.from_nat(List.length(&2, U32, ts))), ts, k)
+  +ts = ts_go((ar), (List.append(&2, U32, rsts, adsts)), Nil{})
+  km_go((ts), (da(rd(c, rsts, u, k), k, U32.from_nat(List.length(&2, U32, ts)))), (k))
 
 def sk_one(+ar: O.Arena, +u: U32, +k: U32, adsts: List<&2, U32>, c: Ctx) -> Ctx:
   sk_one.of(sc_states_of(ar, sc_kdeps(ar, k)), c, u, k, adsts, ar)
@@ -759,7 +735,7 @@ def sk(fuel: Nat, +ar: O.Arena, +u: U32, ks: List<&2, U32>, +adsts: List<&2, U32
 def sw_wr(+ar: O.Arena, +u: U32, +c: Ctx, ks: List<&2, U32>) -> Ctx:
   +s0 = sc_unwrap(ar, sc_src0(ar, u))
   Ctx.of(Ctx.kids(c), Ctx.degs(c),
-         wa_go(Ctx.wrns(c), False{}, s0, Wrt{u, sc_newks(sc_pks(ar, s0), ks)}), Ctx.rds(c))
+         wa_go(Ctx.wrns(c), False{}, s0, Wrt{u, nk_go((ks), (sc_pks(ar, s0)), Nil{})}), Ctx.rds(c))
 def sw_run(+c: Ctx, +ar: O.Arena, +u: U32, +sp: Split) -> Ctx:
   match sp:
     case Split{ks, ds}:
@@ -1041,22 +1017,16 @@ def sv_set_go(+vs: List<&2, VVal>, found: Bool, +nm: String, +val: O.Const) -> L
     case VVal{+j, +v} <> t:
       List.append(&2, VVal, [VVal{j, v}], sv_set_go(t, Bool.or(found, String.eq(j, nm)), nm, val))
 
-def sv_set(vs: List<&2, VVal>, +nm: String, +val: O.Const) -> List<&2, VVal>:
-  sv_set_go(vs, False{}, nm, val)
-
 # `b.arg.val` -- a bound var's value, which `is_bound_var` has already guaranteed is Some.
 def sv_val.of(arg: O.Arg) -> O.Const:
   match arg:
     case O.AParam{pa}: Maybe.default(&2, O.Const, O.ParamArg.val(pa), O.CInvalid{})
     case _           : O.CInvalid{}
 
-def sv_val(+ar: O.Arena, +i: U32) -> O.Const:
-  sv_val.of(sc_arg(ar, i))
-
 def sv_bind.put(+nm: String, +bs: U32, +r: SVar) -> SVar:
   +ar = SVar.ar(r)
-  +v = sv_val(ar, bs)
-  SVar{ar, SVar.us(r), sv_set(SVar.vs(r), nm, v),
+  +v = sv_val.of(sc_arg((ar), (bs)))
+  SVar{ar, SVar.us(r), sv_set_go((SVar.vs(r)), False{}, (nm), (v)),
        Bool.or(SVar.bad(r), Bool.not(O.eq_const(sv_get(SVar.vs(r), nm, v), v)))}
 
 def sv_bind.used(used: Bool, +nm: String, +bs: U32, +r: SVar) -> SVar:
@@ -1153,7 +1123,7 @@ def cks_rep(+ar: O.Arena, +call: U32, +head: U32) -> O.Found:
     List.append(&2, U32, [head], sc_src_from(ar, call, 1)), sc_arg(ar, call), sc_tag(ar, call))
 
 def copy_kernel_to_store(disk: List<&2, U32>, +ar: O.Arena, +call: U32, +dst: U32, +src: U32) -> Maybe<&2, O.Found>:
-  +st = sc_store(ar, dst, src, None{})
+  +st = O.UOp.new((ar), O.OpsSTORE{}, sc_store.of((None{}), (dst), (src)), O.ANone{}, O.TNone{})
   Bool.pick(Maybe<&2, O.Found>, Bool.not(cks_fire(disk, ar, dst, src)),
             Some{cks_rep(O.Found.ar(st), call, O.Found.i(st))}, None{})
 def simplify_copy_kernel.ok(disk: List<&2, U32>, +ar: O.Arena, +dst: U32, +src: U32) -> Bool:
@@ -1177,9 +1147,6 @@ def asd_seen_go(+ds: List<&2, S.Dev>, +d: Maybe<&2, S.Dev>, acc: Bool) -> Bool:
         case Some{w}: asd_seen_go(rest, d, asd_seen_of(O.eq_dev(v, w), acc))
         case None{}  : asd_seen_go(rest, d, acc)
 
-def asd_seen(+ds: List<&2, S.Dev>, +d: Maybe<&2, S.Dev>) -> Bool:
-  asd_seen_go(ds, d, False{})
-
 def asd_cls(ispar: Bool, hasdev: Bool, seen: Bool) -> U32:
   match ispar hasdev seen:
     case True{} True{} True{}  : 0
@@ -1200,7 +1167,7 @@ def asd_go(+xs: List<&2, U32>, +kept: List<&2, S.Dev>, +ar: O.Arena) -> List<&2,
     case x <> rest :
       k = asd_step(asd_cls(sc_is(ar, x, O.OpsPARAM{}),
                   Maybe.is_some(&2, S.Dev, cks_dev(sc_arg(ar, x))),
-                  asd_seen(kept, cks_dev(sc_arg(ar, x)))),
+                  asd_seen_go((kept), (cks_dev(sc_arg(ar, x))), False{})),
                   kept, cks_dev(sc_arg(ar, x)))
       asd_go(rest, k, ar)
 
@@ -1296,9 +1263,6 @@ def ca_fresh(s: Maybe<&2, U32>, +as: List<&2, O.Aa>, +b: U32) -> Bool:
     case Some{v}: Bool.and(U32.is_lt(v, 2147483648), Bool.not(O.aa_has(as, b)))
     case None{}  : False{}
 
-def ca_slotn(c: O.CallifyCtx) -> U32:
-  U32.sub(4294967295, U32.from_nat(List.length(&2, O.Aa, O.CallifyCtx.allocs(c))))
-
 type CaPut is Data:
   CaPut{c: O.CallifyCtx, a: Maybe<&2, O.Found>}
 
@@ -1331,7 +1295,7 @@ def canonicalize_alloc.pa(m: Maybe<&2, O.ParamArg>, n: U32, s: Maybe<&2, U32>, +
     case None{}  : CaPut{c, None{}}
 
 def canonicalize_alloc(+c: O.CallifyCtx, +ar: O.Arena, +b: U32) -> CaPut:
-  canonicalize_alloc.pa(ca_arg.of(sc_arg(ar, b)), ca_slotn(c),
+  canonicalize_alloc.pa(ca_arg.of(sc_arg(ar, b)), U32.sub(4294967295, U32.from_nat(List.length(&2, O.Aa, O.CallifyCtx.allocs((c))))),
     ca_arg.slot(sc_arg(ar, b)), O.CallifyCtx.allocs(c), ar, c, b)
 
 type CRes is Data:
@@ -1342,16 +1306,6 @@ type CWk is Data:
   CFold{ar: O.Arena, u: U32, xs: List<&2, U32>, ctx: O.CallifyCtx, repl: Map<&2, U32>, acc: List<&2, U32>}
   CRec{ar: O.Arena, i: U32, u: U32, ctx: O.CallifyCtx, repl: Map<&2, U32>}
   CAlloc{ar: O.Arena, u: U32, i: U32, ok: Bool, ctx: O.CallifyCtx, repl: Map<&2, U32>}
-
-def ca_ans_i(m: Maybe<&2, O.Found>) -> U32:
-  match m:
-    case Some{f}: O.Found.i(f)
-    case None{}: 0
-
-def ca_ans_ok(m: Maybe<&2, O.Found>) -> Bool:
-  match m:
-    case Some{_}: True{}
-    case None{}: False{}
 
 def ca_ans_ar(m: Maybe<&2, O.Found>, +ar: O.Arena) -> O.Arena:
   match m:
@@ -1380,7 +1334,7 @@ def sc_canon(fuel: Nat, w: CWk) -> CRes:
     case 1n++k CGo{+ar, +u, O.OpsALLOC{}, ctx, repl}:
       +p = canonicalize_alloc(ctx, ar, u)
       +m = CaPut.a(p)
-      sc_canon(k, CAlloc{ca_ans_ar(m, ar), u, ca_ans_i(m), ca_ans_ok(m), CaPut.c(p), repl})
+      sc_canon(k, CAlloc{ca_ans_ar(m, ar), u, H.when_some(&2, &2, O.Found, U32, (m), f => O.Found.i(f), 0), H.when_some(&2, &2, O.Found, Bool, (m), _ => True{}, False{}), CaPut.c(p), repl})
     case 1n++k CGo{+ar, +u, op, ctx, repl}:
       sc_canon(k, CFold{ar, u, sc_srcs(ar, u), ctx, repl, Nil{}})
     case 1n++k CFold{+ar, +u, Nil{}, ctx, repl, acc}:

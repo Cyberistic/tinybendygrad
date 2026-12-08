@@ -105,12 +105,10 @@ def hex8(+x: U32) -> String:
   String.concat([hex1(U32.shrn(x, 28n)), hex1(U32.shrn(x, 24n)), hex1(U32.shrn(x, 20n)), hex1(U32.shrn(x, 16n)),
     hex1(U32.shrn(x, 12n)), hex1(U32.shrn(x, 8n)), hex1(U32.shrn(x, 4n)), hex1(x)])
 
-def f16_man(+b: U32) -> U32: U32.and(b, 8388607)
-
 def f16_sgn(+b: U32) -> U32: U32.shrn(b, 31n)
 
 def f16.normal(+b: U32, +e: U32) -> U32:
-  U32.or(U32.or(U32.shln(f16_sgn(b), 15n), U32.shln(e, 10n)), U32.shrn(f16_man(b), 13n))
+  U32.or(U32.or(U32.shln(f16_sgn(b), 15n), U32.shln(e, 10n)), U32.shrn(U32.and((b), 8388607), 13n))
 def f16.zero(+b: U32) -> U32: U32.shln(f16_sgn(b), 15n)
 
 # NOTE the two numeric parameters: `x` is the FLOAT and `v` the INTEGER, and
@@ -140,15 +138,13 @@ def Dtf.of(+dt: S.Dt) -> Dtf: Dtf{S.Dt.is_bool(dt), S.Dt.is_int(dt), S.Dt.is_flo
 def supports_half() -> List<&2, O.Op>:
   [O.OpsEXP2{}, O.OpsADD{}, O.OpsMUL{}, O.OpsMAX{}, O.OpsCMPLT{}, O.OpsWHERE{}, O.OpsTRUNC{}]
 
-def in_sh(+o: O.Op) -> Bool: List.contains(~O.Op, O.eq_op, supports_half(), o)
-
 # A DROP-FILTER over `asm_for_op`'s key order. The head goes in FRONT of the
 def dsh.go(+ops: List<&2, O.Op>, +acc: List<&2, O.Op>) -> List<&2, O.Op>:
   match ops:
     case Nil{}   : acc
     case o <> +t :
       +rest = dsh.go(t, acc)
-      Bool.pick(List<&2, O.Op>, in_sh(o), rest, List.append(&2, O.Op, [o], rest))
+      Bool.pick(List<&2, O.Op>, List.contains(~O.Op, O.eq_op, supports_half(), (o)), rest, List.append(&2, O.Op, [o], rest))
 
 # THE TABLE IS IN `.agents/slop/tables/renderer-tc_ptx-506.md` -- `ptx_matcher` (ptx.py:40-57) is EIGHT rules and every one is a graph REWRITE:
 
@@ -187,13 +183,9 @@ def px_pline(+i: U32) -> String:
     case _:  px_p3()
 def bslash() -> String: String.from_list([Char.from_u32(92)])
 
-def btab() -> String: String.concat([bslash(), "t"])
-
-def bnl() -> String: String.concat([bslash(), "n"])
-
 def esc1(+c: Char) -> String:
-  Bool.pick(String, U32.is_eq(Char.to_u32(c), 9), btab(),
-    Bool.pick(String, U32.is_eq(Char.to_u32(c), 10), bnl(), String.from_list([c])))
+  Bool.pick(String, U32.is_eq(Char.to_u32(c), 9), String.concat([bslash(), "t"]),
+    Bool.pick(String, U32.is_eq(Char.to_u32(c), 10), String.concat([bslash(), "n"]), String.from_list([c])))
 
 def esc.go(+s: String, +acc: String) -> String:
   match s:
@@ -248,10 +240,6 @@ def fmt_head(+cs: List<&2, Char>, +acc: List<&2, Char>) -> List<&2, Char>:
     case +c <> +t : Bool.pick(List<&2, Char>, U32.is_eq(Char.to_u32(c), 32), acc,
       List.concat(&2, Char, [acc, [c], fmt_head(t, acc)]))
 
-def fmt_head_str(+line: String) -> String: String.from_list(fmt_head(String.to_list(line), Nil{}))
-
-def fmt_wide(+line: String) -> Bool: U32.is_gt(U32.from_nat(String.length(fmt_head_str(line))), 7)
-
 # `line.replace(" ", rep, 1)`
 def fmt_rep(+cs: List<&2, Char>, +rep: String, +acc: List<&2, Char>) -> List<&2, Char>:
   match cs:
@@ -260,12 +248,8 @@ def fmt_rep(+cs: List<&2, Char>, +rep: String, +acc: List<&2, Char>) -> List<&2,
       List.concat(&2, Char, [acc, String.to_list(rep), t]),
       List.concat(&2, Char, [acc, [c], fmt_rep(t, rep, acc)]))
 
-def tab2() -> String: String.concat([tab(), tab()])
-
-def fmt_rep_of(+line: String) -> String: Bool.pick(String, fmt_wide(line), tab(), tab2())
-
 def fmt(+line: String) -> String:
-  String.concat([tab(), String.from_list(fmt_rep(String.to_list(line), fmt_rep_of(line), Nil{}))])
+  String.concat([tab(), String.from_list(fmt_rep(String.to_list(line), Bool.pick(String, U32.is_gt(U32.from_nat(String.length(String.from_list(fmt_head(String.to_list((((line)))), Nil{})))), 7), tab(), String.concat([tab(), tab()])), Nil{}))])
 
 # `render_wmma(ctx, wmma)` -- ptx.py:61-76. THE `mma.sync` SPELLING, and the
 

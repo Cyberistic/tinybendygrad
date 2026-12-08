@@ -406,13 +406,11 @@ def pc.go(k: Nat, +v: U32, acc: U32) -> U32:
 
 def pc(v: U32) -> U32: pc.go(8n, v, 0)
 
-def pc.odd(+v: U32) -> Bool: U32.is_eq(U32.mod(pc(v), 2), 1)
-
 def iq.signs.go(k: Nat, +i: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match k:
     case 0n: List.reverse(&2, U32, acc)
     case 1n+p:
-      iq.signs.go(p, U32.add(i, 1), Bool.pick(U32, pc.odd(i), U32.or(i, 128), i) <> acc)
+      iq.signs.go(p, U32.add(i, 1), Bool.pick(U32, U32.is_eq(U32.mod(pc((i)), 2), 1), U32.or(i, 128), i) <> acc)
 
 def iq.signs() -> List<&2, U32>: iq.signs.go(128n, 0, Nil{})
 

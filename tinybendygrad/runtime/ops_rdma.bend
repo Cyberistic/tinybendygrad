@@ -17,7 +17,6 @@ def CQ_ENTRIES() -> U32: 4096
 # ops_rdma.py:48 -- `(12, 13, 16, 18, 20, 21, 22, 30)`, the page sizes the NIC
 # the `None` answers.
 # ops_rdma.py:48 `if not align & ((1 << l) - 1)`, and ops_rdma.py:145's three
-def LP_MASK_OF(l: U32) -> U32: U32.sub(U32.shln(1, U32.to_nat(l)), 1)
 # `AddrSpace` (support/memory.py) is `[PHYS, SYS, PEER]`, so SYS is index 1.
 # ops_rdma.py:35 `& ~0xfff` and :129 `& 0xfff`. The same mask used twice, in
 def CALL_OPEN() -> U32: 0
@@ -171,10 +170,8 @@ def lp_cands() -> List<&2, U32>:
   [12, 13, 16, 18, 20, 21, 22, 30]
 
 # `not align & ((1 << l) - 1)` -- one candidate.
-def lp_hit(+align: U32, l: U32) -> Bool: U32.is_zero(U32.and(align, LP_MASK_OF(l)))
-
 def log_page.put(+l: U32, align: U32, got: U32) -> U32:
-  Bool.pick(U32, lp_hit(align, l), l, got)
+  Bool.pick(U32, U32.is_zero(U32.and((align), U32.sub(U32.shln(1, U32.to_nat(((l)))), 1))), l, got)
 
 def log_page.go(n: Nat, ls: List<&2, U32>, +align: U32, got: U32) -> U32:
   match n:
@@ -422,10 +419,6 @@ def msn.lo(+next_psn: U32, +p: U32) -> U32:
   U32.or(U32.shln(U32.and(next_psn, 16777215), 24n), U32.and(p, 16777215))
 
 
-def ring_slot(+n: U32) -> U32: U32.mul(U32.mod(n, RING_ENTRIES()), 128)
-
-def ring_addr_of(+ring: U32, n: U32) -> U32: U32.add(ring, ring_slot(n))
-
 def hdr0(+recv: Bool) -> U32:
   Bool.pick(U32, recv, U32.add(U32.shln(3, 16n), 128),
             U32.or(U32.shln(3, 16n), U32.shln(1, 8n)))
@@ -437,12 +430,6 @@ def hdr.of(+recv: Bool, size: U32) -> List<&2, U32>:
   List.append(&2, U32, [hdr0(recv), 0, hdr2(recv, size)], [0, 0, 0, 0, 0])
 
 # :144-145, and ONLY on a send. `recv` false.
-def ins.ring_db(+db: U32, n: U32, t: Tr) -> Tr: Tr.emit(CALL_INS_WRITE(), db, t)
-
-def ins.cq_db(+db: U32, n: U32, t: Tr) -> Tr: Tr.emit(CALL_INS_WRITE(), db, t)
-
-def ins.wait(+cq: U32, n: U32, t: Tr) -> Tr: Tr.emit(13, cq_wait_addr(cq, n), t)
-
 # :155 the receive-only cache invalidate, the LAST instruction of a receive copy.
 def ins.barrier(t: Tr) -> Tr: Tr.emit(14, 0, t)
 
@@ -450,7 +437,7 @@ def ops.msn_write(+recv: Bool, ring: U32, +n: U32, +t: Tr) -> Tr:
   Bool.pick(Tr, recv, t, Tr.emit(CALL_INS_WRITE(), msn_addr(ring, n), t))
 
 def ops.wqe_at(recv: Bool, +ring: U32, cq: U32, +db: U32, +n: U32, t: Tr) -> Tr:
-  ins.cq_db(db, n, ins.wait(cq, n, ins.ring_db(db, n, ops.msn_write(recv, ring, n, Tr.emit(CALL_INS_WRITE(), ring_addr_of(ring, n), t)))))
+  Tr.emit(CALL_INS_WRITE(), (db), (Tr.emit(13, cq_wait_addr((cq), (n)), (Tr.emit(CALL_INS_WRITE(), (db), (ops.msn_write(recv, ring, n, Tr.emit(CALL_INS_WRITE(), U32.add((ring), U32.mul(U32.mod(((n)), RING_ENTRIES()), 128)), t))))))))
 
 def RING_CAP() -> U32: U32.min(RING_ENTRIES(), CQ_ENTRIES())
 

@@ -42,8 +42,6 @@ def Blob.nbytes(h: String) -> U32: U32.div(Blob.hexlen(h), 2)
 def Blob.slice(+h: String, +off: U32, +n: U32) -> String:
   String.take(String.drop(h, U32.to_nat(U32.mul(off, 2))), U32.to_nat(U32.mul(n, 2)))
 
-def Blob.fuel(h: String) -> Nat: U32.to_nat(Blob.nbytes(h))
-
 def Hex.digit(n: Nat) -> String:
   String.from_list([Maybe.default(&2, Char, List.get(&2, Char, String.to_list("0123456789abcdef"), n),
                                   Char.from_u32(48))])
@@ -56,8 +54,6 @@ def Hex.byte(+v: U32) -> String: String.concat([Hex.nib(v, 4n), Hex.nib(v, 0n)])
 def Hex.le4(+v: U32) -> String:
   String.concat([Hex.byte(v), Hex.byte(U32.shrn(v, 8n)), Hex.byte(U32.shrn(v, 16n)),
                  Hex.byte(U32.shrn(v, 24n))])
-
-def Byte.chr(+v: U32) -> String: String.from_list([Char.from_u32(v)])
 
 # ===========================================================================
 # THE STRUCTURES. Offsets are the ctypes layout `elf.py:20,22,26,29` reads.
@@ -173,10 +169,10 @@ def Str.at(fuel: Nat, +b: U32, +h: String, +base: U32, +idx: U32, +acc: String) 
     case 1n+p:
       Bool.pick(String, U32.is_zero(b), acc,
         Str.at(p, Blob.u8(h, U32.add(base, U32.add(idx, 1))), h, base, U32.add(idx, 1),
-               String.concat([acc, Byte.chr(b)])))
+               String.concat([acc, String.from_list([Char.from_u32((b))])])))
 
 def Str.tab(+h: String, +base: U32) -> String:
-  Str.at(Blob.fuel(h), Blob.u8(h, base), h, base, 0, "")
+  Str.at(U32.to_nat(Blob.nbytes((h))), Blob.u8(h, base), h, base, 0, "")
 
 # ===========================================================================
 # THE SECTION TABLE, `elf.py:22-24`.
@@ -196,9 +192,6 @@ def Sections.of(+h: String, +e: Ehdr, +x: Bool) -> List<&2, Shdr>:
               e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}:
       Secs.of(List.range(U32.to_nat(e_shnum)), h, e_shoff, x)
 
-def Secs.at(xs: List<&2, Shdr>, +i: U32) -> Shdr:
-  Maybe.default(&2, Shdr, List.get(&2, Shdr, xs, U32.to_nat(i)), Shdr{0, 0, 0, 0, 0, 0, 0, 0, 0, 0})
-
 def Secs.len(xs: List<&2, Shdr>) -> U32: U32.from_nat(List.length(&2, Shdr, xs))
 
 def Shdr.span(+h: String, +s: Shdr) -> String:
@@ -210,7 +203,7 @@ def shstrtab(+h: String, +e: Ehdr, +x: Bool) -> String:
   match e:
     case Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize,
               e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}:
-      Shdr.span(h, Secs.at(Secs.of(List.range(U32.to_nat(e_shnum)), h, e_shoff, x), e_shstrndx))
+      Shdr.span(h, Maybe.default(&2, Shdr, List.get(&2, Shdr, (Secs.of(List.range(U32.to_nat(e_shnum)), h, e_shoff, x)), U32.to_nat((e_shstrndx))), Shdr{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
 
 def Secs.one(+h: String, +sstr: String, +s: Shdr) -> ElfSection:
   match s:

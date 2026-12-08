@@ -16,8 +16,6 @@ def pf_mask(+dt: S.Dt) -> U32: U32.sub(U32.shln(1, U32.to_nat(pf_width(dt))), 1)
 
 # "store for char: buf[idx/4] <- (var << (idx%4)*8))" -- wgsl.py:14, upstream's
 
-def ps_wmask(mask: U32, shift: U32) -> U32: U32.xor(U32.shln(mask, U32.to_nat(shift)), 4294967295)
-
 # :30  is_packed -- `dt.itemsize < 4 and dt != dtypes.f16 and
 
 def addr_is_reg(a: S.Addr) -> Bool:
@@ -54,9 +52,6 @@ def packed_size(+n: U32, +dt: S.Dt, addr: S.Addr) -> U32:
   Bool.pick(U32, is_packed(dt, addr), H.ceildiv_u32(n, pf_elems(dt)), n)
 
 # `max_numel` -- the product of the shape's dims. `F.fold.shape` answers
-def w_dt(+ar: O.Arena, +tb: F.Table, +u: U32) -> S.Dt:
-  Maybe.default(&2, S.Dt, F.fold.dt(ar, tb, u), S.void())
-
 # which is ops.py:913's `return AddrSpace.REG` default -- and it is the SAFE
 type Fi is Data:
   Fi{e: U32, m: U32}
@@ -136,8 +131,6 @@ def code_for_workitem.ret(isg: Bool, m: Maybe<&1, String>) -> String:
 def code_for_workitem(isg: Bool, x: U32) -> String: code_for_workitem.ret(isg, wi_axis.of(x))
 
 # :62 `type_map`. Nine dtypes, and a KeyError for every other one. The `case _:`
-def type_map.miss(+dt: S.Dt) -> String: String.concat(["UNHANDLED(dtypes.", dt_name(dt), ")"])
-
 def type_map(+dt: S.Dt) -> String:
   match dt:
     case S.Dt{pri, bits, cls, nm}:
@@ -151,7 +144,7 @@ def type_map(+dt: S.Dt) -> String:
         case 6 : "u32"     # dtypes.u32
         case 0 : "bool"    # dtypes.bool
         case 12: "f16"     # dtypes.f16
-        case _ : type_map.miss(dt)
+        case _ : String.concat(["UNHANDLED(dtypes.", dt_name((dt)), ")"])
 
 # The twenty inherited from cstyle.py:142-150 are the duplication the header
 def cfo_un(nm: String, +a: String) -> String:
@@ -241,27 +234,17 @@ def sp_name.of(a: O.Arg) -> String:
 
 def sp_name(+ar: O.Arena, +u: U32) -> String: sp_name.of(O.Node.arg(O.Arena.node(ar, u)))
 
-def sp_is_local(+nm: String) -> Bool: String.eq(String.take(nm, 1n), "l")
-
 # `u.src[0].ssimplify()` -- ops.py:1384, a symbolic fold. It folds a CAST OF A
-def ss_is(+ar: O.Arena, +x: U32) -> Bool: O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsCONST{})
-
 def ss_val.of(a: O.Arg) -> U32:
   match a:
     case O.APy{O.CInt{i}}: H.lo32(i)
     case _                 : 0
 
-def ss_val(ar: O.Arena, +x: U32) -> U32: ss_val.of(O.Node.arg(O.Arena.node(ar, x)))
-
-def ss_of(ar: O.Arena, +x: U32) -> U32: ss_val(ar, x)
-
 def ss_go.go(f: Nat, +ar: O.Arena, +x: U32) -> U32:
   match f:
     case 0n: 0
-    case 1n+g: Bool.pick(U32, ss_is(ar, x), ss_of(ar, x),
+    case 1n+g: Bool.pick(U32, O.eq_op(O.Node.op(O.Arena.node((ar), (x))), O.OpsCONST{}), ss_val.of(O.Node.arg(O.Arena.node(((ar)), ((x))))),
       Bool.pick(U32, O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsCAST{}), ss_go.go(g, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0)), 0))
-
-def ssimp(+ar: O.Arena, +x: U32) -> U32: ss_go.go(4n, ar, x)
 
 type Ls is Data:
   Ls{nm: String, v: U32}
@@ -286,7 +269,7 @@ def ls_put.of(isl: Bool, +acc: List<&2, Ls>, e: Ls) -> List<&2, Ls>:
   Bool.pick(List<&2, Ls>, isl, List.append(&2, Ls, acc, [e]), acc)
 
 def ls_put(+ar: O.Arena, +tb: F.Table, +u: U32, acc: List<&2, Ls>) -> List<&2, Ls>:
-  ls_put.of(sp_is_local(sp_name(ar, u)), acc, Ls{sp_name(ar, u), ssimp(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))})
+  ls_put.of(String.eq(String.take((sp_name(ar, u)), 1n), "l"), acc, Ls{sp_name(ar, u), ss_go.go(4n, (ar), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))})
 
 def ls_go.go(fuel: Nat, +ar: O.Arena, +tb: F.Table, us: List<&2, U32>, +acc: List<&2, Ls>) -> List<&2, Ls>:
   match fuel:
@@ -315,7 +298,7 @@ def hf_go.go(fuel: Nat, +ar: O.Arena, +tb: F.Table, us: List<&2, U32>, acc: Bool
     case 1n+f:
       match us:
         case Nil{}: acc
-        case u <> t: hf_go.go(f, ar, tb, t, Bool.or(acc, O.eq_dt(w_dt(ar, tb, u), S.half())))
+        case u <> t: hf_go.go(f, ar, tb, t, Bool.or(acc, O.eq_dt(Maybe.default(&2, S.Dt, F.fold.dt((ar), (tb), (u)), S.void()), S.half())))
 
 def rk_half(+ar: O.Arena, +tb: F.Table, +uops: List<&2, U32>) -> Bool:
   hf_go.go(O.Arena.budget(ar), ar, tb, uops, False{})
@@ -390,11 +373,6 @@ def ls_show(ss: List<&2, U32>) -> List<&2, String>:
     case Nil{}: Nil{}
     case h <> t: sint_str(h) <> ls_show(t)
 
-def ls_join(+ss: List<&2, U32>) -> String: String.join(ls_show(ss), ",")
-
-def rk_workgroup(+ss: List<&2, U32>) -> String:
-  String.concat(["\n@compute @workgroup_size(", ls_join(ss), ") fn "])
-
 def rk_sig(fn: String) -> String:
   String.concat([fn, "(@builtin(workgroup_id) gindex: vec3<u32>,",
     "@builtin(local_invocation_id) lindex: vec3<u32>) {\n"])
@@ -406,9 +384,6 @@ def rk_nan() -> String: "fn nan() -> f32 { let bits = 0xffffffffu; return bitcas
 
 def rk_inf() -> String: "@group(0) @binding(0)\nvar<uniform> INFINITY : f32;\n"
 
-def rk_bind(+work: List<&2, String>, bs: List<&2, Buf>) -> String:
-  String.join(List.append(&2, String, work, bd_go.go(bs, 0, Nil{})), "\n")
-
 def Scan.sz(s: Scan) -> List<&2, U32>:
   match s:
     case Scan{sz, half}: sz
@@ -418,8 +393,8 @@ def Scan.half(s: Scan) -> Bool:
     case Scan{sz, half}: half
 
 def rk_body(+fn: String, +part: Part, bufs: List<&2, Buf>, +sc: Scan) -> String:
-  String.concat([rk_f16(Scan.half(sc)), rk_nan(), rk_inf(), rk_bind(Part.work(part), bufs),
-    rk_workgroup(Scan.sz(sc)), rk_sig(fn), String.join(Part.rest(part), "\n"), "\n}"])
+  String.concat([rk_f16(Scan.half(sc)), rk_nan(), rk_inf(), String.join(List.append(&2, String, (Part.work(part)), bd_go.go((bufs), 0, Nil{})), "\n"),
+    String.concat(["\n@compute @workgroup_size(", String.join(ls_show(((Scan.sz(sc)))), ","), ") fn "]), rk_sig(fn), String.join(Part.rest(part), "\n"), "\n}"])
 
 def render_kernel(+fn: String, +kernel: List<&2, String>, +bufs: List<&2, Buf>, +sc: Scan) -> String:
   rk_body(fn, rk_partition(kernel), bufs, sc)
@@ -494,10 +469,8 @@ def sr_neg(+dt: S.Dt, +x: String) -> String:
 def sr_cbool(+dt: S.Dt, v: Bool) -> String:
   Bool.pick(String, O.eq_dt(dt, S.boolean()), Bool.pick(String, v, "true", "false"), "NOMATCH")
 
-def sr_cuint.masked(+v: H.I64) -> H.I64: H.i64_of_hi_lo(0, H.lo32(v))
-
 def sr_cuint(+dt: S.Dt, +v: H.I64) -> String:
-  Bool.pick(String, p_cuint(dt), String.concat([H.i64_dec(sr_cuint.masked(v)), "u"]), "NOMATCH")
+  Bool.pick(String, p_cuint(dt), String.concat([H.i64_dec(H.i64_of_hi_lo(0, H.lo32((v)))), "u"]), "NOMATCH")
 
 def sr_ci32.trunc(+v: H.I64) -> H.I64: H.i64_of_i32(H.lo32(v))
 
@@ -660,8 +633,6 @@ def r_sz(us: List<&2, U32>) -> String: String.join(u32_show(us), ",")
 def r_rk_sz(+f: Fx) -> String:
   r("rk_sz mixed", r_sz(rk_sz(Fx.ar(f), fx_tb(f), fx_uops(f))), "8,2")
 
-def r_rk_sz_pad() -> String: r("rk_sz none", r_sz(rk_sz_pad(Nil{})), "1")
-
 def r_rk_half(+f: Fx) -> String:
   r("rk_half mixed", bs(rk_half(Fx.ar(f), fx_tb(f), fx_uops(f))), "True")
 
@@ -678,9 +649,6 @@ def kern_alu() -> List<&2, String>:
     "  data0_4[1] = (val1+val5);", "  data0_4[2] = (val2+val6);", "  data0_4[3] = (val3+val7);"]
 
 # wgsl.py:74's BUFFER rule renders, and its `:array<atomic<u32>,4>` is `buf_map`
-def bufs_mixed() -> List<&2, Buf>:
-  [Buf{"data0_16", S.uint8(), S.AGlobal{}, 16}, Buf{"t0", S.single(), S.ALocal{}, 1}]
-
 def kern_mixed() -> List<&2, String>:
   ["  var val0 = atomicLoad(&data0_16[0]);", "  var<workgroup> buf0:array<atomic<u32>,4>;",
     "  data0_16[0] = (val0+1);"]
@@ -696,15 +664,9 @@ def r_pt() -> String:
 # A MODULE ROW has no `py=` half, and that is deliberate. The expectation for
 def rk_row(nm: String, got: String) -> String: String.concat([nm, " = [", got, "]\n"])
 
-def r_rk_alu() -> String:
-  rk_row("rk alu", one_line(render_kernel("E_4", kern_alu(), bufs_alu(), Scan{[1], False{}})))
-
 def r_rk_mixed(+f: Fx) -> String:
-  rk_row("rk mixed", one_line(render_kernel("K_mixed", kern_mixed(), bufs_mixed(),
+  rk_row("rk mixed", one_line(render_kernel("K_mixed", kern_mixed(), [Buf{"data0_16", S.uint8(), S.AGlobal{}, 16}, Buf{"t0", S.single(), S.ALocal{}, 1}],
     rk_scan(Fx.ar(f), fx_tb(f), fx_uops(f)))))
-
-def r_rk_empty() -> String:
-  rk_row("rk empty", one_line(render_kernel("K_empty", Nil{}, Nil{}, Scan{[1], False{}})))
 
 def r_tm1(+nm: String, +d: S.Dt, py: String) -> String: r("type_map " ++ nm, type_map(d), py)
 
@@ -714,8 +676,6 @@ def r_tms() -> String:
     r_tm1("char", S.int8(), "i32"), r_tm1("int32", S.int32(), "i32"),
     r_tm1("uint32", S.uint32(), "u32"), r_tm1("bool", S.boolean(), "bool"),
     r_tm1("half", S.half(), "f16")])
-
-def r_tm_miss() -> String: r_tm1("double", S.double(), "UNHANDLED(dtypes.f64)")
 
 def r_rc1(+nm: String, +d: S.Dt, py: String) -> String: r("render_cast " ++ nm, render_cast(d, "V"), py)
 
@@ -742,7 +702,7 @@ def r_pfs() -> String:
     r_pf3("half", S.half(), "2", "16", "65535"), r_pf3("int32", S.int32(), "1", "32", "4294967295")])
 
 def r_wm(+mask: U32, +shift: U32, py: String) -> String:
-  r("wmask " ++ U32.show(mask) ++ "_" ++ U32.show(shift), U32.show(ps_wmask(mask, shift)), py)
+  r("wmask " ++ U32.show(mask) ++ "_" ++ U32.show(shift), U32.show(U32.xor(U32.shln((mask), U32.to_nat((shift))), 4294967295)), py)
 
 def r_wms() -> String:
   String.concat([r_wm(255, 0, "4294967040"), r_wm(255, 8, "4294902015"), r_wm(255, 16, "4278255615"),
@@ -789,8 +749,6 @@ def r_wis() -> String:
     r_wi1("l1", False{}, 1, "i32(lindex.y)"), r_wi1("l2", False{}, 2, "i32(lindex.z)")])
 
 # the IndexError arm of `'xyz'[int(x)]`.
-def r_wi_miss() -> String: r_wi1("l3", False{}, 3, "")
-
 def r_sd1(+arch: String, py: String) -> String: r("supported_dtypes " ++ arch, sorted_names(supported_dtypes(arch)), py)
 
 def r_sds() -> String:
@@ -896,12 +854,9 @@ def r_sr_pick() -> String:
     r_sr("pick store", String.join(u32_show([sr_pick_store(2, O.OpsAND{}, O.OpsCAST{}),
       sr_pick_store(2, O.OpsCONST{}, O.OpsINDEX{})]), ","), "14,15")])
 
-def r_srs() -> String:
-  String.concat([r_sr_0(), r_sr_3(), r_sr_5(), r_sr_6(), r_sr_12(), r_sr_14(), r_sr_16(), r_sr_pick()])
-
 def rows() -> String:
   +fx = fx_mixed()
-  String.concat([r_tms(), r_tm_miss(), r_rcs(), r_consts(), r_pfs(), r_wms(), r_nans(), r_nan_uint(),
-    r_cfos(), r_wis(), r_wi_miss(), r_sds(), r_rds(), r_pk_all(), r_ps_all(), r_rk_sz_pad(), r_rk_sz(fx), r_rk_half(fx),
-    r_rk_half_no(O.Arena.empty()), r_bd(), r_pt(), r_rk_alu(), r_rk_mixed(fx), r_rk_empty(), r_srs(), r_srneg_0()])
+  String.concat([r_tms(), r_tm1("double", S.double(), "UNHANDLED(dtypes.f64)"), r_rcs(), r_consts(), r_pfs(), r_wms(), r_nans(), r_nan_uint(),
+    r_cfos(), r_wis(), r_wi1("l3", False{}, 3, ""), r_sds(), r_rds(), r_pk_all(), r_ps_all(), r("rk_sz none", r_sz(rk_sz_pad(Nil{})), "1"), r_rk_sz(fx), r_rk_half(fx),
+    r_rk_half_no(O.Arena.empty()), r_bd(), r_pt(), rk_row("rk alu", one_line(render_kernel("E_4", kern_alu(), bufs_alu(), Scan{[1], False{}}))), r_rk_mixed(fx), rk_row("rk empty", one_line(render_kernel("K_empty", Nil{}, Nil{}, Scan{[1], False{}}))), String.concat([r_sr_0(), r_sr_3(), r_sr_5(), r_sr_6(), r_sr_12(), r_sr_14(), r_sr_16(), r_sr_pick()]), r_srneg_0()])
 

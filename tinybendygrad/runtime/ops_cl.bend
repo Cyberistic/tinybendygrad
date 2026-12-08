@@ -253,15 +253,13 @@ def Tr.here(+t: Tr) -> U32: Tr.next(t)
 # how many calls are in the trace, i.e. the ORDINAL the next emit will be.
 def Tr.n(+t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
 
-def Tr.hit(+bad_at: U32, hits: U32) -> Bool: U32.is_eq(U32.add(hits, 1), bad_at)
-
 def Tr.emit.go(+refused: Bool, op: U32, arg: String, +calls: List<&2, Call>,
                +next: U32, +bad_at: U32) -> Tr:
   +hits = U32.from_nat(List.length(&2, Call, calls))
   Tr{Bool.pick(List<&2, Call>, refused, calls,
                List.append(&2, Call, calls, [Call{op, arg}])),
      Bool.pick(U32, refused, next, U32.add(next, 1)), bad_at,
-     Bool.or(refused, Tr.hit(bad_at, hits))}
+     Bool.or(refused, U32.is_eq(U32.add((hits), 1), (bad_at)))}
 
 def Tr.emit(op: U32, arg: String, +t: Tr) -> Tr:
   match t:
@@ -386,16 +384,10 @@ def cl.probe.go(xs: List<&2, U32>, +nd: List<&2, U32>, +i: U32, +p: Prb) -> Prb:
         case v <> vd: cl.probe.go(t, vd, U32.add(i, 1), cl.probe.at(i, v, p))
 
 # cl:95 -- `check(cl.clGetPlatformIDs(0, None, num_platforms := c_uint32()))`.
-def cl.platforms(n: U32, +t: Tr) -> Tr: Tr.emit(18, U32.show(n), t)
-
-def cl.platform_ids(n: U32, +t: Tr) -> Tr: Tr.emit(18, U32.show(n), t)
-
-def cl.device_ids(+p: Prb, +t: Tr) -> Tr: Tr.emit(2, U32.show(Prb.n(p)), t)
-
 def cl.probe_init(+p: Prb, +t: Tr) -> Prb:
-  +t2 = cl.platform_ids(2, cl.platforms(2, t))
+  +t2 = Tr.emit(18, U32.show((2)), (Tr.emit(18, U32.show((2)), (t))))
   +p2 = cl.probe.go(cl_types(), Prb.nd(p), 0, Prb{4294967295, 0, Prb.nd(p), t2})
-  Prb{Prb.idx(p2), Prb.n(p2), Prb.nd(p), cl.device_ids(p2, Prb.t(p2))}
+  Prb{Prb.idx(p2), Prb.n(p2), Prb.nd(p), Tr.emit(2, U32.show(Prb.n((p2))), (Prb.t(p2)))}
 
 
 def cl.ext_join(+exts: List<&2, String>) -> String: String.join(exts, ",")
@@ -405,29 +397,12 @@ def cl.arch_suffix(has_ipa: Bool, ipa: U32) -> String:
     case True{}: String.concat([",IMAGE_PITCH_ALIGNMENT=", U32.show(ipa)])
     case False{}: ""
 
-def cl.arch_of(+exts: List<&2, String>, has_ipa: Bool, ipa: U32) -> String:
-  String.concat([cl.ext_join(exts), cl.arch_suffix(has_ipa, ipa)])
-
 def cl.has_img_ext(+exts: List<&2, String>) -> Bool: List.contains(~String, ~String.eq, exts, "cl_khr_image2d_from_buffer")
 
-def cl.info_name(+t: Tr) -> Tr: Tr.emit(4, U32.show(4139), t)
-
 # cl:107 the same shape for CL_DRIVER_VERSION.
-def cl.info_drv(+t: Tr) -> Tr: Tr.emit(4, U32.show(4141), t)
-
-def cl.context(+t: Tr) -> Tr: Tr.checked(7, "0", t)
-
-def cl.queue(+t: Tr) -> Tr: Tr.checked(9, U32.show(2), t)
-
-def cl.exts_len(+t: Tr) -> Tr: Tr.emit(4, U32.show(4144), t)
-
-def cl.exts_get(len: U32, +t: Tr) -> Tr: Tr.emit(4, U32.show(4144), t)
-
-def cl.ipa_get(+t: Tr) -> Tr: Tr.emit(4, U32.show(4170), t)
-
 def cl.ipa_get.at(has_ipa: Bool, +t: Tr) -> Tr:
   match has_ipa:
-    case True{}: cl.ipa_get(t)
+    case True{}: Tr.emit(4, U32.show(4170), (t))
     case False{}: t
 
 def cl_digits.at(+hit: Bool, c: Char, +acc: U32) -> U32:
@@ -493,14 +468,14 @@ def cl.init(+p: Prb, +device: String, +name: String, +drv: String,
             +exts: List<&2, String>, +ipa: U32, t: Tr) -> Dev:
   +p2 = cl.probe_init(p, t)
   +has = cl.has_img_ext(exts)
-  +t2 = cl.info_drv(cl.info_name(Prb.t(p2)))
-  +t3 = cl.context(t2)
-  +t4 = cl.queue(t3)
-  +t5 = cl.exts_len(t4)
-  +t6 = cl.exts_get(0, t5)
+  +t2 = Tr.emit(4, U32.show(4141), (Tr.emit(4, U32.show(4139), (Prb.t(p2)))))
+  +t3 = Tr.checked(7, "0", (t2))
+  +t4 = Tr.checked(9, U32.show(2), (t3))
+  +t5 = Tr.emit(4, U32.show(4144), (t4))
+  +t6 = Tr.emit(4, U32.show(4144), (t5))
   Dev{cl_dev_index(device), Tr.here(t2), Tr.here(t3), 2,
       name, drv, exts, ipa, has, String.concat(["compile_cl_", name, "|", drv]),
-      cl.arch_of(exts, has, ipa), 0, cl.ipa_get.at(has, t6)}
+      String.concat([cl.ext_join((exts)), cl.arch_suffix((has), (ipa))]), 0, cl.ipa_get.at(has, t6)}
 
 def comp.from_src(+t: Tr) -> Tr: Tr.checked(10, "0", t)
 
@@ -638,11 +613,9 @@ def img.fmt_of(isz: U32) -> U32:
     case 4: 4318
     case _: 0
 
-def img.create(fmt: U32, +t: Tr) -> Tr: Tr.checked(28, U32.show(fmt), t)
-
 def prog.image.at(isimg: Bool, fmt: U32, +p: Prog) -> Prog:
   match isimg:
-    case True{}: prog.with_t(p, img.create(fmt, Prog.t(p)))
+    case True{}: prog.with_t(p, Tr.checked(28, U32.show((fmt)), (Prog.t(p))))
     case False{}: p
 
 def prog.arg_at(+i: U32, +s: Sig, +nbufs: U32, +p: Prog) -> Prog:
@@ -669,23 +642,19 @@ def prog.geometry(+p: Prog, +sigs: List<&2, Sig>, gx: U32, gy: U32, gz: U32,
       Prog{vendor, unit, ctx, prg, kernel, entry, sigs, a0,
            cl.geom(gx, lx), cl.geom(gy, ly), cl.geom(gz, lz), lx, ly, lz, want, t0}
 
-def cl.launch(dims: U32, +t: Tr) -> Tr: Tr.emit(OP_LAUNCH(), U32.show(dims), t)
-
 # cl:72 `check(clWaitForEvents(1, event))` -- ONE event, so the arg is 1.
-def cl.wait_events(n: U32, +t: Tr) -> Tr: Tr.emit(31, U32.show(n), t)
-
 def cl.profiling(param: U32, +t: Tr) -> Tr: Tr.emit(33, U32.show(param), t)
 
 def prog.time.at(+want: Bool, +p: Prog) -> Prog:
   match want:
     case False{}: p
     case True{}:
-      +t1 = cl.wait_events(1, Prog.t(p))
+      +t1 = Tr.emit(31, U32.show((1)), (Prog.t(p)))
       +t2 = cl.profiling(4738, t1)
       prog.with_t(p, cl.profiling(4739, t2))
 
 def prog.launch(+want: Bool, +p: Prog) -> Prog:
-  prog.time.at(want, prog.with_t(p, cl.launch(3, Prog.t(p))))
+  prog.time.at(want, prog.with_t(p, Tr.emit(OP_LAUNCH(), U32.show((3)), (Prog.t(p)))))
 
 def alloc.of(+size: U32, +t: Tr) -> Made:
   Made{Buf{Tr.here(t), size}, Tr.checked(19, U32.show(size), t)}
@@ -706,13 +675,10 @@ def arg.str(+a: Arg) -> String:
                  U32.show(Arg.kind(a)), ":", U32.show(Arg.size(a)), ":",
                  U32.show(Arg.off(a))])
 
-def arg.strs.put(+a: Arg, +acc: List<&2, String>) -> List<&2, String>:
-  List.append(&2, String, acc, [arg.str(a)])
-
 def arg.strs.go(xs: List<&2, Arg>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
-    case a <> t: arg.strs.go(t, arg.strs.put(a, acc))
+    case a <> t: arg.strs.go(t, List.append(&2, String, (acc), [arg.str((a))]))
 
 def brow(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
 def EXTS_B() -> List<&2, String>: ["cl_khr_image2d_from_buffer", "cl_khr_fp16"]

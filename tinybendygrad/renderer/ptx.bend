@@ -97,9 +97,6 @@ def cnt_bump(+cs: List<&2, Cnt>, +key: String, +ty: String, +k: U32) -> List<&2,
         List.append(&2, Cnt, [Cnt{key, ty, U32.add(Cnt.n(c), k)}], t),
         List.append(&2, Cnt, [c], rest))
 
-def pkey(+prefix: String, +ty: String) -> String: String.concat([prefix, "_", ty, "_"])
-def ssa_name(+key: String, n: U32) -> String: String.concat(["%", key, U32.show(n)])
-
 type Ssa2 is Data:
   Ssa2{c: List<&2, Cnt>, ps: List<&2, String>}
 def Ssa2.c(s: Ssa2) -> List<&2, Cnt>:
@@ -114,7 +111,7 @@ def ssa_many.ago(k: Nat, +n: U32, +c: List<&2, Cnt>, +key: String) -> Ssa2:
     case 0n    : Ssa2{c, Nil{}}
     case 1n+fm :
       +rest = ssa_many.ago(fm, U32.add(n, 1), c, key)
-      Ssa2{Ssa2.c(rest), List.append(&2, String, [ssa_name(key, n)], Ssa2.ps(rest))}
+      Ssa2{Ssa2.c(rest), List.append(&2, String, [String.concat(["%", (key), U32.show((n))])], Ssa2.ps(rest))}
 
 # the bump is `k`, not one. measured: ptx.py:199 and 209 call `ssa` once per
 def ssa_many(+cs: List<&2, Cnt>, +key: String, +ty: String, +k: U32) -> Ssa2:
@@ -165,36 +162,26 @@ def pf.of(+op: O.Op, +dt: S.Dt, +addr: S.Addr, +nmn: U32) -> Pf:
 
 # THE ARM SELECTOR. ptx.py:186-221 is a chain of `if`s whose ORDER is
 
-def is_any3(+op: O.Op, os: List<&2, O.Op>) -> Bool: List.contains(~O.Op, O.eq_op, os, op)
-
 # empty. A_REG and A_ALLOC are ONE tag because `pf.of` already folded ptx.py:198
-def A_SKIP() -> U32: 0
-def A_NAME() -> U32: 1
 def A_ALIAS() -> U32: 2
-def A_STACK() -> U32: 3
-def A_PICK() -> U32: 4
-def A_REFUSE() -> U32: 5
-def A_SPEC() -> U32: 6
 def A_ALLOC() -> U32: 7
 
 # ptx.py:203-205. `LOAD` copies the whole register; `INDEX`/`SHRINK` SUBSCRIPT
 def arm.regsrc(+op: O.Op, idx_ok: Bool) -> U32:
   Bool.pick(U32, is_op(op, O.OpsLOAD{}), A_ALIAS(),
-  Bool.pick(U32, idx_ok, A_PICK(), A_REFUSE()))
+  Bool.pick(U32, idx_ok, 4, 5))
 
 def arm.of(+op: O.Op, +addr: S.Addr, idx_ok: Bool) -> U32:
-  Bool.pick(U32, is_any3(op, [O.OpsNOOP{}, O.OpsCONST{}]), A_SKIP(),
-  Bool.pick(U32, is_op(op, O.OpsSINK{}), A_NAME(),
+  Bool.pick(U32, List.contains(~O.Op, O.eq_op, ([O.OpsNOOP{}, O.OpsCONST{}]), (op)), 0,
+  Bool.pick(U32, is_op(op, O.OpsSINK{}), 1,
   Bool.pick(U32, is_op(op, O.OpsAFTER{}), A_ALIAS(),
-  Bool.pick(U32, is_op(op, O.OpsSTACK{}), A_STACK(),
+  Bool.pick(U32, is_op(op, O.OpsSTACK{}), 3,
   Bool.pick(U32, is_reg(op, addr), A_ALLOC(),
   Bool.pick(U32, on_regsrc(op, addr), arm.regsrc(op, idx_ok),
-  Bool.pick(U32, is_op(op, O.OpsSPECIAL{}), A_SPEC(),
+  Bool.pick(U32, is_op(op, O.OpsSPECIAL{}), 6,
   A_ALLOC())))))))
 
 def none_rg() -> Rg: Rg{False{}, Nil{}}
-def has_rg(r: Rg) -> Bool: Bool.not(List.is_empty(&2, String, Rg.p(r)))
-
 def rg_at.maybe(m: Maybe<&2, Rg>) -> Rg:
   match m:
     case Some{r}: r
@@ -209,8 +196,6 @@ def st_walk(+rs: List<&2, Rg>, +ii: List<&2, U32>, +acc: List<&2, String>) -> Li
     case i <> +t :
       +rest = st_walk(rs, t, acc)
       List.append(&2, String, Rg.p(rg_at.maybe(List.get(&2, Rg, rs, U32.to_nat(i)))), rest)
-
-def rg_stack(w: Wal, +s: Wk) -> Rg: Rg{True{}, st_walk(Wal.r(w), Wk.refs(s), Nil{})}
 
 # ptx.py:205 -- `r[u.src[0]][u.src[1].src[0].val]`, a SUBSCRIPT and so always a
 def rg_pick.pick(m: Maybe<&2, String>) -> Rg:
@@ -257,7 +242,7 @@ def wk_name(+w: Wal, +s: Wk) -> Wal: Bool.pick(Wal, is_op(Wk.op(s), O.OpsSINK{})
 def wk_alloc.go(+p: Pf, +w: Wal, +s: Wk) -> Wal:
   match p:
     case Pf{has, prefix, ty, k, lst}:
-      +s2 = ssa_many(Wal.c(w), pkey(prefix, ty), ty, k)
+      +s2 = ssa_many(Wal.c(w), String.concat([(prefix), "_", (ty), "_"]), ty, k)
       Bool.pick(Wal, Pf.has(p), Wal.rput(Wal.cset(w, Ssa2.c(s2)), Rg{Pf.lst(p), Ssa2.ps(s2)}),
         Wal.rput(w, none_rg()))
 
@@ -270,7 +255,7 @@ def wk1.go(+a: U32, +w: Wal, +s: Wk) -> Wal:
     case 0: Wal.rput(w, none_rg())
     case 1: Wal.rput(wk_name(w, s), none_rg())
     case 2: Wal.rput(w, rg_alias(w, s))
-    case 3: Wal.rput(w, rg_stack(w, s))
+    case 3: Wal.rput(w, Rg{True{}, st_walk(Wal.r((w)), Wk.refs((s)), Nil{})})
     case 4: Wal.rput(w, rg_pick(w, s))
     case 5: Wal.rput(Wal.refset(w, O.Ops.name.of(Wk.op(s))), none_rg())
     case 6: wk_spec(w, s)
@@ -307,7 +292,7 @@ type Wt is Data:
 
 # the computed side, one entry per row -- a list, not one concatenated string,
 def r_go.put(+r: Rg, i: U32, +s: Wk) -> List<&2, String>:
-  Bool.pick(List<&2, String>, has_rg(r), [rgl.of(r)], Nil{})
+  Bool.pick(List<&2, String>, Bool.not(List.is_empty(&2, String, Rg.p((r)))), [rgl.of(r)], Nil{})
 
 def r_go(+ss: List<&2, Wk>, +rs: List<&2, Rg>, +i: U32, acc: List<&2, String>) -> List<&2, String>:
   match ss:
@@ -334,12 +319,9 @@ def gots.happy(+ss: List<&2, Wk>, +w: Wal) -> List<&2, String>:
   Wal{r, _, _, _, _} = w
   List.concat(&2, String, [r_go(ss, r, 0, Nil{}), gots.fix(w)])
 
-def gots.seal(+ls: List<&2, String>, n: U32) -> List<&2, String>:
-  List.append(&2, String, ls, [U32.show(n)])
-
 def gots.of(+ref: String, +ss: List<&2, Wk>, +w: Wal) -> List<&2, String>:
   Bool.pick(List<&2, String>, String.is_empty(ref),
-    gots.seal(gots.happy(ss, w), U32.add(U32.from_nat(List.length(&2, String, gots.happy(ss, w))), 1)),
+    List.append(&2, String, (gots.happy(ss, w)), [U32.show((U32.add(U32.from_nat(List.length(&2, String, gots.happy(ss, w))), 1)))]),
     [String.concat(["PTX does not support dynamic register indexing: ", ref])])
 
 def gots(+nm: String, +ss: List<&2, Wk>) -> List<&2, String>:

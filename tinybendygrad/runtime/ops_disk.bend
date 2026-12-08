@@ -9,13 +9,12 @@ import ./../device.bend as DV
 
 
 def O_RDWR() -> U32: 2
-def o_creat(osx: Bool) -> U32: Bool.pick(U32, osx, 512, 64)
 def o_direct(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 16384)
 
 def open_direct(osx: Bool, has: Bool) -> U32: Bool.pick(U32, has, o_direct(osx), 0)
 
 def open_flags(osx: Bool, direct: U32) -> U32:
-  U32.or(O_RDWR(), U32.or(o_creat(osx), direct))
+  U32.or(O_RDWR(), U32.or(Bool.pick(U32, (osx), 512, 64), direct))
 
 def MAP_SHARED() -> U32: 1
 def mem_flags(osx: Bool) -> U32:
@@ -397,11 +396,9 @@ def dev_file.trunc.at(block: Bool, trunc: Bool, +size: U32, +d: Dev) -> Dev:
     case True{}:  d
     case False{}: dev_file.trunc.go(trunc, size, d)
 
-def dev_trunc(+size: U32, +d: Dev) -> Bool: U32.is_lt(Dev.stsize(d), size)
-
 def dev_file.at(block: Bool, +size: U32, +d: Dev) -> Dev:
   +osx: Bool = Dev.osx(d)
-  +e: Dev = dev_file.trunc.at(block, dev_trunc(size, d), size,
+  +e: Dev = dev_file.trunc.at(block, U32.is_lt(Dev.stsize((d)), (size)), size,
                              dev_file.open.at(Dev.direct(d), osx, d))
   dev_have_mem(dev_put(e, Tr.emit(K_MMAP(), size, Dev.tr(e))))
 
@@ -421,10 +418,8 @@ def dev_finish.on(+size: U32, d: Dev) -> Dev:
   +e: Dev = dev_sized(size, d)
   dev_bumped(dev_put(e, Tr.emit(9, madv_hp(Dev.osx(e)), Dev.tr(e))))
 
-def dev_finish.off(+size: U32, d: Dev) -> Dev: dev_bumped(dev_sized(size, d))
-
 def dev_finish.at(madv: Bool, +size: U32, +d: Dev) -> Dev:
-  Bool.pick(Dev, madv, dev_finish.on(size, d), dev_finish.off(size, d))
+  Bool.pick(Dev, madv, dev_finish.on(size, d), dev_bumped(dev_sized((size), (d))))
 
 def dev_might_open.cold.at(shm: Bool, +size: U32, +d: Dev) -> Dev:
   match shm:
@@ -533,8 +528,6 @@ def alloc_copyout.put(x: DbB) -> Roff:
   match x:
     case DbB{w, +d}: Roff{Nil{}, dev_put(d, Tr.emit(K_COPYOUT(), Win.size(w), Dev.tr(d)))}
 
-def alloc_copyout.posix(b: Db, d: Dev) -> Roff: alloc_copyout.put(db_buf(b, d))
-
 def dsk_reads.done(offs: List<&2, U32>, +d: Dev) -> Roff:
   Roff{offs, dev_put(d, Tr.emit(16, 0, Dev.tr(d)))}
 
@@ -553,7 +546,7 @@ def alloc_copyout.osx(+chunks: List<&2, U32>, off: U32, fd: U32, +d: Dev) -> Rof
 def alloc_copyout.at(arm: Bool, +chunks: List<&2, U32>, +b: Db, +d: Dev) -> Roff:
   match arm:
     case True{}:  alloc_copyout.osx(chunks, Db.offset(b), Dev.fd(d), d)
-    case False{}: alloc_copyout.posix(b, d)
+    case False{}: alloc_copyout.put(db_buf((b), (d)))
 
 def Roff.offs(r: Roff) -> List<&2, U32>:
   match r:

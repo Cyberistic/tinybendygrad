@@ -218,13 +218,10 @@ def pbl.has_ntl(entry: U32) -> Bool: U32.is_ne(U32.and(entry, 4), 0)
 def pbl.addr_of(entry: U32) -> U32: U32.and(entry, U32.not(U32.or(2, 4)))
 def pbl.flags_exclusive(+entry: U32) -> Bool: Bool.not(Bool.xor(pbl.has_last(entry), pbl.has_ntl(entry)))
 
-def pbl.is_last(i: U32, n: U32) -> Bool: U32.is_eq(i, U32.sub(n, 1))
-def pbl.is_ntl(i: U32, n: U32) -> Bool: U32.is_eq(i, U32.sub(n, 2))
-
 def pbl.entry_lo_at(+paddr_lo: U32, queue: Bool, +i: U32, +n: U32) -> U32:
   Bool.pick(U32, Bool.not(queue), U32.or(paddr_lo, 1),
-    Bool.pick(U32, pbl.is_last(i, n), U32.or(paddr_lo, U32.or(1, 2)),
-      Bool.pick(U32, pbl.is_ntl(i, n),
+    Bool.pick(U32, U32.is_eq((i), U32.sub((n), 1)), U32.or(paddr_lo, U32.or(1, 2)),
+      Bool.pick(U32, U32.is_eq((i), U32.sub((n), 2)),
         U32.or(paddr_lo, U32.or(1, 4)),
         U32.or(paddr_lo, 1))))
 

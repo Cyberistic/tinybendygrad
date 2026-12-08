@@ -159,11 +159,9 @@ def Tr.emit(sym: String, a0: U32, a1: U32, a2: U32, t: Tr) -> Tr:
   match t:
     case Tr{calls, next}: Tr{List.append(&2, Call, calls, [Call{sym, a0, a1, a2}]), U32.add(next, 1)}
 
-def Tr.sel(name: String, t: Tr) -> Tr: Tr.emit("sel_registerName", 0, 0, 0, t)
-
 # `msg(...)(ptr, *args)` end to end: lookup, then send, in that order.
 def msg(recv: U32, +m: Msg, sel_ix: U32, t: Tr) -> Tr:
-  Tr.emit("objc_msgSend", recv, sel_ix, msg_argc(Msg.args(m)), Tr.sel(Msg.sel(m), t))
+  Tr.emit("objc_msgSend", recv, sel_ix, msg_argc(Msg.args(m)), Tr.emit("sel_registerName", 0, 0, 0, (t)))
 
 def s_two_calls(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
 

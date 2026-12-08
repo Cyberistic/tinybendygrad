@@ -145,13 +145,10 @@ def sel_put(keep: Bool, +acc: List<&2, U32>) -> List<&2, U32>:
     case True{}: List.append(&2, U32, acc, [U32.from_nat(List.length(&2, U32, acc))])
     case False{}: acc
 
-def axes_put(acc: List<&2, U32>, +ts: List<&2, O.AxisType>, h: RNG) -> List<&2, U32>:
-  sel_put(sel(ts, h), acc)
-
 def axes_go(rs: List<&2, RNG>, +ts: List<&2, O.AxisType>, +acc: List<&2, U32>) -> List<&2, U32>:
   match rs:
     case Nil{}: acc
-    case +h <> t: axes_go(t, ts, axes_put(acc, ts, h))
+    case +h <> t: axes_go(t, ts, sel_put(sel((ts), (h)), (acc)))
 
 def Sched.axes_of(x: Sched, ts: List<&2, O.AxisType>) -> List<&2, U32>:
   axes_go(Sched.rngs(x), ts, Nil{})
@@ -168,23 +165,14 @@ def ranges_go(rs: List<&2, RNG>, +ts: List<&2, O.AxisType>, +acc: List<&2, RNG>)
 
 # `ranges_of`
 # `isinstance(s:=self.full_shape[i], int) and s > 1`, the value half.
-def gt1(sz: U32) -> Bool:
-  Bool.not(U32.is_le(sz, 1))
-
-def dim_both(hit: Bool, big: Bool) -> Bool:
-  Bool.and(hit, big)
-
 # `t in axis_types and s > 1`
 def dim_sel(+ts: List<&2, O.AxisType>, +h: RNG) -> Bool:
-  hit(dim_both(List.contains(O.AxisType, O.eq_axis, ts, RNG.t(h)), gt1(RNG.sz(h))))
-
-def dim_put(acc: List<&2, U32>, +ts: List<&2, O.AxisType>, h: RNG) -> List<&2, U32>:
-  sel_put(dim_sel(ts, h), acc)
+  hit(Bool.and((List.contains(O.AxisType, O.eq_axis, ts, RNG.t(h))), (Bool.not(U32.is_le((RNG.sz(h)), 1)))))
 
 def dim_go(rs: List<&2, RNG>, +ts: List<&2, O.AxisType>, +acc: List<&2, U32>) -> List<&2, U32>:
   match rs:
     case Nil{}: acc
-    case +h <> t: dim_go(t, ts, dim_put(acc, ts, h))
+    case +h <> t: dim_go(t, ts, sel_put(dim_sel((ts), (h)), (acc)))
 
 # `upcastable_dims` -- GLOBAL/LOCAL/WEAK with size > 1.
 def Sched.upcastable_dims(x : Sched) -> List<&2, U32>:
@@ -264,19 +252,13 @@ def new_rng(mid: U32, a: O.SPL) -> RNG:
   match a:
     case O.SPL{amt, t, top}: RNG{mid, t, amt}
 
-def split_new(x: Sched, a: O.SPL) -> List<&2, RNG>:
-  [new_rng(U32.add(Sched.max_id(x), 1), a)]
-
-def at_it(acc: List<&2, RNG>, o: O.OPT) -> Bool:
-  U32.is_eq(U32.from_nat(List.length(&2, RNG, acc)), O.OPT.axis(o))
-
 def put_at.at(here: Bool, acc: List<&2, RNG>, +o: O.OPT, h: RNG) -> List<&2, RNG>:
   match here:
     case True{}: List.append(&2, RNG, acc, [rep_rng(h, opt_spl(O.OPT.arg(o)))])
     case False{}: List.append(&2, RNG, acc, [h])
 
 def put_at(+acc: List<&2, RNG>, +o: O.OPT, h: RNG) -> List<&2, RNG>:
-  put_at.at(at_it(acc, o), acc, o, h)
+  put_at.at(U32.is_eq(U32.from_nat(List.length(&2, RNG, (acc))), O.OPT.axis((o))), acc, o, h)
 
 def put_go(rs: List<&2, RNG>, +o: O.OPT, +acc: List<&2, RNG>) -> List<&2, RNG>:
   match rs:
@@ -284,7 +266,7 @@ def put_go(rs: List<&2, RNG>, +o: O.OPT, +acc: List<&2, RNG>) -> List<&2, RNG>:
     case +h <> t: put_go(t, o, put_at(acc, o, h))
 
 def split_rngs(+x: Sched, +o: O.OPT) -> List<&2, RNG>:
-  List.sort(RNG, rng_le, List.append(&2, RNG, put_go(Sched.rngs(x), o, Nil{}), split_new(x, opt_spl(O.OPT.arg(o)))))
+  List.sort(RNG, rng_le, List.append(&2, RNG, put_go(Sched.rngs(x), o, Nil{}), [new_rng(U32.add(Sched.max_id((x)), 1), (opt_spl(O.OPT.arg(o))))]))
 
 def SPLIT_OPT(axis: U32, amt: U32, t: O.AxisType, top: Bool) -> O.OPT:
   O.OPT{O.OPS_SPLIT{}, axis, O.OA_SPLIT{O.SPL{amt, t, Some{top}}}}
@@ -321,11 +303,8 @@ def ck_unroll(nt: O.AxisType, amt: U32) -> Bool:
   # `if new_type is AxisType.UNROLL: check(amt <= 32, "don't unroll more than 32")`
   Bool.or(Bool.not(O.eq_axis(nt, O.AXIS_UNROLL{})), U32.is_le(amt, 32))
 
-def ck_upcast.dsp(x: Sched, amt: U32) -> Bool:
-  Bool.or(dev_is(REN.dev(Sched.ren(x)), DEV_DSP{}), U32.is_le(amt, 16))
-
 def ck_upcast(x: Sched, nt: O.AxisType, amt: U32) -> Bool:
-  Bool.or(Bool.not(O.eq_axis(nt, O.AXIS_UPCAST{})), ck_upcast.dsp(x, amt))
+  Bool.or(Bool.not(O.eq_axis(nt, O.AXIS_UPCAST{})), Bool.or(dev_is(REN.dev(Sched.ren((x))), DEV_DSP{}), U32.is_le((amt), 16)))
 
 def ck_div(x: Sched, axis: U32, amt: U32) -> Bool:
   U32.is_zero(U32.mod(RNG.sz(Sched.at(x, axis)), amt))
@@ -353,16 +332,13 @@ def REN.n_tc(x: REN) -> U32:
 def n_opts(x: Sched) -> U32:
   U32.from_nat(List.length(&2, O.OPT, Sched.opts(x)))
 
-def ck_use(use: U32) -> Bool:
-  U32.is_le(U32.sub(use, 1), 1)
-
 def opt_ok.tc(a: O.TC, +x: Sched, no_opts: U32) -> Bool:
   match a:
     case O.TC{any, sel, lvl, use}:
       # `check(0 <= tc_opt <= 2)` and `check(0 < use_tensor_cores <= 2)`
       Bool.and(
         Bool.and(U32.is_le(lvl, 2),
-        Bool.and(ck_use(use),
+        Bool.and(U32.is_le(U32.sub((use), 1), 1),
         Bool.or(any, U32.is_lt(sel, REN.n_tc(Sched.ren(x)))))),
         # `check(len(self.applied_opts) == 0, "tensor core opts must be first")`
         U32.is_zero(no_opts))

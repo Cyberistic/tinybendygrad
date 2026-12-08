@@ -42,8 +42,6 @@ def cr_cast_dt.of(isinv: Bool, dt: S.Dt) -> S.Dt:
     case True{}: cr_from_py(O.CInvalid{})
     case _:       dt
 
-def cr_cast_dt(isinv: Bool, dt: S.Dt) -> S.Dt: cr_cast_dt.of(isinv, dt)
-
 # `DType.const` -- dtype.py:79-84 -- for the FLOAT arm. `truncate.get(self, float)`
 
 def cr_const_of.trunc(dt: S.Dt, v: O.Const) -> O.Const:
@@ -55,7 +53,7 @@ def cr_const_of.trunc(dt: S.Dt, v: O.Const) -> O.Const:
 def cr_const_of(+ar: O.Arena, +v: O.Const, +dt: S.Dt) -> T.Tensor:
   +v2 = cr_const_of.trunc(dt, v)
   +c0 = cr_from_py(v2)
-  +de = cr_cast_dt(F.is_cinvalid.val(v), dt)
+  +de = cr_cast_dt.of((F.is_cinvalid.val(v)), (dt))
   cr_cast(D.md_dt_eq(c0, de), T.tn_const(ar, v2), de)
 
 # `shape_to_shape_arg`'s `UOp.const(x)` per dim (tinygrad/uop/ops.py:105). `T.tn_mop`'s `ADims{ds}`
@@ -91,19 +89,15 @@ def cr_slot.count(+ns: List<&2, O.Node>, acc: U32) -> U32:
     case n <> t:
       cr_slot.count(t, U32.add(acc, Bool.pick(U32, cr_slot.is_alloc(O.Node.op(n)), 1, 0)))
 
-def cr_slot(+ar: O.Arena) -> U32: cr_slot.count(O.Arena.rev(ar), 0)
-
 # `next(UOp.unique_num)` -- ops.py:1191 -- is a MONOTONE slot counter that "must never be
 def cr_alloc(+ar: O.Arena, +dt: S.Dt, size: U32, dev: S.Dev) -> T.Tensor:
-  T.tn_alu.put(O.UOp.new.param(ar, O.OpsALLOC{}, Some{size}, O.AParam{cr_alloc.arg(cr_slot(ar), dt, dev)}, O.TNone{}))
+  T.tn_alu.put(O.UOp.new.param(ar, O.OpsALLOC{}, Some{size}, O.AParam{cr_alloc.arg(cr_slot.count(O.Arena.rev((ar)), 0), dt, dev)}, O.TNone{}))
 
 # `ret.shape == self.shape` for the `reshape(max_shape)` of creation.py:42, where
 def cr_resh.same.of(ds: List<&2, U32>, size: U32) -> Bool:
   match ds:
     case Nil{}: False{}
     case d <> t: Bool.and(U32.is_eq(d, size), List.is_empty(&2, U32, t))
-
-def cr_resh.same(+ds: List<&2, U32>, size: U32) -> Bool: cr_resh.same.of(ds, size)
 
 # `u.reshape(max_shape).shrink_to(new_shape)` -- creation.py:42 -- and the SECOND HALF
 def cr_resh(keep: Bool, +t: T.Tensor, ds: List<&2, U32>) -> T.Tensor:
@@ -114,7 +108,7 @@ def cr_resh(keep: Bool, +t: T.Tensor, ds: List<&2, U32>) -> T.Tensor:
 # `empty` -- creation.py:23-43. `dt` is ALREADY `to_dtype(dtype) if dtype is not None
 def cr_empty(+ar: O.Arena, dt: Maybe<&1, S.Dt>, +ds: List<&2, U32>, dev: S.Dev) -> T.Tensor:
   +a = cr_alloc(ar, Maybe.default(&1, S.Dt, dt, S.void()), H.prod_u32(ds), dev)
-  cr_resh(cr_resh.same(ds, H.prod_u32(ds)), a, ds)
+  cr_resh(cr_resh.same.of((ds), (H.prod_u32(ds))), a, ds)
 
 # creation.py:14 `const_like`.
 def cr_const_like.of(nz: Bool, +c: T.Tensor, ds: List<&2, U32>) -> T.Tensor:
@@ -209,10 +203,8 @@ def cr_srcops.go(+ar: O.Arena, xs: List<&2, U32>, acc: List<&2, String>) -> List
     case Nil{}:  acc
     case v <> t: cr_srcops.go(ar, t, List.append(&2, String, acc, [O.Ops.name.of(O.Node.op(O.Arena.node(ar, v)))]))
 
-def cr_one.of(ar: O.Arena, nm: String, n: String) -> String: String.concat([nm, "/", n])
-
 def cr_one(+ar: O.Arena, +c: CU) -> String:
-  cr_one.of(ar, O.Ops.name.of(O.Node.op(O.Arena.node(ar, CU.u(c)))), U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c)))))))
+  String.concat([(O.Ops.name.of(O.Node.op(O.Arena.node(ar, CU.u(c))))), "/", (U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c)))))))])
 
 def cr_topo.go(xs: List<&2, U32>, +ar: O.Arena, acc: List<&2, String>) -> List<&2, String>:
   match xs:

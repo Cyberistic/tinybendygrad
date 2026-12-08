@@ -49,18 +49,9 @@ def pm4.packet3(sel: U32, count: U32) -> U32:
       U32.shln(U32.and(count, 16383), 16n)))
 
 def pm4.write_data(count: U32) -> U32: pm4.packet3(55, count)
-def pm4.wait_reg_mem(count: U32) -> U32: pm4.packet3(60, count)
-def pm4.dst_sel(n: U32) -> U32: U32.shln(n, 8n)
-def pm4.write_confirm_sel(n: U32) -> U32: U32.or(U32.shln(1, 20n), pm4.dst_sel(n))
 # :110's `data64_le(kiq_va+base+0x1010)`, and :111's ring wrap.
 def kiq.pkt.addr(kiq_va: U32, base: U32) -> H.I64:
   H.i64_of_hi_lo(0, U32.add(U32.add(kiq_va, base), 4112))
-def kiq.pkt.wr(kiq_va: U32, base: U32) -> U32: H.data64_lo(H.data64(kiq.pkt.addr(kiq_va, base)))
-def kiq.pkt.wr_hi(kiq_va: U32, base: U32) -> U32: H.data64_hi(H.data64(kiq.pkt.addr(kiq_va, base)))
-
-def kiq.pkt.head(req_addr: U32, req: U32) -> List<&2, U32>:
-  [pm4.write_data(3), U32.shln(1, 16n), req_addr, 0, req]
-
 def kiq.pkt.tail(+wait_hdr: U32, +wait_fn: U32, +ack_addr: U32, +z: U32,
                  +vm: U32, +vm2: U32, +tmo: U32, +wd_hdr: U32, +wc_sel: U32,
                  +wr: U32, +wr_hi: U32, +wait: U32) -> List<&2, U32>:
@@ -68,10 +59,10 @@ def kiq.pkt.tail(+wait_hdr: U32, +wait_fn: U32, +ack_addr: U32, +z: U32,
 
 def kiq.pkt(+req_addr: U32, +ack_addr: U32, +vmid: U32, +req: U32,
             +kiq_va: U32, +base: U32, +wptr: U32) -> List<&2, U32>:
-  List.append(&2, U32, kiq.pkt.head(req_addr, req), kiq.pkt.tail(pm4.wait_reg_mem(5),
+  List.append(&2, U32, [pm4.write_data(3), U32.shln(1, 16n), (req_addr), 0, (req)], kiq.pkt.tail(pm4.packet3(60, (5)),
     3, ack_addr, 0, U32.shln(1, U32.to_nat(vmid)),
-    U32.shln(1, U32.to_nat(vmid)), 32, pm4.write_data(3), pm4.write_confirm_sel(5),
-    kiq.pkt.wr(kiq_va, base), kiq.pkt.wr_hi(kiq_va, base), U32.add(wptr, 1)))
+    U32.shln(1, U32.to_nat(vmid)), 32, pm4.write_data(3), U32.or(U32.shln(1, 20n), U32.shln(((5)), 8n)),
+    H.data64_lo(H.data64(kiq.pkt.addr((kiq_va), (base)))), H.data64_hi(H.data64(kiq.pkt.addr((kiq_va), (base)))), U32.add(wptr, 1)))
 
 # THE IH FIELD DECODER. `field_tab` is `start:stop:word` triples, flattened.
 # :505's seven names and :507's four, in order.

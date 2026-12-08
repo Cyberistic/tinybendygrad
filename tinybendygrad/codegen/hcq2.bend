@@ -591,8 +591,6 @@ def prevt.go(n: Nat, +bs: List<&2, E>, +tag: U32, +t: U32, best: U32) -> U32:
 
 def prevt(+bs: List<&2, E>, +tag: U32) -> U32: prevt.go(List.length(&2, E, bs), bs, tag, 0, tag)
 
-def prev_or_self(bs: List<&2, E>, tag: U32) -> U32: U32.add(prevt(bs, tag), 1)
-
 def qfirst.go(n: Nat, qs: List<&2, U32>, +got: U32) -> U32:
   match n:
     case 0n: got
@@ -613,10 +611,8 @@ def qname(q: U32) -> String:
     case 2: "COPY:0"
     case _: "COPY:1"
 
-def has_peer(+bs: List<&2, E>) -> Bool: Bool.not(U32.is_zero(U32.from_nat(List.length(&2, E, bs))))
-
 def signs(+bs: List<&2, E>, dev: U32, q: U32) -> Bool:
-  Bool.or(Bool.not(U32.is_eq(q, epi(bs, dev))), has_peer(bs))
+  Bool.or(Bool.not(U32.is_eq(q, epi(bs, dev))), Bool.not(U32.is_zero(U32.from_nat(List.length(&2, E, (bs))))))
 
 def sig_tags.go(n: Nat, +ps: List<&2, E>, +bs: List<&2, E>, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -694,8 +690,6 @@ def waits.go(n: Nat, +ls: List<&2, U32>, +bs: List<&2, E>, +i: U32, +acc: List<&
 def waits(+bs: List<&2, E>, +i: U32) -> List<&2, Ins>: waits.go(List.length(&2, U32, latest(bs, i)), latest(bs, i), bs, i, Nil{})
 
 
-def start_n(dev: U32) -> U32: Bool.pick(U32, U32.is_eq(dev, 1), 3, 2)
-
 def start.go(n: Nat, +acc: List<&2, Ins>, +dev: U32, +k: U32, first: Bool) -> List<&2, Ins>:
   match n:
     case 0n: acc
@@ -707,7 +701,7 @@ def start.go(n: Nat, +acc: List<&2, Ins>, +dev: U32, +k: U32, first: Bool) -> Li
                                dev, U32.add(k, 1), False{})
 
 def start_ins(+dev: U32) -> List<&2, Ins>:
-  start.go(U32.to_nat(start_n(dev)), Nil{}, dev, 0, True{})
+  start.go(U32.to_nat(Bool.pick(U32, U32.is_eq((dev), 1), 3, 2)), Nil{}, dev, 0, True{})
 
 
 def cat2(+a: List<&2, Ins>, +b: List<&2, Ins>) -> List<&2, Ins>: List.concat(&2, Ins, [a, b])
@@ -758,12 +752,10 @@ def blocks_of(+ts: List<&2, U32>, +bs: List<&2, E>, profile: Bool) -> List<&2, I
 def epi_waits_n(+bs: List<&2, E>, +dev: U32) -> U32:
   Bool.pick(U32, U32.is_eq(dev, 1), U32.sub(nq(bs, dev), 1), npairs(bs))
 
-def tl_wait(dev: U32) -> Ins: Ins{2, 4294967295, dev, 0}
-
 def times.go(n: Nat, +acc: List<&2, Ins>, +dev: U32) -> List<&2, Ins>:
   match n:
     case 0n: acc
-    case 1n+m: times.go(m, List.append(&2, Ins, acc, [tl_wait(dev)]), dev)
+    case 1n+m: times.go(m, List.append(&2, Ins, acc, [Ins{2, 4294967295, (dev), 0}]), dev)
 
 def times(n: U32, dev: U32) -> List<&2, Ins>: times.go(U32.to_nat(n), Nil{}, dev)
 
@@ -793,12 +785,9 @@ def pair_streams.go(n: Nat, +ps: List<&2, E>, +bs: List<&2, E>, +profile: Bool,
                          List.concat(&2, Ins, [acc, queue_of(bs, p, profile)]))
 
 # :281 -- the peer device's epilogue queue gets `_start_ins` because it is empty.
-def peer_epilogue(+bs: List<&2, E>, profile: Bool) -> List<&2, Ins>:
-  cat2(cat2(start_ins(2), times(epi_waits_n(bs, 2), 2)), [bump(2)])
-
 def queues_of(+bs: List<&2, E>, +profile: Bool) -> List<&2, Ins>:
   List.concat(&2, Ins, [pair_streams.go(U32.to_nat(npairs(bs)), pairs(bs), bs, profile, Nil{}),
-                        peer_epilogue(bs, profile)])
+                        cat2(cat2(start_ins(2), times(epi_waits_n((bs), 2), 2)), [bump(2)])])
 
 def count_kind.go(n: Nat, +xs: List<&2, Ins>, +k: U32, got: U32) -> U32:
   match n:
@@ -815,7 +804,7 @@ def prev_list.go(n: Nat, +bs: List<&2, E>, +tag: U32, +acc: List<&2, U32>) -> Li
   match n:
     case 0n: acc
     case 1n+m: prev_list.go(m, bs, U32.add(tag, 1),
-                 List.append(&2, U32, acc, [prev_or_self(bs, tag)]))
+                 List.append(&2, U32, acc, [U32.add(prevt((bs), (tag)), 1)]))
 
 def prev_none_n.go(n: Nat, +bs: List<&2, E>, +tag: U32, got: U32) -> U32:
   match n:
@@ -827,20 +816,14 @@ def prev_last_of(+bs: List<&2, E>, +tag: U32) -> U32:
   Bool.pick(U32, U32.is_eq(prevt(bs, tag), tag), 0, prevt(bs, tag))
 
 
-def call_between_stamps.step(x: Ins, seen_ts: Bool) -> Bool:
-  Bool.or(seen_ts, U32.is_eq(Ins.k(x), 3))
-
-def call_between_stamps.keep(x: Ins, seen_ts: Bool, inside: Bool) -> Bool:
-  Bool.or(inside, Bool.and(seen_ts, U32.is_eq(Ins.k(x), 6)))
-
 def call_between_stamps.go(n: Nat, +xs: List<&2, Ins>, +seen_ts: Bool, inside: Bool) -> Bool:
   match n:
     case 0n: inside
     case 1n+m:
       match xs:
         case Nil{}: inside
-        case x <> t: call_between_stamps.go(m, t, call_between_stamps.step(x, seen_ts),
-                                              call_between_stamps.keep(x, seen_ts, inside))
+        case x <> t: call_between_stamps.go(m, t, Bool.or((seen_ts), U32.is_eq(Ins.k((x)), 3)),
+                                              Bool.or((inside), Bool.and((seen_ts), U32.is_eq(Ins.k((x)), 6))))
 
 def ins_str.go(n: Nat, +xs: List<&2, Ins>, +acc: List<&2, String>) -> List<&2, String>:
   match n:
@@ -866,9 +849,6 @@ def bz_max1(+n: U32) -> U32:
   Bool.pick(U32, U32.is_zero(n), 1, n)
 
 # `BufferSpec(cpu_access=True)` -- the ALLOCATION path's spec (device.py:88's
-def bz_spec() -> D.Bspec:
-  D.Bspec{False{}, True{}, False{}, False{}, False{}}
-
 # cpu_access=True)` (device.py:414).
 def bz_tl_spec() -> D.Bspec:
   D.Bspec{True{}, True{}, True{}, False{}, False{}}
@@ -888,7 +868,7 @@ def bz_alloc2(f: D.BFound, n2: U32, dt: S.Dt) -> Bz:
     case D.BFound{ar, i}: Bz{ar, 4, 2, i, U32.mul(n2, S.Dt.itemsize(dt)), "CPU"}
 
 def bz_alloc(+ar: D.Bar, +dev_ix: U32, +n: U32, +dt: S.Dt) -> Bz:
-  bz_alloc2(bz_new(ar, dev_ix, bz_max1(n), dt, bz_spec()), bz_max1(n), dt)
+  bz_alloc2(bz_new(ar, dev_ix, bz_max1(n), dt, D.Bspec{False{}, True{}, False{}, False{}, False{}}), bz_max1(n), dt)
 
 def bz_hit2(nb: U32, ar: D.Bar, level: U32, kind: U32, buf: U32) -> Bz:
   Bz{ar, level, kind, buf, nb, "CPU"}

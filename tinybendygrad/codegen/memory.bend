@@ -116,14 +116,9 @@ def mem_inner(m: Maybe<&2, Maybe<&2, S.Dev>>) -> Maybe<&2, S.Dev>:
 def mem_dev(+fx: F.Folded, +self: U32) -> Maybe<&2, S.Dev>:
   mem_inner(F.fold.device(F.Folded.ar(fx), F.Folded.t(fx), self))
 
-def mem_ok_dev_of(+unpl: List<&2, U32>, m: Maybe<&2, S.Dev>) -> Bool:
-  match m:
-    case Some{dev}: mem_ok_dev(unpl, dev)
-    case None{}: False{}
-
 def mem_can_plan(+fx: F.Folded, +self: U32, held: List<&2, U32>, unpl: List<&2, U32>) -> Bool:
   Bool.and(Bool.not(List.contains(U32, U32.is_eq, held, self)),
-           mem_ok_dev_of(unpl, mem_dev(fx, self)))
+           H.when_some(&2, &2, S.Dev, Bool, (mem_dev(fx, self)), dev => mem_ok_dev((unpl), dev), False{}))
 
 def mem_size_of(m: Maybe<&2, U32>) -> U32:
   match m:
@@ -135,16 +130,13 @@ def mem_arg_of(a: O.Arg) -> Maybe<&2, O.ParamArg>:
     case O.AParam{+pa}: Some{pa}
     case _: None{}
 
-def mem_arg(+fx: F.Folded, +self: U32) -> Maybe<&2, O.ParamArg>:
-  mem_arg_of(O.Node.arg(O.Arena.node(F.Folded.ar(fx), self)))
-
 def mem_numel_of(+ar: O.Arena, self: U32, m: Maybe<&2, O.ParamArg>) -> U32:
   match m:
     case Some{+pa}: mem_size_of(O.ParamArg.size(ar, self))
     case _: 0
 
 def mem_numel(+fx: F.Folded, +self: U32) -> U32:
-  mem_numel_of(F.Folded.ar(fx), self, mem_arg(fx, self))
+  mem_numel_of(F.Folded.ar(fx), self, mem_arg_of(O.Node.arg(O.Arena.node(F.Folded.ar((fx)), (self)))))
 
 def mem_dt(+fx: F.Folded, +self: U32) -> S.Dt:
   Maybe.default(&2, S.Dt, F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), self), S.void())
@@ -200,8 +192,6 @@ def mem_bf_find(+bs: List<&2, Bf>, +b: U32) -> Maybe<&2, Bf>:
 def mem_cp_one(+cp: List<&2, U32>, +b: U32) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, List.contains(U32, U32.is_eq, cp, b), cp, List.append(&2, U32, cp, [b]))
 
-def mem_bs_add(b: U32, bs: List<&2, U32>) -> List<&2, U32>: mem_cp_one(bs, b)
-
 def mem_tc_add(+i: U32, b: U32, tc: List<&2, Bf>) -> List<&2, Bf>:
   List.append(&2, Bf, tc, [Bf{b, i, i}])
 
@@ -233,13 +223,10 @@ def mem_touch(+i: U32, +bs: List<&2, U32>, +s: Scan) -> Scan:
   match bs s:
     case Nil{} _: s
     case b <> t Scan{tc, bs0, cp}:
-      mem_touch(i, t, Scan{mem_tc_add(i, b, tc), mem_bs_add(b, bs0), cp})
-
-def mem_src0(+ar: O.Arena, +si: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, si)), U32.to_nat(0)), 0)
+      mem_touch(i, t, Scan{mem_tc_add(i, b, tc), mem_cp_one((bs0), (b)), cp})
 
 def mem_src0_op(+ar: O.Arena, +si: U32) -> O.Op:
-  O.Node.op(O.Arena.node(ar, mem_src0(ar, si)))
+  O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (si))), U32.to_nat(0)), 0)))
 
 def mem_scan_cp(op: O.Op, +bufs: List<&2, U32>, +s: Scan) -> Scan:
   match s:
@@ -270,9 +257,6 @@ def mem_ev_le(a: Ev, b: Ev) -> Bool:
   match a b:
     case Ev{+ai, ao, ab} Ev{+bi, bo, bb}: mem_ev_cmp(U32.is_eq(ai, bi), ai, ao, bi, bo)
 
-def mem_head_bf(xs: List<&2, Bf>) -> Bf:
-  Maybe.default(&2, Bf, List.head(&2, Bf, xs), Bf{0, 0, 0})
-
 def Bf_l(e: Bf) -> U32:
   match e:
     case Bf{b, f, l}: l
@@ -283,7 +267,7 @@ def mem_first_i(+b: U32, +tc: List<&2, Bf>, acc: U32, +seen: Bool) -> U32:
   match tc:
     case Nil{}: acc
     case e <> t:
-      +hit = U32.is_eq(Bf_b(mem_head_bf(tc)), b)
+      +hit = U32.is_eq(Bf_b(Maybe.default(&2, Bf, List.head(&2, Bf, (tc)), Bf{0, 0, 0})), b)
       mem_first_i(b, t,
                   Bool.pick(U32, Bool.and(hit, Bool.not(seen)), Bf_l(e), acc),
                   Bool.or(seen, hit))
@@ -294,10 +278,8 @@ def mem_last_i(+b: U32, +tc: List<&2, Bf>, acc: U32) -> U32:
     case e <> t:
       mem_last_i(b, t, Bool.pick(U32, U32.is_eq(Bf_b(e), b), Bf_l(e), acc))
 
-def mem_hold(copy: Bool, d: U32) -> U32: Bool.pick(U32, copy, U32.add(d, 1), 0)
-
 def mem_hold2(+b: U32, +tc: List<&2, Bf>, cp: List<&2, U32>) -> U32:
-  mem_hold(mem_is_copy(cp, b), U32.sub(mem_last_i(b, tc, 0), mem_first_i(b, tc, 0, False{})))
+  Bool.pick(U32, (mem_is_copy(cp, b)), U32.add((U32.sub(mem_last_i(b, tc, 0), mem_first_i(b, tc, 0, False{}))), 1), 0)
 
 def mem_ev_open(+b: U32, +tc: List<&2, Bf>) -> Ev:
   Ev{mem_first_i(b, tc, 0, False{}), 1, b}
@@ -324,9 +306,6 @@ def mem_sum_nb(+fx: F.Folded, +rest: List<&2, U32>, acc: U32) -> U32:
   match rest:
     case Nil{}: acc
     case b <> t: mem_sum_nb(fx, t, U32.add(acc, mem_nbytes(fx, b)))
-
-def mem_total_memory(+fx: F.Folded, +bs: List<&2, U32>) -> U32:
-  U32.mul(mem_sum_nb(fx, bs, 0), 2)
 
 # `offsets[buf]` (memory.py:50-51) and `peaks[_key(buf)]` (memory.py:48-52). A miss is 0, and a
 
@@ -356,13 +335,10 @@ def mem_top(+fx: F.Folded, +offs: List<&2, Off>, +e: Ev) -> U32:
 def mem_ev_lane(+fx: F.Folded, cp: List<&2, U32>, +e: Ev) -> Lane:
   mem_key_of(fx, Ev_b(e), cp)
 
-def mem_lane_head(ls: List<&2, Lane>) -> Lane:
-  Maybe.default(&2, Lane, List.head(&2, Lane, ls), Lane{S.D1{999}, 9})
-
 def mem_lane_in(+ls: List<&2, Lane>, +ln: Lane, found: Bool) -> Bool:
   match ls:
     case Nil{}: found
-    case l <> t: mem_lane_in(t, ln, Bool.or(found, mem_eq_ln(mem_lane_head(ls), ln)))
+    case l <> t: mem_lane_in(t, ln, Bool.or(found, mem_eq_ln(Maybe.default(&2, Lane, List.head(&2, Lane, (ls)), Lane{S.D1{999}, 9}), ln)))
 
 def mem_lane_add(+ls: List<&2, Lane>, +ln: Lane) -> List<&2, Lane>:
   Bool.pick(List<&2, Lane>, mem_lane_in(ls, ln, False{}), ls, List.append(&2, Lane, ls, [ln]))
@@ -405,9 +381,6 @@ def mem_asz(+ps: List<&2, Peak>, +acc: List<&2, Asz>) -> List<&2, Asz>:
     case p <> t:
       mem_asz(t, List.append(&2, Asz, acc, [Peak_asz(p)]))
 
-def mem_arenas(+ps: List<&2, Peak>) -> List<&2, Asz>:
-  mem_asz(ps, Nil{})
-
 # (memory.py:62) is the WALL -- it needs `UOp.substitute` (ops.py:532) and `linear.replace`, so the
 
 # plan ANSWERS the tables the rewrite would consume and stops there.
@@ -416,7 +389,7 @@ def mem_plan_of(+fx: F.Folded, +offs: List<&2, Off>, +s: Scan) -> Planned:
   match s:
     case Scan{tc, bs, cp}:
       +evs = mem_events(bs, tc, cp)
-      Planned{tc, bs, evs, mem_total_memory(fx, bs), mem_arenas(mem_peaks(fx, cp, offs, evs))}
+      Planned{tc, bs, evs, U32.mul(mem_sum_nb((fx), (bs), 0), 2), mem_asz((mem_peaks(fx, cp, offs, evs)), Nil{})}
 
 def memory_scan(+fx: F.Folded, +linear: U32) -> Scan:
   mem_scan(O.Node.src(O.Arena.node(F.Folded.ar(fx), linear)),

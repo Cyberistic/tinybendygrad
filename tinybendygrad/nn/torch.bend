@@ -22,9 +22,7 @@ def FROM_E() -> U32: 1
 
 def SLASH() -> String: "/"
 def ROOT_SLASH() -> String: "/"
-def DOT() -> String: "."
 def SLASH_C() -> Char: Char.from_u32(47)
-def BSLASH_C() -> Char: Char.from_u32(92)
 def LFU() -> Char: Char.from_u32(10)
 
 def NL() -> String: String.from_list([LFU()])
@@ -99,23 +97,21 @@ def ac.go(n: Nat, xs: List<&2, String>, a: Ac) -> Ac:
         case Nil{}: a
         case h <> t: ac.go(m, t, ac.step(h, a))
 
-def tail2.at(n: Nat, xs: List<&2, String>) -> U32: Ac.acc(ac.go(n, xs, Ac{0, 0}))
-
 def drop2.at(n: Nat, rooted: Bool, tail: U32, +s: String) -> String:
   match n:
     case 0n: ""
     case 1n+m:
       Bool.pick(String, U32.is_le(U32.from_nat(m), 1),
-        Bool.pick(String, rooted, ROOT_SLASH(), DOT()),
+        Bool.pick(String, rooted, ROOT_SLASH(), "."),
         String.take(s, Nat.sub(String.length(s), U32.to_nat(tail))))
 
 def drop2(+s: String) -> String:
   drop2.at(List.length(&2, String, String.split(s, SLASH_C())), String.starts_with(s, SLASH()),
-           tail2.at(List.length(&2, String, String.split(s, SLASH_C())), String.split(s, SLASH_C())), s)
+           Ac.acc(ac.go((List.length(&2, String, String.split(s, SLASH_C()))), (String.split(s, SLASH_C())), Ac{0, 0})), s)
 
 # nn/torch.py:3 `-- `PurePath.as_posix()`. A char fold and not a `String.replace`,
 def posix.put(+h: Char, +acc: List<&2, Char>) -> List<&2, Char>:
-  List.append(&2, Char, acc, [Bool.pick(Char, Char.is_eq(h, BSLASH_C()), SLASH_C(), h)])
+  List.append(&2, Char, acc, [Bool.pick(Char, Char.is_eq(h, Char.from_u32(92)), SLASH_C(), h)])
 
 def posix.go(n: Nat, cs: List<&2, Char>, acc: List<&2, Char>) -> List<&2, Char>:
   match n:

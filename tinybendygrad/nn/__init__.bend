@@ -7,11 +7,8 @@ import ./../uop/ops.bend as O
 import ./state.bend as ST
 
 # method and no registry, and `get_state_dict` (state.py:89) reaches a layer by
-def nn_len(xs: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, xs))
-
 # `make_tuple` -- tinygrad/helpers.py:51, `(x,)*cnt` when x is an int and
 def nn_mt(x: U32, cnt: U32) -> List<&2, U32>: H.make_tuple_rep(x, cnt)
-def nn_half(+m: U32) -> U32: U32.div(m, 2)
 def nn_prod(d: U32, k: U32) -> U32: U32.mul(d, U32.sub(k, 1))
 
 def nn_groups(in_c: U32, groups: U32) -> U32: U32.div(in_c, groups)
@@ -19,7 +16,7 @@ def nn_pair.right(+m: U32, +h: U32) -> List<&2, U32>:
   [h, U32.sub(m, h)]
 
 def nn_pair.left(+d: U32, +k: U32) -> List<&2, U32>:
-  nn_pair.right(nn_prod(d, k), nn_half(nn_prod(d, k)))
+  nn_pair.right(nn_prod(d, k), U32.div((nn_prod(d, k)), 2))
 
 def nn_pad.go(ds: List<&2, U32>, ks: List<&2, U32>, acc: List<&2, List<&2, U32>>) ->
   List<&2, List<&2, U32>>:
@@ -31,7 +28,7 @@ def nn_pad.go(ds: List<&2, U32>, ks: List<&2, U32>, acc: List<&2, List<&2, U32>>
         case k <> u: nn_pad.go(t, u, List.append(&2, List<&2, U32>, acc, [nn_pair.left(d, k)]))
 
 def nn_same(dil: U32, +ks: List<&2, U32>) -> List<&2, U32>:
-  H.flatten_u32(nn_pad.go(List.reverse(&2, U32, nn_mt(dil, nn_len(ks))),
+  H.flatten_u32(nn_pad.go(List.reverse(&2, U32, nn_mt(dil, U32.from_nat(List.length(&2, U32, (ks))))),
     List.reverse(&2, U32, ks), Nil{}))
 
 

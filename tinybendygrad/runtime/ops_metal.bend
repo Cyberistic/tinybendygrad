@@ -68,9 +68,6 @@ def selectors() -> List<&2, String>:
    "setComputePipelineState:", "dispatchThreadgroups:threadsPerThreadgroup:",
    "signaledValue"]
 
-def sel_ix.put(hit: Bool, at: U32, ix: U32, got: U32) -> U32:
-  Bool.pick(U32, hit, at, got)
-
 def sel_ix.go(n: Nat, +s: String, es: List<&2, D.AEnt>, +at: U32, got: U32) -> U32:
   match n:
     case 0n: got
@@ -78,7 +75,7 @@ def sel_ix.go(n: Nat, +s: String, es: List<&2, D.AEnt>, +at: U32, got: U32) -> U
       match es:
         case Nil{}: got
         case D.AEnt{ix, nm} <> t:
-          sel_ix.go(m, s, t, U32.add(at, 1), sel_ix.put(String.eq(nm, s), at, ix, got))
+          sel_ix.go(m, s, t, U32.add(at, 1), Bool.pick(U32, (String.eq(nm, s)), (at), (got)))
 
 def sel_ix(+s: String) -> U32:
   sel_ix.go(List.length(&2, D.AEnt, sel_table()), s, sel_table(), 0, 0)
@@ -393,15 +390,13 @@ def q.any_sym(m: U32) -> Bool: U32.is_ne(m, 0)
 
 def q.sym_at(m: U32, i: U32) -> Bool: U32.is_eq(U32.and(U32.shrn(m, U32.to_nat(i)), 1), 1)
 
-def q.dim(m: U32, i: U32, d: U32) -> U32: Bool.pick(U32, q.sym_at(m, i), 1, d)
-
 def q.dims.go(n: Nat, +m: U32, ds: List<&2, U32>, +i: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+p:
       match ds:
         case Nil{}: acc
-        case d <> t: q.dims.go(p, m, t, U32.add(i, 1), List.append(&2, U32, acc, [q.dim(m, i, d)]))
+        case d <> t: q.dims.go(p, m, t, U32.add(i, 1), List.append(&2, U32, acc, [Bool.pick(U32, q.sym_at((m), (i)), 1, (d))]))
 
 def q.dims(m: U32, +ds: List<&2, U32>) -> List<&2, U32>:
   q.dims.go(List.length(&2, U32, ds), m, ds, 0, Nil{})
@@ -914,8 +909,6 @@ def dev.pipeline.f(pipe_ok: Bool, t: Tr) -> Tr:
                     0, t), pipe_ok)
 
 # :246, `descriptor = metal.MTLComputePipelineDescriptor.new()`
-def dev.pipeline.desc(t: Tr) -> Tr: cnew(t)
-
 def dev.pipeline.fun(t: Tr) -> Tr:
   Tr.emit(19, sel_ix("setComputeFunction"), 0,
           Tr.emit(18, sel_ix("newFunctionWithName"), 0,
@@ -923,7 +916,7 @@ def dev.pipeline.fun(t: Tr) -> Tr:
 
 def dev.pipeline(+lib_ok: Bool, pipe_ok: Bool, t: Tr) -> Tr:
   dev.pipeline.f(pipe_ok,
-                 Tr.emit(20, sel_ix("setSupportIndirectCommandBuffers"), 0, dev.pipeline.fun(dev.pipeline.desc(Tr.refuse(Tr.emit(17, sel_ix("newLibraryWithData_error"), 0, t), lib_ok)))))
+                 Tr.emit(20, sel_ix("setSupportIndirectCommandBuffers"), 0, dev.pipeline.fun(cnew((Tr.refuse(Tr.emit(17, sel_ix("newLibraryWithData_error"), 0, t), lib_ok))))))
 
 def icb_spec() -> D.Bspec: D.Bspec{False{}, False{}, False{}, True{}, False{}}
 
@@ -963,21 +956,15 @@ def icb_disp(t: Tr) -> Tr:
   Tr.emit(29, sel_ix("concurrentDispatchThreadgroups_threadsPerThreadgroup"),
           0, t)
 
-def icb_barrier(t: Tr) -> Tr: Tr.emit(30, sel_ix("setBarrier"), 0, t)
-
-def icb_pipeline(t: Tr) -> Tr: dev.pipeline(True{}, True{}, t)
-
 def icb_cmd.setup(off: U32, +lib_ok: Bool, +pipe_ok: Bool, lo: Bool, t: Tr) -> Tr:
-  a1 = icb_pipeline(t)
+  a1 = dev.pipeline(True{}, True{}, (t))
   a2 = Tr.refuse(a1, lo)
   a3 = Tr.emit(CALL_SETKBUF, sel_ix("setKernelBuffer_offset_atIndex"), off, a2)
   a4 = icb_disp(a3)
-  icb_barrier(a4)
-
-def icb_hdr_word(header: U32) -> U32: U32.div(header, 8)
+  Tr.emit(30, sel_ix("setBarrier"), 0, (a4))
 
 def icb_store(header: U32, +n: U32, np: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_STORE, icb_hdr_word(header), U32.add(1, U32.add(n, np)), t)
+  Tr.emit(CALL_STORE, U32.div((header), 8), U32.add(1, U32.add(n, np)), t)
 
 # ops_metal.py:251-268, the whole of `new_icb` as a TRACE, in source order. The
 def icb_setup.go(nat: Nat, cs: List<&2, Cmd>, +lib_ok: Bool, +pipe_ok: Bool,
@@ -1025,13 +1012,12 @@ def sync_starts(size: U32) -> List<&2, U32>:
 
 def sync_end_slot(+start: U32) -> U32: U32.add(start, 2)
 
-def sync_wait(+t: Tr) -> Tr: Tr.emit(32, sel_ix("waitUntilCompleted"), 0, t)
 def sync_times(+start: U32, +t: Tr) -> Tr:
   Tr.emit(CALL_MSGSEND, sel_ix("GPUEndTime"), sync_end_slot(start),
           Tr.emit(CALL_MSGSEND, sel_ix("GPUStartTime"), start, t))
 
 def sync.one(start: U32, filled: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, filled, t, sync_times(start, sync_wait(t)))
+  Bool.pick(Tr, filled, t, sync_times(start, Tr.emit(32, sel_ix("waitUntilCompleted"), 0, (t))))
 
 def dev.sync.go(nat: Nat, xs: List<&2, U32>, +filled: Bool, +t: Tr) -> Tr:
   match nat:

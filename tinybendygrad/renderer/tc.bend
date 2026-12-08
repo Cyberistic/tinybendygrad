@@ -83,9 +83,6 @@ def m0() -> U32: mk(0)
 def m1() -> U32: mk(1)
 def m2() -> U32: mk(2)
 def m3() -> U32: mk(3)
-def m012() -> List<&2, U32>: cd3(mk(0), mk(1), mk(2))
-def n012() -> List<&2, U32>: cd3(nk(0), nk(1), nk(2))
-
 # `TensorCore` -- tc.py:6-14. FIVE FIELDS, SEVEN `U32` LISTS, because a
 type Tc is Data:
   Tc{di: S.Dt, dou: S.Dt, la: List<&2, U32>, ea: List<&2, U32>, lb: List<&2, U32>, eb: List<&2, U32>, lc: List<&2, U32>, ec: List<&2, U32>}
@@ -238,13 +235,11 @@ def Tc.own(+t: Tc, ax0: U32, ax1: U32) -> List<&2, U32>:
   +cs = Tc.axis_coords(t)
   cc2(cd_keeps(ax0, cs), cd_keeps(ax1, cs))
 
-def Tc.mn_coords(+t: Tc) -> List<&2, U32>: cd_drops(AX_K(), Tc.axis_coords(t))
-
 def Tc.distinct(+t: Tc, la: List<&2, U32>, +ea: List<&2, U32>) -> Bool: nodup(cc2(la, ea))
 def Tc.cover(+t: Tc, la: List<&2, U32>, +ea: List<&2, U32>, ax0: U32, ax1: U32) -> Bool:
   +all = cc2(la, ea)
   +own = Tc.own(t, ax0, ax1)
-  Bool.and(sub(own, ea), Bool.and(sub(all, own), sub(cc2(own, Tc.mn_coords(t)), all)))
+  Bool.and(sub(own, ea), Bool.and(sub(all, own), sub(cc2(own, cd_drops(AX_K(), Tc.axis_coords((t)))), all)))
 
 def Tc.lanes(+t: Tc) -> String:
   +lc = ln(Tc.lc(t))
@@ -263,16 +258,13 @@ def Tc.kab_eq(+t: Tc) -> Bool: eq_cs(Tc.kab_a(t), Tc.kab_b(t))
 
 # (m0-m2)" -- tc.py:54. THE LANE INDEX IS THE CONCATENATION OF TWO
 
-def c_mma_lane() -> List<&2, U32>: cd5(nk(1), nk(2), mk(0), mk(1), mk(2))
-def c_mma_elem() -> List<&2, U32>: cd2(nk(0), mk(3))
-
 def mma(+kk: U32, +di: S.Dt, dou: S.Dt) -> Tc:
   +ks = ur0(U32.log2(kk), AX_K())
   +g = U32.log2(U32.div(4, S.Dt.itemsize(di)))
   +lane = List.take(&2, U32, List.drop(&2, U32, ks, g), 2n)
   +elem = cc2(List.take(&2, U32, ks, g), List.drop(&2, U32, ks, Nat.add(g, 2n)))
-  Tc{di, dou, cc2(lane, m012()), cc3(List.take(&2, U32, elem, g), cd1(m3()), List.drop(&2, U32, elem, g)),
-     cc2(lane, n012()), elem, c_mma_lane(), c_mma_elem()}
+  Tc{di, dou, cc2(lane, cd3(mk(0), mk(1), mk(2))), cc3(List.take(&2, U32, elem, g), cd1(m3()), List.drop(&2, U32, elem, g)),
+     cc2(lane, cd3(nk(0), nk(1), nk(2))), elem, cd5(nk(1), nk(2), mk(0), mk(1), mk(2)), cd2(nk(0), mk(3))}
 
 # `frag_c` for `mma` is FIXED -- `("n1","n2","m0","m1","m2")` / `("n0","m3")` --
 

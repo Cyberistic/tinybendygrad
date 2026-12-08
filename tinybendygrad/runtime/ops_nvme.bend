@@ -90,13 +90,8 @@ def mpsz_or_default(+mpsz: U32) -> U32:
 def lba_shift_index(+nlbaf: U32) -> U32:
   U32.add(U32.add(128, U32.mul(4, U32.and(nlbaf, 15))), 2)
 
-def ident_byte.maybe(m: Maybe<&2, U32>) -> U32:
-  match m:
-    case Some{g}: g
-    case None{}: 0
-
 def ident_byte(ident: List<&2, U32>, i: U32) -> U32:
-  ident_byte.maybe(List.get(&2, U32, ident, U32.to_nat(i)))
+  Maybe.default(&2, U32, (List.get(&2, U32, ident, U32.to_nat(i))), 0)
 
 def lba_shift(+ident: List<&2, U32>) -> U32:
   ident_byte(ident, lba_shift_index(ident_byte(ident, 26)))

@@ -13,16 +13,10 @@ def kuconv.pos.go(ix: List<&2, U32>, +want: U32, +n: U32) -> U32:
     case Nil{}: 0
     case h <> t: Bool.pick(U32, U32.is_eq(h, want), n, kuconv.pos.go(t, want, U32.add(n, 1)))
 
-def kuconv.pos(ix: List<&2, U32>, want: U32) -> U32:
-  kuconv.pos.go(ix, want, 0)
-
 def kuconv.srcs.go(+ix: List<&2, U32>, ss: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
     case Nil{}: acc
-    case s <> t: kuconv.srcs.go(ix, t, List.append(&2, U32, acc, [kuconv.pos(ix, s)]))
-
-def kuconv.srcs(ix: List<&2, U32>, ss: List<&2, U32>) -> List<&2, U32>:
-  kuconv.srcs.go(ix, ss, Nil{})
+    case s <> t: kuconv.srcs.go(ix, t, List.append(&2, U32, acc, [kuconv.pos.go((ix), (s), 0)]))
 
 # `Ops.END` answer (`ops.py:247`'s ladder), and a void dtype is what makes
 def kuconv.mb_some(m: Maybe<&2, S.Dt>) -> Bool:
@@ -60,18 +54,8 @@ def kuconv.shape.list.go(xs: List<&2, O.Sint>, +acc: List<&2, U32>) -> List<&2, 
   match xs:
     case Nil{}: acc
     case h <> t: kuconv.shape.list.go(t, List.append(&2, U32, acc, [kuconv.sint(h)]))
-def kuconv.shape.list(m: Maybe<&2, List<&2, O.Sint>>) -> List<&2, U32>:
-  match m:
-    case Some{xs}: kuconv.shape.list.go(xs, Nil{})
-    case None{}: Nil{}
-
-def kuconv.shape.go(m: Maybe<&2, Maybe<&2, List<&2, O.Sint>>>) -> List<&2, U32>:
-  match m:
-    case Some{x}: kuconv.shape.list(x)
-    case None{}: Nil{}
-
 def kuconv.shape(+fx: F.Folded, a: U32) -> List<&2, U32>:
-  kuconv.shape.go(F.fold.shape(F.Folded.ar(fx), F.Folded.t(fx), a))
+  H.when_some(&2, &2, Maybe<&2, List<&2, O.Sint>>, List<&2, U32>, (F.fold.shape(F.Folded.ar(fx), F.Folded.t(fx), a)), x => H.when_some(&2, &2, List<&2, O.Sint>, List<&2, U32>, (x), xs => kuconv.shape.list.go(xs, Nil{}), Nil{}), Nil{})
 
 # `cstyle.py:162` SAYS SO IN PROSE ABOUT `launch_bounds`).
 def kuconv.numel.go(ss: List<&2, U32>, +acc: U32) -> U32:
@@ -93,9 +77,6 @@ def kuconv.arg.of(nm: U32, dt: S.Dt, arg: O.Arg) -> C.KUArg:
     case O.AKernel{ki}: C.KASink{O.KernelInfo.name(ki)}
     case _: C.KANone{}
 
-def kuconv.arg(+ar: O.Arena, +fx: F.Folded, a: U32, nm: U32, dt: S.Dt) -> C.KUArg:
-  kuconv.arg.of(nm, dt, O.Node.arg(O.Arena.node(ar, a)))
-
 # ANSWERS `(ssimplify(self),)` FOR AN EXPRESSION (`ops.py:783-786`).  A FOLD
 def ku_c.src(+done: List<&2, C.KU>, p: U32) -> Maybe<&2, C.KU>:
   List.get(&2, C.KU, done, U32.to_nat(p))
@@ -108,13 +89,8 @@ def ku_c.dt0.go(m: Maybe<&2, C.KU>, +k: C.KU) -> S.Dt:
 def ku_c.dt0(+done: List<&2, C.KU>, +k: C.KU) -> S.Dt:
   ku_c.dt0.go(ku_c.src(done, C.KU.src0(k)), k)
 
-def ku_c.sh0.go(m: Maybe<&2, C.KU>, +k: C.KU) -> List<&2, U32>:
-  match m:
-    case Some{s}: C.KU.shape(s)
-    case None{}: C.KU.shape(k)
-
 def ku_c.sh0(+done: List<&2, C.KU>, +k: C.KU) -> List<&2, U32>:
-  ku_c.sh0.go(ku_c.src(done, C.KU.src0(k)), k)
+  H.when_some(&2, &2, C.KU, List<&2, U32>, (ku_c.src(done, C.KU.src0(k))), s => C.KU.shape(s), C.KU.shape((k)))
 
 def ku_c.ad0.go(m: Maybe<&2, C.KU>, +k: C.KU) -> S.Addr:
   match m:
@@ -131,18 +107,8 @@ def ku_c.drop1(+xs: List<&2, U32>) -> List<&2, U32>:
     case _ <> t: t
 
 # PORT's SPELLING OF UPSTREAM's `ssimplify` (`ops.py:783-786`'s `as_shape`).
-def ku_c.cval.src(m: Maybe<&2, C.KU>) -> Maybe<&1, H.I64>:
-  match m:
-    case Some{s}: C.KUArg.const_int(C.KU.arg(s))
-    case None{}: None{}
-
-def ku_c.cval.go(m: Maybe<&1, H.I64>, m2: Maybe<&2, C.KU>) -> Maybe<&1, H.I64>:
-  match m:
-    case Some{v}: Some{v}
-    case None{}: ku_c.cval.src(m2)
-
 def ku_c.cval(+done: List<&2, C.KU>, +k: C.KU) -> Maybe<&1, H.I64>:
-  ku_c.cval.go(C.KUArg.const_int(C.KU.arg(k)), ku_c.src(done, C.KU.src0(k)))
+  H.when_some(&1, &1, H.I64, Maybe<&1, H.I64>, (C.KUArg.const_int(C.KU.arg(k))), v => Some{v}, H.when_some(&2, &1, C.KU, Maybe<&1, H.I64>, ((ku_c.src(done, C.KU.src0(k)))), s => C.KUArg.const_int(C.KU.arg(s)), None{}))
 
 def ku_c.promo.step(m: Maybe<&2, C.KU>, +want: S.Dt, +acc: S.Dt) -> S.Dt:
   match m:
@@ -170,22 +136,9 @@ def ku_c.void_op(+op: O.Op) -> Bool:
   Bool.or(Bool.or(O.eq_op(op, O.OpsSTORE{}), O.eq_op(op, O.OpsEND{})),
     Bool.or(O.eq_op(op, O.OpsSINK{}), O.eq_op(op, O.OpsNOOP{})))
 
-def ku_c.refused(+op: O.Op, +k: C.KU) -> Bool:
-  Bool.and(Bool.not(ku_c.void_op(op)), O.eq_dt(C.KU.dtype(k), S.void()))
-
 # THE SHRINK's SIZE: `ops.py:409`'s `tuple(sz for _, sz in self.marg)` -- THE
-def ku_c.size.val(v: Maybe<&1, H.I64>) -> List<&2, U32>:
-  match v:
-    case Some{n}: [H.lo32(n)]
-    case None{}: Nil{}
-
-def ku_c.size.go(m: Maybe<&2, C.KU>, +done: List<&2, C.KU>) -> List<&2, U32>:
-  match m:
-    case Some{s}: ku_c.size.val(ku_c.cval(done, s))
-    case None{}: Nil{}
-
 def ku_c.size(+done: List<&2, C.KU>, +k: C.KU) -> List<&2, U32>:
-  ku_c.size.go(ku_c.src(done, C.KU.src2(k)), done)
+  H.when_some(&2, &2, C.KU, List<&2, U32>, (ku_c.src(done, C.KU.src2(k))), s => H.when_some(&1, &2, H.I64, List<&2, U32>, (ku_c.cval((done), s)), n => [H.lo32(n)], Nil{}), Nil{})
 
 def ku_c.dt.go(op: O.Op, +done: List<&2, C.KU>, k: C.KU) -> S.Dt:
   match op:
@@ -227,8 +180,6 @@ def ku_c.has.go(+us: List<&2, U32>, +u: U32, hit: Bool) -> Bool:
     case Nil{}: hit
     case x <> t: ku_c.has.go(t, u, Bool.or(hit, U32.is_eq(x, u)))
 
-def ku_c.has(+us: List<&2, U32>, u: U32) -> Bool: ku_c.has.go(us, u, False{})
-
 def ku_c.inc(hit: Bool, acc: U32) -> U32:
   match hit:
     case True{} : U32.add(acc, 1)
@@ -237,9 +188,7 @@ def ku_c.inc(hit: Bool, acc: U32) -> U32:
 def ku_c.cc.go(+ar: O.Arena, +ix: List<&2, U32>, +u: U32, acc: U32) -> U32:
   match ix:
     case Nil{}: acc
-    case x <> t: ku_c.cc.go(ar, t, u, ku_c.inc(ku_c.has(O.Node.src(O.Arena.node(ar, x)), u), acc))
-
-def ku_c.cc(+ar: O.Arena, +ix: List<&2, U32>, u: U32) -> U32: ku_c.cc.go(ar, ix, u, 0)
+    case x <> t: ku_c.cc.go(ar, t, u, ku_c.inc(ku_c.has.go((O.Node.src(O.Arena.node(ar, x))), (u), False{}), acc))
 
 def ku_c.fill.of(+done: List<&2, C.KU>, +op: O.Op, +k: C.KU) -> C.KU:
   +dt = ku_c.dt.go(op, done, k)
@@ -249,7 +198,7 @@ def ku_c.fill.of(+done: List<&2, C.KU>, +op: O.Op, +k: C.KU) -> C.KU:
   C.KU{op, dt, ad, nm, sh, C.KU.arg(k), C.KU.srcs(k), C.KU.cc(k)}
 
 def ku_c.fill(+done: List<&2, C.KU>, +k: C.KU) -> C.KU:
-  Bool.pick(C.KU, ku_c.refused(C.KU.op(k), k), ku_c.fill.of(done, C.KU.op(k), k), k)
+  Bool.pick(C.KU, Bool.and(Bool.not(ku_c.void_op((C.KU.op(k)))), O.eq_dt(C.KU.dtype((k)), S.void())), ku_c.fill.of(done, C.KU.op(k), k), k)
 
 # the pass.  `done` is the completed list, in the same order as the input, so
 def ku_c.go(+rest: List<&2, C.KU>, +done: List<&2, C.KU>) -> List<&2, C.KU>:
@@ -266,9 +215,9 @@ def kuconv.ku(+fx: F.Folded, +ix: List<&2, U32>, +a: U32) -> C.KU:
   +ad = kuconv.addr(fx, a)
   +sh = kuconv.shape(fx, a)
   +nm = kuconv.numel(sh)
-  +ag = kuconv.arg(ar, fx, a, nm, dt)
-  +ss = kuconv.srcs(ix, O.Node.src(O.Arena.node(ar, a)))
-  +cc = ku_c.cc(ar, ix, a)
+  +ag = kuconv.arg.of((nm), (dt), O.Node.arg(O.Arena.node((ar), (a))))
+  +ss = kuconv.srcs.go((ix), (O.Node.src(O.Arena.node(ar, a))), Nil{})
+  +cc = ku_c.cc.go((ar), (ix), (a), 0)
   C.KU{op, dt, ad, nm, sh, ag, ss, cc}
 
 def kuconv.convert.go(+fx: F.Folded, +ix: List<&2, U32>, xs: List<&2, U32>,

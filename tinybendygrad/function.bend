@@ -31,11 +31,6 @@ def fn_bor.of(arg: O.Arg) -> Bool:
     case _: False{}
 
 # `_shape == ()` -- the last conjunct of `UOp.is_variable` (ops.py:1018), and the
-def fn_scalar.of(m: Maybe<&2, List<&2, O.Sint>>) -> Bool:
-  match m:
-    case Some{ds}: List.is_empty(&2, O.Sint, ds)
-    case None{}: False{}
-
 def fn_has_vv.lo(r: O.PyRange) -> Bool:
   match r:
     case O.PyRange{+lo, hi}: Bool.or(U32.is_zero(H.lo32(lo)), Bool.not(U32.is_zero(H.lo32(lo))))
@@ -59,7 +54,7 @@ def fn_isvar.of(+op: O.Op, arg: O.Arg, zero: Bool) -> Bool:
     case _ _: False{}
 
 def fn_isvar(+f: O.Found) -> Bool:
-  fn_isvar.of(fn_op(f), fn_arg(f), fn_scalar.of(T.tn_dims(T.tn_new(O.Found.ar(f), O.Found.i(f)))))
+  fn_isvar.of(fn_op(f), fn_arg(f), H.when_some(&2, &2, List<&2, O.Sint>, Bool, (T.tn_dims(T.tn_new(O.Found.ar(f), O.Found.i(f)))), ds => List.is_empty(&2, O.Sint, ds), False{}))
 def fn_implicit.alloc(+f: O.Found, start: U32) -> Bool:
   Bool.and(O.eq_op(fn_op(f), O.OpsALLOC{}),
            Bool.and(fn_bor.of(fn_arg(f)), U32.is_lt(fn_slot.of(fn_arg(f)), start)))
@@ -210,14 +205,9 @@ def Ren.acc(r: Ren) -> List<&2, U32>:
 def fn_renum.slot(+hit: Bool, n: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, hit, List.append(&2, U32, acc, [n]), acc)
 
-def fn_renum.step.of(hit: Bool) -> U32:
-  match hit:
-    case True{}: 1
-    case False{}: 0
-
 def fn_renum.emit(+r: Ren, +g: O.Found) -> Ren:
   match r:
-    case Ren{+n, +inv, +acc}: Ren{U32.add(n, fn_renum.step.of(List.contains(U32, U32.is_eq, inv, fn_u(g)))), inv,
+    case Ren{+n, +inv, +acc}: Ren{U32.add(n, H.if_lazy(&2, U32, (List.contains(U32, U32.is_eq, inv, fn_u(g))), u => 1, u => 0)), inv,
                                   fn_renum.slot(List.contains(U32, U32.is_eq, inv, fn_u(g)), n, acc)}
 
 def fn_renum.go(xs: List<&2, U32>, +ar: O.Arena, +r: Ren) -> Ren:
@@ -749,11 +739,8 @@ def dep_enter() -> String:
 def dep_exit() -> String:
   String.concat(["dep_exit=", U32.show(Fn.depth(fn_exit(fn_enter(Fn.of()))))])
 
-def dep_shared.of3(a: Fn, b: Fn) -> Fn:
-  fn_exit(a)
-
 def dep_shared() -> String:
-  String.concat(["dep_shared=", U32.show(Fn.depth(dep_shared.of3(fn_enter(fn_enter(Fn.of())), Fn.of())))])
+  String.concat(["dep_shared=", U32.show(Fn.depth(fn_exit((fn_enter(fn_enter(Fn.of()))))))])
 
 # function.py:101-113. BOTH SPELLINGS, and the difference is which argument is
 def function_(precompile: Bool, precompile_backward: Bool, allow_implicit: Bool) -> Fn:

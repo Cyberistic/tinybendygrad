@@ -106,16 +106,13 @@ def uses.go(+rs: List<&2, R>, +k: U32, acc: U32) -> U32:
     case h <> t: uses.go(t, k, U32.add(acc, has_src(R.srcs(h), k)))
 def uses(+rs: List<&2, R>, +k: U32) -> U32: uses.go(rs, k, 0)
 
-def R.zero() -> R: R{O.OpsNOOP{}, S.void(), S.Aalu{}, 0, "", 0, 0, Nil{}, Nil{}, 0.0}
-
 def R.at(+rs: List<&2, R>, +k: U32) -> R:
-  Maybe.default(&2, R, List.get(&2, R, rs, U32.to_nat(U32.sub(k, 1))), R.zero())
+  Maybe.default(&2, R, List.get(&2, R, rs, U32.to_nat(U32.sub(k, 1))), R{O.OpsNOOP{}, S.void(), S.Aalu{}, 0, "", 0, 0, Nil{}, Nil{}, 0.0})
 
 def R.src0(r: R) -> U32: Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 0n), 0)
 
 # `_render` SKIPS every CONST (`cstyle.py:222`), so `r[const]` is never bound, and the value
 def is_float_dt(+d: S.Dt) -> Bool: Bool.pick(Bool, S.Dt.is_float(d), True{}, False{})
-def is_u32_dt(+d: S.Dt) -> Bool: Bool.pick(Bool, U32.is_eq(S.Dt.pri(d), 6), True{}, False{})
 # `axis_letters` -- tinygrad/uop/ops.py:50, quoted in cstyle.bend: `{DEVICE:"d", GLOBAL:"g",
 def bit_text(+rule: U32, +op: O.Op, +dt: S.Dt, +s0: S.Dt, +s: String) -> String:
   match rule:
@@ -139,12 +136,10 @@ def axis_letter(+nm: String) -> String:
     case "PLACEHOLDER": "p"
     case _: "?"
 
-def is_where_op(+op: O.Op) -> Bool: Bool.pick(Bool, O.eq_op(op, O.OpsWHERE{}), True{}, False{})
-
 # BARE CONST: `codegen/__init__.py:352` RUNS `pm_cast_const` ("commit every const still bare
 def con_text(+dt: S.Dt, +r: R) -> String:
   String.concat([Bool.pick(String, is_float_dt(dt), FR.repr(R.f(r)), R.str(r)),
-    Bool.pick(String, is_float_dt(dt), "f", Bool.pick(String, is_u32_dt(dt), "u", ""))])
+    Bool.pick(String, is_float_dt(dt), "f", Bool.pick(String, Bool.pick(Bool, U32.is_eq(S.Dt.pri((dt)), 6), True{}, False{}), "u", ""))])
 
 def is_reg(a: S.Addr) -> Bool:
   match a:
@@ -208,8 +203,6 @@ def c_bump(+c: List<&2, U32>, +ix: U32) -> List<&2, U32>:
 def c_maybe(+c: List<&2, U32>, +ix: U32, +inl: Bool) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, inl, c, c_bump(c, ix))
 
-def is_con(+op: O.Op) -> Bool: Bool.pick(Bool, O.eq_op(op, O.OpsCONST{}), True{}, False{})
-
 def shape_strs(+ds: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match ds:
     case Nil{}: acc
@@ -256,7 +249,7 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
       +ix = pfx_ix(op)
       +nm = String.concat([pfx(ix), U32.show(c_at(Wk.c(acc), ix))])
       +txt = tx(all, Wk.names(acc), R.src0(r))
-      +inl = Bool.and(Bool.pick(Bool, is_con(R.op(R.at(all, R.src0(r)))), True{}, False{}),
+      +inl = Bool.and(Bool.pick(Bool, Bool.pick(Bool, O.eq_op((R.op(R.at(all, R.src0(r)))), O.OpsCONST{}), True{}, False{}), True{}, False{}),
         Bool.pick(Bool, U32.is_eq(R.numel(r), 1), True{}, False{}))
       +keep = Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{})
       +take = Bool.or(inl, Bool.and(Bool.pick(Bool, inl, True{}, keep), Bool.not(inl)))
@@ -323,7 +316,7 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
         tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 2n), 0)))
       # `{Ops.STACK, *(GroupOp.ALU - {Ops.WHERE}), Ops.CAST, Ops.BITCAST}` (cstyle.py:253), and
       +inl = Bool.and(Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{}),
-        Bool.not(is_where_op(op2)))
+        Bool.not(Bool.pick(Bool, O.eq_op((op2), O.OpsWHERE{}), True{}, False{})))
       wk.add(Bool.pick(String, inl, txt, nm),
         Bool.pick(List<&2, String>, inl, Nil{},
           List.append(&2, String, Nil{},

@@ -83,11 +83,9 @@ def MvT.t(x: MvT) -> Tr:
   match x:
     case MvT{m, t}: t
 
-def mmio_cast2(h: U32, addr: U32, nbytes: U32, fmt: U32, +t: Tr) -> MvT:
-  MvT{mmio_of(h, addr, nbytes, fmt), t}
 # the second call: `.cast(fmt)`, recorded on the handle the first returned.
 def mmio_cast.go(+m: Mv, +t: Tr) -> MvT:
-  mmio_cast2(Mv.h(m), Mv.addr(m), Mv.nbytes(m), Mv.fmt(m), Tr.emit(2, Mv.fmt(m), t))
+  MvT{mmio_of((Mv.h(m)), (Mv.addr(m)), (Mv.nbytes(m)), (Mv.fmt(m))), (Tr.emit(2, Mv.fmt(m), t))}
 # the first call: `to_mv(addr, nbytes)`, and `arg` is the LENGTH.
 def mmio_cast(+m: Mv, +t: Tr) -> MvT:
   mmio_cast.go(m, Tr.emit(1, Mv.nbytes(m), t))
@@ -272,9 +270,8 @@ def pcol.go(+ps: List<&2, Pa>, +acc: List<&2, U32>) -> List<&2, U32>:
 
 # THE page-TABLE layout -- memory.py:186-188. THE two reversals.
 def level_cnt(shifts: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, shifts))
-def lvl_msb_last(shifts: List<&2, U32>, va_bits: U32) -> U32: U32.add(va_bits, 1)
 def lvl_msb(+shifts: List<&2, U32>, va_bits: U32) -> List<&2, U32>:
-  List.append(&2, U32, shifts, [lvl_msb_last(shifts, va_bits)])
+  List.append(&2, U32, shifts, [U32.add((va_bits), 1)])
 def shl1(x: U32) -> U32: U32.shln(1, U32.to_nat(x))
 def covers_raw.go(+xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:

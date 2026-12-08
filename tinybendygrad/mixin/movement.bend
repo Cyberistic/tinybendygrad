@@ -37,10 +37,6 @@ def mx_zip3.go(a: List<&2, U32>, b: List<&2, U32>, c: List<&2, U32>, acc: List<&
     case _ _ Nil{} : Nil{}
 
 # `s` the stride, `d` the dilation (movement.py:606), and the difference CAN be
-def mx_ofd(o: U32, s: U32, d: U32) -> U32: U32.sub(U32.mul(o, s), d)
-
-def mx_isneg_ofd(o: U32, s: U32, d: U32) -> Bool: U32.is_lt(U32.mul(o, s), d)
-
 # `k * (i * f + d)` -- the dilation-extended window (movement.py:608 and :610,
 def mx_vec4s.go(a: List<&2, U32>, b: List<&2, U32>, c: List<&2, U32>, d: List<&2, U32>, n: List<&2, Bool>, acc: List<&2, U32>) -> List<&2, U32>:
   match a b c d n:
@@ -81,7 +77,7 @@ def mx_pool_out(i: List<&2, U32>, d: List<&2, U32>, k: List<&2, U32>, s: List<&2
 
 # `f_ = [smax(1, ceildiv(o*s - d, i)) for o,s,i,d in zip(o_,s_,i_,d_)]` (movement.py:605),
 def mx_fs(+o: U32, +s: U32, i: U32, +d: U32) -> U32:
-  mx_smax1(mx_ceildiv_s(mx_isneg_ofd(o, s, d), mx_ofd(o, s, d), i))
+  mx_smax1(mx_ceildiv_s(U32.is_lt(U32.mul((o), (s)), (d)), U32.sub(U32.mul((o), (s)), (d)), i))
 
 def mx_pool_f.go(o: List<&2, U32>, s: List<&2, U32>, i: List<&2, U32>, d: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match o s i d:
@@ -315,8 +311,6 @@ def mxm_shape(+m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
   mxm_shape.sel(MxMarg.is_ord(m), MxMarg.is_dim(m), MxMarg.is_pair(m), m, ps)
 
 # SECTION E -- THE WHOLE OF `_pool`'s SHAPE, movement.py:602-616. The twelve
-def mx_pool_ni(k: List<&2, U32>) -> U32: mxm_len_u32(k)
-
 # `noop ++ o_ ++ k_`. `o_` (movement.py:604) is the only comprehension the OUTPUT depends on;
 def mx_show(xs: List<&2, U32>) -> String: String.join(List.foldl(~&2, ~U32, ~List<&2, String>, (a: List<&2, String>) => (x: U32) => List.append(&2, String, a, [U32.show(x)]), xs, Nil{}), ",")
 
@@ -331,7 +325,7 @@ def mx_pool_shape.of(+shp: List<&2, U32>, +k: List<&2, U32>, +s: List<&2, U32>, 
   mx_pool_shape.of2(List.take(&2, U32, shp, U32.to_nat(mx_dropn(nd, ni))), mx_i_(U32.to_nat(nd), U32.to_nat(ni), shp), k, s, d)
 
 def mx_pool_shape(+shp: List<&2, U32>, +k: List<&2, U32>, s: List<&2, U32>, d: List<&2, U32>) -> List<&2, U32>:
-  mx_pool_shape.of(shp, k, s, d, mxm_len_u32(shp), mx_pool_ni(k))
+  mx_pool_shape.of(shp, k, s, d, mxm_len_u32(shp), mxm_len_u32((k)))
 
 # A CONST of an int, which is `UOp.const(x)` (ops.py:608) for a shape dim.
 def G.ci(v: U32) -> O.Const: O.CInt{H.i64_of_i32(v)}
@@ -474,8 +468,6 @@ def mxf_tail.go(+xs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
     case Nil{}: acc
     case h <> t: mxf_tail.go(t, List.append(&2, U32, acc, [mx_smax1(h)]))
 
-def mxf_tail(+xs: List<&2, U32>) -> List<&2, U32>: mxf_tail.go(xs, Nil{})
-
 def mxf_zeros.go(+xs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
     case Nil{}: acc
@@ -505,7 +497,7 @@ def mxf_compose(+ret: T.Tensor, +sh: List<&2, U32>, +axis: U32, +n: U32) -> T.Te
   +zp = mxf_zeros(Nat.sub(rank, 1n))
   +ord0 = mxf_order(rank, axis)
   +crop = List.drop(&2, U32, mxm_pick_all(sh, ord0), 1n)
-  +tail = mxf_tail(crop)
+  +tail = mxf_tail.go((crop), Nil{})
   +n1 = U32.sub(n, 1)
   +nn = U32.mul(n, n)
   +nn1 = U32.mul(n, n1)

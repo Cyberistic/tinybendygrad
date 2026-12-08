@@ -114,10 +114,8 @@ def gsd.go(k: Nat, ws: List<&2, It>, acc: List<&2, Ent>) -> List<&2, Ent>:
             case OOther{v}: gsd.go(p, t, acc)
 
 # `get_state_dict(obj, prefix='', tensor_type=Tensor)`, state.py:89. The fuel is
-def sd_fuel() -> Nat: 64n
-
 def get_state_dict(o: Obj) -> List<&2, Ent>:
-  gsd.go(sd_fuel(), [It{"", o}], Nil{})
+  gsd.go(64n, [It{"", o}], Nil{})
 
 # `state_dict.update` -- state.py:109/111. A `dict` collapses a repeated key to
 def sd_put(+es: List<&2, Ent>, +e: Ent) -> List<&2, Ent>:
@@ -214,10 +212,8 @@ def sd_seek_v(len_: U32, pos: U32, off: U32, whence: U32) -> String:
 def sd_fc_whitelist() -> List<&2, String>:
   ["torch", "collections", "numpy", "_codecs"]
 
-def sd_fc_dot() -> Char: Char.from_u32(46)
-
 def sd_fc_root(+s: String) -> String:
-  Maybe.default(&2, String, List.head(&2, String, String.split(s, sd_fc_dot())), "")
+  Maybe.default(&2, String, List.head(&2, String, String.split(s, Char.from_u32(46))), "")
 
 def sd_fc_allowed(+m: String) -> Bool:
   List.contains(String, String.eq, sd_fc_whitelist(), sd_fc_root(m))
@@ -281,12 +277,7 @@ def sd_distinct.go(es: List<&2, Sd>, +seen: List<&2, Sd>) -> Bool:
 def sd_distinct(es: List<&2, Sd>) -> Bool:
   sd_distinct.go(es, Nil{})
 
-def sd_rt.hit(m: Maybe<&1, String>, k: String) -> Bool:
-  match m:
-    case Some{got}: String.eq(got, k)
-    case None{}: False{}
-
 def sd_inv_all(es: List<&2, Sd>) -> Bool:
   match es:
     case Nil{}: True{}
-    case +e <> t: Bool.and(sd_rt.hit(sd_name(Sd.d(e)), Sd.k(e)), sd_inv_all(t))
+    case +e <> t: Bool.and(H.when_some(&1, &2, String, Bool, (sd_name(Sd.d(e))), got => String.eq(got, (Sd.k(e))), False{}), sd_inv_all(t))

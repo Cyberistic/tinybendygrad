@@ -34,13 +34,6 @@ def onx_wt_rev(nm: String) -> Maybe<&1, U32>:
     case "FIXED32": Some{5}
     case _: None{}
 
-def onx_wt_rev.of(m: Maybe<&1, U32>) -> U32:
-  match m:
-    case Some{c}: c
-    case None{}: 0
-
-def onx_wt_code(nm: String) -> U32: onx_wt_rev.of(onx_wt_rev(nm))
-
 # `AttributeType(enum.IntEnum)` -- onnx.py:20-27, and `to_field_name` (:27),
 
 def onx_at_field(t: U32) -> Maybe<&1, String>:
@@ -111,11 +104,6 @@ def onx_at_name_rev(nm: String) -> Maybe<&1, U32>:
     case "INTS": Some{7}
     case "STRINGS": Some{8}
     case _: None{}
-
-def onx_at_name_rev.of(m: Maybe<&1, U32>) -> U32:
-  match m:
-    case Some{t}: t
-    case None{}: 0
 
 # `OnnxDataType(enum.IntEnum)` -- onnx.py:29-37. Thirteen members with FOUR
 
@@ -208,11 +196,6 @@ def onx_odt_name_rev(nm: String) -> Maybe<&1, U32>:
     case "BFLOAT16": Some{16}
     case _: None{}
 
-def onx_odt_name_rev.of(m: Maybe<&1, U32>) -> U32:
-  match m:
-    case Some{c}: c
-    case None{}: 0
-
 # `OnnxDataType.to_dtype()` -- onnx.py:37. Two defs, not one, for the reason
 def onx_odt_dt.of(k: Maybe<&1, String>) -> Maybe<&1, S.Dt>:
   match k:
@@ -228,19 +211,12 @@ def onx_odt_dt_name.of(m: Maybe<&1, S.Dt>) -> String:
 
 def onx_odt_dt_name(c: U32) -> String: onx_odt_dt_name.of(onx_odt_dt(c))
 
-def onx_odt_dt_is.go(d: S.Dt, m: Maybe<&1, S.Dt>) -> Bool:
-  match m:
-    case Some{e}: O.eq_dt(e, d)
-    case None{}: False{}
-
-def onx_odt_dt_is(d: S.Dt, c: U32) -> Bool: onx_odt_dt_is.go(d, onx_odt_dt(c))
-
 def onx_odt_of_dt.go(cs: List<&2, U32>, +d: S.Dt, +acc: U32) -> U32:
   match cs:
     case Nil{}: acc
     case +c <> t:
       onx_odt_of_dt.go(t, d, Bool.pick(U32, U32.is_eq(acc, 0),
-        Bool.pick(U32, onx_odt_dt_is(d, c), c, 0), acc))
+        Bool.pick(U32, H.when_some(&1, &2, S.Dt, Bool, (onx_odt_dt((c))), e => O.eq_dt(e, ((d))), False{}), c, 0), acc))
 
 def onx_odt_of_dt(cs: List<&2, U32>, d: S.Dt) -> U32: onx_odt_of_dt.go(cs, d, 0)
 
@@ -447,7 +423,7 @@ def onx_odt_rt.go(cs: List<&2, U32>, acc: Bool) -> Bool:
   match cs:
     case Nil{}: acc
     case +c <> t:
-      onx_odt_rt.go(t, Bool.and(acc, U32.is_eq(onx_odt_name_rev.of(onx_odt_name_rev(onx_odt_name_of(c))), c)))
+      onx_odt_rt.go(t, Bool.and(acc, U32.is_eq(Maybe.default(&1, U32, (onx_odt_name_rev(onx_odt_name_of(c))), 0), c)))
 
 def onx_odt_rt() -> Bool: onx_odt_rt.go(onx_odt_codes(), True{})
 
@@ -474,7 +450,7 @@ def onx_at_rt.go(ts: List<&2, U32>, acc: Bool) -> Bool:
     case Nil{}: acc
     case +t2 <> ts2:
       onx_at_rt.go(ts2, Bool.and(acc,
-        U32.is_eq(onx_at_name_rev.of(onx_at_name_rev(onx_at_name_of(t2))), t2)))
+        U32.is_eq(Maybe.default(&1, U32, (onx_at_name_rev(onx_at_name_of(t2))), 0), t2)))
 
 def onx_at_rt() -> Bool: onx_at_rt.go(onx_at_codes(), True{})
 
@@ -491,7 +467,7 @@ def onx_wt_rt.go(ts: List<&2, U32>, acc: Bool) -> Bool:
   match ts:
     case Nil{}: acc
     case +t2 <> ts2:
-      onx_wt_rt.go(ts2, Bool.and(acc, U32.is_eq(onx_wt_code(onx_wt_name(t2)), t2)))
+      onx_wt_rt.go(ts2, Bool.and(acc, U32.is_eq(Maybe.default(&1, U32, (onx_wt_rev((onx_wt_name(t2)))), 0), t2)))
 
 def onx_wt_rt() -> Bool: onx_wt_rt.go(onx_wt_codes(), True{})
 
@@ -537,12 +513,10 @@ def onx_odt_inv_tbl() -> String: String.join(List.foldl(~&2, ~U32, ~List<&2, Str
 
 def onx_odt_inv_neg() -> Bool: U32.is_eq(onx_odt_of_dt(onx_odt_codes(), DT.dtypes.weakfloat()), 0)
 
-def onx_g_tensor() -> T.Tensor: T.tn_new(O.Arena.empty(), 0)
-
 def onx_aval_tags() -> String:
   onx_join([U32.show(AVal.at(Af{0.0})), U32.show(AVal.at(Ai{H.i64_of_i32(0)})),
     U32.show(AVal.at(As{"x"})), U32.show(AVal.at(Afloats{Nil{}})),
-    U32.show(AVal.at(At{onx_g_tensor()})), U32.show(AVal.at(Ag{})),
+    U32.show(AVal.at(At{T.tn_new(O.Arena.empty(), 0)})), U32.show(AVal.at(Ag{})),
     U32.show(AVal.at(Aints{Nil{}})), U32.show(AVal.at(Astrings{Nil{}}))])
 
 def onx_dom_tbl.go(ds: List<&2, Dom>, acc: List<&2, String>) -> List<&2, String>:
@@ -646,9 +620,6 @@ def onx_op_in.go(xs: List<&2, String>, +nm: String, acc: Bool) -> Bool:
     case Nil{}: acc
     case x <> t: onx_op_in.go(t, nm, Bool.or(acc, String.eq(x, nm)))
 
-def onx_op_in(nm: String) -> Bool: onx_op_in.go(onnx_ops(), nm, False{})
-
-
 def onx_tensor_op(nm: String) -> Maybe<&1, String>:
   match nm:
     case "Neg": Some{"neg"}
@@ -731,8 +702,6 @@ def onx_op_is_versioned.go(vs: List<&2, Ver>, +nm: String, acc: Bool) -> Bool:
     case Nil{}: acc
     case v <> t: onx_op_is_versioned.go(t, nm, Bool.or(acc, String.eq(Ver.n(v), nm)))
 
-def onx_op_is_versioned(nm: String) -> Bool: onx_op_is_versioned.go(onnx_ops_ver(), nm, False{})
-
 # onnx.py:337 -- "return default implementation if no opset_id is specified". THE
 type Sel is Data:
   Sel{hit: Bool, ver: U32, impl: String}
@@ -779,8 +748,8 @@ def onx_sel_max.go(vs: List<&2, Ver>, +nm: String, +dom: Dom, +ver: U32, +hit: B
           Bool.pick(String, U32.is_gt(Ver.v(v), bv), Ver.i(v), bi), bi))
 
 def onx_sel(+nm: String, +dom: Dom, +ver: U32) -> Maybe<&1, String>:
-  Bool.pick(Maybe<&1, String>, Bool.not(onx_op_in(nm)), None{},
-    Bool.pick(Maybe<&1, String>, Bool.not(onx_op_is_versioned(nm)),
+  Bool.pick(Maybe<&1, String>, Bool.not(onx_op_in.go(onnx_ops(), (nm), False{})), None{},
+    Bool.pick(Maybe<&1, String>, Bool.not(onx_op_is_versioned.go(onnx_ops_ver(), (nm), False{})),
       onx_sel_plain(nm),
       Bool.pick(Maybe<&1, String>, Bool.not(Sel.hit(onx_sel_max.go(onnx_ops_ver(), nm, dom, ver, False{}, 0, ""))), None{},
         Some{Sel.impl(onx_sel_max.go(onnx_ops_ver(), nm, dom, ver, False{}, 0, ""))})))
@@ -957,8 +926,6 @@ def onx_ver_tbl.go(vs: List<&2, Ver>, acc: List<&2, String>) -> List<&2, String>
       onx_ver_tbl.go(t, List.append(&2, String, acc,
         [String.concat([Ver.n(v), "/", Dom.s(Ver.d(v)), "/", U32.show(Ver.v(v)), "/", Ver.i(v)])]))
 
-def onx_ver_tbl() -> String: String.join(onx_ver_tbl.go(onnx_ops_ver(), Nil{}), "|")
-
 def onx_sel_str.of(m: Maybe<&1, String>) -> String:
   match m:
     case Some{s}: s
@@ -971,7 +938,7 @@ def onx_ops_rows() -> IO(Unit):
     _ : Unit <- onx_row("onnx_ops_n", U32.is_eq(onnx_ops_n(), 171))
     _ : Unit <- onx_row("onnx_ops_ver_n", U32.is_eq(onnx_ops_ver_n(), 7))
     _ : Unit <- IO.print(String.concat(["onnx_ops_tbl=", onx_join(onnx_ops())]))
-    _ : Unit <- IO.print(String.concat(["onnx_ver_tbl=", onx_ver_tbl()]))
+    _ : Unit <- IO.print(String.concat(["onnx_ver_tbl=", String.join(onx_ver_tbl.go(onnx_ops_ver(), Nil{}), "|")]))
     _ : Unit <- IO.print(String.concat(["onnx_ap_tbl=", onx_join([Ap.nm(ApNotset{}), Ap.nm(ApSameUpper{}), Ap.nm(ApSameLower{}), Ap.nm(ApValid{})])]))
     _ : Unit <- IO.print(String.concat(["onnx_sel_conv=", onx_sel_str("Conv", DomOnnx{}, 1)]))
     _ : Unit <- IO.print(String.concat(["onnx_sel_conv20=", onx_sel_str("Conv", DomOnnx{}, 20)]))

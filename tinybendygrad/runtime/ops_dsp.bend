@@ -440,11 +440,9 @@ def dev.init_dsp.fresh.go(+t: Tr) -> Tr:
 
 def dev.init_dsp.fresh(+t: Tr) -> Tr: dev.init_dsp.fresh.go(t)
 
-def dev.init_dsp.after_stale(+t: Tr) -> Tr: dev.init_dsp.fresh(t)
-
 def dev.init_dsp(have_fd: Bool, t: Tr) -> Tr:
   match have_fd:
-    case True{}: dev.init_dsp.after_stale(Tr.emit(CALL_OS_CLOSE(), 98, Tr.emit(CALL_RPC_INVOKE(), SC_STALE(), t)))
+    case True{}: dev.init_dsp.fresh((Tr.emit(CALL_OS_CLOSE(), 98, Tr.emit(CALL_RPC_INVOKE(), SC_STALE(), t))))
     case False{}: dev.init_dsp.fresh(t)
 
 def OPEN_LIB_NAMED_LEN() -> U32: U32.from_nat(String.length("file:///tinylib?entry&_modver=1.0&_dom=cdsp"))
@@ -455,13 +453,11 @@ def dev.open_lib(+t: Tr) -> Tr: Tr.emit(12, dev.open_lib_sc(), t)
 
 def dev.close_lib_sc() -> U32: rpc_sc(1, 1, 2, 0)
 
-def dev.close_lib(+t: Tr) -> Tr: Tr.emit(CALL_CLOSE_LIB(), dev.close_lib_sc(), t)
-
 # shape as device.py:271-276, which device.bend already ports as `D.alloc_try`.
 def exec_once(+sc: U32, fail: Bool, +t: Tr) -> Tr:
   match fail:
     case True{}: dev.open_lib(t)
-    case False{}: dev.close_lib(Tr.emit(CALL_RPC_INVOKE_ATTRS(), sc, dev.open_lib(t)))
+    case False{}: Tr.emit(CALL_CLOSE_LIB(), dev.close_lib_sc(), (Tr.emit(CALL_RPC_INVOKE_ATTRS(), sc, dev.open_lib(t))))
 
 def dev.exec_lib.retry(+sc: U32, fail_second: Bool, +t: Tr) -> Tr:
   exec_once(sc, fail_second, dev.init_dsp(True{}, exec_once(sc, True{}, t)))
@@ -587,13 +583,11 @@ def entry.count_sz.of(+ps: List<&2, Param>, got: U32) -> U32:
 
 def entry.count_sz(ps: List<&2, Param>) -> U32: entry.count_sz.of(ps, 0)
 
-def bool_eq(a: Bool, b: Bool) -> Bool: Bool.not(Bool.xor(a, b))
-
 def entry.count_go(+nat: Bool, +ps: List<&2, Param>, got: U32) -> U32:
   match ps:
     case Nil{}: got
     case p <> t:
-      entry.count_go(nat, t, U32.add(got, Bool.to_u32(bool_eq(Param.is_alu(p), nat))))
+      entry.count_go(nat, t, U32.add(got, Bool.to_u32(Bool.not(Bool.xor((Param.is_alu(p)), (nat))))))
 
 # PER PARAM -- every one, ALU or not (:32 emits one for all of them).
 def entry.count_sz_of(ps: List<&2, Param>) -> U32: entry.count_sz(ps)

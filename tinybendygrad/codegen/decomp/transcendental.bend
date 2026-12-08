@@ -302,9 +302,6 @@ def EXP264() -> List<&2, F32>:
    0.05550410866482046596, 0.2402265069591012214,
    0.6931471805599452862, 1.0]
 
-def LOG232() -> List<&2, F32>:
-  [0.4374550283, 0.5764790177, 0.961801290512]
-
 def LOG264() -> List<&2, F32>:
   [0.2211941750456081490, 0.2200768693152277689, 0.2623708057488514656,
    0.3205977477944495502, 0.4121985945485324709, 0.5770780162997058982,
@@ -325,18 +322,13 @@ def tx_poly(+ar: O.Arena, +x: U32, cs: List<&2, F32>) -> O.Found:
   +z = tx_cf(ar, 0.0)
   tx_poly.go(cs, O.Found.ar(z), O.Found.i(z), x)
 
-def trig_coeffs(d64: Bool) -> List<&2, F32>:
-  match d64:
-    case True{}: SIN64()
-    case False{}: SIN32()
-
 def trig_poly(+ar: O.Arena, +d: U32, cs: List<&2, F32>) -> O.Found:
   +sq = tx_alu2(ar, O.OpsMUL{}, d, d)
   +p = tx_poly(O.Found.ar(sq), O.Found.i(sq), cs)
   tx_alu2(O.Found.ar(p), O.OpsMUL{}, d, O.Found.i(p))
 
 def sin_poly(+ar: O.Arena, +d: U32, +d64: Bool) -> O.Found:
-  trig_poly(ar, d, trig_coeffs(d64))
+  trig_poly(ar, d, H.if_lazy(&2, List<&2, F32>, (d64), u => SIN64(), u => SIN32()))
 
 def _ifand.and(+ar: O.Arena, +q: U32, +n: U32) -> O.Found:
   +k = tx_ci(ar, n)
@@ -386,12 +378,6 @@ def Red.q(+x: Red) -> U32:
   match x:
     case Red{ar, r, q}: q
 
-def TWO_OVER_PI() -> List<&2, U32>:
-  [0, 683565275, 2475754826, 2131351028, 2102212464, 920167782, 1326507024]
-
-def two_over_pi(+k: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, TWO_OVER_PI(), U32.to_nat(k)), 0)
-
 def ph_take(+k: Nat, +c: U32, +ar: O.Arena, +i: U32, +an: O.Found,
              +off: U32) -> O.Found:
   match k:
@@ -400,7 +386,7 @@ def ph_take(+k: Nat, +c: U32, +ar: O.Arena, +i: U32, +an: O.Found,
       +cc = tx_ci(ar, c)
       +ne = tx_ne(O.Found.ar(cc), i, O.Found.i(cc))
       +in = ph_take(p, U32.add(c, 1), O.Found.ar(ne), i, an, off)
-      +t = tx_ci64(O.Found.ar(in), H.i64_of_hi_lo(0, two_over_pi(U32.add(c, off))))
+      +t = tx_ci64(O.Found.ar(in), H.i64_of_hi_lo(0, Maybe.default(&2, U32, List.get(&2, U32, [0, 683565275, 2475754826, 2131351028, 2102212464, 920167782, 1326507024], U32.to_nat((U32.add(c, off)))), 0)))
       tx_alu3(O.Found.ar(t), O.OpsWHERE{}, O.Found.i(ne), O.Found.i(in), O.Found.i(t))
 
 def shl_lazy(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
@@ -420,14 +406,6 @@ def shr_lazy(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
 def hp_mul(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
   +b = tx_cast(ar, y, S.uint64())
   tx_alu2(O.Found.ar(b), O.OpsMUL{}, x, O.Found.i(b))
-
-def tx_pa0(+ar: O.Arena, +i: U32, +an: O.Found) -> O.Found: ph_take(6n, 0, ar, i, an, 0)
-
-def tx_pa1(+ar: O.Arena, +i: U32, +an: O.Found) -> O.Found: ph_take(5n, 0, ar, i, an, 1)
-
-def tx_pa2(+ar: O.Arena, +i: U32, +an: O.Found) -> O.Found: ph_take(4n, 0, ar, i, an, 2)
-
-def tx_pa3(+ar: O.Arena, +i: U32, +an: O.Found) -> O.Found: ph_take(3n, 0, ar, i, an, 3)
 
 type As is Data:
   As{ar: O.Arena, a0: U32, a1: U32, a2: U32, a3: U32}
@@ -465,25 +443,16 @@ def As.at(+x: As, k: U32) -> U32:
 
 def tx_pas(+ar: O.Arena, +i: U32) -> As:
   +z = tx_ci(ar, 0)
-  +a0 = tx_pa0(O.Found.ar(z), i, z)
-  +a1 = tx_pa1(O.Found.ar(a0), i, z)
-  +a2 = tx_pa2(O.Found.ar(a1), i, z)
-  +a3 = tx_pa3(O.Found.ar(a2), i, z)
+  +a0 = ph_take(6n, 0, (O.Found.ar(z)), (i), (z), 0)
+  +a1 = ph_take(5n, 0, (O.Found.ar(a0)), (i), (z), 1)
+  +a2 = ph_take(4n, 0, (O.Found.ar(a1)), (i), (z), 2)
+  +a3 = ph_take(3n, 0, (O.Found.ar(a2)), (i), (z), 3)
   As{O.Found.ar(a3), O.Found.i(a0), O.Found.i(a1), O.Found.i(a2), O.Found.i(a3)}
 
 def ph_mix(+ar: O.Arena, +az: As, +e: U32, +off: U32, +k: U32) -> O.Found:
   +s = shl_lazy(ar, As.at(az, k), e)
   +t = shr_lazy(O.Found.ar(s), As.at(az, U32.add(k, 1)), off)
   tx_alu2(O.Found.ar(t), O.OpsOR{}, O.Found.i(s), O.Found.i(t))
-
-def ph_hi(+ar: O.Arena, +az: As, +e: U32, +off: U32) -> O.Found:
-  ph_mix(ar, az, e, off, 0)
-
-def ph_mi(+ar: O.Arena, +az: As, +e: U32, +off: U32) -> O.Found:
-  ph_mix(ar, az, e, off, 1)
-
-def ph_lo(+ar: O.Arena, +az: As, +e: U32, +off: U32) -> O.Found:
-  ph_mix(ar, az, e, off, 2)
 
 def ph_p(+ar: O.Arena, +ia: O.Found, +hi: O.Found, +mi: O.Found, +lo: O.Found) -> O.Found:
   +a = hp_mul(ar, O.Found.i(ia), O.Found.i(hi))
@@ -554,9 +523,9 @@ def payne_hanek_reduction(+ar: O.Arena, +d: U32, +dt: S.Dt, +same: Bool,
   +ec = ph_ec(O.Found.ar(i), e)
   +off = ph_off(O.Found.ar(ec), ec)
   +az = tx_pas(O.Found.ar(off), O.Found.i(i))
-  +hi = ph_hi(As.ar(az), az, O.Found.i(ec), O.Found.i(off))
-  +mi = ph_mi(O.Found.ar(hi), az, O.Found.i(ec), O.Found.i(off))
-  +lo = ph_lo(O.Found.ar(mi), az, O.Found.i(ec), O.Found.i(off))
+  +hi = ph_mix((As.ar(az)), (az), (O.Found.i(ec)), (O.Found.i(off)), 0)
+  +mi = ph_mix((O.Found.ar(hi)), (az), (O.Found.i(ec)), (O.Found.i(off)), 1)
+  +lo = ph_mix((O.Found.ar(mi)), (az), (O.Found.i(ec)), (O.Found.i(off)), 2)
   +p = ph_p(O.Found.ar(lo), ia, hi, mi, lo)
   ph_qr(O.Found.ar(p), O.Found.i(p), f, inter, same, dt)
 
@@ -731,11 +700,6 @@ def xsin(+ar: O.Arena, +d: U32, +dt: S.Dt, +d64: Bool, +fast: Bool,
   +r = xsin.result(fast, O.Found.ar(xa), O.Found.i(xa), dt, d64, sw, O.Found.i(xs))
   xsin.tail(O.Found.ar(r), d, O.Found.i(r))
 
-def exp_coeffs(d64: Bool) -> List<&2, F32>:
-  match d64:
-    case True{}: EXP264()
-    case False{}: EXP232()
-
 def xexp2.tail.nan(+ar: O.Arena, +u: U32, +d: U32) -> O.Found:
   +nn = tx_ne(ar, d, d)
   +nan = tx_cf(O.Found.ar(nn), tx_nan())
@@ -758,23 +722,15 @@ def xexp2.tail.upper(+ar: O.Arena, +u: U32, +d: U32) -> O.Found:
   +w = tx_alu3(O.Found.ar(inf), O.OpsWHERE{}, O.Found.i(ge), O.Found.i(inf), u)
   xexp2.tail.lower(O.Found.ar(w), O.Found.i(w), d)
 
-def xexp2.tail(+ar: O.Arena, +u: U32, +d: U32) -> O.Found:
-  xexp2.tail.upper(ar, u, d)
-
 def xexp2(+ar: O.Arena, +d: U32, +d64: Bool) -> O.Found:
   +zero = tx_cf(ar, 0.0)
   +inf = tx_cf(O.Found.ar(zero), tx_inf())
   +x = tx_lazy_map(O.Found.ar(inf), d, O.Found.i(zero), O.Found.i(zero), O.Found.i(zero), d)
   +q = rintk(O.Found.ar(x), O.Found.i(x), S.single())
   +s = tx_sub(O.Found.ar(q), O.Found.i(x), O.Found.i(q), True{})
-  +u = tx_poly(O.Found.ar(s), O.Found.i(s), exp_coeffs(d64))
+  +u = tx_poly(O.Found.ar(s), O.Found.i(s), H.if_lazy(&2, List<&2, F32>, (d64), u => EXP264(), u => EXP232()))
   +l = ldexp2k(O.Found.ar(u), O.Found.i(u), O.Found.i(q), S.single())
-  xexp2.tail(O.Found.ar(l), O.Found.i(l), d)
-
-def log_coeffs(d64: Bool) -> List<&2, F32>:
-  match d64:
-    case True{}: LOG264()
-    case False{}: LOG232()
+  xexp2.tail.upper((O.Found.ar(l)), (O.Found.i(l)), (d))
 
 def xlog2.recip(+ar: O.Arena, +rc: U32, +w4: O.Found, +ninf: U32) -> O.Found:
   +c = tx_ne(ar, rc, ninf)
@@ -829,7 +785,7 @@ def xlog2.head(+ar: O.Arena, +d: U32, +d64: Bool) -> O.Found:
   +x = tx_alu2(O.Found.ar(rc), O.OpsMUL{}, O.Found.i(mo), O.Found.i(rc))
   +x2 = tx_alu2(O.Found.ar(x), O.OpsMUL{}, O.Found.i(x), O.Found.i(x))
   +ta = O.Found.ar(x2)
-  +t = tx_poly(ta, O.Found.i(x2), log_coeffs(d64))
+  +t = tx_poly(ta, O.Found.i(x2), H.if_lazy(&2, List<&2, F32>, (d64), u => LOG264(), u => [0.4374550283, 0.5764790177, 0.961801290512]))
   +xx = tx_alu2(O.Found.ar(t), O.OpsMUL{}, O.Found.i(x), O.Found.i(x2))
   +r0 = tx_alu2(O.Found.ar(xx), O.OpsMUL{}, O.Found.i(t), O.Found.i(xx))
   +r1 = tx_alu2(O.Found.ar(r0), O.OpsADD{}, O.Found.i(r0), O.Found.i(e))
@@ -944,17 +900,11 @@ def tx_tab.log2.go(k: Bool, +base: U32) -> List<&2, O.PMEntry>:
                   O.PMEntry{U32.add(base, 1), [O.OpsLOG2{}], Nil{}}]
     case False{}: Nil{}
 
-def tx_tab.log2(+has: Bool, +force: Bool, +base: U32) -> List<&2, O.PMEntry>:
-  tx_tab.log2.go(tx_tab.keep(has, force), base)
-
 def tx_tab.sin.go(k: Bool, +base: U32) -> List<&2, O.PMEntry>:
   match k:
     case True{}: [O.PMEntry{base, [O.OpsSIN{}], Nil{}},
                   O.PMEntry{U32.add(base, 1), [O.OpsSIN{}], Nil{}}]
     case False{}: Nil{}
-
-def tx_tab.sin(+has: Bool, +force: Bool, +base: U32) -> List<&2, O.PMEntry>:
-  tx_tab.sin.go(tx_tab.keep(has, force), base)
 
 def tx_tab.sqrt(+has: Bool, +force: Bool, +base: U32) -> List<&2, O.PMEntry>:
   H.if_lazy(&2, List<&2, O.PMEntry>, tx_tab.keep(has, force), z => [O.PMEntry{base, [O.OpsSQRT{}], Nil{}}], z => Nil{})
@@ -965,8 +915,8 @@ def tx_tab.len(+a: List<&2, O.PMEntry>, +b: List<&2, O.PMEntry>,
 
 def tx_tab(+e2: Bool, +l2: Bool, +sn: Bool, +sq: Bool, +f: Bool) -> O.PMEntrys:
   +a = tx_tab.exp2(e2, f)
-  +b = tx_tab.log2(l2, f, U32.from_nat(List.length(&2, O.PMEntry, a)))
-  +c = tx_tab.sin(sn, f, tx_tab.len(a, b, Nil{}, Nil{}))
+  +b = tx_tab.log2.go(tx_tab.keep((l2), (f)), (U32.from_nat(List.length(&2, O.PMEntry, a))))
+  +c = tx_tab.sin.go(tx_tab.keep((sn), (f)), (tx_tab.len(a, b, Nil{}, Nil{})))
   +d = tx_tab.sqrt(sq, f, tx_tab.len(a, b, c, Nil{}))
   O.PMEntrys{List.append(&2, O.PMEntry, a, List.append(&2, O.PMEntry, b, List.append(&2, O.PMEntry, c, d)))}
 
@@ -981,11 +931,6 @@ def txp.range(+dt: S.Dt, +lo: U32, +vmax: U32, +nm: String) -> O.ParamArg:
   O.ParamArg{0, dt, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(vmax)}}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
 def tx_opname(+op: O.Op) -> String: String.drop(O.Ops.name(op), 4n)
-
-def tx_cbool(+b: Bool) -> String:
-  match b:
-    case True{}: "cb1"
-    case False{}: "cb0"
 
 def tx_carg.dt(dt: S.Dt) -> String:
   match dt:
@@ -1008,7 +953,7 @@ def tx_fbits(f: F32) -> U32:
 
 def tx_carg.put(+arg: O.Arg, k: String) -> String:
   match arg:
-    case O.APy{O.CBool{b}}: tx_cbool(b)
+    case O.APy{O.CBool{b}}: H.if_lazy(&2, String, (b), u => "cb1", u => "cb0")
     case O.APy{O.CFloat{f}}: String.concat(["cf", U32.show(tx_fbits(f))])
     case O.APy{O.CInt{i}}: String.concat(["ci", H.i64_text(i)])
     case O.AParam{pa}: tx_carg.pa(pa)
@@ -1018,15 +963,10 @@ def tx_carg.put(+arg: O.Arg, k: String) -> String:
 def tx_carg(+ar: O.Arena, +u: U32) -> String:
   tx_carg.put(O.Node.arg(O.Arena.node(ar, u)), "-")
 
-def tx_srcs.add(acc: String, s: U32, first: Bool) -> String:
-  match first:
-    case True{}: U32.show(s)
-    case False{}: String.concat([acc, ",", U32.show(s)])
-
 def tx_srcs.step(+xs: List<&2, U32>, +ar: O.Arena, acc: String, first: Bool) -> String:
   match xs:
     case Nil{}: acc
-    case s <> t: tx_srcs.step(t, ar, tx_srcs.add(acc, s, first), False{})
+    case s <> t: tx_srcs.step(t, ar, H.if_lazy(&2, String, (first), u => U32.show((s)), u => String.concat([(acc), ",", U32.show((s))])), False{})
 
 def tx_row(+ar: O.Arena, +u: U32) -> String:
   String.concat([U32.show(u), ",", tx_opname(O.Node.op(O.Arena.node(ar, u))), ",",
@@ -1070,28 +1010,10 @@ def tx_dt_nm(dt: S.Dt) -> String:
   match dt:
     case S.Dt{pri, bits, cls, nm}: tx_dt_nm.pri(pri, nm)
 
-def tx_tab.tt() -> String:
-  String.concat([tx_dt_nm(S.half()), ",", tx_dt_nm(S.single()), ",", tx_dt_nm(S.double())])
-
 def tx_tab.ot() -> String:
   String.concat([tx_dt_nm(S.fp8e4m3()), ",", tx_dt_nm(S.fp8e5m2()), ",",
                  tx_dt_nm(S.fp8e4m3fnuz()), ",", tx_dt_nm(S.fp8e5m2fnuz()), ",",
                  tx_dt_nm(S.bfloat16())])
-
-def tx_tab.mdx(x: Bool) -> String:
-  match x:
-    case True{}: tx_tab.ot()
-    case False{}: tx_tab.tt()
-
-def tx_tab.md(x: Bool, sq: Bool) -> String:
-  match sq:
-    case True{}: "-"
-    case False{}: tx_tab.mdx(x)
-
-def tx_tab.nm(x: Bool) -> String:
-  match x:
-    case True{}: "x"
-    case False{}: "-"
 
 def tx_tab.rej.add(+acc: String, +nm: String, first: Bool) -> String:
   match first:
@@ -1108,15 +1030,8 @@ def tx_tab.rejstr.go(+l: List<&2, O.Op>, +acc: String, first: Bool) -> String:
     case Nil{}: acc
     case o <> t: tx_tab.rejstr.go(t, tx_tab.rej.add(acc, tx_opname(o), first), False{})
 
-def tx_tab.rej.dash(first: Bool, acc: String) -> String:
-  match first:
-    case True{}: "-"
-    case False{}: acc
-
 def tx_tab.rejstr(+l: List<&2, O.Op>) -> String:
-  tx_tab.rej.dash(tx_tab.rejstr.empty(l), tx_tab.rejstr.go(l, "", tx_tab.rejstr.empty(l)))
-
-def tx_tab.oddf(t: U32) -> Bool: U32.is_eq(U32.mod(t, 2), 1)
+  H.if_lazy(&2, String, (tx_tab.rejstr.empty(l)), u => "-", u => (tx_tab.rejstr.go(l, "", tx_tab.rejstr.empty(l))))
 
 def tx_tab.head(l: List<&2, O.Op>) -> O.Op:
   match l:
@@ -1135,9 +1050,9 @@ def tx_tab.issq(l: List<&2, O.Op>) -> Bool:
 
 def tx_tab.row(+t: O.PMEntrys, +i: U32) -> String:
   +e = tx_tab.at(t, i)
-  +x = tx_tab.oddf(O.PMEntry.tag(e))
+  +x = U32.is_eq(U32.mod((O.PMEntry.tag(e)), 2), 1)
   +sq = tx_tab.issq(O.PMEntry.ops(e))
   String.concat([tx_opname(tx_tab.head(O.PMEntry.ops(e))), "|",
-                 tx_tab.rejstr(O.PMEntry.rej(e)), "|", tx_tab.md(x, sq), "|",
-                 tx_tab.nm(x)])
+                 tx_tab.rejstr(O.PMEntry.rej(e)), "|", H.if_lazy(&2, String, (sq), u => "-", u => H.if_lazy(&2, String, ((x)), u => tx_tab.ot(), u => String.concat([tx_dt_nm(S.half()), ",", tx_dt_nm(S.single()), ",", tx_dt_nm(S.double())]))), "|",
+                 H.if_lazy(&2, String, (x), u => "x", u => "-")])
 

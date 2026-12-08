@@ -10,13 +10,8 @@ import ./../tensor.bend as T
 
 # THE READERS `promote` NEEDS. `elementwise.py:30-33` reads four things off a
 
-def ew_base.pick(m: Maybe<&1, U32>, i: U32) -> U32:
-  match m:
-    case Some{b}: b
-    case None{}: i
-
 def ew_base(+fx: F.Folded, +i: U32) -> U32:
-  ew_base.pick(F.UOp.base(F.Folded.ar(fx), F.Folded.t(fx), i), i)
+  Maybe.default(&1, U32, (F.UOp.base(F.Folded.ar(fx), F.Folded.t(fx), i)), (i))
 
 # `UOp.is_invalid` -- ops.py:267, `self.op is Ops.CONST and self.val is Invalid`.
 def ew_is_invalid.go(op: O.Op, arg: O.Arg) -> Bool:
@@ -389,14 +384,12 @@ def ew_sig.bits.of(a: O.Arg) -> String:
     case O.APy{O.CFloat{f}}: String.concat(["=", U32.show(F32.bits(f))])
     case _: SNil{}
 
-def ew_sig.bits(+ar: O.Arena, u: U32) -> String: ew_sig.bits.of(O.Node.arg(O.Arena.node(ar, u)))
-
 def ew_sig.go(xs: List<&2, U32>, +ar: O.Arena, acc: String) -> String:
   match xs:
     case Nil{}: acc
     case +u <> t: ew_sig.go(t, ar,
       String.concat([acc, O.Ops.name.of(O.Node.op(O.Arena.node(ar, u))), "/", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
-        ew_sig.bits(ar, u), " "]))
+        ew_sig.bits.of(O.Node.arg(O.Arena.node((ar), (u)))), " "]))
 
 def ew_sig.print(nm: String, +xs: List<&2, U32>, +ar: O.Arena) -> IO(Unit):
   IO.print(String.concat([nm, "=", ew_sig.go(xs, ar,
@@ -418,8 +411,6 @@ def ew_i32(ar: O.Arena) -> O.Found: O.UOp.new.param(ar, O.OpsBUFFER{}, Some{4}, 
 def ew_ci(ar: O.Arena, v: U32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(v)}}, O.TNone{})
 
 def ew_cf(ar: O.Arena, +f: F32) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{f}}, O.TNone{})
-def ew_cbool(ar: O.Arena, b: Bool) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CBool{b}}, O.TNone{})
-
 # `Invalid` -- tinygrad/dtype.py:36, the singleton an OPTIONAL dtype's absent
 def ew_ct(+b: O.Found) -> T.Tensor: T.tn_wrap_uop(O.Found.ar(b), O.Found.i(b))
 
@@ -550,7 +541,7 @@ def g_threefry() -> T.Tensor:
 
 # the int row is the one with a CAST in it: `cast(bool)` on a non-bool.
 def g_where() -> T.Tensor:
-  +ct = ew_cbool(O.Arena.empty(), True{})
+  +ct = O.UOp.new((O.Arena.empty()), O.OpsCONST{}, Nil{}, O.APy{O.CBool{(True{})}}, O.TNone{})
   +c1 = ew_ci(O.Found.ar(ct), 1)
   c2 = ew_ci(O.Found.ar(c1), 2)
   ew_where(ew_ct(ct), ETen{ew_ct(c1)}, ETen{ew_ct(c2)})

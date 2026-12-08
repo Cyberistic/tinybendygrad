@@ -3,10 +3,6 @@ import Base
 
 # serve.py:44-47 -- the router's four modes. Upstream carries them as `str`; the value is that they are
 
-def Router.reasoning() -> U32: 1
-def Router.content() -> U32: 2
-def Router.tool() -> U32: 3
-
 #: a delta's field, exactly upstream's two strings
 def Delta.reasoning() -> U32: 0     # "reasoning_content"
 def Delta.content() -> U32: 1       # "content"
@@ -76,7 +72,7 @@ def Router.route.content.matched(matched: Bool, +r: Router, +final: Bool, acc: L
     case False{}:
       (Router{rest, Router.mode(r)}, Router.route.emit(Delta.content(), before, acc))
     case True{}:
-      (Router{String.concat(["<tool_call>", rest]), Router.tool()},
+      (Router{String.concat(["<tool_call>", rest]), 3},
         Router.route.emit(Delta.content(), before, acc))
 
 def Router.route.content.by(+r: Router, +final: Bool, acc: List<&2, Delta>, sp: Split)
@@ -98,9 +94,9 @@ def Router.route.reason.matched(matched: Bool, +r: Router, +final: Bool, acc: Li
   +before: String, +rest: String) -> Router & List<&2, Delta>:
   match matched:
     case False{}:
-      (Router{rest, Router.reasoning()}, Router.route.emit(Delta.reasoning(), before, acc))
+      (Router{rest, 1}, Router.route.emit(Delta.reasoning(), before, acc))
     case True{}:
-      Router.route.content(Router{rest, Router.content()}, final,
+      Router.route.content(Router{rest, 2}, final,
         Router.route.emit(Delta.reasoning(), before, acc))
 
 # TODO(parity): `parse_tool_call` (serve.py:10-30) -- needs a hand-written matcher for two regexes and a

@@ -175,19 +175,14 @@ def Tr.refuse(t: Tr) -> Tr:
 
 def Tr.rd_cfg(addr: U32, size: U32, t: Tr) -> Tr: Tr.emit(0, addr, size, 0, t)
 def Tr.wr_cfg(addr: U32, size: U32, val: U32, t: Tr) -> Tr: Tr.emit(1, addr, size, val, t)
-def Tr.mb_rd(slot: U32, t: Tr) -> Tr: Tr.emit(2, slot, 0, 0, t)
 def Tr.mb_wr(slot: U32, val: U32, t: Tr) -> Tr: Tr.emit(3, slot, 0, val, t)
-def Tr.mm_rd(addr: U32, t: Tr) -> Tr: Tr.emit(4, addr, 4, 0, t)
-def Tr.mm_wr(addr: U32, val: U32, t: Tr) -> Tr: Tr.emit(5, addr, 4, val, t)
 def Tr.wreg(reg: U32, val: U32, t: Tr) -> Tr: Tr.emit(6, reg, 4, val, t)
-def Tr.rreg(reg: U32, t: Tr) -> Tr: Tr.emit(7, reg, 4, 0, t)
 def Tr.pair(slot: U32, val: U32, t: Tr) -> Tr: Tr.emit(Bool.pick(U32, U32.is_eq(slot, 0), 8, 9), 0, 4, val, t)
 def Tr.reg_wr(reg: U32, val: U32, t: Tr) -> Tr: Tr.emit(10, reg, 4, val, t)
-def Tr.reg_rd(reg: U32, t: Tr) -> Tr: Tr.emit(11, reg, 4, 0, t)
 def Tr.wait(value: U32, tmo: U32, t: Tr) -> Tr: Tr.emit(12, value, tmo, 0, t)
 
 def mb.poll(slot: U32, mm: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, mm, Tr.mm_rd(3674, t), Tr.mb_rd(slot, t))
+  Bool.pick(Tr, mm, Tr.emit(4, (3674), 4, 0, (t)), Tr.emit(2, (slot), 0, 0, (t)))
 
 def Call.k(c: Call) -> U32:
   match c:
@@ -233,9 +228,6 @@ def aspm.seen.go(n: Nat, +c: U32, cs: List<&2, U32>, hit: Bool) -> Bool:
 def aspm.seen(c: U32, +cs: List<&2, U32>) -> Bool:
   aspm.seen.go(List.length(&2, U32, cs), c, cs, False{})
 
-def aspm.seen_add(+seen: List<&2, U32>, cap: U32) -> List<&2, U32>:
-  List.append(&2, U32, seen, [cap])
-
 # the seam's answer at step `i`; 0 once the fixture runs out.
 def aspm.at(+xs: List<&2, U32>, +i: Nat) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, xs, i), 0)
@@ -246,10 +238,7 @@ def aspm.more(+links: List<&2, U32>, +seen: List<&2, U32>, +cap: U32, i: Nat) ->
 
 # the three things the body does, each gated by the condition. a `Bool.pick`
 def aspm.take(+seen: List<&2, U32>, more: Bool, +cap: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, more, aspm.seen_add(seen, cap), seen)
-
-def aspm.advance(+nexts: List<&2, U32>, more: Bool, +cap: U32, i: Nat) -> U32:
-  Bool.pick(U32, more, U32.and(aspm.at(nexts, i), 252), cap)
+  Bool.pick(List<&2, U32>, more, List.append(&2, U32, (seen), [(cap)]), seen)
 
 # PYTHON SHORT-CIRCUITS. `while cap and cap not in seen and
 def aspm.pre(+links: List<&2, U32>, +seen: List<&2, U32>, +cap: U32, i: Nat) -> Bool:
@@ -269,7 +258,7 @@ def aspm.go(fuel: Nat, +links: List<&2, U32>, +nexts: List<&2, U32>, +seen: List
       +pre = aspm.pre(links, seen, cap, i)
       +more = aspm.more(links, seen, cap, i)
       aspm.go(m, links, nexts, aspm.take(seen, more, cap),
-        aspm.advance(nexts, more, cap, i), Nat.add(i, 1n),
+        Bool.pick(U32, (more), U32.and(aspm.at((nexts), (i)), 252), (cap)), Nat.add(i, 1n),
         aspm.probe(nexts, pre, more, cap, i, t))
 
 type Go is Data:
@@ -298,7 +287,7 @@ def mb.word_of(req: U32, addr: U32) -> U32:
 def mb.msgbuf(i: Nat, +req: U32, +addr: U32, +t: Tr) -> Tr:
   match i:
     case 0n: t
-    case 1n+m: mb.msgbuf(m, req, U32.add(addr, 1), Tr.mm_wr(addr, mb.word_of(req, addr), t))
+    case 1n+m: mb.msgbuf(m, req, U32.add(addr, 1), Tr.emit(5, (addr), 4, (mb.word_of(req, addr)), (t)))
 
 
 def mb.req(wait_ready: Bool, +t: Tr) -> Tr:
@@ -327,7 +316,7 @@ def rv.hi(caddr: U32) -> U32: U32.shrn(caddr, 31n)
 def rv.lo(caddr: U32) -> U32: U32.or(U32.and(caddr, 2147483647), 2147483648)
 
 def rv.word(+caddr: U32, t: Tr) -> Tr:
-  Tr.rreg(1, Tr.wreg(0, rv.lo(caddr), Tr.wreg(6, rv.hi(caddr), t)))
+  Tr.emit(7, (1), 4, 0, (Tr.wreg(0, rv.lo(caddr), Tr.wreg(6, rv.hi(caddr), t))))
 
 def rv.go(n: Nat, +caddr: U32, +t: Tr) -> Tr:
   match n:
@@ -341,11 +330,9 @@ def rv.read(+addr: U32, +size: U32, +t: Tr) -> Tr:
     Tr.refuse(t))
 
 
-def pc.has_aid(aid: U32) -> Bool: U32.is_gt(aid, 0)
-
 # the INDEX the PCIe window computes, as its two words.
 def pc.addr_hi(+reg: U32, +aid: U32) -> U32:
-  Bool.pick(U32, pc.has_aid(aid),
+  Bool.pick(U32, U32.is_gt((aid), 0),
     U32.or(U32.and(aid, 3),
       U32.shln(1, U32.to_nat(U32.sub(34, 32)))), 0)
 
@@ -369,7 +356,7 @@ def pc.wreg(reg: U32, val: U32, t: Tr) -> Tr:
   Tr.reg_wr(8, val, Tr.reg_wr(7, pc.index(reg), t))
 
 def pc.rreg(reg: U32, t: Tr) -> Tr:
-  Tr.reg_rd(8, Tr.reg_wr(7, pc.index(reg), t))
+  Tr.emit(11, (8), 4, 0, (Tr.reg_wr(7, pc.index(reg), t)))
 
 
 # amdev.py:316 -- the rlc gateway takes the GRBM selection through its own
@@ -444,12 +431,10 @@ def palloc.align(+i: U32) -> U32: Bool.pick(U32, U32.is_ge(i, 9), 2097152, 4096)
 
 def palloc.size_hi(+i: U32) -> U32: Bool.pick(U32, U32.is_ge(U32.add(i, 12), 32), U32.shln(1, U32.to_nat(U32.sub(U32.add(i, 12), 32))), 0)
 def palloc.size_lo(+i: U32) -> U32: Bool.pick(U32, U32.is_ge(U32.add(i, 12), 32), 0, U32.shln(1, U32.to_nat(U32.add(i, 12))))
-def palloc.nbig.at(+i: U32, got: U32) -> U32: U32.add(got, Bool.to_u32(U32.is_ge(U32.add(i, 12), 32)))
-
 def palloc.nbig.go(n: Nat, +i: U32, got: U32) -> U32:
   match n:
     case 0n: got
-    case 1n+m: palloc.nbig.go(m, U32.sub(i, 1), palloc.nbig.at(i, got))
+    case 1n+m: palloc.nbig.go(m, U32.sub(i, 1), U32.add((got), Bool.to_u32(U32.is_ge(U32.add((i), 12), 32))))
 
 def palloc.nbig() -> U32: palloc.nbig.go(PALLOC_LEN(), 27, 0)
 

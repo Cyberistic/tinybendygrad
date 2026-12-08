@@ -71,24 +71,19 @@ def volsp(vol: Bool) -> String: Bool.pick(String, vol, "volatile ", "")
 
 # the sign rides bit 7 of the top BYTE and nowhere ELSE, so byte 0 is `0x7F`
 
-def lc.arm(flt: Bool, fp8: Bool) -> String:
-  Bool.pick(String, flt, Bool.pick(String, fp8, "dtype.float_to_fp8", "dtype.truncate"), "int")
-
 def lc.branch(+d: S.Dt) -> String:
-  lc.arm(S.Dt.is_float(d), N.is_fp8(d))
+  Bool.pick(String, (S.Dt.is_float(d)), Bool.pick(String, (N.is_fp8(d)), "dtype.float_to_fp8", "dtype.truncate"), "int")
 
 # `int(x)` TRUNCATES TOWARD ZERO, not toward -inf: `int(-1.9) == -1` and
 def lc.int(x: F32) -> String: F32.show(F32.trunc(x))
 
 # `range_str` -- uop/ops.py:95-97. THE LABEL GRAMMAR, which is all three of
-def rstr.id(v: U32) -> String: U32.show(v)
-
 def rstr.neg(v: U32) -> String: String.concat(["m", U32.show(v)])
 
 def rstr.go(+xs: List<&2, U32>, acc: String) -> String:
   match xs:
     case Nil{}   : acc
-    case h <> +t : String.concat([acc, rstr.id(h), Bool.pick(String, List.is_empty(&2, U32, t),
+    case h <> +t : String.concat([acc, U32.show((h)), Bool.pick(String, List.is_empty(&2, U32, t),
       "", String.concat(["_", rstr.go(t, "")]))])
 
 def rstr(+xs: List<&2, U32>) -> String: rstr.go(xs, "")
@@ -140,18 +135,14 @@ def br5.pred(+xn: String, +i: U32) -> String:
 
 def nth_d(+xs: List<&2, S.Dt>, +i: U32) -> S.Dt: Maybe.default(&2, S.Dt, List.get(&2, S.Dt, xs, U32.to_nat(i)), S.void())
 
-def sdts_len(+xs: List<&2, S.Dt>) -> U32: U32.from_nat(List.length(&2, S.Dt, xs))
-
 def br5.line(+xn: String, +sdts: List<&2, S.Dt>, +snames: List<&2, String>, cnt: U32, +i: U32) -> String:
-  String.concat(["  ", br5.name(xn, i, sdts_len(sdts)), " = insertelement ",
+  String.concat(["  ", br5.name(xn, i, U32.from_nat(List.length(&2, S.Dt, (sdts)))), " = insertelement ",
     lt.t(nth_d(sdts, 0), cnt, False{}), " ", br5.pred(xn, i), ", ",
     lt.of(nth_d(sdts, i)), " ", nth(snames, U32.to_nat(i)), ", i32 ", U32.show(i)])
 
 # RULES 6-10: BITCAST, CAST, TRUNC, the BINARY `lop` and WHERE (llvmir.py:
-def br6.same(+d: S.Dt, +od: S.Dt) -> Bool: U32.is_eq(S.Dt.itemsize(d), S.Dt.itemsize(od))
-
 def br6.line(+d: S.Dt, +od: S.Dt, +cnt: U32, +xn: String, +s: String) -> String:
-  Bool.pick(String, br6.same(d, od),
+  Bool.pick(String, U32.is_eq(S.Dt.itemsize((d)), S.Dt.itemsize((od))),
     String.concat(["  ", xn, " = bitcast ", lt.t(d, cnt, False{}), " ", s, " to ", lt.t(od, cnt, False{})]),
     "RuntimeError")
 
@@ -241,13 +232,10 @@ def sargs.many(+xs: List<&2, String>) -> String: String.join(xs, ", ")
 
 def rfn.slot(+abi: String) -> String: Bool.pick(String, String.eq(abi, ""), "", String.concat([" ", abi]))
 
-def rfn.define(+abi: String, +nm: String, +sa: String) -> String:
-  String.concat(["define", rfn.slot(abi), " void @", nm, "(", sa, ") #0"])
-
 def rfn.cat(+a: List<&2, String>, +b: List<&2, String>) -> List<&2, String>: List.append(&2, String, a, b)
 
 def rfn.all(+abi: String, +nm: String, +sa: String, +kern: List<&2, String>, +pfx: List<&2, String>) -> String:
-  String.join(rfn.cat(rfn.cat(pfx, rfn.cat([rfn.define(abi, nm, sa), "{"], kern)), ["  ret void", "}"]), nl())
+  String.join(rfn.cat(rfn.cat(pfx, rfn.cat([String.concat(["define", rfn.slot((abi)), " void @", (nm), "(", (sa), ") #0"]), "{"], kern)), ["  ret void", "}"]), nl())
 
 # `CPU._render_footer` -- llvmir.py:210. A CONSTANT STRING with five attributes in
 def ftr.cpu() -> String:
@@ -274,7 +262,5 @@ def ftr.amd(+wg: U32) -> String:
 # `AMDLLVMRenderer.is_rdna4` -- llvmir.py:279: `arch.split(':')[0] in {'gfx1200',
 def rd4.split(+arch: String) -> String: nth_s(String.split(arch, Char.from_u32(58)), 0)
 
-def rd4.is_g1(+a: String) -> Bool: String.eq(a, "gfx1200")
-
 def rd4.is(+arch: String) -> Bool:
-  Bool.or(rd4.is_g1(rd4.split(arch)), String.eq(rd4.split(arch), "gfx1201"))
+  Bool.or(String.eq((rd4.split(arch)), "gfx1200"), String.eq(rd4.split(arch), "gfx1201"))

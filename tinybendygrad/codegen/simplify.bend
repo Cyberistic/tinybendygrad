@@ -46,21 +46,15 @@ def fr_one.of(m: Maybe<&2, List<&2, U32>>, +s: U32) -> Maybe<&2, List<&2, U32>>:
     case Some{xs}: Some{dd_put(xs, s)}
     case None{}   : None{}
 
-def fr_one(+m: Maybe<&2, List<&2, U32>>, +s: U32) -> Maybe<&2, List<&2, U32>>:
-  fr_one.of(m, s)
-
 def fr_range.go(ss: List<&2, U32>, acc: List<&2, U32>, +ar: O.Arena) -> Maybe<&2, List<&2, U32>>:
   match ss:
     case Nil{}   : Some{acc}
-    case +s <> t : fr_range.go(t, maybe2(fr_one(RW.rw_ranges(ar, s), s), acc), ar)
+    case +s <> t : fr_range.go(t, maybe2(fr_one.of((RW.rw_ranges(ar, s)), (s)), acc), ar)
 
 def fr_ranges.go(xs: List<&2, U32>) -> Maybe<&2, List<&2, U32>>:
   match xs:
     case Nil{}   : None{}
     case _ <> _  : Some{xs}
-
-def fr_ranges(rngs: List<&2, U32>, +ar: O.Arena) -> Maybe<&2, List<&2, U32>>:
-  fr_ranges.go(maybe2(fr_range.go(rngs, Nil{}, ar), Nil{}))
 
 # `r.replace(src=r.src[:off]+tuple(...))` -- ops.py:252. `arg` and `tag` are
 
@@ -70,14 +64,11 @@ def fr_new(+ar: O.Arena, +self: U32, src: List<&2, U32>) -> RW.Rew:
 def fr_head(+ar: O.Arena, +self: U32) -> List<&2, U32>:
   H.if_lazy(&2, List<&2, U32>, U32.is_zero(fr_off(ar, self)), z => Nil{}, z => [RW.rw_src0(ar, self)])
 
-def fr_src(+ar: O.Arena, +self: U32, xs: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, fr_head(ar, self), xs)
-
 # `flatten_range` -- simplify.py:8-12. Ported in full. `if not len(rngs): return
 
 def fr_rule.of(ok: Bool, +ar: O.Arena, +self: U32, xs: List<&2, U32>) -> RW.Rew:
   match ok:
-    case True{} : fr_new(ar, self, fr_src(ar, self, xs))
+    case True{} : fr_new(ar, self, List.append(&2, U32, fr_head((ar), (self)), (xs)))
     case False{}: RW.Rew{ar, 0}
 
 def fr_nonempty.of(xs: Maybe<&2, List<&2, U32>>, zero: Bool) -> Bool:
@@ -92,15 +83,12 @@ def fr_rule(+xs: Maybe<&2, List<&2, U32>>, +ar: O.Arena, +self: U32) -> RW.Rew:
 # --- flatten_range, simplify.py:14-16: ONE rule, `{REDUCE, END}` -------------
 
 def fr_0(+ar: O.Arena, +self: U32) -> RW.Rew:
-  fr_rule(fr_ranges(RW.rw_src_from(ar, self, fr_off(ar, self)), ar), ar, self)
+  fr_rule(fr_ranges.go(maybe2(fr_range.go((RW.rw_src_from(ar, self, fr_off(ar, self))), Nil{}, (ar)), Nil{})), ar, self)
 
 def fr_early.go(+have: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
   match rej:
     case Nil{}  : True{}
     case o <> t : Bool.and(O.op_in(have, o), fr_early.go(have, t))
-
-def fr_early(ar: O.Arena, self: U32, rej: List<&2, O.Op>) -> Bool:
-  fr_early.go(O.pm_ler(ar, self), rej)
 
 def fr_dispatch(tag: U32, +ar: O.Arena, +self: U32) -> RW.Rew:
   match tag:
@@ -114,7 +102,7 @@ def fr_try.go(ok: Bool, +ar: O.Arena, +self: U32, +e: O.PMEntry) -> RW.Rew:
 
 def fr_try(+ar: O.Arena, +self: U32, +e: O.PMEntry) -> RW.Rew:
   fr_try.go(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(ar, self))),
-                     fr_early(ar, self, O.PMEntry.rej(e))), ar, self, e)
+                     fr_early.go(O.pm_ler((ar), (self)), (O.PMEntry.rej(e)))), ar, self, e)
 
 def fr_scan(rs: List<&2, O.PMEntry>, +ar: O.Arena, +self: U32, +h: RW.Rew) -> RW.Rew:
   match rs:
@@ -122,12 +110,6 @@ def fr_scan(rs: List<&2, O.PMEntry>, +ar: O.Arena, +self: U32, +h: RW.Rew) -> RW
     case e <> t: fr_scan(t, ar, self, RW.rew_next(h, fr_try(ar, self, e)))
 
 # THE BIG PORT: `reduce_unparented` -- simplify.py:87-101.
-
-def ru_add(rop: O.Op) -> Bool:
-  O.eq_op(rop, O.OpsADD{})
-
-def ru_mul(rop: O.Op) -> Bool:
-  O.eq_op(rop, O.OpsMUL{})
 
 def ru_all_ranges.go(ss: List<&2, U32>, +ar: O.Arena) -> Bool:
   match ss:
@@ -139,12 +121,9 @@ def ru_parented.of(hit: Bool) -> Bool:
     case True{} : True{}
     case False{}: False{}
 
-def ru_parented.go(ys: List<&2, U32>, +x: U32) -> Bool:
-  ru_parented.of(dd.mem.go(ys, x))
-
 def ru_parented(+x: U32, m: Maybe<&2, List<&2, U32>>) -> Bool:
   match m:
-    case Some{ys}: ru_parented.go(ys, x)
+    case Some{ys}: ru_parented.of(dd.mem.go((ys), (x)))
     case None{}   : False{}
 
 def ru_part.yes(b: Bool, s: U32, ys: List<&2, U32>) -> List<&2, U32>:
@@ -177,7 +156,7 @@ def ru_scale.of(add: Bool, mul: Bool, +r: RW.Rew, bnd: U32, +ar: O.Arena) -> RW.
 def ru_scale.go(+rop: O.Op, ss: List<&2, U32>, +r: RW.Rew, +ar: O.Arena) -> RW.Rew:
   match ss:
     case Nil{}  : r
-    case s <> t : ru_scale.go(rop, t, ru_scale.of(ru_add(rop), ru_mul(rop), r, RW.rw_src0(ar, s), ar), ar)
+    case s <> t : ru_scale.go(rop, t, ru_scale.of(O.eq_op((rop), O.OpsADD{}), O.eq_op((rop), O.OpsMUL{}), r, RW.rw_src0(ar, s), ar), ar)
 
 # `pm_reduce_collapse`'s OWN seven, in Python's order (simplify.py:109-125). The
 

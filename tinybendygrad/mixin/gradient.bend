@@ -19,8 +19,6 @@ def gs_keep.go(acc: GRes, v: GRes) -> GRes:
     case GSkip{}: v
     case GFired{gs, ar}: acc
 
-def gs_keep(acc: GRes, v: GRes) -> GRes: gs_keep.go(acc, v)
-
 def fired(gs: List<&2, U32>, ar: O.Arena) -> GRes: GFired{gs, ar}
 
 # `len(gs)` as a U32, which is how a rule's ARITY is checked against `len(t0.src)`.
@@ -51,26 +49,15 @@ def k_pi_2() -> O.Const: O.CFloat{1.5707963267948966}
 # `math.log(2)` -- gradient.py:70, :71, :77.
 def k_ln2() -> O.Const: O.CFloat{0.6931471805599453}
 # NO dtype is `CFloat{v}` -> weakfloat and the `.cast(dtype)` at ops.py:632 is against `None`,
-def k_inf() -> F32: F32.mul(1.0e30, 1.0e30)
-def k_neginf() -> O.Const: O.CFloat{F32.neg(k_inf())}
-
 # pedantic. A CONST's dtype FOLLOWS its value (ops.py:632 `dtype or dtypes.from_py(b)`), so
 def k_fzero() -> O.Const: O.CFloat{0.0}
 def k_fone() -> O.Const: O.CFloat{1.0}
-def k_fhalf() -> O.Const: O.CFloat{0.5}
-def k_ftwo() -> O.Const: O.CFloat{2.0}
-def k_fmone() -> O.Const: O.CFloat{F32.neg(1.0)}
 # `gnew` threads the grown arena explicitly; `UOp.alu` in ops.bend has the same effect.
 
 def gnew(+ar: O.Arena, +op: O.Op, +srcs: List<&2, U32>, +arg: O.Arg) -> O.Found:
   O.UOp.new(ar, op, srcs, arg, O.TNone{})
 
 # `ctx.cast(dt)` -- `dtype.py:36`,
-def gcast.same(m: Maybe<&2, S.Dt>, dt: S.Dt) -> Bool:
-  match m:
-    case Some{s}: O.eq_dt(s, dt)
-    case None{}: False{}
-
 def gcast.of(same: Bool, +ar: O.Arena, +x: U32, +dt: S.Dt) -> O.Found:
   match same:
     case True{}: O.Found{ar, x}
@@ -78,7 +65,7 @@ def gcast.of(same: Bool, +ar: O.Arena, +x: U32, +dt: S.Dt) -> O.Found:
 
 def gcast(+ar: O.Arena, +x: U32, +dt: S.Dt) -> O.Found:
   +fx = F.folded(ar)
-  gcast.of(gcast.same(F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), x), dt), ar, x, dt)
+  gcast.of(H.when_some(&2, &2, S.Dt, Bool, (F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), x)), s => O.eq_dt(s, (dt)), False{}), ar, x, dt)
 
 # `mask.cast(dtypes.bool)` from `partial_store_gradient` (gradient.py:63) is NOT reached by
 def gconst_raw(+ar: O.Arena, +v: O.Const) -> O.Found: O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{})
@@ -121,7 +108,7 @@ def gmul(+ar: O.Arena, x: U32, y: U32) -> O.Found: gnew(ar, O.OpsMUL{}, [x, y], 
 
 # `elementwise.py:74-76` defines `neg` as `alu(Ops.NEG)`, but by the time a gradient rule sees
 def gneg.go(+ar: O.Arena, x: U32) -> O.Found:
-  +m = gconst_raw(ar, k_fmone())
+  +m = gconst_raw(ar, O.CFloat{F32.neg(1.0)})
   gmul(O.Found.ar(m), x, O.Found.i(m))
 
 def gneg(+ar: O.Arena, x: U32) -> O.Found: gneg.go(ar, x)
@@ -166,8 +153,6 @@ def gdiv(+ar: O.Arena, x: U32, y: U32) -> O.Found:
 # --- 0. CAST -- gradient.py:67. `(ctx.cast(ret.src[0].dtype),)`
 def dt_of(m: Maybe<&2, S.Dt>) -> Maybe<&2, S.Dt>: m
 
-def gr_0.src(ar: O.Arena, self: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)
-
 def gr_0.fire(dt: S.Dt, +ar: O.Arena, ctx: U32) -> GRes:
   +f = gcast(ar, ctx, dt)
   fired([O.Found.i(f)], O.Found.ar(f))
@@ -178,7 +163,7 @@ def gr_0.pick(m: Maybe<&2, S.Dt>, +ar: O.Arena, +ctx: U32) -> GRes:
     case None{}: GSkip{}
 
 def gr_0.go(+ar: O.Arena, ctx: U32, +self: U32, +fx: F.Folded) -> GRes:
-  gr_0.pick(dt_of(F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), gr_0.src(ar, self))), ar, ctx)
+  gr_0.pick(dt_of(F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (self))), U32.to_nat(0)), 0))), ar, ctx)
 
 def gr_0(+ar: O.Arena, +ctx: U32, self: U32) -> GRes: gr_0.go(ar, ctx, self, F.folded(ar))
 
@@ -221,7 +206,7 @@ def gr_4(ar: O.Arena, +ctx: U32, +self: U32) -> GRes: gr_4.go(ar, ctx, self)
 
 # --- 5. SQRT -- gradient.py:72. `(ctx / (ret*2),)`
 def gr_5.go(+ar: O.Arena, ctx: U32, +ret: U32) -> GRes:
-  +c = gconst_raw(ar, k_ftwo())
+  +c = gconst_raw(ar, O.CFloat{2.0})
   +f1 = gmul(O.Found.ar(c), ret, O.Found.i(c))
   +f2 = gdiv(O.Found.ar(f1), ctx, O.Found.i(f1))
   fired([O.Found.i(f2)], O.Found.ar(f2))
@@ -241,14 +226,11 @@ def gr_9(ar: O.Arena, +ctx: U32, +self: U32) -> GRes: fired([ctx, ctx], ar)
 
 # --- 10. POW -- gradient.py:76-77.
 def gr_10.zero(+ar: O.Arena) -> O.Found: gconst_raw(ar, k_fzero())
-def gr_10.one(+ar: O.Arena) -> O.Found: gconst_raw(ar, k_fone())
-def gr_10.neginf(+ar: O.Arena) -> O.Found: gconst(ar, k_neginf())
-
 # `e.eq(0).where(e, e*b.pow(e-1))` -- gradient.py:77, read left to right. The `e *` is
 def gr_10.dx(+ar: O.Arena, +ctx: U32, +b: U32, +e: U32) -> O.Found:
   +z = gr_10.zero(ar)
   +n = geq(O.Found.ar(z), e, O.Found.i(z))
-  +q = gr_10.one(O.Found.ar(n))
+  +q = gconst_raw((O.Found.ar(n)), k_fone())
   +d = gsub(O.Found.ar(q), e, O.Found.i(q))
   +p = gpow(O.Found.ar(d), b, O.Found.i(d))
   +m = gmul(O.Found.ar(p), e, O.Found.i(p))
@@ -259,7 +241,7 @@ def gr_10.de(+ar: O.Arena, +ctx: U32, +b: U32, +e: U32, +ret: U32) -> O.Found:
   +z = gr_10.zero(ar)
   +q = geq(O.Found.ar(z), b, O.Found.i(z))
   +lt = gcmplt(O.Found.ar(q), e, O.Found.i(z))
-  +ni = gr_10.neginf(O.Found.ar(lt))
+  +ni = gconst((O.Found.ar(lt)), O.CFloat{F32.neg(F32.mul(1.0e30, 1.0e30))})
   +n = gwhere(O.Found.ar(ni), O.Found.i(lt), O.Found.i(ni), O.Found.i(z))
   +lg = glog2(O.Found.ar(n), b)
   +rb = gmul(O.Found.ar(lg), ret, O.Found.i(lg))
@@ -280,7 +262,7 @@ def gr_10(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
 def gr_11.inner(+ar: O.Arena, +ctx: U32, +x: U32, +y: U32) -> O.Found:
   +c = gcmplt(ar, x, y)
   +e = geq(O.Found.ar(c), x, y)
-  +hf = gconst_raw(O.Found.ar(e), k_fhalf())
+  +hf = gconst_raw(O.Found.ar(e), O.CFloat{0.5})
   +hm = gmul(O.Found.ar(hf), ctx, O.Found.i(hf))
   +zt = gconst_raw(O.Found.ar(hm), k_fzero())
   gwhere(O.Found.ar(zt), O.Found.i(e), O.Found.i(hm), O.Found.i(zt))
@@ -444,14 +426,12 @@ def gr_14.naxes.of(a: O.Arg) -> U32:
     case O.AReduce{rop, num_axes}: num_axes
     case _: 0
 
-def gr_14.naxes(+ar: O.Arena, +self: U32) -> U32: gr_14.naxes.of(O.Node.arg(O.Arena.node(ar, self)))
-
 # THE ACC DTYPE IS NOT AN ARBITRARY CHOICE (gradient.py:11): the TIE COUNT can overflow the
 def gr_14.max(+ar: O.Arena, +ctx: U32, +self: U32, +src: U32) -> GRes:
   +m0 = geq(ar, src, self)
   +m1 = gcast(O.Found.ar(m0), O.Found.i(m0), S.single())
   +cnt = gnew(O.Found.ar(m1), O.OpsREDUCE{}, [O.Found.i(m1)],
-              O.AReduce{O.OpsADD{}, gr_14.naxes(O.Found.ar(m1), self)})
+              O.AReduce{O.OpsADD{}, gr_14.naxes.of(O.Node.arg(O.Arena.node((O.Found.ar(m1)), (self))))})
   +q = gnew(O.Found.ar(cnt), O.OpsDIV{}, [O.Found.i(m1), O.Found.i(cnt)], O.ANone{})
   +g = gmul(O.Found.ar(q), O.Found.i(q), ctx)
   fired([O.Found.i(g)], O.Found.ar(g))
@@ -461,8 +441,6 @@ def gr_14.rop.of(a: O.Arg) -> O.Op:
     case O.AReduce{rop, num_axes}: rop
     case _: O.OpsADD{}
 
-def gr_14.rop(+ar: O.Arena, +self: U32) -> O.Op: gr_14.rop.of(O.Node.arg(O.Arena.node(ar, self)))
-
 def gr_14.go(rop: O.Op, +ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
   match rop:
     case O.OpsADD{}: gbcast(ar, ctx, gdims(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))
@@ -470,7 +448,7 @@ def gr_14.go(rop: O.Op, +ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
     case _: GSkip{}
 
 def gr_14(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
-  gr_14.go(gr_14.rop(ar, self), ar, ctx, self)
+  gr_14.go(gr_14.rop.of(O.Node.arg(O.Arena.node((ar), (self)))), ar, ctx, self)
 
 # --- 15. CONTIGUOUS_BACKWARD -- gradient.py:82. `(ctx.contiguous(),)`
 def gscalar.of(m: Maybe<&2, List<&2, U32>>) -> Bool:
@@ -505,8 +483,6 @@ def gr_12.go(+ar: O.Arena, +ctx: U32, +ret: U32) -> GRes:
 def gr_12(ar: O.Arena, +ctx: U32, +self: U32) -> GRes: gr_12.go(ar, ctx, self)
 
 # --- 13. WHERE -- gradient.py:81.
-def gr_15(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
-
 # --- 16. STAGE -- gradient.py:84. `(ctx,)`
 def gr_16(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([ctx], ar)
 
@@ -528,11 +504,7 @@ def gr_17(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
 def gr_18(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([ctx, 0], ar)
 
 # --- 19. PAD -- gradient.py:87.
-def gr_19(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
-
 # --- 20. SHRINK -- gradient.py:88.
-def gr_20(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
-
 # THE TABLE IS IN `.agents/slop/tables/mixin-gradient-780.md` -- --- 21. PERMUTE -- gradient.py:89. `(ctx.permute(argsort(ret.marg)),)`
 def gr_21_marg.go(+ar: O.Arena, ss: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
@@ -543,8 +515,6 @@ def gr_21_id.go(xs: List<&2, U32>, +i: U32, acc: Bool) -> Bool:
   match xs:
     case Nil{}: acc
     case h <> t: gr_21_id.go(t, U32.add(i, 1), Bool.and(acc, U32.is_eq(h, i)))
-
-def gr_21_is_id(xs: List<&2, U32>) -> Bool: gr_21_id.go(xs, 0, True{})
 
 # THE PERMUTE NODE: `ctx._mop(Ops.PERMUTE, arg=order_arg)` -- ops.py:799-815.  For a
 def gr_21.build(+ar: O.Arena, +ctx: U32, inv: List<&2, U32>) -> GRes:
@@ -559,19 +529,11 @@ def gr_21.pick(is_id: Bool, +ar: O.Arena, +ctx: U32, inv: List<&2, U32>) -> GRes
 
 def gr_21.go(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
   +inv = H.argsort_u32(gr_21_marg.go(ar, O.Node.src(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), Nil{}))
-  gr_21.pick(gr_21_is_id(inv), ar, ctx, inv)
-
-def gr_21(ar: O.Arena, ctx: U32, self: U32) -> GRes: gr_21.go(ar, ctx, self)
+  gr_21.pick(gr_21_id.go((inv), 0, True{}), ar, ctx, inv)
 
 # --- 23. STACK -- gradient.py:91. `tuple(ctx[i] for i in range(len(ret.src)))`
-def gr_22(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
-
 # --- 24. COPY -- gradient.py:90.
-def gr_23(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
-
 # --- 25. UNSHARD -- gradient.py:91. `ctx.shard(ret.device, ret.axis).src`
-def gr_24(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
-
 # --- 26. SINK -- gradient.py:94. `ctx.src`
 def gr_25(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes: fired(O.Node.src(O.Arena.node(ar, ctx)), ar)
 
@@ -579,8 +541,6 @@ def gr_25(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes: fired(O.Node.src(O.Arena
 def gr_26(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
 
 # --- 28. AFTER, ordering-only -- gradient.py:96-97.
-def gr_27(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
-
 # --- 29. AFTER, clone/assign -- gradient.py:101. `(None, ctx)`
 def gr_29_dest(ar: O.Arena, self: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)
 def gr_29_call(ar: O.Arena, self: U32) -> U32: Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)
@@ -597,14 +557,10 @@ def gr_28.pick(ok: Bool, ar: O.Arena, +ctx: U32) -> GRes:
 
 def gr_28.go(+ar: O.Arena, +ctx: U32, self: U32) -> GRes: gr_28.pick(gr_29_same(ar, self), ar, ctx)
 
-def gr_28(+ar: O.Arena, +ctx: U32, self: U32) -> GRes: gr_28.go(ar, ctx, self)
-
 # --- 30. AFTER, partial store -- gradient.py:100-101. `partial_store_gradient(ctx, dest, view)`
 def gr_29(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
 
 # --- 31. STORE -- gradient.py:104. `(None, ctx)`
-def gr_30(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([0, ctx], ar)
-
 # --- 32. BITCAST -- gradient.py:106. `(None,)`
 def gr_31(ar: O.Arena, ctx: U32, +self: U32) -> GRes: fired([0], ar)
 
@@ -660,22 +616,22 @@ def gr_dispatch.go(tag: U32, +ar: O.Arena, +ctx: U32, self: U32) -> GRes:
     case 12: gr_12(ar, ctx, self)
     case 13: gr_13(ar, ctx, self)
     case 14: gr_14(ar, ctx, self)
-    case 15: gr_15(ar, ctx, self)
+    case 15: GSkip{}
     case 16: gr_16(ar, ctx, self)
     case 17: gr_17(ar, ctx, self)
     case 18: gr_18(ar, ctx, self)
-    case 19: gr_19(ar, ctx, self)
-    case 20: gr_20(ar, ctx, self)
-    case 21: gr_21(ar, ctx, self)
-    case 22: gr_22(ar, ctx, self)
-    case 23: gr_23(ar, ctx, self)
-    case 24: gr_24(ar, ctx, self)
+    case 19: GSkip{}
+    case 20: GSkip{}
+    case 21: gr_21.go((ar), (ctx), (self))
+    case 22: GSkip{}
+    case 23: GSkip{}
+    case 24: GSkip{}
     case 25: gr_25(ar, ctx, self)
     case 26: gr_26(ar, ctx, self)
-    case 27: gr_27(ar, ctx, self)
-    case 28: gr_28(ar, ctx, self)
+    case 27: GSkip{}
+    case 28: gr_28.go((ar), (ctx), (self))
     case 29: gr_29(ar, ctx, self)
-    case 30: gr_30(ar, ctx, self)
+    case 30: fired([0, (ctx)], (ar))
     case 31: gr_31(ar, ctx, self)
     case _: GSkip{}
 
@@ -705,7 +661,7 @@ def gr_scan(+ts: O.PMEntrys, +ar: O.Arena, +ctx: U32, +self: U32,
             todo: List<&2, O.PMEntry>, acc: GRes) -> GRes:
   match todo:
     case Nil{}: acc
-    case e <> t: gr_scan(ts, ar, ctx, self, t, gs_keep(acc, gr_try(ar, ctx, self, e)))
+    case e <> t: gr_scan(ts, ar, ctx, self, t, gs_keep.go((acc), (gr_try(ar, ctx, self, e))))
 
 # `pm_gradient.rewrite(t0, ctx=grads[t0])` -- gradient.py:126. FIRST non-`None`, which
 def gr_rewrite(+ts: O.PMEntrys, +ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
@@ -773,9 +729,6 @@ def dw_walk.go(+ar: O.Arena, ns: List<&2, U32>, fs: List<&2, Bool>, +acc: List<&
     case +x <> t f <> u: dw_walk.go(ar, t, u, dw_walk.put(Bool.and(f, Bool.not(O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsDETACH{}))), acc, x))
     case _ _: acc
 
-def dw_walk(ar: O.Arena, +p: Itp, ns: List<&2, U32>, fs: List<&2, Bool>) -> List<&2, U32>:
-  dw_walk.go(ar, ns, fs, Nil{})
-
 type Deep is Data:
   Deep{itp: Itp, walk: List<&2, U32>}
 
@@ -784,7 +737,7 @@ def Deep.walk_of(d: Deep) -> List<&2, U32>:
     case Deep{itp, walk}: walk
 
 def Deep.fill(ar: O.Arena, +p: Itp) -> Deep:
-  Deep{p, dw_walk(ar, p, Itp.nodes_of(p), Itp.flags_of(p))}
+  Deep{p, dw_walk.go((ar), (Itp.nodes_of(p)), (Itp.flags_of(p)), Nil{})}
 
 def _deepwalk.vis(+ar: O.Arena, targets: List<&2, U32>, root: U32) -> Itp:
   dw_flags(ar, targets, O.UOp.toposort(O.Arena.budget(ar), ar, root), Itp{Nil{}, Nil{}})
@@ -937,12 +890,9 @@ def cg_edge.axes(inv: Bool, +a: List<&2, U32>, +b: List<&2, U32>, +s: CState, +k
       +r = cg_edge.rshp(O.eq_u32(a, gedge.drop.go(b, 0, axs, Nil{})), O.Found.ar(f), O.Found.i(f), a)
       cg_puts.put(CState.with_ar(s, O.Found.ar(r)), k, O.Found.i(r))
 
-def cg_edge.inv(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
-  U32.is_lt(U32.from_nat(List.length(&2, U32, b)), U32.from_nat(List.length(&2, U32, a)))
-
 def cg_edge.diff(d: Bool, +a: List<&2, U32>, +b: List<&2, U32>, +s: CState, +k: U32, +v: U32) -> CState:
   match d:
-    case True{}: cg_edge.axes(cg_edge.inv(a, b), a, b, s, k, v)
+    case True{}: cg_edge.axes(U32.is_lt(U32.from_nat(List.length(&2, U32, (b))), U32.from_nat(List.length(&2, U32, (a)))), a, b, s, k, v)
     case False{}: cg_puts.put(s, k, v)
 
 def cg_edge.eq(+a: List<&2, U32>, +b: List<&2, U32>, +s: CState, +k: U32, +v: U32) -> CState:

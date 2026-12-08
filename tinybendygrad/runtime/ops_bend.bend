@@ -121,26 +121,18 @@ def const_arg(+n: N) -> String:
   Bool.pick(String, N.isint(n), "c:" ++ N.arg(n), "f:" ++ N.arg(n))
 
 # :119 `f"k:sp:{u.arg}"`.
-def special_arg(+n: N) -> String: "k:sp:" ++ N.arg(n)
-
 # :125-127, read off `s = u.src[0]`.
-def idx_is_alu(+s: N) -> Bool: String.eq(N.addr(s), "ALU")
-def idx_is_bitcast(+s: N) -> Bool: String.eq(N.op(s), "BITCAST")
-
 def idx_scale(+us: List<&2, N>, +i: U32) -> U32:
   U32.div(N.sz(Ns.at(us, Ns.src0(us, i))), N.sz(Ns.at(us, Ns.src0(us, Ns.src0(us, i)))))
 
 # :126 the refusal, verbatim except for the shape repr the seam supplies.
-def idx_image_msg(+s: N) -> String:
-  "BEND v1 has no image addressing for INDEX over " ++ N.shape(s)
-
 # the whole INDEX/SHRINK arm :123-128.
 def idx_arg(+us: List<&2, N>, +i: U32) -> Res:
-  Bool.pick(Res, idx_is_alu(Ns.at(us, Ns.src0(us, i))), Res{True{}, "k:idx:0"},
+  Bool.pick(Res, String.eq(N.addr((Ns.at(us, Ns.src0(us, i)))), "ALU"), Res{True{}, "k:idx:0"},
     Bool.pick(Res, is_image_shape(N.ndim(Ns.at(us, Ns.src0(us, i))),
                                   N.last(Ns.at(us, Ns.src0(us, i)))),
-      Res{False{}, idx_image_msg(Ns.at(us, Ns.src0(us, i)))},
-      Bool.pick(Res, idx_is_bitcast(Ns.at(us, Ns.src0(us, i))),
+      Res{False{}, "BEND v1 has no image addressing for INDEX over " ++ N.shape((Ns.at(us, Ns.src0(us, i))))},
+      Bool.pick(Res, String.eq(N.op((Ns.at(us, Ns.src0(us, i)))), "BITCAST"),
         Res{True{}, "k:idx:" ++ U32.show(idx_scale(us, i))}, Res{True{}, "-"})))
 
 # :130 `return "-" if (n := wire_width(u)) == 1 else f"k:vec:{n}"`.
@@ -152,7 +144,7 @@ def wire_arg(+us: List<&2, N>, +i: U32) -> Res:
   Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 1), Res{True{}, buf_arg(Ns.at(us, i))},
     Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 2), Res{True{}, param_arg(Ns.at(us, i))},
       Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 3), Res{True{}, const_arg(Ns.at(us, i))},
-        Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 4), Res{True{}, special_arg(Ns.at(us, i))},
+        Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 4), Res{True{}, "k:sp:" ++ N.arg((Ns.at(us, i)))},
           Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 5), idx_arg(us, i),
             Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 6),
               Res{True{}, vec_arg(wire_width(Ns.at(us, i)))}, Res{True{}, "-"}))))))
@@ -175,23 +167,18 @@ def Res.ok(r: Res) -> Bool:
   match r:
     case Res{ok, s}: ok
 
-def Ns.binds_buffer(us: List<&2, N>, i: U32) -> Bool: is_buf(Res.s(wire_arg(us, i)))
-
 def count_bufs(+us: List<&2, N>, +rest: List<&2, N>, +i: U32, +acc: U32) -> U32:
   match rest:
     case Nil{}:
       acc
     case n <> t:
       count_bufs(us, t, U32.add(i, 1),
-        U32.add(acc, Bool.to_u32(Ns.binds_buffer(us, i))))
+        U32.add(acc, Bool.to_u32(is_buf(Res.s(wire_arg((us), (i)))))))
 
 def src_text.go(+xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: List.reverse(&2, String, acc)
     case x <> t: src_text.go(t, List.append(&2, String, [U32.show(x)], acc))
-
-def src_text(+xs: List<&2, U32>) -> String:
-  String.join(src_text.go(xs, Nil{}), " ")
 
 def notin_msg(+us: List<&2, N>, i: U32, s: U32) -> String:
   N.op(Ns.at(us, i)) ++ " reads " ++ N.op(Ns.at(us, s))
@@ -220,15 +207,13 @@ def line_text(+us: List<&2, N>, +i: U32) -> Res:
     Bool.pick(Res, Res.ok(wire_arg(us, i)),
       Res{True{}, rstrip1(String.concat([U32.show(i), ": ", N.op(Ns.at(us, i)),
         " ", Res.s(wire_dtype(N.dt(Ns.at(us, i)), N.op(Ns.at(us, i)))), " ",
-        Res.s(wire_arg(us, i)), " ", src_text(N.srcs(Ns.at(us, i)))]))},
+        Res.s(wire_arg(us, i)), " ", String.join(src_text.go((N.srcs(Ns.at(us, i))), Nil{}), " ")]))},
       Res{False{}, Res.s(wire_arg(us, i))}),
     wire_dtype(N.dt(Ns.at(us, i)), N.op(Ns.at(us, i))))
 
 def header(+us: List<&2, N>) -> String:
   String.concat(["bendexec1 ", U32.show(Ns.n(us)), " ",
     U32.show(count_bufs(us, us, 1, 0))])
-
-def line_of(+us: List<&2, N>, +i: U32) -> String: Res.s(line_text(us, i))
 
 def lines.go(+us: List<&2, N>, +rest: List<&2, N>, +i: U32,
              +acc: List<&2, String>) -> Res:
@@ -238,7 +223,7 @@ def lines.go(+us: List<&2, N>, +rest: List<&2, N>, +i: U32,
       Bool.pick(Res, Res.ok(check_srcs(us, i, N.srcs(n), U32.sub(i, 1))),
         Bool.pick(Res, Res.ok(line_text(us, i)),
           lines.go(us, t, U32.add(i, 1),
-            List.append(&2, String, acc, [line_of(us, i)])),
+            List.append(&2, String, acc, [Res.s(line_text((us), (i)))])),
           line_text(us, i)),
         check_srcs(us, i, N.srcs(n), U32.sub(i, 1)))
 
@@ -295,9 +280,6 @@ def fld1(xs: List<&2, String>) -> String:
 
 def fld2(xs: List<&2, String>) -> String:
   Maybe.default(&2, String, List.get(&2, String, xs, 2n), "")
-
-def fld3(xs: List<&2, String>) -> String:
-  Maybe.default(&2, String, List.get(&2, String, xs, 3n), "")
 
 def take_nat(+xs: List<&2, String>, n: Nat) -> List<&2, String>:
   match xs n:
@@ -370,7 +352,7 @@ def drop4(xs: List<&2, U32>) -> List<&2, U32>: drop_nat(xs, 4n)
 def words(s: String) -> List<&2, String>: String.split(s, ' ')
 
 def one_line.of(+ws: List<&2, String>) -> Line:
-  Line.of(fld1(ws), fld2(ws), fld3(ws), drop4(map_dec(ws)))
+  Line.of(fld1(ws), fld2(ws), Maybe.default(&2, String, List.get(&2, String, (ws), 3n), ""), drop4(map_dec(ws)))
 
 def one_line(s: String) -> Line: one_line.of(words(s))
 
@@ -382,9 +364,6 @@ def parse_body(+body: List<&2, String>, n: Nat, +acc: List<&2, Line>) -> List<&2
       parse_body(t, Nat.sub(n, 1n), List.append(&2, Line, [one_line(h)], acc))
 
 def first_line(+src: String) -> String: String.join(take1(split_all(src)), "")
-
-def bad_head(head: String) -> String:
-  "BEND packet must start with bendexec1, got '" ++ head ++ "'"
 
 def drop_head(xs: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -402,7 +381,7 @@ def parse_ok(+src: String) -> Pkt:
 
 def parse(+src: String) -> Pkt:
   Bool.pick(Pkt, String.starts_with(first_line(src), "bendexec1 "),
-    parse_ok(src), Pkt.of(False{}, bad_head(first_line(src)), 0, Nil{}))
+    parse_ok(src), Pkt.of(False{}, "BEND packet must start with bendexec1, got '" ++ (first_line(src)) ++ "'", 0, Nil{}))
 
 
 type Prog is Data:
@@ -443,13 +422,11 @@ def ls_src0(+ls: List<&2, Line>, i: Nat) -> Nat:
   U32.to_nat(src_head(Line.srcs(ls_at(ls, i))))
 
 # :208 `while self.uops[b].op in {"INDEX", "SHRINK", "BITCAST", "AFTER", "STACK"}`
-def chain5(op: String) -> Bool: String.eq(op, "STACK")
-
 def is_chain(+op: String) -> Bool:
   Bool.or(String.eq(op, "INDEX"),
     Bool.or(String.eq(op, "SHRINK"),
       Bool.or(String.eq(op, "BITCAST"),
-        Bool.or(String.eq(op, "AFTER"), chain5(op)))))
+        Bool.or(String.eq(op, "AFTER"), String.eq((op), "STACK")))))
 
 def bases.go(+ls: List<&2, Line>, +j: U32, +last: U32, +acc: List<&2, U32>, +c: Bool) -> List<&2, U32>:
   match ls:
@@ -479,11 +456,8 @@ def chase.go(+fuel: Nat, +ls: List<&2, Line>, +b: Nat, +go_: Bool) -> Nat:
       Bool.pick(Nat, Bool.not(go_), b, chase.go(p, ls, chase.at(ls, b),
         is_chain(Line.op(ls_at(ls, chase.at(ls, b))))))
 
-def chase_len(ls: List<&2, Line>) -> Nat:
-  Nat.add(List.length(&2, Line, ls), 1n)
-
 def chase(+ls: List<&2, Line>, +b: Nat) -> Nat:
-  chase.go(chase_len(ls), ls, b, is_chain(Line.op(ls_at(ls, b))))
+  chase.go(Nat.add(List.length(&2, Line, (ls)), 1n), ls, b, is_chain(Line.op(ls_at(ls, b))))
 
 def store_base.of(+ls: List<&2, Line>, i: Nat) -> U32:
   U32.from_nat(chase(ls, Nat.sub(ls_src0(ls, i), 1n)))
@@ -590,8 +564,6 @@ def warp1_msg(+l: Launch) -> String:
     ", ", U32.show(Lc.ly(l)), ", ", U32.show(Lc.lz(l)), ")"])
 
 # :226 `if len(out) != self.nbufs`
-def nbufs_bad(+p: Prog, +l: Launch) -> Bool: U32.is_ne(Lc.nout(l), Prog.nbufs(p))
-
 # ONE step. `raise_` is true for the three refusals; `msg` is what it says.
 type Step is Data:
   Step{name: String, msg: String, raise_: Bool}
@@ -648,8 +620,6 @@ def backs.go(+xs: List<&2, U32>, +acc: List<&2, Step>) -> List<&2, Step>:
       backs.go(t, List.append(&2, Step, acc,
         [St.of(String.concat(["back ", U32.show(x)]), "", False{})]))
 
-def backs(+xs: List<&2, U32>) -> List<&2, Step>: backs.go(xs, Nil{})
-
 def steps(+sts: List<&2, Step>, +tl: List<&2, Step>) -> List<&2, Step>:
   match sts:
     case Nil{}:
@@ -666,8 +636,8 @@ def prog.steps(+p: Prog, +l: Launch) -> List<&2, Step>:
       U32.is_ne(Lc.rc(l), 0)),
     St.of("out", "", False{}),
     St.of("RAISE nbufs", "BEND executor wrote " ++ U32.show(Lc.nout(l))
-      ++ " buffers, the packet had " ++ U32.show(Prog.nbufs(p)), nbufs_bad(p, l))],
-    backs(Prog.out_bufs(p)))
+      ++ " buffers, the packet had " ++ U32.show(Prog.nbufs(p)), U32.is_ne(Lc.nout((l)), Prog.nbufs((p))))],
+    backs.go((Prog.out_bufs(p)), Nil{}))
 
 type Dev is Data:
   Dev{name: String, has_local: Bool}
@@ -737,17 +707,12 @@ def hexdig_val(+c: U32) -> U32:
 def hexdig.chr(+v: U32) -> U32:
   Bool.pick(U32, U32.is_lt(v, 10), U32.add(v, 48), U32.add(v, 87))
 
-def hex.fin(acc: List<&2, U32>) -> List<&2, U32>: acc
-
-def hex.acc(+pend: U32, +c: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, acc, [U32.add(U32.mul(hexdig_val(pend), 16), hexdig_val(c))])
-
 def hexdec.go(+cs: List<&2, Char>, +pend: U32, +live: Bool,
               +acc: List<&2, U32>) -> List<&2, U32>:
   match cs live:
-    case Nil{} _: hex.fin(acc)
+    case Nil{} _: (acc)
     case h <> t True{}:
-      hexdec.go(t, 0, False{}, hex.acc(pend, Char.to_u32(h), acc))
+      hexdec.go(t, 0, False{}, List.append(&2, U32, (acc), [U32.add(U32.mul(hexdig_val((pend)), 16), hexdig_val((Char.to_u32(h))))]))
     case h <> t False{}:
       hexdec.go(t, Char.to_u32(h), True{}, acc)
 

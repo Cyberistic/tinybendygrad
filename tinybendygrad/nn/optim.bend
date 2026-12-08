@@ -100,11 +100,6 @@ def op_acc(params: List<&2, T.Tensor>) -> List<&2, U32>:
   op_acc.go(params, [0])
 
 # `if self.fused: self.pos_params = ...` (optim.py:22) -- the attribute only EXISTS
-def op_pos.of(fused: Bool, params: List<&2, T.Tensor>) -> List<&2, U32>:
-  match fused:
-    case True{}: op_acc(params)
-    case False{}: Nil{}
-
 # `if lr < 0: raise ValueError(f"Invalid learning rate: {lr}")` (optim.py:12).
 
 # `self.param_dtype = to_dtype(getenv("OPTIM_DTYPE", "float32"))` (optim.py:17).
@@ -188,7 +183,7 @@ def op_new(+params: List<&2, T.Tensor>, dev: Maybe<&2, S.Dev>, pdt: Maybe<&1, S.
     op_filter.of(True{}, params), op_filter.of(False{}, params),
     Maybe.default(&2, S.Dev, dev, S.D1{0}),
     Maybe.default(&1, S.Dt, pdt, DT.least_upper_dtypes([dflt, S.single()])),
-    fused, lr, op_pos.of(fused, params),
+    fused, lr, H.if_lazy(&2, List<&2, U32>, (fused), u => op_acc((params)), u => Nil{}),
     b, b1, b2, eps, wd, lam, b1_t, b2_t, m, v,
     mom, ns_steps, ns_coeffs, nesterov, classic, pre_wd, tcoef})
 
@@ -274,18 +269,13 @@ def op_cast(+t: T.Tensor, dt: S.Dt) -> T.Tensor:
 # `LARS._step` -- optim.py:109-129, in SOURCE ORDER. Eight `if`s in Python and each
 
 # THE SUM HAS NO AXIS (reduce.py:20), so the axis list is EVERY axis, derived from the
-def op_ndim.of(m: Maybe<&2, List<&2, O.Sint>>) -> Nat:
-  match m:
-    case Some{ds}: List.length(&2, O.Sint, ds)
-    case None{}: 0n
-
 def op_axes.go(+n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+p: op_axes.go(p, List.append(&2, U32, acc, [U32.from_nat(n)]))
 
 def op_sum(+ar: O.Arena, +a: U32) -> T.Tensor:
-  T.tn_alu.put(T.tn_rop(ar, a, O.OpsADD{}, op_axes.go(op_ndim.of(T.tn_dims(T.tn_wrap_uop(ar, a))), Nil{})))
+  T.tn_alu.put(T.tn_rop(ar, a, O.OpsADD{}, op_axes.go(H.when_some(&2, &2, List<&2, O.Sint>, Nat, (T.tn_dims(T.tn_wrap_uop(ar, a))), ds => List.length(&2, O.Sint, ds), 0n), Nil{})))
 
 # `r1 = t.detach().square().sum().sqrt()` -- optim.py:113. `square` is elementwise.py:575,
 def op_normsq(+a: T.Tensor) -> T.Tensor:

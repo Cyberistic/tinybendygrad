@@ -133,11 +133,10 @@ def cifar_test() -> String: "cifar-10-batches-bin/test_batch.bin"
 
 def CIFAR_NBATCH() -> U32: U32.from_nat(List.length(&2, String, cifar_batches()))
 
-def CIFAR_BATCH_ROWS() -> U32: 10000
 def CIFAR_TEST_ROWS() -> U32: 10000
 
 def cifar_train_bytes() -> U32:
-  U32.mul(U32.mul(CIFAR_NBATCH(), CIFAR_BATCH_ROWS()), CIFAR_ROW())
+  U32.mul(U32.mul(CIFAR_NBATCH(), 10000), CIFAR_ROW())
 
 def cifar_test_bytes() -> U32: U32.mul(CIFAR_TEST_ROWS(), CIFAR_ROW())
 

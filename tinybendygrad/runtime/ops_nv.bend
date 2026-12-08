@@ -101,19 +101,12 @@ def dev.iface_filtered_n(want_mock: Bool) -> U32:
 
 # THE DRIVER VERSION. `nvdriver.py:208` ANSWERS
 
-def arch_low.at(v: U32, hexish: Bool) -> U32:
-  match hexish:
-    case True{}: U32.shrn(v, 4n)
-    case False{}: v
-
 def arch_low(+sm: U32) -> U32:
-  arch_low.at(U32.and(sm, 255), U32.is_gt(U32.and(sm, 255), 15))
+  H.if_lazy(&2, U32, (U32.is_gt(U32.and(sm, 255), 15)), u => U32.shrn((U32.and(sm, 255)), 4n), u => (U32.and(sm, 255)))
 
 # the HIGH digit: `(sm_version>>8)&0xff`.
-def arch_high(sm: U32) -> U32: U32.and(U32.shrn(sm, 8n), 255)
-
 def arch_of(+sm: U32) -> String:
-  Bool.pick(String, U32.is_eq(sm, 2564), "sm_120", String.concat(["sm_", U32.show(arch_high(sm)), U32.show(arch_low(sm))]))
+  Bool.pick(String, U32.is_eq(sm, 2564), "sm_120", String.concat(["sm_", U32.show(U32.and(U32.shrn((sm), 8n), 255)), U32.show(arch_low(sm))]))
 
 def sass_of(+sm: U32) -> U32:
   U32.or(U32.shrn(U32.and(sm, 3840), 4n), U32.and(sm, 15))
@@ -149,11 +142,8 @@ def iface.alt(ix: U32) -> U32:
     case 10: 53168
     case _: 0
 
-def iface.ladder3(ix: U32, +tail: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, [iface.want(ix)], tail)
-
 def iface.ladder(+ix: U32) -> List<&2, U32>:
-  iface.ladder3(ix, List.append(&2, U32, Bool.pick(List<&2, U32>, U32.is_eq(ix, 3), [51648], Nil{}), [iface.alt(ix)]))
+  List.append(&2, U32, [iface.want((ix))], (List.append(&2, U32, Bool.pick(List<&2, U32>, U32.is_eq(ix, 3), [51648], Nil{}), [iface.alt(ix)])))
 
 type Hav is Data:
   Hav{m: U32}
@@ -307,11 +297,10 @@ def nvm.emit(subc: U32, mthd: U32, nvals: U32, typ: U32, ws: List<&2, U32>,
 
 def flags.term(v: U32, lo: U32) -> U32: U32.shln(v, U32.to_nat(lo))
 
-def flags.or(a: U32, b: U32) -> U32: U32.or(a, b)
 def flags.go(terms: List<&2, U32>, acc: U32) -> U32:
   match terms:
     case Nil{}: acc
-    case x <> t: flags.go(t, flags.or(acc, x))
+    case x <> t: flags.go(t, U32.or((acc), (x)))
 
 def flags.wait() -> U32:
   flags.go([flags.term(1, 24),
@@ -332,11 +321,8 @@ def flags.dma_sem(typ: U32) -> U32:
   flags.go([flags.term(1, 2),
             flags.term(typ, 3)], 0)
 
-def hilo.hi(x: H.I64) -> U32: H.hi32(x)
-def hilo.lo(x: H.I64) -> U32: H.lo32(x)
-
 def hilo.pair(+x: H.I64) -> List<&2, U32>:
-  [hilo.hi(x), hilo.lo(x)]
+  [H.hi32((x)), H.lo32((x))]
 
 def nvm.weights(ws: List<&2, U32>, acc: U32) -> U32:
   match ws:

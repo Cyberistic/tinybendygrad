@@ -32,18 +32,8 @@ def has_range(m: Maybe<&2, O.PyRange>) -> Bool:
   match m:
     case Some{_}: True{}
     case _: False{}
-def bl_u.go(b: Bool, t: U32, f: U32) -> U32:
-  match b:
-    case True{}: t
-    case False{}: f
-
-def bl_t.go(b: Bool, t: List<&2, U32>, f: List<&2, U32>) -> List<&2, U32>:
-  match b:
-    case True{}: t
-    case False{}: f
-
 def bl_t(b: Bool, t: List<&2, U32>, f: List<&2, U32>) -> List<&2, U32>:
-  bl_t.go(b, t, f)
+  H.if_lazy(&2, List<&2, U32>, (b), u => (t), u => (f))
 
 # `call.body` -- ops.py:565, which realize.py reads on lines 22, 39, 48, 58, 76,
 type PArg is Data:
@@ -166,15 +156,10 @@ def rz_replace_arg(+ar: O.Arena, +self: U32, arg: O.Arg) -> O.Found:
   O.UOp.new(ar, O.Node.op(O.Arena.node(ar, self)), O.Node.src(O.Arena.node(ar, self)), arg, O.Node.tag(O.Arena.node(ar, self)))
 
 # `bound.get(p.expr, ...)` -- realize.py:18 AT THE PIN. Python's `dict.get` returns the
-def rz_find.got(hit: Bool, b: Bnd, acc: Maybe<&2, Bnd>) -> Maybe<&2, Bnd>:
-  match hit:
-    case True{}: Some{b}
-    case False{}: acc
-
 def rz_find.walk(+nm: String, t: List<&2, Bnd>, acc: Maybe<&2, Bnd>) -> Maybe<&2, Bnd>:
   match t:
     case Nil{}: acc
-    case +b <> u: rz_find.walk(nm, u, rz_find.got(String.eq(Bnd.nm(b), nm), b, acc))
+    case +b <> u: rz_find.walk(nm, u, H.if_lazy(&2, Maybe<&2, Bnd>, (String.eq(Bnd.nm(b), nm)), u => Some{(b)}, u => (acc)))
 
 # `UOp.const(s.arg.val)` -- realize.py:18, minted at the one moment the map is
 # `self.arg.params` -- THE PIN'S `ProgramInfo.params`, WHICH IS `ops.py:1346`'s THIRD
@@ -396,14 +381,9 @@ def gk_dev(m: Maybe<&2, S.Dev>) -> List<&2, U32>:
 def gk_dev.of(src1: U32, +ar: O.Arena) -> List<&2, U32>:
   gk_dev(PArg.dev(PArg.of(O.Node.arg(O.Arena.node(ar, src1)))))
 
-def gk_body.cf(is_v: Bool, src1: U32, +ar: O.Arena) -> List<&2, U32>:
-  match is_v:
-    case True{}: Nil{}
-    case False{}: gk_dev.of(src1, ar)
-
 def gk_body(op: O.Op, a: O.Arg, src1: U32, +ar: O.Arena) -> List<&2, U32>:
   match op:
-    case O.OpsNATIVE{}: gk_body.cf(arg_is_validate(a), src1, ar)
+    case O.OpsNATIVE{}: H.if_lazy(&2, List<&2, U32>, (arg_is_validate(a)), u => Nil{}, u => gk_dev.of((src1), (ar)))
     case _: gk_dev.of(src1, ar)
 
 def get_call_kernels(+ar: O.Arena, +call: U32) -> List<&2, U32>:
@@ -677,13 +657,8 @@ def gcc_prog_bin.of(n: U32, +ast: U32, +ar: O.Arena) -> Bool:
     case _: O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, ast)), U32.to_nat((U32.sub(n, 1) : U32))), 0))), O.OpsBINARY{})
 
 # THE SECOND DISJUNCT of realize.py:228-230, on the AST and not on the CALL, so
-def gcc_pick.bin.go(is_bin: Bool, +ast: U32) -> Maybe<&2, U32>:
-  match is_bin:
-    case True{}: None{}
-    case False{}: Some{ast}
-
 def gcc_pick.bin(+ar: O.Arena, +ast: U32) -> Maybe<&2, U32>:
-  gcc_pick.bin.go(gcc_prog_bin.of(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, ast)))), ast, ar), ast)
+  H.if_lazy(&2, Maybe<&2, U32>, (gcc_prog_bin.of(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, ast)))), ast, ar)), u => None{}, u => Some{(ast)})
 
 def gcc_pick.prog.go(op: O.Op, +ar: O.Arena, +ast: U32) -> Maybe<&2, U32>:
   match op:
@@ -908,7 +883,7 @@ def beam_rewrite(+ar: O.Arena, +self: U32) -> O.Verdict:
   rz_fire(rz_claim(O.PMEntrys{[O.PMEntry{0, [O.OpsCALL{}], Nil{}}]}, ar, self), beam_0(ar, self))
 
 def bl_of(b: Bool) -> U32:
-  bl_u.go(b, 1, 0)
+  H.if_lazy(&2, U32, (b), u => (1), u => (0))
 
 # --- the entry count over a compiled table.
 # --- realize.py:15 `get_call_arg_uops`
@@ -1009,13 +984,8 @@ def rz_lookup.go(+map: List<&2, RZPair>, +k: U32) -> Maybe<&2, U32>:
       Bool.pick(Maybe<&2, U32>, U32.is_eq(b, k), Some{v}, rz_lookup.go(t, k))
 
 # `tensor_map.get(s, s)` (`tinygrad/tensor.py:183`).
-def rz_get.of(m: Maybe<&2, U32>, s: U32) -> U32:
-  match m:
-    case Some{v}: v
-    case None{}: s
-
 def rz_get(+map: List<&2, RZPair>, +s: U32) -> U32:
-  rz_get.of(rz_lookup.go(map, s), s)
+  Maybe.default(&2, U32, (rz_lookup.go(map, s)), (s))
 
 # THE SUBSTITUTED SRCS.
 def rz_srcs.go(+map: List<&2, RZPair>, ss: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:

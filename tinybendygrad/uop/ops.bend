@@ -1396,9 +1396,6 @@ def UOp.of.intern(+ar: Arena, +want: Node) -> U32:
 def UOp.of.shp(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag, +depth: U32) -> U32:
   UOp.of.intern(ar, Node{op, src, arg, tag, depth, Ops.value(op)})
 
-def UOp.of(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag) -> U32:
-  UOp.of.shp(ar, op, src, arg, tag, 0)
-
 def eq_op_list(xs: List<&2, Op>, ys: List<&2, Op>) -> Bool:
   match xs:
     case Nil{}:
@@ -1513,9 +1510,6 @@ def pintern.find(us: List<&2, UPat>, +k: U32, +want: UPat) -> Maybe<&2, U32>:
     case u <> t:
       pintern.find.pick(eq_upat(u, want), k, pintern.find(t, U32.add(k, 1), want))
 
-def pintern.put(+pat: Pat, +want: UPat) -> Pat:
-  Pat{List.append(&2, UPat, Pat.upats(pat), [want])}
-
 type Metadata is Data:
   Metadata{name: String, backward: Bool}
 
@@ -1533,7 +1527,7 @@ def Found.i(f: Found) -> U32:
     case Found{ar, i}: i
 
 def UOp.new.of(+ar: Arena, +made: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag) -> Found:
-  Found{made, UOp.of(made, op, src, arg, tag)}
+  Found{made, UOp.of.shp((made), (op), (src), (arg), (tag), 0)}
 
 def UOp.new(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag) -> Found:
   UOp.new.of(ar, UOp.make(ar, op, src, arg, tag), op, src, arg, tag)
@@ -1556,16 +1550,13 @@ def Merge.remap.go(+map: List<&2, U32>, src: List<&2, U32>, +acc: List<&2, U32>)
       Merge.remap.go(map, t, List.append(&2, U32, acc,
         [Maybe.default(&2, U32, List.get(&2, U32, map, U32.to_nat(h)), 0)]))
 
-def Merge.remap(+map: List<&2, U32>, src: List<&2, U32>) -> List<&2, U32>:
-  Merge.remap.go(map, src, Nil{})
-
 def Merge.go(nodes: List<&2, Node>, +ar: Arena, +map: List<&2, U32>) -> Merge:
   match nodes:
     case Nil{}: Merge{ar, map}
     case h <> t:
       match h:
         case Node{op, src, arg, tag, _, _}:
-          +f = UOp.new(ar, op, Merge.remap(map, src), arg, tag)
+          +f = UOp.new(ar, op, Merge.remap.go((map), (src), Nil{}), arg, tag)
           Merge.go(t, Found.ar(f), List.append(&2, U32, map, [Found.i(f)]))
 
 def UOp.new.shp.of(+ar: Arena, +made: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag, +depth: U32) -> Found:
@@ -1760,9 +1751,6 @@ type Frame is Data:
 type Topo is Data:
   Topo{cache: List<&2, U32>, stack: List<&2, Frame>, calls: Bool}
 
-def Topo.empty() -> Topo:
-  Topo{Nil{}, Nil{}, True{}}
-
 def Topo.cache_add(n: U32, t: Topo) -> Topo:
   match t:
     case Topo{cache, stack, calls}: Topo{n <> cache, stack, calls}
@@ -1818,11 +1806,8 @@ def Arena.edges.go(ns: List<&2, Node>, acc: U32) -> U32:
     case Nil{}: acc
     case nd <> t: Arena.edges.go(t, U32.add(acc, U32.add(0, U32.from_nat(List.length(&2, U32, Node.src(nd))))))
 
-def Arena.edges(ar: Arena) -> U32:
-  Arena.edges.go(Arena.rev(ar), 0)
-
 def Arena.budget(+ar: Arena) -> Nat:
-  U32.to_nat(U32.add(Arena.n(ar), Arena.edges(ar)))
+  U32.to_nat(U32.add(Arena.n(ar), Arena.edges.go(Arena.rev((ar)), 0)))
 
 def toposort(fuel: Nat, +ar: Arena, t: Topo) -> List<&2, U32>:
   match fuel:
@@ -1830,7 +1815,7 @@ def toposort(fuel: Nat, +ar: Arena, t: Topo) -> List<&2, U32>:
     case 1n+p: toposort(p, ar, Topo.step(ar, t))
 
 def UOp.toposort(fuel: Nat, +ar: Arena, self: U32) -> List<&2, U32>:
-  toposort(fuel, ar, Topo.push(ar, self, Topo.empty()))
+  toposort(fuel, ar, Topo.push(ar, self, Topo{Nil{}, Nil{}, True{}}))
 
 # the backward slice -- ops.py:280, :286, :289. three defs, one walk.
 def bsl.go(+self: U32, xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
@@ -1923,16 +1908,10 @@ def op_of.of(hit: Maybe<&2, UPat>) -> Maybe<&2, List<&2, Op>>:
 def op_of(+pat: Pat, k: U32) -> Maybe<&2, List<&2, Op>>:
   op_of.of(List.get(&2, UPat, Pat.upats(pat), U32.to_nat(k)))
 
-def single_op(+pat: Pat, k: U32) -> Maybe<&2, Op>:
-  single_op.of(op_of(pat, k))
-
-def early.step(+pat: Pat, k: U32, rest: List<&2, Op>) -> List<&2, Op>:
-  early.step.of(single_op(pat, k), rest)
-
 def early.scan(+pat: Pat, ks: List<&2, U32>) -> List<&2, Op>:
   match ks:
     case Nil{}: Nil{}
-    case k <> t: early.step(pat, k, early.scan(pat, t))
+    case k <> t: early.step.of(single_op.of(op_of(((pat)), ((k)))), (early.scan(pat, t)))
 
 def early.alts(+pat: Pat, alts: List<&2, UpAlt>) -> List<&2, Op>:
   match alts:
@@ -1955,7 +1934,7 @@ def early_of(+pat: Pat, s: SrcArg, custom: Maybe<&2, List<&2, Op>>, alts: List<&
 
 # `named` -- ops.py:1485. Every field is carried across, and `not
 def UPat.of.miss(+pat: Pat, want: UPat) -> PatFound:
-  PatFound{pintern.put(pat, want), U32.from_nat(List.length(&2, UPat, Pat.upats(pat)))}
+  PatFound{Pat{List.append(&2, UPat, Pat.upats((pat)), [(want)])}, U32.from_nat(List.length(&2, UPat, Pat.upats(pat)))}
 
 def UPat.of.hit(hit: Maybe<&2, U32>, +pat: Pat, +want: UPat) -> PatFound:
   match hit:
@@ -2027,24 +2006,18 @@ def last_md.of(hit: Maybe<&2, UPat>) -> Maybe<&2, List<&2, S.Dt>>:
     case Some{u}: UPat.match_dtype(u)
     case None{}: None{}
 
-def last_md(pat: Pat, other: U32) -> Maybe<&2, List<&2, S.Dt>>:
-  last_md.of(List.get(&2, UPat, Pat.upats(pat), U32.to_nat(other)))
-
 def UPat.alu.dt.of(cmp: Bool, pat: Pat, other: U32) -> Maybe<&2, List<&2, S.Dt>>:
   match cmp:
     case True{}: Some{[S.boolean()]}
-    case False{}: last_md(pat, other)
+    case False{}: last_md.of(List.get(&2, UPat, Pat.upats((pat)), U32.to_nat((other))))
 def is_cmp(+op: Op) -> Bool:
   Bool.or(U32.is_eq(Ops.value(op), Ops.value(OpsCMPLT{})),
           U32.is_eq(Ops.value(op), Ops.value(OpsCMPNE{})))
 
-def UPat.alu.dt(+pat: Pat, +k: U32, other: U32, op: Op) -> Maybe<&2, List<&2, S.Dt>>:
-  UPat.alu.dt.of(is_cmp(op), pat, other)
-
 def UPat.alu.put(+pat: Pat, u: UPat, +op: Op, +k: U32, +other: U32) -> PatFound:
   match u:
     case UPat{_, _, _, _, _, _, _, _, _, _}: UPat.alu.src(
-      pat, UPat.alu.dt(pat, k, other, op), op, k, other)
+      pat, UPat.alu.dt.of(is_cmp((op)), (pat), (other)), op, k, other)
 
 def UPat.alu.of(hit: Maybe<&2, UPat>, op: Op, +k: U32, +other: U32, pat: Pat) -> PatFound:
   match hit:
@@ -2140,8 +2113,6 @@ def pm_early.go(+have: List<&2, Op>, rej: List<&2, Op>) -> Bool:
     case Nil{}: True{}
     case o <> t: Bool.and(op_in(have, o), pm_early.go(have, t))
 # `ler` is ops.py:1607's `{u.op for u in uop.src}`, so it is a FOLD OVER THE SRC
-def pm_ler.put(x: List<&2, Op>) -> List<&2, Op>:
-  x
 def pm_ler.fold(ns: List<&2, Nat>, +ar: Arena, +self: U32, acc: List<&2, Op>) -> List<&2, Op>:
   match ns:
     case Nil{}: acc
@@ -2149,7 +2120,7 @@ def pm_ler.fold(ns: List<&2, Nat>, +ar: Arena, +self: U32, acc: List<&2, Op>) ->
       List.append(&2, Op, acc, [Node.op(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(U32.from_nat(n))), 0)))]))
 
 def pm_ler(+ar: Arena, +self: U32) -> List<&2, Op>:
-  pm_ler.put(pm_ler.fold(List.range(U32.to_nat(U32.from_nat(List.length(&2, U32, Node.src(Arena.node(ar, self)))))), ar, self, Nil{}))
+  (pm_ler.fold(List.range(U32.to_nat(U32.from_nat(List.length(&2, U32, Node.src(Arena.node(ar, self)))))), ar, self, Nil{}))
 
 def pm_early(ts: PMEntrys, ar: Arena, self: U32, rej: List<&2, Op>) -> Bool:
   pm_early.go(pm_ler(ar, self), rej)
@@ -2252,15 +2223,6 @@ def CTX.at(+ctx: CTX, n: Nat, +self: U32) -> Maybe<&2, U32>:
     case CNodes{m}: CTX.at_node(m, self)
     case CCallify{c}: None{}
 
-def pm_r_sink_m(+ctx: CTX, ar: Arena, self: U32) -> Maybe<&2, U32>:
-  Some{self}
-
-def pm_r_cast_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  Some{self}
-
-def pm_r_noop_m(+ctx: CTX, ar: Arena, self: U32) -> Maybe<&2, U32>:
-  Some{Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0)}
-
 def pm_r_param_m.slot(arg: Arg) -> U32:
   match arg:
     case AParam{pa}: ParamArg.slot(pa)
@@ -2273,9 +2235,6 @@ def pm_r_param_m.go(slot: U32, +ctx: CTX) -> Maybe<&2, U32>:
     case _ CArgs{xs}: None{}
     case _ CNodes{m}: None{}
     case _ CCallify{c}: None{}
-
-def pm_r_param_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  pm_r_param_m.go(pm_r_param_m.slot(Node.arg(Arena.node(ar, self))), ctx)
 
 def pm_r_alloc_m.at.go(xs: List<&2, U32>, n: Nat) -> Maybe<&2, U32>:
   match xs:
@@ -2290,9 +2249,6 @@ def pm_r_alloc_m.at(+ctx: CTX, n: Nat) -> Maybe<&2, U32>:
     case CArgs{xs}: pm_r_alloc_m.at.go(xs, n)
     case CNodes{m}: None{}
     case CCallify{c}: None{}
-
-def pm_r_alloc_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  pm_r_alloc_m.at(ctx, 2n)
 
 # THE OPS.PY RULE TABLES -- ops.py:1863 symbol=_substitute,
 def all_ops() -> List<&2, Op>:
@@ -2311,9 +2267,6 @@ def tag_is_none(t: Tag) -> Bool:
     case _: False{}
 
 # TAG 40 -- ops.py:1873 symbol=pm_drop_after. `pm_drop_after`:
-def pm_r_drop_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  Some{Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0)}
-
 # TAG 42 -- ops.py:1864 symbol=_pm_resolve_params. `_pm_resolve_params`:
 def pm_r_rp_m.slot(arg: Arg) -> U32:
   match arg:
@@ -2327,18 +2280,15 @@ def pm_r_rp_m.at(+ctx: CTX, slot: U32) -> Maybe<&2, U32>:
     case CNodes{m} _: None{}
     case CCallify{c} _: None{}
 
-def pm_r_rp_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  pm_r_rp_m.at(ctx, pm_r_rp_m.slot(Node.arg(Arena.node(ar, self))))
-
 def pm_dispatch_m(tag: U32, ar: Arena, self: U32, +ctx: CTX) -> Maybe<&2, U32>:
   match tag:
-    case 0: pm_r_sink_m(ctx, ar, self)
-    case 1: pm_r_noop_m(ctx, ar, self)
-    case 2: pm_r_cast_m(ctx, ar, self)
-    case 3: pm_r_param_m(ctx, ar, self)
-    case 4: pm_r_alloc_m(ctx, ar, self)
-    case 40: pm_r_drop_m(ctx, ar, self)
-    case 42: pm_r_rp_m(ctx, ar, self)
+    case 0: Some{(self)}
+    case 1: Some{Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node((ar), (self))), U32.to_nat(0)), 0)}
+    case 2: Some{(self)}
+    case 3: pm_r_param_m.go(pm_r_param_m.slot(Node.arg(Arena.node((ar), (self)))), (ctx))
+    case 4: pm_r_alloc_m.at((ctx), 2n)
+    case 40: Some{Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node((ar), (self))), U32.to_nat(0)), 0)}
+    case 42: pm_r_rp_m.at((ctx), pm_r_rp_m.slot(Node.arg(Arena.node((ar), (self)))))
     case _: None{}
 
 def pm_try_m.go(ok: Bool, tag: U32, ar: Arena, self: U32, +ctx: CTX) -> Maybe<&2, U32>:
@@ -3028,8 +2978,6 @@ def dv.no(+f: Found) -> Dv: Dv{False{}, f, 0}
 
 def dv.yes(+f: Found, +i: U32) -> Dv: Dv{True{}, f, i}
 
-def dv.is1(+v: H.I64) -> Bool: Cmp.is_eq(H.i64_cmp(v, H.i64_of_i32(1)))
-
 def dv.const2(+z: Bool, +f: Found, +val: H.I64, +v: H.I64) -> Dv:
   match z:
     case True{}:
@@ -3085,7 +3033,7 @@ def UOp.divides.one(one: Bool, +fuel: Nat, +ar: Arena, +v: H.I64, +i: U32) -> Dv
     case False{}: UOp.divides.op(fuel, Node.op(Arena.node(ar, i)), ar, v, i)
 
 def UOp.divides(fuel: Nat, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
-  UOp.divides.one(dv.is1(v), fuel, ar, v, i)
+  UOp.divides.one(Cmp.is_eq(H.i64_cmp((v), H.i64_of_i32(1))), fuel, ar, v, i)
 
 # `UOp.usum` -- mixin/elementwise.py:40.
 def UOp.usum.pair(+f: Found, x: U32, +ar: Arena) -> Found:
@@ -3170,9 +3118,6 @@ def UOp.gcd.prod.go(+c: List<&2, Ctr>, +acc: List<&2, U32>) -> List<&2, U32>:
   match c:
     case Nil{}: acc
     case x <> t: UOp.gcd.prod.go(t, List.concat(&2, U32, [acc, H.make_tuple_rep(Ctr.k(x), Ctr.n(x))]))
-
-def UOp.gcd.prod(+c: List<&2, Ctr>) -> List<&2, U32>:
-  UOp.gcd.prod.go(c, Nil{})
 
 def UOp.gcd.const2(+ar: Arena, +uops: List<&2, U32>, g: H.I64) -> Found:
   match uops:
@@ -3353,7 +3298,7 @@ def UOp.gcd.answer(+ar: Arena, +uops: List<&2, U32>) -> Found:
     case Nil{}: Found{ar, 0}
     case x <> _ :
       +c = UOp.new(ar, OpsCONST{}, Nil{}, APy{CInt{UOp.gcd.gcd(UOp.gcd.cfactors(Arena.budget(ar), ar, uops))}}, TNone{})
-      UOp.gcd.answer.mul(UOp.gcd.prod(ctr_inter(UOp.gcd.count(ar, UOp.gcd.terms(ar, uops)))), c)
+      UOp.gcd.answer.mul(UOp.gcd.prod.go((ctr_inter(UOp.gcd.count(ar, UOp.gcd.terms(ar, uops)))), Nil{}), c)
 
 def UOp.gcd.mk2(+ar: Arena, +uops: List<&2, U32>, empty: Bool) -> Found:
   match empty:
@@ -3492,11 +3437,8 @@ def UOp.variable.pa.of(base: ParamArg, nm: String, r: PyRange) -> ParamArg:
       ParamArg{slot, dtype, Some{r}, Some{nm}, S.Aalu{},
         device, volatile, image, buffer, bind_on_realize, val, spec}
 
-def UOp.variable.pa(nm: String, lo: H.I64, hi: H.I64, dt: S.Dt) -> ParamArg:
-  UOp.variable.pa.of(ParamArg.of(ParamArg.no_slot(), dt), nm, PyRange{lo, hi})
-
 def UOp.variable(+ar: Arena, nm: String, lo: H.I64, hi: H.I64, dt: S.Dt) -> Found:
-  UOp.new(ar, OpsPARAM{}, Nil{}, AParam{UOp.variable.pa(nm, lo, hi, dt)}, TNone{})
+  UOp.new(ar, OpsPARAM{}, Nil{}, AParam{UOp.variable.pa.of(ParamArg.of(ParamArg.no_slot(), (dt)), (nm), PyRange{(lo), (hi)})}, TNone{})
 
 # `ProgramInfo.launch_dims` -- ops.py:1352 -- AND `ProgramInfo.from_sink`
 type PSlot is Data:
@@ -3531,9 +3473,6 @@ def fs.pinfo.of(+a: Arg) -> Maybe<&2, PInfo>:
   match a:
     case AParam{pa}: Some{PInfo{ParamArg.slot(pa), pa.is_alu.of(a)}}
     case _: None{}
-
-def fs.pinfo(ar: Arena, u: U32) -> Maybe<&2, PInfo>:
-  fs.pinfo.of(Node.arg(Arena.node(ar, u)))
 
 def fs.slot.of(a: Arg) -> Maybe<&2, U32>:
   match a:
@@ -3585,9 +3524,6 @@ def fs.sp.local.of(cs: List<&2, Char>) -> Bool:
     case Nil{}: False{}
     case c <> _: Char.is_eq(c, Chr{108})
 
-def fs.sp.local(nm: String) -> Bool:
-  fs.sp.local.of(String.to_list(nm))
-
 def fs.sp.dim.digit.of(is_digit: Bool, c: Char) -> Maybe<&2, U32>:
   match is_digit:
     case True{}: Some{U32.sub(Char.to_u32(c), 48)}
@@ -3600,9 +3536,6 @@ def fs.sp.dim.last(m: Maybe<&2, Char>) -> Maybe<&2, U32>:
   match m:
     case Some{c}: fs.sp.dim.digit(c)
     case None{}: None{}
-
-def fs.sp.dim(nm: String) -> Maybe<&2, U32>:
-  fs.sp.dim.last(List.last(&2, Char, String.to_list(nm)))
 
 def fs.sp.val.of(m: Maybe<&1, Const>) -> Maybe<&2, H.I64>:
   match m:
@@ -3621,13 +3554,10 @@ def fs.sp.put.of(local: Bool, dim: Nat, v: H.I64, +sz: Sz) -> Maybe<&2, Sz>:
       match sz:
         case Sz{gs, ls}: Some{Sz{List.set(&2, H.I64, gs, dim, v), ls}}
 
-def fs.sp.put(nm: String, dim: Nat, v: H.I64, sz: Sz) -> Maybe<&2, Sz>:
-  fs.sp.put.of(fs.sp.local(nm), dim, v, sz)
-
 def fs.sp.set(+ar: Arena, u: U32, +nm: String, sz: Sz) -> Maybe<&2, Sz>:
-  Maybe.bind(&2, U32, Sz, fs.sp.dim(nm), dim =>
+  Maybe.bind(&2, U32, Sz, fs.sp.dim.last(List.last(&2, Char, String.to_list((nm)))), dim =>
     Maybe.bind(&2, H.I64, Sz, fs.sp.val(ar, u), v =>
-      fs.sp.put(nm, U32.to_nat(dim), v, sz)))
+      fs.sp.put.of(fs.sp.local.of(String.to_list(((nm)))), (U32.to_nat(dim)), (v), (sz))))
 
 def fs.sp.arg.of(a: Arg, +ar: Arena, +u: U32, sz: Sz) -> Maybe<&2, Sz>:
   match a:
@@ -3650,7 +3580,7 @@ def fs.param.put(+p: PInfo, +u: U32, +params: List<&2, PSlot>, +globals: List<&2
 def fs.param.maybe(ar: Arena, +u: U32, acc: FS) -> Maybe<&2, FS>:
   match acc:
     case FS{params, globals, outs, ins}:
-      Maybe.bind(&2, PInfo, FS, fs.pinfo(ar, u), p =>
+      Maybe.bind(&2, PInfo, FS, fs.pinfo.of(Node.arg(Arena.node((ar), (u)))), p =>
         Some{fs.param.put(p, u, params, globals, outs, ins)})
 
 def fs.param(ar: Arena, u: U32, +acc: FS) -> FS:

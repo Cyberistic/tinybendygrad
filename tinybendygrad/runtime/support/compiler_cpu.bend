@@ -5,13 +5,8 @@
 import Base
 
 
-def str.at.of(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{v}: v
-    case None{}: ""
-
 def ClangCompiler.at(+xs: List<&2, String>, +i: U32) -> String:
-  str.at.of(List.get(&2, String, xs, U32.to_nat(i)))
+  Maybe.default(&2, String, (List.get(&2, String, xs, U32.to_nat(i))), "")
 
 def ClangCompiler.arch_of(+xs: List<&2, String>) -> String: ClangCompiler.at(xs, 0)
 
@@ -27,10 +22,6 @@ def xf.go(+xs: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
     case h <> t: xf.go(t, List.append(&2, String, acc, [ClangCompiler.x86_feat(h)]))
-
-def ClangCompiler.x86_args(+cpu: String, +feats: List<&2, String>) -> List<&2, String>:
-  List.append(&2, String, [String.concat(["-march=", cpu])], xf.go(feats, []))
-
 
 def ClangCompiler.arm64_feat(+f: String) -> String:
   Bool.pick(String, String.starts_with(f, "-"),
@@ -53,30 +44,18 @@ def ClangCompiler.riscv64_args(+cpu: String, +feats: List<&2, String>) -> List<&
     List.append(&2, String, [ClangCompiler.riscv64_cpu(cpu)], feats), "_")])]
 
 
-def ClangCompiler.is_x86(+a: String) -> Bool: String.eq(a, "x86_64")
-
-def ClangCompiler.is_arm(+a: String) -> Bool: String.eq(a, "arm64")
-
-def ClangCompiler.is_riscv(+a: String) -> Bool: String.eq(a, "riscv64")
-
 def ClangCompiler.args(+arch: List<&2, String>) -> List<&2, String>:
-  Bool.pick(List<&2, String>, ClangCompiler.is_x86(ClangCompiler.arch_of(arch)),
-    ClangCompiler.x86_args(ClangCompiler.cpu_of(arch), ClangCompiler.feats_tail(arch)),
-    Bool.pick(List<&2, String>, ClangCompiler.is_arm(ClangCompiler.arch_of(arch)),
+  Bool.pick(List<&2, String>, String.eq((ClangCompiler.arch_of(arch)), "x86_64"),
+    List.append(&2, String, [String.concat(["-march=", (ClangCompiler.cpu_of(arch))])], xf.go((ClangCompiler.feats_tail(arch)), [])),
+    Bool.pick(List<&2, String>, String.eq((ClangCompiler.arch_of(arch)), "arm64"),
       ClangCompiler.arm64_args(ClangCompiler.cpu_of(arch), ClangCompiler.feats_tail(arch)),
-      Bool.pick(List<&2, String>, ClangCompiler.is_riscv(ClangCompiler.arch_of(arch)),
+      Bool.pick(List<&2, String>, String.eq((ClangCompiler.arch_of(arch)), "riscv64"),
         ClangCompiler.riscv64_args(ClangCompiler.cpu_of(arch), ClangCompiler.feats_tail(arch)), [])))
-
-def ClangCompiler.target(+arch: List<&2, String>) -> String:
-  String.concat(["--target=", ClangCompiler.arch_of(arch), "-none-unknown-elf"])
-
-def ClangCompiler.compile_fixed() -> List<&2, String>:
-  ["-c", "-x", "c", "-O2", "-fPIC", "-ffreestanding", "-fno-math-errno", "-nostdlib", "-fno-ident"]
 
 def ClangCompiler.compile_argv(+cc: String, +arch: List<&2, String>) -> List<&2, String>:
   List.append(&2, String, List.append(&2, String,
-    List.append(&2, String, [cc], ClangCompiler.compile_fixed()),
-    List.append(&2, String, [ClangCompiler.target(arch)], ClangCompiler.args(arch))),
+    List.append(&2, String, [cc], ["-c", "-x", "c", "-O2", "-fPIC", "-ffreestanding", "-fno-math-errno", "-nostdlib", "-fno-ident"]),
+    List.append(&2, String, [String.concat(["--target=", ClangCompiler.arch_of((arch)), "-none-unknown-elf"])], ClangCompiler.args(arch))),
     ["-", "-o", "-"])
 
 # `int(x, 16)` for one hex character; the digit value, and -1 for everything else

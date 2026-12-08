@@ -27,13 +27,10 @@ def big_mul.go(ds: List<&2, U32>, +k: U32, +c: U32, +acc: List<&2, U32>) -> List
       +v = U32.add(U32.mul(h, k), c)
       big_mul.go(t, k, U32.div(v, 10), U32.mod(v, 10) <> acc)
 
-def big_mul(+k: U32, +ds: List<&2, U32>) -> List<&2, U32>:
-  big_mul.go(List.reverse(&2, U32, ds), k, 0, Nil{})
-
 def big_n(+k: U32, +f: Nat, +ds: List<&2, U32>) -> List<&2, U32>:
   match f:
     case 0n: ds
-    case 1n+g: big_n(k, g, big_mul(k, ds))
+    case 1n+g: big_n(k, g, big_mul.go(List.reverse(&2, U32, (ds)), (k), 0, Nil{}))
 
 def add1.go(ds: List<&2, U32>, +carry: U32) -> List<&2, U32>:
   match ds:
@@ -51,9 +48,6 @@ def sub1.go(ds: List<&2, U32>, +brw: U32) -> List<&2, U32>:
     case h <> t:
       +v = U32.sub(U32.add(h, 10), brw)
       U32.mod(v, 10) <> sub1.go(t, U32.sub(1, U32.div(v, 10)))
-
-def big_sub1(+ds: List<&2, U32>) -> List<&2, U32>:
-  List.reverse(&2, U32, sub1.go(List.reverse(&2, U32, ds), 1))
 
 def blen.go(f: Nat, +x: U32, +n: U32) -> U32:
   match f:
@@ -79,9 +73,7 @@ def dec2(+m: U32, +e: H.I64) -> Scaled:
 
 
 def bound.num(+plus: Bool, +num: List<&2, U32>) -> List<&2, U32>:
-  H.if_lazy(&2, List<&2, U32>, plus, u => big_add1(num), u => big_sub1(num))
-
-def bound.step(+m: U32) -> U32: Bool.pick(U32, is_pow2(m), 55, 54)
+  H.if_lazy(&2, List<&2, U32>, plus, u => big_add1(num), u => List.reverse(&2, U32, sub1.go(List.reverse(&2, U32, (num)), 1)))
 
 def bound(+m: U32, +e: H.I64, +plus: Bool, +step: U32) -> Scaled:
   +b = blen(m)
@@ -230,4 +222,4 @@ def repr(+x: F32) -> String:
     u => H.if_lazy(&2, String, U32.is_zero(U32.or(be, frac)),
       u => String.concat([sign_of2(neg), "0.0"]),
       u => repr_num(scale(ds_of(U32.show(m)), e),
-        mk_bounds(bound(m, e, False{}, bound.step(m)), bound(m, e, True{}, 54)), neg)))
+        mk_bounds(bound(m, e, False{}, Bool.pick(U32, is_pow2((m)), 55, 54)), bound(m, e, True{}, 54)), neg)))

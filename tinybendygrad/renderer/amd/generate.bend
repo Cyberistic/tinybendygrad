@@ -127,13 +127,10 @@ def rep.go(cs: List<&2, Char>, +ra: RS) -> List<&2, Char>:
         case RS{out, need, done, old, new}: List.append(&2, Char, out, done)
     case +c <> +rest: rep.go(rest, rep.step(ra, c))
 
-def str_repl_all(+cs: List<&2, Char>, +old: List<&2, Char>, +new: List<&2, Char>) -> List<&2, Char>:
-  rep.go(cs, RS{Nil{}, Nil{}, Nil{}, old, new})
-
 # The `s.replace(old, new)` of generate.py, as a String.
 
 def repl(s: String, old: String, new: String) -> String:
-  String.from_list(str_repl_all(String.to_list(s), String.to_list(old), String.to_list(new)))
+  String.from_list(rep.go((String.to_list(s)), RS{Nil{}, Nil{}, Nil{}, (String.to_list(old)), (String.to_list(new))}))
 
 
 # SECTION 2 -- the CONFIG TABLES, generate.py:11-42.  PORTED AS DATA, in
@@ -268,11 +265,8 @@ def eo_find.go(eos: List<&2, EO>, +fmt: String, acc: Maybe<&2, EO>) -> Maybe<&2,
     case Nil{}: acc
     case +e <> r: eo_find.go(r, fmt, eo_find.take(acc, eo_find.kv(e, fmt)))
 
-def eo_find(eos: List<&2, EO>, fmt: String) -> Maybe<&2, EO>:
-  eo_find.go(eos, fmt, None{})
-
 def eo_of_fmt(eos: List<&2, EO>, fmt: String) -> List<&2, OP>:
-  eo_of_fmt.of(eo_find(eos, fmt))
+  eo_of_fmt.of(eo_find.go((eos), (fmt), None{}))
 
 def ops_of(fmt: String, eos: List<&2, EO>) -> List<&2, OP>: sort_ops(eo_of_fmt(eos, fmt))
 
@@ -297,12 +291,6 @@ def op_find_nm.go(os_: List<&2, OP>, +op: String, acc: Maybe<&2, String>) -> May
     case Nil{}: acc
     case o <> r: op_find_nm.go(r, op, op_find_nm.take(acc, op_find_nm.kv(o, op)))
 
-def op_find_nm(os_: List<&2, OP>, op: String) -> Maybe<&2, String>:
-  op_find_nm.go(os_, op, None{})
-
-def op_named(base: String, op: U32, eos: List<&2, EO>) -> String:
-  maybe_str(op_find_nm(ops_of(base, eos), U32.show(op)), "")
-
 # `f"{op_enum}.{enums[op_enum.removesuffix('Op')][op]}"` -- the PREFIX is the
 
 def fmt_allowed.names.go(os_: List<&2, U32>, +op_enum: String, +eos: List<&2, EO>,
@@ -311,11 +299,8 @@ def fmt_allowed.names.go(os_: List<&2, U32>, +op_enum: String, +eos: List<&2, EO
     case Nil{}: acc
     case +o <> t:
       fmt_allowed.names.go(t, op_enum, eos, List.append(&2, String, acc,
-        [op_enum ++ "." ++ op_named(remsuffix(op_enum, "Op"), o, eos)]))
+        [op_enum ++ "." ++ maybe_str(op_find_nm.go((ops_of((remsuffix(op_enum, "Op")), (eos))), (U32.show((o))), None{}), "")]))
 
-
-def fmt_allowed.names(os_: List<&2, U32>, op_enum: String, eos: List<&2, EO>) -> List<&2, String>:
-  fmt_allowed.names.go(os_, op_enum, eos, Nil{})
 
 # `op_enum.removesuffix("Op")` -- every `fmt_allowed` caller passes `<fmt>Op`.
 
@@ -324,7 +309,7 @@ def u32_le(a: U32, b: U32) -> Bool: U32.is_lt(a, b)
 def sort_u32s(xs: List<&2, U32>) -> List<&2, U32>: List.sort(U32, u32_le, xs)
 
 def fmt_allowed(op_enum: String, os_: List<&2, U32>, eos: List<&2, EO>) -> String:
-  "{" ++ String.join(fmt_allowed.names(sort_u32s(os_), op_enum, eos), ", ") ++ "}"
+  "{" ++ String.join(fmt_allowed.names.go((sort_u32s(os_)), (op_enum), (eos), Nil{}), ", ") ++ "}"
 
 def enum_names.take.op(+e: EO, +acc: List<&2, String>, is_plain: Bool) -> List<&2, String>:
   Bool.pick(List<&2, String>, is_plain, acc, List.append(&2, String, acc, [EO.fmt(e) ++ "Op"]))
@@ -349,8 +334,6 @@ def order() -> List<&2, String>:
    "acc_cd", "acc", "blgp", "lane_sel_0", "lane_sel_1", "lane_sel_2", "lane_sel_3", "lane_sel_4",
    "lane_sel_5", "lane_sel_6", "lane_sel_7", "dst_sel", "dst_unused", "src0_sel", "src1_sel"]
 
-def order.hit(o: List<&2, String>, nm: String) -> Bool: str_in(nm, o)
-
 # 999 is not a sentinel the port invented: it is the literal in generate.py:327,
 
 def order_at(o: List<&2, String>, +nm: String, +i: U32) -> U32:
@@ -361,7 +344,7 @@ def order_at(o: List<&2, String>, +nm: String, +i: U32) -> U32:
 # 999 is not a sentinel the port invented: it is the literal in generate.py:327,
 
 def order_idx(+o: List<&2, String>, +nm: String) -> U32:
-  Bool.pick(U32, order.hit(o, nm), order_at(o, nm, 0), 999)
+  Bool.pick(U32, str_in((nm), (o)), order_at(o, nm, 0), 999)
 
 def Fld.nm(f: Fld) -> String:
   match f:
@@ -393,17 +376,7 @@ def sort_fields(fs: List<&2, Fld>) -> List<&2, Fld>: List.sort(Fld, fld_le, fs)
 
 # `field_def` is generate.py:295-318 and it is a SEVENTEEN-ARM LADDER over
 
-def K2_BIT() -> U32: 0
-
-def K2_ENOP() -> U32: 4
-
 def K2_ENOPD() -> U32: 5
-
-def K2_VDSTY() -> U32: 6
-
-def K2_VGPR() -> U32: 7
-
-def K2_SBASE() -> U32: 8
 
 def K2_SRSC() -> U32: 9
 
@@ -411,17 +384,9 @@ def K2_SGPR() -> U32: 10
 
 def K2_SGPRN() -> U32: 11
 
-def K2_SSRC() -> U32: 12
-
 def K2_SSRCN() -> U32: 13
 
-def K2_SRC9() -> U32: 14
-
 def K2_OFF13() -> U32: 15
-
-def K2_OPHI3() -> U32: 16
-
-def K2_OPHI21() -> U32: 17
 
 def vgpr_fields() -> List<&2, String>:
   ["vdst", "vdstx", "vsrc0", "vsrc1", "vsrc2", "vsrc3", "vsrcx1", "vsrcy1", "vaddr",
@@ -430,15 +395,15 @@ def vgpr_fields() -> List<&2, String>:
 # this table to generate.py:296 will look for the words.
 
 def field_rules() -> List<&2, R>:
-  [R{0, "op", 0, 1, K2_ENOP()}, R{0, "opx", 0, 0, K2_ENOPD()}, R{0, "opy", 0, 0, K2_ENOPD()},
-   R{0, "vdsty", 0, 0, K2_VDSTY()}, R{2, "", 8, 0, K2_VGPR()},
-   R{0, "sbase", 6, 0, K2_SBASE()}, R{0, "srsrc", 5, 0, K2_SRSC()}, R{0, "ssamp", 5, 0, K2_SRSC()},
+  [R{0, "op", 0, 1, 4}, R{0, "opx", 0, 0, K2_ENOPD()}, R{0, "opy", 0, 0, K2_ENOPD()},
+   R{0, "vdsty", 0, 0, 6}, R{2, "", 8, 0, 7},
+   R{0, "sbase", 6, 0, 8}, R{0, "srsrc", 5, 0, K2_SRSC()}, R{0, "ssamp", 5, 0, K2_SRSC()},
    R{0, "sdst", 7, 0, K2_SGPR()}, R{0, "sdata", 7, 0, K2_SGPR()},
    R{0, "soffset", 7, 0, K2_SGPRN()}, R{0, "saddr", 7, 0, K2_SGPRN()},
-   R{1, "ssrc", 8, 0, K2_SSRC()}, R{0, "saddr", 8, 0, K2_SSRCN()}, R{0, "soffset", 8, 0, K2_SSRCN()},
-   R{1, "src", 9, 0, K2_SRC9()},
+   R{1, "ssrc", 8, 0, 12}, R{0, "saddr", 8, 0, K2_SSRCN()}, R{0, "soffset", 8, 0, K2_SSRCN()},
+   R{1, "src", 9, 0, 14},
    R{0, "offset", 0, 2, K2_OFF13()},
-   R{0, "opsel_hi", 0, 0, K2_OPHI3()}, R{0, "opsel_hi2", 0, 0, K2_OPHI21()}]
+   R{0, "opsel_hi", 0, 0, 16}, R{0, "opsel_hi2", 0, 0, 17}]
 
 
 def ctor_names() -> List<&2, String>:
@@ -478,20 +443,14 @@ def ctor_text(+kind: U32, +hi: U32, +lo: U32, +base_fmt: String) -> String:
 def pad_n(+n: Nat) -> Nat: Bool.pick(Nat, Nat.is_lt(0n, n), n, 0n)
 
 
-def ty_le.pair(nm_lt: Bool, nm_eq: Bool, ba: String, bb: String) -> Bool:
-  Bool.pick(Bool, nm_lt, True{}, Bool.pick(Bool, nm_eq, String.is_lt(ba, bb), False{}))
-
-
 def ty_le.b(t: TY, +a_name: String, +a_base: String) -> Bool:
   match t:
-    case TY{+name, +base, flds}: ty_le.pair(String.is_lt(a_name, name), String.eq(a_name, name), a_base, base)
+    case TY{+name, +base, flds}: Bool.pick(Bool, (String.is_lt(a_name, name)), True{}, Bool.pick(Bool, (String.eq(a_name, name)), String.is_lt((a_base), (base)), False{}))
 
 # `{opcode:0{bits-len(fixed_bits)}b}` -- the opcode in BINARY, left-padded with
 
-def ubin.of(x: U32) -> Nat: U32.log2(x)
-
 def ubin.n(+x: U32) -> Nat:
-  Bool.pick(Nat, U32.is_zero(x), 1n, Nat.add(ubin.of(x), 1n))
+  Bool.pick(Nat, U32.is_zero(x), 1n, Nat.add(U32.log2((x)), 1n))
 
 def ubin.go(n: Nat, +x: U32, +acc: String) -> String:
   match n:
@@ -504,9 +463,6 @@ def ubin_pad.go(n: Nat, +s: String, +acc: String) -> String:
   match n:
     case 0n: s
     case 1n+p: ubin_pad.go(p, s, String.concat(["0", acc]))
-
-def ubin_pad(s: String, w: U32) -> String: ubin_pad.go(U32.to_nat(w), s, "")
-
 
 def Fd2.e(x: Fd2) -> String:
   match x:
@@ -521,7 +477,7 @@ def hex2(+h: U32) -> String:
 
 def field_def.emb(hi: U32, lo: U32, +fixed_bits: String, opcode: U32, width: U32) -> String:
   "FixedBitField(" ++ U32.show(hi) ++ ", " ++ U32.show(lo) ++ ", 0b" ++ fixed_bits ++
-  ubin_pad(ubin(opcode), U32.sub(width, slen(fixed_bits))) ++ ")"
+  ubin_pad.go(U32.to_nat((U32.sub(width, slen(fixed_bits)))), (ubin(opcode)), "") ++ ")"
 
 def Fd2.fmt(x: Fd2) -> String:
   match x:
@@ -548,9 +504,6 @@ def field_def.fd_go(t: List<&2, Fd2>, +fmt: String, +nm: String, acc: Maybe<&2, 
     case Nil{}: acc
     case +k <> r: field_def.fd_go(r, fmt, nm, field_def.fd_take(acc, field_def.fd_kv(k, fmt, nm)))
 
-def field_def.fd_find(kvs: List<&2, Fd2>, fmt: String, nm: String) -> Maybe<&2, Fd2>:
-  field_def.fd_go(kvs, fmt, nm, None{})
-
 def Fd2.is_pair(x: Fd2) -> Bool:
   match x:
     case Fd2{+fmt, k, +e, onm, is_pair}: is_pair
@@ -559,15 +512,9 @@ def Fd2.onm(x: Fd2) -> String:
   match x:
     case Fd2{fmt, k, e, onm, is_pair}: onm
 
-def field_def.fix_int(g: Fd2, hi: U32, lo: U32) -> String:
-  "FixedBitField(" ++ U32.show(hi) ++ ", " ++ U32.show(lo) ++ ", " ++ Fd2.e(g) ++ ")"
-
-
 def EC.bits(e: EC) -> String:
   match e:
     case EC{name, fields, bits, has_bits}: bits
-
-def EC.miss() -> EC: EC{"", Nil{}, "", False{}}
 
 def EC.name(e: EC) -> String:
   match e:
@@ -596,7 +543,7 @@ def ec_get.of(m: Maybe<&2, EC>, miss: EC) -> EC:
     case Some{+g}: g
 
 def ec_get(nm: String, encs: List<&2, EC>) -> EC:
-  ec_get.of(ec_find(nm, encs), EC.miss())
+  ec_get.of(ec_find(nm, encs), EC{"", Nil{}, "", False{}})
 
 def ec_op_of.of(m: Maybe<&2, U32>, miss: U32) -> U32:
   match m:
@@ -616,14 +563,8 @@ def op_find.go(os_: List<&2, OP>, +nm: String, acc: Maybe<&2, U32>) -> Maybe<&2,
     case Nil{}: acc
     case o <> r: op_find.go(r, nm, op_find.take(acc, op_find.kv(o, nm)))
 
-def op_find(os_: List<&2, OP>, nm: String) -> Maybe<&2, U32>:
-  op_find.go(os_, nm, None{})
-
-def ec_op_of(eos: List<&2, EO>, fmt: String, nm: String) -> U32:
-  ec_op_of.of(op_find(ops_of(fmt, eos), nm), 0)
-
 def field_def.fix_pair(+g: Fd2, +hi: U32, +lo: U32, encs: List<&2, EC>, enums: List<&2, EO>) -> String:
-  field_def.emb(hi, lo, EC.bits(ec_get(Fd2.e(g), encs)), ec_op_of(enums, Fd2.e(g), Fd2.onm(g)),
+  field_def.emb(hi, lo, EC.bits(ec_get(Fd2.e(g), encs)), ec_op_of.of(op_find.go((ops_of((Fd2.e(g)), (enums))), ((Fd2.onm(g))), None{}), 0),
     U32.sub(U32.add(hi, 1), lo))
 
 
@@ -681,7 +622,7 @@ def field_kind.go(rs: List<&2, R>, +nm: String, +width: U32, +base_fmt: String, 
       field_kind.go(rest, nm, width, base_fmt, fmt, cur))
 
 def field_kind(nm: String, hi: U32, lo: U32, +fmt: String) -> U32:
-  field_kind.go(field_rules(), nm, U32.sub(U32.add(hi, 1), lo), get_base_fmt(fmt), fmt, K2_BIT())
+  field_kind.go(field_rules(), nm, U32.sub(U32.add(hi, 1), lo), get_base_fmt(fmt), fmt, 0)
 
 def field_def.fix_kind(nm: String, +hi: U32, +lo: U32, +fmt: String, encs: List<&2, EC>,
                        enums: List<&2, EO>) -> String:
@@ -696,7 +637,7 @@ def field_def.fix_pair.of(g: Fd2, hi: U32, lo: U32, +encs: List<&2, EC>, +enums:
                            is_pair: Bool) -> String:
   match is_pair:
     case True{}: field_def.fix_pair(g, hi, lo, encs, enums)
-    case False{}: field_def.fix_int(g, hi, lo)
+    case False{}: "FixedBitField(" ++ U32.show((hi)) ++ ", " ++ U32.show((lo)) ++ ", " ++ Fd2.e((g)) ++ ")"
 
 
 def field_def.fix_of(m: Maybe<&2, Fd2>, +nm: String, hi: U32, lo: U32, +fmt: String,
@@ -707,9 +648,7 @@ def field_def.fix_of(m: Maybe<&2, Fd2>, +nm: String, hi: U32, lo: U32, +fmt: Str
 
 def field_def.fix(+nm: String, hi: U32, lo: U32, +fmt: String, +fixed: List<&2, Fd2>,
                   +encs: List<&2, EC>, +enums: List<&2, EO>) -> String:
-  field_def.fix_of(field_def.fd_find(fixed, fmt, nm), nm, hi, lo, fmt, encs, enums)
-
-def field_def.k0(is_enc: Bool, has_bits: Bool) -> Bool: Bool.and(is_enc, has_bits)
+  field_def.fix_of(field_def.fd_go((fixed), (fmt), (nm), None{}), nm, hi, lo, fmt, encs, enums)
 
 def field_def.enc.of(k0: Bool, +nm: String, hi: U32, lo: U32, +bits: String, +fmt: String,
                      +fixed: List<&2, Fd2>, +encs: List<&2, EC>, +enums: List<&2, EO>) -> String:
@@ -721,7 +660,7 @@ def field_def.enc.of(k0: Bool, +nm: String, hi: U32, lo: U32, +bits: String, +fm
 
 def field_def.enc(+nm: String, hi: U32, lo: U32, +fmt: String, +bits: String, has_bits: Bool,
                   +fixed: List<&2, Fd2>, +encs: List<&2, EC>, +enums: List<&2, EO>) -> String:
-  field_def.enc.of(field_def.k0(String.eq(nm, "encoding"), has_bits), nm, hi, lo, bits, fmt, fixed, encs, enums)
+  field_def.enc.of(Bool.and((String.eq(nm, "encoding")), (has_bits)), nm, hi, lo, bits, fmt, fixed, encs, enums)
 
 def field_def(nm: String, hi: U32, lo: U32, fmt: String, bits: String, has_bits: Bool,
               fixed: List<&2, Fd2>, encs: List<&2, EC>, enums: List<&2, EO>) -> String:
@@ -746,21 +685,11 @@ def sort_eos(es: List<&2, EO>) -> List<&2, EO>: List.sort(EO, eo_le, es)
 def enum_suffix.e32_b(+fmt: String) -> Bool:
   Bool.or(String.eq(fmt, "VOP1"), Bool.or(String.eq(fmt, "VOP2"), String.eq(fmt, "VOPC")))
 
-def enum_suffix.e32(fmt: String) -> String:
-  Bool.pick(String, enum_suffix.e32_b(fmt), "_E32", "")
-
-def enum_suffix.e64(fmt: String) -> String: Bool.pick(String, String.eq(fmt, "VOP3"), "_E64", "")
-
-
 def enum_suffix(+fmt: String) -> String:
-  enum_suffix.e32(fmt) ++ enum_suffix.e64(fmt)
-
-def op_msuf.of(is_vop3: Bool, op: U32, suffix: String) -> String:
-  Bool.pick(String, Bool.and(is_vop3, U32.is_le(512, op)), "", suffix)
-
+  Bool.pick(String, enum_suffix.e32_b((fmt)), "_E32", "") ++ Bool.pick(String, String.eq((fmt), "VOP3"), "_E64", "")
 
 def op_msuf(+fmt: String, op: U32) -> String:
-  op_msuf.of(String.eq(fmt, "VOP3"), op, enum_suffix(fmt))
+  Bool.pick(String, Bool.and((String.eq(fmt, "VOP3")), U32.is_le(512, (op))), "", (enum_suffix(fmt)))
 
 def enum_plain_b(+fmt: String) -> Bool:
   Bool.or(String.eq(fmt, "HWREG"), String.eq(fmt, "MSG"))
@@ -785,16 +714,13 @@ def write_enum.aliases.go(os_: List<&2, OP>, +fmt: String, +acc: List<&2, String
 
 # `write_common`, generate.py:256-271.  `all_fmts` and `all_op_types` are the
 
-def write_enum.aliases(fmt: String, os_: List<&2, OP>) -> List<&2, String>:
-  write_enum.aliases.go(os_, fmt, Nil{})
-
 # the alias pass is second and separate: `aliases` collects (mem, msuf) for
 
 def write_enum.one(+fmt: String, +os_: List<&2, OP>, acc: List<&2, String>) -> List<&2, String>:
   List.append(&2, String, acc, List.append(&2, String,
     List.append(&2, String, ["class " ++ class_name(fmt) ++ "(ReprEnum):"],
       enum_members.go(os_, fmt, Nil{})),
-    List.append(&2, String, write_enum.aliases(fmt, os_), [""])))
+    List.append(&2, String, write_enum.aliases.go((os_), (fmt), Nil{}), [""])))
 
 
 def write_enum.go(eos: List<&2, EO>, +acc: List<&2, String>) -> List<&2, String>:
@@ -872,8 +798,6 @@ def fmt_val(+v: OI) -> String:
 
 def oi_le(a: OI, b: OI) -> Bool: String.is_lt(OI.nm(a), OI.nm(b))
 
-def sort_ois(xs: List<&2, OI>) -> List<&2, OI>: List.sort(OI, oi_le, xs)
-
 def dq() -> String: "\""
 
 def fmt_val.cells(+v: OI) -> String:
@@ -884,16 +808,10 @@ def ty_le(a: TY, b: TY) -> Bool:
     case TY{name, +base, flds}: ty_le.b(b, name, base)
 
 
-def fixed_of(+arch: String) -> List<&2, Fd2>:
-  Bool.pick(List<&2, Fd2>, String.eq(arch, "cdna"), fixed_fields(), Nil{})
-
 def write_operands.cells.go(ois: List<&2, OI>, acc: List<&2, String>) -> List<&2, String>:
   match ois:
     case Nil{}: acc
     case +o <> +t: write_operands.cells.go(t, List.append(&2, String, acc, [fmt_val.cells(o)]))
-
-def write_operands.cells(ois: List<&2, OI>) -> List<&2, String>:
-  write_operands.cells.go(ois, Nil{})
 
 def VF.name(v: VF) -> String:
   match v:
@@ -958,7 +876,7 @@ def write_operands.rows.go(tys: List<&2, TY>, +vs: List<&2, VF>, +acc: List<&2, 
       Bool.pick(List<&2, String>, write_operands.keep(t, vs),
         List.append(&2, String, acc,
           ["  " ++ TY.base(t) ++ "Op." ++ TY.name(t) ++ ": {" ++
-           String.join(write_operands.cells(sort_ois(TY.flds(t))), ", ") ++ "},"]), acc))
+           String.join(write_operands.cells.go((List.sort(OI, oi_le, (TY.flds(t)))), Nil{}), ", ") ++ "},"]), acc))
 
 # FOLD 5 -- `write_pcode`, generate.py:484-499.  The only emitter whose product
 
@@ -1068,9 +986,6 @@ def u32_filter.go(xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
     case +x <> +t: u32_filter.go(t, Bool.pick(List<&2, U32>, U32.is_lt(x, 256),
       List.append(&2, U32, acc, [x]), acc))
 
-def u32_filter(xs: List<&2, U32>) -> List<&2, U32>: u32_filter.go(xs, Nil{})
-
-
 def SG.fmt(g: SG) -> String:
   match g:
     case SG{+fmt, ops}: fmt
@@ -1108,18 +1023,10 @@ def ss_go(ss: List<&2, SS>, +sfx: String, +fmt: String, +acc: List<&2, U32>) -> 
     case Nil{}: acc
     case +s <> +t: ss_go(t, sfx, fmt, ss_go.step(s, sfx, fmt, acc))
 
-def sfx_ops(ss: List<&2, SS>, +sfx: String, +fmt: String) -> List<&2, U32>:
-  ss_go(ss, sfx, fmt, Nil{})
-
-
 def base_suffix_ops(ss: List<&2, SS>, +fmt: String, +acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
     case Nil{}: acc
     case +s <> +t: base_suffix_ops(t, fmt, u32_union(acc, sg_ops_of(SS.gs(s), fmt)))
-
-def base_suffix_ops.of(ss: List<&2, SS>, +fmt: String) -> List<&2, U32>:
-  base_suffix_ops(ss, fmt, Nil{})
-
 
 def op_sfx.go(ss: List<&2, SS>, +fmt: String, +op: U32, +acc: String) -> String:
   match ss:
@@ -1147,8 +1054,6 @@ def oi_otype(ois: List<&2, OI>, +nm: String, +acc: String) -> String:
 
 # `op_types.get("vdst", (None,None,None))[2]` -- "" when there is no `vdst`.
 
-def vdst_is_sreg(t: TY) -> Bool: String.eq(oi_otype(TY.flds(t), "vdst", ""), "OPR_SREG")
-
 def ty_find.kv(+t: TY, +nm: String, +base: String) -> Maybe<&2, TY>:
   Bool.pick(Maybe<&2, TY>, Bool.and(String.eq(TY.name(t), nm), String.eq(TY.base(t), base)),
     Some{t}, None{})
@@ -1164,23 +1069,17 @@ def ty_find.of(tys: List<&2, TY>, acc: Maybe<&2, TY>, +nm: String, +base: String
     case Nil{}: acc
     case +t <> r: ty_find.of(r, ty_find.take(acc, ty_find.kv(t, nm, base)), nm, base)
 
-def ty_find(tys: List<&2, TY>, +nm: String, +base: String) -> Maybe<&2, TY>:
-  ty_find.of(tys, None{}, nm, base)
-
 def ty_is_sreg(m: Maybe<&2, TY>) -> Bool:
   match m:
     case None{}: False{}
-    case Some{+g}: vdst_is_sreg(g)
-
-def sdst_hit(tys: List<&2, TY>, +nm: String, +fmt: String) -> Bool:
-  ty_is_sreg(ty_find(tys, nm, fmt))
+    case Some{+g}: String.eq(oi_otype(TY.flds((g)), "vdst", ""), "OPR_SREG")
 
 def sdst_ops.ops(os_: List<&2, OP>, +fmt: String, +tys: List<&2, TY>,
                  +acc: List<&2, U32>) -> List<&2, U32>:
   match os_:
     case Nil{}: acc
     case +o <> +t: sdst_ops.ops(t, fmt, tys,
-      Bool.pick(List<&2, U32>, sdst_hit(tys, OP.nm(o), fmt),
+      Bool.pick(List<&2, U32>, ty_is_sreg(ty_find.of(((tys)), None{}, ((OP.nm(o))), ((fmt)))),
         List.append(&2, U32, acc, [OP.op(o)]), acc))
 
 def sdst_ops.eos(eos: List<&2, EO>, +tys: List<&2, TY>, +acc: List<&2, SG>) -> List<&2, SG>:
@@ -1354,7 +1253,7 @@ def all_ops(fmt: String, eos: List<&2, EO>) -> List<&2, U32>:
 
 def base_allowed(encs: List<&2, EC>, +eos: List<&2, EO>, tys: List<&2, TY>, ss: List<&2, SS>,
                  +fmt: String) -> List<&2, U32>:
-  u32_diff(u32_diff(all_ops(fmt, eos), base_suffix_ops.of(ss, fmt)), sdst_of(sdst_ops(tys, eos), fmt, Nil{}))
+  u32_diff(u32_diff(all_ops(fmt, eos), base_suffix_ops((ss), (fmt), Nil{})), sdst_of(sdst_ops(tys, eos), fmt, Nil{}))
 
 # `set(enums.get(name, {}).keys())`
 
@@ -1450,8 +1349,6 @@ def ss_has(ss: List<&2, SS>, +sfx: String) -> Bool:
 
 # `is_suffix_variant = variant_suffix in suffix_only_ops`
 
-def is_suffix_variant(nm: String, ss: List<&2, SS>) -> Bool: ss_has(ss, variant_suffix(nm))
-
 # `extra_fields = [(fn,hi,lo) for fn,hi,lo in fields if fn not in base_fields]`
 
 def fld_in(fs: List<&2, Fld>, +nm: String) -> Bool:
@@ -1491,7 +1388,7 @@ def base_op_field(base: EC) -> Maybe<&2, Fld>: fld_find(EC.fields(base), "op")
 
 def variant_allowed(+base: EC, eos: List<&2, EO>, ss: List<&2, SS>, +sfx: String) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, String.eq(sfx, "_LIT"), all_ops(EC.name(base), eos),
-    sfx_ops(ss, sfx, EC.name(base)))
+    ss_go((ss), (sfx), (EC.name(base)), Nil{}))
 
 def variant_field(+f: Fld, +cls: String, fixed: List<&2, Fd2>, encs: List<&2, EC>,
                   +acc: List<&2, String>) -> List<&2, String>:
@@ -1513,12 +1410,10 @@ def variant_op_line(m: Maybe<&2, Fld>, +base: EC, allowed: List<&2, U32>, eos: L
         EC.name(base) ++ "Op, " ++ fmt_allowed(EC.name(base) ++ "Op", allowed, eos) ++ ")"])
 
 
-def variant_fields_has(body: List<&2, String>) -> Bool: Bool.not(List.is_empty(&2, String, body))
-
 def variant_class.of(+e: EC, +base: EC, +eos: List<&2, EO>, ss: List<&2, SS>, fixed: List<&2, Fd2>,
                      encs: List<&2, EC>, +sv: Bool, +body: List<&2, String>,
                      +acc: List<&2, String>) -> List<&2, String>:
-  Bool.pick(List<&2, String>, Bool.or(sv, variant_fields_has(body)),
+  Bool.pick(List<&2, String>, Bool.or(sv, Bool.not(List.is_empty(&2, String, (body)))),
     List.append(&2, String, acc, List.append(&2, String,
       ["class " ++ EC.name(e) ++ "(" ++ EC.name(base) ++ "):"],
       List.append(&2, String,
@@ -1530,7 +1425,7 @@ def variant_class.of(+e: EC, +base: EC, +eos: List<&2, EO>, ss: List<&2, SS>, fi
 def variant_class(+e: EC, +base: EC, eos: List<&2, EO>, +ss: List<&2, SS>, +fixed: List<&2, Fd2>,
                   +encs: List<&2, EC>, +acc: List<&2, String>) -> List<&2, String>:
   variant_class.of(e, base, eos, ss, fixed, encs,
-    is_suffix_variant(EC.name(e), ss),
+    ss_has((ss), variant_suffix((EC.name(e)))),
     variant_fields.go(sort_fields(extra_fields.go(EC.fields(e), EC.fields(base), Nil{})),
       EC.name(e), fixed, encs, Nil{}), acc)
 
@@ -1552,25 +1447,18 @@ def variant_classes(vs: List<&2, EC>, +encs: List<&2, EC>, +eos: List<&2, EO>, +
 def sdst_base_widened(+base: EC, +eos: List<&2, EO>, +tys: List<&2, TY>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, String.eq(EC.name(base), "VOP3"),
     u32_union(sdst_of(sdst_ops(tys, eos), EC.name(base), Nil{}),
-      u32_filter(all_ops(EC.name(base), eos))),
+      u32_filter.go((all_ops(EC.name(base), eos)), Nil{})),
     sdst_of(sdst_ops(tys, eos), EC.name(base), Nil{}))
-
-def sdst_empty(xs: List<&2, U32>) -> Bool: List.is_empty(&2, U32, xs)
-
-def sdst_lit(vs: List<&2, EC>, +base: String) -> Maybe<&2, EC>: ec_find(base ++ "_LIT", vs)
 
 def sdst_lit_field.of(m: Maybe<&2, EC>) -> Maybe<&2, Fld>:
   match m:
     case None{}: None{}
     case Some{+g}: fld_find(EC.fields(g), "literal")
 
-def sdst_lit_field(vs: List<&2, EC>, +base: String) -> Maybe<&2, Fld>:
-  sdst_lit_field.of(sdst_lit(vs, base))
-
 def sdst_one(+base: EC, +eos: List<&2, EO>, +tys: List<&2, TY>, vs: List<&2, EC>,
              fixed: List<&2, Fd2>, encs: List<&2, EC>, field_hi: U32, field_lo: U32,
              +acc: List<&2, String>) -> List<&2, String>:
-  Bool.pick(List<&2, String>, Bool.or(sdst_empty(sdst_of(sdst_ops(tys, eos), EC.name(base), Nil{})),
+  Bool.pick(List<&2, String>, Bool.or(List.is_empty(&2, U32, (sdst_of(sdst_ops(tys, eos), EC.name(base), Nil{}))),
     String.eq(EC.name(base), "")),
     acc,
     List.append(&2, String, acc, List.append(&2, String,
@@ -1590,7 +1478,7 @@ def sdst_lit_lines.of(+base: EC, m: Maybe<&2, Fld>, +acc: List<&2, String>) -> L
 
 
 def sdst_lit_lines(+base: EC, vs: List<&2, EC>, +acc: List<&2, String>) -> List<&2, String>:
-  sdst_lit_lines.of(base, sdst_lit_field(vs, EC.name(base)), acc)
+  sdst_lit_lines.of(base, sdst_lit_field.of(ec_find(((EC.name(base))) ++ "_LIT", ((vs)))), acc)
 
 def SD.base(s: SD) -> String:
   match s:
@@ -1604,8 +1492,6 @@ def SD.lo(s: SD) -> U32:
   match s:
     case SD{+base, hi, lo}: lo
 
-def sdst_targets() -> List<&2, SD>: [SD{"VOP1", 24, 17}, SD{"VOP3", 7, 0}]
-
 def sdst_walk.go(tds: List<&2, SD>, +eos: List<&2, EO>, +tys: List<&2, TY>, +vs: List<&2, EC>,
                  +fixed: List<&2, Fd2>, +encs: List<&2, EC>, +acc: List<&2, String>) -> List<&2, String>:
   match tds:
@@ -1616,7 +1502,7 @@ def sdst_walk.go(tds: List<&2, SD>, +eos: List<&2, EO>, +tys: List<&2, TY>, +vs:
 
 def sdst_classes(eos: List<&2, EO>, tys: List<&2, TY>, vs: List<&2, EC>, fixed: List<&2, Fd2>,
                  encs: List<&2, EC>, +acc: List<&2, String>) -> List<&2, String>:
-  sdst_walk.go(sdst_targets(), eos, tys, vs, fixed, encs, acc)
+  sdst_walk.go([SD{"VOP1", 24, 17}, SD{"VOP3", 7, 0}], eos, tys, vs, fixed, encs, acc)
 
 # these)" -- generate.py:138. THE ADDTID OPCODES ARE PUT IN *TWO* ENUMS BY THE
 
@@ -1686,7 +1572,7 @@ def write_ins.body.of(+encs: List<&2, EC>, +eos: List<&2, EO>, +ss: List<&2, SS>
 
 def write_ins.body(+encs: List<&2, EC>, +eos: List<&2, EO>, +ss: List<&2, SS>, +tys: List<&2, TY>,
                    +arch: String) -> List<&2, String>:
-  write_ins.body.of(encs, eos, ss, tys, arch, fixed_of(arch))
+  write_ins.body.of(encs, eos, ss, tys, arch, Bool.pick(List<&2, Fd2>, String.eq((arch), "cdna"), fixed_fields(), Nil{}))
 
 def write_ins(+encs: List<&2, EC>, +eos: List<&2, EO>, +ss: List<&2, SS>, +tys: List<&2, TY>,
               +arch: String) -> List<&2, String>:

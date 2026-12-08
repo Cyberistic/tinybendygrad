@@ -94,34 +94,14 @@ def emu_has.go(emu: List<&2, S.Dt>, +d: S.Dt, ok: Bool) -> Bool:
     case Nil{}: ok
     case h <> t: emu_has.go(t, d, Bool.or(ok, eq_dt(h, d)))
 
-def emu_has(emu: List<&2, S.Dt>, d: S.Dt) -> Bool: emu_has.go(emu, d, False{})
-
-def emulated_long(emu: List<&2, S.Dt>) -> Bool: emu_has(emu, S.int64())
-
-def dtypes_u32() -> List<&2, S.Dt>: [S.uint8(), S.uint16(), S.uint32(), S.uint64()]
-
-def dtypes_sint() -> List<&2, S.Dt>: [S.int8(), S.int16(), S.int32(), S.int64()]
-
-def dtypes_int() -> List<&2, S.Dt>:
-  List.append(&2, S.Dt, dtypes_u32(), dtypes_sint())
-
-def dtypes_fp8() -> List<&2, S.Dt>:
-  [S.fp8e4m3(), S.fp8e5m2(), S.fp8e4m3fnuz(), S.fp8e5m2fnuz()]
-
-def dtypes_float() -> List<&2, S.Dt>:
-  List.append(&2, S.Dt, dtypes_fp8(), [S.half(), S.bfloat16(), S.single(), S.double()])
-
 def dtypes_all() -> List<&2, S.Dt>:
-  List.append(&2, S.Dt, List.append(&2, S.Dt, dtypes_float(), dtypes_int()), [S.boolean()])
+  List.append(&2, S.Dt, List.append(&2, S.Dt, List.append(&2, S.Dt, [S.fp8e4m3(), S.fp8e5m2(), S.fp8e4m3fnuz(), S.fp8e5m2fnuz()], [S.half(), S.bfloat16(), S.single(), S.double()]), List.append(&2, S.Dt, [S.uint8(), S.uint16(), S.uint32(), S.uint64()], [S.int8(), S.int16(), S.int32(), S.int64()])), [S.boolean()])
 
 # `{dtypes.f64} if dtypes.i64 in EMULATED_DTYPES.tolist(dtypes) else set()` --
-def emu_drop(emu: List<&2, S.Dt>, d: S.Dt) -> Bool:
-  Bool.and(emulated_long(emu), is_named(d, "f64"))
-
 def supported_dtypes.go(+emu: List<&2, S.Dt>, ds: List<&2, S.Dt>, +acc: List<&2, S.Dt>) -> List<&2, S.Dt>:
   match ds:
     case Nil{}: acc
-    case +h <> t: supported_dtypes.go(emu, t, Bool.pick(List<&2, S.Dt>, emu_drop(emu, h), acc, List.append(&2, S.Dt, acc, [h])))
+    case +h <> t: supported_dtypes.go(emu, t, Bool.pick(List<&2, S.Dt>, Bool.and(emu_has.go((((emu))), (S.int64()), False{}), is_named((h), "f64")), acc, List.append(&2, S.Dt, acc, [h])))
 
 # `set(dtypes.all) - (...)`. The LIST order is `dtypes.all`'s own, which is the
 def supported_dtypes(emu: List<&2, S.Dt>) -> List<&2, S.Dt>: supported_dtypes.go(emu, dtypes_all(), Nil{})
@@ -139,12 +119,10 @@ def arg_dt.pa.of(d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, s}: s
 
-def arg_dt.pa(pa: O.ParamArg) -> String: arg_dt.pa.of(O.ParamArg.dtype(pa))
-
 # `repr(x.arg.dtype)` for a PARAM-shaped arg and `repr(x.arg)` for anything else.
 def arg_dt.of(a: O.Arg) -> String:
   match a:
-    case O.AParam{pa}: arg_dt.pa(pa)
+    case O.AParam{pa}: arg_dt.pa.of(O.ParamArg.dtype((pa)))
     case _: "None"
 
 def arg_dt(ar: O.Arena, i: U32) -> String: arg_dt.of(O.Node.arg(O.Arena.node(ar, i)))
@@ -156,10 +134,6 @@ def sd_name(d: S.Dt) -> String:
 def sd_names.go(ds: List<&2, S.Dt>, acc: List<&2, String>) -> List<&2, String>:
   List.foldl(~&2, ~S.Dt, ~List<&2, String>, (a: List<&2, String>) => (h: S.Dt) => List.append(&2, String, a, [sd_name(h)]), ds, acc)
 
-def sd_names_of(ds: List<&2, S.Dt>) -> List<&2, String>: sd_names.go(ds, Nil{})
-
-def sd_names(emu: List<&2, S.Dt>) -> List<&2, String>: sd_names_of(supported_dtypes(emu))
-
 def sd_row(nm: String, emu: List<&2, S.Dt>) -> IO(Unit):
-  +a = String.join(sd_names(emu), ",")
+  +a = String.join(sd_names.go((supported_dtypes((emu))), Nil{}), ",")
   IO.print(String.concat([nm, " = [", a, "]   py=[", a, "]"]))

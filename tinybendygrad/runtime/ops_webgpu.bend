@@ -241,9 +241,6 @@ def Dev.arch(d: Dev) -> String:
   match d:
     case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, t}: arch
 
-def dev.create_instance() -> Dev:
-  Dev{Tr.here(Tr.of()), 0, 0, 0, Nil{}, 0, 0, "", Tr.emit(CALL_CREATE, 0, Tr.of())}
-
 def dev.request_adapter(d: Dev, backend_name: String) -> Dev:
   match d:
     case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, +t}:
@@ -315,7 +312,7 @@ def dev.adapter_release(d: Dev) -> Dev:
           Tr.emit(CALL_RELEASE, 1, t)}
 
 def dev.init(backend_name: String, feats: List<&2, U32>) -> Dev:
-  d1 = dev.request_adapter(dev.create_instance(), backend_name)
+  d1 = dev.request_adapter(Dev{Tr.here(Tr.of()), 0, 0, 0, Nil{}, 0, 0, "", Tr.emit(CALL_CREATE, 0, Tr.of())}, backend_name)
   d2 = dev.get_features(d1)
   d3 = dev.features_keep(d2, feats)
   d4 = dev.get_limits(d3)

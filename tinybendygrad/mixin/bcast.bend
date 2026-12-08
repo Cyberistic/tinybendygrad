@@ -22,8 +22,6 @@ def bc_mg.go(+ss: List<&2, U32>, +dd: List<&2, U32>, +acc: List<&2, U32>) -> Lis
         List.append(&2, U32, acc, [d]), acc))
     case _ _: acc
 
-def bc_mg(+ss: List<&2, U32>, +dd: List<&2, U32>) -> List<&2, U32>: bc_mg.go(ss, dd, Nil{})
-
 # THE SQUEEZED DIMS: `tuple(self.shape[i] for i in kept)`.
 def bc_sq.go(+ss: List<&2, U32>, +dd: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ss dd:
@@ -31,8 +29,6 @@ def bc_sq.go(+ss: List<&2, U32>, +dd: List<&2, U32>, +acc: List<&2, U32>) -> Lis
       bc_sq.go(st, dt, Bool.pick(List<&2, U32>, bc_exp(s, d),
         acc, List.append(&2, U32, acc, [s])))
     case _ _: acc
-
-def bc_sq(+ss: List<&2, U32>, +dd: List<&2, U32>) -> List<&2, U32>: bc_sq.go(ss, dd, Nil{})
 
 type BcPm is Data:
   BcPm{acc: List<&2, U32>, ex: List<&2, U32>, kp: List<&2, U32>}
@@ -89,14 +85,14 @@ def bc_permute(+ar: O.Arena, +x: U32, +ys: List<&2, U32>) -> O.Found:
 def bcast.of(+ar: O.Arena, +x: U32, +src: List<&2, U32>, +dst: List<&2, U32>) -> O.Found:
   +bs = bc_range(Nat.sub(List.length(&2, U32, dst), List.length(&2, U32, src)))
   +tail = List.drop(&2, U32, dst, List.length(&2, U32, bs))
-  +mg = bc_mg(src, tail)
+  +mg = bc_mg.go((src), (tail), Nil{})
   +pm = bc_perm(src, tail,
                 BcPm{Nil{}, bs,
                      bc_range(Nat.add(List.length(&2, U32, bs),
                                       U32.to_nat(U32.from_nat(List.length(&2, U32, mg)))))})
   +perm = List.append(&2, U32, bs, BcPm.acc(pm))
   +marg = List.append(&2, U32, List.take(&2, U32, dst, List.length(&2, U32, bs)), mg)
-  +sqt = bc_reshape(ar, x, bc_sq(src, tail))
+  +sqt = bc_reshape(ar, x, bc_sq.go((src), (tail), Nil{}))
   +ex = bc_expand(O.Found.ar(sqt), O.Found.i(sqt), marg)
   bc_permute(O.Found.ar(ex), O.Found.i(ex), perm)
 

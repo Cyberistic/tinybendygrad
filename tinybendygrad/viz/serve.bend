@@ -7,8 +7,6 @@ import ./../helpers.bend as H
 import ./../LAWS/spec.bend as S
 
 
-def pack_u8(acc: List<&2, U32>, +v: U32) -> List<&2, U32>: List.append(&2, U32, acc, [U32.and(v, 255)])
-
 def pack_u32(acc: List<&2, U32>, +v: U32) -> List<&2, U32>:
   List.append(&2, U32, acc, [U32.and(v, 255), U32.and(U32.shrn(v, 8n), 255), U32.and(U32.shrn(v, 16n), 255), U32.and(U32.shrn(v, 24n), 255)])
 
@@ -86,10 +84,8 @@ def head_of(cs: List<&2, Char>) -> Char:
     case Nil{}: Char.from_u32(48)
     case w <> _r: w
 
-def digit_val(h: Char) -> U32: U32.sub(Char.to_u32(h), 48)
-
 def parse_step(isdig: Bool, +acc: P, h: Char) -> P:
-  Bool.pick(P, isdig, P{U32.add(U32.mul(P.num(acc), 10), digit_val(h)), P.live(acc)}, P{P.num(acc), False{}})
+  Bool.pick(P, isdig, P{U32.add(U32.mul(P.num(acc), 10), U32.sub(Char.to_u32((h)), 48)), P.live(acc)}, P{P.num(acc), False{}})
 
 def parse_go(cs: List<&2, Char>, +acc: P) -> P:
   match cs:
@@ -109,9 +105,6 @@ def ord1(cs: List<&2, Char>) -> U32:
   match cs:
     case Nil{}: 0
     case h <> _t: Char.to_u32(h)
-
-def ord_of(s: String) -> U32: ord1(String.to_list(s))
-
 
 type Kv is Data:
   Kv{k: String, v: String}
@@ -210,8 +203,6 @@ def wave_color_of.step(+name: String, ks: List<&2, String>, +vs: List<&2, String
     case +k <> t: Bool.pick(Maybe<&1, String>, String.contains(name, k),
                              vs.head(vs), wave_color_of.step(name, t, vs.tail(vs)))
 
-def Kv.is_private(+kv: Kv) -> Bool: String.starts_with(Kv.key(kv), "_")
-
 def Kv.of(k: String, v: String) -> Kv: Kv{k, v}
 
 def is_some(m: Maybe<&2, String>) -> Bool:
@@ -224,8 +215,6 @@ def Kv.maybe_kv(k: String, m: Maybe<&2, String>) -> Kv:
     case Some{s}: Kv{k, json_str(s)}
     case None{}: Kv{k, "null"}
 def Kv.ofu(k: String, v: U32) -> Kv: Kv{k, U32.show(v)}
-def Kv.ofi(k: String, v: H.I64) -> Kv: Kv{k, H.i64_text(v)}
-
 # `f"{query[0]}?ctx={query[1]}&step={query[2]}"` -- serve.py:57. The THREE parts
 def step_query(path: String, ctx: U32, st: U32) -> String:
   String.concat([path, "?ctx=", U32.show(ctx), "&step=", U32.show(st)])
@@ -237,7 +226,7 @@ def create_step(name: String, path: String, ctx: U32, st: U32, data: Maybe<&2, S
                        Kv.ofu("depth", depth)], extra)
 
 def filter_keys.step(+h: Kv, +t: List<&2, Kv>) -> List<&2, Kv>:
-  Bool.pick(List<&2, Kv>, Kv.is_private(h), t, List.append(&2, Kv, [h], t))
+  Bool.pick(List<&2, Kv>, String.starts_with(Kv.key((h)), "_"), t, List.append(&2, Kv, [h], t))
 
 def filter_keys(kvs: List<&2, Kv>) -> List<&2, Kv>:
   match kvs:
@@ -414,14 +403,10 @@ def Tk.ret(t: Tk) -> Ret:
   match t:
     case Tk{display, keys, ret}: ret
 
-def rate(v: F32, dur: F32) -> U32: F32.to_u32(F32.div(v, F32.mul(dur, 0.000001)))
-
-def tl_fmt.str(s: String) -> List<&2, Kv>: [Kv.of("metadata", json_str(s))]
-
 def tl_fmt.ret(r: Ret, dur: F32) -> List<&2, Kv>:
   match r:
-    case RStr{s}: tl_fmt.str(s)
-    case RInt{n, f}: List.append(&2, Kv, [Kv.ofu("B/s", rate(f, dur))], [Kv.ofi("B", n)])
+    case RStr{s}: [Kv.of("metadata", json_str((s)))]
+    case RInt{n, f}: List.append(&2, Kv, [Kv.ofu("B/s", F32.to_u32(F32.div((f), F32.mul((dur), 0.000001))))], [Kv{("B"), H.i64_text((n))}])
     case RTb{rows}: [Kv.ofu("tb", u32n(List.length(&2, String, rows)))]
     case RNone{}: Nil{}
 
@@ -446,13 +431,8 @@ def tl_emit.fmt(d: DevEv, st: U32, fj: String, +acc: TlAcc) -> TlAcc:
 def tl_emit.all(d: DevEv, st: U32, +nm: String, +fmt: List<&2, Kv>, +acc: TlAcc) -> TlAcc:
   tl_emit.fmt(d, st, json_obj(fmt), enum_at(enum_pos(TlAcc.sc(acc), nm), acc, True{}))
 
-def rel_lo(m: Maybe<&2, U32>) -> U32:
-  match m:
-    case Some{v}: v
-    case None{}: 0
-
 def tl_step.put.at(st: Maybe<&2, U32>, +d: DevEv, +acc: TlAcc) -> TlAcc:
-  tl_emit.all(d, rel_lo(st), tl_name(Ev.of(d)), tl_fmt(Ev.of(d), Dur.dur(d)), acc)
+  tl_emit.all(d, Maybe.default(&2, U32, (st), 0), tl_name(Ev.of(d)), tl_fmt(Ev.of(d), Dur.dur(d)), acc)
 
 def tl_step.put(+d: DevEv, +acc: TlAcc) -> TlAcc: tl_step.put.at(rel_ts(St.t(d), TlAcc.start(acc)), d, acc)
 
@@ -479,8 +459,6 @@ def buf_num.go(bufs: List<&2, U32>, +key: U32, +i: U32) -> Maybe<&2, U32>:
     case Nil{}: None{}
     case +h <> t: Bool.pick(Maybe<&2, U32>, U32.is_eq(h, key), Some{i}, buf_num.go(t, key, U32.add(i, 1)))
 
-def buf_num(bufs: List<&2, U32>, key: U32) -> Maybe<&2, U32>: buf_num.go(bufs, key, 0)
-
 type Exec is Data:
   Exec{n: U32, bufs: List<&2, U32>, ins: List<&2, U32>, outs: List<&2, U32>, nm: String}
 
@@ -506,7 +484,7 @@ def Exec.nm(+u: Exec) -> String:
 
 def memfree_row.pack(t: (List<&2, String> & U32), run: U32, num: U32, mode: U32) -> (List<&2, U32> & List<&2, String> & Bool):
   (tbl, nid) = t
-  (pack_u32(pack_u32(pack_u32(pack_u8(Nil{}, U32.and(mode, 255)), run), nid), num), tbl, True{})
+  (pack_u32(pack_u32(pack_u32(List.append(&2, U32, (Nil{}), [U32.and((U32.and(mode, 255)), 255)]), run), nid), num), tbl, True{})
 
 def memfree_row.mk(+num: U32, +u: Exec, +sc: List<&2, String>) -> (List<&2, U32> & List<&2, String> & Bool):
   memfree_row.pack(enum_pos(sc, Exec.nm(u)), Exec.num(u), num, buf_mode(num, Exec.ins(u), Exec.outs(u)))
@@ -531,7 +509,7 @@ def memfree_go.at(t: (List<&2, U32> & List<&2, String> & Bool), more: (List<&2, 
 def memfree_go(execs: List<&2, Exec>, +key: U32, +sc: List<&2, String>) -> (List<&2, U32> & List<&2, String> & Bool):
   match execs:
     case Nil{}: (Nil{}, sc, True{})
-    case +h <> t: memfree_go.at(memfree_row.at(buf_num(Exec.bufs(h), key), h, sc), memfree_go(t, key, sc))
+    case +h <> t: memfree_go.at(memfree_row.at(buf_num.go((Exec.bufs(h)), (key), 0), h, sc), memfree_go(t, key, sc))
 
 # `struct.pack("<BIII", 0, ts, key, len(ei_encoding))` -- a `B` then THREE `I`s.
 def count(bs: List<&2, U32>, acc: U32) -> U32:
@@ -540,10 +518,6 @@ def count(bs: List<&2, U32>, acc: U32) -> U32:
     case _h <> t: count(t, U32.add(acc, 1))
 
 # SECTION 11 -- `graph_layout` -- serve.py:265-290. TWO BRANCHES on
-
-def mem_suffix(+k: String) -> Bool: String.ends_with(k, " Memory")
-
-def dev_mem(+k: String) -> String: Bool.pick(String, mem_suffix(k), "true", "false")
 
 def first_of_str(ss: List<&2, String>) -> String:
   match ss:
@@ -573,7 +547,7 @@ def special_of(+p0: String) -> U32:
 def ds_k(+k: String) -> String: k
 
 def ds_join(+k: String, +sp0: U32, +base: String) -> String:
-  String.concat([dev_mem(k), "/", U32.show(sp0), "/", base, "/", ds_k(k)])
+  String.concat([Bool.pick(String, String.ends_with(((k)), " Memory"), "true", "false"), "/", U32.show(sp0), "/", base, "/", ds_k(k)])
 
 def device_sort_fn.at(+k: String, +sp0: U32) -> String: ds_join(ds_k(k), sp0, dev_base(ds_k(k)))
 
@@ -594,10 +568,8 @@ def branch_scale.pos(+x0: U32) -> H.I64: mul4(branch_sub_pos(x0))
 
 def branch_scale(+x0: U32) -> H.I64: Bool.pick(H.I64, branch_hi(x0), branch_scale.neg(x0), branch_scale.pos(x0))
 
-def is_branch(+op_name: String) -> Bool: String.contains(String.to_lower(op_name), "branch")
-
 def branch_off(+op_name: String, simm16: U32) -> Maybe<&2, H.I64>:
-  Bool.pick(Maybe<&2, H.I64>, is_branch(op_name), Some{branch_scale(simm16)}, None{})
+  Bool.pick(Maybe<&2, H.I64>, String.contains(String.to_lower((op_name)), "branch"), Some{branch_scale(simm16)}, None{})
 
 def parse_branch_row.at(m: Maybe<&2, H.I64>) -> String:
   match m:
@@ -620,6 +592,6 @@ def row_one.pair(+ss: List<&2, String>) -> Bool:
     case _h <> _t <> _r: True{}
 
 def row_one.at(+ss: List<&2, String>) -> String:
-  Bool.pick(String, row_one.pair(ss), String.concat(["[", U32.show(ord_of(first_of_str(ss))), ", ", U32.show(P.num(parse(second_of(ss)))), "]"]), "[999, 999]")
+  Bool.pick(String, row_one.pair(ss), String.concat(["[", U32.show(ord1(String.to_list((first_of_str(ss))))), ", ", U32.show(P.num(parse(second_of(ss)))), "]"]), "[999, 999]")
 
 # SECTION 12 -- `row_tuple` -- serve.py:300-301. This is the sharpest function

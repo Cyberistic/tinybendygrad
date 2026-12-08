@@ -3,28 +3,21 @@
 import Base
 
 
-def colored.colors() -> List<&2, String>:
-  ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"]
-
 def ci.go(+xs: List<&2, String>, +color: String, +i: U32) -> U32:
   match xs:
     case Nil{}: 0
     case h <> t: Bool.pick(U32, String.eq(h, color), i, ci.go(t, color, U32.add(i, 1)))
 
-def colored.index(+color: String) -> U32: ci.go(colored.colors(), color, 0)
-
 def colored.esc(+color: String) -> U32:
-  U32.add(U32.add(30, colored.index(color)),
+  U32.add(U32.add(30, ci.go(["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"], (color), 0)),
     Bool.pick(U32, String.eq(String.to_upper(color), color), 60, 0))
-
-def colored.bg_esc(+color: String) -> U32: U32.add(colored.esc(color), 10)
 
 def colored.open(+n: U32) -> String: String.concat([String.from_list([Char.from_u32(27)]), "[", U32.show(n), "m"])
 
 # `colored(st, color)` with `color=None` is the identity, and `NO_COLOR` is too
 def colored(+st: String, +color: String, +bg: Bool, +nocolor: Bool) -> String:
   Bool.pick(String, Bool.or(nocolor, String.is_empty(color)), st,
-    String.concat([Bool.pick(String, bg, colored.open(colored.bg_esc(color)), colored.open(colored.esc(color))),
+    String.concat([Bool.pick(String, bg, colored.open(U32.add(colored.esc((color)), 10)), colored.open(colored.esc(color))),
       st, String.concat([String.from_list([Char.from_u32(27)]), "[0m"])]))
 
 def root() -> String: "/ROOT"
@@ -46,8 +39,6 @@ def rst.go(+bs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
 # the `@2` process's `CUDA_PATH`, as the port's parameter
 # :57-61  `compile`'s FIVE calls, in order: create, compile, size, get, destroy.
 # `str.replace(find, repl)`, EVERY occurrence, in order
-def rp.drop(+cs: List<&2, Char>, +n: Nat) -> List<&2, Char>: List.drop(&2, Char, cs, n)
-
 def hc(+cs: List<&2, Char>) -> Char: Maybe.default(&2, Char, List.head(&2, Char, cs), ' ')
 
 def rp.at(+cs: List<&2, Char>, +find: List<&2, Char>) -> Bool:
@@ -61,7 +52,7 @@ def rp.go(+k: Nat, +cs: List<&2, Char>, +find: List<&2, Char>, +repl: List<&2, C
     case 1n+p: match cs:
       case Nil{}: acc
       case h <> t: Bool.pick(List<&2, Char>, rp.at(cs, find),
-        rp.go(p, rp.drop(t, Nat.sub(String.length(String.from_list(find)), 1n)), find, repl,
+        rp.go(p, List.drop(&2, Char, (t), (Nat.sub(String.length(String.from_list(find)), 1n))), find, repl,
           List.append(&2, Char, acc, repl)),
         rp.go(p, t, find, repl, List.append(&2, Char, acc, [h])))
 

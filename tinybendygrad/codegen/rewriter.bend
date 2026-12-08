@@ -63,11 +63,8 @@ def rw_is(+ar: O.Arena, i: U32, want: O.Op) -> Bool:
 def rw_nsrc_ge(ar: O.Arena, i: U32, n: U32) -> Bool:
   U32.is_ge(rw_nsrc(ar, i), n)
 
-def rw_nat(ss: List<&2, U32>) -> Nat:
-  List.length(&2, U32, ss)
-
 def rw_nat_zero(ss: List<&2, U32>) -> Bool:
-  Nat.is_eq(rw_nat(ss), 0n)
+  Nat.is_eq(List.length(&2, U32, (ss)), 0n)
 
 def b2u_nat(b: Bool) -> U32: Bool.pick(U32, b, 1, 0)
 

@@ -488,8 +488,6 @@ def f32_dig.put(k: Nat, +d: Dig) -> Dig:
       match d:
         case Dig{n, +f}: f32_dig.put(p, Dig{U32.add(U32.mul(n, 10), f32_dig.d(f)), F32.sub(F32.mul(f, 10.0), U32.to_f32(f32_dig.d(f)))})
 
-def f32_dig(dp: Nat, +f: F32) -> Dig: f32_dig.put(dp, Dig{0, f})
-
 def f32_round.tied(+n: U32, +r: F32) -> U32:
   Bool.pick(U32, F32.is_eq(r, 0.0), Bool.pick(U32, U32.is_zero(U32.and(n, 1)), n, U32.add(n, 1)), U32.add(n, 1))
 
@@ -505,8 +503,6 @@ def f32_p10.go(k: Nat, acc: U32) -> U32:
     case 0n: acc
     case Succ{p}: f32_p10.go(p, U32.mul(acc, 10))
 
-def f32_p10(dp: Nat) -> U32: f32_p10.go(dp, 1)
-
 def f32_fixed.put(neg: Bool, s: String) -> String:
   match neg:
     case True{}: String.append("-", s)
@@ -518,21 +514,19 @@ def f32_digits.go(k: Nat, +v: U32, acc: String) -> String:
     case Succ{p}: f32_digits.go(p, U32.div(v, 10),
       String.append(String.from_list([Char.from_u32(U32.add(48, U32.mod(v, 10)))]), acc))
 
-def f32_digits(dp: Nat, v: U32) -> String: f32_digits.go(dp, v, "")
-
 def f32_fixed.text3(neg: Bool, +ip: U32, frac: String, dot: Bool) -> String:
   f32_fixed.put(neg, Bool.pick(String, dot,
     String.append(String.append(U32.show(ip), "."), frac), U32.show(ip)))
 
 def f32_fixed.text2(neg: Bool, +dp: Nat, +ip: U32, +d: Dig) -> String:
-  +p = f32_p10(dp)
+  +p = f32_p10.go((dp), 1)
   +n = U32.add(U32.mul(ip, p), f32_round(Dig.n(d), Dig.f(d)))
-  f32_fixed.text3(neg, U32.div(n, p), f32_digits(dp, U32.mod(n, p)),
+  f32_fixed.text3(neg, U32.div(n, p), f32_digits.go((dp), (U32.mod(n, p)), ""),
     Bool.not(Nat.is_eq(dp, 0n)))
 
 def f32_fixed.text1(+m: F32, +dp: Nat, neg: Bool) -> String:
   +ip = F32.to_u32(F32.trunc(m))
-  f32_fixed.text2(neg, dp, ip, f32_dig(dp, F32.sub(m, U32.to_f32(ip))))
+  f32_fixed.text2(neg, dp, ip, f32_dig.put((dp), Dig{0, (F32.sub(m, U32.to_f32(ip)))}))
 
 def f32_fixed.body(+x: F32, dp: Nat) -> String:
   f32_fixed.text1(F32.abs(x), dp, f32_is_neg(x))
@@ -552,13 +546,8 @@ def f32_fixed.special(nan: Bool, fin: Bool, neg: Bool) -> Maybe<&1, String>:
     case True{}: Some{"nan"}
     case False{}: f32_fixed.special.fin(fin, neg)
 
-def f32_fixed.go(special: Maybe<&1, String>, x: F32, dp: Nat) -> String:
-  match special:
-    case Some{s}: s
-    case None{}: f32_fixed.body(x, dp)
-
 def f32_fixed(+x: F32, dp: Nat) -> String:
-  f32_fixed.go(f32_fixed.special(f32_is_nan(x), f32_is_finite(x), f32_is_neg(x)), x, dp)
+  Maybe.default(&1, String, (f32_fixed.special(f32_is_nan(x), f32_is_finite(x), f32_is_neg(x))), f32_fixed.body((x), (dp)))
 
 def f32_is_int_valued(fin: Bool, +x: F32) -> Bool:
   match fin:
@@ -1450,10 +1439,7 @@ def Target.props(+t: Target) -> String:
     case Target{device, renderer, arch, iface, indices, props}: props
 
 # `Target.parse` -- tinygrad/helpers.py:212-220. THE DEV STRING PARSER.
-def Target.PLUS() -> Char: Char.from_u32(43)
 def Target.COLON() -> Char: Char.from_u32(58)
-def Target.SEMI() -> Char: Char.from_u32(59)
-
 # `Target()` -- the dataclass's all-defaults instance (helpers.py:203-210),
 def Target.of() -> Target: Target{"", "", "", "", "", ""}
 
@@ -1495,7 +1481,7 @@ def Target.parse_split(parts: List<&2, String>, too_many: Bool, two: Bool) -> Ma
     case False{}: Target.parse_halves(parts, two)
 
 def Target.parse(s: String) -> Maybe<&2, Target>:
-  +parts : List<&2, String> = String.split(s, Target.PLUS())
+  +parts : List<&2, String> = String.split(s, Char.from_u32(43))
   +n : Nat = List.length(&2, String, parts)
   Target.parse_split(parts, Nat.is_gt(n, 2n), Nat.is_eq(n, 2n))
 
@@ -1505,18 +1491,13 @@ def Target.parse_list_ok(m: Maybe<&2, Target>) -> Bool:
     case Some{t}: True{}
     case None{}: False{}
 
-def Target.parse_list_val(m: Maybe<&2, Target>) -> Target:
-  match m:
-    case Some{t}: t
-    case None{}: Target.of()
-
 def Target.parse_list_go(cs: List<&2, String>, +acc: List<&2, Target>, ok: Bool) ->
   (Bool & List<&2, Target>):
   match cs:
     case Nil{}: (ok, acc)
     case h <> t:
       +m : Maybe<&2, Target> = Target.parse(h)
-      Target.parse_list_go(t, List.append(&2, Target, acc, [Target.parse_list_val(m)]),
+      Target.parse_list_go(t, List.append(&2, Target, acc, [Maybe.default(&2, Target, (m), Target.of())]),
         Bool.and(ok, Target.parse_list_ok(m)))
 
 def Target.parse_list_of(p: (Bool & List<&2, Target>)) -> Maybe<&2, List<&2, Target>>:
@@ -1524,7 +1505,7 @@ def Target.parse_list_of(p: (Bool & List<&2, Target>)) -> Maybe<&2, List<&2, Tar
   Bool.pick(Maybe<&2, List<&2, Target>>, ok, Some{ts}, None{})
 
 def Target.parse_list(s: String) -> Maybe<&2, List<&2, Target>>:
-  Target.parse_list_of(Target.parse_list_go(String.split(s, Target.SEMI()), Nil{}, True{}))
+  Target.parse_list_of(Target.parse_list_go(String.split(s, Char.from_u32(59)), Nil{}, True{}))
 
 # `Target.select` -- `_DEV.target(dev)` (helpers.py:216-218). THE PRECEDENCE
 def Target.select_go(ts: List<&2, Target>, +dev: String) -> Maybe<&2, Target>:

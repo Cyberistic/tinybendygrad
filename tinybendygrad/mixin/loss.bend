@@ -81,8 +81,6 @@ def ls_cross_entropy(r: LsRed, +ar: O.Arena, +x: T.Tensor, +y: T.Tensor, +ls: F3
   M.mo_neg(ls_do_reduction(r, M.mo_sum(False{}, M.mo_mul(lp, y2), axl)))
 
 # `sparse_categorical_crossentropy` -- op.py:1758-1783, with `ignore_index = -1` and
-def ls_ignore() -> O.Const: O.CInt{H.i64_neg(True{}, H.i64_of_i32(1))}
-
 def ls_sce_one(+ar: O.Arena, +y: T.Tensor, +n: U32, +dev: S.Dev) -> T.Tensor:
   +u = AN.an_unsqueeze(ar, y, True{}, 1)
   AN.an_one_hot(T.Tensor.ar(u), u, True{}, 1, n, dev)
@@ -102,7 +100,7 @@ def ls_sce_r(r: LsRed, +u: T.Tensor, +mask: T.Tensor) -> T.Tensor:
 def ls_sce(r: LsRed, +ar: O.Arena, +x: T.Tensor, +y: T.Tensor, +dev: S.Dev) -> T.Tensor:
   +ax = M.mo_ax(True{}, x, 1)
   +lp = M.mo_log_softmax(M.mo_arena(ar, x), ax)
-  +mask = M.mo_neqc(M.mo_arena(T.Tensor.ar(lp), y), ls_ignore())
+  +mask = M.mo_neqc(M.mo_arena(T.Tensor.ar(lp), y), O.CInt{H.i64_neg(True{}, H.i64_of_i32(1))})
   +n = M.mo_dim_at(F.folded(T.Tensor.ar(lp)), T.Tensor.u(lp), M.mo_first(ax))
   +oh = ls_sce_one(T.Tensor.ar(mask), y, n, dev)
   +loss = M.mo_sum(False{}, M.mo_mul(lp, oh), ax)

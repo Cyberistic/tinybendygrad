@@ -108,13 +108,8 @@ def sys.call_name.go(n: Nat, +k: U32, ns: List<&2, String>, +at: U32, got: U32) 
           +nxt = U32.add(at, 1)
           sys.call_name.go(m, k, t, nxt, sys.call_name.put(k, nxt, got))
 
-def sys.call_name.maybe(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "?"
-
 def sys.call_name.at(ns: List<&2, String>, i: U32) -> String:
-  sys.call_name.maybe(List.get(&2, String, ns, U32.to_nat(i)))
+  Maybe.default(&2, String, (List.get(&2, String, ns, U32.to_nat(i))), "?")
 
 def Call.k(c: Call) -> U32:
   match c:
@@ -262,17 +257,9 @@ def mapflag_of.go(+v: U32, vs: List<&2, U32>, +at: U32) -> U32:
       +nxt = U32.add(at, 1)
       Bool.pick(U32, U32.is_eq(v, x), at, mapflag_of.go(v, t, nxt))
 
-def mapflag_name.maybe(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{g}: g
-    case None{}: "?"
-
-def mapflag_name.at(ns: List<&2, String>, i: U32) -> String:
-  mapflag_name.maybe(List.get(&2, String, ns, U32.to_nat(i)))
-
 def mapflag_name.pick(+i: U32) -> String:
   Bool.pick(String, U32.is_ge(i, U32.from_nat(List.length(&2, String, mapflag_names()))),
-    "?", mapflag_name.at(mapflag_names(), i))
+    "?", Maybe.default(&2, String, (List.get(&2, String, (mapflag_names()), U32.to_nat((i)))), "?"))
 
 def vis.count_at(n: Nat, +v: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -282,12 +269,10 @@ def vis.count_at(n: Nat, +v: U32, +acc: List<&2, U32>) -> List<&2, U32>:
 type Ids2 is Data:
   Ids2{n: U32, ids: List<&2, U32>}
 
-def face.one_in(x: U32, ndev: U32) -> Bool: U32.is_lt(x, ndev)
-
 def face.all_in.go(+xs: List<&2, U32>, +ndev: U32, +bad: Bool) -> Bool:
   match xs:
     case Nil{}: Bool.not(bad)
-    case x <> t: face.all_in.go(t, ndev, Bool.or(bad, Bool.not(face.one_in(x, ndev))))
+    case x <> t: face.all_in.go(t, ndev, Bool.or(bad, Bool.not(U32.is_lt((x), (ndev)))))
 
 def cap.barrier_lib.p2(+osx: U32, have_atomic: Bool, +have_sys: Bool) -> U32:
   Bool.pick(U32, U32.is_eq(osx, CAP_YES()),
@@ -318,18 +303,13 @@ def sysfs.apply(+path: String, +value: String, expected: String, ok1: Bool, ok2:
 
 # system.py:75 -- "cached, runs only once per range. used to not collide with
 
-def VA_FLAGS(osx: U32) -> U32: Bool.pick(U32, U32.is_eq(osx, CAP_YES()), 1053698, 1049634)
-
 def sys.reserve_va.add(va_start: U32, t: Tr) -> Tr:
   match t:
     case Tr{calls, next, reserved, have_atomic, have_sys, refused}:
       Tr{calls, next, List.append(&2, U32, reserved, [va_start]), have_atomic, have_sys, refused}
 
-def sys.reserve_va.take(va_start: U32, va_size: U32, osx: U32, t: Tr) -> Tr:
-  sys.reserve_va.add(va_start, Tr.emit(CALL_MMAP(), VA_FLAGS(osx), "", t))
-
 def sys.reserve_va.put(va_start: U32, va_size: U32, osx: U32, seen: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, seen, t, sys.reserve_va.take(va_start, va_size, osx, t))
+  Bool.pick(Tr, seen, t, sys.reserve_va.add((va_start), Tr.emit(CALL_MMAP(), Bool.pick(U32, U32.is_eq(((osx)), CAP_YES()), 1053698, 1049634), "", (t))))
 
 # `flags`, split so the gate can ask each term.
 def alloc.huge(size: U32, +contiguous: Bool, pagesize: U32) -> U32:
@@ -375,12 +355,9 @@ def scan.any.go(ms: List<&2, U32>, ls: List<&2, List<&2, U32>>, +device: U32, +h
         case Nil{}: hit
         case l <> u: scan.any.go(t, u, device, Bool.or(hit, scan.term(device, m, l)))
 
-def scan.any(device: U32, masks: List<&2, U32>, lists: List<&2, List<&2, U32>>) -> Bool:
-  scan.any.go(masks, lists, device, False{})
-
 def scan.keeps(vndr: U32, vendor: U32, device: U32, masks: List<&2, U32>,
                lists: List<&2, List<&2, U32>>) -> Bool:
-  Bool.and(U32.is_eq(vndr, vendor), scan.any(device, masks, lists))
+  Bool.and(U32.is_eq(vndr, vendor), scan.any.go((masks), (lists), (device), False{}))
 
 def scan.cap_id(hdr: U32) -> U32: U32.and(hdr, 255)
 # signature, MEASURED out of `usb.py:137`:
@@ -565,10 +542,8 @@ def face.use_sysmem.pick(+host: Bool, +rest: Bool) -> Bool: Bool.or(host, rest)
 def face.use_sysmem.p2(+cpu_access: Bool, +small: Bool, +force: Bool) -> Bool:
   Bool.and(cpu_access, Bool.and(small, Bool.not(force)))
 
-def face.devmem_align.pick(+big: Bool, +amt: U32) -> U32: Bool.pick(U32, big, 2097152, amt)
-
 def face.devmem_align(+size: U32) -> U32:
-  face.devmem_align.pick(U32.is_ge(size, 8388608), 4096)
+  Bool.pick(U32, (U32.is_ge(size, 8388608)), 2097152, (4096))
 
 # system.py:320 -- "Align size to huge pages for large allocations, otherwise the
 def face.align(size: U32, sysmem: Bool, pagesize: U32) -> U32:
@@ -589,32 +564,19 @@ def u64.ge(+ah: U32, al: U32, +bh: U32, bl: U32) -> Bool:
 def u64.lt(+ah: U32, al: U32, +bh: U32, bl: U32) -> Bool:
   Bool.or(U32.is_lt(ah, bh), Bool.and(U32.is_eq(ah, bh), U32.is_lt(al, bl)))
 
-def u64.le.p2(ah: U32, al: U32, bh: U32, bl: U32) -> Bool:
-  Bool.not(u64.lt(bh, bl, ah, al))
-
-def u64.le(ah: U32, al: U32, bh: U32, bl: U32) -> Bool: u64.le.p2(ah, al, bh, bl)
-
 # the THREE-comparison chain, in two words.
 def face.in_va.p2(+lo_hi: U32, +lo: U32, +end_hi: U32, +end: U32) -> Bool:
   Bool.and(Bool.and(u64.ge(lo_hi, lo, 256, 0),
                     u64.lt(lo_hi, lo, end_hi, end)),
-           u64.le(end_hi, end, 65536, 0))
+           Bool.not(u64.lt(((65536)), ((0)), ((end_hi)), ((end)))))
 
 def Rcmd.names() -> List<&2, String>:
   ["PROBE", "MAP_BAR", "MAP_SYSMEM_FD", "CFG_READ", "CFG_WRITE", "RESET",
    "MMIO_READ", "MMIO_WRITE", "MAP_SYSMEM", "SYSMEM_READ", "SYSMEM_WRITE",
    "RESIZE_BAR", "PING", "LOAD_PROG", "EXEC_PROG", "UNMAP_SYSMEM"]
 
-def Rcmd.maybe(m: Maybe<&2, String>) -> String:
-  match m:
-    case Some{s}: s
-    case None{}: "?"
-
-def Rcmd.name.at(ns: List<&2, String>, i: U32) -> String:
-  Rcmd.maybe(List.get(&2, String, ns, U32.to_nat(i)))
-
 def Rcmd.name.of(+i: U32) -> String:
-  Bool.pick(String, U32.is_ge(i, 16), "?", Rcmd.name.at(Rcmd.names(), i))
+  Bool.pick(String, U32.is_ge(i, 16), "?", Maybe.default(&2, String, (List.get(&2, String, (Rcmd.names()), U32.to_nat((i)))), "?"))
 
 def Rcmd.of.go(+s: String, ns: List<&2, String>, +at: U32) -> U32:
   match ns:

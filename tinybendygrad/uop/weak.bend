@@ -102,9 +102,6 @@ def wk_ready(+fx: F.Folded, +self: U32) -> Bool:
 def replace_in(+ar: O.Arena, +self: U32, +src: List<&2, U32>) -> O.Found:
   O.UOp.new(ar, O.Node.op(O.Arena.node(ar, self)), src, O.Node.arg(O.Arena.node(ar, self)), O.Node.tag(O.Arena.node(ar, self)))
 
-def wk_replace(+fx: F.Folded, +self: U32, +src: List<&2, U32>) -> O.Found:
-  replace_in(F.Folded.ar(fx), self, src)
-
 # ---- the bounds a dtype is committed from ---------------------------------------------
 def wk_bnd(m: Maybe<&2, F.Bnd>) -> Maybe<&1, H.I64>:
   match m:
@@ -316,9 +313,6 @@ def wk_flat(~A: Data, m: Maybe<&2, Maybe<&2, A>>) -> Maybe<&2, A>:
     case Some{s}: s
     case None{}: None{}
 
-def wk_ended_of(m: Maybe<&2, List<&2, U32>>) -> List<&2, U32>:
-  Maybe.default(&2, List<&2, U32>, m, Nil{})
-
 def wk_derived(+fx: F.Folded, +i: U32) -> F.Derived:
   F.Derived{wk_dt(fx, i),
     wk_flat(List<&2, O.Sint>, F.fold.shape(F.Folded.ar(fx), F.Folded.t(fx), i)),
@@ -327,7 +321,7 @@ def wk_derived(+fx: F.Folded, +i: U32) -> F.Derived:
     Maybe.default(&1, U32, F.fold.base(F.Folded.ar(fx), F.Folded.t(fx), i), 0),
     Maybe.default(&1, U32, F.fold.unbase(F.Folded.ar(fx), F.Folded.t(fx), i), 0),
     Maybe.default(&1, U32, F.fold.sbase(F.Folded.ar(fx), F.Folded.t(fx), i), 0),
-    wk_ended_of(F.fold.ended(F.Folded.ar(fx), F.Folded.t(fx), i))}
+    Maybe.default(&2, List<&2, U32>, (F.fold.ended(F.Folded.ar(fx), F.Folded.t(fx), i)), Nil{})}
 
 def wk_deriveds(+fx: F.Folded, ss: List<&2, U32>) -> List<&2, F.Derived>:
   match ss:
@@ -361,9 +355,6 @@ def wk_any_weak(+fx: F.Folded, ss: List<&2, U32>) -> Bool:
     case Nil{}: False{}
     case s <> t: Bool.or(wk_is_weak(fx, s), wk_any_weak(fx, t))
 
-def wk_blocked(+fx: F.Folded, dt: S.Dt, bare: Bool, +ss: List<&2, U32>) -> Bool:
-  Bool.pick(Bool, wk_sealed(dt), Bool.or(Bool.not(bare), wk_any_weak_const(fx, ss)), False{})
-
 # ---- commit_srcs_at -- weak.py:16-20 --------------------------------------------------
 # THE ROOT RE-DERIVES: a shift's dtype is its lhs's, so committing the lhs commits the node.
 # `bare` is the derived_dtypes answer: a bare const commits as a CONST, anything else as a CAST.
@@ -390,7 +381,7 @@ def commit_srcs_at(+fx: F.Folded, +self: U32, +dt: S.Dt) -> Maybe<&2, O.Found>:
   +d = derived_dtypes(fx, self, ss)
   +f = commit_put(commit_srcs_list(fx, ss, dt, Dts.some(d)), self)
   Bool.pick(Maybe<&2, O.Found>,
-    Bool.and(Bool.not(wk_blocked(fx, dt, Dts.some(d), ss)), Bool.not(U32.is_eq(O.Found.i(f), self))),
+    Bool.and(Bool.not(Bool.pick(Bool, wk_sealed((dt)), Bool.or(Bool.not((Dts.some(d))), wk_any_weak_const((fx), (ss))), False{})), Bool.not(U32.is_eq(O.Found.i(f), self))),
     Some{f}, None{})
 
 # commit_weak_srcs -- weak.py:22-24
@@ -457,7 +448,7 @@ def uncast_const(+src: List<&2, U32>, +fx: F.Folded, +self: U32, +ss: List<&2, U
   +bad = Bool.or(Bool.or(H.u32_list_eq(src, ss), Bool.not(Dts.some(d))),
     Bool.or(Bool.not(wk_eq_dt(Dts.meet(d), wk_meet(fx, ss))),
       Bool.not(wk_eq_dt(Dts.result(d), wk_dt(fx, self)))))
-  Bool.pick(Maybe<&2, O.Found>, bad, None{}, Some{wk_replace(fx, self, src)})
+  Bool.pick(Maybe<&2, O.Found>, bad, None{}, Some{replace_in(F.Folded.ar((fx)), (self), (src))})
 
 def uncast_const_fx(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
   uncast_const(uncast_walk(fx, wk_srcs(fx, self)), fx, self, wk_srcs(fx, self))

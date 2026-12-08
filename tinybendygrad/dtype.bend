@@ -350,11 +350,8 @@ def to_dtype_of(nm: String) -> Maybe<&1, S.Dt>:
 def to_dtype(nm: String) -> Maybe<&1, S.Dt>:
   to_dtype_of(nm)
 
-def i64_min_s32() -> H.I64: H.i64_of_hi_lo(4294967295, 2147483648)
-def i64_max_s31() -> H.I64: H.i64_of_hi_lo(0, 2147483647)
-
 def commit_int.i32fit(lo: H.I64, hi: H.I64) -> Bool:
-  Bool.and(H.i64_le(i64_min_s32(), lo), H.i64_le(hi, i64_max_s31()))
+  Bool.and(H.i64_le(H.i64_of_hi_lo(4294967295, 2147483648), lo), H.i64_le(hi, H.i64_of_hi_lo(0, 2147483647)))
 
 def commit_int.i32(fit: Bool) -> Maybe<&1, S.Dt>:
   match fit:
@@ -593,8 +590,6 @@ def fp8_enc.is_fnuz(kind: U32) -> Bool: U32.is_ge(kind, 2)
 def fp8_enc.hu(+cfg: Fp8) -> U32: fp8_enc.shl(1, U32.sub(23, Fp8.at(cfg, 1)))
 
 def fp8_enc.exp_field(xb: U32) -> U32: U32.and(fp8_enc.shr(xb, 23), 255)
-def fp8_enc.absx(xb: U32) -> U32: U32.and(xb, 2147483647)
-def fp8_enc.exp(+cfg: Fp8, xb: U32) -> U32: U32.add(U32.sub(fp8_enc.exp_field(xb), 127), Fp8.at(cfg, 0))
 def fp8_enc.mant(+cfg: Fp8, xb: U32) -> U32: U32.and(fp8_enc.shr(xb, U32.sub(24, Fp8.at(cfg, 1))), Fp8.at(cfg, 2))
 
 def fp8_enc.round(+rb: U32, +tie: U32, +res: U32) -> U32:
@@ -635,8 +630,8 @@ def fp8_enc.put(+kind: U32, +res: U32, +sgn: U32) -> U32:
 
 def fp8_enc(+cfg: Fp8, +kind: U32, +xb: U32) -> U32:
   +sgn = fp8_enc.shl(U32.and(fp8_enc.shr(xb, 31), 1), 7)
-  +exp = fp8_enc.exp(cfg, xb)
-  +res = fp8_enc.res(cfg, fp8_enc.absx(xb), exp, fp8_enc.mant(cfg, xb))
+  +exp = U32.add(U32.sub(fp8_enc.exp_field((xb)), 127), Fp8.at((cfg), 0))
+  +res = fp8_enc.res(cfg, U32.and((xb), 2147483647), exp, fp8_enc.mant(cfg, xb))
   Bool.pick(U32, U32.is_eq(fp8_enc.exp_field(xb), 255), fp8_enc.nonfinite(kind, xb, sgn),
     fp8_enc.put(kind, res, sgn))
 

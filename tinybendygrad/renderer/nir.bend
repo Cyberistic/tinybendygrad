@@ -20,10 +20,8 @@ def dtn(+d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, nm}: nm
 
-def all_fp8() -> List<&2, S.Dt>: [S.fp8e4m3(), S.fp8e5m2(), S.fp8e4m3fnuz(), S.fp8e5m2fnuz()]
-
 def all_float() -> List<&2, S.Dt>:
-  List.append(&2, S.Dt, all_fp8(), [S.half(), S.bfloat16(), S.single(), S.double()])
+  List.append(&2, S.Dt, [S.fp8e4m3(), S.fp8e5m2(), S.fp8e4m3fnuz(), S.fp8e5m2fnuz()], [S.half(), S.bfloat16(), S.single(), S.double()])
 
 def all_uint() -> List<&2, S.Dt>: [S.uint8(), S.uint16(), S.uint32(), S.uint64()]
 
@@ -448,12 +446,10 @@ def sd.drop_nak.of(under: Bool, d: S.Dt) -> Bool:
     case True{}: R.is_named(d, "f16")
     case False{}: False{}
 
-def sd.drop_ir3(d: S.Dt) -> Bool: R.is_named(d, "f64")
-
 def sd.by_kind(kind: U32, under53: Bool, d: S.Dt) -> Bool:
   match kind:
     case 1: sd.drop_nak.of(under53, d)
-    case 2: sd.drop_ir3(d)
+    case 2: R.is_named((d), "f64")
     case _: False{}
 
 def sd.is_drop.of(kind: U32, base: Bool, under53: Bool, d: S.Dt) -> Bool:

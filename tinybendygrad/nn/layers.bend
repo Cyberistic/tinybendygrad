@@ -20,12 +20,10 @@ def nn_u32.go(+ds: List<&2, O.Sint>, +acc: List<&2, U32>) -> Maybe<&2, List<&2, 
     case O.SI{i} <> rest: nn_u32.go(rest, List.append(&2, U32, acc, [H.lo32(i)]))
     case _: None{}
 
-def nn_u32(+ds: List<&2, O.Sint>) -> Maybe<&2, List<&2, U32>>: nn_u32.go(ds, Nil{})
-
 def nn_len32(xs: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, xs))
 
 def nn_shape(+t: T.Tensor) -> Maybe<&2, List<&2, U32>>:
-  nn_u32(M.mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))
+  nn_u32.go((M.mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))), Nil{})
 
 def nn_ks.go(+xs: List<&2, U32>, +acc: List<&2, O.Const>) -> List<&2, O.Const>:
   match xs:
@@ -58,8 +56,6 @@ def nn_reduce.rn.go(+axis: List<&2, U32>, +ds: List<&2, U32>, +acc: List<&2, U32
         Bool.pick(List<&2, U32>, U32.is_eq(Maybe.default(&2, U32, List.get(&2, U32, ds, U32.to_nat(a)), 0), 1), acc,
           List.append(&2, U32, acc, [a])))
 
-def nn_reduce.empty(rn: List<&2, U32>) -> Bool: U32.is_eq(nn_len32(rn), 0)
-
 # `self.permute(perm)` then `_rop`'s REDUCE -- ops.py:636-637. The axis handed to
 def nn_reduce.two(+t: T.Tensor, +rn: List<&2, U32>, +n: U32, op: O.Op) -> T.Tensor:
   +p = M.mo_permute(t, List.concat(&2, U32, [rn, nn_reduce.rest.go(nn_range(n), rn, Nil{})]))
@@ -78,7 +74,7 @@ def nn_reduce.kept.go(+ns: List<&2, U32>, +axis: List<&2, U32>, +ds: List<&2, U3
 
 # `if not len(reduce_axis): return self.reshape(kept)` -- ops.py:634. There is
 def nn_reduce.pick(+rn: List<&2, U32>, +t: T.Tensor, +kept: List<&2, U32>, +n: U32, op: O.Op) -> T.Tensor:
-  Bool.pick(T.Tensor, nn_reduce.empty(rn), M.mo_reshape(t, nn_ks(kept)), nn_reduce.two(t, rn, n, op))
+  Bool.pick(T.Tensor, U32.is_eq(nn_len32((rn)), 0), M.mo_reshape(t, nn_ks(kept)), nn_reduce.two(t, rn, n, op))
 
 # THE TABLE IS IN `.agents/slop/tables/nn-layers-225.md` -- `ret.reshape(kept) if axis != reduce_axis else ret` -- ops.py:638. APPLIED
 def nn_reduce.keep(kd: Bool, +src: T.Tensor, +r: T.Tensor,
@@ -116,17 +112,11 @@ def nn_dot.wshape(+ws: List<&2, U32>, k: U32) -> List<&2, U32>:
   List.concat(&2, U32, [List.take(&2, U32, ws, Nat.sub(List.length(&2, U32, ws), 2n)), H.make_tuple_rep(1, k),
     List.drop(&2, U32, ws, Nat.sub(dw, Nat.min(dw, 2n)))])
 
-def nn_umin(a: U32, b: U32) -> U32: U32.min(a, b)
-
 def nn_dot.order(+len: U32, +dw: U32) -> List<&2, U32>:
   +ids = nn_range(len)
-  +b = U32.sub(len, nn_umin(dw, 2))
+  +b = U32.sub(len, U32.min((dw), (2)))
   List.set(&2, U32, List.set(&2, U32, ids, U32.to_nat(b), U32.sub(len, 1)),
     U32.to_nat(U32.sub(len, 1)), b)
-
-def nn_last_ax(n: U32) -> U32: U32.sub(n, 1)
-
-def nn_umax(a: U32, b: U32) -> U32: U32.max(a, b)
 
 # `_broadcasted`'s dtype half (elementwise.py:24) -- THE REFUSAL. `tn_mul`
 def nn_dot.dts(xdt: Maybe<&2, S.Dt>, wdt: Maybe<&2, S.Dt>) -> Maybe<&2, S.Dt>:
@@ -147,7 +137,7 @@ def nn_dot.pair(+x: T.Tensor, +w: T.Tensor, +ax: List<&2, U32>, +bw: List<&2, U3
   +ws = nn_dot.wshape(bw, k)
   +wr0 = M.mo_reshape(w, nn_ks(ws))
   nn_dot.mul(M.mo_reshape(x, nn_ks(xs)),
-    M.mo_permute(wr0, nn_dot.order(nn_len32(ws), nn_len32(bw))), nn_last_ax(nn_umax(nn_len32(xs), nn_len32(ws))), dt)
+    M.mo_permute(wr0, nn_dot.order(nn_len32(ws), nn_len32(bw))), U32.sub((U32.max((nn_len32(xs)), (nn_len32(ws)))), 1), dt)
 
 def nn_dot.guard.ans(m: Maybe<&2, Bool>) -> Bool:
   match m:
@@ -161,14 +151,9 @@ def nn_dot.guard(+ax: List<&2, U32>, +bw: List<&2, U32>) -> Bool:
       xl => Maybe.map(&2, U32, Bool, wl => U32.is_eq(xl, wl),
         List.get(&2, U32, bw, Nat.sub(dw, Nat.min(dw, 2n))))))
 
-def nn_dot.body(dt: Maybe<&2, S.Dt>, +x: T.Tensor, +w: T.Tensor, ax: List<&2, U32>, bw: List<&2, U32>) -> Maybe<&2, T.Tensor>:
-  match dt:
-    case Some{d}: nn_dot.pair(x, w, ax, bw, d)
-    case None{}: None{}
-
 def nn_dot.go(+x: T.Tensor, +w: T.Tensor, +ax: List<&2, U32>, +bw: List<&2, U32>) -> Maybe<&2, T.Tensor>:
   Bool.pick(Maybe<&2, T.Tensor>, Bool.and(U32.is_gt(nn_len32(ax), 0), Bool.and(U32.is_gt(nn_len32(bw), 0), nn_dot.guard(ax, bw))),
-    nn_dot.body(nn_dot.dts(T.tn_dtype(x), T.tn_dtype(w)), x, w, ax, bw), None{})
+    H.when_some(&2, &2, S.Dt, Maybe<&2, T.Tensor>, (nn_dot.dts(T.tn_dtype(x), T.tn_dtype(w))), d => nn_dot.pair((x), (w), (ax), (bw), d), None{}), None{})
 
 def nn_dot(+x: T.Tensor, +w: T.Tensor) -> Maybe<&2, T.Tensor>:
   Maybe.bind(&2, List<&2, U32>, T.Tensor, nn_shape(x),
@@ -223,17 +208,11 @@ def nn_rep.fin.go(+ss: List<&2, U32>, +rr: List<&2, U32>, +acc: List<&2, U32>) -
     case s <> st r <> rt: nn_rep.fin.go(st, rt, List.append(&2, U32, acc, [U32.mul(r, s)]))
     case _ _: acc
 
-def nn_rep.unsq(ss: List<&2, U32>, rr: List<&2, U32>) -> List<&2, U32>: nn_rep.unsq.go(ss, rr, Nil{})
-
-def nn_rep.ex(ss: List<&2, U32>, rr: List<&2, U32>) -> List<&2, U32>: nn_rep.ex.go(ss, rr, Nil{})
-
-def nn_rep.fin(ss: List<&2, U32>, rr: List<&2, U32>) -> List<&2, U32>: nn_rep.fin.go(ss, rr, Nil{})
-
 # IT IS `_broadcast_to` (movement.py:128-146) AND NOT A BARE EXPAND. CPython's
 def nn_expand(+t: T.Tensor, +ds: List<&2, U32>) -> T.Tensor: MX.mxw_bcast(t, ds)
 
 def nn_repeat(+t: T.Tensor, +shp: List<&2, U32>, +reps: List<&2, U32>) -> T.Tensor:
-  MX.mxw_reshape(nn_expand(MX.mxw_reshape(t, nn_rep.unsq(shp, reps)), nn_rep.ex(shp, reps)), nn_rep.fin(shp, reps))
+  MX.mxw_reshape(nn_expand(MX.mxw_reshape(t, nn_rep.unsq.go((shp), (reps), Nil{})), nn_rep.ex.go((shp), (reps), Nil{})), nn_rep.fin.go((shp), (reps), Nil{}))
 
 # THE TABLE IS IN `.agents/slop/tables/nn-layers-621.md` -- --- `_pool` -- movement.py:614-632, IN UPSTREAM'S ORDER --------------------
 def nn_pool.dil.go(+i: List<&2, U32>, +f: List<&2, U32>, +d: List<&2, U32>,

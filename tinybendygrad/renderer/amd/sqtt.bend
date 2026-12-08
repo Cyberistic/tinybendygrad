@@ -257,8 +257,6 @@ def tbl_by(arch: String) -> List<&2, Pn>:
 def name_at(+arch: String, off: U32) -> String:
   pn_name.go(n_of(tbl_by(arch)), off, tbl_by(arch), False{}, "")
 
-def mul_of(+arch: String) -> U32: Bool.pick(U32, String.eq(arch, "CDNA"), 4, 1)
-
 def sp_of(nm: String) -> U32:
   match nm:
     case "TS_DELTA_OR_MARK": 1
@@ -273,7 +271,7 @@ def di_of(+r: PK, +arch: String) -> List<&2, U32>:
     case PK{n, f, o, c, m, d, h, s, dl, dm, dv, k}:
       [c, Bool.pick(U32, k, dl, Bool.pick(U32, String.eq(arch, "CDNA"), 4, 0)),
        Bool.pick(U32, k, dm, Bool.pick(U32, String.eq(arch, "CDNA"), 1, 0)),
-       mul_of(arch), sp_of(n)]
+       Bool.pick(U32, String.eq((arch), "CDNA"), 4, 1), sp_of(n)]
 
 def di(+arch: String, i: U32) -> List<&2, U32>: di_of(pkt(name_at(arch, i)), arch)
 

@@ -94,11 +94,8 @@ def pr_shp2(+ar: O.Arena, a: U32, b: U32) -> O.Found:
   +y = pr_c1(O.Found.ar(z), b)
   O.UOp.new(O.Found.ar(y), O.OpsSTACK{}, [O.Found.i(z), O.Found.i(y)], O.ANone{}, O.TNone{})
 
-def pr_mov3(ar: O.Arena, op: O.Op, +x: O.Found, +o: O.Found, +s: O.Found) -> O.Found:
-  O.UOp.new(ar, op, [O.Found.i(x), O.Found.i(o), O.Found.i(s)], O.ANone{}, O.TNone{})
-
 def pr_pad(ar: O.Arena, +x: O.Found, +o: O.Found, +s: O.Found) -> O.Found:
-  pr_mov3(ar, O.OpsPAD{}, x, o, s)
+  O.UOp.new((ar), (O.OpsPAD{}), [O.Found.i((x)), O.Found.i((o)), O.Found.i((s))], O.ANone{}, O.TNone{})
 
 def pr_reshape(ar: O.Arena, +x: O.Found, +s: O.Found) -> O.Found:
   O.UOp.new(ar, O.OpsRESHAPE{}, [O.Found.i(x), O.Found.i(s)], O.ANone{}, O.TNone{})

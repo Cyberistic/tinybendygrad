@@ -125,13 +125,10 @@ def Sig.nxt(x: Sig) -> U32:
 def sig.slot(+off: U32, +k: U32) -> Sig:
   Sig{H.round_up_u32(off, k), U32.add(H.round_up_u32(off, k), k)}
 
-def sig.step(s: Sig, acc: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, acc, [Sig.at(s)])
-
 def sig.go(ks: List<&2, U32>, +off: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match ks:
     case Nil{}: acc
-    case +k <> t: sig.go(t, Sig.nxt(sig.slot(off, k)), sig.step(sig.slot(off, k), acc))
+    case +k <> t: sig.go(t, Sig.nxt(sig.slot(off, k)), List.append(&2, U32, (acc), [Sig.at((sig.slot(off, k)))]))
 
 # `(2)` again, as PAIRS, because `pack_args` needs the width beside each slot.
 def args.slots(ks: List<&2, U32>, +off: U32, acc: List<&2, A>) -> List<&2, A>:
@@ -331,10 +328,8 @@ def scr_align(t0: U32) -> U32:
   Bool.pick(U32, U32.is_eq(t0, 9), 1024, 256)
 
 # :974, `private_segment_size = max(private_segment_size, 128)`.
-def scr_floor(ps: U32) -> U32: U32.max(ps, 128)
-
 def scr_per_thread(ps: U32, t0: U32) -> U32:
-  H.round_up_u32(scr_floor(ps), U32.div(scr_align(t0), 64))
+  H.round_up_u32(U32.max((ps), 128), U32.div(scr_align(t0), 64))
 
 # :979, `size_per_xcc = size_per_thread * 64 * max_slots * cu_cnt`.
 def scr_per_xcc(spt: U32, slots: U32, cu: U32) -> U32:
@@ -400,13 +395,11 @@ def sq_cu_mask(gsize: U32, cu_cnt: U32, se_cnt: U32, i: U32) -> U32:
   U32.sub(U32.shln(1, U32.to_nat(U32.add(U32.div(gsize, U32.mul(U32.div(cu_cnt, se_cnt), 4)),
     Bool.pick(U32, U32.is_eq(i, 0), 1, 0)))), 1)
 
-def sq_sa_mask(cpus: U32) -> U32: U32.sub(U32.shln(1, U32.to_nat(U32.div(cpus, 2))), 1)
-
 type Mk is Data:
   Mk{cm: U32, sm: U32}
 
 def sq_mk(gsize: U32, cu_cnt: U32, se_cnt: U32, cpus: U32, i: U32) -> Mk:
-  Mk{sq_cu_mask(gsize, cu_cnt, se_cnt, i), sq_sa_mask(cpus)}
+  Mk{sq_cu_mask(gsize, cu_cnt, se_cnt, i), U32.sub(U32.shln(1, U32.to_nat(U32.div((cpus), 2))), 1)}
 
 def Mk.cm(m: Mk) -> U32:
   match m:

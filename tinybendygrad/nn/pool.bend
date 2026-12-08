@@ -79,8 +79,6 @@ def W4.kz(+q: W4) -> List<&2, U32>: [W4.k0(q), W4.sz0(q), W4.k1(q), W4.sz1(q)]
 def W4.ko(+q: W4) -> List<&2, U32>: [W4.k0(q), W4.o0(q), W4.k1(q), W4.o1(q)]
 
 # movement.py:632 `x.permute(*range(len(noop)), *[len(noop) + i*2 + 1 for i in
-def W4.perm(+q: W4) -> List<&2, U32>: [0, 1, 3, 5, 2, 4]
-
 # `_pool` (movement.py:614-632), TWO SPATIAL AXES, in upstream's own order.
 def pool_rep.rp(+t: T.Tensor, +q: W4) -> T.Tensor:
   CR.cr_expand(MX.mxw_reshape(t, [W4.b0(q), W4.b1(q), 1, W4.i0(q), 1, W4.i1(q)]), [W4.b0(q), W4.b1(q), W4.kk0(q), W4.i0(q), W4.kk1(q), W4.i1(q)])
@@ -105,11 +103,9 @@ def pool_resh2(+t: T.Tensor, +q: W4) -> T.Tensor:
   MX.mxw_reshape(t, pool_sh(W4.lead(q), W4.ko(q)))
 
 # movement.py:632  the PERMUTE that moves the reduce axes to the end
-def pool_perm(+t: T.Tensor, +q: W4) -> T.Tensor: MX.mxw_permute(t, W4.perm(q))
-
 # movement.py:629-630 folded into two defs so the chain is READABLE, and that is
 def pool_nd(+t: T.Tensor, +q: W4) -> T.Tensor:
-  pool_perm(pool_resh2(pool_kd(pool_resh1(pool_str(pool_resh0(pool_shr(pool_rep(t, q), q), q), q), q), q), q), q)
+  MX.mxw_permute((pool_resh2(pool_kd(pool_resh1(pool_str(pool_resh0(pool_shr(pool_rep(t, q), q), q), q), q), q), q)), [0, 1, 3, 5, 2, 4])
 
 # `max_pool2d` (mixin/op.py:1333-1376), THE UNPADDED ARM.
 

@@ -40,13 +40,11 @@ def red_dim(s: O.Sint) -> U32:
 def red_numel(+sh: List<&2, O.Sint>) -> U32:
   List.foldl(~&2, ~O.Sint, ~U32, (acc: U32) => (h: O.Sint) => U32.mul(acc, red_dim(h)), sh, 1)
 
-def red_all_int(+sh: List<&2, O.Sint>) -> Bool: List.all(&2, O.Sint, O.SInt.is_int, sh)
-
 # THE SELECTION -- `:13-15` verbatim, with the flags and the threshold as the record's fields.
 def red_sel(+sh: List<&2, O.Sint>, +ndev: U32, +cfg: Cfg) -> Sel:
   match cfg:
     case Cfg{ring, all2all, thr, hdev, cast}:
-      +concrete = red_all_int(sh)
+      +concrete = List.all(&2, O.Sint, O.SInt.is_int, (sh))
       +numel = red_numel(sh)
       +worth = Bool.and(U32.is_gt(ndev, 2), U32.is_gt(numel, thr))
       +a2 = Bool.and(concrete, Bool.or(U32.is_ge(all2all, 2), Bool.and(worth, U32.is_ge(all2all, 1))))
@@ -79,13 +77,10 @@ def red_chunk(+numel: U32, +ndev: U32) -> Ch:
   Ch{f, U32.div(per, ndev), U32.mod(per, ndev)}
 
 # one chunk's size: `(base + 1) * factor` for the first `left`, `base * factor` after
-def red_size(+k: U32, +factor: U32, +base: U32, +left: U32) -> U32:
-  U32.mul(factor, U32.add(base, Bool.pick(U32, U32.is_lt(k, left), 1, 0)))
-
 def red_sizes(fuel: Nat, +k: U32, +factor: U32, +base: U32, +left: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match fuel:
     case 0n: acc
-    case 1n+p: red_sizes(p, U32.add(k, 1), factor, base, left, List.append(&2, U32, acc, [red_size(k, factor, base, left)]))
+    case 1n+p: red_sizes(p, U32.add(k, 1), factor, base, left, List.append(&2, U32, acc, [U32.mul((factor), U32.add((base), Bool.pick(U32, U32.is_lt((k), (left)), 1, 0)))]))
 
 def red_bounds(fuel: Nat, +ws: List<&2, U32>, +st: U32, acc: List<&2, Chk>) -> List<&2, Chk>:
   match fuel:
