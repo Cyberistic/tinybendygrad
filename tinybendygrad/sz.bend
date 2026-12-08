@@ -1,59 +1,5 @@
 import Base
 
-# sz.py in Bend: the tokens and the counted lines of every .py and .js file under a
-# tree, and the two tables sz.py prints from them. `spec/sz.md` is what the port
-# cost; `.agents/slop/notes/compare/sz.md` is the def-by-def comparison.
-#
-# It is the only unit in this tree checked against something outside itself: every
-# number it prints is one CPython `tokenize` answer away, so `./bin/bend
-# tinybendygrad/sz.bend` and `python3 sz.py` are diff-able byte for byte, and they
-# are, on all 222 counted files of this tree and on the whole table.
-#
-# Two measured things about the host, both in `spec/sz.md`:
-#
-#   - 7 of the 220 defs reach a foreign or @unsafe def, and all 7 are the walk:
-#     Sz.read_dir, Sz.is_dir, walk.item, walk.scan, walk, and the two defs of the
-#     mode dispatch that call it. The lexer, both tables, gen_diff and the printed
-#     form reach no effect at all, which is why the file is split where it is.
-#   - the INTERPRETED lane dies on any single file of 28988 bytes or more, with
-#     `bend: memory fault (machine stack overflow?)`; 28987 is the largest that
-#     passes. It is the byte count and nothing else: a 63-space `.js` file, which
-#     never runs the lexer, has the same cliff, and two `.py` files totalling
-#     29000 bytes are fine in one process, so it is a per-file host limit. The
-#     compiled lane reads a 1048576-byte `.js` and a 114688-byte `.py` without
-#     complaint, so `sz` is a compiled-lane tool and any fixture at or above 28988
-#     bytes can only be run compiled.
-#
-# WHERE TO LOOK BEFORE TOUCHING THIS FILE, in order:
-#
-#   - ~/Documents/tinyquery/sz.odin -- the reference implementation. The same
-#     program in a systems language: its os.walker owns termination AND symlink
-#     policy, the two things this port reimplements by hand. It is a word-counter,
-#     not a tokenizer; that is most of why it is 247 lines and this is 1675.
-#   - .agents/slop/notes/bend2-constraints.md -- the measured Bend rules this file
-#     depends on (fuel must decrease and be the first parameter; a Data param
-#     needs + for a second read; the memory-fault entry; the benchmark lessons
-#     on why 'x100-x1000 slower' and 'exactly 32768' were both wrong). Also the
-#     peer-language reference solutions for the walls here (Koka Perceus reuse,
-#     packed strings, os.walk as library maturity).
-#   - .agents/slop/tools/szfuzz.py -- the property harness: random trees diffed
-#     against sz.py's own gen_stats. Run it after any lexer or walk change.
-#
-# Two landmines the next reader must not rediscover:
-#
-#   - The walk's fuel (16777216n) is a never-hit cap for the termination checker;
-#     the real termination is the todo list draining (case Nil{} returns on empty
-#     regardless of fuel). There is no closed-form name count, so 2^24 is
-#     deliberate. But Sz.is_dir used to use stat(), which FOLLOWS symlinks, while
-#     os.walk(followlinks=False) never descends a symlinked directory -- on a
-#     symlink cycle this port spins until the fuel runs out and then SILENTLY
-#     TRUNCATES. The fix is stat -> lstat in runtime/sz.c; szfuzz generates
-#     symlink cases that pin it.
-# A row of either table: the path as os.path.relpath gives it, the lines, the
-# tokens, and -- in the diff table only -- how many lines and tenths of a ratio it
-# gained or lost. An F32 carries those two because they are signed and U32 is not,
-# and their magnitudes, line counts and tenths, are ones it holds exactly. A row
-# with no name is one a tree does not have.
 
 type Row is Data: Row{name: String, lines: U32, toks: U32, dl: F32, dt: F32}
 
@@ -86,10 +32,6 @@ def Row.found(r: Row) -> Bool:
 
 type Dir is Data: Dir{full: String, rel: String}
 
-# It: one name of the walk, already decided, carrying the two paths os.path.join
-# and os.path.relpath give it. A file sz.py counts is an F, a subdirectory is a D,
-# and both carry the pair, so the walk never carries a row: a file's row is built
-# by sz.rows out of the F, which is why the row-building is downstream of nothing.
 type It is Data:
   F{full: String, rel: String}
   D{full: String, rel: String}
@@ -102,40 +44,18 @@ def Dir.rel(d: Dir) -> String:
   match d:
     case Dir{full, rel}: rel
 
-# The two questions os.walk asks, as effects: the names in a directory, and
-# whether a name is a directory. A directory that cannot be read is no names and a
-# name that cannot be stat'd is no, which is what os.walk answers. Reading a file
-# is Base's File.open/read/close, which is why the walk and the lexer are not
-# foreign: these two are the whole of it. bend 2.0.34's base.bend can ask neither,
-# so each is @unsafe -- a promise the checker reads and never checks, like a foreign
-# def -- and each TODO names the primitive it waits for.
 @unsafe
 def Sz.read_dir(path: String) -> IO(List<String>):
   import "./runtime/sz.c"
   import "./runtime/sz.js"
 
-# TODO(p3) base.bend: Path.is_dir(path) -> Bool  -- no stat, so "is this name a
-# directory" is a foreign call, and it is the one that decides whether os.walk
-# walks into a name or counts it.
 @unsafe
 def Sz.is_dir(path: String) -> IO(U32):
   import "./runtime/sz.c"
   import "./runtime/sz.js"
 
-# is_docstring
-#
-#   t.type == token.STRING and t.string.startswith('"""') and
-#   t.line.strip().startswith('"""')
-#
-# In byte terms: a triple-double-quoted string with no prefix whose line has nothing
-# but whitespace in front of it. "Nothing but whitespace" is exactly "no counted
-# token has reached this line", which is what `last` already says, so the lexer
-# samples it when the string opens and the test is two comparisons. A `'''` string is
-# not a docstring, and neither is a prefixed one.
 
 def is_docstring(quote3: U32, bl: U32) -> U32:
-  # 1 when the string is a docstring: a triple-double-quoted one whose line has
-  # nothing but whitespace in front of it
   match quote3 bl:
     case 1 1: 1
     case _ _: 0
@@ -146,8 +66,6 @@ def skip(+d: String) -> Bool:
     String.contains(d, "tinygrad/viz/assets"))
 
 def counted(+name: String) -> Bool:
-  # a name gen_stats counts: sz.py's two `continue`s together, a .py or .js name on
-  # a path it never skips
   Bool.and(Bool.or(String.ends_with(name, ".py"), String.ends_with(name, ".js")),
     Bool.not(skip(name)))
 
@@ -160,13 +78,6 @@ def is_js_token(s: String) -> Bool:
     case SNil{}: False{}
     case _: Bool.not(String.starts_with(s, "//"))
 
-# The character tests, as numbers.
-#
-# Bend's checker will not let a match scrutinise a computed value, so every test a
-# match reads arrives as a parameter: eq(x, y) is 0 or 1, cls3 is 1 for whitespace,
-# 2 for a digit and 3 for an identifier start, brm is 1 for '{' and 2 for '}', isdig
-# is 1 when the char is a digit of the radix, and pfx2b is 0 for no prefix, 1 for
-# br/rb and 2 for fr/rf. The rest are literal matches on a code.
 
 def eq(x: U32, y: U32) -> U32:
   Bool.pick(U32, U32.is_eq(x, y), 1, 0)
@@ -185,18 +96,12 @@ def is_digit(+c: U32) -> Bool:
   Bool.and(U32.is_ge(c, 48), U32.is_le(c, 57))
 
 def is_alpha(+c: U32) -> Bool:
-  # Python identifiers: ASCII letters and '_', plus every non-ASCII code point up to
-  # the last one Unicode has, which is one below the sentinel lex() appends. CPython
-  # also NFKC-normalises those; see the comparison table.
   Bool.or(Bool.or(Bool.and(U32.is_ge(c, 65), U32.is_le(c, 90)),
                    Bool.and(U32.is_ge(c, 97), U32.is_le(c, 122))),
           Bool.or(U32.is_eq(c, 95),
                   Bool.and(U32.is_ge(c, 128), U32.is_le(c, 1114111))))
 
 def is_hspace(+c: U32) -> Bool:
-  # str.split()'s separator, the ASCII part: this is the .js lane's word separator.
-  # Python's set is wider -- U+00A0, U+2000..U+200A and the rest -- and no .js file in
-  # the tree holds one; see the comparison table.
   Bool.or(U32.is_eq(c, 32), Bool.or(U32.is_eq(c, 9),
     Bool.or(Bool.and(U32.is_ge(c, 11), U32.is_le(c, 13)),
             Bool.and(U32.is_ge(c, 28), U32.is_le(c, 31)))))
@@ -257,9 +162,6 @@ def isdig.hex(+c: U32) -> U32:
                          isdig.abcdef(lc(c))), 1, 0)
 
 def isdig(r: U32, +c: U32) -> U32:
-  # whether c is a digit of radix r, 0 being decimal. It is what decides whether an
-  # underscore sits inside the number: 0x1_f is one number, 1_abc is a number and a
-  # name.
   match r:
     case 2: isdig.bin(c)
     case 8: isdig.oct(c)
@@ -284,29 +186,10 @@ def pfx2b(a: U32, b: U32) -> U32:
     case 114 102: 2
     case _ _: 0
 
-# The lexer
-#
-# One char per step, one def, one state. Bend has no lookahead and no rewind, so a
-# token one char cannot decide is left OPEN in the state and the next char decides
-# it; that is what Pnd is. The alternative, a three-char window, needs the window
-# shifted on every step, and a list can only be passed on as a bare tail.
-#
-# Acc holds the two counts gen_stats wants plus where the scan is. `last` is the
-# highest line a counted token has reached, so a token spanning lines adds only the
-# lines past it -- sz.py's len(set(x for t in tokens for x in range(t.start[0],
-# t.end[0] + 1))). `bad` is 0, or the number of the error the tokenizer raises.
 
 type Acc is Data:
   Acc{tok: U32, lines: U32, last: U32, line: U32, bad: U32}
 
-# Pnd: the open token. P0 is none. Die{0} is the end of the file, and the rest are
-# the errors, carried out to main so the message is printed where an exception would
-# be. New{c} and Dot are "c is consumed and its kind is not decided yet", which is
-# how a token that has already opened begins; every handler that ends one hands the
-# char in hand to p0. Sq is a plain string's
-# body, with the line and the whitespace flag it opened on, which is what the
-# docstring test and the line span need. Cr is a CR whose LF, if any, is the same
-# line ending.
 type Pnd is Data:
   P0{}
   Nxt{c: U32}
@@ -321,9 +204,6 @@ type Pnd is Data:
   Cr{}
   Sq{q: U32, k: U32, tri: U32, pf: U32, frm: U32, bl: U32}
 
-# St: Top, or Code inside an f-string field, where a '}' and a ':' mean something
-# different, or Lit in an f-string's text or format spec, carrying the state to go
-# back to when the quote ends.
 type St is Data:
   Top{}
   Code{depth: U32, back: St}
@@ -340,8 +220,6 @@ def nl(a: Acc) -> Acc:
 
 def add_lines.go(+tok: U32, lines: U32, +last: U32, +line: U32, frm: U32, bad: U32,
   more: U32) -> Acc:
-  # One counted token covering lines frm..line. Tokens come in order, so frm is never
-  # below `last`, and the lines it adds are the ones past max(frm, last + 1).
   match more:
     case 0: Acc{U32.add(tok, 1), lines, last, line, bad}
     case _:
@@ -367,11 +245,6 @@ def a.bad(this: Acc, code: U32) -> Acc:
   match this:
     case Acc{tok, lines, last, line, bad}: Acc{tok, lines, last, line, code}
 
-# --- the string token ----------------------------------------------------
-#
-# k: 0 the opening quote is consumed, 1 a second quote (so it may be a triple),
-# 2 a single-quoted body, 3 a triple-quoted body, 4 a triple body plus one quote,
-# 5 plus two, 6 an escape, 7 a CR whose LF, if any, is the same line ending.
 
 def str.sq(q: U32, pf: U32, st: St, a: Acc) -> Xs:
   match a:
@@ -379,8 +252,6 @@ def str.sq(q: U32, pf: U32, st: St, a: Acc) -> Xs:
       Bool.to_u32(U32.is_ne(line, last))}, st, a}
 
 def str.go(isf: U32, q: U32, pf: U32, st: St, a: Acc) -> Xs:
-  # the quote is consumed: an f-string's text is scanned here, a plain string's body
-  # is a token of its own
   match isf:
     case 1: Xs{P0{}, Lit{q, st, 0, 0, 0}, a}
     case _: str.sq(q, pf, st, a)
@@ -402,8 +273,6 @@ def p0.num(c: U32, st: St, a: Acc) -> Xs:
     case _: Xs{Nb{0, 0, 0, 0}, st, a}
 
 def p0.op(c: U32, st: St, a: Acc) -> Xs:
-  # the rest: a newline, an operator, a quote, a comment, a continuation, a lone dot,
-  # or the end of the file
   match c:
     case 10: Xs{P0{}, st, nl(a)}
     case 13: Xs{Cr{}, st, a}
@@ -424,15 +293,9 @@ def p0(c: U32, k: U32, st: St, a: Acc) -> Xs:
     case _: p0.op(c, st, a)
 
 def p0.end(c: U32, st: St, a: Acc) -> Xs:
-  # A token has ended on the char in hand, which was only looked at and never taken
-  # in, so it is read again as the start of whatever comes next -- an f-string's text
-  # and its fields included, which is why the state goes along with it. The char
-  # travels in the state because the step that gets here has already read it.
   Xs{Nxt{c}, st, a}
 
 def pnew.dot(+c: U32, kc: U32, +st: St, +a: Acc) -> Xs:
-  # '.' is a number only if a digit follows it; otherwise it is a token of its own
-  # and the char in hand is read again, save another '.', which makes '...'
   match kc:
     case 2: Xs{Nb{1, 0, 0, 0}, st, a}
     case _: Bool.pick(Xs, U32.is_eq(c, 46), Xs{Op{46, 2}, st, a},
@@ -465,8 +328,6 @@ def pnew(c0: U32, +c: U32, kc: U32, st: St, a: Acc) -> Xs:
     case _: pnew.pfx(qc(c), pfx1(lc(c0)), c, st, a)
 
 def pnm.str(n: U32, +c: U32, q: U32, p2: U32, st: St, a: Acc) -> Xs:
-  # A quote ends the name, and a two-letter prefix in front of one makes a string;
-  # anything else ends the name as a name of its own.
   match n q:
     case 2 1:
       match p2:
@@ -497,8 +358,6 @@ def sq.end(+q: U32, tri: U32, pf: U32, frm: U32, bl: U32, +c: U32, st: St, a: Ac
   Xs{P0{}, st, sq.count(doc, frm, a)}
 
 def sq.qend(k: U32, q: U32, pf: U32, frm: U32, bl: U32, +c: U32, st: St, a: Acc) -> Xs:
-  # our quote in a body: a single-quoted string ends here, a triple-quoted one has to
-  # see three of them first
   match k:
     case 2: sq.end(q, 0, pf, frm, bl, c, st, a)
     case 3: Xs{Sq{q, 4, 1, pf, frm, bl}, st, a}
@@ -517,17 +376,12 @@ def sq.nl(q: U32, pf: U32, frm: U32, bl: U32, tri: U32, st: St, a: Acc) -> Xs:
     case _: Xs{Sq{q, 3, 1, pf, frm, bl}, st, nl(a)}
 
 def sq.cr(q: U32, pf: U32, frm: U32, bl: U32, tri: U32, st: St, a: Acc) -> Xs:
-  # a CR is the newline Python's universal-newline read would have handed the
-  # tokenizer, so it ends a single-quoted string and is a line in a triple-quoted one
   match tri:
     case 0: a.die(st, a, 1)
     case _: Xs{Sq{q, 7, tri, pf, frm, bl}, st, nl(a)}
 
 def sq.esc(q: U32, pf: U32, frm: U32, bl: U32, tri: U32, +c: U32, st: St,
   a: Acc) -> Xs:
-  # The escaped char is gone and the string goes on; a CR or an LF under it is the
-  # line ending, and a line ending in a string that is not triple-quoted is the
-  # error CPython's tokenizer raises.
   match tri:
     case 0:
       match c:
@@ -580,11 +434,6 @@ def sq.go(+q: U32, k: U32, tri: U32, pf: U32, frm: U32, bl: U32, +c: U32, st: St
   a: Acc) -> Xs:
   sq.arm(q, k, tri, pf, frm, bl, c, eq(c, q), st, a)
 
-# --- an f-string's text and format spec ----------------------------------
-#
-# k: 0 the opening quote is consumed, 1 a second quote, 2 a single-quoted body,
-# 3 a triple-quoted body, 4 plus one quote, 5 plus two, 6 an escape, 7 a CR,
-# 8 a '{' seen, 9 a '}' seen. close is 1 in a format spec.
 
 def lit.ret(tri: U32) -> U32:
   match tri:
@@ -592,18 +441,12 @@ def lit.ret(tri: U32) -> U32:
     case _: 3
 
 def lit.end(back: St, +c: U32, a: Acc) -> Xs:
-  # the f-string's closing quote is a token of its own: nothing, and the next char in
-  # hand opens what follows
   Xs{P0{}, back, a}
 
 def lit.field(st2: St, +c: U32, a: Acc) -> Xs:
-  # a '{' opens a field: it is a counted token of its own, and the char in hand was
-  # never part of it
   p0.end(c, st2, emit1(a))
 
 def lit.nl(close: U32, tri: U32, q: U32, back: St, a: Acc) -> Xs:
-  # a bare newline is a line in a triple-quoted f-string, and two different errors in
-  # a single-quoted one, in the text and in a spec
   match close tri:
     case 0 0: a.die(Lit{q, back, close, tri, 0}, a, 5)
     case 1 0: a.die(Lit{q, back, close, tri, 0}, a, 7)
@@ -615,17 +458,12 @@ def lit.cr(close: U32, tri: U32, q: U32, back: St, a: Acc) -> Xs:
     case _: Xs{P0{}, Lit{q, back, close, 1, 7}, nl(a)}
 
 def lit.sw(close: U32, +tri: U32, +q: U32, back: St, +c: U32, a: Acc) -> Xs:
-  # the escaped char is gone; a CR or an LF under it is a line, and an LF after a CR
-  # is the same line ending
   match c:
     case 10: Xs{P0{}, Lit{q, back, close, tri, lit.ret(tri)}, nl(a)}
     case 13: Xs{P0{}, Lit{q, back, close, tri, 7}, nl(a)}
     case _: Xs{P0{}, Lit{q, back, close, tri, lit.ret(tri)}, a}
 
 def lit.br(q: U32, back: St, +close: U32, +tri: U32, +c: U32, bc: U32, a: Acc) -> Xs:
-  # '{' opens a field and '}' closes one, except in the text, where a brace waits to
-  # see whether the next char makes it an escape. A field of a format spec reads
-  # like the spec itself, because its '}' is the spec's field's and ends that one.
   match close bc:
     case 0 1: Xs{P0{}, Lit{q, back, 0, tri, 8}, a}
     case 0 2: Xs{P0{}, Lit{q, back, 0, tri, 9}, a}
@@ -633,16 +471,12 @@ def lit.br(q: U32, back: St, +close: U32, +tri: U32, +c: U32, bc: U32, a: Acc) -
     case _ _: Xs{P0{}, back, emit1(a)}
 
 def lit.esc(close: U32, +tri: U32, q: U32, back: St, +c: U32, bc: U32, a: Acc) -> Xs:
-  # a brace straight after a backslash is still a brace: CPython's FSTRING_MIDDLE
-  # stops there, so '{' opens a field and '}' closes one
   match bc:
     case 1: lit.field(Code{0, Lit{q, back, close, tri, lit.ret(tri)}}, c, a)
     case 2: lit.br(q, back, close, tri, c, 2, a)
     case _: lit.sw(close, tri, q, back, c, a)
 
 def lit.qend(k: U32, q: U32, back: St, close: U32, tri: U32, +c: U32, a: Acc) -> Xs:
-  # our quote in a body: a single-quoted f-string ends here, a triple-quoted one has
-  # to see three of them first
   match k:
     case 2: lit.end(back, c, a)
     case 3: Xs{P0{}, Lit{q, back, close, tri, 4}, a}
@@ -698,12 +532,6 @@ def lit.go(q: U32, back: St, close: U32, +tri: U32, k: U32, +c: U32, eqq: U32,
         case 2: Xs{P0{}, Lit{q, back, close, tri, lit.ret(tri)}, a}
         case _: a.die(Lit{q, back, close, tri, 0}, a, 6)
 
-# --- the number ----------------------------------------------------------
-#
-# e: 0 the integer part, 1 after a dot, 2 the exponent's digits, 3 an e with no sign
-# yet, 4 an e and a sign, 5 a j, 6 a radix literal's digits, 7 a radix letter whose
-# digit has not arrived. u is the radix letter while e is 7 and 1 under an underscore
-# otherwise, z says the literal began with a zero, and r is its radix.
 
 def pnb.rest(r: U32, +c: U32, st: St, a: Acc) -> Xs:
   # a radix literal continues with its own digits and underscores
@@ -717,8 +545,6 @@ def pnb.radix.go(r: U32, +c: U32, st: St, a: Acc, d: U32) -> Xs:
     case _: pnb.rest(r, c, st, a)
 
 def pnb.radix(r: U32, letter: U32, st: St, a: Acc, d: U32) -> Xs:
-  # the radix letter needs a digit of that radix after it, or the zero is the whole
-  # number and the letter starts a name
   match d:
     case 1: Xs{Nb{6, 0, 0, r}, st, a}
     case _: Xs{New{letter}, st, emit1(a)}
@@ -807,8 +633,6 @@ def op_len(+c0: U32, n: U32, +c: U32) -> U32:
     case _: 0
 
 def pop.open(depth: U32, back: St, +c: U32, a: Acc) -> Xs:
-  # a bracket opens: the char in hand was never part of the operator, so the state
-  # reads it again, one level in
   p0.end(c, Code{U32.add(depth, 1), back}, emit1(a))
 
 def pop.shut(depth: U32, back: St, +c: U32, a: Acc) -> Xs:
@@ -832,8 +656,6 @@ def pop.colon(depth: U32, zero: U32, back: St, +c: U32, a: Acc) -> Xs:
 
 def pop.field(+c0: U32, +n: U32, depth: U32, zero: U32, back: St, +c: U32,
   a: Acc) -> Xs:
-  # bracket depth: a ':' only opens a format spec at a field's top level, and a '}'
-  # only closes the field there
   match c0:
     case 40: pop.open(depth, back, c, a)
     case 91: pop.open(depth, back, c, a)
@@ -845,8 +667,6 @@ def pop.field(+c0: U32, +n: U32, depth: U32, zero: U32, back: St, +c: U32,
     case _: p0.end(c, Code{depth, back}, emit1(a))
 
 def pop.end(+c0: U32, +n: U32, st: St, a: Acc, +c: U32) -> Xs:
-  # the operator is closed: count it, then apply the field rules. An f-string state
-  # never gets here: route sends those to lit.go.
   match st:
     case Code{+depth, back}: pop.field(c0, n, depth, is_zero(depth), back, c, a)
     case _: p0.end(c, st, emit1(a))
@@ -880,14 +700,6 @@ def pbs(k: U32, st: St, a: Acc, c: U32) -> Xs:
         case 1114112: a.die(st, a, 4)
         case _: a.die(st, a, 3)
 
-# --- the step ------------------------------------------------------------
-#
-# One state routes: an f-string reads its own text, everything else reads by what is
-# open. k is the class of the char in hand, which every handler that cannot decide on
-# c alone is given, so no step ever looks past the char it is reading. An error raises
-# itself again on every char after it, which is what makes it sticky; in an f-string
-# that re-raise comes from the f-string state instead, so the newline-in-a-spec error
-# is reported as an unterminated f-string.
 
 def pend(p: Pnd, st: St, a: Acc, +c: U32) -> Xs:
   match p:
@@ -905,9 +717,6 @@ def pend(p: Pnd, st: St, a: Acc, +c: U32) -> Xs:
     case Sq{q, k, tri, pf, frm, bl}: sq.go(q, k, tri, pf, frm, bl, c, st, a)
 
 def route(p: Pnd, st: St, a: Acc, +c: U32) -> Xs:
-  # An f-string's own text is routed here and by no other def, so the error that
-  # raises itself again on every char after it -- which is what makes it sticky --
-  # has to be caught before that, or an f-string would swallow one.
   match p st:
     case Die{code, line} _: Xs{Die{code, line}, st, a}
     case _ Lit{+q, back, close, tri, k}:
@@ -920,9 +729,6 @@ def again(x: Xs, +c: U32) -> Xs:
     case Xs{p, st, a}: route(p, st, a, c)
 
 def step(x: Xs, +c: U32) -> Xs:
-  # A char that ended a token is read twice: once to close the token, and once to
-  # open what follows, which is why the state carries it and not the list. pend only
-  # ever sees the state again, never the char it ended on.
   match x:
     case Xs{Nxt{c1}, st, a}: again(route(P0{}, st, a, c1), c)
     case Xs{p, st, a}: route(p, st, a, c)
@@ -948,9 +754,6 @@ def fin(x: Xs) -> Acc:
         case _: fin.top(st, a)
 
 def go(bs: List<&2, U32>, x: Xs) -> Acc:
-  # One char per step: the list is the first argument and always shrinks. The step is
-  # bound before the call: handing the emitter the whole lexer as the argument of the
-  # one self-call in this def sends it round its own cycle.
   match bs:
     case Nil{}: fin(x)
     case c <> r:
@@ -963,27 +766,17 @@ def chars.go(s: String, acc: List<&2, U32>) -> List<&2, U32>:
     case SCon{h, t}: chars.go(t, Char.to_u32(h) <> acc)
 
 def chars(s: String) -> List<&2, U32>:
-  # The file's chars, in order, then a sentinel one past the last code point, so the
-  # token the file ends on always has a char to close it with; no char in a file is.
   List.append(&2, U32, List.reverse(&2, U32, chars.go(s, Nil{})), [1114112])
 
 def lex(s: String) -> Acc:
   go(chars(s), Xs{P0{}, Top{}, Acc{0, 0, 0, 1, 0}})
 
-# The .js lane
-#
-# str.split() on a stripped line, and a line that counts when it has something on
-# it that is not a '//' comment. String.trim is str.strip, so the strip is the
-# same set; cls3 is the ASCII half of what str.split() breaks on (see the
-# comparison table).
 
 def js.space(+c: U32) -> U32:
   # 1 for a char str.split() breaks a line on, which is the ASCII half of its set
   Bool.to_u32(is_hspace(c))
 
 def js.word(+n: U32, +k: U32) -> U32:
-  # one char of a word count, which is the words so far doubled plus whether the
-  # last char was a space, packed in one number so the fold stays one def
   U32.add(U32.mul(2, U32.add(U32.div(n, 2), U32.and(U32.mod(n, 2),
     U32.sub(1, k)))), k)
 
@@ -997,8 +790,6 @@ def js.trim(s: String) -> String:
   String.trim(s)
 
 def js.line(+t: String) -> (U32 & U32):
-  # a line: what it counts, and how many words it has. A comment counts for
-  # neither, which is what is_js_token asks of the stripped line
   Bool.pick((U32 & U32), is_js_token(t), (1, js.words(t, 2)), (0, 0))
 
 def js.count.put(a: (U32 & U32), b: (U32 & U32)) -> (U32 & U32):
@@ -1051,32 +842,8 @@ def sz.lane(js: Bool, +s: String, +p: String) -> IO(Row):
   # a .js file is split on whitespace, a .py file is tokenized
   Bool.pick(IO(Row), js, IO.pure(Row, js.row(s, p)), sz.py(lex(s), p))
 
-# gen_stats: the walk
-#
-# os.walk yields a directory's files first and then its subdirectories, each in
-# the order the directory itself lists them, and the table keeps that order, so
-# the two effects must not sort: sorting would permute the rows of every table
-# with two files of the same length. A path is a path to read and a path to print,
-# which is base_path joined to what os.path.relpath gives, so the walk starts at
-# base_path/tinygrad and never carries base_path again.
-#
-# The walk is the impure half and sz.rows is the other: `walk` answers with every
-# counted file as a path to read and a path to print, in os.walk's order, and
-# sz.rows reads and lexes them, so the lexer and both tables are downstream of no
-# effect. The walk's one impure step is a name: walk.item stats it and walk lists
-# a directory, and the two effects are in those two defs and nowhere else.
 
 def walk.item(p: (List<&2, It> & List<&2, It>), +n: String, +dd: Dir) -> IO((List<&2, It> & List<&2, It>)):
-  # One name of one directory, and what os.walk makes of it: a subdirectory on the
-  # back of the directories, a file sz.py counts on the back of the files, and a name
-  # on one of the two paths sz.py never counts, or one of neither, dropped. The file
-  # is an F carrying its two paths and NO row: the row is built later, by sz.rows.
-  #
-  # The two lists are separate because os.walk yields the files before the
-  # subdirectories, and the grouping has to be built HERE, where the stat is, because
-  # the stat is what says which group a name is in. It is not the lexing that makes
-  # the pair necessary, and moving the lexing out did not remove it: the only way to
-  # one list is to readdir backwards, and a tail cannot be pushed at.
   (a, b) = p
   +a : List<&2, It> = a
   +b : List<&2, It> = b
@@ -1091,16 +858,11 @@ def walk.item(p: (List<&2, It> & List<&2, It>), +n: String, +dd: Dir) -> IO((Lis
       IO.pure((List<&2, It> & List<&2, It>), (a, List.append(&2, It, b, [D{pf, pr}]))))
 
 def walk.join(p: (List<&2, It> & List<&2, It>), rest: List<&2, It>) -> List<&2, It>:
-  # os.walk yields a directory's files and then its subdirectories, so the files go
-  # in front of the subdirectories and both in front of what was left of the walk
   (a, b) = p
   List.append(&2, It, a, List.append(&2, It, b, rest))
 
 def walk.scan(names: List<String>, +dd: Dir, p: (List<&2, It> & List<&2, It>),
   rest: List<&2, It>) -> IO(List<&2, It>):
-  # One directory's names, in the order it lists them. The recursion over a
-  # directory's names is a def of its own and not walk, because one arm of a def may
-  # not make two self-calls, so it cannot also be the recursion over the directories.
   match names:
     case Nil{}: IO.pure(List<&2, It>, walk.join(p, rest))
     case n <> t:
@@ -1109,14 +871,6 @@ def walk.scan(names: List<String>, +dd: Dir, p: (List<&2, It> & List<&2, It>),
         walk.scan(t, dd, q, rest)
 
 def walk(k: Nat, out: List<&2, Dir>, todo: List<&2, It>) -> IO(List<&2, Dir>):
-  # The walk, on a Nat: one step per item of the todo, which is one counted file or
-  # one subdirectory -- a name gen_stats never counts is never an item, so it costs
-  # no step -- and a list tail cannot carry what a tail call would have to add, so
-  # the count of steps left is what decreases. The answer is the files popped, in
-  # the order they were popped, which is os.walk's order; a D with no fuel left to
-  # walk is not in it, silently, and the fuel is 16777216 steps against this tree's
-  # 289, which is a bound os.walk does not have. Measured: a fuel of 100 drops 40 of
-  # this tree's rows, so the bound is not decorative.
   match k:
     case 0n: IO.pure(List<&2, Dir>, out)
     case 1n+j:
@@ -1133,13 +887,8 @@ def walk(k: Nat, out: List<&2, Dir>, todo: List<&2, It>) -> IO(List<&2, Dir>):
             q : List<&2, It> <- walk.scan(names, Dir{fu, re}, (Nil{}, Nil{}), rest)
             walk(j, out, q)
 
-# The row-building, which the walk hands its files to and which touches no effect
-# but Base's File: the .js lane is whitespace, the .py lane is the lexer.
 
 def sz.rows(its: List<&2, Dir>, +xs: List<&2, Row>) -> IO(List<&2, Row>):
-  # One row per counted file, in the order the walk found them, and nothing at all
-  # for a file with no lines, which is the one thing that keeps gen_stats from
-  # counting it.
   match its:
     case Nil{}: IO.pure(List<&2, Row>, xs)
     case Dir{full, rel} <> rest:
@@ -1152,12 +901,6 @@ def sz.rows(its: List<&2, Dir>, +xs: List<&2, Row>) -> IO(List<&2, Row>):
           List.append(&2, Row, xs, [rr]), xs)
         sz.rows(rest, x)
 
-# The ratio, as tenths
-#
-# Every ratio is printed with one decimal, so it is carried as tenths: ten tokens
-# over lines, rounded to a whole number with halves to even, which is what "%.1f"
-# does to the quotient. A difference is signed, so it keeps its tenths in an F32,
-# which holds a count of lines and a count of tenths exactly.
 
 def tenth.half(c: Cmp, +q: U32) -> U32:
   # a remainder over half the divisor rounds the quotient up, exactly half to even
@@ -1193,8 +936,6 @@ def diff(+x: F32) -> String:
     "-" ++ U32.show(F32.to_u32(F32.neg(x))), "+" ++ U32.show(F32.to_u32(x)))
 
 def display_diff(+x: F32) -> String:
-  # sz.py's display_diff: a plus only where the sum grew, and the signed count
-  # itself, sign and all, where it did not
   Bool.pick(String, F32.is_gt(x, (0.0 : F32)), "+" ++ U32.show(F32.to_u32(x)),
     Bool.pick(String, F32.is_lt(x, (0.0 : F32)),
       "-" ++ U32.show(F32.to_u32(F32.neg(x))), "0"))
@@ -1232,12 +973,10 @@ def pick(rs: List<&2, Row>, n: String) -> Row:
   pick.put(pick.rs(rs, n, Nil{}))
 
 def add.go(+r: Row) -> Row:
-  # a file the old tree lacks: every line and the whole ratio is new
   Row{Row.name(r), Row.lines(r), Row.toks(r), U32.to_f32(Row.lines(r)),
     U32.to_f32(tenths(Row.toks(r), Row.lines(r)))}
 
 def del.go(+r: Row) -> Row:
-  # a file the new tree lacks: every line and the whole ratio is gone
   Row{Row.name(r), 0, 0, F32.neg(U32.to_f32(Row.lines(r))),
     F32.neg(U32.to_f32(tenths(Row.toks(r), Row.lines(r))))}
 
@@ -1248,8 +987,6 @@ def diff.go(+o: Row, +r: Row) -> Row:
     dten(Row.toks(r), Row.lines(r), Row.toks(o), Row.lines(o))}
 
 def changed(+o: Row, +r: Row) -> Bool:
-  # where the lines or the ratio moved. The ratio is compared as the exact
-  # quotients sz.py subtracts, which no two of them share a float for
   Bool.or(U32.is_ne(Row.lines(o), Row.lines(r)), U32.is_ne(
     U32.mul(Row.toks(o), Row.lines(r)), U32.mul(Row.toks(r), Row.lines(o))))
 
@@ -1296,18 +1033,9 @@ def same(+old: List<&2, Row>, +new: List<&2, Row>) -> List<&2, Row>:
   List.reverse(&2, Row, same.rs(old, new, Nil{}))
 
 def gen_diff(+old: List<&2, Row>, +new: List<&2, Row>) -> List<&2, Row>:
-  # the three sets, added then deleted then unchanged, each in the order sz.py's
-  # own set iteration gives them
   List.append(&2, Row, List.append(&2, Row, added(old, new), deleted(new, old)),
     same(old, new))
 
-# tabulate, hand-rolled
-#
-# The "simple" format with the first row as the header: a column as wide as its
-# widest cell, or as its own header plus MIN_PADDING, two spaces between columns,
-# a row of dashes under the header, the name flush left and the numbers flush
-# right, and no trailing space. Both tables are laid out by the same code, the
-# diff one under a flag.
 
 type Wid is Data: Wid{w0: U32, w1: U32, w2: U32, w3: U32, w4: U32}
 
@@ -1324,8 +1052,6 @@ def dash(w: U32) -> String:
   String.repeat("-", U32.to_nat(w))
 
 def widths(r: Row, w: Wid) -> Wid:
-  # the widest cell of each column so far. A stats table measures the diff table's
-  # two extra columns too, where they stay under their own header
   match w:
     case Wid{x0, x1, x2, x3, x4}:
       +rr : Row = r
@@ -1413,8 +1139,6 @@ def tabulate(+rs: List<&2, Row>, d: U32) -> String:
 # The rest of the output: the group summary, the totals, MAX_LINE_COUNT
 
 def group.go(xs: List<&2, String>, +n: U32, +out: String) -> String:
-  # sz.py's group key: the first two of a path's components save its last, which is
-  # the file itself. They are joined under a leading '/', which group drops.
   match xs:
     case Nil{}: out
     case _ <> Nil{}: out
@@ -1425,9 +1149,6 @@ def group(s: String) -> String:
   String.drop(group.go(String.split(s, '/'), 0, ""), 1n)
 
 def group.after(+a: Row, +b: Row) -> Bool:
-  # 1 when a's group sorts after b's. Only that matters: the summary adds up each
-  # group, so a group's files need to be one run of the sorted rows, and where in
-  # the run they fall does not.
   Cmp.is_gt(String.order(group(Row.name(a)), group(Row.name(b))))
 
 def group.le(a: Row, b: Row) -> Bool:
@@ -1442,8 +1163,6 @@ def gline(g: String, s: U32, n: U32) -> String:
 type Run is Data: Run{text: String, g: String, s: U32, n: U32}
 
 def summary.put(+r: Row, x: Run, +gg: String) -> Run:
-  # the row's group is the run's, so the row goes on it; a run that has not
-  # started is the one an empty tree leaves behind, and its line is not written
   Run{text, g, s, n} = x
   +g2 : String = g
   +nn : U32 = n
@@ -1476,8 +1195,6 @@ def core(g: String) -> U32:
     case _: 1
 
 def core.of(+r: Row) -> U32:
-  # the lines a file adds to the core count, which is none of them when its group is
-  # not core
   U32.mul(core(group(Row.name(r))), Row.lines(r))
 
 def core.go(s: U32, r: Row) -> U32:
@@ -1499,9 +1216,6 @@ def sum.dl.rs(+rs: List<&2, Row>) -> F32:
   List.foldl(~&2, ~Row, ~F32, ~sum.dl, rs, (0.0 : F32))
 
 def sz.text.stats(+rs: List<&2, Row>) -> String:
-  # The ops and flags lines are not here: len(Ops) and len(ContextVar._cache) are
-  # tinygrad's own reflection, which no tokenizer can see (see the table). IO.print
-  # ends the last line, so no def here ends in a newline.
   tabulate(rs, 0) ++ "\n\n" ++ summary(List.sort(~Row, ~group.le, rs),
     Run{SNil{}, "", 0, 0}) ++ "\n core lines: " ++ U32.show(core.lines(rs)) ++
     "\ntotal lines: " ++ U32.show(total.rs(rs))
@@ -1524,47 +1238,8 @@ def num.go(s: String, n: U32) -> U32:
         U32.sub(c, 48), 0)))
 
 def num(s: String) -> U32:
-  # MAX_LINE_COUNT as a count of lines: -1 is no limit, which reads as more lines
-  # than any tree has, and any other negative is a limit nothing meets
   match s:
     case SCon{Chr{45}, SCon{Chr{49}, SNil{}}}: 4294967295
     case SCon{Chr{45}, _}: 0
     case _: num.go(s, 0)
 
-# The mutation table. One edit at a time, compiled from a scratch copy (the file
-# itself is never edited), run on four fixtures, and compared with the unmutated
-# binary: `tree` this repo against `sz.py`, `edge` the trees from sz-mktrees.py,
-# `diff` those two against each other, and `order` 15 files ALL TIED at 3 lines and
-# 3.0 tokens/line, so the stable sort on -lines prints os.walk's order verbatim and
-# any permutation of it is visible. A cell is the number of printed lines that moved,
-# 9 meaning 9 or more. Reproduce with `.agents/slop/tools/mutate-sz.py`.
-#
-#   mutation                                  tree  edge  diff  order
-#   join: dirs before files                      9     5   same      9
-#   join: the rest of the walk is dropped         9     9   same      9
-#   item: a directory is a file                   9     9     8   exit 21
-#   counted: the skip test is gone                9     9   same      9
-#   rows: no line_count > 0 test                  9     8   same   same
-#   rows: printed with the full path, not rel     9     9     9      9
-#   root: the walk starts at base, not base/...   9     9     4      9
-#   fuel: 16777216 steps -> 400                 same  same  same   same
-#   fuel: 16777216 steps -> 100                   9     -     -      -
-#
-# What the table says, which is why it is here and not just a habit:
-#
-#   - `diff` is `same` on 4 of the 9 and is the WEAKEST of the four fixtures, not
-#     the strongest: it is 11 lines, and a permutation of rows whose line counts
-#     stay apart sorts back to the same table. `order` exists because of that row.
-#   - `rows: no line_count > 0 test` is the one mutation `order` cannot see, because
-#     every file in that fixture has lines. A LOCALISED row: only `edge` (which has an
-#     empty and a comments-only file) and `tree` (which has files with no counted
-#     line) see it.
-#   - `counted: the skip test is gone` adds exactly two rows, `runtime/autogen/
-#     skipped.py` and `viz/assets/skipped.js`, and moves 9 because the name column
-#     widens under them. Two rows out of nine is the reason the two skipped
-#     directories are a FIXTURE and not a comment.
-#   - `fuel -> 400` is invisible EVERYWHERE, and that is the point of the two fuel
-#     rows. The fuel is one step per item of the todo -- a counted file or a
-#     directory, not a readdir name -- and this tree's todo is 289 items, so 400 does
-#     not bite and 100 does. A single fuel mutation at 400 would have read as "the
-#     bound is untested" when the truth is "400 is above every fixture".

@@ -1,47 +1,8 @@
-# helpers.bend -- tinygrad/helpers.py, the pure and I/O-reachable half.
-#
-# SCOPE. Four of helpers.py's 646 lines' worth of it is here: the pure list/string/number
-# helpers (prod, dedup, argsort, ceildiv, ...); the ContextVar/Context flag machinery, as an
-# immutable `Flags` record, plus `Context` itself as a snapshot that is threaded rather than
-# pushed; `GlobalCounters`, as a threaded `Counters` record; and the two things that need the
-# host, `lines` and `Timing`. The rest is I/O or dynamic Python and is listed, with a one-line
-# reason each, in the NOT PORTED block at the end of this file.
-#
-# GATE. This file has no `main` -- it is imported by 88 others -- so its rows live in
-# `.agents/slop/helpers-tc.bend` and are compared against `.agents/slop/helpers-oracle.py` by
-# `sh .agents/slop/helpers-tc-gate.sh`, which runs CPython and both Bend lanes.
-#
 # `truncate` is not one of helpers.py's: it is dtype.py:289, it needs `dtypes`, and it lives in
-# ./dtype.bend. The int arm is still P3 and dtype.bend says so.
 
 import Base
 
-# Flags -- the pure port of ContextVar / Context
-#
-# helpers.py's ContextVar is a mutable cell keyed by string, and Context is a context manager
-# that swaps a group of them and restores on exit. Bend has no global mutable state, so the
-# cell becomes a field of an immutable record and the manager becomes "thread a different record
-# through" -- which is what `Context(DEFAULT_FLOAT=...)` means. `Flags.defaults` is the module
-# import; `Flags.from_env` is the `ContextVar.__init__` `getenv(key, default)`.
-#
-# The values stay `String` because that is what the ContextVars hold: `ContextVar("DEFAULT_FLOAT",
-# "float32")` stores the string "float32" and `dtypes.default_float` calls `to_dtype` on it, so
-# the dependency direction is the same as Python's (dtype imports helpers).
-#
-# The variable list is the subset these two files read, and it is 4 flags out of 146. COUNTED,
-# not estimated: upstream declares 61 `ContextVar`s and 85 more read through a bare
-# `getenv("KEY", ...)`, and `Flags` implements THREE of the 61 ContextVars -- NO_COLOR,
 # DEFAULT_FLOAT, DEFAULT_INT -- plus SUM_DTYPE, which is a bare getenv (dtype.py:223) and not a
-# ContextVar at all. So P6 is not a garbage-collection job: every one of the other 57 ContextVars
-# is CONSUMED -- `DEBUG` has 119 reads and the lowest is `HCQ_CACHE_THRESH` with 1.
-#
-# P6 replaces this one record with the full list, and every def that takes a `Flags` keeps its
-# shape -- but the SEMANTICS have to be settled first, because `getenv` is
-# `type(default)(os.getenv(key, default))` (helpers.py:162), so the coercion is `int` for 51 of
-# the 61, `str` for the rest, and `bool` for exactly three: PMA (ops_nv.py:27), SQTT and PMC
-# (ops_amd.py:31,34), whose defaults are `abs(VIZ.value) >= 2`. The `bool` case is the one that
-# reads as "any non-empty string is true"; the `int` case, which NO_COLOR is, reads an
-# int-zero string as False, and that is the bug the old comment below was written on.
 
 type Flags is Data:
   Flags{no_color: Bool, default_float: String, default_int: String, sum_dtype: String}
@@ -50,24 +11,6 @@ def Flags.defaults() -> Flags:
   Flags{False{}, "float32", "int32", "float32"}
 
 # `NO_COLOR` is `ContextVar("NO_COLOR", 0)` (helpers.py:239), so `type(default)` is `int`
-# and getenv coerces through `int`, NOT through `bool`. `bool(NO_COLOR)` is then
-# `bool(int(...))`. MEASURED, 31 probes, live CPython (oracles/nocolor-oracle.rows vs the Bend
-# lane):
-#   "0", "00", "-0", "+0", "0 " and " 0" all read as 0 and leave COLOUR ON, and
-#   "1", "2", "007", "+1", "-1", "1_0", " 1 ", "\t2" and "2\n" all read non-zero
-#   and switch it OFF. So the rule is not "any text is truthy": that INVERTS every one of those
-#   six zeros, and a default-environment gate cannot see an inversion because the default is the
-#   only environment it ever runs.
-# The Bend side of that comparison was never preserved: `.agents/slop/nocolor-bend.txt` has no
-# successor at any path on any ref (its basename is absent from all 18110 paths
-# `git rev-list --all --objects` names). Named here rather than quietly dropped.
-# So: trim, drop one leading sign, and require what is left to be `[0-9_]` with at least one
-# character other than '0'.
-# `int()` REFUSES "", "0.0", "1e3", "false" and the rest -- tinygrad does not import -- and a
-# refusal is not a value in a total language, so every refused string answers False. False is
-# the DEFAULT reading (colour on), so the port never invents colour CPython would not have
-# printed. The one measured gap is `Char.is_digit`, which is ASCII, so CPython's other decimal
-# digits ("٣") read False here and True there.
 def nc_sign(+s: String) -> Bool:
   Bool.or(String.starts_with(s, "+"), String.starts_with(s, "-"))
 
@@ -82,9 +25,6 @@ def nc_digits(+s: String) -> List<&2, Char>:
 def nc_in(+h: Char) -> Bool:
   Bool.or(Char.is_digit(h), U32.is_eq(Char.to_u32(h), 95))
 
-# `ok` is "every character so far was in `[0-9_]`" and `nz` is "a non-'0' has been
-# seen". A RECORD, not two parameters, because Bend has no projection: a fold that
-# carries two Bools beside its list needs a hand-written reader per field.
 type Nc is Data:
   Nc{ok: Bool, nz: Bool}
 
@@ -96,8 +36,6 @@ def nc_nz(+n: Nc) -> Bool:
   match n:
     case Nc{ok, nz}: nz
 
-# a digit advances `nz` and keeps `ok`; an underscore keeps both (Python allows one
-# BETWEEN digits and the probe list has "1_0"); anything else clears `ok` for good.
 def nc_step(ok: Bool, isdig: Bool, inclass: Bool, nz: Bool, +h: Char) -> Nc:
   match isdig:
     case True{}: Nc{ok, Bool.or(nz, U32.is_ne(Char.to_u32(h), 48))}
@@ -127,53 +65,10 @@ def getenv_str(k: String, d: String) -> IO(String):
     v : Result<&1, &1, U32 & String, String> <- IO.get_env(k)
     return getenv_str.go(v, d)
 
-# `getenv_int` -- the other arm of the same `getenv`. This is not a second environment
-# mechanism: `IO.get_env` (references/bend/bend2/base.bend:185 symbol=IO.get_env) is the only
 # reader and both arms call it. helpers.py:163 is the whole of `getenv`:
-#
-#     @functools.cache
-#     def getenv(key:str, default:Any=0): return type(default)(os.getenv(key, default))
-#
-# so `default` CHOOSES THE COERCION and a default of `""` gives `str` (`getenv_str` above)
-# while a default of `0` gives `int` (here). `DEBUG` is the ContextVar that needs the int arm --
-# `DEBUG = ContextVar("DEBUG", 0)`, helpers.py:237 -- and `DEBUG >= 2` is a COMPARISON, so a
-# `String` cell cannot carry it. Measured: with `DEBUG="2"` the live object is `<class 'int'> 2`,
-# and `int(DEBUG >= 2)` is 1; `DEBUG=""` and `DEBUG="abc"` both make the IMPORT raise
-# `ValueError: invalid literal for int() with base 10`, which tinygrad does not catch
-# (`.agents/slop/debug_oracle.py`, `dbg_value_*` / `dbg_int_getenv_*` rows).
-#
-# `int()` IS NOT A REGEX. MEASURED, live CPython, 24 probes:
-#   "0" 0   "1" 1   "2" 2   "3" 3   "00" 0   "007" 7   "1_0" 10   "2_0_0" 200
-#   " 2 " 2   "\t2\n" 2   "+2" 2   "-1" -1
-#   "" "_" "1_" "_1" "1__0" "abc" "2.0" "1e3" "0x2"  ALL ValueError
-# So: trim, drop ONE leading `+`/`-`, and require what is left to be digits with `_` STRICTLY
-# BETWEEN them and at least one digit present. `gi_of_text` is that rule as a three-state walk --
-# PRE (no digit yet), MID (a digit just ended), PEND (a `_` just ended, so the next char MUST
-# be a digit) -- and DEAD once refused, which is what stops a later digit from resurrecting a
-# prefix that already failed.
-#
-# THE ONE MEASURED GAP IS `Char.is_digit`, which is ASCII: CPython's `int("٣")` is 3 and
-# `gi_of_text("٣")` refuses. That is the SAME gap `no_color_of` above already documents for
-# `nc_digits`, and it is left as it is rather than fixed twice.
-#
-# A LEADING `-` REFUSES rather than yielding a negative, and `getenv_int` then answers the
-# DEFAULT. That is a real narrowing of CPython's `int`, so it is measured rather than argued:
-# CPython's `int("-1")` is `-1` and every threshold in tinygrad is `DEBUG >= N` with `N >= 0`,
-# so `-1 >= 2` and the default `0 >= 2` are both False. `debug_ge_neg` in
-# `.agents/slop/debug-gate.bend` holds the two sides of that equivalence down. A `U32` cannot
-# hold `-1` and the alternative -- an `I64` here and a comparison type change at each of the
-# seven sites -- would buy a distinction no site can observe.
 type Gi is Data:
   Gi{st: U32, v: U32}
 
-# a `match` may only scrutinee a parameter or a field binder, and both of these are
-# refused with "a match cannot scrutinize a computed value: give it its own def":
-#
-#      kind:  DIG 0   UND 1   OTHER 2
-#   PRE 0  ->  [   1,      3,       3  ]   a LEADING `_` is a refusal
-#   MID 1  ->  [   1,      2,       3  ]   a `_` is legal only between digits
-#   PEND 2 ->  [   1,      3,       3  ]   a `_` must be FOLLOWED by a digit
-#   DEAD 3 ->  [   3,      3,       3  ]   DEAD IS ABSORBING
 def gi_tab() -> List<&2, U32>:
   [1, 3, 3, 1, 2, 3, 1, 3, 3, 3, 3, 3]
 
@@ -210,17 +105,11 @@ def Gi.v(g: Gi) -> U32:
   match g:
     case Gi{st, v}: v
 
-# `nc_walk` above is the shape: the accumulator is the LAST parameter and the head is
-# destructured `+h <> t`, so the only shrinking argument in the self-call is the tail.
 def gi_go(cs: List<&2, Char>, +g: Gi) -> Gi:
   match cs:
     case Nil{}: g
     case +h <> t: gi_go(t, gi_step(Gi.st(g), Gi.v(g), h))
 
-# `+` ON A STRING PARAMETER IS WHAT MAKES IT REUSABLE, and it is the same annotation
-# `nc_sign` uses on its own `+s`. Without it, reading `t` twice is refused with
-# "expected : t / observed : t (consumed more than once)", which is a DIFFERENT
-# message from the `U32` case above and reads like the same bug.
 def gi_signed(+t: String) -> Bool:
   Bool.or(String.starts_with(t, "+"), String.starts_with(t, "-"))
 
@@ -232,16 +121,6 @@ def gi_body(sgn: Bool, +t: String) -> List<&2, Char>:
 def gi_neg(+t: String) -> Bool:
   String.starts_with(t, "-")
 
-# the acceptance test is `st == MID`, one comparison, and that is the whole point of
-# the four-state walk rather than a separate "seen a digit" flag:
-#
-#   MID is reachable from a prefix that is a legal `int` literal AND ends on a digit.
-#   PRE means no digit yet -- only `""` can end here, and `int("")` raises.
-#
-# So `st == 1` and "CPython would have accepted it" are the same predicate over every
-# reachable state. A `U32` is single-use, so a `gi_ok(st)` that needed both `DEAD` and
-# `nodig` could not exist anyway: it would read `st` twice and be refused with
-# "consumed more than once".
 def gi_take(st: U32, v: U32, d: U32) -> U32:
   match st:
     case 1: v
@@ -273,31 +152,13 @@ def getenv_int(k: String, d: U32) -> IO(U32):
     return getenv_int.go(v, d)
 
 # `DEBUG`, at helpers.py:237's own value and helpers.py:163's own coercion. THE
-# NAME IS UPSTREAM'S: the port spells a ContextVar it has decided to thread as the
-# ContextVar's own name, so a reader of `debug()` does not have to know that it was
-# renamed to `getenv_int("DEBUG", 0)` underneath.
 def debug() -> IO(U32):
   getenv_int("DEBUG", 0)
 
-# THE THRESHOLD, spelled once for all seven sites. `ContextVar.__ge__` is
 # `self.value >= x` (helpers.py:193) and `self.value` is the int `getenv` built, so
-# `DEBUG >= 2` is an INTEGER comparison and nothing else. Six sites pass 2 and
-# `schedule/memory.py:59` passes 1 -- MEASURED, not read off a comment: the oracle
-# extracts the right-hand side out of each site's own source line with
-# `re.search(r"DEBUG\s*>=\s*(\d+)", src)` and prints it as `thr_<site>`, and
-# `thr_mem=1` while `thr_ar=thr_st=thr_am185=thr_am225=thr_am251=thr_am254=2`.
 def debug_ge(dbg: U32, n: U32) -> Bool:
   U32.is_ge(dbg, n)
 
-# the print, and the half of the site that is not a branch. `if DEBUG >= N: print(f"…")`
-# is "build the line iff the gate is open, then write it", and here the two halves are
-# separate defs for a reason that is not stylistic: the gate is a PARAMETER (see
-# `schedule/allreduce.bend`'s header, "THE FLAGS ARE PARAMETERS"), and a def that
-# both branches on a parameter and hands the branch's text onward gives a gate row
-# nothing to diff at level 0 -- the row would simply be absent, which is
-# indistinguishable from a site that was never wired. So each site answers
-# line-or-`""` and this writes it, and `""` writes NOTHING: the level-0 control is a
-# row present with an empty value, not a missing row.
 def debug_print.of(empty: Bool, s: String) -> IO(Unit):
   match empty:
     case True{}: IO.pure(Unit, Unit{})
@@ -318,42 +179,6 @@ def Flags.from_env() -> IO(Flags):
     return Flags.of(nc, df, di, sd)
 
 # Context -- `class Context(contextlib.ContextDecorator)`, helpers.py:170
-#
-# THE WHOLE MECHANIC IS THREE LINES of upstream and none of them is `with`:
-#   __init__      self.kwargs = kwargs                                   (:171)
-#   __enter__     snapshot every named cell, then overwrite it           (:175-176)
-#   __exit__      write the snapshot back                                 (:178)
-# `ContextVar._cache` (:181) is a class-level dict of cells, so "overwrite a cell" is a mutation
-# of a module global and a `with` block is the scope that bounds it. Bend has neither, so the
-# block becomes two calls and the snapshot is the VALUE the first one returns: `Context.__enter__`
-# answers `Ctx`, which carries BOTH the snapshot and the record now in force, and
-# `Context.__exit__` needs the snapshot and the current record to write it back. A caller cannot
-# "enter" without doing both halves, because there is no separate enter step to forget.
-#
-# `old_context` IS A SNAPSHOT, NOT A STACK, and that is the load-bearing fact. `__exit__` (:178)
-# replays `self.old_context` onto whatever is CURRENT; it does not pop. Two contexts on the SAME
-# key, entered in order A then B and exited in the order A then B, leave the value A wrote, not
-# the original -- measured, and it is the `ctx_ooo_df` row in `.agents/slop/helpers-oracle.py`. A
-# port that pushed and popped a stack would answer the original value and be wrong. The gate
-# nests the pair twice, once in order and once out of order, precisely to tell those two
-# readings apart, and a third fixture with DISJOINT keys pins that `__exit__` writes back only
-# its OWN kwargs.
-#
-# `CV` mirrors `Flags` field for field rather than holding one value, and the reason is a
-# measurement: `__enter__` assigns the RAW kwarg into the cell and does NOT go back through
-# getenv's `type(default)(...)` (:163). So `Context(NO_COLOR="0")` puts the STRING "0" in the
-# cell, and `ContextVar.__bool__` (:188) is `bool(self.value)`, where `bool("0")` is True. At
-# boot `no_color` is the COERCION of the env string and "0" reads False; inside a `Context` the
-# same text reads True. One `String` slot could not carry both, so `CV` keeps the coerced bool
-# AND the raw text and `Context.arg` (:171, the kwargs entry) is where the coercion happens ONCE,
-# on the way IN. The snapshot (`Flags.snap1`, :175) therefore restores the boot bool and
-# `ctx_nc_exit` is 0 where `ctx_nc_enter` is 1.
-#
-# `_recreate_cm` (:173) is NOT PORTED and there is nothing to port: it exists because
-# `ContextDecorator` reuses `self`, so a RECURSIVE use of one instance would overwrite
-# `self.old_context` with the inner call's snapshot. Here the snapshot is returned as a value
-# instead of being written into the manager, so the hazard has no representation -- two nested
-# uses of the same kwargs are two `Ctx` values and neither can reach the other.
 
 type CV is Data:
   CV{k: String, nc: Bool, v: String}
@@ -389,14 +214,7 @@ def Flags.snap.go(+f: Flags, cvs: List<&2, CV>, acc: List<&2, CV>) -> List<&2, C
 def Flags.snap(f: Flags, cvs: List<&2, CV>) -> List<&2, CV>:
   Flags.snap.go(f, cvs, Nil{})
 
-# `for k, v in kwargs.items(): ContextVar._cache[k].value = v` (:176), and the same
-# loop again for the restore in `__exit__` (:178). Both are "write these keys", so
-# both are `Flags.put`; LAST wins, which is what building a dict does.
-#
 # TODO(p6) helpers.py:176  `ContextVar._cache[k]` is a KeyError for a name that is
-# not a ContextVar. `Flags` holds 4 of the 61, so an unknown key has nowhere to go and
-# lands on SUM_DTYPE. Loud rather than silent: the alternative is a no-op that cannot
-# be told from a correct write.
 def Flags.put1.go(k: String, cnnc: Bool, v: String, nc: Bool, df: String, di: String, sd: String) -> Flags:
   match k:
     case "NO_COLOR": Flags{cnnc, df, di, sd}
@@ -434,9 +252,6 @@ def Context.old(c: Ctx) -> List<&2, CV>:
 def Context.__exit__(c: Ctx, f: Flags) -> Flags:
   Flags.put(f, Context.old(c))
 
-# prod -- functools.reduce(operator.mul, x, 1). NOTE the Python comment: it
-# returns int 1 if x is empty regardless of the type of x. `List.foldl` wants a
-# closure, so this is its own recursive def.
 
 def prod_u32(xs: List<&2, U32>) -> U32:
   match xs:
@@ -452,17 +267,12 @@ def prod_nat(xs: List<&2, Nat>) -> Nat:
     case h <> t:
       Nat.mul(h, prod_nat(t))
 
-# dedup -- list(dict.fromkeys(x)): first occurrence wins, retains list order.
-# Bend's Map is string-keyed only, so the set is a linear scan.
 
 def dedup_u32.put(seen: Bool, h: U32, r: List<&2, U32>) -> List<&2, U32>:
   match seen:
     case True{}: r
     case False{}: h <> r
 
-# THE SCAN STOPS AT THE MATCH (AND `List.contains` BUILDS A CLOSURE A
-# CALL ✓, AND THE OLD FORM SCANNED THE WHOLE LIST ✓), AND
-# THE LIST IS THE FIRST ARGUMENT AND IT SHRINKS ✓.
 def dedup_u32.mem(xs: List<&2, U32>, hit: Bool, +x: U32) -> Bool:
   match xs:
     case Nil{}: hit
@@ -484,9 +294,6 @@ def dedup_str.put(seen: Bool, h: String, r: List<&2, String>) -> List<&2, String
     case True{}: r
     case False{}: h <> r
 
-# THE SCAN STOPS AT THE MATCH (AND `List.contains` BUILDS A CLOSURE A
-# CALL ✓, AND THE OLD FORM SCANNED THE WHOLE LIST ✓), AND
-# THE LIST IS THE FIRST ARGUMENT AND IT SHRINKS ✓.
 def dedup_str.mem(xs: List<&2, String>, hit: Bool, +x: String) -> Bool:
   match xs:
     case Nil{}: hit
@@ -503,8 +310,6 @@ def dedup_str(xs: List<&2, String>) -> List<&2, String>:
     case Nil{}: Nil{}
     case h <> t: dedup_str.go(h, dedup_str(t))
 
-# argfix -- `def argfix(*x)`. Bend has no variadics and no tuple type, so the
-# Python shapes become three defs:
 
 def argfix_bad(sequence_with_others: Bool) -> Maybe<&1, U32>:
   match sequence_with_others:
@@ -520,11 +325,6 @@ def argfix2(a: U32, b: U32) -> List<&2, U32>:
 def argfix_seq(xs: List<&2, U32>) -> List<&2, U32>:
   xs
 
-# argsort -- `type(x)(sorted(range(len(x)), key=x.__getitem__))`.
-# https://stackoverflow.com/questions/3382352/equivalent-of-numpy-argsort-in-basic-python
-# Python's sort is stable, so the index breaks ties by position: compare
-# (value, index). `List.sort` wants a closure, so the comparison is a top-level
-# def over an (index, value) pair.
 
 type Ix is Data:
   Ix{i: U32, v: U32}
@@ -552,9 +352,6 @@ def ix_of.go(xs: List<&2, U32>, +i: U32) -> List<&2, Ix>:
 def ix_of(xs: List<&2, U32>) -> List<&2, Ix>:
   ix_of.go(xs, 0)
 
-# `List.map` takes its element closure by template, and the template wants a
-# List<&1, A> while `List.sort` hands back a List<&2, A>, so the projection is
-# written out here rather than fought over.
 def ix_index(i: Ix) -> U32:
   match i:
     case Ix{k, v}: k
@@ -567,8 +364,6 @@ def ix_map(l: List<&2, Ix>) -> List<&2, U32>:
 def argsort_u32(xs: List<&2, U32>) -> List<&2, U32>:
   ix_map(List.sort(Ix, ix_le, ix_of(xs)))
 
-# all_same -- `all(x == items[0] for x in items)`, which works for empty input.
-# The head is peeled once and every other element is compared against it.
 
 def all_same_u32.go(xs: List<&2, U32>, +head: U32) -> Bool:
   match xs:
@@ -590,17 +385,6 @@ def all_same_str(xs: List<&2, String>) -> Bool:
     case Nil{}: True{}
     case h <> t: all_same_str.go(t, h)
 
-# get_shape -- `def get_shape(x) -> tuple[int, ...]`
-#
-# DEVIATION, stated: Python walks any object with `__len__` and `__getitem__`, and NOTE `str` is
-# special because iterating it still yields strs. Bend has no duck typing, so the input is the
-# `Nest` tree below: `Ns` is a scalar, `Nl` is a sequence -- the same information Python reads
-# off the object, made explicit at the boundary.
-#
-# Python returns () for a scalar, for a string, and for an object whose `.shape` is (); it
-# raises ValueError for an inhomogeneous shape. Those are three outcomes, so they are three
-# constructors and none of them is a silent None. A sequence of scalars is NOT (): get_shape([1,2])
-# is (2,) and get_shape([]) is (0,).
 
 type ShapeRes is Data:
   SNoShape{}                      # Python: ()
@@ -617,7 +401,6 @@ type Nest is Data:
   Ns{v: U32}
   Nl{ss: List<&2, Nest>}
 
-# THE TABLE IS IN `.agents/slop/tables/helpers-633.md` -- `ShapeRes.of` is Python's `if not all_same(subs): raise; (len(subs),) +
 def ShapeRes.dims.head(s0: ShapeRes) -> Maybe<&2, List<&2, U32>>:
   match s0:
     case SShape{d}: Some{d}
@@ -641,9 +424,6 @@ def ShapeRes.dims.ans(ref: Maybe<&2, List<&2, U32>>, n: U32) -> ShapeRes:
     case None{}: SShape{[n]}
     case Some{d}: SShape{n <> d}
 
-# Python's three-way all_same is the inner match: a child that is itself SBad
-# poisons, a scalar child means the shape is (n,) so a shaped sibling is
-# inhomogeneous, and a shaped child must agree with the reference.
 def ShapeRes.dims(r: List<&2, ShapeRes>, bad: Bool, +ref: Maybe<&2, List<&2, U32>>,
   n: U32) -> ShapeRes:
   match r bad:
@@ -665,11 +445,6 @@ def ShapeRes.of.walk(ss: List<&2, ShapeRes>, n: U32) -> ShapeRes:
 def ShapeRes.of(+ss: List<&2, ShapeRes>) -> ShapeRes:
   ShapeRes.of.walk(ss, U32.from_nat(List.length(&2, ShapeRes, ss)))
 
-# `get_shape` in Python is a mutual recursion: a node's shape is built from its
-# children's shapes, and computing a child's shape recurses. Bend has no mutual
-# recursion, so the walk below carries a STACK of open groups, each holding the
-# children's shapes seen so far. A list of lists cannot be consed in one term
-# (the `<>` operator infers a single element type), so both levels are records.
 type Frame is Data:
   Frame{v: List<&2, ShapeRes>}
 
@@ -709,8 +484,6 @@ def stk.peek(s: Stk) -> List<&2, ShapeRes>:
           match f:
             case Frame{fv}: fv
 
-# push a child's shape onto the frame BELOW the top one, and drop the top: this
-# is what closing a group does, once its own shape has been computed from it
 def stk.unpush(xs: List<&2, Frame>, v: ShapeRes) -> List<&2, Frame>:
   match xs:
     case Nil{}: [Frame{[v]}]
@@ -735,17 +508,6 @@ type GIn is Data:
   GN{n: Nest}
   GC{}
 
-# ONE def, ONE recursion, everything inlined. Python's get_shape is a mutual
-# recursion (a node's shape is built from its children's shapes, and computing a
-# child's shape recurses); Bend has no mutual recursion, so the children go on
-# an explicit work list and the open groups on an explicit stack, which unties
-# the knot into a single self-call. `k` is the FIRST parameter so `match k` then
-# `match ws` then `match st` follows binder order, and every recursive call
-# passes `p` in the first slot. The fuel is a backstop: the work list is finite
-# by construction, and running out answers SBad rather than hanging.
-#
-# The three outcomes are Python's all_same over the children, computed in
-# ShapeRes.of when a GC pops a frame:
 def get_shape.go(k: Nat, ws: List<&2, GIn>, st: Stk) -> ShapeRes:
   match k:
     case 0n: SBad{"shape nested too deeply"}
@@ -765,9 +527,6 @@ def get_shape.go(k: Nat, ws: List<&2, GIn>, st: Stk) -> ShapeRes:
             case Ns{v}: get_shape.go(p, t, stk.push2(st, SNoShape{}))
             case Nl{ss}: get_shape.go(p, st.splice(ss, {GC{} : GIn} <> t), stk.open(st))
 
-# The backstop fuel, a fixed budget rather than the tree's exact node count (that
-# would itself be a mutual recursion). BACKSTOP only: every node is opened once
-# (one GN) and closed once (one GC), so the walk always terminates on its own.
 def nest_nodes() -> Nat:
   1000000n
 
@@ -780,8 +539,6 @@ def get_shape.root(n: Nest, k: Nat) -> ShapeRes:
 def get_shape(n: Nest) -> ShapeRes:
   get_shape.root(n, nest_nodes())
 
-# is_image_shape -- `shape is not None and len(shape) == 3 and shape[-1] == 4`.
-# Python's None is the "not a shape" answer, which is SNoShape or SBad here.
 def is_image_shape.tail(last: Maybe<&2, U32>) -> Bool:
   match last:
     case Some{x}: U32.is_eq(x, 4)
@@ -806,17 +563,11 @@ def is_image_shape.go(+d: List<&2, U32>) -> Bool:
 def is_image_shape(r: ShapeRes) -> Bool:
   is_image_shape.go(is_image_shape.rank(r))
 
-# all_int -- True when every element is a Python int. On a `Nest` that is exactly
-# "no Nl node anywhere": an Nl node is a sequence by construction and a sequence
-# is not an int. If the ROOT is an Nl the answer is already False and if it is an
-# Ns there is nothing below it, so this checks the root alone.
 def all_int_nest(n: Nest) -> Bool:
   match n:
     case Ns{v}: True{}
     case Nl{ss}: False{}
 
-# fully_flatten -- `[x for li in l for x in fully_flatten(li)]` over the same
-# Nest tree, with Python's guard that a non-sequence (and a string) is `[l]`.
 def fully_flatten.go(k: Nat, ws: List<&2, Nest>, acc: List<&2, Nest>) -> List<&2, Nest>:
   match k:
     case 0n: List.reverse(&2, Nest, acc)
@@ -835,13 +586,6 @@ def fully_flatten_nest(n: Nest) -> List<&2, Nest>:
 def flatten_u32(l: List<&2, List<&2, U32>>) -> List<&2, U32>:
   List.concat(&2, U32, l)
 
-# F32 text
-#
-# `F32.show` is a law with no body -- it is an axiom -- and so is every other F32
-# law, so the port needs its own F32 formatter. `f"{x:.2f}"` (time_to_str,
-# size_to_str, colorize_float) has no base equivalent either. `f32_fixed` walks
-# the decimal expansion of the f32 two digits at a time, which is printf's
-# `%.2f` on a value that came out of an f32.
 def f32_exp_all_ones(+x: F32) -> Bool:
   U32.is_eq(U32.and(F32.bits(x), 2139095040), 2139095040)
 
@@ -854,26 +598,6 @@ def f32_is_finite(+x: F32) -> Bool:
 def f32_is_neg(+x: F32) -> Bool:
   U32.is_ge(F32.bits(x), 2147483648)
 
-# THE DIGITS ARE ROUNDED, NOT TRUNCATED, AND THE RULE IS `printf`'s.
-#
-# `%.2f` rounds the EXACT value of the float to the nearest `dp`-place decimal, ties to
-# even -- `printf` uses the default FE_TONEAREST and so does CPython's `f"{x:.2f}"`. The
-# old formatter walked the digits and never looked at the one AFTER the last, so it
-# TRUNCATED: the f32 nearest 2.3 is 2.29999995, and it printed `2.29` where CPython prints
-# `2.30`. That is wrong for roughly half of all inputs and a real MNIST loss sits there.
-#
-# THE ROUNDING RULE IS READ OFF THE DIGIT STREAM AND NOT OFF A SCALED NUMBER. Scaling is
-# the obvious spelling (`x = |v| * 10^dp`, round `trunc(x)` on the remainder) and it is a
-# DOUBLE ROUNDING: `9.995` is the f32 `9.9949998855`, whose exact 2-place answer CPython
-# gives as `9.99`, but `9.9949998855 * 100` is not representable in f32 and rounds UP to
-# `999.5`, so the scaled form answers `10.00`. MEASURED, both spellings, and the row is
-# `v9995`. The digit walk that was already here does not have that failure -- each step is
-# `trunc(f*10)` on a remainder below 1 -- so the fix is to keep the walk and round its
-# LAST step.
-#
-# `d` is the digit after the printed ones and `r` the remainder after THAT: `d < 5` rounds
-# down, `d > 5` rounds up, and `d == 5` rounds up unless `r` is exactly 0, which is a TIE
-# and goes to the even digit (`0.125` is exact in f32 and prints `0.12`).
 type Dig is Data:
   Dig{n: U32, f: F32}
 
@@ -925,8 +649,6 @@ def f32_fixed.put(neg: Bool, s: String) -> String:
     case True{}: String.append("-", s)
     case False{}: s
 
-# `v` printed as EXACTLY `dp` digits, most significant first: `dp` halvings that prepend
-# the low digit, so a zero fraction prints `dp` zeros and not the empty string.
 def f32_digits.go(k: Nat, +v: U32, acc: String) -> String:
   match k:
     case 0n: acc
@@ -935,14 +657,10 @@ def f32_digits.go(k: Nat, +v: U32, acc: String) -> String:
 
 def f32_digits(dp: Nat, v: U32) -> String: f32_digits.go(dp, v, "")
 
-# `f"{x:.{dp}f}"` on a value that came out of an f32: the integer part, a point, and the
-# exactly-`dp` rounded fraction.
 def f32_fixed.text3(neg: Bool, +ip: U32, frac: String, dot: Bool) -> String:
   f32_fixed.put(neg, Bool.pick(String, dot,
     String.append(String.append(U32.show(ip), "."), frac), U32.show(ip)))
 
-# THE WHOLE NUMBER AS ONE INTEGER, `ip * 10^dp + frac`, so the CARRY IS FREE: a fraction
-# that rounds to `10^dp` divides out as `ip + 1` and a zero remainder.
 def f32_fixed.text2(neg: Bool, +dp: Nat, +ip: U32, +d: Dig) -> String:
   +p = f32_p10(dp)
   +n = U32.add(U32.mul(ip, p), f32_round(Dig.n(d), Dig.f(d)))
@@ -987,9 +705,6 @@ def f32_is_int_valued(fin: Bool, +x: F32) -> Bool:
     case False{}: False{}
     case True{}: F32.is_eq(F32.floor(x), x)
 
-# The shortest decimal that reads back, the way Python's repr does. |x| >= 2^32
-# is out of range for U32.to_u32 and prints as its low word; that is the F32
-# boundary and no f64 port of this formatter can do better in a U32.
 def f32_show.put2(iv: Bool, x: F32, neg: Bool) -> String:
   match iv:
     case True{}: f32_fixed.put(neg, U32.show(F32.to_u32(F32.abs(x))))
@@ -1038,12 +753,6 @@ def pad_left(+s: String, w: U32) -> String:
 def pad_right(+s: String, w: U32) -> String:
   String.append(s, pad_left.blank(s, w))
 
-# colored -- `f"\u001b[{10*background+60*(color.upper()==color)+30+index}m{st}
-# \u001b[0m"`, which replaces the termcolor library. The colour is a U32 index
-# into ['black','red','green','yellow','blue','magenta','cyan','white']; Python
-# raises ValueError on a name outside it, so `colored` takes `Maybe<&1, U32>` and
-# None is Python's `color is None`, which returns the plain string. NO_COLOR is a
-# ContextVar, so it arrives inside the `Flags` record.
 
 def color_code(ci: U32, background: Bool) -> U32:
   (U32.add(U32.add(U32.mul(Bool.to_u32(background), 10), 30), ci) : U32)
@@ -1095,9 +804,6 @@ def colorize_float(f: Flags, +x: F32) -> String:
   colored(f, String.append(pad_left(f32_fixed(x, 2n), 7), "x"),
     colorize_float.pick(F32.is_lt(x, 0.75), F32.is_gt(x, 1.15)), False{})
 
-# time_to_str -- `next((f"{t*d:{w}.2f}{pr}" for d,pr in [(1,"s "),(1e3,"ms")]
-# if t > 10/d), f"{t*1e6:{w}.2f}us")`: seconds above 10, milliseconds above
-# 0.01, microseconds below. The generator is the fold a match replaces.
 
 def time_to_str.ms(t: F32, w: U32) -> String:
   String.append(pad_left(f32_fixed(F32.mul(t, 1000.0), 2n), w), "ms")
@@ -1116,8 +822,6 @@ def time_to_str.pick(gt10: Bool, gt001: Bool, t: F32, w: U32) -> String:
 def time_to_str(+t: F32, w: U32) -> String:
   time_to_str.pick(F32.is_gt(t, 10.0), F32.is_gt(t, 0.01), t, w)
 
-# size_to_str -- the first of GB/MB/KB that s reaches, else "<s> B". Python
-# divides by a power of two with `/`, so the quotient is an f32.
 def size_to_str.mb(s: U32) -> String:
   String.append(f32_fixed(F32.div(U32.to_f32(s), 1048576.0), 2n), " MB")
 
@@ -1139,68 +843,12 @@ def size_to_str(+s: U32) -> String:
   size_to_str.pick(U32.is_ge(s, 1073741824), U32.is_ge(s, 1048576), U32.is_ge(s, 1024), s)
 
 # ansistrip -- `re.sub('\x1b\[(K|.*?m)', '', s)` (helpers.py:48).
-#
-# the regex matches a run of arbitrary length, so nothing may decide before the RUN'S END IS
-# SEEN. `.*?m` is non-greedy and unbounded: a walker that emits as it goes has already emitted
-# too much by the time it learns whether the sequence was `K` or `31m`. Bend 2.0.34 offers no
-# way to look ahead, and all three of these are MEASURED:
-#
-#   * forward references are rejected outright -- "expected : a filled definition (an unfilled
-#     law is a dead claim: live code cannot use it)". So a state machine may NOT be split into
-#     a driver and a stepper: that is mutual recursion and it does not compile. ONE def, ONE
-#     recursion, ONE table.
-#   * a `case`-bound list TAIL IS LINEAR -- "expected : t, observed : t (consumed more than
-#     once)" -- so a look-ahead over the rest of the input and a walk over the rest of the input
-#     cannot both live in one arm.
-#   * a self-call argument must be a SYNTACTIC TAIL -- "expected : a decreasing self-call" --
-#     so neither `String.drop(s, n)` nor `List.append(t, [h])` may step the cursor by more than
-#     one character.
-#
-# so the run is emitted optimistically and un-emitted on a match. `acc` is REVERSED, so
-# prepending is O(1) and a run's characters are already on TOP of `acc` when its terminator
-# arrives: dropping the run is `List.drop(acc, n)` for the count `n` of characters put there.
-# One pass, no look-ahead, no flush, no re-scan, no rollback.
-#
-# The state is two def PARAMETERS and not a record, because `Nat` and `List` are both linear and
-# a `case`-bound name may be used ONCE: a record pattern that binds `n` cannot also name `n` in
-# the arm ("expected : n, observed : n (consumed more than once)"). So `acc`, `n` and `q` are
-# passed through and never matched:
-#
-#   q = 0n  normal
-#   q = 1n  an ESC is pending and has emitted nothing yet
-#   q = 2n  inside a run whose body is still empty
-#   q = 3n  inside a run with at least one body character
-#
-# `q` is a match position, and the char code is folded into the LIST pattern as `Chr{27}`,
-# because a Bend `match` may only scrutinise a def parameter or a record FIELD -- never
-# `Char.to_u32(h)` ("a match cannot scrutinize a computed value") and never a `case`-bound
-# binder ("this name is a def or a consumed binder"). A `Nat` in a multi-scrutinee position is
-# also checked for exhaustiveness while a `Nat` inside a record pattern is not, which is the
-# whole of why the state is parameters.
-#
-# MEASURED against CPython on a 43-fixture corpus (`.agents/slop/ansi_oracle.py` vs
-# `.agents/slop/ansi_probe.bend`, gate `.agents/slop/ansi_gate.py`): 28 of 43 rows were red
-# before this rewrite.
-#
-# THE ONE RESIDUAL DIVERGENCE, and it is a wall rather than an oversight. A run that FAILS
-# (newline before the terminator, or end of input) must be re-read by `re.sub` from its '[' --
-# and a body can itself contain a complete `ESC[K`, which that re-read strips. This walk
-# cannot re-read: the body has already been emitted and would have to be read a second time,
-# and a list tail is linear. So the body is emitted verbatim.
 def ansistrip.esc(acc: List<&2, Char>) -> List<&2, Char>:
   List.append(&2, Char, [Char.from_u32(27)], acc)
 
-# the '[' is put on TOP of the ESC-prepended `acc`, because prepending emits LAST
-# and '[' comes after ESC in the output. Getting this the other way round swaps
-# the two and turns every "\x1b[" into "[\x1b" -- rows `ansi_03` and `ansi_24`
-# caught it. `acc` is spent once, by `esc`, and never named again.
 def ansistrip.esc_brk(acc: List<&2, Char>) -> List<&2, Char>:
   List.append(&2, Char, [Char.from_u32(91)], ansistrip.esc(acc))
 
-# `acc` is spent by `List.reverse`, so it cannot also sit in the other arm of a
-# `Bool.pick`. The reverse happens first and the pending ESC is prepended to the
-# REVERSED list, which is the same string: reversing `[ESC] ++ rev` gives
-# `rev ++ [ESC]`.
 def ansistrip.done.at(acc: List<&2, Char>, esc: Bool) -> List<&2, Char>:
   match esc:
     case True{}: ansistrip.esc(acc)
@@ -1211,32 +859,19 @@ def ansistrip.done(esc: Bool, acc: List<&2, Char>) -> List<&2, Char>:
 
 def ansistrip.go(cs: List<&2, Char>, acc: List<&2, Char>, n: Nat, q: Nat) -> List<&2, Char>:
   match cs, q:
-    # AT END OF INPUT. A run in progress cannot match -- its terminator never came
-    # -- so it stays in the output, and a pending ESC is emitted because nothing
-    # ever followed it.
     case Nil{}, 0n: ansistrip.done(False{}, acc)
     case Nil{}, 1n: ansistrip.done(True{}, acc)
     case Nil{}, 2n: ansistrip.done(False{}, acc)
     case Nil{}, 3n: ansistrip.done(False{}, acc)
-    # `q` NEVER EXCEEDS 3n -- no arm below writes a larger one -- and this is here
-    # only because a `Nat` multi-scrutinee is checked for exhaustiveness.
     case Nil{}, Succ{_p}: ansistrip.done(False{}, acc)
     # NORMAL. An ESC emits nothing and opens a pending one.
     case Chr{27} <> t, 0n: ansistrip.go(t, acc, 0n, 1n)
     case Chr{c} <> t, 0n: ansistrip.go(t, Chr{c} <> acc, n, 0n)
-    # A PENDING ESC. '[' opens a run and both of its characters go on the count;
-    # an ESC emits the pending one and opens a fresh pending one; anything else
-    # emits the pending ESC and then the character.
     case Chr{91} <> t, 1n: ansistrip.go(t, ansistrip.esc_brk(acc), 2n, 2n)
     case Chr{27} <> t, 1n: ansistrip.go(t, ansistrip.esc(acc), n, 1n)
     case Chr{c} <> t, 1n: ansistrip.go(t, Chr{c} <> ansistrip.esc(acc), n, 0n)
-    # A RUN WITH AN EMPTY BODY, where 'K' is the first alternative and matches.
-    # a match drops the run and resets `n`, which is never read outside a run --
-    # and `n` is linear, so it may be spent by the drop and not also carried.
     case Chr{75} <> t, 2n: ansistrip.go(t, List.drop(&2, Char, acc, n), 0n, 0n)
     case Chr{109} <> t, 2n: ansistrip.go(t, List.drop(&2, Char, acc, n), 0n, 0n)
-    # A NEWLINE FAILS THE RUN and is then ordinary text itself, so it is emitted
-    # like any other character -- `re.sub` retries at i+1 and reaches it.
     case Chr{10} <> t, 2n: ansistrip.go(t, Chr{10} <> acc, n, 0n)
     case Chr{c} <> t, 2n: ansistrip.go(t, Chr{c} <> acc, Nat.add(n, 1n), 3n)
     # A RUN WITH A BODY, where 'K' is ordinary text and only 'm' ends the run.
@@ -1254,8 +889,6 @@ def ansilen(s: String) -> Nat:
 def ansipad(+s: String, w: U32) -> String:
   String.append(s, String.repeat(" ", U32.to_nat(pad.n(w, U32.from_nat(ansilen(s))))))
 
-# make_tuple -- `(x,)*cnt` when x is an int, else `tuple(x)`. Two arms, two
-# defs: the int arm repeats, the sequence arm is the identity.
 
 def make_tuple_rep.go(n: Nat, +x: U32) -> List<&2, U32>:
   match n:
@@ -1268,17 +901,12 @@ def make_tuple_rep(x: U32, cnt: U32) -> List<&2, U32>:
 def make_tuple_of(x: U32) -> List<&2, U32>:
   [x]
 
-# to_tuple -- `x if isinstance(x, tuple) else (x,)`. A List is already the
-# sequence form, so the only work is wrapping a scalar.
 def to_tuple_u32(x: U32) -> List<&2, U32>:
   [x]
 
 def to_tuple_seq(xs: List<&2, U32>) -> List<&2, U32>:
   xs
 
-# flat_to_grouped
-# `(padding_left, padding_right, padding_top, padding_bottom, ...)` ->
-# `(..., (padding_top, padding_bottom), (padding_left, padding_right))`, i.e.
 
 def fg_pairs(p: List<&2, U32>) -> List<&2, List<&2, U32>>:
   match p:
@@ -1299,9 +927,6 @@ def fg_skip(n: Nat, xs: List<&2, U32>) -> List<&2, U32>:
 def flat_to_grouped(+padding: List<&2, U32>) -> List<&2, List<&2, U32>>:
   List.reverse(&2, List<&2, U32>, fg_pairs(fg_skip(Nat.mod(List.length(&2, U32, padding), 2n), padding)))
 
-# resolve_pool_pads -- int -> [p] * 2*dims; a sequence of 2*dims -> as is; a
-# sequence of dims -> `[p for p in padding for _ in range(2)][::-1]`. Python
-# raises ValueError on any other length, and that is the Maybe.
 
 def resolve_pool_pads_int.go(n: Nat, +p: U32) -> List<&2, U32>:
   match n:
@@ -1338,10 +963,6 @@ def resolve_pool_pads(+p: List<&2, U32>, +dims: U32) -> Maybe<&1, List<&2, U32>>
   resolve_pool_pads.n(U32.is_eq(U32.from_nat(List.length(&2, U32, p)), U32.mul(2, dims)),
     U32.is_eq(U32.from_nat(List.length(&2, U32, p)), dims), p, dims)
 
-# _is_balanced / strip_parens
-# `_is_balanced(s)` is "no prefix closes more than it opens, and the depths end
-# at zero". The depth is a U32, so underflow is the wrap past 2^31. `s[1:-1]` and
-# `fst[:1]` / `fst[-1:]` are String.drop and String.take.
 
 def bal.next.step(c: U32, d: U32) -> U32:
   match c:
@@ -1355,8 +976,6 @@ def bal.next(h: Char, d: U32) -> U32:
 def bal.under(nd: U32) -> Bool:
   U32.is_ge(nd, 2147483648)
 
-# the walk carries its depth as a record rather than as two parameters: the depth
-# has to be matched (for the end test) while the char list is matched for the walk
 type Depth is Data:
   Depth{d: U32, under: Bool}
 
@@ -1410,10 +1029,6 @@ def strip_parens.go(wrapped: Bool, +fst: String) -> String:
 def strip_parens(+fst: String) -> String:
   strip_parens.go(is_wrapped(fst), fst)
 
-# Signed 32-bit arithmetic on a U32 bit pattern
-#
-# Bend has no signed integers, so a signed value is its two's complement bit
-# pattern and every comparison is a sign test.
 
 def i32_is_neg(x: U32) -> Bool:
   U32.is_ge(x, 2147483648)
@@ -1421,12 +1036,6 @@ def i32_is_neg(x: U32) -> Bool:
 def i32_neg(x: U32) -> U32:
   U32.sub(0, x)
 
-# asr -- Bend's two shifts are both LOGICAL, so a negative value needs its top
-# `m` bits put back after the shift. The fill is the whole WORD 0xFFFFFFFF and
-# NOT the sign bit: shifting the sign bit right answers 1 rather than a run of
-# ones. The count is clamped to 31, and that is not a workaround but the WHOLE
-# answer past 31: floor(v/2^n) is -1 when v < 0 and 0 when v >= 0 once n reaches
-# 32, and the clamped form is exactly that number.
 def asr(+v: U32, n: Nat) -> U32:
   +m = Nat.min(n, 31n)
   U32.or(U32.shrn(v, m), U32.shln(i32_neg(U32.shrn(v, 31n)), Nat.sub(32n, m)))
@@ -1436,9 +1045,6 @@ def i32_abs(neg: Bool, x: U32) -> U32:
     case True{}: i32_neg(x)
     case False{}: x
 
-# cdiv and floordiv both need "the two signs differ". Python gets it from `x*y<0`;
-# multiplying first would overflow in 32 bits and could flip the answer, so the XOR
-# of the two sign bits is used.
 def cdiv_sign(x: U32, y: U32) -> Bool:
   Bool.xor(i32_is_neg(x), i32_is_neg(y))
 
@@ -1451,10 +1057,6 @@ def floordiv_i32.trunc.put(neg: Bool, q: U32) -> U32:
     case True{}: i32_neg(q)
     case False{}: q
 
-# floordiv -- `x//y if y != 0 else 0`: truncate toward zero, and step DOWN one
-# more only when the division was inexact AND the two signs DIFFER. For a
-# same-sign division the truncation already IS the floor, so the step belongs to
-# the opposite-sign case alone.
 def floordiv_i32.trunc.exact(exact: Bool, neg: Bool, q: U32) -> U32:
   match exact:
     case True{}: floordiv_i32.trunc.put(neg, q)
@@ -1476,15 +1078,7 @@ def floordiv_i32(+x: U32, +y: U32) -> U32:
     floordiv_i32.exact(i32_abs(i32_is_neg(x), x), i32_abs(i32_is_neg(y), y)),
     i32_abs(i32_is_neg(x), x), i32_abs(i32_is_neg(y), y))
 
-# which of the two pairs is which. `cdiv_i32_go`/`cmod_i32` truncate toward zero
 # (helpers.py:73-74, C semantics, `-7 // 4` is `-1`) and
-# `floordiv_i32`/`floormod_i32` FLOOR (helpers.py:76-77, Python's `//` and `%`,
-# `-7 // 4` is `-2`). Both are correct, both are exported, and they are NOT
-# duplicates: `ceildiv` is `-(num // -amt)` and `round_up` is
-# `(num+amt-1)//amt*amt`, and BOTH are floors, so neither can be spelled with a
-# truncating division. Picking the wrong pair is a wrong answer, not a slower
-# right one.
-# cstyle div and mod: `abs(x)//abs(y)*(1,-1)[x*y<0] if y != 0 else 0`
 def cdiv_i32.put(neg: Bool, q: U32) -> U32:
   match neg:
     case True{}: i32_neg(q)
@@ -1505,9 +1099,6 @@ def cmod_i32(+x: U32, +y: U32) -> U32:
 def floormod_i32(+x: U32, +y: U32) -> U32:
   U32.sub(x, U32.mul(floordiv_i32(x, y), y))
 
-# The unsigned readings of the same four. Python's // and % on a non-negative
-# int are U32.div and U32.mod, and U32.div(a, 0) = 0 / U32.mod(a, 0) = a is
-# exactly tinygrad's zero-divisor branch.
 def floordiv_u32(x: U32, y: U32) -> U32:
   U32.div(x, y)
 
@@ -1520,31 +1111,15 @@ def cdiv_u32(x: U32, y: U32) -> U32:
 def cmod_u32(+x: U32, +y: U32) -> U32:
   U32.sub(x, U32.mul(cdiv_u32(x, y), y))
 
-# ceildiv / round_up / round_down / next_power2
-#
-# ceildiv -- `if hasattr(num,'vmin') and num.vmin >= 0 and amt > 0: (num+amt-1)//
-# amt`, else `-(num // -amt)`. The first arm is there to avoid C/Python division
-# mismatch, and it duck-types on a UOp; there is no UOp in this phase, and the
-# two arms agree on ints, so the integer port is the second one, which is total
-# over negatives as well. It spells `-(num // -amt)`: the DIVISOR is negated, the
-# dividend is not. SYMBOLIC CASE, LATER PHASE (P3, uop/symbolic.bend): it needs
-# `vmin`, the bound a Variable carries in the arena, and comes back as
-# `ceildiv_uop(num: UOp, amt: UOp)`.
 
 def ceildiv_i32(num: U32, amt: U32) -> U32:
   i32_neg(floordiv_i32(num, i32_neg(amt)))
 
-# div0 -- Python raises ZeroDivisionError for x//0; tinygrad guards floordiv and
-# cdiv with `if y != 0 else 0` but NOT ceildiv or round_up, which raise. Bend is
-# total, so the guarded reading (0) is the one every zero-divisor def here answers.
 def div0(zero: Bool, v: U32) -> U32:
   match zero:
     case True{}: 0
     case False{}: v
 
-# overflow-free: (num+amt-1)/amt wraps at num+amt-1 > 2^32-1 (measured: 2**32-1
-# with amt 2**20 answered 0 where CPython says 4096); num/amt + (num%amt != 0)
-# is exact on the whole U32 domain.
 def ceildiv_u32(+num: U32, +amt: U32) -> U32:
   div0(U32.is_zero(amt), U32.add(U32.div(num, amt), Bool.to_u32(U32.is_ne(U32.mod(num, amt), 0))))
 
@@ -1560,10 +1135,6 @@ def round_up_u32(num: U32, +amt: U32) -> U32:
 def round_down_u32(num: U32, amt: U32) -> U32:
   i32_neg(round_up_u32(i32_neg(num), amt))
 
-# `1 if x == 0 else 1 << (x-1).bit_length()`: the smallest power of two that is
-# >= x, with 0 answering 1. The fold needs a fuel because p grows rather than
-# shrinks; 33 steps cover every x a U32 holds. x > 2^31 has no representable
-# answer (Python answers 2^32) and is documented as such.
 def next_power2.go(k: Nat, lt: Bool, +x: U32, +p: U32) -> U32:
   match k:
     case 0n: p
@@ -1575,12 +1146,6 @@ def next_power2.go(k: Nat, lt: Bool, +x: U32, +p: U32) -> U32:
 def next_power2(+x: U32) -> U32:
   next_power2.go(33n, U32.is_lt(1, x), x, 1)
 
-# 64-bit words
-#
-# helpers.py's lo32 / hi32 / data64 / data64_le all say "Any is sint", so the
-# value they take is a signed 64-bit int. Bend has no 64-bit word, so it is the
-# pair of halves in two's complement. Build one with i64_of_i32 (sign-extends)
-# or i64_of_hi_lo.
 
 type I64 is Data:
   I64{hi: U32, lo: U32}
@@ -1604,11 +1169,6 @@ def hi32(x: I64) -> U32:
   match x:
     case I64{hi, lo}: hi
 
-# A signed comparison of two's complement pairs. Two's complement compares
-# correctly as UNSIGNED words whenever the signs agree, so the only case that
-# needs the sign is when they differ -- and then it is decided outright. `U32.cmp`
-# answers a Cmp and Cmp is a datatype, so the head comparison arrives as the two
-# Bools it decides and the low word only matters when the high words are equal.
 def i64_cmp.lt(lt: Bool) -> Cmp:
   match lt:
     case True{}: LT{}
@@ -1641,27 +1201,12 @@ def i64_is_neg(x: I64) -> Bool:
 def i64_le(a: I64, b: I64) -> Bool:
   Cmp.is_le(i64_cmp(a, b))
 
-# An I64 prints as its two words, so a value never has to leave U32 to be read.
-# `hi:lo` rather than a decimal because 2^63 has no U32 image, and a dump the
-# oracle can diff line for line is worth more here than a prettier one.
 def i64_show(hi: U32, lo: U32) -> String:
   String.concat([U32.show(hi), ":", U32.show(lo)])
 
 def i64_text(+x: I64) -> String:
   i64_show(hi32(x), lo32(x))
 
-# 64-bit add and subtract, so a boundary generator can step either side of a
-# limit without an effect. Carrying into the high word is all either has to get
-# right, and U32's wrap does that for free.
-# the borrow and the carry are not optional. Computing the low word with U32s wrap
-# and then subtracting the high words is arithmetically WRONG for every borrow:
-# `5 - 7` answered hi=0 lo=4294967294, where Python answers hi=4294967295 lo=4294967294
-# shape for a bug: `i64_cmp` and `i64_le` were already correct, so any comparison built
-# on the sum or difference read a value that disagreed with itself. Found by the onnx
-# units i64 halving (nn/onnx.bend, which carries a local repair with these lines named).
-#
-# Borrow is `lo_a < lo_b`; carry is `lo_a + lo_b < lo_a`, which is U32s wrap detecting
-# its own overflow. Both are exact because the low-word arithmetic cannot fail.
 def i64_add(+a: I64, +b: I64) -> I64:
   +lo = U32.add(lo32(a), lo32(b))
   +carry = Bool.pick(U32, U32.is_lt(lo, lo32(a)), 1, 0)
@@ -1672,33 +1217,16 @@ def i64_sub(+a: I64, +b: I64) -> I64:
   +borrow = Bool.pick(U32, U32.is_lt(lo32(a), lo32(b)), 1, 0)
   i64_of_hi_lo(U32.sub(U32.sub(hi32(a), hi32(b)), borrow), lo)
 
-# The rest of the 64-bit ALU: bitwise, the shift, the division, the gcd.
-#
-# All four are two's complement pair operations, so the sign is a property of the
-# HIGH WORD and nothing below has to know about it. `i64_add`/`i64_sub` above are
-# the two that had to carry and borrow; these are the rest.
-#
-# `uop/fold.bend`'s `mm.*` block is THIS ARITHMETIC WRITTEN LOCALLY, and its own
-# header asks for these to land here first so that it can be deleted rather than
-# kept in step. `mixin/dtype.bend` records the same wall from the other side: its
-# `Dt.i64_floor_div` / `Dt.i64_cdiv` are `IO(..)` EFFECT SEAMS, so `_min_max`
-# cannot call them, and a pure pair operation is the only shape a fold has.
 def i64_or(+a: I64, +b: I64) -> I64:
   i64_of_hi_lo(U32.or(hi32(a), hi32(b)), U32.or(lo32(a), lo32(b)))
 
 def i64_and(+a: I64, +b: I64) -> I64:
   i64_of_hi_lo(U32.and(hi32(a), hi32(b)), U32.and(lo32(a), lo32(b)))
 
-# "this pair is zero", which is `AND` and NOT `or`. `or` answers true for (0, 5) as
-# well as for (0, 0), and that is how a zero magnitude reads as nonzero.
 def i64_is_zero(x: I64) -> Bool:
   match x:
     case I64{hi, lo}: Bool.and(U32.is_zero(hi), U32.is_zero(lo))
 
-# A single low bit, and the high word is 0 because neither of its three callers can
-# carry into it: the floor correction is at most one, the restoring divider's
-# quotient bit sits at a position below 64, and the negation's `+ 1` cannot reach
-# past the low word.
 def i64_bit(b: U32) -> I64:
   i64_of_hi_lo(0, b)
 
@@ -1708,16 +1236,6 @@ def i64_one() -> I64:
 def i64_zero() -> I64:
   i64_of_hi_lo(0, 0)
 
-# Two's complement negation is `~x + 1`, and THE `+ 1` CARRIES OUT OF THE LOW WORD
-# into the high one -- which is `i64_add` above, already carrying, rather than a
-# second copy of the arithmetic. Spelled as `i64_of_hi_lo(~hi, ~lo + 1)` it is the
-# plausible version and it is WRONG for every value whose low word is all ones:
-# `|0|` comes out 0xFFFFFFFF_00000000 and `-0` comes out 0xFFFFFFFF_00000001, and
-# those are `pm_wide_div` and `pm_maxi_mod` in the gate.
-#
-# `i64_abs` is the same expression with the sign read off the value, and the two are
-# NOT one def because they disagree on exactly one input: negating the most negative
-# value overflows and taking its magnitude does not.
 def i64_not(+x: I64) -> I64:
   i64_of_hi_lo(U32.not(hi32(x)), U32.not(lo32(x)))
 
@@ -1727,25 +1245,6 @@ def i64_neg(neg: Bool, +x: I64) -> I64:
 def i64_abs(+x: I64) -> I64:
   i64_neg(i64_is_neg(x), x)
 
-# ---- THE SHIFT -------------------------------------------------------------
-#
-# `U32.shl` is a ONE-BIT shift and `U32.shln(x, n)` is the n-bit one, so the amount
-# is a `Nat`; and `U32.shln` SATURATES to 0 past 31, which is why an amount of 32 or
-# more is built out of the low word alone rather than by shifting twice.
-#
-# `k == 0` and `k == 32` are the two amounts WHERE the two forms meet, and both are
-# answered by the SAME arm: `U32.shrn(lo, 32n)` is 0 and `U32.shln(hi, 0n)` is `hi`.
-# That is why the test is `k <= 32` and not `k < 32`.
-#
-# for `k >= 32` the high WORD comes from `lo` and only from `lo`: `a * 2k` has high
-# word `lo * 2(k-32)` plus `hi * 2k` reduced mod 2**32, and the second term is 0
-# for every k past 31. Reading `hi` there drops the low word entirely and answers 0
-# for `1 << 63`.
-#
-# THE AMOUNT IS MODULO 2**64, and that is the WIDTH rather than a choice: `1 << 64` is
-# `2**64` in Python and 0 here, because the pair is 64 bits wide. `Nat.sub`
-# TRUNCATES, so the eagerly-evaluated other arm of the `Bool.pick` is harmless -- for
-# `k > 32` it shifts by 0 and the arm is discarded anyway.
 def i64_shl.lo(+hi: U32, +lo: U32, +k: Nat) -> I64:
   i64_of_hi_lo(U32.or(U32.shln(hi, k), U32.shrn(lo, Nat.sub(32n, k))), U32.shln(lo, k))
 
@@ -1759,64 +1258,6 @@ def i64_shl(+x: I64, +k: Nat) -> I64:
   i64_shl.put(U32.is_le(U32.from_nat(k), 32), hi32(x), lo32(x), k)
 
 # the right shift, and it is arithmetic. `tinygrad/uop/ops.py:1429` binds `Ops.SHR` to
-# `operator.rshift`, which on a CPython int IS the sign-extending (floor) shift, and
-# `tinygrad/codegen/decomp/dtype.py:48` says it twice -- "vacated high word: sign bits when
-# signed, else 0" and `fill = a1 >> 31 if dt == dtypes.int else zero`. So SHR of an `int64`
-# extends the sign and SHR of a `uint64` does not, and the two differ on exactly one bit
-# pattern: the sign. `i64_shr` IS the arithmetic one, because the pair is signed (`i64_is_neg`
-# reads bit 63 of the high word) -- a logical `int64` shift does not exist upstream, and the
-# unsigned reading is a `BITCAST` away rather than a second def.
-#
-# THE FOUR TERMS, for `k <= 32`, and each one is necessary:
-#     lo' = (lo >> k) | (hi << (32-k))    the low word keeps lo's top bits and receives
-#                                         hi's low `k` bits, which is the ONLY place the
-#                                         high word reaches the low one
-#     hi' = (hi >> k) | (fill << (32-k))  the high word keeps hi's top bits and receives
-#                                         the SIGN repeated, which is what makes the shift
-#                                         arithmetic
-#
-# the fill is invisible on every non-negative value, which is half the fixture set and the
-# reason half of it cannot see a deleted fill: the fill is `0` when the high word's bit 31 is
-# clear, so dropping it changes nothing for `zero`, `one` or `max` and everything for `neg1`,
-# `signmin` or `spill`. Planted and MEASURED: 18 of 301 rows move, all six on those three
-# values, `.agents/slop/ishr/plant.py` P1. `spill` is what makes the remaining four terms
-# load-bearing -- its high word is negative AND not all ones AND its bit 0 is set, so at
-# `k = 1` all four terms are individually necessary.
-#
-# the sign fill is needed in both words for `k > 32`, and omitted for `k <= 32`. This is the
-# whole asymmetry with `i64_shl` and it is a property of the BIT INDEXES, not a choice. Bit `j`
-# of the result is bit `j+k` of `x` while `j+k <= 63`, and the sign after that. The HIGH word
-# is bits 32..63, so for every `k` it is past the top of `x` and is ALL fill. The LOW word is
-# bits 0..31: for `k <= 32` all of `j+k` is at most 63, so the low word holds REAL bits and no
-# fill at all; for `k > 32` its top `k-32` bits are past the top of `x` and are fill too.
-# Writing the fill into the high word only is the plausible version and it is WRONG for every
-# amount above 32 -- `i64_shr(-1, 33)` comes out `0xFFFFFFFF:0x00000000` where the answer is
-# `0xFFFFFFFF:0xFFFFFFFF`. Gate row `sr_neg1_3`, amount 33; planted as P2, and 36 of 301 rows
-# move, NOT ONE of them at an amount at or below 32 -- which is the 60 cells that
-# implementation still gets right.
-#
-# `k == 0` and `k == 32` are the two amounts WHERE the two forms meet, and both are answered by
-# the SAME arm, so the test is `k <= 32` and not `k < 32`: at 32 the low word is `hi >> 0 |
-# hi << 0 = hi` and the high word is the fill alone.
-#
-# FOR `k > 32` NOTHING OF `lo` SURVIVES -- `lo` supplies only the bits that land in the high
-# word's bottom `k-32` positions -- so this is the mirror of `i64_shl`'s "FOR `k >= 32` the
-# high WORD comes from `lo` and only from `lo`", and, as there, `Nat.sub` TRUNCATES so the
-# eagerly-evaluated other arm of the `Bool.pick` is harmless.
-#
-# the fill amount past 64 is `Nat.sub` truncation, not a clamp, and it is right by the WIDTH
-# LAW: for every `k >= 64` the answer is the fill, and `Nat.sub(32n, k-32)` is 0 there, so
-# `U32.shln(fill, 0n)` is the fill -- the saturation `U32.shln` would have done is never
-# reached, and both agree anyway.
-#
-# there is no width boundary, which is WHERE this differs from `i64_shl`. `x >> k` is
-# `floor(x / 2k)`, so `|x >> k| <= |x| <= 2**63` for every `k <= 63` and for every `k >= 64` it
-# is `-1` (x < 0) or `0` (x >= 0) -- ALL IN RANGE. So this def is EXACT AT EVERY `Nat` AMOUNT
-# for every `int64`, the answer is always representable as the pair, and there is nothing to
-# check: no `Maybe`, no wider carrier, no `u1`. `i64_shl` grows in magnitude and loses the top
-# bit past `k + bit_length(x) <= 63`; a right shift cannot. `U32.shrn` SATURATES to 0 past 31,
-# which is what supplies the `0` in `lo' >= 64` and the whole of the `k >= 64` answer for a
-# non-negative `x`, and `match_hi` supplies the `-1`.
 def i64_shr.lo(+neg: Bool, +hi: U32, +lo: U32, +k: Nat) -> I64:
   i64_of_hi_lo(U32.or(U32.shrn(hi, k), U32.shln(match_hi(neg), Nat.sub(32n, k))),
     U32.or(U32.shrn(lo, k), U32.shln(hi, Nat.sub(32n, k))))
@@ -1832,68 +1273,34 @@ def i64_shr.put(+neg: Bool, +hi: U32, +lo: U32, +k: Nat) -> I64:
 def i64_shr(+x: I64, +k: Nat) -> I64:
   i64_shr.put(i64_is_neg(x), hi32(x), lo32(x), k)
 
-# THE 64-STEP UNSIGNED RESTORING DIVIDER
-#
-# step `k` reads dividend bit `k` and writes quotient bit `k` -- the same index on
-# both sides, which is the whole of restoring division -- so the walk counts DOWN
-# from 64 and the first bit processed is bit 63 of each.
-#
-# the 65TH bit is carried and not lost. `r` is below `d` before every step, so
-# `2r + bit` is below `2d` and needs 65 bits; a `U32` shift by 1 drops the top of the
-# high word, and that bit is the one that decides the compare below. EVERY FIXTURE
-# with both operands below 2**32 reads the same whether it is carried or not, so
-# `div_2p63_2p62` -- `2**63-1` over `2**62-1` -- is the row that makes this block a
-# test rather than a shape check, and `div_1_neg` is its signed twin.
 
 type DivSt is Data:
   DivSt{q: I64, r: I64, up: Bool, sub: Bool}
 
-# `a < b` on the two words, UNSIGNED. The high word decides on its own unless the two
-# are equal, and only then does the low word.
 def u64_lt(+ah: U32, al: U32, +bh: U32, bl: U32) -> Bool:
   Bool.or(U32.is_lt(ah, bh), Bool.and(U32.is_eq(ah, bh), U32.is_lt(al, bl)))
 
-# step `k` reads bit `k` of the dividend, and `U32.shrn` is a shift and not a
-# `& 1`, so both arms mask. `Nat.sub` truncating is what makes the other arm of the
-# pick harmless: for `k < 32` it reads bit 0 of the high word and throws it away.
 def div_bit(bh: U32, bl: U32, +k: Nat) -> U32:
   Bool.pick(U32, U32.is_lt(U32.from_nat(k), 32), U32.and(U32.shrn(bl, k), 1),
     U32.and(U32.shrn(bh, Nat.sub(k, 32n)), 1))
 
-# `r = 2r + bit`. `i64_of_hi_lo` rather than a shift of the whole pair because the
-# low word's carry out IS the high word's bit 0, which `U32`'s wrap already computed.
 def div_shift(s: DivSt, bit: U32) -> DivSt:
   match s:
     case DivSt{+q, +r, up, sub}:
       DivSt{q, i64_of_hi_lo(U32.or(U32.shln(hi32(r), 1n), U32.shrn(lo32(r), 31n)),
         U32.or(U32.shln(lo32(r), 1n), bit)), U32.is_eq(U32.shrn(hi32(r), 31n), 1), False{}}
 
-# `(up, r) >= d`: ONE subtract is enough, because the invariant is `r < d` before the
-# step, so `up` alone already decides the comparison. The compare is `>= d` and NOT
-# `<= d`: subtracting on every step where the remainder is merely BELOW the divisor
-# answers a quotient of all ones for any dividend smaller than the divisor.
-#
-# `i64_sub` IS the wrapping unsigned subtract, and not by luck of the sign bit:
-# two's complement and unsigned subtraction mod 2**64 are the same bit pattern, and
-# the borrow is what keeps the high word right.
 def div_fit.put(q: I64, r: I64, d: I64, ge: Bool) -> DivSt:
   match ge:
     case True{}: DivSt{q, i64_sub(r, d), False{}, True{}}
     case False{}: DivSt{q, r, False{}, False{}}
 
-# The compare is a CALL, so it is a `Bool` PARAMETER and the `match` is in the def
-# below. One level of `.put`, not two: the alternative is a `Bool.pick` over a record
-# it has just built, which needs `+` on both arms for a state nothing else reads.
 def div_fit(s: DivSt, +d: I64) -> DivSt:
   match s:
     case DivSt{+q, +r, up, sub}:
       div_fit.put(q, r, d,
         Bool.or(up, Bool.not(u64_lt(hi32(r), lo32(r), hi32(d), lo32(d)))))
 
-# THE QUOTIENT BIT IS AT POSITION `k`, so setting it is an OR of `1 << k` -- which
-# REUSES `i64_or` and `i64_shl` above rather than a third shift written here, and an
-# unset bit is an OR of zero. So the two arms of the choice collapse into one
-# expression and the state's own `sub` flag is the whole of the branch.
 def div_qbit(k: Nat, s: DivSt) -> DivSt:
   match s:
     case DivSt{+q, +r, up, sub}:
@@ -1902,13 +1309,6 @@ def div_qbit(k: Nat, s: DivSt) -> DivSt:
 def div_step(+k: Nat, s: DivSt, +n: I64, d: I64) -> DivSt:
   div_qbit(k, div_fit(div_shift(s, div_bit(hi32(n), lo32(n), k)), d))
 
-# the fuel is an upper bound on the dividend's bit length, not always 64, and that is a measured change.
-# A restoring division must visit every bit from the dividend's top one down, and the steps above that bit
-# shift in ZEROS: the quotient bit is 0 and the remainder stays 0, so they are pure cost. MEASURED on the
-# shipped path (`PARITY.md` §31): `helpers_div_fit_put` was 20.5% of a 405-uop render, because every integer
-# constant was divided 64 times per digit's worth of work -- a constant like `392` paid 64 steps to divide a
-# NINE-BIT number. The bound below rounds UP to a byte boundary, so it is never short; a value with a
-# non-zero high word still gets the full 64.
 def div_bits_lo(+lo: U32) -> Nat:
   Bool.pick(Nat, U32.is_lt(lo, 65536),
     Bool.pick(Nat, U32.is_lt(lo, 256), 8n, 16n),
@@ -1919,13 +1319,6 @@ def div_bits_hi(hi: U32, lo: U32) -> Nat:
     case 0: div_bits_lo(lo)
     case _: 64n
 
-# The fuel is the FIRST parameter because the self-call's decreasing argument must
-# come first, and the steps read the dividend's bits MSB first. `p` is the only argument of the
-# call that is a strict subterm of its parameter, so everything after it is free. The
-# `+` is on the SCRUTINEE and not on the binder: `case 1n+p:` spends `p` on the match
-# and the step needs it twice, once as the fuel and once as the bit index.
-# The answer is UNWRAPPED HERE rather than by a caller, because a `match` on the
-# call's own result is a computed scrutinee and this walk has to return one.
 def div_bits(+a: I64) -> Nat: div_bits_hi(hi32(a), lo32(a))
 
 def div_loop(+k: Nat, +n: I64, +d: I64, s: DivSt) -> DivMod:
@@ -1948,13 +1341,7 @@ def divmod_r(d: DivMod) -> I64:
   match d:
     case DivMod{q, r}: r
 
-# `i64_div` FLOORS, and it does not truncate, and the difference is a whole unit:
 # helpers.py:77 `floordiv(x, y) = x//y` answers -2 for `-7 // 4` where a truncating
-# division answers -1. So the truncated MAGNITUDE quotient is stepped UP by one and
-# the sign set when the division was INEXACT and the two signs DIFFER; for a
-# same-sign division the truncation already IS the floor. That is the same split
-# `floordiv_i32` above makes on one word, and it is a split rather than a formula
-# because the correction is not symmetric in the signs.
 def i64_divmod.up(flip: Bool, r: I64) -> Bool:
   Bool.and(flip, Bool.not(i64_is_zero(r)))
 
@@ -1962,12 +1349,6 @@ def i64_divmod.q(+d: DivMod, +flip: Bool) -> I64:
   +r = divmod_r(d)
   i64_neg(flip, i64_add(divmod_q(d), i64_bit(Bool.to_u32(i64_divmod.up(flip, r)))))
 
-# the remainder's sign is the divisor's, which is Python's `%` and not a property of
-# the magnitudes: `7 % -4` is -1 and `-7 % -4` is -3 and both are negative. Its
-# MAGNITUDE is `|a| % |b|` except in the one case where the quotient was stepped up,
-# where it is the divisor's magnitude MINUS that remainder -- and that is the only
-# place here the divisor's magnitude is needed, so `mb` is a parameter of this def and
-# not of the one above.
 def i64_divmod.r(d: DivMod, flip: Bool, bn: Bool, mb: I64) -> I64:
   +r = divmod_r(d)
   i64_neg(bn, Bool.pick(I64, i64_divmod.up(flip, r), i64_sub(mb, r), r))
@@ -1976,20 +1357,12 @@ def i64_divmod.put(+d: DivMod, an: Bool, +bn: Bool, mb: I64) -> DivMod:
   +flip = Bool.xor(an, bn)
   DivMod{i64_divmod.q(d, flip), i64_divmod.r(d, flip, bn, mb)}
 
-# the zero divisor answers the dividend for the remainder and not 0, and that is a
 # claim about helpers.py:78 rather than about arithmetic: `floormod(x, 0)` is
-# `x - floordiv(x,0)*0` and `floordiv(x, 0)` is 0, so the remainder is the dividend.
-# A restoring divider run on a zero divisor answers a quotient of all ones, so the
-# zero case is a `match` on a `Bool` PARAMETER -- `i64_is_zero(b)` is a call and a
-# call cannot be a scrutinee. `div_loop` is evaluated eagerly even for it, which costs
-# 64 steps and is the price of not having two entry points.
 def i64_divmod.of(zero: Bool, a: I64, +b: I64, d: DivMod) -> DivMod:
   match zero:
     case True{}: DivMod{i64_zero(), a}
     case False{}: i64_divmod.put(d, i64_is_neg(a), i64_is_neg(b), i64_abs(b))
 
-# `i64` and NOT `u64` because the signs are read here and nowhere else, and the
-# magnitudes handed to the walk are the only unsigned pair in the block.
 def i64_divmod(+a: I64, +b: I64) -> DivMod:
   i64_divmod.of(i64_is_zero(b), a, b, div_loop(div_bits(i64_abs(a)), i64_abs(a), i64_abs(b),
     DivSt{i64_zero(), i64_zero(), False{}, False{}}))
@@ -1997,82 +1370,17 @@ def i64_divmod(+a: I64, +b: I64) -> DivMod:
 def i64_div(a: I64, b: I64) -> I64:
   divmod_q(i64_divmod(a, b))
 
-# the magnitude division, and why it is a second entry point
-#
-# A MAGNITUDE OF 2**63 HAS NO POSITIVE I64 IMAGE, and that is the whole seam.
-# `i64_abs(int64.min)` is int64.min, whose PAIR is 2**63 -- the right UNSIGNED
-# magnitude, which is why `i64_mul` needed no special case -- but the pair still
-# has BIT 63 SET, and `i64_divmod` READS BIT 63 AS A SIGN. So a magnitude handed
-# to `i64_div` comes back as the floor of a NEGATIVE dividend: it has already
-# stepped down one unit, and a caller that then applies its own sign applies it a
-# SECOND time. That is a quotient wrong by one with a correct divisor, so the
-# error is invisible on every operand below 2**63.
-#
-# WHERE THE QUOTIENT'S BIT 63 LANDS, and why it was lost: `div_qbit` writes
-# quotient bit `k` as `i64_shl(i64_bit(sub), k)`, and for `k = 63` that is
-# `i64_shl.hi(1, 63)` = `U32.shln(1, 31n)` = 2147483648 in the HIGH word. So bit
-# 63 of an unsigned quotient lands in the high word's bit 31 -- which is the SAME
-# 64-bit position as a negative value's sign, and `i64_is_neg` reads those two
-# meanings off one bit. THE DIVIDER IS NOT WRONG: measured, `i64_div` and
-# `i64_mod` disagree with `floordiv`/`floormod` on 0 of 2106 rows, all 36 grid
-# cells with a magnitude at 2**63 included. The divider's own 65th bit -- the
-# `up` flag `div_shift` reads off the top of the high word, so `2r+bit` can be
-# compared against a 64-bit divisor -- is carried, not lost.
-#
-# SO `cdiv_i64` and `gcd` take the signs AS PARAMETERS and the magnitudes AS
-# VALUES, which is the shape `floordiv_i32` and `cdiv_i32_go` already use one word
-# down for the identical reason. Measured on the same 2106 rows: 236 cdiv, 204
-# cmod, 97 gcd disagreements before, 0 after, every one of them a row where
-# int64.min is an operand.
-# The zero divisor answers the DIVIDEND for the remainder, by the same
 # helpers.py:78 argument as `i64_divmod.of` above: the quotient is 0 and the
-# remainder is whatever was divided. Both callers already guard it, so this is
-# here to keep the def total rather than to serve a row.
 def u64_divmod.of(zero: Bool, a: I64, d: DivMod) -> DivMod:
   match zero:
     case True{}: DivMod{i64_zero(), a}
     case False{}: d
 
-# The magnitudes go in UNCHANGED. `i64_abs` already made them; there is no second
-# negation here, and that is the point -- negating 2**63 again is what loses it.
 def u64_divmod(+a: I64, +b: I64) -> DivMod:
   u64_divmod.of(i64_is_zero(b), a,
     div_loop(div_bits(a), a, b, DivSt{i64_zero(), i64_zero(), False{}, False{}}))
 
-# ---- `i64_dec`: Python's `str(int)`, a SIGNED DECIMAL -----------------------
-#
-# `i64_text` (above) is the two-word `hi:lo` form and it is DELIBERATELY not this.
-# It is right for a gate, where `2147483648:0` says more about a bit pattern than a
-# digit string does, and every existing row in the tree prints it. What it cannot do
 # is `str(val)`, and `print_uops` (tinygrad/uop/render.py:18) needs exactly that: it
-# prints `f"{x.val}"` for a CONST src, where `i64_text` on 4 is `0:4` and CPython
-# prints `4`.
-#
-# WHY IT IS NOT A ONE-LINE. Bend has no signed integers (see the 64-bit block header
-# above), so a signed value IS its two's complement bit pattern and the decimal has
-# to be built by dividing a MAGNITUDE, with the sign carried beside it.
-#
-# and the FOLD runs on a `Nat` fuel, which is the whole shape. Every step's next
-# value is a CALL -- `i64_divmod(divmod_q(d), 10)` -- and Bend REFUSES a computed
-# self-call argument: "expected : a decreasing self-call (arguments are read left to
-# right: each passed unchanged until one shrinks)". A `match` binder is the only
-# accepted shrink, and there is no binder for a computed quotient. The `Nat` fuel
-# supplies one (`case 1n+g`), and it is cheap because `Nat` only ever reaches 20
-# here. MEASURED, not assumed: eight arrangements were tried -- `go`/`step`, `go`/
-# `acc`/`put2`, a `Bool.pick` zero test, a `match` on a `Bool` parameter for lazy
-# branching, and a `Step` data type -- and every one of them is either mutually
-# recursive (which Bend refuses: "expected : a filled definition") or passes a
-# computed argument. The `-law` block that `Nat.show` uses to declare its own
-# `go -> fin -> go` cycle is BASE-ONLY syntax; the leading `-` marks a builtin, and
-# a user file is told "expected : 'def', 'type' or 'law'".
-#
-# so the fuel is deliberately one more than the digit count. 2**63-1 is nineteen
-# digits and the fuel is 20, so the fold always emits exactly 20 digits and the
-# surplus ones are the surplus ZEROS of the magnitude -- which is why `i64_dec.trim`
-# exists and why it runs on the REVERSED list: the surplus digits are the MOST
-# significant, so on a least-significant-first list they are at the TAIL, and
-# trimming the head of the unreversed list removes nothing. (MEASURED: trimming
-# before the reverse printed `00000000000000012345`.)
 def i64_dec.go(f: Nat, +acc: List<&2, U32>, +d: DivMod) -> List<&2, U32>:
   match f:
     case 0n:
@@ -2080,10 +1388,6 @@ def i64_dec.go(f: Nat, +acc: List<&2, U32>, +d: DivMod) -> List<&2, U32>:
     case 1n+g:
       i64_dec.go(g, List.append(&2, U32, acc, [lo32(divmod_r(d))]), u64_divmod(divmod_q(d), i64_of_i32(10)))
 
-# `Nil` KEEPS ONE DIGIT, so 0 prints as "0" and not as the empty string. The head
-# test is a `Bool.pick` and not a `match` guard because Bend's `match` takes no
-# guard expression, and the `+cs` parameter is the only argument the recursion needs
-# -- the tail `t` IS the shrink, which is the shape `uncast_const.walk.go` uses.
 def i64_dec.trim(+cs: List<&2, U32>) -> List<&2, U32>:
   match cs:
     case Nil{}:
@@ -2091,10 +1395,6 @@ def i64_dec.trim(+cs: List<&2, U32>) -> List<&2, U32>:
     case c <> t:
       Bool.pick(List<&2, U32>, U32.is_zero(c), i64_dec.trim(t), List.append(&2, U32, [c], t))
 
-# Most-significant first, so each digit is APPENDED. A digit is a `U32` and not a
-# `Char` because `U32.show` on a digit renders the NUMBER -- `U32.show(48)` is
-# "48" -- so the character goes through `Char.from_u32` and `String.from_list`.
-# MEASURED: without that, 0 printed as "48".
 def i64_dec.text(+cs: List<&2, U32>, +acc: String) -> String:
   match cs:
     case Nil{}:
@@ -2102,26 +1402,9 @@ def i64_dec.text(+cs: List<&2, U32>, +acc: String) -> String:
     case c <> t:
       i64_dec.text(t, String.append(acc, String.from_list([Char.from_u32(U32.add(c, 48))])))
 
-# the sign is prepended to the whole body, and the order matters: pushing a "-" onto
-# the head of a not-yet-reversed list would put it on the LAST character.
 def i64_dec.put(neg: Bool, +body: String) -> String:
   Bool.pick(String, neg, String.append("-", body), body)
 
-# THE DIGIT COUNT OF THE MAGNITUDE, one `u64_lt` per power of ten, DESCENDING from 10**19:
-# at level `g` the value is compared with 10**(g+1), and a value AT OR ABOVE it has exactly
-# `g+2` digits because the level above already said it is below 10**(g+2). A value below it
-# descends, and level 0 is the floor, 1 digit. So the count is `g+2` at the first level whose
-# power the value reaches, and every level that answers has seen its own upper bound.
-#
-# THE ASCENDING FORM THIS REPLACES WAS WRONG AND LOOKED CHEAPER. An index that GROWS is not a
-# decreasing self-call -- Bend accepts only a `match` binder as the shrink (`i64_dec.go`'s
-# header measures that over eight arrangements) -- so every arm there answered a CONSTANT and
-# the chain never continued: the count was 1 below 10 and 2 for everything else, the fold
-# emitted two digits and `trim` left the SUFFIX, and 2**63-1 printed as `7`. MEASURED in
-# `gates/i64-dec-gate.py`, whose table is every digit count of both signs.
-#
-# THE BRANCH IS A `match` ON A BOOL PARAMETER because `Bool.pick` is STRICT and only the
-# chosen arm of a `match` runs; `u64_lt` takes the two words so the pair is read once.
 def i64_dec.digits.arm(c: Bool, yes: U32, no: U32) -> U32:
   match c:
     case True{}: yes
@@ -2153,16 +1436,8 @@ def i64_dec.digits.go(+f: Nat, +xh: U32, +xl: U32) -> U32:
         case 0n: i64_dec.digits.arm(u64_lt(xh, xl, 0, 10), 1, 2)
         case _: 1
 
-# THE FUEL IS 19 BECAUSE THAT IS THE NUMBER OF LEVELS, 10**1 THROUGH 10**19. `f = 0` is not a
-# path -- level 0 answers without recursing -- and the arm above keeps the def TOTAL.
 def i64_dec.digits(+x: I64) -> U32: i64_dec.digits.go(19n, hi32(x), lo32(x))
 
-# a decimal by division, not by a 32-cell bit list. `U32.show` is `u32_to_word` (thirty-two cons cells
-# per number, in the language prelude) plus a fold, which is why §90's swap to it measured NEUTRAL: both
-# formatters are expensive. MEASURED (`PARITY.md` §99): `i64_dec` is 0.65 ms of a 4.7 ms turn, 13.9%,
-# the largest single cost inside CAST. This walks the digits: one `U32.div`/`U32.mod` and one cons per
-# DIGIT (at most ten), then one `String.from_list`. Negative and wide values keep the fold, so the text
-# cannot move.
 def u32_nd(fuel: Nat, +n: U32) -> Nat:
   match fuel:
     case 0n: 1n
@@ -2187,41 +1462,12 @@ def i64_dec(+x: I64) -> String:
   Bool.pick(String, U32.is_eq(hi32(x), 0), u32_dec(lo32(x)), i64_dec.slow(x))
 
 # `truncate[uint64](c.val)` -- cstyle.py:28 renders a uint64 constant as the UNSIGNED decimal of the bit
-# pattern, and `i64_dec` is signed: it answers `-64ul` where CPython's `str` of the truncated value says
-# `18446744073709551552ul`. MEASURED (`PARITY.md` §116): every kernel carrying a uint64 constant diverged on
-# exactly this value. The digits are `i64_dec`'s own -- that loop already divides through `u64_divmod`, which
-# reads bit 63 as a MAGNITUDE -- so the only differences are WHICH PAIR goes in and that no "-" comes out.
-# the fuel is 20 and the extra zeros are `i64_dec.trim`'s job: 20 is the digit count of 2**64-1, and dividing
-# a short value 20 times leaves leading zeros for `trim` to drop -- the same def the sign path uses.
 def i64_udec(+x: I64) -> String:
   i64_dec.text(i64_dec.trim(List.reverse(&2, U32,
     i64_dec.go(20n, Nil{}, u64_divmod(x, i64_of_i32(10))))), "")
 def i64_mod(a: I64, b: I64) -> I64:
   divmod_r(i64_divmod(a, b))
 
-# `math.gcd(a, b)`, and it is NOT a signed division: the answer is NON-NEGATIVE, and
-# that is `math.gcd`'s own guarantee rather than a property of the pair, which is why
-# the magnitudes go in. `math.gcd(0, 0)` is 0 and `math.gcd(a)` is `abs(a)`, and both
-# fall out of the loop -- the `b == 0` compare sends them straight to `a`.
-#
-# THE STEP IS `u64_divmod` AND NOT `i64_mod`, and it is the SAME cause as
-# `cdiv_i64` below: this loop is handed MAGNITUDES, and `i64_mod` is a signed
-# floormod that would read the magnitude pair's own bit 63 as a sign. For
-# int64.min -- where `i64_abs` answers the pair 2**63 -- that made the answer
-# NEGATIVE, and `math.gcd`'s own guarantee that the answer is non-negative is
-# then violated by the port. MEASURED: `gcd(int64.min, int64.min)` answered
-# -2**63 where CPython answers +2**63, and 97 of 2106 rows disagreed.
-#
-# the LOOP tests `b` and not the remainder, and that is the load-bearing detail:
-# testing `a % b == 0` reaches a zero-divisor `u64_divmod`, whose remainder is the
-# DIVIDEND, so `gcd(A, 0)` would recurse to `(0, A)` and answer 0.
-#
-# THE FUEL IS NOT DECORATIVE. The self-call's second and third arguments are `b` and
-# `a % b` and BOTH are computed, so no argument of it is a strict subterm of its
-# parameter and the decrease check has nothing to stop at. 128n is the round number
-# above Lamé's 92, which is the bound for a pair of magnitudes below 2**64. And
-# because `Bool.pick` is STRICT the loop always runs to the fuel, which is the cost of
-# not being able to `match` on `i64_is_zero(b)`.
 def gcd.go(k: Nat, +a: I64, +b: I64) -> I64:
   match k:
     case 0n: a
@@ -2230,27 +1476,6 @@ def gcd.go(k: Nat, +a: I64, +b: I64) -> I64:
 def gcd(a: I64, b: I64) -> I64:
   gcd.go(128n, i64_abs(a), i64_abs(b))
 
-# THE MULTIPLY
-#
-# the split is 16-bit limbs and not 32-bit, and that is the whole of it. a 32x32
-# product does not fit a U32, and `U32.mul` WRAPS mod 2**32 (MEASURED:
-# `U32.mul(4294967295, 4294967295)` answers 1), so a correct 32x32 multiply has to
-# accumulate its own carries. Sixteen-bit limbs make every PARTIAL PRODUCT exact
-# with room to spare -- `65535 * 65535 = 4294836225 = 0xFFFE0001 < 2**32` -- so the
-# wrap is never reached and `U32.mul` IS the exact product on all four. The
-# exactness is a property of the OPERANDS, not of `U32.mul`, and that is why the
-# split is 16 and not 32.
-#
-# the carry out of `cross` is re-entered at bit 16 and not at bit 0. `cross` holds
-# (p10+p01) mod 2**32, so the true sum is `cross + c*2**32`; it arrives in `carry`'s
-# word multiplied by 2**16, so `c` contributes 2**48 -- which is bit 16 of this word.
-# adding it at bit 0 answers 0xFFFF0000-1 for 0xFFFFFFFF*0xFFFFFFFF where
-# the truth is 0xFFFFFFFE, and it does so with a CORRECT low word, which is the shape
-# a low-word-only fixture cannot see. Gate rows `m_f_carry_ffff_ffff`,
-# `m_f_max_max`, `m_f_max_neg1`.
-#
-# `p11 + carry + carry_out(t)` is at most 0xFFFFFFFE, so THE HIGH-WORD SUM NEVER
-# WRAPS. That bound is what the scheme rests on and it is checked, not trusted.
 
 type PP is Data:
   PP{p00: U32, p01: U32, p10: U32, p11: U32, cross: U32, carry: U32, t: U32, hi: U32}
@@ -2276,19 +1501,6 @@ def u64_mul32(p: PP) -> I64:
 def u64_mul32_of(a: U32, b: U32) -> I64:
   u64_mul32(pp_core(a, b))
 
-# a*b mod 2**64 = al*bl + (al*bh + ah*bl)*2**32, and the ah*bh term is 2**64 wide so
-# it vanishes. Only `al*bl` needs 64 bits; the other two are needed mod 2**32, which
-# `U32.mul`'s wrap already gives, so two adds and one full-width product is the
-# WHOLE WORD LEVEL.
-#
-# the cross sum goes in the high WORD, because it is `(...)*2**32`. Putting it in
-# the low word (`i64_of_hi_lo(0, cross)`) answers 0xFFFFFFFE_00000003 where the
-# truth is 1 for 0x7FFFFFFFFFFFFFFF squared -- again a wrong HIGH word beside a
-# right low word. Gate row `m_f_max_max`.
-#
-# THE HIGH WORD IS NEVER SUMMED. An earlier version added hi32(m0)+hi32(m1)+hi32(m2)
-# on top of the two adds' own result, which double-counts: `i64_add` already carried
-# every high half into its high word.
 def u64_mul_parts(+al: U32, +ah: U32, +bl: U32, +bh: U32) -> I64:
   i64_add(u64_mul32_of(al, bl),
     i64_of_hi_lo(U32.add(U32.mul(al, bh), U32.mul(ah, bl)), 0))
@@ -2296,46 +1508,16 @@ def u64_mul_parts(+al: U32, +ah: U32, +bl: U32, +bh: U32) -> I64:
 def u64_mul(+a: I64, +b: I64) -> I64:
   u64_mul_parts(lo32(a), hi32(a), lo32(b), hi32(b))
 
-# two's complement multiply is the magnitude product negated on a sign mismatch, and
-# it is exact mod 2**64 because `~x+1` is negation IN THAT SAME RING.
-# `i64_abs(int64.min)` answers int64.min, whose PAIR is 2**63 -- the right unsigned
-# magnitude for this computation -- so the most negative value needs no special case.
 def i64_mul(+a: I64, +b: I64) -> I64:
   i64_neg(Bool.xor(i64_is_neg(a), i64_is_neg(b)), u64_mul(i64_abs(a), i64_abs(b)))
 
 # `cdiv` / `cmod` ON THE PAIR, UPSTREAM'S SPELLING (helpers.py:74-75)
-#
-# `cmod` is `x-cdiv(x,y)*y` and THAT IS WHY `i64_mul` EXISTS: without a multiply the
-# only available spelling was the multiply-free floor-pair derivation, which answers
-# the same numbers by a longer route. `cdiv`'s SIGN is the XOR of the two sign bits
-# and NOT `i64_mul(x,y) < 0`, because the product WRAPS: for x = 2**62 and y = 4 the
-# true product is 2**64, which wraps to 0, and `0 < 0` is False -- so the multiply
-# would answer +1 where the truth is -1. `cdiv_sign`/`cdiv_i32` above already read
-# the sign this way for the same reason.
-#
-# the multiply never wraps inside `cmod`. `cdiv` divides magnitudes and applies
-# the sign afterwards, so `|cdiv(x,y)*y| = floor(|x|/|y|)*|y| <= |x|`, and the only
-# i64 value whose magnitude is 2**63 is int64.min, for which the product is
-# int64.min itself -- representable. So `i64_mul` is exact wherever `cdiv` is.
-#
-# and the 54 rows that used to disagree are gone, and they were not an `i64_div`
-# DEFECT. They are fixed above, by `u64_divmod`: the quotient this def needs is
-# the UNSIGNED one, and it used to ask `i64_div` for it, which read the magnitude
-# pair's bit 63 as a sign and floored a dividend that was already unsigned.
-# Measured over 2106 rows: `cdiv_i64` 236 disagreements before and 0 after,
-# `cmod_i64` 204 before and 0 after, `i64_div` 0 before and 0 after.
 
 def cdiv_i64.of(zero: Bool, neg: Bool, q: I64) -> I64:
   match zero:
     case True{}: i64_zero()
     case False{}: i64_neg(neg, q)
 
-# the quotient is the unsigned one, through `u64_divmod` and not `i64_div`. Both
-# operands are MAGNITUDES here and the sign is applied by the line above, so asking
-# `i64_div` for the quotient asks a signed floor division to divide a positive
-# number whose pair still has bit 63 set -- which is 236 rows wrong, every one of
-# them a row with int64.min as an operand. `u64_divmod` is the entry point that
-# takes the signs as parameters instead of reading them off the magnitudes.
 def cdiv_i64(+x: I64, +y: I64) -> I64:
   cdiv_i64.of(i64_is_zero(y), Bool.xor(i64_is_neg(x), i64_is_neg(y)),
     divmod_q(u64_divmod(i64_abs(x), i64_abs(y))))
@@ -2343,9 +1525,6 @@ def cdiv_i64(+x: I64, +y: I64) -> I64:
 def cmod_i64(+x: I64, +y: I64) -> I64:
   i64_sub(x, i64_mul(cdiv_i64(x, y), y))
 
-# data64 -- `(data >> 32, data & 0xFFFFFFFF)`; data64_le swaps it. Python's >> is
-# arithmetic and the high half of a two's complement 64-bit word IS the
-# arithmetic shift, so the pair already comes out in that order.
 def data64_hi(r: U32 & U32) -> U32:
   (hi, lo) = r
   hi
@@ -2366,15 +1545,10 @@ def to_be32(+val: U32) -> U32:
   U32.or(U32.or(U32.shln(U32.and(val, 255), 24n), U32.shln(U32.and(U32.shrn(val, 8n), 255), 16n)),
     U32.or(U32.shln(U32.and(U32.shrn(val, 16n), 255), 8n), U32.and(U32.shrn(val, 24n), 255)))
 
-# to_be64 -- `to_be32(val >> 32) | (to_be32(val & 0xFFFFFFFF) << 32)`, so the
-# high word is the byte swap of the LOW word and the low word of the HIGH one.
 def to_be64(val: I64) -> I64:
   match val:
     case I64{hi, lo}: I64{to_be32(lo), to_be32(hi)}
 
-# getbits -- `(value >> start) & ((1 << (end - start + 1)) - 1)`. U32.shln
-# saturates to 0 past 31, so a 32-wide mask is 0 - 1 = 0xFFFFFFFF, which is the
-# right answer; a width over 32 saturates too and is documented.
 def bit_mask(w: Nat) -> U32:
   U32.sub(U32.shln(1, w), 1)
 
@@ -2387,13 +1561,6 @@ def i2u(neg: Bool, bits: Nat, value: U32) -> U32:
     case True{}: U32.add(U32.shln(1, bits), value)
     case False{}: value
 
-# merge_dicts
-#
-# `{k:v for d in ds for k,v in d.items()}` after checking that no key carries two
-# values. Bend's `Map` is string-keyed with an awkward `Map.get`, so a list of
-# pairs is the honest representation: it is what `d.items()` yields, it keeps
-# insertion order, and the conflict scan is a fold. `None` is Python's RuntimeError
-# "contains different values for the same key".
 
 type KV is Data:
   KV{k: String, v: U32}
@@ -2416,8 +1583,6 @@ def kv_find.pick(found: Maybe<&1, U32>, same: Bool, kv: KV) -> Maybe<&1, U32>:
     case Some{v}: Some{v}
     case None{}: kv_find.hit(same, kv)
 
-# the scan folds rather than returning early, because first match wins and `pick`
-# keeps whatever `found` already holds
 def kv_find.go(l: List<&2, KV>, +k: String, found: Maybe<&1, U32>) -> Maybe<&1, U32>:
   match l:
     case Nil{}: found
@@ -2515,28 +1680,16 @@ def part_no(r: List<&2, U32> & List<&2, U32>) -> List<&2, U32>:
 def partition(sel: U32, itr: List<&2, U32>) -> List<&2, U32> & List<&2, U32>:
   part_out(part_go(itr, sel, Parted{Nil{}, Nil{}}))
 
-# THE TWO CHOICES -- a `Bool` and a `Maybe`, each answering a value of one type.
-#
-# `Bool.pick` is STRICT: it builds both arms. `if_lazy` builds one, so an arm that is
-# expensive, partial or infinite sits behind the `Bool` that decides whether it runs.
 def if_lazy(a, -A: Kind(a), b: Bool, t: Unit -> A, f: Unit -> A) -> A:
   match b:
     case True{}: t(Unit{})
     case False{}: f(Unit{})
 
-# `Maybe.default` returns the payload itself; this one renders it through `f`, so the
-# absent case and the present case may answer one type without a `Maybe` in the middle.
 def when_some(a, b, -A: Kind(a), -B: Kind(b), m: Maybe<a, A>, f: A -> B, d: B) -> B:
   match m:
     case Some{x}: f(x)
     case None{}: d
 
-# unwrap / get_single_element
-#
-# Both Python functions are `assert`s, and an assertion is not a value, so a
-# total def cannot say "the caller promised". The faithful total form therefore
-# takes the fallback the caller would have died for. `get_single(xs)` answers
-# None when the length is not 1, the only case Python's assert rejects.
 
 def unwrap_or(m: Maybe<&1, U32>, d: U32) -> U32:
   match m:
@@ -2581,19 +1734,6 @@ def GlobalCounters.bump_mem_used(c: Counters, d: U32) -> Counters:
   match c:
     case Counters{ops, mem, t, k, used, devs}: Counters{ops, mem, t, k, U32.add(used, d), devs}
 
-# `mem_used_per_device` is a `defaultdict(int)` (:306) and two of its facts are not a
-# number. A READ of a missing key INSERTS a zero, so `mem_used_per_device[9]` on a
-# fresh counter answers 0 AND adds key 9. And the key set is INSERTION-ordered, so
-# CPython prints {0, 3, 9} as "0,3,9" while a dense row vector indexed by device
-# would print "0,1,2,3" -- four keys where Python has three, and a wrong key SET is
-# worse than a wrong count because it is also a different `len`. So this is the
-# `merge_dicts` idiom already used in this file for Python dicts: a list of pairs,
-# which is what `d.items()` yields and what keeps insertion order.
-#
-# The read-insert is why `mem_used_add(c, dev, 0)` is the port of a dict READ: adding
-# zero to a missing key inserts it and reads back zero, which is exactly what
-# `defaultdict.__missing__` does. The gate relies on that -- `gc_init`'s two device
-# rows are reads, and they leave the key set as {0, 3} before any bump runs.
 type Mupd is Data:
   Mupd{dev: U32, n: U32}
 
@@ -2642,12 +1782,6 @@ def GlobalCounters.mem_used_add(c: Counters, +dev: U32, +d: U32) -> Counters:
       Counters{ops, mem, t, k, used,
         GlobalCounters.mupd_put(dev, U32.add(GlobalCounters.mupd_get(dev, devs), d), devs)}
 
-# Timing
-#
-# `class Timing(contextlib.ContextDecorator)`: __enter__ stamps
-# time.perf_counter_ns(), __exit__ prints f"{prefix}{et*1e-6:6.2f} ms". A `with`
-# is not a term, so the shape becomes a stamp and a report and the caller keeps
-# the two calls adjacent.
 
 def Timing.now() -> IO(Nat):
   IO.now()
@@ -2665,31 +1799,6 @@ def Timing.report(enabled: Bool, prefix: String, st: Nat, en: Nat) -> IO(Unit):
   Timing.report.go(enabled, Timing.report.text(prefix, st, en))
 
 # trange -- `def trange(n:int, kwargs) -> tqdm[int]`, helpers.py:619
-#
-# The entire body is `return tqdm(range(n), total=n, kwargs)`, so a `trange` IS its `range(n)`
-# with a total attached, and there are no `kwargs` to pass: every call site in tinygrad is a
-# bare `trange(k)` (`examples/beautiful_mnist.py:39` is the one this block was added for).
-# `Tqdm` therefore holds exactly what `trange` supplies: the sequence and the total.
-#
-# `Tqdm.t` IS THE TOTAL, and the name is upstream's: `tqdm.__init__` (:587) does `self.st,
-# self.i, self.n, self.skip, self.t = ..., total`. There is no `total` ATTRIBUTE -- the first
-# draft of the oracle hand-typed `t.total` and CPython answered `AttributeError: 'tqdm' object
-# has no attribute 'total'`, which is why every row here is generated by calling the def
-# instead of by reading it.
-#
-# The parameter is `U32`, which is the wall. CPython's `n` is an `int` and `trange(-3)` answers
-# `t.t == -3` with an EMPTY sequence, because `range(-3)` is empty while `total=-3` is a real,
-# negative integer; `base.bend` declares `Nat`, `U32` and `F32` and no signed type, so the port
-# does not have a way to hold that and `trange(-3)` is a TYPE ERROR rather than a silent
-# 4294967293. Strengthening the argument is the same answer `head :: NonEmpty a -> a` gives,
-# and the cost is that one upstream input is unrepresentable rather than wrong.
-#
-# `tqdm`'s presentation state -- `disable`, `desc`, `unit`, `rate`, `n`, `i` and the bar itself
-# -- is NOT PORTED, and `trange` does not invent it. One measured consequence is worth
-# recording because it is counter-intuitive: `tqdm.__init__`'s `disable` DEFAULT is `False`,
-# not `None` (:585), so the `sys.stderr.isatty()` arm is never taken by `trange` and the bar IS
-# drawn into a pipe. That is why `.agents/slop/helpers-tc-gate.sh` compares stdout only, and why
-# the oracle's `disable` / `desc` / `unit` / `rate` rows go to stderr.
 
 type Tqdm is Data:
   Tqdm{t: U32, seq: List<&2, Nat>}
@@ -2697,10 +1806,6 @@ type Tqdm is Data:
 def trange(+n: U32) -> Tqdm:
   Tqdm{n, List.range(U32.to_nat(n))}
 
-# lines / printable
-#
-# `lines(fn)` opens a file and readlines()s it, answering [] on FileNotFound or
-# OSError; Bend's File.read answers a Result and [] is the Fail arm.
 
 def lines.done(f: File, value: String) -> IO(List<&2, String>):
   IO.bind(Unit, List<&2, String>, File.close(f),
@@ -2741,42 +1846,6 @@ def printable(path: String, line: U32) -> IO(String):
   printable.pick(line, lines(path))
 
 # `Target` -- tinygrad/helpers.py:197-220. the dev target, and upstream puts IT HERE.
-#
-# why this file, and not the two that wanted it. the import graph decides, and IT IS A CYCLE,
-#
-#   * upstream's `helpers.py:203` DEFINES `Target`, and upstream's `uop/ops.py:13` and
-#     `runtime/ops_python.py:9` both IMPORT it from there. The port mirrors upstream's
-#     directory layout, so the port's `helpers.bend` is the mirror of the file upstream defines
-#     it in, and `uop/ops.bend` and `runtime/ops_python.bend` -- which BOTH already import this
-#     file as `H` -- are the two consumers.
-#   * `runtime/ops_python.bend` imports `../uop/ops.bend`, so `uop/ops.bend` CANNOT import
-#     `runtime/ops_python.bend`: the edge would close a cycle and the compiler refuses it.
-#     MEASURED, not remembered -- `.agents/slop/programinfo/a.bend` imports `b.bend` and
-#     `b.bend` imports `a.bend`, and the compiler answers "an import cycle through ...".
-#   * THIS FILE IS A LEAF -- it imports `Base` and nothing else -- so both consumers can
-#     import it without closing an edge. THAT IS THE WHOLE reason it is here and not in either
-#     of them.
-#
-# two copies is the defect this file closes. `runtime/ops_python.bend` held one `Target` (the
-# record, its accessors and the DEV parser) and `uop/ops.bend` held another (the record and
-# `Target.of()`), and the two were DIFFERENT TYPES with the same five fields: a parsed target
-# could not go into a `ProgramInfo`, and the two could drift apart with nothing noticing. There
-# is ONE record now, and there is NO CONVERSION between them, because there is nothing to
-# convert: upstream's order is `device, renderer, arch, interface, indices, props` and the port's
-# is `device, renderer, arch, iface, indices, props` -- ONE NAME differs (`interface` is spelled
-# `iface` here) and the ORDER IS UPSTREAM'S. A conversion between two records with the same field
-# names in the same order is a no-op that can only ever be wrong SILENTLY, so there is not one.
-#
-# the order is the arm that matters, and it is a silent one. Two records with the same six
-# field NAMES in a different order are not interchangeable: a positional construction puts the
-# values in the wrong slots, a positional pattern (`eq_target`, `uop/ops.bend`) compares the
-# wrong pairs, and nothing complains. The order is therefore stated once, HERE, and every
-# construction and every pattern in the port uses this one.
-#
-# TODO(p3) helpers.py:222-228 `Target.opts` and `Target.get`. The FIELD `props` is carried (it is
-# a `String`, and the parser fills it), and the two METHODS are the wall: `opts` is
-# `dict[str,str]` and `get` answers `Any` -- `type(default)(...)` on a caller-chosen type -- so a
-# typed port needs a key table and a decode per caller, not a placeholder that reads as agreement.
 
 type Target is Data:
   Target{device: String, renderer: String, arch: String, iface: String, indices: String, props: String}
@@ -2802,122 +1871,24 @@ def Target.indices(+t: Target) -> String:
     case Target{device, renderer, arch, iface, indices, props}: indices
 
 # `props` -- the FOURTH field of the device half (`helpers.py:216-219`). It is `""` for every DEV
-# string that names three fields or fewer, and it is the `k=v,k=v` list `Target.opts` splits.
 def Target.props(+t: Target) -> String:
   match t:
     case Target{device, renderer, arch, iface, indices, props}: props
 
 # `Target.parse` -- tinygrad/helpers.py:212-220. THE DEV STRING PARSER.
-#
-# `Target` is upstream's record (helpers.py:203-210) and this is the one function that FILLS it
-# from a string, so it is the only thing in the port that turns the `DEV=` environment variable
-# into anything. Upstream, verbatim:
-#
-#     @staticmethod
-#     def parse(s:str) -> Target:
-#
-# SIX FACTS, and a port that misses any one of them is wrong in a way a "looks about right"
-# reading will not catch.
-#
-# 1. the `+` cut is not the middle of the string. `s.split('+')` gives the interface half first
-#    and the device half second, so `DEV=USB+AMD` is the interface "USB" and the device "AMD" --
-#    the OPPOSITE of the order the two are written in. A string with NO '+' is all device and
-#    the interface is empty; a string with a '+' is the interface half and the device half.
-# 2. the interface half may carry its own ':'. `split[0].rsplit(":", 1)` cuts that half at its
-#    LAST ':' -- before the cut is the interface, after it is the indices -- and `rsplit` with a
-#    maxsplit of ONE means "A:B:C" is the interface "A:B" and the indices "C", NOT the interface
-#    "A" and the indices "B:C".
-# 3. the device half is split on ':' and its first two fields are uppercased. The arch is NOT:
-#    `DEV=AMD:LLVM:gfx1100` keeps "gfx1100" as it is written, and `render.of`
-#    (runtime/ops_python.bend) matches the arch with `String.starts_with(arch, "gfx")`, so an
-#    uppercased arch would stop being an AMD arch at all. The interface, the indices and the props
-#    are not uppercased either.
-# 4. two refusals, and they are not the same refusal. a third '+' is "too many '+'"; a FIFTH
-#    ':' IN THE DEVICE HALF is "too many ':'" -- the fourth field is `props`, not a refusal
-#    (`DEV=AMD:LLVM:gfx1100:lds_size_in_kb=64`). Upstream raises `RuntimeError`; the port's `None`
-#    IS that RuntimeError (`symbol=Target.parse`), so `Target.parse` answers a
-#    `Maybe`. The port cannot carry upstream's MESSAGE -- `None` is a value with no room for one
-#    -- but the BOUNDARY, which strings are refused and which are not, is the fact that matters
-#    and it is carried exactly.
-# 5. the colons of the interface half are not the device half's budget. The ':' count that
-#    refuses is the count of the DEVICE half ALONE, so "A:B:C+D" parses (the device half "D" has
-#    one field) and "A+B:C:D:E" parses too (the device half "B:C:D:E" has four, which is the most
-#    there is). Upstream's own error message is narrower still: it rebinds `s` to `split[1]`
-#    BEFORE the ':' split, so the "too many ':'" message names the DEVICE half and not the whole
-#    string.
-# 6. the empty string is not a malformed string. `Target.parse("")` is `Target("", "", "", "",
-#    "", "")`: the device half is "" and the interface is "". A port that treats "" as malformed
-#    refuses a string upstream accepts.
-#
-# the port's own name for the fields. Upstream's record is `Target{device, renderer, arch,
-# interface, indices, props}` and the port's is `Target{device, renderer, arch, iface, indices,
-# props}` -- ONE name differs and it is the port's SHORT one: `interface` is `iface` here and
-# NOTHING ELSE.
-#
-# THE FIFTH FIELD IS THE RE-VENDOR'S, AND IT MOVED THE ACCEPTANCE BOUNDARY. Before upstream
-# gained `props`, the device half held at most three fields and a fourth was "too many ':'"; now
-# it holds four and a FIFTH is the refusal. A port whose record still has FIVE fields refuses
-# `A:B:C:D`, which upstream accepts (`props="D"`), and the round trip's two lanes said so before
-# this file did: `gates/target-roundtrip-gate.py` was RED on `t12` and `t16` for exactly this.
-#
-# MEASURED, 2026-12-07, AGAINST CPython'S OWN `Target.parse` AND `ProgramInfo`. The oracle is
-# the vendored `tinygrad/helpers.py` and `tinygrad/uop/ops.py` at the pin, CALLED, never
-# re-implemented, and the port's answer is read out of the port by the round trip's two lanes
-# (`gates/target-roundtrip.bend` and `gates/target-oracle.py`). THE DIFF IS EMPTY on all
-# TWENTY-THREE rows: the six fields, in upstream's order, come back out of the `ProgramInfo`
-# EXACTLY as they went in, and `eq_target` says so too. The rows that carry `props` are `t12`,
-# `t16`, `t22` and `t23`, and `t21` is the refusal the fourth field moved from a fourth ':' to a
-# fifth. `.agents/slop/tables/helpers-2694.md` is the ARCHIVE of this block's prose as it was cut,
-# and its "twenty" is the row list this gate has since grown to twenty-three.
-#
-# The six fields are printed as `device|renderer|arch|interface|indices|props`, in upstream's
-# order, with upstream's `interface` spelled `iface`. THE REFUSALS agree on the boundary and not
-# on the message: upstream raises `RuntimeError("too many ':' in target string: 'B:C:D:E:F'")` and
-# the port answers `None`, which IS that RuntimeError in this tree's vocabulary (`None` is
-# Python's `RuntimeError`, helpers.bend's conflict-scan note) and cannot carry its text, because
-# `None` is a value with no room for one.
-#
-# THE PRECEDENCE IS UPSTREAM'S `_DEV.target(dev)` (helpers.py:242-246) AND NOT `Target.parse`: the
-# parse is per string, and the choice among the parsed targets is the LIST's. Upstream's rule is
-# `next((t for t in self._value if not t.device or t.device == dev), Target(device=dev))` -- the
-# FIRST target whose device is empty or is `dev`, and the answer's device is `dev` whatever the
-# winner said -- and the port's `Target.select` is that, and the oracle called upstream's own
-# `DEV.target(dev)` on upstream's own parsed list, so neither side is a re-implementation.
-#
-# WHAT CALLS IT IN THE PORT: `ProgramInfo.target` (`uop/ops.bend`), and that is the WHOLE POINT
-# of the record being here. The port has no DEV plumbing -- `helpers.bend` holds 4 of the 61
-# ContextVars and DEV is not one of them -- so there is no `DEV` string for anything to parse;
-# but `ProgramInfo` carries a `Target` and the two were DIFFERENT TYPES, so a parsed target
-# could not go into one. `device.bend`'s `canon` (device.py:26's `_canonicalize`) is NOT this
-# parser and must not become it: it splits on the FIRST ':' only, uppercases the head, and
-# strips a trailing ":0", so `canon("CPU:0")` is "CPU" while `Target.parse("CPU:0")` is the
-# device "CPU" and the RENDERER "0". One keeps a device name a STRING and the other splits a
-# device name into FIELDS.
 def Target.PLUS() -> Char: Char.from_u32(43)
 def Target.COLON() -> Char: Char.from_u32(58)
 def Target.SEMI() -> Char: Char.from_u32(59)
 
 # `Target()` -- the dataclass's all-defaults instance (helpers.py:203-210),
-# which is SIX EMPTY STRINGS. Upstream's dataclass default is `Target()`;
-# the port spells the nullary constructor `of`, as `ProgramInfo.of` and
-# `VarVals.new` do. There is ONE of them: the port used to have `Target.of`
-# in `uop/ops.bend` and `Target.blank` in `runtime/ops_python.bend`, and they
-# are the same empty strings, so they are one def now.
 def Target.of() -> Target: Target{"", "", "", "", "", ""}
 
-# The index of the LAST ':' in `s`, PLUS ONE, so 0 means "there is no colon".
-# This is the cut point of `s.rsplit(":", 1)`, and it is the only place the port
-# needs a LAST-occurrence split: `String.split` cuts at EVERY occurrence, so
-# `String.split("A:B:C", ':')` is three fields where `rsplit(":", 1)` is two.
 def Target.colon_go(cs: List<&2, Char>, +at: Nat, acc: Nat) -> Nat:
   match cs:
     case Nil{}: acc
     case h <> t: Target.colon_go(t, Nat.add(at, 1n),
       Bool.pick(Nat, Char.is_eq(h, Target.COLON()), Nat.add(at, 1n), acc))
 
-# The DEVICE half: `s.split(':')` matched against [dev], [dev, ren], [dev, ren, arch] and
-# [dev, ren, arch, props]. The first TWO fields are uppercased and the rest are not, and a
-# FIFTH field is upstream's "too many ':'".
 def Target.parse_fields(+ds: List<&2, String>, too_many: Bool, iface: String, indices: String) -> Maybe<&2, Target>:
   match too_many:
     case True{}: None{}
@@ -2933,9 +1904,6 @@ def Target.parse_device(s: String, iface: String, indices: String) -> Maybe<&2, 
   dn : Nat = List.length(&2, String, ds)
   Target.parse_fields(ds, Nat.is_gt(dn, 4n), iface, indices)
 
-# THE TWO HALVES. With a '+' the INTERFACE half is first and the DEVICE half
-# is second; without one the whole string is the DEVICE half and the interface
-# is empty. `two` says which.
 def Target.parse_halves(+parts: List<&2, String>, +two: Bool) -> Maybe<&2, Target>:
   +w0 : String = Maybe.default(&2, String, List.get(&2, String, parts, 0n), "")
   w1 : String = Maybe.default(&2, String, List.get(&2, String, parts, 1n), "")
@@ -2947,40 +1915,17 @@ def Target.parse_halves(+parts: List<&2, String>, +two: Bool) -> Maybe<&2, Targe
   indices : String = Bool.pick(String, Nat.is_eq(at, 0n), "", String.drop(left, at))
   Target.parse_device(right, iface, indices)
 
-# A THIRD '+' is upstream's "too many '+'". The count is of the WHOLE string's
-# '+' pieces, so "A+B:C:D" is two pieces and parses, and "A+B+C" is three and
-# does not.
 def Target.parse_split(parts: List<&2, String>, too_many: Bool, two: Bool) -> Maybe<&2, Target>:
   match too_many:
     case True{}: None{}
     case False{}: Target.parse_halves(parts, two)
 
-# `Target.parse` itself. Upstream's is a `staticmethod`, so the port makes it a
-# top-level def of the same name; the `Maybe` is upstream's `RuntimeError`.
-#
-# the shape is the language's, not a style choice. Four rules of Bend, each
-# MEASURED by the compiler while this was written:
-#
-#   1. A `match` scrutinizes a PARAMETER or a bound FIELD. Never a computed
-#      value, never a local binder (bend.ts:2663) -- so every decision here is
-#      a `Bool` that is HANDED to a def of its own and matched THERE, or a
-#      `Bool.pick`, which is the same decision without the def.
 def Target.parse(s: String) -> Maybe<&2, Target>:
   +parts : List<&2, String> = String.split(s, Target.PLUS())
   +n : Nat = List.length(&2, String, parts)
   Target.parse_split(parts, Nat.is_gt(n, 2n), Nat.is_eq(n, 2n))
 
 # `Target.parse_list` -- `_DEV.value`'s setter (helpers.py:218), which is
-# `[Target.parse(t) for t in v.split(';')]`. A component that does not parse
-# makes the WHOLE list fail, because upstream's list comprehension raises on
-# the first one that does.
-#
-# The fold carries TWO things -- the targets parsed so far, and whether every
-# component so far parsed -- and a def returns ONE value, so the two travel as
-# a PAIR, the shape `helpers.bend:2444` already uses for the same reason.
-# Bend refuses MUTUAL recursion, so the fold is ONE def and the parsed
-# component is read through the two accessors below instead of through a
-# second fold that would have to call this one back.
 def Target.parse_list_ok(m: Maybe<&2, Target>) -> Bool:
   match m:
     case Some{t}: True{}
@@ -3008,14 +1953,6 @@ def Target.parse_list(s: String) -> Maybe<&2, List<&2, Target>>:
   Target.parse_list_of(Target.parse_list_go(String.split(s, Target.SEMI()), Nil{}, True{}))
 
 # `Target.select` -- `_DEV.target(dev)` (helpers.py:216-218). THE PRECEDENCE
-# when a device is named more than once: the first target in the dev list
-# whose device is empty or is `dev` wins, and the answer's device is `dev`
-# whatever the winner said. So "CPU:CLANG;CPU:LLVM" answers the FIRST, and a
-# target with an EMPTY device matches ANY device.
-#
-# Upstream also asserts `getenv(f"{dev}_CC", "") == ""` there, which is a
-# deprecation guard on the ENVIRONMENT and not part of the selection, and the
-# port's `select` is the selection alone.
 def Target.select_go(ts: List<&2, Target>, +dev: String) -> Maybe<&2, Target>:
   match ts:
     case Nil{}: None{}
@@ -3034,10 +1971,6 @@ def Target.select(+ts: List<&2, Target>, +dev: String) -> Target:
   Target.select_of(Target.select_go(ts, dev), dev)
 
 # `Target.replacedefault` (helpers.py:229): a field that is EMPTY takes the
-# given value and a field that is already SET keeps what it has. Upstream takes
-# keyword arguments; the port takes the six fields, and a field the caller does
-# not want to change is passed as "" -- which is also what "leave it alone"
-# means, because an empty field is exactly the one that gets replaced.
 def Target.replacedefault(+t: Target, dev: String, ren: String, arch: String, iface: String, idx: String,
   props: String) -> Target:
   Target{Bool.pick(String, String.is_empty(Target.device(t)), dev, Target.device(t)),
@@ -3046,6 +1979,3 @@ def Target.replacedefault(+t: Target, dev: String, ren: String, arch: String, if
     Bool.pick(String, String.is_empty(Target.iface(t)), iface, Target.iface(t)),
     Bool.pick(String, String.is_empty(Target.indices(t)), idx, Target.indices(t)),
     Bool.pick(String, String.is_empty(Target.props(t)), props, Target.props(t))}
-
-# NOT PORTED -- tinygrad/helpers.py, AND WHY, IS IN
-# `.agents/slop/tables/helpers-2898.md`.
