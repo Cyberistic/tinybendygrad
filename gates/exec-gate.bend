@@ -8,8 +8,9 @@
 #      REDUCE -> `assign`) -- through `schedule()` -> `codegen` -> `cstyle` ->
 #      `Cpu.compile` -> `jit_loader` -> `Cpu.exec`. Buffer 0 is read back.
 #   2. BACKWARD. `compute_gradient` over the same graph with a ones(2,2) upstream gradient,
-#      the grad of the LEFT operand realized through the same lane: `dA = 1(2,2) @ B^T`.
-#      The grad of the RIGHT operand is NOT in this gate -- see the TODO at `gq`.
+#      the grad of EACH operand realized through the same lane: `dA = 1(2,2) @ B^T`, and
+#      `dB = A^T @ 1(2,2)` -- a (1,3,2) gradient reshaped down to the (3,2) operand, with the
+#      REDUCE over the MUL's axis 0 standing in front of it.
 #   3. ONE ADAM STEP. `nn/optim.bend`'s own `op_mstep`/`op_vstep`/`op_mhat`/`op_vhat`/
 #      `op_lamb_up`/`op_apply`, applied to the grad KERNEL 2 PRODUCED and to the parameter
 #      kernel 1 read. Nothing is typed by hand: buffer 0 of each run is the next run's input.
@@ -127,22 +128,11 @@ def fwd.kernel() -> D.Kernel:
 def fwd.bufs(is_mut: Bool) -> String:
   String.concat([le4s(zeros4()), String.concat([le4s(A(is_mut)), le4s(B())])])
 
-# ---- 2. THE BACKWARD, LEFT OPERAND. `rz_matmul`'s forward, stopped at the REDUCE, and
-# `compute_gradient` over it with the ones(2,2) seed. The destination is a fresh BUFFER in
-# the GRAD's arena; the sink is the store of the grad into it.
-# TODO(p3) THIS LANE, RIGHT OPERAND (`dB` = `A^T @ 1(2,2)` = 5 5 7 7 9 9). MEASURED, and the
-#   fault is in TWO places, neither in this driver:
-#   1. `mixin/gradient.bend`'s `cg_edge.diff` skips the shaped-edge sum when the source has
-#      LOWER RANK than its gradient (`cg_edge.axes(True, ...)` returns `cg_puts.put`), where
-#      `gradient.py:131-133` sums `broadcast_axes(k.shape, v.shape)` -- WHICH INCLUDES THE
-#      LEADING AXES. `_broadcast_to` (movement.py:141-162) squeezes the ones away and EXPANDs
-#      on the left, so that lower-rank source is exactly what an explicit broadcast makes.
-#      MEASURED with the sum restored: the REDUCE appears and `dB`'s grad gets shape 3x2.
-#   2. With that sum in place `renderer/cstyle.bend` compiles to C containing
-#      `weakint alu4 = (2+(1*-1))` -- a trace-time dtype reaching C, because the index algebra
-#      leaves `(x<0)?(2-1):0` and `x%1` standing (the fold does not collapse them).
-#   Landed alone (2) breaks the LEFT lane too: MEASURED `gra_fail ... use of undeclared
-#   identifier 'weakint'`. Until both land, `dB` is named and not compared.
+# ---- 2. THE BACKWARD, BOTH OPERANDS. `rz_matmul`'s forward, stopped at the REDUCE, and
+# `compute_gradient` over it with the ones(2,2) seed. The destination is a fresh BUFFER in the
+# GRAD's arena; the sink is the store of the grad into it. `dA` and `dB` are two lanes over the
+# same gradient: the LEFT operand's edge is the EXPAND-side sum over MUL axis 1, the RIGHT
+# operand's is the sum over axis 0 and then a reshape.
 type GQ is Data:
   GQ{sink: U32, ar: O.Arena}
 
@@ -170,7 +160,17 @@ def fwd.steps() -> MT:
   # THE REDUCE FIRST AND THE ARENA FROM IT: the record's arena must hold the REDUCE's node,
   # or `mt_red` names an index that arena never minted.
   +red = RZ.rz_reduce(val)
-  MT{T.Tensor.ar(red), T.Tensor.u(lhs), T.Tensor.u(rhs), T.Tensor.u(red), T.Tensor.u(seed)}
+  # THE OPERANDS ARE RE-READ OUT OF THE ARENA THE GRADIENT WILL LIVE IN, and for `rhs` that is
+  # not a formality: `T.tn_mul` merges its SECOND operand's arena into its first's and remaps the
+  # second's ids (`uop/ops.bend`'s `Merge.go`), so `T.Tensor.u(rhs)` names a POSITION IN A MERGE
+  # THAT NEVER RAN -- MEASURED in this graph, index 15 is `val`'s own `(2,1,3)` reshape of the
+  # LEFT operand, and a walk told that the right operand lives at 15 hands back the LEFT one's
+  # gradient. `mxw_reshape.go` interns (`UOp.make` -> `intern.find`), so re-reading a shape the
+  # arena already holds MINTS NOTHING: the graph and every forward row are unchanged.
+  +ar = T.Tensor.ar(red)
+  +lhs2 = RZ.rz_input(ar, 1, 6, [2, 3])
+  +rhs2 = RZ.rz_input(ar, 2, 6, [3, 2])
+  MT{ar, T.Tensor.u(lhs2), T.Tensor.u(rhs2), T.Tensor.u(red), T.Tensor.u(seed)}
 
 def gslot_v.of(s: Maybe<&2, G.GSlot>, dflt: U32) -> U32:
   match s:
@@ -179,26 +179,42 @@ def gslot_v.of(s: Maybe<&2, G.GSlot>, dflt: U32) -> U32:
 
 def gslot_v(g: G.Grads, +t: U32, dflt: U32) -> U32: gslot_v.of(G.gslot(g, t), dflt)
 
-def gq() -> GQ:
-  +m = fwd.steps()
-  +cs = G.compute_gradient(mt_red(m), mt_seed(m), [mt_lhs(m), mt_rhs(m)], mt_ar(m))
+def gq_of(+ar: O.Arena, red: U32, seed: U32, lhs: U32, rhs: U32, +src: U32, +ds: List<&2, U32>) -> GQ:
+  +cs = G.compute_gradient(red, seed, [lhs, rhs], ar)
   +gr = G.CState.g_of(cs)
-  +gar = G.CState.ar_of(cs)
-  +g = gslot_v(gr, mt_lhs(m), mt_lhs(m))
-  +d = RZ.rz_input(gar, 8, 6, [2, 3])
+  +g = gslot_v(gr, src, src)
+  +d = RZ.rz_input(G.CState.ar_of(cs), 8, 6, ds)
   +aft = RZ.rz_after(d, T.tn_new(T.Tensor.ar(d), g))
   +s = RZ.rz_sink(O.Found.ar(aft), O.Found.i(aft))
   GQ{O.Found.i(s), O.Found.ar(s)}
+
+# `dA = 1(2,2) @ B^T`, into a 2x3 destination.
+def gq() -> GQ:
+  +m = fwd.steps()
+  gq_of(mt_ar(m), mt_red(m), mt_seed(m), mt_lhs(m), mt_rhs(m), mt_lhs(m), [2, 3])
+
+# `dB = A^T @ 1(2,2)`, into a 3x2 destination. The shaped edge from `val`'s (1,2,3) right
+# source down to this (3,2) operand is a RESHAPE of the (1,3,2) gradient, and the REDUCE that
+# makes it is the one over the MUL's axis 0 -- `broadcast_axes((1,2,3), (2,2,3))` is `(0,)`,
+# which is the same axis CPython reduces. The row MEASURES the arithmetic, not which predicate
+# `cg_edge` uses for a lower-rank source: both answer the same 5 5 7 7 9 9 here, because the
+# leading axis of this gradient is 1 and a sum over it is the identity.
+def gq_rhs() -> GQ:
+  +m = fwd.steps()
+  gq_of(mt_ar(m), mt_red(m), mt_seed(m), mt_lhs(m), mt_rhs(m), mt_rhs(m), [3, 2])
 
 def bwd.kernel(+q: GQ) -> D.Kernel:
   +r = RZ.rz_rebuild(RZ.RZProg{gq_ar(q), gq_sink(q)}, False{}, False{})
   +k = P.rr_kernel_graph(RZ.RZProg.ar(r), RZ.RZProg.sink(r))
   D.build_sink(O.Found.ar(k), O.Found.i(k))
 
-# THE GRAD KERNEL'S ARGUMENTS, in its signature's order: the grad output, then the RIGHT
-# operand the grad reads, then the seed. `gates/exec-gate.py`'s `bwd_sizes` row pins the widths.
+# THE GRAD KERNEL'S ARGUMENTS, in its signature's order: the grad output, then the operand the
+# grad reads, then the seed. `gates/exec-gate.py`'s `bwd_sizes`/`dbr_sizes` rows pin the widths.
 def bwd.bufs() -> String:
   String.concat([le4s(zeros6()), String.concat([le4s(B()), le4s(ONES())])])
+
+def bwd_rhs.bufs() -> String:
+  String.concat([le4s(zeros6()), String.concat([le4s(A(False{})), le4s(ONES())])])
 
 # ---- 3. ONE ADAM STEP, `LAMB._step` (optim.py:161-179) from optim.bend's own defs:
 # m' = op_mstep, v' = op_vstep, m_hat = op_mhat, v_hat = op_vhat,
@@ -262,10 +278,25 @@ def stage2(+grads: List<&2, U32>) -> IO(Unit):
     IO.bind(Result<&1, &1, U32 & String, String>, Unit,
       D.run_kernel(k, adam.bufs(grads), cc(), arch()), stage3)
 
+def stage_r(m: Result<&1, &1, U32 & String, String>, +grads: List<&2, U32>) -> IO(Unit):
+  match m:
+    case Done{+value}:
+      IO.bind(Unit, Unit, rows.n("db", words(value, 6n), 6n), _ => stage2(grads))
+    case Fail{(code, msg)}: row("dbr_fail", String.concat([U32.show(code), "|", msg]))
+
+def run_dbr(+grads: List<&2, U32>) -> IO(Unit):
+  +q : GQ = gq_rhs()
+  +k : D.Kernel = bwd.kernel(q)
+  do IO<Unit>:
+    Unit <- row("dbr_sizes", D.Kernel.sizes(k))
+    IO.bind(Result<&1, &1, U32 & String, String>, Unit,
+      D.run_kernel(k, bwd_rhs.bufs(), cc(), arch()), m => stage_r(m, grads))
+
 def stage1(m: Result<&1, &1, U32 & String, String>) -> IO(Unit):
   match m:
     case Done{+value}:
-      IO.bind(Unit, Unit, rows.n("gra", words(value, 6n), 6n), _ => stage2(words(value, 6n)))
+      IO.bind(Unit, Unit, rows.n("gra", words(value, 6n), 6n),
+        _ => run_dbr(words(value, 6n)))
     case Fail{(code, msg)}: row("bwd_fail", String.concat([U32.show(code), "|", msg]))
 
 def run_bwd() -> IO(Unit):

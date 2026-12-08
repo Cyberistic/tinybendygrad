@@ -5,8 +5,9 @@
 
 THE ROWS ARE BYTES, not decimal text: an f32 and its four little-endian bytes are the same
 object, so he comparison is exact and neither side's float formatter can hide a
-disagreement. Four words of `out` are `A @ B`; six of `gra` are `d(ones)/dA`; six of `pnew`
-are one Adam step (`LAMB._step`, optim.py:161-179) applied to `gra`.
+disagreement. Four words of `out` are `A @ B`; six of `gra` are `d(ones)/dA`; six of `db`
+are `d(ones)/dB`, which is the same graph's RIGHT operand; six of `pnew` are one Adam step
+(`LAMB._step`, optim.py:161-179) applied to `gra`.
 
 EVERY CONSTANT AND EVERY STEP IS THE PORT'S OWN ARITHMETIC, not a textbook Adam:
   * `1.0 - b1` is folded at trace time (`op_1mb`), so it is `np.float32(1) - np.float32(0.9)`
@@ -56,12 +57,15 @@ def adam(p, g, m, v, b1t, b2t, lr=F(0.001), eps=F(1e-8)):
 def main():
   out = F(A @ B).astype(np.float32)
   gra = F(ONE @ B.T).astype(np.float32)
+  dbr = F(A.T @ ONE).astype(np.float32)
   pnew = adam(A, gra, F(0.5) * np.ones((2, 3), np.float32),
               F(0.25) * np.ones((2, 3), np.float32), F(0.9), F(0.999))
   print("sizes=" + sizes((2, 2), (2, 3), (3, 2)))
   print("\n".join(rows("out", out)))
   print("bwd_sizes=" + sizes((2, 3), (3, 2), (2, 2)))
   print("\n".join(rows("gra", gra)))
+  print("dbr_sizes=" + sizes((3, 2), (2, 3), (2, 2)))
+  print("\n".join(rows("db", dbr)))
   print("adam_sizes=" + sizes((2, 3), (2, 3), (2, 3), (2, 3), (1,), (2, 3), (1,)))
   print("\n".join(rows("pnew", pnew)))
   return 0

@@ -4,6 +4,7 @@ import Base
 import ./__init__.bend as R
 import ./../uop/ops.bend as O
 import ./../uop/fold.bend as F
+import ./../dtype.bend as DT
 import ./../LAWS/spec.bend as S
 import ./../helpers.bend as H
 import ./../uop/render.bend as U
@@ -219,10 +220,19 @@ def gep_arr_threshold.of(+dev: U32) -> U32:
     case _: 4
 
 # `type_map: dict[DType, str]` -- tinygrad/renderer/cstyle.py:136, :287, :331, :373, :439, :539.
-
-def dt_name(+d: S.Dt) -> String:
+#
+# IT HAS NO `weakint` AND NO `weakfloat` ENTRY, and that is not an omission: `type_map` is keyed on
+# STRONG dtypes, so upstream cannot NAME a trace-time dtype and a weak node reaching a declarator is a
+# KeyError rather than a line of C. `dtype.py:169-170`'s `strong_dtype` is the name it answers at this
+# boundary -- `weakint` -> `int`, `weakfloat` -> `float` -- and the sibling renderer already reads the
+# class this way (`tc_ptx.bend`'s `types_of`). MEASURED: without it the index algebra's
+# `(x + (x<0 ? c-1 : 0)) >> v` (op.py:94-96, decomp's `dc_l3`) is emitted as
+# `weakint alu1 = ((alu0<0)?(2+(1*-1)):0)`, which clang refuses.
+def dt_nm(+d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, s}: s
+
+def dt_name(+d: S.Dt) -> String: dt_nm(DT.strong_dtype(d, S.int32(), S.single()))
 
 def Kv.go(ks: Kv, +m: Map<&2, String>) -> Map<&2, String>:
   match ks:

@@ -8,20 +8,34 @@ THE SUBJECT is `gates/exec-gate.bend`, three kernels in one run, all from the po
 1. `engine/realize.bend`'s `rz_matmul(2,3,2)` -- a 2x3 @ 3x2 built with the port's tensor
    API -- through `schedule()` -> `codegen` -> `renderer/cstyle.bend` -> `runtime/device.bend`'s
    `build_sink` -> `run_kernel` (`Cpu.compile` -> `jit_loader` -> `Cpu.exec`).
-2. `compute_gradient` over the same graph, the LEFT operand's grad realized through the same
-   lane. Buffer 0 of run 1 is run 2's input where it matters; buffer 0 of run 2 is run 3's.
+2. `compute_gradient` over the same graph, BOTH operands' grads realized through the same
+   lane: `dA` from a run that reads B, then `dB` from a run that reads A. Buffer 0 of run 1 is
+   `dA`'s input where it matters, and `dA` is run 3's.
 3. `nn/optim.bend`'s own `op_mstep`/`op_vstep`/`op_mhat`/`op_vhat`/`op_lamb_up`/`op_apply`
    -- one Adam step -- applied to run 2's grad.
 
-COMPARED vs KNOWN. All nineteen rows are COMPARED against `gates/exec-gate-oracle.py`:
-`sizes`, `out0..3`, `bwd_sizes`, `gra0..5`, `adam_sizes` and `pnew0..5`. The Adam rows
-used to be KNOWN and pinned to the port's own values, because one Adam step read
-`0.99971527` where CPython reads `0.99910504`. THE ARITHMETIC WAS NEVER WRONG: the driver's
-hex reader assembled each word's 8 characters in the order they appear and its writer
-printed them back the same way, so every printed row was the identity while the bytes
+COMPARED vs KNOWN. All twenty-six rows are COMPARED against `gates/exec-gate-oracle.py`:
+`sizes`, `out0..3`, `bwd_sizes`, `gra0..5`, `dbr_sizes`, `db0..5`, `adam_sizes` and
+`pnew0..5`. The Adam rows used to be KNOWN and pinned to the port's own values, because one
+Adam step read `0.99971527` where CPython reads `0.99910504`. THE ARITHMETIC WAS NEVER WRONG:
+the driver's hex reader assembled each word's 8 characters in the order they appear and its
+writer printed them back the same way, so every printed row was the identity while the bytes
 handed to the NEXT kernel were byte-reversed -- the gradient `15` reached the Adam kernel
 as `0x00007041`, a denormal, i.e. as zero. `bswap` in the driver fixes it and the rows
 agree exactly.
+
+`dB` WAS NAMED AND NOT COMPARED FOR THREE REASONS, and each is a defect the row now holds:
+its operand's arena position, the shaped edge's leading-axis sum, and a trace-time dtype in
+the emitted C. The driver re-reads the operands out of the arena the gradient lives in
+(`T.tn_mul` remaps its second operand's ids, so `T.Tensor.u(rhs)` named the LEFT operand, and
+the walk answered the LEFT operand's gradient -- MEASURED `db0=3 db1=7` against A's row sums);
+`mixin/gradient.bend`'s `cg_edge` sums the leading axes `broadcast_axes` adds instead of
+skipping the whole reduction, which is a parity fix this GRAPH CANNOT SEE (MEASURED: both
+predicates answer the same `dB` rows, because the gradient's leading axis is 1); and
+`renderer/cstyle.bend`'s `dt_name` answers the strong dtype for a weak one, because upstream's
+`type_map` has no entry for a trace-time dtype and its kernel would be a `KeyError` rather
+than a line of C -- MEASURED, without it the lane's C does not compile (`use of undeclared
+identifier 'weakint'`).
 
 TODO(p3) THE RENDERER PRINTS AN f32 WITH SIX DECIMALS: this kernel's `eps = 1e-8` renders
   as `0.000000f` and `1.0f - 0.9f` as `0.100000f` where the f32 value is
@@ -53,7 +67,8 @@ from gatekit import BEND, PY, PASS, FAIL, REFUSED, DEAD                      # n
 # THE ROWS THE ORACLE ANSWERS. Every row the port prints is compared: a row that is
 # KNOWN and pinned to the port's own value can never disagree with the port.
 COMPUTED = ("sizes", "out0", "out1", "out2", "out3",
-            "bwd_sizes", "gra0", "gra1", "gra2", "gra3", "gra4", "gra5", "adam_sizes",
+            "bwd_sizes", "gra0", "gra1", "gra2", "gra3", "gra4", "gra5",
+            "dbr_sizes", "db0", "db1", "db2", "db3", "db4", "db5", "adam_sizes",
             "pnew0", "pnew1", "pnew2", "pnew3", "pnew4", "pnew5")
 ROWS = COMPUTED
 COMPILED = HERE / "artifacts" / "exec-gate"
@@ -126,7 +141,7 @@ def main(argv):
     print(f"FAIL: {len(differ)}/{len(COMPUTED)} compared rows disagree", file=sys.stderr)
     return FAIL
   print(f"PASS: {len(COMPUTED)}/{len(COMPUTED)} rows agree -- (2,3)@(3,2) = 58 64 139 154, "
-        f"dA = 15 19 23 twice, one Adam step = p - lr*up")
+        f"dA = 15 19 23 twice, dB = 5 5 7 7 9 9, one Adam step = p - lr*up")
   return PASS
 
 
