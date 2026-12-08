@@ -25,13 +25,8 @@ def tx_cf_neg0(+ar: O.Arena) -> O.Found:
   +i = O.Arena.n(ar)
   O.Found{O.Arena.put(ar, O.Node{O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.neg(0.0)}}, O.TNone{}, 0, O.Ops.value(O.OpsCONST{})}), i}
 
-def tx_powi.go(wide: Bool, +y: U32) -> H.I64:
-  match wide:
-    case True{}: H.i64_of_hi_lo(U32.shln(1, U32.to_nat(U32.sub(y, 32))), 0)
-    case False{}: H.i64_of_hi_lo(0, U32.shln(1, U32.to_nat(y)))
-
 def tx_powi(+y: U32) -> H.I64:
-  tx_powi.go(U32.is_ge(y, 32), y)
+  H.if_lazy(&2, H.I64, U32.is_ge(y, 32), z => H.i64_of_hi_lo(U32.shln(1, U32.to_nat(U32.sub(y, 32))), 0), z => H.i64_of_hi_lo(0, U32.shln(1, U32.to_nat(y))))
 
 def tx_pow2(+ar: O.Arena, +y: U32) -> O.Found:
   +p = tx_powi(y)
@@ -122,13 +117,8 @@ def tx_is_fnuz(dt: S.Dt) -> Bool:
 def tx_powi32(+y: U32) -> U32:
   U32.shln(1, U32.to_nat(y))
 
-def exponent_bias.go(bias0: Bool, dt: S.Dt) -> U32:
-  match bias0:
-    case True{}: tx_powi32(U32.sub(tx_finfo_e(dt), 1))
-    case False{}: U32.sub(tx_powi32(U32.sub(tx_finfo_e(dt), 1)), 1)
-
 def exponent_bias(+dt: S.Dt) -> U32:
-  exponent_bias.go(tx_is_fnuz(dt), dt)
+  H.if_lazy(&2, U32, tx_is_fnuz(dt), z => tx_powi32(U32.sub(tx_finfo_e(dt), 1)), z => U32.sub(tx_powi32(U32.sub(tx_finfo_e(dt), 1)), 1))
 
 def mantissa_bits(dt: S.Dt) -> U32:
   tx_finfo_m(dt)
@@ -966,13 +956,8 @@ def tx_tab.sin.go(k: Bool, +base: U32) -> List<&2, O.PMEntry>:
 def tx_tab.sin(+has: Bool, +force: Bool, +base: U32) -> List<&2, O.PMEntry>:
   tx_tab.sin.go(tx_tab.keep(has, force), base)
 
-def tx_tab.sqrt.go(k: Bool, +base: U32) -> List<&2, O.PMEntry>:
-  match k:
-    case True{}: [O.PMEntry{base, [O.OpsSQRT{}], Nil{}}]
-    case False{}: Nil{}
-
 def tx_tab.sqrt(+has: Bool, +force: Bool, +base: U32) -> List<&2, O.PMEntry>:
-  tx_tab.sqrt.go(tx_tab.keep(has, force), base)
+  H.if_lazy(&2, List<&2, O.PMEntry>, tx_tab.keep(has, force), z => [O.PMEntry{base, [O.OpsSQRT{}], Nil{}}], z => Nil{})
 
 def tx_tab.len(+a: List<&2, O.PMEntry>, +b: List<&2, O.PMEntry>,
                +c: List<&2, O.PMEntry>, +d: List<&2, O.PMEntry>) -> U32:
@@ -1065,13 +1050,8 @@ def tx_n(+ar: O.Arena) -> U32: O.Arena.n(ar)
 
 # `dtypes.floats` -- dtype.py:213 -- IS A TABLE in this order, and BOTH `dtype=`
 
-def tx_dt_nm.fnuz.f(f: Bool, base: String) -> String:
-  match f:
-    case True{}: String.concat([base, "fnuz"])
-    case False{}: base
-
-def tx_dt_nm.fnuz(nm: String, base: String) -> String:
-  tx_dt_nm.fnuz.f(tx_is_fnuz.nm(nm), base)
+def tx_dt_nm.fnuz(nm: String, +base: String) -> String:
+  H.if_lazy(&2, String, tx_is_fnuz.nm(nm), z => String.concat([base, "fnuz"]), z => base)
 
 def tx_dt_nm.wide(pri: U32) -> String:
   match pri:

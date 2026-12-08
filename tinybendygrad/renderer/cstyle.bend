@@ -822,24 +822,15 @@ def chunks_of.go(+xs: List<&2, KU>, +cur: List<&2, KU>, +done: List<&2, List<&2,
 def chunks_of(+kus: List<&2, KU>) -> List<&2, List<&2, KU>>:
   chunks_of.go(kus, Nil{}, Nil{}, 16n)
 
-def ku_at.go(m: Maybe<&2, List<&2, KU>>, off: Nat) -> Maybe<&2, KU>:
-  match m:
-    case Some{c}: List.get(&2, KU, c, off)
-    case None{}: None{}
-
 def ku_at(+kus: List<&2, List<&2, KU>>, +i: U32) -> Maybe<&2, KU>:
-  ku_at.go(List.get(&2, List<&2, KU>, kus, U32.to_nat(U32.shrn(i, 4n))), U32.to_nat(U32.and(i, 15)))
+  +off = U32.to_nat(U32.and(i, 15))
+  H.when_some(&2, &2, List<&2, KU>, Maybe<&2, KU>,
+    List.get(&2, List<&2, KU>, kus, U32.to_nat(U32.shrn(i, 4n))), c => List.get(&2, KU, c, off), None{})
 
 # every `match` in this block has a parameter for its scrutinee, because Bend
-def ku_op_at.go(m: Maybe<&2, KU>) -> O.Op:
-  match m:
-    case Some{k}: KU.op(k)
-    case None{}: O.OpsNOOP{}
+def ku_op_at(+kus: List<&2, List<&2, KU>>, i: U32) -> O.Op:
+  H.when_some(&2, &2, KU, O.Op, ku_at(kus, i), KU.op, O.OpsNOOP{})
 
-def ku_op_at(+kus: List<&2, List<&2, KU>>, i: U32) -> O.Op: ku_op_at.go(ku_at(kus, i))  def ku_is_const_at.go(m: Maybe<&2, KU>) -> Bool:
-  match m:
-    case Some{k}: KUArg.is_const(KU.arg(k))
-    case None{}: False{}
 def is_and(op: O.Op) -> Bool:
   match op:
     case O.OpsAND{}: True{}
@@ -992,17 +983,16 @@ def eq_op(x: O.Op, y: O.Op) -> Bool:
     case O.OpsPYLITERAL{} O.OpsPYLITERAL{}: True{}
     case _ _: False{}
 
-def ku_is_const_at(+kus: List<&2, List<&2, KU>>, +i: U32) -> Bool: ku_is_const_at.go(ku_at(kus, i))  def ku_is_cast_at.go(m: Maybe<&2, KU>) -> Bool:
-  match m:
-    case Some{k}: is_cast(KU.op(k))
-    case None{}: False{}
+def ku_is_const_at(+kus: List<&2, List<&2, KU>>, +i: U32) -> Bool:
+  H.when_some(&2, &2, KU, Bool, ku_at(kus, i), k => KUArg.is_const(KU.arg(k)), False{})
 
-def ku_is_cast_at(+kus: List<&2, List<&2, KU>>, +i: U32) -> Bool: ku_is_cast_at.go(ku_at(kus, i))  def ku_src0_at.go(m: Maybe<&2, KU>) -> U32:
-  match m:
-    case Some{k}: KU.src0(k)
-    case None{}: 0
+def ku_is_cast_at(+kus: List<&2, List<&2, KU>>, +i: U32) -> Bool:
+  H.when_some(&2, &2, KU, Bool, ku_at(kus, i), k => is_cast(KU.op(k)), False{})
 
-def ku_src0_at(+kus: List<&2, List<&2, KU>>, i: U32) -> U32: ku_src0_at.go(ku_at(kus, i))  def ku_const_int_at.go(m: Maybe<&2, KU>) -> Maybe<&1, H.I64>:
+def ku_src0_at(+kus: List<&2, List<&2, KU>>, i: U32) -> U32:
+  H.when_some(&2, &2, KU, U32, ku_at(kus, i), KU.src0, 0)
+
+def ku_const_int_at.go(m: Maybe<&2, KU>) -> Maybe<&1, H.I64>:
   match m:
     case Some{k}: KUArg.const_int(KU.arg(k))
     case None{}: None{}
@@ -1010,18 +1000,8 @@ def ku_src0_at(+kus: List<&2, List<&2, KU>>, i: U32) -> U32: ku_src0_at.go(ku_at
 def ku_const_int_at(+kus: List<&2, List<&2, KU>>, i: U32) -> Maybe<&1, H.I64>:
   ku_const_int_at.go(ku_at(kus, i))
 
-def ku_const_float_at.go(m: Maybe<&2, KU>) -> Maybe<&1, F32>:
-  match m:
-    case Some{k}: KUArg.const_float(KU.arg(k))
-    case None{}: None{}
-
 def ku_const_float_at(+kus: List<&2, List<&2, KU>>, i: U32) -> Maybe<&1, F32>:
-  ku_const_float_at.go(ku_at(kus, i))
-
-def ku_const_val.go(m: Maybe<&1, H.I64>) -> U32:
-  match m:
-    case Some{v}: H.lo32(v)
-    case None{}: 0
+  H.when_some(&2, &1, KU, Maybe<&1, F32>, ku_at(kus, i), k => KUArg.const_float(KU.arg(k)), None{})
 
 def ku_swizzle(n: U32) -> String:
   match n:
@@ -1202,25 +1182,17 @@ def ku_inline2b2a(+op: O.Op, +k: KU) -> Bool:
 
 def cc_at(k: KU) -> U32: KU.cc(k)
 
-def ku_src_is_reg.go(m: Maybe<&2, KU>) -> Bool:
-  match m:
-    case Some{s}: is_reg(KU.addr(s))
-    case None{}: False{}
-
 def ku_src_is_reg(+kus: List<&2, List<&2, KU>>, k: KU) -> Bool:
-  ku_src_is_reg.go(ku_at(kus, KU.src0(k)))
+  H.when_some(&2, &2, KU, Bool, ku_at(kus, KU.src0(k)), s => is_reg(KU.addr(s)), False{})
 
 def ku_is_alu_ex_where(+op: O.Op) -> Bool:
   Bool.and(R.is_alu(op), Bool.not(is_where(op)))
 
 # THE WALK, ONE UOP AT A TIME. cstyle.py:221-262.
 
-def ku_param_base.go(m: Maybe<&2, String>, arg: KUArg) -> String:
-  match m:
-    case Some{nm}: String.join(String.split(nm, ':'), "_")
-    case None{}: "data" ++ U32.show(KUArg.param_slot(arg))
-
-def ku_param_base(+arg: KUArg) -> String: ku_param_base.go(KUArg.param_name(arg), arg)
+def ku_param_base(+arg: KUArg) -> String:
+  H.when_some(&2, &1, String, String, KUArg.param_name(arg),
+    nm => String.join(String.split(nm, ':'), "_"), "data" ++ U32.show(KUArg.param_slot(arg)))
 
 def ku_shape_str.go(+ss: List<&2, U32>, +acc: String) -> String:
   match ss:
@@ -1388,7 +1360,9 @@ def wmma_name(+a: O.Arg, dout: S.Dt) -> String:
 
 # `uops_to_dtypes` -- cstyle.py:112-113.
 
-def ku_const_val(+kus: List<&2, List<&2, KU>>, i: U32) -> U32: ku_const_val.go(ku_const_int_at(kus, i))  # =========================================================================== # THE CONST-OF-A-CONST CAST -- cstyle.py:25-37. THE ARMS, IN ORDER:
+def ku_const_val(+kus: List<&2, List<&2, KU>>, i: U32) -> U32:
+  H.when_some(&1, &2, H.I64, U32, ku_const_int_at(kus, i), H.lo32, 0)
+
 def ku_cast_wrapped(dev: U32, d: S.Dt, v: String) -> String:
   "(" ++ render_cast(dev, d, 1, S.Aalu{}, O.OpsCAST{}, False{}, v) ++ ")"
 
@@ -1523,12 +1497,8 @@ def ku_text_cast(+dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> L
   ku_const_cast(dev, k, kus, r)
 
 # `BITCAST` -- cstyle.py:41-43 (the BASE's two rules), :338 (OpenCL `as_<dt>`), :386
-def ku_dt_at.go(m: Maybe<&2, KU>) -> S.Dt:
-  match m:
-    case Some{k}: KU.dtype(k)
-    case None{}: S.void()
-
-def ku_dt_at(+kus: List<&2, List<&2, KU>>, i: U32) -> S.Dt: ku_dt_at.go(ku_at(kus, i))
+def ku_dt_at(+kus: List<&2, List<&2, KU>>, i: U32) -> S.Dt:
+  H.when_some(&2, &2, KU, S.Dt, ku_at(kus, i), KU.dtype, S.void())
 
 def bitcast_head(+dev: U32, +d: S.Dt) -> String:
   match dev:

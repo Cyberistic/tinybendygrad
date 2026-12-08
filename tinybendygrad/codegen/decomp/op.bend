@@ -65,21 +65,11 @@ def dc_pow2.bit(+c: U32) -> U32:
 def dc_pow2.is(+c: U32) -> Bool:
   Bool.and(U32.is_ge(c, 2), U32.is_zero(dc_pow2.bit(c)))
 
-def dc_pow2.go(+ok: Bool, +c: U32) -> U32:
-  match ok:
-    case True{}: U32.from_nat(U32.log2(c))
-    case False{}: 0
-
 def dc_pow2(+c: U32) -> U32:
-  dc_pow2.go(dc_pow2.is(c), c)
-
-def dc_is_pow2.go(+ok: Bool, +c: U32) -> Bool:
-  match ok:
-    case True{}: True{}
-    case False{}: U32.is_eq(c, 1)
+  H.if_lazy(&2, U32, dc_pow2.is(c), z => U32.from_nat(U32.log2(c)), z => 0)
 
 def dc_is_pow2(+c: U32) -> Bool:
-  dc_is_pow2.go(dc_pow2.is(c), c)
+  H.if_lazy(&2, Bool, dc_pow2.is(c), z => True{}, z => U32.is_eq(c, 1))
 
 # `1 << k`, the `x.const_like(1<<n.val)` of op.py:121 and the `-c` of op.py:112
 
@@ -964,13 +954,8 @@ def fixtures() -> Gate:
   +tf = dc_alu2(O.Found.ar(rx), O.OpsTHREEFRY{}, O.Found.i(ctx), O.Found.i(ctk))
   Gate{O.Found.ar(tf), [O.Found.i(r0), O.Found.i(r1), O.Found.i(r2), O.Found.i(r3), O.Found.i(r4), O.Found.i(r5), O.Found.i(r6), O.Found.i(r7), O.Found.i(r8), O.Found.i(anb), O.Found.i(r9), O.Found.i(ra), O.Found.i(rb), O.Found.i(rc2), O.Found.i(rd), O.Found.i(re), O.Found.i(rf), O.Found.i(rg), O.Found.i(rh), O.Found.i(ri), O.Found.i(rj), O.Found.i(n8), O.Found.i(n9), O.Found.i(rk), O.Found.i(rl), O.Found.i(rm), O.Found.i(rn), O.Found.i(n10), O.Found.i(ro), O.Found.i(rp), O.Found.i(rq), O.Found.i(rc), O.Found.i(rr), O.Found.i(rs), O.Found.i(rt), O.Found.i(ru), O.Found.i(rv), O.Found.i(rw), O.Found.i(rx)], O.Found.i(tf)}
 
-def dc_show.go(+neg: Bool,+v: U32) -> String:
-  match neg:
-    case True{}: String.concat(["-", U32.show(H.i32_neg(v))])
-    case False{}: U32.show(v)
-
 def dc_show(+v: U32) -> String:
-  dc_show.go(H.i32_is_neg(v), v)
+  H.if_lazy(&2, String, H.i32_is_neg(v), z => String.concat(["-", U32.show(H.i32_neg(v))]), z => U32.show(v))
 
 def dc_lab.put(+arg: O.Arg,+k: String) -> String:
   match arg:

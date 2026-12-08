@@ -25,18 +25,8 @@ def ker_hit(+f: O.Found) -> Ker:
 
 # `ret is not uop` -- ops.py:1618, inverted exactly as `hop_self` inverts it.
 
-def ker_self.of(drop: Bool, +r: Ker) -> Ker:
-  match drop:
-    case True{} : Ker{Ker.ar(r), 0}
-    case False{}: r
-
 def ker_self(+r: Ker, self: U32) -> Ker:
-  ker_self.of(Bool.or(U32.is_eq(Ker.at(r), self), U32.is_zero(Ker.at(r))), r)
-
-def b2u.of(empty: Bool, r: U32) -> U32:
-  match empty:
-    case True{} : r
-    case False{}: 0
+  H.if_lazy(&2, Ker, Bool.or(U32.is_eq(Ker.at(r), self), U32.is_zero(Ker.at(r))), z => Ker{Ker.ar(r), 0}, z => r)
 
 def k2u.of(b: Bool, lo: U32) -> U32:
   match b:
@@ -47,7 +37,7 @@ def k2u(b: Bool) -> U32:
   k2u.of(b, 1)
 
 def b2u(have: U32, r: U32) -> U32:
-  b2u.of(U32.is_zero(have), r)
+  H.if_lazy(&2, U32, U32.is_zero(have), z => r, z => 0)
 
 def n_of(ts: List<&2, O.PMEntry>) -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, ts))

@@ -785,13 +785,8 @@ def rne.go(+ar: O.Arena, +v: U32, +s: U32) -> O.Found:
 
 # `f2f_clamp_max` -- the `mx` CONSTANT of `f2f_clamp` (dtype.py:131), factored
 
-def rne.sel(zero: Bool, +ar: O.Arena, +v: U32, +s: U32) -> Maybe<&2, O.Found>:
-  match zero:
-    case True{}: None{}
-    case False{}: Some{rne.go(ar, v, s)}
-
 def rne(+ar: O.Arena, +v: U32, +s: U32) -> Maybe<&2, O.Found>:
-  rne.sel(U32.is_zero(s), ar, v, s)
+  H.if_lazy(&2, Maybe<&2, O.Found>, U32.is_zero(s), z => None{}, z => Some{rne.go(ar, v, s)})
 
 def f2f_clamp_max.put(+dt: S.Dt) -> Maybe<&2, F32>:
   +e = T.tx_finfo_e(dt)
@@ -808,13 +803,8 @@ def f2f_clamp_max.put(+dt: S.Dt) -> Maybe<&2, F32>:
 
 # into `ConstFloat(-1.0)` at elementwise.py:31-32, and that value is exact in
 
-def f2f_clamp_max.sel(small: Bool, +dt: S.Dt) -> Maybe<&2, F32>:
-  match small:
-    case True{}: f2f_clamp_max.put(dt)
-    case False{}: None{}
-
 def f2f_clamp_max(+dt: S.Dt) -> Maybe<&2, F32>:
-  f2f_clamp_max.sel(U32.is_le(T.tx_finfo_m(dt), 23), dt)
+  H.if_lazy(&2, Maybe<&2, F32>, U32.is_le(T.tx_finfo_m(dt), 23), z => f2f_clamp_max.put(dt), z => None{})
 
 def dd_wkf(+ar: O.Arena, +v: F32) -> O.Found:
   O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{v}}, O.TNone{})

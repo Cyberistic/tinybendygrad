@@ -85,13 +85,8 @@ def mu_shard.go(axs: List<&2, U32>, ns: List<&2, U32>, acc: List<&2, Sh>) -> Lis
     case _ _: acc
 
 # `if self.op is Ops.UNSHARD else ()` -- the outer guard of ops.py:706, and it is
-def mu_shard.zip.go(unsh: Bool, +ar: O.Arena, +self: U32) -> List<&2, Sh>:
-  match unsh:
-    case True{}: mu_shard.go(mu_axes(ar, self), mu_counts(ar, self), Nil{})
-    case False{}: Nil{}
-
 def mu_shard.zip(+ar: O.Arena, +self: U32) -> List<&2, Sh>:
-  mu_shard.zip.go(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsUNSHARD{}), ar, self)
+  H.if_lazy(&2, List<&2, Sh>, O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsUNSHARD{}), z => mu_shard.go(mu_axes(ar, self), mu_counts(ar, self), Nil{}), z => Nil{})
 
 # (`len(multi.sharding) != 1`, multi.py:176), so a sharding that lost an axis
 def mu_nshard(sh: List<&2, Sh>) -> Nat:
@@ -360,13 +355,8 @@ def Ss.from_unshard(s: Ss) -> Bool:
   match s:
     case Ss{n, from_unshard}: from_unshard
 
-def mu_ss_rng.of(no_dev: Bool, ndev: U32, unshard_n: U32) -> Ss:
-  match no_dev:
-    case True{} : Ss{unshard_n, True{}}
-    case False{}: Ss{ndev, False{}}
-
 def mu_ss_rng(+ndev: U32, unshard_n: U32) -> Ss:
-  mu_ss_rng.of(U32.is_zero(ndev), ndev, unshard_n)
+  H.if_lazy(&2, Ss, U32.is_zero(ndev), z => Ss{unshard_n, True{}}, z => Ss{ndev, False{}})
 
 # the `assert sharding_rng is not None`, which is a RAISE in Python (multi.py:63)
 def mu_ss_none(+s: Ss) -> Bool:
@@ -446,13 +436,8 @@ def sv_divides(+n: U32, dim: U32) -> Bool:
 def sv_div(dim: U32, n: U32) -> Bool:
   sv_divides(n, dim)
 
-def sv_sz.of(ok: Bool, dim: U32, n: U32) -> U32:
-  match ok:
-    case True{}: U32.div(dim, n)
-    case False{}: 0
-
 def sv_sz(+dim: U32, +n: U32) -> U32:
-  sv_sz.of(sv_div(dim, n), dim, n)
+  H.if_lazy(&2, U32, sv_div(dim, n), z => U32.div(dim, n), z => 0)
 
 # `alu_multi` (multi.py:87-105). The `can_handle` closure is the whole body of the decision:
 def al_pair(+x: Sh, +y: Sh) -> Bool:
@@ -620,13 +605,8 @@ def rs_new_ax(+acc: List<&2, U32>, w: U32) -> Rs:
 def rs_div(+count: U32, dim: U32) -> Bool:
   Bool.and(Bool.not(U32.is_zero(count)), U32.is_zero(U32.mod(dim, count)))
 
-def rs_axis.of.ok(ok: Bool, +r: Rs) -> Rs:
-  match ok:
-    case True{} : r
-    case False{}: Rs{False{}, Rs.ax(r), Rs.acc(r)}
-
 def rs_axis.of(+r: Rs, div: Bool) -> Rs:
-  rs_axis.of.ok(Bool.and(Rs.ok(r), div), r)
+  H.if_lazy(&2, Rs, Bool.and(Rs.ok(r), div), z => r, z => Rs{False{}, Rs.ax(r), Rs.acc(r)})
 
 
 def rs_axis.dim(r: Rs, +new_n: List<&2, U32>) -> U32:
@@ -953,13 +933,8 @@ def st_shift.go(sh: List<&2, Sh>, acc: List<&2, U32>) -> List<&2, U32>:
 def st_shift(sh: List<&2, Sh>) -> List<&2, U32>:
   st_shift.go(sh, Nil{})
 
-def st_off.of(zero: Bool, axis: U32) -> U32:
-  match zero:
-    case True{} : 0
-    case False{}: U32.sub(axis, 1)
-
 def st_off(+axis: U32) -> U32:
-  st_off.of(U32.is_zero(axis), axis)
+  H.if_lazy(&2, U32, U32.is_zero(axis), z => 0, z => U32.sub(axis, 1))
 
 
 # `index_multi` (multi.py:202-222). THE TWO OWNERSHIP PATTERNS, and the only place in
@@ -1020,13 +995,8 @@ def co_same(same: Bool) -> Bool:
 
 # `MSELECT on MSTACK` (multi.py:37): `lambda mstack, ms: mstack.src[ms.arg]` --
 
-def ms_arg.of(ok: Bool, arg: U32) -> U32:
-  match ok:
-    case True{} : arg
-    case False{}: 0
-
 def ms_arg(+arg: U32, nsrc: U32) -> U32:
-  ms_arg.of(U32.is_lt(arg, nsrc), arg)
+  H.if_lazy(&2, U32, U32.is_lt(arg, nsrc), z => arg, z => 0)
 
 # MSELECT BEFORE MOVEMENT (multi.py:41-42) and BEFORE ALU (multi.py:43-44). Both
 def mv_all(c: Bool) -> Bool:
@@ -1053,13 +1023,8 @@ def mu_early(+ar: O.Arena, self: U32, rej: List<&2, O.Op>) -> Bool:
 def mu_claimed(+ar: O.Arena, +self: U32, ops: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
   Bool.and(O.op_in(ops, O.Node.op(O.Arena.node(ar, self))), mu_early(ar, self, rej))
 
-def mu_src_un.go(has: Bool, +ar: O.Arena, +self: U32, n: U32) -> Bool:
-  match has:
-    case True{} : O.src_op(ar, self, n, O.OpsUNSHARD{})
-    case False{}: False{}
-
 def mu_src_un(+ar: O.Arena, +self: U32, +n: U32) -> Bool:
-  mu_src_un.go(U32.is_gt(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), n), ar, self, n)
+  H.if_lazy(&2, Bool, U32.is_gt(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), n), z => O.src_op(ar, self, n, O.OpsUNSHARD{}), z => False{})
 
 # `src[0].op is Ops.MSTACK` -- `replace_allreduce`'s rules 2 and 3.
 def mu_src_ms(+ar: O.Arena, +self: U32) -> Bool:

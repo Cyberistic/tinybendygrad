@@ -274,16 +274,11 @@ def rf_rtag(+ar: O.Arena, +self: U32, t: O.Tag) -> M.Hop:
 
 # `pm_add_param_range_tags` -- rangeify.py:330-333. FULLY PORTED.
 
-def rf_param_rtag.of(alu: Bool, +ar: O.Arena, self: U32) -> M.Hop:
-  match alu:
-    case True{} : M.Hop{ar, 0}
-    case False{}: rf_rtag(ar, self, O.TTuple{Nil{}})
-
 def rf_alu_param(+fx: F.Folded, +ar: O.Arena, +self: U32) -> Bool:
   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsPARAM{}), rf_addr_eq(fx, self, S.Aalu{}))
 
 def rf_param_rtag(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
-  rf_param_rtag.of(rf_alu_param(fx, ar, self), ar, self)
+  H.if_lazy(&2, M.Hop, rf_alu_param(fx, ar, self), z => M.Hop{ar, 0}, z => rf_rtag(ar, self, O.TTuple{Nil{}}))
 
 # rule FIRES when its op set is a subset of `ler` (ops.py:1609), and the empty set is a
 def rf_early.go(+have: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
@@ -305,21 +300,11 @@ def rb_ident(+ar: O.Arena, +self: U32) -> Bool:
 def rb_self_store(+ar: O.Arena, +self: U32) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 2), rb_ident(ar, self))
 
-def rb_1.of(same: Bool, +ar: O.Arena) -> M.Hop:
-  match same:
-    case True{} : M.mp_hit(O.UOp.new(ar, O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{}))
-    case False{}: M.Hop{ar, 0}
-
 def rb_1(+ar: O.Arena, self: U32) -> M.Hop:
-  rb_1.of(rb_self_store(ar, self), ar)
-
-def rb_2.of(noop: Bool, +ar: O.Arena, self: U32) -> M.Hop:
-  match noop:
-    case True{} : M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
-    case False{}: M.Hop{ar, 0}
+  H.if_lazy(&2, M.Hop, rb_self_store(ar, self), z => M.mp_hit(O.UOp.new(ar, O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{})), z => M.Hop{ar, 0})
 
 def rb_2(+ar: O.Arena, +self: U32) -> M.Hop:
-  rb_2.of(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsNOOP{}), ar, self)
+  H.if_lazy(&2, M.Hop, O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsNOOP{}), z => M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}, z => M.Hop{ar, 0})
 
 # rb_0: `remove_bufferize` -- rangeify.py:48-102, and it is NOT PORTED. The wall is spelled
 def rb_0_map.go(+bs: List<&2, U32>, +rs: List<&2, U32>, +m: Map<&2, U32>) -> Map<&2, U32>:
@@ -401,11 +386,6 @@ def nic_rewrite(+ar: O.Arena, self: U32) -> M.Hop:
   nic_scan(nic_table(), self, M.Hop{ar, 0})
 
 # TABLE 3: `pm_no_views` -- rangeify.py:367-168. ONE RULE, body FULLY PORTED, and it is the
-def nv_0.of(pat: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
-  match pat:
-    case True{} : M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
-    case False{}: M.Hop{ar, 0}
-
 # (ops.py:206), which is why `GroupOp.movement` includes it.
 def rf_is_bufid5(op: O.Op) -> Bool:
   match op:
@@ -425,7 +405,7 @@ def rf_nv_pat(+ar: O.Arena, +self: U32) -> Bool:
            Bool.and(U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1), rf_is_bufid5(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))))))
 
 def nv_0(+ar: O.Arena, +self: U32) -> M.Hop:
-  nv_0.of(rf_nv_pat(ar, self), ar, self)
+  H.if_lazy(&2, M.Hop, rf_nv_pat(ar, self), z => M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}, z => M.Hop{ar, 0})
 
 def nv_dispatch.go(tag: U32, +ar: O.Arena, +self: U32) -> M.Hop:
   match tag:
@@ -593,13 +573,8 @@ def sk_mset(hit: Bool, key: String, v: U32, +dv: Map<&2, U32>) -> Map<&2, U32>:
     case False{}: dv
 
 # `after.buf_uop` IS `after.src[0]` (`ops.py:246`'s `buf_uop` arm reads the base), so debuf reads
-def sk_dbuf.of(isafter: Bool, +ar: O.Arena, i: U32, +b: U32) -> Maybe<&2, O.Found>:
-  match isafter:
-    case True{} : debuf(ar, i, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, b)), U32.to_nat(0)), 0))
-    case False{}: debuf(ar, i, b)
-
-def sk_dbuf(+ar: O.Arena, i: U32, +b: U32) -> Maybe<&2, O.Found>:
-  sk_dbuf.of(O.eq_op(O.Node.op(O.Arena.node(ar, b)), O.OpsAFTER{}), ar, i, b)
+def sk_dbuf(+ar: O.Arena, +i: U32, +b: U32) -> Maybe<&2, O.Found>:
+  H.if_lazy(&2, Maybe<&2, O.Found>, O.eq_op(O.Node.op(O.Arena.node(ar, b)), O.OpsAFTER{}), z => debuf(ar, i, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, b)), U32.to_nat(0)), 0)), z => debuf(ar, i, b))
 
 def sk_db.go(+bs: List<&2, U32>, +i: U32,
              acc: (O.Arena & Map<&2, U32> & Bool)) -> (O.Arena & Map<&2, U32> & Bool):
@@ -732,14 +707,9 @@ def ct_6_pat(+ar: O.Arena, +self: U32) -> Bool:
            Bool.or(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsCONST{}),
                    ct_6_casted(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))))
 
-def ct_6.of(alt: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
-  match alt:
-    case True{} : M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
-    case False{}: M.Hop{ar, 0}
-
 # INDEX over a CONST is exactly what `_mop_index` (prepare.py:67) builds, so the node is
 def ct_6(+ar: O.Arena, +self: U32) -> M.Hop:
-  ct_6.of(ct_6_pat(ar, self), ar, self)
+  H.if_lazy(&2, M.Hop, ct_6_pat(ar, self), z => M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}, z => M.Hop{ar, 0})
 
 # ct_4: `remove_noop_bufferize` -- rangeify.py:104-106. The CLAIM is ported and CORRECTED;
 def rf_stage_tail(+ar: O.Arena, b2: U32, idx: U32) -> Bool:
@@ -748,13 +718,8 @@ def rf_stage_tail(+ar: O.Arena, b2: U32, idx: U32) -> Bool:
 def rf_same_tail(+ar: O.Arena, +self: U32) -> Bool:
   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), O.OpsINDEX{}), rf_stage_tail(ar, self, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))
 
-def ct_4.of(pat: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
-  match pat:
-    case True{} : M.Hop{ar, 0}
-    case False{}: M.Hop{ar, 0}
-
 def ct_4(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
-  ct_4.of(rf_same_tail(ar, self), ar, self)
+  H.if_lazy(&2, M.Hop, rf_same_tail(ar, self), z => M.Hop{ar, 0}, z => M.Hop{ar, 0})
 
 # ct_3: `cleanup_dead_axes` -- rangeify.py:24-43. NOT PORTED. Two walls on the
 def ct_3(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop: M.Hop{ar, 0}
@@ -866,13 +831,8 @@ def fb_vdims(+ar: O.Arena, +tb: F.Table, +self: U32) -> List<&2, U32>:
 def fb_closed(+ar: O.Arena, +self: U32) -> U32:
   U32.from_nat(List.length(&2, U32, O.Arena.src_from(ar, self, 1)))
 
-def fb_ok.guard.eq(same: Bool, +ar: O.Arena, +self: U32) -> Bool:
-  match same:
-    case True{}: Bool.not(U32.is_zero(fb_closed(ar, self)))
-    case False{}: False{}
-
 def fb_ok.guard(+ar: O.Arena, +tb: F.Table, +self: U32) -> Bool:
-  fb_ok.guard.eq(U32.is_eq(fb_closed(ar, self), U32.from_nat(List.length(&2, U32, fb_vdims(ar, tb, self)))), ar, self)
+  H.if_lazy(&2, Bool, U32.is_eq(fb_closed(ar, self), U32.from_nat(List.length(&2, U32, fb_vdims(ar, tb, self)))), z => Bool.not(U32.is_zero(fb_closed(ar, self))), z => False{})
 
 # THE ANSWER: `RESHAPE(STAGE(value, expr), shape)`.
 def fb_mk.fin(p: (O.Arena & List<&2, IX.IxRange>), +self: U32, +dims: List<&2, U32>) -> M.Hop:
@@ -945,13 +905,8 @@ def fb_rewrite(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
   fb_scan(fb_table(), fx, self, M.Hop{ar, 0})
 
 # TABLE 9: `to_define_global` -- rangeify.py:311-328. SEVEN RULES, and it is the one table
-def dg_3.of(alu: Bool, +ar: O.Arena, +self: U32) -> M.Hop:
-  match alu:
-    case True{} : M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}
-    case False{}: M.Hop{ar, 0}
-
 def dg_3(+fx: F.Folded, +ar: O.Arena, +self: U32) -> M.Hop:
-  dg_3.of(rf_addr_eq(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), S.Aalu{}), ar, self)
+  H.if_lazy(&2, M.Hop, rf_addr_eq(fx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), S.Aalu{}), z => M.Hop{ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)}, z => M.Hop{ar, 0})
 
 # dg_6: `renumber_range` -- rangeify.py:297, ported above. The dispatch threads
 def dg_6_of(n: U32) -> U32: n
@@ -1070,13 +1025,8 @@ def lb_rewrite(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop:
   lb_scan(lb_table(), fx, self, M.Hop{ar, 0})
 
 # TABLE 11: `pm_add_buffers` -- rangeify.py:364-272. TEN RULES, the BIGGEST composition in
-def ab_7_src.go(is_rs: Bool, ar: O.Arena, x: U32) -> U32:
-  match is_rs:
-    case True{} : Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0)
-    case False{}: x
-
 def ab_7_src(+ar: O.Arena, +x: U32) -> U32:
-  ab_7_src.go(O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsRESHAPE{}), ar, x)
+  H.if_lazy(&2, U32, O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsRESHAPE{}), z => Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0), z => x)
 
 def ab_7.one(ar: O.Arena, x: U32, acc: List<&2, U32>) -> List<&2, U32>:
   List.append(&2, U32, acc, [ab_7_src(ar, x)])
@@ -1101,13 +1051,8 @@ def ab_8.pat(+ar: O.Arena, +self: U32) -> Bool:
                     Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), O.OpsCONST{}),
                              rf_is_invalid_const(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)))))
 
-def ab_8.of(pat: Bool, +ar: O.Arena) -> M.Hop:
-  match pat:
-    case True{} : M.mp_hit(O.UOp.new(ar, O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{}))
-    case False{}: M.Hop{ar, 0}
-
 def ab_8(+fx: F.Folded, +ar: O.Arena, self: U32) -> M.Hop:
-  ab_8.of(ab_8.pat(ar, self), ar)
+  H.if_lazy(&2, M.Hop, ab_8.pat(ar, self), z => M.mp_hit(O.UOp.new(ar, O.OpsNOOP{}, Nil{}, O.ANone{}, O.TNone{})), z => M.Hop{ar, 0})
 
 # ab_4: `bufferize_to_store` -- rangeify.py:253-232. NOT PORTED, and the comment block above
 def ab_4(+fx: F.Folded, ar: O.Arena, self: U32) -> M.Hop: M.Hop{ar, 0}
@@ -2403,13 +2348,8 @@ def rr_p0(+ar: O.Arena, +tb: F.Table, +rev: List<&2, U32>, +m: RrMap, +x: U32) -
   RrMap{ctx, ends, tbl, Nil{}, Nil{}, Bool.pick(Bool, sk, False{}, ends_x), b, sk}
 
 # (`ops.py:118-121` is the DTYPE group; the shape arm is the dst's) -- so reading the dst's own
-def rr_p1.shape.go(isstore: Bool, +ar: O.Arena, +tb: F.Table, +x: U32) -> List<&2, U32>:
-  match isstore:
-    case True{}: IX.rr_dims(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0))
-    case False{}: IX.rr_dims(ar, tb, x)
-
 def rr_p1.shape(+ar: O.Arena, +tb: F.Table, +x: U32) -> List<&2, U32>:
-  rr_p1.shape.go(O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsSTORE{}), ar, tb, x)
+  H.if_lazy(&2, List<&2, U32>, O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsSTORE{}), z => IX.rr_dims(ar, tb, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, x)), U32.to_nat(0)), 0)), z => IX.rr_dims(ar, tb, x))
 
 def rr_p1.real(+ar: O.Arena, +tb: F.Table, +ctx: IX.IxCtx, +m: RrMap, +x: U32) -> RrMap:
   +shape = rr_p1.shape(ar, tb, x)
@@ -3280,12 +3220,6 @@ def rr_dims_str.go(+ds: List<&2, U32>, +acc: List<&2, String>) -> List<&2, Strin
 
 def rr_dims_str(+ds: List<&2, U32>) -> String:
   String.join(rr_dims_str.go(ds, Nil{}), ",")
-
-def rr_ap_out.of(m: Maybe<&2, IX.IxRngs>) -> List<&2, U32>:
-  match m:
-    case Some{e}: IX.IxRngs.outp(e)
-    case _: Nil{}
-
 
 # OF `x.src[0]` (`indexing.py:294`), => AND A `CONST 0` IN THE PORT's ANSWER
 def rr_reduce_reading(+ar: O.Arena, +tb: F.Table, +x: U32) -> String:

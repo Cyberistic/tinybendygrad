@@ -67,13 +67,8 @@ def fr_ranges(rngs: List<&2, U32>, +ar: O.Arena) -> Maybe<&2, List<&2, U32>>:
 def fr_new(+ar: O.Arena, +self: U32, src: List<&2, U32>) -> RW.Rew:
   RW.rew_hit(O.UOp.new(ar, RW.rw_op(ar, self), src, RW.rw_arg(ar, self), RW.rw_tag(ar, self)))
 
-def fr_head.of(zero: Bool, ar: O.Arena, self: U32) -> List<&2, U32>:
-  match zero:
-    case True{} : Nil{}
-    case False{}: [RW.rw_src0(ar, self)]
-
 def fr_head(+ar: O.Arena, +self: U32) -> List<&2, U32>:
-  fr_head.of(U32.is_zero(fr_off(ar, self)), ar, self)
+  H.if_lazy(&2, List<&2, U32>, U32.is_zero(fr_off(ar, self)), z => Nil{}, z => [RW.rw_src0(ar, self)])
 
 def fr_src(+ar: O.Arena, +self: U32, xs: List<&2, U32>) -> List<&2, U32>:
   List.append(&2, U32, fr_head(ar, self), xs)
