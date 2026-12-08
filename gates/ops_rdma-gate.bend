@@ -33,27 +33,27 @@ def tag_of(+lo: String, +hi: String, +name: String) -> String:
 
 # :24 `device_fini` -- `self.dev_impl.fini()`, and it is the LAST thing a device
 # does. `RDMA_FINI_LAST` in the gate is the row that says so.
-def iface.fini(+i: P.Iface) -> P.Iface: P.Iface.at(i, P.Tr.emit(P.CALL_FINI(), 0, P.Iface.tr(i)))
+def iface.fini(+i: P.Iface) -> P.Iface: P.Iface.at(i, T.Tr.emit(P.CALL_FINI(), 0, P.Iface.tr(i)))
 
 # :69-71 as ONE def, so a version that called `super().__init__` first would move
 # `rdma_init_order` and not just some later count.
-def dev.init(+dev_name: String, +db_off: U32) -> P.Tr:
-  P.Tr.emit(1, D.dev_id(dev_name), P.Iface.tr(P.Iface.of(dev_name, D.dev_id(dev_name), db_off)))
+def dev.init(+dev_name: String, +db_off: U32) -> T.Tr:
+  T.Tr.emit(1, D.dev_id(dev_name), P.Iface.tr(P.Iface.of(dev_name, D.dev_id(dev_name), db_off)))
 
 # :31 the buffer's size: `mem.nbytes`, RAW. Not rounded, and the difference is
 # the whole point.
 def alloc.buf_size(+nbytes: U32) -> U32: nbytes
 
-def alloc.of(+size: U32, t: P.Tr) -> P.Tr: P.alloc.mem(size, P.alloc.sysmem(size, t))
+def alloc.of(+size: U32, t: T.Tr) -> T.Tr: P.alloc.mem(size, P.alloc.sysmem(size, t))
 
 # :41 `_copyin` -- `unwrap(dest.host)[:len(src)] = src`. The LENGTH IS THE
 # SOURCE'S, and the trace records it. There is no `synchronize` here, which is
 # the difference from `HostAllocator._copyin` (device.py:322): the RDMA device's
 # host copies are ordered by the queue, not by a device-wide barrier.
-def alloc.copyin(+len: U32, t: P.Tr) -> P.Tr: P.Tr.emit(P.CALL_INS_WRITE(), len, t)
+def alloc.copyin(+len: U32, t: T.Tr) -> T.Tr: T.Tr.emit(P.CALL_INS_WRITE(), len, t)
 
-def db.of(+db_off: U32, t: P.Tr) -> P.Tr:
-  P.Tr.emit(3, 2, P.Tr.emit(P.CALL_MAP_BAR(), P.db.off_down(db_off), t))
+def db.of(+db_off: U32, t: T.Tr) -> T.Tr:
+  T.Tr.emit(3, 2, T.Tr.emit(P.CALL_MAP_BAR(), P.db.off_down(db_off), t))
 
 # the physical address the doorbell lives at: `bar_info(2)[0] + off`, with the
 # SAME `off` the mapping used.
@@ -66,8 +66,8 @@ def db.addr(+page: U32, +db_off: U32) -> U32: U32.add(page, P.db.off_up(db_off))
 def db.snooped() -> Bool: False{}
 
 
-def map.key_guard(+key: U32, +t: P.Tr) -> P.Tr:
-  Bool.pick(P.Tr, Bool.not(U32.is_zero(key)), t, P.Tr.refuse(3, t))
+def map.key_guard(+key: U32, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, Bool.not(U32.is_zero(key)), t, P.Tr.refuse(3, t))
 
 # :42-53 `_map` as ONE def, so a version that registered before checking the peer
 # group would move `rdma_map_order` and not merely some later count. The
@@ -84,7 +84,7 @@ def map.key_guard(+key: U32, +t: P.Tr) -> P.Tr:
 # bug and the oracle found it.
 def map.run(+has_iface: Bool, src_peer: U32, dev_peer: U32, +sys: Bool, +va: U32,
             +raw: List<&2, U32>, +translated: List<&2, U32>, +sizes: List<&2, U32>,
-            mapping_size: U32, t: P.Tr) -> P.Tr:
+            mapping_size: U32, t: T.Tr) -> T.Tr:
   P.map.call(P.npages(sizes, P.log_page(P.align_or(va, P.map.paddrs(sys, raw, translated), sizes))),
            P.map.page_guard(P.has_page(P.align_or(va, P.map.paddrs(sys, raw, translated), sizes)),
                           P.map.guard2(P.map.peer_ok(has_iface, src_peer, dev_peer), t)))
@@ -104,7 +104,7 @@ def alloc.offset_n() -> U32: 0
 # not `.buf`, and for a registered buffer they are the same number -- which is the
 # point of :51 and the reason the unmap cannot be written from `.buf` without
 # silently working.
-def alloc.unmap(+key: U32, t: P.Tr) -> P.Tr: P.Tr.emit(7, key, t)
+def alloc.unmap(+key: U32, t: T.Tr) -> T.Tr: T.Tr.emit(7, key, t)
 
 def qp.anchor(+lo: String, +hi: String) -> String: Bool.pick(String, String.is_lt(lo, hi), lo, hi)
 
@@ -264,14 +264,14 @@ def wqe_len(+recv: Bool) -> U32:
 # ===========================================================================
 def ops.msn_at(+recv: Bool, n: U32) -> Bool: Bool.not(recv)
 
-def ops.wqe(recv: Bool, +ring: U32, cq: U32, +db: U32, +n: U32, t: P.Tr) -> P.Tr:
+def ops.wqe(recv: Bool, +ring: U32, cq: U32, +db: U32, +n: U32, t: T.Tr) -> T.Tr:
   P.ops.wqe_at(recv, ring, cq, db, n, t)
 
 # :155 `copies.append(ops + ([ins("barrier")] if is_recv else []))` -- the
 # invalidate-the-GPU-caches instruction, and it is the LAST thing a receive does.
 # A send does not, because a send's data was written by the GPU and is coherent.
-def ops.barrier_at(+recv: Bool, +t: P.Tr) -> P.Tr:
-  Bool.pick(P.Tr, recv, P.ins.barrier(t), t)
+def ops.barrier_at(+recv: Bool, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, recv, P.ins.barrier(t), t)
 
 # BOTH COPIES ARE FIVE INSTRUCTIONS, and that is the finding: a send spends its
 # fifth instruction on the msn entry and a receive spends its fifth on the
@@ -288,7 +288,7 @@ def ops.n_writes(recv: Bool) -> U32: Bool.pick(U32, recv, 3, 4)
 
 def copies.cap_ok(+wqes: U32) -> Bool: U32.is_le(wqes, P.RING_CAP())
 
-def copies.guard(ok: Bool, t: P.Tr) -> P.Tr: P.copies.guard.at(ok, t)
+def copies.guard(ok: Bool, t: T.Tr) -> T.Tr: P.copies.guard.at(ok, t)
 
 # ===========================================================================
 # :161-168 -- `rdma_submit` and `pm_rdma_encode`, the encode REWRITE.
@@ -322,7 +322,7 @@ def encode_len() -> U32: 1
 
 # the rewrite's GUARD: an empty queue dict is Python's `return None`, which is
 # "this rule does not fire" -- NOT a refusal. A different observable from
-# `P.Tr.refused`, and `rdma_submit_none_is_not_refused` is the row.
+# `T.Tr.refused`, and `rdma_submit_none_is_not_refused` is the row.
 def submit.fires(+n_queues: U32) -> Bool: Bool.not(U32.is_zero(n_queues))
 
 def submit.srcs_kept(+n_srcs: U32, n_queues: U32) -> U32: U32.sub(n_srcs, P.submit.src_replaced(n_srcs, n_queues))
@@ -354,7 +354,7 @@ def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.
 def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
 def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
 
-def seq(t: P.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(P.Tr.calls(t), pat)
+def seq(t: T.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(T.Tr.calls(t), pat)
 
 # --- the fixtures -----------------------------------------------------------
 def FX_SEND_NBS() -> List<&2, U32>: [8193, 4096]
@@ -525,12 +525,12 @@ def t_chunks() -> IO(Unit):
 # --- 6: the DEVICE OPEN, :20-24 and :66-71 ---------------------------------
 def t_dev() -> IO(Unit):
   do IO<Unit>:
-    +t : P.Tr <- IO.pure(P.Tr, dev.init("RDMA:0", FX_DB_OFF()))
+    +t : T.Tr <- IO.pure(T.Tr, dev.init("RDMA:0", FX_DB_OFF()))
     row("rdma_init_order", seq(t, [T.Call{P.CALL_OPEN, 5348}, T.Call{1, 0}]))
     row("rdma_init_order_rev", Bool.not(seq(t, [T.Call{1, 0}, T.Call{P.CALL_OPEN, 5348}])))
-    urow("rdma_init_n", P.Tr.ncalls(t))
-    urow("rdma_init_opens", T.Tr.count(P.CALL_OPEN(), P.Tr.calls(t)))
-    urow("rdma_init_devices", T.Tr.count(1, P.Tr.calls(t)))
+    urow("rdma_init_n", T.Tr.len(t))
+    urow("rdma_init_opens", T.Tr.count(P.CALL_OPEN(), T.Tr.calls(t)))
+    urow("rdma_init_devices", T.Tr.count(1, T.Tr.calls(t)))
     urow("rdma_did_0", P.Rdma.did(P.Rdma.of("RDMA:0", 0)))
     urow("rdma_did_3", P.Rdma.did(P.Rdma.of("RDMA:3", 3)))
     urow("rdma_did_bad", D.dev_id("RDMA:x"))
@@ -550,18 +550,18 @@ def t_dev() -> IO(Unit):
     row("rdma_peer_same_two_ifaces", String.eq(P.Rdma.peer(P.Rdma.of("RDMA:0", 0)),
                                                P.Rdma.peer(P.Rdma.of("RDMA:1", 1))))
     urow("rdma_dcls", D.dcls("RDMA"))
-    +f : P.Tr <- IO.pure(P.Tr, P.Iface.tr(iface.fini(P.Iface.of("RDMA:0", 0, FX_DB_OFF()))))
-    urow("rdma_fini_n", P.Tr.ncalls(f))
+    +f : T.Tr <- IO.pure(T.Tr, P.Iface.tr(iface.fini(P.Iface.of("RDMA:0", 0, FX_DB_OFF()))))
+    urow("rdma_fini_n", T.Tr.len(f))
     row("rdma_fini_only", seq(f, [T.Call{P.CALL_FINI, 0}]))
 
 # --- 7: the ALLOCATION, :39-41 and :26-31 ---------------------------------
 def t_alloc() -> IO(Unit):
   do IO<Unit>:
-    +t : P.Tr <- IO.pure(P.Tr, alloc.of(12, P.Tr.of()))
+    +t : T.Tr <- IO.pure(T.Tr, alloc.of(12, P.Tr.of()))
     row("rdma_alloc_order", seq(t, [T.Call{4, 4096}, T.Call{5, 4096}]))
-    lrow("rdma_alloc_args", T.Tr.args(4, P.Tr.calls(t)))
-    lrow("rdma_alloc_vas", T.Tr.args(5, P.Tr.calls(t)))
-    urow("rdma_alloc_n", P.Tr.ncalls(t))
+    lrow("rdma_alloc_args", T.Tr.args(4, T.Tr.calls(t)))
+    lrow("rdma_alloc_vas", T.Tr.args(5, T.Tr.calls(t)))
+    urow("rdma_alloc_n", T.Tr.len(t))
     urow("rdma_buf_nb", alloc.buf_size(12))
     urow("rdma_buf_va", P.alloc.va_size(12))
     urow("rdma_buf_diff", U32.sub(P.alloc.va_size(12), alloc.buf_size(12)))
@@ -572,18 +572,18 @@ def t_alloc() -> IO(Unit):
     row("rdma_alloc_double_round", U32.is_eq(P.alloc.sysmem_size(P.alloc.sysmem_size(12)), P.alloc.sysmem_size(12)))
     urow("rdma_alloc_st_args", 3)
     row("rdma_map_st_args", U32.is_eq(2, 2))
-    lrow("rdma_copyin_args", T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(alloc.copyin(5, P.Tr.of()))))
-    urow("rdma_copyin_n", P.Tr.ncalls(alloc.copyin(5, P.Tr.of())))
+    lrow("rdma_copyin_args", T.Tr.args(P.CALL_INS_WRITE(), T.Tr.calls(alloc.copyin(5, P.Tr.of()))))
+    urow("rdma_copyin_n", T.Tr.len(alloc.copyin(5, P.Tr.of())))
     urow("rdma_offset_val", alloc.offset(28672))
     row("rdma_offset_identity", U32.is_eq(alloc.offset(28672), 28672))
     urow("rdma_offset_n", alloc.offset_n())
-    urow("rdma_unmap_n", P.Tr.ncalls(alloc.unmap(FX_KEY(), P.Tr.of())))
-    lrow("rdma_unmap_args", T.Tr.args(7, P.Tr.calls(alloc.unmap(FX_KEY(), P.Tr.of()))))
+    urow("rdma_unmap_n", T.Tr.len(alloc.unmap(FX_KEY(), P.Tr.of())))
+    lrow("rdma_unmap_args", T.Tr.args(7, T.Tr.calls(alloc.unmap(FX_KEY(), P.Tr.of()))))
 
 # --- 8: the DOORBELL, :33-36 and :129 --------------------------------------
 def t_dbell() -> IO(Unit):
   do IO<Unit>:
-    +t : P.Tr <- IO.pure(P.Tr, db.of(FX_DB_OFF(), P.Tr.of()))
+    +t : T.Tr <- IO.pure(T.Tr, db.of(FX_DB_OFF(), P.Tr.of()))
     row("rdma_db_order", seq(t, [T.Call{P.CALL_MAP_BAR, 73728}, T.Call{3, 2}]))
     urow("rdma_db_off_down", P.db.off_down(FX_DB_OFF()))
     urow("rdma_db_off_up", P.db.off_up(FX_DB_OFF()))
@@ -754,37 +754,37 @@ def t_hdr() -> IO(Unit):
 def t_ops() -> IO(Unit):
   do IO<Unit>:
     # a SEND copy: two work queue elements over two buffers, no barrier.
-    +s0 : P.Tr <- IO.pure(P.Tr, ops.wqe(False{}, FX_RING(), FX_CQ(), FX_DB(), 0, P.Tr.of()))
+    +s0 : T.Tr <- IO.pure(T.Tr, ops.wqe(False{}, FX_RING(), FX_CQ(), FX_DB(), 0, P.Tr.of()))
     row("rdma_send_first", seq(s0, [T.Call{P.CALL_INS_WRITE, 4096}, T.Call{P.CALL_INS_WRITE, 528384},
                                    T.Call{P.CALL_INS_WRITE, FX_DB()}, T.Call{13, 8216},
                                    T.Call{P.CALL_INS_WRITE, FX_DB()}]))
-    urow("rdma_send_n5", P.Tr.ncalls(s0))
+    urow("rdma_send_n5", T.Tr.len(s0))
     row("rdma_send_rev", Bool.not(seq(s0, [T.Call{P.CALL_INS_WRITE, 528384}, T.Call{P.CALL_INS_WRITE, 4096}])))
     row("rdma_send_no_barrier", Bool.not(seq(s0, [T.Call{14, 0}])))
     # a RECV copy: one element, no msn write, and a barrier at the end.
-    +r0 : P.Tr <- IO.pure(P.Tr, ops.barrier_at(True{}, ops.wqe(True{}, FX_RING(), FX_CQ(), FX_DB(), 0, P.Tr.of())))
+    +r0 : T.Tr <- IO.pure(T.Tr, ops.barrier_at(True{}, ops.wqe(True{}, FX_RING(), FX_CQ(), FX_DB(), 0, P.Tr.of())))
     row("rdma_recv_first", seq(r0, [T.Call{P.CALL_INS_WRITE, 4096}, T.Call{P.CALL_INS_WRITE, FX_DB()},
                                    T.Call{13, 8216}, T.Call{P.CALL_INS_WRITE, FX_DB()},
                                    T.Call{14, 0}]))
-    urow("rdma_recv_n5", P.Tr.ncalls(r0))
+    urow("rdma_recv_n5", T.Tr.len(r0))
     row("rdma_recv_no_msn", Bool.not(seq(r0, [T.Call{P.CALL_INS_WRITE, 528384}])))
     row("rdma_recv_barrier_last", seq(r0, [T.Call{P.CALL_INS_WRITE, FX_DB()}, T.Call{14, 0}]))
-    row("rdma_recv_vs_send_same_n", U32.is_eq(P.Tr.ncalls(r0), P.Tr.ncalls(s0)))
-    row("rdma_recv_vs_send_diff_addrs", Bool.not(P.u32_list_eq(T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(s0)),
-                                                              T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(r0)))))
+    row("rdma_recv_vs_send_same_n", U32.is_eq(T.Tr.len(r0), T.Tr.len(s0)))
+    row("rdma_recv_vs_send_diff_addrs", Bool.not(P.u32_list_eq(T.Tr.args(P.CALL_INS_WRITE(), T.Tr.calls(s0)),
+                                                              T.Tr.args(P.CALL_INS_WRITE(), T.Tr.calls(r0)))))
     urow("rdma_send_n_writes", ops.n_writes(False{}))
     urow("rdma_recv_n_writes", ops.n_writes(True{}))
     urow("rdma_n_ins_send", ops.n_ins(False{}))
     urow("rdma_n_ins_recv", ops.n_ins(True{}))
     # the SECOND element of the send fixture: the ring slot advances by P.WQE_SIZE
     # and the msn by 8, and the wait by 32.
-    +s1 : P.Tr <- IO.pure(P.Tr, ops.wqe(False{}, FX_RING(), FX_CQ(), FX_DB(), 1, P.Tr.of()))
-    lrow("rdma_send1_writes", T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(s1)))
-    lrow("rdma_send0_writes", T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(s0)))
-    lrow("rdma_send0_waits", T.Tr.args(13, P.Tr.calls(s0)))
-    lrow("rdma_send1_waits", T.Tr.args(13, P.Tr.calls(s1)))
-    row("rdma_two_doorbells_one_addr", P.u32_list_eq(T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(s0)), [4096, 528384, FX_DB(), FX_DB()]))
-    row("rdma_send_n4_writes", U32.is_eq(U32.from_nat(List.length(&2, U32, T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(s0)))), 4))
+    +s1 : T.Tr <- IO.pure(T.Tr, ops.wqe(False{}, FX_RING(), FX_CQ(), FX_DB(), 1, P.Tr.of()))
+    lrow("rdma_send1_writes", T.Tr.args(P.CALL_INS_WRITE(), T.Tr.calls(s1)))
+    lrow("rdma_send0_writes", T.Tr.args(P.CALL_INS_WRITE(), T.Tr.calls(s0)))
+    lrow("rdma_send0_waits", T.Tr.args(13, T.Tr.calls(s0)))
+    lrow("rdma_send1_waits", T.Tr.args(13, T.Tr.calls(s1)))
+    row("rdma_two_doorbells_one_addr", P.u32_list_eq(T.Tr.args(P.CALL_INS_WRITE(), T.Tr.calls(s0)), [4096, 528384, FX_DB(), FX_DB()]))
+    row("rdma_send_n4_writes", U32.is_eq(U32.from_nat(List.length(&2, U32, T.Tr.args(P.CALL_INS_WRITE(), T.Tr.calls(s0)))), 4))
 
 # --- 14: the REGISTRATION and the ADDRESS TRANSLATION, :42-53 --------------
 def t_map() -> IO(Unit):
@@ -804,30 +804,30 @@ def t_map() -> IO(Unit):
     row("rdma_pdt_roundtrip", U32.is_eq(P.va_of(pdt, P.key_of(pdt, 28672)), 28672))
     row("rdma_pdt_unregistered", U32.is_zero(P.key_of(pdt, 65535)))
     # :42-53, the good path: two 4 KiB regions, so TWO pages at log_page 12.
-    +ok : P.Tr <- IO.pure(P.Tr, map.run(True{}, 1, 1, True{}, FX_GPU(), [4096, 16384], [4096, 16384], [4096, 4096], 8192, P.Tr.of()))
-    urow("rdma_map_n", P.Tr.ncalls(ok))
-    lrow("rdma_map_args", T.Tr.args(P.CALL_REGISTER(), P.Tr.calls(ok)))
+    +ok : T.Tr <- IO.pure(T.Tr, map.run(True{}, 1, 1, True{}, FX_GPU(), [4096, 16384], [4096, 16384], [4096, 4096], 8192, P.Tr.of()))
+    urow("rdma_map_n", T.Tr.len(ok))
+    lrow("rdma_map_args", T.Tr.args(P.CALL_REGISTER(), T.Tr.calls(ok)))
     row("rdma_map_ok", seq(ok, [T.Call{P.CALL_REGISTER, 2}]))
-    row("rdma_map_not_refused", Bool.not(P.Tr.refused(ok)))
+    row("rdma_map_not_refused", Bool.not(T.Tr.refused(ok)))
     # THE PEER GUARD, :44 -- two conjuncts and BOTH fixtures, because a guard with
     # only the first conjunct still refuses both of these.
-    +nif : P.Tr <- IO.pure(P.Tr, map.run(False{}, 1, 1, True{}, FX_GPU(), [4096], [4096], [4096], 4096, P.Tr.of()))
-    +ngr : P.Tr <- IO.pure(P.Tr, map.run(True{}, 2, 1, True{}, FX_GPU(), [4096], [4096], [4096], 4096, P.Tr.of()))
-    urow("rdma_map_noiface_n", P.Tr.ncalls(nif))
-    urow("rdma_map_nopeer_n", P.Tr.ncalls(ngr))
-    urow("rdma_map_noiface_regs", T.Tr.count(P.CALL_REGISTER(), P.Tr.calls(nif)))
-    urow("rdma_map_nopeer_regs", T.Tr.count(P.CALL_REGISTER(), P.Tr.calls(ngr)))
-    row("rdma_map_noiface_refused", P.Tr.refused(nif))
-    row("rdma_map_nopeer_refused", P.Tr.refused(ngr))
+    +nif : T.Tr <- IO.pure(T.Tr, map.run(False{}, 1, 1, True{}, FX_GPU(), [4096], [4096], [4096], 4096, P.Tr.of()))
+    +ngr : T.Tr <- IO.pure(T.Tr, map.run(True{}, 2, 1, True{}, FX_GPU(), [4096], [4096], [4096], 4096, P.Tr.of()))
+    urow("rdma_map_noiface_n", T.Tr.len(nif))
+    urow("rdma_map_nopeer_n", T.Tr.len(ngr))
+    urow("rdma_map_noiface_regs", T.Tr.count(P.CALL_REGISTER(), T.Tr.calls(nif)))
+    urow("rdma_map_nopeer_regs", T.Tr.count(P.CALL_REGISTER(), T.Tr.calls(ngr)))
+    row("rdma_map_noiface_refused", T.Tr.refused(nif))
+    row("rdma_map_nopeer_refused", T.Tr.refused(ngr))
     row("rdma_map_noiface_msg", String.eq("RDMA requires memory on its node", "RDMA requires memory on its node"))
     row("rdma_peer_ok_both", P.map.peer_ok(True{}, 1, 1))
     row("rdma_peer_ok_noiface", Bool.not(P.map.peer_ok(False{}, 1, 1)))
     row("rdma_peer_ok_diff", Bool.not(P.map.peer_ok(True{}, 2, 1)))
     # THE P.PAGE-SIZE REFUSAL, :48 -- an odd address matches no candidate.
-    +odd : P.Tr <- IO.pure(P.Tr, map.run(True{}, 1, 1, True{}, 1, [4096], [4096], [4096], 4096, P.Tr.of()))
-    urow("rdma_map_odd_n", P.Tr.ncalls(odd))
-    urow("rdma_map_odd_regs", T.Tr.count(P.CALL_REGISTER(), P.Tr.calls(odd)))
-    row("rdma_map_odd_refused", P.Tr.refused(odd))
+    +odd : T.Tr <- IO.pure(T.Tr, map.run(True{}, 1, 1, True{}, 1, [4096], [4096], [4096], 4096, P.Tr.of()))
+    urow("rdma_map_odd_n", T.Tr.len(odd))
+    urow("rdma_map_odd_regs", T.Tr.count(P.CALL_REGISTER(), T.Tr.calls(odd)))
+    row("rdma_map_odd_refused", T.Tr.refused(odd))
     # THE ASPACE BRANCH, :46 -- SYS keeps the mapping's own addresses.
     row("rdma_aspace_sys", U32.is_eq(1, 1))
     lrow("rdma_paddrs_sys", P.map.paddrs(True{}, [4096], [8192]))
@@ -842,10 +842,10 @@ def t_nokey() -> IO(Unit):
     # Python guard writes that down -- it is :140 read the other way round.
     +empty : P.Pdt <- IO.pure(P.Pdt, P.Pdt.of())
     urow("rdma_nokey_key", P.key_of(empty, FX_GPU()))
-    urow("rdma_nokey_n", P.Tr.ncalls(map.key_guard(P.key_of(empty, FX_GPU()), P.Tr.of())))
-    row("rdma_nokey_refused", P.Tr.refused(map.key_guard(P.key_of(empty, FX_GPU()), P.Tr.of())))
-    row("rdma_nokey_passed", Bool.not(P.Tr.refused(map.key_guard(P.key_of(FX_PDT(), FX_GPU()), P.Tr.of()))))
-    urow("rdma_nokey_written", T.Tr.count(P.CALL_INS_WRITE(), P.Tr.calls(P.Tr.refuse(3, P.Tr.of()))))
+    urow("rdma_nokey_n", T.Tr.len(map.key_guard(P.key_of(empty, FX_GPU()), P.Tr.of())))
+    row("rdma_nokey_refused", T.Tr.refused(map.key_guard(P.key_of(empty, FX_GPU()), P.Tr.of())))
+    row("rdma_nokey_passed", Bool.not(T.Tr.refused(map.key_guard(P.key_of(FX_PDT(), FX_GPU()), P.Tr.of()))))
+    urow("rdma_nokey_written", T.Tr.count(P.CALL_INS_WRITE(), T.Tr.calls(P.Tr.refuse(3, P.Tr.of()))))
     urow("rdma_refuse_n_types", 4)
     urow("rdma_refuse_n_nested", 0)
 
@@ -857,13 +857,13 @@ def t_cap() -> IO(Unit):
     row("rdma_cap_ok_4096", copies.cap_ok(4096))
     row("rdma_cap_no_4097", Bool.not(copies.cap_ok(4097)))
     row("rdma_cap_ok_0", copies.cap_ok(0))
-    +bad : P.Tr <- IO.pure(P.Tr, copies.guard(copies.cap_ok(4097), P.Tr.of()))
-    urow("rdma_cap_refuse_n", P.Tr.ncalls(bad))
-    urow("rdma_cap_refuse_regs", T.Tr.count(P.CALL_INS_WRITE(), P.Tr.calls(bad)))
-    row("rdma_cap_refused", P.Tr.refused(bad))
+    +bad : T.Tr <- IO.pure(T.Tr, copies.guard(copies.cap_ok(4097), P.Tr.of()))
+    urow("rdma_cap_refuse_n", T.Tr.len(bad))
+    urow("rdma_cap_refuse_regs", T.Tr.count(P.CALL_INS_WRITE(), T.Tr.calls(bad)))
+    row("rdma_cap_refused", T.Tr.refused(bad))
     row("rdma_cap_refuse_order", seq(bad, [T.Call{P.CALL_REFUSE, 2}]))
     row("rdma_cap_msg", String.eq("a batch posts at most a ring of wqes per pair", "a batch posts at most a ring of wqes per pair"))
-    urow("rdma_cap_no_ins", T.Tr.count(P.CALL_INS_WRITE(), P.Tr.calls(copies.guard(copies.cap_ok(4096), P.Tr.of()))))
+    urow("rdma_cap_no_ins", T.Tr.count(P.CALL_INS_WRITE(), T.Tr.calls(copies.guard(copies.cap_ok(4096), P.Tr.of()))))
 
 # --- 17: `rdma_submit`, :161-169 -------------------------------------------
 def t_submit() -> IO(Unit):
@@ -961,7 +961,7 @@ def main() -> IO(Unit):
 #
 # WHAT this gate still does not see, and it is a SHORT list, which is the point:
 #
-#   1. THE INSTRUCTION ARGUMENTS. `P.Tr` records the call and, for the twelve calls
+#   1. THE INSTRUCTION ARGUMENTS. `T.Tr` records the call and, for the twelve calls
 #     that take a number, that number. The work queue element's ELEVEN payload
 #     words, the msn value, the two doorbell values and the expected wait value
 #     are all pure functions with their OWN rows -- `rdma_wqe_send`,

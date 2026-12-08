@@ -117,35 +117,12 @@ def CALL_FXN() -> U32: 21
 # ops_null.py:61 the EMULATE assert. It is the only call in either file whose
 # `ops_null.py:61`'s `assert emu == ""` refusing to build a device -- and the
 
-type Tr is Data:
-  Tr{calls: List<&2, T.Call>, refused: Bool}
+def Tr.of() -> T.Tr: T.Tr{Nil{}, 0, False{}, 0, 0}
 
-def Tr.of() -> Tr: Tr{Nil{}, False{}}
-
-def Tr.calls(t: Tr) -> List<&2, T.Call>:
+def Tr.reset(+t: T.Tr) -> T.Tr:
   match t:
-    case Tr{calls, refused}: calls
-
-def Tr.refused(t: Tr) -> Bool:
-  match t:
-    case Tr{calls, refused}: refused
-
-def Tr.here(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
-
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>) -> Tr:
-  Tr{Bool.pick(List<&2, T.Call>, refused, calls, List.append(&2, T.Call, calls, [T.Call{k, arg}])),
-     refused}
-
-def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
-  match t:
-    case Tr{calls, refused}: Tr.emit.go(refused, k, arg, calls)
-
-def Tr.reset(t: Tr) -> Tr:
-  match t:
-    case Tr{calls, refused}: Tr{Nil{}, refused}
-
-def seen(+t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
-def key(+t: Tr, k: U32) -> List<&2, U32>: T.Tr.args(k, Tr.calls(t))
+    case T.Tr{calls, next, refused, nth, at}: T.Tr{Nil{}, 0, refused, 0, 0}
+def key(+t: T.Tr, k: U32) -> List<&2, U32>: T.Tr.args(k, T.Tr.calls(t))
 
 # ops_null.py:35, `submit` returns
 type Sub is Data:
@@ -155,13 +132,13 @@ type Sub is Data:
 
 type Prog is Data:
   Prog{name: String, sig: List<&2, U32>, lvp: Bool, elf: Bool, osx: Bool,
-       rt: Bool, addr: U32, liblen: U32, t: Tr}
+       rt: Bool, addr: U32, liblen: U32, t: T.Tr}
 
 def Prog.of(name: String, sig: List<&2, U32>, lvp: Bool, elf: Bool, osx: Bool,
             rt: Bool, liblen: U32) -> Prog:
   Prog{name, sig, lvp, elf, osx, rt, 0, liblen, Tr.of()}
 
-def Prog.t(p: Prog) -> Tr:
+def Prog.t(p: Prog) -> T.Tr:
   match p:
     case Prog{name, sig, lvp, elf, osx, rt, addr, liblen, t}: t
 
@@ -184,14 +161,14 @@ def Prog.liblen(p: Prog) -> U32:
 def prog.at(p: Prog, addr: U32, k: U32, arg: U32) -> Prog:
   match p:
     case Prog{name, sig, lvp, elf, osx, rt, ad, liblen, t}:
-      Prog{name, sig, lvp, elf, osx, rt, addr, liblen, Tr.emit(k, arg, t)}
+      Prog{name, sig, lvp, elf, osx, rt, addr, liblen, T.Tr.emit(k, arg, t)}
 
 # ops_cpu.py:26 -- the remote branch, `dev.remote.rpc(RemoteCmd.LOAD_PROG,
 def prog.remote.at(lvp: Bool, p: Prog) -> Prog:
   match p:
     case Prog{name, sig, lv, elf, osx, rt, addr, +liblen, +t}:
-      Prog{name, sig, lvp, elf, osx, rt, Tr.here(t), liblen,
-           Tr.emit(3, liblen, t)}
+      Prog{name, sig, lvp, elf, osx, rt, T.Tr.len(t), liblen,
+           T.Tr.emit(3, liblen, t)}
 
 # ops_cpu.py:28, `PAGE_EXECUTE_READWRITE, MEM_COMMIT, MEM_RESERVE = 0x40,
 def cpu.wr_flags() -> U32: U32.or(U32.or(64, 4096), 8192)
@@ -206,11 +183,11 @@ def cpu.map_flags(osx: Bool) -> U32:
 def prog.mmap(p: Prog) -> Prog:
   match p:
     case Prog{name, sig, lvp, elf, +osx, rt, addr, liblen, +t}:
-      Prog{name, sig, lvp, elf, osx, rt, Tr.here(t), liblen,
-           Tr.emit(CALL_MMAP(), cpu.map_flags(osx), t)}
+      Prog{name, sig, lvp, elf, osx, rt, T.Tr.len(t), liblen,
+           T.Tr.emit(CALL_MMAP(), cpu.map_flags(osx), t)}
 
 def prog.address(+p: Prog) -> Prog:
-  prog.at(p, Tr.here(Prog.t(p)), 14, Prog.liblen(p))
+  prog.at(p, T.Tr.len(Prog.t(p)), 14, Prog.liblen(p))
 
 # ops_cpu.py:43 `pthread_jit_write_protect_np(False)` and :45 the same with
 def prog.wp.off(+p: Prog) -> Prog: prog.at(p, Prog.addr(p), 11, 0)
@@ -247,7 +224,7 @@ def prog.fxn.at(lvp: Bool, +p: Prog) -> Prog:
 
 # ops_cpu.py:27-36, `elif sys.platform == "win32":`. Its five seam calls are
 def prog.win.at(lvp: Bool, +p: Prog) -> Prog:
-  +p1: Prog = prog.at(p, Tr.here(Prog.t(p)), 4, cpu.wr_flags())
+  +p1: Prog = prog.at(p, T.Tr.len(Prog.t(p)), 4, cpu.wr_flags())
   +p2: Prog = prog.at(p1, Prog.addr(p1), CALL_MEMMOVE(), Prog.liblen(p1))
   +p3: Prog = prog.at(p2, Prog.addr(p2), 6, 0)
   +p4: Prog = prog.at(p3, Prog.addr(p3), 7, Prog.liblen(p3))
@@ -307,7 +284,7 @@ def prog.del.at(remote: Bool, win: Bool, +p: Prog) -> Prog:
 
 type Cpu is Data:
   Cpu{dev: String, arch: String, remote: Bool, peer: String,
-      renders: List<&2, Cr>, dev_id: U32, t: Tr}
+      renders: List<&2, Cr>, dev_id: U32, t: T.Tr}
 
 def Cpu.dev(c: Cpu) -> String:
   match c:
@@ -333,7 +310,7 @@ def Cpu.dev_id(c: Cpu) -> U32:
   match c:
     case Cpu{dev, arch, remote, peer, renders, dev_id, t}: dev_id
 
-def Cpu.t(c: Cpu) -> Tr:
+def Cpu.t(c: Cpu) -> T.Tr:
   match c:
     case Cpu{dev, arch, remote, peer, renders, dev_id, t}: t
 
@@ -352,7 +329,7 @@ def cpu.synchronize.at(remote: Bool, +c: Cpu) -> Cpu:
   match remote:
     case True{}:
       Cpu{Cpu.dev(c), Cpu.arch(c), Cpu.remote(c), Cpu.peer(c), Cpu.renders(c),
-          Cpu.dev_id(c), Tr.emit(23, 0, Cpu.t(c))}
+          Cpu.dev_id(c), T.Tr.emit(23, 0, Cpu.t(c))}
     case False{}: c
 
 def call_name.go(k: U32) -> String:
@@ -400,7 +377,7 @@ def tat.go(n: Nat, cs: List<&2, T.Call>, +i: U32) -> U32:
         case Nil{}: 0
         case h <> t: Bool.pick(U32, U32.is_zero(i), T.Call.k(h), tat.go(p, t, U32.sub(i, 1)))
 
-def tat(+t: Tr, i: U32) -> U32: tat.go(List.length(&2, T.Call, Tr.calls(t)), Tr.calls(t), i)
+def tat(+t: T.Tr, i: U32) -> U32: tat.go(List.length(&2, T.Call, T.Tr.calls(t)), T.Tr.calls(t), i)
 
 def rnames.go(n: Nat, cs: List<&2, Cr>, acc: List<&2, String>) -> List<&2, String>:
   match n:

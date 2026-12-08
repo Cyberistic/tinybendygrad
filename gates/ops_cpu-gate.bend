@@ -33,8 +33,8 @@ def cpu.link_libs_n(osx: Bool, win: Bool) -> U32:
 # what the answer means.
 def cpu.elfmag() -> String: "7f454c46"
 
-def seq(+t: P.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(P.Tr.calls(t), pat)
-def ncalls(k: U32, +t: P.Tr) -> U32: T.Tr.count(k, P.Tr.calls(t))
+def seq(+t: T.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(T.Tr.calls(t), pat)
+def ncalls(k: U32, +t: T.Tr) -> U32: T.Tr.count(k, T.Tr.calls(t))
 # ops_cpu.py:21, `_load` -- `lib if lib[:4] != libc.ELFMAG.encode() else
 # jit_loader(lib, base=base, link_libs=[self.libm, self.rt_lib])`. The DECISION
 # is WALL 2's Bool and the two arms are two trace tags. `link_libs` is
@@ -107,7 +107,7 @@ def cpu.init(+dev: String, +machine: String) -> P.Cpu:
   +rm: Bool = P.cpu.is_remote(dev)
   P.Cpu{dev, P.cpu.arch_of(machine), rm, P.cpu.peer_of(rm, dev), P.cpu.renderers(),
       D.dev_id(dev),
-      Bool.pick(P.Tr, rm, P.Tr.emit(P.CALL_CONNECT(), P.cpu.nparts(dev), P.Tr.of()), P.Tr.of())}
+      Bool.pick(T.Tr, rm, T.Tr.emit(P.CALL_CONNECT(), P.cpu.nparts(dev), P.Tr.of()), P.Tr.of())}
 
 def cpu.synchronize(remote: Bool, c: P.Cpu) -> P.Cpu: P.cpu.synchronize.at(remote, c)
 
@@ -115,13 +115,13 @@ def cpu.synchronize(remote: Bool, c: P.Cpu) -> P.Cpu: P.cpu.synchronize.at(remot
 # THE NAMES OF THE WHOLE TRACE, in order, comma-joined. `List.append` is
 # `xs ++ ys` and `String.join` is HEAD-FIRST, so the walk APPENDS; consing here
 # reverses every order row at once.
-def tnames(+t: P.Tr) -> String:
-  String.join(P.tnames.go(List.length(&2, T.Call, P.Tr.calls(t)), P.Tr.calls(t), Nil{}), ",")
+def tnames(+t: T.Tr) -> String:
+  String.join(P.tnames.go(List.length(&2, T.Call, T.Tr.calls(t)), T.Tr.calls(t), Nil{}), ",")
 
 # the names of ONE tag's args, for the rows where the arg is the claim.
-def targ(k: U32, +t: P.Tr) -> List<&2, U32>: T.Tr.args(k, P.Tr.calls(t))
+def targ(k: U32, +t: T.Tr) -> List<&2, U32>: T.Tr.args(k, T.Tr.calls(t))
 
-def call_at(+t: P.Tr, i: U32) -> String: P.call_name.go(P.tat(t, i))
+def call_at(+t: T.Tr, i: U32) -> String: P.call_name.go(P.tat(t, i))
 
 
 # --- THE GATE ROWS ----------------------------------------------------
@@ -172,7 +172,7 @@ def fx_remote() -> P.Prog:
   prog.init("k", sig7(), False{}, False{}, False{}, False{}, True{}, False{}, 64)
 
 def init_n(osx: Bool, rt: Bool, elf: Bool, lvp: Bool) -> U32:
-  P.seen(P.Prog.t(fx_init_raw(osx, rt, elf, lvp)))
+  T.Tr.len(P.Prog.t(fx_init_raw(osx, rt, elf, lvp)))
 
 
 # `List<&2, U32>` has no `String.join`, so the itemsizes print through the same
@@ -253,8 +253,8 @@ def t_device() -> IO(Unit):
     P.srow("cpu_peer_remote", P.Cpu.peer(c2))
     P.urow("cpu_renderers_n", U32.from_nat(List.length(&2, P.Cr, P.Cpu.renders(c0))))
     P.srow("cpu_renderers", P.rnames(P.Cpu.renders(c0)))
-    P.urow("cpu_connect_local_n", P.seen(P.Cpu.t(c1)))
-    P.urow("cpu_connect_remote_n", P.seen(P.Cpu.t(c2)))
+    P.urow("cpu_connect_local_n", T.Tr.len(P.Cpu.t(c1)))
+    P.urow("cpu_connect_remote_n", T.Tr.len(P.Cpu.t(c2)))
     P.urow("cpu_sync_local_pings", ncalls(23, P.Cpu.t(cpu.synchronize(False{}, c1))))
     P.urow("cpu_sync_remote_pings", ncalls(23, P.Cpu.t(cpu.synchronize(True{}, c2))))
 
@@ -283,7 +283,7 @@ def t_init() -> IO(Unit):
     P.srow("cpu_init_order", tnames(P.Prog.t(p8)))
     P.srow("cpu_init_order_posix", tnames(P.Prog.t(p6)))
     P.srow("cpu_init_order_win", tnames(P.Prog.t(pw)))
-    P.urow("cpu_init_win_n", P.seen(P.Prog.t(pw)))
+    P.urow("cpu_init_win_n", T.Tr.len(P.Prog.t(pw)))
     P.srow("cpu_init_posix_load", call_at(P.Prog.t(p6), 2))
     P.srow("cpu_init_posix_cache", call_at(P.Prog.t(p6), 4))
     P.srow("cpu_init_osx_load", call_at(P.Prog.t(p8), 3))
@@ -296,7 +296,7 @@ def t_init() -> IO(Unit):
     P.urow("cpu_init_win_mmap_n", ncalls(P.CALL_MMAP(), P.Prog.t(pw)))
     # the REMOTE arm is one call long and skips everything else
     +pr: P.Prog <- IO.pure(P.Prog, fx_remote())
-    P.urow("cpu_init_remote_n", P.seen(P.Prog.t(pr)))
+    P.urow("cpu_init_remote_n", T.Tr.len(P.Prog.t(pr)))
     P.srow("cpu_init_remote_order", tnames(P.Prog.t(pr)))
     P.urow("cpu_init_remote_has_mmap", ncalls(P.CALL_MMAP(), P.Prog.t(pr)))
     # :21, the `_load` branch: an ELF blob goes through `jit_loader`, anything
@@ -457,7 +457,7 @@ def main() -> IO(Unit):
 #   M46     4  cn_slot: device.bend`s OFF-BY-ALIGNMENT semantics restored
 #   M48    14  pk.pads.go: every offset counted as a pad
 #   M54     2  Tr.assert_at: the failing assert does NOT record its refusal
-#   M55     1  P.Tr.emit.go: drop the `refused` guard (the raise is gone)
+#   M55     1  T.Tr.emit.go: drop the `refused` guard (the raise is gone)
 #   M56     2  T.Tr.has.go: the fuel is the PATTERN length (ops_webgpu M23, reintroduced)
 #   M57     5  tnames: the names fold CONSES (the whole order row reverses)
 #   M60     0  a comment-only edit -- THE CONTROL   ZERO -- see below
@@ -472,7 +472,7 @@ def main() -> IO(Unit):
 #   M74    11  prog.nargs: `len(bufs) + len(vals)` -> `len(bufs)`
 #   M75     1  lvp.third: two slots per argument -> one
 #   M77     4  pk.tail: `size - end` -> `end`
-#   M78     3  P.Tr.reset: the trace is NOT cleared
+#   M78     3  T.Tr.reset: the trace is NOT cleared
 #   M79     2  cpu.uses_jit_loader: the ELF test ignored
 #   M81     3  cpu.map_anon: 0x1000 -> 0x800
 #   M82     2  cpu.map_jit: 0x0800 -> 0x0400

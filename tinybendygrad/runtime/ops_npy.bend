@@ -24,44 +24,22 @@ def RENDERERS_EFFECTIVE() -> U32: 1
 def hcq() -> String: "CPU"
 
 # the two refusal messages, `f"…{size}"` and `f"…{self.dev.device}"`.
-type Tr is Data:
-  Tr{calls: List<&2, T.Call>, refused: Bool}
-
 # interned arguments; `did`, `peer` and `host` are what device.py:397-398 and
 type Npy is Data:
   Npy{dev: String, alloc: U32, runtime: U32, nrender: U32, sup_disk: Bool,
-      sup_xfer: Bool, did: U32, peer: String, host: String, t: Tr}
+      sup_xfer: Bool, did: U32, peer: String, host: String, t: T.Tr}
 
 # THE TRACE.
 
-def Tr.of() -> Tr: Tr{Nil{}, False{}}
-
-def Tr.calls(t: Tr) -> List<&2, T.Call>:
-  match t:
-    case Tr{calls, refused}: calls
-
-def Tr.refused(t: Tr) -> Bool:
-  match t:
-    case Tr{calls, refused}: refused
-
-def Tr.ncalls(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
-
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>) -> Tr:
-  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
-               List.append(&2, T.Call, calls, [T.Call{k, arg}])), refused}
-
-def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
-  match t:
-    case Tr{calls, refused}: Tr.emit.go(refused, k, arg, calls)
+def Tr.of() -> T.Tr: T.Tr{Nil{}, 0, False{}, 0, 0}
 
 # a refusal is recorded and is also the thing that truncates. `calls` and
-def Tr.refuse.at(which: U32, t: Tr) -> Tr:
+def Tr.refuse(which: U32, t: T.Tr) -> T.Tr:
   match t:
-    case Tr{+calls, +refused}:
-      Tr{Bool.pick(List<&2, T.Call>, refused, calls,
-                   List.append(&2, T.Call, calls, [T.Call{CALL_REFUSE(), which}])), True{}}
-
-def Tr.refuse(which: U32, t: Tr) -> Tr: Tr.refuse.at(which, t)
+    case T.Tr{+calls, +next, +refused, nth, at}:
+      T.Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+                     List.append(&2, T.Call, calls, [T.Call{CALL_REFUSE(), which}])),
+           next, True{}, nth, at}
 
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),
@@ -127,19 +105,19 @@ def Npy.host(x: Npy) -> String:
 def npy.supports() -> List<&2, U32>: D.host_supports()
 
 # device.py:316,:324,:329 `self._view(addr, n)`, i.e.
-def npy.mview(size: U32, t: Tr) -> Tr: Tr.emit(CALL_MVIEW(), size, t)
+def npy.mview(size: U32, t: T.Tr) -> T.Tr: T.Tr.emit(CALL_MVIEW(), size, t)
 
 # device.py:307 `mmap.mmap(-1, size, access=mmap.ACCESS_WRITE)`. THE RAW SIZE.
 # device.py:325 `self.dev.synchronize()` -- FIRST in BOTH directions, before
-def npy.sync(t: Tr) -> Tr: Tr.emit(0, 0, t)
+def npy.sync(t: T.Tr) -> T.Tr: T.Tr.emit(0, 0, t)
 
 # device.py:315-316 `self.dev.synchronize()` then
-def npy.copyin(+len: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_MVWRITE(), len, npy.mview(len, npy.sync(t)))
+def npy.copyin(+len: U32, t: T.Tr) -> T.Tr:
+  T.Tr.emit(CALL_MVWRITE(), len, npy.mview(len, npy.sync(t)))
 
 # device.py:324-318 `_copyout` is the same three calls in the same order with
-def npy.copyout(+len: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_MVWRITE(), len, npy.mview(len, npy.sync(t)))
+def npy.copyout(+len: U32, t: T.Tr) -> T.Tr:
+  T.Tr.emit(CALL_MVWRITE(), len, npy.mview(len, npy.sync(t)))
 
 # device.py:270 `assert size > 0, f"alloc size must be positive, getting
 type Sz is Data:
@@ -152,28 +130,28 @@ def Sz.size(s: Sz) -> U32:
     case Sz{size, msg}: size
 
 # device.py:311 `return BufferStorage(view.addr, meta, view)` -- THREE
-def npy.alloc.go(+s: Sz, t: Tr) -> Tr: npy.mview(Sz.size(s), Tr.emit(CALL_MMAP(), (Sz.size(s)), t))
+def npy.alloc.go(+s: Sz, t: T.Tr) -> T.Tr: npy.mview(Sz.size(s), T.Tr.emit(CALL_MMAP(), (Sz.size(s)), t))
 
-def npy.alloc.at(+size: U32, +t: Tr) -> Tr:
-  Bool.pick(Tr, U32.is_gt(size, 0), npy.alloc.go(Sz{size, npy.alloc_msg(size)}, t),
+def npy.alloc.at(+size: U32, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, U32.is_gt(size, 0), npy.alloc.go(Sz{size, npy.alloc_msg(size)}, t),
             Tr.refuse(0, t))
 
-def npy.alloc(size: U32, t: Tr) -> Tr: npy.alloc.at(size, t)
+def npy.alloc(size: U32, t: T.Tr) -> T.Tr: npy.alloc.at(size, t)
 
 # device.py:310-312 `_free` -- `if (remote:=getattr(self.dev,"remote",None)) is
-def npy.free.at(+remote: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, remote, Tr.emit(CALL_MUNMAP(), 0, t), t)
+def npy.free.at(+remote: Bool, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, remote, T.Tr.emit(CALL_MUNMAP(), 0, t), t)
 
-def npy.free(remote: Bool, t: Tr) -> Tr: npy.free.at(remote, t)
+def npy.free(remote: Bool, t: T.Tr) -> T.Tr: npy.free.at(remote, t)
 
 # device.py:328-329 `_map` -- `if Device[buf.device].host != self.dev.host:
 def MSG_MAP(dev: String) -> String: String.concat(["host memory is not on the node of ", dev])
 
-def npy.map.at(+same: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, same, t, Tr.refuse(REFUSE_MAP(), t))
+def npy.map.at(+same: Bool, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, same, t, Tr.refuse(REFUSE_MAP(), t))
 
 # `device.bend`'s `map_ok` IS the guard at device.py:328 (`host != host`), so
-def npy.map(src_host: U32, dev_host: U32, t: Tr) -> Tr:
+def npy.map(src_host: U32, dev_host: U32, t: T.Tr) -> T.Tr:
   npy.map.at(D.map_ok(src_host, dev_host), t)
 
 # device.py:330 `def _offset(self, buf, size, offset): return buf + offset` --

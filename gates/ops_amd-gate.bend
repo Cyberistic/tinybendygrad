@@ -14,9 +14,9 @@ import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as D
 import ./../tinybendygrad/runtime/support/trace.bend as T
 
-def nth_of(t: P.Tr) -> U32:
+def nth_of(t: T.Tr) -> U32:
   match t:
-    case P.Tr{calls, next, refused, nth, at}: nth
+    case T.Tr{calls, next, refused, nth, at}: nth
 
 
 def args.ks(ng: Nat, vards: List<&2, U32>) -> List<&2, U32>:
@@ -383,7 +383,7 @@ def mod_name(i: U32) -> String:
     case _: ""
 
 # the whole init, unrefused, for :848/:950/:959's queue sizes as arguments.
-def dev.init(iface: U32, ring: U32, gart: U32) -> P.Tr:
+def dev.init(iface: U32, ring: U32, gart: U32) -> T.Tr:
   P.dev.tail(P.dev.imports(P.dev.head(P.Tr.of(), iface)), ring, gart)
 
 
@@ -1096,7 +1096,7 @@ def t_regs() -> IO(Unit):
     urow("amd_disp_init_w32_0", disp_init(1, 1, 0))
 
 # --- 13: the refusals, each one a TRUNCATION ------------------------------
-# Every site in the file is a `P.Tr.refuse`, and the gate's claim is the number
+# Every site in the file is a `T.Tr.refuse`, and the gate's claim is the number
 # of calls the trace still HOLDS. Python raises and returns, so a refusal
 # truncates: the failing call is NOT in the trace and neither is anything
 # after it. `amd_refuse_*` is the table, and each fixture numbering reaches a
@@ -1104,61 +1104,61 @@ def t_regs() -> IO(Unit):
 # apart.
 def t_refuse() -> IO(Unit):
   do IO<Unit>:
-    urow("amd_refuse_none_seen", P.Tr.seen(P.dev.head(P.Tr.of(), P.IFACE_KFD())))
-    row("amd_refuse_none_flag", P.Tr.refused(P.dev.head(P.Tr.of(), P.IFACE_KFD())))
+    urow("amd_refuse_none_seen", T.Tr.len(P.dev.head(P.Tr.of(), P.IFACE_KFD())))
+    row("amd_refuse_none_flag", T.Tr.refused(P.dev.head(P.Tr.of(), P.IFACE_KFD())))
     # the arch refusal, at refusal ordinal 1: nothing after it is recorded, so
     # the head's FIVE calls survive and the six imports do not.
-    +a : P.Tr <- IO.pure(P.Tr, P.Tr.refuse(P.dev.head(P.Tr.fail_at(P.Tr.of(), 1), P.IFACE_KFD())))
-    urow("amd_refuse_arch_seen", P.Tr.seen(a))
-    row("amd_refuse_arch_flag", P.Tr.refused(a))
-    urow("amd_refuse_arch_imports", T.Tr.count(P.CALL_IMPORT(), P.Tr.calls(a)))
+    +a : T.Tr <- IO.pure(T.Tr, P.Tr.refuse(P.dev.head(T.Tr.fail_at(P.Tr.of(), 1), P.IFACE_KFD())))
+    urow("amd_refuse_arch_seen", T.Tr.len(a))
+    row("amd_refuse_arch_flag", T.Tr.refused(a))
+    urow("amd_refuse_arch_imports", T.Tr.count(P.CALL_IMPORT(), T.Tr.calls(a)))
     # the first import's refusal: the five head calls plus NONE of the six
     # imports -- the failing one is not recorded either, so the count is 5 and
     # not 6. That is the difference between "the refusal happened" and "the
     # refusal happened AND the rest was dropped", and one ordinal cannot tell
     # them apart.
-    +b : P.Tr <- IO.pure(P.Tr, P.dev.imports(P.Tr.refuse(P.dev.head(P.Tr.fail_at(P.Tr.of(), 2), P.IFACE_KFD()))))
-    urow("amd_refuse_import_seen", P.Tr.seen(b))
-    urow("amd_refuse_import_n", T.Tr.count(P.CALL_IMPORT(), P.Tr.calls(b)))
-    urow("amd_refuse_import_first", at0(T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(b))))
+    +b : T.Tr <- IO.pure(T.Tr, P.dev.imports(P.Tr.refuse(P.dev.head(T.Tr.fail_at(P.Tr.of(), 2), P.IFACE_KFD()))))
+    urow("amd_refuse_import_seen", T.Tr.len(b))
+    urow("amd_refuse_import_n", T.Tr.count(P.CALL_IMPORT(), T.Tr.calls(b)))
+    urow("amd_refuse_import_first", at0(T.Tr.args(P.CALL_IMPORT(), T.Tr.calls(b))))
     # a refusal with nothing after it, and the idempotence: a second refuse on
     # an already-refused trace changes nothing, so a later site cannot fire.
-    +c0 : P.Tr <- IO.pure(P.Tr, P.dev.tail(P.Tr.refuse(P.dev.head(P.Tr.fail_at(P.Tr.of(), 3), P.IFACE_KFD())), 0, 0))
-    +c : P.Tr <- IO.pure(P.Tr, P.Tr.refuse(c0))
-    +c1 : P.Tr <- IO.pure(P.Tr, P.Tr.refuse(c))
-    urow("amd_refuse_tail_seen", P.Tr.seen(c))
+    +c0 : T.Tr <- IO.pure(T.Tr, P.dev.tail(P.Tr.refuse(P.dev.head(T.Tr.fail_at(P.Tr.of(), 3), P.IFACE_KFD())), 0, 0))
+    +c : T.Tr <- IO.pure(T.Tr, P.Tr.refuse(c0))
+    +c1 : T.Tr <- IO.pure(T.Tr, P.Tr.refuse(c))
+    urow("amd_refuse_tail_seen", T.Tr.len(c))
     urow("amd_refuse_tail_nth", nth_of(c))
-    row("amd_refuse_idem", U32.is_eq(P.Tr.seen(c1), P.Tr.seen(c)))
+    row("amd_refuse_idem", U32.is_eq(T.Tr.len(c1), T.Tr.len(c)))
     row("amd_refuse_idem_nth", U32.is_eq(nth_of(c1), nth_of(c)))
     # a never-firing fixture, and a 0 ordinal, which is "never"
-    urow("amd_refuse_zero_seen", P.Tr.seen(P.dev.tail(P.dev.imports(P.dev.head(P.Tr.fail_at(P.Tr.of(), 0), P.IFACE_KFD())), 4194304, 256)))
+    urow("amd_refuse_zero_seen", T.Tr.len(P.dev.tail(P.dev.imports(P.dev.head(T.Tr.fail_at(P.Tr.of(), 0), P.IFACE_KFD())), 4194304, 256)))
     # the whole init, unrefused, and its ORDER
-    +d : P.Tr <- IO.pure(P.Tr, dev.init(P.IFACE_PCI(), 4194304, 256))
-    urow("amd_init_seen", P.Tr.seen(d))
+    +d : T.Tr <- IO.pure(T.Tr, dev.init(P.IFACE_PCI(), 4194304, 256))
+    urow("amd_init_seen", T.Tr.len(d))
     row("amd_init_order", P.Tr.seq(d, [T.Call{P.CALL_SELECT, P.IFACE_PCI}, T.Call{P.CALL_OPEN, 0},
       T.Call{2, 0}, T.Call{3, 0}, T.Call{4, 0},
       T.Call{P.CALL_IMPORT, 0}, T.Call{P.CALL_IMPORT, 1}, T.Call{P.CALL_IMPORT, 2}, T.Call{P.CALL_IMPORT, 3},
       T.Call{P.CALL_IMPORT, 4}, T.Call{P.CALL_IMPORT, 5}, T.Call{6, 0}, T.Call{P.CALL_ALLOC, 4194304},
       T.Call{P.CALL_ALLOC, 256}, T.Call{8, 0}]))
-    lrow("amd_init_imports", T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))
-    lrow("amd_init_allocs", T.Tr.args(P.CALL_ALLOC(), P.Tr.calls(d)))
-    urow("amd_init_nimports", T.Tr.count(P.CALL_IMPORT(), P.Tr.calls(d)))
-    urow("amd_init_nsuper", T.Tr.count(6, P.Tr.calls(d)))
-    urow("amd_init_nselect", T.Tr.count(P.CALL_SELECT(), P.Tr.calls(d)))
-    urow("amd_init_nopen", T.Tr.count(P.CALL_OPEN(), P.Tr.calls(d)))
+    lrow("amd_init_imports", T.Tr.args(P.CALL_IMPORT(), T.Tr.calls(d)))
+    lrow("amd_init_allocs", T.Tr.args(P.CALL_ALLOC(), T.Tr.calls(d)))
+    urow("amd_init_nimports", T.Tr.count(P.CALL_IMPORT(), T.Tr.calls(d)))
+    urow("amd_init_nsuper", T.Tr.count(6, T.Tr.calls(d)))
+    urow("amd_init_nselect", T.Tr.count(P.CALL_SELECT(), T.Tr.calls(d)))
+    urow("amd_init_nopen", T.Tr.count(P.CALL_OPEN(), T.Tr.calls(d)))
     # the MATCHER PINS ITSELF, because the order row above depends on it being a
     # real subsequence test.
     row("amd_has_rejects_reverse", Bool.not(P.Tr.seq(d, [T.Call{P.CALL_FINI, 0}, T.Call{P.CALL_SELECT, P.IFACE_PCI}])))
     row("amd_has_rejects_absent", Bool.not(P.Tr.seq(d, [T.Call{P.CALL_FINI, 0}])))
     row("amd_has_rejects_wrongarg", Bool.not(P.Tr.seq(d, [T.Call{P.CALL_SELECT, P.IFACE_USB}])))
     # and the module names, one per import, in order
-    srow("amd_init_mod0", mod_name(at0(T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
-    srow("amd_init_mod3", mod_name(at3(T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
-    srow("amd_init_mod5", mod_name(at5(T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
-    srow("amd_init_mod6", mod_name(at6(T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))))
+    srow("amd_init_mod0", mod_name(at0(T.Tr.args(P.CALL_IMPORT(), T.Tr.calls(d)))))
+    srow("amd_init_mod3", mod_name(at3(T.Tr.args(P.CALL_IMPORT(), T.Tr.calls(d)))))
+    srow("amd_init_mod5", mod_name(at5(T.Tr.args(P.CALL_IMPORT(), T.Tr.calls(d)))))
+    srow("amd_init_mod6", mod_name(at6(T.Tr.args(P.CALL_IMPORT(), T.Tr.calls(d)))))
     # the ids the seam hands back, monotone in issue order
-    row("amd_init_ids_monotone", U32.is_gt(P.Tr.next(d), U32.sub(P.Tr.seen(d), 1)))
-    urow("amd_init_next", P.Tr.next(d))
+    row("amd_init_ids_monotone", U32.is_gt(T.Tr.next(d), U32.sub(T.Tr.len(d), 1)))
+    urow("amd_init_next", T.Tr.next(d))
     # and the same init for the other two ifaces, so the SELECT arg is pinned
     row("amd_init_kfd_select", P.Tr.seq(dev.init(P.IFACE_KFD(), 4194304, 256), [T.Call{P.CALL_SELECT, P.IFACE_KFD}]))
     row("amd_init_usb_select", P.Tr.seq(dev.init(P.IFACE_USB(), 1048576, 256), [T.Call{P.CALL_SELECT, P.IFACE_USB}]))
@@ -1213,7 +1213,7 @@ def main() -> IO(Unit):
 # | M21 | 2 | `tmpring`'s `max(ps, 128)` floor | `amd_scr_spt_0_11` and `amd_tmp_11_0_*`. Only the zero fixture is below the floor. |
 # | M22 | 1 | the scratch high-water mark | ONE row: `amd_scr_max_4096_128`. The class attribute means a SMALLER request does not shrink the buffer, and only the (4096, 128) fixture is smaller. |
 # | M23 | 1 | the vgpr set's (11,0,x) arm is TWO versions | ONE row: `amd_vgpr_11_0_1x`. P.A set membership test is one row per member, which is the price of a five-element set and is stated rather than hidden. |
-# | M24 | 1 | the refusal ordinal is `nth + 1 == at` | ONE row: `amd_refuse_arch_flag`. Firing at `nth == at` shifts every truncation by one site, and because `P.Tr.refuse` is idempotent the shift is SILENT -- the same NUMBER of calls, from the wrong boundary. `amd_refuse_arch_seen` does not move, which is exactly the trap: a gate that only counted calls would not see it. |
+# | M24 | 1 | the refusal ordinal is `nth + 1 == at` | ONE row: `amd_refuse_arch_flag`. Firing at `nth == at` shifts every truncation by one site, and because `T.Tr.refuse` is idempotent the shift is SILENT -- the same NUMBER of calls, from the wrong boundary. `amd_refuse_arch_seen` does not move, which is exactly the trap: a gate that only counted calls would not see it. |
 # | M25 | 1 | the matcher compares the ARG too | ONE row: `amd_has_rejects_wrongarg`. `amd_init_order` does not move, because every element of that pattern has the right arg anyway; the arg comparison is invisible until a pattern pins a DIFFERENT arg, which is what that row is. |
 # | M26 | 2 | the fuel is the TRACE LENGTH | `amd_has_rejects_reverse` and `amd_has_rejects_absent`. With the fuel set to the PATTERN length, `case 0n:` fires after `patlen` trace entries and answers True without reading `at`, so a REVERSED pattern matches. MEASURED in ops_webgpu.bend first; the two rows are duplicated here for that reason. |
 # | M27 | 19 | the element rendering APPENDS and must not reverse | reversing it prints the pack backwards. Every length and every total is still right, which is why the `elrow` strings -- and not the byte counts -- are the claim. Nineteen rows, one per `elrow`. |

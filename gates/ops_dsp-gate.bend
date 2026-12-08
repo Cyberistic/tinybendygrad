@@ -445,10 +445,10 @@ def alloc.copyout_bytes(dest_bytes: U32) -> U32: dest_bytes
 # :79 `if getenv("MOCKDSP"): fd, share_info, flags = -1, None,
 # mmap.MAP_SHARED|mmap.MAP_ANONYMOUS` and the real arm's `flags = mmap.MAP_SHARED`.
 def mrender.finish() -> String: "unsigned int et = inscount() - st; write(1, &et, sizeof(et));"
-def seen(+t: P.Tr) -> U32: U32.from_nat(List.length(&2, T.Call, P.Tr.calls(t)))
-def Tr.refused(+t: P.Tr) -> Bool:
+def seen(+t: T.Tr) -> U32: U32.from_nat(List.length(&2, T.Call, T.Tr.calls(t)))
+def Tr.refused(+t: T.Tr) -> Bool:
   match t:
-    case P.Tr{calls, next, refused}: refused
+    case T.Tr{calls, next, refused, nth, at}: refused
 # an empty trace that keeps the id counter, so a fixture that reads one program call
 # without the device init in front of it still mints ids from one.
 def Made.buf(m: P.Made) -> P.DspBuf:
@@ -467,7 +467,7 @@ def ion.aligned(nbytes: U32) -> U32: H.round_up_u32(nbytes, 512)
 # `dsp_alloc_mock_*` is the negative case for each of `dsp_alloc_real_*`.
 # :136 `ctypes.memmove(self.shell_buf.va_addr, mv_address(fastrpc_shell),
 # fastrpc_shell.nbytes)` -- the RAW size, not the rounded one.
-def dev.shell_copy(nbytes: U32, t: P.Tr) -> P.Tr: P.Tr.emit(P.CALL_MEMMOVE(), nbytes, t)
+def dev.shell_copy(nbytes: U32, t: T.Tr) -> T.Tr: T.Tr.emit(P.CALL_MEMMOVE(), nbytes, t)
 # :166-176 `init_dsp`, and the order IS the contract. SEVEN calls when a stale fd is
 # present, FIVE when not:
 #
@@ -508,7 +508,7 @@ def SC_HELLO() -> U32: 131584
 def fx.offs3() -> List<&2, U32>: [0, 64, 128]
 def row(nm: String, +b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, " = [", Bool.show(b), "]   py=[", Bool.show(b), "]"]))
-def Made.tr(m: P.Made) -> P.Tr:
+def Made.tr(m: P.Made) -> T.Tr:
   match m:
     case P.Made{buf, t}: t
 # `nbytes` is NOT a field here either, for the reason device.bend gives: it is
@@ -528,7 +528,7 @@ def fx.spec(nolru: Bool, ext: Bool) -> D.Bspec:
   D.Bspec{False{}, False{}, False{}, nolru, ext}
 # ALU, GLOBAL, GLOBAL, ALU -- the fixture that separates the param index from a
 # compacted counter.
-def Tr.of() -> P.Tr: P.Tr{Nil{}, 0, False{}}
+def Tr.of() -> T.Tr: T.Tr{Nil{}, 0, False{}, 0, 0}
 def dev.shell_spec.plain(s: D.Bspec) -> Bool:
   match s:
     case D.Bspec{uncached, cpu_access, host, nolru, ext_ptr}:
@@ -536,7 +536,7 @@ def dev.shell_spec.plain(s: D.Bspec) -> Bool:
         Bool.and(Bool.not(host), Bool.not(ext_ptr))))
 # :136 `ctypes.memmove(self.shell_buf.va_addr, mv_address(fastrpc_shell),
 # fastrpc_shell.nbytes)` -- the RAW size, not the rounded one.
-def cargs(k: U32, t: P.Tr) -> List<&2, U32>: T.Tr.args(k, P.Tr.calls(t))
+def cargs(k: U32, t: T.Tr) -> List<&2, U32>: T.Tr.args(k, T.Tr.calls(t))
 # THE fuel is the trace length and the answer is `at == patlen`. With the fuel set
 # to the PATTERN length instead, `case 0n:` fires after patlen trace entries and
 # returns True without ever looking at `at`, so a reversed pattern matches and a
@@ -678,7 +678,7 @@ def fx.ffs16() -> List<&2, U32>:
 # :188 `req_args[1].buf.len = 0` -- the RESPONSE-LENGTH field is zeroed AFTER
 # rpc_prep_args has set it, so it is the one slot whose length the caller overrides.
 def rpc.out_len_index() -> U32: 1
-def seq(+t: P.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(P.Tr.calls(t), pat)
+def seq(+t: T.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(T.Tr.calls(t), pat)
 def buf.offset(b: P.DspBuf) -> U32:
   match b:
     case P.DspBuf{id, va, size, offset, share_fd, share_handle, has_share}: offset
@@ -922,7 +922,7 @@ def buf.has_share(b: P.DspBuf) -> Bool:
 def alloc.mock_flags() -> U32: U32.or(P.MAP_SHARED(), 32)
 # :292 `struct.unpack("I", proc.stdout[0:4])[0] / 1e9  # pretend it's 1 Ghz, but this
 # is an inscount, not a time`. THE DIVISOR DIFFERS from the real program's 1e6.
-def ncalls(k: U32, t: P.Tr) -> U32: T.Tr.count(k, P.Tr.calls(t))
+def ncalls(k: U32, t: T.Tr) -> U32: T.Tr.count(k, T.Tr.calls(t))
 # the FIRST arg of a kind, and 0 when there is none. `first` is what the selector
 # rows read, because every selector is a function of ONE number.
 # :192 `msg_send[:] = array.array('I', [context, status, req_args[1].buf.len,
@@ -1097,7 +1097,7 @@ def t_alloc() -> IO(Unit):
     
     lrow("dsp_mmap",     [3, alloc.mock_flags(), alloc.real_flags()])
     # the free order, and the MOCK negative case for each of its three calls
-    +fr : P.Tr <- IO.pure(P.Tr, P.alloc.free(True{}, 1024, 9, Tr.of()))
+    +fr : T.Tr <- IO.pure(T.Tr, P.alloc.free(True{}, 1024, 9, Tr.of()))
     
     
     
@@ -1125,7 +1125,7 @@ def t_alloc() -> IO(Unit):
     
     row("dsp_free_r_rev",     Bool.not(seq(fr, [T.Call{5, 9},
           T.Call{P.CALL_MMAP, 1024}])))
-    +fm : P.Tr <- IO.pure(P.Tr, P.alloc.free(False{}, 1024, 9, Tr.of()))
+    +fm : T.Tr <- IO.pure(T.Tr, P.alloc.free(False{}, 1024, 9, Tr.of()))
     
     
     
@@ -1643,7 +1643,7 @@ def mrender.mmap(+i: U32, +nb: U32) -> String:
 # is the ITEMSIZE, so a half reads 2 and a double reads 8.
 # :213 `if sc == 0x20200: pass # greating` -- the greeting arm does NOTHING, which is
 # the one arm with no side effect. `dsp_rpc_hello_n` says so by pinning zero calls.
-def rpc.hello(+t: P.Tr) -> P.Tr: t
+def rpc.hello(+t: T.Tr) -> T.Tr: t
 # :239 the unknown-op raise. `rpc.arm` answers `ARM_NONE` and the caller turns that
 # into a refusal with nothing recorded.
 #
@@ -1674,7 +1674,7 @@ def rpc.seek_ok(whence: U32) -> Bool: U32.is_eq(whence, 0)
 def rpc.msg_status_index() -> U32: 1
 # :93 `_as_buffer` is `to_mv(src.va_addr, src.size)` -- the address and the size and
 # nothing else, so `alloc.as_buffer_bytes` is the size half of a WALL.
-def dev.open_lib_handle(+t: P.Tr) -> U32: P.Tr.here(t)
+def dev.open_lib_handle(+t: T.Tr) -> U32: T.Tr.here(t)
 # :150-152 `close_lib`: ONE ins of `[handle, 0xff]`, TWO outs, `rpc_sc(1,1,2)`.
 def open_lib_bad(status: U32) -> Bool: U32.is_eq(U32.shrn(status, 31n), 1)
 # MEASURED: `f"Cannot open lib: {msg}"` on an EMPTY message is `"Cannot open lib: "`
@@ -1700,7 +1700,7 @@ def t_device() -> IO(Unit):
     
     row("dsp_mock_default",     dev.is_mock())
     # init_dsp with NO stale fd: FIVE calls, and the order IS the contract
-    +f : P.Tr <- IO.pure(P.Tr, P.dev.init_dsp(False{}, Tr.of()))
+    +f : T.Tr <- IO.pure(T.Tr, P.dev.init_dsp(False{}, Tr.of()))
     
     
     
@@ -1710,17 +1710,17 @@ def t_device() -> IO(Unit):
     
     
     
-    urow("dsp_init_first_k",     P.first_k(P.Tr.calls(f)))
+    urow("dsp_init_first_k",     P.first_k(T.Tr.calls(f)))
     
     
     
     
-    urow("dsp_init_last_k",     P.last_k(P.Tr.calls(f)))
+    urow("dsp_init_last_k",     P.last_k(T.Tr.calls(f)))
     
     
     
     
-    lrow("dsp_init_kinds",     P.kind_list(P.Tr.calls(f)))
+    lrow("dsp_init_kinds",     P.kind_list(T.Tr.calls(f)))
     
     
     
@@ -1756,7 +1756,7 @@ def t_device() -> IO(Unit):
     lrow("dsp_init_args5",     cargs(P.CALL_RPC_INIT(), f))
     # and WITH the stale fd: SEVEN, whose first TWO are the stale-fd close. The
     # five above are a SUFFIX of this one, which is why these rows exist.
-    +g : P.Tr <- IO.pure(P.Tr, P.dev.init_dsp(True{}, Tr.of()))
+    +g : T.Tr <- IO.pure(T.Tr, P.dev.init_dsp(True{}, Tr.of()))
     
     
     
@@ -1766,17 +1766,17 @@ def t_device() -> IO(Unit):
     
     
     
-    urow("dsp_init_ag_first_k",     P.first_k(P.Tr.calls(g)))
+    urow("dsp_init_ag_first_k",     P.first_k(T.Tr.calls(g)))
     
     
     
     
-    urow("dsp_init_ag_second_k",     P.second_k(P.Tr.calls(g)))
+    urow("dsp_init_ag_second_k",     P.second_k(T.Tr.calls(g)))
     
     
     
     
-    lrow("dsp_init_ag_kinds",     P.kind_list(P.Tr.calls(g)))
+    lrow("dsp_init_ag_kinds",     P.kind_list(T.Tr.calls(g)))
     
     
     
@@ -1888,14 +1888,14 @@ def t_device() -> IO(Unit):
     
     srow("dsp_ol_err_empty",     open_lib_err(""))
     # the handle, :148 -- the id the seam minted
-    +oh : P.Tr <- IO.pure(P.Tr, P.dev.open_lib(Tr.of()))
+    +oh : T.Tr <- IO.pure(T.Tr, P.dev.open_lib(Tr.of()))
     
     
     
     
-    lrow("dsp_ol_handle",     [dev.open_lib_handle(Tr.of()), P.Tr.next(oh)])
+    lrow("dsp_ol_handle",     [dev.open_lib_handle(Tr.of()), T.Tr.next(oh)])
     # exec_lib: open, invoke-attrs, close -- and the retry after init_dsp
-    +e0 : P.Tr <- IO.pure(P.Tr, P.dev.exec_lib(P.prog.exec_sc(3), False{}, False{}, Tr.of()))
+    +e0 : T.Tr <- IO.pure(T.Tr, P.dev.exec_lib(P.prog.exec_sc(3), False{}, False{}, Tr.of()))
     
     
     
@@ -1905,7 +1905,7 @@ def t_device() -> IO(Unit):
     
     
     
-    lrow("dsp_exec_kinds",     P.kind_list(P.Tr.calls(e0)))
+    lrow("dsp_exec_kinds",     P.kind_list(T.Tr.calls(e0)))
     
     
     
@@ -1924,7 +1924,7 @@ def t_device() -> IO(Unit):
     
     lrow("dsp_exec_sc",     cargs(P.CALL_RPC_INVOKE_ATTRS(), e0))
     # the FIRST attempt fails: init_dsp's SEVEN, then a WHOLE new triple
-    +e1 : P.Tr <- IO.pure(P.Tr, P.dev.exec_lib(P.prog.exec_sc(3), True{}, False{}, Tr.of()))
+    +e1 : T.Tr <- IO.pure(T.Tr, P.dev.exec_lib(P.prog.exec_sc(3), True{}, False{}, Tr.of()))
     
     
     
@@ -1955,10 +1955,10 @@ def t_device() -> IO(Unit):
     
     
     
-    lrow("dsp_exec_retry_kinds",     P.kind_list(P.Tr.calls(e1)))
+    lrow("dsp_exec_retry_kinds",     P.kind_list(T.Tr.calls(e1)))
     # and BOTH fail: the retry's invoke is a TRUNCATED trace, so it contributes
     # its open and nothing else -- 7 + 1 = 8.
-    +e2 : P.Tr <- IO.pure(P.Tr, P.dev.exec_lib(P.prog.exec_sc(3), True{}, True{}, Tr.of()))
+    +e2 : T.Tr <- IO.pure(T.Tr, P.dev.exec_lib(P.prog.exec_sc(3), True{}, True{}, Tr.of()))
     
     
     
@@ -1989,7 +1989,7 @@ def t_device() -> IO(Unit):
     
     
     
-    lrow("dsp_exec_fail_kinds",     P.kind_list(P.Tr.calls(e2)))
+    lrow("dsp_exec_fail_kinds",     P.kind_list(T.Tr.calls(e2)))
 # --- 13: the listener, :178-239 ----------------------------------------------
 def compile_cmd(+mock: Bool, +cc: String) -> String:
   String.concat([cc, " ", P.compiler_args_first(mock), " ", P.COMPILER_ARGS(),
@@ -2055,7 +2055,7 @@ def RPC_STATUS_OK() -> U32: 0
 # `U32.is_lt(4294967295, 0)` is False. The faithful reading is the TOP BIT, which is
 # exactly what `cast('i')` looks at. MEASURED against CPython's own signed value
 # for each of the six fixtures in `dsp_ol_bad_*`.
-def prog.run(+nbufs: U32, nvals: U32, t: P.Tr) -> P.Tr:
+def prog.run(+nbufs: U32, nvals: U32, t: T.Tr) -> T.Tr:
   P.prog.call(P.prog.too_many(nbufs), nbufs, t)
 # ===========================================================================
 # DSPBuffer and DSPAllocator, :73-96.
@@ -2130,7 +2130,7 @@ def t_call() -> IO(Unit):
     
     row("dsp_toomany_17",     P.prog.too_many(17))
     # the trace for a legal call
-    +ok : P.Tr <- IO.pure(P.Tr, prog.run(3, 2, Tr.of()))
+    +ok : T.Tr <- IO.pure(T.Tr, prog.run(3, 2, Tr.of()))
     
     
     
@@ -2147,7 +2147,7 @@ def t_call() -> IO(Unit):
     
     row("dsp_call_ok_flag",     Bool.not(Tr.refused(ok)))
     # and for a refused one: :63 raises BEFORE the call, so nothing is recorded
-    +no : P.Tr <- IO.pure(P.Tr, prog.run(16, 0, Tr.of()))
+    +no : T.Tr <- IO.pure(T.Tr, prog.run(16, 0, Tr.of()))
     
     
     
@@ -2160,7 +2160,7 @@ def t_call() -> IO(Unit):
     row("dsp_call_16_refused",     Tr.refused(no))
     # and a refusal BLOCKS everything after it, so a legal call behind a refused
     # one records nothing. :63's raise is not a flag, it is the end of the program.
-    +blk : P.Tr <- IO.pure(P.Tr, prog.run(1, 0, prog.run(16, 0, Tr.of())))
+    +blk : T.Tr <- IO.pure(T.Tr, prog.run(1, 0, prog.run(16, 0, Tr.of())))
     
     
     
@@ -2193,7 +2193,7 @@ def t_call() -> IO(Unit):
     
     lrow("dsp_timer_b",     [8])
     # and a refused call AFTER a legal one leaves the earlier call intact
-    +mix : P.Tr <- IO.pure(P.Tr, prog.run(16, 0, prog.run(1, 0, Tr.of())))
+    +mix : T.Tr <- IO.pure(T.Tr, prog.run(16, 0, prog.run(1, 0, Tr.of())))
     
     
     
@@ -3010,7 +3010,7 @@ def t_mock() -> IO(Unit):
 # --- 9: the allocator, :73-96 -------------------------------------------------
 def t_reader() -> IO(Unit):
   do IO<Unit>:
-    +t : P.Tr <- IO.pure(P.Tr, P.dev.init_dsp(True{}, Tr.of()))
+    +t : T.Tr <- IO.pure(T.Tr, P.dev.init_dsp(True{}, Tr.of()))
     
     
     
@@ -3093,7 +3093,7 @@ def t_reader() -> IO(Unit):
     
     
     
-    lrow("dsp_rd_kinds",     P.kind_list(P.Tr.calls(t)))
+    lrow("dsp_rd_kinds",     P.kind_list(T.Tr.calls(t)))
 # `List.append(a, A, xs, ys)` is `xs ++ ys`, so the BUF head goes FIRST and the
 # DMA tail second. Writing it the other way round is a bug this gate's first run
 # found: `dsp_attr_2213` answered `1,1,1,0,0,0`.

@@ -28,7 +28,5 @@ def hx2.go(bs: List<&2, U32>, +acc: String) -> String:
     case Nil{}: acc
     case +h <> t: hx2.go(t, String.append(acc, String.from_list([hx2.digit(U32.shrn(h, 4n)), hx2.digit(U32.and(h, 15))])))
 
-def add2(acc: U32, h: U32) -> U32: U32.add(acc, h)
-
 # argv. The assert is `len(sys.argv) >= 3` -- script, spec, arch -- and the
 

@@ -6,6 +6,7 @@
 import Base
 import ./../helpers.bend as H
 import ./../device.bend as DV
+import ./support/trace.bend as T
 
 def O_RDWR() -> U32: 2
 def open_direct(osx: Bool, has: Bool) -> U32: Bool.pick(U32, has, Bool.pick(U32, osx, 0, 16384), 0)
@@ -29,18 +30,12 @@ def K_OPEN() -> U32: 6              # :34
 def K_COPYOUT() -> U32: 12          # :99, :111
 # THE TYPES.
 
-type Call is Data:
-  Call{k: U32, arg: U32}
-
-type Tr is Data:
-  Tr{calls: List<&2, Call>, next: U32, refused: Bool}
-
 # ops_disk.py:9 DiskDevice, only the fields ops_disk.py reads or writes.
 type Dev is Data:
   Dev{name: String, size: U32, has_size: Bool, fd: U32, has_fd: Bool,
       refcount: U32, has_mem: Bool, tried: Bool, ioring: Bool,
       osx: Bool, win: Bool, direct: U32, blockdev: Bool, madv: Bool,
-      stsize: U32, t: Tr}
+      stsize: U32, t: T.Tr}
 
 # ops_disk.py:73 DiskBuffer. `d` is Python's `self.device` -- the OBJECT -- so
 type Db is Data:
@@ -84,118 +79,18 @@ def Sh.fd_off(s: Sh) -> U32:
   match s:
     case Sh{sz, seg, total, fd_off, devsize}: fd_off
 
-def Tr.of() -> Tr: Tr{Nil{}, 0, False{}}
+def Tr.of() -> T.Tr: T.Tr{Nil{}, 0, False{}, 0, 0}
 
-def Tr.calls(t: Tr) -> List<&2, Call>:
+def Tr.refuse(t: T.Tr) -> T.Tr:
   match t:
-    case Tr{calls, next, refused}: calls
-
-def Tr.next(t: Tr) -> U32:
-  match t:
-    case Tr{calls, next, refused}: next
-
-def Tr.refused(t: Tr) -> Bool:
-  match t:
-    case Tr{calls, next, refused}: refused
-
-def Tr.here(t: Tr) -> U32: Tr.next(t)
-
-def Tr.refuse(t: Tr) -> Tr:
-  match t:
-    case Tr{calls, next, refused}: Tr{calls, next, True{}}
-
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, Call>,
-               +next: U32) -> Tr:
-  Tr{Bool.pick(List<&2, Call>, refused, calls,
-               List.append(&2, Call, calls, [Call{k, arg}])),
-     Bool.pick(U32, refused, next, U32.add(next, 1)),
-     refused}
-
-def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
-  match t:
-    case Tr{+calls, next, +refused}: Tr.emit.go(refused, k, arg, calls, next)
-
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
-
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
-
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, +got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t,
-          U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
-
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
-
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-    List.append(&2, U32, acc, [Call.arg(c)]), acc)
-
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, +acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
-
-def Tr.pairs.go(n: Nat, cs: List<&2, Call>, +acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t:
-          Tr.pairs.go(m, t,
-            List.append(&2, U32, List.append(&2, U32, acc, [kk]), [aa]))
-
-def Tr.pairs(+cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.pairs.go(List.length(&2, Call, cs), cs, Nil{})
+    case T.Tr{calls, next, refused, nth, at}: T.Tr{calls, next, True{}, nth, at}
 
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),
                      U32.from_nat(List.length(&2, U32, b))), H.u32_list_eq(a, b))
 
-def seq_eq(t: Tr, pat: List<&2, Call>) -> Bool:
-  u32_list_eq(Tr.pairs(Tr.calls(t)), Tr.pairs(pat))
-
-def Tr.has.step.same2(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
-def Tr.has.step.hit(same: Bool, +at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
-
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, +at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Tr.has.step.same2(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want)), at)
-
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
-              +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, aa} <> t:
-          Tr.has.go(m, patlen, t, pat, Tr.has.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
-
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
+def seq_eq(t: T.Tr, pat: List<&2, T.Call>) -> Bool:
+  u32_list_eq(T.Tr.pairs(T.Tr.calls(t)), T.Tr.pairs(pat))
 
 # Python's `min` is `U32.min` -- `min(min(a, b), c)` for the three-term form.
 
@@ -259,11 +154,11 @@ def Dev.stsize(d: Dev) -> U32:
   match d:
     case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: ss
 
-def Dev.tr(d: Dev) -> Tr:
+def Dev.tr(d: Dev) -> T.Tr:
   match d:
     case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: t
 
-def dev_put(d: Dev, t: Tr) -> Dev:
+def dev_put(d: Dev, t: T.Tr) -> Dev:
   match d:
     case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, _}:
       Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}
@@ -319,12 +214,12 @@ def dev_ioring.store(d: Dev) -> Dev:
       Dev{name, size, hs, fd, hf, rc, hm, tr, True{}, osx, win, dr, bd, mv, ss, t}
 
 def dev_ioring.mmaps(+d: Dev) -> Dev:
-  +a: Dev = dev_put(d, Tr.emit(K_MMAP(), 0, Dev.tr(d)))
-  +b: Dev = dev_put(a, Tr.emit(K_MMAP(), 134217728, Dev.tr(a)))
-  dev_put(b, Tr.emit(K_MMAP(), 268435456, Dev.tr(b)))
+  +a: Dev = dev_put(d, T.Tr.emit(K_MMAP(), 0, Dev.tr(d)))
+  +b: Dev = dev_put(a, T.Tr.emit(K_MMAP(), 134217728, Dev.tr(a)))
+  dev_put(b, T.Tr.emit(K_MMAP(), 268435456, Dev.tr(b)))
 
 def dev_ioring.setup(+d: Dev) -> Dev:
-  dev_put(d, Tr.emit(0, 4096, Dev.tr(d)))
+  dev_put(d, T.Tr.emit(0, 4096, Dev.tr(d)))
 
 def dev_ioring.enter(ok: Bool, +d: Dev) -> Dev:
   match ok:
@@ -352,10 +247,10 @@ def dev_have_mem(d: Dev) -> Dev:
       Dev{name, size, hs, fd, hf, rc, True{}, tr, io, osx, win, dr, bd, mv, ss, t}
 
 def dev_shm.on(+size: U32, +d: Dev) -> Dev:
-  +fd: U32 = Tr.here(Dev.tr(d))
-  dev_have_mem(dev_put(d, Tr.emit(4, fd,
-    Tr.emit(3, mem_flags(Dev.osx(d)),
-      Tr.emit(2, 384, Dev.tr(d))))))
+  +fd: U32 = T.Tr.here(Dev.tr(d))
+  dev_have_mem(dev_put(d, T.Tr.emit(4, fd,
+    T.Tr.emit(3, mem_flags(Dev.osx(d)),
+      T.Tr.emit(2, 384, Dev.tr(d))))))
 
 def dev_fd(f: U32, d: Dev) -> Dev:
   match d:
@@ -363,17 +258,17 @@ def dev_fd(f: U32, d: Dev) -> Dev:
       Dev{name, size, hs, f, True{}, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}
 
 def dev_file.open.at(+dr: U32, +osx: Bool, +d: Dev) -> Dev:
-  +f: U32 = Tr.here(Dev.tr(d))
-  +e: Dev = dev_put(d, Tr.emit(5, open_flags(osx, dr), Dev.tr(d)))
-  dev_fd(f, dev_put(e, Tr.emit(K_OPEN(), open_flags(osx, 0), Dev.tr(e))))
+  +f: U32 = T.Tr.here(Dev.tr(d))
+  +e: Dev = dev_put(d, T.Tr.emit(5, open_flags(osx, dr), Dev.tr(d)))
+  dev_fd(f, dev_put(e, T.Tr.emit(K_OPEN(), open_flags(osx, 0), Dev.tr(e))))
 
 def dev_file.trunc.go(trunc: Bool, +size: U32, +d: Dev) -> Dev:
   match trunc:
     case True{}:
-      dev_put(d, Tr.emit(8, size,
-        Tr.emit(7, Dev.stsize(d), Dev.tr(d))))
+      dev_put(d, T.Tr.emit(8, size,
+        T.Tr.emit(7, Dev.stsize(d), Dev.tr(d))))
     case False{}:
-      dev_put(d, Tr.emit(7, Dev.stsize(d), Dev.tr(d)))
+      dev_put(d, T.Tr.emit(7, Dev.stsize(d), Dev.tr(d)))
 
 def dev_file.trunc.at(block: Bool, trunc: Bool, +size: U32, +d: Dev) -> Dev:
   match block:
@@ -384,7 +279,7 @@ def dev_file.at(block: Bool, +size: U32, +d: Dev) -> Dev:
   +osx: Bool = Dev.osx(d)
   +e: Dev = dev_file.trunc.at(block, U32.is_lt(Dev.stsize((d)), (size)), size,
                              dev_file.open.at(Dev.direct(d), osx, d))
-  dev_have_mem(dev_put(e, Tr.emit(K_MMAP(), size, Dev.tr(e))))
+  dev_have_mem(dev_put(e, T.Tr.emit(K_MMAP(), size, Dev.tr(e))))
 
 def dev_sized(+size: U32, d: Dev) -> Dev:
   match d:
@@ -400,7 +295,7 @@ def dev_bumped(d: Dev) -> Dev:
 
 def dev_finish.on(+size: U32, d: Dev) -> Dev:
   +e: Dev = dev_sized(size, d)
-  dev_bumped(dev_put(e, Tr.emit(9, madv_hp(Dev.osx(e)), Dev.tr(e))))
+  dev_bumped(dev_put(e, T.Tr.emit(9, madv_hp(Dev.osx(e)), Dev.tr(e))))
 
 def dev_finish.at(madv: Bool, +size: U32, +d: Dev) -> Dev:
   Bool.pick(Dev, madv, dev_finish.on(size, d), dev_bumped(dev_sized((size), (d))))
@@ -441,7 +336,7 @@ def dev_closed(d: Dev) -> Dev:
 
 def dev_might_close.at(zero: Bool, +d: Dev) -> Dev:
   match zero:
-    case True{}:  dev_closed(Bool.pick(Dev, (Dev.has_mem(d)), dev_put((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, Tr.emit(4, Dev.fd(d), Dev.tr(d))), d)), Tr.emit(10, Dev.size((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))), Dev.tr((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))))), (Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))))
+    case True{}:  dev_closed(Bool.pick(Dev, (Dev.has_mem(d)), dev_put((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, T.Tr.emit(4, Dev.fd(d), Dev.tr(d))), d)), T.Tr.emit(10, Dev.size((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, T.Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))), Dev.tr((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, T.Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))))), (Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, T.Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))))
     case False{}: d
 
 def dev_might_close(+d: Dev) -> Dev:
@@ -493,14 +388,14 @@ def db_buf(+b: Db, d: Dev) -> DbB: db_buf.at(Dev.has_mem(Db.d(b)), db_window(b),
 
 def alloc_copyin.put(x: DbB) -> Dev:
   match x:
-    case DbB{w, +d}: dev_put(d, Tr.emit(11, Win.size(w), Dev.tr(d)))
+    case DbB{w, +d}: dev_put(d, T.Tr.emit(11, Win.size(w), Dev.tr(d)))
 
 def alloc_copyout.put(x: DbB) -> Roff:
   match x:
-    case DbB{w, +d}: Roff{Nil{}, dev_put(d, Tr.emit(K_COPYOUT(), Win.size(w), Dev.tr(d)))}
+    case DbB{w, +d}: Roff{Nil{}, dev_put(d, T.Tr.emit(K_COPYOUT(), Win.size(w), Dev.tr(d)))}
 
 def dsk_reads.done(offs: List<&2, U32>, +d: Dev) -> Roff:
-  Roff{offs, dev_put(d, Tr.emit(16, 0, Dev.tr(d)))}
+  Roff{offs, dev_put(d, T.Tr.emit(16, 0, Dev.tr(d)))}
 
 def dsk_reads.go(+chunks: List<&2, U32>, offs: List<&2, U32>, +got: U32,
                  +d: Dev) -> Roff:
@@ -508,11 +403,11 @@ def dsk_reads.go(+chunks: List<&2, U32>, offs: List<&2, U32>, +got: U32,
     case Nil{}: dsk_reads.done(offs, d)
     case c <> t:
       dsk_reads.go(t, List.append(&2, U32, offs, [got]), U32.add(got, c),
-                   dev_put(d, Tr.emit(15, got, Dev.tr(d))))
+                   dev_put(d, T.Tr.emit(15, got, Dev.tr(d))))
 
 def alloc_copyout.osx(+chunks: List<&2, U32>, off: U32, fd: U32, +d: Dev) -> Roff:
-  +e: Dev = dev_put(d, Tr.emit(13, fd, Dev.tr(d)))
-  dsk_reads.go(chunks, Nil{}, 0, dev_put(e, Tr.emit(14, off, Dev.tr(e))))
+  +e: Dev = dev_put(d, T.Tr.emit(13, fd, Dev.tr(d)))
+  dsk_reads.go(chunks, Nil{}, 0, dev_put(e, T.Tr.emit(14, off, Dev.tr(e))))
 
 def alloc_copyout.at(arm: Bool, +chunks: List<&2, U32>, +b: Db, +d: Dev) -> Roff:
   match arm:
@@ -596,7 +491,7 @@ def shard.go(rem: Nat, +off: U32, +cin: U32, +moff: U32, +sh: Sh, +d: Dev,
       +rl: U32 = U32.min(U32.sub(rd, moff), U32.sub(Sh.sz(sh), cin))
       sg: Seg = Seg{off, rd, cin, moff, rl}
       shard.go(m, U32.add(off, Sh.seg(sh)), U32.add(cin, rl), 0, sh,
-               dev_put(d, Tr.emit(K_COPYOUT(), rd, Dev.tr(d))),
+               dev_put(d, T.Tr.emit(K_COPYOUT(), rd, Dev.tr(d))),
                List.append(&2, Seg, acc, [sg]))
 
 def shard_at(+seg_len: U32, +size: U32, +off: U32, devsize: U32, +osx: Bool,
@@ -609,8 +504,8 @@ def shard_at(+seg_len: U32, +size: U32, +off: U32, devsize: U32, +osx: Bool,
 def shard_ioring(seg_len: U32, size: U32, off: U32, devsize: U32, +osx: Bool,
                  +d: Dev) -> ShOut:
   shard_at(seg_len, size, off, devsize, osx,
-           dev_put(d, Tr.emit(18, 1,
-             Tr.emit(17, 0, Dev.tr(d)))))
+           dev_put(d, T.Tr.emit(18, 1,
+             T.Tr.emit(17, 0, Dev.tr(d)))))
 
 def shard.at(go: Bool, +seg_len: U32, +size: U32, +off: U32, +devsize: U32,
              +osx: Bool, +d: Dev) -> ShOut:

@@ -18,7 +18,7 @@ def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]
 def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
 def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit): IO.print(String.concat([nm, "=", P.ustr(xs)]))
 
-def seq(t: P.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(P.Tr.calls(t), pat)
+def seq(t: T.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(T.Tr.calls(t), pat)
 
 def if_b.go(b: Bool) -> U32:
   match b:
@@ -63,23 +63,23 @@ def t_no() -> IO(Unit):
 # --- 3: the ALLOCATION, device.py:307-308 ------------------------------------
 def t_alloc() -> IO(Unit):
   do IO<Unit>:
-    +t : P.Tr <- IO.pure(P.Tr, P.npy.alloc(12, P.Tr.of()))
+    +t : T.Tr <- IO.pure(T.Tr, P.npy.alloc(12, P.Tr.of()))
     # THE MATCHER PINS ITSELF FIRST, because the eleven order rows below are
     # worth nothing if it answers True to everything.
     row("npy_has_rejects_reverse", Bool.not(seq(t, [T.Call{P.CALL_MVIEW, 12}, T.Call{P.CALL_MMAP, 12}])))
     row("npy_has_rejects_absent", Bool.not(seq(t, [T.Call{0, 0}])))
     row("npy_alloc_order", seq(t, [T.Call{P.CALL_MMAP, 12}, T.Call{P.CALL_MVIEW, 12}]))
-    lrow("npy_alloc_args", T.Tr.args(P.CALL_MMAP(), P.Tr.calls(t)))
-    lrow("npy_alloc_views", T.Tr.args(P.CALL_MVIEW(), P.Tr.calls(t)))
-    urow("npy_alloc_n", P.Tr.ncalls(t))
-    urow("npy_alloc_mmaps", T.Tr.count(P.CALL_MMAP(), P.Tr.calls(t)))
+    lrow("npy_alloc_args", T.Tr.args(P.CALL_MMAP(), T.Tr.calls(t)))
+    lrow("npy_alloc_views", T.Tr.args(P.CALL_MVIEW(), T.Tr.calls(t)))
+    urow("npy_alloc_n", T.Tr.len(t))
+    urow("npy_alloc_mmaps", T.Tr.count(P.CALL_MMAP(), T.Tr.calls(t)))
     urow("npy_alloc_storage_args", 3)
     urow("npy_alloc_fmt_b", 1)
     # THE RAW SIZE: a 5-byte allocation asks mmap for five bytes. No `round_up`
     # anywhere in HostAllocator.
-    +t5 : P.Tr <- IO.pure(P.Tr, P.npy.alloc(5, P.Tr.of()))
-    lrow("npy_alloc_raw", T.Tr.args(P.CALL_MMAP(), P.Tr.calls(t5)))
-    row("npy_alloc_no_pad", P.u32_list_eq(T.Tr.args(P.CALL_MMAP(), P.Tr.calls(t5)), [5]))
+    +t5 : T.Tr <- IO.pure(T.Tr, P.npy.alloc(5, P.Tr.of()))
+    lrow("npy_alloc_raw", T.Tr.args(P.CALL_MMAP(), T.Tr.calls(t5)))
+    row("npy_alloc_no_pad", P.u32_list_eq(T.Tr.args(P.CALL_MMAP(), T.Tr.calls(t5)), [5]))
     urow("npy_alloc_view_exact", P.npy.view_bytes(5))
     urow("npy_alloc_not_page", P.page_bytes(5))
     row("npy_alloc_view_is_exact", U32.is_eq(P.npy.view_bytes(5), 5))
@@ -88,8 +88,8 @@ def t_alloc() -> IO(Unit):
 # --- 4: the two COPIES, device.py:315-318 -------------------------------------
 def t_copy() -> IO(Unit):
   do IO<Unit>:
-    +ti : P.Tr <- IO.pure(P.Tr, P.npy.copyin(12, P.Tr.of()))
-    +to : P.Tr <- IO.pure(P.Tr, P.npy.copyout(12, P.Tr.of()))
+    +ti : T.Tr <- IO.pure(T.Tr, P.npy.copyin(12, P.Tr.of()))
+    +to : T.Tr <- IO.pure(T.Tr, P.npy.copyout(12, P.Tr.of()))
     row("npy_copyin_sync_first", seq(ti, [T.Call{0, 0}, T.Call{P.CALL_MVIEW, 12},
                                           T.Call{P.CALL_MVWRITE, 12}]))
     row("npy_copyin_sync_not_last", Bool.not(seq(ti, [T.Call{P.CALL_MVIEW, 12}, T.Call{0, 0}])))
@@ -101,60 +101,60 @@ def t_copy() -> IO(Unit):
     # so the equality of the two traces IS the claim that they are the same
     # three calls in the same order. An `P.npy.copyout` that ordered its calls
     # differently moves exactly this row.
-    row("npy_copyin_is_copyout", P.call_list_eq(P.Tr.calls(ti), P.Tr.calls(to)))
-    urow("npy_copyin_ncalls", P.Tr.ncalls(ti))
-    urow("npy_copyout_ncalls", P.Tr.ncalls(to))
-    lrow("npy_copyin_len", T.Tr.args(P.CALL_MVWRITE(), P.Tr.calls(ti)))
-    lrow("npy_copyout_len", T.Tr.args(P.CALL_MVWRITE(), P.Tr.calls(to)))
+    row("npy_copyin_is_copyout", P.call_list_eq(T.Tr.calls(ti), T.Tr.calls(to)))
+    urow("npy_copyin_ncalls", T.Tr.len(ti))
+    urow("npy_copyout_ncalls", T.Tr.len(to))
+    lrow("npy_copyin_len", T.Tr.args(P.CALL_MVWRITE(), T.Tr.calls(ti)))
+    lrow("npy_copyout_len", T.Tr.args(P.CALL_MVWRITE(), T.Tr.calls(to)))
     # THE SOURCE'S LENGTH, NOT THE BUFFER'S: 5 bytes into a 12-byte buffer
     # writes FIVE. MEASURED: `a._copyin(st.buf, memoryview(bytes(5)))` moves five.
-    +s : P.Tr <- IO.pure(P.Tr, P.npy.copyin(5, P.Tr.of()))
-    lrow("npy_copyin_short", T.Tr.args(P.CALL_MVWRITE(), P.Tr.calls(s)))
-    row("npy_copyin_view_short", P.u32_list_eq(T.Tr.args(P.CALL_MVIEW(), P.Tr.calls(s)), [5]))
-    urow("npy_copyin_sync_n", T.Tr.count(0, P.Tr.calls(s)))
+    +s : T.Tr <- IO.pure(T.Tr, P.npy.copyin(5, P.Tr.of()))
+    lrow("npy_copyin_short", T.Tr.args(P.CALL_MVWRITE(), T.Tr.calls(s)))
+    row("npy_copyin_view_short", P.u32_list_eq(T.Tr.args(P.CALL_MVIEW(), T.Tr.calls(s)), [5]))
+    urow("npy_copyin_sync_n", T.Tr.count(0, T.Tr.calls(s)))
 
 # --- 5: the two REFUSALS, device.py:270 and :328 -----------------------------
 def t_refuse() -> IO(Unit):
   do IO<Unit>:
     # :270 -- `assert size > 0`. The refusal is recorded and the mmap never
     # happens, which is what `npy_alloc0_no_mmap` reads.
-    +z : P.Tr <- IO.pure(P.Tr, P.npy.alloc(0, P.Tr.of()))
+    +z : T.Tr <- IO.pure(T.Tr, P.npy.alloc(0, P.Tr.of()))
     row("npy_alloc0_order", seq(z, [T.Call{P.CALL_REFUSE, 0}]))
-    urow("npy_alloc0_n", P.Tr.ncalls(z))
-    urow("npy_alloc0_mmaps", T.Tr.count(P.CALL_MMAP(), P.Tr.calls(z)))
+    urow("npy_alloc0_n", T.Tr.len(z))
+    urow("npy_alloc0_mmaps", T.Tr.count(P.CALL_MMAP(), T.Tr.calls(z)))
     row("npy_alloc0_no_mmap", Bool.not(seq(z, [T.Call{P.CALL_MMAP, 0}])))
-    row("npy_alloc0_refused", P.Tr.refused(z))
+    row("npy_alloc0_refused", T.Tr.refused(z))
     srow("npy_alloc0_msg", P.npy.alloc_msg(0))
     srow("npy_alloc1_msg", P.npy.alloc_msg(1))
     # :328 -- the host guard. MEASURED against `map_ok`'s two tags.
-    +g : P.Tr <- IO.pure(P.Tr, P.npy.map(1, 1, P.Tr.of()))
-    +b : P.Tr <- IO.pure(P.Tr, P.npy.map(2, 1, P.Tr.of()))
-    urow("npy_map_ok_n", P.Tr.ncalls(g))
-    row("npy_map_ok_not_refused", Bool.not(P.Tr.refused(g)))
-    urow("npy_map_bad_n", P.Tr.ncalls(b))
-    row("npy_map_bad_refused", P.Tr.refused(b))
+    +g : T.Tr <- IO.pure(T.Tr, P.npy.map(1, 1, P.Tr.of()))
+    +b : T.Tr <- IO.pure(T.Tr, P.npy.map(2, 1, P.Tr.of()))
+    urow("npy_map_ok_n", T.Tr.len(g))
+    row("npy_map_ok_not_refused", Bool.not(T.Tr.refused(g)))
+    urow("npy_map_bad_n", T.Tr.len(b))
+    row("npy_map_bad_refused", T.Tr.refused(b))
     row("npy_map_bad_order", seq(b, [T.Call{P.CALL_REFUSE, P.REFUSE_MAP()}]))
     row("npy_map_bad_is_alloc_refuse", Bool.not(seq(b, [T.Call{P.CALL_REFUSE, 0}])))
     srow("npy_map_bad_msg", P.MSG_MAP("NPY"))
     row("npy_map_ok_same", D.map_ok(1, 1))
     row("npy_map_ok_diff", Bool.not(D.map_ok(2, 1)))
-    urow("npy_refuse_n_alloc", T.Tr.count(P.CALL_REFUSE(), P.Tr.calls(z)))
-    urow("npy_refuse_n_map", T.Tr.count(P.CALL_REFUSE(), P.Tr.calls(b)))
+    urow("npy_refuse_n_alloc", T.Tr.count(P.CALL_REFUSE(), T.Tr.calls(z)))
+    urow("npy_refuse_n_map", T.Tr.count(P.CALL_REFUSE(), T.Tr.calls(b)))
     # neither refusal is ever nested inside another, so the `+refused` on
-    # `P.Tr.refuse.at`'s binder is not exercised and the trace cannot tell a
+    # `T.Tr.refuse.at`'s binder is not exercised and the trace cannot tell a
     # nested refusal from an un-nested one. SEE THE MUTATION TABLE.
     urow("npy_refuse_nested", 0)
 
 # --- 6: the FREE, device.py:310-312 ------------------------------------------
 def t_free() -> IO(Unit):
   do IO<Unit>:
-    +f : P.Tr <- IO.pure(P.Tr, P.npy.free(False{}, P.Tr.of()))
-    +r : P.Tr <- IO.pure(P.Tr, P.npy.free(True{}, P.Tr.of()))
-    urow("npy_free_n", P.Tr.ncalls(f))
-    urow("npy_free_munmaps", T.Tr.count(P.CALL_MUNMAP(), P.Tr.calls(f)))
-    row("npy_free_no_refusal", Bool.not(P.Tr.refused(f)))
-    urow("npy_free_remote_n", P.Tr.ncalls(r))
-    urow("npy_free_remote_munmaps", T.Tr.count(P.CALL_MUNMAP(), P.Tr.calls(r)))
+    +f : T.Tr <- IO.pure(T.Tr, P.npy.free(False{}, P.Tr.of()))
+    +r : T.Tr <- IO.pure(T.Tr, P.npy.free(True{}, P.Tr.of()))
+    urow("npy_free_n", T.Tr.len(f))
+    urow("npy_free_munmaps", T.Tr.count(P.CALL_MUNMAP(), T.Tr.calls(f)))
+    row("npy_free_no_refusal", Bool.not(T.Tr.refused(f)))
+    urow("npy_free_remote_n", T.Tr.len(r))
+    urow("npy_free_remote_munmaps", T.Tr.count(P.CALL_MUNMAP(), T.Tr.calls(r)))
 
 # --- 7: the INHERITED arithmetic, device.py:330 ------------------------------
 def t_inherit() -> IO(Unit):

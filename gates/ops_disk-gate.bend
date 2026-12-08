@@ -12,13 +12,14 @@ import Base
 import ./../tinybendygrad/runtime/ops_disk.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as DV
+import ./../tinybendygrad/runtime/support/trace.bend as T
 
 def map_locked(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 8192)
 def map_populate(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 32768)
 
 # AN empty trace that keeps the device state, so a gate can read ONE step in
 # isolation and use a WHOLE-trace comparison. This is `ops_webgpu.bend`'s
-# `P.Tr.reset` and it is the ONLY way a `seq_eq` row can be written at all: every
+# `T.Tr.reset` and it is the ONLY way a `seq_eq` row can be written at all: every
 # fixture in this file carries the four io_uring calls from `dev_init` in front of
 # the step under test, so `P.seq_eq(P.Dev.tr(x), [...])` would be False for every
 # correct step. `dk_close_exactly_two` and `dk_copyin_at_zero` are the rows that
@@ -123,9 +124,9 @@ def urow(nm: String, v: U32) -> IO(Unit):
 def srow(nm: String, v: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", v]))
 
-def ncalls(k: U32, t: P.Tr) -> U32: P.Tr.count(k, P.Tr.calls(t))
-def seen(t: P.Tr) -> U32: U32.from_nat(List.length(&2, P.Call, P.Tr.calls(t)))
-def seq(t: P.Tr, pat: List<&2, P.Call>) -> Bool: P.Tr.has(P.Tr.calls(t), pat)
+def ncalls(k: U32, t: T.Tr) -> U32: T.Tr.count(k, T.Tr.calls(t))
+def seen(t: T.Tr) -> U32: U32.from_nat(List.length(&2, T.Call, T.Tr.calls(t)))
+def seq(t: T.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(T.Tr.calls(t), pat)
 
 def u32_is_zero(v: U32) -> Bool: U32.is_zero(v)
 def u32_add(a: U32, b: U32) -> U32: U32.add(a, b)
@@ -133,7 +134,7 @@ def u32_add(a: U32, b: U32) -> U32: U32.add(a, b)
 # the WHOLE trace as ONE string, `k,arg,k,arg,...`. This is the recorded "put all
 # the facts in one string" rule applied to a trace, and `dk_open_file_trace` is the
 # row: every tag AND every argument of every call in one diffable value.
-def trace_str(t: P.Tr) -> String: ujoin(P.Tr.pairs(P.Tr.calls(t)))
+def trace_str(t: T.Tr) -> String: ujoin(T.Tr.pairs(T.Tr.calls(t)))
 
 # the FIRST arg of the calls with tag `k`, as a `U32`, for a row that wants the
 # value rather than the count. `dk_two_free_unmap_size` is the row: it is the
@@ -143,7 +144,7 @@ def first_u32(xs: List<&2, U32>, d: U32) -> U32:
     case Nil{}: d
     case x <> t: first_u32(t, x)
 
-def arg_of(k: U32, t: P.Tr) -> U32: first_u32(P.Tr.args(k, P.Tr.calls(t)), 0)
+def arg_of(k: U32, t: T.Tr) -> U32: first_u32(T.Tr.args(k, T.Tr.calls(t)), 0)
 
 # one segment as `off/read/cin/moff/real` -- ALL FIVE in one string, because four
 # separate rows let a fixture drop one, and the recorded "put all four facts in one
@@ -343,31 +344,31 @@ def t_flags() -> IO(Unit):
 # --- 3: the open, :29-40, in order -------------------------------------------
 # THE two order rows reset before the open and compare the whole trace. A reset
 # device has `next == 0`, so the descriptor both branches mint is 0 -- which is
-# why `P.Call{P.K_CLOSE(), 0}` below is the seam's ANSWER and not a magic number, and
+# why `T.Call{P.K_CLOSE(), 0}` below is the seam's ANSWER and not a magic number, and
 # why `dk_open_file_fd` (4, on the unreset fixture) is a separate row with a
 # separate referent.
 def t_open() -> IO(Unit):
   do IO<Unit>:
     +p : P.Dev <- IO.pure(P.Dev, fx_open(10000))
-    +pt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(p))
+    +pt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(p))
     +s : P.Dev <- IO.pure(P.Dev, fx_shm_open(10000))
-    +st : P.Tr <- IO.pure(P.Tr, P.Dev.tr(s))
+    +st : T.Tr <- IO.pure(T.Tr, P.Dev.tr(s))
     +p0 : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, dev_reset(fx_plain())))
-    +p0t : P.Tr <- IO.pure(P.Tr, P.Dev.tr(p0))
+    +p0t : T.Tr <- IO.pure(T.Tr, P.Dev.tr(p0))
     +s0 : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, dev_reset(fx_shm())))
-    +s0t : P.Tr <- IO.pure(P.Tr, P.Dev.tr(s0))
+    +s0t : T.Tr <- IO.pure(T.Tr, P.Dev.tr(s0))
     # THE MATCHER PINS ITSELF FIRST. Seven rows below are order claims and none of
-    # them means anything if `P.Tr.has` answers True to everything.
-    row("dk_has_rejects_reverse", Bool.not(seq(pt, [P.Call{P.K_MMAP(), 10000},
-      P.Call{8, 10000}])))
-    row("dk_has_rejects_absent", Bool.not(seq(pt, [P.Call{P.K_COPYOUT(), 999}])))
+    # them means anything if `T.Tr.has` answers True to everything.
+    row("dk_has_rejects_reverse", Bool.not(seq(pt, [T.Call{P.K_MMAP(), 10000},
+      T.Call{8, 10000}])))
+    row("dk_has_rejects_absent", Bool.not(seq(pt, [T.Call{P.K_COPYOUT(), 999}])))
     row("dk_open_file_order", P.seq_eq(p0t,
-      [P.Call{5, 16450}, P.Call{P.K_OPEN(), 66}, P.Call{7, 0},
-       P.Call{8, 10000}, P.Call{P.K_MMAP(), 10000}, P.Call{9, 14}]))
+      [T.Call{5, 16450}, T.Call{P.K_OPEN(), 66}, T.Call{7, 0},
+       T.Call{8, 10000}, T.Call{P.K_MMAP(), 10000}, T.Call{9, 14}]))
     # :38-39 RUNS ON BOTH BRANCHES -- `self.mem` is set at :30 as well as :36 --
     # so the shm branch is FOUR calls and not three.
-    row("dk_open_shm_order", P.seq_eq(s0t, [P.Call{2, 384},
-      P.Call{3, 40961}, P.Call{4, 0}, P.Call{9, 14}]))
+    row("dk_open_shm_order", P.seq_eq(s0t, [T.Call{2, 384},
+      T.Call{3, 40961}, T.Call{4, 0}, T.Call{9, 14}]))
     # THE WHOLE TRACE IN ONE STRING, tag and argument for every call: the four
     # io_uring calls `dev_init` made, then the five of the file branch, then the
     # madvise. This is the row that says :33 asked for O_DIRECT, :34 retried
@@ -388,22 +389,22 @@ def t_open() -> IO(Unit):
     urow("dk_shm_size", P.Dev.size(s))
     row("dk_shm_has_mem", P.Dev.has_mem(s))
     row("dk_open_file_has_fd", P.Dev.has_fd(p))
-    # the descriptor the seam would hand back: `P.Tr.here` is read BEFORE the open's
+    # the descriptor the seam would hand back: `T.Tr.here` is read BEFORE the open's
     # emit, and the four io_uring calls minted none, so it is 0 on both branches.
     # A row so that `dk_open_shm_order`'s `CLOSE, 0` has a referent.
     urow("dk_open_file_fd", P.Dev.fd(p))
     urow("dk_shm_fd_is_none", Bool.to_u32(P.Dev.has_fd(s)))
     # the madvise, and the device with no madvise.
-    row("dk_madvise_order", seq(pt, [P.Call{P.K_MMAP(), 10000},
-      P.Call{9, 14}]))
+    row("dk_madvise_order", seq(pt, [T.Call{P.K_MMAP(), 10000},
+      T.Call{9, 14}]))
     urow("dk_madvise_n", ncalls(9, pt))
     +n : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_nomadv()))
     urow("dk_nomadv_n", ncalls(9, P.Dev.tr(n)))
     # a block device and a file already long enough: :35's two other cells.
     +b : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_blockdev()))
-    +bt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(b))
+    +bt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(b))
     +g : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_longfile()))
-    +gt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(g))
+    +gt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(g))
     urow("dk_blockdev_fstat", ncalls(7, bt))
     urow("dk_blockdev_ftrunc", ncalls(8, bt))
     urow("dk_longfile_fstat", ncalls(7, gt))
@@ -413,8 +414,8 @@ def t_open() -> IO(Unit):
     urow("dk_open_size", P.Dev.size(p))
     row("dk_open_has_size", P.Dev.has_size(p))
     row("dk_open_has_mem", P.Dev.has_mem(p))
-    row("dk_sync_noop", P.u32_list_eq(P.Tr.pairs(P.Tr.calls(P.Dev.tr(dev_sync(fx_plain())))),
-                                    P.Tr.pairs(P.Tr.calls(P.Dev.tr(fx_plain())))))
+    row("dk_sync_noop", P.u32_list_eq(T.Tr.pairs(T.Tr.calls(P.Dev.tr(dev_sync(fx_plain())))),
+                                    T.Tr.pairs(T.Tr.calls(P.Dev.tr(fx_plain())))))
 
 # --- 4: the fast path, the assert and the truncation, :22-25 ----------------
 # THE claim in this section is the truncation, so the rows are TRACE equalities and
@@ -425,15 +426,15 @@ def t_open() -> IO(Unit):
 def t_refuse() -> IO(Unit):
   do IO<Unit>:
     +w : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_open(10000)))
-    +wt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(w))
+    +wt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(w))
     srow("dk_warm_trace", trace_str(wt))
     urow("dk_warm_refcount", P.Dev.refcount(w))
     urow("dk_warm_size", P.Dev.size(w))
     # the assert REFUSES: `refused` latches and NO LATER EMIT RECORDS ANYTHING.
     +g : P.Dev <- IO.pure(P.Dev, P.dev_might_open(20000, w))
-    +gt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(g))
-    row("dk_grow_refused", P.Tr.refused(gt))
-    row("dk_grow_trace_unchanged", P.u32_list_eq(P.Tr.pairs(P.Tr.calls(gt)), P.Tr.pairs(P.Tr.calls(wt))))
+    +gt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(g))
+    row("dk_grow_refused", T.Tr.refused(gt))
+    row("dk_grow_trace_unchanged", P.u32_list_eq(T.Tr.pairs(T.Tr.calls(gt)), T.Tr.pairs(T.Tr.calls(wt))))
     # and the assert is BEFORE the refcount bump, so the count does not move either.
     urow("dk_grow_refcount", P.Dev.refcount(g))
     urow("dk_grow_size", P.Dev.size(g))
@@ -443,9 +444,9 @@ def t_refuse() -> IO(Unit):
     # SHRINK is legal and is the SAME fast path: same trace, refcount 2, and the
     # recorded `size` STAYS at the first one rather than dropping to 4000.
     +k : P.Dev <- IO.pure(P.Dev, P.dev_might_open(4000, w))
-    +kt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(k))
-    row("dk_shrink_not_refused", Bool.not(P.Tr.refused(kt)))
-    row("dk_shrink_trace_unchanged", P.u32_list_eq(P.Tr.pairs(P.Tr.calls(kt)), P.Tr.pairs(P.Tr.calls(wt))))
+    +kt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(k))
+    row("dk_shrink_not_refused", Bool.not(T.Tr.refused(kt)))
+    row("dk_shrink_trace_unchanged", P.u32_list_eq(T.Tr.pairs(T.Tr.calls(kt)), T.Tr.pairs(T.Tr.calls(wt))))
     urow("dk_shrink_refcount", P.Dev.refcount(k))
     urow("dk_shrink_size", P.Dev.size(k))
     # the predicate itself, on both sides: a fresh device is not open, an opened one
@@ -467,9 +468,9 @@ def t_close() -> IO(Unit):
   do IO<Unit>:
     +o : P.Dev <- IO.pure(P.Dev, dev_reset(fx_open(10000)))
     +c : P.Dev <- IO.pure(P.Dev, alloc_free(o))
-    +ct : P.Tr <- IO.pure(P.Tr, P.Dev.tr(c))
+    +ct : T.Tr <- IO.pure(T.Tr, P.Dev.tr(c))
     row("dk_close_exactly_two", P.seq_eq(ct,
-      [P.Call{4, P.Dev.fd(c)}, P.Call{10, 10000}]))
+      [T.Call{4, P.Dev.fd(c)}, T.Call{10, 10000}]))
     urow("dk_close_n", u32_add(ncalls(4, ct), ncalls(10, ct)))
     urow("dk_close_refcount", P.Dev.refcount(c))
     row("dk_close_size_none", Bool.not(P.Dev.has_size(c)))
@@ -483,10 +484,10 @@ def t_close() -> IO(Unit):
     # :31 close is a DIFFERENT call from :44's.
     +so : P.Dev <- IO.pure(P.Dev, dev_reset(fx_shm_open(10000)))
     +sc : P.Dev <- IO.pure(P.Dev, alloc_free(so))
-    +sct : P.Tr <- IO.pure(P.Tr, P.Dev.tr(sc))
+    +sct : T.Tr <- IO.pure(T.Tr, P.Dev.tr(sc))
     urow("dk_close_shm_closes", ncalls(4, sct))
     urow("dk_close_shm_unmaps", ncalls(10, sct))
-    row("dk_close_shm_only_unmap", P.seq_eq(sct, [P.Call{10, 10000}]))
+    row("dk_close_shm_only_unmap", P.seq_eq(sct, [T.Call{10, 10000}]))
     # FACT A. Two allocs of DIFFERENT sizes on ONE device: the second is legal (it
     # is smaller), the refcount is 2, ONE free does NOTHING, and the SECOND free
     # unmaps the FIRST buffer's size rather than the second's. The unmap argument is
@@ -496,17 +497,17 @@ def t_close() -> IO(Unit):
     +a2 : P.Rc <- IO.pure(P.Rc, alloc_of(4096, P.Rc.d(a1)))
     urow("dk_two_alloc_refcount", P.Dev.refcount(P.Rc.d(a2)))
     +f1 : P.Dev <- IO.pure(P.Dev, alloc_free(P.Rc.d(a2)))
-    +f1t : P.Tr <- IO.pure(P.Tr, P.Dev.tr(f1))
+    +f1t : T.Tr <- IO.pure(T.Tr, P.Dev.tr(f1))
     row("dk_one_free_trace_unchanged",
-        P.u32_list_eq(P.Tr.pairs(P.Tr.calls(f1t)), P.Tr.pairs(P.Tr.calls(P.Dev.tr(P.Rc.d(a2))))))
+        P.u32_list_eq(T.Tr.pairs(T.Tr.calls(f1t)), T.Tr.pairs(T.Tr.calls(P.Dev.tr(P.Rc.d(a2))))))
     urow("dk_one_free_refcount", P.Dev.refcount(f1))
     # THE reset is here and not earlier: the first free must be free to record
     # NOTHING, so the trace it leaves has to be the one the second free adds to.
     +f1r : P.Dev <- IO.pure(P.Dev, dev_reset(f1))
     +f2 : P.Dev <- IO.pure(P.Dev, alloc_free(f1r))
-    +f2t : P.Tr <- IO.pure(P.Tr, P.Dev.tr(f2))
+    +f2t : T.Tr <- IO.pure(T.Tr, P.Dev.tr(f2))
     row("dk_two_free_exactly_two", P.seq_eq(f2t,
-      [P.Call{4, P.Dev.fd(f2)}, P.Call{10, 40960}]))
+      [T.Call{4, P.Dev.fd(f2)}, T.Call{10, 40960}]))
     urow("dk_two_free_unmap_size", arg_of(10, f2t))
     urow("dk_last_alloc_size", P.Db.size(P.Rc.b(a2)))
     # THE UNDERFLOW. Two frees past the count walk it away from zero and the wrap is
@@ -514,11 +515,11 @@ def t_close() -> IO(Unit):
     # second and third free: the crossing happens once.
     +u1 : P.Dev <- IO.pure(P.Dev, alloc_free(c))
     +u2 : P.Dev <- IO.pure(P.Dev, alloc_free(u1))
-    +u2t : P.Tr <- IO.pure(P.Tr, P.Dev.tr(u2))
+    +u2t : T.Tr <- IO.pure(T.Tr, P.Dev.tr(u2))
     urow("dk_free_underflow_4294967294", P.Dev.refcount(u2))
     urow("dk_free_underflow_calls", u32_add(ncalls(4, u2t),
                                            ncalls(10, u2t)))
-    row("dk_free_underflow_refused", P.Tr.refused(u2t))
+    row("dk_free_underflow_refused", T.Tr.refused(u2t))
 
 # --- 6: the buffer, the window and the transfers, :73-99 and :144 -----------
 # THE ALLOC FIXTURE IS A COLD DEVICE (`fx_plain()`, not an opened one), so
@@ -544,30 +545,30 @@ def t_buf() -> IO(Unit):
     +v : P.Db <- IO.pure(P.Db, alloc_offset(10, 4, P.Rc.b(r)))
     +cir : P.Dev <- IO.pure(P.Dev, dev_reset(rd))
     +ci : P.Dev <- IO.pure(P.Dev, alloc_copyin(v, cir))
-    +cit : P.Tr <- IO.pure(P.Tr, P.Dev.tr(ci))
-    row("dk_copyin_at_zero", P.seq_eq(cit, [P.Call{11, 10}]))
+    +cit : T.Tr <- IO.pure(T.Tr, P.Dev.tr(ci))
+    row("dk_copyin_at_zero", P.seq_eq(cit, [T.Call{11, 10}]))
     # `_copyout`'s non-OSX arm, on the same offset-4 buffer: the WINDOW's size, again
     # not the offset. A different tag from COPYIN on the same fixture, which is what
     # separates the two rows.
     +cor : P.Roff <- IO.pure(P.Roff, alloc_copyout(Nil{}, v, dev_reset(ci)))
-    +cot : P.Tr <- IO.pure(P.Tr, P.Dev.tr(P.Roff.dev(cor)))
-    row("dk_copyout_at_zero", P.seq_eq(cot, [P.Call{P.K_COPYOUT(), 10}]))
+    +cot : T.Tr <- IO.pure(T.Tr, P.Dev.tr(P.Roff.dev(cor)))
+    row("dk_copyout_at_zero", P.seq_eq(cot, [T.Call{P.K_COPYOUT(), 10}]))
     # its OSX arm: open, seek to the buffer's offset, one readinto per chunk, and a
     # `with` exit that does NOT close. The whole trace, so the fd and the exit are in
     # the same string as the seeks.
     +oo : P.Dev <- IO.pure(P.Dev, dev_reset(P.dev_might_open(10000, fx_osx())))
     +ro : P.Roff <- IO.pure(P.Roff, alloc_copyout([10, 12, 5], v, oo))
-    +rot : P.Tr <- IO.pure(P.Tr, P.Dev.tr(P.Roff.dev(ro)))
+    +rot : T.Tr <- IO.pure(T.Tr, P.Dev.tr(P.Roff.dev(ro)))
     # `shm` AND `OSX`, which `fx_osx` above is not and `fx_shm_open` below is not.
     # THE RESET IS BEFORE THE COPYOUT, so the whole-trace comparison sees the
     # copyout's own call and nothing else -- `dev_reset` applied to the RESULT would
     # delete the call under test, which is the mistake `dk_close_exactly_two` records.
     +sdo : P.Dev <- IO.pure(P.Dev, dev_reset(fx_shm_osx_open(10000)))
     +sro : P.Roff <- IO.pure(P.Roff, alloc_copyout([10], P.Db.of(sdo, 10, 0), sdo))
-    +sdot : P.Tr <- IO.pure(P.Tr, P.Dev.tr(P.Roff.dev(sro)))
-    row("dk_copyout_osx_order", P.seq_eq(rot, [P.Call{13, P.Dev.fd(P.Roff.dev(ro))},
-      P.Call{14, 4}, P.Call{15, 0}, P.Call{15, 10},
-      P.Call{15, 22}, P.Call{16, 0}]))
+    +sdot : T.Tr <- IO.pure(T.Tr, P.Dev.tr(P.Roff.dev(sro)))
+    row("dk_copyout_osx_order", P.seq_eq(rot, [T.Call{13, P.Dev.fd(P.Roff.dev(ro))},
+      T.Call{14, 4}, T.Call{15, 0}, T.Call{15, 10},
+      T.Call{15, 22}, T.Call{16, 0}]))
     srow("dk_copyout_osx_trace", trace_str(rot))
     # `bytes_read` is each read's DESTINATION, and these are the running sums.
     srow("dk_copyout_osx_offs", ujoin(P.Roff.offs(ro)))
@@ -581,8 +582,8 @@ def t_buf() -> IO(Unit):
     urow("dk_as_buffer_lo", P.Win.lo(P.DbB.win(ab)))
     urow("dk_as_buffer_size", P.Win.size(P.DbB.win(ab)))
     row("dk_as_buffer_no_call",
-        P.u32_list_eq(P.Tr.pairs(P.Tr.calls(P.Dev.tr(P.DbB.dev(ab)))),
-                    P.Tr.pairs(P.Tr.calls(cit))))
+        P.u32_list_eq(T.Tr.pairs(T.Tr.calls(P.Dev.tr(P.DbB.dev(ab)))),
+                    T.Tr.pairs(T.Tr.calls(cit))))
     # THE shm arm of :92, and it is the only row in the file that sees it: a
     # `disk:shm:` device has `self.fd` None, so OSX does NOT move it to FileIO.
     #
@@ -594,12 +595,12 @@ def t_buf() -> IO(Unit):
     # `dk_copyout_shm_osx_fileio` is the row that dies when the conjunct goes.
     +sd : P.Dev <- IO.pure(P.Dev, fx_shm_open(10000))
     +sr : P.Roff <- IO.pure(P.Roff, alloc_copyout([10], P.Db.of(sd, 10, 0), sd))
-    +srt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(P.Roff.dev(sr)))
+    +srt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(P.Roff.dev(sr)))
     urow("dk_copyout_shm_fileio", ncalls(13, srt))
     urow("dk_copyout_shm_copyout", ncalls(P.K_COPYOUT(), srt))
     row("dk_copyout_shm_osx_has_no_fd", Bool.not(P.Dev.has_fd(sdo)))
     row("dk_copyout_shm_osx_is_osx", P.Dev.osx(sdo))
-    row("dk_copyout_shm_osx_posix", P.seq_eq(sdot, [P.Call{P.K_COPYOUT(), 10}]))
+    row("dk_copyout_shm_osx_posix", P.seq_eq(sdot, [T.Call{P.K_COPYOUT(), 10}]))
     urow("dk_copyout_shm_osx_fileio", ncalls(13, sdot))
     # and the mirror: a macOS FILE device has an fd, so the FileIO arm IS taken.
     row("dk_copyout_osx_file_has_fd", P.Dev.has_fd(oo))
@@ -616,7 +617,7 @@ def t_buf() -> IO(Unit):
     # in the file. :78's message is gated above and the REFUSAL here.
     +u : P.Db <- IO.pure(P.Db, P.Db.of(fx_plain(), 10, 0))
     +ud : P.Dev <- IO.pure(P.Dev, P.DbB.dev(P.db_buf(u, fx_plain())))
-    row("dk_buf_refused", P.Tr.refused(P.Dev.tr(ud)))
+    row("dk_buf_refused", T.Tr.refused(P.Dev.tr(ud)))
     urow("dk_buf_refused_calls", seen(P.Dev.tr(ud)))
 
 # --- 7: the shard, :101-116. THE RESULT ROWS. -------------------------------
@@ -764,7 +765,7 @@ def t_shard() -> IO(Unit):
     +i2 : P.ShOut <- IO.pure(P.ShOut, shard.pick(True{}, True{}, 4096, 10000, 0, 40960,
                                               False{}, fx_plain()))
     row("dk_shard_ioring_order", seq(P.Dev.tr(P.ShOut.d(i2)),
-      [P.Call{17, 0}, P.Call{18, 1}]))
+      [T.Call{17, 0}, T.Call{18, 1}]))
     urow("dk_shard_ioring_sqes", ncalls(17, P.Dev.tr(P.ShOut.d(i2))))
     urow("dk_shard_ioring_enters", ncalls(18, P.Dev.tr(P.ShOut.d(i2))))
     urow("dk_shard_ioring_copyouts", ncalls(P.K_COPYOUT(), P.Dev.tr(P.ShOut.d(i2))))
@@ -773,11 +774,11 @@ def t_shard() -> IO(Unit):
 def t_ioring() -> IO(Unit):
   do IO<Unit>:
     +p : P.Dev <- IO.pure(P.Dev, fx_plain())
-    +pt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(p))
+    +pt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(p))
     row("dk_ioring_tried", P.Dev.tried(p))
     row("dk_ioring_stored", P.Dev.ioring(p))
-    row("dk_ioring_order", seq(pt, [P.Call{0, 4096},
-      P.Call{P.K_MMAP(), 0}, P.Call{P.K_MMAP(), 134217728}, P.Call{P.K_MMAP(), 268435456}]))
+    row("dk_ioring_order", seq(pt, [T.Call{0, 4096},
+      T.Call{P.K_MMAP(), 0}, T.Call{P.K_MMAP(), 134217728}, T.Call{P.K_MMAP(), 268435456}]))
     urow("dk_ioring_n", seen(pt))
     urow("dk_ioring_mmaps", ncalls(P.K_MMAP(), pt))
     urow("dk_ioring_setup_n", ncalls(0, pt))
@@ -789,7 +790,7 @@ def t_ioring() -> IO(Unit):
     row("dk_ioring_skipped_stored", Bool.not(P.Dev.ioring(n)))
     # the `if fd < 0: return` at :55 -- one call, no mmaps, no store.
     +f : P.Dev <- IO.pure(P.Dev, fx_ioring_fail())
-    +ft : P.Tr <- IO.pure(P.Tr, P.Dev.tr(f))
+    +ft : T.Tr <- IO.pure(T.Tr, P.Dev.tr(f))
     urow("dk_ioring_failed_n", seen(ft))
     urow("dk_ioring_failed_mmaps", ncalls(P.K_MMAP(), ft))
     row("dk_ioring_failed_stored", Bool.not(P.Dev.ioring(f)))

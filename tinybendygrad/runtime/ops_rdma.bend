@@ -25,9 +25,6 @@ def CALL_FINI() -> U32: 10
 def CALL_INS_WRITE() -> U32: 12
 def CALL_REFUSE() -> U32: 15
 
-type Tr is Data:
-  Tr{calls: List<&2, T.Call>, next: U32, refused: Bool}
-
 type PEnt is Data:
   PEnt{va: U32, key: U32}
 
@@ -36,52 +33,27 @@ type Pdt is Data:
 
 # ops_rdma.py:20-36 `BNXTIface`, only what the file itself writes: the device it
 type Iface is Data:
-  Iface{dev: String, ix: U32, bar: U32, base_class: U32, db_off: U32, snooped: Bool, t: Tr}
+  Iface{dev: String, ix: U32, bar: U32, base_class: U32, db_off: U32, snooped: Bool, t: T.Tr}
 
 # ops_rdma.py:66-71 `RDMADevice`: the device string, the ONE iface, the
 type Rdma is Data:
-  Rdma{dev: String, ifaces: U32, alloc: U32, runtime: U32, nrender: U32, did: U32, peer: String, t: Tr}
+  Rdma{dev: String, ifaces: U32, alloc: U32, runtime: U32, nrender: U32, did: U32, peer: String, t: T.Tr}
 
 type Wqe is Data:
   Wqe{n: U32, p: U32, off: U32, size: U32}
 
-def Tr.of() -> Tr: Tr{Nil{}, 0, False{}}
+def Tr.of() -> T.Tr: T.Tr{Nil{}, 0, False{}, 0, 0}
 
-def Tr.calls(t: Tr) -> List<&2, T.Call>:
+def Tr.reset(+t: T.Tr) -> T.Tr:
   match t:
-    case Tr{calls, next, refused}: calls
+    case T.Tr{calls, next, refused, nth, at}: T.Tr{Nil{}, 0, refused, 0, 0}
 
-def Tr.next(t: Tr) -> U32:
+def Tr.refuse(which: U32, t: T.Tr) -> T.Tr:
   match t:
-    case Tr{calls, next, refused}: next
-
-def Tr.refused(t: Tr) -> Bool:
-  match t:
-    case Tr{calls, next, refused}: refused
-
-def Tr.ncalls(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
-
-def Tr.here(t: Tr) -> U32: Tr.next(t)
-
-def Tr.reset(t: Tr) -> Tr:
-  match t:
-    case Tr{calls, next, refused}: Tr{Nil{}, 0, refused}
-
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>, +next: U32) -> Tr:
-  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
-               List.append(&2, T.Call, calls, [T.Call{k, arg}])), Bool.pick(U32, refused, next, U32.add(next, 1)), refused}
-
-def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
-  match t:
-    case Tr{+calls, +next, refused}: Tr.emit.go(refused, k, arg, calls, next)
-
-def Tr.refuse.go(+refused: Bool, +calls: List<&2, T.Call>, +next: U32, which: U32) -> Tr:
-  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
-               List.append(&2, T.Call, calls, [T.Call{CALL_REFUSE(), which}])), next, True{}}
-
-def Tr.refuse(which: U32, t: Tr) -> Tr:
-  match t:
-    case Tr{+calls, +next, refused}: Tr.refuse.go(refused, calls, next, which)
+    case T.Tr{+calls, +next, refused, nth, at}:
+      T.Tr{Bool.pick(List<&2, T.Call>, refused, calls,
+                     List.append(&2, T.Call, calls, [T.Call{CALL_REFUSE(), which}])),
+           next, True{}, nth, at}
 
 # the four refusals, in the order the Python can reach them.
 def REFUSE_MAP() -> U32: 0
@@ -238,9 +210,9 @@ def tname(+s: String) -> String:
 # ops_rdma.py:20-24 -- `BNXTIface`, the ONE interface `RDMADevice.ifaces` names.
 
 def Iface.of(dev: String, +index: U32, db_off: U32) -> Iface:
-  Iface{dev, index, 2, 2, db_off, True{}, Tr.emit(CALL_OPEN(), 5348, Tr.of())}
+  Iface{dev, index, 2, 2, db_off, True{}, T.Tr.emit(CALL_OPEN(), 5348, Tr.of())}
 
-def Iface.tr(i: Iface) -> Tr:
+def Iface.tr(i: Iface) -> T.Tr:
   match i:
     case Iface{dev, ix, bar, base_class, db_off, snooped, t}: t
 
@@ -248,7 +220,7 @@ def Iface.bar(i: Iface) -> U32:
   match i:
     case Iface{dev, ix, bar, base_class, db_off, snooped, t}: bar
 
-def Iface.at(i: Iface, t: Tr) -> Iface:
+def Iface.at(i: Iface, t: T.Tr) -> Iface:
   match i:
     case Iface{dev, ix, bar, base_class, db_off, snooped, _}:
       Iface{dev, ix, bar, base_class, db_off, snooped, t}
@@ -291,12 +263,12 @@ def Rdma.peer(r: Rdma) -> String:
 
 def alloc.va_size(+nbytes: U32) -> U32: H.round_up_u32(nbytes, 4096)
 
-def alloc.mem(nbytes: U32, t: Tr) -> Tr: Tr.emit(5, alloc.va_size(nbytes), t)
+def alloc.mem(nbytes: U32, t: T.Tr) -> T.Tr: T.Tr.emit(5, alloc.va_size(nbytes), t)
 
 def alloc.sysmem_size(+size: U32) -> U32: H.round_up_u32(size, 4096)
 
-def alloc.sysmem(+size: U32, t: Tr) -> Tr:
-  Tr.emit(4, alloc.sysmem_size(size), t)
+def alloc.sysmem(+size: U32, t: T.Tr) -> T.Tr:
+  T.Tr.emit(4, alloc.sysmem_size(size), t)
 
 # ops_rdma.py:33-36 -- the DOORBELL, and the one flag that is False here and True
 
@@ -312,13 +284,13 @@ def map.peer_ok(+has_iface: Bool, src_peer: U32, dev_peer: U32) -> Bool:
 def map.paddrs(sys: Bool, +raw: List<&2, U32>, +translated: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, sys, raw, translated)
 
-def map.call(+n: U32, t: Tr) -> Tr: Tr.emit(CALL_REGISTER(), n, t)
+def map.call(+n: U32, t: T.Tr) -> T.Tr: T.Tr.emit(CALL_REGISTER(), n, t)
 
-def map.guard2(ok: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, ok, t, Tr.refuse(REFUSE_MAP(), t))
+def map.guard2(ok: Bool, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, ok, t, Tr.refuse(REFUSE_MAP(), t))
 
-def map.page_guard(ok: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, ok, t, Tr.refuse(1, t))
+def map.page_guard(ok: Bool, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, ok, t, Tr.refuse(1, t))
 
 # ops_rdma.py:76-87 -- `rdma_qp`, and it is FOUR claims.
 
@@ -420,18 +392,18 @@ def hdr.of(+recv: Bool, size: U32) -> List<&2, U32>:
 
 # :144-145, and ONLY on a send. `recv` false.
 # :155 the receive-only cache invalidate, the LAST instruction of a receive copy.
-def ins.barrier(t: Tr) -> Tr: Tr.emit(14, 0, t)
+def ins.barrier(t: T.Tr) -> T.Tr: T.Tr.emit(14, 0, t)
 
-def ops.msn_write(+recv: Bool, ring: U32, +n: U32, +t: Tr) -> Tr:
-  Bool.pick(Tr, recv, t, Tr.emit(CALL_INS_WRITE(), msn_addr(ring, n), t))
+def ops.msn_write(+recv: Bool, ring: U32, +n: U32, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, recv, t, T.Tr.emit(CALL_INS_WRITE(), msn_addr(ring, n), t))
 
-def ops.wqe_at(recv: Bool, +ring: U32, cq: U32, +db: U32, +n: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_INS_WRITE(), (db), (Tr.emit(13, cq_wait_addr((cq), (n)), (Tr.emit(CALL_INS_WRITE(), (db), (ops.msn_write(recv, ring, n, Tr.emit(CALL_INS_WRITE(), U32.add((ring), U32.mul(U32.mod(((n)), RING_ENTRIES()), 128)), t))))))))
+def ops.wqe_at(recv: Bool, +ring: U32, cq: U32, +db: U32, +n: U32, t: T.Tr) -> T.Tr:
+  T.Tr.emit(CALL_INS_WRITE(), (db), (T.Tr.emit(13, cq_wait_addr((cq), (n)), (T.Tr.emit(CALL_INS_WRITE(), (db), (ops.msn_write(recv, ring, n, T.Tr.emit(CALL_INS_WRITE(), U32.add((ring), U32.mul(U32.mod(((n)), RING_ENTRIES()), 128)), t))))))))
 
 def RING_CAP() -> U32: U32.min(RING_ENTRIES(), CQ_ENTRIES())
 
-def copies.guard.at(ok: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, ok, t, Tr.refuse(2, t))
+def copies.guard.at(ok: Bool, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, ok, t, Tr.refuse(2, t))
 
 # :164 -- every src starts as a one-element list holding ITSELF.
 def submit.src_replaced(+n_srcs: U32, n_queues: U32) -> U32: n_queues

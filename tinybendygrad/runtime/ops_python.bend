@@ -451,14 +451,15 @@ def Prog.bases.put(+fs: List<&2, Buf>, +at: U32) -> List<&2, Buf>:
     case Nil{}: Nil{}
     case f <> t: Buf{at, Buf.w(f), Buf.e(f), Buf.dt(f)} <> Prog.bases.put(t, U32.add(at, U32.mul(Buf.w(f), Buf.e(f))))
 
-def Build.us(+b: Build) -> List<&2, Uop>:
-  match b:
-    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: us
-
 def Build.ok(+b: Build) -> Bool:
   match b:
     case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: ok
 
+def Build.bp(+b: Build) -> List<&2, U32>:
+  match b:
+    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: bp
+
+# ONE list, walked once: the packet buffers FIRST (by A1 they are buffer ids
 def Build.slot(+b: Build) -> U32:
   match b:
     case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: slot
@@ -467,35 +468,6 @@ def Build.nu(+b: Build) -> U32:
   match b:
     case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: nu
 
-def Build.nb(+b: Build) -> U32:
-  match b:
-    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: nb
-
-def Build.bp(+b: Build) -> List<&2, U32>:
-  match b:
-    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: bp
-
-def Build.sp(+b: Build) -> List<&2, Buf>:
-  match b:
-    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: sp
-
-def Build.ss(+b: Build) -> List<&2, Buf>:
-  match b:
-    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: ss
-
-def Build.nbp(+b: Build) -> U32:
-  match b:
-    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: nbp
-
-def Build.pn(+b: Build) -> U32:
-  match b:
-    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: pn
-
-def Build.sbn(+b: Build) -> U32:
-  match b:
-    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: sbn
-
-# ONE list, walked once: the packet buffers FIRST (by A1 they are buffer ids
 def Prog.pad(+n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
@@ -529,32 +501,40 @@ def Prog.flat(+ms: List<&2, List<&2, U32>>, acc: List<&2, U32>) -> List<&2, U32>
     case Nil{}: List.reverse(&2, U32, acc)
     case c <> t: Prog.flat(t, Prog.flat.chunk(c, acc))
 
-def Prog.load.put(+b: Build, us: List<&2, Uop>, +fs: List<&2, Buf>) -> Load:
-  Load{us, fs, Prog.chunks(List.reverse(&2, U32, Prog.zeros(List.drop(&2, Buf, fs, U32.to_nat(Build.nb(b))), Build.bp(b))), 64n, Nil{}, Nil{}), Build.nu(b), Build.nb(b)}
-
-def Prog.load.at(+b: Build, us: List<&2, Uop>, fs: List<&2, Buf>, +ok: Bool) -> Maybe<&2, Load>:
-  H.if_lazy(&2, Maybe<&2, Load>, (ok), u => Some{Prog.load.put((b), (us), (fs))}, u => None{})
-
 def Prog.load(+b: Build) -> Maybe<&2, Load>:
-  Prog.load.at(b, Uop.slots(List.reverse(&2, Uop, Build.us(b))), Prog.bases.put(List.append(&2, Buf, Build.sp(b), Build.ss(b)), 0), Build.ok(b))
+  match b:
+    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}:
+      +fs = Prog.bases.put(List.append(&2, Buf, sp, ss), 0)
+      H.if_lazy(&2, Maybe<&2, Load>, (ok),
+        u => Some{Load{Uop.slots(List.reverse(&2, Uop, us)), fs,
+          Prog.chunks(List.reverse(&2, U32,
+            Prog.zeros(List.drop(&2, Buf, fs, U32.to_nat(nb)), bp)), 64n, Nil{}, Nil{}), nu, nb}},
+        u => None{})
 
-def Prog.hdr.put(+b: Build, +named: Bool, +some: Bool, +nu: U32, +nb: U32) -> Build:
-  Build{Build.us(b), Build.sp(b), Build.ss(b), Build.bp(b), nu, nb, Build.nbp(b), Build.sbn(b), Build.pn(b), Build.slot(b),
-        Bool.and(Build.ok(b), Bool.and(named, some))}
+def Prog.hdr.put(+b: Build, +named: Bool, +some: Bool, +nv: U32, +nw: U32) -> Build:
+  match b:
+    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}:
+      Build{us, sp, ss, bp, nv, nw, nbp, sbn, pn, slot, Bool.and(ok, Bool.and(named, some))}
 
 # `bendexec1 <nuops> <nbuffers>`, read as strictly as the rest
-def Prog.one.put(+b: Build, +slot: U32, +u: Uop, +ok: Bool) -> Build:
-  Build{u <> Build.us(b), Build.sp(b), Build.ss(b), Build.bp(b), Build.nu(b), Build.nb(b), Build.nbp(b), Build.sbn(b), U32.add(Build.pn(b), 1),
-        U32.add(slot, Uop.run(u)), Bool.and(Build.ok(b), ok)}
+def Prog.one.put(+b: Build, +at: U32, +u: Uop, +good: Bool) -> Build:
+  match b:
+    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}:
+      Build{u <> us, sp, ss, bp, nu, nb, nbp, sbn, U32.add(pn, 1),
+            U32.add(at, Uop.run(u)), Bool.and(ok, good)}
 
 def Prog.alloc.ss(+b: Build, +f: Buf) -> Build:
-  Build{Build.us(b), Build.sp(b), List.append(&2, Buf, Build.ss(b), [f]), Build.bp(b), Build.nu(b), Build.nb(b), Build.nbp(b),
-        U32.add(Build.sbn(b), 1), Build.pn(b), Build.slot(b), Build.ok(b)}
+  match b:
+    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}:
+      Build{us, sp, List.append(&2, Buf, ss, [f]), bp, nu, nb, nbp,
+            U32.add(sbn, 1), pn, slot, ok}
 
 # the storage WORD width of a PARAM, which is its dtype's itemsize. `Buf.make`
 def Prog.alloc.sp(+b: Build, +f: Buf) -> Build:
-  Build{Build.us(b), List.append(&2, Buf, Build.sp(b), [f]), Build.ss(b), Build.bp(b), Build.nu(b), Build.nb(b), U32.add(Build.nbp(b), 1),
-        Build.sbn(b), Build.pn(b), Build.slot(b), Build.ok(b)}
+  match b:
+    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}:
+      Build{us, List.append(&2, Buf, sp, [f]), ss, bp, nu, nb, U32.add(nbp, 1),
+            sbn, pn, slot, ok}
 
 # THE KINDS THAT BIND A BUFFER, and nothing else. ops_python.py:99-105 binds a
 def Prog.alloc.at2(+u: Uop, +b: Build, +binds: Bool) -> Build:
@@ -563,11 +543,25 @@ def Prog.alloc.at2(+u: Uop, +b: Build, +binds: Bool) -> Build:
     case False{}: b
 
 def Prog.one.no(+b: Build) -> Build:
-  Build{Build.us(b), Build.sp(b), Build.ss(b), Build.bp(b), Build.nu(b), Build.nb(b), Build.nbp(b), Build.sbn(b), U32.add(Build.pn(b), 1), Build.slot(b), False{}}
+  match b:
+    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}:
+      Build{us, sp, ss, bp, nu, nb, nbp, sbn, U32.add(pn, 1), slot, False{}}
 
 def Prog.one.of(m: Maybe<&2, Uop>, +b: Build) -> Build:
   match m:
-    case Some{+u}: Prog.one.put(Prog.alloc.at2(u, b, Bool.or(Bool.or(U32.is_eq(Uop.kind(u), 2), U32.is_eq(Uop.kind(u), 3)), Bool.or(U32.is_eq(Uop.kind(u), 4), U32.is_eq(Uop.kind(u), 5)))), Build.slot(b), Uop.slot1(u, Build.slot(b), Bool.pick(U32, Bool.or(U32.is_eq(Uop.kind(u), 2), U32.is_eq(Uop.kind(u), 3)), Build.nbp(b), U32.add(Build.nb(b), Build.sbn(b)))), Bool.not(U32.is_ge(Uop.kind((u)), 14)))
+    case Some{+u}:
+      match b:
+        case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}:
+          +b0 : Build = Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}
+          +k : U32 = Uop.kind(u)
+          Prog.one.put(Prog.alloc.at2(u, b0,
+                         Bool.or(Bool.or(U32.is_eq(k, 2), U32.is_eq(k, 3)),
+                                 Bool.or(U32.is_eq(k, 4), U32.is_eq(k, 5)))),
+                       slot,
+                       Uop.slot1(u, slot,
+                         Bool.pick(U32, Bool.or(U32.is_eq(k, 2), U32.is_eq(k, 3)),
+                                   nbp, U32.add(nb, sbn))),
+                       Bool.not(U32.is_ge(k, 14)))
     case None{}: Prog.one.no(b)
 
 def Prog.hex.go(+cs: List<&2, Char>, +hi: U32, +high: Bool, acc: List<&2, U32>) -> List<&2, U32>:
@@ -583,9 +577,11 @@ def Prog.hex.app(bs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
 
 # `(Bool & List<U32>)` is a PAIR and may be consumed once, so it is destructured
 def Prog.hex.put(+b: Build, r: (Bool & List<&2, U32>)) -> Build:
-  (ok, bs) = r
-  Build{Build.us(b), Build.sp(b), Build.ss(b), Prog.hex.app(bs, Build.bp(b)), Build.nu(b), Build.nb(b), Build.nbp(b), Build.sbn(b),
-        Build.pn(b), Build.slot(b), Bool.and(Build.ok(b), ok)}
+  match b:
+    case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}:
+      (good, bs) = r
+      Build{us, sp, ss, Prog.hex.app(bs, bp), nu, nb, nbp, sbn,
+            pn, slot, Bool.and(ok, good)}
 
 def Prog.hex.of(+ws: List<&2, String>, +b: Build) -> Build:
   +cs = String.to_list(w(ws, 1n))
@@ -778,16 +774,6 @@ type Prog is Data:
 
 type Args is Data:
   Args{path: String, gx: U32, gy: U32, gz: U32, vals: List<&2, U32>, ok: Bool}
-
-def Args.at(+h: String, +k: U32, +a: Args) -> Args:
-  match a:
-    case Args{path, gx, gy, gz, vals, ok}:
-      Bool.pick(Args, U32.is_eq(k, 1), Args{h, gx, gy, gz, vals, ok},
-        Bool.pick(Args, U32.is_eq(k, 0), a,
-          Bool.pick(Args, U32.is_eq(k, 2), Args{path, num_of(num(h)), gy, gz, vals, ok},
-            Bool.pick(Args, U32.is_eq(k, 3), Args{path, gx, num_of(num(h)), gz, vals, ok},
-              Bool.pick(Args, U32.is_eq(k, 4), Args{path, gx, gy, num_of(num(h)), vals, ok},
-                Args{path, gx, gy, gz, List.append(&2, U32, vals, [num_of(num(h))]), ok})))))
 
 def Prog.st(+p: Prog) -> St:
   match p:
@@ -989,23 +975,22 @@ def Prog.stack.all(+ss: List<&2, U32>, a: Array<Elem>) -> Array<Elem> & List<&2,
     case Nil{}: (a, Nil{})
     case s <> t: Prog.stack.at(ss, Val.at(a, s), Nil{})
 
-def Prog.step.vs.f.go(un: List<&2, Uop>, +st: St, +gd: Gd, +ms: List<&2, List<&2, U32>>,
+
+# ONE advance: both step paths end by popping the uop list and carrying `oob` into
+# `bad`. They were two identical bodies behind two pass-through wrappers.
+def Prog.step.adv(un: List<&2, Uop>, +st: St, +gd: Gd, +ms: List<&2, List<&2, U32>>,
   +mk: List<&2, Bool>, +pc: U32, +bad: Bool, +dead: Bool, +oob: Bool) -> Prog:
   match un:
     case Nil{}: Prog{st, gd, ms, mk, U32.add(pc, 1), Bool.or(bad, oob), dead, Nil{}}
     case _ <> t: Prog{st, gd, ms, mk, U32.add(pc, 1), Bool.or(bad, oob), dead, t}
-
-def Prog.step.vs.f(+st: St, +gd: Gd, +ms: List<&2, List<&2, U32>>,
-  +mk: List<&2, Bool>, +pc: U32, +bad: Bool, +dead: Bool, un: List<&2, Uop>, +oob: Bool) -> Prog:
-  Prog.step.vs.f.go(un, st, gd, ms, mk, pc, bad, dead, oob)
 
 def Prog.stack.by.r(+p: Prog, +u: Uop, av: Array<Elem> & List<&2, Elem>) -> Prog & Array<Elem>:
   match p:
     case Prog{_st, _gd, ms, _mk, pc, _bad, dead, un}:
       match av:
         case (a1, es):
-          (Prog.step.vs.f(Prog.st(p), Prog.gd(p), ms, Prog.mk(p), pc, Prog.bad(p),
-            dead, un, False{}), Prog.stack.copy(es, a1, Uop.slot(u), 0n))
+          (Prog.step.adv(un, Prog.st(p), Prog.gd(p), ms, Prog.mk(p), pc, Prog.bad(p),
+            dead, False{}), Prog.stack.copy(es, a1, Uop.slot(u), 0n))
 
 # for x in src_values[0]]` (ops_python.py:137-138). `DType.const` (dtype.py:84) IS the value
 def Prog.cast.dt(+dst: S.Dt, src: S.Dt, +e: Elem) -> Elem:
@@ -1157,18 +1142,6 @@ def Prog.store.sb.f(fs: List<&2, Buf>, a: Array<Elem>, +us: List<&2, Uop>, +mk: 
   +u: Uop) -> Array<Elem> & Sb:
   Prog.store.sb.f.q(fs, us, mk, u, Val.at(a, Uop.nth(Uop.sslot(u), 0n)))
 
-def Prog.step.ms.f.go(un: List<&2, Uop>, +st: St, +gd: Gd,
-  +ms: List<&2, List<&2, U32>>, +mk: List<&2, Bool>, +pc: U32, +bad: Bool, +dead: Bool,
-  +oob: Bool) -> Prog:
-  match un:
-    case Nil{}: Prog{st, gd, ms, mk, U32.add(pc, 1), Bool.or(bad, oob), dead, Nil{}}
-    case _ <> t: Prog{st, gd, ms, mk, U32.add(pc, 1), Bool.or(bad, oob), dead, t}
-
-def Prog.step.ms.f(+st: St, +gd: Gd, +ms: List<&2, List<&2, U32>>,
-  +mk: List<&2, Bool>, +pc: U32, +bad: Bool, +dead: Bool, un: List<&2, Uop>,
-  +oob: Bool) -> Prog:
-  Prog.step.ms.f.go(un, st, gd, ms, mk, pc, bad, dead, oob)
-
 # at least as wide (`w >= dtype.itemsize`, ops_python.py:30) and otherwise splits
 def wide_bits.go(f: Nat, +dt: S.Dt, +v: U32, +sh: Nat, acc: U32) -> U32:
   match f:
@@ -1217,8 +1190,8 @@ def Prog.store.bind.o(+p: Prog, +ms2: List<&2, List<&2, U32>>, av: Array<Elem> &
     case Prog{_st, _gd, _ms, _mk, pc, _bad, dead, un}:
       match av:
         case (a1, ob):
-          (Prog.step.ms.f(Prog.st(p), Prog.gd(p), ms2, Prog.mk(p), pc, Prog.bad(p),
-            dead, un, Bool.and(Prog.open.f(Prog.mk(p)), ob)), a1)
+          (Prog.step.adv(un, Prog.st(p), Prog.gd(p), ms2, Prog.mk(p), pc, Prog.bad(p),
+            dead, Bool.and(Prog.open.f(Prog.mk(p)), ob)), a1)
 
 def Prog.store.bind.m(+p: Prog, +s: Sb, +u: Uop,
   av: Array<Elem> & List<&2, List<&2, U32>>) -> Prog & Array<Elem>:
@@ -1291,8 +1264,8 @@ def Prog.ld1.e(+p: Prog, +hap: Bool, av: Array<Elem> & Bool) -> Prog & Array<Ele
     case Prog{_st, _gd, ms, _mk, pc, _bad, dead, un}:
       match av:
         case (a1, ob):
-          (Prog.step.vs.f(Prog.st(p), Prog.gd(p), ms, Prog.mk(p), pc, Prog.bad(p),
-            dead, un, Bool.and(hap, ob)), a1)
+          (Prog.step.adv(un, Prog.st(p), Prog.gd(p), ms, Prog.mk(p), pc, Prog.bad(p),
+            dead, Bool.and(hap, ob)), a1)
 
 def Prog.ld1.c(+p: Prog, +u: Uop, +three: Bool, +sslot: List<&2, U32>,
   av: Array<Elem> & Bool) -> Prog & Array<Elem>:

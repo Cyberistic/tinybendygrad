@@ -7,6 +7,7 @@
 
 import Base
 import ../helpers.bend as H
+import ./support/trace.bend as T
 
 # --- the CP_* opcodes ops_qcom.py passes to `self.cmd` --------------------
 def CP_EXEC_CS() -> U32: 51
@@ -467,50 +468,12 @@ def pd.parse_full(+bs: List<&2, U32>, +name_len: U32) -> Pd:
                             read_lib(bs, U32.add(read_lib(bs, 272), 220))),
                  0, True{}, Nil{}})), pd.const_walk(bs, pd.parse(bs, name_len)))
 
-type Call is Data:
-  Call{k: U32, arg: U32}
+def Tr.of() -> T.Tr: T.Tr{Nil{}, 0, False{}, 0, 0}
 
-def Call.k(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: k
-
-def Call.arg(c: Call) -> U32:
-  match c:
-    case Call{k, arg}: arg
-
-type Tr is Data:
-  Tr{calls: List<&2, Call>, refused: Bool}
-
-def Tr.of() -> Tr: Tr{Nil{}, False{}}
-
-def Tr.calls(t: Tr) -> List<&2, Call>:
+def Tr.emit(+k: U32, +arg: U32, t: T.Tr) -> T.Tr:
   match t:
-    case Tr{calls, refused}: calls
-
-def Tr.emit(+k: U32, +arg: U32, t: Tr) -> Tr:
-  match t:
-    case Tr{+calls, +refused}: Tr{List.append(&2, Call, calls, [Call{k, arg}]), refused}
-
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, aa} <> t: Tr.count.go(m, k, t,
-          U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
-
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-    List.append(&2, U32, acc, [Call.arg(c)]), acc)
-
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, +acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
+    case T.Tr{+calls, next, +refused, nth, at}:
+      T.Tr{List.append(&2, T.Call, calls, [T.Call{k, arg}]), next, refused, nth, at}
 
 type Ck is Data:
   Ck{hash: U32, ndevs: U32, devs: List<&2, U32>}
@@ -534,7 +497,7 @@ def Ck.eq(+a: Ck, +b: Ck) -> Bool:
   Bool.and(U32.is_eq(Ck.hash(a), Ck.hash(b)), u32_list_eq(Ck.devs((a)), Ck.devs((b))))
 
 type Ce is Data:
-  Ce{key: Ck, pd: Pd, buf: U32, t: Tr}
+  Ce{key: Ck, pd: Pd, buf: U32, t: T.Tr}
 
 def Ce.key(c: Ce) -> Ck:
   match c:
@@ -565,13 +528,13 @@ def qcom.pad_len(+nbytes: U32) -> U32: H.round_up_u32(nbytes, 4)
 def qcom.build.go(+hash: U32, +devs: List<&2, U32>, +name_len: U32, +bs: List<&2, U32>,
                   +next_num: U32, +es: List<&2, Ce>, +p: Pd) -> Ce:
   Ce{Ck.of(hash, devs), p, next_num,
-     Tr.emit(1, qcom.pad_len(Pd.image_size(p)),
-       Tr.emit(3, next_num,
-         Tr.emit(0, Pd.image_size(p), Tr.of())))}
+     T.Tr.emit(1, qcom.pad_len(Pd.image_size(p)),
+       T.Tr.emit(3, next_num,
+         T.Tr.emit(0, Pd.image_size(p), Tr.of())))}
 
 def ce.get(m: Maybe<&2, Ce>) -> Ce:
   match m:
-    case Some{+s}: Ce{Ce.key(s), Ce.pd(s), Ce.buf(s), Tr.emit(2, Ce.buf(s), Tr.of())}
+    case Some{+s}: Ce{Ce.key(s), Ce.pd(s), Ce.buf(s), T.Tr.emit(2, Ce.buf(s), Tr.of())}
     case None{}: Ce{Ck{0, 0, Nil{}}, Pd{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Nil{}, Nil{}}, 0, Tr.of()}
 
 def qcom.build(+hash: U32, +devs: List<&2, U32>, +name_len: U32, +bs: List<&2, U32>,
@@ -584,21 +547,21 @@ def qcom.hit(want: Ck, +es: List<&2, Ce>) -> Ce:
 def ce.put.at(fresh: Bool, e: Ce, +es: List<&2, Ce>) -> List<&2, Ce>:
   Bool.pick(List<&2, Ce>, fresh, List.append(&2, Ce, (es), [(e)]), es)
 
-def Tr.kinds.go(n: Nat, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
+def Tr.kinds.go(n: Nat, cs: List<&2, T.Call>, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m:
       match cs:
         case Nil{}: acc
-        case Call{kk, aa} <> t: Tr.kinds.go(m, t, List.append(&2, U32, acc, [kk]))
+        case T.Call{kk, aa} <> t: Tr.kinds.go(m, t, List.append(&2, U32, acc, [kk]))
 
-def tr.seq.go(n: Nat, steps: List<&2, Tr>, +acc: List<&2, Call>) -> List<&2, Call>:
+def tr.seq.go(n: Nat, steps: List<&2, T.Tr>, +acc: List<&2, T.Call>) -> List<&2, T.Call>:
   match n:
     case 0n: acc
     case 1n+m:
       match steps:
         case Nil{}: acc
-        case s <> t: tr.seq.go(m, t, List.append(&2, Call, (acc), (Tr.calls(s))))
+        case s <> t: tr.seq.go(m, t, List.append(&2, T.Call, (acc), (T.Tr.calls(s))))
 
 def CALL_CMD7() -> U32: 4        # self.cmd(opcode, *vals)          :57
 def CALL_CMD4() -> U32: 5        # self.reg(reg, *vals)             :59
@@ -621,7 +584,7 @@ def flush.cnt.at(which: Nat) -> U32:
 def at_of(at: List<&2, U32>, n: Nat) -> U32: Maybe.default(&2, U32, (List.get(&2, U32, at, n)), 0)
 
 # THE INDEX LIST IS WALKED IN PARALLEL with the flag list, and that is the only
-def flush.go(n: Nat, flags: List<&2, Bool>, +at: List<&2, U32>, +t: Tr) -> Tr:
+def flush.go(n: Nat, flags: List<&2, Bool>, +at: List<&2, U32>, +t: T.Tr) -> T.Tr:
   match n:
     case 0n: t
     case 1n+m:
@@ -630,15 +593,15 @@ def flush.go(n: Nat, flags: List<&2, Bool>, +at: List<&2, U32>, +t: Tr) -> Tr:
         case f <> r:
           match at:
             case Nil{}: t
-            case a <> rest: flush.go(m, r, rest, Bool.pick(Tr, f, Tr.emit(CALL_CMD7(), flush.op.at(U32.to_nat((a))), t), t))
+            case a <> rest: flush.go(m, r, rest, Bool.pick(T.Tr, f, T.Tr.emit(CALL_CMD7(), flush.op.at(U32.to_nat((a))), t), t))
 
 def ISSUE_AT() -> List<&2, U32>: [0, 1, 2, 3]
 
-def flush.of(+flags: List<&2, Bool>, +t: Tr) -> Tr:
+def flush.of(+flags: List<&2, Bool>, +t: T.Tr) -> T.Tr:
   flush.go(List.length(&2, Bool, flags), flags, ISSUE_AT(), t)
 
-def q.cmd(opcode: U32, t: Tr) -> Tr: Tr.emit(CALL_CMD7(), opcode, t)
-def q.reg(regno: U32, t: Tr) -> Tr: Tr.emit(CALL_CMD4(), regno, t)
+def q.cmd(opcode: U32, t: T.Tr) -> T.Tr: T.Tr.emit(CALL_CMD7(), opcode, t)
+def q.reg(regno: U32, t: T.Tr) -> T.Tr: T.Tr.emit(CALL_CMD4(), regno, t)
 
 def rf.resources(+max_threads: U32, +lx: U32, +ly: U32, +lz: U32) -> Bool:
   U32.is_lt(max_threads, U32.mul(U32.mul(lx, ly), lz))
@@ -664,11 +627,11 @@ def rf.dims(+gs: List<&2, U32>, +ls: List<&2, U32>) -> Bool:
 def rf.gpu_ge73(+g0: U32, +g1: U32) -> Bool:
   Bool.or(U32.is_gt(g0, 7), Bool.and(U32.is_eq(g0, 7), U32.is_ge(g1, 3)))
 
-def Tr.refuse(kind: U32, t: Tr) -> Tr:
+def Tr.refuse(kind: U32, t: T.Tr) -> T.Tr:
   match t:
-    case Tr{+calls, +refused}: Tr{calls, Bool.or(refused, True{})}
+    case T.Tr{+calls, next, +refused, nth, at}: T.Tr{calls, next, Bool.or(refused, True{}), nth, at}
 
-def exec.pre1.at(which: Nat, t: Tr) -> Tr:
+def exec.pre1.at(which: Nat, t: T.Tr) -> T.Tr:
   match which:
     case 0n: q.cmd(101, t)
     case 1n: q.reg(47880, t)
@@ -680,7 +643,7 @@ def exec.pre1.at(which: Nat, t: Tr) -> Tr:
     case 7n: q.reg(45833, t)
     case _: q.reg(46592, t)
 
-def exec.pre2(n: Nat, +at: List<&2, U32>, +t: Tr) -> Tr:
+def exec.pre2(n: Nat, +at: List<&2, U32>, +t: T.Tr) -> T.Tr:
   match n:
     case 0n: t
     case 1n+m:
@@ -688,10 +651,10 @@ def exec.pre2(n: Nat, +at: List<&2, U32>, +t: Tr) -> Tr:
         case Nil{}: t
         case a <> rest: exec.pre2(m, rest, exec.pre1.at(U32.to_nat((a)), (t)))
 
-def exec.pre() -> Tr:
-  Tr.emit(CALL_CMD7(), 38, exec.pre2(9n, [0, 1, 2, 3, 4, 5, 6, 7, 8], Tr.of()))
+def exec.pre() -> T.Tr:
+  T.Tr.emit(CALL_CMD7(), 38, exec.pre2(9n, [0, 1, 2, 3, 4, 5, 6, 7, 8], Tr.of()))
 
-def exec.mid1.at(which: Nat, +t: Tr) -> Tr:
+def exec.mid1.at(which: Nat, +t: T.Tr) -> T.Tr:
   match which:
     case 0n: q.reg(47504, t)
     case 1n: q.reg(43440, t)
@@ -701,14 +664,14 @@ def exec.mid1.at(which: Nat, +t: Tr) -> Tr:
     case 5n: q.reg(43453, t)
     case _: q.reg(43452, t)
 
-def exec.mid.go(n: Nat, +at: List<&2, U32>, +t: Tr) -> Tr:
+def exec.mid.go(n: Nat, +at: List<&2, U32>, +t: T.Tr) -> T.Tr:
   match n:
     case 0n: t
     case 1n+m:
       match at:
         case Nil{}: t
         case a <> rest: exec.mid.go(m, rest, exec.mid1.at(U32.to_nat((a)), (t)))
-def exec.mid() -> Tr: exec.mid.go(7n, [0, 1, 2, 3, 4, 5, 6], exec.pre())
+def exec.mid() -> T.Tr: exec.mid.go(7n, [0, 1, 2, 3, 4, 5, 6], exec.pre())
 
 # THE THREE CONDITIONAL BLOCKS. Each is a LOAD_STATE6_FRAG followed by a BASE
 def exec.base.at(which: Nat) -> U32:
@@ -717,22 +680,22 @@ def exec.base.at(which: Nat) -> U32:
     case 1n: 43494
     case _: 43506
 
-def exec.block(which: U32, +t: Tr) -> Tr:
+def exec.block(which: U32, +t: T.Tr) -> T.Tr:
   q.reg(exec.base.at(U32.to_nat((which))), q.cmd(52, t))
 def FLUSH_EXEC() -> List<&2, Bool>: [True{}, False{}, False{}, False{}]
 
-def exec.config(t: Tr) -> Tr: q.reg(43451, t)
+def exec.config(t: T.Tr) -> T.Tr: q.reg(43451, t)
 
-def exec.of3(+samp_cnt: U32, +tex_cnt: U32, +ibo_cnt: U32, nir: Bool, t: Tr) -> Tr:
-  flush.of(FLUSH_EXEC(), Bool.pick(Tr, nir, q.cmd(CP_EXEC_CS(), q.reg(47511, (exec.config(Bool.pick(Tr, U32.is_gt(ibo_cnt, 0), exec.block(2, (Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))), (Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))))))), q.cmd(CP_RUN_OPENCL(), (exec.config(Bool.pick(Tr, U32.is_gt(ibo_cnt, 0), exec.block(2, (Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))), (Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))))))))
+def exec.of3(+samp_cnt: U32, +tex_cnt: U32, +ibo_cnt: U32, nir: Bool, t: T.Tr) -> T.Tr:
+  flush.of(FLUSH_EXEC(), Bool.pick(T.Tr, nir, q.cmd(CP_EXEC_CS(), q.reg(47511, (exec.config(Bool.pick(T.Tr, U32.is_gt(ibo_cnt, 0), exec.block(2, (Bool.pick(T.Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(T.Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(T.Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))), (Bool.pick(T.Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(T.Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(T.Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))))))), q.cmd(CP_RUN_OPENCL(), (exec.config(Bool.pick(T.Tr, U32.is_gt(ibo_cnt, 0), exec.block(2, (Bool.pick(T.Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(T.Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(T.Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))), (Bool.pick(T.Tr, U32.is_gt(tex_cnt, 0), exec.block(1, (Bool.pick(T.Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))), (Bool.pick(T.Tr, U32.is_gt(samp_cnt, 0), q.reg(45440, exec.block(0, (exec.mid()))), (exec.mid())))))))))))
 
 def exec.of2(dim: Bool, refused: Bool, samp_cnt: U32, tex_cnt: U32, ibo_cnt: U32,
-             nir: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, dim, Tr.refuse(1, t), exec.of3(samp_cnt, tex_cnt, ibo_cnt, nir, t))
+             nir: Bool, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, dim, Tr.refuse(1, t), exec.of3(samp_cnt, tex_cnt, ibo_cnt, nir, t))
 
 def exec.of.at(res: Bool, dim: Bool, refused: Bool, samp_cnt: U32, tex_cnt: U32,
-               ibo_cnt: U32, nir: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, res, Tr.refuse(0, t),
+               ibo_cnt: U32, nir: Bool, +t: T.Tr) -> T.Tr:
+  Bool.pick(T.Tr, res, Tr.refuse(0, t),
     exec.of2(dim, refused, samp_cnt, tex_cnt, ibo_cnt, nir, t))
 def at3(+xs: List<&2, U32>, n: Nat) -> U32: Maybe.default(&2, U32, (List.get(&2, U32, xs, n)), 1)
 
@@ -742,30 +705,30 @@ def ls2(+xs: List<&2, U32>) -> U32: at3(xs, 2n)
 
 # READING AN EXEC TRACE. `seen` is the LENGTH -- a count row, because a gate
 
-def seq.has.put(+c: Call, +want: Call, +at: Nat) -> Nat:
-  Bool.pick(Nat, Bool.and(U32.is_eq(Call.k(c), Call.k(want)),
-                          U32.is_eq(Call.arg(c), Call.arg(want))), 1n+at, at)
-def seq.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
+def seq.has.put(+c: T.Call, +want: T.Call, +at: Nat) -> Nat:
+  Bool.pick(Nat, Bool.and(U32.is_eq(T.Call.k(c), T.Call.k(want)),
+                          U32.is_eq(T.Call.arg(c), T.Call.arg(want))), 1n+at, at)
+def seq.step(m: Maybe<&2, T.Call>, +c: T.Call, at: Nat) -> Nat:
   match m:
     case None{}: at
     case Some{+w}: seq.has.put(c, w, at)
 
-def seq.has(n: Nat, cs: List<&2, Call>, +pat: List<&2, Call>, +at: Nat) -> Bool:
+def seq.has(n: Nat, cs: List<&2, T.Call>, +pat: List<&2, T.Call>, +at: Nat) -> Bool:
   match n:
-    case 0n: Nat.is_eq(at, List.length(&2, Call, pat))
+    case 0n: Nat.is_eq(at, List.length(&2, T.Call, pat))
     case 1n+m:
       match cs:
-        case Nil{}: Nat.is_eq(at, List.length(&2, Call, pat))
-        case Call{kk, aa} <> t:
-          seq.has(m, t, pat, seq.step(List.get(&2, Call, pat, at), Call{kk, aa}, at))
+        case Nil{}: Nat.is_eq(at, List.length(&2, T.Call, pat))
+        case T.Call{kk, aa} <> t:
+          seq.has(m, t, pat, seq.step(List.get(&2, T.Call, pat, at), T.Call{kk, aa}, at))
 
-def exec.last_cmd.go(n: Nat, +cs: List<&2, Call>, +acc: U32) -> U32:
+def exec.last_cmd.go(n: Nat, +cs: List<&2, T.Call>, +acc: U32) -> U32:
   match n:
     case 0n: acc
     case 1n+m:
       match cs:
         case Nil{}: acc
-        case Call{kk, aa} <> t: exec.last_cmd.go(m, t,
+        case T.Call{kk, aa} <> t: exec.last_cmd.go(m, t,
           Bool.pick(U32, U32.is_eq(kk, CALL_CMD7()), aa, acc))
 
 type Two is Data:
@@ -779,13 +742,13 @@ def Two.b(t: Two) -> U32:
   match t:
     case Two{a, b}: b
 
-def exec.dispatch.go(n: Nat, +cs: List<&2, Call>, +st: Two) -> Two:
+def exec.dispatch.go(n: Nat, +cs: List<&2, T.Call>, +st: Two) -> Two:
   match n:
     case 0n: st
     case 1n+m:
       match cs:
         case Nil{}: st
-        case Call{kk, aa} <> t: exec.dispatch.go(m, t,
+        case T.Call{kk, aa} <> t: exec.dispatch.go(m, t,
           Bool.pick(Two, U32.is_eq(kk, CALL_CMD7()), Two{aa, Two.a(st)}, st))
 
 def layout_args.at(n: Nat, +sizes: List<&2, U32>, +at: U32, +base: U32, +acc: List<&2, U32>) -> List<&2, U32>:

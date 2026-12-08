@@ -10,6 +10,7 @@
 
 import Base
 import ./../tinybendygrad/runtime/ops_qcom.bend as P
+import ./../tinybendygrad/runtime/support/trace.bend as T
 import ./../tinybendygrad/helpers.bend as H
 
 def CP_REG_TO_MEM() -> U32: 62
@@ -58,14 +59,14 @@ def Pd.pvtmem(p: P.Pd) -> U32:
 # all is written once the refusal fires. `qc_rf_dim_hugels` is the fixture
 # that separates the TWO `any`s of :119: a local size over 1024 with a total
 # UNDER 65536 is ACCEPTED, and a "one dimension" transcription would refuse it.
-def Tr.refused(t: P.Tr) -> Bool:
+def Tr.refused(t: T.Tr) -> Bool:
   match t:
-    case P.Tr{calls, refused}: refused
+    case T.Tr{calls, next, refused, nth, at}: refused
 def rf.gpu_lt73(+g0: U32, +g1: U32) -> Bool: Bool.not(P.rf.gpu_ge73(g0, g1))
 def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
-def seen(t: P.Tr) -> U32: U32.from_nat(List.length(&2, P.Call, P.Tr.calls(t)))
+def seen(t: T.Tr) -> U32: T.Tr.len(t)
 def exec.of(+max_threads: U32, +gs: List<&2, U32>, +ls: List<&2, U32>, samp_cnt: U32,
-            tex_cnt: U32, ibo_cnt: U32, nir: Bool, refused: Bool) -> P.Tr:
+            tex_cnt: U32, ibo_cnt: U32, nir: Bool, refused: Bool) -> T.Tr:
   P.exec.of.at(P.rf.resources(max_threads, P.ls0(ls), P.ls1(ls), P.ls2(ls)), P.rf.dims(gs, ls),
              refused, samp_cnt, tex_cnt, ibo_cnt, nir, P.Tr.of())
 # :192 `self._cache_flush(write_back=True, invalidate=False, sync=False,
@@ -73,9 +74,9 @@ def exec.of(+max_threads: U32, +gs: List<&2, U32>, +ls: List<&2, U32>, samp_cnt:
 def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
 def t_refuse() -> IO(Unit):
   do IO<Unit>:
-    +r1 : P.Tr <- IO.pure(P.Tr, exec.of(63, [16, 1, 1], [64, 1, 1], 0, 0, 0, False{}, False{}))
-    +r2 : P.Tr <- IO.pure(P.Tr, exec.of(256, [64, 1, 1], [2048, 1, 1], 0, 0, 0, False{}, False{}))
-    +r3 : P.Tr <- IO.pure(P.Tr, exec.of(256, [1, 1, 1], [8, 1, 1], 0, 0, 0, False{}, False{}))
+    +r1 : T.Tr <- IO.pure(T.Tr, exec.of(63, [16, 1, 1], [64, 1, 1], 0, 0, 0, False{}, False{}))
+    +r2 : T.Tr <- IO.pure(T.Tr, exec.of(256, [64, 1, 1], [2048, 1, 1], 0, 0, 0, False{}, False{}))
+    +r3 : T.Tr <- IO.pure(T.Tr, exec.of(256, [1, 1, 1], [8, 1, 1], 0, 0, 0, False{}, False{}))
     urow("qc_rf_res_traces", seen(r1))
     urow("qc_rf_dim_traces", seen(r2))
     urow("qc_rf_ok_traces", seen(r3))
@@ -117,9 +118,9 @@ def t_refuse() -> IO(Unit):
 # a key does not grow the dict. `ce.put` is that assignment and the six
 # calls below go through it -- `qc_ck_len` is the row that says four programs
 # occupy four slots, not six.
-def Tr.kinds(+cs: List<&2, P.Call>) -> List<&2, U32>:
-  P.Tr.kinds.go(List.length(&2, P.Call, cs), cs, Nil{})
-def Ce.t(c: P.Ce) -> P.Tr:
+def Tr.kinds(+cs: List<&2, T.Call>) -> List<&2, U32>:
+  P.Tr.kinds.go(List.length(&2, T.Call, cs), cs, Nil{})
+def Ce.t(c: P.Ce) -> T.Tr:
   match c:
     case P.Ce{key, pd, buf, t}: t
 # ===========================================================================
@@ -131,8 +132,8 @@ def Ce.t(c: P.Ce) -> P.Tr:
 # the index of the FIRST entry whose key matches, or NO_ENTRY. The index is
 # carried as a Nat because `List.get` wants one, and `at` is the answer so far
 # so a match SHORT-CIRCUITS without a second scan.
-def Tr.count(k: U32, +cs: List<&2, P.Call>) -> U32:
-  P.Tr.count.go(List.length(&2, P.Call, cs), k, cs, 0)
+def Tr.count(k: U32, +cs: List<&2, T.Call>) -> U32:
+  T.Tr.count.go(List.length(&2, T.Call, cs), k, cs, 0)
 def qreg.of(r: String, +vs: List<&2, P.Fv>) -> U32:
   P.qreg.of.go2(List.length(&2, P.Fv, vs), 0, r, vs)
 # the bool form, so the `type(v) is bool` discriminator is not a call-site
@@ -141,8 +142,8 @@ def qreg.of(r: String, +vs: List<&2, P.Fv>) -> U32:
 # Python's PARAMETER order, so the fold and the flag list are in different
 # orders and the mapping is `ISSUE_AT`. `qc_flush_order_barrier` fails if that
 # mapping is the identity.
-def tr.seq(+steps: List<&2, P.Tr>) -> List<&2, P.Call>:
-  P.tr.seq.go(List.length(&2, P.Tr, steps), steps, Nil{})
+def tr.seq(+steps: List<&2, T.Tr>) -> List<&2, T.Call>:
+  P.tr.seq.go(List.length(&2, T.Tr, steps), steps, Nil{})
 # ===========================================================================
 # STAGE 3 -- `QCOMComputeQueue` (:55-204) and `QCOMDevice.__init__` (:314-345).
 #
@@ -230,7 +231,7 @@ def t_cache() -> IO(Unit):
     +es5 : List<&2, P.Ce> <- IO.pure(List<&2, P.Ce>, ce.put(a5, es4))
     +a6 : P.Ce <- IO.pure(P.Ce, qcom.get(100, [1, 2], 8, LIB_0(), 5, es5))
     +es6 : List<&2, P.Ce> <- IO.pure(List<&2, P.Ce>, ce.put(a6, es5))
-    +seq : List<&2, P.Call> <- IO.pure(List<&2, P.Call>, tr.seq([Ce.t(a1), Ce.t(a2), Ce.t(a3), Ce.t(a4), Ce.t(a5), Ce.t(a6)]))
+    +seq : List<&2, T.Call> <- IO.pure(List<&2, T.Call>, tr.seq([Ce.t(a1), Ce.t(a2), Ce.t(a3), Ce.t(a4), Ce.t(a5), Ce.t(a6)]))
     lrow("qc_ck_ckinds", Tr.kinds(seq))
     urow("qc_ck_nmint", Tr.count(3, seq))
     urow("qc_ck_npatch", Tr.count(1, seq))
@@ -239,13 +240,13 @@ def t_cache() -> IO(Unit):
     urow("qc_ck_len", ce.len(es6))
     urow("qc_ck_len_after_three", ce.len(es3))
     urow("qc_ck_len_grew_on_hit", ce.len(es4))
-    row("qc_ck_second_is_hit", U32.is_eq(Tr.count(0, P.Tr.calls(Ce.t(a2))), 0))
-    row("qc_ck_second_is_one_hit", U32.is_eq(Tr.count(2, P.Tr.calls(Ce.t(a2))), 1))
-    row("qc_ck_older_survives", U32.is_eq(Tr.count(0, P.Tr.calls(Ce.t(a4))), 0))
-    row("qc_ck_older_is_hit", U32.is_eq(Tr.count(2, P.Tr.calls(Ce.t(a4))), 1))
+    row("qc_ck_second_is_hit", U32.is_eq(Tr.count(0, T.Tr.calls(Ce.t(a2))), 0))
+    row("qc_ck_second_is_one_hit", U32.is_eq(Tr.count(2, T.Tr.calls(Ce.t(a2))), 1))
+    row("qc_ck_older_survives", U32.is_eq(Tr.count(0, T.Tr.calls(Ce.t(a4))), 0))
+    row("qc_ck_older_is_hit", U32.is_eq(Tr.count(2, T.Tr.calls(Ce.t(a4))), 1))
     row("qc_ck_older_same_buf", U32.is_eq(P.Ce.buf(a4), P.Ce.buf(a1)))
-    row("qc_ck_devs_splits", U32.is_eq(Tr.count(0, P.Tr.calls(Ce.t(a5))), 1))
-    row("qc_ck_devs_splits_pair", U32.is_eq(Tr.count(0, P.Tr.calls(Ce.t(a6))), 1))
+    row("qc_ck_devs_splits", U32.is_eq(Tr.count(0, T.Tr.calls(Ce.t(a5))), 1))
+    row("qc_ck_devs_splits_pair", U32.is_eq(Tr.count(0, T.Tr.calls(Ce.t(a6))), 1))
     row("qc_ck_key_eq", P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(100, [1])))
     row("qc_ck_key_ne_hash", Bool.not(P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(200, [1]))))
     row("qc_ck_key_ne_devs", Bool.not(P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(100, [2]))))
@@ -264,7 +265,7 @@ def t_cache() -> IO(Unit):
     urow("qc_ck_npad4", qcom.npad(4))
     # the buffer is as long as the PADDED image and its id is `next_num`, and
     # the three calls run in the order PARSE, MINT, PATCH.
-    lrow("qc_ck_first_trace", Tr.kinds(P.Tr.calls(Ce.t(a1))))
+    lrow("qc_ck_first_trace", Tr.kinds(T.Tr.calls(Ce.t(a1))))
     urow("qc_ck_first_buf", P.Ce.buf(a1))
     urow("qc_ck_second_buf", P.Ce.buf(a2))
     urow("qc_ck_third_buf", P.Ce.buf(a3))
@@ -938,8 +939,8 @@ def t_lib4() -> IO(Unit):
     urow("qc_const_alive_first_4", Bool.to_u32(P.const.alive(320, 416)))
     urow("qc_const_alive_last_4", Bool.to_u32(P.const.alive(400, 416)))
     urow("qc_const_alive_past_4", Bool.to_u32(P.const.alive(440, 416)))
-def exec.dispatch(+t: P.Tr) -> U32:
-  P.Two.b(P.exec.dispatch.go(List.length(&2, P.Call, P.Tr.calls(t)), P.Tr.calls(t), P.Two{0, 0}))
+def exec.dispatch(+t: T.Tr) -> U32:
+  P.Two.b(P.exec.dispatch.go(List.length(&2, T.Call, T.Tr.calls(t)), T.Tr.calls(t), P.Two{0, 0}))
 # THE LAST `cmd` that is NOT the trailing flush -- i.e. the DISPATCH. The two
 # readers differ by one position and `qc_exec_cl_last_cmd` beside
 # `qc_exec_cl_tail_cmd` is the pair that says so.
@@ -1215,8 +1216,8 @@ def LIB_3() -> List<&2, U32>:
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,]
-def Tr.args(k: U32, +cs: List<&2, P.Call>) -> List<&2, U32>:
-  P.Tr.args.go(List.length(&2, P.Call, cs), k, cs, Nil{})
+def Tr.args(k: U32, +cs: List<&2, T.Call>) -> List<&2, U32>:
+  T.Tr.args.go(List.length(&2, T.Call, cs), k, cs, Nil{})
 # the trace of a SEQUENCE of calls is the concatenation of their traces, in
 # call order, and it is built HERE rather than by a `Cc` machine so that there is
 # exactly ONE transcription of `qcom.get` in this file. A second fold that
@@ -1692,8 +1693,8 @@ def t_readlib() -> IO(Unit):
 # buffer is itemsize 1 and so counts ZERO words, not one -- `qc_qw_u8_u32`
 # is 1, not 2, and that is the row that says so. A bare int is one word
 # whatever its magnitude.
-def seq(+cs: List<&2, P.Call>, +pat: List<&2, P.Call>) -> Bool:
-  P.seq.has(List.length(&2, P.Call, cs), cs, pat, 0n)
+def seq(+cs: List<&2, T.Call>, +pat: List<&2, T.Call>) -> Bool:
+  P.seq.has(List.length(&2, T.Call, cs), cs, pat, 0n)
 # THE TAIL of an exec trace: the `CALL_CMD7` entries that come AFTER the last
 # `CALL_CMD4`, which is the dispatch itself. `qc_exec_cl_ends_runcl` and
 # `qc_exec_nir_ends_exec` read it, and it is the only way to say which FORK
@@ -1732,16 +1733,16 @@ def FLUSH_MEMSYNC_ONLY() -> List<&2, Bool>: [False{}, False{}, True{}, False{}]
 def flush.cnt(+which: U32) -> U32: P.flush.cnt.at(U32.to_nat(which))
 def t_flush() -> IO(Unit):
   do IO<Unit>:
-    lrow("qc_flush_kinds_none", Tr.kinds(P.Tr.calls(P.flush.of(FLUSH_NONE(), P.Tr.of()))))
-    lrow("qc_flush_kinds_wb", Tr.kinds(P.Tr.calls(P.flush.of(P.FLUSH_EXEC(), P.Tr.of()))))
-    lrow("qc_flush_kinds_barrier", Tr.kinds(P.Tr.calls(P.flush.of(FLUSH_BARRIER(), P.Tr.of()))))
-    lrow("qc_flush_kinds_sync", Tr.kinds(P.Tr.calls(P.flush.of(FLUSH_SYNC_ONLY(), P.Tr.of()))))
-    lrow("qc_flush_kinds_memsync", Tr.kinds(P.Tr.calls(P.flush.of(FLUSH_MEMSYNC_ONLY(), P.Tr.of()))))
-    urow("qc_flush_ops_barrier", Tr.count(P.CALL_CMD7(), P.Tr.calls(P.flush.of(FLUSH_BARRIER(), P.Tr.of()))))
-    urow("qc_flush_ops_wb", Tr.count(P.CALL_CMD7(), P.Tr.calls(P.flush.of(P.FLUSH_EXEC(), P.Tr.of()))))
-    urow("qc_flush_ops_none", Tr.count(P.CALL_CMD7(), P.Tr.calls(P.flush.of(FLUSH_NONE(), P.Tr.of()))))
-    lrow("qc_flush_ops_sync", Tr.args(P.CALL_CMD7(), P.Tr.calls(P.flush.of(FLUSH_SYNC_ONLY(), P.Tr.of()))))
-    lrow("qc_flush_ops_memsync", Tr.args(P.CALL_CMD7(), P.Tr.calls(P.flush.of(FLUSH_MEMSYNC_ONLY(), P.Tr.of()))))
+    lrow("qc_flush_kinds_none", Tr.kinds(T.Tr.calls(P.flush.of(FLUSH_NONE(), P.Tr.of()))))
+    lrow("qc_flush_kinds_wb", Tr.kinds(T.Tr.calls(P.flush.of(P.FLUSH_EXEC(), P.Tr.of()))))
+    lrow("qc_flush_kinds_barrier", Tr.kinds(T.Tr.calls(P.flush.of(FLUSH_BARRIER(), P.Tr.of()))))
+    lrow("qc_flush_kinds_sync", Tr.kinds(T.Tr.calls(P.flush.of(FLUSH_SYNC_ONLY(), P.Tr.of()))))
+    lrow("qc_flush_kinds_memsync", Tr.kinds(T.Tr.calls(P.flush.of(FLUSH_MEMSYNC_ONLY(), P.Tr.of()))))
+    urow("qc_flush_ops_barrier", Tr.count(P.CALL_CMD7(), T.Tr.calls(P.flush.of(FLUSH_BARRIER(), P.Tr.of()))))
+    urow("qc_flush_ops_wb", Tr.count(P.CALL_CMD7(), T.Tr.calls(P.flush.of(P.FLUSH_EXEC(), P.Tr.of()))))
+    urow("qc_flush_ops_none", Tr.count(P.CALL_CMD7(), T.Tr.calls(P.flush.of(FLUSH_NONE(), P.Tr.of()))))
+    lrow("qc_flush_ops_sync", Tr.args(P.CALL_CMD7(), T.Tr.calls(P.flush.of(FLUSH_SYNC_ONLY(), P.Tr.of()))))
+    lrow("qc_flush_ops_memsync", Tr.args(P.CALL_CMD7(), T.Tr.calls(P.flush.of(FLUSH_MEMSYNC_ONLY(), P.Tr.of()))))
     urow("qc_flush_write_back_words", flush.cnt(0))
     urow("qc_flush_others_words", flush.cnt(3))
     row("qc_flush_issue_not_param", Bool.not(P.u32_list_eq(P.ISSUE_AT(), FLAGS())))
@@ -1750,8 +1751,8 @@ def t_flush() -> IO(Unit):
 # the CL arm end to end (no samplers, no textures, no ibos, not NIR) and
 # `qc_exec_nir` is the NIR arm with all three counts non-zero; the two differ
 # only at the tail, which is what makes the pair worth printing.
-def exec.last_cmd(+t: P.Tr) -> U32:
-  P.exec.last_cmd.go(List.length(&2, P.Call, P.Tr.calls(t)), P.Tr.calls(t), 0)
+def exec.last_cmd(+t: T.Tr) -> U32:
+  P.exec.last_cmd.go(List.length(&2, T.Call, T.Tr.calls(t)), T.Tr.calls(t), 0)
 # THE DISPATCH, which is the last `cmd` BEFORE the trailing cache flush of :192.
 # A TWO-SLOT accumulator and not a filter on the opcode, because the flush's
 # opcode (CP_EVENT_WRITE) is ALSO `signal`'s opcode and a filter would be a
@@ -1759,16 +1760,16 @@ def exec.last_cmd(+t: P.Tr) -> U32:
 # `exec.dispatch` together are the pair that says the flush is the LAST cmd.
 def t_exec() -> IO(Unit):
   do IO<Unit>:
-    +cl : P.Tr <- IO.pure(P.Tr, exec.of(256, [16, 1, 1], [8, 1, 1], 0, 0, 0, False{}, False{}))
-    +full : P.Tr <- IO.pure(P.Tr, exec.of(256, [16, 1, 1], [8, 1, 1], 2, 1, 1, False{}, False{}))
-    +nir : P.Tr <- IO.pure(P.Tr, exec.of(256, [16, 1, 1], [8, 1, 1], 2, 1, 1, True{}, False{}))
-    lrow("qc_exec_cl_kinds", Tr.kinds(P.Tr.calls(cl)))
-    lrow("qc_exec_full_kinds", Tr.kinds(P.Tr.calls(full)))
-    lrow("qc_exec_nir_kinds", Tr.kinds(P.Tr.calls(nir)))
-    lrow("qc_exec_cl_regs", Tr.args(P.CALL_CMD4(), P.Tr.calls(cl)))
-    lrow("qc_exec_nir_regs", Tr.args(P.CALL_CMD4(), P.Tr.calls(nir)))
-    lrow("qc_exec_cl_cmds", Tr.args(P.CALL_CMD7(), P.Tr.calls(cl)))
-    lrow("qc_exec_nir_cmds", Tr.args(P.CALL_CMD7(), P.Tr.calls(nir)))
+    +cl : T.Tr <- IO.pure(T.Tr, exec.of(256, [16, 1, 1], [8, 1, 1], 0, 0, 0, False{}, False{}))
+    +full : T.Tr <- IO.pure(T.Tr, exec.of(256, [16, 1, 1], [8, 1, 1], 2, 1, 1, False{}, False{}))
+    +nir : T.Tr <- IO.pure(T.Tr, exec.of(256, [16, 1, 1], [8, 1, 1], 2, 1, 1, True{}, False{}))
+    lrow("qc_exec_cl_kinds", Tr.kinds(T.Tr.calls(cl)))
+    lrow("qc_exec_full_kinds", Tr.kinds(T.Tr.calls(full)))
+    lrow("qc_exec_nir_kinds", Tr.kinds(T.Tr.calls(nir)))
+    lrow("qc_exec_cl_regs", Tr.args(P.CALL_CMD4(), T.Tr.calls(cl)))
+    lrow("qc_exec_nir_regs", Tr.args(P.CALL_CMD4(), T.Tr.calls(nir)))
+    lrow("qc_exec_cl_cmds", Tr.args(P.CALL_CMD7(), T.Tr.calls(cl)))
+    lrow("qc_exec_nir_cmds", Tr.args(P.CALL_CMD7(), T.Tr.calls(nir)))
     urow("qc_exec_cl_n", seen(cl))
     urow("qc_exec_full_n", seen(full))
     urow("qc_exec_nir_n", seen(nir))
@@ -1786,28 +1787,28 @@ def t_exec() -> IO(Unit):
     # `Tr.kinds` is a SEQUENCE and these are SUBSEQUENCES, so the rows are
     # subsequence tests rather than equality. `qc_exec_nir_two_regs_at_end`
     # is the one that says the NIR tail is TWO calls and not three.
-    row("qc_exec_pre_first", seq(P.Tr.calls(nir), [P.Call{P.CALL_CMD7, 101}]))
-    row("qc_exec_ndrange_then_cntl0", seq(P.Tr.calls(nir),
-      [P.Call{P.CALL_CMD4, 47504}, P.Call{P.CALL_CMD4, 43440}]))
-    row("qc_exec_config_before_tail", seq(P.Tr.calls(nir),
-      [P.Call{P.CALL_CMD4, 43451}, P.Call{P.CALL_CMD4, 47511},
-       P.Call{P.CALL_CMD7, P.CP_EXEC_CS}]))
-    row("qc_exec_no_nir_tail_in_cl", Bool.not(seq(P.Tr.calls(cl), [P.Call{P.CALL_CMD7, P.CP_EXEC_CS}])))
-    row("qc_exec_nir_no_runcl", Bool.not(seq(P.Tr.calls(nir), [P.Call{P.CALL_CMD7, P.CP_RUN_OPENCL}])))
-    row("qc_exec_samp_base_present", seq(P.Tr.calls(full), [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}]))
-    row("qc_exec_tex_base_present", seq(P.Tr.calls(full), [P.Call{P.CALL_CMD4, 43494}]))
-    row("qc_exec_uav_base_present", seq(P.Tr.calls(full), [P.Call{P.CALL_CMD4, 43506}]))
-    row("qc_exec_cl_has_no_bases", Bool.not(seq(P.Tr.calls(cl),
-      [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}])))
-    row("qc_exec_border_color_after_sampler", seq(P.Tr.calls(full),
-      [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}, P.Call{P.CALL_CMD4, 45440}]))
-    row("qc_exec_no_border_without_sampler", Bool.not(seq(P.Tr.calls(cl),
-      [P.Call{P.CALL_CMD4, 45440}])))
-    urow("qc_exec_full_regs_n", U32.from_nat(List.length(&2, U32, Tr.args(P.CALL_CMD4(), P.Tr.calls(full)))))
-    urow("qc_exec_nir_regs_n", U32.from_nat(List.length(&2, U32, Tr.args(P.CALL_CMD4(), P.Tr.calls(nir)))))
+    row("qc_exec_pre_first", seq(T.Tr.calls(nir), [T.Call{P.CALL_CMD7, 101}]))
+    row("qc_exec_ndrange_then_cntl0", seq(T.Tr.calls(nir),
+      [T.Call{P.CALL_CMD4, 47504}, T.Call{P.CALL_CMD4, 43440}]))
+    row("qc_exec_config_before_tail", seq(T.Tr.calls(nir),
+      [T.Call{P.CALL_CMD4, 43451}, T.Call{P.CALL_CMD4, 47511},
+       T.Call{P.CALL_CMD7, P.CP_EXEC_CS}]))
+    row("qc_exec_no_nir_tail_in_cl", Bool.not(seq(T.Tr.calls(cl), [T.Call{P.CALL_CMD7, P.CP_EXEC_CS}])))
+    row("qc_exec_nir_no_runcl", Bool.not(seq(T.Tr.calls(nir), [T.Call{P.CALL_CMD7, P.CP_RUN_OPENCL}])))
+    row("qc_exec_samp_base_present", seq(T.Tr.calls(full), [T.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}]))
+    row("qc_exec_tex_base_present", seq(T.Tr.calls(full), [T.Call{P.CALL_CMD4, 43494}]))
+    row("qc_exec_uav_base_present", seq(T.Tr.calls(full), [T.Call{P.CALL_CMD4, 43506}]))
+    row("qc_exec_cl_has_no_bases", Bool.not(seq(T.Tr.calls(cl),
+      [T.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}])))
+    row("qc_exec_border_color_after_sampler", seq(T.Tr.calls(full),
+      [T.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}, T.Call{P.CALL_CMD4, 45440}]))
+    row("qc_exec_no_border_without_sampler", Bool.not(seq(T.Tr.calls(cl),
+      [T.Call{P.CALL_CMD4, 45440}])))
+    urow("qc_exec_full_regs_n", U32.from_nat(List.length(&2, U32, Tr.args(P.CALL_CMD4(), T.Tr.calls(full)))))
+    urow("qc_exec_nir_regs_n", U32.from_nat(List.length(&2, U32, Tr.args(P.CALL_CMD4(), T.Tr.calls(nir)))))
     # the trailing `self._cache_flush(True, False, False, False)` of :192
-    lrow("qc_exec_tail_flush", Tr.kinds(P.Tr.calls(P.exec.of3(0, 0, 0, False{}, P.exec.mid()))))
-    lrow("qc_exec_flush_only", Tr.kinds(P.Tr.calls(P.flush.of(P.FLUSH_EXEC(), P.Tr.of()))))
+    lrow("qc_exec_tail_flush", Tr.kinds(T.Tr.calls(P.exec.of3(0, 0, 0, False{}, P.exec.mid()))))
+    lrow("qc_exec_flush_only", Tr.kinds(T.Tr.calls(P.flush.of(P.FLUSH_EXEC(), P.Tr.of()))))
 # --- 18: THE FOUR REFUSALS, :79, :118, :120, :332 -----------------------
 # Every one of these is a TRUNCATION, not a flag: `Tr.emit` records nothing
 # once `refused` is set, so `qc_rf_res_traces=0` is the claim -- nothing at

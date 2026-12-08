@@ -28,9 +28,6 @@ def IFACE_KFD() -> U32: 0
 def IFACE_PCI() -> U32: 1
 def IFACE_USB() -> U32: 2
 def IFACE_MOCK() -> U32: 4
-type Tr is Data:
-  Tr{calls: List<&2, T.Call>, next: U32, refused: Bool, nth: U32, at: U32}
-
 type Pd is Data:
   Pd{desc_off: U32, entry_off: U32, rsrc1: U32, rsrc2: U32, rsrc3: U32,
      wave32: Bool, priv: U32, grp: U32, kaseg: U32, edp: U32, epsgpr: U32}
@@ -52,54 +49,21 @@ def A.k(a: A) -> U32:
 type Dev is Data:
   Dev{iface: U32, target: U32, t0: U32, t1: U32, t2: U32, xccs: U32,
       se_cnt: U32, cu_cnt: U32, waves_per_cu: U32, wave_cnt: U32,
-      max_copy_size: U32, is_aql: Bool, ver: U32, sdma: U32, t: Tr}
+      max_copy_size: U32, is_aql: Bool, ver: U32, sdma: U32, t: T.Tr}
 
-def Tr.of() -> Tr: Tr{Nil{}, 0, False{}, 0, 0}
+def Tr.of() -> T.Tr: T.Tr{Nil{}, 0, False{}, 0, 0}
 
-def Tr.calls(t: Tr) -> List<&2, T.Call>:
+def Tr.reset(t: T.Tr) -> T.Tr:
   match t:
-    case Tr{calls, next, refused, nth, at}: calls
+    case T.Tr{calls, next, refused, nth, at}: T.Tr{Nil{}, 0, False{}, nth, at}
 
-def Tr.next(t: Tr) -> U32:
+def Tr.refuse(t: T.Tr) -> T.Tr:
   match t:
-    case Tr{calls, next, refused, nth, at}: next
+    case T.Tr{calls, next, +refused, +nth, +at}:
+      T.Tr{Nil{}, 0, Bool.or(refused, U32.is_eq(U32.add(nth, 1), at)),
+           Bool.pick(U32, refused, nth, U32.add(nth, 1)), at}
 
-def Tr.refused(t: Tr) -> Bool:
-  match t:
-    case Tr{calls, next, refused, nth, at}: refused
-
-def Tr.fail_at(t: Tr, n: U32) -> Tr:
-  match t:
-    case Tr{calls, next, refused, nth, at}: Tr{calls, next, refused, nth, n}
-
-def Tr.reset(t: Tr) -> Tr:
-  match t:
-    case Tr{calls, next, refused, nth, at}: Tr{Nil{}, 0, False{}, nth, at}
-
-def Tr.here(t: Tr) -> U32: Tr.next(t)
-
-def Tr.emit.go(+refused: Bool, k: U32, arg: U32, +calls: List<&2, T.Call>,
-               +next: U32, nth: U32, at: U32) -> Tr:
-  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
-               List.append(&2, T.Call, calls, [T.Call{k, arg}])),
-     Bool.pick(U32, refused, next, U32.add(next, 1)), refused, nth, at}
-
-def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
-  match t:
-    case Tr{calls, next, refused, nth, at}:
-      Tr.emit.go(refused, k, arg, calls, next, nth, at)
-
-def Tr.refuse.go(+refused: Bool, +nth: U32, +at: U32) -> Tr:
-  Tr{Nil{}, 0, Bool.or(refused, U32.is_eq(U32.add(nth, 1), at)),
-     Bool.pick(U32, refused, nth, U32.add(nth, 1)), at}
-
-def Tr.refuse(t: Tr) -> Tr:
-  match t:
-    case Tr{calls, next, refused, nth, at}: Tr.refuse.go(refused, nth, at)
-
-def Tr.seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
-
-def Tr.seq(t: Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(Tr.calls(t), pat)
+def Tr.seq(t: T.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(T.Tr.calls(t), pat)
 
 def args.glob.go(n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -400,19 +364,19 @@ def CALL_ALLOC() -> U32: 7
 def CALL_FINI() -> U32: 9
 
 # the first five, before the arch is even known.
-def dev.head(t: Tr, iface: U32) -> Tr:
-  Tr.emit(CALL_SELECT(), iface, Tr.emit(CALL_OPEN(), 0,
-    Tr.emit(2, 0, Tr.emit(3, 0,
-    Tr.emit(4, 0, t)))))
+def dev.head(t: T.Tr, iface: U32) -> T.Tr:
+  T.Tr.emit(CALL_SELECT(), iface, T.Tr.emit(CALL_OPEN(), 0,
+    T.Tr.emit(2, 0, T.Tr.emit(3, 0,
+    T.Tr.emit(4, 0, t)))))
 
-def dev.imports.go(n: Nat, +id: U32, acc: Tr) -> Tr:
+def dev.imports.go(n: Nat, +id: U32, acc: T.Tr) -> T.Tr:
   match n:
     case 0n: acc
-    case 1n+m: dev.imports.go(m, id, Tr.emit(CALL_IMPORT(), id, acc))
+    case 1n+m: dev.imports.go(m, id, T.Tr.emit(CALL_IMPORT(), id, acc))
 
-def dev.imports(t: Tr) -> Tr: dev.imports.go(U32.to_nat(6), 0, t)
+def dev.imports(t: T.Tr) -> T.Tr: dev.imports.go(U32.to_nat(6), 0, t)
 
-def dev.tail(t: Tr, ring: U32, gart: U32) -> Tr:
-  Tr.emit(8, 0, Tr.emit(CALL_ALLOC(), gart,
-    Tr.emit(CALL_ALLOC(), ring, Tr.emit(6, 0, t))))
+def dev.tail(t: T.Tr, ring: U32, gart: U32) -> T.Tr:
+  T.Tr.emit(8, 0, T.Tr.emit(CALL_ALLOC(), gart,
+    T.Tr.emit(CALL_ALLOC(), ring, T.Tr.emit(6, 0, t))))
 

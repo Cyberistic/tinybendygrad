@@ -32,10 +32,7 @@ type DspBuf is Data:
          share_handle: U32, has_share: Bool}
 
 type Made is Data:
-  Made{buf: DspBuf, t: Tr}
-
-type Tr is Data:
-  Tr{calls: List<&2, T.Call>, next: U32, refused: Bool}
+  Made{buf: DspBuf, t: T.Tr}
 
 type Pra is Data:
   Pra{is_dma: Bool, pv: U32, len: U32, fd: U32}
@@ -101,32 +98,12 @@ def fx.g(dt: S.Dt, numel: U32) -> Param: Param{False{}, dt, numel}
 def fx.a(dt: S.Dt, numel: U32) -> Param: Param{True{}, dt, numel}
 
 def fx.bufs3() -> List<&2, U32>: [1, 2, 3]
-def Tr.calls(+t: Tr) -> List<&2, T.Call>:
-  match t:
-    case Tr{calls, next, refused}: calls
-
-def Tr.next(+t: Tr) -> U32:
-  match t:
-    case Tr{calls, next, refused}: next
-
-def Tr.reset(+t: Tr) -> Tr: Tr{Nil{}, Tr.next(t), False{}}
+def Tr.reset(+t: T.Tr) -> T.Tr: T.Tr{Nil{}, T.Tr.next(t), False{}, 0, 0}
 
 # :63 / :221 / :239 -- the refusal is decided before the call, so NOTHING is added.
-def Tr.refuse_now(+t: Tr) -> Tr:
+def Tr.refuse_now(+t: T.Tr) -> T.Tr:
   match t:
-    case Tr{+calls, next, +refused}: Tr{calls, next, True{}}
-
-def Tr.here(+t: Tr) -> U32: Tr.next(t)
-
-def Tr.emit.go(+refused: Bool, +calls: List<&2, T.Call>, +next: U32, k: U32,
-               arg: U32) -> Tr:
-  Tr{Bool.pick(List<&2, T.Call>, refused, calls,
-               List.append(&2, T.Call, calls, [T.Call{k, arg}])),
-     Bool.pick(U32, refused, next, U32.add(next, 1)), refused}
-
-def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
-  match t:
-    case Tr{+calls, next, +refused}: Tr.emit.go(refused, calls, next, k, arg)
+    case T.Tr{+calls, next, +refused, nth, at}: T.Tr{calls, next, True{}, nth, at}
 
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),
@@ -297,10 +274,10 @@ def prog.too_many(nbufs: U32) -> Bool: U32.is_ge(nbufs, 16)
 def prog.exec_sc(nbufs: U32) -> U32:
   rpc_sc(2, 2, 1, nbufs)
 
-def prog.call(over: Bool, +nbufs: U32, t: Tr) -> Tr:
+def prog.call(over: Bool, +nbufs: U32, t: T.Tr) -> T.Tr:
   match over:
     case True{}: Tr.refuse_now(t)
-    case False{}: Tr.emit(13, prog.exec_sc(nbufs), t)
+    case False{}: T.Tr.emit(13, prog.exec_sc(nbufs), t)
 
 def buf.of(id: U32, va: U32, size: U32, share_fd: U32, share_handle: U32,
            has_share: Bool) -> DspBuf:
@@ -320,15 +297,15 @@ def alloc.offset(+b: DspBuf, nsz: U32, +off: U32) -> DspBuf:
              share_fd, share_handle, has_share}
 
 def MAP_SHARED() -> U32: 1
-def alloc.alloc.mock(+nbytes: U32, +t: Tr) -> Made:
-  Made{buf.of(Tr.here(t), 0, nbytes, 0, 0, False{}),
-       Tr.emit(CALL_MMAP(), nbytes, t)}
+def alloc.alloc.mock(+nbytes: U32, +t: T.Tr) -> Made:
+  Made{buf.of(T.Tr.here(t), 0, nbytes, 0, 0, False{}),
+       T.Tr.emit(CALL_MMAP(), nbytes, t)}
 
-def alloc.alloc.real(+nbytes: U32, +t: Tr) -> Made:
-  Made{buf.of(Tr.here(t), 0, nbytes, 4294967295, 1, True{}),
-       Tr.emit(CALL_MMAP(), nbytes, Tr.emit(1, 1, Tr.emit(0, nbytes, t)))}
+def alloc.alloc.real(+nbytes: U32, +t: T.Tr) -> Made:
+  Made{buf.of(T.Tr.here(t), 0, nbytes, 4294967295, 1, True{}),
+       T.Tr.emit(CALL_MMAP(), nbytes, T.Tr.emit(1, 1, T.Tr.emit(0, nbytes, t)))}
 
-def alloc.alloc(nbytes: U32, mock: Bool, t: Tr) -> Made:
+def alloc.alloc(nbytes: U32, mock: Bool, t: T.Tr) -> Made:
   match mock:
     case True{}: alloc.alloc.mock(nbytes, t)
     case False{}: alloc.alloc.real(nbytes, t)
@@ -339,12 +316,12 @@ def alloc.free_calls(has_share: Bool, +nbytes: U32, handle: U32) -> List<&2, T.C
      T.Call{5, handle}],
     [T.Call{CALL_MMAP, nbytes}])
 
-def alloc.free.go(+cs: List<&2, T.Call>, t: Tr) -> Tr:
+def alloc.free.go(+cs: List<&2, T.Call>, t: T.Tr) -> T.Tr:
   match cs:
     case Nil{}: t
-    case c <> rest: alloc.free.go(rest, Tr.emit(T.Call.k(c), T.Call.arg(c), t))
+    case c <> rest: alloc.free.go(rest, T.Tr.emit(T.Call.k(c), T.Call.arg(c), t))
 
-def alloc.free(has_share: Bool, nbytes: U32, handle: U32, t: Tr) -> Tr:
+def alloc.free(has_share: Bool, nbytes: U32, handle: U32, t: T.Tr) -> T.Tr:
   alloc.free.go(alloc.free_calls(has_share, nbytes, handle), t)
 
 def entry.dma_slot(i: U32) -> U32: U32.add(i, U32.add(2, 1))
@@ -420,28 +397,28 @@ def dev.shell_spec() -> D.Bspec: D.Bspec{False{}, False{}, False{}, True{}, Fals
 def SC_STALE() -> U32: rpc_sc(2, 0, 0, 0)
 def SC_INIT_INVOKE() -> U32: rpc_sc(3, 0, 0, 0)
 
-def dev.init_dsp.fresh(+t: Tr) -> Tr: Tr.emit(CALL_RPC_INVOKE(), SC_INIT_INVOKE(), Tr.emit(CALL_RPC_INIT(), 1, Tr.emit(8, 3, Tr.emit(CALL_RPC_GETINFO(), 3, Tr.emit(CALL_ADSP_OPEN(), 0, t)))))
+def dev.init_dsp.fresh(+t: T.Tr) -> T.Tr: T.Tr.emit(CALL_RPC_INVOKE(), SC_INIT_INVOKE(), T.Tr.emit(CALL_RPC_INIT(), 1, T.Tr.emit(8, 3, T.Tr.emit(CALL_RPC_GETINFO(), 3, T.Tr.emit(CALL_ADSP_OPEN(), 0, t)))))
 
-def dev.init_dsp(have_fd: Bool, t: Tr) -> Tr:
+def dev.init_dsp(have_fd: Bool, t: T.Tr) -> T.Tr:
   match have_fd:
-    case True{}: dev.init_dsp.fresh((Tr.emit(CALL_OS_CLOSE(), 98, Tr.emit(CALL_RPC_INVOKE(), SC_STALE(), t))))
+    case True{}: dev.init_dsp.fresh((T.Tr.emit(CALL_OS_CLOSE(), 98, T.Tr.emit(CALL_RPC_INVOKE(), SC_STALE(), t))))
     case False{}: dev.init_dsp.fresh(t)
 
 def OPEN_LIB_NAMED_LEN() -> U32: U32.from_nat(String.length("file:///tinylib?entry&_modver=1.0&_dom=cdsp"))
 def dev.open_lib_sc() -> U32: rpc_sc(0, 2, 2, 0)
 
 # :146 `FASTRPC_IOCTL_INVOKE(self.rpc_fd, handle=0, sc=..., pra=pra)`.
-def dev.open_lib(+t: Tr) -> Tr: Tr.emit(12, dev.open_lib_sc(), t)
+def dev.open_lib(+t: T.Tr) -> T.Tr: T.Tr.emit(12, dev.open_lib_sc(), t)
 
 def dev.close_lib_sc() -> U32: rpc_sc(1, 1, 2, 0)
 
 # shape as device.py:271-276, which device.bend already ports as `D.alloc_try`.
-def exec_once(+sc: U32, fail: Bool, +t: Tr) -> Tr:
+def exec_once(+sc: U32, fail: Bool, +t: T.Tr) -> T.Tr:
   match fail:
     case True{}: dev.open_lib(t)
-    case False{}: Tr.emit(CALL_CLOSE_LIB(), dev.close_lib_sc(), (Tr.emit(CALL_RPC_INVOKE_ATTRS(), sc, dev.open_lib(t))))
+    case False{}: T.Tr.emit(CALL_CLOSE_LIB(), dev.close_lib_sc(), (T.Tr.emit(CALL_RPC_INVOKE_ATTRS(), sc, dev.open_lib(t))))
 
-def dev.exec_lib(+sc: U32, fail_first: Bool, fail_second: Bool, +t: Tr) -> Tr:
+def dev.exec_lib(+sc: U32, fail_first: Bool, fail_second: Bool, +t: T.Tr) -> T.Tr:
   match fail_first:
     case True{}: exec_once(sc, fail_second, dev.init_dsp(True{}, exec_once(sc, True{}, t)))
     case False{}: exec_once(sc, False{}, t)
