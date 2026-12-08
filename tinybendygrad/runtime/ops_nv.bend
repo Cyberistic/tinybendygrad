@@ -6,24 +6,11 @@ import ../LAWS/spec.bend as S
 import ../device.bend as D
 import ./support/trace.bend as T
 
-def CLASS_TURING_USERMODE() -> U32: 50273
-def CLASS_BLACKWELL_GPFIFO() -> U32: 51567
 def CLASS_AMPERE_COMPUTE_B() -> U32: 51136
-def CLASS_ADA_COMPUTE_A() -> U32: 51648
-def CLASS_BLACKWELL_COMPUTE_B() -> U32: 52928
-def CLASS_AMPERE_DMA_COPY_B() -> U32: 51125
-def CLASS_NVC9B0_VIDEO_DECODER() -> U32: 51632
-def CLASS_NVCFB0_VIDEO_DECODER() -> U32: 53168
-
 def QMD_VER3() -> U32: 3
 def QMD_VER5() -> U32: 5
-def NV01_DEVICE_0() -> U32: 3
-def NV20_SUBDEVICE_0() -> U32: 4
-def FERMI_VASPACE_A() -> U32: 6
 # :649-651 `_gpu_map_to_cpu`'s mmio size and `setup_usermode`'s.
 # MEASURED: ops_nv.py:545 is `map_bar(bar=0, fmt='I', off=0xbb0000, size=0x10000)`.
-def M_SEM_ADDR_LO() -> U32: 92
-def M_OFFSET_IN_UPPER() -> U32: 1024
 # :183 the one immediate operand of M_SEND_SIGNALING_PCAS2_B.
 # :214-215 the NVC9B0 control params values, and :213 the application id.
 # :299 the QMD's cwd_membar_type and :286 the QMD type.
@@ -33,8 +20,6 @@ def CALL_UVM() -> U32: 3
 def CALL_SUBMIT() -> U32: 6
 def CALL_MMAP() -> U32: 7
 def CALL_MUNMAP() -> U32: 8
-def CALL_PROF() -> U32: 9
-
 def va.low_size() -> H.I64: H.i64_of_hi_lo(16, 0)
 def va.low_base_osx() -> H.I64: H.i64_of_hi_lo(128, 0)
 def va.uvm_size() -> H.I64: H.i64_of_hi_lo(65535, 4294967295)
@@ -97,7 +82,6 @@ def Tr.raise(k: U32, arg: U32, t: Tr) -> Tr:
 # ===========================================================================
 
 
-def IFACE_NVK() -> U32: 1
 def IFACE_MOCK() -> U32: 3
 
 def dev.is_mock(iface: U32) -> Bool: U32.is_eq(iface, IFACE_MOCK())
@@ -128,11 +112,8 @@ def arch_low(+sm: U32) -> U32:
 # the HIGH digit: `(sm_version>>8)&0xff`.
 def arch_high(sm: U32) -> U32: U32.and(U32.shrn(sm, 8n), 255)
 
-def arch_of.at(a04: Bool, hi: U32, lo: U32) -> String:
-  Bool.pick(String, a04, "sm_120", String.concat(["sm_", U32.show(hi), U32.show(lo)]))
-
 def arch_of(+sm: U32) -> String:
-  arch_of.at(U32.is_eq(sm, 2564), arch_high(sm), arch_low(sm))
+  Bool.pick(String, U32.is_eq(sm, 2564), "sm_120", String.concat(["sm_", U32.show(arch_high(sm)), U32.show(arch_low(sm))]))
 
 def sass_of(+sm: U32) -> U32:
   U32.or(U32.shrn(U32.and(sm, 3840), 4n), U32.and(sm, 15))
@@ -143,39 +124,36 @@ def win_local() -> H.I64: H.i64_of_hi_lo(29331, 0)
 def iface.want(ix: U32) -> U32:
   match ix:
     case 1: 50785
-    case 2: CLASS_BLACKWELL_GPFIFO()
-    case 3: CLASS_BLACKWELL_COMPUTE_B()
+    case 2: 51567
+    case 3: 52928
     case 4: 51893
-    case 5: CLASS_NVCFB0_VIDEO_DECODER()
-    case 6: CLASS_TURING_USERMODE()
+    case 5: 53168
+    case 6: 50273
     case 7: 50543
     case 8: CLASS_AMPERE_COMPUTE_B()
-    case 9: CLASS_AMPERE_DMA_COPY_B()
-    case 10: CLASS_NVC9B0_VIDEO_DECODER()
+    case 9: 51125
+    case 10: 51632
     case _: 0
 
 def iface.alt(ix: U32) -> U32:
   match ix:
-    case 1: CLASS_TURING_USERMODE()
+    case 1: 50273
     case 2: 50543
     case 3: CLASS_AMPERE_COMPUTE_B()
-    case 4: CLASS_AMPERE_DMA_COPY_B()
-    case 5: CLASS_NVC9B0_VIDEO_DECODER()
+    case 4: 51125
+    case 5: 51632
     case 6: 50785
-    case 7: CLASS_BLACKWELL_GPFIFO()
-    case 8: CLASS_BLACKWELL_COMPUTE_B()
+    case 7: 51567
+    case 8: 52928
     case 9: 51893
-    case 10: CLASS_NVCFB0_VIDEO_DECODER()
+    case 10: 53168
     case _: 0
-
-def iface.mid(ix: U32) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(ix, 3), [CLASS_ADA_COMPUTE_A()], Nil{})
 
 def iface.ladder3(ix: U32, +tail: List<&2, U32>) -> List<&2, U32>:
   List.append(&2, U32, [iface.want(ix)], tail)
 
 def iface.ladder(+ix: U32) -> List<&2, U32>:
-  iface.ladder3(ix, List.append(&2, U32, iface.mid(ix), [iface.alt(ix)]))
+  iface.ladder3(ix, List.append(&2, U32, Bool.pick(List<&2, U32>, U32.is_eq(ix, 3), [51648], Nil{}), [iface.alt(ix)]))
 
 type Hav is Data:
   Hav{m: U32}
@@ -280,16 +258,16 @@ def dev.windows(d: Dev) -> Dev:
 
 def dev.init.at(sm: U32, +iface: U32, +peer: Bool, pma: Bool, +t0: Tr) -> Dev:
   d1 = dev.select(Dev{0, 0, 0, 0, 0, 0, iface, 0, pma, 0, t0}, iface)
-  d2 = dev.rm3(d1, 2, NV01_DEVICE_0(), NV20_SUBDEVICE_0(), 5)
-  d3 = dev.mmio(d2, CLASS_TURING_USERMODE())
+  d2 = dev.rm3(d1, 2, 3, 4, 5)
+  d3 = dev.mmio(d2, 50273)
   d4 = dev.boost(d3)
-  d5 = dev.vaspace(d4, FERMI_VASPACE_A())
+  d5 = dev.vaspace(d4, 6)
   d6 = dev.vm(d5, peer)
   d7 = dev.channels(d6, 7, 8)
   d8 = dev.query(d7, sm)
   +d9 : Dev = dev.windows(d8)
   Dev.at(d9, Tr.emit(CALL_ALLOC, 33758,
-    Tr.emit(CALL_PROF, 45772, Dev.tr(d9))))
+    Tr.emit(9, 45772, Dev.tr(d9))))
 
 def dev.init(sm: U32, iface: U32, peer: Bool, pma: Bool) -> Dev:
   dev.init.at(sm, iface, peer, pma, Tr.of())
@@ -327,10 +305,6 @@ def nvm.emit(subc: U32, mthd: U32, nvals: U32, typ: U32, ws: List<&2, U32>,
                   bad_at, seen)
 
 
-def FLD_SEM_PAYLOAD_SIZE() -> U32: 24
-def FLD_SEM_OPERATION() -> U32: 0
-def V_TRUE() -> U32: 1
-
 def flags.term(v: U32, lo: U32) -> U32: U32.shln(v, U32.to_nat(lo))
 
 def flags.or(a: U32, b: U32) -> U32: U32.or(a, b)
@@ -340,12 +314,12 @@ def flags.go(terms: List<&2, U32>, acc: U32) -> U32:
     case x <> t: flags.go(t, flags.or(acc, x))
 
 def flags.wait() -> U32:
-  flags.go([flags.term(1, FLD_SEM_PAYLOAD_SIZE()),
-            flags.term(3, FLD_SEM_OPERATION())], 0)
+  flags.go([flags.term(1, 24),
+            flags.term(3, 0)], 0)
 
 def flags.release(tstamp: U32) -> U32:
-  flags.go([flags.term(1, FLD_SEM_PAYLOAD_SIZE()),
-            flags.term(1, FLD_SEM_OPERATION()),
+  flags.go([flags.term(1, 24),
+            flags.term(1, 0),
             flags.term(1, 20),
             flags.term(tstamp, 25)], 0)
 
@@ -355,7 +329,7 @@ def flags.copy_dma() -> U32:
             flags.term(1, 8)], 0)
 
 def flags.dma_sem(typ: U32) -> U32:
-  flags.go([flags.term(V_TRUE(), 2),
+  flags.go([flags.term(1, 2),
             flags.term(typ, 3)], 0)
 
 def hilo.hi(x: H.I64) -> U32: H.hi32(x)
@@ -380,11 +354,8 @@ def NVALS_TWO_INT() -> List<&2, U32>: [1, 1]
 def NVALS_THREE_INT() -> List<&2, U32>: [1, 1, 1]
 
 def q.sem(addr: U32, value: U32, fl: U32, t: Tr) -> Tr:
-  nvm.emit(0, M_SEM_ADDR_LO(), nvm.words_of(NVALS_SEM()), NVM_TYP2(),
+  nvm.emit(0, 92, nvm.words_of(NVALS_SEM()), NVM_TYP2(),
            [addr, value, fl], t)
-
-def stamp.v(s: Bool) -> U32:
-  Bool.pick(U32, s, 1, 0)
 
 def q.nsi.at(stamp: Bool, t: Tr) -> Tr:
   match stamp:
@@ -393,7 +364,7 @@ def q.nsi.at(stamp: Bool, t: Tr) -> Tr:
                            NVM_TYP2(), [0], t)
 
 def q.release(addr: U32, value: U32, +stamp: Bool, t: Tr) -> Tr:
-  q.nsi.at(stamp, q.sem(addr, value, flags.release(stamp.v(stamp)), t))
+  q.nsi.at(stamp, q.sem(addr, value, flags.release(Bool.pick(U32, stamp, 1, 0)), t))
 
 type Rem is Data:
   Rem{r: U32}
@@ -410,7 +381,7 @@ def copy.step.of(sz: U32, off: U32) -> U32: copy.step(Rem{U32.sub(sz, off)})
 def copy.nsteps(sz: U32) -> U32: H.ceildiv_u32(sz, 2147483648)
 
 def cq.copy.step(sh: U32, sl: U32, dh: U32, dl: U32, len: U32, t: Tr) -> Tr:
-  t2 = nvm.emit(4, M_OFFSET_IN_UPPER(), nvm.words_of(NVALS_HILO4()), NVM_TYP2(),
+  t2 = nvm.emit(4, 1024, nvm.words_of(NVALS_HILO4()), NVM_TYP2(),
                 [sh, sl, dh, dl], t)
   t3 = nvm.emit(4, 1048, nvm.words_of(NVALS_ONE()), NVM_TYP2(),
                 [len], t2)
@@ -563,9 +534,6 @@ def smemcfg.cand(+shmem: U32) -> U32:
 def pd.smem_cfg(shmem: U32) -> U32: U32.add(U32.div(smemcfg.cand(shmem), 4096), 1)
 
 def RELOC_64() -> U32: 2
-def RELOC_32() -> U32: 56
-def RELOC_32_HI() -> U32: 57
-
 type Rl is Data:
   Rl{off: U32, sym: U32, isize: U32, shift: U32}
 
@@ -586,8 +554,8 @@ def reloc.claims(+typ: U32, arm: U32) -> Bool: U32.is_eq(typ, arm)
 
 def pd.reloc_kind(+typ: U32) -> U32:
   Bool.pick(U32, reloc.claims(typ, RELOC_64()), RELOC_64(),
-    Bool.pick(U32, reloc.claims(typ, RELOC_32()), RELOC_32(),
-      Bool.pick(U32, reloc.claims(typ, RELOC_32_HI()), RELOC_32_HI(), 0)))
+    Bool.pick(U32, reloc.claims(typ, 56), 56,
+      Bool.pick(U32, reloc.claims(typ, 57), 57, 0)))
 
 def pd.reloc.off(+a: U32, kind: U32) -> U32:
   Bool.pick(U32, U32.is_eq(kind, RELOC_64()), a, U32.add(a, 4))
@@ -596,7 +564,7 @@ def pd.reloc.isize(kind: U32) -> U32:
   Bool.pick(U32, U32.is_eq(kind, RELOC_64()), W64(), W32())
 
 def pd.reloc.shift(kind: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(kind, RELOC_32_HI()), 32, 0)
+  Bool.pick(U32, U32.is_eq(kind, 57), 32, 0)
 
 type Rf is Data:
   Rf{rs: List<&2, Rl>, refused: Bool}
@@ -675,18 +643,12 @@ def cq.pm.at(pma: Bool, t: Tr) -> Tr:
     case True{}: nvm.emit(1, 320, nvm.words_of(NVALS_ONE()), NVM_TYP2(), [0], t)
     case False{}: t
 
-def cq.pcas.at(qmd_addr_hi: U32, t: Tr) -> Tr:
-  nvm.emit(1, 692, nvm.words_of(NVALS_ONE()), NVM_TYP2(), [qmd_addr_hi], t)
-
 def cq.pcas2.at(pcas2: U32, t: Tr) -> Tr:
   nvm.emit(1, 704, nvm.words_of(NVALS_ONE()), NVM_TYP2(),
            [pcas2], t)
 
-def cq.exec.open(pma: Bool, qmd_addr_hi: U32, pcas2: U32, t: Tr) -> Tr:
-  cq.pcas2.at(pcas2, cq.pcas.at(qmd_addr_hi, cq.pm.at(pma, t)))
-
 def cq.exec.at(prev: Bool, pma: Bool, qmd_addr_hi: U32, pcas2: U32, +t: Tr) -> Tr:
-  Bool.pick(Tr, prev, t, cq.exec.open(pma, qmd_addr_hi, pcas2, t))
+  Bool.pick(Tr, prev, t, cq.pcas2.at(pcas2, nvm.emit(1, 692, nvm.words_of(NVALS_ONE()), NVM_TYP2(), [qmd_addr_hi], cq.pm.at(pma, t))))
 
 def cq.exec(prev: Bool, pma: Bool, qmd_addr_hi: U32, pcas2: U32, t: Tr) -> Tr:
   cq.exec.at(prev, pma, qmd_addr_hi, pcas2, t)
@@ -789,13 +751,8 @@ def dev.vid_ok(viddec: U32) -> Bool: Bool.not(U32.is_zero(viddec))
 
 def vid64(n: U32) -> U32: H.round_up_u32(n, 64)
 
-def iface.unknown() -> String: "Unknown error"
-
-def iface.err_str.at(+status: U32, +name: String) -> String:
-  String.concat([U32.show(status), ": ", name])
-
 def iface.err_str_of(status: U32, name: String) -> String:
-  iface.err_str.at(status, name)
+  String.concat([U32.show(status), ": ", name])
 
 def to_name.join.parts(parts: List<&2, String>, +acc: List<&2, String>) -> String:
   match parts:

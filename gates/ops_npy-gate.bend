@@ -67,7 +67,7 @@ def t_alloc() -> IO(Unit):
     # THE MATCHER PINS ITSELF FIRST, because the eleven order rows below are
     # worth nothing if it answers True to everything.
     row("npy_has_rejects_reverse", Bool.not(seq(t, [T.Call{P.CALL_MVIEW, 12}, T.Call{P.CALL_MMAP, 12}])))
-    row("npy_has_rejects_absent", Bool.not(seq(t, [T.Call{P.CALL_SYNC, 0}])))
+    row("npy_has_rejects_absent", Bool.not(seq(t, [T.Call{0, 0}])))
     row("npy_alloc_order", seq(t, [T.Call{P.CALL_MMAP, 12}, T.Call{P.CALL_MVIEW, 12}]))
     lrow("npy_alloc_args", T.Tr.args(P.CALL_MMAP(), P.Tr.calls(t)))
     lrow("npy_alloc_views", T.Tr.args(P.CALL_MVIEW(), P.Tr.calls(t)))
@@ -90,11 +90,11 @@ def t_copy() -> IO(Unit):
   do IO<Unit>:
     +ti : P.Tr <- IO.pure(P.Tr, P.npy.copyin(12, P.Tr.of()))
     +to : P.Tr <- IO.pure(P.Tr, P.npy.copyout(12, P.Tr.of()))
-    row("npy_copyin_sync_first", seq(ti, [T.Call{P.CALL_SYNC, 0}, T.Call{P.CALL_MVIEW, 12},
+    row("npy_copyin_sync_first", seq(ti, [T.Call{0, 0}, T.Call{P.CALL_MVIEW, 12},
                                           T.Call{P.CALL_MVWRITE, 12}]))
-    row("npy_copyin_sync_not_last", Bool.not(seq(ti, [T.Call{P.CALL_MVIEW, 12}, T.Call{P.CALL_SYNC, 0}])))
+    row("npy_copyin_sync_not_last", Bool.not(seq(ti, [T.Call{P.CALL_MVIEW, 12}, T.Call{0, 0}])))
     row("npy_copyin_no_mmap", Bool.not(seq(ti, [T.Call{P.CALL_MMAP, 12}])))
-    row("npy_copyout_sync_first", seq(to, [T.Call{P.CALL_SYNC, 0}, T.Call{P.CALL_MVIEW, 12},
+    row("npy_copyout_sync_first", seq(to, [T.Call{0, 0}, T.Call{P.CALL_MVIEW, 12},
                                            T.Call{P.CALL_MVWRITE, 12}]))
     # device.py:315-318: the two bodies differ only in WHICH length they use
     # (`src.nbytes` against `dest.nbytes`) and the trace cannot tell them apart,
@@ -111,7 +111,7 @@ def t_copy() -> IO(Unit):
     +s : P.Tr <- IO.pure(P.Tr, P.npy.copyin(5, P.Tr.of()))
     lrow("npy_copyin_short", T.Tr.args(P.CALL_MVWRITE(), P.Tr.calls(s)))
     row("npy_copyin_view_short", P.u32_list_eq(T.Tr.args(P.CALL_MVIEW(), P.Tr.calls(s)), [5]))
-    urow("npy_copyin_sync_n", T.Tr.count(P.CALL_SYNC(), P.Tr.calls(s)))
+    urow("npy_copyin_sync_n", T.Tr.count(0, P.Tr.calls(s)))
 
 # --- 5: the two REFUSALS, device.py:270 and :328 -----------------------------
 def t_refuse() -> IO(Unit):
@@ -127,8 +127,8 @@ def t_refuse() -> IO(Unit):
     srow("npy_alloc0_msg", P.npy.alloc_msg(0))
     srow("npy_alloc1_msg", P.npy.alloc_msg(1))
     # :328 -- the host guard. MEASURED against `map_ok`'s two tags.
-    +g : P.Tr <- IO.pure(P.Tr, P.npy.map(P.HOST_CPU(), P.HOST_CPU(), P.Tr.of()))
-    +b : P.Tr <- IO.pure(P.Tr, P.npy.map(2, P.HOST_CPU(), P.Tr.of()))
+    +g : P.Tr <- IO.pure(P.Tr, P.npy.map(1, 1, P.Tr.of()))
+    +b : P.Tr <- IO.pure(P.Tr, P.npy.map(2, 1, P.Tr.of()))
     urow("npy_map_ok_n", P.Tr.ncalls(g))
     row("npy_map_ok_not_refused", Bool.not(P.Tr.refused(g)))
     urow("npy_map_bad_n", P.Tr.ncalls(b))
@@ -136,8 +136,8 @@ def t_refuse() -> IO(Unit):
     row("npy_map_bad_order", seq(b, [T.Call{P.CALL_REFUSE, P.REFUSE_MAP()}]))
     row("npy_map_bad_is_alloc_refuse", Bool.not(seq(b, [T.Call{P.CALL_REFUSE, 0}])))
     srow("npy_map_bad_msg", P.MSG_MAP("NPY"))
-    row("npy_map_ok_same", D.map_ok(P.HOST_CPU(), P.HOST_CPU()))
-    row("npy_map_ok_diff", Bool.not(D.map_ok(2, P.HOST_CPU())))
+    row("npy_map_ok_same", D.map_ok(1, 1))
+    row("npy_map_ok_diff", Bool.not(D.map_ok(2, 1)))
     urow("npy_refuse_n_alloc", T.Tr.count(P.CALL_REFUSE(), P.Tr.calls(z)))
     urow("npy_refuse_n_map", T.Tr.count(P.CALL_REFUSE(), P.Tr.calls(b)))
     # neither refusal is ever nested inside another, so the `+refused` on

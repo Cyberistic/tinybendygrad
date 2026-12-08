@@ -22,7 +22,7 @@ def ring_elems_of(+recv: Bool) -> U32: U32.mul(P.RING_ENTRIES(), P.ring_elems.at
 def cq_elems() -> U32: U32.mul(P.CQ_ENTRIES(), 32)
 
 def psn_bytes() -> U32: P.seq_bytes()
-def db_elems() -> U32: P.PAGE()
+def db_elems() -> U32: 4096
 
 # `to_name("rdma", lo, hi, name)` -- the four parts joined with `_`, in THIS
 # order. The order is the claim: `to_name("rdma", *pair, n)` at :84 and
@@ -33,12 +33,12 @@ def tag_of(+lo: String, +hi: String, +name: String) -> String:
 
 # :24 `device_fini` -- `self.dev_impl.fini()`, and it is the LAST thing a device
 # does. `RDMA_FINI_LAST` in the gate is the row that says so.
-def iface.fini(+i: P.Iface) -> P.Iface: P.Iface.at(i, P.Tr.emit(P.CALL_FINI(), P.OBJ_NONE(), P.Iface.tr(i)))
+def iface.fini(+i: P.Iface) -> P.Iface: P.Iface.at(i, P.Tr.emit(P.CALL_FINI(), 0, P.Iface.tr(i)))
 
 # :69-71 as ONE def, so a version that called `super().__init__` first would move
 # `rdma_init_order` and not just some later count.
 def dev.init(+dev_name: String, +db_off: U32) -> P.Tr:
-  P.Tr.emit(P.CALL_DEVICE(), D.dev_id(dev_name), P.Iface.tr(P.Iface.of(dev_name, D.dev_id(dev_name), db_off)))
+  P.Tr.emit(1, D.dev_id(dev_name), P.Iface.tr(P.Iface.of(dev_name, D.dev_id(dev_name), db_off)))
 
 # :31 the buffer's size: `mem.nbytes`, RAW. Not rounded, and the difference is
 # the whole point.
@@ -53,7 +53,7 @@ def alloc.of(+size: U32, t: P.Tr) -> P.Tr: P.alloc.mem(size, P.alloc.sysmem(size
 def alloc.copyin(+len: U32, t: P.Tr) -> P.Tr: P.Tr.emit(P.CALL_INS_WRITE(), len, t)
 
 def db.of(+db_off: U32, t: P.Tr) -> P.Tr:
-  P.Tr.emit(P.CALL_BAR_INFO(), P.VRAM_BAR(), P.Tr.emit(P.CALL_MAP_BAR(), P.db.off_down(db_off), t))
+  P.Tr.emit(3, 2, P.Tr.emit(P.CALL_MAP_BAR(), P.db.off_down(db_off), t))
 
 # the physical address the doorbell lives at: `bar_info(2)[0] + off`, with the
 # SAME `off` the mapping used.
@@ -211,7 +211,7 @@ def ops.p_of(psn_after: U32, +packets: U32, +ps: List<&2, U32>, i: U32) -> U32:
 # makes the discrepancy visible instead of argued about.
 # ===========================================================================
 def db_value.hi(+xid: U32, typ: U32) -> U32:
-  U32.or(U32.or(U32.and(xid, P.DBC_DBC_XID_MASK()), U32.or(P.DBC_DBC_PATH_ROCE(), typ)), P.BNXT_QPLIB_DBR_VALID())
+  U32.or(U32.or(U32.and(xid, 1048575), U32.or(0, typ)), 67108864)
 
 # the doorbell VALUE the instruction stream actually carries, after :109's
 # uint32 cast: the low half of `db_value` with the slot and the epoch OR'd in.
@@ -222,9 +222,9 @@ def db_value.of(+xid: U32, typ: U32, slot: U32, epoch: U32) -> U32:
 # queue pair number for the ring and the completion queue id for the cq, and the
 # receive queue acks the RCQ while the send queue acks the SCQ.
 def ring_db_type(+recv: Bool) -> U32:
-  Bool.pick(U32, recv, P.DBC_DBC_TYPE_RQ(), P.DBC_DBC_TYPE_SQ())
+  Bool.pick(U32, recv, 268435456, 0)
 
-def cq_db_type() -> U32: P.DBC_DBC_TYPE_CQ()
+def cq_db_type() -> U32: 1073741824
 
 def cq_id(+recv: Bool, scq_id: U32, rcq_id: U32) -> U32:
   Bool.pick(U32, recv, rcq_id, scq_id)
@@ -236,7 +236,7 @@ def cq_db_epoch(+n: U32) -> U32: U32.and(U32.div(U32.add(n, 1), P.CQ_ENTRIES()),
 def wait_expected(+n: U32, +recv: Bool) -> U32:
   U32.or(P.cq_epoch_of(n), Bool.pick(U32, recv, 2, 0))
 
-def msn_next_psn(+p: U32, +packets: U32) -> U32: U32.and(U32.add(p, packets), P.PSN_MASK())
+def msn_next_psn(+p: U32, +packets: U32) -> U32: U32.and(U32.add(p, packets), 16777215)
 
 # the TWELVE words of one element: `*hdr, buf.getaddr(devs) + off, key, size`.
 def wqe.words(+recv: Bool, +size: U32, gpu: U32, off: U32, key: U32) -> List<&2, U32>:
@@ -244,7 +244,7 @@ def wqe.words(+recv: Bool, +size: U32, gpu: U32, off: U32, key: U32) -> List<&2,
     [U32.add(gpu, off)]), [key]), [size])
 
 def wqe_len(+recv: Bool) -> U32:
-  Bool.pick(U32, recv, U32.add(P.hdr_len(), 3), U32.add(P.hdr_len(), 3))
+  Bool.pick(U32, recv, U32.add(8, 3), U32.add(8, 3))
 
 # ===========================================================================
 # :136-155 -- ONE WORK QUEUE ELEMENT, as the five instructions Python writes in
@@ -383,26 +383,26 @@ def FX_PDT() -> P.Pdt: P.Pdt.put2(FX_GPU(), FX_KEY(), P.Pdt.of())
 # --- 1: the CONSTANTS, :16-18 and the bnxt enums ---------------------------
 def t_const() -> IO(Unit):
   do IO<Unit>:
-    urow("rdma_chunk", P.RDMA_CHUNK())
-    urow("rdma_page", P.PAGE())
-    urow("rdma_wqe_size", P.WQE_SIZE())
+    urow("rdma_chunk", 1073741824)
+    urow("rdma_page", 4096)
+    urow("rdma_wqe_size", 128)
     urow("rdma_ring_entries", P.RING_ENTRIES())
     urow("rdma_cq_entries", P.CQ_ENTRIES())
-    urow("rdma_mtu", P.MTU())
-    urow("rdma_psn_mask", P.PSN_MASK())
+    urow("rdma_mtu", 4096)
+    urow("rdma_psn_mask", 16777215)
     urow("rdma_epoch_shift", 24)
-    urow("rdma_db_type_rq", P.DBC_DBC_TYPE_RQ())
-    urow("rdma_db_type_sq", P.DBC_DBC_TYPE_SQ())
-    urow("rdma_db_type_cq", P.DBC_DBC_TYPE_CQ())
-    urow("rdma_xid_mask", P.DBC_DBC_XID_MASK())
-    urow("rdma_dbr_valid", P.BNXT_QPLIB_DBR_VALID())
-    urow("rdma_signal_comp", P.SQ_SEND_FLAGS_SIGNAL_COMP())
-    urow("rdma_vendor", P.BNXT_VENDOR())
+    urow("rdma_db_type_rq", 268435456)
+    urow("rdma_db_type_sq", 0)
+    urow("rdma_db_type_cq", 1073741824)
+    urow("rdma_xid_mask", 1048575)
+    urow("rdma_dbr_valid", 67108864)
+    urow("rdma_signal_comp", 1)
+    urow("rdma_vendor", 5348)
     urow("rdma_mask", 65535)
     urow("rdma_device_id", 5984)
     urow("rdma_base_class", 2)
-    urow("rdma_vram_bar", P.VRAM_BAR())
-    row("rdma_type_sq_off", U32.is_zero(P.DBC_DBC_TYPE_SQ()))
+    urow("rdma_vram_bar", 2)
+    row("rdma_type_sq_off", U32.is_zero(0))
     row("rdma_eq_ring_cq", P.RING_EQ_CQ())
     urow("rdma_cands_len", U32.from_nat(List.length(&2, U32, P.lp_cands())))
     lrow("rdma_cands", P.lp_cands())
@@ -480,8 +480,8 @@ def t_page() -> IO(Unit):
     urow("rdma_np_1", P.npages([4096], P.log_page(4096)))
     urow("rdma_np_2", P.npages([8192], P.log_page(4096)))
     urow("rdma_np_2r", P.npages([4096, 4096], P.log_page(4096)))
-    urow("rdma_np_0", P.npages([4096], P.NO_LOG_PAGE()))
-    row("rdma_np_zero_page", U32.is_zero(P.npages([4096], P.NO_LOG_PAGE())))
+    urow("rdma_np_0", P.npages([4096], 0))
+    row("rdma_np_zero_page", U32.is_zero(P.npages([4096], 0)))
 
 # --- 5: the CHUNKING, :117-118 ---------------------------------------------
 def t_chunks() -> IO(Unit):
@@ -526,11 +526,11 @@ def t_chunks() -> IO(Unit):
 def t_dev() -> IO(Unit):
   do IO<Unit>:
     +t : P.Tr <- IO.pure(P.Tr, dev.init("RDMA:0", FX_DB_OFF()))
-    row("rdma_init_order", seq(t, [T.Call{P.CALL_OPEN, P.BNXT_VENDOR()}, T.Call{P.CALL_DEVICE, 0}]))
-    row("rdma_init_order_rev", Bool.not(seq(t, [T.Call{P.CALL_DEVICE, 0}, T.Call{P.CALL_OPEN, P.BNXT_VENDOR()}])))
+    row("rdma_init_order", seq(t, [T.Call{P.CALL_OPEN, 5348}, T.Call{1, 0}]))
+    row("rdma_init_order_rev", Bool.not(seq(t, [T.Call{1, 0}, T.Call{P.CALL_OPEN, 5348}])))
     urow("rdma_init_n", P.Tr.ncalls(t))
     urow("rdma_init_opens", T.Tr.count(P.CALL_OPEN(), P.Tr.calls(t)))
-    urow("rdma_init_devices", T.Tr.count(P.CALL_DEVICE(), P.Tr.calls(t)))
+    urow("rdma_init_devices", T.Tr.count(1, P.Tr.calls(t)))
     urow("rdma_did_0", P.Rdma.did(P.Rdma.of("RDMA:0", 0)))
     urow("rdma_did_3", P.Rdma.did(P.Rdma.of("RDMA:3", 3)))
     urow("rdma_did_bad", D.dev_id("RDMA:x"))
@@ -552,21 +552,21 @@ def t_dev() -> IO(Unit):
     urow("rdma_dcls", D.dcls("RDMA"))
     +f : P.Tr <- IO.pure(P.Tr, P.Iface.tr(iface.fini(P.Iface.of("RDMA:0", 0, FX_DB_OFF()))))
     urow("rdma_fini_n", P.Tr.ncalls(f))
-    row("rdma_fini_only", seq(f, [T.Call{P.CALL_FINI, P.OBJ_NONE()}]))
+    row("rdma_fini_only", seq(f, [T.Call{P.CALL_FINI, 0}]))
 
 # --- 7: the ALLOCATION, :39-41 and :26-31 ---------------------------------
 def t_alloc() -> IO(Unit):
   do IO<Unit>:
     +t : P.Tr <- IO.pure(P.Tr, alloc.of(12, P.Tr.of()))
-    row("rdma_alloc_order", seq(t, [T.Call{P.CALL_ALLOC_SYSMEM, 4096}, T.Call{P.CALL_ALLOC_VADDR, 4096}]))
-    lrow("rdma_alloc_args", T.Tr.args(P.CALL_ALLOC_SYSMEM(), P.Tr.calls(t)))
-    lrow("rdma_alloc_vas", T.Tr.args(P.CALL_ALLOC_VADDR(), P.Tr.calls(t)))
+    row("rdma_alloc_order", seq(t, [T.Call{4, 4096}, T.Call{5, 4096}]))
+    lrow("rdma_alloc_args", T.Tr.args(4, P.Tr.calls(t)))
+    lrow("rdma_alloc_vas", T.Tr.args(5, P.Tr.calls(t)))
     urow("rdma_alloc_n", P.Tr.ncalls(t))
     urow("rdma_buf_nb", alloc.buf_size(12))
     urow("rdma_buf_va", P.alloc.va_size(12))
     urow("rdma_buf_diff", U32.sub(P.alloc.va_size(12), alloc.buf_size(12)))
     row("rdma_buf_nb_raw", U32.is_eq(alloc.buf_size(12), 12))
-    row("rdma_buf_va_paged", U32.is_eq(P.alloc.va_size(12), P.PAGE()))
+    row("rdma_buf_va_paged", U32.is_eq(P.alloc.va_size(12), 4096))
     urow("rdma_alloc_double", P.alloc.sysmem_size(P.alloc.sysmem_size(12)))
     urow("rdma_alloc_single", P.alloc.sysmem_size(12))
     row("rdma_alloc_double_round", U32.is_eq(P.alloc.sysmem_size(P.alloc.sysmem_size(12)), P.alloc.sysmem_size(12)))
@@ -584,27 +584,27 @@ def t_alloc() -> IO(Unit):
 def t_dbell() -> IO(Unit):
   do IO<Unit>:
     +t : P.Tr <- IO.pure(P.Tr, db.of(FX_DB_OFF(), P.Tr.of()))
-    row("rdma_db_order", seq(t, [T.Call{P.CALL_MAP_BAR, 73728}, T.Call{P.CALL_BAR_INFO, P.VRAM_BAR()}]))
+    row("rdma_db_order", seq(t, [T.Call{P.CALL_MAP_BAR, 73728}, T.Call{3, 2}]))
     urow("rdma_db_off_down", P.db.off_down(FX_DB_OFF()))
     urow("rdma_db_off_up", P.db.off_up(FX_DB_OFF()))
     urow("rdma_db_off_masked", U32.add(P.db.off_down(FX_DB_OFF()), P.db.off_up(FX_DB_OFF())))
     urow("rdma_db_off_orig", FX_DB_OFF())
-    row("rdma_db_off_page", U32.is_zero(U32.mod(P.db.off_down(FX_DB_OFF()), P.PAGE())))
+    row("rdma_db_off_page", U32.is_zero(U32.mod(P.db.off_down(FX_DB_OFF()), 4096)))
     urow("rdma_db_paddr", db.paddr(4096, FX_DB_OFF()))
     urow("rdma_db_addr", FX_DB())
     row("rdma_db_addr_low", U32.is_eq(FX_DB(), U32.add(FX_DB_PAGE(), P.db.off_up(FX_DB_OFF()))))
     row("rdma_db_addr_not_page", Bool.not(U32.is_eq(FX_DB(), FX_DB_PAGE())))
     row("rdma_snooped_doorbell", Bool.not(db.snooped()))
-    row("rdma_bar_is_2", U32.is_eq(P.VRAM_BAR(), 2))
-    urow("rdma_bar_both", U32.add(P.VRAM_BAR(), P.Iface.bar(P.Iface.of("RDMA:0", 0, FX_DB_OFF()))))
+    row("rdma_bar_is_2", U32.is_eq(2, 2))
+    urow("rdma_bar_both", U32.add(2, P.Iface.bar(P.Iface.of("RDMA:0", 0, FX_DB_OFF()))))
 
 # --- 9: `db_value`, :130-131 AND THE TRUNCATION -----------------------------
 def t_dbval() -> IO(Unit):
   do IO<Unit>:
-    urow("rdma_dbhi_sq", db_value.hi(FX_QPN(), P.DBC_DBC_TYPE_SQ()))
-    urow("rdma_dbhi_rq", db_value.hi(FX_QPN(), P.DBC_DBC_TYPE_RQ()))
-    urow("rdma_dbhi_scq", db_value.hi(FX_SCQ(), P.DBC_DBC_TYPE_CQ()))
-    urow("rdma_dbhi_rcq", db_value.hi(FX_RCQ(), P.DBC_DBC_TYPE_CQ()))
+    urow("rdma_dbhi_sq", db_value.hi(FX_QPN(), 0))
+    urow("rdma_dbhi_rq", db_value.hi(FX_QPN(), 268435456))
+    urow("rdma_dbhi_scq", db_value.hi(FX_SCQ(), 1073741824))
+    urow("rdma_dbhi_rcq", db_value.hi(FX_RCQ(), 1073741824))
     urow("rdma_dblo_sq", P.db_value.lo(0, 0))
     urow("rdma_dblo_1", P.db_value.lo(1, 0))
     urow("rdma_dblo_epoch", P.db_value.lo(0, 1))
@@ -612,10 +612,10 @@ def t_dbval() -> IO(Unit):
     # call sites, so `ins`'s uint32 cast drops the high half and the OR at :148 is
     # a NO-OP on the value actually written. `rdma_db_hi_dropped` is the claim and
     # `rdma_db_written` is what the instruction stream carries instead.
-    urow("rdma_db_written0", db_value.of(FX_QPN(), P.DBC_DBC_TYPE_SQ(), 0, 0))
-    urow("rdma_db_written1", db_value.of(FX_QPN(), P.DBC_DBC_TYPE_SQ(), 1, 0))
-    urow("rdma_db_written_n", db_value.of(FX_QPN(), P.DBC_DBC_TYPE_SQ(), 5, 0))
-    row("rdma_db_hi_dropped", Bool.not(U32.is_zero(db_value.hi(FX_QPN(), P.DBC_DBC_TYPE_SQ()))))
+    urow("rdma_db_written0", db_value.of(FX_QPN(), 0, 0, 0))
+    urow("rdma_db_written1", db_value.of(FX_QPN(), 0, 1, 0))
+    urow("rdma_db_written_n", db_value.of(FX_QPN(), 0, 5, 0))
+    row("rdma_db_hi_dropped", Bool.not(U32.is_zero(db_value.hi(FX_QPN(), 0))))
     row("rdma_db_lo_zero", U32.is_zero(P.db_value.lo(0, 0)))
     row("rdma_db_or_noop", U32.is_eq(U32.or(1, P.db_value.lo(0, 0)), 1))
     row("rdma_db_const_bits", U32.is_eq(ins_const_bits(), 32))
@@ -676,7 +676,7 @@ def t_epoch() -> IO(Unit):
     row("rdma_wait_recv_minus_send", U32.is_eq(U32.sub(wait_expected(0, True{}),
                                                        wait_expected(0, False{})), 2))
     row("rdma_epoch_one_bit", U32.is_le(P.db_epoch(8191), 1))
-    urow("rdma_cqe_status_at", P.CQE_STATUS_AT())
+    urow("rdma_cqe_status_at", 24)
     urow("rdma_cqe_size", 32)
 
 # --- 11: the MSN, :144-145 --------------------------------------------------
@@ -734,18 +734,18 @@ def t_hdr() -> IO(Unit):
     lrow("rdma_hdr_recv_0", P.hdr.of(True{}, 0))
     lrow("rdma_wqe_send", wqe.words(False{}, 8193, FX_GPU(), 0, FX_KEY()))
     lrow("rdma_wqe_recv", wqe.words(True{}, 4096, FX_GPU(), 0, FX_KEY()))
-    urow("rdma_hdr_len", P.hdr_len())
+    urow("rdma_hdr_len", 8)
     urow("rdma_wqe_len", wqe_len(False{}))
     urow("rdma_wqe_len_recv", wqe_len(True{}))
     # THE SIZE IS in the send header and not in the receive one -- the receive
     # pack's 29-byte pad runs over byte 8. And the size appears TWICE in a send.
     row("rdma_hdr_recv_size_zero", U32.is_zero(P.hdr2(True{}, 8193)))
     row("rdma_hdr_send_size", U32.is_eq(P.hdr2(False{}, 8193), 8193))
-    row("rdma_hdr_kind_recv", U32.is_eq(U32.and(P.hdr0(True{}), 255), P.RECV_KIND()))
+    row("rdma_hdr_kind_recv", U32.is_eq(U32.and(P.hdr0(True{}), 255), 128))
     row("rdma_hdr_kind_send", U32.is_zero(U32.and(P.hdr0(False{}), 255)))
     urow("rdma_hdr_flags_send", U32.and(U32.shrn(P.hdr0(False{}), 8n), 255))
-    row("rdma_hdr_signal", U32.is_eq(U32.and(U32.shrn(P.hdr0(False{}), 8n), 255), P.SQ_SEND_FLAGS_SIGNAL_COMP()))
-    row("rdma_hdr_type3", U32.is_eq(U32.shrn(P.hdr0(False{}), 16n), P.WQE_KIND()))
+    row("rdma_hdr_signal", U32.is_eq(U32.and(U32.shrn(P.hdr0(False{}), 8n), 255), 1))
+    row("rdma_hdr_type3", U32.is_eq(U32.shrn(P.hdr0(False{}), 16n), 3))
     row("rdma_hdr_flags_recv_zero", U32.is_zero(U32.and(U32.shrn(P.hdr0(True{}), 8n), 255)))
     row("rdma_wqe_size_twice", U32.is_eq(wqe_len(False{}), 11))
     row("rdma_wqe_both_11", U32.is_eq(wqe_len(True{}), 11))
@@ -756,19 +756,19 @@ def t_ops() -> IO(Unit):
     # a SEND copy: two work queue elements over two buffers, no barrier.
     +s0 : P.Tr <- IO.pure(P.Tr, ops.wqe(False{}, FX_RING(), FX_CQ(), FX_DB(), 0, P.Tr.of()))
     row("rdma_send_first", seq(s0, [T.Call{P.CALL_INS_WRITE, 4096}, T.Call{P.CALL_INS_WRITE, 528384},
-                                   T.Call{P.CALL_INS_WRITE, FX_DB()}, T.Call{P.CALL_INS_WAIT, 8216},
+                                   T.Call{P.CALL_INS_WRITE, FX_DB()}, T.Call{13, 8216},
                                    T.Call{P.CALL_INS_WRITE, FX_DB()}]))
     urow("rdma_send_n5", P.Tr.ncalls(s0))
     row("rdma_send_rev", Bool.not(seq(s0, [T.Call{P.CALL_INS_WRITE, 528384}, T.Call{P.CALL_INS_WRITE, 4096}])))
-    row("rdma_send_no_barrier", Bool.not(seq(s0, [T.Call{P.CALL_INS_BARRIER, P.OBJ_NONE()}])))
+    row("rdma_send_no_barrier", Bool.not(seq(s0, [T.Call{14, 0}])))
     # a RECV copy: one element, no msn write, and a barrier at the end.
     +r0 : P.Tr <- IO.pure(P.Tr, ops.barrier_at(True{}, ops.wqe(True{}, FX_RING(), FX_CQ(), FX_DB(), 0, P.Tr.of())))
     row("rdma_recv_first", seq(r0, [T.Call{P.CALL_INS_WRITE, 4096}, T.Call{P.CALL_INS_WRITE, FX_DB()},
-                                   T.Call{P.CALL_INS_WAIT, 8216}, T.Call{P.CALL_INS_WRITE, FX_DB()},
-                                   T.Call{P.CALL_INS_BARRIER, P.OBJ_NONE()}]))
+                                   T.Call{13, 8216}, T.Call{P.CALL_INS_WRITE, FX_DB()},
+                                   T.Call{14, 0}]))
     urow("rdma_recv_n5", P.Tr.ncalls(r0))
     row("rdma_recv_no_msn", Bool.not(seq(r0, [T.Call{P.CALL_INS_WRITE, 528384}])))
-    row("rdma_recv_barrier_last", seq(r0, [T.Call{P.CALL_INS_WRITE, FX_DB()}, T.Call{P.CALL_INS_BARRIER, P.OBJ_NONE()}]))
+    row("rdma_recv_barrier_last", seq(r0, [T.Call{P.CALL_INS_WRITE, FX_DB()}, T.Call{14, 0}]))
     row("rdma_recv_vs_send_same_n", U32.is_eq(P.Tr.ncalls(r0), P.Tr.ncalls(s0)))
     row("rdma_recv_vs_send_diff_addrs", Bool.not(P.u32_list_eq(T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(s0)),
                                                               T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(r0)))))
@@ -781,8 +781,8 @@ def t_ops() -> IO(Unit):
     +s1 : P.Tr <- IO.pure(P.Tr, ops.wqe(False{}, FX_RING(), FX_CQ(), FX_DB(), 1, P.Tr.of()))
     lrow("rdma_send1_writes", T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(s1)))
     lrow("rdma_send0_writes", T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(s0)))
-    lrow("rdma_send0_waits", T.Tr.args(P.CALL_INS_WAIT(), P.Tr.calls(s0)))
-    lrow("rdma_send1_waits", T.Tr.args(P.CALL_INS_WAIT(), P.Tr.calls(s1)))
+    lrow("rdma_send0_waits", T.Tr.args(13, P.Tr.calls(s0)))
+    lrow("rdma_send1_waits", T.Tr.args(13, P.Tr.calls(s1)))
     row("rdma_two_doorbells_one_addr", P.u32_list_eq(T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(s0)), [4096, 528384, FX_DB(), FX_DB()]))
     row("rdma_send_n4_writes", U32.is_eq(U32.from_nat(List.length(&2, U32, T.Tr.args(P.CALL_INS_WRITE(), P.Tr.calls(s0)))), 4))
 

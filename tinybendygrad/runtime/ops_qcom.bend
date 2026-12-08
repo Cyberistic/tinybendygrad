@@ -10,36 +10,10 @@ import Base
 import ../helpers.bend as H
 
 # --- the CP_* opcodes ops_qcom.py passes to `self.cmd` --------------------
-def CP_WAIT_FOR_IDLE() -> U32: 38
-def CP_EVENT_WRITE() -> U32: 70
-def CP_LOAD_STATE6_FRAG() -> U32: 52
-def CP_SET_MARKER() -> U32: 101
 def CP_EXEC_CS() -> U32: 51
 def CP_RUN_OPENCL() -> U32: 49
-def REG_A6XX_SP_UPDATE_CNTL() -> U32: 47880
-def REG_A6XX_SP_CS_TSIZE() -> U32: 43450
-def REG_A6XX_SP_CS_USIZE() -> U32: 43520
-def REG_A6XX_SP_MODE_CNTL() -> U32: 43776
-def REG_A6XX_SP_PERFCTR_SHADER_MASK() -> U32: 44559
-def REG_A6XX_TPL1_MODE_CNTL() -> U32: 45833
-def REG_A6XX_SP_CS_NDRANGE_0() -> U32: 47504
-def REG_A6XX_SP_CS_CNTL_0() -> U32: 43440
-def REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET() -> U32: 43453
-def REG_A6XX_SP_CS_INSTR_SIZE() -> U32: 43452
 def REG_A6XX_SP_CS_SAMPLER_BASE() -> U32: 43490
-def REG_A6XX_TPL1_CS_BORDER_COLOR_BASE() -> U32: 45440
-def REG_A6XX_SP_CS_TEXMEMOBJ_BASE() -> U32: 43494
-def REG_A6XX_SP_CS_UAV_BASE() -> U32: 43506
-def REG_A6XX_SP_CS_CONFIG() -> U32: 43451
-def REG_A6XX_SP_CS_CONST_CONFIG_0() -> U32: 47511
-def BUFTYPE_BUF() -> U32: 0
-def BUFTYPE_TEX() -> U32: 1
-def BUFTYPE_IBO() -> U32: 2
-
 def buftype_names() -> List<&2, String>: ["BUFTYPE_BUF", "BUFTYPE_TEX", "BUFTYPE_IBO"]
-
-def buftype_ix.put(hit: Bool, at: U32, got: U32) -> U32:
-  Bool.pick(U32, hit, at, got)
 
 def buftype_ix.go(n: Nat, +s: String, ns: List<&2, String>, +at: U32, got: U32) -> U32:
   match n:
@@ -47,7 +21,7 @@ def buftype_ix.go(n: Nat, +s: String, ns: List<&2, String>, +at: U32, got: U32) 
     case 1n+m:
       match ns:
         case Nil{}: got
-        case h <> t: buftype_ix.go(m, s, t, U32.add(at, 1), buftype_ix.put(String.eq(h, s), at, got))
+        case h <> t: buftype_ix.go(m, s, t, U32.add(at, 1), Bool.pick(U32, String.eq(h, s), at, got))
 
 def buftype_name.at(v: Nat) -> String:
   match v:
@@ -75,23 +49,19 @@ def qreg_of(+nm: String) -> String: String.to_lower(String.drop(nm, 4n))
 # is this mesa name one the :41 comprehension kept? `name[:4] == 'REG_'`.
 def is_reg_name(+nm: String) -> Bool: String.eq(String.take(nm, 4n), "REG_")
 
-def NO_SUCH_REG() -> U32: 4294967295
-def qreg_ix.put(hit: Bool, at: U32, got: U32) -> U32:
-  Bool.pick(U32, hit, at, got)
-
 def qreg_ix.go(n: Nat, +nm: String, vs: List<&2, String>, +at: U32, got: U32) -> U32:
   match n:
     case 0n: got
     case 1n+m:
       match vs:
         case Nil{}: got
-        case h <> t: qreg_ix.go(m, nm, t, U32.add(at, 1), qreg_ix.put(String.eq(h, nm), at, got))
+        case h <> t: qreg_ix.go(m, nm, t, U32.add(at, 1), Bool.pick(U32, String.eq(h, nm), at, got))
 
-def qreg_ix(+nm: String) -> U32: qreg_ix.go(List.length(&2, String, qregs()), nm, qregs(), 0, NO_SUCH_REG())
+def qreg_ix(+nm: String) -> U32: qreg_ix.go(List.length(&2, String, qregs()), nm, qregs(), 0, 4294967295)
 
 # the REVERSE lookup, by index: which `qreg` attribute is mesa name `nm`?
 def qreg_ix_of_mesa(+nm: String) -> U32:
-  Bool.pick(U32, is_reg_name(nm), qreg_ix(qreg_of(nm)), NO_SUCH_REG())
+  Bool.pick(U32, is_reg_name(nm), qreg_ix(qreg_of(nm)), 4294967295)
 
 def qreg_name_of(m: Maybe<&2, String>) -> String:
   match m:
@@ -182,9 +152,6 @@ def Qf.isb(x: Qf) -> Bool:
   match x:
     case Qf{r, f, nm, v, isb}: isb
 
-def qfield_ix.put(hit: Bool, at: U32, got: U32) -> U32:
-  Bool.pick(U32, hit, at, got)
-
 def qfield_ix.go(n: Nat, +r: String, +f: String, vs: List<&2, Qf>, +at: U32, got: U32) -> U32:
   match n:
     case 0n: got
@@ -193,7 +160,7 @@ def qfield_ix.go(n: Nat, +r: String, +f: String, vs: List<&2, Qf>, +at: U32, got
         case Nil{}: got
         case Qf{rr, ff, nm, v, isb} <> t:
           qfield_ix.go(m, r, f, t, U32.add(at, 1),
-            qfield_ix.put(Bool.and(String.eq(rr, r), String.eq(ff, f)), at, got))
+            Bool.pick(U32, Bool.and(String.eq(rr, r), String.eq(ff, f)), at, got))
 
 def qfield_ix(+r: String, +f: String) -> U32:
   qfield_ix.go(List.length(&2, Qf, qfields()), r, f, qfields(), 0, 4294967295)
@@ -206,11 +173,8 @@ def qfield_of(m: Maybe<&2, Qf>) -> Qf:
 def qfield_at(r: String, f: String) -> Qf:
   qfield_of(List.get(&2, Qf, qfields(), U32.to_nat(qfield_ix(r, f))))
 
-def qreg.bit_of(+on: U32, +row: Qf) -> U32:
-  Bool.pick(U32, U32.is_eq(on, 0), 0, Qf.v(row))
-
 def qreg.one(+row: Qf, +v: U32) -> U32:
-  Bool.pick(U32, Qf.isb(row), qreg.bit_of(v, row), U32.shln(v, U32.to_nat(Qf.v(row))))
+  Bool.pick(U32, Qf.isb(row), Bool.pick(U32, U32.is_eq(v, 0), 0, Qf.v(row)), U32.shln(v, U32.to_nat(Qf.v(row))))
 
 # the ordered keyword list. A Python `kwargs` is a DICT and its iteration
 type Fv is Data:
@@ -326,9 +290,6 @@ def Kf.mk(x: Kf) -> U32:
   match x:
     case Kf{nm, sh, mk}: mk
 
-def kgsl_ix.put(hit: Bool, at: U32, got: U32) -> U32:
-  Bool.pick(U32, hit, at, got)
-
 def kgsl_ix.go(n: Nat, +nm: String, vs: List<&2, Kf>, +at: U32, got: U32) -> U32:
   match n:
     case 0n: got
@@ -336,7 +297,7 @@ def kgsl_ix.go(n: Nat, +nm: String, vs: List<&2, Kf>, +at: U32, got: U32) -> U32
       match vs:
         case Nil{}: got
         case Kf{nn, sh, mk} <> t: kgsl_ix.go(m, nm, t, U32.add(at, 1),
-          kgsl_ix.put(String.eq(nn, nm), at, got))
+          Bool.pick(U32, String.eq(nn, nm), at, got))
 
 def kgsl_ix(+nm: String) -> U32: kgsl_ix.go(List.length(&2, Kf, kgsl_flags()), nm, kgsl_flags(), 0, 4294967295)
 
@@ -355,12 +316,8 @@ def kgsl_name_of(m: Maybe<&2, Kf>) -> String:
     case Some{s}: Kf.nm(s)
     case None{}: "?"
 
-def OFF_IMAGE_DESC() -> U32: 272    # 0x110, :245
-def DESC_OFF_SAMPCNT() -> U32: 220  # image_desc_off + 0xdc, :253
 def DESC_BYTES() -> U32: 32         # struct.unpack("8I"), :264
 def ALIGN_ZERO() -> U32: 2048       # the shared `2048` in both offset rules
-def TEX_BLOCK() -> U32: 64          # `0x40`, :228 and :272
-
 def pd.shared_unit(+shmem: U32) -> U32:
   Bool.pick(U32, U32.is_eq(shmem, 0), 1, H.floordiv_u32(U32.sub(shmem, 1), 1024))
 
@@ -441,7 +398,7 @@ def Bi.typ(b: Bi) -> U32:
     case Bi{off, typ}: typ
 
 def desc.is_keep(+typ: U32) -> Bool:
-  Bool.not(Bool.or(U32.is_eq(typ, BUFTYPE_TEX()), U32.is_eq(typ, BUFTYPE_IBO())))
+  Bool.not(Bool.or(U32.is_eq(typ, 1), U32.is_eq(typ, 2)))
 
 def desc.keep.put(+b: Bi, +acc: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, desc.is_keep(Bi.typ(b)), List.append(&2, U32, acc, [Bi.off(b)]), acc)
@@ -540,25 +497,25 @@ def pd.parse.at(+bs: List<&2, U32>, +name_len: U32, image_offset: U32, image_siz
      H.floordiv_u32(read_lib(bs, U32.add(ido, 264)), 2),
      read_lib(bs, U32.add(ido, 200)),
      read_lib(bs, U32.add(ido, 216)),
-     Bool.pick(U32, U32.is_eq(read_lib(bs, U32.add(ido, DESC_OFF_SAMPCNT())), 0), 0,
-               U32.add(read_lib(bs, U32.add(ido, DESC_OFF_SAMPCNT())), 1)),
-     read_lib(bs, U32.add(ido, DESC_OFF_SAMPCNT())),
+     Bool.pick(U32, U32.is_eq(read_lib(bs, U32.add(ido, 220)), 0), 0,
+               U32.add(read_lib(bs, U32.add(ido, 220)), 1)),
+     read_lib(bs, U32.add(ido, 220)),
      0, 0,
      read_lib(bs, U32.add(read_lib(bs, 52), 20)),
      read_lib(bs, U32.add(read_lib(bs, 52), 24)),
-     desc.bdoff(ido, name_len, read_lib(bs, U32.add(ido, DESC_OFF_SAMPCNT()))),
+     desc.bdoff(ido, name_len, read_lib(bs, U32.add(ido, 220))),
      Nil{}, Nil{}}
 
 def pd.parse(+bs: List<&2, U32>, +name_len: U32) -> Pd:
   pd.parse.at(bs, name_len, read_lib(bs, 192), read_lib(bs, 256),
-              read_lib(bs, OFF_IMAGE_DESC()))
+              read_lib(bs, 272))
 
 def pd.with_bins(p: Pd, +w: Wb) -> Pd:
   match p:
     case Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
             samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}:
       Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
-         samp_in_file, desc.count.of(BUFTYPE_TEX(), Wb.bins(w)), desc.count.of(BUFTYPE_IBO(), Wb.bins(w)),
+         samp_in_file, desc.count.of(1, Wb.bins(w)), desc.count.of(2, Wb.bins(w)),
          fregs, hregs, bdoff, Wb.bins(w), consts}
 
 def pd.with_consts(p: Pd, +w: Cw) -> Pd:
@@ -581,13 +538,11 @@ def pd.const_walk(+bs: List<&2, U32>, +p: Pd) -> Cw:
 def pd.parse_full(+bs: List<&2, U32>, +name_len: U32) -> Pd:
   pd.with_consts(pd.with_bins(pd.parse(bs, name_len),
     desc.walk(fuel.of(U32.from_nat(List.length(&2, U32, bs))), bs,
-              Wb{desc.bdoff(read_lib(bs, OFF_IMAGE_DESC()), name_len,
-                            read_lib(bs, U32.add(read_lib(bs, OFF_IMAGE_DESC()), DESC_OFF_SAMPCNT()))),
+              Wb{desc.bdoff(read_lib(bs, 272), name_len,
+                            read_lib(bs, U32.add(read_lib(bs, 272), 220))),
                  0, True{}, Nil{}})), pd.const_walk(bs, pd.parse(bs, name_len)))
 
 
-def CALL_PARSE() -> U32: 0     # QCOMProgramData(dev, prg.to_elf())   :288
-def CALL_HIT() -> U32: 2        # the walrus found the key              :287
 type Call is Data:
   Call{k: U32, arg: U32}
 
@@ -672,11 +627,6 @@ def Ce.buf(c: Ce) -> U32:
   match c:
     case Ce{key, pd, buf, t}: buf
 
-def NO_ENTRY() -> U32: 4294967295
-
-def ce.find.put(at: Nat, +want: Ck, e: Ce, +acc: U32) -> U32:
-  Bool.pick(U32, Ck.eq(Ce.key(e), want), U32.from_nat(at), acc)
-
 def ce.find.go(n: Nat, +at: Nat, +want: Ck, es: List<&2, Ce>, +acc: U32) -> U32:
   match n:
     case 0n: acc
@@ -684,10 +634,10 @@ def ce.find.go(n: Nat, +at: Nat, +want: Ck, es: List<&2, Ce>, +acc: U32) -> U32:
       match es:
         case Nil{}: acc
         case e <> t: ce.find.go(m, 1n+at, want, t,
-          ce.find.put(at, want, e, acc))
+          Bool.pick(U32, Ck.eq(Ce.key(e), want), U32.from_nat(at), acc))
 
 def ce.find(want: Ck, +es: List<&2, Ce>) -> U32:
-  ce.find.go(List.length(&2, Ce, es), 0n, want, es, NO_ENTRY())
+  ce.find.go(List.length(&2, Ce, es), 0n, want, es, 4294967295)
 
 def qcom.pad_len(+nbytes: U32) -> U32: H.round_up_u32(nbytes, 4)
 
@@ -696,11 +646,11 @@ def qcom.build.go(+hash: U32, +devs: List<&2, U32>, +name_len: U32, +bs: List<&2
   Ce{Ck.of(hash, devs), p, next_num,
      Tr.emit(1, qcom.pad_len(Pd.image_size(p)),
        Tr.emit(3, next_num,
-         Tr.emit(CALL_PARSE(), Pd.image_size(p), Tr.of())))}
+         Tr.emit(0, Pd.image_size(p), Tr.of())))}
 
 def ce.get(m: Maybe<&2, Ce>) -> Ce:
   match m:
-    case Some{+s}: Ce{Ce.key(s), Ce.pd(s), Ce.buf(s), Tr.emit(CALL_HIT(), Ce.buf(s), Tr.of())}
+    case Some{+s}: Ce{Ce.key(s), Ce.pd(s), Ce.buf(s), Tr.emit(2, Ce.buf(s), Tr.of())}
     case None{}: Ce{Ck{0, 0, Nil{}}, Pd.of(), 0, Tr.of()}
 
 def qcom.hit.at(ix: Nat, +es: List<&2, Ce>) -> Ce: ce.get(List.get(&2, Ce, es, ix))
@@ -747,10 +697,10 @@ def CALL_MMAP() -> U32: 5        # self.fd.mmap(...)                 :359
 def CALL_MUNMAP() -> U32: 10     # FileIOInterface.munmap            :379
 def flush.op.at(which: Nat) -> U32:
   match which:
-    case 0n: CP_EVENT_WRITE()
-    case 1n: CP_EVENT_WRITE()
+    case 0n: 70
+    case 1n: 70
     case 2n: 18
-    case _: CP_WAIT_FOR_IDLE()
+    case _: 38
 
 def flush.op(+which: U32) -> U32: flush.op.at(U32.to_nat(which))
 
@@ -820,14 +770,14 @@ def Tr.refuse(kind: U32, t: Tr) -> Tr:
 
 def exec.pre1.at(which: Nat, t: Tr) -> Tr:
   match which:
-    case 0n: q.cmd(CP_SET_MARKER(), t)
-    case 1n: q.reg(REG_A6XX_SP_UPDATE_CNTL(), t)
-    case 2n: q.reg(REG_A6XX_SP_UPDATE_CNTL(), t)
-    case 3n: q.reg(REG_A6XX_SP_CS_TSIZE(), t)
-    case 4n: q.reg(REG_A6XX_SP_CS_USIZE(), t)
-    case 5n: q.reg(REG_A6XX_SP_MODE_CNTL(), t)
-    case 6n: q.reg(REG_A6XX_SP_PERFCTR_SHADER_MASK(), t)
-    case 7n: q.reg(REG_A6XX_TPL1_MODE_CNTL(), t)
+    case 0n: q.cmd(101, t)
+    case 1n: q.reg(47880, t)
+    case 2n: q.reg(47880, t)
+    case 3n: q.reg(43450, t)
+    case 4n: q.reg(43520, t)
+    case 5n: q.reg(43776, t)
+    case 6n: q.reg(44559, t)
+    case 7n: q.reg(45833, t)
     case _: q.reg(46592, t)
 
 def exec.pre1(which: U32, t: Tr) -> Tr: exec.pre1.at(U32.to_nat(which), t)
@@ -841,17 +791,17 @@ def exec.pre2(n: Nat, +at: List<&2, U32>, +t: Tr) -> Tr:
         case a <> rest: exec.pre2(m, rest, exec.pre1(a, t))
 
 def exec.pre() -> Tr:
-  Tr.emit(CALL_CMD7(), CP_WAIT_FOR_IDLE(), exec.pre2(9n, [0, 1, 2, 3, 4, 5, 6, 7, 8], Tr.of()))
+  Tr.emit(CALL_CMD7(), 38, exec.pre2(9n, [0, 1, 2, 3, 4, 5, 6, 7, 8], Tr.of()))
 
 def exec.mid1.at(which: Nat, +t: Tr) -> Tr:
   match which:
-    case 0n: q.reg(REG_A6XX_SP_CS_NDRANGE_0(), t)
-    case 1n: q.reg(REG_A6XX_SP_CS_CNTL_0(), t)
-    case 2n: q.cmd(CP_LOAD_STATE6_FRAG(), t)
-    case 3n: q.cmd(CP_LOAD_STATE6_FRAG(), t)
+    case 0n: q.reg(47504, t)
+    case 1n: q.reg(43440, t)
+    case 2n: q.cmd(52, t)
+    case 3n: q.cmd(52, t)
     case 4n: q.reg(47491, t)
-    case 5n: q.reg(REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET(), t)
-    case _: q.reg(REG_A6XX_SP_CS_INSTR_SIZE(), t)
+    case 5n: q.reg(43453, t)
+    case _: q.reg(43452, t)
 
 def exec.mid1(which: U32, +t: Tr) -> Tr: exec.mid1.at(U32.to_nat(which), t)
 
@@ -868,31 +818,28 @@ def exec.mid() -> Tr: exec.mid.go(7n, [0, 1, 2, 3, 4, 5, 6], exec.pre())
 def exec.base.at(which: Nat) -> U32:
   match which:
     case 0n: REG_A6XX_SP_CS_SAMPLER_BASE()
-    case 1n: REG_A6XX_SP_CS_TEXMEMOBJ_BASE()
-    case _: REG_A6XX_SP_CS_UAV_BASE()
+    case 1n: 43494
+    case _: 43506
 
 def exec.base(+which: U32) -> U32: exec.base.at(U32.to_nat(which))
 
 def exec.block(which: U32, +t: Tr) -> Tr:
-  q.reg(exec.base(which), q.cmd(CP_LOAD_STATE6_FRAG(), t))
+  q.reg(exec.base(which), q.cmd(52, t))
 def exec.samp(+samp_cnt: U32, +t: Tr) -> Tr:
   Bool.pick(Tr, U32.is_gt(samp_cnt, 0),
-    q.reg(REG_A6XX_TPL1_CS_BORDER_COLOR_BASE(),
+    q.reg(45440,
       exec.block(0, t)), t)
 def exec.tex(+tex_cnt: U32, +t: Tr) -> Tr:
   Bool.pick(Tr, U32.is_gt(tex_cnt, 0), exec.block(1, t), t)
 def exec.ibo(+ibo_cnt: U32, +t: Tr) -> Tr:
   Bool.pick(Tr, U32.is_gt(ibo_cnt, 0), exec.block(2, t), t)
 
-def exec.nir_tail(+t: Tr) -> Tr:
-  q.cmd(CP_EXEC_CS(), q.reg(REG_A6XX_SP_CS_CONST_CONFIG_0(), t))
-
 def exec.tail(nir: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, nir, exec.nir_tail(t), q.cmd(CP_RUN_OPENCL(), t))
+  Bool.pick(Tr, nir, q.cmd(CP_EXEC_CS(), q.reg(47511, t)), q.cmd(CP_RUN_OPENCL(), t))
 
 def FLUSH_EXEC() -> List<&2, Bool>: [True{}, False{}, False{}, False{}]
 
-def exec.config(t: Tr) -> Tr: q.reg(REG_A6XX_SP_CS_CONFIG(), t)
+def exec.config(t: Tr) -> Tr: q.reg(43451, t)
 
 def exec.of3(+samp_cnt: U32, +tex_cnt: U32, +ibo_cnt: U32, nir: Bool, t: Tr) -> Tr:
   flush.of(FLUSH_EXEC(), exec.tail(nir, exec.config(exec.ibo(ibo_cnt,

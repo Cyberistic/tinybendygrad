@@ -22,10 +22,6 @@ def schedule(ar: O.Arena, sink: U32) -> O.Found:
   SCH.linear(SCH.schedule(ar, sink))
 
 # THE COMPILE. Upstream's `CPUProgram.__init__` step 1 (`ops_cpu.py:29-34`) is
-def cc_argv(cc: String, arch: String) -> String:
-  CPU.cpu.cc_argv_str(cc, arch)
-
-
 # THE RELOCATION. Upstream's step 2 (`ops_cpu.py:34`) is
 def relocate(+elf: String) -> String:
   +ehdr : E.Ehdr = E.Ehdr.at(elf, True{})
@@ -86,18 +82,13 @@ def lt_tab.go(+es: List<&2, O.PMEntry>, +acc: List<&2, O.PMEntry>) -> List<&2, O
       lt_tab.go(t, Bool.pick(List<&2, O.PMEntry>, lt_is_mulacc(O.PMEntry.tag(e)), acc,
                              List.append(&2, O.PMEntry, acc, [e])))
 
-def lt_tab() -> List<&2, O.PMEntry>: lt_tab.go(O.PMEntrys.es(DC.dc_l_tab(False{})), Nil{})
-
-def lt_rule(+ar: O.Arena, +u: U32, +fx: F.Folded) -> DC.Hit:
-  DC.dc_l_scan(lt_tab(), fx, u, DC.miss(ar))
-
 def lt_claimed.go(+op: O.Op, +es: List<&2, O.PMEntry>) -> Bool:
   match es:
     case Nil{}: False{}
     case e <> t:
       Bool.pick(Bool, O.op_in(O.PMEntry.ops(e), op), True{}, lt_claimed.go(op, t))
 
-def lt_claimed(op: O.Op) -> Bool: lt_claimed.go(op, lt_tab())
+def lt_claimed(op: O.Op) -> Bool: lt_claimed.go(op, lt_tab.go(O.PMEntrys.es(DC.dc_l_tab(False{})), Nil{}))
 
 def lt_put(+ar: O.Arena, +u: U32, +i: U32, +rs: List<&2, LateRep>, fired: Bool, +fx: F.Folded) -> Lt:
   Lt{ar, List.append(&2, LateRep, rs, [LateRep{u, i}]), fired, fx}
@@ -140,7 +131,7 @@ def lt_kind(isend: Bool, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: B
   match isend:
     case True{}: lt_new(se_end(u, ar, rs, fx), fx)
     case False{}:
-      +h = lt_rule(ar, u, fx)
+      +h = DC.dc_l_scan(lt_tab.go(O.PMEntrys.es(DC.dc_l_tab(False{})), Nil{}), fx, u, DC.miss(ar))
       lt_new(lt_hit(DC.Hit.on(h), h, u, ar, rs, fired, fx), fx)
 
 def lt_pick2(c: Bool, isend: Bool, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, fired: Bool,
@@ -505,4 +496,4 @@ def run_kernel.exec(m: Result<&1, &1, U32 & String, String>, +k: Kernel,
 
 def run_kernel(+k: Kernel, bufs: String, cc: String, arch: String) -> IO(Result<&1, &1, U32 & String, String>):
   IO.bind(Result<&1, &1, U32 & String, String>, Result<&1, &1, U32 & String, String>,
-    CPU.Cpu.compile(Kernel.src(k), cc_argv(cc, CPU.cpu.arch_of(arch))), m => run_kernel.exec(m, k, bufs))
+    CPU.Cpu.compile(Kernel.src(k), CPU.cpu.cc_argv_str(cc, CPU.cpu.arch_of(arch))), m => run_kernel.exec(m, k, bufs))

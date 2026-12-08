@@ -11,59 +11,31 @@ import Base
 # :131/:133 the two PTE bits, and :135/:136 the two level ids.
 # :379 `for hw_ip in range(1, am.MAX_HWIP)` -- the UPPER bound, exclusive.
 # amdev.py:387 -- "HARV(EST) table: harvested instances must be excluded (like
-def MP0_HWIP() -> U32: 15
-def MP1_HWIP() -> U32: 16
-def GC_HWIP() -> U32: 1
-def HDP_HWIP() -> U32: 2
-def MMHUB_HWIP() -> U32: 12
-def OSSSYS_HWIP() -> U32: 23
-def NBIO_HWIP() -> U32: 14
-def SDMA0_HWIP() -> U32: 3
 # :194/:205 the PCIe command register and its bus-master bit.
 # :145 `AMDev.Version`, written to regSCRATCH_REG7 at :222 and read at :183/:189.
 # amdev.py:358 -- "NOTE: Fixed register to query memory size without known ip
 # :362 `tmr_offset, tmr_size = self.vram_size - (64 << 10), (10 << 10)`.
 # :360 `<< 20` -- the memory size is in MiB.
 # :232 the MemoryManager's seven literal arguments.
-def VA_BITS() -> U32: 48
-def BOOT_SIZE() -> U32: 3145728
 # :397 the two reserved-vram sizes.
 # :352 the VRAM window's `(caddr & 0x7FFFFFFF) | 0x80000000` and its :351/:353 peers.
 # :150/:151/:154 the ASPM capability walk.
 # :320 `0x1 << 28 if read else 0`, :322's poll mask and :324's error mask.
-def RLCG_RSV_MASK() -> U32: 1048575
-def RLCG_ERR_MASK() -> U32: 251658240
 # :341 `((aid & 0b11) << 32) | (1 << 34)`, and :343's `& 0xff`.
 # :348/:350 the `_read_vram` alignment and step.
 # :417-421 the AID alive-mask set, and :419's group width.
-def AID_ALIVE_C() -> U32: 12
 # :272 `(req, 0, 0, 0)` -- the mailbox word count.
 # :125-126 `AddrSpace.SYS` / `AddrSpace.PHYS`, and :136's `lv >=` on them.
-def VA_SHIFT0() -> U32: 12
-def VA_SHIFT1() -> U32: 21
-def VA_SHIFT2() -> U32: 30
-def VA_SHIFT3() -> U32: 39
-def PALLOC_NLV() -> U32: 27
 def PALLOC_LEN() -> Nat: 28n
 
 
 def hwid.names() -> List<&2, String>: ["MP1", "MP2", "THM", "SMUIO", "FUSE", "CLKA", "PWR", "GC", "UVD", "VCN", "AUDIO_AZ", "ACP", "DCI", "DMU", "DCO", "DIO", "XDMA", "DCEAZ", "DAZ", "SDPMUX", "NTB", "VPE", "IOHC", "L2IMU", "VCE", "MMHUB", "ATHUB", "DBGU_NBIO", "DFX", "DBGU0", "DBGU1", "OSSSYS", "HDP", "SDMA0", "SDMA1", "ISP", "DBGU_IO", "DF", "CLKB", "FCH", "DFX_DAP", "L1IMU_PCIE", "L1IMU_NBIF", "L1IMU_IOAGR", "L1IMU3", "L1IMU4", "L1IMU5", "L1IMU6", "L1IMU7", "L1IMU8", "L1IMU9", "L1IMU10", "L1IMU11", "L1IMU12", "L1IMU13", "L1IMU14", "L1IMU15", "WAFLC", "FCH_USB_PD", "SDMA2", "SDMA3", "PCIE", "PCS", "DDCL", "SST", "LSDMA", "IOAGR", "NBIF", "IOAPIC", "SYSTEMHUB", "NTBCCP", "UMC", "SATA", "USB", "CCXSEC", "XGMI", "XGBE", "MP0"]
 def hwid.vals() -> List<&2, U32>: [1, 2, 3, 4, 5, 6, 10, 11, 12, 12, 13, 14, 15, 271, 16, 272, 17, 18, 274, 19, 20, 21, 24, 28, 32, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 80, 89, 90, 91, 100, 108, 124, 128, 144, 150, 168, 170, 176, 200, 216, 255]
-def hwid.nkeys() -> U32: 78
-def hwid.ndistinct() -> U32: 77
-def hwid.ncollision() -> U32: 1
-def hwid.collision() -> U32: 12
 def hwid.collision_names() -> List<&2, String>: ["UVD", "VCN"]
 
 def hwip.hwips() -> List<&2, U32>: [1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 34]
 def hwip.ids() -> List<&2, U32>: [11, 41, 42, 43, 68, 69, 91, 34, 35, 108, 255, 1, 12, 32, 21, 46, 271, 40, 4, 10, 108, 3, 6, 150, 200, 15, 70, 44]
-def hwip.n() -> U32: 28
-def hwip.inv_n() -> U32: 27
-def hwip.inv_108() -> U32: 26
 def hwip.dupvals() -> List<&2, U32>: [108]
-def hwip.max() -> U32: 34
-def hwip.in_range() -> U32: 28
-
 # `dev_max_copy` comparing a three-part COMPONENTWISE where ops_amd.py:880
 def v.ge2(+an: U32, +ax: U32, +bn: U32, +bx: U32) -> Bool:
   Bool.or(U32.is_gt(an, bn), Bool.and(U32.is_eq(an, bn), U32.is_ge(ax, bx)))
@@ -228,9 +200,6 @@ def Call.a(c: Call) -> U32:
 
 
 
-def Tr.seq.step.same(k1: U32, k2: U32, a1: U32, a2: U32) -> Bool:
-  Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2))
-
 def Tr.seq.step.hit(same: Bool, at: Nat) -> Nat:
   match same:
     case True{}: Nat.add(at, 1n)
@@ -240,7 +209,7 @@ def Tr.seq.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
   match m:
     case None{}: at
     case Some{+want}:
-      Tr.seq.step.hit(Tr.seq.step.same(Call.k(c), Call.k(want), Call.a(c), Call.a(want)), at)
+      Tr.seq.step.hit(Bool.and(U32.is_eq(Call.k(c), Call.k(want)), U32.is_eq(Call.a(c), Call.a(want))), at)
 
 def Tr.seq.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>, +at: Nat) -> Bool:
   match n:
@@ -321,11 +290,10 @@ def aspm.walk(first: U32, +links: List<&2, U32>, +nexts: List<&2, U32>, raw: U32
   aspm.flush(aspm.go(List.length(&2, U32, links), links, nexts, Nil{},
     U32.and(first, 252), 0n, Tr.rd_cfg(52, 1, t)), raw)
 
-def mb.first() -> U32: 3670
 def mb.last() -> U32: U32.add(3670, 3)
 
 def mb.word_of(req: U32, addr: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(addr, mb.first()), req, 0)
+  Bool.pick(U32, U32.is_eq(addr, 3670), req, 0)
 
 def mb.msgbuf(i: Nat, +req: U32, +addr: U32, +t: Tr) -> Tr:
   match i:
@@ -342,7 +310,7 @@ def mb.req(wait_ready: Bool, +t: Tr) -> Tr:
 
 # THE WHOLE OF `_vf_mailbox_request`, in order.
 def mb.request(+req: U32, wait_ready: Bool, +t: Tr) -> Tr:
-  mb.msgbuf(4n, req, mb.first(),
+  mb.msgbuf(4n, req, 3670,
     mb.req(wait_ready,
       Tr.wait(2, 500,
         Tr.mb_wr(0, 1,
@@ -427,7 +395,7 @@ def aid.of(i: U32) -> U32: U32.shrn(i, 2n)
 # the four slots: `sum(1 << slot)` over which of them are live.
 def aid.alive(+mask: U32) -> Bool:
   Bool.or(U32.is_eq(mask, 15),
-    Bool.or(U32.is_eq(mask, 3), U32.is_eq(mask, AID_ALIVE_C())))
+    Bool.or(U32.is_eq(mask, 3), U32.is_eq(mask, 12)))
 
 def aid.mask(+live0: U32, +live1: U32, +live2: U32, +live3: U32) -> U32:
   U32.add(U32.add(Bool.pick(U32, U32.is_eq(live0, 1), 1, 0),
@@ -467,11 +435,7 @@ def mods.nb(gcmaj: U32, gcmin: U32, gcrev: U32) -> String:
   Bool.pick(String, v.lt3(gcmaj, gcmin, gcrev, 12, 0, 0), "nbio", "nbif")
 
 # the six modules :405 names, in order, with the HWIP each one is keyed by.
-def mods.names() -> List<&2, String>: ["mp", "hdp", "gc", "mmhub", "osssys"]
-def mods.hwips() -> List<&2, U32>: [MP0_HWIP(), HDP_HWIP(), GC_HWIP(), MMHUB_HWIP(), OSSSYS_HWIP(), NBIO_HWIP()]
-def mods.nbase() -> U32: 6
-
-
+def mods.hwips() -> List<&2, U32>: [15, 2, 1, 12, 23, 14]
 # each arm gets its own def, because `Bool.or` needs `sdrev` on both sides.
 def mods.sdma(+sdmaj: U32, +sdmin: U32, +sdrev: U32) -> Bool:
   Bool.or(v.eq3(sdmaj, sdmin, sdrev, 4, 4, 2), v.eq3(sdmaj, sdmin, sdrev, 4, 4, 4))
@@ -487,15 +451,12 @@ def palloc.nbig.go(n: Nat, +i: U32, got: U32) -> U32:
     case 0n: got
     case 1n+m: palloc.nbig.go(m, U32.sub(i, 1), palloc.nbig.at(i, got))
 
-def palloc.nbig() -> U32: palloc.nbig.go(PALLOC_LEN(), PALLOC_NLV(), 0)
+def palloc.nbig() -> U32: palloc.nbig.go(PALLOC_LEN(), 27, 0)
 
-def va.shifts() -> List<&2, U32>: [VA_SHIFT0(), VA_SHIFT1(), VA_SHIFT2(), VA_SHIFT3()]
-
-def mods.names.at(+nb: String) -> List<&2, String>:
-  List.append(&2, String, mods.names(), [nb])
+def va.shifts() -> List<&2, U32>: [12, 21, 30, 39]
 
 def mods.names6(maj: U32, min: U32, rev: U32) -> List<&2, String>:
-  mods.names.at(mods.nb(maj, min, rev))
+  List.append(&2, String, ["mp", "hdp", "gc", "mmhub", "osssys"], [mods.nb(maj, min, rev)])
 
 def mods.n_of(add: Bool) -> U32: Bool.pick(U32, add, 7, 6)
 

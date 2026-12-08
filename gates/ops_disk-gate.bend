@@ -359,29 +359,29 @@ def t_open() -> IO(Unit):
     # THE MATCHER PINS ITSELF FIRST. Seven rows below are order claims and none of
     # them means anything if `P.Tr.has` answers True to everything.
     row("dk_has_rejects_reverse", Bool.not(seq(pt, [P.Call{P.K_MMAP(), 10000},
-      P.Call{P.K_FTRUNCATE(), 10000}])))
+      P.Call{8, 10000}])))
     row("dk_has_rejects_absent", Bool.not(seq(pt, [P.Call{P.K_COPYOUT(), 999}])))
     row("dk_open_file_order", P.seq_eq(p0t,
-      [P.Call{P.K_OPEN_DIRECT(), 16450}, P.Call{P.K_OPEN(), 66}, P.Call{P.K_FSTAT(), 0},
-       P.Call{P.K_FTRUNCATE(), 10000}, P.Call{P.K_MMAP(), 10000}, P.Call{P.K_MADVISE(), 14}]))
+      [P.Call{5, 16450}, P.Call{P.K_OPEN(), 66}, P.Call{7, 0},
+       P.Call{8, 10000}, P.Call{P.K_MMAP(), 10000}, P.Call{9, 14}]))
     # :38-39 RUNS ON BOTH BRANCHES -- `self.mem` is set at :30 as well as :36 --
     # so the shm branch is FOUR calls and not three.
     row("dk_open_shm_order", P.seq_eq(s0t, [P.Call{2, 384},
-      P.Call{3, 40961}, P.Call{P.K_CLOSE(), 0}, P.Call{P.K_MADVISE(), 14}]))
+      P.Call{3, 40961}, P.Call{4, 0}, P.Call{9, 14}]))
     # THE WHOLE TRACE IN ONE STRING, tag and argument for every call: the four
     # io_uring calls `dev_init` made, then the five of the file branch, then the
     # madvise. This is the row that says :33 asked for O_DIRECT, :34 retried
     # without it, :35 fstat'd before it truncated, and :39 ran last.
     srow("dk_open_file_trace", trace_str(pt))
-    urow("dk_open_file_fstat", ncalls(P.K_FSTAT(), pt))
-    urow("dk_open_file_ftrunc", ncalls(P.K_FTRUNCATE(), pt))
+    urow("dk_open_file_fstat", ncalls(7, pt))
+    urow("dk_open_file_ftrunc", ncalls(8, pt))
     # BOTH attempts, and :34's flags: the fallback drops O_DIRECT and the trace keeps
     # the ask. This is the row that says the try/except is not a branch.
-    urow("dk_open_direct_attempts", ncalls(P.K_OPEN_DIRECT(), pt))
+    urow("dk_open_direct_attempts", ncalls(5, pt))
     urow("dk_open_fallback_attempts", ncalls(P.K_OPEN(), pt))
-    urow("dk_open_total_attempts", U32.add(ncalls(P.K_OPEN_DIRECT(), pt),
+    urow("dk_open_total_attempts", U32.add(ncalls(5, pt),
                                            ncalls(P.K_OPEN(), pt)))
-    row("dk_shm_no_open_attempt", u32_is_zero(ncalls(P.K_OPEN_DIRECT(), st)))
+    row("dk_shm_no_open_attempt", u32_is_zero(ncalls(5, st)))
     srow("dk_open_shm_trace", trace_str(st))
     urow("dk_open_shm_n", seen(st))
     row("dk_shm_fd_none", Bool.not(P.Dev.has_fd(s)))
@@ -395,19 +395,19 @@ def t_open() -> IO(Unit):
     urow("dk_shm_fd_is_none", Bool.to_u32(P.Dev.has_fd(s)))
     # the madvise, and the device with no madvise.
     row("dk_madvise_order", seq(pt, [P.Call{P.K_MMAP(), 10000},
-      P.Call{P.K_MADVISE(), 14}]))
-    urow("dk_madvise_n", ncalls(P.K_MADVISE(), pt))
+      P.Call{9, 14}]))
+    urow("dk_madvise_n", ncalls(9, pt))
     +n : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_nomadv()))
-    urow("dk_nomadv_n", ncalls(P.K_MADVISE(), P.Dev.tr(n)))
+    urow("dk_nomadv_n", ncalls(9, P.Dev.tr(n)))
     # a block device and a file already long enough: :35's two other cells.
     +b : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_blockdev()))
     +bt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(b))
     +g : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_longfile()))
     +gt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(g))
-    urow("dk_blockdev_fstat", ncalls(P.K_FSTAT(), bt))
-    urow("dk_blockdev_ftrunc", ncalls(P.K_FTRUNCATE(), bt))
-    urow("dk_longfile_fstat", ncalls(P.K_FSTAT(), gt))
-    urow("dk_longfile_ftrunc", ncalls(P.K_FTRUNCATE(), gt))
+    urow("dk_blockdev_fstat", ncalls(7, bt))
+    urow("dk_blockdev_ftrunc", ncalls(8, bt))
+    urow("dk_longfile_fstat", ncalls(7, gt))
+    urow("dk_longfile_ftrunc", ncalls(8, gt))
     # the device state after a successful open, and :12's no-op.
     urow("dk_open_refcount", P.Dev.refcount(p))
     urow("dk_open_size", P.Dev.size(p))
@@ -469,8 +469,8 @@ def t_close() -> IO(Unit):
     +c : P.Dev <- IO.pure(P.Dev, alloc_free(o))
     +ct : P.Tr <- IO.pure(P.Tr, P.Dev.tr(c))
     row("dk_close_exactly_two", P.seq_eq(ct,
-      [P.Call{P.K_CLOSE(), P.Dev.fd(c)}, P.Call{P.K_MUNMAP(), 10000}]))
-    urow("dk_close_n", u32_add(ncalls(P.K_CLOSE(), ct), ncalls(P.K_MUNMAP(), ct)))
+      [P.Call{4, P.Dev.fd(c)}, P.Call{10, 10000}]))
+    urow("dk_close_n", u32_add(ncalls(4, ct), ncalls(10, ct)))
     urow("dk_close_refcount", P.Dev.refcount(c))
     row("dk_close_size_none", Bool.not(P.Dev.has_size(c)))
     # :49 clears ONLY `size`, so `mem` and `fd` SURVIVE the close. This is why :23
@@ -484,9 +484,9 @@ def t_close() -> IO(Unit):
     +so : P.Dev <- IO.pure(P.Dev, dev_reset(fx_shm_open(10000)))
     +sc : P.Dev <- IO.pure(P.Dev, alloc_free(so))
     +sct : P.Tr <- IO.pure(P.Tr, P.Dev.tr(sc))
-    urow("dk_close_shm_closes", ncalls(P.K_CLOSE(), sct))
-    urow("dk_close_shm_unmaps", ncalls(P.K_MUNMAP(), sct))
-    row("dk_close_shm_only_unmap", P.seq_eq(sct, [P.Call{P.K_MUNMAP(), 10000}]))
+    urow("dk_close_shm_closes", ncalls(4, sct))
+    urow("dk_close_shm_unmaps", ncalls(10, sct))
+    row("dk_close_shm_only_unmap", P.seq_eq(sct, [P.Call{10, 10000}]))
     # FACT A. Two allocs of DIFFERENT sizes on ONE device: the second is legal (it
     # is smaller), the refcount is 2, ONE free does NOTHING, and the SECOND free
     # unmaps the FIRST buffer's size rather than the second's. The unmap argument is
@@ -506,8 +506,8 @@ def t_close() -> IO(Unit):
     +f2 : P.Dev <- IO.pure(P.Dev, alloc_free(f1r))
     +f2t : P.Tr <- IO.pure(P.Tr, P.Dev.tr(f2))
     row("dk_two_free_exactly_two", P.seq_eq(f2t,
-      [P.Call{P.K_CLOSE(), P.Dev.fd(f2)}, P.Call{P.K_MUNMAP(), 40960}]))
-    urow("dk_two_free_unmap_size", arg_of(P.K_MUNMAP(), f2t))
+      [P.Call{4, P.Dev.fd(f2)}, P.Call{10, 40960}]))
+    urow("dk_two_free_unmap_size", arg_of(10, f2t))
     urow("dk_last_alloc_size", P.Db.size(P.Rc.b(a2)))
     # THE UNDERFLOW. Two frees past the count walk it away from zero and the wrap is
     # a bit pattern, so it is in the ROW NAME. The call count does NOT move for the
@@ -516,8 +516,8 @@ def t_close() -> IO(Unit):
     +u2 : P.Dev <- IO.pure(P.Dev, alloc_free(u1))
     +u2t : P.Tr <- IO.pure(P.Tr, P.Dev.tr(u2))
     urow("dk_free_underflow_4294967294", P.Dev.refcount(u2))
-    urow("dk_free_underflow_calls", u32_add(ncalls(P.K_CLOSE(), u2t),
-                                           ncalls(P.K_MUNMAP(), u2t)))
+    urow("dk_free_underflow_calls", u32_add(ncalls(4, u2t),
+                                           ncalls(10, u2t)))
     row("dk_free_underflow_refused", P.Tr.refused(u2t))
 
 # --- 6: the buffer, the window and the transfers, :73-99 and :144 -----------
@@ -565,13 +565,13 @@ def t_buf() -> IO(Unit):
     +sdo : P.Dev <- IO.pure(P.Dev, dev_reset(fx_shm_osx_open(10000)))
     +sro : P.Roff <- IO.pure(P.Roff, alloc_copyout([10], P.Db.of(sdo, 10, 0), sdo))
     +sdot : P.Tr <- IO.pure(P.Tr, P.Dev.tr(P.Roff.dev(sro)))
-    row("dk_copyout_osx_order", P.seq_eq(rot, [P.Call{P.K_FILEIO(), P.Dev.fd(P.Roff.dev(ro))},
-      P.Call{14, 4}, P.Call{P.K_READINTO(), 0}, P.Call{P.K_READINTO(), 10},
-      P.Call{P.K_READINTO(), 22}, P.Call{16, 0}]))
+    row("dk_copyout_osx_order", P.seq_eq(rot, [P.Call{13, P.Dev.fd(P.Roff.dev(ro))},
+      P.Call{14, 4}, P.Call{15, 0}, P.Call{15, 10},
+      P.Call{15, 22}, P.Call{16, 0}]))
     srow("dk_copyout_osx_trace", trace_str(rot))
     # `bytes_read` is each read's DESTINATION, and these are the running sums.
     srow("dk_copyout_osx_offs", ujoin(P.Roff.offs(ro)))
-    urow("dk_copyout_osx_reads", ncalls(P.K_READINTO(), rot))
+    urow("dk_copyout_osx_reads", ncalls(15, rot))
     # :89 -- `_as_buffer(self, src): return src._buf()`. It records NOTHING, because
     # `_buf` takes a slice and not a syscall, and it answers the SAME window. Two rows:
     # the window, and the absence of a call. Without the second, a port that routed
@@ -595,12 +595,12 @@ def t_buf() -> IO(Unit):
     +sd : P.Dev <- IO.pure(P.Dev, fx_shm_open(10000))
     +sr : P.Roff <- IO.pure(P.Roff, alloc_copyout([10], P.Db.of(sd, 10, 0), sd))
     +srt : P.Tr <- IO.pure(P.Tr, P.Dev.tr(P.Roff.dev(sr)))
-    urow("dk_copyout_shm_fileio", ncalls(P.K_FILEIO(), srt))
+    urow("dk_copyout_shm_fileio", ncalls(13, srt))
     urow("dk_copyout_shm_copyout", ncalls(P.K_COPYOUT(), srt))
     row("dk_copyout_shm_osx_has_no_fd", Bool.not(P.Dev.has_fd(sdo)))
     row("dk_copyout_shm_osx_is_osx", P.Dev.osx(sdo))
     row("dk_copyout_shm_osx_posix", P.seq_eq(sdot, [P.Call{P.K_COPYOUT(), 10}]))
-    urow("dk_copyout_shm_osx_fileio", ncalls(P.K_FILEIO(), sdot))
+    urow("dk_copyout_shm_osx_fileio", ncalls(13, sdot))
     # and the mirror: a macOS FILE device has an fd, so the FileIO arm IS taken.
     row("dk_copyout_osx_file_has_fd", P.Dev.has_fd(oo))
     # `_offset` does NOT accumulate: a buffer already at 4 moves to 8, and the row

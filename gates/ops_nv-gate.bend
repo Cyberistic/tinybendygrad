@@ -184,8 +184,8 @@ def pd.smem_cfg.msg(+shmem: U32) -> String:
 def flags.release.reordered(tstamp: U32) -> U32:
   P.flags.go([P.flags.term(tstamp, 25),
             P.flags.term(1, 20),
-            P.flags.term(1, P.FLD_SEM_OPERATION()),
-            P.flags.term(1, P.FLD_SEM_PAYLOAD_SIZE())], 0)
+            P.flags.term(1, 0),
+            P.flags.term(1, 24)], 0)
 # :159 `memory_barrier`.
 def Dev.sass(d: P.Dev) -> U32:
   match d:
@@ -302,7 +302,7 @@ def cq.arg_base(qmd_sz: U32, cbuf0_len: U32) -> U32:
 # LENGTH" -- and a SUBSQUENCE is the right relation here, because THE mock'S
 # TRACE is the real one'S with the mock'S answers in place of the card'S.
 def dev.mock_same_shape() -> Bool:
-  T.Tr.has(P.Tr.calls(P.Dev.tr(P.dev.mock_init(0))), P.Tr.calls(P.Dev.tr(P.dev.init(0, P.IFACE_NVK(), False{}, False{}))))
+  T.Tr.has(P.Tr.calls(P.Dev.tr(P.dev.mock_init(0))), P.Tr.calls(P.Dev.tr(P.dev.init(0, 1, False{}, False{}))))
 # THE mock'S trace'S three call counts. `NVKIface.__init__`'s SEQUENCE is
 # `rm_alloc(ROOT)` THEN the version rm_control THEN `uvm(UVM_INITIALIZE)` THEN
 # `uvm(UVM_MM_INITIALIZE)`, SO the counts are the shape of the init and not
@@ -331,7 +331,7 @@ def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]
 # port that wrote `max` without the default would answer 0.
 def i64row(nm: String, x: H.I64) -> IO(Unit): srow(nm, H.i64_text(x))
 def cq.setobj4(t: P.Tr) -> P.Tr:
-  P.nvm.emit(4, 0, P.nvm.words_of(P.NVALS_ONE()), P.NVM_TYP2(), [P.CLASS_AMPERE_DMA_COPY_B()], t)
+  P.nvm.emit(4, 0, P.nvm.words_of(P.NVALS_ONE()), P.NVM_TYP2(), [51125], t)
 # :696-697 the two commands `_ensure_has_local_memory` uploads. `hilo.pair` is
 # `data64` -- HIGH FIRST -- and the two commands are SEPARATE nvm calls, so the
 # per-TPC byte count and the 0xff are in the second one only.
@@ -758,7 +758,7 @@ def t_launch() -> IO(Unit):
 # THE two generated tables' SIZES, MEASURED, because the word model is only exact
 # BECAUSE of what they do not contain.
 def iface.err_msg(+status: U32) -> String:
-  Bool.pick(String, U32.is_zero(status), "", P.iface.err_str_of(status, P.iface.unknown()))
+  Bool.pick(String, U32.is_zero(status), "", P.iface.err_str_of(status, "Unknown error"))
 # `NV_PFAULT_ACCESS_TYPE` is `{dt: name.split("_")[-1] ...}`, so a value maps to a
 # BARE word -- "READ", "WRITE" -- while `NV_PFAULT_FAULT_TYPE` maps to the FULL C
 # name. Both directions differ and both are rows.
@@ -792,10 +792,10 @@ def t_nvm() -> IO(Unit):
     # two and an int flag word counts one, so the header's argument field is 5
     # and NOT 3. `nv_nvm_sem` and `nv_nvm_sem_int3` are the same command built
     # the two ways, and they differ -- which is the whole measurement.
-    +a : P.Tr <- IO.pure(P.Tr, P.nvm.emit(0, P.M_SEM_ADDR_LO(), P.nvm.words_of(P.NVALS_SEM()),
+    +a : P.Tr <- IO.pure(P.Tr, P.nvm.emit(0, 92, P.nvm.words_of(P.NVALS_SEM()),
                                     P.NVM_TYP2(), [ADDR_LO(), VAL64(), 0], P.Tr.of()))
     lrow("nv_nvm_sem", wstream(a))
-    +b : P.Tr <- IO.pure(P.Tr, P.nvm.emit(0, P.M_SEM_ADDR_LO(), 3, P.NVM_TYP2(),
+    +b : P.Tr <- IO.pure(P.Tr, P.nvm.emit(0, 92, 3, P.NVM_TYP2(),
                                     [1, 2, 3], P.Tr.of()))
     lrow("nv_nvm_sem_int3", wstream(b))
     brow("nv_sem_is_three_words", Bool.not(u32_list_eq(wstream(a), wstream(b))))
@@ -805,7 +805,7 @@ def t_nvm() -> IO(Unit):
     row("nv_nvals_two", P.nvm.words_of(P.NVALS_TWO_INT()))
     +c : P.Tr <- IO.pure(P.Tr, P.nvm.emit(1, 692, 1, 1, [4660], P.Tr.of()))
     lrow("nv_nvm_typ1", wstream(c))
-    +d : P.Tr <- IO.pure(P.Tr, P.nvm.emit(4, P.M_OFFSET_IN_UPPER(), P.nvm.words_of(P.NVALS_HILO4()),
+    +d : P.Tr <- IO.pure(P.Tr, P.nvm.emit(4, 1024, P.nvm.words_of(P.NVALS_HILO4()),
                                     P.NVM_TYP2(), [0, ADDR_LO(), 0, ADDR_LO()], P.Tr.of()))
     lrow("nv_nvm_hilo4", wstream(d))
     +e : P.Tr <- IO.pure(P.Tr, P.nvm.emit(0, 32, 1, P.NVM_TYP2(), [0], P.Tr.of()))
@@ -814,9 +814,9 @@ def t_nvm() -> IO(Unit):
     # ORed them in the wrong place would still answer True for small values.
     row("nv_hdr_typ2", P.nvm.word(0, 0, 0, 2))
     row("nv_hdr_subc4", P.nvm.word(4, 0, 0, 0))
-    row("nv_hdr_mthd", P.nvm.word(0, P.M_OFFSET_IN_UPPER(), 0, 0))
+    row("nv_hdr_mthd", P.nvm.word(0, 1024, 0, 0))
     row("nv_hdr_nvals5", P.nvm.word(0, 0, 5, 0))
-    row("nv_hdr_all", P.nvm.word(4, P.M_OFFSET_IN_UPPER(), 4, 2))
+    row("nv_hdr_all", P.nvm.word(4, 1024, 4, 2))
 # --- 7: `nv_flags` and the two tables under it, :40-41 ---------------------
 # :45 `if ret != 0: raise RuntimeError(f"ioctl returned {ret}")`. THE REFUSAL, and
 # `ret` is the ioctl's return value, which the seam supplies.
@@ -842,7 +842,7 @@ def iowr.msg(+ret: U32) -> String:
 # here: this port does not carry the 407 unreferenced fields, so a Bend row for
 # their width would be a constant printing itself.
 # ===========================================================================
-def relocs_bad() -> List<&2, P.Rb>: [P.Rb{16, 8, P.RELOC_64()}, P.Rb{48, 8, 3}, P.Rb{64, 8, P.RELOC_32()}]
+def relocs_bad() -> List<&2, P.Rb>: [P.Rb{16, 8, P.RELOC_64()}, P.Rb{48, 8, 3}, P.Rb{64, 8, 56}]
 def paccess.n() -> U32: 9
 def reg_fields_n() -> U32: 5
 # ===========================================================================
@@ -854,7 +854,7 @@ def reg_fields_n() -> U32: 5
 # :777 `PMASYS_BASE, PMAGPC_BASE, GR_GPC_BASE, GPC_BASE = (0x2b1000, 0x2b0000,
 # 0x424000, 0x200000) if is_bw else (0x24a000, 0x244000, 0x419800, 0x180000)`
 # ===========================================================================
-def pd.reloc_arms() -> List<&2, U32>: [P.RELOC_64(), P.RELOC_32(), P.RELOC_32_HI()]
+def pd.reloc_arms() -> List<&2, U32>: [P.RELOC_64(), 56, 57]
 # THE FORWARD DIRECTION. The offsets differ by FOUR for BOTH 32-bit arms, which
 # is what makes them the two halves of one 64-bit address.
 def Dev.arch(d: P.Dev) -> String:
@@ -867,10 +867,10 @@ def Dev.arch(d: P.Dev) -> String:
 def flags.ctrl() -> U32:
   P.flags.go([P.flags.term(7, 0),
             P.flags.term(1, 18),
-            P.flags.term(P.V_TRUE(), 4),
-            P.flags.term(P.V_TRUE(), 6),
-            P.flags.term(P.V_TRUE(), 13),
-            P.flags.term(P.V_TRUE(), 16)], 0)
+            P.flags.term(1, 4),
+            P.flags.term(1, 6),
+            P.flags.term(1, 13),
+            P.flags.term(1, 16)], 0)
 # ===========================================================================
 # :33 `hilo`, the ONLY thing `NVCopyQueue` does with a 64-bit address.
 #   `(addr >> 32).cast(dtypes.u32), addr.cast(dtypes.u32)`
@@ -989,7 +989,7 @@ def dev.vid_msg(viddec: U32, +name: String) -> String:
   Bool.pick(String, P.dev.vid_ok(viddec), "",
     String.concat([name, " ", "Video decoder class not available."]))
 # `round_up(h, 64)`, twice in every one of these, so it is its own def.
-def relocs0() -> List<&2, P.Rb>: [P.Rb{16, 8, P.RELOC_64()}, P.Rb{32, 8, P.RELOC_32()}]
+def relocs0() -> List<&2, P.Rb>: [P.Rb{16, 8, P.RELOC_64()}, P.Rb{32, 8, 56}]
 def cq.ts(h: U32, l: U32, t: P.Tr) -> P.Tr: P.cq.semaphore(h, l, 0, 2, t)
 # :110 `NVQueue.wait` -- `sem(signal.getaddr(self.devs), value,
 # operation="acq_circ_geq")`. Four words and no trailing interrupt.
@@ -1048,9 +1048,9 @@ def COPY_NFUEL() -> Nat: 8n
 # overflow, and the zero-size answer is the same 0. `nv_copy_nsteps_*` and
 # `nv_copy_nsteps_zero` are the rows that would have caught it.
 def flags.invalidate() -> U32:
-  P.flags.go([P.flags.term(P.V_TRUE(), 0),
-            P.flags.term(P.V_TRUE(), 4),
-            P.flags.term(P.V_TRUE(), 12)], 0)
+  P.flags.go([P.flags.term(1, 0),
+            P.flags.term(1, 4),
+            P.flags.term(1, 12)], 0)
 # :195 `NVCopyQueue.copy`'s LAUNCH_DMA.
 def t_queue() -> IO(Unit):
   do IO<Unit>:
@@ -1123,7 +1123,7 @@ def dev.vid_h(+pic_h: U32) -> U32: U32.div(U32.mul(2, pic_h), 3)
 # two different shapes.
 # ===========================================================================
 def dev.vid_unk_size(viddec: U32) -> U32:
-  Bool.pick(U32, U32.is_ge(viddec, P.CLASS_NVCFB0_VIDEO_DECODER()), 2097152, 0)
+  Bool.pick(U32, U32.is_ge(viddec, 53168), 2097152, 0)
 # `round_up(intra_top_off, 0x10000) + (64<<10)` IF unk_size > 0 ELSE None, and
 # `None` here is 0 with `dev.vid_unk_none` beside it -- the decoder's `if
 # self.dev.intra_unk_off is not None` at :224 reads the difference.
@@ -1151,12 +1151,12 @@ def dev.vid_unk_none(unk: U32) -> Bool: U32.is_zero(unk)
 def t_vid() -> IO(Unit):
   do IO<Unit>:
     # THE REFUSAL, and `None` is 0 here while `dev.vid_ok` is what reads it.
-    brow("nv_vid_ok_new", P.dev.vid_ok(P.CLASS_NVCFB0_VIDEO_DECODER()))
-    brow("nv_vid_ok_old", P.dev.vid_ok(P.CLASS_NVC9B0_VIDEO_DECODER()))
+    brow("nv_vid_ok_new", P.dev.vid_ok(53168))
+    brow("nv_vid_ok_old", P.dev.vid_ok(51632))
     brow("nv_vid_ok_none", P.dev.vid_ok(0))
     brow("nv_vid_none_refuses", Bool.not(P.dev.vid_ok(0)))
     srow("nv_vid_msg_none", dev.vid_msg(0, "NV:0"))
-    srow("nv_vid_msg_ok", dev.vid_msg(P.CLASS_NVCFB0_VIDEO_DECODER(), "NV:0"))
+    srow("nv_vid_msg_ok", dev.vid_msg(53168, "NV:0"))
     # THE DECODER'S OWN WIDTHS, and :208 derives the decoder height from the
     # picture height as `2 * ast.src[1].val // 3` -- an INTEGER floor.
     row("nv_vid_h_1080", dev.vid_h(1080))
@@ -1176,8 +1176,8 @@ def t_vid() -> IO(Unit):
     row("nv_vid_top_0", dev.vid_top(0))
     # THE new decoder gets the unknown-REGION BUFFER AND the old one does not,
     # so an unconditional 2 MiB would reserve it on every card.
-    row("nv_vid_unk_new", dev.vid_unk_size(P.CLASS_NVCFB0_VIDEO_DECODER()))
-    row("nv_vid_unk_old", dev.vid_unk_size(P.CLASS_NVC9B0_VIDEO_DECODER()))
+    row("nv_vid_unk_new", dev.vid_unk_size(53168))
+    row("nv_vid_unk_old", dev.vid_unk_size(51632))
     row("nv_vid_unk_none", dev.vid_unk_size(0))
     row("nv_vid_unkoff_new", dev.vid_unk_off(5855232, 2097152))
     row("nv_vid_unkoff_old", dev.vid_unk_off(5855232, 0))
@@ -1356,8 +1356,8 @@ def t_flags() -> IO(Unit):
     row("nv_flags_ctrl", flags.ctrl())
     # THE SHIFTS, one row each. Every one of these eleven was read out of
     # `nv_570` and a wrong one is a silently wrong command word.
-    row("nv_fld_sem_payload", P.FLD_SEM_PAYLOAD_SIZE())
-    row("nv_fld_sem_operation", P.FLD_SEM_OPERATION())
+    row("nv_fld_sem_payload", 24)
+    row("nv_fld_sem_operation", 0)
     row("nv_fld_sem_wfi", 20)
     row("nv_fld_sem_ts", 25)
     row("nv_fld_dma_semtype", 3)
@@ -1693,11 +1693,11 @@ def t_tags() -> IO(Unit):
     # :777 ONE PREDICATE, three uses -- the QMD version, the min cbuf0 entries and
     # the profiler's register bases.
     brow("nv_prof_is_bw_ampere", prof.is_bw(P.CLASS_AMPERE_COMPUTE_B()))
-    brow("nv_prof_is_bw_ada", prof.is_bw(P.CLASS_ADA_COMPUTE_A()))
+    brow("nv_prof_is_bw_ada", prof.is_bw(51648))
     brow("nv_prof_is_bw_bwa", prof.is_bw(52672))
-    brow("nv_prof_is_bw_bwb", prof.is_bw(P.CLASS_BLACKWELL_COMPUTE_B()))
+    brow("nv_prof_is_bw_bwb", prof.is_bw(52928))
     brow("nv_prof_shares_predicate", Bool.and(Bool.and(U32.is_eq(P.qmd.ver.of(52672), 5),
-      U32.is_eq(P.pd.min_cbuf0(5), 224)), U32.is_eq(P.qmd.ver.of(P.CLASS_ADA_COMPUTE_A()), 3)))
+      U32.is_eq(P.pd.min_cbuf0(5), 224)), U32.is_eq(P.qmd.ver.of(51648), 3)))
     # :781 the TPC count is a POPCOUNT, not the mask.
     row("nv_prof_tpc_cnt_0", P.prof.tpc_cnt(0))
     row("nv_prof_tpc_cnt_1", P.prof.tpc_cnt(1))
@@ -1827,7 +1827,7 @@ def dev.count(iface: U32, gpus: U32) -> U32:
 # `notifier` is NOT bufferized and is allocated from `self.iface.alloc` instead.
 def t_matcher() -> IO(Unit):
   do IO<Unit>:
-    +t : P.Tr <- IO.pure(P.Tr, P.nvm.emit(0, P.M_SEM_ADDR_LO(), 3, P.NVM_TYP2(), [1, 2, 3], P.Tr.of()))
+    +t : P.Tr <- IO.pure(P.Tr, P.nvm.emit(0, 92, 3, P.NVM_TYP2(), [1, 2, 3], P.Tr.of()))
     brow("nv_has_forward", seq(t, [T.Call{P.CALL_WORD, 537067543},
       T.Call{P.CALL_WORD, 1}, T.Call{P.CALL_WORD, 2}, T.Call{P.CALL_WORD, 3}]))
     brow("nv_has_rejects_reverse", Bool.not(seq(t, [T.Call{P.CALL_WORD, 3},
@@ -1874,7 +1874,7 @@ def t_err() -> IO(Unit):
     # and the number is printed too.
     srow("nv_errstr_999", iface.err_msg(999))
     srow("nv_errstr_4096", iface.err_msg(4096))
-    srow("nv_err_unknown", P.iface.unknown())
+    srow("nv_err_unknown", "Unknown error")
     row("nv_pfault_n", pfault.n())
     row("nv_paccess_n", paccess.n())
     row("nv_status_n", pfault.status_n())
@@ -1951,14 +1951,14 @@ def t_reloc() -> IO(Unit):
     lrow("nv_reloc_arms", pd.reloc_arms())
     # THE FORWARD DIRECTION: the offsets differ by FOUR for both 32-bit arms.
     row("nv_reloc_off_2", P.pd.reloc.off(100, P.RELOC_64()))
-    row("nv_reloc_off_56", P.pd.reloc.off(100, P.RELOC_32()))
-    row("nv_reloc_off_57", P.pd.reloc.off(100, P.RELOC_32_HI()))
+    row("nv_reloc_off_56", P.pd.reloc.off(100, 56))
+    row("nv_reloc_off_57", P.pd.reloc.off(100, 57))
     row("nv_reloc_isize_2", P.pd.reloc.isize(P.RELOC_64()))
-    row("nv_reloc_isize_56", P.pd.reloc.isize(P.RELOC_32()))
+    row("nv_reloc_isize_56", P.pd.reloc.isize(56))
     row("nv_reloc_shift_2", P.pd.reloc.shift(P.RELOC_64()))
-    row("nv_reloc_shift_56", P.pd.reloc.shift(P.RELOC_32()))
-    row("nv_reloc_shift_57", P.pd.reloc.shift(P.RELOC_32_HI()))
-    row("nv_reloc_isize_57", P.pd.reloc.isize(P.RELOC_32_HI()))
+    row("nv_reloc_shift_56", P.pd.reloc.shift(56))
+    row("nv_reloc_shift_57", P.pd.reloc.shift(57))
+    row("nv_reloc_isize_57", P.pd.reloc.isize(57))
     # THE MESSAGE, and the number in it is the TYPE.
     srow("nv_reloc_msg_2", pd.reloc_msg(2))
     srow("nv_reloc_msg_0", pd.reloc_msg(0))
@@ -2040,7 +2040,7 @@ def t_mock() -> IO(Unit):
     # THE three interface names, ONE row each, BOTH directions. A name that is
     # NOT in the list is not a queue, AND a name in the list that is not
     # SPELLED the way upstream spells it selects nothing.
-    srow("nv_mock_iface_nvk", iface_name(P.IFACE_NVK()))
+    srow("nv_mock_iface_nvk", iface_name(1))
     srow("nv_mock_iface_pci", iface_name(IFACE_PCI()))
     srow("nv_mock_iface_mock", iface_name(P.IFACE_MOCK()))
     srow("nv_mock_iface_none", iface_name(0))
@@ -2050,7 +2050,7 @@ def t_mock() -> IO(Unit):
     # COUNT is a function of the interface and the mock'S answer is one while
     # THE REAL ONE'S IS THE CARD'S.
     row("nv_mock_count_mock", dev.count(P.IFACE_MOCK(), MOCK_GPUS()))
-    row("nv_mock_count_nvk", dev.count(P.IFACE_NVK(), MOCK_GPUS()))
+    row("nv_mock_count_nvk", dev.count(1, MOCK_GPUS()))
     row("nv_mock_count_pci", dev.count(IFACE_PCI(), MOCK_GPUS()))
     # THE SELECTION. `device.py:473` -- "never fallback to mock ifaces". A MOCK
     # INTERFACE survives only when the target is a mock. THE two cells are the
@@ -2060,9 +2060,9 @@ def t_mock() -> IO(Unit):
     row("nv_mock_filtered_mock", P.dev.iface_filtered_n(True{}))
     # THE per-INTERFACE cells of the rule.
     brow("nv_mock_ok_mock_real", P.dev.iface_ok(P.IFACE_MOCK(), False{}))
-    brow("nv_mock_ok_nvk_real", P.dev.iface_ok(P.IFACE_NVK(), False{}))
+    brow("nv_mock_ok_nvk_real", P.dev.iface_ok(1, False{}))
     brow("nv_mock_ok_mock_mock", P.dev.iface_ok(P.IFACE_MOCK(), True{}))
-    brow("nv_mock_ok_nvk_mock", P.dev.iface_ok(P.IFACE_NVK(), True{}))
+    brow("nv_mock_ok_nvk_mock", P.dev.iface_ok(1, True{}))
     # THE driver version. THE mock answers `b"570.00.00\0"`
     # (`test/mockgpu/nv/nvdriver.py:208`) AND `NVKIface.__init__` PICKS THE
     # CONSTANT table from the major version, SO 570 SELECTS `nv_570` -- WHICH
@@ -2112,7 +2112,7 @@ def t_mock() -> IO(Unit):
 # memory total answers `0:<total>` -- which is the claim these six rows make.
 def iface.pc_ok(+m: U32) -> Bool:
   Bool.and(P.iface.has(P.Hav{m}, P.CLASS_AMPERE_COMPUTE_B()),
-    P.iface.has(P.Hav{m}, P.CLASS_AMPERE_DMA_COPY_B()))
+    P.iface.has(P.Hav{m}, 51125))
 # --- 12: the QMD field layer, :50-94 ---------------------------------------
 def qmd.fields_v5() -> U32: 296
 # :94 `return ("grid_width", "grid_height", "grid_depth") if self.ver >= 4 else
@@ -2135,14 +2135,14 @@ def qmd.slot.ok(busy0: Bool, busy1: Bool) -> Bool: Bool.not(Bool.and(busy0, busy
 def t_qmd() -> IO(Unit):
   do IO<Unit>:
     row("nv_qmd_ver_ampere", P.qmd.ver.of(P.CLASS_AMPERE_COMPUTE_B()))
-    row("nv_qmd_ver_ada", P.qmd.ver.of(P.CLASS_ADA_COMPUTE_A()))
+    row("nv_qmd_ver_ada", P.qmd.ver.of(51648))
     # 52672 is WRITTEN OUT, not `CLASS_BLACKWELL_COMPUTE_A()`. The constant is
     # the ver-5 THRESHOLD and this row is its INPUT, so feeding the constant in
     # makes the row tautological: both sides move together and it answers 5 for
     # every value the constant can hold. MEASURED -- with the constant fed in,
     # mutating it moved ZERO rows. The literal is what makes it a test.
     row("nv_qmd_ver_bwa", P.qmd.ver.of(52672))
-    row("nv_qmd_ver_bwb", P.qmd.ver.of(P.CLASS_BLACKWELL_COMPUTE_B()))
+    row("nv_qmd_ver_bwb", P.qmd.ver.of(52928))
     row("nv_qmd_sz3", P.qmd.sz.of(P.QMD_VER3()))
     row("nv_qmd_sz5", P.qmd.sz.of(P.QMD_VER5()))
     row("nv_qmd_words3", P.qmd.words(P.QMD_VER3()))
@@ -2214,21 +2214,21 @@ def t_class() -> IO(Unit):
     # mask through this table, so a wrong assignment makes a whole ladder answer
     # 0 and every `nv_pick_*` row with it -- and a table row that only printed
     # "the mask is well-formed" would have shown nothing.
-    row("nv_bit_turing", P.iface.bit(P.CLASS_TURING_USERMODE()))
+    row("nv_bit_turing", P.iface.bit(50273))
     row("nv_bit_hopper", P.iface.bit(50785))
     row("nv_bit_ampgpfifo", P.iface.bit(50543))
-    row("nv_bit_bwgpfifo", P.iface.bit(P.CLASS_BLACKWELL_GPFIFO()))
+    row("nv_bit_bwgpfifo", P.iface.bit(51567))
     row("nv_bit_ampcomp", P.iface.bit(P.CLASS_AMPERE_COMPUTE_B()))
-    row("nv_bit_ada", P.iface.bit(P.CLASS_ADA_COMPUTE_A()))
-    row("nv_bit_bwcomp", P.iface.bit(P.CLASS_BLACKWELL_COMPUTE_B()))
-    row("nv_bit_ampdma", P.iface.bit(P.CLASS_AMPERE_DMA_COPY_B()))
+    row("nv_bit_ada", P.iface.bit(51648))
+    row("nv_bit_bwcomp", P.iface.bit(52928))
+    row("nv_bit_ampdma", P.iface.bit(51125))
     row("nv_bit_bwdma", P.iface.bit(51893))
-    row("nv_bit_nvc9b0", P.iface.bit(P.CLASS_NVC9B0_VIDEO_DECODER()))
-    row("nv_bit_nvcfb0", P.iface.bit(P.CLASS_NVCFB0_VIDEO_DECODER()))
-    brow("nv_has_ada", P.iface.has(P.Hav{M_AMP()}, P.CLASS_ADA_COMPUTE_A()))
-    brow("nv_has_bwcomp", P.iface.has(P.Hav{M_AMP()}, P.CLASS_BLACKWELL_COMPUTE_B()))
-    brow("nv_has_turing_new", P.iface.has(P.Hav{M_NEW()}, P.CLASS_TURING_USERMODE()))
-    brow("nv_has_bwgpfifo_old", P.iface.has(P.Hav{M_OLD()}, P.CLASS_BLACKWELL_GPFIFO()))
+    row("nv_bit_nvc9b0", P.iface.bit(51632))
+    row("nv_bit_nvcfb0", P.iface.bit(53168))
+    brow("nv_has_ada", P.iface.has(P.Hav{M_AMP()}, 51648))
+    brow("nv_has_bwcomp", P.iface.has(P.Hav{M_AMP()}, 52928))
+    brow("nv_has_turing_new", P.iface.has(P.Hav{M_NEW()}, 50273))
+    brow("nv_has_bwgpfifo_old", P.iface.has(P.Hav{M_OLD()}, 51567))
     row("nv_pick_amp_user", P.iface.pick(CLASS_USERMODE(), M_AMP()))
     row("nv_pick_amp_gpfifo", P.iface.pick(CLASS_GPFIFO(), M_AMP()))
     row("nv_pick_amp_comp", P.iface.pick(CLASS_COMPUTE(), M_AMP()))

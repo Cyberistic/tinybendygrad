@@ -109,8 +109,8 @@ def t_sels() -> IO(Unit):
 # `msg_argtypes_none` and `msg_argc_none` are the two rows a "prepend two"
 # implementation cannot pass.
 def NONE_ARGS() -> List<&2, U32>: Nil{}
-def ONE_ARGS() -> List<&2, U32>: [P.CT_U64()]
-def TWO_ARGS() -> List<&2, U32>: [P.CT_U64(), P.CT_U64()]
+def ONE_ARGS() -> List<&2, U32>: [4]
+def TWO_ARGS() -> List<&2, U32>: [4, 4]
 
 def t_argtypes() -> IO(Unit):
   do IO<Unit>:
@@ -140,8 +140,8 @@ def INST() -> U32: 43690
 def CLS() -> U32: 48059
 
 def m_end() -> P.Msg: P.Msg.of("shapeOnlyOne:")
-def m_cls() -> P.Msg: P.Msg{"shapeClass", P.CT_ID(), Nil{}, False{}, True{}}
-def m_two() -> P.Msg: P.Msg{"shapeTwo:one:", P.CT_VOID(), [P.CT_BOOL()], False{}, False{}}
+def m_cls() -> P.Msg: P.Msg{"shapeClass", 1, Nil{}, False{}, True{}}
+def m_two() -> P.Msg: P.Msg{"shapeTwo:one:", 0, [5], False{}, False{}}
 
 def tr_end() -> P.Tr: P.msg(INST(), m_end(), 0, P.Tr.of())
 def tr_cls() -> P.Tr: P.msg(CLS(), m_cls(), 1, tr_end())
@@ -165,11 +165,11 @@ def t_shape() -> IO(Unit):
     srowl("shape_order", P.Tr.syms(tr_end()))
     srowl("shape_order_three", P.Tr.syms(tr_two()))
     nrow("shape_total_calls", P.s_two_calls(tr_two()))
-    orow("shape_sym0_is_selname", String.eq(P.Tr.sym_at(tr_end(), 0), P.SYM_SELNAME()))
-    orow("shape_sym1_is_msgsend", String.eq(P.Tr.sym_at(tr_end(), 1), P.SYM_MSGSEND()))
+    orow("shape_sym0_is_selname", String.eq(P.Tr.sym_at(tr_end(), 0), "sel_registerName"))
+    orow("shape_sym1_is_msgsend", String.eq(P.Tr.sym_at(tr_end(), 1), "objc_msgSend"))
     # the selector lookup is a call of its own, so a reversed pair would show up
     # here and nowhere else. `shape_order_reverse` is that row.
-    orow("shape_order_reverse", String.eq(P.Tr.sym_at(tr_end(), 0), P.SYM_MSGSEND()))
+    orow("shape_order_reverse", String.eq(P.Tr.sym_at(tr_end(), 0), "objc_msgSend"))
     # the receiver the send carried, and the argtypes count it declared
     nrow("shape_send_recv_inst", P.Tr.a0(tr_end(), 1))
     nrow("shape_send_recv_cls", P.Tr.a0(tr_cls(), 3))
@@ -231,10 +231,10 @@ def t_mangle() -> IO(Unit):
 def m_init() -> P.Meth: P.Meth.of("init", P.CT_INST(), NONE_ARGS())
 def m_new() -> P.Meth: P.Meth{"new", P.CT_INST(), NONE_ARGS(), True{}, True{}}
 def m_takes() -> P.Meth: P.Meth{"takesInst:", P.CT_INST(), [P.CT_INST()], False{}, False{}}
-def m_coder() -> P.Meth: P.Meth{"initWithCoder:", P.CT_INST(), [P.CT_U32()], False{}, False{}}
-def m_two_arg() -> P.Meth: P.Meth{"two:", P.CT_INST(), [P.CT_INST(), P.CT_U64(), P.CT_INST()], False{}, False{}}
-def m_u32ret() -> P.Meth: P.Meth{"size", P.CT_U64(), [P.CT_U64()], False{}, False{}}
-def m_takesu() -> P.Meth: P.Meth{"takesU:", P.CT_INST(), [P.CT_U64()], False{}, False{}}
+def m_coder() -> P.Meth: P.Meth{"initWithCoder:", P.CT_INST(), [3], False{}, False{}}
+def m_two_arg() -> P.Meth: P.Meth{"two:", P.CT_INST(), [P.CT_INST(), 4, P.CT_INST()], False{}, False{}}
+def m_u32ret() -> P.Meth: P.Meth{"size", 4, [4], False{}, False{}}
+def m_takesu() -> P.Meth: P.Meth{"takesU:", P.CT_INST(), [4], False{}, False{}}
 
 # the THIRD declared slot, because `List[k]` answers an Array and the rows need
 # a scalar. `Maybe.default` keeps the miss explicit.

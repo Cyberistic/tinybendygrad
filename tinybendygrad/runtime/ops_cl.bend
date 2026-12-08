@@ -3,12 +3,8 @@ import Base
 import ../helpers.bend as H
 
 
-def OP_GET_DEVICES() -> U32: 2
-def OP_GET_DEVICE_INFO() -> U32: 4
 def OP_SET_ARG() -> U32: 29
 def OP_LAUNCH() -> U32: 30
-def OP_WAIT_EVENT() -> U32: 31
-def OP_TIME_END() -> U32: 33
 def vend.cl() -> List<&2, String>:
   ["", "", "clGetDeviceIDs", "", "clGetDeviceInfo", "", "", "clCreateContext", "",
    "clCreateCommandQueue", "clCreateProgramWithSource", "clCreateProgramWithBinary",
@@ -130,8 +126,6 @@ def cl_err_name() -> List<&2, String>:
    "CL_INVALID_PIPE_SIZE", "CL_INVALID_DEVICE_QUEUE", "CL_INVALID_SPEC_ID",
    "CL_MAX_SIZE_RESTRICTION_EXCEEDED"]
 
-def cl_err_n() -> U32: 63
-
 def cl_err_step(n: Nat, +status: U32, codes: List<&2, U32>, names: List<&2, String>,
                 +found: Bool, got: String) -> String:
   match n:
@@ -148,7 +142,7 @@ def cl_err_step(n: Nat, +status: U32, codes: List<&2, U32>, names: List<&2, Stri
                           Bool.pick(String, Bool.and(Bool.not(found), h), nm, got))
 
 def cl_err_of(+status: U32) -> String:
-  cl_err_step(U32.to_nat(cl_err_n()), status, cl_err_code(), cl_err_name(), False{}, "Unknown error")
+  cl_err_step(U32.to_nat(63), status, cl_err_code(), cl_err_name(), False{}, "Unknown error")
 
 type Call is Data:
   Call{op: U32, arg: String}
@@ -355,12 +349,10 @@ def vend.trace(cs: List<&2, Call>) -> String:
 
 def cl_types() -> List<&2, U32>: [4, 1]
 
-def NO_IDX() -> U32: 4294967295
-
 type Prb is Data:
   Prb{idx: U32, n: U32, nd: List<&2, U32>, t: Tr}
 
-def Prb.seed(nd: List<&2, U32>) -> Prb: Prb{NO_IDX(), 0, nd, Tr.of()}
+def Prb.seed(nd: List<&2, U32>) -> Prb: Prb{4294967295, 0, nd, Tr.of()}
 
 def Prb.idx(+p: Prb) -> U32:
   match p:
@@ -378,15 +370,12 @@ def Prb.t(+p: Prb) -> Tr:
   match p:
     case Prb{idx, n, nd, t}: t
 
-def Prb.hit(+p: Prb) -> Bool: Bool.not(U32.is_eq(Prb.idx(p), NO_IDX()))
-
-def cl.probe.claim(ndev: U32, +i: U32) -> U32:
-  Bool.pick(U32, Bool.not(U32.is_zero(ndev)), i, NO_IDX())
+def Prb.hit(+p: Prb) -> Bool: Bool.not(U32.is_eq(Prb.idx(p), 4294967295))
 
 def cl.probe.at(+i: U32, +ndev: U32, +p: Prb) -> Prb:
-  Prb{Bool.pick(U32, Prb.hit(p), Prb.idx(p), cl.probe.claim(ndev, i)),
+  Prb{Bool.pick(U32, Prb.hit(p), Prb.idx(p), Bool.pick(U32, Bool.not(U32.is_zero(ndev)), i, 4294967295)),
       Bool.pick(U32, Prb.hit(p), Prb.n(p), ndev), Prb.nd(p),
-      Tr.emit(OP_GET_DEVICES(), U32.show(ndev), Prb.t(p))}
+      Tr.emit(2, U32.show(ndev), Prb.t(p))}
 
 def cl.probe.go(xs: List<&2, U32>, +nd: List<&2, U32>, +i: U32, +p: Prb) -> Prb:
   match xs:
@@ -401,43 +390,40 @@ def cl.platforms(n: U32, +t: Tr) -> Tr: Tr.emit(18, U32.show(n), t)
 
 def cl.platform_ids(n: U32, +t: Tr) -> Tr: Tr.emit(18, U32.show(n), t)
 
-def cl.device_ids(+p: Prb, +t: Tr) -> Tr: Tr.emit(OP_GET_DEVICES(), U32.show(Prb.n(p)), t)
+def cl.device_ids(+p: Prb, +t: Tr) -> Tr: Tr.emit(2, U32.show(Prb.n(p)), t)
 
 def cl.probe_init(+p: Prb, +t: Tr) -> Prb:
   +t2 = cl.platform_ids(2, cl.platforms(2, t))
-  +p2 = cl.probe.go(cl_types(), Prb.nd(p), 0, Prb{NO_IDX(), 0, Prb.nd(p), t2})
+  +p2 = cl.probe.go(cl_types(), Prb.nd(p), 0, Prb{4294967295, 0, Prb.nd(p), t2})
   Prb{Prb.idx(p2), Prb.n(p2), Prb.nd(p), cl.device_ids(p2, Prb.t(p2))}
 
-
-def cl.IMG_EXT() -> String: "cl_khr_image2d_from_buffer"
-def cl.ipa_prefix() -> String: ",IMAGE_PITCH_ALIGNMENT="
 
 def cl.ext_join(+exts: List<&2, String>) -> String: String.join(exts, ",")
 
 def cl.arch_suffix(has_ipa: Bool, ipa: U32) -> String:
   match has_ipa:
-    case True{}: String.concat([cl.ipa_prefix(), U32.show(ipa)])
+    case True{}: String.concat([",IMAGE_PITCH_ALIGNMENT=", U32.show(ipa)])
     case False{}: ""
 
 def cl.arch_of(+exts: List<&2, String>, has_ipa: Bool, ipa: U32) -> String:
   String.concat([cl.ext_join(exts), cl.arch_suffix(has_ipa, ipa)])
 
-def cl.has_img_ext(+exts: List<&2, String>) -> Bool: List.contains(~String, ~String.eq, exts, cl.IMG_EXT())
+def cl.has_img_ext(+exts: List<&2, String>) -> Bool: List.contains(~String, ~String.eq, exts, "cl_khr_image2d_from_buffer")
 
-def cl.info_name(+t: Tr) -> Tr: Tr.emit(OP_GET_DEVICE_INFO(), U32.show(4139), t)
+def cl.info_name(+t: Tr) -> Tr: Tr.emit(4, U32.show(4139), t)
 
 # cl:107 the same shape for CL_DRIVER_VERSION.
-def cl.info_drv(+t: Tr) -> Tr: Tr.emit(OP_GET_DEVICE_INFO(), U32.show(4141), t)
+def cl.info_drv(+t: Tr) -> Tr: Tr.emit(4, U32.show(4141), t)
 
 def cl.context(+t: Tr) -> Tr: Tr.checked(7, "0", t)
 
 def cl.queue(+t: Tr) -> Tr: Tr.checked(9, U32.show(2), t)
 
-def cl.exts_len(+t: Tr) -> Tr: Tr.emit(OP_GET_DEVICE_INFO(), U32.show(4144), t)
+def cl.exts_len(+t: Tr) -> Tr: Tr.emit(4, U32.show(4144), t)
 
-def cl.exts_get(len: U32, +t: Tr) -> Tr: Tr.emit(OP_GET_DEVICE_INFO(), U32.show(4144), t)
+def cl.exts_get(len: U32, +t: Tr) -> Tr: Tr.emit(4, U32.show(4144), t)
 
-def cl.ipa_get(+t: Tr) -> Tr: Tr.emit(OP_GET_DEVICE_INFO(), U32.show(4170), t)
+def cl.ipa_get(+t: Tr) -> Tr: Tr.emit(4, U32.show(4170), t)
 
 def cl.ipa_get.at(has_ipa: Bool, +t: Tr) -> Tr:
   match has_ipa:
@@ -464,15 +450,7 @@ def cl_colon_at(+cs: List<&2, Char>, +hit: Bool) -> Bool:
     case Nil{}: hit
     case c <> t: cl_colon_at(t, Bool.or(hit, Char.is_eq(c, Char.from_u32(58))))
 
-def cl.pending_init() -> U32: 0
-
 # `f"compile_cl_{compile_key}"` (tinygrad/runtime/ops_cl.py:24). The PREFIX and the two
-def cl.key_prefix() -> String: "compile_cl_"
-def cl.key_sep() -> String: "|"
-
-def cl.key(+name: String, +drv: String) -> String:
-  String.concat([cl.key_prefix(), name, cl.key_sep(), drv])
-
 # the OpenCL DEVICE, ops_cl.py:104-124, and only the fields ops_cl.py writes.
 type Dev is Data:
   Dev{didx: U32, ctx: U32, q0: U32, qflags: U32, name: String, drv: String,
@@ -521,8 +499,8 @@ def cl.init(+p: Prb, +device: String, +name: String, +drv: String,
   +t5 = cl.exts_len(t4)
   +t6 = cl.exts_get(0, t5)
   Dev{cl_dev_index(device), Tr.here(t2), Tr.here(t3), 2,
-      name, drv, exts, ipa, has, cl.key(name, drv),
-      cl.arch_of(exts, has, ipa), cl.pending_init(), cl.ipa_get.at(has, t6)}
+      name, drv, exts, ipa, has, String.concat(["compile_cl_", name, "|", drv]),
+      cl.arch_of(exts, has, ipa), 0, cl.ipa_get.at(has, t6)}
 
 def comp.from_src(+t: Tr) -> Tr: Tr.checked(10, "0", t)
 
@@ -678,9 +656,8 @@ def prog.args.go(xs: List<&2, Sig>, +i: U32, +nbufs: U32, +p: Prog) -> Prog:
     case Nil{}: p
     case s <> t: prog.args.go(t, U32.add(i, 1), nbufs, prog.arg_at(i, s, nbufs, p))
 
-def cl.PITCH_ALIGN() -> U32: 256
 def cl.pitch.at(osx: Bool, +w: U32, isz: U32) -> U32:
-  U32.mul(U32.mul(Bool.pick(U32, osx, H.round_up_u32(w, cl.PITCH_ALIGN()), w),
+  U32.mul(U32.mul(Bool.pick(U32, osx, H.round_up_u32(w, 256), w),
                   4), isz)
 
 def cl.geom(g: U32, l: U32) -> U32: U32.mul(g, l)
@@ -695,9 +672,9 @@ def prog.geometry(+p: Prog, +sigs: List<&2, Sig>, gx: U32, gy: U32, gz: U32,
 def cl.launch(dims: U32, +t: Tr) -> Tr: Tr.emit(OP_LAUNCH(), U32.show(dims), t)
 
 # cl:72 `check(clWaitForEvents(1, event))` -- ONE event, so the arg is 1.
-def cl.wait_events(n: U32, +t: Tr) -> Tr: Tr.emit(OP_WAIT_EVENT(), U32.show(n), t)
+def cl.wait_events(n: U32, +t: Tr) -> Tr: Tr.emit(31, U32.show(n), t)
 
-def cl.profiling(param: U32, +t: Tr) -> Tr: Tr.emit(OP_TIME_END(), U32.show(param), t)
+def cl.profiling(param: U32, +t: Tr) -> Tr: Tr.emit(33, U32.show(param), t)
 
 def prog.time.at(+want: Bool, +p: Prog) -> Prog:
   match want:
@@ -738,11 +715,8 @@ def arg.strs.go(xs: List<&2, Arg>, +acc: List<&2, String>) -> List<&2, String>:
     case a <> t: arg.strs.go(t, arg.strs.put(a, acc))
 
 def brow(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
-def DEV0() -> String: ""
-def DRV() -> String: "4.0"
 def EXTS_B() -> List<&2, String>: ["cl_khr_image2d_from_buffer", "cl_khr_fp16"]
-def NAME() -> String: "Apple M2"
-def fx_img() -> Dev: cl.init(Prb.seed([2, 1]), DEV0(), NAME(), DRV(), EXTS_B(), 128, Tr.of())
+def fx_img() -> Dev: cl.init(Prb.seed([2, 1]), "", "Apple M2", "4.0", EXTS_B(), 128, Tr.of())
 def ush(xs: List<&2, U32>, +sep: String, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: List.reverse(&2, String, acc)

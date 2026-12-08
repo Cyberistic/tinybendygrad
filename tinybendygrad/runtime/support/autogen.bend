@@ -4,18 +4,6 @@
 import Base
 
 
-def ty_char_u() -> U32: 4
-def ty_uchar() -> U32: 5
-def ty_ushort() -> U32: 8
-def ty_uint() -> U32: 9
-def ty_ulong() -> U32: 10
-def ty_ulonglong() -> U32: 11
-def ty_char_s() -> U32: 13
-def ty_schar() -> U32: 14
-def ty_short() -> U32: 16
-def ty_int() -> U32: 17
-def ty_long() -> U32: 18
-def ty_longlong() -> U32: 19
 # autogen.py:91 tmap -- a CXType kind and the ctypes spelling `tname` emits.
 type TE is Data: TE{kind: U32, cty: String}
 
@@ -37,10 +25,10 @@ def str_in(+k: String, xs: List<&2, String>) -> Bool:
 # SECTION 4 -- `uints` / `ints` / `fps` / `specs`, autogen.py:87-89.
 
 def uints() -> List<&2, U32>:
-  [ty_char_u(), ty_uchar(), ty_ushort(), ty_uint(), ty_ulong(), ty_ulonglong()]
+  [4, 5, 8, 9, 10, 11]
 
 def ints_tail() -> List<&2, U32>:
-  [ty_char_s(), ty_schar(), ty_short(), ty_int(), ty_long(), ty_longlong()]
+  [13, 14, 16, 17, 18, 19]
 
 def ints() -> List<&2, U32>: List.append(&2, U32, uints(), ints_tail())
 
@@ -91,22 +79,17 @@ def g0() -> G: G{Nil{}, Nil{}, 0n, False{}}
 # autogen.py:113 the suggested name for an ELABORATED type, and :128/:142 the
 def colon() -> Char: ':'
 
-def underscore() -> Char: '_'
-
 def space() -> Char: ' '
 
 def rep_emit2(+pend: Bool, +c: Char) -> List<&2, Char>:
   Bool.pick(List<&2, Char>, pend,
-    Bool.pick(List<&2, Char>, Char.is_eq(c, colon()), [underscore()], [colon(), c]),
+    Bool.pick(List<&2, Char>, Char.is_eq(c, colon()), ['_'], [colon(), c]),
     Bool.pick(List<&2, Char>, Char.is_eq(c, colon()), Nil{}, [c]))
-
-def rep_next(+pend: Bool, +c: Char) -> Bool:
-  Bool.pick(Bool, pend, False{}, Char.is_eq(c, colon()))
 
 def rep_go2(cs: List<&2, Char>, acc: List<&2, Char>, +pend: Bool) -> List<&2, Char>:
   match cs:
     case Nil{}: List.append(&2, Char, acc, Bool.pick(List<&2, Char>, pend, [colon()], Nil{}))
-    case +c1 <> rest: rep_go2(rest, List.append(&2, Char, acc, rep_emit2(pend, c1)), rep_next(pend, c1))
+    case +c1 <> rest: rep_go2(rest, List.append(&2, Char, acc, rep_emit2(pend, c1)), Bool.pick(Bool, pend, False{}, Char.is_eq(c1, colon())))
 
 # SECTION 16 -- the MAIN PROLOGUE, autogen.py:273-276. PORTED.
 

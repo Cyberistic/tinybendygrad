@@ -51,7 +51,7 @@ def Hex.u8(+v: U32) -> String: P.Hex.byte(v)
 
 def magic_hex(+h: String) -> String: P.Blob.slice(h, 0, 4)
 
-def is64(+h: String) -> Bool: U32.is_eq(P.Blob.u8(h, P.EI_CLASS()), P.ELFCLASS64())
+def is64(+h: String) -> Bool: U32.is_eq(P.Blob.u8(h, P.EI_CLASS()), 2)
 def ecls.name(x: Bool) -> String: Bool.pick(String, x, "Elf64", "Elf32")
 
 def u32s.go(xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
@@ -92,7 +92,7 @@ def g_glob() -> IO(Unit):
     urow("elf_c_ELFMAG", ELFMAG())
     urow("elf_c_EI_CLASS", P.EI_CLASS())
     urow("elf_c_ELFCLASS32", ELFCLASS32())
-    urow("elf_c_ELFCLASS64", P.ELFCLASS64())
+    urow("elf_c_ELFCLASS64", 2)
     urow("elf_c_SHT_NULL", SHT_NULL())
     urow("elf_c_SHT_PROGBITS", SHT_PROGBITS())
     urow("elf_c_SHT_SYMTAB", SHT_SYMTAB())

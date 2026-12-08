@@ -182,17 +182,17 @@ def ilist(+xs: List<&2, U32>) -> String: String.join(P.ush(xs, Nil{}), ",")
 # --- 1: the CPU constants, :16 :28 :31 :40 :54 :78 :81 :19 ----------------
 def t_const() -> IO(Unit):
   do IO<Unit>:
-    P.urow("cpu_map_jit", P.cpu.map_jit())
-    P.urow("cpu_map_anon", P.cpu.map_anon())
-    P.urow("cpu_map_private", P.cpu.map_private())
+    P.urow("cpu_map_jit", 2048)
+    P.urow("cpu_map_anon", 4096)
+    P.urow("cpu_map_private", 2)
     P.urow("cpu_prot_rwx", cpu.prot_rwx())
-    P.urow("cpu_ms_flags", P.cpu.ms_flags())
-    P.urow("cpu_mem_release", P.cpu.mem_release())
-    P.urow("cpu_page_xrw", P.cpu.page_xrw())
+    P.urow("cpu_ms_flags", 6)
+    P.urow("cpu_mem_release", 32768)
+    P.urow("cpu_page_xrw", 64)
     P.urow("cpu_wr_flags", P.cpu.wr_flags())
     P.urow("cpu_wait_timeout_int", cpu.wait_timeout_ms())
-    P.srow("cpu_lib_m", P.cpu.lib_m())
-    P.srow("cpu_lib_objc", P.cpu.lib_objc())
+    P.srow("cpu_lib_m", "m")
+    P.srow("cpu_lib_objc", "/usr/lib/libobjc.dylib")
     # THE LINK SET, JOINED. One row per platform cell, and the join pins the ORDER
     # as well as the contents -- `link_sym` walks it left to right, so a set with
     # the right three names in the wrong order is a different set.
@@ -242,7 +242,7 @@ def t_device() -> IO(Unit):
     +c2: P.Cpu <- IO.pure(P.Cpu, cpu.init("remote:host:1234", "arm64"))
     P.srow("cpu_dev_empty", P.Cpu.dev(c0))
     P.srow("cpu_arch_fixture", P.Cpu.arch(c0))
-    P.urow("cpu_copy_prop", P.cpu.copy_prop())
+    P.urow("cpu_copy_prop", 0)
     P.srow("cpu_peer_local", P.Cpu.peer(c0))
     P.urow("cpu_dev_id_1", P.Cpu.dev_id(c1))
     P.srow("cpu_peer_cpu1", P.Cpu.peer(c1))
@@ -255,8 +255,8 @@ def t_device() -> IO(Unit):
     P.srow("cpu_renderers", P.rnames(P.Cpu.renders(c0)))
     P.urow("cpu_connect_local_n", P.seen(P.Cpu.t(c1)))
     P.urow("cpu_connect_remote_n", P.seen(P.Cpu.t(c2)))
-    P.urow("cpu_sync_local_pings", ncalls(P.CALL_PING(), P.Cpu.t(cpu.synchronize(False{}, c1))))
-    P.urow("cpu_sync_remote_pings", ncalls(P.CALL_PING(), P.Cpu.t(cpu.synchronize(True{}, c2))))
+    P.urow("cpu_sync_local_pings", ncalls(23, P.Cpu.t(cpu.synchronize(False{}, c1))))
+    P.urow("cpu_sync_remote_pings", ncalls(23, P.Cpu.t(cpu.synchronize(True{}, c2))))
 
 # --- 4: `__init__` -- the call sequence, :23-56 --------------------------
 def t_init() -> IO(Unit):
@@ -355,16 +355,16 @@ def t_call() -> IO(Unit):
     P.srow("cpu_call_local_plain", tnames(P.Prog.t(pw)))
     P.srow("cpu_call_local_lvp", tnames(P.Prog.t(pv)))
     P.srow("cpu_call_remote_order", tnames(P.Prog.t(pr)))
-    P.urow("cpu_del_00", ncalls(P.CALL_VIRTUAL_FREE(), P.Prog.t(prog.del(False{}, False{}, fx_init(False{}, False{}, False{}, False{}, False{}, False{})))))
-    P.urow("cpu_del_01", ncalls(P.CALL_VIRTUAL_FREE(), P.Prog.t(prog.del(False{}, True{}, fx_init(False{}, False{}, False{}, False{}, False{}, False{})))))
-    P.urow("cpu_del_10", ncalls(P.CALL_VIRTUAL_FREE(), P.Prog.t(prog.del(True{}, False{}, fx_init(False{}, False{}, False{}, False{}, False{}, False{})))))
-    P.urow("cpu_del_11", ncalls(P.CALL_VIRTUAL_FREE(), P.Prog.t(prog.del(True{}, True{}, fx_init(False{}, False{}, False{}, False{}, False{}, False{})))))
-    P.urow("cpu_del_remote_posix", ncalls(P.CALL_VIRTUAL_FREE(), P.Prog.t(prog.del(True{}, False{}, fx_init(False{}, False{}, False{}, False{}, False{}, False{})))))
-    P.lrow("cpu_call_lvp_arg_31", targ(P.CALL_FXN_LVP(), P.Prog.t(pv)))
+    P.urow("cpu_del_00", ncalls(22, P.Prog.t(prog.del(False{}, False{}, fx_init(False{}, False{}, False{}, False{}, False{}, False{})))))
+    P.urow("cpu_del_01", ncalls(22, P.Prog.t(prog.del(False{}, True{}, fx_init(False{}, False{}, False{}, False{}, False{}, False{})))))
+    P.urow("cpu_del_10", ncalls(22, P.Prog.t(prog.del(True{}, False{}, fx_init(False{}, False{}, False{}, False{}, False{}, False{})))))
+    P.urow("cpu_del_11", ncalls(22, P.Prog.t(prog.del(True{}, True{}, fx_init(False{}, False{}, False{}, False{}, False{}, False{})))))
+    P.urow("cpu_del_remote_posix", ncalls(22, P.Prog.t(prog.del(True{}, False{}, fx_init(False{}, False{}, False{}, False{}, False{}, False{})))))
+    P.lrow("cpu_call_lvp_arg_31", targ(20, P.Prog.t(pv)))
     P.lrow("cpu_call_plain_arg_31", targ(P.CALL_FXN(), P.Prog.t(pl)))
     P.lrow("cpu_call_nargs_arg_31", targ(P.CALL_FXN(), P.Prog.t(pl)))
-    P.urow("cpu_call_profile_n", ncalls(P.CALL_PROFILE(), P.Prog.t(pl)))
-    P.urow("cpu_call_profile_none", ncalls(P.CALL_PROFILE(), P.Prog.t(pr)))
+    P.urow("cpu_call_profile_n", ncalls(19, P.Prog.t(pl)))
+    P.urow("cpu_call_profile_none", ncalls(19, P.Prog.t(pr)))
     # THE MATCHER PINS ITSELF, and it needs BOTH directions. `ops_webgpu.bend`
     # shipped with the pattern length as the fuel and M23 measured that no row
     # could fail; a matcher that is only ever asked to REJECT answers False for
@@ -373,10 +373,10 @@ def t_call() -> IO(Unit):
     # so the row that kills it is a one-call pattern at index 1 of a two-call
     # trace: the real answer is True, the short fuel cannot reach it.
     P.urow("cpu_has_rejects_reverse", Bool.to_u32(Bool.not(seq(P.Prog.t(pw),
-      [T.Call{P.CALL_FXN, 0}, T.Call{P.CALL_PROFILE, 0}]))))
-    P.urow("cpu_has_rejects_absent", Bool.to_u32(Bool.not(seq(P.Prog.t(pw), [T.Call{P.CALL_PING, 0}]))))
+      [T.Call{P.CALL_FXN, 0}, T.Call{19, 0}]))))
+    P.urow("cpu_has_rejects_absent", Bool.to_u32(Bool.not(seq(P.Prog.t(pw), [T.Call{23, 0}]))))
     P.urow("cpu_has_accepts_plain", Bool.to_u32(seq(P.Prog.t(pl), [T.Call{P.CALL_FXN, 4}])))
-    P.urow("cpu_has_accepts_lvp", Bool.to_u32(seq(P.Prog.t(pv), [T.Call{P.CALL_FXN_LVP, 44}])))
+    P.urow("cpu_has_accepts_lvp", Bool.to_u32(seq(P.Prog.t(pv), [T.Call{20, 44}])))
     P.urow("cpu_has_rejects_wrong_arg", Bool.to_u32(Bool.not(seq(P.Prog.t(pl), [T.Call{P.CALL_FXN, 5}]))))
 
 

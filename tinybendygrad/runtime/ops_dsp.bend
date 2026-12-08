@@ -8,25 +8,17 @@ import ./support/trace.bend as T
 
 def SC_INS() -> Nat: 16n
 def SC_OUTS() -> Nat: 8n
-def CALL_ION_ALLOC() -> U32: 0
-def CALL_ION_SHARE() -> U32: 1
 def CALL_MMAP() -> U32: 2
 def CALL_MEMMOVE() -> U32: 3
 def CALL_OS_CLOSE() -> U32: 4
-def CALL_ION_FREE() -> U32: 5
 def CALL_ADSP_OPEN() -> U32: 6
 def CALL_RPC_GETINFO() -> U32: 7
-def CALL_RPC_CONTROL() -> U32: 8
 def CALL_RPC_INIT() -> U32: 9
 def CALL_RPC_INVOKE() -> U32: 10
 def CALL_RPC_INVOKE_ATTRS() -> U32: 11
-def CALL_OPEN_LIB() -> U32: 12
 def CALL_CLOSE_LIB() -> U32: 14
 # the method numbers of rpc_sc, as they are PASSED (:70,:146,:152,:169,:176)
-def M_INVOKE() -> U32: 2
 def ION_SYSTEM_HEAP_ID() -> Nat: 25n
-def ION_FLAG_CACHED() -> U32: 1
-
 # :100 the compiler flags, one string; :100/:111 what wraps it
 def COMPILER_ARGS() -> String:
   "--target=hexagon -mcpu=hexagonv65 -fuse-ld=lld -nostdlib -mhvx=v65 -mhvx-length=128b"
@@ -152,15 +144,13 @@ def rpc_sc(method: U32, ins: U32, outs: U32, fds: U32) -> U32:
                 U32.shln(outs, SC_OUTS())), fds)
 
 def sc_method(sc: U32) -> U32: U32.shrn(sc, 24n)
-def dt_fmt_none() -> String: ""
-
 def dt_fmt.si(bits: U32) -> String:
   match bits:
     case 8: "b"
     case 16: "h"
     case 32: "i"
     case 64: "q"
-    case _: dt_fmt_none()
+    case _: ""
 
 def dt_fmt.su(bits: U32) -> String:
   match bits:
@@ -168,14 +158,14 @@ def dt_fmt.su(bits: U32) -> String:
     case 16: "H"
     case 32: "I"
     case 64: "Q"
-    case _: dt_fmt_none()
+    case _: ""
 
 def dt_fmt.sf(bits: U32, pri: U32) -> String:
   match bits:
-    case 16: Bool.pick(String, U32.is_eq(pri, 12), "e", dt_fmt_none())
-    case 32: Bool.pick(String, U32.is_eq(pri, 14), "f", dt_fmt_none())
-    case 64: Bool.pick(String, U32.is_eq(pri, 15), "d", dt_fmt_none())
-    case _: dt_fmt_none()
+    case 16: Bool.pick(String, U32.is_eq(pri, 12), "e", "")
+    case 32: Bool.pick(String, U32.is_eq(pri, 14), "f", "")
+    case 64: Bool.pick(String, U32.is_eq(pri, 15), "d", "")
+    case _: ""
 
 def dt_fmt_dt(d: S.Dt) -> String:
   match d:
@@ -185,9 +175,9 @@ def dt_fmt_dt(d: S.Dt) -> String:
         case S.CSint{}  : dt_fmt.si(bits)
         case S.CUint{}  : dt_fmt.su(bits)
         case S.CFloat{} : dt_fmt.sf(bits, pri)
-        case _: dt_fmt_none()
+        case _: ""
 
-def dt_has_fmt_dt(d: S.Dt) -> Bool: Bool.not(String.eq(dt_fmt_dt(d), dt_fmt_none()))
+def dt_has_fmt_dt(d: S.Dt) -> Bool: Bool.not(String.eq(dt_fmt_dt(d), ""))
 
 def dt_itemsize_dt(d: S.Dt) -> U32:
   match d:
@@ -245,14 +235,12 @@ def supported_names.of(+ix: List<&2, Nat>, acc: List<&2, String>) -> List<&2, St
 def supported_names() -> List<&2, String>:
   supported_names.of(List.range(12n), Nil{})
 
-def FD_NONE() -> U32: 4294967295
-
 def fill(n: Nat, +v: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m: fill(m, v, List.append(&2, U32, acc, [v]))
 
-def fds_head(n: Nat) -> List<&2, U32>: fill(n, FD_NONE(), Nil{})
+def fds_head(n: Nat) -> List<&2, U32>: fill(n, 4294967295, Nil{})
 
 def pra.pv_set(nbytes: U32) -> Bool: Bool.not(U32.is_zero(nbytes))
 
@@ -311,11 +299,8 @@ def vt_hi_written(nbytes: U32) -> Bool: U32.is_eq(nbytes, 8)
 def vt_lo_written(nbytes: U32) -> Bool: U32.is_ge(nbytes, 1)
 def prog.too_many(nbufs: U32) -> Bool: U32.is_ge(nbufs, 16)
 
-def prog.nins() -> U32: 2
-def prog.nouts() -> U32: 1
-
 def prog.exec_sc(nbufs: U32) -> U32:
-  rpc_sc(M_INVOKE(), prog.nins(), prog.nouts(), nbufs)
+  rpc_sc(2, 2, 1, nbufs)
 
 def prog.call(over: Bool, +nbufs: U32, t: Tr) -> Tr:
   match over:
@@ -339,21 +324,18 @@ def alloc.offset(+b: DspBuf, nsz: U32, +off: U32) -> DspBuf:
       DspBuf{id, alloc.offset.va(va, off), nsz, alloc.offset.acc(offset, off),
              share_fd, share_handle, has_share}
 
-def MMAP_PROT() -> U32: 3
 def MAP_SHARED() -> U32: 1
-def MAP_ANONYMOUS() -> U32: 32
-
 def alloc.alloc.mock(+nbytes: U32, +t: Tr) -> Made:
   Made{buf.of(Tr.here(t), 0, nbytes, 0, 0, False{}),
        Tr.emit(CALL_MMAP(), nbytes, t)}
 
 def alloc.alloc.real.go(+nbytes: U32, +t: Tr) -> Tr:
   Tr.emit(CALL_MMAP(), nbytes,
-    Tr.emit(CALL_ION_SHARE(), ION_FLAG_CACHED(),
-      Tr.emit(CALL_ION_ALLOC(), nbytes, t)))
+    Tr.emit(1, 1,
+      Tr.emit(0, nbytes, t)))
 
 def alloc.alloc.real(+nbytes: U32, +t: Tr) -> Made:
-  Made{buf.of(Tr.here(t), 0, nbytes, FD_NONE(), ION_FLAG_CACHED(), True{}),
+  Made{buf.of(Tr.here(t), 0, nbytes, 4294967295, 1, True{}),
        alloc.alloc.real.go(nbytes, t)}
 
 def alloc.alloc(nbytes: U32, mock: Bool, t: Tr) -> Made:
@@ -363,8 +345,8 @@ def alloc.alloc(nbytes: U32, mock: Bool, t: Tr) -> Made:
 
 def alloc.free_calls(has_share: Bool, +nbytes: U32, handle: U32) -> List<&2, T.Call>:
   Bool.pick(List<&2, T.Call>, has_share,
-    [T.Call{CALL_MMAP, nbytes}, T.Call{CALL_OS_CLOSE, FD_NONE()},
-     T.Call{CALL_ION_FREE, handle}],
+    [T.Call{CALL_MMAP, nbytes}, T.Call{CALL_OS_CLOSE, 4294967295},
+     T.Call{5, handle}],
     [T.Call{CALL_MMAP, nbytes}])
 
 def alloc.free.go(+cs: List<&2, T.Call>, t: Tr) -> Tr:
@@ -376,7 +358,7 @@ def alloc.free(has_share: Bool, nbytes: U32, handle: U32, t: Tr) -> Tr:
   alloc.free.go(alloc.free_calls(has_share, nbytes, handle), t)
 
 
-def entry.dma_slot(i: U32) -> U32: U32.add(i, U32.add(prog.nins(), prog.nouts()))
+def entry.dma_slot(i: U32) -> U32: U32.add(i, U32.add(2, 1))
 
 def mockdsp_boilerplate() -> String:
   String.concat([
@@ -446,16 +428,13 @@ def link_body() -> String: String.drop(link_lines(link_sections(), ""), 1n)
 
 def dev.shell_spec() -> D.Bspec: D.Bspec{False{}, False{}, False{}, True{}, False{}}
 
-def SC_STALE() -> U32: rpc_sc(M_INVOKE(), 0, 0, 0)
+def SC_STALE() -> U32: rpc_sc(2, 0, 0, 0)
 def SC_INIT_INVOKE() -> U32: rpc_sc(3, 0, 0, 0)
-
-def dev.init_dsp.stale(+t: Tr) -> Tr:
-  Tr.emit(CALL_OS_CLOSE(), 98, t)
 
 def dev.init_dsp.fresh.go(+t: Tr) -> Tr:
   Tr.emit(CALL_RPC_INVOKE(), SC_INIT_INVOKE(),
     Tr.emit(CALL_RPC_INIT(), 1,
-      Tr.emit(CALL_RPC_CONTROL(), 3,
+      Tr.emit(8, 3,
         Tr.emit(CALL_RPC_GETINFO(), 3,
           Tr.emit(CALL_ADSP_OPEN(), 0, t)))))
 
@@ -463,35 +442,26 @@ def dev.init_dsp.fresh(+t: Tr) -> Tr: dev.init_dsp.fresh.go(t)
 
 def dev.init_dsp.after_stale(+t: Tr) -> Tr: dev.init_dsp.fresh(t)
 
-def dev.init_dsp.again(+t: Tr) -> Tr:
-  dev.init_dsp.after_stale(dev.init_dsp.stale(Tr.emit(CALL_RPC_INVOKE(), SC_STALE(), t)))
-
 def dev.init_dsp(have_fd: Bool, t: Tr) -> Tr:
   match have_fd:
-    case True{}: dev.init_dsp.again(t)
+    case True{}: dev.init_dsp.after_stale(Tr.emit(CALL_OS_CLOSE(), 98, Tr.emit(CALL_RPC_INVOKE(), SC_STALE(), t)))
     case False{}: dev.init_dsp.fresh(t)
 
 def OPEN_LIB_NAMED_LEN() -> U32: U32.from_nat(String.length("file:///tinylib?entry&_modver=1.0&_dom=cdsp"))
 def dev.open_lib_sc() -> U32: rpc_sc(0, 2, 2, 0)
 
 # :146 `FASTRPC_IOCTL_INVOKE(self.rpc_fd, handle=0, sc=..., pra=pra)`.
-def dev.open_lib(+t: Tr) -> Tr: Tr.emit(CALL_OPEN_LIB(), dev.open_lib_sc(), t)
+def dev.open_lib(+t: Tr) -> Tr: Tr.emit(12, dev.open_lib_sc(), t)
 
 def dev.close_lib_sc() -> U32: rpc_sc(1, 1, 2, 0)
 
 def dev.close_lib(+t: Tr) -> Tr: Tr.emit(CALL_CLOSE_LIB(), dev.close_lib_sc(), t)
 
 # shape as device.py:271-276, which device.bend already ports as `D.alloc_try`.
-def dev.invoke_attrs(+sc: U32, +t: Tr) -> Tr:
-  Tr.emit(CALL_RPC_INVOKE_ATTRS(), sc, t)
-
-def exec_full(+sc: U32, +t: Tr) -> Tr:
-  dev.close_lib(dev.invoke_attrs(sc, dev.open_lib(t)))
-
 def exec_once(+sc: U32, fail: Bool, +t: Tr) -> Tr:
   match fail:
     case True{}: dev.open_lib(t)
-    case False{}: exec_full(sc, t)
+    case False{}: dev.close_lib(Tr.emit(CALL_RPC_INVOKE_ATTRS(), sc, dev.open_lib(t)))
 
 def dev.exec_lib.retry(+sc: U32, fail_second: Bool, +t: Tr) -> Tr:
   exec_once(sc, fail_second, dev.init_dsp(True{}, exec_once(sc, True{}, t)))

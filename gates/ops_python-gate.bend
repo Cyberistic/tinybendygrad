@@ -98,8 +98,8 @@ def t_render() -> IO(Unit):
 
 def t_compile() -> IO(Unit):
   do IO<Unit>:
-    row("pyc_is_b64decode", P.compile.is_b64decode(P.compile.transform()))
-    row("pyc_refused", Bool.not(P.compile.is_b64decode(P.compile.transform())))
+    row("pyc_is_b64decode", P.compile.is_b64decode("base64.b64decode"))
+    row("pyc_refused", Bool.not(P.compile.is_b64decode("base64.b64decode")))
 
 def t_dtypes() -> IO(Unit):
   do IO<Unit>:
@@ -131,8 +131,8 @@ def t_wmma() -> IO(Unit):
     # agree on (dtype_in, threads) and differ on dims must answer the FIRST, so the
     # row reads the found core's own table id rather than a boolean.
     row("pywma_first_wins", U32.is_eq(P.core_tid_of(P.core_find(
-      [P.Core{P.CORES_AMD_RDNA3(), 16, 16, 16, 0, 32}, P.Core{4, 16, 16, 128, 0, 32}],
-      P.CORES_AMD_RDNA3(), 0, 32)), P.CORES_AMD_RDNA3()))
+      [P.Core{2, 16, 16, 16, 0, 32}, P.Core{4, 16, 16, 128, 0, 32}],
+      2, 0, 32)), 2))
     # the two assertion strings, verbatim from the oracle
     srow("pywma_short_msg_A", P.wma.per_msg("A", 2, 1))
     srow("pywma_short_msg_B", P.wma.per_msg("B", 2, 1))

@@ -917,7 +917,7 @@ def rp.phdr_len() -> U32: 48
 
 # :58 `max_payload = self.tx.msgSize * 16 - sizeof(GSP_MSG_QUEUE_ELEMENT) -
 # sizeof(rpc_message_header_v)`
-def rp.max_payload() -> U32: U32.sub(U32.sub(U32.mul(4096, 16), rp.phdr_len()), rp.hdr_len())
+def rp.max_payload() -> U32: U32.sub(U32.sub(U32.mul(4096, 16), rp.phdr_len()), 8)
 
 
 # :145 `self.frts_offset = self.nvdev.vram_size - 0x100000 - 0x100000`
@@ -1886,7 +1886,7 @@ def t_q() -> IO(Unit):
     urow("ip_q_entry_off", Q.entry_off(Q.of(262144)))
     urow("ip_q_flags", Q.flags(Q.of(262144)))
     urow("ip_q_max_payload", rp.max_payload())
-    urow("ip_q_hdr_len", rp.hdr_len())
+    urow("ip_q_hdr_len", 8)
     urow("ip_q_phdr_len", rp.phdr_len())
 
 

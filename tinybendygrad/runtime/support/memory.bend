@@ -38,35 +38,24 @@ def Tr.refuse(t: Tr) -> Tr:
 def Tr.seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
 def Tr.seq(t: Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(Tr.calls(t), pat)
 
-def TO_MV() -> U32: 1
-def TO_MV_CAST() -> U32: 2
 # :9, :10 -- `self.mv[k]` and, for a non-'B' fmt, `.tolist()` on the result.
-def MMIO_INDEX() -> U32: 3
 # :136, :148, :171, :215 -- `pt.valid(i)`
 def PT_VALID() -> U32: 4
-def PT_ENTRY() -> U32: 6
 # :141 -- `pt.address(i)`
 # :169 -- `pt.supports_huge_page(paddr+off)`
-def PT_SET_ENTRY() -> U32: 9
 # :141, :193 -- `pt_t(dev, addr, lv=)`
 # :149, :288 -- `self.dev.mm.pfree(paddr, ptable=True)`
 # :285 -- `self.dev.vram[paddr:paddr+size] = bytes(size)`. The zeroing write.
 # memory.py:253, :249, :284 -- `round_up(size, 0x1000)`, the physical page.
 def PAGE_4K() -> U32: 4096
 # memory.py:202 -- the `- 12` in `_frag_size`. The fragment table starts at
-def FRAG_UNIT_SHIFT() -> U32: 12
 # memory.py:7 -- `__init__(self, addr, nbytes, fmt='B')`, the DEFAULT cast.
 def LOWBIT_ZERO_64() -> H.I64: H.i64_of_hi_lo(2147483648, 0)
-def LOWBIT_ZERO() -> U32: 2147483648
 # memory.py:33 -- `block_size:int=16` and `lv2_cnt:int=16`.
-def TLSF_DEF_BLOCK() -> U32: 16
-def TLSF_DEF_LV2_CNT() -> U32: 16
 # memory.py:182 -- `va_allocator = TLSFAllocator((1 << 44), base=0x200000000000)`.
 def VA_ALLOC_SIZE() -> H.I64: H.i64_of_hi_lo(4096, 0)
 def VA_ALLOC_BASE() -> H.I64: H.i64_of_hi_lo(8192, 0)
 # memory.py:193, :138 -- the page-table allocation size, `palloc(0x1000, ...)`.
-def PT_ALLOC_SIZE() -> U32: 4096
-
 # `MMIOInterface` -- memory.py:6-12. A REGISTER WINDOW over a device address,
 type Mv is Data:
   Mv{h: U32, addr: U32, nbytes: U32, fmt: U32}
@@ -98,14 +87,12 @@ def mmio_cast2(h: U32, addr: U32, nbytes: U32, fmt: U32, +t: Tr) -> MvT:
   MvT{mmio_of(h, addr, nbytes, fmt), t}
 # the second call: `.cast(fmt)`, recorded on the handle the first returned.
 def mmio_cast.go(+m: Mv, +t: Tr) -> MvT:
-  mmio_cast2(Mv.h(m), Mv.addr(m), Mv.nbytes(m), Mv.fmt(m), Tr.emit(TO_MV_CAST(), Mv.fmt(m), t))
+  mmio_cast2(Mv.h(m), Mv.addr(m), Mv.nbytes(m), Mv.fmt(m), Tr.emit(2, Mv.fmt(m), t))
 # the first call: `to_mv(addr, nbytes)`, and `arg` is the LENGTH.
 def mmio_cast(+m: Mv, +t: Tr) -> MvT:
-  mmio_cast.go(m, Tr.emit(TO_MV(), Mv.nbytes(m), t))
-def mmio_make.go(h: U32, addr: U32, nbytes: U32, fmt: U32, +t: Tr) -> MvT:
-  mmio_cast(mmio_of(h, addr, nbytes, fmt), t)
+  mmio_cast.go(m, Tr.emit(1, Mv.nbytes(m), t))
 def mmio_make_t(+t: Tr, addr: U32, nbytes: U32, fmt: U32) -> MvT:
-  mmio_make.go(Tr.here(t), addr, nbytes, fmt, t)
+  mmio_cast(mmio_of(Tr.here(t), addr, nbytes, fmt), t)
 # `struct.calcsize` as a table, BOTH directions. `size -> fmt` is a SEARCH and
 type Csz is Data:
   Csz{sz: U32, fmt: String}
@@ -132,15 +119,14 @@ def cfmt.go(+cs: List<&2, Csz>, +acc: List<&2, String>) -> List<&2, String>:
     case c <> t: cfmt.go(t, List.append(&2, String, acc, [Csz.fmt(c)]))
 def calcsizes_sizes() -> List<&2, U32>: csz.go(calcsizes(), Nil{})
 # the 0 a lookup miss answers, named so it cannot be confused with a fmt of
-def fmt_absent() -> U32: 0
 def sz_ix(m: Maybe<&2, U32>) -> U32:
   match m:
-    case None{}: fmt_absent()
+    case None{}: 0
     case Some{+i}: i
 # `Nat` -> `U32`, and `0n` -> `fmt_absent`. One collapse for both searches.
 def nat_ix(n: Nat) -> U32:
   match n:
-    case 0n: fmt_absent()
+    case 0n: 0
     case 1n+p: U32.from_nat(p)
 def is_zero_nat(n: Nat) -> Bool: Nat.is_eq(n, 0n)
 def cfmt_sz.step.pick(+acc: Nat, +now_n: Nat, +missed: Nat) -> Nat:
@@ -186,7 +172,6 @@ def bump_at(b: Bump, ptr: U32) -> Bump:
 def bump_round(a: U32, +q: U32) -> U32: U32.mul(U32.div(U32.add(a, U32.sub(q, 1)), q), q)
 def bump_overflow(+b: Bump, size: U32, align: U32) -> Bool:
   U32.is_gt(U32.add(bump_round(Bump.ptr(b), align), size), Bump.size(b))
-def bump_wrap_ptr() -> U32: 0
 # :20-21 -- the aligned offset is `res` and `self.ptr` is `res + size`.
 def bump_res(b: Bump, align: U32) -> U32: bump_round(Bump.ptr(b), align)
 def bump_end(res: U32, size: U32) -> U32: U32.add(res, size)
@@ -205,11 +190,9 @@ def BumpR.res(r: BumpR) -> U32:
 def bump_take(+b: Bump, size: U32, +align: U32) -> BumpR:
   BumpR{bump_at(b, bump_end(bump_res(b, align), size)), False{}, bump_res(b, align)}
 # the WRAP arm reduced to its two calls: reset the pointer to 0 and take.
-def bump_wrapped(+b: Bump, size: U32, +align: U32) -> BumpR:
-  bump_take(bump_at(b, bump_wrap_ptr()), size, align)
 def bump_over(wrap: Bool, b: Bump, size: U32, align: U32) -> BumpR:
   match wrap:
-    case True{}: bump_wrapped(b, size, align)
+    case True{}: bump_take(bump_at(b, 0), size, align)
     case False{}: BumpR{b, True{}, 0}
 def bump_try.go(over: Bool, +b: Bump, size: U32, align: U32) -> BumpR:
   match over:
@@ -236,20 +219,15 @@ def Space.nm(s: Space) -> String:
     case Space{ix, val, nm}: nm
 def aspaces() -> List<&2, Space>:
   [space_of(0, 1, "PHYS"), space_of(1, 2, "SYS"), space_of(2, 3, "PEER")]
-def ASPACE_PHYS_VAL() -> U32: 1
-def ASPACE_SYS_VAL() -> U32: 2
-def ASPACE_PEER_VAL() -> U32: 3
-def ASPACE_PHYS_IX() -> U32: 0
 def ASPACE_SYS_IX() -> U32: 1
-def ASPACE_PEER_IX() -> U32: 2
 def Space.go_v(s: Maybe<&2, Space>) -> Space:
   match s:
-    case None{}: space_of(fmt_absent(), fmt_absent(), "")
+    case None{}: space_of(0, 0, "")
     case Some{+x}: x
 def aspace_at_ix(ix: U32) -> Maybe<&2, Space>: List.get(&2, Space, aspaces(), U32.to_nat(ix))
 def aspace_val_is_ix_plus1.go(+phys: Space) -> Bool:
-  Bool.and(U32.is_eq(Space.val(phys), ASPACE_PHYS_VAL()),
-           U32.is_eq(Space.ix(phys), ASPACE_PHYS_IX()))
+  Bool.and(U32.is_eq(Space.val(phys), 1),
+           U32.is_eq(Space.ix(phys), 0))
 
 # `VirtMapping` -- memory.py:121-122. THE field list, BY name, IN order, AND
 type Vmap is Data:
@@ -321,12 +299,12 @@ def cnts_of(shifts: List<&2, U32>, va_bits: U32) -> List<&2, U32>:
 # THE INVARIANT: `pte_cnt[lv] * pte_covers[lv] == pte_covers[lv-1]`. It is the
 def sz_of(m: Maybe<&2, U32>) -> U32:
   match m:
-    case None{}: fmt_absent()
+    case None{}: 0
     case Some{+x}: x
 # THE THREE NUMBERS AND NOTHING ELSE. A `Maybe` cannot be `+`, so "test it and
 type Lad is Data:
   Lad{c: U32, n: U32, u: U32}
-def has_sz(x: U32) -> Bool: Bool.not(U32.is_eq(x, fmt_absent()))
+def has_sz(x: U32) -> Bool: Bool.not(U32.is_eq(x, 0))
 def lad_of(c: Maybe<&2, U32>, n: Maybe<&2, U32>, u: Maybe<&2, U32>) -> Lad:
   Lad{sz_of(c), sz_of(n), sz_of(u)}
 def Lad.c(l: Lad) -> U32:
@@ -349,7 +327,7 @@ def pte_ladder.go(+cov: List<&2, U32>, +cnt: List<&2, U32>, +lv: U32) -> Bool:
 
 # `_frag_size` -- memory.py:195-202. THE TLB FRAGMENT SIZE, and it is the single
 def frag_lowbit(+x: U32) -> U32: U32.and(x, U32.add(U32.not(x), 1))
-def frag_va_div(+va: U32) -> U32: Bool.pick(U32, U32.is_gt(va, 0), frag_lowbit(va), LOWBIT_ZERO())
+def frag_va_div(+va: U32) -> U32: Bool.pick(U32, U32.is_gt(va, 0), frag_lowbit(va), 2147483648)
 def frag_sz_div(sz: U32) -> U32: frag_lowbit(sz)
 def bitlen1.lg(x: U32) -> U32: U32.from_nat(U32.log2(x))
 def bitlen1.go(+x: U32, +lg: U32) -> U32: Bool.pick(U32, U32.is_zero(x), 0, U32.add(lg, 1))

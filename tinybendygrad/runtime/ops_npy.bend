@@ -6,7 +6,6 @@ import ../device.bend as D
 import ../LAWS/spec.bend as S
 import ./support/trace.bend as T
 
-def CALL_SYNC() -> U32: 0
 def CALL_MMAP() -> U32: 1
 def CALL_MVIEW() -> U32: 2
 def CALL_MVWRITE() -> U32: 3
@@ -22,7 +21,6 @@ def RENDERERS_PASSED() -> U32: 0
 def RENDERERS_EFFECTIVE() -> U32: 1
 # `self.arch` is None, and device.py:483 asks `if self.arch` -- so NO arch kwarg
 # `Compiled.host` (device.py:418) is "CPU" for any local peer group. Two tags
-def HOST_CPU() -> U32: 1
 def hcq() -> String: "CPU"
 
 # the two refusal messages, `f"…{size}"` and `f"…{self.dev.device}"`.
@@ -138,7 +136,7 @@ def npy.mview(size: U32, t: Tr) -> Tr: Tr.emit(CALL_MVIEW(), size, t)
 def npy.mmap(size: U32, t: Tr) -> Tr: Tr.emit(CALL_MMAP(), size, t)
 
 # device.py:325 `self.dev.synchronize()` -- FIRST in BOTH directions, before
-def npy.sync(t: Tr) -> Tr: Tr.emit(CALL_SYNC(), 0, t)
+def npy.sync(t: Tr) -> Tr: Tr.emit(0, 0, t)
 
 # device.py:315-316 `self.dev.synchronize()` then
 def npy.copyin(+len: U32, t: Tr) -> Tr:

@@ -4,21 +4,13 @@ import ../helpers.bend as H
 
 # (`tinygrad/runtime/ops_nvme.py:20`) AND `NVME_NVM_IOSQES = 6`,
 
-# `self.entries = 0x1000 // SQE` (`ops_nvme.py:23`). ONE PAGE OF
-def PAGE_SIZE() -> U32: 4096
-def QUEUE_ENTRIES() -> U32: 64
-
-# (`ops_nvme.py:25`). the `2 * qid` stride is the rule: the two
-# 0x01)` (`ops_nvme.py:19`): VENDOR `0x15b7`, A MASK `0xffff` OVER TWO DEVICE
-# pci.PCI_COMMAND_MASTER` (`ops_nvme.py:37`). MEMORY IS BIT 1 AND MASTER IS
-def PCI_COMMAND() -> U32: 4
 # `NVMEQueue.__init__`, `ops_nvme.py:22-25`. THE QUEUE'S GEOMETRY.
 
 type Q is Data:
   Q{qid: U32, tail: U32, phase: U32, entries: U32, sq_addr: U32, cq_addr: U32,
      sq_db: U32, cq_db: U32, db_stride: U32}
 
-def Q.of() -> Q: Q{0, 0, 1, QUEUE_ENTRIES(), 0, 0, 0, 0, 4}
+def Q.of() -> Q: Q{0, 0, 1, 64, 0, 0, 0, 0, 4}
 
 def Q.phase(q: Q) -> U32:
   match q:
@@ -63,7 +55,7 @@ def prp_list_pages(+n: U32) -> U32:
 
 # THE LIST PAGES' BYTES.
 def prp_table_bytes(+n: U32) -> U32:
-  H.round_up_u32(U32.mul(16, n), PAGE_SIZE())
+  H.round_up_u32(U32.mul(16, n), 4096)
 
 def prp_entry_count(+n: U32) -> U32:
   U32.mul(2, n)
@@ -155,7 +147,7 @@ def prp_page_off(+page: U32) -> U32:
   U32.mul(page, 16)
 
 def prp_base(dbase: U32, +doff: U32) -> U32:
-  U32.add(dbase, prp_page_off(U32.div(doff, PAGE_SIZE())))
+  U32.add(dbase, prp_page_off(U32.div(doff, 4096)))
 
 def lba0(src_addr: U32, +lba_shift: U32) -> U32:
   U32.shrn(src_addr, U32.to_nat(lba_shift))
@@ -169,7 +161,7 @@ def lba_of(lba0: U32, +c: U32, +max_xfer: U32, +lba_shift: U32) -> U32:
   U32.add(lba0, U32.mul(c, lba_step(max_xfer, lba_shift)))
 
 def cmd_pages(+nb: U32) -> U32:
-  H.ceildiv_u32(nb, PAGE_SIZE())
+  H.ceildiv_u32(nb, 4096)
 
 def has_third_prp(+nb: U32) -> Bool:
   U32.is_eq(cmd_pages(nb), 2)
@@ -206,7 +198,7 @@ def loop_n(+n: U32) -> U32:
 # `nvme_copies`'s ASSERTION, `ops_nvme.py:126-127`. THE THREE PRECONDITIONS
 
 def aligned_page(+doff: U32) -> Bool:
-  U32.is_eq(U32.mod(doff, PAGE_SIZE()), 0)
+  U32.is_eq(U32.mod(doff, 4096), 0)
 
 def aligned_block(+soff: U32, +nbytes: U32, +lba_shift: U32) -> Bool:
   U32.is_eq(U32.mod(U32.or(soff, nbytes), U32.shln(1, U32.to_nat(lba_shift))), 0)
@@ -221,9 +213,6 @@ def page_list.expand_one(+n: Nat, +p: U32, acc: List<&2, U32>) -> List<&2, U32>:
     case 0n: acc
     case 1n+m: page_list.expand_one(m, U32.add(p, 1), List.append(&2, U32, acc, [p]))
 
-def page_list.one(p: U32, size: U32) -> List<&2, U32>:
-  page_list.expand_one(U32.to_nat(H.ceildiv_u32(size, PAGE_SIZE())), p, Nil{})
-
 def page_list.size_at(+sizes: List<&2, U32>) -> U32:
   match sizes:
     case Nil{}: 0
@@ -234,7 +223,7 @@ def page_list.go(paddrs: List<&2, U32>, +sizes: List<&2, U32>, acc: List<&2, U32
     case Nil{}: acc
     case +p <> t:
       page_list.go(t, sizes,
-        List.append(&2, U32, acc, page_list.one(p, page_list.size_at(sizes))))
+        List.append(&2, U32, acc, page_list.expand_one(U32.to_nat(H.ceildiv_u32(page_list.size_at(sizes), 4096)), p, Nil{})))
 
 
 # `NVMEIface`, `ops_nvme.py:66-71`. THE INTERFACE.
@@ -247,8 +236,6 @@ def in_use(mounted: Bool, has_holders: Bool) -> Bool:
 # `NVMEDevice`, `ops_nvme.py:85-90`. THE DEVICE.
 
 def dev.renderers() -> U32: 0
-def dev.synchronize_is_noop() -> Bool: True{}
-
 # `nvme_submit`, `ops_nvme.py:154-163`. THE DISPATCH.
 
 def is_nvme_device(name: String) -> Bool:

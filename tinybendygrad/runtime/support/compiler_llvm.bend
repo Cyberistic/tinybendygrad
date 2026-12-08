@@ -12,14 +12,11 @@ def LLVMCompiler.prefix(+arch: String) -> String:
     Bool.pick(String, String.eq(arch, "x86_64"), "X86",
       Bool.pick(String, String.eq(arch, "riscv64"), "riscv64", "AMDGPU")))
 
-def LLVMCompiler.init_name(+arch: String, +component: String) -> String:
-  String.concat(["LLVMInitialize", LLVMCompiler.prefix(arch), component])
-
 # :14 the FIVE components, in order. The order is the call order.
 def inames.go(+arch: String, +cs: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
   match cs:
     case Nil{}: acc
-    case h <> t: inames.go(arch, t, List.append(&2, String, acc, [LLVMCompiler.init_name(arch, h)]))
+    case h <> t: inames.go(arch, t, List.append(&2, String, acc, [String.concat(["LLVMInitialize", LLVMCompiler.prefix(arch), h])]))
 
 def CPULLVMCompiler.featstr.go(+xs: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:

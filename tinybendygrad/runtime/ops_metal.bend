@@ -7,19 +7,10 @@ import ../LAWS/spec.bend as S
 
 # ops_metal.py:15. "there aren't any docs or symbols" -- the port says so too.
 # ops_metal.py:200, `newCommandQueueWithMaxCommandBufferCount(1024)`.
-def QUEUE_MAX_CMDS() -> U32: 1024
-
 # :143, `useResources:count:usage:`'s last argument. MTLResourceUsageRead|Write.
 # `autogen/metal.py:46`, `MTLResourceStorageModeShared := 0`. It is a bit in
-def CMDTYPE_CONCURRENT() -> U32: 32
-
 # :147 `UOp.range(len(pipes))` and :166-168's `run` arities.
-def SYNC_START() -> U32: 5
-def SYNC_STEP() -> U32: 4
 # :112, `off = round_up(self.nbytes, 256)`. The argument block's alignment.
-def ADDR_SIZE() -> U32: 8
-
-
 def sel_table() -> List<&2, D.AEnt>:
   [D.AEnt{0, "queue"}, D.AEnt{1, "event"}, D.AEnt{2, "fence"},
    D.AEnt{3, "resources"}, D.AEnt{4, "count"},
@@ -92,47 +83,11 @@ def sel_ix.go(n: Nat, +s: String, es: List<&2, D.AEnt>, +at: U32, got: U32) -> U
 def sel_ix(+s: String) -> U32:
   sel_ix.go(List.length(&2, D.AEnt, sel_table()), s, sel_table(), 0, 0)
 
-def SEL_COMMANDBUFFER() -> U32: 5
-def SEL_SIGNALEVENT() -> U32: 9
-def SEL_ENDENCODING() -> U32: 10
-def SEL_COMMIT() -> U32: 11
-def SEL_USERESOURCES() -> U32: 12
-def SEL_SETPIPESTATE() -> U32: 15
-def SEL_DISPATCH() -> U32: 16
 def PLACEHOLDER_IX() -> U32: 0
 
 
-def CALL_CGS_CREATE() -> U32: 0
-def CALL_CGS_BUILD() -> U32: 1
-def CALL_SYSDEVICE() -> U32: 2
-def CALL_NEWQUEUE() -> U32: 3
-def CALL_NEWRESID() -> U32: 4
-def CALL_ADDRESID() -> U32: 5
-def CALL_NEWEVENT() -> U32: 6
-def CALL_NEWFENCE() -> U32: 7
-def CALL_FAMILY() -> U32: 8
-def CALL_NEWBUFFER() -> U32: 9
-def CALL_GPUADDR() -> U32: 10
-def CALL_CONTENTS() -> U32: 11
 def CALL_RELEASE() -> U32: 12
-def CALL_RETAIN() -> U32: 13
-def CALL_RS_COMMIT() -> U32: 16
-def CALL_NEWLIB() -> U32: 17
-def CALL_NEWFUNC() -> U32: 18
-def CALL_SETCOMPFUNC() -> U32: 19
-def CALL_SETICB() -> U32: 20
-def CALL_NEWPIPE() -> U32: 21
-def CALL_SETCMDTYPE() -> U32: 23
-def CALL_SETBINDS() -> U32: 24
-def CALL_NEWICB() -> U32: 25
-def CALL_ICBCMD() -> U32: 26
 def CALL_SETKBUF() -> U32: 28
-def CALL_CONCDISP() -> U32: 29
-def CALL_SETBAR() -> U32: 30
-def CALL_WAITSIG() -> U32: 31
-def CALL_WAITCOMP() -> U32: 32
-def CALL_AUTORELPOP() -> U32: 33
-def CALL_AUTORELPUSH() -> U32: 34
 def CALL_MSGSEND() -> U32: 35
 def CALL_STORE() -> U32: 36
 
@@ -304,31 +259,24 @@ def cparams_padded(n: U32) -> U32: U32.add(n, 1)
 def MTLB_MAGIC() -> U32: 1112298573
 def ENDT_MAGIC() -> U32: 1413762629
 
-def CB_ERR_OK() -> U32: 0
 def cc_error_ok(err: U32) -> Bool: U32.is_zero(err)
 
 def CACHEKEY() -> String: "compile_metal_direct"
 
 def cgs_create(t: Tr) -> Tr:
-  Tr.emit(CALL_CGS_CREATE, PLACEHOLDER_IX(), 0, t)
+  Tr.emit(0, PLACEHOLDER_IX(), 0, t)
 
 # TODO(p3) runtime/ops_metal.py:68  -- the block ABI, `byref(callback, -0x10)`.
 def cgs_build(ibytes: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_CGS_BUILD, PLACEHOLDER_IX(), ibytes, t)
+  Tr.emit(1, PLACEHOLDER_IX(), ibytes, t)
 
 def ccompile.ok(head: U32, tail: U32, t: Tr) -> Tr:
   Tr.refuse(t, Bool.and(U32.is_eq(head, MTLB_MAGIC()), U32.is_eq(tail, ENDT_MAGIC())))
 
-def ccompile.slice(lead: U32, tail: U32, t: Tr) -> Tr:
-  ccompile.ok(lead, tail, t)
-
 def ccompile.slice.at(ok: Bool, lead: U32, tail: U32, t: Tr) -> Tr:
   match ok:
-    case True{}: ccompile.slice(lead, tail, t)
+    case True{}: ccompile.ok(lead, tail, t)
     case False{}: Tr.refuse(t, False{})
-
-def cns_string(t: Tr) -> Tr:
-  Tr.emit(CALL_MSGSEND, sel_ix("stringWithUTF8String:"), 0, t)
 
 def cnew(t: Tr) -> Tr: Tr.emit(CALL_MSGSEND, sel_ix("new"), 0, t)
 
@@ -396,7 +344,7 @@ def q.signal(q: Q, v: U32) -> Q: q
 def q.items.bufs(n: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
-    case 1n+m: q.items.bufs(m, List.append(&2, U32, acc, [ADDR_SIZE()]))
+    case 1n+m: q.items.bufs(m, List.append(&2, U32, acc, [8]))
 
 def q.items(nbufs: Nat, +vars: List<&2, U32>) -> List<&2, U32>:
   List.append(&2, U32, q.items.bufs(nbufs, Nil{}), vars)
@@ -612,17 +560,17 @@ def dev.has_res(resid: U32) -> Bool: U32.is_ne(resid, 0)
 
 def Dev.resid_ok(d: Dev) -> Bool: dev.has_res(Dev.resid(d))
 
-def dev.sysdevice(t: Tr) -> Tr: Tr.emit(CALL_SYSDEVICE, PLACEHOLDER_IX(), 0, t)
+def dev.sysdevice(t: Tr) -> Tr: Tr.emit(2, PLACEHOLDER_IX(), 0, t)
 
 def dev.queue(t: Tr) -> Tr:
-  Tr.emit(CALL_NEWQUEUE, sel_ix("newCommandQueueWithMaxCommandBufferCount"), QUEUE_MAX_CMDS(), t)
+  Tr.emit(3, sel_ix("newCommandQueueWithMaxCommandBufferCount"), 1024, t)
 
 def dev.queue_ok(ok: Bool, +d: Dev) -> Dev: Dev.at(d, Tr.refuse(Dev.tr(d), ok))
 
 def dev.residency(has: Bool, d: Dev) -> Dev:
   match d:
     case Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made, +t}:
-      +a2 = Tr.emit(CALL_NEWRESID, sel_ix("newResidencySetWithDescriptor_error"), 0,
+      +a2 = Tr.emit(4, sel_ix("newResidencySetWithDescriptor_error"), 0,
                    cnew(t))
       Dev{sysdev, queue, Bool.pick(U32, has, Tr.here(a2), 0), event, fence, res,
            nres, arch, fam, nics, nslot, sels_made, a2}
@@ -632,7 +580,7 @@ def dev.add_residency(d: Dev) -> Dev:
   match d:
     case Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made, t}:
       Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made,
-          Tr.emit(CALL_ADDRESID, sel_ix("addResidencySet"), 0, t)}
+          Tr.emit(5, sel_ix("addResidencySet"), 0, t)}
 
 def dev.add_residency.at(has: Bool, +d: Dev) -> Dev:
   match has:
@@ -642,8 +590,8 @@ def dev.add_residency.at(has: Bool, +d: Dev) -> Dev:
 def dev.handles(d: Dev) -> Dev:
   match d:
     case Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made, +t}:
-      +a1 = Tr.emit(CALL_NEWEVENT, sel_ix("newSharedEvent"), 0, t)
-      +a2 = Tr.emit(CALL_NEWFENCE, sel_ix("newFence"), 0, a1)
+      +a1 = Tr.emit(6, sel_ix("newSharedEvent"), 0, t)
+      +a2 = Tr.emit(7, sel_ix("newFence"), 0, a1)
       Dev{sysdev, queue, resid, Tr.here(a1), Tr.here(a2), res, nres, arch, fam,
            nics, nslot, sels_made, a2}
 
@@ -651,7 +599,7 @@ def dev.family(+fam: U32, d: Dev) -> Dev:
   match d:
     case Dev{sysdev, queue, resid, event, fence, res, nres, arch, +f0, nics, nslot, sels_made, +t}:
       Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made,
-          Tr.emit(CALL_FAMILY, sel_ix("supportsFamily"), fam, t)}
+          Tr.emit(8, sel_ix("supportsFamily"), fam, t)}
 
 # :215, `arch = enum_MTLGPUFamily[check_family("Apple") or check_family("Mac")][12:]`.
 def dev.arch(a: U32, m: U32, +d: Dev) -> Dev:
@@ -659,8 +607,6 @@ def dev.arch(a: U32, m: U32, +d: Dev) -> Dev:
     case Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made, t}:
       Dev{sysdev, queue, resid, event, fence, res, nres, arch_of(dev.arch.apple(m, a)), fam,
            nics, nslot, sels_made, t}
-
-def CALL_SELREG() -> U32: 37
 
 type Made is Data:
   Made{ar: D.Bar, ix: U32, t: Tr}
@@ -687,7 +633,6 @@ def made.at(m: Made, t: Tr) -> Made:
   match m:
     case Made{ar, ix, _}: Made{ar, ix, t}
 
-def sels_len() -> U32: 18
 # `*[objc.getsel(s.encode()).value for s in SELECTORS]` -- THIRTEEN
 def selreg.go(n: Nat, ss: List<&2, String>, +i: U32, t: Tr) -> Tr:
   match n:
@@ -696,7 +641,7 @@ def selreg.go(n: Nat, ss: List<&2, String>, +i: U32, t: Tr) -> Tr:
       match ss:
         case Nil{}: t
         case s <> t2: selreg.go(m, t2, U32.add(i, 1),
-                                Tr.emit(CALL_SELREG, sel_ix(s), i, t))
+                                Tr.emit(37, sel_ix(s), i, t))
 
 def selreg(t: Tr) -> Tr:
   selreg.go(List.length(&2, String, selectors()), selectors(),
@@ -705,7 +650,7 @@ def selreg(t: Tr) -> Tr:
 def dev.mark_resident.rs(mtl: U32, +add: Bool, t: Tr) -> Tr:
   a1 = Tr.emit(Bool.pick(U32, add, 14, 15),
                sel_ix(Bool.pick(String, add, "addAllocation:", "removeAllocation:")), mtl, t)
-  Tr.emit(CALL_RS_COMMIT, sel_ix("commit"), 0, a1)
+  Tr.emit(16, sel_ix("commit"), 0, a1)
 
 def dev.mark_resident.res.at(has: Bool, mtl: U32, +add: Bool, +res: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, has, res,
@@ -796,7 +741,7 @@ def run.cmdbuf(d: Dev, r: Run) -> Run:
   match r:
     case Run{first, count, last, n, np, zero, cbuf, val, +t}:
       Run{first, count, last, n, np, zero, Tr.here(t), val,
-           Tr.emit(CALL_MSGSEND, SEL_COMMANDBUFFER(), 0, t)}
+           Tr.emit(CALL_MSGSEND, 5, 0, t)}
 
 # :140, `h = enc.store(mtl_msg(h, cb, "computeCommandEncoder", ret=ctypes.c_void_p))`
 def run.encoder(d: Dev, r: Run) -> Run:
@@ -815,7 +760,7 @@ def run.use_resources(d: Dev, r: Run) -> Run:
   match r:
     case Run{first, count, last, n, np, zero, cbuf, val, +t}:
       Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, SEL_USERESOURCES(), Dev.nres(d), t)}
+           Tr.emit(CALL_MSGSEND, 12, Dev.nres(d), t)}
 
 def run.use_resources.at(nores: Bool, d: Dev, r: Run) -> Run:
   match nores:
@@ -830,7 +775,7 @@ def run.pipeline.go(nat: Nat, +i: U32, d: Dev, r: Run) -> Run:
         case Run{first, count, last, +n, np, zero, cbuf, val, +t}:
           run.pipeline.go(p, U32.add(i, 1), d,
                           Run{first, count, last, n, np, zero, cbuf, val,
-                               Tr.emit(CALL_MSGSEND, SEL_SETPIPESTATE(),
+                               Tr.emit(CALL_MSGSEND, 15,
                                        U32.add(U32.add(n, 1), i), t)})
 
 def run.pipeline(+r: Run, d: Dev) -> Run:
@@ -845,7 +790,7 @@ def run.dispatch(d: Dev, r: Run) -> Run:
   match r:
     case Run{first, count, last, n, np, +zero, cbuf, val, +t}:
       Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, SEL_DISPATCH(), zero, t)}
+           Tr.emit(CALL_MSGSEND, 16, zero, t)}
 
 def run.dispatch.at(a9: Bool, d: Dev, r: Run) -> Run:
   match a9:
@@ -869,7 +814,7 @@ def run.endencoding(d: Dev, r: Run) -> Run:
   match r:
     case Run{first, count, last, n, np, +zero, cbuf, val, +t}:
       Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, SEL_ENDENCODING(), 0, t)}
+           Tr.emit(CALL_MSGSEND, 10, 0, t)}
 
 def run.slot0(d: Dev, r: Run) -> Run:
   match r:
@@ -893,7 +838,7 @@ def run.signal(d: Dev, r: Run) -> Run:
   match r:
     case Run{first, count, last, n, np, zero, cbuf, +val, +t}:
       Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, SEL_SIGNALEVENT(), val, t)}
+           Tr.emit(CALL_MSGSEND, 9, val, t)}
 
 def run.signal.at(last: Bool, d: Dev, +r: Run) -> Run:
   match last:
@@ -904,7 +849,7 @@ def run.commit(d: Dev, r: Run) -> Run:
   match r:
     case Run{first, count, last, n, np, zero, cbuf, val, +t}:
       Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, SEL_COMMIT(), 0, t)}
+           Tr.emit(CALL_MSGSEND, 11, 0, t)}
 
 # ops_metal.py:138-163, in source order. THIRTEEN steps, four of them
 def run.at(+d: Dev, +r: Run, nores: Bool, +a9: Bool, stamps: Bool) -> Tr:
@@ -922,7 +867,7 @@ def run.at(+d: Dev, +r: Run, nores: Bool, +a9: Bool, stamps: Bool) -> Tr:
   Run.t(run.commit(d, b2))
 
 def icb_size(header: U32, n: U32, np: U32) -> U32:
-  U32.add(header, U32.mul(ADDR_SIZE(), U32.add(1, U32.add(n, np))))
+  U32.add(header, U32.mul(8, U32.add(1, U32.add(n, np))))
 
 def q.submit.sizes.go(nat: Nat, +i: U32, ss: List<&2, Sz>, t: Tr) -> Tr:
   match nat:
@@ -964,27 +909,21 @@ def q.submit.at(nostamps: Bool, many: Bool, +d: Dev, +n: U32, +np: U32, +zero: U
                       q.submit.runs1(d, n, np, zero, val, nores, a9, t)))
 
 def dev.pipeline.f(pipe_ok: Bool, t: Tr) -> Tr:
-  Tr.refuse(Tr.emit(CALL_NEWPIPE,
+  Tr.refuse(Tr.emit(21,
                     sel_ix("newComputePipelineStateWithDescriptor_options_reflection_error"),
                     0, t), pipe_ok)
-
-def dev.pipeline.lib(+lib_ok: Bool, t: Tr) -> Tr:
-  Tr.refuse(Tr.emit(CALL_NEWLIB, sel_ix("newLibraryWithData_error"), 0, t), lib_ok)
 
 # :246, `descriptor = metal.MTLComputePipelineDescriptor.new()`
 def dev.pipeline.desc(t: Tr) -> Tr: cnew(t)
 
 def dev.pipeline.fun(t: Tr) -> Tr:
-  Tr.emit(CALL_SETCOMPFUNC, sel_ix("setComputeFunction"), 0,
-          Tr.emit(CALL_NEWFUNC, sel_ix("newFunctionWithName"), 0,
-                  cns_string(t)))
-
-def dev.pipeline.icb(t: Tr) -> Tr:
-  Tr.emit(CALL_SETICB, sel_ix("setSupportIndirectCommandBuffers"), 0, t)
+  Tr.emit(19, sel_ix("setComputeFunction"), 0,
+          Tr.emit(18, sel_ix("newFunctionWithName"), 0,
+                  Tr.emit(CALL_MSGSEND, sel_ix("stringWithUTF8String:"), 0, t)))
 
 def dev.pipeline(+lib_ok: Bool, pipe_ok: Bool, t: Tr) -> Tr:
   dev.pipeline.f(pipe_ok,
-                 dev.pipeline.icb(dev.pipeline.fun(dev.pipeline.desc(dev.pipeline.lib(lib_ok, t)))))
+                 Tr.emit(20, sel_ix("setSupportIndirectCommandBuffers"), 0, dev.pipeline.fun(dev.pipeline.desc(Tr.refuse(Tr.emit(17, sel_ix("newLibraryWithData_error"), 0, t), lib_ok)))))
 
 def icb_spec() -> D.Bspec: D.Bspec{False{}, False{}, False{}, True{}, False{}}
 
@@ -996,15 +935,15 @@ def dev.new_icb(ar: D.Bar, dev: U32, +q: Q, header: U32) -> Made:
 def icb_desc(t: Tr) -> Tr: cnew(t)
 
 def icb_cmdtype(t: Tr) -> Tr:
-  Tr.emit(CALL_SETCMDTYPE, sel_ix("setCommandTypes"), CMDTYPE_CONCURRENT(), t)
+  Tr.emit(23, sel_ix("setCommandTypes"), 32, t)
 
 def icb_binds1(t: Tr) -> Tr:
-  Tr.emit(CALL_SETBINDS, sel_ix("setMaxKernelBufferBindCount"), 1, t)
+  Tr.emit(24, sel_ix("setMaxKernelBufferBindCount"), 1, t)
 
 def icb_max(+n: U32) -> U32: Bool.pick(U32, U32.is_zero(n), 1, n)
 
 def icb_new(+n: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_NEWICB, sel_ix("newIndirectCommandBufferWithDescriptor_maxCommandCount_options"),
+  Tr.emit(25, sel_ix("newIndirectCommandBufferWithDescriptor_maxCommandCount_options"),
           icb_max(n), t)
 
 def icb_ok(ok: Bool, t: Tr) -> Tr: Tr.refuse(t, ok)
@@ -1014,31 +953,28 @@ def icb_cmd.go(nat: Nat, +i: U32, +n: U32, t: Tr) -> Tr:
     case 0n: t
     case 1n+m:
       icb_cmd.go(m, U32.add(i, 1), n,
-                 Tr.emit(CALL_RETAIN, sel_ix("retain"), i,
-                         Tr.emit(CALL_ICBCMD, sel_ix("indirectComputeCommandAtIndex"), i, t)))
+                 Tr.emit(13, sel_ix("retain"), i,
+                         Tr.emit(26, sel_ix("indirectComputeCommandAtIndex"), i, t)))
 
 def icb_cmds(+n: U32, t: Tr) -> Tr:
   icb_cmd.go(U32.to_nat(n), 0, n, t)
 
-def icb_bind(off: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_SETKBUF, sel_ix("setKernelBuffer_offset_atIndex"), off, t)
-
 def icb_disp(t: Tr) -> Tr:
-  Tr.emit(CALL_CONCDISP, sel_ix("concurrentDispatchThreadgroups_threadsPerThreadgroup"),
+  Tr.emit(29, sel_ix("concurrentDispatchThreadgroups_threadsPerThreadgroup"),
           0, t)
 
-def icb_barrier(t: Tr) -> Tr: Tr.emit(CALL_SETBAR, sel_ix("setBarrier"), 0, t)
+def icb_barrier(t: Tr) -> Tr: Tr.emit(30, sel_ix("setBarrier"), 0, t)
 
 def icb_pipeline(t: Tr) -> Tr: dev.pipeline(True{}, True{}, t)
 
 def icb_cmd.setup(off: U32, +lib_ok: Bool, +pipe_ok: Bool, lo: Bool, t: Tr) -> Tr:
   a1 = icb_pipeline(t)
   a2 = Tr.refuse(a1, lo)
-  a3 = icb_bind(off, a2)
+  a3 = Tr.emit(CALL_SETKBUF, sel_ix("setKernelBuffer_offset_atIndex"), off, a2)
   a4 = icb_disp(a3)
   icb_barrier(a4)
 
-def icb_hdr_word(header: U32) -> U32: U32.div(header, ADDR_SIZE())
+def icb_hdr_word(header: U32) -> U32: U32.div(header, 8)
 
 def icb_store(header: U32, +n: U32, np: U32, t: Tr) -> Tr:
   Tr.emit(CALL_STORE, icb_hdr_word(header), U32.add(1, U32.add(n, np)), t)
@@ -1063,10 +999,10 @@ def MTL_DEV() -> U32: 7
 def alloc_ext(t: Tr) -> Tr: Tr.emit(CALL_MSGSEND, sel_ix("newBufferWithLength_options"), 0, t)
 
 def alloc_size(size: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_NEWBUFFER, sel_ix("newBufferWithLength_options"), size, t)
+  Tr.emit(9, sel_ix("newBufferWithLength_options"), size, t)
 
-def alloc_addr(t: Tr) -> Tr: Tr.emit(CALL_GPUADDR, sel_ix("gpuAddress"), 0, t)
-def alloc_contents(t: Tr) -> Tr: Tr.emit(CALL_CONTENTS, sel_ix("contents"), 0, t)
+def alloc_addr(t: Tr) -> Tr: Tr.emit(10, sel_ix("gpuAddress"), 0, t)
+def alloc_contents(t: Tr) -> Tr: Tr.emit(11, sel_ix("contents"), 0, t)
 
 def alloc_ok(ok: Bool, t: Tr) -> Tr: Tr.refuse(t, ok)
 
@@ -1075,21 +1011,21 @@ def alloc.free(t: Tr) -> Tr: Tr.emit(CALL_RELEASE, sel_ix("release"), 0, t)
 def ceildiv(+n: U32, +a: U32) -> U32: U32.div(D.round_up(n, a), a)
 
 def sync_count(+size: U32) -> U32:
-  Bool.pick(U32, U32.is_lt(size, SYNC_START()), 0,
-            ceildiv(U32.sub(size, SYNC_START()), SYNC_STEP()))
+  Bool.pick(U32, U32.is_lt(size, 5), 0,
+            ceildiv(U32.sub(size, 5), 4))
 
 def sync_range.go(nat: Nat, +at: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match nat:
     case 0n: acc
-    case 1n+m: sync_range.go(m, U32.add(at, SYNC_STEP()),
+    case 1n+m: sync_range.go(m, U32.add(at, 4),
                              List.append(&2, U32, acc, [at]))
 
 def sync_starts(size: U32) -> List<&2, U32>:
-  sync_range.go(U32.to_nat(sync_count(size)), SYNC_START(), Nil{})
+  sync_range.go(U32.to_nat(sync_count(size)), 5, Nil{})
 
 def sync_end_slot(+start: U32) -> U32: U32.add(start, 2)
 
-def sync_wait(+t: Tr) -> Tr: Tr.emit(CALL_WAITCOMP, sel_ix("waitUntilCompleted"), 0, t)
+def sync_wait(+t: Tr) -> Tr: Tr.emit(32, sel_ix("waitUntilCompleted"), 0, t)
 def sync_times(+start: U32, +t: Tr) -> Tr:
   Tr.emit(CALL_MSGSEND, sel_ix("GPUEndTime"), sync_end_slot(start),
           Tr.emit(CALL_MSGSEND, sel_ix("GPUStartTime"), start, t))
@@ -1105,7 +1041,7 @@ def dev.sync.go(nat: Nat, xs: List<&2, U32>, +filled: Bool, +t: Tr) -> Tr:
         case Nil{}: t
         case x <> t2: dev.sync.go(m, t2, filled, sync.one(x, filled, t))
 
-def pool_pop(+t: Tr) -> Tr: Tr.emit(CALL_AUTORELPOP, PLACEHOLDER_IX(), 0, t)
-def pool_push(+t: Tr) -> Tr: Tr.emit(CALL_AUTORELPUSH, PLACEHOLDER_IX(), 0, t)
+def pool_pop(+t: Tr) -> Tr: Tr.emit(33, PLACEHOLDER_IX(), 0, t)
+def pool_push(+t: Tr) -> Tr: Tr.emit(34, PLACEHOLDER_IX(), 0, t)
 
 # The old upstream had, at `ops_metal.py:216-220`,

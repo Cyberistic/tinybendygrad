@@ -5,16 +5,9 @@ import ../helpers.bend as H
 import ./support/trace.bend as T
 
 
-def OBJ_INSTANCE() -> U32: 0
-def OBJ_ADAPTER() -> U32: 1
-def OBJ_QUEUE() -> U32: 3
-def OBJ_SHADER_MODULE() -> U32: 4
 def OBJ_BIND_GROUP_LAYOUT() -> U32: 5
-def OBJ_PIPELINE_LAYOUT() -> U32: 6
 def OBJ_BIND_GROUP() -> U32: 7
-def OBJ_COMPUTE_PIPELINE() -> U32: 8
 def OBJ_COMMAND_ENCODER() -> U32: 9
-def OBJ_COMPUTE_PASS() -> U32: 10
 def OBJ_COMMAND_BUFFER() -> U32: 11
 def OBJ_QUERY_SET() -> U32: 12
 def OBJ_BUFFER() -> U32: 13
@@ -24,44 +17,18 @@ def CALL_WAIT() -> U32: 1
 def CALL_RELEASE() -> U32: 2
 def CALL_PUSH() -> U32: 3
 def CALL_POP() -> U32: 4
-def CALL_MAP_ASYNC() -> U32: 5
-def CALL_MAPPED_RANGE() -> U32: 6
 def CALL_WRITE() -> U32: 7
-def CALL_COPY() -> U32: 8
-def CALL_BEGIN() -> U32: 9
-def CALL_SET_PIPELINE() -> U32: 10
-def CALL_SET_BIND_GROUP() -> U32: 11
 def CALL_DISPATCH() -> U32: 12
-def CALL_END() -> U32: 13
 def CALL_RESOLVE() -> U32: 14
-def CALL_FINISH() -> U32: 15
 def CALL_SUBMIT() -> U32: 16
-def CALL_UNMAP() -> U32: 17
 def CALL_DESTROY() -> U32: 18
-def CALL_DESTROY_QUERY_SET() -> U32: 19
-def CALL_GET_FEATURES() -> U32: 20
-def CALL_FREE_FEATURES() -> U32: 21
-def CALL_GET_LIMITS() -> U32: 22
-
 # the six `synchronous`-wrapped calls, :45-50.
-def SYNC_MAP_ASYNC() -> U32: 1
 def SYNC_CREATE_PIPELINE() -> U32: 3
 def SYNC_REQUEST_ADAPTER() -> U32: 4
-def SYNC_REQUEST_DEVICE() -> U32: 5
 # has_emsg, :45-50. TRUE for 1,3,4,5; FALSE for 2,6.
-def SYNC_NO_EMSG() -> U32: 2
-
 # the :41 collapse.
 def FILTER_VALIDATION() -> U32: 1
-def MAP_UNMAPPED() -> U32: 1
-def FEATURE_TIMESTAMP_QUERY() -> U32: 3
-def FEATURE_SHADER_F16() -> U32: 8
-def USAGE_COPY_SRC() -> U32: 4
-def BIND_GROUP_INDEX() -> U32: 0
 def QUERY_COUNT() -> U32: 2
-def QUERY_BUF_SIZE() -> U32: 16
-
-
 # ops_webgpu.py:163 `BufferStorage` reduced to the two fields this file reads:
 type Buf is Data:
   Buf{id: U32, size: U32}
@@ -140,16 +107,13 @@ def Tr.push(t: Tr) -> Tr:
          next, Bool.pick(U32, refused, depth, U32.add(depth, 1)), bad_at, popn, refused}
 
 # ops_webgpu.py:64,84,91,102 `self.dev.pop_error()` = `DevicePopErrorScope(
-def Tr.pop.hit(bad_at: U32, popn: U32, refused: Bool) -> Bool:
-  Bool.or(refused, U32.is_eq(U32.add(popn, 1), bad_at))
-
 def Tr.pop.go(+refused: Bool, +calls: List<&2, T.Call>, next: U32, +depth: U32,
              +bad_at: U32, +popn: U32) -> Tr:
   Tr{Bool.pick(List<&2, T.Call>, refused, calls,
                List.append(&2, T.Call, calls, [T.Call{CALL_POP, FILTER_VALIDATION}])),
      next, Bool.pick(U32, refused, depth, U32.sub(depth, 1)), bad_at,
      Bool.pick(U32, refused, popn, U32.add(popn, 1)),
-     Tr.pop.hit(bad_at, popn, refused)}
+     Bool.or(refused, U32.is_eq(U32.add(popn, 1), bad_at))}
 
 def Tr.pop(t: Tr) -> Tr:
   match t:
@@ -178,55 +142,38 @@ def backend_names() -> List<&2, String>:
    "WGPUBackendType_D3D11", "WGPUBackendType_D3D12", "WGPUBackendType_Metal",
    "WGPUBackendType_Vulkan", "WGPUBackendType_OpenGL", "WGPUBackendType_OpenGLES"]
 
-def backend_of.put(s: String, h: String, at: U32, got: U32) -> U32:
-  Bool.pick(U32, String.eq(h, s), at, got)
-
 def backend_of.go(n: Nat, +s: String, ns: List<&2, String>, +at: U32, got: U32) -> U32:
   match n:
     case 0n: got
     case 1n+m:
       match ns:
         case Nil{}: got
-        case h <> t: backend_of.go(m, s, t, U32.add(at, 1), backend_of.put(s, h, at, got))
+        case h <> t: backend_of.go(m, s, t, U32.add(at, 1), Bool.pick(U32, String.eq(h, s), at, got))
 
 def backend_of(s: String) -> U32:
   backend_of.go(List.length(&2, String, backend_names()), s, backend_names(), 0, 0)
 
 # ops_webgpu.py:23-43 -- `synchronous`, the future-to-synchronous protocol. See
 
-def sync_name.map_async2() -> String: "WGPUBufferMapAsyncStatus_InstanceDropped"
-def sync_name.pop2() -> String: "WGPUPopErrorScopeStatus_InstanceDropped"
-def sync_name.pipeline2() -> String: "WGPUCreatePipelineAsyncStatus_InstanceDropped"
-def sync_name.adapter2() -> String: "WGPURequestAdapterStatus_InstanceDropped"
-def sync_name.device2() -> String: "WGPURequestDeviceStatus_InstanceDropped"
-def sync_name.workdone2() -> String: "WGPUQueueWorkDoneStatus_InstanceDropped"
-
 def sync_name.two.at(which: Nat) -> String:
   match which:
-    case 1n: sync_name.map_async2()
-    case 2n: sync_name.pop2()
-    case 3n: sync_name.pipeline2()
-    case 4n: sync_name.adapter2()
-    case 5n: sync_name.device2()
-    case _: sync_name.workdone2()
+    case 1n: "WGPUBufferMapAsyncStatus_InstanceDropped"
+    case 2n: "WGPUPopErrorScopeStatus_InstanceDropped"
+    case 3n: "WGPUCreatePipelineAsyncStatus_InstanceDropped"
+    case 4n: "WGPURequestAdapterStatus_InstanceDropped"
+    case 5n: "WGPURequestDeviceStatus_InstanceDropped"
+    case _: "WGPUQueueWorkDoneStatus_InstanceDropped"
 
 def sync_name.two(which: U32) -> String: sync_name.two.at(U32.to_nat(which))
 
-def sync_name.map_async3() -> String: "WGPUBufferMapAsyncStatus_ValidationError"
-def sync_name.pop3() -> String: "None"
-def sync_name.pipeline3() -> String: "WGPUCreatePipelineAsyncStatus_ValidationError"
-def sync_name.adapter3() -> String: "WGPURequestAdapterStatus_Unavailable"
-def sync_name.device3() -> String: "WGPURequestDeviceStatus_Error"
-def sync_name.workdone3() -> String: "WGPUQueueWorkDoneStatus_Error"
-
 def sync_name.three.at(which: Nat) -> String:
   match which:
-    case 1n: sync_name.map_async3()
-    case 2n: sync_name.pop3()
-    case 3n: sync_name.pipeline3()
-    case 4n: sync_name.adapter3()
-    case 5n: sync_name.device3()
-    case _: sync_name.workdone3()
+    case 1n: "WGPUBufferMapAsyncStatus_ValidationError"
+    case 2n: "None"
+    case 3n: "WGPUCreatePipelineAsyncStatus_ValidationError"
+    case 4n: "WGPURequestAdapterStatus_Unavailable"
+    case 5n: "WGPURequestDeviceStatus_Error"
+    case _: "WGPUQueueWorkDoneStatus_Error"
 
 def sync_name.three(which: U32) -> String: sync_name.three.at(U32.to_nat(which))
 
@@ -295,7 +242,7 @@ def Dev.arch(d: Dev) -> String:
     case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, t}: arch
 
 def dev.create_instance() -> Dev:
-  Dev{Tr.here(Tr.of()), 0, 0, 0, Nil{}, 0, 0, "", Tr.emit(CALL_CREATE, OBJ_INSTANCE, Tr.of())}
+  Dev{Tr.here(Tr.of()), 0, 0, 0, Nil{}, 0, 0, "", Tr.emit(CALL_CREATE, 0, Tr.of())}
 
 def dev.request_adapter(d: Dev, backend_name: String) -> Dev:
   match d:
@@ -304,7 +251,7 @@ def dev.request_adapter(d: Dev, backend_name: String) -> Dev:
           Tr.emit(CALL_WAIT, SYNC_REQUEST_ADAPTER, t)}
 
 def keeps_feature(+f: U32) -> Bool:
-  Bool.or(U32.is_eq(f, FEATURE_TIMESTAMP_QUERY()), U32.is_eq(f, FEATURE_SHADER_F16()))
+  Bool.or(U32.is_eq(f, 3), U32.is_eq(f, 8))
 
 def features_keep.put(+x: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, keeps_feature(x), List.append(&2, U32, acc, [x]), acc)
@@ -324,22 +271,22 @@ def dev.get_features(d: Dev) -> Dev:
   match d:
     case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, +t}:
       Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch,
-          Tr.emit(CALL_GET_FEATURES, 0, t)}
+          Tr.emit(20, 0, t)}
 
 def dev.features_keep(d: Dev, +fs: List<&2, U32>) -> Dev:
   match d:
     case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, +t}:
       Dev{instance, adapter, device_res, queue, features_of(fs), backend, nrequired, arch,
-          Tr.emit(CALL_FREE_FEATURES, 0, t)}
+          Tr.emit(21, 0, t)}
 
 def dev.get_limits(d: Dev) -> Dev:
   match d:
     case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, +t}:
       Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch,
-          Tr.emit(CALL_GET_LIMITS, 0, t)}
+          Tr.emit(22, 0, t)}
 
 def dev.arch_of(fs: List<&2, U32>) -> String:
-  Bool.pick(String, List.contains(~U32, ~U32.is_eq, fs, FEATURE_SHADER_F16()),
+  Bool.pick(String, List.contains(~U32, ~U32.is_eq, fs, 8),
             "shader-f16", "")
 
 def dev.derive(d: Dev) -> Dev:
@@ -353,19 +300,19 @@ def dev.request_device(d: Dev) -> Dev:
   match d:
     case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, +t}:
       Dev{instance, adapter, Tr.here(t), 0, features, backend, nrequired, arch,
-          Tr.emit(CALL_WAIT, SYNC_REQUEST_DEVICE, t)}
+          Tr.emit(CALL_WAIT, 5, t)}
 
 def dev.get_queue(d: Dev) -> Dev:
   match d:
     case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, +t}:
       Dev{instance, adapter, device_res, Tr.here(t), features, backend, nrequired, arch,
-          Tr.emit(CALL_CREATE, OBJ_QUEUE, t)}
+          Tr.emit(CALL_CREATE, 3, t)}
 
 def dev.adapter_release(d: Dev) -> Dev:
   match d:
     case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, +t}:
       Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch,
-          Tr.emit(CALL_RELEASE, OBJ_ADAPTER, t)}
+          Tr.emit(CALL_RELEASE, 1, t)}
 
 def dev.init(backend_name: String, feats: List<&2, U32>) -> Dev:
   d1 = dev.request_adapter(dev.create_instance(), backend_name)
@@ -378,7 +325,7 @@ def dev.init(backend_name: String, feats: List<&2, U32>) -> Dev:
   dev.adapter_release(d7)
 def dev.free.at(mapped: Bool, +id: U32, +t: Tr) -> Tr:
   match mapped:
-    case True{}: Tr.emit(CALL_RELEASE, id, Tr.emit(CALL_DESTROY, id, Tr.emit(CALL_UNMAP, id, t)))
+    case True{}: Tr.emit(CALL_RELEASE, id, Tr.emit(CALL_DESTROY, id, Tr.emit(17, id, t)))
     case False{}: Tr.emit(CALL_RELEASE, id, Tr.emit(CALL_DESTROY, id, t))
 
 def dev.free(map_state: U32, id: U32, t: Tr) -> Tr:
@@ -417,7 +364,7 @@ def copy.write(bytes: List<&2, U32>, t: Tr) -> Tr:
   Tr.emit(CALL_WRITE, U32.from_nat(List.length(&2, U32, bytes)), t)
 
 # ops_webgpu.py:150-163 -- the allocator.
-def alloc.usage() -> U32: U32.or(U32.or(128, 8), USAGE_COPY_SRC())
+def alloc.usage() -> U32: U32.or(U32.or(128, 8), 4)
 
 # `round_up` is helpers.py:247 `ceildiv(x, y) * y`.
 def alloc.size(nbytes: U32) -> U32: H.round_up_u32(nbytes, 4)
@@ -431,14 +378,14 @@ def copy.readable(+size: U32, +t: Tr) -> Made:
        Tr.emit(CALL_RELEASE, OBJ_COMMAND_ENCODER,
          Tr.emit(CALL_RELEASE, OBJ_COMMAND_BUFFER,
            Tr.emit(CALL_SUBMIT, 1,
-             Tr.emit(CALL_FINISH, 1,
-               Tr.emit(CALL_COPY, size,
+             Tr.emit(15, 1,
+               Tr.emit(8, size,
                  Tr.emit(CALL_CREATE, OBJ_COMMAND_ENCODER,
                    Tr.emit(CALL_CREATE, OBJ_BUFFER, t)))))))}
 
 def copy.read(usage: U32, +size: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_MAPPED_RANGE, size,
-    Tr.emit(CALL_MAP_ASYNC, usage, Tr.emit(CALL_WAIT, SYNC_MAP_ASYNC, t)))
+  Tr.emit(6, size,
+    Tr.emit(5, usage, Tr.emit(CALL_WAIT, 1, t)))
 
 def copy.read_made(usage: U32, size: U32, +m: Made) -> Made:
   Made{Made.buf(m), copy.read(usage, size, Made.tr(m))}
@@ -478,13 +425,13 @@ def Pass.reset(p: Pass) -> Pass:
       Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait, Tr.reset(t)}
 
 def prog.wants_wait(want: Bool, feats: List<&2, U32>) -> Bool:
-  Bool.and(want, List.contains(~U32, ~U32.is_eq, feats, FEATURE_TIMESTAMP_QUERY()))
+  Bool.and(want, List.contains(~U32, ~U32.is_eq, feats, 3))
 
 def prog.init(entry: String, d: Dev) -> Pass:
   match d:
     case Dev{instance, adapter, device_res, queue, +features, backend, nrequired, arch, +t}:
       Pass{Tr.here(t), entry, features, 0, 0, Nil{}, 1, 1, 1, False{},
-           Tr.pop(Tr.emit(CALL_CREATE, OBJ_SHADER_MODULE, Tr.push(t)))}
+           Tr.pop(Tr.emit(CALL_CREATE, 4, Tr.push(t)))}
 
 # ops_webgpu.py:74-78 -- the layout derivation. See the layout derivation in the
 
@@ -541,7 +488,7 @@ def pass.playout(p: Pass) -> Pass:
   match p:
     case Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait, +t}:
       Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait,
-           Tr.pop(Tr.emit(CALL_CREATE, OBJ_PIPELINE_LAYOUT, Tr.push(t)))}
+           Tr.pop(Tr.emit(CALL_CREATE, 6, Tr.push(t)))}
 
 def pass.uniforms.put(p: Pass, is_buf: Bool, sz: U32) -> Pass:
   match p:
@@ -603,14 +550,14 @@ def pass.begin(p: Pass) -> Pass:
   match p:
     case Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait, +t}:
       Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait,
-           Tr.emit(CALL_BEGIN, 0, t)}
+           Tr.emit(9, 0, t)}
 
 def pass.set(p: Pass) -> Pass:
   match p:
     case Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait, +t}:
       Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait,
-           Tr.emit(CALL_SET_BIND_GROUP, BIND_GROUP_INDEX(),
-                   Tr.emit(CALL_SET_PIPELINE, 0, t))}
+           Tr.emit(11, 0,
+                   Tr.emit(10, 0, t))}
 
 def pass.dispatch(p: Pass) -> Pass:
   match p:
@@ -623,7 +570,7 @@ def pass.end(p: Pass) -> Pass:
   match p:
     case Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait, +t}:
       Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait,
-           Tr.emit(CALL_END, 0, t)}
+           Tr.emit(13, 0, t)}
 
 def pass.resolve.on(p: Pass) -> Pass:
   match p:
@@ -642,30 +589,30 @@ def pass.finish(p: Pass) -> Pass:
   match p:
     case Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait, +t}:
       Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait,
-           Tr.emit(CALL_SUBMIT, 1, Tr.emit(CALL_FINISH, 1, t))}
+           Tr.emit(CALL_SUBMIT, 1, Tr.emit(15, 1, t))}
 
 def pass.release(p: Pass) -> Pass:
   match p:
     case Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait, +t}:
       Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait,
            Tr.emit(CALL_RELEASE, OBJ_COMMAND_BUFFER,
-             Tr.emit(CALL_RELEASE, OBJ_COMPUTE_PASS,
+             Tr.emit(CALL_RELEASE, 10,
                Tr.emit(CALL_RELEASE, OBJ_COMMAND_ENCODER,
-                 Tr.emit(CALL_RELEASE, OBJ_COMPUTE_PIPELINE,
+                 Tr.emit(CALL_RELEASE, 8,
                    Tr.emit(CALL_RELEASE, OBJ_BIND_GROUP,
-                     Tr.emit(CALL_RELEASE, OBJ_PIPELINE_LAYOUT,
+                     Tr.emit(CALL_RELEASE, 6,
                        Tr.emit(CALL_RELEASE, OBJ_BIND_GROUP_LAYOUT, t)))))))}
 
 def pass.timing.on(p: Pass) -> Pass:
   match p:
     case Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait, +t}:
-      t1 = copy.read_made(copy.readable_usage(), QUERY_BUF_SIZE(),
-                          copy.readable(QUERY_BUF_SIZE(), t))
-      t2 = dev.free(MAP_UNMAPPED(), OBJ_BUFFER, Made.tr(t1))
-      t3 = dev.free(MAP_UNMAPPED(), OBJ_BUFFER, t2)
+      t1 = copy.read_made(copy.readable_usage(), 16,
+                          copy.readable(16, t))
+      t2 = dev.free(1, OBJ_BUFFER, Made.tr(t1))
+      t3 = dev.free(1, OBJ_BUFFER, t2)
       Pass{module, entry, feats, ls, nentries, sizes, gx, gy, gz, wait,
            Tr.emit(CALL_RELEASE, OBJ_QUERY_SET,
-                   Tr.emit(CALL_DESTROY_QUERY_SET, OBJ_QUERY_SET, t3))}
+                   Tr.emit(19, OBJ_QUERY_SET, t3))}
 
 def pass.timing.at(wait: Bool, p: Pass) -> Pass:
   match wait:

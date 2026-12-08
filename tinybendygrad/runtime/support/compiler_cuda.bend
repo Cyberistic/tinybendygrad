@@ -19,15 +19,13 @@ def colored.esc(+color: String) -> U32:
 
 def colored.bg_esc(+color: String) -> U32: U32.add(colored.esc(color), 10)
 
-def colored.reset() -> String: String.concat([String.from_list([Char.from_u32(27)]), "[0m"])
-
 def colored.open(+n: U32) -> String: String.concat([String.from_list([Char.from_u32(27)]), "[", U32.show(n), "m"])
 
 # `colored(st, color)` with `color=None` is the identity, and `NO_COLOR` is too
 def colored(+st: String, +color: String, +bg: Bool, +nocolor: Bool) -> String:
   Bool.pick(String, Bool.or(nocolor, String.is_empty(color)), st,
     String.concat([Bool.pick(String, bg, colored.open(colored.bg_esc(color)), colored.open(colored.esc(color))),
-      st, colored.reset()]))
+      st, String.concat([String.from_list([Char.from_u32(27)]), "[0m"])]))
 
 def root() -> String: "/ROOT"
 

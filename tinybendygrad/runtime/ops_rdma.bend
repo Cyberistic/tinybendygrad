@@ -9,56 +9,23 @@ import ./support/trace.bend as T
 
 # `tinygrad/runtime/support/rdma/bnxtdev.py:12` and the enums out of
 
-def RDMA_CHUNK() -> U32: 1073741824
-def PAGE() -> U32: 4096
-def WQE_SIZE() -> U32: 128
 def RING_ENTRIES() -> U32: 4096
 def CQ_ENTRIES() -> U32: 4096
-def MTU() -> U32: 4096
-
 # `db_value` (bnxtdev.py:164). Two constants, one width, and confusing them is
-def PSN_MASK() -> U32: 16777215
-def DBC_DBC_TYPE_SQ() -> U32: 0
-def DBC_DBC_TYPE_RQ() -> U32: 268435456
-def DBC_DBC_TYPE_CQ() -> U32: 1073741824
-def DBC_DBC_XID_MASK() -> U32: 1048575
-def DBC_DBC_PATH_ROCE() -> U32: 0
-def BNXT_QPLIB_DBR_VALID() -> U32: 67108864
-def SQ_SEND_FLAGS_SIGNAL_COMP() -> U32: 1
-
 # ops_rdma.py:18 -- `BNXT_IDS = (0x14e4, ((0xffff, (0x1760,)),), 0x02)`.
-def BNXT_VENDOR() -> U32: 5348
-def VRAM_BAR() -> U32: 2
-
 # `send_wqe`/`recv_wqe` (bnxtdev.py:18-19), `struct.pack("<BBB5xI20xQII", 0,
-def WQE_KIND() -> U32: 3
-def RECV_KIND() -> U32: 128
-def HDR_WORDS() -> U32: 8
 # ops_rdma.py:48 -- `(12, 13, 16, 18, 20, 21, 22, 30)`, the page sizes the NIC
 # the `None` answers.
-def NO_LOG_PAGE() -> U32: 0
-
 # ops_rdma.py:48 `if not align & ((1 << l) - 1)`, and ops_rdma.py:145's three
 def LP_MASK_OF(l: U32) -> U32: U32.sub(U32.shln(1, U32.to_nat(l)), 1)
-def MSN_SLOT_HI_AT() -> U32: 16
-
 # `AddrSpace` (support/memory.py) is `[PHYS, SYS, PEER]`, so SYS is index 1.
 # ops_rdma.py:35 `& ~0xfff` and :129 `& 0xfff`. The same mask used twice, in
 def CALL_OPEN() -> U32: 0
-def CALL_DEVICE() -> U32: 1
 def CALL_MAP_BAR() -> U32: 2
-def CALL_BAR_INFO() -> U32: 3
-def CALL_ALLOC_SYSMEM() -> U32: 4
-def CALL_ALLOC_VADDR() -> U32: 5
 def CALL_REGISTER() -> U32: 6
 def CALL_FINI() -> U32: 10
 def CALL_INS_WRITE() -> U32: 12
-def CALL_INS_WAIT() -> U32: 13
-def CALL_INS_BARRIER() -> U32: 14
 def CALL_REFUSE() -> U32: 15
-
-def OBJ_NONE() -> U32: 0
-
 
 type Tr is Data:
   Tr{calls: List<&2, T.Call>, next: U32, refused: Bool}
@@ -185,9 +152,6 @@ def va_of(+t: Pdt, +key: U32) -> U32:
   va_of.go(List.length(&2, PEnt, Pdt.es(t)), Pdt.es(t), key, 0)
 
 # ops_rdma.py:47-48 -- THE PAGE-SIZE DERIVATION, and it is the pure heart of
-def align_or.put(pa: U32, sz: U32, acc: U32) -> U32:
-  U32.or(acc, U32.or(pa, sz))
-
 def align_or.go(n: Nat, ps: List<&2, U32>, ss: List<&2, U32>, acc: U32) -> U32:
   match n:
     case 0n: acc
@@ -197,7 +161,7 @@ def align_or.go(n: Nat, ps: List<&2, U32>, ss: List<&2, U32>, acc: U32) -> U32:
         case p <> rp:
           match ss:
             case Nil{}: acc
-            case s <> rs: align_or.go(m, rp, rs, align_or.put(p, s, acc))
+            case s <> rs: align_or.go(m, rp, rs, U32.or(acc, U32.or(p, s)))
 
 def align_or(+va: U32, +ps: List<&2, U32>, +ss: List<&2, U32>) -> U32:
   align_or.go(List.length(&2, U32, ps), ps, ss, va)
@@ -221,7 +185,7 @@ def log_page.go(n: Nat, ls: List<&2, U32>, +align: U32, got: U32) -> U32:
         case l <> r: log_page.go(m, r, align, log_page.put(l, align, got))
 
 def log_page(+align: U32) -> U32:
-  log_page.go(List.length(&2, U32, lp_cands()), lp_cands(), align, NO_LOG_PAGE)
+  log_page.go(List.length(&2, U32, lp_cands()), lp_cands(), align, 0)
 
 def has_page(align: U32) -> Bool: Bool.not(U32.is_zero(log_page(align)))
 
@@ -243,7 +207,7 @@ def npages(+ss: List<&2, U32>, +lp: U32) -> U32:
 # ops_rdma.py:89-96 -- the six placeholder constructors. Their SIZES are the
 
 def ring_elems.at(recv: Bool) -> U32:
-  Bool.pick(U32, recv, WQE_SIZE(), U32.add(WQE_SIZE(), 8))
+  Bool.pick(U32, recv, 128, U32.add(128, 8))
 
 def seq_bytes() -> U32: U32.mul(1, S.Dt.itemsize(S.uint64()))
 # ops_rdma.py:82-83 -- the EIGHT names `rdma_qp` builds buffers for, IN ORDER. Four
@@ -283,7 +247,7 @@ def tname(+s: String) -> String:
 # ops_rdma.py:20-24 -- `BNXTIface`, the ONE interface `RDMADevice.ifaces` names.
 
 def Iface.of(dev: String, +index: U32, db_off: U32) -> Iface:
-  Iface{dev, index, VRAM_BAR(), 2, db_off, True{}, Tr.emit(CALL_OPEN(), BNXT_VENDOR(), Tr.of())}
+  Iface{dev, index, 2, 2, db_off, True{}, Tr.emit(CALL_OPEN(), 5348, Tr.of())}
 
 def Iface.tr(i: Iface) -> Tr:
   match i:
@@ -337,14 +301,14 @@ def Rdma.peer(r: Rdma) -> String:
 def alloc.va_size(+nbytes: U32) -> U32: H.round_up_u32(nbytes, 4096)
 
 def alloc.va(+nbytes: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_ALLOC_VADDR(), alloc.va_size(nbytes), t)
+  Tr.emit(5, alloc.va_size(nbytes), t)
 
 def alloc.mem(nbytes: U32, t: Tr) -> Tr: alloc.va(nbytes, t)
 
 def alloc.sysmem_size(+size: U32) -> U32: H.round_up_u32(size, 4096)
 
 def alloc.sysmem(+size: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_ALLOC_SYSMEM(), alloc.sysmem_size(size), t)
+  Tr.emit(4, alloc.sysmem_size(size), t)
 
 # ops_rdma.py:33-36 -- the DOORBELL, and the one flag that is False here and True
 
@@ -377,20 +341,14 @@ def wire.of(+is_call: Bool, +is_store: Bool, n_rdma_args: U32) -> U32:
 
 # ops_rdma.py:117-118 -- THE CHUNKING, and it is the only place a size becomes a
 
-def chunk_size(+nbytes: U32, +off: U32) -> U32:
-  U32.min(RDMA_CHUNK(), U32.sub(nbytes, off))
-
-def chunk_packets(+nbytes: U32, +off: U32) -> U32:
-  H.ceildiv_u32(chunk_size(nbytes, off), MTU())
-
 def chunks.go(n: Nat, +nbytes: U32, +off: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m:
-      Bool.pick(List<&2, U32>, U32.is_lt(off, nbytes), chunks.go(m, nbytes, U32.add(off, RDMA_CHUNK()), List.append(&2, U32, acc, [chunk_packets(nbytes, off)])), acc)
+      Bool.pick(List<&2, U32>, U32.is_lt(off, nbytes), chunks.go(m, nbytes, U32.add(off, 1073741824), List.append(&2, U32, acc, [H.ceildiv_u32(U32.min(1073741824, U32.sub(nbytes, off)), 4096)])), acc)
 
 def nchunks(+nbytes: U32) -> U32:
-  Bool.pick(U32, U32.is_zero(nbytes), 0, U32.add(U32.div(U32.sub(nbytes, 1), RDMA_CHUNK()), 1))
+  Bool.pick(U32, U32.is_zero(nbytes), 0, U32.add(U32.div(U32.sub(nbytes, 1), 1073741824), 1))
 
 def chunks_of(+nbytes: U32) -> List<&2, U32>:
   chunks.go(U32.to_nat(nchunks(nbytes)), nbytes, 0, Nil{})
@@ -452,26 +410,25 @@ def cq_epoch_of(+n: U32) -> U32: U32.xor(U32.and(U32.div(n, CQ_ENTRIES()), 1), 1
 def cq_wait_addr(+cq_addr: U32, n: U32) -> U32:
   U32.add(U32.add(cq_addr, U32.mul(cq_slot_of(n), 32)), 24)
 
-def CQE_STATUS_AT() -> U32: 24
-def msn_base(+ring_addr: U32) -> U32: U32.add(ring_addr, U32.mul(RING_ENTRIES(), WQE_SIZE()))
+def msn_base(+ring_addr: U32) -> U32: U32.add(ring_addr, U32.mul(RING_ENTRIES(), 128))
 
 def msn_addr(+ring_addr: U32, n: U32) -> U32:
   U32.add(msn_base(ring_addr), U32.mul(U32.mod(n, RING_ENTRIES()), 8))
 
 def msn.hi(+slot: U32, +next_psn: U32) -> U32:
-  U32.or(U32.shln(U32.and(slot, PSN_MASK()), 16n), U32.shrn(U32.and(next_psn, PSN_MASK()), 8n))
+  U32.or(U32.shln(U32.and(slot, 16777215), 16n), U32.shrn(U32.and(next_psn, 16777215), 8n))
 
 def msn.lo(+next_psn: U32, +p: U32) -> U32:
-  U32.or(U32.shln(U32.and(next_psn, PSN_MASK()), 24n), U32.and(p, PSN_MASK()))
+  U32.or(U32.shln(U32.and(next_psn, 16777215), 24n), U32.and(p, 16777215))
 
 
-def ring_slot(+n: U32) -> U32: U32.mul(U32.mod(n, RING_ENTRIES()), WQE_SIZE())
+def ring_slot(+n: U32) -> U32: U32.mul(U32.mod(n, RING_ENTRIES()), 128)
 
 def ring_addr_of(+ring: U32, n: U32) -> U32: U32.add(ring, ring_slot(n))
 
 def hdr0(+recv: Bool) -> U32:
-  Bool.pick(U32, recv, U32.add(U32.shln(WQE_KIND(), 16n), RECV_KIND()),
-            U32.or(U32.shln(WQE_KIND(), 16n), U32.shln(SQ_SEND_FLAGS_SIGNAL_COMP(), 8n)))
+  Bool.pick(U32, recv, U32.add(U32.shln(3, 16n), 128),
+            U32.or(U32.shln(3, 16n), U32.shln(1, 8n)))
 
 def hdr2(+recv: Bool, size: U32) -> U32:
   Bool.pick(U32, recv, 0, size)
@@ -479,29 +436,21 @@ def hdr2(+recv: Bool, size: U32) -> U32:
 def hdr.of(+recv: Bool, size: U32) -> List<&2, U32>:
   List.append(&2, U32, [hdr0(recv), 0, hdr2(recv, size)], [0, 0, 0, 0, 0])
 
-def hdr_len() -> U32: HDR_WORDS()
-
-def ins.write(+ring: U32, n: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_INS_WRITE(), ring_addr_of(ring, n), t)
-
 # :144-145, and ONLY on a send. `recv` false.
-def ins.msn(+ring: U32, n: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_INS_WRITE(), msn_addr(ring, n), t)
-
 def ins.ring_db(+db: U32, n: U32, t: Tr) -> Tr: Tr.emit(CALL_INS_WRITE(), db, t)
 
 def ins.cq_db(+db: U32, n: U32, t: Tr) -> Tr: Tr.emit(CALL_INS_WRITE(), db, t)
 
-def ins.wait(+cq: U32, n: U32, t: Tr) -> Tr: Tr.emit(CALL_INS_WAIT(), cq_wait_addr(cq, n), t)
+def ins.wait(+cq: U32, n: U32, t: Tr) -> Tr: Tr.emit(13, cq_wait_addr(cq, n), t)
 
 # :155 the receive-only cache invalidate, the LAST instruction of a receive copy.
-def ins.barrier(t: Tr) -> Tr: Tr.emit(CALL_INS_BARRIER(), OBJ_NONE(), t)
+def ins.barrier(t: Tr) -> Tr: Tr.emit(14, 0, t)
 
 def ops.msn_write(+recv: Bool, ring: U32, +n: U32, +t: Tr) -> Tr:
-  Bool.pick(Tr, recv, t, ins.msn(ring, n, t))
+  Bool.pick(Tr, recv, t, Tr.emit(CALL_INS_WRITE(), msn_addr(ring, n), t))
 
 def ops.wqe_at(recv: Bool, +ring: U32, cq: U32, +db: U32, +n: U32, t: Tr) -> Tr:
-  ins.cq_db(db, n, ins.wait(cq, n, ins.ring_db(db, n, ops.msn_write(recv, ring, n, ins.write(ring, n, t)))))
+  ins.cq_db(db, n, ins.wait(cq, n, ins.ring_db(db, n, ops.msn_write(recv, ring, n, Tr.emit(CALL_INS_WRITE(), ring_addr_of(ring, n), t)))))
 
 def RING_CAP() -> U32: U32.min(RING_ENTRIES(), CQ_ENTRIES())
 

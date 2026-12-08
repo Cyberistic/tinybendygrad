@@ -17,7 +17,6 @@ def Tr.put(nm: String, arg: String, tr: Tr) -> Tr:
 
 
 # the two positions `disassemble` reads
-def q.off_pos() -> U32: 192         # 0xc0
 # THE GATE.
 def BS.go(k: Nat, +b: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match k:
@@ -31,7 +30,7 @@ def b4(+v: U32) -> List<&2, U32>:
    U32.and(U32.shrn(v, 16n), 255), U32.shrn(v, 24n)]
 
 def lib(+ofs: U32, +n2: U32) -> List<&2, U32>:
-  List.append(&2, U32, BS.of(0, U32.to_nat(q.off_pos())), List.append(&2, U32, List.append(&2, U32, b4(ofs), BS.of(0, 60n)), b4(n2)))
+  List.append(&2, U32, BS.of(0, U32.to_nat(192)), List.append(&2, U32, List.append(&2, U32, b4(ofs), BS.of(0, 60n)), b4(n2)))
 
 def ia(t: Tr) -> Tr:
   s0 = Tr.put("cl_compiler_create_llvm_instance", "", t)

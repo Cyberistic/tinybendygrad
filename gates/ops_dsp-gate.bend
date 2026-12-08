@@ -160,7 +160,7 @@ def entry.ret() -> String: "return 0; }"
 # is why the numbers below are named after syscalls rather than flags.
 def entry.mmap(+i: U32) -> String:
   String.concat(["void *buf_", U32.show(i), " = HAP_mmap(0,sz_or_val_", U32.show(i),
-    ",", U32.show(P.MMAP_PROT()), ",0,pra[", U32.show(P.entry.dma_slot(i)),
+    ",", U32.show(3), ",0,pra[", U32.show(P.entry.dma_slot(i)),
     "].dma.fd,0)+off", U32.show(i), ";"])
 # :39,:40 `fbufs` is `buf_{i}` for a GLOBAL and `sz_or_val_{i}` for an ALU, joined
 # with ", " at :40.
@@ -290,7 +290,7 @@ def t_entry() -> IO(Unit):
     
     
     
-    lrow("dsp_e_dma_n",     [U32.sub(P.entry.dma_slot(0), U32.add(P.prog.nins(), P.prog.nouts()))])
+    lrow("dsp_e_dma_n",     [U32.sub(P.entry.dma_slot(0), U32.add(2, 1))])
     # :42 the munmap line
     
     
@@ -919,7 +919,7 @@ def buf.nbytes(b: P.DspBuf) -> U32: P.buf.size(b)
 def buf.has_share(b: P.DspBuf) -> Bool:
   match b:
     case P.DspBuf{id, va, size, offset, share_fd, share_handle, has_share}: has_share
-def alloc.mock_flags() -> U32: U32.or(P.MAP_SHARED(), P.MAP_ANONYMOUS())
+def alloc.mock_flags() -> U32: U32.or(P.MAP_SHARED(), 32)
 # :292 `struct.unpack("I", proc.stdout[0:4])[0] / 1e9  # pretend it's 1 Ghz, but this
 # is an inscount, not a time`. THE DIVISOR DIFFERS from the real program's 1e6.
 def ncalls(k: U32, t: P.Tr) -> U32: T.Tr.count(k, P.Tr.calls(t))
@@ -1075,8 +1075,8 @@ def t_alloc() -> IO(Unit):
     
     
     
-    lrow("dsp_ion",     [512, ion.heap_id_mask(), P.ION_FLAG_CACHED(),
-                         U32.from_nat(P.ION_SYSTEM_HEAP_ID()), P.ION_FLAG_CACHED()])
+    lrow("dsp_ion",     [512, ion.heap_id_mask(), 1,
+                         U32.from_nat(P.ION_SYSTEM_HEAP_ID()), 1])
     
     
     
@@ -1095,7 +1095,7 @@ def t_alloc() -> IO(Unit):
     
     
     
-    lrow("dsp_mmap",     [P.MMAP_PROT(), alloc.mock_flags(), alloc.real_flags()])
+    lrow("dsp_mmap",     [3, alloc.mock_flags(), alloc.real_flags()])
     # the free order, and the MOCK negative case for each of its three calls
     +fr : P.Tr <- IO.pure(P.Tr, P.alloc.free(True{}, 1024, 9, Tr.of()))
     
@@ -1107,7 +1107,7 @@ def t_alloc() -> IO(Unit):
     
     
     
-    urow("dsp_free_r_hdl",     first(cargs(P.CALL_ION_FREE(), fr)))
+    urow("dsp_free_r_hdl",     first(cargs(5, fr)))
     
     
     
@@ -1118,12 +1118,12 @@ def t_alloc() -> IO(Unit):
     
     
     row("dsp_free_r_order",     seq(fr, [T.Call{P.CALL_MMAP, 1024},
-          T.Call{P.CALL_OS_CLOSE, P.FD_NONE()}, T.Call{P.CALL_ION_FREE, 9}]))
+          T.Call{P.CALL_OS_CLOSE, 4294967295}, T.Call{5, 9}]))
     
     
     
     
-    row("dsp_free_r_rev",     Bool.not(seq(fr, [T.Call{P.CALL_ION_FREE, 9},
+    row("dsp_free_r_rev",     Bool.not(seq(fr, [T.Call{5, 9},
           T.Call{P.CALL_MMAP, 1024}])))
     +fm : P.Tr <- IO.pure(P.Tr, P.alloc.free(False{}, 1024, 9, Tr.of()))
     
@@ -1135,7 +1135,7 @@ def t_alloc() -> IO(Unit):
     
     
     
-    urow("dsp_free_m_ionfree",     ncalls(P.CALL_ION_FREE(), fm))
+    urow("dsp_free_m_ionfree",     ncalls(5, fm))
     
     
     
@@ -1174,7 +1174,7 @@ def t_alloc() -> IO(Unit):
     
     
     
-    urow("dsp_alloc_r_sz",     first(cargs(P.CALL_ION_ALLOC(), Made.tr(ar))))
+    urow("dsp_alloc_r_sz",     first(cargs(0, Made.tr(ar))))
     
     
     
@@ -1184,7 +1184,7 @@ def t_alloc() -> IO(Unit):
     
     
     
-    urow("dsp_alloc_r_share",     first(cargs(P.CALL_ION_SHARE(), Made.tr(ar))))
+    urow("dsp_alloc_r_share",     first(cargs(1, Made.tr(ar))))
     
     
     
@@ -1204,8 +1204,8 @@ def t_alloc() -> IO(Unit):
     
     
     
-    row("dsp_alloc_r_order",     seq(Made.tr(ar), [T.Call{P.CALL_ION_ALLOC, 1024},
-          T.Call{P.CALL_ION_SHARE, 1}, T.Call{P.CALL_MMAP, 1024}]))
+    row("dsp_alloc_r_order",     seq(Made.tr(ar), [T.Call{0, 1024},
+          T.Call{1, 1}, T.Call{P.CALL_MMAP, 1024}]))
     +am : P.Made <- IO.pure(P.Made, P.alloc.alloc(1024, True{}, Tr.of()))
     
     
@@ -1216,12 +1216,12 @@ def t_alloc() -> IO(Unit):
     
     
     
-    urow("dsp_alloc_m_ionalloc",     ncalls(P.CALL_ION_ALLOC(), Made.tr(am)))
+    urow("dsp_alloc_m_ionalloc",     ncalls(0, Made.tr(am)))
     
     
     
     
-    urow("dsp_alloc_m_ionshare",     ncalls(P.CALL_ION_SHARE(), Made.tr(am)))
+    urow("dsp_alloc_m_ionshare",     ncalls(1, Made.tr(am)))
     
     
     
@@ -1550,7 +1550,7 @@ def SC_MMAP() -> U32: 33620224
 def open_lib_out1() -> U32: 255
 # :52-54. One `pra` and THREE arrays, all of length `len(ins)+len(outs)+
 # len(in_fds)`, so `pra_len` is what every row below is sized by.
-def entry.method_ok(sc: U32) -> Bool: U32.is_eq(P.sc_method(sc), P.M_INVOKE())
+def entry.method_ok(sc: U32) -> Bool: U32.is_eq(P.sc_method(sc), 2)
 # `dt.fmt` (:68, `struct.pack(unwrap(dt.fmt), ...)`). `None` is not a missing table
 # entry: it is dtype.py's own value, and `unwrap` on it is a hard failure. So
 # `dt_fmt_none` is the EMPTY string and "has no fmt" is a Bool, not a string --
@@ -1636,7 +1636,7 @@ def dt_supported(base: Bool, +d: S.Dt) -> Bool:
 # `bool`/`i64`/`f64`.
 def mrender.mmap(+i: U32, +nb: U32) -> String:
   String.concat(["void *buf", U32.show(i), " = mmap2(0, ", U32.show(nb), ", ",
-    U32.show(P.MMAP_PROT()), ", 0x21, -1, 0); for(int rd = 0; rd < ", U32.show(nb),
+    U32.show(3), ", 0x21, -1, 0); for(int rd = 0; rd < ", U32.show(nb),
     "; rd += read(0, buf", U32.show(i), "+rd, ", U32.show(nb), "-rd));"])
 # :266 `{dtype} val{i}; read(0, &val{i}, {itemsize});` -- it is the dtype's OWN name
 # (`_render_dtype`), NOT the `int` the GLOBAL arm of :32 uses, and the read length
@@ -1726,13 +1726,13 @@ def t_device() -> IO(Unit):
     
     
     row("dsp_init_order",     seq(f, [T.Call{P.CALL_ADSP_OPEN, 0},
-          T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{P.CALL_RPC_CONTROL, 3}, T.Call{P.CALL_RPC_INIT, 1},
+          T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{8, 3}, T.Call{P.CALL_RPC_INIT, 1},
           T.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}]))
     
     
     
     
-    row("dsp_init_rev",     Bool.not(seq(f, [T.Call{P.CALL_RPC_CONTROL, 3},
+    row("dsp_init_rev",     Bool.not(seq(f, [T.Call{8, 3},
           T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{P.CALL_ADSP_OPEN, 0}])))
     
     
@@ -1748,7 +1748,7 @@ def t_device() -> IO(Unit):
     
     
     
-    lrow("dsp_init_args4",     cargs(P.CALL_RPC_CONTROL(), f))
+    lrow("dsp_init_args4",     cargs(8, f))
     
     
     
@@ -1783,7 +1783,7 @@ def t_device() -> IO(Unit):
     
     row("dsp_init_ag_order",     seq(g, [T.Call{P.CALL_RPC_INVOKE, P.SC_STALE},
           T.Call{P.CALL_OS_CLOSE, 98}, T.Call{P.CALL_ADSP_OPEN, 0},
-          T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{P.CALL_RPC_CONTROL, 3}, T.Call{P.CALL_RPC_INIT, 1},
+          T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{8, 3}, T.Call{P.CALL_RPC_INIT, 1},
           T.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}]))
     
     
@@ -1910,7 +1910,7 @@ def t_device() -> IO(Unit):
     
     
     
-    row("dsp_exec_order",     seq(e0, [T.Call{P.CALL_OPEN_LIB, 131584},
+    row("dsp_exec_order",     seq(e0, [T.Call{12, 131584},
           T.Call{P.CALL_RPC_INVOKE_ATTRS, 33685763}, T.Call{P.CALL_CLOSE_LIB, 16843264}]))
     
     
@@ -1934,7 +1934,7 @@ def t_device() -> IO(Unit):
     
     
     
-    urow("dsp_exec_retry_open",     ncalls(P.CALL_OPEN_LIB(), e1))
+    urow("dsp_exec_retry_open",     ncalls(12, e1))
     # the FAILED invoke is NOT recorded -- that is what "the call did not happen" means
     
     
@@ -1968,7 +1968,7 @@ def t_device() -> IO(Unit):
     
     
     
-    urow("dsp_exec_fail_open",     ncalls(P.CALL_OPEN_LIB(), e2))
+    urow("dsp_exec_fail_open",     ncalls(12, e2))
     
     
     
@@ -2205,7 +2205,7 @@ def t_call() -> IO(Unit):
     
     urow("dsp_call_mix_sc",     first(cargs(13, mix)))
 # --- 7: the entry shim, :27-44 -----------------------------------------------
-def RPC_GREET_IS_EXEC() -> Bool: U32.is_eq(P.RPC_GREET(), P.rpc_sc(P.M_INVOKE(), 2, 1, 0))
+def RPC_GREET_IS_EXEC() -> Bool: U32.is_eq(P.RPC_GREET(), P.rpc_sc(2, 2, 1, 0))
 # the seven `sc` values the loop dispatches on, taken from the elif chain at
 # :213-238. The chain's ORDER is not the numeric order, so `rpc.arm` is a table and
 # `dsp_rpc_arms` is its image.
@@ -2279,7 +2279,7 @@ def t_rpc() -> IO(Unit):
     
     
     
-    lrow("dsp_rpc_greet_gap",     [U32.sub(P.RPC_GREET(), P.rpc_sc(P.M_INVOKE(), 2, 1, 0))])
+    lrow("dsp_rpc_greet_gap",     [U32.sub(P.RPC_GREET(), P.rpc_sc(2, 2, 1, 0))])
     # the seven arms. The ORDER of the elif chain is not the numeric order.
     
     
@@ -2971,7 +2971,7 @@ def t_mock() -> IO(Unit):
     
     lrow("dsp_m_sys",     [SYSCALL_READ(), SYSCALL_WRITE(), SYSCALL_EXIT(),
                            SYSCALL_MMAP2(), HEX_REG_QEMU_INSN_CNT(),
-                           INSN_CNT_WORD(), MOCK_MMAP_FLAGS(), P.MMAP_PROT()])
+                           INSN_CNT_WORD(), MOCK_MMAP_FLAGS(), 3])
     
     
     
@@ -3055,7 +3055,7 @@ def t_reader() -> IO(Unit):
     
     row("dsp_has_long",     Bool.not(seq(t, [T.Call{P.CALL_RPC_INVOKE, P.SC_STALE},
           T.Call{P.CALL_OS_CLOSE, 98}, T.Call{P.CALL_ADSP_OPEN, 0},
-          T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{P.CALL_RPC_CONTROL, 3}, T.Call{P.CALL_RPC_INIT, 1},
+          T.Call{P.CALL_RPC_GETINFO, 3}, T.Call{8, 3}, T.Call{P.CALL_RPC_INIT, 1},
           T.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}, T.Call{P.CALL_RPC_INVOKE, P.SC_INIT_INVOKE}])))
     # and one on an EMPTY trace
     

@@ -35,7 +35,7 @@ def pd.nir_tex_off(+tex_cnt: U32) -> U32: P.ALIGN_ZERO()
 # words per sampler) and `samp_cnt * 4` again in the NIR branch (`:225-226` emits
 # FOUR words), so both branches agree and `samp_cnt` is the multiplier.
 def pd.kernargs_alloc_size(+tex_cnt: U32, +ibo_cnt: U32, +samp_cnt: U32) -> U32:
-  H.round_up_u32(U32.add(U32.add(P.ALIGN_ZERO(), U32.mul(U32.add(tex_cnt, ibo_cnt), P.TEX_BLOCK())),
+  H.round_up_u32(U32.add(U32.add(P.ALIGN_ZERO(), U32.mul(U32.add(tex_cnt, ibo_cnt), 64)),
                          U32.mul(samp_cnt, 4)), 256)
 # ===========================================================================
 # THE PARSED PROGRAM. `Pd` is `_parse_lib`'s output and nothing else; the six
@@ -162,7 +162,7 @@ def tr.seq(+steps: List<&2, P.Tr>) -> List<&2, P.Call>:
 def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit):
   IO.print(String.concat([nm, "=", String.join(P.ush(xs, ",", Nil{}), ",")]))
 def ce.put(+e: P.Ce, +es: List<&2, P.Ce>) -> List<&2, P.Ce>:
-  P.ce.put.at(U32.is_eq(P.ce.find(P.Ce.key(e), es), P.NO_ENTRY()), e, es)
+  P.ce.put.at(U32.is_eq(P.ce.find(P.Ce.key(e), es), 4294967295), e, es)
 def qcom.npad(+nbytes: U32) -> U32: U32.sub(P.qcom.pad_len(nbytes), nbytes)
 # :290 `UOp.placeholder((len(image),), dtypes.u8, next(UOp.unique_num), device=devs)`
 # -- the buffer is as long as the PADDED image and lands on `devs`.
@@ -172,7 +172,7 @@ def Ck.ndevs(c: P.Ck) -> U32:
     case P.Ck{hash, ndevs, devs}: ndevs
 def qcom.get(+hash: U32, +devs: List<&2, U32>, +name_len: U32, +bs: List<&2, U32>,
              +next_num: U32, +es: List<&2, P.Ce>) -> P.Ce:
-  Bool.pick(P.Ce, U32.is_eq(P.ce.find(P.Ck.of(hash, devs), es), P.NO_ENTRY()),
+  Bool.pick(P.Ce, U32.is_eq(P.ce.find(P.Ck.of(hash, devs), es), 4294967295),
     P.qcom.build(hash, devs, name_len, bs, next_num, es),
     P.qcom.hit(P.Ck.of(hash, devs), es))
 def LIB_0() -> List<&2, U32>:
@@ -234,25 +234,25 @@ def t_cache() -> IO(Unit):
     lrow("qc_ck_ckinds", Tr.kinds(seq))
     urow("qc_ck_nmint", Tr.count(3, seq))
     urow("qc_ck_npatch", Tr.count(1, seq))
-    urow("qc_ck_nhit", Tr.count(P.CALL_HIT(), seq))
-    urow("qc_ck_nparse", Tr.count(P.CALL_PARSE(), seq))
+    urow("qc_ck_nhit", Tr.count(2, seq))
+    urow("qc_ck_nparse", Tr.count(0, seq))
     urow("qc_ck_len", ce.len(es6))
     urow("qc_ck_len_after_three", ce.len(es3))
     urow("qc_ck_len_grew_on_hit", ce.len(es4))
-    row("qc_ck_second_is_hit", U32.is_eq(Tr.count(P.CALL_PARSE(), P.Tr.calls(Ce.t(a2))), 0))
-    row("qc_ck_second_is_one_hit", U32.is_eq(Tr.count(P.CALL_HIT(), P.Tr.calls(Ce.t(a2))), 1))
-    row("qc_ck_older_survives", U32.is_eq(Tr.count(P.CALL_PARSE(), P.Tr.calls(Ce.t(a4))), 0))
-    row("qc_ck_older_is_hit", U32.is_eq(Tr.count(P.CALL_HIT(), P.Tr.calls(Ce.t(a4))), 1))
+    row("qc_ck_second_is_hit", U32.is_eq(Tr.count(0, P.Tr.calls(Ce.t(a2))), 0))
+    row("qc_ck_second_is_one_hit", U32.is_eq(Tr.count(2, P.Tr.calls(Ce.t(a2))), 1))
+    row("qc_ck_older_survives", U32.is_eq(Tr.count(0, P.Tr.calls(Ce.t(a4))), 0))
+    row("qc_ck_older_is_hit", U32.is_eq(Tr.count(2, P.Tr.calls(Ce.t(a4))), 1))
     row("qc_ck_older_same_buf", U32.is_eq(P.Ce.buf(a4), P.Ce.buf(a1)))
-    row("qc_ck_devs_splits", U32.is_eq(Tr.count(P.CALL_PARSE(), P.Tr.calls(Ce.t(a5))), 1))
-    row("qc_ck_devs_splits_pair", U32.is_eq(Tr.count(P.CALL_PARSE(), P.Tr.calls(Ce.t(a6))), 1))
+    row("qc_ck_devs_splits", U32.is_eq(Tr.count(0, P.Tr.calls(Ce.t(a5))), 1))
+    row("qc_ck_devs_splits_pair", U32.is_eq(Tr.count(0, P.Tr.calls(Ce.t(a6))), 1))
     row("qc_ck_key_eq", P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(100, [1])))
     row("qc_ck_key_ne_hash", Bool.not(P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(200, [1]))))
     row("qc_ck_key_ne_devs", Bool.not(P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(100, [2]))))
     row("qc_ck_key_ne_len", Bool.not(P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(100, [1, 2]))))
     urow("qc_ck_key_ndevs", Ck.ndevs(P.Ck.of(100, [1, 2])))
     urow("qc_ck_miss_no_entry", P.ce.find(P.Ck.of(999, [7]), es3))
-    row("qc_ck_miss_is_absent", U32.is_eq(P.ce.find(P.Ck.of(999, [7]), es3), P.NO_ENTRY()))
+    row("qc_ck_miss_is_absent", U32.is_eq(P.ce.find(P.Ck.of(999, [7]), es3), 4294967295))
     # the image padding, :289 -- `ljust(round_up(len(image), 4), b"\x00")`
     urow("qc_ck_pad0", P.qcom.pad_len(0))
     urow("qc_ck_pad1", P.qcom.pad_len(1))
@@ -315,7 +315,7 @@ def desc.buf_offs(+bs: List<&2, P.Bi>) -> List<&2, U32>:
 # goes into the header, which is a separate pure builder. Every header
 # ops_qcom.py issues has a row, and the count row next to it says the WORDS.
 def pd.nir_samp_off(+tex_cnt: U32, +ibo_cnt: U32) -> U32:
-  U32.add(U32.add(P.ALIGN_ZERO(), U32.mul(tex_cnt, P.TEX_BLOCK())), U32.mul(ibo_cnt, P.TEX_BLOCK()))
+  U32.add(U32.add(P.ALIGN_ZERO(), U32.mul(tex_cnt, 64)), U32.mul(ibo_cnt, 64))
 def pd.shared_size(+shmem: U32) -> U32:
   Bool.pick(U32, U32.is_eq(P.pd.shared_unit(shmem), 0), 1, P.pd.shared_unit(shmem))
 # :236 `min(1024, ((384 * 32) // (max(1, (fregs + round_up(hregs, 2) // 2)) * 128)) * 128)`.
@@ -404,8 +404,8 @@ def Pd.shmem(p: P.Pd) -> U32:
   match p:
     case P.Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
             samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}: shmem
-def pd.cl_tex_off(+ibo_cnt: U32) -> U32: U32.add(P.ALIGN_ZERO(), U32.mul(ibo_cnt, P.TEX_BLOCK()))
-def pd.nir_ibo_off(+tex_cnt: U32) -> U32: U32.add(P.ALIGN_ZERO(), U32.mul(tex_cnt, P.TEX_BLOCK()))
+def pd.cl_tex_off(+ibo_cnt: U32) -> U32: U32.add(P.ALIGN_ZERO(), U32.mul(ibo_cnt, 64))
+def pd.nir_ibo_off(+tex_cnt: U32) -> U32: U32.add(P.ALIGN_ZERO(), U32.mul(tex_cnt, 64))
 def Pd.ibo_cnt(p: P.Pd) -> U32:
   match p:
     case P.Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
@@ -420,7 +420,7 @@ def Pd.bdoff(p: P.Pd) -> U32:
     case P.Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
             samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}: bdoff
 def pd.cl_samp_off(+tex_cnt: U32, +ibo_cnt: U32) -> U32:
-  U32.add(U32.add(P.ALIGN_ZERO(), U32.mul(tex_cnt, P.TEX_BLOCK())), U32.mul(ibo_cnt, P.TEX_BLOCK()))
+  U32.add(U32.add(P.ALIGN_ZERO(), U32.mul(tex_cnt, 64)), U32.mul(ibo_cnt, 64))
 # ===========================================================================
 # THE BUFFER-DESCRIPTOR WALK, :262-268.
 #
@@ -577,8 +577,8 @@ def t_buftype() -> IO(Unit):
     srow("qc_buftype_rev_1", buftype_name(1))
     srow("qc_buftype_rev_2", buftype_name(2))
     urow("qc_buftype_n", U32.from_nat(List.length(&2, String, P.buftype_names())))
-    row("qc_buftype_ibo_is_not_tex", Bool.and(U32.is_eq(buftype_of("BUFTYPE_IBO"), P.BUFTYPE_IBO()),
-      Bool.not(U32.is_eq(buftype_of("BUFTYPE_IBO"), P.BUFTYPE_TEX()))))
+    row("qc_buftype_ibo_is_not_tex", Bool.and(U32.is_eq(buftype_of("BUFTYPE_IBO"), 2),
+      Bool.not(U32.is_eq(buftype_of("BUFTYPE_IBO"), 1))))
 # --- 2: the qreg REGISTER table, both directions, :41 ---------------------
 # `qc_reg_<i>` is ONE row carrying BOTH: `attr->REG_NAME<-index`. The forward
 # half is `mesa_of`, the reverse half is `qreg_of` followed by the index
@@ -753,34 +753,34 @@ def t_hdr() -> IO(Unit):
     urow("qc_qw_h_u32_int", qwords([QW_U32(), QW_INT()]))
     urow("qc_qw_h_none", qwords(Nil{}))
     urow("qc_qw_h_u16u8", qwords([QW_U16(), QW_U8()]))
-    urow("qc_h7_setmarker", q.hdr7(P.CP_SET_MARKER(), 1))
-    urow("qc_h7_waitidle", q.hdr7(P.CP_WAIT_FOR_IDLE(), 0))
-    urow("qc_h7_eventwrite", q.hdr7(P.CP_EVENT_WRITE(), 3))
-    urow("qc_h7_loadconst", q.hdr7(P.CP_LOAD_STATE6_FRAG(), 2))
+    urow("qc_h7_setmarker", q.hdr7(101, 1))
+    urow("qc_h7_waitidle", q.hdr7(38, 0))
+    urow("qc_h7_eventwrite", q.hdr7(70, 3))
+    urow("qc_h7_loadconst", q.hdr7(52, 2))
     urow("qc_h7_exec", q.hdr7(P.CP_EXEC_CS(), 4))
     urow("qc_h7_runcl", q.hdr7(P.CP_RUN_OPENCL(), 0))
-    urow("qc_h7_eventinv", q.hdr7(P.CP_EVENT_WRITE(), 1))
+    urow("qc_h7_eventinv", q.hdr7(70, 1))
     urow("qc_h7_memwrites", q.hdr7(18, 0))
     urow("qc_h7_regtomem", q.hdr7(CP_REG_TO_MEM(), 1))
     urow("qc_h7_waitregmem", q.hdr7(CP_WAIT_REG_MEM(), 5))
-    urow("qc_h4_updatecntl", q.hdr4(P.REG_A6XX_SP_UPDATE_CNTL(), 2))
-    urow("qc_h4_cs_tsize", q.hdr4(P.REG_A6XX_SP_CS_TSIZE(), 1))
-    urow("qc_h4_cs_usize", q.hdr4(P.REG_A6XX_SP_CS_USIZE(), 1))
-    urow("qc_h4_mode_cntl", q.hdr4(P.REG_A6XX_SP_MODE_CNTL(), 1))
-    urow("qc_h4_perfctr", q.hdr4(P.REG_A6XX_SP_PERFCTR_SHADER_MASK(), 1))
-    urow("qc_h4_tpl1", q.hdr4(P.REG_A6XX_TPL1_MODE_CNTL(), 1))
+    urow("qc_h4_updatecntl", q.hdr4(47880, 2))
+    urow("qc_h4_cs_tsize", q.hdr4(43450, 1))
+    urow("qc_h4_cs_usize", q.hdr4(43520, 1))
+    urow("qc_h4_mode_cntl", q.hdr4(43776, 1))
+    urow("qc_h4_perfctr", q.hdr4(44559, 1))
+    urow("qc_h4_tpl1", q.hdr4(45833, 1))
     urow("qc_h4_dbgeco", q.hdr4(46592, 1))
-    urow("qc_h4_ndrange", q.hdr4(P.REG_A6XX_SP_CS_NDRANGE_0(), 12))
-    urow("qc_h4_cntl0", q.hdr4(P.REG_A6XX_SP_CS_CNTL_0(), 6))
+    urow("qc_h4_ndrange", q.hdr4(47504, 12))
+    urow("qc_h4_cntl0", q.hdr4(43440, 6))
     urow("qc_h4_cntl1", q.hdr4(REG_A6XX_SP_CS_CNTL_1(), 3))
     urow("qc_h4_regprogid", q.hdr4(47491, 5))
-    urow("qc_h4_pvtmemstk", q.hdr4(P.REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET(), 1))
-    urow("qc_h4_instrsize", q.hdr4(P.REG_A6XX_SP_CS_INSTR_SIZE(), 1))
+    urow("qc_h4_pvtmemstk", q.hdr4(43453, 1))
+    urow("qc_h4_instrsize", q.hdr4(43452, 1))
     urow("qc_h4_sampbase", q.hdr4(P.REG_A6XX_SP_CS_SAMPLER_BASE(), 1))
-    urow("qc_h4_texmembase", q.hdr4(P.REG_A6XX_SP_CS_TEXMEMOBJ_BASE(), 1))
-    urow("qc_h4_uavbase", q.hdr4(P.REG_A6XX_SP_CS_UAV_BASE(), 1))
-    urow("qc_h4_csconfig", q.hdr4(P.REG_A6XX_SP_CS_CONFIG(), 1))
-    urow("qc_h4_constcfg0", q.hdr4(P.REG_A6XX_SP_CS_CONST_CONFIG_0(), 2))
+    urow("qc_h4_texmembase", q.hdr4(43494, 1))
+    urow("qc_h4_uavbase", q.hdr4(43506, 1))
+    urow("qc_h4_csconfig", q.hdr4(43451, 1))
+    urow("qc_h4_constcfg0", q.hdr4(47511, 2))
 # --- 16: THE CACHE FLUSH, :61-70 -----------------------------------------
 # FOUR independent conditionals in ONE def, and the ISSUE order is not the
 # PARAMETER order: Python tests write_back, invalidate, sync, memsync and
@@ -1318,15 +1318,15 @@ def t_const() -> IO(Unit):
     urow("qc_c_CACHE_FLUSH_TS", CACHE_FLUSH_TS())
     urow("qc_c_CACHE_INVALIDATE", CACHE_INVALIDATE())
     urow("qc_c_CONSTLEN_256", CONSTLEN_256())
-    urow("qc_c_CP_EVENT_WRITE", P.CP_EVENT_WRITE())
+    urow("qc_c_CP_EVENT_WRITE", 70)
     urow("qc_c_CP_EXEC_CS", P.CP_EXEC_CS())
-    urow("qc_c_CP_LOAD_STATE6_FRAG", P.CP_LOAD_STATE6_FRAG())
+    urow("qc_c_CP_LOAD_STATE6_FRAG", 52)
     urow("qc_c_CP_REG_TO_MEM", CP_REG_TO_MEM())
     urow("qc_c_CP_RUN_OPENCL", P.CP_RUN_OPENCL())
-    urow("qc_c_CP_SET_MARKER", P.CP_SET_MARKER())
+    urow("qc_c_CP_SET_MARKER", 101)
     urow("qc_c_CP_TYPE4_PKT", 1073741824)
     urow("qc_c_CP_TYPE7_PKT", 1879048192)
-    urow("qc_c_CP_WAIT_FOR_IDLE", P.CP_WAIT_FOR_IDLE())
+    urow("qc_c_CP_WAIT_FOR_IDLE", 38)
     urow("qc_c_CP_WAIT_MEM_WRITES", 18)
     urow("qc_c_CP_WAIT_REG_MEM", CP_WAIT_REG_MEM())
     urow("qc_c_FMT6_16_16_16_16_FLOAT", FMT6_16_16_16_16_FLOAT())
@@ -1336,24 +1336,24 @@ def t_const() -> IO(Unit):
     urow("qc_c_ISAMMODE_GL", ISAMMODE_GL())
     urow("qc_c_POLL_MEMORY", POLL_MEMORY())
     urow("qc_c_REG_A6XX_CP_ALWAYS_ON_COUNTER", REG_A6XX_CP_ALWAYS_ON_COUNTER())
-    urow("qc_c_REG_A6XX_SP_CS_CNTL_0", P.REG_A6XX_SP_CS_CNTL_0())
-    urow("qc_c_REG_A6XX_SP_CS_CONFIG", P.REG_A6XX_SP_CS_CONFIG())
-    urow("qc_c_REG_A6XX_SP_CS_CONST_CONFIG_0", P.REG_A6XX_SP_CS_CONST_CONFIG_0())
-    urow("qc_c_REG_A6XX_SP_CS_INSTR_SIZE", P.REG_A6XX_SP_CS_INSTR_SIZE())
-    urow("qc_c_REG_A6XX_SP_CS_NDRANGE_0", P.REG_A6XX_SP_CS_NDRANGE_0())
-    urow("qc_c_REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET", P.REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET())
+    urow("qc_c_REG_A6XX_SP_CS_CNTL_0", 43440)
+    urow("qc_c_REG_A6XX_SP_CS_CONFIG", 43451)
+    urow("qc_c_REG_A6XX_SP_CS_CONST_CONFIG_0", 47511)
+    urow("qc_c_REG_A6XX_SP_CS_INSTR_SIZE", 43452)
+    urow("qc_c_REG_A6XX_SP_CS_NDRANGE_0", 47504)
+    urow("qc_c_REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET", 43453)
     urow("qc_c_REG_A6XX_SP_CS_SAMPLER_BASE", P.REG_A6XX_SP_CS_SAMPLER_BASE())
-    urow("qc_c_REG_A6XX_SP_CS_TEXMEMOBJ_BASE", P.REG_A6XX_SP_CS_TEXMEMOBJ_BASE())
-    urow("qc_c_REG_A6XX_SP_CS_TSIZE", P.REG_A6XX_SP_CS_TSIZE())
-    urow("qc_c_REG_A6XX_SP_CS_UAV_BASE", P.REG_A6XX_SP_CS_UAV_BASE())
-    urow("qc_c_REG_A6XX_SP_CS_USIZE", P.REG_A6XX_SP_CS_USIZE())
-    urow("qc_c_REG_A6XX_SP_MODE_CNTL", P.REG_A6XX_SP_MODE_CNTL())
-    urow("qc_c_REG_A6XX_SP_PERFCTR_SHADER_MASK", P.REG_A6XX_SP_PERFCTR_SHADER_MASK())
+    urow("qc_c_REG_A6XX_SP_CS_TEXMEMOBJ_BASE", 43494)
+    urow("qc_c_REG_A6XX_SP_CS_TSIZE", 43450)
+    urow("qc_c_REG_A6XX_SP_CS_UAV_BASE", 43506)
+    urow("qc_c_REG_A6XX_SP_CS_USIZE", 43520)
+    urow("qc_c_REG_A6XX_SP_MODE_CNTL", 43776)
+    urow("qc_c_REG_A6XX_SP_PERFCTR_SHADER_MASK", 44559)
     urow("qc_c_REG_A6XX_SP_REG_PROG_ID_0", 47491)
-    urow("qc_c_REG_A6XX_SP_UPDATE_CNTL", P.REG_A6XX_SP_UPDATE_CNTL())
-    urow("qc_c_REG_A6XX_TPL1_CS_BORDER_COLOR_BASE", P.REG_A6XX_TPL1_CS_BORDER_COLOR_BASE())
+    urow("qc_c_REG_A6XX_SP_UPDATE_CNTL", 47880)
+    urow("qc_c_REG_A6XX_TPL1_CS_BORDER_COLOR_BASE", 45440)
     urow("qc_c_REG_A6XX_TPL1_DBG_ECO_CNTL", 46592)
-    urow("qc_c_REG_A6XX_TPL1_MODE_CNTL", P.REG_A6XX_TPL1_MODE_CNTL())
+    urow("qc_c_REG_A6XX_TPL1_MODE_CNTL", 45833)
     urow("qc_c_RM6_COMPUTE", RM6_COMPUTE())
     urow("qc_c_SB6_CS_SHADER", SB6_CS_SHADER())
     urow("qc_c_SB6_CS_TEX", SB6_CS_TEX())
@@ -1521,8 +1521,8 @@ def t_regdirs() -> IO(Unit):
     row("qcregreg_32", String.eq(P.qreg_of("REG_CP_WAIT_REG_MEM_4"), P.qreg_name_at(32)))
     row("qc_regfwd_33", String.eq(P.qreg_mesa_at(33), "REG_CP_WAIT_REG_MEM_5"))
     row("qcregreg_33", String.eq(P.qreg_of("REG_CP_WAIT_REG_MEM_5"), P.qreg_name_at(33)))
-    row("qc_regrev_absent", U32.is_eq(P.qreg_ix_of_mesa("IR3_CONST_ALLOC_PRIV"), P.NO_SUCH_REG()))
-    row("qc_regrev_plain", U32.is_eq(P.qreg_ix_of_mesa("A6XX_TEX_2D"), P.NO_SUCH_REG()))
+    row("qc_regrev_absent", U32.is_eq(P.qreg_ix_of_mesa("IR3_CONST_ALLOC_PRIV"), 4294967295))
+    row("qc_regrev_plain", U32.is_eq(P.qreg_ix_of_mesa("A6XX_TEX_2D"), 4294967295))
     urow("qc_regix_known", P.qreg_ix("a6xx_tex_const_0"))
     urow("qc_regix_absent", P.qreg_ix("a6xx_tex_const_9"))
     row("qc_regprefix_yes", P.is_reg_name("REG_A6XX_TEX_CONST_0"))
@@ -1643,12 +1643,12 @@ def t_offsets() -> IO(Unit):
     urow("qc_off_const_tab", 172)
     urow("qc_off_image", 192)
     urow("qc_off_image_size", 256)
-    urow("qc_off_image_desc", P.OFF_IMAGE_DESC())
+    urow("qc_off_image_desc", 272)
     urow("qc_desc_off_prgoff", 196)
     urow("qc_desc_off_brstk", 264)
     urow("qc_desc_off_pvtmem", 200)
     urow("qc_desc_off_shmem", 216)
-    urow("qc_desc_off_sampcnt", P.DESC_OFF_SAMPCNT())
+    urow("qc_desc_off_sampcnt", 220)
     urow("qc_desc_off_kernel_desc", 344)
     urow("qc_reg_off_fregs", 20)
     urow("qc_reg_off_hregs", 24)
@@ -1660,7 +1660,7 @@ def t_offsets() -> IO(Unit):
     urow("qc_name_align", 4)
     urow("qc_brstk_halve", 2)
     urow("qc_align_zero", P.ALIGN_ZERO())
-    urow("qc_tex_block", P.TEX_BLOCK())
+    urow("qc_tex_block", 64)
     urow("qc_desc_bdoff0", P.desc.bdoff(288, 8, 0))
     urow("qc_desc_bdoff1", P.desc.bdoff(288, 8, 1))
     urow("qc_desc_bdoff2", P.desc.bdoff(288, 24, 0))
@@ -1779,30 +1779,30 @@ def t_exec() -> IO(Unit):
     # the LAST cmd of each trace is the :192 cache flush, and it is the SAME
     # opcode on both arms -- which is why it cannot say which fork fired and
     # `exec.last_cmd` has to be the last cmd BEFORE it.
-    row("qc_exec_cl_last_flush", U32.is_eq(exec.last_cmd(cl), P.CP_EVENT_WRITE()))
-    row("qc_exec_nir_last_flush", U32.is_eq(exec.last_cmd(nir), P.CP_EVENT_WRITE()))
+    row("qc_exec_cl_last_flush", U32.is_eq(exec.last_cmd(cl), 70))
+    row("qc_exec_nir_last_flush", U32.is_eq(exec.last_cmd(nir), 70))
     urow("qc_exec_cl_lastcmd", exec.last_cmd(cl))
     urow("qc_exec_nir_lastcmd", exec.last_cmd(nir))
     # `Tr.kinds` is a SEQUENCE and these are SUBSEQUENCES, so the rows are
     # subsequence tests rather than equality. `qc_exec_nir_two_regs_at_end`
     # is the one that says the NIR tail is TWO calls and not three.
-    row("qc_exec_pre_first", seq(P.Tr.calls(nir), [P.Call{P.CALL_CMD7, P.CP_SET_MARKER}]))
+    row("qc_exec_pre_first", seq(P.Tr.calls(nir), [P.Call{P.CALL_CMD7, 101}]))
     row("qc_exec_ndrange_then_cntl0", seq(P.Tr.calls(nir),
-      [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_NDRANGE_0}, P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_CNTL_0}]))
+      [P.Call{P.CALL_CMD4, 47504}, P.Call{P.CALL_CMD4, 43440}]))
     row("qc_exec_config_before_tail", seq(P.Tr.calls(nir),
-      [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_CONFIG}, P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_CONST_CONFIG_0},
+      [P.Call{P.CALL_CMD4, 43451}, P.Call{P.CALL_CMD4, 47511},
        P.Call{P.CALL_CMD7, P.CP_EXEC_CS}]))
     row("qc_exec_no_nir_tail_in_cl", Bool.not(seq(P.Tr.calls(cl), [P.Call{P.CALL_CMD7, P.CP_EXEC_CS}])))
     row("qc_exec_nir_no_runcl", Bool.not(seq(P.Tr.calls(nir), [P.Call{P.CALL_CMD7, P.CP_RUN_OPENCL}])))
     row("qc_exec_samp_base_present", seq(P.Tr.calls(full), [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}]))
-    row("qc_exec_tex_base_present", seq(P.Tr.calls(full), [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_TEXMEMOBJ_BASE}]))
-    row("qc_exec_uav_base_present", seq(P.Tr.calls(full), [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_UAV_BASE}]))
+    row("qc_exec_tex_base_present", seq(P.Tr.calls(full), [P.Call{P.CALL_CMD4, 43494}]))
+    row("qc_exec_uav_base_present", seq(P.Tr.calls(full), [P.Call{P.CALL_CMD4, 43506}]))
     row("qc_exec_cl_has_no_bases", Bool.not(seq(P.Tr.calls(cl),
       [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}])))
     row("qc_exec_border_color_after_sampler", seq(P.Tr.calls(full),
-      [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}, P.Call{P.CALL_CMD4, P.REG_A6XX_TPL1_CS_BORDER_COLOR_BASE}]))
+      [P.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}, P.Call{P.CALL_CMD4, 45440}]))
     row("qc_exec_no_border_without_sampler", Bool.not(seq(P.Tr.calls(cl),
-      [P.Call{P.CALL_CMD4, P.REG_A6XX_TPL1_CS_BORDER_COLOR_BASE}])))
+      [P.Call{P.CALL_CMD4, 45440}])))
     urow("qc_exec_full_regs_n", U32.from_nat(List.length(&2, U32, Tr.args(P.CALL_CMD4(), P.Tr.calls(full)))))
     urow("qc_exec_nir_regs_n", U32.from_nat(List.length(&2, U32, Tr.args(P.CALL_CMD4(), P.Tr.calls(nir)))))
     # the trailing `self._cache_flush(True, False, False, False)` of :192

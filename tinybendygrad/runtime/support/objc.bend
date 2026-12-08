@@ -7,16 +7,8 @@
 import Base
 
 
-def CT_VOID() -> U32: 0
-def CT_ID() -> U32: 1
-def CT_U32() -> U32: 3
-def CT_U64() -> U32: 4
-def CT_BOOL() -> U32: 5
-def CT_CLASS() -> U32: 7
 def CT_INST() -> U32: 8
 
-def SYM_MSGSEND() -> String: "objc_msgSend"
-def SYM_SELNAME() -> String: "sel_registerName"
 def is_colon(c: Char) -> Bool: Char.is_eq(c, ':')
 
 # step 1: drop every leading and trailing colon.
@@ -107,7 +99,7 @@ def Sels.names(+t: Sels) -> List<&2, String>:
 type Msg is Data:
   Msg{sel: String, ret: U32, args: List<&2, U32>, retain: Bool, clsmeth: Bool}
 
-def Msg.of(sel: String) -> Msg: Msg{sel, CT_ID(), Nil{}, False{}, False{}}
+def Msg.of(sel: String) -> Msg: Msg{sel, 1, Nil{}, False{}, False{}}
 def Msg.sel(m: Msg) -> String:
   match m:
     case Msg{sel, ret, args, retain, clsmeth}: sel
@@ -128,7 +120,7 @@ def Msg.clsmeth(m: Msg) -> Bool:
 def msg_argtypes(declared: List<&2, U32>) -> List<&2, U32>:
   match declared:
     case Nil{}: Nil{}
-    case d <> r: List.append(&2, U32, [CT_ID(), CT_ID()], declared)
+    case d <> r: List.append(&2, U32, [1, 1], declared)
 
 # `:36` -- what the sender is told. `[]` when nothing was declared.
 def Msg.argtypes(m: Msg) -> List<&2, U32>: msg_argtypes(Msg.args(m))
@@ -167,14 +159,11 @@ def Tr.emit(sym: String, a0: U32, a1: U32, a2: U32, t: Tr) -> Tr:
   match t:
     case Tr{calls, next}: Tr{List.append(&2, Call, calls, [Call{sym, a0, a1, a2}]), U32.add(next, 1)}
 
-def Tr.sel(name: String, t: Tr) -> Tr: Tr.emit(SYM_SELNAME(), 0, 0, 0, t)
-
-def Tr.send(recv: U32, sel_ix: U32, nargs: U32, t: Tr) -> Tr:
-  Tr.emit(SYM_MSGSEND(), recv, sel_ix, nargs, t)
+def Tr.sel(name: String, t: Tr) -> Tr: Tr.emit("sel_registerName", 0, 0, 0, t)
 
 # `msg(...)(ptr, *args)` end to end: lookup, then send, in that order.
 def msg(recv: U32, +m: Msg, sel_ix: U32, t: Tr) -> Tr:
-  Tr.send(recv, sel_ix, msg_argc(Msg.args(m)), Tr.sel(Msg.sel(m), t))
+  Tr.emit("objc_msgSend", recv, sel_ix, msg_argc(Msg.args(m)), Tr.sel(Msg.sel(m), t))
 
 def s_two_calls(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
 
@@ -232,7 +221,7 @@ def Meth.clsmeth(m: Meth) -> Bool:
 # :70 -- the mangled name is the attribute name. There is nothing else to it.
 def Meth.name(+m: Meth) -> String: mangle(Meth.sel(m))
 
-def subst(+t: U32) -> U32: Bool.pick(U32, U32.is_eq(t, CT_INST()), CT_CLASS(), t)
+def subst(+t: U32) -> U32: Bool.pick(U32, U32.is_eq(t, CT_INST()), 7, t)
 
 def subst_list(+xs: List<&2, U32>) -> List<&2, U32>:
   match xs:

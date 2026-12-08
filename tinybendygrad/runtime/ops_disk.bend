@@ -24,22 +24,13 @@ def mem_flags(osx: Bool) -> U32:
 
 def madv_hp(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 14)
 
-def PAGESIZE_LINUX() -> U32: 4096
 def pagesize(osx: Bool) -> U32:
-  Bool.pick(U32, osx, 16384, PAGESIZE_LINUX())
+  Bool.pick(U32, osx, 16384, 4096)
 
 # read off the `register_fields` lists at autogen/io_uring.py:101 and :76 (the
 def K_MMAP() -> U32: 1              # :36, :57, :58, :60
-def K_CLOSE() -> U32: 4             # :31, :45
-def K_OPEN_DIRECT() -> U32: 5       # :33
 def K_OPEN() -> U32: 6              # :34
-def K_FSTAT() -> U32: 7             # :35
-def K_FTRUNCATE() -> U32: 8         # :35
-def K_MADVISE() -> U32: 9           # :39
-def K_MUNMAP() -> U32: 10           # :47
 def K_COPYOUT() -> U32: 12          # :99, :111
-def K_FILEIO() -> U32: 13           # :94
-def K_READINTO() -> U32: 15         # :97
 # THE TYPES.
 
 type Call is Data:
@@ -379,7 +370,7 @@ def dev_have_mem(d: Dev) -> Dev:
 
 def dev_shm.on(+size: U32, +d: Dev) -> Dev:
   +fd: U32 = Tr.here(Dev.tr(d))
-  dev_have_mem(dev_put(d, Tr.emit(K_CLOSE(), fd,
+  dev_have_mem(dev_put(d, Tr.emit(4, fd,
     Tr.emit(3, mem_flags(Dev.osx(d)),
       Tr.emit(2, 384, Dev.tr(d))))))
 
@@ -390,16 +381,16 @@ def dev_fd(f: U32, d: Dev) -> Dev:
 
 def dev_file.open.at(+dr: U32, +osx: Bool, +d: Dev) -> Dev:
   +f: U32 = Tr.here(Dev.tr(d))
-  +e: Dev = dev_put(d, Tr.emit(K_OPEN_DIRECT(), open_flags(osx, dr), Dev.tr(d)))
+  +e: Dev = dev_put(d, Tr.emit(5, open_flags(osx, dr), Dev.tr(d)))
   dev_fd(f, dev_put(e, Tr.emit(K_OPEN(), open_flags(osx, 0), Dev.tr(e))))
 
 def dev_file.trunc.go(trunc: Bool, +size: U32, +d: Dev) -> Dev:
   match trunc:
     case True{}:
-      dev_put(d, Tr.emit(K_FTRUNCATE(), size,
-        Tr.emit(K_FSTAT(), Dev.stsize(d), Dev.tr(d))))
+      dev_put(d, Tr.emit(8, size,
+        Tr.emit(7, Dev.stsize(d), Dev.tr(d))))
     case False{}:
-      dev_put(d, Tr.emit(K_FSTAT(), Dev.stsize(d), Dev.tr(d)))
+      dev_put(d, Tr.emit(7, Dev.stsize(d), Dev.tr(d)))
 
 def dev_file.trunc.at(block: Bool, trunc: Bool, +size: U32, +d: Dev) -> Dev:
   match block:
@@ -408,14 +399,11 @@ def dev_file.trunc.at(block: Bool, trunc: Bool, +size: U32, +d: Dev) -> Dev:
 
 def dev_trunc(+size: U32, +d: Dev) -> Bool: U32.is_lt(Dev.stsize(d), size)
 
-def dev_file.mmap.at(+size: U32, +t: Tr, d: Dev) -> Dev:
-  dev_put(d, Tr.emit(K_MMAP(), size, t))
-
 def dev_file.at(block: Bool, +size: U32, +d: Dev) -> Dev:
   +osx: Bool = Dev.osx(d)
   +e: Dev = dev_file.trunc.at(block, dev_trunc(size, d), size,
                              dev_file.open.at(Dev.direct(d), osx, d))
-  dev_have_mem(dev_file.mmap.at(size, Dev.tr(e), e))
+  dev_have_mem(dev_put(e, Tr.emit(K_MMAP(), size, Dev.tr(e))))
 
 def dev_sized(+size: U32, d: Dev) -> Dev:
   match d:
@@ -431,7 +419,7 @@ def dev_bumped(d: Dev) -> Dev:
 
 def dev_finish.on(+size: U32, d: Dev) -> Dev:
   +e: Dev = dev_sized(size, d)
-  dev_bumped(dev_put(e, Tr.emit(K_MADVISE(), madv_hp(Dev.osx(e)), Dev.tr(e))))
+  dev_bumped(dev_put(e, Tr.emit(9, madv_hp(Dev.osx(e)), Dev.tr(e))))
 
 def dev_finish.off(+size: U32, d: Dev) -> Dev: dev_bumped(dev_sized(size, d))
 
@@ -467,10 +455,10 @@ def dev_dropped(d: Dev) -> Dev:
           mv, ss, t}
 
 def dev_close_fds.at(has_fd: Bool, +d: Dev) -> Dev:
-  Bool.pick(Dev, has_fd, dev_put(d, Tr.emit(K_CLOSE(), Dev.fd(d), Dev.tr(d))), d)
+  Bool.pick(Dev, has_fd, dev_put(d, Tr.emit(4, Dev.fd(d), Dev.tr(d))), d)
 
 def dev_close_mems.at(has_mem: Bool, +d: Dev) -> Dev:
-  Bool.pick(Dev, has_mem, dev_put(d, Tr.emit(K_MUNMAP(), Dev.size(d), Dev.tr(d))), d)
+  Bool.pick(Dev, has_mem, dev_put(d, Tr.emit(10, Dev.size(d), Dev.tr(d))), d)
 
 def dev_closed(d: Dev) -> Dev:
   match d:
@@ -556,10 +544,10 @@ def dsk_reads.go(+chunks: List<&2, U32>, offs: List<&2, U32>, +got: U32,
     case Nil{}: dsk_reads.done(offs, d)
     case c <> t:
       dsk_reads.go(t, List.append(&2, U32, offs, [got]), U32.add(got, c),
-                   dev_put(d, Tr.emit(K_READINTO(), got, Dev.tr(d))))
+                   dev_put(d, Tr.emit(15, got, Dev.tr(d))))
 
 def alloc_copyout.osx(+chunks: List<&2, U32>, off: U32, fd: U32, +d: Dev) -> Roff:
-  +e: Dev = dev_put(d, Tr.emit(K_FILEIO(), fd, Dev.tr(d)))
+  +e: Dev = dev_put(d, Tr.emit(13, fd, Dev.tr(d)))
   dsk_reads.go(chunks, Nil{}, 0, dev_put(e, Tr.emit(14, off, Dev.tr(e))))
 
 def alloc_copyout.at(arm: Bool, +chunks: List<&2, U32>, +b: Db, +d: Dev) -> Roff:
@@ -605,9 +593,6 @@ def shard_raw_third(off: U32, +sh: Sh) -> U32:
 def shard_read(+off: U32, +sh: Sh) -> U32:
   U32.min(U32.min(Sh.seg(sh), U32.sub(Sh.total(sh), off)), shard_raw_third(off, sh))
 
-def shard_real(+rd: U32, +moff: U32, +sh: Sh, +cin: U32) -> U32:
-  U32.min(U32.sub(rd, moff), U32.sub(Sh.sz(sh), cin))
-
 def Seg.off(s: Seg) -> U32:
   match s:
     case Seg{off, rd, cin, moff, real}: off
@@ -642,7 +627,7 @@ def shard.go(rem: Nat, +off: U32, +cin: U32, +moff: U32, +sh: Sh, +d: Dev,
     case 0n: ShOut{acc, d}
     case 1n+m:
       +rd: U32 = shard_read(off, sh)
-      +rl: U32 = shard_real(rd, moff, sh, cin)
+      +rl: U32 = U32.min(U32.sub(rd, moff), U32.sub(Sh.sz(sh), cin))
       sg: Seg = Seg{off, rd, cin, moff, rl}
       shard.go(m, U32.add(off, Sh.seg(sh)), U32.add(cin, rl), 0, sh,
                dev_put(d, Tr.emit(K_COPYOUT(), rd, Dev.tr(d))),

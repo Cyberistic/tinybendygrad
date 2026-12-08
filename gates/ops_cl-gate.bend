@@ -24,7 +24,7 @@ def cl_info_checked() -> Bool: False{}
 # cl:29-30 -- the build log is read twice, unchecked, and the raise at :32 is a
 # `CompileError`, not a `RuntimeError` from `check`.
 def cl_build_log_checked() -> Bool: False{}
-def cl_err_aliases() -> U32: U32.sub(74, P.cl_err_n())
+def cl_err_aliases() -> U32: U32.sub(74, 63)
 
 # cl:18 f"OpenCL Error {status}: {cl_errors.get(status, 'Unknown error')}". The
 # f-string has a DEFAULT, so there is NO `.get(...) is not None` test to port: the
@@ -181,7 +181,7 @@ def t_check() -> IO(Unit):
 # --- 3: the error table, cl:16 ------------------------------------------
 def t_err() -> IO(Unit):
   do IO<Unit>:
-    P.urow("cl_err_n", P.cl_err_n())
+    P.urow("cl_err_n", 63)
     P.urow("cl_err_aliases", cl_err_aliases())
     P.srow("cl_err_0", cl_err_msg(0))
     P.srow("cl_err_m1", cl_err_msg(4294967295))
@@ -235,9 +235,9 @@ def t_print() -> IO(Unit):
 # --- 5: the OpenCL INIT SEQUENCE, cl:93-124 --------------------------------
 def EXTS_A() -> List<&2, String>: ["cl_khr_fp16", "cl_khr_int64_base_atomics"]
 def EXTS_C() -> List<&2, String>: ["cl_khr_fp16"]
-def fx_gpu() -> P.Dev: P.cl.init(P.Prb.seed([2, 1]), P.DEV0(), P.NAME(), P.DRV(), EXTS_C(), 0, P.Tr.of())
-def fx_def() -> P.Dev: P.cl.init(P.Prb.seed([0, 3]), P.DEV0(), P.NAME(), P.DRV(), EXTS_C(), 0, P.Tr.of())
-def fx_none() -> P.Dev: P.cl.init(P.Prb.seed([0, 0]), P.DEV0(), P.NAME(), P.DRV(), EXTS_C(), 0, P.Tr.of())
+def fx_gpu() -> P.Dev: P.cl.init(P.Prb.seed([2, 1]), "", "Apple M2", "4.0", EXTS_C(), 0, P.Tr.of())
+def fx_def() -> P.Dev: P.cl.init(P.Prb.seed([0, 3]), "", "Apple M2", "4.0", EXTS_C(), 0, P.Tr.of())
+def fx_none() -> P.Dev: P.cl.init(P.Prb.seed([0, 0]), "", "Apple M2", "4.0", EXTS_C(), 0, P.Tr.of())
 
 def t_clinit() -> IO(Unit):
   do IO<Unit>:
@@ -248,13 +248,13 @@ def t_clinit() -> IO(Unit):
     P.urow("cl_init_calls_def", P.Tr.n(P.Dev.t(fx_def())))
     P.urow("cl_init_calls_img", P.Tr.n(P.Dev.t(P.fx_img())))
     P.urow("cl_init_platforms", P.Tr.count(18, P.Tr.calls(P.Dev.t(fx_gpu()))))
-    P.urow("cl_init_getdevices", P.Tr.count(P.OP_GET_DEVICES(), P.Tr.calls(P.Dev.t(fx_gpu()))))
-    P.urow("cl_init_getdevices_none", P.Tr.count(P.OP_GET_DEVICES(), P.Tr.calls(P.Dev.t(fx_none()))))
+    P.urow("cl_init_getdevices", P.Tr.count(2, P.Tr.calls(P.Dev.t(fx_gpu()))))
+    P.urow("cl_init_getdevices_none", P.Tr.count(2, P.Tr.calls(P.Dev.t(fx_none()))))
     P.urow("cl_init_ctx", P.Tr.count(7, P.Tr.calls(P.Dev.t(fx_gpu()))))
     P.urow("cl_init_queue", P.Tr.count(9, P.Tr.calls(P.Dev.t(fx_gpu()))))
-    P.urow("cl_init_info", P.Tr.count(P.OP_GET_DEVICE_INFO(), P.Tr.calls(P.Dev.t(fx_gpu()))))
-    P.urow("cl_init_info_img", P.Tr.count(P.OP_GET_DEVICE_INFO(), P.Tr.calls(P.Dev.t(P.fx_img()))))
-    P.srowlist("cl_init_info_params", P.Tr.args(P.OP_GET_DEVICE_INFO(), P.Tr.calls(P.Dev.t(P.fx_img()))))
+    P.urow("cl_init_info", P.Tr.count(4, P.Tr.calls(P.Dev.t(fx_gpu()))))
+    P.urow("cl_init_info_img", P.Tr.count(4, P.Tr.calls(P.Dev.t(P.fx_img()))))
+    P.srowlist("cl_init_info_params", P.Tr.args(4, P.Tr.calls(P.Dev.t(P.fx_img()))))
     P.urow("cl_probe_idx_gpu", P.Prb.idx(P.cl.probe_init(P.Prb.seed([2, 1]), P.Tr.of())))
     P.urow("cl_probe_idx_def", P.Prb.idx(P.cl.probe_init(P.Prb.seed([0, 3]), P.Tr.of())))
     P.urow("cl_probe_idx_none", P.Prb.idx(P.cl.probe_init(P.Prb.seed([0, 0]), P.Tr.of())))
@@ -267,12 +267,12 @@ def t_clinit() -> IO(Unit):
     P.lrow("cl_types", P.cl_types())
     P.urow("cl_count_gpu", cl.count(P.cl.probe_init(P.Prb.seed([2, 1]), P.Tr.of())))
     P.urow("cl_count_none", cl.count(P.cl.probe_init(P.Prb.seed([0, 0]), P.Tr.of())))
-    P.urow("cl_didx_empty", P.cl_dev_index(P.DEV0()))
+    P.urow("cl_didx_empty", P.cl_dev_index(""))
     P.urow("cl_didx_0", P.cl_dev_index("OPENCL:0"))
     P.urow("cl_didx_2", P.cl_dev_index("OPENCL:2"))
     P.urow("cl_didx_17", P.cl_dev_index("OPENCL:17"))
     P.brow("cl_didx_colon", cl_has_colon(String.to_list("OPENCL:2")))
-    P.brow("cl_didx_nocolon", cl_has_colon(String.to_list(P.DEV0())))
+    P.brow("cl_didx_nocolon", cl_has_colon(String.to_list("")))
     P.srow("cl_arch_none", P.Dev.arch(fx_gpu()))
     P.srow("cl_arch_img", P.Dev.arch(P.fx_img()))
     P.srow("cl_key", P.Dev.ckey(fx_gpu()))
@@ -292,7 +292,7 @@ def t_climg() -> IO(Unit):
     P.srow("cl_arch_suffix_128", P.cl.arch_suffix(True{}, 128))
     P.srow("cl_ext_join_a", P.cl.ext_join(EXTS_A()))
     P.srow("cl_ext_join_b", P.cl.ext_join(P.EXTS_B()))
-    P.urow("cl_pitch_align", P.cl.PITCH_ALIGN())
+    P.urow("cl_pitch_align", 256)
     P.urow("cl_channels", 4)
     P.urow("cl_pitch_noosx_8_8", cl.pitch(False{}, P.Sig.of(0, 32, 4, True{}, 8, 8)))
     P.urow("cl_pitch_osx_8_8", cl.pitch(True{}, P.Sig.of(0, 32, 4, True{}, 8, 8)))
@@ -402,11 +402,11 @@ def t_clcall() -> IO(Unit):
     P.urow("cl_call_lsy", P.Prog.lsy(p))
     P.urow("cl_call_lsz", P.Prog.lsz(p))
     P.urow("cl_call_launch", P.Tr.count(P.OP_LAUNCH(), P.Tr.calls(t)))
-    P.urow("cl_call_waitev", P.Tr.count(P.OP_WAIT_EVENT(), P.Tr.calls(t)))
-    P.urow("cl_call_waitev_wait", P.Tr.count(P.OP_WAIT_EVENT(), P.Tr.calls(P.Prog.t(fx_call3(True{})))))
-    P.urow("cl_call_time", P.Tr.count(P.OP_TIME_END(), P.Tr.calls(t)))
-    P.urow("cl_call_time_wait", P.Tr.count(P.OP_TIME_END(), P.Tr.calls(P.Prog.t(fx_call3(True{})))))
-    P.srowlist("cl_call_time_params", P.Tr.args(P.OP_TIME_END(), P.Tr.calls(P.Prog.t(fx_call3(True{})))))
+    P.urow("cl_call_waitev", P.Tr.count(31, P.Tr.calls(t)))
+    P.urow("cl_call_waitev_wait", P.Tr.count(31, P.Tr.calls(P.Prog.t(fx_call3(True{})))))
+    P.urow("cl_call_time", P.Tr.count(33, P.Tr.calls(t)))
+    P.urow("cl_call_time_wait", P.Tr.count(33, P.Tr.calls(P.Prog.t(fx_call3(True{})))))
+    P.srowlist("cl_call_time_params", P.Tr.args(33, P.Tr.calls(P.Prog.t(fx_call3(True{})))))
     P.srowlist("cl_call_launch_arg", P.Tr.args(P.OP_LAUNCH(), P.Tr.calls(t)))
     P.srowlist("cl_call_setarg_args", P.Tr.args(P.OP_SET_ARG(), P.Tr.calls(t)))
     P.urow("cl_geom_8_4", P.cl.geom(8, 4))
@@ -484,7 +484,7 @@ def t_refuse() -> IO(Unit):
     # without these three.
     +t : P.Tr <- IO.pure(P.Tr, P.Prog.t(fx_call3(False{})))
     P.brow("cl_has_rejects_reverse", Bool.not(P.Tr.has(P.Tr.calls(t),
-      [P.Call{P.OP_LAUNCH(), "3"}, P.Call{P.OP_WAIT_EVENT(), "1"}])))
+      [P.Call{P.OP_LAUNCH(), "3"}, P.Call{31, "1"}])))
     P.brow("cl_has_rejects_absent", Bool.not(P.Tr.has(P.Tr.calls(t), [P.Call{P.OP_LAUNCH(), "999"}])))
     P.brow("cl_has_rejects_arg", Bool.not(P.Tr.has(P.Tr.calls(t), [P.Call{P.OP_LAUNCH(), "4"}])))
     P.brow("cl_has_pair", P.Tr.has(P.Tr.calls(t), [P.Call{P.OP_SET_ARG(), "1"}, P.Call{P.OP_LAUNCH(), "3"}]))

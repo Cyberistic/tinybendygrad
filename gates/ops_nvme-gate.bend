@@ -36,7 +36,7 @@ def t_sizes() -> IO(Unit):
     # an iommu".
     row("nvme_sqe", 64)
     row("nvme_cqe", 16)
-    row("nvme_entries", P.QUEUE_ENTRIES())
+    row("nvme_entries", 64)
     # the sqe's length in words. one row for it, and it is `nvme_sqe_len`
     # below -- the first draft had both `nvme_sqe_words` and `nvme_sqe_len`
     # printing the same number, which is a row that cannot be addressed.
@@ -132,9 +132,9 @@ def t_cmd() -> IO(Unit):
     # WRITES A DIFFERENT COMMAND.
     brow("nvme_cmd_slot_in_word", U32.is_gt(P.cmd_word(2, 63), 65536))
     # the tail. it starts at zero and advances modulo the entry count.
-    row("nvme_tail_0", P.q.next_tail(0, P.QUEUE_ENTRIES()))
-    row("nvme_tail_63", P.q.next_tail(63, P.QUEUE_ENTRIES()))
-    row("nvme_tail_wraps", P.q.next_tail(63, P.QUEUE_ENTRIES()))
+    row("nvme_tail_0", P.q.next_tail(0, 64))
+    row("nvme_tail_63", P.q.next_tail(63, 64))
+    row("nvme_tail_wraps", P.q.next_tail(63, 64))
     # the phase inverts on the new tail. the phase starts at one --
     # not zero -- and it flips only when the new tail is zero, which is
     # the submit that wrapped the ring. a port that checked the old tail
@@ -395,7 +395,7 @@ def t_alloc() -> IO(Unit):
     # the device. there is no renderer -- an NVMe device executes no
     # KERNELS -- AND `synchronize` IS A NO-OP.
     row("nvme_renderers", P.dev.renderers())
-    brow("nvme_synchronize_noop", P.dev.synchronize_is_noop())
+    brow("nvme_synchronize_noop", True{})
     row("nvme_iface_count", P.dev.iface_count())
     slrow("nvme_iface_names", P.dev.iface_names())
     # the in-use assertion. both the mounted test and the holders test

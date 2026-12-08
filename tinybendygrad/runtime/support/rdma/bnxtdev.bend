@@ -175,13 +175,10 @@ def wqe.words(+recv: Bool, +size: U32, va_lo: U32, va_hi: U32, key: U32) -> List
 def ceildiv(+a: U32, +b: U32) -> U32: U32.div(U32.add(U32.add(a, U32.sub(b, 1)), 0), b)
 
 # THE MSN ENTRY, at 4096-byte packets and a 24-bit sequence space.
-def msn.pkts(size: U32) -> U32:
-  U32.max(1, ceildiv(size, 4096))
-
 def msn.mask(psn: U32) -> U32: U32.and(psn, 16777215)
 
 def msn.next_of(+psn: U32, size: U32) -> U32:
-  U32.and(U32.add(psn, msn.pkts(size)), 16777215)
+  U32.and(U32.add(psn, U32.max(1, ceildiv(size, 4096))), 16777215)
 
 def msn.slot_of(wqe_idx: U32) -> U32: U32.mod(wqe_idx, 4096)
 

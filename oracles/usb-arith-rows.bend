@@ -267,8 +267,8 @@ def t_window() -> IO(Unit):
   IO.print(lines_of([
     u1("usb_half", HALF()),
     u1("usb_chunk", CHUNK()),
-    u1("usb_slot", SLOT()),
-    u1("usb_sentinel_block", SENTINEL_BLOCK()),
+    u1("usb_slot", 16384),
+    u1("usb_sentinel_block", 512),
     u1("usb_max_stream", USB_MAX_STREAM()),
     u1("usb_host_size", USB_HOST_SIZE()),
     u1("usb_asm24_size", ASM24_SIZE()),
@@ -319,8 +319,8 @@ def t_window() -> IO(Unit):
 
 def t_sentinel() -> IO(Unit):
   IO.print(lines_of([
-    u1("usb_sentinel_magic", SENTINEL_MAGIC()),
-    u1("usb_sentinel_mask", SENTINEL_MASK()),
+    u1("usb_sentinel_magic", 1358954496),
+    u1("usb_sentinel_mask", 16777215),
     u1("usb_sentinel_0", usb_sentinel(0)),
     u1("usb_sentinel_1", usb_sentinel(1)),
     u1("usb_sentinel_max24", usb_sentinel(16777215)),

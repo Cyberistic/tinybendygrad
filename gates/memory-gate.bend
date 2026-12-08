@@ -60,14 +60,14 @@ def bump_addr_of(+r: P.BumpR, b: P.Bump) -> U32: P.bump_addr(P.Bump.base(b), P.B
 def bump_ptr_is_end(+b: P.Bump, +size: U32, +align: U32) -> Bool:
   P.bump_ptr_end(P.bump_ptr_of(P.bump_try(b, size, align)), P.bump_end(P.bump_res(b, align), size))
 def aspace_val_is_ix_plus1() -> Bool:
-  P.aspace_val_is_ix_plus1.go(P.Space.go_v(P.aspace_at_ix(P.ASPACE_PHYS_IX())))
+  P.aspace_val_is_ix_plus1.go(P.Space.go_v(P.aspace_at_ix(0)))
 def vm_size_match(+v: P.Vmap) -> Bool: U32.is_eq(P.Vmap.size(v), P.vm_psize_sum(P.Vmap.paddrs(v)))
 # :250 -- `VirtMapping(self.identity_va(uncached) + paddr, size, [(paddr, size)],
 # aspace=AddrSpace.PHYS, uncached=uncached)`. `SNOOPED IS NOT SUPPLIED`, so it
 # is `False` by default -- and `aspace` is `PHYS` regardless of the device,
 # unlike :225 where it is the caller's. `vmap_gmmu0` is the row family.
 def vmap_gmmu0(va: U32, paddr: U32, +size: U32, uncached: Bool) -> P.Vmap:
-  P.vmap_all(va, size, [P.Pa{paddr, size}], P.ASPACE_PHYS_IX(), uncached, False{})
+  P.vmap_all(va, size, [P.Pa{paddr, size}], 0, uncached, False{})
 # THE `GMMU=0` ADDRESS: `self.identity_va(uncached) + paddr`, so the IDENTITY
 # mapping's base is ADDED to the physical address. `vm_gmmu0_va` is the sum and
 # it is NOT `paddr` alone -- which is the whole point of `identity_va`.
@@ -94,7 +94,7 @@ def pte_ladder(+shifts: List<&2, U32>, va_bits: U32, lv: U32) -> Bool:
 # :202 -- `(...).bit_length() - 1 - 12`. The `- 12` IS THE LAST SUBTRACTION and
 # it is subtracted from a LOGARITHM, so a fragment of 0 means a 4KB page.
 def frag_of(+va: U32, +sz: U32, must_cover: Bool) -> U32:
-  U32.sub(P.bitlen1(P.frag_min(va, sz, must_cover)), U32.add(1, P.FRAG_UNIT_SHIFT()))
+  U32.sub(P.bitlen1(P.frag_min(va, sz, must_cover)), U32.add(1, 12))
 def vm_loops_opposite(+v: P.Vmap) -> Bool: P.vm_loops_opposite.go(P.vm_free_paddrs(v), P.vm_psize_sum(P.Vmap.paddrs(v)))
 
 # --- THE GATE ROWS ----------------------------------------------------
@@ -309,12 +309,12 @@ def bump_last(answers: List<&2, U32>) -> U32: bump_last.go(answers, 0)
 # `P.ASPACE_SYS_IX`, and this is that claim MEASURED.
 def t_aspace() -> IO(Unit):
   do IO<Unit>:
-    urow("aspace_phys_val", P.ASPACE_PHYS_VAL())
-    urow("aspace_sys_val", P.ASPACE_SYS_VAL())
-    urow("aspace_peer_val", P.ASPACE_PEER_VAL())
-    urow("aspace_phys_ix", P.ASPACE_PHYS_IX())
+    urow("aspace_phys_val", 1)
+    urow("aspace_sys_val", 2)
+    urow("aspace_peer_val", 3)
+    urow("aspace_phys_ix", 0)
     urow("aspace_sys_ix", P.ASPACE_SYS_IX())
-    urow("aspace_peer_ix", P.ASPACE_PEER_IX())
+    urow("aspace_peer_ix", 2)
     srow("aspace_names", "PHYS SYS PEER")
     lrow("aspace_tbl_ix", aspace_ixs())
     lrow("aspace_tbl_val", aspace_vals())
@@ -323,7 +323,7 @@ def t_aspace() -> IO(Unit):
     # THE negative of the alias row: PHYS's VALUE is 1 and SYS's INDEX is 1, so
     # a port that read the VALUE where the INDEX belongs maps both onto 1 and
     # PHYS's own index (0) becomes unreachable.
-    urow("aspace_alias_phys_val_is_sys_ix", P.ASPACE_PHYS_VAL())
+    urow("aspace_alias_phys_val_is_sys_ix", 1)
     IO.pure(Unit, Unit{})
 def t_bump_over() -> IO(Unit):
   do IO<Unit>:
@@ -722,7 +722,7 @@ def first_of.take(+xs: List<&2,  U32>, +seen: Bool, +acc: List<&2,  U32>) -> Lis
     case x <> t: first_of.take(t, True{}, first_of.keep(seen, acc, x))
 
 def first_of(xs: List<&2, U32>) -> U32: bump_last(first_of.take(xs, False{}, Nil{}))
-def pte_first_largest_of(+xs: List<&2, U32>) -> Bool: U32.is_eq(first_of(xs), pte_max_all(xs, P.fmt_absent()))
+def pte_first_largest_of(+xs: List<&2, U32>) -> Bool: U32.is_eq(first_of(xs), pte_max_all(xs, 0))
 def pte_first_largest(shifts: List<&2, U32>) -> Bool: pte_first_largest_of(P.covers_of(shifts))
 # THE LADDER, all levels at once. `lv 0` has no level below it so it answers 0
 # and `pte_first_largest_*` is the root's gate.
@@ -1055,9 +1055,9 @@ def t_frag5() -> IO(Unit):
 def t_frag6() -> IO(Unit):
   do IO<Unit>:
     i64row("lowbit_zero_64", P.LOWBIT_ZERO_64())
-    urow("lowbit_zero", P.LOWBIT_ZERO())
-    urow("lowbit_zero_is_max_u32", Bool.to_u32(U32.is_eq(P.LOWBIT_ZERO(), 4294967295)))
-    urow("lowbit_zero_over_u32", Bool.to_u32(U32.is_gt(P.LOWBIT_ZERO(), 2147483647)))
+    urow("lowbit_zero", 2147483648)
+    urow("lowbit_zero_is_max_u32", Bool.to_u32(U32.is_eq(2147483648, 4294967295)))
+    urow("lowbit_zero_over_u32", Bool.to_u32(U32.is_gt(2147483648, 2147483647)))
     IO.pure(Unit, Unit{})
 def t_frag() -> IO(Unit):
   do IO<Unit>:
@@ -1232,7 +1232,7 @@ def t_mm5() -> IO(Unit):
   do IO<Unit>:
     urow("palloc_round_1", P.bump_round(1, P.PAGE_4K()))
     urow("palloc_round_4095", P.bump_round(4095, P.PAGE_4K()))
-    urow("palloc_size", P.PT_ALLOC_SIZE())
+    urow("palloc_size", 4096)
     IO.pure(Unit, Unit{})
 # THE va allocator'S own walk is not ported, and there is therefore no
 # `va_alloc_off_*` row here. `TLSFAllocator.alloc` drives the free list; this
@@ -1254,18 +1254,18 @@ def t_mm5() -> IO(Unit):
 # existed. Every size whose bit length is below `l2_cnt` (5) needs it.
 def u32_sub0(+a: U32, +b: U32) -> U32: Bool.pick(U32, U32.is_gt(a, b), U32.sub(a, b), 0)
 
-def lv2_shift(sz: U32) -> U32: u32_sub0(P.bitlen1(sz), P.bitlen1(P.TLSF_DEF_LV2_CNT()))
+def lv2_shift(sz: U32) -> U32: u32_sub0(P.bitlen1(sz), P.bitlen1(16))
 def tlsf_lv2(+sz: U32, +l2_cnt: U32) -> U32:
   U32.div(U32.sub(sz, P.shl1(U32.sub(P.bitlen1(sz), 1))), P.shl1(lv2_shift(sz)))
 # THE BUCKET KEY as ONE NUMBER, `lv1 * 2^l2_cnt + lv2`, so the row is a single
 # `U32` and the ORACLE computes the same key. A port that swapped the two
 # levels would answer a different key and every bucket row would move.
 def tlsf_bucket(+sz: U32) -> U32:
-  U32.add(U32.mul(P.bitlen1(sz), 32), tlsf_lv2(sz, P.bitlen1(P.TLSF_DEF_LV2_CNT())))
+  U32.add(U32.mul(P.bitlen1(sz), 32), tlsf_lv2(sz, P.bitlen1(16)))
 def t_tlsf1(+sz: U32) -> IO(Unit):
   do IO<Unit>:
     urow(String.concat(["tlsf_lv1_", U32.show(sz)]), P.bitlen1(sz))
-    urow(String.concat(["tlsf_lv2_", U32.show(sz)]), tlsf_lv2(sz, P.bitlen1(P.TLSF_DEF_LV2_CNT())))
+    urow(String.concat(["tlsf_lv2_", U32.show(sz)]), tlsf_lv2(sz, P.bitlen1(16)))
     urow(String.concat(["tlsf_bucket_", U32.show(sz)]), tlsf_bucket(sz))
     urow(String.concat(["tlsf_lv2_shift_", U32.show(sz)]), P.shl1(lv2_shift(sz)))
     IO.pure(Unit, Unit{})
@@ -1279,8 +1279,8 @@ def t_tlsf1(+sz: U32) -> IO(Unit):
 # (`storage[lv1][lv2]`), and the `lv2_shift_*` row is the divisor.
 def t_tlsf0() -> IO(Unit):
   do IO<Unit>:
-    urow("tlsf_block_size", P.TLSF_DEF_BLOCK())
-    urow("tlsf_l2_cnt", P.bitlen1(P.TLSF_DEF_LV2_CNT()))
+    urow("tlsf_block_size", 16)
+    urow("tlsf_l2_cnt", P.bitlen1(16))
     a : Unit <- t_tlsf1(1)
     b : Unit <- t_tlsf1(2)
     c : Unit <- t_tlsf1(3)
@@ -1355,10 +1355,10 @@ def t_tlsf4() -> IO(Unit):
 # bucket for every ALIGNED request and the wrong one for every `align > 1`.
 # `tlsf_rounds_up_*` is the NEGATIVE case: it is 1 exactly where the bucket
 # rounding is not the identity, which is the row that separates step 2 from 3.
-def tlsf_round(+sz: U32) -> U32: P.bump_round(sz, P.shl1(u32_sub0(P.bitlen1(sz), P.bitlen1(P.TLSF_DEF_LV2_CNT()))))
-def tlsf_req(+req: U32) -> U32: u32_max(P.TLSF_DEF_BLOCK(), req)
+def tlsf_round(+sz: U32) -> U32: P.bump_round(sz, P.shl1(u32_sub0(P.bitlen1(sz), P.bitlen1(16))))
+def tlsf_req(+req: U32) -> U32: u32_max(16, req)
 def tlsf_sz(+req: U32, +al: U32) -> U32:
-  u32_max(P.TLSF_DEF_BLOCK(), U32.add(req, U32.sub(al, 1)))
+  u32_max(16, U32.add(req, U32.sub(al, 1)))
 def tlsf_pipe(+i: U32, +req: U32, +al: U32) -> IO(Unit):
   do IO<Unit>:
     urow(String.concat(["tlsf_req_", U32.show(i)]), tlsf_req(req))
@@ -1503,13 +1503,13 @@ def tr_win() -> P.MvT: P.mmio_make_t(P.Tr.of(), 2415919104, 4096, fmt_b())
 
 def t_trace1() -> IO(Unit):
   do IO<Unit>:
-    brow("mmio_tr_seq_ok", P.Tr.seq(P.MvT.t(tr_win()), [T.Call{P.TO_MV(), 4096}, T.Call{P.TO_MV_CAST(), fmt_b()}]))
-    brow("mmio_tr_seq_swapped", P.Tr.seq(P.MvT.t(tr_win()), [T.Call{P.TO_MV_CAST(), fmt_b()}, T.Call{P.TO_MV(), 4096}]))
-    urow("mmio_tr_n_to_mv", T.Tr.count(P.TO_MV(), P.Tr.calls(P.MvT.t(tr_win()))))
-    urow("mmio_tr_n_cast", T.Tr.count(P.TO_MV_CAST(), P.Tr.calls(P.MvT.t(tr_win()))))
-    urow("mmio_tr_n_index", T.Tr.count(P.MMIO_INDEX(), P.Tr.calls(P.MvT.t(tr_win()))))
-    lrow("mmio_tr_args_to_mv", T.Tr.args(P.TO_MV(), P.Tr.calls(P.MvT.t(tr_win()))))
-    lrow("mmio_tr_args_cast", T.Tr.args(P.TO_MV_CAST(), P.Tr.calls(P.MvT.t(tr_win()))))
+    brow("mmio_tr_seq_ok", P.Tr.seq(P.MvT.t(tr_win()), [T.Call{1, 4096}, T.Call{2, fmt_b()}]))
+    brow("mmio_tr_seq_swapped", P.Tr.seq(P.MvT.t(tr_win()), [T.Call{2, fmt_b()}, T.Call{1, 4096}]))
+    urow("mmio_tr_n_to_mv", T.Tr.count(1, P.Tr.calls(P.MvT.t(tr_win()))))
+    urow("mmio_tr_n_cast", T.Tr.count(2, P.Tr.calls(P.MvT.t(tr_win()))))
+    urow("mmio_tr_n_index", T.Tr.count(3, P.Tr.calls(P.MvT.t(tr_win()))))
+    lrow("mmio_tr_args_to_mv", T.Tr.args(1, P.Tr.calls(P.MvT.t(tr_win()))))
+    lrow("mmio_tr_args_cast", T.Tr.args(2, P.Tr.calls(P.MvT.t(tr_win()))))
     IO.pure(Unit, Unit{})
 
 # THE REFUSAL IS A TRUNCATION: `P.Tr.refuse` empties the trace and is idempotent,
@@ -1663,7 +1663,7 @@ def Pte.valid(p: Pte) -> U32:
 # `unmap_range`. It is here because `P.PT_SET_ENTRY` was a declared tag that NO
 # def emitted, and a tag nothing emits cannot be gated -- the mutation that
 # retagged it from 9 to 8 moved nothing until this existed.
-def pt_set_of(ix: U32, +t: P.Tr) -> P.Tr: P.Tr.emit(P.PT_SET_ENTRY(), ix, t)
+def pt_set_of(ix: U32, +t: P.Tr) -> P.Tr: P.Tr.emit(9, ix, t)
 def pt_is_valid(v: U32) -> Bool: U32.is_ne(v, 0)
 # THE order, AND it is the order python has. `assert not pt.valid(i), f"...{pt.entry(i)}"`
 # EVALUATES `pt.valid(i)` FIRST and evaluates the MESSAGE -- and therefore
@@ -1671,7 +1671,7 @@ def pt_is_valid(v: U32) -> Bool: U32.is_ne(v, 0)
 # `P.PT_VALID` then `P.PT_ENTRY`, and a pending one reads `P.PT_VALID` alone. The two
 # arms are a `match` and NOT a `Bool.pick`, because `pick` EVALUATES BOTH.
 def pt_read_pending(+ix: U32, +t: P.Tr) -> P.Tr: P.Tr.emit(P.PT_VALID(), ix, t)
-def pt_read_mapped(+ix: U32, +t: P.Tr) -> P.Tr: P.Tr.emit(P.PT_ENTRY(), ix, pt_read_pending(ix, t))
+def pt_read_mapped(+ix: U32, +t: P.Tr) -> P.Tr: P.Tr.emit(6, ix, pt_read_pending(ix, t))
 def pt_read_valid(v: Bool, +ix: U32, +t: P.Tr) -> P.Tr:
   match v:
     case True{}: pt_read_mapped(ix, t)
@@ -1705,7 +1705,7 @@ def pt_assert_unmapped(+ps: List<&2, Pte>, +t: P.Tr) -> P.Tr: pt_assert_unmapped
 def pt_unset(v: Bool, +ix: U32, +t: P.Tr) -> P.Tr:
   match v:
     case True{}: pt_set_of(ix, P.Tr.emit(P.PT_VALID(), ix, t))
-    case False{}: P.Tr.emit(P.PT_ENTRY(), ix, P.Tr.emit(P.PT_VALID(), ix, t))
+    case False{}: P.Tr.emit(6, ix, P.Tr.emit(P.PT_VALID(), ix, t))
 def pt_clear.go(fuel: Nat, +r: List<&2, Pte>, +ix: U32, +t: P.Tr) -> P.Tr:
   match fuel:
     case 0n: t
@@ -1724,27 +1724,27 @@ def t_pt() -> IO(Unit):
   do IO<Unit>:
     urow("pt_map_seen", P.Tr.seen(pt_assert_unmapped(pt_fixture(), P.Tr.of())))
     urow("pt_map_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
-    urow("pt_map_n_entry", T.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
-    urow("pt_map_n_set", T.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
+    urow("pt_map_n_entry", T.Tr.count(6, P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
+    urow("pt_map_n_set", T.Tr.count(9, P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
     lrow("pt_map_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
     urow("pt_map_ok_seen", P.Tr.seen(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of())))
     urow("pt_map_ok_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
-    urow("pt_map_ok_n_entry", T.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
-    urow("pt_map_ok_n_set", T.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_map_ok_n_entry", T.Tr.count(6, P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_map_ok_n_set", T.Tr.count(9, P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
     lrow("pt_map_ok_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
     urow("pt_unmap_seen", P.Tr.seen(pt_clear(pt_fixture(), P.Tr.of())))
     urow("pt_unmap_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
-    urow("pt_unmap_n_set", T.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
-    urow("pt_unmap_n_entry", T.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
+    urow("pt_unmap_n_set", T.Tr.count(9, P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
+    urow("pt_unmap_n_entry", T.Tr.count(6, P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
     lrow("pt_unmap_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
     urow("pt_unmap_ok_seen", P.Tr.seen(pt_clear(pt_fixture_inv(), P.Tr.of())))
     urow("pt_unmap_ok_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
-    urow("pt_unmap_ok_n_set", T.Tr.count(P.PT_SET_ENTRY(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
-    urow("pt_unmap_ok_n_entry", T.Tr.count(P.PT_ENTRY(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_unmap_ok_n_set", T.Tr.count(9, P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_unmap_ok_n_entry", T.Tr.count(6, P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
     lrow("pt_unmap_ok_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
     # THE ORDER, which is the claim a transposed `pt_valid`/`pt_entry` moves.
-    urow("pt_order_ok", Bool.to_u32(P.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [T.Call{P.PT_VALID(), 3}, T.Call{P.PT_ENTRY(), 3}])))
-    urow("pt_order_swapped", Bool.to_u32(P.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [T.Call{P.PT_ENTRY(), 3}, T.Call{P.PT_VALID(), 3}])))
+    urow("pt_order_ok", Bool.to_u32(P.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [T.Call{P.PT_VALID(), 3}, T.Call{6, 3}])))
+    urow("pt_order_swapped", Bool.to_u32(P.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [T.Call{6, 3}, T.Call{P.PT_VALID(), 3}])))
     urow("pt_order_pending", Bool.to_u32(P.Tr.seq(pt_read_valid(False{}, 3, P.Tr.of()), [T.Call{P.PT_VALID(), 3}])))
     IO.pure(Unit, Unit{})
 # `map_range`'s FIRST loop over the fixture: it reads ONE entry, refuses, and

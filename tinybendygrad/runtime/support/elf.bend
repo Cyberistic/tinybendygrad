@@ -103,8 +103,6 @@ type ElfImage is Data:
   ElfImage{ei_hex: String, ei_secs: List<&2, ElfSection>, ei_relocs: List<&2, Reloc>}
 
 def EI_CLASS() -> U32: 4
-def ELFCLASS64() -> U32: 2
-
 # ===========================================================================
 # THE PARSERS. One def per structure, two arms each.
 # ===========================================================================
@@ -520,9 +518,6 @@ def Jit.instr(+i: Img, +at: U32) -> U32: Blob.u32(i_hex(i), at)
 def Jit.tramp_x86(+d: H.I64) -> String:
   String.concat(["ff2500000000", Hex.le4(H.lo32(d)), Hex.le4(H.hi32(d))])
 
-def Jit.tramp_arm(+tgt: U32) -> String:
-  String.concat(["5100005820021fd6", Hex.le4(tgt), "00000000"])
-
 # `elf.py:64-68`: in range the word is `i2u(32, tgt-ploc-base)`, out of range a
 # trampoline is PRINTED to the image and the word points at it.
 def Jit.pl32(+i: Img, +base: U32, +at: U32, +tgt: U32, +addend: U32) -> Img:
@@ -537,7 +532,7 @@ def Jit.pl32(+i: Img, +base: U32, +at: U32, +tgt: U32, +addend: U32) -> Img:
 # bits 2..26, out of range a padded `LDR x17, 8` / `BR x17` pair is PRINTED.
 def Jit.call26(+i: Img, +base: U32, +at: U32, +tgt: U32) -> Img:
   +t = String.concat([Img.zeros(U32.to_nat(U32.mod(U32.sub(4, U32.mod(Img.len(i), 4)), 4))),
-                      Jit.tramp_arm(tgt)])
+                      String.concat(["5100005820021fd6", Hex.le4(tgt), "00000000"])])
   +len = U32.add(Img.len(i), Blob.nbytes(t))
   Bool.pick(Img,
     Jit.in26(H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base))),

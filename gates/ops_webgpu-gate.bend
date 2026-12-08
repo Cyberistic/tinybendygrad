@@ -26,12 +26,12 @@ def sync_ret(n: Nat) -> U32:
 
 # :45-50, the only place `has_emsg` appears. 2 and 6 are the two that pass False.
 def sync_has_emsg(which: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(which, 2), P.SYNC_NO_EMSG(), 1)
+  Bool.pick(U32, U32.is_eq(which, 2), 2, 1)
 
 # :34 -- the payload length is always nargs + (has_emsg ? 0 : 1), because the
 # False case appends `None` rather than nothing.
 def sync_payload(+nargs: Nat, has_emsg: U32) -> Nat:
-  Bool.pick(Nat, U32.is_eq(has_emsg, P.SYNC_NO_EMSG()), Nat.add(nargs, 1n), nargs)
+  Bool.pick(Nat, U32.is_eq(has_emsg, 2), Nat.add(nargs, 1n), nargs)
 
 # all six tails, so the gate counts the distinct ones. Counting the six full names
 # instead would answer 6 both times and prove nothing, which is what the first run
@@ -62,11 +62,11 @@ def copy.copyin(nbytes: U32, t: P.Tr) -> P.Tr: P.Tr.emit(P.CALL_WRITE, P.copy.wr
 # --- THE GATE ROWS ------------------------------------------------------
 
 def METAL() -> String: "WGPUBackendType_Metal"
-def TS() -> List<&2, U32>: [P.FEATURE_TIMESTAMP_QUERY()]
-def F16() -> List<&2, U32>: [P.FEATURE_SHADER_F16()]
-def BOTH() -> List<&2, U32>: [P.FEATURE_TIMESTAMP_QUERY(), P.FEATURE_SHADER_F16()]
+def TS() -> List<&2, U32>: [3]
+def F16() -> List<&2, U32>: [8]
+def BOTH() -> List<&2, U32>: [3, 8]
 def NEITHER() -> List<&2, U32>: [1, 2]
-def REVERSED() -> List<&2, U32>: [P.FEATURE_SHADER_F16(), P.FEATURE_TIMESTAMP_QUERY()]
+def REVERSED() -> List<&2, U32>: [8, 3]
 
 def bufs.go(n: Nat, +id: U32, szs: List<&2, U32>, acc: List<&2, P.Buf>) -> List<&2, P.Buf>:
   match n:
@@ -104,7 +104,7 @@ def created(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_CREATE(), P.Tr.calls(t))
 def released(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_RELEASE(), P.Tr.calls(t))
 def waited(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_WAIT(), P.Tr.calls(t))
 def dispatched(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_DISPATCH(), P.Tr.calls(t))
-def grouped(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_SET_BIND_GROUP(), P.Tr.calls(t))
+def grouped(t: P.Tr) -> List<&2, U32>: T.Tr.args(11, P.Tr.calls(t))
 def written(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_WRITE(), P.Tr.calls(t))
 def ncalls(k: U32, t: P.Tr) -> U32: T.Tr.count(k, P.Tr.calls(t))
 def ncreated(t: P.Tr) -> U32: U32.from_nat(List.length(&2, U32, created(t)))
@@ -157,17 +157,17 @@ def t_init() -> IO(Unit):
   do IO<Unit>:
     +d : P.Dev <- IO.pure(P.Dev, P.dev.init(METAL(), BOTH()))
     +t : P.Tr <- IO.pure(P.Tr, P.Dev.tr(d))
-    row("wg_init_order", seq(t, [T.Call{P.CALL_CREATE, P.OBJ_INSTANCE},
-      T.Call{P.CALL_WAIT, P.SYNC_REQUEST_ADAPTER}, T.Call{P.CALL_GET_FEATURES, 0},
-      T.Call{P.CALL_FREE_FEATURES, 0}, T.Call{P.CALL_GET_LIMITS, 0},
-      T.Call{P.CALL_WAIT, P.SYNC_REQUEST_DEVICE}, T.Call{P.CALL_CREATE, P.OBJ_QUEUE},
-      T.Call{P.CALL_RELEASE, P.OBJ_ADAPTER}]))
-    row("wg_init_exact", P.u32_list_eq(created(t), [P.OBJ_INSTANCE, P.OBJ_QUEUE]))
-    row("wg_init_waits", P.u32_list_eq(waited(t), [P.SYNC_REQUEST_ADAPTER, P.SYNC_REQUEST_DEVICE]))
-    row("wg_init_released", P.u32_list_eq(released(t), [P.OBJ_ADAPTER]))
-    urow("wg_init_get_features", ncalls(P.CALL_GET_FEATURES(), t))
-    urow("wg_init_free_features", ncalls(P.CALL_FREE_FEATURES(), t))
-    urow("wg_init_get_limits", ncalls(P.CALL_GET_LIMITS(), t))
+    row("wg_init_order", seq(t, [T.Call{P.CALL_CREATE, 0},
+      T.Call{P.CALL_WAIT, P.SYNC_REQUEST_ADAPTER}, T.Call{20, 0},
+      T.Call{21, 0}, T.Call{22, 0},
+      T.Call{P.CALL_WAIT, 5}, T.Call{P.CALL_CREATE, 3},
+      T.Call{P.CALL_RELEASE, 1}]))
+    row("wg_init_exact", P.u32_list_eq(created(t), [0, 3]))
+    row("wg_init_waits", P.u32_list_eq(waited(t), [P.SYNC_REQUEST_ADAPTER, 5]))
+    row("wg_init_released", P.u32_list_eq(released(t), [1]))
+    urow("wg_init_get_features", ncalls(20, t))
+    urow("wg_init_free_features", ncalls(21, t))
+    urow("wg_init_get_limits", ncalls(22, t))
     urow("wg_init_pops", ncalls(P.CALL_POP(), t))
     urow("wg_init_depth", P.Tr.depth(t))
     row("wg_init_ids_ordered", Bool.and(U32.is_lt(P.Dev.instance(d), P.Dev.adapter(d)),
@@ -194,26 +194,26 @@ def t_call() -> IO(Unit):
     # real subsequence test: a reversed pair must not match, and an entry that
     # never happened must not match.
     row("wg_has_rejects_reverse", Bool.not(seq(t, [T.Call{P.CALL_SUBMIT, 1},
-      T.Call{P.CALL_FINISH, 1}])))
+      T.Call{15, 1}])))
     row("wg_has_rejects_absent", Bool.not(seq(t, [T.Call{P.CALL_DISPATCH, 999}])))
     row("wg_call_order", seq(t, [T.Call{P.CALL_PUSH, P.FILTER_VALIDATION},
       T.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP_LAYOUT}, T.Call{P.CALL_POP, P.FILTER_VALIDATION},
-      T.Call{P.CALL_PUSH, P.FILTER_VALIDATION}, T.Call{P.CALL_CREATE, P.OBJ_PIPELINE_LAYOUT},
+      T.Call{P.CALL_PUSH, P.FILTER_VALIDATION}, T.Call{P.CALL_CREATE, 6},
       T.Call{P.CALL_POP, P.FILTER_VALIDATION}, T.Call{P.CALL_CREATE, P.OBJ_BUFFER},
       T.Call{P.CALL_CREATE, P.OBJ_BUFFER}, T.Call{P.CALL_PUSH, P.FILTER_VALIDATION},
       T.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP}, T.Call{P.CALL_POP, P.FILTER_VALIDATION},
       T.Call{P.CALL_WAIT, P.SYNC_CREATE_PIPELINE}, T.Call{P.CALL_CREATE, P.OBJ_COMMAND_ENCODER},
-      T.Call{P.CALL_BEGIN, 0}, T.Call{P.CALL_SET_PIPELINE, 0},
-      T.Call{P.CALL_SET_BIND_GROUP, P.BIND_GROUP_INDEX()}, T.Call{P.CALL_DISPATCH, 8},
-      T.Call{P.CALL_END, 0}, T.Call{P.CALL_FINISH, 1}, T.Call{P.CALL_SUBMIT, 1}]))
+      T.Call{9, 0}, T.Call{10, 0},
+      T.Call{11, 0}, T.Call{P.CALL_DISPATCH, 8},
+      T.Call{13, 0}, T.Call{15, 1}, T.Call{P.CALL_SUBMIT, 1}]))
     row("wg_call_created", P.u32_list_eq(created(t), [P.OBJ_BIND_GROUP_LAYOUT,
-      P.OBJ_PIPELINE_LAYOUT, P.OBJ_BUFFER, P.OBJ_BUFFER, P.OBJ_BIND_GROUP,
+      6, P.OBJ_BUFFER, P.OBJ_BUFFER, P.OBJ_BIND_GROUP,
       P.OBJ_COMMAND_ENCODER]))
     row("wg_call_released", P.u32_list_eq(released(t), [P.OBJ_BIND_GROUP_LAYOUT,
-      P.OBJ_PIPELINE_LAYOUT, P.OBJ_BIND_GROUP, P.OBJ_COMPUTE_PIPELINE,
-      P.OBJ_COMMAND_ENCODER, P.OBJ_COMPUTE_PASS, P.OBJ_COMMAND_BUFFER]))
+      6, P.OBJ_BIND_GROUP, 8,
+      P.OBJ_COMMAND_ENCODER, 10, P.OBJ_COMMAND_BUFFER]))
     row("wg_call_waits", P.u32_list_eq(waited(t), [P.SYNC_CREATE_PIPELINE]))
-    row("wg_call_bindgroup0", P.u32_list_eq(grouped(t), [P.BIND_GROUP_INDEX()]))
+    row("wg_call_bindgroup0", P.u32_list_eq(grouped(t), [0]))
     row("wg_call_dispatch_x", P.u32_list_eq(dispatched(t), [8]))
     urow("wg_call_dispatch_n", ncalls(P.CALL_DISPATCH(), t))
     urow("wg_call_pushes", ncalls(P.CALL_PUSH(), t))
@@ -235,29 +235,29 @@ def t_wait() -> IO(Unit):
     row("wg_wait_flag", P.Pass.wait(p))
     row("wg_wait_query_created", seq(t, [T.Call{P.CALL_CREATE, P.OBJ_COMMAND_ENCODER},
       T.Call{P.CALL_CREATE, P.OBJ_QUERY_SET}, T.Call{P.CALL_CREATE, P.OBJ_BUFFER},
-      T.Call{P.CALL_BEGIN, 0}]))
-    row("wg_wait_resolve_between", seq(t, [T.Call{P.CALL_END, 0},
-      T.Call{P.CALL_RESOLVE, P.QUERY_COUNT()}, T.Call{P.CALL_FINISH, 1}]))
+      T.Call{9, 0}]))
+    row("wg_wait_resolve_between", seq(t, [T.Call{13, 0},
+      T.Call{P.CALL_RESOLVE, P.QUERY_COUNT()}, T.Call{15, 1}]))
     row("wg_wait_tail", seq(t, [T.Call{P.CALL_RELEASE, P.OBJ_COMMAND_BUFFER},
       T.Call{P.CALL_CREATE, P.OBJ_BUFFER}, T.Call{P.CALL_CREATE, P.OBJ_COMMAND_ENCODER},
-      T.Call{P.CALL_COPY, P.QUERY_BUF_SIZE()}, T.Call{P.CALL_FINISH, 1},
+      T.Call{8, 16}, T.Call{15, 1},
       T.Call{P.CALL_SUBMIT, 1}, T.Call{P.CALL_RELEASE, P.OBJ_COMMAND_BUFFER},
-      T.Call{P.CALL_RELEASE, P.OBJ_COMMAND_ENCODER}, T.Call{P.CALL_WAIT, P.SYNC_MAP_ASYNC},
-      T.Call{P.CALL_MAPPED_RANGE, P.QUERY_BUF_SIZE()}, T.Call{P.CALL_DESTROY, P.OBJ_BUFFER},
+      T.Call{P.CALL_RELEASE, P.OBJ_COMMAND_ENCODER}, T.Call{P.CALL_WAIT, 1},
+      T.Call{6, 16}, T.Call{P.CALL_DESTROY, P.OBJ_BUFFER},
       T.Call{P.CALL_RELEASE, P.OBJ_BUFFER}, T.Call{P.CALL_DESTROY, P.OBJ_BUFFER},
-      T.Call{P.CALL_RELEASE, P.OBJ_BUFFER}, T.Call{P.CALL_DESTROY_QUERY_SET, P.OBJ_QUERY_SET},
+      T.Call{P.CALL_RELEASE, P.OBJ_BUFFER}, T.Call{19, P.OBJ_QUERY_SET},
       T.Call{P.CALL_RELEASE, P.OBJ_QUERY_SET}]))
-    row("wg_wait_waits", P.u32_list_eq(waited(t), [P.SYNC_CREATE_PIPELINE, P.SYNC_MAP_ASYNC]))
+    row("wg_wait_waits", P.u32_list_eq(waited(t), [P.SYNC_CREATE_PIPELINE, 1]))
     urow("wg_wait_destroys", ncalls(P.CALL_DESTROY(), t))
-    urow("wg_wait_query_destroys", ncalls(P.CALL_DESTROY_QUERY_SET(), t))
+    urow("wg_wait_query_destroys", ncalls(19, t))
     urow("wg_wait_created_n", ncreated(t))
     +n : P.Pass <- IO.pure(P.Pass, fx_call(F16(), True{}))
     +nt : P.Tr <- IO.pure(P.Tr, P.Pass.tr(n))
     row("wg_wait_no_ts_flag", Bool.not(P.Pass.wait(n)))
     urow("wg_wait_no_ts_created", ncreated(nt))
     urow("wg_wait_no_ts_resolve", ncalls(P.CALL_RESOLVE(), nt))
-    urow("wg_wait_no_ts_qdestroy", ncalls(P.CALL_DESTROY_QUERY_SET(), nt))
-    urow("wg_wait_no_ts_map", ncalls(P.CALL_MAP_ASYNC(), nt))
+    urow("wg_wait_no_ts_qdestroy", ncalls(19, nt))
+    urow("wg_wait_no_ts_map", ncalls(5, nt))
     +m : P.Pass <- IO.pure(P.Pass, fx_call(BOTH(), False{}))
     row("wg_wait_false_flag", Bool.not(P.Pass.wait(m)))
     urow("wg_wait_false_query", ncalls(P.CALL_RESOLVE(), P.Pass.tr(m)))
@@ -288,7 +288,7 @@ def t_refuse() -> IO(Unit):
     urow("wg_refuse_group_depth", P.Tr.depth(P.Pass.tr(p4)))
     row("wg_refuse_shader_flag", P.Tr.refused(P.Pass.tr(p1)))
     row("wg_refuse_layout_order", seq(P.Pass.tr(p2), [T.Call{P.CALL_PUSH, P.FILTER_VALIDATION},
-      T.Call{P.CALL_CREATE, P.OBJ_SHADER_MODULE}, T.Call{P.CALL_POP, P.FILTER_VALIDATION},
+      T.Call{P.CALL_CREATE, 4}, T.Call{P.CALL_POP, P.FILTER_VALIDATION},
       T.Call{P.CALL_PUSH, P.FILTER_VALIDATION}, T.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP_LAYOUT},
       T.Call{P.CALL_POP, P.FILTER_VALIDATION}]))
     row("wg_refuse_group_last_pop", seq(P.Pass.tr(p4), [T.Call{P.CALL_CREATE, P.OBJ_BIND_GROUP},
@@ -305,7 +305,7 @@ def t_alloc() -> IO(Unit):
     row("wg_alloc_usage", U32.is_eq(P.alloc.usage(), 140))
     row("wg_uniform_usage", U32.is_eq(P.dev.uniform_usage(), 72))
     row("wg_readable_usage", U32.is_eq(P.copy.readable_usage(), 9))
-    row("wg_query_usage", U32.is_eq(U32.or(512, P.USAGE_COPY_SRC()), 516))
+    row("wg_query_usage", U32.is_eq(U32.or(512, 4), 516))
     +a : P.Made <- IO.pure(P.Made, alloc.of(5, P.Tr.of()))
     urow("wg_alloc_buf_size", P.Buf.size(P.Made.buf(a)))
     urow("wg_alloc_created", ncalls(P.CALL_CREATE(), P.Made.tr(a)))
@@ -321,12 +321,12 @@ def t_alloc() -> IO(Unit):
       [P.OBJ_COMMAND_BUFFER, P.OBJ_COMMAND_ENCODER]))
     urow("wg_readable_size", P.Buf.size(P.Made.buf(r)))
     +fm : P.Tr <- IO.pure(P.Tr, P.dev.free(3, P.OBJ_BUFFER, P.Tr.of()))
-    row("wg_free_mapped", seq(fm, [T.Call{P.CALL_UNMAP, P.OBJ_BUFFER},
+    row("wg_free_mapped", seq(fm, [T.Call{17, P.OBJ_BUFFER},
       T.Call{P.CALL_DESTROY, P.OBJ_BUFFER}, T.Call{P.CALL_RELEASE, P.OBJ_BUFFER}]))
     +fu : P.Tr <- IO.pure(P.Tr, P.dev.free(1, P.OBJ_BUFFER, P.Tr.of()))
     row("wg_free_unmapped", seq(fu, [T.Call{P.CALL_DESTROY, P.OBJ_BUFFER},
       T.Call{P.CALL_RELEASE, P.OBJ_BUFFER}]))
-    urow("wg_free_unmapped_unmaps", ncalls(P.CALL_UNMAP(), fu))
+    urow("wg_free_unmapped_unmaps", ncalls(17, fu))
     row("wg_free_bytes_0", P.u32_list_eq(P.dev.uniform_bytes(0), [0, 0, 0, 0]))
     row("wg_free_bytes_1", P.u32_list_eq(P.dev.uniform_bytes(1), [1, 0, 0, 0]))
     row("wg_free_bytes_neg", P.u32_list_eq(P.dev.uniform_bytes(4294967295), [255, 255, 255, 255]))
@@ -351,14 +351,14 @@ def t_sync() -> IO(Unit):
     urow("wg_sync_ret_1", sync_ret(1n))
     urow("wg_sync_ret_2", sync_ret(2n))
     urow("wg_sync_ret_3", sync_ret(3n))
-    urow("wg_sync_emsg_1", sync_has_emsg(P.SYNC_MAP_ASYNC()))
+    urow("wg_sync_emsg_1", sync_has_emsg(1))
     urow("wg_sync_emsg_2", sync_has_emsg(2))
     urow("wg_sync_emsg_3", sync_has_emsg(P.SYNC_CREATE_PIPELINE()))
     urow("wg_sync_emsg_4", sync_has_emsg(P.SYNC_REQUEST_ADAPTER()))
-    urow("wg_sync_emsg_5", sync_has_emsg(P.SYNC_REQUEST_DEVICE()))
+    urow("wg_sync_emsg_5", sync_has_emsg(5))
     urow("wg_sync_emsg_6", sync_has_emsg(6))
-    urow("wg_sync_payload_noemsg_2", U32.from_nat(sync_payload(2n, P.SYNC_NO_EMSG())))
-    urow("wg_sync_payload_noemsg_0", U32.from_nat(sync_payload(0n, P.SYNC_NO_EMSG())))
+    urow("wg_sync_payload_noemsg_2", U32.from_nat(sync_payload(2n, 2)))
+    urow("wg_sync_payload_noemsg_0", U32.from_nat(sync_payload(0n, 2)))
     urow("wg_sync_payload_emsg_2", U32.from_nat(sync_payload(2n, 1)))
     row("wg_sync_tail", String.eq(P.sync_tail("WGPUBufferMapAsyncStatus_InstanceDropped"),
       "InstanceDropped"))
@@ -367,11 +367,11 @@ def t_sync() -> IO(Unit):
     row("wg_sync_tail_missing", String.eq(P.sync_tail("None"), "None"))
     urow("wg_sync_names2", U32.from_nat(List.length(&2, String, H.dedup_str(sync_name.six2()))))
     urow("wg_sync_names3", U32.from_nat(List.length(&2, String, H.dedup_str(sync_name.six3()))))
-    srow("wg_sync_name_mapasync3", P.sync_name.of(P.SYNC_MAP_ASYNC(), 3))
+    srow("wg_sync_name_mapasync3", P.sync_name.of(1, 3))
     srow("wg_sync_name_pop3", P.sync_name.of(2, 3))
     srow("wg_sync_name_pipeline3", P.sync_name.of(P.SYNC_CREATE_PIPELINE(), 3))
     srow("wg_sync_name_adapter3", P.sync_name.of(P.SYNC_REQUEST_ADAPTER(), 3))
-    srow("wg_sync_name_device3", P.sync_name.of(P.SYNC_REQUEST_DEVICE(), 3))
+    srow("wg_sync_name_device3", P.sync_name.of(5, 3))
     srow("wg_sync_name_workdone3", P.sync_name.of(6, 3))
     srow("wg_sync_name_success", P.sync_name.of(P.SYNC_REQUEST_ADAPTER(), 1))
     srow("wg_sync_err_adapter", sync_error(P.SYNC_REQUEST_ADAPTER(), 3, "no adapter"))

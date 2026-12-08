@@ -31,7 +31,7 @@ def pack_args(+ks: List<&2, U32>, size: U32) -> List<&2, P.E>:
 
 # the three words the header contributes, and the value of the first.
 def pkt.header() -> U32:
-  U32.or(5376, U32.shln(2, U32.to_nat(P.HSA_PACKET_HEADER_TYPE())))
+  U32.or(5376, U32.shln(2, U32.to_nat(0)))
 
 # `3 << P.HSA_KERNEL_DISPATCH_PACKET_SETUP_DIMENSIONS` and the shift is ZERO, so
 # `setup` is 3 and the DIMENSIONS bit is in the low byte of `full_header`.
@@ -42,14 +42,14 @@ def pkt.grid(gx: U32, gy: U32, gz: U32, lx: U32, ly: U32, lz: U32) -> List<&2, U
   P.pkt.grid.go(3n, P.Gr{gx, lx}, P.Gr{gy, ly}, P.Gr{gz, lz}, Nil{})
 
 def pkt.shape() -> List<&2, P.E>:
-  List.append(&2, P.E, P.pkt.sh_tail(2n, P.pkt.sh_seeds()), [P.E{1, P.PKT_TAIL()}])
+  List.append(&2, P.E, P.pkt.sh_tail(2n, P.pkt.sh_seeds()), [P.E{1, 16}])
 
 # :437-443 `close_run`, the AQL vendor packet that wraps a run of pm4 as an
 # indirect buffer. FIVE words plus TEN zeros, and the third word is
 # `(end - run_start) // 4 | INDIRECT_BUFFER_VALID`, so a run of 0 dwords and a
 # run of 4 produce the SAME word and a run of 8 does not.
 def pkt.vendor_hdr() -> U32:
-  U32.or(U32.or(5376, U32.shln(0, U32.to_nat(P.HSA_PACKET_HEADER_TYPE()))), U32.shln(1, 16n))
+  U32.or(U32.or(5376, U32.shln(0, U32.to_nat(0))), U32.shln(1, 16n))
 
 def pkt.ib_words(nbytes: U32) -> U32:
   U32.or(U32.div(nbytes, 4), 1)
@@ -196,7 +196,7 @@ def scr_high(prev: U32, ps: U32) -> U32: U32.max(U32.max(ps, 128), prev)
 def q_wg_data(+t0: U32, +t1: U32, t2: U32, lds_kb: U32, cu: U32) -> U32:
   H.round_up_u32(U32.mul(U32.add(U32.add(
     U32.add(P.q_vgpr_per_cu(t0, t1, t2), 16384),
-    P.q_lds_per_cu(t0, t1, lds_kb)), 4096), cu), P.PAGESIZE())
+    P.q_lds_per_cu(t0, t1, lds_kb)), 4096), cu), 4096)
 
 # :955, `ctl_stack_size = round_up((12 if target[0] != 9 else 8)*wave_cnt + 8 +
 # 40, P.PAGESIZE)`. The `+ 8 + 40` is a CONSTANT tail, and it is inside the
@@ -204,7 +204,7 @@ def q_wg_data(+t0: U32, +t1: U32, t2: U32, lds_kb: U32, cu: U32) -> U32:
 # page.
 def q_ctl(t0: U32, wave_cnt: U32) -> U32:
   H.round_up_u32(U32.add(U32.add(
-    U32.mul(Bool.pick(U32, U32.is_eq(t0, 9), 8, 12), wave_cnt), 8), 40), P.PAGESIZE())
+    U32.mul(Bool.pick(U32, U32.is_eq(t0, 9), 8, 12), wave_cnt), 8), 40), 4096)
 
 # :958, `ctx_save_restore_size = 0 if self.is_am() else wg_data_size +
 # ctl_stack_size`. The AM path does NOT save context, so it is ZERO and the two
@@ -489,7 +489,7 @@ def t_const() -> IO(Unit):
     urow("amd_aql_bits", U32.or(U32.or(U32.shln(1, U32.to_nat(8)),
       U32.shln(4, U32.to_nat(10))),
       U32.shln(4, U32.to_nat(11))))
-    urow("amd_hdr_type", P.HSA_PACKET_HEADER_TYPE())
+    urow("amd_hdr_type", 0)
     urow("amd_type_kdispatch", 2)
     urow("amd_type_vendor", 0)
     urow("amd_setup_dim", 0)
@@ -500,11 +500,11 @@ def t_const() -> IO(Unit):
     urow("amd_event_index_partial_flush", 4)
     urow("amd_wait_fn_eq", 3)
     urow("amd_wait_fn_neq", 4)
-    urow("amd_wait_fn_geq", P.WAIT_REG_MEM_FUNCTION_GEQ())
+    urow("amd_wait_fn_geq", 5)
     urow("amd_pkt_size", 64)
     urow("amd_pkt_slice_head", 12)
     urow("amd_pkt_slice_mid", 8)
-    urow("amd_pkt_slice_tail", P.PKT_TAIL())
+    urow("amd_pkt_slice_tail", 16)
     urow("amd_desc_size", P.DESC_BYTES())
 
 # --- 2: the argument trace, the widths and the slots, :362 and hcq2:74-76 ---
@@ -587,15 +587,15 @@ def t_pack() -> IO(Unit):
 # --- 4: the dispatch packet, :61-67 and :437-443 --------------------------
 def pkt.nwords() -> U32:
   U32.div(U32.add(U32.add(U32.add(U32.add(12, U32.mul(3, 4)), 8),
-    U32.mul(2, 8)), P.PKT_TAIL()), 4)
+    U32.mul(2, 8)), 16), 4)
 
 def t_dispatch() -> IO(Unit):
   do IO<Unit>:
     urow("amd_pkt_header_val", pkt.header())
     urow("amd_pkt_setup_val", pkt.setup())
     urow("amd_pkt_setup_shift", 0)
-    urow("amd_pkt_hdr_type", P.HSA_PACKET_HEADER_TYPE())
-    urow("amd_pkt_tail_len", P.PKT_TAIL())
+    urow("amd_pkt_hdr_type", 0)
+    urow("amd_pkt_tail_len", 16)
     elrow("amd_dispatch_shape", pkt.shape())
     urow("amd_dispatch_nwords", pkt.nwords())
     lrow("amd_grid_mul", pkt.grid(128, 1, 1, 64, 1, 1))
@@ -603,7 +603,7 @@ def t_dispatch() -> IO(Unit):
     lrow("amd_wg_dims", pkt.grid(1, 1, 1, 64, 1, 1))
     urow("amd_close_run_hdr", pkt.vendor_hdr())
     srow("amd_close_run_hdr_bits", String.concat([U32.show(U32.shln(1, 16n)), " ",
-      U32.show(U32.shln(0, U32.to_nat(P.HSA_PACKET_HEADER_TYPE())))]))
+      U32.show(U32.shln(0, U32.to_nat(0)))]))
     urow("amd_close_run_n", pkt.vendor_n())
     urow("amd_close_run_ib3_0", pkt.ib_words(0))
     urow("amd_close_run_ib3_4", pkt.ib_words(4))
@@ -615,7 +615,7 @@ def t_dispatch() -> IO(Unit):
     urow("amd_ib_len_100", U32.div(100, 4))
     urow("amd_ib_len_v_100", pkt.ib_words(100))
     # :56's `_queue_args` ring tags, the four names one queue produces.
-    srow("amd_ib_tag_compute", P.to_name(P.QF_RING(), "COMPUTE:0"))
+    srow("amd_ib_tag_compute", P.to_name(0, "COMPUTE:0"))
     srow("amd_wp_tag_sdma0", P.to_name(1, "SDMA:0"))
     srow("amd_db_tag_compute", P.to_name(2, "COMPUTE:0"))
     srow("amd_pv_tag_sdma3", P.to_name(3, "SDMA:3"))
@@ -899,7 +899,7 @@ def t_mods() -> IO(Unit):
 # --- 9: the occupancy ladder, :973-999 ------------------------------------
 def t_tmpring() -> IO(Unit):
   do IO<Unit>:
-    urow("amd_scr_lanes", P.LANES_PER_WAVE())
+    urow("amd_scr_lanes", 64)
     urow("amd_scr_mem_11", P.scr_align(11))
     urow("amd_scr_mem_9", P.scr_align(9))
     urow("amd_scr_spt_128_11", P.scr_per_thread(128, 11))
@@ -996,11 +996,11 @@ def t_queue() -> IO(Unit):
     urow("amd_gart_size", q_gart_size())
     # the queue TAG grammar, both directions. `to_name` folds ":" to "_" and
     # LOWERCASES, and `rsplit('_', 2)` gives three pieces back.
-    srow("amd_qb_name_ring_0", P.to_name(P.QF_RING(), "COMPUTE:0"))
+    srow("amd_qb_name_ring_0", P.to_name(0, "COMPUTE:0"))
     srow("amd_qb_name_write_ptr_0", P.to_name(1, "SDMA:0"))
     srow("amd_qb_name_doorbell_0", P.to_name(2, "COMPUTE:0"))
     srow("amd_qb_name_put_value_3", P.to_name(3, "SDMA:3"))
-    srow("amd_qb_name_ring_7", P.to_name(P.QF_RING(), "SDMA:7"))
+    srow("amd_qb_name_ring_7", P.to_name(0, "SDMA:7"))
     srow("amd_qb_field_0", P.qf_name(0))
     srow("amd_qb_field_1", P.qf_name(1))
     srow("amd_qb_field_2", P.qf_name(2))
@@ -1009,8 +1009,8 @@ def t_queue() -> IO(Unit):
     srow("amd_qb_split_ring_0", "ring compute 0")
     srow("amd_qb_split_ring_7", "ring sdma 7")
     srow("amd_qb_split_put_value_3", "put_value sdma 3")
-    row("amd_qb_ok_ring_0", qb_prefixed(P.to_name(P.QF_RING(), "COMPUTE:0")))
-    row("amd_qb_ok_ring_7", qb_prefixed(P.to_name(P.QF_RING(), "SDMA:7")))
+    row("amd_qb_ok_ring_0", qb_prefixed(P.to_name(0, "COMPUTE:0")))
+    row("amd_qb_ok_ring_7", qb_prefixed(P.to_name(0, "SDMA:7")))
     row("amd_qb_ok_gc_0", qb_prefixed(P.to_name(4, "COMPUTE:0")))
     row("amd_qb_ok_empty", qb_prefixed(""))
     row("amd_qb_ok_bare_ring", qb_prefixed("ring"))
@@ -1088,10 +1088,10 @@ def t_regs() -> IO(Unit):
     urow("amd_grbm_inst_0_0", grbm_inst(0, 0, True{}))
     urow("amd_grbm_inst_0_0_nowgp", grbm_inst(0, 0, False{}))
     urow("amd_grbm_inst_3_2", grbm_inst(3, 2, True{}))
-    urow("amd_wrm_mem", wrm_info(True{}, False{}, P.WAIT_REG_MEM_FUNCTION_GEQ()))
-    urow("amd_wrm_mem_done", wrm_info(True{}, True{}, P.WAIT_REG_MEM_FUNCTION_GEQ()))
+    urow("amd_wrm_mem", wrm_info(True{}, False{}, 5))
+    urow("amd_wrm_mem_done", wrm_info(True{}, True{}, 5))
     urow("amd_wrm_reg", wrm_info(False{}, True{}, 3))
-    urow("amd_wrm_reg_geq", wrm_info(False{}, False{}, P.WAIT_REG_MEM_FUNCTION_GEQ()))
+    urow("amd_wrm_reg_geq", wrm_info(False{}, False{}, 5))
     urow("amd_disp_init", disp_init(1, 1, 1))
     urow("amd_disp_init_w32_0", disp_init(1, 1, 0))
 
@@ -1136,14 +1136,14 @@ def t_refuse() -> IO(Unit):
     +d : P.Tr <- IO.pure(P.Tr, dev.init(P.IFACE_PCI(), 4194304, 256))
     urow("amd_init_seen", P.Tr.seen(d))
     row("amd_init_order", P.Tr.seq(d, [T.Call{P.CALL_SELECT, P.IFACE_PCI}, T.Call{P.CALL_OPEN, 0},
-      T.Call{P.CALL_GET_VERSION, 0}, T.Call{P.CALL_ACQUIRE_VM, 0}, T.Call{P.CALL_RUNTIME_ENABLE, 0},
+      T.Call{2, 0}, T.Call{3, 0}, T.Call{4, 0},
       T.Call{P.CALL_IMPORT, 0}, T.Call{P.CALL_IMPORT, 1}, T.Call{P.CALL_IMPORT, 2}, T.Call{P.CALL_IMPORT, 3},
-      T.Call{P.CALL_IMPORT, 4}, T.Call{P.CALL_IMPORT, 5}, T.Call{P.CALL_SUPER, 0}, T.Call{P.CALL_ALLOC, 4194304},
-      T.Call{P.CALL_ALLOC, 256}, T.Call{P.CALL_SETUP_RING, 0}]))
+      T.Call{P.CALL_IMPORT, 4}, T.Call{P.CALL_IMPORT, 5}, T.Call{6, 0}, T.Call{P.CALL_ALLOC, 4194304},
+      T.Call{P.CALL_ALLOC, 256}, T.Call{8, 0}]))
     lrow("amd_init_imports", T.Tr.args(P.CALL_IMPORT(), P.Tr.calls(d)))
     lrow("amd_init_allocs", T.Tr.args(P.CALL_ALLOC(), P.Tr.calls(d)))
     urow("amd_init_nimports", T.Tr.count(P.CALL_IMPORT(), P.Tr.calls(d)))
-    urow("amd_init_nsuper", T.Tr.count(P.CALL_SUPER(), P.Tr.calls(d)))
+    urow("amd_init_nsuper", T.Tr.count(6, P.Tr.calls(d)))
     urow("amd_init_nselect", T.Tr.count(P.CALL_SELECT(), P.Tr.calls(d)))
     urow("amd_init_nopen", T.Tr.count(P.CALL_OPEN(), P.Tr.calls(d)))
     # the MATCHER PINS ITSELF, because the order row above depends on it being a

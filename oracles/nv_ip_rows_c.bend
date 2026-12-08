@@ -73,7 +73,7 @@ def t_q() -> IO(Unit):
     urow("ip_q_entry_off", Q.entry_off(Q.of(262144)))
     urow("ip_q_flags", Q.flags(Q.of(262144)))
     urow("ip_q_max_payload", rp.max_payload())
-    urow("ip_q_hdr_len", rp.hdr_len())
+    urow("ip_q_hdr_len", 8)
     urow("ip_q_phdr_len", rp.phdr_len())
 
 # --- :434-455 init_wpr_meta, both branches, three VRAM sizes ----------

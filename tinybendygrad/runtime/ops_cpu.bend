@@ -37,24 +37,11 @@ def cn_walk(n: Nat, ks: List<&2, U32>, +off: U32, acc: List<&2, U32>) -> List<&2
 
 # `layout_args`' offsets and `ops_cpu.py:70`'s val slots are the SAME walk, and
 # ops_cpu.py:16, `MAP_JIT = 0x0800`, with the NOTE that Python 3.13 adds it to
-def cpu.map_jit() -> U32: 2048
-
 # ops_cpu.py:40, `mmap.MAP_ANON|mmap.MAP_PRIVATE|(MAP_JIT if OSX else 0)`.
-def cpu.map_anon() -> U32: 4096
-def cpu.map_private() -> U32: 2
-
 # ops_cpu.py:54, `libc.MS_SYNC | libc.MS_INVALIDATE` == 4|2.
-def cpu.ms_flags() -> U32: 6
-
 # ops_cpu.py:78, the MEM_RELEASE flag in the VirtualFree call: 0x8000.
-def cpu.mem_release() -> U32: 32768
-
 # ops_cpu.py:19, `DLL('m', 'm')`. The second name is a constant and the first is
-def cpu.lib_m() -> String: "m"
-
 # THE BUG, MEASURED. ops_cpu.py:21 builds the loader's search set as
-
-def cpu.lib_objc() -> String: "/usr/lib/libobjc.dylib"
 
 # ops_cpu.py:19, `'System' if OSX else 'kernel' if WIN else 'gcc_s'`. The two
 def cpu.rt_lib_name.os(win: Bool) -> String: Bool.pick(String, win, "kernel", "gcc_s")
@@ -63,7 +50,7 @@ def cpu.rt_lib_name(osx: Bool, win: Bool) -> String:
   Bool.pick(String, osx, "System", cpu.rt_lib_name.os(win))
 
 def cpu.link_libs(osx: Bool, win: Bool) -> List<&2, String>:
-  [cpu.lib_m(), cpu.rt_lib_name(osx, win), cpu.lib_objc()]
+  ["m", cpu.rt_lib_name(osx, win), "/usr/lib/libobjc.dylib"]
 
 # ops_cpu.py:91, `{'amd64':'x86_64', 'aarch64':'arm64'}.get(m, m) + ",native"`.
 type Ca is Data:
@@ -125,18 +112,12 @@ def cpu.renderers() -> List<&2, Cr>:
   [Cr{1, "ClangRenderer"}, Cr{2, "CPULLVMRenderer"}, Cr{3, "LVPRenderer"}, Cr{4, "X86Renderer"}]
 
 # ops_cpu.py:68, `props={"copy": 0}` -- the CPU has no copy queue, so a staging copy is a
-def cpu.copy_prop() -> U32: 0
-
 def CALL_MEMMOVE() -> U32: 5
 # :40 mmap, :41 mv_address, :44 the write, :56 CFUNCTYPE.
 def CALL_MMAP() -> U32: 13
 # :63 the remote RPC/POST pair, :65 the cpu_profile enter, :72 the call itself.
-def CALL_PROFILE() -> U32: 19
-def CALL_FXN_LVP() -> U32: 20
 def CALL_FXN() -> U32: 21
 # :78 VirtualFree, :95 the remote PING.
-def CALL_VIRTUAL_FREE() -> U32: 22
-def CALL_PING() -> U32: 23
 # ops_null.py:61 the EMULATE assert. It is the only call in either file whose
 # `ops_null.py:61`'s `assert emu == ""` refusing to build a device -- and the
 
@@ -225,16 +206,13 @@ def prog.remote.at(lvp: Bool, p: Prog) -> Prog:
            Tr.emit(3, liblen, t)}
 
 # ops_cpu.py:28, `PAGE_EXECUTE_READWRITE, MEM_COMMIT, MEM_RESERVE = 0x40,
-def cpu.page_xrw() -> U32: 64
-def cpu.mem_commit() -> U32: 4096
-def cpu.mem_reserve() -> U32: 8192
-def cpu.wr_flags() -> U32: U32.or(U32.or(cpu.page_xrw(), cpu.mem_commit()), cpu.mem_reserve())
+def cpu.wr_flags() -> U32: U32.or(U32.or(64, 4096), 8192)
 
 # ops_cpu.py:40 -- `mmap.mmap(-1, len(obj.lib), MAP_ANON|MAP_PRIVATE|(MAP_JIT
 def cpu.map_flags(osx: Bool) -> U32:
   Bool.pick(U32, osx,
-    U32.or(U32.or(cpu.map_anon(), cpu.map_jit()), cpu.map_private()),
-    U32.or(cpu.map_anon(), cpu.map_private()))
+    U32.or(U32.or(4096, 2048), 2),
+    U32.or(4096, 2))
 
 # ops_cpu.py:41 -- `self.addr = mv_address(self.mem)`. `mv_address` is
 def prog.mmap(p: Prog) -> Prog:
@@ -273,7 +251,7 @@ def prog.write(+p: Prog) -> Prog: prog.at(p, Prog.addr(p), 15, Prog.liblen(p))
 def prog.cache.at(rt: Bool, +addr: U32, +p: Prog) -> Prog:
   match rt:
     case True{}: prog.at(p, addr, 9, addr)
-    case False{}: prog.at(p, addr, 10, cpu.ms_flags())
+    case False{}: prog.at(p, addr, 10, 6)
 
 # ops_cpu.py:56 -- `ctypes.CFUNCTYPE(None, ctypes.c_void_p)(self.addr) if self.lvp
 def prog.fxn.at(lvp: Bool, +p: Prog) -> Prog:
@@ -313,10 +291,10 @@ def prog.remote_tag(wait: Bool) -> U32:
 def prog.call.remote(+p: Prog, nbufs: U32, nvals: U32, wait: Bool) -> Prog:
   prog.at(p, Prog.addr(p), prog.remote_tag(wait), prog.nargs(nbufs, nvals))
 
-def prog.profile(+p: Prog) -> Prog: prog.at(p, Prog.addr(p), CALL_PROFILE(), 0)
+def prog.profile(+p: Prog) -> Prog: prog.at(p, Prog.addr(p), 19, 0)
 
 def prog.fxn.lvp(+p: Prog, nbufs: U32, nvals: U32) -> Prog:
-  prog.at(p, Prog.addr(p), CALL_FXN_LVP(), lvp.size(nbufs, nvals))
+  prog.at(p, Prog.addr(p), 20, lvp.size(nbufs, nvals))
 
 def prog.fxn.plain(+p: Prog, nbufs: U32, nvals: U32) -> Prog:
   prog.at(p, Prog.addr(p), CALL_FXN(), prog.nargs(nbufs, nvals))
@@ -334,7 +312,7 @@ def prog.call.at(+p: Prog, nbufs: U32, nvals: U32, wait: Bool, remote: Bool) -> 
 
 def prog.del.at(remote: Bool, win: Bool, +p: Prog) -> Prog:
   match remote win:
-    case False{} True{} : prog.at(p, 0, CALL_VIRTUAL_FREE(), cpu.mem_release())
+    case False{} True{} : prog.at(p, 0, 22, 32768)
     case _ _            : p
 
 # ops_cpu.py:80-96 -- `CPUDevice`, and it is the SMALLEST device in tinygrad:
@@ -386,7 +364,7 @@ def cpu.synchronize.at(remote: Bool, +c: Cpu) -> Cpu:
   match remote:
     case True{}:
       Cpu{Cpu.dev(c), Cpu.arch(c), Cpu.remote(c), Cpu.peer(c), Cpu.renders(c),
-          Cpu.dev_id(c), Tr.emit(CALL_PING(), 0, Cpu.t(c))}
+          Cpu.dev_id(c), Tr.emit(23, 0, Cpu.t(c))}
     case False{}: c
 
 

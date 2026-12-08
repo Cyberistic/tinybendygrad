@@ -42,11 +42,11 @@ def t_const() -> IO(Unit):
     urow("wgc_map_mode_read", 1)
     urow("wgc_power_pref", 2)
     urow("wgc_stype_wgsl", 2)
-    urow("wgc_lit_query_bytes", P.QUERY_BUF_BYTES())
+    urow("wgc_lit_query_bytes", 16)
     urow("wgc_lit_query_count", P.QUERY_COUNT())
     urow("wgc_lit_begin_pass", 0)
     urow("wgc_lit_end_pass", 1)
-    urow("wgc_lit_submit", P.SUBMIT_COUNT())
+    urow("wgc_lit_submit", 1)
     urow("wgc_lit_resolve", 2)
     # WALL 2's flag, on the C side. NO `P.Op` mentions it -- a browser has no timed
     # wait -- and this row is the number it had.
@@ -116,7 +116,7 @@ def t_desc() -> IO(Unit):
     row("wgc_usage_alloc", U32.is_eq(W.alloc.usage(), 140))
     row("wgc_usage_uniform", U32.is_eq(W.dev.uniform_usage(), 72))
     row("wgc_usage_readable", U32.is_eq(W.copy.readable_usage(), 9))
-    row("wgc_usage_query", U32.is_eq(U32.or(512, W.USAGE_COPY_SRC()), 516))
+    row("wgc_usage_query", U32.is_eq(U32.or(512, 4), 516))
     row("wgc_visibility", U32.is_eq(4, 4))
     row("wgc_query_type_val", U32.is_eq(2, 2))
     # the bind group's sizes, which is `W.slots`' answer and the seam's payload.

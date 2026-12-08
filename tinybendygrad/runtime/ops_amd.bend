@@ -7,19 +7,10 @@ import ./support/trace.bend as T
 
 # ops_amd.py:36, "based on a comment in nvd.h".
 # :37-39. The three `WAIT_REG_MEM_FUNCTION_*`.
-def WAIT_REG_MEM_FUNCTION_GEQ() -> U32: 5
-def HSA_PACKET_HEADER_TYPE() -> U32: 0
 # `hsa.AMD_KERNEL_CODE_PROPERTIES_*`. The two bits :553 and :560 read.
 # `hsa.amd_queue_t`, :929-930. `AMD_QUEUE_PROPERTIES_IS_PTR64 | ENABLE_PROFILING`.
-def PKT_TAIL() -> U32: 16
 def DESC_BYTES() -> U32: 64
-# :556, `rsrc1 | ((1<<20) if dev.target[0]==11 else 0)` -- priv=1 for cwsr.
-# :557, `rsrc2 | (lds<<15)`.
-# :557, `wave32=bool(kernel_code_properties & 1024)`.
-# :883/:996, `mmap.PAGESIZE`.
-def PAGESIZE() -> U32: 4096
 # :976-977, the scratch alignment ladder, keyed on `target[0] != 9`.
-def LANES_PER_WAVE() -> U32: 64
 # :974/:990, the floor on a private segment.
 # :951-952, the four per-CU sizes in `wg_data_size`.
 # :956, the ring size, and :957 the eop buffer.
@@ -32,7 +23,6 @@ def RTALLOC_HOST() -> U32: U32.shln(64, 20n)
 # :99, `wgp << 2 | (instance or 0)`.
 # :378, the three architected SGPRs of a private segment.
 # :891, `ctx.queue_buffer(b.tag)` and :944's allow-list, in Python's order.
-def QF_RING() -> U32: 0
 # the four device-call kinds the trace carries, as a Tag per class
 def IFACE_KFD() -> U32: 0
 def IFACE_PCI() -> U32: 1
@@ -344,18 +334,18 @@ def scr_align(t0: U32) -> U32:
 def scr_floor(ps: U32) -> U32: U32.max(ps, 128)
 
 def scr_per_thread(ps: U32, t0: U32) -> U32:
-  H.round_up_u32(scr_floor(ps), U32.div(scr_align(t0), LANES_PER_WAVE()))
+  H.round_up_u32(scr_floor(ps), U32.div(scr_align(t0), 64))
 
 # :979, `size_per_xcc = size_per_thread * 64 * max_slots * cu_cnt`.
 def scr_per_xcc(spt: U32, slots: U32, cu: U32) -> U32:
-  U32.mul(U32.mul(U32.mul(spt, LANES_PER_WAVE()), slots), cu)
+  U32.mul(U32.mul(U32.mul(spt, 64), slots), cu)
 
 def scr_max_waves(cu: U32, slots: U32, xccs: U32) -> U32:
   U32.mul(U32.mul(cu, slots), xccs)
 
 # :983, `wave_scratch = ceildiv(64 * size_per_thread, mem_alignment)`.
 def scr_wave_scratch(spt: U32, t0: U32) -> U32:
-  H.ceildiv_u32(U32.mul(LANES_PER_WAVE(), spt), scr_align(t0))
+  H.ceildiv_u32(U32.mul(64, spt), scr_align(t0))
 
 def scr_num_waves(spx: U32, wsc: U32, +t0: U32, se: U32) -> U32:
   U32.div(U32.div(spx, U32.mul(wsc, scr_align(t0))), Bool.pick(U32, U32.is_eq(t0, 9), 1, se))
@@ -432,20 +422,15 @@ def sq_hi(+m: Mk) -> U32: U32.shln(U32.and(U32.shln(Mk.cm(m), 16n), Mk.sm(m)), 1
 
 def CALL_SELECT() -> U32: 0
 def CALL_OPEN() -> U32: 1
-def CALL_GET_VERSION() -> U32: 2
-def CALL_ACQUIRE_VM() -> U32: 3
-def CALL_RUNTIME_ENABLE() -> U32: 4
 def CALL_IMPORT() -> U32: 5
-def CALL_SUPER() -> U32: 6
 def CALL_ALLOC() -> U32: 7
-def CALL_SETUP_RING() -> U32: 8
 def CALL_FINI() -> U32: 9
 
 # the first five, before the arch is even known.
 def dev.head(t: Tr, iface: U32) -> Tr:
   Tr.emit(CALL_SELECT(), iface, Tr.emit(CALL_OPEN(), 0,
-    Tr.emit(CALL_GET_VERSION(), 0, Tr.emit(CALL_ACQUIRE_VM(), 0,
-    Tr.emit(CALL_RUNTIME_ENABLE(), 0, t)))))
+    Tr.emit(2, 0, Tr.emit(3, 0,
+    Tr.emit(4, 0, t)))))
 
 def dev.imports.go(n: Nat, +id: U32, acc: Tr) -> Tr:
   match n:
@@ -455,5 +440,5 @@ def dev.imports.go(n: Nat, +id: U32, acc: Tr) -> Tr:
 def dev.imports(t: Tr) -> Tr: dev.imports.go(U32.to_nat(6), 0, t)
 
 def dev.tail(t: Tr, ring: U32, gart: U32) -> Tr:
-  Tr.emit(CALL_SETUP_RING(), 0, Tr.emit(CALL_ALLOC(), gart,
-    Tr.emit(CALL_ALLOC(), ring, Tr.emit(CALL_SUPER(), 0, t))))
+  Tr.emit(8, 0, Tr.emit(CALL_ALLOC(), gart,
+    Tr.emit(CALL_ALLOC(), ring, Tr.emit(6, 0, t))))

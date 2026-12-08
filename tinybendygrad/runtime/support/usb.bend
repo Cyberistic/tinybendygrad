@@ -50,11 +50,8 @@ def flds(fs: List<&2, Fld>) -> String: String.join(flds.go(fs), " ")
 # THE CONSTANTS AND THE WINDOW. `usb.py:208-229` is the whole memory map: two
 
 def HALF() -> U32: 262144          # 0x40000
-def SENTINEL_BLOCK() -> U32: 512   # the reserved block at the top of a half
-def SLOT() -> U32: 16384           # 0x4000, the slot a staged payload is aligned to
-
 # :208 `HALF, CHUNK, SLOT = 0x40000, 0x40000 - 512, 0x4000`
-def CHUNK() -> U32: U32.sub(HALF(), SENTINEL_BLOCK())
+def CHUNK() -> U32: U32.sub(HALF(), 512)
 
 
 
@@ -66,13 +63,10 @@ def CHUNK() -> U32: U32.sub(HALF(), SENTINEL_BLOCK())
 
 
 def usb_wire(+size: U32) -> U32:
-  U32.mul(U32.div(U32.add(U32.add(size, SENTINEL_BLOCK()), U32.sub(SLOT(), 1)), SLOT()), SLOT())
-
-def SENTINEL_MAGIC() -> U32: 1358954496  # 0x51000000
-def SENTINEL_MASK() -> U32: 16777215      # 0xFFFFFF
+  U32.mul(U32.div(U32.add(U32.add(size, 512), U32.sub(16384, 1)), 16384), 16384)
 
 def usb_sentinel(+g: U32) -> U32:
-  U32.or(U32.and(g, SENTINEL_MASK()), SENTINEL_MAGIC())
+  U32.or(U32.and(g, 16777215), 1358954496)
 
 type Split is Data:
   Split{full: U32, tail: U32, ranged: U32, nranges: U32}

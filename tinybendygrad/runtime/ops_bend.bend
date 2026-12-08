@@ -74,10 +74,8 @@ def N.shape(n: N) -> String:
 
 def wire_width(n: N) -> U32: N.numel(n)
 
-def N.bottom() -> N: N{"-", "-", 0, 1, "-", "", False{}, Nil{}, 0, 0, ""}
-
 def Ns.at(+us: List<&2, N>, +i: U32) -> N:
-  Maybe.default(&2, N, List.get(&2, N, us, U32.to_nat(U32.sub(i, 1))), N.bottom())
+  Maybe.default(&2, N, List.get(&2, N, us, U32.to_nat(U32.sub(i, 1))), N{"-", "-", 0, 1, "-", "", False{}, Nil{}, 0, 0, ""})
 
 # `self.src[i]`, with 0 for the IndexError Python raises on a short tuple.
 def Ns.src(+us: List<&2, N>, +i: U32, k: U32) -> U32:
@@ -388,9 +386,6 @@ def first_line(+src: String) -> String: String.join(take1(split_all(src)), "")
 def bad_head(head: String) -> String:
   "BEND packet must start with bendexec1, got '" ++ head ++ "'"
 
-def parse_bad(+src: String) -> Pkt:
-  Pkt.of(False{}, bad_head(first_line(src)), 0, Nil{})
-
 def drop_head(xs: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}:
@@ -407,7 +402,7 @@ def parse_ok(+src: String) -> Pkt:
 
 def parse(+src: String) -> Pkt:
   Bool.pick(Pkt, String.starts_with(first_line(src), "bendexec1 "),
-    parse_ok(src), parse_bad(src))
+    parse_ok(src), Pkt.of(False{}, bad_head(first_line(src)), 0, Nil{}))
 
 
 type Prog is Data:
@@ -744,11 +739,8 @@ def hexdig.chr(+v: U32) -> U32:
 
 def hex.fin(acc: List<&2, U32>) -> List<&2, U32>: acc
 
-def hex.pair(+pend: U32, +c: U32) -> U32:
-  U32.add(U32.mul(hexdig_val(pend), 16), hexdig_val(c))
-
 def hex.acc(+pend: U32, +c: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, acc, [hex.pair(pend, c)])
+  List.append(&2, U32, acc, [U32.add(U32.mul(hexdig_val(pend), 16), hexdig_val(c))])
 
 def hexdec.go(+cs: List<&2, Char>, +pend: U32, +live: Bool,
               +acc: List<&2, U32>) -> List<&2, U32>:

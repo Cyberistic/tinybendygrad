@@ -115,7 +115,7 @@ def rows.n.go(+nm: String, +off: U32, +n: Nat, +i: U32, +ws: List<&2, U32>) -> I
 
 def rows.n(+nm: String, +ws: List<&2, U32>, n: Nat) -> IO(Unit): rows.n.go(nm, 0, n, 0, ws)
 
-def cc() -> String: CC.ClangCompiler.prog_default()
+def cc() -> String: "clang"
 
 def arch() -> String: "arm64"
 

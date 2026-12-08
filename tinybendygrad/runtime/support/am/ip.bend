@@ -41,9 +41,6 @@ def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
 
 
 
-def KIQ_FENCE_OFF() -> U32: 4112
-
-
 # `clck << 16 | value` -- the shift every SMU parameter shares.
 # THE PM4 PACKET BUILDER. Type-3 header: `3 << 30 | sel << 8 | count << 16`.
 def pm4.packet3(sel: U32, count: U32) -> U32:
@@ -53,15 +50,11 @@ def pm4.packet3(sel: U32, count: U32) -> U32:
 
 def pm4.write_data(count: U32) -> U32: pm4.packet3(55, count)
 def pm4.wait_reg_mem(count: U32) -> U32: pm4.packet3(60, count)
-def pm4.wr_confirm() -> U32: U32.shln(1, 20n)
 def pm4.dst_sel(n: U32) -> U32: U32.shln(n, 8n)
-def pm4.write_confirm_sel(n: U32) -> U32: U32.or(pm4.wr_confirm(), pm4.dst_sel(n))
-def pm4.wait_fn_eq() -> U32: 3
-
-
+def pm4.write_confirm_sel(n: U32) -> U32: U32.or(U32.shln(1, 20n), pm4.dst_sel(n))
 # :110's `data64_le(kiq_va+base+0x1010)`, and :111's ring wrap.
 def kiq.pkt.addr(kiq_va: U32, base: U32) -> H.I64:
-  H.i64_of_hi_lo(0, U32.add(U32.add(kiq_va, base), KIQ_FENCE_OFF()))
+  H.i64_of_hi_lo(0, U32.add(U32.add(kiq_va, base), 4112))
 def kiq.pkt.wr(kiq_va: U32, base: U32) -> U32: H.data64_lo(H.data64(kiq.pkt.addr(kiq_va, base)))
 def kiq.pkt.wr_hi(kiq_va: U32, base: U32) -> U32: H.data64_hi(H.data64(kiq.pkt.addr(kiq_va, base)))
 
@@ -76,7 +69,7 @@ def kiq.pkt.tail(+wait_hdr: U32, +wait_fn: U32, +ack_addr: U32, +z: U32,
 def kiq.pkt(+req_addr: U32, +ack_addr: U32, +vmid: U32, +req: U32,
             +kiq_va: U32, +base: U32, +wptr: U32) -> List<&2, U32>:
   List.append(&2, U32, kiq.pkt.head(req_addr, req), kiq.pkt.tail(pm4.wait_reg_mem(5),
-    pm4.wait_fn_eq(), ack_addr, 0, U32.shln(1, U32.to_nat(vmid)),
+    3, ack_addr, 0, U32.shln(1, U32.to_nat(vmid)),
     U32.shln(1, U32.to_nat(vmid)), 32, pm4.write_data(3), pm4.write_confirm_sel(5),
     kiq.pkt.wr(kiq_va, base), kiq.pkt.wr_hi(kiq_va, base), U32.add(wptr, 1)))
 

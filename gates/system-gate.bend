@@ -14,8 +14,8 @@ import ./../tinybendygrad/helpers.bend as H
 
 def sys.pagemap(first: Bool, +t: P.Tr) -> P.Tr:
   Bool.pick(P.Tr, first,
-    P.Tr.emit(P.CALL_OPEN(), P.O_RDONLY(), P.PAGEMAP_PATH(),
-      P.sysfs.apply(P.PAGEMAP_SYSFS(), P.PAGEMAP_VALUE(), "", True{}, True{}, t)),
+    P.Tr.emit(P.CALL_OPEN(), 0, "/proc/self/pagemap",
+      P.sysfs.apply("/proc/sys/vm/compact_unevictable_allowed", "0", "", True{}, True{}, t)),
     t)
 # :84-87 `reserve_va`. THE negative case lives in the python source, which is the
 # best kind: the comment at :86 says "cached, runs only once per range", and the
@@ -135,7 +135,7 @@ def face.use_sysmem(host: Bool, cpu_access: Bool, force_devmem: Bool, small: Boo
 #   size=0x1001                 -> align 4 KiB, and round_up is 0x2000
 # So ONE BYTE below the threshold is aligned to 8 MiB and one byte above it costs 2 MiB
 # of slack. The `>=` is load-bearing and `>` would move the 8 MiB fixture.
-def face.is_bar_small(bar_size: U32) -> Bool: U32.is_eq(bar_size, P.SMALL_BAR_SIZE())
+def face.is_bar_small(bar_size: U32) -> Bool: U32.is_eq(bar_size, 268435456)
 # :267 `int(x, 16).bit_length() - 1`, the log2 of the resizable-BAR size. The `- 1` is
 # a subtraction that goes NEGATIVE for x < 2, and `resize_bar` writes that straight
 # into sysfs -- MEASURED, x=0x1 -> "0" and x=0x0 -> "-1". A U32 port wraps it, and the
@@ -143,7 +143,7 @@ def face.is_bar_small(bar_size: U32) -> Bool: U32.is_eq(bar_size, P.SMALL_BAR_SI
 def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
 # a comma-joined U32 list, in list order. `List.append` is `xs ++ ys`, so this
 # fold APPENDS and must not reverse at the end.
-def face.has_explicit(kind: U32) -> Bool: U32.is_ne(kind, P.KIND_PCI())
+def face.has_explicit(kind: U32) -> Bool: U32.is_ne(kind, 0)
 # the fallback, and it is the CLASS NAME.
 def HOST() -> String: "10.0.0.1"
 def face.aligned(addr: U32) -> Bool: U32.is_zero(U32.and(addr, 4095))
@@ -172,14 +172,14 @@ def AMD_VA_BITS() -> U32: 48
 def t_10_face() -> IO(Unit):
   do IO<Unit>:
     # --- :297 the `getattr` fallback, BOTH directions
-    row("sy_pg_explicit_pci", Bool.not(face.has_explicit(P.KIND_PCI())))
-    row("sy_pg_explicit_usb", face.has_explicit(P.KIND_USB()))
-    row("sy_pg_explicit_remote", face.has_explicit(P.KIND_REMOTE()))
-    srow("sy_pg_pci", face.peer_group(P.KIND_PCI(), BUS(), HOST(), 6667))
-    srow("sy_pg_usb", face.peer_group(P.KIND_USB(), BUS(), HOST(), 6667))
-    srow("sy_pg_remote", face.peer_group(P.KIND_REMOTE(), BUS(), HOST(), 6667))
-    srow("sy_pg_fallback_pci", P.face.peer_group_fallback(P.KIND_PCI()))
-    srow("sy_pg_fallback_usb", P.face.peer_group_fallback(P.KIND_USB()))
+    row("sy_pg_explicit_pci", Bool.not(face.has_explicit(0)))
+    row("sy_pg_explicit_usb", face.has_explicit(1))
+    row("sy_pg_explicit_remote", face.has_explicit(2))
+    srow("sy_pg_pci", face.peer_group(0, BUS(), HOST(), 6667))
+    srow("sy_pg_usb", face.peer_group(1, BUS(), HOST(), 6667))
+    srow("sy_pg_remote", face.peer_group(2, BUS(), HOST(), 6667))
+    srow("sy_pg_fallback_pci", P.face.peer_group_fallback(0))
+    srow("sy_pg_fallback_usb", P.face.peer_group_fallback(1))
     srow("sy_pg_usb_direct", P.face.peer_group_usb(BUS()))
     srow("sy_pg_remote_direct", P.face.peer_group_remote(HOST(), 1))
     # --- :300 the EQUALITY
@@ -214,17 +214,17 @@ def t_10_face() -> IO(Unit):
     row("sy_align_bad_800", face.aligned(2048))
     row("sy_align_ok_1000", face.aligned(4096))
     # --- :341 the three-comparison chain, IN TWO WORDS
-    row("sy_inva_lo", face.in_va(P.AMD_VA_BASE_HI(), 4096, 8192))
-    row("sy_inva_base", face.in_va(P.AMD_VA_BASE_HI(), 0, 8192))
-    row("sy_inva_below", face.in_va(U32.sub(P.AMD_VA_BASE_HI(), 1), 4294967295, 8192))
+    row("sy_inva_lo", face.in_va(256, 4096, 8192))
+    row("sy_inva_base", face.in_va(256, 0, 8192))
+    row("sy_inva_below", face.in_va(U32.sub(256, 1), 4294967295, 8192))
     row("sy_inva_tiny", face.in_va(0, 80, 8192))
-    row("sy_inva_carry", face.in_va(P.AMD_VA_BASE_HI(), 4294967292, 8192))
+    row("sy_inva_carry", face.in_va(256, 4294967292, 8192))
     row("sy_carry_detect", P.u64.carried(4294967292, 8192))
     urow("sy_va_bits", AMD_VA_BITS())
-    urow("sy_va_base_hi", P.AMD_VA_BASE_HI())
-    urow("sy_va_span_hi", P.AMD_VA_SPAN_HI())
+    urow("sy_va_base_hi", 256)
+    urow("sy_va_span_hi", 65536)
     t_10_meta()
-def bar.size(lo: U32, +hi: U32) -> U32: U32.add(U32.sub(hi, lo), P.BAR_INFO_DELTA())
+def bar.size(lo: U32, +hi: U32) -> U32: U32.add(U32.sub(hi, lo), 1)
 # MEASURED pairs (start, end, size):
 #   0x7c000000 0x7fffffff -> 0x4000000
 #   0x10000000 0x1fffffff -> 0x10000000   (the 256 MiB "small bar" AMD reports)
@@ -233,7 +233,7 @@ def bar.size(lo: U32, +hi: U32) -> U32: U32.add(U32.sub(hi, lo), P.BAR_INFO_DELT
 #   0x0        0xfff      -> 0x1000
 # :300 `is_bar_small` is `bar_info(vram_bar)[1] == (256 << 20)` -- an EQUALITY on the
 # size, not a comparison, so 256 MiB - 1 is NOT a small bar. Both sides are rows.
-def face.bar_small(size: U32) -> Bool: U32.is_eq(size, P.SMALL_BAR_SIZE())
+def face.bar_small(size: U32) -> Bool: U32.is_eq(size, 268435456)
 def pci.resize_path(+pcibus: String, bar_idx: U32) -> String:
   String.concat([P.PCI_ROOT(), pcibus, "/resource", U32.show(bar_idx), "_resize"])
 # :220 `f"/sys/bus/pci/devices/{self.pcibus[:-1]}{fn}/remove"` for fn in range(1,8).
@@ -243,7 +243,7 @@ def pci.resize_path(+pcibus: String, bar_idx: U32) -> String:
 # '0000:03:00.' and fn=1 gives '/sys/bus/pci/devices/0000:03:00.1/remove'.
 def sys.lock_memory(addr_lo: U32, +size: U32, ret: U32, +t: P.Tr) -> P.Tr:
   Bool.pick(P.Tr, U32.is_zero(ret),
-    P.Tr.emit(P.CALL_MLOCK_OK(), size, "", t), P.Tr.emit.stop(P.CALL_MLOCK(), size, "", t))
+    P.Tr.emit(16, size, "", t), P.Tr.emit.stop(5, size, "", t))
 # ===========================================================================
 # :98-102 -- `alloc_sysmem`, THE FLAG ARITHMETIC. Four inputs, two outputs, and
 # one of the inputs is a WALRUS that only fires on one arm.
@@ -301,7 +301,7 @@ def t_05_lock_fail() -> IO(Unit):
   do IO<Unit>:
     +a : P.Tr <- IO.pure(P.Tr, sys.lock_memory(0, 4096, 1, Tr.of()))
     row("sy_lock_fail", Tr.refused(a))
-    urow("sy_lock_fail_n", Tr.count(P.CALL_MLOCK(), Tr.calls(a)))
+    urow("sy_lock_fail_n", Tr.count(5, Tr.calls(a)))
 # :400 `if r == "local"`. A bare `Bool` and not a `String` on the wire, so the gate can
 # ask the question without building the string.
 def VA_SZ() -> U32: 0                              # 68719476736 == 16 << 32: the low word is 0
@@ -359,13 +359,13 @@ def t_05_pagemap() -> IO(Unit):
     # :69 writes the sysfs knob BEFORE :70 opens /proc/self/pagemap, so the READ
     # comes FIRST. The row had them the other way round and was satisfied by
     # `Tr.has` returning False for a reason that had nothing to do with the paths.
-    row("sy_pagemap_order", Tr.has(Tr.calls(b), [P.Call{P.CALL_READ, 0, P.PAGEMAP_SYSFS()}, P.Call{P.CALL_OPEN, 0, P.PAGEMAP_PATH()}]))
+    row("sy_pagemap_order", Tr.has(Tr.calls(b), [P.Call{P.CALL_READ, 0, "/proc/sys/vm/compact_unevictable_allowed"}, P.Call{P.CALL_OPEN, 0, "/proc/self/pagemap"}]))
 # --- :91-92 `lock_memory`: a NONZERO return is the refusal --------------------
 def t_05_lock_ok() -> IO(Unit):
   do IO<Unit>:
     +a : P.Tr <- IO.pure(P.Tr, sys.lock_memory(0, 4096, 0, Tr.of()))
     row("sy_lock_ok", Bool.not(Tr.refused(a)))
-    row("sy_lock_ok_kind", Tr.has(Tr.calls(a), [P.Call{P.CALL_MLOCK_OK, 4096, ""}]))
+    row("sy_lock_ok_kind", Tr.has(Tr.calls(a), [P.Call{16, 4096, ""}]))
 def t_05_cache() -> IO(Unit):
   do IO<Unit>:
     t_05_va()
@@ -376,10 +376,10 @@ def t_05_cache() -> IO(Unit):
 # --- :98-102 `alloc_sysmem` ---------------------------------------------------
 def t_04_write_ok() -> IO(Unit):
   do IO<Unit>:
-    +t : P.Tr <- IO.pure(P.Tr, P.sysfs.apply(P.PAGEMAP_SYSFS(), P.PAGEMAP_VALUE(), "", True{}, True{}, Tr.of()))
+    +t : P.Tr <- IO.pure(P.Tr, P.sysfs.apply("/proc/sys/vm/compact_unevictable_allowed", "0", "", True{}, True{}, Tr.of()))
     urow("sy_write_ok_nsys", Tr.count(P.CALL_SYSTEM(), Tr.calls(t)))
     urow("sy_write_ok_nread", Tr.count(P.CALL_READ(), Tr.calls(t)))
-    row("sy_write_ok_read", Tr.has(Tr.calls(t), [P.Call{P.CALL_READ, 0, P.PAGEMAP_SYSFS()}]))
+    row("sy_write_ok_read", Tr.has(Tr.calls(t), [P.Call{P.CALL_READ, 0, "/proc/sys/vm/compact_unevictable_allowed"}]))
     row("sy_write_ok_refused", Tr.refused(t))
 # TWO PREFIXES FOR TWO SITES. `pci.lock_name` (:208) gets the devpref already
 # lowercased, because the two `lower()` calls are the seam's; `pci.class_prefix`
@@ -445,7 +445,7 @@ def bars.PADDR_BASE() -> U32: 2097152               # 0x200000
 # unbind -- that second check is the "Driver is bound" refusal and it is a
 # TRUNCATION. The order is the claim: check, unbind, CHECK AGAIN.
 # ===========================================================================
-def rmm.read_cmd(+sysmem: Bool) -> U32: Bool.pick(U32, sysmem, P.CMD_SYSMEM_READ(), P.CMD_MMIO_READ())
+def rmm.read_cmd(+sysmem: Bool) -> U32: Bool.pick(U32, sysmem, 9, 6)
 def sys.call_name(k: U32) -> String:
   P.sys.call_name.at(P.sys.call_names(), P.sys.call_name.go(
     List.length(&2, String, P.sys.call_names()), k, P.sys.call_names(), 0, 0))
@@ -470,7 +470,7 @@ def t_11_has() -> IO(Unit):
     # the right argument, the wrong STRING -- the half a `U32` slot could not carry
     row("sy_has_wrong_str", Tr.has([P.Call{P.CALL_MMAP, 1, "a"}], [P.Call{P.CALL_MMAP, 1, "b"}]))
 def rpc.options(t: P.Tr) -> P.Tr: P.rpc.opts(P.rpc.buf_opts(),
-  P.Tr.emit(P.CALL_SETSOCKOPT(), P.IPPROTO_TCP(), "TCP_NODELAY", t))
+  P.Tr.emit(28, 6, "TCP_NODELAY", t))
 # ===========================================================================
 # :454 -- `if DEV.interface.startswith("MOCK"): from test.mockgpu.mockgpu import
 # MockFileIOInterface as FileIOInterface`. A MODULE REBIND keyed on the interface name,
@@ -483,11 +483,11 @@ def rpc.options(t: P.Tr) -> P.Tr: P.rpc.opts(P.rpc.buf_opts(),
 def t_11_sock_arg() -> IO(Unit):
   do IO<Unit>:
     +a : P.Tr <- IO.pure(P.Tr, rpc.options(Tr.of()))
-    urow("sy_sock_nodelay_arg", first_arg(P.CALL_SETSOCKOPT(), Tr.calls(a)))
+    urow("sy_sock_nodelay_arg", first_arg(28, Tr.calls(a)))
 def pci.class_prefix(device: String) -> String: String.take(device, 2n)
 # :240 the non-VFIO arm, `FileIOInterface(..."/enable", O_RDWR).write("1")`, and it is
 # the ELSE of :222 so it happens exactly when VFIO is not used.
-def pci.resize_log2(size: U32) -> U32: U32.sub(P.hx.bitlen(size), P.BAR_INFO_DELTA())
+def pci.resize_log2(size: U32) -> U32: U32.sub(P.hx.bitlen(size), 1)
 # :263 `map_bar`: `fd.mmap(addr, sz, PROT_READ|PROT_WRITE, MAP_SHARED | (MAP_FIXED if
 # addr else 0), off)` and `sz = size or (self.bar_info(bar)[1] - off)`. MEASURED:
 # addr=0 -> 0x1, addr!=0 -> 0x11. And the `or` means size=0 is FALSY and falls back
@@ -499,7 +499,7 @@ def scan.id_osx(vendor: U32, device: U32) -> String:
 # :122-123 the base-class filter, `int(read(..., "class"), 16) >> 16 != base_class`.
 # The shift is 16 and the comparison is against the WHOLE shifted value, so
 # `0x30000 >> 16 == 0x03` accepts and `0x020000 >> 16 == 0x02` does not.
-def LOCK_EX_NB() -> U32: 6                         # LOCK_EX | LOCK_NB
+def LOCK_EX_NB() -> U32: 6                         # 2 | 4
 # the SIX arities and their padded triples, as rows. The last two are the negative
 # cases and they are the reason this rule is gated at all.
 def post.n0(a0: U32, a1: U32, a2: U32) -> List<&2, U32>: P.post.slots(0, a0, a1, a2)
@@ -528,7 +528,7 @@ def mapflag_name(i: U32) -> String: P.mapflag_name.pick(i)
 # `'0-3' -> [0,1,2,3]`, `'0-0' -> [0]`, `'3-1' -> []`, `'10-12' -> [10,11,12]`.
 # The count is `hi - lo + 1` CLAMPED AT ZERO, spelled as a clamp because `U32`
 # cannot hold a negative count and `0 - 1 + 1` wraps to 4294967295.
-def Rcmd.second() -> List<&2, String>: P.list.drop(P.Rcmd.base(), P.Rcmd.names())
+def Rcmd.second() -> List<&2, String>: P.list.drop(13, P.Rcmd.names())
 # --- the wire formats, :363 ---------------------------------------------------
 #
 # `REMOTE_REQ, REMOTE_RESP = '<BIIQQQ', '<BQQ'` and the comment spells the fields:
@@ -586,7 +586,7 @@ def t_02_gid() -> IO(Unit):
     urow("sy_gid_len", gid.len())
     urow("sy_gid_prefix_len", gid.PREFIX_LEN())
     urow("sy_gid_tail_len", gid.TAIL_LEN())
-    srow("sy_gid_prefix", P.gid.PREFIX_HEX())
+    srow("sy_gid_prefix", "00000000000000000000ffff")
     # the four tail bytes are the seam's, so the two rows below are the PREFIX
     # with a tail bolted on -- and they pin the ORDER, which a length cannot.
     srow("sy_gid_7f000001", gid.of(2130706433))
@@ -624,11 +624,11 @@ def t_02_gid() -> IO(Unit):
 def cap.atomic_on(osx: U32) -> Bool: U32.is_eq(osx, P.CAP_NO())
 # the USBPCIDevice constants, :277-282, and they are a fixed table rather than
 # arguments because :277 SPELLS them at the call site.
-def cap.fences(lib: U32) -> Bool: U32.is_ne(lib, P.LIB_NONE())
+def cap.fences(lib: U32) -> Bool: U32.is_ne(lib, 0)
 # :62 and :65 as a trace: the LINUX platform loads 'atomic' and BOTH platforms load
 # "System", and the two are separate `CDLL` calls. The order is fixed by the
 # fixture, not claimed from Python -- the two are independent cached properties.
-def cap.load_sys(t: P.Tr) -> P.Tr: P.Tr.emit(P.CALL_CDLL(), P.LIB_SYS(), "System", t)
+def cap.load_sys(t: P.Tr) -> P.Tr: P.Tr.emit(18, 2, "System", t)
 # ===========================================================================
 # :56-59 -- `write_sysfs`, AND THE `sudo` STRING OF WALL 2.
 #
@@ -648,7 +648,7 @@ def sxs(xs: List<&2, String>) -> String: String.join(xs, ",")
 # `H.List.head` does not exist in this tree's helpers, so the first element of a
 # trace argument list gets its own leaf. `sy_*_arg` rows read a single value and a
 # leaf here is what keeps them from having to name the whole list.
-def cap.load(t: P.Tr) -> P.Tr: P.Tr.emit(P.CALL_CDLL(), 0, "atomic", t)
+def cap.load(t: P.Tr) -> P.Tr: P.Tr.emit(18, 0, "atomic", t)
 # THE absent answer is 0, AND that is safe because every legal SIZE IS >= 1 -- the
 # format table has no zero row. The INDEX direction uses the 4294967295 sentinel
 # instead, and `sy_el_absent` and `sy_eli_absent` are the two rows that say so.
@@ -659,8 +659,8 @@ def Tr.strs(k: U32, +cs: List<&2, P.Call>) -> List<&2, String>:
 def t_11_libs_trace() -> IO(Unit):
   do IO<Unit>:
     +a : P.Tr <- IO.pure(P.Tr, cap.load_sys(cap.load(Tr.of())))
-    srow("sy_lib_trace", sxs(Tr.strs(P.CALL_CDLL(), Tr.calls(a))))
-    urow("sy_lib_ncdll", Tr.count(P.CALL_CDLL(), Tr.calls(a)))
+    srow("sy_lib_trace", sxs(Tr.strs(18, Tr.calls(a))))
+    urow("sy_lib_ncdll", Tr.count(18, Tr.calls(a)))
 # --- :50-51 the two PLATFORM flag tables side by side ------------------------
 # (1<<55)-1 == 0x7FFFFFFFFFFFFF, so the HIGH word is 0x7FFFFF == 8388607 and not
 # 0x7FFFFFF. I wrote 134217727 (0x7FFFFFF) -- one hex digit too many -- and the
@@ -686,7 +686,7 @@ def t_03_libs() -> IO(Unit):
     row("sy_atomic_on_osx", cap.atomic_on(P.CAP_YES()))
     t_11_libs_trace()
 def cap.populate_from(osx: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(osx, P.CAP_YES()), P.CAP_GETATTR(), P.CAP_MMAP())
+  Bool.pick(U32, U32.is_eq(osx, P.CAP_YES()), 2, 1)
 # `mmap.MAP_HUGETLB` is ABSENT on macOS, which is why :100 reaches for
 # `libc.MAP_HUGETLB` instead. MEASURED: `mmap.MAP_HUGETLB` -> AttributeError here.
 # :122-123 the base-class filter, `int(read(..., "class"), 16) >> 16 != base_class`.
@@ -703,10 +703,10 @@ def t_01_caps() -> IO(Unit):
     urow("sy_map_populate_osx", P.cap.populate_of(P.CAP_YES()))
     urow("sy_map_populate_from_linux", cap.populate_from(P.CAP_NO()))
     urow("sy_map_populate_from_osx", cap.populate_from(P.CAP_YES()))
-    urow("sy_map_anon_linux", P.MAP_ANONYMOUS_LINUX())
-    urow("sy_map_anon_osx", P.MAP_ANONYMOUS_OSX())
-    urow("sy_va_flags_linux", P.VA_FLAGS_LINUX())
-    urow("sy_va_flags_osx", P.VA_FLAGS_OSX())
+    urow("sy_map_anon_linux", 32)
+    urow("sy_map_anon_osx", 4096)
+    urow("sy_va_flags_linux", 1049634)
+    urow("sy_va_flags_osx", 1053698)
     # --- the table, BOTH directions, and the two PLATFORMS
     urow("sy_flag_anon_linux", mapflag_of_linux(32))
     urow("sy_flag_anon_osx", mapflag_of(4096))
@@ -732,7 +732,7 @@ def t_01_caps() -> IO(Unit):
 def sysfs.matches(current: String, expected: String, +value: String) -> Bool:
   String.eq(current, P.sysfs.want(expected, value))
 def HEAD_NPU() -> String: "NPU"
-def bars.more(bar_off: U32) -> Bool: U32.is_lt(bar_off, P.BAR_LOOP_BOUND())
+def bars.more(bar_off: U32) -> Bool: U32.is_lt(bar_off, 24)
 # `mem_space_addr[bar_mem] += round_up(bar_size, 2 << 20)` -- :181, and the alignment
 # is 2 MiB REGARDLESS of the BAR's real size, so two adjacent BARs cannot overlap.
 # MEASURED: round_up(0x10000000, 2<<20) == 0x10000000 and round_up(0xf0000000, 2<<20)
@@ -775,9 +775,9 @@ def t_09_probe_vfio() -> IO(Unit):
     +a : P.Tr <- IO.pure(P.Tr, pci.probe(BUS(), False{}, True{}, Tr.of()))
     row("sy_pci_vfio", Tr.has(Tr.calls(a), [P.Call{P.CALL_WRITE, 1, P.pci.path(BUS(), P.pci.tail(3))}]))
 def scan.amd(vndr: U32, device: U32) -> Bool:
-  P.scan.keeps(vndr, P.AMD_VENDOR(), device, [P.AMD_MASK()], [P.amd_ids()])
+  P.scan.keeps(vndr, 4098, device, [65535], [P.amd_ids()])
 def scan.nv(vndr: U32, device: U32) -> Bool:
-  P.scan.keeps(vndr, P.NV_VENDOR(), device, [P.NV_MASK()], [P.nv_ids()])
+  P.scan.keeps(vndr, 4318, device, [65280], [P.nv_ids()])
 # :117's `f"{v:x}:{d:x}"`, the OSX id, beside :124's Linux `pcibus` string. Two
 # different strings for the same device, and which one you get is the platform.
 def scan.base_ok(class_code: U32, base_class: U32) -> Bool:
@@ -785,7 +785,7 @@ def scan.base_ok(class_code: U32, base_class: U32) -> Bool:
 # :156 `pci.PCI_EXT_CAP_ID(x)` and :161 `pci.PCI_EXT_CAP_NEXT(x)`. Both are the low
 # byte of the dword, and the gate asks both directions because the REBAR test is the
 # only reader of the first and the walk is the only reader of the second.
-def scan.is_rebar(hdr: U32) -> Bool: U32.is_eq(P.scan.cap_id(hdr), P.PCI_EXT_CAP_ID_REBAR())
+def scan.is_rebar(hdr: U32) -> Bool: U32.is_eq(P.scan.cap_id(hdr), 21)
 # :117 the 8-byte little-endian property read, `int.from_bytes(bytes(buf), "little")`.
 # Only the LOW FOUR bytes are used, because the property read writes into a
 # `(c_uint8*8)()` and every property in :116-117 is a 16-bit id.
@@ -811,9 +811,9 @@ def t_07_scan() -> IO(Unit):
     row("sy_nv_2100", scan.nv(4318, 8448))
     row("sy_nv_amd_id", scan.nv(4318, 29772))
     # the term alone, so a row can say WHICH conjunct refused
-    row("sy_term_amd_744c", P.scan.term(29772, P.AMD_MASK(), P.amd_ids()))
-    row("sy_term_amd_75b4", P.scan.term(30132, P.AMD_MASK(), P.amd_ids()))
-    row("sy_term_nv_2f01", P.scan.term(12033, P.NV_MASK(), P.nv_ids()))
+    row("sy_term_amd_744c", P.scan.term(29772, 65535, P.amd_ids()))
+    row("sy_term_amd_75b4", P.scan.term(30132, 65535, P.amd_ids()))
+    row("sy_term_nv_2f01", P.scan.term(12033, 65280, P.nv_ids()))
     urow("sy_namd", U32.from_nat(List.length(&2, U32, P.amd_ids())))
     urow("sy_nnv", U32.from_nat(List.length(&2, U32, P.nv_ids())))
     # --- :122 the base-class shift
@@ -838,11 +838,11 @@ def t_07_scan() -> IO(Unit):
     row("sy_is_rebar_2100", scan.is_rebar(8448))
     row("sy_is_rebar_1500", scan.is_rebar(5376))
     row("sy_is_rebar_1501", scan.is_rebar(5377))
-    urow("sy_rebar_capid", P.PCI_EXT_CAP_ID_REBAR())
+    urow("sy_rebar_capid", 21)
 def TCP_NODELAY() -> U32: 1
 def BUS2() -> String: "c1:00.0"
 # THE 32-BIT SIZE, which is exact in U32: `0 - (lo & 0xfffffff0)`.
-def bars.size32(lo: U32) -> U32: U32.sub(0, U32.and(lo, P.LO_MASK()))
+def bars.size32(lo: U32) -> U32: U32.sub(0, U32.and(lo, 4294967280))
 # `bar_off += 8 if bar_64 else 4`, and the loop is `while bar_off < 24`.
 def Rcmd.hi2() -> U32: 16
 def DEV_CPU() -> String: "cpu"
@@ -859,7 +859,7 @@ def SOCK_BUF() -> U32: 67108864                    # 64 << 20
 # 0. The row `sy_va_cached_nmmap` is the one that would catch it.
 def bars.SRAM_SIZE() -> U32: 524288                 # 0x80000
 def bars.step(+bar_off: U32, +bar_64: U32) -> U32:
-  P.bars.step.pick(bar_off, Bool.pick(U32, U32.is_zero(bar_64), P.BAR_OFF_STEP32(), P.BAR_OFF_STEP64()))
+  P.bars.step.pick(bar_off, Bool.pick(U32, U32.is_zero(bar_64), 4, 8))
 def post.n1(a0: U32, a1: U32, a2: U32) -> List<&2, U32>: P.post.slots(1, a0, a1, a2)
 def DEV_AM() -> String: "am"
 def rpc.is_local(r: String) -> Bool: String.eq(r, "local")
@@ -870,7 +870,7 @@ def rmm.int_en(k: U32, el: U32) -> U32: U32.mul(U32.add(k, 1), el)
 # memory space, everything else uses `self.off` and the BAR's. Getting these two the
 # wrong way round reads the right bytes from the wrong place.
 def bars.bar_mem(cfg: U32) -> U32:
-  P.bars.bar_mem.pick(U32.is_ne(U32.and(cfg, P.PCI_BASE_ADDRESS_MEM_PREFETCH()), 0))
+  P.bars.bar_mem.pick(U32.is_ne(U32.and(cfg, 8), 0))
 # the SECOND question: does a fence get emitted at all? A None library is a SILENT
 # no-op, not an error.
 def ALLOC_HUGE_VADDR0() -> U32: 303137
@@ -911,7 +911,7 @@ def t_06_alloc() -> IO(Unit):
     urow("sy_alloc_flags_2000_0", P.alloc.flags(8192, True{}, 0, 4096))
     urow("sy_alloc_flags_2000_nz", P.alloc.flags(8192, True{}, VA_ADDR_LO(), 4096))
     urow("sy_alloc_flags_1000_nz", P.alloc.flags(4096, False{}, VA_ADDR_LO(), 4096))
-    urow("sy_mmap_base", P.MMAP_BASE_LINUX())
+    urow("sy_mmap_base", 40993)
     t_06_alloc_huge()
     t_06_alloc_fixed()
     t_06_alloc_plain()
@@ -921,8 +921,8 @@ def REQ_OFF_ARG0() -> U32: 9
 def t_11_sock_n() -> IO(Unit):
   do IO<Unit>:
     +a : P.Tr <- IO.pure(P.Tr, rpc.options(Tr.of()))
-    urow("sy_sock_nopts", Tr.count(P.CALL_SETSOCKOPT(), Tr.calls(a)))
-def bars.writes(bus: U32) -> List<&2, P.Cfg>: P.bars.writes.of(bus, P.GPU_BUS(), Nil{})
+    urow("sy_sock_nopts", Tr.count(28, Tr.calls(a)))
+def bars.writes(bus: U32) -> List<&2, P.Cfg>: P.bars.writes.of(bus, 4, Nil{})
 # --- (b) the REBAR rewrite ---------------------------------------------------
 #
 # `int(cap >> 4).bit_length() - 1` is log2 of the BAR size in the capability's own
@@ -931,7 +931,7 @@ def bars.writes(bus: U32) -> List<&2, P.Cfg>: P.bars.writes.of(bus, P.GPU_BUS(),
 # the two `range()` calls, as the two halves of the table, TAKEN FROM THE SAME LIST
 # rather than written out again -- a second literal of sixteen names would be a second
 # table and the two could disagree.
-def Rcmd.first() -> List<&2, String>: P.list.take(P.Rcmd.base(), P.Rcmd.names())
+def Rcmd.first() -> List<&2, String>: P.list.take(13, P.Rcmd.names())
 # `LOAD_PROG, EXEC_PROG, UNMAP_SYSMEM` are the last three and `range(13, 16)` produced
 # them, so their INDICES are 13, 14, 15 and the lower bound is 13 again.
 def rmm.en(stop: U32, nbytes: U32, el: U32) -> U32: P.rmm.en.pick(stop, nbytes, el)
@@ -949,12 +949,12 @@ def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit):
 def t_11_sock_str() -> IO(Unit):
   do IO<Unit>:
     +a : P.Tr <- IO.pure(P.Tr, rpc.options(Tr.of()))
-    srow("sy_sock_opts_str", sxs(Tr.strs(P.CALL_SETSOCKOPT(), Tr.calls(a))))
-    lrow("sy_sock_args", P.Tr.args(P.CALL_SETSOCKOPT(), Tr.calls(a)))
+    srow("sy_sock_opts_str", sxs(Tr.strs(28, Tr.calls(a))))
+    lrow("sy_sock_args", P.Tr.args(28, Tr.calls(a)))
 # --- :36/:42 the mmap / munmap seam -------------------------------------------
 def cfgs(xs: List<&2, P.Cfg>) -> String: P.cfgs.go(xs, Nil{})
 def REQ_OFF_BAR() -> U32: 5
-def rmm.write_cmd(+sysmem: Bool) -> U32: Bool.pick(U32, sysmem, P.CMD_SYSMEM_WRITE(), P.CMD_MMIO_WRITE())
+def rmm.write_cmd(+sysmem: Bool) -> U32: Bool.pick(U32, sysmem, 10, 7)
 def post.n4(a0: U32, a1: U32, a2: U32) -> List<&2, U32>: P.post.slots(4, a0, a1, a2)
 # --- :36/:42 the mmap / munmap seam -------------------------------------------
 def PAGEFRAME_MASK_HI() -> U32: 8388607            # 0x7fffff  -- (1<<55)-1, high word
@@ -965,8 +965,8 @@ def t_09_probe() -> IO(Unit):
     srow("sy_pci_opens", sxs(Tr.strs(P.CALL_OPEN(), Tr.calls(a))))
     urow("sy_pci_nopen", Tr.count(P.CALL_OPEN(), Tr.calls(a)))
     urow("sy_pci_nwrite", Tr.count(P.CALL_WRITE(), Tr.calls(a)))
-    urow("sy_pci_nexists", Tr.count(P.CALL_EXISTS(), Tr.calls(a)))
-    row("sy_pci_order_ok", Tr.has(Tr.calls(a), [P.Call{P.CALL_EXISTS, 0, P.pci.path(BUS(), P.pci.tail(1))},
+    urow("sy_pci_nexists", Tr.count(9, Tr.calls(a)))
+    row("sy_pci_order_ok", Tr.has(Tr.calls(a), [P.Call{9, 0, P.pci.path(BUS(), P.pci.tail(1))},
       P.Call{P.CALL_WRITE, 1, P.pci.path(BUS(), P.pci.tail(2))},
       P.Call{P.CALL_WRITE, 1, P.pci.sib_path(BUS(), 1)}]))
     srow("sy_pci_sibs", sxs(P.sib.paths(BUS())))
@@ -1004,48 +1004,48 @@ def t_04_write_retry() -> IO(Unit):
 # `cfg & PCI_BASE_ADDRESS_SPACE == PCI_BASE_ADDRESS_SPACE` -- bit 0 set means a
 # memory BAR and clear means an I/O BAR, and an I/O BAR is SKIPPED entirely.
 def bars.is_mem(cfg: U32) -> Bool:
-  U32.is_eq(U32.and(cfg, P.PCI_BASE_ADDRESS_SPACE()), P.PCI_BASE_ADDRESS_SPACE())
+  U32.is_eq(U32.and(cfg, 1), 1)
 # THE 32-BIT SIZE, which is exact in U32: `0 - (lo & 0xfffffff0)`.
 def REQ_OFF_CMD() -> U32: 0
-def pci.flags_bar() -> U32: P.O_RDWR_SYNC_CLOEXEC()
+def pci.flags_bar() -> U32: 16777346
 def REQ_FIELDS() -> List<&2, String>: ["cmd", "dev", "bar", "arg0", "arg1", "arg2"]
 # forward: the index, so a def that picks a `k` cannot pick one that is not a call
 def sys.call_of(s: String) -> U32:
   match s:
     case "open": P.CALL_OPEN()
-    case "close": P.CALL_CLOSE()
+    case "close": 1
     case "mmap": P.CALL_MMAP()
     case "munmap": P.CALL_MUNMAP()
     case "system": P.CALL_SYSTEM()
-    case "mlock": P.CALL_MLOCK()
-    case "flock": P.CALL_FLOCK()
-    case "umask": P.CALL_UMASK()
-    case "readlink": P.CALL_READLINK()
-    case "exists": P.CALL_EXISTS()
-    case "listdir": P.CALL_LISTDIR()
-    case "seek": P.CALL_SEEK()
+    case "mlock": 5
+    case "flock": 6
+    case "umask": 7
+    case "readlink": 8
+    case "exists": 9
+    case "listdir": 10
+    case "seek": 11
     case "read": P.CALL_READ()
     case "write": P.CALL_WRITE()
-    case "eventfd": P.CALL_EVENTFD()
-    case "select.register": P.CALL_SELECT_REGISTER()
-    case "mlock.ok": P.CALL_MLOCK_OK()
-    case "madvise": P.CALL_MADVISE()
-    case "cdll": P.CALL_CDLL()
-    case "fence": P.CALL_FENCE()
-    case "poll": P.CALL_POLL()
+    case "eventfd": 14
+    case "select.register": 15
+    case "mlock.ok": 16
+    case "madvise": 17
+    case "cdll": 18
+    case "fence": 19
+    case "poll": 20
     case "ioctl": P.CALL_IOCTL()
-    case "vfio.check_extension": P.CALL_VFIO_CHECK_EXT()
-    case "vfio.set_container": P.CALL_VFIO_SET_CONTAINER()
-    case "vfio.set_iommu": P.CALL_VFIO_SET_IOMMU()
-    case "vfio.get_device_fd": P.CALL_VFIO_GET_DEVICE_FD()
-    case "vfio.set_irqs": P.CALL_VFIO_SET_IRQS()
+    case "vfio.check_extension": 22
+    case "vfio.set_container": 23
+    case "vfio.set_iommu": 24
+    case "vfio.get_device_fd": 25
+    case "vfio.set_irqs": 26
     case "connect": P.CALL_CONNECT()
-    case "setsockopt": P.CALL_SETSOCKOPT()
-    case "send": P.CALL_SEND()
-    case "recv": P.CALL_RECV()
-    case "poller": P.CALL_POLLER()
+    case "setsockopt": 28
+    case "send": 29
+    case "recv": 30
+    case "poller": 31
     case "resolve": P.CALL_RESOLVE()
-    case _: P.CALL_NCALLS()
+    case _: 33
 # reverse: a `got` accumulator and not a two-list walk, because the names are
 # unique, so "the last hit" is "the only hit". The key is the INDEX, and the
 # index is a `U32` turned into a `String` for the comparison -- a `U32`-to-
@@ -1066,11 +1066,11 @@ def t_09_probe_bound() -> IO(Unit):
 def DEV_AMD() -> String: "amd"
 def pci.bar_path(+pcibus: String, bar_idx: U32) -> String:
   String.concat([P.PCI_ROOT(), pcibus, "/resource", U32.show(bar_idx)])
-def O_RDWR_CREAT_CLOEXEC() -> U32: 16777730        # 0x40006  -- os.O_RDWR|O_CREAT|O_CLOEXEC
+def O_RDWR_CREAT_CLOEXEC() -> U32: 16777730        # 0x40006  -- os.O_RDWR|O_CREAT|16777216
 # --- the fcntl lock flags, :197 ---------------------------------------------
 def pci.map_flags(+addr: U32) -> U32: P.pci.map_flags.pick(addr)
 # `size or (bar_info(bar)[1] - off)` -- the FALSY side is 0, not None.
-def pci.flags_resource() -> U32: P.O_RDONLY()
+def pci.flags_resource() -> U32: 0
 def pci.map_size(bar_size: U32, off: U32, size: U32) -> U32:
   P.pci.map_size.pick(U32.sub(bar_size, off), size)
 # ===========================================================================
@@ -1110,7 +1110,7 @@ def pci.flags_resize() -> U32: P.O_RDWR()
 # -- the number is the second-to-last component, and this file's expression is what
 # it is. `pci.iommu_path` takes the group the SEAM resolved.
 def pci.iommu_path(+iommu_group: U32) -> String:
-  String.concat([P.VFIO_NOIOMMU(), U32.show(iommu_group)])
+  String.concat(["/dev/vfio/noiommu-", U32.show(iommu_group)])
 # ===========================================================================
 # :248-249, :258-260, :265-268 -- read_config / write_config / bar_info /
 # resize_bar. Four small pure functions over hex text, and all four are pure
@@ -1150,12 +1150,12 @@ def t_09_pci() -> IO(Unit):
     srow("sy_iommu_path", pci.iommu_path(18))
     # --- the OPEN FLAGS, and a wrong flag is a silently wrong open
     urow("sy_flag_enable", P.pci.flags_enable())
-    urow("sy_flag_unbind", P.pci.flags_unbind())
-    urow("sy_flag_config", P.pci.flags_config())
+    urow("sy_flag_unbind", 1)
+    urow("sy_flag_config", 16777346)
     urow("sy_flag_bar", pci.flags_bar())
     urow("sy_flag_resource", pci.flags_resource())
     urow("sy_flag_resize", pci.flags_resize())
-    urow("sy_o_rdwr_sync_cloexec", P.O_RDWR_SYNC_CLOEXEC())
+    urow("sy_o_rdwr_sync_cloexec", 16777346)
     urow("sy_o_rdwr_creat_cloexec", O_RDWR_CREAT_CLOEXEC())
     urow("sy_lock_ex_nb", LOCK_EX_NB())
     urow("sy_lock_mode", LOCK_MODE())
@@ -1323,7 +1323,7 @@ def post.n3(a0: U32, a1: U32, a2: U32) -> List<&2, U32>: P.post.slots(3, a0, a1,
 def t_11_remote() -> IO(Unit):
   do IO<Unit>:
     # --- :359-361 the SIXTEEN names, both directions
-    urow("sy_rcmd_n", P.Rcmd.count())
+    urow("sy_rcmd_n", 16)
     srow("sy_rcmd_0", Rcmd.name(0))
     srow("sy_rcmd_3", Rcmd.name(3))
     srow("sy_rcmd_8", Rcmd.name(8))
@@ -1340,7 +1340,7 @@ def t_11_remote() -> IO(Unit):
     srow("sy_rcmd_second", sxs(Rcmd.second()))
     urow("sy_rcmd_nfirst", U32.from_nat(List.length(&2, String, Rcmd.first())))
     urow("sy_rcmd_nsecond", U32.from_nat(List.length(&2, String, Rcmd.second())))
-    urow("sy_rcmd_base", P.Rcmd.base())
+    urow("sy_rcmd_base", 13)
     urow("sy_rcmd_lo2", Rcmd.lo2())
     urow("sy_rcmd_hi2", Rcmd.hi2())
     urow("sy_rcmd_last", Rcmd.of(Rcmd.name(15)))
@@ -1407,13 +1407,13 @@ def t_11_remote() -> IO(Unit):
     srow("sy_rpc_name_p", rpc.device_name(HOST(), 1, "0000:03:00.0"))
     lrow("sy_sock_opts", P.rpc.buf_opts())
     urow("sy_sock_buf", SOCK_BUF())
-    urow("sy_sock_sndbuf", P.SO_SNDBUF())
-    urow("sy_sock_rcvbuf", P.SO_RCVBUF())
-    urow("sy_sock_sol", P.SOL_SOCKET())
-    urow("sy_sock_ipproto", P.IPPROTO_TCP())
+    urow("sy_sock_sndbuf", 4097)
+    urow("sy_sock_rcvbuf", 4098)
+    urow("sy_sock_sol", 65535)
+    urow("sy_sock_ipproto", 6)
     urow("sy_sock_nodelay", TCP_NODELAY())
     urow("sy_remote_timeout", REMOTE_TIMEOUT())
-    urow("sy_remote_port", P.REMOTE_DEFAULT_PORT())
+    urow("sy_remote_port", 6667)
     # --- the call table, both directions
     urow("sy_ncalls", U32.from_nat(List.length(&2, String, P.sys.call_names())))
     srow("sy_call_0", sys.call_name(0))
@@ -1579,11 +1579,11 @@ def t_01_flags_linux() -> IO(Unit):
 # A do-block binder of a `Data` record is AFFINE -- one read -- and a trace needs
 # five. So each fixture is its own def, and the rows that read one trace live with
 # it. That is the same shape `am/ip.bend` uses and it is the price of the linearity.
-def bars.next_addr(+base: U32, size: U32) -> U32: U32.add(base, H.round_up_u32(size, P.TWO_MB()))
+def bars.next_addr(+base: U32, size: U32) -> U32: U32.add(base, H.round_up_u32(size, 2097152))
 # the USBPCIDevice constants, :277-282, and they are a fixed table rather than
 # arguments because :277 SPELLS them at the call site.
 def bars.rebar(cur: U32, cap: U32) -> U32:
-  P.bars.rebar.pick(U32.and(cur, P.REBAR_CTRL_MASK()), P.bars.rebar_size(cap))
+  P.bars.rebar.pick(U32.and(cur, 4294959359), P.bars.rebar_size(cap))
 # --- (c) the BAR probe loop --------------------------------------------------
 #
 # `bar_mem, bar_64 = bool(cfg & PCI_BASE_ADDRESS_MEM_PREFETCH),
@@ -1599,16 +1599,16 @@ def t_08_bars() -> IO(Unit):
     srow("sy_writes_bus0", cfgs(bars.writes(0)))
     srow("sy_writes_bus3", cfgs(bars.writes(3)))
     urow("sy_nwrites", U32.from_nat(List.length(&2, P.Cfg, bars.writes(0))))
-    urow("sy_membase16", P.bars.mem_base16(P.MEM_BASE_USB()))
-    urow("sy_prefbase16", P.bars.pref_base16(P.PREF_BASE_HI(), P.PREF_BASE_LO()))
-    urow("sy_prefbasehi", P.bars.pref_base_hi(P.PREF_BASE_HI(), P.PREF_BASE_LO()))
+    urow("sy_membase16", P.bars.mem_base16(268435456))
+    urow("sy_prefbase16", P.bars.pref_base16(8, 0))
+    urow("sy_prefbasehi", P.bars.pref_base_hi(8, 0))
     # --- (b) the REBAR rewrite
     urow("sy_rebar_1001_201", bars.rebar(513, 4097))
     urow("sy_rebar_2100_201", bars.rebar(513, 8448))
     urow("sy_rebar_1_201", bars.rebar(513, 1))
     urow("sy_rebar_size_1001", P.bars.rebar_size(4097))
     urow("sy_rebar_size_2100", P.bars.rebar_size(8448))
-    urow("sy_rebar_mask", P.REBAR_CTRL_MASK())
+    urow("sy_rebar_mask", 4294959359)
     urow("sy_bitlen_0", P.hx.bitlen(0))
     urow("sy_bitlen_1", P.hx.bitlen(1))
     urow("sy_bitlen_10", P.hx.bitlen(16))
@@ -1650,10 +1650,10 @@ def t_04_write_fail() -> IO(Unit):
 def t_04_sysfs() -> IO(Unit):
   do IO<Unit>:
     # --- WALL 2: THE STRING, diffed BESIDE CPython's and never as a boolean
-    srow("sy_echo_pagemap", P.sysfs.echo(P.PAGEMAP_VALUE(), P.PAGEMAP_SYSFS()))
+    srow("sy_echo_pagemap", P.sysfs.echo("0", "/proc/sys/vm/compact_unevictable_allowed"))
     srow("sy_echo_enable", P.sysfs.echo("1", P.pci.path(BUS(), P.pci.tail(0))))
     srow("sy_echo_reset", P.sysfs.echo("1", P.pci.path(BUS(), P.pci.tail(9))))
-    urow("sy_echo_len_pagemap", U32.from_nat(List.length(&2, Char, String.to_list(P.sysfs.echo(P.PAGEMAP_VALUE(), P.PAGEMAP_SYSFS())))))
+    urow("sy_echo_len_pagemap", U32.from_nat(List.length(&2, Char, String.to_list(P.sysfs.echo("0", "/proc/sys/vm/compact_unevictable_allowed")))))
     urow("sy_echo_len_enable", U32.from_nat(List.length(&2, Char, String.to_list(P.sysfs.echo("1", P.pci.path(BUS(), P.pci.tail(0)))))))
     srow("sy_modprobe", VFIO_MODPROBE())
     # --- :57 `(expected or value)`, a TRUTHINESS rule

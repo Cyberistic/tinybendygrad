@@ -73,15 +73,11 @@ def ClangCompiler.target(+arch: List<&2, String>) -> String:
 def ClangCompiler.compile_fixed() -> List<&2, String>:
   ["-c", "-x", "c", "-O2", "-fPIC", "-ffreestanding", "-fno-math-errno", "-nostdlib", "-fno-ident"]
 
-def ClangCompiler.compile_tail() -> List<&2, String>: ["-", "-o", "-"]
-
-def ClangCompiler.prog_default() -> String: "clang"
-
 def ClangCompiler.compile_argv(+cc: String, +arch: List<&2, String>) -> List<&2, String>:
   List.append(&2, String, List.append(&2, String,
     List.append(&2, String, [cc], ClangCompiler.compile_fixed()),
     List.append(&2, String, [ClangCompiler.target(arch)], ClangCompiler.args(arch))),
-    ClangCompiler.compile_tail())
+    ["-", "-o", "-"])
 
 # `int(x, 16)` for one hex character; the digit value, and -1 for everything else
 def X86Compiler.nibble(+c: Char) -> U32: Bool.pick(U32, Char.is_eq(c, '0'), 0, Bool.pick(U32, Char.is_eq(c, '1'), 1, Bool.pick(U32, Char.is_eq(c, '2'), 2, Bool.pick(U32, Char.is_eq(c, '3'), 3, Bool.pick(U32, Char.is_eq(c, '4'), 4, Bool.pick(U32, Char.is_eq(c, '5'), 5, Bool.pick(U32, Char.is_eq(c, '6'), 6, Bool.pick(U32, Char.is_eq(c, '7'), 7, Bool.pick(U32, Char.is_eq(c, '8'), 8, Bool.pick(U32, Char.is_eq(c, '9'), 9, Bool.pick(U32, Char.is_eq(c, 'a'), 10, Bool.pick(U32, Char.is_eq(c, 'A'), 10, Bool.pick(U32, Char.is_eq(c, 'b'), 11, Bool.pick(U32, Char.is_eq(c, 'B'), 11, Bool.pick(U32, Char.is_eq(c, 'c'), 12, Bool.pick(U32, Char.is_eq(c, 'C'), 12, Bool.pick(U32, Char.is_eq(c, 'd'), 13, Bool.pick(U32, Char.is_eq(c, 'D'), 13, Bool.pick(U32, Char.is_eq(c, 'e'), 14, Bool.pick(U32, Char.is_eq(c, 'E'), 14, Bool.pick(U32, Char.is_eq(c, 'f'), 15, Bool.pick(U32, Char.is_eq(c, 'F'), 15, 4294967295))))))))))))))))))))))
@@ -118,23 +114,4 @@ def R.kind(+ge2: Bool, +supported: Bool, +amsg: String, +umsg: String) -> String
   Bool.pick(String, Bool.not(ge2), amsg, Bool.pick(String, Bool.not(supported), umsg, "ok"))
 
 # the arch fixtures, in the oracle's order
-def A1() -> List<&2, String>: ["x86_64", "znver2"]
-def A2() -> List<&2, String>: ["x86_64", "znver2", "-sse", "-avx2", "+fma", "nosse"]
-def A3() -> List<&2, String>: ["x86_64"]
-def A4() -> List<&2, String>: []
-def A5() -> List<&2, String>: ["arm64", "apple-m1"]
-def A6() -> List<&2, String>: ["arm64", "apple-m1", "-sve", "+crypto", "-lse"]
-def A7() -> List<&2, String>: ["arm64", "-sve"]
-def A8() -> List<&2, String>: ["riscv64", "native"]
-def A9() -> List<&2, String>: ["riscv64", "native", "+zba", "+zve64d"]
 # the hex fixtures, in the oracle's order
-def H1() -> String: "7f454c46"
-def H2() -> String: ""
-def H3() -> String: "7f 45 4c"
-def H4() -> String: "DEADBEEF"
-def H5() -> String: "7f454c4"
-def H6() -> String: "zz"
-def H7() -> String: "7f-45"
-def H8() -> String: "7f.45"
-
-
