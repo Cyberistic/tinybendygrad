@@ -4,10 +4,9 @@
 # instrument: `gates/README.md:173` -- "a gate's `.bend` driver and its CPython
 # oracle sit in `gates/`, named by the gate that needs them."
 #
-# THE SEAM IS HERE TWICE, ON PURPOSE. The rows call `tr.tagname` and `Tr.emit`,
-# and `runtime/support/nv/nvdev.bend` imports the PORT and calls the same names.
-# So the driver carries the seam's vocabulary and the port keeps its own copy: a
-# type is a type, and a driver cannot hold a type another file imports.
+# THE SEAM IS HERE, AND ONLY HERE. The rows' `Tr`/`Cx` trace vocabulary and its
+# `tagname` are the driver's own; the port carries the tables and the lookups the
+# rows ask for through `P.`, and no runtime module imports this file.
 #
 # Every row calls a port def through `P.` and defines nothing the port needs.
 

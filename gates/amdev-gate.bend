@@ -15,6 +15,76 @@ def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.
 def urow(nm: String, Q.v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(Q.v)]))
 def srow(nm: String, Q.v: String) -> IO(Unit): IO.print(String.concat([nm, "=", Q.v]))
 
+
+# THE OPCODES ARE THE SEAM'S VOCABULARY, NOT THE PORT'S. A row that counts
+# `OP_CFG_RD` must use the number the port emits, so the number is named here,
+# beside the rows that assert it; the port writes the same literal at its emit.
+def OP_CFG_RD() -> U32: 0
+def OP_CFG_WR() -> U32: 1
+def OP_MB_RD() -> U32: 2
+def OP_MB_WR() -> U32: 3
+def OP_MM_RD() -> U32: 4
+def OP_MM_WR() -> U32: 5
+def OP_WREG() -> U32: 6
+def OP_RREG() -> U32: 7
+def OP_PAIR_LO() -> U32: 8
+def OP_PAIR_HI() -> U32: 9
+def OP_REG_WR() -> U32: 10
+def OP_REG_RD() -> U32: 11
+def OP_WAIT() -> U32: 12
+
+# THE ASPM FIXTURES, moved out of the port: these are the rows' own inputs.
+def aspm_fx.link_first() -> U32: 60
+def aspm_fx.link_links() -> List<&2, U32>: [16]
+def aspm_fx.link_nexts() -> List<&2, U32>: [0]
+def aspm_fx.chain_first() -> U32: 64
+def aspm_fx.chain_links() -> List<&2, U32>: [17]
+def aspm_fx.chain_nexts() -> List<&2, U32>: [1]
+def aspm_fx.zero_first() -> U32: 0
+def aspm_fx.zero_links() -> List<&2, U32>: [0]
+def aspm_fx.zero_nexts() -> List<&2, U32>: [0]
+def aspm_fx.loop_first() -> U32: 60
+def aspm_fx.loop_links() -> List<&2, U32>: [17]
+def aspm_fx.loop_nexts() -> List<&2, U32>: [60]
+def aspm_fx.lnkctl() -> U32: 65535
+
+# THE TRACE QUERIES ARE THE ROWS' OWN ARITHMETIC over the port's trace, so they
+# live here; the port only emits it.
+def gate.n(t: P.Tr) -> U32: U32.from_nat(List.length(&2, P.Call, P.Tr.calls(t)))
+
+def gate.count.go(n: Nat, +k: U32, cs: List<&2, P.Call>, got: U32) -> U32:
+  match n:
+    case 0n: got
+    case 1n+m:
+      match cs:
+        case Nil{}: got
+        case P.Call{kk, aa, bb, cc} <> t:
+          gate.count.go(m, k, t, U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
+
+def gate.count(k: U32, +cs: List<&2, P.Call>) -> U32:
+  gate.count.go(List.length(&2, P.Call, cs), k, cs, 0)
+
+def gate.col.go(n: Nat, +k: U32, cs: List<&2, P.Call>, +acc: List<&2, U32>, +which: U32) -> List<&2, U32>:
+  match n:
+    case 0n: acc
+    case 1n+m:
+      match cs:
+        case Nil{}: acc
+        case P.Call{kk, aa, bb, cc} <> t:
+          gate.col.go(m, k, t,
+            Bool.pick(List<&2, U32>, U32.is_eq(kk, k),
+              List.append(&2, U32, acc, [Bool.pick(U32, U32.is_eq(which, 0), aa,
+                Bool.pick(U32, U32.is_eq(which, 1), bb, cc))]), acc), which)
+
+def gate.addrs(k: U32, +cs: List<&2, P.Call>) -> List<&2, U32>:
+  gate.col.go(List.length(&2, P.Call, cs), k, cs, Nil{}, 0)
+
+def gate.vals(k: U32, +cs: List<&2, P.Call>) -> List<&2, U32>:
+  gate.col.go(List.length(&2, P.Call, cs), k, cs, Nil{}, 2)
+
+def gate.sizes(k: U32, +cs: List<&2, P.Call>) -> List<&2, U32>:
+  gate.col.go(List.length(&2, P.Call, cs), k, cs, Nil{}, 1)
+
 # A `|`-JOIN, written out because Bend has no list comprehension. The separator
 # is emitted BEFORE each element, so a one-element list reads `|x` -- which is
 # what the oracle's `"|" + join(...)` produces, and the two agree by construction.
@@ -65,15 +135,15 @@ def jrow_s(nm: String, +xs: List<&2, String>) -> IO(Unit): srow(nm, jgs(List.len
 def gate.pick(xs: List<&2, String>, slot: Nat) -> String:
   Maybe.default(&2, String, List.get(&2, String, xs, slot), "?")
 
-def gate.sa(slot: Nat) -> String: gate.pick(P.sf.common_firmware_header.names(), slot)
-def gate.sb(slot: Nat) -> String: gate.pick(P.sf.binary_header.names(), slot)
-def gate.sc(slot: Nat) -> String: gate.pick(P.sf.ip_discovery_header.names(), slot)
-def gate.sd(slot: Nat) -> String: gate.pick(P.sf.die_header.names(), slot)
-def gate.se(slot: Nat) -> String: gate.pick(P.sf.ip_v4.names(), slot)
-def gate.sfh(slot: Nat) -> String: gate.pick(P.sf.gc_info_v1_0.names(), slot)
-def gate.sg(slot: Nat) -> String: gate.pick(P.sf.psp_fw_bin_desc.names(), slot)
-def gate.sh(slot: Nat) -> String: gate.pick(P.sf.smc_soft_pptable_entry.names(), slot)
-def gate.si(slot: Nat) -> String: gate.pick(P.sf.psp_firmware_v2_1.names(), slot)
+def gate.sa(slot: Nat) -> String: gate.pick(P.sf.names(P.sf.get(0n)), slot)
+def gate.sb(slot: Nat) -> String: gate.pick(P.sf.names(P.sf.get(1n)), slot)
+def gate.sc(slot: Nat) -> String: gate.pick(P.sf.names(P.sf.get(2n)), slot)
+def gate.sd(slot: Nat) -> String: gate.pick(P.sf.names(P.sf.get(3n)), slot)
+def gate.se(slot: Nat) -> String: gate.pick(P.sf.names(P.sf.get(4n)), slot)
+def gate.sfh(slot: Nat) -> String: gate.pick(P.sf.names(P.sf.get(5n)), slot)
+def gate.sg(slot: Nat) -> String: gate.pick(P.sf.names(P.sf.get(6n)), slot)
+def gate.sh(slot: Nat) -> String: gate.pick(P.sf.names(P.sf.get(7n)), slot)
+def gate.si(slot: Nat) -> String: gate.pick(P.sf.names(P.sf.get(8n)), slot)
 
 def gate.field(key: Nat, slot: Nat) -> String:
   match key:
@@ -105,40 +175,40 @@ def sfrow(nm: String, key: Nat, slot: Nat) -> IO(Unit):
 # ONE FIXTURE, WALKED ONCE, because `Q.aspm.walk` takes five arguments and writing
 # them out at every call site is how a row ends up walking a DIFFERENT fixture
 # than the row beside it.
-def aspm_fx.link() -> P.Tr: Q.aspm.walk(Q.aspm_fx.link_first(), Q.aspm_fx.link_links(), Q.aspm_fx.link_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of())
-def aspm_fx.chain() -> P.Tr: Q.aspm.walk(Q.aspm_fx.chain_first(), Q.aspm_fx.chain_links(), Q.aspm_fx.chain_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of())
-def aspm_fx.zero() -> P.Tr: Q.aspm.walk(Q.aspm_fx.zero_first(), Q.aspm_fx.zero_links(), Q.aspm_fx.zero_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of())
-def aspm_fx.loop() -> P.Tr: Q.aspm.walk(Q.aspm_fx.loop_first(), Q.aspm_fx.loop_links(), Q.aspm_fx.loop_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of())
+def aspm_fx.link() -> P.Tr: Q.aspm.walk(aspm_fx.link_first(), aspm_fx.link_links(), aspm_fx.link_nexts(), aspm_fx.lnkctl(), P.Tr.of())
+def aspm_fx.chain() -> P.Tr: Q.aspm.walk(aspm_fx.chain_first(), aspm_fx.chain_links(), aspm_fx.chain_nexts(), aspm_fx.lnkctl(), P.Tr.of())
+def aspm_fx.zero() -> P.Tr: Q.aspm.walk(aspm_fx.zero_first(), aspm_fx.zero_links(), aspm_fx.zero_nexts(), aspm_fx.lnkctl(), P.Tr.of())
+def aspm_fx.loop() -> P.Tr: Q.aspm.walk(aspm_fx.loop_first(), aspm_fx.loop_links(), aspm_fx.loop_nexts(), aspm_fx.lnkctl(), P.Tr.of())
 
 def t_aspm() -> IO(Unit):
   do IO<Unit>:
-    urow("ama_aspm_link_n", P.Tr.n(Q.aspm.walk(Q.aspm_fx.link_first(), Q.aspm_fx.link_links(), Q.aspm_fx.link_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of())))
-    urow("ama_aspm_link_rd_n", P.Tr.count(P.OP_CFG_RD(), P.Tr.calls(Q.aspm.walk(Q.aspm_fx.link_first(), Q.aspm_fx.link_links(), Q.aspm_fx.link_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of()))))
-    urow("ama_aspm_link_wr_n", P.Tr.count(P.OP_CFG_WR(), P.Tr.calls(Q.aspm.walk(Q.aspm_fx.link_first(), Q.aspm_fx.link_links(), Q.aspm_fx.link_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of()))))
-    amaprow("ama_aspm_link_rd", P.Tr.addrs(P.OP_CFG_RD(), P.Tr.calls(Q.aspm.walk(Q.aspm_fx.link_first(), Q.aspm_fx.link_links(), Q.aspm_fx.link_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of()))))
-    amaprow("ama_aspm_link_sz", P.Tr.sizes(P.OP_CFG_RD(), P.Tr.calls(Q.aspm.walk(Q.aspm_fx.link_first(), Q.aspm_fx.link_links(), Q.aspm_fx.link_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of()))))
-    amaprow("ama_aspm_link_val", P.Tr.vals(P.OP_CFG_WR(), P.Tr.calls(Q.aspm.walk(Q.aspm_fx.link_first(), Q.aspm_fx.link_links(), Q.aspm_fx.link_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of()))))
-    amaprow("ama_aspm_link_wr", P.Tr.addrs(P.OP_CFG_WR(), P.Tr.calls(Q.aspm.walk(Q.aspm_fx.link_first(), Q.aspm_fx.link_links(), Q.aspm_fx.link_nexts(), Q.aspm_fx.lnkctl(), P.Tr.of()))))
-    amaprow("ama_aspm_chain_rd", P.Tr.addrs(P.OP_CFG_RD(), P.Tr.calls(aspm_fx.chain())))
-    urow("ama_aspm_chain_n", P.Tr.n(aspm_fx.chain()))
-    urow("ama_aspm_chain_wr_n", P.Tr.count(P.OP_CFG_WR(), P.Tr.calls(aspm_fx.chain())))
-    urow("ama_aspm_zero_n", P.Tr.n(aspm_fx.zero()))
-    amaprow("ama_aspm_zero_rd", P.Tr.addrs(P.OP_CFG_RD(), P.Tr.calls(aspm_fx.zero())))
-    urow("ama_aspm_loop_n", P.Tr.n(aspm_fx.loop()))
-    amaprow("ama_aspm_loop_rd", P.Tr.addrs(P.OP_CFG_RD(), P.Tr.calls(aspm_fx.loop())))
+    urow("ama_aspm_link_n", gate.n(Q.aspm.walk(aspm_fx.link_first(), aspm_fx.link_links(), aspm_fx.link_nexts(), aspm_fx.lnkctl(), P.Tr.of())))
+    urow("ama_aspm_link_rd_n", gate.count(OP_CFG_RD(), P.Tr.calls(Q.aspm.walk(aspm_fx.link_first(), aspm_fx.link_links(), aspm_fx.link_nexts(), aspm_fx.lnkctl(), P.Tr.of()))))
+    urow("ama_aspm_link_wr_n", gate.count(OP_CFG_WR(), P.Tr.calls(Q.aspm.walk(aspm_fx.link_first(), aspm_fx.link_links(), aspm_fx.link_nexts(), aspm_fx.lnkctl(), P.Tr.of()))))
+    amaprow("ama_aspm_link_rd", gate.addrs(OP_CFG_RD(), P.Tr.calls(Q.aspm.walk(aspm_fx.link_first(), aspm_fx.link_links(), aspm_fx.link_nexts(), aspm_fx.lnkctl(), P.Tr.of()))))
+    amaprow("ama_aspm_link_sz", gate.sizes(OP_CFG_RD(), P.Tr.calls(Q.aspm.walk(aspm_fx.link_first(), aspm_fx.link_links(), aspm_fx.link_nexts(), aspm_fx.lnkctl(), P.Tr.of()))))
+    amaprow("ama_aspm_link_val", gate.vals(OP_CFG_WR(), P.Tr.calls(Q.aspm.walk(aspm_fx.link_first(), aspm_fx.link_links(), aspm_fx.link_nexts(), aspm_fx.lnkctl(), P.Tr.of()))))
+    amaprow("ama_aspm_link_wr", gate.addrs(OP_CFG_WR(), P.Tr.calls(Q.aspm.walk(aspm_fx.link_first(), aspm_fx.link_links(), aspm_fx.link_nexts(), aspm_fx.lnkctl(), P.Tr.of()))))
+    amaprow("ama_aspm_chain_rd", gate.addrs(OP_CFG_RD(), P.Tr.calls(aspm_fx.chain())))
+    urow("ama_aspm_chain_n", gate.n(aspm_fx.chain()))
+    urow("ama_aspm_chain_wr_n", gate.count(OP_CFG_WR(), P.Tr.calls(aspm_fx.chain())))
+    urow("ama_aspm_zero_n", gate.n(aspm_fx.zero()))
+    amaprow("ama_aspm_zero_rd", gate.addrs(OP_CFG_RD(), P.Tr.calls(aspm_fx.zero())))
+    urow("ama_aspm_loop_n", gate.n(aspm_fx.loop()))
+    amaprow("ama_aspm_loop_rd", gate.addrs(OP_CFG_RD(), P.Tr.calls(aspm_fx.loop())))
 
 # The fixture's short name is `init`/`fini`/`norw`/`req0`/`reqff`, and the rows
 # are `amb_<short>_<what>`. `mbtag` is called with the COUNT row's own name so the
 # two cannot drift apart.
 def mbtag(+cnt: String, +nm: String, +req: U32, +wait_ready: Bool) -> IO(Unit):
   do IO<Unit>:
-    urow(cnt, P.Tr.n(P.mb.request(req, wait_ready, P.Tr.of())))
-    jrow(String.concat(["amb_", nm, "_mb_wr"]), P.Tr.addrs(P.OP_MB_WR(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
-    jrow(String.concat(["amb_", nm, "_mb_val"]), P.Tr.vals(P.OP_MB_WR(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
-    jrow(String.concat(["amb_", nm, "_mm_addr"]), P.Tr.addrs(P.OP_MM_WR(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
-    jrow(String.concat(["amb_", nm, "_mm_val"]), P.Tr.vals(P.OP_MM_WR(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
-    jrow(String.concat(["amb_", nm, "_wait_val"]), P.Tr.addrs(P.OP_WAIT(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
-    jrow(String.concat(["amb_", nm, "_wait_tmo"]), P.Tr.sizes(P.OP_WAIT(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
+    urow(cnt, gate.n(P.mb.request(req, wait_ready, P.Tr.of())))
+    jrow(String.concat(["amb_", nm, "_mb_wr"]), gate.addrs(OP_MB_WR(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
+    jrow(String.concat(["amb_", nm, "_mb_val"]), gate.vals(OP_MB_WR(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
+    jrow(String.concat(["amb_", nm, "_mm_addr"]), gate.addrs(OP_MM_WR(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
+    jrow(String.concat(["amb_", nm, "_mm_val"]), gate.vals(OP_MM_WR(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
+    jrow(String.concat(["amb_", nm, "_wait_val"]), gate.addrs(OP_WAIT(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
+    jrow(String.concat(["amb_", nm, "_wait_tmo"]), gate.sizes(OP_WAIT(), P.Tr.calls(P.mb.request(req, wait_ready, P.Tr.of()))))
 
 def t_mailbox() -> IO(Unit):
   do IO<Unit>:
@@ -159,10 +229,10 @@ def t_mailbox() -> IO(Unit):
 
 def t_readvram() -> IO(Unit):
   do IO<Unit>:
-    urow("amv_rv_n", P.Tr.n(P.rv.read(4096, 16, P.Tr.of())))
-    jrow("amv_rv_wreg", P.Tr.addrs(P.OP_WREG(), P.Tr.calls(P.rv.read(4096, 16, P.Tr.of()))))
-    jrow("amv_rv_val", P.Tr.vals(P.OP_WREG(), P.Tr.calls(P.rv.read(4096, 16, P.Tr.of()))))
-    jrow("amv_rv_rreg", P.Tr.addrs(P.OP_RREG(), P.Tr.calls(P.rv.read(4096, 16, P.Tr.of()))))
+    urow("amv_rv_n", gate.n(P.rv.read(4096, 16, P.Tr.of())))
+    jrow("amv_rv_wreg", gate.addrs(OP_WREG(), P.Tr.calls(P.rv.read(4096, 16, P.Tr.of()))))
+    jrow("amv_rv_val", gate.vals(OP_WREG(), P.Tr.calls(P.rv.read(4096, 16, P.Tr.of()))))
+    jrow("amv_rv_rreg", gate.addrs(OP_RREG(), P.Tr.calls(P.rv.read(4096, 16, P.Tr.of()))))
     urow("amv_rv_hi0", P.rv.hi(4096))
     urow("amv_rv_lo0", P.rv.lo(4096))
     urow("amv_rv_hi1", P.rv.hi(4100))
@@ -171,9 +241,9 @@ def t_readvram() -> IO(Unit):
     urow("amv_rv_lo4", P.rv.lo(2147483648))
     # the MISALIGNED window refuses, so the trace is EMPTY and `refused` is set:
     # `addr % 4 == 0 and size % 4 == 0` (:348) runs before any word is read.
-    urow("amv_rv_bad_n", P.Tr.n(P.rv.read(4095, 16, P.Tr.of())))
+    urow("amv_rv_bad_n", gate.n(P.rv.read(4095, 16, P.Tr.of())))
     row("amv_rv_bad_refused", P.Tr.refused(P.rv.read(4095, 16, P.Tr.of())))
-    urow("amv_rv_bad2_n", P.Tr.n(P.rv.read(4096, 15, P.Tr.of())))
+    urow("amv_rv_bad2_n", gate.n(P.rv.read(4096, 15, P.Tr.of())))
     row("amv_rv_bad2_refused", P.Tr.refused(P.rv.read(4096, 15, P.Tr.of())))
     row("amv_rv_ok_refused", P.Tr.refused(P.rv.read(4096, 16, P.Tr.of())))
 
@@ -197,17 +267,17 @@ def t_pcie() -> IO(Unit):
     # the ORDER: INDEX2 lo, INDEX2_HI, DATA2, INDEX2_HI zero -- four entries for
     # P.aid 2 and TWO for P.aid 0, and dropping the last store is a silently wrong
     # register on the NEXT call rather than a visible error here.
-    urow("ampc_w2_n", P.Tr.n(P.pc.write(4660, 3735928559, 2, P.Tr.of())))
-    jrow("ampc_w2_reg", P.Tr.addrs(P.OP_REG_WR(), P.Tr.calls(P.pc.write(4660, 3735928559, 2, P.Tr.of()))))
-    jrow("ampc_w2_val", P.Tr.vals(P.OP_REG_WR(), P.Tr.calls(P.pc.write(4660, 3735928559, 2, P.Tr.of()))))
-    urow("ampc_w0_n", P.Tr.n(P.pc.write(4660, 3735928559, 0, P.Tr.of())))
-    jrow("ampc_w0_reg", P.Tr.addrs(P.OP_REG_WR(), P.Tr.calls(P.pc.write(4660, 3735928559, 0, P.Tr.of()))))
-    urow("ampc_pf_w_n", P.Tr.n(P.pc.wreg(4660, 3735928559, P.Tr.of())))
-    jrow("ampc_pf_w_reg", P.Tr.addrs(P.OP_REG_WR(), P.Tr.calls(P.pc.wreg(4660, 3735928559, P.Tr.of()))))
-    jrow("ampc_pf_w_val", P.Tr.vals(P.OP_REG_WR(), P.Tr.calls(P.pc.wreg(4660, 3735928559, P.Tr.of()))))
-    urow("ampc_pf_r_n", P.Tr.n(P.pc.rreg(4660, P.Tr.of())))
-    urow("ampc_pf_r_wns", P.Tr.count(P.OP_REG_WR(), P.Tr.calls(P.pc.rreg(4660, P.Tr.of()))))
-    jrow("ampc_pf_r_reg", P.Tr.addrs(P.OP_REG_WR(), P.Tr.calls(P.pc.rreg(4660, P.Tr.of()))))
+    urow("ampc_w2_n", gate.n(P.pc.write(4660, 3735928559, 2, P.Tr.of())))
+    jrow("ampc_w2_reg", gate.addrs(OP_REG_WR(), P.Tr.calls(P.pc.write(4660, 3735928559, 2, P.Tr.of()))))
+    jrow("ampc_w2_val", gate.vals(OP_REG_WR(), P.Tr.calls(P.pc.write(4660, 3735928559, 2, P.Tr.of()))))
+    urow("ampc_w0_n", gate.n(P.pc.write(4660, 3735928559, 0, P.Tr.of())))
+    jrow("ampc_w0_reg", gate.addrs(OP_REG_WR(), P.Tr.calls(P.pc.write(4660, 3735928559, 0, P.Tr.of()))))
+    urow("ampc_pf_w_n", gate.n(P.pc.wreg(4660, 3735928559, P.Tr.of())))
+    jrow("ampc_pf_w_reg", gate.addrs(OP_REG_WR(), P.Tr.calls(P.pc.wreg(4660, 3735928559, P.Tr.of()))))
+    jrow("ampc_pf_w_val", gate.vals(OP_REG_WR(), P.Tr.calls(P.pc.wreg(4660, 3735928559, P.Tr.of()))))
+    urow("ampc_pf_r_n", gate.n(P.pc.rreg(4660, P.Tr.of())))
+    urow("ampc_pf_r_wns", gate.count(OP_REG_WR(), P.Tr.calls(P.pc.rreg(4660, P.Tr.of()))))
+    jrow("ampc_pf_r_reg", gate.addrs(OP_REG_WR(), P.Tr.calls(P.pc.rreg(4660, P.Tr.of()))))
 
 def t_rlcg() -> IO(Unit):
   do IO<Unit>:
@@ -220,10 +290,10 @@ def t_rlcg() -> IO(Unit):
     urow("amrl_word_hi_r", P.rlcg.pair_hi(4660, True{}))
     urow("amrl_word_hi_w", P.rlcg.pair_hi(4660, False{}))
     # the ORDER: the low word is stored FIRST, then the high one
-    jrow("amrl_pair_bend_order", P.Tr.addrs(P.OP_PAIR_LO(), P.Tr.calls(P.rlcg.write(43981, 268440116, P.Tr.of()))))
-    jrow("amrl_pair_bend_vals", P.Tr.vals(P.OP_PAIR_LO(), P.Tr.calls(P.rlcg.write(43981, 268440116, P.Tr.of()))))
-    jrow("amrl_pair_hiaddr", P.Tr.addrs(P.OP_PAIR_HI(), P.Tr.calls(P.rlcg.write(43981, 268440116, P.Tr.of()))))
-    jrow("amrl_pair_hivals", P.Tr.vals(P.OP_PAIR_HI(), P.Tr.calls(P.rlcg.write(43981, 268440116, P.Tr.of()))))
+    jrow("amrl_pair_bend_order", gate.addrs(OP_PAIR_LO(), P.Tr.calls(P.rlcg.write(43981, 268440116, P.Tr.of()))))
+    jrow("amrl_pair_bend_vals", gate.vals(OP_PAIR_LO(), P.Tr.calls(P.rlcg.write(43981, 268440116, P.Tr.of()))))
+    jrow("amrl_pair_hiaddr", gate.addrs(OP_PAIR_HI(), P.Tr.calls(P.rlcg.write(43981, 268440116, P.Tr.of()))))
+    jrow("amrl_pair_hivals", gate.vals(OP_PAIR_HI(), P.Tr.calls(P.rlcg.write(43981, 268440116, P.Tr.of()))))
     # the GRBM selection: CNTL picks SCRATCH_REG2 and INDEX picks SCRATCH_REG3
     urow("amrl_scratch_cntl", P.rlcg.scratch_of(0, 0))
     urow("amrl_scratch_index", P.rlcg.scratch_of(65536, 0))
@@ -606,54 +676,54 @@ def t_layout() -> IO(Unit):
     sfrow("amf_psp_v2_1_1", 8n, 1n)
     sfrow("amf_psp_v2_1_2", 8n, 2n)
     # the SCALAR byte offsets, which is the WIDTH of each field
-    jrow("amf_chdr_offs", P.sf.common_firmware_header.offs())
-    jrow("amf_bin_offs", P.sf.binary_header.offs())
-    jrow("amf_idisc_offs", P.sf.ip_discovery_header.offs())
-    jrow("amf_ipv4_offs", P.sf.ip_v4.offs())
-    jrow("amf_die_offs", P.sf.die_header.offs())
-    jrow("amf_pspdesc_offs", P.sf.psp_fw_bin_desc.offs())
-    jrow("amf_pptable_offs", P.sf.smc_soft_pptable_entry.offs())
-    jrow("amf_psp_v2_1_offs", P.sf.psp_firmware_v2_1.offs())
-    jrow("amf_gci_offs", P.sf.gc_info_v1_0.offs())
+    jrow("amf_chdr_offs", P.sf.offs(P.sf.get(0n)))
+    jrow("amf_bin_offs", P.sf.offs(P.sf.get(1n)))
+    jrow("amf_idisc_offs", P.sf.offs(P.sf.get(2n)))
+    jrow("amf_ipv4_offs", P.sf.offs(P.sf.get(4n)))
+    jrow("amf_die_offs", P.sf.offs(P.sf.get(3n)))
+    jrow("amf_pspdesc_offs", P.sf.offs(P.sf.get(6n)))
+    jrow("amf_pptable_offs", P.sf.offs(P.sf.get(7n)))
+    jrow("amf_psp_v2_1_offs", P.sf.offs(P.sf.get(8n)))
+    jrow("amf_gci_offs", P.sf.offs(P.sf.get(5n)))
     # the SCALAR names, i.e. the ORDER `register_fields` claims
-    jrow_s("amf_chdr_scalar_names", P.sf.common_firmware_header.onnames())
-    jrow_s("amf_bin_scalar_names", P.sf.binary_header.onnames())
-    jrow_s("amf_ipv4_scalar_names", P.sf.ip_v4.onnames())
-    jrow_s("amf_die_scalar_names", P.sf.die_header.onnames())
-    jrow_s("amf_idisc_scalar_names", P.sf.ip_discovery_header.onnames())
-    jrow_s("amf_pspdesc_scalar_names", P.sf.psp_fw_bin_desc.onnames())
-    jrow_s("amf_pptable_scalar_names", P.sf.smc_soft_pptable_entry.onnames())
-    jrow_s("amf_psp_v2_1_scalar_names", P.sf.psp_firmware_v2_1.onnames())
+    jrow_s("amf_chdr_scalar_names", P.sf.onnames(P.sf.get(0n)))
+    jrow_s("amf_bin_scalar_names", P.sf.onnames(P.sf.get(1n)))
+    jrow_s("amf_ipv4_scalar_names", P.sf.onnames(P.sf.get(4n)))
+    jrow_s("amf_die_scalar_names", P.sf.onnames(P.sf.get(3n)))
+    jrow_s("amf_idisc_scalar_names", P.sf.onnames(P.sf.get(2n)))
+    jrow_s("amf_pspdesc_scalar_names", P.sf.onnames(P.sf.get(6n)))
+    jrow_s("amf_pptable_scalar_names", P.sf.onnames(P.sf.get(7n)))
+    jrow_s("amf_psp_v2_1_scalar_names", P.sf.onnames(P.sf.get(8n)))
     # the counts, strides and sizes -- NOT the gate, but the control
     urow("amf_pspdesc_stride", 16)
     urow("amf_pptable_stride", 12)
     urow("amf_diehdr_stride", 4)
     urow("amf_ipv4_stride", 7)
     urow("amf_ipv4_head", 8)
-    urow("amf_chdr_n", P.sf.common_firmware_header.n())
-    urow("amf_chdr_nscalar", P.sf.common_firmware_header.nscalar())
-    urow("amf_chdr_size", P.sf.common_firmware_header.size())
-    urow("amf_chdr_maxoff", P.sf.common_firmware_header.maxoff())
-    urow("amf_bin_n", P.sf.binary_header.n())
-    urow("amf_bin_size", P.sf.binary_header.size())
-    urow("amf_idisc_n", P.sf.ip_discovery_header.n())
-    urow("amf_idisc_nscalar", P.sf.ip_discovery_header.nscalar())
-    urow("amf_idisc_size", P.sf.ip_discovery_header.size())
-    urow("amf_ipv4_n", P.sf.ip_v4.n())
-    urow("amf_ipv4_size", P.sf.ip_v4.size())
-    urow("amf_ipv4_maxoff", P.sf.ip_v4.maxoff())
-    urow("amf_die_n", P.sf.die_header.n())
-    urow("amf_die_size", P.sf.die_header.size())
-    urow("amf_die_maxoff", P.sf.die_header.maxoff())
-    urow("amf_pspdesc_n", P.sf.psp_fw_bin_desc.n())
-    urow("amf_pspdesc_maxoff", P.sf.psp_fw_bin_desc.maxoff())
-    urow("amf_pptable_n", P.sf.smc_soft_pptable_entry.n())
-    urow("amf_pptable_size", P.sf.smc_soft_pptable_entry.size())
-    urow("amf_pptable_maxoff", P.sf.smc_soft_pptable_entry.maxoff())
-    urow("amf_psp_v2_1_n", P.sf.psp_firmware_v2_1.n())
-    urow("amf_psp_v2_1_maxoff", P.sf.psp_firmware_v2_1.maxoff())
-    urow("amf_gci_n", P.sf.gc_info_v1_0.n())
-    urow("amf_gci_maxoff", P.sf.gc_info_v1_0.maxoff())
+    urow("amf_chdr_n", P.sf.n(P.sf.get(0n)))
+    urow("amf_chdr_nscalar", P.sf.nscalar(P.sf.get(0n)))
+    urow("amf_chdr_size", P.sf.size(P.sf.get(0n)))
+    urow("amf_chdr_maxoff", P.sf.maxoff(P.sf.get(0n)))
+    urow("amf_bin_n", P.sf.n(P.sf.get(1n)))
+    urow("amf_bin_size", P.sf.size(P.sf.get(1n)))
+    urow("amf_idisc_n", P.sf.n(P.sf.get(2n)))
+    urow("amf_idisc_nscalar", P.sf.nscalar(P.sf.get(2n)))
+    urow("amf_idisc_size", P.sf.size(P.sf.get(2n)))
+    urow("amf_ipv4_n", P.sf.n(P.sf.get(4n)))
+    urow("amf_ipv4_size", P.sf.size(P.sf.get(4n)))
+    urow("amf_ipv4_maxoff", P.sf.maxoff(P.sf.get(4n)))
+    urow("amf_die_n", P.sf.n(P.sf.get(3n)))
+    urow("amf_die_size", P.sf.size(P.sf.get(3n)))
+    urow("amf_die_maxoff", P.sf.maxoff(P.sf.get(3n)))
+    urow("amf_pspdesc_n", P.sf.n(P.sf.get(6n)))
+    urow("amf_pspdesc_maxoff", P.sf.maxoff(P.sf.get(6n)))
+    urow("amf_pptable_n", P.sf.n(P.sf.get(7n)))
+    urow("amf_pptable_size", P.sf.size(P.sf.get(7n)))
+    urow("amf_pptable_maxoff", P.sf.maxoff(P.sf.get(7n)))
+    urow("amf_psp_v2_1_n", P.sf.n(P.sf.get(8n)))
+    urow("amf_psp_v2_1_maxoff", P.sf.maxoff(P.sf.get(8n)))
+    urow("amf_gci_n", P.sf.n(P.sf.get(5n)))
+    urow("amf_gci_maxoff", P.sf.maxoff(P.sf.get(5n)))
 
 # (2) `hwid_names` (:400) and `hw_id_map` (:380) -- TWO-WAY TABLES, BOTH
 # directions, because one direction cannot catch a table built the wrong way up.

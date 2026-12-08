@@ -9,11 +9,6 @@
 
 
 import Base
-import ../../../helpers.bend as H
-import ../../../device.bend as D
-
-
-
 
 type Cn is Data:
   Cn{name: String, v: U32}
@@ -73,7 +68,6 @@ def cn_table() -> List<&2, Cn>:
     [Cn.of("REGISTRY_TABLE_ENTRY_TYPE_DWORD", 1)],
   ])
 
-
 type St is Data:
   St{nm: String, nf: U32, size: U32, fields: String}
 
@@ -98,221 +92,6 @@ def St.size(s: St) -> U32:
     case St{nm, nf, +size, fields}: size
 
 
-
-def st_msgqTxHeader() -> St:
-  St{"msgqTxHeader", 8, 32, "version@0:4,size@4:4,msgSize@8:4,msgCount@12:4,writePtr@16:4,flags@20:4,rxHdrOff@24:4,entryOff@28:4"}
-
-
-def st_rpc_message_header_v() -> St:
-  St{"rpc_message_header_v", 8, 32, "header_version@0:4,signature@4:4,length@8:4,function@12:4,rpc_result@16:4,rpc_result_private@20:4,sequence@24:4,u@28:4"}
-
-
-def st_GSP_MSG_QUEUE_ELEMENT() -> St:
-  St{"GSP_MSG_QUEUE_ELEMENT", 6, 48, "authTagBuffer@0:16,aadBuffer@16:16,checkSum@32:4,seqNum@36:4,elemCount@40:4,padding@44:4"}
-
-
-def st_BIT_HEADER_V1_00() -> St:
-  St{"BIT_HEADER_V1_00", 7, 12, "Id@0:2,Signature@2:4,BCD_Version@6:2,HeaderSize@8:1,TokenSize@9:1,TokenEntries@10:1,HeaderChksum@11:1"}
-
-
-def st_BIT_TOKEN_V1_00() -> St:
-  St{"BIT_TOKEN_V1_00", 4, 8, "TokenId@0:1,DataVersion@1:1,DataSize@2:2,DataPtr@4:4"}
-
-
-def st_BIT_DATA_FALCON_DATA_V2() -> St:
-  St{"BIT_DATA_FALCON_DATA_V2", 1, 4, "FalconUcodeTablePtr@0:4"}
-
-
-def st_FALCON_UCODE_TABLE_HDR_V1() -> St:
-  St{"FALCON_UCODE_TABLE_HDR_V1", 6, 6, "Version@0:1,HeaderSize@1:1,EntrySize@2:1,EntryCount@3:1,DescVersion@4:1,DescSize@5:1"}
-
-
-def st_FALCON_UCODE_TABLE_ENTRY_V1() -> St:
-  St{"FALCON_UCODE_TABLE_ENTRY_V1", 3, 6, "ApplicationID@0:1,TargetID@1:1,DescPtr@2:4"}
-
-
-def st_FALCON_UCODE_DESC_HEADER() -> St:
-  St{"FALCON_UCODE_DESC_HEADER", 1, 4, "vDesc@0:4"}
-
-
-def st_FALCON_UCODE_DESC_V3() -> St:
-  St{"FALCON_UCODE_DESC_V3", 14, 44, "Hdr@0:4,StoredSize@4:4,PKCDataOffset@8:4,InterfaceOffset@12:4,IMEMPhysBase@16:4,IMEMLoadSize@20:4,IMEMVirtBase@24:4,DMEMPhysBase@28:4,DMEMLoadSize@32:4,EngineIdMask@36:2,UcodeId@38:1,SignatureCount@39:1,SignatureVersions@40:2,Reserved@42:2"}
-
-
-def st_FWSECLIC_READ_VBIOS_DESC() -> St:
-  St{"FWSECLIC_READ_VBIOS_DESC", 5, 24, "version@0:4,size@4:4,gfwImageOffset@8:8,gfwImageSize@16:4,flags@20:4"}
-
-
-def st_FWSECLIC_FRTS_REGION_DESC() -> St:
-  St{"FWSECLIC_FRTS_REGION_DESC", 5, 20, "version@0:4,size@4:4,frtsRegionOffset4K@8:4,frtsRegionSize@12:4,frtsRegionMediaType@16:4"}
-
-
-def st_FWSECLIC_FRTS_CMD() -> St:
-  St{"FWSECLIC_FRTS_CMD", 2, 44, "readVbiosDesc@0:24,frtsRegionDesc@24:20"}
-
-
-def st_FALCON_APPLICATION_INTERFACE_HEADER_V1() -> St:
-  St{"FALCON_APPLICATION_INTERFACE_HEADER_V1", 4, 4, "version@0:1,headerSize@1:1,entrySize@2:1,entryCount@3:1"}
-
-
-def st_FALCON_APPLICATION_INTERFACE_ENTRY_V1() -> St:
-  St{"FALCON_APPLICATION_INTERFACE_ENTRY_V1", 2, 8, "id@0:4,dmemOffset@4:4"}
-
-
-def st_FALCON_APPLICATION_INTERFACE_DMEM_MAPPER_V3() -> St:
-  St{"FALCON_APPLICATION_INTERFACE_DMEM_MAPPER_V3", 17, 64, "signature@0:4,version@4:2,size@6:2,cmd_in_buffer_offset@8:4,cmd_in_buffer_size@12:4,cmd_out_buffer_offset@16:4,cmd_out_buffer_size@20:4,nvf_img_data_buffer_offset@24:4,nvf_img_data_buffer_size@28:4,printfBufferHdr@32:4,ucode_build_time_stamp@36:4,ucode_signature@40:4,init_cmd@44:4,ucode_feature@48:4,ucode_cmd_mask0@52:4,ucode_cmd_mask1@56:4,multiTgtTbl@60:4"}
-
-
-def st_struct_nvfw_bin_hdr() -> St:
-  St{"struct_nvfw_bin_hdr", 6, 24, "bin_magic@0:4,bin_ver@4:4,bin_size@8:4,header_offset@12:4,data_offset@16:4,data_size@20:4"}
-
-
-def st_struct_nvfw_hs_load_header_v2() -> St:
-  St{"struct_nvfw_hs_load_header_v2", 6, 20, "os_code_offset@0:4,os_code_size@4:4,os_data_offset@8:4,os_data_size@12:4,num_apps@16:4,app@20:0"}
-
-
-def st_struct_nvfw_hs_header_v2() -> St:
-  St{"struct_nvfw_hs_header_v2", 9, 36, "sig_prod_offset@0:4,sig_prod_size@4:4,patch_loc@8:4,patch_sig@12:4,meta_data_offset@16:4,meta_data_size@20:4,num_sig@24:4,header_offset@28:4,header_size@32:4"}
-
-
-def st_struct_nvfw_hs_load_header_v2_app() -> St:
-  St{"struct_nvfw_hs_load_header_v2_app", 4, 16, "offset@0:4,size@4:4,data_offset@8:4,data_size@12:4"}
-
-
-def st_GSP_FMC_BOOT_PARAMS() -> St:
-  St{"GSP_FMC_BOOT_PARAMS", 4, 80, "initParams@0:4,bootGspRmParams@8:32,gspRmParams@40:16,gspSpdmParams@56:24"}
-
-
-def st_GSP_ACR_BOOT_GSP_RM_PARAMS() -> St:
-  St{"GSP_ACR_BOOT_GSP_RM_PARAMS", 6, 32, "target@0:4,gspRmDescSize@4:4,gspRmDescOffset@8:8,wprCarveoutOffset@16:8,wprCarveoutSize@24:4,bIsGspRmBoot@28:1"}
-
-
-def st_GspFwWprMeta() -> St:
-  St{"GspFwWprMeta", 46, 256, "magic@0:8,revision@8:8,sysmemAddrOfRadix3Elf@16:8,sizeOfRadix3Elf@24:8,sysmemAddrOfBootloader@32:8,sizeOfBootloader@40:8,bootloaderCodeOffset@48:8,bootloaderDataOffset@56:8,bootloaderManifestOffset@64:8,sysmemAddrOfSignature@72:8,sizeOfSignature@80:8,gspFwHeapFreeListWprOffset@72:4,unused0@76:4,unused1@80:8,gspFwRsvdStart@88:8,nonWprHeapOffset@96:8,nonWprHeapSize@104:8,gspFwWprStart@112:8,gspFwHeapOffset@120:8,gspFwHeapSize@128:8,gspFwOffset@136:8,bootBinOffset@144:8,frtsOffset@152:8,frtsSize@160:8,gspFwWprEnd@168:8,fbSize@176:8,vgaWorkspaceOffset@184:8,vgaWorkspaceSize@192:8,bootCount@200:8,partitionRpcAddr@208:8,partitionRpcRequestOffset@216:2,partitionRpcReplyOffset@218:2,elfCodeOffset@220:4,elfDataOffset@224:4,elfCodeSize@228:4,elfDataSize@232:4,lsUcodeVersion@236:4,partitionRpcPadding@208:16,sysmemAddrOfCrashReportQueue@224:8,sizeOfCrashReportQueue@232:4,lsUcodeVersionPadding@236:4,gspFwHeapVfPartitionCount@240:1,flags@241:1,padding@242:2,pmuReservedSize@244:4,verified@248:8"}
-
-
-def st_GSP_RM_PARAMS() -> St:
-  St{"GSP_RM_PARAMS", 2, 16, "target@0:4,bootArgsOffset@8:8"}
-
-
-def st_NVDM_PAYLOAD_COT() -> St:
-  St{"NVDM_PAYLOAD_COT", 11, 860, "version@0:2,size@2:2,gspFmcSysmemOffset@4:8,frtsSysmemOffset@12:8,frtsSysmemSize@20:4,frtsVidmemOffset@24:8,frtsVidmemSize@32:4,hash384@36:48,publicKey@84:384,signature@468:384,gspBootArgsSysmemOffset@852:8"}
-
-
-def st_MESSAGE_QUEUE_INIT_ARGUMENTS() -> St:
-  St{"MESSAGE_QUEUE_INIT_ARGUMENTS", 4, 32, "sharedMemPhysAddr@0:8,pageTableEntryCount@8:4,cmdQueueOffset@16:8,statQueueOffset@24:8"}
-
-
-def st_GSP_ARGUMENTS_CACHED() -> St:
-  St{"GSP_ARGUMENTS_CACHED", 5, 72, "messageQueueInitArguments@0:32,srInitArguments@32:12,gpuInstance@44:4,bDmemStack@48:1,profilerArgs@56:16"}
-
-
-def st_LibosMemoryRegionInitArgument() -> St:
-  St{"LibosMemoryRegionInitArgument", 5, 32, "id8@0:8,pa@8:8,size@16:8,kind@24:1,loc@25:1"}
-
-
-def st_RM_RISCV_UCODE_DESC() -> St:
-  St{"RM_RISCV_UCODE_DESC", 21, 84, "version@0:4,bootloaderOffset@4:4,bootloaderSize@8:4,bootloaderParamOffset@12:4,bootloaderParamSize@16:4,riscvElfOffset@20:4,riscvElfSize@24:4,appVersion@28:4,manifestOffset@32:4,manifestSize@36:4,monitorDataOffset@40:4,monitorDataSize@44:4,monitorCodeOffset@48:4,monitorCodeSize@52:4,bIsMonitorEnabled@56:4,swbromCodeOffset@60:4,swbromCodeSize@64:4,swbromDataOffset@68:4,swbromDataSize@72:4,fbReservedSize@76:4,bSignedAsCode@80:4"}
-
-
-def st_NV2080_CTRL_GPU_PROMOTE_CTX_PARAMS() -> St:
-  St{"NV2080_CTRL_GPU_PROMOTE_CTX_PARAMS", 10, 560, "engineType@0:4,hClient@4:4,ChID@8:4,hChanClient@12:4,hObject@16:4,hVirtMemory@20:4,virtAddress@24:8,size@32:8,entryCount@40:4,promoteEntry@48:512"}
-
-
-def st_NV2080_CTRL_GPU_PROMOTE_CTX_BUFFER_ENTRY() -> St:
-  St{"NV2080_CTRL_GPU_PROMOTE_CTX_BUFFER_ENTRY", 7, 32, "gpuPhysAddr@0:8,gpuVirtAddr@8:8,size@16:8,physAttr@24:4,bufferId@28:2,bInitialize@30:1,bNonmapped@31:1"}
-
-
-def st_NV0000_ALLOC_PARAMETERS() -> St:
-  St{"NV0000_ALLOC_PARAMETERS", 4, 120, "hClient@0:4,processID@4:4,processName@8:100,pOsPidInfo@112:8"}
-
-
-def st_NV0080_ALLOC_PARAMETERS() -> St:
-  St{"NV0080_ALLOC_PARAMETERS", 9, 56, "deviceId@0:4,hClientShare@4:4,hTargetClient@8:4,hTargetDevice@12:4,flags@16:4,vaSpaceSize@24:8,vaStartInternal@32:8,vaLimitInternal@40:8,vaMode@48:4"}
-
-
-def st_NV2080_ALLOC_PARAMETERS() -> St:
-  St{"NV2080_ALLOC_PARAMETERS", 1, 4, "subDeviceId@0:4"}
-
-
-def st_NV_VASPACE_ALLOCATION_PARAMETERS() -> St:
-  St{"NV_VASPACE_ALLOCATION_PARAMETERS", 7, 48, "index@0:4,flags@4:4,vaSize@8:8,vaStartInternal@16:8,vaLimitInternal@24:8,bigPageSize@32:4,vaBase@40:8"}
-
-
-def st_NV2080_CTRL_FIFO_GET_DEVICE_INFO_TABLE_PARAMS() -> St:
-  St{"NV2080_CTRL_FIFO_GET_DEVICE_INFO_TABLE_PARAMS", 4, 3212, "baseIndex@0:4,numEntries@4:4,bMore@8:1,entries@12:3200"}
-
-
-def st_struct_NV90F1_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES_PARAMS() -> St:
-  St{"struct_NV90F1_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES_PARAMS", 7, 184, "hSubDevice@0:4,subDeviceId@4:4,pageSize@8:8,virtAddrLo@16:8,virtAddrHi@24:8,numLevelsToCopy@32:4,levels@40:144"}
-
-
-def st_struct_NV90F1_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES_PARAMS_level() -> St:
-  St{"struct_NV90F1_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES_PARAMS_level", 4, 24, "physAddress@0:8,size@8:8,aperture@16:4,pageShift@20:1"}
-
-
-def st_NV_MEMORY_DESC_PARAMS() -> St:
-  St{"NV_MEMORY_DESC_PARAMS", 4, 24, "base@0:8,size@8:8,addressSpace@16:4,cacheAttrib@20:4"}
-
-
-def st_NV_CHANNELGPFIFO_ALLOCATION_PARAMETERS() -> St:
-  St{"NV_CHANNELGPFIFO_ALLOCATION_PARAMETERS", 27, 368, "hObjectError@0:4,hObjectBuffer@4:4,gpFifoOffset@8:8,gpFifoEntries@16:4,flags@20:4,hContextShare@24:4,hVASpace@28:4,hUserdMemory@32:32,userdOffset@64:64,engineType@128:4,cid@132:4,subDeviceId@136:4,hObjectEccError@140:4,instanceMem@144:24,userdMem@168:24,ramfcMem@192:24,mthdbufMem@216:24,hPhysChannelGroup@240:4,internalFlags@244:4,errorNotifierMem@248:24,eccErrorNotifierMem@272:24,ProcessID@296:4,SubProcessID@300:4,encryptIv@304:12,decryptIv@316:12,hmacNonce@328:32,tpcConfigID@360:4"}
-
-
-def st_NV2080_CTRL_INTERNAL_STATIC_KGR_GET_CONTEXT_BUFFERS_INFO_PARAMS() -> St:
-  St{"NV2080_CTRL_INTERNAL_STATIC_KGR_GET_CONTEXT_BUFFERS_INFO_PARAMS", 1, 1664, "engineContextBuffersInfo@0:1664"}
-
-
-def st_rpc_alloc_memory_v() -> St:
-  St{"rpc_alloc_memory_v", 10, 56, "hClient@0:4,hDevice@4:4,hMemory@8:4,hClass@12:4,flags@16:4,pteAdjust@20:4,format@24:4,length@32:8,pageCount@40:4,pteDesc@48:8"}
-
-
-def st_struct_pte_desc_pte_pde() -> St:
-  St{"struct_pte_desc_pte_pde", 2, 8, "pte@0:8,pde@0:8"}
-
-
-def st_rpc_gsp_rm_alloc_v() -> St:
-  St{"rpc_gsp_rm_alloc_v", 9, 32, "hClient@0:4,hParent@4:4,hObject@8:4,hClass@12:4,status@16:4,paramsSize@20:4,flags@24:4,reserved@28:4,params@32:0"}
-
-
-def st_NVB0CC_CTRL_INTERNAL_PERMISSIONS_INIT_PARAMS() -> St:
-  St{"NVB0CC_CTRL_INTERNAL_PERMISSIONS_INIT_PARAMS", 5, 5, "bAdminProfilingPermitted@0:1,bDevProfilingPermitted@1:1,bCtxProfilingPermitted@2:1,bVideoMemoryProfilingPermitted@3:1,bSysMemoryProfilingPermitted@4:1"}
-
-
-def st_rpc_gsp_rm_control_v() -> St:
-  St{"rpc_gsp_rm_control_v", 7, 24, "hClient@0:4,hObject@4:4,cmd@8:4,status@12:4,paramsSize@16:4,flags@20:4,params@24:0"}
-
-
-def st_NVC36F_CTRL_CMD_GPFIFO_GET_WORK_SUBMIT_TOKEN_PARAMS() -> St:
-  St{"NVC36F_CTRL_CMD_GPFIFO_GET_WORK_SUBMIT_TOKEN_PARAMS", 1, 4, "workSubmitToken@0:4"}
-
-
-def st_struct_NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_PARAMS_v1E_05() -> St:
-  St{"struct_NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_PARAMS_v1E_05", 7, 32, "physAddress@0:8,numEntries@8:4,flags@12:4,hVASpace@16:4,chId@20:4,subDeviceId@24:4,pasid@28:4"}
-
-
-def st_rpc_set_page_directory_v() -> St:
-  St{"rpc_set_page_directory_v", 4, 48, "hClient@0:4,hDevice@4:4,pasid@8:4,params@16:32"}
-
-
-def st_GspSystemInfo() -> St:
-  St{"GspSystemInfo", 48, 928, "gpuPhysAddr@0:8,gpuPhysFbAddr@8:8,gpuPhysInstAddr@16:8,gpuPhysIoAddr@24:8,nvDomainBusDeviceFunc@32:8,simAccessBufPhysAddr@40:8,notifyOpSharedSurfacePhysAddr@48:8,pcieAtomicsOpMask@56:8,consoleMemSize@64:8,maxUserVa@72:8,pciConfigMirrorBase@80:4,pciConfigMirrorSize@84:4,PCIDeviceID@88:4,PCISubDeviceID@92:4,PCIRevisionID@96:4,pcieAtomicsCplDeviceCapMask@100:4,oorArch@104:1,clPdbProperties@112:8,Chipset@120:4,bGpuBehindBridge@124:1,bFlrSupported@125:1,b64bBar0Supported@126:1,bMnocAvailable@127:1,chipsetL1ssEnable@128:4,bUpstreamL0sUnsupported@132:1,bUpstreamL1Unsupported@133:1,bUpstreamL1PorSupported@134:1,bUpstreamL1PorMobileOnly@135:1,bSystemHasMux@136:1,upstreamAddressValid@137:1,FHBBusInfo@138:10,chipsetIDInfo@148:10,acpiMethodData@160:676,hypervisorType@836:4,bIsPassthru@840:1,sysTimerOffsetNs@848:8,gspVFInfo@856:40,bIsPrimary@896:1,isGridBuild@897:1,pcieConfigReg@900:4,gridBuildCsp@904:4,bPreserveVideoMemoryAllocations@908:1,bTdrEventSupported@909:1,bFeatureStretchVblankCapable@910:1,bEnableDynamicGranularityPageArrays@911:1,bClockBoostSupported@912:1,bRouteDispIntrsToCPU@913:1,hostPageSize@920:8"}
-
-
-def st_rpc_unloading_guest_driver_v() -> St:
-  St{"rpc_unloading_guest_driver_v", 3, 8, "bInPMTransition@0:1,bGc6Entering@1:1,newLevel@4:4"}
-
-
-def st_PACKED_REGISTRY_TABLE() -> St:
-  St{"PACKED_REGISTRY_TABLE", 2, 8, "size@0:4,numEntries@4:4"}
-
-
-def st_PACKED_REGISTRY_ENTRY() -> St:
-  St{"PACKED_REGISTRY_ENTRY", 4, 16, "nameOffset@0:4,type@4:1,data@8:4,length@12:4"}
-
-
-def st_rpc_run_cpu_sequencer_v17_00() -> St:
-  St{"rpc_run_cpu_sequencer_v17_00", 4, 40, "bufferSizeDWord@0:4,cmdIndex@4:4,regSaveArea@8:32,commandBuffer@40:0"}
 
 
 type Ce is Data:
@@ -540,118 +319,77 @@ def d_events() -> List<&2, Ce>:
 
 def st_field_list() -> List<&2, St>:
   List.concat(&2, St, [
-    [st_msgqTxHeader(), st_rpc_message_header_v(), st_GSP_MSG_QUEUE_ELEMENT()], [st_BIT_HEADER_V1_00(),
-    st_BIT_TOKEN_V1_00(), st_BIT_DATA_FALCON_DATA_V2()], [st_FALCON_UCODE_TABLE_HDR_V1(),
-    st_FALCON_UCODE_TABLE_ENTRY_V1(), st_FALCON_UCODE_DESC_HEADER()], [st_FALCON_UCODE_DESC_V3(),
-    st_FWSECLIC_READ_VBIOS_DESC(), st_FWSECLIC_FRTS_REGION_DESC()], [st_FWSECLIC_FRTS_CMD(),
-    st_FALCON_APPLICATION_INTERFACE_HEADER_V1(), st_FALCON_APPLICATION_INTERFACE_ENTRY_V1()],
-    [st_FALCON_APPLICATION_INTERFACE_DMEM_MAPPER_V3(), st_struct_nvfw_bin_hdr(),
-    st_struct_nvfw_hs_load_header_v2()], [st_struct_nvfw_hs_header_v2(),
-    st_struct_nvfw_hs_load_header_v2_app(), st_GSP_FMC_BOOT_PARAMS()], [st_GSP_ACR_BOOT_GSP_RM_PARAMS(),
-    st_GspFwWprMeta(), st_GSP_RM_PARAMS()], [st_NVDM_PAYLOAD_COT(), st_MESSAGE_QUEUE_INIT_ARGUMENTS(),
-    st_GSP_ARGUMENTS_CACHED()], [st_LibosMemoryRegionInitArgument(), st_RM_RISCV_UCODE_DESC(),
-    st_NV2080_CTRL_GPU_PROMOTE_CTX_PARAMS()], [st_NV2080_CTRL_GPU_PROMOTE_CTX_BUFFER_ENTRY(),
-    st_NV0000_ALLOC_PARAMETERS(), st_NV0080_ALLOC_PARAMETERS()], [st_NV2080_ALLOC_PARAMETERS(),
-    st_NV_VASPACE_ALLOCATION_PARAMETERS(), st_NV2080_CTRL_FIFO_GET_DEVICE_INFO_TABLE_PARAMS()],
-    [st_struct_NV90F1_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES_PARAMS(),
-    st_struct_NV90F1_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES_PARAMS_level(), st_NV_MEMORY_DESC_PARAMS()],
-    [st_NV_CHANNELGPFIFO_ALLOCATION_PARAMETERS(),
-    st_NV2080_CTRL_INTERNAL_STATIC_KGR_GET_CONTEXT_BUFFERS_INFO_PARAMS(), st_rpc_alloc_memory_v()],
-    [st_struct_pte_desc_pte_pde(), st_rpc_gsp_rm_alloc_v(),
-    st_NVB0CC_CTRL_INTERNAL_PERMISSIONS_INIT_PARAMS()], [st_rpc_gsp_rm_control_v(),
-    st_NVC36F_CTRL_CMD_GPFIFO_GET_WORK_SUBMIT_TOKEN_PARAMS(),
-    st_struct_NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_PARAMS_v1E_05()], [st_rpc_set_page_directory_v(),
-    st_GspSystemInfo(), st_rpc_unloading_guest_driver_v()], [st_PACKED_REGISTRY_TABLE(),
-    st_PACKED_REGISTRY_ENTRY(), st_rpc_run_cpu_sequencer_v17_00()],
+    [St{"msgqTxHeader", 8, 32, "version@0:4,size@4:4,msgSize@8:4,msgCount@12:4,writePtr@16:4,flags@20:4,rxHdrOff@24:4,entryOff@28:4"}, St{"rpc_message_header_v", 8, 32, "header_version@0:4,signature@4:4,length@8:4,function@12:4,rpc_result@16:4,rpc_result_private@20:4,sequence@24:4,u@28:4"}, St{"GSP_MSG_QUEUE_ELEMENT", 6, 48, "authTagBuffer@0:16,aadBuffer@16:16,checkSum@32:4,seqNum@36:4,elemCount@40:4,padding@44:4"}], [St{"BIT_HEADER_V1_00", 7, 12, "Id@0:2,Signature@2:4,BCD_Version@6:2,HeaderSize@8:1,TokenSize@9:1,TokenEntries@10:1,HeaderChksum@11:1"},
+    St{"BIT_TOKEN_V1_00", 4, 8, "TokenId@0:1,DataVersion@1:1,DataSize@2:2,DataPtr@4:4"}, St{"BIT_DATA_FALCON_DATA_V2", 1, 4, "FalconUcodeTablePtr@0:4"}], [St{"FALCON_UCODE_TABLE_HDR_V1", 6, 6, "Version@0:1,HeaderSize@1:1,EntrySize@2:1,EntryCount@3:1,DescVersion@4:1,DescSize@5:1"},
+    St{"FALCON_UCODE_TABLE_ENTRY_V1", 3, 6, "ApplicationID@0:1,TargetID@1:1,DescPtr@2:4"}, St{"FALCON_UCODE_DESC_HEADER", 1, 4, "vDesc@0:4"}], [St{"FALCON_UCODE_DESC_V3", 14, 44, "Hdr@0:4,StoredSize@4:4,PKCDataOffset@8:4,InterfaceOffset@12:4,IMEMPhysBase@16:4,IMEMLoadSize@20:4,IMEMVirtBase@24:4,DMEMPhysBase@28:4,DMEMLoadSize@32:4,EngineIdMask@36:2,UcodeId@38:1,SignatureCount@39:1,SignatureVersions@40:2,Reserved@42:2"},
+    St{"FWSECLIC_READ_VBIOS_DESC", 5, 24, "version@0:4,size@4:4,gfwImageOffset@8:8,gfwImageSize@16:4,flags@20:4"}, St{"FWSECLIC_FRTS_REGION_DESC", 5, 20, "version@0:4,size@4:4,frtsRegionOffset4K@8:4,frtsRegionSize@12:4,frtsRegionMediaType@16:4"}], [St{"FWSECLIC_FRTS_CMD", 2, 44, "readVbiosDesc@0:24,frtsRegionDesc@24:20"},
+    St{"FALCON_APPLICATION_INTERFACE_HEADER_V1", 4, 4, "version@0:1,headerSize@1:1,entrySize@2:1,entryCount@3:1"}, St{"FALCON_APPLICATION_INTERFACE_ENTRY_V1", 2, 8, "id@0:4,dmemOffset@4:4"}],
+    [St{"FALCON_APPLICATION_INTERFACE_DMEM_MAPPER_V3", 17, 64, "signature@0:4,version@4:2,size@6:2,cmd_in_buffer_offset@8:4,cmd_in_buffer_size@12:4,cmd_out_buffer_offset@16:4,cmd_out_buffer_size@20:4,nvf_img_data_buffer_offset@24:4,nvf_img_data_buffer_size@28:4,printfBufferHdr@32:4,ucode_build_time_stamp@36:4,ucode_signature@40:4,init_cmd@44:4,ucode_feature@48:4,ucode_cmd_mask0@52:4,ucode_cmd_mask1@56:4,multiTgtTbl@60:4"}, St{"struct_nvfw_bin_hdr", 6, 24, "bin_magic@0:4,bin_ver@4:4,bin_size@8:4,header_offset@12:4,data_offset@16:4,data_size@20:4"},
+    St{"struct_nvfw_hs_load_header_v2", 6, 20, "os_code_offset@0:4,os_code_size@4:4,os_data_offset@8:4,os_data_size@12:4,num_apps@16:4,app@20:0"}], [St{"struct_nvfw_hs_header_v2", 9, 36, "sig_prod_offset@0:4,sig_prod_size@4:4,patch_loc@8:4,patch_sig@12:4,meta_data_offset@16:4,meta_data_size@20:4,num_sig@24:4,header_offset@28:4,header_size@32:4"},
+    St{"struct_nvfw_hs_load_header_v2_app", 4, 16, "offset@0:4,size@4:4,data_offset@8:4,data_size@12:4"}, St{"GSP_FMC_BOOT_PARAMS", 4, 80, "initParams@0:4,bootGspRmParams@8:32,gspRmParams@40:16,gspSpdmParams@56:24"}], [St{"GSP_ACR_BOOT_GSP_RM_PARAMS", 6, 32, "target@0:4,gspRmDescSize@4:4,gspRmDescOffset@8:8,wprCarveoutOffset@16:8,wprCarveoutSize@24:4,bIsGspRmBoot@28:1"},
+    St{"GspFwWprMeta", 46, 256, "magic@0:8,revision@8:8,sysmemAddrOfRadix3Elf@16:8,sizeOfRadix3Elf@24:8,sysmemAddrOfBootloader@32:8,sizeOfBootloader@40:8,bootloaderCodeOffset@48:8,bootloaderDataOffset@56:8,bootloaderManifestOffset@64:8,sysmemAddrOfSignature@72:8,sizeOfSignature@80:8,gspFwHeapFreeListWprOffset@72:4,unused0@76:4,unused1@80:8,gspFwRsvdStart@88:8,nonWprHeapOffset@96:8,nonWprHeapSize@104:8,gspFwWprStart@112:8,gspFwHeapOffset@120:8,gspFwHeapSize@128:8,gspFwOffset@136:8,bootBinOffset@144:8,frtsOffset@152:8,frtsSize@160:8,gspFwWprEnd@168:8,fbSize@176:8,vgaWorkspaceOffset@184:8,vgaWorkspaceSize@192:8,bootCount@200:8,partitionRpcAddr@208:8,partitionRpcRequestOffset@216:2,partitionRpcReplyOffset@218:2,elfCodeOffset@220:4,elfDataOffset@224:4,elfCodeSize@228:4,elfDataSize@232:4,lsUcodeVersion@236:4,partitionRpcPadding@208:16,sysmemAddrOfCrashReportQueue@224:8,sizeOfCrashReportQueue@232:4,lsUcodeVersionPadding@236:4,gspFwHeapVfPartitionCount@240:1,flags@241:1,padding@242:2,pmuReservedSize@244:4,verified@248:8"}, St{"GSP_RM_PARAMS", 2, 16, "target@0:4,bootArgsOffset@8:8"}], [St{"NVDM_PAYLOAD_COT", 11, 860, "version@0:2,size@2:2,gspFmcSysmemOffset@4:8,frtsSysmemOffset@12:8,frtsSysmemSize@20:4,frtsVidmemOffset@24:8,frtsVidmemSize@32:4,hash384@36:48,publicKey@84:384,signature@468:384,gspBootArgsSysmemOffset@852:8"}, St{"MESSAGE_QUEUE_INIT_ARGUMENTS", 4, 32, "sharedMemPhysAddr@0:8,pageTableEntryCount@8:4,cmdQueueOffset@16:8,statQueueOffset@24:8"},
+    St{"GSP_ARGUMENTS_CACHED", 5, 72, "messageQueueInitArguments@0:32,srInitArguments@32:12,gpuInstance@44:4,bDmemStack@48:1,profilerArgs@56:16"}], [St{"LibosMemoryRegionInitArgument", 5, 32, "id8@0:8,pa@8:8,size@16:8,kind@24:1,loc@25:1"}, St{"RM_RISCV_UCODE_DESC", 21, 84, "version@0:4,bootloaderOffset@4:4,bootloaderSize@8:4,bootloaderParamOffset@12:4,bootloaderParamSize@16:4,riscvElfOffset@20:4,riscvElfSize@24:4,appVersion@28:4,manifestOffset@32:4,manifestSize@36:4,monitorDataOffset@40:4,monitorDataSize@44:4,monitorCodeOffset@48:4,monitorCodeSize@52:4,bIsMonitorEnabled@56:4,swbromCodeOffset@60:4,swbromCodeSize@64:4,swbromDataOffset@68:4,swbromDataSize@72:4,fbReservedSize@76:4,bSignedAsCode@80:4"},
+    St{"NV2080_CTRL_GPU_PROMOTE_CTX_PARAMS", 10, 560, "engineType@0:4,hClient@4:4,ChID@8:4,hChanClient@12:4,hObject@16:4,hVirtMemory@20:4,virtAddress@24:8,size@32:8,entryCount@40:4,promoteEntry@48:512"}], [St{"NV2080_CTRL_GPU_PROMOTE_CTX_BUFFER_ENTRY", 7, 32, "gpuPhysAddr@0:8,gpuVirtAddr@8:8,size@16:8,physAttr@24:4,bufferId@28:2,bInitialize@30:1,bNonmapped@31:1"},
+    St{"NV0000_ALLOC_PARAMETERS", 4, 120, "hClient@0:4,processID@4:4,processName@8:100,pOsPidInfo@112:8"}, St{"NV0080_ALLOC_PARAMETERS", 9, 56, "deviceId@0:4,hClientShare@4:4,hTargetClient@8:4,hTargetDevice@12:4,flags@16:4,vaSpaceSize@24:8,vaStartInternal@32:8,vaLimitInternal@40:8,vaMode@48:4"}], [St{"NV2080_ALLOC_PARAMETERS", 1, 4, "subDeviceId@0:4"},
+    St{"NV_VASPACE_ALLOCATION_PARAMETERS", 7, 48, "index@0:4,flags@4:4,vaSize@8:8,vaStartInternal@16:8,vaLimitInternal@24:8,bigPageSize@32:4,vaBase@40:8"}, St{"NV2080_CTRL_FIFO_GET_DEVICE_INFO_TABLE_PARAMS", 4, 3212, "baseIndex@0:4,numEntries@4:4,bMore@8:1,entries@12:3200"}],
+    [St{"struct_NV90F1_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES_PARAMS", 7, 184, "hSubDevice@0:4,subDeviceId@4:4,pageSize@8:8,virtAddrLo@16:8,virtAddrHi@24:8,numLevelsToCopy@32:4,levels@40:144"},
+    St{"struct_NV90F1_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES_PARAMS_level", 4, 24, "physAddress@0:8,size@8:8,aperture@16:4,pageShift@20:1"}, St{"NV_MEMORY_DESC_PARAMS", 4, 24, "base@0:8,size@8:8,addressSpace@16:4,cacheAttrib@20:4"}],
+    [St{"NV_CHANNELGPFIFO_ALLOCATION_PARAMETERS", 27, 368, "hObjectError@0:4,hObjectBuffer@4:4,gpFifoOffset@8:8,gpFifoEntries@16:4,flags@20:4,hContextShare@24:4,hVASpace@28:4,hUserdMemory@32:32,userdOffset@64:64,engineType@128:4,cid@132:4,subDeviceId@136:4,hObjectEccError@140:4,instanceMem@144:24,userdMem@168:24,ramfcMem@192:24,mthdbufMem@216:24,hPhysChannelGroup@240:4,internalFlags@244:4,errorNotifierMem@248:24,eccErrorNotifierMem@272:24,ProcessID@296:4,SubProcessID@300:4,encryptIv@304:12,decryptIv@316:12,hmacNonce@328:32,tpcConfigID@360:4"},
+    St{"NV2080_CTRL_INTERNAL_STATIC_KGR_GET_CONTEXT_BUFFERS_INFO_PARAMS", 1, 1664, "engineContextBuffersInfo@0:1664"}, St{"rpc_alloc_memory_v", 10, 56, "hClient@0:4,hDevice@4:4,hMemory@8:4,hClass@12:4,flags@16:4,pteAdjust@20:4,format@24:4,length@32:8,pageCount@40:4,pteDesc@48:8"}],
+    [St{"struct_pte_desc_pte_pde", 2, 8, "pte@0:8,pde@0:8"}, St{"rpc_gsp_rm_alloc_v", 9, 32, "hClient@0:4,hParent@4:4,hObject@8:4,hClass@12:4,status@16:4,paramsSize@20:4,flags@24:4,reserved@28:4,params@32:0"},
+    St{"NVB0CC_CTRL_INTERNAL_PERMISSIONS_INIT_PARAMS", 5, 5, "bAdminProfilingPermitted@0:1,bDevProfilingPermitted@1:1,bCtxProfilingPermitted@2:1,bVideoMemoryProfilingPermitted@3:1,bSysMemoryProfilingPermitted@4:1"}], [St{"rpc_gsp_rm_control_v", 7, 24, "hClient@0:4,hObject@4:4,cmd@8:4,status@12:4,paramsSize@16:4,flags@20:4,params@24:0"},
+    St{"NVC36F_CTRL_CMD_GPFIFO_GET_WORK_SUBMIT_TOKEN_PARAMS", 1, 4, "workSubmitToken@0:4"},
+    St{"struct_NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_PARAMS_v1E_05", 7, 32, "physAddress@0:8,numEntries@8:4,flags@12:4,hVASpace@16:4,chId@20:4,subDeviceId@24:4,pasid@28:4"}], [St{"rpc_set_page_directory_v", 4, 48, "hClient@0:4,hDevice@4:4,pasid@8:4,params@16:32"},
+    St{"GspSystemInfo", 48, 928, "gpuPhysAddr@0:8,gpuPhysFbAddr@8:8,gpuPhysInstAddr@16:8,gpuPhysIoAddr@24:8,nvDomainBusDeviceFunc@32:8,simAccessBufPhysAddr@40:8,notifyOpSharedSurfacePhysAddr@48:8,pcieAtomicsOpMask@56:8,consoleMemSize@64:8,maxUserVa@72:8,pciConfigMirrorBase@80:4,pciConfigMirrorSize@84:4,PCIDeviceID@88:4,PCISubDeviceID@92:4,PCIRevisionID@96:4,pcieAtomicsCplDeviceCapMask@100:4,oorArch@104:1,clPdbProperties@112:8,Chipset@120:4,bGpuBehindBridge@124:1,bFlrSupported@125:1,b64bBar0Supported@126:1,bMnocAvailable@127:1,chipsetL1ssEnable@128:4,bUpstreamL0sUnsupported@132:1,bUpstreamL1Unsupported@133:1,bUpstreamL1PorSupported@134:1,bUpstreamL1PorMobileOnly@135:1,bSystemHasMux@136:1,upstreamAddressValid@137:1,FHBBusInfo@138:10,chipsetIDInfo@148:10,acpiMethodData@160:676,hypervisorType@836:4,bIsPassthru@840:1,sysTimerOffsetNs@848:8,gspVFInfo@856:40,bIsPrimary@896:1,isGridBuild@897:1,pcieConfigReg@900:4,gridBuildCsp@904:4,bPreserveVideoMemoryAllocations@908:1,bTdrEventSupported@909:1,bFeatureStretchVblankCapable@910:1,bEnableDynamicGranularityPageArrays@911:1,bClockBoostSupported@912:1,bRouteDispIntrsToCPU@913:1,hostPageSize@920:8"}, St{"rpc_unloading_guest_driver_v", 3, 8, "bInPMTransition@0:1,bGc6Entering@1:1,newLevel@4:4"}], [St{"PACKED_REGISTRY_TABLE", 2, 8, "size@0:4,numEntries@4:4"},
+    St{"PACKED_REGISTRY_ENTRY", 4, 16, "nameOffset@0:4,type@4:1,data@8:4,length@12:4"}, St{"rpc_run_cpu_sequencer_v17_00", 4, 40, "bufferSizeDWord@0:4,cmdIndex@4:4,regSaveArea@8:32,commandBuffer@40:0"}],
   ])
 
 
 def bump(hit: Bool, +n: U32) -> U32: Bool.pick(U32, hit, U32.inc(n), n)
 
 
-type Cv is Data:
-  Cv{hit: Bool, c: Cn}
-
-
-def Cv.hit(v: Cv) -> Bool:
-  match v:
-    case Cv{+hit, c}: hit
-
-
-def Cv.c(v: Cv) -> Cn:
-  match v:
-    case Cv{hit, +c}: c
-
-
-def const_of.go(+xs: List<&2, Cn>, +a: Cv, +nm: String) -> Cv:
+# THE FIRST-WINS LOOKUP. `List.find` takes its predicate as a COMPTIME argument,
+# so a predicate closed over a runtime name cannot be one; these walk instead.
+def const_of.go(+xs: List<&2, Cn>, +nm: String) -> Maybe<&2, Cn>:
   match xs:
-    case Nil{}: a
+    case Nil{}: None{}
     case c <> t:
-      Bool.pick(Cv, Cv.hit(a), a,
-        Bool.pick(Cv, String.eq(Cn.name(c), nm), Cv{True{}, c}, const_of.go(t, a, nm)))
+      Bool.pick(Maybe<&2, Cn>, String.eq(Cn.name(c), nm), Some{c}, const_of.go(t, nm))
 
+def const_of(nm: String) -> Cn:
+  Maybe.default(&2, Cn, const_of.go(cn_table(), nm), Cn.of("", 0))
 
-def const_of(nm: String) -> Cn: Cv.c(const_of.go(cn_table(), Cv{False{}, Cn.of("", 0)}, nm))
-
-
-def const_name.go(+xs: List<&2, Cn>, +a: Cv, +v: U32) -> Cv:
+def const_val.go(+xs: List<&2, Cn>, +v: U32) -> Maybe<&2, Cn>:
   match xs:
-    case Nil{}: a
+    case Nil{}: None{}
     case c <> t:
-      Bool.pick(Cv, Cv.hit(a), a,
-        Bool.pick(Cv, U32.is_eq(Cn.v(c), v), Cv{True{}, c}, const_name.go(t, a, v)))
+      Bool.pick(Maybe<&2, Cn>, U32.is_eq(Cn.v(c), v), Some{c}, const_val.go(t, v))
 
+def const_name(+v: U32) -> String:
+  Maybe.default(&2, String,
+    Maybe.map(&2, Cn, String, Cn.name, const_val.go(cn_table(), v)), "")
 
 def const_name_n.go(+xs: List<&2, Cn>, +n: U32, +v: U32) -> U32:
   match xs:
     case Nil{}: n
     case c <> t: const_name_n.go(t, bump(U32.is_eq(Cn.v(c), v), n), v)
 
-
 def const_name_n(v: U32) -> U32: const_name_n.go(cn_table(), 0, v)
 
-
-def const_name_hit(v: U32) -> Bool: Cv.hit(const_name.go(cn_table(), Cv{False{}, Cn.of("", 0)}, v))
-
-
-def const_name_of(v: U32) -> String:
-  Cn.name(Cv.c(const_name.go(cn_table(), Cv{False{}, Cn.of("", 0)}, v)))
-
-
-def const_name(+v: U32) -> String: Bool.pick(String, const_name_hit(v), const_name_of(v), "")
-
-
-
-
-type Cev is Data:
-  Cev{hit: Bool, name: String}
-
-
-def Cev.hit(v: Cev) -> Bool:
-  match v:
-    case Cev{+hit, name}: hit
-
-
-def Cev.name(v: Cev) -> String:
-  match v:
-    case Cev{hit, +name}: name
-
-
-def ce_name.go(+xs: List<&2, Ce>, +a: Cev, +id: U32) -> Cev:
+def ce_find.go(+xs: List<&2, Ce>, +id: U32) -> Maybe<&2, Ce>:
   match xs:
-    case Nil{}: a
+    case Nil{}: None{}
     case c <> t:
-      Bool.pick(Cev, Cev.hit(a), a,
-        Bool.pick(Cev, U32.is_eq(Ce.id(c), id), Cev{True{}, Ce.name(c)}, ce_name.go(t, a, id)))
+      Bool.pick(Maybe<&2, Ce>, U32.is_eq(Ce.id(c), id), Some{c}, ce_find.go(t, id))
+
+def ce_name(xs: List<&2, Ce>, id: U32) -> String:
+  Maybe.default(&2, String,
+    Maybe.map(&2, Ce, String, Ce.name, ce_find.go(xs, id)), "")
+
+def ce_has(xs: List<&2, Ce>, id: U32) -> Bool:
+  Maybe.is_some(&2, Ce, ce_find.go(xs, id))
 
 
-def ce_name(xs: List<&2, Ce>, id: U32) -> String: Cev.name(ce_name.go(xs, Cev{False{}, ""}, id))
-
-
-def ce_has(xs: List<&2, Ce>, id: U32) -> Bool: Cev.hit(ce_name.go(xs, Cev{False{}, ""}, id))
-
-
-# A 0..15 ladder is NOT a three-way `U32` choice, so this one is legal where
 def nib(c: U32) -> String:
   match c:
     case 0: "0"
@@ -699,179 +437,3 @@ def rpc_label.go(a: U32, f: U32) -> String:
 
 
 def rpc_label(+f: U32) -> String: rpc_label.go(rpc_arm(f), f)
-
-
-
-# THREE rows per struct: nf, size, fields. nf and size are the record's own
-def C_RPC_SEND() -> U32: 0
-
-def C_QUEUE_WRITE() -> U32: 1
-
-def C_QUEUE_WP() -> U32: 2
-
-def C_BARRIER() -> U32: 3
-
-def C_QUEUE_HEAD() -> U32: 4
-
-def C_WAIT_RESP() -> U32: 5
-
-def C_RPC_RAISE() -> U32: 6
-
-def C_FSP_EMEMC() -> U32: 7
-
-def C_FSP_EMEMD() -> U32: 8
-
-def C_FSP_TAIL() -> U32: 9
-
-def C_FSP_HEAD() -> U32: 10
-
-
-type Cx is Data:
-  Cx{k: U32, a: U32, b: U32, c: U32}
-
-
-def Cx.of(k: U32, a: U32, b: U32, c: U32) -> Cx:
-  Cx{k, a, b, c}
-
-
-def Cx.k(x: Cx) -> U32:
-  match x:
-    case Cx{+k, a, b, c}: k
-
-
-def Cx.a(x: Cx) -> U32:
-  match x:
-    case Cx{k, +a, b, c}: a
-
-
-def Cx.b(x: Cx) -> U32:
-  match x:
-    case Cx{k, a, +b, c}: b
-
-
-def Cx.c(x: Cx) -> U32:
-  match x:
-    case Cx{k, a, b, +c}: c
-
-
-type Tr is Data:
-  Tr{calls: List<&2, Cx>, wp: U32, seq: U32, handle: U32, fail_at: U32, refused: Bool}
-
-
-def Tr.of() -> Tr: Tr{Nil{}, 0, 0, 3472883712, 0, False{}}
-
-def Tr.of.wp(+wp: U32) -> Tr: Tr{Nil{}, wp, 0, 3472883712, 0, False{}}
-
-
-def Tr.calls(t: Tr) -> List<&2, Cx>:
-  match t:
-    case Tr{+calls, wp, seq, handle, fail_at, refused}: calls
-
-
-def Tr.wp(t: Tr) -> U32:
-  match t:
-    case Tr{calls, +wp, seq, handle, fail_at, refused}: wp
-
-
-def Tr.seq(t: Tr) -> U32:
-  match t:
-    case Tr{calls, wp, +seq, handle, fail_at, refused}: seq
-
-
-def Tr.handle(t: Tr) -> U32:
-  match t:
-    case Tr{calls, wp, seq, +handle, fail_at, refused}: handle
-
-
-def Tr.refused(t: Tr) -> Bool:
-  match t:
-    case Tr{calls, wp, seq, handle, fail_at, +refused}: refused
-
-
-def Tr.ncalls(t: Tr) -> U32:
-  match t:
-    case Tr{+calls, wp, seq, handle, fail_at, refused}: U32.from_nat(List.length(&2, Cx, calls))
-
-
-def tr.hit(refused: Bool, fail_at: U32, n: U32) -> Bool:
-  Bool.or(refused, U32.is_eq(U32.add(n, 1), fail_at))
-
-
-def Tr.emit.go(+k: U32, +a: U32, +b: U32, +c: U32, +calls: List<&2, Cx>, +n: U32,
-               refused: Bool) -> List<&2, Cx>:
-  Bool.pick(List<&2, Cx>, refused, calls, List.append(&2, Cx, calls, [Cx.of(k, a, b, c)]))
-
-
-def tr.put2(+calls: List<&2, Cx>, +wp: U32, +seq: U32, +handle: U32, +fail_at: U32,
-            +refused: Bool) -> Tr:
-  Tr{calls, wp, seq, handle, fail_at, refused}
-
-
-def Tr.fail_at(+t: Tr, n: U32) -> Tr:
-  match t:
-    case Tr{calls, wp, seq, handle, +fail_at, refused}:
-      Tr{calls, wp, seq, handle, n, refused}
-
-
-
-
-def tr.fail(+t: Tr) -> U32:
-  match t:
-    case Tr{calls, wp, seq, handle, +fail_at, refused}: fail_at
-
-
-def tr.tagname(+k: U32) -> String:
-  Bool.pick(String, U32.is_eq(k, C_RPC_SEND()), "send",
-    Bool.pick(String, U32.is_eq(k, C_QUEUE_WRITE()), "qwrite",
-      Bool.pick(String, U32.is_eq(k, C_QUEUE_WP()), "qwp",
-        Bool.pick(String, U32.is_eq(k, C_BARRIER()), "barrier",
-          Bool.pick(String, U32.is_eq(k, C_QUEUE_HEAD()), "doorbell",
-            Bool.pick(String, U32.is_eq(k, C_WAIT_RESP()), "wait",
-              Bool.pick(String, U32.is_eq(k, C_RPC_RAISE()), "raise",
-                Bool.pick(String, U32.is_eq(k, C_FSP_EMEMC()), "ememc",
-                  Bool.pick(String, U32.is_eq(k, C_FSP_EMEMD()), "ememd",
-                    Bool.pick(String, U32.is_eq(k, C_FSP_TAIL()), "tail",
-                      Bool.pick(String, U32.is_eq(k, C_FSP_HEAD()), "head", "?")))))))))))
-
-
-def tr.one(+x: Cx) -> String:
-  String.concat([tr.tagname(Cx.k(x)), "(", U32.show(Cx.a(x)), ",", U32.show(Cx.b(x)), ",",
-                 U32.show(Cx.c(x)), ")"])
-
-
-def tr.sep(+first: Bool) -> String: Bool.pick(String, first, ",", "")
-
-
-def tr.put_seq(+t: Tr, want: U32) -> Tr:
-  match t:
-    case Tr{calls, wp, +cur, handle, fail_at, refused}:
-      Tr{calls, wp, want, handle, fail_at, refused}
-
-
-
-def tr.put(+t: Tr, +calls: List<&2, Cx>, n: U32) -> Tr:
-  match t:
-    case Tr{c2, wp, seq, handle, +fail_at, refused}:
-      tr.put2(calls, wp, seq, handle, fail_at, tr.hit(refused, fail_at, n))
-
-
-def tr.go(+xs: List<&2, Cx>, +first: Bool) -> String:
-  match xs:
-    case Nil{}: ""
-    case x <> r: String.concat([tr.sep(first), tr.one(x), tr.go(r, True{})])
-
-
-def tr.at(+t: Tr, want: U32) -> Tr: tr.put_seq(t, want)
-
-
-# eight `next()` calls on `itertools.count(0xcf000000)`, folded -- :348.
-def Tr.emit(+k: U32, +a: U32, +b: U32, +c: U32, +t: Tr) -> Tr:
-  match t:
-    case Tr{+calls, wp, seq, handle, fail_at, +refused}:
-      tr.put(t, Tr.emit.go(k, a, b, c, calls, 0, refused), Tr.ncalls(t))
-
-
-def tr.show(+t: Tr) -> String: tr.go(Tr.calls(t), False{})
-
-
-

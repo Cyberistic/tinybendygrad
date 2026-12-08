@@ -156,12 +156,12 @@ def bs.first_inst(+ibm: U32) -> U32: bs.first_of(8n, 0, ibm, False{}, 0)
 
 # :99 -- `alloc_sysmem(P.ceildiv(n * size, 0x1000) * 0x1000)`. The count is
 # ROUNDED UP TO WHOLE PAGES, and `entry_size` multiplies BEFORE the rounding.
-def bs.alloc_bytes(n: U32, entry_size: U32) -> U32: U32.mul(P.ceildiv(U32.mul(n, entry_size), P.PAGE()), P.PAGE())
+def bs.alloc_bytes(n: U32, entry_size: U32) -> U32: U32.mul(P.ceildiv(U32.mul(n, entry_size), P.const("PAGE")), P.const("PAGE"))
 
 # :107 -- `BS_CFG_ALL_DONE if typ == 15 else 0`. The firmware's "I am finished"
 # flag, and it goes on the SAME type whose count is copied.
 def bs.flags_of(typ: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(typ, BS_TYPE15()), P.FUNC_BACKING_STORE_CFG_V2_REQ_FLAGS_BS_CFG_ALL_DONE(), 0)
+  Bool.pick(U32, U32.is_eq(typ, BS_TYPE15()), P.const("FUNC_BACKING_STORE_CFG_V2_REQ_FLAGS_BS_CFG_ALL_DONE"), 0)
 
 # :102 -- the `ctx_init` sweep. `init[caps.ctx_init_offset::size] = bytes([v])
 # * len(range(off, len(mem), size))`, so the pattern has a STRIDE of
@@ -380,8 +380,8 @@ def hwrm.seq_of(seq: U32) -> U32: U32.and(U32.add(seq, 1), SEQ_MASK())
 # :83 the word loop's bar0 dword index. `P.BNXT_CHIMP_COMM` is 0 so this is `i`,
 # and the row says so -- a port that divided the trigger offset by 8 instead
 # of 4 would write half as far up the bar.
-def hwrm.bar0_at(i: U32) -> U32: U32.add(U32.div(P.BNXT_CHIMP_COMM(), 4), i)
-def hwrm.trig_at() -> U32: U32.div(P.BNXT_CHIMP_COMM_TRIGGER(), 4)
+def hwrm.bar0_at(i: U32) -> U32: U32.add(U32.div(P.const("BNXT_CHIMP_COMM"), 4), i)
+def hwrm.trig_at() -> U32: U32.div(P.const("BNXT_CHIMP_COMM_TRIGGER"), 4)
 
 # :86 -- `resp_len` nonzero AND `seq_id == seq`. NOT just the sequence match: a
 # zero-length response is the firmware saying "not yet", and treating it as
@@ -394,14 +394,14 @@ def hwrm.gate_ok(resp_len: U32, seq_id: U32, want: U32) -> Bool:
 #   self.bar0[(P.RCFW_COMM_BASE_OFFSET + P.RCFW_COMM_TRIG_OFFSET) // 4] = TRIG_VAL
 # The two `// 4` are the SAME shape as the HWRM bar0 loop's, and they land at
 # DIFFERENT dwords 61 apart -- `rcfw_prod_trig_apart` is the row.
-def rcfw.prod_at() -> U32: U32.div(U32.add(P.RCFW_COMM_BASE_OFFSET(), P.RCFW_PF_VF_COMM_PROD_OFFSET()), 4)
-def rcfw.trig_at() -> U32: U32.div(U32.add(P.RCFW_COMM_BASE_OFFSET(), P.RCFW_COMM_TRIG_OFFSET()), 4)
-def rcfw.trig_val() -> U32: P.RCFW_CMDQ_TRIG_VAL()
+def rcfw.prod_at() -> U32: U32.div(U32.add(P.const("RCFW_COMM_BASE_OFFSET"), P.const("RCFW_PF_VF_COMM_PROD_OFFSET")), 4)
+def rcfw.trig_at() -> U32: U32.div(U32.add(P.const("RCFW_COMM_BASE_OFFSET"), P.const("RCFW_COMM_TRIG_OFFSET")), 4)
+def rcfw.trig_val() -> U32: P.const("RCFW_CMDQ_TRIG_VAL")
 
 # :133 `cmd_size = slots := P.ceildiv(ctypes.sizeof(req_t), 16)`. The command is
 # a whole number of 16-byte slots and `slots` is BOTH the size field and the
 # number of ring writes at :134.
-def rcfw.slots_of(req_bytes: U32) -> U32: P.ceildiv(req_bytes, P.SLOT16())
+def rcfw.slots_of(req_bytes: U32) -> U32: P.ceildiv(req_bytes, P.const("SLOT16"))
 
 # :136-137 -- `self.cmdq.write_idx += slots` then `prod = write_idx & 0xffff`.
 # THE MASK IS NOT COSMETIC: `write_idx` is not reset by anything in this file,
@@ -410,22 +410,22 @@ def rcfw.slots_of(req_bytes: U32) -> U32: P.ceildiv(req_bytes, P.SLOT16())
 def rcfw.prod_of(write_idx: U32) -> U32: U32.and(write_idx, SEQ_MASK())
 
 def rcfw.first_flag(+prod: U32, first: Bool) -> U32:
-  Bool.pick(U32, first, U32.or(prod, U32.shln(1, U32.to_nat(P.FIRMWARE_FIRST_FLAG()))), prod)
+  Bool.pick(U32, first, U32.or(prod, U32.shln(1, U32.to_nat(P.const("FIRMWARE_FIRST_FLAG")))), prod)
 
 # :146 -- `(self.creq.read(ri)[8] & P.CREQ_BASE_V) != (self.creq.read_idx // 256 & 1)`.
 # The SAME SHAPE as `P.cqe.ready` (:25) with a different toggle source and a
 # different wrap divisor: byte 8 of a CREQ entry against `read_idx // 256`,
 # where byte 24 of a CQE is tested against `cons // P.CQ_ENTRIES`.
 def creq.ready(toggle: U32, read_idx: U32) -> Bool:
-  Bool.not(U32.is_eq(U32.and(toggle, P.CREQ_BASE_V()),
-                     U32.and(U32.div(read_idx, P.CREQ_CONSUME()), 1)))
+  Bool.not(U32.is_eq(U32.and(toggle, P.const("CREQ_BASE_V")),
+                     U32.and(U32.div(read_idx, P.const("CREQ_CONSUME")), 1)))
 
 # :153 -- the NQ_ARM doorbell that publishes the CREQ consumer index. Note the
 # TWO MASKS: the index is `& 255` and the epoch is `(read_idx // 256) & 1`, so
 # the consumer index is 8 bits wide and its epoch is 1 -- NOT the doorbell's
 # 24-bit index, and not `CREQ_ENTRIES`.
 def rcfw.nq_arm_index(read_idx: U32) -> U32: U32.and(read_idx, CREQ_CONS_MASK())
-def rcfw.nq_arm_epoch(read_idx: U32) -> U32: U32.and(U32.div(read_idx, P.CREQ_CONSUME()), 1)
+def rcfw.nq_arm_epoch(read_idx: U32) -> U32: U32.and(U32.div(read_idx, P.const("CREQ_CONSUME")), 1)
 
 # :154 -- `if ret.type == P.CREQ_BASE_TYPE_QP_EVENT and ret.event <
 # P.CREQ_QP_EVENT_EVENT_QP_ERROR_NOTIFICATION: break`. The `while True` SKIPS
@@ -433,11 +433,11 @@ def rcfw.nq_arm_epoch(read_idx: U32) -> U32: U32.and(U32.div(read_idx, P.CREQ_CO
 # past the error-notification threshold. The comparison is `<`, so the
 # threshold event itself is NOT a skip -- `rcfw_skip_at_threshold` is the row
 # and it is False, one row from `rcfw_skip_below_threshold`.
-def rcfw.is_event(ret_type: U32) -> Bool: U32.is_eq(ret_type, P.CREQ_BASE_TYPE_QP_EVENT())
+def rcfw.is_event(ret_type: U32) -> Bool: U32.is_eq(ret_type, P.const("CREQ_BASE_TYPE_QP_EVENT"))
 
 def rcfw.skip(ret_type: U32, ret_event: U32) -> Bool:
   Bool.and(rcfw.is_event(ret_type),
-           U32.is_lt(ret_event, P.CREQ_QP_EVENT_EVENT_QP_ERROR_NOTIFICATION()))
+           U32.is_lt(ret_event, P.const("CREQ_QP_EVENT_EVENT_QP_ERROR_NOTIFICATION")))
 
 # THE DEVICE INDEX ARITHMETIC. `BNXTDev.__init__`, :53-72, `register_mem`,
 # :183-189, `_open_l2`, :167-180, and `BNXTQP`, :191-217.
@@ -500,15 +500,15 @@ def src_mac(hi16: U32, +lo32: U32) -> List<&2, U32>: [hi16, src_mac_h(lo32, 16n)
 # That zero is a fact about the field and not about the code, and a port that
 # "fixed" the missing shift would move the level into the page-size field.
 def mr.lvlpg(level: U32, log_page_size: U32) -> U32:
-  U32.or(U32.shln(level, U32.to_nat(P.CMDQ_REGISTER_MR_LVL_SFT())),
-         U32.shln(log_page_size, U32.to_nat(P.CMDQ_REGISTER_MR_LOG2_PG_SIZE_SFT())))
+  U32.or(U32.shln(level, U32.to_nat(P.const("CMDQ_REGISTER_MR_LVL_SFT"))),
+         U32.shln(log_page_size, U32.to_nat(P.const("CMDQ_REGISTER_MR_LOG2_PG_SIZE_SFT"))))
 
 def mr.lvl_of(lvlpg: U32) -> U32:
   U32.shrn(U32.and(lvlpg, 4294967295),
-           U32.to_nat(P.CMDQ_REGISTER_MR_LVL_SFT()))
+           U32.to_nat(P.const("CMDQ_REGISTER_MR_LVL_SFT")))
 
 def mr.log_page_of(lvlpg: U32) -> U32:
-  U32.shrn(lvlpg, U32.to_nat(P.CMDQ_REGISTER_MR_LOG2_PG_SIZE_SFT()))
+  U32.shrn(lvlpg, U32.to_nat(P.const("CMDQ_REGISTER_MR_LOG2_PG_SIZE_SFT")))
 
 # :204 -- `network_type_en_sqd_async_notify_new_state = state | network_type`.
 # The state is 1, 2 or 3 and the network type is 0x80, so the composed field is
@@ -521,31 +521,31 @@ def qp.newstate(state: U32, network_type: U32) -> U32: U32.or(state, network_typ
 # receive ring sets it OR'd with RX_BUF_SIZE_VALID. `l2_ring_alloc_enables`
 # and `rx_ring_alloc_enables` sit side by side so a port that shared one
 # constant cannot pass both.
-def ra_l2_enables() -> U32: P.RING_ALLOC_REQ_ENABLES_NQ_RING_ID_VALID()
+def ra_l2_enables() -> U32: P.const("RING_ALLOC_REQ_ENABLES_NQ_RING_ID_VALID")
 
 def ra_rx_enables() -> U32:
-  U32.or(P.RING_ALLOC_REQ_ENABLES_NQ_RING_ID_VALID(), P.RING_ALLOC_REQ_ENABLES_RX_BUF_SIZE_VALID())
+  U32.or(P.const("RING_ALLOC_REQ_ENABLES_NQ_RING_ID_VALID"), P.const("RING_ALLOC_REQ_ENABLES_RX_BUF_SIZE_VALID"))
 
 # :176-177 -- the `vnic_cfg` enable mask: MRU, the default receive ring and the
 # default completion ring, three bits, and ALL THREE or the vnic has no length
 # and no rings.
 def vnic_enables() -> U32:
-  U32.or(U32.or(P.VNIC_CFG_REQ_ENABLES_MRU(), P.VNIC_CFG_REQ_ENABLES_DEFAULT_RX_RING_ID()),
-         P.VNIC_CFG_REQ_ENABLES_DEFAULT_CMPL_RING_ID())
+  U32.or(U32.or(P.const("VNIC_CFG_REQ_ENABLES_MRU"), P.const("VNIC_CFG_REQ_ENABLES_DEFAULT_RX_RING_ID")),
+         P.const("VNIC_CFG_REQ_ENABLES_DEFAULT_CMPL_RING_ID"))
 
 # :178-180 -- `cfa_l2_filter_alloc`: the PATH_RX flag word is separate from
 # the enables word, and conflating them is a filter that matches no traffic.
-def l2_filter_flags() -> U32: P.CFA_L2_FILTER_ALLOC_REQ_FLAGS_PATH_RX()
+def l2_filter_flags() -> U32: P.const("CFA_L2_FILTER_ALLOC_REQ_FLAGS_PATH_RX")
 
 def l2_filter_enables() -> U32:
-  U32.or(U32.or(P.CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR(),
-                P.CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR_MASK()),
-         P.CFA_L2_FILTER_ALLOC_REQ_ENABLES_DST_ID())
+  U32.or(U32.or(P.const("CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR"),
+                P.const("CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR_MASK")),
+         P.const("CFA_L2_FILTER_ALLOC_REQ_ENABLES_DST_ID"))
 
 # :116 -- `cmdq_size_cmdq_lvl = 256 << P.CMDQ_INIT_CMDQ_SIZE_SFT`, which is 1024,
 # and the field is only 16 bits wide, so it survives. The shift is 2 and the
 # shift is MEASURED, not assumed.
-def cmdq_lvl() -> U32: U32.shln(P.CMDQ_LVL(), U32.to_nat(P.CMDQ_INIT_CMDQ_SIZE_SFT()))
+def cmdq_lvl() -> U32: U32.shln(P.const("CMDQ_LVL"), U32.to_nat(P.const("CMDQ_INIT_CMDQ_SIZE_SFT")))
 def cmdq_lvl_lo16() -> U32: U32.and(cmdq_lvl(), 65535)
 
 # THE OPERATIONS. Each one EITHER builds the argument of one device call (and
@@ -569,7 +569,7 @@ def dev.doorbell(creq_or_qpn: U32, typ: U32, index: U32, epoch: U32, db_off: U32
 # error-code refusal.
 def hwrm.begin(seq: U32, t: Tr) -> Tr: Tr.emit(CALL_HWRM(), hwrm.seq_of(seq), 0, t)
 
-def hwrm.clear(t: Tr) -> Tr: Tr.emit(CALL_ALLOC(), P.RESP_BYTES(), P.RESP_BYTES(), t)
+def hwrm.clear(t: Tr) -> Tr: Tr.emit(CALL_ALLOC(), P.const("RESP_BYTES"), P.const("RESP_BYTES"), t)
 
 def hwrm.word(i: U32, w: U32, t: Tr) -> Tr: Tr.emit(CALL_BAR0(), hwrm.bar0_at(i), w, t)
 
@@ -586,7 +586,7 @@ def hwrm.finish(error_code: U32, +t: Tr) -> Tr:
   Bool.pick(Tr, hwrm.error_ok(error_code), t, Tr.refuse(t))
 
 # `rcfw`, :130-158. The producer/trigger pair and the CREQ loop, in order.
-def rcfw.write(write_idx: U32, t: Tr) -> Tr: Tr.emit(CALL_RING_W(), write_idx, P.SLOT16(), t)
+def rcfw.write(write_idx: U32, t: Tr) -> Tr: Tr.emit(CALL_RING_W(), write_idx, P.const("SLOT16"), t)
 
 def rcfw.prod_write(write_idx: U32, first: Bool, t: Tr) -> Tr:
   Tr.emit(CALL_BAR0(), rcfw.prod_at(), rcfw.first_flag(rcfw.prod_of(write_idx), first),
@@ -609,15 +609,15 @@ def rcfw.status_ok(status: U32) -> Bool: U32.is_zero(status)
 def qp.poll_ready(cq_size: U32, cq_stride: U32, read_idx: U32, toggle: U32) -> Bool:
   P.cqe.ready(toggle, read_idx)
 
-def qp.poll_cq_slot(read_idx: U32) -> U32: U32.mod(read_idx, P.CQ_ENTRIES())
+def qp.poll_cq_slot(read_idx: U32) -> U32: U32.mod(read_idx, P.const("CQ_ENTRIES"))
 def qp.poll_cq_epoch(read_idx: U32) -> U32: P.cqe.epoch(read_idx)
 
 def qp.poll_done(+read_idx: U32, cq_id: U32, db_off: U32, status: U32, +t: Tr) -> Tr:
   # :224 `assert raw[25] == 0` -- THE THIRD REFUSAL. Byte 25 is `status`, the
   # FIFTH field of `struct_cq_base`; `cqe_status_at` pins the offset BY NAME.
   Bool.pick(Tr, U32.is_zero(status),
-    dev.doorbell(cq_id, P.DBC_DBC_TYPE_CQ(), qp.poll_cq_slot(read_idx), qp.poll_cq_epoch(read_idx),
-                 db_off, Tr.emit(CALL_RING_R(), read_idx, P.CQ_STRIDE(), t)),
+    dev.doorbell(cq_id, P.const("DBC_DBC_TYPE_CQ"), qp.poll_cq_slot(read_idx), qp.poll_cq_epoch(read_idx),
+                 db_off, Tr.emit(CALL_RING_R(), read_idx, P.const("CQ_STRIDE"), t)),
     Tr.refuse(t))
 
 # `post_send`, :227-232. FOUR things in order and the order is the protocol:
@@ -629,7 +629,7 @@ def qp.poll_done(+read_idx: U32, cq_id: U32, db_off: U32, status: U32, +t: Tr) -
 # `post_send_seq` is the ordered identity trace; `msn_after` and `wi_after` are
 # the two pieces of state it advances.
 def qp.post_send_seq(+sq_size: U32, +sq_stride: U32, +wi: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_RING_W(), Q.q.write_off(wi, sq_size, sq_stride, True{}), P.AUX_ENTRY(),
+  Tr.emit(CALL_RING_W(), Q.q.write_off(wi, sq_size, sq_stride, True{}), P.const("AUX_ENTRY"),
           Tr.emit(CALL_RING_W(), Q.q.write_off(wi, sq_size, sq_stride, False{}), sq_stride, t))
 
 # the P.msn entry's value is not packed here, deliberately. There was a
@@ -645,8 +645,8 @@ def qp.post_send_psn(psn: U32, size: U32) -> U32: P.msn.next_of(P.msn.mask(psn),
 
 # :232 -- `doorbell(qpn, SQ, write_idx % P.RING_ENTRIES, (write_idx // P.RING_ENTRIES) & 1)`
 # AFTER the increment, so the doorbell rings the NEXT slot.
-def qp.post_send_slot(wi_after: U32) -> U32: U32.mod(wi_after, P.RING_ENTRIES())
-def qp.post_send_epoch(wi_after: U32) -> U32: U32.and(U32.div(wi_after, P.RING_ENTRIES()), 1)
+def qp.post_send_slot(wi_after: U32) -> U32: U32.mod(wi_after, P.const("RING_ENTRIES"))
+def qp.post_send_epoch(wi_after: U32) -> U32: U32.and(U32.div(wi_after, P.const("RING_ENTRIES")), 1)
 
 # `post_recv`, :234-237. THREE things and there is NO P.msn: a receive consumes no
 # packet send numbers, because the psns are the SENDER's. `post_recv_seq` has
@@ -655,8 +655,8 @@ def qp.post_send_epoch(wi_after: U32) -> U32: U32.and(U32.div(wi_after, P.RING_E
 def qp.post_recv_seq(rq_size: U32, +rq_stride: U32, wi: U32, t: Tr) -> Tr:
   Tr.emit(CALL_RING_W(), Q.q.write_off(wi, rq_size, rq_stride, False{}), rq_stride, t)
 
-def qp.post_recv_slot(wi_after: U32) -> U32: U32.mod(wi_after, P.RING_ENTRIES())
-def qp.post_recv_epoch(wi_after: U32) -> U32: U32.and(U32.div(wi_after, P.RING_ENTRIES()), 1)
+def qp.post_recv_slot(wi_after: U32) -> U32: U32.mod(wi_after, P.const("RING_ENTRIES"))
+def qp.post_recv_epoch(wi_after: U32) -> U32: U32.and(U32.div(wi_after, P.const("RING_ENTRIES")), 1)
 
 # `register_mem` / `unregister_mem`, :183-189.
 def dev.register_mem(level: U32, log_page_size: U32, size: U32, t: Tr) -> Tr:
@@ -672,7 +672,7 @@ def dev.open_l2(nq_id: U32, ri: U32, ci: U32, +vnic_id: U32, mac48: U32, t: Tr) 
   Tr.emit(CALL_L2_FILTER(), l2_filter_flags(), mac48,
           Tr.emit(CALL_L2_FILTER(), l2_filter_enables(), vnic_id,
             Tr.emit(CALL_VNIC(), vnic_enables(), vnic_id,
-              Tr.emit(CALL_VNIC(), P.RING_ALLOC_REQ_RING_TYPE_L2_CMPL(), nq_id, t))))
+              Tr.emit(CALL_VNIC(), P.const("RING_ALLOC_REQ_RING_TYPE_L2_CMPL"), nq_id, t))))
 
 # `build_pbl`'s trace, :27-37. ONE allocation for the table, a SECOND for the
 # top level, and the REFUSAL between them: `pbl_build_seq` shows both
@@ -681,7 +681,7 @@ def dev.open_l2(nq_id: U32, ri: U32, ci: U32, +vnic_id: U32, mac48: U32, t: Tr) 
 def pbl.build_seq(+n: U32, t: Tr) -> Tr:
   Tr.emit(CALL_ALLOC(), Q.pbl.table_bytes(n), Q.pbl.level_of(n), t)
 
-def pbl.build_top(t: Tr) -> Tr: Tr.emit(CALL_ALLOC(), P.PBL_TOP_BYTES(), P.PBL_MAX_PAGES(), t)
+def pbl.build_top(t: Tr) -> Tr: Tr.emit(CALL_ALLOC(), P.const("PBL_TOP_BYTES"), P.const("PBL_MAX_PAGES"), t)
 
 # THE P.PAGE-TABLE REFUSAL, :34. `pbl.build_seq` has already recorded the table
 # allocation by the time this runs, so the truncated trace's length IS the
@@ -734,106 +734,106 @@ def mask_nibs(v: U32) -> List<&2, U32>: mask_nibs.go(8n, 0n, v, Nil{})
 
 def t_const() -> IO(Unit):
   do IO<Unit>:
-    urow("c_BNXT_DEBUG", P.BNXT_DEBUG())
-    urow("c_BNXT_ACCESS", P.BNXT_ACCESS())
-    urow("c_BNXT_INIT_MASK", P.BNXT_INIT_MASK())
-    urow("c_BNXT_RTR_MASK", P.BNXT_RTR_MASK())
-    urow("c_BNXT_RTS_MASK", P.BNXT_RTS_MASK())
-    urow("c_BNXT_CHIMP_COMM", P.BNXT_CHIMP_COMM())
-    urow("c_BNXT_CHIMP_COMM_TRIGGER", P.BNXT_CHIMP_COMM_TRIGGER())
-    urow("c_WQE_SIZE", P.WQE_SIZE())
-    urow("c_RING_ENTRIES", P.RING_ENTRIES())
-    urow("c_CQ_ENTRIES", P.CQ_ENTRIES())
-    urow("c_MTU", P.MTU())
+    urow("c_BNXT_DEBUG", P.const("BNXT_DEBUG"))
+    urow("c_BNXT_ACCESS", P.const("BNXT_ACCESS"))
+    urow("c_BNXT_INIT_MASK", P.const("BNXT_INIT_MASK"))
+    urow("c_BNXT_RTR_MASK", P.const("BNXT_RTR_MASK"))
+    urow("c_BNXT_RTS_MASK", P.const("BNXT_RTS_MASK"))
+    urow("c_BNXT_CHIMP_COMM", P.const("BNXT_CHIMP_COMM"))
+    urow("c_BNXT_CHIMP_COMM_TRIGGER", P.const("BNXT_CHIMP_COMM_TRIGGER"))
+    urow("c_WQE_SIZE", P.const("WQE_SIZE"))
+    urow("c_RING_ENTRIES", P.const("RING_ENTRIES"))
+    urow("c_CQ_ENTRIES", P.const("CQ_ENTRIES"))
+    urow("c_MTU", P.const("MTU"))
     urow("c_BNXT_BACKING_STORE_LEN", BS_LEN())
     # bnxtdev.py:9 the four masks, NIBBLE BY NIBBLE from the least significant
     # end, so a transposed digit pair inside `0x41515ad` cannot hide behind a
     # correct whole. `mask_nib` is the row that does the splitting.
-    urow("c_MASK_ACCESS_POP", mask_pop(P.BNXT_ACCESS()))
-    urow("c_MASK_INIT_MASK_POP", mask_pop(P.BNXT_INIT_MASK()))
-    urow("c_MASK_RTR_MASK_POP", mask_pop(P.BNXT_RTR_MASK()))
-    urow("c_MASK_RTS_MASK_POP", mask_pop(P.BNXT_RTS_MASK()))
-    lrow("c_MASK_ACCESS_NIBS", mask_nibs(P.BNXT_ACCESS()))
-    lrow("c_MASK_INIT_MASK_NIBS", mask_nibs(P.BNXT_INIT_MASK()))
-    lrow("c_MASK_RTR_MASK_NIBS", mask_nibs(P.BNXT_RTR_MASK()))
-    lrow("c_MASK_RTS_MASK_NIBS", mask_nibs(P.BNXT_RTS_MASK()))
-    urow("c_DBC_DBC_XID_MASK", P.DBC_DBC_XID_MASK())
-    urow("c_DBC_DBC_PATH_ROCE", P.DBC_DBC_PATH_ROCE())
-    urow("c_BNXT_QPLIB_DBR_VALID", P.BNXT_QPLIB_DBR_VALID())
-    urow("c_DBC_DBC_INDEX_MASK", P.DBC_DBC_INDEX_MASK())
-    urow("c_BNXT_QPLIB_DBR_EPOCH_SHIFT", P.BNXT_QPLIB_DBR_EPOCH_SHIFT())
-    urow("c_SQ_SEND_FLAGS_SIGNAL_COMP", P.SQ_SEND_FLAGS_SIGNAL_COMP())
-    urow("c_SQ_MSN_SEARCH_START_IDX_SFT", P.SQ_MSN_SEARCH_START_IDX_SFT())
-    urow("c_SQ_MSN_SEARCH_NEXT_PSN_SFT", P.SQ_MSN_SEARCH_NEXT_PSN_SFT())
-    urow("c_CQ_BASE_TOGGLE", P.CQ_BASE_TOGGLE())
-    urow("c_PTU_PTE_VALID", P.PTU_PTE_VALID())
-    urow("c_PTU_PTE_LAST", P.PTU_PTE_LAST())
-    urow("c_PTU_PTE_NEXT_TO_LAST", P.PTU_PTE_NEXT_TO_LAST())
-    urow("c_DBC_DBC_TYPE_SQ", P.DBC_DBC_TYPE_SQ())
-    urow("c_DBC_DBC_TYPE_NQ_ARM", P.DBC_DBC_TYPE_NQ_ARM())
-    urow("c_DBC_DBC_TYPE_RQ", P.DBC_DBC_TYPE_RQ())
-    urow("c_DBC_DBC_TYPE_CQ", P.DBC_DBC_TYPE_CQ())
-    urow("c_CMDQ_INIT_CMDQ_SIZE_SFT", P.CMDQ_INIT_CMDQ_SIZE_SFT())
-    urow("c_RCFW_COMM_BASE_OFFSET", P.RCFW_COMM_BASE_OFFSET())
-    urow("c_RCFW_PF_VF_COMM_PROD_OFFSET", P.RCFW_PF_VF_COMM_PROD_OFFSET())
-    urow("c_RCFW_COMM_TRIG_OFFSET", P.RCFW_COMM_TRIG_OFFSET())
-    urow("c_RCFW_CMDQ_TRIG_VAL", P.RCFW_CMDQ_TRIG_VAL())
-    urow("c_FIRMWARE_FIRST_FLAG", P.FIRMWARE_FIRST_FLAG())
-    urow("c_BNXT_HWRM_NO_CMPL_RING", P.BNXT_HWRM_NO_CMPL_RING())
-    urow("c_BNXT_HWRM_TARGET", P.BNXT_HWRM_TARGET())
-    urow("c_HWRM_MAX_REQ_LEN", P.HWRM_MAX_REQ_LEN())
-    urow("c_CREQ_BASE_V", P.CREQ_BASE_V())
-    urow("c_CREQ_BASE_TYPE_QP_EVENT", P.CREQ_BASE_TYPE_QP_EVENT())
-    urow("c_CREQ_QP_EVENT_EVENT_QP_ERROR_NOTIFICATION", P.CREQ_QP_EVENT_EVENT_QP_ERROR_NOTIFICATION())
-    urow("c_RING_ALLOC_REQ_RING_TYPE_NQ", P.RING_ALLOC_REQ_RING_TYPE_NQ())
-    urow("c_RING_ALLOC_REQ_RING_TYPE_L2_CMPL", P.RING_ALLOC_REQ_RING_TYPE_L2_CMPL())
-    urow("c_RING_ALLOC_REQ_RING_TYPE_RX", P.RING_ALLOC_REQ_RING_TYPE_RX())
-    urow("c_RING_ALLOC_REQ_ENABLES_NQ_RING_ID_VALID", P.RING_ALLOC_REQ_ENABLES_NQ_RING_ID_VALID())
-    urow("c_RING_ALLOC_REQ_ENABLES_RX_BUF_SIZE_VALID", P.RING_ALLOC_REQ_ENABLES_RX_BUF_SIZE_VALID())
-    urow("c_RING_ALLOC_REQ_INT_MODE_MSIX", P.RING_ALLOC_REQ_INT_MODE_MSIX())
-    urow("c_VNIC_CFG_REQ_ENABLES_MRU", P.VNIC_CFG_REQ_ENABLES_MRU())
-    urow("c_VNIC_CFG_REQ_ENABLES_DEFAULT_RX_RING_ID", P.VNIC_CFG_REQ_ENABLES_DEFAULT_RX_RING_ID())
-    urow("c_VNIC_CFG_REQ_ENABLES_DEFAULT_CMPL_RING_ID", P.VNIC_CFG_REQ_ENABLES_DEFAULT_CMPL_RING_ID())
-    urow("c_CFA_L2_FILTER_ALLOC_REQ_FLAGS_PATH_RX", P.CFA_L2_FILTER_ALLOC_REQ_FLAGS_PATH_RX())
-    urow("c_CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR", P.CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR())
-    urow("c_CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR_MASK", P.CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR_MASK())
-    urow("c_CFA_L2_FILTER_ALLOC_REQ_ENABLES_DST_ID", P.CFA_L2_FILTER_ALLOC_REQ_ENABLES_DST_ID())
-    urow("c_FUNC_BACKING_STORE_CFG_V2_REQ_FLAGS_BS_CFG_ALL_DONE", P.FUNC_BACKING_STORE_CFG_V2_REQ_FLAGS_BS_CFG_ALL_DONE())
-    urow("c_CMDQ_REGISTER_MR_LVL_SFT", P.CMDQ_REGISTER_MR_LVL_SFT())
-    urow("c_CMDQ_REGISTER_MR_LOG2_PG_SIZE_SFT", P.CMDQ_REGISTER_MR_LOG2_PG_SIZE_SFT())
-    urow("c_CMDQ_REGISTER_MR_ACCESS_LOCAL_WRITE", P.CMDQ_REGISTER_MR_ACCESS_LOCAL_WRITE())
-    urow("c_CMDQ_REGISTER_MR_ACCESS_REMOTE_WRITE", P.CMDQ_REGISTER_MR_ACCESS_REMOTE_WRITE())
-    urow("c_CMDQ_REGISTER_MR_FLAGS_ALLOC_MR", P.CMDQ_REGISTER_MR_FLAGS_ALLOC_MR())
-    urow("c_CMDQ_INITIALIZE_FW_FLAGS_HW_REQUESTER_RETX_SUPPORTED", P.CMDQ_INITIALIZE_FW_FLAGS_HW_REQUESTER_RETX_SUPPORTED())
-    urow("c_CMDQ_CREATE_QP_TYPE_RC", P.CMDQ_CREATE_QP_TYPE_RC())
-    urow("c_CMDQ_MODIFY_QP_QP_TYPE_RC", P.CMDQ_MODIFY_QP_QP_TYPE_RC())
-    urow("c_CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4", P.CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4())
-    urow("c_CMDQ_MODIFY_QP_PATH_MTU_MTU_4096", P.CMDQ_MODIFY_QP_PATH_MTU_MTU_4096())
+    urow("c_MASK_ACCESS_POP", mask_pop(P.const("BNXT_ACCESS")))
+    urow("c_MASK_INIT_MASK_POP", mask_pop(P.const("BNXT_INIT_MASK")))
+    urow("c_MASK_RTR_MASK_POP", mask_pop(P.const("BNXT_RTR_MASK")))
+    urow("c_MASK_RTS_MASK_POP", mask_pop(P.const("BNXT_RTS_MASK")))
+    lrow("c_MASK_ACCESS_NIBS", mask_nibs(P.const("BNXT_ACCESS")))
+    lrow("c_MASK_INIT_MASK_NIBS", mask_nibs(P.const("BNXT_INIT_MASK")))
+    lrow("c_MASK_RTR_MASK_NIBS", mask_nibs(P.const("BNXT_RTR_MASK")))
+    lrow("c_MASK_RTS_MASK_NIBS", mask_nibs(P.const("BNXT_RTS_MASK")))
+    urow("c_DBC_DBC_XID_MASK", P.const("DBC_DBC_XID_MASK"))
+    urow("c_DBC_DBC_PATH_ROCE", P.const("DBC_DBC_PATH_ROCE"))
+    urow("c_BNXT_QPLIB_DBR_VALID", P.const("BNXT_QPLIB_DBR_VALID"))
+    urow("c_DBC_DBC_INDEX_MASK", P.const("DBC_DBC_INDEX_MASK"))
+    urow("c_BNXT_QPLIB_DBR_EPOCH_SHIFT", P.const("BNXT_QPLIB_DBR_EPOCH_SHIFT"))
+    urow("c_SQ_SEND_FLAGS_SIGNAL_COMP", P.const("SQ_SEND_FLAGS_SIGNAL_COMP"))
+    urow("c_SQ_MSN_SEARCH_START_IDX_SFT", P.const("SQ_MSN_SEARCH_START_IDX_SFT"))
+    urow("c_SQ_MSN_SEARCH_NEXT_PSN_SFT", P.const("SQ_MSN_SEARCH_NEXT_PSN_SFT"))
+    urow("c_CQ_BASE_TOGGLE", P.const("CQ_BASE_TOGGLE"))
+    urow("c_PTU_PTE_VALID", P.const("PTU_PTE_VALID"))
+    urow("c_PTU_PTE_LAST", P.const("PTU_PTE_LAST"))
+    urow("c_PTU_PTE_NEXT_TO_LAST", P.const("PTU_PTE_NEXT_TO_LAST"))
+    urow("c_DBC_DBC_TYPE_SQ", P.const("DBC_DBC_TYPE_SQ"))
+    urow("c_DBC_DBC_TYPE_NQ_ARM", P.const("DBC_DBC_TYPE_NQ_ARM"))
+    urow("c_DBC_DBC_TYPE_RQ", P.const("DBC_DBC_TYPE_RQ"))
+    urow("c_DBC_DBC_TYPE_CQ", P.const("DBC_DBC_TYPE_CQ"))
+    urow("c_CMDQ_INIT_CMDQ_SIZE_SFT", P.const("CMDQ_INIT_CMDQ_SIZE_SFT"))
+    urow("c_RCFW_COMM_BASE_OFFSET", P.const("RCFW_COMM_BASE_OFFSET"))
+    urow("c_RCFW_PF_VF_COMM_PROD_OFFSET", P.const("RCFW_PF_VF_COMM_PROD_OFFSET"))
+    urow("c_RCFW_COMM_TRIG_OFFSET", P.const("RCFW_COMM_TRIG_OFFSET"))
+    urow("c_RCFW_CMDQ_TRIG_VAL", P.const("RCFW_CMDQ_TRIG_VAL"))
+    urow("c_FIRMWARE_FIRST_FLAG", P.const("FIRMWARE_FIRST_FLAG"))
+    urow("c_BNXT_HWRM_NO_CMPL_RING", P.const("BNXT_HWRM_NO_CMPL_RING"))
+    urow("c_BNXT_HWRM_TARGET", P.const("BNXT_HWRM_TARGET"))
+    urow("c_HWRM_MAX_REQ_LEN", P.const("HWRM_MAX_REQ_LEN"))
+    urow("c_CREQ_BASE_V", P.const("CREQ_BASE_V"))
+    urow("c_CREQ_BASE_TYPE_QP_EVENT", P.const("CREQ_BASE_TYPE_QP_EVENT"))
+    urow("c_CREQ_QP_EVENT_EVENT_QP_ERROR_NOTIFICATION", P.const("CREQ_QP_EVENT_EVENT_QP_ERROR_NOTIFICATION"))
+    urow("c_RING_ALLOC_REQ_RING_TYPE_NQ", P.const("RING_ALLOC_REQ_RING_TYPE_NQ"))
+    urow("c_RING_ALLOC_REQ_RING_TYPE_L2_CMPL", P.const("RING_ALLOC_REQ_RING_TYPE_L2_CMPL"))
+    urow("c_RING_ALLOC_REQ_RING_TYPE_RX", P.const("RING_ALLOC_REQ_RING_TYPE_RX"))
+    urow("c_RING_ALLOC_REQ_ENABLES_NQ_RING_ID_VALID", P.const("RING_ALLOC_REQ_ENABLES_NQ_RING_ID_VALID"))
+    urow("c_RING_ALLOC_REQ_ENABLES_RX_BUF_SIZE_VALID", P.const("RING_ALLOC_REQ_ENABLES_RX_BUF_SIZE_VALID"))
+    urow("c_RING_ALLOC_REQ_INT_MODE_MSIX", P.const("RING_ALLOC_REQ_INT_MODE_MSIX"))
+    urow("c_VNIC_CFG_REQ_ENABLES_MRU", P.const("VNIC_CFG_REQ_ENABLES_MRU"))
+    urow("c_VNIC_CFG_REQ_ENABLES_DEFAULT_RX_RING_ID", P.const("VNIC_CFG_REQ_ENABLES_DEFAULT_RX_RING_ID"))
+    urow("c_VNIC_CFG_REQ_ENABLES_DEFAULT_CMPL_RING_ID", P.const("VNIC_CFG_REQ_ENABLES_DEFAULT_CMPL_RING_ID"))
+    urow("c_CFA_L2_FILTER_ALLOC_REQ_FLAGS_PATH_RX", P.const("CFA_L2_FILTER_ALLOC_REQ_FLAGS_PATH_RX"))
+    urow("c_CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR", P.const("CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR"))
+    urow("c_CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR_MASK", P.const("CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR_MASK"))
+    urow("c_CFA_L2_FILTER_ALLOC_REQ_ENABLES_DST_ID", P.const("CFA_L2_FILTER_ALLOC_REQ_ENABLES_DST_ID"))
+    urow("c_FUNC_BACKING_STORE_CFG_V2_REQ_FLAGS_BS_CFG_ALL_DONE", P.const("FUNC_BACKING_STORE_CFG_V2_REQ_FLAGS_BS_CFG_ALL_DONE"))
+    urow("c_CMDQ_REGISTER_MR_LVL_SFT", P.const("CMDQ_REGISTER_MR_LVL_SFT"))
+    urow("c_CMDQ_REGISTER_MR_LOG2_PG_SIZE_SFT", P.const("CMDQ_REGISTER_MR_LOG2_PG_SIZE_SFT"))
+    urow("c_CMDQ_REGISTER_MR_ACCESS_LOCAL_WRITE", P.const("CMDQ_REGISTER_MR_ACCESS_LOCAL_WRITE"))
+    urow("c_CMDQ_REGISTER_MR_ACCESS_REMOTE_WRITE", P.const("CMDQ_REGISTER_MR_ACCESS_REMOTE_WRITE"))
+    urow("c_CMDQ_REGISTER_MR_FLAGS_ALLOC_MR", P.const("CMDQ_REGISTER_MR_FLAGS_ALLOC_MR"))
+    urow("c_CMDQ_INITIALIZE_FW_FLAGS_HW_REQUESTER_RETX_SUPPORTED", P.const("CMDQ_INITIALIZE_FW_FLAGS_HW_REQUESTER_RETX_SUPPORTED"))
+    urow("c_CMDQ_CREATE_QP_TYPE_RC", P.const("CMDQ_CREATE_QP_TYPE_RC"))
+    urow("c_CMDQ_MODIFY_QP_QP_TYPE_RC", P.const("CMDQ_MODIFY_QP_QP_TYPE_RC"))
+    urow("c_CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4", P.const("CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4"))
+    urow("c_CMDQ_MODIFY_QP_PATH_MTU_MTU_4096", P.const("CMDQ_MODIFY_QP_PATH_MTU_MTU_4096"))
     # the four COMPOSED words, which are a different claim from any single
     # constant: each is a mis-pairing risk and one is a line away from another.
     urow("c_L2_ENABLES", vnic_enables())
     urow("c_L2_FILTER_ENABLES", l2_filter_enables())
     urow("c_RING_ALLOC_L2_ENABLES", ra_l2_enables())
     urow("c_RING_ALLOC_RX_ENABLES", ra_rx_enables())
-    urow("c_REGISTER_MR_ACCESS", U32.or(P.CMDQ_REGISTER_MR_ACCESS_LOCAL_WRITE(), P.CMDQ_REGISTER_MR_ACCESS_REMOTE_WRITE()))
+    urow("c_REGISTER_MR_ACCESS", U32.or(P.const("CMDQ_REGISTER_MR_ACCESS_LOCAL_WRITE"), P.const("CMDQ_REGISTER_MR_ACCESS_REMOTE_WRITE")))
     # ctypes.sizeof, which :133 and :194 both ask for.
-    urow("c_SIZEOF_CQ_BASE", P.SIZEOF_CQ_BASE())
-    urow("c_SIZEOF_RESP_HDR", P.SIZEOF_RESP_HDR())
-    urow("c_SIZEOF_CMDQ_INIT", P.SIZEOF_CMDQ_INIT())
-    urow("c_SIZEOF_CMDQ_ADD_GID", P.SIZEOF_CMDQ_ADD_GID())
-    urow("c_SLOTS_CMDQ_ADD_GID", rcfw.slots_of(P.SIZEOF_CMDQ_ADD_GID()))
-    urow("c_SIZEOF_CMDQ_INITIALIZE_FW", P.SIZEOF_CMDQ_INITIALIZE_FW())
-    urow("c_SLOTS_CMDQ_INITIALIZE_FW", rcfw.slots_of(P.SIZEOF_CMDQ_INITIALIZE_FW()))
-    urow("c_SIZEOF_CMDQ_CREATE_CQ", P.SIZEOF_CMDQ_CREATE_CQ())
-    urow("c_SLOTS_CMDQ_CREATE_CQ", rcfw.slots_of(P.SIZEOF_CMDQ_CREATE_CQ()))
-    urow("c_SIZEOF_CMDQ_CREATE_QP", P.SIZEOF_CMDQ_CREATE_QP())
-    urow("c_SLOTS_CMDQ_CREATE_QP", rcfw.slots_of(P.SIZEOF_CMDQ_CREATE_QP()))
-    urow("c_SIZEOF_CMDQ_MODIFY_QP", P.SIZEOF_CMDQ_MODIFY_QP())
-    urow("c_SLOTS_CMDQ_MODIFY_QP", rcfw.slots_of(P.SIZEOF_CMDQ_MODIFY_QP()))
-    urow("c_SIZEOF_CMDQ_REGISTER_MR", P.SIZEOF_CMDQ_REGISTER_MR())
-    urow("c_SLOTS_CMDQ_REGISTER_MR", rcfw.slots_of(P.SIZEOF_CMDQ_REGISTER_MR()))
-    urow("c_SIZEOF_CMDQ_DEREGISTER_MR", P.SIZEOF_CMDQ_DEREGISTER_MR())
-    urow("c_SLOTS_CMDQ_DEREGISTER_MR", rcfw.slots_of(P.SIZEOF_CMDQ_DEREGISTER_MR()))
+    urow("c_SIZEOF_CQ_BASE", P.const("SIZEOF_CQ_BASE"))
+    urow("c_SIZEOF_RESP_HDR", P.const("SIZEOF_RESP_HDR"))
+    urow("c_SIZEOF_CMDQ_INIT", P.const("SIZEOF_CMDQ_INIT"))
+    urow("c_SIZEOF_CMDQ_ADD_GID", P.const("SIZEOF_CMDQ_ADD_GID"))
+    urow("c_SLOTS_CMDQ_ADD_GID", rcfw.slots_of(P.const("SIZEOF_CMDQ_ADD_GID")))
+    urow("c_SIZEOF_CMDQ_INITIALIZE_FW", P.const("SIZEOF_CMDQ_INITIALIZE_FW"))
+    urow("c_SLOTS_CMDQ_INITIALIZE_FW", rcfw.slots_of(P.const("SIZEOF_CMDQ_INITIALIZE_FW")))
+    urow("c_SIZEOF_CMDQ_CREATE_CQ", P.const("SIZEOF_CMDQ_CREATE_CQ"))
+    urow("c_SLOTS_CMDQ_CREATE_CQ", rcfw.slots_of(P.const("SIZEOF_CMDQ_CREATE_CQ")))
+    urow("c_SIZEOF_CMDQ_CREATE_QP", P.const("SIZEOF_CMDQ_CREATE_QP"))
+    urow("c_SLOTS_CMDQ_CREATE_QP", rcfw.slots_of(P.const("SIZEOF_CMDQ_CREATE_QP")))
+    urow("c_SIZEOF_CMDQ_MODIFY_QP", P.const("SIZEOF_CMDQ_MODIFY_QP"))
+    urow("c_SLOTS_CMDQ_MODIFY_QP", rcfw.slots_of(P.const("SIZEOF_CMDQ_MODIFY_QP")))
+    urow("c_SIZEOF_CMDQ_REGISTER_MR", P.const("SIZEOF_CMDQ_REGISTER_MR"))
+    urow("c_SLOTS_CMDQ_REGISTER_MR", rcfw.slots_of(P.const("SIZEOF_CMDQ_REGISTER_MR")))
+    urow("c_SIZEOF_CMDQ_DEREGISTER_MR", P.const("SIZEOF_CMDQ_DEREGISTER_MR"))
+    urow("c_SLOTS_CMDQ_DEREGISTER_MR", rcfw.slots_of(P.const("SIZEOF_CMDQ_DEREGISTER_MR")))
 
 # the struct field lists, by name and in order.
 #
@@ -859,42 +859,42 @@ def frow(+pfx: String, +nm: String, +ats: List<&2, U32>, +ws: List<&2, U32>, +i:
 
 def t_struct() -> IO(Unit):
   do IO<Unit>:
-    nrow("f_struct_cq_base_NAMES", P.struct_cq_base_names())
-    nrow("f_struct_hwrm_resp_hdr_NAMES", P.struct_hwrm_resp_hdr_names())
-    nrow("f_struct_cmdq_init_NAMES", P.struct_cmdq_init_names())
-    nrow("f_struct_cmdq_base_NAMES", P.struct_cmdq_base_names())
-    frow("f_struct_cq_base", "reserved64_1", P.struct_cq_base_at(), P.struct_cq_base_w(), 0n)
-    frow("f_struct_cq_base", "reserved64_2", P.struct_cq_base_at(), P.struct_cq_base_w(), 1n)
-    frow("f_struct_cq_base", "reserved64_3", P.struct_cq_base_at(), P.struct_cq_base_w(), 2n)
-    frow("f_struct_cq_base", "cqe_type_toggle", P.struct_cq_base_at(), P.struct_cq_base_w(), 3n)
-    frow("f_struct_cq_base", "status", P.struct_cq_base_at(), P.struct_cq_base_w(), 4n)
-    frow("f_struct_cq_base", "reserved16", P.struct_cq_base_at(), P.struct_cq_base_w(), 5n)
-    frow("f_struct_cq_base", "opaque", P.struct_cq_base_at(), P.struct_cq_base_w(), 6n)
-    frow("f_struct_hwrm_resp_hdr", "error_code", P.struct_hwrm_resp_hdr_at(), P.struct_hwrm_resp_hdr_w(), 0n)
-    frow("f_struct_hwrm_resp_hdr", "req_type", P.struct_hwrm_resp_hdr_at(), P.struct_hwrm_resp_hdr_w(), 1n)
-    frow("f_struct_hwrm_resp_hdr", "seq_id", P.struct_hwrm_resp_hdr_at(), P.struct_hwrm_resp_hdr_w(), 2n)
-    frow("f_struct_hwrm_resp_hdr", "resp_len", P.struct_hwrm_resp_hdr_at(), P.struct_hwrm_resp_hdr_w(), 3n)
-    frow("f_struct_cmdq_init", "cmdq_pbl", P.struct_cmdq_init_at(), P.struct_cmdq_init_w(), 0n)
-    frow("f_struct_cmdq_init", "cmdq_size_cmdq_lvl", P.struct_cmdq_init_at(), P.struct_cmdq_init_w(), 1n)
-    frow("f_struct_cmdq_init", "creq_ring_id", P.struct_cmdq_init_at(), P.struct_cmdq_init_w(), 2n)
-    frow("f_struct_cmdq_init", "prod_idx", P.struct_cmdq_init_at(), P.struct_cmdq_init_w(), 3n)
-    frow("f_struct_cmdq_base", "opcode", P.struct_cmdq_base_at(), P.struct_cmdq_base_w(), 0n)
-    frow("f_struct_cmdq_base", "cmd_size", P.struct_cmdq_base_at(), P.struct_cmdq_base_w(), 1n)
-    frow("f_struct_cmdq_base", "flags", P.struct_cmdq_base_at(), P.struct_cmdq_base_w(), 2n)
-    frow("f_struct_cmdq_base", "cookie", P.struct_cmdq_base_at(), P.struct_cmdq_base_w(), 3n)
-    frow("f_struct_cmdq_base", "resp_size", P.struct_cmdq_base_at(), P.struct_cmdq_base_w(), 4n)
-    frow("f_struct_cmdq_base", "reserved8", P.struct_cmdq_base_at(), P.struct_cmdq_base_w(), 5n)
-    frow("f_struct_cmdq_base", "resp_addr", P.struct_cmdq_base_at(), P.struct_cmdq_base_w(), 6n)
-def cqe_status_at() -> String: name_at(P.struct_cq_base_names(), 4n)
+    nrow("f_struct_cq_base_NAMES", P.layout.names(P.layouts.get(0n)))
+    nrow("f_struct_hwrm_resp_hdr_NAMES", P.layout.names(P.layouts.get(1n)))
+    nrow("f_struct_cmdq_init_NAMES", P.layout.names(P.layouts.get(2n)))
+    nrow("f_struct_cmdq_base_NAMES", P.layout.names(P.layouts.get(3n)))
+    frow("f_struct_cq_base", "reserved64_1", P.layout.at(P.layouts.get(0n)), P.layout.w(P.layouts.get(0n)), 0n)
+    frow("f_struct_cq_base", "reserved64_2", P.layout.at(P.layouts.get(0n)), P.layout.w(P.layouts.get(0n)), 1n)
+    frow("f_struct_cq_base", "reserved64_3", P.layout.at(P.layouts.get(0n)), P.layout.w(P.layouts.get(0n)), 2n)
+    frow("f_struct_cq_base", "cqe_type_toggle", P.layout.at(P.layouts.get(0n)), P.layout.w(P.layouts.get(0n)), 3n)
+    frow("f_struct_cq_base", "status", P.layout.at(P.layouts.get(0n)), P.layout.w(P.layouts.get(0n)), 4n)
+    frow("f_struct_cq_base", "reserved16", P.layout.at(P.layouts.get(0n)), P.layout.w(P.layouts.get(0n)), 5n)
+    frow("f_struct_cq_base", "opaque", P.layout.at(P.layouts.get(0n)), P.layout.w(P.layouts.get(0n)), 6n)
+    frow("f_struct_hwrm_resp_hdr", "error_code", P.layout.at(P.layouts.get(1n)), P.layout.w(P.layouts.get(1n)), 0n)
+    frow("f_struct_hwrm_resp_hdr", "req_type", P.layout.at(P.layouts.get(1n)), P.layout.w(P.layouts.get(1n)), 1n)
+    frow("f_struct_hwrm_resp_hdr", "seq_id", P.layout.at(P.layouts.get(1n)), P.layout.w(P.layouts.get(1n)), 2n)
+    frow("f_struct_hwrm_resp_hdr", "resp_len", P.layout.at(P.layouts.get(1n)), P.layout.w(P.layouts.get(1n)), 3n)
+    frow("f_struct_cmdq_init", "cmdq_pbl", P.layout.at(P.layouts.get(2n)), P.layout.w(P.layouts.get(2n)), 0n)
+    frow("f_struct_cmdq_init", "cmdq_size_cmdq_lvl", P.layout.at(P.layouts.get(2n)), P.layout.w(P.layouts.get(2n)), 1n)
+    frow("f_struct_cmdq_init", "creq_ring_id", P.layout.at(P.layouts.get(2n)), P.layout.w(P.layouts.get(2n)), 2n)
+    frow("f_struct_cmdq_init", "prod_idx", P.layout.at(P.layouts.get(2n)), P.layout.w(P.layouts.get(2n)), 3n)
+    frow("f_struct_cmdq_base", "opcode", P.layout.at(P.layouts.get(3n)), P.layout.w(P.layouts.get(3n)), 0n)
+    frow("f_struct_cmdq_base", "cmd_size", P.layout.at(P.layouts.get(3n)), P.layout.w(P.layouts.get(3n)), 1n)
+    frow("f_struct_cmdq_base", "flags", P.layout.at(P.layouts.get(3n)), P.layout.w(P.layouts.get(3n)), 2n)
+    frow("f_struct_cmdq_base", "cookie", P.layout.at(P.layouts.get(3n)), P.layout.w(P.layouts.get(3n)), 3n)
+    frow("f_struct_cmdq_base", "resp_size", P.layout.at(P.layouts.get(3n)), P.layout.w(P.layouts.get(3n)), 4n)
+    frow("f_struct_cmdq_base", "reserved8", P.layout.at(P.layouts.get(3n)), P.layout.w(P.layouts.get(3n)), 5n)
+    frow("f_struct_cmdq_base", "resp_addr", P.layout.at(P.layouts.get(3n)), P.layout.w(P.layouts.get(3n)), 6n)
+def cqe_status_at() -> String: name_at(P.layout.names(P.layouts.get(0n)), 4n)
 
-def cqe_toggle_at() -> String: name_at(P.struct_cq_base_names(), 3n)
-def resp_hdr_len_at() -> String: name_at(P.struct_hwrm_resp_hdr_names(), 3n)
+def cqe_toggle_at() -> String: name_at(P.layout.names(P.layouts.get(0n)), 3n)
+def resp_hdr_len_at() -> String: name_at(P.layout.names(P.layouts.get(1n)), 3n)
 
 def t_offset_names() -> IO(Unit):
   do IO<Unit>:
     srow("f_CQE_TOGGLE_FIELD", cqe_toggle_at())
     srow("f_CQE_STATUS_FIELD", cqe_status_at())
-    srow("f_RESP_HDR_FIRST", name_at(P.struct_hwrm_resp_hdr_names(), 0n))
+    srow("f_RESP_HDR_FIRST", name_at(P.layout.names(P.layouts.get(1n)), 0n))
     srow("f_RESP_HDR_LEN_FIELD", resp_hdr_len_at())
 
 def WQE_KIND_AT() -> U32: 16
@@ -912,8 +912,8 @@ def WQE_KIND_AT() -> U32: 16
 # real word is 196864 and 196736, so the claim is wrong by three orders of
 # magnitude on the send and it is a row rather than a sentence.
 def hdr0_comment_says(+recv: Bool) -> U32:
-  U32.or(U32.shln(Bool.pick(U32, recv, P.RECV_KIND(), 0), U32.to_nat(WQE_KIND_AT())),
-         U32.or(U32.shln(Bool.pick(U32, recv, 0, P.SQ_SEND_FLAGS_SIGNAL_COMP()), 8n), P.WQE_KIND()))
+  U32.or(U32.shln(Bool.pick(U32, recv, P.const("RECV_KIND"), 0), U32.to_nat(WQE_KIND_AT())),
+         U32.or(U32.shln(Bool.pick(U32, recv, 0, P.const("SQ_SEND_FLAGS_SIGNAL_COMP")), 8n), P.const("WQE_KIND")))
 
 def t_hdr0() -> IO(Unit):
   do IO<Unit>:
@@ -943,14 +943,14 @@ def db_row(+i: U32, xid: U32, typ: U32, ix: U32, ep: U32) -> IO(Unit):
 
 def t_db() -> IO(Unit):
   do IO<Unit>:
-    db_row(0, 0, P.DBC_DBC_TYPE_SQ(), 0, 0)
-    db_row(1, 5, P.DBC_DBC_TYPE_SQ(), 0, 0)
-    db_row(2, 74565, P.DBC_DBC_TYPE_RQ(), 1, 0)
-    db_row(3, 74565, P.DBC_DBC_TYPE_CQ(), 4097, 1)
-    db_row(4, 1048575, P.DBC_DBC_TYPE_NQ_ARM(), 255, 1)
-    db_row(5, 7, P.DBC_DBC_TYPE_NQ_ARM(), 256, 0)
-    db_row(6, 524287, P.DBC_DBC_TYPE_SQ(), 16777215, 1)
-    db_row(7, 524288, P.DBC_DBC_TYPE_RQ(), 4095, 1)
+    db_row(0, 0, P.const("DBC_DBC_TYPE_SQ"), 0, 0)
+    db_row(1, 5, P.const("DBC_DBC_TYPE_SQ"), 0, 0)
+    db_row(2, 74565, P.const("DBC_DBC_TYPE_RQ"), 1, 0)
+    db_row(3, 74565, P.const("DBC_DBC_TYPE_CQ"), 4097, 1)
+    db_row(4, 1048575, P.const("DBC_DBC_TYPE_NQ_ARM"), 255, 1)
+    db_row(5, 7, P.const("DBC_DBC_TYPE_NQ_ARM"), 256, 0)
+    db_row(6, 524287, P.const("DBC_DBC_TYPE_SQ"), 16777215, 1)
+    db_row(7, 524288, P.const("DBC_DBC_TYPE_RQ"), 4095, 1)
 
 def msn_row(+i: U32, wqe_idx: U32, +psn: U32, +size: U32) -> IO(Unit):
   do IO<Unit>:
@@ -979,8 +979,8 @@ def wqe_row(i: U32, +va_lo: U32, +key: U32, +size: U32) -> IO(Unit):
     +s : List<&2, U32> = P.wqe.words(False{}, size, va_lo, 0, key)
     +r : List<&2, U32> = P.wqe.words(True{}, size, va_lo, 0, key)
     +p : String = U32.show(i)
-    urow(String.concat(["wqe_", p, "_S_LEN"]), P.WQE_BYTES())
-    urow(String.concat(["wqe_", p, "_R_LEN"]), P.WQE_BYTES())
+    urow(String.concat(["wqe_", p, "_S_LEN"]), P.const("WQE_BYTES"))
+    urow(String.concat(["wqe_", p, "_R_LEN"]), P.const("WQE_BYTES"))
     lrow(String.concat(["wqe_", p, "_S"]), List.take(&2, U32, s, 8n))
     lrow(String.concat(["wqe_", p, "_R"]), List.take(&2, U32, r, 7n))
     urow(String.concat(["wqe_", p, "_S_VA_LO"]), nth_at(s, 8n))
@@ -1007,13 +1007,13 @@ def t_wqe() -> IO(Unit):
 # alone. `pbl_hi_untouched` is the row for the second half of that claim.
 
 def PBL_FIX_HI() -> U32: 31232
-def pbl_fix_lo(i: U32) -> U32: U32.mul(i, P.PAGE())
+def pbl_fix_lo(i: U32) -> U32: U32.mul(i, P.const("PAGE"))
 
 def pbl.alloc0_of(+n: U32) -> U32:
   Bool.pick(U32, U32.is_eq(Q.pbl.level_of(n), 0), 0, Q.pbl.table_bytes(n))
 
 def pbl.alloc1_of(n: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(Q.pbl.level_of(n), 2), P.PBL_TOP_BYTES(), 0)
+  Bool.pick(U32, U32.is_eq(Q.pbl.level_of(n), 2), P.const("PBL_TOP_BYTES"), 0)
 
 # how many allocations `build_pbl` performs: NONE for the one-page shortcut, ONE
 # for a single-level table, TWO for a two-level one, and ONE more attempt at a
@@ -1039,7 +1039,7 @@ def pbl_row(+n: U32) -> IO(Unit):
     urow(String.concat([nm, "_ENTRY0_HI"]), Q.pbl.entry_hi(PBL_FIX_HI()))
     urow(String.concat([nm, "_ENTRY0_LO"]), Q.pbl.entry_lo_at(pbl_fix_lo(0), True{}, 0, n))
     urow(String.concat([nm, "_ALLOC1"]), pbl.alloc1_of(n))
-    urow(String.concat([nm, "_TOP_BYTES"]), P.PBL_TOP_BYTES())
+    urow(String.concat([nm, "_TOP_BYTES"]), P.const("PBL_TOP_BYTES"))
 
 def t_pbl() -> IO(Unit):
   do IO<Unit>:
@@ -1168,16 +1168,16 @@ def t_cqe() -> IO(Unit):
     cqe_row(5, 0, 1)
     cqe_row(6, 0, 4097)
     cqe_row(7, 3, 2)
-    urow("c_CQE_TOGGLE_MASK", P.CQ_BASE_TOGGLE())
-    urow("c_CQE_STATUS_AT", P.CQE_STATUS_AT())
-    urow("c_CREQ_V_AT", P.CREQ_TOGGLE_AT())
+    urow("c_CQE_TOGGLE_MASK", P.const("CQ_BASE_TOGGLE"))
+    urow("c_CQE_STATUS_AT", P.const("CQE_STATUS_AT"))
+    urow("c_CREQ_V_AT", P.const("CREQ_TOGGLE_AT"))
     # byte 24 is the TOGGLE and byte 25 is the STATUS, BY NAME -- the two the
     # source reads by hand. `P.cqe_toggle_field`/`P.cqe_status_field` are
     # predicates on the name, so these rows cannot pass with the fields
     # transposed.
-    brow("cqe_toggle_is_toggle", P.cqe_toggle_field(name_at(P.struct_cq_base_names(), 3n)))
-    brow("cqe_status_is_status", P.cqe_status_field(name_at(P.struct_cq_base_names(), 4n)))
-    brow("cqe_byte0_is_reserved", Bool.not(P.cqe_toggle_field(name_at(P.struct_cq_base_names(), 0n))))
+    brow("cqe_toggle_is_toggle", P.cqe_toggle_field(name_at(P.layout.names(P.layouts.get(0n)), 3n)))
+    brow("cqe_status_is_status", P.cqe_status_field(name_at(P.layout.names(P.layouts.get(0n)), 4n)))
+    brow("cqe_byte0_is_reserved", Bool.not(P.cqe_toggle_field(name_at(P.layout.names(P.layouts.get(0n)), 0n))))
     # the CREQ shape, :146 -- the same test with byte 8 and a 256-wrap
     brow("creq_ready_0", creq.ready(0, 0))
     brow("creq_ready_1", creq.ready(1, 0))
@@ -1189,9 +1189,9 @@ def t_cqe() -> IO(Unit):
     urow("creq_nq_arm_index_256", rcfw.nq_arm_index(256))
     # the async-event filter, :154. `event < 192` is the SKIP, so 192 itself is
     # NOT a skip -- the boundary row, one below `rcfq_skip_below`.
-    brow("rcfw_skip_0", rcfw.skip(P.CREQ_BASE_TYPE_QP_EVENT(), 0))
-    brow("rcfw_skip_191", rcfw.skip(P.CREQ_BASE_TYPE_QP_EVENT(), 191))
-    brow("rcfw_skip_192", rcfw.skip(P.CREQ_BASE_TYPE_QP_EVENT(), 192))
+    brow("rcfw_skip_0", rcfw.skip(P.const("CREQ_BASE_TYPE_QP_EVENT"), 0))
+    brow("rcfw_skip_191", rcfw.skip(P.const("CREQ_BASE_TYPE_QP_EVENT"), 191))
+    brow("rcfw_skip_192", rcfw.skip(P.const("CREQ_BASE_TYPE_QP_EVENT"), 192))
     brow("rcfw_skip_not_event", rcfw.skip(0, 0))
     brow("rcfw_skip_event_56", rcfw.is_event(56))
     brow("rcfw_skip_event_0", rcfw.is_event(0))
@@ -1327,7 +1327,7 @@ def t_bs() -> IO(Unit):
     # :107 -- the ALL_DONE flag is on the SAME type whose count is copied.
     urow("bs_FLAGS_15", bs.flags_of(15))
     urow("bs_FLAGS_14", bs.flags_of(14))
-    brow("bs_flags_same_type", U32.is_eq(bs.flags_of(15), P.FUNC_BACKING_STORE_CFG_V2_REQ_FLAGS_BS_CFG_ALL_DONE()))
+    brow("bs_flags_same_type", U32.is_eq(bs.flags_of(15), P.const("FUNC_BACKING_STORE_CFG_V2_REQ_FLAGS_BS_CFG_ALL_DONE")))
     # :99 -- the alloc rounding, `entry_size` multiplied BEFORE the round-up.
     urow("bs_ALLOC_0", bs.alloc_bytes(64, 64))
     urow("bs_ALLOC_1", bs.alloc_bytes(80, 64))
@@ -1394,19 +1394,19 @@ def t_gid() -> IO(Unit):
 
 def t_dev() -> IO(Unit):
   do IO<Unit>:
-    urow("dev_CMD_PCI_COMMAND", P.DEV_PCI_COMMAND())
+    urow("dev_CMD_PCI_COMMAND", P.const("DEV_PCI_COMMAND"))
     urow("dev_BAR0", 0)
     urow("dev_BAR2", 2)
-    urow("dev_RESP_BYTES", P.RESP_BYTES())
+    urow("dev_RESP_BYTES", P.const("RESP_BYTES"))
     urow("dev_DBOFF_KB", 32)
     urow("dev_DBOFF_BYTES", db_off_of(32))
     urow("dev_DBOFF_DWORDS", db_at(db_off_of(32)))
     urow("dev_SEQ_WRAP", hwrm.seq_of(65535))
     urow("dev_SEQ_NEXT", hwrm.seq_of(10))
-    urow("dev_FID", P.DEV_FID())
+    urow("dev_FID", P.const("DEV_FID"))
     urow("dev_PAGE_SIZE", 12)
-    urow("dev_PAGESIZE_PBL", P.PAGE())
-    urow("dev_CMDQ_LVL", P.CMDQ_LVL())
+    urow("dev_PAGESIZE_PBL", P.const("PAGE"))
+    urow("dev_CMDQ_LVL", P.const("CMDQ_LVL"))
     urow("dev_CMDQ_LVL_SHIFTED", cmdq_lvl())
     urow("dev_CMDQ_LVL_SHIFTED_HI", U32.shrn(cmdq_lvl(), 16n))
     urow("dev_CMDQ_LVL_SHIFTED_LO", cmdq_lvl_lo16())
@@ -1415,13 +1415,13 @@ def t_dev() -> IO(Unit):
     urow("dev_TRIG_VAL", rcfw.trig_val())
     urow("dev_CHIMP_AT", hwrm.bar0_at(0))
     urow("dev_CHIMP_TRIG_AT", hwrm.trig_at())
-    urow("dev_HWRM_LEN", P.HWRM_MAX_REQ_LEN())
+    urow("dev_HWRM_LEN", P.const("HWRM_MAX_REQ_LEN"))
     urow("dev_STAT_DMA_LEN", 176)
     urow("dev_MRU", 9018)
     urow("dev_RX_BUF_SIZE", 640)
     urow("dev_LOGICAL_ID", 1)
-    urow("dev_NQ_LEN", P.NQ_LEN())
-    urow("dev_CRQ_LEN", P.CREQ_LEN())
+    urow("dev_NQ_LEN", P.const("NQ_LEN"))
+    urow("dev_CRQ_LEN", P.const("CREQ_LEN"))
     urow("dev_HOP_LIMIT", 64)
     urow("dev_MIN_RNR", 1)
     urow("dev_MAX_RD", 1)
@@ -1432,8 +1432,8 @@ def t_dev() -> IO(Unit):
     urow("dev_PKEY", 65535)
     urow("dev_SQ_FWO", 6)
     urow("dev_RQ_FWO", 6)
-    urow("dev_SQ_SIZE", P.RING_ENTRIES())
-    urow("dev_CQ_SIZE", P.CQ_ENTRIES())
+    urow("dev_SQ_SIZE", P.const("RING_ENTRIES"))
+    urow("dev_CQ_SIZE", P.const("CQ_ENTRIES"))
     urow("dev_db_slot", qp.post_send_slot(4097))
     urow("dev_db_epoch", qp.post_send_epoch(4097))
     urow("dev_db_slot_wrap", qp.post_recv_slot(4096))
@@ -1452,21 +1452,21 @@ def t_dev() -> IO(Unit):
     urow("dev_first_flag_wrap", rcfw.first_flag(rcfw.prod_of(65546), True{}))
     # the slots per command, :133 -- P.ceildiv(sizeof, 16), and it is BOTH the
     # size field and the number of ring writes.
-    urow("dev_slots_add_gid", rcfw.slots_of(P.SIZEOF_CMDQ_ADD_GID()))
-    urow("dev_slots_create_qp", rcfw.slots_of(P.SIZEOF_CMDQ_CREATE_QP()))
-    urow("dev_slots_modify_qp", rcfw.slots_of(P.SIZEOF_CMDQ_MODIFY_QP()))
-    urow("dev_slots_initialize_fw", rcfw.slots_of(P.SIZEOF_CMDQ_INITIALIZE_FW()))
-    urow("dev_size_cq_base", P.CQ_STRIDE())
-    urow("dev_size_cmdq_init", P.SIZEOF_CMDQ_INIT())
+    urow("dev_slots_add_gid", rcfw.slots_of(P.const("SIZEOF_CMDQ_ADD_GID")))
+    urow("dev_slots_create_qp", rcfw.slots_of(P.const("SIZEOF_CMDQ_CREATE_QP")))
+    urow("dev_slots_modify_qp", rcfw.slots_of(P.const("SIZEOF_CMDQ_MODIFY_QP")))
+    urow("dev_slots_initialize_fw", rcfw.slots_of(P.const("SIZEOF_CMDQ_INITIALIZE_FW")))
+    urow("dev_size_cq_base", P.const("CQ_STRIDE"))
+    urow("dev_size_cmdq_init", P.const("SIZEOF_CMDQ_INIT"))
 
 def t_qp() -> IO(Unit):
   do IO<Unit>:
     urow("qp_NEWSTATE_0", qp.newstate(1, 0))
-    urow("qp_NEWSTATE_1", qp.newstate(2, P.CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4()))
-    urow("qp_NEWSTATE_2", qp.newstate(3, P.CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4()))
+    urow("qp_NEWSTATE_1", qp.newstate(2, P.const("CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4")))
+    urow("qp_NEWSTATE_2", qp.newstate(3, P.const("CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4")))
     brow("qp_newstate_differ", Bool.not(U32.is_eq(
-      qp.newstate(2, P.CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4()),
-      qp.newstate(3, P.CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4()))))
+      qp.newstate(2, P.const("CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4")),
+      qp.newstate(3, P.const("CMDQ_MODIFY_QP_NETWORK_TYPE_ROCEV2_IPV4")))))
     # :186 -- `level << LVL_SFT | log_page << LOG2_SFT` with `LVL_SFT == 0`, so
     # the level is NOT shifted. `mr.lvl_of` reads the level back OUT of the
     # composed field, which is what makes the zero shift visible.
@@ -1478,13 +1478,13 @@ def t_qp() -> IO(Unit):
     urow("mr_LVLPG_5", mr.lvlpg(0, 13))
     brow("mr_lvl_roundtrip", U32.is_eq(mr.lvl_of(mr.lvlpg(2, 30)), 2))
     urow("mr_log_page_roundtrip", mr.log_page_of(mr.lvlpg(2, 30)))
-    urow("mr_lvl_sft_is_zero", P.CMDQ_REGISTER_MR_LVL_SFT())
+    urow("mr_lvl_sft_is_zero", P.const("CMDQ_REGISTER_MR_LVL_SFT"))
     urow("l2_FILTER_FLAGS", l2_filter_flags())
     urow("l2_ENABLES_SPLIT", l2_filter_enables())
-    urow("qp_init_mask", P.BNXT_INIT_MASK())
-    urow("qp_rtr_mask", P.BNXT_RTR_MASK())
-    urow("qp_rts_mask", P.BNXT_RTS_MASK())
-    urow("qp_access", P.BNXT_ACCESS())
+    urow("qp_init_mask", P.const("BNXT_INIT_MASK"))
+    urow("qp_rtr_mask", P.const("BNXT_RTR_MASK"))
+    urow("qp_rts_mask", P.const("BNXT_RTS_MASK"))
+    urow("qp_access", P.const("BNXT_ACCESS"))
 
 # `hwrm`, :76-89, all FIVE of its traced calls in order: the sequence bump, the
 # 0x1000-byte clear, the WAIT, the word loop into bar0, and the trigger dword.
@@ -1517,13 +1517,13 @@ def refuse_rows(+k: U32) -> IO(Unit):
     # THE ORDERED IDENTITY TRACES. A subsequence test, so the order is checked
     # and not merely the multiset -- `has_fwd` and `has_rev` are the pair that
     # makes it an order test and not a membership test.
-    brow("db_seq", Tr.seq(dev.doorbell(7, P.DBC_DBC_TYPE_SQ(), 1, 0, 32768, Tr.of()),
+    brow("db_seq", Tr.seq(dev.doorbell(7, P.const("DBC_DBC_TYPE_SQ"), 1, 0, 32768, Tr.of()),
       [Call{CALL_BARRIER, 0, 0}, Call{CALL_DB, 4096, 0}]))
-    brow("db_seq_rev_not", Bool.not(Tr.seq(dev.doorbell(7, P.DBC_DBC_TYPE_SQ(), 1, 0, 32768, Tr.of()),
+    brow("db_seq_rev_not", Bool.not(Tr.seq(dev.doorbell(7, P.const("DBC_DBC_TYPE_SQ"), 1, 0, 32768, Tr.of()),
       [Call{CALL_DB, 4096, 0}, Call{CALL_BARRIER, 0, 0}])))
-    brow("db_2halves", U32.is_eq(Tr.val_at(CALL_DB, Tr.calls(dev.doorbell(7, P.DBC_DBC_TYPE_SQ(), 1, 0, 32768, Tr.of())), 0), 0))
-    urow("db_hi_nonzero", P.db.hi(7, P.DBC_DBC_TYPE_SQ()))
-    brow("db_dropped_hi", Bool.not(U32.is_eq(P.db.hi(7, P.DBC_DBC_TYPE_SQ()), 0)))
+    brow("db_2halves", U32.is_eq(Tr.val_at(CALL_DB, Tr.calls(dev.doorbell(7, P.const("DBC_DBC_TYPE_SQ"), 1, 0, 32768, Tr.of())), 0), 0))
+    urow("db_hi_nonzero", P.db.hi(7, P.const("DBC_DBC_TYPE_SQ")))
+    brow("db_dropped_hi", Bool.not(U32.is_eq(P.db.hi(7, P.const("DBC_DBC_TYPE_SQ")), 0)))
     brow("db_lo_zero", U32.is_eq(P.db.lo(0, 0), 0))
     # `post_send`: the work queue element, then the P.msn table, then the
     # doorbell. `post_send_msn_2_calls` is the row that says the P.msn write is
@@ -1614,27 +1614,27 @@ def show_str(xs: List<&2, U32>) -> String: join_u32(xs)
 
 def t_packs() -> IO(Unit):
   do IO<Unit>:
-    nrow("send_0_NAMES", P.send_pack_names())
-    nrow("recv_0_NAMES", P.recv_pack_names())
-    +a : Unit <- pack_rows("send_0", P.send_pack_at(), P.send_pack_w(), 6n, 7n, 8n)
-    +b : Unit <- pack_rows("recv_0", P.recv_pack_at(), P.recv_pack_w(), 4n, 5n, 6n)
-    +c : Unit <- pack_rows("send_2", P.send_pack_at(), P.send_pack_w(), 6n, 7n, 8n)
-    +d : Unit <- pack_rows("recv_2", P.recv_pack_at(), P.recv_pack_w(), 4n, 5n, 6n)
-    srow("send_0_FIELDS", show_str(P.send_pack_at()))
-    srow("recv_0_FIELDS", show_str(P.recv_pack_at()))
-    srow("send_0_WIDTHS", show_str(P.send_pack_w()))
-    srow("recv_0_WIDTHS", show_str(P.recv_pack_w()))
+    nrow("send_0_NAMES", P.layout.names(P.layouts.get(4n)))
+    nrow("recv_0_NAMES", P.layout.names(P.layouts.get(5n)))
+    +a : Unit <- pack_rows("send_0", P.layout.at(P.layouts.get(4n)), P.layout.w(P.layouts.get(4n)), 6n, 7n, 8n)
+    +b : Unit <- pack_rows("recv_0", P.layout.at(P.layouts.get(5n)), P.layout.w(P.layouts.get(5n)), 4n, 5n, 6n)
+    +c : Unit <- pack_rows("send_2", P.layout.at(P.layouts.get(4n)), P.layout.w(P.layouts.get(4n)), 6n, 7n, 8n)
+    +d : Unit <- pack_rows("recv_2", P.layout.at(P.layouts.get(5n)), P.layout.w(P.layouts.get(5n)), 4n, 5n, 6n)
+    srow("send_0_FIELDS", show_str(P.layout.at(P.layouts.get(4n))))
+    srow("recv_0_FIELDS", show_str(P.layout.at(P.layouts.get(5n))))
+    srow("send_0_WIDTHS", show_str(P.layout.w(P.layouts.get(4n))))
+    srow("recv_0_WIDTHS", show_str(P.layout.w(P.layouts.get(5n))))
     # the two totals, and `struct.calcsize` is the oracle's half of them
-    urow("send_0_TOTAL", P.WQE_BYTES())
-    urow("recv_0_TOTAL", P.WQE_BYTES())
+    urow("send_0_TOTAL", P.const("WQE_BYTES"))
+    urow("recv_0_TOTAL", P.const("WQE_BYTES"))
     # THE PADDING IS ZERO, and word 2 of the RECEIVE is zero however big the
     # transfer -- that is the 29-byte pad running over the send's `I size`.
     urow("recv_2_W2", P.wqe.hdr2(True{}, 4096))
     urow("send_2_W2", P.wqe.hdr2(False{}, 4096))
-    urow("hdr_words", P.HDR_WORDS())
-    urow("wqe_total_words", P.WQE_TOTAL_WORDS())
-    urow("cqe_toggle_at", P.CQE_TOGGLE_AT())
-    urow("slot64", P.SLOT64())
+    urow("hdr_words", P.const("HDR_WORDS"))
+    urow("wqe_total_words", P.const("WQE_TOTAL_WORDS"))
+    urow("cqe_toggle_at", P.const("CQE_TOGGLE_AT"))
+    urow("slot64", P.const("SLOT64"))
 
 # the operations that had no gate row at all. Twelve trace-emitting defs were
 # dead, so M23 (`rcfw.prod_write`) was a BLIND SPOT: the mutation moved nothing
@@ -1656,8 +1656,8 @@ def t_ops() -> IO(Unit):
     urow("op_creq_wait_ms", Tr.arg_at(CALL_WAIT, Tr.calls(rcfw.creq_wait(Tr.of())), 0))
     brow("op_rcfw_status_ok", rcfw.status_ok(0))
     brow("op_rcfw_status_bad", Bool.not(rcfw.status_ok(3)))
-    brow("op_poll_ready", qp.poll_ready(4096, P.CQ_STRIDE(), 9, 1))
-    brow("op_poll_ready_not", Bool.not(qp.poll_ready(4096, P.CQ_STRIDE(), 9, 0)))
+    brow("op_poll_ready", qp.poll_ready(4096, P.const("CQ_STRIDE"), 9, 1))
+    brow("op_poll_ready_not", Bool.not(qp.poll_ready(4096, P.const("CQ_STRIDE"), 9, 0)))
     urow("op_post_send_psn", qp.post_send_psn(0, 100))
     urow("op_post_send_psn_zero", qp.post_send_psn(5, 0))
     urow("op_mr_reg_arg", Tr.arg_at(CALL_MR, Tr.calls(dev.register_mem(2, 30, 4096, Tr.of())), 0))
@@ -1710,7 +1710,7 @@ def t_tags() -> IO(Unit):
     # it, which is what makes it not dead code.
     urow("bs_type0", BS_TYPE0())
     urow("bs_type15", BS_TYPE15())
-    urow("queue_page", P.QUEUE_PAGE())
+    urow("queue_page", P.const("QUEUE_PAGE"))
 
 def main() -> IO(Unit):
   do IO<Unit>:
@@ -1784,8 +1784,8 @@ def main() -> IO(Unit):
 # | 35 | :178 -- the `PATH_RX` flag word becomes `ENABLES_L2_ADDR` | 0 | a theorem and not a gap. `P.CFA_L2_FILTER_ALLOC_REQ_FLAGS_PATH_RX == P.CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR == 1` in autogen/bnxt.py, so the substitution is a no-op over every possible input and no fixture can separate them. It is closed with a claim about the constants (`c_CFA_L2_*_FLAGS_PATH_RX` and `c_CFA_L2_FILTER_ALLOC_REQ_ENABLES_L2_ADDR` are both rows) and not with a row that asserts the swapped word is wrong. |
 # | 36 | :27 -- THE CONTROL: a comment-only edit | 0 | a table with no row that CANNOT move is a table of coincidences. |
 
-# THE CONSTANT SWEEP. `.agents/slop/bnxt_sweep.py` puts `+1` on every one of the
-# 136 `def NAME() -> U32: V` constant defs, ONE AT A TIME, and diffs the whole
+# THE CONSTANT SWEEP. `.agents/slop/bnxt_sweep.py` puts `+1` on every constant
+# def, ONE AT A TIME, and diffs the whole
 # lines. 134 of 136 move a row. The two that do not are `P.BNXT_HWRM_NO_CMPL_RING`
 # and `MISSING`, both `4294967295`, where `+1` OVERFLOWS THE U32 and the mutated
 # file does not compile -- that is a limitation of the `+1` method, not a
