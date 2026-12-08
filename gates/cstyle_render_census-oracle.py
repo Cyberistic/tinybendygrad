@@ -62,12 +62,14 @@ THE NINE OTHER REFUSALS ARE THE PORT'S, NOT THE TREE'S: `code_for_op[op]` and
 friends, `cfw_{0,1}_{g,l}` args `('g',)` / `('l',)` on a dict that is `{}` for both the base and
 Clang. The port answers `UNHANDLED(...)` for all nine, because Bend is total.
 
-AND ONE DEFECT THE CENSUS FOUND, `ri_add_*`. `render_index`'s non-ALU branch tests
-`idx.arg == Ops.ADD`, and `UOp.reduce(arg=Ops.ADD)` sets `arg=(Ops.ADD, 0)` (`ops.py:671-674`, at
-HEAD and at the pin), so CPython's test is FALSE and it emits `(buf1+(a+b))`. The port's
-`idx_arg_is_add` matches `AReduce{ADD, 0}` -- its own spelling of `(Ops.ADD, 0)` -- so it strips
-and emits `(buf1+a+b)`. The fixture here is the REACHABLE `arg=(Ops.ADD, 0)`; `arg=Ops.ADD` (which
-`UOp.reduce` never builds) would have hidden the difference.
+AND THE TWO DEFECTS THE CENSUS FOUND, both in the PORT and both fixed. `render_index`'s non-ALU
+branch at the pin was `f"({self[buf]}+{strip_parens(self[idx]) if idx.arg == Ops.ADD else self[idx]})"`,
+and `tinygrad/renderer/cstyle.py:179` at HEAD is `f"({self[buf]}+{self[idx]})"` with the strip
+gone: stripping `cfo_bin`'s `(a+b)` turns `(buf1+(a+b))` into `(buf1+a+b)`, i.e. `(buf1+a)+b`,
+a different float sum. And `code_for_op[Ops.NEG]` at HEAD is `f"(-{x})"` where the pin had
+`f"-{x}"`: without the parens a negation under a subtraction concatenates into `a--b`. The
+oracle drives BOTH, unchanged -- `cfo_0_neg` and the six `ri_add_*`/`ri_lit_*` rows -- because
+they are CPython's own answers and not reimplementations.
 
 Run with the repo's venv so the import is the working tree's tinygrad:
 
@@ -226,10 +228,11 @@ def build():
     laneidx = UOp(Ops.CONST, arg=7)
     castc = UOp(Ops.CAST, src=(UOp(Ops.CONST, arg=0),), arg=dtypes.int32)
     redadd = UOp(Ops.REDUCE, src=(UOp(Ops.CONST, arg=1),), arg=(Ops.ADD, 0))
-    # The BARE-op arg, which is the shape CPython actually strips on: `UOp(Ops.PYLITERAL,
-    # arg=Ops.ADD)` at `upat.py:26` passes the enum, and `(Ops.ADD, 0) == Ops.ADD` is False
-    # for the paired form above. MEASURED: this node's `.arg == Ops.ADD` is True and the
-    # paired one's is False, so the two fixtures take OPPOSITE arms of `render_index`.
+    # The BARE-op arg: `UOp(Ops.PYLITERAL, arg=Ops.ADD)` at `upat.py:26` passes the enum, and
+    # `(Ops.ADD, 0) == Ops.ADD` is False for the paired form above. MEASURED: this node's
+    # `.arg == Ops.ADD` is True and the paired one's is False. BOTH render `(buf1+(a+b))` --
+    # the fixed `render_index` does not read the arg, and the two fixtures would separate a
+    # renderer that did.
     litadd = UOp(Ops.REDUCE, src=(UOp(Ops.CONST, arg=1),), arg=Ops.ADD)
     fx["lane"] = (UOp(Ops.INDEX, src=(ab4, laneidx)), ab4, laneidx, "bidx1")
     fx["array"] = (UOp(Ops.INDEX, src=(ab8, castc)), ab8, castc, "bidx2")

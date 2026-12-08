@@ -76,7 +76,10 @@
 #     `KeyError` and the port answers `UNHANDLED(...)`, `cstyle.bend`'s own totalisation.
 #   * `opt_float4_0` WAS HERE. CPython's base `float4` is `None` -- an absent VALUE, not a
 #     refusal -- so `float4.of` answers `"None"` and the row now AGREES. Its pin is dropped.
-#   * `ri_add_*` -- THE DEFECT. See the FINDING block at the foot.
+#   * `ri_add_*` and `cfo_0_neg` -- THE TWO DEFECTS THIS CENSUS FOUND, BOTH FIXED, so neither
+#     is a divergence: `render_index` dropped the index's own parens (a float ASSOCIATION
+#     change) and `cfo_neg` emitted `-a`, which concatenates into `--` under a subtraction.
+#     See the FINDING block at the foot.
 
 import Base
 import ./../tinybendygrad/helpers.bend as H
@@ -314,7 +317,8 @@ def for_rb(+devs: List<&2, U32>, +addrs: List<&2, U32>) -> IO(Unit):
 # ---- the render_index fixture: ONE arena -----------------------------------
 # bottom(0), CONST 7(1), CONST 0(2), CAST(CONST 0)(3), REDUCE ADD(C)(4),
 # REDUCE WITH A BARE-OP ARG(5) -- the fifth is the one `ri_lit` reads and its own
-# comment explains; it did not exist before mutation M8 said so.
+# comment explains: a second shape of the index's arg on which the old port branched and the
+# fixed `render_index` does not.
 def ri_world() -> O.Arena:
   +a0 = O.UOp.const(O.Arena.empty(), O.CInt{H.i64_of_i32(7)})
   +a1 = O.UOp.const(O.Found.ar(a0), O.CInt{H.i64_of_i32(0)})
@@ -342,17 +346,13 @@ def ri_plain(+dev: U32) -> IO(Unit):
   +ar = ri_world()
   go(String.concat(["ri_plain_", U32.show(dev)]), C.render_index(ar, dev, 1, S.AGlobal{}, "buf1", "alu3", 4, True{}))
 
-# THE row the `ri_add_*` FIXTURE could not see. `ri_add` drives `arg=(Ops.ADD, 0)`, and on
-# that node CPython's `idx.arg == Ops.ADD` is FALSE and the port's `idx_arg_is_add` is ALSO
-# false -- `(Ops.ADD, 0) == Ops.ADD` compares a tuple to an enum, and `AReduce{ADD,0}` is
-# not `AOpLit`. So BOTH lanes took the "do not strip" arm, the two lanes agreed, and the
-# census had ZERO rows on the `strip_parens` branch -- the branch the whole FINDING block
-# below exists for. MEASURED: mutation M8 (`render_index` never strips parens) moved 0 rows
-# before this node and moves this row now.
-#
-# `AOpLit{OpsADD{}}` IS THE SHAPE WHERE CPython STRIPS, and it is a real one: the arena's
-# `AOpLit` was added for `upat.py:26`'s `UOp(Ops.PYLITERAL, arg=self.op[0])`, which passes
-# the BARE op -- MEASURED, `UOp(Ops.REDUCE, src=(...), arg=Ops.ADD).arg == Ops.ADD` is TRUE.
+# THE SECOND SHAPE OF THE INDEX'S ARG. `ri_add` drives `arg=(Ops.ADD, 0)` -- a TUPLE, the
+# spelling `UOp.reduce` builds, on which `idx.arg == Ops.ADD` is FALSE -- and `ri_lit` drives
+# the BARE `Ops.ADD` that `upat.py:26`'s `UOp(Ops.PYLITERAL, arg=self.op[0])` builds, on which
+# `idx.arg == Ops.ADD` is TRUE. BOTH MUST RENDER `(buf1+(a+b))`: the fixed `render_index` does
+# not read the arg at all, and a renderer that put the `strip_parens` back would move these
+# rows apart. MEASURED: mutation M8 (the strip restored) moves all six `ri_add_*`/`ri_lit_*`
+# rows.
 def ri_lit(+dev: U32) -> IO(Unit):
   +ar = ri_world()
   go(String.concat(["ri_lit_", U32.show(dev)]), C.render_index(ar, dev, 5, S.AGlobal{}, "buf1", "(a+b)", 4, True{}))
@@ -559,40 +559,30 @@ def main() -> IO(Unit):
     return Unit{}
 
 # ===========================================================================
-# FINDING: THE PORT'S `idx_arg_is_add` FIRES WHERE CPYTHON'S `idx.arg == Ops.ADD` CANNOT.
+# FINDING: TWO PARENTHESIZATION DEFECTS, BOTH FIXED.
 #
-# MEASURED, three ways. `render_index`'s non-ALU branch is
+# 1. `render_index`'s non-ALU arm dropped the index's own parens. At the pin CPython is
 #     return f"({self[buf]}+{strip_parens(self[idx]) if idx.arg == Ops.ADD else self[idx]})"
-# and CPython tests the WHOLE ARG. `UOp.reduce(arg=Ops.ADD)` sets `arg=(Ops.ADD, 0)` --
-# `ops.py:671-674` at HEAD AND at the pin, `if isinstance(arg, Ops): arg = (arg, 0)` -- so the
-# index node a real graph builds has `idx.arg == (Ops.ADD, 0)`, and `(Ops.ADD, 0) == Ops.ADD` is
-# FALSE. MEASURED in the oracle: `UOp(Ops.REDUCE, src=..., arg=(Ops.ADD, 0))` renders
-# `(buf1+(a+b))`; the SAME node with `arg=Ops.ADD` -- which `UOp.reduce` NEVER builds -- renders
-# `(buf1+a+b)`.
+# and `self[idx]` for an ADD is already `cfo_bin`'s `(a+b)`, so the strip is an ASSOCIATION
+# CHANGE: `(buf1+(a+b))` becomes `(buf1+a+b)`, which C parses as `(buf1+a)+b`.
+# `tinygrad/renderer/cstyle.py:179` at HEAD is `f"({self[buf]}+{self[idx]})"`, with the strip
+# gone, and the port follows it: the port emitted `(buf1+a+b)` where CPython emits
+# `(buf1+(a+b))` on all six `ri_add_*` / `ri_lit_*` rows. `idx_arg_is_add` is deleted.
 #
-# The port matches on `AReduce{rop, num_axes}` with `is_add(rop) and num_axes == 0`
-# (`cstyle.bend:911-914`), and `AReduce{ADD, 0}` is the port's OWN spelling of CPython's
-# `(Ops.ADD, 0)` (`ops.bend:6960-6967`). So the port's test is TRUE for the node CPython's test is
-# FALSE for, and the two strings differ by the inner parens: the port emits `(buf1+a+b)` where
-# CPython emits `(buf1+(a+b))`.
+# BOTH SHAPES OF THE ARG ARE DRIVEN AND BOTH TAKE THE SAME ARM: `ri_add_*` passes
+# `arg=(Ops.ADD, 0)` (a TUPLE -- `UOp.reduce`'s spelling, and `(Ops.ADD, 0) == Ops.ADD` is
+# FALSE) and `ri_lit_*` passes the bare `Ops.ADD` (the shape `upat.py:26`'s
+# `UOp(Ops.PYLITERAL, arg=self.op[0])` builds, where `idx.arg == Ops.ADD` is TRUE). A renderer
+# that branched on the arg would move these rows apart; the fixed one does not branch at all.
 #
-# ===========================================================================
-# AND then: THE fix left this census with no row on the branch it was built for.
+# 2. `cfo_neg` emitted `-a` with no parens. `cfo_bin` joins its pieces with NO separator, so a
+# negation under a subtraction concatenated into `a--b` -- a PREDECREMENT token, not a
+# subtraction. `tinygrad/renderer/cstyle.py:149` at HEAD is `f"(-{x})"`, and the port now
+# emits `(-a)`; `cfo_0_neg` is the row.
 #
-# `idx_arg_is_add` now matches `AOpLit{OpsADD{}}` -- the arena's closed `Arg` spelling of "the
-# arg IS an op" -- so the defect is gone. But the ONLY fixture that exercised this branch was
-# `arg=(Ops.ADD, 0)`, and on THAT node CPython's test is False AND the port's is False: a tuple
-# never equals an enum, and `AReduce{ADD,0}` is not `AOpLit`. Both lanes took the "do not strip"
-# arm, agreed, and `H.strip_parens` had ZERO rows. MEASURED, not inferred: mutation M8 in
-# `gates/cstyle_render_census-mutate.py` -- "render_index never strips parens" -- moved 0 rows
-# of 358.
-#
-# THAT IS THE CLASS `amd_dsl_census` FOUND AS `String.eq("vdst","vdst")`, wearing a row named
-# after the defect it used to prove: `ri_add_*` LOOKS like it tests paren-stripping (the fixture
-# is an ADD, the value is `(a+b)`) and tests nothing of the kind. The fix is the third arena
-# node and the `ri_lit_*` rows above, which drive `AOpLit{OpsADD{}}` -- the shape
-# `upat.py:26`'s `UOp(Ops.PYLITERAL, arg=self.op[0])` actually builds, and the only one on which
-# CPython strips. `ri_add_*` `(buf1+(a+b))` and `ri_lit_*` `(buf1+a+b)` now sit side by side and
-# differ by exactly the strip. M8 moves 3 rows.
+# A row is not a test because its NAME says what it checks: `ri_add_*` looked like a
+# paren-stripping test -- the fixture is an ADD and the value is `(a+b)` -- and passed while the
+# strip it was named for was wrong. The mutation harness plants both defects back (M8, M13) so
+# the rows move when the port's answer moves.
 # ===========================================================================
 # ===========================================================================

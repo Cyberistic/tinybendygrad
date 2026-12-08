@@ -47,8 +47,8 @@ type_maps, six prefix sets), the DTYPE (eighteen names, four UNMAPPED on some de
 ADDRSPACE/SIZE, and the OP/ARG.
 
 THE FIFTEEN DIVERGENCES, ALL PINNED -- six are the vendored-`tinygrad` drift and nine are
-BENT-IS-TOTAL refusals, and the ONE REAL DEFECT this census found (`ri_add_*`) is fixed with its
-pin dropped:
+BENT-IS-TOTAL refusals. THE TWO REAL DEFECTS THIS CENSUS FOUND (`ri_*` paren stripping and
+`cfo_0_neg`) are fixed in the port and are NOT divergences:
 
   `rdx_*` (6) -- THE VENDORED `tinygrad/` HAS DRIFTED PAST THE PIN AND THE PORT IS RIGHT. HEAD
     `_render_dtype` uses `self.type_map[dtype]` and RAISES KeyError for an unmapped dtype; the
@@ -74,42 +74,32 @@ pin dropped:
     `KeyError` argument. `""` was worse twice over: it emitted a bare `;` from
     `f"{...}; /* ... */"`, AND `cfw_0_g` was byte-identical to `cfw_0_l`, so the `k` argument
     could not move the row.
-  `ri_add_{0,1,4}` (3) -- WAS THE ONE FINDING, AND IT IS FIXED. `render_index`'s non-ALU branch is
+THE TWO DEFECTS THIS CENSUS FOUND, BOTH FIXED IN THE PORT, AND NEITHER OF THEM A DIVERGENCE:
+
+  `ri_add_{0,1,4}` + `ri_lit_{0,1,4}` (6) -- `render_index`'s NON-ALU ARM DROPPED THE INDEX'S
+    PARENTHESES. At the pin CPython is
     `f"({self[buf]}+{strip_parens(self[idx]) if idx.arg == Ops.ADD else self[idx]})"`, and the
-    port's `idx_arg_is_add` matched `AReduce{ADD, 0}` -- its OWN spelling of `(Ops.ADD, 0)`, the
-    shape `UOp.reduce` builds -- so it STRIPPED where CPython did not: `(buf1+a+b)` against
-    CPython's `(buf1+(a+b))`.
-    THE FIRST READING OF THIS SAID "CPython NEVER STRIPS", AND THAT IS TOO STRONG. MEASURED:
-    `UOp(Ops.REDUCE, arg=(Ops.ADD, 0)).arg == Ops.ADD` is FALSE (a TUPLE never equals an enum)
-    BUT `UOp(Ops.REDUCE, arg=Ops.ADD).arg is Ops.ADD` is TRUE -- so the test IS live, it fires
-    when the arg IS the enum, which `UOp.reduce` does not build and a caller CAN. The arena's
-    closed `Arg` spells "the arg IS an op" as `AOpLit`, so `idx_arg_is_add` now matches THAT arm
-    and the two lanes agree on all three rows. `cstyle.bend` records both measurements.
+    strip is an ASSOCIATION CHANGE, not a tidy-up: `self[idx]` for an ADD is already `cfo_bin`'s
+    `(a+b)`, so stripping turns `(buf1+(a+b))` into `(buf1+a+b)` -- `(buf1+a)+b`, a different
+    float sum. HEAD (`tinygrad/renderer/cstyle.py:179`) is `f"({self[buf]}+{self[idx]})"`, with
+    the strip gone, so the port follows HEAD: `idx_arg_is_add` is deleted and BOTH shapes of the
+    arg -- the tuple `(Ops.ADD, 0)` that `UOp.reduce` builds and the bare `Ops.ADD` that
+    `upat.py:26`'s `UOp(Ops.PYLITERAL, ...)` builds -- render `(buf1+(a+b))` in both lanes.
+  `cfo_0_neg` -- `cfo_neg` was `[["-"], x]`, and `cfo_bin` joins its pieces with NO separator,
+    so a negation under a subtraction was `a` ++ `-` ++ `-b` = `a--b`: a PREDECREMENT, not a
+    subtraction. HEAD (`cstyle.py:149`) is `f"(-{x})"`, and the port now emits `(-a)`.
 
 THE CHECKS THE DIFF CANNOT EXPRESS. Both lanes could agree on an EMPTY string and the diff would
 pass, so `port_artifact_claims()` reads the PORT'S OWN `bd.out` and asserts the structural facts
 that make the rows a render rather than a coincidence: the `sz>1` suffix, the underscore on a
 name WITH a space, the image arms, the three device prefixes, and the ASCII workitem.
 
-THE CHECKS THE MUTATIONS ASKED FOR, AND THE ONE THAT ANSWERED NOTHING. This gate HAD no mutation
-harness, which is why a whole session could read it green and never learn that its central finding
-left a branch uncovered. `gates/cstyle_render_census-mutate.py` now carries ELEVEN, one per
-claim. TEN move rows. THE ELEVENTH DID NOT, and it is the reason three rows exist:
-
-  M8 -- `render_index` never strips parens -- moved 0 of 358 rows. The census drove ONE shape of
-    the index arg, `arg=(Ops.ADD, 0)`, and on that node CPython's `idx.arg == Ops.ADD` is FALSE
-    (`(Ops.ADD, 0) == Ops.ADD` compares a tuple to an enum) AND the port's `idx_arg_is_add` is
-    FALSE (`AReduce{ADD,0}` is not `AOpLit`). Both lanes took the do-NOT-strip arm, agreed, and
-    `H.strip_parens` had no row anywhere -- on the very branch the `ri_add_*` finding was about.
-    The fix was to match `AOpLit`; the fix made the branch UNREACHED rather than unreachable.
-    `ri_lit_*` (3 rows) drives `AOpLit{OpsADD{}}`, the shape `upat.py:26`'s
-    `UOp(Ops.PYLITERAL, arg=self.op[0])` builds and the only one CPython strips on. `ri_add_*`
-    `(buf1+(a+b))` and `ri_lit_*` `(buf1+a+b)` now differ by exactly the strip, and M8 moves 3.
-
-That is `amd_dsl_census`'s `String.eq("vdst","vdst")` class wearing a row named after the defect
-it used to prove: `ri_add_*` looks like a paren-stripping test -- the fixture is an ADD, the value
-is `(a+b)` -- and tested nothing of the kind. A row is not a test because its NAME says what it
-checks.
+THE CHECKS THE MUTATIONS ASKED FOR. `gates/cstyle_render_census-mutate.py` carries TWELVE, one
+per claim, and the two PARENTHESIZATION plants (M8, M9) are the ones that make the two defects
+above checkable: M8 puts the `strip_parens` back and moves the six `ri_add_*`/`ri_lit_*` rows;
+M9 drops `cfo_neg`'s parens again and moves `cfo_0_neg`. A mutation that moved nothing is a row
+whose value cannot change -- the class `amd_dsl_census` found as `String.eq("vdst","vdst")` --
+and the harness names every such row rather than re-running it.
 """
 import sys
 from pathlib import Path
@@ -286,10 +276,11 @@ if __name__ == "__main__":
                        "from the tinygrad drift where THE PORT IS RIGHT, and 9 refusals Bend "
                        "cannot raise (5 dropped ALU ops, 4 empty workitem dicts) which the port "
                        "now spells UNHANDLED(...) instead of the empty string; base float4 None "
-                       "AGREES and its pin is dropped; the ONE DEFECT it found (render_index's "
-                       "non-ALU branch stripping parens on an AReduce where CPython strips "
-                       "only on a literal-op "
-                       "arg) IS FIXED; the port's own strings carry the sz>1 suffix, the image arms, "
+                       "AGREES and its pin is dropped; BOTH DEFECTS it found are FIXED -- "
+                       "render_index keeps the index's own parens (`(buf1+(a+b))`, not the "
+                       "association-changing `(buf1+a+b)`) and cfo_neg keeps its own (`(-a)`, not "
+                       "`-a`, which concatenates into `--`); the port's own strings carry the "
+                       "sz>1 suffix, the image arms, "
                        "the device prefixes and the ASCII workitem; AND THE 64 `rvp_*` ROWS "
                        "COMPARE THE PORT's `render_vector_prefix` AGAINST CPython's REAL ONE, "
                        "OVER ALL THREE OF ITS ARMS -- THE CPU FLAG, THE `is_bool` ARM (1, NOT 4) "

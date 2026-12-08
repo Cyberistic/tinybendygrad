@@ -118,7 +118,7 @@ def capture_lanes():
     NOT read out of `gates/artifacts/`, and that is measured, not preferred: `gatekit` clears
     the artifact directory before any check can fail (`gatekit.py`'s `_clear` note -- "both
     gates go rc=2 with an EMPTY directory"), so a RED run leaves no lane file and the harness
-    read `NO LANES` for all eleven mutations while the gate was in fact catching every one.
+    read `NO LANES` for every mutation while the gate was in fact catching every one.
     Running the two lanes by hand is what makes the reading independent of the verdict, which
     is the whole point: a mutation that moves rows must be COUNTED, not inferred from rc.
     """
@@ -160,7 +160,7 @@ MUTATIONS = [
      "    case O.OpsEXP2{}: cfo_unhandled(op)\n"
      "    case O.OpsSIN{}: cfo_unhandled(op)\n"
      "    case O.OpsLOG2{}: cfo_unhandled(op)\n"
-     "    case O.OpsRECIPROCAL{}: cfo_unhandled(op)\n", ""),
+     "    case O.OpsRECIP{}: cfo_unhandled(op)\n", ""),
     ("M3 the empty workitem dict answers nothing again", "REFUSAL", "port",
      "    case _: witem_miss(k)", '    case _: ""'),
     ("M4 base float4 is the empty string again", "REFUSAL", "port",
@@ -168,25 +168,32 @@ MUTATIONS = [
     # -- INPUT. These answer "can this row's value move at all", which is the class
     # `amd_dsl_census` found as a literal compared with itself.
     ("M5 the ALU refusal stops naming its op", "INPUT", "port",
-     'def cfo_unhandled(op: O.Op) -> String: '
-     'String.concat(["UNHANDLED(Ops.", O.Ops.name.of(op), ")"])',
-     'def cfo_unhandled(op: O.Op) -> String: "UNHANDLED(Ops.X)"'),
+     'def cfo_unhandled(op: O.Op) -> List<&2, String>: '
+     '[("UNHANDLED(Ops." ++ O.Ops.name.of(op) ++ ")")]',
+     'def cfo_unhandled(op: O.Op) -> List<&2, String>: [("UNHANDLED(Ops.X)")]'),
     ("M6 the workitem refusal stops naming its key", "INPUT", "port",
-     'def witem_miss(+k: String) -> String: '
-     'String.concat(["UNHANDLED(code_for_workitem[", k, "])"])',
+     'def witem_miss(+k: String) -> String: "UNHANDLED(code_for_workitem[" ++ k ++ "])"',
      'def witem_miss(+k: String) -> String: "UNHANDLED(code_for_workitem[g])"'),
     ("M7 the workgroup axis is off by one letter", "INPUT", "port",
      "Char.from_u32(U32.add(120, n))", "Char.from_u32(U32.add(121, n))"),
-    ("M8 render_index never strips parens", "INPUT", "port",
-     "Bool.pick(String, idx_arg_is_add(O.Arena.arg(ar, idx)), H.strip_parens(iname), iname)",
-     "iname"),  # MEASURED 0 of 358 rows, rc=0, before `ri_lit_*` existed. Moves 3 of 361 now.
+    # M8 IS THE `render_index` PLANT: IT PUTS THE `strip_parens` BACK, WHICH IS THE DEFECT
+    # THIS CENSUS FOUND AND THE PORT NO LONGER HAS. THE OLD M8 REMOVED THE STRIP AND MOVED 0
+    # OF 358 ROWS, BECAUSE THE CENSUS DROVE ONE SHAPE OF THE ARG AND BOTH LANES TOOK THE
+    # DO-NOT-STRIP ARM. `ri_lit_*` WAS ADDED FOR THE SECOND SHAPE; NOW BOTH SHAPES RENDER
+    # `(buf1+(a+b))` AND A RESTORED STRIP MOVES ALL SIX `ri_add_*`/`ri_lit_*` ROWS.
+    ("M8 render_index strips the index's parens again", "VALUE", "port",
+     '"(" ++ bname ++ "+" ++ iname ++ ")"',
+     '"(" ++ bname ++ "+" ++ H.strip_parens(iname) ++ ")"'),
     # -- VALUE. A rendering, not a refusal.
-    ("M9 the unary ALU template loses its parens", "VALUE", "port",
-     'def cfo_unary(nm: String, +x: String) -> String: String.concat([nm, "(", x, ")"])',
-     'def cfo_unary(nm: String, +x: String) -> String: String.concat([nm, x])'),
-    ("M10 the reciprocal template is the unary one", "VALUE", "port",
-     'def cfo_recip(+x: String) -> String: String.concat(["(1/", x, ")"])',
-     'def cfo_recip(+x: String) -> String: String.concat(["(1", x, ")"])'),
+    # M9 IS THE `cfo_neg` PLANT. `cfo_bin` JOINS PIECES WITH NO SEPARATOR, SO `-a` UNDER A
+    # SUB IS `a--b` -- A PREDECREMENT. THE PARENS ARE THE FIX AND THIS REMOVES THEM.
+    ("M9 cfo_neg drops its parens again", "VALUE", "port",
+     'def cfo_neg(+x: List<&2, String>) -> List<&2, String>: '
+     'List.concat(&2, String, [["(-"], x, [")"]])',
+     'def cfo_neg(+x: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [["-"], x])'),
+    ("M10 the reciprocal template loses its divisor", "VALUE", "port",
+     'List.concat(&2, String, [["(1/"], x, [")"]])',
+     'List.concat(&2, String, [["(1"], x, [")"]])'),
     # -- MARKER. The oracle's own vocabulary; `wgsl_render_census-oracle.py:222` and
     # `amd_dsl_census-oracle.py:120` are the two precedents for it.
     ("M11 the oracle drops the REFUSE marker", "MARKER", "oracle",
@@ -218,21 +225,13 @@ MUTATIONS = [
      "  Bool.pick(U32, cpu, S.Dt.itemsize(dt), 4)"),
 ]
 
-# M8 IS THE ONE THAT ANSWERED NOTHING, and it is why this file exists rather than a list of
-# asserts. The census drove ONE shape of `render_index`'s index arg, `arg=(Ops.ADD, 0)`, and on
-# that node CPython's `idx.arg == Ops.ADD` is FALSE -- a tuple never equals an enum -- AND the
-# port's `idx_arg_is_add` is FALSE, because the fix that closed the `ri_add_*` defect moved it
-# from `AReduce{ADD,0}` to `AOpLit{op}` and `AReduce` is not `AOpLit`. BOTH lanes took the
-# do-not-strip arm and agreed, so `H.strip_parens` had NO ROW ANYWHERE: the branch the census's
-# central FINDING was about was the one branch with no rows on it. MEASURED 0 of 358, rc=0.
-#
-# `ri_lit_*` drives `AOpLit{OpsADD{}}` -- what `upat.py:26`'s `UOp(Ops.PYLITERAL,
-# arg=self.op[0])` builds, and the only shape CPython strips on -- and M8 now moves 3.
-#
-# THAT IS THE POINT OF THE WHOLE FILE. A fix that makes a branch UNREACHED is
-# indistinguishable from a fix that makes it unreachable, the gate is rc=0 in both worlds, and
-# the row named after the defect (`ri_add_*`: an ADD fixture rendering `(a+b)`) reads like a
-# paren-stripping test while testing none. Only a mutation that moves nothing separates them.
+# THE TWO PLANTS ARE THE POINT. M8 restores `render_index`'s `strip_parens` and M9 removes
+# `cfo_neg`'s parens -- the two defects this census found, put back. Both move rows, so the
+# rows are checks rather than labels: `ri_add_*`/`ri_lit_*` are an ADD fixture rendering
+# `(a+b)`, and `a--b` is what a negation under a subtraction concatenates to without its
+# parens. A mutation that moved NOTHING would be a row whose value cannot change -- the class
+# `amd_dsl_census` found as `String.eq("vdst","vdst")` -- and the harness names every such row
+# in its DELIVERABLE section instead of re-running it.
 
 
 def main():

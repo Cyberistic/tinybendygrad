@@ -678,42 +678,24 @@ def is_add(op: O.Op) -> Bool:
     case O.OpsADD{}: True{}
     case _: False{}
 
-# `idx.arg == Ops.ADD` is a test against a literal op and not against a reduce. measured:
+# THE NON-ALU ARM KEEPS THE INDEX'S OWN PARENTHESES. `cstyle.py:174` at the pin was
+# `f"({self[buf]}+{strip_parens(self[idx]) if idx.arg == Ops.ADD else self[idx]})"`, and the
+# strip is WRONG ON ASSOCIATION: `self[idx]` for an ADD is already `"(" ++ a ++ "+" ++ b ++ ")"`
+# from `cfo_bin`, so stripping it turns `(buf1+(a+b))` into `(buf1+a+b)`, which C parses as
+# `(buf1+a)+b` -- a different float sum. `tinygrad/renderer/cstyle.py:179` at HEAD is
+# `f"({self[buf]}+{self[idx]})"`, with the strip gone, and this def follows HEAD.
 #
-#   UOp(Ops.REDUCE, arg=Ops.ADD).arg is Ops.ADD            -> True   (the arg IS the enum)
-#   UOp(Ops.REDUCE, arg=(Ops.ADD, 0)).arg == Ops.ADD       -> False  (a TUPLE never equals it)
-#
-# and `UOp.reduce`'s sugar sets the tuple, so a real reduce never strips. the port matched the
-# tuple form (`AReduce{ADD,0}`) and so stripped on every real reduce:
-#
-#   ri_add_0   CPython (buf1+(a+b))   port (buf1+a+b)
-#
-# A TUPLE CANNOT EQUAL AN OP, so "the arg is `AReduce`" is not the test -- and the arena's
-# CLOSED `Arg` spells "the arg IS an op" as `AOpLit`, which is the arm that can match. The old
-# comment claimed the `AReduce` arm was "the only way an index node's arg is an op"; the
-# measurement above is what says otherwise.
-#
-# and this branch had no row until a mutation said so. Fixing the defect changed what this
-# matches from `AReduce` to `AOpLit`, and the census drove ONE fixture -- `arg=(Ops.ADD, 0)` --
-# on which BOTH tests are false, so both lanes took the do-not-strip arm, agreed, and the strip
-# had no row anywhere. `gates/cstyle_render_census-mutate.py`'s M8 ("render_index never strips
-# parens") moved 0 of 358 rows, which is how the gap was found; `ri_lit_*` now drives
-# `AOpLit{OpsADD{}}` -- the shape `upat.py:26`'s `UOp(Ops.PYLITERAL, arg=self.op[0])` builds --
-def idx_arg_is_add(+a: O.Arg) -> Bool:
-  match a:
-    case O.AOpLit{op}: is_add(op)
-    case _: False{}
-
-# THE ALU BRANCH. `lane` is the "not a CONST index" test, threaded in because it
-# is the one test that needs `idx`'s own src and the gate's fixtures set `idx`
-# up differently per branch.
+# THE CENSUS DRIVES BOTH SHAPES OF `idx.arg` AND BOTH TAKE THIS ARM: `ri_add_*` passes
+# `arg=(Ops.ADD, 0)` (a TUPLE, never equal to the enum) and `ri_lit_*` passes the bare
+# `Ops.ADD` (`upat.py:26`'s `UOp(Ops.PYLITERAL, arg=self.op[0])`). Both render
+# `(buf1+(a+b))` here and in CPython.
 def render_index.alu(+ar: O.Arena, +dev: U32, +bname: String, +iname: String, +idx: U32, bnumel: U32, lane: Bool) -> String:
   Bool.pick(String, lane, "(" ++ bname ++ ")[" ++ iname ++ "]",
     bname ++ Bool.pick(String, gep_uses_idx(dev, bnumel), const_idx_str(ar, idx), swizzle_letter(ar, idx)))
 
 def render_index.alu2(ok: Bool, +ar: O.Arena, +dev: U32, +bname: String, +iname: String, +idx: U32, bnumel: U32, lane: Bool) -> String:
   Bool.pick(String, ok, render_index.alu(ar, dev, bname, iname, idx, bnumel, lane),
-    "(" ++ bname ++ "+" ++ Bool.pick(String, idx_arg_is_add(O.Arena.arg(ar, idx)), H.strip_parens(iname), iname) ++ ")")
+    "(" ++ bname ++ "+" ++ iname ++ ")")
 
 # THE WHOLE DEF. PYTHON TAKES `x, buf, idx` AND READS `x` FOR NOTHING AT ALL
 # -- IT IS IN THE SIGNATURE SO THE `base_rewrite` ARM CAN PASS `kwargs` -- AND
@@ -739,14 +721,18 @@ def render_buffer(+dev: U32, +d: S.Dt, numel: U32, +a: S.Addr, name: String) -> 
 
 def cfo_unary(nm: String, +x: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [[nm, "("], x, [")"]])
 
-# `f"(1/{x})"` and `f"-{x}"` are NEITHER of them the unary `f"{nm}({x})"` shape,
+# `f"(1/{x})"` and `f"(-{x})"` are NEITHER of them the unary `f"{nm}({x})"` shape,
 # so they are their own defs rather than a "prefix" helper with an empty name.
 # `cfo_prefixed("", x)` would be `f"-{x}"` by accident and `cfo_prefixed("1/", x)`
 # would be `f"-1/({x})"` -- the unary template has the parens INSIDE, so neither
 # spelling of a prefix template reaches these two. MEASURED by the oracle:
 def cfo_recip(+x: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [["(1/"], x, [")"]])
 
-def cfo_neg(+x: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [["-"], x])
+# `f"(-{x})"`, PARENTHESES INCLUDED. They are not decoration: `cfo_bin` joins pieces with NO
+# separator, so a bare `-` prefix under a SUB is `a` ++ `-` ++ `-b` = `a--b`, which C lexes as a
+# predecrement. `tinygrad/renderer/cstyle.py:149` at HEAD carries the parens; the pin had
+# `f"-{x}"`, which is the form that concatenates into `--`.
+def cfo_neg(+x: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [["(-"], x, [")"]])
 
 def cfo_bin(+a: List<&2, String>, sym: String, +b: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [["(", ], a, [sym], b, [")"]])
 
