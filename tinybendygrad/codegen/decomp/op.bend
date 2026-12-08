@@ -585,13 +585,11 @@ def dc_l17.go(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
                                     dc_l17.b(ar, self))}
     case False{}: None{}
 
-def dc_l17.go2(+ar: O.Arena,+self: U32,+one: Bool) -> Maybe<&2, O.Found>:
-  match one:
-    case True{}: dc_l17.go(ar, self, dc_l17.pat(ar, self))
-    case False{}: None{}
-
-def dc_l17(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
-  dc_l17.go2(F.Folded.ar(fx), self, dc_l17.pat2(F.Folded.ar(fx), self))
+def dc_l17(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
+  +ar: O.Arena = F.Folded.ar(fx)
+  H.if_lazy(&2, Maybe<&2, O.Found>, dc_l17.pat2(F.Folded.ar(fx), self),
+    u => dc_l17.go(ar, self, dc_l17.pat(ar, self)),
+    u => None{})
 
 def dc_dt.sint(+c: S.Cls) -> Bool:
   match c:
@@ -1027,13 +1025,11 @@ def dc_sfx1(+ar: O.Arena, +u: U32) -> String:
 
   dc_sfx1.put(ar, u, dc_arity1(ar, u))
 
-def dc_sh1.go(+ar: O.Arena,+u: U32,+leaf: Bool) -> String:
-  match leaf:
-    case True{}: dc_lab(ar, u)
-    case False{}: String.concat([dc_lab(ar, u), "(", dc_sfx1(ar, u), ")"])
-
 def dc_sh1(+ar: O.Arena, +u: U32) -> String:
-  dc_sh1.go(ar, u, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))))
+
+  H.if_lazy(&2, String, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
+    uu => dc_lab(ar, u),
+    uu => String.concat([dc_lab(ar, u), "(", dc_sfx1(ar, u), ")"]))
 
 def dc_sfx2.go(+ar: O.Arena, +u: U32, wide: Bool) -> String:
   match wide:
@@ -1053,13 +1049,11 @@ def dc_sfx2(+ar: O.Arena, +u: U32) -> String:
 
   dc_sfx2.put(ar, u, dc_arity1(ar, u))
 
-def dc_sh2.go(+ar: O.Arena,+u: U32,+leaf: Bool) -> String:
-  match leaf:
-    case True{}: dc_lab(ar, u)
-    case False{}: String.concat([dc_lab(ar, u), "(", dc_sfx2(ar, u), ")"])
-
 def dc_sh2(+ar: O.Arena, +u: U32) -> String:
-  dc_sh2.go(ar, u, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))))
+
+  H.if_lazy(&2, String, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))),
+    uu => dc_lab(ar, u),
+    uu => String.concat([dc_lab(ar, u), "(", dc_sfx2(ar, u), ")"]))
 
 def dc_val(+ar: O.Arena, +u: U32) -> Maybe<&2, U32>:
   dc_val.arg(O.Node.arg(O.Arena.node(ar, u)))
@@ -1328,13 +1322,11 @@ def dc_l10(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
     u => Some{dc_l10.body(ar, self)},
     u => None{})
 
-def dc_l12.leg.go(+ar: O.Arena,+fx: F.Folded,+s: U32,+hi: Bool,+lt: Bool) -> Bool:
-  match lt:
-    case True{}: dc_l12.leg2(ar, fx, s, hi)
-    case False{}: False{}
+def dc_l12.leg(+ar: O.Arena, +fx: F.Folded, +s: U32, +hi: Bool) -> Bool:
 
-def dc_l12.leg(+ar: O.Arena,+fx: F.Folded,+s: U32,+hi: Bool) -> Bool:
-  dc_l12.leg.go(ar, fx, s, hi, dc_is_lt(ar, s))
+  H.if_lazy(&2, Bool, dc_is_lt(ar, s),
+    u => dc_l12.leg2(ar, fx, s, hi),
+    u => False{})
 
 def dc_l12.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
   Bool.and(O.eq_op(O.Node.op(O.Arena.node(ar, self)), O.OpsAND{}),
