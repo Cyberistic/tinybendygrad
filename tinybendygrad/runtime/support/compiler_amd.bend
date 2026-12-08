@@ -12,13 +12,5 @@ def Tr.of() -> Tr: Tr{[]}
 
 # :39  the LOGGING FLAG, and :38's language: both autogen constants.
 
-
-
-
-
-
-
-
-
 # :81-84  HIPCompiler's CACHE KEY.  `f"compile_hip_{self.arch}"`.
 

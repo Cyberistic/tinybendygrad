@@ -7,7 +7,6 @@ import Base
 import ./../helpers.bend as H
 import ./../device.bend as DV
 
-
 def O_RDWR() -> U32: 2
 def o_direct(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 16384)
 
@@ -87,11 +86,6 @@ def Sh.fd_off(s: Sh) -> U32:
   match s:
     case Sh{sz, seg, total, fd_off, devsize}: fd_off
 
-def Sh.devsize(s: Sh) -> U32:
-  match s:
-    case Sh{sz, seg, total, fd_off, devsize}: devsize
-
-
 def Tr.of() -> Tr: Tr{Nil{}, 0, False{}}
 
 def Tr.calls(t: Tr) -> List<&2, Call>:
@@ -130,7 +124,6 @@ def Call.k(c: Call) -> U32:
 def Call.arg(c: Call) -> U32:
   match c:
     case Call{k, arg}: arg
-
 
 def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, +got: U32) -> U32:
   match n:
@@ -251,10 +244,6 @@ def Dev.ioring(d: Dev) -> Bool:
 def Dev.osx(d: Dev) -> Bool:
   match d:
     case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: osx
-
-def Dev.win(d: Dev) -> Bool:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: win
 
 def Dev.direct(d: Dev) -> U32:
   match d:
@@ -440,8 +429,9 @@ def dev_might_open.at(shm: Bool, fits: Bool, +size: U32, +d: Dev) -> Dev:
     case False{}: dev_put(d, Tr.refuse(Dev.tr(d)))
 
 def dev_might_open(+size: U32, +d: Dev) -> Dev:
-  dev_might_open.at(dev_is_shm(Dev.name(d), Dev.win(d)), dev_fits(size, d), size, d)
-
+  match d:
+    case Dev{_name, _size, _has_size, _fd, _has_fd, _refcount, _has_mem, _tried, _ioring, _osx, win, _direct, _blockdev, _madv, _stsize, _t}:
+      dev_might_open.at(dev_is_shm(Dev.name(d), win), dev_fits(size, d), size, d)
 
 def dev_dropped(d: Dev) -> Dev:
   match d:
@@ -472,7 +462,6 @@ def dev_might_close.at(zero: Bool, +d: Dev) -> Dev:
 def dev_might_close(+d: Dev) -> Dev:
   +e: Dev = dev_dropped(d)
   dev_might_close.at(U32.is_zero(Dev.refcount(e)), e)
-
 
 def Db.of(d: Dev, size: U32, off: U32) -> Db: Db{d, size, off}
 
@@ -518,7 +507,6 @@ def db_buf.at(open: Bool, +w: Win, +d: Dev) -> DbB:
     case False{}: DbB{w, dev_put(d, Tr.refuse(Dev.tr(d)))}
 
 def db_buf(+b: Db, d: Dev) -> DbB: db_buf.at(Db.has_mem(b), db_window(b), d)
-
 
 def alloc_copyin.put(x: DbB) -> Dev:
   match x:
@@ -581,7 +569,9 @@ def shard_n(total: U32, +seg: U32) -> U32:
             U32.div(U32.add(total, U32.sub(seg, 1)), seg))
 
 def shard_raw_third(off: U32, +sh: Sh) -> U32:
-  U32.sub(U32.sub(Sh.devsize(sh), Sh.fd_off(sh)), off)
+  match sh:
+    case Sh{_sz, _seg, _total, _fd_off, devsize}:
+      U32.sub(U32.sub(devsize, Sh.fd_off(sh)), off)
 
 def shard_read(+off: U32, +sh: Sh) -> U32:
   U32.min(U32.min(Sh.seg(sh), U32.sub(Sh.total(sh), off)), shard_raw_third(off, sh))
@@ -644,3 +634,4 @@ def shard.at(go: Bool, +seg_len: U32, +size: U32, +off: U32, +devsize: U32,
   match go:
     case True{}:  shard_ioring(seg_len, size, off, devsize, osx, d)
     case False{}: shard_at(seg_len, size, off, devsize, osx, d)
+

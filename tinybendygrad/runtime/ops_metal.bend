@@ -82,7 +82,6 @@ def sel_ix(+s: String) -> U32:
 
 def PLACEHOLDER_IX() -> U32: 0
 
-
 def CALL_RELEASE() -> U32: 12
 def CALL_SETKBUF() -> U32: 28
 def CALL_MSGSEND() -> U32: 35
@@ -676,7 +675,6 @@ def dev.mark_resident(+mtl: U32, +add: Bool, d: Dev) -> Dev:
 def mtl_poll(d: Dev) -> Tr:
   Tr.emit(CALL_MSGSEND, 17, 0, Dev.tr(d))
 
-
 def dev.apple_num.go(m: Maybe<&2, Nat>) -> U32:
   match m:
     case None{}: 0
@@ -688,7 +686,6 @@ def dev.apple_num(arch: String) -> U32:
 def dev.apple9(+arch: String) -> Bool:
   Bool.or(Bool.not(String.starts_with(arch, "Apple")),
           U32.is_lt(dev.apple_num(arch), 9))
-
 
 type MtlSize is Data:
   MtlSize{w: U32, h: U32, d: U32}
@@ -719,14 +716,6 @@ def slot_at(base: U32, first: U32) -> U32:
 type Run is Data:
   Run{first: U32, count: U32, last: Bool, n: U32, np: U32, zero: U32, cbuf: U32,
       val: U32, t: Tr}
-
-def Run.np(+r: Run) -> U32:
-  match r:
-    case Run{first, count, last, n, np, zero, cbuf, val, t}: np
-
-def Run.last(r: Run) -> Bool:
-  match r:
-    case Run{first, count, last, n, np, zero, cbuf, val, t}: last
 
 def Run.t(+r: Run) -> Tr:
   match r:
@@ -774,7 +763,9 @@ def run.pipeline.go(nat: Nat, +i: U32, d: Dev, r: Run) -> Run:
                                        U32.add(U32.add(n, 1), i), t)})
 
 def run.pipeline(+r: Run, d: Dev) -> Run:
-  run.pipeline.go(U32.to_nat(Run.np(r)), 0, d, r)
+  match r:
+    case Run{_first, _count, _last, _n, np, _zero, _cbuf, _val, _t}:
+      run.pipeline.go(U32.to_nat(np), 0, d, r)
 
 def run.pipeline.at(a9: Bool, d: Dev, r: Run) -> Run:
   match a9:
@@ -848,18 +839,20 @@ def run.commit(d: Dev, r: Run) -> Run:
 
 # ops_metal.py:138-163, in source order. THIRTEEN steps, four of them
 def run.at(+d: Dev, +r: Run, nores: Bool, +a9: Bool, stamps: Bool) -> Tr:
-  a1 = run.cmdbuf(d, r)
-  a2 = run.encoder(d, a1)
-  a3 = run.waitfence(d, a2)
-  a4 = run.use_resources.at(nores, d, a3)
-  a5 = run.pipeline.at(a9, d, a4)
-  a6 = run.dispatch.at(a9, d, a5)
-  a7 = run.execute(d, a6)
-  a8 = run.updatefence(d, a7)
-  a9b = run.endencoding(d, a8)
-  b1 = run.stamps.at(stamps, d, a9b)
-  b2 = run.signal.at(Run.last(r), d, b1)
-  Run.t(run.commit(d, b2))
+  match r:
+    case Run{_first, _count, last, _n, _np, _zero, _cbuf, _val, _t}:
+      a1 = run.cmdbuf(d, r)
+      a2 = run.encoder(d, a1)
+      a3 = run.waitfence(d, a2)
+      a4 = run.use_resources.at(nores, d, a3)
+      a5 = run.pipeline.at(a9, d, a4)
+      a6 = run.dispatch.at(a9, d, a5)
+      a7 = run.execute(d, a6)
+      a8 = run.updatefence(d, a7)
+      a9b = run.endencoding(d, a8)
+      b1 = run.stamps.at(stamps, d, a9b)
+      b2 = run.signal.at(last, d, b1)
+      Run.t(run.commit(d, b2))
 
 def icb_size(header: U32, n: U32, np: U32) -> U32:
   U32.add(header, U32.mul(8, U32.add(1, U32.add(n, np))))
@@ -1031,3 +1024,4 @@ def pool_pop(+t: Tr) -> Tr: Tr.emit(33, PLACEHOLDER_IX(), 0, t)
 def pool_push(+t: Tr) -> Tr: Tr.emit(34, PLACEHOLDER_IX(), 0, t)
 
 # The old upstream had, at `ops_metal.py:216-220`,
+

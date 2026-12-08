@@ -1,7 +1,6 @@
 import Base
 import ../helpers.bend as H
 
-
 # (`tinygrad/runtime/ops_nvme.py:20`) AND `NVME_NVM_IOSQES = 6`,
 
 # `NVMEQueue.__init__`, `ops_nvme.py:22-25`. THE QUEUE'S GEOMETRY.
@@ -15,7 +14,6 @@ def Q.of() -> Q: Q{0, 0, 1, 64, 0, 0, 0, 0, 4}
 def Q.phase(q: Q) -> U32:
   match q:
     case Q{_, _, phase, _, _, _, _, _, _}: phase
-
 
 # (`ops_nvme.py:38`). so the doorbell address is a function of the device's
 def q.sq_db(qid: U32, +db_stride: U32) -> U32:
@@ -219,7 +217,6 @@ def page_list.go(paddrs: List<&2, U32>, +sizes: List<&2, U32>, acc: List<&2, U32
     case +p <> t:
       page_list.go(t, sizes,
         List.append(&2, U32, acc, page_list.expand_one(U32.to_nat(H.ceildiv_u32(page_list.size_at(sizes), 4096)), p, Nil{})))
-
 
 # `NVMEIface`, `ops_nvme.py:66-71`. THE INTERFACE.
 

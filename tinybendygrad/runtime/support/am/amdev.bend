@@ -28,7 +28,6 @@ import Base
 # :125-126 `AddrSpace.SYS` / `AddrSpace.PHYS`, and :136's `lv >=` on them.
 def PALLOC_LEN() -> Nat: 28n
 
-
 def hwid.names() -> List<&2, String>: ["MP1", "MP2", "THM", "SMUIO", "FUSE", "CLKA", "PWR", "GC", "UVD", "VCN", "AUDIO_AZ", "ACP", "DCI", "DMU", "DCO", "DIO", "XDMA", "DCEAZ", "DAZ", "SDPMUX", "NTB", "VPE", "IOHC", "L2IMU", "VCE", "MMHUB", "ATHUB", "DBGU_NBIO", "DFX", "DBGU0", "DBGU1", "OSSSYS", "HDP", "SDMA0", "SDMA1", "ISP", "DBGU_IO", "DF", "CLKB", "FCH", "DFX_DAP", "L1IMU_PCIE", "L1IMU_NBIF", "L1IMU_IOAGR", "L1IMU3", "L1IMU4", "L1IMU5", "L1IMU6", "L1IMU7", "L1IMU8", "L1IMU9", "L1IMU10", "L1IMU11", "L1IMU12", "L1IMU13", "L1IMU14", "L1IMU15", "WAFLC", "FCH_USB_PD", "SDMA2", "SDMA3", "PCIE", "PCS", "DDCL", "SST", "LSDMA", "IOAGR", "NBIF", "IOAPIC", "SYSTEMHUB", "NTBCCP", "UMC", "SATA", "USB", "CCXSEC", "XGMI", "XGBE", "MP0"]
 def hwid.vals() -> List<&2, U32>: [1, 2, 3, 4, 5, 6, 10, 11, 12, 12, 13, 14, 15, 271, 16, 272, 17, 18, 274, 19, 20, 21, 24, 28, 32, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 80, 89, 90, 91, 100, 108, 124, 128, 144, 150, 168, 170, 176, 200, 216, 255]
 def hwid.collision_names() -> List<&2, String>: ["UVD", "VCN"]
@@ -67,8 +66,6 @@ def v.fmt3(+maj: U32, +min: U32, +rev: U32) -> String:
 # :397's ladder, as a number, so the row is a VALUE and not a boolean.
 def v.reserved(maj: U32, min: U32, rev: U32) -> U32:
   Bool.pick(U32, v.p2_in_94_95(maj, min), 402653184, 67108864)
-
-
 
 # THE FIRMWARE STRUCT LAYOUTS, one row each. `names` is every field in order,
 # `offs` its byte offsets, `onnames` the SCALAR prefix (`register_fields`'s
@@ -134,7 +131,6 @@ def sf.maxoff(s: Sf) -> U32:
   match s:
     case Sf{nm, names, offs, onnames, n, nscalar, size, +maxoff}: maxoff
 
-
 type Call is Data:
   Call{k: U32, a: U32, b: U32, c: U32}
 
@@ -150,8 +146,6 @@ def Tr.calls(t: Tr) -> List<&2, Call>:
 def Tr.refused(t: Tr) -> Bool:
   match t:
     case Tr{calls, refused, nth, at}: refused
-
-
 
 def Tr.emit.go(+refused: Bool, k: U32, a: U32, b: U32, c: U32, +calls: List<&2, Call>,
                nth: U32, at: U32) -> Tr:
@@ -170,8 +164,6 @@ def Tr.refuse.go(+refused: Bool, +nth: U32, +at: U32) -> Tr:
 def Tr.refuse(t: Tr) -> Tr:
   match t:
     case Tr{calls, +refused, +nth, +at}: Tr.refuse.go(refused, nth, at)
-
-
 
 def Tr.rd_cfg(addr: U32, size: U32, t: Tr) -> Tr: Tr.emit(0, addr, size, 0, t)
 def Tr.wr_cfg(addr: U32, size: U32, val: U32, t: Tr) -> Tr: Tr.emit(1, addr, size, val, t)
@@ -192,9 +184,6 @@ def Call.a(c: Call) -> U32:
   match c:
     case Call{k, a, b, c}: a
 
-
-
-
 def Tr.seq.step.hit(same: Bool, at: Nat) -> Nat:
   match same:
     case True{}: Nat.add(at, 1n)
@@ -214,7 +203,6 @@ def Tr.seq.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>, +a
         case Nil{}: Nat.is_eq(at, patlen)
         case Call{kk, aa, bb, cc} <> t:
           Tr.seq.go(m, patlen, t, pat, Tr.seq.step(List.get(&2, Call, pat, at), Call{kk, aa, bb, cc}, at))
-
 
 #   amdev.py:148 -- "L1 across retimers makes reads oscillate to 0xffffffff;
 def aspm.seen.go(n: Nat, +c: U32, cs: List<&2, U32>, hit: Bool) -> Bool:
@@ -272,9 +260,6 @@ def aspm.flush(g: Go, raw: U32) -> Tr:
           Tr.rd_cfg(U32.add(cap, 16), 2, t)),
         t)
 
-
-
-
 def aspm.walk(first: U32, +links: List<&2, U32>, +nexts: List<&2, U32>, raw: U32, t: Tr) -> Tr:
   aspm.flush(aspm.go(List.length(&2, U32, links), links, nexts, Nil{},
     U32.and(first, 252), 0n, Tr.rd_cfg(52, 1, t)), raw)
@@ -288,7 +273,6 @@ def mb.msgbuf(i: Nat, +req: U32, +addr: U32, +t: Tr) -> Tr:
   match i:
     case 0n: t
     case 1n+m: mb.msgbuf(m, req, U32.add(addr, 1), Tr.emit(5, (addr), 4, (mb.word_of(req, addr)), (t)))
-
 
 def mb.req(wait_ready: Bool, +t: Tr) -> Tr:
   Bool.pick(Tr, wait_ready,
@@ -311,7 +295,6 @@ def mb.request(+req: U32, wait_ready: Bool, +t: Tr) -> Tr:
 # amdev.py:254 -- "a VF may only touch the engines inside an access window, take
 def mb.lease(req: U32) -> U32: U32.add(req, 1)
 
-
 def rv.hi(caddr: U32) -> U32: U32.shrn(caddr, 31n)
 def rv.lo(caddr: U32) -> U32: U32.or(U32.and(caddr, 2147483647), 2147483648)
 
@@ -328,7 +311,6 @@ def rv.read(+addr: U32, +size: U32, +t: Tr) -> Tr:
                          U32.is_eq(U32.and(size, 4), 0)),
     rv.go(U32.to_nat(U32.div(size, 4)), addr, t),
     Tr.refuse(t))
-
 
 # the INDEX the PCIe window computes, as its two words.
 def pc.addr_hi(+reg: U32, +aid: U32) -> U32:
@@ -358,7 +340,6 @@ def pc.wreg(reg: U32, val: U32, t: Tr) -> Tr:
 def pc.rreg(reg: U32, t: Tr) -> Tr:
   Tr.emit(11, (8), 4, 0, (Tr.reg_wr(7, pc.index(reg), t)))
 
-
 # amdev.py:316 -- the rlc gateway takes the GRBM selection through its own
 # index register: `addr == base + (inst << 16)` for the CNTL and INDEX bases.
 def rlcg.is_grbm(+addr: U32, +inst: U32) -> Bool:
@@ -374,7 +355,6 @@ def rlcg.pair_hi(+addr: U32, read: Bool) -> U32:
   Bool.pick(U32, read, U32.or(addr, U32.shln(1, U32.to_nat(28))), addr)
 
 def rlcg.write(lo: U32, hi: U32, t: Tr) -> Tr: Tr.pair(1, hi, Tr.pair(0, lo, t))
-
 
 def aid.slot(i: U32) -> U32: U32.and(i, 3)
 def aid.of(i: U32) -> U32: U32.shrn(i, 2n)
@@ -417,7 +397,6 @@ def aid.keep(n: Nat, +aidn: U32, +maxa: U32, +flags: List<&2, U32>, +acc: List<&
       Bool.pick(List<&2, U32>, aid.keep1(aidn, maxa, flags),
         List.append(&2, U32, acc, [aidn]), acc))
 
-
 def mods.nb(gcmaj: U32, gcmin: U32, gcrev: U32) -> String:
   Bool.pick(String, v.lt3(gcmaj, gcmin, gcrev, 12, 0, 0), "nbio", "nbif")
 
@@ -445,6 +424,6 @@ def mods.names6(maj: U32, min: U32, rev: U32) -> List<&2, String>:
 
 def mods.n_of(add: Bool) -> U32: Bool.pick(U32, add, 7, 6)
 
-
 def aid.list4(+flags: List<&2, U32>) -> List<&2, U32>:
   aid.keep(3n, 1, 3, flags, [0])
+

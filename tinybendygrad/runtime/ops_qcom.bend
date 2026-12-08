@@ -3,7 +3,6 @@
 
 #   2. `flag` (tinygrad/runtime/ops_qcom.py:296 symbol=flag) over the four kgsl `_SHIFT`/`_MASK` pairs.
 
-
 #   tinygrad/runtime/ops_qcom.py:40  ctz               PORTED  `ctz` (see THE Ctz PRECONDITION) symbol=ctz
 
 import Base
@@ -71,7 +70,6 @@ def qreg_name_of(m: Maybe<&2, String>) -> String:
 def qreg_name_at(ix: U32) -> String: qreg_name_of(List.get(&2, String, qregs(), U32.to_nat(ix)))
 
 def qreg_mesa_at(ix: U32) -> String: mesa_of(qreg_name_at(ix))
-
 
 type Qf is Data:
   Qf{r: String, f: String, nm: String, v: U32, isb: Bool}
@@ -381,19 +379,13 @@ def desc.bdoff(+image_desc_off: U32, +name_len: U32, +samp_in_file: U32) -> U32:
   U32.add(H.round_up_u32(U32.add(U32.add(image_desc_off, 344), name_len), 4),
           U32.mul(samp_in_file, 8))
 
-def Bi.off(b: Bi) -> U32:
-  match b:
-    case Bi{off, typ}: off
-
-def Bi.typ(b: Bi) -> U32:
-  match b:
-    case Bi{off, typ}: typ
-
 def desc.is_keep(+typ: U32) -> Bool:
   Bool.not(Bool.or(U32.is_eq(typ, 1), U32.is_eq(typ, 2)))
 
 def desc.keep.put(+b: Bi, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, desc.is_keep(Bi.typ(b)), List.append(&2, U32, acc, [Bi.off(b)]), acc)
+  match b:
+    case Bi{off, typ}:
+      Bool.pick(List<&2, U32>, desc.is_keep(typ), List.append(&2, U32, acc, [off]), acc)
 
 def desc.buf_offs.go(n: Nat, bs: List<&2, Bi>, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -404,7 +396,9 @@ def desc.buf_offs.go(n: Nat, bs: List<&2, Bi>, +acc: List<&2, U32>) -> List<&2, 
         case b <> t: desc.buf_offs.go(m, t, desc.keep.put(b, acc))
 
 def desc.count.put(+want: U32, +b: Bi, +n: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(Bi.typ(b), want), U32.add(n, 1), n)
+  match b:
+    case Bi{_off, typ}:
+      Bool.pick(U32, U32.is_eq(typ, want), U32.add(n, 1), n)
 
 def desc.count(n: Nat, +want: U32, bs: List<&2, Bi>, +acc: U32) -> U32:
   match n:
@@ -456,20 +450,10 @@ def const.walk(n: Nat, +bs: List<&2, U32>, +st: Cw) -> Cw:
     case 0n: st
     case 1n+m: const.walk(m, bs, const.next.at(const.alive(Cw.off(st), Cw.bound(st)), st, bs))
 
-def Ci.val(c: Ci) -> U32:
-  match c:
-    case Ci{val, off, sz}: val
-
-def Ci.off(c: Ci) -> U32:
-  match c:
-    case Ci{val, off, sz}: off
-
-def Ci.sz(c: Ci) -> U32:
-  match c:
-    case Ci{val, off, sz}: sz
-
 def const.flat.at(+c: Ci, +acc: List<&2, String>) -> List<&2, String>:
-  String.concat([U32.show(Ci.val(c)), "@", U32.show(Ci.off(c)), ":", U32.show(Ci.sz(c))]) <> acc
+  match c:
+    case Ci{val, off, sz}:
+      String.concat([U32.show(val), "@", U32.show(off), ":", U32.show(sz)]) <> acc
 
 def const.flat.done(+acc: List<&2, String>) -> String:
   String.join(List.reverse(&2, String, acc), ";")
@@ -532,7 +516,6 @@ def pd.parse_full(+bs: List<&2, U32>, +name_len: U32) -> Pd:
                             read_lib(bs, U32.add(read_lib(bs, 272), 220))),
                  0, True{}, Nil{}})), pd.const_walk(bs, pd.parse(bs, name_len)))
 
-
 type Call is Data:
   Call{k: U32, arg: U32}
 
@@ -577,7 +560,6 @@ def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, +acc: List<&2, U32>) -> List
       match cs:
         case Nil{}: acc
         case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
-
 
 type Ck is Data:
   Ck{hash: U32, ndevs: U32, devs: List<&2, U32>}
@@ -742,7 +724,6 @@ def rf.gpu_ge73(+g0: U32, +g1: U32) -> Bool:
 def Tr.refuse(kind: U32, t: Tr) -> Tr:
   match t:
     case Tr{+calls, +refused}: Tr{calls, Bool.or(refused, True{})}
-
 
 def exec.pre1.at(which: Nat, t: Tr) -> Tr:
   match which:
@@ -915,7 +896,6 @@ def pack_args.ins(n: Nat, +o: U32, +acc: List<&2, U32>, +carried: List<&2, U32>)
           List.append(&2, U32, carried, [o]),
           pack_args.ins(m, o, t, List.append(&2, U32, carried, [h])))
 
-
 def pack_args.sort.put(+o: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   pack_args.ins(List.length(&2, U32, acc), o, acc, Nil{})
 
@@ -944,3 +924,4 @@ def fld_line.at(+row: Qf) -> String:
                      "<-", U32.show(qfield_ix(r, f))])
 
 def fld_at(+ix: U32) -> Qf: qfield_of(List.get(&2, Qf, qfields(), U32.to_nat(ix)))
+

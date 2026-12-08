@@ -128,9 +128,6 @@ def Tr.emit(k: U32, arg: U32, t: Tr) -> Tr:
   match t:
     case Tr{+calls, next, +refused}: Tr.emit.go(refused, calls, next, k, arg)
 
-
-
-
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),
                      U32.from_nat(List.length(&2, U32, b))), H.u32_list_eq(a, b))
@@ -267,18 +264,13 @@ def Pra.pv(p: Pra) -> U32:
   match p:
     case Pra{is_dma, pv, len, fd}: pv
 
-def Pra.len(p: Pra) -> U32:
-  match p:
-    case Pra{is_dma, pv, len, fd}: len
-
-def Pra.fd(p: Pra) -> U32:
-  match p:
-    case Pra{is_dma, pv, len, fd}: fd
-
 def pra_lens(+ps: List<&2, Pra>, acc: List<&2, U32>) -> List<&2, U32>:
   match ps:
     case Nil{}: acc
-    case p <> t: pra_lens(t, List.append(&2, U32, acc, [Pra.len(p)]))
+    case +p <> t:
+      match p:
+        case Pra{_is_dma, _pv, len, _fd}:
+          pra_lens(t, List.append(&2, U32, acc, [len]))
 
 def pra_pvs(+ps: List<&2, Pra>, acc: List<&2, U32>) -> List<&2, U32>:
   match ps:
@@ -288,7 +280,10 @@ def pra_pvs(+ps: List<&2, Pra>, acc: List<&2, U32>) -> List<&2, U32>:
 def pra_fds(+ps: List<&2, Pra>, acc: List<&2, U32>) -> List<&2, U32>:
   match ps:
     case Nil{}: acc
-    case p <> t: pra_fds(t, List.append(&2, U32, acc, [Pra.fd(p)]))
+    case +p <> t:
+      match p:
+        case Pra{_is_dma, _pv, _len, fd}:
+          pra_fds(t, List.append(&2, U32, acc, [fd]))
 
 def vt_nbytes(+nbufs: U32, nvals: U32) -> U32: U32.mul(U32.add(nbufs, nvals), 8)
 def off_nbytes(nbufs: U32) -> U32: U32.mul(nbufs, 4)
@@ -356,7 +351,6 @@ def alloc.free.go(+cs: List<&2, T.Call>, t: Tr) -> Tr:
 
 def alloc.free(has_share: Bool, nbytes: U32, handle: U32, t: Tr) -> Tr:
   alloc.free.go(alloc.free_calls(has_share, nbytes, handle), t)
-
 
 def entry.dma_slot(i: U32) -> U32: U32.add(i, U32.add(2, 1))
 
@@ -466,7 +460,6 @@ def dev.exec_lib(+sc: U32, fail_first: Bool, fail_second: Bool, +t: Tr) -> Tr:
   match fail_first:
     case True{}: dev.exec_lib.retry(sc, fail_second, t)
     case False{}: exec_once(sc, False{}, t)
-
 
 def RPC_GREET() -> U32: 67240448
 def rpc.arm_open(sc: U32) -> U32:
@@ -666,3 +659,4 @@ def kind_list.go(+cs: List<&2, T.Call>, acc: List<&2, U32>) -> List<&2, U32>:
     case c <> t: kind_list.go(t, List.append(&2, U32, acc, [T.Call.k(c)]))
 
 def kind_list(cs: List<&2, T.Call>) -> List<&2, U32>: kind_list.go(cs, Nil{})
+

@@ -2,7 +2,6 @@
 
 import ../helpers.bend as H
 
-
 def is_lane(+dt: String) -> Bool:
   Bool.or(String.eq(dt, "i32"), String.eq(dt, "u32"))
 
@@ -22,7 +21,6 @@ def wire_dtype(+dt: String, op: String) -> Res:
     Res{False{}, String.concat([
       "BEND v1 has no lane for dtypes.", dt, " (on ", op, "); it has ",
       "dtypes.bool dtypes.f32 dtypes.i32 dtypes.u32"])})
-
 
 type N is Data:
   N{op: String, dt: String, sz: U32, numel: U32, addr: String, arg: String,
@@ -60,10 +58,6 @@ def N.arg(n: N) -> String:
   match n:
     case N{op, dt, sz, numel, addr, arg, isint, srcs, ndim, last, shape}: arg
 
-def N.isint(n: N) -> Bool:
-  match n:
-    case N{op, dt, sz, numel, addr, arg, isint, srcs, ndim, last, shape}: isint
-
 def N.srcs(n: N) -> List<&2, U32>:
   match n:
     case N{op, dt, sz, numel, addr, arg, isint, srcs, ndim, last, shape}: srcs
@@ -86,7 +80,6 @@ def Ns.src0(+us: List<&2, N>, i: U32) -> U32: Ns.src(us, i, 0)
 
 def Ns.n(+us: List<&2, N>) -> U32:
   U32.from_nat(List.length(&2, N, us))
-
 
 def is_image_shape(ndim: U32, last: U32) -> Bool:
   Bool.and(U32.is_eq(ndim, 3), U32.is_eq(last, 4))
@@ -118,7 +111,9 @@ def param_arg(+n: N) -> String:
   "k:param:" ++ U32.show(U32.mul(wire_width(n), N.sz(n))) ++ ":" ++ letter_str(letter.of(N.addr(n)))
 
 def const_arg(+n: N) -> String:
-  Bool.pick(String, N.isint(n), "c:" ++ N.arg(n), "f:" ++ N.arg(n))
+  match n:
+    case N{_op, _dt, _sz, _numel, _addr, _arg, isint, _srcs, _ndim, _last, _shape}:
+      Bool.pick(String, isint, "c:" ++ N.arg(n), "f:" ++ N.arg(n))
 
 # :119 `f"k:sp:{u.arg}"`.
 # :125-127, read off `s = u.src[0]`.
@@ -148,7 +143,6 @@ def wire_arg(+us: List<&2, N>, +i: U32) -> Res:
           Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 5), idx_arg(us, i),
             Bool.pick(Res, U32.is_eq(kind.of(N.op(Ns.at(us, i))), 6),
               Res{True{}, vec_arg(wire_width(Ns.at(us, i)))}, Res{True{}, "-"}))))))
-
 
 def is_buf(+arg: String) -> Bool:
   Bool.and(String.starts_with(arg, "k:param:"),
@@ -229,7 +223,6 @@ def lines.go(+us: List<&2, N>, +rest: List<&2, N>, +i: U32,
 
 def encode(+us: List<&2, N>) -> Res:
   lines.go(us, us, 1, [header(us)])
-
 
 type Line is Data:
   Line{op: String, dt: String, arg: String, srcs: List<&2, U32>}
@@ -382,7 +375,6 @@ def parse_ok(+src: String) -> Pkt:
 def parse(+src: String) -> Pkt:
   Bool.pick(Pkt, String.starts_with(first_line(src), "bendexec1 "),
     parse_ok(src), Pkt.of(False{}, "BEND packet must start with bendexec1, got '" ++ (first_line(src)) ++ "'", 0, Nil{}))
-
 
 type Prog is Data:
   Prog{ok: Bool, msg: String, nbufs: U32, in_bufs: List<&2, U32>,
@@ -774,3 +766,4 @@ def paint.go(+bs: List<&2, U32>, +at: U32, ms: List<&2, U32>, +n: Nat) -> List<&
 
 def paint(at: U32, ms: List<&2, U32>, bs: List<&2, U32>, n: Nat) -> List<&2, U32>:
   paint.go(bs, at, ms, n)
+

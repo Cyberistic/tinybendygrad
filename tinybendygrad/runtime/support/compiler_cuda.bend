@@ -2,7 +2,6 @@
 #   TODO(p3) compiler_cuda.py:28-35 -- the six `re.sub` SCANS.
 import Base
 
-
 def ci.go(+xs: List<&2, String>, +color: String, +i: U32) -> U32:
   match xs:
     case Nil{}: 0
@@ -64,3 +63,4 @@ def ct.dropn(+k: Nat, +xs: List<&2, String>) -> List<&2, String>:
   match k:
     case 0n: xs
     case 1n+p: ct.dropn(p, List.tail(&2, String, xs))
+

@@ -2,7 +2,6 @@
 #   TODO(p3) amd.py:34 -- `getattr(tinygrad.runtime.autogen.am, submod)`.
 import Base
 
-
 def getbits.mask(+width: U32) -> U32:
   Bool.pick(U32, U32.is_ge(width, 32), 4294967295, U32.sub(U32.shln(1, U32.to_nat(width)), 1))
 
@@ -99,3 +98,4 @@ def SRT.go(+xs: List<&2, String>, +acc: String) -> String:
   match xs:
     case Nil{}: acc
     case h <> t: SRT.go(t, Bool.pick(String, String.is_gt(h, acc), h, acc))
+

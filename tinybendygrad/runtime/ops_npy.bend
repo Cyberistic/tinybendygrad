@@ -63,9 +63,6 @@ def Tr.refuse.at(which: U32, t: Tr) -> Tr:
 
 def Tr.refuse(which: U32, t: Tr) -> Tr: Tr.refuse.at(which, t)
 
-
-
-
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),
                      U32.from_nat(List.length(&2, U32, b))), H.u32_list_eq(a, b))

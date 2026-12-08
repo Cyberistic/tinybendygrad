@@ -1,5 +1,4 @@
 
-
 #   TODO(p3) compiler_qcom.py:6  -- `from tinygrad.runtime.autogen import llvm_qcom`.
 import Base
 
@@ -14,7 +13,6 @@ def Tr.items(tr: Tr) -> List<&2, String>:
 
 def Tr.put(nm: String, arg: String, tr: Tr) -> Tr:
   Tr{List.append(&2, String, Tr.items(tr), [String.concat([nm, "(", arg, ")"])] )}
-
 
 # the two positions `disassemble` reads
 # THE GATE.

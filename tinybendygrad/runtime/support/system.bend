@@ -1,5 +1,4 @@
 
-
 # TODO(bloat) 360 DEFS AGAINST `system.py`'S 482 LINES AND 91, AND 176 OF THEM ARE
 # ONE-LINE CONSTANT DEFS (`def MAP_FIXED() -> U32: 16`). MEASURED 2026-12-08 IN
 # `wt/rtsup`: the zero-arg family is ioctl numbers, flags and errno, and the method
@@ -76,7 +75,6 @@ def Tr.emit(k: U32, arg: U32, s: String, t: Tr) -> Tr:
 
 def Tr.emit.stop(k: U32, arg: U32, s: String, t: Tr) -> Tr:
   Tr.fail(Tr.emit(k, arg, s, t))
-
 
 def CALL_OPEN() -> U32: 0
 def CALL_MMAP() -> U32: 2
@@ -194,7 +192,6 @@ def str_eq.go(a: List<&2, String>, b: List<&2, String>, bad: Bool) -> Bool:
 def str_list_eq(+a: List<&2, String>, +b: List<&2, String>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, String, a)),
                      U32.from_nat(List.length(&2, String, b))), str_eq.go(a, b, False{}))
-
 
 def ush.go(xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -364,34 +361,6 @@ def scan.cap_id(hdr: U32) -> U32: U32.and(hdr, 255)
 
 def Cfg.of(byte_addr: U32, bus: U32, dev: U32, fn: U32, value: U32, size: U32) -> Cfg:
   Cfg{byte_addr, bus, dev, fn, value, size, True{}}
-
-def Cfg.byte_addr(c: Cfg) -> U32:
-  match c:
-    case Cfg{byte_addr, bus, dev, fn, value, size, is_write}: byte_addr
-
-def Cfg.bus(c: Cfg) -> U32:
-  match c:
-    case Cfg{byte_addr, bus, dev, fn, value, size, is_write}: bus
-
-def Cfg.dev(c: Cfg) -> U32:
-  match c:
-    case Cfg{byte_addr, bus, dev, fn, value, size, is_write}: dev
-
-def Cfg.fn(c: Cfg) -> U32:
-  match c:
-    case Cfg{byte_addr, bus, dev, fn, value, size, is_write}: fn
-
-def Cfg.value(c: Cfg) -> U32:
-  match c:
-    case Cfg{byte_addr, bus, dev, fn, value, size, is_write}: value
-
-def Cfg.size(c: Cfg) -> U32:
-  match c:
-    case Cfg{byte_addr, bus, dev, fn, value, size, is_write}: size
-
-def Cfg.is_write(c: Cfg) -> Bool:
-  match c:
-    case Cfg{byte_addr, bus, dev, fn, value, size, is_write}: is_write
 
 # system.py:150 -- "All 3 values must be written at the same time". THREE FIELDS
 def bars.buses.pick(+bus1: U32, +gpu: U32) -> U32: U32.or(U32.shln(bus1, 8n), U32.shln(gpu, 16n))
@@ -655,11 +624,14 @@ def rpc.opts(os: List<&2, U32>, +t: Tr) -> Tr:
 def MOCK_HEADS() -> List<&2, String>: ["MOCK"]
 
 def cfgs.pick(+c: Cfg, +acc: List<&2, String>) -> List<&2, String>:
-  List.append(&2, String, acc, [String.concat([U32.show(Cfg.byte_addr(c)), "/",
-    U32.show(Cfg.bus(c)), "/", U32.show(Cfg.dev(c)), "/", U32.show(Cfg.fn(c)), "/",
-    U32.show(Cfg.value(c)), "/", U32.show(Cfg.size(c)), "/", Bool.show(Cfg.is_write(c))])])
+  match c:
+    case Cfg{byte_addr, bus, dev, fn, value, size, is_write}:
+      List.append(&2, String, acc, [String.concat([U32.show(byte_addr), "/",
+        U32.show(bus), "/", U32.show(dev), "/", U32.show(fn), "/",
+        U32.show(value), "/", U32.show(size), "/", Bool.show(is_write)])])
 
 def cfgs.go(xs: List<&2, Cfg>, +acc: List<&2, String>) -> String:
   match xs:
     case Nil{}: String.join(acc, " ")
     case c <> t: cfgs.go(t, cfgs.pick(c, acc))
+

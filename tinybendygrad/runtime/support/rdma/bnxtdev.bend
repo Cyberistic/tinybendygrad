@@ -121,7 +121,6 @@ def const.go(+xs: List<&2, Cs>, +nm: String) -> Maybe<&2, U32>:
 def const(nm: String) -> U32:
   Maybe.default(&2, U32, const.go(consts(), nm), 0)
 
-
 # THE LAYOUTS: the six command structs and the two WQE packs, as `names`, byte
 # `at` and word-width `w` lists over the same index.
 type Lay is Data:
@@ -151,14 +150,12 @@ def layout.w(l: Lay) -> List<&2, U32>:
   match l:
     case Lay{names, at, +w}: w
 
-
 # db_value (:13-15): xid, path and the valid bit.
 def db.hi(+xid: U32, typ: U32) -> U32:
   U32.or(U32.or(U32.and(xid, 1048575), typ), 67108864)
 
 def db.lo(+index: U32, +epoch: U32) -> U32:
   U32.or(U32.and(index, 16777215), U32.shln(epoch, 24n))
-
 
 # send_wqe / recv_wqe: word 0 from the three bytes the pack spells.
 def wqe.hdr0(+recv: Bool) -> U32:
@@ -170,7 +167,6 @@ def wqe.hdr2(+recv: Bool, size: U32) -> U32: Bool.pick(U32, recv, 0, size)
 
 def wqe.words(+recv: Bool, +size: U32, va_lo: U32, va_hi: U32, key: U32) -> List<&2, U32>:
   [wqe.hdr0(recv), 0, wqe.hdr2(recv, size), 0, 0, 0, 0, 0, va_lo, va_hi, key, size]
-
 
 def ceildiv(+a: U32, +b: U32) -> U32: U32.div(U32.add(U32.add(a, U32.sub(b, 1)), 0), b)
 
@@ -188,13 +184,11 @@ def msn.hi(slot: U32, nxt: U32) -> U32:
 def msn.lo(nxt: U32, psn: U32) -> U32:
   U32.or(U32.shln(nxt, 24n), psn)
 
-
 # THE CQE TOGGLE: one bit, flipped once per ring lap.
 def cqe.ready(toggle: U32, cons: U32) -> Bool:
   Bool.not(U32.is_eq(U32.and(toggle, 1), U32.and(U32.div(cons, 4096), 1)))
 
 def cqe.epoch(cons: U32) -> U32: U32.and(U32.div(cons, 4096), 1)
-
 
 # build_pbl (:29-30): 512 pages per table, 0x1000 bytes each.
 def pbl.table_bytes(n: U32) -> U32: U32.mul(ceildiv(n, 512), 4096)
@@ -227,7 +221,6 @@ def pbl.entry_lo_at(+paddr_lo: U32, queue: Bool, +i: U32, +n: U32) -> U32:
 
 def pbl.refuses(n: U32) -> Bool: U32.is_gt(pbl.table_pages(n), 512)
 
-
 # THE RING GEOMETRY: a 0x1000 page and an 8-byte aux slot.
 def q.slots(size: U32, +stride: U32) -> U32: U32.div(size, stride)
 
@@ -254,6 +247,6 @@ def q.alloc_of(+stride: U32, aux: Bool, +entries: U32) -> U32:
 
 def q.pbl_pages_of(alloc_bytes: U32) -> U32: ceildiv(alloc_bytes, 4096)
 
-
 def cqe_toggle_field(nm: String) -> Bool: String.eq(nm, "cqe_type_toggle")
 def cqe_status_field(nm: String) -> Bool: String.eq(nm, "status")
+

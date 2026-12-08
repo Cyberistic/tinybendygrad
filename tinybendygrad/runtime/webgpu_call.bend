@@ -447,7 +447,6 @@ def Cs.timing.at(wait: Bool, +c: Cs, +qs: U32, +qbuf: U32) -> Cs:
 
 def Cs.timing(+c: Cs, +qs: U32, +qbuf: U32) -> Cs: Cs.timing.at(Cs.wait(c), c, qs, qbuf)
 
-
 def Cs.call(+bs: List<&2, W.Buf>, +nvals: Nat, +vals: List<&2, U32>, gx: U32, gy: U32,
             gz: U32, want: Bool, +feats: List<&2, U32>, +entry: String,
             +code: String) -> Cs:
@@ -601,7 +600,6 @@ def Cs.monotone.go(n: Nat, xs: List<&2, U32>, +last: U32, bad: Bool) -> Bool:
 
 def Cs.monotone(+xs: List<&2, U32>) -> Bool:
   Cs.monotone.go(List.length(&2, U32, xs), xs, 0, False{})
-
 
 def Cs.dupe_of(+xs: List<&2, U32>) -> U32:
   Cs.dupe_of.go(List.length(&2, U32, xs), xs, Nil{}, 0)

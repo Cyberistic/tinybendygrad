@@ -1,6 +1,5 @@
 #      `rdma_copies` (tinygrad/runtime/ops_rdma.py:107 symbol=rdma_copies) puts BOTH in every work queue element. So there is a
 
-
 import Base
 import ../helpers.bend as H
 import ../device.bend as D
@@ -84,7 +83,6 @@ def Tr.refuse(which: U32, t: Tr) -> Tr:
   match t:
     case Tr{+calls, +next, refused}: Tr.refuse.go(refused, calls, next, which)
 
-
 # the four refusals, in the order the Python can reach them.
 def REFUSE_MAP() -> U32: 0
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
@@ -97,7 +95,6 @@ def ush(xs: List<&2, U32>, +sep: String, +acc: List<&2, String>) -> List<&2, Str
     case x <> t: ush(t, sep, U32.show(x) <> acc)
 
 def ustr(xs: List<&2, U32>) -> String: String.join(ush(xs, ",", Nil{}), ",")
-
 
 def Pdt.of() -> Pdt: Pdt{Nil{}}
 
@@ -392,7 +389,6 @@ def psns_at(+ps: List<&2, U32>, i: U32) -> U32:
 def db_value.lo(+index: U32, +epoch: U32) -> U32:
   U32.or(U32.and(index, 16777215), U32.shln(epoch, 24n))
 
-
 def db_slot(+n: U32) -> U32: U32.mod(U32.add(n, 1), RING_ENTRIES())
 
 def db_epoch(+n: U32) -> U32: U32.and(U32.div(U32.add(n, 1), RING_ENTRIES()), 1)
@@ -417,7 +413,6 @@ def msn.hi(+slot: U32, +next_psn: U32) -> U32:
 
 def msn.lo(+next_psn: U32, +p: U32) -> U32:
   U32.or(U32.shln(U32.and(next_psn, 16777215), 24n), U32.and(p, 16777215))
-
 
 def hdr0(+recv: Bool) -> U32:
   Bool.pick(U32, recv, U32.add(U32.shln(3, 16n), 128),
@@ -446,3 +441,4 @@ def copies.guard.at(ok: Bool, +t: Tr) -> Tr:
 
 # :164 -- every src starts as a one-element list holding ITSELF.
 def submit.src_replaced(+n_srcs: U32, n_queues: U32) -> U32: n_queues
+

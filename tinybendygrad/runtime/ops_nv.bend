@@ -78,9 +78,7 @@ def Tr.raise(k: U32, arg: U32, t: Tr) -> Tr:
       Tr.step.go(U32.is_eq(U32.add(seen, 1), bad_at), refused, k, arg, calls,
                  next, bad_at, seen)
 
-
 # ===========================================================================
-
 
 def IFACE_MOCK() -> U32: 3
 
@@ -148,10 +146,6 @@ def iface.ladder(+ix: U32) -> List<&2, U32>:
 type Hav is Data:
   Hav{m: U32}
 
-def Hav.m(+x: Hav) -> U32:
-  match x:
-    case Hav{m}: m
-
 def iface.bit(c: U32) -> U32:
   match c:
     case 50273: 2
@@ -168,7 +162,9 @@ def iface.bit(c: U32) -> U32:
     case _: 31
 
 def iface.has(h: Hav, c: U32) -> Bool:
-  U32.is_eq(U32.and(U32.shrn(Hav.m(h), U32.to_nat(U32.sub(iface.bit(c), 1))), 1), 1)
+  match h:
+    case Hav{m}:
+      U32.is_eq(U32.and(U32.shrn(m, U32.to_nat(U32.sub(iface.bit(c), 1))), 1), 1)
 
 def iface.pick.go(ix: U32, +h: Hav, cs: List<&2, U32>) -> U32:
   match cs:
@@ -186,7 +182,6 @@ def Dev.at(d: Dev, t: Tr) -> Dev:
   match d:
     case Dev{sm, compute, gpfifo, dma, viddec, usermode, iface, slm, pma, next_qmd, _}:
       Dev{sm, compute, gpfifo, dma, viddec, usermode, iface, slm, pma, next_qmd, t}
-
 
 def dev.select(d: Dev, iface: U32) -> Dev:
   match d:
@@ -294,7 +289,6 @@ def nvm.emit(subc: U32, mthd: U32, nvals: U32, typ: U32, ws: List<&2, U32>,
       nvm.emit.go(refused, nvm.word(subc, mthd, nvals, typ), ws, calls, next,
                   bad_at, seen)
 
-
 def flags.term(v: U32, lo: U32) -> U32: U32.shln(v, U32.to_nat(lo))
 
 def flags.go(terms: List<&2, U32>, acc: U32) -> U32:
@@ -355,12 +349,10 @@ def q.release(addr: U32, value: U32, +stamp: Bool, t: Tr) -> Tr:
 type Rem is Data:
   Rem{r: U32}
 
-def Rem.r(+x: Rem) -> U32:
-  match x:
-    case Rem{r}: r
-
 def copy.step(+rem: Rem) -> U32:
-  Bool.pick(U32, U32.is_gt(Rem.r(rem), 2147483648), 2147483648, Rem.r(rem))
+  match rem:
+    case Rem{r}:
+      Bool.pick(U32, U32.is_gt(r, 2147483648), 2147483648, r)
 
 def copy.step.of(sz: U32, off: U32) -> U32: copy.step(Rem{U32.sub(sz, off)})
 
@@ -484,7 +476,6 @@ def PData.ver(p: PData) -> U32:
   match p:
     case PData{ver, regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}: ver
 
-
 def PData.cbuf0(+p: PData) -> U32:
   match p:
     case PData{ver, regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}: cbuf0
@@ -492,7 +483,6 @@ def PData.cbuf0(+p: PData) -> U32:
 def PData.nsig(p: PData) -> U32:
   match p:
     case PData{ver, regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}: nsig
-
 
 def PData.mock(p: PData) -> Bool:
   match p:
@@ -510,7 +500,6 @@ def pd.cbuf0_len(+p: PData) -> U32:
 
 def pd.r1(+regs: U32) -> U32: Bool.pick(U32, U32.is_zero(regs), 1, regs)
 
-
 def smemcfg.ok(shmem: U32) -> Bool: U32.is_le(shmem, 102400)
 
 def smemcfg.cand(+shmem: U32) -> U32:
@@ -526,7 +515,6 @@ type Rl is Data:
 def Rl.off(r: Rl) -> U32:
   match r:
     case Rl{off, sym, isize, shift}: off
-
 
 def Rl.isize(r: Rl) -> U32:
   match r:
@@ -562,7 +550,6 @@ def Rf.put.at(+kind: U32, a: U32, sym: U32, rf: Rf) -> Rf:
                 Rf{List.append(&2, Rl, rs,
                       [Rl{pd.reloc.off(a, kind), sym, pd.reloc.isize(kind),
                           pd.reloc.shift(kind)}]), refused})
-
 
 type Rb is Data:
   Rb{a: U32, sym: U32, typ: U32}
@@ -650,7 +637,6 @@ def PKey.dev0(k: PKey) -> U32:
   match k:
     case PKey{src3, dev0, dev1}: dev0
 
-
 def pc.same(+a: PKey, +b: PKey) -> Bool:
   Bool.and(U32.is_eq(PKey.src3(a), PKey.src3(b)), U32.is_eq(PKey.dev0(a), PKey.dev0(b)))
 
@@ -713,7 +699,6 @@ def pc.put.at(found: U32, +k: PKey, +p: PC) -> PC:
             pc.hit_arm(p), pc.miss_arm(k, p))
 
 def pc.put(+k: PKey, +p: PC) -> PC: pc.put.at(pc.find(k, PC.ks(p)), k, p)
-
 
 def dev.gpput_off(off: U32, entries: U32) -> U32:
   U32.add(U32.add(off, U32.mul(entries, 8)), 140)

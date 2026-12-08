@@ -104,10 +104,6 @@ def cpu.remote_peer(dev: String) -> String:
 type Cr is Data:
   Cr{ix: U32, nm: String}
 
-def Cr.nm(r: Cr) -> String:
-  match r:
-    case Cr{ix, nm}: nm
-
 def cpu.renderers() -> List<&2, Cr>:
   [Cr{1, "ClangRenderer"}, Cr{2, "CPULLVMRenderer"}, Cr{3, "LVPRenderer"}, Cr{4, "X86Renderer"}]
 
@@ -120,8 +116,6 @@ def CALL_FXN() -> U32: 21
 # :78 VirtualFree, :95 the remote PING.
 # ops_null.py:61 the EMULATE assert. It is the only call in either file whose
 # `ops_null.py:61`'s `assert emu == ""` refusing to build a device -- and the
-
-
 
 type Tr is Data:
   Tr{calls: List<&2, T.Call>, refused: Bool}
@@ -150,18 +144,12 @@ def Tr.reset(t: Tr) -> Tr:
   match t:
     case Tr{calls, refused}: Tr{Nil{}, refused}
 
-
-
 def seen(+t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
 def key(+t: Tr, k: U32) -> List<&2, U32>: T.Tr.args(k, Tr.calls(t))
 
 # ops_null.py:35, `submit` returns
 type Sub is Data:
   Sub{ix: U32, nm: String}
-
-def Sub.nm(r: Sub) -> String:
-  match r:
-    case Sub{ix, nm}: nm
 
 # THE CPU PROGRAM STATE. `ops_cpu.py:24` writes four attributes in one
 
@@ -367,7 +355,6 @@ def cpu.synchronize.at(remote: Bool, +c: Cpu) -> Cpu:
           Cpu.dev_id(c), Tr.emit(23, 0, Cpu.t(c))}
     case False{}: c
 
-
 def call_name.go(k: U32) -> String:
   match k:
     case 25: "CONNECT"
@@ -421,7 +408,10 @@ def rnames.go(n: Nat, cs: List<&2, Cr>, acc: List<&2, String>) -> List<&2, Strin
     case 1n+p:
       match cs:
         case Nil{}: acc
-        case h <> t: rnames.go(p, t, List.append(&2, String, acc, [Cr.nm(h)]))
+        case +h <> t:
+          match h:
+            case Cr{_ix, nm}:
+              rnames.go(p, t, List.append(&2, String, acc, [nm]))
 
 def rnames(+cs: List<&2, Cr>) -> String:
   String.join(rnames.go(List.length(&2, Cr, cs), cs, Nil{}), ",")
@@ -461,8 +451,10 @@ def subnames.go(n: Nat, cs: List<&2, Sub>, acc: List<&2, String>) -> List<&2, St
     case 1n+p:
       match cs:
         case Nil{}: acc
-        case h <> t: subnames.go(p, t, List.append(&2, String, acc, [Sub.nm(h)]))
+        case +h <> t:
+          match h:
+            case Sub{_ix, nm}:
+              subnames.go(p, t, List.append(&2, String, acc, [nm]))
 
 def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
-
 

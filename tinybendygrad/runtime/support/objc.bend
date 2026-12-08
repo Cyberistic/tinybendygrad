@@ -1,11 +1,8 @@
 
 #
 
-
-
 # `ops_metal.py:86` binds BOTH `objc_msgSend` AND `sel_registerName` on
 import Base
-
 
 def CT_INST() -> U32: 8
 
@@ -37,7 +34,6 @@ def mangle(s: String) -> String:
 
 def mangle.reversed(s: String) -> String:
   String.from_list(mangle.rtrim(mangle.ltrim(mangle.colons(String.to_list(s)))))
-
 
 type SelRow is Data:
   SelRow{name: String, ix: U32}
@@ -100,9 +96,6 @@ type Msg is Data:
   Msg{sel: String, ret: U32, args: List<&2, U32>, retain: Bool, clsmeth: Bool}
 
 def Msg.of(sel: String) -> Msg: Msg{sel, 1, Nil{}, False{}, False{}}
-def Msg.sel(m: Msg) -> String:
-  match m:
-    case Msg{sel, ret, args, retain, clsmeth}: sel
 def Msg.ret(m: Msg) -> U32:
   match m:
     case Msg{sel, ret, args, retain, clsmeth}: ret
@@ -115,7 +108,6 @@ def Msg.retain(m: Msg) -> Bool:
 def Msg.clsmeth(m: Msg) -> Bool:
   match m:
     case Msg{sel, ret, args, retain, clsmeth}: clsmeth
-
 
 def msg_argtypes(declared: List<&2, U32>) -> List<&2, U32>:
   match declared:
@@ -140,7 +132,6 @@ def msg_args(recv: U32, sel: U32, args: List<&2, U32>) -> List<&2, U32>:
 
 def msg_argv_len(args: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, args))
 
-
 type Call is Data:
   Call{sym: String, a0: U32, a1: U32, a2: U32}
 
@@ -164,7 +155,6 @@ def msg(recv: U32, +m: Msg, sel_ix: U32, t: Tr) -> Tr:
   Tr.emit("objc_msgSend", recv, sel_ix, msg_argc(Msg.args(m)), Tr.emit("sel_registerName", 0, 0, 0, (t)))
 
 def s_two_calls(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
-
 
 type Idr is Data:
   Idr{ptr: U32, retain: Bool}
@@ -195,7 +185,6 @@ def Idr.finalize(+r: Idr, is_finalizing: Bool, +t: Tr) -> Tr:
 # :23 `returns_retained(f)` -- flag the RESULT. `Msg.retain` (:38) selects it.
 def Owned.of(tr: Tr, +r: Idr, m: Msg) -> Owned: Owned{tr, Bool.pick(Idr, Msg.retain(m), Idr.retained(r), r)}
 
-
 type Meth is Data:
   Meth{sel: String, ret: U32, args: List<&2, U32>, retain: Bool, clsmeth: Bool}
 
@@ -203,18 +192,6 @@ def Meth.of(sel: String, ret: U32, args: List<&2, U32>) -> Meth: Meth{sel, ret, 
 def Meth.sel(m: Meth) -> String:
   match m:
     case Meth{sel, ret, args, retain, clsmeth}: sel
-def Meth.ret(m: Meth) -> U32:
-  match m:
-    case Meth{sel, ret, args, retain, clsmeth}: ret
-def Meth.args(m: Meth) -> List<&2, U32>:
-  match m:
-    case Meth{sel, ret, args, retain, clsmeth}: args
-def Meth.retain(m: Meth) -> Bool:
-  match m:
-    case Meth{sel, ret, args, retain, clsmeth}: retain
-def Meth.clsmeth(m: Meth) -> Bool:
-  match m:
-    case Meth{sel, ret, args, retain, clsmeth}: clsmeth
 
 # :70 -- the mangled name is the attribute name. There is nothing else to it.
 def Meth.name(+m: Meth) -> String: mangle(Meth.sel(m))
@@ -228,8 +205,10 @@ def subst_list(+xs: List<&2, U32>) -> List<&2, U32>:
 
 # :71 `cls if m[1] == 'instancetype' else m[1]`, `*m[3:]` for the rest.
 def Meth.msg(+m: Meth) -> Msg:
-  Msg{Meth.sel(m), subst(Meth.ret(m)), subst_list(Meth.args(m)),
-       Meth.retain(m), Meth.clsmeth(m)}
+  match m:
+    case Meth{_sel, ret, args, retain, clsmeth}:
+      Msg{Meth.sel(m), subst(ret), subst_list(args),
+           retain, clsmeth}
 
 def meth_seen(+out: List<&2, Meth>, +nm: String) -> Bool:
   match out:

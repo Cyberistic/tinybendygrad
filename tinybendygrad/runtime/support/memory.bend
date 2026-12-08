@@ -95,12 +95,6 @@ def mmio_make_t(+t: Tr, addr: U32, nbytes: U32, fmt: U32) -> MvT:
 type Csz is Data:
   Csz{sz: U32, fmt: String}
 def csz_of(sz: U32, fmt: String) -> Csz: Csz{sz, fmt}
-def Csz.sz(c: Csz) -> U32:
-  match c:
-    case Csz{sz, fmt}: sz
-def Csz.fmt(c: Csz) -> String:
-  match c:
-    case Csz{sz, fmt}: fmt
 def calcsizes() -> List<&2, Csz>:
   [csz_of(1, "B"), csz_of(1, "b"), csz_of(2, "H"), csz_of(2, "h"), csz_of(4, "I"),
    csz_of(4, "i"), csz_of(8, "Q"), csz_of(8, "q"), csz_of(4, "f"), csz_of(8, "d"),
@@ -110,11 +104,17 @@ def calcsizes() -> List<&2, Csz>:
 def csz.go(+cs: List<&2, Csz>, +acc: List<&2, U32>) -> List<&2, U32>:
   match cs:
     case Nil{}: acc
-    case c <> t: csz.go(t, List.append(&2, U32, acc, [Csz.sz(c)]))
+    case +c <> t:
+      match c:
+        case Csz{sz, _fmt}:
+          csz.go(t, List.append(&2, U32, acc, [sz]))
 def cfmt.go(+cs: List<&2, Csz>, +acc: List<&2, String>) -> List<&2, String>:
   match cs:
     case Nil{}: acc
-    case c <> t: cfmt.go(t, List.append(&2, String, acc, [Csz.fmt(c)]))
+    case +c <> t:
+      match c:
+        case Csz{_sz, fmt}:
+          cfmt.go(t, List.append(&2, String, acc, [fmt]))
 def calcsizes_sizes() -> List<&2, U32>: csz.go(calcsizes(), Nil{})
 # the 0 a lookup miss answers, named so it cannot be confused with a fmt of
 def sz_ix(m: Maybe<&2, U32>) -> U32:
@@ -130,8 +130,10 @@ def is_zero_nat(n: Nat) -> Bool: Nat.is_eq(n, 0n)
 def cfmt_sz.step.pick(+acc: Nat, +now_n: Nat, +missed: Nat) -> Nat:
   Bool.pick(Nat, is_zero_nat(acc), Bool.pick(Nat, is_zero_nat(missed), missed, now_n), acc)
 def cfmt_sz.step(+found: Nat, here: U32, want: U32, c: Csz) -> Nat:
-  cfmt_sz.step.pick(found, Nat.add(1n, U32.to_nat(here)),
-    Bool.pick(Nat, U32.is_eq(Csz.sz(c), want), 1n, 0n))
+  match c:
+    case Csz{sz, _fmt}:
+      cfmt_sz.step.pick(found, Nat.add(1n, U32.to_nat(here)),
+        Bool.pick(Nat, U32.is_eq(sz, want), 1n, 0n))
 def cfmt_sz.go(+cs: List<&2, Csz>, +want: U32, +at: U32, acc: Nat) -> Nat:
   match cs:
     case Nil{}: acc
@@ -139,8 +141,10 @@ def cfmt_sz.go(+cs: List<&2, Csz>, +want: U32, +at: U32, acc: Nat) -> Nat:
 def cfmt_name.step.pick(+acc: Nat, +now_n: Nat, +missed: Nat) -> Nat:
   Bool.pick(Nat, is_zero_nat(acc), Bool.pick(Nat, is_zero_nat(missed), missed, now_n), acc)
 def cfmt_name.step(+found: Nat, here: U32, want: String, c: Csz) -> Nat:
-  cfmt_name.step.pick(found, Nat.add(1n, U32.to_nat(here)),
-    Bool.pick(Nat, String.eq(Csz.fmt(c), want), 1n, 0n))
+  match c:
+    case Csz{_sz, fmt}:
+      cfmt_name.step.pick(found, Nat.add(1n, U32.to_nat(here)),
+        Bool.pick(Nat, String.eq(fmt, want), 1n, 0n))
 def cfmt_name.go(+cs: List<&2, Csz>, +want: String, +at: U32, acc: Nat) -> Nat:
   match cs:
     case Nil{}: acc
@@ -232,12 +236,6 @@ type Vmap is Data:
   Vmap{va_addr: U32, size: U32, paddrs: List<&2, Pa>, aspace: U32, uncached: Bool, snooped: Bool}
 type Pa is Data:
   Pa{paddr: U32, psize: U32}
-def Pa.paddr(p: Pa) -> U32:
-  match p:
-    case Pa{paddr, psize}: paddr
-def Pa.psize(p: Pa) -> U32:
-  match p:
-    case Pa{paddr, psize}: psize
 def Vmap.va_addr(v: Vmap) -> U32:
   match v:
     case Vmap{va_addr, size, paddrs, aspace, uncached, snooped}: va_addr
@@ -259,14 +257,20 @@ def Vmap.snooped(v: Vmap) -> Bool:
 def psum.go(+ps: List<&2, Pa>, acc: U32) -> U32:
   match ps:
     case Nil{}: acc
-    case p <> t: psum.go(t, U32.add(acc, Pa.psize(p)))
+    case +p <> t:
+      match p:
+        case Pa{_paddr, psize}:
+          psum.go(t, U32.add(acc, psize))
 def vm_psize_sum(paddrs: List<&2, Pa>) -> U32: psum.go(paddrs, 0)
 def vmap_all(vaddr: U32, size: U32, paddrs: List<&2, Pa>, aspace: U32, uncached: Bool, snooped: Bool) -> Vmap:
   Vmap{vaddr, size, paddrs, aspace, uncached, snooped}
 def pcol.go(+ps: List<&2, Pa>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ps:
     case Nil{}: acc
-    case p <> t: pcol.go(t, List.append(&2, U32, acc, [Pa.paddr(p)]))
+    case +p <> t:
+      match p:
+        case Pa{paddr, _psize}:
+          pcol.go(t, List.append(&2, U32, acc, [paddr]))
 
 # THE page-TABLE layout -- memory.py:186-188. THE two reversals.
 def level_cnt(shifts: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, shifts))
@@ -341,3 +345,4 @@ def usum.go(+xs: List<&2, U32>, acc: U32) -> U32:
     case x <> t: usum.go(t, U32.add(acc, x))
 def vm_loops_opposite.go(paddrs: List<&2, U32>, psize_sum: U32) -> Bool:
   Bool.not(U32.is_eq(usum.go(paddrs, 0), psize_sum))
+

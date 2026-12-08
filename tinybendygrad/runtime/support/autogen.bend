@@ -3,7 +3,6 @@
 
 import Base
 
-
 # autogen.py:91 tmap -- a CXType kind and the ctypes spelling `tname` emits.
 type TE is Data: TE{kind: U32, cty: String}
 
@@ -93,9 +92,6 @@ def rep_go2(cs: List<&2, Char>, acc: List<&2, Char>, +pend: Bool) -> List<&2, Ch
 
 # SECTION 16 -- the MAIN PROLOGUE, autogen.py:273-276. PORTED.
 
-
 # autogen.py:273-276 hardcodes. Not one of the 36 table rows mentions a symbol
 
 type BI is Data: BI{i: Nat, rows: List<&2, String>}
-
-    

@@ -568,3 +568,4 @@ def Jit.go(+xs: List<&2, Reloc>, +i: Img, +base: U32) -> Img:
 def jit_loader(+e: ElfImage, +base: U32) -> Img:
   match e:
     case ElfImage{ei_hex, ei_secs, ei_relocs}: Jit.go(ei_relocs, Img{ei_hex}, base)
+

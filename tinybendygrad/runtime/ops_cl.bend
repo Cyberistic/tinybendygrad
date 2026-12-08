@@ -2,7 +2,6 @@
 import Base
 import ../helpers.bend as H
 
-
 def OP_SET_ARG() -> U32: 29
 def OP_LAUNCH() -> U32: 30
 def vend.cl() -> List<&2, String>:
@@ -43,7 +42,6 @@ def vend.count.at(xs: List<&2, String>) -> U32:
 
 def vend.count() -> U32: vend.count.at(vend.cl())
 
-
 def cl_unchecked() -> List<&2, U32>: Nil{}
 
 def is_unchecked(+xs: List<&2, U32>, +op: U32) -> Bool: List.contains(~U32, ~U32.is_eq, xs, op)
@@ -56,7 +54,6 @@ def chk_count.at(n: Nat, +op: U32) -> U32:
     case 1n+m: U32.add(Bool.to_u32(vend.checked(op)), chk_count.at(m, U32.add(op, 1)))
 
 def chk_count() -> U32: chk_count.at(U32.to_nat(39), 0)
-
 
 def digits() -> List<&2, String>:
   ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
@@ -165,7 +162,6 @@ type Buf is Data:
 type Made is Data:
   Made{buf: Buf, t: Tr}
 
-
 def Sig.of(slot: U32, bits: U32, isz: U32, isimg: Bool, h: U32, +w: U32) -> Sig:
   Sig{slot, bits, isz, isimg, h, w}
 
@@ -189,25 +185,9 @@ def Sig.h(+s: Sig) -> U32:
   match s:
     case Sig{slot, bits, isz, isimg, h, w}: h
 
-def Arg.i(+a: Arg) -> U32:
-  match a:
-    case Arg{i, slot, kind, size, off}: i
-
-def Arg.slot(+a: Arg) -> U32:
-  match a:
-    case Arg{i, slot, kind, size, off}: slot
-
 def Arg.kind(+a: Arg) -> U32:
   match a:
     case Arg{i, slot, kind, size, off}: kind
-
-def Arg.size(+a: Arg) -> U32:
-  match a:
-    case Arg{i, slot, kind, size, off}: size
-
-def Arg.off(+a: Arg) -> U32:
-  match a:
-    case Arg{i, slot, kind, size, off}: off
 
 def Buf.id(b: Buf) -> U32:
   match b:
@@ -224,7 +204,6 @@ def Made.buf(+m: Made) -> Buf:
 def Made.tr(+m: Made) -> Tr:
   match m:
     case Made{buf, t}: t
-
 
 def Tr.of() -> Tr: Tr{Nil{}, 0, 0, False{}}
 
@@ -275,7 +254,6 @@ def Call.op(+c: Call) -> U32:
 def Call.arg(+c: Call) -> String:
   match c:
     case Call{op, arg}: arg
-
 
 def Tr.count.go(n: Nat, +op: U32, cs: List<&2, Call>, got: U32) -> U32:
   match n:
@@ -360,10 +338,6 @@ def Prb.n(+p: Prb) -> U32:
   match p:
     case Prb{idx, n, nd, t}: n
 
-def Prb.nd(+p: Prb) -> List<&2, U32>:
-  match p:
-    case Prb{idx, n, nd, t}: nd
-
 def Prb.t(+p: Prb) -> Tr:
   match p:
     case Prb{idx, n, nd, t}: t
@@ -371,9 +345,11 @@ def Prb.t(+p: Prb) -> Tr:
 def Prb.hit(+p: Prb) -> Bool: Bool.not(U32.is_eq(Prb.idx(p), 4294967295))
 
 def cl.probe.at(+i: U32, +ndev: U32, +p: Prb) -> Prb:
-  Prb{Bool.pick(U32, Prb.hit(p), Prb.idx(p), Bool.pick(U32, Bool.not(U32.is_zero(ndev)), i, 4294967295)),
-      Bool.pick(U32, Prb.hit(p), Prb.n(p), ndev), Prb.nd(p),
-      Tr.emit(2, U32.show(ndev), Prb.t(p))}
+  match p:
+    case Prb{_idx, _n, nd, _t}:
+      Prb{Bool.pick(U32, Prb.hit(p), Prb.idx(p), Bool.pick(U32, Bool.not(U32.is_zero(ndev)), i, 4294967295)),
+          Bool.pick(U32, Prb.hit(p), Prb.n(p), ndev), nd,
+          Tr.emit(2, U32.show(ndev), Prb.t(p))}
 
 def cl.probe.go(xs: List<&2, U32>, +nd: List<&2, U32>, +i: U32, +p: Prb) -> Prb:
   match xs:
@@ -385,10 +361,11 @@ def cl.probe.go(xs: List<&2, U32>, +nd: List<&2, U32>, +i: U32, +p: Prb) -> Prb:
 
 # cl:95 -- `check(cl.clGetPlatformIDs(0, None, num_platforms := c_uint32()))`.
 def cl.probe_init(+p: Prb, +t: Tr) -> Prb:
-  +t2 = Tr.emit(18, U32.show((2)), (Tr.emit(18, U32.show((2)), (t))))
-  +p2 = cl.probe.go(cl_types(), Prb.nd(p), 0, Prb{4294967295, 0, Prb.nd(p), t2})
-  Prb{Prb.idx(p2), Prb.n(p2), Prb.nd(p), Tr.emit(2, U32.show(Prb.n((p2))), (Prb.t(p2)))}
-
+  match p:
+    case Prb{_idx, _n, nd, _t}:
+      +t2 = Tr.emit(18, U32.show((2)), (Tr.emit(18, U32.show((2)), (t))))
+      +p2 = cl.probe.go(cl_types(), nd, 0, Prb{4294967295, 0, nd, t2})
+      Prb{Prb.idx(p2), Prb.n(p2), nd, Tr.emit(2, U32.show(Prb.n((p2))), (Prb.t(p2)))}
 
 def cl.ext_join(+exts: List<&2, String>) -> String: String.join(exts, ",")
 
@@ -671,9 +648,11 @@ def copy.copyout(nbytes: U32, +t: Tr) -> Tr: cl.sync(Tr.emit(26, U32.show(nbytes
 def timing.ratio(osx: Bool) -> F32: Bool.pick(F32, osx, 41.666666666666664, 1.0)
 
 def arg.str(+a: Arg) -> String:
-  String.concat([U32.show(Arg.i(a)), ":", U32.show(Arg.slot(a)), ":",
-                 U32.show(Arg.kind(a)), ":", U32.show(Arg.size(a)), ":",
-                 U32.show(Arg.off(a))])
+  match a:
+    case Arg{i, slot, _kind, size, off}:
+      String.concat([U32.show(i), ":", U32.show(slot), ":",
+                     U32.show(Arg.kind(a)), ":", U32.show(size), ":",
+                     U32.show(off)])
 
 def arg.strs.go(xs: List<&2, Arg>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -701,3 +680,4 @@ def ssh(xs: List<&2, String>, +sep: String, +acc: List<&2, String>) -> List<&2, 
 def srowlist(nm: String, xs: List<&2, String>) -> IO(Unit):
   IO.print(String.concat([nm, "=", String.join(ssh(xs, ",", Nil{}), ",")]))
 def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
+

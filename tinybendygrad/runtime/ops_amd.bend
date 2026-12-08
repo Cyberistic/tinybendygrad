@@ -54,7 +54,6 @@ type Dev is Data:
       se_cnt: U32, cu_cnt: U32, waves_per_cu: U32, wave_cnt: U32,
       max_copy_size: U32, is_aql: Bool, ver: U32, sdma: U32, t: Tr}
 
-
 def Tr.of() -> Tr: Tr{Nil{}, 0, False{}, 0, 0}
 
 def Tr.calls(t: Tr) -> List<&2, T.Call>:
@@ -98,11 +97,7 @@ def Tr.refuse(t: Tr) -> Tr:
   match t:
     case Tr{calls, next, refused, nth, at}: Tr.refuse.go(refused, nth, at)
 
-
-
-
 def Tr.seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
-
 
 def Tr.seq(t: Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(Tr.calls(t), pat)
 
@@ -186,9 +181,6 @@ def pkt.sh_tail(n: Nat, acc: List<&2, E>) -> List<&2, E>:
     case 0n: acc
     case 1n+m: pkt.sh_tail(m, List.append(&2, E, acc, [E{0, 8}]))
 
-
-def Pd.of() -> Pd: Pd{0, 0, 0, 0, 0, False{}, 0, 0, 0, 0, 0}
-
 def Pd.desc_off(x: Pd) -> U32:
   match x:
     case Pd{desc_off, entry_off, rsrc1, rsrc2, rsrc3, wave32, priv, grp, kaseg, edp, epsgpr}: desc_off
@@ -253,7 +245,6 @@ def pd.wave32_of(kp: U32) -> Bool:
 
 def pd.edp_of(kp: U32) -> U32: U32.and(kp, U32.shln(1, U32.to_nat(1)))
 def pd.epsgpr_of(kp: U32) -> U32: U32.and(kp, U32.shln(1, U32.to_nat(0)))
-
 
 type CKey is Data:
   CKey{lib: U32, ndev: U32}
@@ -412,7 +403,6 @@ def Mk.sm(m: Mk) -> U32:
 def sq_lo(+m: Mk) -> U32: U32.and(Mk.cm(m), Mk.sm(m))
 def sq_hi(+m: Mk) -> U32: U32.shln(U32.and(U32.shln(Mk.cm(m), 16n), Mk.sm(m)), 16n)
 
-
 def CALL_SELECT() -> U32: 0
 def CALL_OPEN() -> U32: 1
 def CALL_IMPORT() -> U32: 5
@@ -435,3 +425,4 @@ def dev.imports(t: Tr) -> Tr: dev.imports.go(U32.to_nat(6), 0, t)
 def dev.tail(t: Tr, ring: U32, gart: U32) -> Tr:
   Tr.emit(8, 0, Tr.emit(CALL_ALLOC(), gart,
     Tr.emit(CALL_ALLOC(), ring, Tr.emit(6, 0, t))))
+

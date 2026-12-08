@@ -1,32 +1,23 @@
 
-
 #      the ring at `entryOff` but tinygrad/runtime/support/nv/ip.py:48 measures the wrap against `queue_mv`,
 
-
-
-
 # tinygrad/runtime/support/nv/ip.py:1-661 (the whole file)
-
 
 import Base
 
 type Cn is Data:
   Cn{name: String, v: U32}
 
-
 def Cn.of(n: String, v: U32) -> Cn:
   Cn{n, v}
-
 
 def Cn.name(c: Cn) -> String:
   match c:
     case Cn{+name, v}: name
 
-
 def Cn.v(c: Cn) -> U32:
   match c:
     case Cn{name, +v}: v
-
 
 def cn_table() -> List<&2, Cn>:
   List.concat(&2, Cn, [
@@ -71,46 +62,35 @@ def cn_table() -> List<&2, Cn>:
 type St is Data:
   St{nm: String, nf: U32, size: U32, fields: String}
 
-
 def St.nm(s: St) -> String:
   match s:
     case St{+nm, nf, size, fields}: nm
-
 
 def St.fields(s: St) -> String:
   match s:
     case St{nm, nf, size, +fields}: fields
 
-
 def St.nf(s: St) -> U32:
   match s:
     case St{nm, +nf, size, fields}: nf
-
 
 def St.size(s: St) -> U32:
   match s:
     case St{nm, nf, +size, fields}: size
 
-
-
-
 type Ce is Data:
   Ce{id: U32, name: String}
 
-
 def Ce.of(i: U32, n: String) -> Ce:
   Ce{i, n}
-
 
 def Ce.id(c: Ce) -> U32:
   match c:
     case Ce{+id, name}: id
 
-
 def Ce.name(c: Ce) -> String:
   match c:
     case Ce{id, +name}: name
-
 
 def d_fns() -> List<&2, Ce>:
   List.concat(&2, Ce, [
@@ -316,7 +296,6 @@ def d_events() -> List<&2, Ce>:
     "NV_VGPU_MSG_EVENT_RECOVERY_ACTION"), Ce.of(4131, "NV_VGPU_MSG_EVENT_NUM_EVENTS")],
   ])
 
-
 def st_field_list() -> List<&2, St>:
   List.concat(&2, St, [
     [St{"msgqTxHeader", 8, 32, "version@0:4,size@4:4,msgSize@8:4,msgCount@12:4,writePtr@16:4,flags@20:4,rxHdrOff@24:4,entryOff@28:4"}, St{"rpc_message_header_v", 8, 32, "header_version@0:4,signature@4:4,length@8:4,function@12:4,rpc_result@16:4,rpc_result_private@20:4,sequence@24:4,u@28:4"}, St{"GSP_MSG_QUEUE_ELEMENT", 6, 48, "authTagBuffer@0:16,aadBuffer@16:16,checkSum@32:4,seqNum@36:4,elemCount@40:4,padding@44:4"}], [St{"BIT_HEADER_V1_00", 7, 12, "Id@0:2,Signature@2:4,BCD_Version@6:2,HeaderSize@8:1,TokenSize@9:1,TokenEntries@10:1,HeaderChksum@11:1"},
@@ -344,9 +323,7 @@ def st_field_list() -> List<&2, St>:
     St{"PACKED_REGISTRY_ENTRY", 4, 16, "nameOffset@0:4,type@4:1,data@8:4,length@12:4"}, St{"rpc_run_cpu_sequencer_v17_00", 4, 40, "bufferSizeDWord@0:4,cmdIndex@4:4,regSaveArea@8:32,commandBuffer@40:0"}],
   ])
 
-
 def bump(hit: Bool, +n: U32) -> U32: Bool.pick(U32, hit, U32.inc(n), n)
-
 
 # THE FIRST-WINS LOOKUP. `List.find` takes its predicate as a COMPTIME argument,
 # so a predicate closed over a runtime name cannot be one; these walk instead.
@@ -389,7 +366,6 @@ def ce_name(xs: List<&2, Ce>, id: U32) -> String:
 def ce_has(xs: List<&2, Ce>, id: U32) -> Bool:
   Maybe.is_some(&2, Ce, ce_find.go(xs, id))
 
-
 def nib(c: U32) -> String:
   match c:
     case 0: "0"
@@ -410,12 +386,10 @@ def nib(c: U32) -> String:
     case 15: "f"
     case _: "?"
 
-
 def hex8.strip(+s: String, +n: U32) -> String:
   Bool.pick(String, U32.is_gt(n, 4095), s,
     Bool.pick(String, U32.is_gt(n, 255), String.drop(s, 1n),
       Bool.pick(String, U32.is_gt(n, 15), String.drop(s, 2n), String.drop(s, 3n))))
-
 
 def hex8(+n: U32) -> String:
   hex8.strip(String.join([nib(U32.and(U32.shrn(n, 12n), 15)),
@@ -423,10 +397,8 @@ def hex8(+n: U32) -> String:
                           nib(U32.and(U32.shrn(n, 4n), 15)),
                           nib(U32.and(n, 15))], ""), n)
 
-
 def rpc_arm(+f: U32) -> U32:
   Bool.pick(U32, ce_has(d_fns(), f), 1, Bool.pick(U32, ce_has(d_events(), f), 2, 3))
-
 
 def rpc_label.go(a: U32, f: U32) -> String:
   match a:
@@ -435,5 +407,5 @@ def rpc_label.go(a: U32, f: U32) -> String:
     case 1: ce_name(d_fns(), f)
     case _: String.concat(["ev:", hex8(f)])
 
-
 def rpc_label(+f: U32) -> String: rpc_label.go(rpc_arm(f), f)
+

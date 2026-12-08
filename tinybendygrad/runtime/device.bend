@@ -107,7 +107,6 @@ def lt_hit(on: U32, +h: DC.Hit, +u: U32, +ar: O.Arena, +rs: List<&2, LateRep>, f
     case 1: lt_take(h, u, rs, fx)
     case _: lt_keep(u, ar, rs, fired, fx)
 
-
 # `pm_split_ends` -- linearizer.py:88-99, and it is the SECOND half of upstream's
 def se_rev.go(+xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
@@ -386,7 +385,6 @@ def body_kus(+ar: O.Arena, +k: U32) -> (O.Arena & List<&2, C.KU>):
   +lin = LIN.linearize(a2, lst, vms(a2, lst), b2)
   (a2, KC.kuconv.convert(F.folded(a2), lin))
 
-
 def body_is_sink(+ar: O.Arena, +k: U32) -> Bool:
   O.eq_op(O.Node.op(O.Arena.node(ar, SCH.sc_src0(ar, k))), O.OpsSINK{})
 
@@ -408,10 +406,6 @@ def kern_pick.go(+ar: O.Arena, +xs: List<&2, U32>, acc: U32) -> U32:
 # argument it packs (`ops_cpu.py:51, :61`), and those sizes are a property of the kernel's
 type Kernel is Data:
   Kernel{src: String, sizes: String}
-
-def Kernel.src(k: Kernel) -> String:
-  match k:
-    case Kernel{src, sizes}: src
 
 def Kernel.sizes(k: Kernel) -> String:
   match k:
@@ -495,5 +489,7 @@ def run_kernel.exec(m: Result<&1, &1, U32 & String, String>, +k: Kernel,
     case Fail{(code, msg)}: IO.pure(Result<&1, &1, U32 & String, String>, Fail{(code, msg)})
 
 def run_kernel(+k: Kernel, bufs: String, cc: String, arch: String) -> IO(Result<&1, &1, U32 & String, String>):
-  IO.bind(Result<&1, &1, U32 & String, String>, Result<&1, &1, U32 & String, String>,
-    CPU.Cpu.compile(Kernel.src(k), CPU.cpu.cc_argv_str(cc, CPU.cpu.arch_of(arch))), m => run_kernel.exec(m, k, bufs))
+  match k:
+    case Kernel{src, _sizes}:
+      IO.bind(Result<&1, &1, U32 & String, String>, Result<&1, &1, U32 & String, String>,
+        CPU.Cpu.compile(src, CPU.cpu.cc_argv_str(cc, CPU.cpu.arch_of(arch))), m => run_kernel.exec(m, k, bufs))

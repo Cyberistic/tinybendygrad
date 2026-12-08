@@ -50,7 +50,6 @@ def Elem.off_none(+e: Elem) -> Bool:
     case Rf{b, o, n}: n
     case _: False{}
 
-
 def is_hspace(+c: U32) -> Bool:
   Bool.or(U32.is_eq(c, 32), Bool.or(U32.is_eq(c, 9), U32.is_eq(c, 13)))
 
@@ -386,10 +385,6 @@ def Uop.run1(+u: Uop) -> Uop: Uop.run2(u, Uop.run_of(u))
 type Buf is Data:
   Buf{base: U32, w: U32, e: U32, dt: S.Dt}
 
-def Buf.base(+f: Buf) -> U32:
-  match f:
-    case Buf{base, w, e, dt}: base
-
 def Buf.w(+f: Buf) -> U32:
   match f:
     case Buf{base, w, e, dt}: w
@@ -407,7 +402,6 @@ def Buf.at(fs: List<&2, Buf>, +b: U32) -> Buf:
 
 def Buf.make(+dt: S.Dt, +n: U32) -> Buf:
   Buf{0, S.Dt.itemsize(dt), U32.div(n, S.Dt.itemsize(dt)), dt}
-
 
 def Elem.is_true(+e: Elem) -> Bool: Bool.and(Elem.is_scalar(e), U32.is_ne(Elem.bits(e), 0))
 
@@ -479,15 +473,6 @@ def Arg.kind(+g: Arg) -> U32:
   match g:
     case Arg{kind, x, y}: kind
 
-def Arg.x(+g: Arg) -> U32:
-  match g:
-    case Arg{kind, x, y}: x
-
-def Arg.y(+g: Arg) -> U32:
-  match g:
-    case Arg{kind, x, y}: y
-
-
 type Build is Data:
   Build{us: List<&2, Uop>, sp: List<&2, Buf>, ss: List<&2, Buf>, bp: List<&2, U32>,
         nu: U32, nb: U32, nbp: U32, sbn: U32, pn: U32, slot: U32, ok: Bool}
@@ -495,26 +480,6 @@ type Build is Data:
 type Load is Data:
   Load{us: List<&2, Uop>, fs: List<&2, Buf>, ms: List<&2, List<&2, U32>>,
        n: U32, nb: U32}
-
-def Load.us(+l: Load) -> List<&2, Uop>:
-  match l:
-    case Load{us, fs, ms, n, nb}: us
-
-def Load.fs(+l: Load) -> List<&2, Buf>:
-  match l:
-    case Load{us, fs, ms, n, nb}: fs
-
-def Load.ms(+l: Load) -> List<&2, List<&2, U32>>:
-  match l:
-    case Load{us, fs, ms, n, nb}: ms
-
-def Load.n(+l: Load) -> U32:
-  match l:
-    case Load{us, fs, ms, n, nb}: n
-
-def Load.nb(+l: Load) -> U32:
-  match l:
-    case Load{us, fs, ms, n, nb}: nb
 
 def Prog.bases.next(+f: Buf, +at: U32) -> U32: U32.add(at, U32.mul(Buf.w(f), Buf.e(f)))
 
@@ -621,7 +586,6 @@ def Prog.hdr.put(+b: Build, +named: Bool, +some: Bool, +nu: U32, +nb: U32) -> Bu
   Build{Build.us(b), Build.sp(b), Build.ss(b), Build.bp(b), nu, nb, Build.nbp(b), Build.sbn(b), Build.pn(b), Build.slot(b),
         Bool.and(Build.ok(b), Bool.and(named, some))}
 
-
 def Prog.hdr.of(+ws: List<&2, String>, +b: Build) -> Build:
   Prog.hdr.put(b, String.eq(w(ws, 0n), "bendexec1"), U32.is_gt(num_of(num(w(ws, 1n))), 0),
     num_of(num(w(ws, 1n))), num_of(num(w(ws, 2n))))
@@ -699,7 +663,6 @@ def Prog.hex.of(+ws: List<&2, String>, +b: Build) -> Build:
     Prog.hex.go(cs, 0, True{}, Nil{})))
 
 def Prog.hex(l: String, +b: Build) -> Build: Prog.hex.of(words(l), b)
-
 
 def Arg.put(+k: U32, m: Maybe<&2, U32>) -> Maybe<&2, Arg>:
   match m:
@@ -803,8 +766,10 @@ def bs(b: Bool) -> String:
 
 # with scale 1 (ops_python.py:121) and `k:idx:0` is the ALU arm (:114), and both
 def Uop.of.arg3(+u: Uop, +g: Arg) -> Uop:
-  Bool.pick(Uop, Bool.and(O.op_in([O.OpsINDEX{}, O.OpsSHRINK{}], Uop.op((u))), U32.is_eq(Arg.kind(g), 0)),
-    Uop.ak(u, 8, 1, 0), Uop.ak(u, Arg.kind(g), Arg.x(g), Arg.y(g)))
+  match g:
+    case Arg{_kind, x, y}:
+      Bool.pick(Uop, Bool.and(O.op_in([O.OpsINDEX{}, O.OpsSHRINK{}], Uop.op((u))), U32.is_eq(Arg.kind(g), 0)),
+        Uop.ak(u, 8, 1, 0), Uop.ak(u, Arg.kind(g), x, y))
 
 # `+g` because the arm reads all THREE fields: a plain pattern binding is affine.
 def Uop.of.arg2(+u: Uop, m: Maybe<&2, Arg>) -> Uop:
@@ -896,37 +861,15 @@ type Prog is Data:
 type Args is Data:
   Args{path: String, gx: U32, gy: U32, gz: U32, vals: List<&2, U32>, ok: Bool}
 
-def Args.path(+a: Args) -> String:
-  match a:
-    case Args{path, gx, gy, gz, vals, ok}: path
-
-def Args.gx(+a: Args) -> U32:
-  match a:
-    case Args{path, gx, gy, gz, vals, ok}: gx
-
-def Args.gy(+a: Args) -> U32:
-  match a:
-    case Args{path, gx, gy, gz, vals, ok}: gy
-
-def Args.gz(+a: Args) -> U32:
-  match a:
-    case Args{path, gx, gy, gz, vals, ok}: gz
-
-def Args.vals(+a: Args) -> List<&2, U32>:
-  match a:
-    case Args{path, gx, gy, gz, vals, ok}: vals
-
-def Args.ok(+a: Args) -> Bool:
-  match a:
-    case Args{path, gx, gy, gz, vals, ok}: ok
-
 def Args.at(+h: String, +k: U32, +a: Args) -> Args:
-  Bool.pick(Args, U32.is_eq(k, 1), Args{h, Args.gx(a), Args.gy(a), Args.gz(a), Args.vals(a), Args.ok(a)},
-    Bool.pick(Args, U32.is_eq(k, 0), a,
-      Bool.pick(Args, U32.is_eq(k, 2), Args{Args.path(a), num_of(num(h)), Args.gy(a), Args.gz(a), Args.vals(a), Args.ok(a)},
-        Bool.pick(Args, U32.is_eq(k, 3), Args{Args.path(a), Args.gx(a), num_of(num(h)), Args.gz(a), Args.vals(a), Args.ok(a)},
-          Bool.pick(Args, U32.is_eq(k, 4), Args{Args.path(a), Args.gx(a), Args.gy(a), num_of(num(h)), Args.vals(a), Args.ok(a)},
-            Args{Args.path(a), Args.gx(a), Args.gy(a), Args.gz(a), List.append(&2, U32, Args.vals(a), [num_of(num(h))]), Args.ok(a)})))))
+  match a:
+    case Args{path, gx, gy, gz, vals, ok}:
+      Bool.pick(Args, U32.is_eq(k, 1), Args{h, gx, gy, gz, vals, ok},
+        Bool.pick(Args, U32.is_eq(k, 0), a,
+          Bool.pick(Args, U32.is_eq(k, 2), Args{path, num_of(num(h)), gy, gz, vals, ok},
+            Bool.pick(Args, U32.is_eq(k, 3), Args{path, gx, num_of(num(h)), gz, vals, ok},
+              Bool.pick(Args, U32.is_eq(k, 4), Args{path, gx, gy, num_of(num(h)), vals, ok},
+                Args{path, gx, gy, gz, List.append(&2, U32, vals, [num_of(num(h))]), ok})))))
 
 def Args.go(as: List<String>, +k: U32, +a: Args) -> Maybe<&2, Args>:
   match as:
@@ -942,29 +885,21 @@ def Prog.gd(+p: Prog) -> Gd:
     case Prog{st, gd, ms, mk, pc, bad, dead, un}: gd
 
 def Prog.us(+p: Prog) -> List<&2, Uop>: St.us(Prog.st(p))
-def Prog.ms(+p: Prog) -> List<&2, List<&2, U32>>:
-  match p:
-    case Prog{st, gd, ms, mk, pc, bad, dead, un}: ms
 def Prog.mk(+p: Prog) -> List<&2, Bool>:
   match p:
     case Prog{st, gd, ms, mk, pc, bad, dead, un}: mk
-def Prog.pc(+p: Prog) -> U32:
-  match p:
-    case Prog{st, gd, ms, mk, pc, bad, dead, un}: pc
 def Prog.gz(+p: Prog) -> U32: Gd.gz(Prog.gd(p))
 def Prog.bad(+p: Prog) -> Bool:
   match p:
     case Prog{st, gd, ms, mk, pc, bad, dead, un}: bad
-def Prog.dead(+p: Prog) -> Bool:
-  match p:
-    case Prog{st, gd, ms, mk, pc, bad, dead, un}: dead
-def Prog.un(+p: Prog) -> List<&2, Uop>:
-  match p:
-    case Prog{st, gd, ms, mk, pc, bad, dead, un}: un
 def Prog.of(+args: Args, +ld: Load) -> Prog & Array<Elem>:
-  (Prog{St{Load.us(ld), Load.fs(ld), Args.vals(args), Load.n(ld),
-          Args.gx(args), Args.gy(args), Args.gz(args)}, Gd{3, 0, 0, 0}, Load.ms(ld), Nil{}, 0,
-     False{}, False{}, Load.us(ld)}, Array.new(Elem, 10n, Sc{0, S.int32()}))
+  match args:
+    case Args{_path, gx, gy, gz, vals, _ok}:
+    match ld:
+      case Load{us, fs, ms, n, _nb}:
+        (Prog{St{us, fs, vals, n,
+                gx, gy, gz}, Gd{3, 0, 0, 0}, ms, Nil{}, 0,
+           False{}, False{}, us}, Array.new(Elem, 10n, Sc{0, S.int32()}))
 
 def Prog.at(+p: Prog, +pc: U32) -> Prog:
   match p:
@@ -992,18 +927,21 @@ def Prog.mk1(p: Prog, mk: List<&2, Bool>) -> Prog:
       Prog{st, gd, ms, mk, pc, bad, dead, un}
 
 def Prog.pv1.gd(+st: St, +gd: Gd, +ms: List<&2, List<&2, U32>>, +p: Prog) -> Prog:
-  Prog{st, Gd{U32.add(Gd.pv(gd), 1), Gd.gx(gd), Gd.gy(gd), Gd.gz(gd)}, ms,
-    Prog.mk(p), Prog.pc(p), Prog.bad(p), Prog.dead(p), Prog.un(p)}
+  match p:
+    case Prog{_st, _gd, _ms, _mk, pc, _bad, dead, un}:
+      Prog{st, Gd{U32.add(Gd.pv(gd), 1), Gd.gx(gd), Gd.gy(gd), Gd.gz(gd)}, ms,
+        Prog.mk(p), pc, Prog.bad(p), dead, un}
 
 def Prog.pv1(+p: Prog) -> Prog:
-  Prog.pv1.gd(Prog.st(p), Prog.gd(p), Prog.ms(p), p)
+  match p:
+    case Prog{_st, _gd, ms, _mk, _pc, _bad, _dead, _un}:
+      Prog.pv1.gd(Prog.st(p), Prog.gd(p), ms, p)
 
 # `src_dtypes[k]`, which ops_python reads for a LOAD and a STORE
 def Prog.backedge.at(+p: Prog, +u: Uop, +c: Bool) -> Prog:
   match c:
     case True{}: Prog.at(p, Uop.src1(u))
     case False{}: Prog.next(p)
-
 
 def Prog.backedge.r(+p: Prog, +u: Uop, av: Array<Elem> & Bool) -> Prog & Array<Elem>:
   match av:
@@ -1023,7 +961,6 @@ def Prog.loop.go(us: List<&2, Uop>, +r: U32, +hit: U32, +i: U32) -> U32:
 def Prog.put(+p: Prog, a: Array<Elem>, +u: Uop, +e: Elem) -> Prog & Array<Elem>:
   Prog.vput(p, a, Uop.slot(u), e)
 
-
 # THE VISITED FLAG of a RANGE, in the slot after its counter (see Uop.run_of.op)
 def Prog.flag.put(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   (p, Val.put(a, U32.add(Uop.slot(u), 1), elem_of(1, Uop.dt(u))))
@@ -1037,7 +974,6 @@ def Prog.rng.nxt.by(+c: U32, seen: Bool) -> U32:
 def Prog.rng.del(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   (p, Val.put(Val.put(a, Uop.slot(u), elem_of(0, Uop.dt(u))),
     U32.add(Uop.slot(u), 1), elem_of(0, Uop.dt(u))))
-
 
 def Prog.rng.over.x(+at: U32, av: Prog & Array<Elem>) -> Prog & Array<Elem>:
   match av:
@@ -1053,9 +989,11 @@ def Prog.rng.put.by(+p: Prog, a: Array<Elem>, +u: Uop, seen: Bool, +nxt: U32) ->
     case False{}: Prog.rng.put.n(p, u, Prog.flag.put(p, a, u))
 
 def Prog.rng.over(+p: Prog, a: Array<Elem>, +u: Uop, +over: Bool, +seen: Bool, +nxt: U32) -> Prog & Array<Elem>:
-  match over:
-    case True{}: Prog.rng.over.x(U32.add(Prog.loop.go(Prog.us((p)), (Prog.pc(p)), 0, 0), 1), Prog.rng.del(p, a, u))
-    case False{}: Prog.rng.put.by(p, a, u, seen, nxt)
+  match p:
+    case Prog{_st, _gd, _ms, _mk, pc, _bad, _dead, _un}:
+      match over:
+        case True{}: Prog.rng.over.x(U32.add(Prog.loop.go(Prog.us((p)), (pc), 0, 0), 1), Prog.rng.del(p, a, u))
+        case False{}: Prog.rng.put.by(p, a, u, seen, nxt)
 
 def Prog.rng.t3(+p: Prog, +u: Uop, +seen: Bool, +nxt: U32, av: Array<Elem> & U32) -> Prog & Array<Elem>:
   match av:
@@ -1100,7 +1038,6 @@ def Prog.param(+p: Prog, arr: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
 def Prog.idx(+gx: U32, +gy: U32, +gz: U32, +a: U32) -> U32:
   Bool.pick(U32, U32.is_eq(a, 0), gx, Bool.pick(U32, U32.is_eq(a, 1), gy,
     Bool.pick(U32, U32.is_eq(a, 2), gz, 0)))
-
 
 def Prog.special(+p: Prog, arr: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   Prog.put(p, arr, u, elem_of(Prog.idx(Gd.gx(Prog.gd((p))), Gd.gy(Prog.gd((p))), Prog.gz(p), Uop.a(u)), Uop.dt(u)))
@@ -1188,10 +1125,12 @@ def Prog.step.vs.f(+st: St, +gd: Gd, +ms: List<&2, List<&2, U32>>,
   Prog.step.vs.f.go(un, st, gd, ms, mk, pc, bad, dead, oob)
 
 def Prog.stack.by.r(+p: Prog, +u: Uop, av: Array<Elem> & List<&2, Elem>) -> Prog & Array<Elem>:
-  match av:
-    case (a1, es):
-      (Prog.step.vs.f(Prog.st(p), Prog.gd(p), Prog.ms(p), Prog.mk(p), Prog.pc(p), Prog.bad(p),
-        Prog.dead(p), Prog.un(p), False{}), Prog.stack.copy(es, a1, Uop.slot(u), 0n))
+  match p:
+    case Prog{_st, _gd, ms, _mk, pc, _bad, dead, un}:
+      match av:
+        case (a1, es):
+          (Prog.step.vs.f(Prog.st(p), Prog.gd(p), ms, Prog.mk(p), pc, Prog.bad(p),
+            dead, un, False{}), Prog.stack.copy(es, a1, Uop.slot(u), 0n))
 
 def Prog.stack.by(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   Prog.stack.by.r(p, u, Prog.stack.all(Uop.sslot(u), a))
@@ -1232,45 +1171,15 @@ def Prog.word.dt(dt: S.Dt, +word: U32) -> U32:
 type Lb is Data:
   Lb{f: Buf, off: U32, step: U32, dt: S.Dt, alt: Elem, three: Bool, open: Bool, slot: U32}
 
-def Lb.f(+l: Lb) -> Buf:
-  match l:
-    case Lb{f, off, step, dt, alt, three, open, slot}: f
-
-def Lb.off(+l: Lb) -> U32:
-  match l:
-    case Lb{f, off, step, dt, alt, three, open, slot}: off
-
-def Lb.step(+l: Lb) -> U32:
-  match l:
-    case Lb{f, off, step, dt, alt, three, open, slot}: step
-
-def Lb.dt(+l: Lb) -> S.Dt:
-  match l:
-    case Lb{f, off, step, dt, alt, three, open, slot}: dt
-
-def Lb.alt(+l: Lb) -> Elem:
-  match l:
-    case Lb{f, off, step, dt, alt, three, open, slot}: alt
-
-def Lb.three(+l: Lb) -> Bool:
-  match l:
-    case Lb{f, off, step, dt, alt, three, open, slot}: three
-
-def Lb.open(+l: Lb) -> Bool:
-  match l:
-    case Lb{f, off, step, dt, alt, three, open, slot}: open
-
-def Lb.slot(+l: Lb) -> U32:
-  match l:
-    case Lb{f, off, step, dt, alt, three, open, slot}: slot
-
 # the buffer only when the gate is open (ops_python.py:26) and takes `alt` when
 # `_load`/`_store` (ops_python.py:20,32). When the buffer's storage word is
 def lane_bytes(dt: S.Dt, +w: U32) -> U32:
   U32.mul(w, U32.max(1, U32.div(S.Dt.itemsize(dt), w)))
 
 def Prog.ld.msat(+ms: List<&2, List<&2, U32>>, +f: Buf, +i: U32, +dt: S.Dt, inb: Bool) -> U32:
-  Bool.pick(U32, inb, Prog.word.dt(dt, Mem.ld(ms, U32.add(Buf.base(f), U32.mul(i, Buf.w(f))), lane_bytes(dt, Buf.w(f)))), 0)
+  match f:
+    case Buf{base, _w, _e, _dt}:
+      Bool.pick(U32, inb, Prog.word.dt(dt, Mem.ld(ms, U32.add(base, U32.mul(i, Buf.w(f))), lane_bytes(dt, Buf.w(f)))), 0)
 
 def Prog.ld.wf(+f: Buf, +off: U32, +dt: S.Dt, +step: U32, +ms: List<&2, List<&2, U32>>, +j: U32) -> Elem:
   +at = U32.add(off, U32.mul(j, step))
@@ -1290,9 +1199,10 @@ def Prog.ld.at(+n: Nat, +f: Buf, +off: U32, +dt: S.Dt, +step: U32, +three: Bool,
 
 # ONE destructure per LOAD, which is what the lane loop used to do per lane.
 def Prog.ldator(+l: Lb, +ms: List<&2, List<&2, U32>>, +nrun: U32, a: Array<Elem>) -> Array<Elem>:
-  Prog.ld.at(U32.to_nat(nrun), Lb.f(l), Lb.off(l), Lb.dt(l), Lb.step(l),
-    Lb.three(l), Lb.alt(l), Lb.open(l), Lb.slot(l), ms, 0, a)
-
+  match l:
+    case Lb{f, off, step, dt, alt, three, open, slot}:
+      Prog.ld.at(U32.to_nat(nrun), f, off, dt, step,
+        three, alt, open, slot, ms, 0, a)
 
 def Prog.open.f(+mk: List<&2, Bool>) -> Bool:
   Maybe.default(&2, Bool, List.get(&2, Bool, mk, 0n), True{})
@@ -1343,22 +1253,6 @@ def Prog.store.go(ms: List<&2, List<&2, U32>>, done: List<&2, List<&2, U32>>,
 type Sb is Data:
   Sb{w: U32, dt: S.Dt, e: U32, base: U32, off: U32, step: U32, slot: U32, open: Bool}
 
-def Sb.w(+s: Sb) -> U32:
-  match s:
-    case Sb{w, dt, e, base, off, step, slot, open}: w
-
-def Sb.dt(+s: Sb) -> S.Dt:
-  match s:
-    case Sb{w, dt, e, base, off, step, slot, open}: dt
-
-def Sb.e(+s: Sb) -> U32:
-  match s:
-    case Sb{w, dt, e, base, off, step, slot, open}: e
-
-def Sb.base(+s: Sb) -> U32:
-  match s:
-    case Sb{w, dt, e, base, off, step, slot, open}: base
-
 def Sb.off(+s: Sb) -> U32:
   match s:
     case Sb{w, dt, e, base, off, step, slot, open}: off
@@ -1371,18 +1265,18 @@ def Sb.slot(+s: Sb) -> U32:
   match s:
     case Sb{w, dt, e, base, off, step, slot, open}: slot
 
-def Sb.open(+s: Sb) -> Bool:
-  match s:
-    case Sb{w, dt, e, base, off, step, slot, open}: open
-
 def Sb.at(+s: Sb, +j: U32) -> U32:
-  U32.add(Sb.base(s), U32.mul(U32.add(Sb.off(s), U32.mul(j, Sb.step(s))), Sb.w(s)))
+  match s:
+    case Sb{w, _dt, _e, base, _off, _step, _slot, _open}:
+      U32.add(base, U32.mul(U32.add(Sb.off(s), U32.mul(j, Sb.step(s))), w))
 
 def Sb.i(+s: Sb, +j: U32) -> U32: U32.add(Sb.off(s), U32.mul(j, Sb.step(s)))
 
 def Prog.store.sb.f.mk(+f: Buf, +s0: Elem, +us: List<&2, Uop>, +mk: List<&2, Bool>, +u: Uop) -> Sb:
-  Sb{Buf.w(f), Buf.dt(f), Buf.e(f), Buf.base(f), Elem.off(s0),
-    Prog.lane.of(f, Uop.dt(Uop.at((us), Uop.nth(Uop.srcs((u)), (1n))))), Uop.nth(Uop.sslot((u)), (1n)), Prog.open.f(mk)}
+  match f:
+    case Buf{base, _w, _e, _dt}:
+      Sb{Buf.w(f), Buf.dt(f), Buf.e(f), base, Elem.off(s0),
+        Prog.lane.of(f, Uop.dt(Uop.at((us), Uop.nth(Uop.srcs((u)), (1n))))), Uop.nth(Uop.sslot((u)), (1n)), Prog.open.f(mk)}
 
 def Prog.store.sb.f.s0(+s0: Elem, +fs: List<&2, Buf>, +us: List<&2, Uop>, +mk: List<&2, Bool>,
   +u: Uop) -> Sb:
@@ -1418,15 +1312,21 @@ def wide_bits.go(f: Nat, +dt: S.Dt, +v: U32, +sh: Nat, acc: U32) -> U32:
         U32.or(acc, U32.shln(Prog.word.dt(dt, U32.and(U32.shrn(v, sh), 255)), sh)))
 
 def Prog.store.bits(+s: Sb, +e: Elem) -> U32:
-  Bool.pick(U32, U32.is_lt(Sb.w(s), S.Dt.itemsize(Elem.dt(e))),
-    wide_bits.go((U32.to_nat(S.Dt.itemsize(Elem.dt(e)))), (Sb.dt(s)), (Elem.bits(e)), 0n, 0),
-    Elem.bits(Prog.cast.dt(Sb.dt(s), Elem.dt(e), e)))
+  match s:
+    case Sb{w, dt, _e, _base, _off, _step, _slot, _open}:
+      Bool.pick(U32, U32.is_lt(w, S.Dt.itemsize(Elem.dt(e))),
+        wide_bits.go((U32.to_nat(S.Dt.itemsize(Elem.dt(e)))), (dt), (Elem.bits(e)), 0n, 0),
+        Elem.bits(Prog.cast.dt(dt, Elem.dt(e), e)))
 
 def Prog.store.lane.at(+ms: List<&2, List<&2, U32>>, +s: Sb, +j: U32, +e: Elem) -> List<&2, List<&2, U32>>:
-  Mem.st(ms, Sb.at(s, j), lane_bytes(Elem.dt(e), Sb.w(s)), Prog.store.bits(s, e))
+  match s:
+    case Sb{w, _dt, _e, _base, _off, _step, _slot, _open}:
+      Mem.st(ms, Sb.at(s, j), lane_bytes(Elem.dt(e), w), Prog.store.bits(s, e))
 
 def Prog.store.open(+s: Sb, +j: U32) -> Bool:
-  Bool.and(Sb.open(s), U32.is_lt(Sb.i(s, j), Sb.e(s)))
+  match s:
+    case Sb{_w, _dt, e, _base, _off, _step, _slot, open}:
+      Bool.and(open, U32.is_lt(Sb.i(s, j), e))
 
 def Prog.store.lane.s(+ms: List<&2, List<&2, U32>>, +s: Sb, +j: U32,
   av: Array<Elem> & Elem) -> Array<Elem> & List<&2, List<&2, U32>>:
@@ -1447,10 +1347,12 @@ def Prog.store.at(+n: Nat, +s: Sb, +j: U32, +ms: List<&2, List<&2, U32>>,
             Val.at(a1, U32.add(Sb.slot(s), U32.add(j, 1))))
 
 def Prog.store.bind.o(+p: Prog, +ms2: List<&2, List<&2, U32>>, av: Array<Elem> & Bool) -> Prog & Array<Elem>:
-  match av:
-    case (a1, ob):
-      (Prog.step.ms.f(Prog.st(p), Prog.gd(p), ms2, Prog.mk(p), Prog.pc(p), Prog.bad(p),
-        Prog.dead(p), Prog.un(p), Bool.and(Prog.open.f(Prog.mk(p)), ob)), a1)
+  match p:
+    case Prog{_st, _gd, _ms, _mk, pc, _bad, dead, un}:
+      match av:
+        case (a1, ob):
+          (Prog.step.ms.f(Prog.st(p), Prog.gd(p), ms2, Prog.mk(p), pc, Prog.bad(p),
+            dead, un, Bool.and(Prog.open.f(Prog.mk(p)), ob)), a1)
 
 def Prog.store.bind.m(+p: Prog, +s: Sb, +u: Uop,
   av: Array<Elem> & List<&2, List<&2, U32>>) -> Prog & Array<Elem>:
@@ -1459,10 +1361,12 @@ def Prog.store.bind.m(+p: Prog, +s: Sb, +u: Uop,
       Prog.store.bind.o(p, ms2, Prog.oob.f(a1, St.fs(Prog.st(p)), Uop.run(u), Uop.sslot(u)))
 
 def Prog.store.bind.s(+p: Prog, +u: Uop, av: Array<Elem> & Sb) -> Prog & Array<Elem>:
-  match av:
-    case (a1, +sb):
-      Prog.store.bind.m(p, sb, u,
-        Prog.store.at(U32.to_nat(Uop.run(u)), sb, 0, Prog.ms(p), Val.at(a1, Sb.slot(sb))))
+  match p:
+    case Prog{_st, _gd, ms, _mk, _pc, _bad, _dead, _un}:
+      match av:
+        case (a1, +sb):
+          Prog.store.bind.m(p, sb, u,
+            Prog.store.at(U32.to_nat(Uop.run(u)), sb, 0, ms, Val.at(a1, Sb.slot(sb))))
 
 def Prog.store.bind(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   Prog.store.bind.s(p, u, Prog.store.sb.f(St.fs(Prog.st(p)), a, St.us(Prog.st(p)), Prog.mk(p), u))
@@ -1523,10 +1427,12 @@ def Prog.alu(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
       Prog.alu.at(p, a, op, dt, sslot, slot, U32.from_nat(List.length(&2, U32, srcs)))
 
 def Prog.ld1.e(+p: Prog, +hap: Bool, av: Array<Elem> & Bool) -> Prog & Array<Elem>:
-  match av:
-    case (a1, ob):
-      (Prog.step.vs.f(Prog.st(p), Prog.gd(p), Prog.ms(p), Prog.mk(p), Prog.pc(p), Prog.bad(p),
-        Prog.dead(p), Prog.un(p), Bool.and(hap, ob)), a1)
+  match p:
+    case Prog{_st, _gd, ms, _mk, pc, _bad, dead, un}:
+      match av:
+        case (a1, ob):
+          (Prog.step.vs.f(Prog.st(p), Prog.gd(p), ms, Prog.mk(p), pc, Prog.bad(p),
+            dead, un, Bool.and(hap, ob)), a1)
 
 def Prog.ld1.d(+p: Prog, +u: Uop, +hap: Bool, a: Array<Elem>) -> Prog & Array<Elem>:
   Prog.ld1.e(p, hap, Prog.oob.f(a, St.fs(Prog.st(p)), Uop.run(u), Uop.sslot(u)))
@@ -1538,10 +1444,12 @@ def Prog.ld1.c(+p: Prog, +u: Uop, +three: Bool, +sslot: List<&2, U32>,
 
 def Prog.ld1.b(+p: Prog, +u: Uop, +three: Bool, +sslot: List<&2, U32>,
   av: Array<Elem> & Lb) -> Prog & Array<Elem>:
-  match av:
-    case (a1, l):
-      Prog.ld1.c(p, u, three, sslot,
-        Prog.ld.happens.f.q((three), Val.at((Prog.ldator(l, Prog.ms(p), Uop.run(u), a1)), Uop.nth((sslot), 2n))))
+  match p:
+    case Prog{_st, _gd, ms, _mk, _pc, _bad, _dead, _un}:
+      match av:
+        case (a1, l):
+          Prog.ld1.c(p, u, three, sslot,
+            Prog.ld.happens.f.q((three), Val.at((Prog.ldator(l, ms, Uop.run(u), a1)), Uop.nth((sslot), 2n))))
 
 def Prog.ld1.go(+p: Prog, a: Array<Elem>, +u: Uop, +three: Bool, +sslot: List<&2, U32>) -> Prog & Array<Elem>:
   Prog.ld1.b(p, u, three, sslot,
@@ -1579,7 +1487,9 @@ def Prog.dispatch(+p: Prog, a: Array<Elem>, +u: Uop, op: O.Op) -> Prog & Array<E
 def FUEL() -> Nat: 4000000n
 
 def Prog.die(+pr: Prog) -> Prog:
-  Prog{Prog.st(pr), Prog.gd(pr), Prog.ms(pr), Prog.mk(pr), Prog.pc(pr), Prog.bad(pr), True{}, Prog.un(pr)}
+  match pr:
+    case Prog{_st, _gd, ms, _mk, pc, _bad, _dead, un}:
+      Prog{Prog.st(pr), Prog.gd(pr), ms, Prog.mk(pr), pc, Prog.bad(pr), True{}, un}
 
 def run(+f: Nat, av: Prog & Array<Elem>) -> Prog & Array<Elem>:
   match f:
@@ -1616,7 +1526,9 @@ def Prog.tick.av(av: Prog & Array<Elem>) -> Prog & Array<Elem>:
     case (pr, _a): (Prog.tick(pr), Array.new(Elem, 10n, Sc{0, S.int32()}))
 
 def Prog.count(+args: Args) -> Nat:
-  Nat.mul(U32.to_nat(Args.gx(args)), Nat.mul(U32.to_nat(Args.gy(args)), U32.to_nat(Args.gz(args))))
+  match args:
+    case Args{_path, gx, gy, gz, _vals, _ok}:
+      Nat.mul(U32.to_nat(gx), Nat.mul(U32.to_nat(gy), U32.to_nat(gz)))
 
 def grid(+n: Nat, av: Prog & Array<Elem>) -> Prog & Array<Elem>:
   match n:
@@ -1624,7 +1536,6 @@ def grid(+n: Nat, av: Prog & Array<Elem>) -> Prog & Array<Elem>:
     case 1n+k:
       match av:
         case (+pr, a): grid(k, Prog.tick.av(run(FUEL(), (pr, a))))
-
 
 def SLASH() -> Char: Char.from_u32(47)
 
@@ -1652,10 +1563,12 @@ def Prog.line.go(+ms: List<&2, U32>, +n: Nat, acc: List<&2, Char>) -> List<&2, C
     case Nil{} 1n+p: Prog.line.go(Nil{}, p, Prog.line.put(acc, 0))
     case h <> t 1n+p: Prog.line.go(t, p, Prog.line.put(acc, h))
 def Prog.line(+f: Buf, +ms: List<&2, List<&2, U32>>) -> String:
-  String.concat([U32.show(U32.mul(Buf.w(f), Buf.e(f))), " ",
-    Prog.line.hex(List.reverse(&2, Char,
-      Prog.line.go(List.drop(&2, U32, Prog.flat(ms, Nil{}), U32.to_nat(Buf.base(f))),
-        U32.to_nat(U32.mul(Buf.w(f), Buf.e(f))), Nil{}))), "\n"])
+  match f:
+    case Buf{base, _w, _e, _dt}:
+      String.concat([U32.show(U32.mul(Buf.w(f), Buf.e(f))), " ",
+        Prog.line.hex(List.reverse(&2, Char,
+          Prog.line.go(List.drop(&2, U32, Prog.flat(ms, Nil{}), U32.to_nat(base)),
+            U32.to_nat(U32.mul(Buf.w(f), Buf.e(f))), Nil{}))), "\n"])
 
 def Prog.out.at(+fs: List<&2, Buf>, +ms: List<&2, List<&2, U32>>, +nb: Nat, +n: Nat,
   acc: List<&2, String>) -> List<&2, String>:
@@ -1665,9 +1578,11 @@ def Prog.out.at(+fs: List<&2, Buf>, +ms: List<&2, List<&2, U32>>, +nb: Nat, +n: 
       Prog.line(Buf.at(fs, U32.from_nat(Nat.sub(nb, Nat.add(q, 1n)))), ms) <> acc)
 
 def Prog.out(+nb: U32, +pr: Prog) -> String:
-  +n = U32.to_nat(nb)
-  String.concat(List.reverse(&2, String,
-    Prog.out.at(St.fs(Prog.st((pr))), Prog.ms(pr), n, n, Nil{})))
+  match pr:
+    case Prog{_st, _gd, ms, _mk, _pc, _bad, _dead, _un}:
+      +n = U32.to_nat(nb)
+      String.concat(List.reverse(&2, String,
+        Prog.out.at(St.fs(Prog.st((pr))), ms, n, n, Nil{})))
 
 def Prog.write.close(m: (File & Result<&1, &1, U32 & String, Unit>)) -> IO(Unit):
   (f, _) = m
@@ -1681,8 +1596,10 @@ def Prog.write.open(nb: U32, r: Result<&1, &1, U32 & String, File>, +pr: Prog) -
   IO.bind(File, Unit, IO.pass(File, r), f => Prog.write.put(nb, f, pr))
 
 def Prog.write(nb: U32, +pr: Prog, +args: Args) -> IO(Unit):
-  IO.bind(Result<&1, &1, U32 & String, File>, Unit, File.open(Prog.write.out(Args.path(args)), "w"),
-    r => Prog.write.open(nb, r, pr))
+  match args:
+    case Args{path, _gx, _gy, _gz, _vals, _ok}:
+      IO.bind(Result<&1, &1, U32 & String, File>, Unit, File.open(Prog.write.out(path), "w"),
+        r => Prog.write.open(nb, r, pr))
 
 def Prog.done.go2.bad(+bad: Bool, +args: Args, +pr: Prog, nb: U32) -> IO(Unit):
   match bad:
@@ -1695,14 +1612,18 @@ def Prog.done.go2(nb: U32, +dead: Bool, +bad: Bool, +args: Args, +pr: Prog) -> I
     case False{}: Prog.done.go2.bad(bad, args, pr, nb)
 
 def Prog.done.go(nb: U32, +pr: Prog, +args: Args, +ok: Bool) -> IO(Unit):
-  Prog.done.go2(nb, Prog.dead(pr), Bool.or(Prog.bad(pr), Bool.not(ok)), args, pr)
+  match pr:
+    case Prog{_st, _gd, _ms, _mk, _pc, _bad, dead, _un}:
+      Prog.done.go2(nb, dead, Bool.or(Prog.bad(pr), Bool.not(ok)), args, pr)
 
 def Prog.done.av(nb: U32, av: Prog & Array<Elem>, +args: Args) -> IO(Unit):
   match av:
     case (pr, _a): Prog.done.go(nb, pr, args, True{})
 
 def Prog.launch.grid(+ld: Load, +args: Args) -> IO(Unit):
-  Prog.done.av(Load.nb(ld), grid(Prog.count(args), Prog.of(args, ld)), args)
+  match ld:
+    case Load{_us, _fs, _ms, _n, nb}:
+      Prog.done.av(nb, grid(Prog.count(args), Prog.of(args, ld)), args)
 
 def Prog.launch.run.at(ld: Maybe<&2, Load>, +args: Args) -> IO(Unit):
   match ld:
@@ -1724,8 +1645,10 @@ def Prog.launch.file(f: File, +args: Args) -> IO(Unit):
     m => Prog.launch.pkt(m, args))
 
 def Prog.launch.open(+args: Args) -> IO(Unit):
-  IO.bind(File, Unit, IO.try(File, File.open(Args.path(args), "r")),
-    f => Prog.launch.file(f, args))
+  match args:
+    case Args{path, _gx, _gy, _gz, _vals, _ok}:
+      IO.bind(File, Unit, IO.try(File, File.open(path, "r")),
+        f => Prog.launch.file(f, args))
 
 def Prog.launch.at(a: Maybe<&2, Args>) -> IO(Unit):
   match a:
@@ -1858,7 +1781,9 @@ def wma.warp_msg(threads: U32) -> String:
 
 # `uop_to_index` and `loop_ends` (ops_python.py:49-50) are BUILT IN THE ENCODER
 def main.at(+a: Args) -> IO(Unit):
-  Bool.pick(IO(Unit), String.eq(Args.path(a), ""),
-            IO.die(Unit, 1, "executor: no PACKET on the command line"),
-            Prog.launch.at(Some{a}))
+  match a:
+    case Args{path, _gx, _gy, _gz, _vals, _ok}:
+      Bool.pick(IO(Unit), String.eq(path, ""),
+                IO.die(Unit, 1, "executor: no PACKET on the command line"),
+                Prog.launch.at(Some{a}))
 

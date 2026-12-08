@@ -4,7 +4,6 @@
 #   TODO(p3) compiler_cpu.py:22 -- `src.encode('utf-8')`.
 import Base
 
-
 def ClangCompiler.at(+xs: List<&2, String>, +i: U32) -> String:
   Maybe.default(&2, String, (List.get(&2, String, xs, U32.to_nat(i))), "")
 
@@ -42,7 +41,6 @@ def ClangCompiler.riscv64_cpu(+cpu: String) -> String:
 def ClangCompiler.riscv64_args(+cpu: String, +feats: List<&2, String>) -> List<&2, String>:
   [String.concat(["-march=", String.join(
     List.append(&2, String, [ClangCompiler.riscv64_cpu(cpu)], feats), "_")])]
-
 
 def ClangCompiler.args(+arch: List<&2, String>) -> List<&2, String>:
   Bool.pick(List<&2, String>, String.eq((ClangCompiler.arch_of(arch)), "x86_64"),

@@ -1,12 +1,10 @@
 
-
 # what `usb_chunks` (tinygrad/runtime/support/usb.py:369 symbol=usb_chunks) addresses three times by name, so a transposed pair
 
 # `USB3.list_devices` (tinygrad/runtime/ops_amd.py:786) IS the enumeration it names,
 
 import Base
 import ../../helpers.bend as H
-
 
 def u1(nm: String, v: U32) -> String: String.concat([nm, "=", U32.show(v)])
 def b1(nm: String, v: Bool) -> String: String.concat([nm, "=", Bool.show(v)])
@@ -22,7 +20,6 @@ def lines_of(xs: List<&2, String>) -> String: String.join(xs, "\n")
 
 type Ent is Data:
   Ent{val: U32, name: String}
-
 
 type Fld is Data:
   Fld{ix: U32, name: String}
@@ -45,22 +42,11 @@ def flds.go(fs: List<&2, Fld>) -> List<&2, String>:
 
 def flds(fs: List<&2, Fld>) -> String: String.join(flds.go(fs), " ")
 
-
-
 # THE CONSTANTS AND THE WINDOW. `usb.py:208-229` is the whole memory map: two
 
 def HALF() -> U32: 262144          # 0x40000
 # :208 `HALF, CHUNK, SLOT = 0x40000, 0x40000 - 512, 0x4000`
 def CHUNK() -> U32: U32.sub(HALF(), 512)
-
-
-
-
-
-
-
-
-
 
 def usb_wire(+size: U32) -> U32:
   U32.mul(U32.div(U32.add(U32.add(size, 512), U32.sub(16384, 1)), 16384), 16384)
@@ -76,23 +62,6 @@ def usb_window(+is_copyin: Bool) -> U32:
 
 #     TODO(p3) tinygrad/runtime/support/usb.py:107  `address >> 32`.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 type Call is Data:
   Call{k: U32, a: U32, b: U32, c: U32}
 
@@ -103,10 +72,6 @@ def Call.a(x: Call) -> U32:
 def Call.b(x: Call) -> U32:
   match x:
     case Call{k, a, b, c}: b
-
-def Call.c(x: Call) -> U32:
-  match x:
-    case Call{k, a, b, c}: c
 
 # The tail's head. It is here so `M31`'s off-by-one edit COMPILES -- answering
 def K_OPEN() -> U32: 8
@@ -138,6 +103,4 @@ def Tr.emit(+k: U32, a: U32, b: U32, c: U32, t: Tr) -> Tr:
 # :326 `usb_handle_events_timeout(handle, usb_stack(uint64, 0, 0))`
 # THE TWO WALRUS GLOBALS at 6, and they are constants that are NOT table entries.
 # THE STRUCT ROWS. The field lists are printed as the ROUND TRIP of the literal
-
-
 

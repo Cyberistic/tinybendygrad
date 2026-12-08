@@ -4,7 +4,6 @@ import Base
 import ../helpers.bend as H
 import ./support/trace.bend as T
 
-
 def OBJ_BIND_GROUP_LAYOUT() -> U32: 5
 def OBJ_BIND_GROUP() -> U32: 7
 def OBJ_COMMAND_ENCODER() -> U32: 9
@@ -54,7 +53,6 @@ type Dev is Data:
 type Pass is Data:
   Pass{module: U32, entry: String, feats: List<&2, U32>, ls: U32, nentries: U32,
        sizes: List<&2, U32>, gx: U32, gy: U32, gz: U32, wait: Bool, t: Tr}
-
 
 def Tr.of() -> Tr: Tr{Nil{}, 0, 0, 0, 0, False{}}
 
@@ -119,9 +117,6 @@ def Tr.pop(t: Tr) -> Tr:
   match t:
     case Tr{+calls, next, +depth, +bad_at, +popn, +refused}:
       Tr.pop.go(refused, calls, next, depth, bad_at, popn)
-
-
-
 
 def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),
@@ -644,5 +639,5 @@ def prog.call(+bs: List<&2, Buf>, +nvals: U32, gx: U32, gy: U32, gz: U32, ls: U3
               want: Bool, p: Pass) -> Pass:
   prog.call.at(bs, nvals, gx, gy, gz, ls, want, p)
 
-
 def seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
+

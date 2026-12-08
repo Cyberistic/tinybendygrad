@@ -1,11 +1,8 @@
 
-
 # tinygrad/helpers.py:161 symbol=getenv carries `@functools.cache` on upstream's `getenv`, so `LLVMOPT` is read ONCE per
 
 #   TODO(p3) compiler_llvm.py:36-42  symbol=__init__ -- the ctypes callback.
 import Base
-
-
 
 def LLVMCompiler.prefix(+arch: String) -> String:
   Bool.pick(String, String.eq(arch, "arm64"), "AArch64",
