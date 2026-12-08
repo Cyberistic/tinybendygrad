@@ -203,11 +203,6 @@ def len_clause.of(want: Bool, strict: Bool, req: U32, base: C) -> List<&2, C>:
       U32.show(req)])}, [base]}],
     Nil{})
 
-def name_clause.of(n: Maybe<&2, String>, base: C) -> List<&2, C>:
-  match n:
-    case Some{s}: [C{CTOp{O.OpsSTORE{}}, LNone{}, [C{CTText{}, LText{s}, Nil{}}, base]}]
-    case None{}: Nil{}
-
 def dt_clause.of(md: Maybe<&2, List<&2, S.Dt>>, base: C) -> List<&2, C>:
   match md:
     case Some{+ys}:
@@ -220,7 +215,7 @@ def pieces(u: O.UPat, +base: C) -> List<&2, C>:
     case O.UPat{op, md, arg, name, _, _, _, +strict, +req, _}:
       List.concat(&2, C, [op_clause.of(op, base), arg_clause.of(arg, base),
         len_clause.of(Bool.or(strict, U32.is_gt(req, 0)), strict, req, base),
-        name_clause.of(name, base),
+        H.when_some(&2, &2, String, List<&2, C>, (name), s => [C{CTOp{O.OpsSTORE{}}, LNone{}, [C{CTText{}, LText{s}, Nil{}}, (base)]}], Nil{}),
         dt_clause.of(md, base)])
 
 def base_index(base: C, k: U32) -> C:
@@ -230,13 +225,8 @@ def it(depth: U32) -> C:
   C{CTText{}, LText{String.concat(["ituop", U32.show(depth)])}, Nil{}}
 
 
-def nth.of(hit: Maybe<&2, O.UPat>) -> O.UPat:
-  match hit:
-    case Some{u}: u
-    case None{}: O.UPat{None{}, None{}, None{}, None{}, O.SNone{}, Nil{}, False{}, False{}, 0, Nil{}}
-
 def nth(pat: O.Pat, n: U32) -> O.UPat:
-  nth.of(List.get(&2, O.UPat, O.Pat.upats(pat), U32.to_nat(n)))
+  Maybe.default(&2, O.UPat, (List.get(&2, O.UPat, O.Pat.upats(pat), U32.to_nat(n))), O.UPat{None{}, None{}, None{}, None{}, O.SNone{}, Nil{}, False{}, False{}, 0, Nil{}})
 
 def alt_ys(a: O.UpAlt) -> List<&2, U32>:
   match a:
@@ -281,10 +271,6 @@ def broken_of.of(alts: List<&2, O.UpAlt>, any: Bool) -> Bool:
     case O.UpRepeat{_} <> t: Bool.not(List.is_empty(&2, O.UpAlt, t))
     case O.UpFixed{_} <> t: Bool.not(no_repeat(t))
 
-def broken_of(+u: O.UPat) -> Bool:
-  broken_of.of(O.UPat.src(u), O.UPat.is_any(u))
-
-
 def child_base(any: Bool, rep: Bool, base: C, depth: U32, k: U32) -> C:
   match any rep:
     case True{} _: base
@@ -304,12 +290,9 @@ def flat(gs: List<&2, List<&2, C>>) -> List<&2, C>:
   List.concat(&2, C, gs)
 
 
-def or_true.put(pse: Bool, +ps: List<&2, C>, +cs: List<&2, C>) -> C:
-  Bool.pick(C, Bool.and(pse, List.is_empty(&2, C, cs)), C{CTText{}, LText{"True"}, Nil{}},
-    C{CTOp{O.OpsAND{}}, LNone{}, List.append(&2, C, ps, cs)})
-
 def or_true(+ps: List<&2, C>, +cs: List<&2, C>) -> C:
-  or_true.put(List.is_empty(&2, C, ps), ps, cs)
+  Bool.pick(C, Bool.and((List.is_empty(&2, C, ps)), List.is_empty(&2, C, (cs))), C{CTText{}, LText{"True"}, Nil{}},
+    C{CTOp{O.OpsAND{}}, LNone{}, List.append(&2, C, (ps), (cs))})
 
 
 def Rp.pred(r: Rp) -> List<&2, C>:
@@ -373,12 +356,9 @@ def rep_all(base: C, i: C, d: Rp) -> List<&2, C>:
   [C{CTCall{}, LText{"all([{0} for {1} in {2}.src])"},
     [C{CTOp{O.OpsAND{}}, LNone{}, Rp.pred(d)}, i, base]}]
 
-def get_clause.rep.put(+u: O.UPat, +base: C, i: C, +d: Rp) -> C:
-  or_true(pieces(u, base),
-    List.concat(&2, C, [Rp.extra(d), Bool.pick(List<&2, C>, (ne(Rp.extra(d))), [C{CTCall{}, LText{"len({0}.src) != 0"}, [(base)]}], Nil{}), rep_all(base, i, d)]))
-
 def get_clause.rep.of(+u: O.UPat, +base: C, depth: U32, +d: Rp) -> C:
-  get_clause.rep.put(u, base, it(depth), d)
+  or_true(pieces((u), (base)),
+    List.concat(&2, C, [Rp.extra((d)), Bool.pick(List<&2, C>, (ne(Rp.extra((d)))), [C{CTCall{}, LText{"len({0}.src) != 0"}, [((base))]}], Nil{}), rep_all((base), (it(depth)), (d))]))
 
 def get_clause.rep(+u: O.UPat, +base: C, +depth: U32, f: Nat, +gs: List<&2, List<&2, C>>) -> C:
   +d: Rp = part.go(flatands.go((f), Some{(and_one(flat(gs)))}, Nil{}, Nil{}), Rp{Nil{}, Nil{}})
@@ -534,14 +514,12 @@ def get_clause.assemble(any: Bool, forked: Bool, +gs: List<&2, List<&2, C>>, ps:
     case False{} True{}: or_true(ps, [C{CTOp{O.OpsOR{}}, LNone{}, map_and(gs)}])
     case False{} False{}: or_true(ps, flat(gs))
 
-def get_clause.of(+u: O.UPat, +base: C, forked: Bool, +gs: List<&2, List<&2, C>>) -> C:
-  get_clause.assemble(O.UPat.is_any(u), forked, gs, pieces(u, base))
 # partition -- helpers.py:90, for `is_store`. `Rp` is the pair it returns: `pred`
 
 def get_clause.done(+u: O.UPat, +base: C, depth: U32, f: Nat, forked: Bool, nested: Bool, rep: Bool, gs: List<&2, List<&2, C>>) -> List<&2, List<&2, C>>:
   match nested rep:
     case True{} _: gs
-    case False{} False{}: [[get_clause.of(u, base, forked, gs)]]
+    case False{} False{}: [[get_clause.assemble(O.UPat.is_any((u)), (forked), (gs), pieces((u), (base)))]]
     case False{} True{}: [[get_clause.rep(u, base, depth, f, gs)]]
 
 def get_clause.go(f: Nat, +u: O.UPat, +pat: O.Pat, +base: C, +depth: U32, +k: U32, +alts: List<&2, O.UpAlt>, +ys: List<&2, U32>, +any: Bool, forked: Bool, +one: Bool, +nested: Bool, +rep: Bool, gs: List<&2, List<&2, C>>) -> List<&2, List<&2, C>>:
@@ -604,13 +582,8 @@ def do_process_and.of1.go(+ors: List<&2, C>, flat: Bool, +two: Bool, ored: Bool,
   do_process_and.of2(Bool.pick(List<&2, C>, two, [C{CTOp{O.OpsOR{}}, LNone{}, map_and(prod.go(ors, [[]]))}], ors), Bool.or(flat, two), ored, has, Rp.pred(r), r)
 
 
-def do_process_and.of0.hit(big: Bool, +ors: List<&2, C>, flat: Bool, +r: Rp) -> Maybe<&2, C>:
-  match big:
-    case True{}: Some{marker()}
-    case False{}: do_process_and.of1.go(ors, flat, Nat.is_ge(List.length(&2, C, ors), 2n), ne(ors), ne(Rp.extra(r)), r)
-
 def do_process_and.of0(+ors: List<&2, C>, flat: Bool, +r: Rp) -> Maybe<&2, C>:
-  do_process_and.of0.hit(Nat.is_ge(List.length(&2, C, ors), 4n), ors, flat, r)
+  H.if_lazy(&2, Maybe<&2, C>, (Nat.is_ge(List.length(&2, C, ors), 4n)), w0 => Some{marker()}, w0 => do_process_and.of1.go((ors), (flat), Nat.is_ge(List.length(&2, C, (ors)), 2n), ne((ors)), ne(Rp.extra((r))), (r)))
 
 def do_process_and.of0.of(+ss: List<&2, C>, +sp: Sp) -> Maybe<&2, C>:
   do_process_and.of0(Sp.ors(sp), Sp.flat(sp), part.go(Sp.srcs(sp), Rp{Nil{}, Nil{}}))
@@ -724,17 +697,6 @@ def rend.put(+r: Rend, +a: Rend) -> Rend:
     Bool.or(Rend.bad(r), Rend.bad(a))}
 
 
-def rend.end(+r: Rend, br: Bool) -> Rend:
-  match br:
-    case True{}: Rend{Nil{}, Nil{}, Rend.orp(r), Rend.bad(r)}
-    case False{}: r
-
-def branch_lines.of(m: Maybe<&2, List<&2, String>>) -> List<&2, String>:
-  match m:
-    case Some{ls}: ls
-    case None{}: Nil{}
-
-
 def indent(depth: U32) -> String:
   String.repeat("  ", U32.to_nat(depth))
 
@@ -742,11 +704,8 @@ def conds(+cs: List<&2, String>) -> String:
   Bool.pick(String, List.is_empty(&2, String, cs), "True", String.join(cs, " and "))
 
 
-def args_list(+r: Rend, +has_ctx: Bool) -> List<&2, String>:
-  Bool.pick(List<&2, String>, has_ctx, List.append(&2, String, ["ctx=ctx"], Rend.sto(r)), Rend.sto(r))
-
 def args(+r: Rend, +has_ctx: Bool) -> String:
-  String.join(args_list(r, has_ctx), ", ")
+  String.join(Bool.pick(List<&2, String>, (has_ctx), List.append(&2, String, ["ctx=ctx"], Rend.sto((r))), Rend.sto((r))), ", ")
 
 # upat.py:153 -- without an OR, this is the final return: the function's answer
 
@@ -762,21 +721,13 @@ def final_shape(no_or: Bool, +orp: List<&2, String>, +r: Rend, +has_ctx: Bool, d
     case True{}: Some{[String.concat([indent((depth)), "if ", ret_clause((r), (has_ctx)), ": return _ret"])]}
     case False{}: Some{List.append(&2, String, [String.concat([indent((depth)), "if ", conds(Rend.cond((r))), ":"])], orp)}
 
-def final_shape.of(+orp: List<&2, String>, +r: Rend, +has_ctx: Bool, depth: U32) -> Maybe<&2, List<&2, String>>:
-  final_shape(List.is_empty(&2, String, orp), orp, r, has_ctx, depth)
-
-
 def final_lines(bad: Bool, +orp: List<&2, String>, +r: Rend, +has_ctx: Bool, depth: U32) -> Maybe<&2, List<&2, String>>:
   match bad:
     case True{}: None{}
-    case False{}: final_shape.of(orp, r, has_ctx, depth)
-
-def branch_lines(bad: Bool, +a: Rend, +has_ctx: Bool, depth: U32) -> List<&2, String>:
-  branch_lines.of(final_lines(bad, Rend.orp(a), a, has_ctx, depth))
-
+    case False{}: final_shape(List.is_empty(&2, String, (orp)), (orp), (r), (has_ctx), (depth))
 
 def rend.or(+r: Rend, +a: Rend, +has_ctx: Bool, depth: U32) -> Rend:
-  rend.put(r, Rend{Nil{}, Nil{}, branch_lines(Rend.bad(a), a, has_ctx, depth), Rend.bad(a)})
+  rend.put(r, Rend{Nil{}, Nil{}, Maybe.default(&2, List<&2, String>, (final_lines((Rend.bad(a)), Rend.orp((a)), (a), (has_ctx), (depth))), Nil{}), Rend.bad(a)})
 
 
 def rend.go(f: Nat, +ss: List<&2, C>, +r: Rend, +has_ctx: Bool, +depth: U32, +br: Bool) -> Rend:
@@ -784,7 +735,10 @@ def rend.go(f: Nat, +ss: List<&2, C>, +r: Rend, +has_ctx: Bool, +depth: U32, +br
     case 0n: Rend{Rend.cond(r), Rend.sto(r), Rend.orp(r), True{}}
     case 1n+q:
       match ss:
-        case Nil{}: rend.end(r, br)
+        case Nil{}:
+                    match br:
+                      case True{}: Rend{Nil{}, Nil{}, Rend.orp(r), Rend.bad(r)}
+                      case False{}: r
         case C{op, lit, k} <> t:
           match op:
             case CTOp{O.OpsOR{}}:
@@ -842,15 +796,10 @@ def idx.hit(+a: C, +b: C) -> Maybe<&2, C>:
     case C{x, l, _} C{y, m, _}: idx.make(x, l, y, m)
     case _ _: None{}
 
-def idx.two(+a: C, +b: C, more: Bool) -> Maybe<&2, C>:
-  match more:
-    case True{}: None{}
-    case False{}: idx.hit(a, b)
-
 def idx.of(+a: C, alts: List<&2, C>) -> Maybe<&2, C>:
   match alts:
     case Nil{}: None{}
-    case +b <> t: idx.two(a, b, ne(t))
+    case +b <> t: H.if_lazy(&2, Maybe<&2, C>, (ne(t)), w0 => None{}, w0 => idx.hit((a), (b)))
 
 def idx(ss: List<&2, C>) -> Maybe<&2, C>:
   match ss:
@@ -913,11 +862,6 @@ def render(t: C) -> C:
     case C{+op, +lit, +ss}: rule(op, lit, render.go(ss))
 
 
-def proc.put(c: C, hit: Maybe<&2, C>) -> C:
-  match hit:
-    case Some{x}: x
-    case None{}: c
-
 # THE WAITLIST. `unified_rewrite` runs a node's rule at ops.py:1852, and the
 
 type Pg is Data:
@@ -931,17 +875,15 @@ def Pg.ch(p: Pg) -> Bool:
   match p:
     case Pg{cs, ch}: ch
 
-def proc.step(+op: CTag, +lit: Lit, +cs: List<&2, C>, a: Pg) -> Pg:
-  +c: C = C{op, lit, cs}
-  +d: C = proc.put(c, do_process_and(op, lit, cs))
-  Pg{List.append(&2, C, [d], Pg.cs(a)), Bool.not(eq_c(c, d))}
-
 def proc.node(+op: CTag, +lit: Lit, b: Pg, a: Pg) -> Pg:
   match b:
     case Pg{+cs, ch}:
       match ch:
         case True{}: Pg{List.append(&2, C, [C{op, lit, cs}], Pg.cs(a)), True{}}
-        case False{}: proc.step(op, lit, cs, a)
+        case False{}:
+                      +c: C = C{op, lit, cs}
+                      +d: C = Maybe.default(&2, C, (do_process_and(op, lit, cs)), (c))
+                      Pg{List.append(&2, C, [d], Pg.cs(a)), Bool.not(eq_c(c, d))}
 
 
 def proc.go(+ss: List<&2, C>) -> Pg:
@@ -996,13 +938,8 @@ def get_code.of2(+pat: O.Pat, +u: O.UPat, +has_ctx: Bool, +f: Nat) -> Maybe<&2, 
   get_code.of4(proc_fix(f, group1(get_clause(pat, u, C{CTText{}, LText{"uop"}, Nil{}}, 0, f))), has_ctx, f)
 
 
-def get_code.broken(bad: Bool, +pat: O.Pat, +u: O.UPat, has_ctx: Bool, f: Nat) -> Maybe<&2, Code>:
-  match bad:
-    case True{}: None{}
-    case False{}: get_code.of2(pat, u, has_ctx, f)
-
 def get_code(+pat: O.Pat, +u: O.UPat, has_ctx: Bool) -> Maybe<&2, Code>:
-  get_code.broken(broken_of(u), pat, u, has_ctx, fuel(pat))
+  H.if_lazy(&2, Maybe<&2, Code>, (broken_of.of(O.UPat.src((u)), O.UPat.is_any((u)))), w0 => None{}, w0 => get_code.of2((pat), (u), (has_ctx), (fuel(pat))))
 
 # upat_compile -- upat.py:173. `@functools.cache` and the `exec` are the wall.
 
@@ -1034,30 +971,15 @@ def eq_strs(xs: List<&2, String>, ys: List<&2, String>) -> Bool:
         case Nil{}: False{}
         case y <> u: Bool.and(String.eq(x, y), eq_strs(t, u))
 
-def code_is.of(r: Maybe<&2, Code>, want: String) -> Bool:
-  match r:
-    case Some{c}: String.eq(Code.s(c), want)
-    case None{}: False{}
-
 def code_is(+f: O.PatFound, has_ctx: Bool, want: String) -> Bool:
-  code_is.of(upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx), want)
-
-def dyn_is.of(r: Maybe<&2, Code>, want: List<&2, String>) -> Bool:
-  match r:
-    case Some{c}: eq_strs(dyn_names(Code.dyn(c)), want)
-    case None{}: False{}
+  H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx)), c => String.eq(Code.s(c), (want)), False{})
 
 def dyn_is(+f: O.PatFound, has_ctx: Bool, want: List<&2, String>) -> Bool:
-  dyn_is.of(upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx), want)
+  H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx)), c => eq_strs(dyn_names(Code.dyn(c)), (want)), False{})
 
-
-def is_none.of(r: Maybe<&2, Code>) -> Bool:
-  match r:
-    case Some{c}: False{}
-    case None{}: True{}
 
 def is_none(+f: O.PatFound, has_ctx: Bool) -> Bool:
-  is_none.of(upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx))
+  H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx)), c => False{}, True{})
 
 
 def pat_var() -> O.PatFound:
@@ -1223,13 +1145,8 @@ def want_argint() -> String:
 def row(nm: String, b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, "=", Bool.show(b)]))
 
-def show.of(r: Maybe<&2, Code>) -> String:
-  match r:
-    case Some{c}: String.concat(["--- ", Code.s(c)])
-    case None{}: "--- None"
-
 def show(+f: O.PatFound, has_ctx: Bool) -> IO(Unit):
-  IO.print(show.of(upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx)))
+  IO.print(H.when_some(&2, &2, Code, String, (upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx)), c => String.concat(["--- ", Code.s(c)]), "--- None"))
 
 
 def drv.num(cs: List<&2, Char>, acc: U32) -> U32:
@@ -1375,14 +1292,6 @@ def drv.out.of(r: Maybe<&2, Code>) -> String:
       " | ", String.join(dyn_names(Code.dyn(c)), ",")])
     case None{}: "NONE"
 
-def drv.run(p: String) -> IO(Unit):
-  do IO<Unit>:
-    line : String <- H.printable(p, 1)
-    +ps : List<&2, String> <- IO.pure(List<&2, String>, String.split(line, '|'))
-    +f : O.PatFound <- IO.pure(O.PatFound, drv.go(drv.rest(ps), O.Pat{Nil{}}, Nil{}, 0))
-    IO.print(drv.out.of(upat_compile(O.PatFound.pat(f), O.PatFound.i(f),
-      drv.ctx(drv.one(List.get(&2, String, (ps), 0n))))))
-
 def gate() -> IO(Unit):
   do IO<Unit>:
     a : Unit <- row("var", code_is(pat_var(), True{}, want_var()))
@@ -1409,5 +1318,11 @@ def gate() -> IO(Unit):
 def dispatch(ps: List<&1, String>) -> IO(Unit):
   match ps:
     case Nil{}: gate()
-    case p <> _: drv.run(p)
+    case p <> _:
+                 do IO<Unit>:
+                   line : String <- H.printable(p, 1)
+                   +ps : List<&2, String> <- IO.pure(List<&2, String>, String.split(line, '|'))
+                   +f : O.PatFound <- IO.pure(O.PatFound, drv.go(drv.rest(ps), O.Pat{Nil{}}, Nil{}, 0))
+                   IO.print(drv.out.of(upat_compile(O.PatFound.pat(f), O.PatFound.i(f),
+                     drv.ctx(drv.one(List.get(&2, String, (ps), 0n))))))
 
