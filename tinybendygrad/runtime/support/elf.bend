@@ -1,165 +1,22 @@
-# tinybendygrad/runtime/support/elf.bend -- port of tinygrad/runtime/support/elf.py
-#
 
-# why this file is on the critical path, and what is broken under it.
-#
 # `runtime/ops_cpu.py:19/21` builds `link_libs=[self.libm, self.rt_lib]` and
-# `libobjc` is MISSING from that list. MEASURED against the real dylibs on this
-# machine with tinygrad's OWN `link_sym`:
-#
-#   /usr/lib/libSystem.dylib  -> 0 hits for `sel_registerName`
-#   /usr/lib/libobjc.dylib    -> 1 hit
-#
-# so any kernel whose object file references an objc symbol dies at `elf.py:13`
-# with `RuntimeError: Attempting to relocate against an undefined symbol
-# sel_registerName`. That is the error currently killing a real path and it is
-# raised by `link_sym`, which is IN this file. The rows `elf_ls_*` pin the
-# measurement so the fix -- ONE LINE in ops_cpu.py, OWNED BY ANOTHER UNIT,
-# reported not fixed -- is checkable the moment it lands.
-# `.agents/slop/elf/REPORT.md` has the full report.
-#
 
-# this is a BYTE-packing domain, which is the good case.
-#
-# There is no Python behaviour to interpret: the authority is the ELF
-# specification and the actual bytes of real object files. So the gate is REAL
-# ELF FILES compiled by clang and ld.lld and read by tinygrad's own `elf_loader`,
-# with every fixture byte-NON-UNIFORM on purpose: 11-15 sections, a zero-byte
-# SHT_NULL at index 0, a 77-byte `.comment` at sh_addr 0, a 2544-3624 byte
-# `.relro_padding` SHT_NOBITS whose sh_size is huge and whose content is empty,
-# both word sizes, both SHT_REL and SHT_RELA, PROGBITS at sh_addr 0 and away from
-# it. An off-by-one in the section walk, a wrong stride, or a transposed field
-# lands on a DIFFERENT number per fixture instead of agreeing by accident.
-#
 
-# field order is gated as a string, never as a count.
-#
-# `struct_libusb_transfer` shipped with transposed fields and a count-based gate
-# passed it, because a count cannot see a transposition. So `F_EHDR`, `F_SHDR`,
-# `F_SYM64`, `F_SYM32`, `F_RELA`, `F_REL` are the FIELD-NAME STRINGS out of
-# `autogen/libc.py`'s `register_fields`, and every per-section row spells
-# `name@byteoffset:value` for all ten Shdr fields and all six Sym fields. TWO REAL
-# port bugs were caught by exactly that string and by nothing ELSE -- see the
-# `Shdr.o_*` / `W64.at` notes, where a 64-bit word's high half was read four bytes
-# past the field and `sh_link` was filled with the OFFSET instead of the VALUE.
-# A count saw neither.
-#
-# THE `type ... is Data:` FIELD LIST IS DOCUMENTATION in bend 2.0.34 and the
-# `case` BINDINGS are load-bearing. Both are written out, so the declaration and
-# the reader cannot drift: `Shdr{sh_name, sh_type, ...}` is the documentation,
-# `case Shdr{sh_name, sh_type, ...}:` in every reader is what a mutation moves
-# rows through.
-#
-# EVERY FIELD IS TYPED. Measured: an untyped `type X is Data: X{nm, hdr, cont}`
-# declares all three as `Quant` and then
-#   Error: - expected : Quant / - observed : String
-#
-# the two upstream defects. `tinygrad/` is read-only to this unit; both are
-# REPRODUCED against real files (`.agents/slop/elf/REPORT.md`) and the PORT
-# MATCHES THE CODE AS WRITTEN, because a 1:1 port that silently fixed them
-# would diverge from the SUT on every linked image.
-#
 # 1. `elf.py:47` resolves `sym.st_name` against `sh_strtab`, the SECTION HEADER
-#    string table, instead of the table named by the SYMTAB's `sh_link`. The two
-#    coincide in a clang relocatable object and diverge in a LINKED image:
-#    measured on rx64.exe, 8 of 15 symbols misresolve and BOTH undefined ones
-#    become garbage (`ext_fn` -> `h_frame`, `ext_data` -> ''). That is why
-#    rx64.exe is a refusing fixture rather than a parsing one.
-# 2. `elf.py:44`'s `next(tsh for tsh in sections if tsh.name == trgt_sh_name)`
-#    raises a bare `StopIteration` for `.rela.dyn` -> `.dyn`, which no real
-#    linker emits as a section. `r64.so` is that case, and the row
-#    `elf_refuse_r64so_trgt_dyn` names the target the derivation produces.
-#
-# THE WALLS.
-#
-#   1. 64-BIT VALUES. bend 2.0.34 has no 64-bit integer. `r_offset`, `st_value`,
-#      `sh_addr`, `sh_offset`, `sh_size`, `sh_addralign`, `sh_entsize`, the
-#      `Elf64_Rela.r_addend` and the trampoline target are all 64-bit in Elf64.
-#      `W64{lo, hi}` carries them as two halves and EVERY 64-bit field reader
-#      returns a `W64`, with BOTH halves printed in the rows (`hi:lo`) so a port
-#      that swapped them disagrees rather than producing a plausible address.
-#   2. FLOAT. Neither file reads a float field. `amdgpu_kd`'s
-#      `llvm_amdhsa_kernel_descriptor_t` is all integer fields, so the byte
-#      indexing wall (`bend base` has no `F64`, no `F32.to_bits`, and no `==` on
-#      `F32`) does not bite either port. Stated because it was the open risk in
-#      the brief and it turned out not to apply.
-#   3. `ctypes` / `CDLL`. `getattr(lib, sym)` and `ctypes.cast(p, c_void_p).value`
-#      are dynamic-loader calls. `link_sym` is ported as the same first-hit-wins
-#      scan over a `Link` table, and the LIBRARY table is a fixture, not a claim.
-#   4. `blob.find(b'\x00', idx)` is `_strtab` and is the only `find` in either
-#      file. Bend has no `find` and no regex, so it is a fold to the first NUL.
-#   5. MUTABLE BUFFERS. `bytearray`, `image[a:b] = c` and `image += c` have no
-#      Bend spelling, so the image is a `Data` record whose `put` returns a NEW
-#      image with the same bytes in the same order.
-#   6. NO HEX LITERALS. `0x7f454c46` is a PARSE ERROR in bend 2.0.34 ("expected
-#      : a numeric literal"), so every constant is decimal and its hex spelling is
-#      a row name, which is also how the audit reads.
-#   7. `List.append(a, A, xs, ys)` IS `xs ++ ys`. This is the trap the whole file
-#      is shaped around and it is MEASURED, not remembered: a walk that appends
-#      in visit order writes `List.append(.., acc, [x])` and does NOT reverse; a
-#      walk that prepends writes `List.append(.., [x], acc)` and does not reverse
-#      either. The section table is BUILT prepended and REVERSED ONCE, because its
-#      order is the answer; the row helpers are BUILT appended and never reversed.
-#
-# THE TABLE IS IN `.agents/slop/tables/runtime-support-elf-104.md` -- WHAT IS PORTED, DEF BY DEF.
-#
-# what is ported but not yet gated is stated once, here, rather than left to be
-# discovered. The 353 rows the gate emits cover the READERS, the byte layer, the
-# hex layer, the section walk, `_strtab` and `magic_ok`. The image loop
-# (`Built`), the relocation list (`Rc`), `jit_loader` (`Jit`), the ten `Reloc.a_*`
-# arms, both trampolines and `link_sym` are WRITTEN AND COMPILING and have 823
-# CPython rows waiting in `.agents/slop/elf_rows.py` and
-# `.agents/slop/elf_reloc_probe.py` that `elfdiff.py` reports as a per-family
-# `COVERAGE GAP` and `elfmutate.py` reports as 18 mutation-table HOLES. The two
-# reports are the same fact seen twice: wiring the rows into `elf_main.bend` turns
-# all 18 holes into caught mutations. "It compiles" is NOT "it is right" --
-# roughly 40% of upstream's lines were missing from this port when the work
-# started. See `.agents/slop/elf/REPORT.md` sections 2 and 7.
 
 import Base
 import ./../../helpers.bend as H
 
-# THE BYTE LAYER. A blob is a hex String (WALL 4) and these are its readers.
-# The little-endian order is load-bearing: reading an ELF header big-endian
-# yields a plausible wrong number, not an error.
 
 def Hex.d(c: Char) -> U32: Char.to_u32(c)
 def Hex.isdig(c: Char) -> Bool: Char.is_digit(c)
 def Hex.isupp(c: Char) -> Bool: Char.is_upper(c)
 def Hex.islow(c: Char) -> Bool: Char.is_lower(c)
-# THREE INDEPENDENT CONSTANTS, MEASURED, not one formula:
-#   python3 -c "for c in '0123456789abcdefABCDEF': print(ord(c)-int(c,16))"
-#   -> 48 for '0'-'9', 87 for 'a'-'f', 55 for 'A'-'F'.
-# The obvious single-constant spelling `x - 87` is WRONG for uppercase, because
-# 65 - 87 saturates U32; 55 is the third measurement.
 def Hex.d48(c: Char) -> U32: U32.sub(Hex.d(c), 48)
 def Hex.d87(c: Char) -> U32: U32.sub(Hex.d(c), 87)
 def Hex.d55(c: Char) -> U32: U32.sub(Hex.d(c), 55)
-# `Hex.val` IS TOTAL: a NON-hex character answers 15. The order of the tests is
-# what makes that true -- `islow` and `isupp` are checked on the WHOLE LETTER
-# RANGE and `'z'` is a lowercase letter, so a chain that reaches `d87` without a
-# range test answers `122 - 87 = 35`, which is a plausible digit. MEASURED: with
-# the range tests on `isupp`/`islow` in that order, `Hex.val('z')` answered 35.
-# So `Hex.in_af` and `Hex.in_f` test the SPECIFIC hex digits and every other
-# character answers 15.
-# the hex letter RANGE, not four spellings. `'a'`..`'f'` is 97..102 and `'A'`..`'F'`
-# is 65..70, so the test is `>= lo and <= hi`. MEASURED, and the four-spelling
-# version was WRONG IN A WAY A SPOT CHECK MISSES: it listed `a` and `f` and nothing
-# between, so `Hex.val('c')` answered 15 -- the same answer as a non-hex character.
-# `'c'` is the third byte of the ELF MAGIC (`7f 45 4c 46`), so `magic_ok` was False
-# on every real ELF file in the tree and `elf_blk_magic_hex` read `7f454f46`. The
-# rows `elf_hexval_a` / `elf_hexval_f` did NOT catch it -- they are the two ENDPOINTS
-# and the endpoint is exactly what the four-spelling version gets right. The row that
-# caught it is `elf_blk_magic_hex`, which is a REAL BYTE.
 def Hex.in_af(+c: Char) -> Bool: Bool.and(U32.is_ge(Hex.d(c), 97), U32.is_le(Hex.d(c), 102))
 def Hex.in_AF(+c: Char) -> Bool: Bool.and(U32.is_ge(Hex.d(c), 65), U32.is_le(Hex.d(c), 70))
-# the three-way chain, and the uppercase arm is the one that gets lost. Each
-# level tests ONE range and its `else` is the NEXT level, so `'A'` reaches `d55`
-# and `'z'` -- which is a lowercase letter but NOT a hex digit -- reaches 15.
-# and the two failures were DIFFERENT: `Hex.val('A')` answered 15
-# because the `is_low` else-arm was 15 rather than the uppercase level, and
-# `Hex.val('z')` answered 35 because a chain that went straight to `d87` without a
-# hex-digit test subtracted 87 from 122.
 def Hex.lowhex(+c: Char) -> U32: Bool.pick(U32, Hex.in_af(c), Hex.d87(c), 15)
 def Hex.uphex(+c: Char) -> U32: Bool.pick(U32, Hex.in_AF(c), Hex.d55(c), 15)
 def Hex.anyhex(+c: Char) -> Bool: Bool.or(Hex.in_af(c), Hex.in_AF(c))
@@ -177,34 +34,17 @@ def Blob.le16(+h: String, +i: U32) -> U32:
   U32.add(Blob.u8(h, i), U32.mul(Blob.u8(h, U32.add(i, 1)), 256))
 def Blob.le32(+h: String, +i: U32) -> U32:
   U32.add(Blob.le16(h, i), U32.mul(Blob.le16(h, U32.add(i, 2)), 65536))
-# The hex STRING's length is TWICE the byte length; a gate row that forgot the
-# factor of two would still pass a COUNT check, which is why `elf_blk_hexlen`
-# and `elf_blk_bytes` are a pair.
 def Blob.hexlen(h: String) -> U32: U32.from_nat(String.length(h))
 def Blob.nbytes(h: String) -> U32: U32.div(Blob.hexlen(h), 2)
 def Blob.fuel(h: String) -> Nat: U32.to_nat(Blob.nbytes(h))
 
-# `Blob.slice(blob, off, n)` is `blob[off : off+n]` on a hex String: a DROP of
-# `2*off` hex digits then a TAKE of `2*n`. Two defs because `n` is needed by the
-# take and not by the drop, and removing the last use of a parameter is a compile
-# error in bend 2.0.34.
 def Blob.drop_to(+h: String, +off: U32) -> String: String.drop(h, U32.to_nat(U32.mul(off, 2)))
 def Blob.take_n(+s: String, +n: U32) -> String: String.take(s, U32.to_nat(U32.mul(n, 2)))
 def Blob.slice(+h: String, +off: U32, +n: U32) -> String: Blob.take_n(Blob.drop_to(h, off), n)
 
-# THE HEX FORMATTER. A U32 as eight lowercase hex digits, high first -- the shape
-# the oracle's `.hex()` prints. Sixteen entries, one per nibble, and
-# `elf_hexdig` gates all sixteen because a formatter with one wrong entry
-# corrupts every byte above it and a length check would not see it.
 def HEXDIGS() -> List<&2, Char>: String.to_list("0123456789abcdef")
 def Hex.digit(i: Nat) -> String:
   String.from_list([Maybe.default(&2, Char, List.get(&2, Char, HEXDIGS, i), Char.from_u32(48))])
-# THE LOW NIBBLE MUST BE MASKED. `Hex.digit(i)` indexes a sixteen-entry list, and
-# `U32.to_nat(v)` on a full BYTE is up to 255 -- so `List.get` answers `None`, the
-# default `'0'` is taken, and the LOW nibble of every byte is silently `0`.
-# MEASURED: `Hex.u8(255)` answered `f0` where the answer is `ff`, and
-# `Hex.of(0xdeadbeef)` answered `d0000000`. The rows `elf_hexu8_ff`,
-# `elf_hexof_deadbeef` and the sixteen `elf_hexdig` digits are what caught it.
 def Hex.lo4(+v: U32) -> Nat: U32.to_nat(U32.and(v, 15))
 def Hex.hi4(+v: U32) -> Nat: U32.to_nat(U32.and(U32.shrn(v, 4n), 15))
 def Hex.byte(+v: U32) -> String: String.concat([Hex.digit(Hex.hi4(v)), Hex.digit(Hex.lo4(v)), ""])
@@ -212,9 +52,6 @@ def Hex.of(+v: U32) -> String:
   String.concat([Hex.byte(U32.shrn(v, 24n)), Hex.byte(U32.shrn(v, 16n)),
                  Hex.byte(U32.shrn(v, 8n)), Hex.byte(v), ""])
 def Hex.u8(+v: U32) -> String: Hex.byte(v)
-# two bytes as four digits, LOW first, which is the shape of a little-endian word
-# in the blob. `Hex.of` is big-endian order and `Hex.pair` little-endian, and
-# swapping them is a mutation the gate must catch.
 def Hex.pair(+v: U32) -> String: String.concat([Hex.byte(v), Hex.byte(U32.shrn(v, 8n)), ""])
 def Byte.chr(+v: U32) -> String: String.from_list([Char.from_u32(v)])
 def U32s.go(xs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
@@ -228,10 +65,6 @@ def Strs.go(xs: List<&2, String>, acc: List<&2, String>) -> List<&2, String>:
     case +h <> t: Strs.go(t, List.append(&2, String, acc, [h]))
 def jstr(+xs: List<&2, String>) -> String: String.join(Strs.go(xs, Nil{}), ",")
 
-# W64 -- a 64-bit little-endian word as its two halves. Named W64 rather than
-# Pair because `Pair` is a Bend builtin (measured: "duplicate declaration:
-# Pair"). Both halves are printed in the rows, `hi:lo`, so a port that swapped
-# them disagrees rather than producing a plausible address.
 
 type W64 is Data:
   W64{wlo: U32, whi: U32}
@@ -246,16 +79,7 @@ def W64.hi(+w: W64) -> U32:
 def W64.is_zero(+w: W64) -> Bool: Bool.and(U32.is_zero(W64.lo(w)), U32.is_zero(W64.hi(w)))
 def W64.add(+l: W64, +r: W64) -> W64: W64{U32.add(W64.lo(l), W64.lo(r)), U32.add(W64.hi(l), W64.hi(r))}
 def W64.text(+w: W64) -> String: String.concat([U32.show(W64.hi(w)), ":", U32.show(W64.lo(w))])
-# `image[a:b]` where a and b are 64-bit in Python. Only the LOW half indexes,
-# which is the honest total form: every address a real object file has is under
-# 2^32, and `elf_w64_is_addr` pins that against the oracle.
 def W64.as_idx(+w: W64) -> U32: W64.lo(w)
-# `le32(k)` and `le32(k+4)`. Writing the pair as `(k, k+8)` -- the start of the
-# NEXT field -- reads FOUR BYTES PAST the field and returns the next section
-# header's bytes as this field's high half. `sh_entsize` is at 56, so its high
-# half is at 60; reading at 64 returned byte 8 of the NEXT Shdr. A COUNT SAW
-# NOTHING. The ten-field `elf_sec_*_hdrtxt` STRING saw it, and it saw it only
-# because the row spells `name@byteoffset:value`.
 def W64.at32(+h: String, +k: U32, +hi: U32) -> W64:
   W64.of(Blob.le32(h, k), Blob.le32(h, hi))
 def W64.at64(+h: String, +k: U32) -> W64: W64.at32(h, k, U32.add(k, 4))
@@ -263,27 +87,11 @@ def W64.at32x(+h: String, +k: U32) -> W64: W64.of(Blob.le32(h, k), 0)
 def W64.at(+h: String, +k: U32, +x: Bool) -> W64:
   Bool.pick(W64, x, W64.at64(h, k), W64.at32x(h, k))
 
-# struct.unpack("<I", ...) -> a U32, and struct.pack("<I", u) -> the four bytes
-# back. The write is an IMAGE STEP (WALL 5) rather than a string splice.
 def Blob.unpack4(+h: String, +i: U32) -> U32: Blob.le32(h, i)
-# the four magic bytes as hex, in order. `Hex.of(Blob.le32(h,0))` is
-# `464c457f` where the file says `7f454c46`, because `le32` already put them in
-# the wrong order for printing. MEASURED, and it is why the row reads
-# `Blob.magic_hex(h)` and not `Hex.of(le32(..))`: a blob's first bytes are the
-# first bytes, and nothing else in this file reads them as a word.
 def Blob.magic_hex(+h: String) -> String:
   String.concat([Hex.u8(Blob.u8(h, 0)), Hex.u8(Blob.u8(h, 1)),
                  Hex.u8(Blob.u8(h, 2)), Hex.u8(Blob.u8(h, 3)), ""])
 
-# THE ELF CONSTANTS. Every value is MEASURED off `tinygrad/runtime/autogen/
-# libc.py` by the oracle, never transcribed. The rows `elf_c_*` carry them.
-# `libc.ELFMAG` IS A PYTHON STRING, `"\177ELF"`, and `blob[:4] == ELFMAG.encode()`
-# compares FOUR BYTES. As a U32 the bytes spell 0x7F454C46 = 2135247942, and
-# `Blob.le32(h, 0)` gives 0x464C457F = 1179403647 -- the SAME FOUR BYTES IN
-# REVERSE ORDER. Comparing the two is a FALSE NEGATIVE on every real ELF file,
-# which is why `magic_ok` reads the bytes as BYTES and not as a word. MEASURED:
-# `magic_ok(e32.o)` answered False where the file's first four bytes are
-# `7f 45 4c 46`.
 def ELFMAG() -> U32: 2135247942
 def ELFMAG_LE() -> U32: 1179403647
 def EI_CLASS() -> U32: 4
@@ -303,8 +111,6 @@ def SHF_EXECINSTR() -> U32: 4
 # `blob[:4] == ELFMAG.encode()`, elf.py:16. Four bytes, and the answer is a Bool.
 def magic_ok(+h: String) -> Bool: U32.is_eq(Blob.le32(h, 0), ELFMAG_LE())
 
-# THE FIELD-NAME STRINGS. These are the GATE, not documentation: they are the
-# `register_fields` name lists from autogen/libc.py, compared as strings.
 
 def F_EHDR() -> String:
   String.concat(["e_ident,e_type,e_machine,e_version,e_entry,e_phoff,e_shoff,e_flags,",
@@ -312,31 +118,18 @@ def F_EHDR() -> String:
 def F_SHDR() -> String:
   String.concat(["sh_name,sh_type,sh_flags,sh_addr,sh_offset,sh_size,sh_link,sh_info,",
                  "sh_addralign,sh_entsize"])
-# Elf64_Sym: st_value is FIFTH. Elf32_Sym: st_value is SECOND. Same names, same
-# order, DIFFERENT offsets -- so one string cannot cover both and they are two rows.
 def F_SYM64() -> String: "st_name,st_info,st_other,st_shndx,st_value,st_size"
 def F_SYM32() -> String: "st_name,st_value,st_size,st_info,st_other,st_shndx"
 def F_RELA() -> String: "r_offset,r_info,r_addend"
 def F_REL() -> String: "r_offset,r_info"
 
-# THE RECORDS. EVERY FIELD IS TYPED (measured: an untyped field is `Quant`).
 # `Elf64_Ehdr` / `Elf32_Ehdr`, libc.py:251/:233. The `e_ident` array is NOT a
-# field: it is the four magic bytes plus the class byte, and `magic_ok` and
-# `is64` read it directly -- a record field would be a 16-byte array, which Bend
-# has no spelling for.
 type Ehdr is Data:
   Ehdr{e_type: U32, e_machine: U32, e_version: U32, e_entry: W64, e_phoff: W64,
        e_shoff: W64, e_flags: U32, e_ehsize: U32, e_phentsize: U32,
        e_phnum: U32, e_shentsize: U32, e_shnum: U32, e_shstrndx: U32}
 
 # `Elf64_Shdr` / `Elf32_Shdr`, libc.py:283/:269.
-# `sh_flags` IS `Elf64_Xword` -- a 64-BIT FIELD, not a U32. libс.py:295 says
-# `('sh_flags', Elf64_Xword, 8)` and Elf32_Word at 8. MEASURED: it was declared
-# `sh_flags: U32` here, which truncated the high half; `elf_sec_*_hdrtxt` caught
-# it because that row prints all ten fields as `hi:lo` for the 64-bit ones, and
-# `SHF_MASKOS` (0x0ff00000) / `SHF_MASKPROC` (0xf0000000) both set bits above 32.
-# The SHT_GNU_HASH section in e64.o carries `sh_flags = 0x6ffffff5` and the row
-# showed `sh_flags@8:2147483645` where the value is `1879048181`.
 type Shdr is Data:
   Shdr{sh_name: U32, sh_type: U32, sh_flags: W64, sh_addr: W64, sh_offset: W64,
        sh_size: W64, sh_link: U32, sh_info: U32, sh_addralign: W64, sh_entsize: W64}
@@ -345,7 +138,6 @@ type Shdr is Data:
 type Sym is Data:
   Sym{st_name: U32, st_info: U32, st_other: U32, st_shndx: U32, st_value: W64, st_size: W64}
 
-# `Elf64_Rel` / `Elf64_Rela`. `r_addend` is 0 for a Rel, which is exactly what
 # `getattr(r, "r_addend", 0)` at elf.py:46 produces.
 type Rel is Data:
   Rel{r_offset: W64, r_info: W64, r_addend: W64}
@@ -360,7 +152,6 @@ def Rel.r_addend(+r: Rel) -> W64:
     case Rel{r_offset, r_info, r_addend}: r_addend
 
 # elf.py:7, the frozen dataclass, three fields in this order. `content` is the
-# hex slice because Bend has no `bytes` (WALL 4).
 type ElfSection is Data:
   ElfSection{sec_name: String, sec_header: Shdr, sec_content: String}
 
@@ -396,16 +187,6 @@ def Reloc.r_addend(+r: Reloc) -> W64:
   match r:
     case Reloc{r_at, r_tgt, r_type, r_addend}: r_addend
 
-# THE READERS. Each takes the blob and a BYTE OFFSET and reads ONE field at its
-# SPEC offset. The offsets ARE the table; each gets its own def so a changed
-# offset is a changed def rather than a constant buried in an expression.
-#
-# Elf64_Ehdr registers: e_type@16 e_machine@18 e_version@20 e_entry@24
-#   e_phoff@32 e_shoff@40 e_flags@48 e_ehsize@52 e_phentsize@54 e_phnum@56
-#   e_shentsize@58 e_shnum@60 e_shstrndx@62
-# Elf32_Ehdr registers: 16 18 20 24 28 32 36 40 42 44 46 48 50
-#   -- the SAME offsets up to e_entry and then 4 lower for every 64-bit field,
-#   which is the whole difference between the two layouts.
 
 def Ehdr.v_phoff(+h: String, +x: Bool) -> W64:
   Bool.pick(W64, x, W64.of(Blob.le32(h, 32), 0), W64.of(Blob.le32(h, 28), 0))
@@ -425,11 +206,6 @@ def Ehdr.v_shnum(+h: String, +x: Bool) -> U32:
   Bool.pick(U32, x, Blob.le16(h, 60), Blob.le16(h, 48))
 def Ehdr.v_shstrndx(+h: String, +x: Bool) -> U32:
   Bool.pick(U32, x, Blob.le16(h, 62), Blob.le16(h, 50))
-# `Ehdr.at13` IS THE CONSTRUCTOR LITERAL: every value arrives as a parameter, so
-# the record is built ONCE. The chain below it feeds those parameters one per
-# step, reading the blob once per step -- which is the `sig.go` shape again, and
-# it is why `x` is a parameter of every step instead of being re-derived from the
-# blob thirteen times.
 def Ehdr.at13(a_type: U32, a_machine: U32, a_version: U32, a_entry: W64,
               a_phoff: W64, a_shoff: W64, a_flags: U32, a_ehsize: U32,
               a_phentsize: U32, a_phnum: U32, a_shentsize: U32, a_shnum: U32,
@@ -525,14 +301,9 @@ def Ehdr.e_shstrndx(+e: Ehdr) -> U32:
     case Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags,
               e_ehsize, e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}: e_shstrndx
 def Ehdr.e_ident_size() -> U32: 16
-# `ctypes.sizeof(libc.Elf64_Ehdr)` -- and the AMD packer needs it too
 # (renderer/amd/elf.py:50 `round_up(ctypes.sizeof(libc.Elf64_Ehdr), 256)`).
 def Ehdr.size(x: Bool) -> U32: Bool.pick(U32, x, 64, 52)
 
-# THE Ehdr FIELD-ORDER ROW. All fourteen, at their Elf64 register offsets. The
-# Elf32 row is the SAME STRING with 8-bit offsets -- same names, same order -- and
-# the per-fixture `elf_hdr_*_hdr` row carries the values at the offsets the fixture
-# actually uses.
 def Ehdr.text(+e: Ehdr) -> String:
   String.join(
     [String.concat(["e_type@16:", U32.show(Ehdr.e_type(e))]),
@@ -549,18 +320,6 @@ def Ehdr.text(+e: Ehdr) -> String:
      String.concat(["e_shnum@60:", U32.show(Ehdr.e_shnum(e))]),
      String.concat(["e_shstrndx@62:", U32.show(Ehdr.e_shstrndx(e))])], ",")
 
-# the field-OFFSET table for Shdr, one entry per field, each spelling both
-# LAYOUTS.
-# Elf64_Shdr: sh_name@0 u32 sh_type@4 u32 sh_flags@8 u64 sh_addr@16 u64
-#              sh_offset@24 u64 sh_size@32 u64 sh_link@40 u32 sh_info@44 u32
-#              sh_addralign@48 u64 sh_entsize@56 u64
-# Elf32_Shdr:  0 4 8 12 16 20 24 28 32 36, ALL u32.
-#
-# the second real port bug was here. `sh_link` and `sh_info` are u32 fields read
-# AT `off+40` / `off+44`. Passing the OFFSET ITSELF as the value put 936 (which is
-# 896+40) into `sh_link` where the file holds 0. `Shdr.v_link` / `Shdr.v_info`
-# read the value; `Shdr.o_link` / `Shdr.o_info` name where. A COUNT SAW NOTHING.
-# `+off` on every entry because each adds two constants to the same `off`.
 def Shdr.o64(x: Bool, k64: U32, k32: U32) -> U32: Bool.pick(U32, x, k64, k32)
 def Shdr.o_flags(x: Bool, +off: U32) -> U32: Shdr.o64(x, U32.add(off, 8), U32.add(off, 8))
 def Shdr.o_addr(x: Bool, +off: U32) -> U32: Shdr.o64(x, U32.add(off, 16), U32.add(off, 12))
@@ -583,16 +342,6 @@ def Shdr.nfields(x: Bool) -> U32: U32.div(Shdr.size(x), 10)
 def Shdr.zero() -> Shdr:
   Shdr{0, 0, W64.of(0, 0), W64.of(0, 0), W64.of(0, 0), W64.of(0, 0), 0, 0, W64.of(0, 0), W64.of(0, 0)}
 
-# THE CONSTRUCTOR, in the reader's order, one field per `at` step. A `Data`
-# record built in ONE literal needs every value in that literal, and computing
-# ten of them there needs the blob ten times -- so the chain carries them as
-# parameters. That is the whole reason `Shdr.at8` exists.
-#
-# Elf64's 64 is not just Elf32's 40 plus a wider field: it is the STRIDE. Ten
-# fields, and 64/10 does not divide, so `Shdr.nfields` is documentation and
-# `Shdr.size` is the load-bearing one; the row `*_shdr_stride` pins both and the
-# DECLARED `e_shentsize` is a third row beside them, so a port that trusts the
-# header instead of the struct disagrees visibly.
 def Shdr.at8(+h: String, +off: U32, flags: W64, addr: W64, offset: W64,
              size: W64, link: U32, info: U32, align: W64, entsize: W64) -> Shdr:
   Shdr{Blob.le32(h, off), Blob.le32(h, U32.add(off, 4)), flags, addr, offset, size,
@@ -658,19 +407,6 @@ def Shdr.entsize(+s: Shdr) -> W64:
     case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link,
               sh_info, sh_addralign, sh_entsize}: sh_entsize
 
-# the field-order row for one section: all ten fields, `name@spec-offset:value`,
-#
-# the label is the class's own register OFFSET, not the Elf64 one. measured: a
-# fixed Elf64 label made every Elf32 row disagree with the oracle on the LABELS
-# while the VALUES agreed exactly, which is the worst shape a diff can have -- it
-# looks like a reader bug and it is a label. So `Shdr.at_text` takes the class and
-# `Shdr.o_label` picks the table, and `elf_sec_*_hdrtxt` gates BOTH layouts: the
-# Elf64 offsets 0/4/8/16/24/32/40/44/48/56 and the Elf32 offsets
-# 0/4/8/12/16/20/24/28/32/36.
-# The ORDER is the order the reader walks them. A transposed pair changes this STRING and
-# changes NO count. Both real bugs in this file were visible HERE and nowhere else:
-# a 64-bit word's high half read at `k+8` instead of `k+4`, and `sh_link` filled
-# with the OFFSET instead of the VALUE.
 def Shdr.at_text64(+s: Shdr) -> String:
   String.join(
     [String.concat(["sh_name@0:", U32.show(Shdr.name(s))]),
@@ -696,17 +432,9 @@ def Shdr.at_text32(+s: Shdr) -> String:
      String.concat(["sh_info@28:", U32.show(Shdr.info(s))]),
      String.concat(["sh_addralign@32:", U32.show(W64.lo(Shdr.addralign(s)))]),
      String.concat(["sh_entsize@36:", U32.show(W64.lo(Shdr.entsize(s)))])], ",")
-# ONE DEF PER LAYOUT, not a `Bool.pick` of two inline `String.join` calls: that
-# spelling is a PARSE ERROR in bend 2.0.34 ("expected : a term / observed : ')'")
-# that names neither arm. Same lesson as `Sym.at_text64` / `Sym.at_text32`.
 def Shdr.at_text(+s: Shdr, +x: Bool) -> String:
   Bool.pick(String, x, Shdr.at_text64(s), Shdr.at_text32(s))
 
-# THE Sym READERS, BOTH LAYOUTS.
-# Elf64: st_name@0 st_info@4 st_other@5 st_shndx@6 st_value@8 st_size@16
-# Elf32: st_name@0 st_value@4 st_size@8 st_info@12 st_other@13 st_shndx@14
-# The ORDER is the same six names and the OFFSETS are not, so the field-order
-# STRING is two rows and the offset strings are two more.
 
 def Sym.size(x: Bool) -> U32: Bool.pick(U32, x, 24, 16)
 def Sym.o_info(x: Bool, +off: U32) -> U32: Bool.pick(U32, x, U32.add(off, 4), U32.add(off, 12))
@@ -751,9 +479,6 @@ def Sym.value(+s: Sym) -> W64:
 def Sym.size_(+s: Sym) -> W64:
   match s:
     case Sym{st_name, st_info, st_other, st_shndx, st_value, st_size}: st_size
-# ONE DEF PER LAYOUT, not a `Bool.pick` of two inline lists: a `Bool.pick`
-# argument list spanning two multi-line `String.join` calls is a PARSE ERROR in
-# bend 2.0.34 ("expected : a term / observed : ')'") that names neither arm.
 def Sym.at_text64(+s: Sym) -> String:
   String.join(
     [String.concat(["st_name@0:", U32.show(Sym.name(s))]),
@@ -774,60 +499,19 @@ def Sym.at_text(+s: Sym, +x: Bool) -> String:
   Bool.pick(String, x, Sym.at_text64(s), Sym.at_text32(s))
 
 # `_strtab`, elf.py:19 -- `blob[idx:blob.find(b'\x00', idx)].decode('utf-8')`.
-# THE ONLY `find` IN EITHER FILE. Bend has no `find` and no regex, so it is a
-# fold to the first NUL.
-#
-# the fuel is a `Nat` and is spent by a `Succ{q}` match arm. measured, and this
-# is why the fold is written this way: a U32 fuel with `U32.sub(fuel, 1)` is NOT
-# accepted as a decreasing self-call, because `term_descend` on `U32.sub(fuel,1)`
-# is EQ rather than LT --
-#   expected : a decreasing self-call (arguments are read left to right: each
-#   passed unchanged until one shrinks)
-# while the SAME fold over a `Nat` fuel spent by `case Succ{q}: ... w(q, ...)`
-# typechecks and runs. The `idx` is the SECOND parameter because a self-call's
-# arguments are read left to right and the first that shrinks is what makes it
-# decreasing.
 def Str.stop(+h: String, +idx: U32) -> Bool: U32.is_zero(Blob.u8(h, idx))
 def Str.at.at(fuel: Nat, +idx: U32, +h: String, +acc: String) -> String:
   match fuel:
     case 0n: acc
     case Succ{q}: Bool.pick(String, Str.stop(h, idx), acc,
       Str.at.at(q, U32.add(idx, 1), h, String.concat([acc, Byte.chr(Blob.u8(h, idx))])))
-# NUL TERMINATES; so does RUNNING OUT OF BYTES, and the fuel is the real length.
-# Both ends terminate and neither needs a separate test: `Blob.u8` reads `Blob.at`,
-# which defaults to '0' past the end, so a table with no NUL reads '0' forever --
-# which is exactly the wanted answer, the empty string.
 def Str.at(fuel: Nat, byte_at: U32, +h: String) -> String:
   Str.at.at(fuel, byte_at, h, "")
-# `tbl_off` is not a parameter below, because the string table IS a slice of the
-# blob and `Blob.slice` makes that explicit: reading at `idx` into the slice is
-# reading at `tbl_off + idx` into the blob. `elf_str_*_names` pins that the two
-# readings agree on every fixture, so folding the offset in is a relabelling.
 def Str.tab(+h: String, +tbl_off: U32, +byte_at: U32) -> String:
   Str.at(Blob.fuel(h), byte_at, Blob.slice(h, tbl_off, Blob.nbytes(h)))
 def Str.drop_n(+s: String, +n: U32) -> String: String.drop(s, U32.to_nat(n))
 
 # THE SECTION LIST. elf.py:22-24.
-#
-# four things measured here, all of them about the same list-walk shape:
-#
-#   1. `List.append(&2, A, xs, ys)` is `xs ++ ys` -- an APPEND DOES NOT PRESERVE
-#      the order its arguments were written in. helpers.bend:1335 symbol=pool_pads_dup.go
-#      and ops_amd.bend:614 symbol=sig.step both put the accumulator FIRST for this.
-#   2. the fuel is the list, not a number. `sig.go` (ops_amd.bend:617 symbol=sig.go) descends
-#      the tail `t` and the scrutinee IS the fuel -- no `Nat` countdown, no
-#      `Succ{q}`, and therefore no "decreasing self-call" to get wrong.
-#   3. THE ACCUMULATOR STEP IS ITS OWN DEF. A `Data` record whose reader is used
-#      twice is "consumed more than once" even with `+`, so `Sections.step` is
-#      exactly `ops_amd.bend`'s `sig.step(off, k, acc)`.
-#   4. PREPEND-AND-REVERSE-ONCE. The section table's INDEX ORDER is the answer, so
-#      the walk prepends and `Sections.of` reverses exactly once. Getting this
-#      wrong produces a REVERSED table, which `*_names` catches and `*_nsec`
-#      does not -- and the wrong `List.append` order produces exactly that.
-#
-# `Walk{w_off, w_i}` is `shoff` and the section index TOGETHER. As two parameters
-# that is four `+`s and one double-use error per line; as a `Data` record it is
-# one parameter threaded once. That is the entire reason `Walk` exists.
 
 type Walk is Data:
   Walk{w_off: U32, w_i: U32}
@@ -842,8 +526,6 @@ def Walk.adv(+w: Walk) -> U32: U32.add(Walk.i(w), 1)
 def Walk.next(+w: Walk) -> Walk: Walk.of(Walk.off(w), Walk.adv(w))
 
 # elf.py:22's `(getattr(libc, f"{ecls}_Shdr") * header.e_shnum)`: section `i` is
-# at `shoff + i * shentsize`. The MULTIPLY is the stride, and Elf64's 64 differs
-# from Elf32's 40.
 def Sections.one(s: Shdr) -> List<&2, Shdr>: [s]
 def Sections.at_blob(h: String, +w: Walk, +x: Bool) -> Shdr:
   Shdr.at(h, U32.add(Walk.off(w), U32.mul(Walk.i(w), Shdr.size(x))), x)
@@ -860,35 +542,20 @@ def Sections.of(+h: String, +e: Ehdr, +x: Bool) -> List<&2, Shdr>:
     Sections.go(Sections.indices(Ehdr.e_shnum(e)), h,
                 Walk.of(W64.as_idx(Ehdr.e_shoff(e)), 0), x, Nil{}))
 
-# THE INDEXED READ. A missing index has to mean something specific, and the
-# default is the ZERO Shdr -- which is also what a real SHT_NULL at index 0 looks
-# like, so the two are not confused by a reader either.
 def Sections.at(+xs: List<&2, Shdr>, +i: U32) -> Shdr:
   Maybe.default(&2, Shdr, List.get(&2, Shdr, xs, U32.to_nat(i)), Shdr.zero())
 def Sections.len(+xs: List<&2, Shdr>) -> U32: U32.from_nat(List.length(&2, Shdr, xs))
-# the same INDEX, over the built list. `Sections.at` reads the raw header table
-# and `Sections.at_sec` reads the list `elf_loader` returns, and they are two
-# defs because they are two DIFFERENT LISTS -- keeping the two tables apart is
-# not decoration, it is the only thing that stops them being confused.
 def Sections.at_sec(+xs: List<&2, ElfSection>, +i: U32) -> ElfSection:
   Maybe.default(&2, ElfSection, List.get(&2, ElfSection, xs, U32.to_nat(i)),
                 ElfSection.of("", Shdr.zero(), ""))
 
 # elf.py:23's walrus `(shstrst := section_headers[e_shstrndx].sh_offset)`: the
-# SECTION HEADER STRING TABLE, the one section whose bytes are searched to name
-# every other section. Its index is `e_shstrndx`, which is the field right after
-# `e_shnum`, and reading the wrong one yields a plausible wrong table.
 def shstrtab_at(+h: String, +s: Shdr) -> String:
   Blob.slice(h, W64.as_idx(Shdr.offset(s)), W64.as_idx(Shdr.size_(s)))
 def shstrtab(+h: String, +e: Ehdr, +x: Bool) -> String:
   shstrtab_at(h, Sections.at(Sections.of(h, e, x), Ehdr.e_shstrndx(e)))
 
 # elf.py:24: `[ElfSection(_strtab(sh_strtab, sh.sh_name), sh,
-# blob[sh.sh_offset:sh.sh_offset+sh.sh_size]) for sh in section_headers]`.
-# THREE reads of one section -- NAME, HEADER and CONTENT -- and the shape that
-# typechecks is `sig.go`'s: the section goes to a def that returns the CONTENT,
-# and the CONTENT is carried as its own parameter so the section is read once per
-# def rather than three times in one body.
 def Sec.one_sec(s: ElfSection) -> List<&2, ElfSection>: [s]
 def Sections.content_of(+h: String, +s: Shdr) -> String:
   Blob.slice(h, W64.as_idx(Shdr.offset(s)), W64.as_idx(Shdr.size_(s)))
@@ -911,21 +578,6 @@ def Sections.build(+h: String, +e: Ehdr, +x: Bool) -> List<&2, ElfSection>:
     Sections.go2(Sections.of(h, e, x), h, shstrtab(h, e, x), Nil{}))
 
 # link_sym, elf.py:9-13. THE LIVE BUG.
-#
-# `for lib in libs: try: return unwrap(ctypes.cast(getattr(lib, sym),
-# ctypes.c_void_p).value) except (OSError, AttributeError): pass` then
-# `raise RuntimeError(f'Attempting to relocate against an undefined symbol
-# {sym}')`.
-#
-# `Link` is a LIBRARY and `l_syms` is the set it REALLY EXPORTS -- a table
-# `.agents/slop/elf_oracle.py` measures by `getattr(ctypes.CDLL(path), name)` on
-# the four real dylibs, so `elf_ls_*` says what this machine answers rather than
-# what this port believes. A MISS is the total form of `AttributeError`.
-#
-# the scan is a FOLD, not the short-circuit. python.py's `for lib in libs: try:
-# return ... except: pass` returns the FIRST hit, and in bend a `Bool.pick` of
-# two self-calls on the SAME list is mutual recursion (refused) while one on a
-# SHORTER list is the descent -- so the short-circuit shape cannot be written.
 
 type Link is Data:
   Link{l_name: String, l_syms: List<&2, String>}
@@ -936,9 +588,6 @@ def Link.name(+l: Link) -> String:
 def Link.syms(+l: Link) -> List<&2, String>:
   match l:
     case Link{l_name, l_syms}: l_syms
-# `sym` IS READ TWICE IN ONE BODY -- once by `String.eq` and once by the recursive
-# call -- and a `String` is affine, so bend refuses it ("consumed more than once")
-# unless the parameter is `+sym`. The `+` is on the PARAMETER, not on the use.
 def Strs.member(xs: List<&2, String>, +sym: String) -> Bool:
   match xs:
     case Nil{}: False{}
@@ -953,19 +602,11 @@ def Link.pick(fuel: List<&2, Link>, +sym: String, +acc: U32) -> U32:
 def link_sym(+sym: String, libs: List<&2, Link>) -> U32: Link.pick(libs, sym, 1)
 def Link.at(libs: List<&2, Link>, k: U32) -> Link:
   Maybe.default(&2, Link, List.get(&2, Link, libs, U32.to_nat(k)), Link.of("", Nil{}))
-# `RuntimeError(f'Attempting to relocate against an undefined symbol {sym}')`.
 # This is the error `runtime/ops_cpu.py:19/21` actually raises on this machine:
-# it builds `link_libs=[libm, rt_lib]` and libobjc is MISSING, so
-# `sel_registerName` has no home (REPORT.md DEFECT 3, reported not fixed --
-# the fix is in ops_cpu.py, which is not this file).
 def link_sym_msg(sym: String) -> String:
   String.concat(["Attempting to relocate against an undefined symbol ", sym])
 
 # THE RELOCATION LAYER. elf.py:26-30 and :42-48.
-#
-# elf.py:26's `_to_carray(sh, ctype)`: `(ctype * (sh_size // sh_entsize))`. The
-# DIVISION IS THE COUNT OF ENTRIES and the entsize is the STRIDE, and they differ
-# between classes (16/24 for Elf64 Rel/Rela, 8/12 for Elf32) -- so both are rows.
 
 def Rel.ent64(+rela: Bool) -> U32: Bool.pick(U32, rela, 24, 16)
 def Rel.ent32(+rela: Bool) -> U32: Bool.pick(U32, rela, 12, 8)
@@ -977,19 +618,10 @@ def Rel.count(+sz: W64, +ent: W64) -> U32:
             Rel.count.go(W64.lo(sz), W64.lo(ent)))
 
 # elf.py:45: `ELF{32,64}_R_SYM(r_info)` and `ELF{32,64}_R_TYPE(r_info)`. THE SPLIT
-# DIFFERS BY CLASS and reading it the same way for both is a silently wrong symbol
-# index: Elf64 is (>>32, &0xffffffff), Elf32 is (>>8, &0xff). The row
-# `elf_r_split_*` carries all four numbers so both are gated.
-# THE SHIFT AMOUNTS ARE `Nat` LITERALS: `U32.shr(info, 32n)` is right and
-# `U32.shr(info, 32)` is "expected : a function type", because 32 as a U32 is not
-# a shift amount.
 def R.sym(x: Bool, +info: U32) -> U32: Bool.pick(U32, x, U32.shrn(info, 32n), U32.shrn(info, 8n))
 def R.typ(x: Bool, +info: U32) -> U32: Bool.pick(U32, x, info, U32.and(info, 255))
 
-# ONE REL ENTRY. `r_offset`@0, `r_info`@8 (Elf64) or @4 (Elf32), `r_addend`@16
 # (Elf64) or @8 (Elf32). `getattr(r, "r_addend", 0)` at elf.py:46 is a Rel's
-# answer of ZERO, which is what `Rel.at4` reads at `ao` when `rela` is False --
-# so the two are ONE def, not a Rel and a Rela.
 def Rel.at4(+h: String, +at: U32, io: U32, ao: U32, +hi: U32) -> Rel:
   Rel{W64.of(Blob.le32(h, at), hi),
       W64.of(Blob.le32(h, U32.add(at, io)), hi),
@@ -1006,9 +638,6 @@ def Rel.at(+h: String, +base: U32, +i: U32, +x: Bool) -> Rel:
   Rel.at2(h, base, i, x, Rel.atx(x), Rel.io(x), Rel.ao(x))
 
 # THE SHT_REL AND SHT_RELA FILTERS, elf.py:27-28. The two name strips are the
-# load-bearing bit: `sh.name[4:]` for REL and `sh.name[5:]` for RELA, which is
-# why `.rela.text` needs FIVE and `.rel.text` needs FOUR. A single strip is a
-# silently wrong target name and therefore a silently wrong relocation base.
 def Rel.trgt(+nm: String, +rela: Bool) -> String:
   Bool.pick(String, rela, Str.drop_n(nm, 5), Str.drop_n(nm, 4))
 def Sec.typ(+s: ElfSection) -> U32: Shdr.type(ElfSection.header(s))
@@ -1028,7 +657,6 @@ def Rel.sects(+xs: List<&2, ElfSection>, +rela: Bool) -> List<&2, ElfSection>:
   Rel.sects.go(xs, rela, Nil{})
 
 # elf.py:43: `if trgt_sh_name == ".eh_frame": continue`. ONE section out of the
-# whole table, and the rows `elf_sec_*_ehframe_skipped` say whether it is present.
 def Rel.nm5(+s: ElfSection) -> String: Str.drop_n(ElfSection.name(s), 5)
 def Rel.nm4(+s: ElfSection) -> String: Str.drop_n(ElfSection.name(s), 4)
 def Rel.hit5(+s: ElfSection) -> Bool: String.eq(Rel.nm5(s), ".eh_frame")
@@ -1040,11 +668,7 @@ def Rel.has_ehf(xs: List<&2, ElfSection>) -> Bool:
     case +h <> t: Bool.pick(Bool, Rel.head_is_ehf(h), True{}, Rel.has_ehf(t))
 def Rel.skip_ehframe(+xs: List<&2, ElfSection>) -> Bool: Bool.pick(Bool, Rel.has_ehf(xs), True{}, False{})
 
-# the target names the derivation produces. This is upstream defect 2:
-# `.rela.dyn` strips to `.dyn` and `.rela.plt` to `.plt`, and
 # `next(tsh for tsh in sections if tsh.name == trgt_sh_name)` at elf.py:44 is
-# exhausted for `.dyn`. Naming them is what makes the refusal legible instead of a
-# shrug, and `elf_refuse_r64so_trgt_dyn` is the row that says so.
 def Rel.trgt_names.go(xs: List<&2, ElfSection>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: List.reverse(&2, String, acc)
@@ -1067,16 +691,6 @@ def Rel.names(+xs: List<&2, ElfSection>, +rela: Bool) -> String:
   jstr(Rel.nm_of(Rel.sects(xs, rela), rela))
 
 # THE IMAGE. elf.py:32-38.
-#
-# `image = bytearray(max([sh_addr + sh_size for sh in progbits if sh_addr != 0]
-# + [0]))` -- the PREALLOC, which is a maximum over a LIST, and the rows carry
-# both the prealloc and the per-section addresses so a port that forgot the
-# `+ [0]` (the empty-file answer is 0, not a crash) disagrees visibly.
-#
-# elf.py:37's `((align := max(sh_addralign, force_section_align)) - len(image) %
-# align) % align` -- the ALIGNMENT. `force_section_align` is the default 1 and
-# every fixture is gated at four alignments, so the row set is 4 x 9 and a port
-# that ignores the argument moves 3 of every 4.
 type Img is Data:
   Img{im_len: U32, im_body: String}
 def Img.of(n: U32, body: String) -> Img: Img{n, body}
@@ -1089,17 +703,11 @@ def Img.body(+i: Img) -> String:
 def Img.empty() -> Img: Img.of(0, "")
 def Img.append(+i: Img, +c: String) -> Img: Img.of(Blob.nbytes(c), String.concat([Img.body(i), c]))
 def Img.pad0(+i: Img) -> Img: i
-# `b'\0' * n`, which is `n` NUL BYTES -- on a hex String that is `"00"`
-# repeated, and `n` hex PAIRS, so `String.repeat` takes a `Nat` length and the
-# count is `2*n`. Getting the factor of two wrong here is a silent image-length
-# error that a COUNT row would catch but a "the image is non-empty" row would not.
 def Img.padn(+i: Img, +n: U32) -> Img:
   Img.of(U32.add(Img.len(i), n),
          String.concat([Img.body(i), String.repeat("00", U32.to_nat(U32.mul(n, 2)))]))
 
 # elf.py:33's `max([...] + [0])`, as a fold over the PROGBITS that are NOT at
-# address 0. `+ [0]` is the empty case and it is why the answer is a U32 and not
-# a `Maybe`.
 def Sec.prealloc.end(+s: Shdr) -> U32: U32.add(W64.as_idx(Shdr.addr(s)), W64.as_idx(Shdr.size_(s)))
 def Sec.prealloc.step(+s: ElfSection, +acc: U32) -> U32:
   Bool.pick(U32, U32.is_zero(W64.as_idx(Shdr.addr(ElfSection.header(s)))), acc,
@@ -1115,7 +723,6 @@ def Sec.prealloc.go2(xs: List<&2, ElfSection>, +acc: U32) -> U32:
 def Sec.prealloc_of(+xs: List<&2, ElfSection>) -> U32: Sec.prealloc.go2(xs, 0)
 
 # elf.py:37's alignment arithmetic, as three defs because `Bool.pick` evaluates
-# BOTH arms and `max(addralign, force)` must not read `addralign` twice.
 def Img.maxalign(+a: U32, +f: U32) -> U32: Bool.pick(U32, U32.is_lt(a, f), f, a)
 def Img.pad(+i: U32, +align: U32) -> U32: U32.mod(U32.sub(align, U32.mod(i, align)), align)
 def Img.pad_at(+align: U32, at: U32) -> U32: Img.pad(at, align)
@@ -1127,21 +734,6 @@ def Sec.align_of(+s: ElfSection, +force: U32) -> U32:
   Img.maxalign(W64.as_idx(Shdr.addralign(ElfSection.header(s))), force)
 
 # relocate, elf.py:56-81. THE TEN ARMS OF THE `match r_type`.
-#
-# `relocate` is a CLOSURE over `image` and is therefore unreachable from outside,
-# so its arms are gated through `jit_loader` -- the only thing that calls it --
-# on a REAL ELF64 object file, with the relocation TYPE the real code sees being
-# the one thing the fixture sets. `.agents/slop/elf_reloc_probe.py` does that and
-# all ten arms distinct; `elf_reloc_*` rows carry the words.
-#
-# the two arms that write into `image` are the trampolines, and they are the ones
-# this port can gate DIRECTLY, because they are `struct.pack` of literal bytes:
-#   x86-64 PLT32 out of range: `struct.pack("<HIQ", 0x25FF, 0, tgt-addend)` -- the
-#     `JMP [RIP+0] .quad target` trampoline, 14 bytes.
-#   AArch64 CALL26 out of range: `struct.pack("<IIQ", 0x58000051, 0xD61F0220,
-#     tgt)` -- the `LDR x17, 8 ; BR x17` trampoline, 16 bytes.
-# Both LENGTHS are load-bearing (`len(image)-14` and `len(image)-16`) so
-# `elf_tr_*_len` is a row beside the bytes.
 
 def R_X86_64_PC32() -> U32: 2
 def R_X86_64_PLT32() -> U32: 4
@@ -1160,22 +752,11 @@ def Tramp.arm.at(a: String, b: String, c: String) -> String: String.concat([a, b
 def Tramp.arm(tgt: U32) -> String: Tramp.arm.at(Hex.of(1477003857), Hex.of(3592310304), Hex.of(tgt))
 def Tramp.x86_len() -> U32: 14
 def Tramp.arm_len() -> U32: 16
-# `len(image) - 14 + addend - ploc` and `len(image) - ploc - 16`: the return value
-# is a rel32, so both are SUBTRACTIONS of a length that just grew. The rows
-# `elf_tr_*_ret` carry them at three lengths so the `-14` / `-16` cannot be
-# transposed against the trampoline they belong to.
 def Tramp.x86_ret(len_image: U32, addend: U32, ploc: U32) -> U32:
   U32.sub(U32.add(U32.sub(len_image, Tramp.x86_len()), addend), ploc)
 def Tramp.arm_ret(len_image: U32, ploc: U32) -> U32:
   U32.sub(U32.sub(len_image, Tramp.arm_len()), ploc)
 
-# THE BYTE DIGEST. Every IMAGE row in the oracle is a hash of the image, and
-# sha256 is not writable in bend, so the hash is FNV-1a 32 over the hex string.
-# it is not a cryptographic hash and is not asked to be: its only job is to be a
-# compact, Bend-computable fingerprint so a 3624-byte image is one row and not
-# 7248 hex digits. `U32.mul` and `U32.xor` wrap mod 2**32 exactly as Python's
-# `& 0xffffffff` does -- MEASURED, both agree that 0xffffffff*0xffffffff == 1 --
-# so the oracle's Python and the port's bend compute the same word.
 
 def Fnv.at() -> U32: 2166136261
 def Fnv.pr() -> U32: 16777619
@@ -1188,13 +769,6 @@ def Fnv.go(fuel: Nat, +h: String, +i: U32, +acc: U32) -> U32:
 def Fnv.of(+h: String) -> U32: Fnv.go(Blob.fuel(h), h, 0, Fnv.at())
 
 # elf.py:34-38, THE IMAGE LOOP. `Built` exists because elf.py:38 writes back
-# into `sh.header.sh_addr`, so the fold returns BOTH the image and the section
-# list with those addresses filled in -- and the gate reads the ADDRESSES back
-# out of the returned list, which is the only observation of elf.py:38.
-#
-# `image[sh_addr : sh_addr + sh_size] = sh.content` is a PLACED WRITE: a splice
-# at a hex offset, not an append. Two helpers because `at` is needed twice with
-# two different meanings -- where the write starts, and where it ends.
 
 def Img.head(+i: Img, at: U32) -> String:
   String.take(Img.body(i), U32.to_nat(U32.mul(at, 2)))
@@ -1237,16 +811,8 @@ def Built.at_fixed(+i: Img, +s: ElfSection) -> Img:
 def Built.at_free(+i: Img, +s: ElfSection, +force: U32) -> Img:
   Img.append_pad(i, ElfSection.content(s), Sec.align_of(s, force))
 # elf.py:38, `sh.header.sh_addr = len(image) - len(sh.content)`, read off the
-# image AFTER the append. Reading it off the image BEFORE would be the same
-# number minus this section's own padding, which is the whole difference between
-# the two arms -- and `Built.landed` is applied to `at_free(i,...)` twice on
-# purpose, because `Bool.pick` evaluates both arms and the landing address must
-# be read from the image that INCLUDES this section's padding.
 def Built.landed(+j: Img, +s: ElfSection) -> W64:
   W64.of(U32.sub(Img.len(j), Blob.nbytes(ElfSection.content(s))), 0)
-# ONE SECTION, THREE OUTCOMES: not PROGBITS at all (upstream's loop never sees
-# it -- `for sh in progbits`), a fixed address (placed write, header untouched),
-# and a zero address (pad, append, record where it landed).
 def Built.pbits(+i: Img, +s: ElfSection, +force: U32) -> Step:
   Bool.pick(Step, Sec.at_zero(s),
             Step.of(Built.at_free(i, s, force),
@@ -1257,10 +823,6 @@ def Built.step(+st: Step, +s: ElfSection, +force: U32) -> Step:
 def Built.one_sec(s: ElfSection) -> List<&2, ElfSection>: [s]
 def Built.keep(+st: Step, +acc: List<&2, ElfSection>) -> List<&2, ElfSection>:
   List.append(&2, ElfSection, Built.one_sec(Step.sec(st)), acc)
-# `Built.step` IS EVALUATED TWICE, once for the image and once for the section,
-# because there is no `let` in bend and a helper whose parameter is the computed
-# value is the only way to name it twice. The cost is a second image splice; the
-# fixtures are kilobytes.
 def Built.go(xs: List<&2, ElfSection>, +st: Step, +force: U32,
              +acc: List<&2, ElfSection>) -> Built:
   match xs:
@@ -1268,7 +830,6 @@ def Built.go(xs: List<&2, ElfSection>, +st: Step, +force: U32,
     case +s <> t: Built.go(t, Built.step(st, s, force), force,
                            Built.keep(Built.step(st, s, force), acc))
 # elf.py:33's prealloc is the INITIAL image: `bytearray(n)` is `n` zero BYTES,
-# which on a hex String is `"00"` repeated -- `Img.padn`, not `String.repeat`.
 def Built.of_secs(+xs: List<&2, ElfSection>, force: U32) -> Built:
   Built.go(xs, Step.of(Img.padn(Img.empty(), Sec.prealloc_of(xs)),
                        ElfSection.of("", Shdr.zero(), "")), force, Nil{})
@@ -1276,14 +837,6 @@ def Built.of_blob(+h: String, +e: Ehdr, +x: Bool, force: U32) -> Built:
   Built.of_secs(Sections.build(h, e, x), force)
 
 # THE SYMTAB. elf.py:29.
-#
-# `next((_to_carray(sh, Sym) for sh in sections if sh_type == SHT_SYMTAB), None)`
-# -- THE FIRST ONE. `next` on an exhausted generator raises `StopIteration`, so a
-# file with no `.symtab` has no answer here; the port answers a SENTINEL INDEX
-# and reads an empty symbol list, which is the total form. `Sections.at_sec`
-# turns the sentinel into the zero ElfSection, whose type is SHT_NULL and whose
-# entsize is 0, so `Rel.count`'s zero-entsize arm answers 0 and no division by
-# zero happens. The row `*_symtab_idx` is the sentinel on such a file.
 
 def Sec.is_symtab(+s: ElfSection) -> Bool: U32.is_eq(Sec.typ(s), SHT_SYMTAB())
 def Symtab.NONE() -> U32: 4294967295
@@ -1297,10 +850,6 @@ def Symtab.idx.go(xs: List<&2, ElfSection>, +i: U32, +acc: U32) -> U32:
 def Symtab.idx(+xs: List<&2, ElfSection>) -> U32: Symtab.idx.go(xs, 0, Symtab.NONE())
 def Symtab.hdr(+xs: List<&2, ElfSection>) -> Shdr:
   ElfSection.header(Sections.at_sec(xs, Symtab.idx(xs)))
-# `_to_carray` reads the section's OWN CONTENT, so entry `i` is at
-# `sh_offset + i * sh_entsize` in the blob. The offset is the SECTION's, not the
-# symbol table's, which is why `base` and `ent` are two defs over one header
-# rather than one expression over the section twice.
 def Symtab.base(+xs: List<&2, ElfSection>) -> U32: W64.as_idx(Shdr.offset(Symtab.hdr(xs)))
 def Symtab.ent(+xs: List<&2, ElfSection>) -> U32: W64.as_idx(Shdr.entsize(Symtab.hdr(xs)))
 def Symtab.n(+xs: List<&2, ElfSection>) -> U32:
@@ -1309,21 +858,10 @@ def Symtab.at_blob(+xs: List<&2, ElfSection>, +i: U32) -> U32:
   U32.add(Symtab.base(xs), U32.mul(i, Symtab.ent(xs)))
 def Symtab.at(+h: String, +xs: List<&2, ElfSection>, +i: U32, +x: Bool) -> Sym:
   Sym.at(h, Symtab.at_blob(xs, i), x)
-# `unwrap(symtab)[...]`. An index past the end reads the zero Sym, whose
-# `st_shndx` is 0 and so takes the `link_sym` arm -- the wrong answer but not a
-# crash. `*_nsyms` pins the count that bounds the indices.
 def Symtab.last(+xs: List<&2, ElfSection>, +h: String, +x: Bool) -> Sym:
   Symtab.at(h, xs, U32.sub(Symtab.n(xs), 1), x)
 
 # elf.py:44, THE TARGET LOOKUP. `next(tsh for tsh in sections if tsh.name ==
-# trgt_sh_name)` -- `next()` ON AN EXHAUSTED GENERATOR IS UPSTREAM DEFECT 2 and
-# raises a bare `StopIteration` (REPORT.md). The port has no exceptions, so the
-# lookup answers a sentinel and the refusal becomes a ROW.
-#
-# `next` STOPS AT THE FIRST MATCH and a fold would keep the LAST, so the fold
-# carries a sentinel and a second match is discarded: that is the difference
-# between `next(...)` and a fold, and section names are unique in a real file so
-# nothing distinguishes them until it does not.
 
 def Trg.NONE() -> U32: 4294967295
 def Trg.hit(+nm: String, +s: ElfSection) -> Bool: String.eq(ElfSection.name(s), nm)
@@ -1339,24 +877,6 @@ def Trg.off(+xs: List<&2, ElfSection>, +nm: String) -> U32: Trg.off.go(xs, nm, T
 def Trg.found(v: U32) -> Bool: Bool.not(U32.is_eq(v, Trg.NONE()))
 
 # THE RELOCATION LIST. elf.py:40-48.
-#
-# ONE reloc is `(target_image_off + roff, tgt, rtype, raddend)`: where in the IMAGE
-#
-# elf.py:47 IS A CONDITIONAL OVER `sym.st_shndx`: 0 means UNDEFINED and the target
-# is a `link_sym` lookup; anything else is DEFINED and the target is
-# `sections[st_shndx].header.sh_addr + sym.st_value`. Reading `sym.st_value` for
-# the undefined arm (or the section address for the defined one) is a plausible
-# wrong number and not a crash, so the rows carry both arms.
-#
-# UPSTREAM DEFECT 1 IS REPRODUCED HERE ON PURPOSE: the name is read from
-# `sh_strtab` -- the SECTION NAME table -- where the correct table is the symtab's
-# own `sh_link`. For a relocatable object the two tables are the same section and
-# the bug is invisible; for a LINKED image they differ and 8 of 15 symbols
-# misresolve (REPORT.md). `Rc.str` is `sh_strtab`, as written.
-# `elf_relocs` prints, for each reloc, where it goes, what it points AT, the type,
-# and the addend. All four are printed by `elf_relocs` as `at:tgt:type:addend`
-# because a COUNT cannot see a transposed pair, and the four come from four
-# different readers.
 
 type Rctx is Data:
   Rctx{rx_secs: List<&2, ElfSection>, rx_str: String, rx_libs: List<&2, Link>}
@@ -1376,37 +896,26 @@ def Rctx.libs(+c: Rctx) -> List<&2, Link>:
 def Rc.sym(+c: Rctx, +h: String, +x: Bool, +r: Rel) -> Sym:
   Symtab.at(h, Rctx.secs(c), R.sym(x, W64.lo(Rel.r_info(r))), x)
 # elf.py:47, the DEFINED arm. Both halves are 64-bit and the sum is a W64 add --
-# NOT truncated to 32, which the rows `elf_reloc_tgts` catch because a real
-# relocatable object's `st_value` is under 2**32 and the truncation only shows on
-# a linked image.
 def Rc.defined(+c: Rctx, +sy: Sym) -> W64:
   W64.add(W64.of(W64.as_idx(Shdr.addr(ElfSection.header(
                 Sections.at_sec(Rctx.secs(c), Sym.shndx(sy))))), 0),
           Sym.value(sy))
 # elf.py:47, the UNDEFINED arm -- and DEFECT 1, which is that `Rctx.str` is the
-# SECTION NAME table.
 def Rc.undefined(+c: Rctx, +sy: Sym) -> U32:
   link_sym(Str.tab(Rctx.str(c), 0, Sym.name(sy)), Rctx.libs(c))
 def Rc.tgt(+c: Rctx, +sy: Sym) -> W64:
   Bool.pick(W64, U32.is_zero(Sym.shndx(sy)), W64.of(Rc.undefined(c, sy), 0), Rc.defined(c, sy))
 
-# `_to_carray(sh, Rel)`: the entries live in the SECTION'S CONTENT, so the base
-# is `sh_offset` and the stride is `sh_entsize` -- 16/24 for Elf64 Rel/Rela and
-# 8/12 for Elf32. Both are rows, because a stride that is the Elf64 one applied
-# to an Elf32 file reads the next entry's bytes as this entry's addend.
 def Rc.base(+s: ElfSection) -> U32: W64.as_idx(Shdr.offset(ElfSection.header(s)))
 def Rc.stride(+s: ElfSection) -> U32: W64.as_idx(Shdr.entsize(ElfSection.header(s)))
 def Rc.n(+s: ElfSection) -> U32:
   Rel.count(Shdr.size_(ElfSection.header(s)), Shdr.entsize(ElfSection.header(s)))
 # elf.py:44's target offset, resolved ONCE per reloc section and threaded down the
-# entry walk: `next(tsh for tsh in sections if tsh.name == trgt_sh_name)`.
 def Rc.base_off(+c: Rctx, +nm: String) -> U32: Trg.off(Rctx.secs(c), nm)
 def Rc.one(r: Reloc) -> List<&2, Reloc>: [r]
 def Rc.at_byte(+s: ElfSection, +i: U32) -> U32:
   U32.add(Rc.base(s), U32.mul(i, Rc.stride(s)))
 # ONE reloc, elf.py:48. The FOUR fields come from FOUR different readers and the
-# first is `target_image_off + r_offset` -- a SUM, so reading `r_offset` alone
-# gives a plausible address that is wrong by the whole target section.
 def Rc.mk(+c: Rctx, +h: String, +x: Bool, +r: Rel, +off: U32) -> Reloc:
   Reloc.of(W64.of(U32.add(off, W64.as_idx(Rel.r_offset(r))), 0),
            Rc.tgt(c, Rc.sym(c, h, x, r)), R.typ(x, W64.lo(Rel.r_info(r))),
@@ -1418,21 +927,11 @@ def Rc.at(+c: Rctx, +h: String, +x: Bool, +s: ElfSection, +i: U32, +off: U32) ->
 def Rc.step(+c: Rctx, +h: String, +x: Bool, +s: ElfSection, +i: U32, +off: U32,
             +acc: List<&2, Reloc>) -> List<&2, Reloc>:
   List.append(&2, Reloc, Rc.one(Rc.at(c, h, x, s, i, off)), acc)
-# THE ENTRY COUNT IS THE FUEL, not a `U32` countdown and not a `Nat` beside the
-# list. `Rc.n` is a computed value, and bend refuses to `match` one -- "a match
-# cannot scrutinize a computed value" -- so the count becomes a `Nat` PARAMETER
-# that a `Succ{q}` arm spends. That is also the shape the guide names for a walk
-# bounded by something outside the def.
 def Rc.go(n: Nat, +c: Rctx, +h: String, +x: Bool, +s: ElfSection, +i: U32, +off: U32,
           +acc: List<&2, Reloc>) -> List<&2, Reloc>:
   match n:
     case 0n: List.reverse(&2, Reloc, acc)
     case Succ{q}: Rc.go(q, c, h, x, s, U32.add(i, 1), off, Rc.step(c, h, x, s, i, off, acc))
-# ONE DEF PER `Bool.pick` ARM. A `Bool.pick` whose arm is a multi-line CALL is a
-# PARSE ERROR in bend 2.0.34 -- "expected : a term / observed : ')'", reported at
-# the `)` of the arm and naming neither the condition nor either arm -- so the
-# two outcomes are their own defs and each pick is a single line. Same lesson as
-# `Shdr.at_text64` / `Shdr.at_text32`.
 def Rc.skip(s: ElfSection) -> Bool:
   Rel.skip_ehframe(List.append(&2, ElfSection, Sec.one_sec(s), Nil{}))
 def Rc.trgt_off(+c: Rctx, +s: ElfSection, +rela: Bool) -> U32:
@@ -1444,9 +943,6 @@ def Rc.walk_one(+c: Rctx, +h: String, +x: Bool, +s: ElfSection, +rela: Bool,
                 +acc: List<&2, Reloc>) -> List<&2, Reloc>:
   Bool.pick(List<&2, Reloc>, Rc.skip(s), Rc.of_rels(c, h, x, s, rela, acc), acc)
 # elf.py:42's `for sh, trgt_sh_name, c_rels in rel + rela` -- REL FIRST, THEN
-# RELA, and `.eh_frame` SKIPPED (elf.py:43). The order of the resulting list is
-# the order the 4-tuples are applied in, so it is load-bearing, and `Rc.walk`
-# does the two passes in that order and appends the second to the first.
 def Rc.of_sec(+c: Rctx, +h: String, +x: Bool, +s: ElfSection, +rela: Bool,
               +acc: List<&2, Reloc>) -> List<&2, Reloc>:
   Bool.pick(List<&2, Reloc>, Sec.pick_rel(s, rela), Rc.walk_one(c, h, x, s, rela, acc), acc)
@@ -1462,11 +958,6 @@ def Rc.walk(+c: Rctx, +h: String, +x: Bool, +xs: List<&2, ElfSection>) -> List<&
               Rc.walk.go(c, h, x, xs, False{}, Nil{}))
 
 # elf_loader, elf.py:15-50. THE RETURN VALUE.
-#
-# the order is LOAD-bearing and it is the point of `Built`: the image is built
-# BEFORE the relocs, because elf.py:44's `sh_addr` is read off the section list
-# that elf.py:38 JUST REWROTE. Reading the addresses before the image loop gives
-# the PRE-ALLOC addresses and every reloc lands in the wrong place.
 
 def elf_loader_img(+h: String, +e: Ehdr, +x: Bool, force: U32) -> Built:
   Built.of_blob(h, e, x, force)
@@ -1477,10 +968,6 @@ def elf_loader_relocs(+c: Rctx, +h: String, +x: Bool) -> List<&2, Reloc>:
   Rc.walk(c, h, x, Rctx.secs(c))
 def ElfImage.of(+i: Img, s: List<&2, ElfSection>, r: List<&2, Reloc>) -> ElfImage:
   ElfImage{Img.len(i), Img.body(i), s, r}
-# `elf_loader` NAMES `elf_loader_img` THREE TIMES, once per field of the result,
-# because bend has no `let`. Three independent builds of the same image is the
-# cost of that, and it is why `elf_loader` is written as one def rather than a
-# chain: a chain would need three carries and the same three calls.
 def elf_loader(+h: String, +e: Ehdr, +x: Bool, +force: U32,
                +libs: List<&2, Link>) -> ElfImage:
   ElfImage.of(Built.img(elf_loader_img(h, e, x, force)),
@@ -1499,16 +986,6 @@ def elf_image_relocs(+e: ElfImage) -> List<&2, Reloc>:
   match e:
     case ElfImage{img_bytes, img_body, img_sections, img_relocs}: img_relocs
 
-# THE SIGNED DIFFERENCE. `tgt - ploc` is a signed value in Python and a U32 in
-# bend, so it is carried as a `neg` flag and a MAGNITUDE, and the two range tests
-# and the one encoder all read that pair. ONE representation, because two of them
-# -- a `(neg, mag)` pair here and a raw U32 there -- is how a port ends up with an
-# encoder that disagrees with its own range test.
-#
-# `i2u(32, v)` is `v if v >= 0 else (1 << 32) + v`, so a negative value encodes as
-# its MAGNITUDE plus 2**32. Writing the encoding as the magnitude alone is the
-# single most common way to get a reloc wrong and it looks right for every
-# non-negative delta, so `elf_i2u32_*` carries BOTH signs at the boundary.
 type Sdiff is Data:
   Sdiff{sd_neg: Bool, sd_mag: U32}
 def Sdiff.of(+x: U32, +y: U32) -> Sdiff:
@@ -1521,46 +998,22 @@ def Sdiff.mag(+d: Sdiff) -> U32:
     case Sdiff{sd_neg, sd_mag}: sd_mag
 def Sdiff.i2u32(+d: Sdiff) -> U32: H.i2u(Sdiff.neg(d), 32n, Sdiff.mag(d))
 # `-2**31 <= v < 2**31` (elf.py:62). NOT `<= 2**31`: 2**31 itself does not fit and
-# the asymmetry is the reason the test is `neg or mag < 2**31` rather than a
-# magnitude comparison, which the negative arm needs anyway.
 def Sdiff.rel32_in(+d: Sdiff) -> Bool:
   Bool.or(Bool.not(Sdiff.neg(d)), U32.is_lt(Sdiff.mag(d), 2147483648))
 # `-(2**25) <= v <= (2**25 - 1) * 4` (elf.py:77). TWO DIFFERENT BOUNDS, one per
-# sign, and they are NOT symmetric -- the negative arm reaches 2**25 and the
-# positive arm reaches 4 * (2**25 - 1). `elf_call26_in_*` carries all eight
-# boundary values so a single symmetric bound is visible.
 def Sdiff.call26_in(+d: Sdiff) -> Bool:
   Bool.pick(Bool, Sdiff.neg(d), U32.is_le(Sdiff.mag(d), 33554432), U32.is_le(Sdiff.mag(d), 134217724))
-# The ADRP pair: `getbits(rel_pg, 12, 13) << 29` and `getbits(rel_pg, 14, 32) << 5`.
-# `U32.shl` IS A ONE-BIT SHIFT and `U32.shln(a, n)` is the n-BIT ONE, so every
-# shift AMOUNT here is a `Nat` literal. Getting that wrong writes one bit instead
-# of twenty-nine, and the row `elf_adr_hi21_*` shows a number in the wrong bit.
 def Reloc.adr_hi(rel_pg: U32) -> U32: U32.shln(H.getbits(rel_pg, 12n, 13n), 29n)
 def Reloc.adr_lo(rel_pg: U32) -> U32: U32.shln(H.getbits(rel_pg, 14n, 32n), 5n)
 # `(tgt & ~0xFFF) - (ploc & ~0xFFF)` -- elf.py:69's `rel_pg`, a SIGNED difference
-# of two page-aligned values, so it goes through `Sdiff` and comes back as a
-# magnitude for `getbits`. `~0xFFF` is 0xfffff000 as a U32.
 def Reloc.rel_pg(+tgt: U32, +ploc: U32) -> U32: Sdiff.mag(Sdiff.of(U32.and(tgt, 4294963200), U32.and(ploc, 4294963200)))
 def Reloc.page_mask(v: U32) -> U32: U32.and(v, 4294963200)
 def Reloc.call26_getbits(v: U32) -> U32: H.getbits(v, 2n, 27n)
-# `getbits(tgt, s, 11) << 10` -- the lo12 arms, one per shift amount. FIVE arms
 # differing by ONE and by the WIDTH, and elf.py:71-75 differs in both, so the
-# shift amount and the count are two arguments of one def rather than five
-# near-copies.
 def Reloc.lo12(+tgt: U32, start: Nat, end: Nat) -> U32:
   U32.shln(H.getbits(tgt, start, end), 10n)
 
 # relocate, elf.py:56-81. THE TEN ARMS.
-#
-# `relocate` is a CLOSURE over `image`, so it cannot return both the 32-bit word
-# it computes AND the bytes it appends. `Rloc` is that pair: the word the caller
-# patches in and the padding the caller appends, and eight of the ten arms have
-# `Rloc.pad` == "". The fold at the bottom IS `jit_loader`'s loop (elf.py:84-85).
-#
-# ONE DEF PER `case`. A mutation to one arm moves only the rows that arm reaches,
-# and `.agents/slop/elf_reloc_probe.py` reaches all ten through the real
-# `jit_loader` by patching `r_type` in a real object file, so `elf_reloc_*` is one
-# DISTINCT word per arm rather than one shared zero.
 
 type Rloc is Data:
   Rloc{rl_word: U32, rl_pad: String}
@@ -1574,65 +1027,32 @@ def Rloc.pad(+r: Rloc) -> String:
     case Rloc{rl_word, rl_pad}: rl_pad
 
 # elf.py:60, R_X86_64_PC32: `i2u(32, tgt-ploc)`. NO `base` -- PC32 is
-# position-relative and the base does not enter, which is why this arm is not
-# `plt32` with a flag.
-# `instr` IS NOT A PARAMETER: elf.py:60 returns `i2u(32, tgt-ploc)` and never ORs
-# the instruction in, which is what makes these two arms DIFFERENT from the eight
-# aarch64 ones. An unused parameter here would be a lie about the signature.
 def Reloc.a_pc32(+ploc: U32, +tgt: U32) -> Rloc:
   Rloc.same(Sdiff.i2u32(Sdiff.of(tgt, ploc)))
 # elf.py:62, the IN-RANGE arm of PLT32: `i2u(32, tgt-ploc-base)`. THE BASE IS
-# subtracted here and not in the RANGE test at :62, which tests `tgt-ploc-base`
-# -- and the test at :62 is on the same expression, so `Sdiff.of(tgt,ploc)` is
-# subtracted from `base` ONCE and both the test and the encode read the result.
 def Reloc.plt32_d(+base: U32, +ploc: U32, +tgt: U32) -> Sdiff:
   Sdiff.of(U32.sub(tgt, ploc), base)
 def Reloc.a_plt32(+base: U32, +ploc: U32, +tgt: U32) -> Rloc:
   Bool.pick(Rloc, Sdiff.rel32_in(Reloc.plt32_d(base, ploc, tgt)),
             Rloc.same(Sdiff.i2u32(Reloc.plt32_d(base, ploc, tgt))), Rloc.of(0, ""))
 # elf.py:64-65, the OUT-OF-RANGE arm: append `struct.pack("<HIQ", 0x25FF, 0,
-# tgt-addend)` and return `i2u(32, len(image)-14+addend-ploc)`. THE `len(image)`
-# IS READ AFTER THE APPEND, and the `-14` IS `Tramp.x86_len`, so the two cannot be
-# transposed. `tgt` IS ALREADY `tgt + r_addend` (elf.py:85 passes `tgt+r_addend`),
-# which is why the trampoline packs `tgt - addend` and the return adds `addend`.
 def Reloc.a_plt32_tramp(+tgt: U32, addend: U32) -> String: Tramp.x86(U32.sub(tgt, addend))
 # elf.py:68-70, R_AARCH64_ADR_PREL_PG_HI21:
-#   `rel_pg = (tgt & ~0xFFF) - (ploc & ~0xFFF)` then
-#   `instr | getbits(rel_pg,12,13)<<29 | getbits(rel_pg,14,32)<<5`.
-# THE TWO SHIFTS ARE OR-ed not added, so `U32.or` is the combiner and adding them
-# would be the same only while the fields do not overlap -- which they do not, so
-# the mutation is invisible on most values and visible on `elf_reloc_*`.
 def Reloc.a_adr(instr: U32, +ploc: U32, +tgt: U32) -> Rloc:
   Rloc.same(U32.or(instr, U32.or(Reloc.adr_hi(Reloc.rel_pg(tgt, ploc)),
                                  Reloc.adr_lo(Reloc.rel_pg(tgt, ploc)))))
 # elf.py:71-75, the five lo12 arms: `instr | getbits(tgt, s, 11) << 10` for
-# s in 0, 1, 2, 3, 4. FIVE arms differing by ONE SHIFT AMOUNT.
 def Reloc.a_lo12(instr: U32, +tgt: U32, start: Nat, end: Nat) -> Rloc:
   Rloc.same(U32.or(instr, Reloc.lo12(tgt, start, end)))
 # elf.py:76-77, R_AARCH64_CALL26 IN RANGE:
-# `instr | getbits(tgt-ploc-base, 2, 27)`. THE SHIFT IS TWO, NOT ZERO.
 def Reloc.call26_d(+base: U32, +ploc: U32, +tgt: U32) -> Sdiff:
   Sdiff.of(U32.sub(tgt, ploc), base)
 def Reloc.a_call26(instr: U32, +base: U32, +ploc: U32, +tgt: U32) -> Rloc:
   Rloc.same(U32.or(instr, Reloc.call26_getbits(Sdiff.mag(Reloc.call26_d(base, ploc, tgt)))))
 # elf.py:79-80, CALL26 OUT OF RANGE: append `struct.pack("<IIQ", 0x58000051,
-# 0xD61F0220, tgt)` and return `instr | getbits(len(image)-ploc-16, 2, 27)`.
-# THE TRAMPOLINE IS 16 BYTES AND NOT 14 -- the two are the only difference between
-# the x86 and arm far arms, so `elf_tr_x86_len` / `elf_tr_arm_len` are rows beside
-# the bytes.
 def Reloc.a_call26_tramp(tgt: U32) -> String: Tramp.arm(tgt)
 
 # jit_loader, elf.py:52-86. THE RELOCATION FOLD.
-#
-# elf.py:84-85, ONE reloc at a time:
-#   `image[ploc:ploc+4] = struct.pack("<I", relocate(unpack("<I",
-#    image[ploc:ploc+4]), base, ploc, tgt+r_addend, r_type, r_addend))`
-#
-# the FOLD is over the reloc list, not over a count, and `Bool.pick` picks the arm
-# so the image is threaded once. The 4-byte patch is a PLACED WRITE at `ploc`
-# (`Img.write_at`) and the word is packed little-endian (`Hex.pair`), which is
-# little-endian order -- `Hex.of` is big-endian and swapping them writes the
-# instruction BACKWARDS, which is a plausible-looking word and a wrong one.
 
 def Jit.ploc(+r: Reloc) -> U32: W64.as_idx(Reloc.r_at(r))
 def Jit.tgt(+r: Reloc) -> U32: U32.add(W64.as_idx(Reloc.r_tgt(r)), W64.as_idx(Reloc.r_addend(r)))
@@ -1641,12 +1061,6 @@ def Jit.addend(+r: Reloc) -> U32: W64.as_idx(Reloc.r_addend(r))
 def Jit.instr(+i: Img, ploc: U32) -> U32: Blob.unpack4(Img.body(i), ploc)
 def Jit.pack(w: U32) -> String: Hex.pair(w)
 
-# THE TEN-WAY DISPATCH. `Bool.pick` on the TYPE, so the two far arms -- which
-# APPEND to the image and so cannot be expressed as a pure word -- are reached
-# through a def that takes the image and returns the pair. The nesting is two
-# levels because `Bool.pick` needs a scrutinee and the arm needs the new image,
-# and a helper whose parameter is the computed value is bend's only way to name
-# one twice.
 def Reloc.a_plt32_far_pair(+j: Img, ploc: U32, addend: U32) -> Rloc:
   Rloc.of(Sdiff.i2u32(Sdiff.of(Tramp.x86_ret(Img.len(j), addend, ploc), 0)), Tramp.x86(0))
 def Reloc.a_call26_far_pair(+j: Img, instr: U32, ploc: U32) -> Rloc:
@@ -1660,9 +1074,6 @@ def Jit.arm.call26(i: Img, +instr: U32, +base: U32, +ploc: U32, +tgt: U32) -> Rl
   Bool.pick(Rloc, Sdiff.call26_in(Sdiff.of(U32.sub(tgt, ploc), base)),
             Reloc.a_call26(instr, base, ploc, tgt),
             Reloc.a_call26_far_pair(Img.append(i, Reloc.a_call26_tramp(tgt)), instr, ploc))
-# AND THE DISPATCH ITSELF, over the type. `R_X86_64_PC32` and `R_X86_64_PLT32`
-# are x86-64 and the other eight are aarch64, so a single ten-way pick on the
-# number is what upstream's `match r_type` is.
 def Jit.relocate8(+i: Img, +base: U32, +r: Reloc) -> Rloc:
   Bool.pick(Rloc, U32.is_eq(Reloc.r_type(r), R_AARCH64_LDST128_ABS_LO12_NC()),
             Reloc.a_lo12(Jit.instr(i, Jit.ploc(r)), Jit.tgt(r), 4n, 11n),
@@ -1703,10 +1114,6 @@ def Jit.relocate(+i: Img, +base: U32, +r: Reloc) -> Rloc:
             Reloc.a_pc32(Jit.ploc(r), Jit.tgt(r)),
             Jit.relocate2(i, base, r))
 
-# THE STEP: relocate, append whatever the arm appended, then patch the four
-# bytes at `ploc`. ORDER MATTERS -- the patch reads `len(image)` AFTER the
-# append, which is what makes the trampoline's return value point at the
-# trampoline and not at the instruction before it.
 def Jit.step(+i: Img, +base: U32, +r: Reloc) -> Img:
   Img.write_at(Img.append(i, Rloc.pad(Jit.relocate(i, base, r))), Jit.ploc(r),
                Jit.pack(Rloc.word(Jit.relocate(i, base, r))))
@@ -1714,56 +1121,14 @@ def Jit.go(fuel: List<&2, Reloc>, +i: Img, +base: U32) -> Img:
   match fuel:
     case Nil{}: i
     case +h <> t: Jit.go(t, Jit.step(i, base, h), base)
-# `jit_loader(obj, base=0, link_libs=None)`: `image_ = elf_loader(obj)[0]`, then
-# the fold over its relocs.
 def jit_loader_img(+e: ElfImage) -> Img: Img.of(elf_image_len(e), elf_image_body(e))
 def jit_loader(+e: ElfImage, +base: U32) -> Img:
   Jit.go(elf_image_relocs(e), jit_loader_img(e), base)
 
-# THE GATE.
-#
-# Every `py=` in the table below is a value CALLed out of tinygrad's own
-# `elf_loader` / `jit_loader` / `link_sym` on one of the nine fixtures by
-# `.agents/slop/elf_oracle.py`, or a constant measured out of
-# `tinygrad/runtime/autogen/libc.py` by the same script. NONE is transcribed. The
-# harness `.agents/slop/elfmutate.py` diffs whole `name=value` LINES, not row
-# names -- a name-comparing harness reported 0 for all 30 mutations in one unit
-# and 0 for all 68 in another.
-#
-# the oracle's own exit path is checked, because an oracle that emits 0 rows and
-# exits 1 while the gate prints 432 green rows is not a passing gate: breaking its
-# import deliberately gives `EXIT=1 ROWS=0`, recorded in REPORT.md.
-#
-# the row kind is chosen per claim, and the choice is the point:
-#   * FIELD ORDER is a STRING (`F_SHDR`, `F_SYM64`, `F_SYM32` and the per-section
-#     `*_hdrtxt` / `*_sym0` rows that spell `name@byteoffset:value`). A COUNT CANNOT
-#     SEE A TRANSPOSITION and `struct_libusb_transfer` shipped one -- and so did
-#     this port, twice, before the string rows existed.
-#   * A FIELD VALUE is that same string, so a wrong OFFSET moves it and a wrong
-#     COUNT does not.
-#   * The IMAGE is its length AND its per-section addresses AND the padding
-#     arithmetic, because a length alone cannot see a byte moved within it.
-#   * A REFUSAL is a STRING naming the refusal, not a Bool.
-#   * The LINK table is a per-symbol PER-LIBRARY string, so a missing libobjc and
-#     a present libSystem are different answers and neither is a count.
 
 def row(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
 def urow(nm: String, v: U32) -> IO(Unit): row(nm, U32.show(v))
-# `brow` PRINTS 1/0, NOT `True`/`False`. Every other row in this file is numeric,
-# and a Bool row in one file's alphabet and a U32 row in another's makes the
-# whole-line diff useless for exactly the rows that matter most -- the fifteen
-# `magic_ok` calls, which is the FIRST assert in `elf_loader` and the one a
-# corrupt blob trips.
 def b01(v: Bool) -> U32: Bool.to_u32(v)
-# --- list of element as one comma-joined row.
-#
-# `List.map` is NOT USABLE: it takes a CLOSURE (`~f`) and the standing rule is
-# that closures are avoided (`+` cannot be spelled in a closure TYPE). The walks
-# are hand-written on the ONE idiom in this file -- `JName.reprs.go`
-# (engine/jit.bend:355 symbol=JName.reprs.go) is the template: APPEND the rendered cell onto `acc` with
-# `[f(h)]`, descend the tail, return `acc` unreversed. Nothing here reverses,
-# because these rows do not carry order; the rows that DO carry order are the
-# `Sections` walks, which prepend and reverse once.
 def Sec.nm.go(xs: List<&2, ElfSection>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
@@ -1781,15 +1146,6 @@ def Sec.hd.go(xs: List<&2, ElfSection>, +x: Bool,
 def Sec.hd_text(+xs: List<&2, ElfSection>, +x: Bool) -> String:
   String.join(Sec.hd.go(xs, x, Nil{}), ";")
 
-# one U32 column of the whole table, in order -- one walk per column.
-#
-# five columns five walks, not one walk with a column picker, and the reason is
-#   * a `Shdr` read by five readers in ONE body  -> "consumed more than once"
-#   * a `U32` read by two `Bool.pick` TESTS      -> "consumed more than once"
-#   * a `Cols` record read by four readers       -> "consumed more than once"
-# So a column picker -- however it is spelled, `Col{which}`, `Cols{...}`, or nested
-# picks -- needs the section FIVE times in one call chain and no shape avoids it.
-# Five walks, each reading the section once, is the SAME number of reader calls.
 def Sec.col.go(f: List<&2, ElfSection>, +acc: List<&2, U32>) -> List<&2, U32>:
   match f:
     case Nil{}: acc
@@ -1800,8 +1156,6 @@ def Sec.col.typ.go(f: List<&2, ElfSection>, +acc: List<&2, U32>) -> List<&2, U32
     case Nil{}: acc
     case +h <> t: Sec.col.typ.go(t, List.append(&2, U32, acc, [Shdr.type(ElfSection.header(h))]))
 def Sec.col.typ(+xs: List<&2, ElfSection>) -> String: justr(Sec.col.typ.go(xs, Nil{}))
-# `sh_flags` IS 64-BIT IN Elf64, so this column is a `hi:lo` STRING row and it
-# lives with `Sec.colw`, not with the U32 columns.
 def Sec.colw.flags(+w: Wc, +s: Shdr) -> String: W64.text(Shdr.flags(s))
 def Sec.col.flags_w.go(f: List<&2, ElfSection>, +acc: List<&2, String>) -> List<&2, String>:
   match f:
@@ -1821,19 +1175,12 @@ def Sec.col.info.go(f: List<&2, ElfSection>, +acc: List<&2, U32>) -> List<&2, U3
     case +h <> t: Sec.col.info.go(t, List.append(&2, U32, acc, [Shdr.info(ElfSection.header(h))]))
 def Sec.col.info(+xs: List<&2, ElfSection>) -> String: justr(Sec.col.info.go(xs, Nil{}))
 
-# THE 64-BIT COLUMNS AS `hi:lo` STRINGS, so a port that SWAPPED the halves
-# disagrees instead of producing a plausible address. ONE walk per column and the
-# string is built by the reader, which is why there are no separate `hi`/`lo`
-# columns: `W64.text` is the only place the order of the halves is written down.
 type Wc is Data:
   Wc{wc: U32}
 def Wc.of(k: U32) -> Wc: Wc{k}
 def Wc.k(+w: Wc) -> U32:
   match w:
     case Wc{wc}: wc
-# `W64.text` is the ONLY place the order of the halves is written down, so this is
-# the only place a swap is possible -- and it is why there are no separate hi/lo
-# columns to keep in step.
 def Wc.text(+w: Wc, +s: Shdr) -> String:
   Bool.pick(String, U32.is_eq(Wc.k(w), 0), W64.text(Shdr.addr(s)),
     Bool.pick(String, U32.is_eq(Wc.k(w), 1), W64.text(Shdr.offset(s)),
@@ -1855,9 +1202,6 @@ def Sec.col.size(+xs: List<&2, ElfSection>) -> String:
 def Sec.col.ent(+xs: List<&2, ElfSection>) -> String:
   String.join(Sec.colw.go(xs, Wc.of(3), Nil{}), ",")
 
-# THE CONTENT WALKS. `Blob.hexlen` of each slice is the byte count, and the
-# LEADING BYTES are the hex, so a slice at the wrong offset or of the wrong length
-# is a disagreement and not a length.
 def Sec.content_len(+s: ElfSection) -> U32: U32.div(Blob.hexlen(ElfSection.content(s)), 2)
 def Sec.len.go(f: List<&2, ElfSection>, +acc: List<&2, U32>) -> List<&2, U32>:
   match f:
@@ -1866,10 +1210,6 @@ def Sec.len.go(f: List<&2, ElfSection>, +acc: List<&2, U32>) -> List<&2, U32>:
 def Sec.lens(+xs: List<&2, ElfSection>) -> String: justr(Sec.len.go(xs, Nil{}))
 def Sec.content_hex(+s: ElfSection) -> String: String.take(ElfSection.content(s), 16n)
 
-# `_strtab` over the WHOLE table: every section's name, out of the real
-# shstrtab, in INDEX order. This is the walk that makes the NUL fold gateable on
-# REAL bytes -- a shstrtab whose NUL lands one byte off yields a name with one
-# character too many, and `elf_str_*_names` shows it while no count would.
 def Str.nm.go(xs: List<&2, Shdr>, +sstr: String, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
@@ -1877,12 +1217,6 @@ def Str.nm.go(xs: List<&2, Shdr>, +sstr: String, +acc: List<&2, String>) -> List
 def Str.names(+xs: List<&2, Shdr>, +sstr: String) -> String:
   String.join(Str.nm.go(xs, sstr, Nil{}), ",")
 
-# the list renderers the gate reads. Every one of them builds the string while
-# the walk runs rather than collecting and joining afterwards, because there is
-# no `let` to name a collected list and no map-then-join without two walks.
-#
-# `W64.text` is the `hi:lo` shape and it is the ONLY place the order of the halves
-# is written down, so every 64-bit column goes through it.
 
 def W64s.go(xs: List<&2, W64>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -1890,7 +1224,6 @@ def W64s.go(xs: List<&2, W64>, +acc: List<&2, String>) -> List<&2, String>:
     case +h <> t: W64s.go(t, List.append(&2, String, acc, [W64.text(h)]))
 def jw64(+xs: List<&2, W64>) -> String: String.join(W64s.go(xs, Nil{}), ",")
 def W64.one(w: W64) -> List<&2, W64>: [w]
-# THE RELOC 4-TUPLE, `at:tgt:type:addend` -- at and tgt are `hi:lo`, type and
 # addend are bare. elf.py:48's order, and a COUNT cannot see a transposed pair.
 def Rlocs.one(+r: Reloc) -> String:
   String.concat([W64.text(Reloc.r_at(r)), ":", W64.text(Reloc.r_tgt(r)), ":",
@@ -1921,17 +1254,10 @@ def Rlocs.ad.go(xs: List<&2, Reloc>, +acc: List<&2, U32>) -> List<&2, U32>:
     case +h <> t: Rlocs.ad.go(t, List.append(&2, U32, acc, [W64.as_idx(Reloc.r_addend(h))]))
 def jrl_ad(+xs: List<&2, Reloc>) -> String: justr(Rlocs.ad.go(xs, Nil{}))
 
-# THE IMAGE HEAD AND TAIL. `img[:32]` and `img[-32:]` on a hex String are a TAKE
-# of 64 digits and a DROP of all but the last 64, and the second one needs the
-# LENGTH -- which is why it is `len - n` and not `-n`.
 def Img.head_n(+i: Img, n: U32) -> String:
   String.take(Img.body(i), U32.to_nat(U32.mul(n, 2)))
 def Img.tail_n(+i: Img, n: U32) -> String:
   String.drop(Img.body(i), U32.to_nat(U32.mul(U32.sub(Img.len(i), n), 2)))
-# `U32.is_zero` ANSWERS A `Bool`, and a `Bool` is not a `U32`, so the counter is
-# `Bool.to_u32`. Writing `U32.add(acc, U32.is_zero(..))` is "expected : U32 /
-# observed : Bool" -- the one bend error that looks like a missing coercion
-# everywhere except where the coercion is missing.
 def Img.zeros(fuel: Nat, +h: String, +i: U32, +acc: U32) -> U32:
   match fuel:
     case 0n: acc
@@ -1967,7 +1293,6 @@ def LIBS_OBJC_SYM6() -> String: "memcpy"
 def LIBS_OBJC() -> Link:
   Link.of("objc", [LIBS_OBJC_SYM0(), LIBS_OBJC_SYM1(), LIBS_OBJC_SYM2(), LIBS_OBJC_SYM3(), LIBS_OBJC_SYM4(), LIBS_OBJC_SYM5(), LIBS_OBJC_SYM6()])
 
-# /Users/cyberistic/src/tries/2026-09-30-tinybendygrad/.agents/slop/elf/libstub.dylib -- exports 7 of the 10 probed names
 def LIBS_STUB_SYM0() -> String: "sin"
 def LIBS_STUB_SYM1() -> String: "cos"
 def LIBS_STUB_SYM2() -> String: "sqrt"
@@ -1979,7 +1304,6 @@ def LIBS_STUB() -> Link:
   Link.of("stub", [LIBS_STUB_SYM0(), LIBS_STUB_SYM1(), LIBS_STUB_SYM2(), LIBS_STUB_SYM3(), LIBS_STUB_SYM4(), LIBS_STUB_SYM5(), LIBS_STUB_SYM6()])
 
 # THE TWO LIBRARY LISTS. `ops_cpu.py:19/21` builds the PAIR and cannot
-# reach libobjc; the TRIO is the one-line fix, measured above.
 def ALL_LIBS() -> List<&2, Link>: [LIBS_M(), LIBS_RT(), LIBS_OBJC(), LIBS_STUB()]
 def CPU_PAIR() -> List<&2, Link>: [LIBS_M(), LIBS_RT()]
 def CPU_TRIO() -> List<&2, Link>: [LIBS_M(), LIBS_RT(), LIBS_OBJC()]
@@ -2458,7 +1782,6 @@ def B_RX64_EXE() -> String:
     "00000000000000",
     ""])
 
-# jt_R_X86_64_PC32_near.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_X86_64_PC32, r_addend=0
 def B_JT_R_X86_64_PC32_NEAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2490,7 +1813,6 @@ def B_JT_R_X86_64_PC32_NEAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_X86_64_PC32_far.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_X86_64_PC32, r_addend=2**31
 def B_JT_R_X86_64_PC32_FAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2522,7 +1844,6 @@ def B_JT_R_X86_64_PC32_FAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_X86_64_PLT32_near.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_X86_64_PLT32, r_addend=0
 def B_JT_R_X86_64_PLT32_NEAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2554,7 +1875,6 @@ def B_JT_R_X86_64_PLT32_NEAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_X86_64_PLT32_far.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_X86_64_PLT32, r_addend=2**31
 def B_JT_R_X86_64_PLT32_FAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2586,7 +1906,6 @@ def B_JT_R_X86_64_PLT32_FAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_ADR_PREL_PG_HI21_near.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_ADR_PREL_PG_HI21, r_addend=0
 def B_JT_R_AARCH64_ADR_PREL_PG_HI21_NEAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2618,7 +1937,6 @@ def B_JT_R_AARCH64_ADR_PREL_PG_HI21_NEAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_ADR_PREL_PG_HI21_far.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_ADR_PREL_PG_HI21, r_addend=2**31
 def B_JT_R_AARCH64_ADR_PREL_PG_HI21_FAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2650,7 +1968,6 @@ def B_JT_R_AARCH64_ADR_PREL_PG_HI21_FAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_ADD_ABS_LO12_NC_near.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_ADD_ABS_LO12_NC, r_addend=0
 def B_JT_R_AARCH64_ADD_ABS_LO12_NC_NEAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2682,7 +1999,6 @@ def B_JT_R_AARCH64_ADD_ABS_LO12_NC_NEAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_ADD_ABS_LO12_NC_far.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_ADD_ABS_LO12_NC, r_addend=2**31
 def B_JT_R_AARCH64_ADD_ABS_LO12_NC_FAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2714,7 +2030,6 @@ def B_JT_R_AARCH64_ADD_ABS_LO12_NC_FAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_LDST16_ABS_LO12_NC_near.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_LDST16_ABS_LO12_NC, r_addend=0
 def B_JT_R_AARCH64_LDST16_ABS_LO12_NC_NEAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2746,7 +2061,6 @@ def B_JT_R_AARCH64_LDST16_ABS_LO12_NC_NEAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_LDST16_ABS_LO12_NC_far.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_LDST16_ABS_LO12_NC, r_addend=2**31
 def B_JT_R_AARCH64_LDST16_ABS_LO12_NC_FAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2778,7 +2092,6 @@ def B_JT_R_AARCH64_LDST16_ABS_LO12_NC_FAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_LDST32_ABS_LO12_NC_near.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_LDST32_ABS_LO12_NC, r_addend=0
 def B_JT_R_AARCH64_LDST32_ABS_LO12_NC_NEAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2810,7 +2123,6 @@ def B_JT_R_AARCH64_LDST32_ABS_LO12_NC_NEAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_LDST32_ABS_LO12_NC_far.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_LDST32_ABS_LO12_NC, r_addend=2**31
 def B_JT_R_AARCH64_LDST32_ABS_LO12_NC_FAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2842,7 +2154,6 @@ def B_JT_R_AARCH64_LDST32_ABS_LO12_NC_FAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_LDST64_ABS_LO12_NC_near.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_LDST64_ABS_LO12_NC, r_addend=0
 def B_JT_R_AARCH64_LDST64_ABS_LO12_NC_NEAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2874,7 +2185,6 @@ def B_JT_R_AARCH64_LDST64_ABS_LO12_NC_NEAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_LDST64_ABS_LO12_NC_far.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_LDST64_ABS_LO12_NC, r_addend=2**31
 def B_JT_R_AARCH64_LDST64_ABS_LO12_NC_FAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2906,7 +2216,6 @@ def B_JT_R_AARCH64_LDST64_ABS_LO12_NC_FAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_LDST128_ABS_LO12_NC_near.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_LDST128_ABS_LO12_NC, r_addend=0
 def B_JT_R_AARCH64_LDST128_ABS_LO12_NC_NEAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2938,7 +2247,6 @@ def B_JT_R_AARCH64_LDST128_ABS_LO12_NC_NEAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_LDST128_ABS_LO12_NC_far.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_LDST128_ABS_LO12_NC, r_addend=2**31
 def B_JT_R_AARCH64_LDST128_ABS_LO12_NC_FAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -2970,7 +2278,6 @@ def B_JT_R_AARCH64_LDST128_ABS_LO12_NC_FAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_CALL26_near.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_CALL26, r_addend=0
 def B_JT_R_AARCH64_CALL26_NEAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -3002,7 +2309,6 @@ def B_JT_R_AARCH64_CALL26_NEAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_R_AARCH64_CALL26_far.o -- 1472 bytes, j_aarch64.o with every .rela.text r_type=R_AARCH64_CALL26, r_addend=2**31
 def B_JT_R_AARCH64_CALL26_FAR() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -3034,7 +2340,6 @@ def B_JT_R_AARCH64_CALL26_FAR() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_none_at_0.o -- 1472 bytes, j_aarch64.o with entry 0's r_type neutralised and the rest kept
 def B_JT_NONE_AT_0() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -3066,7 +2371,6 @@ def B_JT_NONE_AT_0() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_none_at_1.o -- 1472 bytes, j_aarch64.o with entry 1's r_type neutralised and the rest kept
 def B_JT_NONE_AT_1() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -3098,7 +2402,6 @@ def B_JT_NONE_AT_1() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_none_at_2.o -- 1472 bytes, j_aarch64.o with entry 2's r_type neutralised and the rest kept
 def B_JT_NONE_AT_2() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",
@@ -3130,7 +2433,6 @@ def B_JT_NONE_AT_2() -> String:
     "0000f0000000000000000801000000000000010000000700000008000000000000001800000000000000",
     ""])
 
-# jt_none_at_3.o -- 1472 bytes, j_aarch64.o with entry 3's r_type neutralised and the rest kept
 def B_JT_NONE_AT_3() -> String:
   String.concat([
     "7f454c460201010000000000000000000100b7000100000000000000000000000000000000000000000300000000000000000000400000",

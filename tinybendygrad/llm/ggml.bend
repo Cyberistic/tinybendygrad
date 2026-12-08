@@ -5,39 +5,7 @@ import ./../helpers.bend as H
 import ./gguf.bend as G
 
 # llm/ggml.bend -- `ggml_data_to_tensor`'s DECODE (gguf.py:29-185), as VALUES.
-#
-# why this is a second file and not more of `gguf.bend`. It is the same upstream file,
-# but `gguf.bend` is 24,915 bytes and the interpreter's per-file byte cliff is 28,987
-# (bend2-constraints), so the quant decode cannot live there.
-#
-# WHY IT IS NOT A `Tensor`. MEASURED, and it is the whole finding: `ggml_data_to_tensor`
-# touches `Tensor` in exactly ONE way -- it builds one. Every ladder in :42-184 is
-# `bitcast` (a byte reinterpretation), `-`, `*`, `>>`, `&`, `where`, `reshape`/`transpose`
-# and a GRID INDEX. So the decode is arithmetic over bytes and the Tensor is only the
-# container it is written into. This file answers `List<&2, F32>` -- the decoded VALUES,
-# which is what `Tensor.tolist()` hands back -- and constructs nothing.
-#
-# THEREFORE THE GRIDS ARE ARGUMENTS. `_ggml_iq_grid` (:11-14) and `_ggml_iq_signs`
-# (:16-17) are the only two things that came from `tinygrad.runtime.autogen.ggml_common`,
-# and NEITHER IS A TABLE HERE: `iq.grid` takes the grid's words as a parameter and
-# `iq.signs` COMPUTES its 128 bytes, exactly as :17 does. So a caller that one day has
-# the grids can pass them, and this file never needed the 413K-line module.
-#
-# PORTED, ONE ARM PER `ggml_type`, and the gate compares all of them against CPython's
-# `Tensor.tolist()` on the same bytes: 0 float32, 1 float16, 2 Q4_0, 8 Q8_0, 12 Q4_K,
-# 20 IQ4_NL, 30 bfloat16. NOT PORTED, and each is the same `iq.grid`+`iq.signs`+index
-# arithmetic rather than a wall: 3 Q4_1, 6 Q5_0, 7 Q5_1, 10 Q2_K, 11 Q3_K, 13 Q5_K,
-# 14 Q6_K, 16 IQ2_XXS, 17 IQ2_XS, 18 IQ3_XXS, 19 IQ1_S, 21 IQ3_S, 22 IQ2_S, 23 IQ4_XS,
-# 29 IQ1_M, 39 MXFP4, 41 Q1_0. They answer `None` here and the gate has a row for that.
-#
-# and the brief's own fact is wrong, measured: `Q4_K` (:79-87) and `Q6_K` (:88-92) are not
-# grid quants. Neither body mentions `_ggml_iq_grid`; they are arithmetic over 6-bit
-# sub-block scales. The GRID family is the `IQ*` ones (:93-170), and `IQ4_NL` (:131-133)
-# is the cheapest member: its whole grid is the sixteen-entry `kvalues_iq4nl`, which is
-# why it is the one ported here.
 
-# one `ggml_type`'s element rule, as a tag. `ggml_data_to_tensor` dispatches on the int;
-# a `Data` tag keeps the dispatch out of a `U32` arm ladder inside the loop body.
 type Typ is Data:
   TF32{}
   TF16{}
@@ -64,10 +32,6 @@ type Typ is Data:
   TQ2S{}
   TQ1M{}
 
-# THE GRID FAMILY'S DATA, AS ARGUMENTS. `tinybendygrad/runtime/autogen/ggml_common.bend`
-# is where a caller gets them -- generated from `tinygrad.runtime.autogen.ggml_common` by
-# `ggml_common-gen.py` -- and nothing here imports it, so this file still ships no data.
-# `sgn` is `iq.signs()`, computed rather than tabulated, so it costs the caller one call.
 type Gs is Data:
   Gs{lut: List<&2, U32>, iq1s: List<&2, U32>, iq2xxs: List<&2, U32>, iq2xs: List<&2, U32>,
      iq3xxs: List<&2, U32>, iq3s: List<&2, U32>, iq2s: List<&2, U32>, sgn: List<&2, U32>}
@@ -114,8 +78,6 @@ def le4.at(+bs: List<&2, U32>, +i: U32) -> U32:
   G.le4(byte(bs, i), byte(bs, U32.add(i, 1)), byte(bs, U32.add(i, 2)),
     byte(bs, U32.add(i, 3)))
 
-# `blocks[:,i:i+2].bitcast(float16).cast(float32)` -- the f16 pair, widened by the
-# port's own `DT.fp16_f32` (a dtype.bend primitive, not a second decoder).
 def f16at(+bs: List<&2, U32>, i: U32) -> F32:
   F.F32.from_bits(DT.fp16_f32(le2(bs, i)))
 
@@ -123,15 +85,9 @@ def f16at(+bs: List<&2, U32>, i: U32) -> F32:
 def bf16at(+bs: List<&2, U32>, i: U32) -> F32:
   F.F32.from_bits(U32.shln(le2(bs, i), 16n))
 
-# an int8/int16 field widened to f32. `U32.to_f32` is NUMERIC and would answer 250 for
-# a -6 stored as 0xFA, so the sign decides.
 def i32f(+v: U32) -> F32:
   Bool.pick(F32, H.i32_is_neg(v), F32.neg(U32.to_f32(U32.sub(0, v))), U32.to_f32(v))
 
-# `q_to_uint8(blocks[:,base:], 4)` -- :45-48. The 16 bytes become 32 values with the LOW
-# nibbles first and the HIGH nibbles after, because that is what `.transpose(-1,-2)`
-# produces on a `(1, 16, 2)` view. MEASURED against CPython: `e0,e1,e16,e17` of a
-# `0x10, 0x20` block are `-8, -8, -7, -6`.
 def nib(+bs: List<&2, U32>, base: U32, +j: U32) -> U32:
   U32.and(U32.shrn(byte(bs, U32.add(base, U32.mod(j, 16))),
     Nat.mul(U32.to_nat(U32.div(j, 16)), 4n)), 15)
@@ -150,61 +106,39 @@ def mn.at(+bs: List<&2, U32>, +sub: U32) -> U32:
     U32.or(U32.shrn(byte(bs, U32.add(12, U32.sub(sub, 4))), 4n),
       U32.shln(U32.shrn(byte(bs, U32.add(8, U32.sub(sub, 4))), 6n), 4n)))
 
-# `_ggml_iq_grid` (:11-14) WITHOUT the device -- the grid's `rows` entries arrive as two
-# 32-bit WORDS each (that is why :13 splits on 32, and why a `U32` cannot hold one entry),
-# and byte `c` of an entry is `w0` when `c < 4` and `w1` otherwise.
 def iq.gbyte(+w0: U32, +w1: U32, +c: U32) -> U32:
   Bool.pick(U32, U32.is_lt(c, 4),
     U32.and(U32.shrn(w0, Nat.mul(U32.to_nat(c), 8n)), 255),
     U32.and(U32.shrn(w1, Nat.mul(U32.to_nat(U32.sub(c, 4)), 8n)), 255))
 
 # `wpe` is words per entry: `gguf.py:13`'s split gives TWO for an eight-byte grid and ONE
-# for a four-byte one, because `range(0, 8*grid_shape[1], 32)` runs once when the width is
-# four. The SECOND word's index is `b + (wpe - 1)`, which is `b` when there is one word and
-# is never read then: byte `c` past 3 only exists when `wpe` is 2.
 def gw(+e: U32, +wpe: U32, +g: List<&2, U32>, +c: U32) -> U32:
   +b = U32.mul(e, wpe)
   iq.gbyte(byte(g, b), byte(g, U32.add(b, U32.sub(wpe, 1))), c)
 
-# the remaining families' shared reads
-#
-# `bit.at` is `q_to_uint8(x, 1)`: `transpose(-1,-2)` makes the output order
-# BYTE-MAJOR THEN BIT, so element `e` is bit `e % 8` of byte `base + e // 8`. That is the
-# order Q5_0/Q5_1, Q3_K, Q1_0 and every sign bitmap use, and it is why none of them needs
-# the reshape the Python writes.
 
 def bit.at(+bs: List<&2, U32>, +base: U32, +e: U32) -> U32:
   U32.and(U32.shrn(byte(bs, U32.add(base, U32.div(e, 8))), U32.to_nat(U32.mod(e, 8))), 1)
 
-# `[(v >> (2*pair)) & 3]` -- the two-bit read Q2_K and Q3_K index their 64 payload bytes with
 def pair.at(+bs: List<&2, U32>, +base: U32, +byte_i: U32, +pair: U32) -> U32:
   U32.and(U32.shrn(byte(bs, U32.add(base, byte_i)), Nat.mul(U32.to_nat(pair), 2n)), 3)
 
-# Q2_K and Q3_K share their payload geometry: `reshape((-1,2,32))`, four two-bit pairs per
-# byte, so element `e` sits in sub-block `e/16` at column `e%16`, and the byte it reads is
-# `(i/8)*32 + (i%2)*16 + j` -- MEASURED by agreement, twice, on two different bases.
 def pk2.byte(+i: U32, +j: U32) -> U32:
   U32.add(U32.add(U32.mul(U32.div(i, 8), 32), U32.mul(U32.mod(i, 2), 16)), j)
 
 def pk2.pair(+i: U32) -> U32:
   U32.div(U32.mod(i, 8), 2)
 
-# `stack([sl & 0xF, sl >> 4], dim=2)` over `sl = blocks[:,4:8]` -- the SAME interleave
-# `q4xs.sc` learned the hard way: sub `i` reads byte `4 + i/2`, low half when `i` is even.
 def sc2.at(+bs: List<&2, U32>, +base: U32, +sub: U32) -> U32:
   Bool.pick(U32, U32.is_eq(U32.mod(sub, 2), 0),
     U32.and(byte(bs, U32.add(base, U32.div(sub, 2))), 15),
     U32.shrn(byte(bs, U32.add(base, U32.div(sub, 2))), 4n))
 
-# Q3_K's twelve bytes of 6-bit scales: `lo` from the LOW nibbles of bytes 96..103 and `hi`
-# from the two-bit pairs of bytes 104..107, and the pair for entry `n` is `n/4`.
 def q3k.sc(+bs: List<&2, U32>, +n: U32) -> U32:
   +lo = nib(bs, 96, U32.add(U32.mul(U32.div(n, 8), 16), U32.mod(n, 8)))
   +hi = pair.at(bs, 104, U32.mod(n, 4), U32.div(n, 4))
   U32.sub(G.sc.sx8(U32.or(lo, U32.shln(hi, 4n))), 32)
 
-# MXFP4's 16-entry code table (:176-178), as the MAGNITUDES; the sign is `code >= 8` and
-# `F32.neg(0.0)` is -0.0, which is exactly the entry at index 8.
 def mx.lut(+c: U32) -> F32:
   match c:
     case 7: 12.0
@@ -216,35 +150,24 @@ def mx.lut(+c: U32) -> F32:
     case 1: 1.0
     case _: 0.0
 
-# MXFP4's shared exponent (:171-174): byte 0 IS the f32 exponent, 0 and 1 are the two
-# subnormals, and every other value is `(e - 1) << 23` with `U32` wrap.
 def mx.d(+bs: List<&2, U32>) -> F32:
   +e = byte(bs, 0)
   F.F32.from_bits(Bool.pick(U32, U32.is_lt(e, 2),
     Bool.pick(U32, U32.is_eq(e, 0), 2097152, 4194304),
     U32.mul(U32.sub(e, 1), 8388608)))
 
-# Q5_K's fifth bit: `q_to_uint8(blocks[:,16:48], 1).reshape((-1,8,32))` puts the BIT in the
-# sub-block slot and the BYTE in the `k` slot, so element `e` reads bit `e/32` of byte
-# `16 + e%32`.
 def q5k.qh(+bs: List<&2, U32>, +e: U32) -> U32:
   U32.and(U32.shrn(byte(bs, U32.add(16, U32.mod(e, 32))), U32.to_nat(U32.div(e, 32))), 1)
 
-# Q6_K's low nibble: 128 bytes, TWO nibbles each, and the halves are `(e%128)/64` -- the
-# low halves of all 64 bytes of a group, then the high ones.
 def q6k.xl(+bs: List<&2, U32>, +e: U32) -> U32:
   +b = U32.add(U32.mul(U32.div(e, 128), 64), U32.mod(e, 64))
   Bool.pick(U32, U32.is_eq(U32.div(U32.mod(e, 128), 64), 0),
     U32.and(byte(bs, b), 15), U32.shrn(byte(bs, b), 4n))
 
-# Q6_K's high TWO bits: 64 bytes, four pairs each, and `reshape((-1,8,32))` keeps the pair
-# in the sub-block slot, so `e` reads pair `(e%128)/32` of byte `128 + (e/128)*32 + e%32`.
 def q6k.xh(+bs: List<&2, U32>, +e: U32) -> U32:
   pair.at(bs, 128, U32.add(U32.mul(U32.div(e, 128), 32), U32.mod(e, 32)),
     U32.div(U32.mod(e, 128), 32))
 
-# IQ1_M's sixteen 3-bit scales: `(sc16[j] >> 3*m) & 7` with `j = (2*s + a) / 4`,
-# `m = (2*s + a) % 4`, which is what `reshape((-1,8,2,1,1))` does to the (4,4) broadcast.
 def q1m.sc(+bs: List<&2, U32>, +s: U32, +a: U32) -> U32:
   +fl = U32.add(U32.mul(s, 2), a)
   U32.and(U32.shrn(le2(bs, U32.add(48, U32.mul(U32.div(fl, 4), 2))),
@@ -258,15 +181,10 @@ def q1m.d(+bs: List<&2, U32>) -> F32:
            U32.or(U32.shrn(U32.and(le2(bs, 52), 61440), 4n),
                   U32.and(le2(bs, 54), 61440)))))
 
-# IQ1_M's `qh_n[t]`: `stack([low nibbles, high nibbles], dim=-1)` per byte, so `t` is
-# byte `t/2` and the low half when `t` is even.
 def q1m.qh(+bs: List<&2, U32>, +t: U32) -> U32:
   +b = byte(bs, U32.add(32, U32.div(t, 2)))
   Bool.pick(U32, U32.is_eq(U32.mod(t, 2), 0), U32.and(b, 15), U32.shrn(b, 4n))
 
-# IQ1_M's grid row: the payload byte plus the THREE low bits of `qh_n`, and `iq1s_grid` has
-# 2048 rows, so the index is bounded by 255 + 7*256 = 2047 = the last row. MEASURED, not
-# inferred: `q < 2048` for every payload byte and every `qh_n`.
 def q1m.qi(+bs: List<&2, U32>, +t: U32) -> U32:
   U32.add(byte(bs, t), U32.shln(U32.and(q1m.qh(bs, t), 7), 8n))
 
@@ -277,14 +195,6 @@ def q3k.hm(+bs: List<&2, U32>, +e: U32) -> U32:
 def sx.grid(+v: U32) -> U32:
   Bool.pick(U32, U32.is_ge(v, 128), U32.sub(v, 256), v)
 
-# IQ4_XS (:148-156), 256 elements per 136-byte block. Its LUT is `kvalues_iq4nl`, so it is
-# the grid-family member with no grid.
-# `(scales_l | (scales_h << 4)).bitcast(int8) - 32`: the byte is REINTERPRETED as int8
-# before the 32 is subtracted, so 0x80 is -160 and not 96.
-# `stack([sl & 0xF, sl >> 4], dim=2)` over `sl = blocks[:,4:8]`: the LOW nibbles and the
-# HIGH ones INTERLEAVE per byte -- (s0&F), (s0>>4), (s1&F), (s1>>4), ... -- so sub `i`
-# reads byte `4 + i/2` and takes the low half when `i` is even. MEASURED: the oracle
-# caught the low-half-for-0..3 reading on its first run, 192 of 256 values wrong.
 def q4xs.sc(+bs: List<&2, U32>, +sub: U32) -> U32:
   +lo = Bool.pick(U32, U32.is_eq(U32.mod(sub, 2), 0),
     U32.and(byte(bs, U32.add(4, U32.div(sub, 2))), 15),
@@ -298,13 +208,10 @@ def q4xs.q(+bs: List<&2, U32>, +i: U32) -> U32:
   +b = U32.add(8, U32.add(U32.mul(U32.div(i, 32), 16), U32.mod(k, 16)))
   Bool.pick(U32, U32.is_lt(k, 16), U32.and(byte(bs, b), 15), U32.shrn(byte(bs, b), 4n))
 
-# IQ1_S (:121-130), 256 elements per 50-byte block. One grid, no signs; the grid bytes are
-# INT8 and `(grid > 127).where(grid - 256, grid)` is the reinterpretation.
 
 def q1s.qh(+bs: List<&2, U32>, +s: U32) -> U32:
   le2(bs, U32.add(34, U32.mul(s, 2)))
 
-# `d * ((qh >> 12 & 7) * 2 + 1)`, and the +1 is f32 addition in CPython, not an int one
 def q1s.dl(+bs: List<&2, U32>, +s: U32) -> F32:
   F32.mul(f16at(bs, 0),
     F32.add(F32.mul(i32f(U32.and(U32.shrn(q1s.qh(bs, s), 12n), 7)), 2.0), 1.0))
@@ -326,8 +233,6 @@ def q1s.gv(+bs: List<&2, U32>, +g: List<&2, U32>, +i: U32) -> U32:
   +b = gw(q1s.qi(bs, U32.add(U32.mul(sub, 4), c)), 2, g, U32.mod(i, 8))
   Bool.pick(U32, U32.is_ge(b, 128), U32.sub(b, 256), b)
 
-# IQ2_XXS (:101-110), 256 elements per 66-byte block: eight groups of 32, and each group
-# is FOUR grid rows (one byte each) times EIGHT sign bits.
 
 def q2x.w(+bs: List<&2, U32>, +sub: U32) -> U32:
   le4.at(bs, U32.add(6, U32.mul(sub, 8)))
@@ -352,8 +257,6 @@ def q2x.sg(+gs: Gs, +bs: List<&2, U32>, +i: U32) -> F32:
 def q2x.row(+bs: List<&2, U32>, +i: U32) -> U32:
   byte(bs, U32.add(2, U32.add(U32.mul(U32.div(i, 32), 8), U32.div(U32.mod(i, 32), 8))))
 
-# IQ3_XXS (:93-100), 256 elements per 98-byte block: 64 payload bytes are 64 grid rows of
-# FOUR, so the grid index is `e // 4` and the byte within a row is `e % 4`.
 
 def q3x.w(+bs: List<&2, U32>, +sub: U32) -> U32:
   le4.at(bs, U32.add(66, U32.mul(sub, 4)))
@@ -368,8 +271,6 @@ def q3x.sg(+gs: Gs, +bs: List<&2, U32>, +i: U32) -> F32:
   sign.bit(Gs.sgn(gs), U32.and(U32.shrn(q3x.w(bs, sub), U32.to_nat(U32.mul(j, 7))), 127),
     U32.mod(i, 8))
 
-# IQ2_XS (:111-119), 256 elements per 74-byte block: 32 uint16s, and each uint16 is BOTH
-# a grid index (its low NINE bits into 512 rows) and a sign-byte selector (its top seven).
 
 def q2xs.q(+bs: List<&2, U32>, +gi: U32) -> U32:
   le2(bs, U32.add(2, U32.mul(gi, 2)))
@@ -382,8 +283,6 @@ def q2xs.sc(+bs: List<&2, U32>, +s: U32) -> U32:
 def q2xs.db(+bs: List<&2, U32>, +s: U32) -> F32:
   F32.mul(F32.mul(f16at(bs, 0), F32.add(i32f(q2xs.sc(bs, s)), 0.5)), 0.25)
 
-# one element. The association of each product is CPython's, left to right, because f32
-# multiplication is not associative and the gate compares BITS.
 def dec.el(+t: Typ, +bs: List<&2, U32>, +gs: Gs, +i: U32) -> F32:
   match t:
     case TF32{}:
@@ -416,8 +315,6 @@ def dec.el(+t: Typ, +bs: List<&2, U32>, +gs: Gs, +i: U32) -> F32:
         i32f(gw(q2x.row(bs, i), 2, Gs.iq2xxs(gs), U32.mod(i, 8)))),
         q2x.sg(gs, bs, i))
     case TQ2XS{}:
-      # `db` is reshaped to `(-1, 16, 1, 1)` and the answer to `(-1, 16, 2, 8)`, so the
-      # SCALE is per SIXTEEN elements -- not per thirty-two, which is what IQ2_XXS is.
       +s = U32.div(i, 16)
       +gi = U32.div(i, 8)
       F32.mul(F32.mul(q2xs.db(bs, s),
@@ -503,9 +400,6 @@ def dec.go(k: Nat, +i: U32, +t: Typ, +bs: List<&2, U32>, +gs: Gs,
 def dec.run(t: Typ, +bs: List<&2, U32>, +gs: Gs, n: U32) -> List<&2, F32>:
   dec.go(U32.to_nat(n), 0, t, bs, gs, Nil{})
 
-# the ELEVEN `ggml_type`s this file decodes. Descending, because a `U32` literal arm is a
-# prefix match over the successor relation (bend2-constraints' `mixin/rand` rule 2), and
-# the gate reads every code 0..45 so a mis-ordered arm answers a neighbour and goes red.
 def typ.of(typ: U32) -> Maybe<&1, Typ>:
   match typ:
     case 41: Some{TQ1_0{}}
@@ -540,15 +434,10 @@ def ggml.vgo(m: Maybe<&1, Typ>, n: U32, +bs: List<&2, U32>,
     case None{}: None{}
     case Some{+t}: Some{dec.run(t, bs, gs, n)}
 
-# `ggml_data_to_tensor(t, n, ggml_type)`'s VALUES, or `None` where CPython raises.
-# `bs` is ONE block's bytes -- the caller slices them, which is the `Tensor` view this
-# file deliberately does not do -- and `gs` is the grid family's data.
 def ggml.dec(typ: U32, n: U32, +bs: List<&2, U32>,
              +gs: Gs) -> Maybe<&1, List<&2, F32>>:
   ggml.vgo(typ.of(typ), n, bs, gs)
 
-# `_ggml_iq_signs` (:16-17): 128 bytes, and byte `i` has its top bit set when `i` has an
-# ODD number of set bits. This is a COMPUTATION in CPython and it is one here.
 
 def pc.go(k: Nat, +v: U32, acc: U32) -> U32:
   match k:

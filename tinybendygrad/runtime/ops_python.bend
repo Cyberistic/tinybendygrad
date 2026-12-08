@@ -1,195 +1,4 @@
-# ops_python.bend -- port of tinygrad/runtime/ops_python.py: `PythonProgram.__call__`, the
-# BEND device. `bend-executor PACKET gx gy gz vals...` reads a packet, walks its toposorted
-# uops once per global work item, and writes PACKET.out.
-#
-# BUGS THIS FILE FIXED. The 153-fixture census (`gates/ops_python_exec-fixtures.rows`, run
-# through this file's own compiled executor) reads 0 of 365 rows disagreeing with upstream's own
-# interpreter.
-#
-# - the 29 disagreements it left were not one defect and they were not the "vector-STORE lane".
 #   MEASURED, with the plants as the control: upstream's `exec_alu` tuple branch (ops.py:1423)
-#   NEVER FIRES ON THIS POPULATION -- 192899 `exec_alu` calls over 153 fixtures and 0 of them
-#   had a tuple operand -- so four causes were: `symbolic.bend`'s `f32_where` (the arms
-#   swapped), `symbolic.bend`'s `exec_alu_i32.cmp` (CMPNE WAS `==`), THIS FILE's `Prog.cast.dt`
-#   (A FLOAT-TO-INT CAST KEPT THE FLOAT's BIT PATTERN), AND this file's STORE (the value is
-#   converted to the BUFFER by upstream and not written as its own BITS). Reverting all four
-#   reproduces the 29 pre-fix ROWS BYTE FOR BYTE (29 of 29).
-# - and a convolution now runs. MEASURED: the port's own conv shape -- `x(1,3,32,32) conv2d
-#   w(8,3,3,3) padding=1` -> `(1,8,32,32)`, the shape `tinybendygrad/nn/layers.bend`'s five
-#   `conv_*` rows use -- agrees with CPython's PYTHON device on all 8192 values, and the SAME
-#   PACKET run through upstream's own `PythonProgram.__call__` gives BYTE-IDENTICAL buffers.
-#
-# `run` is a real interpreter: an arena threaded through a fuel recursion, with a DIE on fuel
-# exhaustion, which is also the "stay turing-incomplete" answer since a RANGE-driven kernel has
-# no static step bound.
-#
-# THE DISPATCH, in ops_python.py's order, each arm with its line, IS IN
-# `.agents/slop/tables/runtime-ops_python-30.md`.
-#
-# Eighteen kernels: elementwise add, sum, matmul, an int-to-float cast, a
-# 64-wide grid, div, cmp, and, 2-d sum, rowsum, max, prod, slice, reshape, contiguous, permute,
-# log, sqrt.
-#
-# 1. `Ops.REDUCE` IS NEVER EMITTED, and ops_python has no REDUCE arm. rangeify lowers a
-#    reduce into a RANGE plus a tree of ADD/MULACC before the renderer runs. So "a REDUCE
-#    fixture" is a RANGE loop, and this file needs no REDUCE arm at all.
-# 2. `Ops.FDIV` and `Ops.THREEFRY` are in `GroupOp.ALU` but not in `python_alu`
-#    (tinygrad/uop/ops.py:1412-1420 symbol=python_alu) `python_alu`, so tinygrad/uop/ops.py:1427
-#    raises `KeyError` on them. They are WALL 3 below for the same reason rather than given an
-#    invented meaning.
-# 3. THERE ARE NO `DEFINE_*` OPS in this tinygrad. `Ops` has PARAM and BUFFER and an AddrSpace;
-#    the emitted stream uses `Ops.PARAM` with `addrspace=AddrSpace.GLOBAL` and never a DEFINE.
-#    That is amendment A1.
-# 4. `local_size` IS NEVER (1,1,1) FOR EVERY KERNEL -- measured (2,1,1), (4,1,1), (8,1,1),
-#    (16,1,1) -- SO THE CLI MUST FIX IT. See LOCAL SIZE below.
-#
-# THE FOUR WALLS, measured against the substrate rather than guessed.
-#
-# 1. WIDE DTYPES. `_load`/`_store`'s second arm -- a bitcast reading WIDER than the buffer's
-#    storage word, assembled from `dtype.itemsize // w` words and split again on the store -- is
-#    reachable only when the storage word is narrower than the dtype: f16/bf16/fp8 (2 or 1
-#    bytes) or i64/u64 (8). The v1 lanes are i32, u32, f32 and bool, where `w == dtype.itemsize`
-#    always, so that arm is DEAD here and the four lanes take the first branch verbatim.
-#    `truncate` has the same shape: tinygrad/dtype.py:293 symbol=truncate answers float16,
-#    bfloat16, the four fp8s, float64, six narrow ints and int64/uint64 through ctypes and
-#    struct, and only bool/int32/uint32/float32 are pure in Bend. So CAST is ported for those
-#    four and REFUSES the rest -- a 64-bit truncate has no U32 image and an F32 cannot hold a
-#    half. This file refuses rather than emulating half a width.
-#    TODO(p3) runtime/ops_python.py:21  symbol=_load -- the multi-word bitcast load arm.
-#    TODO(p3) runtime/ops_python.py:33  symbol=_store -- the multi-word store arm.
-#    TODO(p3) tinygrad/dtype.py:293  symbol=truncate -- `truncate` for the ten C widths.
-#
-# 2. TENSOR CORES. `wmma` (tinygrad/runtime/ops_python.py:35 symbol=wmma) needs three-way
-#    fragment layout, and its `arg` is a `(dims, dtype_in, threads)` tuple. There is no v1
-#    spelling and no scalar lane for a fragment.
-#    TODO(p3) runtime/ops_python.py:33  symbol=_store.
-#
-# 3. `Ops.FDIV` AND `Ops.THREEFRY` -- see MEASURED FACT 2.
-#
-# 4. THE TUPLE OPERAND BRANCH. `exec_alu`'s body (tinygrad/uop/ops.py:1388 symbol=exec_alu) opens
-#    with `if any(isinstance(x, tuple) for x in operands)` and it recurses per lane.
-#    symbolic.bend ports only the scalar spine, so `alu1/2/3` below call the same two lanes
-#    directly -- `exec_alu_i32` and `exec_alu_f32` -- and choose between them the way
-#    ops.py:1432 does, by the PYTHON TYPE of the operands. That is a reuse, not a
-#    re-implementation: the two lanes are ops.py:1432-1435's body. The Invalid poison
-#    (ops.py:1432) has no v1 spelling, because nothing in a v1 packet is `CONST(Invalid)`.
-#    measured 2026-10-26: the branch is dead on this tree's population. wrapping upstream's own
-#    `exec_alu` over every fixture of `gates/ops_python_exec-fixtures.rows` COUNTS 192899 CALLS
-#    AND 0 OF them had a tuple operand, so the branch never fires and upstream's alu is scalar
-#    here too. the vector lanes live in the LOAD (ops_python.py:142, `values[u] = [load(...) for
-#    j in range(load_sz)]`) AND IN THE STACK (ops_python.py:135, `values[u] = src_values`), AND
-#    THE PORT's MODEL OF those is already right (see the program table). the instrument is
-#    `.agents/slop/vslane/tuple_census.py` AND ITS READING IS
-#    `.agents/slop/vslane/tuple-census.rows`.
-#    ONE DIVERGENCE IS INHERITED, and it is named where it bites: `safe_pow`
-#    (tinygrad/uop/ops.py:1406-1410 symbol=safe_pow) answers `inf if x > 0 else -inf` for a
-#    negative base with a fractional exponent, where IEEE -- and therefore `exec_alu_f32` --
-#    answers nan. Taking IEEE over a Python-shaped branch nobody can compute is symbolic.bend's
-#    call and this file does not relitigate it.
-#
-# THE WIRE FORMAT, v1.1
-#
-#   line 1:  bendexec1 <nuops> <nbuffers>
-#
-# `<op>` is the bare `Ops.name` (what `Ops.name.of` answers) and `<srcN>` is a 1-based uop index.
-# FOUR AMENDMENTS, each forced by a line of ops_python.
-#
-# A1. There are no `DEFINE_*` ops (MEASURED FACT 3); the arms are `PARAM` and `BUFFER` plus an
-#     AddrSpace (tinygrad/runtime/ops_python.py:98-107). So the brief's
-#     DEFINE_GLOBAL/LOCAL/REG/VAR/BUF are spelled `PARAM`/`BUFFER` and the addrspace rides in
-#     `<arg>`:
-#       PARAM  k:param:<nbytes>:<g|l|r|a>
-#         g binds the next packet buffer, r allocates zeros, a reads a `vals`
-#         entry -- ops_python.py:94,99-105
-#       BUFFER k:buffer:<nbytes>   allocates zeros and consumes NO packet buffer
-#         (ops_python.py:104 allocates; only PARAM pops pbufs)
-#     `nbytes` is `u.max_numel()*u.dtype.itemsize`, the size ops_python gives the memoryview,
-#     and the storage word width follows from the dtype, so the encoder never has to repeat it.
-#     PACKET BUFFER ORDER: packet buffer i is the i-th `PARAM` of addrspace g or l in uop order,
-#     because tinygrad/runtime/ops_python.py:107 symbol=__call__ pops upstream's `pargs` in exactly that order.
-#     A PARAM inside a RANGE loop would pop a second time in Python too, so resolving the index
-#     once at parse time is the same answer.
-#
-# A2. `LOAD` and `STORE` need `u.max_numel()` (ops_python.py:88,137). Nothing in
-#     `<op>/<dtype>/<arg>/<src>` states it, so:
-#       LOAD/STORE   k:vec:<max_numel>     or `-` for a max_numel of 1
-#     The measured streams need it: an elementwise add of four floats emits a `LOAD` and a
-#     `STACK` and a `STORE` of max_numel 4.
-#
-# A3. `INDEX`/`SHRINK` need `u.src[0]`'s shape and whether `src[0]` is a BITCAST
-#     (ops_python.py:115,120). The IMAGE arm is unreachable without a shape, so it is a wall,
-#     and the scale is passed precomputed:
-#       INDEX/SHRINK k:idx:<scale>   scale 0 means the ALU arm (ops_python.py:114)
-#                                    otherwise `src[0].dtype.itemsize //
-#                                    src[0].src[0].dtype.itemsize`; `-` is 1.
-#     The ALU arm is the COMMON one in the measured streams: of 26 INDEX uops in the
-#     elementwise-add kernel, 24 take it (INDEX over a vector LOAD) and 2 do not (INDEX straight
-#     onto a PARAM).
-#
-# A4. `SPECIAL` carries its axis in `u.arg`, a tuple like `('l','idx',1)`
-#     (ops_python.py:108-109). The bare name is enough:
-#       SPECIAL     k:sp:<gidx0|gidx1|gidx2|lidx0|lidx1|lidx2>
-#
-# `<dtype>` is the bare dtype name ("int", "uint", "float", "bool", "weakint", ...), which
-# `to_dtype` already parses. `CONST` is `c:<decimal>` for an integer lane and `f:<8 hex digits>`
-# for a float lane.
-#
-# local SIZE is a v1.1 amendment to the command line, not the packet. MEASURED FACT 4 says the
-# engine asks for (2,1,1) ... (16,1,1), and the v1 command line
-# `bend-executor PACKET gx gy gz vals...` has nowhere to put a local size. So v1 RUNS AT
-# local_size (1,1,1), which makes `warp` the one-element `[(0,0,0)]`, `warp_size` 1, every
-# "list of warp_size" in ops_python a one-element list, and a `lidxK` SPECIAL the constant 0. A
-# sibling encoder that wants a real local size must ADD it to the argv; until then it must
-# launch the BEND device with local_size (1,1,1), and tinygrad will then emit `gidx` instead of
-# `lidx`, which is what the `g` arm of tinygrad/runtime/ops_python.py:111 (`__call__`) answers
-# -- it reads `idxs`.
-#
-# BEND SUBSTRATE NOTES -- six rules every def below is written against, each measured against
-# bend 2.0.34 with ./bin/bend rather than read off a doc.
-#
-# 1. `Data` FIELDS MUST BE `Data`. A `Data` record cannot hold a `List` or an `Array`; both are
-#    `Type`. So a program table is NOT a field of a record: it is a `List` threaded beside the
-#    arena, and a `Uop` carries only `Data`.
-# 2. `match` ONLY SCRUTINEES A PARAMETER OR A FIELD. Both `match f(x):` and `x = f(y)` followed
-#    by `match x:` are refused -- "a match cannot scrutinize a computed value / a local binder:
-#    give it its own def". So every Maybe or sum a branch needs arrives as an ARGUMENT, and
-#    the branch itself is `Bool.pick` when the two arms are expressions. That is why
-#    `bytes.half` takes the second nibble as a `U32` and asks `hexdig_ok` instead of matching a
-#    `Maybe<&1, U32>`.
-# 3. `Array.get` ANSWERS A PAIR and its index is LINEAR: `Array.get(T, a, +i) -> Array<T> & T`.
-#    The pair must be destructured inside a def whose PARAMETER is the pair (`take(Array.get(...))`
-#    inside `rd`), never inline at the call site. `Array.set`'s index is an ordinary `U32`;
-#    `Array.new`'s depth is a `Nat` (`Array.new(T, 2n, v)` is 4 slots). A bound pair may be used
-#    ONCE, so a def that needs both halves must take the pair as a parameter.
-# 4. `Array` and a `type ... is Type` record are both affine: one use. This is why the arena is
-#    reached through `take`/`give` pairs rather than read twice, and why `Prog` below is nine
-#    arguments instead of one record.
-# 5. OPERATORS NEED AN ANNOTATION: `i + 1` is refused, it is `(i + 1 : U32)`.
-# 6. `U32.read` ANSWERS `Maybe` and reads "42" but refuses "-42" and any `k:` prefix, so every
-#    `<arg>` is split by hand. A `Nat` literal is `3n`, a `U32` index is `3`.
-#
-# THE SHAPE OF THE MACHINE.
-#
-# `run` carries the mutable state ops_python.py:52-157 (`__call__`) keeps in four locals: the
-# `values` dict, the buffer bytearrays, `exec_masks`, and `pbufs`/`pvals`. Under the rules above
-# that is one `Prog` record threaded through a fuel recursion.
-#
-#   * THE PC IS A LOOP, NOT A RECURSION. Python is `while i < len(self.uops)` with
-#     `BACKEDGE`/`END`/`RANGE` writing `i`. Bend has no loop and no `continue`, so `run` is
-#     `run(fuel, pr)` with the PC threaded and a DIE on fuel exhaustion -- which is also the
-#     "stay turing-incomplete" answer, since a RANGE-driven kernel has no static step bound.
-#   * the arena is strided, not bump-allocated. Python's `values` is keyed by UOp, so a RANGE
-#     body overwrites exactly the entries the first pass wrote (ops_python.py:125-127 increments
-#     `values[u]` in place, and :129 `del`s it). A bump allocator would append afresh on the
-#     second pass and the loop would read its own history, so uop `i` owns a FIXED slot run --
-#     see `Uop.run_of.op` -- and a re-executed uop lands back on it.
-#
-# ONE KNOWN WRONG ANSWER, and it is measured rather than argued. `alu1(SQRT, ...)` over an
-# ELEMENT whose dtype is int32 answers 456459507 where Python's `python_alu[Ops.SQRT](16)` is
-# `math.sqrt(16)` = 4.0 (1082130432). The row is in .agents/slop/exec_gate.bend, printed as
-# KNOWN-FAIL so it cannot be mistaken for a pass. `op_is_mathy` sends SQRT to the float lane and
-# `f_of` reads the 16 as 16.0, so the fault is inside the lane input, not the lane choice.
-# TODO(p3) runtime/ops_python.py:138  symbol=__call__ -- the float lane's input for an int dtype.
 import Base
 import ../base.bend as F
 import ../helpers.bend as H
@@ -198,27 +7,13 @@ import ../dtype.bend as D
 import ../uop/ops.bend as O
 import ../uop/symbolic.bend as SY
 
-# F32 AND U32 SHARE A WORD, so the bitcast has a NAME and this file does not
-# carry one: `F.F32.from_bits` (`../base.bend:53`). It is one destructuring and
-# one constructor -- both payloads are the same type `Word(32n)`, so the
-# constructor `F32{..}` WAS already the bitcast -- and its inverse is
-# `F32.bits` (the `law` at `base.bend:1825`), which is where `bits_of` and
-# `Prog.cast.dt` below read. ONE name per direction: importing both is what
-# local `w32`/`f32_of` pair and is now a duplicate retired; the measurement
-# that decided it is in .agents/slop/OPSPY.md.
-#
-# `U32.to_f32` IS NOT THIS. It is the NUMERIC conversion -- `U32.to_f32(3)` is
-#
-# `S.Dt` travels with a scalar because Python's int/float distinction is what
 # picks `exec_alu`'s lane AND what makes CAST sign-aware: ops_python.py:154 reads
-# the SOURCE dtype, and a uint32 and an int32 hold the same 32 bits.
 
 type Elem is Data:
   # A scalar. `b` is the storage bit pattern, `d` the dtype it is read at.
   Sc{b: U32, d: S.Dt}
   # A bare memoryview -- what PARAM and BUFFER bind (ops_python.py:105).
   Bf{b: U32}
-  # The `(memoryview, offset)` tuple INDEX and SHRINK build. `n` is
   # `offset is None`, which ops_python.py:19 turns into a 0.0 load.
   Rf{b: U32, o: U32, n: Bool}
 
@@ -237,9 +32,7 @@ def Elem.is_scalar(+e: Elem) -> Bool:
     case Sc{b, d}: True{}
     case _: False{}
 
-# The `(buffer, offset)` of an element, with a bare memoryview reading as offset
 # zero. ops_python.py:16/28 branch on `i is None` and :121 on
-# `isinstance(m, tuple)`, so both spellings have to meet in one place.
 
 def Elem.buf(+e: Elem) -> U32:
   match e:
@@ -257,18 +50,10 @@ def Elem.off_none(+e: Elem) -> Bool:
     case Rf{b, o, n}: n
     case _: False{}
 
-# PACKET TEXT. `<nbytes> <hex-bytes>`, either case, two digits per byte, and the
-# uop line's `<idx>:` field with its colon.
-#
-# `U32.read` answers `Maybe` and reads "42" but refuses "-42" (rule 6), so
-# `num` treats "-" as 0 and every `<arg>` is split by hand.
 
 def is_hspace(+c: U32) -> Bool:
   Bool.or(U32.is_eq(c, 32), Bool.or(U32.is_eq(c, 9), U32.is_eq(c, 13)))
 
-# `str.split()` on a run of spaces, which is `String.split` plus the empty fields
-# it leaves behind. `List.filter` is the filter, so the words come back in order
-# and no accumulator is reversed.
 def sp() -> Char: Char.from_u32(32)
 
 def keep_word(s: String) -> Bool:
@@ -293,15 +78,9 @@ def num_of(m: Maybe<&2, U32>) -> U32:
     case Some{v}: v
     case None{}: 0
 
-# word k of a line, `-` when the line is shorter -- which is also what a `-` arg
-# is, so the two agree and no line can run off the end of its own words. It sits
-# here with the rest of the packet text because `<arg>` (below) is its first user
-# and every fold that reads a line reads it through it.
 def w(+ws: List<&2, String>, +k: Nat) -> String:
   Maybe.default(&2, String, List.get(&2, String, ws, k), "-")
 
-# `hexdig` answers a Maybe through `Bool.pick`, and `hexdig_ok`/`hexdig_val` are
-# the same table as the two tests a caller wants when it cannot match (rule 2).
 def hexdig_is_digit(+c: U32) -> Bool: Bool.and(U32.is_ge(c, 48), U32.is_le(c, 57))
 
 def hexdig_is_lower(+c: U32) -> Bool: Bool.and(U32.is_ge(c, 97), U32.is_le(c, 102))
@@ -325,18 +104,6 @@ def hexdig_str(+v: U32) -> String:
 def hex_str2(+v: U32) -> String:
   String.concat([hexdig_str(U32.div(v, 16)), hexdig_str(U32.mod(v, 16))])
 
-# `<hex-bytes>` as a list of byte values, most significant nibble first. The
-# answer is `(ok, bytes)` rather than a `Maybe` because a `Maybe` around a
-# `List` costs two lifetime dances (the list inside a `Some` is a DIFFERENT
-# lifetime from the one the caller asked for) and a malformed packet is a
-# boolean, not a type.
-#
-# It is ONE self-recursive def -- Bend refuses mutual recursion -- so the fold
-# carries the half-byte itself: `pend` is the high nibble waiting for its low one
-# and `live` says there is one. A bad nibble clears `ok` and the walk keeps going,
-# since it is a fixed number of characters either way. The accumulator prepends,
-# so the characters are walked in REVERSE (`String.reverse`) and the bytes come
-# out in order.
 def bytes.fin(+ok: Bool, +live: Bool, acc: List<U32>) -> (Bool & List<U32>):
   match live:
     case True{}: (False{}, acc)
@@ -347,18 +114,11 @@ def bytes.acc(+ok: Bool, +c: U32, +pend: U32, acc: List<U32>) -> List<U32>:
     case True{}: U32.add(U32.mul(hexdig_val(pend), 16), hexdig_val(c)) <> acc
     case False{}: acc
 
-# A signature's `List<T>` depth is FIXED, not inferred per call site
-# (MEASURED), and `String.to_list` answers one lifetime DEEPER than its String
-# while the byte store lives in the arena at `&2`. So the hex fold below is `&1`
-# and `Prog.chars1` copies `&2` characters down to it -- Data elements move
-# between depths for free, it is only the LIST that carries one.
 def Prog.chars1(cs: List<&2, Char>, acc: List<&1, Char>) -> List<&1, Char>:
   match cs:
     case Nil{}: acc
     case h <> t: Prog.chars1(t, h <> acc)
 
-# ...and `Prog.bytes1` copies the bytes back up into the arena, for the same
-# reason. Two copies, ONE hex fold.
 def Prog.bytes1(cs: List<&1, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match cs:
     case Nil{}: acc
@@ -375,10 +135,6 @@ def bytes.go(cs: List<Char>, acc: List<U32>, +ok: Bool, +pend: U32, +live: Bool)
     case h <> t False{}:
       bytes.go(t, acc, ok, Char.to_u32(h), True{})
 
-# The caller reverses the string and hands over the characters: `String.to_list`
-# answers a list one lifetime DEEPER than a `String` parameter, and taking the
-# characters as a parameter of their own is what keeps the fold's type free of
-# that dance. See `Prog.chars1` for the one depth hop this needs.
 def bytes_of(cs: List<Char>) -> (Bool & List<U32>):
   bytes.go(cs, Nil{}, True{}, 0, False{})
 
@@ -390,9 +146,6 @@ def list_of(r: (Bool & List<U32>)) -> List<U32>:
   (ok, bs) = r
   bs
 
-# THE OP TABLE. A wire name to an `O.Op`, and nothing for a name this file does
-# not port -- which is how every wall above reaches a refusal rather than a
-# guess.
 
 def op_of(nm: String) -> Maybe<&1, O.Op>:
   match nm:
@@ -445,19 +198,6 @@ def op_of(nm: String) -> Maybe<&1, O.Op>:
     case _: None{}
 
 # THE ALU LANE. `exec_alu` -- ops.py:1427 -- with the tuple branch (WALL 4) and
-# the Invalid poison left out, and the two numeric lanes REUSED from
-# symbolic.bend.
-#
-# the lane follows the python TYPE of the operands, which is why `is_f` reads the
-# ELEMENT and not the uop dtype: a CONST's weakint is a Python int and a LOAD's
-# float is a Python float, and `1 + 2.5` is a float in Python (ops.py:1425's
-# comment on the lane, restated at uop/symbolic.bend:823 symbol=f32_pow).
-#
-# `Elem <-> O.Const` is three constructors and nothing else, so the reuse is
-# lossless: `Sc` IS `O.Const`'s payload with a dtype attached.
-# A zero-extended 64-bit reading for a uint32, a sign-extended one for an int32:
-# `from_storage_scalar` (ops_python.py:18) leaves exactly this difference between
-# a `memoryview.cast('I')` and a `cast('i')`.
 def ex_i64_of(+uns: Bool, +b: U32) -> H.I64:
   Bool.pick(H.I64, uns, H.i64_of_hi_lo(0, b), H.i64_of_i32(b))
 
@@ -485,17 +225,7 @@ def bits_of(+c: O.Const) -> U32:
 
 def elem_of(+b: U32, d: S.Dt) -> Elem: Sc{b, d}
 
-# THE WIDTH OF THE LANE, which is `truncate[u8]` and not decoration. `exec_alu`
 # ends with `truncate.get(dtype)(result)` (ops.py:1435) and `truncate` for the
-# narrow unsigned ints is `ctypes.c_uintN`, so `uint8(200 + 100)` is 44 while a
-# 32-bit add answers 300. A u8 value STORED into a u8 buffer hides the difference
-# (the store keeps the low byte, and 256 divides 2^32), so the mask has to live in
-# the VALUE and not in the store: measured on `f32.u8add` in
-# `gates/ops_python_exec-fixtures.rows`, whose sum is CAST to i32 and stored there.
-#
-# It is the identity for the 32-bit lanes and for every float, so the four v1
-# lanes are untouched: `1 << 32` saturates to 0 in `U32.shln`, which is why the
-# `bits < 32` test is not a guard against a wrong mask but against a zero one.
 def dt_mask(+d: S.Dt) -> U32:
   Bool.pick(U32, Bool.and(S.Dt.is_unsigned(d), U32.is_lt(S.Dt.bits(d), 32)),
     U32.sub(U32.shln(1, U32.to_nat(S.Dt.bits(d))), 1), 4294967295)
@@ -508,30 +238,17 @@ def got(c: Maybe<&1, O.Const>, +d: S.Dt) -> Elem:
     case None{}: elem_of(0, d)
 
 # `python_alu` (ops.py:1417-1424) is a PYTHON-NUMBER table, so the ops whose
-# result is a float whatever the operand type are the float lane always, and the
-# rest follow the operands. LOG2/EXP2/SQRT/RECIP/SIN are `math.*` lambdas
-# that return a float for an int argument, and POW is `safe_pow`.
 def op_is_mathy(op: O.Op) -> Bool:
   O.op_in([O.OpsLOG2{}, O.OpsEXP2{}, O.OpsSQRT{}, O.OpsRECIP{}, O.OpsSIN{},
     O.OpsPOW{}], op)
 
 # `ops_python.py:126-127` increments `values[u][j]`, and :129 compares against
-# `src_values[0][0]`, so the RANGE counter is the uop's OWN value and not a
-# separate register. At warp 1 that is one U32 in the uop's arena run.
 def b_of(+e: Elem) -> U32:
   match e:
     case Sc{b, d}: b
     case _: 0
 
 # the lane input is a value, not a bit pattern. ops.py:1425 picks the lane from
-# the PYTHON TYPE of the operand, so an int32 operand reaches `math.sqrt` as the
-# NUMBER 16 -- and `U32.to_f32(16)` is 16.0 while `F32.from_bits(16)` is the
-# denormal whose bit pattern happens to be 16. MEASURED, and this is exec_gate's
-# KNOWN-FAIL row: `alu1f(SQRT, single, Sc{16, int32})` answered 456459507 through
-# the bit reading and answers F32.bits(F32.sqrt(16.0)) = 1082130432 with this one.
-# A float operand keeps the bit reading (`F32.from_bits(b)` IS the value it was
-# stored as), an int is read as a signed or unsigned integer, and `2^32 - b` has
-# no U32 spelling -- so the magnitude is `0 - b`, which wraps to exactly that.
 def f32_i32(+b: U32) -> F32:
   Bool.pick(F32, U32.is_ge(b, 2147483648), F32.neg(U32.to_f32(U32.sub(0, b))), U32.to_f32(b))
 
@@ -548,23 +265,7 @@ def ci_of(+e: Elem) -> U32: b_of(e)
 
 def cf_of(+e: Elem) -> F32: f_of(e)
 
-# THE LANE CALLS. `SY.exec_alu_i32` and `SY.exec_alu_f32` are called verbatim --
 # they ARE ops.py:1432-1435's body, and reusing them is the point.
-#
-# WHY NOT `SY.exec_alu1/2/3`, which wrap the same two lanes with a selector? MEASURED:
-# `symbolic.bend`'s `ci_fits` (symbolic.bend:915) is wired to `i64_big`
-# (symbolic.bend:1039), which asks "does NOT fit an i32" -- and `exec_alu.of2`
-# (symbolic.bend:926) reads it as "fits", so the INTEGER lane is skipped for every
-# small value. Measured: `SY.exec_alu2(Ops.MUL, int32, [CInt(6), CInt(7)])` answers
-# `None{}`, and so has no `MUL` for an int at all. A fold that never fires is a
-# safe fold; a DEVICE that answers `None{}` is a wrong device, so the two lanes
-# are called directly and the selector -- the only part that differs from a fold --
-# is the six defs below. symbolic.bend is read-only for this file, so the
-# inversion is REPORTED, not fixed here.
-# WHICH LANE. `Bool.pick` evaluates BOTH arms, so the ALU used to run the FLOAT lane and the INT
-# lane -- `symbolic.bend`'s full ported evaluator with its `Maybe` boxing and twenty-arm match,
-# twice -- for EVERY arithmetic op. The lane is decided once here and the arm is a match, so only
-# the lane that answers runs.
 def alu_lane(+op: O.Op, f1: Bool, f2: Bool, f3: Bool) -> Bool:
   Bool.or(op_is_mathy(op), Bool.or(f1, Bool.or(f2, f3)))
 
@@ -588,19 +289,6 @@ def alu2i(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem) -> Elem:
 def alu2f(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem) -> Elem:
   got(SY.exec_alu_f32(op, 2, cf_of(a), cf_of(b), 0.0), dt)
 
-# => and the four ops every matmul runs get a fast path, because the general one
-# IS 86% OF THE INTERPRETER. MEASURED BY ABLATION: `Prog.step` -> `Prog.next`
-# takes 148 ms where the real step takes 15 385 ms, so the LOOP is 1% and the OP
-# HANDLERS are 99%; and within `alu2` the individual parts are all small --
-# `Mem.byte` 6%, `Val.put` 9%, `Prog.src` 8% -- => WHICH LEAVES `alu2`'s BODY,
-# and its body is a call into `symbolic.bend`'s `SY.exec_alu_f32`, the full ported
-# CPython-ALU evaluator with its `Maybe` boxing and its twenty-arm match.
-#
-# => the fast path is not a second semantics. It calls the same `F32.mul`,
-# `F32.add`, `F32.sub` and `F32.max` that `exec_alu_f32` calls, and the SAME `got`
-# and `cf_of`, so a value cannot differ; what it skips is the dispatch. => AND A
-# DP `exec_alu_f32` ON ONE ELEMENT ANSWERS `None` (it refuses a single lane), so
-# the fast path is exactly the non-DP case.
 def alu2.by(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem, f: Bool) -> Elem:
   match f:
     case True{}: alu2f(op, dt, a, b)
@@ -623,24 +311,6 @@ def alu3.by(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem, +c: Elem, f: Bool) -> Elem
 def alu3(+op: O.Op, +dt: S.Dt, +a: Elem, +b: Elem, +c: Elem) -> Elem:
   alu3.by(op, dt, a, b, c, alu_lane(op, is_f(a), is_f(b), is_f(c)))
 
-# THE PROGRAM TABLE. `self.uops` and `values` from ops_python, kept apart
-#
-# the stride is fixed at parse time, which is what the shape of the machine's second
-#
-# MEASURED over the 25 gate packets (1310 uops; .agents/slop/x-shape.py): every
-# run is 1 except LOAD (its `k:vec:` count) and STACK (its src count, max 4). A
-# vector LOAD's value in Python is `[[v]]*load_sz` -- a run of warp-runs -- and
-# at warp 1 (see LOCAL SIZE) every inner run is length 1, so the FLAT run is
-# `load_sz` and each consumer below reads it flat. The one shape that breaks
-# that flattening is a LOAD whose pointer src is itself a run of several (a
-# gather): measured none in 117 LOADs, longest pointer run 1. That is WALL 5.
-# `<arg>` decoded into a KIND and two numbers. The letters of A1 become kinds
-# rather than a field, so the walk reads one number: 2/3 are a PARAM of addrspace
-# g/l (which binds the next packet buffer), 4 is addrspace r and 5 is a BUFFER
-# (both `bytearray` scratch), 6 is addrspace a (a `vals` entry), 8 is an
-# INDEX/SHRINK scale and 9 a LOAD/STORE lane count -- the last two land in `run`
-# at parse time and are never read again. 14 and 15 are the two refusals: a
-# dtype or an op name this file does not port.
 type Uop is Data:
   Uop{op: O.Op, dt: S.Dt, kind: U32, a: U32, b: U32, slot: U32, run: U32,
       srcs: List<&2, U32>, sslot: List<&2, U32>}
@@ -677,22 +347,10 @@ def Uop.srcs(+u: Uop) -> List<&2, U32>:
   match u:
     case Uop{op, dt, kind, a, b, slot, run, srcs, sslot}: srcs
 
-# the k-th src, 0-based. A src past the four a packet may carry (measured max 4,
-# and only a STACK gets near it) is refused at PARSE time, so the default of 0
-# is only ever uop 0's index.
 def Uop.sslot(+u: Uop) -> List<&2, U32>:
   match u:
     case Uop{op, dt, kind, a, b, slot, run, srcs, sslot}: sslot
 
-# => AND A SRC'S SLOT IS RESOLVED ONCE, AT LOAD. MEASURED on the compiled
-# executor (`.agents/slop/perf/REPORT.md` §11): the interpreter runs 93 917 steps
-# but `Uop.at` walks `idx` cons cells taking an 11-field `Uop` out of each, and
-# `Prog.src` does that FIVE times per step -- 126 605 244 arity-11 copies, 1 348 per
-# step, 1.39e9 field visits. A src names an INDEX, and `slot` is the one field of
-# the uop it names that `Prog.src` then walks the table to find, so resolve it here.
-#
-# and the resolution walks a slot table, not the uops: a `List<&2, U32>` costs two
-# fields per cell to walk and the uop list costs eleven.
 def Uop.slot.list(+us: List<&2, Uop>, acc: List<&2, U32>) -> List<&2, U32>:
   match us:
     case Nil{}: List.reverse(&2, U32, acc)
@@ -729,17 +387,12 @@ def Uop.src1(+u: Uop) -> U32: Uop.nth(Uop.srcs(u), 1n)
 
 def Uop.nsrc(+u: Uop) -> U32: U32.from_nat(List.length(&2, U32, Uop.srcs(u)))
 
-# the lookup, with the countdown as a second scrutinee because a match takes
-# only one: the list walks, the index counts down, and a walk off the end is None.
 def Uop.at.go(us: List<&2, Uop>, +i: Nat) -> Maybe<&2, Uop>:
   match us i:
     case Nil{} _ : None{}
     case h <> t 0n: Some{h}
     case _ <> t 1n+p: Uop.at.go(t, p)
 
-# THE BOTTOM is reached only by a packet whose own index count disagrees with
-# its lines. It is a SINK, so a walk that reached it would advance the pc and
-# run out of fuel -- a loud refusal, never a silent answer.
 def Uop.bottom() -> Uop: Uop{O.OpsSINK{}, S.void(), 0, 0, 0, 0, 1, Nil{}, Nil{}}
 
 def Uop.at(us: List<&2, Uop>, +i: U32) -> Uop:
@@ -764,23 +417,7 @@ def Uop.add(+u: Uop, +s: U32) -> Uop:
 def Uop.run2(+u: Uop, +run: U32) -> Uop:
   Uop{Uop.op(u), Uop.dt(u), Uop.kind(u), Uop.a(u), Uop.b(u), Uop.slot(u), run, Uop.srcs(u), Uop.sslot(u)}
 
-# a STACK's run is its src count, a LOAD's and a STORE's are their lane
-# count (`k:vec:`), and every other op's is 1 -- which is the scalar case
-# ops_python has too, since a `-` arg is what a LOAD with `max_numel() == 1`
-# writes.
-#
-# AND `-` IS ONE LANE, NOT ZERO. The wire spells the scalar case `-`, which parses
-# to `a == 0`, and a run of 0 makes the LOAD write no lane and the STORE store
-# none -- the uop then shares its slot with the next one (MEASURED: a straight
-# line `LOAD; STORE` packet answered 0, and a vec-4 STORE wrote one element per
-# pass instead of four). `Uop.vec` is that floor.
-#
 # A RANGE OWNS TWO SLOTS, and the second is why. ops_python.py:124 reads
-# `if u not in values: values[u] = [0]` ELSE `values[u][j] += 1`, and the arena is
-# zeroed, so "never visited" and "visited with value 0" are the SAME cell. One
-# slot cannot tell them apart: incrementing unconditionally makes the body read
-# 1..trip where ops_python has it read 0..trip-1, and the last pass then indexes
-# one element past the end. So slot+1 is the visited flag.
 def Uop.vec(+u: Uop) -> U32: Bool.pick(U32, U32.is_eq(Uop.a(u), 0), 1, Uop.a(u))
 
 def Uop.run_of.op(+op: O.Op, +u: Uop) -> U32:
@@ -792,22 +429,7 @@ def Uop.run_of(+u: Uop) -> U32: Uop.run_of.op(Uop.op(u), u)
 
 def Uop.run1(+u: Uop) -> Uop: Uop.run2(u, Uop.run_of(u))
 
-# THE BUFFERS. The store is ONE flat byte list holding every buffer back to
-# back, so a buffer is a base offset into it. `w` is the storage word in bytes
 # -- `storage_fmt_for_dtype` (ops_python.py:96), 1 for bool and 4 for the other
-# three -- and `e` the element count, so `_step` and the bounds check are the
-# arithmetic ops_python does on `m.nbytes // len(m)`.
-# the BUFFER carries its dtype, and that is the fourth field and it is not
-# COSMETIC. ops_python.py:29-33's `_store` writes
-#     if (w:=m.nbytes // len(m)) >= dtype.itemsize: m[i] = to_storage_scalar(v, dtype)
-# into the BUFFER's own memoryview, and `m`'s element TYPE is the BUFFER's own
-# (`storage_fmt_for_dtype(u.dtype)`, ops_python.py:99) -- SO THE VALUE IS
-# converted to the BUFFER and is not written as its own BITS. the two agree
-# when the value's dtype is the BUFFER's (the common case) and differ when they
-# are not: a BOOL stored into an F32 BUFFER is upstream's `m[0] = True`, which
-# IS 1.0f, AND NOT THE INTEGER 1.
-# MEASURED 2026-10-26 on `alu.CMPNE.f`: CPython's output buffer 0 is
-# `0000803f00000000` (1.0f) AND THE PORT'S IS `0100000000000000` (THE INTEGER 1).
 type Buf is Data:
   Buf{base: U32, w: U32, e: U32, dt: S.Dt}
 
@@ -833,46 +455,17 @@ def Buf.at(fs: List<&2, Buf>, +b: U32) -> Buf:
 def Buf.make(+dt: S.Dt, +n: U32) -> Buf:
   Buf{0, S.Dt.itemsize(dt), U32.div(n, S.Dt.itemsize(dt)), dt}
 
-# THE VALUES ARENA AND THE STORE. `Val` is ops_python's `values[u]`, total and
-# defaulting to a zero: the one slot that is legitimately unwritten is a RANGE
-# counter, which ops_python initialises to 0 on its first visit.
 
 def Elem.zero() -> Elem: Sc{0, S.int32()}
 
 def Elem.is_true(+e: Elem) -> Bool: Bool.and(Elem.is_scalar(e), U32.is_ne(Elem.bits(e), 0))
 
-# => and the value list is chunked too, for the same reason as the arena. measured
-# (`.agents/slop/perf/REPORT.md` §12.4): 96 584 987 allocations per 32x32 launch, every
-# one of them in size class 0 or 1 -- one-word objects and two-word CONS CELLS, i.e.
-# list traffic and nothing else. A slot can be ~510, so `List.set(vs, slot, e)`
-# rebuilt up to 510 conses per write, once per value-producing uop.
-# - 16 ENTRIES PER CHUNK: a write rebuilds one chunk (<= 16 cells) and the chunk spine
-# (<= n/16), which is ~24 cells for a 510-slot program instead of ~255.
-# the width is one number, and it was three. `Val.ci`'s shift, `Val.co`'s mask and
-# `Prog.echunks`'s two literals all spell it, and `Prog.load.put` builds the INITIAL arena with
-# `Prog.echunks` -- so changing the shift and mask alone leaves every read one chunk off the arena
-# it was handed. MEASURED 2026-11-01: `shrn(i,3n)`/`and(i,7)` against a 16-wide `echunks` produced
-# `max|PYTHON-BEND| 1.640e+00` on a 32x32 matmul whose answer is 3.576e-07 -- a wrong answer, not a
-# slow one. These four derive from `Val.W()` and nothing else spells it.
-# a 16-slot chunk is a 4x4 list, not a flat 16-list, and the reason is measured. `List.set(l, k, e)`
-# COPIES THE FIRST `k` CELLS, so a value write costs `k` allocations AND `k` frees, and the write index
-# is `slot & 15` -- mean 7.5. ABLATION: forcing that index to 0 took a 32x32 launch from 426.35 ms to
-# 29.38 ms, so the write IS the interpreter and the index is the price.
-# => TWO LEVELS OF FOUR: `Val.gput` does two `List.set`s of mean 1.5 cells each, not one of 7.5.
-# A flat 16-FIELD RECORD was tried instead and measured 545.95 ms, and a 4x4 FIELD record 557.27 ms --
-# BOTH SLOWER than the 426.35 they replaced, because a record write pays a match AND a rebuild of every
-# field. A list write pays only for the cells it copies.
-# THE ARENA IS AN `Array`. MEASURED on `bend <src> -o <bin>`, the build `ops_bend.executor()`
-# makes: 2,000,000 writes to 64 slots take 0.17/0.17/0.17 s through `List.set` and 0.00 in every run
-# through `Array.set`. `ops_python.py` mutates; a persistent list copies and frees `k` cells per write.
 def Arena.new() -> Array<Elem>: Array.new(Elem, 10n, Elem.zero())
 
-# a READ is a PAIR: `match Array.get(..)` is refused, so it is destructured by a helper def
 def Val.at(a: Array<Elem>, +i: U32) -> Array<Elem> & Elem: Array.get(Elem, a, i)
 
 def Val.put(a: Array<Elem>, +i: U32, +e: Elem) -> Array<Elem>: Array.set(Elem, a, i, e)
 
-# the two ways a read's value is consumed, as pair-preserving helpers so call sites stay one line
 def Val.bits(av: Array<Elem> & Elem) -> Array<Elem> & U32:
   match av:
     case (a, v): (a, Elem.bits(v))
@@ -889,18 +482,6 @@ def Val.offof(av: Array<Elem> & Elem) -> Array<Elem> & U32:
   match av:
     case (a, v): (a, Elem.off(v))
 
-# => and the arena is List<&2, List<&2, U32>>unked, because a BYTE list makes a STORE o(address).
-# `Mem.put` was `List.set(ms, at, v)`, which rebuilds every cons before `at`, and
-# `Mem.byte` was `List.get`, which walks them all. MEASURED (`.agents/slop/perf/REPORT.md`
-# §10): heap allocations went 6 011 615 at 16x16 to 117 081 988 at 32x32 -- 19.5x for
-# 4x the steps -- and the run 1.6 s -> 18.2 s, because the copy scales with the
-# ADDRESS, which scales with the buffer.
-# - SO 64 BYTES PER List<&2, List<&2, U32>>UNK. A store copies one chunk (<= 64 cells) and the chunk spine
-# (<= n/64), which is O(address/64 + 64) instead of O(address).
-#
-# AND NOT AN `Array`: `Array<T>` is a `Type`, so it cannot live in `Prog`, which is a
-# `Data` record matched in 23 places, and every READER would have to thread it back
-# out (`Array.get` returns `Array<T> & T`). A chunked `List` stays `Data`.
 def Mem.ci(+at: U32) -> U32: U32.shrn(at, 6n)
 def Mem.co(+at: U32) -> U32: U32.and(at, 63)
 
@@ -913,18 +494,6 @@ def Mem.ch.byte(ch: List<&2, U32>, +co: U32) -> U32:
 def Mem.ch.put(ch: List<&2, U32>, +co: U32, +b: U32) -> List<&2, U32>:
   List.set(&2, U32, ch, U32.to_nat(co), b)
 
-# => and a WORD access TOUList<&2, List<&2, U32>>es the List<&2, List<&2, U32>>unk spine once. measured
-# (`.agents/slop/perf/REPORT.md` §11.4): 2 609 arity-2 copies per step, ALL of them
-# these -- `Mem.ld4`/`Mem.st4` called `Mem.byte`/`Mem.put` FOUR times, so a 4-byte
-# access paid four spine walks (~96 cells at a 12 288-byte arena) and four in-chunk
-# walks. AND `Mem.ld`/`Mem.st` chose between 1 and 4 bytes with `Bool.pick`, which
-# EVALUATES BOTH ARMS, so every single-byte access ran the 4-byte one and threw it
-# away.
-# - so one walker, with a BYTE count and the room left in the current List<&2, List<&2, U32>>unk: one
-# chunk fetch per chunk a read touches, one spine update per chunk a write touches,
-# and a run may cross a boundary (`at` is not 4-aligned when a 1-byte buffer precedes
-# a 4-byte one, and the fixtures have that). A 1-byte lane stores its LOW BYTE, which
-# for a bool IS the bool -- `Prog.cast.dt` has already made that value 0 or 1.
 def Mem.room(+at: U32) -> Nat: Nat.sub(64n, U32.to_nat(Mem.co(at)))
 
 def Mem.rd(+n: Nat, +room: Nat, +ms: List<&2, List<&2, U32>>, +ci: U32, +co: U32, +ch: List<&2, U32>,
@@ -983,14 +552,6 @@ def Arg.y(+g: Arg) -> U32:
   match g:
     case Arg{kind, x, y}: y
 
-# THE PARSE. One fold over `String.lines`, because that is the only order the
-# wire has: the header, then the uops, then the buffers. The fold carries a
-# `Build` -- the uops reversed, the packet bytes reversed, the two buffer tables
-# in buffer-id order, the running slot, and `ok`.
-#
-# `ok` rather than a refusal at each step, because a fold cannot carry a
-# `Maybe` and a malformed packet IS a boolean (the same reason `bytes_of` answers
-# a pair). The IO layer turns it into the die, naming the count that disagreed.
 
 type Build is Data:
   Build{us: List<&2, Uop>, sp: List<&2, Buf>, ss: List<&2, Buf>, bp: List<&2, U32>,
@@ -998,14 +559,10 @@ type Build is Data:
 
 def Build.blank() -> Build: Build{Nil{}, Nil{}, Nil{}, Nil{}, 0, 0, 0, 0, 0, 0, True{}}
 
-# what a parsed packet is: the program, its buffers, the store, and the zeroed
-# arena. No grid and no `vals` -- those are per launch, so they arrive later.
 type Load is Data:
   Load{us: List<&2, Uop>, fs: List<&2, Buf>, ms: List<&2, List<&2, U32>>,
        n: U32, nb: U32}
 
-# the accessors Load's remaining fields need; see the note above the
-# Load block.
 def Load.us(+l: Load) -> List<&2, Uop>:
   match l:
     case Load{us, fs, ms, n, nb}: us
@@ -1031,15 +588,8 @@ def Prog.bases.next(+f: Buf, +at: U32) -> U32: U32.add(at, U32.mul(Buf.w(f), Buf
 def Prog.bases.put(+fs: List<&2, Buf>, +at: U32) -> List<&2, Buf>:
   match fs:
     case Nil{}: Nil{}
-    # PREPENDED, not appended: a buffer id is an INDEX into this list (A1), so
-    # the list has to come out in `fs`'s own order. `List.append(tail, [f])`
-    # would reverse it and every id after the first would name the wrong buffer.
     case f <> t: Buf{at, Buf.w(f), Buf.e(f), Buf.dt(f)} <> Prog.bases.put(t, Prog.bases.next(f, at))
 
-# A `Build` field is readable as `b.x` inside a record literal but not as an
-# ARGUMENT, so the fields the parse hands to another def have accessors. The
-# defs are laid out by hand because Bend refuses a forward reference, and a
-# topological sort of this file keeps moving them.
 def Build.us(+b: Build) -> List<&2, Uop>:
   match b:
     case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: us
@@ -1072,8 +622,6 @@ def Build.ss(+b: Build) -> List<&2, Buf>:
   match b:
     case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: ss
 
-# the accessors Build's remaining fields need; see the note above the
-# Build block.
 def Build.nbp(+b: Build) -> U32:
   match b:
     case Build{us, sp, ss, bp, nu, nb, nbp, sbn, pn, slot, ok}: nbp
@@ -1100,33 +648,7 @@ def Prog.zeros(+fs: List<&2, Buf>, acc: List<&2, U32>) -> List<&2, U32>:
     case Nil{}: acc
     case f <> t: Prog.zeros(t, Prog.pad(U32.to_nat(U32.mul(Buf.w(f), Buf.e(f))), acc))
 
-# THE STORE: the packet's bytes in packet order, then `nbytes` zeros for each scratch
 # buffer (ops_python.py:101,104 allocate `bytearray(n)`, and two scratch buffers must not share
-# bytes).
-#
-# the zeros go after the packet's bytes, and there are `w*e` of them.
-#
-# `Prog.bases` gives the scratch buffer the base that FOLLOWS the packet's
-#
-# and this was the port's SECOND defect, hidden behind the first: with the
-# zeros PREPENDED and counted in ELEMENTS, every packet with a scratch `BUFFER` was shifted by `e`
-# BYTES -- the packet's own bytes sat at the wrong offset, so every load and every store read
-# and wrote the wrong place. The shift is visible in the tree's OWN census: `bool.maxpair.0.b1`
-# is `0100010001000100` upstream and `0001000100010001` in the port -- the same bytes, shifted
-# right by ONE, because that fixture's scratch is `k:buffer:1` (a bool, `w=1`, so `e=1`). The
-# port's OWN conv packet has a `k:buffer:64` scratch (an f32, `w=4`, so `e=16`) and is shifted
-# by 16 bytes -- four floats.
-# - every pinned divergence of the "loop-carried local reduction family" and of the
-# "VECTOR-STORE LANE family" IS THIS SHIFT, and the pin file's diagnosis ("a nested END jumps to
-# the inner head") is a DIFFERENT STORY.
-#
-# the order is the other half: prepending the zeros puts the packet's bytes at offset
-# `len(zeros)` while `Prog.bases` says their base is 0, so the shift is `len(zeros)` however the
-# zeros are counted. The zeros belong AT THE END, and the one reversal that puts them there is
-# the SAME reversal the byte order needs.
-# 64 bytes per chunk, ONCE, at load: O(n) here and O(n/64 + 64) per store afterwards. `n`
-# counts a chunk DOWN, so every self-call consumes the head -- Bend refuses a call whose first
-# argument did not visibly shrink, and `List.drop` is not visible to that check.
 def Prog.chunks.fin(cur: List<&2, U32>, acc: List<&2, List<&2, U32>>) -> List<&2, List<&2, U32>>:
   match cur:
     case Nil{}: List.reverse(&2, List<&2, U32>, acc)
@@ -1143,9 +665,6 @@ def Prog.bytes(+b: Build, fs: List<&2, Buf>) -> List<&2, List<&2, U32>>:
   Prog.chunks(List.reverse(&2, U32,
     Prog.zeros(List.drop(&2, Buf, fs, U32.to_nat(Build.nb(b))), Build.bp(b))), 64n, Nil{}, Nil{})
 
-# The dump is once per buffer per launch, so it flattens first and then takes the
-# same cons walk: `Prog.line.go` indexes from `base` and must see consecutive bytes
-# wherever a chunk boundary falls.
 def Prog.flat.chunk(+c: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match c:
     case Nil{}: acc
@@ -1156,9 +675,6 @@ def Prog.flat(+ms: List<&2, List<&2, U32>>, acc: List<&2, U32>) -> List<&2, U32>
     case Nil{}: List.reverse(&2, U32, acc)
     case c <> t: Prog.flat(t, Prog.flat.chunk(c, acc))
 
-# the initial arena is all zeros and an absent group reads as zero, so it is `n` empty chunks --
-# and `Prog.echunks`/`Prog.echunks.fin`, which cut a flat list of `slot` zeros into sixteens, are
-# gone: the same arena, in `n` allocations instead of `slot`, and one def instead of two.
 def Prog.load.put(+b: Build, us: List<&2, Uop>, +fs: List<&2, Buf>) -> Load:
   Load{us, fs, Prog.bytes(b, fs), Build.nu(b), Build.nb(b)}
 
@@ -1173,19 +689,10 @@ def Prog.load.at(+b: Build, us: List<&2, Uop>, fs: List<&2, Buf>, +ok: Bool) -> 
 def Prog.load(+b: Build) -> Maybe<&2, Load>:
   Prog.load.at(b, Uop.slots(List.reverse(&2, Uop, Build.us(b))), Prog.bases(b), Build.ok(b))
 
-# `nu` is the header's OWN uop count, not a running total: `Prog.parse.at` uses
-# `k <= nu` to tell a uop line from a buffer line, so it has to be the count the
-# header stated (32 in the measured packets), and `pn` is the running number of
-# uops actually parsed.
 def Prog.hdr.put(+b: Build, +named: Bool, +some: Bool, +nu: U32, +nb: U32) -> Build:
   Build{Build.us(b), Build.sp(b), Build.ss(b), Build.bp(b), nu, nb, Build.nbp(b), Build.sbn(b), Build.pn(b), Build.slot(b),
         Bool.and(Build.ok(b), Bool.and(named, some))}
 
-# ONE UOP LINE, IN ONE PASS over its words: 1 the op, 2 the dtype, 3 the arg,
-# 4.. the srcs. The `<idx>:` field is not read, because ops_bend.encode walks the
-# renderer's own list in order and asserts post-order -- a line's POSITION is the
-# index its srcs name. A fifth src is refused: measured max 4, and only a STACK
-# gets near it.
 
 def Prog.hdr.of(+ws: List<&2, String>, +b: Build) -> Build:
   Prog.hdr.put(b, String.eq(w(ws, 0n), "bendexec1"), U32.is_gt(num_of(num(w(ws, 1n))), 0),
@@ -1196,9 +703,6 @@ def Prog.hdr(l: String, +b: Build) -> Build: Prog.hdr.of(words(l), b)
 
 def Uop.refused(+u: Uop) -> Bool: U32.is_ge(Uop.kind(u), 14)
 
-# `slot` is the slot THIS uop owns, and the Build's next-free slot is
-# `slot + Uop.run(u)` -- a uop that owns a RUN of cells (a vector LOAD, a STACK, or
-# a RANGE with its visited flag) has to advance the counter by its whole run.
 def Prog.one.put(+b: Build, +slot: U32, +u: Uop, +ok: Bool) -> Build:
   Build{u <> Build.us(b), Build.sp(b), Build.ss(b), Build.bp(b), Build.nu(b), Build.nb(b), Build.nbp(b), Build.sbn(b), U32.add(Build.pn(b), 1),
         U32.add(slot, Uop.run(u)), Bool.and(Build.ok(b), ok)}
@@ -1218,15 +722,9 @@ def Prog.alloc.at(+u: Uop, +b: Build, +scratch: Bool) -> Build:
   Bool.pick(Build, scratch, Prog.alloc.ss(b, Buf.make(Uop.dt(u), Uop.a(u))),
     Prog.alloc.sp(b, Buf.make(Uop.dt(u), Uop.a(u))))
 
-# addrspace r (4) and a BUFFER (5) allocate scratch; g (2) and l (3) bind a packet
-# buffer; a (6) reads a `vals` entry and binds NO buffer.
 def Prog.scratch(+u: Uop) -> Bool: Bool.or(U32.is_eq(Uop.kind(u), 4), U32.is_eq(Uop.kind(u), 5))
 
 # THE KINDS THAT BIND A BUFFER, and nothing else. ops_python.py:99-105 binds a
-# buffer on exactly two arms -- PARAM and BUFFER -- and every other arm writes
-# `values[u]` only. A uop that binds nothing must append NOTHING: the buffer
-# table is indexed by buffer id (A1), so an extra entry would shift every id
-# after it and every load and store would read the wrong bytes.
 def Prog.binds(+u: Uop) -> Bool:
   Bool.or(Bool.or(U32.is_eq(Uop.kind(u), 2), U32.is_eq(Uop.kind(u), 3)),
     Bool.or(U32.is_eq(Uop.kind(u), 4), U32.is_eq(Uop.kind(u), 5)))
@@ -1240,17 +738,9 @@ def Prog.alloc(+u: Uop, +b: Build) -> Build: Prog.alloc.at2(u, b, Prog.binds(u))
 
 def Prog.pkt(+u: Uop) -> Bool: Bool.or(U32.is_eq(Uop.kind(u), 2), U32.is_eq(Uop.kind(u), 3))
 
-# A1: the packet buffers are the PARAMs of addrspace g or l in uop order, so
-# their ids are 0..nb-1 in that order and PACKET.out is written back in it. The
-# scratch a PARAM of addrspace r or a BUFFER allocates takes the ids after those,
-# so it can never be mistaken for a packet buffer on the way out.
 def Prog.one.bid(+u: Uop, +b: Build) -> U32:
   Bool.pick(U32, Prog.pkt(u), Build.nbp(b), U32.add(Build.nb(b), Build.sbn(b)))
 
-# THE REFUSALS. `Uop.refused` is the whole of the parse's validation, so the walk
-# never has to know a kind exists that it cannot answer.
-# THE SLOT the uop owns is the next-free slot, so the uop and the Build agree on
-# where the next one starts.
 def Prog.one.two(+u: Uop, +b: Build) -> Build:
   Prog.one.put(Prog.alloc(u, b), Build.slot(b),
     Uop.slot1(u, Build.slot(b), Prog.one.bid(u, b)), Bool.not(Uop.refused(u)))
@@ -1263,33 +753,12 @@ def Prog.one.of(m: Maybe<&2, Uop>, +b: Build) -> Build:
     case Some{+u}: Prog.one.two(u, b)
     case None{}: Prog.one.no(b)
 
-# THE LOADED PACKET: the bases, the store, the arena, and the counts that have to
-# agree with the header.
-# BYTE k IS CHARACTERS 2k AND 2k+1, high nibble first. Any other order is wrong
-# in a way the round trip hides: `Prog.line` writes nibbles back the same way it
-# read them, so a PURE COPY of a buffer looks perfect while the arena holds
-# nonsense (MEASURED: the buffer line `8 0000803f`, which is 1.0f, landed in the
-# arena as the word 0xF3080000 -- both bytes nibble-swapped -- and only the
-# arithmetic fixtures noticed).
-#
-# the walk is a cons walk, not a positional read. The old read took byte k with
-# `List.get(cs, 2k)`/`List.get(cs, 2k+1)`, each O(k), so the whole wire was
-# O(bytes^2) -- the binding cost of every DEV=BEND launch (MEASURED, one 1-uop
-# packet: 8192->16384->32768 B was 2.50->7.13->25.68 s). `Prog.hex.go` folds the
-# character list head first, two chars per byte, and PREPENDS, so it answers the
-# line's bytes REVERSED. `Prog.hex.app` prepends that onto the reversed packet
-# accumulator and `Prog.bytes` reverses once -- the arena still sees wire order.
-#
-# `bytes_of` cannot do this job: it pairs the characters from wherever its walk
-# starts, so it has no notion of the byte boundary. `Prog.chars1` and `Prog.bytes`
 def Prog.hex.go(+cs: List<&2, Char>, +hi: U32, +high: Bool, acc: List<&2, U32>) -> List<&2, U32>:
   match cs high:
     case Nil{} _: acc
     case h <> t True{}: Prog.hex.go(t, hexdig_val(Char.to_u32(h)), False{}, acc)
     case h <> t False{}: Prog.hex.go(t, 0, True{}, U32.add(U32.mul(hi, 16), hexdig_val(Char.to_u32(h))) <> acc)
 
-# PREPEND ALL of `bs` onto `acc`, O(|bs|). `List.append(acc, [h])` walked `acc`
-# once per element -- the second half of the O(bytes^2) wire.
 def Prog.hex.app(bs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match bs:
     case Nil{}: acc
@@ -1309,10 +778,6 @@ def Prog.hex.of(+ws: List<&2, String>, +b: Build) -> Build:
 
 def Prog.hex(l: String, +b: Build) -> Build: Prog.hex.of(words(l), b)
 
-# `<arg>`, BY ITS WIRE SPELLING. `String.split` on ':' gives the head and up to
-# three fields, and a String is affine so each field is read exactly once --
-# which is why every dispatch below is a `match` on a parameter rather than a
-# Bool.pick over `String.eq`.
 
 def Arg.put(+k: U32, m: Maybe<&2, U32>) -> Maybe<&2, Arg>:
   match m:
@@ -1332,18 +797,6 @@ def Arg.dec2(+ps: List<&2, String>) -> Maybe<&2, U32>:
 
 def Arg.dec(s: String) -> Maybe<&2, U32>: Arg.dec2(String.split(s, Char.from_u32(45)))
 
-# `f:<hex>` is ops_bend's `struct.pack('<f', arg).hex()` -- the LITTLE-ENDIAN BYTES
-# of one f32, eight characters -- so it is read by THE BUFFER PATH, verbatim: a
-# synthetic `<4> <hex>` line through `Prog.hex`, then the same reversal
-# `Prog.bytes` applies before the arena sees a byte, then `Mem.ld4`.
-#
-# Reusing `bytes_of` directly does NOT work. `Prog.chars1` and `Prog.bytes` each
-# reverse around that fold and the two reversals cancel THERE; standalone, the
-# constant came out a denormal no float add can see, so every `x + 2.0` answered
-# plain `x` and changing the packet's constant to 10.0 changed nothing. Three
-# readings were MEASURED wrong before this one: a left-to-right digit fold gives
-# 0x00000040, a reversed string gives 0x04000000, and the bare buffer fold gives
-# 4. Going through the line path is what makes the two agree by construction.
 def Arg.hex(h1: String) -> Maybe<&2, U32>:
   +b = Prog.hex(String.concat(["4 ", h1]), Build.blank())
   Bool.pick(Maybe<&2, U32>, Build.ok(b),
@@ -1406,14 +859,6 @@ def Uop.of.op2(+u: Uop, m: Maybe<&1, O.Op>) -> Uop:
 
 def Uop.of.op(+u: Uop, h: String) -> Uop: Uop.of.op2(u, op_of(h))
 
-# THE LANES THIS FILE EXECUTES, and it is a REFUSAL and not a list of what the wire may name.
-# `to_dtype` parses every dtype tinygrad has, so `i64` and `u64` now ARRIVE here (the encoder
-# names them) and the Elem is one U32: executing one truncates `(int64 1) << 40` to 0 where
-# CPython answers 2**40, which is the silent wrong answer a widened wire buys unless this test
-# exists. A dtype that does not fit a word, or that this file has no arithmetic for, is kind 14
-# -- the same refusal as a name `to_dtype` does not know, and `Prog.launch.run.at` says so.
-# `bits == 32` is f32/i32/u32 and nothing else; `u8` is its own arm because its word is a byte;
-# `void`, `weakint` and `weakfloat` are CONST carriers and never a value in a buffer.
 def dt_executable(+d: S.Dt) -> Bool:
   match d:
     case S.Dt{pri, bits, cls, nm}:
@@ -1429,8 +874,6 @@ def Uop.of.dt2(+u: Uop, m: Maybe<&1, S.Dt>) -> Uop:
 
 def Uop.of.dt(+u: Uop, h: String) -> Uop: Uop.of.dt2(u, D.to_dtype(h))
 
-# the wire name of a uop's op, for the probes in .agents/slop -- a debug aid and
-# nothing the walk depends on.
 def opname(op: O.Op) -> String:
   match op:
     case O.OpsBACKEDGE{}: "BACKEDGE"
@@ -1466,12 +909,7 @@ def elemname(+e: Elem) -> String:
 
 def Uop.is_idx(+u: Uop) -> Bool: O.op_in([O.OpsINDEX{}, O.OpsSHRINK{}], Uop.op(u))
 
-# A3's two arms are spelled the same for `-`: `-` on an INDEX is the BUFFER arm
 # with scale 1 (ops_python.py:121) and `k:idx:0` is the ALU arm (:114), and both
-# reach `Arg.of3`'s default as `a == 0`. So the arm is chosen HERE, where the op
-# is known, and `-` becomes scale 1 -- which makes `U32.is_eq(Uop.a(u), 0)` the
-# ALU test in `Prog.index`. Without this the buffer arm is UNREACHABLE and every
-# INDEX/SHRINK over a PARAM reads an arena slot instead of a buffer reference.
 def Uop.of.arg3(+u: Uop, +g: Arg) -> Uop:
   Bool.pick(Uop, Bool.and(Uop.is_idx(u), U32.is_eq(Arg.kind(g), 0)),
     Uop.ak(u, 8, 1, 0), Uop.ak(u, Arg.kind(g), Arg.x(g), Arg.y(g)))
@@ -1484,35 +922,9 @@ def Uop.of.arg2(+u: Uop, m: Maybe<&2, Arg>) -> Uop:
 
 def Uop.of.arg(+u: Uop, h: String) -> Uop: Uop.of.arg2(u, Arg.of(h))
 
-# a src index: 1-based on the wire, 0-based here, refused when `U32.read` refuses the
-# spelling. The bounds check is `Uop.at`'s: an index past the packet answers the bottom, and the
-# bottom of an INDEX is the zero this walk then reads.
-#
-# THE `+1`/`-1` IS THE WHOLE OF `uop_to_index`, and it is the only reason `Prog.dispatch`'s END
 # arm (:2025) may read `Uop.src1(u)` where ops_python.py:70 reads `i =
-# self.uop_to_index[u.src[1]]` -- an INDEX LOOKUP CPython performs at dispatch time. The port
-# performs it HERE, once, for every src, because the wire's `<src>` field IS that index:
-# `ops_bend.encode` (ops_bend.py:135) builds `idx = {u: i for i, u in enumerate(uops)}` -- the
-# SAME comprehension ops_python :49 builds -- and writes `str(idx[s]+1)` (ops_bend.py:142).
-# MEASURED today, on a real `encode` output: the wire field equals `uop_to_index[src]+1` for every
-# src of every uop, and on the END line the port's pc (2 - 1) equals `uop_to_index[END.src[1]]`
-# (1). So `Uop.src1(u)` IS that lookup, and it is not an END special case: `Prog.src` and
-# `Prog.slot` read every other src the same way. A predecessor of this comment put the claim on
-# a def that was DEAD -- it returned `Nil{}` and was called by nothing -- and a comment citing a
-# dead def as its evidence is not evidence.
 def Uop.of.sr(h: String) -> U32: U32.sub(num_of(num(h)), 1)
 
-# TWO things are decided HERE, and both are why the walk cannot stop at the first
-# src:
-#   * every src is appended. A STACK has up to 4 and a GROUP four, and the END's
-#     SECOND src is the loop head -- so a walk that returned after src 1 would
-#     give every uop one src and `Uop.src1` the answer 0.
-#   * the RUN is set ONCE, at the terminal, with the whole src list already in
-#     place: a STACK's run is its src COUNT (`Uop.run_of`), so setting it after
-#     the first src would make every STACK a run of 1.
-# A line that runs out of words at k >= 4 is a complete uop -- ops_python has arms
-# for PARAM and CONST that read no src at all. Too short to carry
-# `<idx> <op> <dtype> <arg>` is a refusal, and so is a FIFTH src (measured max 4).
 def Uop.of.go(ws: List<&2, String>, +k: Nat, +slot: U32, +u: Uop) -> Maybe<&2, Uop>:
   match ws k:
     case Nil{} 0n: None{}
@@ -1535,21 +947,6 @@ def Uop.line(l: String, +slot: U32) -> Maybe<&2, Uop>:
 
 def Prog.one(l: String, +b: Build) -> Build: Prog.one.of(Uop.line(l, Build.slot(b)), b)
 
-# `Bool.pick` computes both arms and this is a pure fold, so the wrong arm's work
-# is discarded: cheaper than a match, and it keeps the phase test in one place. A
-# buffer line parsed as a uop and a uop line parsed as hex both set ok False in
-# the arm that gets thrown away.
-# AN EMPTY LINE IS NOT A LINE. `String.lines` is `String.split(s, '\n')`, so the
-# newline every packet ends with leaves a trailing "" behind, and no packet line
-# is ever empty (the header is `bendexec1 ...`, a uop line is `<idx>: ...`, a
-# buffer line is `<nbytes> <hex>`). Skipping empty lines is therefore reading the
-# wire, not hiding a malformed packet.
-#
-# `k` is the line counter `Prog.parse.at` uses to tell a uop line from a buffer
-# line, so an empty line must not move it -- hence the counter is a SEPARATE def
-# rather than `U32.add(k, 1)` inline. It has to be separate because `h` is needed
-# both for the counter and for the parse, and a `Bool.pick` holding both plus the
-# recursion would be mutual recursion with `Prog.parse.go`, which Bend refuses.
 def Prog.parse.k(+h: String, +k: U32) -> U32:
   Bool.pick(U32, String.is_empty(h), k, U32.add(k, 1))
 
@@ -1566,9 +963,6 @@ def Prog.parse.go(ls: List<&2, String>, +k: U32, +b: Build) -> Build:
 def Prog.parse(s: String) -> Maybe<&2, Load>:
   Prog.load(Prog.parse.go(String.lines(s), 0, Build.blank()))
 
-# A BUFFER LINE, `<nbytes> <hex-bytes>`. Its bytes are consed onto `bp` in
-# packet order and the whole run is reversed once at the end -- `List.set` per
-# byte would be quadratic on a 2 KiB buffer.
 
 type St is Data:
   St{us: List<&2, Uop>, fs: List<&2, Buf>, vals: List<&2, U32>,
@@ -1654,10 +1048,6 @@ def Args.ok(+a: Args) -> Bool:
 
 def Args.blank() -> Args: Args{"", 1, 1, 1, Nil{}, True{}}
 
-# argv[0] is the program itself and is SKIPPED (k == 0 hands `a` back
-# unchanged); argv[1] is the packet (k == 1 takes `h`); argv[2..4] are the grid;
-# everything after is a `vals` entry. A `String` is single-use, so `h` reaches
-# exactly one arm.
 def Args.at(+h: String, +k: U32, +a: Args) -> Args:
   Bool.pick(Args, U32.is_eq(k, 1), Args{h, Args.gx(a), Args.gy(a), Args.gz(a), Args.vals(a), Args.ok(a)},
     Bool.pick(Args, U32.is_eq(k, 0), a,
@@ -1718,15 +1108,6 @@ def Prog.of(+args: Args, +ld: Load) -> Prog & Array<Elem>:
           Args.gx(args), Args.gy(args), Args.gz(args)}, Gd{3, 0, 0, 0}, Load.ms(ld), Nil{}, 0,
      False{}, False{}, Load.us(ld)}, Arena.new())
 
-# => and the 17 projections are one match, which is the point. measured: a
-# `sample` of the compiled executor puts ~98% of the run inside `Prog_step`'s
-# `spin_85`/`span_fade`/`term_drop` -- the runtime's REFERENCE-COUNT machinery, not
-# arithmetic. => and this DEF was the worst offender: it rebuilt the 17-field
-# record by calling SEVENTEEN separate `Prog.x(p)` PROJECTIONS, and each projection
-# is its own `match` over the same record. So one `Prog.next` (one per uop) paid
-# 17 record traversals and 17 teardowns instead of 1. => ONE `match` BINDS ALL
-# SEVENTEEN ONCE, and every field below is used exactly once, which is what a
-# plain binding requires.
 def Prog.at(+p: Prog, +pc: U32) -> Prog:
   match p:
     case Prog{st, gd, ms, mk, _pc, bad, dead, _un}:
@@ -1737,11 +1118,6 @@ def Prog.slot.f(+u: Uop, +k: Nat) -> U32: Uop.nth(Uop.sslot(u), k)
 
 def Prog.vat(a: Array<Elem>, +i: U32) -> Array<Elem> & Elem: Val.at(a, i)
 
-# `Prog.next(Prog.vs1(p, Val.put(...)))`, which built the record twice per value written.
-# ONE `Array.set` PER VALUE WRITTEN. The chunk cache, the spine fold, the flush and the hit test
-# all existed to make a persistent-list write affordable; `Array.set` overwrites in place, so all of it
-# goes. MEASURED: 2,000,000 writes to 64 slots cost 0.17 s through `List.set` and 0.00 s through
-# `Array.set`, on the same `bend <src> -o <bin>` build the executor uses.
 def Prog.vput(+p: Prog, a: Array<Elem>, +slot: U32, +e: Elem) -> Prog & Array<Elem>:
   match p:
     case Prog{st, gd, ms, mk, pc, bad, dead, un}:
@@ -1749,10 +1125,6 @@ def Prog.vput(+p: Prog, a: Array<Elem>, +slot: U32, +e: Elem) -> Prog & Array<El
         case Nil{}: (Prog{st, gd, ms, mk, U32.add(pc, 1), bad, dead, Nil{}}, Val.put(a, slot, e))
         case _ <> t: (Prog{st, gd, ms, mk, U32.add(pc, 1), bad, dead, t}, Val.put(a, slot, e))
 
-# a LOAD, a STORE and a stack each rebuilt the 21-field record three times:
-# `Prog.next(Prog.live(Prog.ld1(...)))` is `next` + `live` + the arena setter, and each is its own
-# construction. These two fuse the three into ONE, and they differ only in whether the VALUE arena
-# was replaced (`step.vs`) or only the memory was (`step.ms`), because `vs1` cold-starts the cache.
 def Prog.step.ms(+p: Prog, +ms: List<&2, List<&2, U32>>, +oob: Bool) -> Prog:
   match p:
     case Prog{st, gd, _ms, mk, pc, bad, dead, un}:
@@ -1791,13 +1163,9 @@ def Prog.pv1.gd(+st: St, +gd: Gd, +ms: List<&2, List<&2, U32>>, +p: Prog) -> Pro
 def Prog.pv1(+p: Prog) -> Prog:
   Prog.pv1.gd(Prog.st(p), Prog.gd(p), Prog.ms(p), p)
 
-# `values[v]` for the k-th src: one arena read and one program read, which is
-# what a step costs.
 def Prog.src(a: Array<Elem>, +u: Uop, +k: Nat) -> Array<Elem> & Elem:
   Val.at(a, Uop.nth(Uop.sslot(u), k))
 
-# the run of the k-th src, for the two places ops_python reads a src's RUN
-# rather than its value: a STACK's elements and a STORE's lanes.
 def Prog.slot(+p: Prog, +u: Uop, +k: Nat) -> U32: Uop.nth(Uop.sslot(u), k)
 
 def Prog.src.f(a: Array<Elem>, +u: Uop, +k: Nat) -> Array<Elem> & Elem:
@@ -1812,9 +1180,6 @@ def Prog.backedge.at(+p: Prog, +u: Uop, +c: Bool) -> Prog:
     case True{}: Prog.at(p, Uop.src1(u))
     case False{}: Prog.next(p)
 
-# :51 `loop_ends` -- `{u.src[1]: i for i, u in enumerate(uops) if u.op in {END,
-# BACKEDGE}}`, so the LAST end of a RANGE wins. Measured: exactly one end per
-# RANGE in all 25 packets, which is why first == last and why a scan is enough.
 
 def Prog.backedge.r(+p: Prog, +u: Uop, av: Array<Elem> & Bool) -> Prog & Array<Elem>:
   match av:
@@ -1828,13 +1193,6 @@ def Prog.loop.hit(+at: U32, +hit: U32, +yes: Bool) -> U32:
     case True{}: at
     case False{}: hit
 
-# :123-131 RANGE. The counter is the uop's OWN slot (:126-127 increments it in
-# place), it starts at 0, and reaching src[0] jumps PAST the loop's end (:130).
-# `del values[u]` is skipped and is not observable: nothing jumps back to a RANGE
-# except its own end, which is the one being left.
-#
-# A RANGE of dtype void is the no-op of :81 and the wire spells its dtype, so the
-# void case is a Bool on the way in. `Dt.itemsize` is 0 exactly for void.
 
 def Prog.loop.end(+u: Uop) -> Bool: O.op_in([O.OpsEND{}, O.OpsBACKEDGE{}], Uop.op(u))
 
@@ -1851,15 +1209,6 @@ def Prog.loop(+p: Prog, +r: U32) -> U32: Prog.loop.go(Prog.us(p), r, 0, 0)
 def Prog.put(+p: Prog, a: Array<Elem>, +u: Uop, +e: Elem) -> Prog & Array<Elem>:
   Prog.vput(p, a, Uop.slot(u), e)
 
-# the alu path rebuilt the record only to have it re-matched. `Prog.alu.at.k` already holds all
-# eleven fields, and its three arms did `Prog.put(Prog{st, gd, ms, mk, pc, bad, dead, un},
-# u, e)` -- one record build, one allocation and seven refcount pairs -- so that `Prog.put` could call
-# `Prog.vput`, which MATCHED the record again to reach `Prog.vput.go`. The INDEX path was collapsed off
-# exactly this shape in REPORT 39.20 (416.70 -> 412.35 ms); ALU is the hottest family in the packet
-# (163 MULACC + 4 MUL of 510 uops) and was still paying it. The field-taking form goes straight to
-# `Prog.vput.go`.
-# :67-68 BACKEDGE -- `i = uop_to_index[u.src[1]] if values[u.src[2]][0] else
-# i+1`. The condition is src 2 and the loop head is src 1.
 
 def Prog.cur(a: Array<Elem>, +u: Uop) -> Array<Elem> & U32: Val.bits(Val.at(a, Uop.slot(u)))
 
@@ -1867,7 +1216,6 @@ def Prog.cur(a: Array<Elem>, +u: Uop) -> Array<Elem> & U32: Val.bits(Val.at(a, U
 def Prog.flag.put(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   (p, Val.put(a, U32.add(Uop.slot(u), 1), elem_of(1, Uop.dt(u))))
 
-# the value this visit leaves behind, and it is the value ops_python's exit test
 def Prog.rng.nxt.by(+c: U32, seen: Bool) -> U32:
   match seen:
     case True{}: U32.add(c, 1)
@@ -1877,36 +1225,13 @@ def Prog.seen(a: Array<Elem>, +u: Uop) -> Array<Elem> & Bool:
   Val.istrue(Val.at(a, U32.add(Uop.slot(u), 1)))
 
 # the counter is deleted when the LOOP exits. ops_python.py:132 does
-# `del values[u]` on the exit test, and that deletion is the WHOLE OF "this RANGE
-# has not run yet": the next visit takes the `u not in values` arm, so the counter
-# is 0 again and the body reads 0.
-#
-# and the symptom is the whole class of nested-LOOP defects: without
-# the deletion the inner RANGE of a nested pair keeps its "visited" flag and its
-# last counter, so on the outer LOOP's second iteration `nxt = trip + 1`,
-# `nxt == trip` is FALSE, and the inner body never runs again -- the STORE never
-# runs, and the output keeps only the first outer slab. measured on the
-# `bcast_mul` packet (`.agents/slop/execfix/packet-bcast_mul.rows`): the answer
-# WAS the first 4x4 slab and three slabs of zeros, and on the `dot` packet it WAS
-# the first row and three rows of zeros.
-#
-# so the delete is spelled as "zero the counter and clear the flag", which is
-# exactly the state the arena is in before the first visit (see Uop.run_of.op).
 def Prog.rng.del(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   (p, Val.put(Val.put(a, Uop.slot(u), elem_of(0, Uop.dt(u))),
     U32.add(Uop.slot(u), 1), elem_of(0, Uop.dt(u))))
 
-# :73-78 IF/ENDIF. `exec_masks` is a stack of "one Bool per work item" (the warp
-# is 1 here), so an IF pushes the conjunction of the top and the condition and an
-# ENDIF pops. ops_python skips VOID srcs when it builds `src_values`, and
-# MEASURED the only op with a void src is an AFTER, whose first src is never void
-# -- so the filter has no other place to show up and is not spelled.
 
 def Prog.trip(a: Array<Elem>, +u: Uop) -> Array<Elem> & U32: Val.bits(Val.at(a, Uop.nth(Uop.sslot(u), 0n)))
 
-# THE RANGE VISIT, IN CONTINUATION FORM. `ops_python` keeps the counter in the arena at the uop's own
-# slot and the visited flag one past it; the trip count is the first src's value. Three reads, each of
-# which hands the array back, so each is consumed by a def whose PARAMETER is the pair.
 
 def Prog.rng.over.x(+at: U32, av: Prog & Array<Elem>) -> Prog & Array<Elem>:
   match av:
@@ -1948,15 +1273,9 @@ def Prog.rng.go(void: Bool, +p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<E
 def Prog.rng(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   Prog.rng.go(U32.is_eq(S.Dt.itemsize(Uop.dt(u)), 0), p, a, u)
 
-# the store gate of :87 and the load gate of :24: `exec_masks[-1]`, which is True
-# when nothing is masked.
 def Prog.open(+p: Prog) -> Bool:
   Maybe.default(&2, Bool, List.get(&2, Bool, Prog.mk(p), 0n), True{})
 
-# :94, :99-105 PARAM and BUFFER. A PARAM of addrspace a reads a `vals` entry
-# (:94); every other PARAM and a BUFFER bind buffer id `b`, which A1 resolved at
-# parse time. Both are re-bound on every visit, which is what a re-executed uop
-# must do.
 
 def Prog.ifs.r(+p: Prog, +u: Uop, av: Array<Elem> & Bool) -> Prog & Array<Elem>:
   match av:
@@ -1968,12 +1287,6 @@ def Prog.ifs(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
 def Prog.val(+p: Prog) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, Prog.vals(p), U32.to_nat(Prog.pv(p))), 0)
 
-# :107-109 SPECIAL. `'g'` reads `idxs[2-int(u.arg[-1])]` and `'l'` reads the warp,
-# which is `[(0,0,0)]` here, so a lidx is the constant 0 (see LOCAL SIZE).
-# one bind, and the counter order written out. `pv1(p)` incremented `Gd.pv` in one record rebuild
-# while `Prog.val(p)` read `St.vals` with the PRE-increment counter off the ORIGINAL record -- three
-# traversals and two rebuilds. The value is indexed with the pre-increment `pv` and the rebuild that
-# carries `pv+1` is the SAME one that stores it, which is what makes the order non-obvious.
 def Prog.param.val(+vals: List<&2, U32>, +pv: U32) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, vals, U32.to_nat(pv)), 0)
 
@@ -1995,24 +1308,11 @@ def Prog.idx(+gx: U32, +gy: U32, +gz: U32, +a: U32) -> U32:
   Bool.pick(U32, U32.is_eq(a, 0), gx, Bool.pick(U32, U32.is_eq(a, 1), gy,
     Bool.pick(U32, U32.is_eq(a, 2), gz, 0)))
 
-# :111-122 INDEX and SHRINK. `k:idx:0` is ops_python's ALU arm -- src[0] is an ALU
-# value, so `src_values[0][i][t]` picks element i of a vector LOAD, and t is 0 at
-# warp 1. Otherwise src[0] is a buffer reference and the wire's scale is the
-# BITCAST ratio of :120, already computed; the third src (55 of 317 measured) is
-# the shrink's limit, which ops_python never reads, so neither does this.
 
 def Prog.special(+p: Prog, arr: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   Prog.put(p, arr, u, elem_of(Prog.idx(Prog.gx(p), Prog.gy(p), Prog.gz(p), Uop.a(u)), Uop.dt(u)))
 
 # `src_values[0][i][0]` (ops_python.py:114) -- the lane-0 element of a vector
-# LOAD at ELEMENT index `i`, and `i` comes from `enumerate(src_values[1])`, so
-# it is src 1's value; src 0's value is the element COUNT and reads one run past
-# the end. Both indices are 0 at LOCAL SIZE 1 (see below), so `i` is the whole
-# offset.
-# A READ CANNOT BE BOUND TO A LOCAL. `(a1, v1) = Val.at(a, i)` is REFUSED -- "a match cannot
-# scrutinize a computed value" -- because a tuple destructure IS a match and the pair is computed. The
-# only shape that works is a CONTINUATION def whose PARAMETER is the pair, which is exactly what
-# `Array.set.fin` does in Bend's own Base. So every read site becomes one small def.
 def Prog.index.alu.r(+off: U32, av: Array<Elem> & Elem) -> Array<Elem> & Elem:
   match av:
     case (a1, v1): Val.at(a1, U32.add(off, Elem.bits(v1)))
@@ -2023,34 +1323,14 @@ def Prog.index.alu(a: Array<Elem>, +u: Uop) -> Array<Elem> & Elem:
 def Prog.index.rf(+b: U32, +o: U32, +n: Bool, +i: U32, +scale: U32) -> Elem:
   Rf{b, U32.add(o, U32.mul(i, scale)), n}
 
-# :132 STACK -- `values[u] = src_values`, so a run of the srcs' first elements.
-# Measured max 4 srcs and never a vector LOAD among them, which is what keeps the
-# flattening (see THE PROGRAM TABLE).
-# `(m[0], m[1] + o*scale) if isinstance(m, tuple) else (m, o*scale)` -- ONE
-# spelling, because `Elem.off` of a bare Bf is 0 and `Elem.off_none` of a Bf is
-# False, which is exactly what the two arms of that line compute.
 # `zip(src_values[0], src_values[1])` (ops_python.py:121) pairs the BUFFER
-# REFERENCE with the OFFSET, so the offset is src 1 -- not src 0, which is the
-# buffer reference itself.
 def Prog.index.mem.s0(+s0: Elem, +s1: Elem, +scale: U32) -> Elem:
   Prog.index.rf(Elem.buf(s0), Elem.off(s0), Elem.off_none(s0), Elem.bits(s1), scale)
 
-# `Prog.src(p, u, 0n)` WAS READ THREE TIMES -- once for the buffer id, once for the offset and
-# once for the offset-is-none flag -- and each read is a record traversal plus an arena traversal.
-# One read, three projections off it.
 def Prog.index.mem.t(+ad: U32, +v0: Elem, av: Array<Elem> & Elem) -> Array<Elem> & Elem:
   match av:
     case (a2, v1): (a2, Prog.index.mem.s0(v0, v1, ad))
 
-# one bind for the whole INDEX dispatch. `index.at` -> `index.by` -> `index.alu`/`index.mem` ->
-# `Prog.put` was four or five full `match`es over the 11-field record per INDEX step: `by` bound it,
-# `alu`/`mem` re-bound it (and `src` + `vat` inside those bound it again), and `put` -> `vput` bound it
-# once more. The bind here feeds `vat.f`/`src.f` (no record match) and the existing field-taking
-# `Prog.vput.go`, which is the write the old `Prog.put` ended in anyway.
-# the same nine-field projection, on the other half of the packet. INDEX is 160 of 510 uops, as
-# hot as ALU, and it projected `Uop` about five times per step: `a` twice (once for the arm choice, once
-# in the memory arm), `slot`, and one `sslot` per source -- each a full `match` over all nine fields.
-# ONE destructure feeds the whole step, and the sources come off the bound `sslot`.
 def Prog.index.mem.r(+ad: U32, +s1: U32, av: Array<Elem> & Elem) -> Array<Elem> & Elem:
   match av:
     case (a1, v0): Prog.index.mem.t(ad, v0, Val.at(a1, s1))
@@ -2058,9 +1338,6 @@ def Prog.index.mem.r(+ad: U32, +s1: U32, av: Array<Elem> & Elem) -> Array<Elem> 
 def Prog.index.mem(a: Array<Elem>, +u: Uop) -> Array<Elem> & Elem:
   Prog.index.mem.r(Uop.a(u), Uop.nth(Uop.sslot(u), 1n), Val.at(a, Uop.nth(Uop.sslot(u), 0n)))
 
-# the INDEX write path, in continuation form. a read hands back the array and the value as a
-# pair, and `(a1, v) = Val.at(a, i)` is REFUSED, so each read is consumed by a def whose PARAMETER is
-# the pair -- the shape `Array.set.fin` uses in Bend's own Base.
 def Prog.ix.put(+p: Prog, a: Array<Elem>, +slot: U32, +e: Elem) -> Prog & Array<Elem>:
   Prog.vput(p, a, slot, e)
 
@@ -2106,17 +1383,6 @@ def Prog.stack.copy(es: List<&2, Elem>, a: Array<Elem>, +slot: U32, +k: Nat) -> 
     case e <> t: Prog.stack.copy(t, Val.put(a, U32.add(slot, U32.from_nat(k)), e),
       slot, Nat.add(k, 1n))
 
-# :93 AFTER, :133 BITCAST, :134 CAST.
-#
-# An AFTER is a pass-through of its first non-void src. A BITCAST is the same
-# bits at the target dtype -- for the four lanes `assert
-# itemsize(in) == itemsize(out)` holds and `truncate` is the identity -- so it is
-# the CAST arm with no conversion. The one thing this cannot say is a BITCAST of
-# addrspace GLOBAL or LOCAL, which ops_python passes through WITHOUT changing the
-# dtype (:93) and which the wire does not spell: see AMENDMENT A6.
-# ONE SELF-RECURSIVE DEF. The read inside the loop cannot be a continuation helper, because a
-# helper would call back into this def and Bend refuses mutual recursion. So the pair is a PARAMETER
-# here alongside the list: each call consumes one element and recurses on the tail.
 def Prog.stack.at(+ss: List<&2, U32>, av: Array<Elem> & Elem,
   acc: List<&2, Elem>) -> Array<Elem> & List<&2, Elem>:
   match ss:
@@ -2149,9 +1415,6 @@ def Prog.step.vs.f(+st: St, +gd: Gd, +ms: List<&2, List<&2, U32>>,
   +mk: List<&2, Bool>, +pc: U32, +bad: Bool, +dead: Bool, un: List<&2, Uop>, +oob: Bool) -> Prog:
   Prog.step.vs.f.go(un, st, gd, ms, mk, pc, bad, dead, oob)
 
-# one bind, and one flush instead of two (each flush was four or five traversals before 39.16). The
-# destination is `Uop.slot(u)` -- the uop's OWN result slot -- and NOT `Prog.slot(u, 0n)`, which is
-# its FIRST SRC's slot; using the latter is what made the first attempt diverge on 68 rows.
 def Prog.stack.by.r(+p: Prog, +u: Uop, av: Array<Elem> & List<&2, Elem>) -> Prog & Array<Elem>:
   match av:
     case (a1, es):
@@ -2164,23 +1427,7 @@ def Prog.stack.by(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
 def Prog.stack(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   Prog.stack.by(p, a, u)
 
-# :134 CAST -- `values[u] = [truncate.get(u.dtype, lambda dt: dt)(u.dtype.const(x))
 # for x in src_values[0]]` (ops_python.py:137-138). `DType.const` (dtype.py:84) IS the value
-# conversion: `float(val)` for a FLOAT, `bool(val)` for a BOOL, and `int(val)` for an integer --
-# python's truncation toward zero. `truncate.get` (dtype.py:289) IS THEN THE RANGE:
-# `ctypes.c_int32(...)`/`ctypes.c_uint32(...)`.
-#
-# the FLOAT-to-integer arm was the FLOAT's own bit pattern. it read
-# `F32.bits(F32.trunc(f_of(e)))`, WHICH IS THE BIT PATTERN OF THE FLOAT 1.0 (0x3F800000) and not
-# the integer 1 (0x00000001) that `int(1.0)` is. `f32.bitcast.0`'s OUTPUT
-# BUFFER 0 WAS CPYTHON'S `01000000020000000300000004000000...` (the integers 1,2,3,4) and the
-# port's was `0000803f0000004000004040000080...` (the floats' own bit patterns). the same arm is
-# what `x.abs().cast(dtypes.int32)` goes through, so it also broke `f32.shl.0`, `f32.shr.0` AND
-# `f32.cmod.0` -- FOUR of the 29 pinned rows.
-# `int(x)` AS THE TWO's-COMPLEMENT BITS OF A 32-BIT INT. `F32.to_u32` truncates toward zero,
-# which is half of what is wanted, but it clamps a NEGATIVE TO ZERO:
-# `F32.to_u32(-1.0)` IS 0 AND NOT 4294967295. so the magnitude is taken and the sign is put back
-# by the subtraction, which is the two's complement of the magnitude.
 def f32_int_bits(+x: F32) -> U32:
   Bool.pick(U32, F32.is_lt(x, 0.0), U32.sub(0, F32.to_u32(F32.abs(x))), F32.to_u32(x))
 
@@ -2190,20 +1437,12 @@ def Prog.cast.dt(+dst: S.Dt, src: S.Dt, +e: Elem) -> Elem:
       Bool.pick(Elem, S.Dt.is_float(src), elem_of(dt_masked(f32_int_bits(f_of(e)), dst), dst),
         elem_of(dt_masked(Elem.bits(e), dst), dst))))
 
-# :136-142 LOAD. `k:vec:n` is the flat run of n lanes (A2), and lane j reads the
 # pointer of src[0] at `+ j*_step`. A THREE-src LOAD is ops_python.py:24's gated
-# form: the lane is `alt` where src[2] is false. Measured 116 one-src and one
-# three-src LOAD; ops_python reads only src[0] of a two-src LOAD, so a two-src
-# LOAD walks the same lane path as a one-src one.
 
 def Prog.cast.at.r(+p: Prog, +u: Uop, dst: S.Dt, src: S.Dt, av: Array<Elem> & Elem) -> Prog & Array<Elem>:
   match av:
     case (a1, v): Prog.put(p, a1, u, Prog.cast.dt(dst, src, v))
 
-# `truncate.get(u.dtype)(u.dtype.const(x))` -- `bool(x)`, `c_float(x)` or
-# `c_int(x)`. For the four lanes that is a value conversion, and an int wrap is
-# already the U32 bit pattern; an int SOURCE is the identity, because routing it
-# through F32 would round a value above 2^24.
 def Prog.cast.at(+p: Prog, a: Array<Elem>, +u: Uop, dst: S.Dt, src: S.Dt) -> Prog & Array<Elem>:
   Prog.cast.at.r(p, u, dst, src, Val.at(a, Uop.nth(Uop.sslot(u), 0n)))
 
@@ -2216,31 +1455,10 @@ def Prog.lane.of(+f: Buf, +dt: S.Dt) -> U32:
   Bool.pick(U32, U32.is_lt(S.Dt.itemsize(dt), Buf.w(f)), 1,
     U32.div(S.Dt.itemsize(dt), Buf.w(f)))
 
-# :85-91 STORE. `u.max_numel() > 1` walks the value run, and `zip` pairs it with
-# the ONE pointer of src[0] and with the gate, so lane j writes element j of the
-# value run at `o + j*_step`. A value run LONGER than the pointer run (measured:
-# a vec 4 LOAD feeding a vec 1 STORE, four of them) stores its FIRST element
-# only -- which is what zip's truncation gives, and why the flat run is read the
-# same way here.
-# THE BUFFER A MEMORY OP TOUCHES: src[0] is a buffer reference in every measured
-# LOAD and STORE (an INDEX/SHRINK of a PARAM, or a pass-through of one).
 def Prog.buf(a: Array<Elem>, +fs: List<&2, Buf>, +u: Uop) -> Array<Elem> & Buf:
   Val.bufof(fs, Val.at(a, Uop.nth(Uop.sslot(u), 0n)))
 
 # EVERY ARM ADVANCES THE PC. ops_python.py:156 ends each iteration with `i += 1`,
-# so an arm that only writes `values[u]` still has to step -- and five of them
-# (IF, ENDIF, STACK, LOAD, STORE) build the new state without going through
-# `Prog.put`, which is where the step lives. Without the explicit `Prog.next`
-# the walk revisits the same uop forever and the launch dies of fuel.
-# :151-154 GroupOp.ALU. The two asserts of :152-153 are dropped: they are
-# invariants the scheduler upholds, and breaking one is a wrong packet rather
-# than a wrong device. The arity is the src count, exactly as `zip(*src_values)`
-# gives it. `Bool.pick` computes both arms, so all three arities are evaluated and
-# one is kept -- the alternative is a match on the op, which would read the arity
-# off a table instead of off the packet.
-# `_step(m, dtype)` -- ops_python.py:25, storage elements per lane. It is 1 for
-# every v1 lane, and it is spelled out rather than assumed so that a buffer whose
-# storage word is narrower than the dtype still indexes the way ops_python does.
 def Prog.lane.q(+dt: S.Dt, av: Array<Elem> & Buf) -> Array<Elem> & U32:
   match av:
     case (a1, f): (a1, Prog.lane.of(f, dt))
@@ -2248,27 +1466,17 @@ def Prog.lane.q(+dt: S.Dt, av: Array<Elem> & Buf) -> Array<Elem> & U32:
 def Prog.lane(a: Array<Elem>, +p: Prog, +u: Uop) -> Array<Elem> & U32:
   Prog.lane.q(Uop.dt(u), Prog.buf(a, Prog.fs(p), u))
 
-# the storage element index of lane j, `o + j*_step`. A STORE's `_step` is
 # `src_dtypes[1]` (ops_python.py:90) -- the VALUE's dtype -- and not the STORE's
-# own, which is void and would floor every lane step at 1.
 def Prog.ld.gate(+got: Elem, +three: Bool, +alt: Elem, +open: Bool) -> Elem:
   Bool.pick(Elem, Bool.and(three, Bool.not(open)), alt, got)
 
 def Prog.word.dt(dt: S.Dt, +word: U32) -> U32:
   Bool.pick(U32, S.Dt.is_bool(dt), Bool.to_u32(U32.is_ne(word, 0)), word)
 
-# `from_storage_scalar` -- the identity for the three 4-byte lanes, `bool(x)` for
-# bool -- and an out-of-range index is ops_python's IndexError, which answers zero
-# here and is POISONED by the caller.
 def Prog.word.ok(+word: U32, +inb: Bool, dt: S.Dt) -> U32:
   Bool.pick(U32, inb, Prog.word.dt(dt, word), 0)
 
 # `_load(m, i, dtype)` -- ops_python.py:15-19, first arm. The index is in
-# STORAGE elements, so the byte address is `base + i*w`.
-# the LOAD's per-lane invariants, looked up once -- the same defect the store had.
-# Per lane the old path did `Prog.src` for the pointer, `Prog.src` for the closed-gate alternative,
-# `Prog.src` inside `Prog.ld.open`, `Prog.lane` (two more arena reads) and `Buf.at(Prog.fs(p), ...)`
-# -- about a dozen arena reads and list walks for four lanes, all of them the same answer.
 
 type Lb is Data:
   Lb{f: Buf, off: U32, step: U32, dt: S.Dt, alt: Elem, three: Bool, open: Bool, slot: U32}
@@ -2307,29 +1515,11 @@ def Lb.slot(+l: Lb) -> U32:
 
 def Prog.ld.three(+u: Uop) -> Bool: U32.is_eq(Uop.nsrc(u), 3)
 
-# the gate of a LOAD (src 2) and whether the access happens. ops_python reads
 # the buffer only when the gate is open (ops_python.py:26) and takes `alt` when
-# it is closed, so a one- or two-src LOAD -- which has no gate -- always reads.
 def Prog.ld.open(a: Array<Elem>, +u: Uop) -> Array<Elem> & Bool:
   Val.istrue(Val.at(a, Uop.nth(Uop.sslot(u), 2n)))
 
-# THE WIDTH OF ONE LANE'S MEMORY ACCESS, in bytes, and it is the SECOND ARM of
 # `_load`/`_store` (ops_python.py:20,32). When the buffer's storage word is
-# NARROWER than the value, CPython does not read or write one element: it splits
-# `dtype.itemsize // w` words, least significant first, and `w` is not the access
-# width then. Using `w` is how a bool buffer holding an i32 value loses three of the
-# four bytes -- MEASURED on the STORE side, `alu.AND.b` in
-# `gates/ops_python_exec-fixtures.rows`: CPython's output buffer is `00000000` and
-# the port's was `00000100`. THE LOAD SIDE IS NOT REACHED BY ANY FIXTURE -- reverting
-# this to `Buf.w(f)` leaves `gates/ops_python_exec-gate.py` green, measured -- and it
-# is ported because line 20 spells it, not because a row exercises it.
-#
-# `w * max(1, itemsize / w)` and not `itemsize`: CPython's count is a FLOOR
-# division of itemsize by the word, so a dtype whose size is not a multiple of the
-# word spans the words it has rather than a fraction of one. Only w=1 is reachable
-# from the lanes this file ports (u8's buffer word is a byte, everything else is
-# four), and an 8-byte lane would need a 64-bit `Mem.ld` this file does not have --
-# which is why i64/u64 stay refused at the wire rather than assembled here.
 def lane_bytes(dt: S.Dt, +w: U32) -> U32:
   U32.mul(w, U32.max(1, U32.div(S.Dt.itemsize(dt), w)))
 
@@ -2339,13 +1529,6 @@ def Prog.ld.msat(+ms: List<&2, List<&2, U32>>, +f: Buf, +i: U32, +dt: S.Dt, inb:
 def Prog.ld.ms(+ms: List<&2, List<&2, U32>>, +f: Buf, +i: U32, dt: S.Dt) -> U32:
   Prog.ld.msat(ms, f, i, dt, U32.is_lt(i, Buf.e(f)))
 
-# the lane LOOP projected the `Lb` record ~11 times per lane, and 8 of those are LOOP-invariant.
-# MEASURED by sampler on the shipped build: `Prog_ld_at` is the second most-sampled symbol of the whole
-# executor (8 hits, behind only the interpreter loop's own frame) although the 32x32 packet has only
-# 40 LOAD uops of 510 -- so one LOAD costs many times one ALU step. Per lane the old path took
-# `Lb.step` twice, `Lb.f` twice, `Lb.dt` twice, `Lb.off` twice and `Lb.three`/`Lb.alt`/`Lb.open` once
-# each, and `Prog.ld.lane.at` was evaluated TWICE with the same arguments. The record is destructured
-# ONCE per LOAD now and the lane takes plain fields.
 def Prog.ld.wf(+f: Buf, +off: U32, +dt: S.Dt, +step: U32, +ms: List<&2, List<&2, U32>>, +j: U32) -> Elem:
   +at = U32.add(off, U32.mul(j, step))
   elem_of(Prog.ld.msat(ms, f, at, dt, U32.is_lt(at, Buf.e(f))), dt)
@@ -2354,9 +1537,6 @@ def Prog.ld.lanef(+f: Buf, +off: U32, +dt: S.Dt, +step: U32, +three: Bool, +alt:
   +ms: List<&2, List<&2, U32>>, +j: U32) -> Elem:
   Prog.ld.gate(Prog.ld.wf(f, off, dt, step, ms, j), three, alt, open)
 
-# `n` is the FIRST parameter because the store list is REBUILT each step, and a
-# recursive call's arguments are read left to right: nothing rebuilt may come
-# before the one that shrinks (MEASURED).
 def Prog.ld.at(+n: Nat, +f: Buf, +off: U32, +dt: S.Dt, +step: U32, +three: Bool, +alt: Elem,
   +open: Bool, +slot: U32, +ms: List<&2, List<&2, U32>>, +j: U32,
   a: Array<Elem>) -> Array<Elem>:
@@ -2370,11 +1550,6 @@ def Prog.ldator(+l: Lb, +ms: List<&2, List<&2, U32>>, +nrun: U32, a: Array<Elem>
   Prog.ld.at(U32.to_nat(nrun), Lb.f(l), Lb.off(l), Lb.dt(l), Lb.step(l),
     Lb.three(l), Lb.alt(l), Lb.open(l), Lb.slot(l), ms, 0, a)
 
-# the LOAD and STORE paths in field-taking form.
-#
-# `Prog.ld1` reached the 11-field record about FIFTEEN times per LOAD -- `Prog.step.vs`, then
-# `Prog.flush` (four), `Prog.ms`, `Prog.ld.sb` (which re-took `Prog.buf` and `Prog.lane`), and
-# `Prog.ld.happens` + `Prog.oob` (each of which re-took `Prog.buf`, i.e. `Prog.fs` + `Prog.src`).
 
 def Prog.dt.f(+us: List<&2, Uop>, +u: Uop, +k: Nat) -> S.Dt:
   Uop.dt(Uop.at(us, Uop.nth(Uop.srcs(u), k)))
@@ -2436,36 +1611,10 @@ def Prog.store.go(ms: List<&2, List<&2, U32>>, done: List<&2, List<&2, U32>>,
   +open: Bool) -> List<&2, List<&2, U32>>:
   Bool.pick(List<&2, List<&2, U32>>, open, done, ms)
 
-# A LOAD PROJECTED `Uop` ABOUT TWENTY TIMES. `Prog.ld.sb.f` took `dt` twice, `slot`, `nsrc` and
-# four `Prog.src.f`; `Prog.ld.happens.f` another `nsrc` and a source; `Prog.oob.f` a source and `run`;
-# and `Prog.ldator` `run` again -- every one a full `match` over the nine-field record, on a packet
-# with 40 LOADs of 510 uops. The sampler had `Prog_ld_sb_f` third among this file's own symbols.
 def Prog.store.elem(a: Array<Elem>, +p: Prog, +u: Uop, +j: U32) -> Array<Elem> & Elem:
   Prog.vat(a, U32.add(Prog.slot(p, u, 1n), j))
 
-# the value in the BUFFER's own TYPE, and why the STORE converts at all.
 # ops_python.py:29-33's `_store` writes
-#     if (w:=m.nbytes // len(m)) >= dtype.itemsize: m[i] = to_storage_scalar(v, dtype)
-# into the BUFFER's own memoryview, and `m`'s element TYPE is the BUFFER's own
-# (`storage_fmt_for_dtype(u.dtype)`, ops_python.py:99) -- SO THE VALUE IS converted to the
-# BUFFER and is not written as its own BITS. the two agree when the value's dtype is the
-# BUFFER's (the common case) and differ when they are not: a BOOL stored into an F32 BUFFER is
-# upstream's `m[0] = True`, which IS 1.0f, AND NOT THE INTEGER 1.
-# MEASURED 2026-10-26 on `alu.CMPNE.f`: CPython's output buffer 0 IS
-# `0000803f00000000` (1.0f) and the port's was `0100000000000000` (the integer 1).
-#
-# the conversion is the CAST's conversion and not a second one: upstream's CAST is
-# `truncate.get(u.dtype)(u.dtype.const(x))` AND upstream's STORE is `m[i] = value` INTO A
-# MEMORYVIEW OF THE BUFFER'S TYPE, AND `DType.const` (dtype.py:84) and the memoryview are the
-# same conversion for the four v1 lanes. so `Prog.cast.dt` is reused here, and it is the identity
-# when the two DTYPES ARE THE SAME.
-# the STORE's per-lane invariants, looked up once.
-#
-# The old lane loop called `Prog.buf(p, u)` eight times per lane -- twice inside `store.bits`,
-# twice in `store.addr`, again in `store.open`, and `store.i` re-reads it -- and every one of
-# those is `Prog.src`: an arena read with its `Maybe`. A four-lane store made ~32 arena reads to
-# write 4 elements, and `Prog_store_lane_at` is in the executor's own profile. Everything except
-# the VALUE is the same for every lane, so it is bound once in `Sb`.
 
 type Sb is Data:
   Sb{w: U32, dt: S.Dt, e: U32, base: U32, off: U32, step: U32, slot: U32, open: Bool}
@@ -2536,20 +1685,7 @@ def Prog.step.ms.f(+st: St, +gd: Gd, +ms: List<&2, List<&2, U32>>,
   +oob: Bool) -> Prog:
   Prog.step.ms.f.go(un, st, gd, ms, mk, pc, bad, dead, oob)
 
-# THE WIDE ARM WRITES THE VALUE'S OWN BITS, and that is CPython's rule rather than
-# a shortcut: `_store` converts to the BUFFER's type only when the buffer's word is
 # at least as wide (`w >= dtype.itemsize`, ops_python.py:30) and otherwise splits
-# the RAW value across the words (`v >> 8*w*k`). Converting first would store
-# `bool(5)` as one byte where CPython stores the 5 as four.
-#
-# AND EACH SPLIT BYTE GOES THROUGH THE BUFFER'S ELEMENT TYPE, because that is what
-# `m[i+k] = byte` does: `m` is `memoryview.cast(storage_fmt_for_dtype(u.dtype))`, so
-# a BOOL buffer converts every byte with `bool()`. MEASURED on `alu.OR.b` in
-# `gates/ops_python_exec-fixtures.rows`: CPython stores the i32 value 2 into four
-# bools as `01000000` and a raw split is `02000000`. `Prog.word.dt` IS that per-type
-# conversion -- the same one the narrow arm's `from_storage_scalar` uses.
-# `itemsize` is at most 4 for every lane this file ports: i64/u64 are refused at the
-# wire rather than split with a 32-bit carrier.
 def wide_bits.go(f: Nat, +dt: S.Dt, +v: U32, +sh: Nat, acc: U32) -> U32:
   match f:
     case 0n: acc
@@ -2564,28 +1700,17 @@ def Prog.store.bits(+s: Sb, +e: Elem) -> U32:
     wide_bits(U32.to_nat(S.Dt.itemsize(Elem.dt(e))), Sb.dt(s), Elem.bits(e)),
     Elem.bits(Prog.cast.dt(Sb.dt(s), Elem.dt(e), e)))
 
-# THE ACCUMULATED BYTE LIST, not `Prog.ms(p)`. Every lane must see the previous
-# lanes' writes: reading the arena afresh per lane makes each write a copy of the
-# ORIGINAL and only the LAST lane survives, so a vec-4 store laid down one element
-# per pass with the last lane's value (MEASURED: `elementwise_add` wrote 6, 10,
-# 14, 18 at indices 3, 7, 11, 15 where it wanted 3..18).
 def Prog.store.lane.at(+ms: List<&2, List<&2, U32>>, +s: Sb, +j: U32, +e: Elem) -> List<&2, List<&2, U32>>:
   Mem.st(ms, Sb.at(s, j), lane_bytes(Elem.dt(e), Sb.w(s)), Prog.store.bits(s, e))
 
 def Prog.store.open(+s: Sb, +j: U32) -> Bool:
   Bool.and(Sb.open(s), U32.is_lt(Sb.i(s, j), Sb.e(s)))
 
-# `_store(m, o + j*_step, v, src_dtypes[1])` -- `to_storage_scalar` is the
-# identity for the three 4-byte lanes and `bool(x)` for bool, AND THE WRITE
-# itself is `m[i] = v` into the BUFFER's memoryview, which is the conversion
-# `Prog.store.bits` MAKES.
 def Prog.store.lane.s(+ms: List<&2, List<&2, U32>>, +s: Sb, +j: U32,
   av: Array<Elem> & Elem) -> Array<Elem> & List<&2, List<&2, U32>>:
   match av:
     case (a1, e): (a1, Prog.store.go(ms, Prog.store.lane.at(ms, s, j, e), Prog.store.open(s, j)))
 
-# `n` FIRST, and the pair is a PARAMETER: the loop both consumes `n` and reads the arena, and a
-# continuation helper would be mutual recursion, which Bend refuses.
 def Prog.store.at(+n: Nat, +s: Sb, +j: U32, +ms: List<&2, List<&2, U32>>,
   av: Array<Elem> & Elem) -> Array<Elem> & List<&2, List<&2, U32>>:
   match n:
@@ -2599,8 +1724,6 @@ def Prog.store.at(+n: Nat, +s: Sb, +j: U32, +ms: List<&2, List<&2, U32>>,
             Prog.store.go(ms, Prog.store.lane.at(ms, s, j, e), Prog.store.open(s, j)),
             Val.at(a1, U32.add(Sb.slot(s), U32.add(j, 1))))
 
-# ONE BIND. `Prog.store` reached the record ~12 times: `step.ms`, `ms`, `store.sb` (twice: `buf` =
-# `fs` + `src`), `open`, `oob` (which re-took `buf`), and one `Prog.vat` per lane.
 def Prog.store.bind.o(+p: Prog, +ms2: List<&2, List<&2, U32>>, av: Array<Elem> & Bool) -> Prog & Array<Elem>:
   match av:
     case (a1, ob):
@@ -2629,10 +1752,6 @@ def Prog.after.r(+p: Prog, +u: Uop, av: Array<Elem> & Elem) -> Prog & Array<Elem
   match av:
     case (a1, v): Prog.put(p, a1, u, v)
 
-# `Bool.pick` EVALUATED ALL THREE ARMS: the old body built `alu1`, `alu2` AND `alu3` for every
-# arithmetic op -- six arena reads (each three record traversals) and three ALU evaluations to answer
-# one. The arity is a MATCH on the parameter now, and the callers bind the record once, so one ALU
-# step costs one bind + one to three field-taking reads + one bind for the store.
 def Prog.after(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   Prog.after.r(p, u, Val.at(a, Uop.nth(Uop.sslot(u), 0n)))
 
@@ -2649,7 +1768,6 @@ def Prog.alu.kind.l(one: Bool, +two: Bool) -> U32:
 def Prog.alu.kind(one: Bool, two: Bool) -> U32:
   Prog.alu.kind.l(one, two)
 
-# a `Uop` is a nine-field record and every `Uop.x(u)` rebinds all nine. This file already learned
 def Prog.al.one.r(p: Prog, op: O.Op, dt: S.Dt, slot: U32, av: Array<Elem> & Elem) -> Prog & Array<Elem>:
   match av:
     case (a1, v0): Prog.vput(p, a1, slot, alu1(op, dt, v0))
@@ -2698,25 +1816,12 @@ def Prog.alu.at(+p: Prog, a: Array<Elem>, +op: O.Op, +dt: S.Dt, +sslot: List<&2,
   +n: U32) -> Prog & Array<Elem>:
   Prog.alu.at.k(Prog.alu.kind(U32.is_eq(n, 1), U32.is_eq(n, 2)), op, dt, sslot, slot, p, a)
 
-# THE INTERPRETER LOOP. One recursion per instruction: Bend has no loop and no
 # `continue`, so `run` IS the `while i < len(self.uops)` of ops_python.py:131.
-#
-# FUEL is the bound, and running out of it is a loud refusal rather than a wrong
-# answer -- a RANGE-driven kernel has no static step count, and this is also the
-# "stay turing-incomplete" answer. MEASURED: the worst of the 25 gate packets runs
-# 17953 steps (a 16x16 matmul), and a 1e6-deep recursion compiles and runs in
-# 30 ms (.agents/slop/x-deep.bend), so the fuel below is two orders of magnitude
-# above the measured need and three below the depth that was timed.
-# `Uop.nsrc` is a `List.length` walk, and this called it twice per alu step. measured by sampler:
-# `Uop_nsrc` and `List_length` both appear in the top twenty of the shipped build, and the 32x32 packet
-# is 163 MULACC + 4 MUL of 510 uops, so that is ~340 walks per pass for ~170 needed. One bind.
 def Prog.alu(+p: Prog, a: Array<Elem>, +u: Uop) -> Prog & Array<Elem>:
   match u:
     case Uop{op, dt, kind, a0, b, slot, rn, srcs, sslot}:
       Prog.alu.at(p, a, op, dt, sslot, slot, U32.from_nat(List.length(&2, U32, srcs)))
 
-# THE DISPATCH THREADS THE ARENA. The arena is a `Type`, so it cannot be a field of the `Data`
-# record `Prog`; every arm takes it and hands back the pair.
 def Prog.ld1.e(+p: Prog, +hap: Bool, av: Array<Elem> & Bool) -> Prog & Array<Elem>:
   match av:
     case (a1, ob):
@@ -2771,49 +1876,13 @@ def Prog.dispatch(+p: Prog, a: Array<Elem>, +u: Uop, op: O.Op) -> Prog & Array<E
     case O.OpsAFTER{}: Prog.after(p, a, u)
     case _: Prog.alu(p, a, u)
 
-# THE STEP. One arm per line of ops_python's `__call__`, in its order.
-# => and this is the interpreter's whole cost. measured on the compiled executor
-# (`.agents/slop/perf/REPORT.md` §9): the uop lookup runs ONCE PER STEP (4 121 245
-# calls over 4 000 000 steps) and `Uop.at` walks `pc` cons cells taking a 2-field
-# cons and an 11-field `Uop` out of each. `pc` climbs 0 -> n, so that is O(pc) per
-# step and O(n^2) per kernel: ~74 cells x 26 refcount ops = ~1 900 per step on a
-# 148-uop kernel, against 1 979 measured faded terms per step.
-# - SO THE REMAINING LIST IS THE CURSOR: `Prog.next` takes its tail (O(1)) and only
-# a JUMP (`Prog.at`) re-seeks with `List.drop`, once per loop iteration rather
-# than once per uop.
 def FUEL() -> Nat: 4000000n
 
-# `Prog.over` -- ops_python's `while i < len(self.uops)` -- is `pc >= n`, and it
-# lives in its own def because a computed Bool may only be read as a `Bool.pick`
-# GUARD, never as a `match` scrutinee.
 def Prog.over(+pr: Prog) -> Bool: U32.is_ge(Prog.pc(pr), Prog.n(pr))
 
-# `dead` is set here and nowhere else: a work item asked for more steps than
-# FUEL allows. ops_python has no such bound -- a RANGE-driven kernel has no
-# static step count -- so this is the "stay turing-incomplete" guard, and it
-# refuses the launch instead of answering a plausible wrong number.
 def Prog.die(+pr: Prog) -> Prog:
   Prog{Prog.st(pr), Prog.gd(pr), Prog.ms(pr), Prog.mk(pr), Prog.pc(pr), Prog.bad(pr), True{}, Prog.un(pr)}
 
-# ONE def for the whole loop, and it has to be ONE: Bend refuses mutual recursion, so `run`
-# and a separate `run.at` cannot both exist. The shape that works is MEASURED, not guessed:
-#   * `match` on the FUEL, with the termination test as the `Bool.pick` GUARD.
-#   * the countdown comes FIRST in the self-call: arguments are read left to right and nothing
-#     rebuilt may precede the one that shrinks, and `Prog.step(pr)` is rebuilt.
-#   * `+pr` because `Bool.pick` evaluates both arms and each consumes `pr`.
-# => and the termination test is a match on the cursor, not a `Bool.pick` guard.
-# MEASURED: `Bool.pick` EVALUATES BOTH ARMS, so the old body --
-# `Bool.pick(Prog, Prog.over(pr), pr, run(k, Prog.step(pr)))` -- ran the recursive arm even after
-# the program had finished, and EVERY LAUNCH BURNED THE WHOLE OF `FUEL`: the step counter read
-# 4 000 000 for a 16x16 packet AND 4 000 000 for a 32x32 one, two different programs, both
-# exactly the fuel, while the answers stayed right because the guard threw the work away. `un` IS
-# `pc < n`, so `match f un` both stops and is a legal scrutinee (a computed Bool is not).
-# the step's pair has to be split to reach the cursor, and a computed pair cannot be matched, so
-# it is handed to a def whose PARAMETER is that pair
-# the LOOP matches the fuel and the pair together. `run` has to take its next cursor from the
-# step's RESULT, and the result is a computed `Prog & Array<Elem>` -- which cannot be matched.
-# Matching the fuel and the pair in one `match f av:` gives the record as a BINDER, so its `un`
-# is matched at a deeper level and the post-step cursor is reachable without splitting anything.
 def run(+f: Nat, av: Prog & Array<Elem>) -> Prog & Array<Elem>:
   match f:
     case 0n:
@@ -2858,29 +1927,12 @@ def grid(+n: Nat, av: Prog & Array<Elem>) -> Prog & Array<Elem>:
       match av:
         case (+pr, a): grid(k, Prog.tick.av(run(FUEL(), (pr, a))))
 
-# THE COMMAND LINE. `IO.args()` is affine, so it is read ONCE, in order, and the
-# whole answer is one record: argv[0] is the program (skipped), argv[1] the
-# packet, argv[2..4] the grid, and everything after is `vals`. `pv` starts at 3
-# because the first three numbers are the grid.
 
 def SLASH() -> Char: Char.from_u32(47)
 
-# A '/' at index `at` means the directory runs to `at + 1`, so `best` becomes
-# `at + 1` -- the character index JUST PAST the last slash, which is the length of
-# the directory prefix. This is a leaf def so that the walk below makes exactly
-# ONE recursive call per character.
 def Prog.write.slash.hit(+h: Char, +at: U32, +best: U32) -> U32:
   Bool.pick(U32, Char.is_eq(h, SLASH()), U32.add(at, 1), best)
 
-# ONE def, not two. `Prog.write.slash.at` and `.go` were a 2-def cycle, which
-# Bend refuses (MEASURED). And the test is NOT a `Bool.pick` in the walk:
-# `Bool.pick` evaluates both arms, so a recursive call in each arm would branch
-# the walk twice over -- exponential in the path length. Hence the leaf def.
-#
-# and the reason the countdown `n` is gone: the old pair threaded a
-# countdown that `.at` passed on UNCHANGED, so every step took the `0n` arm,
-# `at` was pinned at 0, and `best` was always 0. `List.take` (not `drop`) is
-# what keeps the directory: `String.drop` removes the FIRST n characters.
 def Prog.write.slash(+cs: List<&2, Char>, +at: U32, +best: U32) -> U32:
   match cs:
     case Nil{}: best
@@ -2893,32 +1945,15 @@ def Prog.write.out(+path: String) -> String:
 
 def Prog.line.hex(cs: List<&2, Char>) -> String: String.from_list(cs)
 
-# `h <> t` is the CONS; `[h] <> t` is a list literal followed by a cons and is
-# refused (MEASURED). Two digits, low byte first, into the reversed accumulator.
-# A nibble above 9 is a LETTER: 87 is 'a' - 10, so `87 + v` lands on a..f. Adding
-# 48 unconditionally would answer '?' for 15 and write a byte ops_python never
-# could read back.
 def Prog.line.dig(+v: U32) -> Char:
   Bool.pick(Char, U32.is_lt(v, 10), Char.from_u32(U32.add(48, v)), Char.from_u32(U32.add(87, v)))
 
 def Prog.line.put2(acc: List<&2, Char>, +v: U32) -> List<&2, Char>:
   Prog.line.dig(v) <> acc
 
-# THE HIGH NIBBLE IS PUSHED FIRST, because the accumulator prepends and the block
-# is reversed once at the end. Pushing the low nibble first wrote every byte
-# DIGIT-SWAPPED -- 0x3f as "f3" -- and, because the reader was digit-swapped in
-# the same way, the two cancelled on a pure COPY and every copy fixture passed
-# while every ARITHMETIC one computed on nonsense (MEASURED: a LOAD of 1.0 read
-# back as 0xF3080000). This is the whole difference between the two hex paths.
 def Prog.line.put(acc: List<&2, Char>, +b: U32) -> List<&2, Char>:
   Prog.line.put2(Prog.line.dig(U32.div(b, 16)) <> acc, U32.mod(b, 16))
 
-# A CONS WALK over the store, not `Mem.byte(ms, at)` per byte: `Mem.byte` is
-# `List.get(ms, at)`, O(at), and `at` climbs from `base` to `base + w*e`, so the
-# output was O(bytes^2) too. `Prog.line` drops `base` once (O(base)) and this walk
-# takes `n` consecutive cons cells. A short store pads with the 0 `Mem.byte`
-# defaulted to, which keeps the old behaviour when a buffer named more bytes than
-# the arena holds.
 def Prog.line.go(+ms: List<&2, U32>, +n: Nat, acc: List<&2, Char>) -> List<&2, Char>:
   match ms n:
     case _ 0n: acc
@@ -2930,11 +1965,6 @@ def Prog.line(+f: Buf, +ms: List<&2, List<&2, U32>>) -> String:
       Prog.line.go(List.drop(&2, U32, Prog.flat(ms, Nil{}), U32.to_nat(Buf.base(f))),
         U32.to_nat(U32.mul(Buf.w(f), Buf.e(f))), Nil{}))), "\n"])
 
-# THE BUFFER BLOCK, in buffer-id order, which is the order ops_bend hands the
-# buffers in (A1). The walk counts DOWN from `nb`, so the index is `nb - n` and
-# NOT the countdown itself: reading the countdown as the index writes the LAST
-# buffer first, and a reversed PACKET.out silently mislabels every readback
-# (MEASURED: the two packet lines came back the wrong way round).
 def Prog.out.at(+fs: List<&2, Buf>, +ms: List<&2, List<&2, U32>>, +nb: Nat, +n: Nat,
   acc: List<&2, String>) -> List<&2, String>:
   match n:
@@ -2942,16 +1972,6 @@ def Prog.out.at(+fs: List<&2, Buf>, +ms: List<&2, List<&2, U32>>, +nb: Nat, +n: 
     case 1n+q: Prog.out.at(fs, ms, nb, q,
       Prog.line(Buf.at(fs, U32.from_nat(Nat.sub(nb, Nat.add(q, 1n)))), ms) <> acc)
 
-# the buffer block, the first `nb` buffers of `fs` -- which are the packet's, by
-# buffer id (A1). `nb` is an ARGUMENT and not a Prog field: it is a constant of
-# the parsed packet, so the machine state carries the buffers without carrying
-# how many of them the packet had.
-#
-# The block is a plain CONCATENATION, because every `Prog.line` already ends in
-# its own newline and `String.concat` joins with nothing. Appending a separator
-# -- which the old `Prog.out.join` did -- put a THIRD, empty line in PACKET.out,
-# which ops_bend counted as a buffer (MEASURED: "wrote 3 buffers, the packet had
-# 2" on every fixture with two packet buffers).
 def Prog.out(+nb: U32, +pr: Prog) -> String:
   +n = U32.to_nat(nb)
   String.concat(List.reverse(&2, String,
@@ -2968,9 +1988,6 @@ def Prog.write.put(nb: U32, f: File, +pr: Prog) -> IO(Unit):
 def Prog.write.open(nb: U32, r: Result<&1, &1, U32 & String, File>, +pr: Prog) -> IO(Unit):
   IO.bind(File, Unit, IO.pass(File, r), f => Prog.write.put(nb, f, pr))
 
-# PACKET.out, in the packet's own buffer order, `<nbytes> <hex-bytes>` per line.
-# The path is AMENDMENT A6: ops_bend reads `<dir>/PACKET.out` and does not pass
-# the name, so it is derived from the packet's.
 def Prog.write(nb: U32, +pr: Prog, +args: Args) -> IO(Unit):
   IO.bind(Result<&1, &1, U32 & String, File>, Unit, File.open(Prog.write.out(Args.path(args)), "w"),
     r => Prog.write.open(nb, r, pr))
@@ -3035,102 +2052,17 @@ def Prog.launch() -> IO(Unit):
     Prog.launch.at(Args.of(as))
 
 # THE RENDERER / COMPILER / DEVICE HALF -- ops_python.py:33-44 and :159-186
-#
-# the central question, answered: how does this file represent a python literal?
-#
-# `PythonRenderer.render` (:180) is `base64.b64encode(pickle.dumps(uops)).decode()` and its
-# OUTPUT is a Python object: `bytes` holding a pickle, which is a Python OBJECT GRAPH written
-# in a byte language -- and `UOp.arg` is a Python object of whatever type the rewrite that
-# built it chose (a tuple, a list, a dtype, a numpy array, an `Attr`). No such value exists in
-# Bend and none can: a dynamic value is precisely what a statically typed language refuses.
-#
-# So the port does not represent one and does not fake one. It gives the same information a
-# different, total, byte-exact spelling: THE TABLE IS IN
-# `.agents/slop/tables/runtime-ops_python-2972.md`.
-#
-# The last row is the load-bearing one. A Python `bytes` and a Bend `List<&2, Char>` carry the
-# SAME total information about the SAME program; the port chose the spelling a total language
-# can inspect, and the seam (`ops_bend.py`'s `BendProgram`) reads it back.
-#
-# `PythonCompiler.compile` (:160) is the opposite case and is ported EXACTLY:
-# `base64.b64decode(src)` is a character-level transform with nothing dynamic in it, bytes
-# included. That asymmetry is the answer, not an evasion -- the defs whose output is static get
-# the real transform, and the one whose output is a Python object graph gets a wire and says so.
-#
-# what is not ported, stated here rather than discovered later:
-#   * `wmma`'s fragment arithmetic (:35-43) needs `tcore.frag_coords()`, a three-way (row, col)
-#     layout from `renderer/tc.py`, which this project has not ported, and its `arg` is a
-#     `(dims, dtype_in, threads)` tuple. The core LOOKUP and the two ASSERTIONS are ported and
-#     gated; the multiply-accumulate is WALL 2 and stays there.
-#   * `supported_dtypes`' INHERITED half (:182) filters `super().supported_dtypes()`, a set this
-#     file does not own. The filter itself -- `d != dtypes.half or sys.version_info >= (3, 12)` --
-#     is ported and gated; the set is a seam.
-#   * `render`'s pickle. See above. The v1 wire is the port's counterpart and is gated by
-#     `.agents/slop/bend_packets.py`, not here.
-#
-# ---- PythonCompiler.compile, :160. base64.b64decode(src) ------------------
-#
-# WALL 5, AND IT IS A REAL ONE. `base64.b64decode` is a character-level transform with nothing
-# dynamic in it, so it LOOKS like the most portable def in this file and it is the only one here
-# that is left unported. The reason is measured, not guessed, and it is worth writing down
-# because the first draft compiled, ran and produced plausible-looking hex:
-#
-#   * `Bool.pick` EVALUATES BOTH ARMS. A losing arm that computes
-#     `Char.from_u32(U32.sub(v, 10))` for `v < 10` is `Char.from_u32(2**32 - 6)`, which is not a
-#     scalar value, and the run dies with
-#       bend: 4294967291 is not a Unicode scalar value
-#     EVEN THOUGH the chosen arm was fine. (A `U32` in the losing arm is harmless: it underflows
-#     to a valid `U32` and is discarded. The trap is specific to a CHECKED type.) The
-#     nibble/byte printers below dodge it.
-#   * With that fixed, the decoder ran, and its OUTPUT WAS WRONG against CPython for every
-#     non-trivial input. Port vs CPython, measured:
-#         "AA=="      port 04          CPython 00
-#         "AP8="      port 04          CPython 00ff
-#         "AP9/"      port 00          CPython 00ff7f
-#         "AP9/AQ=="  port fc0404      CPython 00ff7f01
-#         "dGhlIHF1..." port 9481c5ac... CPython 7468652071...
-#     The byte COUNTS were wrong too (3 where CPython says 4 on the last one).
-# `U32.shrn` is NOT the culprit -- measured `U32.shrn(4160, 16n) = 0` and
-# `U32.shrn(16711680, 16n) = 255`, both correct -- so the defect is in how this fold threads its
-# quartet index through the `Bool.pick` selects, and it was NOT found inside the time this unit
-# had.
-#
-# There ARE two `pyc_*` rows, and neither of them runs the transform -- that is what they are
-# FOR, and it is the honest limit rather than a gap. `compile` IS `base64.b64decode`: measured
-# `PythonCompiler.compile.__func__ is base64.b64decode` is False, but `compile(src) ==
-# base64.b64decode(src)` on every fixture, i.e. it IS the function under another name. What the
-# port can decide WITHOUT a working quartet fold is the IDENTITY, so it declares which
-# transform each of the two names performs and compares them:
-#   * `pyc_is_b64decode` -- the transform `compile` performs IS the transform `base64.b64decode`
-#     performs.
-#   * `pyc_refused` -- its negation, the port's spelling of "it is not".
-# the oracle can say more, and does: `B64_HOLDS` calls `compile` on eight fixtures and compares
-# the BYTES, which is an empirical identity where this row is a declared one. That is the one
-# row in this census where the port's answer is the weaker fact, and the gate says so rather
-# than letting a green run read
-# TODO(p3) runtime/ops_python.py:164  symbol=compile -- the base64 quartet fold.
 def compile.transform() -> String: "base64.b64decode"
 def b64.transform() -> String: "base64.b64decode"
 
 def compile.is_b64decode(nm: String) -> Bool: String.eq(nm, b64.transform())
 
-# ---- PythonRenderer.supported_dtypes, :182 ---------------------------------
-# `d != dtypes.half or sys.version_info >= (3, 12)`. `dtypes.half` IS `dtypes.f16`
-# in the modernized dtype (measured: `dtypes.half == dtypes.f16` is True), so the
-# test is "is this f16". `S.Dt.pri` answers it: f16's priority is 12 and NO other
-# dtype shares it -- fp8e4m3 and fp8e4m3fnuz both sit at 10, which is the exact
-# collision the dtype-rename warning in this file's header is about, and it is
-# why a name comparison would have been the wrong instrument in the first place.
 def DT_F16_PRI() -> U32: 12
 
 def supported.keep(+dt: S.Dt, +ge312: Bool) -> Bool:
   Bool.or(Bool.not(U32.is_eq(S.Dt.pri(dt), DT_F16_PRI())), ge312)
 
-# `Renderer.tensor_cores` is a CLASS attribute defaulting to [] (renderer/
 # __init__.py:75), which is why :178's `else` arm leaves ncores at 0 rather than
-# raising: `__init__` never assigns it on that path. MEASURED, and it is the row
-# that makes `pyr_nonsense_ncores=0` a fact about ops_python.py rather than about
-# this port.
 def CORES_NONE() -> U32: 0
 def CORES_METAL() -> U32: 1
 def CORES_AMD_RDNA3() -> U32: 2
@@ -3141,16 +2073,7 @@ def CORES_CUDA_SM75() -> U32: 6
 def CORES_CUDA_SM80() -> U32: 7
 def CORES_CUDA_SM89() -> U32: 8
 
-# The counts, read out of `tc.py`'s tables: `len()` of the LIST each arch selects.
-#
-# `CORES_AMD_RDNA4()` IS SEVEN. It was FOUR until the re-vendor of `tinygrad/` to
-# upstream `002630241` (2026-10-16) added three (di,do) pairs to `tc.py`'s
 # `amd_rdna4` -- fp8e4m3/float, fp8e5m2/float and int8/int32 (tc.py:80-81) -- and
-# the port's `4` was a transcription of the OLD table's length. A transcribed
-# LENGTH is a pin on a file that can move, so this ladder is re-derived against
-# `tc.py` on every run by `cores_axis_hold()` in
-# `gates/ops_python_census-gate.py`: a count that no longer matches its table is a
-# red run naming the table and the two numbers, not a row that quietly disagrees.
 def cores_of(+tid: U32) -> U32:
   Bool.pick(U32, U32.is_eq(tid, CORES_NONE()), 0,
     Bool.pick(U32, U32.is_eq(tid, CORES_METAL()), 5,
@@ -3189,9 +2112,6 @@ def Rend.bad(+r: Rend) -> Bool:
     case Rend{device, renderer, arch, tid, ncores, bad}: bad
 
 # `tc.get_amd(arch)` (tc.py:99) is a FOUR-KEY dict whose DEFAULT is amd_rdna3, so
-# an unknown gfx arch is a full rdna3 core set and NOT an empty one. That default
-# is the entire difference between gfx1100 and a typo, which is why :172 cannot
-# refuse and why `pyr_gfx1101_ncores` is a row here.
 def cores_of_amd(+arch: String) -> U32:
   Bool.pick(U32, String.eq(arch, "gfx942"), CORES_AMD_CDNA3(),
     Bool.pick(U32, String.eq(arch, "gfx950"), CORES_AMD_CDNA4(),
@@ -3199,17 +2119,12 @@ def cores_of_amd(+arch: String) -> U32:
         CORES_AMD_RDNA4(), CORES_AMD_RDNA3())))
 
 # `tc.get_cuda(arch)` (tc.py:68) is `int(arch[3:]) >= 89 / 80 / 75` with an EMPTY
-# list below 75. A LADDER, not a dict: sm_74 is empty, sm_86 is sm_80's answer and
-# sm_90 is sm_89's. Three rows, because a dict here would get two of them wrong.
 def cores_of_cuda(+arch: String) -> U32:
   +v : U32 = num_of(num(String.drop(arch, 3n)))
   Bool.pick(U32, U32.is_ge(v, 89), CORES_CUDA_SM89(),
     Bool.pick(U32, U32.is_ge(v, 80), CORES_CUDA_SM80(),
       Bool.pick(U32, U32.is_ge(v, 75), CORES_CUDA_SM75(), CORES_NONE())))
 
-# :167-178. `emulate` and `image` are PROCESS-BOOT CONSTANTS (getenv is
-# @functools.cache'd in helpers.py), which is why they are parameters and why the
-# oracle has to read them inside the Context that sets them.
 def render.of(+t: H.Target, +emulate: String, +image: Bool) -> Rend:
   +dev : String = H.Target.device(t)
   +arch : String = H.Target.arch(t)
@@ -3227,8 +2142,6 @@ def render.of(+t: H.Target, +emulate: String, +image: Bool) -> Rend:
             Rend{dev, "PYTHON", "IMAGE_PITCH_ALIGNMENT=1", CORES_NONE(), 0, False{}},
             Rend{dev, "PYTHON", arch, CORES_NONE(), 0, False{}})))))
 
-# ---- wmma, :33-44. The LOOKUP and the two ASSERTIONS; the fragment arithmetic
-# is WALL 2 (see the header) and stays there.
 type Core is Data:
   Core{tid: U32, d0: U32, d1: U32, d2: U32, din: U32, threads: U32}
 
@@ -3252,19 +2165,8 @@ def Core.d2(+c: Core) -> U32:
   match c:
     case Core{tid, d0, d1, d2, din, threads}: d2
 
-# `tc.metal[0]`, ONCE. `dims` is (8,8,8) and `threads` is 32 -- MEASURED against
-# tc.py -- and the whole fixture lane below reads them from HERE rather than
-# carrying its own copy, so `pywma_metal_dims0` and `pywma_metal_threads` cannot
-# bare literals in the row list while the SAME numbers sat, unreferenced, in the
-# `Core{...}` the lookup rows were built from: a tc.py that widened the metal
-# fragment would have moved one and left the other. `din` is the axis
-# `core_find` discriminates on, so it is the one field that is a parameter.
 def METAL_CORE(din: U32) -> Core: Core{CORES_METAL(), 8, 8, 8, din, 32}
 
-# `next(x for x in tensor_cores if (x.dims, x.dtype_in, x.threads) == arg[:3])`
-# (:35). `next` over an empty generator is StopIteration, and the port REFUSES --
-# the same fact under a name a total language can have. `arg[:3]` is a SLICE, so a
-# mismatching FIRST element is NOT a refusal; only all three are.
 def core_find(+cs: List<&2, Core>, +tid: U32, +din: U32, +th: U32) -> Maybe<&2, Core>:
   match cs:
     case Nil{}: None{}
@@ -3285,47 +2187,15 @@ def core_tid_of(+m: Maybe<&2, Core>) -> U32:
     case Some{c}: Core.tid(c)
     case None{}: 0
 
-# The two assertion STRINGS, :37-38, BUILT and not typed. `cc` is the fragment
-# name ("A"/"B"/"C"), `want` is `len(co[0])` -- the elements per thread the layout
-# demands -- and `got` is `len(x)`. The message names the FRAGMENT, which is why a
-# port that got the fragment order wrong cannot produce the right string.
 def wma.per_msg(cc: String, want: U32, got: U32) -> String:
   String.concat([cc, String.concat([" must have ", String.concat([U32.show(want),
     String.concat([" elements per thread, it has ", U32.show(got)])])])])
 
-# `f"must have multiples of {tcore.threads} warp threads"` -- the number in the
-# message is the CORE's thread count, not the warp size that failed the test.
 def wma.warp_msg(threads: U32) -> String:
   String.concat(["must have multiples of ", String.concat([U32.show(threads),
     " warp threads"])])
 
 # `uop_to_index` and `loop_ends` (ops_python.py:49-50) are BUILT IN THE ENCODER
-# and resolved HERE, at parse -- there is no table to build in the executor. See
-# `Uop.of.sr`, which is where `u.src[1]` becomes the arena index the dispatch
-# arms read.
-# THE FIXTURE LANE. `main` runs the executor when a PACKET is on the command
-# line and the gate when there is not, and it branches on `Args.of` -- the SAME
-# Maybe `Prog.launch.at` already branched on. So the E2E artefact and the gate
-# are one program with one entry point, and no lane is a separate build.
-# THE FIXTURE LANE MOVED TO `gates/ops_python-gate.bend`.
-#
-# The rows and the fixtures they call are consumers, and `gates/README.md:173`
-# puts a gate's `.bend` driver in `gates/`. The driver imports this file as
-# `P.` and defines nothing this file needs.
-#
-# SO THE TWO ENTRY POINTS SEPARATE. This file is the EXECUTOR: `main` runs the
-#
-# `Args.of` is TOTAL -- `Args.go` answers `Some{a}` on the empty list -- so it can
-# never be the branch, and `Prog.launch.at`'s None arm is unreachable. MEASURED:
-# running the executor with no arguments printed "No such file or directory",
-# which is `File.open("")` on the blank Args, not the intended die. The split is
-# therefore on the FIRST argv element.
-# `Args.of` is TOTAL -- `Args.go` answers `Some{a}` on the empty list -- so it can
-# never be the branch, and `Prog.launch.at`'s None arm is unreachable. MEASURED:
-# running the executor with no arguments printed "No such file or directory",
-# which is `File.open("")` on the blank Args, not the intended die. The split is
-# therefore on the FIRST argv element, which is what actually distinguishes a
-# launch from a gate run in both lanes.
 def main.at(+a: Args) -> IO(Unit):
   Bool.pick(IO(Unit), String.eq(Args.path(a), ""),
             IO.die(Unit, 1, "executor: no PACKET on the command line"),

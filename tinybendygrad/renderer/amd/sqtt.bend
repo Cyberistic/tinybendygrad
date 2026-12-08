@@ -1,22 +1,12 @@
-# tinybendygrad/renderer/amd/sqtt.bend -- the SQTT PACKET LAYOUT: three opcode
-# dispatch tables, ~40 packet classes whose fields are declared with dsl.py's
-# `bits[hi:lo]` syntax, three 256-byte nibble state tables, the decode info
-# those tables imply, and five derived properties.  The remaining 200 lines of
-# `sqtt.py` are the nibble reader, the PC mapper and the printer, and those are
-# named at the bottom rather than half-ported.
-#
 # THIS FILE BUILDS ON `dsl.bend`, exactly as `sqtt.py:12` does:
 
 # WHAT IS PORTED, AND WHAT EACH THING IS FOR:
 
-# THE DEFERRED BOUNDARY, MEASURED. `sqtt.py` imports nothing from
 
 import Base
 import ../../helpers.bend as H
 import ./dsl.bend as D
 
-# NOT PORTED, WITH PYTHON LINES. Named, not half-written.
-#
 #   sqtt.py:566-638  `decode(data)` -- the NIBBLE READER, 73 lines. It keeps a
 
 def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
@@ -63,8 +53,6 @@ def pn_off.go(n: Nat, +want: String, xs: List<&2, Pn>, +found: Bool, got: U32) -
 
 def n_of(xs: List<&2, Pn>) -> Nat: List.length(&2, Pn, xs)
 
-# the class COUNT, from the generated `cls_*` defs rather than a hard-coded
-# number, so adding a class is a generator run and not a lie.
 def cls_count.go(xs: List<&2, String>, +n: U32) -> U32:
   match xs:
     case Nil{}: n
@@ -114,7 +102,6 @@ def set_sp.go(+xs: List<&2, U32>, +acc: String) -> String:
                     case Nil{}: acc
                     case a4 <> r4: set_sp.go(r4, String.concat([acc, u32_text(a4), ","]))
 
-# ==== THE OPCODE TABLES (transcribed from the three `PACKET_TYPES_*` dicts, :530-564) ====
 def tbl_RDNA3() -> List<&2, Pn>: [Pn{"VALUINST", 1},Pn{"VMEMEXEC", 2},Pn{"ALUEXEC", 3},Pn{"IMMEDIATE", 4},Pn{"IMMEDIATE_MASK", 5},Pn{"WAVERDY", 6},Pn{"TS_DELTA_S8_W3", 7},Pn{"WAVEEND", 8},Pn{"WAVESTART", 9},Pn{"TS_DELTA_S5_W2", 10},Pn{"WAVEALLOC", 11},Pn{"TS_DELTA_S5_W3", 12},Pn{"PERF", 13},Pn{"UTILCTR", 14},Pn{"TS_DELTA_SHORT", 15},Pn{"NOP", 16},Pn{"TS_WAVE_STATE", 17},Pn{"EVENT", 18},Pn{"EVENT_BIG", 19},Pn{"REG", 20},Pn{"SNAPSHOT", 21},Pn{"TS_DELTA_OR_MARK", 22},Pn{"LAYOUT_HEADER", 23},Pn{"INST", 24}]
 def tbl_RDNA3_n() -> Nat: 24n
 def tbl_RDNA4() -> List<&2, Pn>: [Pn{"VALUINST", 1},Pn{"VMEMEXEC", 2},Pn{"ALUEXEC", 3},Pn{"IMMEDIATE", 4},Pn{"IMMEDIATE_MASK", 5},Pn{"WAVERDY", 6},Pn{"TS_DELTA_S8_W3", 7},Pn{"WAVEEND_RDNA4", 8},Pn{"WAVESTART_RDNA4", 9},Pn{"TS_DELTA_S5_W2_RDNA4", 10},Pn{"WAVEALLOC_RDNA4", 11},Pn{"TS_DELTA_S5_W3_RDNA4", 12},Pn{"PERF_RDNA4", 13},Pn{"UTILCTR", 14},Pn{"TS_DELTA_SHORT", 15},Pn{"NOP", 16},Pn{"TS_WAVE_STATE", 17},Pn{"EVENT", 18},Pn{"EVENT_BIG", 19},Pn{"REG", 20},Pn{"SNAPSHOT", 21},Pn{"TS_DELTA_OR_MARK_RDNA4", 22},Pn{"LAYOUT_HEADER", 23},Pn{"INST_RDNA4", 24}]
@@ -123,15 +110,6 @@ def tbl_CDNA() -> List<&2, Pn>: [Pn{"CDNA_MISC", 0},Pn{"CDNA_TIMESTAMP", 1},Pn{"
 def tbl_CDNA_n() -> Nat: 17n
 
 # THE PACKET CLASSES, AS DATA. `sqtt.py:210-560` declares each of the 48 as a body of
-# `bits[hi:lo]` assignments; `__init_subclass__` (`sqtt.py:195-198`) derives `_fields` and
-# `_size_nibbles` from it, and `_build_decode_tables` (`sqtt.py:571-588`) derives
-# `decode_info` and the 256-byte state table. One record per class plus the derivations is
-# that shape; the 382 one-line defs this replaces were the same arithmetic, done by hand.
-#
-# `dk` is `delta`'s THREE-STATE: `True` when the class declares `delta = bits[hi:lo]` OR
-# `delta = None`, `False` only when it declares no `delta` at all. Only the third case takes
-# the arch default (`bits[4:4]` on CDNA, `:558`); NOP and LAYOUT_HEADER declare
-# `delta = None` (`:350`, `:391`) and must not take it.
 type PK is Data:
   PK{nm: String, flds: String, order: String, cls: U32, mask: U32, dflt: U32,
      himax: U32, hd: String, dl: U32, dm: U32, dov: U32, dk: Bool}
@@ -189,9 +167,6 @@ def PKTS() -> List<&2, PK>:
 
 def pkts_n() -> Nat: List.length(&2, PK, PKTS())
 
-# `dict.get`-ish, and it is an INDEX lookup rather than a record rebuild: a `PK` holds three
-# Strings, so a record cannot be handed to `String.eq` and then reconstructed.  Find the
-# position by name, then take it.
 def pkt_of(m: Maybe<&2, PK>) -> PK:
   match m:
     case Some{x}: x
@@ -212,11 +187,6 @@ def pidx(want: String) -> Nat: pidx.go(pkts_n(), want, PKTS(), 0n, False{}, pkts
 
 def pkt(want: String) -> PK: pkt_of(List.get(&2, PK, PKTS(), pidx(want)))
 
-# One accessor per record field.  Both halves of the closures report's constraint show up
-# here: a `Data` field is read by a `match`, never by `x.f`, and a `match` cannot scrutinise a
-# COMPUTED value, so the accessor takes the RECORD and the caller asks `pkt` for it.
-# `+r` is the tree's own accessor idiom (`dsl.bend:339 def Res.v.go(+r: Res, ...)`): a
-# projection borrows, so the caller can still hand the record to something else.
 def p_fields(+r: PK) -> String:
   match r:
     case PK{n, f, o, c, m, d, h, s, dl, dm, dv, k}: f
@@ -280,14 +250,6 @@ def state_RDNA4_n() -> Nat: 256n
 def state_CDNA() -> List<&2, U32>: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,16,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,16,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
 def state_CDNA_n() -> Nat: 256n
 
-# `special`: 0 none, 1 TS_DELTA_OR_MARK, 2 TS_DELTA_SHORT (+4), 4 CDNA_TIMESTAMP.
-# The DELTA defaults differ per arch -- CDNA uses bits[4:4] with a multiplier
-# of 4, RDNA uses None with a multiplier of 1 (:558) -- and that is the whole
-# reason a CDNA timestamp and an RDNA delta are not the same number.
-# `decode_info[opcode] = (cls, _size_nibbles, lo, mask, mul, special)` (:558-560) and the
-# two SETS a reader indexes by opcode: the delta MULTIPLIER (always 4 for CDNA, 1 for
-# RDNA, :558) and the SPECIAL tag. Only THREE opcodes are non-zero, and they are DIFFERENT
-# opcodes per arch: RDNA puts 2 on 15 and 1 on 22, CDNA puts 4 on 1.
 def tbl_by(arch: String) -> List<&2, Pn>:
   match arch:
     case "RDNA3": tbl_RDNA3()
@@ -331,32 +293,11 @@ def di_flat.go(n: Nat, +arch: String, xs: List<&2, Pn>, +acc: List<&2, U32>) -> 
 def di_flat(+arch: String) -> List<&2, U32>: di_flat.go(di_n(arch), arch, tbl_by(arch), Nil{})
 
 
-# `decode_info[opcode] = (cls, _size_nibbles, lo, mask, mul, special)` (:558-560)
-# and the two SETS a reader indexes by opcode: the delta MULTIPLIER (always 4
-# for CDNA, 1 for RDNA, :558) and the SPECIAL tag. Only THREE opcodes are
-# non-zero and they are DIFFERENT opcodes per arch: RDNA puts 2 on 15 and 1
 
-# `cu` has THREE FORMULAS in one file and the difference is one bit of shift:
-# WAVEEND and WAVESTART use `wgp | (sa << 3)` while their _RDNA4 twins use
-# `wgp | (sa << 4)` (:266, :302, :311, :321). A lookup keyed by the SHORT name
-# answers the RDNA3 answer for an RDNA4 packet and a CU id is silently wrong.
 def cu_WAVEEND(wgp: U32, sa: U32) -> U32: U32.or(wgp, U32.shln(sa, 3n))
 def cu_WAVEEND_RDNA4(wgp: U32, sa: U32) -> U32: U32.or(wgp, U32.shln(sa, 4n))
 def cu_WAVESTART(wgp: U32, sa: U32) -> U32: U32.or(wgp, U32.shln(sa, 3n))
 def cu_WAVESTART_RDNA4(wgp: U32, sa: U32) -> U32: U32.or(wgp, U32.shln(sa, 4n))
-# The five defs below are upstream's five `class X(Enum)` NAMES, spelled bare.
-# They were `enum_X` until the naming gate (`naming-gate.py`) required the
-# upstream spelling: the bare names are FREE here -- `enum_` was never forced,
-# unlike the per-class accessors this file used to carry (`cls_VALUINST` and
-# 381 more), which the gate driver named and so could not be renamed for free.
-# The `_n` companions are the member COUNT, which upstream has no name for, so
-# they are port-local and follow the defs. The ROW LABELS keep the `enum_`
-# spelling on purpose: they are the join keys into `.agents/slop/sqtt_oracle.txt`
-# (generated from CPython), and renaming a label desynchronises a gate this
-# unit does not own. A rename must move zero rows, so the labels are frozen.
-# `add_other_simd` (:34-39) builds names by FORMULA --
-# `f"OTHER_{category}_{value - start + base_cycle}"` -- and the three ranges
-# have DIFFERENT base_cycles (LDS 1, FLAT 2, VMEM 1), so the generated names
 def MemSrc() -> List<&2, Pn>: [Pn{"LDS", 0},Pn{"LDS_ALT", 1},Pn{"VMEM", 2},Pn{"VMEM_ALT", 3}]
 def MemSrc_n() -> Nat: 4n
 def AluSrc() -> List<&2, Pn>: [Pn{"NONE", 0},Pn{"SALU", 1},Pn{"VALU", 2},Pn{"VALU_SALU", 3}]

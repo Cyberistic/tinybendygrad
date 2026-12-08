@@ -1,100 +1,7 @@
-# tinybendygrad/renderer/amd/generate.bend -- tinygrad/renderer/amd/generate.py
-#
 
-# THE GENERATOR.  541 Python lines that fetch AMD's machine-readable ISA XML
-# bundle and three PDF manuals, walk them, and EMIT FOUR Python modules per
-# architecture: `runtime/autogen/amd/{common,arch/{enum,ins,operands,str_pcode}}.py`.
-#
-# WHAT THIS FILE IS.  The DECISIONS, not the emitted strings -- the same ruling
-# `runtime/support/autogen.bend` was ported under, and the same cost.  The four
-# emitted modules are 30,000+ lines of Python that a Bend runtime could not
-# execute, so porting them would be 30,000 lines of data in a language that
-# cannot run it.  What has value is the 346 lines that DECIDE what gets emitted.
-#
-# THE MEASUREMENT, by `.agents/slop/ga-meas2.py` -> `ga-meas2.txt`, over all
-# 541 lines, regions attributed to the enclosing TOP-LEVEL def (a nearest-`def`
-# scan attributes 78 lines to the nested `_pv_val` and 103 to the nested
-# `fmt_allowed`, which reads as though those two closures are the biggest
-# functions in the file; they are not, `write_ins` is):
-#
-#   region                  tot  logic  emis  ffi
-#   module(banner+config)     47     25     0     0
-#   _strip_enc                 8      5     0     0
-#   _norm_field                5      3     0     0
-#   _map_flat                 15      8     1     0
-#   parse_xml                 88     45     0    25
-#   extract_pdf_text          44     22     0    16
-#   extract_pcode             48     37     0     0
-#   write_common              17     13     1     1
-#   write_enum                16     12     1     1
-#   write_ins                175    122    16     1
-#   write_operands            20     13     2     1
-#   write_pcode               21     13     1     1
-#   __main__                  37     28     0     5
-#   TOTAL                    541    346    22    51
-#
-#   LOGIC:EMISSION = 346:22 = 15.7 : 1, i.e. 94.0% of the core is LOGIC.
-#   So the "a generator is mostly mechanical emission" story is wrong here too,
-#   the same way it was wrong for autogen.py: a port of this generator is a
-#   port of 346 decisions.  The 22 emission lines are the easy 6%.
-#
-# THE FOUR WALLS. Stated once, here, rather than as a TODO per arm.
-#
-# WALL 1 -- the XML/PDF fetch and parse.  `parse_xml` is 25 ffi lines and
-#   `extract_pdf_text` is 16, out of 132 for the pair.  `fetch` hits the
-#   network, `zipfile.ZipFile` and `zlib.decompress` are compression, and
-#   `root.findall(".//ISA/Instructions/Instruction")` is XPath -- there is no
-#   Bend spelling for any of it and no `ElementTree`.  So the XML and the PDF
-#   are FIXTURES here, values, exactly as `runtime/support/autogen.bend` makes
-#   the libclang AST a value: "each field is a fact one call would have
-#   returned".  every decision that runs over those fixtures is ported and
-#   GATED; the descent that produces them is not, and the seam is named.
-#
-# WALL 2 -- regex.  `extract_pdf_text` matches `rb'startxref\s+(\d+)'`,
-#   `rb'/Contents (\d+) 0 R'`, `r'BT(.*?)ET'` and a seven-alternative `_RE_BT`
-#   with named groups.  bend 2.0.34 has no regex, no `String.replace`, and no
-#   `String.split` on a multi-character separator.  Same ruling as
-#   `autogen.bend`'s WALL 2, same reason: re-adding a regex engine is
-#   Turing-completeness, which this repo does not permit without approval.
-#   `extract_pdf_text` is therefore NOT PORTED and it is the largest single
-#   omission in this file.
-#
-# WALL 3 -- writing files.  Four `with open(path, "w") as f: f.write(...)`
-#   calls.  bend's only sink is `IO.print`, and a generator whose product is a
-#   file needs a file.  So every emitter here returns `List<&2, String` -- THE
-#   LINES -- and `main` prints them.  The line LIST is the port; `open` is the
-#   one line it does not make.  That is a departure in shape and not in
-#   content, and it is why the gate can diff the emission at all.
-#
-# WALL 4 -- `str.replace`.  There is no `String.replace` (notes position
-#   11040), and generate.py calls `str.replace` in FOUR places
-#   (`_strip_enc` x8 table entries, `_norm_field` x17, `get_base_fmt` x6,
-#   `base_enum` x6).  Rather than call it a wall, this file writes the general
-#   leftmost non-overlapping replace ONCE in SECTION 1 and calls it from all
-#   four.  See `rep.go` for the algorithm and for why the PENDING flag is what
-#   makes it one self-call rather than two.
-#
-# WALL 5 -- `F64`.  `extract_pcode` (37 logic lines, the second-largest region in
-#   the file) groups text runs by `round(y)`, windows them with `55 < x < 65`,
-#   `535 < x < 550`, `end_y < y2 < start_y`, `prev_y - curr_y > 30` and
-#   `prev_y > 60 and curr_y < 730`, and `extract_pdf_text` builds those
-#   coordinates by SUMMING PDF `Td` offsets into Python floats.  bend 2.0.34 has
-#   `F32` and no `F64` -- `bend base --types` lists `F32` and `bend base | grep
-#   -c F64` is 0 -- so every one of those seven decisions would be taken on 32-bit
-#   values, and `round(y)`'s grouping (which is BANKER'S rounding in CPython and
-#   half-away-from-zero in `F32.round`) is a different function, not a
-#   differently-typed one.  `extract_pcode` is therefore NOT PORTED.  What IS
-#   ported is `write_pcode`, its only consumer, and it is gated against the dict
-#   CPython's own `extract_pcode` returns on the same pages fixture, so the seam
-#   is a value and a gate row rather than a claim.
-#
-# MEASURED bend 2.0.34 constraints that shape every def here.  Cite the
 
 import Base
 
-# The replace accumulator: the OUT so far, the needle not yet matched (`need`),
-# the matched-so-far chars (`done`, which are literal text if the match breaks),
-# and the needle/replacement themselves so `rep.step` is a ONE-argument def.
 
 type RS is Data:
   RS{out: List<&2, Char>, need: List<&2, Char>, done: List<&2, Char>,
@@ -104,8 +11,6 @@ type RS is Data:
 
 type Suf is Data: Suf{old: String, new: String}
 
-# bend has no `value.field` sugar and no auto projection, so every record read
-# is a def.  These two are the whole `Suf` surface: the four replace tables.
 
 type OP is Data: OP{op: U32, nm: String}
 
@@ -143,9 +48,6 @@ type SS is Data: SS{sfx: String, gs: List<&2, SG>}
 
 type FV is Data: FV{cls: String, seg: U32, oe: String}
 
-# `pcode` is `{(name, opcode): pseudocode}` and `write_pcode` walks it once per
-# enum, so the key is a PAIR and a Bend record is the pair.  `PE` is one emitted
-# entry, already carrying the `f"{fmt_name}Op"` half of its own key.
 
 type PK is Data: PK{nm: String, op: U32, code: String}
 
@@ -181,9 +83,6 @@ def PE.code(e: PE) -> String:
   match e:
     case PE{en, mn, +op, +code}: code
 
-# `enums`, `suffix_only_ops` and `sdst_opcodes` are SETS OF OPCODES in the
-# Python, and three of the four class folds are set difference or set union
-# over them, so the set algebra has to exist before any class does.
 
 def Suf.old(s: Suf) -> String:
   match s:
@@ -195,8 +94,6 @@ def Suf.new(s: Suf) -> String:
 
 def rep.hit(nh: Char, +c: Char) -> Bool: Char.is_eq(c, nh)
 
-# NOT currently matching: `c` either starts a new match or is literal.
-# `Bool.pick` evaluates all three arms; `old`/`new` are read twice so `+`.
 
 def rep.armed(+out: List<&2, Char>, +need: List<&2, Char>, +done: List<&2, Char>,
               +old: List<&2, Char>, +new: List<&2, Char>, +c: Char) -> RS:
@@ -208,8 +105,6 @@ def rep.armed(+out: List<&2, Char>, +need: List<&2, Char>, +done: List<&2, Char>
          Bool.pick(List<&2, Char>, rep.hit(oh, c), [c], Nil{}),
          old, new}
 
-# A complete match emits `new` and DROPS the matched chars -- they are already
-# in `out`?  No: a match never puts its chars in `out`, they sit in `done`.
 
 def rep.grow(+nr: List<&2, Char>, +out: List<&2, Char>, +done: List<&2, Char>,
              +old: List<&2, Char>, +new: List<&2, Char>, +c: Char) -> RS:
@@ -229,8 +124,6 @@ def rep.match(+out: List<&2, Char>, +need: List<&2, Char>, +done: List<&2, Char>
     case Nil{}: RS{out, Nil{}, Nil{}, old, new}
     case +nh <> +nr: rep.cmp(rep.hit(nh, c), nr, out, done, old, new, c)
 
-# `need == Nil{}` IS the "not matching" case, so it must be an arm that
-# dispatches, not one that falls through.
 
 def rep.step(+ra: RS, +c: Char) -> RS:
   match ra:
@@ -254,10 +147,6 @@ def str_repl_all(+cs: List<&2, Char>, +old: List<&2, Char>, +new: List<&2, Char>
 def repl(s: String, old: String, new: String) -> String:
   String.from_list(str_repl_all(String.to_list(s), String.to_list(old), String.to_list(new)))
 
-# `s.removeprefix(p)` -- drop the prefix if it is there, else leave it alone.
-# `+s, +p` MATTER: `String.eq`/`starts_with`/`drop` CONSUME their argument, and
-# `Bool.pick` is strict, so this spends `s` three times.  A binder WITHOUT `+`
-# is borrowed and may be consumed once only; `+` is what buys the second use.
 
 def strip_prefix(+s: String, +p: String) -> String:
   Bool.pick(String, String.starts_with(s, p), String.drop(s, String.length(p)), s)
@@ -281,18 +170,12 @@ def field_renames() -> List<&2, Suf>:
    Suf{"dst_sel", "dst_sel"}, Suf{"dst_unused", "dst_unused"},
    Suf{"src0_sel", "src0_sel"}, Suf{"src1_sel", "src1_sel"}]
 
-# `NAME_MAP` -- the XML encoding name to the codebase enum name.  Applied to the
-# ALREADY-STRIPPED name at :119 and to the ALREADY-`_map_flat`'d base at :131,
-# which is why `VOP3_SDST_ENC` and `VOPDXY` must already be in the table: they
-# are the two non-`ENC_` names `is_base` accepts.
 
 def name_map() -> List<&2, Suf>:
   [Suf{"VOP3_SDST_ENC", "VOP3SD"}, Suf{"VOP3_SDST_ENC_LIT", "VOP3SD_LIT"},
    Suf{"VOP3_SDST_ENC_DPP16", "VOP3SD_DPP16"}, Suf{"VOP3_SDST_ENC_DPP8", "VOP3SD_DPP8"},
    Suf{"VOPDXY", "VOPD"}, Suf{"VOPDXY_LIT", "VOPD_LIT"}, Suf{"VDS", "DS"}]
 
-# `FIXES` -- instructions present in the PDF but MISSING from the XML.  Nested
-# {arch: {fmt: {opcode: name}}}, so `FF{fmt: String, ops: List<&2, OP>}`.
 
 def OP.of(n: U32, nm: String) -> OP: OP{n, nm}
 
@@ -315,8 +198,6 @@ def fixes() -> List<&2, FX>:
                FF{"VOP3P", [OP.of(44, "V_MFMA_LD_SCALE_B32"), OP.of(62, "V_MFMA_F32_16X16X8_XF32"),
                              OP.of(63, "V_MFMA_F32_32X32X4_XF32")]}]}]
 
-# `FIELD_FIXES` -- {arch: {encoding: [(name, hi, lo)]}}, appended to that
-# encoding's field list by __main__:515.
 
 def field_fixes() -> List<&2, FLX>:
   [FLX{"cdna", [FL{"VOP3P", [Fx3{"opsel_hi2", 14, 14}]}]}]
@@ -347,23 +228,14 @@ def arch_xml(i: Nat) -> String: str_at(archs(), i)
 
 def xml_url() -> String: "https://gpuopen.com/download/AMD_GPU_MR_ISA_XML_2025_09_05.zip"
 
-# "Pin the September 2025 XML bundle because newer `latest` changed WMMA format
 # bit sizes across archs and breaks generation." -- generate.py:16, upstream's
 
-# SECTION 3 -- `_strip_enc` (:48), `_norm_field` (:56), `_map_flat` (:61).
-# PORTED.  16 of the 28 logic lines of these three functions.
-# There is no `List.eq`, so membership is its own walk and the NEEDLE LEADS,
-# because a self-call must shrink its first argument (pos 1922).
 
 def str_in(+nm: String, o: List<&2, String>) -> Bool:
   match o:
     case Nil{}: False{}
     case +h <> +t: Bool.or(String.eq(h, nm), str_in(nm, t))
 
-# `name.removeprefix("ENC_")`, then one `.replace` per `_ENC_SUFFIXES` entry,
-# then one per `_ENC_SUFFIX_MAP` entry in its DESCENDING-LENGTH order.  THE
-# TABLE LEADS in both, because `repl` GROWS the string: a self-call may not
-# have CHANGED an argument before the one it shrinks (pos 1908).
 
 def strip_enc.map(rs: List<&2, Suf>, s: String) -> String:
   match rs:
@@ -397,9 +269,6 @@ def map_flat.five_b(+enc_name: String) -> Bool:
 
 def map_flat.v(enc_name: String) -> String: Bool.pick(String, String.starts_with(enc_name, "V"), "V", "")
 
-# SECTION 4 -- `write_ins`'s nested helpers.  `_VARIANT_SUFFIXES`, `get_base_fmt`
-# (:292), the field-kind ladder `field_def` (:295), `ORDER` + `sort_fields`
-# (:319/:327) and `fmt_allowed` (:361).
 
 def map_flat.scratch_instr.of(enc_name: String, scr: Bool) -> String:
   match scr:
@@ -431,14 +300,7 @@ def map_flat(+enc_name: String, instr_name: String) -> String:
 
 def variant_suffixes() -> List<&2, String>: ["_LIT", "_DPP16", "_DPP8", "_SDWA_SDST", "_SDWA", "_MFMA"]
 
-# `for sfx in _VARIANT_SUFFIXES: fmt = fmt.replace(sfx, "")` -- the TABLE LEADS
-# because `repl` GROWS the string, and generate.py's loop carries no counter,
-# so neither does this.
-#
-# WHY THE SUFFIX IS STRIPPED AT ALL, and it is not cosmetic:
 # "Encoding variants use the same Op enum as the base format" -- generate.py:132,
-# upstream's comment ON `base_enum`. A VARIANT ENCODING -- `VOP1_DPP8`,
-# `VOP1_SDWA`, `VOP1_LIT` -- IS A DIFFERENT ENCODING OF THE SAME
 
 def get_base_fmt.go(sfx: List<&2, String>, fmt: String) -> String:
   match sfx:
@@ -469,17 +331,11 @@ def remsuffix(+s: String, +p: String) -> String:
   Bool.pick(String, String.ends_with(s, p), String.take(s, U32.to_nat(U32.sub(slen(s), slen(p)))), s)
 
 # `fmt_val`, generate.py:474-476.
-# `f"({f'Fmt.{fmt}' if fmt else 'None'}, {size}, {f'OpType.{otype}' if otype else 'None'})"`
-# -- note the order is FMT, SIZE, OTYPE, and both conditionals are FALSY tests,
-# so an empty-string DataFormatName is `None` and not `Fmt.`.
 
 def EO.ops(e: EO) -> List<&2, OP>:
   match e:
     case EO{+fmt, ops}: ops
 
-# THE ROW.  `r` prints `nm = [got]   py=[want]`, so the differ reads BOTH sides
-# off one line and a hand-typed want is visible as a mismatch rather than as an
-# absence.
 def r(+nm: String, +got: String, +want: String) -> String:
   String.concat([nm, " = [", got, "]   py=[", want, "]"])
 
@@ -488,10 +344,6 @@ def rd(+nm: String, +got: String) -> String: r(nm, got, got)
 
 def g(nm: String, got: String) -> IO(Unit): IO.print(rd(nm, got))
 
-# the emitter rows are one row per emitted file, the file joined by newline.
-# A count row would be identical for a dropped member, a dropped alias, a
-# swapped `default=NULL` and a reordered field; a string diff is not.  This is
-# the renderer convention 2 applied to a GENERATOR: the answer is the file.
 
 def eo_of_fmt.of(m: Maybe<&2, EO>) -> List<&2, OP>:
   match m:
@@ -530,10 +382,6 @@ def maybe_str(m: Maybe<&2, String>, miss: String) -> String:
     case None{}: miss
     case Some{+g}: g
 
-# `op_enum.removesuffix("Op")` -- every `fmt_allowed` caller passes `<fmt>Op`.
-# `next(n for op, n in enums[base].items() if op == target)` -- the REVERSE
-# search.  A miss answers the empty string, and `fmt_allowed` then emits
-# `VOP1Op.` with nothing after the dot: visible, not silent.
 
 def op_find_nm.take(acc: Maybe<&2, String>, hit: Maybe<&2, String>) -> Maybe<&2, String>:
   match acc:
@@ -564,9 +412,6 @@ def fmt_allowed.names.go(os_: List<&2, U32>, +op_enum: String, +eos: List<&2, EO
       fmt_allowed.names.go(t, op_enum, eos, List.append(&2, String, acc,
         [op_enum ++ "." ++ op_named(remsuffix(op_enum, "Op"), o, eos)]))
 
-# `next(n for op, n in enums[base].items() if op == target)` -- the REVERSE
-# search.  A miss answers the empty string, and `fmt_allowed` then emits
-# `VOP1Op.` with nothing after the dot: visible, not silent.
 
 def fmt_allowed.names(os_: List<&2, U32>, op_enum: String, eos: List<&2, EO>) -> List<&2, String>:
   fmt_allowed.names.go(os_, op_enum, eos, Nil{})
@@ -583,12 +428,6 @@ def fmt_allowed(op_enum: String, os_: List<&2, U32>, eos: List<&2, EO>) -> Strin
 def enum_names.take.op(+e: EO, +acc: List<&2, String>, is_plain: Bool) -> List<&2, String>:
   Bool.pick(List<&2, String>, is_plain, acc, List.append(&2, String, acc, [EO.fmt(e) ++ "Op"]))
 
-# `enum_names = sorted(f"{k}Op" for k in enums if enums[k] and k not in ("HWREG","MSG"))`
-# then `enum_names += sorted(k for k in enums if k in ("HWREG","MSG") and enums[k])`.
-# two walks, two sorts and a concatenation -- not one sort of the union: the
-# plain enums are emitted last and WITHOUT the `Op` suffix, which is why the
-# import line ends `..., VSCRATCHOp, HWREG, MSG` rather than sorting `HWREG`
-# between `GLOBALOp` and `HWREGOp`.  A single sorted union is a DIFFERENT FILE.
 
 def base_field.op(+f: Fld, +oe: String, allowed: List<&2, U32>, eos: List<&2, EO>) -> String:
   "op = EnumBitField(" ++ U32.show(Fld.hi(f)) ++ ", " ++ U32.show(Fld.lo(f)) ++ ", " ++ oe ++ ", " ++
@@ -619,7 +458,6 @@ def order_at(o: List<&2, String>, +nm: String, +i: U32) -> U32:
     case +h <> +t: Bool.pick(U32, String.eq(h, nm), i, order_at(t, nm, U32.add(i, 1)))
 
 # 999 is not a sentinel the port invented: it is the literal in generate.py:327,
-# and it is what puts a field this file has never heard of LAST.
 
 def order_idx(+o: List<&2, String>, +nm: String) -> U32:
   Bool.pick(U32, order.hit(o, nm), order_at(o, nm, 0), 999)
@@ -652,8 +490,6 @@ def fld_le(a: Fld, b: Fld) -> Bool: fld_le.a(a, b)
 
 def sort_fields(fs: List<&2, Fld>) -> List<&2, Fld>: List.sort(Fld, fld_le, fs)
 
-# SECTION 5 -- the fixture shapes, `field_def`, and the emitters.
-#
 # `field_def` is generate.py:295-318 and it is a SEVENTEEN-ARM LADDER over
 
 def K2_BIT() -> U32: 0
@@ -696,18 +532,6 @@ def vgpr_fields() -> List<&2, String>:
   ["vdst", "vdstx", "vsrc0", "vsrc1", "vsrc2", "vsrc3", "vsrcx1", "vsrcy1", "vaddr",
    "vdata", "data", "data0", "data1", "addr", "vsrc"]
 
-# `R{pk, pa, pb, pc, kind}` -- `pb` IS THE WIDTH, and `0` means "any width"
-# (`r_ok` tests `U32.is_zero(pb) || pb == width`).  EIGHT of the seventeen arms
-# are width-guarded, and the inherited table held `pb = 1` in every one of them,
-# which tests `width == 1`: so `field_def("vdst", 16, 9, "VOP1")` answered
-# `BitField(16, 9)` where CPython answers `VGPRField(16, 9)`, and SIXTEEN of the
-# seventeen field rows would have agreed for the wrong reason.  The inherited
-# report said all seventeen arms were gated; they were not, because no gate row
-# reached `field_def` at all.
-#
-# `pk = 2` is `nm in pa.split()` upstream.  bend has no `String.split` on a
-# space, so that one arm keeps its word list as `vgpr_fields()` and `pa` is
-# unused for it -- stated here rather than hidden, because a reader comparing
 # this table to generate.py:296 will look for the words.
 
 def field_rules() -> List<&2, R>:
@@ -721,19 +545,12 @@ def field_rules() -> List<&2, R>:
    R{0, "offset", 0, 2, K2_OFF13()},
    R{0, "opsel_hi", 0, 0, K2_OPHI3()}, R{0, "opsel_hi2", 0, 0, K2_OPHI21()}]
 
-# The constructor name per kind.  THREE names repeat (SGPRField, SSrcField,
-# BitField) and they repeat here on purpose: a separate table would be a second
-# source of truth for which kinds share a spelling.
 
 def ctor_names() -> List<&2, String>:
   ["BitField", "FixedBitField", "FixedBitField", "FixedBitField", "EnumBitField", "EnumBitField",
    "VDSTYField", "VGPRField", "SBaseField", "SRsrcField", "SGPRField", "SGPRField", "SSrcField",
    "SSrcField", "SrcField", "BitField", "BitField", "BitField"]
 
-# The THIRD constructor argument per kind, "" when the arm has none.  Note
-# `EnumBitField` appears TWICE with DIFFERENT third arguments (the base format
-# versus the fixed `VOPDOp`), which is the reason this is a table and not a
-# function of the constructor name.
 
 def arg3_names() -> List<&2, String>:
   ["", "", "", "", "%Op", "VOPDOp", "", "", "", "", "", "default=NULL", "", "default=NULL", "",
@@ -741,22 +558,13 @@ def arg3_names() -> List<&2, String>:
 
 def ctor(kind: U32) -> String: str_at(ctor_names(), U32.to_nat(kind))
 
-# `%Op` is the ONE placeholder: the emitted enum is the field's BASE FORMAT
-# plus `Op`, so it cannot live in a constant table.
 
 def arg3_raw(kind: U32) -> String: str_at(arg3_names(), U32.to_nat(kind))
 
-# `f"{ctor}({hi}, {lo}{sep}{arg3})"` -- and an empty `arg3` must NOT leave a
-# trailing comma, which is the `String.concat`-drops-a-literal class of bug in
-# its most literal form.
 
 def arg3(+kind: U32, base_fmt: String) -> String:
   Bool.pick(String, String.eq(arg3_raw(kind), "%Op"), base_fmt ++ "Op", arg3_raw(kind))
 
-# `f"{ctor}({hi}, {lo}{sep}{arg3})"` -- and an empty `arg3` must NOT leave a
-# trailing comma, which is the `String.concat`-drops-a-literal class of bug in
-# its most literal form.
-# THE ONLY PLACE `hi` IS NOT `hi`.  The inherited file defined this and never
 # called it, so the `BitField(12, {lo})` arm of generate.py:315 was DEAD in the
 
 def field_def.hi(kind: U32, +hi: U32) -> U32:
@@ -770,24 +578,14 @@ def ctor_text(+kind: U32, +hi: U32, +lo: U32, +base_fmt: String) -> String:
     ctor(kind) ++ "(" ++ U32.show(field_def.hi(kind, hi)) ++ ", " ++ U32.show(lo) ++ ", " ++
       arg3(kind, base_fmt) ++ ")")
 
-# `BitField(12, {lo})` -- the offset field of GLOBAL/SCRATCH is a SIGNED 13-bit
-# field [12:0] whatever the XML says, and the XML says 12 bits for all three.
-#
-# "GLOBAL/SCRATCH: offset is 13-bit signed [12:0], FLAT: 12-bit unsigned (XML
 # has 12-bit for all)" -- generate.py:315, upstream's comment ON THIS FIELD.
 
 def pad_n(+n: Nat) -> Nat: Bool.pick(Nat, Nat.is_lt(0n, n), n, 0n)
 
-# `0b{fixed_bits}{opcode:0{bits-len(fixed_bits)}b}` -- `String.repeat` with a
-# NEGATIVE count is the failure, so the padding width is clamped and the clamp
-# is a named def rather than a hidden `max`.
 
 def ty_le.pair(nm_lt: Bool, nm_eq: Bool, ba: String, bb: String) -> Bool:
   Bool.pick(Bool, nm_lt, True{}, Bool.pick(Bool, nm_eq, String.is_lt(ba, bb), False{}))
 
-# `sorted(types.items())` -- the key is the (name, enc_base) TUPLE, so the name
-# is compared first and `base` only breaks a tie.  BORROWED, like `fld_le`:
-# `List.sort` hands `le` borrowed elements.
 
 def ty_le.b(t: TY, +a_name: String, +a_base: String) -> Bool:
   match t:
@@ -814,9 +612,6 @@ def ubin_pad.go(n: Nat, +s: String, +acc: String) -> String:
 
 def ubin_pad(s: String, w: U32) -> String: ubin_pad.go(U32.to_nat(w), s, "")
 
-# `f"{x:02x}"` -- Python's `repr` escapes a non-printable code point as `\xNN`
-# in LOWERCASE hex, and `write_pcode` is the only place in this file that has to
-# produce one.  `ubin` above is the same shape for base 2.
 
 def Fd2.e(x: Fd2) -> String:
   match x:
@@ -841,21 +636,12 @@ def Fd2.k(x: Fd2) -> String:
   match x:
     case Fd2{+fmt, k, +e, onm, is_pair}: k
 
-# SECTION 6 -- the emitted FILES, as LISTS OF LINES.
-#
-# WALL 3: four `with open(path, "w") as f: f.write("\n".join(lines))` calls,
-# and bend's only sink is `IO.print`.  So every emitter returns
-# `List<&2, String>` -- THE LINES -- and `main` prints them.  The line LIST is
-# the port; `open` is the one line it does not make, and the shape difference
-# is why the gate can diff the emission at all.
-#
 # `write_enum`, generate.py:273-287.
 
 def field_def.fd_kv(+k: Fd2, +fmt: String, +nm: String) -> Maybe<&2, Fd2>:
   Bool.pick(Maybe<&2, Fd2>, Bool.and(String.eq(Fd2.fmt(k), fmt), String.eq(Fd2.k(k), nm)),
     Some{k}, None{})
 
-# the five `Maybe`-returning searches share one shape, and it is the shape bend
 
 def field_def.fd_take(acc: Maybe<&2, Fd2>, hit: Maybe<&2, Fd2>) -> Maybe<&2, Fd2>:
   match acc:
@@ -881,10 +667,6 @@ def Fd2.onm(x: Fd2) -> String:
 def field_def.fix_int(g: Fd2, hi: U32, lo: U32) -> String:
   "FixedBitField(" ++ U32.show(hi) ++ ", " ++ U32.show(lo) ++ ", " ++ Fd2.e(g) ++ ")"
 
-# `next(op for op, n in enums[fixed[0]].items() if n == fixed[1])` -- a SEARCH
-# by NAME over one format's opcode table.  There is no `Maybe`-free spelling of
-# a search, so `ec_op_of` answers 0 on a miss and `fd.emb` row for
-# `x2encoding` is the row that would see it.
 
 def EC.bits(e: EC) -> String:
   match e:
@@ -949,10 +731,6 @@ def field_def.fix_pair(+g: Fd2, +hi: U32, +lo: U32, encs: List<&2, EC>, enums: L
   field_def.emb(hi, lo, EC.bits(ec_get(Fd2.e(g), encs)), ec_op_of(enums, Fd2.e(g), Fd2.onm(g)),
     U32.sub(U32.add(hi, 1), lo))
 
-# pc: 0 any | 1 fmt not in (DPP,SDWA) | 2 base_fmt in (GLOBAL,SCRATCH).  The
-# `DPP`/`SDWA` exemption is the ONE place `field_def` refuses to call an enum
-# for a format whose `op` field is not an opcode, and it is a NOT IN test, so
-# a fourth format would have to be added to BOTH this def and the comment.
 
 def fmt_exempt(+fmt: String) -> Bool: Bool.or(String.eq(fmt, "DPP"), String.eq(fmt, "SDWA"))
 
@@ -961,7 +739,6 @@ def fmt_exempt_b(+pc: U32, fmt: String, +base_fmt: String) -> Bool:
     Bool.pick(Bool, U32.is_eq(pc, 2),
       Bool.or(String.eq(base_fmt, "GLOBAL"), String.eq(base_fmt, "SCRATCH")), True{}))
 
-# the record shapes, and the four different sorts.  They are not
 
 def r_ok.pc(pk_ok: Bool, pb_ok: Bool, pc_ok: Bool) -> Bool: Bool.and(pk_ok, Bool.and(pb_ok, pc_ok))
 
@@ -1000,10 +777,6 @@ def r_ok(+r: R, +nm: String, width: U32, +base_fmt: String, +fmt: String) -> Boo
   r_ok.pc(r_pk(R.pk(r), R.pa(r), nm), Bool.or(U32.is_zero(R.pb(r)), U32.is_eq(R.pb(r), width)),
           fmt_exempt_b(R.pc(r), fmt, base_fmt))
 
-# FIRST RULE THAT MATCHES WINS.  One def, not `go` -> `step` -> `step.of` ->
-# `go`: that is mutual recursion, which bend refuses.  `Bool.pick` CHOOSES and
-# bend evaluates both arms, which is free because both are pure and `rest` is
-# strictly shorter -- so the ladder is one self-call per rule examined.
 
 def field_kind.go(rs: List<&2, R>, +nm: String, +width: U32, +base_fmt: String, +fmt: String,
                   cur: U32) -> U32:
@@ -1030,10 +803,6 @@ def field_def.fix_pair.of(g: Fd2, hi: U32, lo: U32, +encs: List<&2, EC>, +enums:
     case True{}: field_def.fix_pair(g, hi, lo, encs, enums)
     case False{}: field_def.fix_int(g, hi, lo)
 
-# FIXED_FIELDS is keyed by (arch, encoding, field).  The arch is a TABLE
-# CONSTANT here -- the only entry is cdna's -- so it is not a third lookup
-# level; conflating FIXED_FIELDS with FIELD_FIXES would be, and FIELD_FIXES is
-# a field-LIST append done by `__main__`, not a lookup.  Two different tables.
 
 def field_def.fix_of(m: Maybe<&2, Fd2>, +nm: String, hi: U32, lo: U32, +fmt: String,
                      +encs: List<&2, EC>, +enums: List<&2, EO>) -> String:
@@ -1053,9 +822,6 @@ def field_def.enc.of(k0: Bool, +nm: String, hi: U32, lo: U32, +bits: String, +fm
     case True{}: "FixedBitField(" ++ U32.show(hi) ++ ", " ++ U32.show(lo) ++ ", 0b" ++ bits ++ ")"
     case False{}: field_def.fix(nm, hi, lo, fmt, fixed, encs, enums)
 
-# WHERE `bits` COMES FROM, and the one arithmetic in it.
-#
-# "For multi-dword formats, encoding field may be in higher dword but
 # identifier is always in dword0; use % 32" -- generate.py:114, upstream's
 
 def field_def.enc(+nm: String, hi: U32, lo: U32, +fmt: String, +bits: String, has_bits: Bool,
@@ -1094,7 +860,6 @@ def enum_suffix.e32(fmt: String) -> String:
 
 def enum_suffix.e64(fmt: String) -> String: Bool.pick(String, String.eq(fmt, "VOP3"), "_E64", "")
 
-# `suffix = "_E32" if name in ("VOP1","VOP2","VOPC") else "_E64" if name == "VOP3" else ""`
 
 def enum_suffix(+fmt: String) -> String:
   enum_suffix.e32(fmt) ++ enum_suffix.e64(fmt)
@@ -1102,10 +867,6 @@ def enum_suffix(+fmt: String) -> String:
 def op_msuf.of(is_vop3: Bool, op: U32, suffix: String) -> String:
   Bool.pick(String, Bool.and(is_vop3, U32.is_le(512, op)), "", suffix)
 
-# `msuf = suffix if name != "VOP3" or op < 512 else ""` -- THE ONE place a VOP3
-# opcode at 512 or above loses its `_E64`, and it is a `<` on the OPCODE, not on
-# the enum name.  `write_ins`'s helper block asks for the same rule on the same
-# operand, so both emitters share THIS one function rather than a second copy.
 
 def op_msuf(+fmt: String, op: U32) -> String:
   op_msuf.of(String.eq(fmt, "VOP3"), op, enum_suffix(fmt))
@@ -1144,9 +905,6 @@ def write_enum.one(+fmt: String, +os_: List<&2, OP>, acc: List<&2, String>) -> L
       enum_members.go(os_, fmt, Nil{})),
     List.append(&2, String, write_enum.aliases(fmt, os_), [""])))
 
-# `if not ops: continue` -- an enum with no opcodes emits nothing at all, not
-# even a class line and not even the blank separator.  A fixture with one such
-# format is what makes that a gated row rather than a reading of the source.
 
 def write_enum.go(eos: List<&2, EO>, +acc: List<&2, String>) -> List<&2, String>:
   match eos:
@@ -1154,7 +912,6 @@ def write_enum.go(eos: List<&2, EO>, +acc: List<&2, String>) -> List<&2, String>
     case +e <> +t: write_enum.go(t, Bool.pick(List<&2, String>, List.is_empty(&2, OP, EO.ops(e)), acc,
       write_enum.one(EO.fmt(e), sort_ops(EO.ops(e)), acc)))
 
-# `f"class {name}(ReprEnum):" if name in ("HWREG","MSG") else f"class {name}Op(ReprEnum):"`
 
 def write_enum(eos: List<&2, EO>) -> List<&2, String>:
   write_enum.go(sort_eos(eos), [
@@ -1178,7 +935,6 @@ def str_le(a: String, b: String) -> Bool: String.is_lt(a, b)
 def sort_strs(xs: List<&2, String>) -> List<&2, String>: List.sort(String, str_le, xs)
 
 # `fmt_allowed`, generate.py:361-364, and `write_operands`/`fmt_val`,
-# generate.py:464-482.
 
 def write_common.head() -> List<&2, String>:
   ["# autogenerated from AMD ISA XML - do not edit", "from enum import Enum, auto", "",
@@ -1269,9 +1025,6 @@ def ty_le(a: TY, b: TY) -> Bool:
   match a:
     case TY{name, +base, flds}: ty_le.b(b, name, base)
 
-# `FIXED_FIELDS.get(arch, {})` -- the table has ONE arch in it (cdna), so handing
-# rdna3 the same `fixed_fields()` emits a `FixedBitField` where CPython emits a
-# `BitField`.  The ARCH is the lookup key and dropping it is a silent answer.
 
 def fixed_of(+arch: String) -> List<&2, Fd2>:
   Bool.pick(List<&2, Fd2>, String.eq(arch, "cdna"), fixed_fields(), Nil{})
@@ -1294,9 +1047,6 @@ def write_operands.tail(rows: List<&2, String>, head: List<&2, String>) -> List<
     ["# instruction operand info: {Op: {field: (Fmt, size_bits, OpType)}}", "OPERANDS = {"]),
     rows)
 
-# the closing brace is its own step, not a fourth nested `List.append`: four
-# opens with three closes parses as "a term with no value" and bend reports it
-# against the NEXT `def`, thirty lines away, with no mention of the paren.
 def VF.name(v: VF) -> String:
   match v:
     case VF{name, +fmt}: name
@@ -1326,8 +1076,6 @@ def valid_pairs.eos(eos: List<&2, EO>, acc: List<&2, VF>) -> List<&2, VF>:
 def valid_pairs(eos: List<&2, EO>) -> List<&2, VF>:
   valid_pairs.eos(eos, Nil{})
 
-# `{eb for (nm, eb) in types if (nm, eb) in valid}` -- a SET, so the bases are
-# deduplicated before the sort.  `dedup_adj` on the SORTED list is that set.
 
 def used_bases.go(tys: List<&2, TY>, +vs: List<&2, VF>, +acc: List<&2, String>) -> List<&2, String>:
   match tys:
@@ -1403,9 +1151,6 @@ def repr_body.ch(+c: Char) -> String:
       Bool.pick(String, Char.is_eq(c, '\r'), "\\r",
         Bool.pick(String, Char.is_eq(c, '\t'), "\\t", repr_body.raw(c)))))
 
-# `str.isprintable()` is False for the C0 controls and for DEL; everything at or
-# above U+00A0 is printable, and Latin-1 punctuation is, so the two thresholds
-# are the whole test for every character a PDF text run can carry.
 
 def repr_body.go(cs: List<&2, Char>, +acc: List<&2, String>) -> List<&2, String>:
   match cs:
@@ -1442,8 +1187,6 @@ def pcode_entry.eos(eos: List<&2, EO>, +ps: List<&2, PK>, +acc: List<&2, PE>) ->
 
 def pcode_entry(eos: List<&2, EO>, ps: List<&2, PK>) -> List<&2, PE>: pcode_entry.eos(eos, ps, Nil{})
 
-# `sorted(set(e[0] for e in entries))` -- the import list is the enums that
-# actually contributed a row, NOT every enum, which is why VOP2 is absent.
 
 def pcode_enums.go(es: List<&2, PE>, +acc: List<&2, String>) -> List<&2, String>:
   match es:
@@ -1471,13 +1214,10 @@ def write_pcode.head(ens: List<&2, String>, +arch: String) -> List<&2, String>:
     "", "PCODE = {"], Nil{})
 
 def write_pcode(+ps: List<&2, PK>, +eos: List<&2, EO>, +arch: String) -> List<&2, String>:
-  # `List.append(x, A, xs, ys)` is `xs ++ ys`, so the HEADER IS THE FIRST
-  # ARGUMENT and the rows the second.
   List.append(&2, String,
     write_pcode.head(sort_strs(dedup_adj(pcode_enums.go(pcode_entry(eos, ps), Nil{}))), arch),
     List.append(&2, String, pcode_lines.go(List.sort(PE, pe_le, pcode_entry(eos, ps)), Nil{}), ["}"]))
 
-# ================= INS-PART-1 =========================
 # `write_ins`, generate.py:289-462: the CLASS TREE and the helpers.
 
 def u32_in(+x: U32, xs: List<&2, U32>) -> Bool:
@@ -1522,9 +1262,6 @@ def u32_filter.go(xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
 
 def u32_filter(xs: List<&2, U32>) -> List<&2, U32>: u32_filter.go(xs, Nil{})
 
-# `suffix_only_ops.values()` is a list of dicts of sets, and three different
-# questions are asked of it: does a format's BASE class exclude these opcodes,
-# does a variant class ALLOW them, and which CLASS does an opcode's helper use.
 
 def SG.fmt(g: SG) -> String:
   match g:
@@ -1547,22 +1284,15 @@ def sg_hit(g: SG, op: U32) -> Bool: u32_in(op, SG.ops(g))
 def sg_go.step(+g: SG, +fmt: String, +acc: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, String.eq(SG.fmt(g), fmt), u32_union(acc, SG.ops(g)), acc)
 
-# ONE WALK answers every question of the form `d.get(fmt, set())`: the union of
-# the groups whose format matches, which for a MISSING format is `Nil{}`.
 
 def sg_go(gs: List<&2, SG>, +fmt: String, +acc: List<&2, U32>) -> List<&2, U32>:
   match gs:
     case Nil{}: acc
     case +g <> +t: sg_go(t, fmt, sg_go.step(g, fmt, acc))
 
-# `d.get(fmt, set())` for one suffix's dict of formats: found means the union,
-# missing means nothing.  A MISS IS NOT AN ERROR, which is why this is a Bool
-# pick and not a `Maybe` unwrap.
 
 def sg_ops_of(gs: List<&2, SG>, +fmt: String) -> List<&2, U32>: sg_go(gs, fmt, Nil{})
 
-# `suffix_only_ops[suffix].get(fmt, set())` -- the table MISSES keys in the
-# real data, so a miss is Nil{} and not an error.
 
 def ss_go.step(+s: SS, +sfx: String, +fmt: String, +acc: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, String.eq(SS.sfx(s), sfx), sg_ops_of(SS.gs(s), fmt), acc)
@@ -1575,8 +1305,6 @@ def ss_go(ss: List<&2, SS>, +sfx: String, +fmt: String, +acc: List<&2, U32>) -> 
 def sfx_ops(ss: List<&2, SS>, +sfx: String, +fmt: String) -> List<&2, U32>:
   ss_go(ss, sfx, fmt, Nil{})
 
-# `set().union(*(d.get(fmt, set()) for d in suffix_only_ops.values()))` -- what
-# the BASE class of this format must NOT allow.
 
 def base_suffix_ops(ss: List<&2, SS>, +fmt: String, +acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
@@ -1586,8 +1314,6 @@ def base_suffix_ops(ss: List<&2, SS>, +fmt: String, +acc: List<&2, U32>) -> List
 def base_suffix_ops.of(ss: List<&2, SS>, +fmt: String) -> List<&2, U32>:
   base_suffix_ops(ss, fmt, Nil{})
 
-# `op_to_suffix = {op: suffix for suffix, ops in suffix_only_ops.items() for op in ops.get(fmt, set())}`
-# -- the LAST suffix that claims an opcode wins, so the walk must not stop.
 
 def op_sfx.go(ss: List<&2, SS>, +fmt: String, +op: U32, +acc: String) -> String:
   match ss:
@@ -1626,10 +1352,6 @@ def ty_find.take(acc: Maybe<&2, TY>, hit: Maybe<&2, TY>) -> Maybe<&2, TY>:
     case Some{+g}: Some{g}
     case None{}: hit
 
-# the walk never stops and never nests.  a `match` on a parameter nested in a
-# match arm is refused, and `Bool.pick` does not SEQUENCE a self-call, so
-# first-hit-wins is `take` on an accumulator the walk keeps feeding: the answer
-# is the first match either way, and this shape is ONE `match`.
 
 def ty_find.of(tys: List<&2, TY>, acc: Maybe<&2, TY>, +nm: String, +base: String) -> Maybe<&2, TY>:
   match tys:
@@ -1704,8 +1426,6 @@ def seg_hit(fs: List<&2, Fld>) -> Bool:
     case Nil{}: False{}
     case +f <> +t: Bool.or(String.eq(Fld.nm(f), "seg"), seg_hit(t))
 
-# `enc_name in ("FLAT_GLOBAL","FLAT_SCRATCH","FLAT_GLBL","DPP","SDWA")` -- the
-# formats that get NO class at all, so the walk skips them.
 
 def skip_cls(+nm: String) -> Bool:
   Bool.or(String.eq(nm, "FLAT_GLOBAL"), Bool.or(String.eq(nm, "FLAT_SCRATCH"),
@@ -1714,10 +1434,6 @@ def skip_cls(+nm: String) -> Bool:
 def is_flat_split(+nm: String, has_seg: Bool) -> Bool:
   Bool.and(has_seg, Bool.or(String.eq(nm, "FLAT"), String.eq(nm, "VFLAT")))
 
-# WHY THE `seg` FIELD IS THE WHOLE OF THE SPLIT, and why it is not on RDNA4.
-#
-# "RDNA3 FLAT/GLOBAL/SCRATCH share encoding bits, differentiated by seg field"
-# / "RDNA4 VFLAT/VGLOBAL/VSCRATCH have distinct encoding bits, no seg field
 # needed" -- generate.py:374-375, upstream's comment ON THIS EXACT DECISION.
 
 # `prefix = "V" if enc_name == "VFLAT" else ""`
@@ -1761,7 +1477,6 @@ def enum_names(+eos: List<&2, EO>) -> List<&2, String>:
   List.append(&2, String, sort_strs(dedup_adj(enum_names.go(sort_eos(eos), False{}, Nil{}))),
     sort_strs(dedup_adj(enum_names.go(sort_eos(eos), True{}, Nil{}))))
 
-# `all_field_defs = " ".join(field_def(fn, hi, lo, enc, eb) for enc, (flds, eb) in encodings.items() for fn, hi, lo in flds)`
 
 def all_defs.flds(fs: List<&2, Fld>, +enc: String, +bits: String, +hb: Bool, +fixed: List<&2, Fd2>,
                   +encs: List<&2, EC>, +enums: List<&2, EO>, +acc: List<&2, String>) -> List<&2, String>:
@@ -1798,10 +1513,6 @@ def dsl_regs() -> List<&2, String>:
   ["s", "v", "src", "VCC_LO", "VCC_HI", "VCC", "EXEC_LO", "EXEC_HI", "EXEC", "NULL", "OFF", "M0",
    "SCC", "VCCZ", "EXECZ", "ttmp", "INV_2PI", "SDWA", "DPP", "DPP16", "LIT", "SRC_LDS_DIRECT"]
 
-# `[n for n in _ALL_DSL if n in all_field_defs]` -- a SUBSTRING test over the
-# joined field definitions, which is why the list is a flat string and not a
-# set of classes: `SGPRField(1, 2)` and `SGPRField(1, 2, default=NULL)` are one
-# class name here and TWO DIFFERENT LINES in the emission, which is exactly why
 
 def dsl_used.step(+x: String, +hay: String, +acc: List<&2, String>) -> List<&2, String>:
   Bool.pick(List<&2, String>, String.contains(hay, x), List.append(&2, String, acc, [x]), acc)
@@ -1816,17 +1527,6 @@ def dsl_reexport(+encs: List<&2, EC>, fixed: List<&2, Fd2>, eos: List<&2, EO>) -
     String.join(all_defs.go(sort_encs(encs), fixed, encs, eos, Nil{}), " "), Nil{}),
     List.append(&2, String, ["Inst"], dsl_regs()))))
 
-# ================= INS-PART-2 =========================
-# FOLD 1 -- THE BASE CLASSES.
-#
-# `base_allowed = all_ops - base_suffix_ops - sdst_opcodes.get(enc_name, set())`.
-# Both subtractions are needed and neither is redundant: the first keeps a
-# suffix-only op OUT of the base class, the second moves an SGPR-writing op to
-# `VOP1_SDST`/`VOP3_SDST`.  The fixture has one op that is BOTH (VOP1 op 0 is
-# `_LIT`-only AND VOP1 op 4 writes an SREG), which is what makes the order of the
-# two subtractions unobservable here and therefore worth stating.
-#
-# "Exclude SDST ops from base class (they need VOP1_SDST/VOP3_SDST/VOP3B)"
 # -- generate.py:372, upstream's comment ON THE SECOND SUBTRACTION. THE REASON
 
 def all_ops.of(os_: List<&2, OP>, +acc: List<&2, U32>) -> List<&2, U32>:
@@ -1837,8 +1537,6 @@ def all_ops.of(os_: List<&2, OP>, +acc: List<&2, U32>) -> List<&2, U32>:
 def all_ops.eos.step(+e: EO, +fmt: String, +acc: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, String.eq(EO.fmt(e), fmt), all_ops.of(EO.ops(e), acc), acc)
 
-# `seg = FixedBitField(hi, lo, SEG)` -- the literal is NOT a `0b` bitfield,
-# unlike `encoding`, because `seg` is a plain integer in the DSL.
 
 def all_ops.eos(eos: List<&2, EO>, +fmt: String, +acc: List<&2, U32>) -> List<&2, U32>:
   match eos:
@@ -1912,10 +1610,6 @@ def plain_class(+e: EC, eos: List<&2, EO>, tys: List<&2, TY>, ss: List<&2, SS>, 
     List.append(&2, String,
       plain_fields.go(sort_fields(EC.fields(e)), e, eos, tys, ss, fixed, encs, Nil{}), [""])))
 
-# The base class passes `enc_bits if fn == "encoding" else None`, so ONLY the
-# `encoding` field is a FixedBitField here.  `field_def`'s `has_bits` flag IS
-# that test, and passing it for every field would make `SGPRField` and
-# `BitField` indistinguishable in the gate.
 
 def base_class(+e: EC, +eos: List<&2, EO>, tys: List<&2, TY>, ss: List<&2, SS>, +fixed: List<&2, Fd2>,
                +encs: List<&2, EC>, +acc: List<&2, String>) -> List<&2, String>:
@@ -1931,9 +1625,6 @@ def base_classes(walk: List<&2, EC>, +encs: List<&2, EC>, +eos: List<&2, EO>, +t
     case +e <> +t: base_classes(t, encs, eos, tys, ss, fixed,
       base_class(e, eos, tys, ss, fixed, encs, acc))
 
-# FOLD 2 -- THE VARIANT CLASSES.  `class {enc}({base})`, extra fields only.
-# `next((sfx for sfx in _VARIANT_SUFFIXES if enc_name.endswith(sfx)), None)` --
-# the FIRST matching suffix in TABLE order, not the longest.
 
 def variant_suffix.step(+nm: String, +h: String, +acc: String) -> String:
   Bool.pick(String, String.ends_with(nm, h), h, acc)
@@ -1943,9 +1634,6 @@ def variant_suffix.go(+nm: String, sfx: List<&2, String>, i: Nat, +acc: String) 
     case Nil{}: acc
     case +h <> +t: variant_suffix.go(nm, t, Nat.add(i, 1n), variant_suffix.step(nm, h, acc))
 
-# `next((sfx for sfx in _VARIANT_SUFFIXES if enc_name.endswith(sfx)), None)` --
-# the FIRST match in TABLE order, and the table order is `_LIT, _DPP16, _DPP8,
-# _SDWA_SDST, _SDWA, _MFMA`, so a first-match walk and not the longest suffix.
 
 def variant_suffix(nm: String) -> String: variant_suffix.go(nm, variant_suffixes(), 0n, "")
 
@@ -1992,8 +1680,6 @@ def fld_find.of(fs: List<&2, Fld>, acc: Maybe<&2, Fld>, +nm: String) -> Maybe<&2
 
 def fld_find(fs: List<&2, Fld>, +nm: String) -> Maybe<&2, Fld>: fld_find.of(fs, None{}, nm)
 
-# `_LIT` allows ALL of the base format's opcodes; every other suffix-only
-# variant allows exactly `suffix_only_ops[sfx][base]`.
 
 def base_op_field(base: EC) -> Maybe<&2, Fld>: fld_find(EC.fields(base), "op")
 
@@ -2020,9 +1706,6 @@ def variant_op_line(m: Maybe<&2, Fld>, +base: EC, allowed: List<&2, U32>, eos: L
       ["  op = EnumBitField(" ++ U32.show(Fld.hi(g)) ++ ", " ++ U32.show(Fld.lo(g)) ++ ", " ++
         EC.name(base) ++ "Op, " ++ fmt_allowed(EC.name(base) ++ "Op", allowed, eos) ++ ")"])
 
-# `if extra_fields or is_suffix_variant` -- the emitted body of a variant is
-# non-empty exactly when it has an extra field, and `is_suffix_variant` adds
-# the `op` override even with no extra field at all.
 
 def variant_fields_has(body: List<&2, String>) -> Bool: Bool.not(List.is_empty(&2, String, body))
 
@@ -2059,8 +1742,6 @@ def variant_classes(vs: List<&2, EC>, +encs: List<&2, EC>, +eos: List<&2, EO>, +
     case +e <> +t: variant_classes(t, encs, eos, ss, fixed,
       variant_class.of2(e, ec_get(get_base_fmt(EC.name(e)), encs), eos, ss, fixed, encs, acc))
 
-# `if base not in base_encodings: continue` -- `ec_get` answers the EMPTY
-# encoding on a miss, and `EC.name` of that is "", which no variant names.
 
 def sdst_base_widened(+base: EC, +eos: List<&2, EO>, +tys: List<&2, TY>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, String.eq(EC.name(base), "VOP3"),
@@ -2101,7 +1782,6 @@ def sdst_lit_lines.of(+base: EC, m: Maybe<&2, Fld>, +acc: List<&2, String>) -> L
       List.append(&2, String, ["  literal = BitField(" ++ U32.show(Fld.hi(g)) ++ ", " ++
         U32.show(Fld.lo(g)) ++ ")"], [""])))
 
-# `[("VOP1", 24, 17), ("VOP3", 7, 0)]` -- the table AND the order.
 
 def sdst_lit_lines(+base: EC, vs: List<&2, EC>, +acc: List<&2, String>) -> List<&2, String>:
   sdst_lit_lines.of(base, sdst_lit_field(vs, EC.name(base)), acc)
@@ -2132,24 +1812,10 @@ def sdst_classes(eos: List<&2, EO>, tys: List<&2, TY>, vs: List<&2, EC>, fixed: 
                  encs: List<&2, EC>, +acc: List<&2, String>) -> List<&2, String>:
   sdst_walk.go(sdst_targets(), eos, tys, vs, fixed, encs, acc)
 
-# ================= INS-PART-3 =========================
-# FOLD 4 -- THE `functools.partial` HELPERS, and the emitter itself.
-#
-# This is the only fold that reads `suffix_only_ops` to CHOOSE A CLASS rather
-# than to restrict a set, and the only one that drops a row: `ADDTID` ops exist
-# in BOTH the FLAT and GLOBAL enums so the PDF has one pseudocode entry for
-# them, and only GLOBAL/VGLOBAL get a helper.
-#
-# THE UPSTREAM HALF OF THAT SENTENCE, WHICH THE PORT NEEDS AND DID NOT HAVE:
-# "ADDTID instructions go in both FLAT and GLOBAL enums (pcode uses FLATOp for
 # these)" -- generate.py:138. THE ADDTID OPCODES ARE PUT IN *TWO* ENUMS BY THE
 
 def not(b: Bool) -> Bool: Bool.not(b)
 
-# `fmt in base_encodings`, i.e. `fmt in encodings AND get_base_fmt(fmt) == fmt`:
-# a VARIANT encoding is in `encodings` too, and only the second half of the
-# test rejects it.  VFLAT is in neither half here -- the fixture has VFLATOp but
-# no VFLAT encoding -- so VFLAT gets no helpers while VGLOBAL/VSCRATCH do.
 
 def helper_ok(+fmt: String, encs: List<&2, EC>) -> Bool:
   Bool.or(Bool.and(not(String.eq(EC.name(ec_get(fmt, encs)), "")), String.eq(get_base_fmt(fmt), fmt)),
@@ -2188,8 +1854,6 @@ def helper_fmts(eos: List<&2, EO>, +encs: List<&2, EC>, +ss: List<&2, SS>, +sgs:
       Bool.pick(List<&2, String>, helper_ok(EO.fmt(e), encs),
         helper_ops(sort_ops(EO.ops(e)), EO.fmt(e), ss, sgs, tys, Nil{}, acc), acc))
 
-# `lines.append("# instruction helpers")` PRECEDES the loop, so the marker leads
-# the block rather than closing it.
 
 def helpers(+eos: List<&2, EO>, encs: List<&2, EC>, ss: List<&2, SS>, +tys: List<&2, TY>,
             +acc: List<&2, String>) -> List<&2, String>:
@@ -2212,8 +1876,6 @@ def write_ins.head(encs: List<&2, EC>, +eos: List<&2, EO>, +arch: String) -> Lis
 
 def write_ins.body.of(+encs: List<&2, EC>, +eos: List<&2, EO>, +ss: List<&2, SS>, +tys: List<&2, TY>,
                       +arch: String, +fixed: List<&2, Fd2>) -> List<&2, String>:
-  # `List.append(x, A, xs, ys)` is `xs ++ ys`, so the HEADER IS THE FIRST
-  # ARGUMENT and the class list the second.
   List.append(&2, String, write_ins.head.of(encs, eos, arch, fixed),
     sdst_classes(eos, tys, variants(encs), fixed, encs,
       variant_classes(variants(encs), encs, eos, ss, fixed,
@@ -2228,9 +1890,6 @@ def write_ins(+encs: List<&2, EC>, +eos: List<&2, EO>, +ss: List<&2, SS>, +tys: 
   # the four folds, outermost LAST: helpers wraps sdst wraps variant wraps base
   helpers(eos, encs, ss, tys, write_ins.body(encs, eos, ss, tys, arch))
 
-# ---- THE FIXTURE.  Built by `.agents/slop/ga_fix.py` from the SAME dicts
-# `ga-oracle.py` hands to `generate.write_ins`, so the port's fixture and
-# CPython's input cannot drift apart.
 
 def fx_encs() -> List<&2, EC>:
   [EC.of("DPP", [Fld.of("encoding", 31, 31), Fld.of("op", 20, 17), Fld.of("vdst", 10, 3), Fld.of("src0", 2, 0)], "1", True{}), EC.of("FLAT", [Fld.of("encoding", 31, 31), Fld.of("op", 29, 18), Fld.of("seg", 17, 15), Fld.of("offset", 14, 0)], "1", True{}), EC.of("GLOBAL", [Fld.of("encoding", 31, 31), Fld.of("op", 29, 18), Fld.of("offset", 14, 0)], "1", True{}), EC.of("HWREG", [Fld.of("encoding", 16, 10), Fld.of("op", 9, 0)], "0", True{}), EC.of("MSG", [Fld.of("encoding", 17, 12), Fld.of("op", 11, 0)], "0", True{}), EC.of("SCRATCH", [Fld.of("encoding", 31, 31), Fld.of("op", 29, 18), Fld.of("offset", 13, 0)], "1", True{}), EC.of("SDWA", [Fld.of("encoding", 31, 31), Fld.of("opx", 16, 15), Fld.of("opy", 14, 13), Fld.of("src0", 8, 0)], "1", True{}), EC.of("SM", [Fld.of("encoding", 25, 25), Fld.of("op", 17, 16), Fld.of("saddr", 31, 25), Fld.of("sdst", 24, 18), Fld.of("sdata", 12, 6)], "1", True{}), EC.of("SOP1", [Fld.of("encoding", 23, 23), Fld.of("op", 22, 16), Fld.of("saddr", 31, 24), Fld.of("ssrc0", 15, 8), Fld.of("soffset", 7, 1), Fld.of("sdst", 6, 0)], "1", True{}), EC.of("SOPK", [Fld.of("encoding", 27, 27), Fld.of("op", 23, 16), Fld.of("sbase", 31, 26), Fld.of("srsrc", 15, 11), Fld.of("ssamp", 10, 6), Fld.of("simm16", 5, 0)], "1", True{}), EC.of("VOP1", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("vdst", 16, 9), Fld.of("clmp", 8, 7), Fld.of("src0", 6, 0)], "1", True{}), EC.of("VOP1_DPP16", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("dpp", 8, 0)], "1", True{}), EC.of("VOP1_DPP8", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("row", 8, 6), Fld.of("bank_mask", 5, 0)], "1", True{}), EC.of("VOP1_LIT", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("literal", 15, 0)], "1", True{}), EC.of("VOP1_SDWA", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("sdst", 9, 0)], "1", True{}), EC.of("VOP1_SDWA_SDST", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("sdst", 9, 0)], "1", True{}), EC.of("VOP2", [Fld.of("encoding", 31, 31), Fld.of("op", 25, 17), Fld.of("vdst", 16, 9), Fld.of("src0", 8, 0)], "1", True{}), EC.of("VOP3", [Fld.of("encoding", 31, 31), Fld.of("op", 22, 16), Fld.of("src0", 8, 0)], "1", True{}), EC.of("VOP3B", [Fld.of("encoding", 31, 31), Fld.of("op", 25, 17), Fld.of("src0", 8, 0)], "1", True{}), EC.of("VOP3P", [Fld.of("encoding", 31, 31), Fld.of("op", 30, 21), Fld.of("opsel_hi", 20, 19), Fld.of("opsel_hi2", 18, 17), Fld.of("vdst", 16, 9), Fld.of("vdsty", 8, 8), Fld.of("src0", 7, 0)], "1", True{}), EC.of("VOP3PX2", [Fld.of("encoding", 31, 31), Fld.of("op", 29, 26), Fld.of("x2encoding", 25, 20), Fld.of("vdst", 17, 10), Fld.of("src0", 9, 0)], "1", True{}), EC.of("VOP3P_MFMA", [Fld.of("encoding", 31, 31), Fld.of("op", 29, 18), Fld.of("vdst", 9, 6), Fld.of("src2", 5, 0)], "1", True{}), EC.of("VOPC", [Fld.of("encoding", 25, 25), Fld.of("op", 24, 17), Fld.of("src0", 8, 0)], "1", True{})]
@@ -2247,45 +1906,13 @@ def fx_fbs() -> List<&2, FB>:
 def fx_ots() -> List<&2, String>:
   ["OPR_ADDR", "OPR_DATA", "OPR_HWREG", "OPR_SENDMSG_RTN", "OPR_SRC", "OPR_SRC_ABS", "OPR_SRC_NEG", "OPR_SRC_NTZ", "OPR_SREG", "OPR_SREG_SRC", "OPR_VGPR"]
 
-# `suffix_only_ops`, the {suffix: {fmt: {opcode}}} table.  A FOURTH nested
-# shape, because a dict of dicts of sets has no Bend spelling and the class
-# folds need it three different ways (restrict the base class, widen the
-# variant, choose the helper's class).
 
 def fx_ssx() -> List<&2, SS>:
   [SS{"_LIT", [SG{"VOP1", [0]}]}, SS{"_MFMA", [SG{"VOP3P", [44]}]}]
 
-# `pcode`, `{(name, opcode): pseudocode}`.  `extract_pcode` is WALL 5 (bend
-# 2.0.34 has F32 and no F64), so the FIXTURE is the dict the oracle read
-# back out of `G.extract_pcode`, decoded from the same `json.dumps` text.
 
 def fx_ps() -> List<&2, PK>:
   [PK{"V_ADDTID", 256, "V_ADDTID()\nT0 = EXEC;"}, PK{"V_ADD_F32", 300, "V_ADD_F32(vdst, src0)\nÎ"}, PK{"V_CNPY", 0, "V_CNPY(dst, src0)\n{\ndst = src0;\n} // end"}]
-# the emitter rows are one row per emitted line, `nm | <index>`, plus `nm lines`.
-#
-# A count row alone would be identical for a dropped member, a dropped alias, a
-# swapped `default=NULL` and a reordered field; the 634 line rows are what see
-# those, and they are the renderer convention 2 applied to a GENERATOR: the
-# answer is the FILE, one line at a time.
-#
-# and it must be per line, measured twice over.  The row parser splits lane
-# output on newlines, so one whole-file row became 335 fragments whose NAMES
-# are the first token before an `=` inside the generated Python: 233 row names
-# for 91 rows, 84 shared with the oracle, the other 149 naming text the oracle
-# not a construct there -- is a newline INSIDE the record, at renderer/amd/generate.bend:2562 symbol=fx_ps -- FAILS TWICE OVER
-# HERE.  `String.split` is one frame per CHARACTER
-# (references/bend/bend2/base.bend:2210 symbol=String.split) and the file
-# is 16,815 characters; and even handed the lines as a list, `String.join` is
-# O(total length) in stack depth, because `String.append`
-# (references/bend/bend2/base.bend:1987 symbol=String.append) appends onto a growing
-# prefix (references/bend/bend2/base.bend:1987 symbol=String.append).  Probe: 177 lines of 95 characters, 6 of 6 through
-# `String.concat`, and on the real file 10 of 20 through either join.  THE
-# original, one whole-file row and no escape at all, was 5 of 12 -- so the flake
-# predates this change and no lane on this port was reliably runnable.
-#
-# A per-line row builds no string longer than one emitted line, so it cannot
-# reach that ceiling, and it needs no escaping at all -- which also retires
-# cstyle's escape ambiguity outright.  That ambiguity is a real concern here:
 # `write_pcode` emits `{code!r}` (generate.py:497), so CPython's OWN output holds
 def gl.go(+nm: String, got: List<&2, String>, +i: Nat) -> String:
   match got:

@@ -1,42 +1,8 @@
 import Base
 import ../helpers.bend as H
 
-# tinybendygrad/runtime/ops_nvme.bend -- port of tinygrad/runtime/ops_nvme.py
-#
 
-# UPSTREAM'S `ops_nvme.py` IS 167 LINES WITH SIX CLASSES: `NVMEQueue`,
-# `NVMEDev`, `NVMEIface`, `NVMEAllocator`, `NVMEDevice`, AND THE THREE
-# FUNCTIONS `nvme_queue`, `loop`, `nvme_copies` PLUS `prp_table` AND
-# `nvme_submit`.
-#
-# and it is a real PCIe device with no mock. measured: the `mockgpu` tree
-# HAS `nv/`, `cuda/`, `am/`, `amd/` AND NO `nvme/` -- THERE IS NO UPSTREAM
-# NVMe mock to run against. so this file is (b)-shaped: the pure functions
-# are ported and CPYTHON-confirmed, and the hardware-only rules are named
-# WITH THE MEASURED BLOCKER.
-#
-# what is pure and what is the seam, and the line is not arbitrary.
-#
-#   the pure functions are the arithmetic. and the arithmetic is WHERE the
-#
-#   THE SEAM IS THE DEVICE. `pci_dev.map_bar`, `pci_dev.alloc_sysmem`,
-#
-# so the port is: every rule that is arithmetic, ported and gated; every rule
-# that needs a drive, named with the seam and with the reason it is a seam.
-#
-# the upstream source is at the PIN `f5ac54685074`, and the citations below
-# are file + rule identity, not line numbers, because a line number rots and
-# A RULE IDENTITY DOES NOT.
-# the constants. every one measured out of `tinygrad/runtime/autogen/nvme.py`
-# -- they are not seams and they are not typed.
-#
-# the two entry sizes are the whole of the queue's memory layout:
-#   `SQE, CQE = 1 << nvme.NVME_NVM_IOSQES, 1 << nvme.NVME_NVM_IOCQES`
 # (`tinygrad/runtime/ops_nvme.py:20`) AND `NVME_NVM_IOSQES = 6`,
-# `NVME_NVM_IOCQES = 4`. so a submission queue entry is 64 bytes and a
-# completion queue entry is 16 bytes, and the queue's entry count is
-# `0x1000 // SQE` -- 64 ENTRIES, ONE PAGE, "so it's contiguous even
-# without an iommu" (`ops_nvme.py:23`).
 
 def NVME_NVM_IOSQES() -> U32: 6
 def NVME_NVM_IOCQES() -> U32: 4
@@ -45,20 +11,10 @@ def SQE() -> U32: 64
 def CQE() -> U32: 16
 
 # `self.entries = 0x1000 // SQE` (`ops_nvme.py:23`). ONE PAGE OF
-# submission queue entries, and the comment says why: "one page, so it's
-# contiguous even without an iommu". the page SIZE is a constant here and not
-# A PARAMETER, BECAUSE UPSTREAM'S IS A LITERAL.
 def PAGE_SIZE() -> U32: 4096
 def QUEUE_ENTRIES() -> U32: 64
 
-# the capacity register offsets and the doorbells.
-# `NVME_REG_DBS = 4096` AND THE DOORBELL PAIR IS
-# `NVME_REG_DBS + 2 * qid * dev.db_stride` for the submission queue and
-# `NVME_REG_DBS + (2 * qid + 1) * dev.db_stride` FOR THE COMPLETION QUEUE
 # (`ops_nvme.py:25`). the `2 * qid` stride is the rule: the two
-# doorbells of queue `qid` are adjacent, and a port that uses `qid` for the
-# submission one and `2 * qid + 1` for the completion one puts them in two
-# DIFFERENT PAIRS.
 def NVME_REG_CAP() -> U32: 0
 def NVME_REG_CC() -> U32: 20
 def NVME_REG_CSTS() -> U32: 28
@@ -73,12 +29,6 @@ def NVME_CC_CSS_NVM() -> U32: 0
 def NVME_CC_IOSQES() -> U32: 393216
 def NVME_CC_IOCQES() -> U32: 4194304
 
-# the admin commands and the nvm command. `nvme_admin_identify = 6`,
-# `nvme_admin_set_features = 9`, `nvme_admin_create_cq = 5`,
-# `nvme_admin_create_sq = 1`, `nvme_cmd_read = 2`. THE OPCODE IS THE LOW
-# BYTE of the command WORD and the sqe's first WORD is
-# `opcode | slot << 16` -- so the opcode and the slot share one WORD and a
-# port that puts the slot somewhere ELSE writes a different command.
 def nvme_admin_identify() -> U32: 6
 def nvme_admin_set_features() -> U32: 9
 def nvme_admin_create_cq() -> U32: 5
@@ -87,43 +37,19 @@ def nvme_cmd_read() -> U32: 2
 
 def NVME_FEAT_NUM_QUEUES() -> U32: 7
 
-# THE PCI IDENTIFIER. `NVME_IDS = (0x15b7, ((0xffff, (0x5030, 0x5050)),),
 # 0x01)` (`ops_nvme.py:19`): VENDOR `0x15b7`, A MASK `0xffff` OVER TWO DEVICE
-# ids `0x5030` and `0x5050`, and base class `0x01`. the two device ids are
-# a tuple and not a RANGE, and a port that treated them as a RANGE would
-# ALSO MATCH `0x5040`.
-# the vendor is 5559, not 5591. `0x15b7` is 5559 in decimal, and the
-# first draft of this file said 5591 -- which is what a hand-converted hex
-# constant looks like when the conversion is wrong. the oracle reads
-# `NVME_IDS[0]` out of upstream and the first gate run caught it.
 def NVME_VENDOR() -> U32: 5559
 def NVME_MASK() -> U32: 65535
 def NVME_DEVICE_ID_1() -> U32: 20528
 def NVME_DEVICE_ID_2() -> U32: 20560
 def NVME_BASE_CLASS() -> U32: 1
 
-# THE PCI COMMAND BITS `NVMEDev.__init__` SETS:
-# `pci_dev.read_config(pci.PCI_COMMAND, 2) | pci.PCI_COMMAND_MEMORY |
 # pci.PCI_COMMAND_MASTER` (`ops_nvme.py:37`). MEMORY IS BIT 1 AND MASTER IS
-# bit 2. the register is read-modify-written, so the port's value is the
-# old value ORed with the two BITS and the or is the whole rule.
 def PCI_COMMAND() -> U32: 4
 def PCI_COMMAND_MEMORY() -> U32: 2
 def PCI_COMMAND_MASTER() -> U32: 4
 
 # `NVMEQueue.__init__`, `ops_nvme.py:22-25`. THE QUEUE'S GEOMETRY.
-#
-#   self.dev, self.qid, self.tail, self.phase, self.entries =
-#
-# five things and all five are ported: the tail starts at zero, the phase
-# starts at one, the entries are 64, and the two doorbells are the `2 * qid`
-# PAIR.
-#
-# the phase starts at one, not zero. that is the NVMe completion queue's
-# phase bit and it is the one bit that makes a stale completion look like a
-# fresh one: a completion is valid when its phase bit equals the queue's
-# current phase. a port that started the phase at zero would accept the
-# first completion and then reject every one after it.
 
 type Q is Data:
   Q{qid: U32, tail: U32, phase: U32, entries: U32, sq_addr: U32, cq_addr: U32,
@@ -131,83 +57,31 @@ type Q is Data:
 
 def Q.of() -> Q: Q{0, 0, 1, QUEUE_ENTRIES(), 0, 0, 0, 0, 4}
 
-# the record's readers. a `match` cannot scrutinise a computed value, so
-# each field gets its own leaf, and that is the port's idiom (`device.bend`'s
-# `CfgSp.at` AND `ops_nv.bend`'s `Slot.at` ARE THE SAME SHAPE).
 def Q.phase(q: Q) -> U32:
   match q:
     case Q{_, _, phase, _, _, _, _, _, _}: phase
 
 
-# the doorbells. the stride is `dev.db_stride`, which comes from the
-# CAPACITY REGISTER: `self.db_stride = 4 << (cap >> 32 & 0xf)`
 # (`ops_nvme.py:38`). so the doorbell address is a function of the device's
-# own capacity register and not a constant, and the port takes the stride as
-# A PARAMETER FOR THAT REASON.
 def q.sq_db(qid: U32, +db_stride: U32) -> U32:
   U32.add(NVME_REG_DBS(), U32.mul(U32.mul(2, qid), db_stride))
 
 def q.cq_db(qid: U32, +db_stride: U32) -> U32:
   U32.add(NVME_REG_DBS(), U32.mul(U32.add(U32.mul(2, qid), 1), db_stride))
 
-# the capacity register's two halves. `cap = self.regs[nvme_reg_cap // 4] |
 # self.regs[NVME_REG_CAP // 4 + 1] << 32` (`ops_nvme.py:38`): THE LOW DWORD
-# and the high dword, and the high one is the one with the stride and the
-# timeout in it. the stride is `4 << (cap >> 32 & 0xf)` -- four shifted left
-# BY FOUR BITS, SO THE STRIDE IS 4, 8, 16, ... 64 AND NEVER 1.
-# the capacity register is sixty-four BITS and a `U32` cannot hold it.
-#
-# `cap = self.regs[NVME_REG_CAP // 4] | self.regs[NVME_REG_CAP // 4 + 1] << 32`
-# (`ops_nvme.py:38`) -- the low WORD ORed with the high WORD shifted left by
-# thirty-two. and the port's first draft packed it into one `U32`, which
-# saturates: `U32.shln(hi, 32n)` is zero for every `hi`, so the port's
-# stride was always 4 and its timeout was always the low WORD's. the first
-# GATE RUN CAUGHT IT -- `nvme_db_stride_cap1` ANSWERED 4 WHERE CPYTHON
-# ANSWERS 8, AND `nvme_cap_hi` ANSWERED 0 WHERE CPYTHON ANSWERS 4294967295.
-#
-# so the register is two words, not one. the port's own idiom for a
-# SIXTY-FOUR-BIT VALUE IS `helpers.bend`'s `I64{hi, lo}` AND `ops_nv.bend`'s
-# `hilo.hi`/`hilo.lo`, and the shift is done on the two words.
-#
-# the stride is `4 << (cap >> 32 & 0xf)` -- the high WORD's low four
-# BITS, SO THE STRIDE IS 4, 8, 16, ... AND NEVER 1.
 def cap_db_stride(+hi: U32) -> U32:
   U32.shln(4, U32.to_nat(U32.and(hi, 15)))
 
 # THE TIMEOUT. `timeout_ms = (cap >> 24 & 0xff) * 500` (`ops_nvme.py:38`).
-# the `>> 24` is of the whole sixty-four-bit value, so it is the low
-# WORD's bytes 24 to 31 -- the top BYTE of the low WORD. the multiplier
-# is 500 and not 1, so a capacity register of 0 gives a timeout of 0 -- and
-# a timeout of 0 is "do not wait", which is a different thing from "wait
-# forever". the port's formula keeps the multiplier because dropping it
-# CHANGES THE TIMEOUT OF EVERY DRIVE.
 def cap_timeout_ms(+lo: U32) -> U32:
   U32.mul(U32.and(U32.shrn(lo, 24n), 255), 500)
 
 # `NVMEQueue.submit`, `ops_nvme.py:27-35`. THE COMMAND WORD AND THE PHASE.
-#
-#   slot, self.tail = self.tail, (self.tail + 1) % self.entries
-#
-# three rules and the third is the subtle one.
-#
-#   1. the slot is the old tail and the tail advances modulo the entry count.
-#   2. the command WORD is `opcode | slot << 16` -- the opcode in the low
-#      sixteen BITS and the slot shifted left by sixteen. the slot is in
-#      the command WORD, which is how the driver knows which completion
-#      TO MATCH.
-#   3. the phase inverts only when the tail wraps. `self.phase ^= int(
-#      self.tail == 0)` -- AND `self.tail` is the new tail, because the
-#      tuple assignment already ran. so the phase flips on the submit that
-#      wrapped the ring, not the one that filled the last slot. a port
-#      that checked the old tail would flip the phase one submit early,
-#      and every completion after the wrap would be accepted or rejected on
-#      THE WRONG BIT.
 
 def q.next_tail(+tail: U32, +entries: U32) -> U32:
   U32.mod(U32.add(tail, 1), entries)
 
-# the command WORD. the slot is shifted left by sixteen and ORed with the
-# opcode, and the opcode's own BITS are the low sixteen.
 def cmd_word(+opcode: U32, +slot: U32) -> U32:
   U32.or(opcode, U32.shln(slot, 16n))
 
@@ -215,42 +89,16 @@ def cmd_word(+opcode: U32, +slot: U32) -> U32:
 def q.next_phase(+phase: U32, new_tail: U32) -> U32:
   Bool.pick(U32, U32.is_zero(new_tail), U32.xor(phase, 1), phase)
 
-# the sqe's 64-BYTE layout, as a list of its sixteen 32-bit words.
-# `struct.pack("<IIQQQQII16x", opcode | slot << 16, nsid, 0, 0, prp1, 0,
-# cdw10, cdw11)`: two 32-bit words, four 64-bit words, two 32-bit words and
-# SIXTEEN PADDING BYTES. The four 64-bit words OCCUPY WORDS 2 THROUGH 9:
-#
-#   [0] opcode|slot<<16   [1] nsid
-#
-# The port keeps the 64-bit words as two 32-bit halves, because the prp address
-# is a physical address and is wider than 32 BITS.
-#
-# TWO BUGS THE FIRST GATE RUN CAUGHT, and the oracle is upstream's own
-# `struct.pack` read back out:
 def sqe_words(opcode: U32, slot: U32, nsid: U32, prp1_hi: U32, prp1_lo: U32,
               cdw10: U32, cdw11: U32) -> List<&2, U32>:
   [cmd_word(opcode, slot), nsid, 0, 0, 0, 0, prp1_lo, prp1_hi,
    0, 0, cdw10, cdw11, 0, 0, 0, 0]
 
-# the sqe's SIZE in words, and the check that it is sixteen.
 def SQE_WORDS() -> U32: 16
 
 # `prp_table`, `ops_nvme.py:54-63`. THE PAGE TABLE.
-#
-#   lists, list_addrs = dev.pci_dev.alloc_sysmem(ceildiv(len(pages) + 1, 256) * 0x1000)
-#
-# three rules and all three are LOAD-bearing.
-#
-#   1. A PRP LIST HOLDS 256 ENTRIES, NOT 512. `pages[256 * j:256 * j +
-#
-# and the allocation sizes: the list pages are
-# `ceildiv(len(pages) + 1, 256) * 0x1000` AND THE TABLE IS
-# `round_up(16 * len(pages), 0x1000)`. THE `+ 1` IN THE LIST COUNT IS
-# why a single page still gets a list page.
 def PRP_LIST_ENTRIES() -> U32: 256
 
-# the list pages' count. the `+ 1` is LOAD-bearing: a single page still gets
-# a list page, because the pointer for page 0 is the list slot of page 1.
 def prp_list_pages(+n: U32) -> U32:
   H.ceildiv_u32(U32.add(n, 1), PRP_LIST_ENTRIES())
 
@@ -258,19 +106,12 @@ def prp_list_pages(+n: U32) -> U32:
 def prp_list_bytes(+n: U32) -> U32:
   U32.mul(prp_list_pages(n), PAGE_SIZE())
 
-# the table's bytes. `round_up(16 * len(pages), 0x1000)` -- sixteen bytes per
-# page, which is two 64-bit prp entries per page, and rounded to a page.
 def prp_table_bytes(+n: U32) -> U32:
   H.round_up_u32(U32.mul(16, n), PAGE_SIZE())
 
-# the table's entry count. twice the page count, because each page is
-# FOLLOWED BY ITS POINTER.
 def prp_entry_count(+n: U32) -> U32:
   U32.mul(2, n)
 
-# the pointer for page `p`: the list page that holds page `p + 1`'s slot, and
-# the BYTE OFFSET of that slot inside the list page. the `+ 1` is the
-# whole rule: the pointer is to the next page's list.
 def prp_ptr(list_addr: U32, +p: U32) -> U32:
   U32.add(list_addr, U32.mul(U32.mod(U32.add(p, 1), PRP_LIST_ENTRIES()), 8))
 
@@ -278,15 +119,6 @@ def prp_ptr(list_addr: U32, +p: U32) -> U32:
 def prp_ptr_page(+p: U32) -> U32:
   U32.div(U32.add(p, 1), PRP_LIST_ENTRIES())
 
-# the prp table's entries, as a list of (page, pointer) pairs flattened. the
-# port flattens it, because the table is written as one packed array and a
-# pair list is not the same shape.
-#
-# the pointer is for page `p + 1`, so the pointer of the last page is
-# the list slot after the end -- and that is why the list page count is
-# `ceildiv(len(pages) + 1, 256)` AND NOT `ceildiv(len(pages), 256)`. A PORT
-# that allocates one list page fewer writes a pointer past the end of the
-# list for a read that exactly fills 256 pages.
 def prp_entries.go(pages: List<&2, U32>, +list_addr: U32, +p: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match pages:
     case Nil{}: acc
@@ -298,19 +130,10 @@ def prp_entries(pages: List<&2, U32>, list_addr: U32) -> List<&2, U32>:
   prp_entries.go(pages, list_addr, 0, Nil{})
 
 # `NVMEDev.__init__`, `ops_nvme.py:34-56`. THE DEVICE'S IDENTIFY.
-#
-#   self.max_xfer = 0x1000 << min(ident[77] or 8, 8)
-#
-# THREE RULES.
-#
-#   1. `max_xfer` IS `0x1000 << min(ident[77] or 8, 8)`. THE `or 8` IS THE
 
 def MPSZ_DEFAULT() -> U32: 8
 def MPSZ_MAX() -> U32: 8
 
-# `max_xfer`. the `or 8` is the python truthiness of a zero BYTE, and the
-# `min` is the cap. the port spells the `or` explicitly because BEND has no
-# truthiness and a zero must be an explicit case.
 def max_xfer(+mpsz: U32) -> U32:
   U32.shln(4096, U32.to_nat(U32.min(mpsz, MPSZ_MAX())))
 
@@ -322,16 +145,6 @@ def mpsz_or_default(+mpsz: U32) -> U32:
 def lba_shift_index(+nlbaf: U32) -> U32:
   U32.add(U32.add(128, U32.mul(4, U32.and(nlbaf, 15))), 2)
 
-# one BYTE of the identify, as a `U32`. the identify is a BYTE array and the
-# PORT'S IS A LIST OF BYTES IN `U32`s.
-#
-# a BYTE past the end of the identify is zero, and that is not a detail:
-# the identify is 4096 bytes and the port reads it as a list, so a miss must
-# be a value and not a crash. `device.bend`'s `CfgSp.maybe` is the same shape
-# -- "a dword past the end of a 256-byte config space is 0, which is what a
-# zeroed config space spells" -- and the port's idiom is to give the
-# `Maybe` ITS OWN LEAF, BECAUSE "a `match` cannot scrutinise a COMPUTED
-# value".
 def ident_byte.maybe(m: Maybe<&2, U32>) -> U32:
   match m:
     case Some{g}: g
@@ -340,28 +153,13 @@ def ident_byte.maybe(m: Maybe<&2, U32>) -> U32:
 def ident_byte(ident: List<&2, U32>, i: U32) -> U32:
   ident_byte.maybe(List.get(&2, U32, ident, U32.to_nat(i)))
 
-# the lba shift itself, given the identify bytes. after `ident_byte`,
-# because BEND requires definition-before-use -- measured: the first
-# attempt had it the other way round and the compiler said "expected :
-# ident_byte, observed : ident_byte".
 def lba_shift(+ident: List<&2, U32>) -> U32:
   ident_byte(ident, lba_shift_index(ident_byte(ident, 26)))
 
-# the device's SIZE: the low eight bytes of the identify, shifted left by the
-# lba shift. the eight bytes are a 64-bit little-endian number and the
-# port's shift is a `U32` so the top half is its own term.
 def dev_size(+nsb: U32, +nsb_hi: U32, +lba: U32) -> U32:
   U32.shln(nsb, U32.to_nat(lba))
 
 # `NVMEDev.new_queue`, `ops_nvme.py:58-62`. THE QUEUE CREATION.
-#
-#   self.queues.append(q := NVMEQueue(self, len(self.queues) + 1))
-#
-# THREE RULES.
-#
-#   1. the qid is `len(self.queues) + 1`. the admin queue is qid 0 and
-#      the first IO queue is qid 1, so the doorbells of the first IO
-#      QUEUE ARE AT `2 * 1` AND `2 * 1 + 1` -- NOT AT 0 AND 1.
 
 def new_qid(+nqueues: U32) -> U32:
   U32.add(nqueues, 1)
@@ -376,49 +174,6 @@ def create_sq_cdw11(+qid: U32) -> U32:
   U32.or(U32.shln(qid, 16n), 1)
 
 # `nvme_copies`, `ops_nvme.py:110-152`. THE COMMAND STREAM. THE LARGEST
-# and most important function in the file.
-#
-# the whole point of an NVMe read is: the gpu cannot dma into device memory,
-#
-# the rules that matter, and they are all arithmetic.
-#
-#   1. `cmds = [ceildiv(get_call_arg_uops(c)[1].nbytes(), dev.max_xfer)
-#      for c in calls]` -- how many commands a read of n bytes needs. a read
-#      spanning two `max_xfer` windows is two commands, and the count is
-#      ceildiv and not floordiv: a read of exactly one `max_xfer` is one
-#      COMMAND, NOT TWO.
-#   2. `divmod(nbytes, dev.max_xfer)` GIVES `(full, rem)`. `full` IS THE
-#      number of full windows and `rem` is the leftover. the leftover is
-#      the last command and it is shorter, and `nb = rem if c == full else
-#      dev.max_xfer` is WHERE the shorter one is chosen. a port that uses
-#      `max_xfer` for the last command writes a command that reads past the
-#      END OF THE BUFFER.
-#   3. THE WAVE STRIDE IS `q.entries - 1`, NOT `q.entries`. `c = k *
-#      (q.entries - 1) + j` AND `slot = (n + k * (q.entries - 1) + j) %
-#      q.entries`. one slot is left free so that the ring's "full" and
-#      "empty" states are distinguishable, and the `- 1` is the whole point.
-#      a port that uses `q.entries` fills the ring and the producer and the
-#      CONSUMER CANNOT TELL APART.
-#   4. THE PRPS ARE `dbase.getaddr(drive) + doff // 0x1000 * 16`. THE
-#      prp table is addressed per page, at sixteen bytes per page. so the
-#      OFFSET INTO THE TABLE IS `page_index * 16`.
-#   5. THE LBA IS `src.getaddr(drive) >> dev.lba_shift`, AND THE LBA OF
-#      COMMAND `c` IS `lba0 + c * (dev.max_xfer >> dev.lba_shift)`. SO THE
-#      lba step is in blocks and not in bytes, and the port that shifts
-#      bytes gets a lba a hundred and twenty eight times too big.
-#   6. the third prp entry appears only when `ceildiv(nb, 0x1000) == 2`.
-#      one page needs one prp, two pages need the page and the list, and
-#      exactly two pages need a third entry -- because the prp list is
-#      256 entries and two pages fit in one.
-#   7. THE COMPLETION IS AT `cq + ((n + k * (q.entries - 1) + size - 1) %
-#      q.entries) * cqe + 12` -- the last slot of the wave, and the
-#      `+ 12` is the completion's phase-field OFFSET inside the cqe. the
-#      WAIT IS ON THAT SLOT AND ON NOTHING ELSE.
-#   8. THE DOORBELL IS WRITTEN WITH `end`, WHICH IS
-#      `((n + k * (q.entries - 1) + size) % q.entries)` -- THE SLOT AFTER
-#      the wave's last, because the doorbell is "the next slot to fill" and
-#      not "the last slot filled". a port that rings the last slot hangs.
-# the command count for a read of `nbytes` bytes.
 def cmds_for(nbytes: U32, +max_xfer: U32) -> U32:
   H.ceildiv_u32(nbytes, max_xfer)
 
@@ -430,8 +185,6 @@ def full_windows(nbytes: U32, +max_xfer: U32) -> U32:
 def rem_bytes(nbytes: U32, +max_xfer: U32) -> U32:
   U32.mod(nbytes, max_xfer)
 
-# the bytes a command reads. the last command reads the leftover and
-# every other command reads a full window.
 def cmd_bytes(+c: U32, +full: U32, +rem: U32, +max_xfer: U32) -> U32:
   Bool.pick(U32, U32.is_eq(c, full), rem, max_xfer)
 
@@ -439,13 +192,9 @@ def cmd_bytes(+c: U32, +full: U32, +rem: U32, +max_xfer: U32) -> U32:
 def wave_stride(+entries: U32) -> U32:
   U32.sub(entries, 1)
 
-# the slot of command `c` in wave `k`. the slot is taken modulo the entry
-# COUNT, AND THE STRIDE IS `q.entries - 1`.
 def wave_slot(+n: U32, +k: U32, +j: U32, +entries: U32) -> U32:
   U32.mod(U32.add(U32.add(n, U32.mul(k, wave_stride(entries))), j), entries)
 
-# the command INDEX `c` in wave `k`. not modulo -- it is the absolute
-# command number, and it is what multiplies into the lba.
 def wave_cmd(+k: U32, +j: U32, +entries: U32) -> U32:
   U32.add(U32.mul(k, wave_stride(entries)), j)
 
@@ -453,13 +202,9 @@ def wave_cmd(+k: U32, +j: U32, +entries: U32) -> U32:
 def prp_page_off(+page: U32) -> U32:
   U32.mul(page, 16)
 
-# the prp table's base for a destination. `dbase.getaddr(drive) + doff //
-# 0x1000 * 16` -- THE DESTINATION'S PAGE INDEX TIMES SIXTEEN.
 def prp_base(dbase: U32, +doff: U32) -> U32:
   U32.add(dbase, prp_page_off(U32.div(doff, PAGE_SIZE())))
 
-# the lba of the first command. `src.getaddr(drive) >> dev.lba_shift` -- the
-# SOURCE'S ADDRESS SHIFTED INTO BLOCKS.
 def lba0(src_addr: U32, +lba_shift: U32) -> U32:
   U32.shrn(src_addr, U32.to_nat(lba_shift))
 
@@ -471,20 +216,12 @@ def lba_step(+max_xfer: U32, +lba_shift: U32) -> U32:
 def lba_of(lba0: U32, +c: U32, +max_xfer: U32, +lba_shift: U32) -> U32:
   U32.add(lba0, U32.mul(c, lba_step(max_xfer, lba_shift)))
 
-# the number of pages a command touches. ceildiv, so a command of exactly
-# one page is one page and a command of `0x1001` bytes is two.
 def cmd_pages(+nb: U32) -> U32:
   H.ceildiv_u32(nb, PAGE_SIZE())
 
-# the third prp entry. the condition is `ceildiv(nb, 0x1000) == 2` --
-# exactly two pages. one page gets one entry and three pages get two (the
-# page and the list) -- so the third entry is for exactly two pages, and
-# that is the non-monotone case that a `>= 2` gets wrong.
 def has_third_prp(+nb: U32) -> Bool:
   U32.is_eq(cmd_pages(nb), 2)
 
-# the completion's OFFSET inside its cqe. twelve. the phase bit is bit
-# 16 of the WORD at that OFFSET and the status is above it.
 def cqe_phase_off() -> U32: 12
 
 # the completion's slot: the last slot of the wave.
@@ -495,19 +232,12 @@ def cqe_slot(+n: U32, +k: U32, size: U32, +entries: U32) -> U32:
 def db_end(+n: U32, +k: U32, size: U32, +entries: U32) -> U32:
   U32.mod(U32.add(U32.add(n, U32.mul(k, wave_stride(entries))), size), entries)
 
-# THE COMPLETION'S PHASE BIT. `self.cq.view(slot * CQE + 12, 4, fmt='I')[0]
-# >> 16 & 1` -- the phase is bit 16 of the WORD at the phase OFFSET, and
-# the completion is valid when it equals the queue's phase.
 def cqe_phase(+cqe_word: U32) -> U32:
   U32.and(U32.shrn(cqe_word, 16n), 1)
 
-# THE COMPLETION'S STATUS. `if (dw3 := ...) >> 17: raise RuntimeError(...)` --
-# the status is above bit 17 and the ERROR message prints `dw3 >> 17`.
 def cqe_status(+cqe_word: U32) -> U32:
   U32.shrn(cqe_word, 17n)
 
-# the completion's failure. a non-zero status is a failed command, and the
-# ERROR message names the bus, the queue and the opcode.
 def cqe_failed(+cqe_word: U32) -> Bool:
   Bool.not(U32.is_zero(cqe_status(cqe_word)))
 
@@ -515,42 +245,15 @@ def cqe_failed(+cqe_word: U32) -> Bool:
 def wave_count(+full: U32, +entries: U32) -> U32:
   U32.div(full, wave_stride(entries))
 
-# the last wave's SIZE. plus one IF there is a leftover. and a read with
-# no leftover and no full waves has no last wave at all -- which is why
-# UPSTREAM WRITES `+ (wave(waves, last) if last else [])`: THE `if last` IS
-# NOT COSMETIC.
 def last_wave_size(+full: U32, +rem: U32, +entries: U32) -> U32:
   U32.add(U32.mod(full, wave_stride(entries)), Bool.to_u32(Bool.not(U32.is_zero(rem))))
 
 # `loop`, `ops_nvme.py:105`. THE LOOP IN THE COMMAND BUFFER.
-#
-#   def loop(n:int, body:Callable[[UOp], list[UOp]]) -> list[UOp]:
-#     return [UOp(Ops.LINEAR, src=tuple(body(r:=UOp.range(n, next(
-#       UOp.unique_num), dtype=dtypes.uint64)))).end(r)] if n else []
-#
-# the `if n else []` is the whole function. a LOOP of zero iterations is
-# no instructions at all -- not an empty LOOP, not a LOOP that runs once.
 
 def loop_n(+n: U32) -> U32:
   Bool.pick(U32, U32.is_zero(n), 0, 1)
 
 # `nvme_copies`'s ASSERTION, `ops_nvme.py:126-127`. THE THREE PRECONDITIONS
-# ON A READ.
-#
-#   assert doff % 0x1000 == 0
-#      and (soff | src.nbytes()) % (1 << dev.lba_shift) == 0
-#      and soff + src.nbytes() <= dev.size
-#
-# three rules and each is a different kind.
-#
-#   1. the destination must be page-aligned. `doff % 0x1000 == 0`. the
-#      gpu writes whole pages into the prp table, so a destination that
-#      starts mid-page cannot be described by a prp entry.
-#   2. THE SOURCE MUST BE BLOCK-ALIGNED. `(soff | src.nbytes()) % (1 <<
-#      dev.lba_shift) == 0`. THE `|` IS NOT `+`: THE OR OF THE OFFSET
-#      and the SIZE is zero modulo the block SIZE only IF both are. a port
-#      that uses `+` accepts a source that straddles a block boundary.
-#   3. THE READ MUST FIT. `soff + src.nbytes() <= dev.size`.
 
 def aligned_page(+doff: U32) -> Bool:
   U32.is_eq(U32.mod(doff, PAGE_SIZE()), 0)
@@ -562,36 +265,9 @@ def fits_device(+soff: U32, +nbytes: U32, size: U32) -> Bool:
   U32.is_le(U32.add(soff, nbytes), size)
 
 # `NVMEAllocator`, `ops_nvme.py:73-82`. THE ALLOCATOR.
-#
-#   lru = False
-#
-# THREE RULES.
-#
-#   1. `lru = False` -- AN NVMe BUFFER IS NOT CACHED. EVERY `_alloc`
-#
-# AND THE PAGE LIST. `[p + off for p, size in paddrs for off in range(0, size,
-# 0x1000)]` -- the page list is expanded from the physical addresses and
-# their sizes: each physical page becomes as many page numbers as its SIZE
-# divides by 4096. a port that passes the physical addresses straight
-# through builds a prp table with the wrong number of entries.
 
 def ALLOCATOR_LRU() -> Bool: False{}
 
-# the page list, expanded. `pages` is the list of (physical page, SIZE) pairs
-# -- and the port spells it as two lists because BEND has no tuple of U32s.
-#
-# `[p + off for p, size in paddrs for off in range(0, size, 0x1000)]` -- SO
-# each physical page becomes `size // 4096` page numbers, and they are
-# consecutive: `p, p + 1, p + 2, ...`. a port that passed the physical
-# addresses straight through builds a prp table with the wrong number of
-# entries, and the wrong number is the whole ERROR.
-# the pages one physical page expands to: `size // 4096` consecutive numbers
-# STARTING AT `p`. THE NUMBERS ARE CONSECUTIVE -- `p`, `p + 1`, `p + 2`
-# -- because the physical pages of one contiguous allocation are contiguous.
-# the shrinking argument is first, because BEND reads the arguments left
-# to right and the one that shrinks must be the first one it reads. measured:
-# with `p` first, the compiler said "expected : a call smaller than
-# page_list.expand_one(p, 1n+m, acc)".
 def page_list.expand_one(+n: Nat, +p: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
@@ -600,8 +276,6 @@ def page_list.expand_one(+n: Nat, +p: U32, acc: List<&2, U32>) -> List<&2, U32>:
 def page_list.one(p: U32, size: U32) -> List<&2, U32>:
   page_list.expand_one(U32.to_nat(H.ceildiv_u32(size, PAGE_SIZE())), p, Nil{})
 
-# THE SIZE OF THE HEAD OF `sizes`, WHICH IS THE SIZE OF THE HEAD OF `paddrs`.
-# the two lists walk in step and the port keeps them in step by construction.
 def page_list.size_at(+sizes: List<&2, U32>) -> U32:
   match sizes:
     case Nil{}: 0
@@ -616,63 +290,28 @@ def page_list.go(paddrs: List<&2, U32>, +sizes: List<&2, U32>, acc: List<&2, U32
 
 
 # `NVMEIface`, `ops_nvme.py:66-71`. THE INTERFACE.
-#
-#   pcibus = filter_visible_devices(System.list_devices(*NVME_IDS), "NVME")[index][1]
-#
-# the assertion is the whole point: an NVMe drive that the operating system
-# has mounted, or that lvm/md has taken, must not be used. the port carries
-# the rule and names the two reads that decide it, and the reads are the
-# SEAM.
 
 def IFACE_NVME() -> U32: 1
 def dev.iface_names() -> List<&2, String>: ["NVMEIface"]
 def dev.iface_count() -> U32: 1
 def dev.ifaces() -> List<&2, U32>: [IFACE_NVME()]
 
-# the in-use assertion. `mounted` is the set of mounted device names and
-# `holders` is whether the block device has holders. both must be empty
-# and the port spells it as a conjunction because the python is a conjunction
-# and a port that checked one of them would take a drive out from under the
-# FILESYSTEM.
 def in_use(mounted: Bool, has_holders: Bool) -> Bool:
   Bool.or(mounted, has_holders)
 
 # `NVMEDevice`, `ops_nvme.py:85-90`. THE DEVICE.
-#
-#   ifaces = [NVMEIface]
-#
-# THERE IS NO RENDERER -- THE THIRD ARGUMENT OF `super().__init__` IS `[]`,
-# an empty list. an NVMe device executes no kernels; it is a storage
-# device the gpu reads from. and `synchronize` is `pass` -- an NVMe device
-# has nothing to synchronize, because the completion wait is inside the
-# COMMAND STREAM.
 
 def dev.renderers() -> U32: 0
 def dev.synchronize_is_noop() -> Bool: True{}
 
 # `nvme_submit`, `ops_nvme.py:154-163`. THE DISPATCH.
-#
-#   lin, queue = s.without_after.body, s.without_after.src[1]
-#
-# the rule is the drive filter: a call is an NVMe read only IF it is a
-# call whose first source is a STORE and whose device's name starts with
-# "nvme". and the function returns `None` when there is no such call --
-# it is a transform that may not apply, not a transform that always applies.
 
 def is_nvme_device(name: String) -> Bool:
   String.starts_with(name, "NVME")
 
-# the dispatch's answer. the absence is an answer: a body with no NVMe
-# call is left alone, and a port that always rewrote would break every other
-# BACKEND.
 def submit_applies(+n_nvme: U32) -> Bool:
   Bool.not(U32.is_zero(n_nvme))
 
-# the calls are grouped by drive, and `dict.fromkeys(drives.values())` keeps
-# the insertion order of the distinct drives. so the groups are visited
-# in the order the first call of each drive appeared, and the order is the
-# POLICY.
 def group_count(+n_calls: U32, +n_drives: U32) -> U32:
   U32.min(n_calls, n_drives)
 
-# THE TABLE IS IN `.agents/slop/tables/runtime-ops_nvme-685.md` -- THE GATE MOVED TO `gates/ops_nvme-gate.bend`.

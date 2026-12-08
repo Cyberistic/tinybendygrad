@@ -1,23 +1,7 @@
-# tinybendygrad/llm/serve.bend -- port of tinygrad/llm/serve.py
-#
-# partial, and the split is the point. `llm/serve.py` is 176 lines in four pieces:
-#
-#   1. `StreamRouter` -- PORTED HERE. A pure string state machine: it splits streamed text on
-#      `<think>` / `</think>` / `<tool_call>` and yields `(field, text)` deltas. No regex, no JSON, no I/O.
-#
-# - and the state machine is the piece with a gate. The port is pure -- `route` returns the new `Router`
-# and the list of deltas instead of mutating and yielding -- because Bend has no mutable cell. That is a
-# representation change and NOT a behaviour change, and `gates/llm_serve_router-gate.py` proves it by
-# running upstream's `StreamRouter` beside this one over the same piece sequences.
-#
-# TWO SIGNATURES, MEASURED rather than guessed (`bin/bend --check-only`): `String.take`/`String.drop`
-# take a `Nat`, and `String.length` RETURNS one; `String.starts_with(a, b)` takes two `String`s. The first
-# the argument's -- a trap worth recording, since `IO.print` is the only output in this tree.
 
 import Base
 
 # serve.py:44-47 -- the router's four modes. Upstream carries them as `str`; the value is that they are
-# COMPARED and never parsed, so a `U32` constant per mode is the same contract with less to compare.
 
 def Router.undecided() -> U32: 0    # no output yet; a leading `<think>` decides
 def Router.reasoning() -> U32: 1
@@ -46,7 +30,6 @@ def Router.mode(r: Router) -> U32:
     case Router{buf, mode}: mode
 
 # `serve.py:48-55` -- `split(tag, final) -> (before, matched)`, with `self.buf` rebound. A SUBSTRING search,
-# because `String.split` takes a single `Char` and every tag here is longer than one.
 
 def Router.at(+fuel: Nat, +tag: String, +buf: String, +i: Nat) -> Maybe<&1, Nat>:
   match fuel:
@@ -56,11 +39,9 @@ def Router.at(+fuel: Nat, +tag: String, +buf: String, +i: Nat) -> Maybe<&1, Nat>
         Router.at(q, tag, buf, Nat.add(i, 1n)))
 
 #: `serve.py:50` -- `if tag in self.buf`. The FUEL LEADS because a self-call must decrease an argument and
-#: Bend reads arguments left to right; `i` grows, so it cannot be the one that shrinks.
 def Router.find(+tag: String, +buf: String) -> Maybe<&1, Nat>:
   Router.at(String.length(buf), tag, buf, 0n)
 
-#: the longest suffix of `buf` that is a PREFIX of `tag` (0 when `final`), which is what a streaming
 #: splitter must hold back: `tag.startswith(buf[-i:])` in `serve.py:52`.
 def Router.hold.at(+fuel: Nat, +tag: String, +buf: String, +i: Nat, +best: Nat, +len: Nat) -> Nat:
   match fuel:
@@ -76,8 +57,6 @@ def Router.hold(+tag: String, +buf: String, +final: Bool) -> Nat:
       +len = String.length(buf)
       Router.hold.at(Nat.min(len, String.length(tag)), tag, buf, 1n, 0n, len)
 
-#: `(before, matched, rest)` -- `rest` is the buffer AFTER the tag; the caller keeps the old buffer when
-#: `matched` is False and `hold` has already been taken off, matching the mutation order upstream uses.
 type Split is Data:
   Split{before: String, matched: Bool, rest: String}
 
@@ -94,9 +73,6 @@ def Router.split(+tag: String, +buf: String, +final: Bool) -> Split:
   Router.split.by(Router.find(tag, buf), tag, buf, final)
 
 # `serve.py:56-70` -- `route`. The yields become a LIST because the function is pure, and the DEFS ARE
-# ordered so that no two call each other: Bend refuses mutual recursion (the same wall `run` in
-# `ops_python.bend` hit), so the pipeline is written bottom-up -- content, then reason, then decide, then
-# the dispatch. Upstream gets away with one method because Python evaluates in sequence.
 
 def Router.route.emit(+field: U32, +s: String, +acc: List<&2, Delta>) -> List<&2, Delta>:
   Bool.pick(List<&2, Delta>, String.is_empty(s), acc, Delta{field, s} <> acc)
@@ -180,6 +156,3 @@ def Router.route(+r: Router, +piece: String, +final: Bool) -> Router & List<&2, 
   Router.route.go(Router{String.concat([Router.buf(r), piece]), Router.mode(r)}, final, Nil{})
 
 # TODO(parity): `parse_tool_call` (serve.py:10-30) -- needs a hand-written matcher for two regexes and a
-#   JSON decoder; both are language gaps, not effort (see cli.bend's header for the same class).
-# TODO(parity): `normalize_messages` (serve.py:32-41) -- needs a mutable message representation.
-# TODO(parity): `Handler` / `LLMServer` (serve.py:71-176) -- HTTP, uuid, time and `model.Transformer`.

@@ -1,39 +1,3 @@
-# generated file, then hand-edited, and both parts are written down.
-#
-# The 324 `@dll.bind` trampolines below are still emitted by `.agents/slop/ag-emit.bend`
-#
-# THE FOUR FIXES, and why each was needed (`bend --check-only` stops at the first
-#
-# the 64-bit spelling in this file, because `I64` here and `I64` in `helpers.bend`
-# are different types with one name.  `helpers.bend:1601` is the tree's 64-bit
-# value -- `I64{hi: U32, lo: U32}`, 678 uses in 41 files, 40 defs of arithmetic on
-# it, and it is what `runtime/dtype.c:205` opens with `ctr_take`.  The `I64{}` here
-# is NULLARY: a placeholder for a width bend has no type for, on 13 signatures
-# whose bodies are all `None{}`.  It is an ABI annotation on a column that never
-# executes, it is not a value, and it has no constructor that carries one.  See
-# `.agents/slop/SPELLING.md`; the three of them cannot all be canonicalised
-# (`helpers.bend:1607 symbol=I64` -- an `I64` is a SIGNED pair, so `U64` has no image).
-#
-# COVERAGE OF THE TRAMPOLINES: unchanged and still what it always was.  A name, an
-# arity, ordered parameter names, an ABI type, a return type.  No def among the 324
-# executes a libclang call; their bodies are `None{}` and the refusal is in the type.
-#
-# WHAT IS NEW, AND IT IS MEASURED.  The FFI lane at the foot of this file calls
-# libclang for real and answers `.agents/slop/clangshim/oracle.py`'s ten rows --
-# sizes, field offsets in BITS and in bytes, and the CXCursor record -- against the
-# SAME fixture bytes and the SAME pinned dylib.  `.agents/slop/clangshim/cl-port-gate.py`
-# is the gate; `.agents/slop/LIBclang-live.md` has the numbers and the walls.
-#
-# THIS FILE DOES NOT RUN.  `bend <file>` and `bend <file> -o out.js` both fail with
-# `a foreign def without a .js import: Loaded_dylib`: every one of the 11 lane laws
-# imports only `libclang-ffi.c`, and `references/bend/bend2/comp.ts:3385` asks for a
-# `.js` import for every foreign def.  Add one and it becomes `bend: no effect
-# registers <k>`.  `bend -o out.c` is rc=0 and `cc` links and runs it -- so the file
-# COMPILES as C and CANNOT BE RUN.  See `.agents/slop/SPELLING.md`.
-#
-# STILL NOT COVERED, and not claimed: the other 40 struct RECORDS and their fields,
-# the 47 enum dicts and their 845 constants, the 32 `TypeAlias` lines, and the 311
-# trampolines that the lane does not call.
 import Base
 
 type Ty is Data:
@@ -2316,21 +2280,6 @@ law clang_File_tryGetRealPathName:
 def clang_File_tryGetRealPathName(file):
   import "../../../.agents/slop/clangshim/libclang-tramp.c"
 
-# ---- THE FILL: what replaced the 324 `None{}` bodies, and how it is measured.
-#
-# Every trampoline above is now a `law` with its ONE ABI parameter types and its
-#
-# ONE WORD IS NOT ENOUGH FOR A STRUCT, so `CXCursor`, `CXType`, `CXString`,
-#
-# 320 of the 324 names are EXPORTED by the pinned dylib (`nm -gU`) and got a real
-# call.  The other FOUR are not, and a declaration of one would not link:
-# `clang_getOffsetOfBase`, `clang_getTypePrettyPrinted`, `clang_visitCXXBaseClasses`
-# and `clang_isBeforeInTranslationUnit`.  Their `_run` REFUSES and says so.  That
-# is version skew against libclang 17.0.0, not a language wall.
-#
-# THE ONE EXTRA LAW.  `Tramp_anchor` is the row where bend hands over a real
-# `String` filename, so the `const char*` walk runs on bytes bend made and a real
-# `clang_parseTranslationUnit` answers with a real translation unit.
 
 law Tramp_anchor:
   String -> IO(String)
@@ -2338,18 +2287,6 @@ law Tramp_anchor:
 def Tramp_anchor(name):
   import "../../../.agents/slop/clangshim/libclang-tramp.c"
 
-# ---- THE FFI LANE: the measurements this file makes of libclang --------------
-#
-# Eight laws.  Two of them build a whole ROW's value string and four of them are
-#
-# why every law repeats the whole chain.  Every value in bend is linear -- `Nat`
-# and `U32` alike, measured: `U32.show(i) ++ U32.show(i)` fails with
-# `consumed more than once`.  So createIndex, then parseTranslationUnit, then
-# getTranslationUnitCursor, then getCursorType, then getSizeOf is five uses of
-# four handles and is not expressible from bend at all.  Each `_run` performs the
-# chain and returns ONE value.  A wall on callers, not on bindings.
-#
-# `offof_bits` and `offof_bytes` are ONE MEASUREMENT and TWO READERS: the `_run`
 
 law Type_report:
   U32 -> IO(String)
@@ -2381,13 +2318,4 @@ law Clang_version:
 law Loaded_dylib:
   IO(String)
 
-# ---- main: the oracle's ten rows, in its order ------------------------------
-#
-# `bend <file>` prints nothing without a `main`, and `bend -o` emits NO CID for a
-# law `main` never calls, so every law above is called here directly, once each.
-# The row count is therefore a property of THIS function and not of the gate.
-#
-# The oracle's `%-12s` column padding is deliberately NOT reproduced: a column
-# width is a layout, and reproducing one here would be an assertion about layout
-# wearing a row's clothes.  The gate normalises runs of spaces, and nothing else.
 

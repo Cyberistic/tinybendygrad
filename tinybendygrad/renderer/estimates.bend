@@ -27,14 +27,8 @@ def Estimates.add(+a: Estimates, +b: Estimates) -> Estimates:
     U32.add(Estimates.mem(a), Estimates.mem(b))}
 
 # `def simplify(self)` -- __init__.py:24.  `ssimplify` on a plain int is the
-# IDENTITY and the port's counter IS a plain int, so this returns its argument.
 def Estimates.simplify(a: Estimates) -> Estimates: a
 
-# `Estimates.__repr__` is a dataclass repr, so the oracle is CPython's own
-# `Estimates(1,2,3)+Estimates(4,5,6)` printed -- the SAME three-field spelling
-# the port emits, and a dropped field shows as a shorter string.
-#
-# IT IS HERE AND NOT IN `renderer/__init__.bend` because `uop/render.bend`
 def Estimates.str(+a: Estimates) -> String:
   String.concat(["Estimates(ops=", U32.show(Estimates.ops(a)), ", lds=", U32.show(Estimates.lds(a)),
     ", mem=", U32.show(Estimates.mem(a)), ")"])

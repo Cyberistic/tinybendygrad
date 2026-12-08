@@ -1,46 +1,5 @@
-# codegen/late/regalloc.bend -- port of tinygrad/codegen/late/regalloc.py
-#
-# the shared substrate is imported, not copied. `RaTb`, `RaEn` and the `tb_*` readers
-# and writers stand in for Python's `dict` and `defaultdict`, which have no Bend
-# equivalent that is `U32`-keyed; they are declared in `linearizer.bend` (first in
-# Python's order) and every use here is `LT.tb_*`. A TYPE MENTION needs the alias as
-# well as a call -- an unqualified imported `type` name is not in scope.
-#
 
-# THE ONE PLACE A REGISTER IS A REGISTER. `regalloc.py` runs on `u.tag` tuples of
 # `Register`, and `tinygrad/renderer/isa/__init__.py:9-16` is a frozen
-# `@dataclass(name, index, _cons, size)` -- a VALUE compared by all four fields, not
-# an identity. `tinybendygrad/renderer/isa/` is EMPTY, and `O.Tag`'s tuple arm is
-# `TTuple{xs: List<&2, U32>}` carrying UOP INDICES (ops.bend:900-900), which cannot
-# hold a `Register` and cannot be changed from here. So a port INTERNS registers and
-# a virtual register is a `U32` index -- which is not a shape invention to dodge a
-# limitation, it is what `frozen=True` already means, and it makes the oracle and the
-# port compare the same thing. The two `NotImplementedError` renderer hooks
-# (`assign_spill_slot`, `fill`, `spill`, `is_two_address`) are the ORACLE's problem
-# and it supplies them; the port derives the slot from the register's name instead.
-#
-# W5b is the one place that interning bites, and it is named here because it is a
-# TRAP rather than a wall: `tb_get` answers 0 for a missing key, which is this
-# file's `None` convention and is right for an arena whose index 0 is the bottom
-# node -- and WRONG for a register universe whose index 0 is rax. Asking "is the
-# value non-zero" instead of "is the key there" makes every vreg holding rax look
-# unloaded, so every use refills it. The row that sees it is `ra0_a5`, and the
-# mutation is in the table below.
-#
-#
-# the gate is per-uop, and the order matters. `lin_u<i>` is one row per uop in the
-# LINEARIZED order carrying that node's op, its run_count, its priority and its nkey
-# -- nineteen rows, and a reordering bug has the right node COUNT and the wrong list,
-# so the per-uop tuple is the only thing that can see it. The same shape is built for
-# regalloc: `ra<t>_a<i>` IS one row per uop carrying every virtual register it
-# defines or uses and the REAL register each landed on, and `ra0_a7` and `ra1_a7`
-# DIFFER (`v4>10->rcx>1` against `v4>10->rdx>2`) because `is_two_address` only
-# reorders `cons` and a TIE is what a reordering decides -- that pair is the whole
-# reason `ra0` and `ra1` are two rows and not one row printed twice. The rows are
-# in the ORACLE and in this file, and `ra2` is the second fixture that reaches the
-# code `ra0` cannot: it is the only one with a RANGE and an END, so `loops`, the
-# loop-interval append, `used_in_loop`, `sorted_uses`, `live_ins` and the
-# epilogue's `fill` are DEAD CODE on `ra0` and `ra1`.
 import Base
 import ./../../helpers.bend as H
 import ./../../uop/ops.bend as O
@@ -55,118 +14,13 @@ def ra_is_pseudo3(+op: O.Op) -> Bool:
   Bool.or(Bool.or(LT.lt_op_is(op, O.OpsAFTER{}), LT.lt_op_is(op, O.OpsBARRIER{})),
           LT.lt_op_is(op, O.OpsSTACK{}))
 
-# AND the rewrite reads the SAME test, so the table and the predicate cannot drift:
 # `regalloc.py:101`'s `if x.op in PSEUDO_OPS: return None` is `ra_is_pseudo` and
-# :23/:56's `continue` is `ra_is_pseudo` too -- three sites, one def.
 
 def ra_is_pseudo(+op: O.Op) -> Bool:
   Bool.or(ra_is_pseudo2(op), ra_is_pseudo3(op))
 
 
 # `regalloc.py:10-97` -- the context, the MAIN LOOP, the rewrite. ported.
-#
-# W5 A REGISTER IS A `U32`, and it is not a shape dodge.
-#
-# `Register` (renderer/isa/__init__.py:9-18) is a FROZEN DATACLASS of
-# `(name, index, _cons, size)`, so every `isinstance` / `in` / `!=` / `max` over
-# registers in this pass is EQUALITY over four fields and not identity. `cons` is
-# `self._cons or (self,)` (:16) and `__repr__` is `self.name` (:18). An intern
-# table turns that equality into `U32` equality, which is what `frozen=True`
-# already means, and it is why the ORACLE and the PORT compare the same thing: the
-# oracle's `Regs.ix(r)` is a list index and `Ra.nm(ra_uni(un, v))` reads that
-# list, so `ra<t>_vregs` prints positions both sides.
-#
-# `Register.size` is NOT CARRIED, and that is a measured omission rather than a
-# convenience: the only two places Python reads it are `replace(reg, size=v.size)`
-# in the rewrite (:106, :108, :111), and `str(Register)` is `self.name`, so a
-# changed size CANNOT move a printed row. A field nothing reads is a field that
-# silently always carries its fixture value.
-#
-# `u.tag` IS NOT THE ARENA'S TAG TUPLE. `ops.bend:900-900` types `TTuple` as a
-# list of UOP INDICES, because `ops.py:547` says a tag tuple holds UOps, and a
-# register is not a UOp -- putting register ids in `TTuple` would make `eq_tag`
-# compare registers as uop indices. So the pass reads a `RaUop` (`op`, `srcs`,
-# `defs`), which are the ONLY three of `u`'s attributes regalloc.py ever reads,
-# and `defs` being empty is `isinstance(u.tag, tuple)` being False on this
-# fixture: `rdef` returns `u.tag[0]` when the tag is a tuple and the tag itself
-# otherwise (isa:31), and every tag here is either None or a tuple of Registers.
-# The rest of this file uses `ops.bend`'s readers; THIS pass does not, and that
-# is the exception the header above names.
-#
-# THE FIVE-FIELD STATE. `spills`, `reals`, `insert_before`, `live` and `live_ins`
-# are five dicts Python mutates in place; there is no mutable store, so they are
-# fields of one `Data` record and every step threads it. `RaSt` also carries the
-# three CONSTANTS Python hangs off `self` -- `uops`, `ren` (`two_addr`) and the
-# live-range table -- so the record is `self` and not a bag of scratch.
-#
-#   lr  `live_range`      reals' vreg -> live range (:19)      BUILT by `ra_lr`
-#   lp  `loops`           range uop index -> last user         (:21)  BUILT by `ra_lr`
-#   sp  `spills`          vreg -> stack slot                   (:33)
-#   re  `reals`           uop index -> [v,r,v,r,...]           (:34)
-#   ib  `insert_before`   uop index -> [v,r,v,r,...]           (:35)
-#   lv  `live`            vreg -> real                         (:36)
-#   ns  `live_ins`        THE STACK of live-in maps            (:37)
-#   in  the prologue's `live_in`, one at a time               (:84)
-#
-# `live_ins` is a STACK (`append` at :90, `pop` at :96) and `List.append` is a
-# PREPEND, so the head is the most recent entry and `pop` is dropping the head.
-# Nesting therefore needs no reversal, which is why it is a list and not a table.
-#
-# `spills[v]` is a STACK SLOT and tinygrad's own `LinearContext.assign_spill_slot`
-# is `NotImplementedError` (isa:48), so there is no slot to store: the port keeps
-# a presence bit and derives the slot from the register's name, which is exactly
-# what the oracle's `FakeCtx` does (`"slot:" + r.name`) and what the header above
-# says it does.
-#
-# `lr[v][-1]` IS A MAX FOLD, NOT A LAST-ELEMENT READ. The live-range walk is
-# BACKWARD (`reversed(list(enumerate(uops)))`, :22) and each index goes in with
-# `insert(0, idx)` (:26), so `lr[v]` comes out ASCENDING and `lr[v][-1]` is the
-# largest index seen so far -- which is what `s <= lr[v][-1] < e` (:28) needs.
-# That also makes the loop-interval APPEND (:28) the one step that leaves `lr`
-# unsorted-if-you-look, and it appends a value LARGER than every element before
-# it (`s <= lr[v][-1] < e` with `e > lr[v][-1]`), so the list stays ascending and
-# `ra_dist`'s "next use at or after i" is a MIN over the tail, not a scan for the
-# first match. The `H.dedup_u32` in this file is a PREPEND and could not be
-# reused for `dedup(u.src)` without reversing `lr`.
-#
-# `alloc`'s KEY IS A U32 DISTANCE and `max` is FIRST-WINS (:43-44), so the fold
-# keeps the incumbent on a tie -- `U32.is_lt(incumbent, challenger)`. The first
-# candidate is kept by seeding the incumbent's distance with `len(uops) + 1`,
-# which is above every real key; seeding it with 0 would drop the first candidate
-# whenever its distance is 0, and a distance of 0 is a use at exactly `i`.
-# `ra0_a7` against `ra1_a7` is the row pair that pins the tie-break: they differ
-# (`v4>10->rcx>1` against `v4>10->rdx>2`) only because `is_two_address` reorders
-# `cons` (:72-74) and a reordering is invisible without a tie.
-#
-# `live.pop` (:45) is the ONLY deletion in the pass and an assoc list has none, so
-# it is a FILTER (`ra_del`). The RANGE prologue then walks `live.keys() |
-# spills.keys()` (:82), whose Python order is ADDRESS-DEPENDENT -- and is removed
-# by the sort at :83, whose key `(next use, lr[k][0], k.name, k.index)` is a TOTAL
-# order on this fixture because a name and an index together name a register
-# uniquely. So the union is built as a CONCATENATION and deduplicated AFTER the
-# sort (`ra_w.go`'s `pv`), which is where a set union's order-independence is
-# actually spent.
-#
-# the four-component sort key is not packed. `lt_key` packs `(rc, po)` into one
-# `U32` because both halves are small and bounded by a gated row; `sorted_uses`'s
-# key has a `String` in the third slot, so it is a FOUR-LEVEL comparator
-# (`su_le`) in the `helpers.bend` `ix_le` shape instead, and each level reads each
-# of its two arguments ONCE, which is all `List.sort`'s bare-parameter comparator
-# allows.
-#
-# `continue` AND `match`. A stage that must SKIP work that mutates the threaded
-# state cannot be a `Bool.pick` arm in the ARM position: `Bool.pick` evaluates
-# both arms, and a discarded `fill` is harmless only because this port is pure --
-# which is a style, not a guarantee. Every such guard here is a `match` on a BOOL
-# PARAMETER (`ra_lr.ps`, `ra_uses.ex`, `ra_w.step`, `ra_epi.ex`, `ra_use.hit`,
-# `ra_w.get`, `ra_alloc.done`, `ra_fill.slot`), which bend allows and which
-# evaluates one arm. Five drafted folds also had to be re-ordered so the SHRINKING
-# argument comes first in every self-call.
-# THE INTERN TABLE. `Regs` in the oracle is a growable LIST of `(name, index,
-# cons)` and an index into it, so it is a list here and not an assoc table: a
-# register's own intern index is its key. `Ru.nm` is `ra<t>_vregs`' name column
-# and the `Ru` record's `ix`/`cs` FIELDS are `Register.index` and
-# `Register.cons` -- the two fields the sort key at :83 reads.
 
 type Ru is Data:
   Ru{nm: String, ix: U32, cs: List<&2, U32>}
@@ -189,9 +43,6 @@ def ra_rnil() -> Ru:
 def ra_uni(+rs: List<&2, Ru>, k: U32) -> Ru:
   Maybe.default(&2, Ru, List.get(&2, Ru, rs, U32.to_nat(k)), ra_rnil())
 
-# ONE UOP. `op` is `u.op`, `ss` is `u.src` and `ds` is `u.tag` for a tag TUPLE.
-# `ds` empty is Python's `isinstance(u.tag, tuple)` being False, which `rdef`
-# reads as "not a Register".
 
 type RaUop is Data:
   RaUop{op: O.Op, ss: List<&2, U32>, ds: List<&2, U32>}
@@ -214,16 +65,11 @@ def ra_unil() -> RaUop:
 def ra_at(+xs: List<&2, RaUop>, i: U32) -> RaUop:
   Maybe.default(&2, RaUop, List.get(&2, RaUop, xs, U32.to_nat(i)), ra_unil())
 
-# `rdef` -- isa:29-31. `u.tag[0]` for a tag tuple and the tag itself otherwise,
-# and the `NOOP/AFTER/BITCAST` hop is unreachable here because those three ops
-# carry no defs in either fixture.
 def ra_rdef(ds: List<&2, U32>) -> U32:
   match ds:
     case Nil{}    : LT.u32_none()
     case d <> +t : d
 
-# THE HEAD, OR NONE. `uses[0]` at :73 is `None` when the uop has no srcs and
-# `None in cons` is False, so the None and the register case cannot share an arm.
 def hd0(xs: List<&2, U32>) -> U32:
   match xs:
     case Nil{}    : LT.u32_none()
@@ -237,8 +83,6 @@ def u32_in.go(+xs: List<&2, U32>, +k: U32) -> Bool:
 def u32_in(xs: List<&2, U32>, k: U32) -> Bool:
   u32_in.go(xs, k)
 
-# THE STATE. Ten fields, and `RaSt.ops` / `RaSt.un` / `RaSt.ta` are `self.uops`,
-# `self.ren` and `ren.is_two_address` -- constants Python hangs off the context.
 
 type RaSt is Data:
   RaSt{lr: LT.RaTb, lp: LT.RaTb, sp: LT.RaTb, re: LT.RaTb, ib: LT.RaTb, lv: LT.RaTb,
@@ -288,9 +132,6 @@ def RaSt.ta(s: RaSt) -> Bool:
   match s:
     case RaSt{lr, lp, sp, re, ib, lv, ns, in, ops, un, ta}: ta
 
-# the seven writers, one per field. There is no record-update syntax, so a
-# write spells all eleven fields; that is the price of no mutable store and it is
-# paid once per table instead of once per write site.
 def ra_st.lr(+s: RaSt, t: LT.RaTb) -> RaSt:
   RaSt{t, RaSt.lp(s), RaSt.sp(s), RaSt.re(s), RaSt.ib(s), RaSt.lv(s), RaSt.ns(s),
        RaSt.in(s), RaSt.ops(s), RaSt.un(s), RaSt.ta(s)}
@@ -327,13 +168,9 @@ def ra_st0(ops: List<&2, RaUop>, un: List<&2, Ru>, ta: Bool) -> RaSt:
   RaSt{LT.tb_new(), LT.tb_new(), LT.tb_new(), LT.tb_new(), LT.tb_new(), LT.tb_new(), Nil{}, LT.tb_new(),
        ops, un, ta}
 
-# `len(uops)` -- the `default` in `alloc`'s key (:44) AND `ra_alloc`'s incumbent
-# seed. A list length, so never `U32`'s maximum.
 def ra_nm(+s: RaSt) -> U32:
   U32.from_nat(List.length(&2, RaUop, RaSt.ops(s)))
 
-# THE ANSWER OF `alloc` AND `fill`: the register, and the state with `live`
-# popped. Two values out of one call, so one `Data` record.
 type Al is Data:
   Al{r: U32, st: RaSt}
 
@@ -346,26 +183,6 @@ def Al.st(+a: Al) -> RaSt:
     case Al{r, st}: st
 
 # THE LIVE-RANGE PASS -- regalloc.py:22-29. BACKWARD, and the fuel is the
-# countdown so it is the first parameter of the self-call.
-#
-# UPSTREAM'S COMMENT NAMES WHAT THE PASS IS FOR AND WHY IT IS BACKWARD:
-# "compute live ranges" (18). A live range is the INTERVAL of a virtual
-# register's uses, and it is computed by walking the uops BACKWARDS so that
-# when a uop is reached, every LATER use has already been seen -- which is
-# what lets the range's END be the last use rather than the first.
-#
-# AND THE `vdef` DOCSTRING IS THE ONE THAT SAYS WHY THE TABLE IS INDEXED BY
-# POSITION: "returns the uop that defines the virtual register" (11). So the
-# live range's FIRST index is the DEFINING uop and the rest are the uses, and
-# `vdef(v)` is `uops[live_range[v][0]]` -- the head of the range.
-# STEP 1, regalloc.py:26 -- `lr.setdefault(v, []).insert(0, idx)`. The prepend is
-# `tb_ins`' `pre` arm, and `u32_none()` is the "not a Register" filter: `rdef`
-# answered None for a CONST.
-# `Bool.pick` CHOOSES AN ARM and does not sequence one, so the filter is on the
-# TABLE and the walk is the call AROUND it. Written the other way round -- the
-# pick as the arm -- the arm that inserts also DISCARDS the rest of the list, and
-# the live range comes out with one index per uop and no more. That is what
-# `ra0_lr=v0>6:1 5 9` looked like before: v0 was the only src of uop 5.
 def ra_lr.d1.go(rest: List<&2, U32>, +i: U32, +t: LT.RaTb) -> LT.RaTb:
   match rest:
     case Nil{}   : t
@@ -373,14 +190,6 @@ def ra_lr.d1.go(rest: List<&2, U32>, +i: U32, +t: LT.RaTb) -> LT.RaTb:
                                                LT.tb_ins(True{}, t, v, 0, [i]), t))
 
 # STEP 2, regalloc.py:28 -- `lr[v].append(n)` where `n` is the max loop end over
-# the intervals CONTAINING `lr[v][-1]`. 0 is "no interval", which is Python's
-# `default=None` plus the truthiness of `n`; a loop end is never 0 because a
-# RANGE cannot be a src of uop 0.
-# `max((e for s,e in loops.items() if s <= lr[v][-1] < e), default=None)`. The
-# fold's own bound is `lo` and NOT the uop index: with `hi` where `lo` belongs the
-# test is `k <= lo < v` on the wrong pair and every loop whose end is above the
-# current uop index matches, so an interval end is appended to a live range that
-# does not contain it.
 def ra_hi.go(+es: List<&2, LT.RaEn>, +lo: U32, +best: U32) -> U32:
   match es:
     case Nil{}   : best
@@ -395,9 +204,6 @@ def tb_last(+t: LT.RaTb, k: U32) -> U32:
   Maybe.default(&2, U32, List.last(&2, U32, LT.tb_vs(t, k)), 0)
 
 # `tb_put` APPENDS its `vs` -- it is the pair-list primitive (regalloc.py:34-35
-# are `dict[int, dict[Register, Register]]`, one flat list per bucket) -- so
-# `lr[v].append(n)` is `tb_put(t, v, 0, [n])` and NOT `tb_put` of `old ++ [n]`,
-# which answers `old ++ old ++ [n]`.
 def ra_lr.d2.put(+t: LT.RaTb, +v: U32, n: U32) -> LT.RaTb:
   LT.tb_put(t, v, 0, [n])
 
@@ -415,10 +221,6 @@ def ra_lr.d2.go(+ds: List<&2, U32>, +i: U32, +t: LT.RaTb, +lp: LT.RaTb) -> LT.Ra
 def ra_lr.d2(+s: RaSt, +i: U32, +u: RaUop) -> RaSt:
   ra_st.lr(s, ra_lr.d2.go(RaUop.ds(u), i, RaSt.lr(s), RaSt.lp(s)))
 
-# `dedup(u.src)` (:25) DEDUPS THE UOPS and `rdef` runs afterwards, so two distinct
-# srcs carrying the same tag would still double-insert. Deduping the src list is
-# the faithful reading and the fixture's srcs are distinct, so the row cannot
-# tell the two apart.
 def ra_rdefs.go(rest: List<&2, U32>, +ops: List<&2, RaUop>, +acc: List<&2, U32>) -> List<&2, U32>:
   match rest:
     case Nil{}    : acc
@@ -429,8 +231,6 @@ def ra_rdefs(+ops: List<&2, RaUop>, ss: List<&2, U32>) -> List<&2, U32>:
   ra_rdefs.go(ss, ops, Nil{})
 
 # regalloc.py:29 -- `loops[idx] = max(j for j,x in enumerate(uops) if u in x.src)`.
-# a RANGE's own sources are not consulted, and `max` is over the whole list, so
-# the walk is ascending from 0 and the answer is the last hit.
 def ra_lastuse.go(+ops: List<&2, RaUop>, +i: U32, +k: U32, +best: U32) -> U32:
   match ops:
     case Nil{}    : best
@@ -444,7 +244,6 @@ def ra_lr.d1(+s: RaSt, +i: U32, +u: RaUop) -> RaSt:
   ra_st.lr(s, ra_lr.d1.go(List.append(&2, U32, RaUop.ds(u), ra_rdefs(RaSt.ops(s), RaUop.ss(u))),
                           i, RaSt.lr(s)))
 
-# THE THREE STEPS, IN PYTHON'S ORDER, each behind its own guard. `ra_lr.ps` is
 # `regalloc.py:23`'s `continue`, and `ra_lr.lp` is :29.
 def ra_lr.ps(ps: Bool, s: RaSt, +i: U32, +u: RaUop) -> RaSt:
   match ps:
@@ -466,10 +265,6 @@ def ra_lr.go(rest: List<&2, RaUop>, +i: U32, s: RaSt) -> RaSt:
     case u <> +r : ra_lr.go(r, U32.sub(i, 1), ra_lr.st(s, i, u))
 
 # `alloc` -- regalloc.py:39-45. pick the register with the furthest next use,
-# FREE FIRST, `cons` ORDER BREAKING TIES.
-# `next((j-i for j in ([] if vreg is None else lr[vreg]) if j >= i), len(uops))`
-# -- the `[]` arm is `lr[None]` answering empty, which `tb_vs` does for free
-# because `u32_none()` is not a key.
 def ra_dist.min(+dj: U32, +d: U32) -> U32:
   Bool.pick(U32, U32.is_lt(dj, d), dj, d)
 
@@ -486,8 +281,6 @@ def ra_dist.go(+ls: List<&2, U32>, +i: U32, +d: U32) -> U32:
 def ra_dist(ls: List<&2, U32>, i: U32, d: U32) -> U32:
   ra_dist.go(ls, i, d)
 
-# `live_inv = {v:k for k,v in live.items()}` -- the INVERSE, so a walk of `live`
-# answering `None` off the end.
 def ra_linv.go(+es: List<&2, LT.RaEn>, +r: U32) -> U32:
   match es:
     case Nil{}   : LT.u32_none()
@@ -496,21 +289,6 @@ def ra_linv.go(+es: List<&2, LT.RaEn>, +r: U32) -> U32:
 def ra_linv(+es: List<&2, LT.RaEn>, r: U32) -> U32:
   ra_linv.go(es, r)
 
-# THE `max(...)` FOLD'S INCUMBENT. `RaBd{d, r, v}` is the `(r, live_inv.get(r))`
-# pair of :43 with its key, and `ra_alloc.keep` is first-wins on a tie.
-#
-# UPSTREAM'S COMMENT IS THE REGISTER-CHOICE HEURISTIC AND IT IS TWO CLAUSES:
-# "allocate the best register. Registers not in live or not used again are free
-# and have priority, otherwise pick the one with the furthest next use. Regs that
-# appear first in cons have priority in case of a tie" (40-41).
-#
-# So there are THREE rules, in order:
-#   1. a register that is NOT LIVE, or that is live but NEVER USED AGAIN, is
-#      FREE and wins outright -- its distance to the next use is `len(uops)`,
-#      which is the largest possible, so it wins the `max`.
-#
-# AND UPSTREAM'S SECTION HEADING IS "allocate registers" (31) -- the whole
-# section is the allocation, and the five dicts under it are its state.
 type RaBd is Data:
   RaBd{d: U32, r: U32, v: U32, f: Bool}
 
@@ -526,12 +304,6 @@ def RaBd.v(b: RaBd) -> U32:
   match b:
     case RaBd{d, r, v, f}: v
 
-# `f` IS "this is the seed". It is a FIELD and not `d`'s value because a real
-# candidate whose register is FREE also has `v == none`, and `alloc`'s first
-# candidate has to win outright -- `max` starts from the first element -- while
-# every later tie must LOSE. A distance seed cannot express that: the keys are
-# 0..len(uops) and the seed must be beaten by the first candidate AND lose a tie,
-# so the first candidate needs a flag of its own.
 def RaBd.f(b: RaBd) -> Bool:
   match b:
     case RaBd{d, r, v, f}: f
@@ -539,8 +311,6 @@ def RaBd.f(b: RaBd) -> Bool:
 def ra_key(+lv: LT.RaTb, +lr: LT.RaTb, +r: U32, i: U32, +nmx: U32) -> RaBd:
   RaBd{ra_dist(LT.tb_vs(lr, ra_linv(LT.RaTb.es(lv), r)), i, nmx), r, ra_linv(LT.RaTb.es(lv), r), False{}}
 
-# FIRST-WINS. `Bool.pick` answers `b` when the challenger is STRICTLY further out,
-# and `f` makes the first candidate take the empty fold.
 def ra_alloc.keep(better: Bool, a: RaBd, b: RaBd) -> RaBd:
   Bool.pick(RaBd, better, b, a)
 
@@ -576,8 +346,6 @@ def ra_alloc(+cs: List<&2, U32>, +s: RaSt, +i: U32) -> Al:
   ra_alloc.of(cs, s, i, ra_alloc.go2(cs, s, i, RaBd{0, 0, LT.u32_none(), True{}}))
 
 # `fill` -- regalloc.py:48-53. assign a spill slot, allocate, record the fill.
-# `cons=None` IS THE CALLER PASSING `v.cons`, which is what the two call sites
-# do (:62 and :88 versus :97's `(r,)`).
 
 def ra_fill.slot(hit: Bool, +s: RaSt, +v: U32) -> RaSt:
   Bool.pick(RaSt, hit, s, ra_st.sp(s, LT.tb_put(RaSt.sp(s), v, 1, Nil{})))
@@ -589,18 +357,9 @@ def ra_fill.put(+a: Al, +i: U32, +v: U32) -> Al:
 def ra_fill.of(+cs: List<&2, U32>, +s: RaSt, +i: U32, v: U32) -> Al:
   ra_fill.put(ra_alloc(cs, s, i), i, v)
 
-# W5b: `live` MUST BE ASKED WHETHER A KEY IS THERE and not whether its value is
-# non-zero. `tb_get` answers 0 for a missing key -- the file's `None` convention,
-# which is right for an arena whose index 0 is the bottom node and WRONG here,
-# because rax is interned at 0. Asking "is 0 the answer" makes every vreg that
-# holds rax look unloaded, so every use refills it: `ra0_a5` answers rbx against
-# the oracle's rax and `ra0_a7` refills both of its uses.
 def ra_fill(cs: List<&2, U32>, +s: RaSt, i: U32, +v: U32) -> Al:
   ra_fill.of(cs, ra_fill.slot(U32.is_ne(LT.tb_get(RaSt.sp(s), v), 0), s, v), i, v)
 
-# THE STACK SLOT. `assign_spill_slot` is the oracle's `"slot:" + r.name` and the
-# port derives the same string, so `ra<t>_spills` prints a value neither side
-# stores.
 def ra_slot(+un: List<&2, Ru>, v: U32) -> String:
   String.concat(["slot:", Ru.nm(ra_uni(un, v))])
 
@@ -608,16 +367,6 @@ def ra_cons(+un: List<&2, Ru>, v: U32) -> List<&2, U32>:
   Ra.cs(ra_uni(un, v))
 
 # THE MAIN LOOP -- regalloc.py:55-97.
-#
-# UPSTREAM'S COMMENT ON `fill` SAYS WHAT IT DOES IN THREE CLAUSES AND THE
-# THIRD IS THE ONE THAT IS EASY TO MISS: "assign register to spilled virtual
-# and record load to be emitted before current uop, also assign it a stack slot"
-# (46). So a SPILL is not one thing -- it is THREE: a real register is chosen
-# for the virtual, a LOAD is recorded to be emitted BEFORE the current uop,
-# and a STACK SLOT is assigned. The load is what makes the spill work and the
-# slot is what the load reads from.
-#
-# `self.reals.setdefault(i, {})[v] = live[v]` -- :63 and :77, ONE def.
 def ra_set(+s: RaSt, i: U32, v: U32, r: U32) -> RaSt:
   ra_st.re(s, LT.tb_pset(RaSt.re(s), i, v, r))
 
@@ -625,17 +374,9 @@ def ra_set(+s: RaSt, i: U32, v: U32, r: U32) -> RaSt:
 def ra_lv(+s: RaSt, +v: U32, +r: U32) -> RaSt:
   ra_st.lv(s, LT.tb_put(RaSt.lv(s), v, r, Nil{}))
 
-# :76-77 IN ONE DEF: `live[v] = alloc(...)` AND `reals[i][v] = live[v]`. :62-63 is
-# the same pair after a `fill`, so both sites call this.
 def ra_put(+a: Al, i: U32, +v: U32) -> RaSt:
   ra_set(ra_lv(Al.st(a), v, Al.r(a)), i, v, Al.r(a))
 
-# THE USES -- :58-63. `live.get(rdef(s))` (:73) is None when the src is not a
-# Register OR the vreg is not live, and both collapse into "the table says 0".
-#
-# UPSTREAM'S SECTION HEADING IS "allocate uses" (56) and it is the FIRST half
-# of the per-uop work: a uop's READS must be in registers before it runs, so
-# every read that is not already live is FILLED here.
 def ra_lg(+lv: LT.RaTb, +v: U32) -> U32:
   Bool.pick(U32, Bool.not(LT.tb_has(lv, v)), LT.u32_none(), LT.tb_get(lv, v))
 
@@ -647,10 +388,6 @@ def ra_use.hit(hit: Bool, +s: RaSt, +i: U32, +v: U32) -> RaSt:
     case True{} : ra_use.put(ra_fill(ra_cons(RaSt.un(s), v), s, i, v), i, v)
     case False{}: ra_set(s, i, v, LT.tb_get(RaSt.lv(s), v))
 
-# `if not isinstance(v := rdef(s), Register): continue` -- :61. A src with no
-# defs is NOT a vreg and the whole use is skipped; without this guard `live` is
-# handed a `u32_none()` KEY, every program point grows a spill, and `ra_slot`
-# prints the empty register's name.
 def ra_use.got(isreg: Bool, hit: Bool, +s: RaSt, +i: U32, +v: U32) -> RaSt:
   match isreg:
     case True{} : ra_use.hit(hit, s, i, v)
@@ -664,19 +401,11 @@ def ra_uses.go(rest: List<&2, U32>, +i: U32, +s: RaSt, +ops: List<&2, RaUop>) ->
     case Nil{}    : s
     case j <> +r  : ra_uses.go(r, i, ra_use(s, i, ra_rdef(RaUop.ds(ra_at(ops, j)))), ops)
 
-# `if u.op in (Ops.END, Ops.BACKEDGE): continue` -- :60. It skips the whole uses
-# stage, which is why it is a guard on the stage and not on one src.
 def ra_uses.ex(ex: Bool, +s: RaSt, +i: U32, ss: List<&2, U32>, +ops: List<&2, RaUop>) -> RaSt:
   match ex:
     case True{} : s
     case False{}: ra_uses.go(ss, i, s, ops)
 
-# THE DEFS -- :66-77. `alloc(cons, i+1 if u.op is not Ops.RANGE else i)` (:76)
-# is `ra_k`, and it is the ONE place the two differ.
-#
-# UPSTREAM'S SECTION HEADING IS "allocate defs" (62), and it is the SECOND half
-# of the per-uop work: a uop's WRITES must be in registers too, and a def that
-# is not yet live has to be allocated a register of its own.
 def ra_k(op: O.Op, +i: U32) -> U32:
   Bool.pick(U32, LT.lt_is_range(op), i, U32.add(i, 1))
 
@@ -686,16 +415,6 @@ def ra_def.put(+a: Al, i: U32, v: U32) -> RaSt:
 def ra_def(cs: List<&2, U32>, +s: RaSt, +i: U32, +op: O.Op, v: U32) -> RaSt:
   ra_def.put(ra_alloc(cs, s, ra_k(op, i)), i, v)
 
-# THE TWO-ADDRESS REORDER -- :72-74. `uses[0]` goes first so it wins a tie, and
-# the rest of `cons` follows with every register `uses` holds removed -- so a
-# register reused from TWO srcs is not offered twice.
-#
-# UPSTREAM'S COMMENT SAYS WHY THE REORDER EXISTS AND WHY IT IS ONLY FOR THE
-# FIRST SRC: "two address instructions (src is reused by def) can only coalesce
-# reused src. reused src goes first to get priority in case of a tiebreak"
-# (67-68). So on a TWO-ADDRESS instruction the destination IS the source, and
-# the register that already holds the reused src is the only one the
-# instruction can use for the def -- it cannot be coalesced with anything else.
 def ra_tw.go(+us: List<&2, U32>, cs: List<&2, U32>, +pre: List<&2, U32>) -> List<&2, U32>:
   match cs:
     case Nil{}    : pre
@@ -716,8 +435,6 @@ def ra_uses_tw.go(rest: List<&2, U32>, +lv: LT.RaTb, +ops: List<&2, RaUop>, +acc
 def ra_uses_tw(+lv: LT.RaTb, +ops: List<&2, RaUop>, ss: List<&2, U32>) -> List<&2, U32>:
   ra_uses_tw.go(ss, lv, ops, Nil{})
 
-# `cons` for one def, and it is the ONLY place `is_two_address` is consulted:
-# `j == 0` is `ra_defs.hd`'s head arm and the tail is plain `v.cons`.
 def ra_cons2(+s: RaSt, +ss: List<&2, U32>, +v: U32) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, RaSt.ta(s),
             ra_tw(ra_uses_tw(RaSt.lv(s), RaSt.ops(s), ss), ra_cons(RaSt.un(s), v)),
@@ -736,21 +453,6 @@ def ra_defs.hd(rest: List<&2, U32>, +s: RaSt, +i: U32, +op: O.Op, +ss: List<&2, 
 def ra_defs(+s: RaSt, +i: U32, +op: O.Op, +ss: List<&2, U32>, ds: List<&2, U32>) -> RaSt:
   ra_defs.hd(ds, s, i, op, ss, RaSt.un(s))
 
-# THE LOOP PROLOGUE -- :80-90. Move into registers the vars used in the loop,
-# sorted by next use, skipping any var whose constraints are already spoken for.
-#
-# UPSTREAM'S COMMENT IS THE REASON THE PROLOGUE EXISTS AT ALL: "loop
-# prologue, avoid loading inside the loop" (75). So a variable that is live
-# ACROSS a loop is loaded ONCE before the loop rather than on every iteration
-# -- the loop body must not contain a spill reload, because the reload would
-# be inside the hot path.
-#
-# AND THE PROLOGUE'S OWN COMMENT SAYS WHAT IS MOVED AND IN WHAT ORDER: "we move
-# to registers vars used in the loop sorted by next use, vars not used in the
-# loop will not be reloaded in the epilogue" (77). So the SORT is by NEXT USE
-# -- the var needed soonest is given a register first, so the ones that fit
-# are the ones needed soonest. And a var NOT used in the loop is not moved, so
-# the epilogue does not have to reload it.
 def ra_inloop.go(+ls: List<&2, U32>, +i: U32, +e: U32, +acc: Bool) -> Bool:
   match ls:
     case Nil{}    : acc
@@ -767,15 +469,9 @@ def ra_used.go(es: List<&2, LT.RaEn>, +i: U32, +e: U32, +lr: LT.RaTb, +acc: List
                      Bool.pick(List<&2, U32>, ra_inloop(LT.tb_vs(lr, LT.RaEn.k(en)), i, e),
                                List.append(&2, U32, acc, [LT.RaEn.k(en)]), acc))
 
-# `live.keys() | spills.keys()` -- a SET UNION whose order is address-dependent
-# and which the sort at :83 then makes irrelevant, so it is a CONCATENATION and
-# the duplicate is dropped after the sort instead.
 def ra_used(+lv: LT.RaTb, +sp: LT.RaTb, +i: U32, +lr: LT.RaTb, +e: U32) -> List<&2, U32>:
   ra_used.go(List.append(&2, LT.RaEn, LT.RaTb.es(lv), LT.RaTb.es(sp)), i, e, lr, Nil{})
 
-# THE SORT ELEMENT, the four components of :83 and the virtual they are about.
-# `d` is the next-use distance, `f` is `lr[k][0]`, `n` is `k.name`, `x` is
-# `k.index`.
 type Su is Data:
   Su{d: U32, f: U32, n: String, x: U32, v: U32}
 
@@ -799,11 +495,6 @@ def Su.v(s: Su) -> U32:
   match s:
     case Su{d, f, n, x, v}: v
 
-# THE FOUR-LEVEL COMPARATOR, `helpers.bend`'s `ix_le` shape: `List.sort`'s
-# comparator has BARE parameters, so each level may read each of its two
-# arguments once, and `+` on a binder is exactly that permission. Python's `next`
-# has NO default at :83 and this passes 0; it never fires because `lr[k][0]` is
-# the definition index and a def's own index is `<= i`.
 def su_le.n1(eq: Bool, rest: Bool) -> Bool:
   match eq:
     case True{} : rest
@@ -832,25 +523,11 @@ def ra_srt.go(vs: List<&2, U32>, +i: U32, +lr: LT.RaTb, +un: List<&2, Ru>, +acc:
 def ra_srt(+vs: List<&2, U32>, +i: U32, +lr: LT.RaTb, +un: List<&2, Ru>) -> List<&2, Su>:
   List.sort(Su, su_le, ra_srt.go(vs, i, lr, un, Nil{}))
 
-# `set(v.cons).issubset(live_in.values())` -- :87. Every CONSTRAINT is already
-# taken, so there is no space for this var and it is skipped.
-#
-# UPSTREAM'S COMMENT IS THE REFUSAL AND ITS REASON: "if all the possible
-# registers are already in live_in there's no space for this var" (82). So the
-# prologue does NOT insist: a var whose every candidate register is already
-# held by another prologue var is simply not moved, and it will be spilled
-# inside the loop instead. The check is a SUBSET test over the var's
-# CONSTRAINT LIST, so it is about REGISTERS and not about vars.
 def ra_invals(+es: List<&2, LT.RaEn>, +r: U32) -> Bool:
   match es:
     case Nil{}   : False{}
     case e <> +t : Bool.pick(Bool, U32.is_eq(LT.RaEn.v(e), r), True{}, ra_invals(t, r))
 
-# `set(v.cons).issubset(live_in.values())` -- :87. EVERY constraint must be
-# spoken for, so this is an AND and not "absorb once true": `Bool.pick(acc,
-# True{}, ...)` answers True for the rest of the list after the first constraint
-# matches, an EMPTY `live_in` then blocks the FIRST var, and `live_ins` comes out
-# empty for the epilogue to pop -- which is `ra2_before=` with no entry at all.
 def ra_blk.go(cs: List<&2, U32>, +es: List<&2, LT.RaEn>, acc: Bool) -> Bool:
   match cs:
     case Nil{}    : acc
@@ -859,9 +536,6 @@ def ra_blk.go(cs: List<&2, U32>, +es: List<&2, LT.RaEn>, acc: Bool) -> Bool:
 def ra_blk(+li: LT.RaTb, cs: List<&2, U32>) -> Bool:
   ra_blk.go(cs, LT.RaTb.es(li), True{})
 
-# :88-89 IS TWO WRITES TO TWO TABLES -- `live[v] = fill(v, i)` and then
-# `live_in[v] = live[v]` -- which is why `in` is a field of the state and not a local:
-# one step, two tables, and a def per write.
 def ra_in(+s: RaSt, +v: U32, +r: U32) -> RaSt:
   ra_st.in(s, LT.tb_put(RaSt.in(s), v, r, Nil{}))
 
@@ -881,15 +555,6 @@ def ra_w.step(skip: Bool, +e: Su, +s: RaSt, +i: U32) -> RaSt:
     case True{} : s
     case False{}: ra_w.get(U32.is_ne(LT.tb_get(RaSt.lv(s), Su.v(e)), LT.u32_none()), s, i, Su.v(e))
 
-# the dedup-after-sort, and why it is a `Bool.pick` and not a guard. `pv` is the
-# previous element's virtual and starts at `u32_none()`, which no interned register
-# is, so the first element is never dropped and the union's duplicates -- and only
-# its duplicates -- are. The skip needs BOTH `dup` and `ra_blk` and it must skip a
-# `fill`, so it wants a `match` on a Bool parameter like every other guard here --
-# but both arms RECURSE, and bend refuses the mutual recursion a guard def plus one
-# walk would be. So the two arms are one `Bool.pick`, which is sound HERE and only
-# here: `Bool.pick` evaluates both arms, but the discarded arm (`ra_w.do`) does NOT
-# recurse, so the wasted work is a constant per element and the walk stays linear.
 def ra_w.do(+e: Su, +s: RaSt, +i: U32) -> RaSt:
   ra_w.get(Bool.not(LT.tb_has(RaSt.lv(s), Su.v(e))), s, i, Su.v(e))
 
@@ -917,29 +582,6 @@ def ra_pro.rn(rng: Bool, +s: RaSt, +i: U32) -> RaSt:
     case True{} : ra_pro.of(s, i)
     case False{}: s
 
-# THE LOOP EPILOGUE -- :93-97. Reload what was live at loop entry, into the
-# register it was in, and only where it is not already there. `live_ins.pop()`
-# is the head, because the stack was pushed with a prepend.
-#
-# UPSTREAM'S COMMENT SAYS WHERE THE EPILOGUE GOES, AND IT IS NOT AT THE END OF
-# THE LOOP BUT AT ITS LAST READER: "loop epilogue at the loop's last reader,
-# reload registers that were live at loop entry" (88). So the reload is
-# emitted at the point in the program where the loop's last reader is -- not
-# after the loop -- because a value that is dead after the loop needs no
-# reload at all, and one that is live after it needs the reload as early as
-# the hardware allows.
-#
-# AND UPSTREAM'S TWO TODOs ARE THE IMPROVEMENTS THIS PASS DOES NOT MAKE:
-# "TODO: if a uop is in a different reg in live out vs live in move between
-# registers instead of loading" (90) and "TODO: don't reload if first use in
-# loop is a load" (91). Both are OPTIMISATIONS of the reload, not corrections:
-#
-# AND THE LAST LINE IS A CORRECTNESS FIX, NOT AN OPTIMISATION: "a spilled var
-# that only got a register inside the loop must be forced to reload from spill
-# slot" (95). A var that was spilled OUTSIDE the loop and only got a register
-# INSIDE it is not live at loop entry -- so the epilogue has no entry for it --
-# and it must be forced back to its stack slot rather than left holding the
-# register it happened to get inside the loop.
 def ra_head(+ns: List<&2, LT.RaTb>) -> LT.RaTb:
   Maybe.default(&2, LT.RaTb, List.head(&2, LT.RaTb, ns), LT.tb_new())
 
@@ -972,9 +614,6 @@ def ra_epi.ex(ex: Bool, +s: RaSt, +i: U32) -> RaSt:
     case True{} : ra_epi.of(s, i)
     case False{}: s
 
-# THE STEP, and the nesting ORDER IS PYTHON'S: uses, defs, prologue, epilogue.
-# Bend evaluates arguments before the callee branches, so the FIRST stage is the
-# innermost call.
 def ra_step(+s: RaSt, +i: U32, +u: RaUop) -> RaSt:
   ra_epi.ex(LT.lt_is_exit(RaUop.op(u)),
            ra_pro.rn(LT.lt_is_range(RaUop.op(u)),
@@ -988,25 +627,12 @@ def ra_run.go(rest: List<&2, RaUop>, +s: RaSt, +i: U32) -> RaSt:
     case u <> +r : ra_run.go(r, ra_step(s, i, u), U32.add(i, 1))
 
 # regalloc.py:13-97 -- THE WHOLE CONSTRUCTOR. The live ranges are built first,
-# because `alloc`'s key and the prologue's sort both read them.
 def ra_run.of(+s: RaSt, +ops: List<&2, RaUop>) -> RaSt:
   ra_run.go(ops, ra_lr.go(List.reverse(&2, RaUop, ops), U32.sub(ra_nm(s), 1), s), 0)
 
 def ra_run(+ops: List<&2, RaUop>, un: List<&2, Ru>, ta: Bool) -> RaSt:
   ra_run.of(ra_st0(ops, un, ta), ops)
 
-# THE FIXTURES. `Regs` and the two `plan`s of the oracle, one entry per register
-# and one per uop, in the order the oracle interns them -- so `ra<t>_vregs` is a
-# row about the INTERN TABLE and not about the algorithm, and the register ids a
-# uop's `defs` carry are checked by `ra<t>_lr` and `ra<t>_a<i>` instead.
-#
-# `ra0` and `ra1` are the same uop list with `is_two_address` False and True, and
-# that pair is the whole reason `is_two_address` is worth porting: it only
-# REORDERS `cons` (:72-74), which is invisible without a tie, and `ra0_a7`
-# (`v4>10->rcx>1`) against `ra1_a7` (`v4>10->rdx>2`) is the tie.
-# `ra2` is the second fixture: it is the only one with a RANGE and an END, so
-# `loops`, the interval append, `used_in_loop`, `sorted_uses`, `live_ins` and the
-# epilogue's `fill` are DEAD CODE on `ra0`.
 
 def ra_un0() -> List<&2, Ru>:
   [Ru{"rax", 0, [0]}, Ru{"rcx", 1, [1]}, Ru{"rdx", 2, [2]}, Ru{"rsi", 3, [3]},
@@ -1032,17 +658,6 @@ def ra_ops2() -> List<&2, RaUop>:
    RaUop{O.OpsEND{}, [4, 3], Nil{}}]
 
 # `regalloc_rewrite` -- regalloc.py:99-114, and what the rows can see.
-#
-# The oracle prints `r[1]` and NOT `r[0]`: `r = (nx, before + [nx] + after)`. So
-# the row is `before ++ [nx] ++ after` and `nsrc` -- the whole first half of the
-# function, the `:105-107` fill-per-spilled-src half -- IS INVISIBLE, because
-# `nx`'s srcs live in `r[0]`. `rw_src` is ported anyway and this is its wall: a
-# bug in the src rewrite cannot move a row, and the rows that CAN move are the
-# `insert_before` fills and the tag spills. The tag rewrite (:108) is invisible
-# for the same reason -- a register NAME survives `replace(reg, size=v.size)`
-# unchanged -- and so is `vdef` (:106, :111), which the oracle's renderer reads and
-# discards. Three of the rewrite's four halves are ungated and that is a
-# measurement, not an omission.
 
 type Em is Data:
   Em{op: O.Op, ag: String}
@@ -1068,17 +683,6 @@ def rw_spillarg(slot: String) -> String:
 def ra_reg(+un: List<&2, Ru>, r: U32) -> String:
   Ru.nm(ra_uni(un, r))
 
-# THE REWRITTEN SOURCES. `i in reals and (v:=rdef(uops[i].src[j])) in spills`
-# (:105) -- `reals` is keyed by uop index, so a uop with no `reals` entry has no
-# rewritten src at all.
-#
-# UPSTREAM'S COMMENT ON THAT LINE IS A TRAP THAT THE PORT HAS TO AVOID:
-# "v here is the virtual defined by the original s as s is the rewritten
-# version" (106). So `s` in the rewritten src list is the NEW node, and the
-# virtual register it refers to is looked up from the ORIGINAL uop -- not from
-# the rewritten one. The `reals` table is keyed by uop INDEX, and the src
-# index `j` selects the ORIGINAL src, so the port's `rw_vreg` reads
-# `RaSt.ops(s)` -- the ORIGINAL uops list -- and not the rewritten srcs.
 def rw_vreg(+s: RaSt, i: U32, +u: RaUop, j: U32) -> U32:
   ra_rdef(RaUop.ds(ra_at(RaSt.ops(s), j)))
 
@@ -1099,16 +703,6 @@ def rw_nsrc(+s: RaSt, +i: U32, +u: RaUop, rest: List<&2, U32>) -> List<&2, Em>:
     case Nil{}   : Nil{}
     case j <> +r : List.append(&2, Em, rw_nsrc(s, i, u, r), [rw_src(s, i, u, j)])
 
-# THE FILLS TO INSERT BEFORE -- :111, over `insert_before[i]`'s pair list.
-#
-# UPSTREAM'S COMMENT ON THE SPILLED-SRC REWRITE IS A CASE THE PORT'S `rw_src`
-# DOES NOT DISTINGUISH: "an AFTER-wrapped value (e.g. a RANGE bound) keeps its
-# ordering deps around the fill" (111). So when the src is an AFTER -- a
-# RANGE's bound, which carries the control-flow edge -- the FILL is inserted
-# INSIDE the AFTER, keeping the AFTER's own ordering dependency around it. A
-# fill outside the AFTER would drop the ordering. The port's `rw_src` answers
-# the FILL-SPILL pair without the AFTER case, so this is a LIMITATION OF THE
-# PORT'S ANSWER and it is recorded here rather than pretended away.
 def rw_bef.go(+s: RaSt, +i: U32, rest: List<&2, U32>, +acc: List<&2, Em>) -> List<&2, Em>:
   match rest:
     case Nil{}         : acc
@@ -1144,8 +738,6 @@ def rw_items(+s: RaSt, +i: U32, +u: RaUop) -> List<&2, Em>:
   List.append(&2, Em, List.append(&2, Em, rw_before(s, i), [Em{RaUop.op(u), ""}]),
               rw_after(s, u))
 
-# `if x.op in PSEUDO_OPS: return None` -- :101, and `-` is the row's spelling of
-# None. It is the SAME `ra_is_pseudo` the main loop's `continue` reads.
 def rw_one(ps: Bool, +s: RaSt, +i: U32, +u: RaUop) -> String:
   Bool.pick(String, ps, "-",
             String.concat([O.Ops.name.of(RaUop.op(u)), "->",
@@ -1160,10 +752,6 @@ def rw_none.go(rest: List<&2, RaUop>, +i: U32, +s: RaSt, +acc: List<&2, String>)
 def rw_none(+s: RaSt) -> String:
   String.join(rw_none.go(RaSt.ops(s), 0, s, Nil{}), " ")
 
-# the rows. per-uop and ordered: `ra<t>_a<i>` is one row per program point
-# carrying every virtual register live there and the REAL register each landed
-# on, so a wrong assignment has the right COUNT and the wrong GRAPH and only an
-# index or a name can see it.
 
 def ra0() -> RaSt:
   ra_run(ra_ops0(), ra_un0(), False{})
@@ -1174,4 +762,3 @@ def ra1() -> RaSt:
 def ra2() -> RaSt:
   ra_run(ra_ops2(), ra_un2(), False{})
 
-# THE TABLE IS IN `.agents/slop/tables/codegen-late-regalloc-1449.md` -- THE MUTATION TABLE, MEASURED. One entry per ported rule: the rule is broken on

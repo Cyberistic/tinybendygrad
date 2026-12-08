@@ -1,20 +1,3 @@
-# ops.bend -- tinygrad/uop/ops.py.
-# THIS FILE IS THE GATE. .agents/TODO.md: "if the arena does not work here, the
-#   A UOp is a U32 index into an append-only `List<Node>`, threaded through
-# WHY AN INDEX AND NOT A TREE. tinygrad hash-conses UOps in
-# WHAT THE ARENA COST. This is the list a reviewer should check first.
-#   1. NO GLOBAL STATE. `Array<T>` masks its index (`Array.get` computes
-# WHERE DEFS WERE REORDERED, and why. Bend has no forward references: a def may
-# NOT PORTED, one line each, with the reason. The block at the bottom is the
-# `./../dtype.bend` IS NOT IMPORTED, and that is worth a line. The gate says
-# THE REBASE DEPENDENCY LIST -- what `78d482262` needs from the OTHER files.
-# `78d482262` ("range AxisType is first / delete REDUCE/UNROLL") is 53 files and
-# 16 of the 53 are under `tinygrad/`; one is this one. Of the other 15, ELEVEN read
-#   #  file                     needs from ops.py                        lines
-# `tinygrad/uop/__init__.py` (`Ops`, `GroupOp`) is NOT among the 53 at all, so
-# three things the list says that a diff would not.
-#   * `uop/spec.py`'s RANGE-arg predicate MOVED with the flip. Pin:
-# THE REVERSE LIST -- who needs THIS file -- is the one that is not obvious, and
 
 import Base
 import ./../helpers.bend as H
@@ -25,16 +8,12 @@ type Op is Data:
   OpsSPECIAL{}
   OpsBUFFER{}
   OpsALLOC{}
-  # EXTERN is storage from outside an exported function, and it carries a ParamArg
   # exactly like BUFFER/ALLOC/PARAM/REFPARAM (`uir.py:47`). It replaces the old
-  # CUSTOM/CUSTOMI pair, which `Ops.CUSTOM`/`Ops.CUSTOMI` used to spell.
   OpsEXTERN{}
   OpsNOOP{}
   OpsREWRITE_ERROR{}
   OpsPARAM{}
   # REFERENCE A PARAM -- upstream `codegen/__init__.py:426` builds one when a param's addrspace is not ALU,
-  # and every generic predicate that lists PARAM lists it too (`uop/__init__.py:114`'s `Defines`,
-  # `ops.py:169`, `ops.py:350`, `ops.py:873`, `render.py:40`).
   OpsREFPARAM{}
   OpsCALL{}
   OpsPROGRAM{}
@@ -260,8 +239,6 @@ def Ops.value(op: Op) -> U32:
     case OpsREDUCE{}: 72
     case OpsALLREDUCE{}: 73
     case OpsPYLITERAL{}: 74
-# TRANSCRIPTION ROTTS: MEASURED, THE PORT'S `associative` WAS MISSING `XOR` AND
-# WRITTEN AS THE UNION THEY ARE AND NOT AS A FOURTH TABLE, SO A DERIVED SET
 
 def GroupOp.unary(op: Op) -> Bool:
   match op:
@@ -470,8 +447,6 @@ def axis_colors(a: AxisType) -> String:
     case _: "!KeyError"
 
 # `axis_to_pos` IS GONE. ops.py:57 at the pin, deleted by 78d482262 and replaced by
-# range_start -- ops.py:56. `range_start[self.op]` is a slice offset, so it is a
-# DEAD CLAIM, MEASURED. This `U32` ladder has NO CALLER in the port -- `ended_ranges` is
 def range_start(op: Op) -> U32:
   match op:
     case OpsSTAGE{}: 1
@@ -522,7 +497,6 @@ type Img is Data:
   Img{h: U32, w: U32}
 
 # ParamArg -- tinygrad/uop/ops.py:22
-#     ...]|None` (`uop/ops.py:34`) and `device.py:29`'s table is string-keyed. See
 
 type ParamArg is Data:
   ParamArg{slot: U32, dtype: S.Dt,
@@ -588,22 +562,6 @@ def OPT.arg(x: OPT) -> OPTARG:
     case OPT{op, axis, arg}: arg
 
 # The three arg payloads, moved UP from ops.py:1339-1404.
-# KernelInfo -- ops.py:1297. SEVEN fields, upstream HEAD's seven, in upstream's order:
-# `kernel` (ops.py:1304) is "launched by the runtime, not called from another kernel" --
-# its only writer is `codegen/__init__.py:410`'s `lower_call` (`kernel=False` for a body
-# DEDUPED INTO A FUNCTION) and its only reader is `:492`'s
-# `if renderer.packed_args and full_sink.arg.kernel`, which skips `pack_args` for such a
-# function because its args arrive in the caller's packed struct. BOTH ARE WALLS in this
-# port (codegen/kernel.bend items 35 and 42), so no ported site writes `False` or reads
-# it; the field is carried so `eq_kernelinfo` and `repr` agree with upstream, and every
-# value this port builds is `True`.
-# upstream's own `ops.py:26` imports it under `TYPE_CHECKING` and Bend REFUSES
-# because `do_estimates` -- upstream's only writer, `codegen/__init__.py:446` --
-# upstream's only writer is `runtime/support/hcq2.py:295` and the port's
-# upstream's elements are `Opt` dataclasses (pin ops.py:1342,1343 `tuple`), and
-# `--graph lin` carries one, MEASURED by calling the py side,
-# which is `heuristic.py:109`'s own `Opt(OptOps.SPLIT, axis, (0, AxisType.UPCAST))`.
-# and the CONTENT was unobservable -- MEASURED, changing a fixture's payload `0` to
 type KernelInfo is Data:
   KernelInfo{name: String, applied_opts: List<&2, OPT>, opts_to_apply: Maybe<&2, List<&2, OPT>>,
     estimates: Maybe<&2, E.Estimates>, beam: U32, optimized: Bool, kernel: Bool}
@@ -612,10 +570,6 @@ def KernelInfo.of() -> KernelInfo:
   KernelInfo{"test", Nil{}, None{}, None{}, 0, False{}, True{}}
 
 # `Target` -- tinygrad/helpers.py:203. `device, renderer, arch, interface, indices, props`,
-# DIFFERENT identities are two types: a `H.Target.parse`d target could not go
-# be typed at all. MEASURED, before this change: the round trip gate answered
-# ProgramInfo -- ops.py:1343. SEVEN fields, and the SEVENTH is `target: Target`.
-# (`ops.py:1358`) takes a `target` argument and there was no `from_sink`, so
 type ProgramInfo is Data:
   ProgramInfo{global_size: List<&2, H.I64>, local_size: List<&2, H.I64>, params: List<&2, U32>, globals: List<&2, U32>, outs: List<&2, U32>, ins: List<&2, U32>, target: H.Target}
 
@@ -638,26 +592,10 @@ def GroupOp.opaque_call_bodies(op: Op) -> Bool:
     case _: False{}
 
 # NativeInfo -- ops.py:1381. `{code: Any, fmt: bool}`. `code` is native source text, a
-# format string when `fmt`, or a renderer's instruction enum member (`x86.py`'s
-# `X86Ops.MOV`); `uir.py:48` maps NATIVE to it, exactly like ParamArg to EXTERN.
-#
-# TODO(p3) NativeInfo.code is `Any` and this port carries only a `String`. A renderer
-# enum member would speak through its module-qualified repr (`uir.py:78`), and the port
-# has no `X86Ops` on the UOp lane -- its instructions are `renderer/x86.bend`'s
-# `AsmOp`. So instruction identity and the backtick repr are not representable.
 type NativeInfo is Data:
   NativeInfo{code: String, fmt: Bool}
 
-# HCQInfo -- codegen/hcq2.py:17. FIVE fields, upstream's order; `skip_wait` is the
-# fifth and `Estimates` is `renderer/estimates.bend`'s (the record `KernelInfo` already
-# carries, because Bend refuses the import cycle).
-#   `kernels`' element is upstream's 7-tuple
-#   `(device, name, estimates, ts slots, profile key, input slots, (outs, ins))`
-#   (`hcq2.py:377`); `HCQKern` is that record, with the last pair flattened.
 # TODO(p3) HCQInfo's CONSUMERS are walls: `realize.py:22`'s submitter arm needs
-# `Device[...]`'s registry and `track_stats` needs the `UOp`s in `kernels`; the port's
-# `get_call_kernels` returns device tags, so it cannot carry `(name, estimates, key,
-# bufs, io)`. The RECORD is here so `CallInfo` is upstream-shaped; nothing builds one.
 type HCQKern is Data:
   HCQKern{dev: String, name: String, est: E.Estimates, stamps: List<&2, U32>,
     key: Maybe<&2, String>, bufs: List<&2, U32>, outs: List<&2, U32>, ins: List<&2, U32>}
@@ -670,29 +608,10 @@ type HCQInfo is Data:
     slots: List<&2, HCQSlot>, skip_wait: Bool}
 
 # CallInfo -- ops.py:1387. FIVE fields, upstream's order, and NO `name`/`dtype`: the
-# CALL's dtype is its body's (`ops.py:130-132`) and its name is the body's, both read by
-# the CALL's own op/dtype arms. `grad_fxn` is the wall:
-# TODO(p3) CallInfo.grad_fxn is `Callable|None` upstream and a Bend `Data` cannot hold a
-# function, so it is a `Bool` -- "a gradient function is attached". The function, the
-# `id()` that `__repr__` prints (`ops.py:1396`), and any actual gradient call are absent.
 type CallInfo is Data:
   CallInfo{grad_fxn: Bool, precompile: Bool, precompile_backward: Bool, inline: Bool, hcq: Maybe<&2, HCQInfo>}
 
 #   NativeInfo              ANative    NATIVE arg (ops.py:1381; `uir.py:48`). Replaces
-#                                      both `CustomFunction` (CUSTOM_FUNCTION) and AInk
-#                                      (INS/CUSTOM/CUSTOMI): the dtype a native used to
-#                                      carry now comes from its single src.
-#   Ops                     AOpLit     PYLITERAL arg (`upat.py:26` passes `self.op[0]`,
-#                                     a bare `Ops`; `__init__.py:101` says the literal is
-#   tuple[int, ...]         ATuple     PERMUTE arg (`movement.py:231`), UNSHARD arg
-#                                     (`ops.py:691`: "the tuple of sharded axes, sorted")
-#   -- and this is the WRONG SPELLING FOR A FLIP, which is `tuple[bool, ...]`:
-#      `ops.py:428` asserts `all(isinstance(x, bool) for x in self.marg)` and
-#      MEASURED on a fresh src `UOp(Ops.FLIP, src, (1, 0))` RAISES
-#   str                     AStr       SPECIAL name (`gpudims.py:104`), SOURCE text
-#                                     (`codegen/__init__.py:455`)
-#   int                     AInt       MSELECT's shard index (`ops.py:772`), a bare int.
-#                                     `runs/graphcmp/D/D1-graph-mselect.txt`): `ops.py:201`'s
 
 type Arg is Data:
   ANone{}
@@ -710,15 +629,12 @@ type Arg is Data:
   AWmma{dims: List<&2, U32>, dt: S.Dt, threads: U32, tc: Maybe<&2, List<&2, U32>>}
   ATuple{ys: List<&2, U32>}
   # guard `not all(isinstance(x, bool) for x in self.marg)` (ops.py:428) while PERMUTE
-  # has none.  ONE upstream pattern (`upat`/`spec.py:166` asserts `isinstance(mv.arg,
-  # this.  MEASURED on the corpus: CPython renders `a.flip(0).uop.arg` as
   ABoolList{bs: List<&2, Bool>}
   AStr{s: String}
   AAllred{rop: Op, dev: S.Dev}
   ADev{dev: S.Dev}
   ABlob{bs: List<&2, U32>}
 # `CallInfo.__repr__` (ops.py:1401) is at the end of the equality block, because it
-# The `Metadata` side table (`all_metadata`, ops.py:215) is NOT a second store.
   AInt{i: U32}
   AFloat{f: F32}
   ABad{}
@@ -731,27 +647,6 @@ def CallInfo.of() -> CallInfo:
 type Node is Data:
   Node{op: Op, src: List<&2, U32>, arg: Arg, tag: Tag, d: U32, ov: U32}
 
-# THE ARENA IS A SPINE OF CHUNKS BESIDE THE NODES, THE SAME SHAPE AS THE FOLD's OWN TABLE: THE
-# NODE OF INDEX `i` IS IN CHUNK `i / 32`, AND THE ARENA GROWS BY APPENDING, SO THE CHUNKS FILL
-# IN ORDER.
-#
-# WHY: THE FLAT LIST's WALK WAS 21.5% OF THE WGSL TURN (V8's OWN CPU PROFILE OF THE
-# COMPILED FORM) AND IT WALKED 492,349,364 LIST CELLS OVER 3,577,720 LOOKUPS, SO A LOOKUP
-# WALKED ~137 CELLS OF AN ARENA OF ~244 NODES. A CHUNKED LOOKUP WALKS ~8 CELLS OF THE SPINE
-# AND ~16 OF THE CHUNK.
-#
-# AND THE CHUNKS ARE BESIDE THE NODES AND NOT INSTEAD OF THEM, BECAUSE THE SCAN AND THE
-# WALKERS NEED ONE LIST: A SCAN OVER CHUNKS IS TWO DEFS THAT CALL EACH OTHER, AND BEND HAS NO
-# FORWARD REFERENCES, SO TWO DEFS THAT CALL EACH OTHER CANNOT BE WRITTEN.
-#
-# AND THE NODE'S DEPTH IS IN THE NODE, NOT IN A PARALLEL `shp` LIST: THE DEPTH IS ZERO FOR
-# EVERY NODE (MEASURED: 17,554 NODES, ALL ZERO), AND A PARALLEL ARRAY IS A SECOND SOURCE OF
-# TRUTH -- AND THE PORT's OWN FIXTURES DID NOT EVEN KEEP IT IN STEP (`Arena{[...15 NODES...],
-# [0]}` IS A SHAPE LIST OF ONE).
-# THE NODES ARE IN TWO ORDERS (AND THE FOLD WALKS THEM IN INDEX
-# ORDER ✓, AND THE INTERNING SCANS THEM IN WHICHEVER ORDER
-# IS CHEAPEST ✓), AND THE FLAT LIST IS REVERSED SO A PUT IS
-# A CONS (AND THE OLD FORM COPIED THE WHOLE ARENA A PUT ✓).
 type Arena is Data:
   Arena{nodes: List<&2, Node>, cs: List<&2, List<&2, Node>>, n: U32}
 
@@ -767,8 +662,6 @@ def Arena.n(x: Arena) -> U32:
   match x:
     case Arena{nodes, cs, n}: n
 
-# THE NODES AS ONE LIST, FOR THE READERS THAT WANT THEM. THE CHUNKS ARE CONSED AND THE LIST
-# IS REVERSED (AND SO THE COST IS TWO PASSES AND NO COPIES ✓).
 def Arena.flat.chunk(c: List<&2, Node>, acc: List<&2, Node>) -> List<&2, Node>:
   match c:
     case Nil{}: acc
@@ -793,8 +686,6 @@ def Node.d(x: Node) -> U32:
   match x:
     case Node{op, src, arg, tag, d, _}: d
 
-# THE OP's NUMBER, WHICH THE NODE CARRIES SO THAT THE COMPARISON IS A FIELD READ AND NOT A
-# SIXTY-ARM MATCH.
 def Node.ov(x: Node) -> U32:
   match x:
     case Node{op, src, arg, tag, d, ov}: ov
@@ -821,8 +712,6 @@ def Arena.bottom() -> Node:
 def Arena.empty() -> Arena:
   Arena{[Arena.bottom()], [[Arena.bottom()]], 1}
 
-# AN ARENA FROM A LIST OF NODES: THE CHUNKS ARE BUILT FROM IT, AND A LIST OF NODES IS WHAT
-# THE PORT's OWN FIXTURES HAVE ALWAYS WRITTEN.
 def Arena.of.roll(+c: List<&2, Node>, +cs: List<&2, List<&2, Node>>) -> List<&2, List<&2, Node>>:
   Bool.pick(List<&2, List<&2, Node>>, U32.is_eq(U32.from_nat(List.length(&2, Node, c)), 32),
     List.append(&2, List<&2, Node>, cs, [c]), cs)
@@ -849,8 +738,6 @@ def Arena.next(ar: Arena) -> U32:
 def UOp.is_none(u: U32) -> Bool:
   U32.is_zero(u)
 
-# THE LOOKUP: THE CHUNK OF INDEX `i` IS THE `i / 32`th ONE. THE LIST AND THE COUNT ARE
-# MATCHED TOGETHER (THE TREE's OWN PATTERN, `Kahn.get.spine.go`).
 def Arena.at.chunk.go(cs: List<&2, Node>, k: Nat) -> Maybe<&1, Node>:
   match cs k:
     case Nil{} _:
@@ -870,9 +757,6 @@ def Arena.at(ar: Arena, +i: U32) -> Maybe<&1, Node>:
   Arena.at.chunk.go(Arena.at.spine.go(Arena.cs(ar), U32.to_nat(U32.shrn(i, 5n))),
     U32.to_nat(U32.and(i, 31)))
 
-# THE BOTTOM NODE IS BUILT ONLY WHEN THE LOOKUP MISSES: `Maybe.default` EVALUATES ITS DEFAULT
-# EAGERLY, AND THE ARENA's LOOKUP IS THE HOTTEST PATH IN THE PORT (MEASURED: 3,577,720 LOOKUPS
-# A TURN, SO EVERY ONE OF THEM BUILT A NODE IT DID NOT USE).
 def Arena.node.at(hit: Maybe<&1, Node>) -> Node:
   match hit:
     case Some{nd}: nd
@@ -958,7 +842,6 @@ def ParamArg.slot(x: ParamArg) -> U32:
     case ParamArg{slot, dtype, vmin_vmax, name, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}: slot
 
 # because a Variable is bound by NAME (function.py:15-17), and `param_like` then
-# `from_buffer` (ops.py:860) uses `-id(opaque)` for an unrelated reason -- and a
 def ParamArg.no_slot() -> U32: 4294967295
 
 def ParamArg.has_slot(x: ParamArg) -> Bool:
@@ -1041,7 +924,6 @@ def KernelInfo.kernel(x: KernelInfo) -> Bool:
     case KernelInfo{name, applied_opts, opts_to_apply, estimates, beam, optimized, kernel}: kernel
 
 # helpers.py:156 is `''.join([c if c in (letters+digits+'_') else
-# keeps Python's shape, and it sits HERE rather than at ops.py:1347 because it
 def KernelInfo.function_name(x: KernelInfo) -> String:
   KernelInfo.name(x)
 
@@ -1188,7 +1070,6 @@ def eq_opt_img(x: Maybe<&2, Img>, y: Maybe<&2, Img>) -> Bool:
     case Some{a} None{}: False{}
 
 # `ParamArg.spec` is upstream's `BufferSpec|None` (ops.py:41), and device.bend's `Bspec`
-# is that record, so the dataclass equality the port reproduces compares it field for field.
 def eq_bspec(x: D.Bspec, y: D.Bspec) -> Bool:
   match x y:
     case D.Bspec{uncached, cpu_access, host, nolru, ext_ptr} D.Bspec{u2, c2, h2, n2, e2}:
@@ -1352,7 +1233,6 @@ def pa.is_alu.of(a: Arg) -> Bool:
           eq_addr(addrspace, S.Aalu{})
     case _: False{}
 
-# (`PARITY.md` §107): `Ops.eq_dt` accounts for 34,757 of the 39,478 `String.eq` calls in 1,500 turns,
 def eq_dt_name(amb: Bool, +nm: String, +n2: String) -> Bool:
   match amb:
     case True{}: String.eq(nm, n2)
@@ -1407,11 +1287,7 @@ def eq_opt_const(x: Maybe<&2, Const>, y: Maybe<&2, Const>) -> Bool:
     case None{} Some{b}: False{}
     case Some{a} None{}: False{}
 
-# `eq_pynest` -- the NESTED `PyConst`, which is a DIFFERENT COMPARATOR from `eq_const` and
 # `ops.py:201`'s key is `(op, src, arg, tag, type(arg))`, so `type(arg)` disambiguates the
-# (ops.py:42, `PyConst = float|int|bool` at dtype.py:38) NESTED inside `arg`, and there
-# CPython-measured, `.agents/slop/ops-oracle.py`, and the fixture is a PAIR THAT DIFFERS
-# `CFloat`: `ConstFloat.__hash__` is `hash(self.bits)` (dtype.py:21) and
 def eq_pynest.CBool(y: Const, +b: Bool) -> Bool:
   match y:
     case CBool{y1}: eq_bool(b, y1)
@@ -1449,7 +1325,6 @@ def eq_paramarg(x: ParamArg, y: ParamArg) -> Bool:
         Bool.and(eq_opt_u32(buffer, b2), Bool.and(eq_bool(bind_on_realize, br2),
           Bool.and(eq_opt_pynest(val, w2), eq_opt_bspec(spec, sp2))))))))))))
 
-# FIELDS -- MEASURED, `KernelInfo() == KernelInfo(optimized=True)` is False and
 def eq_estimates(x: E.Estimates, y: E.Estimates) -> Bool:
   match x y:
     case E.Estimates{o, l, m} E.Estimates{o2, l2, m2}:
@@ -1631,10 +1506,7 @@ def eq_arg.AInt(y: Arg, +i: U32) -> Bool:
     case AInt{y1}: U32.is_eq(i, y1)
     case _: False{}
 
-# same bug. It is the OPPOSITE bug, and the difference is the PYTHON CLASS of the
 # element `ops.py:201`'s key holds -- the key is
-#   * `dtype.py:8-23` `class ConstFloat(float)` says in its own docstring that it
-# MEASURED, live, on both trees this gate can select, by CALLING
 def eq_arg.AFloat(y: Arg, +f: F32) -> Bool:
   match y:
     case AFloat{y1}: F32.is_eq(f, y1)
@@ -1678,7 +1550,6 @@ def eq_tag.TNone(y: Tag) -> Bool:
     case _: False{}
 
 # `ops.py:201`'s key is `(op, src, arg, tag, type(arg))`. It carries `type(arg)` and NOT
-# top-level split must be KEPT. `rtag(self, tag=True)` -- ops.py:258 -- is what makes
 def eq_tag.TBool(y: Tag, +b: Bool) -> Bool:
   match y:
     case TBool{y1}: eq_bool(b, y1)
@@ -1719,16 +1590,6 @@ def eq_node(x: Node, y: Node) -> Bool:
         Bool.and(eq_u32(src, s2),
           Bool.and(eq_arg(arg, a2), Bool.and(eq_tag(tag, t2), U32.is_eq(d, d2)))))
 
-# THE SAME EQUALITY, WITH THE WANTED NODE's OP VALUE ALREADY IN HAND: THE OP IS FIXED FOR
-# THE WHOLE INTERNING SCAN, AND `Ops.value` IS A SIXTY-ARM MATCH. MEASURED, IT IS CALLED
-# 41,973,508 TIMES A TURN AND ITS ARMS ARE 1,684,550,390 TAG COMPARISONS
-# (`.agents/slop/wgslperf/count-intern.py` COUNTS THE COMPILED FORM).
-#
-# AND THE SRCS, THE ARG, THE TAG AND THE DEPTH ARE COMPARED ONLY WHEN THE OP MATCHES:
-# `Bool.and` EVALUATES BOTH OF ITS ARGUMENTS, SO THE OLD FORM PAID FOR THEM ON EVERY NODE.
-# AND THE SRCS, THE ARG, THE TAG AND THE DEPTH ARE COMPARED IN ORDER AND ONLY WHEN THE
-# PREVIOUS ONE MATCHED: `Bool.and` EVALUATES BOTH OF ITS ARGUMENTS, SO THE OLD FORM PAID FOR
-# THE ARG's COMPARISON (AND ITS `Ops.value` CALLS) ON EVERY NODE THAT SHARED THE OP.
 def eq_node.tag.go(same_arg: Bool, tag: Tag, t2: Tag, d: U32, d2: U32) -> Bool:
   match same_arg:
     case True{}: Bool.and(eq_tag(tag, t2), U32.is_eq(d, d2))
@@ -1749,7 +1610,6 @@ def eq_node.ov.go(same_op: Bool, x: Node, y: Node) -> Bool:
     case False{}: False{}
 
 # UOpMetaClass.__call__ -- ops.py:193 symbol=UOpMetaClass.__call__. THE CONSTRUCTOR.
-# THE KEY MUST SEPARATE DTYPES. ops.py:193 -- a CONST's dtype comes from the
 type UpAlt is Data:
   UpFixed{ys: List<&2, U32>}
   UpRepeat{x: U32}
@@ -1833,34 +1693,15 @@ def UPat.early_reject(u: UPat) -> List<&2, Op>:
   match u:
     case UPat{_, _, _, _, _, _, _, _, _, er}: er
 
-# THE SCAN IS THE WHOLE ARENA, AND THE COMPARISON IS THE COST. MEASURED, IT IS 20,818,516
-# NODE COMPARISONS A TURN OVER 85,340 SCANS OF AN ARENA OF ~244 NODES.
-#
-# AND THE WANTED NODE's OP VALUE IS HOISTED OUT OF THE SCAN: THE OP DOES NOT CHANGE, AND
-# `Ops.value` IS A SIXTY-ARM MATCH (THE COUNT IS IN `eq_node.ov.go`'s COMMENT).
 def intern.find.same(ov: U32, +nd: Node, +want: Node) -> Bool:
   eq_node.ov.go(U32.is_eq(Node.ov(nd), ov), nd, want)
 
-# THE SCAN STOPS AT THE MATCH, AND THE MATCH IS THE HEAD'S VERDICT, WHICH THE CALLER
-# COMPUTES (AND A `match` CANNOT SCRUTINIZE A COMPUTED VALUE, AND
-# SO THE VERDICT IS A PARAMETER AND THE CALLER COMPARES THE NEXT
-# NODE). MEASURED, THE MATCH IS AT A MEAN INDEX OF 147.7 OF AN ARENA OF ~244 NODES, SO THE
-# OLD FORM WALKED ~40% MORE NODES THAN IT NEEDED TO.
-#
 # (ops.py:201); both colliding args are tuples, so `type(arg)` does not split
-# THE RECURSION PASSES THE TAIL (AND SO THE COMPILED FORM WALKS
-# THE CELLS AND ALLOCATES NONE ✓), AND THE VERDICT IS FOR THE PREVIOUS NODE
-# (AND SO THE MATCH IS ONE STEP BEHIND THE COMPARISON ✓).
-# THE REVERSED LIST's POSITION k IS THE ARENA's INDEX n - k (AND SO THE MATCH
-# IS AT n - k ✓).
 def intern.find.at(hit: Bool, k: U32, n: U32) -> Maybe<&2, U32>:
   match hit:
     case True{}: Some{U32.sub(n, k)}
     case False{}: None{}
 
-# THE SCAN WALKS THE CHUNKS (AND THE CHUNKS ARE THE NODES ✓), AND THE
-# VERDICT IS FOR THE PREVIOUS NODE (AND SO THE MATCH IS ONE STEP
-# BEHIND THE COMPARISON ✓).
 def intern.find.go(ns: List<&2, Node>, hit: Bool, +k: U32, +want: Node, +ov: U32, n: U32) -> Maybe<&2, U32>:
   match ns:
     case Nil{}:
@@ -1876,11 +1717,6 @@ def intern.find(+ns: List<&2, Node>, +k: U32, +want: Node, n: U32) -> Maybe<&2, 
   intern.find.go(ns, False{}, k, want, ov, n)
 
 
-# THE NODE GOES ON THE END OF THE NODES AND ON THE END OF THE LAST CHUNK, AND A FULL CHUNK IS
-# LEFT ALONE AND A NEW ONE STARTS. THE SPINE IS REBUILT WITH THE LAST CHUNK REPLACED, WHICH
-# IS ONE CONS PER CHUNK.
-# THE LAST CHUNK's LENGTH IS THE ARENA's COUNT MODULO 32 (AND EVERY CLOSED CHUNK
-# IS FULL ✓), AND SO THE PUT DOES NOT MEASURE THE CHUNK ✓.
 def Arena.put.go(+cs: List<&2, List<&2, Node>>, +node: Node, n: U32) -> List<&2, List<&2, Node>>:
   match cs:
     case Nil{}:
@@ -1927,7 +1763,6 @@ def UOp.of.intern.put(+ar: Arena, hit: Maybe<&2, U32>, +want: Node) -> U32:
     case None{}: U32.sub(Arena.next(ar), 1)
 
 # `Metadata` is helpers.py:293's `(name, backward)` record, and ops.py is where
-# property at ops.py:775.
 
 def UOp.of.intern(+ar: Arena, +want: Node) -> U32:
   UOp.of.intern.put(ar, intern.find(Arena.rev(ar), 0, want, Arena.n(ar)), want)
@@ -2138,7 +1973,6 @@ def UOp.new.shp(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag, 
   UOp.new.shp.of(ar, UOp.make.shp(ar, op, src, arg, tag, depth), op, src, arg, tag, depth)
 
 # The syntactic sugar of ops.py:557-737, in Python's order, and only the part
-# sink -- ops.py:559. `UOp(Ops.SINK, src=tuple([x for x in srcs if x is not None]), kwargs)`
 def UOp.sink(ar: Arena, +srcs: List<&2, U32>) -> Found:
   UOp.new(ar, OpsSINK{}, srcs, ANone{}, TNone{})
 
@@ -2198,8 +2032,6 @@ def UOp.mstack(+ar: Arena, +self: U32, +srcs: List<&2, U32>) -> Found:
   UOp.mstack.go(srcs, ar, self, UOp.new(ar, OpsMSTACK{}, List.append(&2, U32, [self], srcs), ANone{}, TNone{}))
 
 # replace -- ops.py:253. `b.replace(op=..., src=..., arg=..., tag=...)` is a
-# -- the field-by-field copy is what `pm_replace_buffers` (hcq2.py:103) and
-# the bool LOAD/STORE rules (ptx.py:49/52) reach for.
 def UOp.replace.go(same: Bool, +new_op: Op, +new_src: List<&2, U32>, +new_arg: Arg, +new_tag: Tag, ar: Arena, self: U32) -> Found:
   match same:
     case True{}: Found{ar, self}
@@ -2236,7 +2068,6 @@ def UOp.replace(+ar: Arena, +self: U32, +mop: Maybe<&2, Op>, +msrc: Maybe<&2, Li
   UOp.replace.go(UOp.replace.all_same(same_op, same_src, same_arg, same_tag), new_op, new_src, new_arg, new_tag, ar, self)
 
 # cast -- mixin/dtype.py:19. `return self if self.dtype == dt else self.alu(Ops.CAST, arg=dt)`.
-# FOLD property (`dtype_from_uop`, ops.py:247). A rule body that has no fold
 def UOp.cast(ar: Arena, self: U32, dt: S.Dt) -> Found:
   UOp.new(ar, OpsCAST{}, [self], ADt{dt}, TNone{})
 
@@ -2249,7 +2080,6 @@ def UOp.replicate(+self: U32, n: U32) -> List<&2, U32>:
   UOp.replicate.go(self, U32.to_nat(n), Nil{})
 
 # broadcast -- ops.py:612. `if count == 1: return self`; else `UOp(Ops.STACK,
-# THE STACK IS DELIBERATE, NOT A COLLAPSE. ops.py:604 -- a repeated value stays
 def UOp.broadcast.go(isone: Bool, ar: Arena, +self: U32, made: Found) -> Found:
   match isone:
     case True{}: Found{ar, self}
@@ -2260,17 +2090,10 @@ def UOp.broadcast(+ar: Arena, +self: U32, +count: U32) -> Found:
     UOp.new(ar, OpsSTACK{}, UOp.replicate(self, count), ANone{}, TNone{}))
 
 # const -- ops.py:631. `UOp(Ops.CONST, arg=dtype.const(b), src=()).cast(dtype)`
-# TODO(p3) ops.py:610  def const -- `UOp.const` needs `dtypes.from_py` (dtype.py:100, which also needs
-# `commit_int` and `strong_dtype`) and `truncate` (dtype.py:289, half of which is
 def UOp.const(ar: Arena, +v: Const) -> Found:
   UOp.new(ar, OpsCONST{}, Nil{}, APy{v}, TNone{})
 
 # `shape_to_shape_arg` -- ops.py:103-107, NEW to this file. Upstream:
-# THE INT CHECK IS THE POINT. ops.py:108 -- every element must have an integer
-#     `as_shape` is `(self.val,)` (ops.py:783-786), so the shape is `(n,)`.
-#     Ops.STACK),)` is upstream's own spelling at `ops.py:1002`.
-# `IndexError`, and a scalar PARAM whose src is a CONST `1` is a DIFFERENT NODE from
-# one whose src is an empty STACK. MEASURED on CPython, `Tensor.empty(1).uop.src` is a
 def shape_to_shape_arg.of(+ar: Arena, +made: Arena, n: Maybe<&2, U32>) -> Found:
   match n:
     case Some{k}: UOp.const(made, CInt{H.i64_of_i32(k)})
@@ -2280,10 +2103,6 @@ def shape_to_shape_arg(+ar: Arena, n: Maybe<&2, U32>) -> U32:
   Found.i(shape_to_shape_arg.of(ar, ar, n))
 
 # `src=(shape_to_shape_arg(...),)+UOp.device_range_src(device)` -- ops.py:829, :1187,
-# UPSTREAM's `_mop` (`ops.py:790-791`) CALLS:
-# AND IT LIVES HERE, AND NOT ONLY HERE -- THE PORT HAD THREE
-# IT, AND THE DUPLICATION IS THE DEFECT AND NOT THE COPY.
-# AND THE LENGTH-1 ARM IS A BARE CONST -- `ops.py:112`: `return src[0]
 def shape_arg.const(+ar: Arena, v: U32) -> Found:
   UOp.const(ar, CInt{H.i64_of_i32(v)})
 
@@ -2318,11 +2137,6 @@ def shape_arg(ar: Arena, ys: List<&2, U32>) -> U32:
   Found.i(shape_arg_found(ar, ys))
 
 # `src=(shape_to_shape_arg(...),)+UOp.device_range_src(device)` -- ops.py:829, :1187,
-# `src=(shape_to_shape_arg(...),)+UOp.device_range_src(device)` -- ops.py:829, :1187,
-# UPSTREAM's `_mop` (`ops.py:790-791`) CALLS:
-# AND IT LIVES HERE, AND NOT ONLY HERE -- THE PORT HAD THREE
-# IT, AND THE DUPLICATION IS THE DEFECT AND NOT THE COPY.
-# AND THE LENGTH-1 ARM IS A BARE CONST -- `ops.py:112`: `return src[0]
 def param_src(+ar: Arena, n: Maybe<&2, U32>) -> List<&2, U32>:
   [shape_to_shape_arg(ar, n)]
 
@@ -2332,19 +2146,6 @@ def UOp.new.param(+ar: Arena, +op: Op, n: Maybe<&2, U32>, arg: Arg, tag: Tag) ->
   UOp.new(Found.ar(f), op, [Found.i(f)], arg, tag)
 
 # `new_buffer` -- ops.py:809-815. THE NODE IS PORTED AND THE HOST ALLOCATION IS NOT:
-# `Buffer(device, size * dtype.itemsize)` is CPython allocating, and the port's
-# `ParamArg.buffer` is an allocator SLOT (`Maybe<U32>`, its own field at ops.bend:537), so a
-# caller holding a device supplies the slot and this builds the node that refers to it.
-#
-# THE SLOT IS A PARAMETER AND NOT `next(UOp.unique_num)`. MEASURED: `grep -n "unique_num"
-# tinybendygrad/uop/ops.bend` answers NOTHING -- the port has no mutable global counter,
-# because an arena is threaded linearly. Upstream's `num=None` default is therefore not
-# available here, and a caller that wants a fresh slot gets it from wherever it mints them.
-#
-# THE THREE UPSTREAM GUARDS ARE NOT SPELLED: a weak dtype, a non-storage dtype and a
-# non-concrete size all `raise` upstream, and this file has no exceptions. A caller passes a
-# concrete `size` and a storage `dtype`; `mxw_buf` in `mixin/movement.bend` is the f32/GLOBAL
-# convenience the Tensor path uses.
 def UOp.new_buffer.pa(+dev: S.Dev, size: U32, +dt: S.Dt, num: Maybe<&2, U32>) -> ParamArg:
   match num:
     case Some{n}: ParamArg{n, dt, None{}, None{}, S.AGlobal{}, Some{dev}, False{},
@@ -2356,7 +2157,6 @@ def UOp.new_buffer(+ar: Arena, dev: S.Dev, +size: U32, dt: S.Dt, num: Maybe<&2, 
   UOp.new.param(ar, OpsBUFFER{}, Some{size}, AParam{UOp.new_buffer.pa(dev, size, dt, num)}, TNone{})
 
 # THE READER, and the reason it takes the OWNER. `ops.py:353-357`:
-# reason upstream's `size_of(owner)` takes a `UOp` (`.agents/slop/graphcmp.py:703`).
 def ParamArg.size.const(arg: Arg) -> Maybe<&2, U32>:
   match arg:
     case APy{CInt{i}}: Some{H.lo32(i)}
@@ -2367,12 +2167,6 @@ def ParamArg.size.node(op: Op, arg: Arg) -> Maybe<&2, U32>:
     case OpsCONST{}: ParamArg.size.const(arg)
     case _: None{}
 
-# `max_numel()` AT THE PIN READS THROUGH A CAST: MEASURED on CPython,
-# `UOp(Ops.PARAM, src=(UOp.const(4).cast(dtypes.int),)).max_numel()` is 4, and a committed
-# const at this pin IS `CAST(CONST)` (a typed CONST is not one node). A reader that only
-# looked at `src[0]`'s own arg answered `None` the moment `pm_cast_const` committed the
-# shape arg -- MEASURED, every buffer rendered as `data0_` with no shape. One CAST level is
-# what the population has; a deeper chain would need a fuel walk and is refused here.
 def ParamArg.size.cast.op(op: Op, arg: Arg) -> Maybe<&2, U32>:
   match op:
     case OpsCONST{}: ParamArg.size.const(arg)
@@ -2393,9 +2187,6 @@ def ParamArg.size(+ar: Arena, +self: U32) -> Maybe<&2, U32>:
   ParamArg.size.of(ar, self, Arena.src0(ar, self))
 
 # range -- ops.py:642. `UOp(Ops.RANGE, src=(sint_to_uop(end, dtype),)+src,
-# which is `range_str`'s job and is P3 (`uop/render.py`), plus `hcq2.py:498`'s
-# builds `(at, (0, 1))` (ops.py:643); a flat `arg=(at, 0, 1)` is a different
-# ucache key (ops.py:201) with the same ints. `ARange` stores the ints only.
 def UOp.range_shaped(ar: Arena, +end: U32, +ids: List<&2, U32>, at: AxisType, depth: U32) -> Found:
   UOp.new.shp(ar, OpsRANGE{}, [end], ARange{ids, at}, TNone{}, depth)
 
@@ -2403,10 +2194,6 @@ def UOp.range_end(ar: Arena, +end: U32, +ids: List<&2, U32>, at: AxisType) -> Fo
   UOp.range_shaped(ar, end, ids, at, 0)
 
 # axis_id / axis_type -- ops.py:499-505 upstream, 502-508 at the pin. Both assert
-# MEASURED 2026-10-03, CALLING CPython (`UOp.range(4, <axis_id>, AxisType.WEAK)`), which
-# `pyrender` (render.py:101 is `repr(y) for y in x.arg`, not `axis_id`), and in
-# `range_str` (ops.py:96 joins `str(x) for x in u.axis_id`) -- and this def can see
-# are same-named defs of a DIFFERENT shape, `(ar, i)`, in `fold.bend`, `fold_mm_work.bend`
 def UOp.axis_id(arg: Arg) -> Maybe<&2, List<&2, U32>>:
   match arg:
     case ARange{ids, at}: Some{ids}
@@ -2440,10 +2227,6 @@ def Topo.empty() -> Topo:
   Topo{Nil{}, Nil{}, True{}}
 
 
-# THE CACHE IS CONSED, NOT APPENDED: `List.append` COPIES THE WHOLE LIST, AND THE CACHE IS ONE
-# ENTRY PER NODE (MEASURED: `Topo.cache_add` IS 2.6% OF THE WGSL TURN's EXCLUSIVE TIME, V8's OWN
-# CPU PROFILE OF THE COMPILED FORM). AND THE ORDER IS RESTORED ONCE, AT THE END, WHERE THE
-# TOPOSORT's OUTPUT IS THE VISIT ORDER.
 def Topo.cache_add(n: U32, t: Topo) -> Topo:
   match t:
     case Topo{cache, stack, calls}: Topo{n <> cache, stack, calls}
@@ -2531,8 +2314,6 @@ def UOp.toposort_nocalls(fuel: Nat, +ar: Arena, self: U32) -> List<&2, U32>:
   toposort(fuel, ar, Topo{Nil{}, List.append(&2, Frame, Nil{}, [Frame{self, False{}}]), False{}})
 
 # the backward slice -- ops.py:280, :286, :289. three defs, one walk.
-# WHY `nocalls` AND NOT `toposort`. `enter_calls=False` is the WHOLE of the
-# from the front removes a different node. MEASURED on `chain`:
 def bsl.go(+self: U32, xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
     case Nil{}: acc
@@ -2545,8 +2326,6 @@ def UOp.backward_slice_with_self(fuel: Nat, +ar: Arena, +self: U32) -> List<&2, 
   self <> UOp.backward_slice(fuel, ar, self)
 
 # topovisit -- ops.py:309. "NOTE: this shares a lot of code with toposort". It
-# `src` normalisation -- ops.py:1456-1461, the `permutations` line:
-# OR, XOR, all of them. Arity >= 3 is TODO(p3) ops.py:1409  def UPat.__init__ --
 def all_same.from(+h: U32, t: List<&2, U32>) -> Bool:
   match t:
     case Nil{}: True{}
@@ -2758,7 +2537,6 @@ def UPat.const(pat: Pat, b: Const, dt: Maybe<&2, S.Dt>) -> PatFound:
   UPat.of(pat, Some{[OpsCONST{}]}, opt_dts(dt), SNone{}, Some{APy{b}}, None{}, False{}, None{}, False{})
 
 # The one-src sugar -- ops.py:1504-1522. Each is `UPat.of` with a fixed `op` and
-# `sink` -- ops.py:1506. `tuple([x for x in srcs if x is not None])` filters Nones
 
 def UPat.f(pat: Pat, k: U32, op: Op) -> PatFound:
   UPat.of(pat, Some{[op]}, None{}, STuple{[k]}, None{}, None{}, False{}, None{}, False{})
@@ -2915,8 +2693,6 @@ def UPat.alu(+pat: Pat, +k: U32, op: Op, other: U32) -> PatFound:
   UPat.alu.of(List.get(&2, UPat, Pat.upats(pat), U32.to_nat(k)), op, k, other, pat)
 
 # ops.py:1474-1475: `custom_early_reject` overrides the computed set.
-# `PatternMatcher` -- ops.py:1587, in its COMPILED form.
-# This is not the interpreter. `ops.py:1588` is
 type PMEntry is Data:
   PMEntry{tag: U32, ops: List<&2, Op>, rej: List<&2, Op>}
 
@@ -2987,11 +2763,6 @@ def pm_try.go(ok: Bool, tag: U32, ar: Arena, self: U32) -> Verdict:
 
 def pm_try.of(claimed: Bool, early: Bool, tag: U32, ar: Arena, self: U32) -> Verdict:
   pm_try.go(Bool.and(claimed, early), tag, ar, self)
-# THE OP'S NUMBER IS COMPARED AND NOT THE OP (AND `eq_op` MATCHED BOTH OPS
-# WITH A SIXTY-ARM MATCH ✓, AND THE WANTED OP's NUMBER IS
-# COMPUTED ONCE ✓), AND THE SCAN STOPS AT THE MATCH (AND
-# `Bool.or` EVALUATES BOTH OF ITS ARGUMENTS ✓, AND SO THE OLD
-# FORM SCANNED THE WHOLE LIST ✓).
 def op_in.go(ops: List<&2, Op>, +want: U32, hit: Bool) -> Bool:
   match ops:
     case Nil{}: hit
@@ -3020,7 +2791,6 @@ def pm_early.go(+have: List<&2, Op>, rej: List<&2, Op>) -> Bool:
     case Nil{}: True{}
     case o <> t: Bool.and(op_in(have, o), pm_early.go(have, t))
 # `ler` is ops.py:1607's `{u.op for u in uop.src}`, so it is a FOLD OVER THE SRC
-# by the spec.bend port: spec.py:201's reject set is FOUR ops, so under the pair
 def pm_ler.put(x: List<&2, Op>) -> List<&2, Op>:
   x
 def pm_ler.fold(ns: List<&2, Nat>, +ar: Arena, +self: U32, acc: List<&2, Op>) -> List<&2, Op>:
@@ -3046,7 +2816,6 @@ def pm_scan(+ts: PMEntrys, +ar: Arena, +self: U32, todo: List<&2, PMEntry>, acc:
 def pm_rewrite(+ts: PMEntrys, ar: Arena, self: U32) -> Verdict:
   pm_scan(ts, ar, self, PMEntrys.es(ts), VSkip{})
 
-# THE TABLE IS IN `.agents/slop/tables/uop-ops-4189.md` -- THE ENGINE FAMILY (`_m`). PARALLEL to the `pm_rewrite` family above; this
 
 type Aa is Data:
   Aa{b: U32, v: U32}
@@ -3125,11 +2894,9 @@ def aa_has(+as: List<&2, Aa>, +b: U32) -> Bool:
     case Aa{j, _} <> t: Bool.or(U32.is_eq(j, b), aa_has(t, b))
 
 # 3. `collect_stores` -- __init__.py:220-221. NEEDS ctx, and it is one of only
-# that mutated the ctx and returned the node would be a DIFFERENT rule, so the
 type CTX is Data:
   CArgs{xs: List<&2, U32>}
   CNodes{m: Map<&2, U32>}
-  # `canonicalize_alloc`'s ctx. IT IS HERE AND NOT IN `schedule/` FOR A MEASURED
   CCallify{c: CallifyCtx}
 
 def CTX.has_hit.m(r: Sigma<&1, &1, Map<&2, U32>, _ => Bool>) -> Bool:
@@ -3197,15 +2964,6 @@ def pm_r_alloc_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
   pm_r_alloc_m.at(ctx, 2n)
 
 # THE OPS.PY RULE TABLES -- ops.py:1863 symbol=_substitute,
-# ops.py:1864 symbol=_pm_resolve_params, ops.py:1873 symbol=pm_drop_after, and
-# tinygrad/uop/spec.py:207 symbol=spec_program. The FOURTH is NOT IN upstream's
-# `ops.py:1591-1593` symbol=PatternMatcher.__init__ is where a `PMEntry` comes from, and it is three lines:
-# SET, and it is `ops.py:1565` symbol=PatternMatcher.rewrite's
-# shortcut. `ops.py:1469-1470` symbol=UPat.__init__ computes `upat_match` and
-# `ops.py:1565` symbol=PatternMatcher.rewrite's `if not early_reject.issubset(ler): continue`
-# `tuple(Ops)` -- the claim of ops.py:1863 symbol=_substitute's
-# `UPat(tuple(Ops), name="x")` and of tinygrad/uop/spec.py:207 symbol=spec_program's
-# (tinygrad/uop/__init__.py:137 symbol=GroupOp.All), measured by CPython:
 def all_ops() -> List<&2, Op>:
   [OpsSPECIAL{} OpsBUFFER{} OpsALLOC{} OpsEXTERN{} OpsNOOP{} OpsREWRITE_ERROR{} OpsPARAM{} OpsREFPARAM{} OpsCALL{} OpsPROGRAM{} OpsLINEAR{},
    OpsSOURCE{} OpsBINARY{} OpsSINK{} OpsAFTER{} OpsSTACK{} OpsGETADDR{} OpsINDEX{} OpsSHRINK{} OpsLOAD{} OpsSTORE{} OpsWMMA{},
@@ -3275,10 +3033,6 @@ def pm_rewrite_m(+ts: PMEntrys, +ar: Arena, +self: U32, +ctx: CTX) -> Maybe<&2, 
   pm_scan_m(ts, ar, self, PMEntrys.es(ts), None{}, ctx)
 
 # linearity. `ops.py:1565` symbol=PatternMatcher.rewrite and `ops.py:1663` symbol=TrackedPatternMatcher.rewrite type the pass's `ctx` as `ctx=None`, and each lambda
-# already paid for: `remove_all_tags` MINTS. `ops.py:245-249` symbol=UOp.replace returns
-# TAG 41 -- tinygrad/uop/spec.py:207 symbol=spec_program. `remove_all_tags`:
-# `ops.py:245-249` symbol=UOp.replace is what `replace(tag=None)` is:
-# "every op" is tinygrad/uop/spec.py:207 symbol=spec_program. And the implementation
 def pm_r_tag_m.of(untagged: Bool, made: Found) -> Maybe<&2, Found>:
   Bool.pick(Maybe<&2, Found>, untagged, None{}, Some{made})
 
@@ -3287,7 +3041,6 @@ def pm_r_tag_m(+ctx: CTX, +ar: Arena, +self: U32) -> Maybe<&2, Found>:
     UOp.new(ar, Arena.op(ar, self), Arena.srcs(ar, self), Arena.arg(ar, self), TNone{}))
 
 # TAG 43 -- ops.py:1863 symbol=_substitute. `_substitute`:
-# The ctx is `dvars: dict[UOp, UOp]` (`ops.py:506` symbol=UOp.substitute), so it is keyed by the NODE
 def pm_sub_m.of(r: Sigma<&1, &1, Map<&2, U32>, _ => U32>, s: Sigma<&1, &1, Map<&2, U32>, _ => Bool>) -> Maybe<&2, U32>:
   match r, s:
     case Tuple{m, v}, Tuple{n, b}: Bool.pick(Maybe<&2, U32>, b, Some{v}, None{})
@@ -3296,7 +3049,6 @@ def pm_sub_m(+ctx: Map<&2, U32>, +ar: Arena, +self: U32) -> Maybe<&2, U32>:
   pm_sub_m.of(Map.get(U32, 0, ctx, U32.show(self)), Map.has(&2, U32, ctx, U32.show(self)))
 
 # and each entry's three fields are `ops.py:1604`'s `[p, None, p.early_reject]`
-# scan that reads a table and the dispatch that reads a tag live in DIFFERENT
 def pm_substitute() -> PMEntrys:
   PMEntrys{[PMEntry{43, all_ops(), Nil{}}]}
 
@@ -3309,7 +3061,6 @@ def pm_remove_all_tags() -> PMEntrys:
 def pm_drop_after_table() -> PMEntrys:
   PMEntrys{[PMEntry{40, [OpsAFTER{}], Nil{}}]}
 
-# `_f` IS THE `_m` FAMILY WITH A DIFFERENT ANSWER, so it is the same five defs in
 # order (ops.py:1618's `return ret` on the first non-None).
 def pm_try_f.go(ok: Bool, +ar: Arena, +self: U32, +ctx: CTX) -> Maybe<&2, Found>:
   match ok:
@@ -3338,9 +3089,6 @@ def src_op(+ar: Arena, self: U32, n: U32, want: Op) -> Bool:
   op_is(ar, Arena.src(ar, self, n), want)
 
 # `UPatCompileError` -- ops.py:1588 raises when a pattern's source cannot be read,
-# `is_any` is a DISJUNCTION, which is what upat.py:18 compiles it to. The
-# THE BASE FAMILY -- ops.py:785 `base`, :792 `unsharded_base`, :801
-# `base` -- ops.py:785. `if self.op in GroupOp.Movement: return self.src[0].base;
 def UOp.base.peel(+ar: Arena, +self: U32) -> Bool:
   Bool.or(GroupOp.movement(Arena.op(ar, self)), eq_op(Arena.op(ar, self), OpsDETACH{}))
 
@@ -3416,8 +3164,6 @@ def UOp.has_buffer_identity(fuel: Nat, +after_ok: Bool, +ar: Arena, +self: U32) 
       UOp.has_buffer_identity.term(Arena.op(ar, self)))
 
 # THE MOVERS -- ops.py:624 `barrier`, :679 `bufferize`, :680 `allreduce`,
-# ops.py:501-1928 is not.
-# `bufferize` -- ops.py:679. `UOp(Ops.STAGE, src=(self,)+args, kwargs)`, and
 def UOp.bufferize(ar: Arena, +self: U32, +args: List<&2, U32>) -> Found:
   UOp.new(ar, OpsSTAGE{}, List.append(&2, U32, [self], args), ABad{}, TNone{})
 
@@ -3430,8 +3176,6 @@ def UOp.allreduce(ar: Arena, +self: U32, +rop: Op, +dev: S.Dev) -> Found:
   UOp.new(ar, OpsALLREDUCE{}, [self], AAllred{rop, dev}, TNone{})
 
 # `mselect` -- ops.py:772. `UOp(Ops.MSELECT, src=(self,), arg=arg)` where `arg` is
-# `ABlob` is BINARY's BYTES, not "a bare number in the arg": `ops.py:201`'s key holds
-# `runs/graphcmp/D/D1-graph-mselect.txt`, VERDICT DISAGREE), which is the wall this
 def UOp.mselect(ar: Arena, +self: U32, k: U32) -> Found:
   UOp.new(ar, OpsMSELECT{}, [self], AInt{k}, TNone{})
 
@@ -3454,14 +3198,12 @@ def UOp.sharding(+ar: Arena, +self: U32) -> List<&2, Shard>:
     sharding.pair(Arena.arg(ar, self), ar, self), Nil{})
 
 # `split_uop` -- ops.py:685. `if self.op is sep: for s in self.src: yield from
-# THE STEP IS A `Bool.pick` AND NOT A `match`, because `sep` is a PARAMETER and
 type Wk is Data: Wk{work: List<&2, U32>, out: List<&2, U32>}
 
 def Wk.out(w: Wk) -> List<&2, U32>:
   match w:
     case Wk{work, out}: out
 
-# MEASURED, and this is the bug the shape exists to prevent: the first version had
 type Nd is Data: Nd{go: Bool, srcs: List<&2, U32>, i: U32}
 
 def UOp.split_uop.node(+ar: Arena, +sep: Op, +h: U32) -> Nd:
@@ -3471,16 +3213,7 @@ def split_uop.step(nd: Nd, work: List<&2, U32>, out: List<&2, U32>) -> Wk:
   match nd:
     case Nd{go, srcs, i}:
       match go:
-        # AND THE ORDER IS UPSTREAM's.  MEASURED 2026-11-24: ON `ADD(x, y)`
-        # THE PORT YIELDS `x, y` AND UPSTREAM YIELDS `x, y`
         # (`for s in self.src: yield from s.split_uop(sep)`, ops.py:656), AND
-        # THE PORT's `work` IS A STACK WHOSE SRCS GO ON THE FRONT AND WHOSE
-        # HEAD IS POPPED -- SO THE TERMS COME OUT REVERSED AT ONE LEVEL AND
-        # THE `out` IS BUILT BY APPENDING, WHICH RESTORES THEM AT EVERY
-        # LEVEL, BECAUSE A NESTED SRC's OWN TERMS ARE REVERSED THE SAME WAY.
-        # AND A FIRST DRAFT READ THE STACK AS A QUEUE AND "FIXED" IT WITH A
-        # PREPEND, AND THAT MADE IT WRONG -- MEASURED, `3 2` INSTEAD OF
-        # `2 3` -- SO THE ORDER IS RIGHT AND THE COMMENT IS WHAT WAS WRONG.
         case True{}: Wk{List.append(&2, U32, srcs, work), out}
         case False{}: Wk{work, List.append(&2, U32, out, [i])}
 
@@ -3511,128 +3244,6 @@ def gate_kernel_sink.arg(arg: Arg) -> Bool:
     case _: True{}
 
 # ops.py:1-500. WHERE EACH NAME ACTUALLY LIVES NOW.
-#     bsl.go, UOp.backward_slice (ops.py:280), UOp.backward_slice_with_self (:286)
-#     ops.py:18  AxisType.__repr__   -> axis_repr        (render.bend:550)
-#     ops.py:41  ParamArg.__repr__   -> paramarg_repr    (render.bend:501)
-#     ops.py:269 UOp.__repr__        -> pretty_print, render.bend's `pyrender`
-#     ops.py:329 UOp._shape        -> fold.shape.of / dt_shape  (fold.bend:882)
-#     ops.py:456 UOp.shape         -> UOp.shape                (fold.bend:3994)
-#     ops.py:470 UOp.ended_ranges  -> UOp.ended_ranges         (fold.bend:3969)
-# TODO(p3) ops.py:75  def srender
-# TODO(p3) ops.py:1135  def sym_infer
-# WALL(p3) ops.py:212  def __init__ -- BLOCKED. STORE A FUNCTION IN A DATA FIELD -- `recursive_property.__init__` keeps `self.fxn`. The
-#   `Data`, MEASURED. (A function as a PARAMETER is fine -- `bend guide:69` says functions may
-# TODO(p3) ops.py:211  def __get__
-# WALL(p3) ops.py:240  def __del__ -- BLOCKED. NO GARBAGE COLLECTOR TO CALL IT. `bend guide:646` -- "values are affine, a `match` frees
-# WALL(p3) ops.py:244  def __reduce__ -- BLOCKED. THE PICKLE PROTOCOL. `return UOp, (op, src, arg, tag, metadata)` is a `__reduce__`: an
-# TODO(p3) ops.py:254  def key
-# wall(p3) ops.py:284  def _bool_slice -- blocked. needs `fold`'s walk and a dtype predicate, so it lives downstream of this file like
-# TODO(p3) ops.py:279  def bool_slice
-# wall(p3) ops.py:316  def tuplize -- blocked. the mechanism is replaced, not missing. `tuplize` builds `(op.value, repr(arg), dtype, *(src
-#   consumers are outside ops.py anyway -- `codegen/late/linearizer.py:36` (a sort) and
-#   `uop/symbolic.py:225` (a rewrite rule) -- and neither is ported.
-# TODO(p3) ops.py:436  def shard_shape
-# TODO(p3) ops.py:442  def max_shard_shape
-# PORTED -- `ops.py:481 _ranges` and `ops.py:495 ranges` are `fold.bend`'s
-# TODO(p3) ops.py:471  def ranges
-# TODO(p3) ops.py:495  def simplify
-# DONE(p3) ops.py:92 def ssimplify -- `ssimplify_of` and `UOp.ssimplify_val` /
-#   documented wall in this file (`ops.py:511`, "* uop evaluation *") and 3,679 lines of
-# done(p3) ops.py:521 def _eval -- and it was misfiled here, which is the finding. `_eval` needs
-# TODO(p3) ops.py:503  def __bool__   -- DONE, same gate (`bool_true`, `bool_false`,
-# TODO(p3) ops.py:504  def __int__    -- DONE, same gate (`int_weakint`, `int_i32`,
-# TODO(p3) ops.py:505  def __float__  -- DONE, same gate (`float_weakfloat`,
-# TODO(p3) ops.py:506  def substitute
-# TODO(p3) ops.py:513  def __index__
-# TODO(p3) ops.py:526  def trace_num
-# WALL(p3) ops.py:563  def __getitem__ -- BLOCKED. PYTHON'S SLICE PROTOCOL. The body calls `super(UOp, self).__getitem__(idx)`,
-# done(p3) ops.py:597 def _uop -- and the honest answer is that there is nothing to
-#   names `Tensor.u` as `_uop -- tensor.py:118` and every graph-building method there
-# done(p3) ops.py:599 def _wrap_uop -- same reason, and it is the stronger one.
-# TODO(p3) ops.py:572  def const_like
-# TODO(p3) ops.py:578  def ufix
-# TODO(p3) ops.py:585  def store
-# TODO(p3) ops.py:594  def ins
-# TODO(p3) ops.py:595  def contract
-# TODO(p3) ops.py:612  def cconst
-#   ops.py:610 -- a FORCED CAST is needed for bool because the ordinary cast
-# TODO(p3) ops.py:621  def wmma
-#   ops.py:622 -- the input dtype lives in the arg, not in `src[0].dtype`,
-# PORTED -- `ops.py:652 _rop` is `tensor.bend`'s `tn_rop`, which is
-# TODO(p3) ops.py:635  def invalid
-# DONE(p3) ops.py:664 def valid -- `UOp.where` and `UOp.valid_of` above, gated at
-#   `gates/ops-core-gate.py` in FOUR rows. `where` is `mixin/elementwise.py:426`'s
-#   finds a different node -- I read `ANone{}` out of three srcs that were there all along. MEASURED
-# TODO(p3) ops.py:637  def get_idx
-# TODO(p3) ops.py:643  def reduce
-# TODO(p3) ops.py:652  def overflows
-# WALL(p3) ops.py:670  def unshard -- BLOCKED. `def _shard` IS ABSENT -- checked as a definition, comments excluded. `unshard` builds a
-#   ops.py:663-665 -- an UNSHARD carries one sharding RANGE per sharded axis;
-# WALL(p3) ops.py:690  def bounds -- BLOCKED. `def max_numel` IS ABSENT, and `bounds` also reads `self.axis` and a device COUNT
-# TODO(p3) ops.py:681  def axis
-# TODO(p3) ops.py:713  def _shard
-# WALL(p3) ops.py:734  def shard -- BLOCKED. `def _shard` IS ABSENT -- the same one `unshard` needs. `copy_to_device` IS present, so
-# TODO(p3) ops.py:729  def store_call  -- BLOCKED, and is `self.param_like(0).store(...).call(self, src)`.
-# TODO(p3) ops.py:736  def on_disk  -- BLOCKED, and is `device.startswith("DISK")`.
-# TODO(p3) ops.py:737  def on_creation_device  -- BLOCKED, and is `device.startswith(...)`.
-# PORTED -- `ops.py:818 _mop` is `tensor.bend`'s `tn_mop`, which is
-# PORTED -- `ops.py:809-815 new_buffer` is `UOp.new_buffer` above. The node is thedef; the
-# host `Buffer` it would allocate is CPython's, and the port's `ParamArg.buffer` is a slot.
-# TODO(p3) ops.py:817  def from_buffer
-#   ops.py:821 -- both the storage identity and the dtype interpretation are
-# TODO(p3) ops.py:823  def empty_like  -- BLOCKED, and opens `canonicalize_device(...)`.
-# TODO(p3) ops.py:841  def clone  -- BLOCKED, and opens `canonicalize_device(...)` then tests `is_disk_device`.
-# TODO(p3) ops.py:829  def _frompy
-# DONE(p3) ops.py:902 def is_virtual -- `wk_is_virtual` in `weak.bend`, `no_dev` beside it.
-#   the claim that no DEF in the port sets it was FALSE. measured 2026-10-30:
-# TODO(p3) ops.py:895  def contiguous_view
-# TODO(p3) ops.py:916  def contiguous_view_offset  -- BLOCKED, and is `None if (view := self.contiguous_view()) is None`.
-# TODO(p3) ops.py:926  def _buffer_view  -- BLOCKED, and raises on `self.contiguous_view() is None`.
-# TODO(p3) ops.py:950  def _base_buffer_is_realized  -- BLOCKED, and walks the AFTER chain then reads `u.base.realized`.
-# TODO(p3) ops.py:957  def realized  -- BLOCKED, and ANSWERS a Buffer.
-# TODO(p3) ops.py:968  def is_realized  -- BLOCKED, and is `self.base.realized is not None`.
-# TODO(p3) ops.py:738  def needs_storage  -- BLOCKED, and is `not is_virtual and (storage_base.op is ALLOC or base.realized)`.
-# TODO(p3) ops.py:932  def buffer
-# PORTED -- `ops.py:1015 UOp.variable` is `UOp.variable` (this file), four `vrn_*`
-# `is_variable` (ops.py:1020) is STILL BLOCKED and this does not change that: its
-#   ops.py:1020  def is_variable
-#     A four-of-five port is not a partial port, it is a WRONG ANSWER: it returns
-#   ops.py:1025  def is_bound_var
-#   ops.py:1032  def bind
-#     the range table) and `uval.divides(...)` (ops.py:1069, not
-#   ops.py:1039  def unbound
-#   ops.py:1043  def unbind
-#   ops.py:1046  def unbind_all
-#     `bsl.go`'s shape and readable; `substitute` (ops.py:506 symbol=UOp.substitute) is not ported, and
-#   ops.py:1049  def variables
-# AND `const_factor` IS DONE -- MEASURED 2026-11-08: `def UOp.const_factor(fuel, ar, i) ->
-# DONE(p3) ops.py:1048 def const_factor -- `UOp.const_factor` above, FLATTENED: the def and
-# DONE(p3) ops.py:1082 def pop_const -- `UOp.pop_const_val` / `UOp.pop_const_hits` above, with
-# TODO(p3) ops.py:1032  def gcd
-# TODO(p3) ops.py:1038  def divide_exact
-# TODO(p3) ops.py:1049  def vmin
-# TODO(p3) ops.py:1051  def vmax
-# TODO(p3) ops.py:1106  def _min_max
-# TODO(p3) ops.py:1124  def _sym_fxn
-# TODO(p3) ops.py:1135  def sym_infer
-# TODO(p3) ops.py:1139  def render
-# TODO(p3) uir.py:93  def render_uir  -- BLOCKED, and `parse_uir` (uir.py:155) with it: `uir.py` is a
-#   RENDERER/PARSER of PYTHON OBJECTS -- `dataclasses.fields` reflection over args, `Enum`/`DType`
-#   name tables, `re` for the tokenizer, and `eval` for a backticked object. The port's UOp is an
-#   ARENA INDEX, so there is no object to reflect over and nothing for `eval` to rebuild.
-# TODO(p3) ops.py:1188  def alloc  -- BLOCKED, and ends `ret.view_as(shape)`.
-# TODO(p3) ops.py:1160  def alloc_like  -- BLOCKED, and delegates to `alloc`.
-# TODO(p3) ops.py:1163  def placeholder  -- BLOCKED, and ends `view_as`.
-# TODO(p3) ops.py:1173  def placeholder_like  -- BLOCKED, and delegates to `placeholder`.
-# PORTED -- `ops.py:1224 UOp.set` is `UOp.set` (this file). The def, its fixture,
-#   THE STALE ARENA. The first draft was
-# done(p3) ops.py:1229 def param -- the shape-less arm only, and it is in `weak.bend`. the third
-# TODO(p3) ops.py:1193  def param_like
-# TODO(p3) ops.py:1201  def view_as
-# native -- ops.py:1229. `UOp(Ops.NATIVE, src=(src,) if src is not None else (),
-# arg=NativeInfo(code, fmt))`. Upstream's `shape`/`dtype` arm builds `UOp.param(-1, ...)`
-# and `UOp.param` is a wall here (`weak.bend` has the shape-less arm), so a native that
-# needs a dtype is handed the src that carries it.
 def UOp.native(+ar: Arena, code: String, fmt: Bool, +src: Maybe<&2, U32>) -> Found:
   match src:
     case Some{i}: UOp.new(ar, OpsNATIVE{}, [i], ANative{NativeInfo{code, fmt}}, TNone{})
@@ -3647,21 +3258,8 @@ def gate_kernel_sink.of(op: Op, +arg: Arg) -> Bool:
 def gate_kernel_sink(+ar: Arena, +x: U32) -> Bool:
   gate_kernel_sink.of(Arena.op(ar, x), Arena.arg(ar, x))
 
-# THE TABLE IS IN `.agents/slop/tables/uop-ops-5125.md` -- THE INVENTORY: every ops.py def that is NOT yet a Bend def, with the reason.
 
 # TODO(p3) ops.py:1212  def call
-# WALL(p3) ops.py:1274  def call_with_outputs -- BLOCKED. ENDS IN THE `alloc` CHAIN: the body binds output ALLOCs through `mint` below, and `mint`
-# WALL(p3) ops.py:1280  def mint -- BLOCKED. CALLS `UOp.alloc` ("`buf = UOp.alloc(...)`"), and `alloc` ends in `ret.view_as(shape)`
-# WALL(p3) ops.py:1298  def call_with_output -- BLOCKED. IS `UOp.call_with_outputs((self,), *srcs)`, one line over the marker above it, so it is
-# wall(p3) ops.py:1299  def custom_kernel -- blocked. builds its placeholders with `UOp.placeholder_like`, and `placeholder_like` delegates to
-# TODO(p3) ops.py:1277  def to_elf
-# TODO(p3) ops.py:1284  def uopfunc
-# done(p3) ops.py:1229 def param -- the shape-less arm only, and it is in `weak.bend`. the third
-# WALL(p3) ops.py:1323  def outlined -- BLOCKED. PYTHON INTROSPECTION OF A CALLABLE: `inspect.signature(fn).bind(*args, kwargs)`,
-# DONE(p3) ops.py:1352 def launch_dims -- `ProgramInfo.launch_dims` is
-# IDENTITY on the port's launch sizes, because `sym_infer` (ops.py:95) is the
-#   ops.py:1366  def vals
-# I GOT THIS BLOCKER WRONG TWICE before landing it, and both errors were the same
 
 def g_const() -> Found:
   UOp.const(Arena.empty(), CInt{H.i64_of_i32(3)})
@@ -3717,7 +3315,6 @@ def t_cycle() -> Bool:
     eq_op(Arena.op(ar, s), OpsSPECIAL{})), eq_op(Arena.op(ar, Arena.src(ar, be, 1)), OpsRANGE{}))
 
 # ops.py:621 `UOp.after` builds `src=(self,)+src`, so SELF IS src[0]. This row exists
-# builds OpsRANGE, ops.py:660) and the supplied node is a CONST, so self-first means
 def t_after_puts_self_first() -> Bool:
   +c = UOp.const(Arena.empty(), CInt{H.i64_of_i32(0)})
   +e = UOp.range_end(Found.ar(c), Found.i(c), [0], AXIS_GLOBAL{})
@@ -3923,15 +3520,12 @@ def dt_name(d: S.Dt) -> String:
     case S.Dt{pri, bits, cls, nm}: nm
 
 # blob -- the intern key's bytes half. ops.py:201, spec.py:96, ops.py:365.
-# so `eq_arg.ABlob` compared a summary. Two DIFFERENT blobs of the SAME length were
-# `b"bbbb"` -- EQUAL LENGTH, UNEQUAL CONTENT. A fixture of DIFFERENT lengths is
 def t_const_bool_vs_int_splits() -> Bool:
   +u = UOp.new(Arena.empty(), OpsCONST{}, Nil{}, APy{CBool{True{}}}, TNone{})
   +v = UOp.new(Found.ar(u), OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(1)}}, TNone{})
   Bool.not(U32.is_eq(Found.i(u), Found.i(v)))
 
 # `ParamArg.val` is a `PyConst` NESTED inside `arg` (ops.py:42, `PyConst = float|int|bool`
-# at dtype.py:38), `type(arg)` is `ParamArg` on both sides, and the same two values are ONE
 def pa_with(v: Maybe<&2, Const>) -> Arg:
   AParam{ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
                   None{}, False{}, v, None{}}}
@@ -3948,7 +3542,6 @@ def t_pynest_int_distinct_interns() -> Bool: pynest_same(Some{CInt{H.i64_of_i32(
 def t_pynest_none_vs_zero_interns() -> Bool: pynest_same(None{}, Some{CInt{H.i64_of_i32(0)}})
 
 # `ConstFloat.__hash__` is `hash(self.bits)` (dtype.py:21) and
-# DIFFERENT dict buckets upstream and are never compared at all. This row reads FALSE and
 def t_pynest_cfloat_vs_int_interns() -> Bool:
   pynest_same(Some{CFloat{1.0}}, Some{CInt{H.i64_of_i32(1)}})
 
@@ -4092,7 +3685,6 @@ def UOp.cconst(+ar: Arena, v: Const, dt: S.Dt) -> Found:
   UOp.new(Found.ar(c), OpsCAST{}, [Found.i(c)], ADt{dt}, TNone{})
 
 # `ssimplify` -- ops.py:92. TWO ARMS AND A CAST:
-# a convenience. `simplify` is a documented wall in this file (`ops.py:511`, "* uop evaluation
 def cval_arg(a: Arg) -> Maybe<&1, Const>:
   match a:
     case APy{CBool{b}}: Some{CBool{b}}
@@ -4126,7 +3718,6 @@ def UOp.pop_const_hits(+ar: Arena, +i: U32, op: Op) -> Bool:
            eq_op(Arena.op(ar, Arena.src(ar, i, 1)), OpsCONST{}))
 
 # `UOp.const_factor` -- ops.py:1048, "largest known int that divides self".
-# recursive. that is TRUE of the obvious spelling and FALSE of the arms: a stack or ADD node's
 def cf.cv.c(c: Const) -> H.I64:
   match c:
     case CInt{i}: i
@@ -4155,7 +3746,6 @@ def cf.mul(+ar: Arena, +i: U32) -> H.I64:
            eq_op(Arena.op(ar, Arena.src(ar, i, 1)), OpsCONST{}))
 
 # `const_factor`'s DEFAULT arm is upstream's `return 1` (ops.py:1020), for a PARAM as much
-# as for anything else: the `multiple_of` this arm used to read is not a field at the pin.
 def cf.local.go(op: Op, arg: Arg, +ar: Arena, +i: U32) -> H.I64:
   match op:
     case OpsCONST{}: cf.cv(cval_arg(arg))
@@ -4186,8 +3776,6 @@ def cf.walk(fuel: Nat, +ar: Arena, todo: List<&2, U32>, out: List<&2, U32>) -> L
     case 1n+p +h <> rest:
       cf.walk(p, ar, cf.next(cf.keep(Arena.op(ar, h)), rest, ar, h), List.append(&2, U32, out, [h]))
 # ops.py:1073-1079 -- `UOp.gcd` and `UOp.divide_exact`.
-# (`ops.py:219-220`: `__hash__ = tuple.__hash__` AND `__eq__` IS `self is other`). SO THE
-#    CONVENTION AND NOT A NEW ONE.
 
 def cf.sum(ns: List<&2, U32>, +ar: Arena, acc: H.I64) -> H.I64:
   match ns:
@@ -4202,7 +3790,6 @@ def cf.top(keep: Bool, fuel: Nat, +ar: Arena, i: U32) -> H.I64:
 def UOp.const_factor(fuel: Nat, +ar: Arena, +i: U32) -> H.I64:
   cf.top(cf.keep(Arena.op(ar, i)), fuel, ar, i)
 
-# THE TABLE IS IN `.agents/slop/tables/uop-ops-6592.md` -- the counter -- `collections.Counter` over node lists, as a list of pairs.
 type Ctr is Data:
   Ctr{k: U32, n: U32}
 
@@ -4414,9 +4001,6 @@ def UOp.divides.op(+fuel: Nat, +op: Op, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
         case OpsMUL{}  :
           +ma = UOp.divides.op(p, Arena.op(ar, Arena.src(ar, i, 0)), ar, v, Arena.src(ar, i, 0))
 # `UOp.gcd` AND `UOp.divide_exact` -- ops.py:1073-1079.
-# `UOp.gcd(*uops)` -- ops.py:1073:
-#     (`ops.py:81`: `{Ops.ADD:0, Ops.MUL:1, Ops.MAX:dt.min}[op]`).
-#   * `const_like` is not ported (`ops.py:581`, a bare `TODO(p3)` with no wall named),
           +mb = UOp.divides.op(p, Arena.op(ar, Arena.src(ar, i, 1)), Found.ar(Dv.f(ma)), v, Arena.src(ar, i, 1))
           dv.mul.a(Dv.ok(ma), ma, mb, Arena.src(ar, i, 0), Arena.src(ar, i, 1))
         case _         : dv.no(Found{ar, 0})
@@ -4430,36 +4014,9 @@ def UOp.divides(fuel: Nat, +ar: Arena, +v: H.I64, +i: U32) -> Dv:
   UOp.divides.one(dv.is1(v), fuel, ar, v, i)
 
 # `UOp.usum` -- mixin/elementwise.py:40.
-#     `def usum(self, *uops) -> Self: return functools.reduce(operator.or_ if
-#      self.dtype is dtypes.bool else operator.add, argfix(*uops), self)`
-#
-# AND IT LIVES HERE AND NOT IN `codegen/indexing.bend`, AND THE REASON IS THE
-# IMPORT DIRECTION.  MEASURED 2026-11-24: `codegen/indexing.bend` IMPORTS
-# `uop/ops.bend`, SO `uop/` CANNOT IMPORT `schedule/` -- AND `uop/divandmod.bend`
-# NEEDS `usum` FOR THE `remove_nested_mod` ARM (`divandmod.py:33`).  SO IT IS
-# HERE, WHERE BOTH CAN REACH IT, AND `codegen/indexing.bend`'s `rr_usum` IS
-# THE SAME OPERATION AND IS REPLACED BY THIS.
-#
-# AND THE SHAPE IS A LIST AND NOT A VARARG, AND THE SEMANTICS ARE THE SAME:
-# UPSTREAM'S `argfix(*uops)` UNWRAPS A SINGLE LIST ARGUMENT, SO `UOp.usum(a, b,
-# c)` IS `reduce(add, (b, c), a)` -- THE FIRST IS THE RECEIVER AND THE REST ARE
-# THE ARGUMENTS.  SO THE SUM IS OVER A LIST, LEFT-NESTED, AND AN EMPTY LIST IS
-# THE IDENTITY `CONST 0` (`identity_element(Ops.ADD, dt)` IS `0`, ops.py:57).
-#
-# AND THE ASSOCIATION IS LEFT-NESTED BECAUSE UPSTREAM'S `reduce` IS, AND
-# `codegen/indexing.bend`'s `rr_usum` IS RIGHT-NESTED (`x <> t => ADD(x,
-# rr_usum(t))`) AND IS NOT CHANGED BY THIS.  THE REASON IS MEASURED: THE
-# CORPUS COMPARES CANONICAL FORMS BYTE-IDENTICALLY, SO A DIFFERENT
-# ASSOCIATION IN THE RESHAPE'S AXIS COMBINATION WOULD BE A CORPUS DIVERGENCE --
-# AND THE DENOTATION IS THE SAME EITHER WAY, SO NOTHING WOULD BE WRONG AND THE
-# BYTES WOULD DIFFER.  TWO CALL SITES, TWO MEASURED SHAPES, AND ONE OF THEM
-# CHANGED.
 def UOp.usum.pair(+f: Found, x: U32, +ar: Arena) -> Found:
   UOp.alu(Found.ar(f), OpsADD{}, [Found.i(f), x])
 
-# AND THE FOLD IS LEFT-NESTED, AND `reduce(add, (b, c), a)` IS `((a+b)+c)`:
-# SO THE ACCUMULATOR IS THE SUM SO FAR AND THE NEXT TERM IS ADDED ON THE
-# RIGHT OF IT, AND THE LIST IS WALKED FROM THE FRONT.
 def UOp.usum.go(xs: List<&2, U32>, +acc: Found, +ar: Arena) -> Found:
   match xs:
     case Nil{}: acc
@@ -4561,7 +4118,6 @@ def UOp.gcd.answer.mul2(+made: Found, +h: U32) -> Found:
   UOp.alu(Found.ar(made), OpsMUL{}, [Found.i(made), h])
 
 # `UOp.divide_exact` -- ops.py:1038-1047.
-# "WE AREN'T SURE" ANSWER AND NOT AN ERROR.
 type Ds is Data:
   Ds{ok: Bool, es: List<&2, U32>}
 
@@ -4584,12 +4140,9 @@ def UOp.divide_exact.ge1(+h: Ctr, +den: List<&2, Ctr>) -> Bool:
 
 def UOp.divide_exact.diff(n: U32, +d: U32, gt: Bool) -> U32:
   match gt:
-# MUST BE `Data` -- "Note: +m can be used many times, so its type must be
-# ANSWER TYPE AND NOT A NEW ONE.
     case True{}: 0
     case False{}: U32.sub(n, d)
 
-# THE TABLE IS IN `.agents/slop/tables/uop-ops-7235.md` -- THE FOUR ARMS OF `divide_exact`, IN UPSTREAM's ORDER.
 type Dq is Data:
   Dq{ok: Bool, f: Found}
 
@@ -4606,10 +4159,6 @@ def UOp.divide_exact.fold.go(+c: List<&2, Ctr>, +den: List<&2, Ctr>, +st: Ds) ->
     case Nil{}: st
     case h <> t: UOp.divide_exact.fold.go(t, den, UOp.divide_exact.fold.add(h, den, st))
 
-# AND THE OTHER HALF OF UPSTREAM's TEST, AND IT IS THE DENOMINATOR's SIDE:
-# EVERY FACTOR OF THE DIVISOR MUST APPEAR IN THE NUMERATOR AT LEAST AS OFTEN,
-# BECAUSE `Counter(num) - Counter(den)` GIVES A NEGATIVE COUNT FOR A
-# FACTOR THAT IS IN THE DIVISOR AND NOT IN THE NUMERATOR AND UPSTREAM's TEST
 # IS `all(v>=0 ...)` (ops.py:1046).
 def UOp.divide_exact.den.ok(+h: Ctr, +num: List<&2, Ctr>) -> Bool:
   Bool.not(U32.is_gt(Ctr.n(h), ctr_find(num, Ctr.k(h))))
@@ -4630,7 +4179,6 @@ def Dq.f(+d: Dq) -> Found:
   match d:
     case Dq{ok, f}: f
 
-# and the "we aren't sure" answer: a `Dv`-shaped record with `ok` FALSE -- and the INDEX is
 def Dq.no(+ar: Arena) -> Dq:
   Dq{False{}, Found{ar, 0}}
 
@@ -4693,12 +4241,6 @@ def UOp.divide_exact.mul4(+ar: Arena, +self: U32, +v: U32, fac: U32, div_fac: U3
   UOp.divide_exact.mul5(ar, self, v, fac, div_fac, start,
                         UOp.divide_exact.fold.go(num, den, Ds{True{}, Nil{}}))
 
-# AND THE DENOMINATOR's SIDE OF THE TEST, AND IT IS THE WHOLE OF UPSTREAM's
-# `all(v>=0 for v in new_count.values())` TOGETHER WITH `ge1`: `ge1` SAYS THE
-# DIVISOR DOES NOT HAVE MORE OF A NUMERATOR FACTOR THAN THE NUMERATOR HAS, AND
-# `den.all` SAYS THE NUMERATOR HAS AT LEAST AS MANY OF A DIVISOR FACTOR AS THE
-# DIVISOR HAS.  MEASURED 2026-11-25: WITHOUT THE SECOND HALF THE PORT
-# ANSWERED `divide_exact(6x, 4)` AS A QUOTIENT AND UPSTREAM ANSWERS `None`.
 def UOp.divide_exact.mul4b(+ar: Arena, +self: U32, +v: U32, fac: U32, div_fac: U32, start: Found,
                            num: List<&2, Ctr>, den: List<&2, Ctr>, ok: Bool) -> Dq:
   match ok:
@@ -4717,7 +4259,6 @@ def UOp.divide_exact.mul2(+ar: Arena, +self: U32, +v: U32, fac: U32, div_fac: U3
     case True{}: UOp.divide_exact.mul3(ar, self, v, fac, div_fac, start)
     case False{}: Dq.no(ar)
 
-# UNSHAPED `UOp.const(b, dt)` -- MEASURED 2026-11-07 ON CPYTHON -- AND THE DIVISION IS
 def UOp.divide_exact.mul(+ar: Arena, +self: U32, +v: U32) -> Dq:
   UOp.divide_exact.mul2(ar, self, v,
                         UOp.pop_const_node(ar, self, OpsMUL{}),
@@ -4755,7 +4296,6 @@ def UOp.divide_exact.one(same: Bool, +ar: Arena, +self: U32, +v: U32) -> Dq:
 def UOp.divide_exact(+ar: Arena, +self: U32, +v: U32) -> Dq:
   UOp.divide_exact.one(U32.is_eq(self, v), ar, self, v)
 
-# `UOp.const(1, dt)`, MEASURED 2026-11-07 ON CPYTHON.
 def UOp.gcd.prod.elems(+c: List<&2, Ctr>) -> List<&2, U32>:
   UOp.gcd.prod(c)
 
@@ -4766,7 +4306,6 @@ def UOp.gcd.answer(+ar: Arena, +uops: List<&2, U32>) -> Found:
       +c = UOp.const(ar, CInt{UOp.gcd.gcd(UOp.gcd.cfactors(Arena.budget(ar), ar, uops))})
       UOp.gcd.answer.mul(UOp.gcd.prod.elems(ctr_inter(UOp.gcd.count(ar, UOp.gcd.terms(ar, uops)))), c)
 
-# 'UOp.gcd.answer.mul3']` THREE TIMES, AND THE PORT's OWN `merge_dicts.go` is the shape
 def UOp.gcd.mk2(+ar: Arena, +uops: List<&2, U32>, empty: Bool) -> Found:
   match empty:
     case True{}: UOp.gcd.const(ar, uops)
@@ -4792,8 +4331,6 @@ def UOp.index.slot.go(arg: Arg) -> U32:
 def UOp.index.slot(+ar: Arena, self: U32, k: U32) -> U32:
   Arena.src(ar, self, UOp.index.slot.go(Arena.arg(ar, k)))
 
-# THE PICK, and it is where the two answers have DIFFERENT ARENAS: the fast path
-# SAME node. Here they are DIFFERENT nodes, so the `Bool` decides and one is built.
 def UOp.index.pick(hit: Bool, +ar: Arena, self: U32, k: U32) -> Found:
   match hit:
     case True{}: Found{ar, UOp.index.slot(ar, self, k)}
@@ -4897,7 +4434,6 @@ def UOp.getaddr(fuel: Nat, +ar: Arena, +self: U32, +dev: S.Dev) -> Found:
     UOp.new(ar, OpsGETADDR{}, [self], ADev{dev}, TNone{}))
 
 # ==== ops.py:1030  `expr`, the one Variable-lattice def this arena can read ====
-# `expr` -- ops.py:1030. `assert self.op in {Ops.PARAM, Ops.BUFFER}; return
 def UOp.expr.go(arg: Arg) -> Maybe<&2, String>:
   match arg:
     case AParam{pa}:
@@ -4909,16 +4445,6 @@ def UOp.expr(+ar: Arena, +self: U32) -> Maybe<&2, String>:
   UOp.expr.go(Arena.arg(ar, self))
 
 # DONE(p3) ops.py:1048  def const_factor
-#   be written that way, because its recursion is over a DIFFERENT node per step
-#   DONE  ops.py:1069 `divides`   -- `UOp.divides.op` (:7951) and `UOp.divides` (:7972),
-#   DONE  ops.py:1082 `pop_const` -- `UOp.pop_const_val` (:7738) / `UOp.pop_const_hits`
-#   TODO  ops.py:1073 `gcd`
-#   TODO  ops.py:1079 `divide_exact`
-# TODO(p3) ops.py:1032  def gcd
-# TODO(p3) ops.py:1038  def divide_exact
-#   `__floordiv__`. `const_like` is ops.py:572 and is NOT ported (:5441): it is
-# ==== ops.py:1015  `UOp.variable` =========================================
-# three siblings had each invented one. MEASURED: `variable("i",0,10).arg.slot` is
 def UOp.variable.pa.of(base: ParamArg, nm: String, r: PyRange) -> ParamArg:
   match base:
     case ParamArg{slot, dtype, vmin_vmax, _n, addrspace, device, volatile, image, buffer, bind_on_realize, val, spec}:
@@ -4932,7 +4458,6 @@ def UOp.variable(+ar: Arena, nm: String, lo: H.I64, hi: H.I64, dt: S.Dt) -> Foun
   UOp.new(ar, OpsPARAM{}, Nil{}, AParam{UOp.variable.pa(nm, lo, hi, dt)}, TNone{})
 
 # `ProgramInfo.launch_dims` -- ops.py:1352 -- AND `ProgramInfo.from_sink`
-# -- ops.py:1358. the two methods upstream's `ProgramInfo` has at the PIN.
 def fs.arg(ar: Arena, u: U32) -> Arg:
   Arena.arg(ar, u)
 
@@ -5002,8 +4527,6 @@ def fs.buf_slot(fuel: Nat, op: Op, +ar: Arena, +s: U32) -> Maybe<&2, U32>:
 def fs.buf_slot.of(+ar: Arena, +s: U32) -> Maybe<&2, U32>:
   fs.buf_slot(Arena.budget(ar), fs.op(ar, s), ar, s)
 
-# or a LOAD. THE CAST ARM IS A SEPARATE DEF because it reads a DIFFERENT node.
-# STORE'S OWN FIRST SRC -- AND NOT `u`:
 def fs.idx.cast.of(op: Op, +ar: Arena, +u: U32) -> Maybe<&2, U32>:
   match op:
     case OpsINDEX{}: Some{Arena.src0(ar, Arena.src0(ar, u))}
@@ -5162,7 +4685,6 @@ def fs.nodes(xs: List<&2, PSlot>) -> List<&2, U32>:
 def fs.params(xs: List<&2, PSlot>) -> List<&2, U32>:
   fs.nodes(List.sort(PSlot, PSlot.le, xs))
 
-# AND NOT IS THE WHOLE OF THIS DEF, and it was `Bool.or` for one run and
 def fs.oi(+globals: List<&2, U32>, +outs: List<&2, U32>, +ins: List<&2, U32>) -> OI:
   Bool.pick(OI, Bool.and(List.is_empty(&2, U32, outs), List.is_empty(&2, U32, ins)),
     OI{globals, globals},
@@ -5220,7 +4742,6 @@ def t_gcd_shared() -> Bool:
   eq_op(Arena.op(ga, Found.i(g)), OpsMUL{})
 
 # `(op, src, arg, type(arg))` (`ops.py:194`), so `type(arg)` is the only thing that splits the
-# AND CPYTHON's OWN ANSWERS, MEASURED AT THE PIN: `arg=True` vs `arg=1` is False (the
 def arg_same(a1: Arg, a2: Arg) -> Bool:
   +u = UOp.new(Arena.empty(), OpsSINK{}, Nil{}, a1, TNone{})
   +v = UOp.new(Found.ar(u), OpsSINK{}, Nil{}, a2, TNone{})
@@ -5236,7 +4757,6 @@ def t_arg_int_same_interns() -> Bool:
   arg_same(APy{CInt{H.i64_of_i32(1)}}, APy{CInt{H.i64_of_i32(1)}})
 
 # `UOp.divide_exact` -- ops.py:1038-1047. AND CPYTHON's OWN `UOp.divide_exact` IS THE
-# AND CPYTHON's ANSWERS, MEASURED AT THE PIN:
 def t_de_same() -> Bool:
   +ar0 = Arena.empty()
   +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
@@ -5271,18 +4791,6 @@ def t_de_mul() -> Bool:
                              Cmp.is_eq(H.i64_cmp(UOp.divide_exact.constval(ga, left), H.i64_of_i32(1))))))
 
 #     only writer is `codegen/__init__.py:446` and `do_estimates` is a WALL in
-#     without it, because `uop/spec.py:110`'s `isinstance(x.arg, NativeInfo)`
-#     MEASURED 2026-10-06, so the next reader does not have to re-derive it: the
-#   `UPat.native(code, kwargs)` -- ops.py:1496 upstream, still NOT PORTED. A
-#   `UOp.param_like(slot, name=None)` -- ops.py:1241 upstream. `name` was added so a
-#     COMPILER (`tinygrad/uop/upat.py`). `UPat` is PORTED (see ops.py:1447, with
-# AND THE DENOMINATOR's SIDE OF UPSTREAM's TEST, AND IT IS THE ROW THAT
-# CATCHES A `divide_exact` THAT DOES NOT SUBTRACT THE DIVISOR's FACTORS:
-# UPSTREAM's `new_count` IS `Counter(num) - Counter(den)` (ops.py:1044-1045), SO
-# A FACTOR THAT IS IN THE DIVISOR AND NOT IN THE NUMERATOR HAS A NEGATIVE
-# COUNT AND UPSTREAM's `all(v>=0 for v in new_count.values())` (ops.py:1046) IS
-# FALSE.  MEASURED 2026-11-25: WITHOUT THE SUBTRACTION THE PORT ANSWERED
-# `divide_exact(6x, y)` WITH A QUOTIENT AND UPSTREAM ANSWERS `None`.
 def t_de_den() -> Bool:
   +ar0 = Arena.empty()
   +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
@@ -5310,4 +4818,3 @@ def t_de_const_out() -> Bool:
            Bool.and(eq_op(Arena.op(ga, Found.i(Dq.f(d))), OpsCONST{}),
                     Cmp.is_eq(H.i64_cmp(UOp.divide_exact.constval(ga, Found.i(Dq.f(d))), H.i64_of_i32(2)))))
 
-# THE TABLE IS IN `.agents/slop/tables/uop-ops-8427.md` -- NOT PORTED -- tinygrad/uop/ops.py, and why. One line each, the same shape

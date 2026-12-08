@@ -1,18 +1,4 @@
-# symbolic.bend -- tinygrad/uop/symbolic.py. The REWRITER: four rule tables,
-# THE INVENTORY, def by def: 475 Python lines, and the honest question is not
-#   #  PY      KIND                  STATE
-# three lines above used to say `DEFERRED` about work that is done, and this inventory is the map
-# what the last pass found, and two of the three are not walls.
-# THE THREE WALLS, measured against the substrate rather than guessed.
-# 1. `exec_alu` over a closed alu tree: yes, for `U32` and `F32`, and the overflow
 # the first-wins FOLD and the `ret is not uop` test. ops.py:1605 is
-# `early_reject` IS A NECESSARY CONDITION, not a veto: ops.py:1604 is
-# the name-rebind rule. a pattern that binds one name twice within a single SRC
-# and the header used to say "four are here and all four are LOAD-bearing", and two of
-# and the fourth was `sym_132`, and it IS DELETED NOW (2026-11-11) -- - AND IT
-# and that is correct, because upstream deleted the rule. measured: upstream's
-# and a dead rule cannot go red, which is the limit this lane has to state plainly: the
-# the `UPat.any` case is safe and stays a disjunction. symbolic.py:183 -- upstream's
 
 import Base
 import ./../helpers.bend as H
@@ -63,8 +49,6 @@ def sy_nsrc_is(+x: F.Folded, +u: U32, n: U32) -> Bool: U32.is_eq(sy_nsrc(x, u), 
 
 def sy_nsrc_ge(+x: F.Folded, +u: U32, n: U32) -> Bool: U32.is_ge(sy_nsrc(x, u), n)
 
-# `if uop.op in (...)` -- a membership test in an op SET, and `O.op_in` is ops.bend's own,
-# so it is written once here and not per rule.
 def sy_op_in(+x: F.Folded, +u: U32, ops: List<&2, O.Op>) -> Bool:
   O.op_in(ops, sy_op(x, u))
 
@@ -73,10 +57,6 @@ def sy_src_op_in(+x: F.Folded, +u: U32, n: U32, ops: List<&2, O.Op>) -> Bool:
 
 def sy_is_op(+x: F.Folded, +u: U32, want: O.Op) -> Bool: O.eq_op(sy_op(x, u), want)
 
-# 49 of this file's 109 `sym_*.pat` defs have the EXACT body
-# with `ge` -- AND THEY SPAN 202 LINES. `sym_*.pat` IS THE PORT's ANSWER TO UPSTREAM's
-# `rest` IS A `Bool` VALUE AND NOT A FUNCTION, AND THAT IS THE WHOLE POINT: Bend has no
-# AND `sy_nsrc_is` AND `sy_nsrc_ge` ARE NOT MERGED INTO ONE HELPER: THEY ARE TWO DIFFERENT
 def sy_pat_is(+x: F.Folded, +u: U32, want: O.Op, n: U32, rest: Bool) -> Bool:
   Bool.and(Bool.and(sy_is_op(x, u, want), sy_nsrc_is(x, u, n)), rest)
 
@@ -99,7 +79,6 @@ def OP_SELF() -> List<&2, O.Op>: [O.OpsADD{}, O.OpsXOR{}, O.OpsOR{}]
 def OP_SHIFTS() -> List<&2, O.Op>: [O.OpsSHL{}, O.OpsSHR{}]
 
 # `GroupOp.ALU - {Ops.THREEFRY}` -- TWENTY-SEVEN ops, and it is the op set of `symbolic.py:158`,
-# `GroupOp.Binary` -- NINETEEN ops, and it is the op set of `symbolic.py:87` and `:88`, the two
 def OP_BINARY() -> List<&2, O.Op>:
   [O.OpsADD{}, O.OpsAND{}, O.OpsTRUNCDIV{}, O.OpsTRUNCMOD{}, O.OpsCMPEQ{}, O.OpsCMPLT{},
    O.OpsCMPNE{}, O.OpsFDIV{}, O.OpsDIV{}, O.OpsMOD{}, O.OpsMAX{}, O.OpsMUL{},
@@ -133,7 +112,6 @@ def sy_val1(a: O.Arg, op: O.Op) -> Maybe<&2, O.Const>:
     case _ _: None{}
 
 # `UOp.val`'s CAST arm is `return self.src[0].val` (ops.py:252-257), NOT the cast's own
-# MEASURED 2026-11-03: `(add (cast:i32 c1) (cast:i32 c2))` answered `(cast:i32 c0)` where
 def sy_val2(+x: F.Folded, +u: U32) -> Maybe<&2, O.Const>:
   +s = sy_src0(x, u)
   Bool.pick(Maybe<&2, O.Const>, Bool.and(sy_nsrc_is(x, u, 1), sy_is_op(x, s, O.OpsCONST{})),
@@ -192,7 +170,6 @@ def sy_maybe_c(m: Maybe<&1, O.Const>) -> O.Const:
 def i64_bits(i: H.I64) -> U32: H.lo32(i)
 
 # `truncate` -- dtype.py:297, and the table is where `exec_alu` and `const_like`
-# and weakfloat `DType.const` (dtype.py:79) IS the identity, which is the `Some{v}`
 def sy_wrap_u(v: O.Const, +mask: U32) -> U32:
   match v:
     case O.CInt{i}: U32.and(H.lo32(i), mask)
@@ -239,27 +216,19 @@ def sy_where(ar: O.Arena, c: U32, t: U32, f: U32) -> U32:
   sy_alu3(ar, O.OpsWHERE{}, c, t, f)
 
 # `-x` -- mixin/elementwise.py:79 is `x * (-1)` for a non-bool, and the rule at
-# symbolic.py:122 is written that way, so this is the MUL and not a NEG node.
 def sy_neg(+ar: O.Arena, x: U32) -> U32:
   sy_alu2(ar, O.OpsMUL{}, x, O.Found.i(O.UOp.const(ar, O.CInt{H.i64_of_i32(U32.sub(0, 1))})))
 
 # `x.logical_not()` -- mixin/elementwise.py:57 AT THE PIN `f5ac54685074`, WHICH IS
-# AND `eq` IS `_binop(Ops.CMPEQ, x, False)` (`mixin/elementwise.py:335-336`),
-# SO THE NODE IS `CMPEQ(x, False)` -- AND NOT `CMPNE(x, True)`, WHICH
-# MEASURED: THE OLD SPELLING WAS WRITTEN AGAINST AN OLDER
-# - THIS DEF BUILT `CMPNE(x, True)` -- AND THE CORPUS MEASURED THE
-# `tinygrad/uop/symbolic.py:349` IS  `neg = v.op is Ops.CMPEQ and v.src[1].op is
 def sy_logical_not(+ar: O.Arena, x: U32) -> U32:
   sy_alu2(ar, O.OpsCMPEQ{}, x, O.Found.i(O.UOp.const(ar, O.CBool{False{}})))
 
-# `logical_not(CMPEQ(x, 0))`, TWO NODES, AND NOT A CMPNE.
 # RECOGNISES (`tinygrad/uop/symbolic.py:349`: `neg = v.op is Ops.CMPEQ and v.src[1].op
 def sy_ne0(+ar: O.Arena, x: U32) -> U32:
   +eq = sy_alu2(ar, O.OpsCMPEQ{}, x, O.Found.i(O.UOp.const(ar, O.CInt{H.i64_of_i32(0)})))
   sy_logical_not(ar, eq)
 
 # `x.cast(dt)` -- mixin/dtype.py:19, `self if self.dtype == dt else
-# symbolic.py:178 and is NOT folded here; this is the node.
 def sy_cast(ar: O.Arena, x: U32, dt: S.Dt) -> U32:
   O.Found.i(O.UOp.new(ar, O.OpsCAST{}, [x], O.ADt{dt}, O.TNone{}))
 
@@ -337,7 +306,6 @@ def sy_ccast(+x: F.Folded, +u: U32, dt: S.Dt) -> Maybe<&1, U32>:
   sy_ccast.dispatch(sy_is_const(x, u), sy_val(x, u), sy_ar(x), u, dt)
 
 # `UOp.usum(*us)` / `UOp.uprod(*us)` -- mixin/elementwise.py:40-41:
-# A first version of this edit claimed both were missing and that claim was WRONG.)
 def sy_usum.op(orb: Bool) -> O.Op:
   match orb:
     case True{}: O.OpsOR{}
@@ -363,8 +331,6 @@ def SplitSt.acc(s: SplitSt) -> List<&2, U32>:
   match s:
     case SplitSt{todo, acc}: acc
 
-# one step: is `h` itself a `sep`? then its srcs join the worklist, else `h` is a term
-# and joins the answer.
 def sy_split.step(hit: Bool, ar: O.Arena, h: U32) -> SplitSt:
   match hit:
     case True{}: SplitSt{O.Arena.srcs(ar, h), Nil{}}
@@ -417,8 +383,6 @@ def sy_pop.second.go(m: Maybe<&1, O.Const>) -> Maybe<&1, Popped>:
 def sy_pop.second(op: O.Op, dt: S.Dt) -> Maybe<&1, Popped>:
   sy_pop.second.go(sy_ident(op, dt))
 
-# the taken half: `self.src[1].val`, and `val` reads THROUGH a CAST, so the popped value is
-# the value of the committed const rather than of a pair.
 def sy_pop.first.go(m: Maybe<&2, O.Const>, t: U32) -> Maybe<&1, Popped>:
   match m:
     case Some{v}: Some{Popped{t, v}}
@@ -446,7 +410,6 @@ def Popped.v(p: Popped) -> O.Const:
 # `exec_alu` -- ops.py:1433, and the answer is two lanes, `U32` and `F32`, with
 
 # THE INVALID POISON. ops.py:1432 is
-# not poisoned, which is exactly why the rule at symbolic.py:81 exists.
 def sy_is_invalid_c(v: O.Const) -> Bool:
   match v:
     case O.CInvalid{}: True{}
@@ -538,8 +501,6 @@ def exec_alu_i32.bit(+uns: Bool, op: O.Op, o: I3) -> Maybe<&1, O.Const>:
     case _ _: None{}
 
 # `python_alu`'s COMPARISONS (ops.py:1416-1417) are `operator.lt`, `operator.eq` and
-# `U32.is_eq`, WHICH IS EQUAL. MEASURED 2026-10-26 (the executor's
-# MEASURED: 20 of the 29 pinned rows in `gates/ops_python_exec-pins.rows`.
 def exec_alu_i32.cmp(+uns: Bool, op: O.Op, o: I3) -> Maybe<&1, O.Const>:
   match op o:
     case O.OpsCMPLT{} I3{2, +a, +b, _}: Some{sy_bool_c(i32_lt(uns, a, b))}
@@ -564,8 +525,6 @@ def exec_alu_i32.arith(+uns: Bool, op: O.Op, o: I3) -> Maybe<&1, O.Const>:
     case O.OpsMULACC{} I3{3, +a, +b, +c}: Some{i64_of_c(uns, U32.add(U32.mul(a, b), c))}
     case _ _: None{}
 
-# `operator.neg` is `U32.sub(0, a)`, which is why NEG is in the integer table at all
-# rather than being a float-only entry.
 def exec_alu_i32.neg(+uns: Bool, +o: I3) -> Maybe<&1, O.Const>:
   match o:
     case I3{1, +a, _, _}: Some{i64_of_c(uns, H.i32_neg(a))}
@@ -650,7 +609,6 @@ def exec_alu_f32.arith(op: O.Op, a: F32, b: F32) -> Maybe<&1, O.Const>:
     case O.OpsPOW{}: Some{O.CFloat{f32_pow(a, b)}}
     case _ : exec_alu_f32.cmp(op, a, b)
 
-# LINE SAID `pick(cond, c, b)`, WHICH IS `z if x else y`. MEASURED 2026-10-26:
 def f32_where(cond: Bool, b: F32, c: F32) -> F32: Bool.pick(F32, cond, b, c)
 
 def exec_alu_f32.tern(op: O.Op, +a: F32, +b: F32, +c: F32) -> Maybe<&1, O.Const>:
@@ -671,8 +629,6 @@ def i64_big(+i: H.I64) -> Bool:
   Bool.or(H.i64_is_neg(i), Cmp.is_ge(H.i64_cmp(i, H.i64_of_i32(2147483647))))
 
 # `exec_alu.of2` reads `ci_fits` as "fits", which is what ops.py:1432's lane choice
-# means -- so the CONSUMER is right and the PREDICATE was lying. MEASURED BEFORE
-# a WRONG FOLD, not merely a missing one. Negated HERE and not at the consumer, so
 def i64_fits_i32(i: H.I64) -> Bool: Bool.not(i64_big(i))
 
 def ci_bits(v: O.Const) -> U32:
@@ -780,11 +736,8 @@ def p_gate(+x: F.Folded, +u: U32) -> Bool:
   Bool.and(Bool.and(sy_is_op(x, u, O.OpsWHERE{}), sy_nsrc_is(x, u, 3)), sy_is_invalid(x, sy_src2(x, u)))
 
 # `UPat.cvar("gate")` IS `UPat(Ops.CONST)` (`ops.py:1492`, the one definition of `cvar`) and the
-# BRANCH. MEASURED 2026-11-03: `(where xb x y)` answered `y` where CPython answers `norewrite` --
 def p_cgate(+x: F.Folded, +u: U32) -> Bool: sy_is_const(x, sy_src0(x, u))
 
-# `p_where_gate` is `invalid_gate` in a src SLOT rather than a node of its own, and it is
-# the test every gate rule below reads.
 def p_where_gate(+x: F.Folded, u: U32, n: U32) -> Bool: p_gate(x, sy_src(x, u, n))
 
 def all_const.go(srcs: List<&2, U32>, +x: F.Folded, acc: Bool) -> Bool:
@@ -822,8 +775,6 @@ def p_all_casted.go(srcs: List<&2, U32>, +x: F.Folded, acc: Bool) -> Bool:
 
 def p_all_casted(+x: F.Folded, u: U32) -> Bool: p_all_casted.go(sy_srcs(x, u), x, True{})
 
-# `x == y` ON ARENA INDICES, which is `UOp.__eq__` because `UOp.__eq__` IS identity. This
-# is the rebind check and it is LOAD-BEARING (header).
 def p_same(a: U32, b: U32) -> Bool: U32.is_eq(a, b)
 
 def p_nconst(+x: F.Folded, u: U32) -> U32:
@@ -898,8 +849,6 @@ def p_bool(x: F.Folded, u: U32) -> Bool: sy_dt_is(x, u, S.boolean())
 
 def p_weakint(x: F.Folded, u: U32) -> Bool: sy_dt_is(x, u, S.weakint())
 
-# `dtypes.weaks` is `(weakint, weakfloat)`, and it is `S.Cls`'s two weak members -- the
-# same spelling `spec.bend` uses for the same Python line.
 def dt_weak(c: S.Cls) -> Bool:
   match c:
     case S.CWeakInt{}: True{}
@@ -910,8 +859,6 @@ def dt_weak_of(d: S.Dt) -> Bool: dt_weak(S.Dt.cls(d))
 
 def p_weak(x: F.Folded, u: U32) -> Bool: dt_weak_of(sy_dt1(x, u))
 
-# `UPat.const(0)` is `UPat(Ops.CONST, arg=0)` and `UPat.const(True, dtypes.bool)` is the
-# same with `True`, so "is this src the const 0" is ONE test.
 def const_i64(m: Maybe<&2, O.Const>, n: H.I64) -> Bool:
   match m:
     case Some{O.CInt{i}}: Cmp.is_eq(H.i64_cmp(i, n))
@@ -958,8 +905,6 @@ def const_i32(v: O.Const) -> Maybe<&1, U32>:
     case O.CBool{b}: Some{Bool.to_u32(b)}
     case _: None{}
 
-# `-1` AS A `U32`, which is the right-hand side of both mask tests. A LITERAL and not a
-# `neg`, so the reader cannot see a sign where there is none.
 def ALL_ONES() -> U32: 4294967295
 
 # `c.val == 0` / `== 1` / NEITHER, as ONE Nat, which is the three-way symbolic.py:136
@@ -976,8 +921,6 @@ def sy_cval3(m: Maybe<&2, O.Const>) -> U32:
     case Some{v}: sy_cval3.go(v)
     case None{}: 2
 
-# `c.val` as an I64, for the three rules that need the NUMBER rather than a truth value.
-# Python's `c.val` is a PyConst; on the `CInt` lane it is an I64.
 def sy_cint2(m: Maybe<&2, O.Const>) -> H.I64:
   match m:
     case Some{O.CInt{i}}: i
@@ -1021,8 +964,6 @@ def simplify_pow(+x: F.Folded, u: U32, c: U32) -> Maybe<&1, U32>:
   simplify_pow.val(sy_val(x, c), x, u)
 
 # `fold_bitcast` -- symbolic.py:23-26,
-# the stated width". `bitcast` (dtype.py:299) is a `struct.pack`/`unpack` round
-# DIFFERENT dtypes of equal itemsize needs the `struct` and answers `None{}`.
 def fold_bitcast.v(m: Maybe<&2, O.Const>, +x: F.Folded, u: U32) -> Maybe<&1, U32>:
   match m:
     case Some{O.CInt{i}}: Some{sp_const(sy_dt1(x, u), i, sy_ar(x))}
@@ -1071,7 +1012,6 @@ def p_index_bad_or_cast(+x: F.Folded, +u: U32) -> Bool:
   Bool.or(p_index_bad(x, u), Bool.and(Bool.and(sy_is_op(x, u, O.OpsCAST{}), sy_nsrc_is(x, u, 1)), p_index_bad(x, sy_src0(x, u))))
 
 # symbolic.py:80  (invalid_pat.broadcast(), lambda i: i)
-# ---- re-read `sy_ar(x)`: the fold's arena is STALE the moment the first node is
 def mint_ar(ar: O.Arena) -> O.Found: O.Found{ar, 0}
 
 def mint_bin(+f: O.Found, op: O.Op, a: U32, b: U32) -> O.Found:
@@ -1092,8 +1032,6 @@ def mint_cst(needs: Bool, +f: O.Found, dt: S.Dt) -> O.Found:
 def mint_const(+f: O.Found, v: O.Const, +dt: S.Dt) -> O.Found:
   mint_cst(sy_needs_cast(dt, v), f, dt)
 
-# `x.replace(src=...)` at an explicit arena, with the op/arg/tag READ OUT OF THE FOLD
-# because they are properties of the ORIGINAL node and not of the grown one.
 def mint_replace(+f: O.Found, +x: F.Folded, +u: U32, src: List<&2, U32>) -> O.Found:
   O.UOp.new(O.Found.ar(f), O.Arena.op(sy_ar(x), u), src, O.Arena.arg(sy_ar(x), u), O.Arena.tag(sy_ar(x), u))
 
@@ -1103,7 +1041,6 @@ def mint_not(+f: O.Found, v: U32) -> O.Found:
   mint_bin(c, O.OpsCMPEQ{}, v, O.Found.i(c))
 
 # `x.ne(y)` AT THE PIN IS `x.eq(y).logical_not()` (mixin/elementwise.py:332-336 AT
-# MEASURED 2026-11-07 ON CPYTHON AT THE PIN:
 def mint_ne(+f: O.Found, x: U32, y: U32) -> O.Found:
   +eq = mint_bin(f, O.OpsCMPEQ{}, x, y)
   mint_not(eq, O.Found.i(eq))
@@ -1111,7 +1048,6 @@ def mint_ne(+f: O.Found, x: U32, y: U32) -> O.Found:
 def mint_recip(+f: O.Found, v: U32) -> O.Found: mint_un(f, O.OpsRECIP{}, v)
 
 # symbolic.py:462  ((UPat.var("x") * UPat.var("x")).reciprocal(),
-# DIFFERENT var per operand -- Python's UPat cache interns by NAME, so the two are
 def sym_462.pat(+x: F.Folded, +u: U32) -> Bool:
   sy_pat_is(x, u, O.OpsRECIP{}, 1, Bool.and(sy_is_op(x, sy_src0(x, u), O.OpsMUL{}), Bool.and(sy_nsrc_is(x, sy_src0(x, u), 2), Bool.and(p_same(sy_src0(x, sy_src0(x, u)), sy_src1(x, sy_src0(x, u))), p_weakint(x, u)))))
 
@@ -1156,8 +1092,6 @@ def sym_444.hit(hit: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
 
 def sym_444(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>: sym_444.hit(sym_444.pat(x, u), x, u)
 # `UPat.alu` (ops.py:1543) hands a COMMUTATIVE op a LIST `src`, and a list is
-# every permutation (ops.py:1464). `GroupOp.Commutative` is `{MUL, MAX, CMPNE,
-# captured names on either side. `upat.py:151` tries the FIRST permutation first,
 type Sw is Data:
   Sw{ok: Bool, a: U32, b: U32}
 
@@ -1226,8 +1160,6 @@ def simplify_pow_f.val(m: Maybe<&2, O.Const>, +x: F.Folded, +u: U32, +f: O.Found
 def simplify_pow_f(+f: O.Found, +x: F.Folded, +u: U32, c: U32) -> Maybe<&1, O.Found>:
   simplify_pow_f.val(sy_val(x, c), x, u, f)
 
-# only `src[0]`. MEASURED 2026-11-03: `(stack bad x)` answered `bad` where CPython answers
-# MEASURED 2026-11-07 ON CPYTHON AT `f5ac54685074`:
 # (`ops.py:1481`) -- a stack with one SRC -- so the pattern matches a stack of one or
 def all_invalid.go(srcs: List<&2, U32>, +x: F.Folded, acc: Bool) -> Bool:
   match srcs:
@@ -1311,7 +1243,6 @@ def sym_103(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   sym_103.hit(sym_103.pat(x, u), sym_103.one(x, u), x, u)
 
 # symbolic.py:117  (UPat({ADD, XOR, OR}, src=[UPat.var("x"), UPat.const(0)]),
-# THE LIST `src` IS A PERMUTATION in Python (ops.py:1464), so the rule fires with
 def sym_120.pat(+x: F.Folded, +u: U32) -> Bool:
   Bool.and(Bool.and(sy_op_in(x, u, OP_SELF()), sy_nsrc_is(x, u, 2)),
     Bool.or(p_is_const_0(x, sy_src0(x, u)), p_is_const_0(x, sy_src1(x, u))))
@@ -1331,8 +1262,6 @@ def sym_123.hit(hit: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
 def sym_123(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>: sym_123.hit(sym_123.pat(x, u), x, u)
 
 # THE REBIND SHAPE, ONCE. `sym_126` (symbolic.py:123, `(x^y)^y`) and `sym_127`
-# (symbolic.py:124, `(x%y)%y`) are the same shape with a different op: `op` over
-# `mixin/upat.py:100-105` emits that identity compare for a duplicate store and
 def p_rebind2(+x: F.Folded, +op: O.Op, +u: U32) -> Bool:
   +m = sy_src0(x, u)
   Bool.and(Bool.and(sy_is_op(x, u, op), sy_nsrc_is(x, u, 2)),
@@ -1432,7 +1361,6 @@ def sym_138(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   sy_tri(sym_138.pat(x, u), Some{sy_src0(x, u)})
 
 # symbolic.py:144  (UPat.var("x", dtype=dtypes.bool).cast(dtypes.wints).eq(UPat.cvar("c")),
-# `ints + (weakint,)` (MEASURED against CPython: i8..i64, u8..u64, weakint).
 def sym_144c.pat(+x: F.Folded, +u: U32, +p: Sw) -> Bool:
   Bool.and(Bool.and(sy_is_op(x, u, O.OpsCMPEQ{}), sy_nsrc_is(x, u, 2)),
     Bool.and(Sw.ok(p), Bool.and(p_cast_to(x, Sw.a(p), DTS_INTWEAK()),
@@ -1460,7 +1388,6 @@ def sym_140(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   sy_tri(sym_140.pat(x, u), Some{sy_src0(x, u)})
 
 # symbolic.py:144-145  ((UPat.var("x") & UPat.cvar("mask")) >> UPat.cvar("k"),
-# symbolic.py:146-147  ((UPat.var("x") & UPat.cvar("mask")) // UPat.cvar("c"),
 type Mc is Data:
   Mc{ok: Bool, m: U32, k: U32}
 
@@ -1532,7 +1459,6 @@ def sym_149(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sym_149.hit(Bool.and(p_mask(x, u, O.OpsDIV{}, p), sym_149.gate(c)), c, Sw.b(p), x)
 
 # symbolic.py:160-162  (UPat(GroupOp.Binary-{Ops.THREEFRY}, src=[casted_const, bare_const], name="a"),
-# own for ops.py:1478 to read.
 def OP_BINARY_3F() -> List<&2, O.Op>:
   [O.OpsADD{}, O.OpsMUL{}, O.OpsTRUNCDIV{}, O.OpsMAX{}, O.OpsTRUNCMOD{}, O.OpsCMPLT{},
    O.OpsCMPNE{}, O.OpsCMPEQ{}, O.OpsXOR{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsOR{},
@@ -1560,7 +1486,6 @@ def trunc_m(dt: S.Dt, m: Maybe<&2, O.Const>) -> Maybe<&1, O.Const>:
     case Some{v}: trunc_m.of(dt, v)
     case _: None{}
 
-# `UOp.ccast(dt)` AT AN ARENA, and it is `sy_ccast` with the fold's STALE arena
 def ccast_cst.of(m: Maybe<&1, O.Const>, +f: O.Found, dt: S.Dt) -> Maybe<&1, O.Found>:
   match m:
     case Some{+v}: Some{mint_const(O.UOp.const(O.Found.ar(f), v), v, dt)}
@@ -1610,8 +1535,6 @@ def sym_163(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sym_163.hit(Bool.and(sym_163.pat(x, u), Bool.not(dt_weak_of(sy_promo(x, u)))), x, u, sy_promo(x, u))
 
 # symbolic.py:192  (((UPat.var(None, dtypes.uint64)<<32)
-# symbolic.py:193-194  (((UPat.var('x', dtypes.uint32).cast(dtypes.uint64)<<32)
-# `mixin/dtype.py:19`'s `cast` is `self if self.dtype == dt else UOp(Ops.CAST,...)`
 def p_shl32(+x: F.Folded, +s: U32) -> Bool:
   Bool.and(Bool.and(sy_is_op(x, s, O.OpsSHL{}), sy_nsrc_is(x, s, 2)),
     p_is_const_i(x, sy_src1(x, s), H.i64_of_i32(32)))
@@ -1653,7 +1576,6 @@ def sym_197(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   sym_197.hit(sym_197.pat(x, u, p), p, x, u)
 
 # symbolic.py:463  ((UPat.var("x") * UPat.var("x") * UPat.var("x")).reciprocal(),
-# THREE copies of one name, so `upat.py:100-105` emits the identity compare twice
 def p_mul3.a(+x: F.Folded, +s: U32) -> Bool:
   Bool.and(sy_is_op(x, s, O.OpsMUL{}),
     Bool.and(sy_nsrc_is(x, s, 2), p_same(sy_src0(x, s), sy_src1(x, s))))
@@ -1687,7 +1609,6 @@ def sym_463(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sym_463.hit(p_recip2(x, u, p), p, x, u)
 
 # symbolic.py:464  ((UPat.var("x") * UPat.cvar("c")).reciprocal(),
-# `x` and `c` are DIFFERENT names, so there is no identity check -- the rule fires
 def sym_464.put(v: U32, c: U32, +f: O.Found) -> O.Found:
   +r = mint_recip(f, v)
   +s = mint_recip(r, c)
@@ -1870,12 +1791,6 @@ def sym_131(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   +p = p_const(x, u)
   sym_131.hit(sym_131.pat(x, u, p), sy_val_truthy(x, Sw.a(p)), p, x)
 
-# MEASURED AT THE PIN `f5ac54685074`: `tinygrad/uop/symbolic.py` HAS NO
-# THE OLD `!=` RULE IS NOT A SPELLING DIFFERENCE BUT A DIFFERENT
-# RULE -- - AND THE DIFFERENT RULE IS GONE, AND THE DELETE IS
-# THE 1:1 ACTION, AND NOT A REWRITE.
-# AND THE DEF WAS UNREACHABLE ANYWAY -- MEASURED: A DISPATCH-SCAN OF
-# DELETED ONES" (`symbolic.bend:211`) -- - AND THAT IS A DIFFERENT
 
 # symbolic.py:133  (UPat(GroupOp.Idempotent, src=(UPat.var("x"), UPat.var("x"))), lambda x: x)
 def sym_133.pat(+x: F.Folded, +u: U32) -> Bool:
@@ -1886,7 +1801,6 @@ def sym_133(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   sy_tri(sym_133.pat(x, u), Some{sy_src0(x, u)})
 
 # symbolic.py:135  (UPat.var("x", dtype=dtypes.bool).where(UPat.const(True, dtypes.bool),
-# then the FALSE.
 def sym_135.pat(+x: F.Folded, +u: U32) -> Bool:
   sy_pat_is(x, u, O.OpsWHERE{}, 3, Bool.and(p_is_const_true(x, sy_src1(x, u)), p_is_const_false(x, sy_src2(x, u))))
 
@@ -1894,8 +1808,6 @@ def sym_135(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   sy_tri(sym_135.pat(x, u), Some{sy_src0(x, u)})
 
 # symbolic.py:136  (UPat.var("x", dtype=dtypes.bool).where(UPat.const(False, dtypes.bool),
-# symbolic.py:140  (UPat.var("x", dtype=dtypes.bool).logical_not().logical_not(), lambda x: x)
-# `cast(bool).eq(False)` -> `CMPEQ(x, CONST False)`. Same NAME, same MEANING, DIFFERENT NODE. So the
 def sym_134.inner(+x: F.Folded, +u: U32) -> Bool:
   +i = sy_src0(x, u)
   Bool.and(sy_is_op(x, i, O.OpsCMPEQ{}),
@@ -2135,7 +2047,6 @@ def sym_271.build(m: Maybe<&1, O.Found>, +x: F.Folded, +u: U32) -> Maybe<&1, O.F
       +w = sy_src0(x, sy_src0(x, u))
       +v = sy_src1(x, w)
       +n0 = mint_bin(z, O.OpsCMPEQ{}, v, O.Found.i(z))
-      # assigned the SAME indices for DIFFERENT nodes, and the render says so with a `?`.
       +n = mint_not(n0, O.Found.i(n0))
       Some{mint_bin(n, O.OpsAND{}, sy_src0(x, w), O.Found.i(n))}
     case None{}: None{}
@@ -2159,7 +2070,6 @@ def sym_245.pat(+x: F.Folded, +u: U32) -> Bool:
     Bool.and(Bool.and(p_mul_c(x, m0), p_mul_c(x, m1)),
       p_same(sym_245.vside(x, m0), sym_245.vside(x, m1))))
 
-# which BUILDS `(add c0 c1)` and leaves the folding to a later pass. MEASURED: the fold-the-
 def sym_245.put(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +m0 = sy_src0(x, u)
   +s = mint_bin(mint_ar(sy_ar(x)), O.OpsADD{}, sym_245.cside(x, m0), sym_245.cside(x, sy_src1(x, u)))
@@ -2297,7 +2207,6 @@ def sym_251(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sym_251.hit(Bool.and(sym_251.pat(x, u), sym_251.ok(x, u)), x, u)
 
 # symbolic.py:230 -- `commutative`, and it is a composition and not a rule of its own.
-# whose operands sort backwards -- MEASURED 2026-11-03 on `(add (add y x) x)`: CPython
 def sym_230.go(m: Maybe<&2, O.Found>) -> Maybe<&1, O.Found>:
   match m:
     case Some{f}: Some{f}
@@ -2307,7 +2216,6 @@ def sym_230(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sym_230.go(R.commutative(F.Folded.t(x), sy_ar(x), u))
 
 # symbolic.py:248  ((UPat.var("y") + UPat.var("x")) + UPat.var("x") * UPat.cvar("c"),
-# symbolic.py:249  ((UPat.var("y") + UPat.var("x") * UPat.cvar("c")) + UPat.var("x"),
 def sym_248.prod(+x: F.Folded, +u: U32) -> U32:
   +i = sym_251.inner(x, u)
   Bool.pick(U32, p_mul_c(x, sym_251.z(x, u)), sym_251.z(x, u),
@@ -2602,7 +2510,6 @@ def sym_284.mk(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +k = mint_bin(mint_ar(sy_ar(x)), sy_op(x, u), sym_284.c(x, i), sym_284.outer(x, u))
   Some{mint_bin(k, sy_op(x, u), sym_284.v(x, i), O.Found.i(k))}
 
-# so CPython refuses. MEASURED WITHOUT IT on int8: `(x+1)+127` folded to `x + (1+127)`, and 128 does
 def sym_284.gk(m: Maybe<&1, O.Const>) -> Maybe<&1, H.I64>:
   match m:
     case Some{O.CInt{i}}: Some{i}
@@ -2624,7 +2531,6 @@ def sym_284(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sy_tri_f(Bool.and(sym_284.pat(x, u), sym_284.guard(x, u)), sym_284.mk(x, u))
 
 # ---- `symbolic.py:129`, `fold_add_divmod_recombine` -----------------------------
-# `pop_const(op)` -- ops.py:1082 -- DEFAULTS TO `ADD` AND NOT `MUL`: a node that does not pop
 def pc_id(op: O.Op) -> H.I64:
   Bool.pick(H.I64, O.eq_op(op, O.OpsMUL{}), H.i64_of_i32(1), H.i64_of_i32(0))
 
@@ -2853,7 +2759,6 @@ def p_not_float_const(+x: F.Folded, +u: U32) -> Bool:
   Bool.not(sy_is_float_const(x, u))
 
 # symbolic.py:178  (UPat.var("x") * 0,
-# is a WRONG KERNEL, and the port cannot tell a NaN from a non-zero float with the
 def sym_178.pat(+x: F.Folded, +u: U32, +p: Sw) -> Bool:
   Bool.and(Bool.and(sy_is_op(x, u, O.OpsMUL{}), sy_nsrc_is(x, u, 2)),
     Bool.and(Sw.ok(p), Bool.and(p_is_const_0(x, Sw.a(p)), p_not_float_const(x, Sw.b(p)))))
@@ -2881,8 +2786,6 @@ def sym_183(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   sy_tri(sym_183.pat(x, u), fold_bitcast(x, u, sy_src0(x, u)))
 
 # symbolic.py:196  (UPat.var("x").cast(dtypes.bool), lambda x: x != 0)
-# AND `x != 0` IS `CMPEQ(CMPEQ(x, 0), False)` AT THE CURRENT PIN AND NOT `CMPNE(x, 0)`.
-# MEASURED 2026-11-07 ON CPYTHON: `x.ne(CONST(0))` IS `Ops.CMPEQ` WHOSE SRC0 IS AN `Ops.CMPEQ`
 def sym_189.pat(+x: F.Folded, +u: U32) -> Bool:
   sy_pat_is(x, u, O.OpsCAST{}, 1, p_cast_at(x, u, S.boolean()))
 
@@ -3196,7 +3099,6 @@ def op_274(op: O.Op) -> Bool:
     case O.OpsSPECIAL{} : True{}
     case _              : False{}
 
-# TODO(p2): `(floormod x c1)` DOES NOT FIRE and CPython answers `c0`. MEASURED 2026-11-03:
 def sym_274.pat(+x: F.Folded, +u: U32) -> Bool:
   Bool.and(Bool.and(op_274(sy_op(x, u)), Bool.not(O.eq_dt(sy_dt1(x, u), S.void()))),
     sym_276.same(F.Folded.ar(x), sym_280.bt(x), u))
@@ -3217,7 +3119,6 @@ def sym_276(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sy_tri_f(sym_276.pat(x, u), mint_const_v(sym_276.vc(F.UOp.vmin(ar, bt, u)), mint_ar(ar), sy_dt1(x, u)))
 
 # divandmod.py:101 -- `(x//c + a)//d -> (x + a*c)//(c*d)` for `c>0, d>0`.
-# `div_and_mod_symbolic` is composed at the END of `sym` (`symbolic.py:326`:
 def dm_101.i(+x: F.Folded, +u: U32) -> U32: sy_src0(x, u)
 
 def dm_101.v(+x: F.Folded, +u: U32) -> U32: Sw.b(p_const(x, dm_101.i(x, u)))
@@ -3466,7 +3367,6 @@ def sym_302(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sy_tri_f(sym_302.pat(x, u), sym_302.run(x, u))
 
 # ---- `weak.py:89`, `pm_uncast_const` -------------------------------------------
-# (`symbolic.py:326`: `])+div_and_mod_symbolic+pm_uncast_const`), so its row is last.
 def p_uncastable(+x: F.Folded, +s: U32) -> Bool:
   +ar = F.Folded.ar(x)
   Bool.and(Bool.and(sy_is_op(x, s, O.OpsCAST{}), sy_nsrc_is(x, s, 1)),
@@ -3531,7 +3431,6 @@ def wk_89(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sy_tri_f(uncast.pat(x, u), uncast.mk(x, u))
 
 # ---- `movement.py:5-29`, `mop_cleanup` -- NINE RULES AND ONE TABLE ------------------
-# `mop_cleanup` is composed INTO `sym` (`symbolic.py:117-118`: `symbolic_simple = pm_data_invalid +
 def mv.go(none: Bool, +h: M.Hop) -> Maybe<&1, O.Found>:
   match none:
     case True{} : None{}
@@ -3554,7 +3453,6 @@ def mv_24(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found> : mv_run(7, x, u)
 def mv_27(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found> : mv_run(8, x, u)
 
 # ---- `symbolic.py:469`, `reduce_mul_chain` ----------------------------------------
-# `prod` IS NOT `upod` FROM 1: `helpers.py:14` is `reduce(operator.mul, x, 1)`, so every
 def rm469.has(us: List<&2, U32>, +k: U32) -> Bool:
   match us:
     case Nil{}: False{}
@@ -3677,7 +3575,6 @@ def sym_171(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sy_tri_f(sym_171.pat(x, u), sym_171.put(x, u))
 
 # ---- `symbolic.py:465-467`, the three `x/(1+x)` rules -----------------------------
-# `1 - d` IS NOT A SUB: `elementwise.py:129` is `a.alu(Ops.ADD, -b)` and `-b` is
 def p_recip1p(+x: F.Folded, +d: U32, +v: U32) -> Bool:
   +a = sy_src0(x, d)
   Bool.and(Bool.and(sy_is_op(x, d, O.OpsRECIP{}), sy_nsrc_is(x, d, 1)),
@@ -3729,8 +3626,6 @@ def sym_467(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sy_tri_f(sym_467.pat(x, u), sym_467.put(x, u))
 
 # ---- `symbolic.py:309`, the long-to-int cast fold ---------------------------------
-# ops.py:640 says why -- so the answer is a CONST under a CAST for a const and a plain CAST
-# `weakfloat` too, and the first version used it -- MEASURED, that fired on
 def dt_iw(+d: S.Dt) -> Bool: Bool.or(dt_in(DTS_INTS(), d), dt_intweak(d))
 
 def mint_ccast.c(ar: O.Arena, m: Maybe<&2, O.Const>, dt: S.Dt) -> Maybe<&1, O.Found>:
@@ -3808,7 +3703,6 @@ def bnd_i64.go(neg: Bool, +mag: H.I64) -> H.I64:
     case True{} : H.i64_neg(True{}, mag)
     case False{}: mag
 
-# do not reach it with a bound they trust. MEASURED: the two-arm version would not compile.
 def bnd_i64(b: F.Bnd) -> H.I64:
   match b:
     case F.BndInt{neg, mag}: bnd_i64.go(neg, mag)
@@ -3871,7 +3765,6 @@ def lt299.bound(+l: Lt, lo: H.I64, hi: H.I64, ok: Bool) -> Lt:
   Lt{Lt.g(l), H.i64_add(Lt.lo(l), lo), H.i64_add(Lt.hi(l), hi),
      Bool.and(Lt.ok(l), ok), Lt.ps(l), Lt.ns(l)}
 
-# node's. MEASURED, with the popped node in `ns` the answer read `mul x c0` -- `pc_v` on a bare
 def lt299.scaled(f: H.I64, +t: U32, +l: Lt) -> Lt:
   Lt{H.gcd(Lt.g(l), f), Lt.lo(l), Lt.hi(l), Lt.ok(l), Lt.ps(l), List.append(&2, U32, Lt.ns(l), [t])}
 
@@ -4036,8 +3929,6 @@ def xi.masked(+f: O.Found, v: U32, bits: U32) -> O.Found:
   +k = O.UOp.const(O.Found.ar(f), O.CInt{xi.mask(bits)})
   mint_bin(k, O.OpsAND{}, v, O.Found.i(k))
 
-# AND `ne(0)` AT THE PIN IS `CMPEQ(CMPEQ(an, 0), False)` AND NOT `CMPNE(an, 0)`. SEE
-# `mint_ne` -- MEASURED ON CPYTHON AT `f5ac54685074`.
 def xi.cond(+f: O.Found, ex: U32, i: U32) -> O.Found:
   +ci = O.UOp.const(O.Found.ar(f), O.CInt{H.i64_of_i32(i)})
   +sh = mint_bin(ci, O.OpsSHR{}, ex, O.Found.i(ci))
@@ -4177,11 +4068,6 @@ def xpow_int(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   xi.go(dt_in(DTS_INTS(), dt), x, u, dt)
 
 # ---- `symbolic.py:451`, the pow rule ----------------------------------------------
-# declines because its own guard IS `dt not in dtypes.ints`. MEASURED: `(pow c2 x)` and
-# TODO(p2) symbolic.py:451 the row is not wired and this is the measured reason: the INT arm is
-#   `xpow.flags` casts `exponent.cast(int32)` to `S.single()` (f32) where transcendental.py:260
-#   casts to `exponent.dtype` (weakfloat for a weakfloat exponent). MEASURED, `probe-xi.bend`
-#   weakfloat const -- where transcendental.py:276 writes `d.const_like(0.5)`, i.e. a const at
 def sym_451.pat(+x: F.Folded, +u: U32) -> Bool:
   Bool.and(sy_is_op(x, u, O.OpsPOW{}), sy_nsrc_is(x, u, 2))
 
@@ -4321,8 +4207,6 @@ def sym_259.mk(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +c = sy_src0(x, u)
   +bt = O.UOp.const(ar, O.CBool{True{}})
   +bf = O.UOp.const(O.Found.ar(bt), O.CBool{False{}})
-  # of slots, so two chains minted from the SAME base assign the same indices to DIFFERENT nodes.
-  # passing `ar` here rendered the substituted condition as `?` -- a wrong node, silently.
   +tt = s1.sub(O.Found.ar(bf), sy_src1(x, u), c, O.Found.i(bt))
   +ff = s1.sub(O.Found.ar(tt), sy_src2(x, u), c, O.Found.i(bf))
   Some{mint_where(ff, c, O.Found.i(tt), O.Found.i(ff))}
@@ -4456,11 +4340,6 @@ def sym_305(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
     mint_const_like(mint_ar(sy_ar(x)), x, sy_src0(x, u), O.CInt{H.i64_of_i32(0)}))
 
 # symbolic.py:295  ((UPat.var("x") + UPat.cvar("c1")) + UPat.var("y"),
-# symbolic.py:296  the same for `*`.
-# rewrote it back to `(x + c1) + c2` and the fixpoint OSCILLATED with period 2. MEASURED:
-# OVER BOTH ORDERS FOR A COMMUTATIVE OP (`ops.py:1494`: `list(asrc) if op in GroupOp.Commutative`).
-# MEASURED 2026-11-07 ON THE CASE `r295` (`(add y (add x c1))`): UPSTREAM ANSWERS
-# `sy_src0(x, u)` -- THE ROOT's SRC0 AND NOT ITS SRC1.
 def sym_295.inner(+x: F.Folded, +u: U32) -> U32:
   Bool.pick(U32, sym_284.alu2c(x, sy_src0(x, u), sy_op(x, u)), sy_src0(x, u), sy_src1(x, u))
 
@@ -4651,7 +4530,6 @@ def sy_wself(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
               Bool.not(U32.is_eq(sy_src1(x, u), sy_src2(x, u))), sy_src1(x, u))
 
 # `fold_const_where` -- symbolic.py:113, THE BODY OF THE RULE AT :202.
-# comment cites symbolic.py:127-128) and `dt_weak_of` is `dtype in dtypes.weaks`.
 def sy_fcw_pick(truthy: Bool, +c0: U32, +c1: U32) -> U32:
   match truthy:
     case True{} : c0
@@ -4676,7 +4554,6 @@ def sy_fcw(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
               ret, x, u, sy_dt1(x, u))
 
 # `symbolic.py:174` -- `((UPat.var("x") * UPat.var("x2")) / UPat.var("x2"), lambda x,x2: x)`.
-# `:180` SAYS WHY: "can be wrong if x or x2 is 0". `(x * 0) / 0` IS `0 / 0` AND NOT `x`.
 def sym_174.deep(+x: F.Folded, +a: U32, +b: U32) -> Bool:
   Bool.and(Bool.and(sy_is_op(x, a, O.OpsMUL{}), sy_nsrc_is(x, a, 2)),
     Bool.and(sy_is_op(x, b, O.OpsRECIP{}),
@@ -4830,7 +4707,6 @@ def sym_table() -> O.PMEntrys:
     O.PMEntry{129, [O.OpsSINK{}],                    Nil{},                           }]}   # 458
 
 # `pm_remove_invalid` is a SEPARATE MATCHER in Python -- `codegen/__init__.py:367`
-# and its own dispatch. Sharing `sym`'s would let `symbolic.py:91` steal the node
 def rm_table() -> O.PMEntrys:
   O.PMEntrys{[
     O.PMEntry{0, [O.OpsWHERE{}], OP_INVALID()},                            # 115
@@ -4886,9 +4762,6 @@ def sym_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
     case 114: sym_322(x, u)
     case _: None{}
 
-# `sym` is the index adapter over `sym_f` below. The 30 non-mint tags go through
-# `sym_dispatch`, the 101 mint tags through `sym_mint_f`; keeping only this half routed
-# 30 of 131 tags and left `sym_mint_f` dead.
 
 # `sy_lift` wraps an index answer into the `Found` the mint path carries.
 def sy_lift(m: Maybe<&1, U32>, +ar: O.Arena) -> Maybe<&1, O.Found>:
@@ -4935,7 +4808,6 @@ def sy_fcw_f(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
                 ret, x, u, sy_dt1(x, u))
 
 # `symbolic.py:87` AND `:88` -- `invalid_gate` LIFTED THROUGH A BINARY OP.
-# `UOp.uprod` -- mixin/elementwise.py:41:
 def sy_uprod_cls(c: S.Cls) -> O.Op:
   match c:
     case S.CBool{}: O.OpsAND{}
@@ -4945,7 +4817,6 @@ def sy_uprod_op(d: S.Dt) -> O.Op:
   match d:
     case S.Dt{pri, bits, c, nm}: sy_uprod_cls(c)
 
-# grew), so it cannot precede `xs`. MEASURED: with `(f, op, xs, acc)` the compiler answered
 def sy_uprod_f(xs: List<&2, U32>, +f: O.Found, +op: O.Op, acc: U32) -> O.Found:
   match xs:
     case Nil{}  : f
@@ -4977,8 +4848,6 @@ def sym_87.mk(+f: O.Found, +op: O.Op, +g: U32, +y: U32) -> Maybe<&1, O.Found>:
 def sym_87(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sy_tri_f(sym_87.pat(x, u), sym_87.mk(O.Found{sy_ar(x), u}, sy_op(x, u), sy_src0(x, u), sy_src1(x, u)))
 
-# `y.alu(op, x)` AND NOT `x.alu(op, y)`: the gate is src1 here, so the ROOT's src0 comes
-# FIRST in the answer and the gate's src1 second. MEASURED 2026-11-03: sharing `:87`'s body
 def sym_88.mk(+f: O.Found, +op: O.Op, +g: U32, +y: U32) -> Maybe<&1, O.Found>:
   +ar = O.Found.ar(f)
   +f1 = mint_alu(op, f, [y, O.Arena.src(ar, g, 1)])
@@ -5000,7 +4869,6 @@ def KS.lift(x: KS) -> List<&2, U32>:
     case KS{k, l}: l
 
 # purpose: wiring it to `case 5` would dispatch `symbolic.py:89`'s nodes to THIS body, and `:89`
-# is a different rule. MEASURED: tag 5 is `# 89`, not `# 90`.
 def sym_90.mem(+ar: O.Arena, +rt: F.RTable, +c: U32, +r: U32) -> Bool:
   F.mem_u32(F.Rng.rs(F.UOp.ranges(ar, rt, c)), r)
 
@@ -5019,7 +4887,6 @@ def sym_90.part(ts: List<&2, U32>, +rs: List<&2, U32>, +ar: O.Arena, +rt: F.RTab
     case Nil{} : acc
     case +c <> t: sym_90.part(t, rs, ar, rt, sym_90.put(sym_90.any(ar, rt, c, rs), c, acc))
 
-# `xs[0]` when the tail is empty and NOT the `Found` we were handed. MEASURED: seeding with `f`
 def sym_90.up(xs: List<&2, U32>, +f: O.Found, +op: O.Op) -> O.Found:
   match xs:
     case Nil{} : f
@@ -5043,8 +4910,6 @@ def sym_90.out(lift: List<&2, U32>, +f: O.Found, +op: O.Op, +ar: O.Arena, +red: 
     case _ <> _:
       +fl = sym_90.up(lift, f, op)
       +fr = sym_90.rep(ar, red, in2)
-      # BUILT IN `fr`'S ARENA AND NOT `fl`'S: `rep` minted, so `Found.ar(fr)` is the one that
-      # mint -- is the arena-threading trap, and MEASURED it printed `WHERE<CONST,WHERE,CONST>`
       Some{mint_where(fr, O.Found.i(fl), O.Found.i(fr), inv)}
 
 def sym_90.zero.of(a: O.Arg) -> Bool:
@@ -5064,7 +4929,6 @@ def sym_90.go(ok: Bool, +x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
     case True{} :
       +ar = sy_ar(x)
       +rt = F.Ranged.rt(F.ranged(ar))
-      # reading them off the REDUCE made `x` the reduce's RANGE and the answer
       +gate = sy_src0(x, u)
       +cond = sy_src0(x, gate)
       +xa   = sy_src1(x, gate)
@@ -5080,8 +4944,6 @@ def sym_90(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
 def MINT_TAGS() -> List<&2, U32>: [0,2,3,4,6,8,9,10,11,17,19,22,29,30,32,33,34,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,58,59,60,61,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,98,99,100,101,102,103,104,105,106,108,109,110,111,112,113,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130]
 
 # `nested_div` -- divandmod.py:23. AND IT IS THE NEXT UNPORTED ARM OF
-# AND IT IS INSIDE THE " Constant Denominator Rules " BLOCK (`divandmod.py:19-21`), SO
-# constant-denominator rules first (`divandmod.py:19-21`) and the `divide_by_gcd` arm is in
 
 def dm_nd_val.of(m: Maybe<&2, O.Const>) -> Maybe<&2, U32>:
   match m:
@@ -5110,7 +4972,6 @@ def dm_nd_positive.go(v: H.I64) -> Bool:
 def dm_nd.moddiv(+x: F.Folded, +u: U32) -> U32:
   sy_src1(x, sy_src0(x, u))
 
-# A CONST NODE (MEASURED: `ops.bend`'s `dv.const2` MINTS `CONST(val // v)`).
 def dm_nd_k.go(d: O.Dv, ok: Bool) -> Maybe<&1, O.Found>:
   match ok:
     case True{}: Some{O.Dv.f(d)}
@@ -5182,15 +5043,10 @@ def dm_nd.pat2(+x: F.Folded, +u: U32) -> Bool:
 def dm_nd(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   sy_tri_f(dm_nd.pat2(x, u), dm_nd.mk(x, u))
 
-# (THIS WAS A STACK OF 12 IDENTICAL SEPARATOR LINES -- MEASURED 2026-11-10 -- AND ONE
 # the `nested_div` rows -- divandmod.py:23. and they are CPYTHON-confirmed against
-# AND NOT JUST "SOMETHING FIRED".
-# AND THE MEASURED UPSTREAM ANSWERS (2026-11-09, ON CPYTHON AT `f5ac54685074`, BY
-# EVALUATING UPSTREAM's OWN ARM TEXT `divandmod.py:23`):
 def dm_nd.ans(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   dm_nd.mk(x, u)
 
-# THE TABLE IS IN `.agents/slop/tables/uop-symbolic-7069.md` -- (THIS WAS A STACK OF 12 IDENTICAL SEPARATOR LINES -- MEASURED 2026-11-10 -- AND ONE
 
 def t_nd.isconst4.go(isconst: Bool, arg: O.Arg) -> Bool:
   match arg:
@@ -5277,10 +5133,6 @@ def t_nd_nodiv() -> Bool:
   Bool.not(t_nd.some(dm_nd.ans(x, u)))
 
 # `divandmod.py:103` -- THE SLOW RULE, `(UPat((Ops.DIV, Ops.MOD), dtypes.weakint,
-# MISSING (MEASURED 2026-11-09: `gates/symrules.rows` READS `118  divandmod.py:103  DIV,MOD
-# AND THE ARM THAT ANSWERS `(div (mul x y) y)` IS `divide_by_gcd` (`divandmod.py:73-77`) --
-# ANSWERS IT IS `divide_by_gcd` (LINE 66) ... MEASURED, `UOp.gcd(x, y)` ANSWERS THE PARAM
-# MEASURED 2026-11-09 ON CPYTHON: `UOp.gcd(x*y, y)` IS `(mul 1 y)` AND `.simplify()` IS `y`,
 
 def p_is_const_1_of.arg(arg: O.Arg) -> Bool:
   match arg:
@@ -5339,7 +5191,6 @@ def dm_gcd(+ar: O.Arena, +num: U32, +den: U32) -> U32:
 def dm_gcd_is_one(+ar: O.Arena, +g: U32) -> Bool:
   p_is_const_1_of(ar, g)
 
-# `y.divide_exact(gcd)` -- AND THE PORT's `UOp.divide_exact` ANSWERS A `Dq` WHOSE `ok` IS
 def dm_gcd_quo.go(d: O.Dq, ok: Bool) -> Maybe<&1, O.Found>:
   match ok:
     case True{}: Some{O.Dq.f(d)}
@@ -5548,7 +5399,6 @@ def sy_found_i(m: Maybe<&1, O.Found>) -> Maybe<&1, U32>:
 def sym(+x: F.Folded, +u: U32) -> Maybe<&1, U32>: sy_found_i(sym_f(x, u))
 
 # `pm_remove_invalid` -- symbolic.py:104-108, and BOTH rules are ported.
-# symbolic.py:105  (invalid_gate.named("w"),
 def rm_108.pat(+x: F.Folded, +u: U32) -> Bool:
   Bool.and(Bool.and(sy_is_op(x, u, O.OpsWHERE{}), sy_nsrc_is(x, u, 3)), p_invalid(x, sy_src2(x, u)))
 
@@ -5618,34 +5468,4 @@ def pm_remove_invalid(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   rm_rewrite(rm_table(), x, u)
 
 #   :194's `x.cast(uint64)` IS the node `x` sits under, because `mixin/dtype.py:19`'s
-# TODO(p3) symbolic.py:214 def lt_folding -- `u.const_factor()` (-> `divides` ->
-#   three are `_min_max` (ops.py:1104, the largest single piece `fold.bend`
-# TODO(p3) symbolic.py:221 def canonicalize_simplex -- `u.vmin >= 0` and
-# TODO(p3) symbolic.py:240 def fold_where_closure -- `bool_slice`
-#   (ops.py:290, a frozenset union down the srcs), `op_in_backward_slice_with_self`
-# TODO(p3) symbolic.py:240-325  symbol=symbolic  -- ALL 47. Every one of the 47
-# TODO(p3) symbolic.py:328-386 parse_valid / uop_given_valid / _valid_priority /
-#   `UOp.variable` (ops.py:1013) for the fake variables. Four functions, none
-# TODO(p3) symbolic.py:402 def reduce_mul_chain -- `backward_slice` and `vmin`.
-# TODO(p3) symbolic.py:400-403 def drop_and_clauses + pm_drop_and_clauses --
-# TODO(p3) symbolic.py:441 def gated_given_valid -- `IMAGE.value`, a
-# TODO(p3) symbolic.py:463  symbol=sym  the `xpow` rule -- `xpow` is
-#   `tinygrad/codegen/decomp/transcendental.py`, a foreign import (symbolic.py:12
-# TODO(p3) symbolic.py:454-462 the four load/store folding rules -- `UOp.index`,
-# TODO(p3) symbolic.py:465-467  symbol=sym  the three `1 - d` reciprocal rules -- and the wall is
-# TODO(p3) symbolic.py:472-474 `-(x+y)` and `(x+y)*c -> x*c+y*c` -- after this pass
-# TODO(p3) symbolic.py:306-313 the two long/cast folding rules -- `x.overflows(a)`
-#   (ops.py:683, `self.vmin < dtype.min or dtype.max < self.vmax`) and `cast`, so
-# TODO(p3) mixin/elementwise.py:50 def logical_not -- BORROWED, not this file's.
-#   symbolic.py:131-133 asserts. The owner is the elementwise unit; when it lands,
-#   1. `_min_max` (ops.py:1104) unblocks `lt_folding`, `canonicalize_simplex`,
 
-# THE 59 ROWS THAT STOOD HERE HAD NO GATE. `gates/symbolic-gate.bend` printed them and
-# `rg -l symbolic-gate gates/*.py checks/*.py` answered NOTHING, so no wrong row could fail a
-# build; MEASURED 2026-12-07 that driver printed 17 zeros and exited 0. The plant --
-# `i64_fits_i32`'s `Bool.not` dropped -- moved 1 row of 59 (`alu` 1 -> 0), so the set was NOT a
-# change-detector; it was an unwitnessed witness. The row code is in git at the commit before
-# this one, the mutation table that measured its sensitivity (M1-M22, M12 a live bug) in
-# `.agents/slop/tables/uop-symbolic-8439.rows`, and the classification in `.agents/slop/chop2/`.
-# The `t_nd_*` rows above are KEPT: they are `gates/ops-core-gate.py`'s `nd_rewrite`/`nd_neg`/
-# `nd_nodiv`, compared on three lanes.

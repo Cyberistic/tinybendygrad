@@ -1,50 +1,6 @@
-# spec.bend -- tinygrad's spec/tinyspec.tex, as a pure Bend datatype.
-#
-# This is the *specification* IR, not the compilation IR, and it is the one
-# place where we are allowed to write something new rather than mirror a file.
-#
-# The compilation IR (tinygrad/uop/ops.py) is a cyclic hash-consed graph in an
-# arena, because the range graph has back-edges and the test suite depends on
-# node identity. That IR cannot be a pure tree, so the laws cannot reach it; see
-# `.agents/slop/notes/bend2-constraints.md` section 6 (line 454). The
-# `PORTING.md` cited here before DOES NOT EXIST in this repo.
-#
-# TERMINATION IS STRUCTURAL: one def per property, no mutual recursion, and
-# every descent passes a FIELD of its own parameter. No @unsafe, and no fuel
-# budget either -- so a law over these folds is a real claim about a total
-# function, not a comparison of two budget-limited `None`s.
-#
-# Four measured facts about bend 2.0.34 decide the shape of what follows:
-#
-#   1. A def may call only defs declared ABOVE it, and mutual recursion is
-#      refused outright. So each property is ONE def over `Sp`, and a helper
-#      that would have to self-call it -- the broadcast of two operands -- cannot
-#      be factored out. Every ALU arm therefore binds its two operand shapes to
-#      locals and calls `dims_zip_max` itself. That is why the broadcast arms
-#      below are three lines each; it is the checker, not sloppiness.
-#
-# ORDER IS LOAD-BEARING otherwise: a def may call only defs declared ABOVE it,
-# and every datatype in this file may name another in any order.
-#
-# Naming: Bend shares one constructor namespace across all modules, so every
-# constructor here is prefixed and never collides with another file's.
 
 import Base
 
-# DType -- tinygrad/dtype.py
-#
-# tinygrad's DType is (priority, bitsize, name, fmt). Here it is
-# (priority, bits, cls, name): `fmt` is derivable from cls and lives in a table
-# in dtype.bend, and the class is an explicit tag because Bend's only integer
-# is U32 so signedness cannot be read off a width.
-#
-# ONE DATATYPE, NOT TWO. dtype.py's port reuses this `Dt`; it does not declare a
-# competing dtype of its own. The tag is `Cls` rather than a signed/float pair of
-# Bools because dtype.py has seven classes, not two: `void` is neither and
-# `bool` is neither an integer nor a float, and with two Bools both would have
-# to be spelled wrong. tinygrad asks the same three questions
-# (is_int/is_float/is_unsigned) and each has a different answer per class, so the
-# tag names the seven answers instead of the two that fit U32.
 
 type Cls is Data:
   CVoid{}
@@ -68,33 +24,11 @@ type Dev is Data:       # a device name, or a tuple of them for a multi-device t
   D1{tag: U32}
   Dn{tags: List<&2, U32>}
 
-# The VALUE INTERVAL, and it is the spec's `min_max` column's type: an op's
-# min_max is a pair of bounds, and the pair may be a CONSTANT, a DTYPE'S RANGE
-# or the SOURCE'S interval.
-#
-# THE SPEC'S COLUMN IS "min_max", and a pair of bounds is what it means.  The
-# three shapes are the three things the column's cells say:
-#
-#   IvConst{lo, hi}   a known interval -- "[v, v]" for a Const, "[0, n-1]" for
-#                     a Range, and the arithmetic on Add, Mul, Max and Where;
-#   IvRange{lo, hi}   a DTYPE'S RANGE -- "dtype range" for a Buffer, a Reduce
-#                     and a Bitcast, and "clamped to dtype" for a Cast;
-#   IvSrc{}           the SOURCE'S interval -- "src[0]" for the movement ops,
-#                     `Unshard`, `Copy`, `Index` and `After`.
-#
-# AND THE ARITHMETIC ON THE CONSTANTS IS NOT HERE YET, and that is said at the
-# fold rather than hidden: the port's IR is STRUCTURAL -- its `one()` and
-# `zero()` are placeholder consts with no NUMBER -- so an interval's bounds
-# cannot be added and multiplied here.  What IS here is the SHAPE of the column:
 type Iv is Data:
   IvConst{lo: U32, hi: U32}
   IvRange{lo: U32, hi: U32}
   IvSrc{}
 
-# The integer limits of a width: one def per limit, each taking the width as a
-# Nat PARAMETER. A `match` may not scrutinise a computed value and `U32.to_nat`
-# is a call, so `match U32.to_nat(bits):` is refused and the conversion happens
-# at the call site instead.
 def dt_smax(w: Nat) -> U32:
   match w:
     case 8n: 127
@@ -122,13 +56,8 @@ def dt_max_signed(bits: U32) -> U32:
   dt_smax(U32.to_nat(bits))
 
 def dt_umax_of(bits: U32) -> U32:
-  # 2^bits - 1: all ones. Past 32 bits the value does not fit a U32, and the
-  # arena carries the width in `bits` with two words.
   dt_umax(U32.to_nat(bits))
 
-# A `match` inspects a parameter, never a projection, so every helper that
-# branches on a field destructures its parameter first. That is the whole
-# idiom for "if on a struct field" in Bend.
 def Cls.is_int(c: Cls) -> Bool:
   match c:
     case CWeakInt{}: True{}
@@ -142,8 +71,6 @@ def Cls.is_float(c: Cls) -> Bool:
     case CWeakFloat{}: True{}
     case _: False{}
 
-# tinygrad: is_unsigned is `x in dtypes.uints`, which is the four CUint widths.
-# bool and void are NOT unsigned despite holding no sign bit.
 def Cls.is_unsigned(c: Cls) -> Bool:
   match c:
     case CUint{}: True{}
@@ -184,14 +111,6 @@ def Dt.itemsize(d: Dt) -> U32:
     case Dt{pri, bits, cls, nm}:
       U32.div(U32.add(bits, 7), 8)
 
-# tinygrad dtype.py DType.min / DType.max. None stands for "no U32 limit":
-# every float (the bound is -inf or +inf), `void` and `bool` (False/True are
-# not numbers here), and any width past 32 (2^64-1 does not fit). dtype.bend
-# carries the 64-bit limits as an I64 pair.
-#
-# ONE FOLD FOR BOTH LIMITS. `top` picks max over min; the four answers per class
-# collapse to two per class, and a def per case arm would be eight defs saying
-# the same thing.
 def Cls.sgn(c: Cls) -> Maybe<&1, Bool>:
   match c:
     case CSint{}: Some{True{}}
@@ -228,8 +147,6 @@ def Dt.max(d: Dt) -> Maybe<&2, U32>:
     case Dt{pri, +bits, cls, nm}:
       Dt.range(Cls.sgn(cls), True{}, U32.is_gt(bits, 32), bits)
 
-# Shape -- tinyspec's shape is a tuple of ints; a dimension may be symbolic,
-# so a dim is either a literal or an Sp that evaluates to one.
 
 type Sdim is Data:
   SN{v: Nat}
@@ -262,8 +179,6 @@ def Shape.prepend(d: Sdim, s: Shape) -> Shape:
   match s:
     case Sh{ds}: Sh{d <> ds}
 
-# Base `List.drop`: `n=0` keeps the head. The match this replaced returned
-# the tail at `case 0n`, so it dropped `n + 1`.
 def drop_n(ds: List<&2, Sdim>, n: Nat) -> List<&2, Sdim>:
   List.drop(&2, Sdim, ds, n)
 
@@ -271,14 +186,6 @@ def Shape.drop(s: Shape, n: Nat) -> Shape:
   match s:
     case Sh{ds}: Shape.of(drop_n(ds, n))
 
-# Broadcast -- tinyspec: "right-align shapes, element-wise max; each axis must
-# be equal or 1". `zip_max` zips from the HEAD. That coincides with tinygrad's
-# right-align only at equal length: (3,) with (2,3) is (3,3) here and (2,3)
-# in tinygrad. The shorter list's remainder is kept, which is why (2,) with
-# (2,2) is (2,2) either way.
-# tinygrad `_broadcast_shape`: a 1 broadcasts to the other size, including 0.
-# `Nat.max(0n, 1n)` is 1, which is not that rule. Measured:
-# Tensor.ones(2, 0) + Tensor.ones(1, 1) has shape (2, 0), not (2, 1).
 def pick_dim(a: Nat, b: Nat) -> Nat:
   match a:
     case 1n: b
@@ -287,9 +194,6 @@ def pick_dim(a: Nat, b: Nat) -> Nat:
         case 1n: a
         case _: a
 
-# A value of `AllSN` is the proof a dim list contains no symbolic axis.
-# `SameLen` is the proof two lists have the same length, matchable, so the
-# broadcast law can induct instead of rewriting a Nat equality.
 def AllSN(ds: List<&2, Sdim>) -> Type:
   match ds:
     case Nil{}: Unit
@@ -307,8 +211,6 @@ def SameLen(a: List<&2, Sdim>, b: List<&2, Sdim>) -> Type:
         case Nil{}: Empty
         case _ <> rb: SameLen(ra, rb)
 
-# Element-wise non-1-wins. Independent of `zip_max`, so a law that equates
-# them pins the broadcast, not a name.
 def elem_pick(a: List<&2, Sdim>, b: List<&2, Sdim>) -> List<&2, Sdim>:
   match a:
     case Nil{}: Nil{}
@@ -331,8 +233,6 @@ def Shape.max_dim(a: Sdim, b: Sdim) -> Sdim:
         case SS{q}: SS{p}
 
 def zip_max(a: List<&2, Sdim>, b: List<&2, Sdim>) -> List<&2, Sdim>:
-  # Head-zip. The remainder of whichever list is longer is kept. Equal-length
-  # shapes do not care; unequal ones are not tinygrad's right-align.
   match a:
     case Nil{}: b
     case x <> xs:
@@ -350,18 +250,7 @@ def prod(ds: List<&2, Sdim>) -> Nat:
     case Nil{}: 1n
     case d <> r: Nat.mul(dim_of(d), prod(r))
 
-# The shape of an Index: the index shapes in order, then the base's trailing
-# dims. `k` is the number of indices, and it is the count of dims the base
 # loses -- one per index, which is `UOp._shape` at tinygrad/uop/ops.py:353:
-#
-#     shp:list[sint] = []
-#     for s in self.src[1:]: shp.extend(list(s.shape))
-#     return tuple(shp) + self.src[0].shape[len(self.src[1:]):]
-#
-# `k` is a parameter rather than `Shape.ndim(pre)` because the two differ as
-# soon as there are two indices: `Index(T, ())` removes one dim even though its
-# own shape is empty, so the drop is driven by the arity and not by the rank of
-# the concatenation.
 def Sp.shape.index(pre: Maybe<&2, Shape>, bt: Maybe<&2, Shape>, k: Nat) -> Maybe<&2, Shape>:
   match pre:
     case Some{+p}:
@@ -391,23 +280,12 @@ def dims_append(a: Maybe<&2, Shape>, b: Maybe<&2, Shape>) -> Maybe<&2, Shape>:
         case None{}: None{}
     case None{}: None{}
 
-# The Maybe combinators.
-#
-# A `match` may not scrutinise a computed value, so a Maybe that comes back
-# from a call has to reach a helper that takes it as a PARAMETER. `k` is a
-# closure used exactly once, which affine Bend allows.
 
 def on_shape(m: Maybe<&2, Shape>, k: Shape -> Maybe<&2, Shape>) -> Maybe<&2, Shape>:
   match m:
     case None{}: None{}
     case Some{s}: k(s)
 
-# The op catalogue -- one constructor per op in tinyspec.tex. The 20 Codegen
-# Ops are not here: tinyspec says of them "these ops are not part of the core
-# specification and are subject to change".
-#
-# `src` is a list, so an op's arity is the length of that list and is checked
-# by the pattern match rather than stored twice.
 
 type Sp is Data:
   # -- source ops (leaves) -------------------------------------------------
@@ -431,36 +309,7 @@ type Sp is Data:
   SpBitcast{t: Sp, dt: Dt}
   SpUnshard{t: Sp, ranges: List<&2, Sp>, axes: List<&2, Nat>}
 
-  # -- Index, at BOUNDED ARITY. --------------------------------------------
-  # tinyspec: "Index from left. ()-shaped i removes dim; (k,)-shaped makes it
-  # k" -- the shape is the index shapes in order, then the base's trailing dims,
-  # so it needs EVERY index's shape, not just the head. The index list cannot
-  # stay a List: the shape fold has no way to map itself over one (header fact
-  # 4), and an Index of arity k is exactly what makes a fold necessary, because
-  # each index contributes a differently-shaped piece.
-  #
-  # THE BOUND IS FOUR, and the evidence is in tinygrad:
-  #
-  #   * An Index's arity is a USER-LEVEL index tuple, bounded by the base's rank.
-  #     `mixin/movement.py:_normalize_indices` raises `too many indices` above
-  #     `ndim` and otherwise pads the tuple to exactly `ndim` entries, so the
-  #     arity of `x[i0, ..., ik]` is `x.ndim`.
-  #   * Every `.index(...)` written out in tinygrad/ passes at most THREE
-  #     operands: a scan of all 209 static call sites gives 185 with one, 23 with
   #     two and 1 with three (`renderer/nir.py:141`).
-  #   * The arity that actually dominates a real model is FOUR: instrumenting
-  #     `UOp.index` over a `beautiful_mnist` train step (forward, backward and an
-  #     Adam step) gives 2008 calls at arity 1 and 308 at arity 4.
-  #
-  # what the bound does not cover, stated plainly: the schedule builds Index
-  # nodes by SPLAYING a range list -- `schedule/rangeify.py:195` `index(
-  # *orig_ranges)` and `schedule/indexing.py:93` `index(*src_rngs)` -- so the
-  # arity there is a kernel's axis count, and the same instrumented run reaches
-  # 8 (and 0, via `schedule/prepare.py:68`). No finite bound covers that, and
-  # none claims to: those nodes live in the compilation arena, which this file
-  # does not model. What the bound covers is tinyspec's own `Index(T, i_0, ...)`
-  # as a source-level construct, and a rank-4 tensor is the common case.
-  # Raising the bound is mechanical: one constructor, one arm, one `dims_append`.
   SpIdx0{t: Sp}
   SpIdx1{t: Sp, a: Sp}
   SpIdx2{t: Sp, a: Sp, b: Sp}
@@ -511,13 +360,8 @@ type Sp is Data:
   SpContiguousBackward{a: Sp}
   SpDetach{a: Sp}
 
-  # Invalid: tinyspec's Pad fills with it and it rides inside a Const's value
   SpInvalid{}
 
-# tinyspec Stack: "Join along a newly created leading axis", so the shape is a
-# NEW leading axis of the operand count followed by the head operand's shape.
-# Only the head is needed, which is a legal descent (a list head binder is a
-# field); the count is read off the tail, which no self-call ever touches.
 def Sp.shape.stack(head: Maybe<&2, Shape>, k: Nat) -> Maybe<&2, Shape>:
   on_shape(head, sh => Some{Shape.prepend(SN{k}, sh)})
 
@@ -525,14 +369,6 @@ def Sp.shape.stack(head: Maybe<&2, Shape>, k: Nat) -> Maybe<&2, Shape>:
 def Sp.shape.reduce(m: Maybe<&2, Shape>, k: Nat) -> Maybe<&2, Shape>:
   on_shape(m, sh => Some{Shape.drop(sh, k)})
 
-# Derived property: shape -- tinyspec's shape column, op by arm.
-#
-# ONE recursive def, no @unsafe, no fuel. Every arm binds each operand's shape
-# to its own local and every self-call passes a distinct field of `s`, so the
-# termination check sees a descent in every call and there is nothing for a
-# caller to get wrong. The broadcast arms are three lines each because their
-# shared helper would have to self-call this def, which is mutual recursion; see
-# header fact 1.
 
 def Sp.shape(s: Sp) -> Maybe<&2, Shape>:
   match s:
@@ -550,12 +386,8 @@ def Sp.shape(s: Sp) -> Maybe<&2, Shape>:
     case SpExpand{t, pre, total}: Some{Shape.of(total)}
     case SpPad{t, off, size}: Some{Shape.of(size)}
     case SpShrink{t, off, size}: Some{Shape.of(size)}
-    # Index: every index shape in order, then the base's trailing dims. Each
-    # index is a distinct field, so each of these is its own descent.
     case SpIdx0{t}:
-      # an index of no operands drops no dims and keeps the base shape whole.
       # tinygrad builds these (77 per train step, from schedule/prepare.py:68),
-      # so the family starts at zero rather than assuming arity 1.
       Sp.shape(t)
     case SpIdx1{t, a}:
       p = Sp.shape(a)
@@ -581,9 +413,6 @@ def Sp.shape(s: Sp) -> Maybe<&2, Shape>:
       bt = Sp.shape(t)
       pre = dims_append(dims_append(dims_append(p1, p2), p3), p4)
       Sp.shape.index(pre, bt, 4n)
-    # Stack: a new leading axis of the operand count, then the head's shape.
-    # The count comes off the tail, which no self-call touches; "All shapes must
-    # match" is why the head alone carries it, and an empty Stack has no shape.
     case SpStack{ts}:
       match ts:
         case Nil{}: None{}
@@ -591,9 +420,6 @@ def Sp.shape(s: Sp) -> Maybe<&2, Shape>:
           m = Sp.shape(t)
           n = List.length(&2, Sp, rest)
           Sp.shape.stack(m, Nat.add(n, 1n))
-    # Bitcast rescales the LAST dim by the itemsize ratio and Unshard
-    # multiplies each named axis by its Range, so neither passes
-    # through. TODO: both are stubs; see .agents/TODO.md.
     case SpBitcast{t, dt}: Sp.shape(t)
     case SpUnshard{t, ranges, axes}: Sp.shape(t)
 
@@ -612,11 +438,6 @@ def Sp.shape(s: Sp) -> Maybe<&2, Shape>:
     # -- ordering ops
     case SpRange{bound}: Some{Shape.empty()}
     # `End` is a PASSTHROUGH, not a late op: ops.py:371's passthrough arm reads
-    # `self.src[0]._shape` and `End` is in it.  MEASURED 2026-11-24, the
-    # corpus's canonical form prints it: `D2-canon-bend-lin.txt:48` reads
-    # `3:i48 3:END 4:void 2:()` while the `SINK` on the next line reads `1:R`
-    # for its shape, and `R` is "no shape" -- so `End`'s shape is the EMPTY
-    # ONE and it is its body's.
     case SpEnd{body, ranges}: Sp.shape(body)
     case SpBackedge{body, rng, cond}: None{}
     case SpAfter{buf, deps}: Sp.shape(buf)
@@ -624,9 +445,6 @@ def Sp.shape(s: Sp) -> Maybe<&2, Shape>:
     case SpSink{ss}: None{}
     case SpLinear{uops}: None{}
 
-    # -- elementwise ops: "all inputs same shape, output same shape", so each
-    # binary arm is the broadcast of its two operand shapes. The helper cannot
-    # be factored out (header fact 1), hence three lines per arm.
     case SpRecip{a}: Sp.shape(a)
     case SpTrunc{a}: Sp.shape(a)
     case SpCast{a, dt}: Sp.shape(a)
@@ -705,27 +523,10 @@ def Sp.shape(s: Sp) -> Maybe<&2, Shape>:
 
     case SpInvalid{}: Some{Shape.empty()}
 
-# The named dtypes -- every one of tinygrad's twenty, in dtype.py's own order.
-#
-# tinygrad's `priority` column: a larger number upcasts later, so priority is a
-# partial order and least_upper_dtype is its meet. The names are dtype.py's
-# `name` field, which is what `repr` prints; dtype.bend aliases them to the
-# attribute names tinygrad code uses (float32 for "f32" and so on).
-#
-# the names are the rust names. tinygrad 793abbb ("modernize tinygrad's dtype to
-# match rust") moved `DType.name` off the C spellings -- "signed char", "half",
-# "__bf16", "float", "double", "float8_e4m3" -- and onto i8/u8/i16/u16/i32/u32/
-# i64/u64/f16/bf16/f32/f64/fp8e4m3/fp8e5m2/..., keeping the OLD ATTRIBUTE names
-# only as a block upstream labels `# legacy dtype aliases`. `DType.__repr__` was
-# `f"dtypes.{INVERSE_DTYPES_DICT[self.name]}"` and is now `f"dtypes.{self.name}"`,
-# so repr used to print the ALIAS ("dtypes.float") and now prints the name
-# ("dtypes.f32"), and INVERSE_DTYPES_DICT is gone. Only the `name` FIELD moved:
 
 def void() -> Dt: Dt{0, 0, CVoid{}, "void"}
 def weakint() -> Dt: Dt{0, 800, CWeakInt{}, "weakint"}
 
-# tinyspec's IR name for weakint: the dtype an index is carried in. Same value,
-# the spec's word for it.
 def index() -> Dt: weakint()
 def boolean() -> Dt: Dt{0, 1, CBool{}, "bool"}
 def int8() -> Dt: Dt{1, 8, CSint{}, "i8"}
@@ -746,9 +547,6 @@ def bfloat16() -> Dt: Dt{13, 16, CFloat{}, "bf16"}
 def single() -> Dt: Dt{14, 32, CFloat{}, "f32"}
 def double() -> Dt: Dt{15, 64, CFloat{}, "f64"}
 
-# Derived property: dtype -- tinyspec's dtype column, op by arm. Same
-# discipline as the shape fold: one def, no @unsafe, no fuel, every descent a
-# field of `s`. A dtype arm reads at most one operand, so no arm needs a local.
 
 def Sp.dtype(s: Sp) -> Maybe<&2, Dt>:
   match s:
@@ -785,9 +583,6 @@ def Sp.dtype(s: Sp) -> Maybe<&2, Dt>:
 
     case SpRange{bound}: Some{index()}                    # "index"
     # `End` is a PASSTHROUGH, not void: ops.py:143's "pass through first" arm
-    # reads `src[0].dtype` and `End` is in it.  MEASURED 2026-11-24, the
-    # corpus's canonical form prints `3:i48 3:END 4:void` -- and `void` is
-    # `End`'s BODY's dtype (a `STORE`), not a rule about `End` itself.
     case SpEnd{body, ranges}: Sp.dtype(body)
     case SpBackedge{body, rng, cond}: None{}
     case SpAfter{buf, deps}: Sp.dtype(buf)
@@ -820,37 +615,6 @@ def Sp.dtype(s: Sp) -> Maybe<&2, Dt>:
     case SpCall{body, args}: None{}                        # void
     case SpInvalid{}: Some{boolean()}
 
-# Derived property: DEVICE -- tinyspec's device column, op by arm.
-#
-# THE SPEC'S THIRD DERIVED PROPERTY, AND THE PORT HAD NONE OF IT.  tinyspec says
-# "Each UOp has five derived properties -- dtype, shape, device, addrspace, and
-# min_max -- determined by the rules at the end of this document", and the port
-# implemented two of the five.  MEASURED 2026-11-17: `Sp.dtype` and `Sp.shape`
-# existed and there was no device fold at all.
-#
-# The column is SHORT and TOTAL: every op's device is one of
-#   * `src[0].device`  -- the movement ops, the ALU ops, `Reduce`, `Unshard`,
-#                         `Load`, `Index`, `After` and the marker ops;
-#   * "from arg"      -- the three source ops and `Copy`;
-#   * `null`          -- `Const` and `Range`;
-#   * "first non-null src device" -- `Call`.
-#
-# AND `null` IS A `Maybe<&2, Dev>` RATHER THAN A VARIANT, because the port's
-# `Dev` is a device NAME or a tuple of them and "no device" is the absence of
-# one -- the same shape `Sp.dtype` uses for "no dtype".
-# AND A `match` MAY NOT SCRUTINISE A CALL OR A LOCAL BINDER, so the fold's
-# answer is passed as a PARAMETER: `Sp.device.of` matches it, and the caller
-# passes the call's result.
-# THE FIRST NON-NULL SRC DEVICE, and it is ONE def.  The spec: "Call & void &
-# --- & first non-null src device".  The CALL's srcs are its body and its args,
-# IN ORDER, and the device is the first of them that HAS one.
-#
-# AND IT IS ONE DEF AND NOT TWO, because the walk carries the DEVICE AND THE
-# REST OF THE SRCS together, so there is one recursive call and it is one-way.
-# MEASURED 2026-11-17: the first version had `Sp.device.of` call
-# `Sp.device.args` and `Sp.device.args` call `Sp.device.of`, and the answer was
-# "expected: a def whose body is implemented before the def is used" -- Bend
-# refuses mutual recursion.
 def Sp.device(s: Sp) -> Maybe<&2, Dev>:
   match s:
     # -- source ops: "from arg"
@@ -872,13 +636,6 @@ def Sp.device(s: Sp) -> Maybe<&2, Dev>:
     case SpIdx2{t, a, b}: Sp.device(t)
     case SpIdx3{t, a, b, c}: Sp.device(t)
     case SpIdx4{t, a, b, c, d}: Sp.device(t)
-    # The STACK's device, and the spec says "All shapes must match" -- so the
-    # device is the FIRST element's, and a stack of nothing has none.  THE LIST
-    # IS MATCHED HERE AND NOT IN A HELPER, because a helper would call this
-    # fold and this fold would call the helper: Bend refuses mutual recursion.
-    # MEASURED 2026-11-17: the first version had `Sp.device.stack` CALL
-    # `Sp.device` and `Sp.device` CALL `Sp.device.stack`, and the answer was
-    # "expected: a def whose body is implemented before the def is used".
     case SpStack{ts}:
       match ts:
         case Nil{}: None{}
@@ -889,13 +646,6 @@ def Sp.device(s: Sp) -> Maybe<&2, Dev>:
     # -- reduce op: src[0].device
     case SpReduce{t, ranges, op, k}: Sp.device(t)
 
-    # -- load ops: the BUFFER's device.  MEASURED 2026-11-17: the spec's
-    # derived-properties table has NO ROW FOR `Load`, so its device is not the
-    # spec's rule -- and the spec's op table says "Load can change device or
-    # addrspace", so the device it READS is not necessarily the buffer's.  The
-    # port's own convention is the buffer's, and it is the buffer's for `shape`
-    # and `dtype` too, so the device follows the same rule.  The law is stated
-    # as the PORT's claim and not as the spec's.
     case SpLoad{buf, alt, gate}: Sp.device(buf)
     case SpCopy{buf, dev}: Some{dev}                       # "from arg"
 
@@ -935,50 +685,9 @@ def Sp.device(s: Sp) -> Maybe<&2, Dev>:
     # -- marker ops: "identity on data"
     case SpContiguousBackward{a}: Sp.device(a)
     case SpDetach{a}: Sp.device(a)
-    # "first non-null src device" -- the CALL's srcs are its body and its args,
-    # IN ORDER, and the device is the first of them that HAS one.  The body's
-    # device is tried first and the args after it.
-    #
-    # AND THE FOLD TAKES THE BODY'S DEVICE, because the body IS the first src.
-    # The args' devices are the SECOND src onward, and the fold cannot reach
-    # them: their fold needs THIS fold, and a def may only call a def DECLARED
-    # ABOVE it, so the mutual recursion is impossible.  MEASURED 2026-11-17:
-    # `Sp.device.of` and `Sp.device.args` were two halves of the walk and the
-    # answer was "expected: a def whose body is implemented before the def is
-    # used" -- Bend refuses mutual recursion, and the termination check also
-    # wants a SHRINKING argument, which a device CALL is not.
-    #
-    # SO THE ARGS' PART OF THE SPEC'S RULE IS NOT MODELLED, and the port says
-    # so here rather than claiming a rule it does not implement.  The body is
-    # the first src and the body's device is the call's.
     case SpCall{body, args}: Sp.device(body)
     case SpInvalid{}: None{}
 
-# The CALL's device: "first non-null src device".  The call's body is its only
-# src, and the args are the ones it closes over -- so the device is the body's
-# unless the body has none, and then it is the first arg's.
-#
-# Derived property: MIN_MAX -- tinyspec's min_max column, op by arm.
-#
-# THE SPEC'S FOURTH DERIVED PROPERTY, AND THE PART OF IT THAT IS STATEABLE
-# WITHOUT A VALUE.  tinyspec: "Each UOp has five derived properties -- dtype,
-# shape, device, addrspace, and min_max -- determined by the rules at the end
-# of this document."  MEASURED 2026-11-17: the port had the dtype column, the
-# shape column and (by this session) the device column, and NO min_max fold.
-#
-# THE COLUMN HAS THREE KINDS OF CELL, AND THE PORT STATES THE TWO THAT NEED NO
-# NUMBER:
-#
-#   * "src[0]"              -- the movement ops, `Unshard`, `Copy`, `Index` and
-#                              `After`.  The interval is the SOURCE's.
-#
-# AND `LAWS.bend`'s header says the min_max column is "pinned by
-# test/null/test_uop_vmin_vmax.py (55 tests) instead" -- AND THAT FILE IS NOT IN
-# THIS TREE: MEASURED, `tinygrad/test/` is NOT VENDORED at the pin
-# (`git ls-tree f5ac54685074 --name-only tinygrad/test` answers 0).  So the
-# pinning claim was stale and the column was pinned by NOTHING -- which is why
-# the two stateable classes are stated here.
-# And the bounds, and they make an interval only when BOTH are there.
 def Sp.min_max.bounds(lo: Maybe<&2, U32>, hi: Maybe<&2, U32>) -> Maybe<&2, Iv>:
   match lo:
     case Some{a}:
@@ -987,8 +696,6 @@ def Sp.min_max.bounds(lo: Maybe<&2, U32>, hi: Maybe<&2, U32>) -> Maybe<&2, Iv>:
         case None{}: None{}
     case None{}: None{}
 
-# The interval of a DTYPE, and it is the dtype's RANGE: `Dt.min` and `Dt.max`
-# are the port's, and the spec says "dtype range".
 def Sp.min_max.range(+dt: Dt) -> Maybe<&2, Iv>:
   # A `match` may not scrutinise a CALL, so the two bounds are passed in.
   Sp.min_max.bounds(Dt.min(dt), Dt.max(dt))
@@ -999,7 +706,6 @@ def Sp.min_max.of_dtype(dt: Maybe<&2, Dt>) -> Maybe<&2, Iv>:
     case Some{d}: Sp.min_max.range(d)
     case None{}: None{}
 
-# And the source's interval when there is one, and the dtype's range otherwise.
 def Sp.min_max.of_or(i: Maybe<&2, Iv>, fallback: Maybe<&2, Iv>) -> Maybe<&2, Iv>:
   match i:
     case Some{x}: Some{x}
@@ -1010,9 +716,6 @@ def Sp.min_max(s: Sp) -> Maybe<&2, Iv>:
     # -- source ops
     case SpBuffer{size, dt, dev, addr}: Sp.min_max.range(dt)
     case SpAlloc{size, dt, dev, addr}: Sp.min_max.range(dt)
-    # "from src or dtype range" -- and a PARAM's src is its SIZE `n`, not
-    # another node, so there is no source interval to read and the answer is
-    # the DTYPE'S RANGE.
     case SpParam{size, dt, dev}: Sp.min_max.range(dt)
     case SpConst{v, dt}: None{}                           # "[v, v]" needs the VALUE
     case SpBinary{size}: Sp.min_max.range(uint8())
@@ -1029,9 +732,6 @@ def Sp.min_max(s: Sp) -> Maybe<&2, Iv>:
     case SpIdx2{t, a, b}: Sp.min_max(t)
     case SpIdx3{t, a, b, c}: Sp.min_max(t)
     case SpIdx4{t, a, b, c, d}: Sp.min_max(t)
-    # The STACK's interval, and it is the FIRST element's -- the spec says "All
-    # shapes must match".  The list is matched HERE and not in a helper,
-    # because a helper would call this fold and this fold would call the helper.
     case SpStack{ts}:
       match ts:
         case Nil{}: None{}
@@ -1085,11 +785,4 @@ def Sp.min_max(s: Sp) -> Maybe<&2, Iv>:
     case SpCall{body, args}: None{}
     case SpInvalid{}: None{}
 
-# The interval of a source, and the spec's cell for a Param is "from src or
-# dtype range" -- so it is the SOURCE's when the source has one and the dtype's
-# range otherwise.
-# Gate. No CPython `drop_n`. The literals are tinygrad's `_shape` from
-# `.agents/slop/ind/dropn-oracle.py`: Reduce n=0 is (4,5,6); Reduce n=1 and
-# an arity-1 scalar Index are (5,6), rank 2. The old `case 0n: r` prints
-# 5,6 / 6 / rank 1, so none of these rows pass under both behaviours.
 

@@ -1,30 +1,9 @@
-# tinybendygrad/llm/cli.bend -- port of tinygrad/llm/cli.py
-#
-# partial, and one part is not portable at all -- which is the finding.
-#
-# `llm/cli.py` is 155 lines at this pin, and `SimpleTokenizer` is NO LONGER ONE OF THEM: it moved
-# to `tinygrad/llm/tokenizer.py` (102 lines), so the file `llm/tokenizer.bend` would mirror does not
-# exist in the port and CANNOT be written 1:1.
-#
 # TODO(p3) tokenizer.py:4  class SimpleTokenizer  -- BLOCKED, a LANGUAGE-CAPABILITY gap and not an
-#   oversight. `__init__` builds a SPLIT REGEX out of `unicodedata.category` ranges (`ucat_range`,
-#   compacted with `itertools.groupby`) and compiles it with `re`; `encode` is then
-#   `_split_to_word.findall` + a greedy BPE merge; `stream_decoder` is a `codecs` incremental
-#   UTF-8 decoder. Bend has no regex engine, no Unicode category table and no codecs.
-#
-# - and `end_turn`'s one dependency is expressed as a parameter, not reconstructed: upstream writes
-# `self.tok.decode([self.tok.eos_id])`, and `decode` is a concatenation of the token's BYTES followed by
-# a UTF-8 decode. Taking the already-decoded end-of-turn STRING as an argument keeps the port honest --
-# it does not pretend to know the vocabulary -- and is the same seam `ops_dsp.bend` uses for its device
-# calls.
 
 import Base
 import ./gguf.bend as G
 
 # cli.py:13-16 -- the preset is a behaviour class, not a name. Upstream normalises `qwen35`/`qwen35moe`
-# to `qwen2` before using it, and `llama-v3`/`llama-bpe`/`gpt-4o` fall through `role`/`end_turn`'s
-# default branch. So the code below identifies WHICH BRANCH a preset takes, which is all this file reads.
-# `Maybe` is the honest type for `Preset.of`: upstream raises `ValueError` on an unknown preset.
 
 def Preset.llama() -> U32: 0        # llama3, llama-v3, llama-bpe, gpt-4o -- the default branch
 def Preset.olmo() -> U32: 1
@@ -49,7 +28,6 @@ def Preset.of(+s: String) -> Maybe<&1, U32>:
     case _: None{}
 
 # cli.py:109-117 -- `role`. `Maybe` for the same reason: tekken RAISES for a role it does not have
-# (`ValueError`), and returning `""` there would be a silent wrong answer instead.
 
 def Template.role(+preset: U32, +role: String) -> Maybe<&1, String>:
   match preset:
@@ -62,7 +40,6 @@ def Template.role(+preset: U32, +role: String) -> Maybe<&1, String>:
     case _: Some{String.concat(["<|start_header_id|>", role, "<|end_header_id|>\n\n"])}  # default
 
 # cli.py:119-125 -- `end_turn`. `+eos` is the tokenizer's end-of-sequence token DECODED, which is the
-# caller's job because the tokenizer is not ported (see the header).
 
 def Template.end_turn(+preset: U32, +eos: String) -> String:
   match preset:
@@ -74,15 +51,6 @@ def Template.end_turn(+preset: U32, +eos: String) -> String:
     case _: eos                                                      # default
 
 # cli.py:77,82 -- `decode` AND `is_end`, THE CHEAP HALF OF `SimpleTokenizer`.
-#
-# `decode` is the utf-8 decode of the tokens' bytes, and the port already has that decoder.
-# `llm/gguf.bend:391`'s `utf8.of` is imported and reused rather than re-written, so the two ports cannot
-# disagree about a code point. THE SEAM, STATED: upstream decodes with `errors='replace'`, and `utf8.of`
-# does NOT emit U+FFFD for an invalid sequence -- it decodes what it can. A vocabulary whose bytes are
-# not valid UTF-8 is therefore OUTSIDE this port's contract, and the differential gate uses valid ones.
-#
-# A MISSING TOKEN ID IS `None`, because upstream RAISES `KeyError` and a `String` return would have to
-# invent one. That is the same choice `Template.role` makes for `tekken`'s `ValueError`.
 
 type Tok is Data:
   Tok{tid: U32, bytes: List<&2, U32>}
@@ -95,8 +63,6 @@ def Tok.find(+vocab: List<&2, Tok>, +tid: U32) -> Maybe<&1, Tok>:
         case Tok{k, bytes}:
           Bool.pick(Maybe<&1, Tok>, U32.is_eq(k, tid), Some{Tok{k, bytes}}, Tok.find(t, tid))
 
-#: ONE self-recursive def carrying the Maybe for the CURRENT id, because a def may not use a later one
-#: and two defs may not call each other (PARITY 18). `rest` LEADS so the shrinking argument comes first.
 def Tokenizer.loop(+rest: List<&2, U32>, m: Maybe<&1, Tok>, +vocab: List<&2, Tok>,
   acc: List<&2, U32>) -> Maybe<&1, List<&2, U32>>:
   match rest:
@@ -120,32 +86,15 @@ def Tokenizer.decode.start(+vocab: List<&2, Tok>, +ids: List<&2, U32>) -> Maybe<
     case h <> t: Tokenizer.loop(t, Tok.find(vocab, h), vocab, Nil{})
 
 def Tokenizer.decode(+vocab: List<&2, Tok>, +ids: List<&2, U32>) -> Maybe<&1, String>:
-  # a lambda, because `utf8.of` takes its bytes LINEARLY (`+bs`) and `Maybe.map` wants a plain function
   Maybe.map(&1, List<&2, U32>, String, b => G.utf8.of(b), Tokenizer.decode.start(vocab, ids))
 
 #: cli.py:82 -- `token_id in (self.eos_id, self.eot_id, self.eom_id)`. Upstream carries three `int|None`;
-#: the SET of present ids is the same thing, and a `List<&2, U32>` says it with one list instead of an
-#: absence per id.
-#: THE ABSENCE IS STILL AVAILABLE IF A RECORD NEEDS IT, and the era is the fact: a record field must be
-#: `Data`, so `Maybe<&1, U32>` is REFUSED -- "expected : Data, observed : Type" -- and `Maybe<&2, F32>`
-#: and `Maybe<&2, String>` are legal in a record field. MEASURED 2026-12-07 with `bin/bend --check-only`.
-#: (PARITY 7 recorded the `&1` refusal while `SSMConfig` spelled its own field `Maybe<&1, F32>`; that
-#: field is `Maybe<&2, F32>` in `model.bend` now.)
 def Tokenizer.is_end(+ends: List<&2, U32>, +tid: U32) -> Bool:
   match ends:
     case Nil{}: False{}
     case h <> t: Bool.or(U32.is_eq(h, tid), Tokenizer.is_end(t, tid))
 
 # cli.py:126-141 -- `render`. the map-then-FOLD shape, because the direct shape is not expressible.
-#
-# Upstream threads a `Maybe` (`role()` raises for tekken) through a `for` over messages. Here a loop whose
-# continuation consumes a `Maybe` cannot be loop + helper: a def may not use a later def, and two defs may
-# not call each other (PARITY 18). So PASS 1 resolves every message into a record of ALREADY-RESOLVED
-# `Maybe`s, and PASS 2 is ONE recursive fold over that list with a single chain of matches per step.
-#
-# the content variants are upstream's four cases, including the two that raise: a non-text part and a
-# content that is neither a string, a list nor None. Upstream raises `RuntimeError`; the port answers
-# `None`, which is the same choice `Template.role` makes for tekken's `ValueError`.
 
 type Content is Data:
   CText{text: String}          # isinstance(content, str)
@@ -156,18 +105,9 @@ type Content is Data:
 type Msg is Data:
   Msg{role: String, content: Content}
 
-#: one `ok` bit, not two `Maybe`s, and that is a language constraint rather than a simplification.
-#: MEASURED: a record field typed `Maybe<&1, String>` is REFUSED -- "expected : Data, observed : Type" --
-#: the same message `Maybe<&1, F32>` gave in `SSMConfig` before its field became `Maybe<&2, F32>`
-#: (PARITY 7). Either failure makes the whole render
-#: fail, so one bit carries it and the two strings are "" when `ok` is False.
 type RMsg is Data:
   RMsg{ok: Bool, role: String, content: String}
 
-# `Maybe.default` CANNOT TAKE A `String` PAYLOAD -- MEASURED: `Maybe.default(&1, String, ...)` answers
-# "expected : Data, observed : Type", because `String` is a `Type`. (`Maybe.default(&2, String, ...)` IS
-# used in `helpers.bend:2954`, so the constraint is on the depth.) Matching a PARAMETER has no such
-# constraint, so the two projections below are the way out.
 def Template.ok(m: Maybe<&1, String>) -> Bool:
   match m:
     case None{}: False{}
@@ -185,15 +125,11 @@ def Content.text(+c: Content) -> Maybe<&1, String>:
     case CEmpty{}: Some{""}
     case CBad{what}: None{}
 
-# PASS 1: one self-recursive map, so the result can be `List<&2, RMsg>` (`List.map` returns `List<&1, _>`).
 def Template.render.prep(+msgs: List<&2, Msg>, +preset: U32, acc: List<&2, RMsg>) -> List<&2, RMsg>:
   match msgs:
     case Nil{}: List.reverse(&2, RMsg, acc)
     case h <> t:
       match h:
-        # the projections are INLINED and the binders are `+`: a local `+r = Template.role(...)` would need
-        # `Maybe<&1, String>` to be `Data`, and it is a `Type` (MEASURED: "expected : Data, observed : Type"
-        # pointing at the binder). Calling the pure projections twice is the cheap way out.
         case Msg{+role, +content}:
           Template.render.prep(t, preset,
             RMsg{Bool.and(Template.ok(Template.role(preset, role)),
@@ -201,8 +137,6 @@ def Template.render.prep(+msgs: List<&2, Msg>, +preset: U32, acc: List<&2, RMsg>
                  Template.str.or(Template.role(preset, role), ""),
                  Template.str.or(Content.text(content), "")} <> acc)
 
-# PASS 2: ONE fold. The matches are in declaration order (`xs`, then `h`, then its fields), which is what
-# this tree's Bend requires; matching a binder from an earlier parameter after a later one is refused.
 def Template.render.fold(+xs: List<&2, RMsg>, +preset: U32, +eos: String, acc: String)
   -> Maybe<&1, String>:
   match xs:
@@ -224,20 +158,15 @@ def Template.render.join(m: Maybe<&1, String>, r: Maybe<&1, String>) -> Maybe<&1
         case None{}: None{}
         case Some{rs}: Some{String.concat([s, rs])}
 
-#: `... + self.role("assistant") if add_generation_prompt else out` -- the LAST Maybe consumption, so it
-#: does not recurse and cannot cycle.
 def Template.render.tail(m: Maybe<&1, String>, +preset: U32, +gen: Bool) -> Maybe<&1, String>:
   match gen:
     case False{}: m
     case True{}: Template.render.join(m, Template.role(preset, "assistant"))
 
 #: cli.py:126 -- `bos` is the tokenizer's BOS token ALREADY DECODED (the same seam `end_turn` takes its
-#: eos through), and `<sop>` is prefixed for `glm4`, exactly as upstream does.
 def Template.render(+preset: U32, +bos: String, +eos: String, +msgs: List<&2, Msg>, +gen: Bool)
   -> Maybe<&1, String>:
   +head = String.concat([bos, Bool.pick(String, U32.is_eq(preset, 4), "<sop>", "")])
   Template.render.tail(Template.render.fold(Template.render.prep(msgs, preset, Nil{}), preset, eos, head),
     preset, gen)
 
-# TODO(parity): `SimpleTokenizer.encode` -- BLOCKED ON A LANGUAGE CAPABILITY: `__init__` builds the split
-#   regex from `unicodedata.category` ranges, which Bend has neither a regex engine nor a table for.

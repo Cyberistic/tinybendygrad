@@ -1,26 +1,4 @@
-# fold.bend -- the derived properties of tinygrad/uop/ops.py, as ONE topological
-# WHAT THIS FILE IS. `ops.bend` builds the arena: a UOp is a `U32` index into an
-# THE FIX is the shape `toposort` already has in `ops.bend`: ONE def that walks
-# dtype and shape are answered TOGETHER, as one `DtShape`, because they read each
-# TODO list recorded for it. The old list said expand, permute and flip wait on
-# pad and shrink are one walk with a `Bool`, not two arms, because their checks differ
-# THE `ssimplify` WALL IS CLOSED, and it was TWO defects and not one. `as_shape`'s
-# WHAT IS LEFT, NAMED, because a closed wall with an unnamed remainder is a lie: a
-# THE ARENA IS A DAG BY CONSTRUCTION -- `UOp.make` only ever names src indices
-# WHAT A PYTHON `raise` BECOMES, uniformly: the node is NOT answered. One rule at
-# THE COST, accepted rather than worked around:
-# `_min_max` has moved, and it moved in the order the table decides.
 #   1. `int(x).bit_length()` (ops.py:1111) -- SOLVED, NOT ROUTED AROUND. The previous unit
-# what the walk's price is, measured rather than assumed. Its dtype comes from the MAIN
-# the order was right and the payoff is measurable: because the table is pure, its 127 rows
-# THE LATTICE IS HOISTED, with a notice. `promo_dtype` needs `least_upper_dtype`
-# `ranges` need "one set algebra over a `List`", as though the algebra were the wall. It is
-# `is_image_shape` IS FIXED, and the fix is a CONSTANT. It compared the last dim against
-# fold.bend -- the derived properties of tinygrad/uop/ops.py, as ONE topological fold over
-# `ops.bend` builds the arena: a UOp is a `U32` index into an append-only `List<Node>`, so
-# THE FIX is the shape `toposort` already has in `ops.bend`: ONE def that walks the graph in
-# topological order, so a node is answered only after every node it reads is. Python's
-# `recursive_property` (ops.py:211) replaces `functools.cached_property` in recursive UOp
 
 import Base
 import ./../helpers.bend as H
@@ -74,7 +52,6 @@ def dt_by_rank(r: Nat) -> S.Dt:
     case 17n: S.single()
     case _: S.double()
 
-# THE OLD COMMENT HERE CLAIMED "every non-void mask has bit 0" and was FALSE: it does
 # bool is nobody's child -- `promo_lattice` (dtype.py:180-187) has `bool: [weakint]`
 def lowest(+m: U32) -> Nat:
   U32.log2(U32.and(m, U32.sub(0, m)))
@@ -106,7 +83,6 @@ def promo_dtype(ds: List<&2, S.Dt>) -> S.Dt:
   least_upper_dtypes(ds)
 
 # least_upper_float -- dtype.py:195. `weakfloat if dt is weakint else dt if
-# `float32`.  MEASURED, 2026-10-22: `mixin/elementwise.bend`'s `asin` built
 def least_upper_float.cls(cls: S.Cls, dt: S.Dt) -> Maybe<&1, S.Dt>:
   match cls:
     case S.CWeakInt{}: Some{S.weakfloat()}
@@ -132,17 +108,12 @@ def bcast_dim.is_uop_or_ne_1(s: O.Sint) -> Bool:
     case O.SU{u}: True{}
     case O.SI{i}: Bool.not(O.eq_i64(i, one_i64()))
 
-# a small count as a `sint`. Every count that reaches a shape is a dim or a length, so it
-# is under 2^31 and `i64_of_i32`'s sign extension is exact.
 def sint_of(+n: U32) -> O.Sint:
-# `ops.bend`'s `SInt.of`, written as its own body: a `Type.of` def does not resolve
-# through a module alias, so the constructor is spelled here.
   O.SI{H.i64_of_i32(n)}
 
 def sint_one() -> O.Sint:
   sint_of(1)
 
-# a count and the list it counts, as one value: Bend spends a list when it reads it, so a
 type Sized is Data:
   Sized{n: Nat, s: List<&2, O.Sint>}
 
@@ -154,7 +125,6 @@ def Sized.s(x: Sized) -> List<&2, O.Sint>:
   match x:
     case Sized{n, s}: s
 
-# `List.append` is `xs ++ ys` (base.bend:931), so this accumulator is ALREADY in here turned
 def sized.go(s: List<&2, O.Sint>, n: Nat, acc: List<&2, O.Sint>) -> Sized:
   match s:
     case Nil{}: Sized{n, acc}
@@ -271,8 +241,6 @@ def is_empty(xs: List<&2, O.Sint>) -> Bool:
     case Nil{}: True{}
     case _ <> _: False{}
 
-# the `if ok then Some{x} else None` of this file, hoisted. Bend has no `if`, and a fold
-# that filters the same way in ten places should say it once.
 def some_if(a, -A: Kind(a), ok: Bool, x: A) -> Maybe<a, A>:
   match ok:
     case True{}: Some{x}
@@ -286,8 +254,6 @@ def bitcast_dims.put.of(+n: H.I64, +out: U32, +x: Sized) -> Maybe<&2, List<&2, O
 def bitcast_dims.put(i: H.I64, out: U32, inp: U32, ps: List<&2, O.Sint>) -> Maybe<&2, List<&2, O.Sint>>:
   bitcast_dims.put.of(H.i64_mul(i, H.i64_of_i32(inp)), out, sized(ps))
 
-# THREE HAVE DIFFERENT BOUNDARIES, so the single threshold `dim*inp < 2**32` that used
-# to stand here was WRONG IN TWO WAYS. Measured, 39 rows, `gates/bc-u32-gate.py`:
 def bitcast_dims.scale(d: O.Sint, out: U32, inp: U32, ps: List<&2, O.Sint>) -> Maybe<&2, List<&2, O.Sint>>:
   match d:
     case O.SU{u}: None{}
@@ -324,8 +290,6 @@ def bcast_dim.rest(+x: O.Sint, t: List<&2, O.Sint>) -> Maybe<&2, O.Sint>:
     case Nil{}: Some{x}
     case y <> _: some_if(&2, O.Sint, eq_sint(x, y), x)
 
-# `ret.append(rest[0] if rest else 1)`, and `len(rest) > 1` is the IndexError. A PAIR is all
-# this needs -- two kept sizes disagree exactly when they are unequal.
 def bcast_dim.pair(ks: List<&2, O.Sint>) -> Maybe<&2, O.Sint>:
   match ks:
     case Nil{}: Some{sint_one()}
@@ -372,21 +336,15 @@ def bcast_shape(m: Maybe<&2, Shapes>) -> Maybe<&2, List<&2, O.Sint>>:
     case Some{sh}: bcast.first(_align_left(sh))
 
 # `AddrSpace|None`, `base` ops.py:785's node as an index, and `ended`
-# ops.py:470's `tuple[UOp, ...]` as a list of indices.
 
 type Derived is Data:
   Derived{dt: S.Dt, shape: Maybe<&2, List<&2, O.Sint>>, dev: Maybe<&2, S.Dev>,
     addr: Maybe<&2, S.Addr>, base: U32, unbase: U32, sbase: U32, ended: List<&2, U32>}
 
-# `DtShape` is `(DType, tuple[sint, ...]|None)` as a record, which is the whole of why
-# dtype and shape are answered together.
 type DtShape is Data:
   DtShape{dt: S.Dt, shape: Maybe<&2, List<&2, O.Sint>>}
 
 # passthrough is `return self.src[0]._shape` (ops.py:377) and NOOP's is
-# `self.src[0]._shape if len(self.src) >= 1 else None` (ops.py:338), so an op whose src[0]
-# `always void` (ops.py:117) and `return src[0].dtype` (ops.py:142).
-# MEASURED 2026-10-18, `graphcmp.py diff --graph loop`: `?=32` (16 nodes) -> 0, because
 def dt_of(dt: S.Dt, m: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, DtShape>:
   match m:
     case Some{ds}: Some{DtShape{dt, Some{ds}}}
@@ -425,13 +383,9 @@ def const_ds.pick(m: Maybe<&1, S.Dt>) -> Maybe<&2, DtShape>:
     case Some{dt}: dt_of(dt, Some{Nil{}})
     case None{}: None{}
 
-# the `return ()` shape, which RANGE, SPECIAL, GETADDR, CONST, a STACK of no srcs, INS and
-# a non-void CALL all answer
 def dt_of_nil(dt: S.Dt) -> DtShape:
   DtShape{dt, Some{Nil{}}}
 
-# THE WALK'S TWO RESULTS, as one value, for the same reason as `Table`: the hit is read
-# once per src and both the accumulator and the flag need it.
 type Gathered is Data:
   Gathered{acc: List<&2, Derived>, ok: Bool}
 
@@ -505,7 +459,6 @@ def Srcs.n(x: Srcs) -> Nat:
 def Srcs.tail(x: Srcs) -> List<&2, Derived>:
   List.drop(&2, Derived, Srcs.ss(x), 1n)
 
-# and every positional read did not. MEASURED, and the measurement is
 def srcs.go(ss: List<&2, Derived>, n: Nat, acc: List<&2, Derived>) -> Srcs:
   match ss:
     case Nil{}: Srcs{acc, n}
@@ -553,13 +506,9 @@ def cast_ds.pick(m: Maybe<&1, S.Dt>, ss: List<&2, Derived>) -> Maybe<&2, DtShape
     case Some{dt}: dt_of(dt, src_shape(0, ss))
     case None{}: None{}
 
-# `src_shape(k)[-1]`, which is a `Maybe` inside a `Maybe`: a src with no shape has no last
-# dim, and `Maybe.bind` is the two questions asked in order.
 def src_last(k: U32, ss: List<&2, Derived>) -> Maybe<&2, O.Sint>:
   Maybe.bind(&2, List<&2, O.Sint>, O.Sint, src_shape(k, ss), ds => List.last(&2, O.Sint, ds))
 
-# `x._shape is not None` for every x, which is the `assert` the Broadcastable arm and
-# INDEX's index loop both make through `s.shape`.
 def all_shaped.go(ss: List<&2, Derived>, ok: Bool) -> Bool:
   match ss:
     case Nil{}: ok
@@ -580,7 +529,6 @@ def shapes_of.acc(m: Maybe<&2, List<&2, O.Sint>>, acc: Maybe<&2, Shapes>) -> May
     case Some{ds} None{}: None{}
     case Some{ds} Some{sh}: Some{shapes_of.put(sized(ds), sh)}
 
-# The `assert` and the collection in ONE walk, because `all_shaped` and `shapes_of.go`
 def shapes_of.acc2(acc: Maybe<&2, Shapes>, d: Derived) -> Maybe<&2, Shapes>:
   shapes_of.acc(Derived.shape(d), acc)
 
@@ -613,8 +561,6 @@ def where_ds.of(+x: Srcs) -> Maybe<&2, DtShape>:
   dt_of_if(S.Dt.is_bool(src_dt(0, Srcs.ss(x))), promo_dtype(dts_of.go(Srcs.tail(x), Nil{})),
     bcast_shape(all_shapes(Srcs.ss(x))))
 
-# WHERE: `if src[0].dtype != dtypes.bool: raise RuntimeError(f"where cond must be bool,
-# got {src[0].dtype}")` then `return promo_dtype(src[1:])`
 def where_ds(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   where_ds.of(srcs(ss))
 
@@ -738,9 +684,6 @@ def late() -> Maybe<&2, DtShape>:
   Some{DtShape{S.void(), None{}}}
 
 # `Ops.INS` (ops.py:339-341), `Ops.CUSTOM_FUNCTION` (ops.py:374) and `Ops.CALL`
-# (ops.py:386-388, where it is the passthrough arm). this file answered it three times
-# BOTH columns, a hole CPython cannot print, rather than reading `R`. MEASURED on
-# because bend REFUSES A FORWARD REFERENCE -- MEASURED, a def calling a later def answers
 def nil_ds.shape(+dt: S.Dt) -> Maybe<&2, DtShape>:
   match dt:
     case S.Dt{_, _, S.CVoid{}, _}: late()
@@ -770,13 +713,10 @@ def param_ds(+arg: O.Arg, size: Maybe<&2, U32>) -> Maybe<&2, DtShape>:
   param_ds.pick(param_dt(arg), arg, size)
 
 # ops.py:130-132: a CALL's dtype is its `src[0]`'s (`case Ops.CALL: return src[0].dtype`),
-# and its shape is the passthrough arm `return self.src[0]._shape` (ops.py:386-388).
 def call_ds(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   thru0(ss)
 
 # NATIVE -- ops.py:146-147 `return src[0].dtype if src else dtypes.void`, and ops.py:381
-# `return self.src[0]._shape if self.src else ()`. A native with no src is void and has
-# the empty shape; one with a src passes both through.
 def native_ds(ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   match ss:
     case Nil{}: dt_of(S.void(), Some{Nil{}})
@@ -839,11 +779,6 @@ def wmma_ds(+ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   wmma_ds.go(src_dt(2, ss), all_shapes(List.take(&2, Derived, ss, 3n)), src_last(2, ss))
 
 # `marg` -- ops.py:813, RESHAPE's arm of it, and the reason RESHAPE is the one
-#   ops.py:816  `case Ops.RESHAPE | Ops.EXPAND: return self.src[1].as_shape`
-#   ops.py:807  `if self.op is Ops.CONST: return (self.val,)`
-# `shape_to_shape_arg` (ops.py:105-108) never builds FOR A CONCRETE SHAPE: it is
-# (ops.py:808) refused it first, over the same two arms, and its TODO is still open
-# `self.val` for a CONST -- ops.py:259-262, `.val` reads `self.arg` and is only
 def const_i64.go(v: O.Const) -> Maybe<&2, H.I64>:
   match v:
     case O.CInt{i}       : Some{i}
@@ -857,13 +792,6 @@ def const_i64(a: O.Arg) -> Maybe<&2, H.I64>:
     case _       : None{}
 
 # (ops.py:430 and ops.py:378). This is the block `dt_shape`'s two deferred arms were
-# WHAT UPSTREAM COMPUTES. ops.py:1147 answers a RANGE/SPECIAL `0, (self.src[0]-1).vmax`,
-# and ops.py:1110's SUB arm answers `s0_vmin-s1_vmax, s0_vmax-s1_vmin`. For `r.src[0]` an
-# MEASURED, `.agents/slop/twopass/probe.bend` over graphcmp.py's `g_unshard`: it prints
-# WHY A READER AND NOT `mm.sweep`, which is the OTHER way to get this number, and which
-# - UPSTREAM'S RANGE ARM IS `0, (self.src[0]-1).vmax` (`ops.py:1147`), AND `vmax` OF A
-# - and the `CAST` is the same story: `ops.py:142`'s group puts `Ops.CAST` in the
-# which is the whole descent ops.py:1147 performs. It is not a general interval walk and
 def rng_width.const(op: O.Op, +ar: O.Arena, e: U32) -> Maybe<&2, H.I64>:
   match op:
     case O.OpsCONST{}: const_i64(O.Arena.arg(ar, e))
@@ -920,7 +848,6 @@ def idx_u32(xs: List<&2, U32>, +y: U32) -> Maybe<&2, U32>:
   idx_u32.go(xs, y, 0, None{})
 
 # passes through `src[0]` (ops.py:147-152 puts STAGE in the pass-through group) and the
-# (ops.py:378-380). The prepend is EMPTY exactly when STAGE carries no range srcs -- the
 def stage_shape.one(c: H.I64, acc: Maybe<&2, List<&2, O.Sint>>) -> Maybe<&2, List<&2, O.Sint>>:
   match acc:
     case Some{xs}: Some{List.append(&2, O.Sint, xs, [O.SI{c}])}
@@ -963,19 +890,10 @@ def stage_ds(+ar: O.Arena, +i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape
   dt_of(src_dt(0, ss), stage_shape(ar, i, ss))
 
 # `sym_dim` -- THE `ssimplify` WALL, CLOSED. `as_shape`'s two arms (ops.py:807-808)
-# WHAT `ssimplify` IS (ops.py:92, ops.py:518-520): `u.simplify()` -- a
-# place in `symbolic` whose pattern names PARAM or a SPECIAL, symbolic.py:269-270:
-# and that it is the ONLY one: MEASURED, `rg 'Ops\.PARAM|Ops\.SPECIAL'
-# MEASURED, calling CPython, over nine PARAM/SPECIALs (`.agents/slop/margsym-probe2.py`):
-# AFTER and ADD and MUL are the counter-examples that keep this narrow: MEASURED,
-# are different nodes -- so `SU{s}` would be WRONG for them, and they are refused.
-# A dim this file can answer `x >= 0` about (ops.py:408's `all(...)`), which is a
-# not exist, and then ops.py:410's `resolve(..., False)` is DECIDABLE and this
 def sym_dim.signable(+lo: H.I64, +hi: H.I64) -> Bool:
   Bool.and(Bool.not(H.i64_is_neg(lo)), H.i64_le(lo, hi))
 
 # ops.py:1146 `GroupOp.Defines and arg.vmin_vmax is not None`, and ops.py:1147's
-# `vmin_vmax` falls past every later arm to the dtype limits (ops.py:1165) and is
 def sym_dim.range(r: Maybe<&2, O.PyRange>, s: U32) -> Maybe<&1, O.Sint>:
   match r:
     case Some{O.PyRange{+lo, +hi}}:
@@ -1041,7 +959,6 @@ def marg.one(+ar: O.Arena, i: U32) -> Maybe<&2, List<&2, O.Sint>>:
   marg.done(marg.step(sym_dim(ar, i), Marg{Nil{}, True{}}))
 
 # (ops.py:806) and `if self.op is not Ops.STACK: return (ssimplify(self),)`
-# (ops.py:807) are both a ONE-ELEMENT list holding the element's own value, and
 def marg.of(k: O.Op, +ar: O.Arena, i: U32) -> Maybe<&2, List<&2, O.Sint>>:
   match k:
     case O.OpsSTACK{}: marg.stack.go(O.Arena.srcs(ar, i), ar, Marg{Nil{}, True{}})
@@ -1062,13 +979,10 @@ def marg.at(k: U32, +ar: O.Arena, i: U32) -> Maybe<&2, List<&2, O.Sint>>:
   marg.of(O.Arena.op(ar, s), ar, s)
 
 # `case Ops.EXPAND: return tuple(self.marg) + ps` -- ops.py:414-415. THE ONLY
-# src is ops.py:405's raise and an interval `sym_dim` refuses is `mv_expsym`'s
 def expand_ds(+ar: O.Arena, i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   dt_of(src_dt(0, ss), both(marg(ar, i), src_shape(0, ss)))
 
 # pad and shrink -- ops.py:419-428. the two arms are one walk.
-# self.src[2].as_shape))` (ops.py:817) -- a LIST OF PAIRS, offsets then sizes. Both
-# `resolve` DEFAULTS TO TRUE for a symbolic operand (ops.py:64), so CPython ACCEPTS a
 def some_u32(ok: Bool, +x: U32) -> Maybe<&1, U32>:
   match ok:
     case True{}: Some{x}
@@ -1130,7 +1044,6 @@ def Pairs.ok(x: Pairs) -> Bool:
     case Pairs{szs, ok}: ok
 
 # arm: `len(ps) != len(self.marg)` (ops.py:421/426's first disjunct) and a `None`
-# -- ops.py:419/424's first disjunct -- as a cover arm rather than an early return,
 def pad_shrink.go(ps: List<&2, O.Sint>, os: List<&2, O.Sint>, szs: List<&2, O.Sint>, +pad: Bool, +x: Pairs) -> Pairs:
   match ps os szs:
     case p <> pt, o <> ot, +z <> zt : pad_shrink.go(pt, ot, zt, pad,
@@ -1154,8 +1067,6 @@ def pair3.of(+pad: Bool, ps: Maybe<&2, List<&2, O.Sint>>, os: Maybe<&2, List<&2,
     case None{}  : None{}
 
 # PERMUTE -- ops.py:416-418. `if sorted(self.marg) != list(range(len(ps))): raise`
-# `marg`'s OTHER TWO ARMS and FALSE of this one: `marg` for PERMUTE is `self.arg`
-# (ops.py:818) -- the arena's `ATuple`, a `List<&2, U32>` of plain indices -- so no
 type Perm is Data:
   Perm{ds: List<&2, O.Sint>, seen: List<&2, U32>, ok: Bool}
 
@@ -1171,13 +1082,6 @@ def Perm.ok(x: Perm) -> Bool:
   match x:
     case Perm{ds, seen, ok}: ok
 
-# THE SCAN STOPS AT THE MATCH (AND THE OLD FORM SCANNED THE WHOLE
-# LIST BECAUSE `Bool.pick` EVALUATES BOTH OF ITS ARGUMENTS ✓), AND
-# THE LIST IS THE FIRST ARGUMENT AND IT SHRINKS (AND THE VERDICT
-# IS COMPUTED AND SO IT MUST COME AFTER THE SHRINKING ONE ✓), AND
-# THE MATCHES ARE IN ARGUMENT ORDER (AND SO THE LIST IS
-# MATCHED FIRST ✓), AND THE RECURSION IS ONE DEF (AND
-# BEND HAS NO FORWARD REFERENCES ✓).
 def mem_u32.go(xs: List<&2, U32>, hit: Bool, +y: U32) -> Bool:
   match xs:
     case Nil{} : hit
@@ -1217,24 +1121,11 @@ def perm.go(ys: List<&2, U32>, +ps: List<&2, O.Sint>, +x: Perm) -> Perm:
 def perm_init(ys: List<&2, U32>, +ps: List<&2, O.Sint>) -> Perm:
   perm.go(ys, ps, Perm{Nil{}, Nil{}, True{}})
 
-# THE MOVEMENT DTYPE IS `src[0]`'s WHATEVER THE SHAPE ANSWERS. All five movement ops are
 # `GroupOp.PassthroughDType` (`tinygrad/uop/__init__.py:118`), so `dtype_from_uop`
-# (`ops.py:134`) answers before `_shape` (`ops.py:392`) is ever reached -- the two are
-# SEPARATE properties and only the second reads `marg`. `dt_of` is that separation, and
-# COUPLING THEM WAS A REAL BUG: a PERMUTE whose order the arm could not read answered
-# `None`, so the dtype it never needed the order for went with it, and every consumer that
-# promotes on it (`mixin/op.bend`'s `mo_bin`) minted a `CAST` to `void`. MEASURED on the
-# 2-D `dot` graph before this: `PERMUTE` shape=ABSENT dtype=ABSENT, and a `CAST/1` before
-# the `MUL`. After: dtype=f32, shape still ABSENT, no CAST.
 def move_ds(ok: Bool, shape: Maybe<&2, List<&2, O.Sint>>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   dt_of(src_dt(0, ss), Bool.pick(Maybe<&2, List<&2, O.Sint>>, ok, shape, None{}))
 
-# `case Ops.PERMUTE: if sorted(self.marg) != list(range(len(ps))): raise; return
 # tuple(ps[i] for i in self.marg)` -- ops.py:402-404. Two checks, and they are the two
-# halves of `sorted(marg) == list(range(len(ps)))`: every index DISTINCT and in range
-# (`Perm.ok`, read by `perm_step` through `List.get`), and the order EXACTLY as long as the
-# source is deep (`perm_ds.check`'s third argument). A short order passed the first check
-# and answered a shape of the wrong rank, which is a wrong answer and not a deferral.
 def perm_ds.check(+x: Perm, +ss: List<&2, Derived>, lenok: Bool) -> Maybe<&2, DtShape>:
   move_ds(Bool.and(Perm.ok(x), lenok), Some{Perm.ds(x)}, ss)
 
@@ -1245,23 +1136,6 @@ def perm_ds.of(+ys: List<&2, U32>, ps: Maybe<&2, List<&2, O.Sint>>, +ss: List<&2
     case None{}  : move_ds(False{}, None{}, ss)
 
 # THE ORDER IS A SHAPE ARG IN `src[1]` -- upstream's `_mop` (`ops.py:784`) builds
-# `src=(self,)+UOp.sink(*[shape_to_shape_arg(arg)]).src` and `marg` (`ops.py:772`) reads it
-# back with `as_shape`. And `PERMUTE`'s reader IS `as_shape`'s reader (`ops.py:806-808): a
-# bare CONST is a ONE-ELEMENT shape, a STACK is its `src`s' values, and neither is
-# `marg.one`'s `(ssimplify(self),)` arm. So the order is `marg.of` -- ONE walk, already
-# written, over those same arms -- and `order_cnt` converts its `Sint`s to indices.
-#
-# The old spelling accepted ONLY `OpsSTACK` and turned every unreadable element into 0.
-# MEASURED on a one-element order (a BARE CONST -- `shape_to_shape_arg` returns `src[0]` for
-# a 1-tuple, ops.py:110): it answered `Nil{}`, an EMPTY order, so the arm printed `shape=()`
-# for a `(4,)` source. A defaulted 0 is worse on a longer order: it reads as a duplicate at
-# best and as a plausible permutation at worst.
-#
-# ONE def for the walk, because Bend has no forward references and a `Maybe` computed inside
-# an arm is a computed scrutinee. `c` is the count of the element JUST CONSUMED, so the
-# recursion appends it and the tail's own count comes from the next step -- a `Nil` tail is
-# where the last element lands, and that is why `put` rather than the accumulator is
-# returned there.
 def order_cnt.put(c: Maybe<&1, U32>, acc: Maybe<&2, List<&2, U32>>) -> Maybe<&2, List<&2, U32>>:
   match c acc:
     case Some{v} Some{a}: Some{List.append(&2, U32, a, [v])}
@@ -1287,18 +1161,10 @@ def order_srcs(+ar: O.Arena, i: U32) -> Maybe<&2, List<&2, U32>>:
   order_cnt(marg.of(O.Arena.op(ar, s), ar, s))
 
 # `case Ops.PERMUTE: return tuple(ps[i] for i in self.marg)` -- ops.py:430. The source's
-# dims are `src_shape`, NOT `marg`: the order INDEXES the source's shape, it does not
-# become it. MEASURED 2026-11-11 on `(1,5,3)` permuted `(2,1,0)`: the port printed
-# `(0,1,2)` because it answered the ORDER as the shape; the row is `perm_ds`'s, and
-# `perm.go` walking the order and indexing `ps` is the fix that landed with it.
 def perm_ds(+ar: O.Arena, i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   perm_ds.of(Maybe.default(&2, List<&2, U32>, order_srcs(ar, i), Nil{}), src_shape(0, ss), ss)
 
 # `case Ops.PAD: return tuple(sz for _,sz in self.marg)` -- ops.py:419-422, and SHRINK is
-# the same line one offset test over (:424-428). `pair3` is the walk and `Pairs.ok` is the
-# `all(resolve(0<=o) and resolve(o+s<=z))` conjunct; `pad` is which of the two offset tests
-# `Tri.le` applies. An unreadable or invalid pair list is an ABSENT SHAPE, not an absent
-# dtype -- see `move_ds`.
 def pair_ds.put(x: Maybe<&1, Pairs>, +ss: List<&2, Derived>) -> Maybe<&2, DtShape>:
   match x:
     case Some{+v}: move_ds(Pairs.ok(v), Some{Pairs.szs(v)}, ss)
@@ -1311,12 +1177,6 @@ def shrink_ds(+ar: O.Arena, +i: U32, +ss: List<&2, Derived>) -> Maybe<&2, DtShap
   pair_ds.put(pair3.of(False{}, src_shape(0, ss), marg.at(1, ar, i), marg.at(2, ar, i)), ss)
 
 # THE TWO CHECKS, ops.py:408-410, and they are ONE walk.
-# opposite things. `all(x >= 0)` RAISES on a negative dim (ops.py:408). `resolve`
-# has a `False` DEFAULT (ops.py:410), so a symbolic dim -- whose `prod` is a UOp
-# NOT raise. ops.py:409 says so in its own comment ("only reject provably unequal
-# `resolve` is `bool(sx.vmin) if sx.vmin == sx.vmax else False` (ops.py:66), so it
-# CONCRETE dims, whether any dim was provably negative (ops.py:408's raise), and
-# {self.op} requires shape, ... doesn't have one")` (ops.py:405), and it lands on
 type Prod is Data:
   Prod{n: U32, neg: Bool, sym: Bool}
 
@@ -1730,10 +1590,6 @@ def dt_shape(ar: O.Arena, i: U32, op: O.Op, arg: O.Arg, +ss: List<&2, Derived>) 
     case O.OpsPAD{}: pad_ds(ar, i, ss)
     case O.OpsSHRINK{}: shrink_ds(ar, i, ss)
     # `case Ops.PERMUTE:` -- ops.py:402-404 symbol=_shape. AND NOW IT IS THE
-    # RESHAPE's READER: UPSTREAM's `marg` (`ops.py:772`) IS `case Ops.PERMUTE:
-    # return self.src[1].as_shape`, AND THE PORT's `marg` READS `src[1]` --
-    # SO THE ORDER IS IN `src[1]` AND NOT IN `arg`. THE OLD
-    # SPELLING AND IT IS WHAT THE CORPUS's 7 DISAGREEMENTS MEASURED.
     case O.OpsPERMUTE{}: perm_ds(ar, i, ss)
 
     case O.OpsRANGE{}: rlike(ss)
@@ -1854,17 +1710,6 @@ def derived(ar: O.Arena, i: U32, nd: O.Node, ss: List<&2, Derived>) -> Maybe<&2,
 type Resolved is Data:
   Resolved{i: U32, d: Derived}
 
-# THE TABLE IS A SPINE OF CHUNKS, NOT A FLAT LIST.
-#
-# (V8's OWN CPU PROFILE OF THE COMPILED FORM, `.agents/slop/wgslperf/prof-read.py`): A
-# LOOKUP IN THE FLAT TABLE (`Kahn.get.go2`) IS 35.7% OF THE TURN's EXCLUSIVE TIME -- 2,520,919
-# LOOKUPS A TURN, AND EACH ONE SCANNED A LIST OF ~478 ENTRIES. THE CHUNKED TABLE WALKS THE
-# SPINE (THE INDEX DIVIDED BY 32 CHUNKS) AND THEN ONE CHUNK (32 ENTRIES), SO A LOOKUP IS ~31
-# CELLS AND NOT ~383.
-#
-# THE CHUNKS ARE BY THE NODE INDEX: THE ENTRY FOR INDEX `i` IS IN CHUNK `i / 32`, AND THAT
-# CHUNK HOLDS THE INDICES IN `[32k, 32k+32)`. THE FOLD WALKS THE ARENA IN INDEX ORDER, SO THE
-# ENTRIES COME OUT IN ASCENDING INDEX ORDER AND THE CHUNKS FILL IN ORDER.
 type Table is Data:
   Table{cs: List<&2, List<&2, Resolved>>, cur: List<&2, Resolved>, ci: U32}
 
@@ -1880,27 +1725,13 @@ def Table.ci(tb: Table) -> U32:
   match tb:
     case Table{cs, cur, ci}: ci
 
-# THE TABLE IS PREPENDED, NOT APPENDED (AND `List.append(es, [r])` COPIES THE
-# WHOLE LIST, AND SO BUILDING A TABLE OF n ENTRIES IS O(n²) IN
-# COPIES (AND THE TABLE IS BUILT 873,457 TIMES A TURN (AND
-# MEASURED), AND THE TABLE IS 1,418 ENTRIES (AND MEASURED),
-# AND SO THAT IS ~600 MILLION LIST-CELL COPIES A TURN).
-#
-# THE ORDER DOES NOT MATTER (AND THE TWO READERS ARE
-# `List.length` (AND A COUNT) AND `Kahn.get` (AND A SCAN FOR A
-# MATCHING INDEX), AND THE INDICES ARE UNIQUE), AND SO
-# THE FIRST MATCH IS THE ONLY MATCH (AND WHICH IS WHY THE SCAN CAN
-# STOP AT IT)
 def Table.put(i: U32, tb: Table, r: Resolved) -> Table:
   match tb:
     case Table{cs, cur, ci}: Table{cs, r <> cur, ci}
 
-# THE CHUNK ENDS WITH THE NODE WHOSE INDEX IS `32k + 31`. THE FOLD's TABLE AND THE RANGE
-# TABLE CHUNK THE SAME WAY, SO THE RULE IS NAMED ONCE.
 def chunk_end(i: U32) -> Bool:
   U32.is_zero(U32.and(U32.add(i, 1), 31))
 
-# THE FULL CHUNK GOES ON THE SPINE AND THE NEXT ONE STARTS EMPTY.
 def Kahn.roll.of(end: Bool, +tb: Table) -> Table:
   match end:
     case True{}: Table{List.append(&2, List<&2, Resolved>, Table.cs(tb), [Table.cur(tb)]), Nil{}, U32.add(Table.ci(tb), 1)}
@@ -1912,64 +1743,9 @@ def Kahn.roll(tb: Table, i: U32) -> Table:
 def Table.len(+tb: Table) -> Nat:
   Nat.add(List.length(&2, List<&2, Resolved>, Table.cs(tb)), List.length(&2, Resolved, Table.cur(tb)))
 
-# THE SCAN STOPS AT THE MATCH (AND THE INDICES ARE UNIQUE, AND
-# SO THE FIRST MATCH IS THE ONLY MATCH) -- AND THE OLD FORM SCANNED
-# THE WHOLE TABLE (AND IT KEPT THE LAST MATCH FOUND, AND SO
-# IT NEVER STOPPED).
-#
-# THE SCAN IS THE FOLD's DOMINANT COST (AND IT IS MEASURED):
-# THE TABLE IS A LIST, AND THE LOOKUP IS O(n), AND THE
-# FOLD IS BUILT 1,838 TIMES A TURN (AND THE ARENA GROWS FROM 22 TO
-# 867 NODES, AND THE TABLE IS ~475 ENTRIES), AND SO THE
-# SCAN IS THE O(n²) PER FOLD).
-#
-# MEASURED IN THE WGSL LANE (AND THE READING IS THE
-# COMPILED FORM's OWN CALL COUNT): THE SCAN VISITED 1,216,274,293 LIST CELLS
-# (AND THAT IS 1.2 BILLION CELLS, AND THE SCAN WAS CALLED
-# 3,414,487 TIMES, AND SO THE MEAN DISTANCE TO THE MATCH WAS 356
-# CELLS).
-#
-# THE OLD FORM CALLED THREE DEFS PER CELL -- `Kahn.get.step`
-# AND `Res_i` (AND `Kahn.get.found` -- AND THE OLD FORM's HIT
-# FLAG WAS THE `Maybe`'s TAG, AND SO THE `Maybe` WAS THE ACCUMULATOR
-# AND THE FLAG AT ONCE).
-#
-# NOW THE SCAN HAS NO PER-CELL CALL: THE `Resolved`'s `i` IS BOUND
-# BY THE PATTERN (AND THE TREE DOES THIS ELSEWHERE: `case
-# Derived{dt, shape, ...}:`), AND SO THE COMPARISON IS A FIELD READ).
-#
-# THE BOOLEAN STILL GOES THROUGH A DEF (AND THE TREE's OWN
-# RULE: "A `match` cannot scrutinize a computed value, so the test is made
-# by a def and passed in") -- AND HERE THE DEF IS THE COMPARISON
-# ITSELF (AND IT IS ONE CALL, NOT TWO).
-#
-# THE ANSWER IS THE `Maybe` (AND IT IS THE HIT AND NOT AN
-# ACCUMULATOR): THE OLD FORM RETURNED `acc` AND THE NEW ONE RETURNS `None{}`
-# WHEN THERE IS NO MATCH (AND SO THE FLAG AND THE ACC ARE ONE
-# VALUE).
-#
-# MEASURED, AND IT IS NOT A WIN (AND THE TREE's RULE:
-# A COMMENT EARNS ITS PLACE ONLY AS DIFFERENCE / WEIRD / MEASURED -- AND
-# A MEASUREMENT THAT IS NEGATIVE IS STILL A MEASUREMENT): THE PAIRED
-# WGSL A/B (AND THE NOISE FLOOR IS THE SAME BUILD AGAINST ITSELF,
-# AND THE VERDICT IS THE RATIO OF THE PAIRED MINIMA) READ B/A
-# 1.0101 (AND THE NOISE FLOOR C/A 0.9925) -- AND SO THE TWO
-# CALLS PER CELL ARE NOT WHAT THE SCAN COSTS (AND THE SCAN COSTS
-# THE TRAVERSAL, AND V8 INLINES THE SMALL DEFS).
 def Kahn.get.eq(i: U32, ri: U32) -> Bool:
   U32.is_eq(i, ri)
 
-# THE `+` LIST IS THE ARGUMENT THAT SHRINKS, AND SO IT GOES
-# FIRST (AND THE TREE's OWN RULE: "arguments are read left to right:
-# each passed unchanged until one shrinks") -- AND THE `i` IS THE
-# `+` PARAMETER (AND IT IS SPENT ON THE RECURSION), AND
-# SO THE ELEMENT's FIELDS ARE BOUND AFTER (AND THEY ARE FRESH
-# EACH TIME).
-# THE BOOL IS A PARAMETER (AND THE TREE's OWN RULE: "a
-# match cannot scrutinize a computed value, give it its own def" -- AND
-# THE `match` SCRUTINEE MUST BE A PARAMETER OR A FIELD).
-# AND THE `Maybe` IS THE HIT AND NOT AN ACCUMULATOR (AND
-# SO THERE'S NOTHING TO PLUMB PAST THE `acc`).
 def Kahn.get.at(ok: Bool, rd: Derived) -> Maybe<&2, Derived>:
   match ok:
     case True{}: Some{rd}
@@ -1986,9 +1762,6 @@ def Kahn.get.chunk.go(+i: U32, es: List<&2, Resolved>, acc: Maybe<&2, Derived>) 
 def Kahn.get.chunk(i: U32, es: List<&2, Resolved>) -> Maybe<&2, Derived>:
   Kahn.get.chunk.go(i, es, None{})
 
-# THE SPINE WALK: THE CHUNK OF INDEX `i` IS THE `i / 32`th ONE. THE LIST AND THE COUNT ARE
-# MATCHED TOGETHER, WHICH IS THE TREE's OWN PATTERN (`Kahn.dec.go`'s `match ps k`) AND IS WHY
-# THE COUNT IS A MATCH AND NOT A COMPARISON: A `match` CANNOT SCRUTINIZE A COMPUTED VALUE.
 def Kahn.get.spine.go(cs: List<&2, List<&2, Resolved>>, +i: U32, k: Nat) -> List<&2, Resolved>:
   match cs k:
     case Nil{} _: Nil{}
@@ -2030,10 +1803,6 @@ def UOp.axis_type(+ar: O.Arena, +i: U32) -> Maybe<&2, O.AxisType>:
   UOp.axis_type.of(O.Arena.arg(ar, i), O.Arena.op(ar, i))
 
 # `UOp.is_variable` / `UOp.variables` -- ops.py:1009 and :1037, AND THE TWO NAMES
-# not concrete, and anything else is not scalar. THE COUNT WOULD BE WRONG THREE
-# THE `_min_max` ARITHMETIC CORE -- the part of ops.py:1104 that is unsigned-64
-# THE NOTICE'S OWN PROMISE WAS FALSE, which is why it was never executed. "The callers do
-# DUPLICATED LOGIC AND NOT A MOVE. What `helpers.bend` lacks is a CHECKED unsigned 64-bit
 
 def mm.u64.of(ok: Bool, +hi: U32, +lo: U32) -> Maybe<&2, H.I64>:
   match ok:
@@ -2251,7 +2020,6 @@ def mm_show(m: Maybe<&2, H.I64>) -> String:
     case None{}: "OVER"
 
 # `int(x).bit_length()` -- ops.py:1110's mask width. SOLVED, NOT ROUTED AROUND.
-# bit too wide and therefore a DIFFERENT INTEGER, not a different shape -- which is
 def mm.bl32.p16(+x: U32) -> U32: Bool.pick(U32, U32.is_ge(x, 65536), U32.shrn(x, 16n), x)
 def mm.bl32.b16(+x: U32) -> U32: Bool.pick(U32, U32.is_ge(x, 65536), 16, 0)
 def mm.bl32.p8(+x: U32) -> U32: Bool.pick(U32, U32.is_ge(x, 256), U32.shrn(x, 8n), x)
@@ -2280,7 +2048,6 @@ def mm.bl32(+x: U32) -> U32:
 def mm.bl64(+hi: U32, +lo: U32) -> U32:
   Bool.pick(U32, U32.is_zero(hi), mm.bl32(lo), U32.add(32, mm.bl32(hi)))
 
-# the set bits of `k` -- is WRONG and the CPython diff caught it on the first masked row:
 def mm.mask.lo(+k: U32) -> U32:
   U32.shrn(4294967295, Nat.sub(32n, U32.to_nat(k)))
 
@@ -2369,8 +2136,6 @@ def bnd_lim(+d: S.Dt, top: Bool) -> Bnd:
     case _: bnd_flt(top)
 
 # THE OP TABLE -- ops.py:1105-1163. What follows is `_min_max` with the arena taken
-#   * `Ops.CAST` -- `truncate` (dtype.py:297) is half a C-effect seam in `dtype.bend` and
-#     over five ops (ops.py:1053-1071) that mints a node the arena never interned.
 
 type Bnd2 is Data:
   Bnd2{lo: Bnd, hi: Bnd}
@@ -2454,7 +2219,6 @@ def bnd.sub(a: Bnd, b: Bnd) -> Bnd: bnd.sn.out(bnd.sn.add(bnd.sn.of(a), bnd.sn.n
 
 def bnd.mul(a: Bnd, b: Bnd) -> Bnd: bnd.sn.out(bnd.sn.mul(bnd.sn.of(a), bnd.sn.of(b)))
 
-# `~x` IS `-x - 1` AND NOT `-x`, and the row that notices is XOR's arm with `s1 == -1`,
 def bnd.not(a: Bnd) -> Bnd:
   bnd.add(bnd.sn.out(bnd.sn.neg(bnd.sn.of(a))), bnd_i(True{}, H.i64_of_hi_lo(0, 1)))
 
@@ -2479,7 +2243,6 @@ def bnd.sn.shl(s: SInt2, +k: Nat) -> SInt2:
     case SNsat{neg}: SNsat{neg}
     case SNok{neg, +mag}: bnd.sn.put(neg, mm.u64.shl(H.hi32(mag), H.lo32(mag), k))
 
-# `x >> k` IS A FLOOR AND NOT A TRUNCATION, and the identity that gets it right without
 def mm.shremask(+k: U32) -> H.I64: H.i64_of_hi_lo(mm.mask.hi(k), mm.mask.lo(k))
 
 def bnd.sn.shr.rem(+k: Nat) -> H.I64:
@@ -2504,8 +2267,6 @@ def bnd.shl(a: Bnd, +k: Nat) -> Bnd: bnd.sn.out(bnd.sn.shl(bnd.sn.of(a), k))
 
 def bnd.shr(a: Bnd, +k: Nat) -> Bnd: bnd.sn.out(bnd.sn.shr(bnd.sn.of(a), k))
 
-# `Int` against `Flt` -- is the `case _:` and it answers False, which is WRONG in general
-# negative compare the magnitudes backwards" -- is WRONG for a negative `a` against a
 def bnd.lt.i(+na: Bool, +ma: H.I64, +nb: Bool, +mb: H.I64) -> Bool:
   Bool.pick(Bool, na,
     Bool.pick(Bool, nb, mm.u64.lt(H.hi32(mb), H.lo32(mb), H.hi32(ma), H.lo32(ma)), True{}),
@@ -2686,7 +2447,6 @@ def mm.bin.xor.gate(+s1: Bnd2) -> Bool:
 def mm.bin.max(+s0: Bnd2, +s1: Bnd2) -> Bnd2:
   Bnd2{bnd.max(Bnd2.lo(s0), Bnd2.lo(s1)), bnd.max(Bnd2.hi(s0), Bnd2.hi(s1))}
 
-# DIFFERENT predicates: `s0_vmax < s1_vmin` against `s0_vmin < s1_vmax`, where the operands
 def mm.bin.cmplt(+s0: Bnd2, +s1: Bnd2) -> Bnd2:
   Bnd2{bnd_tf(bnd.lt(Bnd2.hi(s0), Bnd2.lo(s1))), bnd_tf(bnd.lt(Bnd2.lo(s0), Bnd2.hi(s1)))}
 
@@ -2736,9 +2496,6 @@ def mm.end(isflt: Bool, +i: H.I64) -> Bnd:
     case True{} : mm.end.flt(i)
     case False{}: mm.i64.to_bnd(i)
 
-# A float-typed PARAM's range is a FLOAT bound, not an integer one: `bnd.lt` has no
-# cross-type arm, so an `BndInt` bound for a float node made every comparison against it
-# answer `False` and `sym_274` folded `CMPLT(0.6875, near)` to `CONST 0`.
 def mm.defines.got(pr: O.PyRange, +d: S.Dt) -> Bnd2:
   match pr:
     case O.PyRange{lo, hi}:
@@ -2907,7 +2664,6 @@ def mm_row(nm: String, got: String) -> IO(Unit):
 def bl_row(nm: String, got: String) -> IO(Unit):
   IO.print(String.concat(["bl_", nm, " ", got]))
 
-# FIXTURES AND THESE 123 LINES -- and it generates them from a fixture LIST, so there is
 
 def lf_row(nm: String, b: Bnd2) -> IO(Unit):
   IO.print(String.concat(["lf_", nm, " ", bnd2_show(b)]))
@@ -3043,7 +2799,6 @@ def UOp.dtype(ar: O.Arena, tb: Table, i: U32) -> Maybe<&2, S.Dt>:
   fold.dt(ar, tb, i)
 
 # `UOp.variables` -- ops.py:1037, THE NAME `codegen/__init__.bend`'s
-# caller's copy would not find them. MEASURED: the first draft answered
 type VarR is Data:
   VarR{ar: O.Arena, xs: List<&2, U32>}
 
@@ -3110,16 +2865,6 @@ def Kahn.gather.go(srcs: List<&2, U32>, +tb: Table, +g: Gathered) -> Maybe<&2, L
 def Kahn.gather.of(srcs: List<&2, U32>, tb: Table) -> Maybe<&2, List<&2, Derived>>:
   Kahn.gather.go(srcs, tb, Gathered{Nil{}, True{}})
 
-# THE FOLD IS ONE FORWARD PASS OVER THE ARENA, NOT A SORT.
-#
-# (`.agents/slop/wgslperf/topo-check.py`, THE COMPILED FORM's OWN COUNT): OVER 1,815
-# FOLDS, 886,514 NODES AND 1,698,277 EDGES, NO NODE's SRC HAS AN INDEX AT OR ABOVE THE
-# NODE's OWN INDEX. SO THE ARENA's INDEX ORDER IS A TOPOLOGICAL ORDER, AND THE FOLD IS A WALK.
-#
-# THE SORT COST THREE WALKS A TURN (MEASURED, `.agents/slop/wgslperf/count-calls.py`): EVERY POP
-# WALKED THE WHOLE ARENA FOR THE POPPED NODE's CONSUMERS (495,015,580 VISITS), EVERY RESOLUTION
-# WALKED THE ARENA FOR THE NODE ITSELF (`O.Arena.at` IS A LINEAR LIST WALK, 5,333,512 WALKS),
-# AND EVERY PUT COPIED THE WHOLE TABLE (`List.append` COPIES, 866,746 COPIES).
 def Kahn.ans.of(d: Maybe<&2, Derived>, +i: U32, +tb: Table) -> Table:
   match d:
     case Some{x}: Table.put(i, tb, Resolved{i, x})
@@ -3141,8 +2886,6 @@ def Kahn.walk(+ar: O.Arena, ns: List<&2, O.Node>, +i: U32, +tb: Table) -> Table:
     case Nil{}: tb
     case nd <> t: Kahn.walk(ar, t, U32.add(i, 1), Kahn.roll(Kahn.step(ar, nd, i, tb), i))
 
-# THE FOLD WALKS THE CHUNKS (AND THE CHUNKS ARE THE NODES ✓), AND A CHUNK
-# IS A LIST OF NODES (AND SO THE NODE WALK IS THE SAME WALK ✓).
 def Kahn.walk.chunks(+ar: O.Arena, cs: List<&2, List<&2, O.Node>>, +i: U32, +tb: Table) -> Table:
   match cs:
     case Nil{}: tb
@@ -3151,19 +2894,12 @@ def Kahn.walk.chunks(+ar: O.Arena, cs: List<&2, List<&2, O.Node>>, +i: U32, +tb:
 def UOp.fold(+ar: O.Arena) -> Table:
   Kahn.walk.chunks(ar, O.Arena.cs(ar), 0, Table{Nil{}, Nil{}, 0})
 
-# THE NODES FROM POSITION n OF A CHUNK, AND THE CELLS ARE SHARED (AND SO THIS
-# COSTS n POINTER STEPS AND NO CELLS).
 def fold_tail.go(c: List<&2, O.Node>, n: Nat) -> List<&2, O.Node>:
   match c n:
     case Nil{} _: Nil{}
     case h <> t 0n: h <> t
     case _ <> t 1n+p: fold_tail.go(t, p)
 
-# THE FOLD CONTINUES WHERE THE LAST ONE STOPPED. THE TABLE IS OVER THE NODE INDEX AND THE ARENA
-# ONLY GROWS (THE INTERNING APPENDS), SO THE OLD ENTRIES ARE
-# STILL THE RIGHT ONES ✓ AND THE NEW NODES ARE THE ONES THE
-# LAST FOLD DID NOT REACH ✓. MEASURED: THE FOLD's INNER STEP RAN 893,576 TIMES A
-# TURN BEFORE AND 431,604 AFTER ✓.
 def UOp.fold.from(+ar: O.Arena, +tb: Table, +m: U32) -> Table:
   +cs = O.Arena.cs(ar)
   +k = U32.to_nat(U32.shrn(m, 5n))
@@ -3195,9 +2931,6 @@ def Rng.ok(r: Rng) -> Bool:
   match r:
     case Rng{i, rs, ok}: ok
 
-# THE APPEND IS ONLY DONE WHEN THE ELEMENT IS NOT THERE (AND `Bool.pick` EVALUATES
-# BOTH OF ITS ARGUMENTS ✓, AND SO THE OLD FORM COPIED THE WHOLE
-# SET FOR EVERY ELEMENT ✓).
 def set_union.pick(hit: Bool, +acc: List<&2, U32>, y: U32) -> List<&2, U32>:
   match hit:
     case True{} : acc
@@ -3216,13 +2949,6 @@ def set_del(xs: List<&2, U32>, +ds: List<&2, U32>, +acc: List<&2, U32>) -> List<
     case Nil{}: acc
     case +x <> t: set_del(t, ds, Bool.pick(List<&2, U32>, mem_u32(ds, x), acc, List.append(&2, U32, acc, [x])))
 
-# THE RANGE TABLE IS A SPINE OF CHUNKS, THE SAME SHAPE AS THE FOLD's OWN TABLE: THE ENTRY FOR
-# INDEX `i` IS IN CHUNK `i / 32`, AND THE SWEEP PUTS ONE ENTRY PER NODE OF THE ARENA IN ARENA
-# ORDER, SO THE CHUNKS FILL IN ORDER.
-#
-# THE FLAT TABLE's SCAN WAS 8.7% OF THE TURN (V8's OWN CPU PROFILE OF THE COMPILED
-# FORM) AND ITS CELLS WERE 757,574 SCANS OVER AN ARENA OF ~244 ENTRIES; A CHUNKED LOOKUP IS
-# ~31 CELLS AND NOT ~244.
 type RTable is Data:
   RTable{cs: List<&2, List<&2, Rng>>, cur: List<&2, Rng>, ci: U32}
 
@@ -3238,18 +2964,10 @@ def RTable.ci(t: RTable) -> U32:
   match t:
     case RTable{cs, cur, ci}: ci
 
-# THE SAME PREPEND (AND THE SAME REASON)
-# THE RANGE TABLE IS PREPENDED, NOT APPENDED: `List.append` COPIES THE WHOLE LIST, AND THE
-# TABLE IS PUT ONCE PER NODE OF THE ARENA (MEASURED: `RTable.put` IS 12.8% OF THE TURN's
-# EXCLUSIVE TIME, V8's OWN CPU PROFILE, `.agents/slop/wgslperf/prof-callers.py`).
-#
-# AND THE ORDER DOES NOT MATTER: THE ONLY READER IS `RTable.get` (A SCAN FOR A MATCHING INDEX,
-# AND THE INDICES ARE UNIQUE).
 def RTable.put(t: RTable, r: Rng) -> RTable:
   match t:
     case RTable{cs, cur, ci}: RTable{cs, r <> cur, ci}
 
-# THE FULL CHUNK GOES ON THE SPINE AND THE NEXT ONE STARTS EMPTY.
 def RTable.roll.of(end: Bool, +tb: RTable) -> RTable:
   match end:
     case True{}:
@@ -3259,8 +2977,6 @@ def RTable.roll.of(end: Bool, +tb: RTable) -> RTable:
 def RTable.roll(tb: RTable, i: U32) -> RTable:
   RTable.roll.of(chunk_end(i), tb)
 
-# THE SCAN STOPS AT THE MATCH, AND THE `Maybe` IS THE HIT AND NOT AN ACCUMULATOR (THE FOLD's
-# OWN TABLE DOES THIS, AND THE COMMENT ABOVE `Kahn.get.at` SAYS WHY).
 def RTable.get.at(hit: Bool, r: Rng) -> Maybe<&2, Rng>:
   match hit:
     case True{}: Some{r}
@@ -3277,8 +2993,6 @@ def RTable.get.chunk.go(+i: U32, rs: List<&2, Rng>, acc: Maybe<&2, Rng>) -> Mayb
 def RTable.get.chunk(i: U32, rs: List<&2, Rng>) -> Maybe<&2, Rng>:
   RTable.get.chunk.go(i, rs, None{})
 
-# THE SPINE WALK: THE CHUNK OF INDEX `i` IS THE `i / 32`th ONE, AND THE LIST AND THE COUNT
-# ARE MATCHED TOGETHER (THE TREE's OWN PATTERN, `Kahn.get.spine.go`).
 def RTable.get.spine.go(cs: List<&2, List<&2, Rng>>, +i: U32, k: Nat) -> List<&2, Rng>:
   match cs k:
     case Nil{} _: Nil{}
@@ -3299,8 +3013,6 @@ def RTable.get(+t: RTable, +i: U32) -> Rng:
     Rng{i, Nil{}, False{}})
 
 # `UOp.ranges` -- ops.py:497. The ONLY difference from `_ranges` is this prepend, and a
-# THE PREPEND IS A CONS AND NOT AN APPEND (AND AN APPEND COPIES THE WHOLE
-# LIST ✓).
 def rng_of.put(i: U32, pre: Bool, +r: Rng) -> Rng:
   Rng{i, Bool.pick(List<&2, U32>, pre, Rng.i(r) <> Rng.rs(r), Rng.rs(r)), Rng.ok(r)}
 
@@ -3401,7 +3113,6 @@ def BTable.es(t: BTable) -> List<&2, MBr>:
   match t:
     case BTable{es}: es
 
-# THE SAME PREPEND (AND THE SAME REASON)
 def BTable.put(t: BTable, r: MBr) -> BTable:
   match t:
     case BTable{es}: BTable{List.append(&2, MBr, es, [r])}
@@ -3464,7 +3175,6 @@ def UOp.vmax(ar: O.Arena, bt: BTable, i: U32) -> Maybe<&2, Bnd>:
   Maybe.map(&2, Bnd2, Bnd, Bnd2.hi, UOp.min_max(ar, bt, i))
 
 # `overflows` -- ops.py:661: `self.vmin < dtype.min or dtype.max < self.vmax`.
-#   either, so both clauses are FALSE for the same reason;
 def ovf.mag(k: U32) -> H.I64: H.i64_shl(H.i64_of_i32(1), U32.to_nat(k))
 
 def ovf.min_b(signed: Bool, bits: U32) -> Bnd:
@@ -3517,7 +3227,6 @@ def UOp.overflows(ar: O.Arena, bt: BTable, i: U32, +dt: S.Dt) -> Bool:
   ovf.cls(ar, bt, i, S.Dt.cls(dt), S.Dt.bits(dt))
 
 # `UOp.bool_slice` -- ops.py:284-287:
-# `tinygrad/` is a MEMBERSHIP TEST -- `symbolic.py:235`, `cond not in t.bool_slice and cond not in
 def bs.dt(+ar: O.Arena, +bt: BTable, i: U32) -> Bool:
   dt_is(folded(ar), i, S.boolean())
 
@@ -3614,10 +3323,7 @@ def rg_f_er() -> O.Found:
   +st = rg_st(O.Found.ar(r1), r1, r1)
   O.UOp.backedge(O.Found.ar(st), O.Found.i(r0), O.Found.i(st), O.Found.i(c))
 
-# had disowned. MEASURED, `.agents/slop/loopfix/callprobe.out`: CPython reads a CALL's
 # dtype off `src[0].dtype` (ops.py:130) and NEVER off the arg -- `arg=dtypes.i32` and
-# CUSTOM_FUNCTION body, where `oracles/fold-rng-oracle.py:116` passes a 2-tuple and
-# ops.py:135 reads `arg.dtype` off it and RAISES `AttributeError`. REPORTED, not patched --
 def rg_call(ar: O.Arena, body: U32, a: U32, b: U32) -> O.Found:
   O.UOp.new(ar, O.OpsCALL{}, [body, a, b], O.ACall{O.CallInfo.of()}, O.TNone{})
 
@@ -3681,7 +3387,6 @@ def g_mv_r23_of(+b: O.Found) -> O.Found:
   +k = g_mv_st23(O.Found.ar(b))
   O.UOp.new(O.Found.ar(k), O.OpsRESHAPE{}, [O.Found.i(b), O.Found.i(k)], O.ANone{}, O.TNone{})
 
-# buffer must hold 2*3 elements. MEASURED, not assumed -- a size-12 buffer answers
 def g_mv_r23() -> O.Found:
   +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{6}, O.AParam{g_mv_pa()}, O.TNone{})
   g_mv_r23_of(b)
@@ -3698,7 +3403,6 @@ def g_mv_exp23() -> O.Found:
   O.UOp.new(O.Found.ar(k), O.OpsEXPAND{}, [O.Found.i(b), O.Found.i(k)], O.ANone{}, O.TNone{})
 
 # shape arm reads `ps` (through the NOOP, ops.py:441's `return self.src[0]._shape`)
-# `always void` set, so the two halves come from DIFFERENT nodes. It is the row that
 def g_mv_expnoop() -> O.Found:
   +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
   +n = O.UOp.new(O.Found.ar(b), O.OpsNOOP{}, [O.Found.i(b)], O.ANone{}, O.TNone{})
@@ -3724,7 +3428,6 @@ def g_mv_var(ar: O.Arena, lo: H.I64, hi: H.I64, nm: String) -> O.Found:
 def g_mv_var_n(ar: O.Arena, nm: String) -> O.Found:
   g_mv_var(ar, H.i64_of_i32(0), H.i64_of_i32(16777215), nm)
 
-# "flattened". TWO DIFFERENT symbolic dims in ONE shape, and CPython keeps them apart
 # ops.py:410's `resolve(..., False)` DEFAULT and so no raise.
 def g_mv_reshsym_nm() -> O.Found:
   +b = O.UOp.new.param(O.Arena.empty(), O.OpsBUFFER{}, Some{4}, O.AParam{g_mv_pa()}, O.TNone{})
@@ -3831,8 +3534,6 @@ def g_mv_shrbad() -> O.Found:
   O.UOp.new(O.Found.ar(z), O.OpsSHRINK{}, [O.Found.i(b), O.Found.i(o), O.Found.i(z)], O.ANone{}, O.TNone{})
 
 # HAS TWO SRCS -- UPSTREAM's `_mop` (`ops.py:784,790-791`) BUILDS IT AS
-# `UOp(op, src=(self,)+UOp.sink(*usrcs).simplify().src)`, AND `marg` (`ops.py:772`)
-# THE ORDER, AND IT LIVES IN `src[1]` -- AND THE PORT's `ATuple`
 def g_mv_perm(ys: List<&2, U32>) -> O.Found:
   +r = g_mv_r23()
   +sk = O.shape_arg_found(O.Found.ar(r), ys)
@@ -3862,7 +3563,6 @@ def sig4(+ar: O.Arena, +u: U32) -> String:
                   " nsrc=", U32.show(O.Arena.nsrc(ar, u)),
                   " srcops=", String.join(sig_srcops(ar, O.Arena.srcs(ar, u)), "|")])
 
-# THE MUTATION TABLE, MEASURED by `.agents/slop/mm-walk-mutate.py`, which edits, runs,
 def mmk_str(m: Maybe<&2, Bnd2>) -> String:
   match m:
     case Some{b}: bnd2_show(b)
@@ -4131,7 +3831,5 @@ def vb_row(nm: String, +f: O.Found) -> IO(Unit):
     " sself=", Bool.show(vb_self(UOp.storage_base(ar, tb, u), u)),
     " virt=", vb_virt(UOp.is_virtual(ar, tb, u))]))
 
-# THE `vb_` PLANT, MEASURED. `gates/fold-vbase-mutate.py` applies each
 
-# FIFTEEN OF TWENTY MOVE ROWS. The five non-movers are `M6`, whose subject went with the
 # the one line that covers many: `simplify` (ops.py:495) is `graph_rewrite(self, symbolic)`,

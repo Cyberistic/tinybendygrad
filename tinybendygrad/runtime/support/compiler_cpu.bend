@@ -1,89 +1,9 @@
-# tinybendygrad/runtime/support/compiler_cpu.bend -- port of tinygrad/runtime/support/compiler_cpu.py
-#
 
-# thirty lines, and the only thing that is not pure is one `subprocess` call
-# WHICH `Process.run` ALREADY COVERS.
-#
-#   subprocess.check_output([getenv("CC", 'clang'), '-c', '-x', 'c', '-O2', '-fPIC',
-#
-# `base.bend:205 symbol=Process.run`'s `Process.run(program, args, input, max_output, timeout_ms)` is
-# a real `posix_spawnp` with a stdin pipe, a stdout pipe, a stderr pipe, a poll
-# loop and a `waitpid`, so the list BELOW is the argv and the port is 1:1. There
-# is no `@extern`, no seam declaration and no new foreign effect: this file
-# declares none, which is why it is `ALL PROOFS CHECK` on both lanes.
-#
-# What `Process.run` genuinely cannot do, and what is therefore a WALL here:
-# nothing. The duplex pipe is `compileserver.bend`'s problem and the merged
-# `stderr=STDOUT` is `helpers.system`'s problem, and neither is this file.
 #   TODO(p3) compiler_cpu.py:21 -- the `subprocess.check_output` CALL itself.
-#   TODO(p3) compiler_cpu.py:22 -- `input=src.encode('utf-8')` (bend has no
-#                                    bytes; the source is a `String` already).
-#
 
-# THE ARCH `match`, and it is the whole file. THREE arms, each of which builds
-# a DIFFERENT list, and the trap is that all three reuse the SAME `feats` list in
-# three different languages:
-#
-#   x86_64   f"-march={cpu}"  + [f"-mno{f}" if f.startswith("-") else f"-m{f}"]
-#            the `-mno` branch KEEPS the leading `-`, so the feature
-#            `-sse` becomes `-mno-sse`, not `-mnosse`. And a feature that does
-#            not start with `-` gets a bare `-m` prefix, so `+fma` becomes
-#            `-m+fma` and the EMPTY string becomes the flag `-m`.
-#            (`cpu.x86_64f.args` and `cpu.x86blank.args` are the rows.)
-#
-#   arm64    ["-ffixed-x18", "-mcpu=" + "+".join([cpu] + feats)]
-#
-#   riscv64  "-march=" + "_".join(["rv64g" if cpu == "native" else cpu] + feats)
-#            `native` becomes `rv64g`, and the features are joined
-#            RAW -- no `-m`, no `+`, nothing. (`cpu.riscv64nf.args`.)
-#
-# and the `case _:` arm RAISES, so `sparc64` and `X86_64` (upper case) are both
-# refusals -- the match is case sensitive and there is no prefix matching.
-# `cpu.sparc.kind` and `cpu.X86.kind` are the rows.
-#
-# THE TABLE IS IN `.agents/slop/tables/runtime-support-compiler_cpu-44.md` -- WHAT IS PORTED, DEF BY DEF, with the CPython line it covers.
-#
-# THE FOUR WALLS, each with its Python line.
-#
-# WALL 1 -- bytes. `src.encode('utf-8')` and `bytes.fromhex(src)` are byte
-#   operations and bend has no byte buffer. `compile`'s source is a `String`
-#   (WALL 2 above), and `X86Compiler.compile`'s HEX is ported as the scanner that
-#   decides whether `bytes.fromhex` accepts the string and, if not, at WHICH
-#   position -- which is the part of the ValueError that is computed rather than
-#   fixed. The bytes themselves are WALL 1.
 #   TODO(p3) compiler_cpu.py:22 -- `src.encode('utf-8')`.
-#   TODO(p3) compiler_cpu.py:29 -- `bytes.fromhex(src)`.
-#
-# WALL 2 -- `cpu_objdump` and `capstone_flatdump` (helpers.py) are a
-#   `subprocess` spawn plus a capstone/llvm object. `ClangCompiler.dis_row` and
-#   `X86Compiler.dis_row` record the CALL; the argument is a byte blob.
-#   TODO(p3) compiler_cpu.py:24 -- `cpu_objdump(lib)`.
-#   TODO(p3) compiler_cpu.py:30 -- `capstone_flatdump(lib, "x86_64")`.
-#
-# WALL 3 -- `getenv("CC", 'clang')` is a PROCESS-BOOT CONSTANT: tinygrad/helpers.py:161 symbol=getenv
-#   carries `@functools.cache`, so `CC` is read ONCE per interpreter and
-#   setting it later is invisible. `ClangCompiler.prog` therefore takes the
-#   compiler as a PARAMETER, and the oracle measures it in a SECOND, FRESH
-#   process (`@0` with `CC` unset and `@1` with `CC=mycc`) rather than in one
-#   process that would have reported the first configuration for both.
-#   MEASURED, and the negative control is in oracle section `cache`:
-#   `cache.before`/`cache.after` are both `default` after `os.environ` was
-#   mutated, while `cache.os_after` is `mutated`.
-#   TODO(p3) compiler_cpu.py:21 -- `getenv("CC", 'clang')`.
-#
-# WALL 4 -- `CCACHE`. `Compiler.__init__` is
-#   `self.cachekey = cachekey if CCACHE else None` (tinygrad/device.py:331 symbol=__init__), so the key
-#   the port builds is the one that EXISTS only when CCACHE is on -- and CCACHE
-#   is a `ContextVar`, which is the same cached `getenv`. So `cpu.x86key` is
-#   `None` on this host ONLY because... it is measured, and the port's
-#   `X86Compiler.key` carries the `None` as an empty string.
-#   TODO(p3) device.py:331  symbol=__init__ -- `cachekey if CCACHE else None`.
 import Base
 
-# :7  the assert. `len(arch) >= 2`, and the message interpolates
-# `','.join(arch)!r` -- a Python REPR, so a one-element list prints with quotes.
-# `['x86_64']` -> `invalid arch string: 'x86_64', ...` and `[]` ->
-# `invalid arch string: '', ...`.
 
 def ClangCompiler.ge2(+n: U32) -> Bool: U32.is_ge(n, 2)
 
@@ -92,9 +12,6 @@ def ClangCompiler.min_n() -> U32: 2
 def ClangCompiler.msg(+arch: List<&2, String>) -> String:
   String.concat(["invalid arch string: '", String.join(arch, ","), "', expected '<arch>,<cpu>,[<feats>]' (eg. 'x86_64,znver2')"])
 
-# :8  `self.arch, cpu, *feats = arch`. The unpack fails on a SHORT list, which
-# is what the assert above refuses first, so the three readers are total and the
-# arity is a SEPARATE question from the values.
 
 def ClangCompiler.n(+xs: List<&2, String>) -> U32: U32.from_nat(List.length(&2, String, xs))
 
@@ -116,10 +33,6 @@ def ClangCompiler.feats(+xs: List<&2, String>) -> String: String.join(ClangCompi
 
 def ClangCompiler.feats_n(+xs: List<&2, String>) -> U32: U32.from_nat(List.length(&2, String, ClangCompiler.feats_tail(xs)))
 
-# :10  the x86_64 feature flag: `f"-mno{f}" if f.startswith("-") else f"-m{f}"`.
-# The `-mno` arm KEEPS the `-` -- that is upstream, not a typo, and
-# `cpu.x86_64f.args` is the row. The empty string takes the else arm and becomes
-# the flag `-m`.
 
 def ClangCompiler.x86_feat(+f: String) -> String:
   Bool.pick(String, String.starts_with(f, "-"),
@@ -133,9 +46,6 @@ def xf.go(+xs: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
 def ClangCompiler.x86_args(+cpu: String, +feats: List<&2, String>) -> List<&2, String>:
   List.append(&2, String, [String.concat(["-march=", cpu])], xf.go(feats, []))
 
-# :13  the arm64 feature: `"no" + f[1:] if f.startswith("-") else f`. The `-` is
-# CONSUMED here, unlike the x86 arm, and the join is `+` rather than `_`, which
-# is why `+crypto` contributes a second plus.
 
 def ClangCompiler.arm64_feat(+f: String) -> String:
   Bool.pick(String, String.starts_with(f, "-"),
@@ -150,12 +60,8 @@ def ClangCompiler.arm64_args(+cpu: String, +feats: List<&2, String>) -> List<&2,
   ["-ffixed-x18", String.concat(["-mcpu=", String.join(
     List.append(&2, String, [cpu], af.go(feats, [])), "+")])]
 
-# :13 the comment as a row: x18 is the reserved register that is clobbered on
-# context switch in macos and holds the TEB pointer on windows/arm.
 def ClangCompiler.arm64_fixed() -> String: "-ffixed-x18"
 
-# :14  riscv64. `native` becomes `rv64g` and the features are joined RAW -- no
-# `-m`, no `+` -- so `native` + `+zba` is `rv64g_+zba`.
 
 def ClangCompiler.riscv64_cpu(+cpu: String) -> String:
   Bool.pick(String, String.eq(cpu, "native"), "rv64g", cpu)
@@ -164,10 +70,6 @@ def ClangCompiler.riscv64_args(+cpu: String, +feats: List<&2, String>) -> List<&
   [String.concat(["-march=", String.join(
     List.append(&2, String, [ClangCompiler.riscv64_cpu(cpu)], feats), "_")])]
 
-# :9-15  the three-arm dispatch. The arms are decided by STRING EQUALITY, and
-# the order of the tests is the order of the `case` arms, so `ClangCompiler.args`
-# must not answer a fourth thing: `ClangCompiler.supported` is what refuses.
-# `String.eq` is the test; there is no prefix or case-insensitive match.
 
 def ClangCompiler.is_x86(+a: String) -> Bool: String.eq(a, "x86_64")
 
@@ -191,9 +93,6 @@ def ClangCompiler.args(+arch: List<&2, String>) -> List<&2, String>:
       Bool.pick(List<&2, String>, ClangCompiler.is_riscv(ClangCompiler.arch_of(arch)),
         ClangCompiler.riscv64_args(ClangCompiler.cpu_of(arch), ClangCompiler.feats_tail(arch)), [])))
 
-# the element COUNT of the built list -- which is the thing a dropped feature
-# or a mis-spliced arm changes and which `ClangCompiler.arm_n` (the arm INDEX)
-# cannot see.
 def ClangCompiler.args_n(+arch: List<&2, String>) -> U32:
   U32.from_nat(List.length(&2, String, ClangCompiler.args(arch)))
 
@@ -201,19 +100,12 @@ def ClangCompiler.arm_n(+arch: List<&2, String>) -> U32:
   Bool.pick(U32, ClangCompiler.is_riscv(ClangCompiler.arch_of(arch)), 1,
     Bool.pick(U32, ClangCompiler.is_arm(ClangCompiler.arch_of(arch)), 2, 1))
 
-# :16  `super().__init__(f"{cachekey}_{'_'.join(arch)}")`. The default cachekey
-# is the literal `compile_clang_obj`, and the arch list is joined with `_` -- so
-# a feature `-sse` contributes `-sse` and the key contains a `-`.
 
 def ClangCompiler.cachekey_default() -> String: "compile_clang_obj"
 
 def ClangCompiler.key(+cachekey: String, +arch: List<&2, String>) -> String:
   String.concat([cachekey, "_", String.join(arch, "_")])
 
-# :21-22  the spawn's argv. `getenv("CC", 'clang')` is WALL 3 and is therefore
-# the FIRST ELEMENT and a parameter. The order is load bearing: the target
-# triple comes AFTER `-fno-ident` and BEFORE `*self.args`, and `- -o -` is LAST,
-# so the arch flags are between the triple and the `-`.
 
 def ClangCompiler.target(+arch: List<&2, String>) -> String:
   String.concat(["--target=", ClangCompiler.arch_of(arch), "-none-unknown-elf"])
@@ -235,26 +127,12 @@ def ClangCompiler.compile_argv(+cc: String, +arch: List<&2, String>) -> List<&2,
     List.append(&2, String, [ClangCompiler.target(arch)], ClangCompiler.args(arch))),
     ClangCompiler.compile_tail())
 
-# 1 program + 9 fixed flags + 1 target + the arch args + 3 tail = 14 + args.
-# The features are ALREADY inside the arch args, so counting them twice is what
-# the first version did and `cpu.riscv64.argv_n` answered 17 instead of 15.
 def ClangCompiler.argv_n(+arch: List<&2, String>) -> U32: U32.add(14, ClangCompiler.args_n(arch))
 
-# :24  `cpu_objdump(lib)`. The artifact is a byte blob (WALL 2), so the row
-# carries the CALL and its arch, which is all the port knows.
 
 def ClangCompiler.dis_row(+arch: List<&2, String>) -> String:
   String.concat(["cpu_objdump(", ClangCompiler.arch_of(arch), ")"])
 
-# :28-30  X86Compiler. `super().__init__(None)` makes the cachekey None
-# unconditionally -- there is no key -- and `bytes.fromhex(src)` is WALL 1.
-# The scanner IS ported, because it is where the ValueError is decided:
-# `bytes.fromhex` since 3.7 SKIPS ASCII spaces and rejects every other
-# non-hex character, reports the position of the first bad character, and then
-# requires an EVEN number of hex digits.
-#   MEASURED: "7f454c46" -> 4 bytes; "7f 45 4c" -> 3 bytes (spaces skipped);
-#   "7f-45" -> ValueError at position 2; "7f.45" -> position 2;
-#   "7f454c4" (7 digits) -> position 7, i.e. the position AFTER the last digit.
 
 def X86Compiler.key() -> String: "None"
 
@@ -267,11 +145,6 @@ def X86Compiler.nibble(+c: Char) -> U32: Bool.pick(U32, Char.is_eq(c, '0'), 0, B
 
 def X86Compiler.is_hex(+c: Char) -> Bool: U32.is_ne(X86Compiler.nibble(c), 4294967295)
 
-# `bytes.fromhex`: an ASCII SPACE is skipped and does not count towards the
-# parity; any OTHER non-hex character is fatal and its position is reported;
-# an ODD number of hex digits is fatal and the position reported is the count.
-# "7f454c46" -> 4; "7f 45 4c" -> 3; "" -> 0; "DEADBEEF" -> 4;
-# "7f454c4" -> position 7; "zz" -> 0; "7f-45" -> 2; "7f.45" -> 2.
 def hx.count(+k: Nat, +cs: List<&2, Char>, +n: U32) -> U32:
   match k:
     case 0n: n
@@ -299,8 +172,6 @@ def X86Compiler.hex_n(+s: String) -> U32: U32.div(X86Compiler.hex_digs(s), 2)
 def X86Compiler.hex_ok(+s: String) -> Bool:
   Bool.and(U32.is_eq(X86Compiler.hex_bad(s), 4294967295), U32.is_even(X86Compiler.hex_digs(s)))
 
-# the position CPython's ValueError names: the first bad character, or the
-# digit COUNT when the count is odd.
 def X86Compiler.bad_pos(+s: String) -> U32:
   Bool.pick(U32, U32.is_eq(X86Compiler.hex_bad(s), 4294967295),
     X86Compiler.hex_digs(s), X86Compiler.hex_bad(s))
@@ -308,9 +179,6 @@ def X86Compiler.bad_pos(+s: String) -> U32:
 def X86Compiler.hex_err(+s: String) -> String:
   String.concat(["ValueError: non-hexadecimal number found in fromhex() arg at position ", U32.show(X86Compiler.bad_pos(s))])
 
-# `bytes.fromhex(s).hex()` is `s` lowercased with the spaces removed, and the
-# ValueError names the position -- so `HEX_OF` is the two together and each
-# fixture picks one arm. This is the WHOLE of `X86Compiler.compile`.
 def hs.go(+k: Nat, +cs: List<&2, Char>, +acc: List<&2, Char>) -> List<&2, Char>:
   match k:
     case 0n: acc
@@ -324,14 +192,9 @@ def X86Compiler.hex_str(+s: String) -> String: String.from_list(hs.go(String.len
 def HEX_OF(+s: String) -> String:
   Bool.pick(String, X86Compiler.hex_ok(s), X86Compiler.hex_str(s), X86Compiler.hex_err(s))
 
-# the outcome of `__init__`, as a STRING so that a refusal and an absence are
-# never the same row: "ok", the assert, or the unsupported-arch RuntimeError.
 def R.kind(+ge2: Bool, +supported: Bool, +amsg: String, +umsg: String) -> String:
   Bool.pick(String, Bool.not(ge2), amsg, Bool.pick(String, Bool.not(supported), umsg, "ok"))
 
-# the `@1` process's `CC`. A bend gate may not read the environment, so the
-# second value is a CONSTANT of the port and the row says only that the program
-# IS the head of the argv and is whatever the parameter is.
 def PROG_SET() -> String: "mycc"
 
 # the arch fixtures, in the oracle's order
@@ -359,7 +222,4 @@ def H6() -> String: "zz"
 def H7() -> String: "7f-45"
 def H8() -> String: "7f.45"
 
-# THE GATE. Every `cpu_` row is a row of `.agents/slop/ext_oracle.py` section
-# `cpu`, which calls the real `ClangCompiler.__init__`, the real `compile` with
-# `subprocess.check_output` recorded, and the real `X86Compiler.compile`.
 

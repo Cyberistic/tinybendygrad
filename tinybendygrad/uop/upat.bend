@@ -1,16 +1,3 @@
-# upat.bend -- tinygrad/uop/upat.py.
-# WHAT THIS FILE IS. ops.bend builds the arena; this file is the COMPILER that
-#     UPat --_get_clause--> a predicate tree --do_process_and--> normalised
-# #  UPat compiled 
-# the predicate tree is a tree, not an arena. Python builds the ir out of
-# THE `(bool, dict)` BECOMES A `String`. `upat_compile` returns a Python closure
-#   * `ctx` (the `dyn_lookup` dict) is a `List<&2, Bind>` THREADED through the
-# `# exec` IS THE ONE OMISSION and it is the LAST step, so everything this file
-# A PYTHON `raise` BECOMES A NODE, uniformly, and it is one node: `marker()`.
-# THE FUEL is one unit per step and it is a BOUND, not an exact count: every
-# `pm_proc` IS A FIXPOINT AND THAT IS LOAD-BEARING. `do_process_and` splices ONE
-# THREE BEND RULES SHAPED THE SHAPE. (1) No mutual recursion: `A` may not call
-# WHERE THE ORDER MOVED. Bend has no forward references, so the field readers
 
 import Base
 import ./../helpers.bend as H
@@ -30,10 +17,7 @@ type CTag is Data:
   CTCall{}
   CTText{}
 
-# `C` is this file's OWN clause IR, so its tag is not an `Op`: `O.OpsCUSTOM` and
-# `O.OpsCUSTOMI` were used as markers here and the re-vendor deleted both, while the
 # clause they marked (`upat.py:14`: NATIVE format-string predicates and inline
-# fragments) is still what this file builds.
 type C is Data:
   C{op: CTag, lit: Lit, ss: List<&2, C>}
 
@@ -42,15 +26,11 @@ type Bind is Data:
 
 type Code is Data:
   Code{s: String, dyn: List<&2, Bind>}
-# `x.arg[0]`: the format string of a CUSTOM and the text of a CUSTOMI, and the only `arg`
-# read anywhere in the file. `Maybe` because `LNone` has no text.
 
 def lit.text(l: Lit) -> Maybe<&2, String>:
   match l:
     case LText{s}: Some{s}
     case _ : None{}
-# `text_of`, and CONST's `.val`, which `_get_clause` writes as an int and the INDEX rule
-# reads back.
 
 def text_of(m: Maybe<&2, String>) -> String:
   match m:
@@ -104,11 +84,6 @@ def head1c(gs: List<&2, C>) -> C:
     case c <> _: c
 
 # `frozenset` -- upat.py:25 and 36 both build `UOp(Ops.PYLITERAL,
-#   * `wrap` (upat.py:121-126) is a `graph_rewrite` RULE, and a rule runs at most
-#     (ops.py:1815), and ops.py:1774 says so in a comment. So one `a{n}` per
-#     (upat.py:168-169) and the number is `len(ctx)` at first visit, so the scope
-#   * UOps are HASH-CONSED on `(op, src, arg, tag, type(arg))` (ops.py:200;
-#     ops.py:228-233: "structurally identical UOps are the same object and
 
 def has_ops(+xs: List<&2, O.Op>, +ys: List<&2, O.Op>) -> Bool:
   match xs:
@@ -177,7 +152,6 @@ def flatands(t: C, f: Nat) -> List<&2, C>:
   flatands.go(f, Some{t}, Nil{}, Nil{})
 
 # substitute -- ops.py:532 `UOp.substitute`, the one call in this file, in
-# rest is rebuilt. `ops.py:532` is NOT PORTED as a UOp method (it is a
 
 def substitute.put(hit: Bool, op: CTag, lit: Lit, ss: List<&2, C>, rep: C) -> C:
   match hit:
@@ -286,8 +260,6 @@ def pieces(u: O.UPat, +base: C) -> List<&2, C>:
         len_clause.of(Bool.or(strict, U32.is_gt(req, 0)), strict, req, base),
         name_clause.of(name, base),
         dt_clause.of(md, base)])
-# `base.index(i)`: an INDEX over the base and a CONST carrying the index. The CONST's dtype
-# is `dtypes.from_py(i)` and no rule here reads it.
 
 def base_index(base: C, k: U32) -> C:
   C{CTOp{O.OpsINDEX{}}, LNone{}, [base, C{CTOp{O.OpsCONST{}}, LInt{k}, Nil{}}]}
@@ -324,8 +296,6 @@ def alts_of(u: O.UPat) -> List<&2, O.UpAlt>:
   O.UPat.src(u)
 
 # _get_clause -- upat.py:15. `UPat` -> the predicate tree.
-# THE AND CLAUSE IS THE ACCEPTANCE TEST. upat.py:21 -- the clause collects
-# `_get_clause` therefore lost one `if` of its EIGHT -- MEASURED, the count of
 
 def one_alt(alts: List<&2, O.UpAlt>) -> Bool:
   match alts:
@@ -668,7 +638,6 @@ def get_clause(pat: O.Pat, +u: O.UPat, base: C, depth: U32, f: Nat) -> List<&2, 
     forked_of(O.UPat.src(u)), one_alt(O.UPat.src(u)), False{}, False{}, Nil{})
 
 # ONE OR CLAUSE MAX. upat.py:82 -- several OR clauses are replaced by the
-# do_process_and -- upat.py:51. The `pm_proc` rule: one rewrite per AND node,
 
 def ors_of(two: Bool, ors: List<&2, C>) -> List<&2, C>:
   match two:
@@ -1046,10 +1015,6 @@ def proc.put(c: C, hit: Maybe<&2, C>) -> C:
     case None{}: c
 
 # THE WAITLIST. `unified_rewrite` runs a node's rule at ops.py:1852, and the
-# loop before it (ops.py:1843) is what makes the pass bottom-up-to-a-FIXPOINT
-# a.src` (upat.py:76-81) splices an AND's children into `new_src` WITHOUT
-# the store takes the `else` at upat.py:100-111 -- the duplicate path -- instead
-# of the push at upat.py:95-99. The rebuilt node is re-queued, and on THAT
 
 type Pg is Data:
   Pg{cs: List<&2, C>, ch: Bool}
@@ -1145,9 +1110,6 @@ def get_code(+pat: O.Pat, +u: O.UPat, has_ctx: Bool) -> Maybe<&2, Code>:
   get_code.broken(broken_of(u), pat, u, has_ctx, fuel(pat))
 
 # upat_compile -- upat.py:173. `@functools.cache` and the `exec` are the wall.
-# TODO(p3) ops.py:1526 def upat_interpret -- `types.FunctionType(
-# TODO(p3) ops.py:1398 def get_location -- `sys._getframe`, the
-# TODO(p3) upat.py:181  upat_compile -- exec -- `namespace["compiled_match"]`. The rendered `Code`
 
 def upat_compile(+pat: O.Pat, i: U32, has_ctx: Bool) -> Maybe<&2, Code>:
   get_code(pat, nth(pat, i), has_ctx)
@@ -1324,7 +1286,6 @@ def want_set_ord() -> String:
     "  return None"
   ], "\n")
 # p2's own AND, so `do_process_and`'s `for x in a.src` (upat.py:76) splices p3's
-# unresolved (ops.py:1843-1846), so p3 pushes `x` into the branches FIRST and p4's
 
 def pat_store_ord() -> O.PatFound:
   p0 = O.UPat.of(O.Pat{Nil{}}, None{}, None{}, O.SNone{}, None{}, None{}, False{}, None{}, False{})
@@ -1413,8 +1374,6 @@ def drv.ids(s: String) -> List<&2, U32>:
 def drv.first(s: String) -> U32:
   drv.nth(List.get(&2, U32, drv.ids(s), 0n))
 
-# the three literal lists. `+` joins because it is `ge2` that picks the arm, and a
-# two-element list must be reachable.
 
 def drv.op1(s: String) -> O.Op:
   match s:
@@ -1459,7 +1418,6 @@ def drv.nm.of(s: String) -> Maybe<&2, String>:
     case "-": None{}
     case _: Some{s}
 
-# first two nodes were equal silently reads the WRONG child, and the fuzzer
 
 def drv.at(xs: List<&2, U32>, k: U32) -> U32:
   drv.nth(List.get(&2, U32, xs, U32.to_nat(k)))
@@ -1495,8 +1453,6 @@ def drv.am.of2(+s: String) -> Maybe<&2, O.Arg>:
 def drv.bit.of(s: String) -> Bool:
   String.eq(s, "1")
 
-# ONE node, and the fold that threads the arena. `UPat.of` is the whole construction API
-# the input's field 4 is the tag, and it is accepted and ignored. The driver's input format
 
 def drv.build(+ns: List<&2, String>, +pat: O.Pat, +xs: List<&2, U32>) -> O.PatFound:
   +s: O.SrcArg = drv.src.of2(drv.field(ns, 5), xs)

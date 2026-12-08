@@ -1,68 +1,5 @@
-# tinybendygrad/runtime/support/compileserver.bend -- port of tinygrad/runtime/support/compileserver.py
-#
 
-# thirteen lines, and the port is mostly the protocol.
-#
-#   if __name__ == "__main__":
-#
-# Everything here is EXACTLY a length-prefixed frame in both directions, and the
-# framing is the port's whole content:
-#
-#   REQUEST   4-byte LITTLE-ENDIAN length, then that many bytes of source
-#   RESPONSE  4-byte LITTLE-ENDIAN length, then that many bytes of library
-#
-# Three things about it are load bearing and all three are silent when wrong:
-#
-#   1. THE LENGTH IS LITTLE ENDIAN. `struct.unpack("I", ...)` with no prefix
-#      character is native, and native is little on every platform tinygrad
-#      runs on; `struct.pack(">I", 1)` is `01000000` and `struct.pack("I", 1)`
-#      is `01000000` too... no: the FIRST byte is the LOW byte, so
-#      `struct.pack("I", 1).hex()` is `01000000`. MEASURED against CPython and
-#      both are rows in the gate, so a swapped endianness moves them.
-#   2. AN ERROR IS NOT AN ERROR FRAME. The `except` sets `lib = b""`, so the
-#      response is a VALID frame carrying ZERO bytes, and the diagnostic goes to
-#      stderr. So the reader cannot distinguish "the compiler failed" from "the
-#      compiler returned an empty library" by the protocol -- which is exactly
 #      what `tinygrad/device.py:328 symbol=CompileError` relies on when it raises `CompileError` on an empty
-#      read. MEASURED end to end: a frame set of four requests where two fail
-#      still answers four frames, and the server's exit code is 0.
-#   3. the LOOP is driven by the pipe, not by eof on the source. a zero-length
-#      REQUEST frame is `\x00\x00\x00\x00`, which is a real frame: the read of
-#      four bytes succeeds, the length is zero, and `compile("")` runs. Only the
-#      FOUR-BYTE READ returning empty ends the loop. `cs.read4` and
-#      `cs.frame_n` are the two ends of that.
-#
-# MEASURED, by running the REAL `compileserver.py` as a subprocess against a
-# stub compiler module (`.agents/slop/cs_oracle.py`, section `cs`):
-#   four requests -> four responses, `lens=18|0|0|19`, exit 0, stderr non-empty
-#   a spec with no ':'  -> TypeError, exit 1
-#   a spec with two ':' -> TypeError, exit 1
-#   a spec ":S"        -> ValueError: Empty module name, exit 1
-#   a spec "S:"        -> ModuleNotFoundError, exit 1
-#   argc 0, 1 or 2     -> the usage assert, exit 1
-#
-# THE WALL, and it is the only one, and it is not the framing.
-#
-# The server is a LONG-LIVED process holding a duplex pipe. `Process.run`
-# (base.bend:181, measured in compiler_amd.bend's header) spawns a process,
-# feeds it stdin, collects stdout and stderr, and exits -- it cannot hold a pipe
-# open across requests, and `base.bend` has no `Pipe`. So the REQUEST/RESPONSE
-# pair is ported as two frames and the LOOP that drives them is declared.
-# The stateless alternative is a `Process.run` per request, which is what
-# `compiler_qcom.bend`'s WALL 2 says, and it costs one process spawn per
-# compile -- which is why upstream keeps a server at all.
-#   TODO(p3) compileserver.py:7  -- `sys.stdin.buffer.read(4)` as a loop head.
-#   TODO(p3) compileserver.py:8  -- `sys.stdin.buffer.read(n)`.
-#   TODO(p3) compileserver.py:12 -- `sys.stdout.buffer.write(...)`.
-#   TODO(p3) compileserver.py:13 -- `sys.stdout.buffer.flush()`.
-#   TODO(p3) device.py:340  symbol=server      -- the Popen that holds the pipe open.
-#
-# `ast.literal_eval` is the other unported piece: it parses a Python literal
-# from a STRING, and bend has no parser (and writing one is Turing
-# completeness, which this repository forbids without approval). The extras
-# arrive as a `List<&2, String>` and the gate pins the COUNT, which is the part
-# a wrong port would change.
-#   TODO(p3) compileserver.py:6 -- `ast.literal_eval(arg)`.
 import Base
 
 type Tr is Data:
@@ -88,8 +25,6 @@ def q.second_of(xs: List<&2, U32>) -> U32: q.at(xs, 1n)
 def q.third_of(xs: List<&2, U32>) -> U32: q.at(xs, 2n)
 def q.fourth_of(xs: List<&2, U32>) -> U32: q.at(xs, 3n)
 
-# lowercase hex, two digits per byte. bend has no hex LITERALS, so the alphabet
-# is `Char.from_u32` and the offset for a digit >= 10 is 97 - 48 - 10 = 39.
 def hx2.digit(+d: U32) -> Char:
   Char.from_u32(U32.add(U32.add(48, Bool.pick(U32, U32.is_gt(d, 9), 39, 0)), d))
 
@@ -119,8 +54,6 @@ def cs.unpack_be(+b0: U32, +b1: U32, +b2: U32, +b3: U32) -> U32:
 
 def cs.pack_str(+v: U32) -> String: hx2.str(cs.pack(v))
 
-# `cs.unpack_of` exists so `cs.unpack` is reachable from the gate; without it the
-# def is DEAD and every mutation of it moves nothing.
 def cs.unpack_of(+bs: List<&2, U32>) -> U32:
   cs.unpack(q.head_of(bs), q.second_of(bs), q.third_of(bs), q.fourth_of(bs))
 
@@ -129,9 +62,6 @@ def cs.unpack_str(+bs: List<&2, U32>) -> String: hx2.str(bs)
 def cs.unpack_be_str(+bs: List<&2, U32>) -> String: hx2.str(cs.pack(cs.unpack_be(
   U32.get(0, bs), U32.get(1, bs), U32.get(2, bs), U32.get(3, bs))))
 
-# THE RESPONSE, and the ERROR POLICY. `lib = b""` on an exception, then the
-# frame is written anyway -- so the frame count is INDEPENDENT of whether any
-# request failed. `cs.respond_n` is the row that says so.
 
 def cs.ok(+lib: U32) -> U32: lib
 
@@ -141,16 +71,10 @@ def cs.respond_n(+n: U32, +ok: Bool) -> U32: n
 
 def cs.respond_lens(+libs: List<&2, U32>) -> String: hx2.str(libs)
 
-# the total RESPONSE length: four bytes of header plus every payload. `f(acc,h)`
-# is `U32.add(acc, h)` in base's own argument order, which is accumulator FIRST.
 def add2(acc: U32, h: U32) -> U32: U32.add(acc, h)
 
 def cs.frame_total(+lens: List<&2, U32>) -> U32: List.foldl(&2, U32, U32, add2, lens, 0)
 
-# THE REQUEST LOOP HEAD. `while (amt := sys.stdin.buffer.read(4))` ends on an
-# EMPTY read, not on a zero length: a zero length is a frame whose payload is
-# the empty string and `compile("")` still runs. `cs.more` is that test and it
-# is the difference between one request and a hang.
 
 def cs.more(+available: U32) -> Bool: U32.is_gt(available, 0)
 
@@ -158,8 +82,6 @@ def cs.n_needed() -> U32: 4
 
 # argv. The assert is `len(sys.argv) >= 3` -- script, spec, arch -- and the
 
-# THE GATE. Every expectation is a row of `.agents/slop/cs_oracle.py` section
-# `cs`, which runs the REAL `compileserver.py` in a subprocess.
 
 def srv(+n: U32) -> Tr:
   s0 = Tr.put("stdin.read", U32.show(cs.n_needed()), Tr.of())

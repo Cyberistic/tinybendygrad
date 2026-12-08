@@ -1,141 +1,11 @@
-# tinybendygrad/runtime/support/nv/ip.bend -- port of tinygrad/runtime/support/nv/ip.py
-#
 
-# WHAT THIS FILE ACTUALLY IS, because the name misleads.
-#
-# `nv/ip.py` is NOT the NVOS ioctl attribute file. There is no `nv_ioctl`, no
-#
-#   * `NVRpcQueue` (:19-91) -- the msgqTxHeader ring, the RPC record layout, the
-#     u64 checksum, the write-pointer advance, the wrap-around copy, the
-#     response read and the wait.
-#   * `NV_FLCN` (:93-283) -- pulling the Falcon ucode and booter out of VBIOS
-#     and a `booter_load` image, and the DMA/start/halt sequence that runs one.
-#   * `NV_FLCN_COT` (:285-344) -- the FSP message framing and the COT payload.
-#   * `NV_GSP` (:346-661) -- the radix3 page tree, the WPR meta layout, the RM
-#     alloc/control RPCs, the registry table, and the cpu-sequencer opcode
-#     dispatch.
-#
-# So the STRUCT FIELD LAYOUTS this file uses are the load-bearing part, and they
-#
 
-# A disagreement with the task brief, REPORTED not reconciled.
-#
-# The brief said `ops_nv.bend` (3960 lines at this commit, committed, green) cites
-# `nv/ip.py` by line and that those citations "point at nothing" until this file
-# exists. IT DOES NOT. Measured:
-#
-#     $ grep -n "nv/ip\|nv_ip" tinybendygrad/runtime/ops_nv.bend   -> no hits
-#
-# `ops_nv.bend` cites `hcq2.py` ten times and `ops_nv.py` twenty-two, and
-#
-# THE shared contract with hcq2, AND why it is not settled yet.
-#
-# `hcq2.py` overlaps this file on exactly one thing: the GSP command queue this
-# file drives (`cmd_q`/`stat_q`, :387/:511) and the doorbell
-# `NV_PGSP_QUEUE_HEAD[0].write(0x0)` at :55. RETIRED WALL, and this is what
-# stub. It is 2272 lines with 284 defs and prints 360 gate rows, so there IS a
-# second table and it CAN be contradicted. MEASURED against it: hcq2 prints no
-# row for the ring's usable length, the wrap threshold or the msgqTxHeader
-# field order, so nothing here is contradicted YET and nothing here is
-# corroborated either -- "no row" is not "agreement". What this port fixes,
-# and what the hcq2 port must agree with or report, is:
-#
-#   1. The queue header is `nv.msgqTxHeader` -- (version, size, msgSize,
-#      msgCount, writePtr, flags, rxHdrOff, entryOff), 32 bytes, and
-#      :384-385 writes (0, queue_size, 0x1000, (queue_size-0x1000)//0x1000, 0, 1,
-#      sizeof(msgqTxHeader)). `q.of` is that and nothing else, and the `Q`
-#      record's field order is the port's `Q.*` readers.
-#   2. The ring's usable length is `msgSize*msgCount`, and the wrap threshold is
-#      `wp*msgSize + msgSize*msgCount` -- i.e. `ring_len`, NOT `size`. :30 slices
 #      the ring at `entryOff` but tinygrad/runtime/support/nv/ip.py:48 measures the wrap against `queue_mv`,
-#      `len(self.queue_mv)`, which is `msgSize*msgCount`. `Q.ring_len` is the
-#      second number and `Q.rx_hdr_off` is the first; a port that confuses them
-#      readers that were never written; the contract above is carried by
-#      `q.of` plus the `Q` record's own field order.)
-#   3. The doorbell is a write of 0x0, once per RPC record, AFTER the write
-#      pointer is advanced. Order is the gate; the rows are `ip_rp_*_order`
-#      (the whole `send/qwrite/qwp/barrier/doorbell/wait` sequence as one
-#      string) and `ip_door_*` (the value and the two architecture bits).
-#
-# THE SPLIT, stated once and then obeyed: a def here EITHER builds the argument
-#
-# THE RAISE IS IN THE TRACE. `Tr.emit` records nothing once the seam has
-#
 
 
-# THE TABLE IS IN `.agents/slop/tables/runtime-support-nv-ip-92.md` -- THE SEAMS, named with their Python lines. These are FFI, not logic.
 
 
-# STATUS: PORTED -- see WHAT IS PORTED, DEF BY DEF, below. NOT PORTED -- the
-# seams and the three walls above, each with a Python line. PYTHON --
 # tinygrad/runtime/support/nv/ip.py:1-661 (the whole file)
-#
-# THE TABLE IS IN `.agents/slop/tables/runtime-support-nv-ip-73.md` -- WHAT IS PORTED, DEF BY DEF.
-#
-# NOT PORTED, and each one is a SEAM or a WALL, never a simplification:
-#   the device MMIO map and every register value written to it
-#   the VBIOS byte scan at :110-169 -- the offsets are ported, the bytes are not
-#   the payload bytes of every RPC (:526-569 assemble the framing, the fields are
-#     the device's) and the `pay` term of the checksum fold
-#   the one 64-BIT CONSTANT that does not fit a U32
-#   `init_sw` and `init_hw` themselves, which are no-ops plus an include list --
-#     the include ORDER is ported as data and the includes are not
-# THE MUTATION TABLE, in prose, because the file itself is the thing under test.
-#
-# `python3 .agents/slop/nv_ip_mutate.py` applies ONE textual edit per rule to this
-#
-#   rd.trunc            `x - x%m` for `x/m*m`. Euclidean division gives
-#
-# Two fixtures closed the spots that were NOT arithmetic:
-#
-#   rp.elem.no_header   dropping the 32-byte header from `elemCount` moved NO
-#
-# Two mutations found defects that prose did not:
-#
-#   rp.put_wp.arms_swapped   moved 8 rows, and found that the ONLY guard in the
-#       file -- the one that stops the write pointer advancing past a refusal --
-#       had its arms the wrong way round, so it did the opposite of its comment.
-#       The oracle that missed it had tabulated `wp` BY HAND.
-#   rpc.func_alloc.is_tag    moved 2 rows, and found `C_ALLOC_MEM()` passed to
-#       `rp.record` WHERE PYTHON PASSES A FUNCTION ID: the alloc trace claimed to
-#       send function 8 and sent 4. The trace tag and the RPC id are different
-#       things, and the holes in the tag space are where the confusion lived.
-#
-# `rp.seq.after_door` moves exactly ONE row, `ip_refuse_at5_seq`: the sequence bump
-# sits between the barrier and the doorbell (:52, :54, :55), and rung after the
-# doorbell that row would read 0. Before those rows existed the position was a
-# comment, and a comment cannot fail.
-#
-# `const_name.last_wins` is instructive for a different reason: flipping a guard
-# around the existing self-call does NOTHING, because `Bool.pick` DROPS the
-# untaken arm and the fold returns at the first match without ever recursing.
-# First-wins is not a policy in `const_name.go` -- it is a consequence of where
-# the self-call sits, and last-wins needs the recursion to move into the CALLER.
-# That is the substrate fact the whole file is built on.
-# THE FOUR GATE SECTIONS, and what each one can be wrong about.
-#   t_tables   the 54 layouts, the 64 constants both directions, the two
-#              dispatch tables. A transposed field, a wrong offset, a wrong
-#              width, a wrong constant, a wrong first-wins winner.
-#   t_arith    the allocator arithmetic: queue sizing, radix3, WPR meta (both
-#              branches), the registry table layout, bdf_as_int, the PMA flag
-#              shifts, the ctx-buffer map, the FRTS offset.
-#   t_trace    the request trace for a FIXED request list: one RPC record per
-#              request, the write-pointer advance, the doorbell, the handle
-#              sequence, the cpu-sequencer ops, the FSP framing, the falcon
-#              register order, and the init order.
-#   t_refuse   each refusal: what the trace looks like after it.
-#
-# 1428 rows, and BOTH lanes print the same 57 KB. `ip.py` IS IN tinygrad's tree
-# at the revision this port follows, so every expectation in the gate was
-# produced by CALLING CPython on it -- never typed. Five units have now been
-# bitten by a hand-typed expectation, and the fifth was the worst: the Stage E
-# trace truncations were tabulated by hand, the table had the fault position
-# backwards, and so it AGREED with a port whose write-pointer guard was
-# inverted -- five green rows over a bug. `.agents/slop/nv_ip_oracle4.py` now
-# EXECUTES `_send_rpc_record` with the fault raised and reads `tx.writePtr` off
-# the struct, and a table of expected values cannot be wrong in the same way
-# twice. The CPython runs are `nv_ip_gen.py`, `nv_ip_oracle.py`,
-# `nv_ip_oracle3.py` and `nv_ip_oracle4.py`, all in the tree.
 
 
 import Base
@@ -143,17 +13,8 @@ import ../../../helpers.bend as H
 import ../../../device.bend as D
 
 
-# GENERATED by .agents/slop/nv_ip_gen.py. DO NOT HAND-EDIT -- if a row and this
-# table disagree, one of the two is a transcription error and the differ says which.
-# Every value below was read out of tinygrad/runtime/autogen/{nv,nv_570,pci}.py
-# by that script, with NO DEVICE PRESENT.
 
 
-# The 64 integer constants ip.py names that FIT a U32. A 1-th does not and is
-# the 64-BIT WALL -- see THE WALLS in the file header. `Cn` IS the table, so the
-# gate can ask for a value FROM a name and a name FROM a value over ONE transcription.
-#
-# The reverse arm is FIRST-WINS, and 8 names share the value 1:
 type Cn is Data:
   Cn{name: String, v: U32}
 
@@ -213,14 +74,6 @@ def cn_table() -> List<&2, Cn>:
   ])
 
 
-# ONE ctypes struct ip.py names: SIZE, the field COUNT, and the fields as
-# "name@offset:bytes" IN DECLARATION ORDER.
-#
-# ORDER and width are the whole point. A transposed pair is a silently wrong
-# register write, and a COUNT gate cannot see a transposition -- which is why
-# each struct is one row carrying names, order, offsets AND widths at once, and
-# `nf` is a SECOND, INDEPENDENT transcription of the field count (so a dropped
-# or duplicated name in the string is caught by the count row and vice versa).
 type St is Data:
   St{nm: String, nf: U32, size: U32, fields: String}
 
@@ -462,11 +315,6 @@ def st_rpc_run_cpu_sequencer_v17_00() -> St:
   St{"rpc_run_cpu_sequencer_v17_00", 4, 40, "bufferSizeDWord@0:4,cmdIndex@4:4,regSaveArea@8:32,commandBuffer@40:0"}
 
 
-# nv.rpc_fns (224) and nv.rpc_events (36) as (id, name) IN INSERTION ORDER, which
-# is the order :81's `.get` resolves against. The id spaces are DISJOINT --
-# functions are 0..223 and events 4096..4131, overlap 0 -- so `rpc_fns.get(f,
-# rpc_events.get(f, ...))` reaches its second arm for EVERY event id and its
-# third arm for every id neither table has. `ip_d_*` pins all three arms.
 type Ce is Data:
   Ce{id: U32, name: String}
 
@@ -690,9 +538,6 @@ def d_events() -> List<&2, Ce>:
   ])
 
 
-# The 54 layouts as one list, in the order the generator found them. `st_nth`
-# indexes it, so the gate can ask for the n-th layout and the ORDER of the
-# table is itself checkable against `ip_st_order`.
 def st_field_list() -> List<&2, St>:
   List.concat(&2, St, [
     [st_msgqTxHeader(), st_rpc_message_header_v(), st_GSP_MSG_QUEUE_ELEMENT()], [st_BIT_HEADER_V1_00(),
@@ -721,19 +566,6 @@ def st_field_list() -> List<&2, St>:
   ])
 
 
-# THE SEED STEP OF A COUNTING FOLD, and nothing else.
-#
-# `Bool.pick(U32, c, a, b)` answers `a` when `c` is true and `b` when it is
-# false, and the untaken arm does not reach the answer. So a fold written as
-# `Bool.pick(U32, hit, x + 1, go(t, n))` answers `x + 1` when `hit` and NEVER
-# calls `go` -- a fold that stops at the first element that matches. Measured:
-# over `d_fns()` (ids 0..223) it printed `ip_d_fns_max=1`, because id 0 did not
-# beat the seed 0 and id 1 did, so the walk ended one step in; `ip_d_ev_max`
-# printed 4096 for 4131 the same way. Four folds were wrong this way and all
-# four now compute the SEED in a `pick` and recurse OUTSIDE it.
-#
-# `const_of.go` and `ce_name.go` are NOT wrong: there the pick's TRUE arm is the
-# accumulator, and dropping the walk IS the first-wins behaviour they mean.
 def bump(hit: Bool, +n: U32) -> U32: Bool.pick(U32, hit, U32.inc(n), n)
 
 
@@ -779,9 +611,6 @@ def const_name_n.go(+xs: List<&2, Cn>, +n: U32, +v: U32) -> U32:
 def const_name_n(v: U32) -> U32: const_name_n.go(cn_table(), 0, v)
 
 
-# ONE walk per question. A two-arm `Bool.pick` over the fold's result walks the
-# table TWICE and reads `v` twice, so the two answers are two defs -- which is
-# the same `.go` split every other fold here uses.
 def const_name_hit(v: U32) -> Bool: Cv.hit(const_name.go(cn_table(), Cv{False{}, Cn.of("", 0)}, v))
 
 
@@ -844,18 +673,6 @@ def nib(c: U32) -> String:
     case _: "?"
 
 
-# Python's f'{v:x}' -- lowercase, NO leading zeros, and "0" for zero. TWO things
-# the oracle found here, and both were wrong on the first run:
-#   1. `U32.shrn(n, 4n)` is a SHIFT, not a nibble: `nib` has to be handed
-#      `U32.shrn(n,4n) & 0xf`. Without the mask `hex8(999)` printed `3??` and the
-#      oracle said `ev:3e7`.
-#   2. `Bool.pick` answers its TRUE arm FIRST, so the thresholds run OUTSIDE-IN,
-#      LARGEST FIRST -- and the answer for the largest is "drop NOTHING", because
-#      `n >= 0x1000` already has four digits. Written the other way round
-#      `hex8(4132)` printed `???`; with the order fixed but the largest branch
-#      still dropping it printed `4`. Python's `'%x' % 4132` is `1024`.
-# `String.drop` CONSUMES its string (measured), hence the `+s` on four arms of one
-# `Bool.pick`.
 def hex8.strip(+s: String, +n: U32) -> String:
   Bool.pick(String, U32.is_gt(n, 4095), s,
     Bool.pick(String, U32.is_gt(n, 255), String.drop(s, 1n),
@@ -869,11 +686,6 @@ def hex8(+n: U32) -> String:
                           nib(U32.and(n, 15))], ""), n)
 
 
-# :81 `nv.rpc_fns.get(hdr.function, nv.rpc_events.get(hdr.function,
-# f'ev:{hdr.function:x}'))`. THREE arms, and the arm is DECIDED before the name is
-# read: a two-arm `Bool.pick` over two `d_fns()` walks would read `f` four times.
-# The ladder is DESCENDING because a `U32` literal arm is a prefix match for the
-# successor relation and the ladder has to be ordered.
 def rpc_arm(+f: U32) -> U32:
   Bool.pick(U32, ce_has(d_fns(), f), 1, Bool.pick(U32, ce_has(d_events(), f), 2, 3))
 
@@ -942,10 +754,6 @@ def Cx.c(x: Cx) -> U32:
     case Cx{k, a, b, +c}: c
 
 
-# THE MACHINE STATE OF THE SEAM. `wp` and `seq` are the ring's own fields, so they
-# live here rather than being recomputed per call; `handle` is the
-# `itertools.count(0xcf000000)` from :348; `fail_at` is the call ordinal at which
-# the seam reports a refusal (0 = never, which is every successful fixture).
 type Tr is Data:
   Tr{calls: List<&2, Cx>, wp: U32, seq: U32, handle: U32, fail_at: U32, refused: Bool}
 
@@ -985,15 +793,10 @@ def Tr.ncalls(t: Tr) -> U32:
     case Tr{+calls, wp, seq, handle, fail_at, refused}: U32.from_nat(List.length(&2, Cx, calls))
 
 
-# the refusal at `fail_at`, and the call ordinal the emit is ABOUT
 def tr.hit(refused: Bool, fail_at: U32, n: U32) -> Bool:
   Bool.or(refused, U32.is_eq(U32.add(n, 1), fail_at))
 
 
-# THE SEAM. `Bool.pick` answers its TRUE arm first and the untaken arm does not
-# reach the answer, so the accumulator is computed by `tr.go` and the append is
-# the CALL -- see the note on `bump`. The failing call IS appended; everything
-# after it is not, which is what makes a refusal a truncation.
 def Tr.emit.go(+k: U32, +a: U32, +b: U32, +c: U32, +calls: List<&2, Cx>, +n: U32,
                refused: Bool) -> List<&2, Cx>:
   Bool.pick(List<&2, Cx>, refused, calls, List.append(&2, Cx, calls, [Cx.of(k, a, b, c)]))
@@ -1011,17 +814,6 @@ def Tr.fail_at(+t: Tr, n: U32) -> Tr:
 
 
 
-# :38-55 `_send_rpc_record`, AND NOTHING ELSE. The five facts the trace carries
-# are the five the Python computes, in the order Python computes them:
-#
-#   length    = len(msg) + 0x20                                  (:40)
-#   elemCount = ceildiv(len(header) + len(msg) + 48, msgSize)    (:43)
-#   total     = elemCount * msgSize                              (:45)
-#   off/first = wp * msgSize, min(total, ring_len - wp * msgSize) (:48)
-#   wp'       = (wp + elemCount) % msgCount                      (:51)
-#
-# and then `seq += 1` (:54) and `NV_PGSP_QUEUE_HEAD[0].write(0x0)` (:55), with a
-# memory barrier between the pointer store and the doorbell (:52,:78).
 
 def tr.fail(+t: Tr) -> U32:
   match t:
@@ -1057,44 +849,18 @@ def tr.put_seq(+t: Tr, want: U32) -> Tr:
 
 
 
-# :77 `self.rx_view[0] = (self.rx_view[0] + round_up(hdr.length, msgSize) //
-# msgSize) % msgCount` -- the RESPONSE pointer advances by the ROUNDED length, so
-# a header of 0x1001 consumes TWO elements and not one, and the modulo is by
-# `msgCount` and not by the ring length. `ip_rp_rx_*` walks six (rx, length)
-# pairs so the boundary, the modulo and the rounding each have a row.
-# `refused` is RECOMPUTED from the ordinal the emit was ABOUT, not read: `Tr.ncalls`
-# is evaluated before the emit is spliced in, so it counts the calls BEFORE this
-# one and `n + 1` is this call's ordinal. Reading `refused` out of the pattern AND
-# asking `Tr.hit(t)` for it is two reads of one binder and the compiler refuses it
-# as `refused (consumed more than once)` -- which names the field, not the twice.
 def tr.put(+t: Tr, +calls: List<&2, Cx>, n: U32) -> Tr:
   match t:
     case Tr{c2, wp, seq, handle, +fail_at, refused}:
       tr.put2(calls, wp, seq, handle, fail_at, tr.hit(refused, fail_at, n))
 
 
-# ONE word of the image, by INDEX. The image is
-#
-# `elemCount` is at [10] and not [11]. `ip_rp_0_w10` is 1 for the seven requests
-# and `ip_rp_0_w11` is 0, read off CPython's `bytes(phdr)`; this comment said the
-# other way round for the whole life of the file, which no gate could see because
-# a comment is not a row. The FOUR ZERO slots ([8], [11], [18], [19]) have no
-# `rp.w_*` constant because `rp.word2` has no arm for them -- the arm would answer
-# `0`, and a branch whose only answer is a literal is a comment with a runtime.
 def tr.go(+xs: List<&2, Cx>, +first: Bool) -> String:
   match xs:
     case Nil{}: ""
     case x <> r: String.concat([tr.sep(first), tr.one(x), tr.go(r, True{})])
 
 
-# the `seq` the NEXT record will use -- :54's `self.seq += 1` means the record
-# being built uses the CURRENT value and the queue ends up one higher.
-# THE parameter and the binder must not share a name. `def tr.put_seq(+t, seq)`
-# with `case Tr{calls, wp, +seq, ...}` binds the binder OVER the parameter, so the
-# record is rebuilt with the queue's OWN sequence and `tr.at` is a no-op: all seven
-# requests printed `ip_rp_<i>_seq1=1` and every checksum was the sequence-0 value.
-# A pattern binder that shadows a parameter is reported as an ARITY error only
-# when the names collide with a FIELD; here it silently used the wrong value.
 def tr.at(+t: Tr, want: U32) -> Tr: tr.put_seq(t, want)
 
 
@@ -1109,11 +875,3 @@ def tr.show(+t: Tr) -> String: tr.go(Tr.calls(t), False{})
 
 
 
-# THE GATE MOVED TO `gates/ip-gate.bend`.
-#
-# The rows are consumers: each calls a def above through `P.`, and the driver
-# defines nothing this file needs -- the line `gates/README.md:173` draws.
-#
-# What stayed here is the SEAM: `Tr` and `Cx` and the trace's own vocabulary, the
-#
-# Their 1,428 expectations are CPython's:

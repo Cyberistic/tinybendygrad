@@ -1,8 +1,6 @@
 # f32_repr.bend -- `repr(float)` FOR AN F32, COMPUTED EXACTLY.
 
 # cstyle.py:27 is `f"{c.val}f"`, i.e. `repr`, so the two disagree on the bytes of a rendered
-# constant. MEASURED on `exp(x)`, whose multiplier is log2e:
-#     bottom of the f64's 52. MEASURED: 3.598600411231027e16 is exactly the bound and CPython
 
 import Base
 import ./../helpers.bend as H

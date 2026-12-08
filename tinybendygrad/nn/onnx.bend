@@ -5,148 +5,7 @@ import ./../helpers.bend as H
 import ./../tensor.bend as T
 import ./../uop/ops.bend as O
 
-# nn/onnx.bend -- tinygrad/nn/onnx.py (1230 lines).
-#
-# stage 1 -- what is ported, what is not, and which python lines the rest
-# COVERS. Staged on purpose: this file is 40% of what is left to port, and a
-# file that TRIES to be complete and is not is worse than one that is honestly
-# partial. Every stage leaves the file CHECKING with this header true.
-#
-# THE STAGES, and WHAT IS LANDED IN EACH. Staged on purpose: this file is 40% of
-# what is left to port, and a file that TRIES to be complete and is not is worse
-# than one that is honestly partial.
-#
-#   STAGE 1 -- LANDED, CHECKING, GATED. The three enums and their two-way name
-#     tables; the ONNX->tinygrad DTYPE NAME TABLE (:29-37 `OnnxDataType`, all
-#     thirteen entries, both directions, plus the four HOLES at codes 0/8/14/15);
-#     the ATTRIBUTE NAME TABLE (:20-27 `to_field_name`, all eight, both ways);
 #     the WIRE TYPE table (onnx.py:40-45 symbol=WireType); the nine `Domain` members (onnx.py:40-51 symbol=Domain) and
-#     `from_onnx`'s four-way answer; `required_input_python_consts` (:272-279, all
-#     thirty-eight); and the four frozen records the parser builds toward
-#     (:53-70 `OpSetId`, `OnnxValue`, `OnnxNode`) with the attribute-VALUE sum
-#     type `OnnxNode.opts` needs.
-#   stage 2 -- landed, checking, gated. The op name table (:1308-1317, 171 keys
-#     and 171 count), the four VERSIONED ops' seven (domain, version, impl) rows,
-#     the three-way IMPLEMENTATION IDENTITY, `_select_op`'s version ROUTER
-#     (:335-343) with 22 fixtures over all three arms and both Python raises, and
-#     the whole pure-integer PADDING block: `_resolve_pool_pads` (onnx.py:415-420 symbol=_resolve_pool_pads),
-#     `_auto_pad` (onnx.py:411-413 symbol=_auto_pad), `_onnx_pads_to_tiny_pads` (onnx.py:402-404 symbol=_onnx_pads_to_tiny_pads) and `_axes`
-#     (onnx.py:399 symbol=_axes).
-#   STAGE 3 -- NOT DONE. The RUNNERS (`OnnxRunner.__init__` onnx.py:294 symbol=OnnxRunner.__init__,
-#     onnx.py:298 symbol=_init_from_graph, `_from_subgraph` `_init_from_graph` onnx.py:313 symbol=_from_subgraph,
-#     onnx.py:318 symbol=_parse_input, `_parse_input` `to(device)` onnx.py:345 symbol=to,
-#     onnx.py:352 symbol=_get_python_const, `__call__` `_get_python_const` onnx.py:361 symbol=__call__) and the protobuf layer they stand on.
-#   STAGE 4 -- NOT DONE. The 167 op BODIES (:475-1307), the node-shape arithmetic
-#     that goes with them, and the quantization family. THE WALL per family is
-#     below.
-#
-# NOT PORTED, and each is a named wall rather than a TODO-shaped hole.
-#
-#   * `PBBufferedReader` (:73-119) and all of `OnnxPBParser` (:121-349).
-#     WALL: a protobuf reader OVER A TENSOR, so it needs byte-at-a-time reads
-#     (`self.read(1)`, `self.read(4)`), `seek`, `tell`, `io.BufferedReader` and
-#     `struct.unpack`. Nothing in this port can read a byte out of a tensor --
-#     `state.bend`'s `TensorIO.readinto` is the same wall and says so.
-#     `read_int64`'s 64-bit varint accumulate (`decode_varint` onnx.py:103-113 symbol=decode_varint, `read_int64` onnx.py:103 symbol=read_int64) is a SECOND,
-#     independent wall on top: `H.I64` has add/sub/cmp but the decode needs a
-#     64-bit SHIFT, and `Word` is not exported (bend2-constraints' `divandmod`
-#     rule 1).
-#   * `_to_python_const` (:361-362) -- `t.data().tobytes()` and `t.tolist()` are
-#     HOST reads of a realized buffer.
-#   * `OnnxRunner.__call__` (:441-470) -- the interpreter loop, and it dispatches
-#     into the op table, so it is unreachable before the op bodies exist.
-#   * `OnnxRunner._parse_input` (:398-413) -- `is_numpy_ndarray`, `warnings.warn`
-#     and a per-dim shape check that raises.
-#   * `OnnxRunner.to` (:425-430) -- moves tensors to a device and rebuilds every
-#     `OnnxNode`, so it needs `Tensor.to` (runtime) and a device string.
-#   * `get_onnx_ops`' 167 op BODIES (:475-1307). Nearly every body is ONE line
-#     calling a mixin method that belongs to another file (`x.reshape`,
-#     `x.conv2d`, `x.softmax`, `x.pad`, ...). Each is a `# TODO(p3)` naming its
-#     line; none is inlined, because inlining a callee would be a second port.
-#   * `If`'s `run_branch` (onnx.py:468 symbol=run_branch) and `Gradient` need an
-#     `OnnxRunner` VALUE -- this file's own class -- and `Gradient` (onnx.py:1216 symbol=Gradient) also needs
-#     `.gradient()`.
-#   * the quantization family (onnx.py:424-450 symbol=_prepare_quantize) needs `x.repeat_interleave`,
-#     `x.scatter_reduce`, and `dtypes.is_int`/`is_float` predicates.
-#   * `ImageDecoder` (onnx.py:498 symbol=ImageDecoder) needs PIL.
-#   * `Attention` (onnx.py:1011; body `attention_onnx` onnx.py:969 symbol=attention_onnx),
-#     `EmbedLayerNormalization` (onnx.py:841 symbol=EmbedLayerNormalization) and
-#     `RotaryEmbedding` (onnx.py:1017 symbol=RotaryEmbedding) name the three largest
-#     op bodies, pure mixin chains; their `_select_op` ROUTING is ported, the bodies are not.
-#
-# the node types left unported, with the wall for each. The brief's list, and the
-# honest answer for every one: the PADS and the ROUTING are ported (Stage 2), the
-# node that CONSUMES them is not, and the wall is the same for all of them.
-#
-#   CONV, CONVTRANSPOSE, MAXPOOL, AVGPOOL -- `_resolve_pool_pads` is PORTED and
-#     GATED; the bodies (onnx.py:642-675) then call `x.max_pool2d` / `x.avg_pool2d` /
-#     `x.conv2d` / `x.conv_transpose2d`, which reach `mixin/op.bend`'s `_pool`
-#     (its W4/W8) and `fold.bend:1639 symbol=sym_dim.signable`'s refusal to answer EXPAND/SHRINK/
-#     PAD/FLIP. So the padding is decidable and the OUTPUT SHAPE is not, and the
-#     file does NOT fake a shape row for them.
-#   GATE / BN / LIN / GLOBALPOOL / LEAKYRELU / SCALE -- these are not node types
-#     in onnx.py at all; they are the brief's names for `BatchNormalization`
-#     (onnx.py:835-842 symbol=BatchNormalization), `Gemm` (onnx.py:687-691 symbol=Gemm, the `alpha`/`beta`/`transA`/`transB`
-#     parameters), `GlobalAveragePool`/`GlobalMaxPool` (onnx.py:684-686 symbol=GlobalAveragePool, whose axes are
-#     `tuple(range(2, X.ndim))` -- pure, and the trivial arithmetic of which is
-#     the same walk as `_axes`'s), and `LeakyRelu` (:614, a scalar `alpha=0.01`
-#     handed to `X.leaky_relu`). Every one of those bodies calls a mixin method,
-#     so every one is a `TODO(p3)` at its line.
-#   PAD (:706-712) -- the MODE TABLE is pure (`{"edge":"replicate",
-#     "wrap":"circular"}` at :712) and the `real_pads` scatter (:710-711) is
-#     integer arithmetic, but the body ends in `x.pad(..., mode=...)` and
-#     `fold.bend` refuses PAD, so neither the mode table nor the scatter is
-#     worth a row on its own and both are Stage 4.
-#   RESHAPE / TRANSPOSE / CONCAT / SUM -- one line each (:679-693, :647-649) and
-#     all three end in a mixin method.
-#
-# WHAT THE GATE CANNOT SEE, stated rather than left to be discovered:
-#   * every gate row is about a TABLE, a NAME or an INTEGER. There is no row that
-#     builds a graph, so nothing here says anything about `x.conv2d`.
-#   * `AVal`'s five payload readers are absent (see the wall note above), so
-#     `onnx_aval_tags` pins the TAG SET and not a payload.
-#   * `onnx_odt_of_dt`'s inverse is well defined ONLY because the thirteen keys
-#     land on thirteen distinct dtypes; a fourteenth ONNX type mapping onto one of
-#     them would break the bijection and the row would say so.
-#
-# the gate is the part that is worth having, and it is this file's reason to
-# exist. `OnnxDataType.to_dtype()` is `DTYPES_DICT[self.name.lower()]` (:37), so
-# tinygrad maps thirteen ONNX type strings onto its dtypes THROUGH A NAME TABLE,
-# and a wrong entry is a silent wrong-dtype kernel rather than a crash.
-# `state.bend`'s header records the identical lesson for `safe_dtypes`: a dtype
-# claim whose oracle is a COUNT rather than a STRUCTURE is blind. So the gate is a
-# ROUND TRIP BOTH WAYS per entry, plus the whole table as one string, diffed
-# against CPython's own tables AND against tinygrad's own nested helpers (reached
-# by exec-ing `get_onnx_ops`'s body with its final `return {...}` replaced, so the
-# oracle is tinygrad's CODE):
-#
-#     mkdir -p /tmp/onnxgate
-#     .venv/bin/python .agents/slop/onnx-gate.py      > /tmp/onnxgate/py.txt
-#     ./bin/bend tinybendygrad/nn/onnx.bend           > /tmp/onnxgate/bd.txt
-#     ./bin/bend tinybendygrad/nn/onnx.bend -o /tmp/onnxgate/nat
-#     /tmp/onnxgate/nat                               > /tmp/onnxgate/nat.txt
-#     diff /tmp/onnxgate/py.txt /tmp/onnxgate/bd.txt  # CPython vs interpreted
-#     diff /tmp/onnxgate/bd.txt /tmp/onnxgate/nat.txt # the two lanes
-#     .venv/bin/python .agents/slop/onnx-mutate.py     # the mutation table
-#
-# 123 rows, all three lanes byte-identical.
-#
-# `--check-only` is PERMANENTLY RED for this file and that redness is NOT evidence
-# about the work: `dtype.bend` has fourteen `@extern` F32 seams and
-# bend2-constraints' `renderer/__init__` rule 8 measures that `--check-only`
-# reports the IMPORT CLOSURE, so a file that never names a seam still goes red.
-# `nn/__init__.bend`, `nn/optim.bend` and `nn/state.bend` report the identical
-# fourteen. The two lanes printing identically is this project's gate.
-# STAGE 1. THE TABLES. Enums first, because everything else is keyed by them.
-# `WireType(enum.IntEnum)` -- onnx.py:13-18. Six members, contiguous 0..5.
-# `skip_field` (:112-119) is the only consumer and it is a WALL with
-# `PBBufferedReader`; the table itself is the ported part.
-#
-# the arms are in descending order and that is LOAD-bearing. a `U32` literal
-# pattern is a PREFIX match over the successor relation (bend2-constraints'
-# `mixin/rand` rule 2), so `case 5:` claims 5,6,7,... and any `case 6:` written
-# after it is DEAD CODE that still checks. Listed high-to-low, no arm claims a
-# value a later arm wants.
 
 def onx_wt(c: U32) -> Maybe<&1, String>:
   match c:
@@ -165,9 +24,6 @@ def onx_wt.of(m: Maybe<&1, String>) -> String:
 
 def onx_wt_name(c: U32) -> String: onx_wt.of(onx_wt(c))
 
-# the reverse half of the same table. Python gets it for free from
-# `enum.Enum`'s `_value2member_map_`; there is no such thing in Bend, so it is
-# written out and it is the half that makes the round trip a round trip.
 def onx_wt_rev(nm: String) -> Maybe<&1, U32>:
   match nm:
     case "VARINT": Some{0}
@@ -186,12 +42,6 @@ def onx_wt_rev.of(m: Maybe<&1, U32>) -> U32:
 def onx_wt_code(nm: String) -> U32: onx_wt_rev.of(onx_wt_rev(nm))
 
 # `AttributeType(enum.IntEnum)` -- onnx.py:20-27, and `to_field_name` (:27),
-# `{1:"f", 2:"i", 3:"s", 4:"t", 5:"g", 6:"floats", 7:"ints", 8:"strings"}`.
-# `_parse_NodeProto` (:191) reads `AttributeType(attr_dict["type"]).to_field_name()`
-# to decide which key of the attribute dict holds the value, so THIS TABLE IS
-# THE ATTRIBUTE NAME SPELLING and a wrong entry reads the wrong field of a
-# parsed protobuf. It is the eight-letter answer the brief asked for, and it is
-# a dictionary literal in Python, which is a `match` ladder here.
 
 def onx_at_field(t: U32) -> Maybe<&1, String>:
   match t:
@@ -212,8 +62,6 @@ def onx_at_field.of(m: Maybe<&1, String>) -> String:
 
 def onx_at_field_of(t: U32) -> String: onx_at_field.of(onx_at_field(t))
 
-# the enum member NAME, which is the other half of the table and is what
-# `to_field_name`'s dictionary is keyed by in Python's source order (1..8).
 def onx_at_name(t: U32) -> Maybe<&1, String>:
   match t:
     case 8: Some{"STRINGS"}
@@ -250,19 +98,8 @@ def onx_at_rev.of(m: Maybe<&1, U32>) -> U32:
     case Some{t}: t
     case None{}: 0
 
-# `to_field_name` inverted. This is the def the gate calls directly, because
-# `to_field_name` IS Python's own method and calling it is the oracle.
 def onx_at_code(f: String) -> U32: onx_at_rev.of(onx_at_rev(f))
 
-# and the ENUM NAME inverted, which is a SECOND table transcribed from a
-# DIFFERENT part of the Python (the member declarations at :25 rather than the
-# dictionary at :27). In CPython it is `AttributeType(a.name).value == a.value`
-# and it is trivially true, because CPython derives the name lookup from the
-# declarations. In the port it is NOT trivial -- the two tables are written out
-# by hand from two different sources -- and a transcription slip in either one
-# shows up as exactly this row going red. That is bend2-constraints' "two
-# independent transcriptions of the same Python table that AGREE is strong
-# evidence both are right, and it is cheaper than either mutation table".
 def onx_at_name_rev(nm: String) -> Maybe<&1, U32>:
   match nm:
     case "FLOAT": Some{1}
@@ -281,19 +118,6 @@ def onx_at_name_rev.of(m: Maybe<&1, U32>) -> U32:
     case None{}: 0
 
 # `OnnxDataType(enum.IntEnum)` -- onnx.py:29-37. Thirteen members with FOUR
-# holes: 0 (UNDEFINED), 8 (STRING), 14 (COMPLEX64) and 15 (COMPLEX128) are not
-# members, so the codes 0..16 are not a dense range and `onx_odt_key(8)` is
-# `None`. A dense table would have answered something here, and that is the class
-# of bug the `onnx_odt_holes` row exists to make impossible.
-#
-# `to_dtype()` is `DTYPES_DICT[self.name.lower()]` -- so the LOOKUP KEY is the
-# enum member name, lower-cased, and DTYPES_DICT maps most of the thirteen onto a
-# name it does not spell itself (`uint8`->uchar, `int8`->char, `int32`->int,
-# `int64`->long, `int16`->short, `uint16`->ushort, `uint32`->uint,
-# `uint64`->ulong, `float`->float32, `float16`->half, `double`->float64).
-# `DT.to_dtype_of` (dtype.bend:488 symbol=to_dtype_of) IS that table, already ported, so it is
-# CALLED and not re-spelled -- which is what makes `onx_odt_dt` a real lookup
-# through the production path rather than a restatement of it.
 
 def onx_odt_key(c: U32) -> Maybe<&1, String>:
   match c:
@@ -367,8 +191,6 @@ def onx_odt_rev.of(m: Maybe<&1, U32>) -> U32:
 
 def onx_odt_code(k: String) -> U32: onx_odt_rev.of(onx_odt_rev(k))
 
-# the enum MEMBER NAME inverted -- the second hand-written transcription of one
-# Python table, and the same reasoning as `onx_at_name_rev` above.
 def onx_odt_name_rev(nm: String) -> Maybe<&1, U32>:
   match nm:
     case "FLOAT": Some{1}
@@ -392,13 +214,6 @@ def onx_odt_name_rev.of(m: Maybe<&1, U32>) -> U32:
     case None{}: 0
 
 # `OnnxDataType.to_dtype()` -- onnx.py:37. Two defs, not one, for the reason
-# every `.of` split in this port exists: a `match` may not scrutinise a CALL
-# (bend2-constraints rule 2), so `onx_odt_dt` cannot match `DT.to_dtype_of(k)`.
-# And a `Maybe` cannot be a fold's ACCUMULATOR (bend2-constraints rule 2, and that is
-# true -- it is affine). The old text also said "nor a `Data` field", which is FALSE:
-# MEASURED, 20 in-tree `Data` records carry 38 `Maybe` fields between them. Only the
-# accumulator half survives, so the
-# "key AND dtype" answer travels as two parameters.
 def onx_odt_dt.of(k: Maybe<&1, String>) -> Maybe<&1, S.Dt>:
   match k:
     case Some{s}: DT.to_dtype_of(s)
@@ -406,9 +221,6 @@ def onx_odt_dt.of(k: Maybe<&1, String>) -> Maybe<&1, S.Dt>:
 
 def onx_odt_dt(c: U32) -> Maybe<&1, S.Dt>: onx_odt_dt.of(onx_odt_key(c))
 
-# the total wrapper. Python RAISES `ValueError` on an unknown code, so there is
-# no honest total answer; `-` is the "absent" spelling and `onnx_odt_holes` is
-# the row that says whether it is right.
 def onx_odt_dt_name.of(m: Maybe<&1, S.Dt>) -> String:
   match m:
     case Some{d}: DT.dt_name(d)
@@ -416,24 +228,6 @@ def onx_odt_dt_name.of(m: Maybe<&1, S.Dt>) -> String:
 
 def onx_odt_dt_name(c: U32) -> String: onx_odt_dt_name.of(onx_odt_dt(c))
 
-# THE BACK DIRECTION, `tinygrad dtype -> ONNX code`. It is well defined HERE and
-# only here: DTYPES_DICT is many-to-one over all thirty of its keys, but the
-# thirteen keys this table uses land on THIRTEEN DISTINCT dtypes (MEASURED --
-# `float`, `unsigned char`, `signed char`, `unsigned short`, `short`, `int`,
-# `long`, `bool`, `half`, `double`, `unsigned int`, `unsigned long`, `__bf16`),
-# so the restriction to this table's own keys is a BIJECTION and the inverse
-# exists. That is the strongest claim in this file: a port that made
-# `onx_odt_dt(2)` and `onx_odt_dt(3)` answer the same dtype would still pass
-# every forward row, and would answer the wrong dtype for a real ONNX model.
-#
-# `U32` and NOT `Maybe<&1, U32>` for the accumulator, because a `Maybe` cannot
-# be a fold's accumulator (bend2-constraints' "A `Maybe` CANNOT BE A FOLD'S
-# ACCUMULATOR"). `0` is the absent sentinel and it is SAFE rather than a
-# convention: code 0 is not a member, which `onnx_odt_holes_rt` pins.
-# "does `onx_odt_dt(c)` answer this dtype". `O.eq_dt` is `ops.bend`'s own
-# comparator and it compares all FOUR fields including the name, so it is the
-# production test rather than a restatement; `dt_name` alone would be a weaker
-# oracle (the name IS unique, but the ROW should not depend on that being so).
 def onx_odt_dt_is.go(d: S.Dt, m: Maybe<&1, S.Dt>) -> Bool:
   match m:
     case Some{e}: O.eq_dt(e, d)
@@ -448,23 +242,9 @@ def onx_odt_of_dt.go(cs: List<&2, U32>, +d: S.Dt, +acc: U32) -> U32:
       onx_odt_of_dt.go(t, d, Bool.pick(U32, U32.is_eq(acc, 0),
         Bool.pick(U32, onx_odt_dt_is(d, c), c, 0), acc))
 
-# and the absent half: a dtype this table never produces answers 0. `void` is
-# the witness and `S.Dt.is_eq`-free on purpose: `onx_odt_dt_is(void(), 0)` is the
-# negative fixture, so the predicate is not true for everything.
 def onx_odt_of_dt(cs: List<&2, U32>, d: S.Dt) -> U32: onx_odt_of_dt.go(cs, d, 0)
 
 # `Domain(enum.Enum)` -- onnx.py:40-51. A `Data` SUM TYPE, not a `U32` tag plus
-# two tables, because the enum's whole content is the nine (name, value) pairs
-# and `_init_from_graph` (:379) asks a MEMBERSHIP question over two of them --
-# `{Domain.AI_ONNX_TRAINING, Domain.AI_ONNX_PREVIEW_TRAINING}` -- which is a
-# two-arm `match` on a sum and nothing else. Python writes it as a set over the
-# string values; the port makes the constructors the members.
-#
-# `Domain.from_onnx` (:51) is `ONNX if domain is None or domain == "" else
-# Domain(domain)` -- so the EMPTY string and the absent one both land on ONNX,
-# and an UNRECOGNISED string is Python's `ValueError`, which this port spells as
-# `None` (bend2-constraints reviewer rule 5: a Python raise is a refusal and a
-# `None` is a `Maybe`, neither is optional).
 
 type Dom is Data:
   DomOnnx{}
@@ -521,10 +301,6 @@ def onx_dom.of(m: Maybe<&1, Dom>) -> Dom:
     case Some{d}: d
     case None{}: DomOnnx{}
 
-# `_init_from_graph`'s `any(...)` over the two TRAINING domains -- :379. A `match`
-# and NOT a fold over a list, because the question is asked once per node and a
-# `Maybe` cannot be an accumulator (bend2-constraints' "A `Maybe` CANNOT BE A
-# FOLD'S ACCUMULATOR").
 def onx_dom_is_training(d: Dom) -> Bool:
   match d:
     case DomTrain{}: True{}
@@ -532,33 +308,6 @@ def onx_dom_is_training(d: Dom) -> Bool:
     case _: False{}
 
 # `required_input_python_consts` -- onnx.py:272-279. Thirty-eight keys, and
-# thirteen of them are built by two dict COMPREHENSIONS rather than by a
-# literal: `{"Reduce"+r: (1,) for r in (...ten names...)}` and
-# `{optim: (1,) for optim in ("Adam","Adagrad","Momentum")}`. Python evaluates
-# the comprehensions once at import, so the table is THIRTY-EIGHT FLAT ENTRIES
-# and this is that, written out, because a comprehension is not a Bend form
-# (bend2-constraints rule 31.1) and because the gate has to see thirty-eight.
-#
-# The lookup is `_get_python_const`'s `required_input_python_consts.get(op, ())`
-# -- :355 -- and `()` is the EMPTY LIST, so `onx_pc_ixs` answering `Nil{}` for an
-# absent op is exactly right and not a convenience.
-#
-# THE TWO UPSTREAM WHY-S OF THE CONST CACHE, kept because the cache is a
-# CORRECTNESS-RESTRICTED cache and the restriction is upstream's:
-#   onnx.py:356 -- "cache by name - safe because JIT requires fixed input shapes,
-#   so computed values (Shape ops) are deterministic". THE NAME IS THE KEY, and
-#   the safety argument is about DETERMINISM: the values being cached are
-#   COMPUTED values (the output of a `Shape` op, say), and a JIT run has fixed
-#   input shapes, so the same name yields the same value on every run and the
-#   cache cannot go stale.
-#   onnx.py:357 -- "true graph inputs that are python consts are rare; if they
-#   change across runs, cached value will be wrong". THE ADMISSION THAT THE
-#   ARGUMENT IS NOT A PROOF: a TRUE GRAPH INPUT that happens to be a python
-#   const is not shape-determined, so it is the ONE case the cache would get
-#   wrong -- and upstream says it is rare rather than proving it cannot happen.
-#   So the cache is keyed by NAME and not by the value, and the port's table
-#   (`required_input_python_consts`) is the LIST of which (op, index) pairs are
-#   eligible -- 38 of them.
 
 type Pc is Data:
   Pc{nm: String, ix: List<&2, U32>}
@@ -609,15 +358,6 @@ def onx_pc_has.go(ps: List<&2, Pc>, +nm: String, +idx: U32, hit: Bool) -> Bool:
 
 def onx_pc_has(ps: List<&2, Pc>, +nm: String, idx: U32) -> Bool: onx_pc_has.go(ps, nm, idx, False{})
 
-# STAGE 1 (cont). THE FROZEN RECORDS. `OpSetId` (:53), `OnnxValue` (:57),
-# `OnnxNode` (:64), and the attribute-VALUE sum type `OnnxNode.opts` needs.
-#
-# `tuple[str|int, ...]` in `OnnxValue.shape` is a UNION, so it is `Dim` -- a
-# `Data` sum with an INT arm and a NAMED arm -- rather than a `U32` with a
-# sentinel. A sentinel would make `dim_param` unrepresentable-as-a-name for the
-# value 0, which is the parse-don't-validate rule: an ONNX shape genuinely can
-# be `[0]` and `[dim_param: "N"]` in the same list, and a `U32` would have to
-# invent a third state for it.
 
 type Dim is Data:
   DimI{v: U32}
@@ -665,24 +405,6 @@ def OnnxValue.seq(v: OnnxValue) -> Bool:
   match v:
     case OnnxValue{shape, dtype, opt, seq}: seq
 
-# THE ATTRIBUTE VALUE. `_parse_AttributeProto` (:252-268) fills nine keys --
-# `f`, `i`, `s`, `t`, `g`, `floats`, `ints`, `strings` -- and only the one the
-# attribute's own `type` names is present; `to_field_name` (:27) is the selector
-# and `onx_at_field_of` is its port. So the value is a SUM over those eight, plus
-# the NAME and the type code as two more fields, because `_parse_NodeProto`'s
-# `attributes = {attr_dict["name"]: attr_dict[to_field_name(...)]}` (:191) keys
-# the dict by name and the parser has to keep all three.
-#
-# `Ag{}` -- the GRAPH arm -- carries nothing because an `OnnxRunner` is this
-# file's own class and `_from_subgraph` (:393) needs `_init_from_graph`, which
-# needs `PBBufferedReader`. It is a constructor here so the SUM IS EXHAUSTIVE
-# over `to_field_name`'s eight entries, and the gate row `onnx_aval_tags`
-# prints the eight tags so an empty `Ag{}` cannot hide behind a missing arm.
-#
-# `Ai{v: H.I64}` rather than `U32`: `read_int64` (:103) is
-# `truncate[dtypes.i64](decode_varint())` and ONNX `AttributeProto.i` is
-# SIGNED, so an `i` attribute can be negative. The representation is right; the
-# DECODE is the wall named in the header.
 type AVal is Data:
   Af{v: F32}
   Ai{v: H.I64}
@@ -693,8 +415,6 @@ type AVal is Data:
   Aints{v: List<&2, H.I64>}
   Astrings{v: List<&2, String>}
 
-# the tag is the AttributeType code, so `AVal.at` and `onx_at_field_of` agree by
-# construction and the mutation that breaks one of them is visible in the pair.
 def AVal.at(a: AVal) -> U32:
   match a:
     case Af{v}: 1
@@ -706,25 +426,6 @@ def AVal.at(a: AVal) -> U32:
     case Aints{v}: 7
     case _: 8
 
-# NO PAYLOAD READERS, and that is a MEASURED wall rather than an omission.
-# bend2-constraints rules 26/27 want one hand-written `Type.field` reader per
-# field, and that is done for every `Data` RECORD below (`Pc`, `Att`,
-# `OnnxNode`, `OpSetId`, `OnnxValue`, `Dim`). It CANNOT be done for one arm of a
-# `Data` UNION: a constructor name is not a type name in a parameter position --
-# `def Af.f(a: Af)` is `expected : a defined name / observed : Af` -- so the
-# reader must take the WHOLE union and then match all eight arms to stay
-# exhaustive, and a nested `match` on the binder is refused on top of that
-# (bend2-constraints' `divandmod` rule 1, reached from the other side). Eight
-# arms times five payloads is forty lines of ladder with no caller: nothing in
-# onnx.py reads an attribute payload back, it only reads the TAG
-# (`to_field_name`, :27) to know which key the payload is under. So the tag
-# reader is ported and the payload readers are absent, with the measurement here
-# so the next reader does not spend a cycle re-deriving it.
-# `Att` is one entry of the `dict[str, Any]` that `OnnxNode.opts` is. It is a
-# LIST of these and not a `Map`: bend2-constraints' `renderer/cstyle` rule 1
-# measures that `Map.put` LOSES KEYS and `Map.get` answers a `Sigma`, and the
-# whole tree already spells a string-keyed dict as `List<&2, Ent>`
-# (`state.bend`'s `Ent`), which is the convention this file follows.
 type Att is Data:
   Att{k: String, code: U32, v: AVal}
 
@@ -764,42 +465,20 @@ def OnnxNode.opts(n: OnnxNode) -> List<&2, Att>:
   match n:
     case OnnxNode{op, opset, ins, outs, opts}: opts
 
-# THE GATE
-#
-# NO FUNCTION-PARAMETER FOLDS, and that is a MEASURED wall: a fold that takes
-# `f: U32 -> String` would want `+f`, and `+` is refused on a function value
-# because a function in a datatype field forces `Type` (bend2-constraints'
-# `List.sort` note, verbatim). So every table row is an explicit LITERAL list of
-# the projections, joined once by `onx_join`, and the ROUND TRIP folds call the
-# named defs directly. The cost is that the code appears twice -- once in
-# `onx_odt_codes` and once in the row's literal -- and the mutation table has a
-# mutation for exactly that.
 
 def onx_row(nm: String, b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, "=", Bool.show(b)]))
 
-# THE PRINT IDIOM, once, and it is bend2-constraints' `mixin/creation` rule 20
-# for a reason: build a `List<&2, String>` with `List.append` (which is `xs ++
-# ys`, so it PUTS THE PIECE AT THE TAIL, i.e. walk order) and hand it to
-# `String.join` ONCE at the end. `String.join` is HEAD-FIRST and has no trailing
-# separator. The alternative -- `String.concat([acc, x, ","])` inside the fold --
-# is the same order and is spelled below where the pieces are not `String`s.
 def onx_join.go(xs: List<&2, String>, acc: List<&2, String>) -> List<&2, String>:
   List.foldl(~&2, ~String, ~List<&2, String>, (a: List<&2, String>) => (x: String) => List.append(&2, String, a, [x]), xs, acc)
 
 def onx_join(xs: List<&2, String>) -> String: String.join(onx_join.go(xs, Nil{}), ",")
 
-# the `U32` variant. A COUNT is a weaker oracle than the VALUES (bend2-constraints'
-# "any check whose oracle is a COUNT rather than a STRUCTURE" is blind), so every
-# table row here prints the cells and not just their number.
 def onx_u32s.go(xs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   List.foldl(~&2, ~U32, ~List<&2, String>, (a: List<&2, String>) => (x: U32) => List.append(&2, String, a, [U32.show(x)]), xs, acc)
 
 def onx_u32s(xs: List<&2, U32>) -> String: String.join(onx_u32s.go(xs, Nil{}), ",")
 
-# THE THREE `OnnxDataType` ORDERINGS. `1..16` with the four holes absent, in the
-# order the enum DECLARES them, which is the order CPython's `for m in
-# OnnxDataType` iterates and so the order the oracle prints.
 def onx_odt_codes() -> List<&2, U32>: [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 16]
 def onx_at_codes() -> List<&2, U32>: [1, 2, 3, 4, 5, 6, 7, 8]
 def onx_wt_codes() -> List<&2, U32>: [0, 1, 2, 3, 4, 5]
@@ -815,18 +494,12 @@ def onx_odt_tbl() -> String:
     onx_odt_name_of(10), onx_odt_name_of(11), onx_odt_name_of(12), onx_odt_name_of(13),
     onx_odt_name_of(16)])
 
-# THE DTYPE TABLE, which is the row this file exists for: CPython prints
-# `OnnxDataType(c).to_dtype().name` and Bend prints `DT.dt_name(DT.to_dtype_of(k))`.
 def onx_odt_dtbl() -> String:
   onx_join([onx_odt_dt_name(1), onx_odt_dt_name(2), onx_odt_dt_name(3), onx_odt_dt_name(4),
     onx_odt_dt_name(5), onx_odt_dt_name(6), onx_odt_dt_name(7), onx_odt_dt_name(9),
     onx_odt_dt_name(10), onx_odt_dt_name(11), onx_odt_dt_name(12), onx_odt_dt_name(13),
     onx_odt_dt_name(16)])
 
-# and the LOOKUP KEY, which is the other half of `to_dtype` -- the string that
-# `DTYPES_DICT[self.name.lower()]` is indexed by, NOT the `DType.name` the answer
-# carries. The two rows are DIFFERENT strings for ten of the thirteen and a
-# mutation that conflates them moves exactly one of them.
 def onx_odt_ktbl() -> String:
   onx_join([onx_odt_key_of(1), onx_odt_key_of(2), onx_odt_key_of(3), onx_odt_key_of(4),
     onx_odt_key_of(5), onx_odt_key_of(6), onx_odt_key_of(7), onx_odt_key_of(9),
@@ -843,10 +516,6 @@ def onx_wt_tbl() -> String:
   onx_join([onx_wt_name(0), onx_wt_name(1), onx_wt_name(2), onx_wt_name(3),
     onx_wt_name(4), onx_wt_name(5)])
 
-# the round trip, both directions, one row per table and the per-entry folds.
-# `code -> name -> code` is the claim. The fold calls the named defs directly
-# rather than taking them as parameters, which is the wall at the top of this
-# section.
 def onx_odt_rt.go(cs: List<&2, U32>, acc: Bool) -> Bool:
   match cs:
     case Nil{}: acc
@@ -855,10 +524,6 @@ def onx_odt_rt.go(cs: List<&2, U32>, acc: Bool) -> Bool:
 
 def onx_odt_rt() -> Bool: onx_odt_rt.go(onx_odt_codes(), True{})
 
-# the SECOND hop, `code -> key -> DTYPES_DICT[key]`, which is the one a silent
-# wrong-dtype kernel would come from. `dt_name` answering `-` means the lookup
-# MISSED, and that is the failure, so the row is "every code resolves and none
-# of them resolves to the absent spelling".
 def onx_odt_dt_rt.go(cs: List<&2, U32>, acc: Bool) -> Bool:
   match cs:
     case Nil{}: acc
@@ -867,9 +532,6 @@ def onx_odt_dt_rt.go(cs: List<&2, U32>, acc: Bool) -> Bool:
 
 def onx_odt_dt_rt() -> Bool: onx_odt_dt_rt.go(onx_odt_codes(), True{})
 
-# `name -> code -> name` is the THIRD hop and it is the one that catches a
-# reverse table entry pointing at the wrong forward cell -- a defect the first
-# two hops cannot see, because both of them are consistent with a permutation.
 def onx_odt_rt2.go(cs: List<&2, U32>, acc: Bool) -> Bool:
   match cs:
     case Nil{}: acc
@@ -906,10 +568,6 @@ def onx_wt_rt.go(ts: List<&2, U32>, acc: Bool) -> Bool:
 
 def onx_wt_rt() -> Bool: onx_wt_rt.go(onx_wt_codes(), True{})
 
-# A `Maybe<&1, T>` is read ONCE and cannot be `+` (bend2-constraints'
-# `divandmod` rule 1), so "is every code a member" is a fold with a `Bool`
-# accumulator and NOT a `Maybe` one -- the recorded
-# "A `Maybe` CANNOT BE A FOLD'S ACCUMULATOR" shape.
 def onx_odt_all_members.go(cs: List<&2, U32>, acc: Bool) -> Bool:
   match cs:
     case Nil{}: acc
@@ -918,11 +576,6 @@ def onx_odt_all_members.go(cs: List<&2, U32>, acc: Bool) -> Bool:
 
 def onx_odt_all_members() -> Bool: onx_odt_all_members.go(onx_odt_codes(), True{})
 
-# THE FOUR HOLES. Codes 0, 8, 14 and 15 are not members. CPython raises
-# `ValueError: 8 is not a valid OnnxDataType`; the port answers `None`. The row
-# prints the FIVE answers -- four holes PLUS code 1 as the positive control --
-# so a reader broken into answering `None{}` for everything goes red, which a
-# row of four absences could not see.
 def onx_hole_codes() -> List<&2, U32>: [0, 1, 8, 14, 15]
 
 def onx_odt_holes() -> String:
@@ -936,19 +589,10 @@ def onx_odt_holes_rt() -> Bool:
   Bool.and(Bool.not(Maybe.is_some(&1, String, onx_odt_key(14))),
            Bool.not(Maybe.is_some(&1, String, onx_odt_key(15)))))))
 
-# the same four holes through the DTYPE path, which is where a dense table would
-# have answered a dtype instead of nothing.
 def onx_odt_hole_dts() -> String:
   onx_join([onx_odt_dt_name(0), onx_odt_dt_name(1), onx_odt_dt_name(8),
     onx_odt_dt_name(14), onx_odt_dt_name(15)])
 
-# THE INVERSE, TWICE OVER. `onx_odt_inv` is `code -> dtype -> code`, the round
-# trip through `DT.to_dtype_of`, and it is the row that says the thirteen keys
-# land on thirteen DISTINCT dtypes. `onx_odt_inv_tbl` prints all thirteen answers
-# so a collision is visible as two identical cells rather than as a red row, and
-# `onx_odt_inv_neg` is the negative fixture -- a dtype the table never produces
-# answers 0 -- because a predicate whose fixtures are all POSITIVE is the
-# `device.bend` gate lesson restated.
 def onx_odt_inv_one.of(m: Maybe<&1, S.Dt>) -> U32:
   match m:
     case Some{d}: onx_odt_of_dt(onx_odt_codes(), d)
@@ -971,8 +615,6 @@ def onx_odt_inv_tbl() -> String: String.join(onx_odt_inv_tbl.go(onx_odt_codes(),
 
 def onx_odt_inv_neg() -> Bool: U32.is_eq(onx_odt_of_dt(onx_odt_codes(), DT.dtypes.weakfloat()), 0)
 
-# the `AVal` sum's tag set must be `to_field_name`'s EIGHT codes -- the row that
-# says an empty `Ag{}` did not smuggle a ninth constructor past the table.
 def onx_g_tensor() -> T.Tensor: T.tn_new(O.Arena.empty(), 0)
 
 def onx_aval_tags() -> String:
@@ -981,9 +623,6 @@ def onx_aval_tags() -> String:
     U32.show(AVal.at(At{onx_g_tensor()})), U32.show(AVal.at(Ag{})),
     U32.show(AVal.at(Aints{Nil{}})), U32.show(AVal.at(Astrings{Nil{}}))])
 
-# DOMAIN: the nine (member, value) pairs, walked from the type's own nine
-# constructors rather than a hand-typed literal, so a mutation cannot make the
-# row disagree with the type.
 def onx_dom_tbl.go(ds: List<&2, Dom>, acc: List<&2, String>) -> List<&2, String>:
   match ds:
     case Nil{}: acc
@@ -1005,11 +644,6 @@ def onx_dom_training() -> String: String.join(onx_dom_train.go(onx_doms(), Nil{}
 
 def onx_dom_n() -> U32: U32.from_nat(List.length(&2, Dom, onx_doms()))
 
-# `from_onnx`'s FOUR-way answer: the empty string and a literal "ai.onnx" both
-# land on ONNX, a known non-default domain lands on itself, and an unknown one is
-# refused. Four rows and not one, because a one-row version passes with the
-# empty-string arm missing -- the `nn/state` gate lesson about an arm with no
-# fixture being dead code.
 def onx_dom_empty() -> Bool: String.eq(Dom.s(onx_dom.of(onx_dom(""))), "ai.onnx")
 def onx_dom_onnx() -> Bool: String.eq(Dom.s(onx_dom.of(onx_dom("ai.onnx"))), "ai.onnx")
 def onx_dom_tiny() -> Bool: String.eq(Dom.s(onx_dom.of(onx_dom("org.tinygrad"))), "org.tinygrad")
@@ -1018,8 +652,6 @@ def onx_dom_unknown() -> Bool: Maybe.is_none(&1, Dom, onx_dom("org.example.nope"
 def onx_dom_unknown2() -> Bool: Maybe.is_none(&1, Dom, onx_dom("AI.ONNX"))
 def onx_dom_unknown3() -> Bool: Maybe.is_none(&1, Dom, onx_dom("ai.onnx.ml2"))
 
-# the name round trip: `from_onnx(Domain(x).value).value == Domain(x).value`, for
-# all nine. Python's `Domain(domain)` IS that lookup, so CPython answers it.
 def onx_dom_rt.go(ds: List<&2, Dom>, acc: Bool) -> Bool:
   match ds:
     case Nil{}: acc
@@ -1030,9 +662,6 @@ def onx_dom_rt.go(ds: List<&2, Dom>, acc: Bool) -> Bool:
 
 def onx_dom_rt() -> Bool: onx_dom_rt.go(onx_doms(), True{})
 
-# required_input_python_consts: the whole table as `name:ix,ix`, plus the lookup
-# on a present key, on an absent key (`()` at :355), and the `idx in` test with
-# BOTH a hit and two misses so the predicate is not vacuously true.
 def onx_pc_tbl.go(ps: List<&2, Pc>, acc: List<&2, String>) -> List<&2, String>:
   match ps:
     case Nil{}: acc
@@ -1044,9 +673,6 @@ def onx_pc_tbl() -> String: String.join(onx_pc_tbl.go(required_input_python_cons
 
 def onx_pc_n() -> U32: U32.from_nat(List.length(&2, Pc, required_input_python_consts()))
 
-# the two comprehension-built rungs called out separately, because Python builds
-# thirteen of the thirty-eight that way and a mutation that drops one of them
-# moves THIS and moves the count row too -- the pair is the claim.
 def onx_pc_reduce() -> String: onx_u32s(onx_pc_ixs(required_input_python_consts(), "ReduceLogSumExp"))
 def onx_pc_adam() -> String: onx_u32s(onx_pc_ixs(required_input_python_consts(), "Adam"))
 def onx_pc_slice() -> String: onx_u32s(onx_pc_ixs(required_input_python_consts(), "Slice"))
@@ -1062,41 +688,6 @@ def onx_pc_has_miss() -> Bool: Bool.not(onx_pc_has(required_input_python_consts(
 def onx_pc_has_abs() -> Bool: Bool.not(onx_pc_has(required_input_python_consts(), "Conv", 0))
 def onx_pc_has_neg() -> Bool: onx_pc_has(required_input_python_consts(), "Slice", 3)
 
-# stage 2. the op table and the padding arithmetic.
-#
-# `get_onnx_ops` (:475-1319) is 845 lines and two different things. ONE HUNDRED
-# SEVENTY-ONE of those lines are the names of the operator dictionary the final
-# `return {...}` (:1308-1317) assembles, and that dictionary is PURE DATA built
-# from two dict comprehensions plus one `locals()` comprehension. The other 574
-# are 167 function BODIES, and every one of those bodies is a single line
-# calling a mixin method that belongs to another file.
-#
-# So Stage 2 ports the data half and Stage 4 names the walls for the code half.
-# The data half is not a consolation prize: `_select_op` (:335-343) is the
-# version ROUTER that decides which of `Softmax`'s two bodies a model gets, and
-# its two failure modes (`op not supported`, `not supported for domain D and
-# version V`) are what a real load hits when a model is newer than this tree.
-# THE OP NAME TABLE -- `onnx_ops` (:1308-1317), 171 keys.
-#
-# Python builds it in three pieces and the ORDER is a `dict` insertion order:
-#   :1310-1312  thirty-six `getattr(Tensor, op.lower())` entries,
-#   :1314       every UPPERCASE local that is a function and not `_`-prefixed,
-#   :1316       every local that is a dict (the four versioned ops).
-# The port keeps the SET and sorts it, for two reasons that are both facts and
-# neither is a convenience: a `locals()` call has no Bend spelling at all (a
-# function value in a datatype field forces `Type`, bend2-constraints'
-# `divandmod`), and a sorted set is a claim a byte diff can check while a
-# hand-maintained declaration order is a claim only a reader can check.
-# `List.sort` is stable and its comparator here is `String.is_lt`, a TOTAL order
-# -- the recorded failure mode is a comparator that answers False in both
-# directions, which sorts in reverse with no diagnostic anywhere.
-# `onnx_ops_n` pins the count of `onnx_ops`'s OWN literal, so a dropped or
-# duplicated NAME is visible. MEASURED LIMITATION: it does NOT see a dropped table
-# ARM elsewhere -- the count and the table are two independent transcriptions of
-# one Python list, and M3 in the mutation table deletes `OnnxDataType`'s `BOOL`
-# arm and moves `onnx_odt_rt`, `onnx_odt_all` and `onnx_odt_tbl` while
-# `onnx_odt_n` stays `True`. A COUNT row pins the number of entries in the
-# fixture, not the number of arms in every table the fixture drives.
 
 def onnx_ops() -> List<&2, String>:
   List.sort(~String, String.is_lt, [
@@ -1135,13 +726,6 @@ def onx_op_in.go(xs: List<&2, String>, +nm: String, acc: Bool) -> Bool:
 
 def onx_op_in(nm: String) -> Bool: onx_op_in.go(onnx_ops(), nm, False{})
 
-# THE IMPLEMENTATION IDENTITY, which is a THREE-WAY table and not one. Measured
-# in CPython: `onnx_ops['Conv'].__name__` is `'Conv'`,
-# `onnx_ops['Neg'].__name__` is `'neg'` (it is `getattr(Tensor, 'neg')`, :1310),
-# and `onnx_ops['Adam'].__name__` is `'___wrapper'` (the `_onnx_training`
-# decorator's inner function, :534). A port that answered every name with itself
-# would be right for 128 of 171 and would make the version router name a body
-# that does not exist for the other 43.
 
 def onx_tensor_op(nm: String) -> Maybe<&1, String>:
   match nm:
@@ -1183,8 +767,6 @@ def onx_tensor_op(nm: String) -> Maybe<&1, String>:
     case "Erf": Some{"erf"}
     case _: None{}
 
-# `@_onnx_training(...)` wraps the body in `___wrapper` -- :534. Three ops, and
-# the DECORATOR is what gives them their `__name__`.
 def onx_training_op(nm: String) -> Maybe<&1, String>:
   match nm:
     case "Adagrad": Some{"___wrapper"}
@@ -1192,9 +774,6 @@ def onx_training_op(nm: String) -> Maybe<&1, String>:
     case "Momentum": Some{"___wrapper"}
     case _: None{}
 
-# the four VERSIONED ops, as a flat `Data` list rather than a nested dict. The
-# (domain, version) pairs are CPython's `OpSetId` keys and they are the INPUT to
-# the router below, so they are data and they are gated.
 type Ver is Data:
   Ver{nm: String, dom: Dom, ver: U32, impl: String}
 
@@ -1225,8 +804,6 @@ def onnx_ops_ver() -> List<&2, Ver>:
 
 def onnx_ops_ver_n() -> U32: U32.from_nat(List.length(&2, Ver, onnx_ops_ver()))
 
-# `isinstance(impl, types.FunctionType)` -- :338. A name with a `Ver` row is a
-# dict and everything else in the table is a function.
 def onx_op_is_versioned.go(vs: List<&2, Ver>, +nm: String, acc: Bool) -> Bool:
   match vs:
     case Nil{}: acc
@@ -1234,29 +811,7 @@ def onx_op_is_versioned.go(vs: List<&2, Ver>, +nm: String, acc: Bool) -> Bool:
 
 def onx_op_is_versioned(nm: String) -> Bool: onx_op_is_versioned.go(onnx_ops_ver(), nm, False{})
 
-# `if isinstance(impl, self.onnx_ops[op], types.FunctionType): return impl` --
-# :338. The domain and version are NOT consulted on this arm, which is the whole
-# point of the arm and the reason `Contiguous` works from any opset.
-#
 # onnx.py:337 -- "return default implementation if no opset_id is specified". THE
-# OP TABLE IS A DICT OF TWO SHAPES: an op that has only ONE implementation is
-# stored as the FUNCTION ITSELF, and an op that has SEVERAL is stored as a dict
-# keyed by `OpSetId`. The `isinstance(..., types.FunctionType)` test is therefore
-# not a style choice but the DISCRIMINATOR between the two shapes, and the
-# domain and version are genuinely not consulted on that arm -- an op with one
-# implementation is the same body at every opset.
-#
-# onnx.py:339 -- "match domain and select implementation with latest compatible
-# version". TWO FILTERS AND A MAX, and the filters are what make the max
-# meaningful: an implementation is ELIGIBLE when its DOMAIN equals the required
-# domain AND its version is at most the required version. So a model asking for
-# opset 13 of the `ai.onnx` domain gets the opset-13 body of THAT domain and
-# not the `ai.onnx.ml` one, and it gets the NEWEST such body rather than the
-# newest body overall. The eligibility filter is `impl_opset.domain ==
-# required_opset.domain and impl_opset.version <= required_opset.version`, and
-# the pick is `eligible_ops[max(eligible_ops.keys())]` -- the maximum VERSION
-# among the ELIGIBLE entries, which is why the fold must not short-circuit on
-# the first eligible row it sees.
 type Sel is Data:
   Sel{hit: Bool, ver: U32, impl: String}
 
@@ -1278,10 +833,6 @@ def onx_sel_plain(+nm: String) -> Maybe<&1, String>:
     Bool.pick(Maybe<&1, String>, Maybe.is_some(&1, String, onx_training_op(nm)),
       Some{"___wrapper"}, Some{nm}))
 
-# `impl_opset.domain == required_opset.domain and impl_opset.version <=
-# required_opset.version` -- :340-341. Nine-and-nine arms because `Dom` is a sum and
-# `String.eq(Dom.n(a), Dom.n(b))` would be the same answer written as a
-# comparison on a computed string.
 def onx_dom_same(a: Dom, b: Dom) -> Bool:
   match a b:
     case DomOnnx{} DomOnnx{}: True{}
@@ -1295,16 +846,6 @@ def onx_dom_same(a: Dom, b: Dom) -> Bool:
     case DomTinygrad{} DomTinygrad{}: True{}
     case _ _: False{}
 
-# NO `hit` TERM AT ALL, and this was a real bug the gate caught TWICE. The
-# eligibility test is a property of ONE `OpSetId` against the required opset and
-# nothing else: `impl_opset.domain == required_opset.domain and
-# impl_opset.version <= required_opset.version` (:340-341). The first version AND-ed
-# `not hit` in, which made the fold take the FIRST eligible row -- `Softmax` at
-# opset 13 answered `softmax_1` where CPython answers `softmax_13`; the repair
-# AND-ed `hit` in, which made eligibility require a hit to ALREADY exist and
-# answered `ERR` for every versioned op. Python's comprehension at :340-341 KEEPS
-# every eligible entry and the max is taken afterwards at :343, so the fold must
-# not short-circuit on what it has already found.
 def onx_elig(+v: Ver, +dom: Dom, +nm: String, +ver: U32) -> Bool:
   Bool.and(String.eq(Ver.n(v), nm),
     Bool.and(onx_dom_same(Ver.d(v), dom), U32.is_le(Ver.v(v), ver)))
@@ -1322,12 +863,6 @@ def onx_sel_max.go(vs: List<&2, Ver>, +nm: String, +dom: Dom, +ver: U32, +hit: B
 def onx_sel_max(nm: String, dom: Dom, ver: U32, +hit: Bool, +bv: U32, +bi: String) -> Sel:
   onx_sel_max.go(onnx_ops_ver(), nm, dom, ver, hit, bv, bi)
 
-# THE PLAIN-FUNCTION ARM, in CPython's own order: unknown op (:336), plain
-# function (:338), eligible-by-(domain, <= version) (:340-341), the max (:343).
-# Four Bool PARAMETERS rather than a nested `Bool.pick`, because `Ap`-style
-# dispatch on a computed value is what every `.of` split in this file exists to
-# avoid, and because the three rows the gate prints are then three defs the gate
-# can call directly.
 def onx_sel(+nm: String, +dom: Dom, +ver: U32) -> Maybe<&1, String>:
   Bool.pick(Maybe<&1, String>, Bool.not(onx_op_in(nm)), None{},
     Bool.pick(Maybe<&1, String>, Bool.not(onx_op_is_versioned(nm)),
@@ -1335,45 +870,6 @@ def onx_sel(+nm: String, +dom: Dom, +ver: U32) -> Maybe<&1, String>:
       Bool.pick(Maybe<&1, String>, Bool.not(Sel.hit(onx_sel_max(nm, dom, ver, False{}, 0, ""))), None{},
         Some{Sel.impl(onx_sel_max(nm, dom, ver, False{}, 0, ""))})))
 
-# `{impl_opset.version: impl_fxn for ... if domain == and version <=}` and
-# `eligible_ops[max(eligible_ops.keys())]` -- :340-343. `onx_tensor_op` above is
-# called TWICE rather than bound once, and that is the recorded escape from "a
-# `Maybe` is read once and cannot be `+`": the def is PURE, so the second call
-# recomputes the same answer and the repetition is free of state and expensive
-# only in time.
-#
-# The `Maybe` result is likewise recomputed -- `onx_sel_max` is called twice in
-# `onx_sel` -- for the same reason. `Sel` is a `Data` record because the
-# accumulator is a triple of THREE DIFFERENT types and a `Maybe` cannot be a
-# fold's accumulator (bend2-constraints, "A `Maybe` CANNOT BE A FOLD'S
-# ACCUMULATOR").
-# `U32.max` on the versions, and the name test, are the two halves of
-# `eligible_ops[max(eligible_ops.keys())]`. A tie is impossible: Python's dict
-# keys are the `OpSetId`s and are unique per domain, so two rows cannot share a
-# version inside one domain.
-# THE PADDING ARITHMETIC. `_resolve_pool_pads` (:415-420) and the two helpers
-# it calls are the only pure-integer functions in `get_onnx_ops`, and they are
-# the ones that decide what `Conv`, `ConvTranspose`, `MaxPool`, `AveragePool`
-# and `Pad` actually compute -- so they are the portable core of the op table
-# and they are gated against CPython.
-#
-# why they are integers and not tensors, which is the decision that made this
-# stage possible: `_resolve_pool_pads(x, ...)` reads `x.shape` (:417) and
-# NOTHING ELSE off `x`. Its output is a padding tuple. So the port takes the
-# spatial shape as a `List<&2, U32>` and nothing about it is a weakening.
-#
-# WHY `H.I64` AND NOT `U32`, which is the trap: `pads` can be NEGATIVE.
-# `(o-1)*s + k - i` (:420) is `k - i` whenever the stride exceeds the input
-# size, and MEASURED with shape `(1,3,8,8)`, `k=(3,3)`, `s=(8,8)`: `o` is 1,
-# so the pad is `3 - 8 = -5`. Python's `//` FLOORS, and the floor of a negative
-# is not `U32.div`. That is why `_auto_pad` runs on `H.I64` and why the file
-# carries its own `onx_halve`.
-# `AUTO_PAD_OPTIONS = Literal["NOTSET", "SAME_UPPER", "SAME_LOWER", "VALID"]`
-# -- :489. A `Data` sum rather than a string, because every arm of both helpers
-# is a comparison against one of the four and a `match` on a `Data` value is
-# exhaustive by the compiler, while a `String` match is not (bend2-constraints'
-# `upat` rule 1: a `match` on a `String` needs a `case _:` and without one the
-# error is a PARSE error naming an SCon).
 type Ap is Data:
   ApNotset{}
   ApSameUpper{}
@@ -1402,28 +898,6 @@ def Ap.isupper(a: Ap) -> Bool:
     case ApSameUpper{}: True{}
     case _: False{}
 
-# `floor(x / 2)` for a two's complement 64-bit word. `U32.shrn` is LOGICAL
-# (bend2-constraints §2), so the sign has to be put back into bit 31 of the
-# high word, and only when the low word's bit 0 was set -- which is the standard
-# identity `lo' = (lo >> 1) | ((lo & 1) << 31)`.
-# `floor(x/2)` is `(x >> 1) ARITHMETICALLY` on the SIXTY-FOUR-BIT word, and
-# `U32.shrn` is LOGICAL (bend2-constraints §2), so the two words each have to be
-# reassembled by hand. The correct identities, from "bit i of the result is bit
-# i+1 of x":
-#     lo' = (lo >>> 1) | ((hi & 1) << 31)      # UNCONDITIONAL -- a bit shuffle
-#     hi' = (hi >>> 1) | (sign ? 1<<31 : 0)    # the only SIGN extension
-# THREE bugs got this file, all caught by the gate, and the third is the one
-# worth writing down:
-#      `-2147483647` (`onnx_ap_su33`, where CPython says `[1,1,2,2]`).
-#   2. the low WORD's fill was taken from the low WORD's own bit 0 instead of
-#      from `hi & 1`, so `floor(-2/2)` answered `0x7FFFFFFF:0xFFFFFFFF`.
-#   3. ... and the HIGH word's fill was taken from the LOW word's bit 0, so the
-#      same value came out `0xFFFFFFFF:0x7FFFFFFF`. `-5` (`lo & 1 == 1`) answers
-#      CORRECTLY under all three, which is why only the EVEN negative exposed
-#      them: `onnx_ap_su_neg2` is the row that saw it, where CPython says
-#      `[-1, 0, -1, 1]`.
-# the sign is a `Bool` parameter and not a call because a `match` may not
-# scrutinise a call (bend2-constraints rule 2), and `H.i64_is_neg` is a call.
 def onx_halve_lo(+x: H.I64) -> U32:
   U32.or(U32.shrn(H.lo32(x), 1n), U32.shln(U32.and(H.hi32(x), 1), 31n))
 
@@ -1437,24 +911,6 @@ def onx_halve.of(+neg: Bool, +x: H.I64) -> H.I64:
 
 def onx_halve(+x: H.I64) -> H.I64: onx_halve.of(H.i64_is_neg(x), x)
 
-# A CORRECT 64-BIT SUBTRACTION, carried here because `helpers.bend`'s is WRONG.
-# MEASURED on `H.i64_sub` (helpers.bend:1692-1694), against CPython:
-#     case            CPython          H.i64_sub
-#     5 - 7           4294967295:4294967294   0:4294967294      <- no borrow
-#     1 - (-1)        0:2             1:2                <- no borrow
-#     -5 - 3          4294967295:4294967288   4294967295:4294967288   (ok)
-# `i64_of_hi_lo(sub(hi32(a), hi32(b)), sub(lo32(a), lo32(b)))` subtracts the two
-# words INDEPENDENTLY and the borrow out of the low word is DISCARDED, so the
-# answer is right only when the low words do not borrow. `H.i64_add` (helpers.bend
-# :1238-1240) has the same defect with the carry: `(-1) + (-1)` answers
-# `4294967294:4294967294` where CPython says `4294967295:4294967294`.
-# `helpers.bend` is READ-ONLY to this unit, so the repair is local and the two
-# owner lines are named here and in the report. `H.i64_cmp` IS correct -- it
-# compares the signs first -- so only the arithmetic is affected.
-#
-# THE BORROW, which is the whole of the difference:
-#     hi' = hi(a) - hi(b) - (1 if lo(a) < lo(b) else 0)
-#     lo' = lo(a) - lo(b)                       (U32's wrap is the mod-2^32 part)
 def onx_isub.borrow(lt: Bool) -> U32:
   Bool.pick(U32, lt, 1, 0)
 
@@ -1465,18 +921,11 @@ def onx_isub.of(lt: Bool, +a: H.I64, +b: H.I64) -> H.I64:
 def onx_isub(+a: H.I64, +b: H.I64) -> H.I64:
   onx_isub.of(U32.is_lt(H.lo32(a), H.lo32(b)), a, b)
 
-# `onx_i64s` is the ONE place the port converts. Every pad in `onnx.py` is a
-# Python int and the negative ones exist, so `_onnx_pads_to_tiny_pads` takes
-# `H.I64` throughout and the `U32` callers widen first. One function rather than
-# two spellings of the same walk.
 def onx_i64s.go(xs: List<&2, U32>, acc: List<&2, H.I64>) -> List<&2, H.I64>:
   List.foldl(~&2, ~U32, ~List<&2, H.I64>, (a: List<&2, H.I64>) => (x: U32) => List.append(&2, H.I64, a, [H.i64_of_i32(x)]), xs, acc)
 
 def onx_i64s(xs: List<&2, U32>) -> List<&2, H.I64>: onx_i64s.go(xs, Nil{})
 
-# A PAIR IS A `Type`, so it cannot be a list element and cannot be spelled
-# `(A, B)` here -- bend2-constraints' `movement` rule 1 -- so the two halves are a
-# two-field `Data` record, the tree's own answer (`Marg`, `Flags`, `Step`).
 type Hal is Data:   # NOT `Pair` -- that is a Base constructor, rule 24's family
   Hal{a: List<&2, H.I64>, b: List<&2, H.I64>}
 
@@ -1488,11 +937,6 @@ def Hal.b(p: Hal) -> List<&2, H.I64>:
   match p:
     case Hal{a, b}: b
 
-# TWO LISTS IN ONE WALK. `Tl` is the head of the second list carried as a value,
-# because a `match` on two LIST scrutinees is unavailable (bend2-constraints'
-# `schedule` rule A: a `match` nested inside a `case h <> t:` LIST arm is
-# REFUSED, for a `Bool`, a `U32` and a `List` scrutinee alike) and because
-# `List.get` answers a `Maybe`, which would then need a `.of` split at every read.
 type Tl is Data:
   Tl{hd: H.I64, tl: List<&2, H.I64>}
   Tn{}
@@ -1522,9 +966,6 @@ def onx_zip.go(a: List<&2, H.I64>, +b: Tl, +acc: List<&2, H.I64>) -> List<&2, H.
 def onx_zip(a: List<&2, H.I64>, b: List<&2, H.I64>) -> List<&2, H.I64>:
   onx_zip.go(a, Tl.of(b), Nil{})
 
-# `split at n`, which `onx_p2t` needs. `List.take(xs, 0n)` is `Nil{}` -- the
-# recorded trap in bend2-constraints' `mixin/movement` rule 6 -- and for `n == 0`
-# both halves must be empty, which is the `Hal{Nil{}, pads}` arm below.
 def onx_half.n(+n: U32, +xs: List<&2, H.I64>) -> Hal:
   Hal{List.take(&2, H.I64, xs, U32.to_nat(n)),
     List.take(&2, H.I64, List.drop(&2, H.I64, xs, U32.to_nat(n)), U32.to_nat(n))}
@@ -1532,70 +973,14 @@ def onx_half.n(+n: U32, +xs: List<&2, H.I64>) -> Hal:
 def onx_half(+n: U32, +xs: List<&2, H.I64>) -> Hal:
   Bool.pick(Hal, U32.is_zero(n), Hal{Nil{}, xs}, onx_half.n(n, xs))
 
-# `_onnx_pads_to_tiny_pads` -- :401-404.
-#   n = len(pads) // 2
-#   return tuple(x for i in range(n-1, -1, -1) for x in (pads[i], pads[i+n]))
-#
 # onnx.py:401 -- "(padding_top, padding_left, ..., padding_bottom, padding_right,
-# ...) -> (padding_left, padding_right, padding_top, padding_bottom, ...)". THE
-# TRANSPOSE IS THE WHOLE FUNCTION, and it is a TRANSPOSE OF A 2 x n MATRIX:
-# ONNX lists the pads BEGIN-first (top, left, ..., bottom, right) and tinygrad
-# lists them END-first (left, right, top, bottom). So the ONNX tuple is read
-# DOWNWARD for the first half and the second half is read UPWARD, and the
-# result interleaves them. The port's `onx_half` splits the tuple at `n` and
-# `onx_p2t` zips the two reversed halves -- and the reversal of BOTH halves is
-# what makes it a transpose rather than a rotation.
-#
-# `for i in range(n-1, -1, -1) for x in (pads[i], pads[i+n])` walks BOTH indices
-# downwards together, so it is `zip(reversed(first), reversed(second))` where
-# `first`/`second` are the two halves -- TWO reversals, not one. The
-# "reverse the whole list then zip" reading is a DIFFERENT function, and the
-# fixture below is what separates them.
-#
-# MEASURED, and the fixture that shows why this needs a row of its own:
-# `p2t((1,2,3,4)) == (2,4,1,3)` and `p2t((1,1,1,1,1,1)) == (1,1,1,1,1,1)`. The
-# second is a CONSTANT input, where the rearrangement is INVISIBLE, so a fixture
-# built from a constant pads tuple would pass with the halves in the wrong order.
-# `p2t((1,)) == ()` is the `n == 0` arm and it is a real answer.
-# BOTH HALVES ARE REVERSED, and getting that wrong was a real bug this gate
-# caught: reversing only the first half gives `(0,0,0,0,0,5)` where CPython gives
-# `(0,5,0,0,0,0)` for the input `(0,0,0,0,0,5)`. The reading is
-# `zip(reversed(first), reversed(second))`, because `for i in range(n-1, -1, -1)`
-# walks BOTH indices downwards at once -- `pads[i]` and `pads[i+n]`.
 def onx_p2t.of(+hs: Hal) -> List<&2, H.I64>:
   onx_zip(List.reverse(&2, H.I64, Hal.a(hs)), List.reverse(&2, H.I64, Hal.b(hs)))
 
 def onx_p2t(+pads: List<&2, H.I64>) -> List<&2, H.I64>:
   onx_p2t.of(onx_half(U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2), pads))
 
-# `_auto_pad` -- :410-413.
-#   first = [p//2 for p in pads] if auto_pad == "SAME_UPPER" else [p - p//2 for p in pads]
-#   return first + [p - f for p, f in zip(pads, first)]
-#
 # onnx.py:410 -- "(padding_height, padding_width) -> (padding_top, padding_left,
-# padding_bottom, padding_right)". THE INPUT IS A SPATIAL PER-AXIS TOTAL and the
-# output is the four pads in tinygrad's order. So `_auto_pad` answers "how much
-# padding does this axis need" -- a TOTAL -- and the four-part answer is
-# DERIVED: the total is split between the two ends of the axis.
-#
-# onnx.py:412 -- the split is `p//2` for SAME_UPPER and `p - p//2` for
-# SAME_LOWER, and the SECOND half of the answer is `p - f`, so the two ends
-# ALWAYS SUM TO THE TOTAL. So the choice between SAME_UPPER and SAME_LOWER is
-# only about which end gets the ODD PIXEL: `p//2` goes up (before) and
-# `p - p//2` goes down (after) for SAME_UPPER, and the other way round for
-# SAME_LOWER. For an even `p` the two are IDENTICAL, which is why a fixture with
-# an even total cannot tell the arms apart -- the port's `onx_ap_odd2` row uses
-# `(0, 1)` and the `onx_ap_su5`/`onx_ap_sl5` rows use `(5,)`.
-# The FLOOR DIVISION IS PYTHON'S, and it is a FLOOR and not a truncation: `-5 // 2`
-# is `-3`, not `-2`. The port's `onx_i64s`/`H.I64` arithmetic has to keep that.
-#
-# The two arms differ ONLY in `first`, and the reversal is one subtraction, so
-# the arm is a `Bool` parameter (`up: Bool`) rather than the whole `Ap`: the `Ap`
-# is read once, at the call site in `onx_pool_pads`, which is where Python reads
-# it too. `Ap.nm` exists for the gate row that prints the four spellings.
-#
-# `((3,3), SAME_UPPER) -> [1,1,2,2]` and `((3,3), SAME_LOWER) ->
-# [2,2,1,1]`. SAME_LOWER is the `[p - p//2]` arm, so `first` is the LARGER half.
 
 def onx_auto_pad.first.go(+pads: List<&2, H.I64>, +up: Bool, acc: List<&2, H.I64>) -> List<&2, H.I64>:
   match pads:
@@ -1618,31 +1003,11 @@ def onx_auto_pad.cat(+pads: List<&2, H.I64>, +up: Bool, +first: List<&2, H.I64>)
 def onx_auto_pad(+pads: List<&2, H.I64>, +up: Bool) -> List<&2, H.I64>:
   onx_auto_pad.cat(pads, up, onx_auto_pad.first.go(pads, up, Nil{}))
 
-# `_resolve_pool_pads` -- :415-420.
-#   if auto_pad == "VALID": return [0]*(len(k_)*2)
-#   i_ = x.shape[-len(k_):]
-#   if auto_pad == "NOTSET": return _onnx_pads_to_tiny_pads(p_ if len(p_)==len(k_)*2 else p_*2)
-#   o_ = [((i - 1) // s + 1) for i,s in zip(i_, s_)]
-#   return _onnx_pads_to_tiny_pads(_auto_pad([(o-1)*s+k-i for o,i,k,s in zip(o_, i_, k_, s_)], auto_pad))
-#
-# three facts the port has to keep and NONE is obvious from the signature:
-#   1. `i_` is `x.shape[-len(k_):]` -- the SPATIAL tail, not the whole shape. The
-#      port takes it already sliced, which is the one place this def's signature
-#      differs from Python's and the comment says so.
-#   2. `s_`, `d_` and `p_` arrive through `make_tuple(x, len(k_)*2)`
 #      (onnx.py:417; `make_tuple` is tinygrad/helpers.py:51), so
-#      they are `len(k_)*2`-long for a SCALAR argument and AS PASSED for a tuple.
-#      `d_` is bound and NEVER USED (onnx.py:417-420) -- a genuine dead binding in
-#      tinygrad, and the port does not carry it.
-#   3. `p_ * 2` is Python tuple REPETITION, i.e. concatenation, not a numeric
-#      doubling. It is the `NOTSET` arm's way of reading a HALF-length pads list.
 
 def onx_pool_valid(+k_: List<&2, U32>) -> List<&2, H.I64>:
   List.replicate(H.I64, U32.to_nat(U32.mul(U32.from_nat(List.length(&2, U32, k_)), 2)), H.i64_of_i32(0))
 
-# `len(p_) == len(k_)*2` -- :498. `make_tuple` has already made a SCALAR pads
-# argument long enough, so this is the test that distinguishes a HALF-length pads
-# LIST from a full one.
 def onx_p2t_full(+p_: List<&2, U32>, +k_: List<&2, U32>) -> Bool:
   U32.is_eq(U32.from_nat(List.length(&2, U32, p_)), U32.mul(U32.from_nat(List.length(&2, U32, k_)), 2))
 
@@ -1651,11 +1016,6 @@ def onx_rep2(+p_: List<&2, U32>) -> List<&2, U32>: List.append(&2, U32, p_, p_)
 def onx_pool_notset(+p_: List<&2, U32>, +k_: List<&2, U32>) -> List<&2, H.I64>:
   onx_p2t(onx_i64s(Bool.pick(List<&2, U32>, onx_p2t_full(p_, k_), p_, onx_rep2(p_))))
 
-# `o_ = [((i-1)//s+1)]` then `[(o-1)*s+k-i]` -- :499-500, as ONE walk. `i-1`
-# is a `U32` subtraction of a spatial size, which is >= 1 in any real model, and
-# `(i-1)//s` is non-negative so `U32.div`'s truncation IS Python's floor. The
-# subtraction `... - i` is the only signed step and it is where `H.I64` earns its
-# keep.
 def onx_pool_total.go(+is_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, acc: List<&2, H.I64>) -> List<&2, H.I64>:
   match is_:
     case Nil{}: acc
@@ -1675,8 +1035,6 @@ def onx_pool_total(+is_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>) 
 def onx_pool_same(+is_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, a: Ap) -> List<&2, H.I64>:
   onx_p2t(onx_auto_pad(onx_pool_total(is_, k_, s_), Ap.isupper(a)))
 
-# the three arms as three Bool PARAMETERS, which is the shape the whole file uses
-# for every choice on a computed value.
 def onx_pool_pads(valid: Bool, notset: Bool, +is_: List<&2, U32>, +p_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, a: Ap) -> List<&2, H.I64>:
   Bool.pick(List<&2, H.I64>, valid, onx_pool_valid(k_),
     Bool.pick(List<&2, H.I64>, notset, onx_pool_notset(p_, k_),
@@ -1685,12 +1043,6 @@ def onx_pool_pads(valid: Bool, notset: Bool, +is_: List<&2, U32>, +p_: List<&2, 
 def onx_pool_pads_of(+is_: List<&2, U32>, +p_: List<&2, U32>, +k_: List<&2, U32>, +s_: List<&2, U32>, +a: Ap) -> List<&2, H.I64>:
   onx_pool_pads(Ap.isvalid(a), Ap.isnotset(a), is_, p_, k_, s_, a)
 
-# `_axes` -- :479. `axes or ([] if noop_with_empty_axes else None)`, so it has
-# THREE answers and the port needs a `Bool` beside the list, because a `Data`
-# record cannot hold a `Maybe` (bend2-constraints rule 15) and `None` and `[]`
-# mean DIFFERENT things to `data.max(axis=...)`.
-# MEASURED: `axes(None,0) is None`, `axes(None,1) == []`, `axes([],0) is None`,
-# `axes([1],0) == [1]`. So the falsy test is on the LIST, not on the argument.
 
 type Axes is Data:
   Axes{none: Bool, xs: List<&2, U32>}
@@ -1706,18 +1058,10 @@ def Axes.x(a: Axes) -> List<&2, U32>:
 def onx_axes(+xs: List<&2, U32>, noop: Bool) -> Axes:
   Bool.pick(Axes, List.is_empty(&2, U32, xs), Axes{Bool.not(noop), Nil{}}, Axes{False{}, xs})
 
-# STAGE 2 GATE. Every row here is diffed against CPython's own
-# `_onnx_pads_to_tiny_pads` / `_auto_pad` / `_resolve_pool_pads` / `_axes`,
-# reached by `exec`-ing `get_onnx_ops`'s body with its final `return {...}`
-# replaced -- so the oracle is tinygrad's CODE and not a second transcription.
 
 def onx_i64s_str.go(xs: List<&2, H.I64>, acc: List<&2, String>) -> List<&2, String>:
   List.foldl(~&2, ~H.I64, ~List<&2, String>, (a: List<&2, String>) => (x: H.I64) => List.append(&2, String, a, [H.i64_text(x)]), xs, acc)
 
-# `H.i64_text` is `hi:lo`, which is a DIFFERENT spelling from Python's decimal and
-# is what makes a negative pad legible: Python says `-5` and Bend says
-# `4294967295:4294967291`. The oracle prints the same pair, so the diff is still
-# exact and the row does not ask a reader to do mental arithmetic.
 def onx_i64s_str(xs: List<&2, H.I64>) -> String: String.join(onx_i64s_str.go(xs, Nil{}), ",")
 
 def onx_ap_tbl() -> String:
@@ -1733,11 +1077,6 @@ def onx_ver_tbl.go(vs: List<&2, Ver>, acc: List<&2, String>) -> List<&2, String>
 
 def onx_ver_tbl() -> String: String.join(onx_ver_tbl.go(onnx_ops_ver(), Nil{}), "|")
 
-# `_select_op` -- :335-343. Twenty-three cases covering all three arms and BOTH
-# Python raises: unknown op, eligible-empty (Dropout before 6, Softmax in the MS
-# domain, Contiguous in the wrong domain), the `max` pick (12 -> softmax_1,
-# 13 -> softmax_13, 20 -> softmax_13) and the plain-function arm (Conv is the same
-# body at every opset, and `Contiguous` ignores the opset entirely).
 def onx_sel_str.of(m: Maybe<&1, String>) -> String:
   match m:
     case Some{s}: s
@@ -1779,10 +1118,6 @@ def onx_ops_rows() -> IO(Unit):
 def onx_pool_pads_str(is_: List<&2, U32>, p_: List<&2, U32>, k_: List<&2, U32>, s_: List<&2, U32>, a: Ap) -> String:
   onx_i64s_str(onx_pool_pads_of(is_, p_, k_, s_, a))
 
-# `p2t` -- :401-404. Nine fixtures: the 4-pad swap, the 6-pad version, the
-# CONSTANT 6-pad (where the swap is invisible and a wrong order would pass), the
-# `n == 0` arm on a ONE-element list and on the empty list, a NEGATIVE pad so the
-# `H.I64` widening is exercised, the all-zero case, an 8-pad, and an ODD length.
 def onx_p2t_rows() -> IO(Unit):
   do IO<Unit>:
     _ : Unit <- IO.print(String.concat(["onnx_p2t_4=", onx_i64s_str(onx_p2t(onx_i64s([1, 2, 3, 4])))]))
@@ -1796,11 +1131,6 @@ def onx_p2t_rows() -> IO(Unit):
     _ : Unit <- IO.print(String.concat(["onnx_p2t_odd=", onx_i64s_str(onx_p2t(onx_i64s([1, 2, 3])))]))
     onx_row("onnx_p2t_rows", True{})
 
-# `_auto_pad` -- :410-413. Both arms on the same fixture, the ODD total `(5,)`,
-# the three-element case, and NEGATIVES -- because `p // 2` on a negative is where
-# a truncating division and a flooring division disagree, and this file's
-# `onx_halve` exists for exactly that. MEASURED in CPython:
-# `_auto_pad((-5,), SAME_UPPER) == [-3, -2]`, and `-5 // 2` is `-3`, not `-2`.
 
 def onx_ap_rows() -> IO(Unit):
   do IO<Unit>:
@@ -1818,12 +1148,6 @@ def onx_ap_rows() -> IO(Unit):
     _ : Unit <- IO.print(String.concat(["onnx_ap_odd2=", onx_i64s_str(onx_auto_pad(onx_i64s([0, 1]), True{}))]))
     onx_row("onnx_ap_rows", True{})
 
-# `_resolve_pool_pads` -- :415-420. Seventeen fixtures, one per arm and per edge:
-# the `make_tuple` scalar expansion (`p_` of length 1), a FULL pads list, a HALF
-# pads list (the `p_*2` repetition), VALID, SAME_UPPER/LOWER at stride 1 and 2,
-# a kernel of 5, a stride of 3 (odd output size), the one-dimensional case, the
-# three-dimensional case, a 1x1 kernel, and the STRIDE-EXCEEDS-INPUT case whose
-# pad is NEGATIVE.
 
 def onx_pool_rows() -> IO(Unit):
   do IO<Unit>:
@@ -1848,7 +1172,6 @@ def onx_pool_rows() -> IO(Unit):
 
 def onx_axes_str(a: Axes) -> String: Bool.show(Axes.n(a))
 
-# `_axes` -- :479, all four measured cases plus the list echo.
 def onx_axes_rows() -> IO(Unit):
   do IO<Unit>:
     _ : Unit <- IO.print(String.concat(["onnx_axes_a=", onx_axes_str(onx_axes(Nil{}, False{})), "/", onx_u32s(Axes.x(onx_axes(Nil{}, False{})))]))
@@ -1857,4 +1180,3 @@ def onx_axes_rows() -> IO(Unit):
     _ : Unit <- IO.print(String.concat(["onnx_axes_d=", onx_axes_str(onx_axes([0, 2], True{})), "/", onx_u32s(Axes.x(onx_axes([0, 2], True{})))]))
     onx_row("onnx_axes_rows", True{})
 
-# THE TABLE IS IN `.agents/slop/tables/nn-onnx-1931.rows` -- the walls, one `TODO(p3)` per python line group. No prose pretending to be

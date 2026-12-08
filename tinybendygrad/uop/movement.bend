@@ -1,9 +1,3 @@
-# movement.bend -- tinygrad/uop/movement.py. `mop_cleanup`: the pattern matchers
-# # TODO: pm_mops from rangeify belongs here. this is all pattern matchers that
-# A rule here answers a NEW UOP or `None`, not a verdict, so a rewrite carries the
-# `early_reject` IS A NECESSARY CONDITION, not a veto: a rule FIRES when the op set
-# DEFERRED: `mp_0` at rank >= 2 (`UOp.sink(...).simplify()` would reach
-# from the END when `v` is negative, and the port read every index as a `U32`, so a
 
 import Base
 import ./../helpers.bend as H
@@ -38,8 +32,6 @@ def hop_next(h: Hop, r: Hop) -> Hop:
     case Hop{ha, hn} Hop{ra, rn}: Hop{ra, hop_first(hn, rn)}
 
 # `ret is not uop` -- ops.py:1611. The arena KEEPS whatever the rule built and only the
-# ops.py:1610 reads `if (ret:=match(uop, ctx)) is not None and ret is not uop: return ret`,
-# genuinely new node -- which is the inverse of ops.py:1610 AND of the comment above it.
 def hop_self.of(drop: Bool, +r: Hop) -> Hop:
   match drop:
     case True{}: Hop{hop_ar(r), 0}
@@ -155,8 +147,6 @@ def i64_u32.of(b: Bool, lo: U32) -> U32:
 def i64_u32(+x: H.I64) -> U32:
   i64_u32.of(U32.is_zero(H.hi32(x)), H.lo32(x))
 
-# PYTHON'S LIST INDEX, and it is the fix for a MEASURED parity gap. `lst[v]` for a
-# MEASURED 2026-10-30 against CPython at the pin, on `UOp(Ops.INDEX, src=(STACK(3,5,7),
 # `UOp.index` -- `return self.src[new_srcs[0].val]` -- tinygrad/uop/ops.py:561 -- whose
 def mp_py_index.tail(sumneg: Bool, +v: H.I64, +n: H.I64) -> Maybe<&1, U32>:
   match sumneg:
@@ -171,8 +161,6 @@ def mp_py_index.head(cmp: Cmp, +v: H.I64, +n: H.I64) -> Maybe<&1, U32>:
 def mp_py_index.of(neg: Bool, +v: H.I64, +n: H.I64) -> Maybe<&1, U32>:
   match neg:
     case True{}:
-# `n + v` -- the tail. `n >= 0` and `v < 0`, so the sum is `< n`, and it is in range
-# exactly when it is not negative.
       mp_py_index.tail(H.i64_is_neg(H.i64_add(n, v)), v, n)
     case False{}:
       mp_py_index.head(H.i64_cmp(v, n), v, n)
@@ -191,7 +179,6 @@ def const_is(m: Maybe<&2, H.I64>, n: Nat) -> Bool:
     case None{}: False{}
 
 # `UOp.index` -- ops.py:559. Three of these nine rules call it and it belongs in ops.bend
-# the next time that file is edited (`# TODO(p3) ops.py:549  def index`).
 def mp_index.pick(sel: Maybe<&1, U32>, ar: O.Arena, self: U32) -> U32:
   match sel:
     case Some{v}: mp_src(ar, self, v)
@@ -292,7 +279,6 @@ def Marg.n(x: Marg) -> H.I64:
     case Marg{o, n}: n
 
 # `(o + p, n)` -- the whole of `movement.py:8`'s generator. `n` is `s.marg`'s, so the SIZE
-# `List.append(&2, A, r, [x])` puts `x` at the END of `r` (MEASURED, and the reproducer is
 def marg.step(x: Marg, y: Marg, acc: List<&2, Marg>) -> List<&2, Marg>:
   match x y:
     case Marg{xo, xn} Marg{yo, yn}: List.append(&2, Marg, acc, [Marg{H.i64_add(xo, yo), yn}])
@@ -327,15 +313,12 @@ def marg_add(+ar: O.Arena, +x: U32, +s: U32) -> Maybe<&1, List<&2, Marg>>:
               as_shape(ar, mp_src(ar, s, 1)), as_shape(ar, mp_src(ar, s, 2)))
 
 # merge adjacent SHRINKs (movement.py:7-8)
-# element shape is a bare CONST (ops.py:106).
-# TODO(p3) movement.py:7  symbol=mop_cleanup  rank >= 2: `UOp.sink(*usrcs).simplify()` there sees a
 def mp_0.shrink(+ar: O.Arena, +self: U32, +m: Marg) -> Hop:
   +o = O.UOp.const(ar, O.CInt{Marg.o(m)})
   +s = O.UOp.const(O.Found.ar(o), O.CInt{Marg.n(m)})
   mp_hit(O.UOp.new(O.Found.ar(s), O.OpsSHRINK{}, [mp_src0(ar, self), O.Found.i(o), O.Found.i(s)], O.ANone{}, O.TNone{}))
 
 # buildable exactly when `UOp.sink(*usrcs).simplify()` is ops.py:515's EARLY
-# CONST (ops.py:106). A merged margin of length 2 is the `simplify()` that reaches
 def mp_0.of(pat: Bool, m: Maybe<&1, List<&2, Marg>>, +ar: O.Arena, +self: U32) -> Hop:
   match pat m:
     case True{} Some{m <> Nil{}}   : mp_0.shrink(ar, self, m)
@@ -345,7 +328,6 @@ def mp_0(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
   mp_0.of(mp_is(ar, mp_src0(ar, self), O.OpsSHRINK{}), marg_add(ar, self, mp_src0(ar, self)), ar, self)
 
 # merge adjacent RESHAPEs (movement.py:10)
-# movement.py:10 -- this is why the second src is kept verbatim: it is the
 def mp_1.of(pat: Bool, +ar: O.Arena, +self: U32) -> Hop:
   match pat:
     case True{}: mp_replace(O.OpsRESHAPE{}, mp_arg(ar, self), ar, self, [mp_src0(ar, mp_src0(ar, self)), mp_src(ar, self, 1)])
@@ -372,7 +354,6 @@ def mp_perm.go(todo: List<&2, U32>, +p2: List<&2, U32>, acc: List<&2, U32>) -> L
 def mp_perm(p2: List<&2, U32>, xa: List<&2, U32>) -> List<&2, U32>:
   mp_perm.go(xa, p2, Nil{})
 
-# SPENDS A BINDER WHEN IT READS IT -- AND THE PORT's OWN IDiom
 def mp_perm_srcs(ar: O.Arena, perm2: List<&2, U32>, x2: U32) -> List<&2, U32>:
   [x2, O.shape_arg(ar, perm2)]
 
@@ -431,7 +412,6 @@ def mp_5(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
           mp_5.each(mp_srcs(ar, self), ar, 0n), tb, ar, self)
 
 # const INDEX into STACK is src (movement.py:21-22)
-# `i.val` reads from the END. MEASURED 2026-10-30: upstream's rule 6 answers `CONST 7`
 def mp_stack_src.of(k: Maybe<&1, U32>, ar: O.Arena, stk: U32) -> Maybe<&1, U32>:
   match k:
     case Some{v}: Some{mp_src(ar, stk, v)}
@@ -468,7 +448,6 @@ def mp_7(+tb: F.Table, +ar: O.Arena, +self: U32) -> Hop:
           shp_each(tb, ar, mp_src_from(ar, mp_src0(ar, self), 1)), tb, ar, self)
 
 # INDEX ON SHAPED INDEX IS STILL SPECIALIZED. movement.py:25 -- upstream marks
-# INDEX on shaped INDEX (TODO: this can be more generic) -- movement.py:27-28
 def mp_8.node(+ar: O.Arena, +self: U32) -> Hop:
   +inner = mp_index(ar, mp_src(ar, mp_src0(ar, self), 1), mp_src_from(ar, self, 1))
   mp_hit(O.UOp.new(hop_ar(inner), O.OpsINDEX{}, [mp_src(ar, mp_src0(ar, self), 0), hop_ix(inner)], O.ANone{}, O.TNone{}))
@@ -516,17 +495,12 @@ def mp_try(+tb: F.Table, +ar: O.Arena, +self: U32, +ler: List<&2, O.Op>, +e: O.P
   mp_try.go(Bool.and(O.pm_claimed(O.PMEntry.ops(e), ar, self), mp_early(ar, self, O.PMEntry.rej(e))),
            O.PMEntry.tag(e), tb, ar, self)
 
-# THE MEASURED MUTATION TABLE. Fifteen textual edits, one at a time, each re-checked
-# (0) M7'S ROW IS `shrink2_marg` AND NOT `shrink1_marg`, which reads 31 either way, and the
-#     `x` at the END of `r` is MEASURED, reproducer `.agents/slop/notes/probe-append.bend`.
-#     only other reading of `issubset`. Those are DIFFERENT functions in general and the
 def mp_scan(rs: List<&2, O.PMEntry>, +tb: F.Table, +ler: List<&2, O.Op>, +self: U32, +h: Hop) -> Hop:
   match rs:
     case Nil{}: h
     case e <> t: mp_scan(t, tb, ler, self, hop_next(h, mp_try(tb, hop_ar(h), self, ler, e)))
 
 # THE TABLE: `movement.py:5-29`, nine entries in Python's order. `tag` names the def, `ops`
-# is the pdict key and `rej` is ops.py:1477's set over the pattern's OWN SRCS.
 def mop_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsSHRINK{}],  [O.OpsSHRINK{}]},   # movement.py:7   x.f(SHRINK, s)
    O.PMEntry{1, [O.OpsRESHAPE{}], [O.OpsRESHAPE{}]},  # movement.py:10  x(RESHAPE(x2), _)

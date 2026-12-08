@@ -1,10 +1,4 @@
-# weak.bend -- tinygrad/uop/weak.py: the four `PatternMatcher` tables that commit
-# TWO DEPENDENCIES, measured. `dtype.bend` is unreachable to any importer (it prints a
 # `UOp._min_max` (ops.py:1104-1158) IS LANDED, and the reader that joins it to
-# SO the nine markers below that say "`commit_dtype` IS missing" ARE out of date, and the
-# AND THE FIVE READERS BELOW -- `wk_eval_int` / `wk_eval_float` / `wk_eval_bool` /
-# WHAT THE GATE HAS TO CONTAIN, because the obvious fixture proves nothing: a PARAM whose
-# THE SECOND WALL is `DType.const` (tinygrad/dtype.py:79-84) for
 
 import Base
 import ./../LAWS/spec.bend as S
@@ -49,8 +43,6 @@ def weak_dtype.cls(+cls: S.Cls, dt: S.Dt) -> S.Dt:
 def weak_dtype(+d: S.Dt) -> S.Dt:
   weak_dtype.cls(S.Dt.cls(d), d)
 
-# The four dtypes whose `truncate` entry is the C-effect seam, matched on the record so no
-# `nm` string is compared.
 def wk_sealed(d: S.Dt) -> Bool:
   match d:
     case S.Dt{12, 16, S.CFloat{}, _}: True{}    # float16
@@ -78,8 +70,6 @@ def wk_eq_dt.go(p: Bool, b: Bool, +x: S.Dt, +y: S.Dt) -> Bool:
   match x:
     case S.Dt{pri, bits, cls, nm}: wk_eq_dt.nm(Bool.and(p, b), wk_eq_cls(cls), nm, y)
 
-# dtype.py's `DType.__eq__` is the dataclass tuple `(priority, bitsize, name, fmt)` and
-# `fmt` is derivable from the class, so `(pri, bits, cls, nm)` is the same value.
 def wk_eq_dt(+x: S.Dt, +y: S.Dt) -> Bool:
   wk_eq_dt.go(U32.is_eq(S.Dt.pri(x), S.Dt.pri(y)), U32.is_eq(S.Dt.bits(x), S.Dt.bits(y)), x, y)
 
@@ -88,7 +78,6 @@ def wk_dt(+fx: F.Folded, i: U32) -> S.Dt:
   Maybe.default(&2, S.Dt, F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), i), S.void())
 
 # `commit_dtype` (dtype.py:16) -- `commit_int(self._uop.vmin, self._uop.vmax, default_int)
-# MEASURED, the edge this file adds -- `weak.bend -> mixin/dtype.bend` -- closes NO cycle:
 def wk_bnd_i64.of(b: F.Bnd) -> Maybe<&1, H.I64>:
   match b:
     case F.BndInt{neg, mag}: Some{H.i64_neg(neg, mag)}
@@ -121,8 +110,6 @@ def wk_same_f(lo: Maybe<&1, F32>, hi: Maybe<&1, F32>) -> Bool:
     case Some{a}, Some{b}: F32.is_eq(a, b)
     case _, _: False{}
 
-# THE bounds are re-READ, NEVER held. A `Maybe` holding an I64 by value is LINEAR -- a
-# because the rule is the opposite of the obvious reading of `+`: a def with a
 def wk_eval_int(+fx: F.Folded, +bt: F.BTable, +i: U32) -> Maybe<&1, H.I64>:
   Bool.pick(Maybe<&1, H.I64>,
             Bool.and(D.dt_is_int(wk_dt(fx, i)),
@@ -162,7 +149,6 @@ def wk_is_virtual(+fx: F.Folded, +i: U32) -> Bool:
           D.md_weak(wk_dt(fx, i)))
 
 # `UOp.param` -- ops.py:1229, THE SHAPE-LESS ARM. It lives here rather than in `ops.bend`
-# CPython's `param` is three arms; the other two want `prod(to_max_shape(shape))` plus a
 def wk_param_noshape(+ar: O.Arena, slot: U32, +dt: S.Dt, vmm: Maybe<&2, O.PyRange>) -> Maybe<&1, O.Found>:
   Bool.pick(Maybe<&1, O.Found>, Bool.not(D.md_weak(dt)),            Some{O.UOp.new.param(ar, O.OpsPARAM{}, None{}, O.AParam{O.ParamArg{slot, dt, vmm, None{}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}}, O.TNone{})},            None{})
 
@@ -206,7 +192,6 @@ def wk_dt_list(+fx: F.Folded, ss: List<&2, U32>) -> List<&2, S.Dt>:
   wk_dt_list.go(fx, ss, Nil{})
 
 # promo_dtype -- ops.py:120, which the port hoisted into `fold.bend`.
-# AGAINST UPSTREAM's `promo_dtype` INSTEAD OF THE PORT's.
 def wk_meet(+fx: F.Folded, ss: List<&2, U32>) -> S.Dt:
   F.promo_dtype(wk_dt_list(fx, ss))
 
@@ -262,7 +247,6 @@ def wk_derived(+fx: F.Folded, +i: U32) -> F.Derived:
     Maybe.default(&1, U32, F.fold.unbase(F.Folded.ar(fx), F.Folded.t(fx), i), 0),
     Maybe.default(&1, U32, F.fold.sbase(F.Folded.ar(fx), F.Folded.t(fx), i), 0),
 # `DType.const` -- dtype.py:79-84.
-# term collapsed to 0 and the answer became `U32.to_f32(lo)` alone. MEASURED: -1 and -2 BOTH
     wk_ended_of(F.fold.ended(F.Folded.ar(fx), F.Folded.t(fx), i))}
 
 def wk_deriveds.go(+fx: F.Folded, ss: List<&2, U32>, acc: List<&2, F.Derived>) -> List<&2, F.Derived>:
@@ -425,11 +409,6 @@ def wk_ccast(+fx: F.Folded, +self: U32, +dt: S.Dt) -> O.Found:
   wk_ccast.of(O.eq_op(O.Arena.op(F.Folded.ar(fx), self), O.OpsCONST{}), fx, self, dt)
 
 # `remint` -- elementwise.py:12.
-# (elementwise.py:29-31), whose weak-CONST arm IS `remint` -- "keep weak CONST weak, might
-# MEASURED, `.venv/bin/python` on `Tensor(UOp(Ops.CONST, arg=4)).isfinite()`: 15 nodes, five
-# this move does not otherwise touch. MEASURED with `grep -rn
-# `gates/ew-explog-gate.py:37`'s `ew_const_bare` is prose.
-# ops.py:637 says it: ".cast folds away at exactly the dtypes a CONST derives
 def wk_remint.folds(dt: S.Dt) -> Bool:
   match dt:
     case S.Dt{pri, bits, S.CWeakInt{}, nm}: True{}
@@ -447,8 +426,6 @@ def wk_remint.cast(+ar: O.Arena, u: U32, +dt: S.Dt) -> O.Found:
   v = wk_const_of(wk_dt_const(dt, wk_ccast.val(ar, u)))
   wk_remint.mkconst(wk_remint.folds(dt), dt, O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{v}, O.TNone{}))
 
-# `u.src[0]`'s op and that is a DIFFERENT question: merging the two into one predicate is
-# what put a four-deep `replace` chain in `tn_isfinite`'s graph (MEASURED: 18 nodes, four
 def wk_remint.isc(+ar: O.Arena, u: U32) -> Bool:
   O.eq_op(O.Arena.op(ar, u), O.OpsCONST{})
 
@@ -499,7 +476,6 @@ def wk_bare_const(+fx: F.Folded, +s: U32, +dt: S.Dt) -> O.Found:
   O.UOp.const(F.Folded.ar(fx), wk_const_of(wk_dt_const(dt, wk_ccast.val(F.Folded.ar(fx), s))))
 
 # commit_srcs_at -- weak.py:16-20.
-# THE ROOT RE-DERIVES. weak.py:18 -- a shift's dtype is its lhs's dtype, so
 
 def commit_srcs_at.bare(isbare: Bool, w: Walk, +s: U32, +fx: F.Folded, +dt: S.Dt) -> Walk:
   match isbare:
@@ -543,8 +519,6 @@ def commit_srcs_at(+fx: F.Folded, +self: U32, +dt: S.Dt) -> Maybe<&2, O.Found>:
   commit_srcs_at.ans(derived_dtypes(fx, self, wk_srcs(fx, self)), fx, self, wk_srcs(fx, self), dt)
 
 # commit_weak_srcs -- weak.py:22-24.
-# The meet is `promo_dtype(src)` verbatim (ops.py:120 is `least_upper_dtype` over the
-# operand dtypes), so `wk_meet` is dtype.py:193 through `fold.bend`.
 
 def commit_weak_srcs.bad(+fx: F.Folded, +ss: List<&2, U32>) -> Bool:
   Bool.or(Bool.not(wk_any_weak(fx, ss)), dt_weak(wk_meet(fx, ss)))
@@ -598,7 +572,6 @@ def uncast_const_fx(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
   uncast_const(uncast_const.walk(fx, wk_srcs(fx, self)), fx, self, wk_srcs(fx, self))
 
 # commit_weak_consts -- weak.py:7-8. The FIRST def in weak.py, and the only one whose
-# caller (`cast_consts`, weak.py:94) is behind `_min_max`, so it has no caller in this
 
 type ODt is Data:
   ODt{od_some: Bool, od_dt: S.Dt}
@@ -632,8 +605,6 @@ def commit_weak_consts.go(ss: List<&2, U32>, w: Walk, +fx: F.Folded, +dt: S.Dt) 
     case Nil{}: w
     case s <> t: commit_weak_consts.go(t, commit_weak_consts.on(w, fx, s, dt), fx, dt)
 
-# `u if dt is None else u.replace(src=...)`. The branch is on `dt is None` and the WALK IS
-# Python returns a UOp on BOTH arms, and `u` is the node itself when `dt is None`, so the
 def commit_weak_consts.walked(some: Bool, dt: ODt, +fx: F.Folded, +self: U32, +ss: List<&2, U32>) -> O.Found:
   match some:
     case True{}: replace_walk(commit_weak_consts.go(ss, walk_seed(F.Folded.ar(fx)), fx, ODt.dt(dt)), fx, self)
@@ -644,8 +615,6 @@ def commit_weak_consts.walked(some: Bool, dt: ODt, +fx: F.Folded, +self: U32, +s
 def wk_store_cast.bad.of(sealed: Bool, isconst: Bool) -> Bool:
   Bool.and(sealed, isconst)
 
-# `ccast` on src[1] reaches `dt.const` only when src[1] IS a CONST; otherwise it is `cast`,
-# which `wk_blocked` does not gate. `dt` is src[0]'s dtype.
 def wk_store_cast.bad(+fx: F.Folded, +self: U32) -> Bool:
   wk_store_cast.bad.of(wk_sealed(wk_dt(fx, wk_src0(fx, self))), wk_op_is(fx, wk_src1(fx, self), O.OpsCONST{}))
 
@@ -658,12 +627,9 @@ def wk_store_cast.hit(bad: Bool, +hit: O.Found, +fx: F.Folded, +self: U32, +dt: 
     case True{}: None{}
     case False{}: Some{replace_in(O.Found.ar(hit), self, wk_store_cast.srcs(fx, self, dt, O.Found.i(hit)))}
 
-# `(u.src[0], u.src[1].ccast(u.src[0].dtype), *u.src[2:])`, interned in the arena `wk_ccast`
-# grew and not in the fold's own.
 def wk_store_cast.ans(bad: Bool, +fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
   wk_store_cast.hit(bad, wk_ccast(fx, wk_src1(fx, self), wk_dt(fx, wk_src0(fx, self))),
 # `early_reject`, which ops.py:1609 reads as `if not rej.issubset(ler): continue` -- a
-# (tinygrad/uop/__init__.py:110).
     fx, self, wk_dt(fx, wk_src0(fx, self)))
 
 def wk_store_cast(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
@@ -682,7 +648,6 @@ def wk_commit_table() -> O.PMEntrys:
     O.PMEntry{0, OP_BC(),        Nil{}},   # 36  commit_weak_srcs
     O.PMEntry{1, [O.OpsSTORE{}], Nil{}}]}  # 38  the STORE lambda
 # TODO(p3) weak.py:40  pm_commit_weak rule 2 -- (UPat(Ops.CAST, src=(UPat(GroupOp.ALU, dtype=dtypes.weaks,
-# _lower_weak_ops -- weak.py:45, PORTED. It is a MODULE CONSTANT and the only
 def LOWER_OPS() -> List<&2, O.Op>:
   [O.OpsADD{}, O.OpsMUL{}, O.OpsTRUNCDIV{}, O.OpsMAX{}, O.OpsTRUNCMOD{}, O.OpsCMPLT{},
    O.OpsCMPNE{}, O.OpsCMPEQ{}, O.OpsXOR{}, O.OpsSHL{}, O.OpsSHR{}, O.OpsOR{},
@@ -741,14 +706,6 @@ def pm_go(ready: Bool, m: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
     case False{}: None{}
 
 # `pm_cast_const` -- weak.py:89-96. THE RULE THAT COMMITS A BARE CONST KEYED ON ITS CONSUMER,
-# and the one this file was missing. `pm_commit_weak` only touches `GroupOp.Broadcastable`,
-# and a RANGE is not one -- so a RANGE's bound stayed a weak CONST and the renderer, whose
-# loop is `for (... < {ctx[x.src[0]]})`, printed an EMPTY bound. MEASURED before this: 20 KUs,
-# 326 bytes, `for (weakint Lidx0 = 0; Lidx0 < ; Lidx0++)`.
-#
-# `commit_dtype(dtypes.int)` with no bounds is the DEFAULT width (`dtypes.weakint` -> int32,
-# `weakfloat` -> float32), which is what `wk_cdt` answers; a bound-driven width would need
-# `_min_max`, and no weak const in this population has a bound that widens it.
 def wk_cdt.of(c: S.Cls, d: S.Dt) -> S.Dt:
   match c:
     case S.CWeakInt{}  : S.int32()
@@ -793,19 +750,9 @@ def wk_cast_skip(skip: Bool, +fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
 def wk_cast_consts(+fx: F.Folded, +self: U32) -> Maybe<&2, O.Found>:
   wk_cast_skip(Bool.and(wk_op_is(fx, self, O.OpsCAST{}), wk_op_is(fx, wk_src0(fx, self), O.OpsCONST{})), fx, self)
 
-# The table is ONE rule over `GroupOp.All-GroupOp.Defines`. `wk_once` calls the body for
-# every node (a node with no CONST src answers the same node and `wk_norm` drops it), so the
-# entry carries no op list and the table is here for the ledger's shape, not for matching.
 def wk_cast_table() -> O.PMEntrys:
   O.PMEntrys{[O.PMEntry{0, Nil{}, Nil{}}]}
 
-# THE DRIVER. `weak.bend` was 700 lines of rule bodies with NO IMPORTER -- every
-# `pm_commit_weak` body was `ALL PROOFS CHECK` and nothing ran it, so a render built
-# `for (weakint Lidx0 = 0; Lidx0 < ; Lidx0++)` with no committed dtype and no loop bound.
-# This is the engine `graph_rewrite` gives upstream for free: a toposort sweep, a
-# per-node fixpoint, and a replace map. The map is a LIST of `WRep` and not a
-# `Map<&2, U32>` because `Map.put` loses every key after the first (MEASURED: three
-# `Map.put`s leave `Map.size = 1`), which is why the scheduler's engine carries `List<Rep>`.
 type WRep is Data:
   WRep{old: U32, new: U32}
 
@@ -814,7 +761,6 @@ def wk_pickb(eq: Bool, new: U32, alt: U32) -> U32:
     case True{} : new
     case False{}: alt
 
-# a lookup for a node NOT in the map answers the node itself, which is `replaced.get(x, x)`
 def wrep_get(+rs: List<&2, WRep>, +k: U32) -> U32:
   match rs:
     case Nil{}: k
@@ -825,11 +771,6 @@ def wrep.srcs.go(ss: List<&2, U32>, +rep: List<&2, WRep>, +acc: List<&2, U32>) -
     case Nil{}: acc
     case s <> t: wrep.srcs.go(t, rep, List.append(&2, U32, acc, [wrep_get(rep, s)]))
 
-# the fold is rebuilt per round because a rule mints nodes and the fold is a table over
-# the arena: `eng_fix` in `codegen/rangeify.bend` rebuilds for the same reason.
-# an answer that is the SAME node is not a firing: upstream's engine drops `ret is not uop`,
-# and `pm_cast_const` answers `u.replace(...)` unconditionally. Without this filter the
-# fixpoint would run its fuel out on a rule that agrees with itself.
 def wk_norm.hit(same: Bool, f: O.Found) -> Maybe<&2, O.Found>:
   match same:
     case True{} : None{}
@@ -840,19 +781,6 @@ def wk_norm(m: Maybe<&2, O.Found>, u: U32) -> Maybe<&2, O.Found>:
     case Some{+f}: wk_norm.hit(U32.is_eq(O.Found.i(f), u), f)
     case None{} : None{}
 
-# `which`: 0 = `pm_commit_weak`, 1 = `pm_uncast_const`, 2 = `pm_cast_const`.
-#
-# THE FOLD IS A PARAMETER AND NOT COMPUTED HERE (AND THAT IS THE
-# MEASURED FIX): THE FOLD IS A WHOLE-ARENA WALK IN INDEX ORDER, AND THE
-# INDEX ORDER IS A TOPOLOGICAL ORDER (AND `UOp.fold` IS `Kahn.walk`),
-# AND IT IS 0.44 ms A CALL (AND MEASURED (AND IT
-# WAS 7.57 ms A CALL — AND THE FOLD WAS A KAHN SORT OF AN ARENA
-# WHOSE INDEX ORDER IS ALREADY A TOPOLOGICAL ORDER)), AND THE FIXPOINT
-# CALLED IT 1,838 TIMES A TURN (AND MEASURED), AND THAT IS
-# ~18% OF THE TURN (AND IT WAS 13,703 ms OF THE 23.7 s, AND
-# HALF THE WHOLE) -- AND THE FOLD CHANGES ONLY WHEN A RULE FIRES (AND
-# A RULE MINTS INTO THE ARENA), AND SO THE CALLER BUILDS IT ONCE
-# AND REBUILDS IT ONLY AFTER A FIRING (AND `wk_fix.go` CARRIES IT)
 def wk_once(+ts: O.PMEntrys, which: U32, +fx: F.Folded, +u: U32) -> Maybe<&2, O.Found>:
   match which:
     case 2: wk_norm(wk_cast_consts(fx, u), u)
@@ -873,43 +801,11 @@ def wk_get(m: Maybe<&2, O.Found>, d: O.Found) -> O.Found:
     case Some{f}: f
     case None{} : d
 
-# a round that fired NOTHING answers the LAST firing, never `None` -- the fixpoint's
-# terminating round is the one that did not move, and returning it would throw the
-# rewrite away (the same shape as `eng_fix`'s `last`). "Stop" is fuel 0 on the ONE
-# self-call, because a helper that decided it would have to call back into this loop.
 def wk_last(hit: Bool, f: O.Found, last: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
   match hit:
     case True{} : Some{f}
     case False{}: last
 
-# a round that fired NOTHING answers the LAST firing, never `None` -- the fixpoint's
-# terminating round is the one that did not move, and returning it would throw the
-# rewrite away (the same shape as `eng_fix`'s `last`). `stop` is a CARRIED flag and not
-# a branch, because the self-call's first argument must be `p`, a subterm of `1n+p`:
-# the termination checker reads arguments left to right and a computed fuel is not a
-# smaller term.
-#
-# THE FOLD IS CARRIED AND REBUILT ONLY AFTER A FIRING (AND A
-# FIRING MINTS INTO THE ARENA, AND SO THE FOLD OVER THE OLD ARENA IS
-# STALE) -- AND THE FIXPOINT CALLED `F.folded` 1,811 TIMES A TURN
-# (AND MEASURED), AND EACH CALL IS A WHOLE-ARENA TOPOLOGICAL
-# SORT OF 7.57 ms (AND MEASURED), AND THAT WAS 13,703 ms OF THE
-# 23.7 s -- AND HALF THE WHOLE)
-#
-# AND THE REBUILD IS A SEPARATE DEF (AND A `match` CANNOT
-# SCRUTINIZE A LOCAL BINDER -- AND THE TREE's OWN RULE: "give it its
-# own def") -- AND IT TAKES THE HIT FLAG AS A PARAMETER (AND
-# THE FLAG IS COMPUTED BY THE CALLER, AND WHOSE `wk_last` ALREADY
-# BRANCHES ON IT)
-#
-# AND IT ANSWERS THE FOLD AND THE NODE IN TWO DEFS (AND A
-# TUPLE CANNOT BE DESTRUCTURED -- AND "a match cannot scrutinize a
-# computed value")
-# THE REBUILD IS FROM THE ARENA THE RULE LEFT (AND A RULE MINTS INTO
-# THE ARENA IT WAS HANDED, AND THAT IS THE NEW ARENA)
-# THE FOLD CONTINUES WHERE IT STOPPED: THE TABLE IS OVER THE NODE INDEX AND THE ARENA ONLY
-# GROWS (THE INTERNING APPENDS), SO THE OLD ENTRIES ARE
-# STILL THE RIGHT ONES ✓ AND A RULE MINTED A FEW NODES ✓
 def wk_fix.fold(hit: Bool, +fx: F.Folded, +f: O.Found) -> F.Folded:
   match hit:
     case True{}: F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
@@ -935,16 +831,6 @@ def wk_fix.go(fuel: Nat, +ts: O.PMEntrys, +which: U32, +fx: F.Folded, +u: U32,
           +u2 = O.Found.i(wk_fix.node(hit, fx, f, u))
           wk_fix.go(p, ts, which, fx2, u2, wk_last(hit, f, last), Bool.not(hit))
 
-# ONE SWEEP, in the arena's topological order -- `toposort_nocalls`, so a CALL's body is
-# not entered, which is `enter_calls=False` and is what `full_rewrite_to_sink` sees.
-#
-# THE FOLD IS BUILT HERE ONCE A SWEEP (AND THE SWEEP IS THE
-# UNIT THAT THE FIXPOINT RUNS INSIDE, AND THE FOLD IS REBUILT BY
-# `wk_fix.go` ONLY AFTER A FIRING)
-# THE FOLD IS BUILT ONCE AND EXTENDED BY THE ONE NODE THE SWEEP MINTS (AND THE
-# OLD ENTRIES ARE STILL THE RIGHT ONES ✓), AND THE ARENA AFTER
-# THE FIXPOINT MAY HAVE GROWN TOO, SO THE FOLD IS EXTENDED
-# AGAIN AFTER IT ✓
 def wk_sweep.go(+ts: O.PMEntrys, +which: U32, +ns: List<&2, U32>, +ar: O.Arena, +root: U32,
                 +rep: List<&2, WRep>, +fx: F.Folded) -> O.Found:
   match ns:
@@ -954,10 +840,6 @@ def wk_sweep.go(+ts: O.PMEntrys, +which: U32, +ns: List<&2, U32>, +ar: O.Arena, 
       +f = O.UOp.new(ar, O.Arena.op(ar, n), srcs, O.Arena.arg(ar, n), O.Arena.tag(ar, n))
       +fx1 = F.folded.from(O.Found.ar(f), F.Folded.t(fx), O.Arena.next(F.Folded.ar(fx)))
       +m = wk_fix.go(O.Arena.budget(ar), ts, which, fx1, O.Found.i(f), None{}, False{})
-      # THE ARENA AFTER THE RULE, not the rebuild's. A rule mints into the arena it was
-      # handed, so threading `Found.ar(f)` here builds the NEXT node in a SHORTER arena
-      # and its index collides with one the rule already minted. MEASURED: that produced a
-      # three-node CYCLE (85 -> 86 -> 87 -> 85) and `toposort` returned 0 nodes.
       +g = wk_get(m, f)
       +fx2 = F.folded.from(O.Found.ar(g), F.Folded.t(fx1), O.Arena.next(F.Folded.ar(fx1)))
       wk_sweep.go(ts, which, t, O.Found.ar(g), root, WRep{n, Maybe.default(&2, U32, wk_ix(m), O.Found.i(f))} <> rep, fx2)
@@ -966,8 +848,6 @@ def wk_sweep(+ts: O.PMEntrys, +which: U32, +ar: O.Arena, +root: U32) -> O.Found:
   wk_sweep.go(ts, which, O.UOp.toposort_nocalls(O.Arena.budget(ar), ar, root), ar, root, Nil{},
     F.folded(ar))
 
-# `full_rewrite_to_sink`'s two weak rounds, in upstream's order: `pm_commit_weak` rides
-# every round that can mint a weak const, and `pm_uncast_const` drops the CAST off a
 # committed const afterwards (`weak.py:35`, `:89`).
 def wk_commit(+ar: O.Arena, +root: U32) -> O.Found:
   +c = wk_sweep(wk_commit_table(), 0, ar, root)

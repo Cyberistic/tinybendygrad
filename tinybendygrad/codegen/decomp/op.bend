@@ -1,72 +1,6 @@
-# decomp.bend -- tinygrad/codegen/decomp/op.py. The LOWERING DECOMPOSITIONS:
-# `magicgu`/`fast_idiv`, `threefry2x32`, `floordiv_to_idiv`/`floormod_to_mod`,
-# and the two rewrite tables that apply them.
-#
-# (The brief describes this unit as also carrying the transcendental expansions.
-# It does not: those are `decomp/transcendental.py`, 277 lines, a different
-# unit. `decomp/op.py` is 126 lines and has no transcendental in it. The
-# inventory below is what is actually here.)
-#
 
-# THE INVENTORY, def by def, against op.py's 126 lines.
-#
-#   #  PY       KIND    STATE
-#   1  9-18     fold   magicgu                     PORTED IN SHAPE
-#   2  20-34    fold   fast_idiv                   PORTED IN SHAPE, wall at :23
-#   3  38-50    fold   threefry2x32                PORTED IN FULL
-#   4  54-56    fold   floordiv_to_idiv            PORTED IN FULL
-#   5  58-62    fold   floormod_to_mod             PORTED IN FULL
-#   6  64       data   powers_of_two               PORTED for the 32-bit range
-#   7  66-78    table  get_simplifying...          4 of 4 rules, both `ops` variants
-#   8  81-126   table  get_late_rewrite...         16 of 18 rules, both variants
-#
-# `magicgu` and `fast_idiv` are PORTED IN SHAPE and that means: the loop, the
-# guard ladder, the `dont_cast` recursion, the widen map and the `m*vmax <=
-# dtype.max` test are all here and all reachable, and every one of them reports
-# `None` from the ONE arithmetic primitive the substrate does not have. The
-# measurement is in the `fast_idiv` block below and it is the whole of the wall:
-#
 
-# two things that are easy to invert, both measured against the real tables.
-#
-# 1. `powers_of_two.get(c, 0)` IS NOT A FUNCTION OF `c in powers_of_two`.
 #    op.py:64 is `{2i: i for i in range(64)}`, so `get(1, 0)` is `0` AND `1` IS
-#    IN THE DICT`. The two lambdas read it differently: op.py:71 and op.py:88 and
-#    op.py:92 and op.py:96 all spell `if (v := powers_of_two.get(c.val, 0))`,
-#    which is a TRUTH test and `0` is falsy, while op.py:74 spells
-#    `if c.val in powers_of_two`, which is a MEMBERSHIP test. So `x // 1` is NOT
-#    rewritten and `x % 1` IS, on the same `c`. `dc_pow2` and `dc_is_pow2` are
-#    two defs for that one dict and `s2`/`s5` are the two-sided row.
-# 2. `Ops.MUL` AND `Ops.ADD` ARE `is_any` OVER BOTH ORDERS, because
-#    `UPat.alu` (ops.py:1533) passes a LIST for an op in `GroupOp.Commutative`.
-#    `dc_cside` is a THREE-armed disjunction and `dc_pick` is its mirror; a
-#    matcher that reads src0 and src1 in one fixed order drops `l25` and `l26`
-#    and typechecks.
-#
-# FOUR DIVERGENCES, stated rather than hidden.
-#
-# A. NO PROMOTION CASTS. `mixin/elementwise.py`'s `_broadcasted` inserts
-#    `CAST(bool -> int)` before an `ADD`/`SUB`/`MUL` with a bool operand, and
-#    `UOp.__init__`'s `dtype_from_uop` inserts `CAST(int -> bool)` on a
-#    comparison. `ops.bend`'s `UOp.new` runs neither, so the trees here are the
-#    ones Python prints with those CASTs deleted. This is `symbolic.bend`'s
-#    wall 2 and `divandmod.bend`'s divergence A; the oracle erases them with the
-#    same rule and nothing else.
-# B. `x - y` IS `ADD(x, MUL(y, C(-1)))`, because `mixin/elementwise.py`'s
-#    `__sub__` is `self + (other * -1)` and `ops.py`'s `UOp.__init__` does not
-#    canonicalise it. `dc_sub` is that and NOT a `SUB` node, which is what
-#    `out_s1` and `out_l10` are the rows for. An explicit `.alu(Ops.SUB, y)` --
-#    op.py:106 -- IS a `SUB` node, and `out_l11` is the row.
-# C. `powers_of_two` STOPS AT 2**31. The dict has 64 entries and the port's
-#    `U32` cannot name `2**32` or above, so a 64-bit CONST divisor of `2**40`
-#    is not a fixture this file can build. `s8` (`x // 2**31`) is the widest one
-#    that is, and it is a real fixture.
-# D. `_min_max` IS READ FOR A CONST AND A PARAM ONLY. See `dc_vmin`.
-#
-# THE PRINT-SHAPE. Two levels deep with CONST values printed, which is the whole
-# tree for every rule here, so it is not a shortcut. A bool CONST prints as
-# `C(1)` (the port has one integer Const type) and a float CONST through
-# `H.f32_show`, which spells `1.0` as `1`. The oracle says both out loud.
 
 import Base
 import ./../../helpers.bend as H
@@ -74,9 +8,6 @@ import ./../../LAWS/spec.bend as S
 import ./../../uop/ops.bend as O
 import ./../../uop/fold.bend as F
 
-# THE RESULT. A rule RETURNS THE ARENA, not a pair -- the shape `divandmod.bend`
-# settled, for the same reason. The flag is a `U32` because a `Data` record
-# cannot hold a `Maybe`, and the index is meaningless when the flag is 0.
 
 type Hit is Data:
   Hit{ar: O.Arena, i: U32, on: U32, tg: U32}
@@ -114,8 +45,6 @@ def dc_ival(m: Maybe<&2, U32>) -> U32:
   dc_ival.go(m, 0)
 
 # `UPat.const(1)` on op.py:125 matches `C(1.0)`, because Python's `1 == 1.0` and
-# `UPat.match` (ops.py:1541) is `self.arg != uop.arg`. A port that only reads
-# `CInt` would skip the FDIV rule on the very shape it is written for.
 def dc_is_one.go(+v: O.Const) -> Bool:
   match v:
     case O.CInt{i}: U32.is_eq(H.lo32(i), 1)
@@ -132,9 +61,6 @@ def dc_is_one(+ar: O.Arena,+u: U32) -> Bool:
   dc_is_one.arg(O.Arena.arg(ar, u))
 
 # `powers_of_two` -- op.py:64, and the two READS of it, which differ.
-# `U32.log2` is a floor log, so the power-of-two test is the classic
-# `c & (c - 1) == 0` and the exponent is that log. Capped at 2**31 by
-# divergence C.
 
 def dc_pow2.bit(+c: U32) -> U32:
   U32.and(c, U32.sub(c, 1))
@@ -159,7 +85,6 @@ def dc_is_pow2(+c: U32) -> Bool:
   dc_is_pow2.go(dc_pow2.is(c), c)
 
 # `1 << k`, the `x.const_like(1<<n.val)` of op.py:121 and the `-c` of op.py:112
-# and `c+1` of op.py:111 are all CONST VALUES, so this is a value and not a node.
 def dc_powi(+n: U32) -> U32:
   U32.shln(1, U32.to_nat(n))
 
@@ -178,9 +103,6 @@ def dc_dt.flt(+c: S.Cls) -> Bool:
     case S.CFloat{}: True{}
     case _: False{}
 
-# THE COMMUTATIVE SIDES. 0 = src0, 1 = src1, 2 = both or neither. A two-armed
-# MATCH on the two `Bool`s, because a `match` may not scrutinise a computed
-# value and the two tests are computed.
 
 def dc_side.go(+s0: Bool,+s1: Bool) -> U32:
   match s0 s1:
@@ -208,9 +130,6 @@ def dc_cint(+ar: O.Arena,+v: U32) -> O.Found:
 def dc_cflt(+ar: O.Arena,+v: F32) -> O.Found:
   O.UOp.const(ar, O.CFloat{v})
 
-# `x + (y * -1)` -- `mixin/elementwise.py`'s `__sub__`. `C(-1)` is a CONST and
-# not a NEG node: `-1` is a PyConst, and `MUL(x, UOp.const(-1))` is what
-# `__mul__` builds.
 def dc_m1(+ar: O.Arena,+y: U32) -> O.Found:
   +cm = dc_cint(ar, H.i32_neg(1))
   dc_alu2(O.Found.ar(cm), O.OpsMUL{}, y, O.Found.i(cm))
@@ -219,8 +138,6 @@ def dc_sub(+ar: O.Arena,+x: U32,+y: U32) -> O.Found:
   +m = dc_m1(ar, y)
   dc_alu2(O.Found.ar(m), O.OpsADD{}, x, O.Found.i(m))
 
-# `x >> v` and `x << v` for a `v` that is a Python int, so the shift amount is a
-# CONST and the node is SHR/SHL with a CONST src1.
 def dc_shr(+ar: O.Arena,+x: U32,+v: U32) -> O.Found:
   +cv = dc_cint(ar, v)
   dc_alu2(O.Found.ar(cv), O.OpsSHR{}, x, O.Found.i(cv))
@@ -239,7 +156,6 @@ def dc_cplus(+ar: O.Arena,+c: U32) -> O.Found:
   dc_alu2(O.Found.ar(c1), O.OpsADD{}, c, O.Found.i(c1))
 
 # `(a < 0).ne(b < 0)` -- the tail of op.py:56 and the middle of op.py:62. `ne`
-# on two bools is `CMPNE` and `<` against a PyConst 0 is `CMPLT(x, C(0))`.
 
 def dc_sgn(+a: O.Found,+b: U32) -> O.Found:
   +z = dc_cint(O.Found.ar(a), 0)
@@ -253,12 +169,6 @@ def dc_cmod_ne(+ar: O.Arena,+a: U32,+b: U32) -> O.Found:
   +z = dc_cint(O.Found.ar(r), 0)
   dc_alu2(O.Found.ar(z), O.OpsCMPNE{}, O.Found.i(r), O.Found.i(z))
 
-# `x.vmax` for a CONST and a PARAM. `x.dtype.max` is `S.Dt.max`, and it answers
-# `None{}` for every dtype WIDER THAN 32 BITS (spec.bend:207) -- which is not a
-# gap here: Python's `min(x.vmax, x.dtype.max)` with a 64-bit `dtype.max` is
-# `x.vmax`, because no `U32` range can reach 2**63. So `None` from `Dt.max`
-# means "no tighter bound", and the min is total.
-# `min` over two `Maybe`s, and `None` is IDENTITY -- "no tighter bound".
 def dc_minopt.go(a: Maybe<&2, U32>, +w: U32) -> Maybe<&2, U32>:
   match a:
     case Some{+v}: Some{U32.min(v, w)}
@@ -269,8 +179,6 @@ def dc_minopt.put(a: Maybe<&2, U32>, b: Maybe<&2, U32>) -> Maybe<&2, U32>:
     case Some{+w}: dc_minopt.go(a, w)
     case None{}: a
 
-# A PARAM's `vmax` is `arg.vmin_vmax[1]`, an `I64`, so the reader is its own def
-# and not `dc_minopt`.
 def dc_vmax.hi(m: Maybe<&2, O.PyRange>) -> Maybe<&2, U32>:
   match m:
     case Some{O.PyRange{lo, hi}}: Some{H.lo32(hi)}
@@ -291,7 +199,6 @@ def dc_dtmax(m: Maybe<&2, S.Dt>) -> Maybe<&2, U32>:
     case None{}: None{}
 
 # `vmax < d` -- op.py:22. The answer is `x.const_like(0)`, which is a CONST and
-# not a node, and which the fixture arena already holds so nothing grows.
 def dc_idiv.zero(+ar: O.Arena,+x: U32,+d: U32,+small: Bool) -> Maybe<&2, O.Found>:
   match small:
     case True{}: Some{dc_cint(ar, 0)}
@@ -313,64 +220,21 @@ def dc_tf_half(+ar: O.Arena,+x: U32,+hi: Bool) -> O.Found:
     case False{}: dc_cast(ar, x, S.uint32())
 
 # `(xr[1].cast(uint64) << 32) | xr[0].cast(uint64)` -- op.py:50. Two CASTS to
-# uint64, a SHL and an OR. OR is commutative, so a matcher that fixed the order
-# would be wrong; this builds the one Python builds.
 def dc_tf_join(+ar: O.Arena,+hi: U32,+lo: U32) -> O.Found:
   +a = dc_cast(ar, hi, S.uint64())
   +b = dc_cast(O.Found.ar(a), lo, S.uint64())
   +s = dc_shl(O.Found.ar(b), O.Found.i(a), 32)
   dc_alu2(O.Found.ar(s), O.OpsOR{}, O.Found.i(s), O.Found.i(b))
 
-# The `(hi, lo)` pair is bound ONCE and handed to one `H.i64_show` call, because
-# `+p` needs its type to be `Data` and a `U32 & U32` pair is not.
 def tf_split_str.go(m: Maybe<&1, U32 & U32>) -> String:
   match m:
     case Some{(h, l)}: H.i64_show(h, l)
     case None{}: "none"
 
-# `len(u.src) == 2` -- the `strict_length` conjunct `UPat` carries whenever
-# `src` is a tuple. Every rule in both tables has it, and it is what makes a
-# three-src node skip.
 def dc_isn2(+ar: O.Arena,+u: U32) -> Bool:
   U32.is_eq(O.Arena.nsrc(ar, u), 2)
 
 # THE LATE TABLE -- op.py:81-126. EIGHTEEN rules, and `disable_fast_idiv`
-# REMOVES TWO of them (op.py:97's `if not disable_fast_idiv:` covers op.py:99
-# and op.py:102) and renumbers the rest. So there are two tag spaces and both
-# are measured: `nrules_l=18` and `nrules_l_noidiv=16`, and the reject sets
-# `rejl0..rejl17` come from the eighteen-rule build.
-#
-# UPSTREAM'S RULE COMMENTS ARE THE TABLE'S DOCSTRING AND EACH ONE NAMES A
-# CORRECTNESS CONDITION:
-#
-#   "MAX can be rewritten as CMPLT + WHERE (max function is annoying on many
-#    cstyle backends). late: WHERE loses the bound MAX carries" (83)
-#       so the MAX rewrite is LATE, and the reason it is late is that the
-#       WHERE form LOSES the bound that the MAX carries -- the comparison is
-#       `<` and the equality case has to be handled by the WHERE.
-#
-# `0`  !x & !y      -> !(x|y)              op.py:85-86   AND    [CMPNE]
-# `1`  x * 2y     -> x << y              op.py:88      MUL    [CONST]
-# `2`  u // 2y    -> u >> y              op.py:91-92   TRUNCDIV   [CONST]
-# `3`  x // 2y    -> (x + (x<0 ? c-1:0)) >> y   op.py:94-96  TRUNCDIV [CONST]
-# `4`  x // d       -> fast_idiv           op.py:99      TRUNCDIV   [CONST]
-# `5`  x % d        -> x - d*fast_idiv     op.py:102-103 TRUNCMOD   [CONST]
-# `6`  x * -1       -> x.alu(NEG)          op.py:105     MUL    [CONST]
-# `7`  x + (-y)     -> x.alu(SUB, y)       op.py:106     ADD    [NEG]
-# `8`  !(x < c)     -> c-1 < x             op.py:110     CMPNE  [CMPLT,CONST]
-# `9`  !(c < x)     -> x < c+1             op.py:111     CMPNE  [CMPLT,CONST]
-# `10` -x < y*c     -> y*(-c) < x          op.py:112     CMPLT  [MUL]
-# `11` -x < c       -> -c < x              op.py:113     CMPLT  [CONST,MUL]
-# `12` (c1<x)&(x<c2) -> x.eq(c1+1) if c1+1==c2-1  op.py:114-115 AND [CMPLT]
-# `13` x.ne(y)      -> x.alu(CMPEQ, y)     op.py:117     CMPNE  [CMPNE,CONST]
-# `14` a*b + c      -> a.alu(MULACC,b,c)   op.py:119     ADD    [MUL]
-# `15` (x<<n) + c   -> x.alu(MULACC, 2n, c)  op.py:121  ADD    [SHL]
-# `16` x.reciprocal -> 1.0.alu(FDIV, x)    op.py:124     RECIP  []
-# `17` a * (1/b)    -> a.alu(FDIV, b)      op.py:125     MUL    [FDIV]
-#
-# the two rules both claiming one node are `2`/`3`/`4`: `3` (the signed
-# power-of-two TRUNCDIV) and `4` (`fast_idiv`) both claim `TRUNCDIV(x, 2y)` and they
-# answer DIFFERENTLY -- `3` is an ADD under a SHR and `4` is a MUL under a SHR.
 
 def dc_l_tab(+fast: Bool) -> O.PMEntrys:
   match fast:
@@ -424,16 +288,6 @@ def dc_is_lt(+ar: O.Arena,+s: U32) -> Bool:
   Bool.and(O.op_is(ar, s, O.OpsCMPLT{}), dc_isn2(ar, s))
 
 # ---- rule 0 -- op.py:85-86. `!x & !y -> !(x|y)`.
-# The pattern is `UPat.var("x", dtypes.bool).logical_not() & ...`, so the AND's
-# two srcs are each a `logical_not` -- a CMPNE against the bool CONST -- and the
-# `dtypes.bool` conjunct is on `x`, the CMPNE's src0. THERE IS NO CAST AND THE
-# readers may not look for one, on both sides and for one reason each: the
-# PATTERN has none because `UPat.cast` (ops.py:1512) returns `self` when
-# `self.match_dtype == (dtype,)`, which is what `UPat.var("x", dtypes.bool)`
-# states, and the TREE has none because `mixin/dtype.py:19` is `self if
-# self.dtype == dt else UOp(Ops.CAST, ...)` and `x` is a bool. A reader that
-# steps through a CAST here reads `src0` of a PARAM -- the arena's bottom NOOP,
-# index 0 -- and every fixture silently misses the rule.
 def dc_l0.x(+ar: O.Arena,+u: U32) -> U32:
   O.Arena.src0(ar, O.Arena.src0(ar, u))
 
@@ -445,9 +299,6 @@ def dc_l0.x2(+ar: O.Arena,+s: U32) -> U32:
   O.Arena.src0(ar, s)
 
 # ---- rule 1 -- op.py:88. `x * 2y -> x << y`. MUL is an `is_any`, so the
-# CONST may be EITHER src; `l1` and `l25` are the two sides. The lambda is
-# `lambda c,x:` -- the captures are declared cvar-FIRST, which is why the
-# fixture's `x` is `self.src0` in one and `self.src1` in the other.
 def dc_l1.put(+ar: O.Arena,+x: U32,+v: U32) -> Maybe<&2, O.Found>:
   Some{dc_shl(ar, x, v)}
 
@@ -455,9 +306,6 @@ def dc_l5.mul(+ar: O.Arena,+self: U32,+q: O.Found) -> O.Found:
   +m = dc_alu2(ar, O.OpsMUL{}, O.Arena.src(ar, self, 1), O.Found.i(q))
   dc_sub(O.Found.ar(m), O.Arena.src0(ar, self), O.Found.i(m))
 
-# Which side is the `NEG`, 2 for "both or neither". The reject set for this rule
-# is `[NEG]` and it is NOT empty, so a wrong answer here changes which nodes the
-# rule can see, and not only which answer it gives.
 def dc_negside(+ar: O.Arena,+u: U32) -> U32:
   dc_side.go(O.op_is(ar, O.Arena.src0(ar, u), O.OpsNEG{}),
              O.op_is(ar, O.Arena.src(ar, u, 1), O.OpsNEG{}))
@@ -465,19 +313,12 @@ def dc_negside(+ar: O.Arena,+u: U32) -> U32:
 def dc_l7.x(+ar: O.Arena,+self: U32) -> U32:
   dc_other(ar, self, dc_negside(ar, self))
 
-# `c1` and `c2` are the two CMPLTs' CONSTs and both are two steps deep: the and
-# and the CMPLT. A third `src0` reads `src0` of a CONST, which is the arena's
-# bottom NOOP (index 0), and `dc_val` of that is `None` -- so `dc_l12.val`
-# compares `0 + 1 == c2.val - 1`, which is false for `l16` and the rule never
-# answers. `c2` is the shape `c1` must have; the asymmetry was the whole bug.
 def dc_l12.c1(+ar: O.Arena,+self: U32) -> U32:
   O.Arena.src0(ar, O.Arena.src0(ar, self))
 
 def dc_l12.c2(+ar: O.Arena,+self: U32) -> U32:
   O.Arena.src(ar, O.Arena.src(ar, self, 1), 1)
 
-# The `x` of the first conjunct. The IDENTITY CHECK is the `U32.is_eq` against
-# the `x` of the second; without it the rule matches two distinct nodes.
 def dc_l12.x(+ar: O.Arena,+self: U32) -> U32:
   O.Arena.src(ar, O.Arena.src0(ar, self), 1)
 
@@ -508,23 +349,13 @@ def dc_fdside(+ar: O.Arena,+u: U32) -> U32:
   dc_side.go(O.op_is(ar, O.Arena.src0(ar, u), O.OpsFDIV{}),
              O.op_is(ar, O.Arena.src(ar, u, 1), O.OpsFDIV{}))
 
-# THE DISPATCH AND THE SCAN -- `spec.bend`'s shape, twice. `ops.bend` cannot
-# call into this file, so each of the TWO tables gets its own dispatch and its
-# own scan. This is NOT the six-fold duplication of `spec.bend`: each of its six
-# tables has a different rule set, while the two `ops` VARIANTS of one table
-# here have the SAME rules and differ only in which entries exist, so the scan
-# takes the table as a parameter and is written once per Python function. A
-# generic dispatch would need a closure, and a closure cannot be a `Data` field.
 
 def dc_s_fold.new(+ar: O.Arena, m: Maybe<&2, O.Found>,+tag: U32) -> Hit:
   match m:
     case Some{+f}: Hit{O.Found.ar(f), O.Found.i(f), 1, tag}
     case None{}: Hit{ar, 0, 0, 0}
 
-# FIRST-WINS, keyed on the ACCUMULATOR -- `divandmod.bend`'s `dm_fold` again. A
 # rule that hands back the node it was given does not fire (ops.py:1610's `ret
-# is not uop`), and no rule here can: every one builds at least one node. So
-# that half is unreachable rather than ported.
 def dc_s_fold.go(+on: U32, +acc: Hit,+tag: U32, m: Maybe<&2, O.Found>) -> Hit:
   match on:
     case 1: acc
@@ -546,10 +377,7 @@ def dc_l_fold.go(+on: U32, +acc: Hit,+tag: U32, m: Maybe<&2, O.Found>) -> Hit:
 def dc_l_fold(+acc: Hit,+tag: U32, m: Maybe<&2, O.Found>) -> Hit:
   dc_l_fold.go(Hit.on(acc), acc, tag, m)
 
-# `ParamArg` has twelve fields in `ops.bend`'s declaration order, so this spells
 # them out against ops.py:1015's `ParamArg(-1, dtype, name=name,
-# vmin_vmax=(min_val,max_val), addrspace=AddrSpace.ALU)` -- `multiple_of` is not a
-# parameter of `UOp.variable` at this pin and not a field of `ParamArg`.
 def dcp.range(+dt: S.Dt,+nm: String,+lo: U32,+vmax: U32) -> O.ParamArg:
   O.ParamArg{0, dt, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(vmax)}}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
@@ -581,15 +409,11 @@ def Hit.tg(+x: Hit) -> U32:
   match x:
     case Hit{ar, i, on, tg}: tg
 
-# `mixin/elementwise.py` IS NOT PORTED, so every operator below is the RAW
-# `alu`. `dc_sub` is `__sub__`'s shape and NOT a SUB node -- divergence B.
 
 def dc_alu1(+ar: O.Arena,+op: O.Op,+x: U32) -> O.Found:
   O.UOp.alu(ar, op, [x])
 
 # `c - 1` and `c + 1` for op.py:95 and op.py:110/111/115. `x < (UOp - 1)` is
-# `__sub__`, so `c-1` is `ADD(c, MUL(1,-1))` and NOT a CONST, and `c+1` is
-# `ADD(c, 1)`. `out_l12`/`out_l13`/`out_l16` are the rows and they show it.
 def dc_cminus(+ar: O.Arena,+c: U32) -> O.Found:
   +c1 = dc_cint(ar, 1)
   +m = dc_m1(O.Found.ar(c1), O.Found.i(c1))
@@ -605,8 +429,6 @@ def dc_l5.build(+ar: O.Arena,+self: U32, m: Maybe<&2, O.Found>) -> Maybe<&2, O.F
     case None{}: None{}
 
 # ---- rule 6 -- op.py:105. `x * -1 -> x.alu(NEG)`. `MUL` is an `is_any`, and the
-# operand is UNCONSTRAINED (no `dtypes` argument), so `l3` is the row. `-1` is a
-# PyConst and the CONST is `C(-1)`; there is no `-1*x` and no NEG on the input.
 def dc_l6.put(+ar: O.Arena,+x: U32) -> Maybe<&2, O.Found>:
   Some{dc_neg(ar, x)}
 
@@ -619,8 +441,6 @@ def dc_l12.same(+ar: O.Arena,+self: U32) -> Bool:
   U32.is_eq(dc_l12.x(ar, self), O.Arena.src0(ar, O.Arena.src(ar, self, 1)))
 
 # ---- rule 13 -- op.py:117. `x.ne(y) -> x.alu(CMPEQ, y)`. The pattern is
-# `UPat.var('x').ne(UPat.var('y')).logical_not()`, so it is a CMPNE whose scrutinee
-# is a CMPNE and whose src1 is the bool CONST. NO dtype conjuncts.
 def dc_l13.go(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_alu2(ar, O.OpsCMPEQ{}, dc_l13.x(ar, self), dc_l13.y(ar, self))}
@@ -631,7 +451,6 @@ def dc_l14.pat(+ar: O.Arena,+self: U32) -> Bool:
     Bool.and(dc_isn2(ar, self), dc_one(dc_mulside(ar, self))))
 
 # ---- rule 16 -- op.py:124. `x.reciprocal() -> UOp.const(1.0).alu(FDIV, x)`. A
-# UNARY pattern, so no `is_any` and no reject set.
 def dc_l16.go(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_alu2(ar, O.OpsFDIV{}, dc_l16.one(ar), O.Arena.src0(ar, self))}
@@ -644,20 +463,9 @@ def dc_l17.pat(+ar: O.Arena,+self: U32) -> Bool:
   Bool.and(O.op_is(ar, self, O.OpsMUL{}),
     Bool.and(dc_isn2(ar, self), dc_one(dc_fdside(ar, self))))
 
-# THE THREE COUNTS and the REJECT SETS. `dc_rejlen` is `List.length` over the
-# entry's own reject set MINUS ONE, so an empty set prints 0, a one-entry set 1
-# and a two-entry set 2 -- and `rejl8 = 2` is the row that says rules 8 and 9
-# reject on BOTH `CMPLT` and `CONST`, which a "the reject set is the first src's
-# op" simplification gets wrong.
-# The EIGHTEEN-rule table, because `rejlN` is indexed by the tag of THAT one.
-# `dc_l_tab(True{})` is the sixteen-rule build and its tags are renumbered, so
-# reading it here shifts every reject row from `rejl6` on.
 def dc_entry_l(+n: U32) -> Maybe<&2, O.PMEntry>:
   List.get(&2, O.PMEntry, O.PMEntrys.es(dc_l_tab(False{})), U32.to_nat(n))
 
-# The join starts from the EMPTY string (`dc_rejstr.put`), so "is this the first
-# name" is "is the accumulator still empty" -- and every name is at least two
-# characters, so length 0 is not ambiguous with a real name.
 def dc_rejstr.first(+acc: String) -> Bool:
   U32.is_eq(U32.from_nat(String.length(acc)), 0)
 
@@ -666,27 +474,13 @@ def dc_rejstr.put(+l: List<&2, O.Op>) -> String:
     case Nil{}: "-"
     case _: ""
 
-# The addend. `dc_l14.c` keys on a MUL and rule 15's other side is a SHL, so it
-# needs its own name: reusing `dc_l14.c` hands back the SHL and `out_l21` then
-# reads `MULACC(Pi, C(8), SHL(Pi, C(3)))`.
 def dc_l15.c(+ar: O.Arena, +self: U32) -> U32:
   dc_other(ar, self, dc_shlside(ar, self))
 
-# The src list is TWO OR THREE wide and which one depends on the op -- MULACC and
-# WHERE are ternaries and the rest are binary. A fold over `Arena.srcs` would
-# need a fuel walk, so the arity is a `Bool` and the list is unrolled to three,
-# which covers every rule in both tables.
 def dc_arity1(+ar: O.Arena, +u: U32) -> U32:
   U32.sub(U32.min(O.Arena.nsrc(ar, u), 3), 1)
 
-# `x.ne(True)` / `(x < c).logical_not()` -- mixin/elementwise.py's `ne` and
-# `logical_not`, which is `cast(bool).ne(True)`. The promotion CAST is not built
-# (divergence A) so the CMPNE's src0 is read straight through.
 # `x.ne(True)` -- mixin/elementwise.py:333, a CMPNE and nothing else. The
-# `cast(dtypes.bool)` inside `logical_not` is NOT a node: `mixin/dtype.py:19` is
-# `self if self.dtype == dt else UOp(Ops.CAST, ...)`, so on a bool the CAST is
-# elided. Building one puts a CAST where Python has none (divergence A) AND makes
-# rule 13 miss its own pattern -- that is the `l18` row.
 def dc_ne(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
   dc_alu2(ar, O.OpsCMPNE{}, x, y)
 
@@ -704,8 +498,6 @@ def dc_l0.go(+fx: F.Folded,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
     case False{}: None{}
 
 # `x.eq(c1+1)` is `eq` = `ne(...).logical_not()` (mixin/elementwise.py:336), so
-# it is `CMPNE(CMPNE(x, ADD(c1, C(1))), C(1))` -- TWO CMPNEs and an ADD that is
-# NOT a folded CONST. `out_l16` is the row.
 def dc_l12.build(+ar: O.Arena,+self: U32) -> O.Found:
   +s = dc_cplus(ar, dc_l12.c1(ar, self))
   +n = dc_alu2(O.Found.ar(s), O.OpsCMPNE{}, dc_l12.x(ar, self), O.Found.i(s))
@@ -717,15 +509,6 @@ def dc_l12.body(+ar: O.Arena,+self: U32,+val: Bool) -> Maybe<&2, O.Found>:
     case False{}: None{}
 
 # ---- rule 12 -- op.py:114-115. `(c1<x) & (x<c2) -> x.eq(c1+1)` if
-# `c1.val+1 == c2.val-1`, and it is THE ONLY rule in either table with a NAME
-# BOUND TWICE.
-#
-# `UPat.match` (ops.py:1540) is `store.setdefault(name, uop) is not uop` -> a
-# rejection, and `upat.py` emits it as the literal `"{0} is {1}"`. So `x` must be
-# the SAME NODE on both sides, and `l16`/`l17` are the two-sided row: `l16` binds
-# it once and rewrites, `l17` binds it to two different PARAMs and does not. A
-# port that omits the check matches `l17` too, and the answer it builds is
-# WRONG -- it is `y.eq(c1+1)` with the `x` of neither side.
 def dc_l12.go(+ar: O.Arena,+fx: F.Folded,+self: U32,+ok: Bool,+val: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: dc_l12.body(ar, self, val)
@@ -756,8 +539,6 @@ def dc_vmax_of(+ar: O.Arena,+x: U32,+fx: F.Folded) -> Maybe<&2, U32>:
   dc_vmax_of.go(O.Arena.op(ar, x), O.Arena.arg(ar, x),
                 dc_dtmax(F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), x)))
 
-# `dc_cside`'s answer turned back into a node: 0 -> src0, 1 -> src1, and 2 (both
-# or neither) -> src0, which then fails the value test in every caller.
 def dc_pick_side(+ar: O.Arena,+u: U32,+which: U32) -> U32:
   match which:
     case 1: O.Arena.src(ar, u, 1)
@@ -788,8 +569,6 @@ def dc_l17.pat2(+ar: O.Arena,+self: U32) -> Bool:
   dc_is_one(ar, O.Arena.src0(ar, dc_l17.d(ar, self)))
 
 # ---- rule 7 -- op.py:106. `x + (-y) -> x.alu(SUB, y)`. This is the ONE `SUB`
-# node in the file, because it is an explicit `.alu(Ops.SUB, y)` and not `x - y`.
-# ADD is an `is_any` and the NEG may be EITHER src.
 def dc_l7.go(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_alu2(ar, O.OpsSUB{}, dc_l7.x(ar, self), dc_l7.y(ar, self))}
@@ -799,9 +578,6 @@ def dc_l7(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_l7.go(F.Folded.ar(fx), self, dc_l7.pat(F.Folded.ar(fx), self))
 
 # ---- rules 14 and 15 -- op.py:119 and op.py:121. `a*b + c -> a.alu(MULACC,b,c)`
-# and `(x<<n) + c -> x.alu(MULACC, x.const_like(1<<n), c)`. Both are on an ADD, so
-# both are `is_any` and the addend may be EITHER src; `l19`/`l20` are the two
-# sides of rule 14.
 def dc_l14.go(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_alu3(ar, O.OpsMULACC{}, dc_l14.a(ar, self),
@@ -812,9 +588,6 @@ def dc_l14(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_l14.go(F.Folded.ar(fx), self, dc_l14.pat(F.Folded.ar(fx), self))
 
 # ---- rule 17 -- op.py:125. `a * (1/b) -> a.alu(FDIV, b)`. MUL is an `is_any` and
-# the FDIV may be EITHER src. `UPat.const(1)` matches the float `1.0` because
-# Python's `1 == 1.0`, so `dc_is_one` reads BOTH Const arms -- the one place a
-# float CONST is matched as an integer.
 def dc_l17.go(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_alu2(ar, O.OpsFDIV{}, dc_other(ar, self, dc_fdside(ar, self)),
@@ -829,9 +602,6 @@ def dc_l17.go2(+ar: O.Arena,+self: U32,+one: Bool) -> Maybe<&2, O.Found>:
 def dc_l17(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_l17.go2(F.Folded.ar(fx), self, dc_l17.pat2(F.Folded.ar(fx), self))
 
-# THE DTYPE CONJUNCTS. `dtypes.ints` is the four SIGNED widths and it is NOT
-# weakint, so `Cls.is_int` is the wrong test here -- it admits `CWeakInt`. One
-# reader and a NAME, so a rule spells `dc_dt(fx, x, 0)`.
 def dc_dt.sint(+c: S.Cls) -> Bool:
   match c:
     case S.CSint{}: True{}
@@ -853,20 +623,6 @@ def dc_dt(+fx: F.Folded,+u: U32,+want: U32) -> Bool:
   dc_dt.of(F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), u), want)
 
 # `_min_max` -- ops.py:1104. op.py's ONLY range read is
-# `floordiv_to_idiv`'s and `floormod_to_mod`'s guard, and it is `a.vmin >= 0`,
-# `b.vmin >= 0`, `a.vmax <= 0`, `b.vmax <= 0`.
-#
-#   * A CONST's `_min_max` IS `(val, val)` (ops.py:1127) and a PARAM's IS
-#     `arg.vmin_vmax` (ops.py:1129). Both are plain field reads, so BOTH ends of
-#     the guard are exact for the two node kinds the port can build, and
-#     `out_s7` (a uint numerator, `vmin >= 0` on both, so the SHORT TRUNCDIV) is the
-#     row that says the guard was read rather than assumed.
-#   * Any other op needs the recursive `_min_max`, which is P3 and the port's
-#     `uop/fold.bend:5185 symbol=UOp.min_max` is the reader that would answer it.
-#     `dc_end` answers `False` for those ops, which makes the guard fail and sends
-#     the rule down the GENERAL path. That is Python's answer whenever the guard is
-#     false, so the divergence is SOUND. It is DIVERGENCE D and the alternative --
-#     answering `True` -- would be a wrong answer, not a conservative one.
 
 def dc_end.go(+le: Bool,+neg: Bool,+v: U32) -> Bool:
   match le:
@@ -909,23 +665,12 @@ def dc_vmin(+ar: O.Arena,+u: U32) -> Bool:
 def dc_vmax(+ar: O.Arena,+u: U32) -> Bool:
   dc_end.go2(O.Arena.op(ar, u), O.Arena.arg(ar, u), True{})
 
-# `(a.vmin >= 0 and b.vmin >= 0) or (a.vmax <= 0 and b.vmax <= 0)` -- the guard
 # op.py:55 and op.py:59 share, read on the ROOT of the pattern's two srcs.
 def dc_both_nonneg(+ar: O.Arena,+a: U32,+b: U32) -> Bool:
   Bool.or(Bool.and(dc_vmin(ar, a), dc_vmin(ar, b)),
           Bool.and(dc_vmax(ar, a), dc_vmax(ar, b)))
 
 # `floordiv_to_idiv` -- op.py:54-56. The short arm is the WHOLE of `a.alu(TRUNCDIV,
-# b)` and `out_s7` is its row; the general arm is
-# `a.alu(TRUNCDIV,b) - (a.alu(TRUNCMOD,b).ne(0) & (a<0).ne(b<0))`, and because `&` on
-# bools is `AND` and `-` is `dc_sub` the tree is `ADD(TRUNCDIV, MUL(AND, C(-1)))`.
-#
-# THE SHORT ARM IS A CORRECTNESS CONDITION AND NOT AN OPTIMISATION: when both
-# operands are known non-negative (or both known non-positive) the hardware's
-# TRUNCDIV is already the FLOOR division and the general arm's correction is
-# unnecessary. The general arm subtracts one when the remainder is non-zero
-# AND the signs differ -- that is exactly the case where the truncation is not
-# the floor.
 
 def dc_fd.gen(+ar: O.Arena,+a: U32,+b: U32) -> O.Found:
   +q = dc_alu2(ar, O.OpsTRUNCDIV{}, a, b)
@@ -943,8 +688,6 @@ def floordiv_to_idiv(+ar: O.Arena,+a: U32,+b: U32) -> O.Found:
   dc_fd.put(ar, a, b, dc_both_nonneg(ar, a, b))
 
 # `UPat.var("a")//UPat.var("b")` -- op.py:72. NO dtype conjunct and NO reject
-# set, so a uint numerator and a float divisor both reach `floordiv_to_idiv`
-# here, and `s7` is the row.
 def dc_s1.put(+ar: O.Arena,+self: U32) -> Maybe<&2, O.Found>:
   Some{floordiv_to_idiv(ar, O.Arena.src0(ar, self), O.Arena.src(ar, self, 1))}
 
@@ -952,11 +695,6 @@ def dc_s1(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_s1.put(F.Folded.ar(fx), self)
 
 # `floormod_to_mod` -- op.py:58-62. The comment at :61 is load-bearing and is
-# KEPT: `where` and not `mul`, so the result cannot be fused into MULACC.
-#   # use where instead of mul to avoid being fused into MULACC (which int64
-#   #   long-decomp doesn't handle)
-# The general arm is `r + (r.ne(0) & (a<0).ne(b<0)).where(b, b.const_like(0))`,
-# and `b.const_like(0)` is `C(0)` -- a CONST and not a node.
 
 def dc_fm.gen(+ar: O.Arena,+a: U32,+b: U32) -> O.Found:
   +r = dc_alu2(ar, O.OpsTRUNCMOD{}, a, b)
@@ -983,95 +721,14 @@ def dc_s3(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_s3.put(F.Folded.ar(fx), self)
 
 # `magicgu` -- op.py:9-18. Hacker's Delight chapter 10: the smallest `s` with
-# `2s > nc*(d-1-(2s-1)%d)`, and then `m = (2s + d-1-(2s-1)%d)//d`.
-#
-# UPSTREAM'S COMMENT IS THE CONTRACT AND IT IS TWO CLAUSES: "calculate m,s
-# such that x//d == (x*m) >> s for all 0 <= x <= vmax, d>0; adapted from
-# Hacker's Delight, Chapter 10" (11). So the pair `(m, s)` is not "some
-# multiplier and some shift" -- it is the pair that makes the MAGIC MULTIPLY
-# identity hold for EVERY input in `[0, vmax]`, which is why `vmax` is an
-# ARGUMENT and not a constant. The `d > 0` is also part of the contract.
-#
-# PORTED IN SHAPE: the `nc`, the `nbits`, the `2*nbits+1` bound and the test are
-# all here, as VALUES on a `U32`/`Nat` pair, so the loop shape is readable and
-# the ONE thing missing is named rather than approximated.
-#
-# TODO(p3) op.py:9-18 `magicgu`. THE WALL, MEASURED, and it is NOT the one the
-#   brief predicted. `2s` must be materialised and COMPARED against
-#   `nc*(d-1-((2s-1)%d))`, and for a 32-bit `vmax` that product is 62 bits and
-#   `2s` is 63, so a 64-bit carrier is the minimum -- and for a uint32 `vmax`
-#   they are 64 and 65 bits, which does not fit an UNSIGNED 64-bit word. So
-#   `magicgu` needs, on top of each other:
-#     * `i64_mul`  -- the 32x32 carry chain, plus the three-term add with a carry
-#       out, because `nc * (d-1-...)` is a 32x32 product and `m*vmax` is a 33x32.
-#     * `i64_div` and `i64_mod` by a 32-bit divisor -- a restoring divider, and
-#       `(2s - 1) % d` at `s = 2*nbits` is a 65-bit modulus.
-#     * `i64_shl`  -- `2s` for `s` up to `2*nbits = 64`.
-#     * an UNSIGNED 64-bit compare -- `H.i64_cmp` (helpers.bend:1656 symbol=i64_cmp) is SIGNED,
-#       and `2**64` reads negative in it.
-#     * a 65-bit third limb, for `2**64 + d`, which is the numerator of `m`.
-#   `helpers.bend` has `i64_add`, `i64_sub`, `i64_cmp`, `i64_of_hi_lo` and
-#   `data64`, and NONE of the four above. The measured widths, exhaustive over
-#   every d < 2**16 and 20k random d per dtype:
-#     int32   maxprod 62b  max2pow 63b  maxm 32b  max(m*vmax) 63b
-#     uint32  maxprod 64b  max2pow 65b  maxm 33b  max(m*vmax) 65b
-#   So the carry chain the brief proposed (`decomp.mulhi64`, four 32-bit
-#   multiplies) is NECESSARY AND NOT SUFFICIENT: it is one of the five items
-#   above, and on its own it unblocks nothing, because the first thing
-#   `magicgu` does with the product is divide by `d`. The proposed addition to
-#   `helpers.bend` is written out at the foot of this file.
-#   The P3 phase that owns it is the one that adds `i64_mul`/`i64_div`/
-#   `i64_mod`/`i64_shl` to `helpers.bend`; nothing in `decomp.py` changes when
-#   they land, because this block is already the only caller.
-# `fast_idiv` -- op.py:20-34. THREE of the five guards are exact here and are
-# PORTED, because the two they need are both available: `d.val` is a `U32` and
-# `x.vmin`/`x.vmax` are readable for a CONST and a PARAM (see `dc_vmin`). The
-# FOURTH line is the wall, and `dc_idiv`'s `None` there is the same reading
-# `divandmod.bend` gives Python's `raise`: the condition is REPORTED and the
-# ladder treats it as a skip, which is the only total answer a pure def has.
-# `d <= 0` for a CONST `d`, which is `d.val` and a SIGNED compare. `x.vmin < 0`
-# is `not dc_vmin`.
 def dc_idiv.bad(+ar: O.Arena,+x: U32,+d: U32) -> Bool:
   Bool.or(dc_end.go(True{}, H.i32_is_neg(d), d), Bool.not(dc_vmin(ar, x)))
 
 # op.py:23 `m, s = magicgu(vmax, d)` is the WALL (see the block above), and so is
-# op.py:24, op.py:26-27's `k` recursion and op.py:30-33's widen, which needs
-# `ren.supported_dtypes()` and there is no `Renderer` in the port at all.
-# `x.vmax < 0` is answered by `dc_vmin` for a CONST and a PARAM, which is what
-# makes `l27`/`l28`/`l29` ported rows rather than stubs.
-#
-# UPSTREAM'S COMMENT ON THE WIDEN STEP IS WHY THE STEP IS LAST AND WHY IT IS
-# OPTIONAL: "before we try casting to a larger dtype (slow), we see if there
-# are powers of two in d we can shift to make x smaller" (25). So the ladder is
-# ordered BY COST: the SHIFT is free, the WIDEN is slow, so the shift is tried
-# FIRST and the widen is the LAST resort. And the widen's comment says what it
-# buys: "the next integer width that holds x*m" (29) -- the width is chosen so
-# the PRODUCT fits, which is why it is `x*m` and not `x`.
 def dc_idiv(+ar: O.Arena,+x: U32,+d: U32,+small: Bool) -> Maybe<&2, O.Found>:
   dc_idiv.go(ar, x, d, dc_idiv.bad(ar, x, d), small)
 
 # `threefry2x32` -- op.py:38-50. FIVE groups of FOUR rounds, all 32-bit, and
-# the only 64-bit step is the final `(xr[1] << 32) | xr[0]`, which is
-# `H.i64_of_hi_lo` and NOT arithmetic. PORTED IN FULL, and it is the largest
-# single piece of arithmetic in the file.
-#
-# UPSTREAM'S COMMENT IS THE FIRST STEP AND IT IS THE WHOLE TRICK: "split x and
-# key from uint64 to two uint32" (39). The cipher is a 64-bit one and no
-# hardware has it, so the 64-bit values are SPLIT into two 32-bit halves and
-# the rounds run on 32-bit words -- which is why the whole body is 32-bit
-# arithmetic and the 64-bit-ness appears only at the end.
-#
-# the two loops are one recursion because they interleave in Python: the round
-# loop is INNER and the `ks` update is the loop body's last line. `i` is not
-# threaded -- `i` IS `5 - fuel` -- so `rotations[i % 2]` is "the odd list when
-# `fuel` is even" and `ks[i % 3]` is an index into the three-element list.
-#
-# `xr[0], xr[1] = (x0 := xr[0] + xr[1]), x0 ^ ((xr[1] << r) + (xr[1] >> (32-r)))`
-# is read as `new0 = old0 + old1` and `new1 = new0 ^ ((old1 << r) + (old1 >>
-# (32-r)))`: Python evaluates the whole right-hand tuple before the assignment,
-# so `xr[1]` on the right is the OLD one and `x0` is the NEW `xr[0]`. Getting
-# that wrong is the one silent bug in the port, and `out_s9` cannot see it --
-# which is why `grown_s9` and `tf_split` are here as well.
 
 type TFP is Data:
   TFP{f: O.Found, a: U32, b: U32}
@@ -1096,8 +753,6 @@ def dc_tfr(+ar: O.Arena, +a: U32, +b: U32,+r: U32) -> TFP:
   +x = dc_alu2(O.Found.ar(t), O.OpsXOR{}, O.Found.i(s), O.Found.i(t))
   TFP{x, O.Found.i(s), O.Found.i(x)}
 
-# FOUR rounds. The rotation list has four entries and the count is fixed, so the
-# fuel is 4 and the list is walked by its own head.
 def dc_tfr4(fuel: Nat,+st: TFP, +rs: List<&2, U32>) -> TFP:
   match fuel:
     case 0n: st
@@ -1106,8 +761,6 @@ def dc_tfr4(fuel: Nat,+st: TFP, +rs: List<&2, U32>) -> TFP:
         case Nil{}: dc_tfr4(p, st, rs)
         case r <> t: dc_tfr4(p, dc_tfr(O.Found.ar(TFP.f(st)), TFP.a(st), TFP.b(st), r), t)
 
-# `xr = [xr[0] + ks[i%3], xr[1] + ks[(i+1)%3] + i + 1]`. `i` is a `U32` because
-# `List.get` wants a `Nat` and `i % 3` wants a `U32`.
 def dc_tfg.keys.build(+st: TFP,+k0: U32,+k1: U32,+i: U32) -> TFP:
   +p = dc_alu2(O.Found.ar(TFP.f(st)), O.OpsADD{}, TFP.a(st), k0)
   +q = dc_alu2(O.Found.ar(p), O.OpsADD{}, TFP.b(st), k1)
@@ -1135,29 +788,16 @@ def dc_tfg.keys.go(+st: TFP, +ks: List<&2, U32>,+i: U32, m: Maybe<&2, U32>) -> T
 def dc_tfg.keys(+st: TFP, +ks: List<&2, U32>,+i: U32) -> TFP:
   dc_tfg.keys.go(st, ks, i, List.get(&2, U32, ks, U32.to_nat(U32.mod(i, 3))))
 
-# One group: the four rounds, then the `ks` update. `i` is the group index and it
-# is THREADED rather than derived from the fuel: the fuel is the self-call's
-# first argument and `dc_tfg.step` wants the group index in the same arm, and a
-# value may not be consumed twice in one expression. `i + 1` is what the five
-# groups increment and `U32.is_even` (references/bend/bend2/base.bend:1667
-# symbol=U32.is_even) is `i % 2`, so there is no
-# `Nat` parity walk and no second countdown.
 def dc_tfg.step(+st: TFP, +i: U32, +ks: List<&2, U32>, +a: List<&2, U32>,
                 +b: List<&2, U32>) -> TFP:
   dc_tfg.keys(dc_tfr4(4n, st, dc_tfg.pick(U32.is_even(i), a, b)), ks, i)
 
-# THE FIVE GROUPS. A `TFP` is a `Data` record and that is what lets the arena and
-# both halves travel together: a `(Arena, U32, U32)` triple is not a Bend type and
-# `dc_tfr` needs all three at once, once per group.
 def dc_tfg(fuel: Nat, +st: TFP, +i: U32, +ks: List<&2, U32>, +a: List<&2, U32>,
           +b: List<&2, U32>) -> TFP:
   match fuel:
     case 0n: st
     case 1n+p: dc_tfg(p, dc_tfg.step(st, i, ks, a, b), U32.add(i, 1), ks, a, b)
 
-# `ks` and the arena it was minted in travel together in a `Data` record: `dc_tfg`
-# needs the list five times and the arena once, and a `(List, Arena)` pair return
-# is not a Bend type.
 type TFK is Data:
   TFK{f: O.Found, ks: List<&2, U32>}
 
@@ -1170,8 +810,6 @@ def TFK.ks(x: TFK) -> List<&2, U32>:
     case TFK{f, ks}: ks
 
 # `ks = [key1, key0 ^ key1 ^ 0x1BD11BDA, key0]` -- op.py:44, and `ks[-1]` is
-# `ks[2]`, so the initial pair is `[x0 + key0, x1 + key1]`. `0x1BD11BDA` is
-# 468937178 and is a CONST; the two XORs are nodes.
 def dc_tf_ks(+ar: O.Arena,+key0: U32,+key1: U32) -> TFK:
   +c = dc_cint(ar, 468937178)
   +t = dc_alu2(O.Found.ar(c), O.OpsXOR{}, key0, key1)
@@ -1179,8 +817,6 @@ def dc_tf_ks(+ar: O.Arena,+key0: U32,+key1: U32) -> TFK:
   TFK{m, [key1, O.Found.i(m), key0]}
 
 # `xr:list[UOp] = [x0 + ks[-1], x1 + ks[0]]` -- op.py:45. `ks[-1]` is `ks[2]`
-# and `ks[0]` is `key1`, so the head pair is `[x0 + key0, x1 + key1]`. A list
-# pattern and not `List.get`, so there is no `Maybe` to unwrap.
 def dc_tf_init.build(+st: TFP, +k0: U32, +k1: U32) -> TFP:
   +p = dc_alu2(O.Found.ar(TFP.f(st)), O.OpsADD{}, TFP.a(st), k0)
   +q = dc_alu2(O.Found.ar(p), O.OpsADD{}, TFP.b(st), k1)
@@ -1197,7 +833,6 @@ def dc_tf_init(+st: TFP, +ks: List<&2, U32>) -> TFP:
     case k0 <> t: dc_tf_init.put(st, k0, t)
 
 # `threefry2x32` -- op.py:38-50, IN FULL. The only 64-bit step is `dc_tf_join`,
-# which is a SHL and an OR and not arithmetic, so this whole function is 32-bit.
 def threefry2x32(+ar: O.Arena,+x: U32,+key: U32) -> O.Found:
   +x0 = dc_tf_half(ar, x, False{})
   +x1 = dc_tf_half(O.Found.ar(x0), x, True{})
@@ -1209,19 +844,12 @@ def threefry2x32(+ar: O.Arena,+x: U32,+key: U32) -> O.Found:
   dc_tf_join(O.Found.ar(TFP.f(r)), TFP.b(r), TFP.a(r))
 
 # `UPat(Ops.THREEFRY, src=(UPat.var("x"), UPat.var("key")))` -- op.py:77. NO
-# dtype conjunct and NO reject set: both srcs are untyped vars.
 def dc_s4.put(+ar: O.Arena,+self: U32) -> Maybe<&2, O.Found>:
   Some{threefry2x32(ar, O.Arena.src0(ar, self), O.Arena.src(ar, self, 1))}
 
 def dc_s4(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_s4.put(F.Folded.ar(fx), self)
 
-# THE 64-BIT SPLIT, as DATA rather than as a rewrite, so `tf_split` can check it
-# without unfolding 153 nodes. `x.cast(uint32)` is `H.lo32` of the CONST's I64
-# and `x >> 32` is `H.hi32`, because `CInt` HOLDS an `I64` and the port's
-# 64-bit CONST is a two-word pair rather than a `U32` (divergence C's other
-# half). For a `uint64` CONST that is exact; for a `uint32` one `hi32` is 0,
-# which is also what Python's `>> 32` gives.
 def tf_split.arg(+arg: O.Arg) -> Maybe<&1, U32 & U32>:
   match arg:
     case O.APy{O.CInt{i}}: Some{H.data64(i)}
@@ -1234,25 +862,6 @@ def tf_split_str(+ar: O.Arena,+x: U32) -> String:
   tf_split_str.go(tf_split(ar, x))
 
 # THE SIMPLIFYING TABLE -- op.py:66-78. FOUR rules, and the `ops` argument
-# decides whether the first and the third exist at all, so the table is a
-# FUNCTION of a Bool and the two variants are two `Data` values built by one
-# `match`. That is `spec.bend`'s `+` composition in its smallest form: the tag
-# means "(this table, index in THIS list)".
-#
-# UPSTREAM'S FOUR RULE COMMENTS ARE THE TABLE'S DOCSTRING:
-#
-#   "these are rewrites that make things simpler" (67)
-#       so the table's defining property is SIMPLICITY, not completeness: a
-#       rewrite belongs here if it makes the graph easier, and the general
-#       path is elsewhere.
-#
-# `0` DIV(x:ints, c) -> x >> v if v            op.py:70-71
-# `1` DIV(a, b)     -> floordiv_to_idiv        op.py:72
-# `2` MOD(x:ints, c) -> x & (c-1) if c is 2y op.py:74
-# `3` MOD(a, b)     -> floormod_to_mod         op.py:75
-# `4` THREEFRY(x, key)   -> threefry2x32            op.py:77
-#
-# The reject sets are MEASURED, not guessed: `rejs0..rejs3` in the gate.
 
 def dc_s_tab(+shifts: Bool,+threefry: Bool) -> O.PMEntrys:
   match threefry:
@@ -1275,16 +884,9 @@ def t_nrules_s() -> U32:
 def t_nrules_s3f() -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(dc_s_tab(False{}, True{}))))
 
-# ---- THE SHARED SIDE ALGEBRA, once. `dc_cside` asks "which side is the CONST";
-# `dc_side_of` asks the same about any other predicate. Both are the THREE-armed
-# disjunction of header note 2, and `divandmod.bend`'s mutation table says one
-# family of fixtures cannot tell "which side is the CONST" from "which side is
-# the other node" -- so `dc_other` is its own def and `l25`/`l26` are the rows
-# that read the commutativity from the other direction.
 def dc_side_of(+ar: O.Arena,+u: U32,+x0: Bool,+x1: Bool) -> U32:
   dc_side.go(x0, x1)
 
-# THE TABLE IS IN `.agents/slop/tables/codegen-decomp-op-1345.md` -- THE GATE, and what each row is FOR. Every row is a claim PYTHON FIXES, taken
 
 type Gate is Data:
   Gate{ar: O.Arena, rs: List<&2, U32>, tf: U32}
@@ -1307,59 +909,6 @@ def root(+g: Gate,+n: U32) -> U32:
 def nroots(+g: Gate) -> U32:
   U32.from_nat(List.length(&2, U32, Gate.rs(g)))
 
-# THE FIXTURES. One arena; the roots are addressed BY INDEX through `root`, and
-# `nroots` is their count, so a fixture added in the wrong place shows up as a
-# moved row rather than a silently shorter table. THE ORDER IS THE ORACLE'S
-# FIXTURE ORDER and changing it moves every `out_` row.
-#
-# THE NODE LIST, IN BINDING ORDER.
-#  0 bottom NOOP
-#  1 C(0)  2 C(1)  3 C(2)  4 C(3)  5 C(4)  6 C(5)  7 C(8)  8 C(-1)
-#  9 C(2147483647)  10 C(2**31)  11 C(200)  12 C(1.0)
-# 13 C(0x0123456789abcdef)  14 C(0xfedcba9876543210)
-# 15 Pi int32 [-20,20]  16 Pz int32 [0,100]  17 Pu uint32 [0,40]  18 Pb bool
-# 19 Pf float32  20 Pg float32  21 Pj int32 [-20,20]
-# ROOTS, in the oracle's order, with the rule Python's scan picks:
-#  s0 DIV(i,C4)            r0  SHR(i,2)
-#  s1 DIV(i,C3)            r1  the general form
-#  s2 DIV(i,C1)            r1  powers_of_two[1]==0 is FALSY
-#  s3 MOD(i,C4)            r2  AND(i,3)
-#  s4 MOD(i,C3)            r3  the general form
-#  s5 MOD(i,C1)            r2  1 IS in powers_of_two
-#  s6 MOD(i,C0)            r3  0 is not
-#  s7 DIV(u,C3)            r1  uint is not dtypes.ints: the SHORT TRUNCDIV
-#  s8 DIV(i,C(2**31))      r0  SHR(i,31)
-#  l0 AND(!b,!b)                r0  the only `logical_not` rule
-#  l1 MUL(i,C4)                 r1  SHL(i,2)
-#  l2 MUL(i,C1)                 --  r1 skips (v=0) and r6 skips (!= -1)
-#  l3 MUL(i,C-1)                r6  NEG(i)
-#  l4 MUL(i,C(2**31-1))         --  a CONST, not a power of two
-#  l5 MUL(i,C5)                 --  a CONST, not a power of two
-#  l6 TRUNCDIV(u,C4)                r2  SHR(u,2)
-#  l7 TRUNCDIV(i,C4)                r3  r3 BEATS r4
-#  l8 TRUNCDIV(z,C4)                r3  the same, non-negative
-#  l9 TRUNCDIV(z,C3)                r4  fast_idiv -- THE WALL, Python answers
-#  l10 TRUNCMOD(z,C3)               r5  fast_idiv -- THE WALL, Python answers
-#  l11 ADD(i,NEG(i))            r7  SUB(i,i): the one SUB node
-#  l12 !(i<5)                   r8  CMPLT(ADD(5,MUL),i)
-#  l13 !(5<i)                   r9  CMPLT(i,ADD(5,1))
-#  l14 (-i)<(j*3)               r10 the only three-capture rule
-#  l15 (-i)<5                   r11 -c < x
-#  l16 (1<i)&(i<3)              r12 x.eq(2): x bound ONCE
-#  l17 (1<i)&(j<3)              --  THE IDENTITY-CHECK ROW
-#  l18 i.ne(j)                  r13 CMPEQ(i,j)
-#  l19 (i*j)+i                  r14 MULACC(i,j,i)
-#  l20 (i*j)+4                  r14 MULACC(i,j,4): the SWAPPED add
-#  l21 (i<<3)+i                 r15 MULACC(i,8,i)
-#  l22 f.reciprocal()           r16 FDIV(1.0,f)
-#  l23 f*(1.0/g)                r17 FDIV(f,g)
-#  l24 (1<i)&(i<4)              --  c1+1 != c2-1
-#  l25 C4*i                     r1  SHL(i,2): the is_any, CONST on the LEFT
-#  l26 (-1*i)<(3*j)             r10 both MULs flipped
-#  l27 TRUNCDIV(z,C200)             r4  vmax 100 < 200 -> C(0)
-#  l28 TRUNCDIV(z,C0)               --  d <= 0
-#  l29 TRUNCDIV(i,C3)               --  x.vmin -20 < 0
-#  tf THREEFRY(c13,c14)         r4  the OR/SHL head, in the FIVE-rule table
 def fixtures() -> Gate:
   +a = O.Arena.empty()
   +c0 = dc_cint(a, 0)
@@ -1451,9 +1000,6 @@ def fixtures() -> Gate:
 def t_grown.go(+s: Bool,+n: U32, +h: Hit) -> U32:
   U32.sub(O.Arena.next(Hit.ar(h)), O.Arena.next(Gate.ar(fixtures())))
 
-# THE PRINTER. `dc_lab` prints a node's own name, `dc_sh1` one level of srcs and
-# `dc_sh2` two. A CONST prints as a signed decimal and a bool CONST prints as
-# `C(1)`, which is divergence 2 in the header.
 def dc_show.go(+neg: Bool,+v: U32) -> String:
   match neg:
     case True{}: String.concat(["-", U32.show(H.i32_neg(v))])
@@ -1476,10 +1022,6 @@ def dc_lab.go(+op: O.Op,+arg: O.Arg,+k: String) -> String:
     case O.OpsCONST{}: dc_lab.put(arg, k)
     case _: dc_lab.put(arg, k)
 
-# `O.Ops.name` SPELLS the prefix (`"Ops.SHR"`), because it is a name in `ops.bend`'s
-# namespace. The oracle prints the bare `SHHR`... the bare `SHR`, and so does the
-# gate, so the prefix is dropped here rather than in the oracle: one strip, in the
-# one place a name is printed.
 def dc_opname(+op: O.Op) -> String:
   String.drop(O.Ops.name(op), 4n)
 
@@ -1494,9 +1036,6 @@ def dc_sfx1.go(+ar: O.Arena, +u: U32, wide: Bool) -> String:
     case False{}: String.concat([dc_lab(ar, O.Arena.src0(ar, u)), ",",
                                 dc_lab(ar, O.Arena.src(ar, u, 1))])
 
-# THREE arms on the arity, because a ONE-src node's `src1` is the arena's BOTTOM
-# NOOP and printing it would put `NOOP` in every unary rewrite. `dc_isn2` guards
-# the rules; the printer has to guard itself.
 def dc_sfx1.put(+ar: O.Arena, +u: U32, k: U32) -> String:
   match k:
     case 0: dc_lab(ar, O.Arena.src0(ar, u))
@@ -1555,12 +1094,6 @@ def t_tf_out.put(+on: U32, +h: Hit) -> String:
     case 0: "none"
     case _: dc_sh2(Hit.ar(h), Hit.i(h))
 
-# CONST READS. A PyConst is a Python int/float/bool/Invalid and the port's
-# `Const` is `CInt{I64}` or `CFloat{F32}`, so a float CONST is unreadable as an
-# integer and that is DIVERGENCE D's other half: op.py's `c.val` on a float
-# CONST does not exist either, because `UPat.cvar` without a dtype matches a
-# CONST of any dtype and then `c.val` raises. `dc_val` answering `None` is the
-# same skip, reported.
 
 def dc_val(+ar: O.Arena, +u: U32) -> Maybe<&2, U32>:
   dc_val.arg(O.Arena.arg(ar, u))
@@ -1572,16 +1105,11 @@ def dc_cside(+ar: O.Arena,+u: U32) -> U32:
 def dc_hit(+ar: O.Arena,+u: U32) -> Bool:
   dc_has(dc_val(ar, O.Arena.src(ar, u, 1)))
 
-# Is node `s` a `CMPNE(_, C(1))`, i.e. a `logical_not` or a `!= True`? Used by
-# rules 0, 8, 9 and 13. `ar.src0` is the scrutinee and `ar.src1` the bool CONST.
 def dc_is_not(+ar: O.Arena,+s: U32) -> Bool:
   Bool.and(O.op_is(ar, s, O.OpsCMPNE{}),
     Bool.and(dc_isn2(ar, s), U32.is_eq(dc_ival(dc_val(ar, O.Arena.src(ar, s, 1))), 1)))
 
 # `vmax < d` -- tinygrad/uop/divandmod.py:68. `dc_ival` on the `None` from `_min_max` is 0, and
-# Python's `vmax` for a node whose `_min_max` is unreadable is ALSO not
-# something this port can answer, so the guard reads the two arms the port CAN:
-# a CONST and a PARAM. `dc_vmax_of` is that reader.
 def dc_l4.small(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
   U32.is_lt(dc_ival(dc_vmax_of(ar, O.Arena.src0(ar, self), fx)),
             dc_ival(dc_val(ar, O.Arena.src(ar, self, 1))))
@@ -1606,9 +1134,6 @@ def dc_l9.build(+ar: O.Arena, +self: U32) -> O.Found:
   dc_alu2(O.Found.ar(cp), O.OpsCMPLT{}, O.Arena.src(ar, O.Arena.src0(ar, self), 1),
                              O.Found.i(cp))
 
-# `dc_hit` reads src1 for a `binop(c, x)`; here the CONST is src0, so the two
-# tests are separate defs rather than one with a side parameter. `dc_hit_l` is
-# `dc_hit` on the CMPLT's OWN src0.
 def dc_hit_l(+ar: O.Arena,+lt: U32) -> Bool:
   dc_has(dc_val(ar, O.Arena.src0(ar, lt)))
 
@@ -1616,11 +1141,6 @@ def dc_hit_l(+ar: O.Arena,+lt: U32) -> Bool:
 def dc_l10.x(+ar: O.Arena,+self: U32) -> U32:
   dc_other(ar, O.Arena.src0(ar, self), dc_cside(ar, O.Arena.src0(ar, self)))
 
-# The `cvar` side of a pattern whose cvar is `src1` -- `dc_hit` reads `src1` of
-# the node itself, and so does this. ONLY FOR A NON-COMMUTATIVE OP: rule 15's
-# `x.alu(SHL, cvar('n'))` has a fixed order, and rule 10's `y*c` does not, so a
-# rule on a commutative op must use `dc_hit_s`. Getting that wrong is what kept
-# `l26` from firing; see the mutation table.
 def dc_hit_m(+ar: O.Arena,+m: U32) -> Bool:
   dc_has(dc_val(ar, O.Arena.src(ar, m, 1)))
 
@@ -1641,32 +1161,20 @@ def dc_l13(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_l13.go(F.Folded.ar(fx), self, dc_l13.pat(F.Folded.ar(fx), self))
 
 # `c.val - 1` -- op.py:74. The CONST's VALUE and not the log of it, which is what
-# the `s3` row is for: `dc_cval` is the log and `dc_cminus1` is the mask, and
-# using the log gives `x & 1` where Python gives `x & 3`.
 def dc_cminus1(+ar: O.Arena, +u: U32) -> U32:
   U32.sub(dc_ival(dc_val(ar, O.Arena.src(ar, u, 1))), 1)
 
-# the same two reads for a commutative node, where the CONST may be either src.
-# `dc_cval`/`dc_hit` read `src1` because DIV and TRUNCDIV are not commutative, and
-# a rule that reuses them on a MUL reads the OTHER operand: `l25` is
-# `MUL(C(4), i)`, `dc_cval` there sees the PARAM, answers 0, and the rule skips.
 def dc_cval_s(+ar: O.Arena, +u: U32) -> U32:
   dc_pow2(dc_ival(dc_val(ar, dc_const_side(ar, u))))
 
 def dc_hit_s(+ar: O.Arena, +u: U32) -> Bool:
   dc_has(dc_val(ar, dc_const_side(ar, u)))
 
-# `powers_of_two.get(c.val, 0)` and `c.val in powers_of_two` -- the TWO reads of
 # op.py:64. `dc_cval` is the get (0 for "not a power of two" AND for `1`, which
-# is what makes the `if v` lambdas skip on `c == 1`); `dc_hit` is the membership
-# test. Getting them the same way round is the bug `s2`/`s5` exist to catch.
 def dc_cval(+ar: O.Arena,+u: U32) -> U32:
   dc_pow2(dc_ival(dc_val(ar, O.Arena.src(ar, u, 1))))
 
 # `UPat.var("x", dtypes.ints)//UPat.cvar("c")` -- op.py:70. DIV is NOT in
-# `GroupOp.Commutative`, so there is no side question: the CONST is `src1` and
-# the numerator is `src0`. The `dtypes.ints` conjunct is on the NUMERATOR and is
-# load-bearing -- `s7` is a uint32 numerator and it SKIPS this rule.
 def dc_s0.put(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_shr(ar, O.Arena.src0(ar, self), dc_cval(ar, self))}
@@ -1678,9 +1186,6 @@ def dc_l1.go(+ar: O.Arena,+fx: F.Folded,+self: U32,+ok: Bool) -> Maybe<&2, O.Fou
     case False{}: None{}
 
 # ---- rule 2 -- op.py:91-92. `u // 2y -> u >> y` for an UNSIGNED numerator.
-# TRUNCDIV is not commutative, so the CONST is `src1` with no side question, and the
-# `dtypes.uints` conjunct is what separates this rule from rule 3. `l6` is the
-# row and `l7` is its negative: the same `// 4` on a SIGNED numerator skips here.
 def dc_l2.go(+ar: O.Arena,+fx: F.Folded,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_shr(ar, O.Arena.src0(ar, self), dc_cval(ar, self))}
@@ -1690,11 +1195,6 @@ def dc_is_m1(+ar: O.Arena,+u: U32) -> Bool:
   U32.is_eq(dc_ival(dc_val(ar, dc_const_side(ar, u))), 4294967295)
 
 # ---- rules 8 and 9 -- op.py:110-111. `!(x < c) -> c-1 < x` and
-# `!(c < x) -> x < c+1`. The shared shape is
-# `CMPNE(CMPLT(a, b), C(True))` and the two rules differ only in WHICH of `a`
-# and `b` is the CONST. `c-1` is `ADD(c, MUL(1,-1))` and `c+1` is `ADD(c, 1)` --
-# `out_l12` and `out_l13` are the rows and they show it, because a port that
-# writes a plain CONST `C(4)` gets both of them wrong.
 def dc_l8.go(+ar: O.Arena,+fx: F.Folded,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_l8.build(ar, self)}
@@ -1710,21 +1210,12 @@ def dc_l10.body(+ar: O.Arena,+self: U32) -> O.Found:
   +p = dc_alu2(O.Found.ar(m), O.OpsMUL{}, dc_other(ar, O.Arena.src(ar, self, 1), dc_cside(ar, O.Arena.src(ar, self, 1))), O.Found.i(m))
   dc_alu2(O.Found.ar(p), O.OpsCMPLT{}, O.Found.i(p), dc_l10.x(ar, self))
 
-# The `c` of the MUL. `UPat.cvar("c")` is on `UPat.var("y", ...)*UPat.cvar("c")`,
-# so which SIDE holds it is the `is_any` question of header note 2 and the reader
-# has to be `dc_hit_s` -- the two are `y * c` and `c * y`. `dc_hit_m` reads
-# `src1` only, which is right for rule 15's `x.alu(SHL, cvar('n'))` (SHL is not
-# commutative) and wrong here: `l26` is `(C(-1) * i) < (C(3) * j)` with BOTH
-# CONSTs on src0, so the fixed read sees the PARAM, says "no cvar", and the
-# rule that Python answers `CMPLT(MUL(Pj,MUL),Pi)` for does not fire.
 def dc_l10.val(+ar: O.Arena,+m: U32,+neg: Bool) -> Bool:
   match neg:
     case True{}: dc_is_m1(ar, m)
     case False{}: dc_hit_s(ar, m)
 
 # ---- rule 11 -- op.py:113. `-x < c -> -c < x`. Same first MUL as rule 10 but the
-# CMPLT's src1 is a bare CONST, which is what its reject set says
-# (`[CONST, MUL]` against rule 10's `[MUL]`). `out_l15` is the row.
 def dc_l11.go(+ar: O.Arena,+fx: F.Folded,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_l11.build(ar, self)}
@@ -1735,8 +1226,6 @@ def dc_l15.pat(+ar: O.Arena,+self: U32) -> Bool:
     Bool.and(dc_isn2(ar, self),
       Bool.and(dc_one(dc_shlside(ar, self)), dc_hit_m(ar, dc_l15.m(ar, self)))))
 
-# `-1` is `4294967295` as a `U32`; `dc_ival` reads 0 for a side that is not a
-# CONST, and `0 != -1`, so a `MUL` with no CONST side is rejected here.
 def dc_l6.pat(+ar: O.Arena,+self: U32) -> Bool:
   Bool.and(O.op_is(ar, self, O.OpsMUL{}),
     Bool.and(dc_isn2(ar, self), dc_is_m1(ar, self)))
@@ -1745,9 +1234,6 @@ def dc_l6(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_l6.go(F.Folded.ar(fx), self, dc_l6.pat(F.Folded.ar(fx), self))
 
 # ---- rule 10 -- op.py:112. `-x < y*c -> y*(-c) < x`. THREE named captures and
-# TWO `is_any` MULs, so both may be flipped; `l14` and `l26` are the two sides.
-# The answer is `y * (-c)` where `-c` is `MUL(c, C(-1))` -- Python's `UOp.__neg__`
-# is `self * (-1)` (mixin/elementwise.py:79) -- and `out_l14` is the row.
 def dc_l10.go(+ar: O.Arena,+fx: F.Folded,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_l10.body(ar, self)}
@@ -1759,9 +1245,6 @@ def dc_l15.body(+ar: O.Arena,+self: U32) -> O.Found:
                                O.Found.i(p), dc_l15.c(ar, self))
 
 # `(x << n) + c`. The comment at op.py:120 is the reason this rule exists at
-# all: MUL->SHL may run first, so the MULACC form has to be re-findable.
-# `x.const_like(1<<n)` is a CONST -- a FOLDED one, because `1<<n.val` is a
-# Python int and `const_like` mints it -- and `out_l21` is the row.
 def dc_l15.go(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: Some{dc_l15.body(ar, self)}
@@ -1779,9 +1262,6 @@ def dc_s0.go(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
 def dc_s0(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_s0.go(F.Folded.ar(fx), fx, self)
 
-# One `logical_not` whose scrutinee IS the bool, with no CAST in between -- see
-# the `dc_l0.x2` comment. The dtype conjunct and `dc_is_not` are the whole
-# pattern; the `dtypes.bool` read is one `src0` from the CMPNE.
 def dc_l0.one(+ar: O.Arena, +fx: F.Folded, +s: U32) -> Bool:
   Bool.and(dc_is_not(ar, s), dc_dt(fx, dc_l0.x2(ar, s), 2))
 
@@ -1820,8 +1300,6 @@ def dc_l5.pat(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Bool:
     Bool.and(dc_isn2(ar, self),
       Bool.and(dc_hit(ar, self), dc_dt(fx, O.Arena.src0(ar, self), 0))))
 
-# The pattern is `x < c`, so `dtypes.sints` is on the CMPLT's src0 and the CONST
-# is its src1. Swapping the two makes `l12` and `l13` skip and moves nothing else.
 def dc_l8.leg(+ar: O.Arena, +fx: F.Folded, +self: U32) -> Bool:
   Bool.and(dc_is_lt(ar, O.Arena.src0(ar, self)),
     Bool.and(dc_hit(ar, O.Arena.src0(ar, self)),
@@ -1833,8 +1311,6 @@ def dc_l9.leg(+ar: O.Arena, +fx: F.Folded, +self: U32) -> Bool:
     Bool.and(dc_hit_l(ar, O.Arena.src0(ar, self)),
              dc_dt(fx, O.Arena.src(ar, O.Arena.src0(ar, self), 1), 0)))
 
-# A `MUL(x, c)` on a sint. `neg` says whether the CONST must be `-1` (the `-x`
-# side, rule 10's src0 and rule 11's) or may be ANY CONST (the `y*c` side).
 def dc_l10.mul(+ar: O.Arena,+fx: F.Folded,+m: U32,+neg: Bool) -> Bool:
   Bool.and(O.op_is(ar, m, O.OpsMUL{}),
     Bool.and(dc_isn2(ar, m),
@@ -1894,8 +1370,6 @@ def dc_l12.leg.go(+ar: O.Arena,+fx: F.Folded,+s: U32,+hi: Bool,+lt: Bool) -> Boo
     case True{}: dc_l12.leg2(ar, fx, s, hi)
     case False{}: False{}
 
-# One conjunct. `hi` is True for `(c1 < x)` -- so the CONST is src0 -- and False
-# for `(x < c2)` -- so it is src1.
 def dc_l12.leg(+ar: O.Arena,+fx: F.Folded,+s: U32,+hi: Bool) -> Bool:
   dc_l12.leg.go(ar, fx, s, hi, dc_is_lt(ar, s))
 
@@ -1910,10 +1384,6 @@ def dc_l12(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_l12.go(F.Folded.ar(fx), fx, self, dc_l12.pat(F.Folded.ar(fx), fx, self), dc_l12.val(F.Folded.ar(fx), self))
 
 # ---- rules 4 and 5 -- op.py:99 and op.py:102-103. The two `fast_idiv` rules,
-# and the two that the port CANNOT finish. `l9` and `l10` are the rows: Python
-# answers `SHR(MUL(x,43),7)` and `x - 3*(x*43>>7)`, the port answers `None`,
-# and the difference is the whole of the `magicgu` wall. `l27`/`l28`/`l29` are
-# the rows for the three guards of `fast_idiv` that ARE ported.
 def dc_l4.go(+ar: O.Arena,+fx: F.Folded,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: dc_idiv(ar, O.Arena.src0(ar, self), dc_ival(dc_val(ar, O.Arena.src(ar, self, 1))),
@@ -1929,7 +1399,6 @@ def dc_l5.body(+ar: O.Arena,+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
                                 dc_l4.small(ar, fx, self)))
 
 # `x - d * q` -- op.py:103, and `-` is `dc_sub` (divergence B). `MUL` is
-# commutative, so `d * q` may be either order; Python writes `d * q`.
 def dc_l5.go(+ar: O.Arena,+fx: F.Folded,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
     case True{}: dc_l5.body(ar, fx, self)
@@ -1939,15 +1408,6 @@ def dc_l5(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_l5.go(F.Folded.ar(fx), fx, self, dc_l5.pat(F.Folded.ar(fx), fx, self))
 
 # ---- rule 3 -- op.py:94-96. Signed `x // 2y ->
-# (x + (x<0 ? c-1 : 0)) >> y`.
-#
-# `l.const_like(l.vmin) if l.vmin == l.vmax else l` is the ONE `vmin == vmax`
-# read in this file and it is the `_min_max` wall (ops.py:1104). It turns out
-# NOT TO MATTER, and that is a finding rather than a convenience: `l` is
-# `(x<0)`, a BOOL, so a folded `l` IS `UOp.const(vmin)`, and `l.const_like` of
-# a CONST is that same CONST. BOTH arms of the ternary are the same node. So
-# `dc_l3` reads `l` and the wall does not bite -- stated here because a reader
-# will look for the `_min_max` and should find the argument for its absence.
 def dc_l3.body(+ar: O.Arena,+self: U32) -> O.Found:
   +z = dc_cint(ar, 0)
   +l = dc_alu2(O.Found.ar(z), O.OpsCMPLT{}, O.Arena.src0(ar, self), O.Found.i(z))
@@ -1965,21 +1425,6 @@ def dc_l3(+fx: F.Folded,+self: U32) -> Maybe<&2, O.Found>:
   dc_l3.go(F.Folded.ar(fx), fx, self, dc_l3.pat(F.Folded.ar(fx), fx, self))
 
 # ---- rule 18 -- op.py:83. `MAX(a, b) -> (a < b).where(b, a)`. THE RULE THIS TABLE
-# DID NOT HAVE, and it is the FIRST one upstream builds:
-#
-#   "MAX can be rewritten as CMPLT + WHERE (max function is annoying on many cstyle
-#    backends). late: WHERE loses the bound MAX carries"
-#
-# `MAX` is not in the C renderer's `code_for_op` -- `cstyle.py:142-150` is TWENTY-ONE
-# keys and MAX is not one of them, and neither is it in `runtime/ops_null.py`'s
-# extension -- so a MAX that survives to the renderer is `UNHANDLED(Ops.MAX)`.
-# MEASURED: that is exactly what the max_pool2d kernel printed before this rule.
-#
-# THE TAG IS LAST AND THE ORDER IS STILL UPSTREAM's: no other rule claims `Ops.MAX`,
-# so moving it to the end of the table cannot change which rule fires on any node --
-# and it keeps every existing tag (and every gate row that names one) where it is.
-# THE CLAIM is upstream's `Ops.MAX not in ops and Ops.CMPLT in ops`, and both hold
-# for the C target: the renderer has CMPLT and has no MAX.
 def dc_l18.pat(+ar: O.Arena, +self: U32) -> Bool:
   Bool.and(O.eq_op(O.Arena.op(ar, self), O.OpsMAX{}), dc_isn2(ar, self))
 
@@ -2046,9 +1491,6 @@ def rw_l(+g: Gate,+n: U32) -> Hit:
   late_rewrite_patterns(False{}, F.folded(Gate.ar(g)), root(g, n))
 
 # `UPat.var("x", dtypes.ints)%UPat.cvar("c")` -- op.py:74. The lambda tests
-# MEMBERSHIP (`c.val in powers_of_two`), not the value, so `c == 1` DOES rewrite
-# and gives `x & 0`. `s5` is the row and `s2` is its negative: the SAME `c` does
-# NOT take the SHL rule, because that one tests the value.
 
 def dc_s2.put(+ar: O.Arena,+self: U32,+ok: Bool) -> Maybe<&2, O.Found>:
   match ok:
@@ -2101,8 +1543,6 @@ def simplifying_rewrite_patterns(+threefry: Bool, +fx: F.Folded,+self: U32) -> H
 def rw_s(+g: Gate,+n: U32) -> Hit:
   simplifying_rewrite_patterns(False{}, F.folded(Gate.ar(g)), root(g, n))
 
-# A root index below 9 is a SIMPLIFYING fixture and at or above it a LATE one --
-# the oracle's fixture order, and the reason the two tables need two readers.
 def t_on.go(+s: Bool,+n: U32) -> U32:
   match s:
     case True{}: Hit.on(rw_s(fixtures(), n))
@@ -2122,9 +1562,6 @@ def t_hit(+n: U32) -> Hit:
 def t_tag(+n: U32) -> U32:
   Hit.tg(t_hit(n))
 
-# `none` for "no rule fired" and the tag otherwise. The oracle prints `-1` and
-# the index, so it prints `none` here too: one vocabulary for the two rows that
-# say the same thing.
 def t_tag.go(on: U32, +h: Hit) -> String:
   match on:
     case 0: "none"
@@ -2157,8 +1594,6 @@ def dc_rejstr.add(+acc: String, +nm: String, first: Bool) -> String:
     case True{}: nm
     case False{}: String.concat([acc, ",", nm])
 
-# The list is the FIRST argument and shrinks first, so the self-call is visibly
-# decreasing (`t` is the tail and `l` is spent).
 def dc_rejstr.step(+l: List<&2, O.Op>, +acc: String) -> String:
   match l:
     case Nil{}: acc
@@ -2175,14 +1610,3 @@ def t_rej(+n: U32) -> String:
 def t_rejs(+n: U32) -> String:
   dc_rejstr(dc_entry_s(n))
 
-# THE GATE MOVED TO `gates/decomp_op-gate.bend`.
-#
-# The rows are consumers: each calls a def above through `P.`, and the
-# driver defines nothing this file needs, which is the line
-# `gates/README.md:173` draws.
-#
-# AND THE IMPLEMENTATION STAYS HERE.  This file's region was 1,845 lines of
-# which 212 defs are the IMPLEMENTATION and the rest are the printers and the
-# rows -- and the implementation is the PORT's, because the port's own defs
-# call it 40 times each.  So the printers and the tail moved and the middle
-# did not, and the driver reaches the implementation through `P.`.

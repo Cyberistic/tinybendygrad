@@ -1,153 +1,5 @@
-# mixin/op.bend -- tinygrad/mixin/op.py, LINES 1-997.
-#
 
-# SIDE A IS LINES 1-997 of tinygrad/mixin/op.py and SIDE B IS 998-1980; THE BOUNDARY IS
 # op.py:997, A DEF BOUNDARY, SO NOTHING IS PORTED TWICE.
-#
-# PORTED AND GATED: the reduction family -- `min` (op.py:473), `mean` (:496), `var` (:523),
-# `var_mean` (:551), `std` (:568), `std_mean` (:592), `logsumexp` (:657), `_softmax` (:657),
-# `softmax` (:663), `log_softmax` (:686), `softmin` (:713) -- and `max`/`sum`/`prod`
-# (reduce.py:73/:20/:47), which they call, plus the three dtype helpers their bodies read:
-# `weak_dtype` (tinygrad/dtype.py:175), `sum_acc_dtype` (tinygrad/dtype.py:213) and the
-# `commit_dtype` refusal (tinygrad/mixin/dtype.py:16 symbol=commit_dtype -- upstream's
-# `commit_dtype` is in `tinygrad/mixin/dtype.py`, NOT in the top-level `tinygrad/dtype.py`).
-#
-# THE `min`/`max`/`sum`/`prod` HOISTS ARE reduce.py's LINES AND THEY MOVE BACK WITH
-# `mixin/reduce.bend`, WHICH DOES NOT EXIST YET; `tensor.bend` SETS THAT PRECEDENT BY HOISTING
-# `_mop` (ops.py:775 symbol=_mop) AND `_rop` (ops.py:633 symbol=_rop). `mo_reduce` HERE IS
-# `T.tn_rop` PLUS `_reduce`'s TWO LINES AROUND IT (mixin/reduce.py:13-18).
-#
-# THE EIGHT WALLS, each named at its Python line, ARE IN
-# `.agents/slop/tables/mixin-op-40.md`. All eight are missing SUBSTRATE.
-#
-# `data` (op.py:20) is NOT A WALL and is not a port: it is a `raise NotImplementedError`
-# declaration. `item` (op.py:22) IS ported, as far as the port can read a value: a one-element
-# CONST is read, upstream's `assert` is its own arm, and a SECOND arm refuses by name what
-# `data()`'s device-to-host copy would answer -- the seam `tensor.bend` records as WALL 2.
-#
-# W9 -- TWO MEASURED DEFECTS IN `mixin/elementwise.bend`, both in `promote`
-# (elementwise.py:24-34), and between them the reason this file spells its own `_broadcasted`.
-# `elementwise.bend` is not owned here, so both are REPORTED and routed around rather than fixed
-# in place.
-#
-#   W9a -- the ARENA. `ew_promote.b` used to build its reminted node as
-#     `ew_of(ew_remint(4n, F.Folded.ar(fx), u, wd))`, and `F.Folded.ar(fx)` is the arena as it was
-#     BEFORE `ew_remint` grew it, so the answer carried a stale arena and an index that arena did
-#     not have. MEASURED on bend 2.0.34: `ew_ne(f32_buffer, ECon{CInt 0})` printed
-#         A| NOOP() BUFFER() CONST()i CMPNE(1,3,)   <- src1 is 3, the CMPNE ITSELF
-#         B| NOOP() BUFFER() CONST()f CMPNE(1,2,)   <- the float path is right
-#     and the int path's toposort answered `1 BUFFER/0`, because the self-edge is already-visited:
-#     `ne(0)` on a FLOAT tensor was a graph with a CYCLE, and it typechecked and ran. FIXED in the
-#     substrate while this file was being written -- `ew_rebase` (elementwise.bend:230
-#     symbol=ew_rebase), on every arm that mints nothing, which is the whole of the fix. `mo_arena`
-#     below is that one line, kept because W9b means `mo_promote` is spelled here anyway.
-#
-#   W9b -- the MISSING CONJUNCT, and this one is OPEN. `ew_promote`
-#     (mixin/elementwise.bend:355 symbol=ew_promote) hands `ew_promote.at` the weak test as
-#     `W.dt_weak(dt)`, and `W.dt_weak` is the CLASS test ALONE (`weak_cls(S.Dt.cls(d))`,
-#     weak.bend). elementwise.py:30 is
-#         `if t.dtype in dtypes.weaks and t._uop.base.op is Ops.CONST:`
-#     -- two conjuncts, and the second is the one that decides whether a weak NON-CONST is
-#     reminted (kept weak) or CAST up to the out dtype. `ew_promote` computes the base
-#     (`b = ew_base(fx, u)`) and passes it to `is_invalid` and to nothing else, which is where
-#     `ew_is_const(fx, b)` went. MEASURED: `normalize(p=0, dim=0)` builds
-#     `MAX(CAST(int->weakfloat), CONST 1e-12) : weakfloat` and then `self / that`, whose
-#     `_broadcasted` out dtype is float32 -- so CPython casts the weakfloat MAX up (node 14 of its
-#     17). Deleting the `is CONST` conjunct from `mo_promote` -- i.e. routing every promotion in
-#     this file through `E.ew_promote` -- makes `t_norm0` print 16 against CPython's 17, losing
-#     exactly the `CAST/1` after `MAX/2` and nothing else in the file. So it is `mo_promote`, and
-#     through it the whole `mo_bin`/`mo_sub`/`mo_where` family, that is spelled here rather than
-#     called: they all promote.
-#
-# `t_bin_promote` is the row that pins the ARENA half, and it is four-sided.
-#
-# A def body is ONE EXPRESSION and a `let` is affine, so anything used twice is either a `+`
-# parameter or a second CALL: every dispatch below passes its tests IN -- `keepdim`, `inv`, `wc`,
-# `same`, `isid`, `uns`, `ok` -- because a `match` may scrutinise a PARAMETER or a PATTERN BINDER
-# and not a call.
-#
-# THE ARENA A BUILD RETURNED IS NOT THE ARENA THAT WENT IN, so every def here that builds returns
-# a `Tensor`/`Found` carrying the GROWN arena. W9 IS THAT RULE BROKEN ONE FILE OVER, AND THE
-# RULE IS WHY `mo_reduce` RE-FOLDS BETWEEN ITS `cast` AND ITS `rop` EXACTLY THE WAY `ew_promo2`
-# DOES.
-#
-# `Maybe` IS A `Type` AND CANNOT CARRY A `+`, so each reader here unwraps ONCE and the "fold
-# cannot answer this node" arm is the honest default -- `S.void()` for a dtype and `Nil{}` for a
-# shape.
-#
-# `commit_dtype` (tinygrad/mixin/dtype.py:16) ANSWERS A `Maybe` BECAUSE `UOp._min_max`
-# (ops.py:233 symbol=dtype) IS NOT PORTED, AND `mixin/dtype.bend` MEASURES THAT REFUSAL RATHER
-# THAN GUESSING. `_reduce` (reduce.py:13 symbol=_reduce) READS IT, AND THE HONEST TOTALISATION IS
-# THE NODE's OWN DTYPE -- WHICH MAKES THE `cast` THE IDENTITY. A WEAKINT NODE IS THEREFORE NOT
-# COMMITTED, AND `t_commit_weak` SAYS SO.
-#
-# `U32.to_f32` AND `F32.mul` ARE `law`s IN `base.bend` AND `tensor.bend`'s HEADER SAYS THEY ARE
-# UNFILLED AND LIVE CODE MAY NOT CALL THEM. MEASURED HERE, ON bend 2.0.34 AS `./bin/bend` RUNS IT:
-# `F32.show(U32.to_f32(7))` PRINTS `7` AND `F32.show(F32.mul(1.0e30, 1.0e30))` PRINTS `inf` IN
-# BOTH LANES, AND `--check-only` SAYS ALL PROOFS CHECK. So `mo_inf` AND THE FLOAT CONSTS THE
-# RECIPES NEED ARE LIVE. REPORTED, NOT FIXED: `tinybendygrad/tensor.bend`'s HEADER CARRIES THE
-# STALE CLAIM.
-#
-# THE GATE. `main` prints one row per claim, in Python's order, in the
-# `name=<count> OP/<nsrc> ...` format `tinybendygrad/tensor.bend` uses, so the CPython oracle is a
-# `toposort()` and the two lanes diff byte for byte. Nothing is executed; every row is the
-# SIGNATURE of the lazy graph, which needs no device.
-#
-#   .venv/bin/python .agents/slop/mixin-op-gate.py           > /tmp/py.txt
-#   ./bin/bend tinybendygrad/mixin/op.bend                  > /tmp/bd.txt
-#   ./bin/bend tinybendygrad/mixin/op.bend -o /tmp/bn && /tmp/bn > /tmp/bn.txt
-#   diff /tmp/py.txt /tmp/bd.txt && diff /tmp/py.txt /tmp/bn.txt
-#
-# THREE KINDS OF ROW EXIST BECAUSE THREE KINDS OF BUG ARE INVISIBLE TO THE OTHERS: the `n=`
-# COUNT sees a dropped or duplicated node; the ORDER of the signature sees a reversed operand
-# (`min`'s `-1` and `-x`, `div`'s `a * b.reciprocal()`) -- two CONSTs print the SAME signature
-# either way round, so an order-only row would be invisible; the DTYPE/OP rows see what a
-# signature prints nothing of.
-#
-# `t_commit_weak`, `t_bin_promote` and `t_rop_gap` are BEND-ONLY: they name a refusal or a defect
-# rather than a graph Python can be asked for. They are listed here rather than filtered silently.
-#
-# the two-rules-claim-one-node row is `t_two_rules`. `softmax` (op.py:663) and `log_softmax`
-# (op.py:709 symbol=log_softmax) are TWO defs that both call `_softmax`, so the thirteen nodes
-# `_softmax` (op.py:680 symbol=_softmax) builds are interned ONCE. `log_softmax` prints 18 over a
-# graph whose shared prefix is 13 nodes -- MEASURED on both sides: the first thirteen op names of
-# the longer row are the shorter row minus its last two -- and the tails are `RECIP MUL` against
-# `LOG2 CONST MUL MUL ADD`. The row prints BOTH signatures from ONE arena. See its own comment for
-# the half of the claim that no arena can see: a DUPLICATED `_softmax` re-interns the same nodes,
-# because the arena is a hashcons.
-#
-# the mutation table -- what the gate sees and what it cannot. Seventeen one-token edits, each
-# applied, each run through BOTH lanes, each diffed against the unmutated output and reverted from
-# a byte snapshot:
-#
-#     .venv/bin/python .agents/slop/mixin-op-mutate.py
-#
-# Thirteen move something. Four do not, and all four are reported rather than dropped, because a
-# table with no row that CANNOT move is a table of coincidences:
-#
-#   M6  reduce.py:45's trailing half/bfloat16/fp8 cast, inverted. NEGATIVE for a float32 fixture,
-#       and the gate says so -- it is the only way to know the cast is guarded rather than applied.
-#   M7  `smax(n - correction, 0)` (uop/ops.py:73 symbol=smax) with the saturation dropped. Both
-#       arms agree at `correction=0`, which is what `t_var0c0` uses. A float32 fixture cannot see
-#       `smax`, and saying so is the measurement.
-#   M8  `log_softmax` reading `_softmax`'s `e` instead of its `m` (op.py:706). UNFALSIFIABLE, and
-#       structurally so rather than for want of a fixture: `ss = e.sum(...)` already pulls `e` into
-#       the graph, so `m - ss.log()` and `e - ss.log()` have the SAME node set, the same count and
-#       the same op toposort, and differ in two src INDEXES. The two programs are graph-isomorphic,
-#       so the CPython lane cannot separate them either -- tinygrad does not constant-fold. The
-#       `softmax3_m/e/ss` rows (8/11/13 nodes) pin `_softmax`'s three OUTPUTS; which of them
-#       `log_softmax` READS is verified by reading op.py:706, and this mutation is what says the
-#       graph cannot.
-#   M17 a CONTROL: a whitespace-only edit. Nothing moves, and that is the point.
-#
-# M10 -- DROPPING THE ARENA RE-WRAP FROM `promote`'s `is_invalid` ARM -- MOVED NOTHING, WHICH WAS
-# REPORTED RATHER THAN EXPLAINED AWAY; THE REASON TURNED OUT TO BE THAT `t_bin_promote` INTERNED
-# ITS INVALID CONST THE STALE WAY (`mo_const_t`'s RULE, IN THE ROW MEANT TO TEST IT), SO THE ARM
-# WAS NEVER TAKEN. THE ROW WAS REBUILT AND M10 NOW MOVES IT.
-#
-# the two halves share this file. side b must not re-declare any `mo_*` def, must not re-declare
-# `main`, and must not touch anything above this line. Its own section goes below `main`, and its
-# rows go in its own `mo2_*` printers.
 
 import Base
 import ./../helpers.bend as H
@@ -159,8 +11,6 @@ import ./../tensor.bend as T
 import ./dtype.bend as D
 import ./elementwise.bend as E
 
-# THE READERS. Three of them, and each is a fold read with the fold's own
-# "I cannot answer this node" as the default -- rule 3 in the header.
 
 def mo_dt(+fx: F.Folded, i: U32) -> S.Dt:
   Maybe.default(&2, S.Dt, F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), i), S.void())
@@ -183,14 +33,6 @@ def mo_ndim(+fx: F.Folded, i: U32) -> Nat:
   List.length(&2, O.Sint, mo_dims(fx, i))
 
 # `self.shape[k]` (mixin/movement.py:18) for a CONCRETE dim. `O.SI` is the image
-# `F.sint_of` builds for every count under 2^31 and `H.lo32` is exact on one.
-# `O.SU` is a dim that is a UOP, and `ssimplify` (ops.py:94, reached by
-# `_shape`'s movement arms) is what turns one into a number; it is not ported.
-# TODO(p3) mixin/movement.py:18  symbol=MovementMixin.shape  -- self.shape[k] for a SYMBOLIC dim -- `O.SU` needs
-#   `ssimplify`/`resolve` from `uop/symbolic.py` (P3, and W3's wall). The wall is
-#   named at every user of this def, which is why `mo_dim_u32` answers 0 and not 1:
-#   0 is what `Arena.src` gives for an out-of-range read, and a symbolic dim that
-#   silently became 1 would be a WRONG shape rather than a missing one.
 def mo_dim_u32(d: O.Sint) -> U32:
   match d:
     case O.SI{i}: H.lo32(i)
@@ -199,43 +41,11 @@ def mo_dim_u32(d: O.Sint) -> U32:
 def mo_dim_at(+fx: F.Folded, +i: U32, k: U32) -> U32:
   mo_dim_u32(Maybe.default(&2, O.Sint, List.get(&2, O.Sint, mo_dims(fx, i), U32.to_nat(k)), F.sint_of(1)))
 
-# THE INDEX OF A HEAD ELEMENT, `i` in `enumerate(self.shape)`, AND `enumerate`
-# counts from the front. the HEAD of `ds` is the last element of `ds`, so its
-# forward INDEX is `n - len(ds)` WHERE `n` is the original length -- and `n` has to be
-# threaded, because `ds` at the call site is the *remaining* list, not the original one.
-#
-# the first version said `len(ds) - len(t)`, which is the forward INDEX plus one, and
-# every INDEX in every walk was off by one; `t_sum0kd` still printed the right four
-# nodes -- `RESHAPE(REDUCE, CONST(4))` has the same node count and the same op names as
-# `RESHAPE(REDUCE, CONST(1))` -- so the signature rows could not see it and the count
-# could not either. it is `sh_sum0kd` (the shape row) that caught it. the second
-# version said `len(t)`, which is the INDEX counted from the *end* -- and that is also
-# WRONG, AND IT IS WRONG WHERE IT MATTERS.
-#
-# measured 2026-10-22, the three neighbours are all forward and this one was not:
-# `mo_dim_at` READS `mo_dims` AT A FORWARD INDEX, `mo_resolve` ADDS `total` TO A
 # NEGATIVE AXIS (UPSTREAM'S `_resolve_dim`, reduce.py:15), AND `mo_range` BUILDS
-# `0..n-1`. so the port's axis list is forward and the walk's INDEX must be too.
-# THE CONSEQUENCE, MEASURED AGAINST CPython IN `.venv`:
-#   * THE KEEPDIM TARGET FOR `(2,2)` ON AXIS `[0]` IS `(1)(2)` (reduce.py:18, `1 if i
-#     in axis else s for i, s in enumerate(self.shape)`) AND THIS DEF ANSWERED `(2)(1)`
-#     -- THE ORDER IS WRONG EVEN ON A SQUARE.
-#   * the reduced SIZE for a `(2,3)` tensor on axis `[0]` is 3 and this DEF answered 2.
-#   * `tinybendygrad/nn/layers.bend:225 symbol=nn_reduce.pick` measured the same divergence on `(2,4,3)` with axis `[2]`,
-#     WHERE `mo_keep_ds` ANSWERED `(1,4,3)` AND CPython ANSWERS `(2,4,1)`.
-# and nothing in the tree could see it: the port's only rank-2 fixture is `(2,2)` --
-# WHERE the SIZE is accidentally right because the two dimensions are equal -- and its
-# only keepdim row is one-dimensional, WHERE `len(t)` and the forward INDEX agree.
 def mo_at(+ds: List<&2, O.Sint>, +n: U32) -> U32:
   U32.sub(n, U32.from_nat(List.length(&2, O.Sint, ds)))
 
 # `tuple(range(n))` -- `permute`'s identity test (movement.py:214) and
-# `_reduce`'s `range(self.ndim)` when `axis is None` (reduce.py:15) are the SAME list,
-# so this is one def and both are calls.
-# The self-call takes the list first and the countdown second, which is Bend's rule
-# (a self-call must read left to right and the SHRINKING argument goes first) and is
-# why `tensor.bend`'s `tn_rop.ne1` and `tn_sarg.acc` are both shaped this way. `i` is
-# not a parameter at all: it is `len(acc)`, which is what `range(n)` is.
 def mo_range.go(n: Nat, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
@@ -244,36 +54,13 @@ def mo_range.go(n: Nat, +acc: List<&2, U32>) -> List<&2, U32>:
 def mo_range(n: Nat) -> List<&2, U32>: mo_range.go(n, Nil{})
 
 # THE CONSTS. `UOp.const` (ops.py:630) is a BARE CONST here because `dtypes.from_py`
-# and `truncate` are P3 (ops.bend's own `TODO`), and every CONST this file builds is
-# already the dtype Python would derive: an int literal is weakint and a float
-# literal is weakfloat, which is exactly `dtypes.from_py`.
 
 def mo_ki(n: U32) -> O.Const: O.CInt{H.i64_of_i32(n)}
 
-# A CONST NODE IN `t`'s ARENA, and it is a DEF rather than an inline
-# `T.tn_new(T.Tensor.ar(t), O.Found.i(O.UOp.const(T.Tensor.ar(t), v)))` for a measured
-# reason: arguments read LEFT TO RIGHT, so the inline form reads `Tensor.ar(t)` BEFORE
-# the CONST is interned and hands back a Tensor whose arena is one node too short. The
-# node then reads as the `NOOP` bottom, its dtype folds to `void`, and the promotion
-# below silently takes its BOOL arm -- MEASURED, `t_mean0` printed
-# `2 NOOP/0 CAST/1` and `t_min0` printed nothing at all. Every CONST this file builds
-# goes through here.
 def mo_const_t(+t: T.Tensor, v: O.Const) -> T.Tensor:
   +f = O.UOp.const(T.Tensor.ar(t), v)
   T.tn_new(O.Found.ar(f), O.Found.i(f))
 
-# AND THE SAME FOR A CAST, for the same reason and with a bigger blast radius: written
-# inline as `E.ew_cast(F.folded(Tensor.ar(d)), d, dt)` the FOLD is read BEFORE the `d`
-# that grows the arena is built, so the CAST is interned into an arena that does not
-# have its own source. MEASURED: `t_mean0` printed `2 NOOP/0 CAST/1` -- a CAST whose
-# src is the arena's bottom node -- and `t_softmax0` lost its REDUCE to the same
-# overwrite. `W.wk_cast_at` is `elementwise.bend`'s `ew_cast` callee
-# (elementwise.bend:124), so this is a CALL and not a reimplementation.
-# AND `mo_promote` NEEDS THE OTHER ONE, because a def that is handed a fold has to build
-# in the fold's arena and not in `t`'s: `t` may be older than the operand that was
-# interned after it. MEASURED: with `mo_cast_t` there, the promoted CAST of `norm0`'s
-# `maximum` landed on the CONST's own index, `MAX(CAST, CAST)` had no source, and the
-# toposort printed `2 CONST/0 MAX/2`. `W.wk_cast_at` is the `elementwise.bend` callee.
 def mo_cast_in(+fx: F.Folded, +t: T.Tensor, +dt: S.Dt) -> T.Tensor:
   +f = W.wk_cast_at(fx, T.Tensor.u(t), dt)
   T.tn_new(O.Found.ar(f), O.Found.i(f))
@@ -288,40 +75,19 @@ def mo_c_i64(v: O.Const) -> H.I64:
     case _: H.i64_of_i32(1)
 
 # `1/math.log(2)` and `math.log(2)` -- elementwise.py:695 and :830. Both are the
-# literals Python's module prints rather than an F32 computation, and rule 5 is why
-# an F32 literal is available at all.
 def mo_log2e() -> F32: 1.4426950408889634
 def mo_ln2() -> F32: 0.6931471805599453
 
 # `float("inf")` and `float("-inf")` -- elementwise.py:613. `F32.mul(1e30, 1e30)`
-# overflows to infinity, which is `mixin/gradient.bend`'s `k_inf` and the same
-# one-line spelling.
 def mo_inf() -> F32: F32.mul(1.0e30, 1.0e30)
 def mo_neginf() -> F32: F32.neg(mo_inf())
 
 # `self.const_like(v)` (mixin/creation.py:14) is a bare CONST here for the same reason,
-# and it is only reached by `normalize`'s `p == 0` arm (W7).
-# THE DTYPE ARITHMETIC. `weak_dtype` (tinygrad/dtype.py:175) is `dtypes.weakfloat if
-# is_float else dtypes.weakint if is_int else dtype`, and `is_float`/`is_int` both
-# INCLUDE their weak member -- so the whole thing is a three-arm match on `Cls`
-# with `CVoid` as the identity. It is `uop/weak.bend`'s `W.weak_dtype` and this is
-# the CALL, not a second copy: the house rule is reuse, and elementwise.bend sets
-# the precedent by reading `W.weak_dtype` for the very same predicate.
-# `commit_dtype` -- tinygrad/dtype.py:16, read through `mixin/dtype.bend`'s own `commit_dtype`,
-# which is the same refusal `_min_max` (ops.py:1104) forces. The honest
-# totalisation is the node's OWN dtype, which makes the `cast` the identity; a
-# weakint node is therefore NOT committed and `t_commit_weak` says so. Rule 4.
 def mo_commit_dt(+fx: F.Folded, +t: T.Tensor) -> S.Dt:
   Maybe.default(&1, S.Dt, D.commit_dtype(mo_dt(fx, T.Tensor.u(t)), None{}, None{}, S.int32()),
     mo_dt(fx, T.Tensor.u(t)))
 
 # `sum_acc_dtype` -- tinygrad/dtype.py:213. The float arm reads `getenv("SUM_DTYPE",
-# "float32")`, which is a `Config` read and `Config` is P6; the DEFAULT is float32
-# and no caller in this file's range overrides it, which is the same argument
-# fold.bend makes for `least_upper_float` (fold.bend:320 symbol=least_upper_float).
-# TODO(p3) tinygrad/dtype.py:217  sum_acc_dtype's `getenv("SUM_DTYPE")` -- a
-#   `Config` read (P6). The default float32 is what `mo_sum_acc` uses and what every
-#   gate fixture needs.
 def mo_sum_acc.cls(cls: S.Cls, +dt: S.Dt) -> S.Dt:
   match cls:
     case S.CUint{}: F.least_upper.of(dt, S.uint32())
@@ -332,21 +98,10 @@ def mo_sum_acc.cls(cls: S.Cls, +dt: S.Dt) -> S.Dt:
 def mo_sum_acc(+dt: S.Dt) -> S.Dt: mo_sum_acc.cls(S.Dt.cls(dt), dt)
 
 # `dtypes.f16 | bfloat16 | *fp8s` -- reduce.py:45's trailing cast test. The fp8
-# arms are `S.CFloat` at 8 bits, so the bit width is the discriminator.
 def mo_downcast(+dt: S.Dt) -> Bool:
   Bool.or(D.md_dt_eq(dt, S.half()), Bool.or(D.md_dt_eq(dt, S.bfloat16()), U32.is_eq(S.Dt.bits(dt), 8)))
 
 # `promote` -- elementwise.py:29-33, and it is HERE rather than `E.ew_promote`
-# because of W9: `ew_promote.b` (elementwise.bend:241) threads the pre-remint
-# arena, so its int-CONST path builds a self-referential node. This is
-# `elementwise.py`'s three arms with the arena threaded correctly, and `mo_weakconst`
-# is its `t.dtype in dtypes.weaks and t._uop.base.op is Ops.CONST` test spelled as
-# the two `Bool`s the caller passes in (rule 1).
-#
-#   `t._uop.base.is_invalid`                 -> return t
-#   `weaks AND base.op is CONST`             -> the remint arm
-#   `t.dtype == weak_dtype(out_dtype)`       -> return t
-#   otherwise                               -> `t.cast(out_dtype)`
 
 def mo_weakconst.cls(cls: S.Cls, +isc: Bool) -> Bool:
   match cls:
@@ -357,17 +112,8 @@ def mo_weakconst.cls(cls: S.Cls, +isc: Bool) -> Bool:
 def mo_weakconst(+fx: F.Folded, +t: T.Tensor) -> Bool:
   mo_weakconst.cls(S.Dt.cls(W.wk_dt(fx, T.Tensor.u(t))), E.ew_is_const(fx, E.ew_base(fx, T.Tensor.u(t))))
 
-# the same node in a newer arena, and it is one line. Every def here that is handed a
-# fold (`mo_promote`, `mo_remint`) re-wraps its answer in `F.Folded.ar(fx)` rather than
-# handing back the tensor it was given, because `wk_cast_at` answers a same-dtype cast
-# with `Found{md_ar(fx), self}` and a fold is the only handle a caller has on the arena
-# that must be current. Python has no equivalent because it has no arenas; here the
-# difference is a graph or a NOOP, and it was measured six times before it was fixed.
 def mo_arena(+ar: O.Arena, +t: T.Tensor) -> T.Tensor: T.tn_new(ar, T.Tensor.u(t))
 
-# the remint arm, with the arena rule (rule 2). `E.ew_remint` builds in the arena it
-# is GIVEN and returns the GROWN one; the only thing this has to add is to hand
-# `O.Found.ar(f)` on instead of `F.Folded.ar(fx)`, which is the whole of W9's fix.
 def mo_remint.at(same: Bool, +fx: F.Folded, +t: T.Tensor, +wd: S.Dt) -> T.Tensor:
   match same:
     case True{}: mo_arena(F.Folded.ar(fx), t)
@@ -377,15 +123,6 @@ def mo_remint.at(same: Bool, +fx: F.Folded, +t: T.Tensor, +wd: S.Dt) -> T.Tensor
 def mo_remint(+fx: F.Folded, +t: T.Tensor, +wd: S.Dt) -> T.Tensor:
   mo_remint.at(D.md_dt_eq(W.wk_dt(fx, T.Tensor.u(t)), wd), fx, t, wd)
 
-# EVERY ARM RETURNS A TENSOR IN `fx`'s ARENA, and the first arm is `mo_arena` rather
-# than `t` for that reason: `mo_promote` is called with a fold of the arena the OTHER
-# operand has already grown, and an arm that hands `t` straight back hands back `t`'s
-# OLDER arena with it. MEASURED: `mo_eqmul` promotes the `isinf` left-hand side through
-# the remint arm (three new nodes) and then promotes the CONST `1`, whose `same` arm
-# returns it unchanged with an arena eleven nodes short -- so the `MUL` was interned over
-# the `eq` node it was supposed to consume, and `t_lse0` and `t_norm0` both printed an
-# empty toposort. `mo_cast_in` is right by construction because `wk_cast_at` builds in
-# `md_ar(fx)`.
 def mo_promote.at(inv: Bool, wc: Bool, same: Bool, +fx: F.Folded, +t: T.Tensor, od: S.Dt, +wd: S.Dt) -> T.Tensor:
   match inv wc:
     case True{}  _       : mo_arena(F.Folded.ar(fx), t)
@@ -398,21 +135,6 @@ def mo_promote(+fx: F.Folded, +t: T.Tensor, +od: S.Dt) -> T.Tensor:
     D.md_dt_eq(W.wk_dt(fx, T.Tensor.u(t)), wd), fx, t, od, wd)
 
 # `_broadcasted` (elementwise.py:24-34) and `_binop` (:36), hoisted because W9 took
-# `ew_binop` out of reach for a CONST that needs promoting -- which is EXACTLY what
-# `mean`'s `div(denominator)` and `var`'s `div(smax(n-correction, 0))` do, since
-# `denominator` is a Python `int`. `reverse=False` is the only arm any caller in this
-# range reaches, so `x` is `self` and the swap is not written.
-#
-#   `y = self.ufix(y)`; `x, y = (self, y) if not reverse else (y, self)`
-#   `out_dtype = least_upper_dtype(x.dtype, y.dtype)`; `return promote(x), promote(y)`
-# `_binop`'s node, SPELLED rather than `T.tn_alu`d, and for the same reason `mo_const_t`
-# is spelled: `T.tn_alu(t, op, srcs)` takes its ARENA from `t` and its src ORDER from
-# `[t] ++ srcs`, and the two promotions of a binop make those two arenas DIFFERENT.
-# MEASURED: with `T.tn_alu(lhs, op, [rhs])` the node was interned into `lhs`'s arena,
-# which is one node short of `rhs`'s, so it OVERWROTE the promoted right-hand operand
-# and `MUL` ended up with `src = (BUFFER, MUL)`. The toposort of that graph is one node,
-# so `t_min0` printed `1 BUFFER/0`. Passing the arena and the two indices makes the
-# order and the arena independent, which is the whole of `UOp(op, src=(lhs, *rhs))`.
 def mo_alu2(+ar: O.Arena, lhs: U32, op: O.Op, rhs: U32) -> T.Tensor:
   +f = O.UOp.new(ar, op, [lhs, rhs], O.ANone{}, O.TNone{})
   T.tn_new(O.Found.ar(f), O.Found.i(f))
@@ -424,24 +146,7 @@ def mo_alu3(+ar: O.Arena, c: U32, op: O.Op, x: U32, y: U32) -> T.Tensor:
 def mo_bin_out(+fx: F.Folded, +t: T.Tensor, +y: T.Tensor) -> S.Dt:
   F.least_upper.of(W.wk_dt(fx, T.Tensor.u(t)), W.wk_dt(fx, T.Tensor.u(y)))
 
-# the FOLD is taken from the operands' common descendant arena, and that is the whole of
-# the arena rule made unfalsifiable. The first spelling folded `y`'s arena and ASSUMED `y`
-# was the NEWEST node -- true for `mo_bin_c` (whose CONST is interned in `t`'s arena) but
-# FALSE for a caller whose operands come from two DIFFERENT tensors: `rd_p64` builds
-# `t = rd_shl32(rd_c64(hi))` from the NEWER `hi` and `y = rd_c64(lo)` from the OLDER `lo`,
-# so `y`'s arena does not descend from `t`'s, `T.Tensor.u(t)` is out of range in the fold,
-# and the OR came back with `src[0]` = the NOOP bottom. `O.Arena.merge` is the total
-# spelling -- `tensor.bend`'s `tn_binop` uses it for exactly this -- and it re-interns `y`
-# into `t`'s arena and returns the map, so both operands are named in ONE arena whatever
-# their order. On the chain it is the IDENTITY (`map[i] = i` and the merged arena IS the
-# newer one), so no caller that already satisfied the old rule moves. The re-fold between
-# the two promotions is `elementwise.bend`'s `ew_promo2` restated where W9 forces a
-# re-implementation.
 # `lhs.alu(op, rhs)` is `UOp(op, src=(self, *src))` (tensor.py:116, ops.py:627), so
-# `lhs` is `src[0]` -- and `T.tn_alu` puts its FIRST argument there. `t_min0` printed
-# `CONST BUFFER MUL` where CPython prints `BUFFER CONST MUL` because of getting this
-# backwards, which is the same class of bug as tensor.bend's M15 and is why the gate
-# prints the ORDER of the signature and not a set of op names.
 def mo_bin(+t: T.Tensor, op: O.Op, +y: T.Tensor) -> T.Tensor:
   +m = O.Arena.merge(T.Tensor.ar(t), T.Tensor.ar(y))
   +y2 = T.tn_new(O.Merge.ar(m), O.Merge.at(m, T.Tensor.u(y)))
@@ -451,19 +156,7 @@ def mo_bin(+t: T.Tensor, op: O.Op, +y: T.Tensor) -> T.Tensor:
   +r = mo_promote(F.folded(T.Tensor.ar(l)), y2, od)
   mo_alu2(T.Tensor.ar(r), T.Tensor.u(l), op, T.Tensor.u(r))
 
-# `mo_bin` WITHOUT THE RIGHT-HAND PROMOTION, and that difference is the whole of
 # `div`. `mo_bin` IS `_binop` (elementwise.py:36) -- promote both, then `alu` -- and
-# `_binop` promotes ONCE. `div` (elementwise.py:229-259) is NOT `_binop`: it
-# promotes both in `_broadcasted`, builds the RECIP of the promoted right-hand
-# side, and then `alu`s that WITHOUT promoting again -- elementwise.py:253 says so:
-# "alu, not *: _broadcasted already promoted these, and a second promote would cast
-# 1/b (only a weak CONST is kept weak)".
-# THE RECIP OF A WEAK CONST IS WEAK, so the second promotion is a REAL CAST,
-# not a no-op: MEASURED 2026-10-23, `mo_bin` put a `CAST/1` between the RECIP
-# and the MUL in ELEVEN of this gate's rows.
-#
-# `mo_alu2` is the arena-level node builder for a two-source `alu`; this is the
-# TENSOR-LEVEL ONE, and it is `mo_bin` with the right-hand promotion removed.
 def mo_alu(+t: T.Tensor, op: O.Op, +y: T.Tensor) -> T.Tensor:
   +m = O.Arena.merge(T.Tensor.ar(t), T.Tensor.ar(y))
   +y2 = T.tn_new(O.Merge.ar(m), O.Merge.at(m, T.Tensor.u(y)))
@@ -471,85 +164,30 @@ def mo_alu(+t: T.Tensor, op: O.Op, +y: T.Tensor) -> T.Tensor:
   +l = mo_promote(fx, t, mo_bin_out(fx, t, y2))
   mo_alu2(T.Tensor.ar(l), T.Tensor.u(l), op, T.Tensor.u(y2))
 
-# THE CONST-OPERAND HALF OF `_binop`, and it exists for W9. MEASURED: `E.ew_binop`
-# with a weakINT constant builds a self-referential node (elementwise.bend:241 threads
 # the pre-remint arena), so every `x * (-1)` -- `neg` (elementwise.py:82), and therefore
-# `min` (op.py:494), `softmin` (op.py:729) and `var` -- came back as the BUFFER ITSELF.
-# A FLOAT constant is not affected (`ew_promo`'s weak arm keeps a weak CONST weak, so
-# this def is `mo_bin` with the CONST interned here, and `t_bin_promote` is the row.
 def mo_bin_c(+t: T.Tensor, op: O.Op, v: O.Const) -> T.Tensor:
   mo_bin(t, op, mo_const_t(t, v))
 
 # `neg` (elementwise.py:82) -- `self * (-1)`, and the `-1` is the two's complement pair
-# because `H.i64_of_i32` sign-EXTENDS a U32 and `-1` is not a U32 literal. The same
-# spelling `elementwise.bend`'s `ew_neg` uses.
 def mo_neg(+t: T.Tensor) -> T.Tensor: mo_bin_c(t, O.OpsMUL{}, mo_ki(4294967295))
 
-# THE WHOLE `ew_binop` FAMILY, ON `mo_bin`. `ew_binop` is CORRECT when its left operand's
-# promotion mints a node and WRONG when it does not: `ew_promo2`'s weak arm hands `t`
-# straight back (mixin/elementwise.bend:238 symbol=ew_newer), so `Br.l` keeps `t`'s arena, and the `tn_alu`
-# at the end of `ew_binop` then interns the node into an arena one node short of the
-# right-hand side's and OVERWRITES it. MEASURED: `t_lse0` printed `2 BUFFER/0 REDUCE/1`
-# where CPython prints 33 nodes, and the graph had a node whose src was itself. `mo_bin`
-# MERGES the two operands' arenas (`O.Arena.merge`) and builds with an explicit `mo_alu2`,
-# so both orders are right by construction. A float CONST is the
-# other case where nothing is minted at all, so those two families are `mo_bin_c`.
 def mo_or(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsOR{}, y)
 def mo_and(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsAND{}, y)
 def mo_add(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsADD{}, y)
 def mo_mul(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsMUL{}, y)
 def mo_maxc(+t: T.Tensor, f: F32) -> T.Tensor: mo_bin_c(t, O.OpsMAX{}, O.CFloat{f})
 
-# THE `ne`/`eq`/`logical_not` FAMILY, AND IT IS WRITTEN AGAINST AN
-# OLDER UPSTREAM.  MEASURED AT THE PIN `f5ac54685074`:
-#
 # `tinygrad/mixin/elementwise.py:49-57`   `logical_not` IS
-# `return self.cast(dtypes.bool).eq(False)`
-# `tinygrad/mixin/elementwise.py:332-333` `ne` IS
-# `return self.eq(x).logical_not()`
-# `tinygrad/mixin/elementwise.py:335-336` `eq` IS
-# `return self._binop(Ops.CMPEQ, x, False)`
-# `tinygrad/mixin/elementwise.py:338-339` `__ne__` IS `return self.ne(x)`
-#
-# SO THE NODES ARE: `eq` IS ONE `CMPEQ(x, False)`, `ne` IS
-# `logical_not(CMPEQ(x, False))`, AND `logical_not` IS `CMPEQ(cast(x, bool),
-# False)` -- AND NO OF THEM IS A `CMPNE`.
-#
-# AND THE PORT's SPELLING WAS `neq` = `CMPNE(x, y)`, `logical_not` =
-# `CMPNE(cast(x, bool), True)`, AND `eq` = `not(not(CMPNE(x, y)))` -- THE
-# OLD `eq` IS A DOUBLE NEGATION AND THE OLD `logical_not` IS THE
-# WRONG CONST (`True` INSTEAD OF `False`).
-#
-# AND THIS IS THE THIRD HALF OF ONE RULE TO DRIFT -- THE
-# OTHERS ARE `uop/symbolic.bend`'s `mint_not` (ALREADY `CMPEQ(x, False)`)
-# AND `tensor.bend`'s `tn_logical_not` (ALREADY `CMPEQ(x, False)`) -- AND
-# THE CORPUS MEASURED THE DRIFT ON THE `commute` GRAPH (`CMPEQ 2/0`
-# AND `CMPNE 0/1`).
-# `eq` -- `_binop(Ops.CMPEQ, x, False)` (`elementwise.py:336`) -- IS ONE
-# `CMPEQ` AND NOT A NEGATION OF ONE, AND THE `False` IS THE
-# CONST THE COMPARISON RUNS AGAINST.
 def mo_eq(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_bin(t, O.OpsCMPEQ{}, y)
 def mo_eqc(+t: T.Tensor, v: O.Const) -> T.Tensor: mo_bin_c(t, O.OpsCMPEQ{}, v)
 
 # `logical_not` -- `self.cast(dtypes.bool).eq(False)` (`elementwise.py:57`) -- IS
-# A CAST AND A `CMPEQ` AGAINST `False`, AND NOT AN `Ops.NEG`
-# AND NOT A `CMPNE` AGAINST `True`.
 def mo_notb(+t: T.Tensor) -> T.Tensor: mo_eqc(mo_cast_t(t, S.boolean()), O.CBool{False{}})
 
 def mo_neq(+t: T.Tensor, +y: T.Tensor) -> T.Tensor: mo_notb(mo_eq(t, y))
 def mo_neqc(+t: T.Tensor, v: O.Const) -> T.Tensor: mo_notb(mo_eqc(t, v))
 
 # `sub` -- elementwise.py:121-123. `a, b = self._broadcasted(x, reverse)` and then
-# `return a.alu(Ops.ADD, -b)`, and the NOTE says "alu, not +: _broadcasted already
-# promoted these, and a second promote would cast -b (only a weak CONST is kept weak)".
-#
-# it is spelled here and not called as `E.ew_sub` for W9'S second half, and the reason is
-# the same one-word error as in `mo_alu2`: `ew_sub.of` (mixin/elementwise.bend:395 symbol=ew_pair) ends
-# `T.tn_alu(a, Ops.ADD{}, [Tensor.u(b)])` where `a` is `t` UNCHANGED whenever the
-# promotion is the identity, and `b = ew_neg(...)` has already grown the arena -- so the
-# ADD is interned into an arena one node short and OVERWRITES the negated right-hand
-# side, leaving the ADD with `src = (self, ADD)`. MEASURED: `t_softmax0` printed six
-# nodes against CPython's fifteen, with the REDUCE missing from it.
 def mo_sub(+t: T.Tensor, +y: T.Tensor) -> T.Tensor:
   +od = mo_bin_out(F.folded(T.Tensor.ar(y)), t, y)
   +a = mo_promote(F.folded(T.Tensor.ar(y)), t, od)
@@ -557,46 +195,12 @@ def mo_sub(+t: T.Tensor, +y: T.Tensor) -> T.Tensor:
   mo_alu2(T.Tensor.ar(b), T.Tensor.u(a), O.OpsADD{}, T.Tensor.u(b))
 
 # `where(x, y)` -- elementwise.py:436-437. `x, y = self.ufix(x)._broadcasted(y)` and
-# then `self.alu(Ops.WHERE, x, y)`. TWO ASYMMETRIES ARE LOAD-BEARING: the CONDITION is
-# `self` and is NOT promoted, and only the SECOND operand is promoted -- and it is
-# promoted against `x`, not against `self`. It is also spelled here rather than called
-# as `E.ew_where` for the stale-arena reason `mo_sub` carries.
 def mo_where(+t: T.Tensor, +x: T.Tensor, v: O.Const) -> T.Tensor:
   +k = mo_const_t(t, v)
   +b = mo_promote(F.folded(T.Tensor.ar(k)), k, mo_bin_out(F.folded(T.Tensor.ar(k)), x, k))
   mo_alu3(T.Tensor.ar(b), T.Tensor.u(t), O.OpsWHERE{}, T.Tensor.u(x), T.Tensor.u(b))
 
-# `least_upper_dtype` is `F.least_upper.of` -- fold.bend's own lattice, the same one
-# `promote`'s sibling `_broadcasted` reads, so it is a CALL.
 # THE MOVEMENT DISPATCH, hoisted. `mixin/movement.py`'s `_mop` is `ops.py:821`, and
-# `tensor.bend` already hoisted it as `T.tn_mop` with its own notice -- so this file
-# does NOT re-hoist it. What `movement.py` adds on top of `_mop` is the IDENTITY TEST
-# on every one of its wrappers, and those tests are what this block ports, because a
-# port that skipped them builds a RESHAPE where Python hands back `self` and every
-# signature moves.
-#
-# the arena rule, spelled once and then never again (rule 2): a def that builds takes
-# `+t: T.Tensor` and NOT a caller-supplied `+fx: F.Folded`, and it reads
-# `F.folded(T.Tensor.ar(t))` itself. Python's mixins read `self.dtype` from a live
-# tensor, so the fold and the node can never disagree; a Bend `Folded` is a separate
-# value and WILL disagree the moment anything between the two grows the arena. Every
-# one of the six bugs this file hit on the way to compiling was exactly that, and
-# every one of them printed `NOOP/0` or a plausible-looking small number.
-# THE `List<&2, O.Sint>` IMAGE OF A SHAPE ARG, and it is here for a MEASURED reason.
-# `mo_reshape`'s identity test is `ret.shape == self.shape` (movement.py:281), and the
-# obvious spelling asks the fold for `ret`'s shape -- which does NOT always answer.
-# MEASURED on bend 2.0.34: `fold.bend`'s `reshape_ds` (:1537) answers a RESHAPE whose
-# shape arg is a STACK and does NOT answer one whose shape arg is a BARE CONST, and a
-# one-element shape arg is a bare CONST (`tn_shape_arg.n`'s middle arm, tensor.bend:583).
-# So `mo_dims` over `RESHAPE(REDUCE, CONST(1))` answers `Nil{}`, the identity test sees
-# `() == ()`, and every keepdim reduce silently loses its reshape -- `t_sum0kd` printed
-# two nodes where CPython prints four, and nothing else in the file said so.
-#
-# The fix is BETTER than the fold, not a workaround: the shape being compared is the
-# one THIS DEF BUILT, so it is already a `List<&2, O.Const>` and only the SOURCE's shape
-# has to come from the fold. `mo_sints` is that one projection and no fold call is
-# dropped -- `mo_dims` is still the source's shape, which the fold always answers for
-# the nodes these recipes build.
 def mo_sints.go(+ds: List<&2, O.Const>, acc: List<&2, O.Sint>) -> List<&2, O.Sint>:
   match ds:
     case Nil{}: acc
@@ -615,14 +219,6 @@ def mo_reshape(+t: T.Tensor, +ds: List<&2, O.Const>) -> T.Tensor:
   mo_reshape.pick(F.eq_sints(mo_sints(ds), mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))), t, made)
 
 # `permute` -- movement.py:214. `order_arg != tuple(range(self.ndim))` is `O.eq_u32`
-# against `range(ndim)` -- one call, and `ops.bend`'s own list equality rather than a
-# second hand-written walk. It needs no fold at all, because the test is on the ORDER
-# TUPLE and not on a shape.
-# THE ORDER IS `src[1]`, AND `T.AOrder` TAKES INDICES -- so the ints are interned as
-# CONSTs first by `O.shape_arg_found`, which IS upstream's `shape_to_shape_arg`
-# (ops.py:108-112) and what `mixin/movement.bend`'s `mxw_permute` calls. MEASURED before
-# the fix: the STACK was built over the ORDER's own values, so a `[1,0]` order read node 0
-# -- the arena's NOOP bottom -- and `permute0` printed `NOOP/0 STACK/2`.
 def mo_permute.pick(isid: Bool, +t: T.Tensor, +ys: List<&2, U32>) -> T.Tensor:
   match isid:
     case True{}: t
@@ -635,14 +231,6 @@ def mo_permute(+t: T.Tensor, +ys: List<&2, U32>) -> T.Tensor:
   mo_permute.pick(O.eq_u32(ys, mo_range(mo_ndim(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))), t, ys)
 
 # `squeeze(dim)` -- tinygrad/mixin/movement.py:287. `self if not self.ndim or self.shape[dim] != 1
-# else self.reshape(self.shape[:dim] + self.shape[dim+1:])`. The two arms are
-# `ndim == 0` and `shape[dim] == 1`, so `keep` is their conjunction (rule 1).
-#
-# THE WALK IS `tensor.bend`'s `tn_rop.ne1` SHAPE and not a nested match: the self-call
-# is the FIRST argument and the per-element choice is a `Bool.pick` over the `+`
-# ACCUMULATOR, because `U32.is_eq(i, dim)` is a call and a `match` may not scrutinise
-# one (rule 1). `Bool.pick` is strict, so the appended branch is built and discarded
-# when `i == dim`; that costs a CONST and is what makes the walk terminate.
 def mo_squeeze.go(+ds: List<&2, O.Sint>, +dim: U32, +n: U32, +acc: List<&2, O.Const>) -> List<&2, O.Const>:
   match ds:
     case Nil{}: acc
@@ -660,47 +248,21 @@ def mo_squeeze.pick(keep: Bool, +t: T.Tensor, +dim: U32) -> T.Tensor:
     case _: mo_reshape(t, mo_squeeze_dims(t, dim))
 
 # THE TEST IS NEGATED, and movement.py:308 reads `return self if not self.ndim or
-# self.shape[dim] != 1 else self.reshape(...)`. MEASURED: reading it the other way round
-# made `squeeze` the IDENTITY on a shape-(1,) source -- which is the shape `_softmax` and
-# `logsumexp` hand it -- and `t_lse0` printed 31 nodes against CPython's 33, missing
-# exactly `STACK/0 RESHAPE/2`.
 def mo_squeeze(+t: T.Tensor, +dim: U32) -> T.Tensor:
   +fx = F.folded(T.Tensor.ar(t))
   mo_squeeze.pick(Bool.not(Bool.or(Nat.is_eq(mo_ndim(fx, T.Tensor.u(t)), 0n),
     U32.is_eq(mo_dim_at(fx, T.Tensor.u(t), dim), 1))), t, dim)
 
 # `_resolve_dim` -- movement.py:81. `return dim + total if dim < 0 else dim`. `neg` is
-# the sign and `dim` the magnitude, so there is no I64 to unpack.
 def mo_resolve(neg: Bool, +dim: U32, total: U32) -> U32:
   Bool.pick(U32, neg, U32.sub(total, dim), dim)
 
-# THE REDUCE DISPATCH, hoisted. `mixin/reduce.py` does not exist as a `.bend` yet,
-# so this block is its first four defs, and `tensor.bend` sets the precedent by
 # hoisting `_rop` (ops.py:655) as `T.tn_rop`:
-#
-#   `_reduce` (reduce.py:13-18)
-#     self = self.cast(self.commit_dtype())
-#     axis = tuple(self._resolve_dim(x) for x in (range(self.ndim) if axis is None ...))
-#     if self.ndim == 0: axis = ()
-#     ret = self._rop(op, axis)
-#     return ret.reshape(1 if i in axis else s ...) if keepdim else ret
-#   `sum` (reduce.py:20-45), `prod` (:47-71), `max` (:73-94)
-#
-# `axis` is ALWAYS CONCRETE here. Every caller in this range passes a Python `int`, so
-# `range(self.ndim)` and `make_tuple(axis, 1)` are both a one-element list and the
-# `resolve` is `mo_resolve`. `axis is None` reaches `logsumexp` (op.py:654) and `mean`
-# (op.py:519), where it is `range(ndim)` -- `mo_ax_all` spells that case, and it is
-# `t_meanN` that says the two agree on a 1-D source and `t_mean0_2d` that says they
-# do not on a 2-D one.
-# THE RESOLVED AXIS, and it is a LIST from here on because Python's `_reduce` makes it
-# a tuple on its second line (reduce.py:15) and everything downstream reads the tuple.
-# `zero` is `self.ndim == 0` (reduce.py:16) and is the one `Bool` the fold can compute.
 def mo_axis0(zero: Bool, +axis: List<&2, U32>) -> List<&2, U32>:
   match zero:
     case True{}: Nil{}
     case _: axis
 
-# `[mo_resolve(neg, axis, ndim)]` -- `make_tuple(axis, 1)` through `_resolve_dim`
 # (reduce.py:15, movement.py:81).
 def mo_ax(neg: Bool, +t: T.Tensor, +axis: U32) -> List<&2, U32>:
   [mo_resolve(neg, axis, U32.from_nat(mo_ndim(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))))]
@@ -709,11 +271,7 @@ def mo_ax(neg: Bool, +t: T.Tensor, +axis: U32) -> List<&2, U32>:
 def mo_ax_all(+t: T.Tensor) -> List<&2, U32>:
   mo_range(mo_ndim(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))
 
-# THE KEEPDIM RESHAPE, `1 if i in axis else s for i,s in enumerate(self.shape)`
 # (reduce.py:18). It is `RESHAPE` and the fold answers its shape, so
-# `mo_reshape`'s identity test sees the real shapes and `t_sum0kd` is the row (uop/fold.bend:1589 symbol=pre_all). The
-# membership test `i in axis` is a `Bool` because a `match` may not scrutinise a call
-# (rule 1).
 def mo_iaxis.go(axis: List<&2, U32>, +i: U32) -> Bool:
   match axis:
     case Nil{}: False{}
@@ -735,11 +293,6 @@ def mo_keep_ds(+t: T.Tensor, +axis: List<&2, U32>) -> List<&2, O.Const>:
   mo_keep_ds.go(ds, axis, U32.from_nat(List.length(&2, O.Sint, ds)), Nil{})
 
 # `_reduce` -- reduce.py:13-18. `self.cast(self.commit_dtype())`, then `_rop`, then the
-# keepdim reshape.
-# THE KEEPDIM TARGET IS `self.shape`, NOT `ret.shape` (reduce.py:18 reads
-# `enumerate(self.shape)`), so the walk runs over the SOURCE and the reshape is applied
-# to the RESULT. Passing the result instead is a one-word bug that deletes every
-# keepdim reduce, because a reduced shape has no axis left in it to match.
 def mo_reduce.keep(kd: Bool, +src: T.Tensor, +r: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   match kd:
     case True{}: mo_reshape(r, mo_keep_ds(src, axis))
@@ -753,9 +306,6 @@ def mo_reduce(kd: Bool, +t: T.Tensor, op: O.Op, +axis: List<&2, U32>) -> T.Tenso
   mo_reduce.keep(kd, c, T.tn_new(O.Found.ar(n), O.Found.i(n)), a)
 
 # `sum` -- reduce.py:20-45. `self.cast(sum_acc_dtype(self.commit_dtype()) if dtype is
-# None else dtype)._reduce(Ops.ADD, axis, keepdim)`, then a cast back to `self.dtype`
-# iff the dtype was defaulted AND `self.dtype` is half/bfloat16/fp8. `dtype` is always
-# `None` from this range, so the test is `mo_downcast(self.dtype)` and it is passed IN.
 def mo_sum.castback(uns: Bool, +t: T.Tensor) -> T.Tensor:
   match uns:
     case True{}: mo_cast_t(t, W.wk_dt(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))
@@ -767,74 +317,26 @@ def mo_sum(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   mo_sum.castback(uns, mo_reduce(kd, c, O.OpsADD{}, axis))
 
 # `prod` -- reduce.py:47-71. `self.cast(dtype if dtype is not None else self.dtype)
-# ._reduce(Ops.MUL, axis, keepdim)`; `dtype` is `None` here so the cast is the
-# identity, and `E.ew_cast` hands `t` back unchanged when the dtypes agree.
-# not dead, despite reading that way in its own file: `mixin/reduce.bend` calls
-# it as `M.mo_prod`. The per-file dead-def pruners cannot see that, because they
-# read one file; see xdead in the cross-cutting pass's notes.
 def mo_prod(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   mo_reduce(kd, t, O.OpsMUL{}, axis)
 
 # `max` -- reduce.py:73-94. `self._reduce(Ops.MAX, axis, keepdim)`, one line, with no
-# cast of its own: the `cast(self.commit_dtype())` is `_reduce`'s (reduce.py:14).
 def mo_max(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   mo_reduce(kd, t, O.OpsMAX{}, axis)
 
-# THE RECIPES, in `mixin/op.py`'s order. Every one of them is its Python body with
-# the calls above in place of the `mixin/reduce.py` / `mixin/movement.py` /
-# `mixin/elementwise.py` methods it spells, and each carries the line it ports.
 # `reciprocal` -- elementwise.py:468. `self.alu(Ops.RECIP)`, and `E.ew_reciprocal`
-# IS that one line, so this is the CALL -- elementwise.bend's own export, reused.
 def mo_recip(+t: T.Tensor) -> T.Tensor: E.ew_reciprocal(t)
 
 # `div` -- elementwise.py:229-259, the `rounding_mode is None` path, with a FLOAT
-# right-hand side: `a, b = self._broadcasted(x, reverse)`; `if is_int(a.dtype) or
-# a.dtype == bool: a = a.cast(default_float)`; `d = a.alu(Ops.MUL, b.reciprocal())`.
-# `a` is always float32 by the time it gets here (`numerator` and `squares` are
-# `cast(sum_acc_dtype(...))`), so the int arm is false and the cast is not built --
-# which is precisely what the oracle's six-node `t_mean0` says.
-# THE ORDER IS `_broadcasted` THEN `reciprocal` (elementwise.py:250-255), so the
-# promotion has already lifted the weakint CONST to weakfloat by the time the
-# RECIP is built. MEASURED: taking the reciprocal FIRST printed a `CAST/1` where
-# CPython prints none -- `t_mean0` was 6 nodes against CPython's 5 -- because the
-# promotion then had to CAST a RECIP instead of REMINTing a CONST.
-#
-# AND THERE IS NO SECOND PROMOTION, and that is the whole of the difference from
-# `mo_bin`. elementwise.py:253 says it in as many words: "alu, not *: _broadcasted
-# already promoted these, and a second promote would cast 1/b (only a weak CONST is
-# kept weak)". `_broadcasted` promotes BOTH operands ONCE; `div` then builds the
-# RECIP of the promoted right-hand side -- which is a weakfloat, because a weak
-# CONST is KEPT WEAK -- and `alu`s it WITHOUT promoting again.
-# MEASURED 2026-10-23, on this tree: `mo_bin` promoted the RECIP, so the port
-# printed `RECIP/1 CAST/1 MUL/2` where CPython prints `RECIP/1 MUL/2` --
-# ELEVEN of this gate's rows, all of them the same one extra `CAST/1`, and the
-# DENOMINATOR's VALUE (`f4.000000`) was RIGHT ON BOTH SIDES. The `val_*` rows are
-# what made that visible: a signature prints `CONST/0` and the payload lives in the
-# node's ARG.
 def mo_div(+t: T.Tensor, +c: T.Tensor) -> T.Tensor:
   +b = mo_promote(F.folded(T.Tensor.ar(c)), c, mo_bin_out(F.folded(T.Tensor.ar(c)), t, c))
   mo_alu(t, O.OpsMUL{}, mo_recip(b))
 
-# `x.div(n)` for a Python `int` `n`, which is `mean`'s `denominator` and `var`'s
 # `smax(n - correction, 0)`. `ufix` (ops.py:606) turns it into a weakint CONST and
-# `promote` lifts it to `weakfloat`, so the node is `MUL(a, RECIP(const))` -- and
-# `t_mean0` printing `REDUCE CONST RECIP MUL` rather than a `DIV` is the row that
-# says so.
 def mo_divn(+t: T.Tensor, n: U32) -> T.Tensor:
   mo_div(t, mo_const_t(t, mo_ki(n)))
 
 # `prod([si for si, so in zip(shape, sum.shape) if resolve(si != so)])` (op.py:520,
-# :547). the zip keeps the dims whose SIZE changed, and those are exactly the dims
-# THE REDUCE TOUCHED: the keepdim sum has a 1 where the reduce happened and the
-# source's own size everywhere else, so `si != so` is TRUE for the reduced dims and
-# FALSE for the others. the walk therefore multiplies `shape[i]` for every `i` in
-# `axis` -- and this comment used to say the opposite ("the dims the reduce did
-# not touch", "for every `i not in axis`"), which is the SAME claim as upstream's
-# is what a reader trusts. MEASURED 2026-10-23, by the `val_*` rows, which print
-# the CONST's PAYLOAD: the denominator is `f4.000000` for a `(4,)` source reduced on
-# axis 0, `f2.000000` for a `(2,2)` one, and CPython agrees with both.
-# `Bool.pick` is strict and both arms are pure, which is why the multiply is not
-# hoisted out -- the same shape `tensor.bend`'s `tn_rop.ne1` uses for its filter.
 def mo_reduced.go(+ds: List<&2, O.Sint>, +axis: List<&2, U32>, +n: U32, +acc: U32) -> U32:
   match ds:
     case Nil{}: acc
@@ -852,28 +354,12 @@ def mo_out_dt(float: Bool, +t: T.Tensor) -> S.Dt:
     case _: S.single()
 
 # `mean` -- op.py:496-521.
-#     output_dtype = self.dtype if is_float(self.dtype) else float32
-#     numerator   = self.cast(sum_acc_dtype(self.commit_dtype())).sum(axis, keepdim)
-#     denominator = prod([si for si, so in zip(self.shape, self.sum(axis, keepdim=True).shape)
-#                         if resolve(si != so)])
-#     return numerator.div(denominator).cast(output_dtype)
 def mo_mean(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   +od = mo_out_dt(S.Dt.is_float(W.wk_dt(F.folded(T.Tensor.ar(t)), T.Tensor.u(t))), t)
   +n = mo_sum(kd, t, axis)
   mo_cast_t(mo_divn(n, mo_reduced(t, axis)), od)
 
 # `var` -- op.py:523-549.
-#     output_dtype = self.dtype if is_float(self.dtype) else float32
-#     squares = (self - self.mean(axis, keepdim=True)).square()
-#     n        = prod([si for si, so in zip(shape, squares.sum(axis, keepdim=True).shape)
-#                    if resolve(si != so)])
-#     numerator = squares.cast(sum_acc_dtype(squares.dtype)).sum(axis, keepdim)
-#     return numerator.div(smax(n - correction, 0)).cast(output_dtype)
-#
-# `smax` is `max` from `tinygrad/helpers.py:65`, so `smax(n - correction, 0)` is
-# `max(n - correction, 0)` and the subtraction must SATURATE at 0 rather than wrap --
-# Python's `int` is unbounded and a `U32.sub` would turn `0 - 1` into 4294967295. The
-# test is a `Bool` parameter because `U32.is_lt` is a call (rule 1).
 def mo_n_minus.at(hi: Bool, +cor: U32, +n: U32) -> U32:
   match hi:
     case True{}: U32.sub(n, cor)
@@ -890,11 +376,6 @@ def mo_var(kd: Bool, +cor: U32, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   mo_cast_t(mo_divn(nm, mo_n_minus(cor, mo_reduced(s, axis))), od)
 
 # `var_mean` -- op.py:551-566. `return self.var(axis, keepdim, correction),
-# self.mean(axis, keepdim)`. TWO CALLS, and Python evaluates `var` FIRST, so the arena
-# order -- and therefore `toposort` order -- is `var`'s nodes then `mean`'s, and
-# `mean`'s are already in `var`'s graph because `var` calls it.
-# `VarMean` is a two-field `Data` record because a `Data` record cannot hold a `Maybe`
-# (gradient.bend's rule 15) and a TUPLE is not a type here.
 type VarMean is Data:
   VarMean{v: T.Tensor, m: T.Tensor}
 
@@ -914,7 +395,6 @@ def mo_std(kd: Bool, +cor: U32, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   E.ew_sqrt(mo_var(kd, cor, t, axis))
 
 # `std_mean` -- op.py:592-607. `return self.std(axis, keepdim, correction),
-# self.mean(axis, keepdim)`.
 type StdMean is Data:
   StdMean{s: T.Tensor, m: T.Tensor}
 
@@ -930,10 +410,6 @@ def StdMean.m(x: StdMean) -> T.Tensor:
     case StdMean{s, m}: m
 
 # `normalize` -- op.py:609-628, the `p == 0` arm ONLY (W7).
-#     den = self.ne(0).sum(dim, keepdim=True) if p == 0 else ...
-#     return self / den.maximum(eps)
-# `eps` is `1e-12`, which Bend's lexer does not accept as an F32 LITERAL (`1e-12`
-# parses as an identifier), so it is written out: `0.000000000001`.
 def mo_eps() -> F32: 0.000000000001
 
 def mo_norm0(+axis: List<&2, U32>, +t: T.Tensor) -> T.Tensor:
@@ -941,15 +417,6 @@ def mo_norm0(+axis: List<&2, U32>, +t: T.Tensor) -> T.Tensor:
   mo_div(t, mo_maxc(d, mo_eps()))
 
 # `exp` -- elementwise.py:511, hoisted because `mixin/elementwise.bend` carries it as
-# `TODO(p3) ... exp  -- 1/math.log(2)` and rule 5 MEASURED that an F32 literal is live.
-#     self = self.cast(least_upper_float(self.dtype))
-#     return self.cast(least_upper_dtype(self.dtype, float32)).mul(1/log(2)).exp2().cast(self.dtype)
-# the first line rebinds `self`, so CAST 3 casts back to `least_upper_float(d0)` and not to
-# `d0` -- the easy misreading, and the one this def had. MEASURED on a STRONG int32 source
-# (`mo_i1d`): the port emitted 6 nodes with the final CAST back to `int32` where CPython's
-# `Tensor([1,2,3,4]).exp()` is `5 BUFFER/0 CAST/1 CONST/0 MUL/2 EXP2/1`. `mixin/elementwise.bend`'s
-# All three casts are the IDENTITY for a float32 source, which is why the f32 row `exp0` prints
-# no CAST at all -- and that is why the weak fixture could not see the defect.
 
 def mo_exp(+t: T.Tensor) -> T.Tensor:
   +d1 = F.least_upper_float(W.wk_dt(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))
@@ -966,19 +433,11 @@ def mo_log(+t: T.Tensor) -> T.Tensor:
 def mo_isnan(+t: T.Tensor) -> T.Tensor: mo_neq(t, t)
 
 # `eq(x) * detect_positive` -- one arm of `isinf` (elementwise.py:612).
-# the CONST is built off `eq` and not off `t`, because `mo_const_t` interns into the
-# arena of the tensor it is GIVEN and `eq` is the newer one.
-# THE `True` IS A Python `bool` AND NOT AN `int`: `ufix` makes a BOOL CONST and
-# `least_upper_dtype(bool, bool)` is bool, so there is no promotion and no CAST.
 def mo_eqmul(+t: T.Tensor, f: F32, on: Bool) -> T.Tensor:
   +eq = mo_eqc(t, O.CFloat{f})
   mo_mul(eq, mo_const_t(eq, O.CBool{on}))
 
 # `isinf` -- elementwise.py:611-613. `self.eq(inf) * detect_positive +
-# self.eq(-inf) * detect_negative`; both products are built WHATEVER the flags say,
-# because a Python `bool` multiplies and does not shortcut.
-# it takes the arena and re-wraps `t` before every use: the two reads of `t` are
-# separated by builds and `mo_const_t` interns into `Tensor.ar` of whatever it is handed.
 def mo_isinf(+ar: O.Arena, dp: Bool, dn: Bool, +t: T.Tensor) -> T.Tensor:
   +em = mo_eqmul(mo_arena(ar, t), mo_inf(), dp)
   +ei = mo_eqmul(mo_arena(T.Tensor.ar(em), t), mo_neginf(), dn)
@@ -989,28 +448,16 @@ def mo_isfinite(+ar: O.Arena, +t: T.Tensor) -> T.Tensor:
   +inf = mo_isinf(ar, True{}, True{}, t)
   mo_notb(mo_or(inf, mo_isnan(mo_arena(T.Tensor.ar(inf), t))))
 # `(m if keepdim else m.squeeze(axis))` (op.py:655). `m.squeeze(axis)` reads
-# `movement.py:308`, whose `dim` is the ORDINAL, and `axis` is already resolved, so the
-# squeeze index is `axis[0]` -- and a one-element axis is the only one that reaches it.
 def mo_first(+axis: List<&2, U32>) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, axis, 0n), 0)
 
-# it takes the arena because `m` is older than the `+ lg` that precedes it on
 # op.py:655, and every build inside `mo_squeeze` reads `Tensor.ar` of whatever it is
-# given. MEASURED: without the parameter the tail's `STACK/0 RESHAPE/2` was interned
-# into a thirteen-node arena while the `log()` beside it had already made twenty-eight,
-# and `t_lse0` printed `1 NOOP/0`.
 def mo_lse.keep(kd: Bool, +ar: O.Arena, +m: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   match kd:
     case True{}: mo_arena(ar, m)
     case _: mo_squeeze(mo_arena(ar, m), mo_first(axis))
 
 # `logsumexp` -- op.py:630-655.
-#     m = (mx := self.max(axis, keepdim=True).detach()).isfinite().where(mx, 0)
-#     return (self - m).exp().sum(axis, keepdim).log() + (m if keepdim else m.squeeze(axis))
-# `isinf` is `self.eq(inf)*detect_positive + self.eq(-inf)*detect_negative`
-# (elementwise.py:613) and `eq(x)` is `ne(x).logical_not()` (:337), i.e. `cast(bool)`
-# (the identity on a bool) plus a CMPNE -- which is why each `eq` prints TWO CMPNEs and
-# not one. The oracle's 33-node `t_lse0` is the measurement.
 def mo_logsumexp(+kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   +mx = E.ew_detach(mo_max(True{}, t, axis))
   +m = mo_where(mo_isfinite(T.Tensor.ar(mx), mx), mx, O.CFloat{0.0})
@@ -1019,23 +466,9 @@ def mo_logsumexp(+kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   mo_add(lg, mo_lse.keep(kd, T.Tensor.ar(lg), m, axis))
 
 # `_softmax` -- op.py:657-661.
-#     m  = self - self.max(axis=axis, keepdim=True).detach()
-#     if dtype is not None: m = m.cast(dtype)
-#     e  = m.exp()
-#     return m, e, e.sum(axis=axis, keepdim=True)
-# `dtype` is `None` from both of its callers, so the `cast` arm is not written. The
-# answer is a THREE-armed record because a `Data` record cannot hold a `Maybe`
-# (gradient.bend's rule 15) and there is no tuple type here.
 type Softmax3 is Data:
   Softmax3{m: T.Tensor, e: T.Tensor, ss: T.Tensor}
 
-# the field names and the `+` locals must not collide. a record constructor binds its
-# own field names, so `Softmax3{m, e, ss}` with locals also called `m` and `e` built the
-# record out of the CONSTRUCTOR's binders rather than the locals -- which typechecked,
-# ran, and produced a graph with no REDUCE in it. MEASURED: `t_softmax0` printed seven
-# nodes against CPython's fifteen and `t_logsoftmax0` printed one. The locals are `mm`
-# and `ee` and they are the only place in this file where a name is chosen to avoid a
-# collision rather than to describe what it holds.
 def mo_softmax3(+t: T.Tensor, +axis: List<&2, U32>) -> Softmax3:
   +md = E.ew_detach(mo_max(True{}, t, axis))
   +mm = mo_sub(t, md)
@@ -1043,7 +476,6 @@ def mo_softmax3(+t: T.Tensor, +axis: List<&2, U32>) -> Softmax3:
   Softmax3{mm, ee, mo_sum(True{}, ee, axis)}
 
 # `softmax` -- op.py:663-684. `_, e, ss = self._softmax(axis, dtype)` and then
-# `return e * ss.reciprocal()`.
 def Softmax3.e(s: Softmax3) -> T.Tensor:
   match s:
     case Softmax3{m, e, ss}: e
@@ -1052,11 +484,6 @@ def Softmax3.ss(s: Softmax3) -> T.Tensor:
   match s:
     case Softmax3{m, e, ss}: ss
 
-# `e * ss.reciprocal()` -- `mo_alu2` rather than `E.ew_mul` for W9's reason, and with the
-# RECIP BOUND FIRST for `mo_const_t`'s reason: written inline as
-# `mo_alu2(Tensor.ar(ss), u(ee), OpsMUL{}, u(mo_recip(ss)))` the arena is read before
-# the reciprocal is interned. MEASURED: `t_softmax0` printed eleven nodes against
-# CPython's fifteen, missing exactly `REDUCE/1 RESHAPE/2 RECIP/1 MUL/2`.
 def mo_softmax(+t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   +sx = mo_softmax3(t, axis)
   +ee = Softmax3.e(sx)
@@ -1065,8 +492,6 @@ def mo_softmax(+t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   mo_alu2(T.Tensor.ar(r), T.Tensor.u(ee), O.OpsMUL{}, T.Tensor.u(r))
 
 # `log_softmax` -- op.py:686-707. `m, _, ss = self._softmax(axis, dtype)` and then
-# `return m - ss.log()`. It is `_softmax`'s `m`, NOT `softmax`'s `e`, which is the one
-# line that distinguishes the two, and `t_two_rules` measures the sharing.
 def Softmax3.m(s: Softmax3) -> T.Tensor:
   match s:
     case Softmax3{m, e, ss}: m
@@ -1081,23 +506,17 @@ def mo_softmin(+t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   mo_softmax(mo_neg(t), axis)
 
 # `_inverse` -- elementwise.py:391. `-self if self.is_floating_point() else ~self`,
-# and `is_floating_point` is `self.dtype.is_float`, which is `S.Dt.is_float`.
 def mo_inverse(float: Bool, +t: T.Tensor) -> T.Tensor:
   match float:
     case True{}: mo_neg(t)
     case _: E.ew_bitwise_not(t)
 
 # `min` -- op.py:473-494. `return self._inverse().max(axis=axis,
-# keepdim=keepdim)._inverse()`. The two `_inverse`s are what make the signature
-# `BUFFER CONST MUL REDUCE MUL` for a float source and `BUFFER CONST XOR REDUCE XOR`
-# for an int one -- and a `min` that dropped the OUTER `_inverse` would print 4 nodes
-# and still look plausible, so `t_min0` and `t_min0i` are the pair that sees it.
 def mo_min(kd: Bool, +t: T.Tensor, +axis: List<&2, U32>) -> T.Tensor:
   +f = S.Dt.is_float(W.wk_dt(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)))
   mo_inverse(f, mo_max(kd, mo_inverse(f, t), axis))
 
 # `prod(self.shape)` -- movement.py:38 `numel()`. A symbolic dim reads 0, so a symbolic
-# shape reads as 0 elements and never as the 1 `item` accepts.
 def mo_numel.go(+ds: List<&2, O.Sint>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ds:
     case Nil{}: acc
@@ -1107,15 +526,11 @@ def mo_numel(+t: T.Tensor) -> U32:
   H.prod_u32(mo_numel.go(mo_dims(F.folded(T.Tensor.ar(t)), T.Tensor.u(t)), Nil{}))
 
 # `item` -- op.py:22-33. `assert self.numel() == 1; return self.data()[(0,)*len(self.shape)]`.
-# `data()` is a device-to-host copy the port has no Buffer for, so a value exists for a
-# CONST only; the two other arms are upstream's AssertionError and that wall.
 type MoItem is Data:
   MoItVal{dt: S.Dt, v: O.Const}
   MoItNotOne{n: U32}
   MoItNoRead{}
 
-# a CONST node's arg is `APy{v}`; `match` cannot scrutinise a call, so op and arg are
-# read first and handed to a def that matches its own parameters.
 def mo_item_const.of(op: O.Op, a: O.Arg) -> Maybe<&2, O.Const>:
   match op:
     case O.OpsCONST{}:
@@ -1127,9 +542,6 @@ def mo_item_const.of(op: O.Op, a: O.Arg) -> Maybe<&2, O.Const>:
 def mo_item_const(+t: T.Tensor) -> Maybe<&2, O.Const>:
   mo_item_const.of(O.Arena.op(T.Tensor.ar(t), T.Tensor.u(t)), O.Arena.arg(T.Tensor.ar(t), T.Tensor.u(t)))
 
-# `data()`'s weak branch: `self.cast(self.commit_dtype()).data()`, and a CONST's bounds
-# are its own value (`vmin == vmax`). `commit_dtype` takes a `&1` payload and
-# `F.const_i64.go` answers `&2`, so the one `match` is the usage hop.
 def mo_item_bounds.of(m: Maybe<&2, H.I64>) -> Maybe<&1, H.I64>:
   match m:
     case Some{i}: Some{i}
@@ -1156,8 +568,6 @@ def mo_item_read.c(c: Maybe<&2, O.Const>, +t: T.Tensor) -> MoItem:
 
 def mo_item_read(+t: T.Tensor) -> MoItem: mo_item_read.c(mo_item_const(t), t)
 
-# the `assert` is the FIRST line of the body, so a multi-element tensor is `MoItNotOne`
-# and never a read refusal.
 def mo_item.of.p(one: Bool, +n: U32, +t: T.Tensor) -> MoItem:
   match one:
     case True{}: mo_item_read(t)
@@ -1168,11 +578,6 @@ def mo_item.of(+n: U32, +t: T.Tensor) -> MoItem: mo_item.of.p(U32.is_eq(n, 1), n
 def mo_item(+t: T.Tensor) -> MoItem: mo_item.of(mo_numel(t), t)
 
 # `self.const_like(v)` -- creation.py:14 = ops.py:566-568: `UOp.const(v, self.dtype)`,
-# which is CONST + CAST to a strong dtype, then `_mop(Ops.EXPAND, arg=self._shape)`.
-# `creation.bend` owns `cr_const_like` and imports this file, so it is spelled here from
-# the same calls its own body makes. It takes the arena for `mo_isfinite`'s reason: the
-# CONST is interned into the arena it is GIVEN, and `t`'s own snapshot is stale the
-# moment anything is built between it and the call.
 def mo_kis.go(+ds: List<&2, O.Sint>, +acc: List<&2, O.Const>) -> List<&2, O.Const>:
   match ds:
     case Nil{}: acc
@@ -1187,9 +592,6 @@ def mo_const_like(+ar: O.Arena, +t: T.Tensor, v: O.Const) -> T.Tensor:
   T.tn_alu.put(T.tn_mop(T.Tensor.ar(s), T.Tensor.u(s), O.OpsEXPAND{}, T.ADims{mo_kis(ds)}))
 
 # `where(x, y)` -- elementwise.py:436-437 -- with a TENSOR false branch, which `mo_where`
-# cannot spell (its `v` is a CONST because a Python scalar is the only caller it has).
-# `self.ufix(x)._broadcasted(y)` promotes BOTH branches to one dtype and leaves the
-# CONDITION alone, which is `self` and is not promoted.
 def mo_where2(+t: T.Tensor, +x: T.Tensor, +y: T.Tensor) -> T.Tensor:
   +od = mo_bin_out(F.folded(T.Tensor.ar(y)), x, y)
   +b = mo_promote(F.folded(T.Tensor.ar(y)), y, od)
@@ -1197,7 +599,6 @@ def mo_where2(+t: T.Tensor, +x: T.Tensor, +y: T.Tensor) -> T.Tensor:
   mo_alu3(T.Tensor.ar(a), T.Tensor.u(t), O.OpsWHERE{}, T.Tensor.u(a), T.Tensor.u(b))
 
 # `sign` -- elementwise.py:907-909. `self.ne(0).where((self < 0).where(self.const_like(-1),
-# self.const_like(1)), self.const_like(0))`, in that evaluation order.
 def mo_sign(+t: T.Tensor) -> T.Tensor:
   +nz = mo_neqc(t, mo_ki(0))
   +neg = mo_bin_c(mo_arena(T.Tensor.ar(nz), t), O.OpsCMPLT{}, mo_ki(0))
@@ -1211,14 +612,6 @@ def mo_sign(+t: T.Tensor) -> T.Tensor:
 def mo_abs(+t: T.Tensor) -> T.Tensor: mo_mul(t, mo_sign(t))
 
 # `isclose` -- elementwise.py:636-657.
-#     is_finite_close   = self.isfinite() & other.isfinite() & ((self - other).abs() <= atol + rtol * other.abs())
-#     is_infinite_close = (self.isinf() | other.isinf()) & self.eq(other)
-#     is_nan_close      = (self.isnan() & other.isnan()) & equal_nan
-#     return is_finite_close | is_infinite_close | is_nan_close
-# `<=` is `(self > x).logical_not()` (elementwise.py:334), so it is a REVERSED CMPLT
-# under a `not`; `equal_nan` is a Python `bool` and multiplies in as a BOOL CONST.
-# it takes the arena for `mo_isfinite`'s reason: `y` may be NEWER than `t`, and the
-# first CONST this builds is interned into whatever arena it is handed.
 def mo_isclose(+ar: O.Arena, +t: T.Tensor, +y: T.Tensor, rtol: F32, atol: F32, eqnan: Bool) -> T.Tensor:
   +f1 = mo_isfinite(ar, t)
   +f2 = mo_isfinite(T.Tensor.ar(f1), y)
@@ -1249,10 +642,6 @@ def mo_allclose(+ar: O.Arena, +t: T.Tensor, +y: T.Tensor, rtol: F32, atol: F32, 
   mo_all(False{}, c, mo_ax_all(c))
 
 # `logaddexp` -- elementwise.py:594-598.
-#     a, b = self._broadcasted(other)
-#     m = (mx:=a.maximum(b)).isfinite().where(mx, 0)
-#     return ((a-m).exp() + (b-m).exp()).log() + m
-# `_broadcasted` is `E.ew_broadcasted`, the same two-promotions-through-one-arena pair.
 def mo_logaddexp(+t: T.Tensor, other: E.Ew) -> T.Tensor:
   +p = E.ew_broadcasted(t, other, False{})
   +a = E.ew_br_l(p)
@@ -1270,38 +659,8 @@ def mo_softplus(+t: T.Tensor, +beta: F32) -> T.Tensor:
 # `logsigmoid` -- elementwise.py:1025. `-(-self).softplus()`.
 def mo_logsigmoid(+t: T.Tensor) -> T.Tensor: mo_neg(mo_softplus(mo_neg(t), 1.0))
 
-# THE GATE. The printers first, because a def may only call defs declared above it
-# and every row below calls these.
-#
-# `mo_sig` is `tensor.bend`'s `tn_sig` and `ew_sig` SPELLED, not aliased: the two live
-# in files this one imports but their `IO(Unit)` printers are gate furniture, and a
-# shared printer that lives in the SUBSTRATE cannot print a fixture whose arena came
-# from here. The signature is a TOPOSORT with each node's op and src COUNT, and the
-# COUNT is the first field of the row so a dropped or duplicated node is visible in
-# the same place every time.
-# the value rows -- the row `0eee58d9d` named and no row printed.
-#
-# `mo_sig` prints each node's OP and its src COUNT, and a CONST's PAYLOAD lives in
-# the node's ARG, so `CONST/0` says the node is a CONST and says NOTHING about
-# what it holds. `mean`'s DENOMINATOR is such a CONST -- the product of the
 # REDUCED dims (op.py:520) -- and a wrong product is a wrong MEAN with every
-# other row in this file still green.
-#
-# the spelling, and why it is not python's `repr`. The port's `f32_show` prints
-# an integral float as "4" and Python prints "4.0", so a FLOAT is printed in SIX
-# DECIMAL PLACES on both sides -- `f32_fixed.body(f, 6n)` here and
-# `f"{float(v):.6f}"` in the oracle -- an INT is `i<decimal>`, a BOOL is
-# `True`/`False` and the INVALID payload is `x`. A row the two sides spell
-# differently is not a row.
-#
-# the three rows are the three distinct divisors, and one row per divisor is
-# what makes the row a COVERAGE claim rather than a sample: `mean` divides by
-# 4 (a `(4,)` source) and by 2 (a `(2,2)` source -- the SQUARE fixture, where a
-# wrong index is invisible), and `var` divides by `n - correction` = 3.
 
-# `i64_dec` is UNSIGNED and spells a negative `I64` as its two words (`hi:lo`), so a negative
-# CONST hoists the sign and walks the same digits -- `arange`'s `-1` offset is the first one
-# any row prints.
 def mo_i64s(+i: H.I64) -> String:
   Bool.pick(String, H.i64_is_neg(i), String.concat(["-", O.fs.i64_dec(H.i64_abs(i))]), O.fs.i64_dec(i))
 
@@ -1356,19 +715,11 @@ def mo_sig(nm: String, +ar: O.Arena, i: U32) -> IO(Unit):
 def mo_sig_t(nm: String, +t: T.Tensor) -> IO(Unit):
   mo_sig(nm, T.Tensor.ar(t), T.Tensor.u(t))
 
-# `mo_row` is a Bool row, for the three BEND-ONLY rows that name a refusal rather than
-# a graph.
 def mo_row(nm: String, b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, "=", Bool.show(b)]))
 
-# --- the fixtures. CPython's `Tensor([1.,2.,3.,4.], device='PYTHON')` is ONE
-# BUFFER node (a `DATA` UOp over the list) and `Tensor([[1.,2.],[3.,4.]])` is that
-# buffer RESHAPED, which is `BUFFER CONST STACK/2 RESHAPE/2`. Both spellings are
-# measured against CPython's own `toposort` -- see `t_lit1d` and `t_lit2d`.
 
 def mo_buf.arg(slot: U32, dt: S.Dt) -> O.ParamArg:
-  # slot, dtype, vmin_vmax, name, addrspace, device, volatile,
-  # image, buffer, bind_on_realize, val, spec -- ops.bend's `ParamArg`, in its order.
   O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
     False{}, None{}, None{}, False{}, None{}, None{}}
 
@@ -1389,35 +740,17 @@ def mo_fx2d() -> T.Tensor:
   +r = T.tn_mop(T.Tensor.ar(x), T.Tensor.u(x), O.OpsRESHAPE{}, T.ADims{[mo_ki(2), mo_ki(2)]})
   T.tn_new(O.Found.ar(r), O.Found.i(r))
 
-# --- 1-3: the fixtures themselves, and they are ROWS because a 2-D fixture that
-# built the wrong shape would silently change every row below it.
 
 
 # --- 4-7: the reduce hoist, in `mixin/reduce.py`'s order.
 
 
-# --- 8-10: `min`, and the pair that sees the outer `_inverse`.
 
-# --- 11-15: the mean family. `t_mean0` is the five-node row and it is the one that
-# says `div` by a Python `int` is `MUL(x, RECIP(const))` and NOT a `DIV`.
 
-# --- 16-19: the pairs. `var_mean` and `std_mean` return TUPLES, so each gets two
-# rows and the two halves are separate toposorts.
 
-# --- 20-21: `normalize`'s `p == 0` arm (W7) and the `exp`/`log` casts it leans on.
 
 # --- 22-25: the softmax family, and `t_two_rules`.
 
-# --- THE SHAPE ROWS, and they are here for a MEASURED reason. `t_sum0kd` printed the
-# right four nodes with `RESHAPE(REDUCE, CONST(4))` where CPython prints
-# `RESHAPE(REDUCE, CONST(1))` -- same count, same ops, WRONG SHAPE -- and neither the
-# signature nor the count could see it, because the shape arg is a bare CONST and a
-# signature prints only `CONST/0`. `mo_at`'s index was off by one (`len(ds) - len(t)`
-# where the head sits at `len(t)`) and `sh_sum0kd` is the row that caught it.
-#
-# A signature cannot print a SHAPE because `O.Arena.arg` of a RESHAPE is a `ShapeArg`
-# and printing it means reading the CONST list; these rows therefore print the folded
-# shape and the folded dtype of a result, which is what a caller actually consumes.
 def mo_shape.go(ds: List<&2, O.Sint>, acc: String) -> String:
   List.foldl(~&2, ~O.Sint, ~String, (a: String) => (d: O.Sint) => String.concat([a, "(", U32.show(mo_dim_u32(d)), ")"]), ds, acc)
 
@@ -1428,9 +761,3 @@ def mo_shape(nm: String, +fx: F.Folded, +i: U32) -> IO(Unit):
   mo_shape.put(nm, mo_shape.go(mo_dims(fx, i), ""), E.ew_dtnm(mo_dt(fx, i)))
 
 # TODO(p3) mixin/op.py:885 `argmax` -- blocked on `Tensor.arange` (op.py:166), whose port is
-#   `mixin/rand.bend:383`'s `op_arange_neg`. `rand.bend` imports THIS file, so a call from
-#   here is an import cycle (Bend refuses one: measured), and `arange` cannot be re-spelled
-#   here without the `full` chain in `mixin/creation.bend`, which imports this file too.
-# TODO(p3) mixin/op.py:1028 `_one_hot_along_dim` and :1046 `gather` -- same block: both reach
-#   `arange`, and `gather` adds `shrink_to`/`unsqueeze`/`transpose` over a rank-2 index.
-# side b's section goes below this line.

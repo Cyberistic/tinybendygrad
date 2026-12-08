@@ -1,121 +1,7 @@
 # ptx.bend -- tinygrad/renderer/ptx.py: `render`'s NAMING WALK, ptx.py:171-229
-#
 
-# `renderer/tc_ptx.bend` already ports ptx.py's EMITTERS -- `render_val`, the
-# twenty-one `asm_for_op` entries, `supports_half`/`doesnt_support_half`,
-# `modifier`, `mem_type`, `render_wmma` and its two `dt_map`s, the three dtype
-# tables, `supported_dtypes`, `tensor_cores`, `fmt` and `render_kernel`'s HEADER
-# -- because tc.py and ptx.py are one feature. This file redefines NONE of it.
-#
-# What tc_ptx.bend's header calls STAGE 3 and names NOT STARTED is here: the
 # `ssa` COUNTER (ptx.py:180-183), the per-op register assignment (ptx.py:185-221),
-# the `.reg` DECLARATIONS `render_kernel` prepends from `c.items()` (ptx.py:165),
-# the `bufs` collection (ptx.py:210), the entry-point NAME (ptx.py:173, 192-193)
-# and the ONE REFUSAL the walk raises (ptx.py:204).
-#
-# NOT HERE, and named rather than faked:
-#   * `string_rewrite` (ptx.py:81-135) -- twenty-three graph-pattern rules whose BODY
-#     is an f-string over `ctx.r[x]`. It is CONSUMABLE exactly once the walk
-#     below supplies `ctx.r`, so it is the natural NEXT file and not a wall.
-#
-#     ONE OF THOSE RULES IS THE ADDRESS ARITHMETIC AND IT IS THE ONE
-#     THAT IS NOT A SPELLING: "address computation: addr = buf + idx*itemsize"
-#     -- ptx.py:87, upstream's comment ON THE `Ops.INDEX`/`Ops.SHRINK` RULE.
-#     IT EMITS TWO LINES AND NOT ONE:
-#       * `cvt.s64.{TYPE} {x}, {idx};` -- THE INDEX IS CONVERTED TO A
-#         64-BIT SIGNED INTEGER, AND `{TYPE}` IS THE INDEX'S OWN DTYPE
-#         (`ctx.types[idx.dtype]`), SO THE CONVERSION'S WIDTH IS CHOSEN BY
-#         THE INDEX AND NOT BY THE BUFFER. PTX'S ADDRESS ARITHMETIC IS
-#         64-BIT, SO A 32-BIT INDEX MUST BE WIDENED, AND THE `s64` MEANS
-#         SIGNED -- A NEGATIVE INDEX IS A LEGAL WAY TO ADDRESS (AN
-#         OFFSET FROM THE END).
-#       * `mad.lo.s64 {x}, {x}, {itemsize}, {buf};` -- AND THEN THE SCALE IS
-#         FOLDED INTO A MULTIPLY-ADD: THE ADDRESS IS `buf + idx *
-#         ITEMSIZE`. SO THE ITEM SIZE IS THE BUFFER'S ELEMENT WIDTH,
-#         NOT A CONSTANT, AND IT IS THE THIRD OPERAND OF THE `mad`.
-#     WHICH IS THE POINT OF THE TWO LINES: THE INDEX IS IN ELEMENTS AND
-#     THE ADDRESS IS IN BYTES, AND THE CONVERSION IS NOT A NO-OP
-#     COSMETIC BUT A SIGN CHANGE: A `u32` INDEX SIGN-EXTENDED TO 64 BITS IS
-#     A DIFFERENT NUMBER, AND WHICH ONE IS RIGHT DEPENDS ON WHETHER THE
-#     INDEX WAS SIGNED TO BEGIN WITH.
-#   * `ptx_matcher` (ptx.py:40-57) -- eight graph REWRITES, and tc_ptx.bend's
-#     `DONE(p3)`/`WALL(p3)` block over ptx.py:40-57 `ptx_matcher` is where each
-#     of the eight is recorded -- upstream's `ptx_matcher` IS that PatternMatcher
-#     and it opens at :40.
-#     `TODO(p3) ptx.py:40 symbol=ptx_matcher`.
-#
-#     THE REASONS FOR THE EIGHT ARE WORTH NAMING HERE, BECAUSE A WALL
-#     WITH NO REASON IS A WALL A READER CANNOT SIZE, AND THREE OF THE EIGHT
-#     ARE TARGET CONSTRAINTS THAT ANY READER OF THE EMITTED PTX NEEDS:
-#       * "bool CMPNE is XOR, bool CMPLT is XOR+AND (universal makes this
-#         slow, this is for renderer only)" -- ptx.py:41. THE PARENTHESIS
-#         IS THE REASON AND IT IS A SCOPE CLAIM: A `bool` COMPARE HAS A
-#         GENERAL SPELLING SOMEWHERE UPSTREAM -- THE "UNIVERSAL" ONE -- AND
-#         THAT ONE IS SLOW, SO THE RENDERER MAY USE A CHEAPER SPELLING: A
-#         `bool` CMPNE IS AN XOR (TWO BOOLEANS ARE DIFFERENT EXACTLY
-#         WHEN THEIR BITS DIFFER) AND A `bool` CMPLT IS XOR+AND (XOR
-#         FOR "DIFFERENT" AND AND FOR "THE LARGER ONE'S BIT").
-#         "THIS IS FOR RENDERER ONLY" IS SAYING THAT THIS REWRITE IS A
-#         RENDERER-LOCAL SPELLING AND NOT A CHANGE TO WHAT A `bool`
-#         COMPARE MEANS. THE SAME REWRITE APPEARS IN `x86.py:143` FOR THE
-#         SAME REASON AND WITH THE SAME `bool`-ONLY MATCH, SO THE TWO
-#         RENDERERS AGREE WITHOUT A SHARED TABLE.
-#       * "a bool is a predicate register in PTX but a byte in memory, so a
-#         bool buffer is accessed through a uint8 view of it" -- ptx.py:48.
-#         PTX HAS A DEDICATED PREDICATE REGISTER TYPE FOR BOOLEANS AND
-#         MEMORY HOLDS A BYTE. SO A `bool` BUFFER IS ADDRESSED AS
-#         `uint8` AND THE PREDICATE IS PRODUCED BY A COMPARISON, NOT READ.
-#         THE SAME RULE IS IN `nir.py` (nir.py:124) WITH A DIFFERENT BECAUSE:
-#         NIR'S `bool` IS A ONE-BIT VALUE, NOT A PREDICATE REGISTER.
-#       * "ptx shr and shl instructions require y to be uint" -- ptx.py:54.
-#         THE SHIFT AMOUNT MUST BE UNSIGNED, SO A SIGNED COUNT IS CAST
-#         TO `uint` FIRST. NIR'S RULE (nir.py:130) IS THE SAME CAST FOR A
-#         DIFFERENT REASON -- NIR WANTS A 32-BIT AMOUNT, PTX WANTS AN
-#         UNSIGNED ONE -- AND THE TWO WOULD DISAGREE ABOUT A `u16`
-#         COUNT, SO THE TWO RENDERERS MUST NOT SHARE ONE RULE.
-##   * `to_function_name`'s `ansistrip` (tinygrad/helpers.py:157) -- a regex ANSI strip.
-#     The KEEP/HEX branch is ported and gated; the strip is the wall.
-#   * `Ops.WMMA`'s `wmma_r` (ptx.py:211-216) -- it needs the three fragment
-#     tables, which are tc_ptx.bend's `Tc`, and it is named in its ARM.
-#
-#     UPSTREAM'S COMMENT ON IT IS "registers for packing/unpacking input and
-#     acc" (ptx.py:212), AND THE THREE TABLES ARE NOT INTERCHANGEABLE --
-#     THE COMMENT'S THREE WORDS ARE THREE DIFFERENT JOBS:
-#       * `wmma_in` -- the PACKING REGISTERS. A AND B ARE COPIED INTO
-#         32-BIT REGISTERS BEFORE THE `mma` INSTRUCTION, AND THE NUMBER OF
-#         THEM IS `len(r[src]) / (4 // src.dtype.itemsize)`: FOUR `f16`
-#         ELEMENTS PER 32-BIT REGISTER, EIGHT `f8` ELEMENTS. SO THE COUNT
-#         DEPENDS ON THE INPUT DTYPE AND NOT ON K.
-#       * `wmma_acc` -- the ACCUMULATOR REGISTERS. THESE ARE THE `mma`'S
-#         OWN DESTINATION, SO THEIR COUNT IS `len(r[src[2]]) /
-#         (4 // OUTPUT.dtype.itemsize)` -- THE OUTPUT dtype, WHICH IS NOT
-#         THE INPUT dtype.
-#       * `wmma` -- the UNPACKING REGISTERS. THE RESULT IS COPIED OUT OF
-#         THE ACCUMULATOR REGISTERS INTO ONE REGISTER PER RESULT ELEMENT.
-#     SO THE THREE TABLES ARE COUNTED BY THREE DIFFERENT DTYPES -- TWO
-#     INPUTS AND ONE OUTPUT -- AND THE PORT NAMES THE WALL RATHER THAN
-#     GUESSING AT THE COUNTS, BECAUSE A COUNT THAT IS RIGHT FOR ONE OF THE
-#     THREE IS WRONG FOR THE OTHERS.
-#
-#     ⚠ AND UPSTREAM'S OWN B COUNT USES A's DTYPE, NOT B's:
-#     `range(0, len(r[u.src[1]]), 4 // u.src[0].dtype.itemsize)` -- THE
-#     DIVISOR READS `src[0]` IN BOTH LISTS (ptx.py:213-214). WHICH IS
-#     CORRECT BECAUSE A AND B MUST HAVE THE SAME ELEMENT WIDTH FOR THE
-#     `mma` AT ALL -- A `f16` A WITH AN `f8` B IS NOT A LEGAL MMA -- SO
-#     READING A's DTYPE TWICE IS A WAY OF SAYING "THEY ARE THE SAME" AND
-#     NOT A TYPO. BUT IT IS A COUNT THAT DEPENDS ON A DIFFERENT NODE
-#     THAN THE COUNT IT SAYS, AND A PORT THAT READ `src[1]`'S DTYPE FOR
 
-# THE GATE. 281 rows, all STRINGS, and `py=` is a LITERAL, never an expression:
-#   .venv/bin/python gates/ptx_render_census-oracle.py > /tmp/s3py.rows
-#   ./bin/bend tinybendygrad/renderer/ptx.bend          > /tmp/bd.rows
-#   ./bin/bend tinybendygrad/renderer/ptx.bend -o /tmp/p3 && /tmp/p3 > /tmp/bdn.rows
-#   diff /tmp/bd.rows  /tmp/s3py.rows
-#   diff /tmp/bdn.rows /tmp/s3py.rows
-# RETARGETED 2026-10-16. These four lines read `.agents/slop/ptx-s3-oracle.py` and
-# `.agents/slop/ptxown/{s3py,bd,bdn}.txt`; the oracle was deleted by the sweep of 2026-10-05
-# (blob e853efc4b, 13071 B) and `ptxown/` is gone with it. The oracle that replaced it is
-# `gates/ptx_render_census-oracle.py`, MEASURED rc=0 at 593 rows from `gates/`. The path
 
 import Base
 import ./tc_ptx.bend as P
@@ -134,8 +20,6 @@ def Rg.p(r: Rg) -> List<&2, String>:
   match r:
     case Rg{is_list, parts}: parts
 
-# `f"{x}"` for the scalar and `"{" + ", ".join(x) + "}"` for the list. Both arms
-# are separate rows: a `String.concat` that drops a brace is invisible to a Bool.
 def rgl.of(+r: Rg) -> String:
   Bool.pick(String, Rg.l(r), String.concat(["{", String.join(Rg.p(r), ", "), "}"]),
     Maybe.default(&2, String, List.get(&2, String, Rg.p(r), 0n), ""))
@@ -152,9 +36,7 @@ def Cnt.ty(+c: Cnt) -> String:
   match c:
     case Cnt{key, ty, n}: ty
 
-# `Wal.ref` is `""` while the walk is healthy and the offending OP'S NAME once
 # ptx.py:204 has fired -- which also STOPS the walk, because in CPython the
-# raise ends `render` and nothing after it is computed.
 type Wal is Data:
   Wal{r: List<&2, Rg>, c: List<&2, Cnt>, kern: List<&2, String>, nm: String, ref: String}
 def Wal.r(w: Wal) -> List<&2, Rg>:
@@ -174,11 +56,6 @@ def Wal.ref(w: Wal) -> String:
     case Wal{r, c, kern, nm, ref}: ref
 def Wal.rset(+w: Wal, +rs: List<&2, Rg>) -> Wal: Wal{rs, Wal.c(w), Wal.kern(w), Wal.nm(w), Wal.ref(w)}
 
-# ONE ENTRY PER STEP, always. `r[u] = ...` SETS one key of a dict, but `Wal.r` is
-# POSITIONAL -- `r[i]` and `refs` are step indices -- so the walk APPENDS an
-# EMPTY `Rg` for a step that produced no register. Without that, `f14_skips`'s
-# three skipped steps shift every later index and the `.reg` block is right while
-# every `r` row names the wrong node. MEASURED: `nr=1` over three steps.
 def Wal.rput(+w: Wal, r: Rg) -> Wal: Wal.rset(w, List.append(&2, Rg, Wal.r(w), [r]))
 def Wal.cset(+w: Wal, +cs: List<&2, Cnt>) -> Wal: Wal{Wal.r(w), cs, Wal.kern(w), Wal.nm(w), Wal.ref(w)}
 def Wal.kset(+w: Wal, +ks: List<&2, String>) -> Wal: Wal{Wal.r(w), Wal.c(w), ks, Wal.nm(w), Wal.ref(w)}
@@ -187,10 +64,6 @@ def Wal.refset(+w: Wal, s: String) -> Wal: Wal{Wal.r(w), Wal.c(w), Wal.kern(w), 
 
 def wal0() -> Wal: Wal{Nil{}, Nil{}, Nil{}, "test", ""}
 
-# ONE uOP of the walk, in toposort order, carrying EXACTLY what `render` reads
-# of it. `addr` is the node's OWN address space for BUFFER/PARAM and `src[0]`'s
-# for INDEX/SHRINK/LOAD -- the only way those two reads are told apart.
-# `refs` are INDICES into the registers emitted SO FAR; `idx` is
 # `src[1].src[0].val` (ptx.py:205) and `idx_ok` is ptx.py:203's CONST-of-CAST guard.
 type Wk is Data:
   Wk{op: O.Op, dt: S.Dt, addr: S.Addr, nmn: U32, nm: String, refs: List<&2, U32>, idx: U32, idx_ok: Bool}
@@ -227,9 +100,6 @@ def cnt_n(+cs: List<&2, Cnt>, +key: String) -> U32:
     case Nil{}        : 0
     case c <> +t      : Bool.pick(U32, Cnt.is(c, key), Cnt.n(c), cnt_n(t, key))
 
-# BOTH ARMS GROW FROM THE HEAD. `List.append(a, b)` is `a ++ b`, and a hit
-# REPLACES the head while a miss KEEPS it -- so the hit arm is `[bumped] ++ t`
-# and the miss arm is `[c] ++ recurse(t)`. MEASURED both wrong ways: growing
 def cnt_bump(+cs: List<&2, Cnt>, +key: String, +ty: String, +k: U32) -> List<&2, Cnt>:
   match cs:
     case Nil{}   : [Cnt{key, ty, k}]
@@ -242,10 +112,6 @@ def cnt_bump(+cs: List<&2, Cnt>, +key: String, +ty: String, +k: U32) -> List<&2,
 def pkey(+prefix: String, +ty: String) -> String: String.concat([prefix, "_", ty, "_"])
 def ssa_name(+key: String, n: U32) -> String: String.concat(["%", key, U32.show(n)])
 
-# `k` `ssa` calls under ONE key. The counter is bumped ONCE, so the names are
-# the key's series positions `n .. n+k-1` -- which is what makes a vector LOAD
-# continue a previous LOAD's series rather than starting a second one (`f10`:
-# 0..7, 8..15, 16..23, one `.reg .f32 %val_f32_<24>`).
 type Ssa2 is Data:
   Ssa2{c: List<&2, Cnt>, ps: List<&2, String>}
 def Ssa2.c(s: Ssa2) -> List<&2, Cnt>:
@@ -298,20 +164,13 @@ def is_idx(+op: O.Op) -> Bool: Bool.or(is_op(op, O.OpsINDEX{}), is_op(op, O.OpsS
 def is_reg(+op: O.Op, +addr: S.Addr) -> Bool: Bool.and(is_op(op, O.OpsBUFFER{}), O.eq_addr(addr, S.AReg{}))
 def is_global(+addr: S.Addr) -> Bool: O.eq_addr(addr, S.AGlobal{})
 # ptx.py:201 -- `u.src[0].addrspace in (AddrSpace.REG, AddrSpace.ALU)`. ALU IS
-# the special's own address space (ops.py:899), which is why a LOAD of a
-# SPECIAL is a copy and not a memory read.
 def on_regsrc(+op: O.Op, +addr: S.Addr) -> Bool:
   Bool.and(Bool.or(is_idx(op), is_op(op, O.OpsLOAD{})),
     Bool.or(O.eq_addr(addr, S.AReg{}), O.eq_addr(addr, S.Aalu{})))
 
 # ptx.py:220 -- `if u.op is Ops.RANGE and u.dtype == dtypes.void: prefix = None`.
-# A loop header has a LABEL and no register. The test is `O.eq_dt` and NOT a
-# priority compare, because `S.boolean()` is also priority 0 and only bits
-# differ.
 def pf.rng(+dt: S.Dt) -> Pf: Bool.pick(Pf, O.eq_dt(dt, S.void()), no_pf(), pf1("ridx", pf.ty_of("", dt), 1, False{}))
 
-# THE TABLE. `ty` is resolved HERE rather than at the use site so the resolved
-# string is what the key is built from, and the resolution is a gate row.
 def pf.of(+op: O.Op, +dt: S.Dt, +addr: S.Addr, +nmn: U32) -> Pf:
   Bool.pick(Pf, is_reg(op, addr), pf1("reg", pf.ty_of("", dt), nmn, True{}),
   Bool.pick(Pf, is_op(op, O.OpsLOAD{}), pf1("val", pf.ty_of("", dt), nmn, U32.is_gt(nmn, 1)),
@@ -329,9 +188,6 @@ def pf.of(+op: O.Op, +dt: S.Dt, +addr: S.Addr, +nmn: U32) -> Pf:
 
 def is_any3(+op: O.Op, os: List<&2, O.Op>) -> Bool: List.contains(~O.Op, O.eq_op, os, op)
 
-# the tags, and `wk1.go`'s cases are these numbers. The two had drifted: a_alloc
-# was 8 and `wk1.go` had no `case 8`, so every ordinary uop fell through `case _:`
-# and the walk emitted NOTHING -- a green compile, 76 rows, every one of them
 # empty. A_REG and A_ALLOC are ONE tag because `pf.of` already folded ptx.py:198
 def A_SKIP() -> U32: 0
 def A_NAME() -> U32: 1
@@ -357,9 +213,6 @@ def arm.of(+op: O.Op, +addr: S.Addr, idx_ok: Bool) -> U32:
   Bool.pick(U32, is_op(op, O.OpsSPECIAL{}), A_SPEC(),
   A_ALLOC())))))))
 
-# THE REFERENCE ARMS. `refs` are INDICES into the registers emitted so far,
-# which is `r[u.src[i]]`; `List.get` over a `Data` list answers `Some` for every
-# in-range index (MEASURED -- the `List<&2, Bool>` note in agent-core.md is
 def none_rg() -> Rg: Rg{False{}, Nil{}}
 def has_rg(r: Rg) -> Bool: Bool.not(List.is_empty(&2, String, Rg.p(r)))
 
@@ -381,9 +234,6 @@ def st_walk(+rs: List<&2, Rg>, +ii: List<&2, U32>, +acc: List<&2, String>) -> Li
 def rg_stack(w: Wal, +s: Wk) -> Rg: Rg{True{}, st_walk(Wal.r(w), Wk.refs(s), Nil{})}
 
 # ptx.py:205 -- `r[u.src[0]][u.src[1].src[0].val]`, a SUBSCRIPT and so always a
-# scalar string: `f7_reuse` prints `%reg_f16_2` where its INDEX's value is 2. The
-# `Maybe` reader is here because `List.get` is the subscript and it answers
-# `None` past the end, which a REG buffer never gets to in a legal kernel.
 def rg_pick.pick(m: Maybe<&2, String>) -> Rg:
   match m:
     case Some{x}: Rg{False{}, [x]}
@@ -411,13 +261,6 @@ def fn_name.go(+cs: List<&2, Char>, +acc: String) -> String:
 
 def fn_name(+s: String) -> String: fn_name.go(String.to_list(s), "")
 
-# THE FOLD. The STEP LIST is the first parameter and the state the second,
-# because a decreasing self-call is `args before the shrinking one must pass
-# unchanged` and here the state changes every step while the list shrinks. One
-# step in, one `Wal` out. `wk1.go` is the ONLY def that calls
-# itself (convention 9), so the arm tag is a PARAMETER of it -- a `match` may not
-# scrutinise a computed value, and `arm.of(...)` is one. Its arms are the
-# `A_*` TAGS, in tag order, so `A_ALIAS = 1` is `case 1`.
 # ptx.py:207 and 228 -- `r[u] = "%" + u.arg`, and the `.reg .u32` line is
 def wk_spec.go(+w: Wal, +line: String, +reg: String) -> Wal:
   Wal.rput(Wal.kset(w, List.append(&2, String, [P.fmt(line)], Wal.kern(w))), Rg{False{}, [reg]})
@@ -426,13 +269,9 @@ def wk_spec(+w: Wal, +s: Wk) -> Wal:
   wk_spec.go(w, String.concat([".reg .u32 %", Wk.nm(s), ";"]), String.concat(["%", Wk.nm(s)]))
 
 # ptx.py:185 and 192-193 -- `name` starts at "test" and a SINK carrying an arg
-# renames it. NAMED here, because the entry point is a WALK output: the `.reg`
-# block is not.
 def wk_name(+w: Wal, +s: Wk) -> Wal: Bool.pick(Wal, is_op(Wk.op(s), O.OpsSINK{}), Wal.nset(w, fn_name(Wk.nm(s))), w)
 
 # ptx.py:221 -- `if prefix: r[u] = ssa(prefix, u, dtype)`, and ptx.py:198-209's
-# three overrides land here because `pf.of` already folded them into the same
-# tuple. ONE `ssa_many`, so ONE bump, so a vector LOAD continues a series.
 def wk_alloc.go(+p: Pf, +w: Wal, +s: Wk) -> Wal:
   match p:
     case Pf{has, prefix, ty, k, lst}:
@@ -457,9 +296,6 @@ def wk1.go(+a: U32, +w: Wal, +s: Wk) -> Wal:
 def wk1(+w: Wal, +s: Wk) -> Wal: wk1.go(arm.of(Wk.op(s), Wk.addr(s), Wk.idx_ok(s)), w, s)
 
 # ptx.py:204 -- the raise ENDS `render`, so the walk STOPS. `Bool.pick` is
-# NOT an `if`: it CHOOSES, and `wk_all(wk1(w, s), t)` in the losing arm would
-# still be evaluated and would burn the list, so the recursion is bound first
-# and the guard reads the RESULT of one step.
 def wk_all(+ss: List<&2, Wk>, w: Wal) -> Wal:
   match ss:
     case Nil{}   : w
@@ -502,8 +338,6 @@ def r_go(+ss: List<&2, Wk>, +rs: List<&2, Rg>, +i: U32, acc: List<&2, String>) -
       +rest = r_go(t, rs, U32.add(i, 1), acc)
       List.append(&2, String, r_go.put(Maybe.default(&2, Rg, List.get(&2, Rg, rs, U32.to_nat(i)), none_rg()), i, s), rest)
 
-# THE `.reg` block, one line per emitted line, already `fmt`-ed and ESCAPED, so
-# a dropped TAB is a byte diff and not an invisible-space difference.
 def reg_lines(+ls: List<&2, String>, +i: U32, acc: List<&2, String>) -> List<&2, String>:
   match ls:
     case Nil{}   : acc
@@ -516,16 +350,10 @@ def gots.fix(+w: Wal) -> List<&2, String>:
   List.concat(&2, String, [[U32.show(U32.from_nat(List.length(&2, String, ls)))],
     reg_lines(ls, 0, Nil{}), [String.concat([P.px_pline(3), " ", Wal.nm(w), " ("])]])
 
-# THE WHOLE FIXTURE, in the order the oracle prints it: the refusal if there is
-# one, else the `r` rows, then the `.reg` block, then the entry point. `ref` is
 # non-empty only when ptx.py:204 fired, and then NOTHING ELSE is produced -- the
-# raise ends `render`, so there is no register and no `.reg` block at all.
 def gots.happy(+ss: List<&2, Wk>, +w: Wal) -> List<&2, String>:
   List.concat(&2, String, [r_go(ss, Wal.r(w), 0, Nil{}), gots.fix(w)])
 
-# the fixture's own row count, appended as the last row. The per-line diff cannot
-# see a PERMUTATION -- the same rows in the wrong order -- and this is the one row
-# a permutation would have to break to stay invisible.
 def gots.seal(+ls: List<&2, String>, n: U32) -> List<&2, String>:
   List.append(&2, String, ls, [U32.show(n)])
 
@@ -546,7 +374,6 @@ def zip.over(+gs: List<&2, String>, +nm: String, +i: U32) -> String:
     case g <> +r : String.concat([T.r(String.concat([nm, ".EXTRA[", U32.show(i), "]"]), g, "<no row>"),
                                  zip.over(r, nm, U32.add(i, 1))])
 
-# the wants drive and the computed values are read by INDEX. a `Wt` with no
 def dropn(+xs: List<&2, String>, +n: U32) -> List<&2, String>:
   match xs:
     case Nil{}    : Nil{}
@@ -1128,23 +955,4 @@ def f25_rangevoid() -> String: r_fix("f25_rangevoid", f25_rangevoid_ss(),
    Wt{".rows", "9"}])
 # ==== END GENERATED FIXTURES
 
-# THE MUTATION TABLE. Measured 2026-10-02 with `.agents/slop/ptx-s3-mutate.py`:
-# 30 mutations, one textual edit at a time, each row diffed against the
-# unmutated 281 by WHOLE `name=value` LINE and never by row NAME -- a
-# name-comparing harness reported 0 for every mutation in two other units. The
-# mutated copy is written BESIDE this file (`_ptxmut.bend`) because ptx.bend
-# IMPORTS ./tc_ptx.bend by a relative path and a copy in a scratch dir cannot
-# resolve it. Full table with every row count: `.agents/slop/notes/bend2-constraints.md`,
-# search `MUT-PTX-S3`.
-#   .venv/bin/python gates/ptx_render_census-mutate.py > /tmp/ptxmut.rows
-# RETARGETED 2026-10-16. This read `.agents/slop/ptx-s3-mutate.py`, deleted by the sweep of
-# 2026-10-05 (blob e853efc4b, 10195 B). The harness that replaced it is
-# `gates/ptx_render_census-mutate.py`, beside its own gate and its own `.bend` driver.
-#
-# WHAT THE TABLE SAYS
-# M29 is a theorem for this file, not a fixture gap. Dropping CONST from the skip
-# list routes it to `A_ALLOC`, and `pf.of` has no CONST arm -- so it takes
-# `no_pf()` and `wk_alloc.go` writes the SAME `none_rg()` the skip arm writes. A
-# CONST allocates nothing under every arm, so no graph can separate the two. It
-# matters upstream only because `string_rewrite` gives a CONST a `mov` LINE
 # (ptx.py:83), which this file does not port. The honest record: `arm.of`'s skip

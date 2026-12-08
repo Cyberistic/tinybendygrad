@@ -5,85 +5,11 @@ import ./../LAWS/spec.bend as S
 import ./../uop/ops.bend as O
 import ./../dtype.bend as DT
 
-# nn/optim.bend -- tinygrad/nn/optim.py (179 lines), all of it.
-#
-# WHY THIS FILE IS MOSTLY PORTABLE, and it is worth saying plainly because it is
-# why the unit exists: an optimizer's arithmetic is a LAYER'S forward.
 # `t.detach() - up.to(t.device)` (optim.py:60) and
-# `(self.b1 * self.m[i] + (1.0 - self.b1) * g).cast(...)` (optim.py:167) are graph
-# construction over the Tensor surface, so they port to arena construction over
-# the same surface -- and the CPython oracle needs no device, because it prints
-# the toposort signature of a graph nobody ever ran.
-#
-# THE DEPENDENCY ORDER IS PYTHON'S and it is short:
-#   helpers.bend     H.dedup_u32, H.prod_u32
-#   LAWS/spec.bend   S.Dt / S.single()
-#   dtype.bend       DT.to_dtype, DT.least_upper_dtypes
-#   tensor.bend      T.tn_alu, T.tn_rop, T.tn_const, T.tn_assign_store
-#
-# FOUR WALLS, and the first is the one that shapes the file.
-#
-#   1. THE REALIZED PARAMETER IS A HANDLE. `Tensor.zeros(n, dtype=..., device=...)`
-#      (creation.py:108 -> :53 `full`) is `const(0).expand(shape)` and then
-#      `empty_like(...)._uop.after(store(val))`, and `empty_like` needs a Buffer.
-#      So `_new_optim_param`'s THREE arms return SHAPES here and the tensors come
-#      in as parameters. `Optim` carries the `O.Arena` they live in, because an
-#      arena index means nothing outside its own arena -- tensor.bend's header
-#      states that rule and this file inherits it.
-#   2. `Tensor.realize` (optim.py:39) is tensor.bend's WALL 4. `step` is therefore
-#      `schedule_step` and nothing else, and `schedule_step` RETURNS the list
-#      `step` would have realized. That is not a workaround: the list is what
-#      Python builds, and `Tensor.realize(*xs)` is a void call over it.
-#   3. `t.grad` is `Tensor`'s `grad` field with 0 as Python's `None`, so
-#      `unwrap(t.grad)` (optim.py:52, :55) -- which RAISES on None -- is a
-#      `Maybe<U32>`, and `zero_grad` (optim.py:29 symbol=zero_grad) is `Tensor.grad_set(t, 0)`.
-#   4. `Tensor.cat`, `.contiguous`, `.flatten`, `.reshape` on the fused path
-#      (optim.py:51-53) are mixin: `cat` is mixin/op.py:731 and the reshape is
-#      mixin/movement.py. NOT MINE. The fused arm's SLICE BOUNDS are optim.py's, so
-#      they are ported and gated; the mixin calls are named at the def.
-#
-# A FIFTH ITEM IS A DIVERGENCE, NOT A WALL, and it is the one that matters for
-# the gate: `_step` is IN-PLACE on `self.b[i]` and `self.m[i]` (optim.py:59 symbol=_step,
-# :167, :168). The in-place write is upstream's `assign`, at optim.py:167 and :168.
-# A `Data` record is immutable, so each of those RETURNS a new
-# `Optim`. `op_mom_b` is the half both lanes can agree on (the buffer's graph now
-# carries the new STORE) and `op_mom_b_old` is the BEND-ONLY half -- the ORIGINAL
-# still reads the old graph -- which is the whole cost of the divergence and which
-# Python cannot be asked about at all.
-#
-# what i need from the mixin cluster (`tinybendygrad/mixin/`, read-only to me and
-# NOT BUILT -- op.bend and elementwise.bend are stubs), one line per def called:
-#   * `mul`, `add`, `sub`, `div` -- elementwise.py:36 `_binop`. Every arithmetic
-#     line of `_step` is one of these four.
-#   * `cast` -- mixin/dtype.py. `.cast(t.dtype)` at optim.py:128, :167, :168, :178.
-#   * `sqrt` -- tinygrad/mixin/elementwise.py:479 symbol=sqrt (`sqrt`, `Ops.SQRT`), and
-#     upstream's own calls are `sqrt` at optim.py:113, :114, :173, :174.
-#   * `square` -- elementwise.py:573 symbol=square, and it is `self * self` i.e. `Ops.MUL`.
-#   * `where` -- elementwise.py:436 (`Ops.WHERE` ternary), optim.py:115, :175.
-#   * `sum` -- mixin/reduce.py:20, optim.py:113, :114, :173, :174. `.sum()`, no axis.
-#   * `detach` -- elementwise.py:43 (`Ops.DETACH`), optim.py:60, :113, :117, :171.
-#   * `newton_schulz` -- mixin/op.py:1912 symbol=newton_schulz, optim.py:123. P3 and BIG.
-#   * `reshape` -- mixin/movement.py, optim.py:123.
-# My gate needs NONE of them: a layer's graph is a graph whether or not the mixin
-# method that builds it has landed, and every row below is a graph SHAPE over the
-# ops I CAN build. `detach` in particular IS an `alu` with no srcs (elementwise.py:43
-# is `return self.alu(Ops.DETACH)`), so it is a real node here and not a name.
 
-# GATE FIXTURES. `Tensor([1.0, 2.0], device='PYTHON')` is `UOp.new_buffer`
 # (ops.py:853), which is tensor.bend's WALL 2: it builds a BUFFER node plus an
-# opaque allocation and only the node is a graph fact. So the node is built here
-# with `buffer=None`, the one field of `ParamArg` that needs a device. These are
-# the gate's fixtures and the header says so.
-#
-# every fixture takes the incoming arena. Two `Found`s from two `Arena.empty()`s
-# are two arenas and an index means nothing outside its own, so a fixture that
-# built its lhs and its rhs from separate empties would intern the same node
-# twice under one index. It typechecks and it prints plausible numbers, which is
-# exactly the failure tensor.bend's mutation table M13 records.
 
 def barg(slot: U32, dt: S.Dt) -> O.ParamArg:
-  # slot, dtype, vmin_vmax, name, addrspace, device, volatile,
-  # image, buffer, bind_on_realize, val, spec -- ops.bend's `ParamArg`, in its order.
   O.ParamArg{slot, dt, None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
     False{}, None{}, None{}, False{}, None{}, None{}}
 
@@ -91,22 +17,6 @@ def pbuf(+ar: O.Arena, slot: U32, size: U32, dt: S.Dt) -> O.Found:
   O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{barg(slot, dt)}, O.TNone{})
 
 # `numel` -- mixin/movement.py:38, `prod(self.shape)`.
-#
-# It is HERE and not taken from a movement module because (a) movement.py is a
-# MIXIN file that is not mine, and (b) this is the only reader in this file:
-# `pos_params` at optim.py:22 and nothing else. `H.prod_u32` over the fold's shape.
-#
-# `sint_u` IS THE INTERESTING LINE. `O.Sint` is ops.py:1917's `int|UOp`, and a
-# concrete dim is `SI{i: I64}` while a symbolic one is `SU{u: U32}`. A symbolic
-# dim has NO numeric value, and Python's `prod` over a symbolic shape is a SYMBOLIC
-# UOp (`UOp.REDUCE(Ops.MUL, ...)`), not an int. So the `SU` arm returns the uop's
-# INDEX: it is a distinct value per symbolic dim, which is enough for
-# `pos_params`' ordering (which only needs distinctness and monotonicity) and is
-# not a number. The row `op_numel_sym` states this rather than hiding it: it is
-# the point at which this file's `numel` stops being Python's.
-#
-# The `Maybe` is tensor.bend's WALL 5 (the fold cannot answer a movement op's
-# shape). The default 0 is the honest "no fused offset either".
 
 def i64_lo(x: H.I64) -> U32:
   match x:
@@ -133,25 +43,7 @@ def numel.of(m: Maybe<&2, List<&2, O.Sint>>) -> U32:
 def op_numel(+t: T.Tensor) -> U32:
   numel.of(T.tn_dims(t))
 
-# THE OPTIMIZER RECORD. Python's `Optimizer` is a plain object with attributes
-# assigned across `__init__`, `_new_optim_param` and the two subclasses'
-# `__init__`; a `Data` record is the immutable spelling of exactly that, and it is
-# ONE record rather than four because `schedule_step` reads all of them at once.
-#
-# The fields, in Python's assignment order:
 #   params, buffers, device, param_dtype, fused, lr, pos_params   (optim.py:13-22)
-#   b                                                             (optim.py:107)
-#   b1, b2, eps, wd, adam, b1_t, b2_t, m, v                      (optim.py:156-159)
-#   momentum, wd, ns_steps, ns_coefficients, nesterov, classic, pre_wd, tcoef
-#                                                                  (optim.py:105-106)
-# `device` is an `S.Dev` (spec.bend's interned TAG, not a name), and
-# `isinstance(self.device, tuple)` (optim.py:26) is `S.Dn` against `S.D1`.
-# `pos_params` is `List<U32>` and is EMPTY when not fused, which is Python's "the
-# attribute does not exist": the oracle raised `AttributeError` on
-# `getattr(o, 'pos_params')` and the fused path is its only reader.
-#
-# `ns_coeffs` is `List<F32>` and `Nil{}` is `ns_coefficients=None`, which is the
-# same `None`-by-empty convention every other absent optimizer field uses here.
 
 type Optim is Data:
   Optim{ar: O.Arena,
@@ -173,16 +65,6 @@ type Optim is Data:
   }
 
 # THE TWO COMPREHENSIONS. optim.py:13 is
-# `dedup([x for x in params if x.is_param])` and optim.py:15 is
-# `dedup([x for x in params if not x.is_param])`. Each is a filter and then a
-# `dedup`, and they are FIVE defs here because of the two hard rules: a `.go`/`.put`
-# pair over the same list is MUTUAL RECURSION (refused), and `Bool.pick` is strict,
-# so a two-arm walk needs its list `+` (brief rules 3 and 5).
-#
-# `is_param` is `T.Tensor`'s THIRD field and a `match` may not scrutinise a
-# projection, so the pattern destructures the record. `H.dedup_u32` then runs on
-# the uop INDICES: Python's `dedup` is on Tensor OBJECTS (`id`-keyed) and per
-# tensor.bend's `tn_hash` header those are NOT the same identity as an arena index.
 
 def op_filter.t(x: T.Tensor, +acc: List<&2, U32>) -> List<&2, U32>:
   match x:
@@ -210,17 +92,7 @@ def op_filter.go(want: Bool, +xs: List<&2, T.Tensor>) -> List<&2, U32>:
 def op_filter.of(want: Bool, xs: List<&2, T.Tensor>) -> List<&2, U32>:
   H.dedup_u32(op_filter.go(want, xs))
 
-# `itertools.accumulate(self.params, lambda x,y: x+y.numel(), initial=0)`
 # (optim.py:22) -- the exclusive prefix sum of the parameter SIZES with the
-# `initial=0` at the HEAD, so sizes `[2, 3]` give `[0, 2, 5]` and the oracle
-# confirms it. The seed is `[0]` and not `Nil{}` precisely because of that head.
-#
-# the running total is the accumulator's last element, and that is the whole
-# trick. `accumulate` appends `tot + numel(x)` at the END, so the total never has
-# to be a second parameter -- it is read back off the list being built. Both
-# values are then read ONCE (`x` for its numel, `acc` for its tail), which is what
-# lets the plain cons compile with no `+` on `x`. The alternative -- threading
-# `tot` as a parameter -- reads `x` twice, and that is mutual recursion.
 
 def op_last.idx(xs: List<&2, U32>) -> Nat:
   Nat.sub(List.length(&2, U32, xs), 1n)
@@ -240,72 +112,33 @@ def op_acc(params: List<&2, T.Tensor>) -> List<&2, U32>:
   op_acc.go(params, [0])
 
 # `if self.fused: self.pos_params = ...` (optim.py:22) -- the attribute only EXISTS
-# when fused, so the empty list is "absent" and this is where the accumulate is
-# guarded. A separate def because a Bool computed from a call cannot be a `match`
-# scrutinee (brief rule 2).
 def op_pos.of(fused: Bool, params: List<&2, T.Tensor>) -> List<&2, U32>:
   match fused:
     case True{}: op_acc(params)
     case False{}: Nil{}
 
 # `if lr < 0: raise ValueError(f"Invalid learning rate: {lr}")` (optim.py:12).
-#
-# A pure Bend def cannot raise and there is no exception form to defer to, so the
-# check is a `Bool` PARAMETER and `op_new` returns a `Maybe` whose `None` IS the
-# ValueError. That is the shape tensor.bend gives `__len__`'s TypeError (`tn_len`
-# returns a `Maybe`) and the caller is what refuses.
 
 def op_lr_ok(lr: F32) -> Bool:
   Bool.not(F32.is_lt(lr, 0.0))
 
 # `self.param_dtype = to_dtype(getenv("OPTIM_DTYPE", "float32"))` (optim.py:17).
-# `getenv` is helpers.bend's `getenv_str` and it is an IO READ, so the NAME is a
-# parameter here rather than a call: optim.py's default is the string "float32"
-# and helpers.bend's `Flags` record is the phase-P6 shape for the rest.
 
 def op_param_dtype(nm: String) -> Maybe<&1, S.Dt>:
   DT.to_dtype(nm)
 
-# `self.lr = Tensor(lr if getenv("CONST_LR") else [lr], device=self.device,
 #    dtype=least_upper_dtype(dtypes.default_float, dtypes.f32))` (optim.py:20).
-#
-# THE CONST_LR SPLIT IS A Bool PARAMETER because `getenv("CONST_LR")` is an IO
-# read, which cannot be a `match` scrutinee.
-#
-# THE DTYPE IS NOT ASSUMED. `dtypes.default_float` is
-# `ContextVar("DEFAULT_FLOAT", "float32")`, so `least_upper_dtype` of it against
-# `float32` is `float32` in both lanes -- but "it happens to be float32" is not the
-# claim worth gating, so `op_lr_dtype` computes the same fold Python computes and
-# the row pins its answer. A DEFAULT_FLOAT of float16 would give a different
-# answer, and that is what makes the row worth having.
 
 def op_lr_dtype(default_float: S.Dt) -> S.Dt:
   DT.least_upper_dtypes([default_float, S.single()])
 
 # `_new_optim_param` -- optim.py:24-27. THREE arms, and the arm selector is a
-# tagged `Data` value rather than three Bools, because Python's selector is a
-# three-way thing (`if self.fused`, then `if isinstance(self.device, tuple)`) and
-# one tag says that once.
-#
-# `Tensor.zeros(n, dtype=..., device=...)` is WALL 1: `full` (creation.py:64)
-# builds `const(0).expand(shape)` and then `empty_like(...)`, and `empty_like`
-# needs a Buffer. So this returns the SHAPES -- the element COUNT, which is
-# exactly `Tensor.zeros`'s one positional argument -- and the caller allocates.
-# The dtype is not repeated here because it is `self.param_dtype` for all three
-# arms; the `zeros_like` arm differs in reading `t.shape` for its size and the
-# other two in reading `pos_params[-1]`, and THAT is the distinction the three
-# constructors carry.
 
 type NewOpt is Data:
   Nz{n: U32}                                  # Tensor.zeros(self.pos_params[-1], ...)
   Nzl{sz: U32}                                # Tensor.zeros_like(t, dtype=...) -- t.shape
   Nzs{sz: U32}                                # Tensor.zeros(t.shape, ...)
 
-# `if isinstance(self.device, tuple)` -- the `S.Dn`/`S.D1` split. It is a `match` on
-# THE THREE ARMS, as a three-way tag over `fused` and the device CLASS. The
-# selector cannot be a nested `match` on pattern binders -- Bend refuses a match
-# whose scrutinees are binders -- so `op_nop.arm` is the def that receives them as
-# PARAMETERS, which is the same Bool-parameter rule the whole file uses.
 def map_nzl(szs: List<&2, U32>) -> List<&2, NewOpt>:
   match szs:
     case Nil{}: Nil{}
@@ -322,13 +155,6 @@ def op_nop.arm(fused: Bool, dev: S.Dev, szs: List<&2, U32>, pp: List<&2, U32>) -
     case False{} S.Dn{tags}: map_nzl(szs)
     case False{} S.D1{tag}: map_nzs(szs)
 
-# `op_nop` reads `self.params` off the record, so the SIZES come from the record's own
-# arena -- and `op_nop.arm` takes them as a LIST rather than reading each shape
-# through an arena, because WALL 1 already says the shapes are the CALLER's to supply.
-# That is why the row builds the size list itself instead of trusting `o.ar`: a record
-# whose `ar` is an `Arena.empty()` reads every numel as the fold's bottom, and
-# `op_nop` printed `Nzs:0,Nzs:0` against a CORRECT filter and a CORRECT
-# shape of a gate that does not know which of its rows can see a given bug.
 def op_numel_u(ar: O.Arena, u: U32) -> U32:
   op_numel(T.tn_wrap_uop(ar, u))
 
@@ -343,15 +169,6 @@ def op_nop(o: Optim) -> List<&2, NewOpt>:
       op_nop.arm(fused, device, op_nop.sizes(ar, params), pos_params)
 
 # `zero_grad` -- optim.py:29-33. `for param in self.params: param.grad = None`.
-# `None` is the arena's reserved index 0, so this is `Tensor.grad_set(t, 0)` on
-# every param, and because a `Data` record is immutable it RETURNS the new
-# optimizer. The `is_param_` divergence is the one tensor.bend pins with
-# `tn_param`/`tn_param_old`, and the row `op_zerograd_old` is this file's copy of
-# the second half -- Python mutates in place so it cannot be asked.
-#
-# The walk builds a NEW params list whose tensors have `grad = 0`. It does not
-# read the old one, so it does not need it `+`; and `grad_set` returns a new
-# record rather than mutating, so `grad` is read once per element.
 
 def op_zg.put(xs: List<&2, T.Tensor>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
@@ -371,12 +188,6 @@ def op_zg_params(params: List<&2, T.Tensor>) -> List<&2, U32>:
   op_zg.put(params, Nil{})
 
 # `_apply_update` -- optim.py:60, `return t.detach() - up.to(t.device)`.
-#
-# `t.detach()` IS `tn_alu(t, OpsDETACH, [])`: elementwise.py:43 is
-# `return self.alu(Ops.DETACH)`, and an `alu` with no srcs is a 0-src node. So the
-# DETACH is a real node here and not a name, and the row pins its arity (0) as
-# well as the SUB's (1). `up.to(t.device)` is tensor.py:353 and is a COPY: a
-# device wall, so it is dropped and the header says so.
 
 def op_detach(ar: O.Arena, t: U32) -> T.Tensor:
   T.tn_alu.of(ar, t, O.OpsDETACH{}, Nil{})
@@ -385,16 +196,9 @@ def op_ar(+t: T.Tensor) -> O.Arena:
   match t:
     case T.Tensor{ar, uop, is_param, grad}: ar
 
-# `t.detach() - up.to(t.device)` IS `ADD(detach, MUL(up, -1))` AND NOT A `SUB`, and
-# `op_apply` therefore lives with the binop helpers below (`op_add`, `op_neg`) so the two
-# operands' arenas are MERGED before either index is read. The old `op_sub` built a bare
 # `SUB` here; CPython's `sub` (elementwise.py:103) is `a.alu(Ops.ADD, -b)` and `Ops.SUB` is
-# never built by a Tensor method.
 
 # `Optimizer.__init__` -- optim.py:11-22, the constructor.
-#
-# The eleven `self.x = ...` assignments in Python's order, and the record is built
-# in that order so the fields line up with the file.
 
 def op_new.of(lrok: Bool, +o: Optim) -> Maybe<&2, Optim>:
   match lrok:
@@ -415,20 +219,10 @@ def op_new(+params: List<&2, T.Tensor>, dev: Maybe<&2, S.Dev>, pdt: Maybe<&1, S.
     b, b1, b2, eps, wd, lam, b1_t, b2_t, m, v,
     mom, ns_steps, ns_coeffs, nesterov, classic, pre_wd, tcoef})
 
-# THE PAIR `_step` RETURNS is a two-field `Data`, for the reason `O.Found` is: a
-# pair is a `Type` here and cannot carry a `+`, and the callers read both halves.
 type Upd is Data:
   Upd{updates: List<&2, U32>, extra: List<&2, U32>}
 
 # `OptimizerGroup` -- optim.py:62-71. It does NOT call `super().__init__` (the
-# pylint disable at :66 says so) and it only sets `optimizers`, then derives
-# `params`/`buffers` by flattening every member's lists. So its record is an
-# `Optim` with the eleven base fields DEFAULTSED -- the same flat shape, and the
-# derived fields filled by the flatten.
-#
-# `flatten([o.params for o in self.optimizers])` (optim.py:68) is a flatten over a
-# LIST OF LISTS, and `H.flatten_u32` is helpers.bend's own. The map from optimizers
-# to their params is the walk, and the flatten is the helper.
 
 def op_group.cat(xs: List<&2, U32>, ys: List<&2, U32>) -> List<&2, U32>:
   H.flatten_u32([xs, ys])
@@ -453,16 +247,7 @@ def op_group(xs: List<&2, Optim>) -> List<&2, U32>:
   op_group.gather(xs, Nil{})
 
 # `zero_grad` on the GROUP -- optim.py:70, `[o.zero_grad() for o in
-# self.optimizers]`. A list COMPREHENSION used as a statement, which in Python is a
-# pure loop whose only effect is the calls. Here the effect is that each member's
-# params lose their grad, and the group's params are the flattening, so the group
-# walk is over its OWN flattened params and needs no per-member dispatch. That is
-# the honest reading of `[o.zero_grad() for o in ...]`: every parameter of every
-# member, exactly once, in member order.
 
-# `Tensor.grad_set` only touches two of the record's four fields, and it rebuilds
-# the record around them, so the uop-index form needs no arena at all -- `Optim.ar`
-# passes it through and it is a no-op for this def.
 def op_grad_zero(u: U32) -> U32:
   T.Tensor.u(T.Tensor.grad_set(T.tn_wrap_uop(O.Arena.empty(), u), 0))
 
@@ -475,20 +260,8 @@ def op_group.zero_grad(xs: List<&2, Optim>) -> List<&2, U32>:
   op_zg_u(op_group(xs), Nil{})
 
 # `schedule_step` -- optim.py:41-57, the fused arm's SLICE BOUNDS and the return.
-#
-# `if not TRAINING: raise RuntimeError(...)` (optim.py:45) is the `Maybe`'s `None`,
-# and the message is quoted in full here because the plan's rule is that a Python
-# exception keeps its exact text:
-#   f"""TRAINING={TRAINING.value}, TRAINING must be enabled to use the optimizer.
-#       - help: Consider using Context(TRAINING=1) before calling Optimizer.step()."""
-# `TRAINING` is helpers.bend's `Flags` and it is an IO read, so it is a parameter.
-#
-# `return extra+self.params+self.buffers` (optim.py:57) is a THREE-way concat and
-# `H.flatten_u32` is helpers.bend's own two-level flatten, which is exactly it.
 
 # `extra + self.params + self.buffers` (optim.py:57) is a THREE-way concat, so it
-# is two `op_group.cat`s and the middle one needs `params` twice -- hence `+o` on
-# the def and the `.of` that takes the pieces already read.
 def op_sched.ret(+o: Optim, ups: Upd) -> List<&2, U32>:
   match ups:
     case Upd{updates, extra}:
@@ -500,8 +273,6 @@ def op_sched.of(training: Bool, +o: Optim, ups: Upd) -> Maybe<&2, List<&2, U32>>
     case True{}: Some{op_sched.ret(o, ups)}
 
 # `out[0][self.pos_params[i]:self.pos_params[i+1]].reshape(tt.shape)` (optim.py:53)
-# -- the two slice BOUNDS, which are optim.py's, and the `cat`/`flatten`/slice/
-# `reshape` around them, which are mixin's (op.py:731 and movement.py).
 def op_slice.lo(pp: List<&2, U32>, i: Nat) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, pp, i), 0)
 
@@ -509,74 +280,14 @@ def op_slice.hi(pp: List<&2, U32>, i: Nat) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, pp, Nat.add(i, 1n)), 0)
 
 # `LARS._step` -- optim.py:109-129, the whole body. EIGHT `if`s in Python and
-# they are eight `Bool` PARAMETERS here, because every one of them guards a
-# `let`-shaped rebinding of `g` (Python's `g = ...` at :115, :117, :119, :122,
-# :123, :125, :127) and a `let` is affine in Bend.
-#
-# WHAT IS PORTED AND WHAT IS NOT, per line:
-#   :113 `r1 = t.detach().square().sum().sqrt()`  -- DETACH + MUL(t,t) + REDUCE(ADD) + SQRT.
-#        `square` is elementwise.py:575 = `self * self`, and `sum` with no axis is
-#        reduce.py:20, so all four ops are `tn_alu`/`tn_rop` and the row is real.
-#   :114 `r2 = g.square().sum().sqrt()`            -- same, without the DETACH.
-#   :115 the TRUST RATIO                          -- two `CMPLT` and two ternary
-#        `WHERE`s. `where` is elementwise.py:426 = `Ops.WHERE` (a 3-src alu).
-#   :116 `else: r = 1.0`                          -- a CONST 1.0 F32 node. NOTE the
-#        DIVERGENCE: Python's `1.0` is a `PyConst` and this is a graph node, so
-#        `r` is a `U32` index in both branches rather than a `Tensor|float` union.
-#        That is the reason `tcoef`'s two arms have the SAME type here.
-#   :117 `if self.pre_wd and self.wd > 0: g = g + self.wd * t.detach()` -- MUL+ADD
-#   :119 `if self.classic: g = g * r * self.lr`    -- two MULs
-#   :121 `self.b[i].assign(self.momentum * self.b[i] + g)` -- the ASSIGN SPINE:
-#        `tn_assign_store` is tensor.bend's, and this is where the immutability
-#        divergence bites. Returns the new `Optim`.
-#   :122 nesterov                                 -- `g + self.momentum * self.b[i]`
-#   :123 newton_schulz                             -- `TODO(p3)`, named below.
-#   :125 `if not self.classic: g = g * r * self.lr`
-#   :127 `if not self.pre_wd and self.wd > 0: g = g + self.wd * self.lr * t.detach()`
-#   :128 `ret.append(g.cast(t.dtype))`             -- `tn_cast`, which returns a
-#        `Maybe` because Python's `.cast` is a no-op on a matching dtype.
-#
-# `zip(params, grads)` (optim.py:111) is the two-list walk and `enumerate` (:111)
-# is the index it threads, because `self.b[i]` indexes the momentum buffer.
 
 def op_f32(ar: O.Arena, v: F32) -> T.Tensor:
   T.tn_const(ar, O.CFloat{v})
 
 # A PYTHON SCALAR ON THE LEFT. `tcoef * r1` (optim.py:115) and `self.wd * t.detach()`
-# (:117) both have the float FIRST, and `_broadcasted` (elementwise.py:24) returns
-# `(self, y) if not reverse else (y, self)` -- so `reverse=False` for a `__mul__` and
-# the CONST IS src[0]. Getting this backwards typechecks and prints `MUL/2` either way,
-# so `op_trust` and `op_prewd` are the rows that would see it.
-# EVERY ALU HELPER RETURNS A `T.Tensor`, NOT A `U32`, and that is tensor.bend's rule 5
-# rather than a style choice. `UOp.alu` GROWS the arena, so a helper that returned only
-# the index would leave the caller holding the arena as it was BEFORE the node was
-# interned; the caller then builds the NEXT node in that stale arena, at an index the
-# grown arena does not have. MEASURED: that is what every graph row printed before this
-# change -- `1 NOOP/0`, because index 0 is the BOTTOM sentinel -- and no `+` on `ar`
-# can fix it, because the grown arena is simply not in a `U32`. A `Tensor` is exactly
-# the pair (`Arena & U32`) that ops.bend's `Found` exists to spell.
 
-# the arena rule, in one place, and it is the whole of this file's hardest part.
-#
-# A node belongs in the arena as it stood AFTER the last node built before it, and in
-# Bend that arena is a VALUE rather than an ambient store. So every helper here takes
-# the arena where it is NOT already carried and takes a `Tensor` where it IS, and a
-# `U32` where nothing has been built since the arena it came from.
-#
-# the bug this prevents, measured three times in this file:
-#   * helpers that returned a bare `U32` -> every graph row printed `1 NOOP/0`;
-#   * helpers that took `ar` but were handed a STALE one -> `op_apply` printed `0`;
-#   * `Bool.pick` re-wrapping a `U32` in a fresh arena -> `op_nesterov` printed
-#     `1 BUFFER/0`.
-# All three typecheck, all three print a plausible-looking number, and all three are
-# the SAME mistake. tensor.bend's rule 5 names it: the arena a build returns is not the
-# arena that went in.
 
 # `lhs + rhs` -- elementwise.py:267 `__add__`. both operands are `Tensor`s and the build
-# MERGES THEIR ARENAS. `Arena` is an immutable `Data` value, so `b`'s index is meaningful
-# only in `b`'s own arena; `tn_binop` re-mints it into a common descendant (`Arena.merge`,
-# CONTENT and not length), which is the one spelling correct whether the operands are a
-# chain or siblings. Passing a stale arena here is MEASURED to print a one-node graph.
 def op_add(+a: T.Tensor, +b: T.Tensor) -> T.Tensor:
   T.tn_binop(a, b, O.OpsADD{})
 
@@ -588,30 +299,14 @@ def op_square(ar: O.Arena, +a: U32) -> T.Tensor:
   op_mul.node(ar, a, a)
 
 # `lhs * rhs` -- elementwise.py:125 `__mul__`, the same merge rule as `op_add`. The ORDER
-# of the two srcs IS load-bearing: `_broadcasted` (elementwise.py:24) puts the CONST first
-# for a Python float on the left and the TENSOR first for a Tensor on the left, and the two
-# differ ONLY in src order, which no count row can see.
 def op_mul_l(+a: T.Tensor, +b: T.Tensor) -> T.Tensor:
   T.tn_binop(a, b, O.OpsMUL{})
 
 # `where(q, x, y)` -- elementwise.py:426, the TERNARY alu: src = (q, x, y) in that order,
-# which is the one place in this file where src ORDER is load-bearing. `tn_where` merges
-# all three arenas, so the else-CONST is interned in `x`'s and the ORDER `(q, x, y)` is
-# kept. A port that swapped the two arms typechecks, prints `WHERE/3` identically, and
-# computes the complement of the trust ratio; `op_trust` is the row that sees it.
 def op_where(+q: T.Tensor, +x: T.Tensor, y: F32) -> T.Tensor:
   T.tn_where(q, x, T.tn_const(op_ar(x), O.CFloat{y}))
 
-# every unary helper takes a `Tensor` and not a `U32`, and the reason is the fourth
-# instance of tensor.bend's rule 5: these four each built into a FRESH
-# `Arena.empty()`, so their nodes landed in an arena the rest of the graph cannot see.
-# `op_lars0` printed `1 BUFFER/0`, `op_trust` printed `0`, `op_mom` printed
-# `1 BUFFER/0` and `op_lamb` printed `1 NOOP/0` -- four rows, four different wrong
-# answers, all one cause, and all of them plausible-looking numbers. A `Tensor` carries
-# the arena, so taking one is the fix.
-#
 # `sqrt` -- elementwise.py:480, `self.alu(Ops.SQRT)`. A ZERO-src node, and `op_trust`
-# is the row that pins its arity.
 def op_sqrt.node(ar: O.Arena, a: U32) -> T.Tensor:
   T.tn_alu.of(ar, a, O.OpsSQRT{}, Nil{})
 
@@ -626,45 +321,24 @@ def op_recip(+a: T.Tensor) -> T.Tensor:
   op_recip.node(op_ar(a), T.Tensor.u(a))
 
 # `a / b` -- elementwise.py:250, `a.alu(Ops.MUL, b.reciprocal())`. THERE IS NO DIVISION ALU
-# OP: `Ops` has `TRUNCDIV`/`DIV` for the INTEGER cases (elementwise.py:247-248) and true
-# float division is a MUL by a RECIP. The comment above it is load-bearing and is
-# kept: "alu, not *: _broadcasted already promoted these, and a second promote would cast
-# 1/b (only a weak CONST is kept weak)". So `tcoef * r1 / (...)` is TWO nodes and not one,
-# and `op_trust` is wrong by a node if this is a DIV. THE NUMERATOR IS A `Tensor` SO ITS
-# ARENA TRAVELS WITH IT and `op_mul_l` merges the two.
 def op_div_t(+a: T.Tensor, +b: T.Tensor) -> T.Tensor:
   op_mul_l(a, op_recip(b))
 
-# THE `(U32, Tensor)` FORM, for a numerator that is a bare index already valid in `b`'s
-# arena -- which is the shape `gates/op_graph_census.bend` drives. A computed numerator
-# MUST go through `op_div_t`, or its index is read in the wrong arena.
 def op_div(a: U32, +b: T.Tensor) -> T.Tensor:
   op_div_t(T.tn_wrap_uop(op_ar(b), a), b)
 
 # `x > 0` -- elementwise.py:324, `self._binop(Ops.CMPLT, x, True)`. `_broadcasted`'s
-# `reverse` puts the Python literal FIRST, so the graph is `CMPLT(CONST(0.0), x)`.
-# THE CONSTANT IS `0.0` AND NOT `1.0` (optim.py:115, :175), which no op-level printer can
-# see -- the census's `:arg` suffix is the instrument. The build merges the two arenas.
 def op_cmplt1(ar: O.Arena, +x: T.Tensor) -> T.Tensor:
   T.tn_binop(T.tn_const(ar, O.CFloat{0.0}), x, O.OpsCMPLT{})
 
 # `-x` -- elementwise.py:261 `__neg__`, `self * -1`. A `MUL` and NOT a `NEG`: `Ops.NEG` is
-# never built by a Tensor method. The `-1` is a FLOAT const because CPython promotes the
-# Python int to the operand's dtype (the oracle prints `f3212836864`).
 def op_neg(+a: T.Tensor) -> T.Tensor:
   op_mul_l(a, T.tn_const(op_ar(a), O.CFloat{F32.neg(1.0)}))
 
 # `_apply_update` -- optim.py:60. `ADD(detach, MUL(up, -1))`: `op_neg` is the `-1`
-# multiply and `op_add` merges the DETACH's arena with the MUL's, so `up` is re-minted
-# before it is read. `up.to(t.device)` is a device wall and is dropped (the header says so).
 def op_apply(+t: T.Tensor, up: U32) -> T.Tensor:
   op_add(t, op_neg(T.tn_wrap_uop(op_ar(t), up)))
 
-# `cast` -- mixin/dtype.py, and `tn_cast` is tensor.bend's. It returns a `Maybe` because
-# Python's `.cast` on a MATCHING dtype is the identity and there is no node; the default
-# is the input UNCHANGED, which is what Python does and not a shortcut. THE ARENA IS THE
-# SRC's: `tn_cast` used to build into `O.Arena.empty()`, so an identity cast answered
-# `1 NOOP/0` where CPython answers the src.
 def op_cast.id(m: Maybe<&2, T.Tensor>, d: T.Tensor) -> T.Tensor:
   Maybe.default(&2, T.Tensor, m, d)
 
@@ -672,15 +346,8 @@ def op_cast(+t: T.Tensor, dt: S.Dt) -> T.Tensor:
   op_cast.id(T.tn_cast.of(op_ar(t), Some{T.Tensor.u(t)}, Some{dt}), t)
 
 # `LARS._step` -- optim.py:109-129, in SOURCE ORDER. Eight `if`s in Python and each
-# one is a `Bool` here, because each guards a rebinding of `g` and a `let` is affine.
-# the order of the calls is the port: :117 before :119 before :121 before :122 before
-# :125 before :127. A port that hoisted the `classic` multiply would build the same
-# nodes in a different graph and every signature row would see it.
 
 # THE SUM HAS NO AXIS (reduce.py:20), so the axis list is EVERY axis, derived from the
-# ndim the fold reports. `op_sum` is the only `tn_rop` caller in this file and it is
-# here rather than at `tn_rop` because "every axis" is a CALLER's decision: `tn_rop`
-# takes the axis list and knows nothing about what "all of them" means.
 def op_ndim.of(m: Maybe<&2, List<&2, O.Sint>>) -> Nat:
   match m:
     case Some{ds}: List.length(&2, O.Sint, ds)
@@ -707,10 +374,6 @@ def op_sum(+ar: O.Arena, +a: U32) -> T.Tensor:
   T.tn_alu.put(T.tn_rop(ar, a, O.OpsADD{}, op_axes(op_sum.axes(ar, a))))
 
 # `r1 = t.detach().square().sum().sqrt()` -- optim.py:113. `square` is elementwise.py:575,
-# `self * self`, so the SAME index is both srcs, and that is why `a` is `+`. THE SUM IS
-# BUILT ON THE SQUARE'S ARENA (`T.Tensor.ar(s)`), not on `a`'s: the square grew it, and the
-# old spelling handed `op_sum` the pre-growth arena, so the REDUCE's src[0] was its own
-# index and `toposort` answered `0`.
 def op_normsq(+a: T.Tensor) -> T.Tensor:
   +s = op_square(op_ar(a), T.Tensor.u(a))
   op_sqrt(op_sum(T.Tensor.ar(s), T.Tensor.u(s)))
@@ -719,28 +382,10 @@ def op_normsq_u(+ar: O.Arena, +a: U32) -> T.Tensor:
   op_normsq(T.tn_wrap_uop(ar, a))
 
 # THE FLOAT-ON-THE-LEFT MULTIPLY. `tcoef * r1` (optim.py:115) and
-# `self.wd * t.detach()` (:117) both have the float first, and `_broadcasted`
-# (elementwise.py:24) returns `(self, y) if not reverse else (y, self)` -- `__mul__`
-# passes `reverse=False`, so the CONST IS src[0]. Getting this backwards typechecks and
-# prints `MUL/2` identically, so `op_prewd` and `op_trust` are the rows that see it.
-# the CONST is interned into `ar` and `op_mul_l` merges it with `a`'s arena. The old
-# spelling built the CONST into `op_ar(a)` and then the MUL into that SAME pre-growth
-# arena, at the index the CONST had just taken: the CONST was orphaned and the MUL's
-# src[0] was its own index, a SELF-LOOP that made `toposort` answer `0`. `op_mul_l`'s
-# `Arena.merge` is the fix; `op_prewd` and `op_mulf` are the rows.
 def op_mulf(ar: O.Arena, v: F32, +a: T.Tensor) -> T.Tensor:
   op_mul_l(T.tn_const(ar, O.CFloat{v}), a)
 
 # THE TRUST RATIO, optim.py:115, and it is the only place in this file where the
-# NESTING of two WHEREs is itself the claim:
-#   r = (r1 > 0).where((r2 > 0).where(tcoef * r1 / (r2 + wd * r1), 1.0), 1.0)
-# The two `op_where` calls nest the way the source reads, OUTERMOST LAST. A port that
-# folded the nesting builds the same two ternaries in the opposite nesting, and a
-# signature is the only thing that can see it.
-# THE `1.0` OF THE TRUST RATIO: both elses of optim.py:115 are this literal, so it is
-# passed twice to `op_where` and hash-consing interns both at ONE index; `op_trust`'s
-# count is Python's. (The old `op_one` helper returned the bare index and is gone; the
-# `1.0` travels as `op_where`'s `F32`.)
 
 def op_trust.den(+ar: O.Arena, +r1: T.Tensor, +r2: T.Tensor, wd: F32) -> T.Tensor:
   op_add(r2, op_mulf(ar, wd, r1))
@@ -757,15 +402,6 @@ def op_trust.else_(+ar: O.Arena, +r1: T.Tensor, +r2: T.Tensor, wd: F32, tcoef: F
 def op_trust.outer(+ar: O.Arena, +q: T.Tensor, +r1: T.Tensor, +r2: T.Tensor, wd: F32, tcoef: F32) -> T.Tensor:
   op_where(q, op_trust.else_(op_ar(q), r1, r2, wd, tcoef), 1.0)
 
-# `r1` is `t.detach().square().sum().sqrt()` and `r2` is `g.square().sum().sqrt()`, and
-# `op_normsq` is called ONCE EACH -- the `.detach()` is hoisted out of `r1` below
-# because `op_trust` needs `r1` twice and rebuilding it would double the graph.
-# `r1` IS `t.detach().square().sum().sqrt()` AND IS USED TWICE -- once in the outer
-# compare and once in the ratio -- SO `op_detach` RUNS TWICE. That is NOT a bug and it
-# is NOT a bigger graph: hash-consing interns the second DETACH at the SAME index, so
-# the node count is unchanged. `op_trust` is the row that would see it if hash-consing
-# were off, and the comment is here because a reader counting the calls would otherwise
-# report a divergence that is not one.
 def op_trust.r1(+ar: O.Arena, t: U32) -> T.Tensor:
   op_normsq(op_detach(ar, t))
 
@@ -781,18 +417,10 @@ def op_prewd(+ar: O.Arena, g: U32, t: U32, wd: F32) -> T.Tensor:
   op_add(T.tn_wrap_uop(ar, g), op_mulf(ar, wd, op_detach(ar, t)))
 
 # `if self.classic: g = g * r * self.lr` -- optim.py:119, and :125 is the same two MULs
-# for the NOT-classic path. CPython's `g * r * lr` is LEFT-associated: `MUL(MUL(g, r), lr)`.
-# The old spelling built `MUL(g, MUL(r, lr))`, the opposite tree, which prints the same
-# node count and is a different graph. `op_lars0` is the row.
 def op_lr_mul(+ar: O.Arena, g: U32, +r: T.Tensor, lr: U32) -> T.Tensor:
   op_mul_l(op_mul_l(T.tn_wrap_uop(ar, g), r), T.tn_wrap_uop(ar, lr))
 
 # `self.b[i].assign(self.momentum * self.b[i] + g)` -- optim.py:121. The ASSIGN SPINE is
-# `T.tn_assign_store`, tensor.bend's own, and the `STORE/2 AFTER/2` pair it produces is
-# the node that makes this in-place in Python. Here it RETURNS A TENSOR and the caller
-# swaps the buffer into the record: the immutability divergence, named at the top.
-# `self.b[i]` IS READ TWICE -- as the store's target AND as the momentum term's src --
-# so `b` is `+`, and `ar` is `+` because the ASSIGN SPINE grows it after the ADD.
 def op_mom.mix(+ar: O.Arena, +b: U32, g: U32, momentum: F32) -> T.Tensor:
   op_add(op_mulf(ar, momentum, T.tn_wrap_uop(ar, b)), T.tn_wrap_uop(ar, g))
 
@@ -802,41 +430,18 @@ def op_mom(+ar: O.Arena, +b: U32, g: U32, momentum: F32) -> T.Tensor:
   T.tn_alu.put(T.tn_assign_store(T.Tensor.ar(m), b, T.Tensor.u(m)))
 
 # `g = (g + self.momentum * self.b[i]) if self.nesterov else self.b[i]` -- optim.py:122
-#
-# `Bool.pick` IS STRICT, so BOTH arms are built and the graph is the UNION of the two
-# branches. That is why `op_nesterov`'s node count is LARGER than Python's, and the row
-# says so rather than being written to match: it is the one place in this file where the
-# port's graph is provably larger, and a reader comparing it against an unpatched oracle
-# needs to know that is deliberate.
 def op_nesterov(+ar: O.Arena, g: U32, +b: U32, momentum: F32, nesterov: Bool) -> T.Tensor:
   Bool.pick(T.Tensor, nesterov,
     op_add(T.tn_wrap_uop(ar, g), op_mulf(ar, momentum, T.tn_wrap_uop(ar, b))),
     T.tn_wrap_uop(ar, b))
 
-# `if not self.pre_wd and self.wd > 0: g = g + self.wd * self.lr * t.detach()`
 # -- optim.py:127. NOTE the comment at :126: "muon does post momentum weight decay".
-# CPython's `wd * lr * detach` is LEFT-associated: `MUL(MUL(wd, lr), detach)`. The old
-# spelling built `MUL(wd, MUL(lr, detach))`, the opposite tree; `op_postwd` is the row.
 def op_postwd(+ar: O.Arena, g: U32, t: U32, lr: U32, wd: F32) -> T.Tensor:
   op_add(T.tn_wrap_uop(ar, g),
     op_mul_l(op_mulf(ar, wd, T.tn_wrap_uop(ar, lr)), op_detach(ar, t)))
 
 # `LAMB._step` -- optim.py:161-179. The structure is LARS's with a different numerator,
-# so the SAME helpers serve both, and that is not a refactor: optim.py itself writes the
-# same `where` nest at :175 as at :115 and the same `r1/r2` norms at :173 as at :113.
-#
-#   :163 `self.b1_t *= self.b1` -- the `*=` on a Tensor is an IN-PLACE mul.
-#   :167 `self.m[i].assign((self.b1 * self.m[i] + (1.0 - self.b1) * g).cast(...))`
-#        -- the float is FIRST on `self.b1 * self.m[i]`, and `(1.0 - self.b1)` is a
-#        PYTHON float folded at TRACE TIME: there is NO node for it. A port that built
-#        one would print an extra SUB, and that is what `op_lamb` is here to see.
-#   :168 the same for `v`, with `(g * g)` for `square`.
-#   :171 `up = (m_hat / (v_hat.sqrt() + self.eps)).shard_like(t) + self.wd * t.detach()`
-#        -- `shard_like` is tensor.py:401 and is a MULTI-DEVICE wall; the ADD half is not.
-#   :178 `ret.append((self.lr * r * up).cast(t.dtype))` -- TWO left-associated MULs.
 
-# `(1.0 - self.b1)` IS NOT A NODE. `op_1mb` is the trace-time fold, and the row that
-# would see a spurious SUB is `op_lamb`.
 def op_1mb(b: F32) -> F32:
   F32.sub(1.0, b)
 
@@ -845,31 +450,17 @@ def op_lamb_up(+up: T.Tensor, r: T.Tensor, lr: T.Tensor) -> T.Tensor:
   op_cast(op_mul_l(op_mul_l(lr, r), up), S.single())
 
 # `(self.b1 * self.m[i] + (1.0 - self.b1) * g).cast(self.m[i].dtype)` -- optim.py:167
-#
-# THE SECOND PRODUCT IS BUILT IN THE FIRST'S ARENA, AND THAT IS NOT STYLE. `Arena.merge`
-# (`tensor.bend:145`) assumes TWO DESCENDING arenas agree on every index they share, so
-# two SIBLING builds from the SAME base -- `op_mulf(ar, ...)` twice -- mint DIFFERENT
-# nodes at the SAME index, and the merge then answers the first for both. MEASURED on
-# this def before the fix: `arange`'s neighbour `adam_step` printed
-# `6 CONST/0 BUFFER/1 NOOP/0 CONST/0 MUL/2 ADD/2` with `ADD`'s two srcs the same index --
-# a step that multiplies one moment by itself. Threading `op_ar(a)` makes the two builds
-# a CHAIN, which is what `Arena` is append-only for.
 def op_mstep(+ar: O.Arena, m: U32, g: U32, +b1: F32) -> T.Tensor:
   +a = op_mulf(ar, b1, T.tn_wrap_uop(ar, m))
   op_cast(op_add(a, op_mulf(op_ar(a), op_1mb(b1), T.tn_wrap_uop(op_ar(a), g))), S.single())
 
 # `(self.b2 * self.v[i] + (1.0 - self.b2) * (g * g)).cast(...)` -- optim.py:168, and the
-# same chain: `g * g` and then the product that uses it.
 def op_vstep(+ar: O.Arena, v: U32, +g: U32, +b2: F32) -> T.Tensor:
   +a = op_mulf(ar, b2, T.tn_wrap_uop(ar, v))
   +sq = op_square(op_ar(a), g)
   op_cast(op_add(a, op_mulf(op_ar(sq), op_1mb(b2), sq)), S.single())
 
 # `m_hat = self.m[i] / (1.0 - self.b1_t)` -- optim.py:169. `b1_t` is a TENSOR, so the
-# subtraction IS a node here -- the opposite of `(1.0 - self.b1)` above, and the two
-# rows are what keep them apart. THE DENOMINATOR IS `1.0 - b1_t` AND NOT `1.0 - 1.0*b1_t`:
-# the old `op_hat.num` multiplied by `1.0` first, an extra MUL that CPython does not build.
-# `op_hat.den` is `1.0 - t`, the CONST interned into `ar` and merged by `op_add`.
 def op_hat.den(+ar: O.Arena, +t: T.Tensor) -> T.Tensor:
   op_add(T.tn_const(ar, O.CFloat{1.0}), op_neg(t))
 
@@ -882,15 +473,6 @@ def op_mhat(+ar: O.Arena, m: U32, b1_t: U32) -> T.Tensor:
 def op_vhat(+ar: O.Arena, v: U32, b2_t: U32) -> T.Tensor:
   op_div_t(T.tn_wrap_uop(ar, v), op_hat.num(ar, b2_t))
 
-# THE TABLE IS IN `.agents/slop/tables/nn-optim-882.md` -- THE GATE.
 
 # --- the printers, and they are ABOVE every row that uses them ----------------
 
-# THE GATE MOVED TO `gates/optim-gate.bend`.
-#
-# The rows are consumers: each calls a def above through `P.`, and the
-# driver defines nothing this file needs, which is the line
-# `gates/README.md:173` draws.
-#
-# Every expectation in the driver is generated by calling CPython, so no row
-# there is typed by hand.

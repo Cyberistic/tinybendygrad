@@ -1,13 +1,5 @@
-# renderer/tc_ptx.bend -- port of tinygrad/renderer/ptx.py
-#
-# the tensor-core tables are imported, not copied: `renderer/ptx.py` calls
-# `get_cuda`/`get_amd` for its warp-level `wmma` and `mma` shapes, and those are
 # `tinygrad/renderer/tc.py:60-66` (upstream's `cuda_81616` and the five tables
 
-# THE GATE, AND IT IS CODE.  `gates/tc_ptx_render_census-gate.py` runs BOTH lanes
-# and diffs them BYTE FOR BYTE:
-#
-# MEASURED 2026-10-22, at the commit that landed this text: `stage1` 290 lines
 
 import Base
 import ./../helpers.bend as H
@@ -15,9 +7,6 @@ import ./../LAWS/spec.bend as S
 import ./../uop/ops.bend as O
 import ./tc.bend as T
 
-# ptx.py. `PTXRenderer`'s class attributes are the OPTS of a device, so they are
-# a `Data` record and `ptx_of(ver)` is the inheritance (convention 1). Python
-# MUTATES `self.extra_matcher` in `__init__` when `int(arch[3:]) < 80`
 # (ptx.py:147); that mutation is a WALL -- the rules it appends are rewrites --
 
 type Px is Data:
@@ -52,15 +41,11 @@ def Px.ver(p: Px) -> U32:
     case Px{suffix, prefix, barrier, gmax, lmax, smax, ver}: ver
 
 # `CUDARenderer.global_max/local_max/shared_max` -- ptx.py:139 inherits them and
-# does not override, so they are constants of the record and the gate says where
-# they came from.
 def px_gmax() -> List<&2, U32>: [2147483647, 65535, 65535]
 def px_lmax() -> List<&2, U32>: [1024, 1024, 64]
 def px_smax() -> U32: 49152
 
 # `kernel_prefix` (ptx.py:151-154) and `barrier` (ptx.py:155). The TAB in the
-# barrier is spelled `tab()` because a literal TAB inside a string is invisible
-# in a diff and `String.concat` would hide it.
 def px_p0() -> String: ".version VERSION"
 def nl() -> String: String.from_list([Char.from_u32(10)])
 def px_p1() -> String: ".target TARGET"
@@ -77,8 +62,6 @@ def px_barrier() -> String: String.concat(["bar.sync", tab(), "0;"])
 # `suffix = "PTX"` -- ptx.py:138.
 def px_suffix() -> String: "PTX"
 
-# THE INHERITANCE: one constructor per device. `ver` is `int(arch[3:])`, the
-# only per-arch thing `__init__` uses besides `tc.get_cuda`.
 def ptx_of(+ver: U32) -> Px: Px{px_suffix(), px_prefix(), px_barrier(), px_gmax(), px_lmax(), px_smax(), ver}
 
 # `types` / `mem_types` / `cast_types` -- ptx.py:156-161.
@@ -101,9 +84,6 @@ def types_pri(pri: U32) -> String:
 def w_int() -> String: types_pri(S.Dt.pri(S.int32()))
 def w_float() -> String: types_pri(S.Dt.pri(S.single()))
 
-# The three tables read the SAME three arms first, because the three dtypes `pri`
-# cannot tell apart are exactly the three that need it. `CVoid` answers `""` --
-# LOUD, where `pred` was quiet -- and is the one of the three with no upstream
 # guard: `ptx.py:220` clears a `void` RANGE's prefix, so today no path asks, and
 def types_of(+dt: S.Dt) -> String:
   match dt:
@@ -147,26 +127,12 @@ def cast_types_of(+dt: S.Dt) -> String:
         case _:              cast_types_pri(pri)
 
 # `mem_type(x)` -- ptx.py:59: `'shared' if x.addrspace == AddrSpace.LOCAL else
-# 'global'`. Two addresses are LOCAL or not, and the `else` is the answer for
-# every other AddrSpace, so this is a two-arm match on the addrspace.
 
 def mem_type(addr: S.Addr) -> String:
   match addr:
     case S.ALocal{}: "shared"
     case _:          "global"
 
-# :11 `render_val(x, dtype)` --
-#
-#   if dtypes.is_float(dtype):
-#     if dtype == dtypes.f64: return "0d%02X..." % tuple(struct.pack("d",x)[::-1])
-#     if dtype == dtypes.f16:   return "0x%02X%02X" % tuple(struct.pack("e",x)[::-1])
-#     return "0f%02X%02X%02X%02X" % tuple(struct.pack("f",x)[::-1])
-#   return str(int(x)) + ("U" if dtypes.is_unsigned(dtype) else "")
-#
-# `[::-1]` on a LITTLE-ENDIAN `struct.pack` is BIG-ENDIAN hex, so the two/hex four
-# are just the float's bits read out most-significant byte first -- and `F32.bits`
-# is an intrinsic, so both float arms are arithmetic.
-#
 #   TODO(p3) ptx.py:13  render_val's DOUBLE arm -- `struct.pack("d", ...)` is 64
 
 def hexdig() -> String: "0123456789ABCDEF"
@@ -174,32 +140,18 @@ def hexdig() -> String: "0123456789ABCDEF"
 def hex1(+x: U32) -> String:
   String.from_list([Maybe.default(&2, Char, String.get(hexdig(), U32.to_nat(U32.and(x, 15))), Char.from_u32(63))])
 
-# `%02X` FOUR TIMES is `hex4` and EIGHT TIMES is `hex8`: Python's `"0x%02X%02X"`
-# is two BYTES (four hex digits) for a half and `"0f%02X%02X%02X%02X"` is four
-# bytes (eight digits) for a float. Writing `hex2` as two digits is the same
-# off-by-a-nibble mistake as shifting by 12 instead of 28 -- MEASURED: the first
 def hex4(+x: U32) -> String: String.concat([hex1(U32.shrn(x, 12n)), hex1(U32.shrn(x, 8n)), hex1(U32.shrn(x, 4n)), hex1(x)])
 
 def hex8(+x: U32) -> String:
   String.concat([hex1(U32.shrn(x, 28n)), hex1(U32.shrn(x, 24n)), hex1(U32.shrn(x, 20n)), hex1(U32.shrn(x, 16n)),
     hex1(U32.shrn(x, 12n)), hex1(U32.shrn(x, 8n)), hex1(U32.shrn(x, 4n)), hex1(x)])
 
-# `struct.pack("e", x)` -- IEEE binary16 of an F32, rounded TOWARD ZERO, because
-# `struct` truncates the mantissa and the gate's four values (0.0, 1.0, -2.5,
-# 0.3330078125) are all NORMAL and all exactly representable, so the
-# round-to-nearest-even tie never fires.
-#
-# NAMED, NOT PORTED: the SUBNORMAL range (f32 exponent 0) and the OVERFLOW to
-# infinity, which `struct.pack` reaches with a biased shift. Both answer
-# `f16.zero` -- sign bit only -- which is WRONG for a real subnormal, so this is
 def f16_exp(+b: U32) -> U32: U32.and(U32.shrn(b, 23n), 255)
 
 def f16_man(+b: U32) -> U32: U32.and(b, 8388607)
 
 def f16_sgn(+b: U32) -> U32: U32.shrn(b, 31n)
 
-# the 127 - 15 REBIAS, wrapped: an exponent below 112 gives a huge `e`, which is
-# outside 1..=30 and so takes the `f16.zero` arm.
 def f16.normal(+b: U32, +e: U32) -> U32:
   U32.or(U32.or(U32.shln(f16_sgn(b), 15n), U32.shln(e, 10n)), U32.shrn(f16_man(b), 13n))
 def f16.zero(+b: U32) -> U32: U32.shln(f16_sgn(b), 15n)
@@ -216,20 +168,12 @@ def render_val_f(+x: F32, is_half: Bool) -> String:
 def render_val_u(+v: U32, is_unsigned: Bool) -> String:
   Bool.pick(String, is_unsigned, String.concat([U32.show(v), "U"]), U32.show(v))
 
-# SIGNED 32-BIT DECIMAL: `i64_of_i32` SIGN-EXTENDS so the U32 reads back as the same
-# I64 sign, and `i64_dec` prints the magnitude with a leading "-" for negatives. CPython's
-# `str(int(x))` is the unsigned arm above plus a sign, so this is the matching work.
-# 64-bit ints (s64/u64) would need a 64-bit `v` -- the call site truncates to U32 today.
 def render_val_s(+v: U32) -> String:
   H.i64_dec(H.i64_of_i32(v))
 
 def render_val(is_float: Bool, is_half: Bool, is_unsigned: Bool, +x: F32, +v: U32) -> String:
   Bool.pick(String, is_float, render_val_f(x, is_half), render_val_u(v, is_unsigned))
 
-# `Dtf` -- the three dtype FACTS `asm_for_op` and `string_rewrite` read. A
-# `match` may not scrutinise `S.Dt.is_bool(dt)`, so a def that branches on them
-# takes the record (convention 4). One record, three fields, three readers, and
-# it is the ONLY way a dtype reaches a branch in this file.
 type Dtf is Data:
   Dtf{is_bool: Bool, is_int: Bool, is_float: Bool}
 
@@ -276,13 +220,10 @@ def op_asm(op: O.Op, +d: String, +a: String, +b: String, +c: String, +name: Stri
       [String.concat(["selp.", Bool.pick(String, String.eq(name, "f16"), "b16", name), " ", d, ", ", b, ", ", c, ", ", a, ";"])])
     case _: []
 
-# `case _: []` is the same class as `types_pri`'s, and it is unreachable -- measured:
 
 def supports_half() -> List<&2, O.Op>:
   [O.OpsEXP2{}, O.OpsADD{}, O.OpsMUL{}, O.OpsMAX{}, O.OpsCMPLT{}, O.OpsWHERE{}, O.OpsTRUNC{}]
 
-# `op not in supports_half` -- `O.eq_op` is a def, which `List.contains` wants as
-# a function VALUE (a closure is not one).
 def in_sh(+o: O.Op) -> Bool: List.contains(~O.Op, O.eq_op, supports_half(), o)
 
 def asm_keys() -> List<&2, O.Op>:
@@ -300,17 +241,12 @@ def dsh.go(+ops: List<&2, O.Op>, +acc: List<&2, O.Op>) -> List<&2, O.Op>:
 
 def doesnt_support_half() -> List<&2, O.Op>: dsh.go(asm_keys(), Nil{})
 
-# :78 `modifier(a, b)` -- `'.rzi' if is_int(a) and is_float(b) else '.rn' if
-# is_float(a) and (a.itemsize < b.itemsize or is_int(b) or b == bool) else ''`.
-# Three clauses, ANDed in two pairs; the gate runs all 9x6 dtype pairs because
-# the third clause alone distinguishes float->float from half->float.
 
 def modifier(+fa: Dtf, +fb: Dtf, +a: S.Dt, +b: S.Dt) -> String:
   Bool.pick(String, Bool.and(Dtf.is_int(fa), Dtf.is_float(fb)), ".rzi",
     Bool.pick(String, Bool.and(Dtf.is_float(fa), Bool.or(U32.is_lt(S.Dt.itemsize(a), S.Dt.itemsize(b)),
       Bool.or(Dtf.is_int(fb), O.eq_dt(b, S.boolean())))), ".rn", ""))
 
-# THE TABLE IS IN `.agents/slop/tables/renderer-tc_ptx-487.md` -- THE STAGE 2 GATE -- ptx.py's emitters. Every row is a STRING beside CPython's.
 
 def pm_n_rules() -> U32: 8
 
@@ -323,35 +259,23 @@ def r_rv1(+dt: S.Dt, +vt: String, flt: Bool, half_: Bool, uns: Bool, +x: F32, +v
 def r_rvs() -> String:
   String.concat([r_rv1(S.half(), "0.0", True{}, True{}, False{}, 0.0, 0), r_rv1(S.half(), "1.0", True{}, True{}, False{}, 1.0, 0), r_rv1(S.half(), "-2.5", True{}, True{}, False{}, F32.neg(2.5), 0), r_rv1(S.half(), "0.3330078125", True{}, True{}, False{}, 0.3330078125, 0), r_rv1(S.single(), "0.0", True{}, False{}, False{}, 0.0, 0), r_rv1(S.single(), "1.0", True{}, False{}, False{}, 1.0, 0), r_rv1(S.single(), "-2.5", True{}, False{}, False{}, F32.neg(2.5), 0), r_rv1(S.single(), "3.5", True{}, False{}, False{}, 3.5, 0), r_rv1(S.uint32(), "0", False{}, False{}, True{}, 0.0, 0), r_rv1(S.uint32(), "7", False{}, False{}, True{}, 0.0, 7), r_rv1(S.uint32(), "4294967295", False{}, False{}, True{}, 0.0, 4294967295), r_rv1(S.uint8(), "255", False{}, False{}, True{}, 0.0, 255)])
 
-# `asm_for_op`'s twenty-one arms with `name` FIXED at "s32", so the row is about
-# the DTYPE branch alone.
 def r_asm1(+opn: String, +op: O.Op, +dt: S.Dt, +name: String) -> String:
   T.rd("asm " ++ opn ++ " " ++ T.dt_name(dt), String.join(op_asm(op, "%d", "%a", "%b", "%c", name, Dtf.of(dt)), " ;; "))
 
 def r_asms() -> String:
   String.concat([r_asm1("RECIP", O.OpsRECIP{}, S.single(), "s32"), r_asm1("EXP2", O.OpsEXP2{}, S.single(), "s32"), r_asm1("LOG2", O.OpsLOG2{}, S.single(), "s32"), r_asm1("SIN", O.OpsSIN{}, S.single(), "s32"), r_asm1("SQRT", O.OpsSQRT{}, S.single(), "s32"), r_asm1("TRUNC", O.OpsTRUNC{}, S.single(), "s32"), r_asm1("SHR", O.OpsSHR{}, S.single(), "s32"), r_asm1("SHL", O.OpsSHL{}, S.single(), "s32"), r_asm1("ADD", O.OpsADD{}, S.single(), "s32"), r_asm1("MUL", O.OpsMUL{}, S.single(), "s32"), r_asm1("XOR", O.OpsXOR{}, S.single(), "s32"), r_asm1("AND", O.OpsAND{}, S.single(), "s32"), r_asm1("OR", O.OpsOR{}, S.single(), "s32"), r_asm1("TRUNCDIV", O.OpsTRUNCDIV{}, S.single(), "s32"), r_asm1("TRUNCMOD", O.OpsTRUNCMOD{}, S.single(), "s32"), r_asm1("MAX", O.OpsMAX{}, S.single(), "s32"), r_asm1("CMPEQ", O.OpsCMPEQ{}, S.single(), "s32"), r_asm1("CMPLT", O.OpsCMPLT{}, S.single(), "s32"), r_asm1("CMPNE", O.OpsCMPNE{}, S.single(), "s32"), r_asm1("MULACC", O.OpsMULACC{}, S.single(), "s32"), r_asm1("RECIP", O.OpsRECIP{}, S.half(), "s32"), r_asm1("EXP2", O.OpsEXP2{}, S.half(), "s32"), r_asm1("LOG2", O.OpsLOG2{}, S.half(), "s32"), r_asm1("SIN", O.OpsSIN{}, S.half(), "s32"), r_asm1("SQRT", O.OpsSQRT{}, S.half(), "s32"), r_asm1("TRUNC", O.OpsTRUNC{}, S.half(), "s32"), r_asm1("SHR", O.OpsSHR{}, S.half(), "s32"), r_asm1("SHL", O.OpsSHL{}, S.half(), "s32"), r_asm1("ADD", O.OpsADD{}, S.half(), "s32"), r_asm1("MUL", O.OpsMUL{}, S.half(), "s32"), r_asm1("XOR", O.OpsXOR{}, S.half(), "s32"), r_asm1("AND", O.OpsAND{}, S.half(), "s32"), r_asm1("OR", O.OpsOR{}, S.half(), "s32"), r_asm1("TRUNCDIV", O.OpsTRUNCDIV{}, S.half(), "s32"), r_asm1("TRUNCMOD", O.OpsTRUNCMOD{}, S.half(), "s32"), r_asm1("MAX", O.OpsMAX{}, S.half(), "s32"), r_asm1("CMPEQ", O.OpsCMPEQ{}, S.half(), "s32"), r_asm1("CMPLT", O.OpsCMPLT{}, S.half(), "s32"), r_asm1("CMPNE", O.OpsCMPNE{}, S.half(), "s32"), r_asm1("MULACC", O.OpsMULACC{}, S.half(), "s32"), r_asm1("RECIP", O.OpsRECIP{}, S.boolean(), "s32"), r_asm1("EXP2", O.OpsEXP2{}, S.boolean(), "s32"), r_asm1("LOG2", O.OpsLOG2{}, S.boolean(), "s32"), r_asm1("SIN", O.OpsSIN{}, S.boolean(), "s32"), r_asm1("SQRT", O.OpsSQRT{}, S.boolean(), "s32"), r_asm1("TRUNC", O.OpsTRUNC{}, S.boolean(), "s32"), r_asm1("SHR", O.OpsSHR{}, S.boolean(), "s32"), r_asm1("SHL", O.OpsSHL{}, S.boolean(), "s32"), r_asm1("ADD", O.OpsADD{}, S.boolean(), "s32"), r_asm1("MUL", O.OpsMUL{}, S.boolean(), "s32"), r_asm1("XOR", O.OpsXOR{}, S.boolean(), "s32"), r_asm1("AND", O.OpsAND{}, S.boolean(), "s32"), r_asm1("OR", O.OpsOR{}, S.boolean(), "s32"), r_asm1("TRUNCDIV", O.OpsTRUNCDIV{}, S.boolean(), "s32"), r_asm1("TRUNCMOD", O.OpsTRUNCMOD{}, S.boolean(), "s32"), r_asm1("MAX", O.OpsMAX{}, S.boolean(), "s32"), r_asm1("CMPEQ", O.OpsCMPEQ{}, S.boolean(), "s32"), r_asm1("CMPLT", O.OpsCMPLT{}, S.boolean(), "s32"), r_asm1("CMPNE", O.OpsCMPNE{}, S.boolean(), "s32"), r_asm1("MULACC", O.OpsMULACC{}, S.boolean(), "s32"), r_asm1("RECIP", O.OpsRECIP{}, S.uint32(), "s32"), r_asm1("EXP2", O.OpsEXP2{}, S.uint32(), "s32"), r_asm1("LOG2", O.OpsLOG2{}, S.uint32(), "s32"), r_asm1("SIN", O.OpsSIN{}, S.uint32(), "s32"), r_asm1("SQRT", O.OpsSQRT{}, S.uint32(), "s32"), r_asm1("TRUNC", O.OpsTRUNC{}, S.uint32(), "s32"), r_asm1("SHR", O.OpsSHR{}, S.uint32(), "s32"), r_asm1("SHL", O.OpsSHL{}, S.uint32(), "s32"), r_asm1("ADD", O.OpsADD{}, S.uint32(), "s32"), r_asm1("MUL", O.OpsMUL{}, S.uint32(), "s32"), r_asm1("XOR", O.OpsXOR{}, S.uint32(), "s32"), r_asm1("AND", O.OpsAND{}, S.uint32(), "s32"), r_asm1("OR", O.OpsOR{}, S.uint32(), "s32"), r_asm1("TRUNCDIV", O.OpsTRUNCDIV{}, S.uint32(), "s32"), r_asm1("TRUNCMOD", O.OpsTRUNCMOD{}, S.uint32(), "s32"), r_asm1("MAX", O.OpsMAX{}, S.uint32(), "s32"), r_asm1("CMPEQ", O.OpsCMPEQ{}, S.uint32(), "s32"), r_asm1("CMPLT", O.OpsCMPLT{}, S.uint32(), "s32"), r_asm1("CMPNE", O.OpsCMPNE{}, S.uint32(), "s32"), r_asm1("MULACC", O.OpsMULACC{}, S.uint32(), "s32"), r_asm1("RECIP", O.OpsRECIP{}, S.int32(), "s32"), r_asm1("EXP2", O.OpsEXP2{}, S.int32(), "s32"), r_asm1("LOG2", O.OpsLOG2{}, S.int32(), "s32"), r_asm1("SIN", O.OpsSIN{}, S.int32(), "s32"), r_asm1("SQRT", O.OpsSQRT{}, S.int32(), "s32"), r_asm1("TRUNC", O.OpsTRUNC{}, S.int32(), "s32"), r_asm1("SHR", O.OpsSHR{}, S.int32(), "s32"), r_asm1("SHL", O.OpsSHL{}, S.int32(), "s32"), r_asm1("ADD", O.OpsADD{}, S.int32(), "s32"), r_asm1("MUL", O.OpsMUL{}, S.int32(), "s32"), r_asm1("XOR", O.OpsXOR{}, S.int32(), "s32"), r_asm1("AND", O.OpsAND{}, S.int32(), "s32"), r_asm1("OR", O.OpsOR{}, S.int32(), "s32"), r_asm1("TRUNCDIV", O.OpsTRUNCDIV{}, S.int32(), "s32"), r_asm1("TRUNCMOD", O.OpsTRUNCMOD{}, S.int32(), "s32"), r_asm1("MAX", O.OpsMAX{}, S.int32(), "s32"), r_asm1("CMPEQ", O.OpsCMPEQ{}, S.int32(), "s32"), r_asm1("CMPLT", O.OpsCMPLT{}, S.int32(), "s32"), r_asm1("CMPNE", O.OpsCMPNE{}, S.int32(), "s32"), r_asm1("MULACC", O.OpsMULACC{}, S.int32(), "s32")])
 
-# THE NAME BRANCH. `name = ctx.types[dt]`, so `name[1:]` is `drop(name, 1n)` and
-# the SAME op over twelve dtypes gives twelve different suffixes -- including
-# `shl.bred` for bool, because `types[bool]` is `pred`. That is what Python
-# emits and it is the row that catches a `name[1:]` read as `name[1]`.
 def r_asm2_1(+opn: String, +op: O.Op, +dt: S.Dt) -> String:
   T.rd("asm2 " ++ opn ++ " " ++ T.dt_name(dt), String.join(op_asm(op, "%d", "%a", "%b", "%c", types_of(dt), Dtf.of(dt)), " ;; "))
 
 def r_asm2s() -> String:
   String.concat([r_asm2_1("ADD", O.OpsADD{}, S.int8()), r_asm2_1("SHL", O.OpsSHL{}, S.int8()), r_asm2_1("XOR", O.OpsXOR{}, S.int8()), r_asm2_1("MULACC", O.OpsMULACC{}, S.int8()), r_asm2_1("WHERE", O.OpsWHERE{}, S.int8()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.int8()), r_asm2_1("ADD", O.OpsADD{}, S.int16()), r_asm2_1("SHL", O.OpsSHL{}, S.int16()), r_asm2_1("XOR", O.OpsXOR{}, S.int16()), r_asm2_1("MULACC", O.OpsMULACC{}, S.int16()), r_asm2_1("WHERE", O.OpsWHERE{}, S.int16()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.int16()), r_asm2_1("ADD", O.OpsADD{}, S.int32()), r_asm2_1("SHL", O.OpsSHL{}, S.int32()), r_asm2_1("XOR", O.OpsXOR{}, S.int32()), r_asm2_1("MULACC", O.OpsMULACC{}, S.int32()), r_asm2_1("WHERE", O.OpsWHERE{}, S.int32()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.int32()), r_asm2_1("ADD", O.OpsADD{}, S.int64()), r_asm2_1("SHL", O.OpsSHL{}, S.int64()), r_asm2_1("XOR", O.OpsXOR{}, S.int64()), r_asm2_1("MULACC", O.OpsMULACC{}, S.int64()), r_asm2_1("WHERE", O.OpsWHERE{}, S.int64()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.int64()), r_asm2_1("ADD", O.OpsADD{}, S.uint8()), r_asm2_1("SHL", O.OpsSHL{}, S.uint8()), r_asm2_1("XOR", O.OpsXOR{}, S.uint8()), r_asm2_1("MULACC", O.OpsMULACC{}, S.uint8()), r_asm2_1("WHERE", O.OpsWHERE{}, S.uint8()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.uint8()), r_asm2_1("ADD", O.OpsADD{}, S.uint16()), r_asm2_1("SHL", O.OpsSHL{}, S.uint16()), r_asm2_1("XOR", O.OpsXOR{}, S.uint16()), r_asm2_1("MULACC", O.OpsMULACC{}, S.uint16()), r_asm2_1("WHERE", O.OpsWHERE{}, S.uint16()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.uint16()), r_asm2_1("ADD", O.OpsADD{}, S.uint32()), r_asm2_1("SHL", O.OpsSHL{}, S.uint32()), r_asm2_1("XOR", O.OpsXOR{}, S.uint32()), r_asm2_1("MULACC", O.OpsMULACC{}, S.uint32()), r_asm2_1("WHERE", O.OpsWHERE{}, S.uint32()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.uint32()), r_asm2_1("ADD", O.OpsADD{}, S.uint64()), r_asm2_1("SHL", O.OpsSHL{}, S.uint64()), r_asm2_1("XOR", O.OpsXOR{}, S.uint64()), r_asm2_1("MULACC", O.OpsMULACC{}, S.uint64()), r_asm2_1("WHERE", O.OpsWHERE{}, S.uint64()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.uint64()), r_asm2_1("ADD", O.OpsADD{}, S.half()), r_asm2_1("SHL", O.OpsSHL{}, S.half()), r_asm2_1("XOR", O.OpsXOR{}, S.half()), r_asm2_1("MULACC", O.OpsMULACC{}, S.half()), r_asm2_1("WHERE", O.OpsWHERE{}, S.half()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.half()), r_asm2_1("ADD", O.OpsADD{}, S.single()), r_asm2_1("SHL", O.OpsSHL{}, S.single()), r_asm2_1("XOR", O.OpsXOR{}, S.single()), r_asm2_1("MULACC", O.OpsMULACC{}, S.single()), r_asm2_1("WHERE", O.OpsWHERE{}, S.single()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.single()), r_asm2_1("ADD", O.OpsADD{}, S.double()), r_asm2_1("SHL", O.OpsSHL{}, S.double()), r_asm2_1("XOR", O.OpsXOR{}, S.double()), r_asm2_1("MULACC", O.OpsMULACC{}, S.double()), r_asm2_1("WHERE", O.OpsWHERE{}, S.double()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.double()), r_asm2_1("ADD", O.OpsADD{}, S.boolean()), r_asm2_1("SHL", O.OpsSHL{}, S.boolean()), r_asm2_1("XOR", O.OpsXOR{}, S.boolean()), r_asm2_1("MULACC", O.OpsMULACC{}, S.boolean()), r_asm2_1("WHERE", O.OpsWHERE{}, S.boolean()), r_asm2_1("TRUNC", O.OpsTRUNC{}, S.boolean())])
 
-# WHERE's three FORMS: the TWO-ELEMENT LIST on bool, `selp.b16` when the name is
-# f16 (PTX has no `selp.f16`), and `selp.<name>` otherwise. Keeping the list means
-# the bool arm's TWO kernel lines stay visible in the row.
 def r_where() -> String:
   String.concat([T.rd("asm WHERE " ++ T.dt_name(S.single()), String.join(op_asm(O.OpsWHERE{}, "%d", "%a", "%b", "%c", "f16", Dtf.of(S.single())), " ;; ")),
     T.rd("asm WHERE " ++ T.dt_name(S.boolean()), String.join(op_asm(O.OpsWHERE{}, "%d", "%a", "%b", "%c", "f16", Dtf.of(S.boolean())), " ;; ")),
     T.rd("asm WHERE b16f32", String.join(op_asm(O.OpsWHERE{}, "%d", "%a", "%b", "%c", "f32", Dtf.of(S.single())), " ;; "))])
 
-# `",".join(ops.Ops)` over `asm_for_op`'s own key order: `supports_half` is the
-# seven-name tuple and `doesnt_support_half` the fourteen-name complement, and the
-# ORDER is what the dict comprehension preserves.
 def op_names(+ops: List<&2, O.Op>) -> String:
   match ops:
     case Nil{}   : ""
@@ -360,8 +284,6 @@ def op_names(+ops: List<&2, O.Op>) -> String:
 def r_sh() -> String:
   String.concat([T.rd("supports_half", op_names(supports_half())), T.rd("doesnt_support_half", op_names(doesnt_support_half()))])
 
-# `modifier` over all 54 dtype pairs. The third clause alone separates
-# float->float (empty) from half->float (`.rn`), so every pair is a row.
 def r_mod1(+a: S.Dt, +b: S.Dt) -> String:
   T.rd("modifier " ++ T.dt_name(a) ++ "," ++ T.dt_name(b), modifier(Dtf.of(a), Dtf.of(b), a, b))
 
@@ -377,33 +299,17 @@ def r_mem_types1(+dt: S.Dt) -> String:
 def r_cast_types1(+dt: S.Dt) -> String:
   T.rd("cast_types " ++ T.dt_name(dt), cast_types_of(dt))
 
-# `PTXRenderer.types` over all TWELVE of its keys, in the dict's own order --
-# which is the order `R.types.items()` reports. `mem_types` and `cast_types` are
-# `{types, ...}` overrides of the same twelve keys, so they repeat the whole
-# table and differ only at the four and two overridden entries.
 def r_tabs() -> String:
   String.concat([r_types1(S.int8()), r_types1(S.int16()), r_types1(S.int32()), r_types1(S.int64()), r_types1(S.uint8()), r_types1(S.uint16()), r_types1(S.uint32()), r_types1(S.uint64()), r_types1(S.half()), r_types1(S.single()), r_types1(S.double()), r_types1(S.boolean())])
 
 def r_mc_tabs() -> String:
   String.concat([r_mem_types1(S.int8()), r_mem_types1(S.int16()), r_mem_types1(S.int32()), r_mem_types1(S.int64()), r_mem_types1(S.uint8()), r_mem_types1(S.uint16()), r_mem_types1(S.uint32()), r_mem_types1(S.uint64()), r_mem_types1(S.half()), r_mem_types1(S.single()), r_mem_types1(S.double()), r_mem_types1(S.boolean()), r_cast_types1(S.int8()), r_cast_types1(S.int16()), r_cast_types1(S.int32()), r_cast_types1(S.int64()), r_cast_types1(S.uint8()), r_cast_types1(S.uint16()), r_cast_types1(S.uint32()), r_cast_types1(S.uint64()), r_cast_types1(S.half()), r_cast_types1(S.single()), r_cast_types1(S.double()), r_cast_types1(S.boolean())])
 
-# THE KeyError ARM. `PTXRenderer.types` has no key for the eight fp8 dtypes nor
-# for bfloat16, and nothing on a PTX target asks for one -- so the unreachable
-# arm is a row of its own rather than a silent `""`. The port has no exception,
-# so the arm answers a MARKER and the row says which marker.
 def ifmiss(+s: String) -> String: Bool.pick(String, String.is_empty(s), "KeyError", s)
 
 def r_tabs_miss() -> String:
   String.concat([T.rd("types " ++ T.dt_name(S.fp8e4m3()), ifmiss(types_of(S.fp8e4m3()))), T.rd("types " ++ T.dt_name(S.bfloat16()), ifmiss(types_of(S.bfloat16())))])
 
-# the three dtypes `pri` cannot tell apart -- and these nine rows are the ones that
-# go red when the fix is reverted, because the twelve `types` rows above and the two
-# `ifmiss` rows above cannot see any of it.
-#
-# `bool`, `void` and `weakint` all carry pri 0 and `weakfloat` carries pri 9, so a
-# pri-keyed dict has exactly ONE entry to answer four dtypes with. CPython raises
-# on three of them; the port answered `pred`/`u8`/`pred` for two and `""` for the
-# third, and `pred` is a CONCRETE, COMPILABLE, SILENTLY WRONG type -- the shape
 def r_tabs_weak() -> String:
   String.concat([T.rd("types " ++ T.dt_name(S.void()), ifmiss(types_of(S.void()))), T.rd("types " ++ T.dt_name(S.weakint()), ifmiss(types_of(S.weakint()))),
     T.rd("types " ++ T.dt_name(S.weakfloat()), ifmiss(types_of(S.weakfloat()))), T.rd("mem_types " ++ T.dt_name(S.void()), ifmiss(mem_types_of(S.void()))),
@@ -411,9 +317,6 @@ def r_tabs_weak() -> String:
     T.rd("cast_types " ++ T.dt_name(S.void()), ifmiss(cast_types_of(S.void()))), T.rd("cast_types " ++ T.dt_name(S.weakint()), ifmiss(cast_types_of(S.weakint()))),
     T.rd("cast_types " ++ T.dt_name(S.weakfloat()), ifmiss(cast_types_of(S.weakfloat())))])
 
-# `CUDARenderer.global_max/local_max/shared_max`, `suffix`, `barrier` (with its TAB
-# escaped so a dropped TAB is a diff), and `kernel_prefix` ONE ROW PER LINE plus a
-# COUNT -- a re-wrapped four-line string would hide a dropped line.
 def px_prefix_lines() -> U32: 4
 def px_pline(+i: U32) -> String:
   match i:
@@ -423,9 +326,6 @@ def px_pline(+i: U32) -> String:
     case _:  px_p3()
 def bslash() -> String: String.from_list([Char.from_u32(92)])
 
-# `\t` and `\n` AS TEXT. This is not an alias for `esc`: it is how a `py=` half
-# has to be SPELLED, because a Bend `"…\t…"` literal holds a real TAB and the
-# oracle's `repr()` holds a backslash and a `t`.
 def btab() -> String: String.concat([bslash(), "t"])
 
 def bnl() -> String: String.concat([bslash(), "n"])
@@ -441,10 +341,6 @@ def esc.go(+s: String, +acc: String) -> String:
 
 def esc(+s: String) -> String: esc.go(s, "")
 
-# CPython's `repr(str)`, which is what the oracle's `fmt` rows put on BOTH
-# halves -- `'mov.b32 %r0, %r1;'` as the row NAME and `'\tmov.b32\t\t%r0, %r1;'`
-# as the value. So the row name is quoted too, and quoting it is what makes a
-# leading `$` visible instead of being the first character of the name.
 def q(+s: String) -> String: String.concat(["'", esc(s), "'"])
 
 def r_consts() -> String:
@@ -455,9 +351,6 @@ def px_base_dtypes() -> List<&2, S.Dt>:
   [S.boolean(), S.int8(), S.int16(), S.int32(), S.int64(), S.uint8(), S.uint16(), S.uint32(),
    S.uint64(), S.half(), S.bfloat16(), S.single(), S.double()]
 
-# `(d != dtypes.f16 or int(self.target.arch[3:]) >= 53) and d not in
-# dtypes.fp8s+(dtypes.bf16,)`. bfloat16 IS in the projected base so that
-# clause bites; the fp8 clause does not, because the projection has no fp8.
 def sd_keep(+ver: U32, +dt: S.Dt) -> Bool:
   Bool.and(Bool.or(Bool.not(O.eq_dt(dt, S.half())), U32.is_ge(ver, 53)), Bool.not(O.eq_dt(dt, S.bfloat16())))
 
@@ -471,16 +364,10 @@ def sd12.go(+ver: U32, +acc: List<&2, S.Dt>, +ds: List<&2, S.Dt>) -> List<&2, S.
 
 def supported_dtypes(+ver: U32) -> List<&2, S.Dt>: sd12.go(ver, Nil{}, px_base_dtypes())
 
-# `",".join(sorted(d.name ...))` -- `supported_dtypes` returns a SET, which has
-# no order, so the gate sorts the names. `List.sort` needs the comparison as a
-# function VALUE, which rule 31 says is a def reference.
 def str_le(a: String, b: String) -> Bool: String.is_le(a, b)
 
 def sorted_names(+ns: List<&2, String>) -> String: String.join(List.sort(String, str_le, ns), ",")
 
-# the same sort over DTYPES, via their names -- a `Map` cannot be keyed by a
-# record in Bend and `List.sort` needs a `Data` element with an order, so the
-# names are sorted and the gate prints them.
 def dt_name_list(+ds: List<&2, S.Dt>) -> List<&2, String>:
   match ds:
     case Nil{}   : Nil{}
@@ -489,22 +376,13 @@ def dt_name_list(+ds: List<&2, S.Dt>) -> List<&2, String>:
 def sorted_dt_names(+ds: List<&2, S.Dt>) -> String:
   String.join(List.sort(String, str_le, dt_name_list(ds)), ",")
 
-# `supported_dtypes`: PTXRenderer's override drops the eight fp8 dtypes and bfloat16
-# whatever the arch, and half only below sm_53 -- so sm_53, sm_75 and sm_80 print
-# the SAME set, and having all three rows is what says so.
 # `py=` is `DType.name` (dtype.py:120-137), not the legacy alias (dtype.py:140-142:
 def r_sd(+ver: U32) -> String:
   T.rd("supported_dtypes sm_" ++ U32.show(ver), sorted_dt_names(supported_dtypes(ver)))
 
-# `self.tensor_cores = [x for x in tc.get_cuda(arch) if x.dtype_in in (dtypes.f16,
 # dtypes.f32)]` -- ptx.py:146. The filter is on `dtype_in`, NOT `dtype_out`, so
-# an fp8 table drops out entirely and a half->half table stays.
 def dsh_half.keep(+t: T.Tc) -> Bool: Bool.or(O.eq_dt(T.Tc.di(t), S.half()), O.eq_dt(T.Tc.di(t), S.single()))
 
-# The comprehension keeps `get_cuda`'s order, so the head goes in FRONT of the
-# tail's answer -- `List.append(..., [t], rest)` is `[t] ++ rest`. The version
-# that appended at the END printed all five entries BACKWARDS, and the version
-# that called the recursion twice inside the `Bool.pick` printed one entry.
 def dsh_half.go(+ts: List<&2, T.Tc>, +acc: List<&2, T.Tc>) -> List<&2, T.Tc>:
   match ts:
     case Nil{}   : acc
@@ -517,19 +395,14 @@ def ptx_tensor_cores(+ver: U32) -> List<&2, T.Tc>: dsh_half.go(T.get_cuda(ver), 
 def r_tc_arch(+ver: U32) -> String:
   T.rd("PTX tensor_cores sm_" ++ U32.show(ver), T.tc_pairs(ptx_tensor_cores(ver)))
 
-# Called, not transcribed: `Shell(arch).supported_dtypes()` sorted by `.name`
 # is this string for sm_53, sm_75 and sm_80 (dtype.py:120-137, ptx.py:230-231).
 def r_ptx_sds() -> String:
   String.concat([r_sd(75), r_sd(53), r_sd(80)])
 
-# Called: `[x for x in tc.get_cuda(arch) if x.dtype_in in (dtypes.half, dtypes.float)]`
 # then `dtype_in.name->dtype_out.name` (ptx.py:146, dtype.py:134 and :136).
-# sm_80/sm_89 drop `bf16->f32` and, on sm_89, the two fp8 cores -- the filter is
-# on `dtype_in`, and those inputs are not f16/f32.
 def r_ptx_tcs() -> String:
   String.concat([r_tc_arch(75), r_tc_arch(80), r_tc_arch(89)])
 
-# THE TABLE IS IN `.agents/slop/tables/renderer-tc_ptx-775.md` -- THE ROW ORDER IS THE ORACLE'S, group for group, because the gate is a byte
 def fmt_head(+cs: List<&2, Char>, +acc: List<&2, Char>) -> List<&2, Char>:
   match cs:
     case Nil{}   : acc
@@ -561,9 +434,6 @@ def dtmap_in(dt: S.Dt) -> String: Bool.pick(String, O.eq_dt(dt, S.single()), "tf
 
 def dtmap_out(dt: S.Dt) -> String: Bool.pick(String, O.eq_dt(dt, S.single()), "f32", "f16")
 
-# `ctx.wmma_r` (the pack registers) and `ctx.r[src]` (the value registers) of A,
-# B, C and the OUTPUT. Seven lists, seven readers, because `ctx.r[u]` is
-# `str | list[str]` and a `Data` record may not hold a `Maybe`.
 type Wmr is Data:
   Wmr{ra: List<&2, String>, rb: List<&2, String>, rc: List<&2, String>, wa: List<&2, String>, wb: List<&2, String>, wc: List<&2, String>, ro: List<&2, String>}
 
@@ -595,9 +465,6 @@ def Wmr.ro(w: Wmr) -> List<&2, String>:
   match w:
     case Wmr{ra, rb, rc, wa, wb, wc, ro}: ro
 
-# `4 // dtype.itemsize` -- how many elements ride in ONE 32-bit register. `1` for
-# fp32/tf32 and `2` for half and fp8, and the `== 1` test is what chooses between
-# the bare register name and the `{a, b}` pair in BOTH the pack and unpack lines.
 def epr(+dt: S.Dt) -> U32: U32.div(4, S.Dt.itemsize(dt))
 
 def at(+xs: List<&2, String>, +i: U32) -> String: Maybe.default(&2, String, List.get(&2, String, xs, U32.to_nat(i)), "")
@@ -629,16 +496,11 @@ def j(+xs: List<&2, String>) -> String: String.join(xs, ", ")
 
 def sp12() -> String: String.repeat(" ", 12n)
 
-# THE SPELLING. `{acc}, {a}, {b}, {acc}` -- the accumulator is passed TWICE, once
-# in and once out, and `dtmap_in` appears twice and `dtmap_out` twice, so the
-# string is `out.in.in.out` with TWELVE SPACES after it.
 def mma_line(n: U32, m: U32, k: U32, +di: S.Dt, +dou: S.Dt, +w: Wmr) -> String:
   String.concat(["mma.sync.aligned.m", U32.show(m), "n", U32.show(n), "k", U32.show(k), ".row.col.",
     dtmap_out(dou), ".", dtmap_in(di), ".", dtmap_in(di), ".", dtmap_out(dou), sp12(),
     "{", j(Wmr.wc(w)), "}, {", j(Wmr.wa(w)), "}, {", j(Wmr.wb(w)), "}, {", j(Wmr.wc(w)), "};"])
 
-# `list(render_wmma(ctx, wmma))` -- three pack groups, the one `mma.sync` line,
-# then the unpack, in Python's order.
 def render_wmma(n: U32, m: U32, k: U32, +di: S.Dt, +dou: S.Dt, +w: Wmr) -> List<&2, String>:
   +o1 = U32.is_eq(epr(di), 1)
   +o2 = U32.is_eq(epr(dou), 1)
@@ -657,10 +519,6 @@ def Pr.text(p: Pr) -> String:
 def rk_head(nm: String) -> List<&2, String>:
   [px_p0(), px_p1(), px_p2(), String.concat([px_p3(), " ", nm, " ("])]
 
-# One line per `.param`, each carrying the leading TAB that the template puts
-# before `params` and the `'\n\t'` that `','.join` puts after every COMMA. The
-# comma rides at the END of every line but the last, so a dropped comma is a
-# diff on that line and a dropped TAB is a diff on every line.
 def rk_param_lines(+ps: List<&2, Pr>, acc: List<&2, String>) -> List<&2, String>:
   match ps:
     case Nil{}   : acc
@@ -674,10 +532,6 @@ def rk_close(lb: U32, +body: List<&2, String>) -> List<&2, String>:
 def rk_lines(nm: String, lb: U32, +ps: List<&2, Pr>, +body: List<&2, String>) -> List<&2, String>:
   List.concat(&2, String, [rk_head(nm), rk_param_lines(ps, Nil{}), rk_close(lb, body)])
 
-# `render_wmma` -- the four fixtures the oracle runs. Each names (N,M,K), the two
-# dtypes and the seven register lists; the three cover `epr == 1` (fp32),
-# `epr == 2` (half) and a ONE-ELEMENT pack, which is the case where the
-# `{a, b}` branch would index past the end.
 def w_a4() -> Wmr: Wmr{["%va0", "%va1", "%va2", "%va3"], ["%vb0", "%vb1", "%vb2", "%vb3"], ["%wc0", "%wc1"], ["%wi0_0", "%wi0_2"], ["%wi1_0", "%wi1_2"], ["%wi2_0", "%wi2_1"], ["%vo0", "%vo1"]}
 def w_a1() -> Wmr: Wmr{["%va0"], ["%vb0"], ["%wc0", "%wc1"], ["%wi0_0"], ["%wi1_0"], ["%wi2_0", "%wi2_1"], ["%vo0", "%vo1"]}
 def w_a2() -> Wmr: Wmr{["%va0", "%va1"], ["%vb0", "%vb1"], ["%wc0"], ["%wi0_0"], ["%wi1_0"], ["%wi2_0"], ["%vo0", "%vo1"]}
@@ -689,9 +543,6 @@ def r_wm1(+nm: String, n: U32, m: U32, k: U32, +di: S.Dt, +dou: S.Dt, +w: Wmr) -
 def r_wms() -> String:
   String.concat([r_wm1("a4", 16, 8, 16, S.half(), S.single(), w_a4()), r_wm1("a1", 16, 8, 16, S.half(), S.single(), w_a1()), r_wm1("a2", 8, 8, 8, S.half(), S.half(), w_a2()), r_wm1("a3", 8, 8, 8, S.single(), S.single(), w_a3())])
 
-# the `dt_map`s on their own, over all four dtype pairs, because they are the
-# ONLY place `render_wmma` reads a dtype for a NAME and the four map rows are
-# what a `tf32`/`f16` mix-up moves.
 def dtmap_name(+di: S.Dt, +dou: S.Dt) -> String:
   String.concat([dtmap_out(dou), ".", dtmap_in(di), ".", dtmap_in(di), ".", dtmap_out(dou)])
 
@@ -730,59 +581,3 @@ def r_stage2() -> String:
   String.concat([r_pmx_n(), r_asms(), r_where(), r_asm2s(), r_sh(), r_mods(), r_rvs(), r_tabs(),
     r_tabs_miss(), r_tabs_weak(), r_mc_tabs(), r_consts(), r_ptx_sds(), r_ptx_tcs(), r_wms(), r_dtms(), r_rks(), r_fmts()])
 
-#   M1  the coord packing is (bit << 1) | axis, not << 2      259
-#   M2  axis code k = 3, not 2                                 16
-#   M6  the coord shift uses the AXIS, not the BIT              24
-#   M7  (CONTROL: a comment-only edit)                          0
-#   M8  `mma`'s fragment_c lane ends at m3, not m2              28
-#   M9  FNV-1a's offset basis is off by one                     24
-#   M16 the `not in fp8s + (bf16,)` clause is dropped            3
-#   M17 the `arch >= 53` clause is dropped                        3
-#   M19 `modifier`'s first clause widens to int->bool            5
-#   M20 `modifier`'s second clause loses `or b == bool`          3
-#   M21 `shl.b{name}` -- the `[1:]` is dropped                   17
-#   M22 `xor.b{name}` -- the `[1:]` is dropped                   15
-#   M23 `selp.{name}` -- PTX has no `selp.f16`                    2
-#   M24 MUL's `.lo` is not integer-only                          2
-#   M25 CMPNE's `neu`/`ne` arms are swapped                      5
-#   M26 MULACC picks on is_int, not is_float                     15
-#   M27 TRUNC's second type name is a literal `"s32"`            11
-#   M28 (CONTROL: a comment-only edit)                            0
-#   M29 `render_val`'s two float spellings are swapped            8
-#   M30 (CONTROL: a comment-only edit)                            0
-#   M31 `hex4` takes nibbles 7..4, not 3..0                       3
-#   M32 `epr` is 2 // itemsize, not 4                            4
-#   M33 the pack join is "," not ", "                            2
-#   M34 `fmt`'s one-tab/two-tab arms are swapped                  1
-#   M35 the mnemonic threshold is `>= 7`, not `> 7`              1
-#   M36 a `$` line is indented anyway                             1
-#   M37 `fmt` replaces EVERY space, not the first                 1
-#   M38 a non-GLOBAL `.param` name is a literal `"s32"`           1
-#   M39 the function name is not after `.visible .entry`          2
-#   M40 `render_kernel` drops the closing `}`                    17  -2 lines
-#   M41 the k1 LOCAL buffer is a double, not a float              1
-#   M42 the body is emitted after the close, not inside           8
-#   M43 `btab()` returns a real tab, not `\` + `t`                8
-#   M44 `q()` quotes with brackets, not apostrophes               5
-#   M45 the mma separator is eleven spaces, not twelve            4
-#   M46 the accumulator is passed once, not twice                 4
-#   M47 `dt_map_out[float]` is "tf32", not "f32"                  5
-#   M48 the archs are 53, 75, 80 -- not 75, 53, 80               2
-#   M49 the dtype tables are in sorted order, not dict order       1
-#   M50 (CONTROL: a comment-only edit)                            0
-#   M51 `RECIP` is `rcp.` for a non-float, not `rcp.approx.`  3
-#
-# WHAT THE TABLE SAYS.
-#
-# M15 is the whole subject of this file: a gate is only as sharp as the ORDER
-# the oracle can observe, and `set` is a place where it cannot.
-#
-# M43 IS WHY THE GATE IS A BYTE DIFF. A `py=` half that held a real TAB instead
-# of `\` + `t` renders identically in a terminal and differs in the file, and it
-# is the only mutation here that a human reading both lanes side by side would
-# call green.
-#
-# M27 and M38 are why a fixture is not enough. M27 (`TRUNC`'s second type name)
-# moved NOTHING while every one of the 105 `asm` rows said `cvt.rzi.s32.s32`:
-#
-# M1 AND M10 MOVE 259 ROWS EACH and neither is interesting on its own -- both

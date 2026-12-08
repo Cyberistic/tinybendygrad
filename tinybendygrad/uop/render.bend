@@ -1,20 +1,6 @@
-# render.bend -- tinygrad/uop/render.py.
-# the first string-building unit in the port. Everything ported so far was data:
 
-# WHAT base.bend HAS, MEASURED 2026-09-30 against bend 2.0.34
 
 #       `renderer`'s CAST arm, `str(x.dtype)[7:]` (render.py:102), which strips
-# `tinygrad/uop/spec.py:41` now PRINTS `render_uir(lst)` under `DEBUG >= 3` instead of
-# EXECUTING a rendered string, and `render_uir` is `tinygrad/uop/uir.py:93`, NOT `render.py`.
-# So there is NO upstream round trip to port -- MEASURED at this pin, `uir.py` also holds
-# `parse_uir` (uir.py:155), and it is a PARSER OF PYTHON OBJECTS (`re`, `eval`, dataclass
-# reflection), which an arena-index UOp has nothing to feed; see `uop/ops.bend`'s TODO list.
-# DEPENDENCIES. `render.py:3-4` imports NINE names -- eight from `uop.ops` and
-#                             consumer's identity (`render.py:163`:
-# so all four were open until now. Everything below is MEASURED, and every
-# `# TODO(p3) render.py:102  renderer` -- not ported -- so the arm has no def in this file.
-# THE WORKING TREE IS A BROKEN HYBRID, and every measurement above had to be
-# `UOp.range(4, AxisType.WEAK, 0)`, which is NEITHER end's answer. MEASURED:
 
 import Base
 import ./ops.bend as O
@@ -31,7 +17,6 @@ def sint_show(+x: U32) -> String:
   H.if_lazy(&2, String, sint_show.half(x),
     u => String.concat(["-", U32.show(U32.sub(0, x))]), u => U32.show(x))
 
-# kernel carries it. MEASURED, `exp32` on the Metal lane rendered `1.442695f` where CPython
 
 def f32_repr(+x: F32) -> String: FR.repr(x)
 
@@ -44,8 +29,6 @@ def i64_fits_i32(+x: H.I64) -> Bool:
 def sint_i64(+x: H.I64) -> String:
   sint_i64.of(i64_fits_i32(x), x)
 
-# `ConstFloat.__repr__` / `ConstFloat.__str__` are both `float.__repr__(self)`, and
-# `InvalidType.__repr__` is "Invalid".
 def const_repr.cfloat(+f: F32) -> String:
   String.concat(["ConstFloat(", f32_repr(f), ")"])
 
@@ -63,8 +46,6 @@ def dt_attr(d: S.Dt) -> String:
 def dt_repr(d: S.Dt) -> String:
   String.append("dtypes.", dt_attr(d))
 
-# `AddrSpace.__repr__` -- `f"{cls.__name__}.{self.name}"`, and `__str__` is `repr(self)`. So
-# the `addrspace` column of a ParamArg prints qualified.
 def addr_name(a: S.Addr) -> String:
   match a:
     case S.AGlobal{}: "GLOBAL"
@@ -102,7 +83,6 @@ def comma(ok: Bool, s: String) -> String:
     case True{}: String.concat([", ", s])
     case False{}: ""
 
-# and it is the reason the fields are read through ops.bend's
 def pa_vmin_vmax(r: O.PyRange) -> String:
   match r:
     case O.PyRange{lo, hi}: String.concat(["vmin_vmax=(", sint_i64(lo), ", ", sint_i64(hi), ")"])
@@ -113,11 +93,6 @@ def pa_image(g: O.Img) -> String:
     case O.Img{h, w}: String.concat(["image=(", U32.show(h), ", ", U32.show(w), ")"])
 
 # `ParamArg.__repr__`'s LAST field -- ops.py:44's `("spec", None)` -- and `repr(BufferSpec)`
-# is the dataclass's own. MEASURED on CPython: `repr(BufferSpec())` is
-# `BufferSpec(uncached=False, cpu_access=False, host=False, nolru=False, external_ptr=None)`.
-# `external_ptr` is always `None` here: device.bend's `Bspec` carries the pointer's PRESENCE
-# and not its value (device.bend:486-492), and no spec the port builds has one.
-# TODO(p3) device.py:96  `external_ptr`'s VALUE in the repr -- `Bspec` flattens it to a Bool.
 def pa_spec.flag(b: Bool) -> String:
   Bool.pick(String, b, "True", "False")
 
@@ -151,7 +126,6 @@ def pa_buffer(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> String:
     u => "")
 
 # `ParamArg.__repr__` (ops.py:41-49). TWO EDITS, both forced by `72f98ffe0`:
-#     size term -- MEASURED, `repr(Tensor.empty(4,3).realize().uop.arg)` is
 def pa_tail(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> List<&2, String>:
   +vr = H.when_some(&2, &1, O.PyRange, String, O.ParamArg.vmin_vmax(pa),
     r => comma(True{}, pa_vmin_vmax(r)), "")
@@ -179,8 +153,6 @@ def u32_list_repr.go(xs: List<&2, U32>) -> List<&2, String>:
 def u32_list_repr(xs: List<&2, U32>) -> String:
   String.concat(["[", String.join(u32_list_repr.go(xs), ", "), "]"])
 
-# (`repr_1tuple` / `repr_0tuple` / `repr_2tuple` in
-# was WRONG before this unit and the gate said so the whole time: the baseline row
 def u32_tuple_repr(+xs: List<&2, U32>) -> String:
   String.concat(["(", String.join(u32_list_repr.go(xs), ", "),
     Bool.pick(String, Nat.is_eq(List.length(&2, U32, xs), 1n), ",", ""), ")"])
@@ -200,8 +172,6 @@ def peek_str(xs: List<&2, U32>) -> String:
 def axis_repr(a: O.AxisType) -> String:
   String.concat(["AxisType.", O.AxisType.name(a)])
 
-# dispatch. MEASURED at both ends (`.agents/slop/xd1/render-oracle.py`):
-# `(AxisType.WEAK, 0, 1)` and NOT `(AxisType.WEAK, (0, 1))`. MEASURED at both
 def arange_repr(ids: List<&2, U32>, at: O.AxisType) -> String:
   String.concat(["(", axis_repr(at), ", ", String.join(u32_list_repr.go(ids), ", "), ")"])
 
@@ -220,13 +190,9 @@ def areduce_repr(rop: O.Op, num_axes: U32) -> String:
   String.concat(["(", O.Ops.name(rop), ", ", U32.show(num_axes), ")"])
 
 # `CallInfo.__repr__` -- ops.py:1395-1397. `grad_fxn` prints `id()` or `None` upstream;
-# this port carries only "a function is attached", so it prints `<fxn>` (the id is
-# unavailable -- see `CallInfo.grad_fxn`'s TODO in ops.bend).
 def ci_grad(g: Bool) -> String:
   Bool.pick(String, g, "<fxn>", "None")
 
-# TODO(p3) HCQInfo's repr: no site builds one, so this marker is unreached. A faithful
-# dataclass repr needs the 7-field kernel tuple, which nothing in the port constructs.
 def ci_hcq(m: Maybe<&2, O.HCQInfo>) -> String:
   match m:
     case None{}: "None"
@@ -252,14 +218,6 @@ def akernel_applied(xs: List<&2, O.OPT>) -> String:
     case Nil{}: "()"
     case _ <> _: "<Opt>"
 
-# beam=0, optimized=False)`. MEASURED against the vendored upstream: `repr(
-# TODO(arity): this printer omits `kernel`, so it spells SIX of the SEVEN fields
-# `repr(KernelInfo())` prints on the vendored tree -- MEASURED,
-# `repr(KernelInfo())` ends `, optimized=False, kernel=True)`. It is an emulation and not a
-# faithful repr already (`applied_opts` collapses to `<Opt>`, `opts_to_apply` is always
-# `None`), and its lane is BYTE-CAPTURED in `checks/rn-port.rows`/`checks/rn-orc.rows`, so
-# the deciding experiment is a `checks/render-gate-oracle.py --gate` run, which REFUSES
-# outside a git working tree.
 def akernel_repr(+ki: O.KernelInfo) -> String:
   String.concat(["KernelInfo(name='", O.KernelInfo.name(ki), "', applied_opts=", akernel_applied(O.KernelInfo.applied_opts(ki)), ", opts_to_apply=None, estimates=", akernel_estimates(O.KernelInfo.estimates(ki)), ", beam=", U32.show(O.KernelInfo.beam(ki)), ", optimized=", Bool.show(O.KernelInfo.optimized(ki)), ")"])
 
@@ -280,13 +238,10 @@ def aprogram_repr(+pi: O.ProgramInfo) -> String:
   String.concat(["ProgramInfo(global_size=", i64_tuple_repr(O.ProgramInfo.global_size(pi)), ", local_size=", i64_tuple_repr(O.ProgramInfo.local_size(pi)), ", vars=", aprogram_vars(O.ProgramInfo.params(pi)), ", globals=", u32_tuple_repr(O.ProgramInfo.globals(pi)), ", outs=", u32_tuple_repr(O.ProgramInfo.outs(pi)), ", ins=", u32_tuple_repr(O.ProgramInfo.ins(pi)), ", target=)"])
 
 # `NativeInfo{code, fmt}` -- ops.py:1381. A dataclass repr, so `code` is quoted when it
-# is a string, which is the only `code` this port carries.
 def nativeinfo_repr(+ni: O.NativeInfo) -> String:
   String.concat(["NativeInfo(code='", O.NativeInfo.code(ni), "', fmt=", Bool.show(O.NativeInfo.fmt(ni)), ")"])
 
 # `UOp.tuplize` -- THE ORDER, ops.py:316. IT IS NOT THE KEY.
-# `_UOpTuple` is a `tuple` SUBCLASS (`ops.py:221-226`) whose `__eq__` is IDENTITY and whose `<`
-# over `Arena.nodes` -- so no key is wanted. But `uop/symbolic.py:225` is its OTHER consumer,
 
 def arg_repr(+ar: O.Arena, +self: U32, a: O.Arg) -> String:
   match a:
@@ -313,7 +268,6 @@ def arg_repr(+ar: O.Arena, +self: U32, a: O.Arg) -> String:
     case O.ABad{}: "ABad"
 
 # `tagstr` / `repr(tag)` -- ops.py:275 and render.py:136. `str` and `repr` of a
-# one with a flag: `tagstr` is a f-string (render.py:14) and `_render_with_splits`
 
 def tag_str.go(xs: List<&2, U32>) -> List<&2, String>:
   match xs:
@@ -349,7 +303,6 @@ def tagstr(+t: O.Tag) -> String:
   tagstr.of(t, tag_is_none(t))
 
 # `syms` -- render.py:25. `for debug`: the spelling of each binary operator, and
-# COMPARISONS ARE NOT IN THIS TABLE. render.py:82 -- Python chains comparisons
 
 def syms_of(op: O.Op) -> String:
   match op:
@@ -386,7 +339,6 @@ def precedence_of(op: O.Op) -> U32:
 def has_precedence(op: O.Op) -> Bool: U32.is_lt(precedence_of(op), 99)
 
 # `strip_binary_parens` -- render.py:29.
-# call sites (render.py:65 and render.py:113) pass the SAME body,
 def sbp_operand(has: Bool, +ar: O.Arena, u: U32, n: U32, p: U32, +s: String) -> String:
   Bool.pick(String, Bool.and(has, U32.is_le(precedence_of(O.Arena.op(ar, O.Arena.src(ar, u, n))), p)), H.strip_parens(s), s)
 
@@ -484,7 +436,6 @@ def multirange_str.go(+f: H.Flags, +ar: O.Arena, rngs: List<&2, U32>) -> List<&2
 def multirange_str(+f: H.Flags, +ar: O.Arena, +rngs: List<&2, U32>, pad: U32) -> String:
   multirange_str.pad(String.join(multirange_str.go(f, ar, u32_isort(ar, rngs)), ","), pad)
 
-# one-entry `MLeaf` REPLACES the leaf and drops the old key, which MEASURED as
 
 type Ctx is Data:
   Ctx{m: Map<&2, String>}
@@ -537,10 +488,6 @@ def dt_of(tb: F.Table, ar: O.Arena, u: U32) -> S.Dt:
   dt_of.of(F.fold.dt(ar, tb, u))
 
 # `UOp.tuplize`'s order -- ops.py:316, and the port decides three of its four keys.
-# `_UOpTuple` is a `tuple` SUBCLASS (`ops.py:221-226`) whose `__eq__` is IDENTITY and whose `<`
-# -- so no key is wanted. But `uop/symbolic.py:225` is its OTHER consumer, `commutative`'s rule
-# SIMPLIFIED. `DType.__lt__` (`dtype.py:68`) compares `(priority, bitsize, name, fmt)`, and
-# `name -> fmt` IS A FUNCTION over tinygrad's 20 distinct dtype names (MEASURED 2026-11-03:
 def ord3(lt: Bool, gt: Bool) -> U32:
   match lt gt:
     case True{} _: 1
@@ -608,7 +555,6 @@ def tc_step(w: TC, +tb: F.Table, +ar: O.Arena) -> TCStep:
       tc_n_step(c, U32.is_zero(c), ar, a, b)
     case TCl{sa, sb}: tc_l_step(sa, sb)
 
-# makes, and generous rather than tight because a short fuel is a WRONG ANSWER shaped like a tie.
 def tc_fuel(ar: O.Arena) -> Nat: U32.to_nat(U32.add(U32.mul(O.Arena.next(ar), 4), 8))
 
 def tc_go(fuel: Nat, s: TCStep, +tb: F.Table, +ar: O.Arena) -> Maybe<&2, U32>:
@@ -621,7 +567,6 @@ def uop_tup_cmp(+tb: F.Table, +ar: O.Arena, +a: U32, +b: U32) -> Maybe<&2, U32>:
   tc_go(tc_fuel(ar), TSn{TCn{a, b}}, tb, ar)
 
 # `commutative` -- uop/symbolic.py:227-232, and it is ONE RULE with EIGHT placements.
-# "neither less nor greater", and a tie is NOT a flip -- `src[1] < src[0]` is FALSE for a tie
 def comm_op(op: O.Op) -> Bool:
   match op:
     case O.OpsADD{}  : True{}
@@ -718,18 +663,12 @@ def is_const(ar: O.Arena, u: U32) -> Bool: is_const.of(O.Arena.op(ar, u))
 
 def pmp.special.of(one: Bool, isconst: Bool, +ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
   Bool.pick(String, Bool.not(one), pmp.fb(ar, ctx, u),
-# becomes a constructor with the ParamArg inline. MEASURED, and the two halves
     Bool.pick(String, Bool.not(isconst), pmp.fb(ar, ctx, u),
       String.concat(["UOp.special(", val_str(O.Arena.arg(ar, O.Arena.src0(ar, u))), ", ", arg_repr(ar, u, O.Arena.arg(ar, u)), ")"])))
 
 def pmp.special(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
   pmp.special.of(Nat.is_eq(List.length(&2, U32, O.Arena.srcs(ar, u)), 1n), is_const(ar, O.Arena.src0(ar, u)), ar, ctx, u)
 
-# what a deletion does to a first-wins dispatch, and it is not "the answer changes": a
-# BUFFER now reaches NO pyrender rule and lands on rule 15, which is
-# `f"UOp({u.op}, {srcs(ctx,u.src)}" + (f", {repr(u.arg)})" if u.arg is not None else ")")`.
-# So the printed form stops being a `UOp.new_buffer(...)` CALL and becomes a constructor
-# with the ParamArg inline. MEASURED, and the two halves are different failures:
 def pmp.copy.of(any: Bool, +ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
   Bool.pick(String, Bool.not(any), pmp.fb(ar, ctx, u),
     String.concat([ctx_get(ctx, O.Arena.src0(ar, u)), ".copy_to_device(", arg_repr(ar, u, O.Arena.arg(ar, u)), ")"]))
@@ -762,8 +701,6 @@ def range_tuple.go(n: Nat, +p: Nat, acc: List<&2, U32>) -> List<&2, U32>:
 def range_tuple(n: U32) -> String:
   String.concat(["(", String.join(u32_list_repr.go(range_tuple.go(U32.to_nat(n), 0n, Nil{})), ", "), ")"])
 
-#     ends. MEASURED, `.agents/slop/xd1/render-rows.py` rows `pyrender range`
-#     and becomes a constructor with the arg inline. MEASURED, the three `flat`
 def range_tail.of(n: Bool, +ss: List<&2, U32>, +ctx: Ctx) -> String:
   Bool.pick(String, n, String.concat([", src=", srcs(ctx, ss)]), "")
 
@@ -793,7 +730,6 @@ def pmp.alu.where(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
 def pmp.alu.bin(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
   String.concat([ctx_get(ctx, O.Arena.src0(ar, u)), ".alu(", O.Ops.name(O.Arena.op(ar, u)), ", ", ctx_get(ctx, O.Arena.src(ar, u, 1)), ")"])
 
-# so the test MEASURED TRUE for a two-src node and FALSE for a three-src one --
 def pmp.syms.of(two: Bool, +ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
   Bool.pick(String, two, strip_binary_parens(ar, u, ctx_get(ctx, O.Arena.src0(ar, u)), ctx_get(ctx, O.Arena.src(ar, u, 1))), pmp.alu.bin(ar, ctx, u))
 
@@ -1115,11 +1051,6 @@ def pyrender(+ar: O.Arena, +tb: F.Table, +ast: U32) -> String:
   pyrender.of(ar, tb, ast, O.UOp.toposort(O.Arena.budget(ar), ar, ast))
 
 #   ops.py:497` in ops.bend. `multirange_str` and `range_str` ARE ported here
-#   `a.render()`, and `render` is `# TODO(p3) ops.py:1139  def render` in ops.bend; it needs
-#   `simplify()` (`# TODO(p3) ops.py:495  def simplify`) and the whole `renderer` matcher, whose
-#   by ordering. `render_marg` itself is `x.marg`, which is `# TODO(p3) ops.py:768  def marg`.
-# TODO(p3) render.py:7   def pretty_print
-# no ranges, and MEASURED, BUF, ADD and C1 all have `ranges == []` here. A node that
 def pa1() -> O.ParamArg:
   O.ParamArg{1, S.single(), None{}, None{}, S.AGlobal{}, Some{S.D1{2}},
     False{}, None{}, None{}, False{}, None{}, None{}}
@@ -1133,18 +1064,13 @@ def pa3() -> O.ParamArg:
   O.ParamArg{3, S.single(), None{}, None{}, S.ALocal{}, None{},
     True{}, Some{O.Img{2, 2}}, None{}, False{}, None{}, None{}}
 
-# directions, MEASURED over four bodies x four CallInfo shapes
 # `u.body` is `u.src[0]` -- ops.py:562-565 -- and it is a `# TODO(p3)` in
-# channel, P6), so in THIS port those two conjuncts are CONSTANT FALSE and the
 
-# BOTH ways. MEASURED over 4 bodies x 4 CallInfo shapes, 16 refusals
 
 
 # ==== render.py:18  `print_uops` ===========================================
-# ANSI escapes even under `NO_COLOR`. MEASURED: the first oracle draft set
 def pu_in(+xs: List<&2, U32>, x: U32) -> Bool: List.contains(U32, U32.is_eq, xs, x)
 
-# THREE arms, and the two tests are in the OPPOSITE order from how they read: the
 
 def pu_val.of(arg: O.Arg) -> String:
   match arg:
@@ -1153,11 +1079,9 @@ def pu_val.of(arg: O.Arg) -> String:
     case O.APy{O.CFloat{f}}: f32_repr(f)
     case _: "?"
 
-# THREE arms, and the two tests are in the OPPOSITE order from how they read: the
 def pu_val(+ar: O.Arena, +x: U32) -> String:
   pu_val.of(O.Arena.arg(ar, x))
 
-# PRINTED LIST. MEASURED on `pu_index`: the port said `['3', '4']` where CPython says
 def pu_pos.go(+xs: List<&2, U32>, +x: U32, +n: U32) -> U32:
   match xs:
     case Nil{}: n
@@ -1165,17 +1089,12 @@ def pu_pos.go(+xs: List<&2, U32>, +x: U32, +n: U32) -> U32:
 
 def pu_pos(+xs: List<&2, U32>, +x: U32, +n: U32) -> U32: pu_pos.go(xs, x, n)
 
-# THREE arms, and the two tests are in the OPPOSITE order from how they read: the
-# and CPython's list holds one int and some strs. MEASURED: `['0', '4']` against
 def pu_src(+ar: O.Arena, +uops: List<&2, U32>, +x: U32) -> String:
   Bool.pick(String, pu_in(uops, x),
-# THREE arms, and the two tests are in the OPPOSITE order from how they read: the
-# THREE arms, and the two tests are in the OPPOSITE order from how they read: the
     Bool.pick(String, O.eq_op(O.Arena.op(ar, x), O.OpsCONST{}),
       String.concat(["'", pu_val(ar, x), "'"]), U32.show(pu_pos(uops, x, 0))),
     "'--'")
 
-# THREE arms, and the two tests are in the OPPOSITE order from how they read: the
 def pu_srcs.go(+ar: O.Arena, +uops: List<&2, U32>, +t: List<&2, U32>, +acc: String, first: Bool) -> String:
   match t:
     case Nil{}: String.concat([acc, Bool.pick(String, first, "[]", "]")])
@@ -1214,4 +1133,3 @@ def print_uops(+ar: O.Arena, +uops: List<&2, U32>) -> List<&2, String>:
 
 
 # `pyrender` -- render.py:143-167. `lst = list(ast.toposort())`, the to_render
-# PREDICATES, which is more useful than an exception anyway: `spec.py:38` calls

@@ -1,32 +1,4 @@
-# tinybendygrad/renderer/cstyle.bend -- the STRING-BUILDING LAYER: a UOp becomes
-# C, OpenCL, Metal, CUDA or HIP TEXT.
-#
-# `String.concat` DROPS A LITERAL SILENTLY, SO A DROPPED ", " TYPECHECKS, RUNS,
-# AND EMITS A KERNEL THAT IS WRONG RATHER THAN BROKEN.  THAT IS WHY THE GATE AT
 
-# THE DEVICE IS A `U32` TAG, NOT A RECORD. `cstyle.py`'s six renderer classes
-# differ ONLY in class attributes -- `kernel_typedef`, `type_map`, `barrier`,
-# the address-space prefixes, `code_for_op`, `code_for_workitem`, the max tuples
-# -- and every one of them is read through a `self` that Python resolves by
-# class. There is no `self` here, so a reader takes a `dev: U32` and dispatches
-# with a `match`. That is the whole inheritance mechanism, and it is a `match`
-# rather than a record because the number of options is large and each is read
-# exactly once per emitted line: a record of thirty fields would be read the
-# same way but would have to be threaded through every signature, and the tag is
-# one `U32`.
-#
-# why a tag and not a record with nulls. `float4` is `str|None` and
-# `global_max` is `tuple|None`, and a `Data` cannot hold a `Maybe`. A `U32` tag
-# has neither problem: the base CStyleLanguage is tag 0 and every device
-# OVERRIDES rather than extends, so "the base has no `float4`" is a property of
-# the tag, not a null to carry. `render.bend`'s device-NAME table reaches the
-# same conclusion the same way.
-#
-# what the tag does not replace, and this is the honest part:
-#   * `code_for_op` is `dict[Ops, Callable]`. A callable is not representable, so
-#     it is the device TAG plus a `match` -- `code_for_op.of(dev, op, ..)`. The
-#     tag is the only per-device information the ALU table needs, and it is
-#     the six devices differ on exactly SIX of the twenty-one ops
 
 import Base
 import ./__init__.bend as R
@@ -61,16 +33,10 @@ type KUArg is Data:
   KAIndex{off: U32, is_add: Bool}
   KASink{name: String}
   # `Ops.SPECIAL`'s arg upstream is ONE STRING -- `"lidx0"` -- and cstyle.py:239 binds
-  # the NAME from it (`r[u] = u.arg`), :47 reads the axis off `arg[0]` and the index off
-  # `arg[-1]`. So all three travel: the axis letter, the index, and the name itself.
   KASpecial{axis: String, n: U32, nm: String}
   # `Ops.WMMA`'s arg upstream is `(dims, dtype_in, ...)` and cstyle.py:114 builds the
-  # helper's NAME from both: `WMMA_{'_'.join(dims)}_{dt_in.name}_{dt_out.name}`.
   KAWmma{dims: List<&2, U32>, dt_in: S.Dt}
 
-# `r` is the rendered text of every uop, stored newest-first behind its own length.
-# cstyle.py keeps it as a dict keyed by UOp, which is O(1) in both directions; a `List` charges the
-# ABSOLUTE INDEX for a lookup and THE WHOLE PREFIX for an append or a set (MEASURED: `rt` 233,235 of the
 type Rows is Data:
   Rows{ts: List<&2, List<&2, List<&2, String>>>, n: U32}
 
@@ -113,9 +79,6 @@ type DtN is Data:
 type BArg is Data:
   BArg{name: String, dtype: S.Dt, addr: S.Addr, mutable: Bool, volatile_: Bool, image: Bool}
 
-# the readers. a locally-declared `Data` record has no projection syntax at all,
-# so `BArg.addr(b)` is "a defined name" until `def BArg.addr` is written by hand.
-# MEASURED on 2.0.34 with a three-field record: `BArg.image(b)` and `BArg.name(b)`
 def dev_base() -> U32: 0
 def dev_clang() -> U32: 1
 def dev_opencl() -> U32: 2
@@ -178,13 +141,6 @@ def Uses.half_any(u: Uses) -> Bool:
   match u:
     case Uses{half, bf16, fp8, nonfinite, special, half_any}: half_any
 
-# everything the prefix layer needs that is not a BUFFER or the body, in one
-# record because `render_kernel` would otherwise take twelve arguments. Python's
-# own signature is five (`function_name, kernel, bufs, uops, prefix`); the six
-# here are this file's substitute for the uop LIST that Python walks, and they
-# are grouped rather than spread for that reason and no other.
-#
-# `caller` and `has_prefix` are the `prefix` ARGUMENT, kept as a pair because
 # `prefix=[]` and `prefix=None` are different kernels (cstyle.py:558) and a
 def Emit_.uses(e: Emit_) -> Uses:
   match e:
@@ -210,25 +166,13 @@ def Emit_.has_prefix(e: Emit_) -> Bool:
   match e:
     case Emit_{uses, vecs, ockl, ocml, caller, has_prefix}: has_prefix
 
-# `Emit_{uses, vecs, ockl, ocml, caller, has_prefix}` -- the `uops=[]`,
-# `prefix=None` case.  `emit_of` IS THE CONSTRUCTOR BECAUSE THE GATE NEEDS FIVE
-# OTHER `Emit_` VALUES.
 def emit_of(u: Uses, vecs: List<&2, String>, ockl: List<&2, String>, ocml: List<&2, String>, caller: List<&2, String>, has_prefix: Bool) -> Emit_:
   Emit_{u, vecs, ockl, ocml, caller, has_prefix}
 
-# EVERY `uses` BOOL FALSE: no half, no bf16, no fp8, no non-finite CONST, no
-# SPECIAL, no vector prefix, which is the configuration in which four of the five
-# vendor prefixes are still non-empty.
 def uses_off() -> Uses: Uses{False{}, False{}, False{}, False{}, False{}, False{}}
 
 def emit_min() -> Emit_: emit_of(uses_off(), Nil{}, Nil{}, Nil{}, Nil{}, False{})
 
-# THE OPTION TABLES. One `match` per option, six arms plus the base. They sit
-# here rather than at first use because `render_kernel` reads nine of them in one
-# expression, and a reader reaching past three other defs for `buffer_suffix`
-# would be harder to read than the table it replaced.
-#
-# EVERY STRING IS MEASURED against CPython on this `tinygrad/` tree, and the
 def kernel_typedef_head(+dev: U32) -> String:
   match dev:
     case 2: "__kernel void"
@@ -243,10 +187,6 @@ def kernel_typedef_tail(+dev: U32) -> String:
     case 5: ")))"
     case _: ""
 
-# does this typedef have the field at all? Three of the six do and three do not,
-# and the head/tail pair ALONE cannot say so: for the three that do not the head
-# IS the whole typedef and the tail is empty, so `head ++ lb ++ tail` produced
-# `void1` and `__kernel void4`. MEASURED BY THE GATE on all four no-field rows.
 def has_bounds(+dev: U32) -> Bool:
   match dev:
     case 4: True{}
@@ -259,7 +199,6 @@ def kernel_typedef(+dev: U32, +lb: U32) -> String:
     kernel_typedef_head(dev) ++ U32.show(lb) ++ kernel_typedef_tail(dev), kernel_typedef_head(dev))
 
 # `buffer_prefix` -- tinygrad/renderer/cstyle.py:123, :325, :364. EMPTY on the base, on Clang and
-# on both GPU vendors, and that is why a CUDA kernel argument is a plain `float*`.
 def buffer_prefix.of(+dev: U32) -> String:
   match dev:
     case 2: "__global "
@@ -276,35 +215,23 @@ def smem_prefix.of(+dev: U32) -> String:
     case _: ""
 
 # `smem_align` -- tinygrad/renderer/cstyle.py:125, :326. Only OpenCL sets it and only
-# `render_buffer` reads it, which is why a base device's local buffer and an
-# OpenCL one differ by exactly this prefix.
 def smem_align.of(+dev: U32) -> String:
   match dev:
     case 2: "__attribute__ ((aligned (16))) "
     case _: ""
 
 # `buffer_suffix` -- tinygrad/renderer/cstyle.py:124, :286. Clang's `restrict` is the ONLY
-# non-empty one, and it is the whole difference between a Clang kernel argument
-# `float* restrict data0_4` and an OpenCL one, `__global float* data0_4`.
 def buffer_suffix.of(+dev: U32) -> String:
   match dev:
     case 1: " restrict"
     case _: ""
 
 # `var_prefix` / `var_suffix` -- tinygrad/renderer/cstyle.py:128-129. THE BASE'S PAIR IS
-# every device's pair: `const ` and `""`. metal does not override either --
-# `MetalRenderer` (cstyle.py:366-372) sets `buffer_prefix`, `extra_args`, the workitem
-# table and the type map, and NOTHING ELSE.
-# - and this used to answer `constant ` and `&` for metal, which was a plausible
-# INVENTION AND A WRONG ONE. MEASURED: the census gate's `opt_varpre_3`/`opt_varsuf_3`
 def var_prefix.of(+dev: U32) -> String: "const "
 
 def var_suffix.of(+dev: U32) -> String: ""
 
 # `infinity` / `nan` -- cstyle.py:140-141, :281-282. Clang's are the two
-# `__builtin_` forms and every other device's are the `INFINITY` / `NAN` macros,
-# which is why CUDA and HIP each EMIT those two `#define`s in `render_kernel` and
-# Clang does not.
 def infinity.of(+dev: U32) -> String:
   match dev:
     case 1: "__builtin_inff()"
@@ -316,8 +243,6 @@ def nan.of(+dev: U32) -> String:
     case _: "NAN"
 
 # `barrier` -- cstyle.py:133, :285, :328, :368, :428, :536. HIP's is THREE
-# statements concatenated with NO separator, which is a fact about the string and
-# not about the three fences.
 def float4.of(+dev: U32) -> String:
   match dev:
     case 1: "(float4)"
@@ -328,8 +253,6 @@ def float4.of(+dev: U32) -> String:
     case _: "None"
 
 # `float4_style` -- tinygrad/renderer/cstyle.py:134, :277. Clang's is the ONLY pair that is not
-# `('(', ')')`, and it is what makes a Clang STACK render `(float4){(a),(b)}`
-# where an OpenCL one renders `(float4)((a),(b))`.
 def float4_open(+dev: U32) -> String:
   match dev:
     case 1: "{"
@@ -341,8 +264,6 @@ def float4_close(+dev: U32) -> String:
     case _: ")"
 
 # `gep_arr_threshold` -- tinygrad/renderer/cstyle.py:135, :278, :430. Clang's is 0, CUDA's is 8 and
-# every other device's is 4, and it is the cut between `buf[i]` and `buf.x` in
-# `render_index` -- see there for why 0 is not "never".
 def gep_arr_threshold.of(+dev: U32) -> U32:
   match dev:
     case 1: 0
@@ -355,10 +276,6 @@ def dt_name(+d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, s}: s
 
-# `Map.get` ANSWERS A `Sigma`, NOT A `Maybe` -- `Maybe.default(.., Map.get(..))`
-# is `expected : Data -- observed : Quant` -- so the lookup is its own def and the
-# pair is destructured in a second one. MEASURED, and it is `uop/render.bend`'s
-# rule 2 verbatim; the `Sigma` type annotation IS the parameter type.
 def tm_get.of(r: Sigma<&1, &1, Map<&2, String>, _ => String>) -> String:
   match r:
     case Tuple{m, v}: v
@@ -366,17 +283,8 @@ def tm_get.of(r: Sigma<&1, &1, Map<&2, String>, _ => String>) -> String:
 def tm_get(+m: Map<&2, String>, +nm: String) -> Sigma<&1, &1, Map<&2, String>, _ => String>:
   Map.get(String, nm, m, nm)
 
-# `self.type_map.get(dtype, dtype.name)` -- the DEFAULT IS THE NAME ITSELF, so an
-# unmapped dtype prints as itself. That is the row that keeps this honest: CUDA
-# maps `fp8e4m3` and does NOT map `fp8e4m3fnuz`, and CPython prints the
-# latter as itself.
 def type_name(+m: Map<&2, String>, +d: S.Dt) -> String: tm_get.of(tm_get(m, dt_name(d)))
 
-# THE SIX MAPS. Every subclass REPLACES `type_map` rather than updating it, so
-# each of these is a whole map and not an overlay -- and an overlay would agree
-# with a replace here ONLY because the base is `{}`.
-#
-# THE ENTRY LIST IS A `Kv` LINKED LIST AND NOT A FLAT `List<&2, String>`, FOR A
 def Kv.go(ks: Kv, +m: Map<&2, String>) -> Map<&2, String>:
   match ks:
     case KvEnd{}: m
@@ -384,11 +292,6 @@ def Kv.go(ks: Kv, +m: Map<&2, String>) -> Map<&2, String>:
 
 def tm(ks: Kv) -> Map<&2, String>: Kv.go(ks, Map.new(&2, String))
 
-# UPSTREAM'S `{CStyleLanguage.type_map, ...}` IS AN OVERLAY, and this is the
-# overlay. The previous version of this port read the base as `{}` and wrote each
-# device map as a WHOLE map, which was internally consistent -- `Map.set` over an
-# empty map is the map -- and agreed with every `py=` literal, because those
-# literals were generated against the same wrong reading. MEASURED at HEAD:
 def type_map.base() -> Map<&2, String>:
   tm(Kv{"bool", "bool", Kv{"i8", "signed char", Kv{"u8", "unsigned char",
     Kv{"i16", "short", Kv{"u16", "unsigned short", Kv{"i32", "int",
@@ -396,8 +299,6 @@ def type_map.base() -> Map<&2, String>:
     Kv{"f16", "half", Kv{"bf16", "__bf16", Kv{"f32", "float",
     Kv{"f64", "double", Kv{"void", "void", KvEnd{}}}}}}}}}}}}}}})
 
-# `Kv.go` IS AN OVERLAY ALREADY -- it folds the tail into the map it is handed --
-# so the device maps take the base as their seed and there is no second fold.
 def type_map_over(ks: Kv) -> Map<&2, String>: Kv.go(ks, type_map.base())
 
 # `{dtypes.bool: "_Bool", dtypes.f16: "__fp16"}` -- cstyle.py:290. TWO entries.
@@ -405,7 +306,6 @@ def type_map.clang() -> Map<&2, String>:
   type_map_over(Kv{"bool", "_Bool", Kv{"f16", "__fp16", KvEnd{}}})
 
 # cstyle.py:334. SIX entries, and the fp8 group is ABSENT -- so all four fp8
-# dtypes print as themselves on OpenCL, which is a gate row.
 def type_map.opencl() -> Map<&2, String>:
   type_map_over(Kv{"i8", "char", Kv{"u8", "uchar", Kv{"u32", "uint",
     Kv{"u16", "ushort", Kv{"u64", "ulong", Kv{"bf16", "ushort", KvEnd{}}}}}}})
@@ -415,10 +315,6 @@ def type_map.metal() -> Map<&2, String>:
   type_map_over(Kv{"u32", "uint", Kv{"bf16", "bfloat", KvEnd{}}})
 
 # cstyle.py:441. FOUR entries -- and the two FNUZ fp8 dtypes are NOT among them,
-# so on CUDA `fp8e4m3fnuz` prints as itself while `fp8e4m3` does not.
-# the chain is backwards and that is deliberate. `Kv` is a cons list folded into
-# a `Map`, so entry order is not observable -- `Map.set` is order free and
-# `type_map.get` reads by key. MEASURED on Bend 2.0.34: this table spelled in
 def type_map.cuda() -> Map<&2, String>:
   type_map_over(Kv{"fp8e5m2", "__nv_fp8_e5m2", Kv{"fp8e4m3", "__nv_fp8_e4m3", Kv{"bf16", "nv_bfloat16", Kv{"u32", "uint", KvEnd{}}}}})
 
@@ -427,8 +323,6 @@ def type_map.hip() -> Map<&2, String>:
   type_map_over(Kv{"fp8e4m3", "hip_fp8", Kv{"fp8e5m2", "hip_bf8",
     Kv{"fp8e4m3fnuz", "hip_fp8", Kv{"fp8e5m2fnuz", "hip_bf8", KvEnd{}}}}})
 
-# THE MAP A DEVICE ANSWERS. Six arms and a `_`, and the `_` IS THE BASE RATHER
-# THAN A HOLE: THE BASE IS A REAL FOURTEEN-ENTRY DICT.
 def type_map.of(+dev: U32) -> Map<&2, String>:
   match dev:
     case 1: type_map.clang()
@@ -441,7 +335,6 @@ def type_map.of(+dev: U32) -> Map<&2, String>:
 # `.replace(" ", "_")` -- cstyle.py:189, and it is on the `sz > 1` branch ONLY.
 def under_split(nm: String) -> List<&2, String>: String.split(nm, ' ')
 
-# ONE SELF-CALL, and the underscore goes in FRONT of every part after the first.
 def under_tail.go(parts: List<&2, String>, seen: Bool) -> String:
   match parts:
     case Nil{}: ""
@@ -463,14 +356,9 @@ def is_local(+a: S.Addr) -> Bool:
     case S.ALocal{}: True{}
     case _: False{}
 
-# `addrspace in (AddrSpace.LOCAL, AddrSpace.GLOBAL)` -- THE SAME SET TWICE IN
-# `_render_dtype` (ONCE FOR THE PREFIX, ONCE FOR THE `*`), SO IT IS ONE DEF READ
-# BY BOTH RATHER THAN TWO SPELLINGS THAT COULD DRIFT.
 def is_mem_addr(+a: S.Addr) -> Bool: Bool.or(is_local(a), is_global(a))
 
 # `prefix` -- cstyle.py:183-185. LOCAL contributes `smem_prefix` and only when
-# `smem_prefix_for_cast`; GLOBAL contributes `buffer_prefix`; ALU and REG
-# contribute nothing.
 def smem_prefix_for_cast(+dev: U32) -> Bool:
   match dev:
     case 4: False{}
@@ -576,15 +464,8 @@ def under_code(dev: U32, nm: String) -> String:
     case "u64": under_code_opencl(dev, "unsigned_long", "ulong")
     case _: rd_base_dev(dev, nm)
 
-# `rd_base_name` is computed once, and that is a measured change. `type_map.of(dev)` builds the device's
-# type map on every call -- a `Map` whose keys are Strings, so each insert hashes a string -- and this line
-# called `rd_base_name` THREE times, while `rd_body` below called `rd_name` in both arms of a `Bool.pick`,
-# i.e. SIX map builds to render ONE dtype. MEASURED with `bun --cpu-prof` on a 405-uop kernel: `render_dtype`
 def rd_base_name(+dev: U32, +d: S.Dt) -> String: rd_base_dev(dev, dt_name(d))
 
-# `Bool.pick` evaluates both arms, and that is measured. `Bool.pick` is a `match` in the prelude, but
-# the COMPILER turns it into a FUNCTION CALL, so its two arms are JS ARGUMENTS and both are built before
-# the call. MEASURED on the 642-uop wire: `rd_body_at` 100 calls, `rd_name_at` 200 calls --
 def rd_name_at(+dev: U32, +d: S.Dt, vect: Bool) -> String:
   match vect:
     case True{}: under_code(dev, dt_name(d))
@@ -592,17 +473,6 @@ def rd_name_at(+dev: U32, +d: S.Dt, vect: Bool) -> String:
 
 def rd_name(+dev: U32, +d: S.Dt, vect: Bool) -> String: rd_name_at(dev, d, vect)
 
-# `Bool.pick(-A, c, a, b)` ANSWERS `a` WHEN `c` IS TRUE -- so the UNDERSCORED
-# spelling is the `b` arm and the plain one is the `a` arm. This line had them the
-# other way round for one compile cycle, which underscored the four SCALAR
-# columns and left the two `sz > 1` columns alone: `rd BASE unsigned char` came
-# back `unsigned_char*|...|unsigned char4` where CPython says
-# `unsigned char*|...|unsigned_char4`. NO `float` ROW COULD SEE IT -- a name with
-# no space renders the same either way -- which is exactly why the gate carries a
-# `signed char`-shaped row, and it is the same trap `render.bend` hit on
-# `acall_tail` and that `bend2-constraints.md` rule 7 already records.
-# THE `sz > 1` TEST IS A BRANCH, NOT A `Bool.pick`. `Bool.pick`'s arms are eager (see `rd_name_at`),
-# so the old line built the vector spelling AND the scalar spelling for EVERY body. MEASURED: `rd_body_at`
 def rd_body_at(+dev: U32, +d: S.Dt, +sz: U32, vect: Bool) -> String:
   match vect:
     case True{}: rd_name_at(dev, d, True{}) ++ U32.show(sz)
@@ -614,9 +484,6 @@ def rd_body(+dev: U32, +d: S.Dt, +sz: U32) -> String:
 def rd_image(mutable: Bool) -> String:
   Bool.pick(String, mutable, "write_only image2d_t", "read_only image2d_t")
 
-# THE WHOLE DEF. Seven parameters because Python's has six plus a `self`, and
-# the `sz > 1` test lives in `rd_body` rather than here so the image arm can
-# return before any of it is computed.
 def is_index(op: O.Op) -> Bool:
   match op:
     case O.OpsINDEX{}: True{}
@@ -642,13 +509,9 @@ def is_alu_addr(+a: S.Addr) -> Bool:
     case S.Aalu{}: True{}
     case _: False{}
 
-# `idx.op is Ops.CAST and idx.src[0].op is Ops.CONST` -- the CONST-INDEX test,
-# and it is two arena reads.  IT GUARDS BOTH ALU SUB-BRANCHES, SO IT IS ONE DEF
-# RATHER THAN TWO SPELLINGS THAT COULD DRIFT.
 def idx_is_const_idx(+ar: O.Arena, +idx: U32) -> Bool:
   Bool.and(is_cast(O.Arena.op(ar, idx)), is_const(O.Arena.op(ar, O.Arena.src0(ar, idx))))
 
-# `'xyzwabcd'[val]`. THE LITERAL IS INLINED RATHER THAN NAMED FOR TWO MEASURED
 def swizzle_char.of(m: Maybe<&2, Char>) -> String:
   match m:
     case Some{c}: String.from_list([c])
@@ -661,8 +524,6 @@ def swizzle_val.of(+a: O.Arg) -> U32:
     case O.APy{O.CInt{i}}: H.lo32(i)
     case _: 0
 
-# `idx.src[0].val` -- the CONST under the CAST. `H.lo32` is exact on a value that
-# fits 32 bits, which a swizzle index always does.
 def swizzle_val(+ar: O.Arena, +idx: U32) -> U32: swizzle_val.of(O.Arena.arg(ar, O.Arena.src0(ar, idx)))
 
 def swizzle_letter(+ar: O.Arena, +idx: U32) -> String:
@@ -679,16 +540,6 @@ def is_add(op: O.Op) -> Bool:
     case _: False{}
 
 # THE NON-ALU ARM KEEPS THE INDEX'S OWN PARENTHESES. `cstyle.py:174` at the pin was
-# `f"({self[buf]}+{strip_parens(self[idx]) if idx.arg == Ops.ADD else self[idx]})"`, and the
-# strip is WRONG ON ASSOCIATION: `self[idx]` for an ADD is already `"(" ++ a ++ "+" ++ b ++ ")"`
-# from `cfo_bin`, so stripping it turns `(buf1+(a+b))` into `(buf1+a+b)`, which C parses as
-# `(buf1+a)+b` -- a different float sum. `tinygrad/renderer/cstyle.py:179` at HEAD is
-# `f"({self[buf]}+{self[idx]})"`, with the strip gone, and this def follows HEAD.
-#
-# THE CENSUS DRIVES BOTH SHAPES OF `idx.arg` AND BOTH TAKE THIS ARM: `ri_add_*` passes
-# `arg=(Ops.ADD, 0)` (a TUPLE, never equal to the enum) and `ri_lit_*` passes the bare
-# `Ops.ADD` (`upat.py:26`'s `UOp(Ops.PYLITERAL, arg=self.op[0])`). Both render
-# `(buf1+(a+b))` here and in CPython.
 def render_index.alu(+ar: O.Arena, +dev: U32, +bname: String, +iname: String, +idx: U32, bnumel: U32, lane: Bool) -> String:
   Bool.pick(String, lane, "(" ++ bname ++ ")[" ++ iname ++ "]",
     bname ++ Bool.pick(String, gep_uses_idx(dev, bnumel), const_idx_str(ar, idx), swizzle_letter(ar, idx)))
@@ -697,11 +548,6 @@ def render_index.alu2(ok: Bool, +ar: O.Arena, +dev: U32, +bname: String, +iname:
   Bool.pick(String, ok, render_index.alu(ar, dev, bname, iname, idx, bnumel, lane),
     "(" ++ bname ++ "+" ++ iname ++ ")")
 
-# THE WHOLE DEF. PYTHON TAKES `x, buf, idx` AND READS `x` FOR NOTHING AT ALL
-# -- IT IS IN THE SIGNATURE SO THE `base_rewrite` ARM CAN PASS `kwargs` -- AND
-# IT READS `buf` FOR ITS ADDRESS SPACE, ITS NAME AND ITS ELEMENT COUNT, ALL
-# THREE OF WHICH THE PORT TAKES AS PARAMETERS.  WHAT IS LEFT OF THE SIGNATURE
-# IS THE INDEX NODE ALONE, WHICH IS WHY THE THIRD PARAMETER IS `idx` AND NOT
 def render_index(+ar: O.Arena, +dev: U32, idx: U32, baddr: S.Addr, bname: String, iname: String, bnumel: U32, lane: Bool) -> String:
   render_index.alu2(is_alu_addr(baddr), ar, dev, bname, iname, idx, bnumel, lane)
 
@@ -721,26 +567,15 @@ def render_buffer(+dev: U32, +d: S.Dt, numel: U32, +a: S.Addr, name: String) -> 
 
 def cfo_unary(nm: String, +x: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [[nm, "("], x, [")"]])
 
-# `f"(1/{x})"` and `f"(-{x})"` are NEITHER of them the unary `f"{nm}({x})"` shape,
-# so they are their own defs rather than a "prefix" helper with an empty name.
-# `cfo_prefixed("", x)` would be `f"-{x}"` by accident and `cfo_prefixed("1/", x)`
-# would be `f"-1/({x})"` -- the unary template has the parens INSIDE, so neither
-# spelling of a prefix template reaches these two. MEASURED by the oracle:
 def cfo_recip(+x: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [["(1/"], x, [")"]])
 
-# `f"(-{x})"`, PARENTHESES INCLUDED. They are not decoration: `cfo_bin` joins pieces with NO
-# separator, so a bare `-` prefix under a SUB is `a` ++ `-` ++ `-b` = `a--b`, which C lexes as a
 # predecrement. `tinygrad/renderer/cstyle.py:149` at HEAD carries the parens; the pin had
-# `f"-{x}"`, which is the form that concatenates into `--`.
 def cfo_neg(+x: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [["(-"], x, [")"]])
 
 def cfo_bin(+a: List<&2, String>, sym: String, +b: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [["(", ], a, [sym], b, [")"]])
 
 def cfo_tern(+a: List<&2, String>, +b: List<&2, String>, +c: List<&2, String>) -> List<&2, String>: List.concat(&2, String, [["("], a, ["?"], b, [":"], c, [")"]])
 
-# A DROPPED ARM IS CPython's `code_for_op[x.op]` AND THAT RAISES.  BEND IS
-# TOTAL AND CANNOT RAISE, SO THE ANSWER HAS TO BE A STRING, AND `""` IS THE ONE
-# STRING THAT IS BOTH A SILENT WRONG ANSWER AND A SPELLING NO C COMPILER
 def cfo_unhandled(op: O.Op) -> List<&2, String>: [("UNHANDLED(Ops." ++ O.Ops.name.of(op) ++ ")")]
 
 # `xs` is the src-name list, `xs0`/`xs1`/`xs2` its three positional reads. `nd` is
@@ -753,9 +588,6 @@ def cfo_xs2(xs: List<&2, List<&2, String>>) -> List<&2, String>: xs_at(xs, 1n)
 
 def cfo_xs3(xs: List<&2, List<&2, String>>) -> List<&2, String>: xs_at(xs, 2n)
 
-# THE BASE TABLE. `Ops.WHERE` is the ternary and it is matched FIRST because the
-# op match is a single `match` and Python's dict has no arity to distinguish it.
-# the base table has no `Ops.FDIV` arm and that is correct, not an omission:
 # cstyle.py:142-150 is a dict literal of TWENTY-ONE keys and `FDIV` is not one of
 def code_for_base.of(op: O.Op, +xs: List<&2, List<&2, String>>) -> List<&2, String>:
   match op:
@@ -782,14 +614,6 @@ def code_for_base.of(op: O.Op, +xs: List<&2, List<&2, String>>) -> List<&2, Stri
     case O.OpsCMPEQ{}: cfo_bin(cfo_xs1(xs), "==", cfo_xs2(xs))
     case _: cfo_unhandled(op)
 
-# the per-device alu overrides. Six ops on CUDA, five on hip, one on Metal, two
-# on Clang, and the FIVE THAT ARE DROPPED. `is_half` is the `dtype in (half,
-# bfloat16)` test, and it is a `Bool` PARAMETER rather than a dtype so the
-# override tables do not each re-derive it.
-#
-# WHY SIX OF THE ARMS ABOVE ARE SPECIAL, AND IT IS NOT ABOUT THE ALU:
-# "C promotes uchar and ushort to int, WGSL holds them in u32 and PTX holds
-# uchar in u16, so the ops that wrap compute in uint and narrow after"
 # -- cstyle.py:85, upstream's comment ON `pm_narrow_uint`. THE THREE
 
 def is_half(+d: S.Dt) -> Bool:
@@ -797,7 +621,6 @@ def is_half(+d: S.Dt) -> Bool:
 
 def is_f64(+d: S.Dt) -> Bool: O.eq_dt(d, S.double())
 
-# THERE IS NO `is_f32`, and the absence is load-bearing rather than an omission:
 # Clang's suffix rule is `f` UNLESS f64 (cstyle.py:288-289) and HIP's `_ocml` map
 def ocml_or(+base: String, suf: String, f64: Bool) -> String:
   Bool.pick(String, f64, base, base ++ suf)
@@ -813,14 +636,12 @@ def code_for_clang.of(op: O.Op, +xs: List<&2, List<&2, String>>, +d: S.Dt) -> Li
     case O.OpsRECIP{}: cfo_unhandled(op)
     case _: code_for_base.of(op, xs)
 
-# METAL: `SIN` is the ONLY override and it is `precise::sin` for every dtype
 # (cstyle.py:376).
 def code_for_metal.of(op: O.Op, +xs: List<&2, List<&2, String>>, +d: S.Dt) -> List<&2, String>:
   match op:
     case O.OpsSIN{}: cfo_unary("precise::sin", cfo_xs1(xs))
     case _: code_for_base.of(op, xs)
 
-# CUDA: `htrunc`/`hsin`/`hlog2`/`hexp2`/`hsqrt`/`hrcp` for half and bfloat16, and
 # the PLAIN form otherwise (cstyle.py:432-438). Six ops, one `Bool`.
 def cuda_pick.go(b: Bool, hnm: String, nm: String, +x: List<&2, String>) -> List<&2, String>:
   match b:
@@ -830,10 +651,7 @@ def cuda_pick.go(b: Bool, hnm: String, nm: String, +x: List<&2, String>) -> List
 def cuda_pick(half: Bool, hnm: String, nm: String, +x: List<&2, String>) -> List<&2, String>:
   cuda_pick.go(half, hnm, nm, x)
 
-# HIP: `_ocml(op)` is `f"__ocml_{op}_f{ {half:16, double:64}.get(dtype, 32)}({x})"`
 # (cstyle.py:493) -- the WIDTH, not a dtype name, and 32 is the default for
-# everything else including f32. So the map is a two-entry lookup with a 32
-# fallback and the `f` is always there.
 def ocml_bits(+d: S.Dt) -> U32:
   Bool.pick(U32, O.eq_dt(d, S.half()), 16, Bool.pick(U32, is_f64(d), 64, 32))
 
@@ -866,9 +684,6 @@ def code_for_cuda.of(op: O.Op, +xs: List<&2, List<&2, String>>, +d: S.Dt) -> Lis
     case O.OpsRECIP{}: cuda_rcp(is_half(d), cfo_xs1(xs))
     case _: code_for_base.of(op, xs)
 
-# THE DISPATCH. Five devices and the base, and OpenCL and QCOM ARE THE BASE --
-# NEITHER OVERRIDES A SINGLE ALU OP, AND THE GATE's `cfo` ROWS ARE
-# WHAT SAYS SO RATHER THAN A COMMENT.
 def code_for_op.of(+dev: U32, op: O.Op, xs: List<&2, List<&2, String>>, +d: S.Dt) -> List<&2, String>:
   match dev:
     case 1: code_for_clang.of(op, xs, d)
@@ -910,8 +725,6 @@ def wmma_in.of(+a: O.Arg) -> String:
     case O.AWmma{dims, dt, threads, tc}: dt_name(dt)
     case _: ""
 
-# `f"WMMA_{dims}_{in}_{out}".replace(" ", "_")` -- the replace is UNCONDITIONAL,
-# unlike `_render_dtype`'s.
 def wmma_name_of(dims: String, din: String, dout: String) -> String:
   under("WMMA_" ++ dims ++ "_" ++ din ++ "_" ++ dout)
 
@@ -964,7 +777,6 @@ def KUArg.is_const(a: KUArg) -> Bool:
     case KAConst{v}: True{}
     case _: False{}
 
-# A BOOL CONST IS AN INT CONST. The `boolean()` arm of `ku_const_cast_int` was ALREADY WRITTEN
 # (`"0"`/`"1"`, which is cstyle.py:31's `lambda ctx,c: "1" if c.val else "0"`), but nothing could reach
 def ku_const_int(c: O.Const) -> Maybe<&1, H.I64>:
   match c:
@@ -1023,8 +835,6 @@ def KUArg.index_off(a: KUArg) -> U32:
     case _: 0
 
 # `idx.arg == Ops.ADD` (cstyle.py:174) -- the INDEX's OWN arg is the `Ops` enum
-# `Ops.ADD`, and that is the ONLY test that decides whether the index's parens
-# are stripped. It is `AOpLit{OpsADD{}}` in the port's arena spelling.
 def KUArg.index_is_add(a: KUArg) -> Bool:
   match a:
     case KAIndex{off, is_add}: is_add
@@ -1083,8 +893,6 @@ def ku_pfx(ix: U32) -> String:
     case _: "alu"
 
 # `axis_letters` -- tinygrad/uop/ops.py:50:
-#   {AxisType.DEVICE: "d", AxisType.GLOBAL: "g", AxisType.LOCAL: "l",
-#    AxisType.WARP: "w", AxisType.WEAK: "L", AxisType.UPCAST: "u", ...}
 def range_str.go(+ids: List<&2, U32>, +acc: String) -> String:
   match ids:
     case Nil{}: acc
@@ -1098,17 +906,8 @@ def range_str(+ids: List<&2, U32>) -> String:
 def rtp(+r: Rows, +i: U32) -> List<&2, String>:
   Rows.get(r, U32.sub(U32.sub(Rows.n(r), 1), i))
 
-# `String.join(xs, "")` AND `String.concat(xs)` ARE THE SAME STRING, AND `String.concat` IS THE
-# CHEAPER ONE: `String.join.go` DOES `String.append(h, String.append(sep, ...))` -- AN EXTRA APPEND
-# PER PIECE -- WHILE `String.concat` DOES `String.append(h, String.concat(t))` (MEASURED, THE
-# PRELUDE). MEASURED, THE TWO AGREE ON THE EMPTY LIST, ON ONE PIECE AND ON EMPTY PIECES.
 def rt(+r: Rows, +i: U32) -> String: String.concat(rtp(r, i))
 
-# stripping the outer parentheses of pieces costs no characters. `cfo_bin` emits `(` and `)` as their
-# OWN pieces, so a source with the parent's op is `["(", ...inner..., ")"]` and the strip is dropping those
-# two pieces -- the same answer as `H.strip_parens` on the joined string, without joining it (§95.1).
-# a 16-way blocked view, because `List.get` is o(INDEX) and this list is indexed 1,915 times per
-# RENDER. `ku_at` was 292,722 of the 805,127 list steps a 405-uop render took (MEASURED, `PARITY.md` §76).
 def chunk_close(+cur: List<&2, KU>, +done: List<&2, List<&2, KU>>) -> List<&2, List<&2, KU>>:
   match cur:
     case Nil{}: done
@@ -1143,20 +942,6 @@ def ku_op_at(+kus: List<&2, List<&2, KU>>, i: U32) -> O.Op: ku_op_at.go(ku_at(ku
   match m:
     case Some{k}: KUArg.is_const(KU.arg(k))
     case None{}: False{}
-# - and the op equality is a match on the two tags, not a comparison of two numbers. measured
-# (`PARITY.md` §138): `O.eq_op` IS `U32.is_eq(Ops.value(x), Ops.value(y))`, - AND `Ops.value`
-# compiles to a 76-arm `===` chain on the tag (the generated code is `if (_op_0.$ ===
-# "OpsSPECIAL") ... else if (_op_0.$ === "OpsBUFFER")`), - SO `O.eq_op` WAS ~152 STRING
-# comparisons. measured on the 782-uop wire: 30,640 `Ops.value` calls and 15,320 `O.eq_op` calls a
-# render (~40 and ~20 a uop), - and every single `Ops.value` call came from `O.eq_op` (30,640 =
-# 2 x 15,320). - and the profile puts them at `uop_ops_Ops_value` 0.293 ms and `uop_ops_eq_op`
-# 0.193 ms A TURN -- A THIRD OF THE PORT's 1.412 ms.
-#
-# - and the port already spells variant equality this way (`ops.bend`'s own `eq_opt_u32`,
-# `eq_opt_str`, `eq_optbool` and `eq_optarg` all use `match x y:` with one arm per variant) -- - and
-# a match on two scrutinees compiles to nested tag comparisons (measured in the generated code:
-# `if (_x_0.$ === "OpsA") { if (_y_0.$ === "OpsA") ... }`), - SO THE AVERAGE COST IS TWO
-# COMPARISONS INSTEAD OF 152.
 def is_and(op: O.Op) -> Bool:
   match op:
     case O.OpsAND{}: True{}
@@ -1383,8 +1168,6 @@ def ku_render_index.global(dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: R
     ku_src_pieces(KUArg.index_is_add(KU.arg(k)), ps), [")"]])
 
 # the text of one uop -- the port of `base_rewrite` (cstyle.py:11-77), for the
-# ops the CPU lane needs. the order is upstream's order, and the order is the
-# RULE: the CONST arms come BEFORE the generic CAST arm.
 
 def ku_text_if(dev: U32, k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> String:
   "if (" ++ rt(r, KU.src0(k)) ++ ") {"
@@ -1397,8 +1180,6 @@ def ku_text_buffer(dev: U32, i: U32, +k: KU, +r: Rows) -> String:
   render_buffer(dev, KU.dtype(k), KU.numel(k), KU.addr(k), rt(r, i))
 
 # `f"__{_wmma_name(x)}({ctx[x.src[0]]}, {ctx[x.src[1]]}, {ctx[x.src[2]]})"` -- cstyle.py:63.
-# cstyle.py:63 -- the CALL is `__{_wmma_name(x)}({s0}, {s1}, {s2})`, and the name is the
-# ALREADY-PORTED `wmma_name_of(dims, din, dout)` (:1194) fed from the KU's own arg.
 def ku_wmma_name(+k: KU) -> String:
   wmma_name_of(wmma_dims(KUArg.wmma_dims(KU.arg(k))), dt_name(KUArg.wmma_dt_in(KU.arg(k))),
     dt_name(KU.dtype(k)))
@@ -1407,9 +1188,6 @@ def ku_text_wmma(dev: U32, +k: KU, +r: Rows) -> String:
   "__" ++ ku_wmma_name(k) ++ "(" ++ rt(r, KU.src0(k)) ++ ", " ++ rt(r, KU.src1(k)) ++ ", " ++ rt(r, KU.src2(k)) ++ ")"
 
 # THE ALU ARM -- cstyle.py:64-65:
-#   `ctx.code_for_op[x.op](*([strip_parens(ctx[v]) if v.op == x.op and x.op in {ADD, MUL, XOR, OR, AND} else ctx[v] for v in x.src]), x.dtype)`
-# the strip is the same-op test and it is not cosmetic: it is what makes
-# `((x)+(y))` AND `((x)+(y)+(z))` COMPOSE.
 def ku_strips(+op: O.Op) -> Bool:
   Bool.or(Bool.or(is_add(op), is_mul(op)),
     Bool.or(is_xor(op), Bool.or(is_or(op), is_and(op))))
@@ -1443,9 +1221,6 @@ def St.name(s: St) -> String:
 def St.of(+r: Rows, +kernel: List<&2, String>, +bufs: List<&2, BArg>,
           +c: List<&2, U32>, depth: U32, name: String) -> St: St{r, kernel, bufs, c, depth, name}
 
-# `r` GROWS BY ONE ENTRY PER UOP, INCLUDING THE SKIPPED ONES, BECAUSE `r` IS
-# INDEXED BY THE UOP's POSITION AND THE POSITIONS OF THE LATER UOPS MUST NOT
-# MOVE.
 def st_put.r(+ps: List<&2, String>, n: U32, mode: Nat, +st: St) -> St:
   match mode:
     case 0n:
@@ -1478,11 +1253,6 @@ def st_set.p(+st: St, i: U32, +ps: List<&2, String>) -> St:
   st_set.r(ps, Rows.bi(r, d), Rows.off(r, d), st)
 def st_set(+st: St, i: U32, x: String) -> St: st_set.p(st, i, [x])
 
-# - and the kernel's lines are prepended, and reversed once at the read. measured
-# (`PARITY.md` §137): `List.append(xs, ys)` IN BEND COPIES `xs`, SO `List.append(acc, [x])` IS O(n)
-# and `List.append([x], acc)` is o(1). - and `st_kernel` was the o(n) form, and it is called once
-# per emitted line. measured, the census of the `List.append` entry calls (the recursion excluded):
-# `st_kernel` 407 CALLS COPYING 82,039 ELEMENTS (MAX 404), `chunk_close` 49/1,176, `List_concat`
 def st_kernel(+st: St, x: String) -> St:
   St.of(St.r(st), List.append(&2, String, [x], St.kernel(st)), St.bufs(st), St.c(st), St.depth(st), St.name(st))
 
@@ -1490,29 +1260,6 @@ def st_bufs(+st: St, x: BArg) -> St:
   St.of(St.r(st), St.kernel(st), List.append(&2, BArg, St.bufs(st), [x]), St.c(st), St.depth(st), St.name(st))
 
 # "NOTE: this relies on bufs dict preserving order" -- cstyle.py:275,
-# upstream's comment ON THE `bufs` HAND-BACK, AND IT IS A GOTCHA ABOUT
-# PYTHON'S DICT THAT THE PORT DOES NOT HAVE AND MUST NOT INHERIT BLINDLY.
-#
-# UPSTREAM'S `bufs` IS A `dict[UOp, tuple[str, tuple[UOp, bool]]]` AND
-# `_render` RETURNS `list(bufs.values())` -- AND THE ORDER OF THAT LIST IS
-# THE ORDER THE KERNEL'S ARGUMENTS ARE DECLARED IN. PYTHON 3.7+ DICTS
-# PRESERVE INSERTION ORDER, SO THE ORDER IS THE ORDER THE `Ops.PARAM` NODES
-# APPEAR IN THE WALK, AND THE WALK IS TOPOLOGICAL. UPSTREAM'S NOTE IS
-# SAYING: THIS ORDER IS NOT AN ACCIDENT AND NOT A SORT -- IT IS THE
-# INSERTION ORDER, AND THE EMITTED FUNCTION SIGNATURE DEPENDS ON IT.
-#
-# THE PORT'S `st_bufs` APPENDS, SO IT HAS THE SAME PROPERTY AND IT HAS IT
-# FOR THE SAME REASON: `List.append` PUTS THE NEW `BArg` AT THE END, SO THE
-# PORT'S `St.bufs` IS IN THE ORDER THE PARAMS WERE SEEN. THE PORT SAYS SO
-# HERE BECAUSE THE PROPERTY IS INVISIBLE IN A SINGLE-BUFFER KERNEL AND A
-# REVERSED ORDER WOULD STILL COMPILE.
-#
-# AND THE PORT'S ORDER IS NOT QUITE UPSTREAM'S, WHICH IS STATED RATHER THAN
-# PAPERED OVER: UPSTREAM'S LIST IS IN WALK ORDER, AND THE PORT'S WALK IS
-# ALSO TOPOLOGICAL, BUT THE PORT'S `_render` VISITS A `Params` ARM THROUGH
-# `_render.go`'s CHUNKED WALK, AND THE PARAM ARM IS REACHED IN WALK ORDER --
-# SO THE TWO AGREE, AND THE ROW THAT WOULD SEE IT IS THE KERNEL SIGNATURE
-# ROW, WHICH IS A STRING AND NOT A COUNT.
 
 def st_c(+st: St, +ix: U32) -> St:
   St.of(St.r(st), St.kernel(st), St.bufs(st),
@@ -1526,22 +1273,12 @@ def st_name(+st: St, nm: String) -> St:
   St.of(St.r(st), St.kernel(st), St.bufs(st), St.c(st), St.depth(st), nm)
 
 # THE INDENT: `"  "*depth` (cstyle.py:260).
-#
-# `++` IS `String.append`, AND THE COMPILER MAKES IT `($0 + $1)` -- A NATIVE CONCAT WITH NO
-# `List.Cons` ALLOCATION AND NO CALL (MEASURED, `bend2/comp.ts:213`: `"String.append": { JS:
-# "($0 + $1)" }`). `(acc ++ "  ")` BUILDS A TWO-CELL LIST AND RECURSES THROUGH IT.
 def ku_indent.go(depth: Nat, acc: String) -> String:
   match depth:
     case 0n: acc
     case 1n+p: ku_indent.go(p, acc ++ "  ")
 
 # THE CHILD COUNT -- cstyle.py:212:
-#
-# THE DEPTH IS MATCHED AGAINST LITERALS, AND EACH ARM RETURNS ITS OWN STRING CONSTANT -- SO THE
-# COMMON DEPTHS COST NO ALLOCATION AND NO LOOP. MEASURED: THE DEPTHS ARE 1..5 (81/44/50/145/87 A
-# TURN) AND THE INDENT WAS 18% OF `String.concat`'s 9,967 CALLS A TURN AND 0.22 ms OF THE RENDER.
-#
-# THE FALLBACK IS THE OLD SHAPE, SO A DEPTH PAST THE TABLE IS STILL `"  "*depth`.
 def ku_indent(depth: U32) -> String:
   match depth:
     case 0: ""
@@ -1637,8 +1374,6 @@ def axis_letter(a: O.AxisType) -> String:
     case _: "L"
 
 # `range_str(u)` -- tinygrad/uop/ops.py:97-99:
-#   `'_'.join([str(x) if x >= 0 else "m"+str(-x) for x in u.axis_id])`
-# `axis_id` IS `u.arg[1:]` (ops.py:486), so it is the RANGE's ids.
 def ku_range_name(+arg: KUArg) -> String:
   axis_letter(KUArg.range_axis(arg)) ++ "idx" ++ range_str(KUArg.range_ids(arg))
 
@@ -1674,9 +1409,6 @@ def ku_is_decl(+k: KU) -> Bool:
 def _render.plain(dev: U32, i: U32, +k: KU, kus: List<&2, List<&2, KU>>,
                   +st: St, +l: List<&2, String>, nm: String, ix: U32) -> St:
   +st0 = _render.pop(st, k)
-  # the semicolon is the whole difference, so it is chosen as a string (two literals,
-  # free) and the line is assembled ONCE.  THE PREVIOUS SPELLING BUILT TWO
-  # `st_kernel` CALLS AND DISCARDED ONE.
   +st1 = st_kernel(st0, ku_indent(St.depth(st0)) ++ String.concat(l) ++ Bool.pick(String, is_cast(KU.op(k)), ";", ""))
   +st2 = st_c(st1, ix)
   _render.push(st2, k)
@@ -1689,9 +1421,6 @@ def ku_text_alu(dev: U32, +op: O.Op, +k: KU, +kus: List<&2, List<&2, KU>>, +r: R
 def ku_inline2b2(+op: O.Op, +k: KU) -> Bool:
   Bool.or(ku_inline2b2a(op, k), ku_inline2b2b(op, k))
 
-# `numel > 1` is applied here, not only at emit time, and the bytes are unchanged because the list has
-# ONE CONSUMER. `_render_defines.go` asks `U32.is_gt(DtN.n(h), 1)` and emits nothing for the rest, so a
-# pair with `n == 1` was collected, deduped and scanned to produce nothing. MEASURED (`PARITY.md` §117): the
 def uops_to_dtypes.one(+k: KU, +acc: List<&2, DtN>) -> List<&2, DtN>:
   Bool.pick(List<&2, DtN>,
     Bool.and(Bool.and(is_alu_addr(KU.addr(k)), Bool.not(O.eq_dt(KU.dtype(k), S.void()))),
@@ -1711,8 +1440,6 @@ def BArg.image(b: BArg) -> Bool:
   match b:
     case BArg{name, dtype, addr, mutable, volatile_, image}: image
 
-# `uops_to_dtypes(uops)` and the four `any(...)` scans in the six `render_kernel`
-# overrides, each reduced to the Bool it is tested for. `nonfinite` is the CAST
 # of a non-finite CONST (cstyle.py:559) and `special` is `any(Ops.SPECIAL)`
 def barrier.of(+dev: U32) -> String:
   match dev:
@@ -1724,62 +1451,18 @@ def barrier.of(+dev: U32) -> String:
     case _: ""
 
 # `float4` -- cstyle.py:136, :276, :329, :369, :429, :538. THE BASE IS `None`,
-# AND `""` IS NOT `None`: the `Ops.STACK` rule (cstyle.py:55-56) does
-# `self.float4.replace('float4', render_type(x))`, so `None` there is an
-# `AttributeError` and `""` would emit a bare `float4{...}` with no constructor.
-# THE ANSWER IS THE STRING `"None"`, and that is `dsl.bend`'s standing rule for an
-# ABSENT value rather than a refusal -- `_variant_suffix` answers a suffix or `None`,
-# and `dsl.bend:1553-1555` records that "an empty string is NOT the same answer, so the
-# port prints `None`". CPython prints `None` too (`str(None)`), so this row now AGREES
-# instead of being a declared divergence.
-#
-# what it still does not buy: the stack arm is not ported, so nothing reads it yet, and
-# `"None"` is still a string rather than an absence -- `.replace` on it is a no-op where
-# CPython raises `AttributeError`. That gap is named rather than papered over with a
-# `has_float4` Bool that nothing reads.
-#   TODO(p3) cstyle.py:55-56  `base_rewrite`'s `Ops.STACK` arm. It needs
 def render_dtype(+dev: U32, +d: S.Dt, sz: U32, +a: S.Addr, mutable: Bool, override_ptr: Bool, img: Bool) -> String:
   Bool.pick(String, img, rd_image(mutable),
     rd_prefix(dev, a) ++ rd_body(dev, d, sz) ++ rd_suffix(a, override_ptr))
 
 # `render_dtype(dt, mutable=True)` -- cstyle.py:203, marked `# LEGACY`. It is
-# `_render_dtype(dt, 1, AddrSpace.REG)`, so the REG address space is the load-
-# bearing argument: it is what makes the answer carry no `*` and no prefix, and
-# `render_cast`'s `({render_type(u)})({val})` depends on that.
 def render_dtype_legacy(+dev: U32, +d: S.Dt) -> String:
   render_dtype(dev, d, 1, S.AReg{}, True{}, False{}, False{})
 
-# `render_type` / `render_ptr` / `render_access` / `render_cast` -- cstyle.py:
-# 192-200.  Four defs, and together they are the pointer/cast vocabulary every
-# load and store is written in.
-#
-#     def render_type(self, u): return self._render_dtype(u.dtype, u.max_numel(), u.addrspace,
-#         shape=u._shape, override_ptr=u.op is Ops.INDEX and u.addrspace is AddrSpace.REG)
-#     def render_ptr(self, u):
-#
-# `render_type` IS THE ONE THAT NEEDS THE FOLD (dtype, addrspace, shape, op) AND
-# SO IT IS WHERE WALL (a) BITES; IT IS PORTED WITH THOSE AS PARAMETERS, WHICH IS
-# THE SAME ARGUMENT AS `_render_dtype` AND FOR THE SAME REASON.  THE PYTHON
-# SIGNATURE TAKES A `u` AND THE VALUES PYTHON READS OFF IT ARE EXACTLY THESE
-# FOUR, SO THE PORT's SIGNATURE IS THE SAME SET OF FACTS WITH THE READ MOVED TO
-# THE CALLER -- WHICH IS WHERE THE FOLD LIVES.
-#
-# `override_ptr=u.op is Ops.INDEX and u.addrspace is AddrSpace.REG` IS THE ONE TO
-# WATCH: A REG-SPACE INDEX IS A VECTOR REGISTER AND RENDERS AS A POINTER, SO
-# `render_type` OF A REG INDEX IS `float4*` AND NOT `float4`.  THAT IS MEASURED
 
 def render_type(+dev: U32, +d: S.Dt, +numel: U32, +a: S.Addr, op: O.Op, img: Bool) -> String:
   render_dtype(dev, d, numel, a, True{}, Bool.and(is_index(op), is_reg(a)), img)
 
-# `render_ptr`. The `dtype != u.src[0].dtype` half is a DTYPE COMPARISON between
-# the access and its buffer, and it is the half that decides whether a load goes
-# through a cast pointer: a `float4` read of a `float` buffer is
-# `((float4*)(buf))` and a `float` read of the same buffer is `buf`. `vec` is the
-# `max_numel() > 1` half and `diff` the dtype half, kept apart so the gate can
-# pin each: `ptr stack4` is the `vec` arm and `ptr bitcast` the `diff` arm.
-#
-# UPSTREAM'S ONE-LINE FRAMING OF THE SAME THING -- "the address of an access,
-# vector-cast if the access reads/writes more lanes than the pointer's scalar
 # type" (cstyle.py:206) -- IS WORTH THE PORT'S ATTENTION BECAUSE IT SAYS
 def render_ptr(+dev: U32, +d: S.Dt, +numel: U32, +a: S.Addr, sdt: S.Dt, +name: String, op: O.Op, img: Bool) -> String:
   Bool.pick(String, Bool.or(U32.is_gt(numel, 1), Bool.not(O.eq_dt(d, sdt))),
@@ -1802,25 +1485,9 @@ def wmma_name(+a: O.Arg, dout: S.Dt) -> String:
 # `uops_to_dtypes` -- cstyle.py:112-113.
 
 def ku_const_val(+kus: List<&2, List<&2, KU>>, i: U32) -> U32: ku_const_val.go(ku_const_int_at(kus, i))  # =========================================================================== # THE CONST-OF-A-CONST CAST -- cstyle.py:25-37. THE ARMS, IN ORDER:
-#   1. a FLOAT dtype and a NON-FINITE value -> `(INFINITY)` / `(NAN)` / `(-INFINITY)`
-#   2. f32 -> `{val}f`
-#   3. i64 -> `{val}l`
-#   4. u64 -> `{truncate}ul`
-#   5. u32 -> `{truncate}u`
-#   6. bool -> `1` / `0`
-#   7. fp8/bf16/f16 -> `({render_cast(x, "{val}f")})`
-#   8. u8/u16 -> `({render_cast(x, "{val}u")})`
-#   9. i8/i16 -> `({render_cast(x, "{val}")})`
-#  10. EVERYTHING ELSE -> `{val}`
-# ARM 1 IS A `None` FOR A FINITE FLOAT, so arm 2 takes it, and arm 10 takes
-# every INTEGER: THAT is why the port's `i32` const renders as `56` AND NOT
 def ku_cast_wrapped(dev: U32, d: S.Dt, v: String) -> String:
   "(" ++ render_cast(dev, d, 1, S.Aalu{}, O.OpsCAST{}, False{}, v) ++ ")"
 
-# the CAST is computed once too, and for the same reason as the decimal above. `ku_cast_wrapped` is in
-# FOUR arms of the chain below and `Bool.pick` evaluates every arm, so the port was rendering the same cast
-# four times per integer constant and using one -- and a cast render is a `render_cast` -> `render_dtype`,
-# i.e. a whole dtype render each time. MEASURED in `PARITY.md` §34.
 def dtw(+d: S.Dt) -> Nat:
   Bool.pick(Nat, O.eq_dt(d, S.int64()), 0n,
     Bool.pick(Nat, O.eq_dt(d, S.uint64()), 1n,
@@ -1837,11 +1504,8 @@ def ku_ccw.at(ix: Nat, +s: String, +d: S.Dt, +dev: U32, +i: H.I64) -> String:
     case 1n: H.i64_udec(i) ++ "ul"
     case 2n: U32.show(H.lo32(i)) ++ "u"
     # `"1" if c.val else "0"` (cstyle.py:29) is a test of ZERO, not of the SIGN: the port asked
-    # `i64_is_neg`, which answers "0" only for a negative constant, so a bool constant `False` rendered
-    # `1`. MEASURED against the oracle (`PARITY.md` §116): every `exp` kernel diverged on `==1` vs `==0`.
     case 3n: Bool.pick(String, H.i64_is_zero(i), "0", "1")
     # `f"({ctx.render_cast(x, f'{c.val}u')})"` (cstyle.py:33, the uint8/uint16 arm): the SUFFIX is part of
-    # the text, so `(unsigned char)(127)` is wrong where upstream says `(unsigned char)(127u)`.
     case 4n: ku_cast_wrapped(dev, d, s ++ "u")
     case 5n: ku_cast_wrapped(dev, d, s ++ "u")
     case 8n: s
@@ -1854,9 +1518,6 @@ def ku_const_cast_int_at(+s: String, +dt: S.Dt, +dev: U32, k: KU, +i: H.I64) -> 
   match dt:
     case d: ku_const_cast_int_w(s, d, dev, i)
 
-# the decimal is computed once and passed in, and that is a measured change. `Bool.pick` is strict here,
-# so every arm of the chain below is EVALUATED and one is chosen: this def used to call `H.i64_dec(i)` SEVEN
-# times per integer constant, six of whose results were discarded. MEASURED on the shipped path
 def ku_const_cast_int(+dt: S.Dt, +dev: U32, k: KU, +i: H.I64) -> String:
   ku_const_cast_int_at(H.i64_dec(i), dt, dev, k, i)
 
@@ -1951,11 +1612,6 @@ def ku_text_range(dev: U32, +i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: R
   Bool.pick(String, O.eq_dt(KU.dtype(k), S.void()), "for (;;) {",
     "for (" ++ render_dtype(dev, KU.dtype(k), 1, S.Aalu{}, True{}, False{}, False{}) ++ " " ++ rt(r, i) ++ " = 0; " ++ rt(r, i) ++ " < " ++ rt(r, KU.src0(k)) ++ "; " ++ rt(r, i) ++ "++) {")
 
-# this was a duplicate of `ku_const_cast`, and `Bool.pick` being strict made it pay twice. The two defs
-# held the SAME conditional -- `Bool.pick(ku_is_const_at(src0), const-path, generic-path)` -- and the CAST arm
-# of `ku_text_go` called the outer one, which called the inner one, so a CAST line evaluated
-# `ku_is_const_at` twice and BOTH arms twice: `ku_const_cast2` and `ku_cast_generic` each ran twice and one of
-# each was thrown away. MEASURED in `PARITY.md` §38. One call, byte-identical.
 def ku_text_cast(+dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
   ku_const_cast(dev, k, kus, r)
 
@@ -1974,8 +1630,6 @@ def bitcast_head(+dev: U32, +d: S.Dt) -> String:
     case 5: "tg_bitcast<" ++ render_dtype_legacy(dev, d) ++ ">"
     case _: "__builtin_bit_cast(" ++ render_dtype_legacy(dev, d)
 
-# the base's second rule is the only one whose TWO arguments are comma-separated and whose type
-# comes from `render_type` rather than `_render_dtype`; the three device rules are `head + "((S)(v))"`.
 def bitcast_named(+dev: U32, +d: S.Dt, +sd: S.Dt, +s: String) -> String:
   match dev:
     case 0: bitcast_head(dev, d) ++ ", (" ++ render_dtype_legacy(dev, sd) ++ ")(" ++ s ++ "))"
@@ -1984,9 +1638,6 @@ def bitcast_named(+dev: U32, +d: S.Dt, +sd: S.Dt, +s: String) -> String:
     case _: bitcast_head(dev, d) ++ "((" ++ render_dtype_legacy(dev, sd) ++ ")(" ++ s ++ "))"
 
 # TWO PARENS, NOT THREE. upstream cstyle.py:42-43 is `f"(({_render_dtype(x.dtype, addrspace=x.addrspace)})({ctx[x.src[0]]}))"`
-# and `_render_dtype` returns a bare spelling like `unsigned long*` (cstyle.py:191-202 adds only a prefix and a
-# `*`), so the cast text is `((unsigned long*)(args_24))`. MEASURED: the port carried a third `(` here and it was
-# INVISIBLE until the packed-args ABI made a GLOBAL BITCAST appear in every kernel (PARITY.md §116).
 def bitcast_text(+dev: U32, +a: S.Addr, +d: S.Dt, +sd: S.Dt, +s: String) -> String:
   match a:
     case S.AGlobal{}: "((" ++ render_dtype(dev, d, 1, a, False{}, False{}, False{}) ++ ")(" ++ s ++ "))"
@@ -2001,7 +1652,6 @@ def ku_text_bitcast(+dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -
   [bitcast_text(dev, KU.addr(k), KU.dtype(k), ku_dt_at(kus, KU.src0(k)), String.concat(rtp(r, KU.src0(k))))]
 
 # `f"({ctx.render_access(bidx)})"` (cstyle.py:57) AND
-# `f"({ctx[gate]}?{ctx.render_access(bidx)}:{ctx[var]})"` (cstyle.py:58-59).
 def ku_ptr.go(m: Maybe<&2, KU>, dev: U32, +ai: U32, +b: KU, kus: List<&2, List<&2, KU>>, +r: Rows) -> String:
   match m:
     case Some{s}:
@@ -2037,9 +1687,6 @@ def ku_stack_srcs(+k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, St
   ku_stack_srcs.go(KU.srcs(k), kus, r, Nil{})
 
 # cstyle.py:52-54 -- `f"{ctx.float4.replace('float4', ctx.render_type(x))}"`. THE REPLACE IS
-# the whole point and it was missing: the device's maker is spelled with the literal
-# `float4`, and the STACK's OWN type replaces it, so a two-lane STACK is `float2(...)` and
-# NOT `float4(...)`. MEASURED: without it the port's WMMA call read
 def float4_with(+dev: U32, +t: String) -> String:
   match dev:
     case 1: "(" ++ t ++ ")"
@@ -2047,34 +1694,12 @@ def float4_with(+dev: U32, +t: String) -> String:
     case 4: "make_" ++ t
     case 5: "make_" ++ t
     case 3: t
-    # `float4.of`'s own `_` answer, NOT a second copy of the literal: the census gate's
-    # M4 plant anchors on `case _: "None"` and a second copy makes that anchor ambiguous,
-    # which is how this line was found. The anchor is a WITNESS and duplicating it blinds it.
     case _: float4.of(dev)
 
 def ku_text_stack(+dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> String:
   float4_with(dev, render_type(dev, KU.dtype(k), KU.numel(k), KU.addr(k), KU.op(k), False{})) ++ float4_open(dev) ++ String.join(ku_stack_srcs(k, kus, r), ",") ++ float4_close(dev)
 
 # A BARE CONST -- `UPat.cvar("c").cast()` WITH NO DTYPE CHANGE, cstyle.py:33's last const
-# arm: `{c.val}`. `ku_text.go` had no CONST arm, so a bare CONST fell through to the ALU
-# path and printed NOTHING. MEASURED: the RESHAPE's modulus divisor is a bare CONST whose
-# value is right (20/12/15) and whose row was empty, so the C read `...%` with no divisor.
-# A FLOAT CONST'S TEXT, AND IT IS SPELLED HERE BECAUSE THE PORT RENDERS THE CONST ITSELF.
-# Upstream never renders a bare float const: `pm_cast_const` wraps every one in a CAST and
-# cstyle's own rules spell the CAST -- `ops.py`-side `cstyle.py:25-28` answers
-# `(render_cast(x, nan_or_infinity))` for a NON-FINITE value and `:29` answers `{v}f` for a
-# FINITE one. So:
-#
-#   finite     1.0f                     (Python's `f"{c.val}f"`, and `H.f32_show` is its repr)
-#   -inf       ((float)(-__builtin_inff()))
-#   +inf       ((float)(__builtin_inff()))
-#   nan        ((float)(__builtin_nanf("")))
-#
-# `__builtin_inff()` is THIS LANE's `infinity` (`ClangRenderer.infinity`, `cstyle.py:294`),
-# which is why no `#define INFINITY` prelude is needed here: that prelude (`cstyle.py:564`)
-# exists for the targets whose `infinity` IS the literal string `INFINITY`.
-# MEASURED: without this arm a float const rendered as the EMPTY string, so the reduce's
-# identity store came out `*buf0 = buf0;` instead of assigning -inf.
 def ku_f32_text(fin: Bool, +f: F32) -> String:
   Bool.pick(String, H.f32_is_int_valued(fin, f),
             H.f32_show(f) ++ ".0f",
@@ -2092,20 +1717,12 @@ def ku_float_text(nan: Bool, fin: Bool, neg: Bool, +f: F32) -> String:
             case False{}: "((float)(__builtin_inff()))"
 
 # A BOOL CONST IS "1" OR "0" -- UPSTREAM's `cstyle.py:31`: `UPat.cvar("c").cast(dtypes.bool),
-# lambda ctx,c: "1" if c.val else "0"`. WITHOUT THIS ARM EVERY BOOL CONST RENDERS AS THE
-# EMPTY STRING, AND A BOOLEAN ALU READS AS `(&)` -- MEASURED, THE SHADER's C SAID
-# `float alu2 = ((&)?alu1:0.0f);` (the `WHERE`'s CONDITION WAS TWO EMPTY STRINGS).
 def ku_const_repr(v: O.Const) -> String:
   match v:
     case O.CInt{i}: H.i64_dec(i)
     case O.CFloat{+f}: ku_float_text(H.f32_is_nan(f), H.f32_is_finite(f), H.f32_is_neg(f), f)
     case O.CBool{b}: U32.show(Bool.to_u32(b))
     # THE `Invalid` IS THE ALT OF A `WHERE` THAT CARRIES A GATE (`ops.py:664`: `valid` IS
-    # `cond.where(self, self.const_like(Invalid))`), AND UPSTREAM'S OWN GATER MAKES THE
-    # GATED LOAD'S ALT A ZERO (`gater.py:9`: `l.load(l.vconst_like(0), gate)`) -- SO A ZERO
-    # IS WHAT UPSTREAM PUTS WHERE THE `Invalid` SITS. MEASURED 2026-11-27: WITHOUT THIS ARM
-    # THE `Invalid` RENDERED AS THE EMPTY STRING AND THE SHADER's C READ
-    # `int alu5 = (alu4?(alu2-0):);` -- A C SYNTAX ERROR.
     case O.CInvalid{}: "0"
     case _: ""
 
@@ -2138,7 +1755,6 @@ def ku_text.go(op: O.Op, dev: U32, i: U32, k: KU, +kus: List<&2, List<&2, KU>>, 
     case O.OpsSTACK{}: [ku_text_stack(dev, k, kus, r)]
     case op2: ku_text_alu(dev, op2, k, kus, r)
 
-# `for (;;) {` FOR A VOID RANGE AND `for ({dt} {name} = 0; {name} < {src0}; {name}++) {`
 # OTHERWISE -- cstyle.py:17-19.
 def ku_text_special(+dev: U32, +k: KU, +r: Rows) -> String:
   code_for_workitem.g(dev, KUArg.special_axis(KU.arg(k)), KUArg.special_n(KU.arg(k))) ++ "; /* " ++ rt(r, KU.src0(k)) ++ " */"
@@ -2154,7 +1770,6 @@ def _render.param(dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, st: St) -> St:
     KUArg.param_volatile(KU.arg(k)), False{}})
 
 # `mutable` IS `u in writable_params` UPSTREAM (cstyle.py:214-215), AND
-# `mutable` IS READ BY `_render_dtype` FOR AN IMAGE ONLY (cstyle.py:182:
 def _render.decl(dev: U32, i: U32, +k: KU, kus: List<&2, List<&2, KU>>,
                  +st: St, +l: List<&2, String>, nm: String, ix: U32, +semi: Bool) -> St:
   +st0 = _render.pop(st, k)
@@ -2162,27 +1777,15 @@ def _render.decl(dev: U32, i: U32, +k: KU, kus: List<&2, List<&2, KU>>,
     KU.numel(k), KU.addr(k), KU.op(k), False{}) ++ " " ++ nm ++ " = " ++ String.concat(l) ++ Bool.pick(String, semi, ";", ""))
   +st2 = st_c(st1, ix)
   _render.push(st2, k)
-# `match` on a BOOL parameter is the cure for the whole `Bool.pick` class, and this is why it is needed
-# HERE. `Bool.pick(St, is_decl, decl(...), plain(...))` is STRICT: it assembles the DECLARATION and the
-# PLAIN statement both -- each with `_render.pop`, `st_kernel`, a `String.concat` and `st_c` -- and throws one
-# away. `match` cannot scrutinize a computed value ("a match cannot scrutinize a computed value: give it its
-# own def"), but it CAN scrutinize a PARAMETER, so the bool is passed in and only the chosen arm runs.
-# MEASURED in `PARITY.md` §39.
 def _render.stmt_by(b: Bool, +dev: U32, +i: U32, +k: KU, +kus: List<&2, List<&2, KU>>,                  +st: St, +l: List<&2, String>, +nm: String, +ix: U32, +semi: Bool) -> St:
   match b:
     case True{}: _render.decl(dev, i, k, kus, st, l, nm, ix, semi)
     case False{}: _render.plain(dev, i, k, kus, st, l, nm, ix)
 
-# `if u.op not in {Ops.RANGE, Ops.BUFFER, Ops.BINARY} and u.dtype != dtypes.void:`
 # -- cstyle.py:257. it is the test for "is this a declaration", and the
-# DECLARATION IS `"{type} {name} = {text};"`.
 def _render.stmt(+dev: U32, +i: U32, +k: KU, +kus: List<&2, List<&2, KU>>,                  +st: St, +l: List<&2, String>, +nm: String, +ix: U32, +semi: Bool) -> St:
   _render.stmt_by(ku_is_decl(k), dev, i, k, kus, st, l, nm, ix, semi)
 
-# `_render.stmt` used to run for every uop, inlined or not. The `Bool.pick` below is strict, so even when
-# a uop is INLINED -- which is the common case for casts and indexes -- the full statement was assembled
-# (`_render.pop`, `render_type`, a `String.concat`, `st_c`) and thrown away. Same cure as `_render.stmt`:
-# the bool goes in as a PARAMETER and `match` runs one arm. MEASURED in `PARITY.md` §39.
 def _render.emit_by(b: Bool, dev: U32, +i: U32, +k: KU, +kus: List<&2, List<&2, KU>>,                  +st: St, +l: List<&2, String>, nm: String, ix: U32, +semi: Bool) -> St:
   match b:
     case True{}: st_set.p(st, i, l)
@@ -2199,8 +1802,6 @@ def _render.range(+dev: U32, +i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, st: 
   _render.emit(dev, i, k, kus, st1, l, nm, 255, True{})
 
 # cstyle.py:239 -- `if u.op is Ops.SPECIAL: r[u] = u.arg`. THE NAME IS THE ARG, and
-# it burns no prefix counter (cstyle.py:261 increments only on the prefix path), so
-# `_render.decl` is called with `semi = False` and `st_c` is not reached.
 def _render.special(+dev: U32, +i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +st: St) -> St:
   +nm = KUArg.special_nm(KU.arg(k))
   +st1 = st_put(st, nm)
@@ -2218,10 +1819,6 @@ def _render.named(+dev: U32, +i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +st:
 def _render.one.go(op: O.Op, dev: U32, i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +st: St) -> St:
   match op:
     case O.OpsNOOP{}: st_put(st, "")
-    # A CONST's ROW IS ITS VALUE, not the empty string. `Rows` is the `ctx[u]` dict's
-    # dense twin -- one row per node, in position order -- and every consumer reads it
-    # with `rt`. MEASURED: "" here made the RESHAPE's modulus divisor print as `` and the
-    # C read `...%`; the const's value (20/12/15) was never in the row table at all.
     case O.OpsCONST{}: st_put(st, ku_const_repr.of(KU.arg(k)))
     case O.OpsNATIVE{}: st_put(st, "")
     case O.OpsSINK{}: st_put(st_name(st, KUArg.sink_name(KU.arg(k))), "")
@@ -2234,8 +1831,6 @@ def _render.one.go(op: O.Op, dev: U32, i: U32, +k: KU, +kus: List<&2, List<&2, K
     case op2: _render.named(dev, i, k, kus, st)
 
 # THE PARAM -- cstyle.py:231-235. THE NAME IS
-# `(arg.name or "data{slot}") + "_" + "_".join(shape)` AND THE PARAM BECOMES
-# ONE OF THE KERNEL'S ARGUMENTS.
 def _render.one(dev: U32, i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, st: St) -> St:
   _render.one.go(KU.op(k), dev, i, k, kus, st)
 
@@ -2307,9 +1902,6 @@ def metal_unpack(+bs: List<&2, BArg>) -> String:
   "  " ++ String.join(metal_args(bs), " ")
 
 # cstyle.py:392-401, ONE PER WMMA OP: the {dt_out}2/{dt_in}2 signature, the two
-# `simdgroup_...8x8` sets, the two `thread_elements()` loads, the multiply-accumulate and
-# the two-lane return. `render_dtype(...)` with no size is the LEGACY width-1 spelling
-# (`float`), and the pair with count 2 is `float2`.
 def wmma_helper(+dt_in: S.Dt, +dt_out: S.Dt, +nm: String) -> String:
   +din2 = render_dtype_legacy(3, dt_in)
   +dout2 = render_dtype_legacy(3, dt_out)
@@ -2317,10 +1909,6 @@ def wmma_helper(+dt_in: S.Dt, +dt_out: S.Dt, +nm: String) -> String:
   +vout2 = render_dtype(3, dt_out, 2, S.AReg{}, True{}, False{}, False{})
   vout2 ++ " __" ++ nm ++ "(" ++ vin2 ++ " a, " ++ vin2 ++ " b, " ++ vout2 ++ " c){\n" ++ "  simdgroup_" ++ din2 ++ "8x8 mat_a, mat_b; simdgroup_" ++ dout2 ++ "8x8 mat_c;\n" ++ "  mat_a.thread_elements()[0] = a[0]; mat_b.thread_elements()[0] = b[0]; mat_c.thread_elements()[0] = c[0];\n" ++ "  mat_a.thread_elements()[1] = a[1]; mat_b.thread_elements()[1] = b[1]; mat_c.thread_elements()[1] = c[1];\n" ++ "  simdgroup_multiply_accumulate(mat_c, mat_a, mat_b, mat_c);\n" ++ "  return " ++ vout2 ++ "(mat_c.thread_elements()[0], mat_c.thread_elements()[1]);\n}"
 
-# => and the op test is a match on a parameter, not a `Bool.pick`, and the recursion
-# IS OUTSIDE IT. Two mistakes were measured here and both are the same class:
-#   * `Bool.pick(..., recurse(t, acc+[helper]), recurse(t, acc))` made TWO recursive
-#     calls per uop -- the kept one AND the discarded one -- which is 2^n. MEASURED: it
 def wmma_has(+t: String, +xs: List<&2, String>) -> Bool:
   match xs:
     case Nil{}: False{}
@@ -2359,11 +1947,8 @@ def render_kernel(+dev: U32, +cpu: Bool, +fn: String, +kernel: List<&2, String>,
   render_kernel.go(U32.is_eq(dev, 3), dev, cpu, fn, kernel, bufs, kus, lb)
 
 # the whole kernel, from the uop list -- cstyle.py:268-278's `render`, for the
-# one-line case (no linear bodies, no extern declarations).
 def render(+dev: U32, cpu: Bool, +kus: List<&2, KU>) -> String:
   +st = _render(dev, kus)
-  # - and the reverse happens here, once, because `st_kernel` prepends.  the other
-  # readers of `St.kernel` COPY the list through unchanged, so they are not affected.
   render_kernel(dev, cpu, St.name(st), List.reverse(&2, String, St.kernel(st)), St.bufs(st), kus, 1)
 
 # THE NAME/TEXT MAP, EXPOSED -- the walk's `r`, so a harness can read one slot.
@@ -2372,8 +1957,6 @@ def joins(+ps: List<&2, List<&2, String>>, +acc: List<&2, String>) -> List<&2, S
     case Nil{}: acc
     case h <> t: joins(t, List.append(&2, String, acc, [String.join(h, "")]))
 
-# the name/text map, exposed -- the walk's `r`, so a harness can read one slot. with the blocked view the
-# map is a list of blocks, so this reads every block's pieces and joins them.
 def flat_rows(+bs: List<&2, List<&2, List<&2, String>>>) -> List<&2, List<&2, String>>:
   match bs:
     case Nil{}: Nil{}

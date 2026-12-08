@@ -1,12 +1,5 @@
-# validate.bend -- tinygrad/uop/validate.py.
-# The brief called `validate.py` "the SPEC gate: it is what turns 'the graph is
 
-# answer is a LIST, and it is not a preference -- it is three MEASURED facts
 #     (validate.py:97-100). The two branches print DIFFERENT text --
-#     is `O.Ops.name`. MEASURED: `UOp(Ops.STACK, src=(const 2, const 3))` gives
-# `_min_max` BLOCKS MORE THAN ITSELF. `spec.py:22` reads `idx.vmin` and
-#     u.axis_id)` (ops.py:97) -- it reads the axis ID and NOT the axis TYPE.
-#     `AssertionError: UOp failed to rewrite to z3!`. MEASURED for
 
 import Base
 import ./../helpers.bend as H
@@ -18,17 +11,6 @@ import ./../LAWS/spec.bend as S
 type Z is Data:
   ZSym{nm: String, is_b: Bool}      # z3.Int(name) / z3.Bool(name)
 # `buf.index(r & -4)` is in tinygrad's own test, test_validate_oob.py:97.
-#     port 155 rows, oracle 364 rows, SHARED 138, agree 123, disagree 15   (MEASURED)
-# ⚠ THE PRIOR PREMISE WAS FALSE. This header used to record, as the reason `dv_and*` could not be
-#   `solver.add(z3_mask)` -- validate.py:95 -- now happens (`vz_add_mask`).
-#   `create_bounded` built `Le(vmin, sym)`. With `vmin` a Python `int`, validate.py:51 REFLECTS
-#   `Ops.TRUNCDIV` was `k = 2`, i.e. `z3_floordiv`, and those are DIFFERENT FUNCTIONS. Two `z3_alu`
-#     THOSE ARE DIFFERENT FUNCTIONS. The rule is 60 measured cases and it is in `Z.par`.
-#                           `ops.py:302`'s THIRD branch (`if node in cache: continue`) was
-# THE `dv_bad_dtype_bitcast` FIXTURE IS NOW ADJUDICABLE, and the stated requirement was FALSE.
-# and the "dtype-carrying Arg" the brief asked for already existed. MEASURED: the port's
-# the first `.dtype` READ -- `ops.py:122` is `dtype_from_uop(op, src, arg)` and `UOp.__init__`
-# defect | rows | what the port prints | what CPython prints (MEASURED)
   ZLit{v: U32, is_b: Bool}          # z3.IntVal(v) / z3.BoolVal(v)
   ZAdd{a: Z, b: Z}                  # a + b
   ZSub{a: Z, b: Z}                  # a - b
@@ -73,7 +55,6 @@ type VTopo is Data: VTopo{cache: List<&2, U32>, stack: List<&2, VFr>}
 
 type Vz is Data: Vz{s: Sol, vs: List<&2, String>}
 
-# 4294967295 in a U32. MEASURED: `r ^ -1` is `-(r+1)`.
 type Wv is Data: Wv{got: Bool, w: U32}
 
 type Rep is Data: Rep{sz: U32, vs: List<&2, String>, cs: String, term: String}
@@ -122,8 +103,6 @@ def Z.is_num2(+a: Z, +b: Z) -> Bool:
   Bool.and(Z.is_num(b), Bool.not(Z.is_num(a)))
 
 # and it has exactly two callers: `z3_alu[MAX]`'s `z3.If(a<b, b, a)` (validate.py:47) and
-# `python_alu[CMPLT]`'s `operator.lt` (ops.py:1428). Both are handed whatever the renderer
-# rewrites `a < n` to `n > a` in that case and ONLY in that case. MEASURED, sexpr included,
 def z3_lt(+a: Z, +b: Z) -> Z:
   Bool.pick(Z, Z.is_num2(a, b), ZGt{b, a}, ZLt{a, b})
 
@@ -133,7 +112,6 @@ def z_b(+v: U32) -> String:
 def ZLit.str(+v: U32, is_b: Bool) -> String:
   Bool.pick(String, is_b, z_b(v), z_i(v))
 
-# z3's signed `BV2Int`, as `str()` prints it. The `<< 0` is `w`: MEASURED,
 def bv_op(+k: U32) -> String:
   Bool.pick(String, U32.is_eq(k, bv_and()), "&", Bool.pick(String, U32.is_eq(k, bv_or()), "|", "^"))
 
@@ -143,10 +121,6 @@ def ZBv.str(k: U32, w: U32, a: String, b: String) -> String:
   String.concat(["If(", base, " < 0, ", core, " - ", U32.show(U32.shln(1, U32.to_nat(w))), ", ", core, ")"])
 
 #      `GE(right, left)`. validate.py:51's `(vmin <= s)` has a Python `int` `vmin`, so the
-#      AST is `s >= vmin`. MEASURED: `str(0 <= i)` = `'i >= 0'`, `str(i <= 0)` = `'i <= 0'`.
-#      n` becomes `n flip(a)` when `n` is a numeral and `a` is not. MEASURED:
-# DIFFERENT FUNCTIONS. A dropped paren in a printer is not a formatting defect, which is why
-# though they share a precedence, because MEASURED `a + (b - c)` prints `a + b - c` (no parens)
 def Z.cls(t: Z) -> U32:
   match t:
     case ZAdd{a, b}: 1
@@ -207,7 +181,6 @@ def Z.str(t: Z) -> String:
     case ZFresh{nm}: nm
     case ZBv{k, w, a, b}: ZBv.str(k, w, Z.str(a), Z.str(b))
 
-# shorter. MEASURED against CPython's `str(solver)` for all 16 fixtures; see
 def cs_str.go(+cs: List<&2, Z>, +acc: String, sep: String) -> String:
   match cs:
     case Nil{}: String.concat(["[", acc, "]"])
@@ -231,8 +204,6 @@ def Sol.ms(+s: Sol) -> List<&2, MRng>:
   match s:
     case Sol{cs, es, ms}: ms
 
-# `len(ctx[1])` -- the counter in `f"{x.op.name.lower()}{len(ctx[1])}"`, which is what
-# names an INDEX or a LOAD's z3 symbol (`index2`, `load3`).
 def Sol.n(+s: Sol) -> U32:
   U32.from_nat(List.length(&2, Bind, Sol.es(s)))
 
@@ -247,7 +218,6 @@ def Sol.find(+s: Sol, u: U32) -> Maybe<&1, Z>:
   Sol.find.go(Sol.es(s), u)
 
 # `z3map[u] = z3_rewritten` -- validate.py:88. THE MAP ONLY: CPython's `z3map` is a
-# was defect D4, and MEASURED against CPython it is the whole of `dv_var`'s `[, i]` field --
 def Sol.put(+s: Sol, u: U32, +t: Z) -> Sol:
   Sol{Sol.cs(s), List.append(&2, Bind, Sol.es(s), [Bind{u, t}]), Sol.ms(s)}
 
@@ -288,7 +258,6 @@ def vz_lo(i: H.I64) -> U32:
     case H.I64{hi, lo}: lo
 
 # `z3.BoolVal(x.val)` if `x.dtype == dtypes.bool` else `z3.IntVal(x.val)` (validate.py:75), and
-# gate of every fixture IS one (`UOp.const(True)`). MEASURED with `.agents/slop/mask-probe.bend`
 def vz_cbool(b: Bool) -> U32:
   Bool.pick(U32, b, 1, 0)
 
@@ -324,7 +293,6 @@ def vz_max0(+v: U32) -> U32:
   Bool.pick(U32, U32.is_eq(U32.and(v, 2147483648), 0), v, 0)
 
 # `range_str` (ops.py:95): the axis IDS joined by `_`, negatives as `m<n>`.
-# symbol `r` where CPython prints `r0` (defect D3). MEASURED against `range_str` itself:
 def rs_one(+v: U32) -> String:
   Bool.pick(String, U32.is_eq(U32.and(v, 2147483648), 0), U32.show(v),
             String.concat(["m", U32.show(U32.sub(0, v))]))
@@ -371,8 +339,6 @@ def zat.src(+ar: O.Arena, +s: Sol, +self: U32, +n: U32, +rule: String) -> ZAt:
             zat.miss(zat.rank(ar, self, n, rule)),
             zat.of(Sol.find(s, O.Arena.src(ar, self, n)), zat.rank(ar, self, n, rule)))
 
-# `both answers present`, and `the first message` -- the two combines a rule needs when it
-# reads two srcs.
 def zall(+a: ZAt, +b: ZAt) -> Bool:
   Bool.and(ZAt.hit(a), ZAt.hit(b))
 
@@ -380,7 +346,6 @@ def zwhy(+a: ZAt, +b: ZAt) -> String:
   Bool.pick(String, ZAt.hit(a), ZAt.v(b), ZAt.v(a))
 
 # IDIV IS TRUNCATED, Z3 IS EUCLIDEAN. validate.py:11 -- z3 floors when the
-# `ArithRef.__gt__(0)`. MEASURED: `str(0 < i)` is `i > 0` and `str(IntVal(0) < i)` is
 def z3_cdiv(+a: Z, +b: Z) -> Z:
   ZIf{ZLt{a, ZLit{0, False{}}},
        ZIf{ZGt{b, ZLit{0, False{}}}, ZDiv{ZAdd{a, ZSub{b, ZLit{1, False{}}}}, b},
@@ -396,8 +361,6 @@ def pow2(+m: U32) -> Bool:
 def bv_max(+a: U32, +b: U32) -> U32:
   Bool.pick(U32, U32.is_gt(a, b), a, b)
 
-# `1 << k`, saturating past 31 -- which is the right answer here because `1 << 32` IS 0 in
-# a U32.
 def z3_pow(k: U32) -> U32:
   U32.shln(1, U32.to_nat(k))
 
@@ -450,7 +413,6 @@ def vz_dt.of(m: Maybe<&2, S.Dt>) -> S.Dt:
     case Some{d}: d
     case None{}: S.void()
 
-# AST holds `s >= vmin`. MEASURED in one process, one context: `str(0 <= i)` is `i >= 0` and
 def create_bounded(+s: Sol, +nm: String, vmin: Z, vmax: Z) -> Ren:
   +sym: Z = ZSym{nm, False{}}
   Ren{Sol.add(s, ZAnd{ZGe{sym, vmin}, ZLe{sym, vmax}}), zat.hit(sym)}
@@ -473,7 +435,6 @@ def cv_arg_name.put(m: Maybe<&2, String>) -> String:
     case Some{n}: n
     case None{}: "null"
 
-# bool and int", so a float cast is the IDENTITY. MEASURED: the CAST in
 def z3_cast(+sb: Bool, +db: Bool, +t: Z) -> Z:
   Bool.pick(Z, Bool.pick(Bool, sb, db, Bool.not(db)), t, ZNeZ{t})
 
@@ -560,8 +521,6 @@ def z3_alu_ops() -> List<&2, O.Op>:
   [O.OpsTRUNCMOD{}, O.OpsTRUNCDIV{}, O.OpsDIV{}, O.OpsMOD{}, O.OpsWHERE{},
    O.OpsMAX{}, O.OpsAND{}, O.OpsOR{}, O.OpsXOR{}, O.OpsSHL{}, O.OpsSHR{}]
 
-# k = 4 IS `z3_lt` AND NOT `ZLt`: `python_alu[CMPLT]` is `operator.lt`, and `operator.lt` on a
-# z3 NUMERAL right operand is what z3 canonicalises. MEASURED, and `dv_where` is the only row
 def ren_10.mk(+k: U32, +a: Z, +b: Z) -> Z:
   Bool.pick(Z, U32.is_eq(k, 1), ZAdd{a, b},
     Bool.pick(Z, U32.is_eq(k, 2), ZSub{a, b},
@@ -641,7 +600,6 @@ def vd_model() -> String:
 def vd_reason() -> String:
   "solver.reason_unknown() is not ported"
 
-# index does: MEASURED, `UOp.variable("w",0,15).sin()` has a gated toposort of
 def vz_rewrite_failed(idx: U32, gate: U32, +acc: Vz) -> Bool:
   Bool.or(U32.is_zero(idx), U32.is_zero(gate))
 
@@ -672,7 +630,6 @@ def z3_xor.wv(+w: Wv, +a: Z, +b: Z, k: U32) -> Maybe<&1, Z>:
   Bool.pick(Maybe<&1, Z>, Wv.got(w), z3_xor.wb(k, Wv.w(w), a, b), None{})
 
 # `x ^ -1 = -(x+1)` IS BITWISE NOT. validate.py:20 -- the constant `-1` case
-# Python either, which is why `r | (r << 1)` in test_validate_oob.py:113 is a
 def z3_or(w: Maybe<&1, U32>, +a: Z, +b: Z) -> Maybe<&1, Z>:
   Bool.pick(Maybe<&1, Z>, Z.is_b(a), Some{ZOr{a, b}}, z3_bv(bv_or(), w, a, b))
 
@@ -700,7 +657,6 @@ def create_var.of(is_bool: Bool, +s: Sol, m: Maybe<&1, MM>, +nm: String, miss: S
 def cv_arg_name.of(a: O.Arg) -> String:
   cv_arg_name.put(pa_name(a))
 
-# `Solver.add` returns None so the `or` answers `x`. MEASURED: `valid` is a
 def ren_1(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   ren_1.put(zat.src(ar, s, self, 0, "rule 1 cond"), zat.src(ar, s, self, 1, "rule 1 x"), s)
 
@@ -791,7 +747,6 @@ def vz_push(ar: O.Arena, +n: U32, +t: VTopo) -> VTopo:
     case VTopo{cache, stack}: VTopo{cache, vz_push_srcs(O.Arena.srcs(ar, n), VFr{n, True{}} <> stack)}
 
 # `ops.py:302` is `if node in cache: continue` -- a THIRD branch, checked on EVERY pop before
-# MEASURED by `.agents/slop/vw-topo-probe.bend` against `.agents/slop/vw-topo-truth.py`, and
 def vz_step.keep(keep: Bool, ar: O.Arena, +n: U32, +rest: List<&2, VFr>, +cache: List<&2, U32>) -> VTopo:
   Bool.pick(VTopo, keep, vz_push(ar, n, VTopo{cache, rest}), VTopo{cache, rest})
 
@@ -810,7 +765,6 @@ def vz_s(acc: Vz) -> Sol:
 def vz_term(+acc: Vz, i: U32) -> String:
   vz_term.of(Sol.find(vz_s(acc), i))
 
-# ABSOLUTE value. MEASURED twice: `r & 21` over a RANGE(100) gives 8, and
 def bv_w.tail(p: MM, b: Maybe<&1, MM>) -> Maybe<&1, U32>:
   match b:
     case Some{q}: Some{U32.add(1, bv_max4(p, q))}
@@ -835,7 +789,6 @@ def z3_shift.go(k: Nat, +is_shr: Bool, +a: Z, +b: Z, +lo: U32, +i: U32) -> Z:
 def create_var(+s: Sol, m: Maybe<&1, MM>, is_bool: Bool, nm: String, miss: String) -> Ren:
   create_var.of(is_bool, s, m, nm, miss)
 
-# `z3.Int(None)`, which prints `null`. That is the MEASURED text for
 def cv_arg_name(ar: O.Arena, i: U32) -> String:
   cv_arg_name.of(O.Arena.arg(ar, i))
 
@@ -912,8 +865,6 @@ def vz_one.hit(+acc: Vz, +s: Sol, +a: ZAt, u: U32) -> Vz:
             Vz{s, List.append(&2, String, vz_vs(acc), [ZAt.v(a)])})
 
 # `solver.add(z3_mask)` -- validate.py:95, and it is the reason every CPython constraint list
-# ENDS `, True]`. MEASURED, and the addition is what adds it:
-# missing lookup with the RIGHT index and the WRONG bind count is the signature of a walk that
 def vz_add_mask(+acc: Vz, +m: U32) -> Vz:
   +s: Sol = vz_s(acc)
   Vz{Sol.add(s, vz_zat(Sol.find(s, m), m, Sol.n(s))), vz_vs(acc)}
@@ -952,7 +903,6 @@ def ren_t4(+ar: O.Arena, +fx: F.Folded, +self: U32) -> Bool:
 def ren_t5(+ar: O.Arena, +fx: F.Folded, +self: U32) -> Bool:
   ren_t5.put(ren_t4_op(O.Arena.op(ar, self)), O.Arena.nsrc(ar, self), ar, fx, self)
 
-# `math.*` on a SYMBOLIC z3 value, which CPython itself cannot do -- MEASURED,
 def ren_10(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   ren_10.go(O.Arena.op(ar, self), ar, s, self)
 
@@ -1126,7 +1076,6 @@ def vs_str(vs: List<&2, String>) -> String:
 def n_vs(vs: List<&2, String>) -> U32:
   U32.from_nat(List.length(&2, String, vs))
 
-# strip. z3's counter is PER-CONTEXT (MEASURED: `aaa!4` then `bbb!5` in one context, and a
 def row(+r: Rep) -> String:
   String.concat([Rep.cs(r), " | ", Rep.term(r), " | ", vs_str(Rep.vs(r)), " | ",
                  U32.show(n_vs(Rep.vs(r)))])
@@ -1134,7 +1083,6 @@ def row(+r: Rep) -> String:
 def dv.of.cs(+nm: String, +r: Rep) -> String:
   String.concat([nm, "_cs = ", Rep.cs(r), "\n"])
 
-# SOUNDLY, and MEASURED it is an ARTEFACT GENERATOR in the opposite direction from `_term`: z3 wraps
 def dv.of.term(+nm: String, +r: Rep) -> String:
   String.concat([nm, "_term = ", Rep.term(r), "\n", nm, "_term_nb = ", Rep.term(r), "\n"])
 
@@ -1239,17 +1187,14 @@ def uops_to_z3.of(+ar: O.Arena, ms: List<&2, MRng>, snk: O.Found) -> Vz:
                                 VTopo{Nil{}, [VFr{O.Found.i(snk), False{}}]}), ar, Nil{}),
          ar, F.folded(ar), vz_seed(ms))
 
-# parameter is not: `[idx, gate]` CONSUMES the name. MEASURED -- with the name passed
 def uops_to_z3.sink(+ar: O.Arena, ms: List<&2, MRng>, idx: U32, gate: U32) -> Vz:
   +gt: U32 = gate
   +snk: O.Found = O.UOp.sink(ar, [idx, gt])
   vz_add_mask(uops_to_z3.of(O.Found.ar(snk), ms, snk), gt)
 
-# comes back empty. MEASURED: that spelling prints `[] |  |  | 0` on every row,
 def uops_to_z3(+ar: O.Arena, +ms: List<&2, MRng>, idx: U32, gate: U32) -> Vz:
   uops_to_z3.sink(ar, ms, idx, gate)
 
-# is not the gate. MEASURED: `dv_mask_missing@5` with `Sol.n == 4` on a 5-node walk -- the
 def dv2(nm: String, +t: O.Found, +g: O.Found, ms: List<&2, MRng>) -> String:
   dv.of(nm, uops_to_z3(O.Found.ar(g), ms, O.Found.i(t), O.Found.i(g)), O.Found.i(t))
 
@@ -1263,7 +1208,6 @@ def dv_var.of(+ar: O.Arena, nm: String, lo: U32, hi: U32) -> String:
   +g = fx_const_bool(O.Found.ar(v), True{})
   dv2(nm, v, g, mm_i(O.Found.i(v), lo, hi))
 
-# an index the arena never interned. MEASURED by `.agents/slop/arena-validate-probe.bend`:
 def dv_shr2.of(+ar: O.Arena, nm: String) -> String:
   +t = dv_bin(ar, O.OpsSHR{}, 64, 2)
   +g = fx_const_bool(O.Found.ar(t), True{})
@@ -1324,7 +1268,6 @@ def dv_rank_shr1.of(+ar: O.Arena, nm: String) -> String:
   +g = fx_const_bool(O.Found.ar(t), True{})
   dv2(nm, t, g, Nil{})
 
-# `src = (r, r)` -- `r` REACHABLE TWICE, and through a DIFFERENT shape than `dv_where` (both of
 def dv_bad_dtype_bitcast.of(+ar: O.Arena, nm: String) -> String:
   +b: String = nm
   +r = fx_range(ar, 16, [0], O.AXIS_GLOBAL{})
@@ -1335,11 +1278,9 @@ def dv_bad_dtype_bitcast.of(+ar: O.Arena, nm: String) -> String:
 def dv_const_ok() -> String:
   dv_const_ok.of(O.Arena.empty(), "dv_const_ok")
 
-# and the `arg.name` arm two DIFFERENT rows rather than one.
 def dv_var() -> String:
   dv_var.of(O.Arena.empty(), "dv_var", 0, 15)
 
-# meets z3's numeral-hoisting printer: MEASURED, `And(i >= -5, i <= 10)`.
 def dv_var_neg() -> String:
   dv_var.of(O.Arena.empty(), "dv_var_neg", 4294967291, 10)
 
@@ -1357,8 +1298,6 @@ def dv_const_invalid() -> String:
 def dv_unsup_stack() -> String:
   dv_unsup_stack.of(O.Arena.empty(), "dv_unsup_stack")
 
-# --- THE COUNT ROW. CPython STOPS at the first unsupported op; this collects
-# and the first guess was wrong: `Ops.BINARY` is NOT in `z3_alu`/`python_alu`
 def dv_unsup_two() -> String:
   dv_unsup_two.of(O.Arena.empty(), "dv_unsup_two")
 
@@ -1369,10 +1308,7 @@ def dv_rank_shr1() -> String:
 def dv_bad_dtype_bitcast() -> String:
   dv_bad_dtype_bitcast.of(O.Arena.empty(), "dv_bad_dtype_bitcast")
 
-# THE SAME STALE ARENA AS `dv_shr2.of`, and this one sits behind the `dv_and*` rows.
 # anywhere in `.agents/slop/`. A hand-derivation of `validate.py:16` gives `w=8` -> bound 128,
-#   * CALLED, `validate.py:16` on CPython's own `_min_max` gives `w = 8`, and the literal z3
-#   * The `128` in that old text is the width of a DIFFERENT NODE: `w = 7`, and `w = 7` is what
 def dv_and.put(+ar: O.Arena, nm: String, k: U32) -> String:
   +t = dv_bin(ar, O.OpsAND{}, 100, k)
   +g = fx_const_bool(O.Found.ar(t), True{})
@@ -1388,7 +1324,6 @@ def dv_max.of(+ar: O.Arena, nm: String) -> String:
   dv2(nm, t, g, dv_and.mm(O.Found.ar(t), t))
 
 # --- THE `z3_bv` WIDTH AS ITS OWN ROW. `validate.py:16` is the width, and the `- 1` -> `- 256`
-# `w_*_off`, which call `validate.py:16`'s expression on CPython's own `UOp._min_max`.
 def dv_alu.of(op: O.Op, k: U32, nm: String) -> String:
   +t = dv_bin(O.Arena.empty(), op, 100, k)
   +g = fx_const_bool(O.Found.ar(t), True{})
@@ -1425,25 +1360,16 @@ def dv_shl2() -> String:
 def dv_max() -> String:
   dv_max.of(O.Arena.empty(), "dv_max")
 
-# --- `z3_and`'s FIRST constant case, `x & (2^k-1) = x % 2^k`. MEASURED, `r & 15`
 def dv_and15() -> String:
   dv_and.of(O.Arena.empty(), "dv_and15", 15)
 
 def dv_and_neg4() -> String:
   dv_and.of(O.Arena.empty(), "dv_and_neg4", 4294967292)
 
-# row that sees the WIDTH. MEASURED: `r & 21` over a RANGE(100) picks width 8,
 def dv_and21() -> String:
   dv_and.of(O.Arena.empty(), "dv_and21", 21)
 
 # `c2d` -- `copy_to_device`'s REFUSALS, ops.py:759/761/763, AS GATE ROWS.
-#   ops.py:759  `if is_disk_device(device): raise RuntimeError("COPY to DISK is not allowed;
-#   ops.py:761  `assert arg is None or isinstance(self.device, tuple)` a BARE `assert`,
-#   ops.py:763  `if inp.dtype in dtypes.weaks: raise RuntimeError(...)` a `raise`, WITH a message
-#   ops.py:892  `assert isinstance(self.src[0].device, tuple), f"mselect must be on tuple
-# port's fixture was `s5.ga.arena()`'s node 4 and the oracle's was `ops-501-oracle.py:164`'s
-# `multi` -- two DIFFERENT nodes differing in op, slot, size and device. `sig()` prints the op
-#   * `arg=0` REFUSES on a scalar device, so ops.py:761 tests `is None` and not truth. The
 def c2d_pa(slot: U32, dt: S.Dt) -> O.ParamArg: O.ParamArg.of(slot, dt)
 
 def c2d_pat(slot: U32, dt: S.Dt) -> O.ParamArg:

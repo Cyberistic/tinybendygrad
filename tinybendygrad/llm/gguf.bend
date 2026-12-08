@@ -2,49 +2,6 @@ import Base
 import ./../base.bend as F
 import ./../helpers.bend as H
 
-# llm/gguf.bend -- tinygrad/llm/gguf.py (272 lines): THE GGUF FILE FORMAT READER.
-#
-# PORTED, and gated against CPython over a real `.gguf` file: `_GGML_NATIVE`
-# (:20-21), `_GGML_QUANT` (:24-27), the fifteen-entry `readers` table (:193-195),
-# `_read_unpack` / `read_str` / `read_arr` (:187-191), and `gguf_parse`'s HEADER
-# (:198-231) -- magic, version, every `kv` pair, every tensor's `(name, dims,
-# ggml_type, offset)`, `general.alignment`, the `round_up(tell())` data section,
-# and each tensor's `(byte start, byte length)`.
-#
-# NOT PORTED, each a named wall rather than a TODO-shaped hole:
-#   * `ggml_data_to_tensor` (:29-185). Twenty-one quant decode ladders over a
-#     `Tensor`, five of which index CONSTANT GRIDS that come from
-#     `tinygrad.runtime.autogen.ggml_common` (`iq3xxs_grid`, `iq2xs_grid`,
-#     `iq1s_grid`, `iq3s_grid`, `iq2s_grid`, `kvalues_iq4nl`). MEASURED: the
-#     port's `runtime/autogen/` holds `libclang.bend` and nothing else.
-#   * the TENSOR branch (:230 `tensor[start:start+nbytes]`) and
-#     `gguf_load` / `gguf_shard` (:233-272). Slicing a `Tensor` is
-#     `nn/state.bend`'s `TensorIO` wall, so this file answers a `TI` -- offset,
-#     start and length -- which is the whole header and the only thing a caller
-#     needs before a slice would be legal.
-#   * a `Tensor` ARGUMENT (:204 `isinstance(file, Tensor)`). `gguf.parse` takes
-#     BYTES, so the reader knows nothing about devices; the gate hands it
-#     `File.read_bytes`.
-#
-# THREE BOUNDS A ROW CAN SEE, stated so a reader does not have to find them:
-#   * `prod(dims)` and `nbytes` are `U32`, so this reader covers tensors up to
-#     4 GiB. CPython is unbounded and the gate compares the two directly, so a
-#     bigger tensor would DIVERGE rather than wrap quietly.
-#
-# two syntax facts this file had to be written around, both measured, because
-# they decide its shape and not its meaning:
-#   * a record literal's fields are POSITIONAL. `CS{a: x}` is `expected a term`.
-#   * `(a, b) = f(x)` is REFUSED -- a destructuring let is a match, and a match
-#     may not scrutinise a call. So every read answers a record and its fields
-#     are projected by a def of their own (`Wd.v`, `Wd.rs`, ...).
-# one GGUF metadata value.
-#
-# `gguf_parse` answers a Python dict of `str`/`int`/`float`/`bool`/`bytes`/`list`,
-# and THIS IS THE SAME OBSERVABLE VALUE -- which is why eight of the thirteen
-# metadata types collapse into `GVInt`: `struct.unpack("<b")` and `"<B"` differ
-# only in whether the byte is sign-extended, and after that a reader cannot tell
-# -1 from -1. `GVF32` holds a real `F32` (`F.F32.from_bits`, the port's own
-# bitcast), so the value is a float and not a word pretending to be one.
 type GVal is Data:
   GVInt{v: U32}
   GVI64{v: H.I64}
@@ -54,29 +11,18 @@ type GVal is Data:
   GVStr{v: String}
   GVArr{vs: List<&2, GVal>}
 
-# The port has no exception form, so `gguf_parse`'s two SPELLED raises become a
-# value: :209 `ValueError("Invalid GGUF format!")` covers BOTH the magic and the
-# version, and :228 spells `ValueError(f"GGML type '{typ}' is not supported!")`.
-# :214's unknown METADATA type is an uncaught `KeyError` in CPython -- no message
-# to mirror -- so `BadMeta` exists only so the port can say where it stopped.
 type Bad is Data:
   BadMagic{}
   BadVersion{v: U32}
   BadMeta{typ: U32}
   BadBlk{typ: U32}
 
-# A cursor: the bytes NOT YET READ, and how many HAVE BEEN -- `r.tell()`, which
-# :224 rounds up to the alignment to find where the data section starts.
 type Cur is Data:
   Cur{bs: List<&2, U32>, at: U32}
 
 type KV is Data:
   KV{k: String, v: GVal}
 
-# `gguf_parse`'s tensor tuple, `(data, shape, ggml_type)`, with the `data` view
-# replaced by the integers that define it. `shape` is ALREADY REVERSED: :230 is
-# `tuple(reversed(dims))`, and the reversal happens where the dims are read so no
-# caller has to remember it.
 type TIE is Data:
   TIE{nm: String, shape: List<&2, H.I64>, typ: U32, off: H.I64}
 
@@ -116,9 +62,6 @@ type DI is Data:
 type MV is Data:
   MV{mg: U32, ver: U32, cur: Cur}
 
-# EVERY record's fields are read through a def of this kind: bend generates no
-# field projection at all (bend2-constraints rule 27), and a record literal's
-# fields are positional (rule 43's neighbour), so this block IS the interface.
 def VOut.cur(x: VOut) -> Cur:
   match x:
     case VOut{cur, _, _}: cur
@@ -291,9 +234,6 @@ def cr.next(c: Cur, n: U32, rest: List<&2, U32>) -> Cur:
   match c:
     case Cur{_, at}: Cur{rest, U32.add(at, n)}
 
-# "no unsupported type was read yet": a ggml type code is at most 41 (:24-27 and
-# :20-21 together), so 0xffffffff is outside the key space and `is_eq(_, nobad())`
-# is the only test that belongs here.
 def nobad() -> U32: 4294967295
 
 # b"GGUF" read little-endian: 0x47 'G', 0x47 'G', 0x55 'U', 0x46 'F'.
@@ -302,10 +242,6 @@ def magic() -> U32: 1179993927
 def blk.bad(t: U32, +prev: U32) -> U32:
   Bool.pick(U32, U32.is_eq(prev, nobad()), t, prev)
 
-# bytes: the four fixed widths, and a length-prefixed run.
-#
-# A truncated file answers short here; CPython raises `struct.error`. The
-# alignment the parser computes is exact on any file that would have parsed.
 def le4(a: U32, b: U32, c: U32, d: U32) -> U32:
   U32.add(a, U32.add(U32.mul(b, 256), U32.add(U32.mul(c, 65536), U32.mul(d, 16777216))))
 
@@ -336,12 +272,6 @@ def by.n(k: Nat, bs: List<&2, U32>, acc: List<&2, U32>) -> Nx:
     case 1n+p Nil{}: Nx{List.reverse(&2, U32, acc), Nil{}}
     case 1n+p h <> t: by.n(p, t, h <> acc)
 
-# `read_str` (:188): a u64 length, then that many bytes, decoded as UTF-8.
-#
-# THE FUEL IS THE BYTE COUNT, and it is not decoration: a multi-byte sequence
-# consumes a PREFIX of the tail, and a prefix taken by a length-prefixed read is
-# not a subterm of the list it came from -- the one shape Bend's termination
-# check refuses outright.
 
 def u32get(xs: List<&2, U32>, n: Nat) -> U32:
   Maybe.default(&2, U32, List.get(&2, U32, xs, n), 0)
@@ -389,9 +319,6 @@ def cr.str(+c: Cur) -> CS:
   n = cr.next(c, U32.add(8, H.lo32(W8.v(k))), Nx.rs(x))
   CS{n, s}
 
-# `readers` (:193-195) as thirteen constructors. :193 spells 8 -> `read_str` and
-# 9 -> `read_arr`; the other eleven are `functools.partial(_read_unpack, "<"+f,
-# nb)` for f in {c,b,H,h,I,i,f,?,Q,q,d} (:194-195), so the format IS the table.
 
 type Fmt is Data:
   FChr{}
@@ -408,10 +335,6 @@ type Fmt is Data:
   FI64{}
   FF64{}
 
-# The arms are in DESCENDING order and the gate carries a row for every code
-# 0..15, because a `U32` literal arm is a PREFIX match over the successor
-# relation (bend2-constraints' `mixin/rand` rule 2): listed high-to-low, no arm
-# claims a value a later arm wants.
 def rd.fmt(typ: U32) -> Maybe<&1, Fmt>:
   match typ:
     case 12: Some{FF64{}}
@@ -477,9 +400,6 @@ def sc.read(+c: Cur, f: Fmt) -> VOut:
     case FArr{}:
       VOut{c, GVArr{Nil{}}, 9}
 
-# `read_arr` (:189-191): an int32 ELEMENT TYPE, a u64 count, then the items.
-# An item that failed to read is not appended, which is the one thing CPython
-# cannot show here: it raises, and this answers a shorter list beside `bad`.
 def arr.put(ok: Bool, v: GVal, acc: List<&2, GVal>) -> List<&2, GVal>:
   match ok:
     case True{}: v <> acc
@@ -518,9 +438,6 @@ def rd.vgo(f: Maybe<&1, Fmt>, typ: U32, c: Cur) -> VOut:
 def rd.val(+typ: U32, c: Cur) -> VOut:
   rd.vgo(rd.fmt(typ), typ, c)
 
-# `_GGML_NATIVE` (:20-21) as an ITEMSIZE, and `_GGML_QUANT` (:24-27) as a block.
-# :226-227 reads the first as `(block, size) = (1, itemsize)` and the second as
-# `(block, size) = _GGML_QUANT[typ]`.
 
 def blk.native(t: U32) -> Maybe<&1, U32>:
   match t:
@@ -596,9 +513,6 @@ def kv_loop(n: Nat, c: Cur, acc: List<&2, KV>, bad: U32) -> KOut:
       kv_loop(p, VOut.cur(o), kv.put(U32.is_eq(VOut.bad(o), nobad()), KV{k, v}, acc),
         blk.bad(VOut.bad(o), bad))
 
-# the tensor_info table (:223), one entry per step. `shape` is REVERSED here
-# (:230 `tuple(reversed(dims))`) because `ti.dims` prepends, so `TIE.shape` is
-# the tuple CPython hands to `state_dict` and needs no second reversal.
 
 def ti.dims(k: Nat, +c: Cur, acc: List<&2, H.I64>) -> DI:
   match k:
@@ -631,8 +545,6 @@ def ti_loop(n: Nat, c: Cur, acc: List<&2, TIE>, bad: U32) -> TOut:
         ti.put2(U32.is_eq(z, nobad()), TIE{nm, sh, ty, of}, acc),
         blk.bad(z, bad))
 
-# `kv.get("general.alignment", 32)` (:224) and the second pass that turns an
-# offset into `(start, nbytes)` (:229-230).
 
 def kv.align.gv(v: GVal, acc: U32) -> U32:
   match v:
@@ -650,9 +562,6 @@ def kv.align.go(xs: List<&2, KV>, acc: U32) -> U32:
 def kv.align(kvs: List<&2, KV>) -> U32:
   kv.align.go(kvs, 32)
 
-# `prod(dims)` (:229) over 64-bit dims. `H.prod_u32` is the same fold over
-# `U32`, and `List.map` cannot reach it: its `xs` is `List<&1, A>`, and a shape
-# arrive as `List<&2, H.I64>`. A dimension past 2^32 is not a tensor.
 def ti.prod(shape: List<&2, H.I64>) -> U32:
   match shape:
     case Nil{}: 1
@@ -679,8 +588,6 @@ def ti.sz(es: List<&2, TIE>, +ds: U32, acc: List<&2, TI>) -> List<&2, TI>:
     case Nil{}: List.reverse(&2, TI, acc)
     case e <> t: ti.sz(t, ds, ti.put(ti.sz0(e, ds), acc))
 
-# `gguf_parse` (:198-231), one step per def. `n_tensors` is read BEFORE `n_kv`
-# (:208) and that order is the one `tell()` observes.
 
 def gguf.fail(c: Cur, bad: Bad) -> Parsed:
   match c:

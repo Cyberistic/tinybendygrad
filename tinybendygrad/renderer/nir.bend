@@ -1,18 +1,5 @@
 # tinybendygrad/renderer/nir.bend -- tinygrad/renderer/nir.py
 
-# the file, and the two measured facts that decided its shape.
-#
-# `nir.py` is 321 lines of which almost none is data: it is `ctypes` calls into
-# mesa (`nir_def_init`, `nir_builder_instr_insert`, `nir_intrinsic_instr_create`,
-# `ralloc_free`). What it DOES carry is a typed IR's algebra -- the three ALU op
-# tables, the `glsl_type` map, the `c` prefix, the `ncast` name, the intrinsic
-# `WRITE_MASK`/`ALIGN_MUL`/`ACCESS` arithmetic, `scope`, `padded_idx` -- and
-# that algebra is exactly the part where a silently wrong entry is a silently
-# wrong instruction. So this file ports the ALGEBRA and names the FFI.
-#
-# FACT ONE, and it is why `glsl_type` is a REFUSAL here and not a table.
-# `mesa.glsl_type_builtin_*` is NOT REACHABLE ON THIS TREE. It is bound inside a
-# `try: ... .in_dll(dll, ...)` -- `glsl_type_builtin_error` at
 # `tinygrad/runtime/autogen/mesa.py:5375` -- and `dll` is the LAZY `c.DLL` of
 
 import Base
@@ -29,17 +16,10 @@ def rd(+nm: String, +got: String) -> String: r(nm, got, got)
 
 def b2s(+x: Bool) -> String: Bool.pick(String, x, "True", "False")
 
-# `spec.bend`'s `Dt.nm`. `nir_llvmir.bend` carries the same fifth reader. Kept
-# LOCAL rather than shared on purpose: two independent readers of one field are
-# two chances for the gate to disagree with itself, and a gate that cannot
-# disagree is not a gate.
 def dtn(+d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, nm}: nm
 
-# The seventeen, in dtype.py's declaration order -- the same order
-# `__init__.bend`'s `dtypes_all` rebuilds and the same order CPython's
-# `dtypes.all` has. A dropped dtype moves every string below.
 def all_fp8() -> List<&2, S.Dt>: [S.fp8e4m3(), S.fp8e5m2(), S.fp8e4m3fnuz(), S.fp8e5m2fnuz()]
 
 def all_float() -> List<&2, S.Dt>:
@@ -54,14 +34,8 @@ def all_int() -> List<&2, S.Dt>: List.append(&2, S.Dt, all_uint(), all_sint())
 def all_of() -> List<&2, S.Dt>:
   List.append(&2, S.Dt, List.append(&2, S.Dt, all_float(), all_int()), [S.boolean()])
 
-# THE THREE dtypes `dtypes.all` does NOT hold, kept because they are the rows
-# that separate `in_ints` from `S.Dt.is_int`. See the `weakint` rows below.
 def all_out() -> List<&2, S.Dt>: [S.void(), S.weakint(), S.weakfloat(), S.index()]
 
-# `,`.join over a list. THREE helpers because Bend has no fold returning a
-# `String` here and `String.concat`'s silent literal drop is exactly the failure
-# these rows exist to catch -- so the join is built by APPENDING, never by
-# writing a literal separator into a `concat` list that might lose it.
 def jgo(+xs: List<&2, String>, acc: String) -> String:
   match xs:
     case Nil{}: acc
@@ -90,9 +64,6 @@ def c.cls_float(cls: S.Cls) -> Bool:
     case S.CFloat{}: True{}
     case _: False{}
 
-# The class comes off a PATTERN BINDER rather than off `S.Dt.cls(d)`, because a
-# call is a computed value and a `match` may not scrutinise one -- the same
-# refusal `c`'s first draft hit at line 164.
 def c.in_uints(d: S.Dt) -> Bool:
   match d:
     case S.Dt{pri, bits, cls, nm}: c.cls_uint(cls)
@@ -181,11 +152,6 @@ def op_const(nm: String) -> U32:
     case "f2i16": 163
     case "f2i32": 164
     case "f2i64": 165
-    # THE FOUR `f2u*` ARMS WERE MISSING, and nothing could see it: the gate's `ncast`
-    # fixture asked for `c(ot, is_bool(ot))`, which spells a `u8` target `i8`, and
-    # `op_present("f2i8")` is TRUE -- so the row was GREEN on a name CPython never asks
-    # for. MEASURED against mesa: `nir_op_f2u8` is 173, `f2u16` 170, `f2u32` 171 and
-    # `f2u64` 172, i.e. seven past the SIGNED row and in the same order.
     case "f2u8": 173
     case "f2u16": 170
     case "f2u32": 171
@@ -206,9 +172,6 @@ def op_const(nm: String) -> U32:
     case "u2u64": 418
     case _: 0
 
-# THE CAST NAMES THAT DO NOT EXIST ARE THE `*2f8` AND `*2b1` FAMILIES, and they are
-# measured rather than counted: mesa has no fp8 op (`nir_op_f2f8`, `b2f8`, `i2f8`,
-# `u2f8`) and no `nir_op_f2b1`/`i2b1`/`u2b1`, so those seven spell `AttributeError`.
 def op_present(nm: String) -> Bool:
   match nm:
     case "b2b1": True{}
@@ -338,15 +301,6 @@ def f_aop(op: O.Op) -> String:
     case _: ""
 
 # `aop` -- nir.py:24. `{{x:u_aop for x in (dtypes.bool,)+dtypes.uints},
-# {x:s_aop for x in dtypes.sints}, {x:f_aop for x in dtypes.floats}}`.
-#
-# The INSERTION ORDER is bool, uints, sints, floats -- NOT `dtypes.all`'s
-# floats-first order, and that is a real diff rather than a cosmetic one: it is
-# why `aop keys` is a joined STRING and not a count. THREE classes, so the table
-# is a `U32` TAG -- `0` unsigned/bool, `1` signed, `2` float -- which keeps
-# `aop_of` total on all seventeen and makes an unreachable class a `3` no row
-# can hide.
-# `(dtypes.bool,) + dtypes.uints` (nir.py:24), so `bool` is in the SAME class as
 def aop_kind.u(is_unsigned: Bool) -> U32:
   match is_unsigned:
     case True{}: 0
@@ -360,7 +314,6 @@ def aop_kind.f(+d: S.Dt, is_float: Bool) -> U32:
 def aop_kind(+d: S.Dt) -> U32: aop_kind.f(d, c.in_floats(d))
 
 # THE FOURTEEN OP NAMES, IN `u_aop`'s OWN ORDER (nir.py:19-20). The oracle emits
-# each table's real `dict` order, so a reordering is a diff and not a set match.
 def u_ops() -> List<&2, String>: ["ADD","MUL","TRUNCDIV","TRUNCMOD","CMPLT","CMPNE","CMPEQ","OR","AND","XOR","WHERE","MAX","SHL","SHR"]
 
 def f_ops() -> List<&2, String>: ["ADD","MUL","CMPLT","CMPNE","CMPEQ","FDIV","RECIP","MAX","TRUNC","SIN","EXP2","LOG2","SQRT"]
@@ -377,9 +330,6 @@ def op_of(nm: String) -> O.Op:
     case "OR": O.OpsOR{}
     case "AND": O.OpsAND{}
     case "XOR": O.OpsXOR{}
-    # WHERE AND MAX WERE MISSING HERE. `aop rev` printed `WHERE:->/0` and
-    # `MAX:->/0` on the first run, which is the reverse rows earning their cost
-    # on the first run they existed.
     case "WHERE": O.OpsWHERE{}
     case "MAX": O.OpsMAX{}
     case "SHL": O.OpsSHL{}
@@ -391,8 +341,6 @@ def op_of(nm: String) -> O.Op:
     case "EXP2": O.OpsEXP2{}
     case "LOG2": O.OpsLOG2{}
     case "SQRT": O.OpsSQRT{}
-    # `OpsCONST` and not `OpsNOP`: the arm must be a CONSTRUCTOR THAT EXISTS,
-    # and it must be one no table names, so all three `match`es fall to `case _`
     # and answer "". `OpsCONST` is also the op `render` skips at nir.py:193.
     case _: O.OpsCONST{}
 
@@ -415,9 +363,6 @@ def glsl_sym4.of(+d: S.Dt, is_double: Bool) -> String:
 
 def glsl_sym4(+d: S.Dt) -> String: glsl_sym4.of(d, R.is_named(d, "f64"))
 
-# `bits` is read TWICE -- once for the `itemsize == 4` test and once for the
-# spelling -- and a pattern BINDER is affine exactly like a parameter, so it is
-# `S.Dt.bits(d)` twice rather than a binder. MEASURED on 2.0.34: `case D{a, b}:
 def glsl_sym_int(+d: S.Dt) -> String:
   String.concat(["glsl_type_builtin_", Bool.pick(String, c.in_uints(d), "u", ""), "int",
     Bool.pick(String, U32.is_eq(S.Dt.bits(d), 32), "", String.concat([U32.show(S.Dt.bits(d)), "_t"]))])
@@ -469,21 +414,15 @@ def is_global(space: S.Addr) -> Bool:
 
 # THE INTRINSIC ARITHMETIC -- nir.py:84-91. The oracle reaches these by calling
 
-# The bit sizes `nir_instr`'s `bs=` closures answer. `nimm`/`nundef` read
 # `dtype.bitsize` (nir.py:73, :77); `nchannel` reads `src.bit_size` (nir.py:61),
-# which is a NIR DEF's bit size and so a `U32` the CALLER supplies rather than a
-# dtype -- so `def_bit_size` is the identity and is gated as one.
 def bit_size(d: S.Dt) -> U32: S.Dt.bits(d)
 
 def def_bit_size(bits: U32) -> U32: bits
 
 def load_nc(numel: U32) -> U32: numel
 # `nstore`'s `nc` is the CONSTANT `1` (nir.py:84) -- not a thunk over the value
-# -- so there is nothing to pass and `store_nc` takes no argument. The first run
-# had it as an identity and `store_nc 4` printed 4 where CPython says 1.
 def store_nc() -> U32: 1
 
-# `padded_idx(param_idx:int, size:int) -> round_up(param_idx, size) + size`
 # -- nir.py:246.
 def round_up(+x: U32, +y: U32) -> U32: U32.mul(U32.div(U32.add(x, U32.sub(y, 1)), y), y)
 
@@ -515,7 +454,6 @@ def sd.drop_nak.of(under: Bool, d: S.Dt) -> Bool:
 
 def sd.drop_ir3(d: S.Dt) -> Bool: R.is_named(d, "f64")
 
-# ONE MATCH PER PARAMETER, and that is a measured Bend rule rather than taste: a
 def sd.by_kind(kind: U32, under53: Bool, d: S.Dt) -> Bool:
   match kind:
     case 1: sd.drop_nak.of(under53, d)
@@ -530,10 +468,6 @@ def sd.is_drop.of(kind: U32, base: Bool, under53: Bool, d: S.Dt) -> Bool:
 def sd.is_drop(+n: Nir, arch: U32, +d: S.Dt) -> Bool:
   sd.is_drop.of(Nir.sd_kind(n), sd.drop_base(d), U32.is_lt(arch, 53), d)
 
-# The filter is applied by the FOLD rather than handed to it as a closure:
-# returning `Dt -> Bool` needs `match _: case d:`, which Bend refuses at line
-# 903 ("a def or a consumed binder"). Passing the three flags as arguments is
-# both shorter and one fewer way for the two dtype tests to disagree.
 def sd.go(+n: Nir, +arch: U32, ds: List<&2, S.Dt>, +acc: List<&2, S.Dt>) -> List<&2, S.Dt>:
   match ds:
     case Nil{}: acc
@@ -541,9 +475,6 @@ def sd.go(+n: Nir, +arch: U32, ds: List<&2, S.Dt>, +acc: List<&2, S.Dt>) -> List
 
 def supported_dtypes(n: Nir, arch: U32) -> List<&2, S.Dt>: sd.go(n, arch, all_of(), Nil{})
 
-# `int(self.target.arch[3:])`. `arch` is the digits AFTER the `sm_` prefix, so
-# the slice is already done by the caller; `arch_off` spells the slice for the
-# row that proves the offset is three and not one.
 def arch_off(nm: String) -> String:
   match nm:
     case "sm_52": "52"
@@ -593,11 +524,6 @@ def cfo.is(nm: String) -> Bool:
 def cfo.has(+n: Nir, +nm: String) -> Bool:
   Bool.and(cfo.is(nm), Bool.or(Bool.not(Nir.drops_exp2(n)), Bool.not(String.eq(nm, "EXP2"))))
 
-# THE ORDER IS THE ORACLE'S, WHICH IS `sorted(k.name for k in code_for_op)`: the row is
-# a SET claim (21 ops, and LVP's 20 without EXP2), so both sides spell it canonically and
-# a reordering of the dict is not a row. MEASURED before this: the port spelled it by its
-# own `cfo.is` order and the `cfo nir`/`cfo nak`/`cfo ir3`/`cfo lvp` rows diverged on ORDER
-# ALONE -- the same twenty-one names.
 def cfo_names() -> List<&2, String>: ["ADD","AND","CMPEQ","CMPLT","CMPNE","EXP2","FDIV","LOG2","MAX","MUL","OR","RECIP","SHL","SHR","SIN","SQRT","TRUNC","TRUNCDIV","TRUNCMOD","WHERE","XOR"]
 
 def cfo.go(+n: Nir, +ns: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
@@ -608,26 +534,14 @@ def cfo.go(+n: Nir, +ns: List<&2, String>, +acc: List<&2, String>) -> List<&2, S
 
 def code_for_op(n: Nir) -> List<&2, String>: cfo.go(n, cfo_names(), Nil{})
 
-# THE CONSTANT ROWS. `intr_const` and `idx_const` and the seven `op_const` arms
-# no TABLE row reaches (`mov`, `vec2`..`vec16`) were, for the first mutation
-# sweep, DEFS NO GATE ROW CALLS -- thirty-eight of the hundred-and-one `+1`
-# mutations moved nothing for exactly that reason, which is
-# `agent-core.md`'s "a def nothing calls is invisible to every other check".
-#
 # `mov` is `nchannel`'s op (nir.py:65, taken straight off `mesa` and never
 
 def intr_names() -> List<&2, String>: ["nir_intrinsic_store_global","nir_intrinsic_store_shared","nir_intrinsic_store_deref","nir_intrinsic_load_global","nir_intrinsic_load_shared","nir_intrinsic_load_deref","nir_intrinsic_load_workgroup_id","nir_intrinsic_load_local_invocation_id","nir_intrinsic_barrier","nir_intrinsic_ldc_nv","nir_intrinsic_load_ubo","nir_intrinsic_image_store","nir_intrinsic_image_load","nir_type_float16","nir_type_float32","nir_deref_type_var","nir_deref_type_array","nir_jump_break","MESA_SHADER_COMPUTE","SCOPE_WORKGROUP","ACCESS_CAN_REORDER","GLSL_SAMPLER_DIM_2D"]
 
-# the selector is a `U32` tag, not a function argument: a `String -> U32`
-# parameter would have to be a `~` TEMPLATE, and `const_of.rows`'s own `f` may
-# not mention a local of its caller -- so the first spelling of this fold was
-# refused. A tag keeps the file free of a foreign effect and is one `match`.
 
-# THE TABLE IS IN `.agents/slop/tables/renderer-nir-1199.md` -- the gate, and what every group is for.
 
 
 def c_row(+d: S.Dt, +unsigned: Bool) -> String: String.concat(["c ", dtn(d), " u=", b2s(unsigned), " -> ", c(d, unsigned)])
 
 # THE GATE ROWS.
 
-# THE TABLE IS IN `.agents/slop/tables/renderer-nir-1427.md` -- THE MUTATION TABLE -- 37 mutations, MEASURED, one per ported rule, reported

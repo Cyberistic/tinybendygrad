@@ -1,7 +1,5 @@
 # tinybendygrad/renderer/amd/dsl.bend -- port of tinygrad/renderer/amd/dsl.py
 
-# the deferred boundary, measured, and it is not this file.
-#
 # dsl.py:239-242 imports three GENERATED operand tables and merges them:
 
 import Base
@@ -9,47 +7,22 @@ import ../../helpers.bend as H
 
 def u32_text(v: U32) -> String: U32.show(v)
 def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
-# 2. `H.I64` EXISTS (helpers.bend:1607, `I64{hi: U32, lo: U32}`), so the
-#    64-BIT WALL is narrower than "no 64-bit type": a `_raw` wider than 32 bits
-#    and the 64-bit `literal` field can both be held. What CANNOT be held is a
-#    field WIDER than 64 bits, of which there are none.
-# THE TYPES.
 # `dsl.py:18-20`. `Reg` is a WINDOW on the 512-entry src space: an offset, a
 type Rg is Data:
   Rg{off: U32, sz: U32, neg: Bool, ab: Bool, hi: Bool}
 
-# ONE answer: a number, and its rendered form, or the refusal VERBATIM. One
-# refusal type for the whole file, because a refusal is a MESSAGE and a gate that
-# compares flags compares less than a gate that compares text.
 type Res is Data:
   Res{v: U32, s: String}
   Bad{msg: String}
 
-# the same answer at the WORD's width, and a second type because a scalar is not
-# half of a word. `Res` carries an encoded FIELD value in twenty of its
-# twenty-two constructors -- `src_encode`'s offset, `al_encode`'s shifted
-# register, a formatted offset -- and widening those to 64 bits would mean
-# `H.lo32` at each of the ~110 rows that read `Res.v`, saying "half a word" where
-# a scalar is meant. `Wrd` is what `bf_set` and `raw_walk` answer with, and
-# nothing else.
-#
-# `H.I64` IS THE WORD. `bend` has no 64-bit primitive (helpers.bend:1607) and
-# `H.I64{hi: U32, lo: U32}` is this tree's own two-limb answer, already carried
-# by `dtype.bend` and `uop/fold.bend`. MEASURED on `helpers.bend`'s own algebra
 type Wrd is Data:
   Wrd{w: H.I64, s: String}
   WBad{msg: String}
 
-# the FIVE field classes (:100 BitField, :125 FixedBitField, :130
-# EnumBitField, :149 SrcField, :202 AlignedSGPRField, :221 VDSTYField) as ONE
-# tagged record, because the algebra dispatches on the class and nothing else.
-# `rng` is `_valid_range` (lo/hi) for the SrcField family and 0/0 elsewhere.
 type Fld is Data:
   Fld{name: String, hi: U32, lo: U32, dflt: U32, kind: U32, rlo: U32, rhi: U32,
       align: U32}
 
-# the KIND tag. The numbers are this file's own, in the order the classes are
-# defined in dsl.py -- they reach no device.
 def K_PLAIN() -> U32: 0     # BitField
 def K_FIXED() -> U32: 1     # FixedBitField
 def K_ENUM() -> U32: 2      # EnumBitField
@@ -62,10 +35,6 @@ def K_SBASE() -> U32: 8     # SBaseField
 def K_SRSC() -> U32: 9      # SRsrcField
 def K_VDSTY() -> U32: 10    # VDSTYField
 
-# the value a caller hands a field. ONE record, because Python dispatches on
-# `isinstance(val, Reg)` / `isinstance(val, float)` / `isinstance(val, int)` and
-# a Python `int` is a signed value the port holds as two's complement. `f` is
-# unused for every kind but OV_FLOAT, which is a WALL (see THE FLOAT WALL).
 type Ov is Data:
   Ov{k: U32, off: U32, sz: U32, neg: Bool, ab: Bool, hi: Bool}
 def OV_NONE() -> U32: 0
@@ -73,8 +42,6 @@ def OV_REG() -> U32: 1
 def OV_INT() -> U32: 2
 def OV_FLOAT() -> U32: 3
 
-# ONE operand of an Inst, as `__init__` sees it (`vals[name]`). `v` is the
-# value, `has` says the caller supplied it -- Python's `vals[name] is None`.
 type Arg is Data:
   Arg{name: String, v: Ov, has: Bool}
 
@@ -84,9 +51,6 @@ type Opd is Data:
 type Nm is Data:
   Nm{name: String, off: U32}
 
-# THE CONSTANTS. Every one of these is audited in
-# `.agents/slop/dsl_constmap.py` against CPython, by getattr and by probe.
-# THE SPACE. `src = Reg(0, 512)` (:66). 512 entries, offsets 0..511.
 def SRC_SZ() -> U32: 512
 def SRC_LO() -> U32: 0
 def SRC_HI() -> U32: 511
@@ -112,14 +76,9 @@ def F_NEG_4_0_OFF() -> U32: 247
 def F_N_OFF() -> U32: 8
 def FLOAT_ENC_DEFAULT() -> U32: 255
 
-# the eight float constants, as a COUNT, and the sign bit of a U32. Both exist
-# because the audit claims them and a claimed constant with no def is a hole.
 def F_N() -> U32: 8
 def SUB_BITS() -> U32: 31
 
-# THE `fmt` ARM BOUNDARIES, :46-58. EIGHT arms, and each boundary is stated
-# here, in `_NAMES`' key range, in the module slices above, and (for `s`, `ttmp`
-# and `v`) in the arm's own test. The const map cross-checks all four.
 def FMT_V_LO() -> U32: 256      # 256 <= o < 512
 def FMT_V_HI() -> U32: 512
 def FMT_S_HI() -> U32: 106      # o < 106
@@ -135,26 +94,7 @@ def FMT_NEG_BASE() -> U32: 192
 def FMT_RNG_LO() -> U32: 240
 def FMT_RNG_HI() -> U32: 256
 
-# WHAT THE INLINE-CONSTANT REGIONS HOLD, and it is a LITERAL INVENTORY
-# RATHER THAN A RANGE.
-#
-# "128: 0, 129-192: integers 1-64, 193-208: integers -1 to -16 / 240-248: float
 # constants (0.5, -0.5, 1.0, -1.0, 2.0, -2.0, 4.0, -4.0, 1/(2*PI))" -- dsl.py:79-80,
-# upstream's comment ON THE SLICES.
-#
-# THE THREE FACTS IN IT, AND EACH ONE IS A GOTCHA:
-#   * 128 IS 0, NOT 1. THE RANGE IS 128..192, WHICH IS 65 SLOTS, AND IT
-#     ENCODES 0 THROUGH 64 -- SO `FMT_INT_LO` IS 128 AND `FMT_INT_BASE` IS 128
-#     AND THE OFFSET 128 IS NOT SUBTRACTED TO GET THE VALUE. The
-#     subtraction happens only because 0 has no slot of its own: 129 is 1.
-#     A reader that computes `o - 128` for offset 128 gets 0, which is RIGHT,
-#     and a reader that treats 128 as "1" gets every constant wrong by one.
-#   * 193..208 IS NEGATIVE 1 THROUGH -16, AND THE SIGN IS IN THE RANGE
-#     ITSELF: `str(-(o - 192))` -- 193 IS -1. SO THE NEGATIVE REGION IS
-#     16 SLOTS AND IT IS SEPARATE FROM THE POSITIVE ONE, NOT A SIGN BIT ON
-#     IT. `FMT_NEG_BASE` IS 192 FOR THAT REASON.
-#   * 240..248 IS NINE FLOAT CONSTANTS AND 248 IS `1/(2*PI)` -- WHICH IS
-#     NOT IN `_FLOAT_ENC` AT ALL. `_FLOAT_ENC` (dsl.py:151) HAS EIGHT ENTRIES,
 
 def BRACKET_MULTI() -> U32: 1   # sz > 1
 
@@ -183,10 +123,6 @@ def NEG_OFF_BASE() -> U32: 192     # offset = 192 - val
 def INT_OFF_BASE() -> U32: 128     # offset = 128 + val
 def INT_N() -> U32: 65             # 0..64 inclusive, :252
 
-# VGPRField's `.h` opsel bit, :194-197. 8-bit fields only, and the encoded
-# index must already be below 128.
-#
-# "For 8-bit vdst fields in VOP1/VOP2 16-bit ops, bit 7 is opsel for dest
 # half" -- dsl.py:192, upstream's comment ON THE `.h` ENCODING. THE `.h`
 def VGPR_HI_MASK() -> U32: 128
 def VGPR_HI_BITS() -> U32: 8
@@ -197,8 +133,6 @@ def ALIGN_SRSC() -> U32: 4
 def ALIGN_SHIFT_2() -> U32: 1      # 2 .bit_length() - 1
 def ALIGN_SHIFT_4() -> U32: 2      # 4 .bit_length() - 1
 
-# VDSTYField, :221-232. encoded = (offset - 256) >> 1; the decode ORs in
-# `(vdstx.offset - 256) & 1) ^ 1` and rebuilds at 256 + that.
 def VDSTY_SHIFT() -> Nat: 1n
 def VDSTY_XOR() -> U32: 1
 def VDSTY_LO() -> U32: 256
@@ -208,8 +142,6 @@ def BASE_SIZE_DIV() -> U32: 8
 def LIT_MARKER() -> U32: 255
 def LIT32_MASK() -> U32: 4294967295
 
-# the WORD, and the three widths that bound it. `H.I64` is 64 bits and
-# `H.i64_shl` SATURATES PAST 63 -- MEASURED, `put 1 at 64` answers `0:0` where
 def WORD_HI() -> U32: 63
 def WORD_BITS() -> U32: 32
 def WORD_BYTE() -> U32: 4
@@ -217,8 +149,6 @@ def WORD_BYTE_SHIFT() -> Nat: 32n
 def HEX_NIBBLES() -> Nat: 8n
 def HEX_BYTE() -> Nat: 8n
 
-# THE MODIFIER BITS, :313-321. src0/src1/src2 take bit 0/1/2 and vdst.hi takes
-# bit 3 -- four DIFFERENT bits for four different registers.
 def MOD_SRC0_BIT() -> U32: 1
 def MOD_SRC1_BIT() -> U32: 2
 def MOD_SRC2_BIT() -> U32: 4
@@ -246,8 +176,6 @@ def MFMA_B3() -> U32: 6
 def MFMA_B4() -> U32: 4
 def MFMA_DEFAULT() -> U32: 8
 
-# THE CANONICAL SEED, :386 -- all five names start at 32 bits, and only a
-# canonical name overwrites one.
 def CANON_SEED() -> U32: 32
 def CANON_N() -> U32: 5
 
@@ -261,9 +189,6 @@ def VS_SDWA_OFF() -> U32: 249
 def VS_DPP8_OFF() -> U32: 249
 def VS_DPP16_OFF() -> U32: 250
 
-# THE NON-RESIZABLE SET, :180 and :339: offsets 106..127 and 249..255 are
-# exempt from the `op_regs` width check, and 124/125 and 240..255 are exempt
-# from the `__get__` resize. Two ranges, two exemptions, both stated twice.
 def EXEMPT_LO1() -> U32: 106
 def EXEMPT_HI1() -> U32: 127
 def EXEMPT_LO2() -> U32: 249
@@ -273,16 +198,6 @@ def NORESIZE_B() -> U32: 125
 def NORESIZE_C() -> U32: 240
 def NORESIZE_D() -> U32: 256
 
-# THE TABLES. Four of them, each ported in BOTH directions.
-#
-# A Bend list of `Nm` IS the direction; the two directions are two defs over
-# one list, so a wrong binding shows up in both at once. That is the property a
-# dict keyed the other way would not have.
-# `Reg._NAMES` (:11-15), in DICT ORDER -- the order is part of the table, so it
-# is a list and not a set. 32 entries.
-#
-# "Register names vary by arch: RDNA has NULL@124/M0@125, CDNA has
-# M0@124/reserved@125 / RDNA4 has DPP8@233, CDNA has SDWA@249/DPP@250/VCCZ@251/
 # EXECZ@252" -- dsl.py:9-10, upstream's comment ON THIS TABLE. THE TWO
 def reg_names() -> List<&2, Nm>:
   [Nm{"FLAT_SCRATCH_LO", 102}, Nm{"FLAT_SCRATCH_HI", 103}, Nm{"XNACK_MASK_LO", 104},
@@ -295,21 +210,13 @@ def reg_names() -> List<&2, Nm>:
    Nm{"SDWA", 249}, Nm{"DPP", 250}, Nm{"VCCZ", 251}, Nm{"EXECZ", 252},
    Nm{"SCC", 253}, Nm{"SRC_LDS_DIRECT", 254}, Nm{"LIT", 255}]
 
-# `Reg._PAIRS` (:16). Two entries, and they are the ONLY offsets for which
-# `fmt` prints a name at size 2.
 def reg_pairs() -> List<&2, Nm>:
   [Nm{"VCC", 106}, Nm{"EXEC", 126}]
 
-# `SrcField._FLOAT_ENC` (:151). Eight entries, offset -> float VALUE as text.
-# The offsets must equal the eight `_NAMES` float entries at 240..247; the
-# const map checks that equality rather than assuming it.
 def float_enc() -> List<&2, Nm>:
   [Nm{"0.5", 240}, Nm{"-0.5", 241}, Nm{"1.0", 242}, Nm{"-1.0", 243},
    Nm{"2.0", 244}, Nm{"-2.0", 245}, Nm{"4.0", 246}, Nm{"-4.0", 247}]
 
-# `_canonical_name` (:261-268), BOTH directions. SEVEN inputs fold onto five
-# canonical names and everything else is None -- the spellings are load-bearing
-# because `canonical_op_bits` writes through them.
 def canon_fwd() -> List<&2, Nm>:
   [Nm{"s0", 0}, Nm{"s1", 1}, Nm{"s2", 2}, Nm{"d", 3}, Nm{"data", 4}]
 def canon_in() -> List<&2, Nm>:
@@ -338,8 +245,6 @@ def nm_off.go(n: Nat, +want: String, xs: List<&2, Nm>, +found: Bool, got: U32) -
           +h = String.eq(nm, want)
           nm_off.go(m, want, t, Bool.or(found, h), Bool.pick(U32, Bool.and(Bool.not(found), h), o, got))
 
-# Bend has no `value.field` sugar and generates no projection, so ONE reader per
-# field, once. `cstyle.bend` died of writing them inline 43 times.
 def Res.v.go(+r: Res, dflt: U32) -> U32:
   match r:
     case Res{v, s}: v
@@ -401,9 +306,6 @@ def Opd.bits(o: Opd) -> U32: match o: case Opd{name, bits}: bits
 
 def DFLT_OFF() -> U32: 4294967295
 
-# the walk lengths are CONSTANTS, not a `List.length` per call: the tables are
-# literals, so their lengths are constants too, and a silent edit to a table
-# then cannot silently change a walk's trip count.
 def reg_names_n() -> Nat: 32n
 def reg_pairs_n() -> Nat: 2n
 def float_enc_n() -> Nat: 8n
@@ -451,8 +353,6 @@ def fmt_idx.go(one: Bool, pfx: String, +idx: U32, +sz: U32, +brk: Bool) -> Strin
     case True{}: String.concat([pfx, Bool.pick(String, brk, "[", ""), U32.show(idx), Bool.pick(String, brk, "]", "")])
     case False{}: String.concat([pfx, "[", U32.show(idx), ":", U32.show(U32.add(idx, U32.sub(sz, 1))), "]"])
 
-# `self._PAIRS[o] if upper else self._PAIRS[o].lower()` and the same for
-# `_NAMES` -- UPPER is `.upper()` on the NAME, never on the digits.
 def fmt_idx(pfx: String, +idx: U32, +sz: U32, +brk: Bool) -> String:
   fmt_idx.go(U32.is_eq(sz, 1), pfx, idx, sz, brk)
 def fmt_case(+nm: String, upper: Bool) -> String:
@@ -495,31 +395,18 @@ def fmt_base.a1(v: Bool, +o: U32, sz: U32, brk: Bool, upper: Bool) -> Res:
 
 def fmt_base(+o: U32, sz: U32, brk: Bool, upper: Bool) -> Res: fmt_base.a1(vgpr_off(o), o, sz, brk, upper)
 
-# THE THREE MODIFIER SUFFIXES, in Python's order (:59-61): `.h`, then abs, then
-# `-`. The order is load-bearing -- `-abs(x)` and `abs(-x)` are different
-# strings -- and the gate pins all eight combinations of the three flags.
 def fmt_suffix.hi(hi: Bool, +base: String) -> String:
   Bool.pick(String, hi, String.concat([base, ".h"]), base)
 
-# `f"abs({base})" if upper else f"|{base}|"` -- UPPER changes the SPELLING, not
-# just the case, so the two are one pick and not a case transform.
 def fmt_suffix.abs(ab: Bool, +base: String, upper: Bool) -> String:
   Bool.pick(String, ab, Bool.pick(String, upper, String.concat(["abs(", base, ")"]), String.concat(["|", base, "|"])), base)
 def fmt_suffix.neg(neg: Bool, +s: String, base: String, upper: Bool) -> String:
   Bool.pick(String, neg, String.concat(["-", s]), s)
 
-# `o, sz = self.offset, sz or self.sz` (:45). `sz or self.sz` is a Python
-# TRUTHINESS test, so an sz of ZERO falls back to the register's own width --
-# which the gate pins, because reading it as a "sz was given" flag would make
-# `fmt(sz=0)` answer s0 instead of s[0:511].
 def fmt_suffix(+base: String, +r: Rg, +upper: Bool) -> String:
   fmt_suffix.neg(Rg.neg(r), fmt_suffix.abs(Rg.ab(r), fmt_suffix.hi(Rg.hi(r), base), upper), base, upper)
 def fmt_sz(+sz_ov: U32, +r: Rg) -> U32: Bool.pick(U32, U32.is_zero(sz_ov), Rg.sz(r), sz_ov)
 
-# `Reg.fmt(sz=None, parens=False, upper=False)`, and `__repr__` is
-# `fmt(parens=True, upper=True)` (:63). `brk` is `parens or sz > 1` (:46),
-# computed BEFORE the arms -- which is why it is a parameter here and not a
-# decision inside each arm.
 def reg_fmt.mods(res: Res, +r: Rg, upper: Bool) -> Res:
   match res:
     case Res{v, s}: Res{v, fmt_suffix(s, r, upper)}
@@ -533,14 +420,9 @@ def reg_fmt.go(+r: Rg, +sz_ov: U32, parens: Bool, upper: Bool) -> Res:
 def reg_fmt(+r: Rg, sz_ov: U32, parens: Bool, upper: Bool) -> Res: reg_fmt.go(r, sz_ov, parens, upper)
 def reg_repr(+r: Rg) -> Res: reg_fmt(r, 0, True{}, True{})
 
-# THE TABLE IS IN `.agents/slop/tables/renderer-amd-dsl-685.md` -- `BitField` -- :100-123. THE FOUR NUMBERS, and only four:
 
 def bf_bits(+f: Fld) -> U32: U32.add(U32.sub(Fld.hi(f), Fld.lo(f)), 1)
 
-# `1 << 32` SATURATES TO 0 in a U32 (measured, bend2-constraints), so a 32-bit
-# field takes its mask from the constant instead of the shift. THE MASK IS A `U32`
-# AND THAT IS CORRECT: a field is at most 32 bits wide, so `enc` is too, and
-# `bf_width_ok` says so. What is NOT a U32 is the word the mask goes into.
 def bf_mask.w(wide: Bool, +f: Fld) -> U32:
   match wide:
     case True{}: LIT32_MASK()
@@ -550,35 +432,21 @@ def bf_mask(+f: Fld) -> U32: bf_mask.w(U32.is_eq(bf_bits(f), 32), f)
 
 def bf_in_word(+f: Fld) -> Bool: U32.is_le(Fld.hi(f), WORD_HI())
 
-# the one shift, and it is a WORD-wide one. This def is the whole of AMDWORD32:
-# `U32.shln` SATURATES past 31, so every `enc << lo` with `lo >= 32` used to come
-# back as a SMALLER NUMBER rather than an error -- `sdst` [41:36] and `op_sel`
-# [35:34] of a VOP2, `src1` [33:26] of every instruction that has one, `lit`
-# [63:32] of an F64 -- and a census that compares rendered BYTES could not see it
-# because `hex8` masked to 32 bits ON BOTH SIDES, so the two lanes agreed and
-# were both wrong. MEASURED, both lanes: `raw_vop2_all` read `|0x14060a00` where
 def wplaced(enc: U32, lo: U32) -> H.I64: H.i64_shl(H.i64_of_i32(enc), U32.to_nat(lo))
 
 def bf_raw_get(+raw: H.I64, +lo: U32, mask: U32) -> U32:
   +m = H.i64_and(raw, wplaced(mask, lo))
   Bool.pick(U32, U32.is_lt(lo, WORD_BITS()), H.lo32(m), H.hi32(m))
 
-# `set`, and its TWO refusals. `enc` is ALREADY encoded -- the caller has run the
-# field's own `encode`, which is what makes this one def for all five classes.
 def bf_set_msg(+f: Fld, enc: U32) -> String:
   String.concat(["field '", Fld.name(f), "': value ", U32.show(enc), " doesn't fit in ", U32.show(bf_bits(f)), " bits"])
 
 # the second refusal, and it is the port's own. dsl.py:118 names the field's
-# value and its width; this one names the field's POSITION and the word it would
-# not fit, because `H.i64_shl` cannot report the failure itself.
 def bf_word_msg(+f: Fld) -> String:
   String.concat(["field '", Fld.name(f), "': bits ", U32.show(Fld.hi(f)), "..",
                  U32.show(Fld.lo(f)), " do not fit a ", U32.show(WORD_HI()),
                  "-bit instruction word"])
 
-# (raw & ~(mask << lo)) | (encoded << lo), split so the `~(mask << lo)` term is
-# named: at four levels of nesting a missing paren is a compile error that reads
-# like a missing function.
 def bf_set.masked(+f: Fld, +raw: H.I64) -> H.I64:
   H.i64_and(raw, H.i64_not(wplaced(bf_mask(f), Fld.lo(f))))
 
@@ -598,10 +466,6 @@ def bf_set.go(fits: Bool, over: Bool, +f: Fld, raw: H.I64, enc: U32) -> Wrd:
 def bf_set(+f: Fld, raw: H.I64, +enc: U32, enc_neg: Bool) -> Wrd:
   bf_set.go(bf_in_word(f), Bool.or(enc_neg, U32.is_gt(enc, bf_mask(f))), f, raw, enc)
 
-# `field '{self.name}': value {encoded} doesn't fit in {hi - lo + 1} bits`
-# (:118). The NAME is in the message, so a transposed `_fields` order shows up
-# in the text and not only in the value -- and it is the reason `bf_set_msg` and
-# `bf_word_msg` are two defs rather than one def with a mode flag.
 
 def src_ov_float(off: U32, known: Bool) -> Ov: Ov{OV_FLOAT(), Bool.pick(U32, known, off, FLOAT_ENC_DEFAULT()), 1, False{}, False{}, False{}}
 
@@ -612,7 +476,6 @@ def enc_off.int.neg(neg: Bool, +n: U32) -> Res:
 
 def inl_neg_val(n: U32) -> Bool: U32.is_ge(n, NEG_MIN())
 
-# :169-171. `offset - _valid_range[0]`, and the range refusal is the message.
 
 def enc_off.int.go(pos: Bool, +n: U32) -> Res:
   match pos:
@@ -629,13 +492,8 @@ def enc_off.k(k: Nat, +v: Ov) -> Res:
     case 1n: Res{Ov.off(v), ""}
     case 2n: enc_off.int(Ov.off(v))
     case 3n: Res{Ov.off(v), ""}
-    # `Ov.k` is OV_NONE..OV_FLOAT and nothing else writes an `Ov`, so this arm
-    # is unreachable -- and it exists only because Bend wants a total match.
     case _: Res{0, ""}
 
-# `0 <= val <= 64` and `-16 <= val < 0`, held as two's complement because Bend
-# has no I32. The two ranges are DISJOINT in U32 -- 0..64 versus 0xFFFFFFF0..FF
-# -- so unsigned tests separate them exactly as the Python comparisons do.
 
 def enc_off(+v: Ov) -> Res: enc_off.k(U32.to_nat(Ov.k(v)), v)
 
@@ -644,9 +502,6 @@ def src_encode.fit(inr: Bool, +f: Fld, +off: U32, s: String) -> Res:
     case True{}: Res{U32.sub(off, Fld.rlo(f)), s}
     case False{}: Bad{String.concat([Fld.name(f), ": offset ", U32.show(off), " out of range (", U32.show(Fld.rlo(f)), ", ", U32.show(Fld.rhi(f)), ")"])}
 
-# `SrcField.decode(raw)` (:173) -- `src[raw + _valid_range[0]]`, a ONE-wide
-# register at the decoded offset. The SIZE comes from `op_regs` at the use site
-# (:184), not here.
 
 def off_in(+off: U32, +f: Fld) -> Bool: Bool.and(U32.is_ge(off, Fld.rlo(f)), U32.is_le(off, Fld.rhi(f)))
 
@@ -659,9 +514,6 @@ def src_encode(v: Ov, f: Fld) -> Res: src_encode.range(enc_off(v), f)
 
 def src_decode(raw: U32, f: Fld) -> Rg: Rg{U32.add(raw, Fld.rlo(f)), 1, False{}, False{}, False{}}
 
-# `__init__`'s width check, :155-159. It fires at CLASS-DEFINITION time, so a
-# class with the wrong width never exists -- which is why a `SrcField` is always
-# 9 bits and a `VGPRField` always 8.
 def Fld.valid_n(+f: Fld) -> U32: U32.add(U32.sub(Fld.rhi(f), Fld.rlo(f)), 1)
 
 def vgpr_encode.big.go(big: Bool, enc: U32, e: U32, s: String) -> Res:
@@ -670,7 +522,6 @@ def vgpr_encode.big.go(big: Bool, enc: U32, e: U32, s: String) -> Res:
       Bad{String.concat(["VGPRField: v[", U32.show(e), "].h not encodable in 8-bit field (v[0:127] only for .h)"])}
     case False{}: Res{enc, s}
 
-# `AlignedSGPRField.encode` (:205-210). FOUR cases, and the FIRST is the one a
 
 def vgpr_encode.big(enc: U32, +f: Fld, +e: U32, s: String) -> Res:
   vgpr_encode.big.go(U32.is_ge(e, VGPR_HI_MASK()), enc, e, s)
@@ -691,22 +542,12 @@ def vgpr_or(set: Bool, res: Res, f: Fld) -> Res:
     case Bad{msg}: Bad{msg}
     case Res{+enc, s}: Res{Bool.pick(U32, set, U32.or(enc, VGPR_HI_MASK()), enc), s}
 
-# the order of :194-197 is the whole of this class, and it is two steps in one order:
-#     encoded = super().encode(val)
-#     if val.hi and (self.hi - self.lo + 1) == 8:
-#       if encoded >= 128: raise ValueError(...)
-#       encoded |= 0x80
-# so the `>= 128` test is on `encoded` before the bit is set. This def read
-# `vgpr_encode.fit(set, vgpr_or(set, X, f), v, f)` -- the OR FIRST, then the test -- and
-# since ORing 0x80 into an eight-bit value ALWAYS leaves it >= 128, EVERY `.h` in an
-# eight-bit field took the refusal arm. MEASURED on the census: `vgenchi_7_0_256` CPython
 def vgpr_encode.hi(+set: Bool, +v: Ov, +f: Fld) -> Res: vgpr_or(set, vgpr_encode.fit(set, src_encode(v, f), v, f), f)
 
 def vgpr_hbit(v: Ov, f: Fld) -> Bool: Bool.and(Ov.hi(v), U32.is_eq(bf_bits(f), VGPR_HI_BITS()))
 
 def vgpr_encode(+v: Ov, +f: Fld) -> Res: vgpr_encode.hi(vgpr_hbit(v, f), v, f)
 
-# the shift is `_align.bit_length() - 1`, which is not the alignment and not `align - 1`.
 # This def read `U32.sub(Fld.align(f), 1)`, so for `_align = 4` (`dsl.py:219 SRsrcField`) it
 def al_shift_of.two() -> U32: ALIGN_SHIFT_2()
 def al_shift_of.four() -> U32: ALIGN_SHIFT_4()
@@ -756,7 +597,6 @@ def al_encode(+v: Ov, +f: Fld) -> Res: al_encode.w(al_forms(f, v), v, f)
 def vdsty_hi() -> U32: 512
 def al_decode(raw: U32, f: Fld) -> Rg: Rg{U32.shln(raw, U32.to_nat(al_shift_of(f))), 1, False{}, False{}, False{}}
 
-# `VDSTYField.encode` (:223-226) -- `(val.offset - 256) >> 1`, and the offset
 def vdsty_not_reg() -> String: "VDSTYField requires Reg, got int"
 
 def vdsty_encode.why(isreg: Bool, +v: Ov) -> Res:
@@ -777,10 +617,6 @@ def vdsty_encode(+v: Ov) -> Res: vdsty_encode.chk(vdsty_ok(v), v)
 
 def vdsty_low(vdstx_off: U32) -> U32: U32.xor(U32.and(U32.sub(vdstx_off, VDSTY_LO()), 1), VDSTY_XOR())
 
-# `FixedBitField.set` (:126-128) IGNORES the value and writes `self.default`.
-# The `assert val is None` is a caller bug, not a data refusal, so the port
-# refuses instead of writing the default -- and the gate records CPython's
-# AssertionError, which is a raise and not a message.
 
 def enum_encode(enc: U32, is_member: Bool) -> Bool: Bool.not(is_member)
 
@@ -788,20 +624,6 @@ def enum_encode(enc: U32, is_member: Bool) -> Bool: Bool.not(is_member)
 type Vf is Data:
   Vf{f: Fld, v: Ov, has: Bool}
 
-# the `neg`/`abs`/`opsel` accumulator, :313-324. THREE bitmasks, and the
-# three MODIFIERS select them one for one:
-#
-#   reg.neg   -> neg_bits    |1|2|4 for src0|src1|src2   (:314-319)
-#   reg.abs_  -> abs_bits
-#   reg.hi    -> opsel_bits
-#   vdst.hi   -> opsel_bits | 8                            (:320-321)
-#
-# so `.hi` NEVER reaches a field's own encoding, and `vdst.hi` is bit 3 while
-# `src2.hi` is bit 2 -- four bits for four registers, and reading the mask as a
-# shift is the easy wrong answer.
-# `for name, bit in [('src0', 0), ('src1', 1), ('src2', 2)]` (:314) -- the
-# REGISTER decides which bit, and `.hi` on `vdst` takes bit 3 (:320-321). Four
-# registers, four DIFFERENT bits, and reading the bit position as a SHIFT is the
 def src_bit.vdst(name: String, rest: U32) -> U32:
   Bool.pick(U32, String.eq(name, "vdst"), MOD_VDST_BIT(), rest)
 
@@ -833,7 +655,6 @@ def mod_hit(+m: U32, +v: Ov) -> Bool: mod_hit.neg(m, v, mod_hit.ab(m, v, mod_hit
 def mod_mask.pick(named: Bool, isreg: Bool, +bit: U32, +acc: U32) -> U32: mod_mask.pick.go(Bool.and(named, isreg), bit, acc)
 
 # dsl.py:316-319 -- `if reg.neg: neg_bits |= (1 << bit)`. ALL THREE CLAUSES AT ONCE,
-# which is what a mask is: `m` says which flag, `bit` says which register.
 def mod_mask.one(m: U32, nm: String, +v: Ov, +has: Bool, +bit: U32, +acc: U32) -> U32:
   mod_mask.pick(U32.is_eq(src_bit(nm), bit), Bool.and(has, Bool.and(U32.is_eq(Ov.k(v), OV_REG()), mod_hit(m, v))), bit, acc)
 
@@ -849,8 +670,6 @@ def bind.take(name: String, f: Fld, kwname: String, kwsz: U32, kwhas: Bool, has:
 
 def too_many(n_left: U32) -> Bool: U32.is_gt(n_left, 0)
 
-# the write walk (:334-335): `for name, field in self._fields: self._raw =
-# field.set(self._raw, vals[name])`. THE ORDER IS THE ENCODING.
 def Vf.f(vf: Vf) -> Fld: match vf: case Vf{f, v, has}: f
 
 def enc_big(+enc: Res, +f: Fld) -> Bool: Bool.not(U32.is_le(Res.v(enc), bf_mask(f)))
@@ -865,10 +684,6 @@ def enc_ok(e: Res) -> Bool:
     case Res{v, s}: True{}
     case Bad{msg}: False{}
 
-# `encoded < 0 or encoded > self.mask` (:118), held as U32. A negative producer
-# has already been `& mask`-ed by :117, so the only live half of the test is
-# "bigger than the mask"; `bf_set` re-derives the same predicate, and sharing
-# `bf_mask` here is what makes a wrong mask move BOTH rows.
 
 def raw_step.go(+enc: Res, +vf: Vf, +raw: H.I64) -> Wrd:
   raw_step.set(enc_ok(enc), vf, raw, enc)
@@ -888,38 +703,7 @@ def typed_encode(k: Nat, +vf: Vf) -> Res:
     case 10n: vdsty_encode(Vf.v(vf))
     case _: Res{Ov.off(Vf.v(vf)), ""}
 
-# `__get__`'s resize skip (:180): `reg.offset not in (124, 125) and not 240 <=
-# reg.offset <= 255`. TWO ranges plus TWO singletons, and the `240..255` is the
-# float-constant block and the LIT/SDWA/DPP markers.
-#
-# "Resize register based on operand info (skip non-resizable special
-# registers) / VCC/EXEC pairs (106, 126), NULL (124), M0 (125), float constants
 # (240-255)" -- dsl.py:178-179, upstream's comment ON THE SKIP. THE RESIZE IS
-# NOT COSMETIC: A FIELD'S VALUE IS A REGISTER *OFFSET*, BUT THE INSTRUCTION
-# NEEDS A REGISTER *OF A GIVEN WIDTH*, AND THE WIDTH COMES FROM THE XML'S
-# OPERAND INFO, NOT FROM THE OFFSET. SO A `src0` THAT THE XML SAYS IS TWO
-# VGPRS WIDE MUST READ BACK AS A TWO-REGISTER `Reg`, AND THE ENCODER THEN
-# EMITS `v[0:1]`.
-#
-# AND THE SKIP IS THE PART THAT IS EASY TO GET WRONG: A RESIZE IS NOT ALWAYS
-# POSSIBLE. THE VCC AND EXEC PAIRS (106, 126) ARE TWO REGISTERS BY
-# CONSTRUCTION, NULL (124) AND M0 (125) ARE SINGLE REGISTERS THAT HAPPEN TO
-# HAVE A NAME, AND THE FLOAT CONSTANTS (240..255) ARE VALUES AND NOT
-# REGISTERS AT ALL -- RESIZING A FLOAT CONSTANT WOULD PRODUCE A `Reg` THAT
-# PRINTS AS A REGISTER NAME IT IS NOT. SO THE SKIP LIST IS A LIST OF
-# "THIS OFFSET IS NOT A RESIZABLE REGISTER" AND IT IS NOT A LIST OF "THIS
-# OFFSET IS SPECIAL" IN GENERAL: 233 (`DPP8`) AND 236..238 (`SHARED_BASE`
-# AND FRIENDS) ARE SPECIAL AND ARE NOT IN THE LIST, BECAUSE THEY *ARE*
-# RESIZABLE.
-#
-# "Map variant field names (vsrc0->src0, vsrc1->src1, etc.) for DPP/SDWA
-# classes" -- dsl.py:181, upstream's comment ON THE NAME HALF OF THE SAME
-# STATEMENT. A DPP OR SDWA CLASS NAMES ITS SOURCE FIELD `vsrc0` WHERE THE
-# ORDINARY CLASS NAMES IT `src0`, AND THE OPERAND INFO IS KEYED BY THE
-# ORDINARY NAME. SO THE LOOKUP STRIPS A LEADING `v` -- BUT ONLY IF WHAT
-# FOLWS IS A NAME THE OPERAND INFO ACTUALLY HAS, BECAUSE A FIELD GENUINELY
-# NAMED `vdst` OR `vdata` MUST NOT BECOME `dst` OR `data`. THE PORT'S
-# `canon_fwd` / `canon_in` TABLES (THE EVEN FOLD AT dsl.py:261-268) ARE THE
 
 def fld_encode.k(k: Nat, +vf: Vf) -> Res:
   match k:
@@ -954,7 +738,6 @@ def needs_literal.k(k: Nat, +v: Ov) -> Bool:
 
 def needs_literal(+v: Ov) -> Bool: needs_literal.k(U32.to_nat(Ov.k(v)), v)
 
-# THE TABLE IS IN `.agents/slop/tables/renderer-amd-dsl-1249.md` -- `op_bits` / `op_regs` -- :348-381. FIVE ADJUSTMENTS over the XML widths, and
 
 def ADJ_WAVE32() -> U32: 1
 def ADJ_IS_CDNA() -> U32: 1
@@ -971,8 +754,6 @@ def adj_addr_bits.y(narrow: Bool) -> U32:
     case True{}: ADJ_ADDR_BITS2()
     case False{}: ADJ_ADDR_BITS()
 
-# `type(self).__name__ not in ('SCRATCH', 'VSCRATCH')` (:363). A name test, so a
-# subclass of SCRATCH is NOT exempt and a class merely NAMED like it is.
 
 def adj_addr_bits.x(nul: Bool, exempt: Bool) -> U32: adj_addr_bits.y(Bool.or(exempt, Bool.not(nul)))
 
@@ -990,14 +771,8 @@ def mfma_bits.b(+cbsz: U32, +blgp: U32) -> U32:
   Bool.pick(U32, U32.is_eq(cbsz, 1), mfma_bits.c(blgp),
   Bool.pick(U32, U32.is_eq(cbsz, 2), U32.mul(6, REG_STRIDE()), U32.mul(mfma_bits.c(blgp), REG_STRIDE()))))
 
-# `vgprs = {0: 8, 1: 8, 2: 6, 3: 6, 4: 4}` then
-# `bits['src0'], bits['src1'] = vgprs.get(cbsz, 8) * 32, vgprs.get(blgp, 8) * 32`
-# (:375-376). The `* 32` IS THE PORTED LINE and leaving it off was a silent wrong
-# answer in 25 gate rows: `mfma_bits(0,0)` answered 8 where dsl.py answers 256.
 def mfma_bits.w(a: U32, b: U32) -> U32: U32.mul(a, REG_STRIDE())
 
-# `vgprs.get(x, 8)` (:376) -- five entries and a DEFAULT of 8 for every other
-# value, so cbsz 5 answers 8 and not an error.
 
 def mfma_regs(+x: U32) -> U32:
   Bool.pick(U32, U32.is_eq(x, MFMA_CBSZ_LO()), MFMA_B0(),
@@ -1091,9 +866,6 @@ def bs(b: Bool) -> String: Bool.pick(String, b, "True", "False")
 
 def rg_add(+r: Rg, n: U32) -> Rg: Rg{U32.add(Rg.off(r), n), Rg.sz(r), Rg.neg(r), Rg.ab(r), Rg.hi(r)}
 
-# `__eq__` is the 5-tuple (:30-34) -- offset, sz, neg, abs_, hi. A comparison
-# that forgets one of the three modifiers would make `-r == r`, which is the
-# wrong answer and the one a field COUNT cannot see.
 def rg_eq2(+a: Rg, +b: Rg) -> Bool:
   Bool.and(U32.is_eq(Rg.off(a), Rg.off(b)), U32.is_eq(Rg.sz(a), Rg.sz(b)))
 
@@ -1101,8 +873,6 @@ def rg_eq2(+a: Rg, +b: Rg) -> Bool:
 
 def rg_eq.w(head: Bool, neg: Bool, rest: Bool) -> Bool: Bool.and(head, Bool.and(neg, rest))
 
-# Bend has no `Bool.eq`; `Bool.xor` is false exactly when the two agree, so
-# equality is NOT XOR and every Bool comparison in this file goes through `beq`.
 def beq(a: Bool, b: Bool) -> Bool: Bool.not(Bool.xor(a, b))
 
 def rg_eq(+a: Rg, +b: Rg) -> Bool:
@@ -1128,9 +898,6 @@ def hexn.go(i: Nat, dflt: String) -> String:
     case 14n: "e"
     case _: dflt
 
-# `BitField.set(raw, val)` (:113-119): the refusal TEXT when the value does not
-# fit and CPython's own `#010x` of the result when it does. `enc_neg` is the
-# `encoded < 0` arm and is always False here because every producer is unsigned.
 
 def hexn(i: Nat) -> String: hexn.go(i, "f")
 
@@ -1140,9 +907,6 @@ def hex4(+v: U32) -> String:
   String.concat([hex1(U32.shrn(v, 12n)), hex1(U32.shrn(v, 8n)),
                  hex1(U32.shrn(v, 4n)), hex1(U32.and(v, 15))])
 
-# eight hex digits, zero-padded, and no `0x`. The prefix belongs to `hexw` and
-# only to `hexw` -- a word is rendered in ONE place, so a word cannot come back
-# with two prefixes or with one and a half.
 def hex8(+v: U32) -> String:
   String.concat([hex4(U32.shrn(v, 16n)), hex4(U32.and(v, 65535))])
 
@@ -1164,9 +928,6 @@ def hexw(+w: H.I64) -> String:
   +lo = hex8(H.lo32(w))
   String.concat(["0x", Bool.pick(String, U32.is_zero(hi), lo, String.concat([hexhi(hi), lo]))])
 
-# `bfs` READS WHAT `bf_set` ANSWERS rather than re-deriving "does the value fit"
-# to choose a message of its own. That duplicated predicate is why a `WBad` about
-# the WORD would have been unreachable here: the old arm knew only `bf_set_msg`.
 def bfs.go(r: Wrd) -> String:
   match r:
     case Wrd{w, s}: hexw(w)
@@ -1186,10 +947,6 @@ def is_some(m: Maybe<&2, String>) -> Bool: is_some.go(m, False{})
 def hexnib(v: U32, n: Nat) -> String: hex1(U32.shrn(v, Nat.mul(n, 4n)))
 def hex2(+v: U32) -> String: String.concat([hexnib(v, 1n), hexnib(v, 0n)])
 
-# BYTE `b` OF THE WORD, LOW BYTE FIRST. The limb is chosen by `b / 4` and the
-# shift is `8 * b` WITHIN it, because `U32.shrn` SATURATES past 31 -- shifting
-# the low limb by its own 32 bits answers 0, which is how every byte above the
-# third used to read as zero.
 def wbyte(+w: H.I64, +b: Nat) -> U32:
   +i = Nat.mul(b, HEX_BYTE())
   Bool.pick(U32, U32.is_lt(U32.from_nat(b), WORD_BYTE()),
@@ -1213,10 +970,6 @@ def raw_walk.go(vfs: List<&2, Vf>, prior: Wrd) -> Wrd:
 
 def raw_walk(vfs: List<&2, Vf>) -> Wrd: raw_walk.go(vfs, Wrd{H.i64_zero(), ""})
 
-# ONE LIST, not two. In Python `_fields` and `vals` are separate and zipped by
-# iteration order; here each `Vf` CARRIES its own `Fld`, so there is no zip and
-# no second list to get out of step -- and `_fields` ORDER is then visible in
-# the `Vf` list's order, which is what `fields_of` prints.
 
 def F8_FIELDS() -> List<&2, Fld>: [Fld.fixed("op", 7, 0, 5)]
 def F40_FIELDS() -> List<&2, Fld>: [Fld.fixed("op", 7, 0, 5), Fld.plain("A", 39, 8)]
@@ -1225,16 +978,11 @@ def canon_of_text.pick(miss: Bool, id: U32) -> String:
     case True{}: "None"
     case False{}: canon_name(id)
 
-# A refusal is CPython's `RuntimeError` TEXT behind the `REFUSE:` marker the
-# oracle adds, so a refusal row and a value row have the same shape and a
-# missing `REFUSE:` is itself a mismatch.
 
 def canon_of_text(+id: U32) -> String: canon_of_text.pick(U32.is_eq(id, DFLT_OFF()), id)
 
 def ref(msg: String) -> String: String.concat(["REFUSE:", msg])
 
-# `SrcField._FLOAT_ENC` is a float -> int dict, so its REVERSE prints the
-# float's own spelling as the table holds it: "0.5", "-0.5", "1.0" ... Those are
 # the SAME eight strings `_NAMES` holds at dsl.py:14, which is what makes the
 def FLOAT_SPELL.go(off: Nat, dflt: String) -> String:
   match off:
@@ -1248,9 +996,6 @@ def FLOAT_SPELL.go(off: Nat, dflt: String) -> String:
     case 247n: "-4.0"
     case _: dflt
 
-# `Res` as ONE printed answer: the value when it succeeded, `REFUSE:<text>` when
-# it did not. CPython's oracle prints the same shape, so a row that should have
-# refused and did not is a PREFIX difference and not a silent zero.
 
 def FLOAT_SPELL(off: U32) -> String: FLOAT_SPELL.go(U32.to_nat(off), "")
 
@@ -1266,9 +1011,6 @@ def enc_text.go(ok: Bool, +res: Res) -> String:
     case True{}: u32_text(Res.v(res))
     case False{}: ref(Res.msg(res))
 
-# `_variant_suffix` answers a suffix or `None`, and CPython prints `None` for the
-# absent case. An empty string is NOT the same answer, so the port prints
-# "None" and `vs_of` stays available for a caller that wants "".
 
 def enc_text(+res: Res) -> String: enc_text.go(enc_ok(res), res)
 
@@ -1277,6 +1019,5 @@ def vs_text.go(m: Maybe<&2, String>, dflt: String) -> String:
     case Some{s}: s
     case None{}: dflt
 
-# ==== GATE BODY (generated by .agents/slop/dsl_gen.py) ====
 
 def vs_text(m: Maybe<&2, String>) -> String: vs_text.go(m, "None")

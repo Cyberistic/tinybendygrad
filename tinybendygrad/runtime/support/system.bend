@@ -1,153 +1,12 @@
-# tinybendygrad/runtime/support/system.bend -- port of tinygrad/runtime/support/system.py
-#
-# THE OS BOUNDARY. `support/system.py` is where tinygrad stops being arithmetic
-# and starts being a PROCESS: `os.open`, `mmap.mmap`, `libc.mlock`, `os.system`,
-# `fcntl.flock`, `socket.create_connection`, `ctypes.CDLL`, and the sysfs reads
-# that answer "is this GPU here". None of that is an arithmetic kernel, and none
-# of it is a Bend type. What survives the crossing is the part that DECIDES:
-#
-# So this file is a trace. `Tr` records every OS call the Python makes, and every
-# def either BUILDS THE ARGUMENT of one call (pure, and the gate diffs it) or
-# RECORDS that call (and the gate checks ORDER and IDENTITY). There is no third
-# kind, and the file declares NO foreign effect: the trace IS the seam, exactly
-# as in `ops_webgpu.bend`, `am/ip.bend` and `nv/ip.bend`.
-#
 
-# THE TABLE IS IN `.agents/slop/tables/runtime-support-system-16.md` -- WHAT IS PORTED, DEF BY DEF.
-#
-# THE FOUR WALLS, each with its Python line.
-#
-# 1. THE u64 WALL, and it is three Python lines and one struct format.
-#      :96   `[(x & ((1<<55)-1)) * mmap.PAGESIZE for x in array.array('Q', ...)]`
-#      :174  the BAR size -- `bar_64` -- `((~(((hi << 32) | lo) & ~0xf)) + 1) & (0xffff... if bar_64 else ...)`
-#      :448  `struct.unpack('<Q', data)[0]`
-#    The PAGEFRAME entry, the 64-bit BAR size and the remote bar's host address
-#    are all 64-bit. `base.bend` exports `Word`, not `Word(64n)`, so the port
-#    computes the 32-bit half and carries the high word in an `H.I64` where a
-#    value is only ever PRINTED. `paddr.mask` is the one piece that fits in 32
-#    bits, and it is the one the whole expression hangs on: `(1<<55)-1` is
-#    36028797018963967, which has no `U32` image at all. The port splits it
-#    (`paddr.mask_hi = 0x7ffffff`, `paddr.mask_lo = 0xffffffff`) and gates BOTH
-#    halves against CPython, because a mask with one wrong half selects the wrong
-#    physical pages and nothing else notices.
 #    TODO(p3) runtime/support/system.py:103  symbol=system_paddrs  -- the u64 pagemap read.
-#    TODO(p3) runtime/support/system.py:174  symbol=pci_setup_usb_bars -- the u64 BAR size.
-#    TODO(p3) runtime/support/system.py:445 -- `struct.unpack('<Q', data)[0]`.
-#
-# 2. THE SYSCALL STRINGS, :58/:75/:198/:247. `os.system` takes ONE string and
-#    hands it to `/bin/sh`, so these four are the whole of what a shell sees. A
-#    dropped quote or a dropped path is a `sudo` that writes the wrong file, and
-#    it is silent. `sysfs.echo` and `pci.resize_path` build them, and the gate
-#    DIFFS
-#    THE STRING BESIDE CPYTHON'S -- a boolean about a string proves nothing,
-#    because `String.concat` will happily drop a literal and still make two
-#    strings that differ agree on a length.
-#    TODO(p3) runtime/support/system.py:58  symbol=write_sysfs  -- `os.system(cmd)`.
-#    TODO(p3) runtime/support/system.py:55  symbol=vfio  -- `os.system("sudo modprobe ...")`.
-#    TODO(p3) runtime/support/system.py:198  symbol=flock_acquire -- `os.system("sudo lsof ...")`, in a message.
-#
-#    THE TWO UPSTREAM WHY-S OF `flock_acquire`, kept because the LOCK is the one
-#    thing in this file that is about SAFETY rather than about plumbing, and
-#    both are about the OPEN and not about the `flock`:
-#      system.py:199 -- `os.umask(0)`: "Set umask to 0 to allow creating files
-#        with 0666 permissions". The umask is the process's default permission
-#        mask, and the lock file is created with mode 0666 -- so without the
-#        umask the file would be created with the umask applied and would NOT
-#        be world-readable-and-writable, and the second process (running as a
-#        different user) could not open it.
-#      system.py:201 -- "Avoid O_CREAT because we don't want to re-create/replace
-#        an existing file (triggers extra perms checks) when opening as
-#        non-owner". THE OPEN IS SPLIT IN TWO: if the file EXISTS it is opened
-#        `O_RDWR` alone, and only if it does NOT exist is `O_CREAT` added. So
-#        the create is never combined with an open of an existing file -- which
-#        is what would trigger the extra permission check on a file the caller
-#        does not own. So the port's lock is not "create if missing"; it is
-#        "open if present, create only when absent", and the ORDER of the
-#        existence test and the open is the claim.
-#    TODO(p3) runtime/support/system.py:251  symbol=reset -- `os.system(...)`, in `PCIDevice.reset`.
-#
-# 3. THE CTYPES LIBRARY GATE, tinygrad/runtime/support/system.py:61-65 and tinygrad/runtime/support/system.py:88. `atomic_lib` is
-#    `ctypes.CDLL(ctypes.util.find_library('atomic')) if sys.platform == "linux"
-#    else None` and `libsys` has NO such gate. So the two libraries are NOT
-#    symmetric, and `memory_barrier`'s `self.libsys if OSX else self.atomic_lib`
-#    is a SECOND, different predicate over the same two facts -- one per
-#    platform, and the two do not agree. That is the whole branching story at
-#    tinygrad/runtime/support/system.py:88 and it is pure, so it is ported as `cap.barrier_lib` -- upstream's `memory_barrier` -- and the gate asks
-#    the question twice: which library, and whether it is a real fence at all.
-#    `ctypes.CDLL` and `find_library` are the FFI and are the trace.
-#    TODO(p3) runtime/support/system.py:63  symbol=atomic_lib -- `ctypes.CDLL(find_library('atomic'))`.
-#    TODO(p3) runtime/support/system.py:66  symbol=libsys -- `ctypes.CDLL(find_library("System"))`.
-#    TODO(p3) runtime/support/system.py:78  symbol=memory_barrier -- `lib.atomic_thread_fence(5)`.
-#
-# 4. THE OSX PROPERTY READ, :108-112. `read_prop` is CoreFoundation: a CFString
-#    key, a `CFDataRef`, an 8-byte `c_uint8` buffer and `int.from_bytes(...,
-#    "little")`. It is four ctypes calls and a cast chain, and the ONLY part of it
-#    that is this file's own logic is the 8-byte little-endian read, which
-#    `pci.read_prop` ports. Everything above it is CoreFoundation, so the whole
-#    `OSX` half of `pci_scan_bus` is FFI and only the LINUX half is a trace.
-#    TODO(p3) runtime/support/system.py:118  symbol=read_prop -- the ctypes cast chain.
-#    TODO(p3) runtime/support/system.py:118  symbol=read_prop -- `IORegistryEntryCreateCFProperty`.
-#    TODO(p3) runtime/support/system.py:118  symbol=read_prop -- `CFDataGetBytes` into `(c_uint8*8)()`.
-#
-# WHAT IS FFI, WHOLE. Stated once so the short file is not read as a short port:
-# `FileIOInterface` (:18-48) is a file descriptor and nothing else; `libc.mmap`
-# and `libc.munmap` (:36/:42) are two symbols; `libc.mlock` (:92) is one; the
-# `ctypes` library loads (:62/:65) are two; `os.umask` (:191), `fcntl.flock`
-# (:197), `os.open` (:194/:195), `os.close` (:23), `os.lseek` (:33),
-# `os.listdir` (:32), `os.readlink` (:46), `os.path.exists` (:44),
-# `os.eventfd` (:48) and `fcntl.ioctl` (:24) are one call each;
-# `mmap.madvise` (:263) is one; `select.poll` (:234-235) is two; the `vfio.*`
-# ctypes structs (:79/:228/:230/:231/:237-239) are a ctypes packing of
-# `struct_vfio_irq_set` and belong to `autogen.py`; `socket.create_connection`
-# and the five `setsockopt` calls (tinygrad/runtime/support/system.py:389-390) are a socket; `_recvall`'s
-# `sock.recv` loop (:410-415) is a socket; `struct.pack`/`struct.unpack` (:239,
-# :374, :378, :418, :424, :426, :437, :448) are byte layout and are FFI, EXCEPT
-# the two rules they are driven by -- `elemsize` (this file's own name for
-# upstream's `struct.calcsize(self.fmt)`, tinygrad/runtime/support/system.py:367
-# symbol=RemoteMMIOInterface) and `post_args` (this file's own name for
-# upstream's `struct.pack(REMOTE_REQ, ...)`,
-# tinygrad/runtime/support/system.py:433 symbol=_post) --
-# which are this file's own arithmetic and are ported and gated; and
-# `BumpAllocator`, `MMIOInterface`, `VirtMapping` and `AddrSpace` are
-# `support/memory.py`, `CustomASM24Controller` and `USB3` are `support/usb.py`,
-# `PCIDevice`/`RemotePCIDevice` are consumed by `ops_amd.py` and the other
-# devices. None of those is invented here.
 import Base
 import ../../helpers.bend as H
 
-# THE constants. EVERY one of these was READ out of a live CPYTHON by
-# `.agents/slop/oracle-system.py`; none is transcribed. Where a value is
-# PLATFORM-DEPENDENT it is a def OF the platform flag, not a constant, and
-# `cap.barrier_lib` takes the platform as an argument and the fixture drives
-# both arms.
-#
-# BEND HAS NO HEX LITERALS (bend2-constraints.md, position 6835), so every
-# constant below is decimal. The comment gives the hex so a reader can check it
-# against the source without a converter.
-# --- the mmap family, :50-51 -------------------------------------------------
-# `MAP_FIXED, MAP_FIXED_NOREPLACE = 0x10, 0x100000` -- spelled as LITERALS in
-# Python, not read from `mmap`, because `mmap.MAP_FIXED` is ABSENT on macOS.
-# MEASURED: `mmap.MAP_FIXED` -> AttributeError on this host.
 def MAP_FIXED() -> U32: 16                        # 0x10
 def MAP_FIXED_NOREPLACE() -> U32: 1048576          # 0x100000
 def MAP_NORESERVE() -> U32: 1024                   # 0x400  -- a LITERAL in Python too
 
-# `MAP_LOCKED, MAP_POPULATE, MAP_NORESERVE = 0 if OSX else 0x2000,
-#  getattr(mmap, "MAP_POPULATE", 0 if OSX else 0x008000), 0x400`
-#
-# TWO platform-DEPENDENT constants in one line, and they are the `has_`/`is_`
-# kind of test the brief asks for: MAP_LOCKED is 0 on OSX and 0x2000 elsewhere;
-# MAP_POPULATE is 0 on OSX and 0x008000 elsewhere -- but by a DIFFERENT route, the
-# `getattr` default rather than the ternary. `mmap.MAP_POPULATE` exists on Linux
-# and is 0x8000 there, so the two spellings agree on Linux and only the mechanism
-# differs. The port keeps the mechanism as `cap.populate_from` so the gate can
-# ask WHICH arm answered.
-# `mmap.MAP_ANONYMOUS` IS A THIRD PLATFORM-DEPENDENT CONSTANT, and this is the one
-# that bit hardest: it is 0x20 (32) on Linux and 0x1000 (4096) on macOS. My first
-# cut took the HOST's value, which put 0x1000 into `VA_FLAGS` and made
-# `sy_va_flags` off by 3968 on every platform the port actually targets.
-# `mmap.MAP_ANONYMOUS` -> 4096 here, and the source's own Linux OR is
-# 0x100422, which is 2 | 0x20 | 0x400 | 0x100000 and NOT 2 | 0x1000 | ...
 def MAP_ANONYMOUS_OSX() -> U32: 4096                # 0x1000
 def MAP_ANONYMOUS_LINUX() -> U32: 32               # 0x20
 def MAP_SHARED() -> U32: 1                         # 0x1  -- the same on both
@@ -156,8 +15,6 @@ def PROT_READ() -> U32: 1                          # 0x1
 def PROT_WRITE() -> U32: 2                         # 0x2
 def PROT_RW() -> U32: 3                            # 0x3  -- PROT_READ|PROT_WRITE, :101/:263
 
-# the two platform answers, in BOTH directions: `osx` is the flag, and
-# `cap.locked_of` / `cap.populate_of` are the ternary and the getattr.
 def CAP_YES() -> U32: 1
 def CAP_NO() -> U32: 0
 def CAP_MMAP() -> U32: 1                           # `mmap.MAP_POPULATE` EXISTS
@@ -219,62 +76,21 @@ def FOUR_KB() -> U32: 4096                         # 4 << 10  -- the ladder's fl
 def PAGE_4K() -> U32: 4096                         # 0x1000 -- the page-align refusals :339
 def IOMEM_SLOT() -> U32: 4096                      # 0x1000 -- the `(paddr, 0x1000)` pair
 
-# THE TYPES.
-# ONE OS call. `k` is the syscall, `arg` is the ONE argument this file's gate
-# reads for it, and `s` is the STRING the call was handed -- a path, a `sudo`
-# line, or "" for a call with no string. `s` exists because the strings in this
-# file are the load-bearing part and a `U32` slot cannot carry them: WALL 2 says a
-# boolean about a string proves nothing, and the same is true of an integer about
-# a string.
-#
-# THE order of `k` IS the order of the table, and `sys.call_names` is that table
-# so a reader can read a trace without the source.
 type Call is Data:
   Call{k: U32, arg: U32, s: String}
 
-# The OS state. Bend has no pointer and no module-level state, so the singleton
-# `System = _System()` at :202 becomes a threaded `Tr`; there is exactly one per
-# process either way. `reserved` is the `functools.cache` at :85 -- the set of
-# (va_start) values already mapped, which is what makes the NEGATIVE case at
-# :87 observable, and `have_lib` is the `functools.cached_property` at :61/:64.
 type Tr is Data:
   Tr{calls: List<&2, Call>, next: U32, reserved: List<&2, U32>,
      have_atomic: Bool, have_sys: Bool, refused: Bool}
 
-# :13 the ids `filter_visible_devices` produced. A `List` rather than a range,
-# because `3-1` produces an EMPTY list and not an error (:16's `if ids else devs`
-# is what turns that into "no filter"), and an empty range and a failed parse are
-# the same thing here.
 type Ids is Data:
   Ids{n: U32, ids: List<&2, U32>}
 
-# ONE `usb.pcie_cfg_req` call, :142-185. THE FIELD ORDER IS `USB3`/`CustomASM24Controller`'s
 # SIGNATURE, read out of `usb.py:137` by the oracle:
-#
-#   (self, byte_addr: int, bus: int = 1, dev: int = 0, fn: int = 0,
-#        value: int | None = None, size: int = 4)
-#
-# `byte_addr` is the only POSITIONAL argument and every call in this file passes
-# it positionally; `bus`, `dev`, `fn`, `value` and `size` are KEYWORDS. So the
-# order above is not a guess at a struct layout, it is the callee's own parameter
-# order, and a swap of two of these fields is a silently wrong register write.
-# `is_write` is `value is not None` -- the flag that separates the four READS from
-# the eleven WRITES, and it is what :169/:170/:173 need to know.
 type Cfg is Data:
   Cfg{byte_addr: U32, bus: U32, dev: U32, fn: U32, value: U32, size: U32,
       is_write: Bool}
 
-# `PCIAllocationMeta`, :292-293. `@dataclasses.dataclass class PCIAllocationMeta:
-# mapping:VirtMapping; has_cpu_mapping:bool; hMemory:int=0`.
-# THE three fields in this order, and the third one DEFAULTED. The port carries
-# no `VirtMapping` -- that is `support/memory.py` -- so `hMemory` and a Bool are
-# all that survive, and `Meta.of` is the two sites that build one: :321
-# `PCIAllocationMeta(mapping, has_cpu_mapping=True, hMemory=paddrs[0])` and :325
-# `PCIAllocationMeta(mapping, cpu_access, hMemory=mapping.paddrs[0][0])`.
-# The two differ in a way that is easy to get wrong: :321's second field is the
-# LITERAL True and :325's is the `cpu_access` ARGUMENT. `Meta.of` takes the
-# argument and `Meta.has_cpu_mapping` passes True, so the port is a def of the
-# call site, not a def of the dataclass.
 type Meta is Data:
   Meta{has_cpu_mapping: Bool, hMemory: U32}
 
@@ -282,15 +98,9 @@ type Meta is Data:
 type Face is Data:
   Face{peer_group: String, vram_bar: U32, bar_size: U32, remote: Bool}
 
-# The read-only part of a PCI config space, handed in as a fixture: the 256-byte
-# image the port reads registers out of, one `U32` per dword. The seam fills it;
-# `pci.read_prop` and the BAR loop are pure over it.
 type CfgSp is Data:
   CfgSp{words: List<&2, U32>}
 
-# `a match` cannot scrutinise a COMPUTED value, so the `List.get` gets its own
-# LEAF and the `match` reads the `Maybe` it returns. A dword past the end is 0,
-# which is what a zeroed 256-byte config space spells.
 def CfgSp.maybe(m: Maybe<&2, U32>) -> U32:
   match m:
     case Some{g}: g
@@ -305,7 +115,6 @@ def CfgSp.at32(s: CfgSp, dword: U32) -> U32:
 
 def CfgSp.of(ws: List<&2, U32>) -> CfgSp: CfgSp{ws}
 
-# THE TABLE IS IN `.agents/slop/tables/runtime-support-system-351.md` -- THE TRACE. `Tr.emit` is the seam: every OS call goes through it, so the trace is
 
 def Tr.have_atomic(t: Tr) -> Bool:
   match t:
@@ -334,12 +143,8 @@ def Tr.set_sys(t: Tr) -> Tr:
     case Tr{calls, next, reserved, have_atomic, have_sys, refused}:
       Tr{calls, next, reserved, have_atomic, True{}, refused}
 
-# the id the NEXT emit mints, i.e. what the seam's call returns. Read BEFORE the
-# emit, so ids are monotone in issue order.
 def Tr.here(t: Tr) -> U32: match t: case Tr{_, next, _, _, _, _}: next
 
-# `Bool.pick` evaluates BOTH arms, so the appended call is a value built here and
-# the guard is a parameter. This is the port's `raise`.
 def Tr.emit.go(+refused: Bool, k: U32, arg: U32, s: String,
                +calls: List<&2, Call>, +next: U32, reserved: List<&2, U32>,
                have_atomic: Bool, have_sys: Bool) -> Tr:
@@ -353,16 +158,9 @@ def Tr.emit(k: U32, arg: U32, s: String, t: Tr) -> Tr:
     case Tr{calls, next, reserved, have_atomic, have_sys, refused}:
       Tr.emit.go(refused, k, arg, s, calls, next, reserved, have_atomic, have_sys)
 
-# emit AND THEN REFUSE -- the shape of every `assert` and every `raise` that
-# follows a call: the call happened (:15 checks `ids` AFTER parsing, :216 checks
-# the driver AFTER unbinding, :268 writes THEN discovers the size is wrong).
 def Tr.emit.stop(k: U32, arg: U32, s: String, t: Tr) -> Tr:
   Tr.fail(Tr.emit(k, arg, s, t))
 
-# THE CALL TABLE. One row per kind of OS call this file makes, and the names are
-# the ones a reader of the trace needs. `sys.call_name` is the REVERSE direction
-# and `sys.call_of` the forward one, so a wrong `k` in a def is visible as a
-# name that is not in the table.
 
 def CALL_OPEN() -> U32: 0
 def CALL_CLOSE() -> U32: 1
@@ -440,8 +238,6 @@ def Call.s(c: Call) -> String:
   match c:
     case Call{k, arg, s}: s
 
-# the `Tr.args` family, LEAF-ONLY, because `Bool.pick` evaluates both arms and a
-# recursive call inside one of them would branch the walk twice over.
 def Tr.put(+c: Call, k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
     List.append(&2, U32, acc, [Call.arg(c)]), acc)
@@ -457,8 +253,6 @@ def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<
 def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
   Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
 
-# and the same for the STRINGS, which is the half that WALL 2 needs: a call's
-# `sudo` line, read back as text and diffed against CPython's.
 def Tr.puts(+c: Call, k: U32, +acc: List<&2, String>) -> List<&2, String>:
   Bool.pick(List<&2, String>, U32.is_eq(Call.k(c), k),
     List.append(&2, String, acc, [Call.s(c)]), acc)
@@ -482,16 +276,9 @@ def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
 def Tr.same(k1: U32, k2: U32, a1: U32, a2: U32, s1: String, s2: String) -> Bool:
   Bool.and(Bool.and(U32.is_eq(k1, k2), U32.is_eq(a1, a2)), String.eq(s1, s2))
 
-# `at` is read by the guard and by both `pick` arms, so the arms share ONE `+nxt`
-# binding instead of each computing the add -- a `Bool.pick` evaluates both.
 def Tr.step.pick(+at: Nat, same: Bool) -> Nat:
   Bool.pick(Nat, same, Nat.add(at, 1n), at)
 
-# `at` is a COUNT of matched elements and NOT a fuel to split on. My first version
-# matched on it and returned `at + 1` for the `0n` arm WITHOUT COMPARING, so
-# `Tr.has` said True for a pattern element that never occurred -- `sy_has_absent`,
-# `sy_has_wrong_arg` and `sy_has_wrong_str` were all True and the whole matcher was
-# unfalsifiable. Found by asking for the negative rows, not by the mutation table.
 def Tr.step.at(+c: Call, +want: Call, +at: Nat) -> Nat:
   Tr.step.pick(at, Tr.same(Call.k(c), Call.k(want), Call.arg(c), Call.arg(want),
                            Call.s(c), Call.s(want)))
@@ -523,9 +310,6 @@ def str_list_eq(+a: List<&2, String>, +b: List<&2, String>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, String, a)),
                      U32.from_nat(List.length(&2, String, b))), str_eq.go(a, b, False{}))
 
-# THE ROW PRIMITIVES. `row` prints `name=value` and the mutation harness diffs
-# WHOLE LINES, never row names -- a name-diff harness measures only additions and
-# removals, and every mutation in this file changes a VALUE.
 
 def ush.go(xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -557,36 +341,15 @@ def hx.d4(+v: U32) -> String:
   hx.d4.pick(U32.shrn(v, 12n), U32.and(U32.shrn(v, 8n), 15),
              U32.and(U32.shrn(v, 4n), 15), U32.and(v, 15))
 
-# the digit count, arithmetically: 1 below 16, 2 below 256, 3 below 4096, 4 below.
-#
-# THREE distinct predicates and three distinct arms. My first version passed the
-# `v < 16` test to BOTH inner picks, so anything from 256 up answered 4 and
-# `hx.q(0x7f00)` printed "f00" instead of "7f00" -- and the `sy_gid_*` rows, which
-# are the twelve-byte prefix plus two `%x` tails, were wrong in the tail. A ladder
-# is not a two-way pick.
 def hx.width.p1(+a: Bool, +b: Bool, +c: Bool) -> U32:
   Bool.pick(U32, a, 1, Bool.pick(U32, b, 2, Bool.pick(U32, c, 3, 4)))
 
 def hx.width(+v: U32) -> U32: hx.width.p1(U32.is_lt(v, 16), U32.is_lt(v, 256), U32.is_lt(v, 4096))
 
-# `%x`: the four-digit form minus its leading zeros. `String.drop` removes the
-# FIRST n, which is the direction this needs.
 def hx.q.pick(+s: String, n: U32) -> String: String.drop(s, U32.to_nat(n))
 
 def hx.q(+v: U32) -> String: hx.q.pick(hx.d4(v), U32.sub(4, hx.width(v)))
 
-# :53 -- `ipv4_to_gid`, `bytes(10) + b'\xff\xff' + socket.inet_aton(ip)`.
-#
-# SIXTEEN BYTES, and the first twelve are the file's own and the last four are
-# `inet_aton`'s. The first cut of this port's header said THIRTEEN, from reading
-# the expression as 10 + 2 + 1; MEASURED, it is 16, and the twelve-byte PREFIX is
-# `00 00 00 00 00 00 00 00 00 00 ff ff`.
-#
-# WALL: `inet_aton` itself. A dotted-quad to four bytes needs a `String.split` and
-# a `String.strip`, and neither exists. So the port builds the PREFIX and takes the
-# four tail bytes as the seam's, and `gid.of` takes them as TWO arguments and does
-# not concat a tail it built itself -- a port that appended them in the wrong order
-# would still print 24 hex characters.
 # TODO(p3) runtime/support/system.py:52 -- `socket.inet_aton(ip)`.
 
 def gid.PREFIX_HEX() -> String: "00000000000000000000ffff"
@@ -608,28 +371,8 @@ def mapflag_values_linux() -> List<&2, U32>:
    cap.locked_of(CAP_NO()), cap.populate_of(CAP_NO()), 1024,
    1, 2, 3, 262144, 10]
 
-# the negative direction, which is the one that catches a wrong constant: a value
-# that is NOT in the table answers 4294967295 -- the walk's initial value -- rather
-# than a plausible neighbour. Without it a table whose comparison always matched
-# would pass every name row.
 def mapflag_missing() -> U32: 4294967295
 
-# FIRST-HIT wins, AND that is not what python does. `Bool.pick` was MEASURED to
-# short-circuit on a term (a one-line fixture printing 1 for `f(1, [9,1,1,7], 0)`),
-# so the walk stops at the first match. A Python dict comprehension,
-# `{v: k for k, v in table}`, keeps the LAST. The mmap table is NOT injective --
-# MAP_SHARED and PROT_READ are both 1, MAP_PRIVATE and PROT_WRITE are both 2, and on
-# OSX MAP_LOCKED and MAP_POPULATE are both 0 -- so the two directions genuinely
-# disagree on three pairs and `mapflag_of(1)` answers 1 (MAP_SHARED) where
-# `flags_by_value()[1]` would answer 9 (PROT_READ).
-#
-# This file does not HAVE a Python dict comprehension to be faithful to -- :50-51
-# spell the values as a tuple assignment and nothing in this file ever looks one up
-# by value -- so the divergence costs nothing here. It is recorded because the next
-# agent to reuse `mapflag_of` will assume the dict semantics, and because
-# `Rcmd.of` and `elemsize` ARE injective and so are unaffected: for those two,
-# first-hit and last-hit are THEOREMS and not measurements. `sy_flag_shared` is the
-# row that pins the answer this port actually gives.
 def mapflag_of.go(+v: U32, vs: List<&2, U32>, +at: U32) -> U32:
   match vs:
     case Nil{}: mapflag_missing()
@@ -654,10 +397,6 @@ def vis.count.pick(lo: U32, +hi: U32, empty: Bool) -> U32:
 
 def vis.count(+lo: U32, +hi: U32) -> U32: vis.count.pick(lo, hi, U32.is_le(hi, lo))
 
-# `lo, lo+1, ..., hi`. The `Nat` COUNTDOWN is the first argument and the value
-# rides a second `+` that grows: `U32.from_nat(n)` inside the arm would read the
-# countdown the arm already spent, and a `U32` self-call is refused outright
-# without a `Nat` fuel (bend2-constraints.md, position 6847).
 def vis.count_at(n: Nat, +v: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
@@ -669,8 +408,6 @@ def vis.range.go(n: Nat, +lo: U32, +acc: List<&2, U32>) -> List<&2, U32>:
 def vis.range(+lo: U32, hi: U32) -> List<&2, U32>:
   vis.range.go(U32.to_nat(vis.count(lo, hi)), lo, Nil{})
 
-# the id list, and the two answers :16 can give. `Ids2.n` is the length and
-# `Ids2.ids` the list; the SELECTION is a separate def so the gate can ask both.
 type Ids2 is Data:
   Ids2{n: U32, ids: List<&2, U32>}
 
@@ -687,13 +424,9 @@ def Ids2.n(i: Ids2) -> U32:
   match i:
     case Ids2{n, ids}: n
 
-# :16 `return [devs[x] for x in ids] if ids else devs`. The `if ids` is the EMPTY
-# case, and it is the one that turns a bad range into "every device".
 def face.select(n: U32, +i: Ids2) -> U32:
   Bool.pick(U32, U32.is_eq(Ids2.n(i), 0), n, Ids2.n(i))
 
-# :15 `assert all(x < len(devs) for x in ids)` -- every id must be IN RANGE, and
-# `x == len(devs)` is already a refusal and not a wrap.
 def face.one_in(x: U32, ndev: U32) -> Bool: U32.is_lt(x, ndev)
 
 def face.all_in.go(+xs: List<&2, U32>, +ndev: U32, +bad: Bool) -> Bool:
@@ -703,30 +436,8 @@ def face.all_in.go(+xs: List<&2, U32>, +ndev: U32, +bad: Bool) -> Bool:
 
 def face.all_in(xs: List<&2, U32>, ndev: U32) -> Bool: face.all_in.go(xs, ndev, False{})
 
-# which of the two `if` arms :13 took. The range arm is the one that CONSUMES THE
-# `[1:]`, and a parser that answered `list` for a string with a '-' at index 1 or
-# later would pick this wrong for EVERY ranged device.
 def vis.is_range(dash_at: U32) -> Bool: U32.is_ne(dash_at, 0)
 
-# :61-65 and :89 -- THE CTYPES LIBRARY GATE, which is WALL 3 and the whole
-# branching story in this file.
-#
-#   :62 `return ctypes.CDLL(ctypes.util.find_library('atomic')) if sys.platform == "linux" else None`
-#   :65 `return ctypes.CDLL(ctypes.util.find_library("System"))`      <- NO GATE
-#   :89 `lib.atomic_thread_fence(__ATOMIC_SEQ_CST:=5) if (lib:=self.libsys if OSX else self.atomic_lib) is not None else None`
-#
-# THE two libraries are not symmetric. `atomic_lib` is LINUX-ONLY and so is None on
-# macOS; `libsys` is loaded unconditionally. :89 then asks a SECOND and DIFFERENT
-# question -- `self.libsys if OSX else self.atomic_lib` -- and the two predicates
-# happen to agree on every real platform, which is exactly why a port that read
-# `have_atomic` on both arms would typecheck and be right by accident. On OSX it
-# would call a fence through a library that is None.
-#
-# SO `cap.barrier_lib` reads `have_atomic` on the NON-OSX ARM ONLY, and
-# `cap.fences` asks the SECOND question (:89's `is not None`) separately. One of
-# the four fixtures is the negative case -- a None library emits NO FENCE AT ALL,
-# which is the `else None` at the end of :89 and the reason a fence is not a
-# guaranteed syscall.
 
 def LIB_NONE() -> U32: 0
 def LIB_ATOMIC() -> U32: 1
@@ -740,55 +451,26 @@ def cap.barrier_lib.p2(+osx: U32, have_atomic: Bool, +have_sys: Bool) -> U32:
 def sysfs.echo(+value: String, +path: String) -> String:
   String.concat(["sudo sh -c 'echo ", value, " > ", path, "'"])
 
-# :57's `(expected or value)`: the COMPARISON target. `expected` is `str | None` and
-# :57 passes `expected or value`, so an `expected` of "" is ALSO falsy and the
-# fallback is the VALUE. Python's `or` on a string is emptiness, so this is a
-# two-way gate and not a `Maybe`.
 def sysfs.want(+expected: String, +value: String) -> String:
   Bool.pick(String, String.is_empty(expected), value, expected)
 
 def sysfs.read(+path: String, t: Tr) -> Tr: Tr.emit(CALL_READ(), O_RDONLY(), path, t)
 
-# the whole of :57-59 as a trace over a fixture that supplies the two reads. `ok1`
-# is what the FIRST read returned and `ok2` what the second did, which is the only
-# state this file's own logic owns -- the read itself is the seam.
 def sysfs.raise(needed: Bool, +t: Tr) -> Tr:
   Bool.pick(Tr, needed, Tr.fail(t), t)
 
 def sysfs.wrote(+path: String, +value: String, expected: String, +needed: Bool, +t: Tr) -> Tr:
   sysfs.raise(needed, Bool.pick(Tr, needed, sysfs.read(path, t), t))
 
-# the `if` at :57: a MATCHING first read means the whole `if` body -- the `sudo`
-# line AND the second read AND the raise -- does not happen. That is the negative
-# case, and it is the row that says the write is CONDITIONAL.
 def sysfs.again(+path: String, +value: String, expected: String, +needed: Bool, +t: Tr) -> Tr:
   sysfs.wrote(path, value, expected, needed,
     Bool.pick(Tr, needed, Tr.emit(CALL_SYSTEM(), 0, sysfs.echo(value, path), t), t))
 
-# THE first read is part of the claim. :57 is `if FileIOInterface(path,
-# os.O_RDONLY).read().splitlines()[0] != ...` -- the read happens BEFORE the
-# comparison, on BOTH arms, so `ok1 == True` is one CALL_READ and no `sudo` line
-# and not "nothing happened". My first version called `sysfs.again` straight from
-# here and emitted no read at all, which made `sy_write_ok_nread` and
-# `sy_pagemap_total_reads` read 0 and made the whole of :67-70 look like a no-op.
 def sysfs.apply(+path: String, +value: String, expected: String, ok1: Bool, ok2: Bool,
                 t: Tr) -> Tr:
   sysfs.again(path, value, expected, Bool.not(ok1), sysfs.read(path, t))
 
-# :67-70 `pagemap`, :84-87 `reserve_va`, :91-92 `lock_memory`. Three
-# `functools.cached_property` / `functools.cache` rules and one refusal, and the
-# ONE thing worth porting in all of them is the CACHING, because each of them runs
-# exactly once and a port that ran it twice would write to a device twice.
-#
 # system.py:75 -- "cached, runs only once per range. used to not collide with
-# other mappings". THE RESERVATION IS A MAPPING AT A FIXED ADDRESS, and it is
-# cached PER RANGE (`@functools.cache` on a method taking `va_start, va_size`),
-# so the same range is reserved ONCE. The reason is COLLISION: `MAP_FIXED` at
-# an address that is already mapped would REPLACE the existing mapping, so a
-# second reservation of the same range would destroy whatever was there.
-# The port's `sys.reserve_va.put` carries the `seen` flag for exactly this: the
-# mapping is emitted once per `va_start`, and a second request for the same
-# start emits nothing.
 
 def PAGEMAP_SYSFS() -> String: "/proc/sys/vm/compact_unevictable_allowed"
 def PAGEMAP_VALUE() -> String: "0"
@@ -856,13 +538,9 @@ def amd_ids() -> List<&2, U32>:
 def nv_ids() -> List<&2, U32>:
   [8704, 9216, 9472, 9728, 9984, 10240, 11008, 11264, 11520, 12032]
 
-# the ONE term, and it is `device & mask` and not `device`.
 def scan.term(device: U32, mask: U32, devlist: List<&2, U32>) -> Bool:
   List.contains(U32, U32.is_eq, devlist, U32.and(device, mask))
 
-# `any(...)` over the groups, and a SINGLE group in each real table -- so the fold
-# is written anyway, because the argument is a TUPLE OF PAIRS and a table with one
-# entry is still a table that could have two.
 def scan.any.go(ms: List<&2, U32>, ls: List<&2, List<&2, U32>>, +device: U32, +hit: Bool) -> Bool:
   match ms:
     case Nil{}: hit
@@ -874,8 +552,6 @@ def scan.any.go(ms: List<&2, U32>, ls: List<&2, List<&2, U32>>, +device: U32, +h
 def scan.any(device: U32, masks: List<&2, U32>, lists: List<&2, List<&2, U32>>) -> Bool:
   scan.any.go(masks, lists, device, False{})
 
-# the `and`, and the TWO conjuncts are checked apart: a row that only asked the
-# conjunction could not say which half refused.
 def scan.keeps(vndr: U32, vendor: U32, device: U32, masks: List<&2, U32>,
                lists: List<&2, List<&2, U32>>) -> Bool:
   Bool.and(U32.is_eq(vndr, vendor), scan.any(device, masks, lists))
@@ -885,45 +561,7 @@ def scan.cap_next(hdr: U32) -> U32: U32.and(hdr, 255)
 
 def pci.read_prop(lo: U32, hi: U32) -> U32: lo
 
-# :138-186 -- `pci_setup_usb_bars`. THE HEADLINE, and the one place in this file
-# where a wrong answer is a SILENTLY WRONG REGISTER WRITE with no other symptom.
-#
-# THREE SEPARATE CLAIMS, and the gate keeps them apart:
-#
-#   (a) THE WRITE ORDER. :142-151 is EIGHT `pcie_cfg_req` calls per bus, in this
-#       order, and the order is the claim:
-#         PCI_PRIMARY_BUS(0x18,s4)  PCI_MEMORY_BASE(0x20,s2)  PCI_MEMORY_LIMIT(0x22,s2)
-#         PCI_PREF_MEMORY_BASE(0x24,s2)  PCI_PREF_MEMORY_LIMIT(0x26,s2)
-#         PCI_PREF_BASE_UPPER32(0x28,s4)  PCI_PREF_LIMIT_UPPER32(0x2c,s4)
-#         PCI_COMMAND(0x04,s1)
-#       :140 says why the first five must be simultaneous ("All 3 values must be
-#       written at the same time"), which is a hardware fact and not a Python one --
-#       so the port records the order and does not reorder it.
-#       MEASURED, bus=0, gpu_bus=4, mem_base=0x10000000, pref_mem_base=32<<30:
-#         0x18 -> 0x40100 s4   0x20 -> 0x1000 s2   0x22 -> 0xffff  s2
-#         0x24 -> 0x0    s2   0x26 -> 0xffff  s2   0x28 -> 0x8     s4
-#         0x2c -> 0xffffffff s4   0x04 -> 0x7     s1
-#       and bus=3 differs from bus=0 in ONE value: 0x18 is 0x40400 not 0x40100.
-#       That single differing row is the negative case for the whole loop.
-#
-#   (b) THE REBAR CONTROL REWRITE, :158.
-#       `new_ctrl = (cfg & ~0x1F00) | ((int(cap >> 4).bit_length() - 1) << 8)`
-#       `~0x1F00` is 0xFFFFE0FF as a u32 -- the `0x1F00` is bits 8..12 and the mask
-#       CLEARS them. MEASURED: cap=0x1001 cur=0x201 -> 0x1801; cap=0x2100 cur=0x201
-#       -> 0x1901. `int(cap>>4).bit_length()` is the log2 of the BAR size, so this
-#       is the RESIZE, and getting it wrong resizes a BAR to the wrong power of two.
-#
-#   (c) THE BAR PROBE LOOP, :163-183. `bar_off` starts at 0 and the loop is
-#       `while bar_off < 24`, advancing `8 if bar_64 else 4`, so there are AT MOST
-#       SIX iterations and the bound is not a coincidence: PCI config space has six
-#       BARs. The 32-bit SIZE is `0 - (lo & 0xfffffff0)` in U32 wrap arithmetic --
-#       MEASURED equal to CPython's
-#       `((~(((hi << 32) | lo) & ~0xf)) + 1) & 0xffffffff` at lo = 0x10000000,
-#       0xf0000000, 0x0, 0xfff00000 and 0xfffff000. The 64-bit arm is WALL 1.
-#
-# The `Cfg` record's field order is `CustomASM24Controller.pcie_cfg_req`'s own
 # signature, MEASURED out of `usb.py:137`:
-#   (self, byte_addr, bus=1, dev=0, fn=0, value=None, size=4)
 
 def BAR_LOOP_BOUND() -> U32: 24
 def BAR_OFF_STEP32() -> U32: 4
@@ -941,9 +579,6 @@ def GPU_BUS() -> U32: 4
 def U32MAX() -> U32: 4294967295
 def U16MAX() -> U32: 65535
 
-# the Cfg readers, BY NAME. The order of these six is the order of the callee's
-# parameters and the gate reads them by name so a swap of two FIELDS shows up as a
-# changed VALUE in a row that names the field.
 def Cfg.of(byte_addr: U32, bus: U32, dev: U32, fn: U32, value: U32, size: U32) -> Cfg:
   Cfg{byte_addr, bus, dev, fn, value, size, True{}}
 
@@ -978,23 +613,7 @@ def Cfg.is_write(c: Cfg) -> Bool:
   match c:
     case Cfg{byte_addr, bus, dev, fn, value, size, is_write}: is_write
 
-# --- (a) the eight bus-enable writes ---------------------------------------
-#
-# `buses = (0 << 0) | ((bus+1) << 8) | (gpu_bus << 16)` -- three terms and the first
-# is the CONSTANT ZERO, which is there to say the secondary and subordinate bus
-# fields are written as zero. MEASURED: bus=0 -> 0x40100, bus=1 -> 0x40200,
-# bus=2 -> 0x40300, bus=3 -> 0x40400. So the bus number lands in bits 8..15 and
-# `gpu_bus` in bits 16..23.
-#
 # system.py:150 -- "All 3 values must be written at the same time". THREE FIELDS
-# IN ONE 32-BIT REGISTER: the secondary bus number, the subordinate bus number
-# and the subordinate bus number of the GPU -- the PCI bus NUMBERS of the three
-# levels of the hierarchy. They must be written TOGETHER because they are ONE
-# register and the hardware reads it as one value: the bus numbers are a
-# CHAIN, and a chain written a field at a time would transiently name a bus
-# that does not exist. The `0 << 0` term is the second-bus field being
-# explicitly zero, and the port's `bars.buses.pick` drops it because OR-ing
-# with zero is a no-op -- the CLAIM is the same value, not the same expression.
 def bars.buses.pick(+bus1: U32, +gpu: U32) -> U32: U32.or(U32.shln(bus1, 8n), U32.shln(gpu, 16n))
 
 def bars.buses(bus: U32, gpu_bus: U32) -> U32: bars.buses.pick(U32.add(bus, 1), gpu_bus)
@@ -1002,24 +621,13 @@ def bars.buses(bus: U32, gpu_bus: U32) -> U32: bars.buses.pick(U32.add(bus, 1), 
 # `(mem_base >> 16) & 0xffff` -- the 32-bit BAR window's low half, in 64 KiB units.
 def bars.mem_base16(mem_base: U32) -> U32: U32.and(U32.shrn(mem_base, 16n), U16MAX())
 
-# `(pref_mem_base >> 16) & 0xffff` where pref_mem_base is 64-BIT. The mask keeps
-# bits 16..31 of the 64-bit value, and those live ENTIRELY IN THE LOW WORD, so the
-# high word does not participate and (32<<30) answers 0. My first version invented a
-# borrow from the high word and answered 8, which is `(pref_mem_base >> 32)`.
 def bars.pref_base16(+hi: U32, +lo: U32) -> U32: U32.and(U32.shrn(lo, 16n), U16MAX())
 
-# `pref_mem_base >> 32` -- the HIGH half, and it is 8 for 32 GiB.
 def bars.pref_base_hi(+hi: U32, +lo: U32) -> U32: hi
 
 def bars.put8(xs: List<&2, Cfg>, c: Cfg) -> List<&2, Cfg>:
   List.append(&2, Cfg, xs, [c])
 
-# `PCI_COMMAND` gets `IO | MEMORY | MASTER` at BOTH :151 and :185, and the second
-# one is AFTER the BAR loop -- the port of "enable the BARs, then turn the bus on".
-# The first SEVEN writes are the ones :140 says must be simultaneous, and they are
-# built by `bars.writes.of` in source order. `bars.writes.cmd` is the eighth and is
-# a separate def so the gate can name "the first seven" and "all eight" as two
-# different claims.
 def bars.writes.cmd(+bus: U32, +xs: List<&2, Cfg>) -> List<&2, Cfg>:
   bars.put8(xs, Cfg.of(PCI_COMMAND(), bus, 0, 0, PCI_COMMAND_ALL(), 1))
 
@@ -1045,11 +653,6 @@ def hx.bitlen.go(n: Nat, +v: U32, +w: U32) -> U32:
 
 def hx.bitlen(v: U32) -> U32: hx.bitlen.go(32n, v, 0)
 
-# THE `1n` IS A REAL EDGE, NOT A THEOREM. For `cap < 0x10`, `(cap>>4).bit_length()`
-# is 0 and Python's `- 1` is NEGATIVE, so the shift is a negative int and `|` sets
-# the HIGH bits: MEASURED, `cap=0x1, cur=0x201 -> 0xFFFFFF01`. The port computes the
-# same thing in U32 wrap arithmetic, and the row for it is a boundary row, not a
-# claim that the value is small.
 def bars.rebar.pick(+cleared: U32, +sized: U32) -> U32: U32.or(cleared, sized)
 
 def bars.rebar_size(cap: U32) -> U32:
@@ -1096,8 +699,6 @@ def SIB_LO() -> U32: 1
 def SIB_HI() -> U32: 8
 def sib.n() -> U32: U32.sub(SIB_HI(), SIB_LO())
 
-# the OPEN FLAG per site, and the sites are named because the same tail is opened
-# with two different flag sets.
 def pci.flags_enable() -> U32: O_RDWR()
 def pci.flags_unbind() -> U32: O_WRONLY()
 def pci.flags_override() -> U32: O_WRONLY()
@@ -1130,32 +731,10 @@ def pci.probe.enable_write(+pcibus: String, +t: Tr) -> Tr:
 def pci.probe.vfio(+pcibus: String, +t: Tr) -> Tr:
   Tr.emit(CALL_WRITE(), pci.flags_override(), pci.path(pcibus, pci.tail(3)), t)
 
-# :208 the full `PCIDevice.__init__` as a trace, in ORDER. The five things it does,
-# in order: open `enable`, ask whether `driver` exists, unbind it, ask AGAIN whether
-# `driver` exists (and REFUSE if it does), remove the seven sibling functions, then
-# either the VFIO sequence or the plain `enable` write, then open `config`.
-#
 # system.py:226 -- "remove sibling functions of the gpu, if any". A PCI DEVICE
-# IS A FUNCTION of a bus, and a GPU's siblings are the OTHER functions of the
-# same device -- the audio controller, the USB controller, the copy engine. They
-# are removed so that the GPU is the ONLY function left on its bus and the
-# device's resources are not shared with a driver that was never asked for. The
-# loop is over function numbers 1..7 (the device itself is function 0), and the
-# path is built by replacing the LAST character of the device's bus id with the
-# function number.
-#
-# THE SECOND `driver` CHECK IS THE CLAIM. :214 asks, :215 unbinds, :216 asks again and
-# raises -- so an UNBIND that did not take is a refusal, and it is a TRUNCATION
-# rather than a flag. `pci.probe` threads `bound` into BOTH the unbind and the second
-# check, which is the only way the second check can disagree with the first, and
-# `sy_pci_bound_refused` is the row.
 def pci.probe.config(+pcibus: String, +t: Tr) -> Tr:
   Tr.emit(CALL_OPEN(), pci.flags_config(), pci.path(pcibus, pci.tail(4)), t)
 
-# :222 `if getenv("VFIO", 0) and (vfio_fd := System.vfio) is not None:` -- the VFIO arm,
-# and it is an AND of TWO facts: the env var and the probe succeeding. A VFIO probe
-# that returned None falls through to the plain `enable` write, and that fall-through
-# is the row.
 def pci.probe.arm(use_vfio: Bool, +plain: Tr, +vfi: Tr) -> Tr:
   Bool.pick(Tr, use_vfio, vfi, plain)
 
@@ -1197,13 +776,9 @@ def face.peer_group_fallback.p2(+kind: U32) -> String:
 
 def face.peer_group_fallback(kind: U32) -> String: face.peer_group_fallback.p2(kind)
 
-# :272 `f"USBPCIDevice_{pcibus}"` -- the class name is a PREFIX of the value and not
-# the whole of it, which is the row that separates this from the fallback.
 def face.peer_group_usb(+pcibus: String) -> String:
   String.concat(["USBPCIDevice_", pcibus])
 
-# :430 `"remote:%s:%d" % sock.getpeername()[:2]` -- a `%`-format and not an f-string,
-# and the two fields are the peer's ADDRESS and PORT in that order.
 def face.peer_group_remote(+host: String, port: U32) -> String:
   String.concat(["remote:", host, ":", U32.show(port)])
 
@@ -1223,20 +798,7 @@ def face.devmem_align.pick(+big: Bool, +amt: U32) -> U32: Bool.pick(U32, big, TW
 def face.devmem_align(+size: U32) -> U32:
   face.devmem_align.pick(U32.is_ge(size, EIGHT_MB()), FOUR_KB())
 
-# `mmap.PAGESIZE if should_use_sysmem else <the ladder>`, as ONE function, because
-# the sysmem arm is a different ALIGNMENT and not a different branch of the same one.
-# MEASURED on the Linux page size (4096).
-#
 # system.py:320 -- "Align size to huge pages for large allocations, otherwise the
-# unaligned tail falls back to 4KB pages, increasing TLB pressure". THE SIZE IS
-# ROUNDED UP TO THE ALLOCATION GRANULE, and the granule DEPENDS ON THE SIZE:
-# a sysmem allocation is rounded to the PAGE size, and a DEVICE allocation is
-# rounded to 4KB below 8MB and to 2MB at or above it. The reason is TLB
-# PRESSURE: an allocation that is not a multiple of the granule has an
-# UNALIGNED TAIL, and that tail falls back to the SMALLER page size, so the
-# allocation ends up occupying SMALLER PAGES than it could. So the rounding is
-# not cosmetic alignment -- it is a page-size decision made by rounding the
-# length.
 def face.align.pick(+sysmem_align: U32, +dev_align: U32, +sysmem: Bool) -> U32:
   Bool.pick(U32, sysmem, sysmem_align, dev_align)
 
@@ -1257,9 +819,6 @@ def u64.carried(+lo: U32, size: U32) -> Bool: u64.carried.pick(U32.add(lo, size)
 def u64.end_hi(lo_hi: U32, lo: U32, size: U32) -> U32:
   U32.add(lo_hi, Bool.to_u32(u64.carried(lo, size)))
 
-# lexicographic (hi, lo) comparisons, and EACH of the four words is read by at most
-# one comparison so no word needs a `+` -- which is the reason these are written as
-# `U32.is_gt(ah, bh)` rather than through a `Bool.pick` with a shared accumulator.
 def u64.ge(+ah: U32, al: U32, +bh: U32, bl: U32) -> Bool:
   Bool.or(U32.is_gt(ah, bh), Bool.and(U32.is_eq(ah, bh), U32.is_ge(al, bl)))
 
@@ -1293,8 +852,6 @@ def Rcmd.maybe(m: Maybe<&2, String>) -> String:
 def Rcmd.name.at(ns: List<&2, String>, i: U32) -> String:
   Rcmd.maybe(List.get(&2, String, ns, U32.to_nat(i)))
 
-# value -> name, with the SAME out-of-range answer as the mmap table so the two
-# negative rows agree.
 def Rcmd.name.of(+i: U32) -> String:
   Bool.pick(String, U32.is_ge(i, Rcmd.count()), "?", Rcmd.name.at(Rcmd.names(), i))
 
@@ -1333,11 +890,6 @@ def post.slot(i: U32, n: U32, a: U32) -> U32: post.slot.pick(i, n, a)
 def post.slots.pick(+n: U32, +a0: U32, +a1: U32, +a2: U32) -> List<&2, U32>:
   [post.slot(0, n, a0), post.slot(1, n, a1), post.slot(2, n, a2)]
 
-# THE CLAMP IS A THEOREM, and M27 measured it: returning `n` unchanged moves no row,
-# because the only indices that exist are 0, 1 and 2 and `i < min(n, 3)` and `i < n`
-# agree on all three. `post.slot` already enforces `[:3]` by its own test, so this
-# def is redundant and is kept only because the `[:3]` is visible in the source it
-# ports. Rule 8's leaf sweep would delete it; the theorem is why deleting it is safe.
 def post.nclamp(+n: U32) -> U32: Bool.pick(U32, U32.is_ge(n, POST_NSLOTS()), POST_NSLOTS(), n)
 
 def post.slots(n: U32, a0: U32, a1: U32, a2: U32) -> List<&2, U32>:
@@ -1356,10 +908,6 @@ def elemsize.go(fmts: List<&2, String>, sizes: List<&2, U32>, +c: String, +at: U
           +nxt = U32.add(at, 1)
           Bool.pick(U32, String.eq(h, c), at, elemsize.go(t, u, c, nxt))
 
-# THE SIZE, because `struct.calcsize` is a SIZE. The first version answered the INDEX
-# and every row name promised a size, so `sy_el_B` printed 0 next to a row called
-# `sy_el_B` -- a gate that reads as "the element size of B is 0". `elemsize` is the
-# value and `elemsize.at` is the index, and the gate asks both.
 def elemsize.at(c: String) -> U32: elemsize.go(FMT_CHARS(), FMT_SIZES(), c, 0)
 
 def elemsize.maybe(m: Maybe<&2, U32>) -> U32:
@@ -1370,16 +918,6 @@ def elemsize.maybe(m: Maybe<&2, U32>) -> U32:
 def rmm.st.pick(+start: U32, +el: U32) -> U32: Bool.pick(U32, U32.is_zero(start), 0, U32.mul(start, el))
 
 # system.py:382 -- "memory of the node at its address: reads are round trips,
-# writes are posted in order". THE ASYMMETRY IS THE WHOLE OF THE REMOTE
-# PROTOCOL'S COST MODEL, and it is a property of the TRANSPORT rather than of
-# the memory: a READ has to come back with the data, so it is a ROUND TRIP and
-# the caller blocks on it, while a WRITE only has to be ORDERED, so it can be
-# POSTED -- sent and not waited for -- as long as the posts keep their order.
-# So the port's `rmm.st`/`rmm.en` (the SLICE BOUNDS, in elements) are the
-# arithmetic half of that, and the read/write asymmetry is the reason the
-# protocol has FOUR commands rather than two: `MMIO_READ`/`MMIO_WRITE` and
-# `SYSMEM_READ`/`SYSMEM_WRITE`, the first pair for device BAR memory and the
-# second for host system memory.
 def rmm.en.pick(+stop: U32, +nbytes: U32, +el: U32) -> U32:
   Bool.pick(U32, U32.is_zero(stop), U32.mul(nbytes, el), U32.mul(stop, el))
 
@@ -1400,8 +938,6 @@ def rpc.port.pick(+has_colon: Bool, +port: U32) -> U32:
 
 def rpc.buf_opts() -> List<&2, U32>: [SO_SNDBUF(), SO_RCVBUF()]
 
-# :392-393 the whole option sequence, as a trace. THREE setsockopt calls: the NODELAY
-# one and the two buffer ones, IN THAT ORDER.
 def rpc.opts(os: List<&2, U32>, +t: Tr) -> Tr:
   match os:
     case Nil{}: t
@@ -1411,8 +947,6 @@ def MOCK_HEADS() -> List<&2, String>: ["MOCK"]
 
 def LOCKPATH() -> String: "/tmp/unique/am_0000:03:00.0.lock"
 
-# the twelve `Cfg` field/offset values, printed as ONE string per write so the
-# whole argument tuple is in the diff and not just one field of it.
 def cfgs.pick(+c: Cfg, +acc: List<&2, String>) -> List<&2, String>:
   List.append(&2, String, acc, [String.concat([U32.show(Cfg.byte_addr(c)), "/",
     U32.show(Cfg.bus(c)), "/", U32.show(Cfg.dev(c)), "/", U32.show(Cfg.fn(c)), "/",

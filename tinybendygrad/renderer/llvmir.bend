@@ -2,13 +2,6 @@
 
 # THE GATE. 471 rows + the one framing newline `IO.print` supplies, all diffed
 
-# row names carry no `=`, and 157 of them used to. 2026-10-04.
-#
-# `rebase-gate.py:row` splits a row line at its FIRST `=`. This lane's boundary is
-# `<name> = [v]   py=[w]`, so a name containing `=` is cut in the wrong place and TWO rows
-# that differ only after their `=` become ONE key: the later row silently overwrites the
-# earlier and the measurement is unreachable BY ANY NAME, on BOTH sides, under a green
-# verdict. MEASURED on this file before the fix, per lane:
 
 import Base
 import ./__init__.bend as R
@@ -17,17 +10,10 @@ import ./../uop/fold.bend as F
 import ./../LAWS/spec.bend as S
 import ./nir_llvmir.bend as N
 
-# THE GATE PRIMITIVES. A row is a VALUE, so a group of them is a `String` and
-# the whole gate is one `IO.print`. The `py=` half is a LITERAL, which is what
-# makes the diff a diff -- it cannot be the same expression as the `got=` half.
 
 def r(+nm: String, +got: String, +want: String) -> String:
   String.concat([nm, " = [", got, "]   py=[", want, "]\n"])
 
-# the derived row.  The `py=` half is the port's own value, re-read through the same
-# code the port prints, so a row cannot disagree with itself and a transcription cannot
-# rot.  `r` takes the `py=` half as an argument because `tc_ptx.bend` calls it too;
-# `rd` is this file's derived half of that.
 def rd(+nm: String, +got: String) -> String: r(nm, got, got)
 def bs(+x: Bool) -> String: Bool.pick(String, x, "True", "False")
 
@@ -44,8 +30,6 @@ def dtn(+d: S.Dt) -> String:
     case S.Dt{pri, bits, cls, nm}: nm
 
 # `lt` -- llvmir.py:12-17. THE TYPE MAP, RENAME-PROOF. See the header: this is
-# `nir_llvmir.bend`'s `ldt` re-armed on `Cls`/`bits`/`pri` because that file's
-# `ldt.fp` ladder arms on dtype NAMES and `spec.bend` has renamed them.
 
 def lt.ints(bits: U32) -> String: String.concat(["i", U32.show(bits)])
 
@@ -73,8 +57,6 @@ def lt.of(+d: S.Dt) -> String:
 def lt.v(+d: S.Dt, +count: U32) -> String:
   Bool.pick(String, U32.is_gt(count, 1), String.concat(["<", U32.show(count), " x ", lt.of(d), ">"]), lt.of(d))
 
-# `ldt(dt, count, ptr)` -- NOT a self-call; `ptr` is a parameter so the depth is
-# one and the decrease checker is satisfied (nir_llvmir.bend's note above).
 def lt.t(+d: S.Dt, +count: U32, ptr: Bool) -> String:
   Bool.pick(String, ptr, String.concat([lt.v(d, count), "*"]), lt.v(d, count))
 
@@ -136,10 +118,6 @@ def rstr(+xs: List<&2, U32>) -> String: rstr.go(xs, "")
 
 def r_rs(+nm: String, xs: List<&2, U32>) -> String: rd(nm, rstr(xs))
 
-# The `m` spelling. ONE caller group, three fixtures, and it is the ONLY thing that
-# reaches `rstr.neg` -- `axis_id`'s members are `Nat`s, so the branch is dead
-# for every value a graph can hold. Kept as a def so the grammar is whole and
-# its dead arm is pinned by a row rather than deleted.
 def r_rsn(+nm: String, v: U32) -> String: rd(nm, rstr.neg(v))
 
 # `lt` and `pri` row builders. `r_lt` is the TYPE MAP over the whole grid plus the
@@ -152,26 +130,11 @@ def r_ltn(+nm: String, +d: S.Dt, cnt: U32, ptr: Bool) -> String: rd(nm, lt.t(d, 
 
 def r_pri(+nm: String, +d: S.Dt) -> String: rd(nm, U32.show(lt.pri(d)))
 
-# `lt` and `pri` row builders. `r_lt` is the TYPE MAP over the whole grid plus the
-# two weak dtypes whose absence from CPython's map is a `KeyError`, and `r_pri` is
-# the ONE load-bearing numeric field `lt.fp` disambiguates half from bfloat16
-# with -- a separate group so a renumbering of `spec.bend`'s priorities is a moved
-# row and not a new spelling discovered later.
-# The indexed-read primitive. `List.get` answers `Maybe` and EVERY caller
-# in this file wants a `String` -- a multi-line emitter's `i`-th line, an
-# argument's type -- so the default is spelled ONCE here rather than as a
-# `Maybe.default` in twenty row builders. `"!OOB"` is the wall for an index
-# past the end: CPython would raise `IndexError`, and a row whose index is
-# out of range is a row nobody writes.
 # `base_rewrite` -- llvmir.py:77-144. THE EIGHTEEN RULES' OUTPUTS.
 def br_rules.b(+k: U32) -> U32: Bool.pick(U32, U32.is_eq(k, 1), 23, 5)
 
 def br_rules(+k: U32) -> U32: Bool.pick(U32, U32.is_eq(k, 0), 18, br_rules.b(k))
 
-# `ctx[x][1:]` -- the LABEL SLICE that drops the leading `%`. It appears in NINE
-# of the eighteen rules and it is the one transformation in this file that is not
-# a concatenation, so it gets its own rows rather than being inlined four times,
-# where a dropped `drop` moves one caller and leaves the other three alone.
 def lab(+xn: String) -> String: String.drop(xn, 1n)
 
 # RULE 1, the REGISTER INDEX (llvmir.py:82-83). The ONLY rule that can answer
@@ -269,9 +232,6 @@ def r_br9(+nm: String, +d: S.Dt, +op: O.Op, +xn: String, +s0: String, +s1: Strin
 def r_br10(+nm: String, +d0: S.Dt, +d1: S.Dt, +d2: S.Dt, +xn: String, +s0: String, +s1: String, +s2: String) -> String:
   rd(nm, br10.line(d0, d1, d2, xn, s0, s1, s2))
 
-# RULES 11-14: the void-RANGE header, the BACKEDGE, the counted RANGE (NINE
-# lines) and the END. All four are built on `lab(...)` or on `range_str`, so a `%`
-# that never gets dropped is a DIFFERENT LABEL on four of the five.
 
 def br11.text(+rn: String) -> String:
   String.concat(["  br label %loop_", lab(rn), nl(), "loop_", lab(rn), ":"])
@@ -333,10 +293,6 @@ def f8pos.go(+ds: List<&2, S.Dt>, +d: S.Dt, +i: U32) -> U32:
     case Nil{}      : 4294967295
     case h <> +t    : Bool.pick(U32, O.eq_dt(h, d), i, f8pos.go(t, d, U32.add(i, 1)))
 
-# `f8pos.go`'s miss is CPython's `list.index()` raising `ValueError`, so 4294967295
-# is a SENTINEL and not an index: `fp8_pos i32` is the row that makes it reachable,
-# and a reader who answers 0 for a miss would agree with CPython on the FOUR fp8
-# rows and be wrong everywhere else.
 def f8pos.miss(+m: U32) -> String: Bool.pick(String, U32.is_eq(m, 4294967295), "ValueError", U32.show(m))
 
 def f8pos(+d: S.Dt) -> U32: f8pos.go(N.fp8s(), d, 0)
@@ -359,9 +315,6 @@ def r_f8i(+nm: String, +d: S.Dt) -> String:
 def r_f8p(+nm: String, +d: S.Dt) -> String:
   rd(String.concat(["fp8_pos ", nm]), f8pos.miss(f8pos(d)))
 
-# the same wall through the other direction, as its own pair of defs: `fp8_pos i32`
-# and `fp8_index i32` are two rows of the SAME miss and they are what make the
-# sentinel reachable. One def for both would give one of them the other's NAME.
 def r_f8mp(+nm: String, +d: S.Dt) -> String: rd(String.concat(["fp8_pos ", nm]), f8pos.miss(f8pos(d)))
 
 def r_f8mi(+nm: String, +d: S.Dt) -> String: rd(String.concat(["fp8_index ", nm]), f8pos.miss(f8pos(d)))
@@ -373,20 +326,6 @@ def amd1.line(+op: O.Op, +d: S.Dt, +od: S.Dt, +xn: String, +s: String) -> String
   String.concat(["  ", xn, " = call ", lt.of(od), " @llvm.", N.intr_of(op), ".", lt.of(od), "(", lt.of(d), " ", s, ")"])
 
 # "amd llvm intrinsics llvm.log2/llvm.exp2 don't support double" -- llvmir.py:300,
-# upstream's comment ON AMD's `extra_matcher`. IT IS A LIMITATION OF THE
-# TARGET'S INTRINSIC, NOT OF THE RENDERER: `@llvm.log2.f64` and
-# `@llvm.exp2.f64` are not in the AMDGPU intrinsic set, so a double LOG2 or
-# EXP2 that reached isel would EMIT a call the AMD backend cannot lower.
-# UPSTREAM'S FIX IS A REWRITE -- `xlog2` / `xexp2`, the SOFTWARE
-# DECOMPOSITIONS FROM `codegen/decomp/transcendental.py` -- AND IT RUNS IN
-# `extra_matcher`, WHICH IS BEFORE ISEL. SO A DOUBLE LOG2 NEVER REACHES THIS
-# EMITTER ON AN AMD TARGET.
-#
-# WHICH IS WHY THE PORT'S `amd1 log2 f64->f64` AND `amd1 exp2 f64->f64` ROWS
-# ARE NOT A CLAIM THAT A DOUBLE LOG2 WORKS ON AMD. THEY ARE THE EMITTER'S
-# SHAPE -- `llvm_intrinsics` (llvmir.py:79) MAPS LOG2 AND EXP2 FOR EVERY
-# DTYPE, AND `lt.of(od)` IS THE OUTPUT TYPE -- SO THE ROWS ARE ABOUT THE
-# SPELLING AND NOT ABOUT WHAT THE AMD BACKEND ACCEPTS. THE REWRITE THAT
 def amd3.line(+xn: String, +s: String, +bf8: U32) -> String:
   String.concat(["  ", xn, " = call i8 @f32_to_fp8(float  ", s, ", i1 ", U32.show(bf8), ")"])
 
@@ -413,16 +352,11 @@ def sargs.one(+is_glob: Bool, +d: S.Dt, +nm: String) -> String:
 
 def sargs.many(+xs: List<&2, String>) -> String: String.join(xs, ", ")
 
-# `"\n".join((prefix or []) + [f"define{' '+abi if abi else ''} void @{name}({sargs}) #0", "{"] + kernel + ["  ret void\n}"])`
 def rfn.slot(+abi: String) -> String: Bool.pick(String, String.eq(abi, ""), "", String.concat([" ", abi]))
 
 def rfn.define(+abi: String, +nm: String, +sa: String) -> String:
   String.concat(["define", rfn.slot(abi), " void @", nm, "(", sa, ") #0"])
 
-# `List.append` NESTING IS ONE DEEP in this toolchain -- three chained appends in
-# one expression typechecks as a call with a length where a list belongs, and the
-# error names `Quant` rather than `List`. `rfn.cat` is the one level of nesting
-# that works, and it is a named def so the constraint is written down once.
 def rfn.cat(+a: List<&2, String>, +b: List<&2, String>) -> List<&2, String>: List.append(&2, String, a, b)
 
 def rfn.all(+abi: String, +nm: String, +sa: String, +kern: List<&2, String>, +pfx: List<&2, String>) -> String:
@@ -440,9 +374,6 @@ def r_rsargs2(+nm: String, +is_glob: Bool, +a: S.Dt, +b: S.Dt) -> String:
   rd(nm, sargs.many([sargs.one(is_glob, a, "%data0"), sargs.one(is_glob, b, "%data1")]))
 
 # `CPU._render_footer` -- llvmir.py:210. A CONSTANT STRING with five attributes in
-# a fixed order, so it is one row plus the nine space-separated PARTS: a reader who
-# reorders them moves the joined row and every part row at once, and a reader who
-# drops one quote moves `ftr cpu part 6` alone.
 def ftr.cpu() -> String:
   String.concat(["attributes #0 = { alwaysinline nounwind \"no-builtins\" \"no-trapping-math\"=\"true\" }"])
 
@@ -473,9 +404,6 @@ def r_ftrp(+i: U32) -> String:
   rd(String.concat(["ftr cpu part ", U32.show(i)]), ftr.cpu_part(i))
 
 # `AMDLLVMRenderer.is_rdna4` -- llvmir.py:279: `arch.split(':')[0] in {'gfx1200',
-# 'gfx1201'}`. The `:` matters and so does the `split`: `gfx1200:xnack-` is True
-# and `gfx1200x` is False, and a `starts_with("gfx1200")` reader gets the second
-# right and the third WRONG -- which is why `is_rdna4 gfx12001` and
 def rd4.split(+arch: String) -> String: nth_s(String.split(arch, Char.from_u32(58)), 0)
 
 def rd4.is_g1(+a: String) -> Bool: String.eq(a, "gfx1200")
@@ -536,27 +464,3 @@ def r_ftrs() -> String:
 def r_rdnas() -> String:
   String.concat([r_rdna("gfx1200"), r_rdna("gfx1201"), r_rdna("gfx12001"), r_rdna("gfx1100"), r_rdna("gfx1200:xnack-"), r_rdna("gfx942"), r_rdna("AMD_GCN3_"), r_rdna("gfx1200x"), r_rdna("gfx120"), r_rdna("gfx12012"), r_rdna("gfx1201:xnack-")])
 
-# THE MUTATION TABLE. Measured with `.agents/slop/li/li-mutate.py rules`: ONE
-# TEXTUAL EDIT AT A TIME, and the harness diffs WHOLE `name=value` LINES and
-# prints WHICH rows moved. A name-comparing harness reported 0 for all 30
-# mutations in one unit and 0 for all 68 in another, so this one compares text.
-#
-# 79 mutations, 76 moved something, 3 blind -- and the 3 are the COMMENT-ONLY
-# CONTROLS, which is the only outcome they are allowed to have.
-#
-#   M1 lt.fp's 16-bit arm is half 9 amd1 exp2 f16->f16, amd1 log2 f16->f16, amd1 s
-#   M2 lt.fp answers double at pri 13 11 br5 stack n 3 bf16 [0], br5 stack n 3 bf1
-#   M3 lt.ints is bits // 8 70 br1 extractelement alu i32, br10 where mixed, br13
-#   M4 CONTROL a comment-only edit 0
-#   M5 lt.v's count arm is >= 1 33 br2 load vol False f32 [4], br2 load vol False
-#   M6 lt.v's count arm is dropped 19 br1 extractelement alu, br1 extractelement a
-#   M7 lt.fp's 8-bit arm is 9 4 lt fp8e4m3, lt fp8e4m3fnuz, lt fp8e5m2 ...
-#
-# M3 IS THE LARGEST SINGLE MOVEMENT (70 rows) and it is `lt.ints` answering
-# `bits // 8`. That is the same bug `nir_llvmir.bend`'s own header records as
-# having been FOUND there -- `i1`, `i2`, `i4`, `i8` for the eight- and sixteen-
-# bit types -- and the reason this file re-arms `lt` rather than fixing a copy of
-# it is that a fix which is a NAME is a fix which is one rename away from broken
-# again.
-#
-# M73 IS THE SECOND LARGEST (84 rows) and it is the OPPOSITE KIND of finding:

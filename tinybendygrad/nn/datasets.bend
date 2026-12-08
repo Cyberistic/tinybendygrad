@@ -1,128 +1,15 @@
-# tinybendygrad/nn/datasets.bend -- port of tinygrad/nn/datasets.py
-#
-# FOURTEEN LINES OF PYTHON, and that is the point of it: this is the smallest
-# file in the core and the only one `examples/beautiful_mnist.py` calls, so it
-# is where a newcomer meets the port. What survives the crossing is five URLs,
-# two header skips, one reshape shape, one row width, and the arithmetic that
-# says the skip and the row agree. Everything else -- the HTTP GET, the gunzip,
-# the tar, and the Tensors themselves -- is a WALL, and each is one
-# `# TODO(p3)`.
-#
 
-# WHAT IS PORTED, DEF BY DEF.
-#   :4  mnist(device, fashion)      PORTED  `mn_base_url` -- upstream's `base_url`
-#                                             is the LOCAL it reads at :5
-#   :6  _mnist(file)                PORTED  `mn_url`   (the `Tensor.from_url`
-#                                             inside it is WALL 1)
-#   :7  the four _mnist calls       PORTED  `mn_entries` -- upstream's `mnist`
-#                                             RETURNS that four-tuple at :7, and the four members in
-#                                             the tuple's order, each with the
-#                                             skip it is sliced by, its byte
-#                                             count and its row. `dst_mnist` is
-#                                             that four-tuple as ONE string,
-#                                             because the ORDER is the
-#                                             contract: it is `X_train, y_train,
-#                                             X_test, y_test`, and a PERMUTED
-#                                             tuple still trains a network.
-#   :10 cifar(device)               PORTED  `CIFAR_URL` -- upstream's `cifar`
-#                                             is the DEF at :10 and reads the url at :11
-#   :12 the five batch members      PORTED  the port's cifar_batch and cifar_batches
-#                                             -- upstream's `train` binds at :12 and its
-#                                             `Tensor.cat` joins the five
-#   :12 `Tensor.cat(*[...])`        PORTED  as the ARITHMETIC of five
-#                                            `(rows, 3073)` tables -- the byte
-#                                            total and the row count -- and not
-#                                            as the kernel
-#   :13 the test member             PORTED  `cifar_test` -- upstream's `test`
-#                                             is the LOCAL it binds at :13
-#   :12-13 `reshape(-1, 3073)`      PORTED  `CIFAR_ROW`, `dst_cifar_rows`
-#   :14 `train[:, 1:]` and `[:, 0]` PORTED  `CIFAR_LABEL_OFF`, `CIFAR_IMAGE_BYTES`
-#   :14 the two `reshape(-1,3,32,32)` PORTED `CF_IMG`
-#
-# STATUS, and it is what a reader should check first. This file COMPILES, runs on
-# both lanes, and its 46 gate rows are BYTE-IDENTICAL to a CPython oracle that
-# re-derives every one of them from `nn/datasets.py` and the published file sizes:
-#
-#     ./bin/bend tinybendygrad/nn/datasets.bend --check-only        # ALL PROOFS CHECK
-#     ./bin/bend tinybendygrad/nn/datasets.bend                     # interpreted lane
-#     ./bin/bend tinybendygrad/nn/datasets.bend -o /tmp/d && /tmp/d # native lane
-#     .venv/bin/python gates/datasets-oracle.py                     # the CPython lane
-#
-# The two lanes are diffed against each other and against the oracle, and all four
-# agree byte for byte. The mutation table at the foot is MEASURED, not predicted:
-# 13 mutations, one comment-only control that moves nothing, and twelve that each
-# change at least one row.
-#
-# The numbers in the gate are derived from `datasets.py`'s own text plus the
-# published MNIST / CIFAR-10 file sizes -- 47040016, 60008, 7840016, 10008 and the
-# 3073-wide CIFAR row -- and NONE of them comes from a download. That is the one
-# assumption this gate rests on, and it is the assumption a reader should attack
-# first: it is the claim that the published sizes are the sizes tinygrad's
-# `from_url` would see, and a change to the upstream mirror would move every
-# `dst_*_rows` row at once.
-#
-# THE ONE FINDING, and it is about what is NOT here.
-#
-# tinygrad does not parse the IDX header. :7 slices at a hardcoded 0x10 -- upstream's
-# own `0x10`, and it is a SKIP of the 16-byte header.
-# for an idx3 file and a hardcoded `8` for an idx1 file and then RESHAPES to a
-# hardcoded `(1,28,28)`. The magic number, the dimension count and the element
-# type all live in the FILE and none of them is ever read. (The real MNIST
-# idx3 header is 16 bytes whose three declared dimensions are 28, 29 and 28 --
-# the payload is 784 bytes per image regardless, which is why the hardcode
-# works and why the header could not be used if it were read.)
-#
-# So this port's header content is two CONSTANTS and one CLAIM about them: the
-# bytes left after the skip must DIVIDE by the row the reshape names, or
-# `reshape(-1, 1, 28, 28)` raises. That claim is the only arithmetic either
-# function contains, so it is what the gate checks -- against byte counts
-# CONSTRUCTED here from the published file sizes, never against a download.
-#
-# THE THREE WALLS.
-#
-# 1. THE DOWNLOAD. `Tensor.from_url(url, gunzip=True)` at :6 and :11: a socket,
-#    a TLS handshake, a content-length check and a gzip stream. The URL is
-#    ported; the request is not.
 #    TODO(p3) nn/datasets.py:6  symbol=_mnist  -- Tensor.from_url(..., gunzip=True).
-#    TODO(p3) nn/datasets.py:11  symbol=cifar  -- the cifar tarball, and tar_extract with it.
-#
-# 2. `tar_extract` (nn/state.py), indexed by MEMBER NAME with `[]`. `cifar_batches`
-#    names the five members the comprehension asks for and nothing reads them.
-#    TODO(p3) nn/datasets.py:12  symbol=cifar  -- tt["cifar-10-batches-bin/data_batch_i.bin"].
-#
-# 3. THE TENSORS. `reshape`, `.to(device)`, `Tensor.cat` and the `[:, 1:]`
-#    column slice are `tensor.bend` and `mixin/movement.bend` and are not
-#    re-derived here. What IS here is the SHAPE ARGUMENT each is handed,
-#    because `reshape(-1,1,28,28)` and `reshape(-1,3,32,32)` differ only in
-#    that list, and the list is the claim.
-#    TODO(p3) nn/datasets.py:7  symbol=mnist  -- reshape(-1,1,28,28).to(device).
-#    TODO(p3) nn/datasets.py:14  symbol=cifar  -- train[:, 1:] and train[:, 0].
-#
-# `-1` IS A FLAG AND NOT AN ELEMENT. `reshape(-1, 1, 28, 28)` is a list whose
-# head is negative, and Bend has no negative `U32` (there is no `Nat.to_u32`, and
-# a `0xffffffff` sentinel poisons every `U32.min` fold -- the recorded
-# `axis_coords` failure). `Shape` therefore carries the `-1` as a `Bool` BESIDE
-# the remaining dims and `shape_str` prints it back as `-1`. Same escaping
-# `device.bend` uses for `external_ptr: int|None`.
-#
-# THE LABEL TABLE IS NOT RESHAPED. :7 slices the label files at `8` and calls
-# `.to(device)`; there is no `reshape` on either, so `per` is 1 for them and the
-# row count IS the payload count. That asymmetry between the two halves of one
-# tuple is easy to lose and `dst_mnist` prints it.
 
 import Base
 import ./../helpers.bend as H
 
-# :5 -- `base_url`. A Bool in, a String out, and this is the only branch in the
-# file. The two spellings are verbatim: HTTP for fashion, HTTPS for mnist.
 
 def mn_base_url(fashion: Bool) -> String:
   match fashion:
     case True{}:  "http://fashion-mnist.s3-website.eu-central-1.amazonaws.com/"
     case False{}: "https://storage.googleapis.com/cvdf-datasets/mnist/"
 
-# :6 -- `def _mnist(file): return Tensor.from_url(base_url+file, gunzip=True)`.
-# The `+` is a concatenation of two Strings and nothing else; the call is WALL 1.
 def mn_url(fashion: Bool, file: String) -> String:
   String.concat([mn_base_url(fashion), file])
 
@@ -133,16 +20,9 @@ def LABELS_TRAIN() -> String: "train-labels-idx1-ubyte.gz"
 def IMAGES_T10K()  -> String: "t10k-images-idx3-ubyte.gz"
 def LABELS_T10K()  -> String: "t10k-labels-idx1-ubyte.gz"
 
-# THE TWO SKIPS. `0x10` is sixteen and is the idx3 header; `8` is the idx1 one.
-# These two numbers are the ENTIRETY of tinygrad's header handling -- see the
-# header of this file, and `dst_images_skip8_divides` for the row that proves
-# they are not interchangeable.
 def SKIP_IDX3() -> U32: 16
 def SKIP_IDX1() -> U32: 8
 
-# `.reshape(-1, 1, 28, 28)`. The `-1` is `infer` and the rest is the list, so
-# the product of the list is the per-image BYTE count that the skip and the file
-# size have to be consistent with.
 type Shape is Data:
   Shape{infer: Bool, rest: List<&2, U32>}
 
@@ -158,16 +38,6 @@ def shape_bytes(s: Shape) -> U32: H.prod_u32(Shape.rest(s))
 
 def MN_IMG() -> Shape: Shape{True{}, [1, 28, 28]}
 
-# ONE DOWNLOAD, as the five facts the header arithmetic needs: which member it
-# is, which file, how many bytes the skip takes off it, how many bytes it is in
-# total, and how many bytes one ROW is. `rows` and `divides` are the claim.
-#
-# `nbytes` is the PUBLISHED size of each file, so the counts are DERIVABLE here
-# rather than read off a download:
-#
-# Each member is its OWN def so a gate row can name it and the mutation table can
-# say which one broke. Interning a list literal and reading it back by index is
-# the recorded `device.bend` trap and it buys nothing here.
 
 type Ds is Data:
   Ds{nm: String, file: String, skip: U32, nbytes: U32, per: U32}
@@ -192,18 +62,10 @@ def Ds.per(x: Ds) -> U32:
   match x:
     case Ds{nm, file, skip, nbytes, per}: per
 
-# what the skip LEAVES. `U32.sub` wraps, so a file smaller than its own header
-# answers `2**32 - 8` rather than trapping, and `divides` then says False --
-# which is the honest answer for a file that cannot exist.
 def Ds.payload(+x: Ds) -> U32: U32.sub(Ds.nbytes(x), Ds.skip(x))
 
-# the row count, or the truncated one when the payload is not a whole number of
-# rows. `rows` is NOT the claim -- truncation hides a wrong skip. `divides` is.
 def Ds.rows(+x: Ds) -> U32: U32.div(Ds.payload(x), Ds.per(x))
 
-# THE CLAIM. `payload % row == 0`, and it is the row that can be wrong: a skip of
-# 8 on an idx3 file leaves 47040008 bytes, which is 8 PAST a multiple of 784, so
-# this test is what pins 16 over every other constant in the neighbourhood.
 def Ds.divides(+x: Ds) -> Bool: U32.is_zero(U32.mod(Ds.payload(x), Ds.per(x)))
 
 def E_TRAIN_IMAGES() -> Ds:
@@ -215,8 +77,6 @@ def E_T10K_IMAGES() -> Ds:
 def E_T10K_LABELS() -> Ds:
   Ds{"t10k_labels", LABELS_T10K(), SKIP_IDX1(), 10008, 1}
 
-# :7 -- the tuple, in order. `dst_mnist` renders `name rows` per entry, so a
-# PERMUTED list moves the row and a wrong skip does not.
 def mn_entries() -> List<&2, Ds>:
   [E_TRAIN_IMAGES(), E_TRAIN_LABELS(), E_T10K_IMAGES(), E_T10K_LABELS()]
 
@@ -229,9 +89,6 @@ def dst_rows.go(xs: List<&2, Ds>, acc: List<&2, String>) -> List<&2, String>:
 
 def dst_mnist() -> String: String.join(dst_rows.go(mn_entries(), Nil{}), " ")
 
-# THE `file` COLUMN OF THE TABLE, in the tuple's order. `dst_url_*` above reaches the
-# four names through `mn_url` and the CONSTANTS; this row reaches them through the
-# RECORD, so a table whose `file` column disagreed with the URL rows would be caught.
 def ds_files.go(xs: List<&2, Ds>, acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
@@ -245,9 +102,6 @@ def dst_mn_n() -> U32: U32.from_nat(List.length(&2, Ds, mn_entries()))
 def E_SKIP8() -> Ds:
   Ds{"train_images", IMAGES_TRAIN(), SKIP_IDX1(), 47040016, 784}
 
-# THE PRINTING, which is the gate's own machinery. `ush` APPENDS and
-# `String.join` is HEAD-FIRST, so the numbers come out in walk order with no
-# trailing separator -- the recorded rule, and the shape `ustate`/`ucreate` use.
 
 def ush(xs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -256,12 +110,6 @@ def ush(xs: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
 
 def ujoin(xs: List<&2, U32>) -> String: String.join(ush(xs, Nil{}), ",")
 
-# The shape as Python would print the argument: `-1,1,28,28`. `+s` because the two
-# readers both read it in one expression, and a `Shape` is a `Data` record so `+`
-# costs a reference count and nothing else. THE COMMA IS INSIDE THE `-1` ARM and not
-# between the two halves: joining them as `"-1" <> "," <> rest` is right only when
-# `infer` holds, and `String.concat` has no way to skip a separator. Concatenating
-# bare `-1` to the rest printed `-11,28,28`, which is the first `dst_img_shape`.
 def shape_str(+s: Shape) -> String:
   Bool.pick(String, Shape.infer(s), String.concat(["-1,", ujoin(Shape.rest(s))]),
             ujoin(Shape.rest(s)))
@@ -271,18 +119,12 @@ def shape_str(+s: Shape) -> String:
 def CIFAR_URL() -> String:
   "https://data.brainchip.com/dataset-mirror/cifar10/cifar-10-binary.tar.gz"
 
-# `reshape(-1, 3073)` -- a record is one LABEL byte followed by 3072 image bytes,
-# and the two halves of the return value are that row with the label removed and
-# the label alone.
 def CIFAR_ROW() -> U32: 3073
 def CIFAR_LABEL_OFF() -> U32: 0
 def CIFAR_IMAGE_BYTES() -> U32: 3072
 
 def CF_IMG() -> Shape: Shape{True{}, [3, 32, 32]}
 
-# :12 -- `tt[f"cifar-10-batches-bin/data_batch_{i}.bin"] for i in range(1,6)`.
-# `range(1,6)` is five consecutive integers and the f-string is a concatenation
-# of a literal, a number and a literal.
 def cifar_batch(i: U32) -> String:
   String.concat(["cifar-10-batches-bin/data_batch_", U32.show(i), ".bin"])
 
@@ -294,9 +136,6 @@ def cifar_test() -> String: "cifar-10-batches-bin/test_batch.bin"
 
 def CIFAR_NBATCH() -> U32: U32.from_nat(List.length(&2, String, cifar_batches()))
 
-# `Tensor.cat` over five tables is, for everything this file decides, five times
-# as many rows. 10000 is not in `datasets.py`; it is the published size of each
-# CIFAR-10 batch, and it is named here so the gate's counts are DERIVED.
 def CIFAR_BATCH_ROWS() -> U32: 10000
 def CIFAR_TEST_ROWS() -> U32: 10000
 
@@ -308,11 +147,3 @@ def cifar_test_bytes() -> U32: U32.mul(CIFAR_TEST_ROWS(), CIFAR_ROW())
 def dst_cifar_rows() -> U32: U32.div(cifar_train_bytes(), CIFAR_ROW())
 def dst_cifar_test_rows() -> U32: U32.div(cifar_test_bytes(), CIFAR_ROW())
 
-# THE GATE MOVED TO `gates/datasets-gate.bend`.
-#
-# The rows are consumers: each calls a def above through `P.`, and the driver
-# defines nothing this file needs, which is the line `gates/README.md:173` draws.
-#
-# Their 77 expectations are CPython's, and the lane that compares them is
-# `gates/datasets-gate.py`: `gates/datasets-oracle.py` reaches the same numbers
-# from `nn/datasets.py`'s own text and the published file sizes.

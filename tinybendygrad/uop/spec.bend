@@ -1,17 +1,6 @@
-# spec.bend -- tinygrad/uop/spec.py. The graph VALIDATOR: six rule tables, three
-# WHAT THIS FILE IS. `spec.py` is not a rewriter. It answers, for ONE node, "is
-# THE ANSWER IS THREE-VALUED. Python's rule bodies return `True`, `False`, or
 #     ret = check_spec.rewrite(uop)          # spec.py:42
-# so `VTrue` is the only passing answer and BOTH `VFalse` and `VSkip` fail. They are
-# WHY SIX DISPATCHES. `spec.py` has six tables, each its own `PatternMatcher`, and
-# WHAT IS SHARED AND WHAT IS NOT. Shared: the property readers (`sp_*`), the
-# the tag spaces are per table, starting at 0, and each rule carries its `spec.py`
 
 #    `ops.py:1701` is `if not early_reject.issubset(ler): continue`, so the rule
-#    the pattern's FIRST src (`ops.py:1483`), and for a pattern whose first src is
-# 2. a name bound twice must emit an identity check (`upat.py:100-105` builds it
-#    as a literal `"{0} is {1}"`, and `mixin/gradient.py:101` and
-#    `schedule/__init__.py:182` both depend on it). The only name bound twice in
 
 import Base
 import ./../helpers.bend as H
@@ -186,8 +175,6 @@ def sp_nsrc(+fx: F.Folded, self: U32) -> U32:
 def nsrc_is(+fx: F.Folded, self: U32, n: U32) -> Bool:
   U32.is_eq(sp_nsrc(fx, self), n)
 
-# `sp_arg` exists so the eighteen-way `Arg` match below is one def per question rather
-# than a match inside every rule that asks one.
 def sp_arg(+fx: F.Folded, self: U32) -> O.Arg:
   O.Arena.arg(sp_ar(fx), self)
 
@@ -228,7 +215,6 @@ def arg_const_invalid(a: O.Arg) -> Bool:
     case _: False{}
 
 # `int(rng.arg[-1])`... no: `isinstance(rng.arg[-1], AxisType)` -- spec.py:82.
-# type IS a field and the whole of spec.py:81-82's lambda is this arm plus a
 def arg_axis(a: O.Arg) -> Maybe<&1, O.AxisType>:
   match a:
     case O.ARange{ids, at}: Some{at}
@@ -277,7 +263,6 @@ def arg_dev(a: O.Arg) -> Maybe<&2, S.Dev>:
     case _: None{}
 
 # `x.arg` for UNSHARD is `tuple[int, ...]` of sharding axes (spec.py:184) and for
-# MSELECT it is the single device index (spec.py:186); both are `ATuple`.
 def arg_tuple(a: O.Arg) -> Maybe<&2, List<&2, U32>>:
   match a:
     case O.ATuple{ys}: Some{ys}
@@ -289,7 +274,6 @@ def arg_const_int.of(a: O.Arg) -> Maybe<&2, H.I64>:
     case _: None{}
 
 # `int(x.val)` for the CONST bound spec.py:186's `x.arg < len(...)` reads, and
-# the RANGE end spec.py:33's `int(rng.vmax)` reduces to (see `valid_device_range`).
 def arg_const_int(a: O.Arg) -> Maybe<&2, H.I64>:
   arg_const_int.of(a)
 
@@ -405,7 +389,6 @@ def validate_index.of(n: U32, bad: Bool) -> Maybe<&1, Bool>:
   validate_index.tie(U32.is_eq(n, 2), bad)
 
 # `validate_index` -- spec.py:11-27.
-# `vmin`/`vmax` (`_min_max`, ops.py:1104) and z3 (`tinygrad/uop/validate.py`, not
 
 def validate_index(+fx: F.Folded, +uidx: U32) -> Maybe<&1, Bool>:
   validate_index.of(sp_nsrc(fx, uidx), is_invalid_at(sp_ar(fx), sp_src0(fx, uidx)))
@@ -512,12 +495,10 @@ def buf_or_bitcasted(+fx: F.Folded, +s: U32) -> Bool:
   alt_of(sp_op_in(fx, s, OP_PARAMISH()), sp_op(fx, s, O.OpsBITCAST{}), sp_op_in(fx, sp_src0(fx, s), OP_PARAMISH()))
 
 # `UPat.cvar().or_casted()` -- spec.py:208's third src. `UPat.cvar()` IS `UPat(Ops.CONST)`
-# (ops.py:1505), so `955037870`'s `UPat(Ops.CONST).or_casted()` and `ded106b18`'s
 def const_or_casted(+fx: F.Folded, +s: U32) -> Bool:
   alt_of(sp_src_op(fx, s, 0, O.OpsCONST{}), sp_src_op(fx, s, 0, O.OpsCAST{}), sp_op_in(fx, sp_src0(fx, s), [O.OpsCONST{}]))
 
 # `spec_shared` -- spec.py:49-138. Thirty-three rules, and the three every other
-# spec.py:51  (UPat(Ops.SINK, dtypes.void), lambda: True) -- no `src`, so NO arity test.
 def sh_0(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsSINK{}), sp_dt_is(fx, self, S.void())), O.VTrue{})
 
@@ -584,8 +565,6 @@ def sh_6.body(+fx: F.Folded, +self: U32) -> Bool:
   sh_6.body.of(sp_mdw(fx, sp_src(fx, self, 0), sp_dt_v(fx, sp_src(fx, self, 1))),
                sp_mdw(fx, sp_src(fx, self, 1), sp_dt_v(fx, sp_src(fx, self, 0))))
 
-# `GroupOp.Comparison` as an op SET: `GroupOp.comparison` is a Bool over one op, so the
-# set is the three members and this is its `any`.
 def sh_6.pat.ops(fx: F.Folded, self: U32) -> Bool:
   sp_op_in(fx, self, [O.OpsCMPLT{}, O.OpsCMPNE{}, O.OpsCMPEQ{}])
 
@@ -620,7 +599,6 @@ def OP_SHIFTS() -> List<&2, O.Op>:
   [O.OpsSHL{}, O.OpsSHR{}]
 
 # spec.py:71  (UPat((Ops.SHL, Ops.SHR), src=(UPat.var("x"), UPat.var("c")), name="a"),
-# `dtypes.u32` is the ALIAS for uint32 (tinygrad/dtype.py:141), so the pair is
 def sh_8(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op_in(fx, self, OP_SHIFTS()), nsrc_is(fx, self, 2)), sp_vb(sh_8.body(fx, self)))
 
@@ -733,8 +711,6 @@ def OP_AFTER19() -> List<&2, O.Op>:
    O.OpsCONST{}, O.OpsCAST{}, O.OpsNOOP{}, O.OpsSTACK{}]
 
 # spec.py:101 (UPat(Ops.AFTER, src=(UPat(Movement|PARAM|BUFFER|ALLOC|STAGE|INDEX|AFTER|
-# where upstream answers None -- and that made upstream's rule 20 (spec.py:104, an
-# ACCEPTS. MEASURED on `AFTER(ADD(1, 2))`: upstream's `spec_shared` says 1, and
 def sh_19.pat.of(op: Bool, n: Bool, s: Bool) -> Bool:
   Bool.and(op, Bool.and(n, s))
 
@@ -761,8 +737,6 @@ def sh_20(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(sh_20.pat(fx, self), sp_vb(sp_is_scalar(fx, sp_src(fx, self, 0))))
 
 # spec.py:104 (UPat(Ops.NATIVE, name="x"), lambda x: isinstance(x.arg, NativeInfo) and len(x.src) <= 1).
-# NATIVE absorbed CUSTOMI, CUSTOM and CUSTOM_FUNCTION in the re-vendor: the code and
-# the `fmt` flag live in `NativeInfo`, and the dtype/shape are its single src's.
 def sh_21.pat(+fx: F.Folded, +self: U32) -> Bool:
   Bool.and(sp_op(fx, self, O.OpsNATIVE{}), nsrc_le1(fx, self))
 
@@ -794,7 +768,6 @@ def sh_25(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsBARRIER{}), sp_dt_is(fx, self, S.void())), O.VTrue{})
 
 # spec.py:115 (UPat(Ops.STORE, src=(UPat(name="t"), UPat(name="v")), allow_any_len=True),
-# goes on. `matches_dtype` is `sp_md` and `weak_dtype` is upstream's `dtype.py:175`,
 def weak_dtype_spec.go(c: S.Cls, d: S.Dt) -> S.Dt:
   match c:
     case S.CWeakFloat{}: S.weakfloat()
@@ -905,8 +878,6 @@ def sh_32.tri(+fx: F.Folded, self: U32) -> Maybe<&1, Bool>:
   sh_32.tri.go(O.Arena.op(sp_ar(fx), sp_src(fx, self, 0)))
 
 # spec.py:133 (UPat(Ops.STORE, dtypes.void, (UPat(name="x"), UPat())),
-# `storage_base` (ops.py:801) is `base` with UNSHARD, BITCAST and AFTER stripped,
-# and `base` (ops.py:785) is `src[0].base` for a movement op or a DETACH. It is a
 def sh_32(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(sh_32.pat(fx, self), sp_vd(sh_32.tri(fx, self)))
 
@@ -1028,13 +999,10 @@ def valid_device_range.pick(d: DevOpt, srcs: List<&2, U32>, +fx: F.Folded) -> Ma
     case _: Some{True{}}
 
 # `valid_device_range` -- spec.py:33.
-# THE `vmax` HALF, and it IS PORTABLE. ops.py:1147 says a RANGE's `vmax` is
 
 def valid_device_range(d: DevOpt, srcs: List<&2, U32>, +fx: F.Folded) -> Maybe<&1, Bool>:
   valid_device_range.pick(d, srcs, fx)
 
-# `ok` is the `isinstance(x.arg, ParamArg)`; the rest are the fields, already reduced
-# to the question each rule asks of them.
 type Pa is Data:
   Pa{ok: Bool, size: Bool, dev: DevOpt, buf: Bool, vrange: Bool}
 
@@ -1108,11 +1076,6 @@ def all_dev(srcs: List<&2, U32>, +fx: F.Folded, acc: Bool) -> Bool:
     case s <> t: all_dev(t, fx, Bool.and(acc, sp_dev_is(fx, s)))
 
 # `is_device` -- spec.py:140.
-# string end to end, so there is no index for a tag to be checked against: `uop/ops.py:34`
-# types `ParamArg.device` as `str|tuple[str, ...]|None`, `device.py:20`'s `ALL_DEVICES` is
-# a `list[str]`, `device.py:29`'s device table is `__getitem__(self, ix: str)` -- STRING-
-# KEYED -- and `device.py:25`'s only memo over a device name is `@functools.cache` on
-# 10, PYTHON 13, everything else 0) built for `ALLOW_DEVICE_USAGE` at `device.py:31`, so
 
 def is_device(m: Maybe<&2, S.Dev>) -> Bool:
   dopt_is(dev_opt(m))
@@ -1139,8 +1102,6 @@ def OP_FUN1() -> List<&2, O.Op>:
   [O.OpsSIN{}, O.OpsLOG2{}, O.OpsEXP2{}, O.OpsSQRT{}, O.OpsRECIP{}]
 
 # `spec_tensor` -- spec.py:143-202. Twenty-three rules, then `+ spec_shared`.
-# `PatternMatcher.__add__` is `functools.cache`d list concatenation (ops.py:1597),
-# spec.py:144 (UPat((Ops.SIN, Ops.LOG2, Ops.EXP2, Ops.SQRT, Ops.RECIP), src=(UPat(),), name="u"),
 def te_0(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op_in(fx, self, OP_FUN1()), nsrc_is(fx, self, 1)),
             sp_vb(Bool.or(sp_is_float(fx, self), sp_base_invalid(fx, sp_src(fx, self, 0)))))
@@ -1202,7 +1163,6 @@ def te_3.body(fx: F.Folded, self: U32) -> Bool:
   dopt_none(Pa.dev(pa_of(fx, self)))
 
 # spec.py:160 (UPat(Ops.PARAM, src=(UPat(Ops.STACK, src=()),), name="buf"), lambda buf: buf.arg.device is None if buf.is_variable else None)
-# `is_variable` (ops.py:1018) is a PARAM with a ParamArg carrying a value range,
 def te_3(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsPARAM{}), nsrc_is(fx, self, 1)),
             sp_vd(sp_tri(te_3.guard(fx, self), te_3.body(fx, self))))
@@ -1259,7 +1219,6 @@ def te_8.body(+fx: F.Folded, +self: U32) -> Bool:
   te_8.body.of(arg_reduce_op(sp_arg(fx, self)), all_ints_or_weak(sp_src_from(fx, self, 1), fx, True{}))
 
 # spec.py:169 (UPat(Ops.REDUCE, src=(UPat(),), allow_any_len=True, name="x"),
-# signed widths PLUS the four unsigned (tinygrad/dtype.py:159), so it is `dtypes.ints`.
 def te_8(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsREDUCE{}), nsrc_ge(fx, self, 1)), sp_vb(te_8.body(fx, self)))
 
@@ -1279,8 +1238,6 @@ def te_10.body.pick(rop: Maybe<&1, O.Op>, dev: Bool) -> Bool:
 def te_10.body.of(rop: Maybe<&1, O.Op>, dev: Bool) -> Bool:
   te_10.body.pick(rop, dev)
 
-# `AAllred` is `(Ops, str|tuple)` and `AReduce` is `(Ops, int)`, and an ALLREDUCE's arg
-# is the `AAllred`, so its `arg[0]` needs its own reader.
 def arg_reduce_op_of_allred(a: O.Arg) -> Maybe<&1, O.Op>:
   match a:
     case O.AAllred{rop, dev}: Some{rop}
@@ -1354,7 +1311,6 @@ def OP_DETACH() -> List<&2, O.Op>:
   [O.OpsDETACH{}, O.OpsCONTIGUOUS_BACKWARD{}]
 
 # spec.py:187 (UPat((Ops.DETACH, Ops.CONTIGUOUS_BACKWARD), src=(UPat(),), arg=None), lambda: True)
-# `arg=None` in a `UPat` is NOT `self.arg is None` -- `upat.py:27` emits a clause
 def te_14(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op_in(fx, self, OP_DETACH()), nsrc_is(fx, self, 1)), O.VTrue{})
 
@@ -1420,21 +1376,7 @@ def bump.go(+n: U32, es: List<&2, O.PMEntry>, acc: List<&2, O.PMEntry>) -> O.PME
 def bump(n: U32, ts: O.PMEntrys) -> O.PMEntrys:
   bump.go(n, O.PMEntrys.es(ts), Nil{})
 
-# WRONG, and the pin settles it:
 # At the pin, `spec_tensor`'s fourth rule WAS `Ops.CUSTOM_FUNCTION`, at spec.py:161, and
-# `isinstance(x.arg, str)` became FALSE for every such node, so it was DELETED rather than
-#     DIFFERENT rule.
-# TODO(p3) THE SHARED TABLE HAS NO REFPARAM RULE. MEASURED against `spec_shared` at the
-# pin by AST: upstream's rule 16 is `UPat(Ops.REFPARAM, ...)` and every port entry from
-# BUFFER on is therefore ONE TAG BEHIND upstream (NATIVE is 21 here and 22 there, CALL 22
-# and 23, ...), and a REFPARAM node is answered VSkip. Both tables count 32, so a count
-# comparison cannot see it.
-# TODO(p3) spec.py:145's EXTERN rule: the re-vendor ADDED `(UPat(Ops.EXTERN, ...))` to
-# `spec_tensor` (storage without a buffer, or an ALU variable without a value) and this
-# table is still the old 22 own rules, so an EXTERN is answered VSkip here where CPython
-# answers VTrue/VFalse. Inserting it shifts every tag below AND `bump(22, shared_table())`
-# -- a spec-table migration, not a record one.
-# THE TABLE. `spec.py:199` is `])+spec_shared`, so this list is followed by
 
 def tensor_own() -> O.PMEntrys:
   O.PMEntrys{[
@@ -1518,13 +1460,10 @@ def pr_0.body(+fx: F.Folded, +self: U32) -> Bool:
   Bool.and(Bool.not(sp_op(fx, self, O.OpsCAST{})), any_const(sp_srcs(fx, self), fx, False{}))
 
 # `spec_program` -- spec.py:205-228. Nine rules, then `+ spec_shared`.
-# spec.py:204 (UPat(GroupOp.All-GroupOp.Defines, name="x"),
-# (tinygrad/uop/__init__.py:114, `Defines = {Ops.PARAM, Ops.BUFFER, Ops.ALLOC}`),
 def pr_0(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(pr_0.claims(fx, self), sp_vd(sp_tri(pr_0.body(fx, self), False{})))
 
 # spec.py:205 (UPat(GroupOp.All-{Ops.CONST}, dtypes.weaks), lambda: False)
-# `dtypes.weaks` is a TWO-element set, so upat.py:35 emits `dtype in {weakint,
 def pr_1.claims(+fx: F.Folded, +self: U32) -> Bool:
   Bool.and(Bool.not(O.UOp.is_none(self)), Bool.not(sp_op(fx, self, O.OpsCONST{})))
 
@@ -1584,7 +1523,6 @@ def pr_7(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(pr_7.pat(fx, self), O.VTrue{})
 
 # spec.py:224 (UPat(Ops.SPECIAL, src=(UPat(dtype=dtypes.i32),), name="s"), lambda s: isinstance(s.arg, str))
-# SPECIAL is weakint before index lowering (spec.py:164) and int32 after (here).
 def pr_8(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(Bool.and(sp_op(fx, self, O.OpsSPECIAL{}), sp_src_dt(fx, self, 0, S.int32())), nsrc_is(fx, self, 1)),
             sp_vb(arg_str(sp_arg(fx, self))))
@@ -1668,7 +1606,6 @@ def hq_0.pat(+fx: F.Folded, +self: U32) -> Bool:
               after_or(fx, sp_src(fx, self, 0), OP_HCQ0()), nsrc_is(fx, self, 1))
 
 # `spec_hcq` -- spec.py:230-235. Two rules, then `+ spec_shared`. The device
-# spec.py:228 (UPat(Ops.GETADDR, dtypes.u64, name="x",
 def hq_0(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(hq_0.pat(fx, self), sp_vb(is_device(arg_dev(sp_arg(fx, self)))))
 
@@ -1722,7 +1659,6 @@ def hcq_rewrite(fx: F.Folded, self: U32) -> O.Verdict:
   hq_rewrite(hcq_table(), fx, self)
 
 # `spec_full` -- spec.py:238-250. Four rules, then
-# spec.py:239 (UPat(Ops.REWRITE_ERROR, dtypes.void, name="x"), lambda x: isinstance(x.arg, str))
 def fu_0(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsREWRITE_ERROR{}), sp_dt_is(fx, self, S.void())),
             sp_vb(arg_str(sp_arg(fx, self))))
@@ -1737,7 +1673,6 @@ def fu_1.body(+fx: F.Folded, +self: U32) -> Bool:
   Bool.and(arg_none(sp_arg(fx, self)), all_int(sp_src_from(fx, self, 1), fx, True{}))
 
 # spec.py:242 (UPat(Ops.END, src=(UPat(dtype=dtypes.void), UPat()), allow_any_len=True, name="x"),
-# `spec_full`'s END is WEAKER than `spec_shared`'s (spec.py:85): it drops the
 def fu_1(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(fu_1.pat(fx, self), sp_vb(fu_1.body(fx, self)))
 
@@ -1780,8 +1715,6 @@ def fu_block.pick(a: Bool, b: Bool, c: Bool) -> U32:
     case _: fu_block.rest(b, c)
 
 # GETADDR rule (`spec.py:230`) went to `spec_shared`'s SINK rule (`spec.py:50`) and
-# `spec_program`'s first rule (`spec.py:206`) to no rule at all, so `fu_rewrite` answered
-# False. MEASURED: `gates/specreach-map.rows`, three cells and all of the key `sf`.
 def fu_block(+tag: U32) -> U32:
   fu_block.pick(U32.is_lt(tag, 26), U32.is_lt(tag, 60), U32.is_lt(tag, 69))
 
@@ -1823,7 +1756,6 @@ def full_rewrite(fx: F.Folded, self: U32) -> O.Verdict:
   fu_rewrite(full_table(), fx, self)
 
 # `spec_kernel_graph` -- spec.py:254-280. Thirteen rules and NOTHING appended:
-# spec.py:256 (UPat(Ops.SINK, dtypes.void), lambda: True)
 def kg_0(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(Bool.and(sp_op(fx, self, O.OpsSINK{}), sp_dt_is(fx, self, S.void())), O.VTrue{})
 
@@ -1903,7 +1835,6 @@ def kg_7(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(sp_op(fx, self, O.OpsBITCAST{}), O.VTrue{})
 
 # spec.py:271 (UPat(Ops.MSTACK, name="x"),
-# the same body as spec.py:187, and `mstack_body` is that body -- one def, two rules,
 def kg_8(+fx: F.Folded, +self: U32) -> O.Verdict:
   O.pm_when(sp_op(fx, self, O.OpsMSTACK{}), sp_vb(mstack_body(fx, self)))
 
@@ -2002,8 +1933,6 @@ def kernel_graph_rewrite(fx: F.Folded, self: U32) -> O.Verdict:
   kg_rewrite(kernel_graph_table(), fx, self)
 
 # `type_verify` -- spec.py:36. It walks `ast.toposort()` and raises on the first
-# `SPEC > 1` and `test_pyrender` (spec.py:37) and the `DEBUG >= 3` print
-# (spec.py:43) are not here. See the TODO block.
 
 def topo_budget.f(xs: List<&2, O.Node>, acc: U32) -> U32:
   match xs:
@@ -2108,11 +2037,7 @@ def verify_full(+fx: F.Folded, sink: U32) -> Maybe<&2, U32>:
 def verify_kernel_graph(+fx: F.Folded, sink: U32) -> Maybe<&2, U32>:
   kg_verify(kernel_graph_table(), fx, O.UOp.toposort(topo_budget(fx), sp_ar(fx), sink))
 
-# `ParamArg` for a GLOBAL BUFFER of `int32` with a size and a device. `ops.bend` lays the
-# thirteen fields out in declaration order and this is that order.
 def buf_param() -> O.ParamArg:
   O.ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
              False{}, None{}, Some{0}, False{}, None{}, None{}}
 
-# ABOUT them that Python specifies. Every row is one the gate could get WRONG: a
-# `hcq_plain` printed 1 -- for the WRONG REASON: node 22 is the AFTER, so the hcq

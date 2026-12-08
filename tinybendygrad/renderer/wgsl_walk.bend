@@ -52,9 +52,6 @@ def R.srcs(r: R) -> List<&2, U32>:
   match r:
     case R{op, dt, addr, numel, str, idx, slot, shape, srcs, f}: srcs
 
-# the walk's state: one NAME-OR-TEXT per uop index (upstream's `r`, and it holds the
-# RENDERED TEXT for an inlined uop and the NAME for a declared one), the body lines,
-# the buffers in first-seen order, the six counters, and the kernel's name.
 type Wk is Data:
   Wk{names: List<&2, String>, body: List<&2, String>, bufs: List<&2, W.Buf>,
      c: List<&2, U32>, nm: String, depth: Nat}
@@ -97,8 +94,6 @@ def Wk.nm(w: Wk) -> String:
 def wt(+names: List<&2, String>, +k: U32) -> String:
   Maybe.default(&2, String, List.get(&2, String, names, U32.to_nat(U32.sub(k, 1))), "")
 
-# `child_count[u]` -- how many uops name `k` as a src. Upstream counts the whole list
-# once; the walk asks per uop, and a 15-uop kernel makes that the cheaper question.
 def has_src.go(+ss: List<&2, U32>, +k: U32, acc: U32) -> U32:
   match ss:
     case Nil{}: acc
@@ -118,7 +113,6 @@ def R.at(+rs: List<&2, R>, +k: U32) -> R:
 
 def R.src0(r: R) -> U32: Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 0n), 0)
 
-# => and a constant's value is materialised at its use, which is WHERE upstream puts it.
 # `_render` SKIPS every CONST (`cstyle.py:222`), so `r[const]` is never bound, and the value
 def is_float_dt(+d: S.Dt) -> Bool: Bool.pick(Bool, S.Dt.is_float(d), True{}, False{})
 def is_u32_dt(+d: S.Dt) -> Bool: Bool.pick(Bool, U32.is_eq(S.Dt.pri(d), 6), True{}, False{})
@@ -148,30 +142,11 @@ def axis_letter(+nm: String) -> String:
 
 def is_where_op(+op: O.Op) -> Bool: Bool.pick(Bool, O.eq_op(op, O.OpsWHERE{}), True{}, False{})
 
-# THE LITERAL IS COMPUTED, NOT CARRIED. `R.f` is the const's f32 value and `FR.repr` is
-# the shortest text for it.
-#
-# A CONST IS RENDERED IN ITS OWN DTYPE, NOT IN THE CONSUMER's. UPSTREAM NEVER READS A
 # BARE CONST: `codegen/__init__.py:352` RUNS `pm_cast_const` ("commit every const still bare
-# so no renderer reads one"), AND `UOp.cconst` (`ops.py:612`) IS `UOp(Ops.CAST, src=(const,), arg=dtype)`
-# -- SO THE RENDERER SEES A CAST WHOSE DTYPE IS THE CONST's OWN COMMITTED DTYPE, AND MATCHES IT
-# WITH `UPat.cvar("c").cast(dtypes.float)` (`cstyle.py:28`). THE PORT's IR KEEPS THE BARE CONST,
-# SO THE SAME INFORMATION IS `R.dt(r)` OF THE CONST NODE ITSELF.
-#
-# MEASURED: WITH THE CONSUMER's DTYPE, A `5.0` COMPARED AGAINST A FLOAT RENDERED AS `0`
-# (THE CMPLT's DTYPE IS BOOL), SO THE CUBE's Z-PLANE CONSTRAINT VANISHED.
 def con_text(+dt: S.Dt, +r: R) -> String:
   String.concat([Bool.pick(String, is_float_dt(dt), FR.repr(R.f(r)), R.str(r)),
     Bool.pick(String, is_float_dt(dt), "f", Bool.pick(String, is_u32_dt(dt), "u", ""))])
 
-# THE OPERAND LOOKUP: a name/text from the map, or -- for a CONST, which the map never holds --
-# the materialised literal.
-# A REG BUFFER IS AN ARRAY AND IS READ AT ITS ONE ELEMENT. `sr_buffer` declares it
-# `var buf0: array<f32,1>;` (upstream's text, and the row gate says so), and the port's kernel IR
-# references the reduce accumulator DIRECTLY -- no INDEX node -- so the `[0]` has to be added here.
-# THE C LANE HAS THE SAME SPECIAL CASE in its own spelling (`(*buf0)`, `cstyle.bend`'s REG arm),
-# so this is the WGSL half of one rule, not a new one. MEASURED: without it the module assigns a
-# scalar to `array<f32,1>` and WebGPU rejects the pipeline.
 def is_reg(a: S.Addr) -> Bool:
   match a:
     case S.AReg{}: True{}
@@ -231,9 +206,6 @@ def c_bump(+c: List<&2, U32>, +ix: U32) -> List<&2, U32>:
   List.set(&2, U32, c, U32.to_nat(ix), U32.add(c_at(c, ix), 1))
 
 # and a number is burned only by a declaration. cstyle.py:261 increments `c[prefix]` inside
-# the else branch, so an INLINED uop leaves the counter alone. MEASURED: bumping
-# unconditionally numbered the WHERE `alu2` where CPython has `alu1`, because the inlined CMPLT
-# had already taken `alu1` -- same text, same size, different names.
 def c_maybe(+c: List<&2, U32>, +ix: U32, +inl: Bool) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, inl, c, c_bump(c, ix))
 
@@ -245,7 +217,6 @@ def shape_strs(+ds: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
     case h <> t: shape_strs(t, List.append(&2, String, acc, [U32.show(h)]))
 
 # a closing brace is emitted one level OUT: the depth drops BEFORE the line (cstyle.py:249)
-# a header line AND one level deeper, in one step (cstyle.py:264 increments after the line)
 def wk.open(+nm: String, +line: String, +c: List<&2, U32>, +acc: Wk) -> Wk:
   Wk{List.append(&2, String, Wk.names(acc), [nm]),
     List.append(&2, String, Wk.body(acc), [line]), Wk.bufs(acc), c, Wk.nm(acc),
@@ -260,9 +231,6 @@ def wk.add(+nm: String, +lines: List<&2, String>, +bufs: List<&2, W.Buf>, +c: Li
   Wk{List.append(&2, String, Wk.names(acc), [nm]),
     List.append(&2, String, Wk.body(acc), lines), bufs, c, Wk.nm(acc), Wk.depth(acc)}
 
-# ONE UOP. `op` is a PARAMETER so the dispatch is a match and not a `Bool.pick`:
-# a pick here would run both arms and, for a fold, that is 2^n (the class that hung
-# the Metal render for 90 s in stage 2).
 def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
   match op:
     case O.OpsCONST{}: wk.add("", Nil{}, Wk.bufs(acc), Wk.c(acc), acc)
@@ -291,7 +259,6 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
       +txt = tx(all, Wk.names(acc), R.src0(r))
       +inl = Bool.and(Bool.pick(Bool, is_con(R.op(R.at(all, R.src0(r)))), True{}, False{}),
         Bool.pick(Bool, U32.is_eq(R.numel(r), 1), True{}, False{}))
-      # upstream: `(u.op is not Ops.CAST or max_numel == 1) and (... CAST of CONST ... or child_count == 1 ...)`
       +keep = Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{})
       +take = Bool.or(inl, Bool.and(Bool.pick(Bool, inl, True{}, keep), Bool.not(inl)))
       wk.add(Bool.pick(String, take, txt, nm),
@@ -325,9 +292,6 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
         Wk.bufs(acc), c_bump(Wk.c(acc), bix), acc)
     case O.OpsIF{}:
       # cstyle.py:20 -- `f"if ({ctx[x.src[0]]}) {{"`, at the CURRENT depth, then one deeper
-      # (`cstyle.py:264` increments for IF as well as RANGE). A void op gets no declaration, but
-      # it still BURNS its prefix number, which is why the name comes from the counter and is
-      # thrown away.
       +fix = pfx_ix(op)
       +fnm = String.concat([pfx(fix), U32.show(c_at(Wk.c(acc), fix))])
       wk.open(fnm, emit(Wk.depth(acc), String.concat(["if (",
@@ -358,7 +322,6 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
       +txt = W.code_for_op.of(op2, tx(all, Wk.names(acc), R.src0(r)),
         tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0)),
         tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 2n), 0)))
-      # AND A `WHERE` IS NEVER INLINED. Upstream's set is
       # `{Ops.STACK, *(GroupOp.ALU - {Ops.WHERE}), Ops.CAST, Ops.BITCAST}` (cstyle.py:253), and
       +inl = Bool.and(Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{}),
         Bool.not(is_where_op(op2)))

@@ -1,159 +1,7 @@
 # tinybendygrad/renderer/x86.bend -- `tinygrad/renderer/x86.py` (779 lines).
 
 
-#
-#   STAGE 1  THE REGISTER TABLE                     py:173-192, 20 lines   DONE
-#     `RAX = Register("rax", 0)` and its 31 siblings, name -> number, number ->
-#     name, class membership (GPR / WGPR / XMM / CALLEE_SAVED), and `reg_strs`'s
-#     forty-eight sub-register names. 121 rows.
-#
-#   stage 2  the op enum and the operand classes    py:15-87, 73 lines   done
-#     `X86Ops`'s eighty-eight names with their `auto()` numbers in BOTH directions,
-#     the seven `X86GroupOp` / module-level op sets, and `GPR_DEST_OPS` /
-#     `XMM_OPS`. 105 rows. `Rm1st` is a FORMULA in the source (x86.py:86,
-#     `... | (Rm2nd & TwoAddress)`) and `XMM_OPS` is a FILTER
-#     (`{op for op in X86Ops if op.name.startswith('V')} - GPR_DEST_OPS`), so
-#     porting the FORMULA and diffing its twenty-six- and forty-four-member results
-#     against CPython's sets tests arithmetic rather than restating a lookup.
-#
-#   STAGE 3  THE OPERAND RULES                      py:281-289,  9 lines   DONE
-#     `_xmm_sz` / `_xmm_sz_m`, which pick the MOV spelling from
-#     `max_numel * itemsize`, over a (dtype, numel) grid chosen to straddle BOTH
-#     thresholds. 105 rows (three per fixture: spelling, memory spelling, bits).
-#
-#   STAGE 4  THE ENCODING TABLE                     py:616-679, 64 lines   DONE
-#     `encodings`: every op's `encode(opc, reg=, pp=, sel=, we=)` parameters as
-#     data, plus the eight entries that build BYTES DIRECTLY (`MOVABS`'s
-#     `REX.W+B8+r` and the six jumps and `RET`). 88 rows.
-#
-#   STAGE 5  THE ENCODER                              py:520-610, 91 lines   DONE
-#     `encode`'s prefix / REX / VEX, MODRM, SIB, displacement and immediate bytes.
-#     GATED ON REAL MACHINE BYTES: the `hex.*` rows are CPython's own `encode()`
-#     output for a fixed fixture and the `enc.*` rows are its `encode()` PARAMETERS
-#     read out of the source with CPython's `ast`; the port re-derives both from the
-#     table and its own arithmetic. A wrong opcode cannot produce the same bytes.
-#     74 + 12 rows.
-#
-#   STAGE 7  THE ASSEMBLY TEXT                        py:737-758, 22 lines   DONE
-#     `asm_str`'s `_format_op` / `_format` / `_mem_adress` / the three-arm operand
-#     split / the skip / the join, as one `Bool` row per line of CPython's own
-#     output plus a count. 13 rows. `Asm.line` is the whole formatter; the UOp graph
-#     is the gate's input and not this file's type.
-#
-#   stage 6  the renderer's own constants           py:709-726, 18 lines   done
-#            + py:779, 1 line
-#     `device`, `has_local`, `global_max`, `code_for_op`, and `supported_dtypes` as
-#     the SET DIFFERENCE it is: `Cls.base_dtypes` walked and filtered by
-#     `Cls.dropped`, with a row per name on both sides. 27 rows.
-#
-#   STAGE 8  JUMP PATCHING                          py:760-777, 18 lines   PART
-#     `render`'s label table, jump backpatch table and the little-endian signed
-#     four-byte patch. The BYTES ARE PORTED and gated; the `targets`/`jumps`
-#     DICTS are keyed by UOp and by a Python object, which is a substrate gap (see
-#     NOT PORTED). `TODO(p3) x86.py:782 symbol=render`.
-#
-#   STAGE 3b `to_int` and `is_two_address`           py:199, 725           DONE
-#     20 + 88 rows. `to_int` is asked with a DTYPE OBJECT -- `S.half()`, `S.single()`,
-#     `S.double()`, all TWENTY of them -- and answers DTYPE `name`s, `i16`/`i32`/`i64`.
-#     which made the seven rows below incapable of failing; see `Op.to_int` itself.
-#
-#   COVERED: 372 of 770 Python lines, and the 372 are the lines that DECIDE WHAT
-#   bytes and what text come out. The 398 not covered are the five `PatternMatcher`
-#   tables and the `ctx`-mutating rewrite helpers -- see NOT PORTED.
-#
-# not ported, with python lines and the reason for each
-#
-# * `extra_matcher` (py:92-132, 41 lines) -- NINETEEN `(UPat, lambda)` pairs. `UPat`
-#   is a PATTERN LANGUAGE with backreferences, `allow_any_len` and a compiled
 #   matcher (`tinygrad/uop/ops.py:1789`); a `List<&2, Pattern>` needs a pattern
-#   AST and an interpreter, which is `ops.bend`'s substrate, not this file. The
-#   *rewrites* these lambdas express (`bool CMPNE is XOR`, `-x -> 0 - x`,
-#   `x % y -> x - y*floor(x/y)`) are pure and are recorded as a TODO rather than
-#   half-built, because a matcher that cannot match is not a partial port, it is a
-#   different program. `TODO(p3) x86.py:141 symbol=extra_matcher`.
-#
-# * `pre_isel_matcher` (py:156-170, 15 lines) -- same wall. `TODO(p3) x86.py:205 symbol=pre_isel_matcher`.
-# * `isel_matcher` (py:312-450, 139 lines) -- THE BULK OF THE FILE, and it is
-#   EIGHTY-FIVE `PatternMatcher` entries. Same wall; this is why 350 and not 700.
-#   `TODO(p3) x86.py:355 symbol=isel_matcher`.
-# * `pre_regalloc_matcher` (py:469-472) and `post_regalloc_matcher`
-#   (py:502-516) -- patterns again, and their rewrites
-#   (`flag_rematerialize`, `alloc_buffer`, `lower_range`, `lower_end`,
-#   `lower_loop`) all take a `LinearContext` and MUTATE it
-#   (`ctx.lock`, `ctx.stack_size`, `ctx.stack_allocated`, `ctx.loop_label`), which
-#   is a `Ref`-per-field context record. `alloc_stack` is NOT IN upstream at this
-#   pin: the stack allocation is `alloc_buffer` and `ctx.stack_size`.
-#   `TODO(p3) x86.py:493 symbol=flag_rematerialize, :464 symbol=alloc_buffer, :476 symbol=lower_range, :490 symbol=lower_end, :496 symbol=lower_loop, :502 symbol=post_regalloc_matcher`.
-#
-# * `scratch_buffer` (py:135) -- `UOp.placeholder` and `AddrSpace.LOCAL`; it
-#   builds an arena node, so it needs the UOp arena and `AddrSpace` in `spec.bend`.
-#   `TODO(p3) x86.py:184 symbol=scratch_buffer`.
-# * `gated_load` (py:137-143) and `gated_store` (py:144-146) -- both build a
-#   FOUR-node `AFTER` subtree and read `ctx` for a slot number. The DECISION they
-#   make -- which index is selected by the gate -- is a pure function and is not
-#   ported, because without the arena the "answer" is a string with no referent.
-#   `TODO(p3) x86.py:186 symbol=gated_load, :144 symbol=gated_store`.
-# * `flag_gate` (py:152-153) -- ONE LINE and it is pure: `None` unless the op is a
-#   comparison on a non-float, else `m != const(0, int)`. It needs `Ops`' comparison
-#   set and `dtypes.floats`, both of which ARE in the substrate; the port keeps it
-#   out because its only two callers are inside the two matchers above. Carrying a
-#   def nothing calls is invisible to every check (`bend2-constraints.md` line
-#   1502 records three such defs in `codegen/indexing.bend`).
-#   TODO(p3) x86.py:201 symbol=flag_gate -- upstream's `flag_gate` is that one line.
-# * `def_reg` (py:162) and `undef` (py:164) -- NOT IN upstream at this pin: upstream
-#   DELETED both (the `DEFINE` placeholder went with it, and `undef()` became an
-#   inline `UOp(Ops.NOOP)`), and `stack_pointer` is now
-#   `UOp.placeholder((1,), dtypes.uint64, slot=-1, addrspace=AddrSpace.REG).replace(
-#   tag=(RSP,))` (py:192). So this hole is GONE, not carried: there is no `def_reg` to
-#   port, and the gate's `reg.stackptr` row asks the register and not the node.
-#   `TODO(p3) x86.py:243 symbol=stack_pointer`.
-# * `base` / `lane` (py:197-198) -- both read `x.src[i]`'s src1.src0.val through
-#   `Ops.INDEX`. Arena reads. `TODO(p3) x86.py:251 symbol=base`.
-# * `asm_str` is DONE (py:737-758, STAGE 7) and so is `_format` / `_mem_adress`. One
-#   limit inside it is a WALL and not an omission: `AsmMem.disp` is a `U32` and
-#   CPython's displacement is a signed `int`, so `f" + {-3}"` has no Bend spelling.
-#   MEASURED, and it is the only reason the `rm1stnoidx` fixture displaces by `3`.
-#
-# * `imm` (py:200) / `to_imm` (py:201-205) -- `truncate[dt](v)` is
-#   `dtype.bend`'s table and the answer is a `.rtag()`'d arena node; `to_imm`'s int64
-#   branch needs `DType.overflows`, which is `dtype.bend`'s too, and `dtype.bend`
-#   fails its own gate on 14 permanently unfilled laws. `to_imm`'s DECISION
-#   (CAST-of-CONST, then int64-overflow, then int-or-bool) is pure and is recorded
-#   rather than ported alone. MEASURED while writing STAGE 7: `imm`'s `.rtag()` is
-#   load-bearing for the assembler -- `rdef` of a bare CAST is None and `_format`
-#   DROPS such an operand, while `rdef` of an `imm` is `True` and it is kept. The two
-#   differ only in the tag. `TODO(p3) x86.py:254 symbol=imm`.
-# * `cmp` (py:208-210) / `mask` (py:212-214) -- build `x.ins(...)` nodes; `cmp`
-#   also RAISES on a float src[0], which is a wall, not a return.
-#   `TODO(p3) x86.py:263 symbol=cmp`.
-# * `vinsertps` (py:219-223) / `vpins` (py:227-229) / `idiv` (py:231-241) /
-#   `shift` (py:244-247) -- all `functools.reduce` chains over `x.ins(...)`.
-#   `TODO(p3) x86.py:274 symbol=vinsertps`.
-# * `fold_address` (py:250-261) / `lea` (py:264) / `_is_vec_xmm` (py:278-279) --
-#   pure DECISIONS over `x.op`, `x.src`, `base.dtype` and `x.vmin`; every input is an
-#   arena read. `is_address` (py:261-265 in the old upstream) is GONE -- upstream
-#   deleted it -- so this hole is one function smaller than it was.
-#   `TODO(p3) x86.py:305 symbol=fold_address`.
-# * `abi` (py:265-273) -- `_stack_arg` builds nodes and reads
-#   `ctx.func_args`, which is a `sorted(...)` over `sink.toposort()`.
-#   `TODO(p3) x86.py:320 symbol=abi`.
-# * `alloc_vregs` (py:293-307) -- reads `ctx.reg_n`, calls `ctx.vreg`, which
-#   MINTS a `Register` with `itertools.count()`. `alloc_vregs` -- `TODO(p3) x86.py:336 symbol=alloc_vregs`.
-# * `X86LinearContext` (py:681-707) and `assign_spill_slot` (py:703-707) -- the
-#   `lock` / `stack_allocated` / `stack_size` state above -- `X86LinearContext`. `TODO(p3) x86.py:681-707 symbol=X86LinearContext`.
-# * `X86Renderer.__init__` (py:720-724) -- the arch check is `arch.split(",")[0]
-#   != "x86_64"` (one `String.split`, P3) and then `from
-#   tinygrad.runtime.support.compiler_cpu import X86Compiler`, which is a Clang
-#   PROCESS SPAWN. FFI. `TODO(p3) x86.py:741 symbol=X86Renderer.__init__`.
-# * `is_two_address` (py:725) / `copy` (py:726) -- `is_two_address` IS ported
-#   (88 rows). `copy` is `x.ins(MOV, src=(x,), tag=reg)`: one node.
-#   `TODO(p3) x86.py:747 symbol=copy`.
-# * `spill` (py:728-731) / `fill` (py:733-735) -- build nodes from `fold_address`
-#   and read `rdef(x).cons[0] in XMM`, which IS a membership test against the XMM
-#   class the gate ports. The node build is not. `TODO(p3) x86.py:749 symbol=spill`.
-# * `render`'s `targets` / `jumps` DICT (py:761-762, 776) -- keyed by a UOp and by
-#   a Python `object`. The patch arithmetic is ported; the keying is a substrate
-#   change. `TODO(p3) x86.py:782 symbol=render`.
 
 import Base
 import ./../LAWS/spec.bend as S
@@ -161,8 +9,6 @@ import ./../LAWS/spec.bend as S
 # `Hex` -- `binary.hex()` (x86.py:777). Base has decimal `Nat.show`/`U32.show` and
 
 def Hex.alpha(+b: U32) -> String:
-  # 0..15 -> "0".."9","a".."f". A closed 16-arm match rather than a search, so a
-  # value above 15 has no answer instead of a plausible one.
   match b:
     case 0: "0"
     case 1: "1"
@@ -182,9 +28,6 @@ def Hex.alpha(+b: U32) -> String:
     case 15: "f"
     case _: "?"
 
-# a nibble is already 0..15 and `Hex.alpha` is the whole sixteen-entry table, so
-# `Hex.digit` IS `Hex.alpha` and the `b - 10` an earlier version subtracted was pure
-# loss: it printed `0xc3` as `23` and `0x0f` as `05`. MEASURED on `direct.RET` and on
 def Hex.digit(+b: U32) -> String: Hex.alpha(b)
 
 def Hex.nibble(+b: U32) -> U32: U32.and(b, 15)
@@ -192,10 +35,6 @@ def Hex.nibble(+b: U32) -> U32: U32.and(b, 15)
 def Hex.byte(+b: U32) -> String:
   String.concat([Hex.digit(Hex.nibble(U32.shrn(b, 4n))), Hex.digit(Hex.nibble(b))])
 
-# an appending FOLD, and not a prepend-one-and-reverse. `String.concat` prepends and
-# `String.reverse` then reverses the whole string -- the nibbles inside each BYTE too,
-# so `0xc3` printed as `3c`. MEASURED on every one of the 84 `hex.*` rows at once,
-# which is the only reason a two-byte emitter was worth its own gate rows.
 
 def Hex.bytes.go(bs: List<&2, U32>, +acc: String) -> String:
   match bs:
@@ -292,10 +131,6 @@ def Reg.gpr_list() -> List<&2, Reg>: Reg.gpr_list.go(List.range(16n), Nil{})
 def Reg.rname_xmm(+i: U32) -> String: String.concat(["xmm", U32.show(i)])
 
 def Reg.xmm(+i: U32) -> Reg:
-  # `Register(f"xmm{i}", i, size=16)` -- the size is 16 and the sub-names are the
-  # register's own name, because `reg_strs` has NO xmm key, so `asm_str`'s
-  # `reg_strs[o].get(size, o)` falls back to `o`. Carrying the fallback in the
-  # field makes the fallback a value rather than a special case.
   Reg.of(Reg.rname_xmm(i), i, 16, Reg.rname_xmm(i), Reg.rname_xmm(i), Reg.rname_xmm(i))
 
 def Reg.xmm_list.go(+ixs: List<&2, Nat>, +acc: List<&2, Reg>) -> List<&2, Reg>:
@@ -305,11 +140,6 @@ def Reg.xmm_list.go(+ixs: List<&2, Nat>, +acc: List<&2, Reg>) -> List<&2, Reg>:
 
 def Reg.xmm_list() -> List<&2, Reg>: Reg.xmm_list.go(List.range(16n), Nil{})
 
-# `tuple(r for r in GPR if r != RSP)` -- RSP is index 4, and comparing by INDEX is
-# comparing by identity here because `Register` is a frozen dataclass.
-#
-# this uses the arm-INDEX `match` and not `Bool.pick` over a list, and that is a
-# choice rather than a stylistic one. Two `Bool.pick(List, cond, ...)` folds
 
 def Reg.wgpr_drop(idx: U32) -> U32: Bool.pick(U32, U32.is_eq(idx, 4), 1, 0)
 
@@ -326,17 +156,11 @@ def Reg.wgpr_push.go(ixs: List<&2, Nat>, +n: U32, +acc: List<&2, Reg>) -> List<&
 def Reg.wgpr_list() -> List<&2, Reg>: Reg.wgpr_push.go(List.range(16n), 0, Nil{})
 
 def Reg.callee_list() -> List<&2, Reg>:
-  # `(RBX, RBP, GPR[12], GPR[13], GPR[14], GPR[15])`, i.e. indices 3, 5, 12..15.
-  # The win32 tail `(RSI, RDI) + XMM[6:16]` is NOT here: it is `sys.platform ==
-  # "win32"` and this tree runs on darwin, so including it would be a gate row
-  # CPython contradicts.
   List.append(&2, Reg, List.append(&2, Reg, List.append(&2, Reg, List.append(&2, Reg,
     List.append(&2, Reg, Nil{}, [Reg.gpr(3)]), [Reg.gpr(5)]), [Reg.gpr(12)]), [Reg.gpr(13)]),
     List.append(&2, Reg, List.append(&2, Reg, Nil{}, [Reg.gpr(14)]), [Reg.gpr(15)]))
 
 def Reg.is_callee(+ix: U32) -> Bool:
-  # membership by INDEX, the same test `Reg.callee_list` builds the list from, so
-  # the `reg.CALLEE` row and any membership row cannot disagree.
   Bool.or(Bool.or(U32.is_eq(ix, 3), U32.is_eq(ix, 5)),
     Bool.or(Bool.or(U32.is_eq(ix, 12), U32.is_eq(ix, 13)),
       Bool.or(U32.is_eq(ix, 14), U32.is_eq(ix, 15))))
@@ -348,9 +172,6 @@ def Reg.gpr_hit.of(+ok: Bool, r: Reg, rest: Maybe<&2, Reg>) -> Maybe<&2, Reg>:
     case False{}: rest
 
 def Reg.gpr_find_by_name.go(+rs: List<&2, Reg>, +nm: String) -> Maybe<&2, Reg>:
-  # `r` is READ ONCE here, so the binder is plain `Some{r}`: the `+` in
-  # `bend2-constraints.md` line 1365 is about reading the BOUND value twice, which is
-  # not what happens, and spelling it `Some{+r}` is rejected outright.
   match rs:
     case Nil{}: None{}
     case +h <> t: Reg.gpr_hit.of(String.eq(Reg.name(h), nm), Reg.of(Reg.name(h), Reg.index(h),
@@ -386,17 +207,10 @@ def Reg.strs_lookup.of(+m: Maybe<&2, Reg>, +nm: String, +sz: U32) -> String:
     case Some{r}: Reg.str_of(r, sz)
     case None{}: nm
 
-# `reg_strs[o].get(size, o) if o in reg_strs else o`. Only the sixteen GPR names
-# are keys, so an XMM or an unknown name is the `else o` arm -- and that arm is why
-# an XMM answers its own name at every size.
 
 def Reg.strs_lookup(+nm: String, +sz: U32) -> String:
   Reg.strs_lookup.of(Reg.gpr_find_by_name(nm), nm, sz)
 
-# (`Reg.strs_row` -- the same three names in SIZE order -- was a def nothing called,
-# superseded by `RegStrRow` in the gate helpers, and it is gone rather than left as a
-# second spelling of a row that already exists.)
-# STAGE 2 -- THE OP ENUM. x86.py:14-53.
 
 def op_names() -> List<&2, String>: [
     "FRAME_INDEX", "LABEL", "LOOP_CMP", "LEA", "MOV", "MOVm", "MOVi", "MOVABS", "VMOVSS",
@@ -466,10 +280,6 @@ def Enc.we_sel(e: Enc) -> U32:
   match e:
     case Enc{name, opc, reg, has_reg, pp, sel, we}: we
 
-# the row for an op that has NO encoding. `LABEL`, `FRAME_INDEX` and `LOOP_CMP` are
-# not instructions and `x86.py:770` raises on one -- the port answers `enc.missing`
-# instead, which is the same fact in a form a row can hold. (`DEFINE` was the fourth
-# and upstream removed it.)
 
 def Enc.none() -> Enc: Enc.of("-", 0, 0, False{}, 0, 0, 0)
 
@@ -501,8 +311,6 @@ def Op.in_.go(+nm: String, +which: U32, +i: U32) -> Bool:
     case 6: Op.has(nm, ["VPEXTRW", "VPEXTRD", "VCVTTSS2SI", "VCVTTSD2SI", "VMOVDm", "VMOVQm"])
     case _: False{}
 
-# `op in SET`, as a walk.  `List.contains` would do, but a fold over a literal
-# keeps the SET in the source in the shape Python writes it in.
 
 def Op.in_(+nm: String, +which: U32) -> Bool: Op.in_.go(nm, which, 0)
 
@@ -514,10 +322,6 @@ def Op.is_x.of(m: Maybe<&2, Char>) -> Bool:
     case None{}: False{}
 
 def Op.is_x(+nm: String) -> Bool:
-  # `op.name.startswith('V')` -- the FILTER half of `XMM_OPS`. Every `X86Ops` name is
-  # at least one character, so the first character is the whole question, and the
-  # `Maybe` is destructured in its own def because a match may not scrutinise a
-  # computed value (convention 4).
   Op.is_x.of(String.get(nm, 0n))
 
 def Op.rm1st_lit(+nm: String) -> Bool:
@@ -533,9 +337,6 @@ def Op.xmm_ops(+nm: String) -> Bool:
 def Op.rm1st(+nm: String) -> Bool:
   Bool.or(Op.rm1st_lit(nm), Bool.and(Op.in_(nm, 2), Op.in_(nm, 1)))
 
-# THE NINE-WAY DISPATCHER. Sets 7 and 8 are the two FORMULAS, and they are reached
-# only from here so that the dependency graph is a DAG: the literals feed the
-# formulas, and the formulas feed this.
 
 def Op.member(+nm: String, +which: U32) -> Bool:
   match which:
@@ -543,9 +344,6 @@ def Op.member(+nm: String, +which: U32) -> Bool:
     case 8: Op.xmm_ops(nm)
     case _: Op.in_(nm, which)
 
-# `X86Renderer.is_two_address` (x86.py:725) IS `x.op is Ops.INS and x.arg[0] in
-# TwoAddress`, and every row in `x86.py`'s isel matcher is an `Ops.INS`, so the op
-# test is the register test here and the membership is `TwoAddress`.
 
 def Op.is_two_address(+nm: String) -> Bool: Op.member(nm, 1)
 
@@ -566,9 +364,6 @@ def Op.set_len(+which: U32) -> U32: U32.from_nat(List.length(&2, String, Op.set_
 # STAGE 3 -- THE MOV SPELLING. x86.py:281-289.
 
 def Op.sz_arm(+bits: U32) -> U32:
-  # 2 for the `bits >= 16` arm, 1 for `bits >= 8`, 0 for the fallthrough. A `match`
-  # may only scrutinise a PARAMETER, so the two threshold tests are arithmetic and
-  # the ARM INDEX is what gets matched.
   Bool.pick(U32, U32.is_ge(bits, 16), 2, Bool.pick(U32, U32.is_ge(bits, 8), 1, 0))
 
 def Op.xmm_sz.of(+arm: U32) -> String:
@@ -605,8 +400,6 @@ def Op.to_int(+d: S.Dt) -> String:
 # STAGE 4 -- THE ENCODING TABLE. x86.py:624-687.
 
 def enc_table() -> List<&2, Enc>: [
-  # opc   reg has  pp sel we   -- `encode(opc, reg=, pp=, sel=, we=)` read off
-  # x86.py:624-687 and converted to decimal, because Bend 2.0.34 has no `0x`
   Enc.of("ADD", 3, 0, False{}, 0, 0, 0),
   Enc.of("ADDi", 129, 0, True{}, 0, 0, 0),
   Enc.of("AND", 35, 0, False{}, 0, 0, 0),
@@ -695,9 +488,6 @@ def enc_find.go(+es: List<&2, Enc>, +nm: String) -> Enc:
 def enc_find(+nm: String) -> Enc: enc_find.go(enc_table(), nm)
 
 def Enc.is_direct(+nm: String) -> Bool:
-  # the eight `encodings` entries that do NOT call `encode`: `MOVABS` and the six
-  # jumps plus `RET`. Membership is by NAME, because "does this op call encode" is a
-  # property of the table's shape and not of any operand-class set.
   Op.has(nm, ["MOVABS", "JMP", "RET", "JE", "JNE", "JL", "JB", "JGE"])
 
 def Enc.direct_op1(+nm: String) -> U32:
@@ -707,9 +497,6 @@ def Enc.direct_op1(+nm: String) -> U32:
     case _: 15
 
 def Enc.direct_op2(+nm: String) -> U32:
-  # `JMP` is 0xE9 ALONE, so its second byte is absent and CPython writes `0x00` here.
-  # The six conditional jumps are all `0x0F <op>`, and the six second bytes are
-  # 0x84 JE, 0x85 JNE, 0x8C JL, 0x82 JB, 0x8D JGE.
   match nm:
     case "JE": 132
     case "JNE": 133
@@ -721,10 +508,6 @@ def Enc.direct_op2(+nm: String) -> U32:
 def Enc.disp_arm(+disp_sz: U32) -> U32: Bool.pick(U32, U32.is_eq(disp_sz, 1), 1, 0)
 
 def Enc.disp_bytes.of(+disp_val: U32, +arm: U32) -> List<&2, U32>:
-  # `struct.pack(unwrap(disp_uop.dtype.fmt), disp_uop.src[0].val)` -- ONE byte for an
-  # int8 and FOUR little-endian bytes for an int32, in TWO'S COMPLEMENT, which
-  # `U32.and`/`U32.shrn` give for free and which is why a negative displacement is
-  # not a special case here.
   match arm:
     case 1: [U32.and(disp_val, 255)]
     case _: [U32.and(disp_val, 255), U32.and(U32.shrn(disp_val, 8n), 255),
@@ -746,10 +529,6 @@ def Enc.imm_int(+k: Nat, +n: Nat, +imm: U32) -> List<&2, U32>:
 
 def Enc.or2(+a: U32, +b: U32) -> U32: U32.or(a, b)
 
-# `List.concat` takes a LIST OF LISTS (references/bend/bend2/base.bend:939
-# symbol=List.concat), so every join of two byte
-# lists is one of these. Writing `List.concat(.., a, b)` is a TYPE error naming
-# `List<&2, List<&2, List<&2, U32>>>`, which is how Bend says so.
 
 def Enc.cat(+a: List<&2, U32>, +b: List<&2, U32>) -> List<&2, U32>:
   List.concat(&2, U32, [a, b])
@@ -757,9 +536,6 @@ def Enc.cat(+a: List<&2, U32>, +b: List<&2, U32>) -> List<&2, U32>:
 def Enc.cat3(+a: List<&2, U32>, +b: List<&2, U32>, +c: List<&2, U32>) -> List<&2, U32>:
   List.concat(&2, U32, [a, b, c])
 
-# FOUR terms because that is how many a MODRM or VEX byte needs, and writing a
-# three-term helper and passing a fourth argument is a PARSE error rather than a
-# type error -- Bend says "expected : a function type" and names no arity.
 
 def Enc.or4(+a: U32, +b: U32, +c: U32, +d: U32) -> U32: U32.or(U32.or(a, b), U32.or(c, d))
 
@@ -773,10 +549,6 @@ def Enc.b1(+v: U32) -> U32: Bool.pick(U32, U32.is_lt(v, 1), 1, 0)
 def Enc.b4(+v: U32) -> U32: U32.sub(15, v)
 
 def Enc.vex_bytes(+small: Bool, +r: U32, +x: U32, +b: U32, +vvvv: U32, +we: U32, +sel: U32, +pp: U32) -> List<&2, U32>:
-  # `if sel == 1 and _x == b == we == 0` is the TWO-BYTE C5 form; everything else is
-  # the three-byte C4 form, INCLUDING `sel == 2` and `sel == 3`, for which no two-byte
-  # VEX exists. Losing this test costs a whole byte and shifts every later byte, which
-  # is why it is its own def and its own row.
   match small:
     case True{}: [197, Enc.or4(Enc.shl(Enc.b1(r), 7n), Enc.shl(Enc.b4(vvvv), 3n), pp, 0)]
     case False{}: [196, Enc.or4(Enc.shl(Enc.b1(r), 7n), Enc.shl(Enc.b1(x), 6n),
@@ -787,8 +559,6 @@ def Enc.vex_bytes(+small: Bool, +r: U32, +x: U32, +b: U32, +vvvv: U32, +we: U32,
 def Enc.arm16(+sz: U32) -> U32: Bool.pick(U32, U32.is_eq(sz, 2), 1, 0)
 
 def Enc.prefix_byte.of(+sz: U32, +arm: U32) -> List<&2, U32>:
-  # `if sz == 2: inst += bytes([0x66])` -- the 16-bit operand-size prefix, and the
-  # ONLY prefix this encoder emits.
   match arm:
     case 1: [102]
     case _: Nil{}
@@ -799,9 +569,6 @@ def Enc.prefix_byte(+sz: U32) -> List<&2, U32>: Enc.prefix_byte.of(sz, Enc.arm16
 
 
 def Enc.demote_of(+rm_sz: U32, +reg_sz: U32, +no_demote: Bool) -> Bool:
-  # `(rm_sz == 1 or reg_sz == 1) and x.arg[0] not in X86GroupOp.ReadFlags | {LEA}`,
-  # which in the encoder means "there is a prefix-free one-byte form" -- the 8-bit
-  # opcodes are one LESS than the 16/32/64-bit ones (x86.py:557). `no_demote` is the
   Bool.and(Bool.or(U32.is_eq(rm_sz, 1), U32.is_eq(reg_sz, 1)), Bool.not(no_demote))
 
 def Enc.ge4(+v: U32) -> Bool: U32.is_ge(v, 4)
@@ -809,11 +576,6 @@ def Enc.ge4(+v: U32) -> Bool: U32.is_ge(v, 4)
 def Enc.gt0(+v: U32) -> Bool: U32.is_gt(v, 0)
 
 def Enc.rex_bit2(+sz: U32, +r: U32) -> Bool:
-  # `reg_sz == 1 & reg >> 2` READS AS `reg_sz == 1 and reg >= 4`, AND IT IS NOT.
-  # In Python `&` binds TIGHTER than `==`, so it parses as `reg_sz == (1 & (reg >> 2))`
-  # -- a test for `reg_sz` being ZERO for regs 0-3 and 8-11 and ONE for 4-7 and 12-15.
-  # That is a real clause of the REX test, and it is the reason `MOVi` and all four
-  # `SET*` carry a null `0x40` REX byte (x86.py:560): their `reg_sz` is 0 and their
   U32.is_eq(sz, U32.and(U32.shrn(r, 2n), 1))
 
 def Enc.needs_rex(+w: Bool, +r: U32, +x: U32, +b: U32, +reg_sz: U32, +reg: U32, +rm_sz: U32, +rm: U32, +demote: Bool, +has_disp: Bool) -> Bool:
@@ -825,10 +587,6 @@ def Enc.needs_rex(+w: Bool, +r: U32, +x: U32, +b: U32, +reg_sz: U32, +reg: U32, 
 def Enc.opc_arm(+opc: U32) -> U32: Bool.pick(U32, U32.is_gt(opc, 255), 1, 0)
 
 def Enc.opcode_bytes.of(+opc: U32, +arm: U32) -> List<&2, U32>:
-  # `opc.to_bytes((opc.bit_length() + 7) // 8, 'big')` -- a two-byte opcode when the
-  # opcode is over 0xFF (the 0F-map ones: MOVZX, IMUL, SET*, CMOV*), else one. The
-  # test is `opc > 255` and not `opc.bit_length() > 8`: for every opcode in the table
-  # the two agree, and `> 255` is the one Bend can write.
   match arm:
     case 1: [U32.shrn(opc, 8n), U32.and(opc, 255)]
     case _: [opc]
@@ -836,23 +594,15 @@ def Enc.opcode_bytes.of(+opc: U32, +arm: U32) -> List<&2, U32>:
 def Enc.opcode_bytes(+opc: U32) -> List<&2, U32>: Enc.opcode_bytes.of(opc, Enc.opc_arm(opc))
 
 def Enc.modrm_of(+disp_val: U32, +disp_sz: U32, +has_disp: Bool, +rm: U32) -> U32:
-  # `if disp_uop.src[0].val != 0 or rm == 0b101: mod = 1 if itemsize == 1 else 2`
-  # -- rbp/r13 ALWAYS require a displacement, because 0b101 is the disp32-no-disp
-  # encoding of rbp, which is why a ZERO displacement off rbp is still mod=1. That is
-  # the `rm == 5` clause and it is a gate row of its own.
   match has_disp:
     case True{}: Bool.pick(U32, Bool.or(U32.is_ne(disp_val, 0), U32.is_eq(rm, 5)),
       Bool.pick(U32, U32.is_eq(disp_sz, 1), 1, 2), 0)
     case False{}: 3
 
 def Enc.no_index(+idx3: U32, +x: U32) -> Bool:
-  # `idx == 0b100 and _x == 0b0` -- index 4 IS rsp, so this is the "NO INDEX"
-  # condition, and it is the one that decides whether a SIB byte is needed at all.
   Bool.and(U32.is_eq(idx3, 4), U32.is_zero(x))
 
 def Enc.rm3.of(+rm3: U32, +noidx: Bool) -> U32:
-  # rm stays in the low three bits when there is no index; otherwise rm moves into the
-  # SIB base field and the MODRM rm field becomes 0b100.
   match noidx:
     case True{}: rm3
     case False{}: 4
@@ -864,8 +614,6 @@ def Enc.modrm_byte(+mod: U32, +reg3: U32, +rm_field: U32) -> U32:
 
 
 def Enc.log2b(+v: U32) -> U32:
-  # `{1: 0b00, 2: 0b01, 4: 0b10, 8: 0b11}` -- the SIB scale field IS log2(element
-  # size), so an eight-byte element sets 3 and a one-byte element sets 0.
   match v:
     case 1: 0
     case 2: 1
@@ -874,20 +622,14 @@ def Enc.log2b(+v: U32) -> U32:
     case _: 0
 
 def Enc.sib_scale.of(+rm_sz: U32, +has_index: Bool) -> U32:
-  # `{...}[1 if idx == 0b100 and _x == 0b0 else rm_sz]` -- with NO INDEX the scale is
-  # 1 (encoded 0) whatever the element size, because there is nothing to scale.
   match has_index:
     case True{}: Enc.log2b(rm_sz)
     case False{}: 0
 
 def Enc.sib_scale(+rm_sz: U32, +has_index: Bool) -> U32:
-  # (`Enc.sib_field.of` reached past this wrapper to `.of` directly, which left the
-  # wrapper a def nothing called; it calls the wrapper now.)
   Enc.sib_scale.of(rm_sz, has_index)
 
 def Enc.sib_byte(+scale: U32, +idx3: U32, +rm3: U32) -> U32:
-  # `scale << 6 | idx << 3 | rm` -- and rm here is the FULL three-bit register, not the
-  # `rm3` MODRM carried, which is the whole reason the byte exists.
   Enc.or4(Enc.shl(scale, 6n), Enc.shl(idx3, 3n), rm3, 0)
 
 def Enc.want_sib(+noidx: Bool, +mod: U32) -> Bool: Bool.and(Bool.not(noidx), Bool.not(U32.is_eq(mod, 3)))
@@ -916,10 +658,6 @@ def Enc.pp_of(+nm: String) -> U32: Enc.pp(enc_find(nm))
 def mod_of(+nm: String, +rm: U32, +has_disp: Bool, +disp_val: U32, +disp_sz: U32) -> U32:
   Enc.modrm_of(disp_val, disp_sz, has_disp, U32.and(rm, 7))
 
-# MODRM, then SIB, then DISPLACEMENT, then IMMEDIATE. `reg` and `rm` are MASKED to three
-# bits HERE (x86.py:567) while the SIB carries the FULL three, which is why the same two
-# numbers mean different things in the two bytes -- and why `rm` is computed once and
-# read by both.
 
 def Enc.emit.head.of(+sel: U32, +nm: String, +reg: U32, +rm: U32, +idx: U32, +rm_sz: U32, +reg_sz: U32, +vvvv: U32, +has_disp: Bool, +no_demote: Bool, +r: U32, +x: U32, +b: U32, +sz: U32, +we: U32) -> List<&2, U32>:
   # `r, _x, b = reg >> 3, idx >> 3, rm >> 3` and `sz = reg_sz or rm_sz` -- both are
@@ -941,7 +679,6 @@ def Enc.demoted_opc(+nm: String, +rm: U32, +rm_sz: U32, +reg_sz: U32, +has_disp:
 
 
 def Enc.we_of.of(+selw: U32, +xsz: U32, +src1sz: U32) -> U32:
-  # `we` is ONE OF FOUR THINGS, and the selector says which (x86.py:624-687):
   match selw:
     case 1: 1
     case 2: Bool.pick(U32, U32.is_eq(src1sz, 8), 1, 0)
@@ -957,10 +694,6 @@ def Enc.emit.head(+nm: String, +reg: U32, +rm: U32, +idx: U32, +rm_sz: U32, +reg
     Bool.pick(U32, U32.is_zero(reg_sz), rm_sz, reg_sz), we)
 
 def Enc.sib_field.of(+noidx: Bool, +idx3: U32, +rm3: U32, +rm_sz: U32, +want: Bool) -> List<&2, U32>:
-  # `_rm == 0b100 and mod != 0b11` is the SIB condition: a memory operand whose rm
-  # field came out as 0b100. It is NOT "there is a memory operand" -- mod=00 with no
-  # index is `[rsp]`, and mod=00 with an index is `[rsp+rcx*4]`, and BOTH need the
-  # SIB byte, while a register operand never does.
   match want:
     case True{}: [Enc.sib_byte(Enc.sib_scale(rm_sz, Bool.not(noidx)), idx3, rm3)]
     case _: Nil{}
@@ -975,10 +708,6 @@ def Enc.imm_bytes(+kind: U32, +n: Nat, +imm: U32) -> List<&2, U32>:
     case 2: [Enc.shl(U32.and(imm, 15), 4n)]
     case _: Nil{}
 
-# --- bit helpers. every `~` in x86.py survives as a bounded complement, and writing
-# `U32.not` instead would zero every other bit -- the vex byte would lose its map bits
-# and the gate would say so on eighty rows. `~r & 0b1` is `1 - r`; `~vvvv & 0b1111` is
-# `15 - vvvv`.
 
 def Enc.tail_bytes.of(+want: Bool, +dsp: List<&2, U32>) -> List<&2, U32>:
   match want:
@@ -986,10 +715,6 @@ def Enc.tail_bytes.of(+want: Bool, +dsp: List<&2, U32>) -> List<&2, U32>:
     case False{}: Nil{}
 
 def Enc.tail_bytes(+mod: U32, +has_disp: Bool, +disp_val: U32, +disp_sz: U32) -> List<&2, U32>:
-  # `if mod == 0b01 or mod == 0b10` -- mod is 0, 1, 2 or 3 and the DISPLACEMENT rides
-  # on 1 and 2, so `mod < 3` is the test. The first cut wrote `mod == 0` and named the
-  # flag `nod`, which is wrong TWICE OVER: it emits the displacement for `[rax]` and
-  # drops it for `[rbx+8]`. Every row with a displacement lost four bytes.
   Enc.tail_bytes.of(U32.is_lt(mod, 3), Enc.disp_bytes(disp_val, disp_sz))
 
 #     JE: bytes([0x0F, 0x84]) + int(0).to_bytes(4)      JMP: bytes([0xE9]) + ...
@@ -997,8 +722,6 @@ def Enc.tail_bytes(+mod: U32, +has_disp: Bool, +disp_val: U32, +disp_sz: U32) ->
 def Enc.emit.tail.of(+head: List<&2, U32>, +opcs: List<&2, U32>, +reg: U32, +rm: U32, +idx: U32,
     +rm_sz: U32, +has_disp: Bool, +disp_val: U32, +disp_sz: U32, +imm_kind: U32, +imm_n: Nat,
     +imm: U32, +mod: U32) -> List<&2, U32>:
-  # MODRM, then SIB, then DISPLACEMENT, then IMMEDIATE. `reg` and `rm` are MASKED to three
-  # bits HERE (x86.py:567) while the SIB carries the FULL three, which is why the same two
   Enc.cat3(Enc.cat(head, opcs),
     [Enc.modrm_byte(mod, U32.and(reg, 7), Enc.rm3(U32.and(idx, 7), U32.shrn(idx, 3n), U32.and(rm, 7)))],
     Enc.cat(Enc.sib_field(has_disp, mod, Enc.no_index(U32.and(idx, 7), U32.shrn(idx, 3n)),
@@ -1014,16 +737,12 @@ def Enc.emit.tail(+nm: String, +head: List<&2, U32>, +opcs: List<&2, U32>, +reg:
 def Enc.emit(+nm: String, +reg: U32, +rm: U32, +idx: U32, +rm_sz: U32, +reg_sz: U32,
     +vvvv: U32, +has_disp: Bool, +disp_val: U32, +disp_sz: U32, +imm_kind: U32,
     +imm_n: Nat, +imm: U32, +no_demote: Bool, +xsz: U32, +src1sz: U32) -> List<&2, U32>:
-  # the sixteen numbers `_encode` reads out of its six parameters and the node `x`,
-  # in x86.py:533-544 order with the table's `opc`/`pp`/`sel`/`we` resolved from `nm`.
   Enc.emit.tail(nm, Enc.emit.head(nm, reg, rm, idx, rm_sz, reg_sz, vvvv, has_disp, no_demote,
       Enc.we_of(nm, xsz, src1sz)),
     Enc.opcode_bytes(Enc.demoted_opc(nm, rm, rm_sz, reg_sz, has_disp, no_demote)),
     reg, rm, idx, rm_sz, has_disp, disp_val, disp_sz, imm_kind, imm_n, imm)
 
 def Enc.direct.of(+nm: String) -> List<&2, U32>:
-  # `int(0).to_bytes(4)` is four zero bytes for every jump, and `JMP` has one opcode
-  # where the other five have two (x86.py:680-686), so `JMP` is FIVE bytes and the rest
   match nm:
     case "RET": [195]
     case "JMP": [Enc.direct_op1(nm), 0, 0, 0, 0]
@@ -1042,8 +761,6 @@ type AsmArg is Data: AsmArg{nm: String, sz: U32, val: U32, imm: Bool}
 type AsmMem is Data: AsmMem{base: String, idx: String, scale: U32, disp: U32}
 type AsmOp is Data: AsmOp{kind: U32, mn: String, tag: String, dsts: List<&2, AsmArg>, has_mem: Bool, mem: AsmMem, srcs: List<&2, AsmArg>}
 
-# KIND 0 an instruction with operands, 1 `RET` (mnemonic only, x86.py:756), 2 a LABEL
-# (`f"{str(u.tag)}:"`, x86.py:755), 3 skipped (`u.op is not Ops.INS`).
 def AsmOp.of(+k: U32, +mn: String, +tag: String, +dsts: List<&2, AsmArg>, +has_mem: Bool, +mem: AsmMem, +srcs: List<&2, AsmArg>) -> AsmOp:
   AsmOp{k, mn, tag, dsts, has_mem, mem, srcs}
 
@@ -1061,9 +778,6 @@ def Asm.ret(+mn: String) -> AsmOp: AsmOp.of(1, mn, "", Nil{}, False{}, Asm.none(
 def Asm.label(+tag: String) -> AsmOp: AsmOp.of(2, "", tag, Nil{}, False{}, Asm.none(), Nil{})
 def Asm.skip() -> AsmOp: AsmOp.of(3, "", "", Nil{}, False{}, Asm.none(), Nil{})
 
-# THERE IS NO `value.field` SUGAR AND NO GENERATED PROJECTION (convention 4), so every
-# field of both records gets a hand-written `match` reader. Seven for `AsmOp` and four
-# for each of `AsmArg` and `AsmMem`, and `AsmOp.of` is the only writer.
 def AsmOp.kind(o: AsmOp) -> U32:
   match o:
     case AsmOp{kind, mn, tag, dsts, has_mem, mem, srcs}: kind
@@ -1125,35 +839,21 @@ def AsmMem.disp(m: AsmMem) -> U32:
     case AsmMem{base, idx, scale, disp}: disp
 
 def AsmArg.text(+a: AsmArg) -> String:
-  # `str(s.src[0].val) if s.op is Ops.CAST else reg_strs[o].get(rdef(s).size, o) if
-  # (o:=str(rdef(s))) in reg_strs else o`, and `Reg.strs_lookup` IS the last two
-  # clauses -- which is why an XMM prints its own name at every size.
   Bool.pick(String, AsmArg.imm(a), U32.show(AsmArg.val(a)), Reg.strs_lookup(AsmArg.nm(a), AsmArg.sz(a)))
 
 def AsmArgs_text(+as: List<&2, AsmArg>) -> List<&2, String>:
-  # THE HEAD GOES FIRST. `List.append(a, A, xs, ys)` is `xs ++ ys`, so the recursive tail
-  # MUST be the SECOND argument or every operand list comes out reversed -- and it did,
-  # and `asm.L3` printed `rcx, rsp, rdx` where CPython prints `rdx, rsp, rcx`.
   match as:
     case Nil{}: Nil{}
     case h <> t: List.append(&2, String, [AsmArg.text(h)], AsmArgs_text(t))
 
 def AsmMem.idx_part(+m: AsmMem) -> String:
-  # `f" + {rdef(idx)}*{base.dtype.itemsize}" if rdef(idx) else ""` -- the index is the
-  # EMPTY STRING when there is none, which is exactly `rdef(idx)` being falsy, and
-  # `base.dtype.itemsize` is the SCALE, not `x.dtype.itemsize`.
   Bool.pick(String, String.is_empty(AsmMem.idx(m)), "",
     String.concat([" + ", AsmMem.idx(m), "*", U32.show(AsmMem.scale(m))]))
 
 def AsmMem.disp_part(+m: AsmMem) -> String:
-  # `f" + {d}" if (d:=disp.src[0].val) else ""` -- a displacement of ZERO prints as
-  # nothing, so `U32.is_zero` is the test and not a "has a displacement" flag.
   Bool.pick(String, U32.is_zero(AsmMem.disp(m)), "", String.concat([" + ", U32.show(AsmMem.disp(m))]))
 
 def AsmMem.text(+m: AsmMem) -> String:
-  # `f"[{rdef(base)}" + index + disp + "]"` -- note that `_mem_adress` is spelled with
-  # an `s` in the source and with a `d` here, which is the source's own typo carried over
-  # rather than corrected, so a reader can match the two.
   String.concat(["[", AsmMem.base(m), AsmMem.idx_part(m), AsmMem.disp_part(m), "]"])
 
 def AsmOp.mid(+o: AsmOp) -> List<&2, String>:
@@ -1168,15 +868,9 @@ def Asm.droplast(+s: String) -> String:
   String.reverse(String.drop(String.reverse(s), 1n))
 
 def Asm.mnem.of(+trim: Bool, +n: String) -> String:
-  # `(o[7:-1] if (o:=str(x.arg[0]))[-1] in ('i', 'm') else o[7:]).lower()`, and `o[7:]`
-  # is the `X86Ops.` enum-repr prefix -- SEVEN characters. `o[7:-1]` is NOT "drop eight":
-  # `String.drop` drops from the FRONT, and dropping eight off `"X86Ops.MOVm"` leaves
-  # `"OVm"`, so the `i`/`m` case has to be `droplast(drop(n, 7))`.
   String.to_lower(Bool.pick(String, trim, Asm.droplast(String.drop(n, 7n)), String.drop(n, 7n)))
 
 def Asm.mnem(+n: String) -> String:
-  # `[-1] in ('i', 'm')` IS "ends with i or m", and `String.ends_with` says so without
-  # indexing the last character, which Bend's `String` cannot do directly.
   Asm.mnem.of(Bool.or(String.ends_with(n, "i"), String.ends_with(n, "m")), n)
 
 def Asm.pad.of(+w: U32, +s: String) -> String:
@@ -1198,9 +892,6 @@ def AsmOp.line.of(+k: U32, +o: AsmOp) -> String:
 def AsmOp.line(+o: AsmOp) -> String: AsmOp.line.of(AsmOp.kind(o), o)
 
 def Asm.go(+os: List<&2, AsmOp>, +acc: List<&2, String>) -> List<&2, String>:
-  # ONE self-call per arm and the accumulator is CHOSEN before it, because Bend refuses
-  # mutual recursion: a helper that chose between "append this line" and "append
-  # nothing" and then called back here would be a cycle.
   match os:
     case Nil{}: acc
     case h <> t:
@@ -1211,21 +902,12 @@ def AsmLines(+os: List<&2, AsmOp>) -> List<&2, String>: Asm.go(os, Nil{})
 
 def AsmLines_n(+os: List<&2, AsmOp>) -> U32: U32.from_nat(List.length(&2, String, AsmLines(os)))
 
-# the INDEX and the count are rows of their own so that a mutation which drops a line
-# moves a count rather than silently renumbering every line after it -- and a count is
-# what says "the join lost an entry" instead of "line 7 reads differently".
 def AsmN(+ls: List<&2, String>) -> U32: U32.from_nat(List.length(&2, String, ls))
 
 def AsmLine.at(+ls: List<&2, String>, +n: Nat) -> String:
-  # A miss answers the empty string, which no assembly line can be, so a row reading a
-  # line past the end is a diff and not a silent empty.
   Maybe.default(&2, String, List.get(&2, String, ls, n), "")
 
 def asm_str(+fn: String, +os: List<&2, AsmOp>) -> List<&2, String>:
-  # `asm = [f".{function_name}:"]` then one entry per uop, `"\n".join(asm)`. A LIST and
-  # not a String: a row per line is what the mutation harness can NAME, and the join is
-  # one `IO` call in `main`. The header goes in FRONT, and `List.append(a, A, xs, ys)`
-  # is `xs ++ ys`, so the header list is the first argument.
   List.append(&2, String, [String.concat([".", fn, ":"])], AsmLines(os))
 
 # STAGE 8 -- `render`'s JUMP PATCH. x86.py:775-776.
@@ -1235,15 +917,11 @@ def Render.delta(+target: U32, +t: U32) -> U32:
   U32.sub(target, t)
 
 def Render.le4(+v: U32) -> String:
-  # `.to_bytes(4, 'little')` -- byte 0 first, so `Hex.byte` of the low word first. It is
-  # not `Hex.bytes(Enc.imm_int(4n, 4n, v))`, though the two agree, and saying so is
-  # cheaper than proving it.
   String.concat([Hex.byte(v), Hex.byte(U32.shrn(v, 8n)), Hex.byte(U32.shrn(v, 16n)),
     Hex.byte(U32.shrn(v, 24n))])
 
 def RegTriple(+r: Reg) -> String:
   # `name index size`. CPython's `repr(Register)` is the NAME alone (isa/__init__.py:19)
-  # and the index and size are the two numbers that decide what the register means.
   String.concat([Reg.name(r), " ", U32.show(Reg.index(r)), " ", U32.show(Reg.size(r))])
 
 def RegName(+r: Reg) -> String: Reg.name(r)
@@ -1256,9 +934,6 @@ def RegNames.go(rs: List<&2, Reg>, +acc: List<&2, String>) -> List<&2, String>:
 def RegNames(rs: List<&2, Reg>) -> String: String.join(RegNames.go(rs, Nil{}), ",")
 
 def RegStrRow(+r: Reg) -> String:
-  # `reg_strs[o]` printed SIZE-ASCENDING, so the port's field order cannot be read past:
-  # CPython's dict is `{4: "eax", 2: "ax", 1: "al"}` and a row in that order would pass
-  # with the fields permuted pairwise.
   String.join([Reg.s1(r), Reg.s2(r), Reg.s4(r)], ",")
 
 # `len(encodings)` and `len(PARAMS)`: EIGHTY-FIVE entries of which SEVENTY-SEVEN call
@@ -1275,10 +950,6 @@ def Enc.has_reg_s(+e: Enc) -> String: Enc.has_reg_s.of(Enc.has_reg(e), Enc.reg(e
 def EncRow.lex(+e: Enc) -> String:
   String.concat(["opc=", U32.show(Enc.opc(e)), ",reg=", Enc.has_reg_s(e), ",pp=-,sel=-,we=-"])
 
-# four selectors and not three: `we=1` on `VMOVQ`/`VMOVQm` is a constant, and
-# `we=x.src[1].dtype.itemsize == 8` on the two `VCVTSI2` is a different expression from
-# `we=x.dtype.itemsize == 8` on the two `VCVTT*SI`. MEASURED: with three selectors the
-# `VMOVQ` row printed `x.dtype.itemsize == 8` where CPython's `ast` read a literal `1`,
 
 def Enc.we_s.of(selw: U32) -> String:
   match selw:
@@ -1288,9 +959,6 @@ def Enc.we_s.of(selw: U32) -> String:
     case _: "-"
 
 def Enc.we_s(+e: Enc) -> String:
-  # `we=x.src[1].dtype.itemsize == 8` for the two VCVTSI2, `we=x.dtype.itemsize == 8`
-  # for the two VCVTT*SI, `-` for the rest. The port stores a SELECTOR, and printing
-  # the SOURCE EXPRESSION rather than the selector is what keeps the two apart.
   Enc.we_s.of(Enc.we_sel(e))
 
 def EncRow.vex(+e: Enc, sel: U32) -> String:
@@ -1309,8 +977,6 @@ def EncRow.none.of(+e: Enc, isnone: Bool) -> String:
     case True{}: "none"
     case False{}: EncRow.of(e, Enc.sel(e))
 
-# `we` prints the SOURCE EXPRESSION for the two computed cases and the LITERAL for the
-# two that carry one.
 
 def EncRow(+nm: String) -> String:
   EncRow.none.of(enc_find(nm), Enc.is_none(enc_find(nm)))
@@ -1325,9 +991,6 @@ def enc_count_walk() -> U32: enc_count_walk.go(enc_table(), 0)
 def Enc.direct_names() -> List<&2, String>:
   ["MOVABS", "JMP", "RET", "JE", "JNE", "JL", "JB", "JGE"]
 
-# `x86.py:770` raises for an op with no `encodings` entry, and the three that have none
-# are the four that are not instructions. The list is the PORT's own miss answer walked
-# over the enum, so `enc.missing` cannot disagree with `enc.norow <NAME>`.
 
 def enc_direct_n() -> U32: U32.from_nat(List.length(&2, String, Enc.direct_names()))
 
@@ -1338,8 +1001,6 @@ def EncCount.encode_calls.go(es: List<&2, Enc>, +i: U32) -> U32:
     case Nil{}: i
     case h <> t: EncCount.encode_calls.go(t, Bool.pick(U32, U32.is_zero(Enc.opc(h)), i, U32.inc(i)))
 
-# an entry counts as an `encode` call when it has a non-zero opcode: `Enc.none()` is the
-# sentinel the four non-instructions hit, and no real opcode is 0.
 
 def EncCount.encode_calls(es: List<&2, Enc>, +i: U32) -> U32: EncCount.encode_calls.go(es, i)
 
@@ -1348,8 +1009,6 @@ def enc_paramcount() -> U32: EncCount.encode_calls(enc_table(), 0)
 # the three that miss, and not the twelve that look like it. An op has no `encode`
 
 def Enc.is_miss(+nm: String) -> U32:
-  # AN ARM INDEX AND NOT A `Bool`, because a `match` may only scrutinise a PARAMETER
-  # and `Enc.is_miss(nm)` is computed -- convention 4, and the compiler says so.
   Bool.pick(U32, Bool.and(String.eq(Enc.name(enc_find(nm)), "-"), Bool.not(Enc.is_direct(nm))), 1, 0)
 
 def Enc.missing.of(+nm: String, +acc: List<&2, String>, arm: U32) -> List<&2, String>:
@@ -1366,17 +1025,6 @@ def Enc.missing() -> List<&2, String>: Enc.missing.go(op_names(), Nil{})
 
 def enc_missing_names() -> String: String.join(Enc.missing(), ",")
 
-# THERE ARE NO `hex.*` ROWS FOR `VMOVDm`, `VMOVQm` OR `VCVTPS2PH`, and there is a reason
-# that is CPython's and not this port's: their fixtures make `encode` RAISE -- the last
-# two hit `TypeError` in CPython's own `_encode` call, whose arity is exhausted by the
-# four-src WriteMem shape, and `VCVTPS2PH` reaches `rdef(reg_uop).index` on a None --
-# so there is no byte string to assert and no numbers to hand the port. Their ENCODING
-# PARAMETERS are gated anyway, as the `enc.*` rows for those three names.
-#
-# The first cut gave them a row reading `NOT-ENCODABLE`, which was a string
-# concatenation: `HexBad` returned a literal for every input, so the row asserted nothing
-# and three of them were as unfalsifiable as the eighty `hex.*` rows. `HexBad` is GONE.
-# `Cls` -- `X86Renderer`'s own class attributes, tinygrad/renderer/isa/x86.py:701-709 and :770.
 
 def Cls.device() -> String: "CPU"
 
@@ -1385,9 +1033,6 @@ def Cls.has_local() -> Bool: False{}
 def ClsGmax() -> String: "1 0 0"
 
 def Cls.cfo() -> List<&2, String>:
-  # `code_for_op = {x: lambda: None for x in (Ops.SQRT, Ops.AND, Ops.OR, Ops.SHL,
-  # Ops.SHR, Ops.NEG, Ops.SUB, Ops.FDIV, Ops.CMPLT, Ops.CMPEQ)}` -- the KEYS, sorted,
-  # because the Python is a dict and `asm_str` never consults the values.
   ["AND", "CMPEQ", "CMPLT", "FDIV", "NEG", "OR", "SHL", "SHR", "SQRT", "SUB"]
 
 def Cls.code_for_op() -> String: String.join(Cls.cfo(), ",")
@@ -1396,8 +1041,6 @@ def Cls.code_for_op_n() -> U32: U32.from_nat(List.length(&2, String, Cls.cfo()))
 
 def Cls.base_dtypes_list() -> List<&2, String>:
   # `Renderer.supported_dtypes()` (renderer/__init__.py:85) -- SEVENTEEN names. That
-  # set lives in ANOTHER file, so it is DATA here and not a derivation, and it is gated
-  # because the filter below is only interesting over a real input.
   ["bf16", "bool", "f16", "f32", "f64", "fp8e4m3", "fp8e4m3fnuz", "fp8e5m2",
     "fp8e5m2fnuz", "i16", "i32", "i64", "i8", "u16", "u32", "u64", "u8"]
 
@@ -1406,8 +1049,6 @@ def Cls.base_dtypes() -> String: String.join(Cls.base_dtypes_list(), ",")
 def Cls.base_dtypes_n() -> U32: U32.from_nat(List.length(&2, String, Cls.base_dtypes_list()))
 
 def Cls.drop_dtypes_list() -> List<&2, String>:
-  # `dtypes.fp8s + (dtypes.bfloat16,)` -- the FOUR fp8 flavours and bfloat16, SORTED
-  # because CPython builds a set and has no order.
   ["bf16", "fp8e4m3", "fp8e4m3fnuz", "fp8e5m2", "fp8e5m2fnuz"]
 
 def Cls.drop_dtypes() -> String: String.join(Cls.drop_dtypes_list(), ",")
@@ -1418,14 +1059,9 @@ def Cls.dropped.go(+ds: List<&2, String>, +nm: String) -> Bool:
     case h <> t: Bool.or(String.eq(nm, h), Cls.dropped.go(t, nm))
 
 def Cls.dropped(+nm: String) -> Bool:
-  # `d not in dtypes.fp8s+(dtypes.bfloat16,)` -- a MEMBERSHIP test over `drop_dtypes`,
-  # which is itself a gated row, so the two halves of the set difference are separate
-  # facts and neither is hardcoded into the answer.
   Cls.dropped.go(Cls.drop_dtypes_list(), nm)
 
 def Cls.keep.go(+ns: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
-  # ONE self-call, and the accumulator is CHOSEN by `Bool.pick` before the call: Bend
-  # refuses mutual recursion, so the branch cannot live in a helper that calls back.
   match ns:
     case Nil{}: acc
     case h <> t:
@@ -1441,7 +1077,6 @@ def Cls.supported_dtypes() -> String:
 def Cls.supported_dtypes_n() -> U32:
   U32.from_nat(List.length(&2, String, Cls.supported_dtypes_list()))
 
-# THE TABLE IS IN `.agents/slop/tables/renderer-isa-x86-1797.md` -- the gate state: 774 rows, `diff` against CPython empty, both lanes BYTE-identical.
 def r(+nm: String, +got: String, +want: String) -> String:
   String.concat([nm, " = [", got, "]   py=[", want, "]\n"])
 
@@ -2245,10 +1880,6 @@ def Gate.rows9() -> List<&2, String>: [
    rd("render.40-12.1c000000", Bool.show(String.eq(Render.le4(Render.delta(40, 12)), "1c000000")))
    rd("render.0-1048576.0000f0ff", Bool.show(String.eq(Render.le4(Render.delta(0, 1048576)), "0000f0ff")))
  ]
-# THE TABLE, IN CHUNKS. `String.concat` is ONE `IO.print` over 700 arguments and the
-# parser refuses it, and a fold over a list of row-strings would cost a step per row.
-# TEN list literals joined by `List.concat` is the shape that compiles and is one
-# `IO.print`.
 
 def Gate.rows() -> List<&2, String>:
   List.concat(&2, String, [Gate.rows0(), Gate.rows1(), Gate.rows2(), Gate.rows3(), Gate.rows4(), Gate.rows5(), Gate.rows6(), Gate.rows7(), Gate.rows8(), Gate.rows9()])

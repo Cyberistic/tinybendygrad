@@ -1,71 +1,8 @@
-# tinybendygrad/runtime/support/compiler_mesa.bend -- port of tinygrad/runtime/support/compiler_mesa.py
-#
 
-# the scope NOTE for this unit said `compiler_mesa.py` "invokes external cc for
-# Mesa/software". that is not what the file does, and the difference matters,
-# so it is stated first and MEASURED rather than argued.
-#
-# Of compiler_mesa.py's 133 lines, ONE shells out: `NAKCompiler.disassemble`'s
-# `system(f"nvdisasm -b SM{self.arch[3:]} {fn}")` (:79). Everything else is
-# `ctypes` into Mesa's LLVMpipe / NAK / Freedreno libraries -- `rzalloc`,
-# `deserialize`, `LVPCompiler`, `NAKCompiler.compile`, `disas_adreno`,
-# `IR3Compiler` -- and none of that is reachable from bend for the reason the
-# same note gives and that part is CORRECT: there is no importable runtime
-# module, so `tinygrad.runtime.autogen.mesa` cannot be opened.
-#
-# So the shape of this file is the OTHER shape from compiler_amd.bend: there is
-#
 
-# THE TABLE IS IN `.agents/slop/tables/runtime-support-compiler_mesa-19.md` -- WHAT IS PORTED, DEF BY DEF, with the CPython line it covers.
-#
-# THE FOUR WALLS, each with its Python line.
-#
-# WALL 1 -- Mesa's ctypes surface. `mesa.*`, `llvm.*` and `libc.*` are a
-#   generated binding to a library bend cannot open, and the generated structs
-#   are WORSE than opaque: MEASURED on this host, EVERY field of every real
-#   `struct_*` in `autogen/mesa.py` is a single `_mem_` blob, so even
-#   `info.num_ssbos`, `v.imm_state.count` and `dev_id.gpu_id` -- names the
-#   PYTHON itself reads at :119, :131 and :133 -- are not attributes of the
-#   autogen type. Those three are therefore autogen walls and are declared as
-#   parameters, which is the honest shape.
 #   TODO(p3) runtime/autogen/mesa.py:9  symbol=dll -- the autogen imports: `compiler_mesa.py`'s `from tinygrad.runtime.autogen import mesa, llvm, libc`, and the autogen's own ctypes DLL binding is the wall.
-#   TODO(p3) compiler_mesa.py:10   -- `mesa.rzalloc_size`.
-#   TODO(p3) compiler_mesa.py:16-17 -- `blob_reader_init` + `nir_deserialize`.
-#   TODO(p3) compiler_mesa.py:23-42  symbol=compile -- the sixteen LVP gallivm calls.
-#   TODO(p3) compiler_mesa.py:59-60  symbol=__init__ -- `nak_compiler_create` / `nak_nir_options`.
-#   TODO(p3) compiler_mesa.py:68  symbol=compile -- `nak_preprocess_nir` / `nak_compile_shader`.
-#   TODO(p3) compiler_mesa.py:89  symbol=hd   -- `f"{n:04} [{fst:08x}_{snd:08x}] "` reaches
-#                                     libc `fputs` through a ctypes callback.
-#   TODO(p3) compiler_mesa.py:91   -- `ir3_isa_disasm` + `struct_isa_decode_options`.
-#   TODO(p3) compiler_mesa.py:112-124  symbol=compile -- the twelve IR3 lowering calls.
-#   TODO(p3) compiler_mesa.py:119  -- `info.num_ssbos` / `info.num_images`
-#                                     (autogen: `_mem_` only, MEASURED).
-#   TODO(p3) compiler_mesa.py:131  symbol=unpack_lib  -- `v.imm_state.count` (same).
-#   TODO(p3) compiler_mesa.py:133  symbol=disassemble  -- `self.dev_id.gpu_id` (same).
-#
-# WALL 2 -- md5. `hashlib.md5(lib).hexdigest()` is a 128-bit digest and bend has
-#   no 64-bit product (`base.bend` exports `Word`, not `Word(64n)`;
-#   bend2-constraints.md POSITION 2320). The path is ported with the digest as a
-#   PARAMETER, so `nv.path` is a row about the path and not about the hash.
-#   TODO(p3) compiler_mesa.py:77 -- `hashlib.md5(lib).hexdigest()`.
-#
-# WALL 3 -- the blob. base64 decode, `struct_blob_reader`, the disassembly
-#   buffer and `Path.read_bytes()` all move `bytes`, and `File.read_bytes`
-#   exists but has no name to read from here.
-#   TODO(p3) compiler_mesa.py:16  symbol=deserialize -- `base64.b64decode`.
-#   TODO(p3) compiler_mesa.py:45  symbol=compile -- `ctypes.string_at(LLVMGetBufferStart(..))`.
-#   TODO(p3) compiler_mesa.py:78  symbol=disassemble -- `f.write(lib[sizeof(struct_nak_shader_info):])`.
-#   TODO(p3) compiler_mesa.py:77  symbol=disassemble -- `pathlib.Path(libf.name).read_bytes()`.
-#
-# WALL 4 -- objdump / nvdisasm on the PATH. `helpers.system` raises
-#   `RuntimeError(f"system: '{cmd}' failed with exit code {e.returncode}\n...")`
-#   and `Process.run` has no merged stderr, so the message shape is ported
-#   (`sys.msg`) and the merged stream is not.
-#   TODO(p3) helpers.py:526 -- `subprocess.check_output(cmd.split(), stderr=STDOUT)`.
 import Base
 
-# THE TRACE. Which Mesa/LLVM call the Python makes, in what order. Declared,
-# not executed: see WALL 1. A refusal truncates it.
 
 type Tr is Data:
   Tr{items: List<&2, String>}
@@ -81,18 +18,8 @@ def Tr.put(nm: String, arg: String, tr: Tr) -> Tr:
 
 def Tr.text(tr: Tr) -> String: String.join(Tr.items(tr), " ")
 
-# `hashlib.md5(bytes(range(16))).hexdigest()` -- MEASURED by CPython, and the
-# digest is WALL 2 so it arrives as this fixture rather than being computed.
 def NAKD() -> String: "1ac1ef01e96caf1be0d329331a4fc2a8"
 
-# THE FORMATTERS. `f"{n:04} [{fst:08x}_{snd:08x}] "` (:89) is the only place this
-# file builds a human-facing string from numbers, and both halves are load
-# bearing: a `fst` that lost its leading zeros runs the instruction columns
-# out of alignment and a decimal `n` that lost its width does the same.
-#
-# Written with `Char.from_u32` rather than an alphabet lookup because a `U32`
-# literal arm ladder is a prefix match (bend2-constraints.md position 1885) and
-# sixteen arms of it would be sixteen ways to be silently wrong.
 
 def hx.digit(+d: U32) -> Char:
   # '0' is 48 and 'a' is 97, so the offset for d >= 10 is 97 - 48 - 10 = 39
@@ -106,14 +33,6 @@ def hx.u32_8(+v: U32) -> String:
     hx.pair(U32.and(U32.shrn(v, 16n), 255))),
     String.append(hx.pair(U32.and(U32.shrn(v, 8n), 255)), hx.pair(U32.and(v, 255))))
 
-# decimal, zero padded to `w` digits. `f"{n:04}"` is a WIDTH, and losing it
-# runs the instruction-number column out of alignment, so `dc.fixed` and
-# `U32.show` are separate rows: one is the digits, one is the padding.
-#
-# The unpadded decimal is base's `U32.show`, not a hand-rolled divide-by-ten
-# loop, because a `U32` self-call on `U32.div(n, 10)` is not a decreasing call
-# (there is no subterm relation on a number) and a `Nat` fuel for ten digits
-# would be a promise instead of a proof.
 def dc.zeros(k: Nat) -> String:
   match k:
     case 0n: ""
@@ -130,26 +49,15 @@ def dc.fixed.of(+len: Nat, +w: U32, +s: String) -> String:
 def dc.fixed(w: U32, +n: U32) -> String: dc.fixed.of(String.length(U32.show(n)), w, U32.show(n))
 
 # :80  helpers.data64 -- `(data >> 32, data & 0xFFFFFFFF)`, helpers.py:81.
-#
-# 64-bit, so it arrives as the two words `hi`/`lo` it would have produced, and
-# that is not a dodge: bend has no 64-bit type (see the header), and the rest
-# of this file only ever needs the two halves. MEASURED against the real
-# `helpers.data64` on the eight values in the oracle.
 
 def da.data64(hi: U32, lo: U32) -> List<&2, U32>: [hi, lo]
 
-# A two-element pair needs a `List`, because `Pair` is a Base CONSTRUCTOR
-# (bend2-constraints.md POSITION 5014). `da.first` / `da.second` take it apart.
 def da.first(xs: List<&2, U32>) -> U32:
   match xs:
     case Nil{}: 0
     case h <> t: h
 
 # `data64` returns a TWO-TUPLE (helpers.py:80), so first and last ARE the two
-# halves. A recursive "second element" walk was written first and needs a `.pick`
-# pair to keep the head alive across the recursive arm, and a `.pick` pair of
-# one self-recursive walk is MUTUAL recursion -- so `List.last` is the whole of
-# it, and there is no condition to get wrong.
 def da.last.of(m: Maybe<&2, U32>) -> U32:
   match m:
     case Some{v}: v
@@ -157,23 +65,12 @@ def da.last.of(m: Maybe<&2, U32>) -> U32:
 
 def da.last(xs: List<&2, U32>) -> U32: da.last.of(List.last(&2, U32, xs))
 
-# `da.data64_str` exists so `da.data64` has a CALLER. The mutation that swapped
-# its two fields moved ZERO rows until this row existed -- a def nothing calls is
-# invisible to every other check, and only the mutation table said so.
 def da.data64_str(+hi: U32, +lo: U32) -> String:
   String.concat([hx.u32_8(da.first(da.data64(hi, lo))), "_", hx.u32_8(da.last(da.data64(hi, lo)))])
 
 def da.line(+n: U32, instr_hi: U32, instr_lo: U32) -> String:
   String.concat([dc.fixed(4, n), " [", hx.u32_8(instr_hi), "_", hx.u32_8(instr_lo), "] "])
 
-# :86-91  disas_adreno's decode options, and the ORDER of its five fields.
-#
-#   mesa.ir3_isa_disasm(lib, len(lib), mesa_fp,
-#     mesa.struct_isa_decode_options(gpu_id, True, 0, True, pre_instr_cb=hd))
-#
-# The field order is the write and the values are not symmetric: `True, 0, True`.
-# `da.opts` keeps the five in the order the Python passes them, so a reordering
-# is a diff of the joined string rather than a count that stays the same.
 
 def da.opts(gpu_id: U32) -> List<&2, U32>: [gpu_id, 1, 0, 1]
 
@@ -188,20 +85,6 @@ def da.opts_sp(+gpu_id: U32) -> List<&2, String>: da.opts_str2(da.opts(gpu_id), 
 
 def da.opts_str(gpu_id: U32) -> String: String.join(da.opts_sp(gpu_id), ",")
 
-# :56  warps_per_sm. THE TABLE, and the shape of the test is the content.
-#
-#   return 48 if arch in ("sm_86", "sm_87", "sm_89", "sm_120") else 64
-#
-# A membership test against FOUR EXACT strings, so every other string is 64.
-# and the negative rows are the whole point:
-#   "sm_86" "sm_87" "sm_89" "sm_120"  -> 48
-#   "sm_86x"                          -> 64   a PREFIX test would say 48
-#   "SM_86"                           -> 64   case sensitive
-#   "sm_86 "                          -> 64   the trailing space is part of it
-#   "sm_8" "" "sm"                    -> 64
-#
-# `w.warps` is written as four equality tests rather than a range or a prefix,
-# and `w.is48` is the set itself so the two cannot drift apart.
 
 def w.is48(+arch: String) -> Bool:
   Bool.or(Bool.or(String.eq(arch, "sm_86"), String.eq(arch, "sm_87")),
@@ -215,41 +98,12 @@ def w.warps_raw(+arch: String) -> U32: Bool.pick(U32, w.is48(arch), 48, 64)
 
 def w.set() -> List<&2, String>: ["sm_86", "sm_87", "sm_89", "sm_120"]
 
-# :58  `int(arch[3:])`. The arch is `sm_` followed by DECIMAL DIGITS, and
-# `arch[3:]` is taken on faith by Python -- `int("")` would raise, and
-# `int("sm")` never happens because the slice is empty. So the digits are the
-# part, and `a3.n` is the decimal parse of them.
 
 def a3.drop3(+arch: String) -> String:
-  # `arch[3:]` -- drop exactly three characters, no more and no fewer. Python's
-  # slice is well defined on a short string (it is the empty string) and so is
-  # `String.drop`, which is why there is no guard.
   String.drop(arch, 3n)
 
-# :16 `blob_reader_init(blobreader, src:=base64.b64decode(enc_src), len(src))`
-# the two lengths a blob reader is handed: the DECODED length, and base64's
-# three-for-four expansion is what makes the encoded length a different number.
 def de.b64_chars(+encoded: String) -> U32: U32.from_nat(String.length(encoded))
 
-# The padding is the number of TRAILING '=' characters -- one or two, and
-# measured against the STRING and not against `len % 4`. The negative row is the
-# eight-character UNPADDED encoding, which has zero of them. `de.b64_tail` walks
-# backwards from the last character and stops at the first non-'='; it needs a
-# `Nat` because a `String` has no structural subterm to recurse on.
-# The padding is the number of TRAILING '=' characters -- one or two, and read
-# off the STRING rather than off `len % 4`. The negative row is the
-# eight-character UNPADDED encoding, which has zero of them.
-#
-# TWO equality tests, not a walk: `String.take(s, len(s) - k)` is the k-th
-# character from the end, and a padded and an unpadded encoding of the SAME
-# length are distinguished by exactly these two. (A recursive backwards walk was
-# written first and needed a `Nat` fuel with the fuel as the FIRST parameter,
-# because a `String` has no structural subterm -- bend2-constraints.md POSITION
-# 3191 -- and two reads of the fuel then forced a `.of` split, which is mutual
-# recursion. The two tests are four lines and none of that.)
-# MEASURED, and it cost a row: `String.take` in
-# references/bend/bend2/base.bend:2133 symbol=String.take takes a PREFIX,
-# not a suffix. The last character is `String.take(String.drop(s, len-1), 1)`.
 def de.at(+encoded: String, +from_end: U32) -> String:
   String.take(String.drop(encoded, U32.to_nat(U32.sub(de.b64_chars(encoded), from_end))), 1n)
 
@@ -260,8 +114,6 @@ def de.b64_pad2(encoded: String) -> Bool: String.eq(de.at(encoded, 2), "=")
 def de.b64_pad(+encoded: String) -> U32:
   Bool.pick(U32, de.b64_pad2(encoded), 2, Bool.pick(U32, de.b64_pad1(encoded), 1, 0))
 
-# `base64.b64decode` is floor(len/4)*3 minus one per padding character, so the
-# three fixtures give 6, 5 and 6 bytes for a length of 8, 8 and 8.
 def de.b64_bytes.of(+n: U32, +pad: U32) -> U32: U32.sub(U32.mul(U32.div(n, 4), 3), pad)
 
 def de.b64_bytes(+encoded: String) -> U32: de.b64_bytes.of(de.b64_chars(encoded), de.b64_pad(encoded))
@@ -269,11 +121,6 @@ def de.b64_bytes(+encoded: String) -> U32: de.b64_bytes.of(de.b64_chars(encoded)
 def de.n(+o: U32) -> U32: o
 
 def ra.size(+o: U32) -> U32: de.n(o)
-# `int(digits)`, base ten. There is no `Nat.parse` in base.bend (MEASURED:
-# `grep '^def Nat\.' base.bend` finds add/sub/mul/div/mod/pow/cmp/show and no
-# parser), so this is the parse. It walks a `Char` LIST rather than a `String`
-# because a `List` tail is a structural subterm and a `String` is not -- the
-# self-call has to shrink, and `String.from_list(t2)` does not.
 def a3.read.go(cs: List<&2, Char>, acc: Nat) -> Nat:
   match cs:
     case Nil{}: acc
@@ -285,10 +132,6 @@ def a3.read(s: String) -> Nat: a3.read.of(String.to_list(s))
 
 def a3.n(+arch: String) -> U32: U32.from_nat(a3.read(a3.drop3(arch)))
 
-# :59  `struct_nv_device_info(sm=int(arch[3:]), max_warps_per_mp=warps_per_sm(arch))`
-# `struct_nv_device_info(sm=..., max_warps_per_mp=...)` -- two named fields, so
-# two defs. There is no `U32.get` in base.bend (MEASURED), so a two-element
-# `U32` list could not be taken apart again and the fields are separate.
 def nak.sm(+arch: String) -> U32: a3.n(arch)
 def nak.warps(+arch: String) -> U32: Bool.pick(U32, w.is48(arch), 48, 64)
 
@@ -297,14 +140,6 @@ def nak.key(+arch: String) -> String: String.concat(["compile_nak_", arch])
 def nak.dev_str(+arch: String) -> String:
   String.concat([dc.unpadded(nak.sm(arch)), ",", dc.unpadded(nak.warps(arch))])
 
-# :75-80  NAKCompiler.disassemble's ONE external command.
-#
-#   fn = (Path(tempfile.gettempdir()) / f"tinynak_{md5(lib).hexdigest()}").as_posix()
-#   print(system(f"nvdisasm -b SM{self.arch[3:]} {fn}"))
-#
-# The digest is WALL 2 and arrives as `digest`; what is left is the PATH and
-# the COMMAND, and both are rows. `as_posix()` is a no-op on macOS and Linux
-# and is not ported, because on both it cannot change the string.
 
 def nv.dir(tmp: String) -> String: tmp
 
@@ -322,7 +157,6 @@ def nv.fail(+e: String) -> String:
   String.concat(["Failed to generate SASS ", e, " Make sure your PATH contains nvdisasm binary of compatible version."])
 
 # :51  cpu_objdump's command. helpers.py:533 writes `kernel.o` into a
-# `TemporaryDirectory` and runs `objdump -d <path>`.
 
 def dso.tool() -> String: "objdump"
 
@@ -332,9 +166,6 @@ def dso.cmd(+tmp: String) -> List<&2, String>: [dso.tool(), "-d", String.concat(
 
 def dso.cmd_str(+tmp: String) -> String: String.join(dso.cmd(tmp), " ")
 
-# :98-104  IR3Compiler. The assert, the device id, the option flag and the key.
-# `0x6030001` is 100859905 and it fits a `U32` exactly; the hex is in the comment
-# because bend has no hex literal literals.
 
 def ir3.head.of(xs: List<&2, String>) -> String:
   match xs:
@@ -350,18 +181,12 @@ def ir3.disable_cache(on: Bool) -> U32: Bool.to_u32(on)
 
 def ir3.key(+arch: String) -> String: String.concat(["compile_ir3_", arch])
 
-# :118 `v.const_state, shader.variants, shader.variant_count = ..., ..., 1`
-# THREE fields assigned in ONE statement, and the third is a literal 1.
 def ir3.variant_count() -> U32: 1
 
 def ir3.variant_field_count() -> U32: 3
 
-# :119 `v.num_uavs = info.num_ssbos + info.num_images`. Both fields are WALL 1,
-# so they are parameters; the SUM is this file's own logic and is gated.
 def ir3.num_uavs(ssbos: U32, images: U32) -> U32: U32.add(ssbos, images)
 
-# :123 the four-way concatenation, by LENGTH:
-#   bytes(v) + bytes(v.const_state.contents) + values(count*4) + string_at(lib, info.size)
 def ir3.ret_parts(+variant: U32, +const_state: U32, +count: U32, +info_size: U32) -> List<&2, U32>:
   [variant, const_state, U32.mul(count, 4), info_size]
 
@@ -380,17 +205,6 @@ def ir3.ret_parts_str.of(xs: List<&2, U32>, acc: List<&2, String>) -> List<&2, S
 def ir3.ret_parts_str(+variant: U32, +const_state: U32, +count: U32, +info_size: U32) -> String:
   String.join(ir3.ret_parts_str.of(ir3.ret_parts(variant, const_state, count, info_size), []), ",")
 
-# :127-131  unpack_lib. the headline pure logic of this file.
-#
-#     shifted = lib[ctypes.sizeof(v:=struct_ir3_shader_variant.from_buffer_copy(lib)):]
-#     shifted = shifted[ctypes.sizeof(cs:=struct_ir3_const_state.from_buffer_copy(shifted)):]
-#     return v, cs, shifted[:v.imm_state.count*4], shifted[v.imm_state.count*4:]
-#
-# TWO successive offsets -- drop `variant` bytes, then drop `const_state` bytes
-#
-# `ul.head` and `ul.imm` take the LENGTHS (the sizes and the count are WALL 1
-# and WALL 1 respectively), and `ul.tail` the total, so the two-stage slicing is
-# a subtraction chain rather than a re-derivation of an index.
 
 def ul.head(variant: U32, const_state: U32) -> U32: U32.add(variant, const_state)
 
@@ -405,9 +219,6 @@ def ul.asm_len(+variant: U32, +const_state: U32, +count: U32, +info_size: U32) -
 def ul.split_point(+variant: U32, +const_state: U32, +count: U32) -> U32:
   U32.add(ul.head(variant, const_state), U32.mul(count, 4))
 
-# :20  LVPCompiler.__init__'s `arch.split(",")`. base's `String.split` KEEPS the
-# empty fields (MEASURED, and that is the same measurement compiler_amd.bend
-# records), so `""` answers ONE empty arch and not zero.
 
 def lvp.archs(+arch: String) -> List<&2, String>: String.split(arch, ',')
 
@@ -423,11 +234,7 @@ def lpt.length() -> U32: 4
 def lpt.res() -> U32: 0               # LP_JIT_RES_CONSTANTS
 def lpt.str() -> String: "1,1,32,4"
 
-# THE GATE. Every expectation is a row of `.agents/slop/cs_oracle.py`, produced
-# by calling the REAL Python with only the FFI replaced.
 
-    # THE BOUNDARY FIXTURES, and mutation M09 found they were missing: widening
-# base64 fixtures: 8 characters, padded with TWO '=', with ONE, and none.
 def PAD2() -> String: "QUFBQQ=="
 def PAD1() -> String: "QUFBQQE="
 def PAD0() -> String: "QUFBQUFB"

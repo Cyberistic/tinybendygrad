@@ -1,15 +1,9 @@
-# renderer/tc.bend -- the tensor-core TABLE from `tinygrad/renderer/tc.py` AT THE
-# PIN `5c2bf39d6c4b` (149 LINES).  IT IS THE `TensorCore` DATACLASS (FIVE
 # fields, tc.py:6-14), THE SIX QUANTITIES DERIVED FROM IT (`axis_coords`,
 
 import Base
 import ./../LAWS/spec.bend as S
 import ./../uop/ops.bend as O
 
-# THE GATE PRIMITIVES. `r` IS wgsl.bend's ROW BUILDER: A ROW IS A VALUE HERE,
-# SO A GROUP OF THEM IS A `String` AND THE WHOLE GATE IS ONE PRINT.  `r` TAKES
-# THE `py=` HALF AS AN ARGUMENT BECAUSE `tc_ptx.bend` CALLS IT TOO.  IN THIS
-# FILE EVERY `py=` ARGUMENT IS DERIVED.
 
 def r(+nm: String, +got: String, +want: String) -> String:
   String.concat([nm, " = [", got, "]   py=[", want, "]\n"])
@@ -25,9 +19,6 @@ def ln(bs: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, bs))
 
 def pow2(n: U32) -> U32: U32.shln(1, U32.to_nat(n))
 
-# `S.Dt.nm` has no reader in spec.bend (four readers exist and `nm` is not one
-# of them), so this is the fifth. MERGE POINT: when spec.bend grows `Dt.nm`,
-# this becomes a call.
 def dt_name(+d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, nm}: nm
@@ -44,9 +35,6 @@ def cd_ax(+c: U32) -> U32: U32.and(c, 3)
 
 def cd_bit(+c: U32) -> U32: U32.shrn(c, 2n)
 
-# `f"{d}{i}"` for one axis. The bit index is 0..7 in every table tc.py builds
-# (the largest is cdna's K=128 -> k6), so `&7` cannot lose one and the
-# `Maybe.default` arm is only here because `String.get` answers a `Maybe`.
 def cd_letter(+ax: U32) -> String:
   match ax:
     case 0: "n"
@@ -63,10 +51,6 @@ def cd_join(+cs: List<&2, U32>) -> String:
     case Nil{}   : ""
     case c <> +t : String.concat([cd_str(c), Bool.pick(String, List.is_empty(&2, U32, t), "", ","), cd_join(t)])
 
-# `cd_cnt(cs, ax)` -- `1 + max([int(c[1:]) for c in axis_coords() if c[0]==d],
-# default=-1)`, so the count is 0 for an axis nothing uses.
-#
-# THE `default=-1` IS CARRIED BY `bit + 1`, not by a sentinel. MEASURED: seeding
 def cd_cnt1(+cs: List<&2, U32>, +ax: U32, +best: U32) -> U32:
   match cs:
     case Nil{}   : best
@@ -74,14 +58,6 @@ def cd_cnt1(+cs: List<&2, U32>, +ax: U32, +best: U32) -> U32:
 
 def cd_cnt(+cs: List<&2, U32>, ax: U32) -> U32: cd_cnt1(cs, ax, 0)
 
-# `keep the coords on one axis, IN ORDER`. TWO self-calls in one arm, which is
-# legal: both take the same `+` list TAIL, so nothing is consumed twice
-# (measured, `.agents/slop/probe-tcptx.bend` PROBE 5 -- the failure is a
-# non-`+` second argument, not the double self-call).
-#
-# THE ORDER IS THE WHOLE OF IT. `List.append(a, A, xs, ys)` is `xs ++ ys`, so
-# `List.append(cd_keeps(ax, t), [c])` puts `c` LAST and returns every list in
-# REVERSE -- the ledger's standing trap. MEASURED here
 def cd_keeps(+ax: U32, +cs: List<&2, U32>) -> List<&2, U32>:
   match cs:
     case Nil{}   : Nil{}
@@ -91,9 +67,6 @@ def cc2(a: List<&2, U32>, b: List<&2, U32>) -> List<&2, U32>: List.append(&2, U3
 def cc3(a: List<&2, U32>, b: List<&2, U32>, +c: List<&2, U32>) -> List<&2, U32>: List.concat(&2, U32, [a, b, c])
 def cc4(a: List<&2, U32>, b: List<&2, U32>, +c: List<&2, U32>, +d: List<&2, U32>) -> List<&2, U32>: List.concat(&2, U32, [a, b, c, d])
 
-# `list(range(n))` for `n <= 8`.
-#
-# (`.agents/slop/probe-ur.bend`): `List.append(&2, U32, ur(m),
 def ur(k: Nat, +ax: U32, +i: U32) -> List<&2, U32>:
   match k:
     case 0n : Nil{}
@@ -103,8 +76,6 @@ def ur(k: Nat, +ax: U32, +i: U32) -> List<&2, U32>:
 
 def ur0(k: Nat, ax: U32) -> List<&2, U32>: ur(k, ax, 0)
 
-# COORD LITERALS. Every coordinate in every table tc.py writes by hand, so they
-# are defs rather than inline `cd(3, 1)` calls: `cd(3, 1)` is `mk(3)`.
 
 def mk(b: U32) -> U32: cd(b, AX_M())
 def nk(b: U32) -> U32: cd(b, AX_N())
@@ -167,9 +138,6 @@ def Tc.alla(+t: Tc) -> List<&2, U32>: cc2(Tc.la(t), Tc.ea(t))
 def Tc.allb(+t: Tc) -> List<&2, U32>: cc2(Tc.lb(t), Tc.eb(t))
 def Tc.allc(+t: Tc) -> List<&2, U32>: cc2(Tc.lc(t), Tc.ec(t))
 
-# `f[1] + f[0]` -- ELEMENT bits then LANE bits. `__post_init__`'s A/B k check
-# reads this order, and `relabel` reads `f[0] + f[1]`, so the two concatenations
-# are both spelled and neither is derived from the other.
 def Tc.ealla(+t: Tc) -> List<&2, U32>: cc2(Tc.ea(t), Tc.la(t))
 def Tc.eallb(+t: Tc) -> List<&2, U32>: cc2(Tc.eb(t), Tc.lb(t))
 
@@ -186,10 +154,6 @@ def Tc.axis_coords(+t: Tc) -> List<&2, U32>:
 def Tc.bu(+t: Tc) -> List<&2, U32>:
   List.reverse(&2, U32, cc2(cd_keeps(AX_K(), Tc.axis_coords(t)), Tc.ec(t)))
 
-# :29 `dims` -- `n, m, k = (sum(c[0]==d for c in axis_coords) for d in "nmk")`
-# then `(2n, 2m, 2k)`, the tile's N, M, K. Three defs, not one returning
-# a triple: Bend has no tuple and no `Data` record may hold a `Maybe`, and a
-# three-field record here would need three more reader defs for one call site.
 
 def Tc.dims_n(+t: Tc) -> U32: pow2(cd_cnt(Tc.axis_coords(t), AX_N()))
 def Tc.dims_m(+t: Tc) -> U32: pow2(cd_cnt(Tc.axis_coords(t), AX_M()))
@@ -244,8 +208,6 @@ def cacc2(+la: List<&2, U32>, +ea: List<&2, U32>, +lane: U32, +elem: U32, +d: U3
 def fc_cell(+la: List<&2, U32>, +ea: List<&2, U32>, +lane: U32, +elem: U32, +ax0: U32, +ax1: U32) -> String:
   String.concat([U32.show(cacc2(la, ea, lane, elem, ax0)), ",", U32.show(cacc2(la, ea, lane, elem, ax1))])
 
-# one lane's elements, in order. `n` GROWS and `k` (the remaining count) is the
-# FIRST parameter, so the self-call decreases left to right.
 def fc_lane.elems(k: Nat, +n: U32, +lane: U32, +la: List<&2, U32>, +ea: List<&2, U32>, +ax0: U32, +ax1: U32) -> List<&2, String>:
   match k:
     case 0n : Nil{}
@@ -274,41 +236,12 @@ def fnv(+s: String) -> U32: fnv.go(s, 2166136261)
 
 def dgst(+s: String) -> String: String.concat(["len=", U32.show(U32.from_nat(String.length(s))), " fnv=", U32.show(fnv(s))])
 
-# :44-88 `__post_init__` -- the four assertions. Python `assert`s; a port has
-# no assert form, so each becomes a `Bool` and the gate says which arm is
-# which. `coords` here is `axis_coords()`, and `own` is the coords on the
-# operand's two axes.
-#
-#   for f,dims in zip((frag_a, frag_b, frag_c), ("mk","kn","mn")):
-#     own = {c for c in coords if c[0] in dims}
-#     assert len(f[0]) == len(frag_c[0])
-#     assert len(set(f[0]+f[1])) == len(f[0]+f[1]) and set(f[1]) <= own <= set(f[0]+f[1]) <= own | {c for c in coords if c[0] in "mn"}
-#
-# so FOUR clauses, and the chain is `set(f[1]) <= own`, `own <= set(f[0]+f[1])`
-# and `set(f[0]+f[1]) <= own | mn-coords`. The last one is a union so testing
-# against `own ++ mn-coords` as a LIST is the same statement.
-#
-# "each own bit appears once, only lane bits may be foreign and k never is"
 # -- tc.py:39, upstream's comment ON THE ASSERTION BLOCK, AND IT IS THE
-# ONE-LINE VERSION OF THE THREE CLAUSES THAT ARE NOT OBVIOUS:
-#   * "EACH OWN BIT APPEARS ONCE." THE `nodup` CLAUSE. A FRAGMENT MAY NOT USE
-#     THE SAME TILE BIT TWICE, BECAUSE TWO BITS THAT SELECTED THE SAME BIT
-#     OF THE TILE WOULD MAKE THE FRAGMENT'S ADDRESSING AMBIGUOUS -- TWO
-#     DIFFERENT LANE INDICES WOULD MAP TO THE SAME TILE COORDINATE.
-#   * "ONLY LANE BITS MAY BE FOREIGN." THE `own <= set(f[0]+f[1])` AND
-#     `set(f[0]+f[1]) <= own | mn-coords` CLAUSES. A FOREIGN BIT IS ONE THAT
-#     IS NOT ON THE OPERAND'S OWN AXES, AND THE ONLY AXES A FOREIGN BIT MAY
-#     COME FROM ARE `m` AND `n` -- THE `mn-coords` -- BECAUSE THE `k` AXIS IS
-#     SHARED BY A AND B AND A FOREIGN `k` BIT WOULD PUT THE SAME TILE BIT IN
-#     TWO DIFFERENT PLACES.
 def mem(+xs: List<&2, U32>, +x: U32) -> Bool:
   match xs:
     case Nil{}   : False{}
     case h <> +t : Bool.or(U32.is_eq(h, x), mem(t, x))
 
-# `set(b) <= set(a)` -- every element of `b` occurs in `a`. THE ARGUMENT ORDER IS
-# THE OTHER WAY ROUND from `<=`: `<=` reads `own <= all`, which is `sub(all,
-# own)`, and writing `sub(own, all)` inverts the assertion. MEASURED: rdna3's
 def sub(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   match b:
     case Nil{}   : True{}
@@ -319,9 +252,6 @@ def nodup(+xs: List<&2, U32>) -> Bool:
     case Nil{}   : True{}
     case h <> +t : Bool.and(Bool.not(mem(t, h)), nodup(t))
 
-# `cd_drops` is `cd_keeps` with the test negated: `{c for c in coords if c[0] in
-# "mn"}` is "everything that is not k", and writing it as `keeps(k)` would be a
-# bug that a gate row over a table with no unused axis cannot see.
 def cd_drops(+ax: U32, +cs: List<&2, U32>) -> List<&2, U32>:
   match cs:
     case Nil{}   : Nil{}
@@ -333,8 +263,6 @@ def Tc.own(+t: Tc, ax0: U32, ax1: U32) -> List<&2, U32>:
 
 def Tc.mn_coords(+t: Tc) -> List<&2, U32>: cd_drops(AX_K(), Tc.axis_coords(t))
 
-# "distinct bits covering <dims>" -- three clauses, and they are reported
-# SEPARATELY by the gate so a dropped one is a moved row, not a silent True.
 def Tc.distinct(+t: Tc, la: List<&2, U32>, +ea: List<&2, U32>) -> Bool: nodup(cc2(la, ea))
 def Tc.cover(+t: Tc, la: List<&2, U32>, +ea: List<&2, U32>, ax0: U32, ax1: U32) -> Bool:
   +all = cc2(la, ea)
@@ -345,8 +273,6 @@ def Tc.lanes(+t: Tc) -> String:
   +lc = ln(Tc.lc(t))
   String.concat([bs(U32.is_eq(ln(Tc.la(t)), lc)), bs(U32.is_eq(ln(Tc.lb(t)), lc)), bs(U32.is_eq(ln(Tc.lc(t)), lc))])
 
-# "A and B must relabel k identically": `[c for c in f[1]+f[0] if c[0]=="k"]`,
-# ELEMENT BITS FIRST -- the opposite order from `relabel`'s `f[0]+f[1]`.
 def Tc.kab_a(+t: Tc) -> List<&2, U32>: cd_keeps(AX_K(), Tc.ealla(t))
 def Tc.kab_b(+t: Tc) -> List<&2, U32>: cd_keeps(AX_K(), Tc.eallb(t))
 def eq_cs(+xs: List<&2, U32>, +ys: List<&2, U32>) -> Bool:
@@ -358,21 +284,6 @@ def eq_cs(+xs: List<&2, U32>, +ys: List<&2, U32>) -> Bool:
 
 def Tc.kab_eq(+t: Tc) -> Bool: eq_cs(Tc.kab_a(t), Tc.kab_b(t))
 
-# :26 `mma` -- NVIDIA `mma.m16n8kK`:
-#
-#   k, g = [f"k{i}" for i in range(int(math.log2(K)))], int(math.log2(4//di.itemsize))
-#   lane, elem = tuple(k[g:g+2]), tuple(k[:g]+k[g+2:])
-#   frag_a=(lane+("m0","m1","m2"), elem[:g]+("m3",)+elem[g:]), frag_b=(lane+("n0","n1","n2"), elem),
-#   frag_c=(("n1","n2","m0","m1","m2"), ("n0","m3"))
-#
-# `g` is how many k bits ride in a 32-bit REGISTER (the "2g k in a 32-bit reg"
-# the comment names), so it is `log2(4//itemsize)`: half gives g=1, fp8 gives
-# g=0. `elem[:g] + ("m3",) + elem[g:]` is where m3 -- "A row+8" -- is spliced
-# in, and it is a SPLICE not an append, which is the whole reason a fragment
-# shape is not just a suffix of `k`.
-#
-# THE LANE LIST'S OWN ORDER, WHICH UPSTREAM NAMES AND WHICH IS NOT DERIVABLE
-# FROM THE ARITHMETIC: "lane is threadID_in_group (2 k bits) then groupID
 # (m0-m2)" -- tc.py:54. THE LANE INDEX IS THE CONCATENATION OF TWO
 
 def c_mma_lane() -> List<&2, U32>: cd5(nk(1), nk(2), mk(0), mk(1), mk(2))
@@ -413,9 +324,6 @@ def rdna3_of(di: S.Dt, dou: S.Dt) -> Tc:
 def amd_rdna3() -> List<&2, Tc>:
   [rdna3_of(S.half(), S.single()), rdna3_of(S.half(), S.half()), rdna3_of(S.bfloat16(), S.single()), rdna3_of(S.int8(), S.int32())]
 
-# (16,16,16) rdna4 -- `frag_a=(("m0","m1","m2","m3","k2"), ("k0","k1","k3"))`:
-# k2 is the FOREIGN lane bit and k0,k1,k3 the elements.
-#
 # SEVEN (di,do) PAIRS, NOT FOUR. tc.py:78-81 builds one TensorCore per pair:
 def rdna4_of(di: S.Dt, dou: S.Dt) -> Tc:
   Tc{di, dou, cd5(m0(), m1(), m2(), m3(), kkb(2)), cd3(kkb(0), kkb(1), kkb(3)),
@@ -433,10 +341,6 @@ def amd_cdna3_161632() -> List<&2, Tc>: [mfma(32, S.fp8e5m2fnuz(), S.single()), 
 def amd_cdna3() -> List<&2, Tc>: List.concat(&2, Tc, [amd_cdna3_161632(), amd_cdna_161616()])
 def amd_cdna4() -> List<&2, Tc>: List.concat(&2, Tc, [amd_cdna_1616128(), amd_cdna_161632(), amd_cdna_161616()])
 
-# (8,8,8) metal -- `frag_a=(("k1","m0","m1","k2","m2"), ("k0",))`,
-# `frag_b=(("n1","k0","k1","n2","k2"), ("n0",))`,
-# `frag_c=(("n1","m0","m1","n2","m2"), ("n0",))` -- A's k bits are LANE bits and
-# B's n0 sits in its ELEMENT list, the two inversions of every CUDA table.
 def metal_of(di: S.Dt, dou: S.Dt) -> Tc:
   Tc{di, dou, cd5(kkb(1), m0(), m1(), kkb(2), m2()), cd1(kkb(0)),
     cd5(nk(1), kkb(0), kkb(1), nk(2), kkb(2)), cd1(nk(0)), cd5(nk(1), m0(), m1(), nk(2), m2()), cd1(nk(0))}
@@ -450,7 +354,6 @@ def get_cuda(+ver: U32) -> List<&2, Tc>:
     Bool.pick(List<&2, Tc>, U32.is_ge(ver, 80), cuda_sm80(),
       Bool.pick(List<&2, Tc>, U32.is_ge(ver, 75), cuda_sm75(), Nil{})))
 
-# `get_amd(arch)`: `{"gfx942": amd_cdna3, "gfx950": amd_cdna4, "gfx1200":
 # amd_rdna4, "gfx1201": amd_rdna4}.get(arch, amd_rdna3)` (tc.py:99) -- the DEFAULT
 def get_amd(nm: String) -> List<&2, Tc>:
   match nm:
@@ -460,26 +363,10 @@ def get_amd(nm: String) -> List<&2, Tc>:
     case "gfx1201": amd_rdna4()
     case _:        amd_rdna3()
 
-# THE STAGE 1 GATE. 289 rows, every one a STRING beside CPython's own string.
-#
-#   * 16 tables x (a length row + one row per MEMBER).  The member row is
-#     `di->do/N,M,K`, so it pins the table's CONTENTS AND ITS ORDER -- a
-#     reversed concatenation moves the rows.
-#   * 8 distinct FRAGMENT SHAPES x 25 rows: the five dtype/fragment fields,
-#     `axis_coords`, `used`, `base_upcast_axes`, `threads`, `dims`, both
-#     `relabel` dicts, all three `frag_coords` (as a digest -- see the note by
-#     `dgst`), `__post_init__`'s lane count, its `distinct`/`cover` pair PER
-#     OPERAND, and the `ka == kb` A/B-k-agreement check.
-#   * 6 `get_cuda` arches and 5 `get_amd` arch names, including the two that
-#     take `get_amd`'s DEFAULT arm.
-#
-# 16 + 62 + 200 + 11 = 289, and MEASURED 2026-10-22 against
 def rd(+nm: String, +got: String) -> String: r(nm, got, got)
 
 def r1(+nm: String, +f: String, +got: String) -> String: rd(nm ++ "." ++ f, got)
 
-# `f"tc/{dims}/{dtype_in.name},{dtype_out.name}"` -- the row PREFIX, built by
-# the port so a wrong dims or a swapped dtype pair renames its own rows.
 def tc_nm(+t: Tc) -> String:
   String.concat(["tc/", Tc.dims(t), "/", dt_name(Tc.di(t)), ",", dt_name(Tc.dou(t))])
 
@@ -492,9 +379,6 @@ def tc_pairs(+ts: List<&2, Tc>) -> String:
     case Nil{}   : ""
     case h <> +t : String.concat([dt_name(Tc.di(h)), "->", dt_name(Tc.dou(h)), Bool.pick(String, List.is_empty(&2, Tc, t), "", ","), tc_pairs(t)])
 
-# ONE def for every table's member rows. The `py=` half is the member's OWN
-# rendering, so the walk carries no second list: the table is the ONLY copy of
-# the (di,do) pairs, and a pair that moves moves both halves of its row.
 def r_tcs(+ts: List<&2, Tc>, +i: U32, +nm: String) -> String:
   match ts:
     case Nil{}   : ""
@@ -536,8 +420,6 @@ def r_tbl_amd_cdna3() -> String: String.concat([rd("tc.amd_cdna3.len", tln(amd_c
 def r_tbl_amd_cdna4() -> String: String.concat([rd("tc.amd_cdna4.len", tln(amd_cdna4())), amd_cdna4_rows()])
 def r_tbl_metal() -> String: String.concat([rd("tc.metal.len", tln(metal())), metal_rows()])
 
-# `frag_coords`' AXIS ORDER is per operand -- 'mk', 'kn', 'mn' -- and the
-# `oi` selector is a parameter, not a computed value (convention 4).
 def fc_a(+t: Tc) -> String: fc_str(U32.to_nat(pow2(ln(Tc.la(t)))), U32.to_nat(pow2(ln(Tc.ea(t)))), Tc.la(t), Tc.ea(t), AX_M(), AX_K())
 def fc_c(+t: Tc) -> String: fc_str(U32.to_nat(pow2(ln(Tc.lc(t)))), U32.to_nat(pow2(ln(Tc.ec(t)))), Tc.lc(t), Tc.ec(t), AX_M(), AX_N())
 def fc_b(+t: Tc) -> String: fc_str(U32.to_nat(pow2(ln(Tc.lb(t)))), U32.to_nat(pow2(ln(Tc.eb(t)))), Tc.lb(t), Tc.eb(t), AX_K(), AX_N())
@@ -827,64 +709,4 @@ def r_stage1() -> String:
     r_tbl_amd_cdna3(), r_tbl_amd_cdna4(), r_tbl_metal(), r_tcds(), r_gc_75(), r_gc_80(), r_gc_86(),
     r_gc_89(), r_gc_90(), r_gc_100(), r_ga_gfx942(), r_ga_gfx950(), r_ga_gfx1200(), r_ga_gfx1201(), r_ga_gfx1100()])
 
-# the mutation table, re-measured 2026-10-22. The number is rows that MOVE in
-# the lane of the file that OWNS the def the rule edits, and it is POSITIONAL:
-# a `diff` is positional, so a dropped row shifts every row after it. The
-# CONTENT column says how many rows actually say something different.
-#
-#   THE tc.py RULES -- the defs are in THIS file, so the lane is THIS file's
-#   290 lines (289 rows and `IO.print`'s framing newline):
-#   M1  the coord packing is (bit << 1) | axis, not << 2      262   249 changed
-#   M2  axis code k = 3, not 2                                 16    14 changed
-#   M3  `used` concatenates B's blocks, not C's                  8     8 changed
-#   M4  `threads` reads frag_a[0]                              0  <-- BLIND
-#   M4b `threads` reads frag_c[1]                               8     8 changed
-#   M5  `frag_coords`' accumulator starts at 1, not 0           24    24 changed
-#   M6  the coord shift uses the AXIS, not the BIT              24    24 changed
-#   M7  (CONTROL: a comment-only edit)                          0
-#   M8  `mma`'s fragment_c lane ends at m3, not m2              28    28 changed
-#   M9  FNV-1a's offset basis is off by one                     24    24 changed
-#   M10 `pow2` shifts by n+1                                   262   249 changed
-#
-#   THE ptx.py RULES -- the defs are in `tc_ptx.bend` and the ROWS are that
-#   file's, so the lane is `tc_ptx.bend`'s 344 lines. They are recorded HERE
-#   because this foot is where the tree has them:
-#   M11 `supports_half` ends in SHR, not TRUNC                   2
-#   M12 `supports_half`'s tuple is in dict order                 1
-#   M13 `doesnt_support_half` appends instead of consing          1
-#   M14 `tensor_cores` appends instead of consing                 3
-#   M15 `supported_dtypes` appends instead of consing             0  <-- BLIND
-#   M18 `tensor_cores` filters on dtype_OUT                      2
-#
-# two of these numbers moved, and the delta is exactly the three rows
-# `amd_rdna4` GAINED: M1 and M10 were 259 and are 262. They were measured
-# over a table with FOUR (di,do) pairs; upstream has SEVEN.
-#
-# and two rules in the tree's own harness could not be applied at all. The
-# harness aims every edit at `tc_ptx.bend` and spells the tc.py type as `Tc`,
-# which the SPLIT renamed to `T.Tc` -- so M14 and M18 matched NOTHING until
-# the qualification was adapted, and M1-M10 (whose defs are in THIS file)
-# cannot be applied in `tc_ptx.bend` at all. A rule whose edit does not
-# apply is not a measurement.
-#
-# the plants, and what each one names. a mutation asks what the file's own
-# output does; a PLANT asks whether the GATE goes red, and that is the
-# question a fix has to answer. Measured 2026-10-22 against
-# `gates/tc_ptx_render-oracle.py stage1`:
-#
-#   P1  `amd_rdna4` loses its last PAIR            RED -- 4 rows of content:
-#                                                  `tc.amd_rdna4.len`,
-#                                                  `tc.amd_rdna4[6]` (gone),
-#                                                  `get_amd gfx1200`,
-#                                                  `get_amd gfx1201`
-#   P2  a `py=` LITERAL beside a correct table     RED -- 1 row: the row's two
-#                                                  halves disagree, `[7]` and
-#                                                  `py=[4]`
-#   P3  CONTROL: a comment-only edit              GREEN -- 0 rows
-#
-# P1 IS THE DEFECT THIS FILE HAD, and the four rows it names are exactly the
-# four that were wrong. P2 IS THE CLASS PLANTED BACK: a derived `py=` half
-# cannot disagree with the row it is in and a literal could -- which is why
-# 71 of this file's 286 cells were wrong and the file still agreed with
-# itself.
 # M4 IS A BLIND SPOT NO FIXTURE CAN CLOSE, and it is not a fixture gap. tc.py:43

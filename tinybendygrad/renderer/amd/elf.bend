@@ -1,19 +1,11 @@
 # tinybendygrad/renderer/amd/elf.bend -- THE PACKER: it scans a linearized
 
-# WHAT is not ported, AND the specific blocker for each.
-#
 #   elf.py:16   `insts = [u.arg[0] for u in lin.src]`
 
 import Base
 import ../../helpers.bend as H
 import ./dsl.bend as D
 
-# CONSTANTS. Every literal below was printed by
-# `.venv/bin/python .agents/slop/elf_amd_oracle.py`, which calls getattr /
-# `.value` / `.to_bytes()` / `ctypes.sizeof`. Not transcribed from a comment.
-#
-# The shifts live in `tinygrad/runtime/autogen/amdgpu_kd.py`, a generated
-# ctypes binding of the LLVM AMDGPU kernel-descriptor header (the
 # `register_fields` call at amdgpu_kd.py:36 and the walrus enums at :12-16).
 def SHIFT_VGPR() -> U32: 0      # COMPUTE_PGM_RSRC1_GRANULATED_WORKITEM_VGPR_COUNT_SHIFT
 def SHIFT_SGPR() -> U32: 6      # COMPUTE_PGM_RSRC1_GRANULATED_WAVEFRONT_SGPR_COUNT_SHIFT
@@ -33,8 +25,6 @@ def SHIFT_ACCUM() -> U32: 0     # COMPUTE_PGM_RSRC3_GFX90A_ACCUM_OFFSET_SHIFT
 def AMD_ISA_ALIGN_BYTES() -> U32: 256
 def AMD_KERNEL_CODE_ALIGN_BYTES() -> U32: 64
 
-# OpType.auto() values, `.value` called. common.py lines are the declaration
-# site; the NUMBER is the enum ordinal, which a line count can get wrong.
 # elf.py:20, :26.
 def OPR_ACCVGPR() -> U32: 1                          # common.py:278
 def OPR_SRC_ACCVGPR() -> U32: 21                     # common.py:298
@@ -45,7 +35,6 @@ def OPR_VGPR_OR_ACCVGPR() -> U32: 41                 # common.py:318
 def PAD_LEN() -> U32: 4
 
 # ctypes.sizeof, called. elf.py:50, :103. libc.py Elf64_Ehdr.SIZE / Elf64_Shdr.SIZE,
-# amdgpu_kd.py:20 llvm_amdhsa_kernel_descriptor_t.SIZE. All three are 64.
 def EHDR_SIZE() -> U32: 64
 def SHDR_SIZE() -> U32: 64
 def KD_SIZE() -> U32: 64
@@ -58,7 +47,6 @@ def SHF_EXECINSTR() -> U32: 4
 def SHF_ALLOC_EXEC() -> U32: 6    # SHF_ALLOC | SHF_EXECINSTR, elf.py:94
 
 # elf.py:101. e_ident[:5] = b"\x7FELF\x02", e_shnum = len(sections) = 3,
-# e_shstrndx = 2. Called: a real ELF began 7f454c4602 and had shnum 3, shstrndx 2.
 def ELF_MAG0() -> U32: 127
 def ELF_MAG1() -> U32: 69
 def ELF_MAG2() -> U32: 76
@@ -68,9 +56,6 @@ def E_SHNUM() -> U32: 3
 def E_SHSTRNDX() -> U32: 2
 
 # elf.py:32-35, the register windows. The same numbers are dsl.py:47 (`256 <= o
-# < 512`) and dsl.py:50 (`o < 106`), and dsl.bend already names them. The scan
-# reads those defs so a drifted window is one drift, and the gate checks the
-# defs against the literals the CPython scan used.
 def vgpr_lo() -> U32: D.V_LO()
 def vgpr_hi() -> U32: U32.add(D.V_HI(), 1)
 def sgpr_hi() -> U32: U32.add(D.S_HI(), 1)
@@ -78,7 +63,6 @@ def sgpr_hi() -> U32: U32.add(D.S_HI(), 1)
 def bit(v: U32, sh: U32) -> U32: U32.shln(v, U32.to_nat(sh))
 def flag(on: Bool) -> U32: Bool.to_u32(on)
 
-# `max(0, q - 1)` without the U32 wrap. `U32.sub(0, 1)` is 4294967295, and
 # `U32.max` of that is the wrapped value, not 0. elf.py:57, :59, :80.
 def sub1.go(z: Bool, q: U32) -> U32:
   match z:
@@ -87,8 +71,6 @@ def sub1.go(z: Bool, q: U32) -> U32:
 def sub1(+q: U32) -> U32: sub1.go(U32.is_lt(q, 1), q)
 
 # _arch_map, elf.py:14. Insertion order, which is the order `next` walks.
-# A miss is "" -- Python's `next` raises StopIteration, and assemble_linear
-# turns that into the refusal string rather than a descriptor.
 
 def arch_pick12(a12: Bool) -> String:
   match a12:
@@ -114,9 +96,6 @@ def is_rdna4(arch: String) -> Bool: String.eq(_arch_map(arch), "rdna4")
 def arch_hit(arch: String) -> Bool: Bool.not(String.eq(_arch_map(arch), ""))
 
 # THE REGISTER SCAN, elf.py:18-35. An instruction is the three things the
-# loop reads: `operands` (name, OpType), `_fields` (name, field class, value),
-# and `acc_cd`. `D.Rg` is the value when the value is a Reg. `D.K_FIXED` is
-# the FixedBitField the loop skips.
 
 type Opr is Data:
   Opr{name: String, otype: U32}
@@ -239,7 +218,6 @@ def scan_go(xs: List<&2, Ins>, m: Mx) -> Mx:
 def scan(xs: List<&2, Ins>) -> Mx: scan_go(xs, Mx.zero())
 
 # SINK ARITHMETIC, elf.py:40-42. The walk is the blocker named above. These
-# are the three arms, given the values the walk would have read.
 
 type Slot is Data:
   Slot{slot: U32, sz: U32}
@@ -265,7 +243,6 @@ def sort_go(xs: List<&2, Slot>, acc: List<&2, Slot>) -> List<&2, Slot>:
 def sort_pairs(xs: List<&2, Slot>) -> List<&2, Slot>: sort_go(xs, Nil{})
 
 # elf.py:62, in sorted slot order. Unsorted (2, 8), (0, 4), (1, 1) is 13 if
-# the sort is dropped and 16 if it is kept. The real ELF said 16.
 def kernarg_go(xs: List<&2, Slot>, acc: U32) -> U32:
   match xs:
     case Nil{}: acc
@@ -288,9 +265,6 @@ def lds_go(xs: List<&2, Lds>, acc: U32) -> U32:
 def lds_sum(xs: List<&2, Lds>) -> U32: lds_go(xs, 0)
 
 # elf.py:42. `u.arg.startswith("gidx")` then `int(u.arg[-1])`.
-# Called: "gidx10" sets bit X (last char is '0', not 10). "lidx0" sets
-# nothing. "gidx9" parses as 9 and sets no bit. "gidx" raises ValueError
-# because 'x' is not a digit -- that is `bad`, not a zero.
 def last_ch(cs: List<&2, Char>) -> U32:
   match cs:
     case Nil{}: 0
@@ -339,8 +313,6 @@ def gid_go(ss: List<&2, String>, g: Gids) -> Gids:
 def gids_of(ss: List<&2, String>) -> Gids: gid_go(ss, Gids.zero())
 
 # PADDING AND LAYOUT, elf.py:44-50, :84-96.
-# text = code_len + PAD_LEN * ((ALIGN - code_len % ALIGN) % ALIGN)
-# -- the bytes*n formula, not a byte pad. See the header.
 
 def pad_n(code_len: U32) -> U32:
   U32.mod(U32.sub(AMD_ISA_ALIGN_BYTES(), U32.mod(code_len, AMD_ISA_ALIGN_BYTES())), AMD_ISA_ALIGN_BYTES())
@@ -360,8 +332,6 @@ def sh_name2() -> U32: sh_step(sh_name1(), ".rodata")
 def strtab_len() -> U32: sh_step(sh_name2(), ".strtab")
 def shdr_off(text: U32) -> U32: U32.add(strtab_off(text), strtab_len())
 
-# entry = -len(text), an int64. helpers.i64_sub of 0 is the two's complement.
-# Called: -1012 is lo 4294966284 hi 4294967295.
 def entry_of(text: U32) -> H.I64:
   H.i64_sub(H.i64_of_hi_lo(0, 0), H.i64_of_i32(text))
 
@@ -403,9 +373,6 @@ def rsrc3(on: Bool, max_v: U32) -> U32:
     case True{}: bit(sub1(U32.div(accum_off(True{}, max_v), 4)), SHIFT_ACCUM())
 
 # assemble_linear, elf.py:15. The UOp walk and the byte buffer are the
-# blockers in the header. Everything from the scan through the header fields
-# is this def. A miss on `_arch_map` is Python's StopIteration. A `gidx`
-# whose last character is not a digit is Python's ValueError.
 
 def asm_text(+arch: String, +m: Mx, +text: U32, lds: U32, kern: U32, +g: Gids) -> String:
   String.concat(["lds=", U32.show(lds), " kern=", U32.show(kern),
@@ -430,9 +397,6 @@ def assemble_linear(+arch: String, insts: List<&2, Ins>, code_len: U32,
   asm_go(arch_hit(arch), Gids.bad(gids_of(gid_args)), arch, scan(insts), text_len(code_len),
     lds_sum(locs), kernarg(params), gids_of(gid_args))
 
-# FIXTURE BUILDERS. The shapes are the instructions the oracle constructed
-# with the real Reg / FixedBitField / OpType, and the real v_mov / accvgpr
-# the ELF rows were packed from.
 
 def rg(off: U32, sz: U32) -> D.Rg: D.Rg{off, sz, False{}, False{}, False{}}
 def ureg(nm: String, off: U32, sz: U32) -> Use: Use{nm, D.K_PLAIN(), True{}, rg(off, sz)}

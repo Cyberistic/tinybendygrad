@@ -1,138 +1,14 @@
-# tinybendygrad/runtime/ops_qcom.bend -- port of tinygrad/runtime/ops_qcom.py
-#
 
 #
 
-#
-# The three pure tables, and they are the whole of the portable half:
-#
-#   1. `qreg` (:36-41). `_qreg_exec` turns `qreg.a6xx_sp_cs_ndrange_0(
-#      kerneldim=3, localsizex=7)` into a u32 by string surgery on the mesa
-#      register namespace: `reg_name = __reg[4:] + "_" + k.removeprefix("_")
-#      .upper()`, then `getattr(mesa, reg_name)` if the value is a bool and
-#      `v << getattr(mesa, reg_name + "__SHIFT")` otherwise. NO ARITHMETIC
-#      HAPPENS HERE, ONLY NAME RESOLUTION -- which is exactly the kind of
-#      table this project gates best, because a wrong entry is a silent
-#      wrong kernel and a table gates in both directions.
 #   2. `flag` (tinygrad/runtime/ops_qcom.py:296 symbol=flag) over the four kgsl `_SHIFT`/`_MASK` pairs.
-#   3. The six DERIVED program sizes (:232-237), pure U32 arithmetic over
-#      `pvtmem`, `shmem`, `fregs`, `hregs`, `tex_cnt`, `ibo_cnt`, `samp_cnt`.
-#
-# And the two packet headers (:49, :51), which are pure bit arithmetic with
-# a NON-TRIVIAL precedence (`|` binds looser than `&` and `<<`) and a
-# non-trivial `parity` (:45-47).
-#
 
-# THE SPLIT, stated once and then obeyed. A def here EITHER builds the argument
-#
 
-# WHAT is ported so far, AND what is not.
-#
-#   :19  `BUFTYPE_BUF`             PORTED  the port's own buftype_names, both directions
-#   :35-40 `_qreg_exec`/`qreg`     PORTED  the port's own mesa_name/qreg_name
-#   :35-40 `_qreg_exec`            PORTED  the port's own qregs/qfields/qreg.of
 #   tinygrad/runtime/ops_qcom.py:40  ctz               PORTED  `ctz` (see THE Ctz PRECONDITION) symbol=ctz
-#   :44-46 parity                 PORTED  `parity`
-#   tinygrad/runtime/ops_qcom.py:46  pkt7_hdr          PORTED  `pkt7_hdr` symbol=pkt7_hdr
-#   tinygrad/runtime/ops_qcom.py:48  pkt4_hdr          PORTED  `pkt4_hdr` symbol=pkt4_hdr
-#   :52  `_read_lib`              PORTED  the port's own read_lib (little-endian u32)
-#   tinygrad/runtime/ops_qcom.py:296 flag              PORTED  `kgsl_flags`, both directions, `flag` symbol=flag
-#   :8   the `kgsl`/`mesa`/`libc` import  PORTED  the MESA_*/KGSL_* constants (62)
-#
-# NOT YET PORTED, and every one of these is a SEAM or a later stage:
-#
-#   :22-32 dcache_flush           WALL 1  the CPU-side kernel, a seam
-#   :55-204 QCOMComputeQueue      STAGE 3 the trace (kernargs, exec, submit)
-#   :206-283 QCOMProgramData      STAGE 2 the lib parser and the cache
-#   :285-292 qcom_build_program   STAGE 2 the program cache
-#   :294-301 QCOMAllocator        STAGE 3 consumes device.bend's Bn/Bspec
-#   :305-396 QCOMDevice           STAGE 3 the init order and the ioctls
-#
-# THE SEAMS, named once: the CDSP/kgsl DRIVER (`FileIOInterface`,
-#
-# NO qgpu IN THIS ENV. There is no Adreno here, so NOTHING below was measured
-# against a live device. Every constant and every table entry was read out of
-# `tinygrad/runtime/autogen/mesa.py` and `.../kgsl.py` BY CALLING THEM, and
-# every expectation in the gate is printed by `.agents/slop/qc_oracle.py`.
-# Nothing in this file is a number somebody typed.
-#
-# ONE thing the oracle got wrong first, recorded because it is the kind of
-# thing that ships: the first version keyed the qreg call sites by LINE
-# NUMBER, and lines :111, :189, :225, :257 and :258 each carry TWO or THREE
-# `qreg.` calls. Keying by line silently dropped `a6xx_tex_const_7`,
-# `cp_exec_cs_2`, `cp_exec_cs_3` and every second sampler field -- NREGS=30
-# and NFIELDS=55 where the AST walk says 34 and 62. The tables below are the
-# SECOND run's, and `qc_nregs`/`qc_nfields` are the rows that would have
-# caught it.
-# THE TABLE IS IN `.agents/slop/tables/runtime-ops_qcom-67.md` -- WHAT IS PORTED, DEF BY DEF.
-#
-# NOT PORTED AT ALL, and these are the gaps a reader should weigh first:
-#
-#   :89-113 `kernargs`               WALL 1+2  the argument trace proper. What
-#        survives here is `layout_args`/`pack_args` (tinygrad/runtime/support/hcq2.py:114-124 symbol=layout_args), the two
-#        functions `kernargs` is built from, and the pad SEQUENCE they produce.
-#        The buffer/image/sampler SELECTION at tinygrad/runtime/ops_qcom.py:98 symbol=kernargs and the `tex_to_image`
-#        permutation at :94 are not ported.
-#   :104-112 `_tex`                   WALL 1  the 16-word image descriptor
-#   :194-204 `submit`                PARTIAL the ioctl word only; the
-#        `cstruct(kgsl...)` layout and the `ret.index(0).store(...)` are walls
-#   :18    the IOCTL import          PORTED  the 62 mesa/kgsl constants
-#   :19-20 the two renderers         WALL 4  a seam
-#   :22-32 `dcache_flush`            WALL 1  a CPU-device kernel and a seam
-#
-# THE FOUR WALLS.
-#
-#  1. UOPS. `bufs[slot].getaddr(self.devs)`, `data.prg_offset`, `stack_addr`
-#     and every `UOp` in `kernargs` are arena indices, and there is no arena
-#     here. What is portable is the COUNT and the ORDER, which is what `exec`'s
-#     trace carries -- one entry per CALL -- and the argument builders, which
-#     are separate pure defs.
-#  2. u64. `info.chip_id >> 24`, `mv_address(...)`, `UOp.placeholder((n,), ...)`
-#     with n from a 64-bit product, `2**31 - 1` in `submit`. The `hw_stack_offset`
-#     derivation multiplies by 128*16 and is a 42-bit product in general; every
-#     oracle fixture here has `next_power2(...) <= 2**12` so it fits, and that is
-#     blind spot 2.
-#  3. Buffer. `_gpu_alloc` returns a `BufferStorage`, `_offset` returns an
-#     arena index, and `_ensure_stack_size` allocates a `Buffer`. `device.bend`
-#     OWES all three (`D.Bn`, `D.Bspec`, `D.root`) and this file CONSUMES none
-#     of them yet -- see WALL 3 above.
-#  4. SYSCALLS AND THE DRIVER. `FileIOInterface`, `IOCTL_KGSL_*`, `mmap`,
-#     `munmap`, `ctypes.memset`, `System.write_sysfs`. Named once, here.
-#
-# NO qgpu IN THIS ENV. There is no Adreno here, so NOTHING below was measured
-# against a live device. Every constant was read out of
-# `tinygrad/runtime/autogen/mesa.py` and `.../kgsl.py` BY CALLING THEM, and
-# every expectation in the gate is printed by CPython:
-#
-#   gates/qcom-oracle.py         the tables, the parse, the cache key
-#   gates/qcom_stage3-oracle.py  the headers, the refusals, layout_args
-#   gates/qcom_cache-oracle.py   the REAL `_qcom_program_cache` dict
-#   .agents/slop/qc_exec_oracle.py    the REAL `QCOMComputeQueue.exec` -- NOT RESTORED, IT IS
-#                                     RED: its own stub device `D` has no `tag`, and the live
-#                                     `tinygrad/runtime/ops_qcom.py:130` allocates the stack with `name="stack"`; upstream's `self.dev.tag` is GONE
-#                                     at this pin (9ff6db7b0), so the stub's own `AttributeError: 'D' object has no
-#                                     attribute 'tag'` is about the PORT's stub, not about upstream. It measured a
-#   .agents/slop/qc_check.py         diffs the gate's output against all four
-#
-# THE FIRST THREE WERE RESTORED 2026-10-16 from `.agents/slop/{qc,qc_stage3,qc_cache}_oracle.py`
-# (blobs e853efc4b, 17567/8870/2449 B, byte for byte) and now live in `gates/`, because
-# `gates/README.md` says a gate's oracle lives beside its gate and the sweep of 2026-10-05
-# proved the other directory cannot be depended on. MEASURED from `gates/`: rc=0 and 588 / 108 /
-# 6 rows respectively, and `qcom_cache-oracle.py` drives the REAL `_qcom_program_cache` dict,
-# so it is a call and not a transcription.
-#
-# Nothing in this file is a number somebody typed.
 
 import Base
 import ../helpers.bend as H
 
-# THE CONSTANTS. Every one is `getattr(mesa|kgsl, NAME)` MEASURED by the
-# oracle's `refs`, which walks the AST of ops_qcom.py and reports the value of
-# every `mesa.X` / `kgsl.X` attribute the file actually reads. Sixty-two of
-# them, and they are named WITHOUT a module prefix because the two C
-# namespaces do not collide -- the oracle asserts that, so a future collision
-# is an oracle failure rather than a silent shadow.
-# --- the packet-type tags, :49 and :51 -------------------------------------
 def CP_TYPE7_PKT() -> U32: 1879048192
 def CP_TYPE4_PKT() -> U32: 1073741824
 
@@ -197,27 +73,17 @@ def qregs() -> List<&2, String>:
    "cp_exec_cs_3", "cp_load_state6_0", "cp_reg_to_mem_0", "cp_wait_reg_mem_0",
    "cp_wait_reg_mem_4", "cp_wait_reg_mem_5"]
 
-# :41 `name[4:]` strips the `REG_` and the `f"{__reg[4:]}_{...}"` at :38 uses
-# what is left. `REG_` itself is a constant of the FORMAT, not of the table, so
-# it gets a def and the two name functions use it.
 def REG_PREFIX() -> String: "REG_"
 def REG_PREFIX_LEN() -> Nat: 4n
 
 # FORWARD. `qreg.a6xx_tex_const_0` -> `REG_A6XX_TEX_CONST_0`.
 def mesa_of(+nm: String) -> String: String.concat([REG_PREFIX(), String.to_upper(nm)])
 
-# REVERSE. `REG_A6XX_TEX_CONST_0` -> `a6xx_tex_const_0`. This is the `:41`
-# comprehension's OWN key function, and `qc_rev_*` is the row that says the
-# round trip is the identity -- a table that is only right one way is a table
-# with a transcription error waiting to happen.
 def qreg_of(+nm: String) -> String: String.to_lower(String.drop(nm, REG_PREFIX_LEN()))
 
 # is this mesa name one the :41 comprehension kept? `name[:4] == 'REG_'`.
 def is_reg_name(+nm: String) -> Bool: String.eq(String.take(nm, REG_PREFIX_LEN()), REG_PREFIX())
 
-# `AttributeError`, as a U32. A mesa name outside the table has no `qreg`
-# attribute and cannot be written, so the port says so instead of answering 0,
-# which is `a6xx_cp_set_marker_0`.
 def NO_SUCH_REG() -> U32: 4294967295
 def NO_SUCH_FIELD() -> U32: 4294967295
 
@@ -232,9 +98,6 @@ def qreg_ix.go(n: Nat, +nm: String, vs: List<&2, String>, +at: U32, got: U32) ->
         case Nil{}: got
         case h <> t: qreg_ix.go(m, nm, t, U32.add(at, 1), qreg_ix.put(String.eq(h, nm), at, got))
 
-# seeded with NO_SUCH_REG, NOT 0: 0 is `a6xx_cp_set_marker_0`, so a lookup miss
-# that answered 0 would silently write to the wrong register. `qc_regix_absent`
-# is the row that says the table can refuse.
 def qreg_ix(+nm: String) -> U32: qreg_ix.go(List.length(&2, String, qregs()), nm, qregs(), 0, NO_SUCH_REG())
 
 # the REVERSE lookup, by index: which `qreg` attribute is mesa name `nm`?
@@ -250,18 +113,6 @@ def qreg_name_at(ix: U32) -> String: qreg_name_of(List.get(&2, String, qregs(), 
 
 def qreg_mesa_at(ix: U32) -> String: mesa_of(qreg_name_at(ix))
 
-# THE FIELD TABLE. `_qreg_exec`'s second half, and this is where the whole
-# subtlety lives:
-#
-#     __val |= (getattr(mesa, reg_name) if v else 0) if type(v) is bool \
-#             else (v << getattr(mesa, f'{reg_name}__SHIFT'))
-#
-# `type(v) is bool` -- NOT `isinstance`, and NOT "the value is 0 or 1". A field
-#
-# `nm` is the full mesa attribute the port would `getattr`. It is a field of
-# the row so the gate can diff it against CPython, because a wrong `nm` with a
-# right `v` still produces a right-looking u32 in the port and a wrong one on
-# the device.
 
 type Qf is Data:
   Qf{r: String, f: String, nm: String, v: U32, isb: Bool}
@@ -350,8 +201,6 @@ def Qf.isb(x: Qf) -> Bool:
   match x:
     case Qf{r, f, nm, v, isb}: isb
 
-# the two-key match. `(r, f)` is unique in the table and the oracle asserts
-# that too, so "the last hit" is "the only hit" and the accumulator is sound.
 def qfield_ix.put(hit: Bool, at: U32, got: U32) -> U32:
   Bool.pick(U32, hit, at, got)
 
@@ -400,17 +249,9 @@ def qreg.flag(r: String, f: String) -> U32: qfield_v(r, f)
 
 def CTZ_BITS() -> Nat: 32n
 
-# `(v & -v).bit_length() - 1` is the INDEX of the lowest set bit, so the walk has
-# to STOP at the first one and not merely stop counting -- and those are two
-# different bugs. Two versions of this failed here, both caught by the gate:
 type Cz is Data:
   Cz{got: U32, done: Bool}
 
-# A SET bit STOPS the walk without counting -- the bit itself is not a zero --
-# and a CLEAR bit counts one and moves on. Three versions of this got it wrong
-# (see the note above); this is the one the gate accepts, and `qc_ctz_0000003f`
-# is the row that pins it: 0x3f has SIX set bits, so a version that keeps
-# counting past the first answers something other than 0.
 def ctz.step.at(bit: Bool, +got: U32, done: Bool) -> Cz:
   Bool.pick(Cz, done, Cz{got, True{}},
     Bool.pick(Cz, bit, Cz{got, True{}}, Cz{U32.add(got, 1), False{}}))
@@ -430,8 +271,6 @@ def ctz.of(st: Cz) -> U32:
 
 def PARITY_XOR() -> U32: 38505
 
-# the three rounds are `>> 16`, `>> 8`, `>> 4` and NOTHING ELSE, because
-# `range(4, 1, -1)` is {4, 3, 2} and `1 << 4, 1 << 3, 1 << 2` are 16, 8, 4.
 def parity.round16(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 16n))
 def parity.round8(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 8n))
 def parity.round4(+v: U32) -> U32: U32.xor(v, U32.shrn(v, 4n))
@@ -442,16 +281,6 @@ def parity.bit(+v: U32) -> U32: U32.and(U32.shrn(PARITY_XOR(), U32.to_nat(U32.an
 def parity(+v: U32) -> U32: parity.bit(parity.folded(v))
 
 # ops_qcom.py:49 and :51 -- THE PACKET HEADERS.
-#
-#     pkt7_hdr(opcode, cnt) = CP_TYPE7_PKT | cnt & 0x3FFF | parity(cnt) << 15
-#
-# THE precedence is the whole trap: `|` binds LOOSER than both `&` and `<<` in
-# Python, so this is five independent contributions OR-ed together and NOT a
-# left-to-right chain in which `cnt & 0x3FFF | parity(cnt)` is parenthesised
-# wrongly. It also means `CP_TYPE7_PKT` (0x70000000) and `CP_TYPE4_PKT`
-# (0x40000000) are already in the HIGH bit, and `parity << 23` / `<< 27` sit
-# above them -- so these are genuinely u32 and not i32, which is why the port
-# can hold them at all. `qc_pkt7_*` and `qc_pkt4_*` are diffed against CPython.
 
 def PKT7_CNT_MASK() -> U32: 16383
 def PKT7_OP_MASK() -> U32: 127
@@ -471,14 +300,6 @@ def pkt4_hdr(+reg: U32, +cnt: U32) -> U32:
          U32.shln(parity(reg), 27n))
 
 # ops_qcom.py:57 and :59 -- THE COUNT OF A `cmd`/`reg`.
-#
-#     self.q(pkt7_hdr(opcode, sum(x.dtype.itemsize // 4 if isinstance(x, UOp)
-#                                 else 1 for x in vals)), *vals)
-#
-# So a UOp argument counts `itemsize // 4` WORDS and a bare int counts ONE,
-# and the header's count is the sum. `qwords` is that sum over the two kinds,
-# and it is the second half of what makes a cmd header correct -- `qc_qwords_*`
-# is the row that says a `dtypes.u32` buffer is ONE word and not zero.
 
 def ITEMSIZE_TO_WORDS() -> U32: 4
 
@@ -510,9 +331,6 @@ def read_lib(+bs: List<&2, U32>, +off: U32) -> U32:
          U32.or(U32.shln(read_byte(bs, U32.add(off, 2)), 16n),
                 U32.shln(read_byte(bs, U32.add(off, 3)), 24n)))
 
-# APPEND and no reverse: `List.append(a, A, xs, ys)` IS `xs ++ ys`, so
-# `List.append(acc, [x])` already puts x at the END. The first version reversed
-# at the end as well and printed every word list backwards.
 def read_words.go(n: Nat, +bs: List<&2, U32>, +off: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
@@ -574,17 +392,6 @@ def kgsl_name_of(m: Maybe<&2, Kf>) -> String:
 def FLAG_PREEMPT() -> String: "KGSL_CONTEXT_PREEMPT_STYLE"
 def FLAG_CACHEMODE() -> String: "KGSL_CACHEMODE"
 
-# STAGE 2 -- `QCOMProgramData` (:206-283) and `qcom_build_program` (:285-292).
-#
-# WHY this half gates. `_parse_lib` is a BINARY walk over the shader blob, and
-#
-# The second thing worth saying out loud: THE TWO BRANCHES DISAGREE.
-#
-#   :228 (NIR)   tex_off, ibo_off, samp_off = 2048, 2048 + 0x40*tex_cnt, 2048 + 0x40*(tex_cnt + ibo_cnt)
-#   :272 (CL)    ibo_off, tex_off, samp_off = 2048, 2048 + 0x40*ibo_cnt, 2048 + 0x40*tex_cnt + 0x40*ibo_cnt
-#
-# `tex_off` and `ibo_off` are SWAPPED between them, and the CL branch's middle
-# term counts `ibo_cnt` while the NIR branch's counts `tex_cnt`. The
 def OFF_REG_DESC() -> U32: 52       # 0x34, :282
 def OFF_HAS_CONSTS() -> U32: 176    # 0xb0, :274
 def OFF_CONST_TAB() -> U32: 172     # 0xac, :275
@@ -616,8 +423,6 @@ def pd.regs_terms(+fregs: U32, +hregs: U32) -> U32:
   Bool.pick(U32, U32.is_eq(U32.add(fregs, H.floordiv_u32(H.round_up_u32(hregs, 2), 2)), 0), 1,
     U32.add(fregs, H.floordiv_u32(H.round_up_u32(hregs, 2), 2)))
 
-# `384 * 32` and `* 128` as their own defs so the two halves of the `min` share
-# ONE transcription of the division.
 def REGS_TOTAL() -> U32: 12288
 def REGS_BLOCK() -> U32: 128
 
@@ -690,11 +495,6 @@ def Wb.bins(w: Wb) -> List<&2, Bi>:
 
 def Wb.of() -> Wb: Wb{0, 0, True{}, Nil{}}
 
-# THE THREE EXITS, and `desc.alive` is where two of them live. `length == 0` is
-# the TERMINATOR and `off + 32 > len(lib)` is the BOUND; a walk that honours
-# only the bound reads the zeroed tail of the blob as a descriptor with
-# `length == 0`, `offset_words == 0`, `typ == 0` -- i.e. a `BUFTYPE_BUF` at
-# offset 0 -- and inflates `buf_offs` by one. `qc_bin_terminator` is the row.
 def desc.alive(+off: U32, +bs: List<&2, U32>, +st: Wb) -> Bool:
   Bool.and(U32.is_le(U32.add(off, DESC_BYTES()), U32.from_nat(List.length(&2, U32, bs))),
            Bool.not(U32.is_eq(read_lib(bs, off), 0)))
@@ -724,9 +524,6 @@ def Bi.typ(b: Bi) -> U32:
   match b:
     case Bi{off, typ}: typ
 
-# :268 `self.buf_offs = [off for off, typ in binfos if typ not in {TEX, IBO}]`.
-# An UNKNOWN type is kept, which is the whole behaviour of `typ not in {...}`
-# and the reason `buftype_of`'s miss answers BUFTYPE_BUF.
 def desc.is_keep(+typ: U32) -> Bool:
   Bool.not(Bool.or(U32.is_eq(typ, BUFTYPE_TEX()), U32.is_eq(typ, BUFTYPE_IBO())))
 
@@ -755,22 +552,6 @@ def desc.count(n: Nat, +want: U32, bs: List<&2, Bi>, +acc: U32) -> U32:
 def desc.count.of(want: U32, +bs: List<&2, Bi>) -> U32:
   desc.count(List.length(&2, Bi, bs), want, bs, 0)
 
-# THE CONSTANT WALK, :274-279. A DIFFERENT bound: `cdoff + 40 <= image_offset`,
-# where `image_offset` is a field of the blob and NOT `len(lib)`. A port that
-# reaches for the list length here walks off the end, and one that uses the
-# right bound with the wrong stride walks the wrong descriptors.
-#
-#     cnst, offset_words, _, is32 = unpack('I', lib[cdoff:cdoff+4])[0], *unpack('III', lib[cdoff+16:cdoff+28])
-#     self.consts_info.append((cnst, offset_words * (sz_bytes := 2 << is32), sz_bytes))
-#     cdoff += 40
-#
-# `is32` is a FLAG and `sz_bytes := 2 << is32` is 2 or 4 -- so a constant is
-# either a u16 pair or a u32, and the offset is in BYTES. `qc_const_stride` and
-# `qc_const_sz` are the two rows.
-# `bound` is the U32 the constant walk is bounded BY -- `image_offset`, not
-# `len(lib)`. It is a FIELD because :276 reads it out of the blob and the walk
-# starts at :275's `cdoff`, and getting the two the wrong way round is exactly
-# the bug the walk is here to prevent.
 type Cw is Data:
   Cw{off: U32, seen: U32, on: Bool, bound: U32, cs: List<&2, Ci>}
 
@@ -858,13 +639,6 @@ def pd.parse.at(+bs: List<&2, U32>, +name_len: U32, image_offset: U32, image_siz
      desc.bdoff(ido, name_len, read_lib(bs, U32.add(ido, DESC_OFF_SAMPCNT()))),
      Nil{}, Nil{}}
 
-# the two walks, applied to the record the fixed offsets produced. Split out
-# because `pd.parse.at` would need the same `bs` four times over and the
-# record is already sixteen fields.
-# the fourteen fixed-offset reads, in Python's order. `samp_cnt` is
-# `samp_in_file + 1` when there is one (`:255-256`) and ZERO otherwise, which is
-# not the same as `samp_in_file` -- fixture `pl_0` has one in the file and none
-# counted, and `qc_pl_samp` is the row that tells them apart.
 def pd.parse(+bs: List<&2, U32>, +name_len: U32) -> Pd:
   pd.parse.at(bs, name_len, read_lib(bs, OFF_IMAGE()), read_lib(bs, OFF_IMAGE_SIZE()),
               read_lib(bs, OFF_IMAGE_DESC()))
@@ -886,10 +660,6 @@ def pd.with_consts(p: Pd, +w: Cw) -> Pd:
 
 def pd.has_consts(+bs: List<&2, U32>) -> Bool: Bool.not(U32.is_eq(read_lib(bs, OFF_HAS_CONSTS()), 0))
 
-# the fuel for both walks. It is a BOUND, not a guess: the walks' own `alive`
-# predicates stop them, and this only stops a malformed blob that claims
-# `length < 32` forever. `ceildiv(len, 32) + 1` is enough for the descriptor
-# walk and `len / 40 + 1` for the constant walk, because both strides are >= 32.
 def fuel.of(+len: U32) -> Nat: U32.to_nat(U32.add(H.ceildiv_u32(len, DESC_BYTES()), 1))
 
 def pd.const_walk(+bs: List<&2, U32>, +p: Pd) -> Cw:
@@ -898,9 +668,6 @@ def pd.const_walk(+bs: List<&2, U32>, +p: Pd) -> Cw:
       Cw{read_lib(bs, OFF_CONST_TAB()), 0, True{}, Pd.image_offset(p), Nil{}}),
     Cw{0, 0, False{}, Pd.image_offset(p), Nil{}})
 
-# `pd.parse_full` IS `_parse_lib`: the fixed offsets, then the descriptor walk,
-# then the constant walk. Its own def so the order of the three is one claim
-# rather than three.
 def pd.parse_full(+bs: List<&2, U32>, +name_len: U32) -> Pd:
   pd.with_consts(pd.with_bins(pd.parse(bs, name_len),
     desc.walk(fuel.of(U32.from_nat(List.length(&2, U32, bs))), bs,
@@ -908,20 +675,6 @@ def pd.parse_full(+bs: List<&2, U32>, +name_len: U32) -> Pd:
                             read_lib(bs, U32.add(read_lib(bs, OFF_IMAGE_DESC()), DESC_OFF_SAMPCNT()))),
                  0, True{}, Nil{}})), pd.const_walk(bs, pd.parse(bs, name_len)))
 
-# STAGE 2b -- `qcom_build_program` (:285-292) AND THE PROGRAM CACHE.
-#
-#     _qcom_program_cache: dict[tuple[bytes, tuple[str, ...]], tuple[QCOMProgramData, UOp]] = {}
-#
-# THE KEY IS A PAIR: `prg.src[3].arg` -- the COMPILER'S HASH of the shader --
-# and `devs`, the tuple of device indices the image must live on. Two programs
-# with the same source but different `devs` are DIFFERENT ENTRIES, because the
-# second element is the device the buffer was allocated on. `qc_ck_devs_splits`
-# is the row for that, and it is the reason the cache is not a string set.
-#
-# THERE IS NO EVICTION. Python's `_qcom_program_cache` is a module-level dict
-#
-# THE OTHER NEGATIVE: a cache that reports a hit without a build is only honest
-# if the build is RECORDED. `Tr` exists so that "did this parse the blob again"
 
 def CALL_PARSE() -> U32: 0     # QCOMProgramData(dev, prg.to_elf())   :288
 def CALL_PATCH() -> U32: 1      # patch(buf, [], image)                :291
@@ -973,10 +726,6 @@ def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, +acc: List<&2, U32>) -> List
         case Nil{}: acc
         case Call{kk, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, aa}, k, acc))
 
-# THE CACHE KEY. `Ck` is the tuple `(prg.src[3].arg, devs)` and the equality is
-# PAIRWISE, because that is what a tuple's `==` is and because `devs` is a LIST
-# -- so two keys with the same hash element and a different device set are
-# different keys, and a string-joined key would quietly merge them.
 
 type Ck is Data:
   Ck{hash: U32, ndevs: U32, devs: List<&2, U32>}
@@ -1001,8 +750,6 @@ def Ck.same_devs(+a: Ck, +b: Ck) -> Bool: u32_list_eq(Ck.devs(a), Ck.devs(b))
 def Ck.eq(+a: Ck, +b: Ck) -> Bool:
   Bool.and(U32.is_eq(Ck.hash(a), Ck.hash(b)), Ck.same_devs(a, b))
 
-# the ONE cache entry: the key, the DATA and the BUFFER, which is exactly the
-# `(QCOMProgramData, UOp)` value the dict holds.
 type Ce is Data:
   Ce{key: Ck, pd: Pd, buf: U32, t: Tr}
 
@@ -1035,20 +782,10 @@ def ce.find.go(n: Nat, +at: Nat, +want: Ck, es: List<&2, Ce>, +acc: U32) -> U32:
 def ce.find(want: Ck, +es: List<&2, Ce>) -> U32:
   ce.find.go(List.length(&2, Ce, es), 0n, want, es, NO_ENTRY())
 
-# `qcom_build_program`. THE three calls on the miss path, IN python'S order,
-# and NONE of them on the hit path. `qc_ck_order` is the row that reads the
-# trace; `qc_ck_nbuild` counts PARSE and `qc_ck_npatch` counts PATCH, and the
-# pair is what says the miss path ran exactly once.
-# :289 `image = bytes(data.image).ljust(round_up(len(data.image), 4), b"\x00")`.
-# The image is padded to a multiple of FOUR with ZEROES, and the buffer's length
-# is the PADDED length -- `UOp.placeholder((len(image),), ...)` reads `len` of
-# the padded object. So a 3-byte shader image becomes a 4-byte allocation.
 def qcom.pad_len(+nbytes: U32) -> U32: H.round_up_u32(nbytes, 4)
 
 def qcom.mint(+nbytes: U32, ndevs: U32) -> Call: Call{CALL_MINT(), nbytes}
 
-# the miss path. `next_num` is `UOp.unique_num`, the global allocation counter,
-# and it is the buffer's id.
 def qcom.build.go(+hash: U32, +devs: List<&2, U32>, +name_len: U32, +bs: List<&2, U32>,
                   +next_num: U32, +es: List<&2, Ce>, +p: Pd) -> Ce:
   Ce{Ck.of(hash, devs), p, next_num,
@@ -1059,10 +796,6 @@ def qcom.build.go(+hash: U32, +devs: List<&2, U32>, +name_len: U32, +bs: List<&2
 def qcom.push(e: Ce, +es: List<&2, Ce>) -> List<&2, Ce>:
   List.append(&2, Ce, es, [e])
 
-# the entry point. `Bool.pick` cannot gate a self-call and cannot gate the
-# BUILD -- the build is an expression in one arm and the cache read is in the
-# other -- so the hit and the miss are two `Bool.pick`s over the same lookup,
-# and `qc_ck_hit_emits_nothing` is what says the hit arm records only HIT.
 def ce.get(m: Maybe<&2, Ce>) -> Ce:
   match m:
     case Some{+s}: Ce{Ce.key(s), Ce.pd(s), Ce.buf(s), Tr.emit(CALL_HIT(), Ce.buf(s), Tr.of())}
@@ -1074,9 +807,6 @@ def qcom.build(+hash: U32, +devs: List<&2, U32>, +name_len: U32, +bs: List<&2, U
                +next_num: U32, +es: List<&2, Ce>) -> Ce:
   qcom.build.go(hash, devs, name_len, bs, next_num, es, pd.parse_full(bs, name_len))
 
-# `bs` is `prg.to_elf()`, the shader binary this parse walks. It is a PARAMETER
-# and not a fixture baked into the port, so the same `qcom.build` serves every
-# gate blob.
 def ce.find.nat(want: Ck, +es: List<&2, Ce>) -> Nat: U32.to_nat(ce.find(want, es))
 
 def qcom.hit(want: Ck, +es: List<&2, Ce>) -> Ce:
@@ -1085,11 +815,6 @@ def qcom.hit(want: Ck, +es: List<&2, Ce>) -> Ce:
 def ce.push(+e: Ce, +es: List<&2, Ce>) -> List<&2, Ce>:
   List.append(&2, Ce, es, [e])
 
-# `_qcom_program_cache[key] = value` IS a MAP ASSIGNMENT, so storing a key that
-# is already there REPLACES it and the LENGTH DOES NOT GROW. A list append is not
-# a map assignment and the difference is measurable: pushing the six gate entries
-# unconditionally gives six slots for four programs. `ce.put` is the assignment;
-# `ce.push` stays for the case that genuinely grows. `qc_ck_len` is the row.
 def ce.put.at(fresh: Bool, e: Ce, +es: List<&2, Ce>) -> List<&2, Ce>:
   Bool.pick(List<&2, Ce>, fresh, ce.push(e, es), es)
 
@@ -1134,25 +859,12 @@ def CALL_READTS() -> U32: 13     # IOCTL_..._READTIMESTAMP_CTXTID    :383
 def CALL_WAITTS() -> U32: 14     # IOCTL_..._WAITTIMESTAMP_CTXTID    :385
 def CALL_SYSFS() -> U32: 15      # System.write_sysfs                :335
 
-# THE cache flush, :61-70. FOUR independent conditionals and one def, because
-# `memory_barrier` (:70) is `self._cache_flush(True, True, True, True)` and
-# `exec` (:192) is `self._cache_flush(True, False, False, False)`. So the two
-# callers differ in three of the four flags and `qc_flush_barrier_vs_exec` is the
-# row that says the difference is three and not four.
-#
-#     if write_back: self.cmd(CP_EVENT_WRITE, CACHE_FLUSH_TS, dummy, 0)
-#
-# THE order is not the parameter order: Python tests write_back, invalidate,
-# sync, memsync and issues memsync BEFORE sync. `flush.go` is a fold over the
-# four flags in ISSUE order and `qc_flush_order_*` reads the result.
 
 def FLUSH_WRITE_BACK() -> U32: 0
 def FLUSH_INVALIDATE() -> U32: 1
 def FLUSH_MEMSYNC() -> U32: 2
 def FLUSH_SYNC() -> U32: 3
 
-# the OPERATION each conditional issues, and its word count. write_back is a
-# FOUR-word `cmd` (opcode, event, address, 0) and the other three are ONE.
 def flush.op.at(which: Nat) -> U32:
   match which:
     case 0n: CP_EVENT_WRITE()
@@ -1174,8 +886,6 @@ def at_of.at(m: Maybe<&2, U32>) -> U32:
 
 def at_of(at: List<&2, U32>, n: Nat) -> U32: at_of.at(List.get(&2, U32, at, n))
 
-# `which` is RESOLVED by the caller and passed in, because a `match` may not
-# scrutinise a call and `at_of` is one.
 def flush.step(which: U32, on: Bool, +t: Tr) -> Tr:
   Bool.pick(Tr, on, Tr.emit(CALL_CMD7(), flush.op(which), t), t)
 
@@ -1196,12 +906,6 @@ def ISSUE_AT() -> List<&2, U32>: [0, 1, 2, 3]
 def flush.of(+flags: List<&2, Bool>, +t: Tr) -> Tr:
   flush.go(List.length(&2, Bool, flags), flags, ISSUE_AT(), t)
 
-# `cmd` AND `reg`. ONE def each, because they differ in the HEADER and nothing
-# else: `cmd` builds `pkt7_hdr(opcode, cnt)` and `reg` builds
-# `pkt4_hdr(reg, cnt)`, and both append the header to the same `q`.
-# The COUNT is not in the trace -- it is in the HEADER, and `q.hdr7` builds it.
-# Keeping it out of the record is deliberate: one trace entry per CALL, and the
-# header is a separate pure builder with its own rows (`qc_pkt7_*`).
 def q.cmd(opcode: U32, t: Tr) -> Tr: Tr.emit(CALL_CMD7(), opcode, t)
 def q.reg(regno: U32, t: Tr) -> Tr: Tr.emit(CALL_CMD4(), regno, t)
 
@@ -1210,22 +914,12 @@ def RF_DIMS() -> U32: 1
 def RF_GPU() -> U32: 2
 def RF_EVENT7() -> U32: 3
 
-# :118 `if data.max_threads < prod(local_size): raise`. `prod(local_size)` is
-# ls[0]*ls[1]*ls[2], so a 64-wide local size already needs 64 threads.
 def rf.resources(+max_threads: U32, +lx: U32, +ly: U32, +lz: U32) -> Bool:
   U32.is_lt(max_threads, U32.mul(U32.mul(lx, ly), lz))
 
-# :119 `any(g*l>mx for g,l,mx in zip(global_size, local_size, [65536]*3)) and
-# any(l>mx for l,mx in zip(local_size, [1024]*3))`. TWO `any`s AND-ed, so a
-# launch with a huge local size but a small total is ACCEPTED -- that is the
-# fixture `qc_rf_dim_bigl` and it is the row a "one dimension" transcription
-# would fail.
 def DIM_TOTAL() -> U32: 65536
 def DIM_LOCAL() -> U32: 1024
 
-# TWO LISTS WALKED IN LOCKSTEP, because `zip` is a fold over both and Bend has no
-# `zip`. `m` is read once -- the fuel -- and `mx` is `+` because the `any` has to
-# hand it to the self-call on every step.
 def rf.any_over.go(n: Nat, +gs: List<&2, U32>, +ls: List<&2, U32>, +mx: U32, +hit: Bool) -> Bool:
   match n:
     case 0n: hit
@@ -1244,9 +938,6 @@ def rf.any_over(+gs: List<&2, U32>, +ls: List<&2, U32>, +mx: U32) -> Bool:
 def rf.dims(+gs: List<&2, U32>, +ls: List<&2, U32>) -> Bool:
   Bool.and(rf.any_over(gs, ls, DIM_TOTAL()), rf.any_over(ls, ls, DIM_LOCAL()))
 
-# :74 `if self.dev.gpu_id[:2] < (7, 3)` and :332 `if self.gpu_id[:2] >= (7, 3)`.
-# THE same predicate with the opposite sense, and every accepted gpu is on one
-# side of it. `rf.gpu_ge73(g0, g1)` is the shared def so the two cannot drift.
 def rf.gpu_ge73(+g0: U32, +g1: U32) -> Bool:
   Bool.or(U32.is_gt(g0, 7), Bool.and(U32.is_eq(g0, 7), U32.is_ge(g1, 3)))
 
@@ -1254,10 +945,6 @@ def Tr.refuse(kind: U32, t: Tr) -> Tr:
   match t:
     case Tr{+calls, +refused}: Tr{calls, Bool.or(refused, True{})}
 
-# `exec` (:115-192). THE REGISTER SEQUENCE, in Python's order, and the two
-# FORKS: the three `if data.samp_cnt / tex_cnt / ibo_cnt > 0` blocks and the
-# `if data.NIR:` at :184. `qc_exec_order_*` is the subsequence test over the
-# trace; `qc_exec_forks_*` says which of the four arms fired.
 
 def exec.pre1.at(which: Nat, t: Tr) -> Tr:
   match which:
@@ -1284,12 +971,8 @@ def exec.pre2(n: Nat, +at: List<&2, U32>, +t: Tr) -> Tr:
 def PRE_AT() -> List<&2, U32>: [0, 1, 2, 3, 4, 5, 6, 7, 8]
 
 def exec.pre() -> Tr:
-  # :128-138 -- marker, SP_UPDATE_CNTL twice, TSIZE, USIZE, MODE_CNTL,
-  # PERFCTR_SHADER_MASK, TPL1_MODE_CNTL, TPL1_DBG_ECO_CNTL, WAIT_FOR_IDLE.
   Tr.emit(CALL_CMD7(), CP_WAIT_FOR_IDLE(), exec.pre2(9n, PRE_AT(), Tr.of()))
 
-# :140-143 NDRANGE_0, :145-150 CS_CNTL_0, :153-156 the two CP_LOAD_STATE6_FRAG,
-# :158 SP_REG_PROG_ID_0, :160 PVT_MEM_STACK_OFFSET, :163 CS_INSTR_SIZE.
 def exec.mid1.at(which: Nat, +t: Tr) -> Tr:
   match which:
     case 0n: q.reg(REG_A6XX_SP_CS_NDRANGE_0(), t)
@@ -1326,12 +1009,6 @@ def exec.block(which: U32, +t: Tr) -> Tr:
   q.reg(exec.base(which), q.cmd(CP_LOAD_STATE6_FRAG(), t))
 def BLOCK_SAMPLER() -> U32: 0
 
-# THE sampler block is three calls, NOT two. :165-170 is a LOAD_STATE6_FRAG, then
-# SP_CS_SAMPLER_BASE, then `self.reg(REG_A6XX_TPL1_CS_BORDER_COLOR_BASE,
-# <the 0x1000 border_color placeholder>)`. The port had two and
-# `qc_exec_full_n` is the row that said so: it read 26 where CPython's own
-# `QCOMComputeQueue.exec` issues 27. The tex and ibo blocks really are two, which
-# is why a single `exec.block` could not serve all three.
 def exec.samp(+samp_cnt: U32, +t: Tr) -> Tr:
   Bool.pick(Tr, U32.is_gt(samp_cnt, 0),
     q.reg(REG_A6XX_TPL1_CS_BORDER_COLOR_BASE(),
@@ -1345,34 +1022,16 @@ def BLOCK_UAV() -> U32: 2
 def exec.ibo(+ibo_cnt: U32, +t: Tr) -> Tr:
   Bool.pick(Tr, U32.is_gt(ibo_cnt, 0), exec.block(BLOCK_UAV(), t), t)
 
-# :182 `self.reg(REG_A6XX_SP_CS_CONFIG, ...)` then the `if data.NIR:` fork at
-# :184: TWO more registers plus a CP_EXEC_CS, OR a single CP_RUN_OPENCL.
-# THE nir tail is two calls, NOT three. :185-187 is ONE `self.reg` carrying TWO
-# `qreg` words -- `a6xx_sp_cs_const_config_0(...)` AND `a6xx_sp_cs_wge_cntl(...)`
-# -- and there is no `REG_A6XX_SP_CS_WGE_CNTL` write anywhere in the file (the
-# oracle's `refs` walk says so: it is not one of the 62 mesa constants).
-# `qc_exec_nir_kinds` is the row, and it was written after getting this wrong.
 def exec.nir_tail(+t: Tr) -> Tr:
   q.cmd(CP_EXEC_CS(), q.reg(REG_A6XX_SP_CS_CONST_CONFIG_0(), t))
 
 def exec.tail(nir: Bool, +t: Tr) -> Tr:
   Bool.pick(Tr, nir, exec.nir_tail(t), q.cmd(CP_RUN_OPENCL(), t))
 
-# `exec` whole, with the two REFUSALS in front of it exactly as Python has them
-# (:118 and :120, before any register is written) and the trailing cache flush
-# (:192) after it.
 def FLUSH_EXEC() -> List<&2, Bool>: [True{}, False{}, False{}, False{}]
 
-# :182 `self.reg(REG_A6XX_SP_CS_CONFIG, ...)` is UNCONDITIONAL -- it is written
-# for both the NIR and the CL arm and it is INSIDE neither `if`. It gets its own
-# def so a port that folds it into `exec.nir_tail` -- which is what the first
-# version did -- loses it from the CL trace, and `qc_exec_cl_regs` is the row.
 def exec.config(t: Tr) -> Tr: q.reg(REG_A6XX_SP_CS_CONFIG(), t)
 
-# THE WHOLE SEQUENCE, in Python's order: pre (:128-138), mid (:140-163), the
-# three conditional blocks (:165-180), CS_CONFIG (:182), the fork (:184-190) and
-# the trailing cache flush (:192). The first version of this skipped `pre`
-# ENTIRELY and `qc_exec_cl_n` is the row that said so.
 def exec.of3(+samp_cnt: U32, +tex_cnt: U32, +ibo_cnt: U32, nir: Bool, t: Tr) -> Tr:
   flush.of(FLUSH_EXEC(), exec.tail(nir, exec.config(exec.ibo(ibo_cnt,
     exec.tex(tex_cnt, exec.samp(samp_cnt, exec.mid()))))))
@@ -1485,7 +1144,6 @@ def pack_args.at(n: Nat, +offs: List<&2, U32>, +size: U32, +end: U32, +acc: List
 def pack_args.put(n: Nat, size: U32, end: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   pack_args.at(List.length(&2, U32, acc), acc, size, end, Nil{})
 
-# THE SORT, and it is the reason `qc_pa_unsorted` exists: `pack_args` does
 def pack_args.cat(+a: List<&2, U32>, b: List<&2, U32>) -> List<&2, U32>:
   List.append(&2, U32, a, b)
 
@@ -1499,8 +1157,6 @@ def pack_args.ins(n: Nat, +o: U32, +acc: List<&2, U32>, +carried: List<&2, U32>)
           List.append(&2, U32, carried, [o]),
           pack_args.ins(m, o, t, List.append(&2, U32, carried, [h])))
 
-# `carried ++ [o] ++ t`, which is `carried ++ [o]` and then the TAIL -- dropping
-# the tail is what made the sort swallow an element and answer `2048,508`.
 
 def pack_args.sort.put(+o: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   pack_args.ins(List.length(&2, U32, acc), o, acc, Nil{})
@@ -1515,10 +1171,6 @@ def pack_args.sort(n: Nat, +offs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2
 def pack_args.sorted.at(+sorted: List<&2, U32>, size: U32) -> List<&2, U32>:
   pack_args.at(List.length(&2, U32, sorted), sorted, size, 0, Nil{})
 
-# THE SEED IS `Nil{}`, NOT `offs`. Seeding the accumulator with the list being
-# walked makes `List.append` grow the walk's own input, and the sort then
-# swallows an element: `qc_pa_unsorted` answered `2048,508` where CPython answers
-# `2048,12,492`, which is a one-element block.
 def pack_args.sorted(+offs: List<&2, U32>, size: U32) -> List<&2, U32>:
   pack_args.sorted.at(pack_args.sort(List.length(&2, U32, offs), offs, Nil{}), size)
 
