@@ -6,6 +6,15 @@
 
 102 ROWS, THREE LANES, ZERO DECLARED DIVERGENCES.
 
+THE PORT IS A LIBRARY; THE ROWS LIVE IN A DRIVER. `530b71d31` ("2,165 fixture defs and
+13,703 lines leave port source") DELETED `nir.bend`'s fixtures and `main` and did not
+write the driver, so this gate ran a file that prints ZERO rows and was REFUSED on its own
+row count. `gates/nir_render.bend` is that driver: pure consumers, imported from the port.
+Restoring it found TWO defects that the deleted rows were the only witness for --
+`ncast`'s `f2u*` cells (the fixture spelled a `u8` target `i8`, so the row agreed with a
+port table that had no unsigned row) and `code_for_op`'s ORDER (the port's own order, where
+the row is a set). Both are fixed in `nir.bend`; both are named where they were fixed.
+
 WHY THIS GATE EXISTS AT ALL, AND IT IS A RECOVERY
 -------------------------------------------------
 `renderer/nir.bend` carried 103 `py=` cells, every one of them a LITERAL -- text
@@ -76,16 +85,17 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from bendlock import bend_lock  # noqa: E402
-from renderkit import DEAD, FAIL, PASS, REFUSED, SKIP, VERDICT, split_rows  # noqa: E402
+from renderkit import (DEAD, FAIL, PASS, REFUSED, SKIP, VERDICT, native_build,  # noqa: E402
+                       split_rows)
 
 BEND = ROOT / "bin" / "bend"
 PY = ROOT / ".venv" / "bin" / "python"
 ART = HERE / "artifacts"
 
-PORT = "tinybendygrad/renderer/nir.bend"
+DRIVER = "gates/nir_render.bend"
 ORACLE = "gates/nir-oracle.py"
 # 102 ROWS, and the number is 102 and not 103 because a LINE is not a ROW.  Both lanes
-# end with a BLANK line -- the oracle's `print()` and the port's `IO.print` each supply
+# end with a BLANK line -- the oracle's `print()` and the driver's `IO.print` each supply
 # their own newline -- so the files have 103 LINES and 102 ROWS.  A gate that counted
 # LINES would have had a denominator one bigger than the population, and the one row it
 # invented is a row nobody can check.
@@ -130,7 +140,7 @@ def warm(bendfile):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--port", default=str(ROOT / PORT))
+    ap.add_argument("--port", default=str(ROOT / DRIVER))
     ap.add_argument("--oracle", default=str(ROOT / ORACLE))
     args = ap.parse_args()
     name = "nir_render"
@@ -180,10 +190,9 @@ def main():
     with bend_lock() as waited:
         if waited:
             say(name, f"waited {waited}s for the bend lock (compile)")
-        c = subprocess.run([str(BEND), str(port), "-o", str(binp)],
-                           capture_output=True, text=True, cwd=str(ROOT))
-    if c.returncode != 0:
-        return refuse(name, f"the native compile failed: {(c.stderr or '').strip()[:200]}")
+        c, why = native_build(port, binp)
+    if c != 0:
+        return refuse(name, f"the native compile failed: {why}")
     bn = subprocess.run([str(binp)], capture_output=True, text=True, cwd=str(ROOT))
     if bn.returncode != 0 or not bn.stdout.strip():
         return refuse(name, "the compiled lane emitted no rows")

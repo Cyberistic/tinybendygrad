@@ -43,6 +43,7 @@ DEAD 5.  A lane that emitted no rows is DEAD, not PASS, and a file that is not
 there is REFUSED, not FAIL.  "A GATE THAT EXITS 0 HAVING MEASURED NOTHING IS WORSE
 THAN NO GATE."
 """
+import os
 import re
 import shutil
 import subprocess
@@ -121,6 +122,29 @@ def split_rows(text):
     return out
 
 
+def git_dir():
+    """THE GIT DIRECTORY THIS TREE'S OBJECTS LIVE IN, which is NOT always `ROOT/.git`.
+
+    A `jj workspace add` checkout has a `.jj/repo` FILE holding the path of the
+    workspace's shared repo, and that repo's `store/git_target` holds a path
+    relative to `store/` -- so there is no `ROOT/.git` and `git archive`, `git
+    cat-file` and `git hash-object` all fail with "not a git repository". MEASURED
+    in `/wt/render2`: `gates/llvmir_render-gate.py` REFUSED at `git archive` for
+    exactly this reason. `None` means "let git discover it", which is right in a
+    normal checkout.
+    """
+    if (ROOT / ".git").exists():
+        return None
+    jj = ROOT / ".jj" / "repo"
+    if not jj.is_file():
+        return None
+    store = (ROOT / jj.read_text().strip()).resolve() / "store"
+    target = store / "git_target"
+    if not target.is_file():
+        return None
+    return (store / target.read_text().strip()).resolve()
+
+
 def pinned_root():
     """A directory holding the PINNED `tinygrad/` and this tree's `tinybendygrad/`.
 
@@ -129,7 +153,9 @@ def pinned_root():
     look the same to a reader.
     """
     d = Path(tempfile.mkdtemp(prefix="renderpin-"))
-    a = subprocess.run(["git", "archive", PIN, "tinygrad"], cwd=str(ROOT),
+    git = git_dir()
+    a = subprocess.run(["git"] + (["--git-dir", str(git)] if git else [])
+                       + ["archive", PIN, "tinygrad"], cwd=str(ROOT),
                        capture_output=True)
     if a.returncode != 0:
         shutil.rmtree(d, ignore_errors=True)
@@ -141,6 +167,34 @@ def pinned_root():
         raise RuntimeError(f"tar failed: {t.stderr.decode(errors='replace')[:200]}")
     (d / "tinybendygrad").symlink_to(ROOT / "tinybendygrad")
     return d
+
+
+def native_build(port, binp):
+    """`bend -o`'s OWN TWO STEPS: emit C, then the HOST C COMPILER.
+
+    WHY NOT THE ONE-STEP `bend -o <bin>`. MEASURED 2026-12-07 on
+    `gates/nir_render.bend`: the native build dies in 3 s with "the machine stack
+    overflowed (a deep recursion, or a literal too large to expand)" -- a Bun
+    `RangeError` raised inside bend's own C emitter -- while `bend -o <x>.c` writes the
+    C in the same 3 s. The failure is NOT the row count (truncating the list moved it)
+    and not a lane that cannot build: it is the one-step entry, which emits MORE than
+    the `.c` target. `main.ts:509` is the whole difference --
+    `cc [-x objective-c] -std=c11 -O3 <x>.c -lpthread -lm -o <bin>` -- so this is that
+    command, and the compiled lane still runs BEND's OWN emitted program.
+
+    Returns `(rc, why)`; `why` is the child's first stderr line on failure.
+    """
+    cpath = binp.with_suffix(".c")
+    c = subprocess.run([str(LOCK), "--", str(BEND), str(port), "-o", str(cpath)],
+                       capture_output=True, text=True, cwd=str(ROOT))
+    if c.returncode != 0:
+        return c.returncode, (c.stderr or "").strip()[:200]
+    cc = os.environ.get("CC", "clang")
+    b = subprocess.run([cc, "-std=c11", "-O3", str(cpath), "-lpthread", "-lm",
+                        "-o", str(binp)], capture_output=True, text=True, cwd=str(ROOT))
+    if b.returncode != 0:
+        return b.returncode, (b.stderr or "").strip().splitlines()[-1:] or ""
+    return 0, ""
 
 
 def _warm(bendfile):
@@ -215,12 +269,11 @@ def render_gate(name, port, oracle, rows, diverges=None, order="positional"):
         return refuse(name, "the interpreted lane emitted no rows")
     (out / "bd.out").write_text(bd.stdout)
 
-    # ---- the PORT's lane, compiled
+    # ---- the PORT's lane, compiled. THROUGH THE LOCK, because it is a bend run.
     binp = out / "gate.bin"
-    c = subprocess.run([str(BEND), str(port), "-o", str(binp)], capture_output=True,
-                       text=True, cwd=str(ROOT))
-    if c.returncode != 0:
-        return refuse(name, f"the native compile failed: {(c.stderr or '').strip()[:200]}")
+    c, why = native_build(port, binp)
+    if c != 0:
+        return refuse(name, f"the native compile failed: {why}")
     bn = subprocess.run([str(binp)], capture_output=True, text=True, cwd=str(ROOT))
     if bn.returncode != 0 or not bn.stdout.strip():
         return refuse(name, "the compiled lane emitted no rows")

@@ -181,6 +181,15 @@ def op_const(nm: String) -> U32:
     case "f2i16": 163
     case "f2i32": 164
     case "f2i64": 165
+    # THE FOUR `f2u*` ARMS WERE MISSING, and nothing could see it: the gate's `ncast`
+    # fixture asked for `c(ot, is_bool(ot))`, which spells a `u8` target `i8`, and
+    # `op_present("f2i8")` is TRUE -- so the row was GREEN on a name CPython never asks
+    # for. MEASURED against mesa: `nir_op_f2u8` is 173, `f2u16` 170, `f2u32` 171 and
+    # `f2u64` 172, i.e. seven past the SIGNED row and in the same order.
+    case "f2u8": 173
+    case "f2u16": 170
+    case "f2u32": 171
+    case "f2u64": 172
     case "i2f16": 293
     case "i2f32": 294
     case "i2f64": 295
@@ -197,7 +206,9 @@ def op_const(nm: String) -> U32:
     case "u2u64": 418
     case _: 0
 
-# nine of the thirty-six CAST names do not exist: every `*2f8` (the fp8s are not
+# THE CAST NAMES THAT DO NOT EXIST ARE THE `*2f8` AND `*2b1` FAMILIES, and they are
+# measured rather than counted: mesa has no fp8 op (`nir_op_f2f8`, `b2f8`, `i2f8`,
+# `u2f8`) and no `nir_op_f2b1`/`i2b1`/`u2b1`, so those seven spell `AttributeError`.
 def op_present(nm: String) -> Bool:
   match nm:
     case "b2b1": True{}
@@ -215,6 +226,10 @@ def op_present(nm: String) -> Bool:
     case "f2i16": True{}
     case "f2i32": True{}
     case "f2i64": True{}
+    case "f2u8": True{}
+    case "f2u16": True{}
+    case "f2u32": True{}
+    case "f2u64": True{}
     case "i2f16": True{}
     case "i2f32": True{}
     case "i2f64": True{}
@@ -578,7 +593,12 @@ def cfo.is(nm: String) -> Bool:
 def cfo.has(+n: Nir, +nm: String) -> Bool:
   Bool.and(cfo.is(nm), Bool.or(Bool.not(Nir.drops_exp2(n)), Bool.not(String.eq(nm, "EXP2"))))
 
-def cfo_names() -> List<&2, String>: ["ADD","AND","TRUNCDIV","TRUNCMOD","CMPEQ","CMPLT","CMPNE","EXP2","FDIV","LOG2","MAX","MUL","OR","RECIP","SHL","SHR","SIN","SQRT","TRUNC","WHERE","XOR"]
+# THE ORDER IS THE ORACLE'S, WHICH IS `sorted(k.name for k in code_for_op)`: the row is
+# a SET claim (21 ops, and LVP's 20 without EXP2), so both sides spell it canonically and
+# a reordering of the dict is not a row. MEASURED before this: the port spelled it by its
+# own `cfo.is` order and the `cfo nir`/`cfo nak`/`cfo ir3`/`cfo lvp` rows diverged on ORDER
+# ALONE -- the same twenty-one names.
+def cfo_names() -> List<&2, String>: ["ADD","AND","CMPEQ","CMPLT","CMPNE","EXP2","FDIV","LOG2","MAX","MUL","OR","RECIP","SHL","SHR","SIN","SQRT","TRUNC","TRUNCDIV","TRUNCMOD","WHERE","XOR"]
 
 def cfo.go(+n: Nir, +ns: List<&2, String>, +acc: List<&2, String>) -> List<&2, String>:
   match ns:

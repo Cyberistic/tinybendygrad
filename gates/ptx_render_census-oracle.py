@@ -275,9 +275,15 @@ def F26_store():
     # gives `STORE(BUFFER, val)` and no rule matches; MEASURED, ptx.py answers
     # "failed to render Ops.STORE with dtypes.void srcs [dtypes.f32, dtypes.f32,
     # dtypes.i32]". The STORE goes on the INDEX.
+    #
+    # THE NODE IS BUILT DIRECTLY, NOT WITH `ix.store(...)`. `UOp.store` now BROADCASTS the
+    # value to the lvalue's shape (`ops.py:576`, `src._broadcast_to(self.shape)`), and this
+    # INDEX addresses ONE element (shape `()`), so a four-wide stack is refused with
+    # "cannot broadcast (4,) to new_shape=()". The renderer only reads `var.max_numel()`
+    # and the register list, so the synthetic graph hands it the STORE it describes.
     buf = UOp.placeholder((16,), F32, slot=0, addrspace=AddrSpace.GLOBAL)
     ix = UOp(Ops.INDEX, src=(buf, SP(64, "g0")), arg=(0,))
-    return ix.store(UOp.stack(*[CAST(C(float(i)), F32) for i in range(4)]))
+    return UOp(Ops.STORE, src=(ix, UOp.stack(*[CAST(C(float(i)), F32) for i in range(4)])))
 
 
 def F27_loadbool():
