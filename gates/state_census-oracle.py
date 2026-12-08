@@ -12,7 +12,8 @@ like that cannot tell "the port computed `layers.0.weight,...`" from "the port c
 something else", and a transcription error that landed in BOTH lanes is green. So this oracle
 prints the VALUE and `gates/state_census.bend` prints the port's value, and the diff is
 between two answers rather than between two assertions. The port's fourteen Booleans are
-STILL in the lane -- they are re-driven through `St.t_tens()` .. `St.t_param()` -- so nothing
+STILL in the lane -- they are re-driven through `SF.t_tens()` .. `SF.t_param()` in
+`gates/fixtures/state.bend` -- so nothing
 the file shipped is dropped; the values sit next to them and explain them.
 
 WHAT THIS ORACLE CALLS. `get_state_dict`, `get_parameters`, `safe_dtypes`,

@@ -10,6 +10,7 @@
 
 import Base
 import ./../tinybendygrad/uop/ops.bend as P
+import ./fixtures/ops.bend as OF
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/renderer/estimates.bend as E
@@ -161,36 +162,36 @@ def t_ops_name() -> Bool:
       Bool.and(String.eq(P.Ops.name.of(P.OpsADD{}), "ADD"), String.eq(P.Ops.name.of(P.OpsNATIVE{}), "NATIVE"))))
 
 def t_var_interns() -> Bool:
-  P.t_var_interns.of(P.UPat.var(P.Pat{[]}, Some{"x"}, None{}))
+  OF.t_var_interns.of(P.UPat.var(P.Pat{[]}, Some{"x"}, None{}))
 
 
 
 
 def t_broadcast_repeats() -> Bool:
-  P.t_broadcast_repeats.go(P.UPat.broadcast(P.pat_base(), 0))
+  OF.t_broadcast_repeats.go(P.UPat.broadcast(P.pat_base(), 0))
 
 
 
 def t_required_len() -> Bool:
-  P.t_required_len.of(P.pat_nth(P.UPat.broadcast(P.pat_base(), 0), 1),
+  OF.t_required_len.of(P.pat_nth(P.UPat.broadcast(P.pat_base(), 0), 1),
                     P.pat_nth(P.UPat.f(P.pat_base(), 0, P.OpsADD{}), 1))
 
 
 def t_alu_permutes() -> Bool:
-  P.t_alu_permutes.of(P.UPat.alu(P.pat_base(), 0, P.OpsADD{}, 1),
+  OF.t_alu_permutes.of(P.UPat.alu(P.pat_base(), 0, P.OpsADD{}, 1),
                     P.UPat.alu(P.pat_base(), 0, P.OpsCAST{}, 1))
 
 
 
 def t_early_reject() -> Bool:
-  P.t_early_reject.of(P.UPat.early_reject(P.pat_nth(P.UPat.f(P.pat_base_op(), 0, P.OpsADD{}), 1)))
+  OF.t_early_reject.of(P.UPat.early_reject(P.pat_nth(P.UPat.f(P.pat_base_op(), 0, P.OpsADD{}), 1)))
 
 
 
 
 
 def t_ler_len() -> Bool:
-  P.t_ler_len.of(P.g_ler())
+  OF.t_ler_len.of(P.g_ler())
 
 
 # --- THE GATE ROWS ------------------------------------------------------
@@ -3101,20 +3102,20 @@ def main() -> IO(Unit):
     v0 : Unit <- vr.expr.rows(vr.arena())
     a0 : Unit <- sg.rows()
     z : Unit <- s5.rows()
-    a : Unit <- row("ctr_bump", P.t_ctr_bump())
-    a1 : Unit <- row("ctr_find", P.t_ctr_find())
-    a4 : Unit <- row("ctr_inter", P.t_ctr_inter())
-    g0 : Unit <- row("gcd_const", P.t_gcd_const())
-    g1 : Unit <- row("gcd_shared", P.t_gcd_shared())
-    d0 : Unit <- row("de_same", P.t_de_same())
-    d1 : Unit <- row("de_const_none", P.t_de_const_none())
-    d2 : Unit <- row("de_mul", P.t_de_mul())
-    d3 : Unit <- row("de_const_out", P.t_de_const_out())
-    a : Unit <- row("hashcons", P.t_hashcons())
-    a2 : Unit <- row("float_zeros_differ", P.t_float_zeros_differ())
-    a3 : Unit <- row("float_nan_interns", P.t_float_nan_interns())
-    b : Unit <- row("dtype_key", P.t_dtype_key())
-    c : Unit <- row("cycle", P.t_cycle())
+    a : Unit <- row("ctr_bump", OF.t_ctr_bump())
+    a1 : Unit <- row("ctr_find", OF.t_ctr_find())
+    a4 : Unit <- row("ctr_inter", OF.t_ctr_inter())
+    g0 : Unit <- row("gcd_const", OF.t_gcd_const())
+    g1 : Unit <- row("gcd_shared", OF.t_gcd_shared())
+    d0 : Unit <- row("de_same", OF.t_de_same())
+    d1 : Unit <- row("de_const_none", OF.t_de_const_none())
+    d2 : Unit <- row("de_mul", OF.t_de_mul())
+    d3 : Unit <- row("de_const_out", OF.t_de_const_out())
+    a : Unit <- row("hashcons", OF.t_hashcons())
+    a2 : Unit <- row("float_zeros_differ", OF.t_float_zeros_differ())
+    a3 : Unit <- row("float_nan_interns", OF.t_float_nan_interns())
+    b : Unit <- row("dtype_key", OF.t_dtype_key())
+    c : Unit <- row("cycle", OF.t_cycle())
     row("after_puts_self_first", t_after_puts_self_first())
     row("end_puts_self_first", t_end_puts_self_first())
     d : Unit <- row("toposort", t_toposort())
@@ -3163,14 +3164,14 @@ def main() -> IO(Unit):
     #
     # THE ORDER IS THE ORACLE'S: `const_bool_vs_int_splits` first, because it is the
     # control for the three below and ops-gate.sh diffs whole lines in order.
-    row("const_bool_vs_int_splits", P.t_const_bool_vs_int_splits())
+    row("const_bool_vs_int_splits", OF.t_const_bool_vs_int_splits())
     # --- THE NESTED LANE, the second instance of the same over-split: `P.ParamArg.val` is a
     # --- `PyConst` INSIDE `arg`, so `type(arg)` does not separate a bool from an int there.
-    row("pynest_bool_vs_int_interns", P.t_pynest_bool_vs_int_interns())
-    row("pynest_int_distinct_interns", P.t_pynest_int_distinct_interns())
-    row("pynest_none_vs_zero_interns", P.t_pynest_none_vs_zero_interns())
-    row("pynest_signed_zero_interns", P.t_pynest_signed_zero_interns())
-    row("pynest_cfloat_vs_int_interns", P.t_pynest_cfloat_vs_int_interns())
+    row("pynest_bool_vs_int_interns", OF.t_pynest_bool_vs_int_interns())
+    row("pynest_int_distinct_interns", OF.t_pynest_int_distinct_interns())
+    row("pynest_none_vs_zero_interns", OF.t_pynest_none_vs_zero_interns())
+    row("pynest_signed_zero_interns", OF.t_pynest_signed_zero_interns())
+    row("pynest_cfloat_vs_int_interns", OF.t_pynest_cfloat_vs_int_interns())
     row("tag_bool_vs_int_interns", t_tag_bool_vs_int_interns())
     row("tag_true_vs_false_splits", t_tag_true_vs_false_splits())
     row("tag_none_vs_zero_interns", t_tag_none_vs_zero_interns())

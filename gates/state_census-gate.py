@@ -105,6 +105,9 @@ from gatekit import Gate, gate, oracle_drift
 DRIVER = "state_census.bend"
 ORACLE = "state_census-oracle.py"
 PORT = "tinybendygrad/nn/state.bend"
+# The fourteen boolean rows now print from the fixture module, so the row NAMES are
+# declared there; the port still declares the `sd_row` helper and nothing else.
+PORT_ROWS = (PORT, "gates/fixtures/state.bend")
 ROOT = Path(__file__).resolve().parent.parent
 
 # THE CPYTHON-SIDE BLOBS. `tinygrad/dtype.py` and `tinygrad/tensor.py` MOVED WITH THE
@@ -119,7 +122,7 @@ DRIFT_PIN = {
     "d6fd4161fabab09b16e539fc7982f9bd1bbda922aba542f6729765deeb0033ea",
   # THE ORACLE ITSELF, so a gate whose subject moved cannot keep reporting on the old one.
   "gates/state_census-oracle.py":
-    "62a4cec98c564997db1896ec97ef6c3c6c98da9551f91b6118c73b681388f593",
+    "fd245ad4624e71810452df5b5d4985552ebe09d4b98df1103bbfb238ee09e95f",
 }
 
 GATE = Gate(
@@ -154,8 +157,10 @@ def _lane_text():
 
 
 def row_population() -> bool:
-  return _row_population(_declared(ROOT / "gates" / DRIVER, ROOT / PORT, _DECL, _PORT_DECL),
-                         [k for k, _ in lanes(_lane_text())], " (state)")
+  names = set()
+  for p in PORT_ROWS:
+    names |= _declared(ROOT / "gates" / DRIVER, ROOT / p, _DECL, _PORT_DECL)
+  return _row_population(names, [k for k, _ in lanes(_lane_text())], " (state)")
 
 
 # THE NEGATIVE FIXTURES AND THE CONSTANT ROWS OF THIS LANE, named because neither is decidable

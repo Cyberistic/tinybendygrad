@@ -1106,9 +1106,6 @@ def fx_buf(+ar: O.Arena, slot: U32) -> O.Found:
   +sh = gnew(ar, O.OpsSTACK{}, Nil{}, O.ANone{})
   gnew(O.Found.ar(sh), O.OpsBUFFER{}, [O.Found.i(sh)], O.AParam{fx_pa(slot)})
 
-# because `UPAT_COMPILE=1` (ops.py:1588) means the COMPILED table is the live one: tag 28
-def t_claims() -> U32: U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(gr_table())))
-
 type Dag is Data:
   Dag{ar: O.Arena, a: U32, b: U32, c: U32, p: U32, q: U32, r: U32, seed: U32}
 

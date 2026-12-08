@@ -1623,7 +1623,6 @@ def sym_464(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   +p = p_const(x, sy_src0(x, u))
   sym_464.hit(p_recip2(x, u, p), p, x, u)
 
-
 def OP_BINARY_NC() -> List<&2, O.Op>:
   [O.OpsADD{}, O.OpsMUL{}, O.OpsTRUNCDIV{}, O.OpsMAX{}, O.OpsTRUNCMOD{}, O.OpsXOR{},
    O.OpsSHL{}, O.OpsSHR{}, O.OpsOR{}, O.OpsAND{}, O.OpsSUB{}, O.OpsFDIV{},
@@ -1790,7 +1789,6 @@ def sym_131.hit(hit: Bool, truthy: Bool, +p: Sw, +x: F.Folded) -> Maybe<&1, U32>
 def sym_131(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   +p = p_const(x, u)
   sym_131.hit(sym_131.pat(x, u, p), sy_val_truthy(x, Sw.a(p)), p, x)
-
 
 # symbolic.py:133  (UPat(GroupOp.Idempotent, src=(UPat.var("x"), UPat.var("x"))), lambda x: x)
 def sym_133.pat(+x: F.Folded, +u: U32) -> Bool:
@@ -4762,7 +4760,6 @@ def sym_dispatch(tag: U32, +x: F.Folded, +u: U32) -> Maybe<&1, U32>:
     case 114: sym_322(x, u)
     case _: None{}
 
-
 # `sy_lift` wraps an index answer into the `Found` the mint path carries.
 def sy_lift(m: Maybe<&1, U32>, +ar: O.Arena) -> Maybe<&1, O.Found>:
   match m:
@@ -5046,91 +5043,6 @@ def dm_nd(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
 # the `nested_div` rows -- divandmod.py:23. and they are CPYTHON-confirmed against
 def dm_nd.ans(+x: F.Folded, +u: U32) -> Maybe<&1, O.Found>:
   dm_nd.mk(x, u)
-
-
-def t_nd.isconst4.go(isconst: Bool, arg: O.Arg) -> Bool:
-  match arg:
-    case O.APy{O.CInt{i}}: Bool.and(isconst, Cmp.is_eq(H.i64_cmp(i, H.i64_of_i32(4))))
-    case _: False{}
-
-def t_nd.isconst4(+ar: O.Arena, +i: U32) -> Bool:
-  t_nd.isconst4.go(O.eq_op(O.Arena.op(ar, i), O.OpsCONST{}), O.Arena.arg(ar, i))
-
-def t_nd.isconst2.go(isconst: Bool, arg: O.Arg) -> Bool:
-  match arg:
-    case O.APy{O.CInt{i}}: Bool.and(isconst, Cmp.is_eq(H.i64_cmp(i, H.i64_of_i32(2))))
-    case _: False{}
-
-def t_nd.isconst2(+ar: O.Arena, +i: U32) -> Bool:
-  t_nd.isconst2.go(O.eq_op(O.Arena.op(ar, i), O.OpsCONST{}), O.Arena.arg(ar, i))
-
-def t_nd.shape8(+f: O.Found, +ans: O.Node, a1: U32, d0: U32, d1: U32) -> Bool:
-  +ar = O.Found.ar(f)
-  Bool.and(Bool.and(O.eq_op(O.Node.op(ans), O.OpsMOD{}),
-                    O.eq_op(O.Arena.op(ar, d0), O.OpsPARAM{})),
-           Bool.and(t_nd.isconst4(ar, d1), t_nd.isconst2(ar, a1)))
-
-def t_nd.shape7(+f: O.Found, +ans: O.Node, a1: U32, d0: U32, d1: U32) -> Bool:
-  t_nd.shape8(f, ans, a1, d0, d1)
-
-def t_nd.shape6(+f: O.Found, +ans: O.Node, a1: U32, +div: O.Node, div_srcs: List<&2, U32>) -> Bool:
-  match div_srcs:
-    case d0 <> d1 <> _:
-      t_nd.shape7(f, ans, a1, d0, d1)
-    case _: False{}
-
-def t_nd.shape5(+f: O.Found, +ans: O.Node, ans_srcs: List<&2, U32>) -> Bool:
-  match ans_srcs:
-    case a0 <> a1 <> _:
-      +div = O.Arena.node(O.Found.ar(f), a0)
-      t_nd.shape6(f, ans, a1, div, O.Node.src(div))
-    case _: False{}
-
-def t_nd.shape.go2(+f: O.Found) -> Bool:
-  match f:
-    case O.Found{ar, i}:
-      +nd = O.Arena.node(ar, i)
-      t_nd.shape5(f, nd, O.Node.src(nd))
-
-def t_nd.shape.go(m: Maybe<&1, O.Found>) -> Bool:
-  match m:
-    case Some{f}: t_nd.shape.go2(f)
-    case None{}: False{}
-
-def t_nd.some(m: Maybe<&1, O.Found>) -> Bool:
-  match m:
-    case Some{f}: True{}
-    case None{}: False{}
-
-def t_nd.graph(+k: H.I64, +c: H.I64) -> O.Found:
-  +ar0 = O.Arena.empty()
-  +fx = O.UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(20), S.weakint())
-  +ar1 = O.Found.ar(fx)
-  +ck = O.UOp.const(ar1, O.CInt{k})
-  +ar2 = O.Found.ar(ck)
-  +cc = O.UOp.const(ar2, O.CInt{c})
-  +ar3 = O.Found.ar(cc)
-  +m = O.UOp.alu(ar3, O.OpsMOD{}, [O.Found.i(fx), O.Found.i(ck)])
-  +ar4 = O.Found.ar(m)
-  O.UOp.alu(ar4, O.OpsDIV{}, [O.Found.i(m), O.Found.i(cc)])
-
-def t_nd_rewrite() -> Bool:
-  +f = t_nd.graph(H.i64_of_i32(8), H.i64_of_i32(4))
-  +x = F.folded(O.Found.ar(f))
-  +u = O.Found.i(f)
-  t_nd.shape.go(dm_nd.ans(x, u))
-
-def t_nd_neg() -> Bool:
-  +f = t_nd.graph(H.i64_neg(True{}, H.i64_of_i32(4)), H.i64_of_i32(4))
-  +x = F.folded(O.Found.ar(f))
-  +u = O.Found.i(f)
-  Bool.not(t_nd.some(dm_nd.ans(x, u)))
-
-def t_nd_nodiv() -> Bool:
-  +f = t_nd.graph(H.i64_of_i32(2), H.i64_of_i32(4))
-  +x = F.folded(O.Found.ar(f))
-  +u = O.Found.i(f)
-  Bool.not(t_nd.some(dm_nd.ans(x, u)))
 
 # `divandmod.py:103` -- THE SLOW RULE, `(UPat((Ops.DIV, Ops.MOD), dtypes.weakint,
 
@@ -5468,4 +5380,3 @@ def pm_remove_invalid(+x: F.Folded, +u: U32) -> Maybe<&1, U32>:
   rm_rewrite(rm_table(), x, u)
 
 #   :194's `x.cast(uint64)` IS the node `x` sits under, because `mixin/dtype.py:19`'s
-

@@ -1287,40 +1287,15 @@ def bl_of(b: Bool) -> U32:
 def row_s(nm: String, v: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", v]))
 
-# --- the COUNTS, which are the rows a MISSING rule or a MISSING fixture shows.
+# --- the entry count over a compiled table.
 def tlen(ts: O.PMEntrys) -> U32:
   U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(ts)))
-
-def t_va_len() -> U32: tlen(validate_table())
 
 # --- realize.py:15 `get_call_arg_uops`
 def ka_of(+l: Pl, n: U32) -> RList:
   +c = Pl.call(l, n)
   +ar = Pl.ar(l)
   get_call_kernel_args(ar, c, rz_body(ar, c), cpu_dev())
-
-def t_ka_len(+l: Pl, n: U32) -> U32:
-  RList.len(ka_of(l, n))
-
-# THE BUFFER ARM: `call.src[1+p.arg.slot].getaddr(devs)` IS A `GETADDR`.
-def t_ka_addr(+l: Pl, n: U32, i: U32) -> U32:
-  bl_of(RList.is_op(ka_of(l, n), i, O.OpsGETADDR{}))
-
-# THE ALU ARM, UNBOUND: `p.replace(arg=replace(p.arg, slot=-1))` IS A `PARAM`.
-def t_ka_param(+l: Pl, n: U32, i: U32) -> U32:
-  bl_of(RList.is_op(ka_of(l, n), i, O.OpsPARAM{}))
-
-# the alu arm, bound: `.ccast(p.dtype)` makes the CONST a `CAST`.
-def t_ka_cast(+l: Pl, n: U32, i: U32) -> U32:
-  bl_of(RList.is_op(ka_of(l, n), i, O.OpsCAST{}))
-
-def t_ka_slotless(+l: Pl, n: U32, i: U32) -> U32:
-  +r = ka_of(l, n)
-  bl_of(U32.is_eq(kp_slot(RList.ar(r), RList.at(r, i)), O.ParamArg.no_slot()))
-
-def t_ka_arglen(+l: Pl, n: U32) -> U32:
-  +c = Pl.call(l, n)
-  U32.from_nat(List.length(&2, U32, get_call_arg_uops(Pl.ar(l), c)))
 
 # --- realize.py:43 `get_call_name`: the PROGRAM arm is `ast.src[0].arg.name`, so
 

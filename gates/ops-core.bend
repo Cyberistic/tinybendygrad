@@ -37,7 +37,9 @@ import Base
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O
+import ./fixtures/ops.bend as OF
 import ./../tinybendygrad/uop/symbolic.bend as SY
+import ./fixtures/symbolic.bend as SF
 
 # A Bool row is a 1-cell value, and the gate compares it against CPython's own 1-cell value, so
 # the row is the CLAIM's verdict rather than the test's identity: two implementations of the
@@ -169,11 +171,11 @@ def valid_rows(+f: O.Found) -> IO(Unit):
 # FILE PUTS ITS COMMENTS ABOVE THE BLOCK.
 def rows() -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- row("hashcons_same_index", O.t_hashcons())
-    b : Unit <- row("zeros_differ", O.t_float_zeros_differ())
-    c : Unit <- row("nan_interns", O.t_float_nan_interns())
-    d : Unit <- row("bool_vs_int_key", O.t_dtype_key())
-    e : Unit <- row("backedge_srcs", O.t_cycle())
+    a : Unit <- row("hashcons_same_index", OF.t_hashcons())
+    b : Unit <- row("zeros_differ", OF.t_float_zeros_differ())
+    c : Unit <- row("nan_interns", OF.t_float_nan_interns())
+    d : Unit <- row("bool_vs_int_key", OF.t_dtype_key())
+    e : Unit <- row("backedge_srcs", OF.t_cycle())
     # THE TOP-LEVEL `arg` LANE -- AND IT REPLACES THE THREE `tag_*` ROWS: upstream DELETED
     # `UOp.tag` in `fb518b44e`, an ANCESTOR of the pin `f5ac54685074`, so upstream's pin cannot
     # answer a question about a slot it no longer has. THE PROPERTY IS THE SAME ONE -- `type(arg)`
@@ -183,14 +185,14 @@ def rows() -> IO(Unit):
     # a DELETED upstream concept, and `.agents/TODO.md` records the over-split as LATENT and
     # UNREACHABLE ("The port has no `rtag` def and no `TBool{…}` construction"). A ROW THAT
     # LEAVES THE GATE DOES NOT LEAVE THE TREE.
-    f : Unit <- row("arg_bool_vs_int_splits", O.t_arg_bool_vs_int_splits())
-    g : Unit <- row("arg_none_vs_int_splits", O.t_arg_none_vs_int_splits())
-    h : Unit <- row("arg_int_same_interns", O.t_arg_int_same_interns())
-    i : Unit <- row("const_bool_vs_int_splits", O.t_const_bool_vs_int_splits())
-    j : Unit <- row("pynest_bool_vs_int_interns", O.t_pynest_bool_vs_int_interns())
-    k : Unit <- row("pynest_int_distinct_interns", O.t_pynest_int_distinct_interns())
-    l : Unit <- row("pynest_none_vs_zero_interns", O.t_pynest_none_vs_zero_interns())
-    m : Unit <- row("pynest_cfloat_vs_int_interns", O.t_pynest_cfloat_vs_int_interns())
+    f : Unit <- row("arg_bool_vs_int_splits", OF.t_arg_bool_vs_int_splits())
+    g : Unit <- row("arg_none_vs_int_splits", OF.t_arg_none_vs_int_splits())
+    h : Unit <- row("arg_int_same_interns", OF.t_arg_int_same_interns())
+    i : Unit <- row("const_bool_vs_int_splits", OF.t_const_bool_vs_int_splits())
+    j : Unit <- row("pynest_bool_vs_int_interns", OF.t_pynest_bool_vs_int_interns())
+    k : Unit <- row("pynest_int_distinct_interns", OF.t_pynest_int_distinct_interns())
+    l : Unit <- row("pynest_none_vs_zero_interns", OF.t_pynest_none_vs_zero_interns())
+    m : Unit <- row("pynest_cfloat_vs_int_interns", OF.t_pynest_cfloat_vs_int_interns())
     # THE POP_CONST FIXTURES, and `pop_mul_const` is popped with `ADD` on purpose: it is the row
     # that says the op is COMPARED rather than assumed, and without it a reader that ignored the
     # op argument would pass the other three.
@@ -202,29 +204,29 @@ def rows() -> IO(Unit):
     x : Unit <- ss_rows("ss_cast_const", g_ss_cast())
     y : Unit <- ss_rows("ss_cast_param", g_ss_cast_param())
     v : Unit <- valid_rows(g_valid())
-    row("pynest_signed_zero_interns", O.t_pynest_signed_zero_interns())
-    row("ctr_bump", O.t_ctr_bump())
-    row("ctr_find", O.t_ctr_find())
-    row("ctr_inter", O.t_ctr_inter())
+    row("pynest_signed_zero_interns", OF.t_pynest_signed_zero_interns())
+    row("ctr_bump", OF.t_ctr_bump())
+    row("ctr_find", OF.t_ctr_find())
+    row("ctr_inter", OF.t_ctr_inter())
     # `UOp.gcd` -- ops.py:1073. THE GCD OF TWO UNRELATED VARIABLES IS 1, A CONST WITH NO
     # SRCS; AND THE GCD OF `x*z` WITH ITSELF IS THE SHARED FACTOR, A MUL. AND CPYTHON's OWN
     # `UOp.gcd` IS THE ORACLE.
-    row("gcd_const", O.t_gcd_const())
-    row("gcd_shared", O.t_gcd_shared())
+    row("gcd_const", OF.t_gcd_const())
+    row("gcd_shared", OF.t_gcd_shared())
     # `nested_div` -- divandmod.py:23 -- AND THE THREE ROWS ARE CPYTHON-CONFIRMED AGAINST
     # CPYTHON's OWN `fold_divmod_general`: `(floordiv (floormod x c8) c4)` IS `(mod (div x 4) 2)`,
     # AND THE TWO GUARDS HOLD (THE NEGATIVE `k` AND THE `k` THAT DOES NOT DIVIDE).
-    row("nd_rewrite", SY.t_nd_rewrite())
-    row("nd_neg", SY.t_nd_neg())
-    row("nd_nodiv", SY.t_nd_nodiv())
+    row("nd_rewrite", SF.t_nd_rewrite())
+    row("nd_neg", SF.t_nd_neg())
+    row("nd_nodiv", SF.t_nd_nodiv())
     # `UOp.divide_exact` -- ops.py:1038-1047. AND CPYTHON's OWN `UOp.divide_exact` IS THE
     # ORACLE.
-    row("de_same", O.t_de_same())
-    row("de_const_none", O.t_de_const_none())
-    row("de_mul", O.t_de_mul())
-    row("de_const_out", O.t_de_const_out())
+    row("de_same", OF.t_de_same())
+    row("de_const_none", OF.t_de_const_none())
+    row("de_mul", OF.t_de_mul())
+    row("de_const_out", OF.t_de_const_out())
     # AND THE DENOMINATOR's SIDE: `6x` DIVIDED BY A VARIABLE `y` IS **NONE**,
     # BECAUSE UPSTREAM's COUNTER SUBTRACTS THE DIVISOR's FACTORS.
-    row("de_den", O.t_de_den())
+    row("de_den", OF.t_de_den())
 
 def main() -> IO(Unit): rows()

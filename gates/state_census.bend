@@ -10,7 +10,7 @@
 # This driver asks the port for the VALUE and lets CPython supply the expected one, which is
 # the only shape in which a byte diff is a claim about the port rather than about a Bool.
 #
-# IT ALSO RE-DRIVES THE PORT'S OWN FOURTEEN. `St.t_tens()` .. `St.t_param()` are top-level
+# IT ALSO RE-DRIVES THE PORT'S OWN FOURTEEN. `SF.t_tens()` .. `SF.t_param()` are top-level
 # `IO(Unit)` defs, so they can be CALLED, and they are called here rather than left to the
 # file's `main` (which `bend` runs as the entry point and nothing else can). Nothing is lost:
 # the Booleans the file shipped are still in the lane, and now they sit next to the values
@@ -29,6 +29,7 @@ import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/tensor.bend as T
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/nn/state.bend as St
+import ./fixtures/state.bend as SF
 
 def p(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
 def pu(nm: String, n: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(n)]))
@@ -53,24 +54,24 @@ def wjoin(es: List<&2, String>) -> String:
   List.foldl(~&2, ~String, ~String, (acc: String) => (e: String) => String.concat([acc, e, ","]), es, "")
 
 # ===========================================================================
-# A. THE PORT'S OWN FOURTEEN BOOLEAN ROWS, called through the port's defs.
+# A. THE FOURTEEN BOOLEAN ROWS, called through the fixture module's defs.
 # ===========================================================================
 def port_rows() -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- St.t_tens()
-    b : Unit <- St.t_map()
-    c : Unit <- St.t_seq()
-    d : Unit <- St.t_nest()
-    e : Unit <- St.t_strip()
-    f : Unit <- St.t_attr()
-    g : Unit <- St.t_ord()
-    h : Unit <- St.t_dup()
-    i : Unit <- St.t_safe()
-    j : Unit <- St.t_safedt()
-    k : Unit <- St.t_invn()
-    l : Unit <- St.t_inv()
-    m : Unit <- St.t_seek()
-    St.t_param()
+    a : Unit <- SF.t_tens()
+    b : Unit <- SF.t_map()
+    c : Unit <- SF.t_seq()
+    d : Unit <- SF.t_nest()
+    e : Unit <- SF.t_strip()
+    f : Unit <- SF.t_attr()
+    g : Unit <- SF.t_ord()
+    h : Unit <- SF.t_dup()
+    i : Unit <- SF.t_safe()
+    j : Unit <- SF.t_safedt()
+    k : Unit <- SF.t_invn()
+    l : Unit <- SF.t_inv()
+    m : Unit <- SF.t_seek()
+    SF.t_param()
 
 # ===========================================================================
 # B. THE VALUE ROWS. Six classes, one value row each plus a COUNT row and a

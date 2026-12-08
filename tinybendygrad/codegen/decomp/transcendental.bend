@@ -1020,18 +1020,6 @@ def tx_t_apply(+op: O.Op, +ar: O.Arena, +d: U32, +dt: S.Dt) -> O.Found:
 def txp.range(+dt: S.Dt, +lo: U32, +vmax: U32, +nm: String) -> O.ParamArg:
   O.ParamArg{0, dt, Some{O.PyRange{H.i64_of_i32(lo), H.i64_of_i32(vmax)}}, Some{nm}, S.AGlobal{}, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
 
-def t_fixtures() -> O.Arena:
-  +a = O.Arena.empty()
-  +d = O.UOp.new(a, O.OpsPARAM{}, Nil{}, O.AParam{txp.range(S.single(), 0, 100, "d")}, O.TNone{})
-  +x = O.UOp.new(O.Found.ar(d), O.OpsPARAM{}, Nil{}, O.AParam{txp.range(S.single(), H.i32_neg(1), 1, "x")}, O.TNone{})
-  +c3 = tx_ci(O.Found.ar(x), 3)
-  +cm2 = tx_ci(O.Found.ar(c3), H.i32_neg(2))
-  +cm2f = tx_cf(O.Found.ar(cm2), F32.neg(2.0))
-  +c1 = tx_ci(O.Found.ar(cm2f), 1)
-  +c2 = tx_ci(O.Found.ar(c1), 2)
-  +c2f = tx_cf(O.Found.ar(c2), 2.0)
-  O.Found.ar(c2f)
-
 
 def tx_opname(+op: O.Op) -> String: String.drop(O.Ops.name(op), 4n)
 
@@ -1101,63 +1089,6 @@ def tx_win(+tag: String, +ar: O.Arena) -> String:
 
 def tx_n(+ar: O.Arena) -> U32: O.Arena.next(ar)
 
-
-def t_d() -> U32: 1
-def t_x() -> U32: 2
-def t_c3() -> U32: 3
-def t_cm2() -> U32: 4
-def t_cm2f() -> U32: 5
-def t_c1() -> U32: 6
-def t_c2() -> U32: 7
-def t_c2f() -> U32: 8
-
-def w_rintk() -> O.Arena:
-  O.Found.ar(rintk(t_fixtures(), t_d(), S.single()))
-
-def w_pow2if() -> O.Arena:
-  O.Found.ar(pow2if(t_fixtures(), t_c3(), S.single()))
-
-def w_ilogb() -> O.Arena:
-  O.Found.ar(ilogb2k(t_fixtures(), t_d(), S.single()))
-
-def w_ldexp3() -> O.Arena:
-  O.Found.ar(ldexp3k(t_fixtures(), t_d(), t_cm2f(), S.single()))
-
-def w_ldexp2() -> O.Arena:
-  O.Found.ar(ldexp2k(t_fixtures(), t_d(), t_cm2(), S.single()))
-
-def w_frexp() -> O.Arena:
-  Frexp.ar(frexp(t_fixtures(), t_d(), S.single(), S.uint32()))
-
-def w_cw() -> O.Arena:
-  Red.ar(cody_waite_reduction(t_fixtures(), t_d(), S.single()))
-
-def w_ph() -> O.Arena:
-  Red.ar(payne_hanek_reduction(t_fixtures(), t_d(), S.single(), True{}, S.single()))
-
-def w_sp() -> O.Arena:
-  O.Found.ar(sin_poly(t_fixtures(), t_d(), False{}))
-
-def w_sps() -> O.Arena:
-  O.Found.ar(sin_poly_small(t_fixtures(), t_x(), t_c1(), False{}))
-
-def w_spl() -> O.Arena:
-  O.Found.ar(sin_poly_large(t_fixtures(), t_x(), t_c2(), False{}))
-
-def w_xsinf() -> O.Arena:
-  O.Found.ar(xsin(t_fixtures(), t_d(), S.single(), False{}, True{}, 30.0))
-
-def w_xsin() -> O.Arena:
-  O.Found.ar(xsin(t_fixtures(), t_d(), S.single(), False{}, False{}, 30.0))
-
-def w_xexp2() -> O.Arena:
-  O.Found.ar(xexp2(t_fixtures(), t_d(), False{}))
-
-def w_xlog2() -> O.Arena:
-  O.Found.ar(xlog2(t_fixtures(), t_d(), False{}))
-
-def w_xpow() -> O.Arena:
-  O.Found.ar(xpow(t_fixtures(), t_d(), t_c2f(), S.single()))
 
 # `dtypes.floats` -- dtype.py:213 -- IS A TABLE in this order, and BOTH `dtype=`
 def tx_dt_nm.fnuz.f(f: Bool, base: String) -> String:
@@ -1255,7 +1186,4 @@ def tx_tab.row(+t: O.PMEntrys, +i: U32) -> String:
   String.concat([tx_opname(tx_tab.head(O.PMEntry.ops(e))), "|",
                  tx_tab.rejstr(O.PMEntry.rej(e)), "|", tx_tab.md(x, sq), "|",
                  tx_tab.nm(x)])
-
-def w_xsin7() -> O.Arena:
-  O.Found.ar(xsin(t_fixtures(), t_d(), S.single(), False{}, False{}, 7.0))
 

@@ -43,6 +43,7 @@ import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/uop/ops.bend as O
 import ./../tinybendygrad/mixin/gradient.bend as G
+import ./fixtures/gradient.bend as GF
 
 def srow(nm: String, v: String) -> IO(Unit):
   IO.print(String.concat([nm, "=", v]))
@@ -274,7 +275,7 @@ def sig_walk_grad_r() -> String: G.dag_grad_r(G.walk_dag())
 
 def main() -> IO(Unit):
   do IO<Unit>:
-    z0 : Unit <- srow("claims", U32.show(G.t_claims()))
+    z0 : Unit <- srow("claims", U32.show(GF.t_claims()))
     a : Unit <- srow("gr_0", sig_gr_0())
     b : Unit <- srow("gr_0_r", sig_gr_0_r())
     c : Unit <- srow("gr_1", sig_gr_1())

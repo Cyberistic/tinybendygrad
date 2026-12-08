@@ -43,7 +43,6 @@ def sd_rev(cs: List<&2, Char>) -> List<&2, Char>:
 def sd_strip(s: String) -> String:
   String.from_list(sd_rev(sd_lstrip(sd_rev(sd_lstrip(String.to_list(s))))))
 
-
 type Kv is Data:
   Kv{k: String, o: Obj}
 
@@ -264,7 +263,6 @@ def sd_spellings(es: List<&2, Sd>) -> String:
 def sd_strip_keys(o: Obj) -> String:
   sd_keys(sd_collapsed.pf(o, sd_strip("")))
 
-
 def sd_t1() -> T.Tensor:
   T.tn_const(O.Arena.empty(), O.CInt{H.i64_of_i32(1)})
 
@@ -274,42 +272,6 @@ def sd_t2() -> T.Tensor:
 def sd_t3() -> T.Tensor:
   T.tn_const(O.Arena.empty(), O.CInt{H.i64_of_i32(3)})
 
-def t_tens() -> IO(Unit):
-  sd_row("sd_tens", String.eq(sd_keys(sd_collapsed(OTens{sd_t1()})), ","))
-
-# `{'w': t}` -- a dict. CPython: `['w']`.
-def t_map() -> IO(Unit):
-  sd_row("sd_map", String.eq(sd_keys(sd_collapsed(OMap{[Kv{"w", OTens{sd_t1()}}]})), "w,"))
-
-def t_seq() -> IO(Unit):
-  sd_row("sd_seq", String.eq(sd_keys(sd_collapsed(OSeq{[OTens{sd_t1()}, OTens{sd_t2()}]})), "0,1,"))
-
-def t_nest() -> IO(Unit):
-  bn : Obj = OMap{[Kv{"weight", OTens{sd_t1()}}, Kv{"bias", OTens{sd_t2()}},
-    Kv{"num_batches_tracked", OTens{sd_t3()}}, Kv{"running_mean", OTens{sd_t1()}},
-    Kv{"running_var", OTens{sd_t2()}}]}
-  tail : Obj = OMap{[Kv{"weight", OTens{sd_t3()}}]}
-  layers : Obj = OSeq{[bn, OOther{sd_t2()}, tail]}
-  nested : Obj = OMap{[Kv{"layers", layers}]}
-  sd_row("sd_nest", String.eq(sd_keys(sd_collapsed(nested)),
-    "layers.0.weight,layers.0.bias,layers.0.num_batches_tracked,layers.0.running_mean," ++
-    "layers.0.running_var,layers.2.weight,"))
-
-def t_strip() -> IO(Unit):
-  sd_row("sd_strip", Bool.and(
-    Bool.and(String.eq(sd_strip(""), ""), String.eq(sd_strip("."), "")),
-    Bool.and(Bool.and(String.eq(sd_strip(".."), ""), String.eq(sd_strip(".a."), "a")),
-      Bool.and(String.eq(sd_strip("a..b.."), "a..b"), String.eq(sd_strip("a"), "a")))))
-
-def t_attr() -> IO(Unit):
-  sd_row("sd_attr", Bool.and(
-    String.eq(sd_keys(sd_collapsed(OMap{[Kv{"a", OTens{sd_t1()}}, Kv{"b", OTens{sd_t2()}}]})), "a,b,"),
-    String.eq(sd_keys(sd_collapsed(OMap{[Kv{"q", OTens{sd_t1()}}]})), "q,")))
-
-def t_ord() -> IO(Unit):
-  sd_row("sd_ord", String.eq(
-    sd_keys(sd_collapsed(OMap{[Kv{"z", OTens{sd_t1()}}, Kv{"a", OTens{sd_t2()}}]})), "z,a,"))
-
 def sd_t9() -> T.Tensor:
   T.tn_const(O.Arena.empty(), O.CInt{H.i64_of_i32(9)})
 
@@ -317,18 +279,6 @@ def sd_first_val(es: List<&2, Ent>) -> U32:
   match es:
     case Nil{}: 0
     case e <> _t: sd_cval(Ent.t(e))
-
-def t_dup() -> IO(Unit):
-  +collapsed : List<&2, Ent> = sd_collapsed(OMap{[Kv{"a.b", OTens{sd_t1()}},
-    Kv{"a", OMap{[Kv{"b", OTens{sd_t9()}}]}}]})
-  sd_row("sd_dup", Bool.and(
-    Bool.and(U32.is_eq(U32.from_nat(List.length(&2, Ent, collapsed)), 1),
-      String.eq(sd_keys(collapsed), "a.b,")),
-    U32.is_eq(sd_first_val(collapsed), 9)))
-
-def t_safe() -> IO(Unit):
-  sd_row("sd_safe", String.eq(sd_spellings(safe_dtypes()),
-    "BOOL,I8,U8,I16,U16,I32,U32,I64,U64,F8_E4M3,F8_E5M2,F16,BF16,F32,F64,"))
 
 def sd_all_get.go(es: List<&2, Sd>) -> Bool:
   match es:
@@ -351,12 +301,6 @@ def sd_distinct.go(es: List<&2, Sd>, +seen: List<&2, Sd>) -> Bool:
 def sd_distinct(es: List<&2, Sd>) -> Bool:
   sd_distinct.go(es, Nil{})
 
-def t_safedt() -> IO(Unit):
-  sd_row("sd_safedt", Bool.and(sd_all_get(safe_dtypes()), sd_distinct(safe_dtypes())))
-
-def t_invn() -> IO(Unit):
-  sd_row("sd_invn", U32.is_eq(U32.from_nat(List.length(&2, Sd, safe_dtypes())), 15))
-
 def sd_rt.hit(m: Maybe<&1, String>, k: String) -> Bool:
   match m:
     case Some{got}: String.eq(got, k)
@@ -369,26 +313,3 @@ def sd_inv_all(es: List<&2, Sd>) -> Bool:
   match es:
     case Nil{}: True{}
     case +e <> t: Bool.and(sd_rt(Sd.d(e), Sd.k(e)), sd_inv_all(t))
-
-def t_inv() -> IO(Unit):
-  sd_row("sd_inv", sd_inv_all(safe_dtypes()))
-
-def t_seek() -> IO(Unit):
-  sd_row("sd_seek", Bool.and(
-    Bool.and(String.eq(sd_seek_v(1, 0, 0, 0), "0:0"), String.eq(sd_seek_v(1, 0, 1, 0), "0:1")),
-    Bool.and(Bool.and(String.eq(sd_seek_v(1, 0, 4294967295, 0), "0:0"),
-      String.eq(sd_seek_v(1, 0, 1, 1), "0:1")),
-      Bool.and(Bool.and(String.eq(sd_seek_v(1, 0, 0, 2), "0:1"),
-        String.eq(sd_seek_v(1, 0, 9, 0), "0:1")),
-        String.eq(sd_seek_v(1, 0, 4294967291, 0), "0:0")))))
-
-# `len(get_parameters(model))` -- state.py:126 -- which is the count of LEAVES and
-def t_param() -> IO(Unit):
-  bn : Obj = OMap{[Kv{"weight", OTens{sd_t1()}}, Kv{"bias", OTens{sd_t2()}},
-    Kv{"num_batches_tracked", OTens{sd_t3()}}, Kv{"running_mean", OTens{sd_t1()}},
-    Kv{"running_var", OTens{sd_t2()}}]}
-  tail : Obj = OMap{[Kv{"weight", OTens{sd_t3()}}, Kv{"bias", OTens{sd_t1()}}]}
-  layers : Obj = OSeq{[bn, OOther{sd_t2()}, tail]}
-  sd_row("sd_param", U32.is_eq(
-    U32.from_nat(List.length(&2, T.Tensor, get_parameters(OMap{[Kv{"layers", layers}]}))), 7))
-

@@ -1,10 +1,11 @@
 import Base
 import ./../tinybendygrad/mixin/elementwise.bend as E
+import ./fixtures/elementwise.bend as EF
 
-# The GATE DRIVER for `log`, `log10` and `exp`. It calls elementwise's OWN row functions,
-# so the gate measures what `main` runs rather than a second implementation of it.
+# The GATE DRIVER for `log`, `log10` and `exp`. It calls the rows moved to
+# `gates/fixtures/elementwise.bend`, which read the port's own `ew_log`/`ew_log10`/`ew_exp`.
 def main() -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- E.t_log()
-    b : Unit <- E.t_log10()
-    E.t_exp()
+    a : Unit <- EF.t_log()
+    b : Unit <- EF.t_log10()
+    EF.t_exp()

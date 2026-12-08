@@ -370,7 +370,6 @@ def GroupOp.elementwise(op: Op) -> Bool:
     case OpsBITCAST{}: True{}
     case _: GroupOp.alu(op)
 
-
 # AxisType -- tinygrad/uop/ops.py:17
 
 type AxisType is Data:
@@ -464,7 +463,6 @@ def range_start_str(op: Op) -> String:
     case OpsCALL{}: "1"
     case OpsLINEAR{}: "0"
     case _: "!KeyError"
-
 
 type Const is Data:
   CBool{b: Bool}
@@ -821,7 +819,6 @@ def Arena.src_without_body.node(nd: Node) -> List<&2, U32>:
 
 def Arena.src_without_body(ar: Arena, i: U32) -> List<&2, U32>:
   Arena.src_without_body.node(Arena.node(ar, i))
-
 
 def SInt.i(x: Sint) -> H.I64:
   match x:
@@ -1245,7 +1242,6 @@ def eq_dt(x: S.Dt, y: S.Dt) -> Bool:
       Bool.and(U32.is_eq(pr, p2), Bool.and(U32.is_eq(bits, b2),
         Bool.and(eq_cls(cls, c2),
           eq_dt_name(Bool.or(U32.is_eq(pr, 10), U32.is_eq(pr, 11)), nm, n2))))
-
 
 def eq_axis(x: AxisType, y: AxisType) -> Bool:
   U32.is_eq(AxisType.value(x), AxisType.value(y))
@@ -1716,7 +1712,6 @@ def intern.find(+ns: List<&2, Node>, +k: U32, +want: Node, n: U32) -> Maybe<&2, 
   +ov = Node.ov(want)
   intern.find.go(ns, False{}, k, want, ov, n)
 
-
 def Arena.put.go(+cs: List<&2, List<&2, Node>>, +node: Node, n: U32) -> List<&2, List<&2, Node>>:
   match cs:
     case Nil{}:
@@ -1737,16 +1732,13 @@ def Arena.put(+ar: Arena, +node: Node) -> Arena:
 def intern.put(+ar: Arena, +want: Node) -> Arena:
   Arena.put(ar, want)
 
-
 def intern.get(ar: Arena, hit: Maybe<&2, U32>) -> Maybe<&2, U32>:
   hit
-
 
 def UOp.make.intern.put(+ar: Arena, hit: Maybe<&2, U32>, +want: Node) -> Arena:
   match hit:
     case Some{i}: ar
     case None{}: Arena.put(ar, want)
-
 
 def UOp.make.intern(+ar: Arena, +want: Node) -> Arena:
   UOp.make.intern.put(ar, intern.find(Arena.rev(ar), 0, want, Arena.n(ar)), want)
@@ -1773,7 +1765,6 @@ def UOp.of.shp(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag, +
 def UOp.of(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag) -> U32:
   UOp.of.shp(ar, op, src, arg, tag, 0)
 
-
 def eq_op_list(xs: List<&2, Op>, ys: List<&2, Op>) -> Bool:
   match xs:
     case Nil{}:
@@ -1795,7 +1786,6 @@ def eq_dt_list(xs: List<&2, S.Dt>, ys: List<&2, S.Dt>) -> Bool:
       match ys:
         case Nil{}: False{}
         case y <> u: Bool.and(eq_dt(x, y), eq_dt_list(t, u))
-
 
 def eq_opt_op(x: Maybe<&2, List<&2, Op>>, y: Maybe<&2, List<&2, Op>>) -> Bool:
   match x:
@@ -1877,7 +1867,6 @@ def eq_upat(x: UPat, y: UPat) -> Bool:
       Bool.and(eq_bool(l1, l2),
                 U32.is_eq(r1, r2)))))))))
 
-
 def pintern.find.pick(hit: Bool, k: U32, +nxt: Maybe<&2, U32>) -> Maybe<&2, U32>:
   match hit:
     case True{}: Some{k}
@@ -1929,7 +1918,6 @@ def UOp.new.of(+ar: Arena, +made: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg
 
 def UOp.new(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag) -> Found:
   UOp.new.of(ar, UOp.make(ar, op, src, arg, tag), op, src, arg, tag)
-
 
 type Merge is Data:
   Merge{ar: Arena, map: List<&2, U32>}
@@ -2226,21 +2214,17 @@ type Topo is Data:
 def Topo.empty() -> Topo:
   Topo{Nil{}, Nil{}, True{}}
 
-
 def Topo.cache_add(n: U32, t: Topo) -> Topo:
   match t:
     case Topo{cache, stack, calls}: Topo{n <> cache, stack, calls}
-
 
 def Arena.push_srcs.go(srcs: List<&2, U32>, st: List<&2, Frame>) -> List<&2, Frame>:
   match srcs:
     case Nil{}: st
     case s <> t: Arena.push_srcs.go(t, Frame{s, False{}} <> st)
 
-
 def Arena.push_srcs(+srcs: List<&2, U32>, st: List<&2, Frame>) -> List<&2, Frame>:
   Arena.push_srcs.go(List.reverse(&2, U32, srcs), st)
-
 
 def Topo.srcs_of(ar: Arena, +n: U32, calls: Bool) -> List<&2, U32>:
   match calls:
@@ -2255,12 +2239,10 @@ def Topo.push(ar: Arena, +n: U32, +t: Topo) -> Topo:
   match t:
     case Topo{cache, stack, calls}: Topo{cache, Arena.push_srcs(Topo.push.srcs(ar, n, t), Frame{n, True{}} <> stack), calls}
 
-
 def Topo.step.hit(ar: Arena, +n: U32, rest: List<&2, Frame>, seen: Bool, +cache: List<&2, U32>, calls: Bool) -> Topo:
   match seen:
     case True{}: Topo{cache, rest, calls}
     case False{}: Topo.push(ar, n, Topo{cache, rest, calls})
-
 
 def Topo.step.fresh(ar: Arena, +n: U32, rest: List<&2, Frame>, +cache: List<&2, U32>, calls: Bool) -> Topo:
   Topo.step.hit(ar, n, rest, List.contains(U32, U32.is_eq, cache, n), cache, calls)
@@ -2282,7 +2264,6 @@ def Topo.cache_of(t: Topo) -> List<&2, U32>:
   match t:
     case Topo{cache, stack, calls}: cache
 
-
 def Arena.edges.f(e: U32, nd: Node) -> U32:
   U32.add(e, U32.from_nat(List.length(&2, U32, Node.src(nd))))
 
@@ -2302,10 +2283,8 @@ def toposort(fuel: Nat, +ar: Arena, t: Topo) -> List<&2, U32>:
     case 0n: List.reverse(&2, U32, Topo.cache_of(t))
     case 1n+p: toposort(p, ar, Topo.step(ar, t))
 
-
 def UOp.toposort(fuel: Nat, +ar: Arena, self: U32) -> List<&2, U32>:
   toposort(fuel, ar, Topo.push(ar, self, Topo.empty()))
-
 
 def UOp.topovisit(fuel: Nat, +ar: Arena, self: U32) -> List<&2, U32>:
   UOp.toposort(fuel, ar, self)
@@ -2447,7 +2426,6 @@ def dt_head.of(md: Maybe<&2, List<&2, S.Dt>>) -> S.Dt:
 
 def UPat.dtype(u: UPat) -> S.Dt:
   dt_head.of(UPat.match_dtype(u))
-
 
 def prepend(self: U32, src: List<&2, U32>) -> List<&2, U32>:
   List.append(&2, U32, [self], src)
@@ -2815,7 +2793,6 @@ def pm_scan(+ts: PMEntrys, +ar: Arena, +self: U32, todo: List<&2, PMEntry>, acc:
 
 def pm_rewrite(+ts: PMEntrys, ar: Arena, self: U32) -> Verdict:
   pm_scan(ts, ar, self, PMEntrys.es(ts), VSkip{})
-
 
 type Aa is Data:
   Aa{b: U32, v: U32}
@@ -3217,7 +3194,6 @@ def split_uop.step(nd: Nd, work: List<&2, U32>, out: List<&2, U32>) -> Wk:
         case True{}: Wk{List.append(&2, U32, srcs, work), out}
         case False{}: Wk{work, List.append(&2, U32, out, [i])}
 
-
 def UOp.split_uop.pop(fuel: Nat, +ar: Arena, +sep: Op, w: Wk) -> Wk:
   match fuel:
     case 0n: w
@@ -3258,7 +3234,6 @@ def gate_kernel_sink.of(op: Op, +arg: Arg) -> Bool:
 def gate_kernel_sink(+ar: Arena, +x: U32) -> Bool:
   gate_kernel_sink.of(Arena.op(ar, x), Arena.arg(ar, x))
 
-
 # TODO(p3) ops.py:1212  def call
 
 def g_const() -> Found:
@@ -3283,87 +3258,11 @@ def g_chain() -> Found:
   +a0 = UOp.alu(Found.ar(r0), OpsADD{}, [Found.i(r0), Found.i(c0)])
   UOp.range_end(Found.ar(a0), Found.i(a0), [0], AXIS_GLOBAL{})
 
-def t_hashcons() -> Bool:
-  +f = g_const()
-  +again = UOp.const(Found.ar(f), CInt{H.i64_of_i32(3)})
-  Bool.and(U32.is_eq(Found.i(f), Found.i(again)),
-    U32.is_eq(Arena.next(Found.ar(again)), U32.add(Found.i(f), 1)))
-
-def t_dtype_key() -> Bool:
-  +f = g_const()
-  +b = UOp.const(Found.ar(f), CBool{True{}})
-  Bool.not(U32.is_eq(Found.i(f), Found.i(b)))
-
-def t_float_zeros_differ() -> Bool:
-  +f = UOp.const(Arena.empty(), CFloat{0.0})
-  +g = UOp.const(Found.ar(f), CFloat{F32.neg(0.0)})
-  Bool.not(U32.is_eq(Found.i(f), Found.i(g)))
-
-def t_float_nan_interns() -> Bool:
-  +nan: F32 = F32.div(0.0, 0.0)
-  +f = UOp.const(Arena.empty(), CFloat{nan})
-  +g = UOp.const(Found.ar(f), CFloat{nan})
-  U32.is_eq(Found.i(f), Found.i(g))
-
-def t_cycle() -> Bool:
-  +f = g_cycle()
-  +ar = Found.ar(f)
-  +sp = g_special()
-  +s = Found.i(sp)
-  +be = Found.i(f)
-  Bool.and(Bool.and(Bool.and(U32.is_eq(Arena.src0(ar, be), s), U32.is_eq(Arena.src(ar, be, 1), Found.i(g_rng()))),
-    eq_op(Arena.op(ar, s), OpsSPECIAL{})), eq_op(Arena.op(ar, Arena.src(ar, be, 1)), OpsRANGE{}))
-
 # ops.py:621 `UOp.after` builds `src=(self,)+src`, so SELF IS src[0]. This row exists
-def t_after_puts_self_first() -> Bool:
-  +c = UOp.const(Arena.empty(), CInt{H.i64_of_i32(0)})
-  +e = UOp.range_end(Found.ar(c), Found.i(c), [0], AXIS_GLOBAL{})
-  +a = UOp.after(Found.ar(e), Found.i(e), [Found.i(c)])
-  +ar = Found.ar(a)
-  Bool.and(op_is(ar, Found.i(a), OpsAFTER{}),
-  Bool.and(op_is(ar, Arena.src(ar, Found.i(a), 0), OpsRANGE{}),
-           op_is(ar, Arena.src(ar, Found.i(a), 1), OpsCONST{})))
-
 # the same for `UOp.end` (ops.py:619): self first, supplied node second.
-def t_end_puts_self_first() -> Bool:
-  +c = UOp.const(Arena.empty(), CInt{H.i64_of_i32(0)})
-  +e = UOp.range_end(Found.ar(c), Found.i(c), [0], AXIS_GLOBAL{})
-  +e2 = UOp.end(Found.ar(e), Found.i(e), [Found.i(c)])
-  +ar = Found.ar(e2)
-  Bool.and(op_is(ar, Found.i(e2), OpsEND{}),
-  Bool.and(op_is(ar, Arena.src(ar, Found.i(e2), 0), OpsRANGE{}),
-           op_is(ar, Arena.src(ar, Found.i(e2), 1), OpsCONST{})))
-
-def t_toposort() -> Bool:
-  +f = g_chain()
-  +ar = Found.ar(f)
-  o = UOp.toposort(Arena.budget(ar), ar, Found.i(f))
-  Nat.is_eq(List.length(&2, U32, o), 4n)
-
-def t_cycle_terminates() -> Bool:
-  +f = g_cycle()
-  +o = UOp.toposort(64n, Found.ar(f), Found.i(f))
-  Bool.and(Bool.not(Nat.is_eq(List.length(&2, U32, o), 0n)), Nat.is_le(List.length(&2, U32, o), 8n))
-
 def key_same(p: Node, q: Node) -> Bool: eq_node(p, q)
 
-def t_key_eq() -> Bool:
-  Bool.and(Bool.and(key_same(Node{OpsADD{}, [1, 2], ANone{}, TNone{}, 0, Ops.value(OpsADD{})}, Node{OpsADD{}, [1, 2], ANone{}, TNone{}, 0, Ops.value(OpsADD{})}),
-    Bool.not(key_same(Node{OpsADD{}, [1, 2], ANone{}, TNone{}, 0, Ops.value(OpsADD{})}, Node{OpsADD{}, [1, 3], ANone{}, TNone{}, 0, Ops.value(OpsADD{})}))),
-    Bool.not(key_same(Node{OpsADD{}, [1, 2], ANone{}, TNone{}, 0, Ops.value(OpsADD{})}, Node{OpsADD{}, [1, 2], ANone{}, TStr{"t"}, 0, Ops.value(OpsADD{})})))
-
 # dtype.py:59-62 is the oracle and it is an IDENTITY: `DType` is
-def t_eq_dt() -> Bool:
-  Bool.and(Bool.and(eq_dt(S.void(), S.void()), eq_dt(S.weakint(), S.weakint())),
-    Bool.and(Bool.and(eq_dt(S.boolean(), S.boolean()), eq_dt(S.uint32(), S.uint32())),
-    Bool.and(Bool.and(eq_dt(S.int32(), S.int32()), eq_dt(S.half(), S.half())),
-    Bool.and(eq_dt(S.single(), S.single()), eq_dt(S.weakfloat(), S.weakfloat())))))
-
-def t_eq_dt_disjoint() -> Bool:
-  Bool.and(Bool.and(Bool.not(eq_dt(S.weakfloat(), S.half())), Bool.not(eq_dt(S.half(), S.weakfloat()))),
-    Bool.and(Bool.and(Bool.not(eq_dt(S.weakfloat(), S.weakint())), Bool.not(eq_dt(S.weakint(), S.weakfloat()))),
-    Bool.and(Bool.not(eq_dt(S.half(), S.bfloat16())), Bool.not(eq_dt(S.void(), S.weakfloat())))))
-
 def g_cast_twice(+dt: S.Dt) -> U32:
   +c = UOp.const(Arena.empty(), CInt{H.i64_of_i32(0)})
   +ar = Found.ar(c)
@@ -3371,14 +3270,7 @@ def g_cast_twice(+dt: S.Dt) -> U32:
   +b = UOp.new(Found.ar(a), OpsCAST{}, [Found.i(c)], ADt{dt}, TNone{})
   Arena.next(Found.ar(b))
 
-def t_weakfloat_interns() -> Bool:
-  Bool.and(U32.is_eq(g_cast_twice(S.weakfloat()), 3), U32.is_eq(g_cast_twice(S.half()), 3))
-
 # dtype.py:51-54's `AddrSpace` is an `IntEnum` with four members and no
-def t_eq_addr() -> Bool:
-  Bool.and(Bool.and(Bool.and(Bool.and(eq_addr(S.AGlobal{}, S.AGlobal{}), Bool.not(eq_addr(S.AGlobal{}, S.ALocal{}))), Bool.and(Bool.not(eq_addr(S.AGlobal{}, S.AReg{})), Bool.not(eq_addr(S.AGlobal{}, S.Aalu{})))), Bool.and(Bool.and(Bool.not(eq_addr(S.ALocal{}, S.AGlobal{})), eq_addr(S.ALocal{}, S.ALocal{})), Bool.and(Bool.not(eq_addr(S.ALocal{}, S.AReg{})), Bool.not(eq_addr(S.ALocal{}, S.Aalu{}))))),
-    Bool.and(Bool.and(Bool.and(Bool.not(eq_addr(S.AReg{}, S.AGlobal{})), Bool.not(eq_addr(S.AReg{}, S.ALocal{}))), Bool.and(eq_addr(S.AReg{}, S.AReg{}), Bool.not(eq_addr(S.AReg{}, S.Aalu{})))), Bool.and(Bool.and(Bool.not(eq_addr(S.Aalu{}, S.AGlobal{})), Bool.not(eq_addr(S.Aalu{}, S.ALocal{}))), Bool.and(Bool.not(eq_addr(S.Aalu{}, S.AReg{})), eq_addr(S.Aalu{}, S.Aalu{})))))
-
 # `ParamArg.addrspace` is the seventh field and is a BARE `S.Addr` (ops.py:23-36
 def g_param_addr(slot: U32, as: S.Addr) -> ParamArg:
   ParamArg{slot, S.uint32(), None{}, None{}, as, None{}, False{}, None{}, None{}, False{}, None{}, None{}}
@@ -3390,39 +3282,12 @@ def g_param_twice(+p1: ParamArg, +p2: ParamArg) -> U32:
   +b = UOp.new(Found.ar(a), OpsPARAM{}, [Found.i(c)], AParam{p2}, TNone{})
   Arena.next(Found.ar(b))
 
-def t_addr_interns() -> Bool:
-  Bool.and(U32.is_eq(g_param_twice(g_param_addr(0, S.Aalu{}), g_param_addr(0, S.Aalu{})), 3),
-    U32.is_eq(g_param_twice(g_param_addr(0, S.Aalu{}), g_param_addr(0, S.AReg{})), 4))
-
-def t_ops_name() -> Bool:
-  Bool.and(Bool.and(String.eq(Ops.name(OpsSPECIAL{}), "Ops.SPECIAL"), String.eq(Ops.name(OpsADD{}), "Ops.ADD")),
-    Bool.and(Bool.and(String.eq(Ops.name(OpsREDUCE{}), "Ops.REDUCE"), String.eq(Ops.name(OpsPYLITERAL{}), "Ops.PYLITERAL")),
-      Bool.and(String.eq(Ops.name.of(OpsADD{}), "ADD"), String.eq(Ops.name.of(OpsNATIVE{}), "NATIVE"))))
-
 def pat_base.of(f: PatFound) -> Pat:
   PatFound.pat(f)
 
 def pat_base() -> Pat:
   pat_base.of(UPat.var(Pat{[]}, Some{"x"}, None{}))
 
-def t_var_interns.y(+x1: PatFound, +x2: PatFound, y1: PatFound) -> Bool:
-  Bool.and(U32.is_eq(PatFound.i(x1), PatFound.i(x2)),
-           Bool.not(U32.is_eq(PatFound.i(x2), PatFound.i(y1))))
-
-def t_var_interns.go(+x1: PatFound, +x2: PatFound) -> Bool:
-  t_var_interns.y(x1, x2, UPat.var(PatFound.pat(x2), Some{"y"}, None{}))
-
-def t_var_interns.of(+x1: PatFound) -> Bool:
-  t_var_interns.go(x1, UPat.var(PatFound.pat(x1), Some{"x"}, None{}))
-
-def t_var_interns() -> Bool:
-  t_var_interns.of(UPat.var(Pat{[]}, Some{"x"}, None{}))
-
-def t_broadcast_repeats.of(alts: List<&2, UpAlt>) -> Bool:
-  match alts:
-    case Nil{}: False{}
-    case UpRepeat{x} <> _: U32.is_eq(x, 0)
-    case UpFixed{_} <> _: False{}
 def pat_nth.of(hit: Maybe<&2, UPat>) -> UPat:
   match hit:
     case Some{u}: u
@@ -3431,44 +3296,15 @@ def pat_nth.of(hit: Maybe<&2, UPat>) -> UPat:
 def pat_nth(+f: PatFound, n: U32) -> UPat:
   pat_nth.of(List.get(&2, UPat, Pat.upats(PatFound.pat(f)), U32.to_nat(n)))
 
-def t_broadcast_repeats.go(+f: PatFound) -> Bool:
-  t_broadcast_repeats.of(UPat.src(pat_nth(f, PatFound.i(f))))
-
-def t_broadcast_repeats() -> Bool:
-  t_broadcast_repeats.go(UPat.broadcast(pat_base(), 0))
-
-def t_required_len.of(rep: UPat, tup: UPat) -> Bool:
-  Bool.and(U32.is_eq(UPat.required_len(rep), 0), U32.is_eq(UPat.required_len(tup), 1))
-
-def t_required_len() -> Bool:
-  t_required_len.of(pat_nth(UPat.broadcast(pat_base(), 0), 1),
-                    pat_nth(UPat.f(pat_base(), 0, OpsADD{}), 1))
-
 def n_alts_of(alts: List<&2, UpAlt>) -> U32:
   match alts:
     case Nil{}: 0
     case _ <> t: U32.add(1, n_alts_of(t))
-def t_alu_permutes.n(+f: PatFound, want: U32) -> Bool:
-  U32.is_eq(n_alts_of(UPat.src(pat_nth(f, PatFound.i(f)))), want)
-
-def t_alu_permutes.of(+comm: PatFound, +plain: PatFound) -> Bool:
-  Bool.and(t_alu_permutes.n(comm, 2), t_alu_permutes.n(plain, 1))
-
-def t_alu_permutes() -> Bool:
-  t_alu_permutes.of(UPat.alu(pat_base(), 0, OpsADD{}, 1),
-                    UPat.alu(pat_base(), 0, OpsCAST{}, 1))
-
-def t_early_reject.of(ers: List<&2, Op>) -> Bool:
-  U32.is_eq(U32.from_nat(List.length(&2, Op, ers)), 1)
-
 def pat_base_op.of(f: PatFound) -> Pat:
   PatFound.pat(f)
 
 def pat_base_op() -> Pat:
   pat_base_op.of(UPat.cvar(Pat{[]}, Some{"c"}, None{}, None{}))
-
-def t_early_reject() -> Bool:
-  t_early_reject.of(UPat.early_reject(pat_nth(UPat.f(pat_base_op(), 0, OpsADD{}), 1)))
 
 # matters, because spec.py:201's reject set is four ops and the broken version
 def g_ler.put(+leaf: Arena, four: Arena) -> Found:
@@ -3478,15 +3314,6 @@ def g_ler() -> Found:
   g_ler.put(UOp.make(Arena.empty(), OpsCONST{}, Nil{}, ANone{}, TNone{}),
             UOp.make(UOp.make(Arena.empty(), OpsCONST{}, Nil{}, ANone{}, TNone{}),
               OpsADD{}, [0, 0, 0, 0], ANone{}, TNone{}))
-def t_ler_len.go(have: List<&2, Op>, want: U32) -> Bool:
-  U32.is_eq(U32.from_nat(List.length(&2, Op, have)), want)
-
-def t_ler_len.of(+f: Found) -> Bool:
-  t_ler_len.go(pm_ler(Found.ar(f), Found.i(f)), Arena.nsrc(Found.ar(f), Found.i(f)))
-
-def t_ler_len() -> Bool:
-  t_ler_len.of(g_ler())
-
 def Rng.srcops.go(+ar: Arena, xs: List<&2, U32>, +acc: String, +first: Bool) -> String:
   match xs:
     case Nil{}: acc
@@ -3519,12 +3346,6 @@ def dt_name(d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, nm}: nm
 
-# blob -- the intern key's bytes half. ops.py:201, spec.py:96, ops.py:365.
-def t_const_bool_vs_int_splits() -> Bool:
-  +u = UOp.new(Arena.empty(), OpsCONST{}, Nil{}, APy{CBool{True{}}}, TNone{})
-  +v = UOp.new(Found.ar(u), OpsCONST{}, Nil{}, APy{CInt{H.i64_of_i32(1)}}, TNone{})
-  Bool.not(U32.is_eq(Found.i(u), Found.i(v)))
-
 # `ParamArg.val` is a `PyConst` NESTED inside `arg` (ops.py:42, `PyConst = float|int|bool`
 def pa_with(v: Maybe<&2, Const>) -> Arg:
   AParam{ParamArg{0, S.int32(), None{}, None{}, S.AGlobal{}, None{}, False{}, None{},
@@ -3534,20 +3355,6 @@ def pynest_same(v1: Maybe<&2, Const>, v2: Maybe<&2, Const>) -> Bool:
   +u = UOp.new(Arena.empty(), OpsPARAM{}, Nil{}, pa_with(v1), TNone{})
   +v = UOp.new(Found.ar(u), OpsPARAM{}, Nil{}, pa_with(v2), TNone{})
   U32.is_eq(Found.i(u), Found.i(v))
-
-def t_pynest_bool_vs_int_interns() -> Bool: pynest_same(Some{CBool{True{}}}, Some{CInt{H.i64_of_i32(1)}})
-
-def t_pynest_int_distinct_interns() -> Bool: pynest_same(Some{CInt{H.i64_of_i32(1)}}, Some{CInt{H.i64_of_i32(2)}})
-
-def t_pynest_none_vs_zero_interns() -> Bool: pynest_same(None{}, Some{CInt{H.i64_of_i32(0)}})
-
-# `ConstFloat.__hash__` is `hash(self.bits)` (dtype.py:21) and
-def t_pynest_cfloat_vs_int_interns() -> Bool:
-  pynest_same(Some{CFloat{1.0}}, Some{CInt{H.i64_of_i32(1)}})
-
-def t_pynest_signed_zero_interns() -> Bool:
-  pynest_same(Some{CFloat{F32.neg(0.0)}}, Some{CFloat{0.0}})
-
 
 def ax_names_str.go(xs: List<&2, AxisType>) -> List<&2, String>:
   match xs:
@@ -3916,24 +3723,6 @@ def ctr_inter(+ls: List<&2, List<&2, Ctr>>) -> List<&2, Ctr>:
     case Nil{}: Nil{}
     case first <> t: ctr_inter.go(first, ls, Nil{})
 
-#                  DISTINCT KEYS INSTEAD OF OCCURRENCES, which is the difference between a
-def t_ctr_bump() -> Bool:
-  +c = ctr_of([1, 2, 3, 2])
-  Bool.and(U32.is_eq(ctr_find(c, 1), 1),
-    Bool.and(U32.is_eq(ctr_find(c, 2), 2),
-      U32.is_eq(ctr_find(c, 3), 1)))
-
-def t_ctr_find() -> Bool:
-  +c = ctr_of([7, 7, 9])
-  Bool.and(U32.is_eq(ctr_find(c, 7), 2),
-    Bool.and(U32.is_eq(ctr_find(c, 9), 1),
-      U32.is_eq(ctr_find(c, 4), 0)))
-
-def t_ctr_inter() -> Bool:
-  +i = ctr_inter([ctr_of([1, 1, 2]), ctr_of([1, 2, 2])])
-  Bool.and(U32.is_eq(ctr_find(i, 1), 1),
-    Bool.and(U32.is_eq(ctr_find(i, 2), 1),
-      U32.is_eq(ctr_find(i, 3), 0)))
 # `UOp.divides` -- ops.py:1069, "self / v as the same shape, or None when it is not exact".
 type Dv is Data:
   Dv{ok: Bool, f: Found, i: U32}
@@ -4719,102 +4508,8 @@ def fs.i64_dec.of(hi: U32, lo: U32) -> String:
 def fs.i64_dec(+x: H.I64) -> String:
   fs.i64_dec.of(H.hi32(x), H.lo32(x))
 
-def t_gcd_const() -> Bool:
-  +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar1 = Found.ar(fx)
-  +fy = UOp.variable(ar1, "y", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar2 = Found.ar(fy)
-  +g = UOp.gcd(ar2, [Found.i(fx), Found.i(fy)])
-  +ga = Found.ar(g)
-  Bool.and(eq_op(Arena.op(ga, Found.i(g)), OpsCONST{}), U32.is_eq(Arena.nsrc(ga, Found.i(g)), 0))
-
-def t_gcd_shared() -> Bool:
-  +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar1 = Found.ar(fx)
-  +fz = UOp.variable(ar1, "z", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar2 = Found.ar(fz)
-  +mxz = UOp.alu(ar2, OpsMUL{}, [Found.i(fx), Found.i(fz)])
-  +ar3 = Found.ar(mxz)
-  +g = UOp.gcd(ar3, [Found.i(mxz), Found.i(mxz)])
-  +ga = Found.ar(g)
-  eq_op(Arena.op(ga, Found.i(g)), OpsMUL{})
-
 # `(op, src, arg, type(arg))` (`ops.py:194`), so `type(arg)` is the only thing that splits the
 def arg_same(a1: Arg, a2: Arg) -> Bool:
   +u = UOp.new(Arena.empty(), OpsSINK{}, Nil{}, a1, TNone{})
   +v = UOp.new(Found.ar(u), OpsSINK{}, Nil{}, a2, TNone{})
   U32.is_eq(Found.i(u), Found.i(v))
-
-def t_arg_bool_vs_int_splits() -> Bool:
-  Bool.not(arg_same(APy{CBool{True{}}}, APy{CInt{H.i64_of_i32(1)}}))
-
-def t_arg_none_vs_int_splits() -> Bool:
-  Bool.not(arg_same(ANone{}, APy{CInt{H.i64_of_i32(0)}}))
-
-def t_arg_int_same_interns() -> Bool:
-  arg_same(APy{CInt{H.i64_of_i32(1)}}, APy{CInt{H.i64_of_i32(1)}})
-
-# `UOp.divide_exact` -- ops.py:1038-1047. AND CPYTHON's OWN `UOp.divide_exact` IS THE
-def t_de_same() -> Bool:
-  +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar1 = Found.ar(fx)
-  +d = UOp.divide_exact(ar1, Found.i(fx), Found.i(fx))
-  +ga = Found.ar(Dq.f(d))
-  Bool.and(Dq.ok(d), eq_op(Arena.op(ga, Found.i(Dq.f(d))), OpsCONST{}))
-
-def t_de_const_none() -> Bool:
-  +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar1 = Found.ar(fx)
-  +c2 = UOp.const(ar1, CInt{H.i64_of_i32(2)})
-  +d = UOp.divide_exact(Found.ar(c2), Found.i(fx), Found.i(c2))
-  Bool.not(Dq.ok(d))
-
-def t_de_mul() -> Bool:
-  +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar1 = Found.ar(fx)
-  +fy = UOp.variable(ar1, "y", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar2 = Found.ar(fy)
-  +mxy = UOp.alu(ar2, OpsMUL{}, [Found.i(fx), Found.i(fy)])
-  +ar3 = Found.ar(mxy)
-  +d = UOp.divide_exact(ar3, Found.i(mxy), Found.i(fy))
-  +ga = Found.ar(Dq.f(d))
-  +gi = Found.i(Dq.f(d))
-  +left = Arena.src(ga, gi, 0)
-  Bool.and(Dq.ok(d),
-           Bool.and(eq_op(Arena.op(ga, gi), OpsMUL{}),
-                    Bool.and(eq_op(Arena.op(ga, left), OpsCONST{}),
-                             Cmp.is_eq(H.i64_cmp(UOp.divide_exact.constval(ga, left), H.i64_of_i32(1))))))
-
-#     only writer is `codegen/__init__.py:446` and `do_estimates` is a WALL in
-def t_de_den() -> Bool:
-  +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar1 = Found.ar(fx)
-  +fy = UOp.variable(ar1, "y", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar2 = Found.ar(fy)
-  +c6 = UOp.const(ar2, CInt{H.i64_of_i32(6)})
-  +ar3 = Found.ar(c6)
-  +mx6 = UOp.alu(ar3, OpsMUL{}, [Found.i(fx), Found.i(c6)])
-  +ar4 = Found.ar(mx6)
-  +d = UOp.divide_exact(ar4, Found.i(mx6), Found.i(fy))
-  Bool.not(Dq.ok(d))
-
-def t_de_const_out() -> Bool:
-  +ar0 = Arena.empty()
-  +fx = UOp.variable(ar0, "x", H.i64_of_i32(0), H.i64_of_i32(4), S.weakint())
-  +ar1 = Found.ar(fx)
-  +c2 = UOp.const(ar1, CInt{H.i64_of_i32(2)})
-  +ar2 = Found.ar(c2)
-  +mx2 = UOp.alu(ar2, OpsMUL{}, [Found.i(fx), Found.i(c2)])
-  +ar3 = Found.ar(mx2)
-  +d = UOp.divide_exact(ar3, Found.i(mx2), Found.i(fx))
-  +ga = Found.ar(Dq.f(d))
-  Bool.and(Dq.ok(d),
-           Bool.and(eq_op(Arena.op(ga, Found.i(Dq.f(d))), OpsCONST{}),
-                    Cmp.is_eq(H.i64_cmp(UOp.divide_exact.constval(ga, Found.i(Dq.f(d))), H.i64_of_i32(2)))))
-

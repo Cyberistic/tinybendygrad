@@ -261,7 +261,6 @@ def ew_sub.of(+t: T.Tensor, +e: Ew, rev: Bool) -> T.Tensor:
 def ew_sub(+t: T.Tensor, +e: Ew, rev: Bool) -> T.Tensor:
   ew_sub.of(t, e, rev)
 
-
 def ew_detach(+t: T.Tensor) -> T.Tensor: T.tn_alu(t, O.OpsDETACH{}, Nil{})
 def ew_contiguous_backward(+t: T.Tensor) -> T.Tensor: T.tn_alu(t, O.OpsCONTIGUOUS_BACKWARD{}, Nil{})
 def ew_reciprocal(+t: T.Tensor) -> T.Tensor: T.tn_alu(t, O.OpsRECIP{}, Nil{})
@@ -405,7 +404,6 @@ def ew_k.selu_alpha() -> F32: 1.6732632
 
 def ew_k.selu_gamma() -> F32: 1.050701
 
-
 def ew_row(nm: String, b: Bool) -> IO(Unit):
   IO.print(String.concat([nm, "=", Bool.show(b)]))
 
@@ -478,8 +476,6 @@ def g_add() -> T.Tensor:
   +c3 = ew_ci(O.Found.ar(c5), 3)
   ew_add(ew_ct(c3), ETen{ew_ct(c5)}, False{})
 
-def t_add() -> IO(Unit): ew_sig("ew_add", g_add())
-
 def g_add_f() -> T.Tensor:
   +b = ew_f32(O.Arena.empty())
   +c = ew_ci(O.Found.ar(b), 3)
@@ -500,16 +496,11 @@ def g_mul() -> T.Tensor:
   +c3 = ew_ci(O.Found.ar(c5), 3)
   ew_mul(ew_ct(c3), ETen{ew_ct(c5)}, False{})
 
-def t_mul() -> IO(Unit): ew_sig("ew_mul", g_mul())
-
 def g_bin1(op: O.Op, v: U32) -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   +c = ew_ci(O.Found.ar(b), v)
   ew_binop(op, ew_ct(b), ETen{ew_ct(c)}, False{})
 
-def t_xor() -> IO(Unit): ew_sig("ew_xor", g_bin1(O.OpsXOR{}, 3))
-def t_max() -> IO(Unit): ew_sig("ew_max", g_bin1(O.OpsMAX{}, 3))
-def t_pow() -> IO(Unit): ew_sig("ew_pow", g_bin1(O.OpsPOW{}, 2))
 def g_ne() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   +c = ew_ci(O.Found.ar(b), 3)
@@ -660,19 +651,9 @@ def g_i32() -> T.Tensor: ew_ct(ew_ci(O.Arena.empty(), 5))
 def g_f32c() -> T.Tensor: ew_ct(ew_cf(O.Arena.empty(), 1.0))
 def g_i32c(v: U32, +t: T.Tensor) -> T.Tensor: ew_ct(ew_ci(T.Tensor.ar(t), v))
 
-def t_log() -> IO(Unit): ew_sig("ew_log", ew_log(g_i32()))
-def t_log10() -> IO(Unit): ew_sig("ew_log10", ew_log10(g_i32()))
-def t_exp() -> IO(Unit): ew_sig("ew_exp", ew_exp(g_i32()))
 def g_wf_wi() -> T.Tensor:
   +f = g_f32c()
   g_i32c(2, f)
-
-def t_recip() -> IO(Unit): ew_sig("ew_recip", g_unary(URecip{}))
-def t_trunc() -> IO(Unit): ew_sig("ew_trunc", g_unary(UTrunc{}))
-def t_sqrt() -> IO(Unit): ew_sig("ew_sqrt", g_unary(USqrt{}))
-def t_sin() -> IO(Unit): ew_sig("ew_sin", g_unary(USin{}))
-def t_log2() -> IO(Unit): ew_sig("ew_log2", g_unary(ULog2{}))
-def t_exp2() -> IO(Unit): ew_sig("ew_exp2", g_unary(UExp2{}))
 
 def g_threefry() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
@@ -702,8 +683,6 @@ def g_where() -> T.Tensor:
   c2 = ew_ci(O.Found.ar(c1), 2)
   ew_where(ew_ct(ct), ETen{ew_ct(c1)}, ETen{ew_ct(c2)})
 
-def t_where() -> IO(Unit): ew_sig("ew_where", g_where())
-
 def g_square() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
   ew_square(ew_ct(b))
@@ -714,8 +693,6 @@ def g_mod() -> T.Tensor:
   t = ew_ct(b)
   fx = F.folded(O.Found.ar(c))
   ew_mod(t, ETen{ew_ct(c)}, False{})
-
-def t_mod() -> IO(Unit): ew_sig("ew_mod", g_mod())
 
 def g_fmod() -> T.Tensor:
   +b = ew_i32(O.Arena.empty())
@@ -793,4 +770,3 @@ def g_promo_nonconst() -> T.Tensor:
   +s = ew_add(ew_ct(w), ETen{ew_ct(w)}, False{})
   +b = ew_i32(T.Tensor.ar(s))
   ew_add(s, ETen{ew_ct(b)}, False{})
-

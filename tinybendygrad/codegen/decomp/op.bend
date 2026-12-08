@@ -8,7 +8,6 @@ import ./../../LAWS/spec.bend as S
 import ./../../uop/ops.bend as O
 import ./../../uop/fold.bend as F
 
-
 type Hit is Data:
   Hit{ar: O.Arena, i: U32, on: U32, tg: U32}
 
@@ -102,7 +101,6 @@ def dc_dt.flt(+c: S.Cls) -> Bool:
   match c:
     case S.CFloat{}: True{}
     case _: False{}
-
 
 def dc_side.go(+s0: Bool,+s1: Bool) -> U32:
   match s0 s1:
@@ -349,7 +347,6 @@ def dc_fdside(+ar: O.Arena,+u: U32) -> U32:
   dc_side.go(O.op_is(ar, O.Arena.src0(ar, u), O.OpsFDIV{}),
              O.op_is(ar, O.Arena.src(ar, u, 1), O.OpsFDIV{}))
 
-
 def dc_s_fold.new(+ar: O.Arena, m: Maybe<&2, O.Found>,+tag: U32) -> Hit:
   match m:
     case Some{+f}: Hit{O.Found.ar(f), O.Found.i(f), 1, tag}
@@ -399,16 +396,9 @@ def dc_rejlen(m: Maybe<&2, O.PMEntry>,+k: U32) -> U32:
     case Some{+e}: U32.from_nat(List.length(&2, O.Op, O.PMEntry.rej(e)))
     case None{}: k
 
-def t_nrules_l() -> U32:
-  U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(dc_l_tab(False{}))))
-
-def t_nrules_noidiv() -> U32:
-  U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(dc_l_tab(True{}))))
-
 def Hit.tg(+x: Hit) -> U32:
   match x:
     case Hit{ar, i, on, tg}: tg
-
 
 def dc_alu1(+ar: O.Arena,+op: O.Op,+x: U32) -> O.Found:
   O.UOp.alu(ar, op, [x])
@@ -878,15 +868,8 @@ def dc_s_tab(+shifts: Bool,+threefry: Bool) -> O.PMEntrys:
 def dc_entry_s(+n: U32) -> Maybe<&2, O.PMEntry>:
   List.get(&2, O.PMEntry, O.PMEntrys.es(dc_s_tab(False{}, False{})), U32.to_nat(n))
 
-def t_nrules_s() -> U32:
-  U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(dc_s_tab(False{}, False{}))))
-
-def t_nrules_s3f() -> U32:
-  U32.from_nat(List.length(&2, O.PMEntry, O.PMEntrys.es(dc_s_tab(False{}, True{}))))
-
 def dc_side_of(+ar: O.Arena,+u: U32,+x0: Bool,+x1: Bool) -> U32:
   dc_side.go(x0, x1)
-
 
 type Gate is Data:
   Gate{ar: O.Arena, rs: List<&2, U32>, tf: U32}
@@ -997,9 +980,6 @@ def fixtures() -> Gate:
   +tf = dc_alu2(O.Found.ar(rx), O.OpsTHREEFRY{}, O.Found.i(ctx), O.Found.i(ctk))
   Gate{O.Found.ar(tf), [O.Found.i(r0), O.Found.i(r1), O.Found.i(r2), O.Found.i(r3), O.Found.i(r4), O.Found.i(r5), O.Found.i(r6), O.Found.i(r7), O.Found.i(r8), O.Found.i(anb), O.Found.i(r9), O.Found.i(ra), O.Found.i(rb), O.Found.i(rc2), O.Found.i(rd), O.Found.i(re), O.Found.i(rf), O.Found.i(rg), O.Found.i(rh), O.Found.i(ri), O.Found.i(rj), O.Found.i(n8), O.Found.i(n9), O.Found.i(rk), O.Found.i(rl), O.Found.i(rm), O.Found.i(rn), O.Found.i(n10), O.Found.i(ro), O.Found.i(rp), O.Found.i(rq), O.Found.i(rc), O.Found.i(rr), O.Found.i(rs), O.Found.i(rt), O.Found.i(ru), O.Found.i(rv), O.Found.i(rw), O.Found.i(rx)], O.Found.i(tf)}
 
-def t_grown.go(+s: Bool,+n: U32, +h: Hit) -> U32:
-  U32.sub(O.Arena.next(Hit.ar(h)), O.Arena.next(Gate.ar(fixtures())))
-
 def dc_show.go(+neg: Bool,+v: U32) -> String:
   match neg:
     case True{}: String.concat(["-", U32.show(H.i32_neg(v))])
@@ -1083,17 +1063,6 @@ def dc_sh2.go(+ar: O.Arena,+u: U32,+leaf: Bool) -> String:
 
 def dc_sh2(+ar: O.Arena, +u: U32) -> String:
   dc_sh2.go(ar, u, U32.is_zero(O.Arena.nsrc(ar, u)))
-
-def t_out.put(+on: U32, +h: Hit) -> String:
-  match on:
-    case 0: "none"
-    case _: dc_sh2(Hit.ar(h), Hit.i(h))
-
-def t_tf_out.put(+on: U32, +h: Hit) -> String:
-  match on:
-    case 0: "none"
-    case _: dc_sh2(Hit.ar(h), Hit.i(h))
-
 
 def dc_val(+ar: O.Arena, +u: U32) -> Maybe<&2, U32>:
   dc_val.arg(O.Arena.arg(ar, u))
@@ -1543,51 +1512,8 @@ def simplifying_rewrite_patterns(+threefry: Bool, +fx: F.Folded,+self: U32) -> H
 def rw_s(+g: Gate,+n: U32) -> Hit:
   simplifying_rewrite_patterns(False{}, F.folded(Gate.ar(g)), root(g, n))
 
-def t_on.go(+s: Bool,+n: U32) -> U32:
-  match s:
-    case True{}: Hit.on(rw_s(fixtures(), n))
-    case False{}: Hit.on(rw_l(fixtures(), n))
-
-def t_on(+n: U32) -> U32:
-  t_on.go(U32.is_lt(n, 9), n)
-
-def t_hit.go(+s: Bool,+n: U32) -> Hit:
-  match s:
-    case True{}: rw_s(fixtures(), n)
-    case False{}: rw_l(fixtures(), n)
-
-def t_hit(+n: U32) -> Hit:
-  t_hit.go(U32.is_lt(n, 9), n)
-
-def t_tag(+n: U32) -> U32:
-  Hit.tg(t_hit(n))
-
-def t_tag.go(on: U32, +h: Hit) -> String:
-  match on:
-    case 0: "none"
-    case _: U32.show(Hit.tg(h))
-
-def t_tg_off(+n: U32) -> String:
-  t_tag.go(Hit.on(t_hit(n)), t_hit(n))
-
-def t_grown(+n: U32) -> U32:
-  t_grown.go(U32.is_lt(n, 9), n, t_hit(n))
-
 def tf_hit() -> Hit:
   simplifying_rewrite_patterns(True{}, F.folded(Gate.ar(fixtures())), Gate.tf(fixtures()))
-
-def t_tf_grown() -> U32:
-  U32.sub(O.Arena.next(Hit.ar(tf_hit())), O.Arena.next(Gate.ar(fixtures())))
-
-# THE THREEFRY ROWS, in the FIVE-rule table, which is a DIFFERENT table.
-def t_tf_on() -> U32:
-  Hit.on(tf_hit())
-
-def t_out(+n: U32) -> String:
-  t_out.put(Hit.on(t_hit(n)), t_hit(n))
-
-def t_tf_out() -> String:
-  t_tf_out.put(Hit.on(tf_hit()), tf_hit())
 
 def dc_rejstr.add(+acc: String, +nm: String, first: Bool) -> String:
   match first:
@@ -1603,10 +1529,3 @@ def dc_rejstr(m: Maybe<&2, O.PMEntry>) -> String:
   match m:
     case Some{+e}: dc_rejstr.step(O.PMEntry.rej(e), dc_rejstr.put(O.PMEntry.rej(e)))
     case None{}: "-"
-
-def t_rej(+n: U32) -> String:
-  dc_rejstr(dc_entry_l(n))
-
-def t_rejs(+n: U32) -> String:
-  dc_rejstr(dc_entry_s(n))
-
