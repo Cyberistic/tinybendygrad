@@ -13,7 +13,7 @@ import ./rewriter.bend as RW
 # gpudims.py:91-100, inventoried as one def). Of the 35: 9 are wholly PORTED, 18
 
 def fr_off.of(e: Bool, s: Bool, l: Bool, call: Bool) -> U32:
-  RW.b2u.of(Bool.or(Bool.or(e, s), Bool.or(l, call)), 1)
+  RW.b2u_nat(Bool.or(Bool.or(e, s), Bool.or(l, call)))
 
 def fr_off(+ar: O.Arena, +i: U32) -> U32:
   fr_off.of(RW.rw_is(ar, i, O.OpsEND{}), RW.rw_is(ar, i, O.OpsSTAGE{}),
