@@ -154,12 +154,6 @@ def substitute(t: C, +it: C, +rep: C) -> C:
 # upat.py:79 -- the compiler refuses a clause with four OR branches, because
 
 
-def op_clause.of(ops: Maybe<&2, List<&2, O.Op>>, base: C) -> List<&2, C>:
-  match ops:
-    case Some{+ys}:
-      [C{CTCall{}, LText{Bool.pick(String, Nat.is_ge(List.length(&2, O.Op, ys), 2n), "{0}.op in {1}", "{0}.op is {1}")},
-        [base, C{CTOp{O.OpsPYLITERAL{}}, LOps{ys}, Nil{}}]}]
-    case None{}: Nil{}
 # scalar, it is what `coalesce.py:105`'s `UPat(arg=4)` is, and it is disjoint
 
 def arg_int(a: O.Arg) -> Maybe<&2, U32>:
@@ -187,30 +181,23 @@ def arg_int(a: O.Arg) -> Maybe<&2, U32>:
     case O.AFloat{_}: None{}
     case O.ABad{}: None{}
 
-def arg_clause.hit(m: Maybe<&2, U32>, a: O.Arg, base: C) -> List<&2, C>:
-  match m:
-    case Some{n}: [C{CTCall{}, LText{String.concat(["{0}.arg == ", U32.show(n)])}, [base]}]
-    case None{}: [C{CTCall{}, LText{"{0}.arg == {1}"}, [base, C{CTOp{O.OpsPYLITERAL{}}, LArg{a}, Nil{}}]}]
-
-def arg_clause.of(a: Maybe<&2, O.Arg>, base: C) -> List<&2, C>:
-  match a:
-    case Some{+x}: arg_clause.hit(arg_int(x), x, base)
-    case None{}: Nil{}
-
-def dt_clause.of(md: Maybe<&2, List<&2, S.Dt>>, base: C) -> List<&2, C>:
-  match md:
-    case Some{+ys}:
-      [C{CTCall{}, LText{Bool.pick(String, Nat.is_ge(List.length(&2, S.Dt, ys), 2n), "{0}.dtype in {1}", "{0}.dtype is {1}")},
-        [base, C{CTOp{O.OpsPYLITERAL{}}, LDt{ys}, Nil{}}]}]
-    case None{}: Nil{}
-
 def pieces(u: O.UPat, +base: C) -> List<&2, C>:
   match u:
     case O.UPat{op, md, arg, name, _, _, _, +strict, +req, _}:
-      List.concat(&2, C, [op_clause.of(op, base), arg_clause.of(arg, base),
+      List.concat(&2, C, [H.when_some(&2, &2, List<&2, O.Op>, List<&2, C>, op, w0 =>
+                              +ys = w0
+                              [C{CTCall{}, LText{Bool.pick(String, Nat.is_ge(List.length(&2, O.Op, ys), 2n), "{0}.op in {1}", "{0}.op is {1}")},
+                              [base, C{CTOp{O.OpsPYLITERAL{}}, LOps{ys}, Nil{}}]}], Nil{}), H.when_some(&2, &2, O.Arg, List<&2, C>, arg, w1 =>
+                                                                                                +x = w1
+                                                                                                H.when_some(&2, &2, U32, List<&2, C>, (arg_int(x)), w0 =>
+                                                                                                +n = w0
+                                                                                                [C{CTCall{}, LText{String.concat(["{0}.arg == ", U32.show(n)])}, [base]}], [C{CTCall{}, LText{"{0}.arg == {1}"}, [base, C{CTOp{O.OpsPYLITERAL{}}, LArg{x}, Nil{}}]}]), Nil{}),
         Bool.pick(List<&2, C>, (Bool.or(strict, U32.is_gt(req, 0))), [C{CTCall{}, LText{String.concat(["len({0}.src)", Bool.pick(String, strict, " == ", " >= "), U32.show(req)])}, [base]}], Nil{}),
         H.when_some(&2, &2, String, List<&2, C>, (name), s => [C{CTOp{O.OpsSTORE{}}, LNone{}, [C{CTText{}, LText{s}, Nil{}}, (base)]}], Nil{}),
-        dt_clause.of(md, base)])
+        H.when_some(&2, &2, List<&2, S.Dt>, List<&2, C>, md, w0 =>
+            +ys = w0
+            [C{CTCall{}, LText{Bool.pick(String, Nat.is_ge(List.length(&2, S.Dt, ys), 2n), "{0}.dtype in {1}", "{0}.dtype is {1}")},
+            [base, C{CTOp{O.OpsPYLITERAL{}}, LDt{ys}, Nil{}}]}], Nil{})])
 
 def base_index(base: C, k: U32) -> C:
   C{CTOp{O.OpsINDEX{}}, LNone{}, [base, C{CTOp{O.OpsCONST{}}, LInt{k}, Nil{}}]}
@@ -324,18 +311,13 @@ type Sp is Data:
   Sp{srcs: List<&2, C>, ors: List<&2, C>, flat: Bool}
 
 
-def loop.put(v: C, k: C, +f: C, +r: Rp) -> Rp:
-  +idn: C = C{CTCall{}, LText{"{0} is {1}"}, [v, f]}
-  Rp{List.append(&2, C, Rp.pred(r), [idn]),
-     List.append(&2, C, Rp.extra(r), [C{CTOp{O.OpsSTORE{}}, LNone{}, [k, f]}])}
-
-def loop.srcs(ss: List<&2, C>, i: C, first0: C, +r: Rp) -> Rp:
+def loop.srcs(ss: List<&2, C>, +i: C, +first0: C, +r: Rp) -> Rp:
   match ss:
     case Nil{}: r
     case +k <> vs:
       match vs:
         case Nil{}: r
-        case +v <> _: loop.put(v, k, substitute(v, i, first0), r)
+        case +v <> _: +idn: C = C{CTCall{}, LText{"{0} is {1}"}, [v, (substitute(v, i, first0))]} Rp{List.append(&2, C, Rp.pred(r), [idn]), List.append(&2, C, Rp.extra(r), [C{CTOp{O.OpsSTORE{}}, LNone{}, [k, (substitute(v, i, first0))]}])}
 
 def loop.step(st: C, i: C, first0: C, +r: Rp) -> Rp:
   match st:
@@ -487,9 +469,6 @@ def new_or(ors: List<&2, C>, +stores: List<&2, C>) -> C:
     case Nil{}: marker()
     case C{op, lit, k} <> _: C{op, lit, push.go(k, stores, Nil{})}
 
-def do_process_and.dup.of(ors: List<&2, C>, +d: Ds) -> Rec:
-  Rec{ors, d, Ds.dup(d)}
-
 def map_and(+xs: List<&2, List<&2, C>>) -> List<&2, C>:
   match xs:
     case Nil{}: Nil{}
@@ -539,38 +518,20 @@ def get_clause(pat: O.Pat, +u: O.UPat, base: C, depth: U32, f: Nat) -> List<&2, 
 
 # ONE OR CLAUSE MAX. upat.py:82 -- several OR clauses are replaced by the
 
-def do_process_and.of5(+all: List<&2, C>, found: Bool) -> Maybe<&2, C>:
-  H.if_lazy(&2, Maybe<&2, C>, (Bool.or(found,
-    U32.is_ne(U32.from_nat(List.length(&2, C, dedup.go(all, Nil{}))), U32.from_nat(List.length(&2, C, all))))), w0 => Some{and_one((dedup.go(all, Nil{})))}, w0 => None{})
-
-def do_process_and.of4(ors: List<&2, C>, flat: Bool, found: Bool, pred: List<&2, C>, +r: Rec) -> Maybe<&2, C>:
-  do_process_and.of5(List.concat(&2, C, [pred, Ds.out(Rec.d(r)),
-    stores_of(Ds.ks(Rec.d(r)), Ds.vs(Rec.d(r)), Nil{}), Rec.ors(r)]),
-    Bool.or(Bool.or(flat, found), Rec.found(r)))
+def do_process_and.of4(ors: List<&2, C>, flat: Bool, found: Bool, +pred: List<&2, C>, +r: Rec) -> Maybe<&2, C>:
+  H.if_lazy(&2, Maybe<&2, C>, (Bool.or((Bool.or(Bool.or(flat, found), Rec.found(r))), U32.is_ne(U32.from_nat(List.length(&2, C, dedup.go((List.concat(&2, C, [pred, Ds.out(Rec.d(r)),
+        stores_of(Ds.ks(Rec.d(r)), Ds.vs(Rec.d(r)), Nil{}), Rec.ors(r)])), Nil{}))), U32.from_nat(List.length(&2, C, (List.concat(&2, C, [pred, Ds.out(Rec.d(r)),
+        stores_of(Ds.ks(Rec.d(r)), Ds.vs(Rec.d(r)), Nil{}), Rec.ors(r)]))))))), w0 => Some{and_one(dedup.go((List.concat(&2, C, [pred, Ds.out(Rec.d(r)),
+        stores_of(Ds.ks(Rec.d(r)), Ds.vs(Rec.d(r)), Nil{}), Rec.ors(r)])), Nil{}))}, w0 => None{})
 
 def do_process_and.of3(ors: List<&2, C>, ored: Bool, +r: Rp) -> Rec:
   match ored:
     case True{}: Rec{[new_or((ors), (Rp.extra(r)))], empty_ds(), True{}}
-    case False{}: do_process_and.dup.of((ors), dup.go(Rp.extra((r)), empty_ds()))
+    case False{}: Rec{ors, (dup.go(Rp.extra(r), empty_ds())), Ds.dup(dup.go(Rp.extra(r), empty_ds()))}
 
-def do_process_and.of1(+ors: List<&2, C>, +ored: Bool, flat: Bool, pred: List<&2, C>, +r: Rp) -> Maybe<&2, C>:
-  do_process_and.of4(ors, flat, ored, pred, do_process_and.of3(ors, ored, r))
-
-def do_process_and.of2(+ors: List<&2, C>, flat: Bool, ored: Bool, has: Bool, pred: List<&2, C>, +r: Rp) -> Maybe<&2, C>:
-  match has:
-    case True{}: do_process_and.of1(ors, ored, flat, pred, r)
-    case False{}: do_process_and.of4(ors, flat, False{}, pred, Rec{ors, empty_ds(), False{}})
-
-def do_process_and.of0(+ors: List<&2, C>, flat: Bool, +r: Rp) -> Maybe<&2, C>:
-  H.if_lazy(&2, Maybe<&2, C>, (Nat.is_ge(List.length(&2, C, ors), 4n)), w0 => Some{marker()}, w0 => do_process_and.of2(Bool.pick(List<&2, C>, (Nat.is_ge(List.length(&2, C, (ors)), 2n)), [C{CTOp{O.OpsOR{}}, LNone{}, map_and(prod.go(((ors)), [[]]))}], ((ors))), Bool.or(((flat)), (Nat.is_ge(List.length(&2, C, (ors)), 2n))), (ne((ors))), (ne(Rp.extra((r)))), Rp.pred(((r))), ((r))))
-
-def do_process_and.of2.of(+ss: List<&2, C>) -> Maybe<&2, C>:
-  do_process_and.of0(Sp.ors((split.go(ss, Sp{Nil{}, Nil{}, False{}}))), Sp.flat((split.go(ss, Sp{Nil{}, Nil{}, False{}}))), part.go(Sp.srcs((split.go(ss, Sp{Nil{}, Nil{}, False{}}))), Rp{Nil{}, Nil{}}))
-
-
-def do_process_and(op: CTag, lit: Lit, ss: List<&2, C>) -> Maybe<&2, C>:
+def do_process_and(op: CTag, lit: Lit, +ss: List<&2, C>) -> Maybe<&2, C>:
   match op:
-    case CTOp{O.OpsAND{}}: do_process_and.of2.of(ss)
+    case CTOp{O.OpsAND{}}: H.if_lazy(&2, Maybe<&2, C>, (Nat.is_ge(List.length(&2, C, (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}})))), 4n)), w0 => Some{marker()}, w0 => H.if_lazy(&2, Maybe<&2, C>, (ne(Rp.extra(part.go(Sp.srcs(split.go(ss, Sp{Nil{}, Nil{}, False{}})), Rp{Nil{}, Nil{}})))), w0 => do_process_and.of4((Bool.pick(List<&2, C>, (Nat.is_ge(List.length(&2, C, (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}})))), 2n)), [C{CTOp{O.OpsOR{}}, LNone{}, map_and(prod.go((Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}}))), [[]]))}], (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}}))))), (Bool.or((Sp.flat(split.go(ss, Sp{Nil{}, Nil{}, False{}}))), (Nat.is_ge(List.length(&2, C, (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}})))), 2n)))), (ne(Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}})))), (Rp.pred(part.go(Sp.srcs(split.go(ss, Sp{Nil{}, Nil{}, False{}})), Rp{Nil{}, Nil{}}))), do_process_and.of3((Bool.pick(List<&2, C>, (Nat.is_ge(List.length(&2, C, (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}})))), 2n)), [C{CTOp{O.OpsOR{}}, LNone{}, map_and(prod.go((Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}}))), [[]]))}], (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}}))))), (ne(Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}})))), (part.go(Sp.srcs(split.go(ss, Sp{Nil{}, Nil{}, False{}})), Rp{Nil{}, Nil{}})))), w0 => do_process_and.of4((Bool.pick(List<&2, C>, (Nat.is_ge(List.length(&2, C, (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}})))), 2n)), [C{CTOp{O.OpsOR{}}, LNone{}, map_and(prod.go((Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}}))), [[]]))}], (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}}))))), (Bool.or((Sp.flat(split.go(ss, Sp{Nil{}, Nil{}, False{}}))), (Nat.is_ge(List.length(&2, C, (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}})))), 2n)))), False{}, (Rp.pred(part.go(Sp.srcs(split.go(ss, Sp{Nil{}, Nil{}, False{}})), Rp{Nil{}, Nil{}}))), Rec{(Bool.pick(List<&2, C>, (Nat.is_ge(List.length(&2, C, (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}})))), 2n)), [C{CTOp{O.OpsOR{}}, LNone{}, map_and(prod.go((Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}}))), [[]]))}], (Sp.ors(split.go(ss, Sp{Nil{}, Nil{}, False{}}))))), empty_ds(), False{}})))
     case _ : None{}
 
 
@@ -597,14 +558,10 @@ def wrap.found(+bs: List<&2, Bind>, ans: Maybe<&2, String>, +lit: Lit) -> Maybe<
     case Bind{name, +lit2} <> t:
       Bool.pick(Maybe<&2, String>, eq_lit(lit2, lit), Some{name}, wrap.found(t, ans, lit))
 
-def wrap.fresh(+n: U32, lit: Lit, +d: List<&2, Bind>) -> W:
-  +nm: String = String.concat(["a", U32.show(n)])
-  W{[C{CTText{}, LText{nm}, Nil{}}], U32.add(n, 1), List.append(&2, Bind, d, [Bind{nm, lit}])}
-
-def wrap.node.hit(hit: Maybe<&2, String>, lit: Lit, n: U32, +d: List<&2, Bind>) -> W:
+def wrap.node.hit(hit: Maybe<&2, String>, lit: Lit, +n: U32, +d: List<&2, Bind>) -> W:
   match hit:
     case Some{nm}: W{[C{CTText{}, LText{nm}, Nil{}}], n, d}
-    case None{}: wrap.fresh(n, lit, d)
+    case None{}: +nm: String = String.concat(["a", U32.show(n)]) W{[C{CTText{}, LText{nm}, Nil{}}], U32.add(n, 1), List.append(&2, Bind, d, [Bind{nm, lit}])}
 
 def wrap.node(op: CTag, +lit: Lit, +n: U32, +d: List<&2, Bind>) -> W:
   match op:
@@ -673,9 +630,6 @@ def rend.put(+r: Rend, +a: Rend) -> Rend:
     Bool.or(Rend.bad(r), Rend.bad(a))}
 
 
-def indent(depth: U32) -> String:
-  String.repeat("  ", U32.to_nat(depth))
-
 def args(+r: Rend, +has_ctx: Bool) -> String:
   String.join(Bool.pick(List<&2, String>, (has_ctx), List.append(&2, String, ["ctx=ctx"], Rend.sto((r))), Rend.sto((r))), ", ")
 
@@ -683,19 +637,10 @@ def args(+r: Rend, +has_ctx: Bool) -> String:
 
 # IF WE HAVE AN OR, RENDER IT. upat.py:148 -- the OR becomes nested `if`
 
-def final_shape(no_or: Bool, +orp: List<&2, String>, +r: Rend, +has_ctx: Bool, depth: U32) -> Maybe<&2, List<&2, String>>:
-  match no_or:
-    case True{}: Some{[String.concat([indent((depth)), "if ", String.join(List.append(&2, String, Rend.cond(((r))), [String.concat(["(_ret:=_fxn(", args(((r)), ((has_ctx))), ")) is not None"])]), " and "), ": return _ret"])]}
-    case False{}: Some{List.append(&2, String, [String.concat([indent((depth)), "if ", Bool.pick(String, List.is_empty(&2, String, (Rend.cond((r)))), "True", String.join((Rend.cond((r))), " and ")), ":"])], orp)}
-
-def final_lines(bad: Bool, +orp: List<&2, String>, +r: Rend, +has_ctx: Bool, depth: U32) -> Maybe<&2, List<&2, String>>:
+def final_lines(bad: Bool, +orp: List<&2, String>, +r: Rend, +has_ctx: Bool, +depth: U32) -> Maybe<&2, List<&2, String>>:
   match bad:
     case True{}: None{}
-    case False{}: final_shape(List.is_empty(&2, String, (orp)), (orp), (r), (has_ctx), (depth))
-
-def rend.or(+r: Rend, +a: Rend, +has_ctx: Bool, depth: U32) -> Rend:
-  rend.put(r, Rend{Nil{}, Nil{}, Maybe.default(&2, List<&2, String>, (final_lines((Rend.bad(a)), Rend.orp((a)), (a), (has_ctx), (depth))), Nil{}), Rend.bad(a)})
-
+    case False{}: H.if_lazy(&2, Maybe<&2, List<&2, String>>, (List.is_empty(&2, String, (orp))), w0 => Some{[String.concat([String.repeat("  ", U32.to_nat(depth)), "if ", String.join(List.append(&2, String, Rend.cond(r), [String.concat(["(_ret:=_fxn(", args((r), (has_ctx)), ")) is not None"])]), " and "), ": return _ret"])]}, w0 => Some{List.append(&2, String, [String.concat([String.repeat("  ", U32.to_nat(depth)), "if ", Bool.pick(String, List.is_empty(&2, String, (Rend.cond(r))), "True", String.join((Rend.cond(r)), " and ")), ":"])], orp)})
 
 def rend.go(f: Nat, +ss: List<&2, C>, +r: Rend, +has_ctx: Bool, +depth: U32, +br: Bool) -> Rend:
   match f:
@@ -714,11 +659,11 @@ def rend.go(f: Nat, +ss: List<&2, C>, +r: Rend, +has_ctx: Bool, +depth: U32, +br
               rend.go(z, t, rend.put(r, a), has_ctx, depth, False{})
             case CTOp{O.OpsAND{}}:
               +z: Nat = q
-              rend.go(z, t, rend.or(r, rend.go(z, k, Rend{Nil{}, Nil{}, Nil{}, False{}}, has_ctx, depth, False{}), has_ctx, depth), has_ctx, depth, br)
+              rend.go(z, t, rend.put(r, Rend{Nil{}, Nil{}, Maybe.default(&2, List<&2, String>, (final_lines((Rend.bad(rend.go(z, k, Rend{Nil{}, Nil{}, Nil{}, False{}}, has_ctx, depth, False{}))), Rend.orp(rend.go(z, k, Rend{Nil{}, Nil{}, Nil{}, False{}}, has_ctx, depth, False{})), (rend.go(z, k, Rend{Nil{}, Nil{}, Nil{}, False{}}, has_ctx, depth, False{})), (has_ctx), (depth))), Nil{}), Rend.bad(rend.go(z, k, Rend{Nil{}, Nil{}, Nil{}, False{}}, has_ctx, depth, False{}))}), has_ctx, depth, br)
             case CTOp{O.OpsSTORE{}}: rend.go(q, t, Bool.pick(Rend, br,
-              rend.or(r, rend.sto(Rend{Nil{}, Nil{}, Nil{}, False{}}, k), has_ctx, depth), rend.sto(r, k)), has_ctx, depth, br)
+              rend.put(r, Rend{Nil{}, Nil{}, Maybe.default(&2, List<&2, String>, (final_lines((Rend.bad(rend.sto(Rend{Nil{}, Nil{}, Nil{}, False{}}, k))), Rend.orp(rend.sto(Rend{Nil{}, Nil{}, Nil{}, False{}}, k)), (rend.sto(Rend{Nil{}, Nil{}, Nil{}, False{}}, k)), (has_ctx), (depth))), Nil{}), Rend.bad(rend.sto(Rend{Nil{}, Nil{}, Nil{}, False{}}, k))}), rend.sto(r, k)), has_ctx, depth, br)
             case CTText{}: rend.go(q, t, Bool.pick(Rend, br,
-              rend.or(r, rend.cond(Rend{Nil{}, Nil{}, Nil{}, False{}}, lit), has_ctx, depth), rend.cond(r, lit)), has_ctx, depth, br)
+              rend.put(r, Rend{Nil{}, Nil{}, Maybe.default(&2, List<&2, String>, (final_lines((Rend.bad(rend.cond(Rend{Nil{}, Nil{}, Nil{}, False{}}, lit))), Rend.orp(rend.cond(Rend{Nil{}, Nil{}, Nil{}, False{}}, lit)), (rend.cond(Rend{Nil{}, Nil{}, Nil{}, False{}}, lit)), (has_ctx), (depth))), Nil{}), Rend.bad(rend.cond(Rend{Nil{}, Nil{}, Nil{}, False{}}, lit))}), rend.cond(r, lit)), has_ctx, depth, br)
             case _ : Rend{Rend.cond(r), Rend.sto(r), Rend.orp(r), True{}}
 
 
@@ -808,13 +753,8 @@ def rule.of(op: CTag, lit: Lit, +ns: List<&2, C>) -> C:
     case _ : C{op, lit, ns}
 
 
-def rule.hit(hit: Maybe<&2, C>, ci: Bool, +op: CTag, +lit: Lit, +ns: List<&2, C>) -> C:
-  match hit:
-    case Some{c}: c
-    case None{}: Bool.pick(C, ci, rule.of(op, lit, ns), C{op, lit, ns})
-
-def rule(op: CTag, lit: Lit, +ns: List<&2, C>) -> C:
-  rule.hit(idx(ns), all_ci(ns), op, lit, ns)
+def rule(+op: CTag, +lit: Lit, +ns: List<&2, C>) -> C:
+  Maybe.default(&2, C, (idx(ns)), Bool.pick(C, (all_ci(ns)), rule.of(op, lit, ns), C{op, lit, ns}))
 
 def render.go(+ss: List<&2, C>) -> List<&2, C>:
   match ss:
@@ -895,13 +835,10 @@ def code_of(rendered: Maybe<&2, List<&2, String>>, +dyn: List<&2, Bind>) -> Mayb
 
 # _get_code -- upat.py:162. The three passes, in Python's order and with
 
-def get_code(+pat: O.Pat, +u: O.UPat, has_ctx: Bool) -> Maybe<&2, Code>:
-  H.if_lazy(&2, Maybe<&2, Code>, (broken_of.of(O.UPat.src((u)), O.UPat.is_any((u)))), w0 => None{}, w0 => code_of(final_render(render(head1c(W.w((wrap((proc_fix(((fuel(pat))), group1(get_clause(((pat)), ((u)), C{CTText{}, LText{"uop"}, Nil{}}, 0, ((fuel(pat))))))), ((fuel(pat)))))))), ((has_ctx)), ((fuel(pat)))), W.d((wrap((proc_fix(((fuel(pat))), group1(get_clause(((pat)), ((u)), C{CTText{}, LText{"uop"}, Nil{}}, 0, ((fuel(pat))))))), ((fuel(pat))))))))
-
 # upat_compile -- upat.py:173. `@functools.cache` and the `exec` are the wall.
 
-def upat_compile(+pat: O.Pat, i: U32, has_ctx: Bool) -> Maybe<&2, Code>:
-  get_code(pat, nth(pat, i), has_ctx)
+def upat_compile(+pat: O.Pat, +i: U32, has_ctx: Bool) -> Maybe<&2, Code>:
+  H.if_lazy(&2, Maybe<&2, Code>, (broken_of.of(O.UPat.src(nth(pat, i)), O.UPat.is_any(nth(pat, i)))), w0 => None{}, w0 => code_of(final_render(render(head1c(W.w(wrap((proc_fix((fuel(pat)), group1(get_clause((pat), (nth(pat, i)), C{CTText{}, LText{"uop"}, Nil{}}, 0, (fuel(pat)))))), (fuel(pat)))))), (has_ctx), (fuel(pat))), W.d(wrap((proc_fix((fuel(pat)), group1(get_clause((pat), (nth(pat, i)), C{CTText{}, LText{"uop"}, Nil{}}, 0, (fuel(pat)))))), (fuel(pat))))))
 
 
 def Code.s(c: Code) -> String:
@@ -928,19 +865,8 @@ def eq_strs(xs: List<&2, String>, ys: List<&2, String>) -> Bool:
         case Nil{}: False{}
         case y <> u: Bool.and(String.eq(x, y), eq_strs(t, u))
 
-def code_is(+f: O.PatFound, has_ctx: Bool, want: String) -> Bool:
-  H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx)), c => String.eq(Code.s(c), (want)), False{})
-
-def dyn_is(+f: O.PatFound, has_ctx: Bool, want: List<&2, String>) -> Bool:
-  H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx)), c => eq_strs(dyn_names(Code.dyn(c)), (want)), False{})
-
-
 def is_none(+f: O.PatFound, has_ctx: Bool) -> Bool:
   H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(f), O.PatFound.i(f), has_ctx)), c => False{}, True{})
-
-
-def pat_var() -> O.PatFound:
-  O.UPat.of(O.Pat{Nil{}}, None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})
 
 
 def pat_add() -> O.PatFound:
@@ -1043,10 +969,6 @@ def drv.one(m: Maybe<&2, String>) -> String:
     case Some{s}: s
     case None{}: "-"
 
-def drv.field(ns: List<&2, String>, k: U32) -> String:
-  drv.one(List.get(&2, String, ns, U32.to_nat(k)))
-
-
 def drv.ids.go(ks: List<&2, String>, acc: List<&2, U32>) -> List<&2, U32>:
   match ks:
     case Nil{}: acc
@@ -1111,15 +1033,12 @@ def drv.pick.go(ks: List<&2, U32>, +xs: List<&2, U32>, acc: List<&2, U32>) -> Li
     case Nil{}: acc
     case k <> t: drv.pick.go(t, xs, List.append(&2, U32, acc, [drv.at(xs, k)]))
 
-def drv.pick(ks: List<&2, U32>, +xs: List<&2, U32>) -> List<&2, U32>:
-  drv.pick.go(ks, xs, Nil{})
-
 def drv.src.of(tag: String, rest: String, +xs: List<&2, U32>) -> O.SrcArg:
   match tag:
     case "-": O.SNone{}
     case "r": O.SOne{drv.at(xs, drv.first(rest))}
-    case "t": O.STuple{drv.pick(drv.ids(rest), xs)}
-    case _: O.SList{drv.pick(drv.ids(rest), xs)}
+    case "t": O.STuple{drv.pick.go((drv.ids(rest)), xs, Nil{})}
+    case _: O.SList{drv.pick.go((drv.ids(rest)), xs, Nil{})}
 
 def drv.am.of(tag: String, rest: String) -> Maybe<&2, O.Arg>:
   match tag:
@@ -1128,15 +1047,11 @@ def drv.am.of(tag: String, rest: String) -> Maybe<&2, O.Arg>:
     case "s": Some{O.AStr{"z"}}
     case _: Some{O.ATuple{drv.ids(rest)}}
 
-def drv.bit.of(s: String) -> Bool:
-  String.eq(s, "1")
-
-
 def drv.build(+ns: List<&2, String>, +pat: O.Pat, +xs: List<&2, U32>) -> O.PatFound:
-  +s: O.SrcArg = drv.src.of(String.take((drv.field(ns, 5)), 1n), String.drop((drv.field(ns, 5)), 1n), xs)
-  O.UPat.of(pat, drv.opm.of(drv.field(ns, 0)), drv.dtm.of(drv.field(ns, 3)), s, drv.am.of(String.take((drv.field(ns, 2)), 1n), String.drop((drv.field(ns, 2)), 1n)),
-    drv.nm.of(drv.field(ns, 1)), drv.bit.of(drv.field(ns, 7)), None{},
-    drv.bit.of(drv.field(ns, 6)))
+  +s: O.SrcArg = drv.src.of(String.take((drv.one(List.get(&2, String, ns, U32.to_nat(5)))), 1n), String.drop((drv.one(List.get(&2, String, ns, U32.to_nat(5)))), 1n), xs)
+  O.UPat.of(pat, drv.opm.of(drv.one(List.get(&2, String, ns, U32.to_nat(0)))), drv.dtm.of(drv.one(List.get(&2, String, ns, U32.to_nat(3)))), s, drv.am.of(String.take((drv.one(List.get(&2, String, ns, U32.to_nat(2)))), 1n), String.drop((drv.one(List.get(&2, String, ns, U32.to_nat(2)))), 1n)),
+    drv.nm.of(drv.one(List.get(&2, String, ns, U32.to_nat(1)))), String.eq((drv.one(List.get(&2, String, ns, U32.to_nat(7)))), "1"), None{},
+    String.eq((drv.one(List.get(&2, String, ns, U32.to_nat(6)))), "1"))
 
 
 def drv.go(+ns: List<&2, String>, +pat: O.Pat, +xs: List<&2, U32>, +i: U32) -> O.PatFound:
@@ -1159,32 +1074,26 @@ def drv.ctx(s: String) -> Bool:
     case _: True{}
 
 
-def drv.out.of(r: Maybe<&2, Code>) -> String:
-  match r:
-    case Some{+c}: String.concat([String.join(String.split(Code.s(c), '\n'), "\\n"),
-      " | ", String.join(dyn_names(Code.dyn(c)), ",")])
-    case None{}: "NONE"
-
 def gate() -> IO(Unit):
   do IO<Unit>:
-    a : Unit <- row("var", code_is(pat_var(), True{}, String.join(["def compiled_match(uop, ctx):", "  if (_ret:=_fxn(ctx=ctx, x=uop)) is not None: return _ret", "  return None"], "\n")))
-    b : Unit <- row("add", code_is(pat_add(), True{}, String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) == 2 and (_ret:=_fxn(ctx=ctx, a=uop.src[0], b=uop.src[1])) is not None: return _ret", "  return None"], "\n")))
-    c : Unit <- row("add_dyn", dyn_is(pat_add(), True{}, ["a0"]))
-    d : Unit <- row("repeat", code_is(pat_repeat(), True{}, String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) != 0 and all([(ituop0.op is a1 and ituop0 is uop.src[0]) for ituop0 in uop.src]) and (_ret:=_fxn(ctx=ctx, m=uop.src[0])) is not None: return _ret", "  return None"], "\n")))
-    e : Unit <- row("repeat_dyn", dyn_is(pat_repeat(), True{}, ["a0", "a1"]))
-    f : Unit <- row("any", code_is(pat_any(), True{}, String.join(["def compiled_match(uop, ctx):", "  if True:", "    if (_ret:=_fxn(ctx=ctx, a=uop)) is not None: return _ret", "    if (_ret:=_fxn(ctx=ctx, b=uop)) is not None: return _ret", "  return None"], "\n")))
-    g : Unit <- row("noctx", code_is(pat_var(), False{}, String.join(["def compiled_match(uop, ctx):", "  if (_ret:=_fxn(x=uop)) is not None: return _ret", "  return None"], "\n")))
-    h : Unit <- row("argint", code_is(O.UPat.of(O.Pat{Nil{}}, Some{[O.OpsCALL{}]}, None{}, O.SNone{}, Some{O.ATuple{[4]}}, None{}, False{}, None{}, False{}), True{}, String.join(["def compiled_match(uop, ctx):", "  if (uop.op is a0 and uop.arg == 4) and (_ret:=_fxn(ctx=ctx)) is not None: return _ret", "  return None"], "\n")))
+    a : Unit <- row("var", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(O.UPat.of(O.Pat{Nil{}}, None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})), O.PatFound.i(O.UPat.of(O.Pat{Nil{}}, None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})), (True{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if (_ret:=_fxn(ctx=ctx, x=uop)) is not None: return _ret", "  return None"], "\n"))), False{}))
+    b : Unit <- row("add", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_add()), O.PatFound.i(pat_add()), (True{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) == 2 and (_ret:=_fxn(ctx=ctx, a=uop.src[0], b=uop.src[1])) is not None: return _ret", "  return None"], "\n"))), False{}))
+    c : Unit <- row("add_dyn", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_add()), O.PatFound.i(pat_add()), (True{}))), c => eq_strs(dyn_names(Code.dyn(c)), (["a0"])), False{}))
+    d : Unit <- row("repeat", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_repeat()), O.PatFound.i(pat_repeat()), (True{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) != 0 and all([(ituop0.op is a1 and ituop0 is uop.src[0]) for ituop0 in uop.src]) and (_ret:=_fxn(ctx=ctx, m=uop.src[0])) is not None: return _ret", "  return None"], "\n"))), False{}))
+    e : Unit <- row("repeat_dyn", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_repeat()), O.PatFound.i(pat_repeat()), (True{}))), c => eq_strs(dyn_names(Code.dyn(c)), (["a0", "a1"])), False{}))
+    f : Unit <- row("any", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_any()), O.PatFound.i(pat_any()), (True{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if True:", "    if (_ret:=_fxn(ctx=ctx, a=uop)) is not None: return _ret", "    if (_ret:=_fxn(ctx=ctx, b=uop)) is not None: return _ret", "  return None"], "\n"))), False{}))
+    g : Unit <- row("noctx", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(O.UPat.of(O.Pat{Nil{}}, None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})), O.PatFound.i(O.UPat.of(O.Pat{Nil{}}, None{}, O.opt_dts(None{}), O.SNone{}, None{}, Some{"x"}, False{}, None{}, False{})), (False{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if (_ret:=_fxn(x=uop)) is not None: return _ret", "  return None"], "\n"))), False{}))
+    h : Unit <- row("argint", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(O.UPat.of(O.Pat{Nil{}}, Some{[O.OpsCALL{}]}, None{}, O.SNone{}, Some{O.ATuple{[4]}}, None{}, False{}, None{}, False{})), O.PatFound.i(O.UPat.of(O.Pat{Nil{}}, Some{[O.OpsCALL{}]}, None{}, O.SNone{}, Some{O.ATuple{[4]}}, None{}, False{}, None{}, False{})), (True{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if (uop.op is a0 and uop.arg == 4) and (_ret:=_fxn(ctx=ctx)) is not None: return _ret", "  return None"], "\n"))), False{}))
     i : Unit <- row("too_big", is_none(pat_bigor(), True{}))
-    j : Unit <- row("rep_src", code_is(pat_rep_src(), True{}, String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) == 2 and uop.src[0].op is a1 and len(uop.src[0].src) != 0 and all([(ituop0.op is a2 and ituop0 is uop.src[0].src[0]) for ituop0 in uop.src[0].src]) and (_ret:=_fxn(ctx=ctx, m=uop.src[0].src[0], i=uop.src[1])) is not None: return _ret", "  return None"], "\n")))
-    k : Unit <- row("rep_src_src", code_is(pat_rep_src_src(), True{}, String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) != 0 and all([(ituop0.op is a1 and len(ituop0.src) == 1 and ituop0 is uop.src[0] and ituop0.src[0] is uop.src[0].src[0]) for ituop0 in uop.src]) and (_ret:=_fxn(ctx=ctx, m=uop.src[0], p=uop.src[0].src[0])) is not None: return _ret", "  return None"], "\n")))
-    l : Unit <- row("any_rep", code_is(pat_any_rep(), True{}, String.join(["def compiled_match(uop, ctx):", "  if True:", "    if uop.op is a0 and len(uop.src) != 0 and all([(ituop0.op is a1 and ituop0 is uop.src[0]) for ituop0 in uop.src]) and (_ret:=_fxn(ctx=ctx, m=uop.src[0])) is not None: return _ret", "    if uop.op is a2 and (_ret:=_fxn(ctx=ctx, s=uop)) is not None: return _ret", "  return None"], "\n")))
-    m : Unit <- row("dup_store", code_is(pat_dup_store(), True{}, String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) != 0 and all([(ituop0.op is a1 and len(ituop0.src) == 2 and ituop0 is uop.src[0] and ituop0.src[0] is uop.src[0].src[0] and ituop0.src[1] is uop.src[0].src[1]) for ituop0 in uop.src]) and uop.src[0].src[0] is uop.src[0].src[1] and (_ret:=_fxn(ctx=ctx, m=uop.src[0], a=uop.src[0].src[0])) is not None: return _ret", "  return None"], "\n")))
-    n : Unit <- row("share", code_is(pat_share(), True{}, String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) == 2 and uop.src[0].op is a1 and uop.src[1].op is a1 and uop.src[0] is uop.src[1] and (_ret:=_fxn(ctx=ctx, m=uop.src[0])) is not None: return _ret", "  return None"], "\n")))
-    o : Unit <- row("rep_src_dyn", dyn_is(pat_rep_src(), True{}, ["a0", "a1", "a2"]))
-    p : Unit <- row("set_ord", code_is(pat_set_ord(), True{}, String.join([ "def compiled_match(uop, ctx):", "  if (uop.op in a0 and len(uop.src) == 1 and uop.dtype in a1 and uop.src[0].op in a0 and uop.src[0].dtype in a1) and (_ret:=_fxn(ctx=ctx)) is not None: return _ret", "  return None" ], "\n")))
-    q : Unit <- row("store_ord", code_is(pat_store_ord(), True{}, String.join([ "def compiled_match(uop, ctx):", "  if len(uop.src) == 2 and True and len(uop.src[1].src) == 2 and len(uop.src[1].src[0].src) == 2:", "    if True and uop.src[1].src[0].src[1].op is a0 and (_ret:=_fxn(ctx=ctx, x=uop.src[1], b=uop)) is not None: return _ret", "    if uop.src[1].src[0].src[0].op is a0 and True and (_ret:=_fxn(ctx=ctx, x=uop.src[1], b=uop)) is not None: return _ret", "  return None" ], "\n")))
-    r : Unit <- row("deep", code_is(pat_deep(), True{}, String.join([ "def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) == 3 and uop.dtype is a1 and uop.src[0].op is a2 and len(uop.src[0].src) == 2 and uop.src[0].dtype in a3 and uop.src[0].src[0].arg == 5 and len(uop.src[0].src[0].src) == 2 and len(uop.src[0].src[1].src) == 1 and uop.src[0].src[1].dtype in a3 and True and uop.src[1].op is a2 and len(uop.src[1].src) == 2 and uop.src[1].dtype in a3 and uop.src[1].src[0].arg == 5 and len(uop.src[1].src[0].src) == 2 and len(uop.src[1].src[1].src) == 1 and uop.src[1].src[1].dtype in a3 and len(uop.src[2].src) == 1 and uop.src[2].dtype in a3:", "    if True and len(uop.src[0].src[0].src[1].src) == 1 and uop.src[0].src[0].src[1].dtype in a3 and uop.src[0].src[0].src[1] is uop.src[0].src[1] and len(uop.src[1].src[0].src[1].src) == 1 and uop.src[1].src[0].src[1].dtype in a3 and uop.src[1].src[0].src[1] is uop.src[1].src[1] and uop.src[0].src[0].src[1] is uop.src[1].src[0].src[1] and uop.src[0] is uop.src[1] and uop.src[0].src[0].src[1] is uop.src[2] and (_ret:=_fxn(ctx=ctx, b=uop.src[0].src[0].src[1], a=uop.src[0])) is not None: return _ret", "    if True and len(uop.src[0].src[0].src[1].src) == 1 and uop.src[0].src[0].src[1].dtype in a3 and uop.src[0].src[0].src[1] is uop.src[0].src[1] and len(uop.src[1].src[0].src[0].src) == 1 and uop.src[1].src[0].src[0].dtype in a3 and uop.src[1].src[0].src[0] is uop.src[1].src[1] and uop.src[0].src[0].src[1] is uop.src[1].src[0].src[0] and uop.src[0] is uop.src[1] and uop.src[0].src[0].src[1] is uop.src[2] and (_ret:=_fxn(ctx=ctx, b=uop.src[0].src[0].src[1], a=uop.src[0])) is not None: return _ret", "    if len(uop.src[0].src[0].src[0].src) == 1 and uop.src[0].src[0].src[0].dtype in a3 and True and uop.src[0].src[0].src[0] is uop.src[0].src[1] and len(uop.src[1].src[0].src[1].src) == 1 and uop.src[1].src[0].src[1].dtype in a3 and uop.src[1].src[0].src[1] is uop.src[1].src[1] and uop.src[0].src[0].src[0] is uop.src[1].src[0].src[1] and uop.src[0] is uop.src[1] and uop.src[0].src[0].src[0] is uop.src[2] and (_ret:=_fxn(ctx=ctx, b=uop.src[0].src[0].src[0], a=uop.src[0])) is not None: return _ret", "    if len(uop.src[0].src[0].src[0].src) == 1 and uop.src[0].src[0].src[0].dtype in a3 and True and uop.src[0].src[0].src[0] is uop.src[0].src[1] and len(uop.src[1].src[0].src[0].src) == 1 and uop.src[1].src[0].src[0].dtype in a3 and uop.src[1].src[0].src[0] is uop.src[1].src[1] and uop.src[0].src[0].src[0] is uop.src[1].src[0].src[0] and uop.src[0] is uop.src[1] and uop.src[0].src[0].src[0] is uop.src[2] and (_ret:=_fxn(ctx=ctx, b=uop.src[0].src[0].src[0], a=uop.src[0])) is not None: return _ret", "  return None" ], "\n")))
+    j : Unit <- row("rep_src", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_rep_src()), O.PatFound.i(pat_rep_src()), (True{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) == 2 and uop.src[0].op is a1 and len(uop.src[0].src) != 0 and all([(ituop0.op is a2 and ituop0 is uop.src[0].src[0]) for ituop0 in uop.src[0].src]) and (_ret:=_fxn(ctx=ctx, m=uop.src[0].src[0], i=uop.src[1])) is not None: return _ret", "  return None"], "\n"))), False{}))
+    k : Unit <- row("rep_src_src", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_rep_src_src()), O.PatFound.i(pat_rep_src_src()), (True{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) != 0 and all([(ituop0.op is a1 and len(ituop0.src) == 1 and ituop0 is uop.src[0] and ituop0.src[0] is uop.src[0].src[0]) for ituop0 in uop.src]) and (_ret:=_fxn(ctx=ctx, m=uop.src[0], p=uop.src[0].src[0])) is not None: return _ret", "  return None"], "\n"))), False{}))
+    l : Unit <- row("any_rep", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_any_rep()), O.PatFound.i(pat_any_rep()), (True{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if True:", "    if uop.op is a0 and len(uop.src) != 0 and all([(ituop0.op is a1 and ituop0 is uop.src[0]) for ituop0 in uop.src]) and (_ret:=_fxn(ctx=ctx, m=uop.src[0])) is not None: return _ret", "    if uop.op is a2 and (_ret:=_fxn(ctx=ctx, s=uop)) is not None: return _ret", "  return None"], "\n"))), False{}))
+    m : Unit <- row("dup_store", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_dup_store()), O.PatFound.i(pat_dup_store()), (True{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) != 0 and all([(ituop0.op is a1 and len(ituop0.src) == 2 and ituop0 is uop.src[0] and ituop0.src[0] is uop.src[0].src[0] and ituop0.src[1] is uop.src[0].src[1]) for ituop0 in uop.src]) and uop.src[0].src[0] is uop.src[0].src[1] and (_ret:=_fxn(ctx=ctx, m=uop.src[0], a=uop.src[0].src[0])) is not None: return _ret", "  return None"], "\n"))), False{}))
+    n : Unit <- row("share", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_share()), O.PatFound.i(pat_share()), (True{}))), c => String.eq(Code.s(c), (String.join(["def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) == 2 and uop.src[0].op is a1 and uop.src[1].op is a1 and uop.src[0] is uop.src[1] and (_ret:=_fxn(ctx=ctx, m=uop.src[0])) is not None: return _ret", "  return None"], "\n"))), False{}))
+    o : Unit <- row("rep_src_dyn", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_rep_src()), O.PatFound.i(pat_rep_src()), (True{}))), c => eq_strs(dyn_names(Code.dyn(c)), (["a0", "a1", "a2"])), False{}))
+    p : Unit <- row("set_ord", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_set_ord()), O.PatFound.i(pat_set_ord()), (True{}))), c => String.eq(Code.s(c), (String.join([ "def compiled_match(uop, ctx):", "  if (uop.op in a0 and len(uop.src) == 1 and uop.dtype in a1 and uop.src[0].op in a0 and uop.src[0].dtype in a1) and (_ret:=_fxn(ctx=ctx)) is not None: return _ret", "  return None" ], "\n"))), False{}))
+    q : Unit <- row("store_ord", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_store_ord()), O.PatFound.i(pat_store_ord()), (True{}))), c => String.eq(Code.s(c), (String.join([ "def compiled_match(uop, ctx):", "  if len(uop.src) == 2 and True and len(uop.src[1].src) == 2 and len(uop.src[1].src[0].src) == 2:", "    if True and uop.src[1].src[0].src[1].op is a0 and (_ret:=_fxn(ctx=ctx, x=uop.src[1], b=uop)) is not None: return _ret", "    if uop.src[1].src[0].src[0].op is a0 and True and (_ret:=_fxn(ctx=ctx, x=uop.src[1], b=uop)) is not None: return _ret", "  return None" ], "\n"))), False{}))
+    r : Unit <- row("deep", H.when_some(&2, &2, Code, Bool, (upat_compile(O.PatFound.pat(pat_deep()), O.PatFound.i(pat_deep()), (True{}))), c => String.eq(Code.s(c), (String.join([ "def compiled_match(uop, ctx):", "  if uop.op is a0 and len(uop.src) == 3 and uop.dtype is a1 and uop.src[0].op is a2 and len(uop.src[0].src) == 2 and uop.src[0].dtype in a3 and uop.src[0].src[0].arg == 5 and len(uop.src[0].src[0].src) == 2 and len(uop.src[0].src[1].src) == 1 and uop.src[0].src[1].dtype in a3 and True and uop.src[1].op is a2 and len(uop.src[1].src) == 2 and uop.src[1].dtype in a3 and uop.src[1].src[0].arg == 5 and len(uop.src[1].src[0].src) == 2 and len(uop.src[1].src[1].src) == 1 and uop.src[1].src[1].dtype in a3 and len(uop.src[2].src) == 1 and uop.src[2].dtype in a3:", "    if True and len(uop.src[0].src[0].src[1].src) == 1 and uop.src[0].src[0].src[1].dtype in a3 and uop.src[0].src[0].src[1] is uop.src[0].src[1] and len(uop.src[1].src[0].src[1].src) == 1 and uop.src[1].src[0].src[1].dtype in a3 and uop.src[1].src[0].src[1] is uop.src[1].src[1] and uop.src[0].src[0].src[1] is uop.src[1].src[0].src[1] and uop.src[0] is uop.src[1] and uop.src[0].src[0].src[1] is uop.src[2] and (_ret:=_fxn(ctx=ctx, b=uop.src[0].src[0].src[1], a=uop.src[0])) is not None: return _ret", "    if True and len(uop.src[0].src[0].src[1].src) == 1 and uop.src[0].src[0].src[1].dtype in a3 and uop.src[0].src[0].src[1] is uop.src[0].src[1] and len(uop.src[1].src[0].src[0].src) == 1 and uop.src[1].src[0].src[0].dtype in a3 and uop.src[1].src[0].src[0] is uop.src[1].src[1] and uop.src[0].src[0].src[1] is uop.src[1].src[0].src[0] and uop.src[0] is uop.src[1] and uop.src[0].src[0].src[1] is uop.src[2] and (_ret:=_fxn(ctx=ctx, b=uop.src[0].src[0].src[1], a=uop.src[0])) is not None: return _ret", "    if len(uop.src[0].src[0].src[0].src) == 1 and uop.src[0].src[0].src[0].dtype in a3 and True and uop.src[0].src[0].src[0] is uop.src[0].src[1] and len(uop.src[1].src[0].src[1].src) == 1 and uop.src[1].src[0].src[1].dtype in a3 and uop.src[1].src[0].src[1] is uop.src[1].src[1] and uop.src[0].src[0].src[0] is uop.src[1].src[0].src[1] and uop.src[0] is uop.src[1] and uop.src[0].src[0].src[0] is uop.src[2] and (_ret:=_fxn(ctx=ctx, b=uop.src[0].src[0].src[0], a=uop.src[0])) is not None: return _ret", "    if len(uop.src[0].src[0].src[0].src) == 1 and uop.src[0].src[0].src[0].dtype in a3 and True and uop.src[0].src[0].src[0] is uop.src[0].src[1] and len(uop.src[1].src[0].src[0].src) == 1 and uop.src[1].src[0].src[0].dtype in a3 and uop.src[1].src[0].src[0] is uop.src[1].src[1] and uop.src[0].src[0].src[0] is uop.src[1].src[0].src[0] and uop.src[0] is uop.src[1] and uop.src[0].src[0].src[0] is uop.src[2] and (_ret:=_fxn(ctx=ctx, b=uop.src[0].src[0].src[0], a=uop.src[0])) is not None: return _ret", "  return None" ], "\n"))), False{}))
     show(pat_add(), True{})
 
 
@@ -1196,6 +1105,9 @@ def dispatch(ps: List<&1, String>) -> IO(Unit):
                    line : String <- H.printable(p, 1)
                    +ps : List<&2, String> <- IO.pure(List<&2, String>, String.split(line, '|'))
                    +f : O.PatFound <- IO.pure(O.PatFound, drv.go(drv.rest(ps), O.Pat{Nil{}}, Nil{}, 0))
-                   IO.print(drv.out.of(upat_compile(O.PatFound.pat(f), O.PatFound.i(f),
-                     drv.ctx(drv.one(List.get(&2, String, (ps), 0n))))))
+                   IO.print(H.when_some(&2, &2, Code, String, (upat_compile(O.PatFound.pat(f), O.PatFound.i(f),
+                                                   drv.ctx(drv.one(List.get(&2, String, (ps), 0n))))), w0 =>
+                                +c = w0
+                                String.concat([String.join(String.split(Code.s(c), '\n'), "\\n"),
+                                " | ", String.join(dyn_names(Code.dyn(c)), ",")]), "NONE"))
 

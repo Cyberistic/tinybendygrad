@@ -68,13 +68,10 @@ def dec2(+m: U32, +e: H.I64) -> Scaled:
   scale(ds_of(U32.show(m)), e)
 
 
-def bound.num(+plus: Bool, +num: List<&2, U32>) -> List<&2, U32>:
-  H.if_lazy(&2, List<&2, U32>, plus, u => big_add1(num), u => List.reverse(&2, U32, sub1.go(List.reverse(&2, U32, (num)), 1)))
-
 def bound(+m: U32, +e: H.I64, +plus: Bool, +step: U32) -> Scaled:
   +b = blen(m)
   +num = big_n(2, U32.to_nat(U32.sub(step, b)), ds_of(U32.show(m)))
-  scale(bound.num(plus, num), H.i64_sub(H.i64_add(e, i64u(b)), i64u(step)))
+  scale(H.if_lazy(&2, List<&2, U32>, plus, u => big_add1(num), u => List.reverse(&2, U32, sub1.go(List.reverse(&2, U32, (num)), 1))), H.i64_sub(H.i64_add(e, i64u(b)), i64u(step)))
 
 
 def shead(+s: String) -> Char:
@@ -87,17 +84,7 @@ def stail(+s: String) -> String:
     case SNil{}: SNil{}
     case SCon{h, t}: t
 
-def all0(+s: String) -> Bool:
-  List.all(~&2, ~Char, (c: Char) => U32.is_eq(Char.to_u32(c), 48), String.to_list(s))
-
-def last_dig(+s: String) -> U32:
-  List.foldl(~&2, ~Char, ~U32, (a: U32) => (c: Char) => U32.sub(Char.to_u32(c), 48),
-    String.to_list(s), 0)
-
 def pad_n(+s: String, +n: Nat) -> String: String.append(s, String.repeat("0", n))
-
-def pad_a(lt: Bool, +a: String, +b: String) -> String:
-  Bool.pick(String, lt, pad_n(a, Nat.sub(String.length(b), String.length(a))), a)
 
 def str_cmp(+a: String, +b: String) -> Cmp:
   match a b:
@@ -114,8 +101,8 @@ def dec_pos(+s: String, +e: H.I64) -> H.I64:
 def dec_cmp(+a: String, +ae: H.I64, +b: String, +be: H.I64) -> Cmp:
   +h = H.i64_cmp(dec_pos(a, ae), dec_pos(b, be))
   Bool.pick(Cmp, Cmp.is_eq(h),
-    str_cmp(pad_a(Nat.is_lt(String.length(a), String.length(b)), a, b),
-      pad_a(Nat.is_lt(String.length(b), String.length(a)), b, a)),
+    str_cmp(Bool.pick(String, (Nat.is_lt(String.length(a), String.length(b))), pad_n(a, Nat.sub(String.length(b), String.length(a))), a),
+      Bool.pick(String, (Nat.is_lt(String.length(b), String.length(a))), pad_n(b, Nat.sub(String.length(a), String.length(b))), b)),
     Bool.pick(Cmp, Cmp.is_lt(h), LT{}, GT{}))
 
 
@@ -146,10 +133,6 @@ def inside(+d: String, +e: H.I64, +c: Ctx) -> Bool:
       Bool.and(Bool.not(Cmp.is_lt(dec_cmp(d, e, lo, le))),
         Bool.not(Cmp.is_gt(dec_cmp(d, e, hi, he))))
 
-def pick_one(+d: String, +e: H.I64, +c: Ctx) -> Maybe<&2, String>:
-  Bool.pick(Maybe<&2, String>, inside(d, e, c),
-    Some{String.concat([sign_of(c), fmt(d, e)])}, None{})
-
 def alt(a: Maybe<&2, String>, +b: Maybe<&2, String>) -> Maybe<&2, String>:
   match a:
     case Some{x}: Some{x}
@@ -159,7 +142,7 @@ def pref(+r: String, +h: String) -> Bool:
   +c = U32.cmp(U32.sub(Char.to_u32(shead(r)), 48), 5)
   Bool.pick(Bool, Cmp.is_gt(c), True{},
     Bool.pick(Bool, Cmp.is_lt(c), False{},
-      Bool.or(Bool.not(all0(stail(r))), U32.is_eq(U32.mod(last_dig(h), 2), 1))))
+      Bool.or(Bool.not(List.all(~&2, ~Char, (c: Char) => U32.is_eq(Char.to_u32(c), 48), String.to_list(stail(r)))), U32.is_eq(U32.mod(List.foldl(~&2, ~Char, ~U32, (a: U32) => (c: Char) => U32.sub(Char.to_u32(c), 48), String.to_list(h), 0), 2), 1))))
 
 def step(+p: Nat, +c: Ctx) -> Maybe<&2, String>:
   match c:
@@ -169,10 +152,10 @@ def step(+p: Nat, +c: Ctx) -> Maybe<&2, String>:
       +ce = H.i64_add(e, i64u(U32.from_nat(Nat.sub(String.length(d), p))))
       +upd = String.take(up, p)
       +upe = Bool.pick(H.I64, Nat.is_gt(String.length(up), p), H.i64_add(ce, i64u(1)), ce)
-      Bool.pick(Maybe<&2, String>, Nat.is_le(String.length(d), p), pick_one(d, e, c),
+      Bool.pick(Maybe<&2, String>, Nat.is_le(String.length(d), p), Bool.pick(Maybe<&2, String>, inside(d, e, c), Some{String.concat([sign_of(c), fmt(d, e)])}, None{}),
         Bool.pick(Maybe<&2, String>, pref(String.drop(d, p), h),
-          alt(pick_one(upd, upe, c), pick_one(h, ce, c)),
-          alt(pick_one(h, ce, c), pick_one(upd, upe, c))))
+          alt(Bool.pick(Maybe<&2, String>, inside(upd, upe, c), Some{String.concat([sign_of(c), fmt(upd, upe)])}, None{}), Bool.pick(Maybe<&2, String>, inside(h, ce, c), Some{String.concat([sign_of(c), fmt(h, ce)])}, None{})),
+          alt(Bool.pick(Maybe<&2, String>, inside(h, ce, c), Some{String.concat([sign_of(c), fmt(h, ce)])}, None{}), Bool.pick(Maybe<&2, String>, inside(upd, upe, c), Some{String.concat([sign_of(c), fmt(upd, upe)])}, None{}))))
 
 def search(+f: Nat, +m: Maybe<&2, String>, +c: Ctx) -> String:
   match f m:

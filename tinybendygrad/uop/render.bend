@@ -77,26 +77,18 @@ def pa_image(g: O.Img) -> String:
     case O.Img{h, w}: String.concat(["image=(", U32.show(h), ", ", U32.show(w), ")"])
 
 # `ParamArg.__repr__`'s LAST field -- ops.py:44's `("spec", None)` -- and `repr(BufferSpec)`
-def pa_spec.flag(b: Bool) -> String:
-  Bool.pick(String, b, "True", "False")
-
 def pa_spec(s: D.Bspec) -> String:
   match s:
     case D.Bspec{uncached, cpu_access, host, nolru, ext_ptr}:
-      String.concat(["spec=BufferSpec(uncached=", pa_spec.flag(uncached),
-        ", cpu_access=", pa_spec.flag(cpu_access), ", host=", pa_spec.flag(host),
-        ", nolru=", pa_spec.flag(nolru), ", external_ptr=None)"])
+      String.concat(["spec=BufferSpec(uncached=", Bool.pick(String, uncached, "True", "False"),
+        ", cpu_access=", Bool.pick(String, cpu_access, "True", "False"), ", host=", Bool.pick(String, host, "True", "False"),
+        ", nolru=", Bool.pick(String, nolru, "True", "False"), ", external_ptr=None)"])
 
 # `repr(str)` is the string in single quotes; ops.py:46 makes this the field
 def pa_addrspace.is_global(a: S.Addr) -> Bool:
   match a:
     case S.AGlobal{}: True{}
     case _: False{}
-
-def pa_flag(nm: String, b: Bool) -> String:
-  match b:
-    case True{}: String.concat([", ", nm, "=True"])
-    case False{}: ""
 
 def pa_buffer(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> String:
   H.if_lazy(&2, String, Maybe.is_some(&2, U32, O.ParamArg.buffer(pa)),
@@ -119,8 +111,8 @@ def pa_tail(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> List<&2, String>:
     v => comma(True{}, String.concat(["val=", const_repr(v)])), "")
   +sp = H.when_some(&2, &1, D.Bspec, String, O.ParamArg.spec(pa), s => comma(True{}, pa_spec(s)), "")
   [vr, nm, comma(Bool.not(pa_addrspace.is_global((O.ParamArg.addrspace(pa)))), String.concat(["addrspace=", String.concat(["AddrSpace.", addr_name(((O.ParamArg.addrspace(pa))))])])), dv,
-    pa_flag("volatile", O.ParamArg.volatile(pa)), im,
-    pa_flag("bind_on_realize", O.ParamArg.bind_on_realize(pa)), vl, sp, pa_buffer(ar, self, pa)]
+    H.if_lazy(&2, String, (O.ParamArg.volatile(pa)), w0 => String.concat([", ", ("volatile"), "=True"]), w0 => ""), im,
+    H.if_lazy(&2, String, (O.ParamArg.bind_on_realize(pa)), w0 => String.concat([", ", ("bind_on_realize"), "=True"]), w0 => ""), vl, sp, pa_buffer(ar, self, pa)]
 
 def paramarg_repr(+ar: O.Arena, +self: U32, +pa: O.ParamArg) -> String:
   String.concat(["ParamArg(", U32.show(O.ParamArg.slot(pa)), ", ", dt_repr(O.ParamArg.dtype(pa)), String.join(pa_tail(ar, self, pa), ""), ")"])
@@ -175,16 +167,13 @@ def i64_tuple_repr.go(xs: List<&2, H.I64>) -> List<&2, String>:
     case Nil{}: Nil{}
     case h <> t: sint_i64(h) <> i64_tuple_repr.go(t)
 
-def i64_tuple_repr(xs: List<&2, H.I64>) -> String:
-  String.concat(["(", String.join(i64_tuple_repr.go(xs), ", "), ")"])
-
 def aprogram_vars(xs: List<&2, U32>) -> String:
   match xs:
     case Nil{}: "()"
     case _ <> _: "<UOp>"
 
 def aprogram_repr(+pi: O.ProgramInfo) -> String:
-  String.concat(["ProgramInfo(global_size=", i64_tuple_repr(O.ProgramInfo.global_size(pi)), ", local_size=", i64_tuple_repr(O.ProgramInfo.local_size(pi)), ", vars=", aprogram_vars(O.ProgramInfo.params(pi)), ", globals=", u32_tuple_repr(O.ProgramInfo.globals(pi)), ", outs=", u32_tuple_repr(O.ProgramInfo.outs(pi)), ", ins=", u32_tuple_repr(O.ProgramInfo.ins(pi)), ", target=)"])
+  String.concat(["ProgramInfo(global_size=", String.concat(["(", String.join(i64_tuple_repr.go(O.ProgramInfo.global_size(pi)), ", "), ")"]), ", local_size=", String.concat(["(", String.join(i64_tuple_repr.go(O.ProgramInfo.local_size(pi)), ", "), ")"]), ", vars=", aprogram_vars(O.ProgramInfo.params(pi)), ", globals=", u32_tuple_repr(O.ProgramInfo.globals(pi)), ", outs=", u32_tuple_repr(O.ProgramInfo.outs(pi)), ", ins=", u32_tuple_repr(O.ProgramInfo.ins(pi)), ", target=)"])
 
 # `NativeInfo{code, fmt}` -- ops.py:1381. A dataclass repr, so `code` is quoted when it
 # `UOp.tuplize` -- THE ORDER, ops.py:316. IT IS NOT THE KEY.
@@ -269,9 +258,6 @@ def precedence_of(op: O.Op) -> U32:
     case _: 99
 
 # `strip_binary_parens` -- render.py:29.
-def sbp_operand(has: Bool, +ar: O.Arena, u: U32, n: U32, p: U32, +s: String) -> String:
-  Bool.pick(String, Bool.and(has, U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(n)), 0)))), p)), H.strip_parens(s), s)
-
 # `range_str` -- ops.py:95. Rebuilt here because it is ABSENT from ops.bend
 def range_str.go(ids: List<&2, U32>) -> List<&2, String>:
   match ids:
@@ -340,9 +326,6 @@ type Ctx is Data:
 def Ctx.map(c: Ctx) -> Map<&2, String>:
   match c:
     case Ctx{m}: m
-
-def ctx_put(c: Ctx, u: U32, s: String) -> Ctx:
-  Ctx{Map.set(&2, String, Ctx.map(c), U32.show(u), s)}
 
 def ctx_get.of(r: Sigma<&1, &1, Map<&2, String>, _ => String>) -> String:
   match r:
@@ -475,9 +458,6 @@ def ismeta_of(a: O.Arg) -> Bool:
     case O.ANone{}: False{}
     case _: True{}
 
-def pmp.fb(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))])
-
 def val_str.v(v: O.Const) -> String:
   match v:
     case O.CBool{b}: Bool.show(b)
@@ -490,29 +470,10 @@ def val_str(a: O.Arg) -> String:
     case O.APy{v}: val_str.v(v)
     case _: "?"
 
-def pmp.const(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), String.concat(["UOp.const(", val_str(O.Node.arg(O.Arena.node(ar, u))), ")"]), pmp.fb(ar, ctx, u))
-
-def pmp.cast(+ar: O.Arena, +tb: F.Table, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, O.eq_dt(dt_of(tb, ar, u), dt_of(tb, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), pmp.fb(ar, ctx, u),
-    String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".", op_lower(O.Node.op(O.Arena.node(ar, u))), "(", dt_repr(dt_of(tb, ar, u)), ")"]))
-
 def is_const_op(op: O.Op) -> Bool:
   match op:
     case O.OpsCONST{}: True{}
     case _: False{}
-
-def pmp.special(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, Bool.not(Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 1n)), pmp.fb(ar, ctx, u),
-    Bool.pick(String, Bool.not(is_const_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))))), pmp.fb(ar, ctx, u),
-      String.concat(["UOp.special(", val_str(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), ", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"])))
-
-def pmp.copy(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, Bool.not(Nat.is_le(1n, List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), pmp.fb(ar, ctx, u),
-    String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".copy_to_device(", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]))
-
-def pmp.cfn(+ar: O.Arena, ctx: Ctx, +u: U32) -> String:
-  String.concat(["UOp(Ops.NATIVE, src=", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), ", arg=", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"])
 
 def reduce_op.of(a: O.Arg) -> String:
   match a:
@@ -530,23 +491,6 @@ def range_tuple.go(n: Nat, +p: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+q: range_tuple.go(q, Nat.add(p, 1n), List.append(&2, U32, acc, [U32.from_nat(p)]))
-
-def pmp.range(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, Bool.not(Nat.is_le(1n, List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), pmp.fb(ar, ctx, u),
-    Bool.pick(String, Bool.not(is_const_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))))), pmp.fb(ar, ctx, u),
-      Bool.pick(String, Bool.not(Nat.is_eq(List.length(&2, U32, (range_ids(ar, u))), 1n)), pmp.fb(ar, ctx, u),
-        String.concat(["UOp.range(", String.join(List.append(&2, String, Nil{}, [val_str(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), U32.show(Maybe.default(&2, U32, List.head(&2, U32, (range_ids(ar, u))), 0)), axis_repr(range_at(ar, u))]), ", "),
-          Bool.pick(String, Nat.is_le(2n, List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))),
-            String.concat([", src=", srcs(ctx, O.Arena.src_from(ar, u, 1))]), ""), ")"]))))
-
-def pmp.alu.where(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(2)), 0)), ")"])
-
-def pmp.alu.bin(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"])
-
-def pmp.syms(+ar: O.Arena,+ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", sbp_operand((U32.is_lt(precedence_of((O.Node.op(O.Arena.node(ar, u)))), 99)), ar, u, 0, (precedence_of(O.Node.op(O.Arena.node(ar, u)))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), sbp_operand((U32.is_lt(precedence_of((O.Node.op(O.Arena.node(ar, u)))), 99)), ar, u, 1, (precedence_of(O.Node.op(O.Arena.node(ar, u)))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), pmp.alu.bin(ar, ctx, u))
 
 def sugar_args.go(ar: O.Arena, +ctx: Ctx, u: U32, +ss: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match ss:
@@ -622,8 +566,8 @@ def op_depth.go(+ss: List<&2, U32>, +dep: Map<&2, U32>, acc: U32) -> U32:
 def rws_ren(intr: Bool, +ren: String, last: U32, i: U32, +u: U32, +ctx: Ctx, +ret: List<&2, Bind>, +dep: Map<&2, U32>, +trn: Map<&2, U32>) -> RWS:
   +k = Bool.pick(String, U32.is_eq((u), (last)), "ast", String.concat(["c", U32.show((i))]))
   Bool.pick(RWS, intr,
-    RWS{ctx_put(ctx, u, k), List.append(&2, Bind, ret, [Bind{k, ren}]), dep, trn},
-    RWS{ctx_put(ctx, u, ren), ret, dep, trn})
+    RWS{Ctx{Map.set(&2, String, Ctx.map(ctx), U32.show(u), k)}, List.append(&2, Bind, ret, [Bind{k, ren}]), dep, trn},
+    RWS{Ctx{Map.set(&2, String, Ctx.map(ctx), U32.show(u), ren)}, ret, dep, trn})
 
 def pmp.sugar(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
   +ss = String.join(sugar_args.go(ar, ctx, u, O.Arena.src_from(ar, u, 1), Bool.pick(List<&2, String>, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), List.append(&2, String, (Nil{}), [Bool.pick(String, ismeta_of((O.Node.arg(O.Arena.node(ar, u)))), String.concat(["arg=", arg_repr(ar, u, (O.Node.arg(O.Arena.node(ar, u))))]), "")]), (Nil{}))), ", ")
@@ -631,35 +575,31 @@ def pmp.sugar(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
     String.concat(["UOp.", op_lower(O.Node.op(O.Arena.node(ar, u))), "(", ss, ")"]),
     String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".", op_lower(O.Node.op(O.Arena.node(ar, u))), "(", ss, ")"]))
 
-def pmp.reduce(+ar: O.Arena, +ctx: Ctx, +u: U32) -> String:
-  Bool.pick(String, Bool.not(Nat.is_le(1n, U32.to_nat(reduce_axes(ar, u)))), pmp.sugar(ar, ctx, u),
-    String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), "._rop(", reduce_op.of(O.Node.arg(O.Arena.node((ar), (u)))), ", ", String.concat(["(", String.join(u32_list_repr.go(range_tuple.go(U32.to_nat((reduce_axes(ar, u))), 0n, Nil{})), ", "), ")"]), ")"]))
-
-def pmp.go.of(op: O.Op, ar: O.Arena, tb: F.Table, ctx: Ctx, u: U32) -> String:
+def pmp.go.of(op: O.Op, +ar: O.Arena, +tb: F.Table, +ctx: Ctx, +u: U32) -> String:
   match op:
-    case O.OpsCONST{}: pmp.const(ar, ctx, u)
-    case O.OpsCAST{}: pmp.cast(ar, tb, ctx, u)
-    case O.OpsBITCAST{}: pmp.cast(ar, tb, ctx, u)
-    case O.OpsSPECIAL{}: pmp.special(ar, ctx, u)
-    case O.OpsCOPY{}: pmp.copy(ar, ctx, u)
-    case O.OpsNATIVE{}: pmp.cfn(ar, ctx, u)
-    case O.OpsREDUCE{}: pmp.reduce(ar, ctx, u)
-    case O.OpsRANGE{}: pmp.range(ar, ctx, u)
-    case O.OpsTRUNCDIV{}: pmp.alu.bin(ar, ctx, u)
-    case O.OpsTRUNCMOD{}: pmp.alu.bin(ar, ctx, u)
-    case O.OpsWHERE{}: pmp.alu.where(ar, ctx, u)
-    case O.OpsADD{}: pmp.syms(ar, ctx, u)
-    case O.OpsMUL{}: pmp.syms(ar, ctx, u)
-    case O.OpsSHL{}: pmp.syms(ar, ctx, u)
-    case O.OpsSHR{}: pmp.syms(ar, ctx, u)
-    case O.OpsDIV{}: pmp.syms(ar, ctx, u)
-    case O.OpsMOD{}: pmp.syms(ar, ctx, u)
-    case O.OpsAND{}: pmp.syms(ar, ctx, u)
-    case O.OpsXOR{}: pmp.syms(ar, ctx, u)
-    case O.OpsOR{}: pmp.syms(ar, ctx, u)
-    case O.OpsCMPLT{}: pmp.syms(ar, ctx, u)
-    case O.OpsCMPNE{}: pmp.syms(ar, ctx, u)
-    case O.OpsSUB{}: pmp.fb(ar, ctx, u)
+    case O.OpsCONST{}: Bool.pick(String, U32.is_zero(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), String.concat(["UOp.const(", val_str(O.Node.arg(O.Arena.node(ar, u))), ")"]), String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))]))
+    case O.OpsCAST{}: Bool.pick(String, O.eq_dt(dt_of(tb, ar, u), dt_of(tb, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".", op_lower(O.Node.op(O.Arena.node(ar, u))), "(", dt_repr(dt_of(tb, ar, u)), ")"]))
+    case O.OpsBITCAST{}: Bool.pick(String, O.eq_dt(dt_of(tb, ar, u), dt_of(tb, ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".", op_lower(O.Node.op(O.Arena.node(ar, u))), "(", dt_repr(dt_of(tb, ar, u)), ")"]))
+    case O.OpsSPECIAL{}: Bool.pick(String, Bool.not(Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 1n)), String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))]), Bool.pick(String, Bool.not(is_const_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))))), String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))]), String.concat(["UOp.special(", val_str(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), ", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"])))
+    case O.OpsCOPY{}: Bool.pick(String, Bool.not(Nat.is_le(1n, List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".copy_to_device(", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]))
+    case O.OpsNATIVE{}: String.concat(["UOp(Ops.NATIVE, src=", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), ", arg=", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"])
+    case O.OpsREDUCE{}: Bool.pick(String, Bool.not(Nat.is_le(1n, U32.to_nat(reduce_axes(ar, u)))), pmp.sugar(ar, ctx, u), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), "._rop(", reduce_op.of(O.Node.arg(O.Arena.node((ar), (u)))), ", ", String.concat(["(", String.join(u32_list_repr.go(range_tuple.go(U32.to_nat((reduce_axes(ar, u))), 0n, Nil{})), ", "), ")"]), ")"]))
+    case O.OpsRANGE{}: Bool.pick(String, Bool.not(Nat.is_le(1n, List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))))), String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))]), Bool.pick(String, Bool.not(is_const_op(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))))), String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))]), Bool.pick(String, Bool.not(Nat.is_eq(List.length(&2, U32, (range_ids(ar, u))), 1n)), String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))]), String.concat(["UOp.range(", String.join(List.append(&2, String, Nil{}, [val_str(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), U32.show(Maybe.default(&2, U32, List.head(&2, U32, (range_ids(ar, u))), 0)), axis_repr(range_at(ar, u))]), ", "), Bool.pick(String, Nat.is_le(2n, List.length(&2, U32, O.Node.src(O.Arena.node(ar, u)))), String.concat([", src=", srcs(ctx, O.Arena.src_from(ar, u, 1))]), ""), ")"]))))
+    case O.OpsTRUNCDIV{}: String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"])
+    case O.OpsTRUNCMOD{}: String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"])
+    case O.OpsWHERE{}: String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(2)), 0)), ")"])
+    case O.OpsADD{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsMUL{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsSHL{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsSHR{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsDIV{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsMOD{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsAND{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsXOR{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsOR{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsCMPLT{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsCMPNE{}: Bool.pick(String, Nat.is_eq(List.length(&2, U32, O.Node.src(O.Arena.node(ar, u))), 2n), String.concat(["(", Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)))), syms_of(O.Node.op(O.Arena.node(ar, u))), Bool.pick(String, Bool.and((U32.is_lt(precedence_of(O.Node.op(O.Arena.node(ar, u))), 99)), U32.is_le(precedence_of(O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), (precedence_of(O.Node.op(O.Arena.node(ar, u)))))), H.strip_parens(ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0))), (ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)))), ")"]), String.concat([ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0)), ".alu(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", ctx_get(ctx, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(1)), 0)), ")"]))
+    case O.OpsSUB{}: String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))])
     case O.OpsSQRT{}: pmp.sugar(ar, ctx, u)
     case O.OpsINDEX{}: pmp.sugar(ar, ctx, u)
     case O.OpsSTORE{}: pmp.sugar(ar, ctx, u)
@@ -675,7 +615,7 @@ def pmp.go.of(op: O.Op, ar: O.Arena, tb: F.Table, ctx: Ctx, u: U32) -> String:
     case O.OpsSIN{}: pmp.sugar(ar, ctx, u)
     case O.OpsBARRIER{}: pmp.sugar(ar, ctx, u)
     case O.OpsDETACH{}: pmp.sugar(ar, ctx, u)
-    case _: pmp.fb(ar, ctx, u)
+    case _: String.concat(["UOp(", O.Ops.name(O.Node.op(O.Arena.node(ar, u))), ", ", srcs(ctx, O.Node.src(O.Arena.node(ar, u))), (Bool.pick(String, ismeta_of(O.Node.arg(O.Arena.node(ar, u))), String.concat([", ", arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u))), ")"]), ")"))])
 
 def rtag(+t: O.Tag) -> String: Bool.pick(String, tag_is_none(t), (""), String.concat([".rtag(", tag_repr(t), ")"]))
 
@@ -746,13 +686,10 @@ def tr_of(op: O.Op,+ar: O.Arena,+u: U32,+tr: Map<&2, U32>) -> Map<&2, U32>:
     case O.OpsREDUCE{}: tr_set(tr, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, u)), U32.to_nat(0)), 0))
     case _: tr
 
-def tr_push(+op: O.Op, +ar: O.Arena, +u: U32, +tr: Map<&2, U32>) -> Map<&2, U32>:
-  Bool.pick(Map<&2, U32>, Bool.not(op_is_sink_or_store(op)), tr, tr_of(op, ar, u, tr))
-
 def to_render.go(lst: List<&2, U32>, +ar: O.Arena, +cs: Cons, +tr: Map<&2, U32>) -> Map<&2, U32>:
   match lst:
     case Nil{}: tr
-    case +u <> t: to_render.go(t, ar, cs, Bool.pick(Map<&2, U32>, tr_continue((O.Node.op(O.Arena.node(ar, u))), ar, u, cs), (tr_push(O.Node.op(O.Arena.node(ar, u)), ar, u, tr)), tr_set((tr_push(O.Node.op(O.Arena.node(ar, u)), ar, u, tr)), u)))
+    case +u <> t: to_render.go(t, ar, cs, Bool.pick(Map<&2, U32>, tr_continue((O.Node.op(O.Arena.node(ar, u))), ar, u, cs), (Bool.pick(Map<&2, U32>, Bool.not(op_is_sink_or_store(O.Node.op(O.Arena.node(ar, u)))), tr, tr_of((O.Node.op(O.Arena.node(ar, u))), ar, u, tr))), tr_set((Bool.pick(Map<&2, U32>, Bool.not(op_is_sink_or_store(O.Node.op(O.Arena.node(ar, u)))), tr, tr_of((O.Node.op(O.Arena.node(ar, u))), ar, u, tr))), u)))
 
 #   ops.py:497` in ops.bend. `multirange_str` and `range_str` ARE ported here
 def pa1() -> O.ParamArg:
@@ -782,18 +719,9 @@ def pu_srcs.go(+ar: O.Arena, +uops: List<&2, U32>, +t: List<&2, U32>, +acc: Stri
     case +h <> r:
       pu_srcs.go(ar, uops, r, String.concat([acc, Bool.pick(String, first, "[", ", "), Bool.pick(String, List.contains(U32, U32.is_eq, (uops), (h)), Bool.pick(String, O.eq_op(O.Node.op(O.Arena.node(ar, h)), O.OpsCONST{}), String.concat(["'", pu_val(O.Node.arg(O.Arena.node(ar, h))), "'"]), U32.show(pu_pos.go((uops), (h), (0)))), "'--'")]), False{})
 
-def pu_line(+f: H.Flags, +rt: F.RTable, +tb: F.Table, +ar: O.Arena, +uops: List<&2, U32>, +i: U32, +u: U32) -> String:
-  String.concat([
-    H.pad_left(Nat.show(U32.to_nat(i)), 4), " ",
-    H.pad_right(O.Ops.name(O.Node.op(O.Arena.node(ar, u))), 20), ": ",
-    multirange_str(f, ar, F.Rng.rs(F.rng_of(ar, rt, u)), 10), " ",
-    H.pad_right(H.when_some(&2, &2, S.Dt, String, (F.fold.dt(ar, tb, u)), d => dt_repr(d), "?"), 40), " ",
-    H.pad_right(pu_srcs.go(ar, uops, O.Node.src(O.Arena.node(ar, u)), "", True{}), 32), " ",
-    arg_repr(ar, u, O.Node.arg(O.Arena.node(ar, u)))])
-
 def pu_line.go(+f: H.Flags, +rt: F.RTable, +tb: F.Table, +ar: O.Arena, +uops: List<&2, U32>, +t: List<&2, U32>, +acc: List<&2, String>, +i: U32) -> List<&2, String>:
   match t:
     case Nil{}: acc
-    case +h <> r: pu_line.go(f, rt, tb, ar, uops, r, List.append(&2, String, acc, [pu_line(f, rt, tb, ar, uops, i, h)]), U32.add(i, 1))
+    case +h <> r: pu_line.go(f, rt, tb, ar, uops, r, List.append(&2, String, acc, [String.concat([ H.pad_left(Nat.show(U32.to_nat(i)), 4), " ", H.pad_right(O.Ops.name(O.Node.op(O.Arena.node(ar, h))), 20), ": ", multirange_str(f, ar, F.Rng.rs(F.rng_of(ar, rt, h)), 10), " ", H.pad_right(H.when_some(&2, &2, S.Dt, String, (F.fold.dt(ar, tb, h)), d => dt_repr(d), "?"), 40), " ", H.pad_right(pu_srcs.go(ar, uops, O.Node.src(O.Arena.node(ar, h)), "", True{}), 32), " ", arg_repr(ar, h, O.Node.arg(O.Arena.node(ar, h)))])]), U32.add(i, 1))
 
 # `pyrender` -- render.py:143-167. `lst = list(ast.toposort())`, the to_render

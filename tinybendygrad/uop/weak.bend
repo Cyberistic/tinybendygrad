@@ -306,20 +306,10 @@ def wk_flat(~A: Data, m: Maybe<&2, Maybe<&2, A>>) -> Maybe<&2, A>:
     case Some{s}: s
     case None{}: None{}
 
-def wk_derived(+fx: F.Folded, +i: U32) -> F.Derived:
-  F.Derived{wk_dt(fx, i),
-    wk_flat(List<&2, O.Sint>, F.fold.shape(F.Folded.ar(fx), F.Folded.t(fx), i)),
-    wk_flat(S.Dev, F.fold.device(F.Folded.ar(fx), F.Folded.t(fx), i)),
-    wk_flat(S.Addr, F.fold.addr(F.Folded.ar(fx), F.Folded.t(fx), i)),
-    Maybe.default(&1, U32, F.fold.base(F.Folded.ar(fx), F.Folded.t(fx), i), 0),
-    Maybe.default(&1, U32, F.fold.unbase(F.Folded.ar(fx), F.Folded.t(fx), i), 0),
-    Maybe.default(&1, U32, F.fold.sbase(F.Folded.ar(fx), F.Folded.t(fx), i), 0),
-    Maybe.default(&2, List<&2, U32>, (F.fold.ended(F.Folded.ar(fx), F.Folded.t(fx), i)), Nil{})}
-
 def wk_deriveds(+fx: F.Folded, ss: List<&2, U32>) -> List<&2, F.Derived>:
   match ss:
     case Nil{}: Nil{}
-    case s <> t: List.append(&2, F.Derived, [wk_derived(fx, s)], wk_deriveds(fx, t))
+    case +s <> t: List.append(&2, F.Derived, [F.Derived{wk_dt(fx, s), wk_flat(List<&2, O.Sint>, F.fold.shape(F.Folded.ar(fx), F.Folded.t(fx), s)), wk_flat(S.Dev, F.fold.device(F.Folded.ar(fx), F.Folded.t(fx), s)), wk_flat(S.Addr, F.fold.addr(F.Folded.ar(fx), F.Folded.t(fx), s)), Maybe.default(&1, U32, F.fold.base(F.Folded.ar(fx), F.Folded.t(fx), s), 0), Maybe.default(&1, U32, F.fold.unbase(F.Folded.ar(fx), F.Folded.t(fx), s), 0), Maybe.default(&1, U32, F.fold.sbase(F.Folded.ar(fx), F.Folded.t(fx), s), 0), Maybe.default(&2, List<&2, U32>, (F.fold.ended(F.Folded.ar(fx), F.Folded.t(fx), s)), Nil{})}], wk_deriveds(fx, t))
 
 def wk_dtshape_dt(m: Maybe<&2, F.DtShape>) -> Maybe<&2, S.Dt>:
   match m:
@@ -514,15 +504,14 @@ def pm_go(ready: Bool, m: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:
 
 # `if u.op is CAST and u.src[0].op is CONST: return None` -- a committed const's CONST is its
 # value, not an edge, so it is not a cast_consts consumer.
-def wk_norm(m: Maybe<&2, O.Found>, u: U32) -> Maybe<&2, O.Found>:
-  match m:
-    case Some{+f}: Bool.pick(Maybe<&2, O.Found>, U32.is_eq(O.Found.i(f), u), None{}, Some{f})
-    case None{}: None{}
-
 def wk_once(+ts: O.PMEntrys, +which: U32, +fx: F.Folded, +u: U32) -> Maybe<&2, O.Found>:
   match which:
-    case 2: wk_norm(wk_cast_consts(fx, u), u)
-    case _: wk_norm(wk_scan(ts, U32.is_zero(which), fx, u, O.PMEntrys.es(ts), None{}), u)
+    case 2: H.when_some(&2, &2, O.Found, Maybe<&2, O.Found>, (wk_cast_consts(fx, u)), w0 =>
+                +f = w0
+                Bool.pick(Maybe<&2, O.Found>, U32.is_eq(O.Found.i(f), u), None{}, Some{f}), None{})
+    case _: H.when_some(&2, &2, O.Found, Maybe<&2, O.Found>, (wk_scan(ts, U32.is_zero(which), fx, u, O.PMEntrys.es(ts), None{})), w0 =>
+                +f = w0
+                Bool.pick(Maybe<&2, O.Found>, U32.is_eq(O.Found.i(f), u), None{}, Some{f}), None{})
 
 def wk_fix(fuel: Nat, stop: Bool, +ts: O.PMEntrys, +which: U32, +fx: F.Folded, +u: U32,
   last: Maybe<&2, O.Found>) -> Maybe<&2, O.Found>:

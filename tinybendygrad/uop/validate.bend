@@ -102,11 +102,8 @@ def z3_lt(+a: Z, +b: Z) -> Z:
 def ZLit.str(+v: U32, is_b: Bool) -> String:
   Bool.pick(String, is_b, Bool.pick(String, U32.is_eq((v), 0), "False", "True"), Bool.pick(String, U32.is_eq(U32.and(v, 2147483648), 0), U32.show(v), String.concat(["-", U32.show(U32.sub(0, v))])))
 
-def bv_op(+k: U32) -> String:
-  Bool.pick(String, U32.is_eq(k, bv_and()), "&", Bool.pick(String, U32.is_eq(k, bv_or()), "|", "^"))
-
-def ZBv.str(k: U32, w: U32, a: String, b: String) -> String:
-  +base = String.concat(["int_to_bv(", a, ") ", bv_op(k), " int_to_bv(", b, ")"])
+def ZBv.str(+k: U32, w: U32, a: String, b: String) -> String:
+  +base = String.concat(["int_to_bv(", a, ") ", Bool.pick(String, U32.is_eq(k, bv_and()), "&", Bool.pick(String, U32.is_eq(k, bv_or()), "|", "^")), " int_to_bv(", b, ")"])
   +core = String.concat(["BV2Int(", base, ")"])
   String.concat(["If(", base, " < 0, ", core, " - ", U32.show(U32.shln(1, U32.to_nat(w))), ", ", core, ")"])
 
@@ -120,23 +117,15 @@ def Z.cls(t: Z) -> U32:
     case ZMod{a, b}: 5
     case _: 0
 
-def Z.par(+pc: U32, right: Bool, loose: Bool, addsub: Bool) -> Bool:
-  Bool.pick(Bool, U32.is_eq(pc, 1), False{},
-    Bool.pick(Bool, U32.is_eq(pc, 4), Bool.and(right, addsub), loose))
-
-def Z.ch(+s: String, +c: U32, pc: U32, right: Bool) -> String:
-  Bool.pick(String, Z.par(pc, right, Bool.not(U32.is_zero((c))), Bool.or(U32.is_eq((c), 1), U32.is_eq((c), 4))),
-            String.concat(["(", s, ")"]), s)
-
 def Z.str(t: Z) -> String:
   match t:
     case ZSym{nm, b}: nm
     case ZLit{v, b}: ZLit.str(v, b)
-    case ZAdd{+a, +b}: String.concat([Z.ch(Z.str(a), Z.cls(a), 1, False{}), " + ", Z.ch(Z.str(b), Z.cls(b), 1, True{})])
-    case ZSub{+a, +b}: String.concat([Z.ch(Z.str(a), Z.cls(a), 4, False{}), " - ", Z.ch(Z.str(b), Z.cls(b), 4, True{})])
-    case ZMul{+a, +b}: String.concat([Z.ch(Z.str(a), Z.cls(a), 2, False{}), "*", Z.ch(Z.str(b), Z.cls(b), 2, True{})])
-    case ZDiv{+a, +b}: String.concat([Z.ch(Z.str(a), Z.cls(a), 3, False{}), "/", Z.ch(Z.str(b), Z.cls(b), 3, True{})])
-    case ZMod{+a, +b}: String.concat([Z.ch(Z.str(a), Z.cls(a), 5, False{}), "%", Z.ch(Z.str(b), Z.cls(b), 5, True{})])
+    case ZAdd{+a, +b}: String.concat([Bool.pick(String, Bool.pick(Bool, U32.is_eq(1, 1), False{}, Bool.pick(Bool, U32.is_eq(1, 4), Bool.and((False{}), (Bool.or(U32.is_eq((Z.cls(a)), 1), U32.is_eq((Z.cls(a)), 4)))), (Bool.not(U32.is_zero(Z.cls(a)))))), String.concat(["(", (Z.str(a)), ")"]), (Z.str(a))), " + ", Bool.pick(String, Bool.pick(Bool, U32.is_eq(1, 1), False{}, Bool.pick(Bool, U32.is_eq(1, 4), Bool.and((True{}), (Bool.or(U32.is_eq((Z.cls(b)), 1), U32.is_eq((Z.cls(b)), 4)))), (Bool.not(U32.is_zero(Z.cls(b)))))), String.concat(["(", (Z.str(b)), ")"]), (Z.str(b)))])
+    case ZSub{+a, +b}: String.concat([Bool.pick(String, Bool.pick(Bool, U32.is_eq(4, 1), False{}, Bool.pick(Bool, U32.is_eq(4, 4), Bool.and((False{}), (Bool.or(U32.is_eq((Z.cls(a)), 1), U32.is_eq((Z.cls(a)), 4)))), (Bool.not(U32.is_zero(Z.cls(a)))))), String.concat(["(", (Z.str(a)), ")"]), (Z.str(a))), " - ", Bool.pick(String, Bool.pick(Bool, U32.is_eq(4, 1), False{}, Bool.pick(Bool, U32.is_eq(4, 4), Bool.and((True{}), (Bool.or(U32.is_eq((Z.cls(b)), 1), U32.is_eq((Z.cls(b)), 4)))), (Bool.not(U32.is_zero(Z.cls(b)))))), String.concat(["(", (Z.str(b)), ")"]), (Z.str(b)))])
+    case ZMul{+a, +b}: String.concat([Bool.pick(String, Bool.pick(Bool, U32.is_eq(2, 1), False{}, Bool.pick(Bool, U32.is_eq(2, 4), Bool.and((False{}), (Bool.or(U32.is_eq((Z.cls(a)), 1), U32.is_eq((Z.cls(a)), 4)))), (Bool.not(U32.is_zero(Z.cls(a)))))), String.concat(["(", (Z.str(a)), ")"]), (Z.str(a))), "*", Bool.pick(String, Bool.pick(Bool, U32.is_eq(2, 1), False{}, Bool.pick(Bool, U32.is_eq(2, 4), Bool.and((True{}), (Bool.or(U32.is_eq((Z.cls(b)), 1), U32.is_eq((Z.cls(b)), 4)))), (Bool.not(U32.is_zero(Z.cls(b)))))), String.concat(["(", (Z.str(b)), ")"]), (Z.str(b)))])
+    case ZDiv{+a, +b}: String.concat([Bool.pick(String, Bool.pick(Bool, U32.is_eq(3, 1), False{}, Bool.pick(Bool, U32.is_eq(3, 4), Bool.and((False{}), (Bool.or(U32.is_eq((Z.cls(a)), 1), U32.is_eq((Z.cls(a)), 4)))), (Bool.not(U32.is_zero(Z.cls(a)))))), String.concat(["(", (Z.str(a)), ")"]), (Z.str(a))), "/", Bool.pick(String, Bool.pick(Bool, U32.is_eq(3, 1), False{}, Bool.pick(Bool, U32.is_eq(3, 4), Bool.and((True{}), (Bool.or(U32.is_eq((Z.cls(b)), 1), U32.is_eq((Z.cls(b)), 4)))), (Bool.not(U32.is_zero(Z.cls(b)))))), String.concat(["(", (Z.str(b)), ")"]), (Z.str(b)))])
+    case ZMod{+a, +b}: String.concat([Bool.pick(String, Bool.pick(Bool, U32.is_eq(5, 1), False{}, Bool.pick(Bool, U32.is_eq(5, 4), Bool.and((False{}), (Bool.or(U32.is_eq((Z.cls(a)), 1), U32.is_eq((Z.cls(a)), 4)))), (Bool.not(U32.is_zero(Z.cls(a)))))), String.concat(["(", (Z.str(a)), ")"]), (Z.str(a))), "%", Bool.pick(String, Bool.pick(Bool, U32.is_eq(5, 1), False{}, Bool.pick(Bool, U32.is_eq(5, 4), Bool.and((True{}), (Bool.or(U32.is_eq((Z.cls(b)), 1), U32.is_eq((Z.cls(b)), 4)))), (Bool.not(U32.is_zero(Z.cls(b)))))), String.concat(["(", (Z.str(b)), ")"]), (Z.str(b)))])
     case ZNeg{+a}:
       Bool.pick(String, U32.is_gt(Z.cls(a), 0), String.concat(["-(", Z.str(a), ")"]),
                                          String.concat(["-", Z.str(a)]))
@@ -249,9 +238,6 @@ def vz_mm.put(cval: Maybe<&1, U32>, m: Maybe<&1, MRng>) -> Maybe<&1, MM>:
 def vz_mm(ar: O.Arena, s: Sol, +i: U32) -> Maybe<&1, MM>:
   vz_mm.put(vz_cval(ar, i), Sol.mm.go(Sol.ms((s)), (i)))
 
-def vz_max0(+v: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(U32.and(v, 2147483648), 0), v, 0)
-
 # `range_str` (ops.py:95): the axis IDS joined by `_`, negatives as `m<n>`.
 def rs_one(+v: U32) -> String:
   Bool.pick(String, U32.is_eq(U32.and(v, 2147483648), 0), U32.show(v),
@@ -290,14 +276,10 @@ def ZAt.v(a: ZAt) -> String:
   match a:
     case ZAt{hit, t, v}: v
 
-def zat.rank(+ar: O.Arena, +self: U32, n: U32, rule: String) -> String:
-  String.concat([rule, ": ", O.Ops.name(O.Node.op(O.Arena.node(ar, self))), " has ",
-                 U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))), " srcs, needs ", U32.show(U32.add(n, 1))])
-
 def zat.src(+ar: O.Arena, +s: Sol, +self: U32, +n: U32, +rule: String) -> ZAt:
   Bool.pick(ZAt, U32.is_ge(n, U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))),
-            zat.miss(zat.rank(ar, self, n, rule)),
-            zat.of(Sol.find(s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(n)), 0)), zat.rank(ar, self, n, rule)))
+            zat.miss(String.concat([rule, ": ", O.Ops.name(O.Node.op(O.Arena.node(ar, self))), " has ", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))), " srcs, needs ", U32.show(U32.add(n, 1))])),
+            zat.of(Sol.find(s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(n)), 0)), String.concat([rule, ": ", O.Ops.name(O.Node.op(O.Arena.node(ar, self))), " has ", U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self))))), " srcs, needs ", U32.show(U32.add(n, 1))])))
 
 def zall(+a: ZAt, +b: ZAt) -> Bool:
   Bool.and(ZAt.hit(a), ZAt.hit(b))
@@ -306,15 +288,6 @@ def zwhy(+a: ZAt, +b: ZAt) -> String:
   Bool.pick(String, ZAt.hit(a), ZAt.v(b), ZAt.v(a))
 
 # IDIV IS TRUNCATED, Z3 IS EUCLIDEAN. validate.py:11 -- z3 floors when the
-def z3_cdiv(+a: Z, +b: Z) -> Z:
-  ZIf{ZLt{a, ZLit{0, False{}}},
-       ZIf{ZGt{b, ZLit{0, False{}}}, ZDiv{ZAdd{a, ZSub{b, ZLit{1, False{}}}}, b},
-                                                 ZDiv{ZSub{a, ZAdd{b, ZLit{1, False{}}}}, b}},
-       ZDiv{a, b}}
-
-def z3_floordiv(+a: Z, +b: Z) -> Z:
-  ZIf{ZGt{b, ZLit{0, False{}}}, ZDiv{a, b}, ZDiv{ZNeg{a}, ZNeg{b}}}
-
 def pow2(+m: U32) -> Bool:
   Bool.and(Bool.not(U32.is_zero(m)), U32.is_eq(U32.and(m, U32.sub(m, 1)), 0))
 
@@ -323,9 +296,6 @@ def bv_max(+a: U32, +b: U32) -> U32:
 
 def z3_pow(k: U32) -> U32:
   U32.shln(1, U32.to_nat(k))
-
-def bv_one(+v: U32) -> U32:
-  bit_len(Bool.pick(U32, U32.is_eq(U32.and(v, 2147483648), 0), v, U32.sub(0, v)))
 
 def z3_bv.put(k: U32, w: Maybe<&1, U32>, a: Z, b: Z) -> Maybe<&1, Z>:
   match w:
@@ -339,10 +309,6 @@ def z3_xor.m1(n: Maybe<&1, U32>, t: Z, rest: Maybe<&1, Z>) -> Maybe<&1, Z>:
 
 def z3_scale(is_shr: Bool, +a: Z, +f: U32) -> Z:
   Bool.pick(Z, is_shr, ZDiv{a, ZLit{f, False{}}}, ZMul{a, ZLit{f, False{}}})
-
-def z3_shift.cond(b: Z, lo: U32, i: U32) -> Z:
-  ZEq{ZMod{ZDiv{ZSub{b, ZLit{lo, False{}}}, ZLit{z3_pow(i), False{}}}, ZLit{1, False{}}},
-      ZLit{1, False{}}}
 
 def dt_in_ints.go(c: S.Cls) -> Bool:
   match c:
@@ -365,9 +331,6 @@ def create_var.bound(+s: Sol, m: Maybe<&1, MM>, nm: String, miss: String) -> Ren
     case Some{+r}: create_bounded(s, nm, ZLit{MM.lo(r), False{}}, ZLit{MM.hi(r), False{}})
     case None{}: Ren{s, zat.miss(miss)}
 
-def cv_name(op: O.Op, n: U32) -> String:
-  String.concat([String.to_lower(O.Ops.name.of(op)), U32.show(n)])
-
 def pa_name(a: O.Arg) -> Maybe<&2, String>:
   match a:
     case O.AParam{pa}: O.ParamArg.name(pa)
@@ -381,19 +344,9 @@ def DtMin.isz(m: DtMin) -> U32:
   match m:
     case DtMin{got, v, isz}: isz
 
-def ren_5.mod(+x: ZAt, +m: DtMin) -> Z:
-  ZAdd{ZMod{ZSub{ZAt.t(x), ZLit{DtMin.v(m), False{}}},
-             ZLit{z3_pow(U32.mul(8, DtMin.isz(m))), False{}}},
-       ZLit{DtMin.v(m), False{}}}
-
 def DtMin.got(m: DtMin) -> Bool:
   match m:
     case DtMin{got, v, isz}: got
-
-def ren_5.why.str(+m: DtMin, +xv: String) -> String:
-  Bool.pick(String, DtMin.got(m),
-    String.concat(["rule 5: a ", U32.show(DtMin.isz(m)), "-byte dtype wraps mod 2^64, U32 cannot; ", xv]),
-    String.concat(["rule 5: a ", U32.show(DtMin.isz(m)), "-byte dtype has no U32 min; ", xv]))
 
 def ren_7.put(m: Maybe<&1, U32>, is_bool: Bool, +s: Sol) -> Ren:
   match m:
@@ -402,10 +355,6 @@ def ren_7.put(m: Maybe<&1, U32>, is_bool: Bool, +s: Sol) -> Ren:
 
 # (validate.py:12) truncates toward zero and only its `a < 0` arm differs from `z3_floordiv`'s
 # `validate.py:47`'s `Ops.MAX: lambda _,a,b: z3.If(a<b, b, a)` was rendered as
-def ren_9.mx.mk(+a: Z, +b: Z) -> Z:
-  ZIf{z3_lt(a, b), b, a}
-
-
 def z3why(+a: ZAt, w: String) -> String:
   Bool.pick(String, ZAt.hit(a), w, ZAt.v(a))
 
@@ -414,15 +363,7 @@ def t_invalid.c(c: O.Const) -> Bool:
     case O.CInvalid{}: True{}
     case _: False{}
 
-def ren_t4_op(+op: O.Op) -> Bool:
-  Bool.or(Bool.or(O.eq_op(op, O.OpsCAST{}), O.eq_op(op, O.OpsBITCAST{})),
-          Bool.or(O.eq_op(op, O.OpsCMPLT{}),
-                  Bool.or(O.eq_op(op, O.OpsCMPNE{}), O.eq_op(op, O.OpsCMPEQ{}))))
-
 # `tuple(z3_alu)` -- the ELEVEN keys of validate.py:77-48. A list is the honest
-def ren_10.b2.put(+k: U32, +a: ZAt, +b: ZAt, +s: Sol) -> Ren:
-  Bool.pick(Ren, zall(a, b), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(k, 1), ZAdd{(ZAt.t(a)), (ZAt.t(b))}, Bool.pick(Z, U32.is_eq(k, 2), ZSub{(ZAt.t(a)), (ZAt.t(b))}, Bool.pick(Z, U32.is_eq(k, 3), ZMul{(ZAt.t(a)), (ZAt.t(b))}, Bool.pick(Z, U32.is_eq(k, 4), z3_lt((ZAt.t(a)), (ZAt.t(b))), Bool.pick(Z, U32.is_eq(k, 5), ZNe{(ZAt.t(a)), (ZAt.t(b))}, ZEq{(ZAt.t(a)), (ZAt.t(b))}))))))}, Ren{s, zat.miss(zwhy(a, b))})
-
 def rt(hit: Bool, tag: U32) -> RTag: RTag{hit, tag}
 
 def rt_first(+ts: List<&2, RTag>) -> U32:
@@ -450,7 +391,7 @@ def vz_drop_sink(+xs: List<&2, U32>, +ar: O.Arena, +acc: List<&2, U32>) -> List<
 # WALL(p3) validate.py:99  the `{solver.model()}` tail of the sat message. -- BLOCKED: needs `solver.model()`, a Z3 SOLVER OUTPUT on the `z3.sat` branch of the out-of-bounds report (`validate.py:98`). The port has no Z3, and a model cannot be rendered without solving -- which the file says two lines above, so this line is the marker for a documented wall rather than a new gap.
 # WALL(p3) validate.py:100  the `{solver.reason_unknown()}` tail. -- BLOCKED: needs `solver.reason_unknown()` on the `z3.unknown` branch -- the same shape as `:99`, the other non-unsat arm.
 def bv_max4(+p: MM, +q: MM) -> U32:
-  bv_max(bv_max(bv_one(MM.hi(p)), bv_one(MM.hi(q))), bv_max(bv_one(MM.lo(p)), bv_one(MM.lo(q))))
+  bv_max(bv_max(bit_len(Bool.pick(U32, U32.is_eq(U32.and((MM.hi(p)), 2147483648), 0), (MM.hi(p)), U32.sub(0, (MM.hi(p))))), bit_len(Bool.pick(U32, U32.is_eq(U32.and((MM.hi(q)), 2147483648), 0), (MM.hi(q)), U32.sub(0, (MM.hi(q)))))), bv_max(bit_len(Bool.pick(U32, U32.is_eq(U32.and((MM.lo(p)), 2147483648), 0), (MM.lo(p)), U32.sub(0, (MM.lo(p))))), bit_len(Bool.pick(U32, U32.is_eq(U32.and((MM.lo(q)), 2147483648), 0), (MM.lo(q)), U32.sub(0, (MM.lo(q)))))))
 
 # validate.py:14 -- THE WIDTH IS THE NARROWEST ONE THAT FITS BOTH SIDES IN
 def wv(m: Maybe<&1, U32>) -> Wv:
@@ -469,12 +410,6 @@ def Wv.w(w: Wv) -> U32:
 # `x ^ -1 = -(x+1)` IS BITWISE NOT. validate.py:20 -- the constant `-1` case
 # FACTOR OUT THE MINIMUM COUNT, THEN THE VARYING BITS. validate.py:35 -- a
 # GATE's dtype half, validate.py:83-84. It is `Dt.is_int or Dt.is_bool` and NOT
-def dt_kept(+d: S.Dt) -> Bool:
-  Bool.or(S.Dt.is_int(d), S.Dt.is_bool(d))
-
-def dt_in_ints(d: S.Dt) -> Bool:
-  dt_in_ints.go(S.Dt.cls(d))
-
 def vz_dt(fx: F.Folded, i: U32) -> S.Dt:
   match fx:
     case F.Folded{ar, tb}: Maybe.default(&2, S.Dt, (F.fold.dt(ar, tb, i)), S.void())
@@ -495,9 +430,6 @@ def t_invalid.arg(a: O.Arg) -> Bool:
   match a:
     case O.APy{v}: t_invalid.c(v)
     case _: False{}
-
-def ren_10.b2(k: U32, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
-  ren_10.b2.put(k, zat.src(ar, s, self, 0, "rule 10 src0"), zat.src(ar, s, self, 1, "rule 10 src1"), s)
 
 def vz_not_mem(op: O.Op) -> Bool:
   match op:
@@ -527,22 +459,10 @@ def vz_s(acc: Vz) -> Sol:
   match acc:
     case Vz{s, vs}: s
 
-def vz_term(+acc: Vz, i: U32) -> String:
-  H.when_some(&1, &2, Z, String, (Sol.find(vz_s(acc), i)), t => Z.str(t), "")
-
-def bv_w(+ar: O.Arena, +s: Sol, +self: U32) -> Maybe<&1, U32>:
-  H.when_some(&1, &1, MM, Maybe<&1, U32>, (vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), p => H.when_some(&1, &1, MM, Maybe<&1, U32>, ((vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)))), q => Some{U32.add(1, bv_max4((p), q))}, None{}), None{})
-
 def z3_shift.go(k: Nat, +is_shr: Bool, +a: Z, +b: Z, +lo: U32, +i: U32) -> Z:
   match k:
     case 0n: ZIf{ZLt{(b), ZLit{0, False{}}}, ZFresh{"invalid_shift"}, (a)}
-    case 1n+p: z3_shift.go(p, is_shr, ZIf{z3_shift.cond((b), (lo), (i)), z3_scale((is_shr), (a), z3_pow(z3_pow((i)))), (a)}, b, lo, U32.add(i, 1))
-
-def create_var(+s: Sol, m: Maybe<&1, MM>, is_bool: Bool,+nm: String, miss: String) -> Ren:
-  Bool.pick(Ren, is_bool, Ren{s, zat.hit(ZSym{nm, True{}})}, create_var.bound(s, m, nm, miss))
-
-def ren_9.b2(+k: U32, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
-  Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(k, 2), z3_floordiv((ZAt.t((zat.src(ar, s, self, 0, "rule 9 src0")))), (ZAt.t((zat.src(ar, s, self, 1, "rule 9 src1"))))), Bool.pick(Z, U32.is_eq(k, 1), ZSub{(ZAt.t((zat.src(ar, s, self, 0, "rule 9 src0")))), ZMul{z3_cdiv((ZAt.t((zat.src(ar, s, self, 0, "rule 9 src0")))), (ZAt.t((zat.src(ar, s, self, 1, "rule 9 src1"))))), (ZAt.t((zat.src(ar, s, self, 1, "rule 9 src1"))))}}, Bool.pick(Z, U32.is_eq(k, 4), z3_cdiv((ZAt.t((zat.src(ar, s, self, 0, "rule 9 src0")))), (ZAt.t((zat.src(ar, s, self, 1, "rule 9 src1"))))), ZSub{(ZAt.t((zat.src(ar, s, self, 0, "rule 9 src0")))), ZMul{z3_floordiv((ZAt.t((zat.src(ar, s, self, 0, "rule 9 src0")))), (ZAt.t((zat.src(ar, s, self, 1, "rule 9 src1"))))), (ZAt.t((zat.src(ar, s, self, 1, "rule 9 src1"))))}}))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))))})
+    case 1n+p: z3_shift.go(p, is_shr, ZIf{ZEq{ZMod{ZDiv{ZSub{b, ZLit{lo, False{}}}, ZLit{z3_pow(i), False{}}}, ZLit{1, False{}}}, ZLit{1, False{}}}, z3_scale((is_shr), (a), z3_pow(z3_pow((i)))), (a)}, b, lo, U32.add(i, 1))
 
 def t_invalid.go(op: O.Op, a: O.Arg) -> Bool:
   match op:
@@ -551,24 +471,21 @@ def t_invalid.go(op: O.Op, a: O.Arg) -> Bool:
 
 def ren_10.go(op: O.Op, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   match op:
-    case O.OpsADD{}: ren_10.b2(1, ar, s, self)
-    case O.OpsSUB{}: ren_10.b2(2, ar, s, self)
-    case O.OpsMUL{}: ren_10.b2(3, ar, s, self)
-    case O.OpsCMPLT{}: ren_10.b2(4, ar, s, self)
-    case O.OpsCMPNE{}: ren_10.b2(5, ar, s, self)
-    case O.OpsCMPEQ{}: ren_10.b2(6, ar, s, self)
+    case O.OpsADD{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(1, 1), ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(1, 2), ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(1, 3), ZMul{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(1, 4), z3_lt((ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))), Bool.pick(Z, U32.is_eq(1, 5), ZNe{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, ZEq{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}))))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))))})
+    case O.OpsSUB{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(2, 1), ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(2, 2), ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(2, 3), ZMul{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(2, 4), z3_lt((ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))), Bool.pick(Z, U32.is_eq(2, 5), ZNe{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, ZEq{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}))))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))))})
+    case O.OpsMUL{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(3, 1), ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(3, 2), ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(3, 3), ZMul{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(3, 4), z3_lt((ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))), Bool.pick(Z, U32.is_eq(3, 5), ZNe{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, ZEq{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}))))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))))})
+    case O.OpsCMPLT{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(4, 1), ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(4, 2), ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(4, 3), ZMul{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(4, 4), z3_lt((ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))), Bool.pick(Z, U32.is_eq(4, 5), ZNe{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, ZEq{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}))))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))))})
+    case O.OpsCMPNE{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(5, 1), ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(5, 2), ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(5, 3), ZMul{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(5, 4), z3_lt((ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))), Bool.pick(Z, U32.is_eq(5, 5), ZNe{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, ZEq{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}))))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))))})
+    case O.OpsCMPEQ{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(6, 1), ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(6, 2), ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(6, 3), ZMul{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, Bool.pick(Z, U32.is_eq(6, 4), z3_lt((ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))), Bool.pick(Z, U32.is_eq(6, 5), ZNe{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}, ZEq{(ZAt.t(zat.src(ar, s, self, 0, "rule 10 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 10 src1")))}))))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))))})
     case O.OpsNEG{}: Bool.pick(Ren, ZAt.hit((zat.src((ar), (s), (self), 0, "rule 10 src0"))), Ren{((s)), zat.hit(ZNeg{ZAt.t((zat.src((ar), (s), (self), 0, "rule 10 src0")))})}, Ren{((s)), (zat.src((ar), (s), (self), 0, "rule 10 src0"))})
     case O.OpsMULACC{}:
                         Bool.pick(Ren, Bool.and(zall((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1"))), ZAt.hit((zat.src(ar, s, self, 2, "rule 10 src2")))), Ren{s, zat.hit(ZAdd{ZMul{ZAt.t((zat.src(ar, s, self, 0, "rule 10 src0"))), ZAt.t((zat.src(ar, s, self, 1, "rule 10 src1")))}, ZAt.t((zat.src(ar, s, self, 2, "rule 10 src2")))})}, Ren{s, zat.miss(z3why((zat.src(ar, s, self, 2, "rule 10 src2")), zwhy((zat.src(ar, s, self, 0, "rule 10 src0")), (zat.src(ar, s, self, 1, "rule 10 src1")))))})
     case _: Ren{s, zat.miss(String.concat([(O.Ops.name(O.Node.op(O.Arena.node(ar, self)))), " is not supported by z3"]))}
 
-def vz_step.seen(cache: List<&2, U32>, +n: U32,+ar: O.Arena, +fx: F.Folded, +rest: List<&2, VFr>, +c: List<&2, U32>) -> VTopo:
-  Bool.pick(VTopo, List.contains(U32, U32.is_eq, cache, n), VTopo{c, rest}, Bool.pick(VTopo, Bool.and(vz_not_mem((O.Node.op(O.Arena.node(ar, n)))), Bool.or(dt_kept((vz_dt(fx, n))), O.eq_op((O.Node.op(O.Arena.node(ar, n))), O.OpsSINK{}))), vz_push(ar, n, VTopo{c, rest}), VTopo{c, rest}))
-
-def vz_step.vis(ar: O.Arena, +fx: F.Folded, +n: U32, visited: Bool, rest: List<&2, VFr>, +cache: List<&2, U32>) -> VTopo:
+def vz_step.vis(+ar: O.Arena, +fx: F.Folded, +n: U32, visited: Bool, +rest: List<&2, VFr>, +cache: List<&2, U32>) -> VTopo:
   match visited:
     case True{}: vz_cache_add(n, VTopo{cache, rest})
-    case False{}: vz_step.seen(cache, n, ar, fx, rest, cache)
+    case False{}: Bool.pick(VTopo, List.contains(U32, U32.is_eq, cache, n), VTopo{cache, rest}, Bool.pick(VTopo, Bool.and(vz_not_mem((O.Node.op(O.Arena.node(ar, n)))), Bool.or(Bool.or(S.Dt.is_int(((vz_dt(fx, n)))), S.Dt.is_bool(((vz_dt(fx, n))))), O.eq_op((O.Node.op(O.Arena.node(ar, n))), O.OpsSINK{}))), vz_push(ar, n, VTopo{cache, rest}), VTopo{cache, rest}))
 
 def vz_step(ar: O.Arena, +fx: F.Folded, t: VTopo) -> VTopo:
   match t:
@@ -583,17 +500,7 @@ def vz_one.hit(+acc: Vz, +s: Sol, +a: ZAt, u: U32) -> Vz:
             Vz{s, List.append(&2, String, vz_vs(acc), [ZAt.v(a)])})
 
 # `solver.add(z3_mask)` -- validate.py:95, and it is the reason every CPython constraint list
-def vz_add_mask(+acc: Vz, +m: U32) -> Vz:
-  +s: Sol = vz_s(acc)
-  Vz{Sol.add(s, Maybe.default(&1, Z, (Sol.find(s, m)), ZSym{String.concat(["dv_mask_missing@", U32.show((m)), "/n=", U32.show((Sol.n(s)))]), False{}})), vz_vs(acc)}
-
-def z3_shift(+is_shr: Bool, a: Z, b: Z, +lo: U32, steps: U32) -> Z:
-  z3_shift.go(U32.to_nat(steps), is_shr, z3_scale(is_shr, a, z3_pow(lo)), b, lo, 0)
-
 # A BITCAST BETWEEN INTS WRAPS. validate.py:72 -- z3 integers are unbounded, so
-def ren_9.w3(+ar: O.Arena, +s: Sol, +self: U32) -> Ren:
-  Bool.pick(Ren, Bool.and(ZAt.hit(((zat.src(ar, s, self, 0, "rule 9 cond")))), zall(((zat.src(ar, s, self, 1, "rule 9 a"))), ((zat.src(ar, s, self, 2, "rule 9 b"))))), Ren{(s), zat.hit(ZIf{ZAt.t(((zat.src(ar, s, self, 0, "rule 9 cond")))), ZAt.t(((zat.src(ar, s, self, 1, "rule 9 a")))), ZAt.t(((zat.src(ar, s, self, 2, "rule 9 b"))))})}, Ren{(s), zat.miss(z3why(((zat.src(ar, s, self, 0, "rule 9 cond"))), zwhy(((zat.src(ar, s, self, 1, "rule 9 a"))), ((zat.src(ar, s, self, 2, "rule 9 b"))))))})
-
 def vz_topo(fuel: Nat, +ar: O.Arena, +fx: F.Folded, t: VTopo) -> List<&2, U32>:
   match fuel:
     case 0n:
@@ -605,14 +512,10 @@ def vz_one.put(+acc: Vz, r: Ren, u: U32) -> Vz:
   match r:
     case Ren{s, a}: vz_one.hit(acc, s, a, u)
 
-def ren_9.sh.put(is_shr: Bool, +a: ZAt, +b: ZAt, m: Maybe<&1, MM>, +s: Sol) -> Ren:
+def ren_9.sh.put(+is_shr: Bool, +a: ZAt, +b: ZAt, m: Maybe<&1, MM>, +s: Sol) -> Ren:
   match m:
-    case Some{+r}: Bool.pick(Ren, zall((a), (b)), (Ren{(s), zat.hit(z3_shift((is_shr), ZAt.t((a)), ZAt.t((b)), vz_max0(MM.lo((r))), Bool.pick(U32, U32.is_le((MM.hi((r))), (vz_max0(MM.lo((r))))), 0, bit_len(U32.sub((MM.hi((r))), (vz_max0(MM.lo((r)))))))))}), Ren{(s), zat.miss(zwhy((a), (b)))})
+    case Some{+r}: Bool.pick(Ren, zall((a), (b)), (Ren{(s), zat.hit(z3_shift.go(U32.to_nat(Bool.pick(U32, U32.is_le((MM.hi(r)), (Bool.pick(U32, U32.is_eq(U32.and((MM.lo(r)), 2147483648), 0), (MM.lo(r)), 0))), 0, bit_len(U32.sub((MM.hi(r)), (Bool.pick(U32, U32.is_eq(U32.and((MM.lo(r)), 2147483648), 0), (MM.lo(r)), 0)))))), is_shr, z3_scale(is_shr, (ZAt.t(a)), z3_pow(Bool.pick(U32, U32.is_eq(U32.and((MM.lo(r)), 2147483648), 0), (MM.lo(r)), 0))), (ZAt.t(b)), (Bool.pick(U32, U32.is_eq(U32.and((MM.lo(r)), 2147483648), 0), (MM.lo(r)), 0)), 0))}), Ren{(s), zat.miss(zwhy((a), (b)))})
     case None{}: Ren{s, zat.miss("rule 9 z3_shift: unknown bounds for src[1]")}
-
-def ren_9.sh(is_shr: Bool, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
-  ren_9.sh.put(is_shr, zat.src(ar, s, self, 0, "rule 9 a"), zat.src(ar, s, self, 1, "rule 9 b"),
-               vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)), s)
 
 def z3_and.bv(+w: Wv, +a: Z, +b: Z) -> Maybe<&1, Z>:
   Bool.pick(Maybe<&1, Z>, Wv.got(w), z3_bv.put(bv_and(), Some{Wv.w(w)}, a, b), None{})
@@ -621,50 +524,33 @@ def z3_and.pw7(+v: U32, +w: Wv, +a: Z) -> Maybe<&1, Z>:
   Bool.pick(Maybe<&1, Z>, pow2(U32.add(v, 1)),
             Some{ZMod{a, ZLit{U32.add(v, 1), False{}}}}, Bool.pick(Maybe<&1, Z>, pow2(U32.sub(0, v)), Some{ZSub{a, ZMod{a, ZLit{U32.sub(0, v), False{}}}}}, z3_and.bv(w, a, ZLit{v, False{}})))
 
-def z3_and.pw5(nb: Bool, +w: Wv, n: Maybe<&1, U32>, +a: Z) -> Maybe<&1, Z>:
-  Bool.pick(Maybe<&1, Z>, nb, H.when_some(&1, &1, U32, Maybe<&1, Z>, (n), v => z3_and.pw7(v, (w), (a)), z3_and.bv((w), (a), ZLit{0, False{}})), z3_and.bv(w, a, ZLit{0, False{}}))
-
-def z3_and.pw9(nb: Bool, m: Maybe<&1, U32>, +a: Z, +b: Z) -> Maybe<&1, Z>:
-  z3_and.pw5(nb, wv(m), Z.num(b), a)
-
 def wv0(w: Wv) -> Maybe<&1, U32>:
   match w:
     case Wv{got, w}: Some{w}
     case _: None{}
 
-def z3_and.sw(na: Bool, +nb: Bool, +w: Wv, +a: Z, +b: Z) -> Maybe<&1, Z>:
-  Bool.pick(Maybe<&1, Z>, na, z3_and.pw9(nb, wv0(w), b, a), z3_and.pw9(nb, wv0(w), a, b))
-
 # MASKING IS ARITHMETIC WHEN THE MASK IS A POWER OF TWO. validate.py:28 --
 def ren_9.bv.z(zero: Bool, one: Bool, +a: ZAt, +b: ZAt, +w: Wv) -> Maybe<&1, Z>:
-  Bool.pick(Maybe<&1, Z>, zero, Bool.pick(Maybe<&1, Z>, Z.is_b((ZAt.t(a))), Some{ZAnd{(ZAt.t(a)), (ZAt.t(b))}}, z3_and.sw(Z.is_num((ZAt.t(a))), Z.is_num((ZAt.t(b))), wv((wv0(w))), (ZAt.t(a)), (ZAt.t(b)))),
+  Bool.pick(Maybe<&1, Z>, zero, Bool.pick(Maybe<&1, Z>, Z.is_b((ZAt.t(a))), Some{ZAnd{(ZAt.t(a)), (ZAt.t(b))}}, Bool.pick(Maybe<&1, Z>, (Z.is_num((ZAt.t(a)))), Bool.pick(Maybe<&1, Z>, (Z.is_num(ZAt.t(b))), H.when_some(&1, &1, U32, Maybe<&1, Z>, (Z.num(ZAt.t(a))), v => z3_and.pw7(v, (wv(wv0(wv(wv0(w))))), (ZAt.t(b))), z3_and.bv((wv(wv0(wv(wv0(w))))), (ZAt.t(b)), ZLit{0, False{}})), z3_and.bv((wv(wv0(wv(wv0(w))))), (ZAt.t(b)), ZLit{0, False{}})), Bool.pick(Maybe<&1, Z>, (Z.is_num(ZAt.t(b))), H.when_some(&1, &1, U32, Maybe<&1, Z>, (Z.num(ZAt.t(b))), v => z3_and.pw7(v, (wv(wv0(wv(wv0(w))))), (ZAt.t(a))), z3_and.bv((wv(wv0(wv(wv0(w))))), (ZAt.t(a)), ZLit{0, False{}})), z3_and.bv((wv(wv0(wv(wv0(w))))), (ZAt.t(a)), ZLit{0, False{}})))),
     Bool.pick(Maybe<&1, Z>, one, Bool.pick(Maybe<&1, Z>, Z.is_b((ZAt.t(a))), Some{ZOr{(ZAt.t(a)), (ZAt.t(b))}}, z3_bv.put((bv_or()), ((wv0(w))), ((ZAt.t(a))), ((ZAt.t(b))))), Bool.pick(Maybe<&1, Z>, (Z.is_b((ZAt.t(a)))), Some{ZXor{(ZAt.t(a)), (ZAt.t(b))}}, z3_xor.m1((Z.num((ZAt.t(a)))), (ZAt.t(b)), (z3_xor.m1(Z.num((ZAt.t(b))), (ZAt.t(a)), Bool.pick(Maybe<&1, Z>, Wv.got(w), z3_bv.put((bv_xor()), Some{Wv.w(w)}, (ZAt.t(a)), (ZAt.t(b))), None{})))))))
-
-def ren_9.bv.put(+k: U32, +a: ZAt, +b: ZAt, w: Maybe<&1, U32>, +s: Sol) -> Ren:
-  Bool.pick(Ren, zall(a, b), (Ren{s, zm(ren_9.bv.z(U32.is_eq(k, bv_and()), U32.is_eq(k, bv_or()), a, b, wv(w)), "rule 9: unknown bounds for the bit-blast width")}), Ren{s, zat.miss(zwhy(a, b))})
-
-def ren_9.bv(k: U32, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
-  ren_9.bv.put(k, zat.src(ar, s, self, 0, "rule 9 src0"), zat.src(ar, s, self, 1, "rule 9 src1"),
-               bv_w(ar, s, self), s)
 
 def ren_9.go(op: O.Op, +ar: O.Arena, +s: Sol, +self: U32) -> Ren:
   match op:
-    case O.OpsTRUNCMOD{}: ren_9.b2(1, ar, s, self)
-    case O.OpsTRUNCDIV{}: ren_9.b2(4, ar, s, self)
-    case O.OpsDIV{}: ren_9.b2(2, ar, s, self)
-    case O.OpsMOD{}: ren_9.b2(3, ar, s, self)
+    case O.OpsTRUNCMOD{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(1, 2), ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZNeg{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0")))}, ZNeg{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}}, Bool.pick(Z, U32.is_eq(1, 1), ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZMul{ZIf{ZLt{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZLit{0, False{}}}, ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZSub{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZAdd{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, Bool.pick(Z, U32.is_eq(1, 4), ZIf{ZLt{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZLit{0, False{}}}, ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZSub{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZAdd{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZMul{ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZNeg{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0")))}, ZNeg{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))))})
+    case O.OpsTRUNCDIV{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(4, 2), ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZNeg{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0")))}, ZNeg{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}}, Bool.pick(Z, U32.is_eq(4, 1), ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZMul{ZIf{ZLt{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZLit{0, False{}}}, ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZSub{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZAdd{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, Bool.pick(Z, U32.is_eq(4, 4), ZIf{ZLt{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZLit{0, False{}}}, ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZSub{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZAdd{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZMul{ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZNeg{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0")))}, ZNeg{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))))})
+    case O.OpsDIV{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(2, 2), ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZNeg{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0")))}, ZNeg{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}}, Bool.pick(Z, U32.is_eq(2, 1), ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZMul{ZIf{ZLt{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZLit{0, False{}}}, ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZSub{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZAdd{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, Bool.pick(Z, U32.is_eq(2, 4), ZIf{ZLt{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZLit{0, False{}}}, ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZSub{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZAdd{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZMul{ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZNeg{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0")))}, ZNeg{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))))})
+    case O.OpsMOD{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))), Ren{s, zat.hit(Bool.pick(Z, U32.is_eq(3, 2), ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZNeg{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0")))}, ZNeg{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}}, Bool.pick(Z, U32.is_eq(3, 1), ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZMul{ZIf{ZLt{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZLit{0, False{}}}, ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZSub{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZAdd{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, Bool.pick(Z, U32.is_eq(3, 4), ZIf{ZLt{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZLit{0, False{}}}, ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{ZAdd{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZSub{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZAdd{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{1, False{}}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}, ZSub{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), ZMul{ZIf{ZGt{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), ZLit{0, False{}}}, ZDiv{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}, ZDiv{ZNeg{(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0")))}, ZNeg{(ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}}, (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))}}))))}, Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))))})
     case O.OpsMAX{}:
                      Bool.pick(Ren, zall(zat.src(ar, s, self, 0, "rule 9 src0"), zat.src(ar, s, self, 1, "rule 9 src1")),
-                               Ren{s, zat.hit(ren_9.mx.mk(ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0")),
-                                                          ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))))},
+                               Ren{s, zat.hit(ZIf{z3_lt((ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0"))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1")))), (ZAt.t(zat.src(ar, s, self, 1, "rule 9 src1"))), (ZAt.t(zat.src(ar, s, self, 0, "rule 9 src0")))})},
                                Ren{s, zat.miss(zwhy(zat.src(ar, s, self, 0, "rule 9 src0"), zat.src(ar, s, self, 1, "rule 9 src1")))})
-    case O.OpsWHERE{}: ren_9.w3(ar, s, self)
-    case O.OpsAND{}: ren_9.bv(bv_and(), ar, s, self)
-    case O.OpsOR{}: ren_9.bv(bv_or(), ar, s, self)
-    case O.OpsXOR{}: ren_9.bv(bv_xor(), ar, s, self)
-    case O.OpsSHL{}: ren_9.sh(False{}, ar, s, self)
-    case O.OpsSHR{}: ren_9.sh(True{}, ar, s, self)
-    case _: ren_9.w3(ar, s, self)
+    case O.OpsWHERE{}: Bool.pick(Ren, Bool.and(ZAt.hit(zat.src(ar, s, self, 0, "rule 9 cond")), zall((zat.src(ar, s, self, 1, "rule 9 a")), (zat.src(ar, s, self, 2, "rule 9 b")))), Ren{(s), zat.hit(ZIf{ZAt.t(zat.src(ar, s, self, 0, "rule 9 cond")), ZAt.t(zat.src(ar, s, self, 1, "rule 9 a")), ZAt.t(zat.src(ar, s, self, 2, "rule 9 b"))})}, Ren{(s), zat.miss(z3why((zat.src(ar, s, self, 0, "rule 9 cond")), zwhy((zat.src(ar, s, self, 1, "rule 9 a")), (zat.src(ar, s, self, 2, "rule 9 b")))))})
+    case O.OpsAND{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))), (Ren{s, zm(ren_9.bv.z(U32.is_eq((bv_and()), bv_and()), U32.is_eq((bv_and()), bv_or()), (zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1")), wv(H.when_some(&1, &1, MM, Maybe<&1, U32>, (vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), p => H.when_some(&1, &1, MM, Maybe<&1, U32>, (vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), q => Some{U32.add(1, bv_max4((p), q))}, None{}), None{}))), "rule 9: unknown bounds for the bit-blast width")}), Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))))})
+    case O.OpsOR{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))), (Ren{s, zm(ren_9.bv.z(U32.is_eq((bv_or()), bv_and()), U32.is_eq((bv_or()), bv_or()), (zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1")), wv(H.when_some(&1, &1, MM, Maybe<&1, U32>, (vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), p => H.when_some(&1, &1, MM, Maybe<&1, U32>, (vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), q => Some{U32.add(1, bv_max4((p), q))}, None{}), None{}))), "rule 9: unknown bounds for the bit-blast width")}), Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))))})
+    case O.OpsXOR{}: Bool.pick(Ren, zall((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))), (Ren{s, zm(ren_9.bv.z(U32.is_eq((bv_xor()), bv_and()), U32.is_eq((bv_xor()), bv_or()), (zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1")), wv(H.when_some(&1, &1, MM, Maybe<&1, U32>, (vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))), p => H.when_some(&1, &1, MM, Maybe<&1, U32>, (vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0))), q => Some{U32.add(1, bv_max4((p), q))}, None{}), None{}))), "rule 9: unknown bounds for the bit-blast width")}), Ren{s, zat.miss(zwhy((zat.src(ar, s, self, 0, "rule 9 src0")), (zat.src(ar, s, self, 1, "rule 9 src1"))))})
+    case O.OpsSHL{}: ren_9.sh.put((False{}), zat.src(ar, s, self, 0, "rule 9 a"), zat.src(ar, s, self, 1, "rule 9 b"), vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)), s)
+    case O.OpsSHR{}: ren_9.sh.put((True{}), zat.src(ar, s, self, 0, "rule 9 a"), zat.src(ar, s, self, 1, "rule 9 b"), vz_mm(ar, s, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)), s)
+    case _: Bool.pick(Ren, Bool.and(ZAt.hit(zat.src(ar, s, self, 0, "rule 9 cond")), zall((zat.src(ar, s, self, 1, "rule 9 a")), (zat.src(ar, s, self, 2, "rule 9 b")))), Ren{(s), zat.hit(ZIf{ZAt.t(zat.src(ar, s, self, 0, "rule 9 cond")), ZAt.t(zat.src(ar, s, self, 1, "rule 9 a")), ZAt.t(zat.src(ar, s, self, 2, "rule 9 b"))})}, Ren{(s), zat.miss(z3why((zat.src(ar, s, self, 0, "rule 9 cond")), zwhy((zat.src(ar, s, self, 1, "rule 9 a")), (zat.src(ar, s, self, 2, "rule 9 b")))))})
 
 def Rep.vs(r: Rep) -> List<&2, String>:
   match r:
@@ -692,11 +578,6 @@ def n_vs(vs: List<&2, String>) -> U32:
 def row(+r: Rep) -> String:
   String.concat([Rep.cs(r), " | ", Rep.term(r), " | ", vs_str(Rep.vs(r)), " | ",
                  U32.show(n_vs(Rep.vs(r)))])
-
-def dv.of(+nm: String, +acc: Vz, idx: U32) -> String:
-  +r: Rep = Rep{(16), vz_vs((acc)), cs_str.go((vz_cs((acc))), "", ""), vz_term((acc), (idx))}
-  String.concat([nm, " = ", row(r), "\n", String.concat([nm, "_cs = ", Rep.cs(r), "\n"]), String.concat([nm, "_term = ", Rep.term(r), "\n", nm, "_term_nb = ", Rep.term(r), "\n"]),
-                 String.concat([nm, "_n = ", U32.show(n_vs(Rep.vs(r))), "\n"]), String.concat([nm, "_msg = ", vs_str(Rep.vs(r))])])
 
 # `UOp.variable(name, vmin, vmax)` -- ops.py:669. The node is a PARAM, so
 def fx_var(+ar: O.Arena, slot: U32, nm: String, dtype: S.Dt) -> O.Found:
@@ -748,13 +629,11 @@ def ren_dispatch(tag: U32, +ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) -> 
     case 0: Bool.pick(Ren, zall((zat.src((ar), (s), (self), 0, "rule 1 cond")), (zat.src((ar), (s), (self), 1, "rule 1 x"))), Ren{Sol.add(((s)), ZAt.t((zat.src((ar), (s), (self), 0, "rule 1 cond")))), (zat.src((ar), (s), (self), 1, "rule 1 x"))}, Ren{((s)), zat.miss(zwhy((zat.src((ar), (s), (self), 0, "rule 1 cond")), (zat.src((ar), (s), (self), 1, "rule 1 x"))))})
     case 1: Bool.pick(Ren, ZAt.hit((zat.src((ar), (s), (self), 0, "rule 2 vmax"))), create_bounded(((s)), (ren_2_name.go(O.Node.op(O.Arena.node(((ar)), ((self)))), ((ar)), ((self)))), ZLit{0, False{}}, ZSub{ZAt.t((zat.src((ar), (s), (self), 0, "rule 2 vmax"))), ZLit{1, False{}}}), Ren{((s)), (zat.src((ar), (s), (self), 0, "rule 2 vmax"))})
     case 2:
-            create_var(s, vz_mm(ar, s, self), S.Dt.is_bool(vz_dt(fx, self)),
-                       Bool.pick(String, ren_3_defines(O.Node.op(O.Arena.node(ar, self))), Maybe.default(&2, String, (pa_name(O.Node.arg(O.Arena.node((ar), (self))))), "null"), cv_name(O.Node.op(O.Arena.node(ar, self)), (Sol.n(s)))), "rule 3 create_var: unknown bounds")
+            Bool.pick(Ren, (S.Dt.is_bool(vz_dt(fx, self))), Ren{s, zat.hit(ZSym{(Bool.pick(String, ren_3_defines(O.Node.op(O.Arena.node(ar, self))), Maybe.default(&2, String, (pa_name(O.Node.arg(O.Arena.node((ar), (self))))), "null"), String.concat([String.to_lower(O.Ops.name.of(O.Node.op(O.Arena.node(ar, self)))), U32.show(Sol.n(s))]))), True{}})}, create_var.bound(s, (vz_mm(ar, s, self)), (Bool.pick(String, ren_3_defines(O.Node.op(O.Arena.node(ar, self))), Maybe.default(&2, String, (pa_name(O.Node.arg(O.Arena.node((ar), (self))))), "null"), String.concat([String.to_lower(O.Ops.name.of(O.Node.op(O.Arena.node(ar, self)))), U32.show(Sol.n(s))]))), ("rule 3 create_var: unknown bounds")))
     case 3:
-            create_var(s, vz_mm(ar, s, self), S.Dt.is_bool(vz_dt(fx, self)),
-                       cv_name(O.Node.op(O.Arena.node(ar, self)), Sol.n(s)), "rule 4 create_var: unknown bounds")
+            Bool.pick(Ren, (S.Dt.is_bool(vz_dt(fx, self))), Ren{s, zat.hit(ZSym{(String.concat([String.to_lower(O.Ops.name.of(O.Node.op(O.Arena.node(ar, self)))), U32.show(Sol.n(s))])), True{}})}, create_var.bound(s, (vz_mm(ar, s, self)), (String.concat([String.to_lower(O.Ops.name.of(O.Node.op(O.Arena.node(ar, self)))), U32.show(Sol.n(s))])), ("rule 4 create_var: unknown bounds")))
     case 4:
-            Bool.pick(Ren, Bool.and(DtMin.got((ren_5.dmin(S.Dt.min(vz_dt(fx, self)), S.Dt.itemsize(vz_dt(fx, self))))), ZAt.hit((zat.src(ar, s, self, 0, "rule 5 x")))), (Ren{s, zat.hit(ren_5.mod((zat.src(ar, s, self, 0, "rule 5 x")), (ren_5.dmin(S.Dt.min(vz_dt(fx, self)), S.Dt.itemsize(vz_dt(fx, self))))))}), (Ren{s, zat.miss(ren_5.why.str((ren_5.dmin(S.Dt.min(vz_dt(fx, self)), S.Dt.itemsize(vz_dt(fx, self)))), ZAt.v((zat.src(ar, s, self, 0, "rule 5 x")))))}))
+            Bool.pick(Ren, Bool.and(DtMin.got((ren_5.dmin(S.Dt.min(vz_dt(fx, self)), S.Dt.itemsize(vz_dt(fx, self))))), ZAt.hit((zat.src(ar, s, self, 0, "rule 5 x")))), (Ren{s, zat.hit(ZAdd{ZMod{ZSub{ZAt.t(zat.src(ar, s, self, 0, "rule 5 x")), ZLit{DtMin.v(ren_5.dmin(S.Dt.min(vz_dt(fx, self)), S.Dt.itemsize(vz_dt(fx, self)))), False{}}}, ZLit{z3_pow(U32.mul(8, DtMin.isz(ren_5.dmin(S.Dt.min(vz_dt(fx, self)), S.Dt.itemsize(vz_dt(fx, self)))))), False{}}}, ZLit{DtMin.v(ren_5.dmin(S.Dt.min(vz_dt(fx, self)), S.Dt.itemsize(vz_dt(fx, self)))), False{}}})}), (Ren{s, zat.miss(Bool.pick(String, DtMin.got(ren_5.dmin(S.Dt.min(vz_dt(fx, self)), S.Dt.itemsize(vz_dt(fx, self)))), String.concat(["rule 5: a ", U32.show(DtMin.isz(ren_5.dmin(S.Dt.min(vz_dt(fx, self)), S.Dt.itemsize(vz_dt(fx, self))))), "-byte dtype wraps mod 2^64, U32 cannot; ", (ZAt.v(zat.src(ar, s, self, 0, "rule 5 x")))]), String.concat(["rule 5: a ", U32.show(DtMin.isz(ren_5.dmin(S.Dt.min(vz_dt(fx, self)), S.Dt.itemsize(vz_dt(fx, self))))), "-byte dtype has no U32 min; ", (ZAt.v(zat.src(ar, s, self, 0, "rule 5 x")))])))}))
     case 5: Ren{(s), zat.hit(ZSym{"Invalid", False{}})}
     case 6: ren_7.put(vz_cval((ar), (self)), S.Dt.is_bool(vz_dt((fx), (self))), (s))
     case 7:
@@ -764,23 +643,20 @@ def ren_dispatch(tag: U32, +ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) -> 
     case _: Ren{(s), zat.miss(String.concat([O.Ops.name(O.Node.op(O.Arena.node((ar), (self)))), " is not supported by z3"]))}
 
 def ren(+ar: O.Arena, +fx: F.Folded, +s: Sol, +self: U32) -> Ren:
-  ren_dispatch(rt_first([rt(Bool.and(O.eq_op(O.Node.op(O.Arena.node((ar), (self))), O.OpsWHERE{}), Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node((ar), (self))))), 3), t_invalid.go(O.Node.op(O.Arena.node(((ar)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (self))), U32.to_nat(2)), 0)))), O.Node.arg(O.Arena.node(((ar)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (self))), U32.to_nat(2)), 0))))))), 0), rt(Bool.or(O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsSPECIAL{}), O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsRANGE{})), 1), rt(Bool.or(O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsLOAD{}), ren_3_defines((O.Node.op(O.Arena.node((ar), (self)))))), 2), rt(Bool.and(Bool.and(ren_t4_op(O.Node.op(O.Arena.node((ar), (self)))), U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node((ar), (self))))), 1)), dt_in_floats.go(S.Dt.cls((vz_dt((fx), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (self))), U32.to_nat(0)), 0)))))), 3), rt(Bool.and(Bool.and(Bool.and(ren_t4_op(O.Node.op(O.Arena.node((ar), (self)))), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node((ar), (self))))), 1)), dt_in_ints(vz_dt((fx), (self)))), dt_in_ints(vz_dt(((fx)), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(((ar)), ((self)))), U32.to_nat(0)), 0)))), 4), rt(Bool.and(O.eq_op(O.Node.op(O.Arena.node((ar), (self))), O.OpsCONST{}), t_invalid.arg((O.Node.arg(O.Arena.node((ar), (self)))))), 5), rt(O.eq_op(O.Node.op(O.Arena.node((ar), (self))), O.OpsCONST{}), 6), rt(Bool.and(O.eq_op(O.Node.op(O.Arena.node((ar), (self))), O.OpsCAST{}), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node((ar), (self))))), 1)), 7), rt(List.contains(O.Op, O.eq_op, [O.OpsTRUNCMOD{}, O.OpsTRUNCDIV{}, O.OpsDIV{}, O.OpsMOD{}, O.OpsWHERE{}, O.OpsMAX{}, O.OpsAND{}, O.OpsOR{}, O.OpsXOR{}, O.OpsSHL{}, O.OpsSHR{}], O.Node.op(O.Arena.node((ar), (self)))), 8), rt(O.GroupOp.alu(O.Node.op(O.Arena.node((ar), (self)))), 9)]), ar, fx, s, self)
-
-def vz_one(+ar: O.Arena, +fx: F.Folded, +acc: Vz, +u: U32) -> Vz:
-  vz_one.put(acc, ren(ar, fx, vz_s(acc), u), u)
+  ren_dispatch(rt_first([rt(Bool.and(O.eq_op(O.Node.op(O.Arena.node((ar), (self))), O.OpsWHERE{}), Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node((ar), (self))))), 3), t_invalid.go(O.Node.op(O.Arena.node(((ar)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (self))), U32.to_nat(2)), 0)))), O.Node.arg(O.Arena.node(((ar)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (self))), U32.to_nat(2)), 0))))))), 0), rt(Bool.or(O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsSPECIAL{}), O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsRANGE{})), 1), rt(Bool.or(O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsLOAD{}), ren_3_defines((O.Node.op(O.Arena.node((ar), (self)))))), 2), rt(Bool.and(Bool.and(Bool.or(Bool.or(O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsCAST{}), O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsBITCAST{})), Bool.or(O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsCMPLT{}), Bool.or(O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsCMPNE{}), O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsCMPEQ{})))), U32.is_ge(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node((ar), (self))))), 1)), dt_in_floats.go(S.Dt.cls((vz_dt((fx), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (self))), U32.to_nat(0)), 0)))))), 3), rt(Bool.and(Bool.and(Bool.and(Bool.or(Bool.or(O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsCAST{}), O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsBITCAST{})), Bool.or(O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsCMPLT{}), Bool.or(O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsCMPNE{}), O.eq_op((O.Node.op(O.Arena.node((ar), (self)))), O.OpsCMPEQ{})))), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node((ar), (self))))), 1)), dt_in_ints.go(S.Dt.cls(vz_dt((fx), (self))))), dt_in_ints.go(S.Dt.cls(vz_dt((fx), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((ar), (self))), U32.to_nat(0)), 0))))), 4), rt(Bool.and(O.eq_op(O.Node.op(O.Arena.node((ar), (self))), O.OpsCONST{}), t_invalid.arg((O.Node.arg(O.Arena.node((ar), (self)))))), 5), rt(O.eq_op(O.Node.op(O.Arena.node((ar), (self))), O.OpsCONST{}), 6), rt(Bool.and(O.eq_op(O.Node.op(O.Arena.node((ar), (self))), O.OpsCAST{}), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node((ar), (self))))), 1)), 7), rt(List.contains(O.Op, O.eq_op, [O.OpsTRUNCMOD{}, O.OpsTRUNCDIV{}, O.OpsDIV{}, O.OpsMOD{}, O.OpsWHERE{}, O.OpsMAX{}, O.OpsAND{}, O.OpsOR{}, O.OpsXOR{}, O.OpsSHL{}, O.OpsSHR{}], O.Node.op(O.Arena.node((ar), (self)))), 8), rt(O.GroupOp.alu(O.Node.op(O.Arena.node((ar), (self)))), 9)]), ar, fx, s, self)
 
 def vz_walk(todo: List<&2, U32>, +ar: O.Arena, +fx: F.Folded, +acc: Vz) -> Vz:
   match todo:
     case Nil{}: acc
-    case u <> t: vz_walk(t, ar, fx, vz_one(ar, fx, acc, u))
+    case +u <> t: vz_walk(t, ar, fx, vz_one.put(acc, ren(ar, fx, vz_s(acc), u), u))
 
-def uops_to_z3.sink(+ar: O.Arena, ms: List<&2, MRng>, idx: U32, gate: U32) -> Vz:
+def uops_to_z3.sink(+ar: O.Arena, +ms: List<&2, MRng>, idx: U32, gate: U32) -> Vz:
   +gt: U32 = gate
   +snk: O.Found = O.UOp.new(ar, O.OpsSINK{}, [idx, gt], O.ANone{}, O.TNone{})
-  vz_add_mask(vz_walk(vz_drop_sink(vz_topo(O.Arena.budget((O.Found.ar(snk))), (O.Found.ar(snk)), F.folded((O.Found.ar(snk))), VTopo{Nil{}, [VFr{O.Found.i(snk), False{}}]}), (O.Found.ar(snk)), Nil{}), (O.Found.ar(snk)), F.folded((O.Found.ar(snk))), Vz{Sol{Nil{}, Nil{}, (ms)}, Nil{}}), gt)
+  +s: Sol = vz_s(vz_walk(vz_drop_sink(vz_topo(O.Arena.budget(O.Found.ar(snk)), (O.Found.ar(snk)), F.folded(O.Found.ar(snk)), VTopo{Nil{}, [VFr{O.Found.i(snk), False{}}]}), (O.Found.ar(snk)), Nil{}), (O.Found.ar(snk)), F.folded(O.Found.ar(snk)), Vz{Sol{Nil{}, Nil{}, (ms)}, Nil{}})) Vz{Sol.add(s, Maybe.default(&1, Z, (Sol.find(s, gt)), ZSym{String.concat(["dv_mask_missing@", U32.show(gt), "/n=", U32.show(Sol.n(s))]), False{}})), vz_vs(vz_walk(vz_drop_sink(vz_topo(O.Arena.budget(O.Found.ar(snk)), (O.Found.ar(snk)), F.folded(O.Found.ar(snk)), VTopo{Nil{}, [VFr{O.Found.i(snk), False{}}]}), (O.Found.ar(snk)), Nil{}), (O.Found.ar(snk)), F.folded(O.Found.ar(snk)), Vz{Sol{Nil{}, Nil{}, (ms)}, Nil{}}))}
 
-def dv2(nm: String, +t: O.Found, +g: O.Found, ms: List<&2, MRng>) -> String:
-  dv.of(nm, uops_to_z3.sink((O.Found.ar(g)), (ms), (O.Found.i(t)), (O.Found.i(g))), O.Found.i(t))
+def dv2(+nm: String, +t: O.Found, +g: O.Found, +ms: List<&2, MRng>) -> String:
+  +r: Rep = Rep{(16), vz_vs(uops_to_z3.sink((O.Found.ar(g)), (ms), (O.Found.i(t)), (O.Found.i(g)))), cs_str.go((vz_cs(uops_to_z3.sink((O.Found.ar(g)), (ms), (O.Found.i(t)), (O.Found.i(g))))), "", ""), H.when_some(&1, &2, Z, String, (Sol.find(vz_s(uops_to_z3.sink((O.Found.ar(g)), (ms), (O.Found.i(t)), (O.Found.i(g)))), (O.Found.i(t)))), t => Z.str(t), "")} String.concat([nm, " = ", row(r), "\n", String.concat([nm, "_cs = ", Rep.cs(r), "\n"]), String.concat([nm, "_term = ", Rep.term(r), "\n", nm, "_term_nb = ", Rep.term(r), "\n"]), String.concat([nm, "_n = ", U32.show(n_vs(Rep.vs(r))), "\n"]), String.concat([nm, "_msg = ", vs_str(Rep.vs(r))])])
 
 def dv_var.of(+ar: O.Arena, nm: String, lo: U32, hi: U32) -> String:
   +v = fx_var(ar, 0, "i", S.int32())

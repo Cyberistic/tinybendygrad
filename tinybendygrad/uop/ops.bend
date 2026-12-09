@@ -678,12 +678,8 @@ def Arena.at.spine.go(cs: List<&2, List<&2, Node>>, k: Nat) -> List<&2, Node>:
     case c <> t 0n: c
     case _ <> t 1n+p: Arena.at.spine.go(t, p)
 
-def Arena.at(ar: Arena, +i: U32) -> Maybe<&1, Node>:
-  Arena.at.chunk.go(Arena.at.spine.go(Arena.cs(ar), U32.to_nat(U32.shrn(i, 5n))),
-    U32.to_nat(U32.and(i, 31)))
-
-def Arena.node(ar: Arena, i: U32) -> Node:
-  Maybe.default(&1, Node, (Arena.at(ar, i)), Arena.bottom())
+def Arena.node(ar: Arena, +i: U32) -> Node:
+  Maybe.default(&1, Node, (Arena.at.chunk.go(Arena.at.spine.go(Arena.cs(ar), U32.to_nat(U32.shrn(i, 5n))), U32.to_nat(U32.and(i, 31)))), Arena.bottom())
 
 def Arena.src_from.go(xs: List<&2, U32>, k: Nat) -> List<&2, U32>:
   match xs k:
@@ -1301,24 +1297,16 @@ def UPat.early_reject(u: UPat) -> List<&2, Op>:
   match u:
     case UPat{_, _, _, _, _, _, _, _, _, er}: er
 
-def intern.find.same(ov: U32, +nd: Node, +want: Node) -> Bool:
-  eq_node.ov.go(U32.is_eq(Node.ov(nd), ov), nd, want)
-
 # (ops.py:201); both colliding args are tuples, so `type(arg)` does not split
-def intern.find.at(hit: Bool, k: U32, n: U32) -> Maybe<&2, U32>:
-  match hit:
-    case True{}: Some{U32.sub(n, k)}
-    case False{}: None{}
-
 def intern.find.go(ns: List<&2, Node>, hit: Bool, +k: U32, +want: Node, +ov: U32, n: U32) -> Maybe<&2, U32>:
   match ns:
     case Nil{}:
-      intern.find.at(hit, k, n)
-    case hd <> tl:
+      H.if_lazy(&2, Maybe<&2, U32>, hit, w0 => Some{U32.sub(n, k)}, w0 => None{})
+    case +hd <> tl:
       match hit:
-        case True{}: intern.find.at(hit, k, n)
+        case True{}: H.if_lazy(&2, Maybe<&2, U32>, hit, w0 => Some{U32.sub(n, k)}, w0 => None{})
         case False{}:
-          intern.find.go(tl, intern.find.same(ov, hd, want), U32.add(k, 1), want, ov, n)
+          intern.find.go(tl, eq_node.ov.go(U32.is_eq(Node.ov(hd), ov), hd, want), U32.add(k, 1), want, ov, n)
 
 def intern.find(+ns: List<&2, Node>, +k: U32, +want: Node, n: U32) -> Maybe<&2, U32>:
   +ov = Node.ov(want)
@@ -1524,11 +1512,8 @@ def Merge.go(nodes: List<&2, Node>, +ar: Arena, +map: List<&2, U32>) -> Merge:
           +f = UOp.new(ar, op, Merge.remap.go((map), (src), Nil{}), arg, tag)
           Merge.go(t, Found.ar(f), List.append(&2, U32, map, [Found.i(f)]))
 
-def UOp.new.shp.of(+ar: Arena, +made: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag, +depth: U32) -> Found:
-  Found{made, UOp.of.shp(made, op, src, arg, tag, depth)}
-
 def UOp.new.shp(+ar: Arena, +op: Op, +src: List<&2, U32>, +arg: Arg, +tag: Tag, +depth: U32) -> Found:
-  UOp.new.shp.of(ar, UOp.make.shp(ar, op, src, arg, tag, depth), op, src, arg, tag, depth)
+  Found{(UOp.make.shp(ar, op, src, arg, tag, depth)), UOp.of.shp((UOp.make.shp(ar, op, src, arg, tag, depth)), op, src, arg, tag, depth)}
 
 # The syntactic sugar of ops.py:557-737, in Python's order, and only the part
 # after -- ops.py:621. `UOp(Ops.AFTER, src=(self,)+src, kwargs) if len(src) else self`
@@ -1660,11 +1645,8 @@ def ParamArg.size.cast.op(op: Op, arg: Arg) -> Maybe<&2, U32>:
     case OpsCONST{}: ParamArg.size.const(arg)
     case _: None{}
 
-def ParamArg.size.of(+ar: Arena, self: U32, +n: U32) -> Maybe<&2, U32>:
-  H.when_some(&2, &2, U32, Maybe<&2, U32>, (ParamArg.size.node(Node.op(Arena.node(ar, n)), Node.arg(Arena.node(ar, n)))), k => Some{k}, ParamArg.size.cast.op(Node.op(Arena.node((ar), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node((ar), (n))), U32.to_nat(0)), 0))), Node.arg(Arena.node((ar), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node((ar), (n))), U32.to_nat(0)), 0)))))
-
 def ParamArg.size(+ar: Arena, +self: U32) -> Maybe<&2, U32>:
-  ParamArg.size.of(ar, self, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0))
+  H.when_some(&2, &2, U32, Maybe<&2, U32>, (ParamArg.size.node(Node.op(Arena.node(ar, (Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0)))), Node.arg(Arena.node(ar, (Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0)))))), k => Some{k}, ParamArg.size.cast.op(Node.op(Arena.node((ar), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node((ar), (Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0)))), U32.to_nat(0)), 0))), Node.arg(Arena.node((ar), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node((ar), (Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, self)), U32.to_nat(0)), 0)))), U32.to_nat(0)), 0)))))
 
 # axis_id / axis_type -- ops.py:499-505 upstream, 502-508 at the pin. Both assert
 def UOp.axis_id(arg: Arg) -> Maybe<&2, List<&2, U32>>:
@@ -1705,14 +1687,9 @@ def Arena.push_srcs.go(srcs: List<&2, U32>, st: List<&2, Frame>) -> List<&2, Fra
 def Arena.push_srcs(+srcs: List<&2, U32>, st: List<&2, Frame>) -> List<&2, Frame>:
   Arena.push_srcs.go(List.reverse(&2, U32, srcs), st)
 
-def Topo.srcs_of(ar: Arena, +n: U32, calls: Bool) -> List<&2, U32>:
-  match calls:
-    case True{}: Node.src(Arena.node(ar, n))
-    case False{}: Arena.src_without_body(ar, n)
-
-def Topo.push.srcs(ar: Arena, +n: U32, t: Topo) -> List<&2, U32>:
+def Topo.push.srcs(+ar: Arena, +n: U32, t: Topo) -> List<&2, U32>:
   match t:
-    case Topo{cache, stack, calls}: Topo.srcs_of(ar, n, calls)
+    case Topo{cache, stack, calls}: H.if_lazy(&2, List<&2, U32>, calls, w0 => Node.src(Arena.node(ar, n)), w0 => Arena.src_without_body(ar, n))
 
 def Topo.push(ar: Arena, +n: U32, +t: Topo) -> Topo:
   match t:
@@ -1723,13 +1700,10 @@ def Topo.step.hit(ar: Arena, +n: U32, rest: List<&2, Frame>, seen: Bool, +cache:
     case True{}: Topo{cache, rest, calls}
     case False{}: Topo.push(ar, n, Topo{cache, rest, calls})
 
-def Topo.step.fresh(ar: Arena, +n: U32, rest: List<&2, Frame>, +cache: List<&2, U32>, calls: Bool) -> Topo:
-  Topo.step.hit(ar, n, rest, List.contains(U32, U32.is_eq, cache, n), cache, calls)
-
-def Topo.step.vis(ar: Arena, +n: U32, visited: Bool, rest: List<&2, Frame>, cache: List<&2, U32>, calls: Bool) -> Topo:
+def Topo.step.vis(ar: Arena, +n: U32, visited: Bool, rest: List<&2, Frame>, +cache: List<&2, U32>, calls: Bool) -> Topo:
   match visited:
     case True{}: Topo.cache_add(n, Topo{cache, rest, calls})
-    case False{}: Topo.step.fresh(ar, n, rest, cache, calls)
+    case False{}: Topo.step.hit(ar, n, rest, List.contains(U32, U32.is_eq, cache, n), cache, calls)
 
 def Topo.step(ar: Arena, t: Topo) -> Topo:
   match t:
@@ -1833,17 +1807,15 @@ def single_op.len(n: Nat, +os: List<&2, Op>) -> Maybe<&2, Op>:
     case 1n: List.head(&2, Op, os)
     case _n: None{}
 
-def single_op.of(o: Maybe<&2, List<&2, Op>>) -> Maybe<&2, Op>:
-  match o:
-    case Some{+os}: single_op.len(List.length(&2, Op, os), os)
-    case None{}: None{}
 def op_of(+pat: Pat, k: U32) -> Maybe<&2, List<&2, Op>>:
   H.when_some(&2, &2, UPat, Maybe<&2, List<&2, Op>>, (List.get(&2, UPat, Pat.upats(pat), U32.to_nat(k))), u => UPat.op(u), None{})
 
 def early.scan(+pat: Pat, ks: List<&2, U32>) -> List<&2, Op>:
   match ks:
     case Nil{}: Nil{}
-    case k <> t: early.step.of(single_op.of(op_of(((pat)), ((k)))), (early.scan(pat, t)))
+    case k <> t: early.step.of(H.when_some(&2, &2, List<&2, Op>, Maybe<&2, Op>, (op_of((pat), (k))), w0 =>
+                                   +os = w0
+                                   single_op.len(List.length(&2, Op, os), os), None{}), (early.scan(pat, t)))
 
 def early.alts(+pat: Pat, alts: List<&2, UpAlt>) -> List<&2, Op>:
   match alts:
@@ -1970,13 +1942,11 @@ def pm_when(b: Bool, v: Verdict) -> Verdict:
     case True{}: (v)
     case False{}: VSkip{}
 
-def pm_r_cast(+ar: Arena, +self: U32) -> Verdict:
-  pm_when(Bool.or(eq_op(Node.op(Arena.node(ar, self)), OpsCAST{}), eq_op(Node.op(Arena.node(ar, self)), OpsBITCAST{})), VTrue{})
-def pm_dispatch(tag: U32, ar: Arena, self: U32) -> Verdict:
+def pm_dispatch(tag: U32, +ar: Arena, +self: U32) -> Verdict:
   match tag:
     case 0: pm_when(eq_op(Node.op(Arena.node(ar, self)), OpsSINK{}), VTrue{})
     case 1: pm_when(eq_op(Node.op(Arena.node(ar, self)), OpsNOOP{}), VTrue{})
-    case 2: pm_r_cast(ar, self)
+    case 2: pm_when(Bool.or(eq_op(Node.op(Arena.node(ar, self)), OpsCAST{}), eq_op(Node.op(Arena.node(ar, self)), OpsBITCAST{})), VTrue{})
     case _: VSkip{}
 
 def pm_try.go(ok: Bool, tag: U32, ar: Arena, self: U32) -> Verdict:
@@ -2021,13 +1991,10 @@ def pm_ler(+ar: Arena, +self: U32) -> List<&2, Op>:
 def pm_early(ts: PMEntrys, ar: Arena, self: U32, rej: List<&2, Op>) -> Bool:
   pm_early.go(pm_ler(ar, self), rej)
 
-def pm_try(ts: PMEntrys, +ar: Arena, +self: U32, +e: PMEntry) -> Verdict:
-  pm_try.go(Bool.and(op_in(PMEntry.ops(e), Node.op(Arena.node(ar, self))), pm_early(ts, ar, self, PMEntry.rej(e))), PMEntry.tag(e), ar, self)
-
 def pm_scan(+ts: PMEntrys, +ar: Arena, +self: U32, todo: List<&2, PMEntry>, acc: Verdict) -> Verdict:
   match todo:
     case Nil{}: acc
-    case e <> t: pm_scan(ts, ar, self, t, pm_keep(acc, pm_try(ts, ar, self, e)))
+    case +e <> t: pm_scan(ts, ar, self, t, pm_keep(acc, pm_try.go(Bool.and(op_in(PMEntry.ops(e), Node.op(Arena.node(ar, self))), pm_early(ts, ar, self, PMEntry.rej(e))), PMEntry.tag(e), ar, self)))
 
 type Aa is Data:
   Aa{b: U32, v: U32}
@@ -2059,11 +2026,6 @@ def ag_go(+as: List<&2, Aa>, +b: U32, acc: Maybe<&2, U32>) -> Maybe<&2, U32>:
     case Nil{}       : acc
     case Aa{j, v} <> t: ag_go(t, b, H.if_lazy(&2, Maybe<&2, U32>, (U32.is_eq(j, b)), w0 => Some{v}, w0 => acc))
 
-def ap_pick(hit: Bool, r: List<&2, Aa>, j: U32, old: U32, +v: U32) -> List<&2, Aa>:
-  match hit:
-    case True{} : List.append(&2, Aa, [Aa{j, v}], r)
-    case False{}: List.append(&2, Aa, [Aa{j, old}], r)
-
 def ap_go(+as: List<&2, Aa>, found: Bool, +b: U32, +v: U32) -> List<&2, Aa>:
   match as:
     case Nil{}        :
@@ -2071,8 +2033,8 @@ def ap_go(+as: List<&2, Aa>, found: Bool, +b: U32, +v: U32) -> List<&2, Aa>:
                           case True{} : Nil{}
                           case False{}: [Aa{b, v}]
     case Aa{j, old} <> t:
-      r = ap_go(t, Bool.or(found, U32.is_eq(j, b)), b, v)
-      ap_pick(U32.is_eq(j, b), r, j, old, v)
+      +r = ap_go(t, Bool.or(found, U32.is_eq(j, b)), b, v)
+      H.if_lazy(&2, List<&2, Aa>, (U32.is_eq(j, b)), w0 => List.append(&2, Aa, [Aa{j, v}], r), w0 => List.append(&2, Aa, [Aa{j, old}], r))
 
 def aa_put(+c: CallifyCtx, +b: U32, +v: U32) -> CallifyCtx:
   CallifyCtx.of(CallifyCtx.replacements(c),
@@ -2098,13 +2060,10 @@ def CTX.get_v.m(r: Sigma<&1, &1, Map<&2, U32>, _ => U32>) -> U32:
   match r:
     case Tuple{m, v}: v
 
-def CTX.at_node(+m: Map<&2, U32>, +self: U32) -> Maybe<&2, U32>:
-  H.if_lazy(&2, Maybe<&2, U32>, (CTX.has_hit.m(Map.has(&2, U32, m, U32.show(self)))), w0 => Some{CTX.get_v.m(Map.get(U32, 0, (m), U32.show((self))))}, w0 => None{})
-
 def CTX.at(+ctx: CTX, n: Nat, +self: U32) -> Maybe<&2, U32>:
   match ctx:
     case CArgs{xs}: List.get(&2, U32, xs, n)
-    case CNodes{m}: CTX.at_node(m, self)
+    case CNodes{m}: H.if_lazy(&2, Maybe<&2, U32>, (CTX.has_hit.m(Map.has(&2, U32, m, U32.show(self)))), w0 => Some{CTX.get_v.m(Map.get(U32, 0, (m), U32.show(self)))}, w0 => None{})
     case CCallify{c}: None{}
 
 def pm_r_param_m.slot(arg: Arg) -> U32:
@@ -2175,31 +2134,25 @@ def pm_dispatch_m(tag: U32, ar: Arena, self: U32, +ctx: CTX) -> Maybe<&2, U32>:
     case 42: pm_r_rp_m.at((ctx), pm_r_rp_m.slot(Node.arg(Arena.node((ar), (self)))))
     case _: None{}
 
-def pm_try_m(ts: PMEntrys, +ar: Arena, +self: U32, +e: PMEntry, +ctx: CTX) -> Maybe<&2, U32>:
-  H.if_lazy(&2, Maybe<&2, U32>, (Bool.and(op_in(PMEntry.ops(e), Node.op(Arena.node(ar, self))), pm_early(ts, ar, self, PMEntry.rej(e)))), w0 => pm_dispatch_m((PMEntry.tag(e)), (ar), (self), (ctx)), w0 => None{})
-
 def pm_scan_m(+ts: PMEntrys, +ar: Arena, +self: U32, todo: List<&2, PMEntry>, acc: Maybe<&2, U32>, +ctx: CTX) -> Maybe<&2, U32>:
   match todo:
     case Nil{}: acc
-    case e <> t:
+    case +e <> t:
       match acc:
         case Some{value}: acc
-        case None{}: pm_scan_m(ts, ar, self, t, pm_try_m(ts, ar, self, e, ctx), ctx)
+        case None{}: pm_scan_m(ts, ar, self, t, H.if_lazy(&2, Maybe<&2, U32>, (Bool.and(op_in(PMEntry.ops(e), Node.op(Arena.node(ar, self))), pm_early(ts, ar, self, PMEntry.rej(e)))), w0 => pm_dispatch_m((PMEntry.tag(e)), (ar), (self), (ctx)), w0 => None{}), ctx)
 
 def pm_rewrite_m(+ts: PMEntrys, +ar: Arena, +self: U32, +ctx: CTX) -> Maybe<&2, U32>:
   pm_scan_m(ts, ar, self, PMEntrys.es(ts), None{}, ctx)
 
 # order (ops.py:1618's `return ret` on the first non-None).
-def pm_try_f(ts: PMEntrys, +ar: Arena, +self: U32, +e: PMEntry, +ctx: CTX) -> Maybe<&2, Found>:
-  H.if_lazy(&2, Maybe<&2, Found>, (Bool.and(op_in(PMEntry.ops(e), Node.op(Arena.node(ar, self))), pm_early(ts, ar, self, PMEntry.rej(e)))), w0 => Bool.pick(Maybe<&2, Found>, tag_is_none(Node.tag(Arena.node(((ar)), ((self))))), None{}, Some{UOp.new(((ar)), Node.op(Arena.node(((ar)), ((self)))), Node.src(Arena.node(((ar)), ((self)))), Node.arg(Arena.node(((ar)), ((self)))), TNone{})}), w0 => None{})
-
 def pm_scan_f(+ts: PMEntrys, +ar: Arena, +self: U32, todo: List<&2, PMEntry>, acc: Maybe<&2, Found>, +ctx: CTX) -> Maybe<&2, Found>:
   match todo:
     case Nil{}: acc
-    case e <> t:
+    case +e <> t:
       match acc:
         case Some{value}: acc
-        case None{}: pm_scan_f(ts, ar, self, t, pm_try_f(ts, ar, self, e, ctx), ctx)
+        case None{}: pm_scan_f(ts, ar, self, t, H.if_lazy(&2, Maybe<&2, Found>, (Bool.and(op_in(PMEntry.ops(e), Node.op(Arena.node(ar, self))), pm_early(ts, ar, self, PMEntry.rej(e)))), w0 => Bool.pick(Maybe<&2, Found>, tag_is_none(Node.tag(Arena.node((ar), (self)))), None{}, Some{UOp.new((ar), Node.op(Arena.node((ar), (self))), Node.src(Arena.node((ar), (self))), Node.arg(Arena.node((ar), (self))), TNone{})}), w0 => None{}), ctx)
 
 # ops.py:1609 is `if not early_reject.issubset(ler): continue`, so the rule FIRES
 def src_op(+ar: Arena, self: U32, n: U32, want: Op) -> Bool:
@@ -2295,9 +2248,6 @@ def Wk.out(w: Wk) -> List<&2, U32>:
 
 type Nd is Data: Nd{go: Bool, srcs: List<&2, U32>, i: U32}
 
-def UOp.split_uop.node(+ar: Arena, +sep: Op, +h: U32) -> Nd:
-  Nd{eq_op(Node.op(Arena.node(ar, h)), sep), Node.src(Arena.node(ar, h)), h}
-
 def split_uop.step(nd: Nd, work: List<&2, U32>, out: List<&2, U32>) -> Wk:
   match nd:
     case Nd{go, srcs, i}:
@@ -2314,7 +2264,7 @@ def UOp.split_uop.pop(fuel: Nat, +ar: Arena, +sep: Op, w: Wk) -> Wk:
         case Wk{work, out}:
           match work:
             case Nil{}: w
-            case h <> rest: UOp.split_uop.pop(p, ar, sep, split_uop.step(UOp.split_uop.node(ar, sep, h), rest, out))
+            case +h <> rest: UOp.split_uop.pop(p, ar, sep, split_uop.step(Nd{eq_op(Node.op(Arena.node(ar, h)), sep), Node.src(Arena.node(ar, h)), h}, rest, out))
 
 def UOp.split_uop(fuel: Nat, +ar: Arena, self: U32, +sep: Op) -> List<&2, U32>:
   Wk.out(UOp.split_uop.pop(fuel, ar, sep, Wk{[self], Nil{}}))
@@ -2400,13 +2350,9 @@ def n_alts_of(alts: List<&2, UpAlt>) -> U32:
     case Nil{}: 0
     case _ <> t: U32.add(1, n_alts_of(t))
 # matters, because spec.py:201's reject set is four ops and the broken version
-def g_ler.put(+leaf: Arena, four: Arena) -> Found:
-  Found{four, 1}
-
 def g_ler() -> Found:
-  g_ler.put(UOp.make(Arena.empty(), OpsCONST{}, Nil{}, ANone{}, TNone{}),
-            UOp.make(UOp.make(Arena.empty(), OpsCONST{}, Nil{}, ANone{}, TNone{}),
-              OpsADD{}, [0, 0, 0, 0], ANone{}, TNone{}))
+  Found{(UOp.make(UOp.make(Arena.empty(), OpsCONST{}, Nil{}, ANone{}, TNone{}),
+                  OpsADD{}, [0, 0, 0, 0], ANone{}, TNone{})), 1}
 def Rng.srcops.go(+ar: Arena, xs: List<&2, U32>, +acc: String, +first: Bool) -> String:
   match xs:
     case Nil{}: acc
@@ -2513,10 +2459,7 @@ def s5.minted.of.go(+ar: Arena, +f: Found, srcs: List<&2, U32>) -> String:
     case Nil{}: Ops.name(Node.op(Arena.node(ar, Found.i(f))))
     case _ <> _: String.concat([Ops.name(Node.op(Arena.node(ar, Found.i(f)))), "/", s5.seps(ar, srcs)])
 
-def s5.minted.of(+ar: Arena, +f: Found) -> String:
-  s5.minted.of.go(ar, f, Node.src(Arena.node(ar, Found.i(f))))
-
-def s5.minted.go(ar: Arena, f: Found) -> String: s5.minted.of(ar, f)
+def s5.minted.go(+ar: Arena, +f: Found) -> String: s5.minted.of.go(ar, f, Node.src(Arena.node(ar, Found.i(f))))
 
 type DRng is Data: DRng{ar: Arena, ys: List<&2, U32>}
 
@@ -2624,15 +2567,12 @@ def cf.cv(m: Maybe<&1, Const>) -> H.I64:
     case Some{+c}: cf.cv.c(c)
     case None{}  : H.i64_of_i32(1)
 
-def cf.mul.val(+ar: Arena, i: U32, k: U32) -> H.I64:
-  cf.cv(cval_arg(Node.arg(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(k)), 0)))))
-
 def cf.mul.a(c0: Bool, +ar: Arena, +i: U32, c1: Bool) -> H.I64:
   match c0:
-    case True{} : cf.mul.val(ar, i, 0)
+    case True{} : cf.cv(cval_arg(Node.arg(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(0)), 0)))))
     case False{}:
                   match c1:
-                    case True{} : cf.mul.val(ar, i, 1)
+                    case True{} : cf.cv(cval_arg(Node.arg(Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, i)), U32.to_nat(1)), 0)))))
                     case False{}: H.i64_of_i32(1)
 
 # `const_factor`'s DEFAULT arm is upstream's `return 1` (ops.py:1020), for a PARAM as much
@@ -2710,16 +2650,11 @@ def ctr_bump.hit2(+c: Ctr, +k: U32, +acc: List<&2, Ctr>) -> List<&2, Ctr>:
   match c:
     case Ctr{k2, n2}: List.append(&2, Ctr, acc, [Ctr{k2, U32.add(n2, 1)}])
 
-def ctr_bump.pick(+same: Bool, +hit: List<&2, Ctr>, +miss: List<&2, Ctr>) -> List<&2, Ctr>:
-  match same:
-    case True{}: hit
-    case False{}: miss
-
 # NODES WERE COUNTED, AND `t_ctr_bump` READ `False`.
 def ctr_bump.go(+l: List<&2, Ctr>, +k: U32, +acc: List<&2, Ctr>, +found: Bool) -> List<&2, Ctr>:
   match l:
-    case Nil{}: ctr_bump.pick((found), (acc), List.append(&2, Ctr, (acc), [Ctr{(k), 1}]))
-    case c <> t: ctr_bump.go(t, k, ctr_bump.pick(ctr_bump.same(c, k), ctr_bump.hit2(c, k, acc), List.append(&2, Ctr, acc, [c])), H.if_lazy(&2, Bool, (ctr_bump.same(c, k)), w0 => True{}, w0 => (found)))
+    case Nil{}: H.if_lazy(&2, List<&2, Ctr>, found, w0 => acc, w0 => (List.append(&2, Ctr, (acc), [Ctr{(k), 1}])))
+    case c <> t: ctr_bump.go(t, k, H.if_lazy(&2, List<&2, Ctr>, (ctr_bump.same(c, k)), w0 => (ctr_bump.hit2(c, k, acc)), w0 => (List.append(&2, Ctr, acc, [c]))), H.if_lazy(&2, Bool, (ctr_bump.same(c, k)), w0 => True{}, w0 => (found)))
 
 def ctr_bump(+l: List<&2, Ctr>, +k: U32, +acc: List<&2, Ctr>) -> List<&2, Ctr>: ctr_bump.go(l, k, acc, False{})
 
@@ -2732,21 +2667,15 @@ def ctr_of(+l: List<&2, U32>) -> List<&2, Ctr>: ctr_of.go(l, Nil{})
 
 def ctr_find(+l: List<&2, Ctr>, +k: U32) -> U32: ctr_find.go(l, k, 0)
 
-def ctr_inter.min.hit2(+n: U32, +k: U32, +acc: U32, +seen: Bool) -> U32:
-  H.if_lazy(&2, U32, (U32.is_eq(n, 0)), w2 => 0, w2 => H.if_lazy(&2, U32, ((seen)), w1 => H.if_lazy(&2, U32, (U32.is_lt((((acc))), (((n))))), w0 => ((((acc)))), w0 => ((((n))))), w1 => ((n))))
-
 def ctr_inter.min.go(+ls: List<&2, List<&2, Ctr>>, +k: U32, +acc: U32, +seen: Bool) -> U32:
   match ls:
     case Nil{}: H.if_lazy(&2, U32, (seen), w0 => (acc), w0 => 0)
-    case l <> t: ctr_inter.min.go(t, k, ctr_inter.min.hit2(ctr_find((l), (k)), (k), (acc), (seen)), True{})
-
-def ctr_inter.add(+k: U32, +n: U32, +acc: List<&2, Ctr>) -> List<&2, Ctr>:
-  H.if_lazy(&2, List<&2, Ctr>, (U32.is_eq(n, 0)), w0 => (acc), w0 => List.append(&2, Ctr, (acc), [Ctr{(k), (n)}]))
+    case l <> t: ctr_inter.min.go(t, k, H.if_lazy(&2, U32, (U32.is_eq((ctr_find((l), (k))), 0)), w2 => 0, w2 => H.if_lazy(&2, U32, (seen), w1 => H.if_lazy(&2, U32, (U32.is_lt((acc), (ctr_find((l), (k))))), w0 => (acc), w0 => (ctr_find((l), (k)))), w1 => (ctr_find((l), (k))))), True{})
 
 def ctr_inter.go(+first: List<&2, Ctr>, +ls: List<&2, List<&2, Ctr>>, +acc: List<&2, Ctr>) -> List<&2, Ctr>:
   match first:
     case Nil{}: acc
-    case c <> t: ctr_inter.go(t, ls, ctr_inter.add(Ctr.k(c), ctr_inter.min.go(ls, Ctr.k(c), 0, False{}), acc))
+    case c <> t: ctr_inter.go(t, ls, H.if_lazy(&2, List<&2, Ctr>, (U32.is_eq((ctr_inter.min.go(ls, Ctr.k(c), 0, False{})), 0)), w0 => (acc), w0 => List.append(&2, Ctr, (acc), [Ctr{(Ctr.k(c)), (ctr_inter.min.go(ls, Ctr.k(c), 0, False{}))}])))
 
 # "c (consumed more than once)".
 def ctr_inter(+ls: List<&2, List<&2, Ctr>>) -> List<&2, Ctr>:
@@ -2915,17 +2844,10 @@ def Ds.es(+d: Ds) -> List<&2, U32>:
 type Dq is Data:
   Dq{ok: Bool, f: Found}
 
-def UOp.divide_exact.fold.elems(+h: Ctr, +den: List<&2, Ctr>) -> List<&2, U32>:
-  H.make_tuple_rep(Ctr.k(h), H.if_lazy(&2, U32, (U32.is_gt(ctr_find(den, Ctr.k(h)), Ctr.n(h))), w0 => 0, w0 => U32.sub((Ctr.n(h)), (ctr_find(den, Ctr.k(h))))))
-
-def UOp.divide_exact.fold.add(+h: Ctr, +den: List<&2, Ctr>, +st: Ds) -> Ds:
-  Ds{Bool.and(Ds.ok(st), Bool.not(U32.is_gt(ctr_find((den), Ctr.k((h))), Ctr.n((h))))),
-     List.concat(&2, U32, [Ds.es(st), UOp.divide_exact.fold.elems(h, den)])}
-
 def UOp.divide_exact.fold.go(+c: List<&2, Ctr>, +den: List<&2, Ctr>, +st: Ds) -> Ds:
   match c:
     case Nil{}: st
-    case h <> t: UOp.divide_exact.fold.go(t, den, UOp.divide_exact.fold.add(h, den, st))
+    case h <> t: UOp.divide_exact.fold.go(t, den, Ds{Bool.and(Ds.ok(st), Bool.not(U32.is_gt(ctr_find((den), Ctr.k(h)), Ctr.n(h)))), List.concat(&2, U32, [Ds.es(st), H.make_tuple_rep(Ctr.k(h), H.if_lazy(&2, U32, (U32.is_gt(ctr_find(den, Ctr.k(h)), Ctr.n(h))), w0 => 0, w0 => U32.sub((Ctr.n(h)), (ctr_find(den, Ctr.k(h))))))])})
 
 # IS `all(v>=0 ...)` (ops.py:1046).
 def UOp.divide_exact.den.go(+c: List<&2, Ctr>, +num: List<&2, Ctr>, ok: Bool) -> Bool:
@@ -2954,14 +2876,11 @@ def UOp.divide_exact.dv(+d: Dv, +ok: Bool) -> Dq:
     case True{}: Dq{True{}, Dv.f(d)}
     case False{}: Dq.no(Found.ar(Dv.f(d)))
 
-def UOp.divide_exact.mul8(+m: Found, +nh: U32) -> Found:
-  UOp.new(Found.ar(m), OpsMUL{}, [Found.i(m), nh], ANone{}, TNone{})
-
 def UOp.divide_exact.mul7(+t: List<&2, U32>, +m: Found, +h: U32) -> Dq:
   match t:
-    case Nil{}: Dq{True{}, UOp.divide_exact.mul8(m, h)}
+    case Nil{}: Dq{True{}, UOp.new(Found.ar(m), OpsMUL{}, [Found.i(m), h], ANone{}, TNone{})}
     case nh <> nt :
-      UOp.divide_exact.mul7(nt, UOp.divide_exact.mul8(m, h), nh)
+      UOp.divide_exact.mul7(nt, UOp.new(Found.ar(m), OpsMUL{}, [Found.i(m), h], ANone{}, TNone{}), nh)
 
 # EACH, IN TWO DEFS -- "expected : a call smaller than
 def UOp.divide_exact.mul6(+ar: Arena, +start: Found, +es: List<&2, U32>) -> Dq:
@@ -3061,12 +2980,9 @@ def UOp.index.pick(hit: Bool, +ar: Arena, self: U32, k: U32) -> Found:
     case True{}: Found{ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node((ar), (self))), U32.to_nat(UOp.index.slot.go(Node.arg(Arena.node((ar), (k)))))), 0)}
     case False{}: UOp.new(ar, OpsINDEX{}, [self, k], ANone{}, TNone{})
 
-def UOp.index.one(+ar: Arena, +self: U32, +k: U32) -> Found:
-  UOp.index.pick(Bool.and(eq_op(Node.op(Arena.node((ar), (self))), OpsSTACK{}), eq_op(Node.op(Arena.node((ar), (k))), OpsCONST{})), ar, self, k)
-
-def UOp.index.rest(ar: Arena, self: U32, h: U32, t: List<&2, U32>) -> Found:
+def UOp.index.rest(+ar: Arena, +self: U32, +h: U32, t: List<&2, U32>) -> Found:
   match t:
-    case Nil{}: UOp.index.one(ar, self, h)
+    case Nil{}: UOp.index.pick(Bool.and(eq_op(Node.op(Arena.node((ar), (self))), OpsSTACK{}), eq_op(Node.op(Arena.node((ar), (h))), OpsCONST{})), ar, self, h)
     case _ <> _: UOp.new(ar, OpsINDEX{}, List.append(&2, U32, [self, h], t), ANone{}, TNone{})
 
 def UOp.index(ar: Arena, self: U32, srcs: List<&2, U32>) -> Found:
@@ -3285,11 +3201,6 @@ def fs.param.maybe(ar: Arena, +u: U32, acc: FS) -> Maybe<&2, FS>:
       Maybe.bind(&2, PInfo, FS, fs.pinfo.of(Node.arg(Arena.node((ar), (u)))), p =>
         Some{fs.param.put(p, u, params, globals, outs, ins)})
 
-def fs.io_slot(+ar: Arena, +u: U32) -> Maybe<&2, U32>:
-  Maybe.bind(&2, U32, U32, fs.idx.of(Node.op(Arena.node((ar), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node((ar), (u))), U32.to_nat(0)), 0))), (ar), (u)), idx =>
-    Maybe.bind(&2, U32, U32, fs.buf_slot.of(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, idx)), U32.to_nat(0)), 0)), slot =>
-      Some{slot}))
-
 # `(outs if u.op is Ops.STORE else ins).append(buf.arg.slot)` (ops.py:1368). The
 def fs.io.put(is_store: Bool, slot: U32, params: List<&2, PSlot>, globals: List<&2, U32>, outs: List<&2, U32>, ins: List<&2, U32>) -> FS:
   match is_store:
@@ -3299,18 +3210,15 @@ def fs.io.put(is_store: Bool, slot: U32, params: List<&2, PSlot>, globals: List<
 def fs.io.maybe(+ar: Arena, +u: U32, acc: FS) -> Maybe<&2, FS>:
   match acc:
     case FS{params, globals, outs, ins}:
-      Maybe.bind(&2, U32, FS, fs.io_slot(ar, u), slot =>
+      Maybe.bind(&2, U32, FS, Maybe.bind(&2, U32, U32, fs.idx.of(Node.op(Arena.node((ar), Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node((ar), (u))), U32.to_nat(0)), 0))), (ar), (u)), idx => Maybe.bind(&2, U32, U32, fs.buf_slot.of(ar, Maybe.default(&2, U32, List.get(&2, U32, Node.src(Arena.node(ar, idx)), U32.to_nat(0)), 0)), slot => Some{slot})), slot =>
         Some{fs.io.put(eq_op(Node.op(Arena.node(ar, u)), OpsSTORE{}), slot, params, globals, outs, ins)})
 
 # `match`, and each test is on a DIFFERENT node. THE SPECIAL ARM IS IN THE
-def fs.step(+ar: Arena, +u: U32, +acc: FS) -> Maybe<&2, FS>:
-  H.if_lazy(&2, Maybe<&2, FS>, (eq_op(Node.op(Arena.node(ar, u)), OpsPARAM{})), w1 => Some{Maybe.default(&2, FS, fs.param.maybe(((ar)), ((u)), ((acc))), ((acc)))}, w1 => H.if_lazy(&2, Maybe<&2, FS>, (Bool.or(eq_op(Node.op(Arena.node(((ar)), ((u)))), OpsSTORE{}), eq_op(Node.op(Arena.node(((ar)), ((u)))), OpsLOAD{}))), w0 => Some{Maybe.default(&2, FS, fs.io.maybe(((((ar)))), ((((u)))), ((((acc))))), ((((acc)))))}, w0 => Some{(((acc)))}))
-
 def fs.go(+ar: Arena, todo: List<&2, U32>, +acc: FS) -> Maybe<&2, FS>:
   match todo:
     case Nil{}: Some{acc}
-    case u <> t:
-      Maybe.bind(&2, FS, FS, fs.step(ar, u, acc), a2 => fs.go(ar, t, a2))
+    case +u <> t:
+      Maybe.bind(&2, FS, FS, H.if_lazy(&2, Maybe<&2, FS>, (eq_op(Node.op(Arena.node(ar, u)), OpsPARAM{})), w1 => Some{Maybe.default(&2, FS, fs.param.maybe((ar), (u), (acc)), (acc))}, w1 => H.if_lazy(&2, Maybe<&2, FS>, (Bool.or(eq_op(Node.op(Arena.node((ar), (u))), OpsSTORE{}), eq_op(Node.op(Arena.node((ar), (u))), OpsLOAD{}))), w0 => Some{Maybe.default(&2, FS, fs.io.maybe((ar), (u), (acc)), (acc))}, w0 => Some{(acc)})), a2 => fs.go(ar, t, a2))
 
 # DEF AND NOT TWO because the step CONTINUES THE FOLD, and a def that calls
 def fs.sz.go(+ar: Arena, todo: List<&2, U32>, +sz: Sz) -> Maybe<&2, Sz>:
