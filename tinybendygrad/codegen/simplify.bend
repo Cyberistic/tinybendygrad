@@ -11,9 +11,6 @@ import ./rewriter.bend as RW
 
 # gpudims.py:91-100, inventoried as one def). Of the 35: 9 are wholly PORTED, 18
 
-def fr_off(+ar: O.Arena, +i: U32) -> U32:
-  RW.b2u_nat(Bool.or(Bool.or((RW.rw_is(ar, i, O.OpsEND{})), (RW.rw_is(ar, i, O.OpsSTAGE{}))), Bool.or((RW.rw_is(ar, i, O.OpsREDUCE{})), (RW.rw_is(ar, i, O.OpsCALL{})))))
-
 # `dedup(x)` -- tinygrad/helpers.py:23, `list(dict.fromkeys(x))`, so it RETAINS
 
 def dd.mem.go(ys: List<&2, U32>, +x: U32) -> Bool:
@@ -21,13 +18,8 @@ def dd.mem.go(ys: List<&2, U32>, +x: U32) -> Bool:
     case Nil{}  : False{}
     case y <> t : Bool.or(U32.is_eq(y, x), dd.mem.go(t, x))
 
-def dd_put.of(dup: Bool, x: U32, ys: List<&2, U32>) -> List<&2, U32>:
-  match dup:
-    case True{} : ys
-    case False{}: List.append(&2, U32, ys, [x])
-
 def dd_put(+ys: List<&2, U32>, +x: U32) -> List<&2, U32>:
-  dd_put.of(dd.mem.go(ys, x), x, ys)
+  H.if_lazy(&2, List<&2, U32>, (dd.mem.go(ys, x)), w0 => ys, w0 => List.append(&2, U32, ys, [x]))
 
 def maybe2(m: Maybe<&2, List<&2, U32>>, acc: List<&2, U32>) -> List<&2, U32>:
   Maybe.default(&2, List<&2, U32>, m, Nil{})
@@ -37,27 +29,9 @@ def fr_range.go(ss: List<&2, U32>, acc: List<&2, U32>, +ar: O.Arena) -> Maybe<&2
     case Nil{}   : Some{acc}
     case +s <> t : fr_range.go(t, maybe2(H.when_some(&2, &2, List<&2, U32>, Maybe<&2, List<&2, U32>>, ((RW.rw_ranges(ar, s))), xs => Some{dd_put(xs, ((s)))}, None{}), acc), ar)
 
-def fr_ranges.go(xs: List<&2, U32>) -> Maybe<&2, List<&2, U32>>:
-  match xs:
-    case Nil{}   : None{}
-    case _ <> _  : Some{xs}
-
 # `r.replace(src=r.src[:off]+tuple(...))` -- ops.py:252. `arg` and `tag` are
 
-def fr_head(+ar: O.Arena, +self: U32) -> List<&2, U32>:
-  H.if_lazy(&2, List<&2, U32>, U32.is_zero(fr_off(ar, self)), z => Nil{}, z => [RW.rw_src0(ar, self)])
-
 # `flatten_range` -- simplify.py:8-12. Ported in full. `if not len(rngs): return
-
-def fr_rule.of(ok: Bool, +ar: O.Arena, +self: U32, xs: List<&2, U32>) -> RW.Rew:
-  match ok:
-    case True{} : RW.rew_hit(O.UOp.new(ar, RW.rw_op(ar, self), (List.append(&2, U32, fr_head((ar), (self)), (xs))), RW.rw_arg(ar, self), RW.rw_tag(ar, self)))
-    case False{}: RW.Rew{ar, 0}
-
-def fr_nonempty.of(xs: Maybe<&2, List<&2, U32>>, zero: Bool) -> Bool:
-  match xs zero:
-    case Some{ys} False{}: True{}
-    case _ _              : False{}
 
 # --- flatten_range, simplify.py:14-16: ONE rule, `{REDUCE, END}` -------------
 
@@ -66,31 +40,12 @@ def fr_early.go(+have: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
     case Nil{}  : True{}
     case o <> t : Bool.and(O.op_in(have, o), fr_early.go(have, t))
 
-def fr_dispatch(tag: U32, +ar: O.Arena, +self: U32) -> RW.Rew:
-  match tag:
-    case 0: fr_rule.of(Bool.and(RW.rw_nsrc_ge(ar, self, 1), fr_nonempty.of((fr_ranges.go(maybe2(fr_range.go((RW.rw_src_from(ar, self, fr_off(ar, self))), Nil{}, (ar)), Nil{}))), RW.rw_nat_zero(maybe2((fr_ranges.go(maybe2(fr_range.go((RW.rw_src_from(ar, self, fr_off(ar, self))), Nil{}, (ar)), Nil{}))), Nil{})))), ar, self, maybe2((fr_ranges.go(maybe2(fr_range.go((RW.rw_src_from(ar, self, fr_off(ar, self))), Nil{}, (ar)), Nil{}))), Nil{}))
-    case _: RW.Rew{ar, 0}
-
-def fr_try.go(ok: Bool, +ar: O.Arena, +self: U32, +e: O.PMEntry) -> RW.Rew:
-  match ok:
-    case True{} : RW.rew_self(fr_dispatch(O.PMEntry.tag(e), ar, self), self)
-    case False{}: RW.Rew{ar, 0}
-
-def fr_try(+ar: O.Arena, +self: U32, +e: O.PMEntry) -> RW.Rew:
-  fr_try.go(Bool.and(O.op_in(O.PMEntry.ops(e), O.Node.op(O.Arena.node(ar, self))),
-                     fr_early.go(O.pm_ler((ar), (self)), (O.PMEntry.rej(e)))), ar, self, e)
-
 # THE BIG PORT: `reduce_unparented` -- simplify.py:87-101.
 
 def ru_all_ranges.go(ss: List<&2, U32>, +ar: O.Arena) -> Bool:
   match ss:
     case Nil{}  : True{}
     case s <> t : Bool.and(RW.rw_is(ar, s, O.OpsRANGE{}), ru_all_ranges.go(t, ar))
-
-def ru_parented(+x: U32, m: Maybe<&2, List<&2, U32>>) -> Bool:
-  match m:
-    case Some{ys}: H.if_lazy(&2, Bool, (dd.mem.go((ys), (x))), w0 => True{}, w0 => False{})
-    case None{}   : False{}
 
 def ru_part.yes(b: Bool, s: U32, ys: List<&2, U32>) -> List<&2, U32>:
   match b:
@@ -105,19 +60,17 @@ def ru_part.no(b: Bool, s: U32, ns: List<&2, U32>) -> List<&2, U32>:
 def ru_parts.go(ss: List<&2, U32>, +m: Maybe<&2, List<&2, U32>>, ys: List<&2, U32>, ns: List<&2, U32>) -> Parts:
   match ss:
     case Nil{}  : Parts{ys, ns}
-    case +s <> t: ru_parts.go(t, m, ru_part.yes(ru_parented(s, m), s, ys), ru_part.no(ru_parented(s, m), s, ns))
+    case +s <> t: ru_parts.go(t, m, ru_part.yes(H.when_some(&2, &2, List<&2, U32>, Bool, m, w1 =>
+                                                    +ys = w1
+                                                    H.if_lazy(&2, Bool, (dd.mem.go((ys), (s))), w0 => True{}, w0 => False{}), False{}), s, ys), ru_part.no(H.when_some(&2, &2, List<&2, U32>, Bool, m, w1 =>
+                                                                                          +ys = w1
+                                                                                          H.if_lazy(&2, Bool, (dd.mem.go((ys), (s))), w0 => True{}, w0 => False{}), False{}), s, ns))
 
 # `partition(red.src[1:], f)` -- tinygrad/helpers.py:90, into two lists. `Maybe` cannot be
 type Parts is Data:
   Parts{yes: List<&2, U32>, no: List<&2, U32>}
 
 # else red.src[0]` -- simplify.py:86. `parented` here is "the parented list is
-
-def ru_scale.of(add: Bool, mul: Bool, +r: RW.Rew, bnd: U32, +ar: O.Arena) -> RW.Rew:
-  match add mul:
-    case True{} False{}: RW.rew_hit(O.UOp.new(ar, O.OpsMUL{}, [RW.Rew.at(r), bnd], O.ANone{}, O.TNone{}))
-    case False{} True{} : RW.rew_hit(O.UOp.new(ar, O.OpsPOW{}, [RW.Rew.at(r), bnd], O.ANone{}, O.TNone{}))
-    case _ _            : r
 
 # `pm_reduce_collapse`'s OWN seven, in Python's order (simplify.py:109-125). The
 

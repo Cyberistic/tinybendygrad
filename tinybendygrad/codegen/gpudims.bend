@@ -27,15 +27,12 @@ def rs_ids.of(a: O.Arg) -> List<&2, U32>:
 
 def rs_ids(ar: O.Arena, +i: U32) -> List<&2, U32>: rs_ids.of(RW.rw_arg(ar, i))
 
-def rsg_at(+c: O.Found, id: U32, at: O.AxisType) -> O.Found:
-  O.UOp.new.shp(O.Found.ar(c), O.OpsRANGE{}, [O.Found.i(c)], O.ARange{[id], at}, O.TNone{}, 0)
-
 def g_rs() -> RW.G:
   +c4 = O.UOp.new(O.Arena.empty(), O.OpsCONST{}, Nil{}, O.APy{O.CInt{H.i64_of_i32(4)}}, O.TNone{})
   +rg = O.UOp.new.shp(O.Found.ar(c4), O.OpsRANGE{}, [O.Found.i(c4)], O.ARange{[0], O.AXIS_GLOBAL{}}, O.TNone{}, 0)
-  +rl = rsg_at(rg, 1, O.AXIS_LOCAL{})
-  +rw = rsg_at(rl, 2, O.AXIS_WARP{})
-  +rk = rsg_at(rw, 3, O.AXIS_LOOP{})
+  +rl = O.UOp.new.shp(O.Found.ar(rg), O.OpsRANGE{}, [O.Found.i(rg)], O.ARange{[1], (O.AXIS_LOCAL{})}, O.TNone{}, 0)
+  +rw = O.UOp.new.shp(O.Found.ar(rl), O.OpsRANGE{}, [O.Found.i(rl)], O.ARange{[2], (O.AXIS_WARP{})}, O.TNone{}, 0)
+  +rk = O.UOp.new.shp(O.Found.ar(rw), O.OpsRANGE{}, [O.Found.i(rw)], O.ARange{[3], (O.AXIS_LOOP{})}, O.TNone{}, 0)
   +rt = O.UOp.new(O.Found.ar(rk), O.OpsRANGE{}, [O.Found.i(c4), O.Found.i(c4)],
                   O.ARange{[0], O.AXIS_GLOBAL{}}, O.TStr{"rstag"})
   +r2 = O.UOp.new(O.Found.ar(rt), O.OpsRANGE{}, [O.Found.i(c4), O.Found.i(c4)],

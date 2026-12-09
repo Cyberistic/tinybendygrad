@@ -115,9 +115,7 @@ def Tr.reset(t: Tr) -> Tr:
 
 def Tr.here(t: Tr) -> U32: Tr.next(t)
 
-def Tr.emit.go(+refuse: Bool, +refused: Bool, +k: U32, a: U32, b: U32, c: U32,
-               +calls: List<&2, Call>, +next: U32, +bad_at: U32,
-               +seen: U32) -> Tr:
+def Tr.emit.go(+refuse: Bool, +refused: Bool, +k: U32, a: U32, b: U32, c: U32, +calls: List<&2, Call>, +next: U32, +bad_at: U32, +seen: U32) -> Tr:
   Tr{Bool.pick(List<&2, Call>, refused, calls,
                List.append(&2, Call, calls, [Call{k, a, b, c}])),
      Bool.pick(U32, refused, next, U32.add(next, 1)), bad_at,
@@ -189,8 +187,7 @@ def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
     case None{}: at
     case Some{+want}: Tr.has.step.hit(Bool.and(Bool.and(U32.is_eq(Call.k(c), Call.k(want)), U32.is_eq(Call.a(c), Call.a(want))), Bool.and(U32.is_eq(Call.b(c), Call.b(want)), U32.is_eq(Call.c(c), Call.c(want)))), at)
 
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
-              +at: Nat) -> Bool:
+def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>, +at: Nat) -> Bool:
   match n:
     case 0n: Nat.is_eq(at, patlen)
     case 1n+m:
@@ -223,8 +220,7 @@ def all_in.go(+ds: List<&2, String>, nm: String, hit: Bool) -> Bool:
     case Nil{}: hit
     case h <> t: all_in.go(t, nm, Bool.or(hit, U32.is_ne(dev_id(dev_head(h)), NO_HCQ_DEV())))
 
-def layout.go(n: Nat, +slots: List<&2, U32>, +ks: List<&2, U32>,
-              +base: U32, +acc: List<&2, Arg>) -> List<&2, Arg>:
+def layout.go(n: Nat, +slots: List<&2, U32>, +ks: List<&2, U32>, +base: U32, +acc: List<&2, Arg>) -> List<&2, Arg>:
   match n:
     case 0n: acc
     case 1n+m:
@@ -476,20 +472,16 @@ def ehd(+xs: List<&2, E>) -> E: Maybe.default(&2, E, (List.head(&2, E, xs)), E{0
 def qlist.new(+b: E, +t: List<&2, E>, +dev: U32) -> Bool:
   Bool.and(U32.is_eq(E.dev(b), dev), Bool.not(seenq.go(List.length(&2, E, t), t, dev, (E.q(b)), False{})))
 
-def qlist.next(+rest: List<&2, E>, +dev: U32) -> Bool:
-  qlist.new(ehd(rest), List.tail(&2, E, rest), dev)
-
-def qlist.go(n: Nat, +rest: List<&2, E>, +dev: U32, +is_new: Bool,
-             +acc: List<&2, U32>) -> List<&2, U32>:
+def qlist.go(n: Nat, +rest: List<&2, E>, +dev: U32, +is_new: Bool, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
     case 0n: acc
     case 1n+m:
       match is_new:
         case True{}: qlist.go(m, List.tail(&2, E, rest), dev,
-                               qlist.next(List.tail(&2, E, rest), dev),
+                               qlist.new(ehd(List.tail(&2, E, rest)), List.tail(&2, E, (List.tail(&2, E, rest))), dev),
                                List.append(&2, U32, acc, [E.q(ehd(rest))]))
         case False{}: qlist.go(m, List.tail(&2, E, rest), dev,
-                               qlist.next(List.tail(&2, E, rest), dev), acc)
+                               qlist.new(ehd(List.tail(&2, E, rest)), List.tail(&2, E, (List.tail(&2, E, rest))), dev), acc)
 
 # THE FLAG OF THE HEAD OF `rest`, which is `qlist.new` against `rest`'s TAIL. The
 def qlist(+bs: List<&2, E>, +dev: U32) -> List<&2, U32>:
@@ -681,8 +673,7 @@ def pair_tags.go(n: Nat, +bs: List<&2, E>, +p: E, +t: U32, +acc: List<&2, U32>) 
                  Bool.pick(List<&2, U32>, is_pair(elem(bs, t), E.dev(p), E.q(p)),
                    List.append(&2, U32, acc, [t]), acc))
 
-def blocks_of.go(n: Nat, +ts: List<&2, U32>, +bs: List<&2, E>, +profile: Bool,
-                 +acc: List<&2, Ins>) -> List<&2, Ins>:
+def blocks_of.go(n: Nat, +ts: List<&2, U32>, +bs: List<&2, E>, +profile: Bool, +acc: List<&2, Ins>) -> List<&2, Ins>:
   match n:
     case 0n: acc
     case 1n+m:
@@ -703,8 +694,7 @@ def times(n: U32, dev: U32) -> List<&2, Ins>: times.go(U32.to_nat(n), Nil{}, dev
 
 def bump(dev: U32) -> Ins: Ins{5, 4294967295, dev, 1}
 
-def pair_streams.go(n: Nat, +ps: List<&2, E>, +bs: List<&2, E>, +profile: Bool,
-                    +acc: List<&2, Ins>) -> List<&2, Ins>:
+def pair_streams.go(n: Nat, +ps: List<&2, E>, +bs: List<&2, E>, +profile: Bool, +acc: List<&2, Ins>) -> List<&2, Ins>:
   match n:
     case 0n: acc
     case 1n+m:
@@ -774,9 +764,6 @@ type Bz is Data:
   Bz{ar: D.Bar, level: U32, kind: U32, buf: U32, nb: U32, dev: String}
 
 
-def bz_max1(+n: U32) -> U32:
-  Bool.pick(U32, U32.is_zero(n), 1, n)
-
 # `BufferSpec(cpu_access=True)` -- the ALLOCATION path's spec (device.py:88's
 # cpu_access=True)` (device.py:414).
 def bz_tl_spec() -> D.Bspec:
@@ -796,25 +783,19 @@ def bz_alloc2(f: D.BFound, n2: U32, dt: S.Dt) -> Bz:
   match f:
     case D.BFound{ar, i}: Bz{ar, 4, 2, i, U32.mul(n2, S.Dt.itemsize(dt)), "CPU"}
 
-def bz_hit2(nb: U32, ar: D.Bar, level: U32, kind: U32, buf: U32) -> Bz:
-  Bz{ar, level, kind, buf, nb, "CPU"}
-
-
-def bz_pick(+level: U32, +kind: U32, +buf: U32, +nb: U32, +ar: D.Bar,
-            +dev_ix: U32, +n: U32, +dt: S.Dt) -> Bz:
+def bz_pick(+level: U32, +kind: U32, +buf: U32, +nb: U32, +ar: D.Bar, +dev_ix: U32, +n: U32, +dt: S.Dt) -> Bz:
   match level:
-    case 1: bz_hit2(nb, ar, 1, kind, buf)
-    case 2: bz_hit2(nb, ar, 2, kind, buf)
-    case 3: bz_hit2(nb, ar, 3, 2, buf)
-    case _: bz_alloc2(bz_new(ar, dev_ix, bz_max1(n), dt, D.Bspec{False{}, True{}, False{}, False{}, False{}}), bz_max1(n), dt)
+    case 1: Bz{ar, 1, kind, buf, nb, "CPU"}
+    case 2: Bz{ar, 2, kind, buf, nb, "CPU"}
+    case 3: Bz{ar, 3, 2, buf, nb, "CPU"}
+    case _: bz_alloc2(bz_new(ar, dev_ix, Bool.pick(U32, U32.is_zero(n), 1, n), dt, D.Bspec{False{}, True{}, False{}, False{}, False{}}), Bool.pick(U32, U32.is_zero(n), 1, n), dt)
 
 def bz_of(r: D.LkRes, +ar: D.Bar, +dev_ix: U32, +n: U32, +dt: S.Dt) -> Bz:
   match r:
     case D.LkRes{level, kind, +buf}:
       bz_pick(level, kind, buf, D.nbytes(ar, buf), ar, dev_ix, n, dt)
 
-def bz_named(+regs: List<&2, D.Lk>, +hook: D.Hook, +ar: D.Bar, +name: String,
-             +dev: String, +dev_ix: U32, +n: U32, +dt: S.Dt) -> Bz:
+def bz_named(+regs: List<&2, D.Lk>, +hook: D.Hook, +ar: D.Bar, +name: String, +dev: String, +dev_ix: U32, +n: U32, +dt: S.Dt) -> Bz:
   bz_of(D.link_resolve(regs, Maybe.pure(&2, String, name), dev, hook),
         ar, dev_ix, n, dt)
 

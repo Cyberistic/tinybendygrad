@@ -193,17 +193,13 @@ def ix_ds_list(+op: O.Op, +ss: List<&2, U32>) -> List<&2, U32>:
 # `argsort` -- helpers.py, read at indexing.py:174 (`Ops.PERMUTE`). FULLY
 
 
-def ix_aslot_better(+k: Nat, y: U32, bestv: U32, +placed: List<&2, U32>) -> Bool:
-  Bool.and(Bool.not(Bool.not(U32.is_zero(Maybe.default(&2, U32, List.get(&2, U32, (placed), (k)), 0)))), U32.is_lt((y), (bestv)))
-
-
 def ix_aslot.go(+ys: List<&2, U32>, +placed: List<&2, U32>, +k: Nat, +best: U32, +bestv: U32) -> U32:
   match ys:
     case Nil{}: best
     case y <> t:
       ix_aslot.go(t, placed, Nat.add(k, 1n),
-        Bool.pick(U32, ix_aslot_better(k, y, bestv, placed), U32.from_nat(k), best),
-        Bool.pick(U32, ix_aslot_better(k, y, bestv, placed), y, bestv))
+        Bool.pick(U32, Bool.and(Bool.not(Bool.not(U32.is_zero(Maybe.default(&2, U32, List.get(&2, U32, (placed), (k)), 0)))), U32.is_lt((y), (bestv))), U32.from_nat(k), best),
+        Bool.pick(U32, Bool.and(Bool.not(Bool.not(U32.is_zero(Maybe.default(&2, U32, List.get(&2, U32, (placed), (k)), 0)))), U32.is_lt((y), (bestv))), y, bestv))
 
 def ix_aslot(+ys: List<&2, U32>, +placed: List<&2, U32>) -> U32:
   ix_aslot.go(ys, placed, 0n, 0, 4294967295)

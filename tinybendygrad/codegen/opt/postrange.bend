@@ -148,15 +148,10 @@ def axes_go(rs: List<&2, RNG>, +ts: List<&2, O.AxisType>, +acc: List<&2, U32>) -
 def Sched.axes_of(x: Sched, ts: List<&2, O.AxisType>) -> List<&2, U32>:
   axes_go(Sched.rngs(x), ts, Nil{})
 
-def ranges_put(keep: Bool, acc: List<&2, RNG>, h: RNG) -> List<&2, RNG>:
-  match keep:
-    case True{}: List.append(&2, RNG, acc, [h])
-    case False{}: acc
-
 def ranges_go(rs: List<&2, RNG>, +ts: List<&2, O.AxisType>, +acc: List<&2, RNG>) -> List<&2, RNG>:
   match rs:
     case Nil{}: acc
-    case +h <> t: ranges_go(t, ts, ranges_put(sel(ts, h), acc, h))
+    case +h <> t: ranges_go(t, ts, H.if_lazy(&2, List<&2, RNG>, (sel(ts, h)), w0 => List.append(&2, RNG, acc, [h]), w0 => acc))
 
 # `ranges_of`
 # `isinstance(s:=self.full_shape[i], int) and s > 1`, the value half.
@@ -244,15 +239,10 @@ def new_rng(mid: U32, a: O.SPL) -> RNG:
   match a:
     case O.SPL{amt, t, top}: RNG{mid, t, amt}
 
-def put_at.at(here: Bool, acc: List<&2, RNG>, +o: O.OPT, h: RNG) -> List<&2, RNG>:
-  match here:
-    case True{}: List.append(&2, RNG, acc, [rep_rng(h, opt_spl(O.OPT.arg(o)))])
-    case False{}: List.append(&2, RNG, acc, [h])
-
 def put_go(rs: List<&2, RNG>, +o: O.OPT, +acc: List<&2, RNG>) -> List<&2, RNG>:
   match rs:
     case Nil{}: acc
-    case +h <> t: put_go(t, o, put_at.at(U32.is_eq(U32.from_nat(List.length(&2, RNG, (acc))), O.OPT.axis((o))), acc, o, h))
+    case +h <> t: put_go(t, o, H.if_lazy(&2, List<&2, RNG>, (U32.is_eq(U32.from_nat(List.length(&2, RNG, (acc))), O.OPT.axis(o))), w0 => List.append(&2, RNG, acc, [rep_rng(h, opt_spl(O.OPT.arg(o)))]), w0 => List.append(&2, RNG, acc, [h])))
 
 def SPLIT_OPT(axis: U32, amt: U32, t: O.AxisType, top: Bool) -> O.OPT:
   O.OPT{O.OPS_SPLIT{}, axis, O.OA_SPLIT{O.SPL{amt, t, Some{top}}}}

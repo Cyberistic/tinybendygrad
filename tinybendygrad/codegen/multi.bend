@@ -343,11 +343,8 @@ def sv_axes(sh: List<&2, Sh>) -> List<&2, U32>:
 
 # `_shard` (ops.py:751-756):
 
-def sv_divides(+n: U32, dim: U32) -> Bool:
+def sv_div(dim: U32, +n: U32) -> Bool:
   Bool.and(Bool.not(U32.is_zero(n)), U32.is_zero(U32.mod(dim, n)))
-
-def sv_div(dim: U32, n: U32) -> Bool:
-  sv_divides(n, dim)
 
 def sv_sz(+dim: U32, +n: U32) -> U32:
   H.if_lazy(&2, U32, sv_div(dim, n), z => U32.div(dim, n), z => 0)
@@ -397,28 +394,15 @@ def Rd.off(r: Rd) -> List<&2, U32>:
   match r:
     case Rd{red, rem, off}: off
 
-def rd_red.put(keep: Bool, ax: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  match keep:
-    case True{} : List.append(&2, U32, acc, [ax])
-    case False{}: acc
-
-def rd_red.go(sh: List<&2, Sh>, +na: U32, acc: List<&2, U32>) -> List<&2, U32>:
+def rd_red.go(sh: List<&2, Sh>, +na: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match sh:
     case Nil{}: acc
-    case +s <> t: rd_red.go(t, na, rd_red.put(U32.is_lt(Sh.ax(s), na), Sh.ax(s), acc))
+    case +s <> t: rd_red.go(t, na, H.if_lazy(&2, List<&2, U32>, (U32.is_lt(Sh.ax(s), na)), w0 => List.append(&2, U32, acc, [(Sh.ax(s))]), w0 => acc))
 
-def rd_rem.put(keep: Bool, ax: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  match keep:
-    case True{} : List.append(&2, U32, acc, [ax])
-    case False{}: acc
-
-def rd_rem.go(sh: List<&2, Sh>, +na: U32, acc: List<&2, U32>) -> List<&2, U32>:
+def rd_rem.go(sh: List<&2, Sh>, +na: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match sh:
     case Nil{}: acc
-    case +s <> t: rd_rem.go(t, na, rd_rem.put(U32.is_ge(Sh.ax(s), na), Sh.ax(s), acc))
-
-def rd_rem(sh: List<&2, Sh>, na: U32) -> List<&2, U32>:
-  rd_rem.go(sh, na, Nil{})
+    case +s <> t: rd_rem.go(t, na, H.if_lazy(&2, List<&2, U32>, (U32.is_ge(Sh.ax(s), na)), w0 => List.append(&2, U32, acc, [(Sh.ax(s))]), w0 => acc))
 
 def rd_off.go(xs: List<&2, U32>, +na: U32, acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
@@ -426,7 +410,7 @@ def rd_off.go(xs: List<&2, U32>, +na: U32, acc: List<&2, U32>) -> List<&2, U32>:
     case +x <> t: rd_off.go(t, na, List.append(&2, U32, acc, [U32.sub(x, na)]))
 
 def rd_split(+sh: List<&2, Sh>, +na: U32) -> Rd:
-  Rd{rd_red.go((sh), (na), Nil{}), rd_rem(sh, na), rd_off.go((rd_rem(sh, na)), (na), Nil{})}
+  Rd{rd_red.go((sh), (na), Nil{}), rd_rem.go(sh, na, Nil{}), rd_off.go((rd_rem.go(sh, na, Nil{})), (na), Nil{})}
 
 def rd_any(xs: List<&2, U32>) -> Bool:
   match xs:
@@ -496,12 +480,8 @@ def rs_new_ax(+acc: List<&2, U32>, w: U32) -> Rs:
 def rs_div(+count: U32, dim: U32) -> Bool:
   Bool.and(Bool.not(U32.is_zero(count)), U32.is_zero(U32.mod(dim, count)))
 
-def rs_axis.of(+r: Rs, div: Bool) -> Rs:
-  H.if_lazy(&2, Rs, Bool.and(Rs.ok(r), div), z => r, z => Rs{False{}, Rs.ax(r), Rs.acc(r)})
-
-
 def rs_axis(+acc: List<&2, U32>, +target: U32, count: U32, new_n: List<&2, U32>) -> Rs:
-  rs_axis.of((rs_new_ax(acc, target)), rs_div(count, Maybe.default(&2, U32, List.get(&2, U32, (new_n), U32.to_nat(Rs.ax(((rs_new_ax(acc, target)))))), 0)))
+  H.if_lazy(&2, Rs, Bool.and(Rs.ok(rs_new_ax(acc, target)), (rs_div(count, Maybe.default(&2, U32, List.get(&2, U32, (new_n), U32.to_nat(Rs.ax(rs_new_ax(acc, target)))), 0)))), z => (rs_new_ax(acc, target)), z => Rs{False{}, Rs.ax(rs_new_ax(acc, target)), Rs.acc(rs_new_ax(acc, target))})
 
 # (multi.py:139). The LOCAL shape: every axis the reshape re-sharded is divided
 type Ns is Data:
@@ -525,17 +505,11 @@ def ns_count.go(aa: List<&2, U32>, cs: List<&2, U32>, +ax: U32, acc: U32) -> U32
     case x <> xt c <> ct: ns_count.go(xt, ct, ax, H.if_lazy(&2, U32, (U32.is_eq(x, ax)), w0 => c, w0 => acc))
     case _ _: acc
 
-def ns_count(+n: Ns, ax: U32) -> U32:
-  ns_count.go(Ns.axes(n), Ns.counts(n), ax, 0)
-
-def rs_local.one(+n: Ns, +ax: U32, +d: U32) -> U32:
-  Bool.pick(U32, (mu_in(Ns.axes((n)), (ax))), Bool.pick(U32, ((rs_div(ns_count(n, ax), d))), U32.div((d), ((ns_count(n, ax)))), 0), d)
-
 def rs_local.go(dims: List<&2, U32>, +n: Ns, +a: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match dims:
     case Nil{}: acc
-    case d <> t: rs_local.go(t, n, Nat.add(a, 1n),
-                             List.append(&2, U32, acc, [rs_local.one(n, U32.from_nat(a), d)]))
+    case +d <> t: rs_local.go(t, n, Nat.add(a, 1n),
+                             List.append(&2, U32, acc, [Bool.pick(U32, (mu_in(Ns.axes(n), (U32.from_nat(a)))), Bool.pick(U32, (rs_div(ns_count.go(Ns.axes(n), Ns.counts(n), (U32.from_nat(a)), 0), d)), U32.div((d), (ns_count.go(Ns.axes(n), Ns.counts(n), (U32.from_nat(a)), 0))), 0), d)]))
 
 def rs_local(+n: Ns) -> List<&2, U32>:
   rs_local.go(Ns.dims(n), n, 0n, Nil{})
@@ -556,11 +530,8 @@ def ex_axes.go(sh: List<&2, Sh>, +shift: U32, acc: List<&2, U32>) -> List<&2, U3
 def ex_axes(sh: List<&2, Sh>, shift: U32) -> List<&2, U32>:
   ex_axes.go(sh, shift, Nil{})
 
-def ex_rngs.go(sh: List<&2, Sh>, acc: List<&2, U32>) -> List<&2, U32>:
-  List.foldl(~&2, ~Sh, ~List<&2, U32>, (a: List<&2, U32>) => (s: Sh) => List.append(&2, U32, a, [Sh.n(s)]), sh, acc)
-
 def ex_rngs(sh: List<&2, Sh>) -> List<&2, U32>:
-  ex_rngs.go(sh, Nil{})
+  List.foldl(~&2, ~Sh, ~List<&2, U32>, (a: List<&2, U32>) => (s: Sh) => List.append(&2, U32, a, [Sh.n(s)]), sh, (Nil{}))
 
 # `permute_multi` (multi.py:154-157) -- also short, and also pure:
 type Pi is Data:
@@ -585,11 +556,8 @@ def pm_index.go(xs: List<&2, U32>, +w: U32, +i: Nat, p: Pi) -> Pi:
     case Nil{}: p
     case x <> t: pm_index.go(t, w, Nat.add(i, 1n), pi_step(p, U32.is_eq(x, w), i))
 
-def pm_index.ans(+p: Pi) -> Maybe<&2, Nat>:
-  H.if_lazy(&2, Maybe<&2, Nat>, (Pi.found(p)), w0 => Some{(Pi.idx(p))}, w0 => None{})
-
-def pm_index(+marg: List<&2, U32>, w: U32) -> Maybe<&2, Nat>:
-  pm_index.ans(pm_index.go(marg, w, 0n, Pi{0n, False{}}))
+def pm_index(+marg: List<&2, U32>, +w: U32) -> Maybe<&2, Nat>:
+  H.if_lazy(&2, Maybe<&2, Nat>, (Pi.found(pm_index.go(marg, w, 0n, Pi{0n, False{}}))), w0 => Some{(Pi.idx(pm_index.go(marg, w, 0n, Pi{0n, False{}})))}, w0 => None{})
 
 
 # `tuple(root.marg.index(ax) for ax,_ in multi.sharding)` -- the fold.
@@ -637,11 +605,8 @@ def Pd.dim(p: Pd) -> U32:
   match p:
     case Pd{b, dim}: dim
 
-def Pd.at(+marg: List<&2, Bd>, +shape: List<&2, U32>, +ax: Nat) -> Pd:
-  Pd{mu_bd_at(marg, ax), Maybe.default(&2, U32, List.get(&2, U32, shape, ax), 0)}
-
 def pd_ok(+marg: List<&2, Bd>, +shape: List<&2, U32>, +ax: Nat) -> Bool:
-  Bool.and(U32.is_zero(Bd.s(Pd.b((Pd.at(marg, shape, ax))))), U32.is_eq(Bd.l(Pd.b((Pd.at(marg, shape, ax)))), Pd.dim((Pd.at(marg, shape, ax)))))
+  Bool.and(U32.is_zero(Bd.s(Pd.b((Pd{mu_bd_at(marg, ax), Maybe.default(&2, U32, List.get(&2, U32, shape, ax), 0)})))), U32.is_eq(Bd.l(Pd.b((Pd{mu_bd_at(marg, ax), Maybe.default(&2, U32, List.get(&2, U32, shape, ax), 0)}))), Pd.dim((Pd{mu_bd_at(marg, ax), Maybe.default(&2, U32, List.get(&2, U32, shape, ax), 0)}))))
 
 def pd_bad.go(sh: List<&2, Sh>, +marg: List<&2, Bd>, +shape: List<&2, U32>, acc: Bool) -> Bool:
   match sh:
@@ -727,15 +692,10 @@ def sk_mem(sh: List<&2, Sh>, +s: Sh) -> Bool:
     case Nil{}: False{}
     case +x <> +t: Bool.or(al_sh_eq([(x)], [(s)]), sk_mem(t, s))
 
-def sk_keep.put(keep: Bool, s: Sh, acc: List<&2, Sh>) -> List<&2, Sh>:
-  match keep:
-    case True{} : List.append(&2, Sh, acc, [s])
-    case False{}: acc
-
-def sk_keep.go(sh: List<&2, Sh>, +drop: List<&2, Sh>, acc: List<&2, Sh>) -> List<&2, Sh>:
+def sk_keep.go(sh: List<&2, Sh>, +drop: List<&2, Sh>, +acc: List<&2, Sh>) -> List<&2, Sh>:
   match sh:
     case Nil{}: acc
-    case +s <> +t: sk_keep.go(t, drop, sk_keep.put(Bool.not(sk_mem(drop, s)), s, acc))
+    case +s <> +t: sk_keep.go(t, drop, H.if_lazy(&2, List<&2, Sh>, (Bool.not(sk_mem(drop, s))), w0 => List.append(&2, Sh, acc, [s]), w0 => acc))
 
 def sk_keep(sh: List<&2, Sh>, drop: List<&2, Sh>) -> List<&2, Sh>:
   sk_keep.go(sh, drop, Nil{})
@@ -756,11 +716,8 @@ def pd_nonshard.go2(marg: List<&2, Bd>, +sh: Sh, +ax: Nat, acc: List<&2, Bd>) ->
 
 # `stack_multi` (multi.py:188-200). STACK ADDS A LEADING AXIS, so the srcs are
 
-def st_shift.go(sh: List<&2, Sh>, acc: List<&2, U32>) -> List<&2, U32>:
-  List.foldl(~&2, ~Sh, ~List<&2, U32>, (a: List<&2, U32>) => (s: Sh) => List.append(&2, U32, a, [U32.add(Sh.ax(s), 1)]), sh, acc)
-
 def st_shift(sh: List<&2, Sh>) -> List<&2, U32>:
-  st_shift.go(sh, Nil{})
+  List.foldl(~&2, ~Sh, ~List<&2, U32>, (a: List<&2, U32>) => (s: Sh) => List.append(&2, U32, a, [U32.add(Sh.ax(s), 1)]), sh, (Nil{}))
 
 def st_off(+axis: U32) -> U32:
   H.if_lazy(&2, U32, U32.is_zero(axis), z => 0, z => U32.sub(axis, 1))
@@ -787,12 +744,9 @@ def sx_idx(has_dev: Bool, dev_idx: U32) -> U32:
   Bool.pick(U32, has_dev, dev_idx, 0)
 
 # `copy_multi` (multi.py:228-252). The `str` branch is the one that runs: it reconstructs a
-def cx_put.go(xs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
-  List.foldl(~&2, ~U32, ~List<&2, U32>, (a: List<&2, U32>) => (x: U32) => List.append(&2, U32, a, [x]), xs, acc)
-
 def cx_del(xs: List<&2, U32>, +j: Nat, acc: List<&2, U32>) -> List<&2, U32>:
   match xs j:
-    case x <> t 0n  : cx_put.go((t), (acc))
+    case x <> t 0n  : List.foldl(~&2, ~U32, ~List<&2, U32>, (a: List<&2, U32>) => (x: U32) => List.append(&2, U32, a, [x]), t, acc)
     case _ 0n        : acc
     case x <> t 1n+p: cx_del(t, p, List.append(&2, U32, acc, [x]))
     case _ _         : acc
@@ -843,9 +797,6 @@ def mu_early.go(+have: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
 def mu_claimed(+ar: O.Arena, +self: U32, ops: List<&2, O.Op>, rej: List<&2, O.Op>) -> Bool:
   Bool.and(O.op_in(ops, O.Node.op(O.Arena.node(ar, self))), mu_early.go(O.pm_ler((ar), (self)), (rej)))
 
-def mu_src_un(+ar: O.Arena, +self: U32, +n: U32) -> Bool:
-  H.if_lazy(&2, Bool, U32.is_gt(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), n), z => O.src_op(ar, self, n, O.OpsUNSHARD{}), z => False{})
-
 # `src[0].op is Ops.MSTACK` -- `replace_allreduce`'s rules 2 and 3.
 def mu_src_src.of(tag: U32, unsh0: Bool, unsh1: Bool, ms0: Bool, mov0: Bool, alu0: Bool,
                   ex2: Bool) -> Bool:
@@ -889,7 +840,7 @@ def mu_claim_full.go(rs: List<&2, O.PMEntry>, +ar: O.Arena, +self: U32, acc: U32
   match rs:
     case Nil{}: acc
     case +e <> +t: mu_claim_full.go(t, ar, self,
-                                    mu_claim.one(Bool.and(mu_claimed(ar, self, O.PMEntry.ops(e), O.PMEntry.rej(e)), mu_src_src.of((O.PMEntry.tag(e)), mu_src_un(ar, self, 0), mu_src_un(ar, self, 1), O.src_op((ar), (self), 0, O.OpsMSTACK{}), O.op_in(mu_move_ops(), O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))), O.op_in(mu_alu_ops(), O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1))), acc))
+                                    mu_claim.one(Bool.and(mu_claimed(ar, self, O.PMEntry.ops(e), O.PMEntry.rej(e)), mu_src_src.of((O.PMEntry.tag(e)), H.if_lazy(&2, Bool, U32.is_gt(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 0), z => O.src_op(ar, self, 0, O.OpsUNSHARD{}), z => False{}), H.if_lazy(&2, Bool, U32.is_gt(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1), z => O.src_op(ar, self, 1, O.OpsUNSHARD{}), z => False{}), O.src_op((ar), (self), 0, O.OpsMSTACK{}), O.op_in(mu_move_ops(), O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))), O.op_in(mu_alu_ops(), O.Node.op(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)))), U32.is_eq(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, self)))), 1))), acc))
 
 def mu_claim_full(ts: List<&2, O.PMEntry>, ar: O.Arena, self: U32) -> U32:
   mu_claim_full.go(ts, ar, self, 0)

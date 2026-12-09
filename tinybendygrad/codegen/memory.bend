@@ -120,13 +120,10 @@ def mem_arg_of(a: O.Arg) -> Maybe<&2, O.ParamArg>:
     case O.AParam{+pa}: Some{pa}
     case _: None{}
 
-def mem_numel_of(+ar: O.Arena, self: U32, m: Maybe<&2, O.ParamArg>) -> U32:
-  match m:
-    case Some{+pa}: Maybe.default(&2, U32, (O.ParamArg.size(ar, self)), 0)
-    case _: 0
-
 def mem_raw(+fx: F.Folded, +self: U32) -> U32:
-  U32.mul(mem_numel_of(F.Folded.ar(fx), self, mem_arg_of(O.Node.arg(O.Arena.node(F.Folded.ar((fx)), (self))))), S.Dt.itemsize(Maybe.default(&2, S.Dt, F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), self), S.void())))
+  U32.mul(H.when_some(&2, &2, O.ParamArg, U32, (mem_arg_of(O.Node.arg(O.Arena.node(F.Folded.ar(fx), (self))))), w0 =>
+              +pa = w0
+              Maybe.default(&2, U32, (O.ParamArg.size((F.Folded.ar(fx)), self)), 0), 0), S.Dt.itemsize(Maybe.default(&2, S.Dt, F.fold.dt(F.Folded.ar(fx), F.Folded.t(fx), self), S.void())))
 
 # `nbytes = round_up(b.max_numel() * b.dtype.itemsize, block_size)` (memory.py:42)
 
@@ -251,21 +248,15 @@ def mem_last_i(+b: U32, +tc: List<&2, Bf>, acc: U32) -> U32:
 def mem_hold2(+b: U32, +tc: List<&2, Bf>, cp: List<&2, U32>) -> U32:
   Bool.pick(U32, (mem_is_copy(cp, b)), U32.add((U32.sub(mem_last_i(b, tc, 0), mem_first_i(b, tc, 0, False{}))), 1), 0)
 
-def mem_ev_open(+b: U32, +tc: List<&2, Bf>) -> Ev:
-  Ev{mem_first_i(b, tc, 0, False{}), 1, b}
-
-def mem_ev_close(+b: U32, +tc: List<&2, Bf>, cp: List<&2, U32>) -> Ev:
-  Ev{U32.add(U32.add(mem_last_i(b, tc, 0), 1), mem_hold2(b, tc, cp)), 0, b}
-
 def mem_ev_opens(+rest: List<&2, U32>, +tc: List<&2, Bf>, +acc: List<&2, Ev>) -> List<&2, Ev>:
   match rest:
     case Nil{}: acc
-    case b <> t: mem_ev_opens(t, tc, List.append(&2, Ev, acc, [mem_ev_open(b, tc)]))
+    case b <> t: mem_ev_opens(t, tc, List.append(&2, Ev, acc, [Ev{mem_first_i(b, tc, 0, False{}), 1, b}]))
 
 def mem_ev_closes(+rest: List<&2, U32>, +tc: List<&2, Bf>, +cp: List<&2, U32>, +acc: List<&2, Ev>) -> List<&2, Ev>:
   match rest:
     case Nil{}: acc
-    case b <> t: mem_ev_closes(t, tc, cp, List.append(&2, Ev, acc, [mem_ev_close(b, tc, cp)]))
+    case b <> t: mem_ev_closes(t, tc, cp, List.append(&2, Ev, acc, [Ev{U32.add(U32.add(mem_last_i(b, tc, 0), 1), mem_hold2(b, tc, cp)), 0, b}]))
 
 # `total_memory = sum(nbytes.values()) * 2` (memory.py:45)
 
@@ -318,14 +309,11 @@ def mem_peak_go(+fx: F.Folded, +cp: List<&2, U32>, +offs: List<&2, Off>, +ln: La
       mem_peak_go(fx, cp, offs, ln, t,
                   Bool.pick(U32, mem_eq_ln(mem_ev_lane(fx, cp, e), ln), U32.max(acc, U32.add(mem_off_go(offs, Ev_b(e), 0), mem_raw(fx, Ev_b(e)))), acc))
 
-def mem_peak(+fx: F.Folded, +cp: List<&2, U32>, +offs: List<&2, Off>, +evs: List<&2, Ev>, +ln: Lane) -> Peak:
-  Peak{ln, mem_peak_go(fx, cp, offs, ln, evs, 0)}
-
 def mem_peak_list(+fx: F.Folded, +cp: List<&2, U32>, +offs: List<&2, Off>, +evs: List<&2, Ev>, +ls: List<&2, Lane>, +acc: List<&2, Peak>) -> List<&2, Peak>:
   match ls:
     case Nil{}: acc
     case l <> t:
-      mem_peak_list(fx, cp, offs, evs, t, List.append(&2, Peak, acc, [mem_peak(fx, cp, offs, evs, l)]))
+      mem_peak_list(fx, cp, offs, evs, t, List.append(&2, Peak, acc, [Peak{l, mem_peak_go(fx, cp, offs, l, evs, 0)}]))
 
 def mem_peaks(+fx: F.Folded, +cp: List<&2, U32>, +offs: List<&2, Off>, +evs: List<&2, Ev>) -> List<&2, Peak>:
   mem_peak_list(fx, cp, offs, evs, mem_lanes(fx, cp, evs, Nil{}), Nil{})

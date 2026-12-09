@@ -107,9 +107,6 @@ def dd_wk(+ar: O.Arena, +v: H.I64) -> O.Found:
 
 # `remint`'s RESULT -- `mixin/elementwise.py:29-31` promotes a weak CONST to
 
-def dd_wf(+ar: O.Arena, +v: F32) -> O.Found:
-  O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{v}}, O.TNone{})
-
 def dd_cf(+ar: O.Arena, +v: F32, +dt: S.Dt) -> O.Found:
   +c = O.UOp.new(ar, O.OpsCONST{}, Nil{}, O.APy{O.CFloat{v}}, O.TNone{})
   O.UOp.new(O.Found.ar(c), O.OpsCAST{}, [O.Found.i(c)], O.ADt{dt}, O.TNone{})
@@ -236,13 +233,13 @@ def l2i_cast0(+ar: O.Arena, +x: U32, +ldt: S.Dt, +zeroext: Bool, +xdt: S.Dt) -> 
 def l2i_cast1.quo(+ar: O.Arena, +x: U32, +ldt: S.Dt, +xdt: S.Dt, +loi: U32) -> O.Found:
   # ⚠ dtype.py:34's `2**32` and `0` are python integers and both go through
   +ci = dd_wk(ar, T.tx_powi(32))
-  +c = dd_wf(O.Found.ar(ci), F32.pow(2.0, F32.from_nat(32n)))
+  +c = O.UOp.new((O.Found.ar(ci)), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{(F32.pow(2.0, F32.from_nat(32n)))}}, O.TNone{})
   +rc = T.tx_alu1(O.Found.ar(c), O.OpsRECIP{}, O.Found.i(c))
   +xf = dd_cast_bool(O.Found.ar(rc), x, dd_is_bool(xdt))
   +m = dd_mul(O.Found.ar(xf), O.Found.i(xf), O.Found.i(rc))
   +hi = P.dc_cast(O.Found.ar(m), O.Found.i(m), ldt)
   +z0 = dd_wk(O.Found.ar(hi), H.i64_of_i32(0))
-  +x0 = dd_wf(O.Found.ar(z0), 0.0)
+  +x0 = O.UOp.new((O.Found.ar(z0)), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{0.0}}, O.TNone{})
   +lt = dd_lt1(O.Found.ar(x0), x, O.Found.i(x0))
   +nz = dd_ne(O.Found.ar(lt), loi, O.Found.i(z0))
   +an = dd_and(O.Found.ar(nz), O.Found.i(lt), O.Found.i(nz))
@@ -760,9 +757,6 @@ def rne.go(+ar: O.Arena, +v: U32, +s: U32) -> O.Found:
 
 # `f2f_clamp_max` -- the `mx` CONSTANT of `f2f_clamp` (dtype.py:131), factored
 
-def rne(+ar: O.Arena, +v: U32, +s: U32) -> Maybe<&2, O.Found>:
-  H.if_lazy(&2, Maybe<&2, O.Found>, U32.is_zero(s), z => None{}, z => Some{rne.go(ar, v, s)})
-
 def f2f_clamp_max.put(+dt: S.Dt) -> Maybe<&2, F32>:
   +e = T.tx_finfo_e(dt)
   +m = T.tx_finfo_m(dt)
@@ -974,7 +968,7 @@ def f2f.narrow(+v: O.Found, +udt: S.Dt, +fe: U32, +fm: U32, +te: U32, +tm: U32, 
   +ts = S.Dt.bits(to)
   +sg = f2f.down.sign(O.Found.ar(v), v, fs, ts)
   +ns = dd_band((O.Found.ar(sg)), O.Found.i((v)), dd_mask1(U32.sub((fs), 1)))
-  +nr = f2f.down.norm.g(rne((O.Found.ar(ns)), O.Found.i(ns), U32.sub(fm, tm)), f2f.udt(to), (O.Found.ar(ns)), fr, to)
+  +nr = f2f.down.norm.g(H.if_lazy(&2, Maybe<&2, O.Found>, U32.is_zero(U32.sub(fm, tm)), z => None{}, z => Some{rne.go((O.Found.ar(ns)), (O.Found.i(ns)), (U32.sub(fm, tm)))}), f2f.udt(to), (O.Found.ar(ns)), fr, to)
   +uf = f2f.down.uf(O.Found.ar(nr), v, fm, fe, fr, to)
   +nm = f2f.down.mant(O.Found.ar(uf), ns, fm, tm, dd_is_e4m3(to))
   +nn = f2f.down.npat(O.Found.ar(nm), sg, nm, te, tm, to)

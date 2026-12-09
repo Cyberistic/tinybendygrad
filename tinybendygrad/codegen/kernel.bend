@@ -95,22 +95,14 @@ def NP.n(x: NP) -> U32:
   match x:
     case NP{k, n}: n
 
-def kn_param_slot(+ar: O.Arena, +i: U32, slot: U32) -> Ker:
-  ker_hit(O.UOp.new(ar, kn_op(ar, i), O.Node.src(O.Arena.node(ar, i)), O.AParam{pa(slot)}, kn_tag(ar, i)))
-
-def kn_np.go(fresh: Bool, +ar: O.Arena, i: U32, slot: U32) -> Ker:
+def kn_np.go(fresh: Bool, +ar: O.Arena, +i: U32, slot: U32) -> Ker:
   match fresh:
-    case True{} : kn_param_slot(ar, i, slot)
+    case True{} : ker_hit(O.UOp.new(ar, kn_op(ar, i), O.Node.src(O.Arena.node(ar, i)), O.AParam{pa(slot)}, kn_tag(ar, i)))
     case False{}: Ker{ar, 0}
-
-def kn_np.next(fresh: Bool, n: U32) -> U32:
-  match fresh:
-    case True{} : U32.add(n, 1)
-    case False{}: n
 
 def kn_np(+ar: O.Arena, +i: U32, +n: U32) -> NP:
   +fresh: Bool = kn_slot_missing(ar, i)
-  NP{kn_np.go(fresh, ar, i, n), kn_np.next(fresh, n)}
+  NP{kn_np.go(fresh, ar, i, n), H.if_lazy(&2, U32, fresh, w0 => U32.add(n, 1), w0 => n)}
 
 def np_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsPARAM{}], Nil{}}]   # __init__.py:39  UPat(Ops.PARAM, name="x")
@@ -156,18 +148,12 @@ def kn_alu_loadable.addr(ad: S.Addr, bad: Bool) -> Bool:
     case S.AReg{}   : Bool.or(bad, True{})
     case _: bad
 
-def kn_alu_loadable.ax(a: Maybe<&2, S.Addr>, bad: Bool) -> Bool:
-  match a:
-    case Some{ad}: kn_alu_loadable.addr(ad, bad)
-    case None{}   : bad
-
-def kn_alu_loadable.go(m: Maybe<&2, Maybe<&2, S.Addr>>, bad: Bool) -> Bool:
-  match m:
-    case Some{a}: kn_alu_loadable.ax(a, bad)
-    case None{}  : bad
-
 def kn_alu_loadable(+tb: F.Table, +ar: O.Arena, i: U32) -> Bool:
-  kn_alu_loadable.go(F.fold.addr(ar, tb, i), False{})
+  H.when_some(&2, &2, Maybe<&2, S.Addr>, Bool, (F.fold.addr(ar, tb, i)), w1 =>
+      +a = w1
+      H.when_some(&2, &2, S.Addr, Bool, a, w0 =>
+      +ad = w0
+      kn_alu_loadable.addr(ad, (False{})), (False{})), (False{}))
 
 # `UOp(Ops.LOAD, src=(u,))` (ops.py:594), which is `UOp.new` with the LOAD op.
 type Sub is Data:
@@ -276,14 +262,11 @@ def al_table() -> List<&2, O.PMEntry>:
   [O.PMEntry{0, [O.OpsREDUCE{}, O.OpsWMMA{}, O.OpsSTACK{}], Nil{}},   # :224 Elementwise|{REDUCE,WMMA,STACK}
    O.PMEntry{1, [O.OpsSTORE{}], Nil{}}]                                # :226 STORE
 
-def kn_map_load(ss: List<&2, U32>, +sub: List<&2, Sub>, +fm: List<&2, Sub>, +ar: O.Arena) -> ALS:
-  kn_map_load.go(ss, sub, fm, ALS{ar, Nil{}})
-
 def al_dispatch(+sub: List<&2, Sub>, +fm: List<&2, Sub>, tag: U32, +ar: O.Arena, +self: U32) -> Ker:
   match tag:
     case 0: al_0.of(Bool.or(Bool.or(kn_is(ar, self, O.OpsREDUCE{}), kn_is(ar, self, O.OpsWMMA{})),
                              Bool.or(kn_is(ar, self, O.OpsSTACK{}), Bool.not(kn_is_bitcast(ar, self)))),
-                    ar, self, kn_map_load(O.Node.src(O.Arena.node(ar, self)), sub, fm, ar))
+                    ar, self, kn_map_load.go((O.Node.src(O.Arena.node(ar, self))), sub, fm, ALS{ar, Nil{}}))
     case 1: al_0.of(kn_is(ar, self, O.OpsSTORE{}), ar, self, al_store_src(sub, fm, ar, self))
     case _: Ker{ar, 0}
 
@@ -358,13 +341,10 @@ def Line.out(l: Line) -> List<&2, U32>:
   match l:
     case Line{subs, out}: out
 
-def lw_answer(+fired: Maybe<&2, Ker>, nu: U32) -> U32:
-  H.when_some(&2, &2, Ker, U32, fired, k => Ker.at(k), nu)
-
 # `# TODO(p3) __init__.py:412  pm.rewrite(nu, ctx)` -- `ctx` is the RENDERER for
 
 def lw_step(+subs: List<&2, Sub>, +acc: List<&2, U32>, fired: Maybe<&2, Ker>, +ar: O.Arena, +u: U32) -> Line:
-  +who: U32 = lw_answer(fired, O.Found.i(O.UOp.new(ar, kn_op(ar, u), lw_map(O.Node.src(O.Arena.node(ar, u)), subs), kn_arg(ar, u), kn_tag(ar, u))))
+  +who: U32 = H.when_some(&2, &2, Ker, U32, fired, k => Ker.at(k), (O.Found.i(O.UOp.new(ar, kn_op(ar, u), lw_map(O.Node.src(O.Arena.node(ar, u)), subs), kn_arg(ar, u), kn_tag(ar, u)))))
   Line{lw_install(subs, u, who), List.append(&2, U32, acc, [who])}
 
 def lw_go(lst: List<&2, U32>, +subs: List<&2, Sub>, +acc: List<&2, U32>, +ar: O.Arena, +fired: Maybe<&2, Ker>) -> Line:
@@ -385,13 +365,8 @@ def tp_table() -> List<&2, O.PMEntry>:
    O.PMEntry{4, [O.OpsPROGRAM{}], Nil{}},   # :470 PROGRAM(_, LINEAR)               -> SOURCE, also shadowed by 2
    O.PMEntry{5, [O.OpsPROGRAM{}], Nil{}}]   # :471 PROGRAM(_, LINEAR, SOURCE)       -> BINARY
 
-def tp_stage.w2(two: Bool, three: Bool) -> U32:
-  match two:
-    case True{} : 2
-    case False{}: H.if_lazy(&2, U32, three, w0 => 5, w0 => 0)
-
 def tp_stage(+ar: O.Arena, +self: U32) -> U32:
-  H.if_lazy(&2, U32, (Nat.is_eq(U32.to_nat(kn_nsrc(ar, self)), 1n)), w0 => 1, w0 => tp_stage.w2((Nat.is_eq(U32.to_nat(kn_nsrc(ar, self)), 2n)), (Nat.is_eq(U32.to_nat(kn_nsrc(ar, self)), 3n))))
+  H.if_lazy(&2, U32, (Nat.is_eq(U32.to_nat(kn_nsrc(ar, self)), 1n)), w0 => 1, w0 => H.if_lazy(&2, U32, (Nat.is_eq(U32.to_nat(kn_nsrc(ar, self)), 2n)), w1 => 2, w1 => H.if_lazy(&2, U32, (Nat.is_eq(U32.to_nat(kn_nsrc(ar, self)), 3n)), w0 => 5, w0 => 0)))
 
 type K is Data:
   K{fx: F.Folded, ix: List<&2, U32>}
@@ -532,26 +507,20 @@ def lr_ur.copies(fuel: Nat, go: Bool, +i: U32, +n: U32, +ar: O.Arena, +rop: O.Op
           +i1 = U32.add(i, 1)
           lr_ur.copies(p, U32.is_lt(i1, n), i1, n, O.Found.ar(Maybe.default(&2, O.Found, next, O.Found{ar, 0})), rop, inp, rg, next)
 
-def lr_small.n(m: Maybe<&2, U32>) -> Maybe<&2, U32>:
-  match m:
-    case Some{+n}: H.if_lazy(&2, Maybe<&2, U32>, (U32.is_gt(n, 32)), w0 => None{}, w0 => Some{n})
-    case None{} : None{}
-
 def lr_small.rs(rs: List<&2, U32>, +ar: O.Arena) -> Maybe<&2, U32>:
   match rs:
-    case e <> Nil{}: lr_small.n(lr_extent(ar, e))
+    case e <> Nil{}: H.when_some(&2, &2, U32, Maybe<&2, U32>, (lr_extent(ar, e)), w1 =>
+                         +n = w1
+                         H.if_lazy(&2, Maybe<&2, U32>, (U32.is_gt(n, 32)), w0 => None{}, w0 => Some{n}), None{})
     case _: None{}
-
-def lr_pick.go(m: Maybe<&2, U32>, +rop: O.Op, +ar: O.Arena, +self: U32) -> Maybe<&2, O.Found>:
-  match m:
-    case Some{+k}: lr_ur.copies(Nat.add(U32.to_nat(k), 4n), U32.is_lt(0, k), 0, k, ar, rop, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0), None{})
-    case None{} : lr_go(lr_ident.of(rop, ar, (lr_dt(ar, self))), rop, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), O.Arena.src_from(ar, self, 1), ar, self)
 
 def lower_reduce.of(arg: O.Arg, +ar: O.Arena, +self: U32) -> Maybe<&2, O.Found>:
   match arg:
     case O.AReduce{+rop, num_axes}:
       match num_axes:
-        case 0: lr_pick.go(lr_small.rs(O.Arena.src_from(ar, self, 1), ar), rop, ar, self)
+        case 0: H.when_some(&2, &2, U32, Maybe<&2, O.Found>, (lr_small.rs(O.Arena.src_from(ar, self, 1), ar)), w0 =>
+                    +k = w0
+                    lr_ur.copies(Nat.add(U32.to_nat(k), 4n), U32.is_lt(0, k), 0, k, ar, rop, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0), None{}), lr_go(lr_ident.of(rop, ar, (lr_dt(ar, self))), rop, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0), O.Arena.src_from(ar, self, 1), ar, self))
         case _: None{}
     case _: None{}
 
