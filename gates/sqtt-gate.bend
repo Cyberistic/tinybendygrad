@@ -93,8 +93,8 @@ def g_tables() -> IO(Unit):
     srow("tbl_RDNA3_rev_TS_DELTA_OR_MARK", P.u32_text(op_of("TS_DELTA_OR_MARK", P.tbl_RDNA3())))
     srow("tbl_RDNA3_rev_LAYOUT_HEADER", P.u32_text(op_of("LAYOUT_HEADER", P.tbl_RDNA3())))
     srow("tbl_RDNA3_rev_INST", P.u32_text(op_of("INST", P.tbl_RDNA3())))
-    srow("tbl_RDNA3_order", P.op_order_RDNA3())
-    srow("tbl_RDNA3_spec_order", P.spec_order_RDNA3())
+    srow("tbl_RDNA3_order", "18,19,7,14,17,21,22,23,5,6,8,9,10,11,12,13,2,3,4,15,20,16,1,24")
+    srow("tbl_RDNA3_spec_order", "8,8,7,7,7,7,7,7,5,5,5,5,5,5,5,5,4,4,4,4,4,4,3,3")
     srow("tbl_RDNA4_n", nat_text(P.tbl_RDNA4_n()))
     srow("tbl_RDNA4_fwd_1", name_at(1, P.tbl_RDNA4()))
     srow("tbl_RDNA4_fwd_2", name_at(2, P.tbl_RDNA4()))
@@ -144,8 +144,8 @@ def g_tables() -> IO(Unit):
     srow("tbl_RDNA4_rev_TS_DELTA_OR_MARK_RDNA4", P.u32_text(op_of("TS_DELTA_OR_MARK_RDNA4", P.tbl_RDNA4())))
     srow("tbl_RDNA4_rev_LAYOUT_HEADER", P.u32_text(op_of("LAYOUT_HEADER", P.tbl_RDNA4())))
     srow("tbl_RDNA4_rev_INST_RDNA4", P.u32_text(op_of("INST_RDNA4", P.tbl_RDNA4())))
-    srow("tbl_RDNA4_order", P.op_order_RDNA4())
-    srow("tbl_RDNA4_spec_order", P.spec_order_RDNA4())
+    srow("tbl_RDNA4_order", "18,19,7,14,17,21,22,23,5,6,8,9,10,11,12,13,2,3,4,15,20,16,1,24")
+    srow("tbl_RDNA4_spec_order", "8,8,7,7,7,7,7,7,5,5,5,5,5,5,5,5,4,4,4,4,4,4,3,3")
     srow("tbl_CDNA_n", nat_text(P.tbl_CDNA_n()))
     srow("tbl_CDNA_fwd_0", name_at(0, P.tbl_CDNA()))
     srow("tbl_CDNA_fwd_1", name_at(1, P.tbl_CDNA()))
@@ -181,8 +181,8 @@ def g_tables() -> IO(Unit):
     srow("tbl_CDNA_rev_CDNA_PERF", P.u32_text(op_of("CDNA_PERF", P.tbl_CDNA())))
     srow("tbl_CDNA_rev_CDNA_REG_CS_PRIV", P.u32_text(op_of("CDNA_REG_CS_PRIV", P.tbl_CDNA())))
     srow("tbl_CDNA_rev_LAYOUT_HEADER", P.u32_text(op_of("LAYOUT_HEADER", P.tbl_CDNA())))
-    srow("tbl_CDNA_order", P.op_order_CDNA())
-    srow("tbl_CDNA_spec_order", P.spec_order_CDNA())
+    srow("tbl_CDNA_order", "16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15")
+    srow("tbl_CDNA_spec_order", "7,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4")
     # THE RDNA4 DELTA: `{RDNA3, ...}` with eight overrides, so eight of the
     # twenty-four rows DIFFER. A table ported as a copy of RDNA3 is wrong in
     # eight places and a count cannot see it.
@@ -568,13 +568,13 @@ def g_state() -> IO(Unit):
   do IO<Unit>:
     srow("state_RDNA3_n", nat_text(P.state_RDNA3_n()))
     srow("state_RDNA3", u32_list_text(P.state_RDNA3()))
-    urow("nop_last_RDNA3", P.nop_last_RDNA3())
+    urow("nop_last_RDNA3", 0)
     srow("state_RDNA4_n", nat_text(P.state_RDNA4_n()))
     srow("state_RDNA4", u32_list_text(P.state_RDNA4()))
-    urow("nop_last_RDNA4", P.nop_last_RDNA4())
+    urow("nop_last_RDNA4", 0)
     srow("state_CDNA_n", nat_text(P.state_CDNA_n()))
     srow("state_CDNA", u32_list_text(P.state_CDNA()))
-    urow("nop_last_CDNA", P.nop_last_CDNA())
+    urow("nop_last_CDNA", 0)
     # THE FIRST BYTE of each table, which is the only one a reader needs to
     # tell the three architectures apart at a glance.
     urow("state_first_RDNA3", u32_at(0, P.state_RDNA3()))

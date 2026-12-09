@@ -52,11 +52,8 @@ def lt.of(+d: S.Dt) -> String:
         case S.CFloat{} : lt.fp(bits, pri)
         case _: "KeyError"
 
-def lt.v(+d: S.Dt, +count: U32) -> String:
-  Bool.pick(String, U32.is_gt(count, 1), String.concat(["<", U32.show(count), " x ", lt.of(d), ">"]), lt.of(d))
-
 def lt.t(+d: S.Dt, +count: U32, ptr: Bool) -> String:
-  Bool.pick(String, ptr, String.concat([lt.v(d, count), "*"]), lt.v(d, count))
+  Bool.pick(String, ptr, String.concat([Bool.pick(String, U32.is_gt(count, 1), String.concat(["<", U32.show(count), " x ", lt.of(d), ">"]), lt.of(d)), "*"]), Bool.pick(String, U32.is_gt(count, 1), String.concat(["<", U32.show(count), " x ", lt.of(d), ">"]), lt.of(d)))
 
 def lt.pri(+d: S.Dt) -> U32:
   match d:
@@ -180,8 +177,6 @@ def br15.text(+xn: String, +cn: String) -> String:
 
 def br16.text(+ifn: String) -> String:
   String.concat(["  br label %ifskip_", lab(ifn), nl(), "ifskip_", lab(ifn), ":"])
-
-def br17.text() -> String: "  fence seq_cst"
 
 # AMD'S FIVE RULES AHEAD OF `base_rewrite` (llvmir.py:232-242). Rule 3's TWO
 def f8pos.go(+ds: List<&2, S.Dt>, +d: S.Dt, +i: U32) -> U32:

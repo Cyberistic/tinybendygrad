@@ -166,15 +166,12 @@ def cacc.go(+bs: List<&2, U32>, +v: U32, +j: U32, +d: U32, +acc: U32) -> U32:
 
 def cacc(+bs: List<&2, U32>, v: U32, +d: U32) -> U32: cacc.go(bs, v, 0, d, 0)
 
-def cacc2(+la: List<&2, U32>, +ea: List<&2, U32>, +lane: U32, +elem: U32, +d: U32) -> U32:
-  U32.add(cacc(la, lane, d), cacc(ea, elem, d))
-
 def fc_lane.elems(k: Nat, +n: U32, +lane: U32, +la: List<&2, U32>, +ea: List<&2, U32>, +ax0: U32, +ax1: U32) -> List<&2, String>:
   match k:
     case 0n : Nil{}
     case 1n+m:
       xs = fc_lane.elems(m, U32.add(n, 1), lane, la, ea, ax0, ax1)
-      List.append(&2, String, [String.concat([U32.show(cacc2(la, ea, lane, n, ax0)), ",", U32.show(cacc2(la, ea, lane, n, ax1))])], xs)
+      List.append(&2, String, [String.concat([U32.show(U32.add(cacc(la, lane, ax0), cacc(ea, n, ax0))), ",", U32.show(U32.add(cacc(la, lane, ax1), cacc(ea, n, ax1)))])], xs)
 
 def fc_lanes(k: Nat, +n: U32, +elems: Nat, +la: List<&2, U32>, +ea: List<&2, U32>, +ax0: U32, +ax1: U32) -> List<&2, String>:
   match k:
@@ -182,9 +179,6 @@ def fc_lanes(k: Nat, +n: U32, +elems: Nat, +la: List<&2, U32>, +ea: List<&2, U32
     case 1n+m:
       xs = fc_lanes(m, U32.add(n, 1), elems, la, ea, ax0, ax1)
       List.append(&2, String, [String.join(fc_lane.elems(elems, 0, n, la, ea, ax0, ax1), ",")], xs)
-
-def fc_str(lanes: Nat, elems: Nat, +la: List<&2, U32>, +ea: List<&2, U32>, ax0: U32, ax1: U32) -> String:
-  String.join(fc_lanes(lanes, 0, elems, la, ea, ax0, ax1), ",")
 
 # THE FNV-1a DIGEST, because `frag_coords`'s OWN STRING IS 22 647 CHARACTERS AT
 
@@ -293,9 +287,9 @@ def tc_pairs(+ts: List<&2, Tc>) -> String:
 
 def fc_of.of(oi: U32, +t: Tc) -> String:
   match oi:
-    case 0: fc_str(U32.to_nat(pow2(ln(Tc.la(t)))), U32.to_nat(pow2(ln(Tc.ea(t)))), Tc.la(t), Tc.ea(t), AX_M(), AX_K())
-    case 1: fc_str(U32.to_nat(pow2(ln(Tc.lb(t)))), U32.to_nat(pow2(ln(Tc.eb(t)))), Tc.lb(t), Tc.eb(t), AX_K(), AX_N())
-    case _: fc_str(U32.to_nat(pow2(ln(Tc.lc(t)))), U32.to_nat(pow2(ln(Tc.ec(t)))), Tc.lc(t), Tc.ec(t), AX_M(), AX_N())
+    case 0: String.join(fc_lanes((U32.to_nat(pow2(ln(Tc.la(t))))), 0, (U32.to_nat(pow2(ln(Tc.ea(t))))), (Tc.la(t)), (Tc.ea(t)), (AX_M()), (AX_K())), ",")
+    case 1: String.join(fc_lanes((U32.to_nat(pow2(ln(Tc.lb(t))))), 0, (U32.to_nat(pow2(ln(Tc.eb(t))))), (Tc.lb(t)), (Tc.eb(t)), (AX_K()), (AX_N())), ",")
+    case _: String.join(fc_lanes((U32.to_nat(pow2(ln(Tc.lc(t))))), 0, (U32.to_nat(pow2(ln(Tc.ec(t))))), (Tc.lc(t)), (Tc.ec(t)), (AX_M()), (AX_N())), ",")
 
 def ts2() -> Tc: mma(8, S.half(), S.single())
 

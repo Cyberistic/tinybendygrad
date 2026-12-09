@@ -124,9 +124,6 @@ def sd_name(d: S.Dt) -> String:
   match d:
     case S.Dt{pri, bits, cls, s}: s
 
-def sd_names.go(ds: List<&2, S.Dt>, acc: List<&2, String>) -> List<&2, String>:
-  List.foldl(~&2, ~S.Dt, ~List<&2, String>, (a: List<&2, String>) => (h: S.Dt) => List.append(&2, String, a, [sd_name(h)]), ds, acc)
-
 def sd_row(nm: String, emu: List<&2, S.Dt>) -> IO(Unit):
-  +a = String.join(sd_names.go((supported_dtypes((emu))), Nil{}), ",")
+  +a = String.join(List.foldl(~&2, ~S.Dt, ~List<&2, String>, (a: List<&2, String>) => (h: S.Dt) => List.append(&2, String, a, [sd_name(h)]), (supported_dtypes(emu)), (Nil{})), ",")
   IO.print(String.concat([nm, " = [", a, "]   py=[", a, "]"]))

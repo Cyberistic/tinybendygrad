@@ -147,7 +147,7 @@ def ew_promo2(+od: S.Dt, +p: Br) -> Br:
   +l = ew_promote(T.Tensor.ar(ew_br_l(p)), ew_br_l(p), od)
   Br{l, ew_promote(T.Tensor.ar(l), ew_br_r(p), od)}
 
-def ew_broadcasted.of(rev: Bool, +t: T.Tensor, +e: Ew) -> Br:
+def ew_broadcasted(+t: T.Tensor, +e: Ew, rev: Bool) -> Br:
   +u = ew_ufix(t, e)
   +j = ew_join(t, u)
   +tf = Tw.a(j)
@@ -155,9 +155,6 @@ def ew_broadcasted.of(rev: Bool, +t: T.Tensor, +e: Ew) -> Br:
   +fx = ew_fx(tf)
   +od = F.least_upper.of(W.wk_dt(fx, T.Tensor.u(tf)), W.wk_dt(fx, T.Tensor.u(uf)))
   ew_promo2(od, ew_pair(rev, tf, uf))
-
-def ew_broadcasted(+t: T.Tensor, +e: Ew, rev: Bool) -> Br:
-  ew_broadcasted.of(rev, t, e)
 
 def ew_binop(op: O.Op, +t: T.Tensor, +e: Ew, rev: Bool) -> T.Tensor:
   +p = ew_broadcasted(t, e, rev)
@@ -363,10 +360,6 @@ def ew_k.log10_2() -> F32: 0.30103
 def ew_k.inv_log2() -> F32: F32.div(1.0, ew_k.log2())
 
 def ew_k.sqrt_2() -> F32: F32.sqrt(2.0)
-
-def ew_k.sqrt_2_over_pi() -> F32: 0.7978846
-
-def ew_k.gelu() -> F32: 0.044715
 
 def ew_k.quick_gelu() -> F32: 1.702
 

@@ -36,29 +36,16 @@ def PAD_LEN() -> U32: 4
 
 # ctypes.sizeof, called. elf.py:50, :103. libc.py Elf64_Ehdr.SIZE / Elf64_Shdr.SIZE,
 def EHDR_SIZE() -> U32: 64
-def SHDR_SIZE() -> U32: 64
-def KD_SIZE() -> U32: 64
-
 # libc.py, called. elf.py:94-96.
 def SHT_PROGBITS() -> U32: 1
 def SHT_STRTAB() -> U32: 3
 def SHF_ALLOC() -> U32: 2
 def SHF_EXECINSTR() -> U32: 4
-def SHF_ALLOC_EXEC() -> U32: 6    # SHF_ALLOC | SHF_EXECINSTR, elf.py:94
-
 # elf.py:101. e_ident[:5] = b"\x7FELF\x02", e_shnum = len(sections) = 3,
-def ELF_MAG0() -> U32: 127
-def ELF_MAG1() -> U32: 69
-def ELF_MAG2() -> U32: 76
-def ELF_MAG3() -> U32: 70
-def ELF_CLASS64() -> U32: 2
-def E_SHNUM() -> U32: 3
-def E_SHSTRNDX() -> U32: 2
-
 # elf.py:32-35, the register windows. The same numbers are dsl.py:47 (`256 <= o
 def vgpr_lo() -> U32: D.V_LO()
 def vgpr_hi() -> U32: U32.add(D.V_HI(), 1)
-def sgpr_hi() -> U32: U32.add(D.S_HI(), 1)
+def sgpr_hi() -> U32: U32.add(105, 1)
 
 def bit(v: U32, sh: U32) -> U32: U32.shln(v, U32.to_nat(sh))
 def flag(on: Bool) -> U32: Bool.to_u32(on)
@@ -72,13 +59,8 @@ def sub1(+q: U32) -> U32: sub1.go(U32.is_lt(q, 1), q)
 
 # _arch_map, elf.py:14. Insertion order, which is the order `next` walks.
 
-def arch_pick9(a9: Bool, a10: Bool, a11: Bool, a12: Bool) -> String:
-  match a9:
-    case True{}: "cdna"
-    case False{}: H.if_lazy(&2, String, a10, w2 => "rdna3", w2 => H.if_lazy(&2, String, a11, w1 => "rdna3", w1 => H.if_lazy(&2, String, a12, w0 => "rdna4", w0 => "")))
 def _arch_map(+arch: String) -> String:
-  arch_pick9(String.starts_with(arch, "gfx9"), String.starts_with(arch, "gfx10"),
-    String.starts_with(arch, "gfx11"), String.starts_with(arch, "gfx12"))
+  H.if_lazy(&2, String, (String.starts_with(arch, "gfx9")), w3 => "cdna", w3 => H.if_lazy(&2, String, (String.starts_with(arch, "gfx10")), w2 => "rdna3", w2 => H.if_lazy(&2, String, (String.starts_with(arch, "gfx11")), w1 => "rdna3", w1 => H.if_lazy(&2, String, (String.starts_with(arch, "gfx12")), w0 => "rdna4", w0 => ""))))
 def is_cdna(arch: String) -> Bool: String.eq(_arch_map(arch), "cdna")
 def is_rdna4(arch: String) -> Bool: String.eq(_arch_map(arch), "rdna4")
 # THE REGISTER SCAN, elf.py:18-35. An instruction is the three things the
@@ -109,7 +91,6 @@ def Mx.s(m: Mx) -> U32:
 def Mx.a(m: Mx) -> U32:
   match m:
     case Mx{v, s, a}: a
-def Mx.zero() -> Mx: Mx{0, 0, 0}
 def Mx.text(m: Mx) -> String:
   match m:
     case Mx{v, s, a}:
@@ -119,14 +100,10 @@ def take_acc(+o: Opr, acc_cd: U32) -> Bool:
   Opr{_, otype} = o
   Bool.or(Bool.or(U32.is_eq(otype, OPR_ACCVGPR()), U32.is_eq(otype, OPR_SRC_ACCVGPR())), Bool.and(Bool.or(U32.is_eq(otype, OPR_VGPR_OR_ACCVGPR()), Bool.or(U32.is_eq(otype, OPR_SRC_VGPR_OR_ACCVGPR()), U32.is_eq(otype, OPR_SRC_VGPR_OR_ACCVGPR_OR_CONST()))), U32.is_eq(acc_cd, 1)))
 
-def acc_cons(yes: Bool, name: String, acc: List<&2, String>) -> List<&2, String>:
-  match yes:
-    case True{}: List.append(&2, String, [name], acc)
-    case False{}: acc
-def acc_go(oprs: List<&2, Opr>, +acc_cd: U32, acc: List<&2, String>) -> List<&2, String>:
+def acc_go(oprs: List<&2, Opr>, +acc_cd: U32, +acc: List<&2, String>) -> List<&2, String>:
   match oprs:
     case Nil{}: acc
-    case +h <> t: acc_go(t, acc_cd, acc_cons(take_acc(h, acc_cd), Opr.name(h), acc))
+    case +h <> t: acc_go(t, acc_cd, H.if_lazy(&2, List<&2, String>, (take_acc(h, acc_cd)), w0 => List.append(&2, String, [(Opr.name(h))], acc), w0 => acc))
 def has_name(ns: List<&2, String>, +want: String) -> Bool:
   match ns:
     case Nil{}: False{}
@@ -170,7 +147,7 @@ def scan_go(xs: List<&2, Ins>, m: Mx) -> Mx:
   match xs:
     case Nil{}: m
     case h <> t: scan_go(t, scan_one(h, m))
-def scan(xs: List<&2, Ins>) -> Mx: scan_go(xs, Mx.zero())
+def scan(xs: List<&2, Ins>) -> Mx: scan_go(xs, Mx{0, 0, 0})
 
 # SINK ARITHMETIC, elf.py:40-42. The walk is the blocker named above. These
 
@@ -222,8 +199,6 @@ def last_ch(cs: List<&2, Char>) -> U32:
   match cs:
     case Nil{}: 0
     case h <> _: Char.to_u32(h)
-def last_cp(+s: String) -> U32:
-  H.if_lazy(&2, U32, (U32.is_lt(U32.from_nat(String.length(s)), 1)), w0 => 0, w0 => last_ch(String.to_list(String.take(String.drop(s, U32.to_nat(U32.sub((U32.from_nat(String.length(s))), 1))), 1n))))
 def is_digit(+cp: U32) -> Bool:
   Bool.and(Bool.not(U32.is_lt(cp, 48)), Bool.not(U32.is_lt(57, cp)))
 
@@ -241,26 +216,18 @@ def Gids.y(g: Gids) -> Bool:
 def Gids.z(g: Gids) -> Bool:
   match g:
     case Gids{bad, x, y, z}: z
-def Gids.zero() -> Gids: Gids{False{}, False{}, False{}, False{}}
-
-def gid_set(+n: U32, +g: Gids) -> Gids:
-  Gids{_, x, y, z} = g
-  Gids{False{}, Bool.or(x, U32.is_eq(n, 0)),
-    Bool.or(y, U32.is_eq(n, 1)), Bool.or(z, U32.is_eq(n, 2))}
-def gid_one(prefix: Bool, dig: Bool, n: U32, +g: Gids) -> Gids:
+def gid_one(prefix: Bool, dig: Bool, +n: U32, +g: Gids) -> Gids:
   match prefix:
     case False{}: g
     case True{}:
       match dig:
         case False{}: Gids{True{}, Gids.x(g), Gids.y(g), Gids.z(g)}
-        case True{}: gid_set(n, g)
-def gid_add(+s: String, g: Gids) -> Gids:
-  gid_one(String.starts_with(s, "gidx"), is_digit(last_cp(s)), U32.sub(last_cp(s), 48), g)
+        case True{}: Gids{_, x, y, z} = g Gids{False{}, Bool.or(x, U32.is_eq(n, 0)), Bool.or(y, U32.is_eq(n, 1)), Bool.or(z, U32.is_eq(n, 2))}
 def gid_go(ss: List<&2, String>, g: Gids) -> Gids:
   match ss:
     case Nil{}: g
-    case h <> t: gid_go(t, gid_add(h, g))
-def gids_of(ss: List<&2, String>) -> Gids: gid_go(ss, Gids.zero())
+    case +h <> t: gid_go(t, gid_one(String.starts_with(h, "gidx"), is_digit(H.if_lazy(&2, U32, (U32.is_lt(U32.from_nat(String.length(h)), 1)), w0 => 0, w0 => last_ch(String.to_list(String.take(String.drop(h, U32.to_nat(U32.sub((U32.from_nat(String.length(h))), 1))), 1n))))), U32.sub(H.if_lazy(&2, U32, (U32.is_lt(U32.from_nat(String.length(h)), 1)), w0 => 0, w0 => last_ch(String.to_list(String.take(String.drop(h, U32.to_nat(U32.sub((U32.from_nat(String.length(h))), 1))), 1n)))), 48), g))
+def gids_of(ss: List<&2, String>) -> Gids: gid_go(ss, Gids{False{}, False{}, False{}, False{}})
 
 # PADDING AND LAYOUT, elf.py:44-50, :84-96.
 
@@ -287,8 +254,6 @@ def accum_off(has: Bool, max_v: U32) -> U32:
   match has:
     case False{}: 0
     case True{}: H.round_up_u32(max_v, 4)
-def next_vgpr(+has: Bool, +max_v: U32, max_a: U32) -> U32:
-  H.if_lazy(&2, U32, has, w0 => H.round_up_u32(U32.add((accum_off(has, max_v)), max_a), 8), w0 => H.round_up_u32(max_v, 8))
 def sgpr_gran(cdna: Bool, next: U32) -> U32:
   match cdna:
     case False{}: 0
@@ -312,23 +277,13 @@ def rsrc3(on: Bool, max_v: U32) -> U32:
 
 # assemble_linear, elf.py:15. The UOp walk and the byte buffer are the
 
-def asm_text(+arch: String, +m: Mx, +text: U32, lds: U32, kern: U32, +g: Gids) -> String:
-  String.concat(["lds=", U32.show(lds), " kern=", U32.show(kern),
-    " entry=", H.i64_text(entry_of(text)),
-    " r1=", U32.show(rsrc1(sub1(U32.div(U32.add((next_vgpr(U32.is_lt(0, Mx.a(m)), Mx.v(m), Mx.a(m))), 7), 8)),
-      sgpr_gran(is_cdna(arch), H.round_up_u32((Mx.s(m)), 8)), is_rdna4(arch), is_cdna(arch))),
-    " r2=", U32.show(rsrc2(Gids.x(g), Gids.y(g), Gids.z(g))),
-    " r3=", U32.show(rsrc3(Bool.and(is_cdna(arch), U32.is_lt(0, Mx.a(m))), Mx.v(m))),
-    " prop=", U32.show(U32.or(bit(1, SHIFT_KPTR()), bit(flag(Bool.not((is_cdna(arch)))), SHIFT_WAVE32()))),
-    " text=", U32.show(text), " roff=", U32.show(roff(text))])
-
-def asm_go(hit: Bool, bad: Bool, arch: String, m: Mx, text: U32, lds: U32, kern: U32, g: Gids) -> String:
+def asm_go(hit: Bool, bad: Bool, +arch: String, +m: Mx, +text: U32, lds: U32, kern: U32, +g: Gids) -> String:
   match hit:
     case False{}: "REFUSAL:StopIteration"
     case True{}:
       match bad:
         case True{}: "REFUSAL:ValueError"
-        case False{}: asm_text(arch, m, text, lds, kern, g)
+        case False{}: String.concat(["lds=", U32.show(lds), " kern=", U32.show(kern), " entry=", H.i64_text(entry_of(text)), " r1=", U32.show(rsrc1(sub1(U32.div(U32.add((H.if_lazy(&2, U32, (U32.is_lt(0, Mx.a(m))), w0 => H.round_up_u32(U32.add((accum_off((U32.is_lt(0, Mx.a(m))), (Mx.v(m)))), (Mx.a(m))), 8), w0 => H.round_up_u32((Mx.v(m)), 8))), 7), 8)), sgpr_gran(is_cdna(arch), H.round_up_u32((Mx.s(m)), 8)), is_rdna4(arch), is_cdna(arch))), " r2=", U32.show(rsrc2(Gids.x(g), Gids.y(g), Gids.z(g))), " r3=", U32.show(rsrc3(Bool.and(is_cdna(arch), U32.is_lt(0, Mx.a(m))), Mx.v(m))), " prop=", U32.show(U32.or(bit(1, SHIFT_KPTR()), bit(flag(Bool.not(is_cdna(arch))), SHIFT_WAVE32()))), " text=", U32.show(text), " roff=", U32.show(roff(text))])
 
 def assemble_linear(+arch: String, insts: List<&2, Ins>, code_len: U32,
     locs: List<&2, Lds>, params: List<&2, Slot>, +gid_args: List<&2, String>) -> String:

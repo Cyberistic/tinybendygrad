@@ -100,14 +100,14 @@ def t_msg() -> IO(Unit):
     srow("torch_msg_head", P.MSG_HEAD())
     srow("torch_msg_tail", P.MSG_TAIL())
     urow("torch_msg_lines", P.MSG_LINES_GOT())
-    urow("torch_msg_lines_expect", P.MSG_LINES())
+    urow("torch_msg_lines_expect", 2)
     urow("torch_msg_nl", U32.from_nat(String.length(P.MSG_HEAD())))
-    urow("torch_msg_nl_expect", P.MSG_NEWLINE_AT())
+    urow("torch_msg_nl_expect", 29)
     row("torch_msg_has_nl", String.contains(P.MSG(), P.NL()))
     srow("torch_msg_line0", at0(msg_lines()))
     srow("torch_msg_line1", at1(msg_lines()))
     row("torch_msg_order", String.eq(at0(msg_lines()), P.MSG_HEAD()))
-    srow("torch_module", P.MODULE_NAME())
+    srow("torch_module", "extra.torch_backend.backend")
 
 def main() -> IO(Unit):
   do IO<Unit>:

@@ -114,12 +114,7 @@ def BArg.name(b: BArg) -> String:
 
 
 
-def emit_of(u: Uses, vecs: List<&2, String>, ockl: List<&2, String>, ocml: List<&2, String>, caller: List<&2, String>, has_prefix: Bool) -> Emit_:
-  Emit_{u, vecs, ockl, ocml, caller, has_prefix}
-
-def uses_off() -> Uses: Uses{False{}, False{}, False{}, False{}, False{}, False{}}
-
-def emit_min() -> Emit_: emit_of(uses_off(), Nil{}, Nil{}, Nil{}, Nil{}, False{})
+def emit_min() -> Emit_: Emit_{(Uses{False{}, False{}, False{}, False{}, False{}, False{}}), (Nil{}), (Nil{}), (Nil{}), (Nil{}), (False{})}
 
 def kernel_typedef_head(+dev: U32) -> String:
   match dev:
@@ -367,14 +362,6 @@ def under_code(dev: U32, nm: String) -> String:
 
 def rd_base_name(+dev: U32, +d: S.Dt) -> String: rd_base_dev(dev, dt_name(d))
 
-def rd_name_at(+dev: U32, +d: S.Dt, vect: Bool) -> String:
-  match vect:
-    case True{}: under_code(dev, dt_name(d))
-    case False{}: rd_base_name(dev, d)
-
-def rd_body(+dev: U32, +d: S.Dt, +sz: U32) -> String:
-  H.if_lazy(&2, String, (U32.is_gt(sz, 1)), w0 => rd_name_at(dev, d, True{}) ++ U32.show(sz), w0 => rd_name_at(dev, d, False{}))
-
 def is_index(op: O.Op) -> Bool:
   match op:
     case O.OpsINDEX{}: True{}
@@ -407,21 +394,14 @@ def swizzle_val.of(+a: O.Arg) -> U32:
 
 def swizzle_val(+ar: O.Arena, +idx: U32) -> U32: swizzle_val.of(O.Node.arg(O.Arena.node(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, idx)), U32.to_nat(0)), 0))))
 
-def swizzle_letter(+ar: O.Arena, +idx: U32) -> String:
-  "." ++ H.when_some(&2, &2, Char, String, (List.get(&2, Char, String.to_list("xyzwabcd"), U32.to_nat(swizzle_val(ar, idx)))), c => String.from_list([c]), "x")
-
 def is_add(op: O.Op) -> Bool:
   match op:
     case O.OpsADD{}: True{}
     case _: False{}
 
 # THE NON-ALU ARM KEEPS THE INDEX'S OWN PARENTHESES. `cstyle.py:174` at the pin was
-def render_index.alu2(ok: Bool, +ar: O.Arena, +dev: U32, +bname: String, +iname: String, +idx: U32, bnumel: U32, lane: Bool) -> String:
-  Bool.pick(String, ok, Bool.pick(String, lane, "(" ++ bname ++ ")[" ++ iname ++ "]", bname ++ Bool.pick(String, U32.is_gt(bnumel, gep_arr_threshold.of(dev)), "[" ++ U32.show(swizzle_val(ar, idx)) ++ "]", swizzle_letter(ar, idx))),
-    "(" ++ bname ++ "+" ++ iname ++ ")")
-
-def render_index(+ar: O.Arena, +dev: U32, idx: U32, baddr: S.Addr, bname: String, iname: String, bnumel: U32, lane: Bool) -> String:
-  render_index.alu2(is_alu_addr(baddr), ar, dev, bname, iname, idx, bnumel, lane)
+def render_index(+ar: O.Arena, +dev: U32, +idx: U32, baddr: S.Addr, +bname: String, +iname: String, bnumel: U32, lane: Bool) -> String:
+  Bool.pick(String, (is_alu_addr(baddr)), Bool.pick(String, lane, "(" ++ bname ++ ")[" ++ iname ++ "]", bname ++ Bool.pick(String, U32.is_gt(bnumel, gep_arr_threshold.of(dev)), "[" ++ U32.show(swizzle_val(ar, idx)) ++ "]", "." ++ H.when_some(&2, &2, Char, String, (List.get(&2, Char, String.to_list("xyzwabcd"), U32.to_nat(swizzle_val(ar, idx)))), c => String.from_list([c]), "x"))), "(" ++ bname ++ "+" ++ iname ++ ")")
 
 # `render_buffer` -- cstyle.py:175-178, the `Ops.BUFFER` arm of `base_rewrite`.
 
@@ -486,13 +466,10 @@ def is_half(+d: S.Dt) -> Bool:
 def is_f64(+d: S.Dt) -> Bool: O.eq_dt(d, S.double())
 
 # Clang's suffix rule is `f` UNLESS f64 (cstyle.py:288-289) and HIP's `_ocml` map
-def ocml_or(+base: String, suf: String, f64: Bool) -> String:
-  Bool.pick(String, f64, base, base ++ suf)
-
 def code_for_clang.of(op: O.Op, +xs: List<&2, List<&2, String>>, +d: S.Dt) -> List<&2, String>:
   match op:
-    case O.OpsSQRT{}: cfo_unary(ocml_or("__builtin_sqrt", "f", is_f64(d)), cfo_xs1(xs))
-    case O.OpsTRUNC{}: cfo_unary(ocml_or("__builtin_trunc", "f", is_f64(d)), cfo_xs1(xs))
+    case O.OpsSQRT{}: cfo_unary(Bool.pick(String, (is_f64(d)), ("__builtin_sqrt"), ("__builtin_sqrt") ++ ("f")), cfo_xs1(xs))
+    case O.OpsTRUNC{}: cfo_unary(Bool.pick(String, (is_f64(d)), ("__builtin_trunc"), ("__builtin_trunc") ++ ("f")), cfo_xs1(xs))
     case O.OpsFDIV{}: cfo_bin(cfo_xs1(xs), "/", cfo_xs2(xs))
     case O.OpsEXP2{}: cfo_unhandled(op)
     case O.OpsSIN{}: cfo_unhandled(op)
@@ -507,29 +484,23 @@ def code_for_metal.of(op: O.Op, +xs: List<&2, List<&2, String>>, +d: S.Dt) -> Li
     case _: code_for_base.of(op, xs)
 
 # the PLAIN form otherwise (cstyle.py:432-438). Six ops, one `Bool`.
-def cuda_pick(half: Bool, hnm: String, nm: String, +x: List<&2, String>) -> List<&2, String>:
-  H.if_lazy(&2, List<&2, String>, half, w0 => cfo_unary(hnm, x), w0 => cfo_unary(nm, x))
-
 # (cstyle.py:493) -- the WIDTH, not a dtype name, and 32 is the default for
-def ocml_name(op: String, +d: S.Dt) -> String:
-  "__ocml_" ++ op ++ "_f" ++ U32.show(Bool.pick(U32, O.eq_dt(d, S.half()), 16, Bool.pick(U32, is_f64(d), 64, 32)))
-
 def code_for_hip.of(op: O.Op, +xs: List<&2, List<&2, String>>, +d: S.Dt) -> List<&2, String>:
   match op:
-    case O.OpsTRUNC{}: cfo_unary(ocml_name("trunc", d), cfo_xs1(xs))
-    case O.OpsSIN{}: cfo_unary(ocml_name("sin", d), cfo_xs1(xs))
-    case O.OpsLOG2{}: cfo_unary(ocml_name("log2", d), cfo_xs1(xs))
-    case O.OpsEXP2{}: cfo_unary(ocml_name("exp2", d), cfo_xs1(xs))
-    case O.OpsSQRT{}: cfo_unary(ocml_name("sqrt", d), cfo_xs1(xs))
+    case O.OpsTRUNC{}: cfo_unary("__ocml_" ++ ("trunc") ++ "_f" ++ U32.show(Bool.pick(U32, O.eq_dt(d, S.half()), 16, Bool.pick(U32, is_f64(d), 64, 32))), cfo_xs1(xs))
+    case O.OpsSIN{}: cfo_unary("__ocml_" ++ ("sin") ++ "_f" ++ U32.show(Bool.pick(U32, O.eq_dt(d, S.half()), 16, Bool.pick(U32, is_f64(d), 64, 32))), cfo_xs1(xs))
+    case O.OpsLOG2{}: cfo_unary("__ocml_" ++ ("log2") ++ "_f" ++ U32.show(Bool.pick(U32, O.eq_dt(d, S.half()), 16, Bool.pick(U32, is_f64(d), 64, 32))), cfo_xs1(xs))
+    case O.OpsEXP2{}: cfo_unary("__ocml_" ++ ("exp2") ++ "_f" ++ U32.show(Bool.pick(U32, O.eq_dt(d, S.half()), 16, Bool.pick(U32, is_f64(d), 64, 32))), cfo_xs1(xs))
+    case O.OpsSQRT{}: cfo_unary("__ocml_" ++ ("sqrt") ++ "_f" ++ U32.show(Bool.pick(U32, O.eq_dt(d, S.half()), 16, Bool.pick(U32, is_f64(d), 64, 32))), cfo_xs1(xs))
     case _: code_for_base.of(op, xs)
 
 def code_for_cuda.of(op: O.Op, +xs: List<&2, List<&2, String>>, +d: S.Dt) -> List<&2, String>:
   match op:
-    case O.OpsTRUNC{}: cuda_pick(is_half(d), "htrunc", "trunc", cfo_xs1(xs))
-    case O.OpsSIN{}: cuda_pick(is_half(d), "hsin", "sin", cfo_xs1(xs))
-    case O.OpsLOG2{}: cuda_pick(is_half(d), "hlog2", "log2", cfo_xs1(xs))
-    case O.OpsEXP2{}: cuda_pick(is_half(d), "hexp2", "exp2", cfo_xs1(xs))
-    case O.OpsSQRT{}: cuda_pick(is_half(d), "hsqrt", "sqrt", cfo_xs1(xs))
+    case O.OpsTRUNC{}: H.if_lazy(&2, List<&2, String>, (is_half(d)), w0 => cfo_unary(("htrunc"), (cfo_xs1(xs))), w0 => cfo_unary(("trunc"), (cfo_xs1(xs))))
+    case O.OpsSIN{}: H.if_lazy(&2, List<&2, String>, (is_half(d)), w0 => cfo_unary(("hsin"), (cfo_xs1(xs))), w0 => cfo_unary(("sin"), (cfo_xs1(xs))))
+    case O.OpsLOG2{}: H.if_lazy(&2, List<&2, String>, (is_half(d)), w0 => cfo_unary(("hlog2"), (cfo_xs1(xs))), w0 => cfo_unary(("log2"), (cfo_xs1(xs))))
+    case O.OpsEXP2{}: H.if_lazy(&2, List<&2, String>, (is_half(d)), w0 => cfo_unary(("hexp2"), (cfo_xs1(xs))), w0 => cfo_unary(("exp2"), (cfo_xs1(xs))))
+    case O.OpsSQRT{}: H.if_lazy(&2, List<&2, String>, (is_half(d)), w0 => cfo_unary(("hsqrt"), (cfo_xs1(xs))), w0 => cfo_unary(("sqrt"), (cfo_xs1(xs))))
     case O.OpsRECIP{}: H.if_lazy(&2, List<&2, String>, ((is_half(d))), w0 => cfo_unary("hrcp", ((cfo_xs1(xs)))), w0 => cfo_recip(((cfo_xs1(xs)))))
     case _: code_for_base.of(op, xs)
 
@@ -931,17 +902,8 @@ def eq_op(x: O.Op, y: O.Op) -> Bool:
 def ku_is_const_at(+kus: List<&2, List<&2, KU>>, +i: U32) -> Bool:
   H.when_some(&2, &2, KU, Bool, ku_at(kus, i), k => KUArg.is_const(KU.arg(k)), False{})
 
-def ku_is_cast_at(+kus: List<&2, List<&2, KU>>, +i: U32) -> Bool:
-  H.when_some(&2, &2, KU, Bool, ku_at(kus, i), k => is_cast(KU.op(k)), False{})
-
-def ku_src0_at(+kus: List<&2, List<&2, KU>>, i: U32) -> U32:
-  H.when_some(&2, &2, KU, U32, ku_at(kus, i), KU.src0, 0)
-
 def ku_const_int_at(+kus: List<&2, List<&2, KU>>, i: U32) -> Maybe<&1, H.I64>:
   H.when_some(&2, &1, KU, Maybe<&1, H.I64>, (ku_at(kus, i)), k => KUArg.const_int(KU.arg(k)), None{})
-
-def ku_const_float_at(+kus: List<&2, List<&2, KU>>, i: U32) -> Maybe<&1, F32>:
-  H.when_some(&2, &1, KU, Maybe<&1, F32>, ku_at(kus, i), k => KUArg.const_float(KU.arg(k)), None{})
 
 def ku_swizzle(n: U32) -> String:
   match n:
@@ -986,9 +948,6 @@ def ku_render_index.global(dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: R
 # the text of one uop -- the port of `base_rewrite` (cstyle.py:11-77), for the
 
 # `  if (!({ctx[c]})) {\n break;\n}\n}` -- cstyle.py:20.
-def ku_text_backedge(dev: U32, k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> String:
-  "  if (!(" ++ rt(r, KU.src0(k)) ++ ")) {\n break;\n}\n}"
-
 def ku_text_buffer(dev: U32, i: U32, +k: KU, +r: Rows) -> String:
   KU{_, dtype, addr, numel, _, _, _, _} = k
   render_buffer(dev, dtype, numel, addr, rt(r, i))
@@ -998,9 +957,6 @@ def ku_wmma_name(+k: KU) -> String:
   KU{_, dtype, _, _, _, arg, _, _} = k
   wmma_name_of(wmma_dims(KUArg.wmma_dims(arg)), dt_name(KUArg.wmma_dt_in(arg)),
     dt_name(dtype))
-
-def ku_text_wmma(dev: U32, +k: KU, +r: Rows) -> String:
-  "__" ++ ku_wmma_name(k) ++ "(" ++ rt(r, KU.src0(k)) ++ ", " ++ rt(r, KU.src1(k)) ++ ", " ++ rt(r, KU.src2(k)) ++ ")"
 
 # THE ALU ARM -- cstyle.py:64-65:
 # the walk -- the port of `cstyle.py:208-266`'s body. the state is six things
@@ -1107,9 +1063,6 @@ def ku_inline2b2a(+op: O.Op, +k: KU) -> Bool:
 
 def cc_at(k: KU) -> U32: KU.cc(k)
 
-def ku_src_is_reg(+kus: List<&2, List<&2, KU>>, k: KU) -> Bool:
-  H.when_some(&2, &2, KU, Bool, ku_at(kus, KU.src0(k)), s => is_reg(KU.addr(s)), False{})
-
 # THE WALK, ONE UOP AT A TIME. cstyle.py:221-262.
 
 def ku_param_base(+arg: KUArg) -> String:
@@ -1203,7 +1156,7 @@ def uops_to_dtypes.one(+k: KU, +acc: List<&2, DtN>) -> List<&2, DtN>:
 def ku_inline(+op: O.Op, +k: KU, +kus: List<&2, List<&2, KU>>) -> Bool:
   KU{_, _, _, numel, _, _, _, _} = k
   Bool.and(Bool.or(Bool.not(is_cast(op)), U32.is_eq(numel, 1)),
-    Bool.or(Bool.or(Bool.and(is_cast(op), ku_is_const_at(kus, KU.src0(k))), Bool.or(Bool.or(is_index(op), is_shrink(op)), Bool.or(is_native(op), is_refparam(op)))), Bool.or(Bool.and(is_load(op), Bool.and(ku_src_is_reg(kus, k), U32.is_eq(cc_at(k), 1))), Bool.or(ku_inline2b2a(op, k), Bool.and(Bool.or(is_stack(((op))), Bool.or(Bool.and(R.is_alu(((op))), Bool.not(is_where(((op))))), Bool.or(is_cast(((op))), is_bitcast(((op)))))), U32.is_eq(cc_at((k)), 1))))))
+    Bool.or(Bool.or(Bool.and(is_cast(op), ku_is_const_at(kus, KU.src0(k))), Bool.or(Bool.or(is_index(op), is_shrink(op)), Bool.or(is_native(op), is_refparam(op)))), Bool.or(Bool.and(is_load(op), Bool.and(H.when_some(&2, &2, KU, Bool, ku_at(kus, KU.src0(k)), s => is_reg(KU.addr(s)), False{}), U32.is_eq(cc_at(k), 1))), Bool.or(ku_inline2b2a(op, k), Bool.and(Bool.or(is_stack(((op))), Bool.or(Bool.and(R.is_alu(((op))), Bool.not(is_where(((op))))), Bool.or(is_cast(((op))), is_bitcast(((op)))))), U32.is_eq(cc_at((k)), 1))))))
 
 # of a non-finite CONST (cstyle.py:559) and `special` is `any(Ops.SPECIAL)`
 def barrier.of(+dev: U32) -> String:
@@ -1216,9 +1169,9 @@ def barrier.of(+dev: U32) -> String:
     case _: ""
 
 # `float4` -- cstyle.py:136, :276, :329, :369, :429, :538. THE BASE IS `None`,
-def render_dtype(+dev: U32, +d: S.Dt, sz: U32, +a: S.Addr, mutable: Bool, override_ptr: Bool, img: Bool) -> String:
+def render_dtype(+dev: U32, +d: S.Dt, +sz: U32, +a: S.Addr, mutable: Bool, override_ptr: Bool, img: Bool) -> String:
   Bool.pick(String, img, Bool.pick(String, (mutable), "write_only image2d_t", "read_only image2d_t"),
-    rd_prefix.of(dev, a, smem_prefix_for_cast(dev)) ++ rd_body(dev, d, sz) ++ Bool.pick(String, Bool.or(Bool.or(is_local(((a))), is_global(((a)))), (override_ptr)), "*", ""))
+    rd_prefix.of(dev, a, smem_prefix_for_cast(dev)) ++ H.if_lazy(&2, String, (U32.is_gt(sz, 1)), w0 => H.if_lazy(&2, String, (True{}), w0 => under_code(dev, dt_name(d)), w0 => rd_base_name(dev, d)) ++ U32.show(sz), w0 => H.if_lazy(&2, String, (False{}), w0 => under_code(dev, dt_name(d)), w0 => rd_base_name(dev, d))) ++ Bool.pick(String, Bool.or(Bool.or(is_local(((a))), is_global(((a)))), (override_ptr)), "*", ""))
 
 # `render_dtype(dt, mutable=True)` -- cstyle.py:203, marked `# LEGACY`. It is
 def render_dtype_legacy(+dev: U32, +d: S.Dt) -> String:
@@ -1266,9 +1219,6 @@ def ku_const_cast_int_at(+s: String, +dt: S.Dt, +dev: U32, k: KU, +i: H.I64) -> 
   match dt:
     case d: ku_ccw.at(Bool.pick(Nat, O.eq_dt(d, S.int64()), 0n, Bool.pick(Nat, O.eq_dt(d, S.uint64()), 1n, Bool.pick(Nat, O.eq_dt(d, S.uint32()), 2n, Bool.pick(Nat, O.eq_dt(d, S.boolean()), 3n, Bool.pick(Nat, O.eq_dt(d, S.uint8()), 4n, Bool.pick(Nat, O.eq_dt(d, S.uint16()), 5n, Bool.pick(Nat, O.eq_dt(d, S.int8()), 6n, Bool.pick(Nat, O.eq_dt(d, S.int16()), 7n, 8n)))))))), s, d, dev, i)
 
-def ku_const_cast_int(+dt: S.Dt, +dev: U32, k: KU, +i: H.I64) -> String:
-  ku_const_cast_int_at(H.i64_dec(i), dt, dev, k, i)
-
 # A NON-FINITE FLOAT IS NOT `repr(v) + "f"`. `cstyle.py:26` spells the const as
 def f32_nonfinite(+f: F32) -> Bool: U32.is_eq(U32.and(F32.bits(f), 2139095040), 2139095040)
 def f32_is_nan(+f: F32) -> Bool:
@@ -1296,27 +1246,18 @@ def ku_const_cast_flt.go(m: Maybe<&1, F32>, dev: U32, +k: KU, +r: Rows) -> List<
     case Some{f}: [ku_const_cast_f32(KU.dtype(k), dev, k, f)]
     case None{}: ku_cast_generic(dev, k, r)
 
-def ku_const_cast2.go(m: Maybe<&1, H.I64>, dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
-  match m:
-    case Some{i}: [ku_const_cast_int(KU.dtype(k), dev, k, i)]
-    case None{}: ku_const_cast_flt.go(ku_const_float_at(kus, KU.src0(k)), dev, k, r)
-
 def ku_const_cast(+dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
-  H.if_lazy(&2, List<&2, String>, (ku_is_const_at(kus, KU.src0(k))), w0 => ku_const_cast2.go(ku_const_int_at(kus, KU.src0(k)), dev, k, kus, r), w0 => ku_cast_generic(dev, k, r))
+  H.if_lazy(&2, List<&2, String>, (ku_is_const_at(kus, KU.src0(k))), w0 => H.when_some(&1, &2, H.I64, List<&2, String>, (ku_const_int_at(kus, KU.src0(k))), w0 =>
+                                                                               +i = w0
+                                                                               [ku_const_cast_int_at(H.i64_dec(i), (KU.dtype(k)), dev, k, i)], ku_const_cast_flt.go(H.when_some(&2, &1, KU, Maybe<&1, F32>, ku_at(kus, (KU.src0(k))), k => KUArg.const_float(KU.arg(k)), None{}), dev, k, r)), w0 => ku_cast_generic(dev, k, r))
 
-def ku_render_index.aluconst.go(m: Maybe<&2, KU>, dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>,                                  +r: Rows) -> List<&2, String>:
-  match m:
-    case Some{b}:
-      H.if_lazy(&2, List<&2, String>, (U32.is_gt(KU.numel(b), gep_arr_threshold.of(dev))), w0 => List.concat(&2, String, [rtp(r, KU.src0(k)), ["["], [U32.show((H.when_some(&1, &2, H.I64, U32, ku_const_int_at((kus), (ku_src0_at(kus, KU.src1(k)))), H.lo32, 0)))], ["]"]]), w0 => List.concat(&2, String, [rtp(r, KU.src0(k)), ["."], [ku_swizzle((H.when_some(&1, &2, H.I64, U32, ku_const_int_at((kus), (ku_src0_at(kus, KU.src1(k)))), H.lo32, 0)))]]))
-    case None{}: [""]
-
-def ku_render_index.aluarm.go(m: Maybe<&2, KU>, dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
-  match m:
-    case Some{b}: H.if_lazy(&2, List<&2, String>, (Bool.and(ku_is_cast_at(kus, (KU.src1(k))), ku_is_const_at(kus, ku_src0_at(kus, (KU.src1(k)))))), w0 => ku_render_index.aluconst.go(ku_at(kus, KU.src0(k)), dev, k, kus, r), w0 => List.concat(&2, String, [["("], rtp(r, KU.src0(k)), [")["], rtp(r, KU.src1(k)), [")"]]))
-    case None{}: [""]
 def ku_render_index.by(b: Bool, dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
   match b:
-    case True{}: ku_render_index.aluarm.go(ku_at(kus, KU.src0(k)), dev, k, kus, r)
+    case True{}: H.when_some(&2, &2, KU, List<&2, String>, (ku_at(kus, KU.src0(k))), w2 =>
+                     +b = w2
+                     H.if_lazy(&2, List<&2, String>, (Bool.and(H.when_some(&2, &2, KU, Bool, ku_at(kus, (KU.src1(k))), k => is_cast(KU.op(k)), False{}), ku_is_const_at(kus, H.when_some(&2, &2, KU, U32, ku_at(kus, (KU.src1(k))), KU.src0, 0)))), w0 => H.when_some(&2, &2, KU, List<&2, String>, (ku_at(kus, KU.src0(k))), w1 =>
+                     +b = w1
+                     H.if_lazy(&2, List<&2, String>, (U32.is_gt(KU.numel(b), gep_arr_threshold.of(dev))), w0 => List.concat(&2, String, [rtp(r, KU.src0(k)), ["["], [U32.show(H.when_some(&1, &2, H.I64, U32, ku_const_int_at((kus), (H.when_some(&2, &2, KU, U32, ku_at(kus, (KU.src1(k))), KU.src0, 0))), H.lo32, 0))], ["]"]]), w0 => List.concat(&2, String, [rtp(r, KU.src0(k)), ["."], [ku_swizzle(H.when_some(&1, &2, H.I64, U32, ku_const_int_at((kus), (H.when_some(&2, &2, KU, U32, ku_at(kus, (KU.src1(k))), KU.src0, 0))), H.lo32, 0))]])), [""]), w0 => List.concat(&2, String, [["("], rtp(r, KU.src0(k)), [")["], rtp(r, KU.src1(k)), [")"]])), [""])
     case False{}: ku_render_index.global(dev, k, kus, r)
 
 def ku_render_index(+dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
@@ -1362,18 +1303,6 @@ def ku_text_bitcast(+dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -
 # `f"({ctx.render_access(bidx)})"` (cstyle.py:57) AND
 def ku_ptr(dev: U32, +ai: U32, +b: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> String:
   H.when_some(&2, &2, KU, String, (ku_at(kus, KU.src0(b))), s => Bool.pick(String, Bool.or(U32.is_gt(KU.numel(b), 1), Bool.not(O.eq_dt(KU.dtype(b), KU.dtype(s)))), "((" ++ render_dtype(dev, KU.dtype(b), KU.numel(b), KU.addr(b), True{}, True{}, False{}) ++ ")(" ++ rt(r, ai) ++ "))", rt(r, ai)), "")
-def ku_access(dev: U32, +ai: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> String:
-  H.when_some(&2, &2, KU, String, (ku_at(kus, KU.src0(k))), b => "*" ++ ku_ptr((dev), (ai), b, (kus), (r)), "*")
-def ku_text_load.by(b: Bool, dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
-  match b:
-    case True{}: List.concat(&2, String, [["("], rtp(r, KU.src2(k)), ["?"],
-      [ku_access(dev, KU.src0(k), k, kus, r)], [":"], rtp(r, KU.src1(k)), [")"]])
-    case False{}: List.concat(&2, String, [["("], [ku_access(dev, KU.src0(k), k, kus, r)], [")"]])
-
-def ku_text_load(+dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
-  ku_text_load.by(U32.is_eq(KU.nsrc(k), 3), dev, k, kus, r)
-def ku_text_store(dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
-  List.concat(&2, String, [[ku_access(dev, KU.src0(k), k, kus, r)], [" = "], rtp(r, KU.src1(k)), [";"]])
 def ku_stack_srcs.go(+ss: List<&2, U32>, +kus: List<&2, List<&2, KU>>, +r: Rows,
                     acc: List<&2, String>) -> List<&2, String>:
   match ss:
@@ -1429,35 +1358,33 @@ def ku_text_const(+k: KU) -> List<&2, String>:
   KU{_, _, _, _, _, arg, _, _} = k
   [ku_const_repr.of(arg)]
 
-def ku_text.go(op: O.Op, dev: U32, i: U32, k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
-  match op:
-    case O.OpsCONST{}: ku_text_const(k)
-    case O.OpsRANGE{}: [ku_text_range(dev, i, k, kus, r)]
-    case O.OpsEND{}: ["}"]
-    case O.OpsENDIF{}: ["}"]
-    case O.OpsIF{}: ["if (" ++ rt((r), KU.src0((k))) ++ ") {"]
-    case O.OpsBACKEDGE{}: [ku_text_backedge(dev, k, kus, r)]
-    case O.OpsCAST{}: ku_const_cast((dev), (k), (kus), (r))
-    case O.OpsBITCAST{}: ku_text_bitcast(dev, k, kus, r)
-    case O.OpsREFPARAM{}: [ku_text_refparam(dev, k, r)]
-    case O.OpsBARRIER{}: [barrier.of(dev)]
-    case O.OpsINDEX{}: ku_render_index(dev, k, kus, r)
-    case O.OpsSHRINK{}: ku_render_index(dev, k, kus, r)
-    case O.OpsLOAD{}: ku_text_load(dev, k, kus, r)
-    case O.OpsSTORE{}: ku_text_store(dev, k, kus, r)
-    case O.OpsBUFFER{}: [ku_text_buffer(dev, i, k, r)]
-    case O.OpsWMMA{}: [ku_text_wmma(dev, k, r)]
-    case O.OpsSTACK{}: [ku_text_stack(dev, k, kus, r)]
-    case op2: ku_text_alu(dev, op2, k, kus, r)
-
 # OTHERWISE -- cstyle.py:17-19.
 def ku_text_special(+dev: U32, +k: KU, +r: Rows) -> String:
   KU{_, _, _, _, _, arg, _, _} = k
   code_for_workitem.g(dev, KUArg.special_axis(arg), KUArg.special_n(arg)) ++ "; /* " ++ rt(r, KU.src0(k)) ++ " */"
 
-def ku_text(dev: U32, i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
+def ku_text(+dev: U32, i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +r: Rows) -> List<&2, String>:
   KU{op, _, _, _, _, _, _, _} = k
-  ku_text.go(op, dev, i, k, kus, r)
+  
+    match op:
+      case O.OpsCONST{}: ku_text_const(k)
+      case O.OpsRANGE{}: [ku_text_range(dev, i, k, kus, r)]
+      case O.OpsEND{}: ["}"]
+      case O.OpsENDIF{}: ["}"]
+      case O.OpsIF{}: ["if (" ++ rt((r), KU.src0((k))) ++ ") {"]
+      case O.OpsBACKEDGE{}: ["  if (!(" ++ rt(r, KU.src0(k)) ++ ")) {\n break;\n}\n}"]
+      case O.OpsCAST{}: ku_const_cast((dev), (k), (kus), (r))
+      case O.OpsBITCAST{}: ku_text_bitcast(dev, k, kus, r)
+      case O.OpsREFPARAM{}: [ku_text_refparam(dev, k, r)]
+      case O.OpsBARRIER{}: [barrier.of(dev)]
+      case O.OpsINDEX{}: ku_render_index(dev, k, kus, r)
+      case O.OpsSHRINK{}: ku_render_index(dev, k, kus, r)
+      case O.OpsLOAD{}: H.if_lazy(&2, List<&2, String>, (U32.is_eq(KU.nsrc(k), 3)), w0 => List.concat(&2, String, [["("], rtp(r, KU.src2(k)), ["?"], [H.when_some(&2, &2, KU, String, (ku_at(kus, KU.src0(k))), b => "*" ++ ku_ptr((dev), (KU.src0(k)), b, (kus), (r)), "*")], [":"], rtp(r, KU.src1(k)), [")"]]), w0 => List.concat(&2, String, [["("], [H.when_some(&2, &2, KU, String, (ku_at(kus, KU.src0(k))), b => "*" ++ ku_ptr((dev), (KU.src0(k)), b, (kus), (r)), "*")], [")"]]))
+      case O.OpsSTORE{}: List.concat(&2, String, [[H.when_some(&2, &2, KU, String, (ku_at(kus, KU.src0(k))), b => "*" ++ ku_ptr((dev), (KU.src0(k)), b, (kus), (r)), "*")], [" = "], rtp(r, KU.src1(k)), [";"]])
+      case O.OpsBUFFER{}: [ku_text_buffer(dev, i, k, r)]
+      case O.OpsWMMA{}: ["__" ++ ku_wmma_name(k) ++ "(" ++ rt(r, KU.src0(k)) ++ ", " ++ rt(r, KU.src1(k)) ++ ", " ++ rt(r, KU.src2(k)) ++ ")"]
+      case O.OpsSTACK{}: [ku_text_stack(dev, k, kus, r)]
+      case op2: ku_text_alu(dev, op2, k, kus, r)
 
 # THE WRITABLE PARAMS -- cstyle.py:214-215:
 def _render.param(dev: U32, +k: KU, +kus: List<&2, List<&2, KU>>, st: St) -> St:
@@ -1511,24 +1438,22 @@ def _render.named(+dev: U32, +i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +st:
   +st1 = st_put(st, nm)
   +l = ku_text(dev, i, k, kus, St.r(st1))
   _render.emit(dev, i, k, kus, st1, l, nm, ix, True{})
-def _render.one.go(op: O.Op, dev: U32, i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +st: St) -> St:
-  match op:
-    case O.OpsNOOP{}: st_put(st, "")
-    case O.OpsCONST{}: st_put(st, ku_const_repr.of(KU.arg(k)))
-    case O.OpsNATIVE{}: st_put(st, "")
-    case O.OpsSINK{}: st_put(st_name(st, KUArg.sink_name(KU.arg(k))), "")
-    case O.OpsSTACK{}: Bool.pick(St, U32.is_eq(KU.nsrc(k), 0), st_put(st, ""),
-      _render.named(dev, i, k, kus, st))
-    case O.OpsAFTER{}: st_put(st, rt(St.r(st), KU.src0(k)))
-    case O.OpsPARAM{}: _render.param(dev, k, kus, st)
-    case O.OpsRANGE{}: _render.range(dev, i, k, kus, st)
-    case O.OpsSPECIAL{}: _render.special(dev, i, k, kus, st)
-    case op2: _render.named(dev, i, k, kus, st)
-
 # THE PARAM -- cstyle.py:231-235. THE NAME IS
-def _render.one(dev: U32, i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, st: St) -> St:
+def _render.one(dev: U32, i: U32, +k: KU, +kus: List<&2, List<&2, KU>>, +st: St) -> St:
   KU{op, _, _, _, _, _, _, _} = k
-  _render.one.go(op, dev, i, k, kus, st)
+  
+    match op:
+      case O.OpsNOOP{}: st_put(st, "")
+      case O.OpsCONST{}: st_put(st, ku_const_repr.of(KU.arg(k)))
+      case O.OpsNATIVE{}: st_put(st, "")
+      case O.OpsSINK{}: st_put(st_name(st, KUArg.sink_name(KU.arg(k))), "")
+      case O.OpsSTACK{}: Bool.pick(St, U32.is_eq(KU.nsrc(k), 0), st_put(st, ""),
+        _render.named(dev, i, k, kus, st))
+      case O.OpsAFTER{}: st_put(st, rt(St.r(st), KU.src0(k)))
+      case O.OpsPARAM{}: _render.param(dev, k, kus, st)
+      case O.OpsRANGE{}: _render.range(dev, i, k, kus, st)
+      case O.OpsSPECIAL{}: _render.special(dev, i, k, kus, st)
+      case op2: _render.named(dev, i, k, kus, st)
 
 def _render.go(+walk: List<&2, KU>, +all: List<&2, List<&2, KU>>, +dev: U32, +i: U32, +st: St) -> St:
   match walk:

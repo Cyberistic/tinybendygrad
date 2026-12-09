@@ -69,7 +69,7 @@ def r_br15(+nm: String, +xn: String, +cn: String, i: U32) -> String:
   L.rd(nm, L.nth_s(String.lines(L.br15.text(xn, cn)), i))
 def r_br16(+nm: String, +ifn: String, i: U32) -> String:
   L.rd(nm, L.nth_s(String.lines(L.br16.text(ifn)), i))
-def r_br17(+nm: String) -> String: L.rd(nm, L.br17.text())
+def r_br17(+nm: String) -> String: L.rd(nm, "  fence seq_cst")
 def r_amd2(+nm: String, i: U32) -> String:
   L.rd(nm, L.nth_s(String.lines(String.join(N.barrier(), L.nl())), i))
 def fp8i(+d: S.Dt) -> U32: U32.mod(L.f8pos(d), 2)

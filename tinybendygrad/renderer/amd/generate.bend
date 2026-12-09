@@ -261,13 +261,10 @@ def op_find_nm.take(acc: Maybe<&2, String>, hit: Maybe<&2, String>) -> Maybe<&2,
     case Some{+g}: Some{g}
     case None{}: hit
 
-def op_find_nm.kv(+o: OP, +op: String) -> Maybe<&2, String>:
-  Bool.pick(Maybe<&2, String>, String.eq(U32.show(OP.op(o)), op), Some{OP.nm(o)}, None{})
-
 def op_find_nm.go(os_: List<&2, OP>, +op: String, acc: Maybe<&2, String>) -> Maybe<&2, String>:
   match os_:
     case Nil{}: acc
-    case o <> r: op_find_nm.go(r, op, op_find_nm.take(acc, op_find_nm.kv(o, op)))
+    case +o <> r: op_find_nm.go(r, op, op_find_nm.take(acc, Bool.pick(Maybe<&2, String>, String.eq(U32.show(OP.op(o)), op), Some{OP.nm(o)}, None{})))
 
 # `f"{op_enum}.{enums[op_enum.removesuffix('Op')][op]}"` -- the PREFIX is the
 
@@ -329,12 +326,9 @@ def fld_le.k2(same: Bool, ka: U32, kb: U32, la: U32, lb: U32) -> Bool:
     case True{}: U32.is_le(la, lb)
     case False{}: U32.is_lt(ka, kb)
 
-def fld_le.c(la: U32, +ka: U32, lb: U32, +kb: U32) -> Bool:
-  fld_le.k2(U32.is_eq(ka, kb), ka, kb, la, lb)
-
-def fld_le.b(b: Fld, la: U32, ka: U32) -> Bool:
+def fld_le.b(b: Fld, la: U32, +ka: U32) -> Bool:
   match b:
-    case Fld{+nm, +hi, +lo}: fld_le.c(la, ka, lo, order_idx(order(), nm))
+    case Fld{+nm, +hi, +lo}: fld_le.k2(U32.is_eq(ka, (order_idx(order(), nm))), ka, (order_idx(order(), nm)), la, lo)
 
 def fld_le.a(a: Fld, b: Fld) -> Bool:
   match a:
@@ -371,15 +365,12 @@ def arg3(+kind: U32, base_fmt: String) -> String:
 
 # called it, so the `BitField(12, {lo})` arm of generate.py:315 was DEAD in the
 
-def field_def.hi(kind: U32, +hi: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(kind, K2_OFF13()), 12, hi)
-
 # `field_def`, generate.py:295-318.  ARMS 1 AND 2 COME FIRST because they are
 
 def ctor_text(+kind: U32, +hi: U32, +lo: U32, +base_fmt: String) -> String:
   Bool.pick(String, String.is_empty(arg3(kind, base_fmt)),
-    ctor(kind) ++ "(" ++ U32.show(field_def.hi(kind, hi)) ++ ", " ++ U32.show(lo) ++ ")",
-    ctor(kind) ++ "(" ++ U32.show(field_def.hi(kind, hi)) ++ ", " ++ U32.show(lo) ++ ", " ++
+    ctor(kind) ++ "(" ++ U32.show(Bool.pick(U32, U32.is_eq(kind, K2_OFF13()), 12, hi)) ++ ", " ++ U32.show(lo) ++ ")",
+    ctor(kind) ++ "(" ++ U32.show(Bool.pick(U32, U32.is_eq(kind, K2_OFF13()), 12, hi)) ++ ", " ++ U32.show(lo) ++ ", " ++
       arg3(kind, base_fmt) ++ ")")
 
 # has 12-bit for all)" -- generate.py:315, upstream's comment ON THIS FIELD.
@@ -409,16 +400,9 @@ def Fd2.e(x: Fd2) -> String:
   match x:
     case Fd2{+fmt, k, +e, onm, is_pair}: e
 
-def hex_digits() -> List<&2, String>:
-  ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
-
 def hex2(+h: U32) -> String:
-  String.concat([str_at(hex_digits(), U32.to_nat(U32.div(h, 16))),
-                 str_at(hex_digits(), U32.to_nat(U32.mod(h, 16)))])
-
-def field_def.emb(hi: U32, lo: U32, +fixed_bits: String, opcode: U32, width: U32) -> String:
-  "FixedBitField(" ++ U32.show(hi) ++ ", " ++ U32.show(lo) ++ ", 0b" ++ fixed_bits ++
-  ubin_pad.go(U32.to_nat((U32.sub(width, slen(fixed_bits)))), (ubin(opcode)), "") ++ ")"
+  String.concat([str_at(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"], U32.to_nat(U32.div(h, 16))),
+                 str_at(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"], U32.to_nat(U32.mod(h, 16)))])
 
 def Fd2.fmt(x: Fd2) -> String:
   match x:
@@ -483,9 +467,6 @@ def ec_op_of.of(m: Maybe<&2, U32>, miss: U32) -> U32:
     case None{}: miss
     case Some{+g}: g
 
-def op_find.kv(+o: OP, +nm: String) -> Maybe<&2, U32>:
-  Bool.pick(Maybe<&2, U32>, String.eq(OP.nm(o), nm), Some{OP.op(o)}, None{})
-
 def op_find.take(acc: Maybe<&2, U32>, hit: Maybe<&2, U32>) -> Maybe<&2, U32>:
   match acc:
     case Some{+g}: Some{g}
@@ -494,11 +475,10 @@ def op_find.take(acc: Maybe<&2, U32>, hit: Maybe<&2, U32>) -> Maybe<&2, U32>:
 def op_find.go(os_: List<&2, OP>, +nm: String, acc: Maybe<&2, U32>) -> Maybe<&2, U32>:
   match os_:
     case Nil{}: acc
-    case o <> r: op_find.go(r, nm, op_find.take(acc, op_find.kv(o, nm)))
+    case +o <> r: op_find.go(r, nm, op_find.take(acc, Bool.pick(Maybe<&2, U32>, String.eq(OP.nm(o), nm), Some{OP.op(o)}, None{})))
 
-def field_def.fix_pair(+g: Fd2, +hi: U32, +lo: U32, encs: List<&2, EC>, enums: List<&2, EO>) -> String:
-  field_def.emb(hi, lo, EC.bits(ec_get(Fd2.e(g), encs)), ec_op_of.of(op_find.go((ops_of((Fd2.e(g)), (enums))), ((Fd2.onm(g))), None{}), 0),
-    U32.sub(U32.add(hi, 1), lo))
+def field_def.fix_pair(+g: Fd2, +hi: U32, +lo: U32, +encs: List<&2, EC>, enums: List<&2, EO>) -> String:
+  "FixedBitField(" ++ U32.show(hi) ++ ", " ++ U32.show(lo) ++ ", 0b" ++ (EC.bits(ec_get(Fd2.e(g), encs))) ++ ubin_pad.go(U32.to_nat(U32.sub((U32.sub(U32.add(hi, 1), lo)), slen(EC.bits(ec_get(Fd2.e(g), encs))))), (ubin(ec_op_of.of(op_find.go((ops_of((Fd2.e(g)), (enums))), (Fd2.onm(g)), None{}), 0))), "") ++ ")"
 
 
 def vgpr_hit(+nm: String, ws: List<&2, String>) -> Bool:
@@ -762,9 +742,6 @@ def write_operands.rows.go(tys: List<&2, TY>, +vs: List<&2, VF>, +acc: List<&2, 
 
 def ctl(code: U32) -> Char: Char.from_u32(code)
 
-def repr_body.quote(+s: String) -> String:
-  Bool.pick(String, Bool.and(String.contains(s, "'"), Bool.not(String.contains(s, "\""))), "\"", "'")
-
 def repr_body.go(cs: List<&2, Char>, +acc: List<&2, String>) -> List<&2, String>:
   match cs:
     case Nil{}: acc
@@ -805,7 +782,7 @@ def pcode_enums.go(es: List<&2, PE>, +acc: List<&2, String>) -> List<&2, String>
 def pcode_lines.go(es: List<&2, PE>, +acc: List<&2, String>) -> List<&2, String>:
   match es:
     case Nil{}: acc
-    case +e <> +t: pcode_lines.go(t, List.append(&2, String, acc, ["  " ++ PE.en(e) ++ "." ++ PE.mn(e) ++ ": " ++ repr_body.quote((PE.code(e))) ++ String.concat(repr_body.go(String.to_list((PE.code(e))), Nil{})) ++ repr_body.quote((PE.code(e))) ++ ","]))
+    case +e <> +t: pcode_lines.go(t, List.append(&2, String, acc, ["  " ++ PE.en(e) ++ "." ++ PE.mn(e) ++ ": " ++ Bool.pick(String, Bool.and(String.contains((PE.code(e)), "'"), Bool.not(String.contains((PE.code(e)), "\""))), "\"", "'") ++ String.concat(repr_body.go(String.to_list((PE.code(e))), Nil{})) ++ Bool.pick(String, Bool.and(String.contains((PE.code(e)), "'"), Bool.not(String.contains((PE.code(e)), "\""))), "\"", "'") ++ ","]))
 
 # `write_ins`, generate.py:289-462: the CLASS TREE and the helpers.
 
@@ -814,13 +791,10 @@ def u32_in(+x: U32, xs: List<&2, U32>) -> Bool:
     case Nil{}: False{}
     case +h <> +t: Bool.or(U32.is_eq(h, x), u32_in(x, t))
 
-def dedup_u32.step(+x: U32, last: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(x, last), acc, List.append(&2, U32, acc, [x]))
-
-def dedup_u32.go(xs: List<&2, U32>, last: U32, acc: List<&2, U32>) -> List<&2, U32>:
+def dedup_u32.go(xs: List<&2, U32>, last: U32, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
     case Nil{}: acc
-    case +x <> +t: dedup_u32.go(t, x, dedup_u32.step(x, last, acc))
+    case +x <> +t: dedup_u32.go(t, x, Bool.pick(List<&2, U32>, U32.is_eq(x, last), acc, List.append(&2, U32, acc, [x])))
 
 def dedup_u32(xs: List<&2, U32>) -> List<&2, U32>:
   match xs:
@@ -889,9 +863,6 @@ def op_sfx.go(ss: List<&2, SS>, +fmt: String, +op: U32, +acc: String) -> String:
     case Nil{}: acc
     case +s <> +t: op_sfx.go(t, fmt, op, Bool.pick(String, u32_in(op, sg_ops_of(SS.gs(s), fmt)),
       SS.sfx(s), acc))
-
-def op_to_suffix(ss: List<&2, SS>, +fmt: String, op: U32) -> String:
-  op_sfx.go(ss, fmt, op, "")
 
 # `types.get((name, fmt), {})` then `.get("vdst", (None,None,None))[2] == "OPR_SREG"`.
 
@@ -1286,8 +1257,8 @@ def helper_cls(+op: U32, +fmt: String, sgs: List<&2, SG>, +ss: List<&2, SS>, +sd
   Bool.pick(String, Bool.and(String.eq(fmt, "VOP1"), u32_in(op, sdst)), fmt ++ "_SDST",
     Bool.pick(String, Bool.and(String.eq(fmt, "VOP3"), Bool.or(u32_in(op, sdst), U32.is_lt(op, 256))),
       fmt ++ "_SDST",
-      Bool.pick(String, String.eq(op_to_suffix(ss, fmt, op), ""), fmt,
-        fmt ++ op_to_suffix(ss, fmt, op))))
+      Bool.pick(String, String.eq(op_sfx.go(ss, fmt, op, ""), ""), fmt,
+        fmt ++ op_sfx.go(ss, fmt, op, ""))))
 
 def helper_line(+op: U32, +nm: String, +fmt: String, +sgs: List<&2, SG>, ss: List<&2, SS>,
                 tys: List<&2, TY>, eos: List<&2, EO>, +acc: List<&2, String>) -> List<&2, String>:

@@ -237,8 +237,6 @@ def cr.next(c: Cur, n: U32, rest: List<&2, U32>) -> Cur:
 def nobad() -> U32: 4294967295
 
 # b"GGUF" read little-endian: 0x47 'G', 0x47 'G', 0x55 'U', 0x46 'F'.
-def magic() -> U32: 1179993927
-
 def blk.bad(t: U32, +prev: U32) -> U32:
   Bool.pick(U32, U32.is_eq(prev, nobad()), t, prev)
 
@@ -373,18 +371,13 @@ def sc.read(+c: Cur, f: Fmt) -> VOut:
     case FArr{}:
       VOut{c, GVArr{Nil{}}, 9}
 
-def arr.put(ok: Bool, v: GVal, acc: List<&2, GVal>) -> List<&2, GVal>:
-  match ok:
-    case True{}: v <> acc
-    case False{}: acc
-
-def arr.items(k: Nat, +g: Fmt, c: Cur, acc: List<&2, GVal>, bad: U32) -> VOut:
+def arr.items(k: Nat, +g: Fmt, c: Cur, +acc: List<&2, GVal>, bad: U32) -> VOut:
   match k:
     case 0n: VOut{c, GVArr{List.reverse(&2, GVal, acc)}, bad}
     case 1n+p:
       +o = sc.read(c, g)
       arr.items(p, g, VOut.cur(o),
-        arr.put(U32.is_eq(VOut.bad(o), nobad()), VOut.v(o), acc),
+        H.if_lazy(&2, List<&2, GVal>, (U32.is_eq(VOut.bad(o), nobad())), w0 => (VOut.v(o)) <> acc, w0 => acc),
         blk.bad(VOut.bad(o), bad))
 
 def rd.arrgo(f: Maybe<&1, Fmt>, ityp: U32, k: Nat, c: Cur) -> VOut:
@@ -445,15 +438,12 @@ def blk.quant(t: U32) -> Maybe<&1, Blk>:
     case 2: Some{Blk{32, 18}}
     case _: None{}
 
-def blk.mof(q: Maybe<&1, Blk>) -> Maybe<&1, Blk>:
-  match q:
-    case Some{+b}: Some{b}
-    case None{}: None{}
-
 def blk.of(m: Maybe<&1, U32>, t: U32) -> Maybe<&1, Blk>:
   match m:
     case Some{sz}: Some{Blk{1, sz}}
-    case None{}: blk.mof(blk.quant(t))
+    case None{}: H.when_some(&1, &1, Blk, Maybe<&1, Blk>, (blk.quant(t)), w0 =>
+                     +b = w0
+                     Some{b}, None{})
 
 # the `kv` table (:211-214), one pair per step
 
@@ -512,13 +502,10 @@ def kv.align.gv(v: GVal, acc: U32) -> U32:
     case GVInt{x}: x
     case _: acc
 
-def kv.align.one(k: String, v: GVal, +acc: U32) -> U32:
-  Bool.pick(U32, String.eq(k, "general.alignment"), kv.align.gv(v, acc), acc)
-
-def kv.align.go(xs: List<&2, KV>, acc: U32) -> U32:
+def kv.align.go(xs: List<&2, KV>, +acc: U32) -> U32:
   match xs:
     case Nil{}: acc
-    case KV{k, v} <> t: kv.align.go(t, kv.align.one(k, v, acc))
+    case KV{k, v} <> t: kv.align.go(t, Bool.pick(U32, String.eq(k, "general.alignment"), kv.align.gv(v, acc), acc))
 
 def kv.align(kvs: List<&2, KV>) -> U32:
   kv.align.go(kvs, 32)
@@ -536,9 +523,6 @@ def ti.sz1(b: Maybe<&1, Blk>, +e: TIE, ds: U32) -> Maybe<&1, TI>:
               H.i64_add(H.i64_of_i32(ds), TIE.off(e)),
               U32.mul(U32.div(ti.prod(TIE.shape(e)), Blk.el(k)), Blk.by(k))}}
 
-def ti.sz0(+e: TIE, ds: U32) -> Maybe<&1, TI>:
-  ti.sz1(blk.of(blk.native(TIE.typ(e)), TIE.typ(e)), e, ds)
-
 def ti.put(m: Maybe<&1, TI>, acc: List<&2, TI>) -> List<&2, TI>:
   match m:
     case None{}: acc
@@ -547,7 +531,7 @@ def ti.put(m: Maybe<&1, TI>, acc: List<&2, TI>) -> List<&2, TI>:
 def ti.sz(es: List<&2, TIE>, +ds: U32, acc: List<&2, TI>) -> List<&2, TI>:
   match es:
     case Nil{}: List.reverse(&2, TI, acc)
-    case e <> t: ti.sz(t, ds, ti.put(ti.sz0(e, ds), acc))
+    case +e <> t: ti.sz(t, ds, ti.put(ti.sz1(blk.of(blk.native(TIE.typ(e)), TIE.typ(e)), e, ds), acc))
 
 
 def gguf.fail(c: Cur, bad: Bad) -> Parsed:
@@ -597,11 +581,8 @@ def gguf.mv(+c: Cur) -> MV:
   +v = by.t4(Cur.bs(c1))
   MV{Wd.v(m), Wd.v(v), cr.next(c1, 4, Wd.rs(v))}
 
-def gguf.mvg(+m: MV) -> Parsed:
-  gguf.hdr(U32.is_eq(MV.mg(m), magic()), MV.ver(m), MV.cur(m))
-
-def gguf.parse(c: Cur) -> Parsed:
-  gguf.mvg(gguf.mv(c))
+def gguf.parse(+c: Cur) -> Parsed:
+  gguf.hdr(U32.is_eq(MV.mg(gguf.mv(c)), 1179993927), MV.ver(gguf.mv(c)), MV.cur(gguf.mv(c)))
 
 def gguf.bytes(bs: List<&2, U32>) -> Parsed:
   gguf.parse(Cur{bs, 0})

@@ -563,8 +563,6 @@ def onnx_ops() -> List<&2, String>:
     "TensorScatter", "ThresholdedRelu", "Tile", "TopK", "Transpose", "Trilu", "Unsqueeze",
     "Upsample", "Where", "Xor"])
 
-def onnx_ops_n() -> U32: U32.from_nat(List.length(&2, String, onnx_ops()))
-
 def onx_op_in.go(xs: List<&2, String>, +nm: String, acc: Bool) -> Bool:
   match xs:
     case Nil{}: acc
@@ -645,8 +643,6 @@ def onnx_ops_ver() -> List<&2, Ver>:
    Ver{"Softmax", DomOnnx{}, 1, "softmax_1"},
    Ver{"Softmax", DomOnnx{}, 13, "softmax_13"}]
 
-def onnx_ops_ver_n() -> U32: U32.from_nat(List.length(&2, Ver, onnx_ops_ver()))
-
 def onx_op_is_versioned.go(vs: List<&2, Ver>, +nm: String, acc: Bool) -> Bool:
   match vs:
     case Nil{}: acc
@@ -677,18 +673,14 @@ def onx_dom_same(a: Dom, b: Dom) -> Bool:
     case DomTinygrad{} DomTinygrad{}: True{}
     case _ _: False{}
 
-def onx_elig(+v: Ver, +dom: Dom, +nm: String, +ver: U32) -> Bool:
-  Bool.and(String.eq(Ver.n(v), nm),
-    Bool.and(onx_dom_same(Ver.d(v), dom), U32.is_le(Ver.v(v), ver)))
-
 def onx_sel_max.go(vs: List<&2, Ver>, +nm: String, +dom: Dom, +ver: U32, +hit: Bool, +bv: U32, +bi: String) -> Sel:
   match vs:
     case Nil{}: Sel{hit, bv, bi}
     case +v <> t:
       onx_sel_max.go(t, nm, dom, ver,
-        Bool.or(hit, onx_elig(v, dom, nm, ver)),
-        Bool.pick(U32, onx_elig(v, dom, nm, ver), U32.max(bv, Ver.v(v)), bv),
-        Bool.pick(String, onx_elig(v, dom, nm, ver),
+        Bool.or(hit, Bool.and(String.eq(Ver.n(v), nm), Bool.and(onx_dom_same(Ver.d(v), dom), U32.is_le(Ver.v(v), ver)))),
+        Bool.pick(U32, Bool.and(String.eq(Ver.n(v), nm), Bool.and(onx_dom_same(Ver.d(v), dom), U32.is_le(Ver.v(v), ver))), U32.max(bv, Ver.v(v)), bv),
+        Bool.pick(String, Bool.and(String.eq(Ver.n(v), nm), Bool.and(onx_dom_same(Ver.d(v), dom), U32.is_le(Ver.v(v), ver))),
           Bool.pick(String, U32.is_gt(Ver.v(v), bv), Ver.i(v), bi), bi))
 
 def onx_sel(+nm: String, +dom: Dom, +ver: U32) -> Maybe<&1, String>:
@@ -773,13 +765,9 @@ def onx_zip.go(a: List<&2, H.I64>, +b: Tl, +acc: List<&2, H.I64>) -> List<&2, H.
       onx_zip.go(t, Tl.of(Tl.tl(b)),
         List.append(&2, H.I64, List.append(&2, H.I64, acc, [x]), [Tl.hd(b)]))
 
-def onx_half.n(+n: U32, +xs: List<&2, H.I64>) -> Hal:
-  Hal{List.take(&2, H.I64, xs, U32.to_nat(n)),
-    List.take(&2, H.I64, List.drop(&2, H.I64, xs, U32.to_nat(n)), U32.to_nat(n))}
-
 # onnx.py:401 -- "(padding_top, padding_left, ..., padding_bottom, padding_right,
 def onx_p2t(+pads: List<&2, H.I64>) -> List<&2, H.I64>:
-  onx_zip.go(List.reverse(&2, H.I64, Hal.a((Bool.pick(Hal, U32.is_zero((U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2))), Hal{Nil{}, pads}, onx_half.n((U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2)), pads))))), Tl.of(List.reverse(&2, H.I64, Hal.b((Bool.pick(Hal, U32.is_zero((U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2))), Hal{Nil{}, pads}, onx_half.n((U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2)), pads)))))), Nil{})
+  onx_zip.go(List.reverse(&2, H.I64, Hal.a((Bool.pick(Hal, U32.is_zero((U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2))), Hal{Nil{}, pads}, Hal{List.take(&2, H.I64, pads, U32.to_nat(U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2))), List.take(&2, H.I64, List.drop(&2, H.I64, pads, U32.to_nat(U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2))), U32.to_nat(U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2)))})))), Tl.of(List.reverse(&2, H.I64, Hal.b((Bool.pick(Hal, U32.is_zero((U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2))), Hal{Nil{}, pads}, Hal{List.take(&2, H.I64, pads, U32.to_nat(U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2))), List.take(&2, H.I64, List.drop(&2, H.I64, pads, U32.to_nat(U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2))), U32.to_nat(U32.div(U32.from_nat(List.length(&2, H.I64, pads)), 2)))}))))), Nil{})
 
 # onnx.py:410 -- "(padding_height, padding_width) -> (padding_top, padding_left,
 
@@ -849,8 +837,8 @@ def onx_sel_str(nm: String, +dom: Dom, +ver: U32) -> String: Maybe.default(&1, S
 
 def onx_ops_rows() -> IO(Unit):
   do IO<Unit>:
-    _ : Unit <- onx_row("onnx_ops_n", U32.is_eq(onnx_ops_n(), 171))
-    _ : Unit <- onx_row("onnx_ops_ver_n", U32.is_eq(onnx_ops_ver_n(), 7))
+    _ : Unit <- onx_row("onnx_ops_n", U32.is_eq(U32.from_nat(List.length(&2, String, onnx_ops())), 171))
+    _ : Unit <- onx_row("onnx_ops_ver_n", U32.is_eq(U32.from_nat(List.length(&2, Ver, onnx_ops_ver())), 7))
     _ : Unit <- IO.print(String.concat(["onnx_ops_tbl=", onx_join(onnx_ops())]))
     _ : Unit <- IO.print(String.concat(["onnx_ver_tbl=", String.join(onx_ver_tbl.go(onnx_ops_ver(), Nil{}), "|")]))
     _ : Unit <- IO.print(String.concat(["onnx_ap_tbl=", onx_join([Ap.nm(ApNotset{}), Ap.nm(ApSameUpper{}), Ap.nm(ApSameLower{}), Ap.nm(ApValid{})])]))

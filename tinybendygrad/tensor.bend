@@ -82,9 +82,6 @@ def Tensor.grad_of(+t: Tensor) -> U32:
   match t:
     case Tensor{ar, uop, is_param, grad}: grad
 
-def Tensor.grad_set(+t: Tensor, g: U32) -> Tensor:
-  Tensor{Tensor.ar(t), Tensor.u(t), Tensor.flag(t), g}
-
 # `_apply_uop`'s tail -- tensor.py:500-113. `ret = Tensor.__new__(Tensor); ret.uop,
 
 def tn_alu(+t: Tensor, +op: O.Op, srcs: List<&2, U32>) -> Tensor:
@@ -151,15 +148,10 @@ def tn_bitwise_not.xor(lit: H.I64, +t: Tensor) -> Tensor:
   +c = O.UOp.new(Tensor.ar(t), O.OpsCONST{}, Nil{}, O.APy{O.CInt{lit}}, O.TNone{})
   tn_alu.of(O.Found.ar(c), Tensor.u(t), O.OpsXOR{}, [O.Found.i(c)])
 
-def tn_bitwise_not.arith.of(unsigned: Bool, umax: Maybe<&2, U32>, +t: Tensor) -> Maybe<&2, Tensor>:
-  match unsigned:
-    case True{}: H.when_some(&2, &2, U32, Maybe<&2, Tensor>, (umax), v => Some{tn_bitwise_not.xor(H.i64_of_hi_lo(0, v), (t))}, None{})
-    case False{}: Some{tn_bitwise_not.xor(H.i64_of_i32(4294967295), t)}
-
 def tn_bitwise_not.go(dt: Maybe<&2, S.Dt>, +t: Tensor) -> Maybe<&2, Tensor>:
   match dt:
     case None{}: Some{tn_bitwise_not.xor(H.i64_of_i32(4294967295), t)}
-    case Some{+x}: H.if_lazy(&2, Maybe<&2, Tensor>, (S.Dt.is_bool(x)), w0 => Some{tn_logical_not(t)}, w0 => tn_bitwise_not.arith.of((S.Dt.is_unsigned(x)), (S.Dt.max(x)), t))
+    case Some{+x}: H.if_lazy(&2, Maybe<&2, Tensor>, (S.Dt.is_bool(x)), w0 => Some{tn_logical_not(t)}, w0 => H.if_lazy(&2, Maybe<&2, Tensor>, (S.Dt.is_unsigned(x)), w0 => H.when_some(&2, &2, U32, Maybe<&2, Tensor>, (S.Dt.max(x)), v => Some{tn_bitwise_not.xor(H.i64_of_hi_lo(0, v), (t))}, None{}), w0 => Some{tn_bitwise_not.xor(H.i64_of_i32(4294967295), t)}))
 
 def tn_bitwise_not(+t: Tensor) -> Maybe<&2, Tensor>:
   tn_bitwise_not.go(tn_dtype(t), t)
@@ -416,8 +408,6 @@ def tn_isnan(+t: Tensor) -> Tensor:
   tn_cmpne(t, t)
 
 # `isfinite` -- elementwise.py:623. `(self.isinf() | self.isnan()).logical_not()`.
-def tn_isfinite.ct(+c: O.Found) -> Tensor:
-  tn_new(O.Found.ar(c), O.Found.i(c))
 # `self.eq(inf)` -- `eq` IS `_binop(Ops.CMPEQ, x, False)` (`mixin/elementwise.py:335-336` AT
 def tn_isfinite.armul(+eq: Tensor) -> Tensor:
   +tc = O.UOp.new(Tensor.ar(eq), O.OpsCONST{}, Nil{}, O.APy{O.CBool{True{}}}, O.TNone{})
@@ -445,8 +435,8 @@ def tn_isfinite.promote(+t: Tensor) -> Tensor:
 
 def tn_isfinite.isinf_part(+t: Tensor) -> Tensor:
   +p = tn_isfinite.promote(t)
-  +ep = tn_isfinite.armul(tn_binop(p, tn_isfinite.ct(O.UOp.new(Tensor.ar(p), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.mul(1.0e30, 1.0e30)}}, O.TNone{})), O.OpsCMPEQ{}))
-  +en = tn_isfinite.armul(tn_binop(p, tn_isfinite.ct(O.UOp.new(Tensor.ar(ep), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.neg(F32.mul(1.0e30, 1.0e30))}}, O.TNone{})), O.OpsCMPEQ{}))
+  +ep = tn_isfinite.armul(tn_binop(p, tn_new(O.Found.ar(O.UOp.new(Tensor.ar(p), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.mul(1.0e30, 1.0e30)}}, O.TNone{})), O.Found.i(O.UOp.new(Tensor.ar(p), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.mul(1.0e30, 1.0e30)}}, O.TNone{}))), O.OpsCMPEQ{}))
+  +en = tn_isfinite.armul(tn_binop(p, tn_new(O.Found.ar(O.UOp.new(Tensor.ar(ep), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.neg(F32.mul(1.0e30, 1.0e30))}}, O.TNone{})), O.Found.i(O.UOp.new(Tensor.ar(ep), O.OpsCONST{}, Nil{}, O.APy{O.CFloat{F32.neg(F32.mul(1.0e30, 1.0e30))}}, O.TNone{}))), O.OpsCMPEQ{}))
   tn_alu.of(Tensor.ar(en), Tensor.u(ep), O.OpsADD{}, [Tensor.u(en)])
 def tn_isfinite(+t: Tensor) -> Tensor:
   +inf_part = tn_isfinite.isinf_part(t)
@@ -475,13 +465,10 @@ def dt_name.of(dt: S.Dt) -> String:
 def dt_name(dt: S.Dt) -> String:
   dt_name.of(dt)
 
-def sint_text.of(s: O.Sint) -> String:
+def sint_text(s: O.Sint) -> String:
   match s:
     case O.SI{i}: H.i64_text(i)
     case _: "0"
-
-def sint_text(s: O.Sint) -> String:
-  sint_text.of(s)
 
 def tn_repr.devname(+dev: Maybe<&2, S.Dev>) -> String:
   match dev:
@@ -672,13 +659,10 @@ def tn_rop.reduce.of(r: Maybe<&2, List<&2, U32>>, +ar: O.Arena, +self: U32, op: 
     case Some{rn}: tn_rop.red2(ar, self, op, axis, rn)
     case None{}: O.Found{ar, self}
 
-def tn_rop.reduce(+ar: O.Arena, +self: U32, op: O.Op, +axis: List<&2, U32>) -> O.Found:
-  tn_rop.reduce.of(H.when_some(&2, &2, List<&2, O.Sint>, Maybe<&2, List<&2, U32>>, (tn_dims(tn_new(ar, self))), k => Some{tn_rop.ne1(axis, Nil{}, k)}, None{}), ar, self, op, axis)
-
-def tn_rop.of(saxis: List<&2, U32>, n: Nat, +ar: O.Arena, +self: U32, op: O.Op) -> O.Found:
+def tn_rop.of(+saxis: List<&2, U32>, n: Nat, +ar: O.Arena, +self: U32, op: O.Op) -> O.Found:
   match n:
     case 0n: O.Found{ar, self}
-    case _: tn_rop.reduce(ar, self, op, saxis)
+    case _: tn_rop.reduce.of(H.when_some(&2, &2, List<&2, O.Sint>, Maybe<&2, List<&2, U32>>, (tn_dims(tn_new(ar, self))), k => Some{tn_rop.ne1(saxis, Nil{}, k)}, None{}), ar, self, op, saxis)
 
 def tn_rop(+ar: O.Arena, +self: U32, op: O.Op, +axis: List<&2, U32>) -> O.Found:
   tn_rop.of(tn_rop.sorted.go(axis, Nil{}), List.length(&2, U32, axis), ar, self, op)
@@ -696,13 +680,10 @@ def tn_need_grad.put.of(keep: Bool, +u: U32, acc: List<&2, U32>) -> List<&2, U32
     case True{}: List.append(&2, U32, acc, [u])
     case _: acc
 
-def tn_need_grad.put(+all_uops: List<&2, U32>, +ar: O.Arena, +u: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  tn_need_grad.put.of(H.if_lazy(&2, Bool, (Tensors.holds.go(u, all_uops)), w0 => H.when_some(&2, &2, S.Dt, Bool, ((tn_dtype(tn_new(ar, u)))), dt => S.Dt.is_float(dt), False{}), w0 => False{}), u, acc)
-
 def tn_need_grad.go(+all_uops: List<&2, U32>, +ar: O.Arena, +ts: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
   match ts:
     case Nil{}: acc
-    case u <> t: tn_need_grad.go(all_uops, ar, t, tn_need_grad.put(all_uops, ar, u, acc))
+    case u <> t: tn_need_grad.go(all_uops, ar, t, tn_need_grad.put.of(H.if_lazy(&2, Bool, (Tensors.holds.go(u, all_uops)), w0 => H.when_some(&2, &2, S.Dt, Bool, (tn_dtype(tn_new(ar, u))), dt => S.Dt.is_float(dt), False{}), w0 => False{}), u, acc))
 
 # THE ZIP -- tensor.py:490-494. `zip(tensors_need_grad, self.gradient(*tensors_need_grad,
 def tn_bwd_gs.go(+g: G.Grads, ts: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
@@ -714,8 +695,8 @@ def tn_bwd_pair.go(+ar: O.Arena, ts: List<&2, U32>, gs: List<&2, U32>, acc: List
   match ts gs:
     case Nil{} _: acc
     case Nil{} _ <> _: acc
-    case _ <> _ Nil{}: acc
-    case u <> t g <> r: List.append(&2, Tensor, [Tensor.grad_set((tn_new(ar, u)), (g))], (tn_bwd_pair.go(ar, t, r, acc)))
+    case +_ <> _ Nil{}: acc
+    case u <> t g <> r: List.append(&2, Tensor, [Tensor{Tensor.ar(tn_new(ar, u)), Tensor.u(tn_new(ar, u)), Tensor.flag(tn_new(ar, u)), g}], (tn_bwd_pair.go(ar, t, r, acc)))
 
 type Bwd is Data:
   Bwd{ar: O.Arena, gs: List<&2, U32>, ts: List<&2, Tensor>}

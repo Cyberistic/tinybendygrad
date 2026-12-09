@@ -11,13 +11,10 @@ def has_str(m: Maybe<&2, String>) -> Bool:
     case _: False{}
 
 # (helpers.bend:105 symbol=nc_in). `_written_uops` (jit.py:64) and `held_bufs` (jit.py:161) are
-def j_add(+x: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  H.if_lazy(&2, List<&2, U32>, (List.contains(U32, U32.is_eq, acc, x)), u => (acc), u => List.append(&2, U32, (acc), [(x)]))
-
-def j_adds(xs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
+def j_adds(xs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match xs:
     case Nil{}: acc
-    case +h <> t: j_adds(t, j_add(h, acc))
+    case +h <> t: j_adds(t, H.if_lazy(&2, List<&2, U32>, (List.contains(U32, U32.is_eq, acc, h)), u => (acc), u => List.append(&2, U32, (acc), [(h)])))
 
 def j_at.go(xs: List<&2, U32>, n: Nat) -> List<&2, U32>:
   match xs n:

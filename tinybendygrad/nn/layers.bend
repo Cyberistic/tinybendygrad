@@ -143,14 +143,10 @@ def nn_dot.guard(+ax: List<&2, U32>, +bw: List<&2, U32>) -> Bool:
       xl => Maybe.map(&2, U32, Bool, wl => U32.is_eq(xl, wl),
         List.get(&2, U32, bw, Nat.sub(dw, Nat.min(dw, 2n))))))
 
-def nn_dot.go(+x: T.Tensor, +w: T.Tensor, +ax: List<&2, U32>, +bw: List<&2, U32>) -> Maybe<&2, T.Tensor>:
-  Bool.pick(Maybe<&2, T.Tensor>, Bool.and(U32.is_gt(nn_len32(ax), 0), Bool.and(U32.is_gt(nn_len32(bw), 0), nn_dot.guard(ax, bw))),
-    H.when_some(&2, &2, S.Dt, Maybe<&2, T.Tensor>, (nn_dot.dts(T.tn_dtype(x), T.tn_dtype(w))), d => nn_dot.pair((x), (w), (ax), (bw), d), None{}), None{})
-
 def nn_dot(+x: T.Tensor, +w: T.Tensor) -> Maybe<&2, T.Tensor>:
   Maybe.bind(&2, List<&2, U32>, T.Tensor, nn_shape(x),
-    ax => Maybe.bind(&2, List<&2, U32>, T.Tensor, nn_shape(w),
-      bw => nn_dot.go(x, w, ax, bw)))
+    +ax => Maybe.bind(&2, List<&2, U32>, T.Tensor, nn_shape(w),
+      +bw => Bool.pick(Maybe<&2, T.Tensor>, Bool.and(U32.is_gt(nn_len32(ax), 0), Bool.and(U32.is_gt(nn_len32(bw), 0), nn_dot.guard(ax, bw))), H.when_some(&2, &2, S.Dt, Maybe<&2, T.Tensor>, (nn_dot.dts(T.tn_dtype(x), T.tn_dtype(w))), d => nn_dot.pair((x), (w), (ax), (bw), d), None{}), None{})))
 
 # `nn.Linear.__call__` -- tinygrad/nn/__init__.py:180,
 # `x.add(bias) if bias is not None else x` -- op.py:1269. The `tn_add` node's

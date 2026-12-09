@@ -117,9 +117,6 @@ def CIFAR_URL() -> String:
   "https://data.brainchip.com/dataset-mirror/cifar10/cifar-10-binary.tar.gz"
 
 def CIFAR_ROW() -> U32: 3073
-def CIFAR_LABEL_OFF() -> U32: 0
-def CIFAR_IMAGE_BYTES() -> U32: 3072
-
 def CF_IMG() -> Shape: Shape{True{}, [3, 32, 32]}
 
 def cifar_batch(i: U32) -> String:
@@ -129,8 +126,6 @@ def cifar_batches() -> List<&2, String>:
   [cifar_batch(1), cifar_batch(2), cifar_batch(3), cifar_batch(4), cifar_batch(5)]
 
 # :13 -- the sixth member, which `Tensor.cat` does NOT see.
-def cifar_test() -> String: "cifar-10-batches-bin/test_batch.bin"
-
 def CIFAR_NBATCH() -> U32: U32.from_nat(List.length(&2, String, cifar_batches()))
 
 def cifar_train_bytes() -> U32:

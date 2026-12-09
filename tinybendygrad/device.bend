@@ -320,11 +320,8 @@ def bnew.stamp(b: Bn, ix: U32) -> Bn:
     case Bn{self_ix, dev, size, dt, off, base, has_base, addr, sp}:
       Bn{ix, dev, size, dt, off, base, has_base, addr, sp}
 
-def bnew.of(+ar: Bar) -> BFound:
-  BFound{ar, U32.sub(U32.from_nat(List.length(&2, Bn, Bar.nodes(ar))), 1)}
-
-def bnew(+ar: Bar, b: Bn) -> BFound:
-  bnew.of(Bar{List.append(&2, Bn, Bar.nodes(ar), [bnew.stamp(b, U32.from_nat(List.length(&2, Bn, Bar.nodes(ar))))])})
+def bnew(+ar: Bar, +b: Bn) -> BFound:
+  BFound{(Bar{List.append(&2, Bn, Bar.nodes(ar), [bnew.stamp(b, U32.from_nat(List.length(&2, Bn, Bar.nodes(ar))))])}), U32.sub(U32.from_nat(List.length(&2, Bn, Bar.nodes(Bar{List.append(&2, Bn, Bar.nodes(ar), [bnew.stamp(b, U32.from_nat(List.length(&2, Bn, Bar.nodes(ar))))])}))), 1)}
 
 def root(dev: U32, size: U32, dt: S.Dt, sp: Bspec) -> Bn:
   Bn{0, dev, size, dt, 0, 0, False{}, 0, sp}
@@ -334,11 +331,8 @@ def bview.go(+ar: Bar, dev: U32, boff: U32, base: U32, size: U32, dt: S.Dt,
              off: U32) -> BFound:
   bnew(ar, Bn{0, dev, size, dt, U32.add(boff, off), base, True{}, 0, spec()})
 
-def bview.s(+ar: Bar, +b: Bn, size: U32, dt: S.Dt, off: U32) -> BFound:
-  bview.go(ar, Bn.dev(b), Bn.off(b), base_of.go(b), size, dt, off)
-
-def bview(+ar: Bar, i: U32, size: U32, dt: S.Dt, off: U32) -> BFound:
-  bview.s(ar, bar_at(ar, i), size, dt, off)
+def bview(+ar: Bar, +i: U32, size: U32, dt: S.Dt, off: U32) -> BFound:
+  bview.go(ar, Bn.dev(bar_at(ar, i)), Bn.off(bar_at(ar, i)), base_of.go(bar_at(ar, i)), size, dt, off)
 
 def dev_name(d: U32) -> String:
   match d:
@@ -359,13 +353,10 @@ type Cap is Data:
   Cap{cap: U32, size: U32, ext: Bool}
 
 # device.py:189, `GlobalCounters.mem_used += self.nbytes` and the per-device
-def go_add2(+b: Bn, dev: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(Bn.dev(b), dev), nbytes.go(b), 0)
-
 def mem_used(+ar: Bar, ixs: List<&2, U32>, +dev: U32, acc: U32) -> U32:
   match ixs:
     case Nil{}: acc
-    case k <> t: mem_used(ar, t, dev, U32.add(acc, go_add2(bar_at(ar, k), dev)))
+    case +k <> t: mem_used(ar, t, dev, U32.add(acc, Bool.pick(U32, U32.is_eq(Bn.dev(bar_at(ar, k)), dev), nbytes.go(bar_at(ar, k)), 0)))
 
 # ALLOCATORS. `Allocator` (device.py:259) is the cache, and the cache has ONE
 
@@ -481,16 +472,13 @@ def dev_id(ix: String) -> U32:
 def COLON_C() -> Char: Char.from_u32(58)
 def UNDER_C() -> Char: Char.from_u32(95)
 
-def tn.put(+h: Char, +acc: List<&2, Char>) -> List<&2, Char>:
-  List.append(&2, Char, acc, [Bool.pick(Char, Char.is_eq(h, COLON_C()), UNDER_C(), h)])
-
 def tn.go(n: Nat, cs: List<&2, Char>, acc: List<&2, Char>) -> List<&2, Char>:
   match n:
     case 0n: acc
     case 1n+m:
       match cs:
         case Nil{}: acc
-        case h <> t: tn.go(m, t, tn.put(h, acc))
+        case +h <> t: tn.go(m, t, List.append(&2, Char, acc, [Bool.pick(Char, Char.is_eq(h, COLON_C()), UNDER_C(), h)]))
 
 def tn(+s: String) -> String:
   String.to_lower(String.from_list(tn.go(List.length(&2, Char, String.to_list(s)), String.to_list(s), Nil{})))

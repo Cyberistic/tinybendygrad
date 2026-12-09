@@ -56,8 +56,6 @@ type Wk is Data:
   Wk{names: List<&2, String>, body: List<&2, String>, bufs: List<&2, W.Buf>,
      c: List<&2, U32>, nm: String, depth: Nat}
 
-def Wk.zero() -> Wk: Wk{Nil{}, Nil{}, Nil{}, List.replicate(U32, 6n, 0), "test", 1n}
-
 def Wk.names(w: Wk) -> List<&2, String>:
   match w:
     case Wk{names, body, bufs, c, nm, depth}: names
@@ -187,16 +185,7 @@ def pfx(ix: U32) -> String:
     case 1: "val"
     case _: "alu"
 
-def c_at(+c: List<&2, U32>, +ix: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, c, U32.to_nat(ix)), 0)
-
-def c_bump(+c: List<&2, U32>, +ix: U32) -> List<&2, U32>:
-  List.set(&2, U32, c, U32.to_nat(ix), U32.add(c_at(c, ix), 1))
-
 # and a number is burned only by a declaration. cstyle.py:261 increments `c[prefix]` inside
-def c_maybe(+c: List<&2, U32>, +ix: U32, +inl: Bool) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, inl, c, c_bump(c, ix))
-
 def shape_strs(+ds: List<&2, U32>, acc: List<&2, String>) -> List<&2, String>:
   match ds:
     case Nil{}: acc
@@ -213,75 +202,62 @@ def wk.close(+acc: Wk) -> Wk:
   Wk{List.append(&2, String, Wk.names(acc), [""]),
     List.append(&2, String, Wk.body(acc), [emit(d, "}")]), Wk.bufs(acc), Wk.c(acc), Wk.nm(acc), d}
 
-def wk.add(+nm: String, +lines: List<&2, String>, +bufs: List<&2, W.Buf>, +c: List<&2, U32>, +acc: Wk) -> Wk:
-  Wk{List.append(&2, String, Wk.names(acc), [nm]),
-    List.append(&2, String, Wk.body(acc), lines), bufs, c, Wk.nm(acc), Wk.depth(acc)}
-
 def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
   match op:
-    case O.OpsCONST{}: wk.add("", Nil{}, Wk.bufs(acc), Wk.c(acc), acc)
-    case O.OpsNOOP{}: wk.add("", Nil{}, Wk.bufs(acc), Wk.c(acc), acc)
-    case O.OpsNATIVE{}: wk.add("", Nil{}, Wk.bufs(acc), Wk.c(acc), acc)
+    case O.OpsCONST{}: Wk{List.append(&2, String, Wk.names(acc), [("")]), List.append(&2, String, Wk.body(acc), (Nil{})), (Wk.bufs(acc)), (Wk.c(acc)), Wk.nm(acc), Wk.depth(acc)}
+    case O.OpsNOOP{}: Wk{List.append(&2, String, Wk.names(acc), [("")]), List.append(&2, String, Wk.body(acc), (Nil{})), (Wk.bufs(acc)), (Wk.c(acc)), Wk.nm(acc), Wk.depth(acc)}
+    case O.OpsNATIVE{}: Wk{List.append(&2, String, Wk.names(acc), [("")]), List.append(&2, String, Wk.body(acc), (Nil{})), (Wk.bufs(acc)), (Wk.c(acc)), Wk.nm(acc), Wk.depth(acc)}
     case O.OpsSINK{}: Wk{List.append(&2, String, Wk.names(acc), [""]), Wk.body(acc),
       Wk.bufs(acc), Wk.c(acc), R.str(r), Wk.depth(acc)}
     case O.OpsPARAM{}:
       +nm = String.concat([Bool.pick(String, String.eq(R.str(r), "-"), String.concat(["data", U32.show(R.slot(r))]), R.str(r)),
         "_", String.join(shape_strs(R.shape(r), Nil{}), "_")])
-      wk.add(nm, Nil{}, List.append(&2, W.Buf, Wk.bufs(acc), [W.Buf{nm, R.dt(r), R.addr(r), R.numel(r)}]),
-        Wk.c(acc), acc)
+      Wk{List.append(&2, String, Wk.names(acc), [nm]), List.append(&2, String, Wk.body(acc), (Nil{})), (List.append(&2, W.Buf, Wk.bufs(acc), [W.Buf{nm, R.dt(r), R.addr(r), R.numel(r)}])), (Wk.c(acc)), Wk.nm(acc), Wk.depth(acc)}
     case O.OpsSPECIAL{}:
       +nm = R.str(r)
       +txt = String.concat([W.code_for_workitem(String.eq(String.take(nm, 1n), "g"), R.idx(r)),
         "; /* ", const_of(all, R.src0(r)), " */"])
-      wk.add(nm, List.append(&2, String, Nil{},
-        [emit(Wk.depth(acc), String.concat(["var ", nm, " = ", txt]))]), Wk.bufs(acc), Wk.c(acc), acc)
+      Wk{List.append(&2, String, Wk.names(acc), [nm]), List.append(&2, String, Wk.body(acc), (List.append(&2, String, Nil{},
+                [emit(Wk.depth(acc), String.concat(["var ", nm, " = ", txt]))]))), (Wk.bufs(acc)), (Wk.c(acc)), Wk.nm(acc), Wk.depth(acc)}
     case O.OpsINDEX{}:
-      wk.add(String.concat([tx(all, Wk.names(acc), R.src0(r)), "[",
-        tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0)), "]"]),
-        Nil{}, Wk.bufs(acc), Wk.c(acc), acc)
+      Wk{List.append(&2, String, Wk.names(acc), [(String.concat([tx(all, Wk.names(acc), R.src0(r)), "[",
+                tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0)), "]"]))]), List.append(&2, String, Wk.body(acc), (Nil{})), (Wk.bufs(acc)), (Wk.c(acc)), Wk.nm(acc), Wk.depth(acc)}
     case O.OpsCAST{}:
       +ix = pfx_ix(op)
-      +nm = String.concat([pfx(ix), U32.show(c_at(Wk.c(acc), ix))])
+      +nm = String.concat([pfx(ix), U32.show(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(ix)), 0))])
       +txt = tx(all, Wk.names(acc), R.src0(r))
       +inl = Bool.and(Bool.pick(Bool, Bool.pick(Bool, O.eq_op((R.op(R.at(all, R.src0(r)))), O.OpsCONST{}), True{}, False{}), True{}, False{}),
         Bool.pick(Bool, U32.is_eq(R.numel(r), 1), True{}, False{}))
       +keep = Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{})
       +take = Bool.or(inl, Bool.and(Bool.pick(Bool, inl, True{}, keep), Bool.not(inl)))
-      wk.add(Bool.pick(String, take, txt, nm),
-        Bool.pick(List<&2, String>, take, Nil{},
-          List.append(&2, String, Nil{},
-            [emit(Wk.depth(acc), String.concat(["var ", nm, " = ", txt, ";"]))])),
-        Wk.bufs(acc), c_maybe(Wk.c(acc), ix, inl), acc)
+      Wk{List.append(&2, String, Wk.names(acc), [(Bool.pick(String, take, txt, nm))]), List.append(&2, String, Wk.body(acc), (Bool.pick(List<&2, String>, take, Nil{},
+                  List.append(&2, String, Nil{},
+                    [emit(Wk.depth(acc), String.concat(["var ", nm, " = ", txt, ";"]))])))), (Wk.bufs(acc)), (Bool.pick(List<&2, U32>, inl, (Wk.c(acc)), List.set(&2, U32, (Wk.c(acc)), U32.to_nat(ix), U32.add(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(ix)), 0), 1)))), Wk.nm(acc), Wk.depth(acc)}
     case O.OpsLOAD{}:
       +ix = pfx_ix(op)
-      +nm = String.concat([pfx(ix), U32.show(c_at(Wk.c(acc), ix))])
+      +nm = String.concat([pfx(ix), U32.show(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(ix)), 0))])
       +txt = W.render_load(tx(all, Wk.names(acc), R.src0(r)), R.numel(r), R.dt(r), R.addr(r))
       +reg = Bool.pick(Bool, is_reg(R.addr(R.at(all, R.src0(r)))), True{}, False{})
       +inl = Bool.and(reg, Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{}))
-      wk.add(Bool.pick(String, inl, txt, nm),
-        Bool.pick(List<&2, String>, inl, Nil{},
-          List.append(&2, String, Nil{},
-            [emit(Wk.depth(acc), String.concat(["var ", nm, " = ", txt, ";"]))])),
-        Wk.bufs(acc), c_maybe(Wk.c(acc), ix, inl), acc)
+      Wk{List.append(&2, String, Wk.names(acc), [(Bool.pick(String, inl, txt, nm))]), List.append(&2, String, Wk.body(acc), (Bool.pick(List<&2, String>, inl, Nil{},
+                  List.append(&2, String, Nil{},
+                    [emit(Wk.depth(acc), String.concat(["var ", nm, " = ", txt, ";"]))])))), (Wk.bufs(acc)), (Bool.pick(List<&2, U32>, inl, (Wk.c(acc)), List.set(&2, U32, (Wk.c(acc)), U32.to_nat(ix), U32.add(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(ix)), 0), 1)))), Wk.nm(acc), Wk.depth(acc)}
     case O.OpsSTORE{}:
-      wk.add("", List.append(&2, String, Nil{}, [emit(Wk.depth(acc),
-        String.concat([tx(all, Wk.names(acc), R.src0(r)), " = ",
-          tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0)), ";"]))]),
-        Wk.bufs(acc), Wk.c(acc), acc)
-    case O.OpsAFTER{}: wk.add(tx(all, Wk.names(acc), R.src0(r)), Nil{},
-      Wk.bufs(acc), Wk.c(acc), acc)
+      Wk{List.append(&2, String, Wk.names(acc), [("")]), List.append(&2, String, Wk.body(acc), (List.append(&2, String, Nil{}, [emit(Wk.depth(acc),
+                String.concat([tx(all, Wk.names(acc), R.src0(r)), " = ",
+                  tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0)), ";"]))]))), (Wk.bufs(acc)), (Wk.c(acc)), Wk.nm(acc), Wk.depth(acc)}
+    case O.OpsAFTER{}: Wk{List.append(&2, String, Wk.names(acc), [(tx(all, Wk.names(acc), R.src0(r)))]), List.append(&2, String, Wk.body(acc), (Nil{})), (Wk.bufs(acc)), (Wk.c(acc)), Wk.nm(acc), Wk.depth(acc)}
     case O.OpsBUFFER{}:
       +bix = pfx_ix(op)
-      +bnm = String.concat([pfx(bix), U32.show(c_at(Wk.c(acc), bix))])
-      wk.add(bnm, List.append(&2, String, Nil{}, [emit(Wk.depth(acc),
-        W.sr_buffer(op, bnm, R.numel(r), R.dt(r), R.addr(r)))]),
-        Wk.bufs(acc), c_bump(Wk.c(acc), bix), acc)
+      +bnm = String.concat([pfx(bix), U32.show(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(bix)), 0))])
+      Wk{List.append(&2, String, Wk.names(acc), [bnm]), List.append(&2, String, Wk.body(acc), (List.append(&2, String, Nil{}, [emit(Wk.depth(acc),
+                W.sr_buffer(op, bnm, R.numel(r), R.dt(r), R.addr(r)))]))), (Wk.bufs(acc)), (List.set(&2, U32, (Wk.c(acc)), U32.to_nat(bix), U32.add(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(bix)), 0), 1))), Wk.nm(acc), Wk.depth(acc)}
     case O.OpsIF{}:
       # cstyle.py:20 -- `f"if ({ctx[x.src[0]]}) {{"`, at the CURRENT depth, then one deeper
       +fix = pfx_ix(op)
-      +fnm = String.concat([pfx(fix), U32.show(c_at(Wk.c(acc), fix))])
+      +fnm = String.concat([pfx(fix), U32.show(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(fix)), 0))])
       wk.open(fnm, emit(Wk.depth(acc), String.concat(["if (",
-        tx(all, Wk.names(acc), R.src0(r)), ") {"])), c_bump(Wk.c(acc), fix), acc)
+        tx(all, Wk.names(acc), R.src0(r)), ") {"])), List.set(&2, U32, (Wk.c(acc)), U32.to_nat(fix), U32.add(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(fix)), 0), 1)), acc)
     case O.OpsEND{}: wk.close(acc)
     case O.OpsENDIF{}: wk.close(acc)
     case O.OpsBACKEDGE{}: wk.close(acc)
@@ -292,34 +268,30 @@ def walk.one(+op: O.Op, +r: R, +all: List<&2, R>, +i: U32, +acc: Wk) -> Wk:
     case O.OpsBITCAST{}:
       # cstyle.py:269's `string_rewrite` CONSULTS SIX RULES FOR A BITCAST, and
       +bix = pfx_ix(op)
-      +bnm = String.concat([pfx(bix), U32.show(c_at(Wk.c(acc), bix))])
+      +bnm = String.concat([pfx(bix), U32.show(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(bix)), 0))])
       +s0 = R.at(all, R.src0(r))
       +btxt = bit_text(W.sr_pick_bitcast(R.dt(r), R.dt(s0)), op, R.dt(r), R.dt(s0),
         tx(all, Wk.names(acc), R.src0(r)))
       +binl = Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{})
-      wk.add(Bool.pick(String, binl, btxt, bnm),
-        Bool.pick(List<&2, String>, binl, Nil{},
-          List.append(&2, String, Nil{},
-            [emit(Wk.depth(acc), String.concat(["var ", bnm, " = ", btxt, ";"]))])),
-        Wk.bufs(acc), c_maybe(Wk.c(acc), bix, binl), acc)
+      Wk{List.append(&2, String, Wk.names(acc), [(Bool.pick(String, binl, btxt, bnm))]), List.append(&2, String, Wk.body(acc), (Bool.pick(List<&2, String>, binl, Nil{},
+                  List.append(&2, String, Nil{},
+                    [emit(Wk.depth(acc), String.concat(["var ", bnm, " = ", btxt, ";"]))])))), (Wk.bufs(acc)), (Bool.pick(List<&2, U32>, binl, (Wk.c(acc)), List.set(&2, U32, (Wk.c(acc)), U32.to_nat(bix), U32.add(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(bix)), 0), 1)))), Wk.nm(acc), Wk.depth(acc)}
     case op2:
       +ix = pfx_ix(op2)
-      +nm = String.concat([pfx(ix), U32.show(c_at(Wk.c(acc), ix))])
+      +nm = String.concat([pfx(ix), U32.show(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(ix)), 0))])
       +txt = W.code_for_op.of(op2, tx(all, Wk.names(acc), R.src0(r)),
         tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 1n), 0)),
         tx(all, Wk.names(acc), Maybe.default(&2, U32, List.get(&2, U32, R.srcs(r), 2n), 0)))
       # `{Ops.STACK, *(GroupOp.ALU - {Ops.WHERE}), Ops.CAST, Ops.BITCAST}` (cstyle.py:253), and
       +inl = Bool.and(Bool.pick(Bool, U32.is_eq(uses(all, i), 1), True{}, False{}),
         Bool.not(Bool.pick(Bool, O.eq_op((op2), O.OpsWHERE{}), True{}, False{})))
-      wk.add(Bool.pick(String, inl, txt, nm),
-        Bool.pick(List<&2, String>, inl, Nil{},
-          List.append(&2, String, Nil{},
-            [emit(Wk.depth(acc), String.concat(["var ", nm, " = ", txt, ";"]))])),
-        Wk.bufs(acc), c_maybe(Wk.c(acc), ix, inl), acc)
+      Wk{List.append(&2, String, Wk.names(acc), [(Bool.pick(String, inl, txt, nm))]), List.append(&2, String, Wk.body(acc), (Bool.pick(List<&2, String>, inl, Nil{},
+                  List.append(&2, String, Nil{},
+                    [emit(Wk.depth(acc), String.concat(["var ", nm, " = ", txt, ";"]))])))), (Wk.bufs(acc)), (Bool.pick(List<&2, U32>, inl, (Wk.c(acc)), List.set(&2, U32, (Wk.c(acc)), U32.to_nat(ix), U32.add(Maybe.default(&2, U32, List.get(&2, U32, (Wk.c(acc)), U32.to_nat(ix)), 0), 1)))), Wk.nm(acc), Wk.depth(acc)}
 
 def walk.go(+rs: List<&2, R>, +all: List<&2, R>, +i: U32, acc: Wk) -> Wk:
   match rs:
     case Nil{}: acc
     case h <> t: walk.go(t, all, U32.add(i, 1), walk.one(R.op(h), h, all, U32.add(i, 1), acc))
 
-def walk(+rs: List<&2, R>) -> Wk: walk.go(rs, rs, 0, Wk.zero())
+def walk(+rs: List<&2, R>) -> Wk: walk.go(rs, rs, 0, Wk{Nil{}, Nil{}, Nil{}, List.replicate(U32, 6n, 0), "test", 1n})

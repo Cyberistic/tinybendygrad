@@ -357,21 +357,15 @@ def glsl_sym4.of(+d: S.Dt, is_double: Bool) -> String:
     case True{}: "glsl_type_builtin_double"
     case False{}: glsl_sym4.of2(d, R.is_named(d, "f32"))
 
-def glsl_sym4(+d: S.Dt) -> String: glsl_sym4.of(d, R.is_named(d, "f64"))
-
-def glsl_sym_int(+d: S.Dt) -> String:
-  String.concat(["glsl_type_builtin_", Bool.pick(String, c.in_uints(d), "u", ""), "int",
-    Bool.pick(String, U32.is_eq(S.Dt.bits(d), 32), "", String.concat([U32.show(S.Dt.bits(d)), "_t"]))])
-
 def glsl_keyed.of(+d: S.Dt, is_int: Bool) -> Bool:
   match is_int:
     case True{}: True{}
     case False{}: R.is_named(d, "f64") || R.is_named(d, "f32") || R.is_named(d, "f16") || R.is_named(d, "bool")
 
-def glsl_sym.of(d: S.Dt, is_int: Bool) -> String:
+def glsl_sym.of(+d: S.Dt, is_int: Bool) -> String:
   match is_int:
-    case True{}: glsl_sym_int(d)
-    case False{}: glsl_sym4(d)
+    case True{}: String.concat(["glsl_type_builtin_", Bool.pick(String, c.in_uints(d), "u", ""), "int", Bool.pick(String, U32.is_eq(S.Dt.bits(d), 32), "", String.concat([U32.show(S.Dt.bits(d)), "_t"]))])
+    case False{}: glsl_sym4.of(d, R.is_named(d, "f64"))
 
 def glsl_sym.keyed(+d: S.Dt, keyed: Bool) -> String:
   match keyed:
@@ -413,8 +407,6 @@ def def_bit_size(bits: U32) -> U32: bits
 
 def load_nc(numel: U32) -> U32: numel
 # `nstore`'s `nc` is the CONSTANT `1` (nir.py:84) -- not a thunk over the value
-def store_nc() -> U32: 1
-
 # -- nir.py:246.
 def round_up(+x: U32, +y: U32) -> U32: U32.mul(U32.div(U32.add(x, U32.sub(y, 1)), y), y)
 

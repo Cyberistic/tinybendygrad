@@ -69,13 +69,10 @@ def ls_ce_sm.at(+ar: O.Arena, +t: T.Tensor, +cd: U32, +ls: F32) -> T.Tensor:
   +a = M.mo_bin(M.mo_const_t(t2, O.CFloat{F32.sub(1.0, ls)}), O.OpsMUL{}, t2)
   M.mo_bin(a, O.OpsADD{}, M.mo_const_t(a, O.CFloat{F32.div(ls, U32.to_f32(n))}))
 
-def ls_ce_sm(+ar: O.Arena, +t: T.Tensor, +cd: U32, +ls: F32) -> T.Tensor:
-  H.if_lazy(&2, T.Tensor, F32.is_gt(ls, 0.0), u => ls_ce_sm.at(ar, t, cd, ls), u => M.mo_arena(ar, t))
-
 def ls_cross_entropy(r: LsRed, +ar: O.Arena, +x: T.Tensor, +y: T.Tensor, +ls: F32, +dev: S.Dev) -> T.Tensor:
   +cd = Bool.pick(U32, Nat.is_eq(M.mo_ndim(F.folded(T.Tensor.ar(x)), T.Tensor.u(x)), 1n), 0, 1)
   +y1 = ls_ce_y(ar, x, y, cd, dev)
-  +y2 = ls_ce_sm(T.Tensor.ar(y1), y1, cd, ls)
+  +y2 = H.if_lazy(&2, T.Tensor, F32.is_gt(ls, 0.0), u => ls_ce_sm.at((T.Tensor.ar(y1)), y1, cd, ls), u => M.mo_arena((T.Tensor.ar(y1)), y1))
   +axl: List<&2, U32> = [cd]
   +lp = M.mo_log_softmax(M.mo_arena(T.Tensor.ar(y2), x), axl)
   M.mo_neg(ls_do_reduction(r, M.mo_sum(False{}, M.mo_mul(lp, y2), axl)))

@@ -153,26 +153,15 @@ def mxm_as_shape.go(k: Nat, +ar: O.Arena, +srcs: List<&2, U32>, +bad: Bool, acc:
   match k:
     case 0n: acc
     case 1n+p: mxm_as_shape.go(p, ar, srcs, Bool.or(bad, Bool.not(mxm_is_const(ar, mxm_nth_u(srcs, ix)))), List.append(&2, U32, acc, H.if_lazy(&2, List<&2, U32>, bad, w0 => Nil{}, w0 => [mxm_const_val.of(O.Node.arg(O.Arena.node(ar, mxm_nth_u(srcs, ix))))])), U32.add(ix, 1))
-def mxm_as_shape.of(+ar: O.Arena, +srcs: List<&2, U32>) -> List<&2, U32>:
-  mxm_as_shape.go(List.length(&2, U32, srcs), ar, srcs, False{}, Nil{}, 0)
-
 # (ops.py:108) answers the BARE node for a length-1 shape, and CPython's `as_shape` (ops.py:806)
-def mxm_as_shape.sel(isconst: Bool, +ar: O.Arena, i: U32) -> List<&2, U32>:
-  match isconst:
-    case True{}: [mxm_const_val.of(O.Node.arg(O.Arena.node(ar, i)))]
-    case _: mxm_as_shape.of(ar, O.Node.src(O.Arena.node(ar, i)))
-
 def mxm_as_shape(+ar: O.Arena, +i: U32) -> List<&2, U32>:
-  mxm_as_shape.sel(mxm_is_const(ar, i), ar, i)
+  H.if_lazy(&2, List<&2, U32>, (mxm_is_const(ar, i)), w0 => [mxm_const_val.of(O.Node.arg(O.Arena.node(ar, i)))], w0 => mxm_as_shape.go(List.length(&2, U32, (O.Node.src(O.Arena.node(ar, i)))), ar, (O.Node.src(O.Arena.node(ar, i))), False{}, Nil{}, 0))
 
 # THE TABLE IS IN `.agents/slop/tables/mixin-movement-510.md` -- SECTION D -- `marg` (ops.py:814-819) and `_shape`'s movement arms (ops.py:409-431).
 # IS A MOVEMENT OP WHOSE `marg` IS A SHAPE -- RESHAPE and EXPAND.
 # `marg` (`ops.py:772`) reads PERMUTE's order from `src[1].as_shape`; the `arg` tuple is
 def mxm_ys(+ar: O.Arena, i: U32) -> List<&2, U32>:
   mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0))
-
-def mxm_marg_pair(+ar: O.Arena, +i: U32) -> List<&2, List<&2, U32>>:
-  mx_zip2.go(mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)), mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(2)), 0)), Nil{})
 
 type MxMarg is Data:
   MDim{ds: List<&2, U32>, expand: Bool}
@@ -214,17 +203,14 @@ def MxMarg.ys(m: MxMarg) -> List<&2, U32>:
     case MOrder{ys}: ys
     case _: Nil{}
 
-def mxm_marg.sel3(pair: Bool, +ar: O.Arena, i: U32) -> MxMarg:
+def mxm_marg.sel3(pair: Bool, +ar: O.Arena, +i: U32) -> MxMarg:
   match pair:
-    case True{}: MPair{mxm_marg_pair(ar, i)}
+    case True{}: MPair{mx_zip2.go(mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)), mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(2)), 0)), Nil{})}
     case _: MDim{Nil{}, False{}}
 
-def mxm_marg.dim(+ar: O.Arena, +i: U32) -> MxMarg:
-  MDim{mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)), O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsEXPAND{})}
-
-def mxm_marg.sel2(dim: Bool, pair: Bool, +ar: O.Arena, i: U32) -> MxMarg:
+def mxm_marg.sel2(dim: Bool, pair: Bool, +ar: O.Arena, +i: U32) -> MxMarg:
   match dim:
-    case True{}: mxm_marg.dim(ar, i)
+    case True{}: MDim{mxm_as_shape(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, i)), U32.to_nat(1)), 0)), O.eq_op(O.Node.op(O.Arena.node(ar, i)), O.OpsEXPAND{})}
     case _: mxm_marg.sel3(pair, ar, i)
 
 def mxm_marg.sel(ord_: Bool, dim: Bool, pair: Bool, +ar: O.Arena, i: U32) -> MxMarg:
@@ -270,29 +256,11 @@ def mxm_dup(+ys: List<&2, U32>, +seen: List<&2, U32>, dup: Bool) -> Bool:
 def mxm_len_u32(xs: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, xs))
 
 # THE TABLE IS IN `.agents/slop/tables/mixin-movement-763.md` -- THE WHOLE OF `_shape` FOR A MOVEMENT OP (ops.py:409-431), as a DISPATCH on the
-def mxm_shape.sel4(exp: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
-  match exp:
-    case True{}: mx_cat(MxMarg.ds(m), ps)
-    case _: MxMarg.ds(m)
-
 # ops.py:416's validity check reused as the discriminator instead of as a guard. A
-def mxm_shape.ord.sel(perm: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
-  match perm:
-    case True{}: mxm_pick_all(ps, MxMarg.ys(m))
-    case _: ps
-
-def mxm_shape.ord(+m: MxMarg, +ps: List<&2, U32>) -> List<&2, U32>:
-  mxm_shape.ord.sel(Bool.and(mxm_perm_lt.go(MxMarg.ys(m), mxm_len_u32(ps), True{}), Bool.not(mxm_dup(MxMarg.ys(m), Nil{}, False{}))), m, ps)
-
-def mxm_shape.sel2(dim: Bool, pair: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
-  match dim:
-    case True{}: mxm_shape.sel4(MxMarg.is_expand(m), m, ps)
-    case _: H.if_lazy(&2, List<&2, U32>, pair, w0 => List.reverse(&2, U32, mxm_szs.go(MxMarg.ps(m), Nil{})), w0 => mxm_shape.sel4(MxMarg.is_expand(m), m, ps))
-
-def mxm_shape.sel(ord_: Bool, dim: Bool, pair: Bool, +m: MxMarg, ps: List<&2, U32>) -> List<&2, U32>:
+def mxm_shape.sel(ord_: Bool, dim: Bool, pair: Bool, +m: MxMarg, +ps: List<&2, U32>) -> List<&2, U32>:
   match ord_:
-    case True{}: mxm_shape.ord(m, ps)
-    case _: mxm_shape.sel2(dim, pair, m, ps)
+    case True{}: H.if_lazy(&2, List<&2, U32>, (Bool.and(mxm_perm_lt.go(MxMarg.ys(m), mxm_len_u32(ps), True{}), Bool.not(mxm_dup(MxMarg.ys(m), Nil{}, False{})))), w0 => mxm_pick_all(ps, MxMarg.ys(m)), w0 => ps)
+    case _: H.if_lazy(&2, List<&2, U32>, dim, w1 => H.if_lazy(&2, List<&2, U32>, (MxMarg.is_expand(m)), w0 => mx_cat(MxMarg.ds(m), ps), w0 => MxMarg.ds(m)), w1 => H.if_lazy(&2, List<&2, U32>, pair, w0 => List.reverse(&2, U32, mxm_szs.go(MxMarg.ps(m), Nil{})), w0 => H.if_lazy(&2, List<&2, U32>, (MxMarg.is_expand(m)), w0 => mx_cat(MxMarg.ds(m), ps), w0 => MxMarg.ds(m))))
 
 # SECTION E -- THE WHOLE OF `_pool`'s SHAPE, movement.py:602-616. The twelve
 # `noop ++ o_ ++ k_`. `o_` (movement.py:604) is the only comprehension the OUTPUT depends on;
@@ -327,11 +295,8 @@ def mxw_pbuf(slot: U32) -> O.ParamArg:
   O.ParamArg{slot, S.single(), None{}, None{}, S.AGlobal{}, Some{S.D1{0}},
              False{}, None{}, None{}, False{}, None{}, None{}}
 
-def mxw_buf.of(+ar: O.Arena, +f: O.Found) -> T.Tensor:
-  T.tn_wrap_uop(O.Found.ar(f), O.Found.i(f))
-
-def mxw_buf(+ar: O.Arena, slot: U32, size: U32) -> T.Tensor:
-  mxw_buf.of(ar, O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{mxw_pbuf(slot)}, O.TNone{}))
+def mxw_buf(+ar: O.Arena, +slot: U32, +size: U32) -> T.Tensor:
+  T.tn_wrap_uop(O.Found.ar(O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{mxw_pbuf(slot)}, O.TNone{})), O.Found.i(O.UOp.new.param(ar, O.OpsBUFFER{}, Some{size}, O.AParam{mxw_pbuf(slot)}, O.TNone{})))
 
 # THE ONE-ELEMENT FOLD, AND IT IS `shape_to_shape_arg` (ops.py:104-110): `return src[0]
 def mxw_stk.done(+ar: O.Arena, +acc: List<&2, U32>) -> O.Found:

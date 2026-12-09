@@ -64,7 +64,6 @@ def OV_INT() -> U32: 2
 # here exactly when another FILE spells it.
 def SRC_SZ() -> U32: 512
 def SRC_LO() -> U32: 0
-def S_HI() -> U32: 105
 def V_LO() -> U32: 256
 def V_HI() -> U32: 511
 def VCC_LO() -> U32: 106

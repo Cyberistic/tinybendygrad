@@ -36,11 +36,8 @@ def U1.v(q: U1) -> U32:
 def op_repeat1(+t: T.Tensor, +q: PK) -> T.Tensor: MX.mxw_reshape((CR.cr_expand((MX.mxw_reshape(t, [1, PK.i(q)])), [(PK.k(q)), (PK.i(q))])), [U32.mul(PK.k(q), PK.i(q))])
 
 # file cannot use them. MEASURED, CPython: `shape_to_shape_arg` (ops.py:106-110) is
-def op_mop.of2(+t: T.Tensor, +f: O.Found) -> T.Tensor:
-  Bool.pick(T.Tensor, MX.mxw_same(O.Found.ar(f), O.Found.i(f), T.Tensor.u(t)), t, T.tn_alu.put(f))
-
-def op_mop.put2(op: O.Op, +t: T.Tensor, lo: List<&2, O.Const>, hi: List<&2, O.Const>) -> T.Tensor:
-  op_mop.of2(t, T.tn_mop(T.Tensor.ar(t), T.Tensor.u(t), op, T.APairs{lo, hi}))
+def op_mop.put2(+op: O.Op, +t: T.Tensor, +lo: List<&2, O.Const>, +hi: List<&2, O.Const>) -> T.Tensor:
+  Bool.pick(T.Tensor, MX.mxw_same(O.Found.ar(T.tn_mop(T.Tensor.ar(t), T.Tensor.u(t), op, T.APairs{lo, hi})), O.Found.i(T.tn_mop(T.Tensor.ar(t), T.Tensor.u(t), op, T.APairs{lo, hi})), T.Tensor.u(t)), t, T.tn_alu.put(T.tn_mop(T.Tensor.ar(t), T.Tensor.u(t), op, T.APairs{lo, hi})))
 
 # `MovementMixin.pad` (movement.py:186) as `_pad_constant` (op.py:282) reaches it:
 # `_pool` (movement.py:598-616) for `k_ = (k,)`, `stride = 1`, `dilation = 1` on a 1-D
@@ -148,10 +145,8 @@ def rd_randn_like.src(+ar: O.Arena, +self: T.Tensor) -> T.Tensor:
 # (rand.py:101) and then the Box-Muller tail (rand.py:103). `dtype` is `None` at every call
 # rand.py:106 `randn` -- `cls.empty(*shape, kwargs).randn_like(dtype=dtype)`, and
 # `uniform` (rand.py:158) -- `((high-low) * cls.rand(*shape, kwargs)).cast(dtype or
-def rd_uniform.cast(cast: Bool, +t: T.Tensor, +dt: S.Dt) -> T.Tensor:
-  Bool.pick(T.Tensor, cast, MO.mo_cast_t(t, dt), t)
-def rd_uniform(cast: Bool, +ar: O.Arena, +key: T.Tensor, +ctr: T.Tensor, +ds: List<&2, U32>, +lo: F32, hi: F32, +dt: S.Dt, +dev: S.Dev) -> T.Tensor:
-  MO.mo_bin_c((rd_uniform.cast(cast, MO.mo_bin_c(rd_rand(True{}, ar, key, ctr, ds, S.single(), dev), O.OpsMUL{}, O.CFloat{F32.sub(hi, lo)}), dt)), O.OpsADD{}, O.CFloat{(lo)})
+def rd_uniform(cast: Bool, +ar: O.Arena, +key: T.Tensor, +ctr: T.Tensor, +ds: List<&2, U32>, +lo: F32, +hi: F32, +dt: S.Dt, +dev: S.Dev) -> T.Tensor:
+  MO.mo_bin_c((Bool.pick(T.Tensor, cast, MO.mo_cast_t((MO.mo_bin_c(rd_rand(True{}, ar, key, ctr, ds, S.single(), dev), O.OpsMUL{}, O.CFloat{F32.sub(hi, lo)})), dt), (MO.mo_bin_c(rd_rand(True{}, ar, key, ctr, ds, S.single(), dev), O.OpsMUL{}, O.CFloat{F32.sub(hi, lo)})))), O.OpsADD{}, O.CFloat{(lo)})
 
 # rand.py:122 `randint` -- `cls.uniform(*shape, low=low, high=high, dtype=dtype, kwargs)`
 # rand.py:141 `normal` -- `std * cls.randn(*shape, kwargs) + mean` (rand.py:155). Both

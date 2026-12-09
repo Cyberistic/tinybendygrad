@@ -6,9 +6,6 @@ import ../runtime/support/trace.bend as T
 
 
 def PARENT_DEPTH() -> U32: 2
-def MSG_NEWLINE_AT() -> U32: 29
-def MSG_LINES() -> U32: 2
-def MODULE_NAME() -> String: "extra.torch_backend.backend"
 def MSG_HEAD() -> String: "torch frontend not in release"
 def MSG_TAIL() -> String: "To fix, install tinygrad from a git checkout with pip install -e ."
 
@@ -110,23 +107,18 @@ def drop2(+s: String) -> String:
            Ac.acc(ac.go((List.length(&2, String, String.split(s, SLASH_C()))), (String.split(s, SLASH_C())), Ac{0, 0})), s)
 
 # nn/torch.py:3 `-- `PurePath.as_posix()`. A char fold and not a `String.replace`,
-def posix.put(+h: Char, +acc: List<&2, Char>) -> List<&2, Char>:
-  List.append(&2, Char, acc, [Bool.pick(Char, Char.is_eq(h, Char.from_u32(92)), SLASH_C(), h)])
-
 def posix.go(n: Nat, cs: List<&2, Char>, acc: List<&2, Char>) -> List<&2, Char>:
   match n:
     case 0n: acc
     case 1n+m:
       match cs:
         case Nil{}: acc
-        case h <> t: posix.go(m, t, posix.put(h, acc))
+        case +h <> t: posix.go(m, t, List.append(&2, Char, acc, [Bool.pick(Char, Char.is_eq(h, Char.from_u32(92)), SLASH_C(), h)]))
 
 def as_posix(+s: String) -> String:
   String.from_list(posix.go(List.length(&2, Char, String.to_list(s)), String.to_list(s), Nil{}))
 
 # nn/torch.py:2-5, the whole of it, as three steps.
-
-def Imp.of() -> Imp: Imp{Nil{}, Tr.of()}
 
 def Imp.path(x: Imp) -> List<&2, String>:
   match x:
@@ -146,5 +138,5 @@ def shim.import(ok: Bool, imp: Imp) -> Imp:
   match imp:
     case Imp{path, t}: Imp{path, Tr.raise.at(ok, Tr.emit(CALL_IMPORT(), 0, t))}
 
-def shim.run(f: String, ok: Bool) -> Imp: shim.import(ok, shim.append(f, Imp.of()))
+def shim.run(f: String, ok: Bool) -> Imp: shim.import(ok, shim.append(f, Imp{Nil{}, Tr.of()}))
 

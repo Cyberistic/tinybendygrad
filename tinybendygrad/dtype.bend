@@ -5,20 +5,7 @@ import ./helpers.bend as H
 import ./base.bend as F
 
 
-def dtypes.bool() -> S.Dt: S.boolean()
-def dtypes.i8() -> S.Dt: S.int8()
-def dtypes.u8() -> S.Dt: S.uint8()
-def dtypes.i16() -> S.Dt: S.int16()
-def dtypes.u16() -> S.Dt: S.uint16()
-def dtypes.i32() -> S.Dt: S.int32()
-def dtypes.u32() -> S.Dt: S.uint32()
-def dtypes.i64() -> S.Dt: S.int64()
-def dtypes.u64() -> S.Dt: S.uint64()
 def dtypes.weakfloat() -> S.Dt: S.weakfloat()
-def dtypes.f16() -> S.Dt: S.half()
-def dtypes.f32() -> S.Dt: S.single()
-def dtypes.f64() -> S.Dt: S.double()
-
 def dtypes.floats() -> List<&2, S.Dt>:
   List.append(&2, S.Dt, [S.fp8e4m3(), S.fp8e5m2(), S.fp8e4m3fnuz(), S.fp8e5m2fnuz()], [S.half(), S.bfloat16(), S.single(), S.double()])
 

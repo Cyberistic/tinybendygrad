@@ -43,9 +43,6 @@ def kuconv.shape.list.go(xs: List<&2, O.Sint>, +acc: List<&2, U32>) -> List<&2, 
   match xs:
     case Nil{}: acc
     case h <> t: kuconv.shape.list.go(t, List.append(&2, U32, acc, [kuconv.sint(h)]))
-def kuconv.shape(+fx: F.Folded, a: U32) -> List<&2, U32>:
-  H.when_some(&2, &2, Maybe<&2, List<&2, O.Sint>>, List<&2, U32>, (F.fold.shape(F.Folded.ar(fx), F.Folded.t(fx), a)), x => H.when_some(&2, &2, List<&2, O.Sint>, List<&2, U32>, (x), xs => kuconv.shape.list.go(xs, Nil{}), Nil{}), Nil{})
-
 # `cstyle.py:162` SAYS SO IN PROSE ABOUT `launch_bounds`).
 def kuconv.numel.go(ss: List<&2, U32>, +acc: U32) -> U32:
   match ss:
@@ -75,19 +72,10 @@ def ku_c.dt0.go(m: Maybe<&2, C.KU>, +k: C.KU) -> S.Dt:
     case Some{s}: C.KU.dtype(s)
     case None{}: C.KU.dtype(k)
 
-def ku_c.dt0(+done: List<&2, C.KU>, +k: C.KU) -> S.Dt:
-  ku_c.dt0.go(ku_c.src(done, C.KU.src0(k)), k)
-
-def ku_c.sh0(+done: List<&2, C.KU>, +k: C.KU) -> List<&2, U32>:
-  H.when_some(&2, &2, C.KU, List<&2, U32>, (ku_c.src(done, C.KU.src0(k))), s => C.KU.shape(s), C.KU.shape((k)))
-
 def ku_c.ad0.go(m: Maybe<&2, C.KU>, +k: C.KU) -> S.Addr:
   match m:
     case Some{s}: C.KU.addr(s)
     case None{}: C.KU.addr(k)
-
-def ku_c.ad0(+done: List<&2, C.KU>, +k: C.KU) -> S.Addr:
-  ku_c.ad0.go(ku_c.src(done, C.KU.src0(k)), k)
 
 # the SRC's shape with its first dimension dropped -- `ops.py:343-346`'s
 def ku_c.drop1(+xs: List<&2, U32>) -> List<&2, U32>:
@@ -109,48 +97,39 @@ def ku_c.promo.go(+done: List<&2, C.KU>, ss: List<&2, U32>, +want: S.Dt, +acc: S
     case Nil{}: acc
     case h <> t: ku_c.promo.go(done, t, want, ku_c.promo.step(ku_c.src(done, h), want, acc))
 
-def ku_c.promo(+done: List<&2, C.KU>, +k: C.KU) -> S.Dt:
-  ku_c.promo.go(done, C.KU.srcs(k), C.KU.dtype(k), C.KU.dtype(k))
-
 # THE WHERE's PROMO IS OVER `src[1:]` (`ops.py:152-153`), SO THE CONDITION IS
 def ku_c.promo2.go(m: Maybe<&2, C.KU>, +done: List<&2, C.KU>, +k: C.KU) -> S.Dt:
   match m:
     case Some{+s}: ku_c.promo.go(done, ku_c.drop1(C.KU.srcs(k)), C.KU.dtype(s), C.KU.dtype(s))
     case None{}: C.KU.dtype(k)
 
-def ku_c.promo2(+done: List<&2, C.KU>, +k: C.KU) -> S.Dt:
-  ku_c.promo2.go(ku_c.src(done, C.KU.src1(k)), done, k)
-
 # THE SHRINK's SIZE: `ops.py:409`'s `tuple(sz for _, sz in self.marg)` -- THE
-def ku_c.size(+done: List<&2, C.KU>, +k: C.KU) -> List<&2, U32>:
-  H.when_some(&2, &2, C.KU, List<&2, U32>, (ku_c.src(done, C.KU.src2(k))), s => H.when_some(&1, &2, H.I64, List<&2, U32>, (ku_c.cval((done), s)), n => [H.lo32(n)], Nil{}), Nil{})
-
-def ku_c.dt.go(op: O.Op, +done: List<&2, C.KU>, k: C.KU) -> S.Dt:
+def ku_c.dt.go(op: O.Op, +done: List<&2, C.KU>, +k: C.KU) -> S.Dt:
   match op:
-    case O.OpsSHRINK{}: ku_c.dt0(done, k)
-    case O.OpsLOAD{}: ku_c.dt0(done, k)
-    case O.OpsINDEX{}: ku_c.dt0(done, k)
-    case O.OpsAFTER{}: ku_c.dt0(done, k)
-    case O.OpsSHL{}: ku_c.dt0(done, k)
+    case O.OpsSHRINK{}: ku_c.dt0.go(ku_c.src(done, C.KU.src0(k)), k)
+    case O.OpsLOAD{}: ku_c.dt0.go(ku_c.src(done, C.KU.src0(k)), k)
+    case O.OpsINDEX{}: ku_c.dt0.go(ku_c.src(done, C.KU.src0(k)), k)
+    case O.OpsAFTER{}: ku_c.dt0.go(ku_c.src(done, C.KU.src0(k)), k)
+    case O.OpsSHL{}: ku_c.dt0.go(ku_c.src(done, C.KU.src0(k)), k)
     case O.OpsCMPLT{}: S.boolean()
-    case O.OpsWHERE{}: ku_c.promo2(done, k)
-    case O.OpsADD{}: ku_c.promo(done, k)
-    case O.OpsMUL{}: ku_c.promo(done, k)
+    case O.OpsWHERE{}: ku_c.promo2.go(ku_c.src(done, C.KU.src1(k)), done, k)
+    case O.OpsADD{}: ku_c.promo.go(done, C.KU.srcs(k), C.KU.dtype(k), C.KU.dtype(k))
+    case O.OpsMUL{}: ku_c.promo.go(done, C.KU.srcs(k), C.KU.dtype(k), C.KU.dtype(k))
     case _: C.KU.dtype(k)
 
-def ku_c.sh.go(op: O.Op, +done: List<&2, C.KU>, k: C.KU) -> List<&2, U32>:
+def ku_c.sh.go(op: O.Op, +done: List<&2, C.KU>, +k: C.KU) -> List<&2, U32>:
   match op:
-    case O.OpsSHRINK{}: ku_c.size(done, k)
-    case O.OpsLOAD{}: ku_c.sh0(done, k)
-    case O.OpsINDEX{}: ku_c.drop1(ku_c.sh0(done, k))
-    case O.OpsAFTER{}: ku_c.sh0(done, k)
+    case O.OpsSHRINK{}: H.when_some(&2, &2, C.KU, List<&2, U32>, (ku_c.src(done, C.KU.src2(k))), s => H.when_some(&1, &2, H.I64, List<&2, U32>, (ku_c.cval((done), s)), n => [H.lo32(n)], Nil{}), Nil{})
+    case O.OpsLOAD{}: H.when_some(&2, &2, C.KU, List<&2, U32>, (ku_c.src(done, C.KU.src0(k))), s => C.KU.shape(s), C.KU.shape(k))
+    case O.OpsINDEX{}: ku_c.drop1(H.when_some(&2, &2, C.KU, List<&2, U32>, (ku_c.src(done, C.KU.src0(k))), s => C.KU.shape(s), C.KU.shape(k)))
+    case O.OpsAFTER{}: H.when_some(&2, &2, C.KU, List<&2, U32>, (ku_c.src(done, C.KU.src0(k))), s => C.KU.shape(s), C.KU.shape(k))
     case _: C.KU.shape(k)
 
-def ku_c.ad.go(op: O.Op, +done: List<&2, C.KU>, k: C.KU) -> S.Addr:
+def ku_c.ad.go(op: O.Op, +done: List<&2, C.KU>, +k: C.KU) -> S.Addr:
   match op:
-    case O.OpsSHRINK{}: ku_c.ad0(done, k)
-    case O.OpsINDEX{}: ku_c.ad0(done, k)
-    case O.OpsAFTER{}: ku_c.ad0(done, k)
+    case O.OpsSHRINK{}: ku_c.ad0.go(ku_c.src(done, C.KU.src0(k)), k)
+    case O.OpsINDEX{}: ku_c.ad0.go(ku_c.src(done, C.KU.src0(k)), k)
+    case O.OpsAFTER{}: ku_c.ad0.go(ku_c.src(done, C.KU.src0(k)), k)
     case O.OpsLOAD{}: S.Aalu{}
     case O.OpsCMPLT{}: S.Aalu{}
     case O.OpsWHERE{}: S.Aalu{}
@@ -165,15 +144,10 @@ def ku_c.has.go(+us: List<&2, U32>, +u: U32, hit: Bool) -> Bool:
     case Nil{}: hit
     case x <> t: ku_c.has.go(t, u, Bool.or(hit, U32.is_eq(x, u)))
 
-def ku_c.inc(hit: Bool, acc: U32) -> U32:
-  match hit:
-    case True{} : U32.add(acc, 1)
-    case False{}: acc
-
-def ku_c.cc.go(+ar: O.Arena, +ix: List<&2, U32>, +u: U32, acc: U32) -> U32:
+def ku_c.cc.go(+ar: O.Arena, +ix: List<&2, U32>, +u: U32, +acc: U32) -> U32:
   match ix:
     case Nil{}: acc
-    case x <> t: ku_c.cc.go(ar, t, u, ku_c.inc(ku_c.has.go((O.Node.src(O.Arena.node(ar, x))), (u), False{}), acc))
+    case x <> t: ku_c.cc.go(ar, t, u, H.if_lazy(&2, U32, (ku_c.has.go((O.Node.src(O.Arena.node(ar, x))), (u), False{})), w0 => U32.add(acc, 1), w0 => acc))
 
 def ku_c.fill.of(+done: List<&2, C.KU>, +op: O.Op, +k: C.KU) -> C.KU:
   +dt = ku_c.dt.go(op, done, k)
@@ -195,7 +169,7 @@ def kuconv.ku(+fx: F.Folded, +ix: List<&2, U32>, +a: U32) -> C.KU:
   +op = O.Node.op(O.Arena.node(ar, a))
   +dt = kuconv.dt.go(O.Arena.budget(F.Folded.ar(fx)), F.Folded.ar(fx), F.Folded.t(fx), a)
   +ad = kuconv.addr.go(F.fold.addr(F.Folded.ar(fx), F.Folded.t(fx), a))
-  +sh = kuconv.shape(fx, a)
+  +sh = H.when_some(&2, &2, Maybe<&2, List<&2, O.Sint>>, List<&2, U32>, (F.fold.shape(F.Folded.ar(fx), F.Folded.t(fx), a)), x => H.when_some(&2, &2, List<&2, O.Sint>, List<&2, U32>, (x), xs => kuconv.shape.list.go(xs, Nil{}), Nil{}), Nil{})
   +nm = kuconv.numel(sh)
   +ag = kuconv.arg.of((nm), (dt), O.Node.arg(O.Arena.node((ar), (a))))
   +ss = kuconv.srcs.go((ix), (O.Node.src(O.Arena.node(ar, a))), Nil{})

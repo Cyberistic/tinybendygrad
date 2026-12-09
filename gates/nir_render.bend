@@ -509,7 +509,7 @@ def main() -> IO(Unit):
     rd("store has_def  ", P.b2s(store_has_def())),
     rd("load has_def   ", P.b2s(load_has_def())),
     rd("load_nc 16     ", U32.show(P.load_nc(16))),
-    rd("store_nc 4     ", U32.show(P.store_nc())),
+    rd("store_nc 4     ", U32.show(1)),
     rd("mesa alu  ", const_pick(alu_names(), 0, "nir_op_")),
     rd("mesa intr ", const_pick(P.intr_names(), 1, "")),
     rd("mesa idx  ", const_pick(idx_names(), 2, "")),

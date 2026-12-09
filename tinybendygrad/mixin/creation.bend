@@ -188,13 +188,10 @@ def cr_srcops.go(+ar: O.Arena, xs: List<&2, U32>, acc: List<&2, String>) -> List
     case Nil{}:  acc
     case v <> t: cr_srcops.go(ar, t, List.append(&2, String, acc, [O.Ops.name.of(O.Node.op(O.Arena.node(ar, v)))]))
 
-def cr_one(+ar: O.Arena, +c: CU) -> String:
-  String.concat([(O.Ops.name.of(O.Node.op(O.Arena.node(ar, CU.u(c))))), "/", (U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(c)))))))])
-
 def cr_topo.go(xs: List<&2, U32>, +ar: O.Arena, acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}:  acc
-    case u <> t: cr_topo.go(t, ar, List.append(&2, String, acc, [cr_one(ar, CU{u})]))
+    case +u <> t: cr_topo.go(t, ar, List.append(&2, String, acc, [String.concat([(O.Ops.name.of(O.Node.op(O.Arena.node(ar, CU.u(CU{u}))))), "/", (U32.show(U32.from_nat(List.length(&2, U32, O.Node.src(O.Arena.node(ar, CU.u(CU{u})))))))])]))
 
 def cr_in.go(+ar: O.Arena, +c: CU, xs: List<&2, U32>) -> Bool:
   match xs:

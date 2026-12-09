@@ -102,15 +102,11 @@ def nan_uint(+dt: S.Dt) -> S.Dt: nan_uint.of(nan_bs(dt))
 
 # stored to, masked (a gated store loads with 3 srcs)" -- wgsl.py:39,
 
-def global_max() -> List<&2, U32>: [65535, 65535, 65535]
-
 def local_max() -> List<&2, U32>: [256, 256, 64]
 
 def barrier() -> String: "workgroupBarrier();"
 
 def nan() -> String: "nan()"
-
-def supports_float4() -> Bool: False{}
 
 def wi_axis.of(x: U32) -> Maybe<&1, String>:
   match x:
@@ -359,10 +355,6 @@ def ls_show(ss: List<&2, U32>) -> List<&2, String>:
 def rk_f16(half: Bool) -> String:
   Bool.pick(String, half, "enable f16;\n", "")
 
-def rk_nan() -> String: "fn nan() -> f32 { let bits = 0xffffffffu; return bitcast<f32>(bits); }\n"
-
-def rk_inf() -> String: "@group(0) @binding(0)\nvar<uniform> INFINITY : f32;\n"
-
 def Scan.sz(s: Scan) -> List<&2, U32>:
   match s:
     case Scan{sz, half}: sz
@@ -372,7 +364,7 @@ def Scan.half(s: Scan) -> Bool:
     case Scan{sz, half}: half
 
 def rk_body(+fn: String, +part: Part, bufs: List<&2, Buf>, +sc: Scan) -> String:
-  String.concat([rk_f16(Scan.half(sc)), rk_nan(), rk_inf(), String.join(List.append(&2, String, (Part.work(part)), bd_go.go((bufs), 0, Nil{})), "\n"),
+  String.concat([rk_f16(Scan.half(sc)), "fn nan() -> f32 { let bits = 0xffffffffu; return bitcast<f32>(bits); }\n", "@group(0) @binding(0)\nvar<uniform> INFINITY : f32;\n", String.join(List.append(&2, String, (Part.work(part)), bd_go.go((bufs), 0, Nil{})), "\n"),
     String.concat(["\n@compute @workgroup_size(", String.join(ls_show(((Scan.sz(sc)))), ","), ") fn "]), String.concat([fn, "(@builtin(workgroup_id) gindex: vec3<u32>,", "@builtin(local_invocation_id) lindex: vec3<u32>) {\n"]), String.join(Part.rest(part), "\n"), "\n}"])
 
 def render_kernel(+fn: String, +kernel: List<&2, String>, +bufs: List<&2, Buf>, +sc: Scan) -> String:
@@ -602,8 +594,8 @@ def r_rc1(+nm: String, +d: S.Dt, py: String) -> String: r("render_cast " ++ nm, 
 
 def r_consts() -> String:
   String.concat([r("barrier", barrier(), "workgroupBarrier();"), r("nan", nan(), "nan()"),
-    r("supports_float4", bs(supports_float4()), "False"),
-    r("global_max", String.join(u32_show(global_max()), ","), "65535,65535,65535"),
+    r("supports_float4", bs(False{}), "False"),
+    r("global_max", String.join(u32_show([65535, 65535, 65535]), ","), "65535,65535,65535"),
     r("local_max", String.join(u32_show(local_max()), ","), "256,256,64")])
 
 def r_pf3(+nm: String, +d: S.Dt, e: String, w: String, k: String) -> String:

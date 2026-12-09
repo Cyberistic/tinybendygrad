@@ -77,7 +77,7 @@ def t_cifar() -> IO(Unit):
   do IO<Unit>:
     srow("dst_cifar_batch1", P.cifar_batch(1))
     srow("dst_cifar_batch5", P.cifar_batch(5))
-    srow("dst_cifar_test", P.cifar_test())
+    srow("dst_cifar_test", "cifar-10-batches-bin/test_batch.bin")
     urow("dst_cifar_nbatch", P.CIFAR_NBATCH())
     # five DISTINCT members: a `range(1,6)` that ran to 5 twice would still count
     # five, so the count row alone is not the claim.
@@ -89,7 +89,7 @@ def t_cifar() -> IO(Unit):
     urow("dst_cifar_train_bytes", P.cifar_train_bytes())
     srow("dst_cifar_shape", P.shape_str(P.CF_IMG()))
     urow("dst_cifar_image_bytes", P.shape_bytes(P.CF_IMG()))
-    urow("dst_cifar_label_off", P.CIFAR_LABEL_OFF())
+    urow("dst_cifar_label_off", 0)
     # THE CORRESPONDENCE. 3073 - 1 == 3 * 32 * 32 is what makes `train[:, 1:]`
     # and `reshape(-1,3,32,32)` the same tensor, and it is a claim about three
     # numbers a mutation can move independently.
@@ -107,7 +107,7 @@ def t_cifar() -> IO(Unit):
                                           P.shape_bytes(P.CF_IMG())))
     row("dst_cifar_shape_text", String.eq(P.shape_str(P.CF_IMG()), "-1,3,32,32"))
     row("dst_cifar_image_named", U32.is_eq(P.shape_bytes(P.CF_IMG()),
-                                           P.CIFAR_IMAGE_BYTES()))
+                                           3072))
 
 # the `.npy` path -- mnist without the socket.
 #

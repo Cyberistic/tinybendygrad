@@ -45,7 +45,6 @@ def gs_ar(r: GRes) -> O.Arena:
 
 # `sum(1 for g in gs if g is not None)` -- `gradient.py:129`'s `if v is None: continue`
 # `math.pi/2` -- gradient.py:69 `(math.pi/2 - ret.src[0]).sin() * ctx`.
-def k_pi_2() -> O.Const: O.CFloat{1.5707963267948966}
 # `math.log(2)` -- gradient.py:70, :71, :77.
 def k_ln2() -> O.Const: O.CFloat{0.6931471805599453}
 # NO dtype is `CFloat{v}` -> weakfloat and the `.cast(dtype)` at ops.py:632 is against `None`,
@@ -156,7 +155,7 @@ def gr_1(ar: O.Arena, +ctx: U32, +self: U32) -> GRes: gr_1.go(ar, ctx, self)
 
 # --- 2. SIN -- gradient.py:69. `((math.pi/2 - ret.src[0]).sin() * ctx,)`
 def gr_2.go(+ar: O.Arena, ctx: U32, +ret: U32) -> GRes:
-  +c = gconst_raw(ar, k_pi_2())
+  +c = gconst_raw(ar, O.CFloat{1.5707963267948966})
   +f1 = gsub(O.Found.ar(c), O.Found.i(c), Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(O.Found.ar(c), ret)), U32.to_nat(0)), 0))
   +f2 = gsin(O.Found.ar(f1), O.Found.i(f1))
   +f3 = gmul(O.Found.ar(f2), O.Found.i(f2), ctx)
@@ -425,15 +424,7 @@ def gr_14.go(rop: O.Op, +ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
     case O.OpsMAX{}: gr_14.max(ar, ctx, self, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0))
     case _: GSkip{}
 
-def gr_14(+ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
-  gr_14.go(gr_14.rop.of(O.Node.arg(O.Arena.node((ar), (self)))), ar, ctx, self)
-
 # --- 15. CONTIGUOUS_BACKWARD -- gradient.py:82. `(ctx.contiguous(),)`
-def gscalar.of(m: Maybe<&2, List<&2, U32>>) -> Bool:
-  match m:
-    case Some{ds}: U32.is_zero(U32.from_nat(List.length(&2, U32, ds)))
-    case _: False{}
-
 def gmul_bc.xs(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
   +f = bcast_node(ar, x, gdims(ar, y))
   gmul(O.Found.ar(f), O.Found.i(f), y)
@@ -451,7 +442,11 @@ def gmul_bc.pick(xs: Bool, ys: Bool, +ar: O.Arena, +x: U32, +y: U32) -> O.Found:
         case False{}: gmul(ar, x, y)
 
 def gmul_bc(+ar: O.Arena, +x: U32, +y: U32) -> O.Found:
-  gmul_bc.pick(gscalar.of(gshape(ar, x)), gscalar.of(gshape(ar, y)), ar, x, y)
+  gmul_bc.pick(H.when_some(&2, &2, List<&2, U32>, Bool, (gshape(ar, x)), w0 =>
+                   +ds = w0
+                   U32.is_zero(U32.from_nat(List.length(&2, U32, ds))), False{}), H.when_some(&2, &2, List<&2, U32>, Bool, (gshape(ar, y)), w0 =>
+                                              +ds = w0
+                                              U32.is_zero(U32.from_nat(List.length(&2, U32, ds))), False{}), ar, x, y)
 
 def gr_12.go(+ar: O.Arena, +ctx: U32, +ret: U32) -> GRes:
   +f1 = gmul_bc(ar, Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, ret)), U32.to_nat(1)), 0), ctx)
@@ -518,8 +513,6 @@ def gr_26(ar: O.Arena, ctx: U32, self: U32) -> GRes: GSkip{}
 
 # --- 28. AFTER, ordering-only -- gradient.py:96-97.
 # --- 29. AFTER, clone/assign -- gradient.py:101. `(None, ctx)`
-def gr_29_same(+ar: O.Arena, +self: U32) -> Bool: U32.is_eq((Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(0)), 0)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node(ar, self)), U32.to_nat(1)), 0)))), U32.to_nat(0)), 0)))
-
 def gr_28.pick(ok: Bool, ar: O.Arena, +ctx: U32) -> GRes:
   match ok:
     case True{}: fired([0, ctx], ar)
@@ -569,7 +562,7 @@ def gr_table() -> O.PMEntrys:
 
 
 
-def gr_dispatch.go(tag: U32, +ar: O.Arena, +ctx: U32, self: U32) -> GRes:
+def gr_dispatch.go(tag: U32, +ar: O.Arena, +ctx: U32, +self: U32) -> GRes:
   match tag:
     case 0: gr_0(ar, ctx, self)
     case 1: gr_1(ar, ctx, self)
@@ -583,7 +576,7 @@ def gr_dispatch.go(tag: U32, +ar: O.Arena, +ctx: U32, self: U32) -> GRes:
     case 11: gr_11(ar, ctx, self)
     case 12: gr_12(ar, ctx, self)
     case 13: gr_13(ar, ctx, self)
-    case 14: gr_14(ar, ctx, self)
+    case 14: gr_14.go(gr_14.rop.of(O.Node.arg(O.Arena.node((ar), (self)))), ar, ctx, self)
     case 15: GSkip{}
     case 16: gr_16(ar, ctx, self)
     case 17: gr_17(ar, ctx, self)
@@ -597,7 +590,7 @@ def gr_dispatch.go(tag: U32, +ar: O.Arena, +ctx: U32, self: U32) -> GRes:
     case 25: fired(O.Node.src(O.Arena.node(ar, ctx)), ar)
     case 26: gr_26(ar, ctx, self)
     case 27: GSkip{}
-    case 28: gr_28.pick(gr_29_same(((ar)), ((self))), ((ar)), ((ctx)))
+    case 28: gr_28.pick(U32.is_eq((Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((((ar))), (((self))))), U32.to_nat(0)), 0)), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((((ar))), (Maybe.default(&2, U32, List.get(&2, U32, O.Node.src(O.Arena.node((((ar))), (((self))))), U32.to_nat(1)), 0)))), U32.to_nat(0)), 0))), ((ar)), ((ctx)))
     case 29: gr_29(ar, ctx, self)
     case 30: fired([0, (ctx)], (ar))
     case 31: gr_31(ar, ctx, self)
@@ -657,34 +650,23 @@ def dw_read.go(ns: List<&2, U32>, fs: List<&2, Bool>, +x: U32) -> Maybe<&2, Bool
     case _ _: None{}
 
 # `in_target_path[x] or x in targets` -- gradient.py:112's one conjunct, for one src.
-def dw_src(+p: Itp, targets: List<&2, U32>, +x: U32) -> Bool:
-  Bool.or(Maybe.default(&2, Bool, dw_read.go(Itp.nodes_of(p), Itp.flags_of(p), x), False{}), List.contains(U32, U32.is_eq, targets, x))
-
 # `any(... for x in u.src)` -- gradient.py:112. A `match` on the `Bool`, NOT a
 def dw_any.go(+p: Itp, +targets: List<&2, U32>, srcs: List<&2, U32>) -> Bool:
   match srcs:
     case Nil{}: False{}
-    case s <> t: H.if_lazy(&2, Bool, (dw_src(p, targets, s)), w0 => True{}, w0 => (dw_any.go(p, targets, t)))
+    case +s <> t: H.if_lazy(&2, Bool, (Bool.or(Maybe.default(&2, Bool, dw_read.go(Itp.nodes_of(p), Itp.flags_of(p), s), False{}), List.contains(U32, U32.is_eq, targets, s))), w0 => True{}, w0 => (dw_any.go(p, targets, t)))
 
 # `cache[node] = visitor(node)` -- `topovisit`'s one line (ops.py:320), as a push.
-def dw_push(+p: Itp, +x: U32, +f: Bool) -> Itp:
-  Itp{List.append(&2, U32, Itp.nodes_of(p), [x]), List.append(&2, Bool, Itp.flags_of(p), [f])}
-
 def dw_flags(+ar: O.Arena, +targets: List<&2, U32>, todo: List<&2, U32>, +p: Itp) -> Itp:
   match todo:
     case Nil{}: p
-    case +x <> t: dw_flags(ar, targets, t, dw_push(p, x, dw_any.go(p, targets, O.Node.src(O.Arena.node(ar, x)))))
+    case +x <> t: dw_flags(ar, targets, t, Itp{List.append(&2, U32, Itp.nodes_of(p), [x]), List.append(&2, Bool, Itp.flags_of(p), [(dw_any.go(p, targets, O.Node.src(O.Arena.node(ar, x))))])})
 
 # `node.op is not Ops.DETACH and in_target_path[node]` -- gradient.py:114's predicate.
-def dw_walk.put(test: Bool, acc: List<&2, U32>, +x: U32) -> List<&2, U32>:
-  match test:
-    case True{}: List.append(&2, U32, acc, [x])
-    case _: acc
-
 #   gradient.py:108 -- "compute the target path (top down)". The path is computed TOP DOWN,
 def dw_walk.go(+ar: O.Arena, ns: List<&2, U32>, fs: List<&2, Bool>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ns fs:
-    case +x <> t f <> u: dw_walk.go(ar, t, u, dw_walk.put(Bool.and(f, Bool.not(O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsDETACH{}))), acc, x))
+    case +x <> t f <> u: dw_walk.go(ar, t, u, H.if_lazy(&2, List<&2, U32>, (Bool.and(f, Bool.not(O.eq_op(O.Node.op(O.Arena.node(ar, x)), O.OpsDETACH{})))), w0 => List.append(&2, U32, acc, [x]), w0 => acc))
     case _ _: acc
 
 type Deep is Data:
@@ -694,15 +676,12 @@ def Deep.walk_of(d: Deep) -> List<&2, U32>:
   match d:
     case Deep{itp, walk}: walk
 
-def Deep.fill(ar: O.Arena, +p: Itp) -> Deep:
-  Deep{p, dw_walk.go((ar), (Itp.nodes_of(p)), (Itp.flags_of(p)), Nil{})}
-
 def _deepwalk.vis(+ar: O.Arena, targets: List<&2, U32>, root: U32) -> Itp:
   dw_flags(ar, targets, O.UOp.toposort(O.Arena.budget(ar), ar, root), Itp{Nil{}, Nil{}})
 
 # `_deepwalk(root, targets)` -- gradient.py:109-114. `O.UOp.toposort` is `topovisit`
-def _deepwalk(root: U32, targets: List<&2, U32>, +ar: O.Arena) -> Deep:
-  Deep.fill(ar, _deepwalk.vis(ar, targets, root))
+def _deepwalk(+root: U32, +targets: List<&2, U32>, +ar: O.Arena) -> Deep:
+  Deep{(_deepwalk.vis(ar, targets, root)), dw_walk.go((ar), (Itp.nodes_of(_deepwalk.vis(ar, targets, root))), (Itp.flags_of(_deepwalk.vis(ar, targets, root))), Nil{})}
 
 
 # `grads: dict[UOp, UOp]` (gradient.py:118) -- TWO PARALLEL LISTS and an IN-PLACE
@@ -1009,13 +988,10 @@ def dag_keys() -> String:
   +d = dag()
   dag_keys.go(Grads.ks_of(CState.g_of(dag_grads(d))), Dag.ar_of(d), "")
 
-def dag_grad_root.of(hit: Maybe<&2, GSlot>, +ar: O.Arena) -> String:
-  match hit:
-    case Some{+sl}: String.concat([U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(ar), ar, (GSlot.v_of(sl)))))), " root=", dag_one(ar, GSlot.v_of(sl))])
-    case None{}: "NONE"
-
 def dag_grad_root.put(+d: Dag, k: U32) -> String:
-  dag_grad_root.of(gslot(CState.g_of((dag_grads(d))), k), CState.ar_of((dag_grads(d))))
+  H.when_some(&2, &2, GSlot, String, (gslot(CState.g_of(dag_grads(d)), k)), w0 =>
+      +sl = w0
+      String.concat([U32.show(U32.from_nat(List.length(&2, U32, O.UOp.toposort(O.Arena.budget(CState.ar_of(dag_grads(d))), (CState.ar_of(dag_grads(d))), (GSlot.v_of(sl)))))), " root=", dag_one((CState.ar_of(dag_grads(d))), GSlot.v_of(sl))]), "NONE")
 
 def dag_grad_a(+d: Dag) -> String: dag_grad_root.put(d, Dag.a_of(d))
 def dag_grad_b(+d: Dag) -> String: dag_grad_root.put(d, Dag.b_of(d))
