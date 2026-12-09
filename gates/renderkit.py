@@ -138,11 +138,19 @@ def git_dir():
     jj = ROOT / ".jj" / "repo"
     if not jj.is_file():
         return None
-    store = (ROOT / jj.read_text().strip()).resolve() / "store"
-    target = store / "git_target"
-    if not target.is_file():
-        return None
-    return (store / target.read_text().strip()).resolve()
+    # THE `.jj/repo` PATH IS RELATIVE TO `.jj/`, NOT TO `ROOT` (jj's own convention), and
+    # getting that wrong is a SILENT `None`: MEASURED in `/wt/wt-2c3-e2e`, whose file reads
+    # `../../../2026-09-30-tinybendygrad/.jj/repo` -- three levels up from `.jj/` lands on the
+    # repo root, three levels up from `ROOT` does not exist, so `is_file()` answered False,
+    # every caller fell back to "let git discover it", and `git archive` failed with
+    # `not a git repository`. BOTH bases are tried, `.jj/` first.
+    want = jj.read_text().strip()
+    for base in (jj.parent, ROOT):
+        store = (base / want).resolve() / "store"
+        target = store / "git_target"
+        if target.is_file():
+            return (store / target.read_text().strip()).resolve()
+    return None
 
 
 def pinned_root():

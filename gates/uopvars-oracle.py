@@ -18,6 +18,14 @@ must compare the NUMBER, and both lanes are small non-negative ints here, so
 """
 import sys
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pinroot import pinned_tinygrad                                       # noqa: E402
+
+sys.path.insert(0, str(pinned_tinygrad()))
+
 from tinygrad.uop.ops import UOp, Ops, ParamArg, AddrSpace, AxisType
 from tinygrad.dtype import dtypes
 
@@ -205,8 +213,13 @@ def main():
     epp = param(0, vmin=(0, 7), nm=None)
     ecall = UOp(Ops.CALL, src=(epp,))
     epx = param(0, vmin=(0, 9), nm=None)
-    er0 = graph_rewrite(ecall, pm_post_sched_cache, ctx=(epx,), walk=True)
-    er1 = graph_rewrite(ecall, pm_post_sched_cache, ctx=(epx,), walk=True, enter_calls=True)
+    # THE CTX IS A 2-TUPLE AT THE PIN AND A BARE ARG TUPLE IS NOT: `create_new_buffer`
+    # memoises every ALLOC it binds in `ctx[0]`, so the ctx is `(dict, args)` and the PARAM
+    # rule reads `ctx[1][x.arg.slot]`. MEASURED: with the older bare `(epx,)` this line
+    # raises `IndexError: tuple index out of range` at `ctx[1]`. A FRESH dict per call,
+    # because the rule MUTATES it (`ctx[0][b] = ret`).
+    er0 = graph_rewrite(ecall, pm_post_sched_cache, ctx=({}, (epx,)), walk=True)
+    er1 = graph_rewrite(ecall, pm_post_sched_cache, ctx=({}, (epx,)), walk=True, enter_calls=True)
     a("ec_default", int(er0.src[0] is epp))
     a("ec_enter", int(er1.src[0] is epx))
     a("sub_nocalls", int(ecall.substitute({epp: UOp.const(9)}).src[0] is epp))

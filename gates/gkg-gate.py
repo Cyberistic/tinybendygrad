@@ -220,7 +220,12 @@ PORT_ONLY = (
 
 GATE = Gate(
     "gkg-gate",
-    bend="tinybendygrad/codegen/rangeify.bend",
+    # THE ROWS MOVED OUT OF THE PORT FILE: `gates/rangeify-gate.bend` is the driver, and the
+    # port module carries no `main` (MEASURED: `rg -c '^def main' tinybendygrad/codegen/
+    # rangeify.bend` = 0, and `bin/bend` on it emits 2 lines, both from the checker). This gate
+    # named the PORT FILE, so its bd lane emitted 2 of 159 rows and the verdict was DEAD -- a
+    # harness defect, not a port one.
+    bend="gates/rangeify-gate.bend",
     oracle="gates/gkg-oracle.py",
     rows=ROWS,
     compared=COMPARED,

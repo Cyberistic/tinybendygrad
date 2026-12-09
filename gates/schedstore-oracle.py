@@ -61,6 +61,14 @@ STORED NODE -- the canonicalized one, with its negative slot -- and the port
 answered `None{}`, because its guard's arm never read `ctx.allocs` at all.
 """
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pinroot import pinned_tinygrad                                       # noqa: E402
+
+sys.path.insert(0, str(pinned_tinygrad()))
+
 from tinygrad.dtype import AddrSpace, dtypes
 from tinygrad.uop.ops import Ops, ParamArg, UOp, CallInfo, KernelInfo
 from tinygrad.schedule import (CallifyCtx, canonicalize_alloc, collect_stores, is_store_after,

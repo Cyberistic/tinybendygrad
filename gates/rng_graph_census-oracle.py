@@ -46,6 +46,14 @@ rewrite a RANGE's arg, `pm_no_views` to hand back an EXISTING node. So ` arg=<ct
 
 import itertools
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pinroot import pinned_tinygrad                                       # noqa: E402
+
+sys.path.insert(0, str(pinned_tinygrad()))
+
 from tinygrad.dtype import dtypes, AddrSpace, Invalid, DType
 from tinygrad.uop.ops import UOp, Ops, ParamArg, KernelInfo, AxisType
 from tinygrad.uop.ops import BottomUpGate

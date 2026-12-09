@@ -27,6 +27,14 @@ map to count, so `gates/gkg-gate.py` declares those PORT-ONLY rather than invent
 import itertools
 import sys
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pinroot import pinned_tinygrad                                       # noqa: E402
+
+sys.path.insert(0, str(pinned_tinygrad()))
+
 from tinygrad.dtype import AddrSpace, Invalid, dtypes
 from tinygrad.schedule.rangeify import (LimitBufsContext, pm_add_buffers,
                                         pm_add_param_range_tags, pm_const_buffer_folding,
