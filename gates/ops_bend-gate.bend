@@ -9,6 +9,7 @@
 # nothing that the port needs.
 
 import Base
+import fixtures/ops_bend.bend as T
 import ./../tinybendygrad/runtime/ops_bend.bend as P
 
 # `drop3` IS the old three-NAME spelling, kept beside `drop4` because THE
@@ -17,7 +18,7 @@ import ./../tinybendygrad/runtime/ops_bend.bend as P
 def drop3(xs: List<&2, U32>) -> List<&2, U32>: P.drop_nat(xs, 3n)
 
 def prog.call(+p: P.Prog, +l: P.Launch, +t: P.Tr) -> P.Tr:
-  P.Tr.walk(P.prog.steps(p, l), t)
+  T.Tr.walk(P.prog.steps(p, l), t)
 
 def compiler.of(src: String) -> String: src
 
@@ -27,11 +28,11 @@ def has_local() -> Bool: False{}
 
 # THE EMPTY STORE: no bytes, bump at 0. A `HostAllocator` over a fresh device has
 # nothing mapped either, so 0 is the honest starting answer and not a sentinel.
-def store() -> P.Store: P.Store.of(Nil{}, 0)
+def store() -> P.Store: T.Store.of(Nil{}, 0)
 
-def alloc_mem(nbytes: U32, s: P.Store) -> P.Mem: P.first.of(P.raw_alloc(nbytes, s))
+def alloc_mem(nbytes: U32, s: P.Store) -> P.Mem: P.first.of(T.raw_alloc(nbytes, s))
 
-def alloc_store(nbytes: U32, s: P.Store) -> P.Store: P.second.of(P.raw_alloc(nbytes, s))
+def alloc_store(nbytes: U32, s: P.Store) -> P.Store: P.second.of(T.raw_alloc(nbytes, s))
 
 # `raw_free`: a NO-OP, and the row says so. See THE ALLOCATOR'S HONEST LIMITS.
 # It answers the same `P.Mem`, so a caller that frees the last buffer and reads it
@@ -39,7 +40,7 @@ def alloc_store(nbytes: U32, s: P.Store) -> P.Store: P.second.of(P.raw_alloc(nby
 def raw_free(+m: P.Mem) -> P.Mem: m
 
 def hexdig_ok(+c: U32) -> Bool:
-  Bool.or(P.hexdig_digit(c), Bool.or(P.hexdig_lower(c), P.hexdig_upper(c)))
+  Bool.or(P.hexdig_digit(c), Bool.or(P.hexdig_lower(c), T.hexdig_upper(c)))
 
 
 # --- THE GATE ROWS ------------------------------------------------------
@@ -247,7 +248,7 @@ def EXPECTED() -> String: "4 00004040\n4 0000803f\n4 00000040\n"
 def PATTERN() -> String: String.concat(["efbeadde", "0000803f", "00000040"])
 
 def mem_at(+ms: List<&2, P.Mem>, i: Nat) -> P.Mem:
-  Maybe.default(&2, P.Mem, List.get(&2, P.Mem, ms, i), P.Mem.of(0, 0))
+  Maybe.default(&2, P.Mem, List.get(&2, P.Mem, ms, i), T.Mem.of(0, 0))
 
 # STAGE 1: the packet's THREE buffers, allocated in ONE call. This is not a
 # convenience -- it is what `prog.in_bufs` (:200) IS: a LIST of extents, handed
@@ -259,7 +260,7 @@ def mem_at(+ms: List<&2, P.Mem>, i: Nat) -> P.Mem:
 #
 # ONE CALL rather than three, and the reason is measured: a Bend def cannot
 # destructure a computed product ("a match cannot scrutinize a computed value:
-# give it its own def"), so three chained `(m, s) = P.raw_alloc(..)` need three
+# give it its own def"), so three chained `(m, s) = T.raw_alloc(..)` need three
 # wrapper defs to launder the pair through a parameter. One call computes the
 # pair ONCE and destructures it once.
 # NO REVERSE, and that is the fix for a MEASURED bug this milestone found: the
@@ -274,7 +275,7 @@ def alloc_all.go(+sizes: List<&2, U32>, +top: U32,
   match sizes:
     case Nil{}: acc
     case n <> t: alloc_all.go(t, U32.add(top, n),
-      List.append(&2, P.Mem, acc, [P.Mem.of(top, n)]))
+      List.append(&2, P.Mem, acc, [T.Mem.of(top, n)]))
 
 def total_u32(+sizes: List<&2, U32>, +acc: U32) -> U32:
   match sizes:
@@ -282,8 +283,8 @@ def total_u32(+sizes: List<&2, U32>, +acc: U32) -> U32:
     case n <> t: total_u32(t, U32.add(acc, n))
 
 def grow.to(+nbytes: U32, +s: P.Store) -> P.Store:
-  P.Store.of(List.append(&2, U32, P.Store.ms(s), P.zeros(U32.to_nat(nbytes))),
-           U32.add(P.Store.top(s), nbytes))
+  T.Store.of(List.append(&2, U32, P.Store.ms(s), P.zeros(U32.to_nat(nbytes))),
+           U32.add(T.Store.top(s), nbytes))
 
 def alloc_pair(p: (List<&2, P.Mem> & U32), +s: P.Store, +sizes: List<&2, U32>) ->
   (List<&2, P.Mem> & P.Store):
@@ -294,7 +295,7 @@ def alloc_pair(p: (List<&2, P.Mem> & U32), +s: P.Store, +sizes: List<&2, U32>) -
 # read by BOTH `alloc_all.go` and `total_u32`, and `Data`/list values are
 # otherwise affine.
 def raw_alloc_all(+sizes: List<&2, U32>, +s: P.Store) -> (List<&2, P.Mem> & P.Store):
-  alloc_pair((alloc_all.go(sizes, P.Store.top(s), Nil{}), total_u32(sizes, 0)), s, sizes)
+  alloc_pair((alloc_all.go(sizes, T.Store.top(s), Nil{}), total_u32(sizes, 0)), s, sizes)
 
 def SIZES3() -> List<&2, U32>: [4, 4, 4]
 
@@ -305,8 +306,8 @@ def alloc3(s0: P.Store) -> (List<&2, P.Mem> & P.Store):
 # own `P.Mem.byte` is, so the two memory models agree by construction.
 def ms_paint(+s1: P.Store) -> P.Store:
   # `+s1` for the same reason as `grow.to`'s `+nbytes`: `P.Store.ms(s1)` and
-  # `P.Store.top(s1)` are two reads of the same name.
-  P.Store.of(P.paint(0, P.Store.ms(s1), P.hexbytes(PATTERN()), 12n), P.Store.top(s1))
+  # `T.Store.top(s1)` are two reads of the same name.
+  T.Store.of(T.paint(0, P.Store.ms(s1), T.hexbytes(PATTERN()), 12n), T.Store.top(s1))
 
 # THE WHOLE INPUT STATE, in one step: three buffers allocated and the pattern
 # written. `milestone` then has exactly two facts to carry -- the store and the
@@ -531,7 +532,7 @@ def ms_row_free(+ms: List<&2, P.Mem>, s: P.Store) -> IO(List<&2, P.Mem>):
   ms_srow(ms, "ms_free_noop", P.Mem.to_line(s, raw_free(mem_at(ms, 0n))))
 
 def ms_row_top(+s: P.Store, ms: List<&2, P.Mem>) -> IO(List<&2, P.Mem>):
-  IO.bind(Unit, List<&2, P.Mem>, urow("ms_store_top", P.Store.top(s)), _ =>
+  IO.bind(Unit, List<&2, P.Mem>, urow("ms_store_top", T.Store.top(s)), _ =>
     IO.bind(Unit, List<&2, P.Mem>,
       urow("ms_store_len", U32.from_nat(List.length(&2, U32, P.Store.ms(s)))),
       _ => IO.pure(List<&2, P.Mem>, ms)))
@@ -617,8 +618,8 @@ def milestone() -> IO(Unit):
 def ms_gate_rows() -> IO(Unit):
   do IO<Unit>:
     urow("bend_alloc_bump0", P.Mem.base(alloc_mem(4, store())))
-    urow("bend_alloc_bump1", P.Store.top(alloc_store(4, store())))
-    urow("bend_alloc_bump2", P.Store.top(alloc_store(4, alloc_store(4, store()))))
+    urow("bend_alloc_bump1", T.Store.top(alloc_store(4, store())))
+    urow("bend_alloc_bump2", T.Store.top(alloc_store(4, alloc_store(4, store()))))
     urow("bend_alloc_nbytes", P.Mem.nbytes(alloc_mem(16, store())))
     urow("bend_alloc_len1", U32.from_nat(List.length(&2, U32,
       P.Store.ms(alloc_store(4, store())))))
@@ -646,7 +647,7 @@ def ms_gate_rows() -> IO(Unit):
     row("bend_hex_ok_upper", hexdig_ok(70))
     row("bend_hex_ok_g", hexdig_ok(103))
     row("bend_hex_odd_drops", U32.is_eq(U32.from_nat(List.length(&2, U32,
-      P.hexbytes("abc"))), 1))
+      T.hexbytes("abc"))), 1))
     urow("bend_hexval_f", P.hexdig_val(102))
     urow("bend_hexval_A", P.hexdig_val(65))
 

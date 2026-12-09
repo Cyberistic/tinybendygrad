@@ -9,6 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
+import fixtures/ops_dsp.bend as F
 import ./../tinybendygrad/runtime/ops_dsp.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as D
@@ -43,9 +44,9 @@ def SYSCALL_READ() -> U32: 63
 # that is in no upstream revision at all, and it is MEASURED from the port's OWN
 # boilerplate now, so a boilerplate that grows cannot leave the row behind.
 def boiler_lines() -> U32:
-  U32.from_nat(List.length(&2, String, String.lines(P.mockdsp_boilerplate())))
+  U32.from_nat(List.length(&2, String, String.lines(F.mockdsp_boilerplate())))
 def RPC_NOUTS() -> U32: 2
-def dt_fmt_all_count() -> U32: P.count_all(P.NAMES(), 0)
+def dt_fmt_all_count() -> U32: F.count_all(F.NAMES(), 0)
 def open_lib_ins1() -> U32: 255
 def entry.guard() -> String: "if ((sc>>24) != 2) return 0;"
 def u32_of_str(+s: String, sub: String) -> U32:
@@ -59,9 +60,9 @@ def entry.head2() -> String: "HAP_power_set((void*)handle, (void*)&req);"
 # recycled, one row family away from an ordinary buffer that must. Same size,
 # opposite answers.
 def entry.sz_decl(+i: U32, +p: P.Param) -> String:
-  String.concat([P.dt_cname_global(P.Param.is_alu(p), P.Param.dt(p)), " sz_or_val_",
-    U32.show(i), " = *(", P.dt_cname_global(P.Param.is_alu(p), P.Param.dt(p)),
-    "*)((char*)pra[0].buf.pv+", U32.show(P.vt_size_byte(i)), ");"])
+  String.concat([F.dt_cname_global(P.Param.is_alu(p), P.Param.dt(p)), " sz_or_val_",
+    U32.show(i), " = *(", F.dt_cname_global(P.Param.is_alu(p), P.Param.dt(p)),
+    "*)((char*)pra[0].buf.pv+", U32.show(F.vt_size_byte(i)), ");"])
 # :35 `f'int off{i} = ((int*)pra[1].buf.pv)[{i}];'` -- the offset subscript is i,
 # the ARRAY subscript is i, and the dtype is `int` unconditionally because the
 # offsets block was built by `array('I')`.
@@ -437,7 +438,7 @@ def SYSCALL_MMAP2() -> U32: 222
 # sections and the /DISCARD/ tail. `dsp_link_script` diffs the STRING, all
 # seventeen lines of it, against CPython's own `sections_link`.
 def link_script() -> String:
-  String.concat(["SECTIONS { . = 0x0; ", P.link_body(),
+  String.concat(["SECTIONS { . = 0x0; ", F.link_body(),
     "\n /DISCARD/ : { *(.note .note.* .gnu.hash .comment) } }"])
 # :115-116 `__del__` unlinks the script when not mock -- so the mock has NO temp file
 # and `dsp_unlink_*` is the negative case for that too.
@@ -641,7 +642,7 @@ def t_evict() -> IO(Unit):
     
     lrow("dsp_freed",     [D.freed(Nil{}, 0), D.freed([1], 0), D.freed([1, 2, 3], 0)])
 # --- 11: the compiler, :98-125 -------------------------------------------------
-def vt_lo_of(+d: S.Dt) -> Bool: P.vt_lo_written(P.dt_itemsize_dt(d))
+def vt_lo_of(+d: S.Dt) -> Bool: F.vt_lo_written(F.dt_itemsize_dt(d))
 # ===========================================================================
 # DSPProgram.__call__, :62-71.
 # ===========================================================================
@@ -698,7 +699,7 @@ def sc_fds(sc: U32) -> U32: U32.and(sc, 255)
 # :33 `if ((sc>>24) != 2) return 0;` -- the entry shim runs ONE method and refuses
 # every other. Method 2 is M_INVOKE, which is what :70 sends.
 def fds_of(nins: U32, nouts: U32, +fds: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, P.fds_head(U32.to_nat(U32.add(nins, nouts))), fds)
+  List.append(&2, U32, F.fds_head(U32.to_nat(U32.add(nins, nouts))), fds)
 # :54 `([0] * (len(ins) + len(outs)), [1] * len(in_fds))`. The `1` marks a slot as
 # a DMA descriptor rather than a buffer, and it is the ONLY difference between a dma
 # slot and a buffer slot besides the length.
@@ -707,8 +708,8 @@ def pra_len(nins: U32, nouts: U32, nfds: U32) -> U32:
 # :53 `([-1] * (len(ins) + len(outs)), *in_fds)`. The `-1` is the "no dma on this
 # slot" marker and it is what the kernel's `remote_arg` arm selection reads.
 def pra_of(nins: U32, nouts: U32, +lens: List<&2, U32>, +fds: List<&2, U32>) -> List<&2, P.Pra>:
-  P.pra_dma(U32.to_nat(U32.from_nat(List.length(&2, U32, fds))),
-    fds, P.pra.put(U32.to_nat(U32.add(nins, nouts)), lens, Nil{}))
+  F.pra_dma(U32.to_nat(U32.from_nat(List.length(&2, U32, fds))),
+    fds, F.pra.put(U32.to_nat(U32.add(nins, nouts)), lens, Nil{}))
 def fx.ffs3() -> List<&2, U32>: [10, 11, 12]
 # MEASURED: `f"Cannot open lib: {msg}"` on an EMPTY message is `"Cannot open lib: "`
 # WITH a trailing space, and on a non-empty one it is the same string with the
@@ -851,59 +852,59 @@ def t_pra() -> IO(Unit):
     
     
     
-    lrow("dsp_pra_len_2210v",     P.pra_lens(pra_of(2, 1, [8, 16, 8], Nil{}), Nil{}))
+    lrow("dsp_pra_len_2210v",     F.pra_lens(pra_of(2, 1, [8, 16, 8], Nil{}), Nil{}))
     
     
     
     
-    lrow("dsp_pra_pv_2210v",     P.pra_pvs(pra_of(2, 1, [8, 16, 8], Nil{}), Nil{}))
+    lrow("dsp_pra_pv_2210v",     F.pra_pvs(pra_of(2, 1, [8, 16, 8], Nil{}), Nil{}))
     
     
     
     
-    lrow("dsp_pra_len_2213v",     P.pra_lens(pra_of(2, 1, [8, 16, 8], fx.ffs3()), Nil{}))
+    lrow("dsp_pra_len_2213v",     F.pra_lens(pra_of(2, 1, [8, 16, 8], fx.ffs3()), Nil{}))
     
     
     
     
-    lrow("dsp_pra_fd_2213v",     P.pra_fds(pra_of(2, 1, [8, 16, 8], fx.ffs3()), Nil{}))
+    lrow("dsp_pra_fd_2213v",     F.pra_fds(pra_of(2, 1, [8, 16, 8], fx.ffs3()), Nil{}))
     
     
     
     
-    lrow("dsp_pra_fd_2210v",     P.pra_fds(pra_of(2, 1, [8, 16, 8], Nil{}), Nil{}))
+    lrow("dsp_pra_fd_2210v",     F.pra_fds(pra_of(2, 1, [8, 16, 8], Nil{}), Nil{}))
     # THE ZERO-LENGTH RULE
     
     
     
     
-    lrow("dsp_pra_len_z",     P.pra_lens(pra_of(1, 1, [0, 8], [7]), Nil{}))
+    lrow("dsp_pra_len_z",     F.pra_lens(pra_of(1, 1, [0, 8], [7]), Nil{}))
     
     
     
     
-    lrow("dsp_pra_pv_z",     P.pra_pvs(pra_of(1, 1, [0, 8], [7]), Nil{}))
+    lrow("dsp_pra_pv_z",     F.pra_pvs(pra_of(1, 1, [0, 8], [7]), Nil{}))
     
     
     
     
-    row("dsp_pra_pvset_0",     Bool.not(P.pra.pv_set(0)))
+    row("dsp_pra_pvset_0",     Bool.not(F.pra.pv_set(0)))
     
     
     
     
-    row("dsp_pra_pvset_8",     P.pra.pv_set(8))
+    row("dsp_pra_pvset_8",     F.pra.pv_set(8))
     # one PAST the :63 refusal still packs -- :63 refuses the CALL, not the packer
     
     
     
     
-    lrow("dsp_pra_len_22116v",     P.pra_lens(pra_of(2, 1, [8, 16, 8], fx.ffs16()), Nil{}))
+    lrow("dsp_pra_len_22116v",     F.pra_lens(pra_of(2, 1, [8, 16, 8], fx.ffs16()), Nil{}))
     
     
     
     
-    lrow("dsp_pra_fd_22116v",     P.pra_fds(pra_of(2, 1, [8, 16, 8], fx.ffs16()), Nil{}))
+    lrow("dsp_pra_fd_22116v",     F.pra_fds(pra_of(2, 1, [8, 16, 8], fx.ffs16()), Nil{}))
 # --- 5: var_vals and off_mv, :65-69 -------------------------------------------
 # the FIRST arg of a kind, and 0 when there is none. `first` is what the selector
 # rows read, because every selector is a function of ONE number.
@@ -943,7 +944,7 @@ def buf.va(b: P.DspBuf) -> U32:
 # every other row here reads one line and a line that stopped being emitted is
 # invisible to them.
 def alloc.copyin_bytes(src_bytes: U32) -> U32: src_bytes
-def ion.heap_id_mask() -> U32: U32.shln(1, P.ION_SYSTEM_HEAP_ID())
+def ion.heap_id_mask() -> U32: U32.shln(1, F.ION_SYSTEM_HEAP_ID())
 def buf.share_fd(b: P.DspBuf) -> U32:
   match b:
     case P.DspBuf{id, va, size, offset, share_fd, share_handle, has_share}: share_fd
@@ -954,7 +955,7 @@ def t_alloc() -> IO(Unit):
   do IO<Unit>:
     # :96 offsets ACCUMULATE. BOTH fields, and the second is the load-bearing one.
     +b0 : P.DspBuf <- IO.pure(P.DspBuf, P.buf.of(0, 4096, 1024, 7, 9, True{}))
-    +b1 : P.DspBuf <- IO.pure(P.DspBuf, P.alloc.offset(b0, 256, 64))
+    +b1 : P.DspBuf <- IO.pure(P.DspBuf, F.alloc.offset(b0, 256, 64))
     
     
     
@@ -1002,7 +1003,7 @@ def t_alloc() -> IO(Unit):
     row("dsp_acc_share1",     buf.has_share(b1))
     # a SECOND view accumulates on the FIRST -- the only row that can see a
     # dropped `buf.offset+`.
-    +b2 : P.DspBuf <- IO.pure(P.DspBuf, P.alloc.offset(b1, 128, 16))
+    +b2 : P.DspBuf <- IO.pure(P.DspBuf, F.alloc.offset(b1, 128, 16))
     
     
     
@@ -1034,7 +1035,7 @@ def t_alloc() -> IO(Unit):
     
     row("dsp_acc_share2",     buf.has_share(b2))
     # and a third, to catch an accumulate that only works twice
-    +b3 : P.DspBuf <- IO.pure(P.DspBuf, P.alloc.offset(b2, 64, 4))
+    +b3 : P.DspBuf <- IO.pure(P.DspBuf, F.alloc.offset(b2, 64, 4))
     
     
     
@@ -1050,16 +1051,16 @@ def t_alloc() -> IO(Unit):
     
     
     
-    lrow("dsp_acc_math",     [P.alloc.offset.va(4096, 64), P.alloc.offset.acc(0, 64),
-                              P.alloc.offset.acc(64, 16), P.alloc.offset.acc(80, 4)])
+    lrow("dsp_acc_math",     [F.alloc.offset.va(4096, 64), F.alloc.offset.acc(0, 64),
+                              F.alloc.offset.acc(64, 16), F.alloc.offset.acc(80, 4)])
     
     
     
     
-    lrow("dsp_acc_math0",     [P.alloc.offset.va(0, 0), P.alloc.offset.acc(0, 0)])
+    lrow("dsp_acc_math0",     [F.alloc.offset.va(0, 0), F.alloc.offset.acc(0, 0)])
     # the MOCK arm has NO share and a view of it stays share-less
     +m0 : P.DspBuf <- IO.pure(P.DspBuf, P.buf.of(0, 0, 1024, 0, 0, False{}))
-    +m1 : P.DspBuf <- IO.pure(P.DspBuf, P.alloc.offset(m0, 256, 64))
+    +m1 : P.DspBuf <- IO.pure(P.DspBuf, F.alloc.offset(m0, 256, 64))
     
     
     
@@ -1076,7 +1077,7 @@ def t_alloc() -> IO(Unit):
     
     
     lrow("dsp_ion",     [512, ion.heap_id_mask(), 1,
-                         U32.from_nat(P.ION_SYSTEM_HEAP_ID()), 1])
+                         U32.from_nat(F.ION_SYSTEM_HEAP_ID()), 1])
     
     
     
@@ -1259,9 +1260,9 @@ def dev.branch_same_alloc() -> Bool: True{}
 # `nbytes` is NOT a field here either, for the reason device.bend gives: it is
 # `size * itemsize` and storing it lets the two disagree. ops_dsp.py reads exactly
 # one size (:67, `b.size`), so that is the one field.
-def vt_hi_of(+d: S.Dt) -> Bool: P.vt_hi_written(P.dt_itemsize_dt(d))
+def vt_hi_of(+d: S.Dt) -> Bool: F.vt_hi_written(F.dt_itemsize_dt(d))
 def prog.pra_lens(+nbufs: U32, nvals: U32) -> List<&2, U32>:
-  [P.vt_nbytes(nbufs, nvals), P.off_nbytes(nbufs), 8]
+  [F.vt_nbytes(nbufs, nvals), F.off_nbytes(nbufs), 8]
 # :70 `self.dev.exec_lib(self.lib, rpc_sc(method=2, ins=2, outs=1, fds=len(bufs)),
 # pra, fds, attrs)`. The selector is a function of ONE number -- `len(bufs)` --
 # which is why `dsp_exec_sc_*` is a row family and not a constant.
@@ -1284,32 +1285,32 @@ def t_varvals() -> IO(Unit):
     
     
     
-    lrow("dsp_vt_b_3_0",     [P.vt_nbytes(3, 0)])
+    lrow("dsp_vt_b_3_0",     [F.vt_nbytes(3, 0)])
     
     
     
     
-    lrow("dsp_vt_b_3_1",     [P.vt_nbytes(3, 1)])
+    lrow("dsp_vt_b_3_1",     [F.vt_nbytes(3, 1)])
     
     
     
     
-    lrow("dsp_vt_b_3_2",     [P.vt_nbytes(3, 2)])
+    lrow("dsp_vt_b_3_2",     [F.vt_nbytes(3, 2)])
     
     
     
     
-    lrow("dsp_vt_b_2_2",     [P.vt_nbytes(2, 2)])
+    lrow("dsp_vt_b_2_2",     [F.vt_nbytes(2, 2)])
     
     
     
     
-    lrow("dsp_vt_b_1_1",     [P.vt_nbytes(1, 1)])
+    lrow("dsp_vt_b_1_1",     [F.vt_nbytes(1, 1)])
     
     
     
     
-    lrow("dsp_vt_b_0_0",     [P.vt_nbytes(0, 0)])
+    lrow("dsp_vt_b_0_0",     [F.vt_nbytes(0, 0)])
     
     
     
@@ -1325,17 +1326,17 @@ def t_varvals() -> IO(Unit):
     
     
     
-    lrow("dsp_vt_ix_0",     [P.vt_size_byte(0)])
+    lrow("dsp_vt_ix_0",     [F.vt_size_byte(0)])
     
     
     
     
-    lrow("dsp_vt_ix_1",     [P.vt_size_byte(1)])
+    lrow("dsp_vt_ix_1",     [F.vt_size_byte(1)])
     
     
     
     
-    lrow("dsp_vt_ix_2",     [P.vt_size_byte(2)])
+    lrow("dsp_vt_ix_2",     [F.vt_size_byte(2)])
     
     
     
@@ -1473,30 +1474,30 @@ def t_varvals() -> IO(Unit):
     
     
     
-    lrow("dsp_off_b_0",     [P.off_nbytes(0)])
+    lrow("dsp_off_b_0",     [F.off_nbytes(0)])
     
     
     
     
-    lrow("dsp_off_b_1",     [P.off_nbytes(1)])
+    lrow("dsp_off_b_1",     [F.off_nbytes(1)])
     
     
     
     
-    lrow("dsp_off_b_3",     [P.off_nbytes(3)])
+    lrow("dsp_off_b_3",     [F.off_nbytes(3)])
     
     
     
     
-    lrow("dsp_off_b_15",     [P.off_nbytes(15)])
+    lrow("dsp_off_b_15",     [F.off_nbytes(15)])
     
     
     
     
-    lrow("dsp_off_b_16",     [P.off_nbytes(16)])
+    lrow("dsp_off_b_16",     [F.off_nbytes(16)])
 # --- 6: the program call, :62-71 ----------------------------------------------
 def mrender.start() -> String: "void _start(void) {"
-def open_lib_len() -> U32: U32.add(P.OPEN_LIB_NAMED_LEN(), 1)
+def open_lib_len() -> U32: U32.add(F.OPEN_LIB_NAMED_LEN(), 1)
 # :185 `context, status, TINYFD = 0, 0xffffffff, 0xffff`.
 def RPC_CONTEXT() -> U32: 0
 def DEV_ADSP() -> String: "/dev/adsprpc-smd"
@@ -1536,7 +1537,7 @@ def t_mprog() -> IO(Unit):
     
     
     
-    row("dsp_mp_shared_fmts",     P.dt_has_fmt_dt(S.int32()))
+    row("dsp_mp_shared_fmts",     F.dt_has_fmt_dt(S.int32()))
     # :291 `assert offset == len(proc.stdout)` -- the two sums agree or the mock
     # raises, and the offset starts at 4.
     
@@ -1550,7 +1551,7 @@ def SC_MMAP() -> U32: 33620224
 def open_lib_out1() -> U32: 255
 # :52-54. One `pra` and THREE arrays, all of length `len(ins)+len(outs)+
 # len(in_fds)`, so `pra_len` is what every row below is sized by.
-def entry.method_ok(sc: U32) -> Bool: U32.is_eq(P.sc_method(sc), 2)
+def entry.method_ok(sc: U32) -> Bool: U32.is_eq(F.sc_method(sc), 2)
 # `dt.fmt` (:68, `struct.pack(unwrap(dt.fmt), ...)`). `None` is not a missing table
 # entry: it is dtype.py's own value, and `unwrap` on it is a hard failure. So
 # `dt_fmt_none` is the EMPTY string and "has no fmt" is a Bool, not a string --
@@ -1564,19 +1565,19 @@ def t_scfields() -> IO(Unit):
     
     
     
-    lrow("dsp_scf_2210",     [P.sc_method(33685760), sc_ins(33685760),
+    lrow("dsp_scf_2210",     [F.sc_method(33685760), sc_ins(33685760),
                               sc_outs(33685760), sc_fds(33685760)])
     
     
     
     
-    lrow("dsp_scf_22115",     [P.sc_method(33685775), sc_ins(33685775),
+    lrow("dsp_scf_22115",     [F.sc_method(33685775), sc_ins(33685775),
                                sc_outs(33685775), sc_fds(33685775)])
     
     
     
     
-    lrow("dsp_scf_open",     [P.sc_method(131584), sc_ins(131584),
+    lrow("dsp_scf_open",     [F.sc_method(131584), sc_ins(131584),
                               sc_outs(131584), sc_fds(131584)])
     # :33 `if ((sc>>24) != 2) return 0;` -- method 2 ONLY.
     
@@ -1593,7 +1594,7 @@ def t_scfields() -> IO(Unit):
     
     
     
-    row("dsp_entry_no_4",     entry.method_ok(P.RPC_GREET()))
+    row("dsp_entry_no_4",     entry.method_ok(F.RPC_GREET()))
     
     
     
@@ -1628,7 +1629,7 @@ def rpc.arm(sc: U32) -> U32:
 # the chain's ORDER as arm ids, so it can be printed. SEVEN, not eight: `ARM_NONE`
 # is :239's raise and is not an arm.
 def dt_supported(base: Bool, +d: S.Dt) -> Bool:
-  Bool.and(base, Bool.and(Bool.not(P.dt_is_fp8_dt(d)), Bool.not(P.dt_is_bf16_dt(d))))
+  Bool.and(base, Bool.and(Bool.not(F.dt_is_fp8_dt(d)), Bool.not(F.dt_is_bf16_dt(d))))
 # the twelve supported DTYPES in dtype.py's `__lt__` order (dtype.bend's rank order,
 # which sorts on (priority, bitsize, name, fmt) -- so the order is forced). These were
 # the pre-793abbb NAMES -- "signed char", "long", "half", "double" -- so `dsp_sd_0`,
@@ -1663,7 +1664,7 @@ def RPC_STATUS_ERR() -> U32: 4294967295
 # :262 `sz = b[1][0].max_numel()*b[1][0].dtype.itemsize`. The byte count is the
 # KERNEL's view of the buffer, so it is `numel * itemsize` and NOT the allocated
 # size -- which for a VIEW is larger than the window the kernel touches.
-def mrender.nbytes(+p: P.Param) -> U32: U32.mul(P.Param.numel(p), P.dt_itemsize_dt(P.Param.dt(p)))
+def mrender.nbytes(+p: P.Param) -> U32: U32.mul(P.Param.numel(p), F.dt_itemsize_dt(P.Param.dt(p)))
 # :264 `void *buf{i} = mmap2(0, {sz}, 3, 0x21, -1, 0); for(int rd = 0; rd < {sz};
 # rd += read(0, buf{i}+rd, {sz}-rd));`. `0x21` is MAP_PRIVATE|MAP_ANONYMOUS. The
 # `# https://gpages.juszkiewicz.com.pl/syscalls-table/syscalls.html` NOTE at :257
@@ -1710,17 +1711,17 @@ def t_device() -> IO(Unit):
     
     
     
-    urow("dsp_init_first_k",     P.first_k(T.Tr.calls(f)))
+    urow("dsp_init_first_k",     F.first_k(T.Tr.calls(f)))
     
     
     
     
-    urow("dsp_init_last_k",     P.last_k(T.Tr.calls(f)))
+    urow("dsp_init_last_k",     F.last_k(T.Tr.calls(f)))
     
     
     
     
-    lrow("dsp_init_kinds",     P.kind_list(T.Tr.calls(f)))
+    lrow("dsp_init_kinds",     F.kind_list(T.Tr.calls(f)))
     
     
     
@@ -1766,17 +1767,17 @@ def t_device() -> IO(Unit):
     
     
     
-    urow("dsp_init_ag_first_k",     P.first_k(T.Tr.calls(g)))
+    urow("dsp_init_ag_first_k",     F.first_k(T.Tr.calls(g)))
     
     
     
     
-    urow("dsp_init_ag_second_k",     P.second_k(T.Tr.calls(g)))
+    urow("dsp_init_ag_second_k",     F.second_k(T.Tr.calls(g)))
     
     
     
     
-    lrow("dsp_init_ag_kinds",     P.kind_list(T.Tr.calls(g)))
+    lrow("dsp_init_ag_kinds",     F.kind_list(T.Tr.calls(g)))
     
     
     
@@ -1821,13 +1822,13 @@ def t_device() -> IO(Unit):
     
     
     
-    lrow("dsp_ol_f",     [P.sc_method(P.dev.open_lib_sc()), sc_ins(P.dev.open_lib_sc()),
+    lrow("dsp_ol_f",     [F.sc_method(P.dev.open_lib_sc()), sc_ins(P.dev.open_lib_sc()),
                           sc_outs(P.dev.open_lib_sc()), sc_fds(P.dev.open_lib_sc())])
     
     
     
     
-    lrow("dsp_cl_f",     [P.sc_method(P.dev.close_lib_sc()), sc_ins(P.dev.close_lib_sc()),
+    lrow("dsp_cl_f",     [F.sc_method(P.dev.close_lib_sc()), sc_ins(P.dev.close_lib_sc()),
                           sc_outs(P.dev.close_lib_sc()), sc_fds(P.dev.close_lib_sc())])
     # :143,:145 the URL, its length INCLUDING the NUL, and the two outs
     
@@ -1839,7 +1840,7 @@ def t_device() -> IO(Unit):
     
     
     
-    lrow("dsp_fp_len",     [P.OPEN_LIB_NAMED_LEN(), 1, open_lib_len()])
+    lrow("dsp_fp_len",     [F.OPEN_LIB_NAMED_LEN(), 1, open_lib_len()])
     
     
     
@@ -1895,7 +1896,7 @@ def t_device() -> IO(Unit):
     
     lrow("dsp_ol_handle",     [dev.open_lib_handle(Tr.of()), T.Tr.next(oh)])
     # exec_lib: open, invoke-attrs, close -- and the retry after init_dsp
-    +e0 : T.Tr <- IO.pure(T.Tr, P.dev.exec_lib(P.prog.exec_sc(3), False{}, False{}, Tr.of()))
+    +e0 : T.Tr <- IO.pure(T.Tr, P.dev.exec_lib(F.prog.exec_sc(3), False{}, False{}, Tr.of()))
     
     
     
@@ -1905,7 +1906,7 @@ def t_device() -> IO(Unit):
     
     
     
-    lrow("dsp_exec_kinds",     P.kind_list(T.Tr.calls(e0)))
+    lrow("dsp_exec_kinds",     F.kind_list(T.Tr.calls(e0)))
     
     
     
@@ -1924,7 +1925,7 @@ def t_device() -> IO(Unit):
     
     lrow("dsp_exec_sc",     cargs(P.CALL_RPC_INVOKE_ATTRS(), e0))
     # the FIRST attempt fails: init_dsp's SEVEN, then a WHOLE new triple
-    +e1 : T.Tr <- IO.pure(T.Tr, P.dev.exec_lib(P.prog.exec_sc(3), True{}, False{}, Tr.of()))
+    +e1 : T.Tr <- IO.pure(T.Tr, P.dev.exec_lib(F.prog.exec_sc(3), True{}, False{}, Tr.of()))
     
     
     
@@ -1955,10 +1956,10 @@ def t_device() -> IO(Unit):
     
     
     
-    lrow("dsp_exec_retry_kinds",     P.kind_list(T.Tr.calls(e1)))
+    lrow("dsp_exec_retry_kinds",     F.kind_list(T.Tr.calls(e1)))
     # and BOTH fail: the retry's invoke is a TRUNCATED trace, so it contributes
     # its open and nothing else -- 7 + 1 = 8.
-    +e2 : T.Tr <- IO.pure(T.Tr, P.dev.exec_lib(P.prog.exec_sc(3), True{}, True{}, Tr.of()))
+    +e2 : T.Tr <- IO.pure(T.Tr, P.dev.exec_lib(F.prog.exec_sc(3), True{}, True{}, Tr.of()))
     
     
     
@@ -1989,12 +1990,12 @@ def t_device() -> IO(Unit):
     
     
     
-    lrow("dsp_exec_fail_kinds",     P.kind_list(T.Tr.calls(e2)))
+    lrow("dsp_exec_fail_kinds",     F.kind_list(T.Tr.calls(e2)))
 # --- 13: the listener, :178-239 ----------------------------------------------
 def compile_cmd(+mock: Bool, +cc: String) -> String:
-  String.concat([cc, " ", P.compiler_args_first(mock), " ", P.COMPILER_ARGS(),
-    Bool.pick(String, P.compiler_args_has_T(mock), " -T<TMP>", ""),
-    " ", P.COMPILE_TAIL()])
+  String.concat([cc, " ", F.compiler_args_first(mock), " ", F.COMPILER_ARGS(),
+    Bool.pick(String, F.compiler_args_has_T(mock), " -T<TMP>", ""),
+    " ", F.COMPILE_TAIL()])
 # ===========================================================================
 # DSPDevice, :128-176. THE init sequence and the three lib calls.
 # ===========================================================================
@@ -2024,7 +2025,7 @@ def rpc.obj_count(inbufs: U32, outbufs: U32) -> U32: U32.add(inbufs, outbufs)
 # :148 `return o1.cast('I')[0]` -- the HANDLE, which is the id the seam minted.
 def mrender.val(+i: U32, +p: P.Param) -> String:
   String.concat([P.Param.cn(p), " val", U32.show(i), "; read(0, &val",
-    U32.show(i), ", ", U32.show(P.dt_itemsize_dt(P.Param.dt(p))), ");"])
+    U32.show(i), ", ", U32.show(F.dt_itemsize_dt(P.Param.dt(p))), ");"])
 # :268 `params` is `(void*)buf{i}` for a GLOBAL -- THE CAST the real shim does not
 # need, because `HAP_mmap` already returns `void*` -- and bare `val{i}` otherwise.
 # :121 the command, a STRING function of `args` and `CC`. `CC` is `getenv('CC',
@@ -2056,7 +2057,7 @@ def RPC_STATUS_OK() -> U32: 0
 # exactly what `cast('i')` looks at. MEASURED against CPython's own signed value
 # for each of the six fixtures in `dsp_ol_bad_*`.
 def prog.run(+nbufs: U32, nvals: U32, t: T.Tr) -> T.Tr:
-  P.prog.call(P.prog.too_many(nbufs), nbufs, t)
+  F.prog.call(P.prog.too_many(nbufs), nbufs, t)
 # ===========================================================================
 # DSPBuffer and DSPAllocator, :73-96.
 # ===========================================================================
@@ -2068,52 +2069,52 @@ def t_call() -> IO(Unit):
     
     
     
-    urow("dsp_exec_sc_0",     P.prog.exec_sc(0))
+    urow("dsp_exec_sc_0",     F.prog.exec_sc(0))
     
     
     
     
-    urow("dsp_exec_sc_1",     P.prog.exec_sc(1))
+    urow("dsp_exec_sc_1",     F.prog.exec_sc(1))
     
     
     
     
-    urow("dsp_exec_sc_3",     P.prog.exec_sc(3))
+    urow("dsp_exec_sc_3",     F.prog.exec_sc(3))
     
     
     
     
-    urow("dsp_exec_sc_7",     P.prog.exec_sc(7))
+    urow("dsp_exec_sc_7",     F.prog.exec_sc(7))
     
     
     
     
-    urow("dsp_exec_sc_15",     P.prog.exec_sc(15))
+    urow("dsp_exec_sc_15",     F.prog.exec_sc(15))
     
     
     
     
-    urow("dsp_exec_sc_16",     P.prog.exec_sc(16))
+    urow("dsp_exec_sc_16",     F.prog.exec_sc(16))
     
     
     
     
-    lrow("dsp_exec_sc_f",     [sc_fds(P.prog.exec_sc(7))])
+    lrow("dsp_exec_sc_f",     [sc_fds(F.prog.exec_sc(7))])
     
     
     
     
-    lrow("dsp_exec_sc_i",     [sc_ins(P.prog.exec_sc(7))])
+    lrow("dsp_exec_sc_i",     [sc_ins(F.prog.exec_sc(7))])
     
     
     
     
-    lrow("dsp_exec_sc_o",     [sc_outs(P.prog.exec_sc(7))])
+    lrow("dsp_exec_sc_o",     [sc_outs(F.prog.exec_sc(7))])
     
     
     
     
-    lrow("dsp_exec_sc_m",     [P.sc_method(P.prog.exec_sc(7))])
+    lrow("dsp_exec_sc_m",     [F.sc_method(F.prog.exec_sc(7))])
     
     
     
@@ -2205,7 +2206,7 @@ def t_call() -> IO(Unit):
     
     urow("dsp_call_mix_sc",     first(cargs(13, mix)))
 # --- 7: the entry shim, :27-44 -----------------------------------------------
-def RPC_GREET_IS_EXEC() -> Bool: U32.is_eq(P.RPC_GREET(), P.rpc_sc(2, 2, 1, 0))
+def RPC_GREET_IS_EXEC() -> Bool: U32.is_eq(F.RPC_GREET(), P.rpc_sc(2, 2, 1, 0))
 # the seven `sc` values the loop dispatches on, taken from the elif chain at
 # :213-238. The chain's ORDER is not the numeric order, so `rpc.arm` is a table and
 # `dsp_rpc_arms` is its image.
@@ -2238,14 +2239,14 @@ def rpc.reply_context_index() -> U32: 0
 # one, and it is 0..7 and not 0 or 4, because upstream's `in_ptr` advances by
 # `obj_ptr + obj_size` and `obj_size` is arbitrary.
 def rpc.msg_len_index() -> U32: 2
-def rpc.cnts() -> List<&2, U32>: P.rpc.cnt_table(P.rpc.arm_ids(), Nil{})
+def rpc.cnts() -> List<&2, U32>: F.rpc.cnt_table(P.rpc.arm_ids(), Nil{})
 # :221 `assert in_args[0].cast('I')[2] == APPS_STD_SEEK_SET, "Supported only
 # SEEK_SET"` -- the only assert in the file, and it is a refusal. SEEK_SET is 0 in
 # apps_std, which is why SEEK_CUR and SEEK_END are both refused.
 def SC_CLOSE() -> U32: 50397184
 def SC_STAT() -> U32: 520225024
 def rpc.unknown_err(+sc: U32) -> String:
-  String.concat(["RuntimeError: Unknown op: sc=", P.u32_hex(sc)])
+  String.concat(["RuntimeError: Unknown op: sc=", F.u32_hex(sc)])
 # ===========================================================================
 # MockDSPProgram, :276-292. THE STDIN/STDOUT HANDSHAFF.
 #
@@ -2263,13 +2264,13 @@ def t_rpc() -> IO(Unit):
     
     
     
-    lrow("dsp_rpc_greet",     [P.RPC_GREET()])
+    lrow("dsp_rpc_greet",     [F.RPC_GREET()])
     
     
     
     
-    lrow("dsp_rpc_greet_f",     [P.sc_method(P.RPC_GREET()), sc_ins(P.RPC_GREET()),
-                                 sc_outs(P.RPC_GREET()), sc_fds(P.RPC_GREET())])
+    lrow("dsp_rpc_greet_f",     [F.sc_method(F.RPC_GREET()), sc_ins(F.RPC_GREET()),
+                                 sc_outs(F.RPC_GREET()), sc_fds(F.RPC_GREET())])
     
     
     
@@ -2279,7 +2280,7 @@ def t_rpc() -> IO(Unit):
     
     
     
-    lrow("dsp_rpc_greet_gap",     [U32.sub(P.RPC_GREET(), P.rpc_sc(2, 2, 1, 0))])
+    lrow("dsp_rpc_greet_gap",     [U32.sub(F.RPC_GREET(), P.rpc_sc(2, 2, 1, 0))])
     # the seven arms. The ORDER of the elif chain is not the numeric order.
     
     
@@ -2330,12 +2331,12 @@ def t_rpc() -> IO(Unit):
     
     
     
-    lrow("dsp_rpc_a_greet",     [rpc.arm(P.RPC_GREET())])
+    lrow("dsp_rpc_a_greet",     [rpc.arm(F.RPC_GREET())])
     
     
     
     
-    lrow("dsp_rpc_a_exec",     [rpc.arm(P.prog.exec_sc(3))])
+    lrow("dsp_rpc_a_exec",     [rpc.arm(F.prog.exec_sc(3))])
     
     
     
@@ -2487,27 +2488,27 @@ def t_compiler() -> IO(Unit):
     
     
     
-    srow("dsp_args",     P.COMPILER_ARGS())
+    srow("dsp_args",     F.COMPILER_ARGS())
     
     
     
     
-    srow("dsp_args_first_m",     P.compiler_args_first(True{}))
+    srow("dsp_args_first_m",     F.compiler_args_first(True{}))
     
     
     
     
-    srow("dsp_args_first_r",     P.compiler_args_first(False{}))
+    srow("dsp_args_first_r",     F.compiler_args_first(False{}))
     
     
     
     
-    row("dsp_args_T_r",     P.compiler_args_has_T(False{}))
+    row("dsp_args_T_r",     F.compiler_args_has_T(False{}))
     
     
     
     
-    row("dsp_args_T_m",     Bool.not(P.compiler_args_has_T(True{})))
+    row("dsp_args_T_m",     Bool.not(F.compiler_args_has_T(True{})))
     
     
     
@@ -2569,47 +2570,47 @@ def t_compiler() -> IO(Unit):
     
     
     
-    urow("dsp_link_n",     U32.from_nat(List.length(&2, String, P.link_sections())))
+    urow("dsp_link_n",     U32.from_nat(List.length(&2, String, F.link_sections())))
     
     
     
     
-    srow("dsp_link_0",     P.link_section(0n))
+    srow("dsp_link_0",     F.link_section(0n))
     
     
     
     
-    srow("dsp_link_1",     P.link_section(1n))
+    srow("dsp_link_1",     F.link_section(1n))
     
     
     
     
-    srow("dsp_link_7",     P.link_section(7n))
+    srow("dsp_link_7",     F.link_section(7n))
     
     
     
     
-    srow("dsp_link_9",     P.link_section(9n))
+    srow("dsp_link_9",     F.link_section(9n))
     
     
     
     
-    srow("dsp_link_13",     P.link_section(13n))
+    srow("dsp_link_13",     F.link_section(13n))
     
     
     
     
-    srow("dsp_link_14",     P.link_section(14n))
+    srow("dsp_link_14",     F.link_section(14n))
     
     
     
     
-    srow("dsp_link_line",     P.link_line("text"))
+    srow("dsp_link_line",     F.link_line("text"))
     
     
     
     
-    srow("dsp_link_line2",     P.link_line("got.plt"))
+    srow("dsp_link_line2",     F.link_line("got.plt"))
     # and the WHOLE script, diffed as a string because String.concat drops a literal
     
     
@@ -2686,7 +2687,7 @@ def t_compiler() -> IO(Unit):
 # --- 12: the device init and the three lib calls, :128-176 --------------------
 # :81 `ION_IOC_ALLOC(self.dev.ion_fd, len=size, align=0x200,
 # heap_id_mask=1<<ION_SYSTEM_HEAP_ID, flags=ION_FLAG_CACHED)`.
-def dt_fmt_has_count() -> U32: P.count_fmt(P.NAMES(), 0)
+def dt_fmt_has_count() -> U32: F.count_fmt(F.NAMES(), 0)
 # ===========================================================================
 # THE GATE. Every `py=` half below is DERIVED -- the port's OWN value, re-read
 # through the same code the port prints -- so a row cannot disagree with itself
@@ -2824,7 +2825,7 @@ def t_rpcsc() -> IO(Unit):
     
     
     
-    lrow("dsp_sc_m255_only",     [P.sc_method(P.rpc_sc(255, 0, 0, 0))])
+    lrow("dsp_sc_m255_only",     [F.sc_method(P.rpc_sc(255, 0, 0, 0))])
 # --- 2: the selector's two readers, and the entry shim's refusal -------------
 def t_mock() -> IO(Unit):
   do IO<Unit>:
@@ -2976,37 +2977,37 @@ def t_mock() -> IO(Unit):
     
     
     
-    lrow("dsp_m_boiler",     [boiler_lines(), P.boiler_first_len()])
+    lrow("dsp_m_boiler",     [boiler_lines(), F.boiler_first_len()])
     
     
     
     
-    lrow("dsp_m_boiler_has_syscall",     [u32_of_str(P.mockdsp_boilerplate(), "syscall")])
+    lrow("dsp_m_boiler_has_syscall",     [u32_of_str(F.mockdsp_boilerplate(), "syscall")])
     
     
     
     
-    lrow("dsp_m_boiler_has_read",     [u32_of_str(P.mockdsp_boilerplate(), "read")])
+    lrow("dsp_m_boiler_has_read",     [u32_of_str(F.mockdsp_boilerplate(), "read")])
     
     
     
     
-    lrow("dsp_m_boiler_has_write",     [u32_of_str(P.mockdsp_boilerplate(), "write")])
+    lrow("dsp_m_boiler_has_write",     [u32_of_str(F.mockdsp_boilerplate(), "write")])
     
     
     
     
-    lrow("dsp_m_boiler_has_exit",     [u32_of_str(P.mockdsp_boilerplate(), "exit")])
+    lrow("dsp_m_boiler_has_exit",     [u32_of_str(F.mockdsp_boilerplate(), "exit")])
     
     
     
     
-    lrow("dsp_m_boiler_has_mmap2",     [u32_of_str(P.mockdsp_boilerplate(), "mmap2")])
+    lrow("dsp_m_boiler_has_mmap2",     [u32_of_str(F.mockdsp_boilerplate(), "mmap2")])
     
     
     
     
-    lrow("dsp_m_boiler_has_inscount",     [u32_of_str(P.mockdsp_boilerplate(), "inscount")])
+    lrow("dsp_m_boiler_has_inscount",     [u32_of_str(F.mockdsp_boilerplate(), "inscount")])
 # --- 9: the allocator, :73-96 -------------------------------------------------
 def t_reader() -> IO(Unit):
   do IO<Unit>:
@@ -3093,7 +3094,7 @@ def t_reader() -> IO(Unit):
     
     
     
-    lrow("dsp_rd_kinds",     P.kind_list(T.Tr.calls(t)))
+    lrow("dsp_rd_kinds",     F.kind_list(T.Tr.calls(t)))
 # `List.append(a, A, xs, ys)` is `xs ++ ys`, so the BUF head goes FIRST and the
 # DMA tail second. Writing it the other way round is a bug this gate's first run
 # found: `dsp_attr_2213` answered `1,1,1,0,0,0`.
@@ -3103,88 +3104,88 @@ def t_dtypes() -> IO(Unit):
     
     
     
-    srow("dsp_fmt_bool",     P.dt_fmt_dt(S.boolean()))
+    srow("dsp_fmt_bool",     F.dt_fmt_dt(S.boolean()))
     
     
     
     
-    srow("dsp_fmt_schar",     P.dt_fmt_dt(S.int8()))
+    srow("dsp_fmt_schar",     F.dt_fmt_dt(S.int8()))
     
     
     
     
-    srow("dsp_fmt_uchar",     P.dt_fmt_dt(S.uint8()))
+    srow("dsp_fmt_uchar",     F.dt_fmt_dt(S.uint8()))
     
     
     
     
-    srow("dsp_fmt_short",     P.dt_fmt_dt(S.int16()))
+    srow("dsp_fmt_short",     F.dt_fmt_dt(S.int16()))
     
     
     
     
-    srow("dsp_fmt_ushort",     P.dt_fmt_dt(S.uint16()))
+    srow("dsp_fmt_ushort",     F.dt_fmt_dt(S.uint16()))
     
     
     
     
-    srow("dsp_fmt_int",     P.dt_fmt_dt(S.int32()))
+    srow("dsp_fmt_int",     F.dt_fmt_dt(S.int32()))
     
     
     
     
-    srow("dsp_fmt_uint",     P.dt_fmt_dt(S.uint32()))
+    srow("dsp_fmt_uint",     F.dt_fmt_dt(S.uint32()))
     
     
     
     
-    srow("dsp_fmt_long",     P.dt_fmt_dt(S.int64()))
+    srow("dsp_fmt_long",     F.dt_fmt_dt(S.int64()))
     
     
     
     
-    srow("dsp_fmt_ulong",     P.dt_fmt_dt(S.uint64()))
+    srow("dsp_fmt_ulong",     F.dt_fmt_dt(S.uint64()))
     
     
     
     
-    srow("dsp_fmt_half",     P.dt_fmt_dt(S.half()))
+    srow("dsp_fmt_half",     F.dt_fmt_dt(S.half()))
     
     
     
     
-    srow("dsp_fmt_float",     P.dt_fmt_dt(S.single()))
+    srow("dsp_fmt_float",     F.dt_fmt_dt(S.single()))
     
     
     
     
-    srow("dsp_fmt_double",     P.dt_fmt_dt(S.double()))
+    srow("dsp_fmt_double",     F.dt_fmt_dt(S.double()))
     # the SIX with `fmt is None`: void, weakint, weakfloat, four fp8s, bfloat16.
     
     
     
     
-    row("dsp_fmt_no_void",     Bool.not(P.dt_has_fmt_dt(S.void())))
+    row("dsp_fmt_no_void",     Bool.not(F.dt_has_fmt_dt(S.void())))
     
     
     
     
-    row("dsp_fmt_no_weakint",     Bool.not(P.dt_has_fmt_dt(S.weakint())))
+    row("dsp_fmt_no_weakint",     Bool.not(F.dt_has_fmt_dt(S.weakint())))
     
     
     
     
-    row("dsp_fmt_no_weakfloat",     Bool.not(P.dt_has_fmt_dt(S.weakfloat())))
+    row("dsp_fmt_no_weakfloat",     Bool.not(F.dt_has_fmt_dt(S.weakfloat())))
     
     
     
     
-    row("dsp_fmt_no_bf16",     Bool.not(P.dt_has_fmt_dt(S.bfloat16())))
+    row("dsp_fmt_no_bf16",     Bool.not(F.dt_has_fmt_dt(S.bfloat16())))
     
     
     
     
-    row("dsp_fmt_no_fp8",     Bool.not(P.dt_has_fmt_dt(S.fp8e4m3())))
+    row("dsp_fmt_no_fp8",     Bool.not(F.dt_has_fmt_dt(S.fp8e4m3())))
     
     
     
@@ -3201,77 +3202,77 @@ def t_dtypes() -> IO(Unit):
     
     
     
-    urow("dsp_isz_void",     P.dt_itemsize_dt(S.void()))
+    urow("dsp_isz_void",     F.dt_itemsize_dt(S.void()))
     
     
     
     
-    urow("dsp_isz_bool",     P.dt_itemsize_dt(S.boolean()))
+    urow("dsp_isz_bool",     F.dt_itemsize_dt(S.boolean()))
     
     
     
     
-    urow("dsp_isz_schar",     P.dt_itemsize_dt(S.int8()))
+    urow("dsp_isz_schar",     F.dt_itemsize_dt(S.int8()))
     
     
     
     
-    urow("dsp_isz_short",     P.dt_itemsize_dt(S.int16()))
+    urow("dsp_isz_short",     F.dt_itemsize_dt(S.int16()))
     
     
     
     
-    urow("dsp_isz_half",     P.dt_itemsize_dt(S.half()))
+    urow("dsp_isz_half",     F.dt_itemsize_dt(S.half()))
     
     
     
     
-    urow("dsp_isz_bf16",     P.dt_itemsize_dt(S.bfloat16()))
+    urow("dsp_isz_bf16",     F.dt_itemsize_dt(S.bfloat16()))
     
     
     
     
-    urow("dsp_isz_int",     P.dt_itemsize_dt(S.int32()))
+    urow("dsp_isz_int",     F.dt_itemsize_dt(S.int32()))
     
     
     
     
-    urow("dsp_isz_float",     P.dt_itemsize_dt(S.single()))
+    urow("dsp_isz_float",     F.dt_itemsize_dt(S.single()))
     
     
     
     
-    urow("dsp_isz_long",     P.dt_itemsize_dt(S.int64()))
+    urow("dsp_isz_long",     F.dt_itemsize_dt(S.int64()))
     
     
     
     
-    urow("dsp_isz_ulong",     P.dt_itemsize_dt(S.uint64()))
+    urow("dsp_isz_ulong",     F.dt_itemsize_dt(S.uint64()))
     
     
     
     
-    urow("dsp_isz_double",     P.dt_itemsize_dt(S.double()))
+    urow("dsp_isz_double",     F.dt_itemsize_dt(S.double()))
     
     
     
     
-    urow("dsp_isz_weakint",     P.dt_itemsize_dt(S.weakint()))
+    urow("dsp_isz_weakint",     F.dt_itemsize_dt(S.weakint()))
     
     
     
     
-    urow("dsp_isz_weakfloat",     P.dt_itemsize_dt(S.weakfloat()))
+    urow("dsp_isz_weakfloat",     F.dt_itemsize_dt(S.weakfloat()))
     
     
     
     
-    urow("dsp_isz_fp8",     P.dt_itemsize_dt(S.fp8e4m3()))
+    urow("dsp_isz_fp8",     F.dt_itemsize_dt(S.fp8e4m3()))
     
     
     
     
-    urow("dsp_isz_fp8b",     P.dt_itemsize_dt(S.fp8e5m2fnuz()))
+    urow("dsp_isz_fp8b",     F.dt_itemsize_dt(S.fp8e5m2fnuz()))
     # spec.bend's OWN itemsize agrees on the six that matter, which is a cheap
     # cross-check that the two dtype models have not drifted.
     
@@ -3279,8 +3280,8 @@ def t_dtypes() -> IO(Unit):
     
     
     lrow("dsp_isz_spec",     [S.Dt.itemsize(S.uint32()), S.Dt.itemsize(S.half()),
-                              S.Dt.itemsize(S.double()), P.dt_itemsize_dt(S.uint32()),
-                              P.dt_itemsize_dt(S.half()), P.dt_itemsize_dt(S.double())])
+                              S.Dt.itemsize(S.double()), F.dt_itemsize_dt(S.uint32()),
+                              F.dt_itemsize_dt(S.half()), F.dt_itemsize_dt(S.double())])
     # dt_cname -- the two entries ops_dsp.py:15 ADDS to a two-key map
     
     
@@ -3332,32 +3333,32 @@ def t_dtypes() -> IO(Unit):
     
     
     
-    srow("dsp_cng_glob_f32",     P.dt_cname_global(False{}, S.single()))
+    srow("dsp_cng_glob_f32",     F.dt_cname_global(False{}, S.single()))
     
     
     
     
-    srow("dsp_cng_glob_u64",     P.dt_cname_global(False{}, S.uint64()))
+    srow("dsp_cng_glob_u64",     F.dt_cname_global(False{}, S.uint64()))
     
     
     
     
-    srow("dsp_cng_glob_i64",     P.dt_cname_global(False{}, S.int64()))
+    srow("dsp_cng_glob_i64",     F.dt_cname_global(False{}, S.int64()))
     
     
     
     
-    srow("dsp_cng_alu_f32",     P.dt_cname_global(True{}, S.single()))
+    srow("dsp_cng_alu_f32",     F.dt_cname_global(True{}, S.single()))
     
     
     
     
-    srow("dsp_cng_alu_u64",     P.dt_cname_global(True{}, S.uint64()))
+    srow("dsp_cng_alu_u64",     F.dt_cname_global(True{}, S.uint64()))
     
     
     
     
-    srow("dsp_cng_alu_bool",     P.dt_cname_global(True{}, S.boolean()))
+    srow("dsp_cng_alu_bool",     F.dt_cname_global(True{}, S.boolean()))
     # :16 code_for_op = clang's minus SQRT. 18 -> 17.
     
     
@@ -3379,7 +3380,7 @@ def t_dtypes() -> IO(Unit):
     
     
     
-    urow("dsp_sd_n",     U32.from_nat(List.length(&2, String, P.supported_names())))
+    urow("dsp_sd_n",     U32.from_nat(List.length(&2, String, F.supported_names())))
     
     
     

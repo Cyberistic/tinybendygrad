@@ -6,6 +6,7 @@
 # beside the gate and not in the port.
 
 import Base
+import fixtures/elf.bend as T
 import ./../tinybendygrad/runtime/support/elf.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./elf-fixtures.bend as F
@@ -44,14 +45,14 @@ def Shdr.size(x: Bool) -> U32: Bool.pick(U32, x, 64, 40)
 def Sym.size(x: Bool) -> U32: Bool.pick(U32, x, 24, 16)
 
 def Hex.of(+v: U32) -> String:
-  String.concat([P.Hex.byte(U32.shrn(v, 24n)), P.Hex.byte(U32.shrn(v, 16n)),
-                 P.Hex.byte(U32.shrn(v, 8n)), P.Hex.byte(v)])
-def Hex.pair(+v: U32) -> String: String.concat([P.Hex.byte(v), P.Hex.byte(U32.shrn(v, 8n))])
-def Hex.u8(+v: U32) -> String: P.Hex.byte(v)
+  String.concat([T.Hex.byte(U32.shrn(v, 24n)), T.Hex.byte(U32.shrn(v, 16n)),
+                 T.Hex.byte(U32.shrn(v, 8n)), T.Hex.byte(v)])
+def Hex.pair(+v: U32) -> String: String.concat([T.Hex.byte(v), T.Hex.byte(U32.shrn(v, 8n))])
+def Hex.u8(+v: U32) -> String: T.Hex.byte(v)
 
-def magic_hex(+h: String) -> String: P.Blob.slice(h, 0, 4)
+def magic_hex(+h: String) -> String: T.Blob.slice(h, 0, 4)
 
-def is64(+h: String) -> Bool: U32.is_eq(P.Blob.u8(h, P.EI_CLASS()), 2)
+def is64(+h: String) -> Bool: U32.is_eq(P.Blob.u8(h, T.EI_CLASS()), 2)
 def ecls.name(x: Bool) -> String: Bool.pick(String, x, "Elf64", "Elf32")
 
 def u32s.go(xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
@@ -90,7 +91,7 @@ def g_glob() -> IO(Unit):
     row("elf_F_RELA", F_RELA())
     row("elf_F_REL", F_REL())
     urow("elf_c_ELFMAG", ELFMAG())
-    urow("elf_c_EI_CLASS", P.EI_CLASS())
+    urow("elf_c_EI_CLASS", T.EI_CLASS())
     urow("elf_c_ELFCLASS32", ELFCLASS32())
     urow("elf_c_ELFCLASS64", 2)
     urow("elf_c_SHT_NULL", SHT_NULL())
@@ -103,8 +104,8 @@ def g_glob() -> IO(Unit):
     urow("elf_c_SHF_WRITE", SHF_WRITE())
     urow("elf_c_SHF_ALLOC", SHF_ALLOC())
     urow("elf_c_SHF_EXECINSTR", SHF_EXECINSTR())
-    row("elf_blk_hexlen", U32.show(P.Blob.hexlen(F.B_E64_O())))
-    row("elf_blk_bytes", U32.show(P.Blob.nbytes(F.B_E64_O())))
+    row("elf_blk_hexlen", U32.show(T.Blob.hexlen(F.B_E64_O())))
+    row("elf_blk_bytes", U32.show(T.Blob.nbytes(F.B_E64_O())))
     row("elf_blk_magic_hex", magic_hex(F.B_E64_O()))
     urow("elf_blk_u8_0", P.Blob.u8(F.B_E64_O(), 0))
     urow("elf_blk_u8_1", P.Blob.u8(F.B_E64_O(), 1))
@@ -117,9 +118,9 @@ def g_glob() -> IO(Unit):
     urow("elf_blk_le32_44", P.Blob.u32(F.B_E64_O(), 44))
     urow("elf_blk_le32_56", P.Blob.u32(F.B_E64_O(), 56))
     urow("elf_blk_le32_60", P.Blob.u32(F.B_E64_O(), 60))
-    row("elf_blk_slice_0_4", P.Blob.slice(F.B_E64_O(), 0, 4))
-    row("elf_blk_slice_4_4", P.Blob.slice(F.B_E64_O(), 4, 4))
-    row("elf_blk_slice_896_16", P.Blob.slice(F.B_E64_O(), 896, 16))
+    row("elf_blk_slice_0_4", T.Blob.slice(F.B_E64_O(), 0, 4))
+    row("elf_blk_slice_4_4", T.Blob.slice(F.B_E64_O(), 4, 4))
+    row("elf_blk_slice_896_16", T.Blob.slice(F.B_E64_O(), 896, 16))
     urow("elf_hexval_0", P.Hex.val(Char.from_u32(48)))
     urow("elf_hexval_9", P.Hex.val(Char.from_u32(57)))
     urow("elf_hexval_a", P.Hex.val(Char.from_u32(97)))
@@ -129,31 +130,31 @@ def g_glob() -> IO(Unit):
     urow("elf_hexval_z", P.Hex.val(Char.from_u32(122)))
     urow("elf_hexval_g", P.Hex.val(Char.from_u32(103)))
     urow("elf_hexval_slash", P.Hex.val(Char.from_u32(47)))
-    row("elf_hexdig", P.Hex.digit(0n) ++ P.Hex.digit(1n) ++ P.Hex.digit(2n) ++ P.Hex.digit(3n) ++ P.Hex.digit(4n) ++ P.Hex.digit(5n) ++ P.Hex.digit(6n) ++ P.Hex.digit(7n) ++ P.Hex.digit(8n) ++ P.Hex.digit(9n) ++ P.Hex.digit(10n) ++ P.Hex.digit(11n) ++ P.Hex.digit(12n) ++ P.Hex.digit(13n) ++ P.Hex.digit(14n) ++ P.Hex.digit(15n))
+    row("elf_hexdig", T.Hex.digit(0n) ++ T.Hex.digit(1n) ++ T.Hex.digit(2n) ++ T.Hex.digit(3n) ++ T.Hex.digit(4n) ++ T.Hex.digit(5n) ++ T.Hex.digit(6n) ++ T.Hex.digit(7n) ++ T.Hex.digit(8n) ++ T.Hex.digit(9n) ++ T.Hex.digit(10n) ++ T.Hex.digit(11n) ++ T.Hex.digit(12n) ++ T.Hex.digit(13n) ++ T.Hex.digit(14n) ++ T.Hex.digit(15n))
     row("elf_hexof_deadbeef", Hex.of(3735928559))
     row("elf_hexof_0", Hex.of(0))
     row("elf_hexof_ffffffff", Hex.of(4294967295))
     row("elf_hexpair_1234", Hex.pair(4660))
     row("elf_hexu8_ff", Hex.u8(255))
     row("elf_hexu8_00", Hex.u8(0))
-    brow("elf_magic_e64", P.magic_ok(F.B_E64_O()))
-    brow("elf_magic_ea64", P.magic_ok(F.B_EA64_O()))
-    brow("elf_magic_e32", P.magic_ok(F.B_E32_O()))
-    brow("elf_magic_n64", P.magic_ok(F.B_N64_O()))
-    brow("elf_magic_na64", P.magic_ok(F.B_NA64_O()))
-    brow("elf_magic_n32", P.magic_ok(F.B_N32_O()))
-    brow("elf_magic_ja64", P.magic_ok(F.B_JA64_O()))
-    brow("elf_magic_r64so", P.magic_ok(F.B_R64_SO()))
-    brow("elf_magic_rx64exe", P.magic_ok(F.B_RX64_EXE()))
-    urow("elf_ei_class_e64", P.Blob.u8(F.B_E64_O(), P.EI_CLASS()))
-    urow("elf_ei_class_ea64", P.Blob.u8(F.B_EA64_O(), P.EI_CLASS()))
-    urow("elf_ei_class_e32", P.Blob.u8(F.B_E32_O(), P.EI_CLASS()))
-    urow("elf_ei_class_n64", P.Blob.u8(F.B_N64_O(), P.EI_CLASS()))
-    urow("elf_ei_class_na64", P.Blob.u8(F.B_NA64_O(), P.EI_CLASS()))
-    urow("elf_ei_class_n32", P.Blob.u8(F.B_N32_O(), P.EI_CLASS()))
-    urow("elf_ei_class_ja64", P.Blob.u8(F.B_JA64_O(), P.EI_CLASS()))
-    urow("elf_ei_class_r64so", P.Blob.u8(F.B_R64_SO(), P.EI_CLASS()))
-    urow("elf_ei_class_rx64exe", P.Blob.u8(F.B_RX64_EXE(), P.EI_CLASS()))
+    brow("elf_magic_e64", T.magic_ok(F.B_E64_O()))
+    brow("elf_magic_ea64", T.magic_ok(F.B_EA64_O()))
+    brow("elf_magic_e32", T.magic_ok(F.B_E32_O()))
+    brow("elf_magic_n64", T.magic_ok(F.B_N64_O()))
+    brow("elf_magic_na64", T.magic_ok(F.B_NA64_O()))
+    brow("elf_magic_n32", T.magic_ok(F.B_N32_O()))
+    brow("elf_magic_ja64", T.magic_ok(F.B_JA64_O()))
+    brow("elf_magic_r64so", T.magic_ok(F.B_R64_SO()))
+    brow("elf_magic_rx64exe", T.magic_ok(F.B_RX64_EXE()))
+    urow("elf_ei_class_e64", P.Blob.u8(F.B_E64_O(), T.EI_CLASS()))
+    urow("elf_ei_class_ea64", P.Blob.u8(F.B_EA64_O(), T.EI_CLASS()))
+    urow("elf_ei_class_e32", P.Blob.u8(F.B_E32_O(), T.EI_CLASS()))
+    urow("elf_ei_class_n64", P.Blob.u8(F.B_N64_O(), T.EI_CLASS()))
+    urow("elf_ei_class_na64", P.Blob.u8(F.B_NA64_O(), T.EI_CLASS()))
+    urow("elf_ei_class_n32", P.Blob.u8(F.B_N32_O(), T.EI_CLASS()))
+    urow("elf_ei_class_ja64", P.Blob.u8(F.B_JA64_O(), T.EI_CLASS()))
+    urow("elf_ei_class_r64so", P.Blob.u8(F.B_R64_SO(), T.EI_CLASS()))
+    urow("elf_ei_class_rx64exe", P.Blob.u8(F.B_RX64_EXE(), T.EI_CLASS()))
     row("elf_ecls_e64", ecls.name(is64(F.B_E64_O())))
     row("elf_ecls_ea64", ecls.name(is64(F.B_EA64_O())))
     row("elf_ecls_e32", ecls.name(is64(F.B_E32_O())))
@@ -272,15 +273,15 @@ def lens.go(xs: List<&2, P.ElfSection>, +acc: List<&2, String>) -> List<&2, Stri
   match xs:
     case Nil{}: acc
     case +s <> t:
-      lens.go(t, List.append(&2, String, acc, [U32.show(P.Blob.nbytes(P.ElfSection.content(s)))]))
+      lens.go(t, List.append(&2, String, acc, [U32.show(T.Blob.nbytes(T.ElfSection.content(s)))]))
 def Sec.lens(xs: List<&2, P.ElfSection>) -> String: String.join(lens.go(xs, Nil{}), ",")
 
-def Sec.content_hex(+s: P.ElfSection) -> String: String.take(P.ElfSection.content(s), 16n)
+def Sec.content_hex(+s: P.ElfSection) -> String: String.take(T.ElfSection.content(s), 16n)
 
 def str_names.go(xs: List<&2, P.Shdr>, +sstr: String, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
     case Nil{}: acc
-    case +s <> t: str_names.go(t, sstr, List.append(&2, String, acc, [P.Str.tab(sstr, Shdr.name(s))]))
+    case +s <> t: str_names.go(t, sstr, List.append(&2, String, acc, [T.Str.tab(sstr, Shdr.name(s))]))
 def Str.names(xs: List<&2, P.Shdr>, +sstr: String) -> String:
   String.join(str_names.go(xs, sstr, Nil{}), ",")
 
@@ -324,14 +325,14 @@ def Sec.ehdr(+t: String, +h: String) -> IO(Unit):
     row(String.concat([t, "_shdr_stride"]), U32.show(Shdr.size(x)))
     row(String.concat([t, "_shdr_nfields"]), U32.show(U32.div(Shdr.size(x), 10)))
     row(String.concat([t, "_magic"]), magic_hex(h))
-    row(String.concat([t, "_bytes"]), U32.show(P.Blob.nbytes(h)))
+    row(String.concat([t, "_bytes"]), U32.show(T.Blob.nbytes(h)))
     row(String.concat([t, "_is64"]), Bool.show(x))
 
 def Sec.all(+t: String, +h: String) -> IO(Unit):
   do IO<Unit>:
     +x : Bool = is64(h)
     +e : P.Ehdr = P.Ehdr.at(h, x)
-    +ss : List<&2, P.ElfSection> = P.Sections.build(h, e, x)
+    +ss : List<&2, P.ElfSection> = T.Sections.build(h, e, x)
     row(String.concat([t, "_nsec"]), U32.show(P.Secs.len(P.Sections.of(h, e, x))))
     row(String.concat([t, "_names"]), Sec.names(ss))
     row(String.concat([t, "_hdrtxt"]), Sec.hd_text(ss, x))
@@ -345,9 +346,9 @@ def Sec.all(+t: String, +h: String) -> IO(Unit):
     row(String.concat([t, "_sh_size"]), Sec.col.size(ss))
     row(String.concat([t, "_sh_entsize"]), Sec.col.ent(ss))
     row(String.concat([t, "_content_lens"]), Sec.lens(ss))
-    row(String.concat([t, "_content0"]), Sec.content_hex(P.Sections.at_sec(ss, 0)))
-    row(String.concat([t, "_content1"]), Sec.content_hex(P.Sections.at_sec(ss, 1)))
-    row(String.concat([t, "_shstrtab_bytes"]), U32.show(P.Blob.nbytes(P.shstrtab(h, e, x))))
+    row(String.concat([t, "_content0"]), Sec.content_hex(T.Sections.at_sec(ss, 0)))
+    row(String.concat([t, "_content1"]), Sec.content_hex(T.Sections.at_sec(ss, 1)))
+    row(String.concat([t, "_shstrtab_bytes"]), U32.show(T.Blob.nbytes(T.shstrtab(h, e, x))))
 
 def g_sec() -> IO(Unit):
   do IO<Unit>:
@@ -372,8 +373,8 @@ def Str.walk(+t: String, +h: String) -> IO(Unit):
   do IO<Unit>:
     +x : Bool = is64(h)
     +e : P.Ehdr = P.Ehdr.at(h, x)
-    +sstr : String = P.shstrtab(h, e, x)
-    row(String.concat([t, "_shstrtab_bytes"]), U32.show(P.Blob.nbytes(sstr)))
+    +sstr : String = T.shstrtab(h, e, x)
+    row(String.concat([t, "_shstrtab_bytes"]), U32.show(T.Blob.nbytes(sstr)))
     row(String.concat([t, "_shstrtab_head"]), String.take(sstr, 32n))
     row(String.concat([t, "_names"]), Str.names(P.Sections.of(h, e, x), sstr))
 

@@ -60,13 +60,6 @@ def sel_table() -> List<&2, D.AEnt>:
    D.AEnt{51, "localizedDescription"}]
 
 # ops_metal.py:86, `SELECTORS`. Thirteen. `:89 MSGSEND` binds `objc_msgSend` by
-def selectors() -> List<&2, String>:
-  ["commandBuffer", "computeCommandEncoder", "waitForFence:", "updateFence:",
-   "encodeSignalEvent:value:", "endEncoding", "commit", "useResources:count:usage:",
-   "executeCommandsInBuffer:withRange:",
-   "concurrentDispatchThreadgroups:threadsPerThreadgroup:",
-   "setComputePipelineState:", "dispatchThreadgroups:threadsPerThreadgroup:",
-   "signaledValue"]
 
 def sel_ix.go(n: Nat, +s: String, es: List<&2, D.AEnt>, +at: U32, got: U32) -> U32:
   match n:
@@ -83,7 +76,6 @@ def sel_ix(+s: String) -> U32:
 def PLACEHOLDER_IX() -> U32: 0
 
 def CALL_RELEASE() -> U32: 12
-def CALL_SETKBUF() -> U32: 28
 def CALL_MSGSEND() -> U32: 35
 def CALL_STORE() -> U32: 36
 
@@ -95,9 +87,6 @@ def Call.k(c: Call) -> U32:
   match c:
     case Call{k, sel, arg}: k
 
-def Call.sel(c: Call) -> U32:
-  match c:
-    case Call{k, sel, arg}: sel
 
 def Call.arg(c: Call) -> U32:
   match c:
@@ -134,41 +123,16 @@ def Tr.emit(k: U32, sel: U32, arg: U32, t: Tr) -> Tr:
   match t:
     case Tr{calls, next, refused}: Tr.emit.go(refused, k, sel, arg, calls, next)
 
-def Tr.refuse.at(refused: Bool, ok: Bool) -> Bool:
-  Bool.or(refused, Bool.not(ok))
-
 def Tr.refuse(t: Tr, ok: Bool) -> Tr:
   match t:
-    case Tr{calls, next, refused}: Tr{calls, next, Tr.refuse.at(refused, ok)}
+    case Tr{calls, next, refused}: Tr{calls, next, Bool.or(refused, Bool.not(ok))}
 
 # READING THE TRACE.
 
-def Tr.count.go(n: Nat, +k: U32, cs: List<&2, Call>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match cs:
-        case Nil{}: got
-        case Call{kk, ss, aa} <> t:
-          Tr.count.go(m, k, t, U32.add(got, Bool.to_u32(U32.is_eq(kk, k))))
 
-def Tr.count(k: U32, +cs: List<&2, Call>) -> U32:
-  Tr.count.go(List.length(&2, Call, cs), k, cs, 0)
 
-def Tr.args.put(+c: Call, +k: U32, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, U32.is_eq(Call.k(c), k),
-            List.append(&2, U32, acc, [Call.arg(c)]), acc)
 
-def Tr.args.go(n: Nat, +k: U32, cs: List<&2, Call>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case Call{kk, ss, aa} <> t: Tr.args.go(m, k, t, Tr.args.put(Call{kk, ss, aa}, k, acc))
 
-def Tr.args(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
-  Tr.args.go(List.length(&2, Call, cs), k, cs, Nil{})
 
 def Tr.sels.go(n: Nat, +k: U32, cs: List<&2, Call>, +acc: List<&2, U32>) -> List<&2, U32>:
   match n:
@@ -196,30 +160,9 @@ def Tr.count_s(s: U32, +cs: List<&2, Call>) -> U32:
 def Tr.sels(k: U32, +cs: List<&2, Call>) -> List<&2, U32>:
   Tr.sels.go(List.length(&2, Call, cs), k, cs, Nil{})
 
-def Tr.has.step.hit(same: Bool, at: Nat) -> Nat:
-  match same:
-    case True{}: Nat.add(at, 1n)
-    case False{}: at
 
-def Tr.has.step(m: Maybe<&2, Call>, +c: Call, at: Nat) -> Nat:
-  match m:
-    case None{}: at
-    case Some{+want}:
-      Tr.has.step.hit(Bool.and(U32.is_eq((Call.k(c)), (Call.k(want))), Bool.and(U32.is_eq((Call.sel(c)), (Call.sel(want))), U32.is_eq((Call.arg(c)), (Call.arg(want))))), at)
 
-def Tr.has.go(n: Nat, +patlen: Nat, cs: List<&2, Call>, +pat: List<&2, Call>,
-              +at: Nat) -> Bool:
-  match n:
-    case 0n: Nat.is_eq(at, patlen)
-    case 1n+m:
-      match cs:
-        case Nil{}: Nat.is_eq(at, patlen)
-        case Call{kk, ss, aa} <> t:
-          Tr.has.go(m, patlen, t, pat,
-                    Tr.has.step(List.get(&2, Call, pat, at), Call{kk, ss, aa}, at))
 
-def Tr.has(+cs: List<&2, Call>, +pat: List<&2, Call>) -> Bool:
-  Tr.has.go(List.length(&2, Call, cs), List.length(&2, Call, pat), cs, pat, 0n)
 
 def str_eq.go(a: List<&2, String>, b: List<&2, String>, bad: Bool) -> Bool:
   match a:
@@ -229,11 +172,7 @@ def str_eq.go(a: List<&2, String>, b: List<&2, String>, bad: Bool) -> Bool:
         case Nil{}: False{}
         case y <> u: str_eq.go(t, u, Bool.or(bad, Bool.not(String.eq(x, y))))
 
-def msg_oom(size: U32) -> String:
-  String.concat(["Metal OOM while allocating size=", U32.show(size)])
 
-def msg_noicb() -> String:
-  "create indirect command buffer failed, does your system support this?"
 
 # TODO(p3) runtime/ops_metal.py:26  -- `localizedDescription` -> RuntimeError.
 def metal_version.at(g26: Bool, g14: Bool, g13: Bool) -> String:
@@ -241,25 +180,17 @@ def metal_version.at(g26: Bool, g14: Bool, g13: Bool) -> String:
             Bool.pick(String, g14, "metal3.1",
                       Bool.pick(String, g13, "metal3.0", "macos-metal2.0")))
 
-def csrc_pad(+n: U32) -> U32: U32.sub(D.round_up(U32.add(n, 1), 4), n)
 
-def csrc_padded(+n: U32) -> U32: U32.add(n, csrc_pad(n))
 
-def cparams_padded(n: U32) -> U32: U32.add(n, 1)
 
 def MTLB_MAGIC() -> U32: 1112298573
 def ENDT_MAGIC() -> U32: 1413762629
 
-def cc_error_ok(err: U32) -> Bool: U32.is_zero(err)
 
 def CACHEKEY() -> String: "compile_metal_direct"
 
-def cgs_create(t: Tr) -> Tr:
-  Tr.emit(0, PLACEHOLDER_IX(), 0, t)
 
 # TODO(p3) runtime/ops_metal.py:68  -- the block ABI, `byref(callback, -0x10)`.
-def cgs_build(ibytes: U32, t: Tr) -> Tr:
-  Tr.emit(1, PLACEHOLDER_IX(), ibytes, t)
 
 def ccompile.ok(head: U32, tail: U32, t: Tr) -> Tr:
   Tr.refuse(t, Bool.and(U32.is_eq(head, MTLB_MAGIC()), U32.is_eq(tail, ENDT_MAGIC())))
@@ -328,7 +259,6 @@ def Q.t(q: Q) -> Tr:
 
 def Q.ncmds(q: Q) -> U32: U32.from_nat(List.length(&2, Cmd, Q.cmds(q)))
 
-def q.signal(q: Q, v: U32) -> Q: q
 
 # device.py:364 could disagree with the first silently, and there would be no
 
@@ -367,10 +297,6 @@ def q.end.go(n: Nat, at: U32, rs: List<&2, Row>, +acc: U32) -> U32:
 def q.end(at: U32, +rs: List<&2, Row>) -> U32:
   q.end.go(List.length(&2, Row, rs), at, rs, 0)
 
-def q.flat(rs: List<&2, Row>, acc: List<&2, U32>) -> List<&2, U32>:
-  match rs:
-    case Nil{}: acc
-    case Row{off, k} <> t: q.flat(t, List.append(&2, U32, List.append(&2, U32, acc, [off]), [k]))
 
 def q.exec.off(nbytes: U32) -> U32: D.round_up(nbytes, 256)
 
@@ -454,20 +380,7 @@ def families() -> List<&2, D.AEnt>:
    D.AEnt{4001, "MTLGPUFamilyMacCatalyst1"}, D.AEnt{4002, "MTLGPUFamilyMacCatalyst2"},
    D.AEnt{5001, "MTLGPUFamilyMetal3"}, D.AEnt{5002, "MTLGPUFamilyMetal4"}]
 
-def fam_scan.go(n: Nat, +sup: List<&2, U32>, +f: String, es: List<&2, D.AEnt>, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match es:
-        case Nil{}: got
-        case D.AEnt{+ix, nm} <> t:
-          fam_scan.go(m, sup, f, t,
-                      Bool.pick(U32, Bool.and(String.contains(nm, f),
-                                              List.contains(U32, U32.is_eq, sup, ix)),
-                                ix, got))
 
-def check_family(sup: List<&2, U32>, f: String) -> U32:
-  fam_scan.go(List.length(&2, D.AEnt, families()), sup, f, families(), 0)
 
 #     what cstyle.py:363 parses with `target.arch[5:]` for the tensor cores.
 def fam_nm.go(n: Nat, +id: U32, es: List<&2, D.AEnt>, got: String) -> String:
@@ -514,21 +427,12 @@ def Dev.resid(d: Dev) -> U32:
   match d:
     case Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made, t}: resid
 
-def Dev.fence(d: Dev) -> U32:
-  match d:
-    case Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made, t}: fence
 
 def Dev.res(d: Dev) -> List<&2, U32>:
   match d:
     case Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made, t}: res
 
-def Dev.nres(d: Dev) -> U32:
-  match d:
-    case Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made, t}: nres
 
-def Dev.arch(d: Dev) -> String:
-  match d:
-    case Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made, t}: arch
 
 def Dev.fam(d: Dev) -> U32:
   match d:
@@ -620,18 +524,7 @@ def made.at(m: Made, t: Tr) -> Made:
     case Made{ar, ix, _}: Made{ar, ix, t}
 
 # `*[objc.getsel(s.encode()).value for s in SELECTORS]` -- THIRTEEN
-def selreg.go(n: Nat, ss: List<&2, String>, +i: U32, t: Tr) -> Tr:
-  match n:
-    case 0n: t
-    case 1n+m:
-      match ss:
-        case Nil{}: t
-        case s <> t2: selreg.go(m, t2, U32.add(i, 1),
-                                Tr.emit(37, sel_ix(s), i, t))
 
-def selreg(t: Tr) -> Tr:
-  selreg.go(List.length(&2, String, selectors()), selectors(),
-           U32.add(4, 1), t)
 
 def dev.mark_resident.rs(mtl: U32, +add: Bool, t: Tr) -> Tr:
   a1 = Tr.emit(Bool.pick(U32, add, 14, 15),
@@ -656,8 +549,6 @@ def dev.mark_resident(+mtl: U32, +add: Bool, d: Dev) -> Dev:
           Bool.pick(Tr, dev.has_res(resid), dev.mark_resident.rs(mtl, add, t),
                     dev.mark_resident.tab.at(sels_made, n2, t))}
 
-def mtl_poll(d: Dev) -> Tr:
-  Tr.emit(CALL_MSGSEND, 17, 0, Dev.tr(d))
 
 def dev.apple_num.go(m: Maybe<&2, Nat>) -> U32:
   match m:
@@ -693,163 +584,40 @@ def mtl_size.at(+i: U32, +ds: List<&2, U32>) -> MtlSize:
 
 # ops_metal.py:127-168 -- `submit` and `run`. THE ORDER IS THE PORT and the
 
-def slot_at(base: U32, first: U32) -> U32:
-  U32.add(base, U32.mul(4, first))
 
 # ONE `run` invocation's own state (ops_metal.py:138). The nine fields are the
 type Run is Data:
   Run{first: U32, count: U32, last: Bool, n: U32, np: U32, zero: U32, cbuf: U32,
       val: U32, t: Tr}
 
-def Run.t(+r: Run) -> Tr:
-  match r:
-    case Run{first, count, last, n, np, zero, cbuf, val, t}: t
 
-def run.cmdbuf(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{first, count, last, n, np, zero, cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, Tr.here(t), val,
-           Tr.emit(CALL_MSGSEND, 5, 0, t)}
 
 # :140, `h = enc.store(mtl_msg(h, cb, "computeCommandEncoder", ret=ctypes.c_void_p))`
-def run.encoder(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{first, count, last, n, np, zero, cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, 6, 0, t)}
 
-def run.waitfence(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{first, count, last, n, np, zero, cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, 7, Dev.fence(d), t)}
 
-def run.use_resources(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{first, count, last, n, np, zero, cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, 12, Dev.nres(d), t)}
 
-def run.use_resources.at(nores: Bool, d: Dev, r: Run) -> Run:
-  match nores:
-    case True{}: run.use_resources(d, r)
-    case False{}: r
 
-def run.pipeline.go(nat: Nat, +i: U32, d: Dev, r: Run) -> Run:
-  match nat:
-    case 0n: r
-    case 1n+p:
-      match r:
-        case Run{first, count, last, +n, np, zero, cbuf, val, +t}:
-          run.pipeline.go(p, U32.add(i, 1), d,
-                          Run{first, count, last, n, np, zero, cbuf, val,
-                               Tr.emit(CALL_MSGSEND, 15,
-                                       U32.add(U32.add(n, 1), i), t)})
 
-def run.pipeline(+r: Run, d: Dev) -> Run:
-  match r:
-    case Run{_first, _count, _last, _n, np, _zero, _cbuf, _val, _t}:
-      run.pipeline.go(U32.to_nat(np), 0, d, r)
 
-def run.pipeline.at(a9: Bool, d: Dev, r: Run) -> Run:
-  match a9:
-    case True{}: run.pipeline(r, d)
-    case False{}: r
 
-def run.dispatch(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{first, count, last, n, np, +zero, cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, 16, zero, t)}
 
-def run.dispatch.at(a9: Bool, d: Dev, r: Run) -> Run:
-  match a9:
-    case True{}: run.dispatch(d, r)
-    case False{}: r
 
-def run.execute(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{first, +count, last, n, np, zero, cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, 13, count, t)}
 
 # :152, `h = mtl_msg(h, enc, "updateFence:", mtl_sel(self.devs, "fence").load())`
-def run.updatefence(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{first, count, last, n, np, zero, +cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, 8, Dev.fence(d), t)}
 
-def run.endencoding(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{first, count, last, n, np, +zero, cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, 10, 0, t)}
 
-def run.slot0(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{+first, count, last, n, np, zero, cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_STORE, slot_at(7, first), 0, t)}
 
 # :160, `slots.after(h).index(5 + 4 * first).store(cbuf)`.
-def run.slot1(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{+first, count, last, n, np, zero, +cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_STORE, slot_at(5, first), cbuf, t)}
 
-def run.stamps.at(stamps: Bool, +d: Dev, +r: Run) -> Run:
-  match stamps:
-    case True{}: run.slot1(d, run.slot0(d, r))
-    case False{}: r
 
-def run.signal(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{first, count, last, n, np, zero, cbuf, +val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, 9, val, t)}
 
-def run.signal.at(last: Bool, d: Dev, +r: Run) -> Run:
-  match last:
-    case True{}: run.signal(d, r)
-    case False{}: r
 
-def run.commit(d: Dev, r: Run) -> Run:
-  match r:
-    case Run{first, count, last, n, np, zero, cbuf, val, +t}:
-      Run{first, count, last, n, np, zero, cbuf, val,
-           Tr.emit(CALL_MSGSEND, 11, 0, t)}
 
 # ops_metal.py:138-163, in source order. THIRTEEN steps, four of them
-def run.at(+d: Dev, +r: Run, nores: Bool, +a9: Bool, stamps: Bool) -> Tr:
-  match r:
-    case Run{_first, _count, last, _n, _np, _zero, _cbuf, _val, _t}:
-      a1 = run.cmdbuf(d, r)
-      a2 = run.encoder(d, a1)
-      a3 = run.waitfence(d, a2)
-      a4 = run.use_resources.at(nores, d, a3)
-      a5 = run.pipeline.at(a9, d, a4)
-      a6 = run.dispatch.at(a9, d, a5)
-      a7 = run.execute(d, a6)
-      a8 = run.updatefence(d, a7)
-      a9b = run.endencoding(d, a8)
-      b1 = run.stamps.at(stamps, d, a9b)
-      b2 = run.signal.at(last, d, b1)
-      Run.t(run.commit(d, b2))
 
 def icb_size(header: U32, n: U32, np: U32) -> U32:
   U32.add(header, U32.mul(8, U32.add(1, U32.add(n, np))))
 
-def q.submit.sizes.go(nat: Nat, +i: U32, ss: List<&2, Sz>, t: Tr) -> Tr:
-  match nat:
-    case 0n: t
-    case 1n+m:
-      match ss:
-        case Nil{}: t
-        case Sz{ci, at} <> t2:
-          q.submit.sizes.go(m, U32.add(i, 1), t2,
-                            Tr.emit(CALL_MSGSEND, 14, at, t))
 
 def q.submit.zero(nbytes: U32) -> U32: D.round_up(nbytes, 8)
 
@@ -857,32 +625,12 @@ def q.syms(q: Q) -> Bool: U32.is_ne(Q.stamps(q), 0)
 
 def q.many(q: Q, n: U32) -> Bool: Bool.and(q.syms(q), U32.is_gt(n, 1))
 
-def Run.of.t(n: U32, np: U32, zero: U32, val: U32, first: U32, count: U32,
-             last: Bool, t: Tr) -> Run:
-  Run{first, count, last, n, np, zero, 0, val, t}
 
-def q.submit.nostamps(+d: Dev, +n: U32, np: U32, zero: U32, val: U32,
-                       nores: Bool, a9: Bool, t: Tr) -> Tr:
-  run.at(d, Run.of.t(n, np, zero, val, 0, n, True{}, t), nores, a9, False{})
 
-def q.submit.runs2(+d: Dev, +n: U32, +np: U32, +zero: U32, +val: U32, +nores: Bool,
-                   +a9: Bool, +t: Tr) -> Tr:
-  a1 = run.at(d, Run.of.t(n, np, zero, val, 0, 1, False{}, t), nores, a9, True{})
-  run.at(d, Run.of.t(n, np, zero, val, U32.sub(n, 1), 1, True{}, a1), nores, a9, True{})
 
-def q.submit.runs1(+d: Dev, +n: U32, +np: U32, +zero: U32, +val: U32, nores: Bool,
-                   a9: Bool, t: Tr) -> Tr:
-  run.at(d, Run.of.t(n, np, zero, val, 0, 1, True{}, t), nores, a9, True{})
 
-def q.submit.at(nostamps: Bool, many: Bool, +d: Dev, +n: U32, +np: U32, +zero: U32,
-                +val: U32, +nores: Bool, +a9: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, nostamps, q.submit.nostamps(d, n, np, zero, val, nores, a9, t),
-            Bool.pick(Tr, many, q.submit.runs2(d, n, np, zero, val, nores, a9, t),
-                      q.submit.runs1(d, n, np, zero, val, nores, a9, t)))
 
 # :246, `descriptor = metal.MTLComputePipelineDescriptor.new()`
-def dev.pipeline(+lib_ok: Bool, pipe_ok: Bool, t: Tr) -> Tr:
-  Tr.refuse(Tr.emit(21, sel_ix("newComputePipelineStateWithDescriptor_options_reflection_error"), 0, (Tr.emit(20, sel_ix("setSupportIndirectCommandBuffers"), 0, Tr.emit(19, sel_ix("setComputeFunction"), 0, Tr.emit(18, sel_ix("newFunctionWithName"), 0, Tr.emit(CALL_MSGSEND, sel_ix("stringWithUTF8String:"), 0, (cnew((Tr.refuse(Tr.emit(17, sel_ix("newLibraryWithData_error"), 0, t), lib_ok)))))))))), pipe_ok)
 
 def icb_spec() -> D.Bspec: D.Bspec{False{}, False{}, False{}, True{}, False{}}
 
@@ -891,106 +639,35 @@ def dev.new_icb(ar: D.Bar, dev: U32, +q: Q, header: U32) -> Made:
           icb_spec(), Tr.of())
 
 # :254, `desc = metal.MTLIndirectCommandBufferDescriptor.new()`
-def icb_desc(t: Tr) -> Tr: cnew(t)
 
-def icb_cmdtype(t: Tr) -> Tr:
-  Tr.emit(23, sel_ix("setCommandTypes"), 32, t)
 
-def icb_binds1(t: Tr) -> Tr:
-  Tr.emit(24, sel_ix("setMaxKernelBufferBindCount"), 1, t)
 
-def icb_max(+n: U32) -> U32: Bool.pick(U32, U32.is_zero(n), 1, n)
 
-def icb_new(+n: U32, t: Tr) -> Tr:
-  Tr.emit(25, sel_ix("newIndirectCommandBufferWithDescriptor_maxCommandCount_options"),
-          icb_max(n), t)
 
-def icb_ok(ok: Bool, t: Tr) -> Tr: Tr.refuse(t, ok)
 
-def icb_cmd.go(nat: Nat, +i: U32, +n: U32, t: Tr) -> Tr:
-  match nat:
-    case 0n: t
-    case 1n+m:
-      icb_cmd.go(m, U32.add(i, 1), n,
-                 Tr.emit(13, sel_ix("retain"), i,
-                         Tr.emit(26, sel_ix("indirectComputeCommandAtIndex"), i, t)))
 
-def icb_cmds(+n: U32, t: Tr) -> Tr:
-  icb_cmd.go(U32.to_nat(n), 0, n, t)
 
-def icb_cmd.setup(off: U32, +lib_ok: Bool, +pipe_ok: Bool, lo: Bool, t: Tr) -> Tr:
-  a1 = dev.pipeline(True{}, True{}, (t))
-  a2 = Tr.refuse(a1, lo)
-  a3 = Tr.emit(CALL_SETKBUF, sel_ix("setKernelBuffer_offset_atIndex"), off, a2)
-  a4 = Tr.emit(29, sel_ix("concurrentDispatchThreadgroups_threadsPerThreadgroup"), 0, a3)
-  Tr.emit(30, sel_ix("setBarrier"), 0, (a4))
 
-def icb_store(header: U32, +n: U32, np: U32, t: Tr) -> Tr:
-  Tr.emit(CALL_STORE, U32.div((header), 8), U32.add(1, U32.add(n, np)), t)
 
 # ops_metal.py:251-268, the whole of `new_icb` as a TRACE, in source order. The
-def icb_setup.go(nat: Nat, cs: List<&2, Cmd>, +lib_ok: Bool, +pipe_ok: Bool,
-                 +lo: Bool, t: Tr) -> Tr:
-  match nat:
-    case 0n: t
-    case 1n+m:
-      match cs:
-        case Nil{}: t
-        case Cmd{lib, name, dims, off, sym} <> t2:
-          icb_setup.go(m, t2, lib_ok, pipe_ok, lo,
-                       icb_cmd.setup(off, lib_ok, pipe_ok, lo, t))
 
-def icb_setup(+q: Q, lib_ok: Bool, pipe_ok: Bool, lo: Bool, t: Tr) -> Tr:
-  icb_setup.go(List.length(&2, Cmd, Q.cmds(q)), Q.cmds(q), lib_ok, pipe_ok, lo, t)
 
-def MTL_DEV() -> U32: 7
 
-def alloc_ext(t: Tr) -> Tr: Tr.emit(CALL_MSGSEND, sel_ix("newBufferWithLength_options"), 0, t)
 
-def alloc_size(size: U32, t: Tr) -> Tr:
-  Tr.emit(9, sel_ix("newBufferWithLength_options"), size, t)
 
-def alloc_addr(t: Tr) -> Tr: Tr.emit(10, sel_ix("gpuAddress"), 0, t)
-def alloc_contents(t: Tr) -> Tr: Tr.emit(11, sel_ix("contents"), 0, t)
 
-def alloc_ok(ok: Bool, t: Tr) -> Tr: Tr.refuse(t, ok)
 
 def alloc.free(t: Tr) -> Tr: Tr.emit(CALL_RELEASE, sel_ix("release"), 0, t)
 
 def ceildiv(+n: U32, +a: U32) -> U32: U32.div(D.round_up(n, a), a)
 
-def sync_count(+size: U32) -> U32:
-  Bool.pick(U32, U32.is_lt(size, 5), 0,
-            ceildiv(U32.sub(size, 5), 4))
 
-def sync_range.go(nat: Nat, +at: U32, acc: List<&2, U32>) -> List<&2, U32>:
-  match nat:
-    case 0n: acc
-    case 1n+m: sync_range.go(m, U32.add(at, 4),
-                             List.append(&2, U32, acc, [at]))
 
-def sync_starts(size: U32) -> List<&2, U32>:
-  sync_range.go(U32.to_nat(sync_count(size)), 5, Nil{})
 
-def sync_end_slot(+start: U32) -> U32: U32.add(start, 2)
 
-def sync_times(+start: U32, +t: Tr) -> Tr:
-  Tr.emit(CALL_MSGSEND, sel_ix("GPUEndTime"), sync_end_slot(start),
-          Tr.emit(CALL_MSGSEND, sel_ix("GPUStartTime"), start, t))
 
-def sync.one(start: U32, filled: Bool, +t: Tr) -> Tr:
-  Bool.pick(Tr, filled, t, sync_times(start, Tr.emit(32, sel_ix("waitUntilCompleted"), 0, (t))))
 
-def dev.sync.go(nat: Nat, xs: List<&2, U32>, +filled: Bool, +t: Tr) -> Tr:
-  match nat:
-    case 0n: t
-    case 1n+m:
-      match xs:
-        case Nil{}: t
-        case x <> t2: dev.sync.go(m, t2, filled, sync.one(x, filled, t))
 
-def pool_pop(+t: Tr) -> Tr: Tr.emit(33, PLACEHOLDER_IX(), 0, t)
-def pool_push(+t: Tr) -> Tr: Tr.emit(34, PLACEHOLDER_IX(), 0, t)
 
 # The old upstream had, at `ops_metal.py:216-220`,
 

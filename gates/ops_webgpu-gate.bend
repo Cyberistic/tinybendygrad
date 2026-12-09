@@ -9,6 +9,7 @@
 # nothing that the port needs.
 
 import Base
+import fixtures/ops_webgpu.bend as F
 import ./../tinybendygrad/runtime/ops_webgpu.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/runtime/support/trace.bend as T
@@ -37,12 +38,12 @@ def sync_payload(+nargs: Nat, has_emsg: U32) -> Nat:
 # instead would answer 6 both times and prove nothing, which is what the first run
 # of these rows did.
 def sync_name.six2() -> List<&2, String>:
-  [P.sync_tail(P.sync_name.two(1)), P.sync_tail(P.sync_name.two(2)), P.sync_tail(P.sync_name.two(3)),
-   P.sync_tail(P.sync_name.two(4)), P.sync_tail(P.sync_name.two(5)), P.sync_tail(P.sync_name.two(6))]
+  [F.sync_tail(P.sync_name.two(1)), F.sync_tail(P.sync_name.two(2)), F.sync_tail(P.sync_name.two(3)),
+   F.sync_tail(P.sync_name.two(4)), F.sync_tail(P.sync_name.two(5)), F.sync_tail(P.sync_name.two(6))]
 
 def sync_name.six3() -> List<&2, String>:
-  [P.sync_tail(P.sync_name.three(1)), P.sync_tail(P.sync_name.three(2)), P.sync_tail(P.sync_name.three(3)),
-   P.sync_tail(P.sync_name.three(4)), P.sync_tail(P.sync_name.three(5)), P.sync_tail(P.sync_name.three(6))]
+  [F.sync_tail(P.sync_name.three(1)), F.sync_tail(P.sync_name.three(2)), F.sync_tail(P.sync_name.three(3)),
+   F.sync_tail(P.sync_name.three(4)), F.sync_tail(P.sync_name.three(5)), F.sync_tail(P.sync_name.three(6))]
 
 def sync_error(+which: U32, +status: U32, emsg: String) -> String:
   Bool.pick(String, U32.is_eq(status, 1), "",
@@ -82,7 +83,7 @@ def fx_pass(feats: List<&2, U32>) -> P.Pass: P.prog.init("k", P.dev.init(METAL()
 
 # the `bad_at`-th error scope reports an error. `dev.init` opens no scope, so the
 # program call's pop 1 is the shader module and the call's pops are 2, 3 and 4.
-def fx_fail.at(+d: P.Dev, bad_at: U32) -> P.Dev: P.Dev.at(d, P.Tr.fail_at(P.Dev.tr(d), bad_at))
+def fx_fail.at(+d: P.Dev, bad_at: U32) -> P.Dev: P.Dev.at(d, F.Tr.fail_at(P.Dev.tr(d), bad_at))
 
 def fx_fail(feats: List<&2, U32>, bad_at: U32) -> P.Pass:
   P.prog.init("k", fx_fail.at(P.dev.init(METAL(), feats), bad_at))
@@ -144,9 +145,9 @@ def t_features() -> IO(Unit):
     row("wg_feat_only_f16", P.u32_list_eq(P.features_of(F16()), [8]))
     row("wg_feat_none", P.u32_list_eq(P.features_of(NEITHER()), Nil{}))
     row("wg_feat_drops_others", P.u32_list_eq(P.features_of([1, 2, 8, 9, 3]), [8, 3]))
-    row("wg_arch_f16", String.eq(P.Dev.arch(P.dev.init(METAL(), F16())), "shader-f16"))
-    row("wg_arch_empty", String.eq(P.Dev.arch(P.dev.init(METAL(), TS())), ""))
-    row("wg_arch_missing", String.eq(P.Dev.arch(P.dev.init(METAL(), NEITHER())), ""))
+    row("wg_arch_f16", String.eq(F.Dev.arch(P.dev.init(METAL(), F16())), "shader-f16"))
+    row("wg_arch_empty", String.eq(F.Dev.arch(P.dev.init(METAL(), TS())), ""))
+    row("wg_arch_missing", String.eq(F.Dev.arch(P.dev.init(METAL(), NEITHER())), ""))
     urow("wg_nrequired_two", P.Dev.nrequired(P.dev.init(METAL(), BOTH())))
     urow("wg_nrequired_one", P.Dev.nrequired(P.dev.init(METAL(), F16())))
     urow("wg_nrequired_zero", P.Dev.nrequired(P.dev.init(METAL(), NEITHER())))
@@ -172,7 +173,7 @@ def t_init() -> IO(Unit):
     urow("wg_init_depth", P.Tr.depth(t))
     row("wg_init_ids_ordered", Bool.and(U32.is_lt(P.Dev.instance(d), P.Dev.adapter(d)),
       Bool.and(U32.is_lt(P.Dev.adapter(d), P.Dev.device_res(d)), U32.is_lt(P.Dev.device_res(d), P.Dev.queue(d)))))
-    srow("wg_dev_backend", String.concat([P.Dev.arch(d), " ", U32.show(P.Dev.nrequired(d))]))
+    srow("wg_dev_backend", String.concat([F.Dev.arch(d), " ", U32.show(P.Dev.nrequired(d))]))
 
 # --- 4: the layout derivation, :74-78 ----------------------------------------
 def t_layout() -> IO(Unit):
@@ -360,11 +361,11 @@ def t_sync() -> IO(Unit):
     urow("wg_sync_payload_noemsg_2", U32.from_nat(sync_payload(2n, 2)))
     urow("wg_sync_payload_noemsg_0", U32.from_nat(sync_payload(0n, 2)))
     urow("wg_sync_payload_emsg_2", U32.from_nat(sync_payload(2n, 1)))
-    row("wg_sync_tail", String.eq(P.sync_tail("WGPUBufferMapAsyncStatus_InstanceDropped"),
+    row("wg_sync_tail", String.eq(F.sync_tail("WGPUBufferMapAsyncStatus_InstanceDropped"),
       "InstanceDropped"))
     # no '_' at all, so the whole string is the "member" -- which is the shape of
     # the one status name Python does not have, and the row says so.
-    row("wg_sync_tail_missing", String.eq(P.sync_tail("None"), "None"))
+    row("wg_sync_tail_missing", String.eq(F.sync_tail("None"), "None"))
     urow("wg_sync_names2", U32.from_nat(List.length(&2, String, H.dedup_str(sync_name.six2()))))
     urow("wg_sync_names3", U32.from_nat(List.length(&2, String, H.dedup_str(sync_name.six3()))))
     srow("wg_sync_name_mapasync3", P.sync_name.of(1, 3))

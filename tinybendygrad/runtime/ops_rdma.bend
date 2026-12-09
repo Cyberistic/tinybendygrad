@@ -19,9 +19,7 @@ def CQ_ENTRIES() -> U32: 4096
 # `AddrSpace` (support/memory.py) is `[PHYS, SYS, PEER]`, so SYS is index 1.
 # ops_rdma.py:35 `& ~0xfff` and :129 `& 0xfff`. The same mask used twice, in
 def CALL_OPEN() -> U32: 0
-def CALL_MAP_BAR() -> U32: 2
 def CALL_REGISTER() -> U32: 6
-def CALL_FINI() -> U32: 10
 def CALL_INS_WRITE() -> U32: 12
 def CALL_REFUSE() -> U32: 15
 
@@ -66,7 +64,6 @@ def ush(xs: List<&2, U32>, +sep: String, +acc: List<&2, String>) -> List<&2, Str
     case Nil{}: List.reverse(&2, String, acc)
     case x <> t: ush(t, sep, U32.show(x) <> acc)
 
-def ustr(xs: List<&2, U32>) -> String: String.join(ush(xs, ",", Nil{}), ",")
 
 def Pdt.of() -> Pdt: Pdt{Nil{}}
 
@@ -80,80 +77,26 @@ def Pdt.es(+t: Pdt) -> List<&2, PEnt>:
   match t:
     case Pdt{es}: es
 
-def PEnt.va(e: PEnt) -> U32:
-  match e:
-    case PEnt{va, key}: va
 
-def PEnt.key(e: PEnt) -> U32:
-  match e:
-    case PEnt{va, key}: key
 
 def Pdt.len(+t: Pdt) -> U32: U32.from_nat(List.length(&2, PEnt, Pdt.es(t)))
 
-def key_of.put(+e: PEnt, +va: U32, +got: U32) -> U32:
-  Bool.pick(U32, Bool.and(U32.is_zero(got), U32.is_eq(PEnt.va(e), va)), PEnt.key(e), got)
 
-def key_of.go(n: Nat, es: List<&2, PEnt>, +va: U32, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match es:
-        case Nil{}: got
-        case e <> r: key_of.go(m, r, va, key_of.put(e, va, got))
 
 # the reverse direction, which is the same scan with the other field.
-def va_of.put(+e: PEnt, +key: U32, +got: U32) -> U32:
-  Bool.pick(U32, Bool.and(U32.is_zero(got), U32.is_eq(PEnt.key(e), key)), PEnt.va(e), got)
 
-def va_of.go(n: Nat, es: List<&2, PEnt>, +key: U32, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match es:
-        case Nil{}: got
-        case e <> r: va_of.go(m, r, key, va_of.put(e, key, got))
 
-def key_of(+t: Pdt, +va: U32) -> U32:
-  key_of.go(List.length(&2, PEnt, Pdt.es(t)), Pdt.es(t), va, 0)
 
-def va_of(+t: Pdt, +key: U32) -> U32:
-  va_of.go(List.length(&2, PEnt, Pdt.es(t)), Pdt.es(t), key, 0)
 
 # ops_rdma.py:47-48 -- THE PAGE-SIZE DERIVATION, and it is the pure heart of
-def align_or.go(n: Nat, ps: List<&2, U32>, ss: List<&2, U32>, acc: U32) -> U32:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match ps:
-        case Nil{}: acc
-        case p <> rp:
-          match ss:
-            case Nil{}: acc
-            case s <> rs: align_or.go(m, rp, rs, U32.or(acc, U32.or(p, s)))
 
-def align_or(+va: U32, +ps: List<&2, U32>, +ss: List<&2, U32>) -> U32:
-  align_or.go(List.length(&2, U32, ps), ps, ss, va)
 
 # the eight candidates, ascending.
-def lp_cands() -> List<&2, U32>:
-  [12, 13, 16, 18, 20, 21, 22, 30]
 
 # `not align & ((1 << l) - 1)` -- one candidate.
-def log_page.put(+l: U32, align: U32, got: U32) -> U32:
-  Bool.pick(U32, U32.is_zero(U32.and((align), U32.sub(U32.shln(1, U32.to_nat(((l)))), 1))), l, got)
 
-def log_page.go(n: Nat, ls: List<&2, U32>, +align: U32, got: U32) -> U32:
-  match n:
-    case 0n: got
-    case 1n+m:
-      match ls:
-        case Nil{}: got
-        case l <> r: log_page.go(m, r, align, log_page.put(l, align, got))
 
-def log_page(+align: U32) -> U32:
-  log_page.go(List.length(&2, U32, lp_cands()), lp_cands(), align, 0)
 
-def has_page(align: U32) -> Bool: Bool.not(U32.is_zero(log_page(align)))
 
 # ops_rdma.py:49 -- `[p + off for p, size in paddrs for off in range(0, size, 1 <<
 def npages.go(n: Nat, ss: List<&2, U32>, +lp: U32, acc: U32) -> U32:
@@ -172,20 +115,8 @@ def npages(+ss: List<&2, U32>, +lp: U32) -> U32:
 def ring_elems.at(recv: Bool) -> U32:
   Bool.pick(U32, recv, 128, U32.add(128, 8))
 
-def seq_bytes() -> U32: U32.mul(1, S.Dt.itemsize(S.uint64()))
 # ops_rdma.py:82-83 -- the EIGHT names `rdma_qp` builds buffers for, IN ORDER. Four
-def qp_name(k: U32) -> String:
-  match k:
-    case 1: "sq"
-    case 2: "rq"
-    case 3: "scq"
-    case 4: "rcq"
-    case 5: "sq_seq"
-    case 6: "rq_seq"
-    case 7: "psn"
-    case _: "db"
 
-def qp_len() -> U32: U32.from_nat(List.length(&2, U32, [1, 2, 3, 4, 5, 6, 7, 8]))
 
 # ops_rdma.py:83 -- the three counters are `Buffer(dev, 1, uint64, initial_value=
 # `to_name` (tinygrad/helpers.py:24) -- `"_".join(parts).replace(":", "_").lower()`.
@@ -193,19 +124,8 @@ def qp_len() -> U32: U32.from_nat(List.length(&2, U32, [1, 2, 3, 4, 5, 6, 7, 8])
 def COLON_C() -> Char: Char.from_u32(58)
 def UNDER_C() -> Char: Char.from_u32(95)
 
-def tname.put(+h: Char, +acc: List<&2, Char>) -> List<&2, Char>:
-  List.append(&2, Char, acc, [Bool.pick(Char, Char.is_eq(h, COLON_C()), UNDER_C(), h)])
 
-def tname.go(n: Nat, cs: List<&2, Char>, acc: List<&2, Char>) -> List<&2, Char>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match cs:
-        case Nil{}: acc
-        case h <> t: tname.go(m, t, tname.put(h, acc))
 
-def tname(+s: String) -> String:
-  String.to_lower(String.from_list(tname.go(List.length(&2, Char, String.to_list(s)), String.to_list(s), Nil{})))
 
 # ops_rdma.py:20-24 -- `BNXTIface`, the ONE interface `RDMADevice.ifaces` names.
 
@@ -227,7 +147,6 @@ def Iface.at(i: Iface, t: T.Tr) -> Iface:
 
 # ops_rdma.py:66-71 -- `RDMADevice`, and the ORDER of its two statements.
 
-def RENDERERS_PASSED() -> U32: 0
 def RENDERERS_EFFECTIVE() -> U32: 1
 def RUNTIME_NONE() -> U32: 0
 
@@ -313,57 +232,21 @@ def nchunks(+nbytes: U32) -> U32:
 def chunks_of(+nbytes: U32) -> List<&2, U32>:
   chunks.go(U32.to_nat(nchunks(nbytes)), nbytes, 0, Nil{})
 
-def sum_u32(n: Nat, +xs: List<&2, U32>, acc: U32) -> U32:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match xs:
-        case Nil{}: acc
-        case h <> t: sum_u32(m, t, U32.add(acc, h))
 
 # the totals over a LIST OF BUFFER SIZES, i.e. :117-118 with the `for b in bufs`.
-def packets.go(n: Nat, +nbs: List<&2, U32>, acc: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match nbs:
-        case Nil{}: acc
-        case b <> r: packets.go(m, r, List.append(&2, U32, acc, chunks_of(b)))
 
-def packets_all(+nbs: List<&2, U32>) -> List<&2, U32>:
-  packets.go(List.length(&2, U32, nbs), nbs, Nil{})
 
-def wqes.go(n: Nat, +nbs: List<&2, U32>, acc: U32) -> U32:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match nbs:
-        case Nil{}: acc
-        case b <> r: wqes.go(m, r, U32.add(acc, nchunks(b)))
 
-def psns.go(n: Nat, +chunks: List<&2, U32>, +acc: U32, out: List<&2, U32>) -> List<&2, U32>:
-  match n:
-    case 0n: List.append(&2, U32, out, [acc])
-    case 1n+m:
-      match chunks:
-        case Nil{}: List.append(&2, U32, out, [acc])
-        case c <> r: psns.go(m, r, U32.add(acc, c), List.append(&2, U32, out, [acc]))
 
-def psns_at(+ps: List<&2, U32>, i: U32) -> U32:
-  Maybe.default(&2, U32, List.get(&2, U32, ps, U32.to_nat(i)), 0)
 
 def db_value.lo(+index: U32, +epoch: U32) -> U32:
   U32.or(U32.and(index, 16777215), U32.shln(epoch, 24n))
 
-def db_slot(+n: U32) -> U32: U32.mod(U32.add(n, 1), RING_ENTRIES())
 
-def db_epoch(+n: U32) -> U32: U32.and(U32.div(U32.add(n, 1), RING_ENTRIES()), 1)
 
-def RING_EQ_CQ() -> Bool: U32.is_eq(RING_ENTRIES(), CQ_ENTRIES())
 
 def cq_slot_of(+n: U32) -> U32: U32.mod(n, CQ_ENTRIES())
 
-def cq_epoch_of(+n: U32) -> U32: U32.xor(U32.and(U32.div(n, CQ_ENTRIES()), 1), 1)
 
 # bnxtdev.py:25 reads `cqe[24]`, so the offset is 24 and not 0, and that is the
 def cq_wait_addr(+cq_addr: U32, n: U32) -> U32:
@@ -400,7 +283,6 @@ def ops.msn_write(+recv: Bool, ring: U32, +n: U32, +t: T.Tr) -> T.Tr:
 def ops.wqe_at(recv: Bool, +ring: U32, cq: U32, +db: U32, +n: U32, t: T.Tr) -> T.Tr:
   T.Tr.emit(CALL_INS_WRITE(), (db), (T.Tr.emit(13, cq_wait_addr((cq), (n)), (T.Tr.emit(CALL_INS_WRITE(), (db), (ops.msn_write(recv, ring, n, T.Tr.emit(CALL_INS_WRITE(), U32.add((ring), U32.mul(U32.mod(((n)), RING_ENTRIES()), 128)), t))))))))
 
-def RING_CAP() -> U32: U32.min(RING_ENTRIES(), CQ_ENTRIES())
 
 def copies.guard.at(ok: Bool, +t: T.Tr) -> T.Tr:
   Bool.pick(T.Tr, ok, t, Tr.refuse(2, t))

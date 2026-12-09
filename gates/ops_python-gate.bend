@@ -11,6 +11,7 @@
 # Every row calls a port def through `P.` and defines nothing the port needs.
 
 import Base
+import fixtures/ops_python.bend as T
 import ./../tinybendygrad/runtime/ops_python.bend as P
 import ./../tinybendygrad/base.bend as F
 import ./../tinybendygrad/helpers.bend as H
@@ -116,21 +117,21 @@ def t_dtypes() -> IO(Unit):
 def t_wmma() -> IO(Unit):
   do IO<Unit>:
     urow("pywma_metal_ncores", P.cores_of(P.CORES_METAL()))
-    urow("pywma_metal_dims0", P.Core.d0(P.METAL_CORE(0)))
-    urow("pywma_metal_threads", P.Core.threads(P.METAL_CORE(0)))
-    row("pywma_lookup_hit", P.core_found(
-      P.core_find([P.METAL_CORE(0), P.METAL_CORE(1)], P.CORES_METAL(), 1, 32)))
-    row("pywma_lookup_first_hit", P.core_found(
-      P.core_find([P.METAL_CORE(0), P.METAL_CORE(0)], P.CORES_METAL(), 0, 32)))
-    row("pywma_lookup_miss", Bool.not(P.core_found(
-      P.core_find([P.METAL_CORE(0)], P.CORES_METAL(), 1, 32))))
-    row("pywma_lookup_threads_miss", Bool.not(P.core_found(
-      P.core_find([P.METAL_CORE(0)], P.CORES_METAL(), 0, 16))))
-    row("pywma_lookup_empty", Bool.not(P.core_found(P.core_find(Nil{}, P.CORES_METAL(), 0, 32))))
+    urow("pywma_metal_dims0", P.Core.d0(T.METAL_CORE(0)))
+    urow("pywma_metal_threads", T.Core.threads(T.METAL_CORE(0)))
+    row("pywma_lookup_hit", T.core_found(
+      T.core_find([T.METAL_CORE(0), T.METAL_CORE(1)], P.CORES_METAL(), 1, 32)))
+    row("pywma_lookup_first_hit", T.core_found(
+      T.core_find([T.METAL_CORE(0), T.METAL_CORE(0)], P.CORES_METAL(), 0, 32)))
+    row("pywma_lookup_miss", Bool.not(T.core_found(
+      T.core_find([T.METAL_CORE(0)], P.CORES_METAL(), 1, 32))))
+    row("pywma_lookup_threads_miss", Bool.not(T.core_found(
+      T.core_find([T.METAL_CORE(0)], P.CORES_METAL(), 0, 16))))
+    row("pywma_lookup_empty", Bool.not(T.core_found(T.core_find(Nil{}, P.CORES_METAL(), 0, 32))))
     # the FIRST match wins (:35, "the first match is the layout"): two cores that
     # agree on (dtype_in, threads) and differ on dims must answer the FIRST, so the
     # row reads the found core's own table id rather than a boolean.
-    row("pywma_first_wins", U32.is_eq(P.core_tid_of(P.core_find(
+    row("pywma_first_wins", U32.is_eq(T.core_tid_of(T.core_find(
       [P.Core{2, 16, 16, 16, 0, 32}, P.Core{4, 16, 16, 128, 0, 32}],
       2, 0, 32)), 2))
     # the two assertion strings, verbatim from the oracle

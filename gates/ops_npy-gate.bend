@@ -7,6 +7,7 @@
 # Every row calls a port def through `P.` and defines nothing the port needs.
 
 import Base
+import fixtures/ops_npy.bend as F
 import ./../tinybendygrad/runtime/ops_npy.bend as P
 
 import ./../tinybendygrad/helpers.bend as H
@@ -16,7 +17,7 @@ import ./../tinybendygrad/runtime/support/trace.bend as T
 def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
 def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
 def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
-def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit): IO.print(String.concat([nm, "=", P.ustr(xs)]))
+def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit): IO.print(String.concat([nm, "=", F.ustr(xs)]))
 
 def seq(t: T.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(T.Tr.calls(t), pat)
 
@@ -33,10 +34,10 @@ def t_args() -> IO(Unit):
     +d : P.Npy <- IO.pure(P.Npy, P.Npy.of("NPY"))
     urow("npy_arg_alloc", P.Npy.alloc(d))
     urow("npy_arg_runtime", P.Npy.runtime(d))
-    urow("npy_arg_render_passed", P.RENDERERS_PASSED())
+    urow("npy_arg_render_passed", F.RENDERERS_PASSED())
     urow("npy_arg_render_effective", P.Npy.nrender(d))
     row("npy_arg_render_is_default", U32.is_eq(P.Npy.nrender(d), P.RENDERERS_EFFECTIVE()))
-    row("npy_arg_render_not_empty", U32.is_ne(P.Npy.nrender(d), P.RENDERERS_PASSED()))
+    row("npy_arg_render_not_empty", U32.is_ne(P.Npy.nrender(d), F.RENDERERS_PASSED()))
     urow("npy_arch_kwarg", 0)
     lrow("npy_supports", P.npy.supports())
     row("npy_sup_disk", Bool.not(P.Npy.sup_disk(d)))
@@ -81,9 +82,9 @@ def t_alloc() -> IO(Unit):
     lrow("npy_alloc_raw", T.Tr.args(P.CALL_MMAP(), T.Tr.calls(t5)))
     row("npy_alloc_no_pad", P.u32_list_eq(T.Tr.args(P.CALL_MMAP(), T.Tr.calls(t5)), [5]))
     urow("npy_alloc_view_exact", P.npy.view_bytes(5))
-    urow("npy_alloc_not_page", P.page_bytes(5))
+    urow("npy_alloc_not_page", F.page_bytes(5))
     row("npy_alloc_view_is_exact", U32.is_eq(P.npy.view_bytes(5), 5))
-    row("npy_alloc_view_not_page", U32.is_ne(P.npy.view_bytes(5), P.page_bytes(5)))
+    row("npy_alloc_view_not_page", U32.is_ne(P.npy.view_bytes(5), F.page_bytes(5)))
 
 # --- 4: the two COPIES, device.py:315-318 -------------------------------------
 def t_copy() -> IO(Unit):
@@ -101,7 +102,7 @@ def t_copy() -> IO(Unit):
     # so the equality of the two traces IS the claim that they are the same
     # three calls in the same order. An `P.npy.copyout` that ordered its calls
     # differently moves exactly this row.
-    row("npy_copyin_is_copyout", P.call_list_eq(T.Tr.calls(ti), T.Tr.calls(to)))
+    row("npy_copyin_is_copyout", F.call_list_eq(T.Tr.calls(ti), T.Tr.calls(to)))
     urow("npy_copyin_ncalls", T.Tr.len(ti))
     urow("npy_copyout_ncalls", T.Tr.len(to))
     lrow("npy_copyin_len", T.Tr.args(P.CALL_MVWRITE(), T.Tr.calls(ti)))
@@ -135,7 +136,7 @@ def t_refuse() -> IO(Unit):
     row("npy_map_bad_refused", T.Tr.refused(b))
     row("npy_map_bad_order", seq(b, [T.Call{P.CALL_REFUSE, P.REFUSE_MAP()}]))
     row("npy_map_bad_is_alloc_refuse", Bool.not(seq(b, [T.Call{P.CALL_REFUSE, 0}])))
-    srow("npy_map_bad_msg", P.MSG_MAP("NPY"))
+    srow("npy_map_bad_msg", F.MSG_MAP("NPY"))
     row("npy_map_ok_same", D.map_ok(1, 1))
     row("npy_map_ok_diff", Bool.not(D.map_ok(2, 1)))
     urow("npy_refuse_n_alloc", T.Tr.count(P.CALL_REFUSE(), T.Tr.calls(z)))

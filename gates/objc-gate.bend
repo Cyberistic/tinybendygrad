@@ -7,6 +7,7 @@
 # Every row calls a port def through `P.` and defines nothing the port needs.
 
 import Base
+import fixtures/objc.bend as T
 import ./../tinybendygrad/runtime/support/objc.bend as P
 
 import ./../tinybendygrad/runtime/support/objc.bend as Q
@@ -56,47 +57,47 @@ def srowl(nm: String, got: List<&2, String>) -> IO(Unit):
 # options: / updateFence: / commit / waitForFence:. An all-equal fixture could
 # not tell a cache from a dict-that-copies, and `getsel_distinct_count` is the
 # row that says five and not seven.
-def sels_f0() -> P.Sels: P.getsel("commit", P.Sels.of())
-def sels_f1() -> P.Sels: P.getsel("waitForFence:", sels_f0())
-def sels_f2() -> P.Sels: P.getsel("endEncoding", sels_f1())
-def sels_f3() -> P.Sels: P.getsel("newBufferWithLength:options:", sels_f2())
-def getsel_fixture() -> P.Sels: P.getsel("updateFence:", sels_f3())
+def sels_f0() -> P.Sels: T.getsel("commit", P.Sels.of())
+def sels_f1() -> P.Sels: T.getsel("waitForFence:", sels_f0())
+def sels_f2() -> P.Sels: T.getsel("endEncoding", sels_f1())
+def sels_f3() -> P.Sels: T.getsel("newBufferWithLength:options:", sels_f2())
+def getsel_fixture() -> P.Sels: T.getsel("updateFence:", sels_f3())
 
 # the seven lookups of the fixture, as a chain of PURE defs: a `do IO<Unit>`
 # block may only bind an IO, so a value has to be threaded by name.
-def sels_r1() -> P.Sels: P.getsel("commit", getsel_fixture())
-def sels_r2() -> P.Sels: P.getsel("waitForFence:", sels_r1())
-def sels_r3() -> P.Sels: P.getsel("commit", sels_r2())
+def sels_r1() -> P.Sels: T.getsel("commit", getsel_fixture())
+def sels_r2() -> P.Sels: T.getsel("waitForFence:", sels_r1())
+def sels_r3() -> P.Sels: T.getsel("commit", sels_r2())
 
 def t_sels() -> IO(Unit):
   do IO<Unit>:
-    row("sel_empty_miss", U32.is_eq(P.Sels.miss(P.Sels.of()), 0))
+    row("sel_empty_miss", U32.is_eq(T.Sels.miss(P.Sels.of()), 0))
     row("sel_empty_count", U32.is_eq(P.Sels.count(P.Sels.of()), 0))
     strrow("sel_5_distinct", sjoin(P.Sels.names(getsel_fixture())))
-    nrow("sel_miss_is_5", P.Sels.miss(getsel_fixture()))
-    nrow("sel_hit_is_0", P.Sels.hit(getsel_fixture()))
+    nrow("sel_miss_is_5", T.Sels.miss(getsel_fixture()))
+    nrow("sel_hit_is_0", T.Sels.hit(getsel_fixture()))
     # 6, 7 and 8 lookups over the SAME five distinct P.names: one hit each time,
     # and the miss count FROZEN at 5. oracle gate_sels_6/7/8.
-    nrow("sel_hit_after_repeat_is_1", P.Sels.hit(sels_r1()))
-    nrow("sel_hit_after_repeat_is_2", P.Sels.hit(sels_r2()))
-    nrow("sel_hit_after_repeat_is_3", P.Sels.hit(sels_r3()))
-    nrow("sel_miss_frozen_at_5_1", P.Sels.miss(sels_r1()))
-    nrow("sel_miss_frozen_at_5_2", P.Sels.miss(sels_r2()))
-    nrow("sel_miss_frozen_at_5_3", P.Sels.miss(sels_r3()))
+    nrow("sel_hit_after_repeat_is_1", T.Sels.hit(sels_r1()))
+    nrow("sel_hit_after_repeat_is_2", T.Sels.hit(sels_r2()))
+    nrow("sel_hit_after_repeat_is_3", T.Sels.hit(sels_r3()))
+    nrow("sel_miss_frozen_at_5_1", T.Sels.miss(sels_r1()))
+    nrow("sel_miss_frozen_at_5_2", T.Sels.miss(sels_r2()))
+    nrow("sel_miss_frozen_at_5_3", T.Sels.miss(sels_r3()))
     nrow("sel_count_frozen_at_5", P.Sels.count(sels_r2()))
     nrow("sel_names_len_5", U32.from_nat(List.length(&2, String, P.Sels.names(sels_r2()))))
-    # index 0 IS a real entry, so the id is index+1 and `P.sel.hit` is the
+    # index 0 IS a real entry, so the id is index+1 and `T.sel.hit` is the
     # predicate. `sel_ix_commit_is_1` is the row for that: a 0-based id would
     # answer 0 here and only `sel_hit` would be left to catch it.
-    nrow("sel_ix_commit_is_1", P.getsel_ix("commit", sels_r2()))
-    nrow("sel_ix_absent_is_0", P.getsel_ix("nosuch", sels_r2()))
-    orow("sel_hit_absent_false", P.sel.hit(P.Sels.ix(sels_r2()), "nosuch"))
-    orow("sel_hit_commit_true", P.sel.hit(P.Sels.ix(sels_r2()), "commit"))
+    nrow("sel_ix_commit_is_1", T.getsel_ix("commit", sels_r2()))
+    nrow("sel_ix_absent_is_0", T.getsel_ix("nosuch", sels_r2()))
+    orow("sel_hit_absent_false", T.sel.hit(P.Sels.ix(sels_r2()), "nosuch"))
+    orow("sel_hit_commit_true", T.sel.hit(P.Sels.ix(sels_r2()), "commit"))
     # repeat identity: one name is one SEL forever, which is the ObjC invariant
     # `functools.cache` exists to exploit.
-    orow("sel_repeat_same_id", U32.is_eq(P.getsel_ix("commit", sels_r2()), P.getsel_ix("commit", sels_r3())))
-    orow("sel_repeat_is_a_hit_not_a_miss", U32.is_eq(P.Sels.miss(sels_r3()), P.Sels.miss(sels_r2())))
-    orow("sel_distinct_differ", Bool.not(U32.is_eq(P.getsel_ix("commit", sels_r2()), P.getsel_ix("endEncoding", sels_r2()))))
+    orow("sel_repeat_same_id", U32.is_eq(T.getsel_ix("commit", sels_r2()), T.getsel_ix("commit", sels_r3())))
+    orow("sel_repeat_is_a_hit_not_a_miss", U32.is_eq(T.Sels.miss(sels_r3()), T.Sels.miss(sels_r2())))
+    orow("sel_distinct_differ", Bool.not(U32.is_eq(T.getsel_ix("commit", sels_r2()), T.getsel_ix("endEncoding", sels_r2()))))
 
 # --- 2: P.msg's ARGTYPES, :36. THE HEADLINE RULE ------------------------------
 # `sender.argtypes = [id_, id_] + list(argtypes) if argtypes else []`. Python's
@@ -133,7 +134,7 @@ def t_argtypes() -> IO(Unit):
     lrow("msg_argtypes_keeps_declared_tail", P.msg_argtypes(ONE_ARGS()))
 
 # --- 3: the call shape, :37. the receiver, the selector, the order ---------
-# `sender(ptr._objc_class_ if clsmeth else ptr, P.getsel(P.sel.encode()), *args)`.
+# `sender(ptr._objc_class_ if clsmeth else ptr, T.getsel(P.sel.encode()), *args)`.
 # The instance is 0xAAAA and the class 0xBBBB in every fixture, so a receiver
 # that picked the wrong one is a different NUMBER and not a wording.
 def INST() -> U32: 43690
@@ -149,22 +150,22 @@ def tr_two() -> P.Tr: P.msg(INST(), m_two(), 2, tr_cls())
 
 def t_shape() -> IO(Unit):
   do IO<Unit>:
-    orow("shape_recv_instance", U32.is_eq(P.msg_receiver(INST(), CLS(), False{}), INST()))
-    orow("shape_recv_class", U32.is_eq(P.msg_receiver(INST(), CLS(), True{}), CLS()))
-    orow("shape_recv_differs", Bool.not(U32.is_eq(P.msg_receiver(INST(), CLS(), False{}), P.msg_receiver(INST(), CLS(), True{}))))
+    orow("shape_recv_instance", U32.is_eq(T.msg_receiver(INST(), CLS(), False{}), INST()))
+    orow("shape_recv_class", U32.is_eq(T.msg_receiver(INST(), CLS(), True{}), CLS()))
+    orow("shape_recv_differs", Bool.not(U32.is_eq(T.msg_receiver(INST(), CLS(), False{}), T.msg_receiver(INST(), CLS(), True{}))))
     # the argtypes DECLARED by :36 are NOT the argtypes PASSED at :37: a
     # no-argument message declares none and still passes two slots.
-    nrow("shape_argv_no_args", P.msg_argv_len(P.msg_args(INST(), 0, NONE_ARGS())))
-    nrow("shape_argv_one_arg", P.msg_argv_len(P.msg_args(INST(), 0, ONE_ARGS())))
-    lrow("shape_argv_order", P.msg_args(7, 9, TWO_ARGS()))
+    nrow("shape_argv_no_args", T.msg_argv_len(T.msg_args(INST(), 0, NONE_ARGS())))
+    nrow("shape_argv_one_arg", T.msg_argv_len(T.msg_args(INST(), 0, ONE_ARGS())))
+    lrow("shape_argv_order", T.msg_args(7, 9, TWO_ARGS()))
     # one message is two calls, selector first. This is the measured
     # `shape_call_names=sel_registerName,objc_msgSend,...` and it is the reason
     # the generated device program needs BOTH symbols (cstyle.py:268 emits an
     # `extern` per CUSTOM_FUNCTION and hcq2.py:84 P.names one per ccall).
-    nrow("shape_two_calls", P.s_two_calls(tr_end()))
+    nrow("shape_two_calls", T.s_two_calls(tr_end()))
     srowl("shape_order", P.Tr.syms(tr_end()))
     srowl("shape_order_three", P.Tr.syms(tr_two()))
-    nrow("shape_total_calls", P.s_two_calls(tr_two()))
+    nrow("shape_total_calls", T.s_two_calls(tr_two()))
     orow("shape_sym0_is_selname", String.eq(P.Tr.sym_at(tr_end(), 0), "sel_registerName"))
     orow("shape_sym1_is_msgsend", String.eq(P.Tr.sym_at(tr_end(), 1), "objc_msgSend"))
     # the selector lookup is a call of its own, so a reversed pair would show up
@@ -190,44 +191,44 @@ def t_shape() -> IO(Unit):
 # that catches the trailing-underscore mistake.
 def t_mangle() -> IO(Unit):
   do IO<Unit>:
-    strrow("mangle_0", P.mangle("init"))
-    strrow("mangle_1", P.mangle("initWithCoder:"))
-    strrow("mangle_2", P.mangle(":init:"))
-    strrow("mangle_3", P.mangle("newBufferWithLength:options:"))
-    strrow("mangle_4", P.mangle("dispatchThreadgroups:threadsPerThreadgroup:"))
-    strrow("mangle_5", P.mangle("allocWithZone:"))
-    strrow("mangle_6", P.mangle("::"))
-    strrow("mangle_7", P.mangle(":"))
-    strrow("mangle_8", P.mangle("commit"))
-    strrow("mangle_9", P.mangle("UTF8String"))
+    strrow("mangle_0", T.mangle("init"))
+    strrow("mangle_1", T.mangle("initWithCoder:"))
+    strrow("mangle_2", T.mangle(":init:"))
+    strrow("mangle_3", T.mangle("newBufferWithLength:options:"))
+    strrow("mangle_4", T.mangle("dispatchThreadgroups:threadsPerThreadgroup:"))
+    strrow("mangle_5", T.mangle("allocWithZone:"))
+    strrow("mangle_6", T.mangle("::"))
+    strrow("mangle_7", T.mangle(":"))
+    strrow("mangle_8", T.mangle("commit"))
+    strrow("mangle_9", T.mangle("UTF8String"))
     # `strip` REMOVES the trailing colon, so a selector ending in ':' does NOT
     # get a trailing underscore. `mangle_trailing_no_underscore` is the row that
     # a `replace`-first implementation fails, because that spelling would give
     # `newBufferWithLength_options_`.
-    orow("mangle_trailing_no_underscore", Bool.not(String.ends_with(P.mangle("newBufferWithLength:options:"), "_")))
-    orow("mangle_leading_and_trailing_stripped", String.eq(P.mangle(":init:"), "init"))
-    orow("mangle_all_colons_become_empty", String.eq(P.mangle("::"), ""))
+    orow("mangle_trailing_no_underscore", Bool.not(String.ends_with(T.mangle("newBufferWithLength:options:"), "_")))
+    orow("mangle_leading_and_trailing_stripped", String.eq(T.mangle(":init:"), "init"))
+    orow("mangle_all_colons_become_empty", String.eq(T.mangle("::"), ""))
     # THE ORDER IS LOAD-BEARING, and this is the row: replacing FIRST leaves the
     # leading colon to become an underscore (`::x:` -> `_x_`), which Python does
     # not do. So `P.mangle.reversed` must DIFFER, and `mangle_order_swap` is the
     # row that says it does.
     strrow("mangle_reversed_0", P.mangle.reversed(":init:"))
-    orow("mangle_order_swap", Bool.not(String.eq(P.mangle(":init:"), P.mangle.reversed(":init:"))))
+    orow("mangle_order_swap", Bool.not(String.eq(T.mangle(":init:"), P.mangle.reversed(":init:"))))
     # ... and the two orders AGREE when there is no leading colon to convert,
     # which is the one case where the distinction cannot be seen. `a:b` is the
     # fixture: an interior colon, neither end coloned.
-    orow("mangle_order_agrees_on_interior", String.eq(P.mangle("a:b"), P.mangle.reversed("a:b")))
-    strrow("mangle_interior_a_b", P.mangle("a:b"))
+    orow("mangle_order_agrees_on_interior", String.eq(T.mangle("a:b"), P.mangle.reversed("a:b")))
+    strrow("mangle_interior_a_b", T.mangle("a:b"))
     strrow("mangle_interior_reversed", P.mangle.reversed("a:b"))
-    # THE COLLISION IS REAL. `::` and `:` both P.mangle to the empty string, so
+    # THE COLLISION IS REAL. `::` and `:` both T.mangle to the empty string, so
     # `MetaSpec._addmeth` sets the SAME attribute for two different selectors --
-    # which is why `P.meth_seen` keys on the MANGLED NAME, not the selector.
-    orow("mangle_collides_on_empty", String.eq(P.mangle("::"), P.mangle(":")))
-    orow("mangle_collides_on_two", String.eq(P.mangle("::"), P.mangle("a:b")))
+    # which is why `T.meth_seen` keys on the MANGLED NAME, not the selector.
+    orow("mangle_collides_on_empty", String.eq(T.mangle("::"), T.mangle(":")))
+    orow("mangle_collides_on_two", String.eq(T.mangle("::"), T.mangle("a:b")))
 
 # --- 5: the method table and the instancetype substitution, :69-73 ----------
 # `_addmeth` computes `nm` and binds a `P.msg` under it, so the mangled name IS
-# the attribute name and `P.Meth.name` is the whole of :70 on the record.
+# the attribute name and `T.Meth.name` is the whole of :70 on the record.
 def m_init() -> P.Meth: P.Meth.of("init", P.CT_INST(), NONE_ARGS())
 def m_new() -> P.Meth: P.Meth{"new", P.CT_INST(), NONE_ARGS(), True{}, True{}}
 def m_takes() -> P.Meth: P.Meth{"takesInst:", P.CT_INST(), [P.CT_INST()], False{}, False{}}
@@ -246,17 +247,17 @@ def mnames.go(n: Nat, +xs: List<&2, P.Meth>, acc: List<&2, String>) -> List<&2, 
     case 1n+m:
       match xs:
         case Nil{}: acc
-        case mm <> t: mnames.go(m, t, List.append(&2, String, acc, [P.Meth.name(mm)]))
+        case mm <> t: mnames.go(m, t, List.append(&2, String, acc, [T.Meth.name(mm)]))
 
 def Methnames(+xs: List<&2, P.Meth>) -> List<&2, String>:
   mnames.go(List.length(&2, P.Meth, xs), xs, Nil{})
 
 def t_meth() -> IO(Unit):
   do IO<Unit>:
-    strrow("meth_name_init", P.Meth.name(m_init()))
-    strrow("meth_name_new", P.Meth.name(m_new()))
-    strrow("meth_name_takes", P.Meth.name(m_takes()))
-    strrow("meth_name_coder", P.Meth.name(m_coder()))
+    strrow("meth_name_init", T.Meth.name(m_init()))
+    strrow("meth_name_new", T.Meth.name(m_new()))
+    strrow("meth_name_takes", T.Meth.name(m_takes()))
+    strrow("meth_name_coder", T.Meth.name(m_coder()))
     # :71-72 `cls if m[1] == 'instancetype' else m[1]` -- THE RETURN SLOT
     nrow("meth_ret_inst_becomes_class", P.Msg.ret(P.Meth.msg(m_init())))
     nrow("meth_ret_plain_passes_through", P.Msg.ret(P.Meth.msg(m_u32ret())))
@@ -270,7 +271,7 @@ def t_meth() -> IO(Unit):
     # the declared scalar passes through and does NOT become P.CT_CLASS: the
     # substitution keys on the LITERAL 'instancetype' and on nothing else.
     lrow("meth_args_scalar_pass_through", P.Msg.argtypes(P.Meth.msg(m_takesu())))
-    strrow("meth_name_takesu", P.Meth.name(m_takesu()))
+    strrow("meth_name_takesu", T.Meth.name(m_takesu()))
     # the substitution happens BEFORE the prepend, so a declared `instancetype`
     # is 7 and not 1,1,8. `meth_args_inst_is_not_8` is the row.
     orow("meth_args_inst_is_not_8", U32.is_eq(third(P.Msg.argtypes(P.Meth.msg(m_takes()))), 7))
@@ -303,16 +304,16 @@ def n3() -> Nat: (1n + (1n + 1n) : Nat)
 
 def t_inherit() -> IO(Unit):
   do IO<Unit>:
-    srowl("inh_none", Methnames(P.inh.go(n0(), inh_all(), Nil{})))
-    srowl("inh_two", Methnames(P.inh.go(n2(), inh_all(), Nil{})))
+    srowl("inh_none", Methnames(T.inh.go(n0(), inh_all(), Nil{})))
+    srowl("inh_two", Methnames(T.inh.go(n2(), inh_all(), Nil{})))
     # :65-66 -- instance methods before CLASS methods, for the SAME base. A
     # reverse would give `new,initWithCoder`, so `inh_order_classlast` moves.
-    orow("inh_order_classlast", String.eq(sjoin(Methnames(P.inh.go(n2(), inh_all(), Nil{}))), "initWithCoder,new"))
+    orow("inh_order_classlast", String.eq(sjoin(Methnames(T.inh.go(n2(), inh_all(), Nil{}))), "initWithCoder,new"))
     # :67 -- a child re-inherits, so a DUPLICATE is dropped by name. The two
     # entries of `inh_all` have DISTINCT P.names, so the dedup row needs a
     # fixture that collides, which is `inh_dup`.
-    srowl("inh_dup", Methnames(P.inh.go(n3(), [m_init(), m_init(), m_new()], Nil{})))
-    nrow("inh_dup_len", U32.from_nat(List.length(&2, P.Meth, P.inh.go(n3(), [m_init(), m_init(), m_new()], Nil{}))))
+    srowl("inh_dup", Methnames(T.inh.go(n3(), [m_init(), m_init(), m_new()], Nil{})))
+    nrow("inh_dup_len", U32.from_nat(List.length(&2, P.Meth, T.inh.go(n3(), [m_init(), m_init(), m_new()], Nil{}))))
 
 # --- 7: the ownership lattice, :6-23 ----------------------------------------
 # THREE things that read alike and are not the same, and the gate keeps them in
@@ -326,7 +327,7 @@ def t_inherit() -> IO(Unit):
 # own_returns_self=True, own_c_call_count=2,
 # own_c_call_names=sel_registerName,objc_msgSend,
 # own_release_c_call_count=1, own_release_leaves_the_flag=False.
-# (`release`'s `P.getsel(b"release")` was already memoised by an earlier fixture,
+# (`release`'s `T.getsel(b"release")` was already memoised by an earlier fixture,
 # so its ONE call is the message alone -- which is itself the point of :27.)
 # no `value.field` sugar: every field read is a reader def (constraint line 4221)
 def Owned.tr(o: Q.Owned) -> P.Tr:
@@ -354,32 +355,32 @@ def t_own() -> IO(Unit):
     orow("own_eq_on_value", P.Idr.eq(idr_x(), P.Idr.of(INST())))
     orow("own_ne_on_value", Bool.not(P.Idr.eq(idr_x(), idr_y())))
     # :21 `own()` costs TWO C calls, because `P.msg("retain")` is itself a `P.msg`
-    # and :37 evaluates `P.getsel` first. `own_c_calls_is_2` is the row.
-    nrow("own_c_calls_is_2", P.s_two_calls(Owned.tr(own_y())))
+    # and :37 evaluates `T.getsel` first. `own_c_calls_is_2` is the row.
+    nrow("own_c_calls_is_2", T.s_two_calls(Owned.tr(own_y())))
     srowl("own_c_call_names", P.Tr.syms(Owned.tr(own_y())))
     # the flag and the call are separate: `retained()` sends nothing.
-    nrow("own_retained_c_calls", P.s_two_calls(P.Tr.of()))
+    nrow("own_retained_c_calls", T.s_two_calls(P.Tr.of()))
     orow("own_release_leaves_flag", P.Idr.retain(P.Idr.retained(idr_x())))
     # `release()` is `P.msg("release")(self)`, so on a FRESH registry it is also
     # two calls (gate_release_call_count=2) -- and the oracle's
     # gate_release_twice_call_count=1 is what the memo buys: the second release
     # skips `sel_registerName`. The port has no memo on this path and says so.
-    nrow("own_release_c_calls", P.s_two_calls(P.Idr.release(idr_x(), P.Tr.of())))
+    nrow("own_release_c_calls", T.s_two_calls(P.Idr.release(idr_x(), P.Tr.of())))
     srowl("own_release_c_call_names", P.Tr.syms(P.Idr.release(idr_x(), P.Tr.of())))
     # :13-14 `if self.retain and not self._is_finalizing(): self.release()`.
     # BOTH conjuncts are PARAMETERS, and each of the three rows is one conjunct
     # -- an implementation that dropped either would move exactly one of them.
-    nrow("del_flag_false_sends_none", P.s_two_calls(P.Idr.finalize(idr_x(), False{}, P.Tr.of())))
-    nrow("del_finalizing_sends_none", P.s_two_calls(P.Idr.finalize(P.Idr.retained(idr_x()), True{}, P.Tr.of())))
+    nrow("del_flag_false_sends_none", T.s_two_calls(P.Idr.finalize(idr_x(), False{}, P.Tr.of())))
+    nrow("del_finalizing_sends_none", T.s_two_calls(P.Idr.finalize(P.Idr.retained(idr_x()), True{}, P.Tr.of())))
     srowl("del_finalizing_sends_nothing", P.Tr.syms(P.Idr.finalize(P.Idr.retained(idr_x()), True{}, P.Tr.of())))
-    nrow("del_both_true_sends_two", P.s_two_calls(P.Idr.finalize(P.Idr.retained(idr_x()), False{}, P.Tr.of())))
+    nrow("del_both_true_sends_two", T.s_two_calls(P.Idr.finalize(P.Idr.retained(idr_x()), False{}, P.Tr.of())))
     srowl("del_both_true_sends_sel_then_msg", P.Tr.syms(P.Idr.finalize(P.Idr.retained(idr_x()), False{}, P.Tr.of())))
     # :23/:38 the WRAPPER. `returns_retained` flags the RESULT of the message,
     # which is a different thing from `own` flagging its receiver.
     orow("own_wrapper_off", P.Idr.retain(Owned.r(Q.Owned.of(P.Tr.of(), idr_x(), P.Meth.msg(m_init())))))
     orow("own_wrapper_on", P.Idr.retain(Owned.r(Q.Owned.of(P.Tr.of(), idr_x(), P.Meth.msg(m_new())))))
     orow("own_wrapper_keeps_ptr", U32.is_eq(P.Idr.ptr(Owned.r(Q.Owned.of(P.Tr.of(), idr_x(), P.Meth.msg(m_new())))), INST()))
-    nrow("own_wrapper_sends_nothing", P.s_two_calls(Owned.tr(Q.Owned.of(P.Tr.of(), idr_x(), P.Meth.msg(m_new())))))
+    nrow("own_wrapper_sends_nothing", T.s_two_calls(Owned.tr(Q.Owned.of(P.Tr.of(), idr_x(), P.Meth.msg(m_new())))))
 
 # --- 8: the symbol-binding audit, which is a DOCUMENTED NON-ROW ------------
 # Nothing here is computed by this file: it is a library question, and the
@@ -434,19 +435,19 @@ def main() -> IO(Unit):
 # | M1 | `P.msg_argtypes`: the `Nil{}` arm answers `[id_, id_]` | 1 | THE HEADLINE, `:36`'s `[id_,id_]+list(argtypes) if argtypes else []`. `msg_argtypes_none` is the only row that reads it, and one row is the right count for one rule. |
 # | M2 | `P.mangle.rtrim.go`: answer `c <> t` instead of `c <> r` | 12 | `:70`'s rtrim. Keeping the UNTRIMMED tail is the bug this port actually had; `mangle_1`, `mangle_3`, `mangle_4`, `mangle_5`, `mangle_leading_and_trailing_stripped`, `mangle_trailing_no_underscore` and the four `inh_*` rows that print mangled P.names are what caught it. |
 # | M3 | `P.mangle.ltrim`: strip unconditionally | 23 | `:70`'s ltrim. Eats the whole string, so every non-empty fixture changes and every row printing a mangled name moves. |
-# | M4 | `P.mangle`: `replace` before `strip` | 17 | THE ORDER of `strip(':').replace(':','_')`. A leading colon becomes an underscore, so `mangle_2` (`:init:`) and `mangle_6`/`mangle_7` (`::`, `:`) all move. |
-# | M5 | `P.getsel_ix`: drop the MISS arm | 1 | Index 0 is a REAL index, so a 0-based id and a miss are the same answer unless `P.sel.hit` separates them. The bug this port actually had: `sel_ix_absent_is_0` read 1. |
+# | M4 | `T.mangle`: `replace` before `strip` | 17 | THE ORDER of `strip(':').replace(':','_')`. A leading colon becomes an underscore, so `mangle_2` (`:init:`) and `mangle_6`/`mangle_7` (`::`, `:`) all move. |
+# | M5 | `T.getsel_ix`: drop the MISS arm | 1 | Index 0 is a REAL index, so a 0-based id and a miss are the same answer unless `T.sel.hit` separates them. The bug this port actually had: `sel_ix_absent_is_0` read 1. |
 # | M6 | `P.msg_argc`: count the `d <> r` TAIL | 3 | The head of a list pattern. The bug this port actually had: `msg_argc_one` read 2 and wanted 3. Also `meth_args_inst_len_is_5`, which is the row that found the SECOND `P.msg_argc` bug (feeding it `:36`'s already-prepended output). |
-# | M7 | `P.msg`: drop the selector lookup | 18 | `:37`'s ORDER. `P.getsel(P.sel.encode())` is an ARGUMENT of the send, so the lookup is a C call that precedes it. Every call-count and call-NAME row moves, including `own_*` and `del_*` because they go through `P.msg`. |
+# | M7 | `P.msg`: drop the selector lookup | 18 | `:37`'s ORDER. `T.getsel(P.sel.encode())` is an ARGUMENT of the send, so the lookup is a C call that precedes it. Every call-count and call-NAME row moves, including `own_*` and `del_*` because they go through `P.msg`. |
 # | M8 | `P.Idr.own`: emit only the msgSend | 2 | `:20 own()` IS `P.msg("retain")`. The third bug the oracle caught: the port sent one C call where the real `objc.py` sends two. |
 # | M9 | `P.Idr.finalize`: drop the `retain` conjunct | 1 | `:13-14`'s FIRST conjunct, and only `del_flag_false_sends_none` moves -- so the two conjuncts are separate claims and not one. |
 # | M10 | `P.Idr.finalize`: drop the `is_finalizing` conjunct | 2 | `:13-14`'s SECOND conjunct. `del_finalizing_sends_none` AND `del_finalizing_sends_nothing`, which is the count row beside the list row. |
 # | M11 | `Q.Owned.of`: ignore `P.Msg.retain` | 1 | `:23`/`:38`, `returns_retained`. One row, and it is the only row that reads the WRAPPER half of the ownership lattice. |
 # | M12 | `P.subst`: no substitution | 5 | `:71`'s `cls if m[1] == 'instancetype' else m[1]`. |
 # | M13 | `P.subst_list`: stop after the head | 2 | `:72`'s PER-ARGUMENT substitution. This moved 0 rows until `meth_args_inst_both_ends` existed -- every other fixture declares ONE argument, so a truncating `P.subst_list` was indistinguishable from a correct one. A zero that was a fixture request, and the fixture is the second and THIRD declared arguments. |
-# | M14 | `P.msg_receiver`: always the instance | 2 | `:37`'s `ptr._objc_class_ if clsmeth else ptr`. |
-# | M15 | `P.inh.go`: no dedup | 2 | `:67`'s re-inherit. Two selectors that P.mangle alike (`::` and `:`) collide on one attribute, and the dedup is keyed on the MANGLED NAME for that reason. |
-# | M16 | `P.sel.put`: a HIT that appends | 10 | `:27`'s memo. Every counter row and the frozen-`count` row move, because `currsize` grows and a repeat stops being a repeat. |
+# | M14 | `T.msg_receiver`: always the instance | 2 | `:37`'s `ptr._objc_class_ if clsmeth else ptr`. |
+# | M15 | `T.inh.go`: no dedup | 2 | `:67`'s re-inherit. Two selectors that T.mangle alike (`::` and `:`) collide on one attribute, and the dedup is keyed on the MANGLED NAME for that reason. |
+# | M16 | `T.sel.put`: a HIT that appends | 10 | `:27`'s memo. Every counter row and the frozen-`count` row move, because `currsize` grows and a repeat stops being a repeat. |
 # | M17 | a comment-only edit | 0 -- THE CONTROL | a table in which every entry moves is measuring noise. |
 # | M18 | `P.mangle.colons`: identity | 6 | `:70`'s `.replace(':','_')`. Every fixture with an INTERIOR colon moves and every fixture without one does not -- which is what a non-uniform fixture set buys. |
 #

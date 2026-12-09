@@ -11,22 +11,12 @@ import ./support/trace.bend as T
 def O_RDWR() -> U32: 2
 def open_direct(osx: Bool, has: Bool) -> U32: Bool.pick(U32, has, Bool.pick(U32, osx, 0, 16384), 0)
 
-def open_flags(osx: Bool, direct: U32) -> U32:
-  U32.or(O_RDWR(), U32.or(Bool.pick(U32, (osx), 512, 64), direct))
 
-def MAP_SHARED() -> U32: 1
-def mem_flags(osx: Bool) -> U32:
-  Bool.pick(U32, osx, MAP_SHARED(),
-            U32.or(MAP_SHARED(), U32.or(32768, 8192)))
 
-def madv_hp(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 14)
 
-def pagesize(osx: Bool) -> U32:
-  Bool.pick(U32, osx, 16384, 4096)
 
 # read off the `register_fields` lists at autogen/io_uring.py:101 and :76 (the
 def K_MMAP() -> U32: 1              # :36, :57, :58, :60
-def K_OPEN() -> U32: 6              # :34
 def K_COPYOUT() -> U32: 12          # :99, :111
 # THE TYPES.
 
@@ -63,21 +53,9 @@ type ShOut is Data:
 type Sh is Data:
   Sh{sz: U32, seg: U32, total: U32, fd_off: U32, devsize: U32}
 
-def Sh.sz(s: Sh) -> U32:
-  match s:
-    case Sh{sz, seg, total, fd_off, devsize}: sz
 
-def Sh.seg(s: Sh) -> U32:
-  match s:
-    case Sh{sz, seg, total, fd_off, devsize}: seg
 
-def Sh.total(s: Sh) -> U32:
-  match s:
-    case Sh{sz, seg, total, fd_off, devsize}: total
 
-def Sh.fd_off(s: Sh) -> U32:
-  match s:
-    case Sh{sz, seg, total, fd_off, devsize}: fd_off
 
 def Tr.of() -> T.Tr: T.Tr{Nil{}, 0, False{}, 0, 0}
 
@@ -89,8 +67,6 @@ def u32_list_eq(+a: List<&2, U32>, +b: List<&2, U32>) -> Bool:
   Bool.and(U32.is_eq(U32.from_nat(List.length(&2, U32, a)),
                      U32.from_nat(List.length(&2, U32, b))), H.u32_list_eq(a, b))
 
-def seq_eq(t: T.Tr, pat: List<&2, T.Call>) -> Bool:
-  u32_list_eq(T.Tr.pairs(T.Tr.calls(t)), T.Tr.pairs(pat))
 
 # Python's `min` is `U32.min` -- `min(min(a, b), c)` for the three-term form.
 
@@ -102,25 +78,13 @@ def Dev.name(d: Dev) -> String:
   match d:
     case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: name
 
-def Dev.size(d: Dev) -> U32:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: size
 
-def Dev.has_size(d: Dev) -> Bool:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: hs
 
 def Dev.fd(d: Dev) -> U32:
   match d:
     case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: fd
 
-def Dev.has_fd(d: Dev) -> Bool:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: hf
 
-def Dev.refcount(d: Dev) -> U32:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: rc
 
 def Dev.has_mem(d: Dev) -> Bool:
   match d:
@@ -134,25 +98,10 @@ def Dev.ioring(d: Dev) -> Bool:
   match d:
     case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: io
 
-def Dev.osx(d: Dev) -> Bool:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: osx
 
-def Dev.direct(d: Dev) -> U32:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: dr
 
-def Dev.blockdev(d: Dev) -> Bool:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: bd
 
-def Dev.madv(d: Dev) -> Bool:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: mv
 
-def Dev.stsize(d: Dev) -> U32:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}: ss
 
 def Dev.tr(d: Dev) -> T.Tr:
   match d:
@@ -174,34 +123,15 @@ def dev_cfg(osx: Bool, win: Bool, direct: U32, blockdev: Bool, madv: Bool,
 
 def SLASH() -> Char: Char.from_u32(47)
 
-def dsk_filename(name: String) -> String:
-  String.drop(name, String.length("disk:"))
 
 type Lst is Data:
   Lst{seen: Bool, acc: List<&2, Char>}
 
-def Lst.acc(s: Lst) -> List<&2, Char>:
-  match s:
-    case Lst{seen, acc}: acc
 
 # `seen` IS THE CONDITION, not a status: a slash is dropped only while nothing has
-def Lst.step(+cut: Bool, c: Char, s: Lst) -> Lst:
-  match s:
-    case Lst{seen, +acc}:
-      +keep: Bool = Bool.or(seen, Bool.not(cut))
-      Lst{keep, Bool.pick(List<&2, Char>, keep,
-                          List.append(&2, Char, acc, [c]), acc)}
 
-def Lst.drop(cs: List<&2, Char>, +s: Lst) -> List<&2, Char>:
-  match cs:
-    case Nil{}: Lst.acc(s)
-    case +c <> t: Lst.drop(t, Lst.step(Char.is_eq(c, SLASH()), c, s))
 
-def dsk_lstrip(s: String) -> String:
-  String.from_list(Lst.drop(String.to_list(s), Lst{False{}, Nil{}}))
 
-def dev_is_shm(name: String, win: Bool) -> Bool:
-  Bool.and(Bool.not(win), String.starts_with(dsk_filename(name), "shm:"))
 
 def dev_tried(d: Dev) -> Dev:
   match d:
@@ -233,115 +163,27 @@ def dev_init.at(linux: Bool, ok: Bool, name: String) -> Dev:
   dev_cfg(False{}, False{}, open_direct(False{}, True{}), False{}, True{}, 0,
           dev_ioring_setup(linux, ok, Dev.of(name)))
 
-def dev_is_open(+d: Dev) -> Bool: Bool.and(Dev.has_size(d), Dev.has_mem(d))
 
-def dev_warm(d: Dev) -> Dev:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}:
-      Dev{name, size, hs, fd, hf, U32.add(rc, 1), hm, tr, io, osx, win, dr, bd,
-          mv, ss, t}
 
-def dev_have_mem(d: Dev) -> Dev:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}:
-      Dev{name, size, hs, fd, hf, rc, True{}, tr, io, osx, win, dr, bd, mv, ss, t}
 
-def dev_shm.on(+size: U32, +d: Dev) -> Dev:
-  +fd: U32 = T.Tr.here(Dev.tr(d))
-  dev_have_mem(dev_put(d, T.Tr.emit(4, fd,
-    T.Tr.emit(3, mem_flags(Dev.osx(d)),
-      T.Tr.emit(2, 384, Dev.tr(d))))))
 
-def dev_fd(f: U32, d: Dev) -> Dev:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}:
-      Dev{name, size, hs, f, True{}, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}
 
-def dev_file.open.at(+dr: U32, +osx: Bool, +d: Dev) -> Dev:
-  +f: U32 = T.Tr.here(Dev.tr(d))
-  +e: Dev = dev_put(d, T.Tr.emit(5, open_flags(osx, dr), Dev.tr(d)))
-  dev_fd(f, dev_put(e, T.Tr.emit(K_OPEN(), open_flags(osx, 0), Dev.tr(e))))
 
-def dev_file.trunc.go(trunc: Bool, +size: U32, +d: Dev) -> Dev:
-  match trunc:
-    case True{}:
-      dev_put(d, T.Tr.emit(8, size,
-        T.Tr.emit(7, Dev.stsize(d), Dev.tr(d))))
-    case False{}:
-      dev_put(d, T.Tr.emit(7, Dev.stsize(d), Dev.tr(d)))
 
-def dev_file.trunc.at(block: Bool, trunc: Bool, +size: U32, +d: Dev) -> Dev:
-  match block:
-    case True{}:  d
-    case False{}: dev_file.trunc.go(trunc, size, d)
 
-def dev_file.at(block: Bool, +size: U32, +d: Dev) -> Dev:
-  +osx: Bool = Dev.osx(d)
-  +e: Dev = dev_file.trunc.at(block, U32.is_lt(Dev.stsize((d)), (size)), size,
-                             dev_file.open.at(Dev.direct(d), osx, d))
-  dev_have_mem(dev_put(e, T.Tr.emit(K_MMAP(), size, Dev.tr(e))))
 
-def dev_sized(+size: U32, d: Dev) -> Dev:
-  match d:
-    case Dev{name, _, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}:
-      Dev{name, size, True{}, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}
 
 # :40 -- `self.refcount += 1`. And no call.
-def dev_bumped(d: Dev) -> Dev:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}:
-      Dev{name, size, hs, fd, hf, U32.add(rc, 1), hm, tr, io, osx, win, dr, bd,
-          mv, ss, t}
 
-def dev_finish.on(+size: U32, d: Dev) -> Dev:
-  +e: Dev = dev_sized(size, d)
-  dev_bumped(dev_put(e, T.Tr.emit(9, madv_hp(Dev.osx(e)), Dev.tr(e))))
 
-def dev_finish.at(madv: Bool, +size: U32, +d: Dev) -> Dev:
-  Bool.pick(Dev, madv, dev_finish.on(size, d), dev_bumped(dev_sized((size), (d))))
 
-def dev_might_open.cold.at(shm: Bool, +size: U32, +d: Dev) -> Dev:
-  match shm:
-    case True{}:
-      dev_finish.at(Dev.madv(d), size, dev_shm.on(size, d))
-    case False{}:
-      dev_finish.at(Dev.madv(d), size,
-                    dev_file.at(Dev.blockdev(d), size, d))
 
-def dev_might_open.body.at(open: Bool, shm: Bool, +size: U32, +d: Dev) -> Dev:
-  match open:
-    case True{}:  dev_warm(d)
-    case False{}: dev_might_open.cold.at(shm, size, d)
 
-def dev_might_open.at(shm: Bool, fits: Bool, +size: U32, +d: Dev) -> Dev:
-  match fits:
-    case True{}:  dev_might_open.body.at(dev_is_open(d), shm, size, d)
-    case False{}: dev_put(d, Tr.refuse(Dev.tr(d)))
 
-def dev_might_open(+size: U32, +d: Dev) -> Dev:
-  match d:
-    case Dev{_name, _size, _has_size, _fd, _has_fd, _refcount, _has_mem, _tried, _ioring, _osx, win, _direct, _blockdev, _madv, _stsize, _t}:
-      dev_might_open.at(dev_is_shm(Dev.name(d), win), Bool.or(Bool.not(Dev.has_size(d)), U32.is_le(size, Dev.size(d))), size, d)
 
-def dev_dropped(d: Dev) -> Dev:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}:
-      Dev{name, size, hs, fd, hf, U32.sub(rc, 1), hm, tr, io, osx, win, dr, bd,
-          mv, ss, t}
 
-def dev_closed(d: Dev) -> Dev:
-  match d:
-    case Dev{name, size, hs, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}:
-      Dev{name, 0, False{}, fd, hf, rc, hm, tr, io, osx, win, dr, bd, mv, ss, t}
 
-def dev_might_close.at(zero: Bool, +d: Dev) -> Dev:
-  match zero:
-    case True{}:  dev_closed(Bool.pick(Dev, (Dev.has_mem(d)), dev_put((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, T.Tr.emit(4, Dev.fd(d), Dev.tr(d))), d)), T.Tr.emit(10, Dev.size((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, T.Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))), Dev.tr((Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, T.Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))))), (Bool.pick(Dev, (Dev.has_fd(d)), dev_put(d, T.Tr.emit(4, Dev.fd(d), Dev.tr(d))), d))))
-    case False{}: d
 
-def dev_might_close(+d: Dev) -> Dev:
-  +e: Dev = dev_dropped(d)
-  dev_might_close.at(U32.is_zero(Dev.refcount(e)), e)
 
 def Db.of(d: Dev, size: U32, off: U32) -> Db: Db{d, size, off}
 
@@ -434,25 +276,12 @@ def Rc.d(r: Rc) -> Dev:
   match r:
     case Rc{b, addr, d}: d
 
-def shard_minor(off: U32, osx: Bool) -> U32: U32.mod(off, pagesize(osx))
 
-def shard_fd_off(+off: U32, osx: Bool) -> U32: U32.sub(off, shard_minor(off, osx))
 
-def shard_total(size: U32, +off: U32, +osx: Bool) -> U32:
-  H.round_up_u32(U32.add(size, shard_minor(off, osx)), pagesize(osx))
 
 # `range(0, total_copy_size, seg_len)` -- the segment COUNT, which is
-def shard_n(total: U32, +seg: U32) -> U32:
-  Bool.pick(U32, U32.is_zero(seg), 0,
-            U32.div(U32.add(total, U32.sub(seg, 1)), seg))
 
-def shard_raw_third(off: U32, +sh: Sh) -> U32:
-  match sh:
-    case Sh{_sz, _seg, _total, _fd_off, devsize}:
-      U32.sub(U32.sub(devsize, Sh.fd_off(sh)), off)
 
-def shard_read(+off: U32, +sh: Sh) -> U32:
-  U32.min(U32.min(Sh.seg(sh), U32.sub(Sh.total(sh), off)), shard_raw_third(off, sh))
 
 def Seg.off(s: Seg) -> U32:
   match s:
@@ -482,34 +311,8 @@ def ShOut.d(s: ShOut) -> Dev:
   match s:
     case ShOut{segs, d}: d
 
-def shard.go(rem: Nat, +off: U32, +cin: U32, +moff: U32, +sh: Sh, +d: Dev,
-             acc: List<&2, Seg>) -> ShOut:
-  match rem:
-    case 0n: ShOut{acc, d}
-    case 1n+m:
-      +rd: U32 = shard_read(off, sh)
-      +rl: U32 = U32.min(U32.sub(rd, moff), U32.sub(Sh.sz(sh), cin))
-      sg: Seg = Seg{off, rd, cin, moff, rl}
-      shard.go(m, U32.add(off, Sh.seg(sh)), U32.add(cin, rl), 0, sh,
-               dev_put(d, T.Tr.emit(K_COPYOUT(), rd, Dev.tr(d))),
-               List.append(&2, Seg, acc, [sg]))
 
-def shard_at(+seg_len: U32, +size: U32, +off: U32, devsize: U32, +osx: Bool,
-             d: Dev) -> ShOut:
-  +tot: U32 = shard_total(size, off, osx)
-  shard.go(U32.to_nat(shard_n(tot, seg_len)), 0, 0, shard_minor(off, osx),
-           Sh{size, seg_len, tot, shard_fd_off(off, osx), devsize}, d, Nil{})
 
 # TODO(p3) ops_disk.py:105  symbol=disk_read  -- the two while-loops of the io_uring arm.
-def shard_ioring(seg_len: U32, size: U32, off: U32, devsize: U32, +osx: Bool,
-                 +d: Dev) -> ShOut:
-  shard_at(seg_len, size, off, devsize, osx,
-           dev_put(d, T.Tr.emit(18, 1,
-             T.Tr.emit(17, 0, Dev.tr(d)))))
 
-def shard.at(go: Bool, +seg_len: U32, +size: U32, +off: U32, +devsize: U32,
-             +osx: Bool, +d: Dev) -> ShOut:
-  match go:
-    case True{}:  shard_ioring(seg_len, size, off, devsize, osx, d)
-    case False{}: shard_at(seg_len, size, off, devsize, osx, d)
 

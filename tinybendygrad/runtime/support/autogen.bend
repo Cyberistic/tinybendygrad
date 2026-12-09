@@ -42,10 +42,6 @@ def normalize(+n: String) -> String:
 
 # SECTION 8 -- `attrs`, autogen.py:77.
 
-def attrs_mem(+k: U32, xs: List<&2, U32>) -> Bool:
-  match xs:
-    case Nil{}: False{}
-    case +x <> rest: Bool.pick(Bool, U32.is_eq(x, k), True{}, attrs_mem(k, rest))
 
 # SECTION 9 -- `typehint`, autogen.py:107-110. PORTED, BOTH DIRECTIONS.
 
@@ -71,10 +67,6 @@ def colon() -> Char: ':'
 
 def space() -> Char: ' '
 
-def rep_go2(cs: List<&2, Char>, acc: List<&2, Char>, +pend: Bool) -> List<&2, Char>:
-  match cs:
-    case Nil{}: List.append(&2, Char, acc, Bool.pick(List<&2, Char>, pend, [colon()], Nil{}))
-    case +c1 <> rest: rep_go2(rest, List.append(&2, Char, acc, Bool.pick(List<&2, Char>, pend, Bool.pick(List<&2, Char>, Char.is_eq(c1, colon()), ['_'], [colon(), c1]), Bool.pick(List<&2, Char>, Char.is_eq(c1, colon()), Nil{}, [c1]))), Bool.pick(Bool, pend, False{}, Char.is_eq(c1, colon())))
 
 # SECTION 16 -- the MAIN PROLOGUE, autogen.py:273-276. PORTED.
 

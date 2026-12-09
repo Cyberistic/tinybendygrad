@@ -9,13 +9,14 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
+import fixtures/ops_qcom.bend as F
 import ./../tinybendygrad/runtime/ops_qcom.bend as P
 import ./../tinybendygrad/runtime/support/trace.bend as T
 import ./../tinybendygrad/helpers.bend as H
 
 def CP_REG_TO_MEM() -> U32: 62
 def layout_args.of(+sizes: List<&2, U32>, base: U32) -> List<&2, U32>:
-  P.layout_args.at(List.length(&2, U32, sizes), sizes, 0, base, Nil{})
+  F.layout_args.at(List.length(&2, U32, sizes), sizes, 0, base, Nil{})
 # `pack_args` in reverse: the trace is the pad SEQUENCE, and a pad is emitted
 # whenever the next offset is not where the cursor already is.
 # --- the two offset rules, and why they are TWO ----------------------------
@@ -30,13 +31,13 @@ def layout_args.of(+sizes: List<&2, U32>, base: U32) -> List<&2, U32>:
 # exactly `ALIGN_ZERO()`, and `qc_off_swap_ibo_0` (a blob with tex_cnt == 0)
 # is the row that says so: a port that reads both branches as "the first one is
 # 2048 + 0x40*n" answers False there.
-def pd.nir_tex_off(+tex_cnt: U32) -> U32: P.ALIGN_ZERO()
+def pd.nir_tex_off(+tex_cnt: U32) -> U32: F.ALIGN_ZERO()
 # :237 `round_up(2048 + (tex_cnt + ibo_cnt) * 0x40 + len(self.samplers) * 4, 0x100)`.
 # `len(self.samplers)` is `samp_cnt * 4` in the CL branch (`:257-259` emits four
 # words per sampler) and `samp_cnt * 4` again in the NIR branch (`:225-226` emits
 # FOUR words), so both branches agree and `samp_cnt` is the multiplier.
 def pd.kernargs_alloc_size(+tex_cnt: U32, +ibo_cnt: U32, +samp_cnt: U32) -> U32:
-  H.round_up_u32(U32.add(U32.add(P.ALIGN_ZERO(), U32.mul(U32.add(tex_cnt, ibo_cnt), 64)),
+  H.round_up_u32(U32.add(U32.add(F.ALIGN_ZERO(), U32.mul(U32.add(tex_cnt, ibo_cnt), 64)),
                          U32.mul(samp_cnt, 4)), 256)
 # ===========================================================================
 # THE PARSED PROGRAM. `Pd` is `_parse_lib`'s output and nothing else; the six
@@ -48,7 +49,7 @@ def pd.kernargs_alloc_size(+tex_cnt: U32, +ibo_cnt: U32, +samp_cnt: U32) -> U32:
 # (`offset_words * 4`) and its BUFTYPE.
 # ONE constant descriptor as :278 builds it: (value, byte offset, size in
 # bytes). `sz` is `2 << is32`, so it is 2 or 4 and never anything else.
-def qwords(+us: List<&2, P.Qw>) -> U32: P.qwords.go(List.length(&2, P.Qw, us), 0, us)
+def qwords(+us: List<&2, P.Qw>) -> U32: F.qwords.go(List.length(&2, P.Qw, us), 0, us)
 def Pd.pvtmem(p: P.Pd) -> U32:
   match p:
     case P.Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
@@ -67,7 +68,7 @@ def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.s
 def seen(t: T.Tr) -> U32: T.Tr.len(t)
 def exec.of(+max_threads: U32, +gs: List<&2, U32>, +ls: List<&2, U32>, samp_cnt: U32,
             tex_cnt: U32, ibo_cnt: U32, nir: Bool, refused: Bool) -> T.Tr:
-  P.exec.of.at(P.rf.resources(max_threads, P.ls0(ls), P.ls1(ls), P.ls2(ls)), P.rf.dims(gs, ls),
+  F.exec.of.at(P.rf.resources(max_threads, F.ls0(ls), F.ls1(ls), F.ls2(ls)), P.rf.dims(gs, ls),
              refused, samp_cnt, tex_cnt, ibo_cnt, nir, P.Tr.of())
 # :192 `self._cache_flush(write_back=True, invalidate=False, sync=False,
 # memsync=False)` -- write_back ONLY.
@@ -119,7 +120,7 @@ def t_refuse() -> IO(Unit):
 # calls below go through it -- `qc_ck_len` is the row that says four programs
 # occupy four slots, not six.
 def Tr.kinds(+cs: List<&2, T.Call>) -> List<&2, U32>:
-  P.Tr.kinds.go(List.length(&2, T.Call, cs), cs, Nil{})
+  F.Tr.kinds.go(List.length(&2, T.Call, cs), cs, Nil{})
 def Ce.t(c: P.Ce) -> T.Tr:
   match c:
     case P.Ce{key, pd, buf, t}: t
@@ -135,7 +136,7 @@ def Ce.t(c: P.Ce) -> T.Tr:
 def Tr.count(k: U32, +cs: List<&2, T.Call>) -> U32:
   T.Tr.count.go(List.length(&2, T.Call, cs), k, cs, 0)
 def qreg.of(r: String, +vs: List<&2, P.Fv>) -> U32:
-  P.qreg.of.go2(List.length(&2, P.Fv, vs), 0, r, vs)
+  F.qreg.of.go2(List.length(&2, P.Fv, vs), 0, r, vs)
 # the bool form, so the `type(v) is bool` discriminator is not a call-site
 # decision: `qreg.flag("a6xx_sp_cs_config", "ENABLED")`.
 # `flags` is indexed by the ISSUE order and `at` is the flag's position in
@@ -143,7 +144,7 @@ def qreg.of(r: String, +vs: List<&2, P.Fv>) -> U32:
 # orders and the mapping is `ISSUE_AT`. `qc_flush_order_barrier` fails if that
 # mapping is the identity.
 def tr.seq(+steps: List<&2, T.Tr>) -> List<&2, T.Call>:
-  P.tr.seq.go(List.length(&2, T.Tr, steps), steps, Nil{})
+  F.tr.seq.go(List.length(&2, T.Tr, steps), steps, Nil{})
 # ===========================================================================
 # STAGE 3 -- `QCOMComputeQueue` (:55-204) and `QCOMDevice.__init__` (:314-345).
 #
@@ -164,7 +165,7 @@ def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit):
   IO.print(String.concat([nm, "=", String.join(P.ush(xs, ",", Nil{}), ",")]))
 def ce.put(+e: P.Ce, +es: List<&2, P.Ce>) -> List<&2, P.Ce>:
   P.ce.put.at(U32.is_eq(P.ce.find(P.Ce.key(e), es), 4294967295), e, es)
-def qcom.npad(+nbytes: U32) -> U32: U32.sub(P.qcom.pad_len(nbytes), nbytes)
+def qcom.npad(+nbytes: U32) -> U32: U32.sub(F.qcom.pad_len(nbytes), nbytes)
 # :290 `UOp.placeholder((len(image),), dtypes.u8, next(UOp.unique_num), device=devs)`
 # -- the buffer is as long as the PADDED image and lands on `devs`.
 def ce.len(+es: List<&2, P.Ce>) -> U32: U32.from_nat(List.length(&2, P.Ce, es))
@@ -173,9 +174,9 @@ def Ck.ndevs(c: P.Ck) -> U32:
     case P.Ck{hash, ndevs, devs}: ndevs
 def qcom.get(+hash: U32, +devs: List<&2, U32>, +name_len: U32, +bs: List<&2, U32>,
              +next_num: U32, +es: List<&2, P.Ce>) -> P.Ce:
-  Bool.pick(P.Ce, U32.is_eq(P.ce.find(P.Ck.of(hash, devs), es), 4294967295),
-    P.qcom.build(hash, devs, name_len, bs, next_num, es),
-    P.qcom.hit(P.Ck.of(hash, devs), es))
+  Bool.pick(P.Ce, U32.is_eq(P.ce.find(F.Ck.of(hash, devs), es), 4294967295),
+    F.qcom.build(hash, devs, name_len, bs, next_num, es),
+    P.qcom.hit(F.Ck.of(hash, devs), es))
 def LIB_0() -> List<&2, U32>:
   [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 1, 0,
@@ -247,20 +248,20 @@ def t_cache() -> IO(Unit):
     row("qc_ck_older_same_buf", U32.is_eq(P.Ce.buf(a4), P.Ce.buf(a1)))
     row("qc_ck_devs_splits", U32.is_eq(Tr.count(0, T.Tr.calls(Ce.t(a5))), 1))
     row("qc_ck_devs_splits_pair", U32.is_eq(Tr.count(0, T.Tr.calls(Ce.t(a6))), 1))
-    row("qc_ck_key_eq", P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(100, [1])))
-    row("qc_ck_key_ne_hash", Bool.not(P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(200, [1]))))
-    row("qc_ck_key_ne_devs", Bool.not(P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(100, [2]))))
-    row("qc_ck_key_ne_len", Bool.not(P.Ck.eq(P.Ck.of(100, [1]), P.Ck.of(100, [1, 2]))))
-    urow("qc_ck_key_ndevs", Ck.ndevs(P.Ck.of(100, [1, 2])))
-    urow("qc_ck_miss_no_entry", P.ce.find(P.Ck.of(999, [7]), es3))
-    row("qc_ck_miss_is_absent", U32.is_eq(P.ce.find(P.Ck.of(999, [7]), es3), 4294967295))
+    row("qc_ck_key_eq", P.Ck.eq(F.Ck.of(100, [1]), F.Ck.of(100, [1])))
+    row("qc_ck_key_ne_hash", Bool.not(P.Ck.eq(F.Ck.of(100, [1]), F.Ck.of(200, [1]))))
+    row("qc_ck_key_ne_devs", Bool.not(P.Ck.eq(F.Ck.of(100, [1]), F.Ck.of(100, [2]))))
+    row("qc_ck_key_ne_len", Bool.not(P.Ck.eq(F.Ck.of(100, [1]), F.Ck.of(100, [1, 2]))))
+    urow("qc_ck_key_ndevs", Ck.ndevs(F.Ck.of(100, [1, 2])))
+    urow("qc_ck_miss_no_entry", P.ce.find(F.Ck.of(999, [7]), es3))
+    row("qc_ck_miss_is_absent", U32.is_eq(P.ce.find(F.Ck.of(999, [7]), es3), 4294967295))
     # the image padding, :289 -- `ljust(round_up(len(image), 4), b"\x00")`
-    urow("qc_ck_pad0", P.qcom.pad_len(0))
-    urow("qc_ck_pad1", P.qcom.pad_len(1))
-    urow("qc_ck_pad3", P.qcom.pad_len(3))
-    urow("qc_ck_pad4", P.qcom.pad_len(4))
-    urow("qc_ck_pad5", P.qcom.pad_len(5))
-    urow("qc_ck_pad4096", P.qcom.pad_len(4096))
+    urow("qc_ck_pad0", F.qcom.pad_len(0))
+    urow("qc_ck_pad1", F.qcom.pad_len(1))
+    urow("qc_ck_pad3", F.qcom.pad_len(3))
+    urow("qc_ck_pad4", F.qcom.pad_len(4))
+    urow("qc_ck_pad5", F.qcom.pad_len(5))
+    urow("qc_ck_pad4096", F.qcom.pad_len(4096))
     urow("qc_ck_npad3", qcom.npad(3))
     urow("qc_ck_npad4", qcom.npad(4))
     # the buffer is as long as the PADDED image and its id is `next_num`, and
@@ -269,8 +270,8 @@ def t_cache() -> IO(Unit):
     urow("qc_ck_first_buf", P.Ce.buf(a1))
     urow("qc_ck_second_buf", P.Ce.buf(a2))
     urow("qc_ck_third_buf", P.Ce.buf(a3))
-    urow("qc_ck_parsed_imgsize", P.Pd.image_size(P.Ce.pd(a1)))
-    urow("qc_ck_patched_len", P.qcom.pad_len(P.Pd.image_size(P.Ce.pd(a1))))
+    urow("qc_ck_parsed_imgsize", F.Pd.image_size(P.Ce.pd(a1)))
+    urow("qc_ck_patched_len", F.qcom.pad_len(F.Pd.image_size(P.Ce.pd(a1))))
 # --- 14: THE FIXED OFFSETS, one row each, :241-283 -----------------------
 # Every constant of `_parse_lib` gets a row because a wrong one moves the
 # WHOLE parse and every other row in this section moves with it -- which is
@@ -303,20 +304,20 @@ def Pd.fregs(p: P.Pd) -> U32:
 # arriving as a lookup miss, which is the :268 filter's whole behaviour for a
 # type this port has never heard of.
 def const.flat(+cs: List<&2, P.Ci>) -> String:
-  P.const.flat.go(List.length(&2, P.Ci, cs), cs, Nil{})
+  F.const.flat.go(List.length(&2, P.Ci, cs), cs, Nil{})
 # ===========================================================================
 # `_parse_lib` AS ONE DEF. The order of the reads is Python's and it matters:
 # `image_offset` is read at :242 and BOUNDS the constant walk at :276, so a
 # port that walks the constants before reading it has no bound.
 # ===========================================================================
 def desc.buf_offs(+bs: List<&2, P.Bi>) -> List<&2, U32>:
-  P.desc.buf_offs.go(List.length(&2, P.Bi, bs), bs, Nil{})
+  F.desc.buf_offs.go(List.length(&2, P.Bi, bs), bs, Nil{})
 # --- 15: THE `cmd`/`reg` HEADERS, :49-59 and :57/:59 ---------------------
 # `q.cmd`/`q.reg` record the OPCODE or the REGISTER in the trace and the COUNT
 # goes into the header, which is a separate pure builder. Every header
 # ops_qcom.py issues has a row, and the count row next to it says the WORDS.
 def pd.nir_samp_off(+tex_cnt: U32, +ibo_cnt: U32) -> U32:
-  U32.add(U32.add(P.ALIGN_ZERO(), U32.mul(tex_cnt, 64)), U32.mul(ibo_cnt, 64))
+  U32.add(U32.add(F.ALIGN_ZERO(), U32.mul(tex_cnt, 64)), U32.mul(ibo_cnt, 64))
 def pd.shared_size(+shmem: U32) -> U32:
   Bool.pick(U32, U32.is_eq(P.pd.shared_unit(shmem), 0), 1, P.pd.shared_unit(shmem))
 # :236 `min(1024, ((384 * 32) // (max(1, (fregs + round_up(hregs, 2) // 2)) * 128)) * 128)`.
@@ -405,8 +406,8 @@ def Pd.shmem(p: P.Pd) -> U32:
   match p:
     case P.Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
             samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}: shmem
-def pd.cl_tex_off(+ibo_cnt: U32) -> U32: U32.add(P.ALIGN_ZERO(), U32.mul(ibo_cnt, 64))
-def pd.nir_ibo_off(+tex_cnt: U32) -> U32: U32.add(P.ALIGN_ZERO(), U32.mul(tex_cnt, 64))
+def pd.cl_tex_off(+ibo_cnt: U32) -> U32: U32.add(F.ALIGN_ZERO(), U32.mul(ibo_cnt, 64))
+def pd.nir_ibo_off(+tex_cnt: U32) -> U32: U32.add(F.ALIGN_ZERO(), U32.mul(tex_cnt, 64))
 def Pd.ibo_cnt(p: P.Pd) -> U32:
   match p:
     case P.Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
@@ -415,13 +416,13 @@ def Pd.samp_cnt(p: P.Pd) -> U32:
   match p:
     case P.Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
             samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}: samp_cnt
-def pd.cl_ibo_off(+ibo_cnt: U32) -> U32: P.ALIGN_ZERO()
+def pd.cl_ibo_off(+ibo_cnt: U32) -> U32: F.ALIGN_ZERO()
 def Pd.bdoff(p: P.Pd) -> U32:
   match p:
     case P.Pd{image_size, image_offset, image_desc_off, prg_offset, brnchstck, pvtmem, shmem, samp_cnt,
             samp_in_file, tex_cnt, ibo_cnt, fregs, hregs, bdoff, bins, consts}: bdoff
 def pd.cl_samp_off(+tex_cnt: U32, +ibo_cnt: U32) -> U32:
-  U32.add(U32.add(P.ALIGN_ZERO(), U32.mul(tex_cnt, 64)), U32.mul(ibo_cnt, 64))
+  U32.add(U32.add(F.ALIGN_ZERO(), U32.mul(tex_cnt, 64)), U32.mul(ibo_cnt, 64))
 # ===========================================================================
 # THE BUFFER-DESCRIPTOR WALK, :262-268.
 #
@@ -440,7 +441,7 @@ def pd.pvtmem_size_per_item(+pvtmem: U32) -> U32: U32.shrn(H.round_up_u32(pvtmem
 def t_lib5() -> IO(Unit):
   do IO<Unit>:
     urow("qc_lib_5_len", U32.from_nat(List.length(&2, U32, LIB_5())))
-    +p5 : P.Pd <- IO.pure(P.Pd, P.pd.parse_full(LIB_5(), 24))
+    +p5 : P.Pd <- IO.pure(P.Pd, F.pd.parse_full(LIB_5(), 24))
     lrow("qc_pl_5", [16,416,288,48,5,160,4097,0,0,2,0,2048,2048,2176,12,8,848])
     lrow("qc_pl_5_bufs", desc.buf_offs(Pd.bins(p5)))
     srow("qc_pl_5_consts", const.flat(Pd.consts(p5)))
@@ -463,12 +464,12 @@ def t_lib5() -> IO(Unit):
     row("qc_off_samp_agrees_5", U32.is_eq(
       pd.cl_samp_off(Pd.tex_cnt(p5), Pd.ibo_cnt(p5)),
       pd.nir_samp_off(Pd.tex_cnt(p5), Pd.ibo_cnt(p5))))
-    urow("qc_bin_seen_5", P.Wb.seen(P.desc.walk(P.fuel.of(1024), LIB_5(),
+    urow("qc_bin_seen_5", F.Wb.seen(F.desc.walk(F.fuel.of(1024), LIB_5(),
       P.Wb{Pd.bdoff(p5), 0, True{}, Nil{}})))
-    urow("qc_const_bound_5", P.Cw.seen(P.pd.const_walk(LIB_5(), p5)))
-    urow("qc_const_alive_first_5", Bool.to_u32(P.const.alive(320, 416)))
-    urow("qc_const_alive_last_5", Bool.to_u32(P.const.alive(400, 416)))
-    urow("qc_const_alive_past_5", Bool.to_u32(P.const.alive(440, 416)))
+    urow("qc_const_bound_5", F.Cw.seen(F.pd.const_walk(LIB_5(), p5)))
+    urow("qc_const_alive_first_5", Bool.to_u32(F.const.alive(320, 416)))
+    urow("qc_const_alive_last_5", Bool.to_u32(F.const.alive(400, 416)))
+    urow("qc_const_alive_past_5", Bool.to_u32(F.const.alive(440, 416)))
 # --- 13: THE PROGRAM CACHE, :285-292 -------------------------------------
 # THE SEQUENCE IS A GATE FIXTURE, not a ported fold. Three calls: hash A on
 # devs [1], hash A on devs [1] again, hash B on devs [1]. The SECOND call must
@@ -492,7 +493,7 @@ def t_lib5() -> IO(Unit):
 # a key does not grow the dict. `ce.put` is that assignment and the six
 # calls below go through it -- `qc_ck_len` is the row that says four programs
 # occupy four slots, not six.
-def ctz(+v: U32) -> U32: P.ctz.of(P.ctz.go(P.CTZ_BITS(), v, P.Cz{0, False{}}))
+def ctz(+v: U32) -> U32: P.ctz.of(F.ctz.go(F.CTZ_BITS(), v, P.Cz{0, False{}}))
 # ===========================================================================
 # ops_qcom.py:45-47 -- `parity`. Three fold rounds and then a 4-bit table
 # lookup, and both halves have to be right or every packet header is wrong:
@@ -545,7 +546,7 @@ def LIB_2() -> List<&2, U32>:
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,]
 def SB6_CS_TEX() -> U32: 5
-def buftype_of(+s: String) -> U32: P.buftype_ix.go(List.length(&2, String, P.buftype_names()), s, P.buftype_names(), 0, 0)
+def buftype_of(+s: String) -> U32: F.buftype_ix.go(List.length(&2, String, F.buftype_names()), s, F.buftype_names(), 0, 0)
 def buftype_name(v: U32) -> String: P.buftype_name.at(U32.to_nat(v))
 # ===========================================================================
 # ops_qcom.py:36-41 -- THE qreg TABLE, both directions.
@@ -577,7 +578,7 @@ def t_buftype() -> IO(Unit):
     srow("qc_buftype_rev_0", buftype_name(0))
     srow("qc_buftype_rev_1", buftype_name(1))
     srow("qc_buftype_rev_2", buftype_name(2))
-    urow("qc_buftype_n", U32.from_nat(List.length(&2, String, P.buftype_names())))
+    urow("qc_buftype_n", U32.from_nat(List.length(&2, String, F.buftype_names())))
     row("qc_buftype_ibo_is_not_tex", Bool.and(U32.is_eq(buftype_of("BUFTYPE_IBO"), 2),
       Bool.not(U32.is_eq(buftype_of("BUFTYPE_IBO"), 1))))
 # --- 2: the qreg REGISTER table, both directions, :41 ---------------------
@@ -640,7 +641,7 @@ def LIB_1() -> List<&2, U32>:
 def t_lib1() -> IO(Unit):
   do IO<Unit>:
     urow("qc_lib_1_len", U32.from_nat(List.length(&2, U32, LIB_1())))
-    +p1 : P.Pd <- IO.pure(P.Pd, P.pd.parse_full(LIB_1(), 8))
+    +p1 : P.Pd <- IO.pure(P.Pd, F.pd.parse_full(LIB_1(), 8))
     lrow("qc_pl_1", [32,416,288,48,5,512,0,2,1,1,0,2048,2048,2112,1,1,840])
     lrow("qc_pl_1_bufs", desc.buf_offs(Pd.bins(p1)))
     srow("qc_pl_1_consts", const.flat(Pd.consts(p1)))
@@ -663,12 +664,12 @@ def t_lib1() -> IO(Unit):
     row("qc_off_samp_agrees_1", U32.is_eq(
       pd.cl_samp_off(Pd.tex_cnt(p1), Pd.ibo_cnt(p1)),
       pd.nir_samp_off(Pd.tex_cnt(p1), Pd.ibo_cnt(p1))))
-    urow("qc_bin_seen_1", P.Wb.seen(P.desc.walk(P.fuel.of(1024), LIB_1(),
+    urow("qc_bin_seen_1", F.Wb.seen(F.desc.walk(F.fuel.of(1024), LIB_1(),
       P.Wb{Pd.bdoff(p1), 0, True{}, Nil{}})))
-    urow("qc_const_bound_1", P.Cw.seen(P.pd.const_walk(LIB_1(), p1)))
-    urow("qc_const_alive_first_1", Bool.to_u32(P.const.alive(320, 416)))
-    urow("qc_const_alive_last_1", Bool.to_u32(P.const.alive(400, 416)))
-    urow("qc_const_alive_past_1", Bool.to_u32(P.const.alive(440, 416)))
+    urow("qc_const_bound_1", F.Cw.seen(F.pd.const_walk(LIB_1(), p1)))
+    urow("qc_const_alive_first_1", Bool.to_u32(F.const.alive(320, 416)))
+    urow("qc_const_alive_last_1", Bool.to_u32(F.const.alive(400, 416)))
+    urow("qc_const_alive_past_1", Bool.to_u32(F.const.alive(440, 416)))
 # --- 5: ctz, :43 ---------------------------------------------------------
 # `qc_ctz_nonzero` states the PRECONDITION rather than trusting it: `pitch` at
 # :106 is `shape[1] * 4 * imgdt.itemsize`, so `ctz(pitch) >= 2` always and the
@@ -693,7 +694,7 @@ def t_ctz() -> IO(Unit):
 def QW_U16() -> P.Qw: P.Qw{True{}, 2}
 def QW_U64() -> P.Qw: P.Qw{True{}, 8}
 def QW_U8() -> P.Qw: P.Qw{True{}, 1}
-def q.hdr4(regno: U32, +cnt: U32) -> U32: P.pkt4_hdr(regno, cnt)
+def q.hdr4(regno: U32, +cnt: U32) -> U32: F.pkt4_hdr(regno, cnt)
 # ===========================================================================
 # THE FOUR RAISES, and they are four DIFFERENT ones:
 #
@@ -722,7 +723,7 @@ def CP_WAIT_REG_MEM() -> U32: 60
 # `qc_flush_ops_memsync` can isolate a SINGLE conditional. Python spells these
 # as keyword arguments at three call sites and a flag list has to name them, so
 # both the four-true set and the two one-true sets live here.
-def q.hdr7(opcode: U32, +cnt: U32) -> U32: P.pkt7_hdr(opcode, cnt)
+def q.hdr7(opcode: U32, +cnt: U32) -> U32: F.pkt7_hdr(opcode, cnt)
 def QW_INT() -> P.Qw: P.Qw{False{}, 0}
 # ===========================================================================
 # ops_qcom.py:53 -- `struct.unpack("I", lib[off:off+4])[0]`, i.e. a LITTLE
@@ -736,7 +737,7 @@ def QW_INT() -> P.Qw: P.Qw{False{}, 0}
 # ===========================================================================
 def QW_U32() -> P.Qw: P.Qw{True{}, 4}
 def flag(+nm: String, val: U32) -> U32:
-  U32.and(U32.shln(val, U32.to_nat(P.kgsl_shift(nm))), P.kgsl_mask(nm))
+  U32.and(U32.shln(val, U32.to_nat(F.kgsl_shift(nm))), F.kgsl_mask(nm))
 def REG_A6XX_SP_CS_CNTL_1() -> U32: 43441
 # --- 10: flag(), :303 ---------------------------------------------------
 # `(val << SHIFT) & MASK`. The `& MASK` is load-bearing and invisible for
@@ -758,8 +759,8 @@ def t_hdr() -> IO(Unit):
     urow("qc_h7_waitidle", q.hdr7(38, 0))
     urow("qc_h7_eventwrite", q.hdr7(70, 3))
     urow("qc_h7_loadconst", q.hdr7(52, 2))
-    urow("qc_h7_exec", q.hdr7(P.CP_EXEC_CS(), 4))
-    urow("qc_h7_runcl", q.hdr7(P.CP_RUN_OPENCL(), 0))
+    urow("qc_h7_exec", q.hdr7(F.CP_EXEC_CS(), 4))
+    urow("qc_h7_runcl", q.hdr7(F.CP_RUN_OPENCL(), 0))
     urow("qc_h7_eventinv", q.hdr7(70, 1))
     urow("qc_h7_memwrites", q.hdr7(18, 0))
     urow("qc_h7_regtomem", q.hdr7(CP_REG_TO_MEM(), 1))
@@ -777,7 +778,7 @@ def t_hdr() -> IO(Unit):
     urow("qc_h4_regprogid", q.hdr4(47491, 5))
     urow("qc_h4_pvtmemstk", q.hdr4(43453, 1))
     urow("qc_h4_instrsize", q.hdr4(43452, 1))
-    urow("qc_h4_sampbase", q.hdr4(P.REG_A6XX_SP_CS_SAMPLER_BASE(), 1))
+    urow("qc_h4_sampbase", q.hdr4(F.REG_A6XX_SP_CS_SAMPLER_BASE(), 1))
     urow("qc_h4_texmembase", q.hdr4(43494, 1))
     urow("qc_h4_uavbase", q.hdr4(43506, 1))
     urow("qc_h4_csconfig", q.hdr4(43451, 1))
@@ -801,7 +802,7 @@ def FLUSH_NONE() -> List<&2, Bool>: [False{}, False{}, False{}, False{}]
 def t_lib0() -> IO(Unit):
   do IO<Unit>:
     urow("qc_lib_0_len", U32.from_nat(List.length(&2, U32, LIB_0())))
-    +p0 : P.Pd <- IO.pure(P.Pd, P.pd.parse_full(LIB_0(), 8))
+    +p0 : P.Pd <- IO.pure(P.Pd, F.pd.parse_full(LIB_0(), 8))
     lrow("qc_pl_0", [24,416,288,48,5,1536,6144,0,0,0,1,2048,2112,2112,33,25,768])
     lrow("qc_pl_0_bufs", desc.buf_offs(Pd.bins(p0)))
     srow("qc_pl_0_consts", const.flat(Pd.consts(p0)))
@@ -824,16 +825,16 @@ def t_lib0() -> IO(Unit):
     row("qc_off_samp_agrees_0", U32.is_eq(
       pd.cl_samp_off(Pd.tex_cnt(p0), Pd.ibo_cnt(p0)),
       pd.nir_samp_off(Pd.tex_cnt(p0), Pd.ibo_cnt(p0))))
-    urow("qc_bin_seen_0", P.Wb.seen(P.desc.walk(P.fuel.of(1024), LIB_0(),
+    urow("qc_bin_seen_0", F.Wb.seen(F.desc.walk(F.fuel.of(1024), LIB_0(),
       P.Wb{Pd.bdoff(p0), 0, True{}, Nil{}})))
-    urow("qc_const_bound_0", P.Cw.seen(P.pd.const_walk(LIB_0(), p0)))
-    urow("qc_const_alive_first_0", Bool.to_u32(P.const.alive(320, 416)))
-    urow("qc_const_alive_last_0", Bool.to_u32(P.const.alive(400, 416)))
-    urow("qc_const_alive_past_0", Bool.to_u32(P.const.alive(440, 416)))
+    urow("qc_const_bound_0", F.Cw.seen(F.pd.const_walk(LIB_0(), p0)))
+    urow("qc_const_alive_first_0", Bool.to_u32(F.const.alive(320, 416)))
+    urow("qc_const_alive_last_0", Bool.to_u32(F.const.alive(400, 416)))
+    urow("qc_const_alive_past_0", Bool.to_u32(F.const.alive(440, 416)))
 def t_lib2() -> IO(Unit):
   do IO<Unit>:
     urow("qc_lib_2_len", U32.from_nat(List.length(&2, U32, LIB_2())))
-    +p2 : P.Pd <- IO.pure(P.Pd, P.pd.parse_full(LIB_2(), 16))
+    +p2 : P.Pd <- IO.pure(P.Pd, F.pd.parse_full(LIB_2(), 16))
     lrow("qc_pl_2", [4,416,288,48,5,1536,1024,0,0,0,2,2048,2176,2176,48,40,904])
     lrow("qc_pl_2_bufs", desc.buf_offs(Pd.bins(p2)))
     srow("qc_pl_2_consts", const.flat(Pd.consts(p2)))
@@ -856,12 +857,12 @@ def t_lib2() -> IO(Unit):
     row("qc_off_samp_agrees_2", U32.is_eq(
       pd.cl_samp_off(Pd.tex_cnt(p2), Pd.ibo_cnt(p2)),
       pd.nir_samp_off(Pd.tex_cnt(p2), Pd.ibo_cnt(p2))))
-    urow("qc_bin_seen_2", P.Wb.seen(P.desc.walk(P.fuel.of(1024), LIB_2(),
+    urow("qc_bin_seen_2", F.Wb.seen(F.desc.walk(F.fuel.of(1024), LIB_2(),
       P.Wb{Pd.bdoff(p2), 0, True{}, Nil{}})))
-    urow("qc_const_bound_2", P.Cw.seen(P.pd.const_walk(LIB_2(), p2)))
-    urow("qc_const_alive_first_2", Bool.to_u32(P.const.alive(320, 416)))
-    urow("qc_const_alive_last_2", Bool.to_u32(P.const.alive(400, 416)))
-    urow("qc_const_alive_past_2", Bool.to_u32(P.const.alive(440, 416)))
+    urow("qc_const_bound_2", F.Cw.seen(F.pd.const_walk(LIB_2(), p2)))
+    urow("qc_const_alive_first_2", Bool.to_u32(F.const.alive(320, 416)))
+    urow("qc_const_alive_last_2", Bool.to_u32(F.const.alive(400, 416)))
+    urow("qc_const_alive_past_2", Bool.to_u32(F.const.alive(440, 416)))
 def FLAGS() -> List<&2, U32>: [0, 1, 2, 3]
 def KGSL_MEMFLAGS_USE_CPU_MAP() -> U32: 268435456
 def LIB_4() -> List<&2, U32>:
@@ -910,7 +911,7 @@ def LIB_4() -> List<&2, U32>:
 def t_lib4() -> IO(Unit):
   do IO<Unit>:
     urow("qc_lib_4_len", U32.from_nat(List.length(&2, U32, LIB_4())))
-    +p4 : P.Pd <- IO.pure(P.Pd, P.pd.parse_full(LIB_4(), 12))
+    +p4 : P.Pd <- IO.pure(P.Pd, F.pd.parse_full(LIB_4(), 12))
     lrow("qc_pl_4", [128,416,288,48,5,1,2048,2,1,0,0,2048,2048,2048,7,3,716])
     lrow("qc_pl_4_bufs", desc.buf_offs(Pd.bins(p4)))
     srow("qc_pl_4_consts", const.flat(Pd.consts(p4)))
@@ -933,14 +934,14 @@ def t_lib4() -> IO(Unit):
     row("qc_off_samp_agrees_4", U32.is_eq(
       pd.cl_samp_off(Pd.tex_cnt(p4), Pd.ibo_cnt(p4)),
       pd.nir_samp_off(Pd.tex_cnt(p4), Pd.ibo_cnt(p4))))
-    urow("qc_bin_seen_4", P.Wb.seen(P.desc.walk(P.fuel.of(1024), LIB_4(),
+    urow("qc_bin_seen_4", F.Wb.seen(F.desc.walk(F.fuel.of(1024), LIB_4(),
       P.Wb{Pd.bdoff(p4), 0, True{}, Nil{}})))
-    urow("qc_const_bound_4", P.Cw.seen(P.pd.const_walk(LIB_4(), p4)))
-    urow("qc_const_alive_first_4", Bool.to_u32(P.const.alive(320, 416)))
-    urow("qc_const_alive_last_4", Bool.to_u32(P.const.alive(400, 416)))
-    urow("qc_const_alive_past_4", Bool.to_u32(P.const.alive(440, 416)))
+    urow("qc_const_bound_4", F.Cw.seen(F.pd.const_walk(LIB_4(), p4)))
+    urow("qc_const_alive_first_4", Bool.to_u32(F.const.alive(320, 416)))
+    urow("qc_const_alive_last_4", Bool.to_u32(F.const.alive(400, 416)))
+    urow("qc_const_alive_past_4", Bool.to_u32(F.const.alive(440, 416)))
 def exec.dispatch(+t: T.Tr) -> U32:
-  P.Two.b(P.exec.dispatch.go(List.length(&2, T.Call, T.Tr.calls(t)), T.Tr.calls(t), P.Two{0, 0}))
+  P.Two.b(F.exec.dispatch.go(List.length(&2, T.Call, T.Tr.calls(t)), T.Tr.calls(t), P.Two{0, 0}))
 # THE LAST `cmd` that is NOT the trailing flush -- i.e. the DISPATCH. The two
 # readers differ by one position and `qc_exec_cl_last_cmd` beside
 # `qc_exec_cl_tail_cmd` is the pair that says so.
@@ -962,7 +963,7 @@ def pack_args.align() -> U32: 4
 # THE PRINTERS, and note `lrow` prints a `List<&2, U32>` as `a,b,c` with NO
 # trailing separator -- a baked-in separator is half a diff (bend2-constraints.md,
 # the `int_*_new` row class).
-def qfield_isb(+r: String, +f: String) -> Bool: P.Qf.isb(P.qfield_at(r, f))
+def qfield_isb(+r: String, +f: String) -> Bool: F.Qf.isb(F.qfield_at(r, f))
 # ===========================================================================
 # `_qreg_exec` (:36-40), as one pure def. `__val` starts at 0 and each
 # keyword ORs in either the flag bit (when the field is a bool) or
@@ -986,20 +987,20 @@ def qfield_isb(+r: String, +f: String) -> Bool: P.Qf.isb(P.qfield_at(r, f))
 # CP_TYPE7/4 tag already sits in bit 30, so these are u32 and not i32.
 def t_pkt() -> IO(Unit):
   do IO<Unit>:
-    urow("qc_pkt7_38_0", P.pkt7_hdr(38, 0))
-    urow("qc_pkt7_70_3", P.pkt7_hdr(70, 3))
-    urow("qc_pkt7_52_2", P.pkt7_hdr(52, 2))
-    urow("qc_pkt7_101_1", P.pkt7_hdr(101, 1))
-    urow("qc_pkt7_51_4", P.pkt7_hdr(51, 4))
-    urow("qc_pkt7_49_0", P.pkt7_hdr(49, 0))
-    urow("qc_pkt7_62_1", P.pkt7_hdr(62, 1))
-    urow("qc_pkt7_60_5", P.pkt7_hdr(60, 5))
-    urow("qc_pkt4_47504_12", P.pkt4_hdr(47504, 12))
-    urow("qc_pkt4_43440_6", P.pkt4_hdr(43440, 6))
-    urow("qc_pkt4_43452_1", P.pkt4_hdr(43452, 1))
-    urow("qc_pkt4_45833_1", P.pkt4_hdr(45833, 1))
-    urow("qc_pkt4_47880_2", P.pkt4_hdr(47880, 2))
-    urow("qc_pkt4_43451_1", P.pkt4_hdr(43451, 1))
+    urow("qc_pkt7_38_0", F.pkt7_hdr(38, 0))
+    urow("qc_pkt7_70_3", F.pkt7_hdr(70, 3))
+    urow("qc_pkt7_52_2", F.pkt7_hdr(52, 2))
+    urow("qc_pkt7_101_1", F.pkt7_hdr(101, 1))
+    urow("qc_pkt7_51_4", F.pkt7_hdr(51, 4))
+    urow("qc_pkt7_49_0", F.pkt7_hdr(49, 0))
+    urow("qc_pkt7_62_1", F.pkt7_hdr(62, 1))
+    urow("qc_pkt7_60_5", F.pkt7_hdr(60, 5))
+    urow("qc_pkt4_47504_12", F.pkt4_hdr(47504, 12))
+    urow("qc_pkt4_43440_6", F.pkt4_hdr(43440, 6))
+    urow("qc_pkt4_43452_1", F.pkt4_hdr(43452, 1))
+    urow("qc_pkt4_45833_1", F.pkt4_hdr(45833, 1))
+    urow("qc_pkt4_47880_2", F.pkt4_hdr(47880, 2))
+    urow("qc_pkt4_43451_1", F.pkt4_hdr(43451, 1))
     urow("qc_pkt7_tag", 1879048192)
     urow("qc_pkt4_tag", 1073741824)
 # --- 8: _read_lib, :53 ---------------------------------------------------
@@ -1009,9 +1010,9 @@ def t_pkt() -> IO(Unit):
 # drifts from the oracle's is visible as a row rather than as four wrong
 # reads. Byte order is invisible if every fixture word is palindromic, so
 # 0xDEADBEEF and 0x80000000 are both in the fixture.
-def qfield_nm(+r: String, +f: String) -> String: P.Qf.nm(P.qfield_at(r, f))
+def qfield_nm(+r: String, +f: String) -> String: P.Qf.nm(F.qfield_at(r, f))
 # --- the misc enums --------------------------------------------------------
-def fld_line(+ix: U32) -> String: P.fld_line.at(P.fld_at(ix))
+def fld_line(+ix: U32) -> String: P.fld_line.at(F.fld_at(ix))
 def t_fields() -> IO(Unit):
   do IO<Unit>:
     urow("qc_nfields", U32.from_nat(List.length(&2, P.Qf, P.qfields())))
@@ -1083,7 +1084,7 @@ def t_fields() -> IO(Unit):
 # :192 `self._cache_flush(write_back=True, invalidate=False, sync=False,
 # memsync=False)` -- write_back ONLY.
 def FLUSH_BARRIER() -> List<&2, Bool>: [True{}, True{}, True{}, True{}]
-def fv_at(+ix: U32) -> U32: P.qreg.one(P.fld_at(ix), 1)
+def fv_at(+ix: U32) -> U32: F.qreg.one(F.fld_at(ix), 1)
 # --- 6: parity, :45-47 ---------------------------------------------------
 # Three rounds `>> 16`, `>> 8`, `>> 4` -- `range(4, 1, -1)` is {4,3,2} and
 # `1 << i` is 16, 8, 4, NOT 4, 2, 1 -- then `(~0x6996 >> (v & 0xf)) & 1`.
@@ -1091,35 +1092,35 @@ def fv_at(+ix: U32) -> U32: P.qreg.one(P.fld_at(ix), 1)
 # right by luck.
 def t_parity() -> IO(Unit):
   do IO<Unit>:
-    urow("qc_parity_00000", P.parity(0))
-    urow("qc_parity_00001", P.parity(1))
-    urow("qc_parity_00002", P.parity(2))
-    urow("qc_parity_00003", P.parity(3))
-    urow("qc_parity_00004", P.parity(4))
-    urow("qc_parity_00005", P.parity(5))
-    urow("qc_parity_00007", P.parity(7))
-    urow("qc_parity_00008", P.parity(8))
-    urow("qc_parity_0000f", P.parity(15))
-    urow("qc_parity_00010", P.parity(16))
-    urow("qc_parity_000ff", P.parity(255))
-    urow("qc_parity_00100", P.parity(256))
-    urow("qc_parity_03fff", P.parity(16383))
-    urow("qc_parity_0007f", P.parity(127))
-    urow("qc_parity_3ffff", P.parity(262143))
+    urow("qc_parity_00000", F.parity(0))
+    urow("qc_parity_00001", F.parity(1))
+    urow("qc_parity_00002", F.parity(2))
+    urow("qc_parity_00003", F.parity(3))
+    urow("qc_parity_00004", F.parity(4))
+    urow("qc_parity_00005", F.parity(5))
+    urow("qc_parity_00007", F.parity(7))
+    urow("qc_parity_00008", F.parity(8))
+    urow("qc_parity_0000f", F.parity(15))
+    urow("qc_parity_00010", F.parity(16))
+    urow("qc_parity_000ff", F.parity(255))
+    urow("qc_parity_00100", F.parity(256))
+    urow("qc_parity_03fff", F.parity(16383))
+    urow("qc_parity_0007f", F.parity(127))
+    urow("qc_parity_3ffff", F.parity(262143))
     urow("qc_parity_xor", 38505)
-    urow("qc_parity_fold16", P.parity.folded(65535))
-    urow("qc_parity_fold3", P.parity.folded(65536))
+    urow("qc_parity_fold16", F.parity.folded(65535))
+    urow("qc_parity_fold3", F.parity.folded(65536))
 # --- 7: pkt7_hdr / pkt4_hdr, :49 and :51 ---------------------------------
 # `|` BINDS LOOSER THAN `&` AND `<<` in Python, so these are five independent
 # contributions OR-ed, not a left-to-right chain. The masks and the two high
 # parity bits (<< 23 and << 27) are the parts a rewrite gets wrong, and the
 # CP_TYPE7/4 tag already sits in bit 30, so these are u32 and not i32.
 def reg_line(+ix: U32) -> String:
-  String.concat([P.qreg_name_at(ix), "->", P.qreg_mesa_at(ix), "<-",
-                 U32.show(P.qreg_ix_of_mesa(P.qreg_mesa_at(ix)))])
+  String.concat([F.qreg_name_at(ix), "->", F.qreg_mesa_at(ix), "<-",
+                 U32.show(F.qreg_ix_of_mesa(F.qreg_mesa_at(ix)))])
 def t_regs() -> IO(Unit):
   do IO<Unit>:
-    urow("qc_nregs", U32.from_nat(List.length(&2, String, P.qregs())))
+    urow("qc_nregs", U32.from_nat(List.length(&2, String, F.qregs())))
     srow("qc_reg_0", reg_line(0))
     srow("qc_reg_1", reg_line(1))
     srow("qc_reg_2", reg_line(2))
@@ -1165,9 +1166,9 @@ def t_qwords() -> IO(Unit):
     urow("qc_qw_ints", qwords([QW_INT(), QW_INT()]))
     urow("qc_qw_u32_int", qwords([QW_U32(), QW_INT()]))
     urow("qc_qw_none", qwords(Nil{}))
-    urow("qc_qw_is_int", P.qwords.is(False{}, 4))
-    urow("qc_qw_is_u64", P.qwords.is(True{}, 8))
-    urow("qc_qw_is_u8", P.qwords.is(True{}, 1))
+    urow("qc_qw_is_int", F.qwords.is(False{}, 4))
+    urow("qc_qw_is_u64", F.qwords.is(True{}, 8))
+    urow("qc_qw_is_u8", F.qwords.is(True{}, 1))
 # --- 10: flag(), :303 ---------------------------------------------------
 # `(val << SHIFT) & MASK`. The `& MASK` is load-bearing and invisible for
 # `KGSL_MEMALIGN` and `KGSL_CONTEXT_PRIORITY` if the fixture value fits, so
@@ -1320,10 +1321,10 @@ def t_const() -> IO(Unit):
     urow("qc_c_CACHE_INVALIDATE", CACHE_INVALIDATE())
     urow("qc_c_CONSTLEN_256", CONSTLEN_256())
     urow("qc_c_CP_EVENT_WRITE", 70)
-    urow("qc_c_CP_EXEC_CS", P.CP_EXEC_CS())
+    urow("qc_c_CP_EXEC_CS", F.CP_EXEC_CS())
     urow("qc_c_CP_LOAD_STATE6_FRAG", 52)
     urow("qc_c_CP_REG_TO_MEM", CP_REG_TO_MEM())
-    urow("qc_c_CP_RUN_OPENCL", P.CP_RUN_OPENCL())
+    urow("qc_c_CP_RUN_OPENCL", F.CP_RUN_OPENCL())
     urow("qc_c_CP_SET_MARKER", 101)
     urow("qc_c_CP_TYPE4_PKT", 1073741824)
     urow("qc_c_CP_TYPE7_PKT", 1879048192)
@@ -1343,7 +1344,7 @@ def t_const() -> IO(Unit):
     urow("qc_c_REG_A6XX_SP_CS_INSTR_SIZE", 43452)
     urow("qc_c_REG_A6XX_SP_CS_NDRANGE_0", 47504)
     urow("qc_c_REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET", 43453)
-    urow("qc_c_REG_A6XX_SP_CS_SAMPLER_BASE", P.REG_A6XX_SP_CS_SAMPLER_BASE())
+    urow("qc_c_REG_A6XX_SP_CS_SAMPLER_BASE", F.REG_A6XX_SP_CS_SAMPLER_BASE())
     urow("qc_c_REG_A6XX_SP_CS_TEXMEMOBJ_BASE", 43494)
     urow("qc_c_REG_A6XX_SP_CS_TSIZE", 43450)
     urow("qc_c_REG_A6XX_SP_CS_UAV_BASE", 43506)
@@ -1454,88 +1455,88 @@ def t_const() -> IO(Unit):
 #     init sequence in order and this file does not deliver it.
 def t_regdirs() -> IO(Unit):
   do IO<Unit>:
-    row("qc_regfwd_0", String.eq(P.qreg_mesa_at(0), "REG_A6XX_CP_SET_MARKER_0"))
-    row("qcregreg_0", String.eq(P.qreg_of("REG_A6XX_CP_SET_MARKER_0"), P.qreg_name_at(0)))
-    row("qc_regfwd_1", String.eq(P.qreg_mesa_at(1), "REG_A6XX_SP_CS_CNTL_0"))
-    row("qcregreg_1", String.eq(P.qreg_of("REG_A6XX_SP_CS_CNTL_0"), P.qreg_name_at(1)))
-    row("qc_regfwd_2", String.eq(P.qreg_mesa_at(2), "REG_A6XX_SP_CS_CNTL_1"))
-    row("qcregreg_2", String.eq(P.qreg_of("REG_A6XX_SP_CS_CNTL_1"), P.qreg_name_at(2)))
-    row("qc_regfwd_3", String.eq(P.qreg_mesa_at(3), "REG_A6XX_SP_CS_CONFIG"))
-    row("qcregreg_3", String.eq(P.qreg_of("REG_A6XX_SP_CS_CONFIG"), P.qreg_name_at(3)))
-    row("qc_regfwd_4", String.eq(P.qreg_mesa_at(4), "REG_A6XX_SP_CS_CONST_CONFIG"))
-    row("qcregreg_4", String.eq(P.qreg_of("REG_A6XX_SP_CS_CONST_CONFIG"), P.qreg_name_at(4)))
-    row("qc_regfwd_5", String.eq(P.qreg_mesa_at(5), "REG_A6XX_SP_CS_CONST_CONFIG_0"))
-    row("qcregreg_5", String.eq(P.qreg_of("REG_A6XX_SP_CS_CONST_CONFIG_0"), P.qreg_name_at(5)))
-    row("qc_regfwd_6", String.eq(P.qreg_mesa_at(6), "REG_A6XX_SP_CS_INSTR_SIZE"))
-    row("qcregreg_6", String.eq(P.qreg_of("REG_A6XX_SP_CS_INSTR_SIZE"), P.qreg_name_at(6)))
-    row("qc_regfwd_7", String.eq(P.qreg_mesa_at(7), "REG_A6XX_SP_CS_NDRANGE_0"))
-    row("qcregreg_7", String.eq(P.qreg_of("REG_A6XX_SP_CS_NDRANGE_0"), P.qreg_name_at(7)))
-    row("qc_regfwd_8", String.eq(P.qreg_mesa_at(8), "REG_A6XX_SP_CS_PVT_MEM_PARAM"))
-    row("qcregreg_8", String.eq(P.qreg_of("REG_A6XX_SP_CS_PVT_MEM_PARAM"), P.qreg_name_at(8)))
-    row("qc_regfwd_9", String.eq(P.qreg_mesa_at(9), "REG_A6XX_SP_CS_PVT_MEM_SIZE"))
-    row("qcregreg_9", String.eq(P.qreg_of("REG_A6XX_SP_CS_PVT_MEM_SIZE"), P.qreg_name_at(9)))
-    row("qc_regfwd_10", String.eq(P.qreg_mesa_at(10), "REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET"))
-    row("qcregreg_10", String.eq(P.qreg_of("REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET"), P.qreg_name_at(10)))
-    row("qc_regfwd_11", String.eq(P.qreg_mesa_at(11), "REG_A6XX_SP_CS_TSIZE"))
-    row("qcregreg_11", String.eq(P.qreg_of("REG_A6XX_SP_CS_TSIZE"), P.qreg_name_at(11)))
-    row("qc_regfwd_12", String.eq(P.qreg_mesa_at(12), "REG_A6XX_SP_CS_USIZE"))
-    row("qcregreg_12", String.eq(P.qreg_of("REG_A6XX_SP_CS_USIZE"), P.qreg_name_at(12)))
-    row("qc_regfwd_13", String.eq(P.qreg_mesa_at(13), "REG_A6XX_SP_CS_WGE_CNTL"))
-    row("qcregreg_13", String.eq(P.qreg_of("REG_A6XX_SP_CS_WGE_CNTL"), P.qreg_name_at(13)))
-    row("qc_regfwd_14", String.eq(P.qreg_mesa_at(14), "REG_A6XX_SP_MODE_CNTL"))
-    row("qcregreg_14", String.eq(P.qreg_of("REG_A6XX_SP_MODE_CNTL"), P.qreg_name_at(14)))
-    row("qc_regfwd_15", String.eq(P.qreg_mesa_at(15), "REG_A6XX_SP_PERFCTR_SHADER_MASK"))
-    row("qcregreg_15", String.eq(P.qreg_of("REG_A6XX_SP_PERFCTR_SHADER_MASK"), P.qreg_name_at(15)))
-    row("qc_regfwd_16", String.eq(P.qreg_mesa_at(16), "REG_A6XX_SP_UPDATE_CNTL"))
-    row("qcregreg_16", String.eq(P.qreg_of("REG_A6XX_SP_UPDATE_CNTL"), P.qreg_name_at(16)))
-    row("qc_regfwd_17", String.eq(P.qreg_mesa_at(17), "REG_A6XX_TEX_CONST_0"))
-    row("qcregreg_17", String.eq(P.qreg_of("REG_A6XX_TEX_CONST_0"), P.qreg_name_at(17)))
-    row("qc_regfwd_18", String.eq(P.qreg_mesa_at(18), "REG_A6XX_TEX_CONST_1"))
-    row("qcregreg_18", String.eq(P.qreg_of("REG_A6XX_TEX_CONST_1"), P.qreg_name_at(18)))
-    row("qc_regfwd_19", String.eq(P.qreg_mesa_at(19), "REG_A6XX_TEX_CONST_2"))
-    row("qcregreg_19", String.eq(P.qreg_of("REG_A6XX_TEX_CONST_2"), P.qreg_name_at(19)))
-    row("qc_regfwd_20", String.eq(P.qreg_mesa_at(20), "REG_A6XX_TEX_CONST_6"))
-    row("qcregreg_20", String.eq(P.qreg_of("REG_A6XX_TEX_CONST_6"), P.qreg_name_at(20)))
-    row("qc_regfwd_21", String.eq(P.qreg_mesa_at(21), "REG_A6XX_TEX_CONST_7"))
-    row("qcregreg_21", String.eq(P.qreg_of("REG_A6XX_TEX_CONST_7"), P.qreg_name_at(21)))
-    row("qc_regfwd_22", String.eq(P.qreg_mesa_at(22), "REG_A6XX_TEX_SAMP_0"))
-    row("qcregreg_22", String.eq(P.qreg_of("REG_A6XX_TEX_SAMP_0"), P.qreg_name_at(22)))
-    row("qc_regfwd_23", String.eq(P.qreg_mesa_at(23), "REG_A6XX_TEX_SAMP_1"))
-    row("qcregreg_23", String.eq(P.qreg_of("REG_A6XX_TEX_SAMP_1"), P.qreg_name_at(23)))
-    row("qc_regfwd_24", String.eq(P.qreg_mesa_at(24), "REG_A6XX_TPL1_MODE_CNTL"))
-    row("qcregreg_24", String.eq(P.qreg_of("REG_A6XX_TPL1_MODE_CNTL"), P.qreg_name_at(24)))
-    row("qc_regfwd_25", String.eq(P.qreg_mesa_at(25), "REG_CP_EVENT_WRITE_0"))
-    row("qcregreg_25", String.eq(P.qreg_of("REG_CP_EVENT_WRITE_0"), P.qreg_name_at(25)))
-    row("qc_regfwd_26", String.eq(P.qreg_mesa_at(26), "REG_CP_EXEC_CS_1"))
-    row("qcregreg_26", String.eq(P.qreg_of("REG_CP_EXEC_CS_1"), P.qreg_name_at(26)))
-    row("qc_regfwd_27", String.eq(P.qreg_mesa_at(27), "REG_CP_EXEC_CS_2"))
-    row("qcregreg_27", String.eq(P.qreg_of("REG_CP_EXEC_CS_2"), P.qreg_name_at(27)))
-    row("qc_regfwd_28", String.eq(P.qreg_mesa_at(28), "REG_CP_EXEC_CS_3"))
-    row("qcregreg_28", String.eq(P.qreg_of("REG_CP_EXEC_CS_3"), P.qreg_name_at(28)))
-    row("qc_regfwd_29", String.eq(P.qreg_mesa_at(29), "REG_CP_LOAD_STATE6_0"))
-    row("qcregreg_29", String.eq(P.qreg_of("REG_CP_LOAD_STATE6_0"), P.qreg_name_at(29)))
-    row("qc_regfwd_30", String.eq(P.qreg_mesa_at(30), "REG_CP_REG_TO_MEM_0"))
-    row("qcregreg_30", String.eq(P.qreg_of("REG_CP_REG_TO_MEM_0"), P.qreg_name_at(30)))
-    row("qc_regfwd_31", String.eq(P.qreg_mesa_at(31), "REG_CP_WAIT_REG_MEM_0"))
-    row("qcregreg_31", String.eq(P.qreg_of("REG_CP_WAIT_REG_MEM_0"), P.qreg_name_at(31)))
-    row("qc_regfwd_32", String.eq(P.qreg_mesa_at(32), "REG_CP_WAIT_REG_MEM_4"))
-    row("qcregreg_32", String.eq(P.qreg_of("REG_CP_WAIT_REG_MEM_4"), P.qreg_name_at(32)))
-    row("qc_regfwd_33", String.eq(P.qreg_mesa_at(33), "REG_CP_WAIT_REG_MEM_5"))
-    row("qcregreg_33", String.eq(P.qreg_of("REG_CP_WAIT_REG_MEM_5"), P.qreg_name_at(33)))
-    row("qc_regrev_absent", U32.is_eq(P.qreg_ix_of_mesa("IR3_CONST_ALLOC_PRIV"), 4294967295))
-    row("qc_regrev_plain", U32.is_eq(P.qreg_ix_of_mesa("A6XX_TEX_2D"), 4294967295))
-    urow("qc_regix_known", P.qreg_ix("a6xx_tex_const_0"))
-    urow("qc_regix_absent", P.qreg_ix("a6xx_tex_const_9"))
-    row("qc_regprefix_yes", P.is_reg_name("REG_A6XX_TEX_CONST_0"))
-    row("qc_regprefix_no", Bool.not(P.is_reg_name("A6XX_TEX_CONST_0")))
+    row("qc_regfwd_0", String.eq(F.qreg_mesa_at(0), "REG_A6XX_CP_SET_MARKER_0"))
+    row("qcregreg_0", String.eq(F.qreg_of("REG_A6XX_CP_SET_MARKER_0"), F.qreg_name_at(0)))
+    row("qc_regfwd_1", String.eq(F.qreg_mesa_at(1), "REG_A6XX_SP_CS_CNTL_0"))
+    row("qcregreg_1", String.eq(F.qreg_of("REG_A6XX_SP_CS_CNTL_0"), F.qreg_name_at(1)))
+    row("qc_regfwd_2", String.eq(F.qreg_mesa_at(2), "REG_A6XX_SP_CS_CNTL_1"))
+    row("qcregreg_2", String.eq(F.qreg_of("REG_A6XX_SP_CS_CNTL_1"), F.qreg_name_at(2)))
+    row("qc_regfwd_3", String.eq(F.qreg_mesa_at(3), "REG_A6XX_SP_CS_CONFIG"))
+    row("qcregreg_3", String.eq(F.qreg_of("REG_A6XX_SP_CS_CONFIG"), F.qreg_name_at(3)))
+    row("qc_regfwd_4", String.eq(F.qreg_mesa_at(4), "REG_A6XX_SP_CS_CONST_CONFIG"))
+    row("qcregreg_4", String.eq(F.qreg_of("REG_A6XX_SP_CS_CONST_CONFIG"), F.qreg_name_at(4)))
+    row("qc_regfwd_5", String.eq(F.qreg_mesa_at(5), "REG_A6XX_SP_CS_CONST_CONFIG_0"))
+    row("qcregreg_5", String.eq(F.qreg_of("REG_A6XX_SP_CS_CONST_CONFIG_0"), F.qreg_name_at(5)))
+    row("qc_regfwd_6", String.eq(F.qreg_mesa_at(6), "REG_A6XX_SP_CS_INSTR_SIZE"))
+    row("qcregreg_6", String.eq(F.qreg_of("REG_A6XX_SP_CS_INSTR_SIZE"), F.qreg_name_at(6)))
+    row("qc_regfwd_7", String.eq(F.qreg_mesa_at(7), "REG_A6XX_SP_CS_NDRANGE_0"))
+    row("qcregreg_7", String.eq(F.qreg_of("REG_A6XX_SP_CS_NDRANGE_0"), F.qreg_name_at(7)))
+    row("qc_regfwd_8", String.eq(F.qreg_mesa_at(8), "REG_A6XX_SP_CS_PVT_MEM_PARAM"))
+    row("qcregreg_8", String.eq(F.qreg_of("REG_A6XX_SP_CS_PVT_MEM_PARAM"), F.qreg_name_at(8)))
+    row("qc_regfwd_9", String.eq(F.qreg_mesa_at(9), "REG_A6XX_SP_CS_PVT_MEM_SIZE"))
+    row("qcregreg_9", String.eq(F.qreg_of("REG_A6XX_SP_CS_PVT_MEM_SIZE"), F.qreg_name_at(9)))
+    row("qc_regfwd_10", String.eq(F.qreg_mesa_at(10), "REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET"))
+    row("qcregreg_10", String.eq(F.qreg_of("REG_A6XX_SP_CS_PVT_MEM_STACK_OFFSET"), F.qreg_name_at(10)))
+    row("qc_regfwd_11", String.eq(F.qreg_mesa_at(11), "REG_A6XX_SP_CS_TSIZE"))
+    row("qcregreg_11", String.eq(F.qreg_of("REG_A6XX_SP_CS_TSIZE"), F.qreg_name_at(11)))
+    row("qc_regfwd_12", String.eq(F.qreg_mesa_at(12), "REG_A6XX_SP_CS_USIZE"))
+    row("qcregreg_12", String.eq(F.qreg_of("REG_A6XX_SP_CS_USIZE"), F.qreg_name_at(12)))
+    row("qc_regfwd_13", String.eq(F.qreg_mesa_at(13), "REG_A6XX_SP_CS_WGE_CNTL"))
+    row("qcregreg_13", String.eq(F.qreg_of("REG_A6XX_SP_CS_WGE_CNTL"), F.qreg_name_at(13)))
+    row("qc_regfwd_14", String.eq(F.qreg_mesa_at(14), "REG_A6XX_SP_MODE_CNTL"))
+    row("qcregreg_14", String.eq(F.qreg_of("REG_A6XX_SP_MODE_CNTL"), F.qreg_name_at(14)))
+    row("qc_regfwd_15", String.eq(F.qreg_mesa_at(15), "REG_A6XX_SP_PERFCTR_SHADER_MASK"))
+    row("qcregreg_15", String.eq(F.qreg_of("REG_A6XX_SP_PERFCTR_SHADER_MASK"), F.qreg_name_at(15)))
+    row("qc_regfwd_16", String.eq(F.qreg_mesa_at(16), "REG_A6XX_SP_UPDATE_CNTL"))
+    row("qcregreg_16", String.eq(F.qreg_of("REG_A6XX_SP_UPDATE_CNTL"), F.qreg_name_at(16)))
+    row("qc_regfwd_17", String.eq(F.qreg_mesa_at(17), "REG_A6XX_TEX_CONST_0"))
+    row("qcregreg_17", String.eq(F.qreg_of("REG_A6XX_TEX_CONST_0"), F.qreg_name_at(17)))
+    row("qc_regfwd_18", String.eq(F.qreg_mesa_at(18), "REG_A6XX_TEX_CONST_1"))
+    row("qcregreg_18", String.eq(F.qreg_of("REG_A6XX_TEX_CONST_1"), F.qreg_name_at(18)))
+    row("qc_regfwd_19", String.eq(F.qreg_mesa_at(19), "REG_A6XX_TEX_CONST_2"))
+    row("qcregreg_19", String.eq(F.qreg_of("REG_A6XX_TEX_CONST_2"), F.qreg_name_at(19)))
+    row("qc_regfwd_20", String.eq(F.qreg_mesa_at(20), "REG_A6XX_TEX_CONST_6"))
+    row("qcregreg_20", String.eq(F.qreg_of("REG_A6XX_TEX_CONST_6"), F.qreg_name_at(20)))
+    row("qc_regfwd_21", String.eq(F.qreg_mesa_at(21), "REG_A6XX_TEX_CONST_7"))
+    row("qcregreg_21", String.eq(F.qreg_of("REG_A6XX_TEX_CONST_7"), F.qreg_name_at(21)))
+    row("qc_regfwd_22", String.eq(F.qreg_mesa_at(22), "REG_A6XX_TEX_SAMP_0"))
+    row("qcregreg_22", String.eq(F.qreg_of("REG_A6XX_TEX_SAMP_0"), F.qreg_name_at(22)))
+    row("qc_regfwd_23", String.eq(F.qreg_mesa_at(23), "REG_A6XX_TEX_SAMP_1"))
+    row("qcregreg_23", String.eq(F.qreg_of("REG_A6XX_TEX_SAMP_1"), F.qreg_name_at(23)))
+    row("qc_regfwd_24", String.eq(F.qreg_mesa_at(24), "REG_A6XX_TPL1_MODE_CNTL"))
+    row("qcregreg_24", String.eq(F.qreg_of("REG_A6XX_TPL1_MODE_CNTL"), F.qreg_name_at(24)))
+    row("qc_regfwd_25", String.eq(F.qreg_mesa_at(25), "REG_CP_EVENT_WRITE_0"))
+    row("qcregreg_25", String.eq(F.qreg_of("REG_CP_EVENT_WRITE_0"), F.qreg_name_at(25)))
+    row("qc_regfwd_26", String.eq(F.qreg_mesa_at(26), "REG_CP_EXEC_CS_1"))
+    row("qcregreg_26", String.eq(F.qreg_of("REG_CP_EXEC_CS_1"), F.qreg_name_at(26)))
+    row("qc_regfwd_27", String.eq(F.qreg_mesa_at(27), "REG_CP_EXEC_CS_2"))
+    row("qcregreg_27", String.eq(F.qreg_of("REG_CP_EXEC_CS_2"), F.qreg_name_at(27)))
+    row("qc_regfwd_28", String.eq(F.qreg_mesa_at(28), "REG_CP_EXEC_CS_3"))
+    row("qcregreg_28", String.eq(F.qreg_of("REG_CP_EXEC_CS_3"), F.qreg_name_at(28)))
+    row("qc_regfwd_29", String.eq(F.qreg_mesa_at(29), "REG_CP_LOAD_STATE6_0"))
+    row("qcregreg_29", String.eq(F.qreg_of("REG_CP_LOAD_STATE6_0"), F.qreg_name_at(29)))
+    row("qc_regfwd_30", String.eq(F.qreg_mesa_at(30), "REG_CP_REG_TO_MEM_0"))
+    row("qcregreg_30", String.eq(F.qreg_of("REG_CP_REG_TO_MEM_0"), F.qreg_name_at(30)))
+    row("qc_regfwd_31", String.eq(F.qreg_mesa_at(31), "REG_CP_WAIT_REG_MEM_0"))
+    row("qcregreg_31", String.eq(F.qreg_of("REG_CP_WAIT_REG_MEM_0"), F.qreg_name_at(31)))
+    row("qc_regfwd_32", String.eq(F.qreg_mesa_at(32), "REG_CP_WAIT_REG_MEM_4"))
+    row("qcregreg_32", String.eq(F.qreg_of("REG_CP_WAIT_REG_MEM_4"), F.qreg_name_at(32)))
+    row("qc_regfwd_33", String.eq(F.qreg_mesa_at(33), "REG_CP_WAIT_REG_MEM_5"))
+    row("qcregreg_33", String.eq(F.qreg_of("REG_CP_WAIT_REG_MEM_5"), F.qreg_name_at(33)))
+    row("qc_regrev_absent", U32.is_eq(F.qreg_ix_of_mesa("IR3_CONST_ALLOC_PRIV"), 4294967295))
+    row("qc_regrev_plain", U32.is_eq(F.qreg_ix_of_mesa("A6XX_TEX_2D"), 4294967295))
+    urow("qc_regix_known", F.qreg_ix("a6xx_tex_const_0"))
+    urow("qc_regix_absent", F.qreg_ix("a6xx_tex_const_9"))
+    row("qc_regprefix_yes", F.is_reg_name("REG_A6XX_TEX_CONST_0"))
+    row("qc_regprefix_no", Bool.not(F.is_reg_name("A6XX_TEX_CONST_0")))
 def read_words(n: Nat, +bs: List<&2, U32>, +off: U32) -> List<&2, U32>:
-  P.read_words.go(n, bs, off, Nil{})
+  F.read_words.go(n, bs, off, Nil{})
 # ===========================================================================
 # ops_qcom.py:303 -- `flag(nm, val) = (val << getattr(kgsl, f"{nm}_SHIFT")) &
 # getattr(kgsl, f"{nm}_MASK")`. Four names, four (shift, mask) pairs, and both
 # directions because the row name is how the port addresses them.
 # ===========================================================================
-def kgsl_name_at(ix: U32) -> String: P.kgsl_name_of(List.get(&2, P.Kf, P.kgsl_flags(), U32.to_nat(ix)))
+def kgsl_name_at(ix: U32) -> String: F.kgsl_name_of(List.get(&2, P.Kf, F.kgsl_flags(), U32.to_nat(ix)))
 # :303. `&` with the mask is what stops `getenv("QCOM_PRIORITY", 8)` from
 # writing bits above PRIORITY's field, and `qc_flag_*` diffs all four.
 def ioctl_cmd() -> U32:
@@ -1583,7 +1584,7 @@ def t_submit() -> IO(Unit):
 def t_lib3() -> IO(Unit):
   do IO<Unit>:
     urow("qc_lib_3_len", U32.from_nat(List.length(&2, U32, LIB_3())))
-    +p3 : P.Pd <- IO.pure(P.Pd, P.pd.parse_full(LIB_3(), 4))
+    +p3 : P.Pd <- IO.pure(P.Pd, F.pd.parse_full(LIB_3(), 4))
     lrow("qc_pl_3", [64,416,288,48,5,8192,8192,3,2,1,1,2048,2112,2176,64,32,908])
     lrow("qc_pl_3_bufs", desc.buf_offs(Pd.bins(p3)))
     srow("qc_pl_3_consts", const.flat(Pd.consts(p3)))
@@ -1606,12 +1607,12 @@ def t_lib3() -> IO(Unit):
     row("qc_off_samp_agrees_3", U32.is_eq(
       pd.cl_samp_off(Pd.tex_cnt(p3), Pd.ibo_cnt(p3)),
       pd.nir_samp_off(Pd.tex_cnt(p3), Pd.ibo_cnt(p3))))
-    urow("qc_bin_seen_3", P.Wb.seen(P.desc.walk(P.fuel.of(1024), LIB_3(),
+    urow("qc_bin_seen_3", F.Wb.seen(F.desc.walk(F.fuel.of(1024), LIB_3(),
       P.Wb{Pd.bdoff(p3), 0, True{}, Nil{}})))
-    urow("qc_const_bound_3", P.Cw.seen(P.pd.const_walk(LIB_3(), p3)))
-    urow("qc_const_alive_first_3", Bool.to_u32(P.const.alive(320, 416)))
-    urow("qc_const_alive_last_3", Bool.to_u32(P.const.alive(400, 416)))
-    urow("qc_const_alive_past_3", Bool.to_u32(P.const.alive(440, 416)))
+    urow("qc_const_bound_3", F.Cw.seen(F.pd.const_walk(LIB_3(), p3)))
+    urow("qc_const_alive_first_3", Bool.to_u32(F.const.alive(320, 416)))
+    urow("qc_const_alive_last_3", Bool.to_u32(F.const.alive(400, 416)))
+    urow("qc_const_alive_past_3", Bool.to_u32(F.const.alive(440, 416)))
 def FLUSH_SYNC_ONLY() -> List<&2, Bool>: [False{}, False{}, False{}, True{}]
 # the `:39`/`qreg.a6xx_tex_const_0(0x8, ...)` form, where the whole value is
 # `__val` and NO field is named. It is a plain pass-through and gets no table
@@ -1653,25 +1654,25 @@ def t_offsets() -> IO(Unit):
     urow("qc_desc_off_kernel_desc", 344)
     urow("qc_reg_off_fregs", 20)
     urow("qc_reg_off_hregs", 24)
-    urow("qc_desc_bytes", P.DESC_BYTES())
+    urow("qc_desc_bytes", F.DESC_BYTES())
     urow("qc_const_bytes", 40)
     urow("qc_sampler_bytes", 8)
     urow("qc_word_to_byte", 4)
     urow("qc_const_stride", 40)
     urow("qc_name_align", 4)
     urow("qc_brstk_halve", 2)
-    urow("qc_align_zero", P.ALIGN_ZERO())
+    urow("qc_align_zero", F.ALIGN_ZERO())
     urow("qc_tex_block", 64)
-    urow("qc_desc_bdoff0", P.desc.bdoff(288, 8, 0))
-    urow("qc_desc_bdoff1", P.desc.bdoff(288, 8, 1))
-    urow("qc_desc_bdoff2", P.desc.bdoff(288, 24, 0))
-    urow("qc_desc_bdoff3", P.desc.bdoff(288, 1, 3))
-    urow("qc_const_size_lo", P.const.size(LIB_2(), 320))
-    urow("qc_const_size_hi", P.const.size(LIB_3(), 320))
-    urow("qc_const_is32_lo", P.const.is32(LIB_2(), 320))
-    urow("qc_const_is32_hi", P.const.is32(LIB_3(), 320))
-    urow("qc_fuel_blob", U32.from_nat(P.fuel.of(1024)))
-    urow("qc_fuel_bound", U32.from_nat(P.fuel.of(416)))
+    urow("qc_desc_bdoff0", F.desc.bdoff(288, 8, 0))
+    urow("qc_desc_bdoff1", F.desc.bdoff(288, 8, 1))
+    urow("qc_desc_bdoff2", F.desc.bdoff(288, 24, 0))
+    urow("qc_desc_bdoff3", F.desc.bdoff(288, 1, 3))
+    urow("qc_const_size_lo", F.const.size(LIB_2(), 320))
+    urow("qc_const_size_hi", F.const.size(LIB_3(), 320))
+    urow("qc_const_is32_lo", F.const.is32(LIB_2(), 320))
+    urow("qc_const_is32_hi", F.const.is32(LIB_3(), 320))
+    urow("qc_fuel_blob", U32.from_nat(F.fuel.of(1024)))
+    urow("qc_fuel_bound", U32.from_nat(F.fuel.of(416)))
 # --- 15: THE `cmd`/`reg` HEADERS, :49-59 and :57/:59 ---------------------
 # `q.cmd`/`q.reg` record the OPCODE or the REGISTER in the trace and the COUNT
 # goes into the header, which is a separate pure builder. Every header
@@ -1681,20 +1682,20 @@ def t_offsets() -> IO(Unit):
 # heard of is neither TEX nor IBO, so it is kept in `buf_offs`.
 def t_readlib() -> IO(Unit):
   do IO<Unit>:
-    urow("qc_rl_0", P.read_lib(RL_LIB(), 0))
-    urow("qc_rl_4", P.read_lib(RL_LIB(), 4))
-    urow("qc_rl_8", P.read_lib(RL_LIB(), 8))
-    urow("qc_rl_12", P.read_lib(RL_LIB(), 12))
+    urow("qc_rl_0", F.read_lib(RL_LIB(), 0))
+    urow("qc_rl_4", F.read_lib(RL_LIB(), 4))
+    urow("qc_rl_8", F.read_lib(RL_LIB(), 8))
+    urow("qc_rl_12", F.read_lib(RL_LIB(), 12))
     lrow("qc_rl_words", read_words(4n, RL_LIB(), 0))
     lrow("qc_rl_tail", read_words(2n, RL_LIB(), 8))
-    urow("qc_rl_past_end", P.read_lib(RL_LIB(), 16))
+    urow("qc_rl_past_end", F.read_lib(RL_LIB(), 16))
 # --- 9: the `cmd`/`reg` word count, :57 and :59 ---------------------------
 # `x.dtype.itemsize // 4 if isinstance(x, UOp) else 1`. A `dtypes.u8`
 # buffer is itemsize 1 and so counts ZERO words, not one -- `qc_qw_u8_u32`
 # is 1, not 2, and that is the row that says so. A bare int is one word
 # whatever its magnitude.
 def seq(+cs: List<&2, T.Call>, +pat: List<&2, T.Call>) -> Bool:
-  P.seq.has(List.length(&2, T.Call, cs), cs, pat, 0n)
+  F.seq.has(List.length(&2, T.Call, cs), cs, pat, 0n)
 # THE TAIL of an exec trace: the `CALL_CMD7` entries that come AFTER the last
 # `CALL_CMD4`, which is the dispatch itself. `qc_exec_cl_ends_runcl` and
 # `qc_exec_nir_ends_exec` read it, and it is the only way to say which FORK
@@ -1709,11 +1710,11 @@ def seq(+cs: List<&2, T.Call>, +pat: List<&2, T.Call>) -> Bool:
 # False for exactly that reason.
 def t_layout() -> IO(Unit):
   do IO<Unit>:
-    lrow("qc_la_empty", layout_args.of(Nil{}, P.ALIGN_ZERO()))
-    lrow("qc_la_one", layout_args.of([4], P.ALIGN_ZERO()))
-    lrow("qc_la_three", layout_args.of([4, 4, 4], P.ALIGN_ZERO()))
-    lrow("qc_la_six", layout_args.of([4, 4, 4, 4, 4, 4], P.ALIGN_ZERO()))
-    lrow("qc_la_mix", layout_args.of([4, 2, 4], P.ALIGN_ZERO()))
+    lrow("qc_la_empty", layout_args.of(Nil{}, F.ALIGN_ZERO()))
+    lrow("qc_la_one", layout_args.of([4], F.ALIGN_ZERO()))
+    lrow("qc_la_three", layout_args.of([4, 4, 4], F.ALIGN_ZERO()))
+    lrow("qc_la_six", layout_args.of([4, 4, 4, 4, 4, 4], F.ALIGN_ZERO()))
+    lrow("qc_la_mix", layout_args.of([4, 2, 4], F.ALIGN_ZERO()))
     lrow("qc_la2_mix", layout_args.of([4, 2, 4], 0))
     lrow("qc_pa_tight", pack_args.of([2048, 2052], 2560))
     lrow("qc_pa_gap", pack_args.of([2048, 2064], 2560))
@@ -1733,26 +1734,26 @@ def FLUSH_MEMSYNC_ONLY() -> List<&2, Bool>: [False{}, False{}, True{}, False{}]
 def flush.cnt(+which: U32) -> U32: P.flush.cnt.at(U32.to_nat(which))
 def t_flush() -> IO(Unit):
   do IO<Unit>:
-    lrow("qc_flush_kinds_none", Tr.kinds(T.Tr.calls(P.flush.of(FLUSH_NONE(), P.Tr.of()))))
-    lrow("qc_flush_kinds_wb", Tr.kinds(T.Tr.calls(P.flush.of(P.FLUSH_EXEC(), P.Tr.of()))))
-    lrow("qc_flush_kinds_barrier", Tr.kinds(T.Tr.calls(P.flush.of(FLUSH_BARRIER(), P.Tr.of()))))
-    lrow("qc_flush_kinds_sync", Tr.kinds(T.Tr.calls(P.flush.of(FLUSH_SYNC_ONLY(), P.Tr.of()))))
-    lrow("qc_flush_kinds_memsync", Tr.kinds(T.Tr.calls(P.flush.of(FLUSH_MEMSYNC_ONLY(), P.Tr.of()))))
-    urow("qc_flush_ops_barrier", Tr.count(P.CALL_CMD7(), T.Tr.calls(P.flush.of(FLUSH_BARRIER(), P.Tr.of()))))
-    urow("qc_flush_ops_wb", Tr.count(P.CALL_CMD7(), T.Tr.calls(P.flush.of(P.FLUSH_EXEC(), P.Tr.of()))))
-    urow("qc_flush_ops_none", Tr.count(P.CALL_CMD7(), T.Tr.calls(P.flush.of(FLUSH_NONE(), P.Tr.of()))))
-    lrow("qc_flush_ops_sync", Tr.args(P.CALL_CMD7(), T.Tr.calls(P.flush.of(FLUSH_SYNC_ONLY(), P.Tr.of()))))
-    lrow("qc_flush_ops_memsync", Tr.args(P.CALL_CMD7(), T.Tr.calls(P.flush.of(FLUSH_MEMSYNC_ONLY(), P.Tr.of()))))
+    lrow("qc_flush_kinds_none", Tr.kinds(T.Tr.calls(F.flush.of(FLUSH_NONE(), P.Tr.of()))))
+    lrow("qc_flush_kinds_wb", Tr.kinds(T.Tr.calls(F.flush.of(F.FLUSH_EXEC(), P.Tr.of()))))
+    lrow("qc_flush_kinds_barrier", Tr.kinds(T.Tr.calls(F.flush.of(FLUSH_BARRIER(), P.Tr.of()))))
+    lrow("qc_flush_kinds_sync", Tr.kinds(T.Tr.calls(F.flush.of(FLUSH_SYNC_ONLY(), P.Tr.of()))))
+    lrow("qc_flush_kinds_memsync", Tr.kinds(T.Tr.calls(F.flush.of(FLUSH_MEMSYNC_ONLY(), P.Tr.of()))))
+    urow("qc_flush_ops_barrier", Tr.count(F.CALL_CMD7(), T.Tr.calls(F.flush.of(FLUSH_BARRIER(), P.Tr.of()))))
+    urow("qc_flush_ops_wb", Tr.count(F.CALL_CMD7(), T.Tr.calls(F.flush.of(F.FLUSH_EXEC(), P.Tr.of()))))
+    urow("qc_flush_ops_none", Tr.count(F.CALL_CMD7(), T.Tr.calls(F.flush.of(FLUSH_NONE(), P.Tr.of()))))
+    lrow("qc_flush_ops_sync", Tr.args(F.CALL_CMD7(), T.Tr.calls(F.flush.of(FLUSH_SYNC_ONLY(), P.Tr.of()))))
+    lrow("qc_flush_ops_memsync", Tr.args(F.CALL_CMD7(), T.Tr.calls(F.flush.of(FLUSH_MEMSYNC_ONLY(), P.Tr.of()))))
     urow("qc_flush_write_back_words", flush.cnt(0))
     urow("qc_flush_others_words", flush.cnt(3))
-    row("qc_flush_issue_not_param", Bool.not(P.u32_list_eq(P.ISSUE_AT(), FLAGS())))
+    row("qc_flush_issue_not_param", Bool.not(P.u32_list_eq(F.ISSUE_AT(), FLAGS())))
 # --- 17: `exec` -- THE REGISTER SEQUENCE, :115-192 ----------------------
 # ONE row per arm of the four forks, plus the two order rows. `qc_exec_cl` is
 # the CL arm end to end (no samplers, no textures, no ibos, not NIR) and
 # `qc_exec_nir` is the NIR arm with all three counts non-zero; the two differ
 # only at the tail, which is what makes the pair worth printing.
 def exec.last_cmd(+t: T.Tr) -> U32:
-  P.exec.last_cmd.go(List.length(&2, T.Call, T.Tr.calls(t)), T.Tr.calls(t), 0)
+  F.exec.last_cmd.go(List.length(&2, T.Call, T.Tr.calls(t)), T.Tr.calls(t), 0)
 # THE DISPATCH, which is the last `cmd` BEFORE the trailing cache flush of :192.
 # A TWO-SLOT accumulator and not a filter on the opcode, because the flush's
 # opcode (CP_EVENT_WRITE) is ALSO `signal`'s opcode and a filter would be a
@@ -1766,15 +1767,15 @@ def t_exec() -> IO(Unit):
     lrow("qc_exec_cl_kinds", Tr.kinds(T.Tr.calls(cl)))
     lrow("qc_exec_full_kinds", Tr.kinds(T.Tr.calls(full)))
     lrow("qc_exec_nir_kinds", Tr.kinds(T.Tr.calls(nir)))
-    lrow("qc_exec_cl_regs", Tr.args(P.CALL_CMD4(), T.Tr.calls(cl)))
-    lrow("qc_exec_nir_regs", Tr.args(P.CALL_CMD4(), T.Tr.calls(nir)))
-    lrow("qc_exec_cl_cmds", Tr.args(P.CALL_CMD7(), T.Tr.calls(cl)))
-    lrow("qc_exec_nir_cmds", Tr.args(P.CALL_CMD7(), T.Tr.calls(nir)))
+    lrow("qc_exec_cl_regs", Tr.args(F.CALL_CMD4(), T.Tr.calls(cl)))
+    lrow("qc_exec_nir_regs", Tr.args(F.CALL_CMD4(), T.Tr.calls(nir)))
+    lrow("qc_exec_cl_cmds", Tr.args(F.CALL_CMD7(), T.Tr.calls(cl)))
+    lrow("qc_exec_nir_cmds", Tr.args(F.CALL_CMD7(), T.Tr.calls(nir)))
     urow("qc_exec_cl_n", seen(cl))
     urow("qc_exec_full_n", seen(full))
     urow("qc_exec_nir_n", seen(nir))
-    row("qc_exec_cl_ends_runcl", U32.is_eq(exec.dispatch(cl), P.CP_RUN_OPENCL()))
-    row("qc_exec_nir_ends_exec", U32.is_eq(exec.dispatch(nir), P.CP_EXEC_CS()))
+    row("qc_exec_cl_ends_runcl", U32.is_eq(exec.dispatch(cl), F.CP_RUN_OPENCL()))
+    row("qc_exec_nir_ends_exec", U32.is_eq(exec.dispatch(nir), F.CP_EXEC_CS()))
     urow("qc_exec_cl_dispatch", exec.dispatch(cl))
     urow("qc_exec_nir_dispatch", exec.dispatch(nir))
     # the LAST cmd of each trace is the :192 cache flush, and it is the SAME
@@ -1787,28 +1788,28 @@ def t_exec() -> IO(Unit):
     # `Tr.kinds` is a SEQUENCE and these are SUBSEQUENCES, so the rows are
     # subsequence tests rather than equality. `qc_exec_nir_two_regs_at_end`
     # is the one that says the NIR tail is TWO calls and not three.
-    row("qc_exec_pre_first", seq(T.Tr.calls(nir), [T.Call{P.CALL_CMD7, 101}]))
+    row("qc_exec_pre_first", seq(T.Tr.calls(nir), [T.Call{F.CALL_CMD7, 101}]))
     row("qc_exec_ndrange_then_cntl0", seq(T.Tr.calls(nir),
-      [T.Call{P.CALL_CMD4, 47504}, T.Call{P.CALL_CMD4, 43440}]))
+      [T.Call{F.CALL_CMD4, 47504}, T.Call{F.CALL_CMD4, 43440}]))
     row("qc_exec_config_before_tail", seq(T.Tr.calls(nir),
-      [T.Call{P.CALL_CMD4, 43451}, T.Call{P.CALL_CMD4, 47511},
-       T.Call{P.CALL_CMD7, P.CP_EXEC_CS}]))
-    row("qc_exec_no_nir_tail_in_cl", Bool.not(seq(T.Tr.calls(cl), [T.Call{P.CALL_CMD7, P.CP_EXEC_CS}])))
-    row("qc_exec_nir_no_runcl", Bool.not(seq(T.Tr.calls(nir), [T.Call{P.CALL_CMD7, P.CP_RUN_OPENCL}])))
-    row("qc_exec_samp_base_present", seq(T.Tr.calls(full), [T.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}]))
-    row("qc_exec_tex_base_present", seq(T.Tr.calls(full), [T.Call{P.CALL_CMD4, 43494}]))
-    row("qc_exec_uav_base_present", seq(T.Tr.calls(full), [T.Call{P.CALL_CMD4, 43506}]))
+      [T.Call{F.CALL_CMD4, 43451}, T.Call{F.CALL_CMD4, 47511},
+       T.Call{F.CALL_CMD7, F.CP_EXEC_CS}]))
+    row("qc_exec_no_nir_tail_in_cl", Bool.not(seq(T.Tr.calls(cl), [T.Call{F.CALL_CMD7, F.CP_EXEC_CS}])))
+    row("qc_exec_nir_no_runcl", Bool.not(seq(T.Tr.calls(nir), [T.Call{F.CALL_CMD7, F.CP_RUN_OPENCL}])))
+    row("qc_exec_samp_base_present", seq(T.Tr.calls(full), [T.Call{F.CALL_CMD4, F.REG_A6XX_SP_CS_SAMPLER_BASE}]))
+    row("qc_exec_tex_base_present", seq(T.Tr.calls(full), [T.Call{F.CALL_CMD4, 43494}]))
+    row("qc_exec_uav_base_present", seq(T.Tr.calls(full), [T.Call{F.CALL_CMD4, 43506}]))
     row("qc_exec_cl_has_no_bases", Bool.not(seq(T.Tr.calls(cl),
-      [T.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}])))
+      [T.Call{F.CALL_CMD4, F.REG_A6XX_SP_CS_SAMPLER_BASE}])))
     row("qc_exec_border_color_after_sampler", seq(T.Tr.calls(full),
-      [T.Call{P.CALL_CMD4, P.REG_A6XX_SP_CS_SAMPLER_BASE}, T.Call{P.CALL_CMD4, 45440}]))
+      [T.Call{F.CALL_CMD4, F.REG_A6XX_SP_CS_SAMPLER_BASE}, T.Call{F.CALL_CMD4, 45440}]))
     row("qc_exec_no_border_without_sampler", Bool.not(seq(T.Tr.calls(cl),
-      [T.Call{P.CALL_CMD4, 45440}])))
-    urow("qc_exec_full_regs_n", U32.from_nat(List.length(&2, U32, Tr.args(P.CALL_CMD4(), T.Tr.calls(full)))))
-    urow("qc_exec_nir_regs_n", U32.from_nat(List.length(&2, U32, Tr.args(P.CALL_CMD4(), T.Tr.calls(nir)))))
+      [T.Call{F.CALL_CMD4, 45440}])))
+    urow("qc_exec_full_regs_n", U32.from_nat(List.length(&2, U32, Tr.args(F.CALL_CMD4(), T.Tr.calls(full)))))
+    urow("qc_exec_nir_regs_n", U32.from_nat(List.length(&2, U32, Tr.args(F.CALL_CMD4(), T.Tr.calls(nir)))))
     # the trailing `self._cache_flush(True, False, False, False)` of :192
-    lrow("qc_exec_tail_flush", Tr.kinds(T.Tr.calls(P.exec.of3(0, 0, 0, False{}, P.exec.mid()))))
-    lrow("qc_exec_flush_only", Tr.kinds(T.Tr.calls(P.flush.of(P.FLUSH_EXEC(), P.Tr.of()))))
+    lrow("qc_exec_tail_flush", Tr.kinds(T.Tr.calls(F.exec.of3(0, 0, 0, False{}, F.exec.mid()))))
+    lrow("qc_exec_flush_only", Tr.kinds(T.Tr.calls(F.flush.of(F.FLUSH_EXEC(), P.Tr.of()))))
 # --- 18: THE FOUR REFUSALS, :79, :118, :120, :332 -----------------------
 # Every one of these is a TRUNCATION, not a flag: `Tr.emit` records nothing
 # once `refused` is set, so `qc_rf_res_traces=0` is the claim -- nothing at
@@ -1864,8 +1865,8 @@ def t_flag() -> IO(Unit):
     urow("qc_flag_clipped_align", flag(FLAG_MEMALIGN(), 255))
     srow("qc_flagname_0", kgsl_name_at(0))
     srow("qc_flagname_3", kgsl_name_at(3))
-    urow("qc_flagix_malign", P.kgsl_ix(FLAG_MEMALIGN()))
-    urow("qc_flagix_absent", P.kgsl_ix("KGSL_NOSUCH"))
+    urow("qc_flagix_malign", F.kgsl_ix(FLAG_MEMALIGN()))
+    urow("qc_flagix_absent", F.kgsl_ix("KGSL_NOSUCH"))
     srow("qc_flagname_absent", kgsl_name_at(4294967295))
 # --- 11: the 62 mesa/kgsl CONSTANTS -------------------------------------
 # Transcribed once each from the oracle, and the oracle reads them off the

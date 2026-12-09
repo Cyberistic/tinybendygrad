@@ -6,7 +6,6 @@
 import Base
 import ../../helpers.bend as H
 
-def u1(nm: String, v: U32) -> String: String.concat([nm, "=", U32.show(v)])
 def b1(nm: String, v: Bool) -> String: String.concat([nm, "=", Bool.show(v)])
 def s1(nm: String, v: String) -> String: String.concat([nm, "=", v])
 
@@ -16,7 +15,6 @@ def show_i32(+x: U32) -> String:
 
 def i1(nm: String, v: U32) -> String: String.concat([nm, "=", show_i32(v)])
 
-def lines_of(xs: List<&2, String>) -> String: String.join(xs, "\n")
 
 type Ent is Data:
   Ent{val: U32, name: String}
@@ -44,21 +42,13 @@ def flds(fs: List<&2, Fld>) -> String: String.join(flds.go(fs), " ")
 
 # THE CONSTANTS AND THE WINDOW. `usb.py:208-229` is the whole memory map: two
 
-def HALF() -> U32: 262144          # 0x40000
 # :208 `HALF, CHUNK, SLOT = 0x40000, 0x40000 - 512, 0x4000`
-def CHUNK() -> U32: U32.sub(HALF(), 512)
 
-def usb_wire(+size: U32) -> U32:
-  U32.mul(U32.div(U32.add(U32.add(size, 512), U32.sub(16384, 1)), 16384), 16384)
 
-def usb_sentinel(+g: U32) -> U32:
-  U32.or(U32.and(g, 16777215), 1358954496)
 
 type Split is Data:
   Split{full: U32, tail: U32, ranged: U32, nranges: U32}
 
-def usb_window(+is_copyin: Bool) -> U32:
-  Bool.pick(U32, is_copyin, CHUNK(), U32.mul(2, CHUNK()))
 
 #     TODO(p3) tinygrad/runtime/support/usb.py:107  `address >> 32`.
 
@@ -74,7 +64,6 @@ def Call.b(x: Call) -> U32:
     case Call{k, a, b, c}: b
 
 # The tail's head. It is here so `M31`'s off-by-one edit COMPILES -- answering
-def K_OPEN() -> U32: 8
 type Tr is Data:
   Tr{calls: List<&2, Call>, next: U32, bad_at: U32, seen: U32, refused: Bool}
 

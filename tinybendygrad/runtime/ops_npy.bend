@@ -17,7 +17,6 @@ def REFUSE_MAP() -> U32: 1
 
 def RUNTIME_NONE() -> U32: 0
 # `[]` as it is WRITTEN, and `[Renderer]` as it is USED. device.py:396 is
-def RENDERERS_PASSED() -> U32: 0
 def RENDERERS_EFFECTIVE() -> U32: 1
 # `self.arch` is None, and device.py:483 asks `if self.arch` -- so NO arch kwarg
 # `Compiled.host` (device.py:418) is "CPU" for any local peer group. Two tags
@@ -50,19 +49,8 @@ def ush(xs: List<&2, U32>, +sep: String, +acc: List<&2, String>) -> List<&2, Str
     case Nil{}: List.reverse(&2, String, acc)
     case x <> t: ush(t, sep, U32.show(x) <> acc)
 
-def ustr(xs: List<&2, U32>) -> String: String.join(ush(xs, ",", Nil{}), ",")
 
-def call_eq.go(a: List<&2, T.Call>, b: List<&2, T.Call>, bad: Bool) -> Bool:
-  match a:
-    case Nil{}: Bool.not(bad)
-    case +x <> t:
-      match b:
-        case Nil{}: False{}
-        case +y <> u: call_eq.go(t, u, Bool.or(bad, Bool.not(T.Tr.has.step.same2(T.Call.k(x), T.Call.k(y), T.Call.arg(x), T.Call.arg(y)))))
 
-def call_list_eq(+a: List<&2, T.Call>, +b: List<&2, T.Call>) -> Bool:
-  Bool.and(U32.is_eq(U32.from_nat(List.length(&2, T.Call, a)),
-                     U32.from_nat(List.length(&2, T.Call, b))), call_eq.go(a, b, False{}))
 
 # THE CONSTRUCTOR. ops_npy.py:4 as one def, and the five rows it answers.
 def Npy.of(+dev: String) -> Npy:
@@ -145,7 +133,6 @@ def npy.free.at(+remote: Bool, +t: T.Tr) -> T.Tr:
 def npy.free(remote: Bool, t: T.Tr) -> T.Tr: npy.free.at(remote, t)
 
 # device.py:328-329 `_map` -- `if Device[buf.device].host != self.dev.host:
-def MSG_MAP(dev: String) -> String: String.concat(["host memory is not on the node of ", dev])
 
 def npy.map.at(+same: Bool, +t: T.Tr) -> T.Tr:
   Bool.pick(T.Tr, same, t, Tr.refuse(REFUSE_MAP(), t))
@@ -160,5 +147,4 @@ def npy.offset(buf: U32, off: U32) -> U32: D.host_offset(buf, off)
 # is the whole difference from `BNXTAllocator._alloc` (ops_rdma.py:27,40), whose
 def npy.view_bytes(size: U32) -> U32: size
 
-def page_bytes(size: U32) -> U32: H.round_up_u32(size, 4096)
 

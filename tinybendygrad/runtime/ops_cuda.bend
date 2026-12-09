@@ -34,13 +34,7 @@ type CuDev is Data:
 # TODO(p3) runtime/ops_cuda.py:57  symbol=cuda_submit  -- the rule's PATTERN also moved, from
 # cu:112 `UPat(Ops.PARAM, tag="cuda")` and cu:113 `tag="stamp"` -- the two tags
 # `size = max([o + w.dtype.itemsize ...], default=8) - 8` -- the END of the last
-def cu.launch_size.at(+end: U32, +best: U32) -> U32:
-  Bool.pick(U32, U32.is_lt(best, end), end, best)
 
-def cu.launch_size.go(ends: List<&2, U32>, best: U32) -> U32:
-  match ends:
-    case Nil{}: U32.sub(best, 8)
-    case e <> t: cu.launch_size.go(t, cu.launch_size.at(e, best))
 
 # cu:49-52 `exec` -- `obj, bufs, vals = prg.to_elf(), get_call_arg_uops(call),
 # cu:84-92 `_map` -- the branch that matters is `buf.device.startswith("CUDA")`

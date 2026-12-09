@@ -7,6 +7,7 @@
 # Every row calls a port def through `P.` and defines nothing the port needs.
 
 import Base
+import fixtures/webgpu_call.bend as F
 import ./../tinybendygrad/runtime/webgpu_call.bend as P
 
 import ./../tinybendygrad/runtime/ops_webgpu.bend as W
@@ -56,7 +57,7 @@ def t_const() -> IO(Unit):
 def t_init() -> IO(Unit):
   do IO<Unit>:
     +c : P.Cs <- IO.pure(P.Cs, P.Cs.init(P.METAL(), P.BOTH()))
-    +d : W.Dev <- IO.pure(W.Dev, P.fx_real_init())
+    +d : W.Dev <- IO.pure(W.Dev, F.fx_real_init())
     row("wgc_init_trace", T.Tr.has(P.Cs.calls(c), W.Tr.calls(W.Dev.tr(d))))
     crow("wgc_init_calls", P.Cs.calls(c))
     crow("wgc_init_real", W.Tr.calls(W.Dev.tr(d)))
@@ -70,7 +71,7 @@ def t_init() -> IO(Unit):
 def t_call() -> IO(Unit):
   do IO<Unit>:
     +c : P.Cs <- IO.pure(P.Cs, P.fx(False{}))
-    +p : W.Pass <- IO.pure(W.Pass, P.fx_real(False{}))
+    +p : W.Pass <- IO.pure(W.Pass, F.fx_real(False{}))
     # EQUALITY, not subsequence: equal lengths plus `Tr.has` is equality, and both
     # halves are one row each so neither can be satisfied alone.
     row("wgc_call_trace", T.Tr.has(P.Cs.calls(c), W.Tr.calls(W.Pass.tr(p))))
@@ -94,18 +95,18 @@ def t_call() -> IO(Unit):
 def t_wait() -> IO(Unit):
   do IO<Unit>:
     +c : P.Cs <- IO.pure(P.Cs, P.fx(True{}))
-    +p : W.Pass <- IO.pure(W.Pass, P.fx_real(True{}))
+    +p : W.Pass <- IO.pure(W.Pass, F.fx_real(True{}))
     row("wgc_wait_trace", T.Tr.has(P.Cs.calls(c), W.Tr.calls(W.Pass.tr(p))))
     row("wgc_wait_len", U32.is_eq(P.Cs.len(c), P.Cs.of_calls(W.seen(W.Pass.tr(p)))))
     crow("wgc_wait_mine", P.Cs.calls(c))
     crow("wgc_wait_real", W.Tr.calls(W.Pass.tr(p)))
-    # `wait` needs the feature (:71), so the same call with P.F16 only must NOT
+    # `wait` needs the feature (:71), so the same call with F.F16 only must NOT
     # create the query set -- the counterpart to `wg_wait_no_ts_creates`.
-    +n : P.Cs <- IO.pure(P.Cs, P.Cs.call(P.bufs3(), 1n, P.ONE(), 8, 1, 1, True{}, P.F16(),
+    +n : P.Cs <- IO.pure(P.Cs, P.Cs.call(P.bufs3(), 1n, P.ONE(), 8, 1, 1, True{}, F.F16(),
                                    "k", "BODY"))
     row("wgc_wait_no_ts", Bool.not(P.Cs.wait(n)))
     urow("wgc_wait_no_ts_steps", P.Cs.len(n))
-    row("wgc_wait_no_ts_eq_nowait", U32.is_eq(P.Cs.len(n), P.Cs.len(P.fx_nowait())))
+    row("wgc_wait_no_ts_eq_nowait", U32.is_eq(P.Cs.len(n), P.Cs.len(F.fx_nowait())))
 
 # --- 5: the descriptors, the thing the trace cannot carry ------------------
 def t_desc() -> IO(Unit):

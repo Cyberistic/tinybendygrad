@@ -9,13 +9,14 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
+import fixtures/system.bend as T
 import ./../tinybendygrad/runtime/support/system.bend as P
 import ./../tinybendygrad/helpers.bend as H
 
 def sys.pagemap(first: Bool, +t: P.Tr) -> P.Tr:
   Bool.pick(P.Tr, first,
     P.Tr.emit(P.CALL_OPEN(), 0, "/proc/self/pagemap",
-      P.sysfs.apply("/proc/sys/vm/compact_unevictable_allowed", "0", "", True{}, True{}, t)),
+      T.sysfs.apply("/proc/sys/vm/compact_unevictable_allowed", "0", "", True{}, True{}, t)),
     t)
 # :84-87 `reserve_va`. THE negative case lives in the python source, which is the
 # best kind: the comment at :86 says "cached, runs only once per range", and the
@@ -118,7 +119,7 @@ def face.in_va(+lo_hi: U32, +lo: U32, +size: U32) -> Bool:
 # ===========================================================================
 def BUS() -> String: "0000:03:00.0"
 def face.is_host_device(+head: String) -> Bool:
-  List.contains(String, String.eq, P.HOST_HEADS(), head)
+  List.contains(String, String.eq, T.HOST_HEADS(), head)
 # :339 `if b._buf % 0x1000: raise RuntimeError("Host mapping requires a page-aligned
 # address")` -- a refusal, and the modulus is a power of two so it is an AND.
 def face.use_sysmem(host: Bool, cpu_access: Bool, force_devmem: Bool, small: Bool) -> Bool:
@@ -308,7 +309,7 @@ def VA_SZ() -> U32: 0                              # 68719476736 == 16 << 32: th
 # :136 `cl(device[:2], pcibus)` -- the device CLASS is the first TWO characters of the
 # device head, and it is two and not one and not three. `AM` for AMD, `CU` for CUDA,
 # `NPU` would be three. So this is a genuine `take(2)` and a row.
-def first_arg(k: U32, +cs: List<&2, P.Call>) -> U32: P.head_u32(List.get(&2, U32, P.Tr.args(k, cs), 0n))
+def first_arg(k: U32, +cs: List<&2, P.Call>) -> U32: T.head_u32(List.get(&2, U32, T.Tr.args(k, cs), 0n))
 # ===========================================================================
 # A BOUNDED `%x`. WALL-FREE, and the bound is written down because it IS the
 # claim: `hx.d4` is exactly four digits and `hx.q` DROPS the leading zeros with an
@@ -332,13 +333,13 @@ def VA_LO2() -> U32: 4096
 # argument made `alloc.fixed` answer 0 and every MAP_FIXED row read as "unset".
 def t_05_va() -> IO(Unit):
   do IO<Unit>:
-    +a : P.Tr <- IO.pure(P.Tr, sys.reserve_va(VA_LO(), VA_SZ(), P.CAP_NO(), Tr.of()))
+    +a : P.Tr <- IO.pure(P.Tr, sys.reserve_va(VA_LO(), VA_SZ(), T.CAP_NO(), Tr.of()))
     urow("sy_va_first_nmmap", Tr.count(P.CALL_MMAP(), Tr.calls(a)))
     urow("sy_va_first_flags", first_arg(P.CALL_MMAP(), Tr.calls(a)))
-    +b : P.Tr <- IO.pure(P.Tr, sys.reserve_va(VA_LO(), VA_SZ(), P.CAP_NO(), a))
+    +b : P.Tr <- IO.pure(P.Tr, sys.reserve_va(VA_LO(), VA_SZ(), T.CAP_NO(), a))
     urow("sy_va_cached_nmmap", Tr.count(P.CALL_MMAP(), Tr.calls(b)))
     urow("sy_va_nreserved", U32.from_nat(List.length(&2, U32, P.Tr.reserved(b))))
-    +c : P.Tr <- IO.pure(P.Tr, sys.reserve_va(VA_LO2(), VA_SZ(), P.CAP_NO(), b))
+    +c : P.Tr <- IO.pure(P.Tr, sys.reserve_va(VA_LO2(), VA_SZ(), T.CAP_NO(), b))
     urow("sy_va_other_nmmap", Tr.count(P.CALL_MMAP(), Tr.calls(c)))
     urow("sy_va_nreserved2", U32.from_nat(List.length(&2, U32, P.Tr.reserved(c))))
 def t_05_va_osx() -> IO(Unit):
@@ -355,11 +356,11 @@ def t_05_pagemap() -> IO(Unit):
     +b : P.Tr <- IO.pure(P.Tr, sys.pagemap(False{}, a))
     urow("sy_pagemap_first", Tr.count(P.CALL_OPEN(), Tr.calls(a)))
     urow("sy_pagemap_cached", Tr.count(P.CALL_OPEN(), Tr.calls(b)))
-    urow("sy_pagemap_total_reads", Tr.count(P.CALL_READ(), Tr.calls(b)))
+    urow("sy_pagemap_total_reads", Tr.count(T.CALL_READ(), Tr.calls(b)))
     # :69 writes the sysfs knob BEFORE :70 opens /proc/self/pagemap, so the READ
     # comes FIRST. The row had them the other way round and was satisfied by
     # `Tr.has` returning False for a reason that had nothing to do with the paths.
-    row("sy_pagemap_order", Tr.has(Tr.calls(b), [P.Call{P.CALL_READ, 0, "/proc/sys/vm/compact_unevictable_allowed"}, P.Call{P.CALL_OPEN, 0, "/proc/self/pagemap"}]))
+    row("sy_pagemap_order", Tr.has(Tr.calls(b), [P.Call{T.CALL_READ, 0, "/proc/sys/vm/compact_unevictable_allowed"}, P.Call{P.CALL_OPEN, 0, "/proc/self/pagemap"}]))
 # --- :91-92 `lock_memory`: a NONZERO return is the refusal --------------------
 def t_05_lock_ok() -> IO(Unit):
   do IO<Unit>:
@@ -376,10 +377,10 @@ def t_05_cache() -> IO(Unit):
 # --- :98-102 `alloc_sysmem` ---------------------------------------------------
 def t_04_write_ok() -> IO(Unit):
   do IO<Unit>:
-    +t : P.Tr <- IO.pure(P.Tr, P.sysfs.apply("/proc/sys/vm/compact_unevictable_allowed", "0", "", True{}, True{}, Tr.of()))
-    urow("sy_write_ok_nsys", Tr.count(P.CALL_SYSTEM(), Tr.calls(t)))
-    urow("sy_write_ok_nread", Tr.count(P.CALL_READ(), Tr.calls(t)))
-    row("sy_write_ok_read", Tr.has(Tr.calls(t), [P.Call{P.CALL_READ, 0, "/proc/sys/vm/compact_unevictable_allowed"}]))
+    +t : P.Tr <- IO.pure(P.Tr, T.sysfs.apply("/proc/sys/vm/compact_unevictable_allowed", "0", "", True{}, True{}, Tr.of()))
+    urow("sy_write_ok_nsys", Tr.count(T.CALL_SYSTEM(), Tr.calls(t)))
+    urow("sy_write_ok_nread", Tr.count(T.CALL_READ(), Tr.calls(t)))
+    row("sy_write_ok_read", Tr.has(Tr.calls(t), [P.Call{T.CALL_READ, 0, "/proc/sys/vm/compact_unevictable_allowed"}]))
     row("sy_write_ok_refused", Tr.refused(t))
 # TWO PREFIXES FOR TWO SITES. `pci.lock_name` (:208) gets the devpref already
 # lowercased, because the two `lower()` calls are the seam's; `pci.class_prefix`
@@ -389,7 +390,7 @@ def t_04_write_ok() -> IO(Unit):
 def HEAD_AMD() -> String: "AMD"
 # the REFUSAL TRUNCATES BEFORE the mmap, so the trace shows no MAP at all.
 def sys.alloc_sysmem(+size: U32, vaddr: U32, +contiguous: Bool, pagesize: U32, t: P.Tr) -> P.Tr:
-  P.sys.alloc_sysmem.go(size, vaddr, contiguous, pagesize, P.alloc.ok(size, contiguous), t)
+  T.sys.alloc_sysmem.go(size, vaddr, contiguous, pagesize, P.alloc.ok(size, contiguous), t)
 # ===========================================================================
 # :126 -- `pci_scan_bus`'s FILTER, and the device table it filters with.
 #
@@ -447,7 +448,7 @@ def bars.PADDR_BASE() -> U32: 2097152               # 0x200000
 # ===========================================================================
 def rmm.read_cmd(+sysmem: Bool) -> U32: Bool.pick(U32, sysmem, 9, 6)
 def sys.call_name(k: U32) -> String:
-  P.sys.call_name.at(P.sys.call_names(), P.sys.call_name.go(
+  P.sys.call_name.at(P.sys.call_names(), T.sys.call_name.go(
     List.length(&2, String, P.sys.call_names()), k, P.sys.call_names(), 0, 0))
 # ===========================================================================
 # READING THE TRACE.
@@ -459,17 +460,17 @@ def sys.call_name(k: U32) -> String:
 # `ops_webgpu` M23 lesson arriving again, and the harness is what found it.
 def t_11_has() -> IO(Unit):
   do IO<Unit>:
-    row("sy_has_present", Tr.has([P.Call{P.CALL_MMAP, 1, "a"}, P.Call{P.CALL_SYSTEM, 2, "b"}],
-      [P.Call{P.CALL_SYSTEM, 2, "b"}]))
-    row("sy_has_absent", Tr.has([P.Call{P.CALL_MMAP, 1, "a"}], [P.Call{P.CALL_SYSTEM, 2, "b"}]))
+    row("sy_has_present", Tr.has([P.Call{P.CALL_MMAP, 1, "a"}, P.Call{T.CALL_SYSTEM, 2, "b"}],
+      [P.Call{T.CALL_SYSTEM, 2, "b"}]))
+    row("sy_has_absent", Tr.has([P.Call{P.CALL_MMAP, 1, "a"}], [P.Call{T.CALL_SYSTEM, 2, "b"}]))
     # the REVERSED pattern: the same two calls, the other way round
-    row("sy_has_reversed", Tr.has([P.Call{P.CALL_MMAP, 1, "a"}, P.Call{P.CALL_SYSTEM, 2, "b"}],
-      [P.Call{P.CALL_SYSTEM, 2, "b"}, P.Call{P.CALL_MMAP, 1, "a"}]))
+    row("sy_has_reversed", Tr.has([P.Call{P.CALL_MMAP, 1, "a"}, P.Call{T.CALL_SYSTEM, 2, "b"}],
+      [P.Call{T.CALL_SYSTEM, 2, "b"}, P.Call{P.CALL_MMAP, 1, "a"}]))
     # the right kinds in the right order, but the WRONG argument
     row("sy_has_wrong_arg", Tr.has([P.Call{P.CALL_MMAP, 1, "a"}], [P.Call{P.CALL_MMAP, 2, "a"}]))
     # the right argument, the wrong STRING -- the half a `U32` slot could not carry
     row("sy_has_wrong_str", Tr.has([P.Call{P.CALL_MMAP, 1, "a"}], [P.Call{P.CALL_MMAP, 1, "b"}]))
-def rpc.options(t: P.Tr) -> P.Tr: P.rpc.opts(P.rpc.buf_opts(),
+def rpc.options(t: P.Tr) -> P.Tr: T.rpc.opts(P.rpc.buf_opts(),
   P.Tr.emit(28, 6, "TCP_NODELAY", t))
 # ===========================================================================
 # :454 -- `if DEV.interface.startswith("MOCK"): from test.mockgpu.mockgpu import
@@ -545,7 +546,7 @@ def Rcmd.second() -> List<&2, String>: P.list.drop(13, P.Rcmd.names())
 # A SWAPPED `dev` and `bar` is a silently wrong request, and the byte sizes are the only
 # thing a count gate would catch -- so the port carries the six FIELD NAMES in order
 # and the gate prints them.
-def Rcmd.of(s: String) -> U32: P.Rcmd.of.go(s, P.Rcmd.names(), 0)
+def Rcmd.of(s: String) -> U32: T.Rcmd.of.go(s, P.Rcmd.names(), 0)
 # A `U32` countdown as the FIRST argument is refused, and a `Nat` countdown cannot be
 # read after the arm spends it (bend2-constraints.md, positions 6847 and 1404), so the
 # countdown is a `Nat`, the list is the second scrutinee, and the arms cover the CROSS
@@ -621,7 +622,7 @@ def t_02_gid() -> IO(Unit):
 # A do-block binder of a `Data` record is AFFINE -- one read -- and a trace needs
 # five. So each fixture is its own def, and the rows that read one trace live with
 # it. That is the same shape `am/ip.bend` uses and it is the price of the linearity.
-def cap.atomic_on(osx: U32) -> Bool: U32.is_eq(osx, P.CAP_NO())
+def cap.atomic_on(osx: U32) -> Bool: U32.is_eq(osx, T.CAP_NO())
 # the USBPCIDevice constants, :277-282, and they are a fixed table rather than
 # arguments because :277 SPELLS them at the call site.
 def cap.fences(lib: U32) -> Bool: U32.is_ne(lib, 0)
@@ -653,7 +654,7 @@ def cap.load(t: P.Tr) -> P.Tr: P.Tr.emit(18, 0, "atomic", t)
 # format table has no zero row. The INDEX direction uses the 4294967295 sentinel
 # instead, and `sy_el_absent` and `sy_eli_absent` are the two rows that say so.
 def Tr.strs(k: U32, +cs: List<&2, P.Call>) -> List<&2, String>:
-  P.Tr.strs.go(List.length(&2, P.Call, cs), k, cs, Nil{})
+  T.Tr.strs.go(List.length(&2, P.Call, cs), k, cs, Nil{})
 # :369-370 the INT arm: `sl = slice(k, k + 1)`, so `st = k * el` and `en = (k + 1) * el`.
 # MEASURED: k=3 with el=1 gives st=3 en=4.
 def t_11_libs_trace() -> IO(Unit):
@@ -672,17 +673,17 @@ def cap.barrier_lib(osx: U32, have_atomic: Bool, have_sys: Bool) -> U32:
 # no-op, not an error.
 def t_03_libs() -> IO(Unit):
   do IO<Unit>:
-    urow("sy_lib_linux_atomic", cap.barrier_lib(P.CAP_NO(), True{}, False{}))
-    urow("sy_lib_linux_noatomic", cap.barrier_lib(P.CAP_NO(), False{}, False{}))
+    urow("sy_lib_linux_atomic", cap.barrier_lib(T.CAP_NO(), True{}, False{}))
+    urow("sy_lib_linux_noatomic", cap.barrier_lib(T.CAP_NO(), False{}, False{}))
     urow("sy_lib_osx_sys", cap.barrier_lib(P.CAP_YES(), False{}, True{}))
     urow("sy_lib_osx_nosys", cap.barrier_lib(P.CAP_YES(), False{}, False{}))
     # THE NEGATIVE CASE: OSX with an atomic library present must NOT consult it.
     urow("sy_lib_osx_atomic_ignored", cap.barrier_lib(P.CAP_YES(), True{}, False{}))
-    row("sy_fence_linux", cap.fences(cap.barrier_lib(P.CAP_NO(), True{}, False{})))
+    row("sy_fence_linux", cap.fences(cap.barrier_lib(T.CAP_NO(), True{}, False{})))
     row("sy_fence_osx", cap.fences(cap.barrier_lib(P.CAP_YES(), False{}, True{})))
-    row("sy_nofence_linux", cap.fences(cap.barrier_lib(P.CAP_NO(), False{}, False{})))
+    row("sy_nofence_linux", cap.fences(cap.barrier_lib(T.CAP_NO(), False{}, False{})))
     row("sy_nofence_osx", cap.fences(cap.barrier_lib(P.CAP_YES(), False{}, False{})))
-    row("sy_atomic_on_linux", cap.atomic_on(P.CAP_NO()))
+    row("sy_atomic_on_linux", cap.atomic_on(T.CAP_NO()))
     row("sy_atomic_on_osx", cap.atomic_on(P.CAP_YES()))
     t_11_libs_trace()
 def cap.populate_from(osx: U32) -> U32:
@@ -692,16 +693,16 @@ def cap.populate_from(osx: U32) -> U32:
 # :122-123 the base-class filter, `int(read(..., "class"), 16) >> 16 != base_class`.
 # The shift is 16 and the comparison is against the WHOLE shifted value, so
 # `0x30000 >> 16 == 0x03` accepts and `0x020000 >> 16 == 0x02` does not.
-def mapflag_of(v: U32) -> U32: P.mapflag_of.go(v, P.mapflag_values(), 0)
-def mapflag_of_linux(v: U32) -> U32: P.mapflag_of.go(v, P.mapflag_values_linux(), 0)
+def mapflag_of(v: U32) -> U32: T.mapflag_of.go(v, T.mapflag_values(), 0)
+def mapflag_of_linux(v: U32) -> U32: T.mapflag_of.go(v, T.mapflag_values_linux(), 0)
 def t_01_caps() -> IO(Unit):
   do IO<Unit>:
     # --- :50-51 the two platform-dependent constants, BOTH arms
-    urow("sy_map_locked_linux", P.cap.locked_of(P.CAP_NO()))
-    urow("sy_map_locked_osx", P.cap.locked_of(P.CAP_YES()))
-    urow("sy_map_populate_linux", P.cap.populate_of(P.CAP_NO()))
-    urow("sy_map_populate_osx", P.cap.populate_of(P.CAP_YES()))
-    urow("sy_map_populate_from_linux", cap.populate_from(P.CAP_NO()))
+    urow("sy_map_locked_linux", T.cap.locked_of(T.CAP_NO()))
+    urow("sy_map_locked_osx", T.cap.locked_of(P.CAP_YES()))
+    urow("sy_map_populate_linux", T.cap.populate_of(T.CAP_NO()))
+    urow("sy_map_populate_osx", T.cap.populate_of(P.CAP_YES()))
+    urow("sy_map_populate_from_linux", cap.populate_from(T.CAP_NO()))
     urow("sy_map_populate_from_osx", cap.populate_from(P.CAP_YES()))
     urow("sy_map_anon_linux", 32)
     urow("sy_map_anon_osx", 4096)
@@ -775,9 +776,9 @@ def t_09_probe_vfio() -> IO(Unit):
     +a : P.Tr <- IO.pure(P.Tr, pci.probe(BUS(), False{}, True{}, Tr.of()))
     row("sy_pci_vfio", Tr.has(Tr.calls(a), [P.Call{P.CALL_WRITE, 1, P.pci.path(BUS(), P.pci.tail(3))}]))
 def scan.amd(vndr: U32, device: U32) -> Bool:
-  P.scan.keeps(vndr, 4098, device, [65535], [P.amd_ids()])
+  T.scan.keeps(vndr, 4098, device, [65535], [T.amd_ids()])
 def scan.nv(vndr: U32, device: U32) -> Bool:
-  P.scan.keeps(vndr, 4318, device, [65280], [P.nv_ids()])
+  T.scan.keeps(vndr, 4318, device, [65280], [T.nv_ids()])
 # :117's `f"{v:x}:{d:x}"`, the OSX id, beside :124's Linux `pcibus` string. Two
 # different strings for the same device, and which one you get is the platform.
 def scan.base_ok(class_code: U32, base_class: U32) -> Bool:
@@ -811,11 +812,11 @@ def t_07_scan() -> IO(Unit):
     row("sy_nv_2100", scan.nv(4318, 8448))
     row("sy_nv_amd_id", scan.nv(4318, 29772))
     # the term alone, so a row can say WHICH conjunct refused
-    row("sy_term_amd_744c", P.scan.term(29772, 65535, P.amd_ids()))
-    row("sy_term_amd_75b4", P.scan.term(30132, 65535, P.amd_ids()))
-    row("sy_term_nv_2f01", P.scan.term(12033, 65280, P.nv_ids()))
-    urow("sy_namd", U32.from_nat(List.length(&2, U32, P.amd_ids())))
-    urow("sy_nnv", U32.from_nat(List.length(&2, U32, P.nv_ids())))
+    row("sy_term_amd_744c", T.scan.term(29772, 65535, T.amd_ids()))
+    row("sy_term_amd_75b4", T.scan.term(30132, 65535, T.amd_ids()))
+    row("sy_term_nv_2f01", T.scan.term(12033, 65280, T.nv_ids()))
+    urow("sy_namd", U32.from_nat(List.length(&2, U32, T.amd_ids())))
+    urow("sy_nnv", U32.from_nat(List.length(&2, U32, T.nv_ids())))
     # --- :122 the base-class shift
     row("sy_base_030000", scan.base_ok(196608, 3))
     row("sy_base_030200", scan.base_ok(197632, 3))
@@ -896,21 +897,21 @@ def t_06_alloc() -> IO(Unit):
     row("sy_alloc_ok_2m1", P.alloc.ok(2097153, True{}))
     row("sy_alloc_ok_1g_not_contig", P.alloc.ok(1073741824, False{}))
     # --- :100 the WALRUS: rounded ONLY when contiguous
-    urow("sy_alloc_size_1000_contig", P.alloc.size(4096, True{}, 4096))
-    urow("sy_alloc_size_1000_plain", P.alloc.size(4096, False{}, 4096))
-    urow("sy_alloc_size_1001_contig", P.alloc.size(4097, True{}, 4096))
-    urow("sy_alloc_size_1001_plain", P.alloc.size(4097, False{}, 4096))
-    urow("sy_alloc_size_2000_contig", P.alloc.size(8192, True{}, 4096))
-    urow("sy_alloc_size_1000000_contig", P.alloc.size(16777216, True{}, 4096))
+    urow("sy_alloc_size_1000_contig", T.alloc.size(4096, True{}, 4096))
+    urow("sy_alloc_size_1000_plain", T.alloc.size(4096, False{}, 4096))
+    urow("sy_alloc_size_1001_contig", T.alloc.size(4097, True{}, 4096))
+    urow("sy_alloc_size_1001_plain", T.alloc.size(4097, False{}, 4096))
+    urow("sy_alloc_size_2000_contig", T.alloc.size(8192, True{}, 4096))
+    urow("sy_alloc_size_1000000_contig", T.alloc.size(16777216, True{}, 4096))
     # --- the flags, term by term
-    urow("sy_alloc_huge_1page", P.alloc.huge(4096, True{}, 4096))
-    urow("sy_alloc_huge_2page", P.alloc.huge(8192, True{}, 4096))
-    urow("sy_alloc_huge_not_contig", P.alloc.huge(8192, False{}, 4096))
-    urow("sy_alloc_fixed_0", P.alloc.fixed(0))
-    urow("sy_alloc_fixed_nz", P.alloc.fixed(VA_ADDR_LO()))
-    urow("sy_alloc_flags_2000_0", P.alloc.flags(8192, True{}, 0, 4096))
-    urow("sy_alloc_flags_2000_nz", P.alloc.flags(8192, True{}, VA_ADDR_LO(), 4096))
-    urow("sy_alloc_flags_1000_nz", P.alloc.flags(4096, False{}, VA_ADDR_LO(), 4096))
+    urow("sy_alloc_huge_1page", T.alloc.huge(4096, True{}, 4096))
+    urow("sy_alloc_huge_2page", T.alloc.huge(8192, True{}, 4096))
+    urow("sy_alloc_huge_not_contig", T.alloc.huge(8192, False{}, 4096))
+    urow("sy_alloc_fixed_0", T.alloc.fixed(0))
+    urow("sy_alloc_fixed_nz", T.alloc.fixed(VA_ADDR_LO()))
+    urow("sy_alloc_flags_2000_0", T.alloc.flags(8192, True{}, 0, 4096))
+    urow("sy_alloc_flags_2000_nz", T.alloc.flags(8192, True{}, VA_ADDR_LO(), 4096))
+    urow("sy_alloc_flags_1000_nz", T.alloc.flags(4096, False{}, VA_ADDR_LO(), 4096))
     urow("sy_mmap_base", 40993)
     t_06_alloc_huge()
     t_06_alloc_fixed()
@@ -950,9 +951,9 @@ def t_11_sock_str() -> IO(Unit):
   do IO<Unit>:
     +a : P.Tr <- IO.pure(P.Tr, rpc.options(Tr.of()))
     srow("sy_sock_opts_str", sxs(Tr.strs(28, Tr.calls(a))))
-    lrow("sy_sock_args", P.Tr.args(28, Tr.calls(a)))
+    lrow("sy_sock_args", T.Tr.args(28, Tr.calls(a)))
 # --- :36/:42 the mmap / munmap seam -------------------------------------------
-def cfgs(xs: List<&2, P.Cfg>) -> String: P.cfgs.go(xs, Nil{})
+def cfgs(xs: List<&2, P.Cfg>) -> String: T.cfgs.go(xs, Nil{})
 def REQ_OFF_BAR() -> U32: 5
 def rmm.write_cmd(+sysmem: Bool) -> U32: Bool.pick(U32, sysmem, 10, 7)
 def post.n4(a0: U32, a1: U32, a2: U32) -> List<&2, U32>: P.post.slots(4, a0, a1, a2)
@@ -995,11 +996,11 @@ def t_11_pagemask() -> IO(Unit):
 def rmm.int_st(k: U32, el: U32) -> U32: U32.mul(k, el)
 def t_04_write_retry() -> IO(Unit):
   do IO<Unit>:
-    +t : P.Tr <- IO.pure(P.Tr, P.sysfs.apply("/x", "1", "", False{}, True{}, Tr.of()))
-    urow("sy_write_retry_nsys", Tr.count(P.CALL_SYSTEM(), Tr.calls(t)))
-    urow("sy_write_retry_nread", Tr.count(P.CALL_READ(), Tr.calls(t)))
+    +t : P.Tr <- IO.pure(P.Tr, T.sysfs.apply("/x", "1", "", False{}, True{}, Tr.of()))
+    urow("sy_write_retry_nsys", Tr.count(T.CALL_SYSTEM(), Tr.calls(t)))
+    urow("sy_write_retry_nread", Tr.count(T.CALL_READ(), Tr.calls(t)))
     urow("sy_write_retry_nopen", Tr.count(P.CALL_OPEN(), Tr.calls(t)))
-    row("sy_write_retry_cmd", Tr.has(Tr.calls(t), [P.Call{P.CALL_SYSTEM, 0, "sudo sh -c 'echo 1 > /x'"}]))
+    row("sy_write_retry_cmd", Tr.has(Tr.calls(t), [P.Call{T.CALL_SYSTEM, 0, "sudo sh -c 'echo 1 > /x'"}]))
     row("sy_write_retry_refused", Bool.not(Tr.refused(t)))
 # `cfg & PCI_BASE_ADDRESS_SPACE == PCI_BASE_ADDRESS_SPACE` -- bit 0 set means a
 # memory BAR and clear means an I/O BAR, and an I/O BAR is SKIPPED entirely.
@@ -1016,7 +1017,7 @@ def sys.call_of(s: String) -> U32:
     case "close": 1
     case "mmap": P.CALL_MMAP()
     case "munmap": P.CALL_MUNMAP()
-    case "system": P.CALL_SYSTEM()
+    case "system": T.CALL_SYSTEM()
     case "mlock": 5
     case "flock": 6
     case "umask": 7
@@ -1024,7 +1025,7 @@ def sys.call_of(s: String) -> U32:
     case "exists": 9
     case "listdir": 10
     case "seek": 11
-    case "read": P.CALL_READ()
+    case "read": T.CALL_READ()
     case "write": P.CALL_WRITE()
     case "eventfd": 14
     case "select.register": 15
@@ -1033,18 +1034,18 @@ def sys.call_of(s: String) -> U32:
     case "cdll": 18
     case "fence": 19
     case "poll": 20
-    case "ioctl": P.CALL_IOCTL()
+    case "ioctl": T.CALL_IOCTL()
     case "vfio.check_extension": 22
     case "vfio.set_container": 23
     case "vfio.set_iommu": 24
     case "vfio.get_device_fd": 25
     case "vfio.set_irqs": 26
-    case "connect": P.CALL_CONNECT()
+    case "connect": T.CALL_CONNECT()
     case "setsockopt": 28
     case "send": 29
     case "recv": 30
     case "poller": 31
-    case "resolve": P.CALL_RESOLVE()
+    case "resolve": T.CALL_RESOLVE()
     case _: 33
 # reverse: a `got` accumulator and not a two-list walk, because the names are
 # unique, so "the last hit" is "the only hit". The key is the INDEX, and the
@@ -1236,7 +1237,7 @@ def VFIO_MODPROBE() -> String: "sudo modprobe vfio-pci disable_idle_d3=1"
 # lowercased prefix and both answer the SAME file. MEASURED against CPython:
 # 'AMD' and 'am' both give 'am_0000:03:00.0.lock', and that is the point of the
 # `lower()`. TODO(p3) runtime/support/system.py:205  symbol=__init__ -- the two `lower()` calls.
-def sys.is_mock(head: String) -> Bool: List.contains(String, String.eq, P.MOCK_HEADS(), head)
+def sys.is_mock(head: String) -> Bool: List.contains(String, String.eq, T.MOCK_HEADS(), head)
 # ===========================================================================
 # THE FIXTURES. Real bus ids and real sizes, so a row is a real answer and not a
 # shape check. Every one of these strings and numbers is MEASURED; the oracle is
@@ -1643,18 +1644,18 @@ def t_08_bars() -> IO(Unit):
 # --- :208 the ORDER of `PCIDevice.__init__` -----------------------------------
 def t_04_write_fail() -> IO(Unit):
   do IO<Unit>:
-    +t : P.Tr <- IO.pure(P.Tr, P.sysfs.apply("/x", "1", "", False{}, False{}, Tr.of()))
+    +t : P.Tr <- IO.pure(P.Tr, T.sysfs.apply("/x", "1", "", False{}, False{}, Tr.of()))
     row("sy_write_fail_refused", Tr.refused(t))
-    urow("sy_write_fail_nsys", Tr.count(P.CALL_SYSTEM(), Tr.calls(t)))
-    urow("sy_write_fail_nread", Tr.count(P.CALL_READ(), Tr.calls(t)))
+    urow("sy_write_fail_nsys", Tr.count(T.CALL_SYSTEM(), Tr.calls(t)))
+    urow("sy_write_fail_nread", Tr.count(T.CALL_READ(), Tr.calls(t)))
 def t_04_sysfs() -> IO(Unit):
   do IO<Unit>:
     # --- WALL 2: THE STRING, diffed BESIDE CPython's and never as a boolean
-    srow("sy_echo_pagemap", P.sysfs.echo("0", "/proc/sys/vm/compact_unevictable_allowed"))
-    srow("sy_echo_enable", P.sysfs.echo("1", P.pci.path(BUS(), P.pci.tail(0))))
-    srow("sy_echo_reset", P.sysfs.echo("1", P.pci.path(BUS(), P.pci.tail(9))))
-    urow("sy_echo_len_pagemap", U32.from_nat(List.length(&2, Char, String.to_list(P.sysfs.echo("0", "/proc/sys/vm/compact_unevictable_allowed")))))
-    urow("sy_echo_len_enable", U32.from_nat(List.length(&2, Char, String.to_list(P.sysfs.echo("1", P.pci.path(BUS(), P.pci.tail(0)))))))
+    srow("sy_echo_pagemap", T.sysfs.echo("0", "/proc/sys/vm/compact_unevictable_allowed"))
+    srow("sy_echo_enable", T.sysfs.echo("1", P.pci.path(BUS(), P.pci.tail(0))))
+    srow("sy_echo_reset", T.sysfs.echo("1", P.pci.path(BUS(), P.pci.tail(9))))
+    urow("sy_echo_len_pagemap", U32.from_nat(List.length(&2, Char, String.to_list(T.sysfs.echo("0", "/proc/sys/vm/compact_unevictable_allowed")))))
+    urow("sy_echo_len_enable", U32.from_nat(List.length(&2, Char, String.to_list(T.sysfs.echo("1", P.pci.path(BUS(), P.pci.tail(0)))))))
     srow("sy_modprobe", VFIO_MODPROBE())
     # --- :57 `(expected or value)`, a TRUTHINESS rule
     srow("sy_want_none", P.sysfs.want("", "0"))

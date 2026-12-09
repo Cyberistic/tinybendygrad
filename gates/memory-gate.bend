@@ -9,18 +9,19 @@
 # nothing that the port needs.
 
 import Base
+import fixtures/memory.bend as F
 import ./../tinybendygrad/runtime/support/memory.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/runtime/support/trace.bend as T
 
-def calcsizes_names() -> List<&2, String>: P.cfmt.go(P.calcsizes(), Nil{})
-def fmt_of_size(sz: U32) -> U32: P.nat_ix(P.cfmt_sz.go(P.calcsizes(), sz, 0, 0n))
+def calcsizes_names() -> List<&2, String>: F.cfmt.go(F.calcsizes(), Nil{})
+def fmt_of_size(sz: U32) -> U32: F.nat_ix(F.cfmt_sz.go(F.calcsizes(), sz, 0, 0n))
 # every `struct.calcsize` below is >= 1, so a `0` size IS the out-of-range
 # answer and needs no second condition.
 # :8 -- `__len__` is `self.nbytes // struct.calcsize(self.fmt)`. BOTH READS are
 # off the SAME record, so `+m` is required -- and it is a copy, so the row can
 # be recomputed without a second `P.Mv`.
-def mmio_len(+m: P.Mv) -> U32: U32.div(P.Mv.nbytes(m), P.calcsize_i(P.Mv.fmt(m)))
+def mmio_len(+m: P.Mv) -> U32: U32.div(F.Mv.nbytes(m), F.calcsize_i(F.Mv.fmt(m)))
 # :12 -- `MMIOInterface(self.addr+offset, (self.nbytes - offset) if size is
 # None else size, fmt=fmt or self.fmt)`. The SIZE arm is a `Maybe`, because
 # Python's `None` is not `0` here: a view of the WHOLE remainder is not a
@@ -29,15 +30,15 @@ def mmio_len(+m: P.Mv) -> U32: U32.div(P.Mv.nbytes(m), P.calcsize_i(P.Mv.fmt(m))
 # rebase.
 def mmio_view_sz(root: P.Mv, size: Maybe<&2, U32>, off: U32) -> U32:
   match size:
-    case None{}: U32.sub(P.Mv.nbytes(root), off)
+    case None{}: U32.sub(F.Mv.nbytes(root), off)
     case Some{+s}: s
 # `fmt or self.fmt` -- an absent fmt arg keeps the parent's, which is `Bool`'s
 # zero, so the sentinel is `fmt_absent` again and NOT index 0 ('B' is 0).
 def mmio_view_fmt(root: P.Mv, fmt: Maybe<&2, U32>) -> U32:
   match fmt:
-    case None{}: P.Mv.fmt(root)
+    case None{}: F.Mv.fmt(root)
     case Some{+f}: f
-def mmio_view_off(root: P.Mv, off: U32) -> U32: U32.add(P.Mv.addr(root), off)
+def mmio_view_off(root: P.Mv, off: U32) -> U32: U32.add(F.Mv.addr(root), off)
 # `mv_nbytes_root` -- the byte WINDOW a view sees is bounded by the ROOT's
 # bytes, and the answer is the root's `nbytes` for a root. Written as a def so
 # a nested view is one call away instead of a re-read of the parent.
@@ -48,7 +49,7 @@ def mmio_view_off(root: P.Mv, off: U32) -> U32: U32.add(P.Mv.addr(root), off)
 # return TYPES off one comparison, and the comparison is a string equality
 # against 'B' -- so `mmio_is_byte_fmt` is the row that says which arm, and
 # `mem_mmio_byte_fmt_*` is its truth table.
-def mmio_is_byte_fmt(f: U32) -> Bool: U32.is_eq(f, P.mmio_def_fmt())
+def mmio_is_byte_fmt(f: U32) -> Bool: U32.is_eq(f, F.mmio_def_fmt())
 # :15 -- `self.size, self.ptr, self.base, self.wrap = size, 0, base, wrap`. THE
 # POINTER STARTS AT ZERO and NOT AT `base`, so the first allocation is at
 # `base` and the window is `[base, base+size)`.
@@ -56,18 +57,18 @@ def bump_of(size: U32, base: U32, wrap: Bool) -> P.Bump: P.Bump{size, 0, base, w
 # :21 -- `return res + self.base`, the ADDRESS. It is the ALIGNED OFFSET plus
 # base and NOT `self.ptr + base`, which is why `bump_addr_of` reads the RESULT
 # record's `res` and not the state's `ptr`.
-def bump_addr_of(+r: P.BumpR, b: P.Bump) -> U32: P.bump_addr(P.Bump.base(b), P.BumpR.res(r))
+def bump_addr_of(+r: P.BumpR, b: P.Bump) -> U32: F.bump_addr(P.Bump.base(b), P.BumpR.res(r))
 def bump_ptr_is_end(+b: P.Bump, +size: U32, +align: U32) -> Bool:
-  P.bump_ptr_end(P.bump_ptr_of(P.bump_try(b, size, align)), P.bump_end(P.bump_res(b, align), size))
+  F.bump_ptr_end(F.bump_ptr_of(F.bump_try(b, size, align)), F.bump_end(F.bump_res(b, align), size))
 def aspace_val_is_ix_plus1() -> Bool:
-  P.aspace_val_is_ix_plus1.go(P.Space.go_v(P.aspace_at_ix(0)))
-def vm_size_match(+v: P.Vmap) -> Bool: U32.is_eq(P.Vmap.size(v), P.vm_psize_sum(P.Vmap.paddrs(v)))
+  P.aspace_val_is_ix_plus1.go(P.Space.go_v(F.aspace_at_ix(0)))
+def vm_size_match(+v: P.Vmap) -> Bool: U32.is_eq(P.Vmap.size(v), F.vm_psize_sum(F.Vmap.paddrs(v)))
 # :250 -- `VirtMapping(self.identity_va(uncached) + paddr, size, [(paddr, size)],
 # aspace=AddrSpace.PHYS, uncached=uncached)`. `SNOOPED IS NOT SUPPLIED`, so it
 # is `False` by default -- and `aspace` is `PHYS` regardless of the device,
 # unlike :225 where it is the caller's. `vmap_gmmu0` is the row family.
 def vmap_gmmu0(va: U32, paddr: U32, +size: U32, uncached: Bool) -> P.Vmap:
-  P.vmap_all(va, size, [P.Pa{paddr, size}], 0, uncached, False{})
+  F.vmap_all(va, size, [P.Pa{paddr, size}], 0, uncached, False{})
 # THE `GMMU=0` ADDRESS: `self.identity_va(uncached) + paddr`, so the IDENTITY
 # mapping's base is ADDED to the physical address. `vm_gmmu0_va` is the sum and
 # it is NOT `paddr` alone -- which is the whole point of `identity_va`.
@@ -79,7 +80,7 @@ def vm_unmap_va(v: P.Vmap) -> U32: P.Vmap.va_addr(v)
 def vm_unmap_sz(v: P.Vmap) -> U32: P.Vmap.size(v)
 # THE NUMBER OF SEGMENTS, which is the one field a `U32` row can read without
 # going through the `P.Pa` list's element type.
-def vm_npaddrs(+v: P.Vmap) -> U32: U32.from_nat(List.length(&2, P.Pa, P.Vmap.paddrs(v)))
+def vm_npaddrs(+v: P.Vmap) -> U32: U32.from_nat(List.length(&2, P.Pa, F.Vmap.paddrs(v)))
 # `va_shifts + [va_bits + 1]`, the list :186 builds. THE ORDER IS `va_shifts`
 # THEN the extra, and the reversal happens LATER -- so a port that reverses
 # `lvl_msb` instead of reversing the two results is a different bug with the
@@ -88,14 +89,14 @@ def vm_npaddrs(+v: P.Vmap) -> U32: U32.from_nat(List.length(&2, P.Pa, P.Vmap.pad
 # the extra is `va_bits + 1`, NOT `va_bits`. So `lvl_msb` is one longer than
 # `va_shifts` and `level_cnt = len(va_shifts)` is one shorter. `mem_lvl_msb_*`
 # is the row and `mem_level_cnt_*` the count, and they differ by construction.
-def lvl_msb_len(shifts: List<&2, U32>) -> U32: U32.add(P.level_cnt(shifts), 1)
+def lvl_msb_len(shifts: List<&2, U32>) -> U32: U32.add(F.level_cnt(shifts), 1)
 def pte_ladder(+shifts: List<&2, U32>, va_bits: U32, lv: U32) -> Bool:
-  P.pte_ladder.go(P.covers_of(shifts), P.cnts_of(shifts, va_bits), lv)
+  P.pte_ladder.go(F.covers_of(shifts), F.cnts_of(shifts, va_bits), lv)
 # :202 -- `(...).bit_length() - 1 - 12`. The `- 12` IS THE LAST SUBTRACTION and
 # it is subtracted from a LOGARITHM, so a fragment of 0 means a 4KB page.
 def frag_of(+va: U32, +sz: U32, must_cover: Bool) -> U32:
-  U32.sub(P.bitlen1(P.frag_min(va, sz, must_cover)), U32.add(1, 12))
-def vm_loops_opposite(+v: P.Vmap) -> Bool: P.vm_loops_opposite.go(P.vm_free_paddrs(v), P.vm_psize_sum(P.Vmap.paddrs(v)))
+  U32.sub(F.bitlen1(F.frag_min(va, sz, must_cover)), U32.add(1, 12))
+def vm_loops_opposite(+v: P.Vmap) -> Bool: P.vm_loops_opposite.go(F.vm_free_paddrs(v), F.vm_psize_sum(F.Vmap.paddrs(v)))
 
 # --- THE GATE ROWS ----------------------------------------------------
 # ===========================================================================
@@ -130,9 +131,9 @@ def aix.go(+ss: List<&2, P.Space>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ss:
     case Nil{}: acc
     case s <> t: aix.go(t, List.append(&2, U32, acc, [P.Space.ix(s)]))
-def aspace_ixs() -> List<&2, U32>: aix.go(P.aspaces(), Nil{})
-def aspace_vals() -> List<&2, U32>: aval.go(P.aspaces(), Nil{})
-def aspace_nms() -> String: String.join(anm.go(P.aspaces(), Nil{}), " ")
+def aspace_ixs() -> List<&2, U32>: aix.go(F.aspaces(), Nil{})
+def aspace_vals() -> List<&2, U32>: aval.go(F.aspaces(), Nil{})
+def aspace_nms() -> String: String.join(anm.go(F.aspaces(), Nil{}), " ")
 def fmt_name_of.go(m: Maybe<&2, String>) -> String:
   match m:
     case None{}: ""
@@ -142,24 +143,24 @@ def fmt_name_of(i: U32) -> String: fmt_name_of.go(List.get(&2, String, calcsizes
 # hold and > 1 for every multi-character one. That is the `.cast()` refusal's
 # ACTUAL predicate, measured by CPython, and the row is here rather than a Bool
 # so the length itself is the claim.
-def fmt_b() -> U32: P.fmt_ix_name("B")
-def fmt_b1() -> U32: P.fmt_ix_name("b")
-def fmt_h() -> U32: P.fmt_ix_name("H")
-def fmt_i() -> U32: P.fmt_ix_name("I")
-def fmt_q() -> U32: P.fmt_ix_name("Q")
-def fmt_d() -> U32: P.fmt_ix_name("d")
+def fmt_b() -> U32: F.fmt_ix_name("B")
+def fmt_b1() -> U32: F.fmt_ix_name("b")
+def fmt_h() -> U32: F.fmt_ix_name("H")
+def fmt_i() -> U32: F.fmt_ix_name("I")
+def fmt_q() -> U32: F.fmt_ix_name("Q")
+def fmt_d() -> U32: F.fmt_ix_name("d")
 # `nbytes % calcsize(fmt) != 0` -- the second measured refusal, and the rows
 # come in PAIRS: a refused length and an accepted one at the same item size.
 def odd_not_mult(nb: U32, isz: U32) -> Bool: Bool.not(U32.is_eq(U32.mod(nb, isz), 0))
 # THE ROOT of the view fixtures: an `I`-cast 0x2000-byte window at 0x90000000.
 # 0x90000000 is 2415919104 and `mmio_accum_root` is CPython's own `m.addr`, so
 # the number is measured rather than chosen.
-def vroot() -> P.Mv: P.mmio_of(0, 2415919104, 8192, fmt_i())
+def vroot() -> P.Mv: F.mmio_of(0, 2415919104, 8192, fmt_i())
 # THE VIEW of the root at `off`, with an optional size and fmt -- the whole of
 # :12 in one call, and the three rows `mem_mmio_view_addr_*` /
 # `mem_mmio_view_nbytes_*` / `mmio_view_fmt_*` are its three fields.
 def vview(+root: P.Mv, +off: U32, sz: Maybe<&2, U32>, fmt: Maybe<&2, U32>) -> P.Mv:
-  P.mmio_of(0, mmio_view_off(root, off), mmio_view_sz(root, sz, off), mmio_view_fmt(root, fmt))
+  F.mmio_of(0, mmio_view_off(root, off), mmio_view_sz(root, sz, off), mmio_view_fmt(root, fmt))
 # `__len__` of a view is `nbytes // calcsize(fmt)` on the VIEW's own fields,
 # so it is `mmio_len` of the built view and not a separate formula.
 def vlen(v: P.Mv) -> U32: mmio_len(v)
@@ -185,7 +186,7 @@ def b_aligned() -> P.Bump: bump_of(8192, 0, True{})
 # REFUSING state the advance stops, which is what CPython does -- and taking the
 # RESULT's state is why a refusal that moved the pointer would show up as a
 # later `bump_over_ptr_*` disagreement rather than passing silently.
-def b_adv(+b: P.Bump, +ba: Ba) -> P.Bump: P.BumpR.b(P.bump_try(b, Ba.sz(ba), Ba.al(ba)))
+def b_adv(+b: P.Bump, +ba: Ba) -> P.Bump: F.BumpR.b(F.bump_try(b, Ba.sz(ba), Ba.al(ba)))
 def b_adv2(+b: P.Bump, +a1: Ba, a2: Ba) -> P.Bump: b_adv(b_adv(b, a1), a2)
 def b_adv3(+b: P.Bump, +a1: Ba, +a2: Ba, a3: Ba) -> P.Bump: b_adv(b_adv2(b, a1, a2), a3)
 def b_adv4(+b: P.Bump, +a1: Ba, +a2: Ba, +a3: Ba, a4: Ba) -> P.Bump: b_adv(b_adv3(b, a1, a2, a3), a4)
@@ -199,7 +200,7 @@ def b_adv8(+b: P.Bump, +a1: Ba, +a2: Ba, +a3: Ba, +a4: Ba, +a5: Ba, +a6: Ba, +a7
 # `Bool.pick` evaluates both arms, so the ADVANCE is built in both arms and the
 # refusal is the selector. `b_adv` on the refusing state is the IDENTITY, so
 # even the arm Python never runs is well-formed.
-def refused_of(+b: P.Bump, +ba: Ba) -> Bool: P.BumpR.refused(P.bump_try(b, Ba.sz(ba), Ba.al(ba)))
+def refused_of(+b: P.Bump, +ba: Ba) -> Bool: P.BumpR.refused(F.bump_try(b, Ba.sz(ba), Ba.al(ba)))
 # THE SEQUENCE FOLD, and it is ONE def and not a `.go`/`.stop` chain because the
 # chain is MUTUAL RECURSION: `.stop` needs `.fuel` and `.fuel` needs `.stop`
 # (rule at `bend2-constraints.md` position 4958). So the refusal is carried in
@@ -218,7 +219,7 @@ def stop_list(refused: Bool, +allocs: List<&2, Ba>) -> List<&2, Ba>:
 # RESULT's `res` and the state's `base` and never the state's `ptr`.
 def bump_seq.ans(refused: Bool, +b: P.Bump, +ba: Ba, +acc: List<&2, U32>) -> List<&2, U32>:
   Bool.pick(List<&2, U32>, refused, acc,
-    List.append(&2, U32, acc, [P.bump_addr(P.Bump.base(b), P.BumpR.res(P.bump_try(b, Ba.sz(ba), Ba.al(ba))))]))
+    List.append(&2, U32, acc, [F.bump_addr(P.Bump.base(b), P.BumpR.res(F.bump_try(b, Ba.sz(ba), Ba.al(ba))))]))
 def bump_seq.fuel(fuel: Nat, +b: P.Bump, +allocs: List<&2, Ba>, acc: List<&2, U32>) -> List<&2, U32>:
   match fuel:
     case 0n: acc
@@ -226,16 +227,16 @@ def bump_seq.fuel(fuel: Nat, +b: P.Bump, +allocs: List<&2, Ba>, acc: List<&2, U3
       match allocs:
         case Nil{}: acc
         case ba <> t:
-          bump_seq.fuel(p, P.BumpR.b(P.bump_try(b, Ba.sz(ba), Ba.al(ba))),
+          bump_seq.fuel(p, F.BumpR.b(F.bump_try(b, Ba.sz(ba), Ba.al(ba))),
                         stop_list(refused_of(b, ba), t), bump_seq.ans(refused_of(b, ba), b, ba, acc))
 def bump_seq(+b: P.Bump, +allocs: List<&2, Ba>) -> List<&2, U32>:
   bump_seq.fuel((List.length(&2, Ba, allocs) : Nat), b, allocs, Nil{})
-# THE POINTER TRACE, which is `bump_seq` over `P.Bump.ptr` instead of over the
+# THE POINTER TRACE, which is `bump_seq` over `F.Bump.ptr` instead of over the
 # returned address. The two are not the same list: the ADDRESS resets to `base`
 # on the wrap arm while the POINTER resets to 0, and a list that shows the
 # address at `0` cannot say which of the two happened.
 def bump_ptr_seq.ans(refused: Bool, +b: P.Bump, +ba: Ba, +acc: List<&2, U32>) -> List<&2, U32>:
-  Bool.pick(List<&2, U32>, refused, acc, List.append(&2, U32, acc, [P.Bump.ptr(P.BumpR.b(P.bump_try(b, Ba.sz(ba), Ba.al(ba))))]))
+  Bool.pick(List<&2, U32>, refused, acc, List.append(&2, U32, acc, [F.Bump.ptr(F.BumpR.b(F.bump_try(b, Ba.sz(ba), Ba.al(ba))))]))
 def bump_ptr_seq.fuel(fuel: Nat, +b: P.Bump, +allocs: List<&2, Ba>, acc: List<&2, U32>) -> List<&2, U32>:
   match fuel:
     case 0n: acc
@@ -243,16 +244,16 @@ def bump_ptr_seq.fuel(fuel: Nat, +b: P.Bump, +allocs: List<&2, Ba>, acc: List<&2
       match allocs:
         case Nil{}: acc
         case ba <> t:
-          bump_ptr_seq.fuel(p, P.BumpR.b(P.bump_try(b, Ba.sz(ba), Ba.al(ba))),
+          bump_ptr_seq.fuel(p, F.BumpR.b(F.bump_try(b, Ba.sz(ba), Ba.al(ba))),
                             stop_list(refused_of(b, ba), t), bump_ptr_seq.ans(refused_of(b, ba), b, ba, acc))
 def bump_ptr_seq(+b: P.Bump, +allocs: List<&2, Ba>) -> List<&2, U32>:
   bump_ptr_seq.fuel((List.length(&2, Ba, allocs) : Nat), b, allocs, Nil{})
 # THE PER-STEP READERS, which is the split again: `over` builds the argument of
 # the comparison, `pad` the padding, `noround` the MUTATED comparison. Three
 # separate rows per fixture so a mutation moves exactly one of them.
-def bump_noround(+b: P.Bump, size: U32) -> Bool: U32.is_gt(U32.add(P.Bump.ptr(b), size), P.Bump.size(b))
-def over_of(+b: P.Bump, +ba: Ba) -> Bool: P.bump_overflow(b, Ba.sz(ba), Ba.al(ba))
-def pad_of(+b: P.Bump, +ba: Ba) -> U32: P.bump_round(P.Bump.ptr(b), Ba.al(ba))
+def bump_noround(+b: P.Bump, size: U32) -> Bool: U32.is_gt(U32.add(F.Bump.ptr(b), size), F.Bump.size(b))
+def over_of(+b: P.Bump, +ba: Ba) -> Bool: F.bump_overflow(b, Ba.sz(ba), Ba.al(ba))
+def pad_of(+b: P.Bump, +ba: Ba) -> U32: F.bump_round(F.Bump.ptr(b), Ba.al(ba))
 def noround_of(+b: P.Bump, +ba: Ba) -> Bool: bump_noround(b, Ba.sz(ba))
 # `bump_noround` is `ptr + size > self.size` -- :17 WITH THE ROUND DROPPED. It
 # is a named def so the harness can move it without moving the rule.
@@ -263,7 +264,7 @@ def b_over.row2(+tag: String, +b: P.Bump, over: Bool, pad: U32, noround: Bool) -
     urow(String.concat(["bump_over_", tag]), Bool.to_u32(over))
     urow(String.concat(["bump_over_pad_", tag]), pad)
     urow(String.concat(["bump_over_noround_", tag]), Bool.to_u32(noround))
-    urow(String.concat(["bump_over_ptr_", tag]), P.Bump.ptr(b))
+    urow(String.concat(["bump_over_ptr_", tag]), F.Bump.ptr(b))
     IO.pure(Unit, Unit{})
 def b_over.row(tag: String, +b: P.Bump, +ba: Ba) -> IO(Unit):
   b_over.row2(tag, b, over_of(b, ba), pad_of(b, ba), noround_of(b, ba))
@@ -306,14 +307,14 @@ def bump_last(answers: List<&2, U32>) -> U32: bump_last.go(answers, 0)
 # visible difference between two lists rather than a matching pair.
 # THE `AddrSpace` TABLE, BOTH DIRECTIONS, and the ALIAS row. `ops_rdma.bend`
 # records `AddrSpace` as `[PHYS, SYS, PEER]` with SYS at index 1 -- that is
-# `P.ASPACE_SYS_IX`, and this is that claim MEASURED.
+# `F.ASPACE_SYS_IX`, and this is that claim MEASURED.
 def t_aspace() -> IO(Unit):
   do IO<Unit>:
     urow("aspace_phys_val", 1)
     urow("aspace_sys_val", 2)
     urow("aspace_peer_val", 3)
     urow("aspace_phys_ix", 0)
-    urow("aspace_sys_ix", P.ASPACE_SYS_IX())
+    urow("aspace_sys_ix", F.ASPACE_SYS_IX())
     urow("aspace_peer_ix", 2)
     srow("aspace_names", "PHYS SYS PEER")
     lrow("aspace_tbl_ix", aspace_ixs())
@@ -360,27 +361,27 @@ def t_bump_refuse() -> IO(Unit):
     lrow("bump_ptr_seq_wrap", bump_ptr_seq(b_wrap(), ba_list()))
     lrow("bump_ptr_seq_based", bump_ptr_seq(b_based(), ba_list()))
     lrow("bump_ptr_seq_aligned", bump_ptr_seq(b_aligned(), ba_list()))
-    urow("bump_refuse_ptr_before", P.Bump.ptr(b_adv(b_plain(), Ba{16, 1})))
-    urow("bump_refuse_ptr_after", P.Bump.ptr(b_adv(b_adv(b_plain(), Ba{16, 1}), Ba{4096, 4096})))
-    urow("bump_refuse_same", Bool.to_u32(U32.is_eq(P.Bump.ptr(b_adv(b_adv(b_plain(), Ba{16, 1}), Ba{4096, 4096})), P.Bump.ptr(b_adv(b_plain(), Ba{16, 1})))))
+    urow("bump_refuse_ptr_before", F.Bump.ptr(b_adv(b_plain(), Ba{16, 1})))
+    urow("bump_refuse_ptr_after", F.Bump.ptr(b_adv(b_adv(b_plain(), Ba{16, 1}), Ba{4096, 4096})))
+    urow("bump_refuse_same", Bool.to_u32(U32.is_eq(F.Bump.ptr(b_adv(b_adv(b_plain(), Ba{16, 1}), Ba{4096, 4096})), F.Bump.ptr(b_adv(b_plain(), Ba{16, 1})))))
     # FILL THE WINDOW and ask for one more byte: two 0x800-at-0x100 requests put
     # the pointer at exactly 0x1000, so a 16-byte request overflows by exactly
     # 16 and the WRAP arm resets `self.ptr = 0` -- so the answer is 0 and NOT
     # 0x1000. That is the whole content of :19 and `bump_wrap_ptr_pre` is the
     # pointer that makes the overflow happen at all.
-    urow("bump_wrap_ptr_pre", P.Bump.ptr(b_full(b_wrap())))
-    urow("bump_wrap_over", Bool.to_u32(P.bump_overflow(b_full(b_wrap()), 16, 1)))
-    urow("bump_wrap_next", bump_addr_of(P.bump_try(b_full(b_wrap()), 16, 1), b_wrap()))
-    urow("bump_wrap_ptr_post", P.Bump.ptr(b_adv(b_full(b_wrap()), Ba{16, 1})))
+    urow("bump_wrap_ptr_pre", F.Bump.ptr(b_full(b_wrap())))
+    urow("bump_wrap_over", Bool.to_u32(F.bump_overflow(b_full(b_wrap()), 16, 1)))
+    urow("bump_wrap_next", bump_addr_of(F.bump_try(b_full(b_wrap()), 16, 1), b_wrap()))
+    urow("bump_wrap_ptr_post", F.Bump.ptr(b_adv(b_full(b_wrap()), Ba{16, 1})))
     # THE ALIGNED WRAP, the other half: a request whose alignment padding is
     # what tips it over, where the UNPADDED test would not have. This is the
     # pair that makes `bump_over_*` and `bump_over_noround_*` separable at the
     # same state.
-    urow("bump_wrap_a_pre", P.Bump.ptr(b_half(b_wrap())))
-    urow("bump_wrap_a_over", Bool.to_u32(P.bump_overflow(b_half(b_wrap()), 2048, 256)))
+    urow("bump_wrap_a_pre", F.Bump.ptr(b_half(b_wrap())))
+    urow("bump_wrap_a_over", Bool.to_u32(F.bump_overflow(b_half(b_wrap()), 2048, 256)))
     urow("bump_wrap_a_noround", Bool.to_u32(bump_noround(b_half(b_wrap()), 2048)))
-    urow("bump_wrap_a_next", bump_addr_of(P.bump_try(b_half(b_wrap()), 2048, 256), b_wrap()))
-    urow("bump_wrap_a_post", P.Bump.ptr(b_adv(b_half(b_wrap()), Ba{2048, 256})))
+    urow("bump_wrap_a_next", bump_addr_of(F.bump_try(b_half(b_wrap()), 2048, 256), b_wrap()))
+    urow("bump_wrap_a_post", F.Bump.ptr(b_adv(b_half(b_wrap()), Ba{2048, 256})))
     # THE REFUSAL FLAG, which is how the two lanes share one `U32`
     # representation: the sixth request raises on `plain` and not on `wrap`.
     urow("bump_pair_plain_refused", Bool.to_u32(refused_of(b_plain5(), Ba{4096, 4096})))
@@ -406,7 +407,7 @@ def t_bump() -> IO(Unit):
 def t_calcsizes() -> IO(Unit):
   do IO<Unit>:
     srow("calcsizes_names", "B b H h I i Q q f d ? 2I 4B 2H 8B I2B 3I 16B 6I 32B 12I 2d 4f")
-    lrow("calcsizes_sizes", P.calcsizes_sizes())
+    lrow("calcsizes_sizes", F.calcsizes_sizes())
     # THE REVERSE DIRECTION: for each size `struct.calcsize` DOES return, the
     # FIRST fmt with that size. `calcsize` is not injective -- size 4 is 'I',
     # 'i', 'f', '4B' and '2H' -- so the reverse answer is a CHOICE, and this is
@@ -479,35 +480,35 @@ def v3() -> P.Mv: vview(v2(), 4, None{}, None{})
 # swapped column is a DIFFERENT LIST rather than a matching pair of scalars. The
 # order is the oracle's `MMIO` list and the names are in that order too.
 def mmio_fixtures() -> List<&2, P.Mv>:
-  [P.mmio_of(0, 2415919104, 4096, fmt_b()), P.mmio_of(0, 2415919104, 4096, fmt_h()),
-   P.mmio_of(0, 2415919104, 4096, fmt_i()), P.mmio_of(0, 2415919104, 4096, fmt_q()),
-   P.mmio_of(0, 2415919104, 4096, fmt_d()), P.mmio_of(0, 2415919104, 4096, fmt_b1()),
-   P.mmio_of(0, 2415919104, 4098, fmt_h()), P.mmio_of(0, 2415919104, 4097, fmt_b()),
-   P.mmio_of(0, 2415919104, 4099, fmt_b1())]
+  [F.mmio_of(0, 2415919104, 4096, fmt_b()), F.mmio_of(0, 2415919104, 4096, fmt_h()),
+   F.mmio_of(0, 2415919104, 4096, fmt_i()), F.mmio_of(0, 2415919104, 4096, fmt_q()),
+   F.mmio_of(0, 2415919104, 4096, fmt_d()), F.mmio_of(0, 2415919104, 4096, fmt_b1()),
+   F.mmio_of(0, 2415919104, 4098, fmt_h()), F.mmio_of(0, 2415919104, 4097, fmt_b()),
+   F.mmio_of(0, 2415919104, 4099, fmt_b1())]
 def col.addr.go(+ms: List<&2, P.Mv>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ms:
     case Nil{}: acc
-    case m <> t: col.addr.go(t, List.append(&2, U32, acc, [P.Mv.addr(m)]))
+    case m <> t: col.addr.go(t, List.append(&2, U32, acc, [F.Mv.addr(m)]))
 def col.addr(ms: List<&2, P.Mv>) -> List<&2, U32>: col.addr.go(ms, Nil{})
 def col.nb.go(+ms: List<&2, P.Mv>, +acc: List<&2, U32>) -> List<&2, U32>:
   match ms:
     case Nil{}: acc
-    case m <> t: col.nb.go(t, List.append(&2, U32, acc, [P.Mv.nbytes(m)]))
+    case m <> t: col.nb.go(t, List.append(&2, U32, acc, [F.Mv.nbytes(m)]))
 def col.nb(ms: List<&2, P.Mv>) -> List<&2, U32>: col.nb.go(ms, Nil{})
 def col.fmt.go(+ms: List<&2, P.Mv>, +acc: List<&2, String>) -> List<&2, String>:
   match ms:
     case Nil{}: acc
-    case m <> t: col.fmt.go(t, List.append(&2, String, acc, [fmt_name_of(P.Mv.fmt(m))]))
+    case m <> t: col.fmt.go(t, List.append(&2, String, acc, [fmt_name_of(F.Mv.fmt(m))]))
 def col.fmt(ms: List<&2, P.Mv>) -> List<&2, String>: col.fmt.go(ms, Nil{})
 # THE `.tolist()` ARM of :9 IS the non-'B' ARM, so these Bool columns ARE the
 # branch: 'B' is the byte format, and `fmt == 'B'` is what :9 tests.
 def col.byte.go(+ms: List<&2, P.Mv>, +acc: List<&2, String>) -> List<&2, String>:
   match ms:
     case Nil{}: acc
-    case m <> t: col.byte.go(t, List.append(&2, String, acc, [Bool.show(mmio_is_byte_fmt(P.Mv.fmt(m)))]))
+    case m <> t: col.byte.go(t, List.append(&2, String, acc, [Bool.show(mmio_is_byte_fmt(F.Mv.fmt(m)))]))
 def col.byte(ms: List<&2, P.Mv>) -> List<&2, String>: col.byte.go(ms, Nil{})
 
-# THE FORMAT-NAME COLUMN of `P.calcsizes()`, which is the table the multichar claim
+# THE FORMAT-NAME COLUMN of `F.calcsizes()`, which is the table the multichar claim
 # is made over. Reusing it keeps the two lanes' fixture lists identical by
 # construction rather than by two transcriptions that happen to agree.
 def mmio_fmts() -> List<&2, String>: calcsizes_names()
@@ -523,22 +524,22 @@ def mcol.refused.go(+fs: List<&2, String>, +acc: List<&2, U32>) -> List<&2, U32>
 def mcol.refused(fs: List<&2, String>) -> List<&2, U32>: mcol.refused.go(fs, Nil{})
 def t_mmio_len() -> IO(Unit):
   do IO<Unit>:
-    urow("mmio_len_b", vlen(P.mmio_of(0, 2415919104, 4096, fmt_b())))
-    urow("mmio_len_h", vlen(P.mmio_of(0, 2415919104, 4096, fmt_h())))
-    urow("mmio_len_i", vlen(P.mmio_of(0, 2415919104, 4096, fmt_i())))
-    urow("mmio_len_q", vlen(P.mmio_of(0, 2415919104, 4096, fmt_q())))
-    urow("mmio_len_d", vlen(P.mmio_of(0, 2415919104, 4096, fmt_d())))
-    urow("mmio_len_b1", vlen(P.mmio_of(0, 2415919104, 4096, fmt_b1())))
-    urow("mmio_len_h2", vlen(P.mmio_of(0, 2415919104, 4098, fmt_h())))
-    urow("mmio_len_oddb", vlen(P.mmio_of(0, 2415919104, 4097, fmt_b())))
-    urow("mmio_len_oddb2", vlen(P.mmio_of(0, 2415919104, 4099, fmt_b1())))
+    urow("mmio_len_b", vlen(F.mmio_of(0, 2415919104, 4096, fmt_b())))
+    urow("mmio_len_h", vlen(F.mmio_of(0, 2415919104, 4096, fmt_h())))
+    urow("mmio_len_i", vlen(F.mmio_of(0, 2415919104, 4096, fmt_i())))
+    urow("mmio_len_q", vlen(F.mmio_of(0, 2415919104, 4096, fmt_q())))
+    urow("mmio_len_d", vlen(F.mmio_of(0, 2415919104, 4096, fmt_d())))
+    urow("mmio_len_b1", vlen(F.mmio_of(0, 2415919104, 4096, fmt_b1())))
+    urow("mmio_len_h2", vlen(F.mmio_of(0, 2415919104, 4098, fmt_h())))
+    urow("mmio_len_oddb", vlen(F.mmio_of(0, 2415919104, 4097, fmt_b())))
+    urow("mmio_len_oddb2", vlen(F.mmio_of(0, 2415919104, 4099, fmt_b1())))
     lrow("mmio_addr_tbl", col.addr(mmio_fixtures()))
     lrow("mmio_nbytes_tbl", col.nb(mmio_fixtures()))
     srow("mmio_fmt_tbl", String.join(col.fmt(mmio_fixtures()), " "))
     srow("mmio_isbyte_tbl", String.join(col.byte(mmio_fixtures()), " "))
     # and the DEFAULT fmt of :7, which is 'B' and therefore the byte arm.
-    urow("mmio_def_fmt_ix", P.mmio_def_fmt())
-    srow("mmio_def_fmt_nm", fmt_name_of(P.mmio_def_fmt()))
+    urow("mmio_def_fmt_ix", F.mmio_def_fmt())
+    srow("mmio_def_fmt_nm", fmt_name_of(F.mmio_def_fmt()))
     IO.pure(Unit, Unit{})
 # :12 -- the `size=None` ARM, which is `self.nbytes - offset` and NOT 0. The
 # `whole` fixture (offset 0, size None) answers 8192 and the `end` fixture
@@ -546,21 +547,21 @@ def t_mmio_len() -> IO(Unit):
 # sections apart and a port that collapsed `None` to 0 fails `whole`.
 def t_mmio_nest1() -> IO(Unit):
   do IO<Unit>:
-    urow("mmio_nest1_addr", P.Mv.addr(v1()))
-    urow("mmio_nest1_nbytes", P.Mv.nbytes(v1()))
+    urow("mmio_nest1_addr", F.Mv.addr(v1()))
+    urow("mmio_nest1_nbytes", F.Mv.nbytes(v1()))
     IO.pure(Unit, Unit{})
 def t_mmio_nest2() -> IO(Unit):
   do IO<Unit>:
-    urow("mmio_nest2_addr", P.Mv.addr(v2()))
-    urow("mmio_nest2_nbytes", P.Mv.nbytes(v2()))
-    srow("mmio_nest2_fmt", fmt_name_of(P.Mv.fmt(v2())))
+    urow("mmio_nest2_addr", F.Mv.addr(v2()))
+    urow("mmio_nest2_nbytes", F.Mv.nbytes(v2()))
+    srow("mmio_nest2_fmt", fmt_name_of(F.Mv.fmt(v2())))
     urow("mmio_nest2_len", vlen(v2()))
-    urow("mmio_nest3_addr", P.Mv.addr(v3()))
-    urow("mmio_nest3_nbytes", P.Mv.nbytes(v3()))
-    srow("mmio_nest3_fmt", fmt_name_of(P.Mv.fmt(v3())))
-    urow("mmio_accum_root", P.Mv.addr(vroot()))
+    urow("mmio_nest3_addr", F.Mv.addr(v3()))
+    urow("mmio_nest3_nbytes", F.Mv.nbytes(v3()))
+    srow("mmio_nest3_fmt", fmt_name_of(F.Mv.fmt(v3())))
+    urow("mmio_accum_root", F.Mv.addr(vroot()))
     urow("mmio_accum_sum", 268)
-    urow("mmio_accum_addr", U32.sub(P.Mv.addr(v3()), P.Mv.addr(vroot())))
+    urow("mmio_accum_addr", U32.sub(F.Mv.addr(v3()), F.Mv.addr(vroot())))
     IO.pure(Unit, Unit{})
 # THE two measured construction constraints, and they are NEGATIVE rows: each is
 # a construction CPython REFUSES. (1) `.cast(fmt)` takes a SINGLE character, so
@@ -609,17 +610,17 @@ def t_mmio_refuse() -> IO(Unit):
 # sections apart and a port that collapsed `None` to 0 fails `whole`.
 def t_mmio_view0() -> IO(Unit):
   do IO<Unit>:
-    urow("mmio_view_addr_whole", P.Mv.addr(vview(vroot(), 0, None{}, None{})))
-    urow("mmio_view_nbytes_whole", P.Mv.nbytes(vview(vroot(), 0, None{}, None{})))
-    srow("mmio_view_fmt_whole", fmt_name_of(P.Mv.fmt(vview(vroot(), 0, None{}, None{}))))
+    urow("mmio_view_addr_whole", F.Mv.addr(vview(vroot(), 0, None{}, None{})))
+    urow("mmio_view_nbytes_whole", F.Mv.nbytes(vview(vroot(), 0, None{}, None{})))
+    srow("mmio_view_fmt_whole", fmt_name_of(F.Mv.fmt(vview(vroot(), 0, None{}, None{}))))
     urow("mmio_view_len_whole", vlen(vview(vroot(), 0, None{}, None{})))
-    urow("mmio_view_addr_off", P.Mv.addr(vview(vroot(), 16, None{}, None{})))
-    urow("mmio_view_nbytes_off", P.Mv.nbytes(vview(vroot(), 16, None{}, None{})))
-    srow("mmio_view_fmt_off", fmt_name_of(P.Mv.fmt(vview(vroot(), 16, None{}, None{}))))
+    urow("mmio_view_addr_off", F.Mv.addr(vview(vroot(), 16, None{}, None{})))
+    urow("mmio_view_nbytes_off", F.Mv.nbytes(vview(vroot(), 16, None{}, None{})))
+    srow("mmio_view_fmt_off", fmt_name_of(F.Mv.fmt(vview(vroot(), 16, None{}, None{}))))
     urow("mmio_view_len_off", vlen(vview(vroot(), 16, None{}, None{})))
-    urow("mmio_view_addr_end", P.Mv.addr(vview(vroot(), 8192, None{}, None{})))
-    urow("mmio_view_nbytes_end", P.Mv.nbytes(vview(vroot(), 8192, None{}, None{})))
-    srow("mmio_view_fmt_end", fmt_name_of(P.Mv.fmt(vview(vroot(), 8192, None{}, None{}))))
+    urow("mmio_view_addr_end", F.Mv.addr(vview(vroot(), 8192, None{}, None{})))
+    urow("mmio_view_nbytes_end", F.Mv.nbytes(vview(vroot(), 8192, None{}, None{})))
+    srow("mmio_view_fmt_end", fmt_name_of(F.Mv.fmt(vview(vroot(), 8192, None{}, None{}))))
     urow("mmio_view_len_end", vlen(vview(vroot(), 8192, None{}, None{})))
     IO.pure(Unit, Unit{})
 # the `size=...` ARM, which REPLACES the subtraction rather than adjusting it,
@@ -628,17 +629,17 @@ def t_mmio_view0() -> IO(Unit):
 # the only difference is the arm.
 def t_mmio_view1() -> IO(Unit):
   do IO<Unit>:
-    urow("mmio_view_addr_sz", P.Mv.addr(vview(vroot(), 16, Some{256}, None{})))
-    urow("mmio_view_nbytes_sz", P.Mv.nbytes(vview(vroot(), 16, Some{256}, None{})))
-    srow("mmio_view_fmt_sz", fmt_name_of(P.Mv.fmt(vview(vroot(), 16, Some{256}, None{}))))
+    urow("mmio_view_addr_sz", F.Mv.addr(vview(vroot(), 16, Some{256}, None{})))
+    urow("mmio_view_nbytes_sz", F.Mv.nbytes(vview(vroot(), 16, Some{256}, None{})))
+    srow("mmio_view_fmt_sz", fmt_name_of(F.Mv.fmt(vview(vroot(), 16, Some{256}, None{}))))
     urow("mmio_view_len_sz", vlen(vview(vroot(), 16, Some{256}, None{})))
-    urow("mmio_view_addr_all", P.Mv.addr(vview(vroot(), 16, Some{256}, Some{fmt_i()})))
-    urow("mmio_view_nbytes_all", P.Mv.nbytes(vview(vroot(), 16, Some{256}, Some{fmt_i()})))
+    urow("mmio_view_addr_all", F.Mv.addr(vview(vroot(), 16, Some{256}, Some{fmt_i()})))
+    urow("mmio_view_nbytes_all", F.Mv.nbytes(vview(vroot(), 16, Some{256}, Some{fmt_i()})))
     urow("mmio_view_len_all", vlen(vview(vroot(), 16, Some{256}, Some{fmt_i()})))
-    srow("mmio_view_fmt_all", fmt_name_of(P.Mv.fmt(vview(vroot(), 16, Some{256}, Some{fmt_i()}))))
-    urow("mmio_view_addr_sz0", P.Mv.addr(vview(vroot(), 16, Some{0}, None{})))
-    urow("mmio_view_nbytes_sz0", P.Mv.nbytes(vview(vroot(), 16, Some{0}, None{})))
-    srow("mmio_view_fmt_sz0", fmt_name_of(P.Mv.fmt(vview(vroot(), 16, Some{0}, None{}))))
+    srow("mmio_view_fmt_all", fmt_name_of(F.Mv.fmt(vview(vroot(), 16, Some{256}, Some{fmt_i()}))))
+    urow("mmio_view_addr_sz0", F.Mv.addr(vview(vroot(), 16, Some{0}, None{})))
+    urow("mmio_view_nbytes_sz0", F.Mv.nbytes(vview(vroot(), 16, Some{0}, None{})))
+    srow("mmio_view_fmt_sz0", fmt_name_of(F.Mv.fmt(vview(vroot(), 16, Some{0}, None{}))))
     urow("mmio_view_len_sz0", vlen(vview(vroot(), 16, Some{0}, None{})))
     IO.pure(Unit, Unit{})
 # `fmt or self.fmt` -- a SUPPLIED fmt replaces the parent's and an absent one
@@ -647,18 +648,18 @@ def t_mmio_view1() -> IO(Unit):
 # arm of the `or`.
 def t_mmio_view2() -> IO(Unit):
   do IO<Unit>:
-    urow("mmio_view_nbytes_fmt", P.Mv.nbytes(vview(vroot(), 16, None{}, Some{fmt_h()})))
+    urow("mmio_view_nbytes_fmt", F.Mv.nbytes(vview(vroot(), 16, None{}, Some{fmt_h()})))
     urow("mmio_view_len_fmt", vlen(vview(vroot(), 16, None{}, Some{fmt_h()})))
-    srow("mmio_view_fmt_fmt", fmt_name_of(P.Mv.fmt(vview(vroot(), 16, None{}, Some{fmt_h()}))))
-    urow("mmio_view_addr_fmt", P.Mv.addr(vview(vroot(), 16, None{}, Some{fmt_h()})))
-    urow("mmio_view_nbytes_b_off", P.Mv.nbytes(vview(vroot(), 16, None{}, Some{fmt_b()})))
-    urow("mmio_view_addr_b_off", P.Mv.addr(vview(vroot(), 16, None{}, Some{fmt_b()})))
+    srow("mmio_view_fmt_fmt", fmt_name_of(F.Mv.fmt(vview(vroot(), 16, None{}, Some{fmt_h()}))))
+    urow("mmio_view_addr_fmt", F.Mv.addr(vview(vroot(), 16, None{}, Some{fmt_h()})))
+    urow("mmio_view_nbytes_b_off", F.Mv.nbytes(vview(vroot(), 16, None{}, Some{fmt_b()})))
+    urow("mmio_view_addr_b_off", F.Mv.addr(vview(vroot(), 16, None{}, Some{fmt_b()})))
     urow("mmio_view_len_b_off", vlen(vview(vroot(), 16, None{}, Some{fmt_b()})))
-    srow("mmio_view_fmt_b_off", fmt_name_of(P.Mv.fmt(vview(vroot(), 16, None{}, Some{fmt_b()}))))
-    urow("mmio_view_addr_b_all", P.Mv.addr(vview(vroot(), 8, Some{2048}, Some{fmt_b()})))
-    urow("mmio_view_nbytes_b_all", P.Mv.nbytes(vview(vroot(), 8, Some{2048}, Some{fmt_b()})))
+    srow("mmio_view_fmt_b_off", fmt_name_of(F.Mv.fmt(vview(vroot(), 16, None{}, Some{fmt_b()}))))
+    urow("mmio_view_addr_b_all", F.Mv.addr(vview(vroot(), 8, Some{2048}, Some{fmt_b()})))
+    urow("mmio_view_nbytes_b_all", F.Mv.nbytes(vview(vroot(), 8, Some{2048}, Some{fmt_b()})))
     urow("mmio_view_len_b_all", vlen(vview(vroot(), 8, Some{2048}, Some{fmt_b()})))
-    srow("mmio_view_fmt_b_all", fmt_name_of(P.Mv.fmt(vview(vroot(), 8, Some{2048}, Some{fmt_b()}))))
+    srow("mmio_view_fmt_b_all", fmt_name_of(F.Mv.fmt(vview(vroot(), 8, Some{2048}, Some{fmt_b()}))))
     IO.pure(Unit, Unit{})
 # `view(0, None, None)` IS THE IDENTITY -- address unchanged, nbytes unchanged,
 # fmt unchanged -- and that is a claim in its own right: `mmio_view_addr_root`
@@ -666,9 +667,9 @@ def t_mmio_view2() -> IO(Unit):
 # `mmio_view_nbytes_whole`, one section apart.
 def t_mmio_view3() -> IO(Unit):
   do IO<Unit>:
-    urow("mmio_view_addr_root", P.Mv.addr(vview(vroot(), 0, None{}, None{})))
-    urow("mmio_view_nbytes_root", P.Mv.nbytes(vview(vroot(), 0, None{}, None{})))
-    srow("mmio_view_fmt_root", fmt_name_of(P.Mv.fmt(vview(vroot(), 0, None{}, None{}))))
+    urow("mmio_view_addr_root", F.Mv.addr(vview(vroot(), 0, None{}, None{})))
+    urow("mmio_view_nbytes_root", F.Mv.nbytes(vview(vroot(), 0, None{}, None{})))
+    srow("mmio_view_fmt_root", fmt_name_of(F.Mv.fmt(vview(vroot(), 0, None{}, None{}))))
     urow("mmio_view_len_root", vlen(vview(vroot(), 0, None{}, None{})))
     IO.pure(Unit, Unit{})
 # A THREE-LEVEL NEST, and the ACCUMULATION claim. The addresses are built by
@@ -723,7 +724,7 @@ def first_of.take(+xs: List<&2,  U32>, +seen: Bool, +acc: List<&2,  U32>) -> Lis
 
 def first_of(xs: List<&2, U32>) -> U32: bump_last(first_of.take(xs, False{}, Nil{}))
 def pte_first_largest_of(+xs: List<&2, U32>) -> Bool: U32.is_eq(first_of(xs), pte_max_all(xs, 0))
-def pte_first_largest(shifts: List<&2, U32>) -> Bool: pte_first_largest_of(P.covers_of(shifts))
+def pte_first_largest(shifts: List<&2, U32>) -> Bool: pte_first_largest_of(F.covers_of(shifts))
 # THE LADDER, all levels at once. `lv 0` has no level below it so it answers 0
 # and `pte_first_largest_*` is the root's gate.
 def ladder_one(+shifts: List<&2, U32>, va_bits: U32, lv: U32) -> U32:
@@ -735,20 +736,20 @@ def ladder_all.go(fuel: Nat, +shifts: List<&2, U32>, +va_bits: U32, +lv: U32, +a
     case 0n: acc
     case 1n+p: ladder_all.go(p, shifts, va_bits, U32.add(lv, 1), List.append(&2, U32, acc, [ladder_one(shifts, va_bits, lv)]))
 def ladder_all(+shifts: List<&2, U32>, va_bits: U32) -> List<&2, U32>:
-  ladder_all.go((List.length(&2, U32, P.covers_of(shifts)) : Nat), shifts, va_bits, 0, Nil{})
+  ladder_all.go((List.length(&2, U32, F.covers_of(shifts)) : Nat), shifts, va_bits, 0, Nil{})
 def t_pte1(+nm: String, +shifts: List<&2, U32>, +va_bits: U32) -> IO(Unit):
   do IO<Unit>:
     srow(String.concat(["pte_shifts_", nm]), String.join(ush(shifts, Nil{}), " "))
     urow(String.concat(["pte_vabits_", nm]), va_bits)
-    lrow(String.concat(["pte_msb_", nm]), P.lvl_msb(shifts, va_bits))
-    lrow(String.concat(["pte_covers_", nm]), P.covers_of(shifts))
-    lrow(String.concat(["pte_covers_raw_", nm]), P.covers_raw(shifts))
-    lrow(String.concat(["pte_cnts_", nm]), P.cnts_of(shifts, va_bits))
-    urow(String.concat(["pte_level_cnt_", nm]), P.level_cnt(shifts))
+    lrow(String.concat(["pte_msb_", nm]), F.lvl_msb(shifts, va_bits))
+    lrow(String.concat(["pte_covers_", nm]), F.covers_of(shifts))
+    lrow(String.concat(["pte_covers_raw_", nm]), F.covers_raw(shifts))
+    lrow(String.concat(["pte_cnts_", nm]), F.cnts_of(shifts, va_bits))
+    urow(String.concat(["pte_level_cnt_", nm]), F.level_cnt(shifts))
     urow(String.concat(["pte_msb_len_", nm]), lvl_msb_len(shifts))
     urow(String.concat(["pte_first_largest_", nm]), Bool.to_u32(pte_first_largest(shifts)))
-    urow(String.concat(["pte_root_cnt_", nm]), first_of(P.cnts_of(shifts, va_bits)))
-    urow(String.concat(["pte_root_covers_", nm]), first_of(P.covers_of(shifts)))
+    urow(String.concat(["pte_root_cnt_", nm]), first_of(F.cnts_of(shifts, va_bits)))
+    urow(String.concat(["pte_root_covers_", nm]), first_of(F.covers_of(shifts)))
     lrow(String.concat(["pte_ladder_", nm]), ladder_all(shifts, va_bits))
     IO.pure(Unit, Unit{})
 # :7, :12 -- `to_mv(addr, nbytes)` then `.cast(fmt)`. Two tags because they are
@@ -806,10 +807,10 @@ def t_pte1n(+nm: String, +shifts: List<&2, U32>, +va_bits: U32) -> IO(Unit):
   do IO<Unit>:
     srow(String.concat(["pte_shifts_", nm]), String.join(ush(shifts, Nil{}), " "))
     urow(String.concat(["pte_vabits_", nm]), va_bits)
-    lrow(String.concat(["pte_msb_", nm]), P.lvl_msb(shifts, va_bits))
-    lrow(String.concat(["pte_cnts_", nm]), P.cnts_of(shifts, va_bits))
-    urow(String.concat(["pte_root_cnt_", nm]), first_of(P.cnts_of(shifts, va_bits)))
-    urow(String.concat(["pte_level_cnt_", nm]), P.level_cnt(shifts))
+    lrow(String.concat(["pte_msb_", nm]), F.lvl_msb(shifts, va_bits))
+    lrow(String.concat(["pte_cnts_", nm]), F.cnts_of(shifts, va_bits))
+    urow(String.concat(["pte_root_cnt_", nm]), first_of(F.cnts_of(shifts, va_bits)))
+    urow(String.concat(["pte_level_cnt_", nm]), F.level_cnt(shifts))
     urow(String.concat(["pte_msb_len_", nm]), lvl_msb_len(shifts))
     IO.pure(Unit, Unit{})
 # THE narrowest variant: ONLY the shape, for the tables whose `cnts` also leave
@@ -821,8 +822,8 @@ def t_pte1m(+nm: String, +shifts: List<&2, U32>, +va_bits: U32) -> IO(Unit):
   do IO<Unit>:
     srow(String.concat(["pte_shifts_", nm]), String.join(ush(shifts, Nil{}), " "))
     urow(String.concat(["pte_vabits_", nm]), va_bits)
-    lrow(String.concat(["pte_msb_", nm]), P.lvl_msb(shifts, va_bits))
-    urow(String.concat(["pte_level_cnt_", nm]), P.level_cnt(shifts))
+    lrow(String.concat(["pte_msb_", nm]), F.lvl_msb(shifts, va_bits))
+    urow(String.concat(["pte_level_cnt_", nm]), F.level_cnt(shifts))
     urow(String.concat(["pte_msb_len_", nm]), lvl_msb_len(shifts))
     IO.pure(Unit, Unit{})
 def t_pte3() -> IO(Unit):
@@ -877,9 +878,9 @@ def t_pte64() -> IO(Unit):
     i64row("pte64_root_nv", H.i64_of_hi_lo(1048576, 0))
     # THE SATURATION IS THE CLAIM: `1 << 48` in a `U32` is 0, and these three
     # rows are that 0 while `pte64_root_*` above carry the real value.
-    urow("pte64_shl_48", P.shl1(48))
-    urow("pte64_shl_52", P.shl1(52))
-    urow("pte64_shl_45", P.shl1(45))
+    urow("pte64_shl_48", F.shl1(48))
+    urow("pte64_shl_52", F.shl1(52))
+    urow("pte64_shl_45", F.shl1(45))
     IO.pure(Unit, Unit{})
 def t_pte() -> IO(Unit):
   do IO<Unit>:
@@ -912,16 +913,16 @@ def t_frag0() -> IO(Unit):
   do IO<Unit>:
     urow("frag_a", frag_of(8192, 12288, True{}))
     urow("frag_an", frag_of(8192, 12288, False{}))
-    urow("frag_a_va_div", P.frag_va_div(8192))
-    urow("frag_a_sz_div", P.frag_sz_div(12288))
-    urow("frag_a_sz_max", P.frag_sz_max(12288))
-    urow("frag_a_min", P.frag_min(8192, 12288, True{}))
-    urow("frag_a_min_bl", P.bitlen1(P.frag_min(8192, 12288, True{})))
-    urow("frag_an_va_div", P.frag_va_div(8192))
-    urow("frag_an_sz_div", P.frag_sz_div(12288))
-    urow("frag_an_sz_max", P.frag_sz_max(12288))
-    urow("frag_an_min", P.frag_min(8192, 12288, False{}))
-    urow("frag_an_min_bl", P.bitlen1(P.frag_min(8192, 12288, False{})))
+    urow("frag_a_va_div", F.frag_va_div(8192))
+    urow("frag_a_sz_div", F.frag_sz_div(12288))
+    urow("frag_a_sz_max", F.frag_sz_max(12288))
+    urow("frag_a_min", F.frag_min(8192, 12288, True{}))
+    urow("frag_a_min_bl", F.bitlen1(F.frag_min(8192, 12288, True{})))
+    urow("frag_an_va_div", F.frag_va_div(8192))
+    urow("frag_an_sz_div", F.frag_sz_div(12288))
+    urow("frag_an_sz_max", F.frag_sz_max(12288))
+    urow("frag_an_min", F.frag_min(8192, 12288, False{}))
+    urow("frag_an_min_bl", F.bitlen1(F.frag_min(8192, 12288, False{})))
     IO.pure(Unit, Unit{})
 # THE SENTINEL FAMILY: `va == 0` with a power-of-two size (so the two arms
 # AGREE, by the theorem) and with a non-power-of-two size (so they DIFFER and
@@ -930,28 +931,28 @@ def t_frag1() -> IO(Unit):
   do IO<Unit>:
     urow("frag_b", frag_of(0, 4096, True{}))
     urow("frag_bn", frag_of(0, 4096, False{}))
-    urow("frag_b_va_div", P.frag_va_div(0))
-    urow("frag_b_sz_div", P.frag_sz_div(4096))
-    urow("frag_b_sz_max", P.frag_sz_max(4096))
-    urow("frag_b_min", P.frag_min(0, 4096, True{}))
-    urow("frag_b_min_bl", P.bitlen1(P.frag_min(0, 4096, True{})))
-    urow("frag_bn_va_div", P.frag_va_div(0))
-    urow("frag_bn_sz_div", P.frag_sz_div(4096))
-    urow("frag_bn_sz_max", P.frag_sz_max(4096))
-    urow("frag_bn_min", P.frag_min(0, 4096, False{}))
-    urow("frag_bn_min_bl", P.bitlen1(P.frag_min(0, 4096, False{})))
+    urow("frag_b_va_div", F.frag_va_div(0))
+    urow("frag_b_sz_div", F.frag_sz_div(4096))
+    urow("frag_b_sz_max", F.frag_sz_max(4096))
+    urow("frag_b_min", F.frag_min(0, 4096, True{}))
+    urow("frag_b_min_bl", F.bitlen1(F.frag_min(0, 4096, True{})))
+    urow("frag_bn_va_div", F.frag_va_div(0))
+    urow("frag_bn_sz_div", F.frag_sz_div(4096))
+    urow("frag_bn_sz_max", F.frag_sz_max(4096))
+    urow("frag_bn_min", F.frag_min(0, 4096, False{}))
+    urow("frag_bn_min_bl", F.bitlen1(F.frag_min(0, 4096, False{})))
     urow("frag_c", frag_of(0, 12288, True{}))
     urow("frag_cn", frag_of(0, 12288, False{}))
-    urow("frag_c_va_div", P.frag_va_div(0))
-    urow("frag_c_sz_div", P.frag_sz_div(12288))
-    urow("frag_c_sz_max", P.frag_sz_max(12288))
-    urow("frag_c_min", P.frag_min(0, 12288, True{}))
-    urow("frag_c_min_bl", P.bitlen1(P.frag_min(0, 12288, True{})))
-    urow("frag_cn_min", P.frag_min(0, 12288, False{}))
-    urow("frag_cn_min_bl", P.bitlen1(P.frag_min(0, 12288, False{})))
-    urow("frag_cn_va_div", P.frag_va_div(0))
-    urow("frag_cn_sz_div", P.frag_sz_div(12288))
-    urow("frag_cn_sz_max", P.frag_sz_max(12288))
+    urow("frag_c_va_div", F.frag_va_div(0))
+    urow("frag_c_sz_div", F.frag_sz_div(12288))
+    urow("frag_c_sz_max", F.frag_sz_max(12288))
+    urow("frag_c_min", F.frag_min(0, 12288, True{}))
+    urow("frag_c_min_bl", F.bitlen1(F.frag_min(0, 12288, True{})))
+    urow("frag_cn_min", F.frag_min(0, 12288, False{}))
+    urow("frag_cn_min_bl", F.bitlen1(F.frag_min(0, 12288, False{})))
+    urow("frag_cn_va_div", F.frag_va_div(0))
+    urow("frag_cn_sz_div", F.frag_sz_div(12288))
+    urow("frag_cn_sz_max", F.frag_sz_max(12288))
     IO.pure(Unit, Unit{})
 # THE THEOREM ROW: a power-of-two size makes both arms agree, so these two rows
 # are EQUAL and that is the claim. `frag_d`/`frag_dnocover` are the oracle's
@@ -960,28 +961,28 @@ def t_frag2() -> IO(Unit):
   do IO<Unit>:
     urow("frag_d", frag_of(8192, 8192, True{}))
     urow("frag_dn", frag_of(8192, 8192, False{}))
-    urow("frag_d_va_div", P.frag_va_div(8192))
-    urow("frag_d_sz_div", P.frag_sz_div(8192))
-    urow("frag_d_sz_max", P.frag_sz_max(8192))
-    urow("frag_d_min", P.frag_min(8192, 8192, True{}))
-    urow("frag_d_min_bl", P.bitlen1(P.frag_min(8192, 8192, True{})))
-    urow("frag_dn_min", P.frag_min(8192, 8192, False{}))
-    urow("frag_dn_min_bl", P.bitlen1(P.frag_min(8192, 8192, False{})))
-    urow("frag_dn_va_div", P.frag_va_div(8192))
-    urow("frag_dn_sz_div", P.frag_sz_div(8192))
-    urow("frag_dn_sz_max", P.frag_sz_max(8192))
+    urow("frag_d_va_div", F.frag_va_div(8192))
+    urow("frag_d_sz_div", F.frag_sz_div(8192))
+    urow("frag_d_sz_max", F.frag_sz_max(8192))
+    urow("frag_d_min", F.frag_min(8192, 8192, True{}))
+    urow("frag_d_min_bl", F.bitlen1(F.frag_min(8192, 8192, True{})))
+    urow("frag_dn_min", F.frag_min(8192, 8192, False{}))
+    urow("frag_dn_min_bl", F.bitlen1(F.frag_min(8192, 8192, False{})))
+    urow("frag_dn_va_div", F.frag_va_div(8192))
+    urow("frag_dn_sz_div", F.frag_sz_div(8192))
+    urow("frag_dn_sz_max", F.frag_sz_max(8192))
     urow("frag_e", frag_of(4660, 4096, True{}))
-    urow("frag_e_va_div", P.frag_va_div(4660))
-    urow("frag_e_sz_div", P.frag_sz_div(4096))
-    urow("frag_e_sz_max", P.frag_sz_max(4096))
-    urow("frag_e_min", P.frag_min(4660, 4096, True{}))
-    urow("frag_e_min_bl", P.bitlen1(P.frag_min(4660, 4096, True{})))
+    urow("frag_e_va_div", F.frag_va_div(4660))
+    urow("frag_e_sz_div", F.frag_sz_div(4096))
+    urow("frag_e_sz_max", F.frag_sz_max(4096))
+    urow("frag_e_min", F.frag_min(4660, 4096, True{}))
+    urow("frag_e_min_bl", F.bitlen1(F.frag_min(4660, 4096, True{})))
     urow("frag_f", frag_of(4096, 4660, True{}))
-    urow("frag_f_va_div", P.frag_va_div(4096))
-    urow("frag_f_sz_div", P.frag_sz_div(4660))
-    urow("frag_f_sz_max", P.frag_sz_max(4660))
-    urow("frag_f_min", P.frag_min(4096, 4660, True{}))
-    urow("frag_f_min_bl", P.bitlen1(P.frag_min(4096, 4660, True{})))
+    urow("frag_f_va_div", F.frag_va_div(4096))
+    urow("frag_f_sz_div", F.frag_sz_div(4660))
+    urow("frag_f_sz_max", F.frag_sz_max(4660))
+    urow("frag_f_min", F.frag_min(4096, 4660, True{}))
+    urow("frag_f_min_bl", F.bitlen1(F.frag_min(4096, 4660, True{})))
     IO.pure(Unit, Unit{})
 # THE ODD-VA ROW, whose answer is NEGATIVE: `va = 1` has lowbit 1, so `min` is
 # 1 and `bit_length(1) - 1 - 12` is `-13`, which is not a fragment at all. The
@@ -990,59 +991,59 @@ def t_frag2() -> IO(Unit):
 def t_frag3() -> IO(Unit):
   do IO<Unit>:
     urow("frag_g", frag_of(1, 4096, True{}))
-    urow("frag_g_va_div", P.frag_va_div(1))
-    urow("frag_g_sz_div", P.frag_sz_div(4096))
-    urow("frag_g_sz_max", P.frag_sz_max(4096))
-    urow("frag_g_min", P.frag_min(1, 4096, True{}))
-    urow("frag_g_min_bl", P.bitlen1(P.frag_min(1, 4096, True{})))
+    urow("frag_g_va_div", F.frag_va_div(1))
+    urow("frag_g_sz_div", F.frag_sz_div(4096))
+    urow("frag_g_sz_max", F.frag_sz_max(4096))
+    urow("frag_g_min", F.frag_min(1, 4096, True{}))
+    urow("frag_g_min_bl", F.bitlen1(F.frag_min(1, 4096, True{})))
     urow("frag_h", frag_of(1048576, 4096, True{}))
-    urow("frag_h_va_div", P.frag_va_div(1048576))
-    urow("frag_h_sz_div", P.frag_sz_div(4096))
-    urow("frag_h_sz_max", P.frag_sz_max(4096))
-    urow("frag_h_min", P.frag_min(1048576, 4096, True{}))
-    urow("frag_h_min_bl", P.bitlen1(P.frag_min(1048576, 4096, True{})))
+    urow("frag_h_va_div", F.frag_va_div(1048576))
+    urow("frag_h_sz_div", F.frag_sz_div(4096))
+    urow("frag_h_sz_max", F.frag_sz_max(4096))
+    urow("frag_h_min", F.frag_min(1048576, 4096, True{}))
+    urow("frag_h_min_bl", F.bitlen1(F.frag_min(1048576, 4096, True{})))
     urow("frag_i", frag_of(4096, 2097152, True{}))
-    urow("frag_i_va_div", P.frag_va_div(4096))
-    urow("frag_i_sz_div", P.frag_sz_div(2097152))
-    urow("frag_i_sz_max", P.frag_sz_max(2097152))
-    urow("frag_i_min", P.frag_min(4096, 2097152, True{}))
-    urow("frag_i_min_bl", P.bitlen1(P.frag_min(4096, 2097152, True{})))
+    urow("frag_i_va_div", F.frag_va_div(4096))
+    urow("frag_i_sz_div", F.frag_sz_div(2097152))
+    urow("frag_i_sz_max", F.frag_sz_max(2097152))
+    urow("frag_i_min", F.frag_min(4096, 2097152, True{}))
+    urow("frag_i_min_bl", F.bitlen1(F.frag_min(4096, 2097152, True{})))
     IO.pure(Unit, Unit{})
 # THE 4KB MINIMUM: a 4KB-aligned 4KB mapping is fragment 0, which is the whole
 # point of the `- 12`.
 def t_frag4() -> IO(Unit):
   do IO<Unit>:
     urow("frag_j", frag_of(4096, 4096, True{}))
-    urow("frag_j_va_div", P.frag_va_div(4096))
-    urow("frag_j_sz_div", P.frag_sz_div(4096))
-    urow("frag_j_sz_max", P.frag_sz_max(4096))
-    urow("frag_j_min", P.frag_min(4096, 4096, True{}))
-    urow("frag_j_min_bl", P.bitlen1(P.frag_min(4096, 4096, True{})))
+    urow("frag_j_va_div", F.frag_va_div(4096))
+    urow("frag_j_sz_div", F.frag_sz_div(4096))
+    urow("frag_j_sz_max", F.frag_sz_max(4096))
+    urow("frag_j_min", F.frag_min(4096, 4096, True{}))
+    urow("frag_j_min_bl", F.bitlen1(F.frag_min(4096, 4096, True{})))
     urow("frag_k", frag_of(4096, 8192, True{}))
-    urow("frag_k_va_div", P.frag_va_div(4096))
-    urow("frag_k_sz_div", P.frag_sz_div(8192))
-    urow("frag_k_sz_max", P.frag_sz_max(8192))
-    urow("frag_k_min", P.frag_min(4096, 8192, True{}))
-    urow("frag_k_min_bl", P.bitlen1(P.frag_min(4096, 8192, True{})))
+    urow("frag_k_va_div", F.frag_va_div(4096))
+    urow("frag_k_sz_div", F.frag_sz_div(8192))
+    urow("frag_k_sz_max", F.frag_sz_max(8192))
+    urow("frag_k_min", F.frag_min(4096, 8192, True{}))
+    urow("frag_k_min_bl", F.bitlen1(F.frag_min(4096, 8192, True{})))
     IO.pure(Unit, Unit{})
 # THE LOWBIT IN ISOLATION, and the SENTINEL CONSTANTS. `lowbit_x_*` names the
 # input so a wrong fixture is visible, and `lowbit_*` is the answer.
 def t_frag5() -> IO(Unit):
   do IO<Unit>:
-    urow("lowbit_0", P.frag_lowbit(0))
-    urow("lowbit_1", P.frag_lowbit(1))
-    urow("lowbit_2", P.frag_lowbit(2))
-    urow("lowbit_3", P.frag_lowbit(3))
-    urow("lowbit_4", P.frag_lowbit(4))
-    urow("lowbit_6", P.frag_lowbit(6))
-    urow("lowbit_8", P.frag_lowbit(8))
-    urow("lowbit_12", P.frag_lowbit(12))
-    urow("lowbit_14", P.frag_lowbit(14))
-    urow("lowbit_16", P.frag_lowbit(16))
-    urow("lowbit_4096", P.frag_lowbit(4096))
-    urow("lowbit_4660", P.frag_lowbit(4660))
-    urow("lowbit_2147483648", P.frag_lowbit(2147483648))
-    urow("lowbit_4294967295", P.frag_lowbit(4294967295))
+    urow("lowbit_0", F.frag_lowbit(0))
+    urow("lowbit_1", F.frag_lowbit(1))
+    urow("lowbit_2", F.frag_lowbit(2))
+    urow("lowbit_3", F.frag_lowbit(3))
+    urow("lowbit_4", F.frag_lowbit(4))
+    urow("lowbit_6", F.frag_lowbit(6))
+    urow("lowbit_8", F.frag_lowbit(8))
+    urow("lowbit_12", F.frag_lowbit(12))
+    urow("lowbit_14", F.frag_lowbit(14))
+    urow("lowbit_16", F.frag_lowbit(16))
+    urow("lowbit_4096", F.frag_lowbit(4096))
+    urow("lowbit_4660", F.frag_lowbit(4660))
+    urow("lowbit_2147483648", F.frag_lowbit(2147483648))
+    urow("lowbit_4294967295", F.frag_lowbit(4294967295))
     urow("lowbit_x_0", 0)
     urow("lowbit_x_12", 12)
     urow("lowbit_x_2147483648", 2147483648)
@@ -1054,7 +1055,7 @@ def t_frag5() -> IO(Unit):
 # OUTSIDE `U32` and `lowbit_zero_standin` is the arithmetic one.
 def t_frag6() -> IO(Unit):
   do IO<Unit>:
-    i64row("lowbit_zero_64", P.LOWBIT_ZERO_64())
+    i64row("lowbit_zero_64", F.LOWBIT_ZERO_64())
     urow("lowbit_zero", 2147483648)
     urow("lowbit_zero_is_max_u32", Bool.to_u32(U32.is_eq(2147483648, 4294967295)))
     urow("lowbit_zero_over_u32", Bool.to_u32(U32.is_gt(2147483648, 2147483647)))
@@ -1097,7 +1098,7 @@ def t_frag() -> IO(Unit):
 # `vram_size` below 512 MiB the whole expression is 0 even when
 # `reserve_ptable` is set.
 def mm_ptable_sz(+vram: U32, +reserve: Bool) -> U32:
-  Bool.pick(U32, reserve, P.bump_round(U32.div(vram, 512), 1048576), 0)
+  Bool.pick(U32, reserve, F.bump_round(U32.div(vram, 512), 1048576), 0)
 # :192 -- `off_sz = boot_allocator.size + ptable_allocator.size`.
 def mm_off_sz(+boot: U32, +vram: U32, +reserve: Bool) -> U32:
   U32.add(boot, mm_ptable_sz(vram, reserve))
@@ -1166,9 +1167,9 @@ def t_mm2() -> IO(Unit):
     urow("mm_ptable_div_67108864", U32.div(VRAM_64M(), 512))
     urow("mm_ptable_div_1073741824", U32.div(VRAM_1G(), 512))
     urow("mm_ptable_div_16777216", U32.div(VRAM_16M(), 512))
-    urow("mm_ptable_round_131072", P.bump_round(131072, 1048576))
-    urow("mm_ptable_round_131073", P.bump_round(131073, 1048576))
-    urow("mm_ptable_round_2097152", P.bump_round(2097152, 1048576))
+    urow("mm_ptable_round_131072", F.bump_round(131072, 1048576))
+    urow("mm_ptable_round_131073", F.bump_round(131073, 1048576))
+    urow("mm_ptable_round_2097152", F.bump_round(2097152, 1048576))
     urow("mm_ptable_unit", 1048576)
     urow("mm_ptable_divisor", 512)
     IO.pure(Unit, Unit{})
@@ -1179,17 +1180,17 @@ def t_mm2() -> IO(Unit):
 # this is the value.
 def t_mm3() -> IO(Unit):
   do IO<Unit>:
-    i64row("va_alloc_size", P.VA_ALLOC_SIZE())
-    i64row("va_alloc_base", P.VA_ALLOC_BASE())
-    urow("va_alloc_size_hi", H.hi32(P.VA_ALLOC_SIZE()))
-    urow("va_alloc_size_lo", H.lo32(P.VA_ALLOC_SIZE()))
-    urow("va_alloc_base_hi", H.hi32(P.VA_ALLOC_BASE()))
-    urow("va_alloc_base_lo", H.lo32(P.VA_ALLOC_BASE()))
+    i64row("va_alloc_size", F.VA_ALLOC_SIZE())
+    i64row("va_alloc_base", F.VA_ALLOC_BASE())
+    urow("va_alloc_size_hi", H.hi32(F.VA_ALLOC_SIZE()))
+    urow("va_alloc_size_lo", H.lo32(F.VA_ALLOC_SIZE()))
+    urow("va_alloc_base_hi", H.hi32(F.VA_ALLOC_BASE()))
+    urow("va_alloc_base_lo", H.lo32(F.VA_ALLOC_BASE()))
     # AND THE SATURATION, as the NEGATIVE: a `U32` shift by 44 is 0, which is
     # how a free list once became zero-sized.
     urow("va_alloc_size_u32_sat", U32.shln(1, 44n))
-    urow("va_alloc_size_lo_sat", H.lo32(P.VA_ALLOC_SIZE()))
-    urow("va_alloc_base_lo_sat", H.lo32(P.VA_ALLOC_BASE()))
+    urow("va_alloc_size_lo_sat", H.lo32(F.VA_ALLOC_SIZE()))
+    urow("va_alloc_base_lo_sat", H.lo32(F.VA_ALLOC_BASE()))
     urow("va_alloc_u32_would_be", U32.shln(1, 44n))
     IO.pure(Unit, Unit{})
 # `alloc_vaddr`'s ALIGNMENT (:240) and `palloc`'s ROUNDING (:284). Both are
@@ -1205,17 +1206,17 @@ def VS_1M1() -> U32: 1048577
 # `1 << (size.bit_length() - 1)` -- the biggest power of two `<= sz`.
 def u32_max(+a: U32, +b: U32) -> U32: Bool.pick(U32, U32.is_gt(a, b), a, b)
 
-def next_pow2(+sz: U32) -> U32: P.frag_sz_max(sz)
+def next_pow2(+sz: U32) -> U32: F.frag_sz_max(sz)
 # :240 -- `max((1 << (size.bit_length() - 1)), align)`. THE PAGE IS THE FLOOR,
 # so this is a `max` and not a `min`: for a 64KB request the alignment is 64KB
 # and not 4KB, and `u32_min` answered 4096 for every request above a page.
-def valloc_align(+sz: U32) -> U32: u32_max(P.PAGE_4K(), next_pow2(sz))
+def valloc_align(+sz: U32) -> U32: u32_max(F.PAGE_4K(), next_pow2(sz))
 def t_mm4a(+sz: U32) -> IO(Unit):
   do IO<Unit>:
     urow(String.concat(["valloc_align_", U32.show(sz)]), valloc_align(sz))
-    urow(String.concat(["valloc_round_", U32.show(sz)]), P.bump_round(sz, P.PAGE_4K()))
+    urow(String.concat(["valloc_round_", U32.show(sz)]), F.bump_round(sz, F.PAGE_4K()))
     urow(String.concat(["valloc_p2_", U32.show(sz)]), next_pow2(sz))
-    urow(String.concat(["palloc_round_", U32.show(sz)]), P.bump_round(sz, P.PAGE_4K()))
+    urow(String.concat(["palloc_round_", U32.show(sz)]), F.bump_round(sz, F.PAGE_4K()))
     IO.pure(Unit, Unit{})
 # `palloc`'s rounding over the sizes `round_up(size, 0x1000)` is called with,
 # and the boundary is the interesting part: 0xfff and 0x1000 sit one row apart.
@@ -1230,8 +1231,8 @@ def t_mm4() -> IO(Unit):
     IO.pure(Unit, Unit{})
 def t_mm5() -> IO(Unit):
   do IO<Unit>:
-    urow("palloc_round_1", P.bump_round(1, P.PAGE_4K()))
-    urow("palloc_round_4095", P.bump_round(4095, P.PAGE_4K()))
+    urow("palloc_round_1", F.bump_round(1, F.PAGE_4K()))
+    urow("palloc_round_4095", F.bump_round(4095, F.PAGE_4K()))
     urow("palloc_size", 4096)
     IO.pure(Unit, Unit{})
 # THE va allocator'S own walk is not ported, and there is therefore no
@@ -1254,20 +1255,20 @@ def t_mm5() -> IO(Unit):
 # existed. Every size whose bit length is below `l2_cnt` (5) needs it.
 def u32_sub0(+a: U32, +b: U32) -> U32: Bool.pick(U32, U32.is_gt(a, b), U32.sub(a, b), 0)
 
-def lv2_shift(sz: U32) -> U32: u32_sub0(P.bitlen1(sz), P.bitlen1(16))
+def lv2_shift(sz: U32) -> U32: u32_sub0(F.bitlen1(sz), F.bitlen1(16))
 def tlsf_lv2(+sz: U32, +l2_cnt: U32) -> U32:
-  U32.div(U32.sub(sz, P.shl1(U32.sub(P.bitlen1(sz), 1))), P.shl1(lv2_shift(sz)))
+  U32.div(U32.sub(sz, F.shl1(U32.sub(F.bitlen1(sz), 1))), F.shl1(lv2_shift(sz)))
 # THE BUCKET KEY as ONE NUMBER, `lv1 * 2^l2_cnt + lv2`, so the row is a single
 # `U32` and the ORACLE computes the same key. A port that swapped the two
 # levels would answer a different key and every bucket row would move.
 def tlsf_bucket(+sz: U32) -> U32:
-  U32.add(U32.mul(P.bitlen1(sz), 32), tlsf_lv2(sz, P.bitlen1(16)))
+  U32.add(U32.mul(F.bitlen1(sz), 32), tlsf_lv2(sz, F.bitlen1(16)))
 def t_tlsf1(+sz: U32) -> IO(Unit):
   do IO<Unit>:
-    urow(String.concat(["tlsf_lv1_", U32.show(sz)]), P.bitlen1(sz))
-    urow(String.concat(["tlsf_lv2_", U32.show(sz)]), tlsf_lv2(sz, P.bitlen1(16)))
+    urow(String.concat(["tlsf_lv1_", U32.show(sz)]), F.bitlen1(sz))
+    urow(String.concat(["tlsf_lv2_", U32.show(sz)]), tlsf_lv2(sz, F.bitlen1(16)))
     urow(String.concat(["tlsf_bucket_", U32.show(sz)]), tlsf_bucket(sz))
-    urow(String.concat(["tlsf_lv2_shift_", U32.show(sz)]), P.shl1(lv2_shift(sz)))
+    urow(String.concat(["tlsf_lv2_shift_", U32.show(sz)]), F.shl1(lv2_shift(sz)))
     IO.pure(Unit, Unit{})
 # `1 << max(0, bit_length(size) - l2_cnt)` -- the SECOND-LEVEL GRANULARITY, and
 # it SATURATES AT 1 for any size whose bit length is below `l2_cnt`. That is the
@@ -1280,7 +1281,7 @@ def t_tlsf1(+sz: U32) -> IO(Unit):
 def t_tlsf0() -> IO(Unit):
   do IO<Unit>:
     urow("tlsf_block_size", 16)
-    urow("tlsf_l2_cnt", P.bitlen1(16))
+    urow("tlsf_l2_cnt", F.bitlen1(16))
     a : Unit <- t_tlsf1(1)
     b : Unit <- t_tlsf1(2)
     c : Unit <- t_tlsf1(3)
@@ -1318,34 +1319,34 @@ def t_tlsf3() -> IO(Unit):
 # is the one that answers 0 and the only one a `log2`-based port gets wrong.
 def t_bitlen() -> IO(Unit):
   do IO<Unit>:
-    urow("bitlen_0", P.bitlen1(0))
-    urow("bitlen_1", P.bitlen1(1))
-    urow("bitlen_2", P.bitlen1(2))
-    urow("bitlen_3", P.bitlen1(3))
-    urow("bitlen_4", P.bitlen1(4))
-    urow("bitlen_7", P.bitlen1(7))
-    urow("bitlen_8", P.bitlen1(8))
-    urow("bitlen_15", P.bitlen1(15))
-    urow("bitlen_16", P.bitlen1(16))
-    urow("bitlen_31", P.bitlen1(31))
-    urow("bitlen_32", P.bitlen1(32))
-    urow("bitlen_255", P.bitlen1(255))
-    urow("bitlen_256", P.bitlen1(256))
-    urow("bitlen_65535", P.bitlen1(65535))
-    urow("bitlen_65536", P.bitlen1(65536))
-    urow("bitlen_2147483647", P.bitlen1(2147483647))
-    urow("bitlen_2147483648", P.bitlen1(2147483648))
-    urow("bitlen_4294967295", P.bitlen1(4294967295))
+    urow("bitlen_0", F.bitlen1(0))
+    urow("bitlen_1", F.bitlen1(1))
+    urow("bitlen_2", F.bitlen1(2))
+    urow("bitlen_3", F.bitlen1(3))
+    urow("bitlen_4", F.bitlen1(4))
+    urow("bitlen_7", F.bitlen1(7))
+    urow("bitlen_8", F.bitlen1(8))
+    urow("bitlen_15", F.bitlen1(15))
+    urow("bitlen_16", F.bitlen1(16))
+    urow("bitlen_31", F.bitlen1(31))
+    urow("bitlen_32", F.bitlen1(32))
+    urow("bitlen_255", F.bitlen1(255))
+    urow("bitlen_256", F.bitlen1(256))
+    urow("bitlen_65535", F.bitlen1(65535))
+    urow("bitlen_65536", F.bitlen1(65536))
+    urow("bitlen_2147483647", F.bitlen1(2147483647))
+    urow("bitlen_2147483648", F.bitlen1(2147483648))
+    urow("bitlen_4294967295", F.bitlen1(4294967295))
     IO.pure(Unit, Unit{})
 # `storage` LENGTH, :35 -- `size.bit_length() + 1` over the WINDOW's size, which
 # is one more than the window's own bit length. For a 1 MiB window that is 21.
 def t_tlsf4() -> IO(Unit):
   do IO<Unit>:
-    urow("tlsf_storage_len_0", U32.add(P.bitlen1(0), 1))
-    urow("tlsf_storage_len_1", U32.add(P.bitlen1(1), 1))
-    urow("tlsf_storage_len_2", U32.add(P.bitlen1(2), 1))
-    urow("tlsf_storage_len_4096", U32.add(P.bitlen1(4096), 1))
-    urow("tlsf_storage_len_1048576", U32.add(P.bitlen1(1048576), 1))
+    urow("tlsf_storage_len_0", U32.add(F.bitlen1(0), 1))
+    urow("tlsf_storage_len_1", U32.add(F.bitlen1(1), 1))
+    urow("tlsf_storage_len_2", U32.add(F.bitlen1(2), 1))
+    urow("tlsf_storage_len_4096", U32.add(F.bitlen1(4096), 1))
+    urow("tlsf_storage_len_1048576", U32.add(F.bitlen1(1048576), 1))
     IO.pure(Unit, Unit{})
 # THE allocation SIZE PIPELINE, :87-91, and it has THREE distinct numbers:
 #   `req_size = max(block_size, req_size)`                          -> `tlsf_req_*`
@@ -1355,7 +1356,7 @@ def t_tlsf4() -> IO(Unit):
 # bucket for every ALIGNED request and the wrong one for every `align > 1`.
 # `tlsf_rounds_up_*` is the NEGATIVE case: it is 1 exactly where the bucket
 # rounding is not the identity, which is the row that separates step 2 from 3.
-def tlsf_round(+sz: U32) -> U32: P.bump_round(sz, P.shl1(u32_sub0(P.bitlen1(sz), P.bitlen1(16))))
+def tlsf_round(+sz: U32) -> U32: F.bump_round(sz, F.shl1(u32_sub0(F.bitlen1(sz), F.bitlen1(16))))
 def tlsf_req(+req: U32) -> U32: u32_max(16, req)
 def tlsf_sz(+req: U32, +al: U32) -> U32:
   u32_max(16, U32.add(req, U32.sub(al, 1)))
@@ -1363,7 +1364,7 @@ def tlsf_pipe(+i: U32, +req: U32, +al: U32) -> IO(Unit):
   do IO<Unit>:
     urow(String.concat(["tlsf_req_", U32.show(i)]), tlsf_req(req))
     urow(String.concat(["tlsf_sz_", U32.show(i)]), tlsf_sz(tlsf_req(req), al))
-    urow(String.concat(["tlsf_bl_", U32.show(i)]), P.bitlen1(tlsf_sz(tlsf_req(req), al)))
+    urow(String.concat(["tlsf_bl_", U32.show(i)]), F.bitlen1(tlsf_sz(tlsf_req(req), al)))
     urow(String.concat(["tlsf_round_", U32.show(i)]), tlsf_round(tlsf_sz(tlsf_req(req), al)))
     urow(String.concat(["tlsf_final_", U32.show(i)]), tlsf_round(tlsf_sz(tlsf_req(req), al)))
     urow(String.concat(["tlsf_rounds_up_", U32.show(i)]),
@@ -1494,17 +1495,17 @@ def t_valloc() -> IO(Unit):
 # the calls this file would make without a second implementation of the split.
 # The two facts the split promises are the rows: the trace holds `P.TO_MV` and
 # `P.TO_MV_CAST` IN THAT ORDER, and the handle the second call acts on is the id
-# the first one minted. `P.Tr.seq` is the order predicate and `T.Tr.count` the
+# the first one minted. `F.Tr.seq` is the order predicate and `T.Tr.count` the
 # multiplicity one, so a retag that collides moves the COUNT and an order swap
 # moves the SEQUENCE.
 # ===========================================================================
 # ONE WINDOW, built once: `MMIOInterface(0x90000000, 0x1000, 'B')`.
-def tr_win() -> P.MvT: P.mmio_make_t(P.Tr.of(), 2415919104, 4096, fmt_b())
+def tr_win() -> P.MvT: F.mmio_make_t(P.Tr.of(), 2415919104, 4096, fmt_b())
 
 def t_trace1() -> IO(Unit):
   do IO<Unit>:
-    brow("mmio_tr_seq_ok", P.Tr.seq(P.MvT.t(tr_win()), [T.Call{1, 4096}, T.Call{2, fmt_b()}]))
-    brow("mmio_tr_seq_swapped", P.Tr.seq(P.MvT.t(tr_win()), [T.Call{2, fmt_b()}, T.Call{1, 4096}]))
+    brow("mmio_tr_seq_ok", F.Tr.seq(P.MvT.t(tr_win()), [T.Call{1, 4096}, T.Call{2, fmt_b()}]))
+    brow("mmio_tr_seq_swapped", F.Tr.seq(P.MvT.t(tr_win()), [T.Call{2, fmt_b()}, T.Call{1, 4096}]))
     urow("mmio_tr_n_to_mv", T.Tr.count(1, P.Tr.calls(P.MvT.t(tr_win()))))
     urow("mmio_tr_n_cast", T.Tr.count(2, P.Tr.calls(P.MvT.t(tr_win()))))
     urow("mmio_tr_n_index", T.Tr.count(3, P.Tr.calls(P.MvT.t(tr_win()))))
@@ -1516,18 +1517,18 @@ def t_trace1() -> IO(Unit):
 # so a refused window records NOTHING and `P.Tr.refused` is the only witness.
 def t_trace2() -> IO(Unit):
   do IO<Unit>:
-    urow("mmio_tr_after_refuse_seen", P.Tr.seen(P.Tr.refuse(P.Tr.fail_at(P.Tr.of(), 1))))
-    brow("mmio_tr_after_refuse", P.Tr.refused(P.Tr.refuse(P.Tr.fail_at(P.Tr.of(), 1))))
+    urow("mmio_tr_after_refuse_seen", F.Tr.seen(P.Tr.refuse(F.Tr.fail_at(P.Tr.of(), 1))))
+    brow("mmio_tr_after_refuse", P.Tr.refused(P.Tr.refuse(F.Tr.fail_at(P.Tr.of(), 1))))
     urow("mmio_tr_refused_before", Bool.to_u32(P.Tr.refused(P.Tr.of())))
     IO.pure(Unit, Unit{})
 
 def t_trace0() -> IO(Unit):
   do IO<Unit>:
-    urow("mmio_tr_seen", P.Tr.seen(P.MvT.t(tr_win())))
+    urow("mmio_tr_seen", F.Tr.seen(P.MvT.t(tr_win())))
     urow("mmio_tr_next", P.Tr.next(P.MvT.t(tr_win())))
-    urow("mmio_tr_handle", P.Mv.h(P.MvT.m(tr_win())))
-    urow("mmio_tr_addr", P.Mv.addr(P.MvT.m(tr_win())))
-    urow("mmio_tr_nbytes", P.Mv.nbytes(P.MvT.m(tr_win())))
+    urow("mmio_tr_handle", F.Mv.h(P.MvT.m(tr_win())))
+    urow("mmio_tr_addr", F.Mv.addr(P.MvT.m(tr_win())))
+    urow("mmio_tr_nbytes", F.Mv.nbytes(P.MvT.m(tr_win())))
     IO.pure(Unit, Unit{})
 
 # THE ORDER AND IDENTITY predicates, which is what a retag and a swap move.
@@ -1573,12 +1574,12 @@ def t_mm() -> IO(Unit):
 # physical addresses -- and would be TRUE if `P.Pa`'s fields were swapped.
 def t_vmap0() -> IO(Unit):
   do IO<Unit>:
-    urow("vm_all_va", P.Vmap.va_addr(P.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), True{}, True{})))
-    urow("vm_all_size", P.Vmap.size(P.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), True{}, True{})))
-    urow("vm_all_aspace", P.Vmap.aspace(P.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), True{}, True{})))
-    brow("vm_all_uncached", (P.Vmap.uncached(P.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), True{}, True{}))))
-    brow("vm_all_snooped", (P.Vmap.snooped(P.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), True{}, True{}))))
-    urow("vm_all_n_paddrs", (vm_npaddrs(P.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), True{}, True{}))))
+    urow("vm_all_va", P.Vmap.va_addr(F.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), True{}, True{})))
+    urow("vm_all_size", P.Vmap.size(F.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), True{}, True{})))
+    urow("vm_all_aspace", P.Vmap.aspace(F.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), True{}, True{})))
+    brow("vm_all_uncached", (P.Vmap.uncached(F.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), True{}, True{}))))
+    brow("vm_all_snooped", (P.Vmap.snooped(F.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), True{}, True{}))))
+    urow("vm_all_n_paddrs", (vm_npaddrs(F.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), True{}, True{}))))
     IO.pure(Unit, Unit{})
 # THE `GMMU=0` SITE, :250. `snooped` is NOT supplied and `aspace` is `PHYS`
 # whatever the device says, so these are the rows a field-order port gets wrong.
@@ -1604,21 +1605,21 @@ def t_vmap2() -> IO(Unit):
 # `vm_loops_opposite_*` is the row that says the two readers disagree.
 def t_vmap3() -> IO(Unit):
   do IO<Unit>:
-    brow("vm_size_match_1", (vm_size_match(P.vmap_all(0, 65536, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), False{}, False{}))))
-    brow("vm_size_match_2", (vm_size_match(P.vmap_all(0, 65536, [P.Pa{0, 32768}, P.Pa{65536, 32768}], P.ASPACE_SYS_IX(), False{}, False{}))))
-    brow("vm_size_match_bad", (vm_size_match(P.vmap_all(0, 65537, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), False{}, False{}))))
-    urow("vm_psize_sum_1", P.vm_psize_sum([P.Pa{0, 65536}]))
-    urow("vm_psize_sum_2", P.vm_psize_sum([P.Pa{0, 32768}, P.Pa{65536, 32768}]))
-    lrow("vm_free_paddrs_1", P.vm_free_paddrs(P.vmap_all(0, 65536, [P.Pa{4096, 65536}], P.ASPACE_SYS_IX(), False{}, False{})))
+    brow("vm_size_match_1", (vm_size_match(F.vmap_all(0, 65536, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), False{}, False{}))))
+    brow("vm_size_match_2", (vm_size_match(F.vmap_all(0, 65536, [P.Pa{0, 32768}, P.Pa{65536, 32768}], F.ASPACE_SYS_IX(), False{}, False{}))))
+    brow("vm_size_match_bad", (vm_size_match(F.vmap_all(0, 65537, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), False{}, False{}))))
+    urow("vm_psize_sum_1", F.vm_psize_sum([P.Pa{0, 65536}]))
+    urow("vm_psize_sum_2", F.vm_psize_sum([P.Pa{0, 32768}, P.Pa{65536, 32768}]))
+    lrow("vm_free_paddrs_1", F.vm_free_paddrs(F.vmap_all(0, 65536, [P.Pa{4096, 65536}], F.ASPACE_SYS_IX(), False{}, False{})))
     IO.pure(Unit, Unit{})
 # THE UNMAP READERS, :277 -- `unmap_range(vm.va_addr, vm.size)` takes the VA and
 # the SIZE and not the paddrs, so `vm_unmap_*` are the two fields that reach it.
 def t_vmap4() -> IO(Unit):
   do IO<Unit>:
-    urow("vm_unmap_va", vm_unmap_va(P.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), True{}, True{})))
-    urow("vm_unmap_sz", vm_unmap_sz(P.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), True{}, True{})))
-    brow("vm_loops_opposite_1", (vm_loops_opposite(P.vmap_all(0, 65536, [P.Pa{0, 65536}], P.ASPACE_SYS_IX(), False{}, False{}))))
-    brow("vm_loops_opposite_2", (vm_loops_opposite(P.vmap_all(0, 65536, [P.Pa{4096, 32768}, P.Pa{69632, 32768}], P.ASPACE_SYS_IX(), False{}, False{}))))
+    urow("vm_unmap_va", vm_unmap_va(F.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), True{}, True{})))
+    urow("vm_unmap_sz", vm_unmap_sz(F.vmap_all(1879048192, 65536, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), True{}, True{})))
+    brow("vm_loops_opposite_1", (vm_loops_opposite(F.vmap_all(0, 65536, [P.Pa{0, 65536}], F.ASPACE_SYS_IX(), False{}, False{}))))
+    brow("vm_loops_opposite_2", (vm_loops_opposite(F.vmap_all(0, 65536, [P.Pa{4096, 32768}, P.Pa{69632, 32768}], F.ASPACE_SYS_IX(), False{}, False{}))))
     IO.pure(Unit, Unit{})
 def t_vmap() -> IO(Unit):
   do IO<Unit>:
@@ -1638,13 +1639,13 @@ def t_vmap() -> IO(Unit):
 #   `for _, pt, pte_idx, pte_cnt, _ in ctx.next(size):
 #      for pte_off in range(pte_cnt): assert not pt.valid(pte_idx + pte_off),
 #        f"PTE already mapped: {pt.entry(...):#x}"`
-# so it reads `P.PT_VALID` and then `P.PT_ENTRY` for EVERY entry, and it REFUSES if
+# so it reads `F.PT_VALID` and then `P.PT_ENTRY` for EVERY entry, and it REFUSES if
 # any entry is already valid.
 # `unmap_range` (:231-234) is the mirror:
 #   `for pte_id in range(pte_idx, pte_idx + pte_cnt):
 #      assert pt.valid(pte_id), f"PTE not mapped: ..."; pt.set_entry(pte_id,
 #      paddr=0x0, valid=False)`
-# so it reads `P.PT_VALID` and then RECORDS `P.PT_SET_ENTRY`, and it REFUSES if any
+# so it reads `F.PT_VALID` and then RECORDS `P.PT_SET_ENTRY`, and it REFUSES if any
 # entry is NOT valid.
 # THE TWO REFUSALS ARE A PAIR on one fixture table: the same (valid, entry) list
 # refuses `map_range` and accepts `unmap_range`, and the mirror image does the
@@ -1668,9 +1669,9 @@ def pt_is_valid(v: U32) -> Bool: U32.is_ne(v, 0)
 # THE order, AND it is the order python has. `assert not pt.valid(i), f"...{pt.entry(i)}"`
 # EVALUATES `pt.valid(i)` FIRST and evaluates the MESSAGE -- and therefore
 # `pt.entry(i)` -- only when the assertion FAILED. So a mapped entry reads
-# `P.PT_VALID` then `P.PT_ENTRY`, and a pending one reads `P.PT_VALID` alone. The two
+# `F.PT_VALID` then `P.PT_ENTRY`, and a pending one reads `F.PT_VALID` alone. The two
 # arms are a `match` and NOT a `Bool.pick`, because `pick` EVALUATES BOTH.
-def pt_read_pending(+ix: U32, +t: P.Tr) -> P.Tr: P.Tr.emit(P.PT_VALID(), ix, t)
+def pt_read_pending(+ix: U32, +t: P.Tr) -> P.Tr: P.Tr.emit(F.PT_VALID(), ix, t)
 def pt_read_mapped(+ix: U32, +t: P.Tr) -> P.Tr: P.Tr.emit(6, ix, pt_read_pending(ix, t))
 def pt_read_valid(v: Bool, +ix: U32, +t: P.Tr) -> P.Tr:
   match v:
@@ -1699,13 +1700,13 @@ def pt_assert_unmapped.go(fuel: Nat, +r: List<&2, Pte>, +ix: U32, +t: P.Tr) -> P
                                                U32.add(ix, 1), pt_read_valid(pt_is_valid(Pte.valid(q)), ix, t))
 def pt_assert_unmapped(+ps: List<&2, Pte>, +t: P.Tr) -> P.Tr: pt_assert_unmapped.go((List.length(&2, Pte, ps) : Nat), ps, 0, t)
 # `unmap_range` IS THE MIRROR: `assert pt.valid(pte_id), ...; pt.set_entry(pte_id,
-# paddr=0x0, valid=False)` (:233-234), so a VALID entry reads `P.PT_VALID` and
+# paddr=0x0, valid=False)` (:233-234), so a VALID entry reads `F.PT_VALID` and
 # then RECORDS `P.PT_SET_ENTRY` and the walk CONTINUES, while an INVALID one reads
-# `P.PT_VALID` alone and STOPS.
+# `F.PT_VALID` alone and STOPS.
 def pt_unset(v: Bool, +ix: U32, +t: P.Tr) -> P.Tr:
   match v:
-    case True{}: pt_set_of(ix, P.Tr.emit(P.PT_VALID(), ix, t))
-    case False{}: P.Tr.emit(6, ix, P.Tr.emit(P.PT_VALID(), ix, t))
+    case True{}: pt_set_of(ix, P.Tr.emit(F.PT_VALID(), ix, t))
+    case False{}: P.Tr.emit(6, ix, P.Tr.emit(F.PT_VALID(), ix, t))
 def pt_clear.go(fuel: Nat, +r: List<&2, Pte>, +ix: U32, +t: P.Tr) -> P.Tr:
   match fuel:
     case 0n: t
@@ -1722,30 +1723,30 @@ def pt_fixture() -> List<&2, Pte>: [Pte{1, 4096}, Pte{1, 8192}, Pte{0, 0}, Pte{0
 def pt_fixture_inv() -> List<&2, Pte>: [Pte{0, 0}, Pte{0, 0}, Pte{1, 12288}, Pte{1, 16384}]
 def t_pt() -> IO(Unit):
   do IO<Unit>:
-    urow("pt_map_seen", P.Tr.seen(pt_assert_unmapped(pt_fixture(), P.Tr.of())))
-    urow("pt_map_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
+    urow("pt_map_seen", F.Tr.seen(pt_assert_unmapped(pt_fixture(), P.Tr.of())))
+    urow("pt_map_n_valid", T.Tr.count(F.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
     urow("pt_map_n_entry", T.Tr.count(6, P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
     urow("pt_map_n_set", T.Tr.count(9, P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
-    lrow("pt_map_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
-    urow("pt_map_ok_seen", P.Tr.seen(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of())))
-    urow("pt_map_ok_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
+    lrow("pt_map_args", T.Tr.args(F.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture(), P.Tr.of()))))
+    urow("pt_map_ok_seen", F.Tr.seen(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of())))
+    urow("pt_map_ok_n_valid", T.Tr.count(F.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
     urow("pt_map_ok_n_entry", T.Tr.count(6, P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
     urow("pt_map_ok_n_set", T.Tr.count(9, P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
-    lrow("pt_map_ok_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
-    urow("pt_unmap_seen", P.Tr.seen(pt_clear(pt_fixture(), P.Tr.of())))
-    urow("pt_unmap_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
+    lrow("pt_map_ok_args", T.Tr.args(F.PT_VALID(), P.Tr.calls(pt_assert_unmapped(pt_fixture_inv(), P.Tr.of()))))
+    urow("pt_unmap_seen", F.Tr.seen(pt_clear(pt_fixture(), P.Tr.of())))
+    urow("pt_unmap_n_valid", T.Tr.count(F.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
     urow("pt_unmap_n_set", T.Tr.count(9, P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
     urow("pt_unmap_n_entry", T.Tr.count(6, P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
-    lrow("pt_unmap_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
-    urow("pt_unmap_ok_seen", P.Tr.seen(pt_clear(pt_fixture_inv(), P.Tr.of())))
-    urow("pt_unmap_ok_n_valid", T.Tr.count(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
+    lrow("pt_unmap_args", T.Tr.args(F.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture(), P.Tr.of()))))
+    urow("pt_unmap_ok_seen", F.Tr.seen(pt_clear(pt_fixture_inv(), P.Tr.of())))
+    urow("pt_unmap_ok_n_valid", T.Tr.count(F.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
     urow("pt_unmap_ok_n_set", T.Tr.count(9, P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
     urow("pt_unmap_ok_n_entry", T.Tr.count(6, P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
-    lrow("pt_unmap_ok_args", T.Tr.args(P.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
+    lrow("pt_unmap_ok_args", T.Tr.args(F.PT_VALID(), P.Tr.calls(pt_clear(pt_fixture_inv(), P.Tr.of()))))
     # THE ORDER, which is the claim a transposed `pt_valid`/`pt_entry` moves.
-    urow("pt_order_ok", Bool.to_u32(P.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [T.Call{P.PT_VALID(), 3}, T.Call{6, 3}])))
-    urow("pt_order_swapped", Bool.to_u32(P.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [T.Call{6, 3}, T.Call{P.PT_VALID(), 3}])))
-    urow("pt_order_pending", Bool.to_u32(P.Tr.seq(pt_read_valid(False{}, 3, P.Tr.of()), [T.Call{P.PT_VALID(), 3}])))
+    urow("pt_order_ok", Bool.to_u32(F.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [T.Call{F.PT_VALID(), 3}, T.Call{6, 3}])))
+    urow("pt_order_swapped", Bool.to_u32(F.Tr.seq(pt_read_valid(True{}, 3, P.Tr.of()), [T.Call{6, 3}, T.Call{F.PT_VALID(), 3}])))
+    urow("pt_order_pending", Bool.to_u32(F.Tr.seq(pt_read_valid(False{}, 3, P.Tr.of()), [T.Call{F.PT_VALID(), 3}])))
     IO.pure(Unit, Unit{})
 # `map_range`'s FIRST loop over the fixture: it reads ONE entry, refuses, and
 # :215's `raise` replaces the rest of the loop.

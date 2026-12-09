@@ -15,9 +15,6 @@ def Cn.name(c: Cn) -> String:
   match c:
     case Cn{+name, v}: name
 
-def Cn.v(c: Cn) -> U32:
-  match c:
-    case Cn{name, +v}: v
 
 def cn_table() -> List<&2, Cn>:
   List.concat(&2, Cn, [
@@ -81,247 +78,14 @@ def St.size(s: St) -> U32:
 type Ce is Data:
   Ce{id: U32, name: String}
 
-def Ce.of(i: U32, n: String) -> Ce:
-  Ce{i, n}
 
-def Ce.id(c: Ce) -> U32:
-  match c:
-    case Ce{+id, name}: id
 
 def Ce.name(c: Ce) -> String:
   match c:
     case Ce{id, +name}: name
 
-def d_fns() -> List<&2, Ce>:
-  List.concat(&2, Ce, [
-    [Ce.of(0, "NV_VGPU_MSG_FUNCTION_NOP"), Ce.of(1, "NV_VGPU_MSG_FUNCTION_SET_GUEST_SYSTEM_INFO"), Ce.of(2,
-    "NV_VGPU_MSG_FUNCTION_ALLOC_ROOT")], [Ce.of(3, "NV_VGPU_MSG_FUNCTION_ALLOC_DEVICE"), Ce.of(4,
-    "NV_VGPU_MSG_FUNCTION_ALLOC_MEMORY"), Ce.of(5, "NV_VGPU_MSG_FUNCTION_ALLOC_CTX_DMA")], [Ce.of(6,
-    "NV_VGPU_MSG_FUNCTION_ALLOC_CHANNEL_DMA"), Ce.of(7, "NV_VGPU_MSG_FUNCTION_MAP_MEMORY"), Ce.of(8,
-    "NV_VGPU_MSG_FUNCTION_BIND_CTX_DMA")], [Ce.of(9, "NV_VGPU_MSG_FUNCTION_ALLOC_OBJECT"), Ce.of(10,
-    "NV_VGPU_MSG_FUNCTION_FREE"), Ce.of(11, "NV_VGPU_MSG_FUNCTION_LOG")], [Ce.of(12,
-    "NV_VGPU_MSG_FUNCTION_ALLOC_VIDMEM"), Ce.of(13, "NV_VGPU_MSG_FUNCTION_UNMAP_MEMORY"), Ce.of(14,
-    "NV_VGPU_MSG_FUNCTION_MAP_MEMORY_DMA")], [Ce.of(15, "NV_VGPU_MSG_FUNCTION_UNMAP_MEMORY_DMA"), Ce.of(16,
-    "NV_VGPU_MSG_FUNCTION_GET_EDID"), Ce.of(17, "NV_VGPU_MSG_FUNCTION_ALLOC_DISP_CHANNEL")], [Ce.of(18,
-    "NV_VGPU_MSG_FUNCTION_ALLOC_DISP_OBJECT"), Ce.of(19, "NV_VGPU_MSG_FUNCTION_ALLOC_SUBDEVICE"), Ce.of(20,
-    "NV_VGPU_MSG_FUNCTION_ALLOC_DYNAMIC_MEMORY")], [Ce.of(21, "NV_VGPU_MSG_FUNCTION_DUP_OBJECT"), Ce.of(22,
-    "NV_VGPU_MSG_FUNCTION_IDLE_CHANNELS"), Ce.of(23, "NV_VGPU_MSG_FUNCTION_ALLOC_EVENT")], [Ce.of(24,
-    "NV_VGPU_MSG_FUNCTION_SEND_EVENT"), Ce.of(25, "NV_VGPU_MSG_FUNCTION_REMAPPER_CONTROL"), Ce.of(26,
-    "NV_VGPU_MSG_FUNCTION_DMA_CONTROL")], [Ce.of(27, "NV_VGPU_MSG_FUNCTION_DMA_FILL_PTE_MEM"), Ce.of(28,
-    "NV_VGPU_MSG_FUNCTION_MANAGE_HW_RESOURCE"), Ce.of(29, "NV_VGPU_MSG_FUNCTION_BIND_ARBITRARY_CTX_DMA")],
-    [Ce.of(30, "NV_VGPU_MSG_FUNCTION_CREATE_FB_SEGMENT"), Ce.of(31,
-    "NV_VGPU_MSG_FUNCTION_DESTROY_FB_SEGMENT"), Ce.of(32, "NV_VGPU_MSG_FUNCTION_ALLOC_SHARE_DEVICE")],
-    [Ce.of(33, "NV_VGPU_MSG_FUNCTION_DEFERRED_API_CONTROL"), Ce.of(34,
-    "NV_VGPU_MSG_FUNCTION_REMOVE_DEFERRED_API"), Ce.of(35, "NV_VGPU_MSG_FUNCTION_SIM_ESCAPE_READ")],
-    [Ce.of(36, "NV_VGPU_MSG_FUNCTION_SIM_ESCAPE_WRITE"), Ce.of(37,
-    "NV_VGPU_MSG_FUNCTION_SIM_MANAGE_DISPLAY_CONTEXT_DMA"), Ce.of(38,
-    "NV_VGPU_MSG_FUNCTION_FREE_VIDMEM_VIRT")], [Ce.of(39, "NV_VGPU_MSG_FUNCTION_PERF_GET_PSTATE_INFO"),
-    Ce.of(40, "NV_VGPU_MSG_FUNCTION_PERF_GET_PERFMON_SAMPLE"), Ce.of(41,
-    "NV_VGPU_MSG_FUNCTION_PERF_GET_VIRTUAL_PSTATE_INFO")], [Ce.of(42,
-    "NV_VGPU_MSG_FUNCTION_PERF_GET_LEVEL_INFO"), Ce.of(43, "NV_VGPU_MSG_FUNCTION_MAP_SEMA_MEMORY"), Ce.of(44,
-    "NV_VGPU_MSG_FUNCTION_UNMAP_SEMA_MEMORY")], [Ce.of(45, "NV_VGPU_MSG_FUNCTION_SET_SURFACE_PROPERTIES"),
-    Ce.of(46, "NV_VGPU_MSG_FUNCTION_CLEANUP_SURFACE"), Ce.of(47,
-    "NV_VGPU_MSG_FUNCTION_UNLOADING_GUEST_DRIVER")], [Ce.of(48, "NV_VGPU_MSG_FUNCTION_TDR_SET_TIMEOUT_STATE"),
-    Ce.of(49, "NV_VGPU_MSG_FUNCTION_SWITCH_TO_VGA"), Ce.of(50, "NV_VGPU_MSG_FUNCTION_GPU_EXEC_REG_OPS")],
-    [Ce.of(51, "NV_VGPU_MSG_FUNCTION_GET_STATIC_INFO"), Ce.of(52, "NV_VGPU_MSG_FUNCTION_ALLOC_VIRTMEM"),
-    Ce.of(53, "NV_VGPU_MSG_FUNCTION_UPDATE_PDE_2")], [Ce.of(54, "NV_VGPU_MSG_FUNCTION_SET_PAGE_DIRECTORY"),
-    Ce.of(55, "NV_VGPU_MSG_FUNCTION_GET_STATIC_PSTATE_INFO"), Ce.of(56,
-    "NV_VGPU_MSG_FUNCTION_TRANSLATE_GUEST_GPU_PTES")], [Ce.of(57, "NV_VGPU_MSG_FUNCTION_RESERVED_57"),
-    Ce.of(58, "NV_VGPU_MSG_FUNCTION_RESET_CURRENT_GR_CONTEXT"), Ce.of(59,
-    "NV_VGPU_MSG_FUNCTION_SET_SEMA_MEM_VALIDATION_STATE")], [Ce.of(60,
-    "NV_VGPU_MSG_FUNCTION_GET_ENGINE_UTILIZATION"), Ce.of(61, "NV_VGPU_MSG_FUNCTION_UPDATE_GPU_PDES"),
-    Ce.of(62, "NV_VGPU_MSG_FUNCTION_GET_ENCODER_CAPACITY")], [Ce.of(63,
-    "NV_VGPU_MSG_FUNCTION_VGPU_PF_REG_READ32"), Ce.of(64, "NV_VGPU_MSG_FUNCTION_SET_GUEST_SYSTEM_INFO_EXT"),
-    Ce.of(65, "NV_VGPU_MSG_FUNCTION_GET_GSP_STATIC_INFO")], [Ce.of(66, "NV_VGPU_MSG_FUNCTION_RMFS_INIT"),
-    Ce.of(67, "NV_VGPU_MSG_FUNCTION_RMFS_CLOSE_QUEUE"), Ce.of(68, "NV_VGPU_MSG_FUNCTION_RMFS_CLEANUP")],
-    [Ce.of(69, "NV_VGPU_MSG_FUNCTION_RMFS_TEST"), Ce.of(70, "NV_VGPU_MSG_FUNCTION_UPDATE_BAR_PDE"), Ce.of(71,
-    "NV_VGPU_MSG_FUNCTION_CONTINUATION_RECORD")], [Ce.of(72, "NV_VGPU_MSG_FUNCTION_GSP_SET_SYSTEM_INFO"),
-    Ce.of(73, "NV_VGPU_MSG_FUNCTION_SET_REGISTRY"), Ce.of(74, "NV_VGPU_MSG_FUNCTION_GSP_INIT_POST_OBJGPU")],
-    [Ce.of(75, "NV_VGPU_MSG_FUNCTION_SUBDEV_EVENT_SET_NOTIFICATION"), Ce.of(76,
-    "NV_VGPU_MSG_FUNCTION_GSP_RM_CONTROL"), Ce.of(77, "NV_VGPU_MSG_FUNCTION_GET_STATIC_INFO2")], [Ce.of(78,
-    "NV_VGPU_MSG_FUNCTION_DUMP_PROTOBUF_COMPONENT"), Ce.of(79, "NV_VGPU_MSG_FUNCTION_UNSET_PAGE_DIRECTORY"),
-    Ce.of(80, "NV_VGPU_MSG_FUNCTION_GET_CONSOLIDATED_STATIC_INFO")], [Ce.of(81,
-    "NV_VGPU_MSG_FUNCTION_GMMU_REGISTER_FAULT_BUFFER"), Ce.of(82,
-    "NV_VGPU_MSG_FUNCTION_GMMU_UNREGISTER_FAULT_BUFFER"), Ce.of(83,
-    "NV_VGPU_MSG_FUNCTION_GMMU_REGISTER_CLIENT_SHADOW_FAULT_BUFFER")], [Ce.of(84,
-    "NV_VGPU_MSG_FUNCTION_GMMU_UNREGISTER_CLIENT_SHADOW_FAULT_BUFFER"), Ce.of(85,
-    "NV_VGPU_MSG_FUNCTION_CTRL_SET_VGPU_FB_USAGE"), Ce.of(86,
-    "NV_VGPU_MSG_FUNCTION_CTRL_NVFBC_SW_SESSION_UPDATE_INFO")], [Ce.of(87,
-    "NV_VGPU_MSG_FUNCTION_CTRL_NVENC_SW_SESSION_UPDATE_INFO"), Ce.of(88,
-    "NV_VGPU_MSG_FUNCTION_CTRL_RESET_CHANNEL"), Ce.of(89,
-    "NV_VGPU_MSG_FUNCTION_CTRL_RESET_ISOLATED_CHANNEL")], [Ce.of(90,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GPU_HANDLE_VF_PRI_FAULT"), Ce.of(91,
-    "NV_VGPU_MSG_FUNCTION_CTRL_CLK_GET_EXTENDED_INFO"), Ce.of(92, "NV_VGPU_MSG_FUNCTION_CTRL_PERF_BOOST")],
-    [Ce.of(93, "NV_VGPU_MSG_FUNCTION_CTRL_PERF_VPSTATES_GET_CONTROL"), Ce.of(94,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GET_ZBC_CLEAR_TABLE"), Ce.of(95,
-    "NV_VGPU_MSG_FUNCTION_CTRL_SET_ZBC_COLOR_CLEAR")], [Ce.of(96,
-    "NV_VGPU_MSG_FUNCTION_CTRL_SET_ZBC_DEPTH_CLEAR"), Ce.of(97, "NV_VGPU_MSG_FUNCTION_CTRL_GPFIFO_SCHEDULE"),
-    Ce.of(98, "NV_VGPU_MSG_FUNCTION_CTRL_SET_TIMESLICE")], [Ce.of(99, "NV_VGPU_MSG_FUNCTION_CTRL_PREEMPT"),
-    Ce.of(100, "NV_VGPU_MSG_FUNCTION_CTRL_FIFO_DISABLE_CHANNELS"), Ce.of(101,
-    "NV_VGPU_MSG_FUNCTION_CTRL_SET_TSG_INTERLEAVE_LEVEL")], [Ce.of(102,
-    "NV_VGPU_MSG_FUNCTION_CTRL_SET_CHANNEL_INTERLEAVE_LEVEL"), Ce.of(103,
-    "NV_VGPU_MSG_FUNCTION_GSP_RM_ALLOC"), Ce.of(104, "NV_VGPU_MSG_FUNCTION_CTRL_GET_P2P_CAPS_V2")],
-    [Ce.of(105, "NV_VGPU_MSG_FUNCTION_CTRL_CIPHER_AES_ENCRYPT"), Ce.of(106,
-    "NV_VGPU_MSG_FUNCTION_CTRL_CIPHER_SESSION_KEY"), Ce.of(107,
-    "NV_VGPU_MSG_FUNCTION_CTRL_CIPHER_SESSION_KEY_STATUS")], [Ce.of(108,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_CLEAR_ALL_SM_ERROR_STATES"), Ce.of(109,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_READ_ALL_SM_ERROR_STATES"), Ce.of(110,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_SET_EXCEPTION_MASK")], [Ce.of(111,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GPU_PROMOTE_CTX"), Ce.of(112,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GR_CTXSW_PREEMPTION_BIND"), Ce.of(113,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GR_SET_CTXSW_PREEMPTION_MODE")], [Ce.of(114,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GR_CTXSW_ZCULL_BIND"), Ce.of(115,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GPU_INITIALIZE_CTX"), Ce.of(116,
-    "NV_VGPU_MSG_FUNCTION_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES")], [Ce.of(117,
-    "NV_VGPU_MSG_FUNCTION_CTRL_FIFO_CLEAR_FAULTED_BIT"), Ce.of(118,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GET_LATEST_ECC_ADDRESSES"), Ce.of(119,
-    "NV_VGPU_MSG_FUNCTION_CTRL_MC_SERVICE_INTERRUPTS")], [Ce.of(120,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DMA_SET_DEFAULT_VASPACE"), Ce.of(121,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GET_CE_PCE_MASK"), Ce.of(122,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GET_ZBC_CLEAR_TABLE_ENTRY")], [Ce.of(123,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GET_NVLINK_PEER_ID_MASK"), Ce.of(124,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GET_NVLINK_STATUS"), Ce.of(125, "NV_VGPU_MSG_FUNCTION_CTRL_GET_P2P_CAPS")],
-    [Ce.of(126, "NV_VGPU_MSG_FUNCTION_CTRL_GET_P2P_CAPS_MATRIX"), Ce.of(127,
-    "NV_VGPU_MSG_FUNCTION_RESERVED_0"), Ce.of(128, "NV_VGPU_MSG_FUNCTION_CTRL_RESERVE_PM_AREA_SMPC")],
-    [Ce.of(129, "NV_VGPU_MSG_FUNCTION_CTRL_RESERVE_HWPM_LEGACY"), Ce.of(130,
-    "NV_VGPU_MSG_FUNCTION_CTRL_B0CC_EXEC_REG_OPS"), Ce.of(131,
-    "NV_VGPU_MSG_FUNCTION_CTRL_BIND_PM_RESOURCES")], [Ce.of(132,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_SUSPEND_CONTEXT"), Ce.of(133,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_RESUME_CONTEXT"), Ce.of(134,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_EXEC_REG_OPS")], [Ce.of(135,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_SET_MODE_MMU_DEBUG"), Ce.of(136,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_READ_SINGLE_SM_ERROR_STATE"), Ce.of(137,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_CLEAR_SINGLE_SM_ERROR_STATE")], [Ce.of(138,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_SET_MODE_ERRBAR_DEBUG"), Ce.of(139,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_SET_NEXT_STOP_TRIGGER_TYPE"), Ce.of(140,
-    "NV_VGPU_MSG_FUNCTION_CTRL_ALLOC_PMA_STREAM")], [Ce.of(141,
-    "NV_VGPU_MSG_FUNCTION_CTRL_PMA_STREAM_UPDATE_GET_PUT"), Ce.of(142,
-    "NV_VGPU_MSG_FUNCTION_CTRL_FB_GET_INFO_V2"), Ce.of(143,
-    "NV_VGPU_MSG_FUNCTION_CTRL_FIFO_SET_CHANNEL_PROPERTIES")], [Ce.of(144,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GR_GET_CTX_BUFFER_INFO"), Ce.of(145,
-    "NV_VGPU_MSG_FUNCTION_CTRL_KGR_GET_CTX_BUFFER_PTES"), Ce.of(146,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GPU_EVICT_CTX")], [Ce.of(147, "NV_VGPU_MSG_FUNCTION_CTRL_FB_GET_FS_INFO"),
-    Ce.of(148, "NV_VGPU_MSG_FUNCTION_CTRL_GRMGR_GET_GR_FS_INFO"), Ce.of(149,
-    "NV_VGPU_MSG_FUNCTION_CTRL_STOP_CHANNEL")], [Ce.of(150, "NV_VGPU_MSG_FUNCTION_CTRL_GR_PC_SAMPLING_MODE"),
-    Ce.of(151, "NV_VGPU_MSG_FUNCTION_CTRL_PERF_RATED_TDP_GET_STATUS"), Ce.of(152,
-    "NV_VGPU_MSG_FUNCTION_CTRL_PERF_RATED_TDP_SET_CONTROL")], [Ce.of(153,
-    "NV_VGPU_MSG_FUNCTION_CTRL_FREE_PMA_STREAM"), Ce.of(154,
-    "NV_VGPU_MSG_FUNCTION_CTRL_TIMER_SET_GR_TICK_FREQ"), Ce.of(155,
-    "NV_VGPU_MSG_FUNCTION_CTRL_FIFO_SETUP_VF_ZOMBIE_SUBCTX_PDB")], [Ce.of(156,
-    "NV_VGPU_MSG_FUNCTION_GET_CONSOLIDATED_GR_STATIC_INFO"), Ce.of(157,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_SET_SINGLE_SM_SINGLE_STEP"), Ce.of(158,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GR_GET_TPC_PARTITION_MODE")], [Ce.of(159,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GR_SET_TPC_PARTITION_MODE"), Ce.of(160,
-    "NV_VGPU_MSG_FUNCTION_UVM_PAGING_CHANNEL_ALLOCATE"), Ce.of(161,
-    "NV_VGPU_MSG_FUNCTION_UVM_PAGING_CHANNEL_DESTROY")], [Ce.of(162,
-    "NV_VGPU_MSG_FUNCTION_UVM_PAGING_CHANNEL_MAP"), Ce.of(163,
-    "NV_VGPU_MSG_FUNCTION_UVM_PAGING_CHANNEL_UNMAP"), Ce.of(164,
-    "NV_VGPU_MSG_FUNCTION_UVM_PAGING_CHANNEL_PUSH_STREAM")], [Ce.of(165,
-    "NV_VGPU_MSG_FUNCTION_UVM_PAGING_CHANNEL_SET_HANDLES"), Ce.of(166,
-    "NV_VGPU_MSG_FUNCTION_UVM_METHOD_STREAM_GUEST_PAGES_OPERATION"), Ce.of(167,
-    "NV_VGPU_MSG_FUNCTION_CTRL_INTERNAL_QUIESCE_PMA_CHANNEL")], [Ce.of(168,
-    "NV_VGPU_MSG_FUNCTION_DCE_RM_INIT"), Ce.of(169, "NV_VGPU_MSG_FUNCTION_REGISTER_VIRTUAL_EVENT_BUFFER"),
-    Ce.of(170, "NV_VGPU_MSG_FUNCTION_CTRL_EVENT_BUFFER_UPDATE_GET")], [Ce.of(171,
-    "NV_VGPU_MSG_FUNCTION_GET_PLCABLE_ADDRESS_KIND"), Ce.of(172,
-    "NV_VGPU_MSG_FUNCTION_CTRL_PERF_LIMITS_SET_STATUS_V2"), Ce.of(173,
-    "NV_VGPU_MSG_FUNCTION_CTRL_INTERNAL_SRIOV_PROMOTE_PMA_STREAM")], [Ce.of(174,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GET_MMU_DEBUG_MODE"), Ce.of(175,
-    "NV_VGPU_MSG_FUNCTION_CTRL_INTERNAL_PROMOTE_FAULT_METHOD_BUFFERS"), Ce.of(176,
-    "NV_VGPU_MSG_FUNCTION_CTRL_FLCN_GET_CTX_BUFFER_SIZE")], [Ce.of(177,
-    "NV_VGPU_MSG_FUNCTION_CTRL_FLCN_GET_CTX_BUFFER_INFO"), Ce.of(178,
-    "NV_VGPU_MSG_FUNCTION_DISABLE_CHANNELS"), Ce.of(179, "NV_VGPU_MSG_FUNCTION_CTRL_FABRIC_MEMORY_DESCRIBE")],
-    [Ce.of(180, "NV_VGPU_MSG_FUNCTION_CTRL_FABRIC_MEM_STATS"), Ce.of(181,
-    "NV_VGPU_MSG_FUNCTION_SAVE_HIBERNATION_DATA"), Ce.of(182,
-    "NV_VGPU_MSG_FUNCTION_RESTORE_HIBERNATION_DATA")], [Ce.of(183,
-    "NV_VGPU_MSG_FUNCTION_CTRL_INTERNAL_MEMSYS_SET_ZBC_REFERENCED"), Ce.of(184,
-    "NV_VGPU_MSG_FUNCTION_CTRL_EXEC_PARTITIONS_CREATE"), Ce.of(185,
-    "NV_VGPU_MSG_FUNCTION_CTRL_EXEC_PARTITIONS_DELETE")], [Ce.of(186,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GPFIFO_GET_WORK_SUBMIT_TOKEN"), Ce.of(187,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GPFIFO_SET_WORK_SUBMIT_TOKEN_NOTIF_INDEX"), Ce.of(188,
-    "NV_VGPU_MSG_FUNCTION_PMA_SCRUBBER_SHARED_BUFFER_GUEST_PAGES_OPERATION")], [Ce.of(189,
-    "NV_VGPU_MSG_FUNCTION_CTRL_MASTER_GET_VIRTUAL_FUNCTION_ERROR_CONT_INTR_MASK"), Ce.of(190,
-    "NV_VGPU_MSG_FUNCTION_SET_SYSMEM_DIRTY_PAGE_TRACKING_BUFFER"), Ce.of(191,
-    "NV_VGPU_MSG_FUNCTION_CTRL_SUBDEVICE_GET_P2P_CAPS")], [Ce.of(192,
-    "NV_VGPU_MSG_FUNCTION_CTRL_BUS_SET_P2P_MAPPING"), Ce.of(193,
-    "NV_VGPU_MSG_FUNCTION_CTRL_BUS_UNSET_P2P_MAPPING"), Ce.of(194,
-    "NV_VGPU_MSG_FUNCTION_CTRL_FLA_SETUP_INSTANCE_MEM_BLOCK")], [Ce.of(195,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GPU_MIGRATABLE_OPS"), Ce.of(196,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GET_TOTAL_HS_CREDITS"), Ce.of(197,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GET_HS_CREDITS")], [Ce.of(198, "NV_VGPU_MSG_FUNCTION_CTRL_SET_HS_CREDITS"),
-    Ce.of(199, "NV_VGPU_MSG_FUNCTION_CTRL_PM_AREA_PC_SAMPLER"), Ce.of(200,
-    "NV_VGPU_MSG_FUNCTION_INVALIDATE_TLB")], [Ce.of(201, "NV_VGPU_MSG_FUNCTION_CTRL_GPU_QUERY_ECC_STATUS"),
-    Ce.of(202, "NV_VGPU_MSG_FUNCTION_ECC_NOTIFIER_WRITE_ACK"), Ce.of(203,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_GET_MODE_MMU_DEBUG")], [Ce.of(204, "NV_VGPU_MSG_FUNCTION_RM_API_CONTROL"),
-    Ce.of(205, "NV_VGPU_MSG_FUNCTION_CTRL_CMD_INTERNAL_GPU_START_FABRIC_PROBE"), Ce.of(206,
-    "NV_VGPU_MSG_FUNCTION_CTRL_NVLINK_GET_INBAND_RECEIVED_DATA")], [Ce.of(207,
-    "NV_VGPU_MSG_FUNCTION_GET_STATIC_DATA"), Ce.of(208, "NV_VGPU_MSG_FUNCTION_RESERVED_208"), Ce.of(209,
-    "NV_VGPU_MSG_FUNCTION_CTRL_GPU_GET_INFO_V2")], [Ce.of(210, "NV_VGPU_MSG_FUNCTION_GET_BRAND_CAPS"),
-    Ce.of(211, "NV_VGPU_MSG_FUNCTION_CTRL_CMD_NVLINK_INBAND_SEND_DATA"), Ce.of(212,
-    "NV_VGPU_MSG_FUNCTION_UPDATE_GPM_GUEST_BUFFER_INFO")], [Ce.of(213,
-    "NV_VGPU_MSG_FUNCTION_CTRL_CMD_INTERNAL_CONTROL_GSP_TRACE"), Ce.of(214,
-    "NV_VGPU_MSG_FUNCTION_CTRL_SET_ZBC_STENCIL_CLEAR"), Ce.of(215,
-    "NV_VGPU_MSG_FUNCTION_CTRL_SUBDEVICE_GET_VGPU_HEAP_STATS")], [Ce.of(216,
-    "NV_VGPU_MSG_FUNCTION_CTRL_SUBDEVICE_GET_LIBOS_HEAP_STATS"), Ce.of(217,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_SET_MODE_MMU_GCC_DEBUG"), Ce.of(218,
-    "NV_VGPU_MSG_FUNCTION_CTRL_DBG_GET_MODE_MMU_GCC_DEBUG")], [Ce.of(219,
-    "NV_VGPU_MSG_FUNCTION_CTRL_RESERVE_HES"), Ce.of(220, "NV_VGPU_MSG_FUNCTION_CTRL_RELEASE_HES"), Ce.of(221,
-    "NV_VGPU_MSG_FUNCTION_CTRL_RESERVE_CCU_PROF")], [Ce.of(222, "NV_VGPU_MSG_FUNCTION_CTRL_RELEASE_CCU_PROF"),
-    Ce.of(223, "NV_VGPU_MSG_FUNCTION_NUM_FUNCTIONS")],
-  ])
 
-def d_events() -> List<&2, Ce>:
-  List.concat(&2, Ce, [
-    [Ce.of(4096, "NV_VGPU_MSG_EVENT_FIRST_EVENT"), Ce.of(4097, "NV_VGPU_MSG_EVENT_GSP_INIT_DONE"), Ce.of(4098,
-    "NV_VGPU_MSG_EVENT_GSP_RUN_CPU_SEQUENCER")], [Ce.of(4099, "NV_VGPU_MSG_EVENT_POST_EVENT"), Ce.of(4100,
-    "NV_VGPU_MSG_EVENT_RC_TRIGGERED"), Ce.of(4101, "NV_VGPU_MSG_EVENT_MMU_FAULT_QUEUED")], [Ce.of(4102,
-    "NV_VGPU_MSG_EVENT_OS_ERROR_LOG"), Ce.of(4103, "NV_VGPU_MSG_EVENT_RG_LINE_INTR"), Ce.of(4104,
-    "NV_VGPU_MSG_EVENT_GPUACCT_PERFMON_UTIL_SAMPLES")], [Ce.of(4105, "NV_VGPU_MSG_EVENT_SIM_READ"),
-    Ce.of(4106, "NV_VGPU_MSG_EVENT_SIM_WRITE"), Ce.of(4107, "NV_VGPU_MSG_EVENT_SEMAPHORE_SCHEDULE_CALLBACK")],
-    [Ce.of(4108, "NV_VGPU_MSG_EVENT_UCODE_LIBOS_PRINT"), Ce.of(4109,
-    "NV_VGPU_MSG_EVENT_VGPU_GSP_PLUGIN_TRIGGERED"), Ce.of(4110,
-    "NV_VGPU_MSG_EVENT_PERF_GPU_BOOST_SYNC_LIMITS_CALLBACK")], [Ce.of(4111,
-    "NV_VGPU_MSG_EVENT_PERF_BRIDGELESS_INFO_UPDATE"), Ce.of(4112, "NV_VGPU_MSG_EVENT_VGPU_CONFIG"),
-    Ce.of(4113, "NV_VGPU_MSG_EVENT_DISPLAY_MODESET")], [Ce.of(4114, "NV_VGPU_MSG_EVENT_EXTDEV_INTR_SERVICE"),
-    Ce.of(4115, "NV_VGPU_MSG_EVENT_NVLINK_INBAND_RECEIVED_DATA_256"), Ce.of(4116,
-    "NV_VGPU_MSG_EVENT_NVLINK_INBAND_RECEIVED_DATA_512")], [Ce.of(4117,
-    "NV_VGPU_MSG_EVENT_NVLINK_INBAND_RECEIVED_DATA_1024"), Ce.of(4118,
-    "NV_VGPU_MSG_EVENT_NVLINK_INBAND_RECEIVED_DATA_2048"), Ce.of(4119,
-    "NV_VGPU_MSG_EVENT_NVLINK_INBAND_RECEIVED_DATA_4096")], [Ce.of(4120,
-    "NV_VGPU_MSG_EVENT_TIMED_SEMAPHORE_RELEASE"), Ce.of(4121, "NV_VGPU_MSG_EVENT_NVLINK_IS_GPU_DEGRADED"),
-    Ce.of(4122, "NV_VGPU_MSG_EVENT_PFM_REQ_HNDLR_STATE_SYNC_CALLBACK")], [Ce.of(4123,
-    "NV_VGPU_MSG_EVENT_NVLINK_FAULT_UP"), Ce.of(4124, "NV_VGPU_MSG_EVENT_GSP_LOCKDOWN_NOTICE"), Ce.of(4125,
-    "NV_VGPU_MSG_EVENT_MIG_CI_CONFIG_UPDATE")], [Ce.of(4126, "NV_VGPU_MSG_EVENT_UPDATE_GSP_TRACE"),
-    Ce.of(4127, "NV_VGPU_MSG_EVENT_NVLINK_FATAL_ERROR_RECOVERY"), Ce.of(4128,
-    "NV_VGPU_MSG_EVENT_GSP_POST_NOCAT_RECORD")], [Ce.of(4129, "NV_VGPU_MSG_EVENT_FECS_ERROR"), Ce.of(4130,
-    "NV_VGPU_MSG_EVENT_RECOVERY_ACTION"), Ce.of(4131, "NV_VGPU_MSG_EVENT_NUM_EVENTS")],
-  ])
 
-def st_field_list() -> List<&2, St>:
-  List.concat(&2, St, [
-    [St{"msgqTxHeader", 8, 32, "version@0:4,size@4:4,msgSize@8:4,msgCount@12:4,writePtr@16:4,flags@20:4,rxHdrOff@24:4,entryOff@28:4"}, St{"rpc_message_header_v", 8, 32, "header_version@0:4,signature@4:4,length@8:4,function@12:4,rpc_result@16:4,rpc_result_private@20:4,sequence@24:4,u@28:4"}, St{"GSP_MSG_QUEUE_ELEMENT", 6, 48, "authTagBuffer@0:16,aadBuffer@16:16,checkSum@32:4,seqNum@36:4,elemCount@40:4,padding@44:4"}], [St{"BIT_HEADER_V1_00", 7, 12, "Id@0:2,Signature@2:4,BCD_Version@6:2,HeaderSize@8:1,TokenSize@9:1,TokenEntries@10:1,HeaderChksum@11:1"},
-    St{"BIT_TOKEN_V1_00", 4, 8, "TokenId@0:1,DataVersion@1:1,DataSize@2:2,DataPtr@4:4"}, St{"BIT_DATA_FALCON_DATA_V2", 1, 4, "FalconUcodeTablePtr@0:4"}], [St{"FALCON_UCODE_TABLE_HDR_V1", 6, 6, "Version@0:1,HeaderSize@1:1,EntrySize@2:1,EntryCount@3:1,DescVersion@4:1,DescSize@5:1"},
-    St{"FALCON_UCODE_TABLE_ENTRY_V1", 3, 6, "ApplicationID@0:1,TargetID@1:1,DescPtr@2:4"}, St{"FALCON_UCODE_DESC_HEADER", 1, 4, "vDesc@0:4"}], [St{"FALCON_UCODE_DESC_V3", 14, 44, "Hdr@0:4,StoredSize@4:4,PKCDataOffset@8:4,InterfaceOffset@12:4,IMEMPhysBase@16:4,IMEMLoadSize@20:4,IMEMVirtBase@24:4,DMEMPhysBase@28:4,DMEMLoadSize@32:4,EngineIdMask@36:2,UcodeId@38:1,SignatureCount@39:1,SignatureVersions@40:2,Reserved@42:2"},
-    St{"FWSECLIC_READ_VBIOS_DESC", 5, 24, "version@0:4,size@4:4,gfwImageOffset@8:8,gfwImageSize@16:4,flags@20:4"}, St{"FWSECLIC_FRTS_REGION_DESC", 5, 20, "version@0:4,size@4:4,frtsRegionOffset4K@8:4,frtsRegionSize@12:4,frtsRegionMediaType@16:4"}], [St{"FWSECLIC_FRTS_CMD", 2, 44, "readVbiosDesc@0:24,frtsRegionDesc@24:20"},
-    St{"FALCON_APPLICATION_INTERFACE_HEADER_V1", 4, 4, "version@0:1,headerSize@1:1,entrySize@2:1,entryCount@3:1"}, St{"FALCON_APPLICATION_INTERFACE_ENTRY_V1", 2, 8, "id@0:4,dmemOffset@4:4"}],
-    [St{"FALCON_APPLICATION_INTERFACE_DMEM_MAPPER_V3", 17, 64, "signature@0:4,version@4:2,size@6:2,cmd_in_buffer_offset@8:4,cmd_in_buffer_size@12:4,cmd_out_buffer_offset@16:4,cmd_out_buffer_size@20:4,nvf_img_data_buffer_offset@24:4,nvf_img_data_buffer_size@28:4,printfBufferHdr@32:4,ucode_build_time_stamp@36:4,ucode_signature@40:4,init_cmd@44:4,ucode_feature@48:4,ucode_cmd_mask0@52:4,ucode_cmd_mask1@56:4,multiTgtTbl@60:4"}, St{"struct_nvfw_bin_hdr", 6, 24, "bin_magic@0:4,bin_ver@4:4,bin_size@8:4,header_offset@12:4,data_offset@16:4,data_size@20:4"},
-    St{"struct_nvfw_hs_load_header_v2", 6, 20, "os_code_offset@0:4,os_code_size@4:4,os_data_offset@8:4,os_data_size@12:4,num_apps@16:4,app@20:0"}], [St{"struct_nvfw_hs_header_v2", 9, 36, "sig_prod_offset@0:4,sig_prod_size@4:4,patch_loc@8:4,patch_sig@12:4,meta_data_offset@16:4,meta_data_size@20:4,num_sig@24:4,header_offset@28:4,header_size@32:4"},
-    St{"struct_nvfw_hs_load_header_v2_app", 4, 16, "offset@0:4,size@4:4,data_offset@8:4,data_size@12:4"}, St{"GSP_FMC_BOOT_PARAMS", 4, 80, "initParams@0:4,bootGspRmParams@8:32,gspRmParams@40:16,gspSpdmParams@56:24"}], [St{"GSP_ACR_BOOT_GSP_RM_PARAMS", 6, 32, "target@0:4,gspRmDescSize@4:4,gspRmDescOffset@8:8,wprCarveoutOffset@16:8,wprCarveoutSize@24:4,bIsGspRmBoot@28:1"},
-    St{"GspFwWprMeta", 46, 256, "magic@0:8,revision@8:8,sysmemAddrOfRadix3Elf@16:8,sizeOfRadix3Elf@24:8,sysmemAddrOfBootloader@32:8,sizeOfBootloader@40:8,bootloaderCodeOffset@48:8,bootloaderDataOffset@56:8,bootloaderManifestOffset@64:8,sysmemAddrOfSignature@72:8,sizeOfSignature@80:8,gspFwHeapFreeListWprOffset@72:4,unused0@76:4,unused1@80:8,gspFwRsvdStart@88:8,nonWprHeapOffset@96:8,nonWprHeapSize@104:8,gspFwWprStart@112:8,gspFwHeapOffset@120:8,gspFwHeapSize@128:8,gspFwOffset@136:8,bootBinOffset@144:8,frtsOffset@152:8,frtsSize@160:8,gspFwWprEnd@168:8,fbSize@176:8,vgaWorkspaceOffset@184:8,vgaWorkspaceSize@192:8,bootCount@200:8,partitionRpcAddr@208:8,partitionRpcRequestOffset@216:2,partitionRpcReplyOffset@218:2,elfCodeOffset@220:4,elfDataOffset@224:4,elfCodeSize@228:4,elfDataSize@232:4,lsUcodeVersion@236:4,partitionRpcPadding@208:16,sysmemAddrOfCrashReportQueue@224:8,sizeOfCrashReportQueue@232:4,lsUcodeVersionPadding@236:4,gspFwHeapVfPartitionCount@240:1,flags@241:1,padding@242:2,pmuReservedSize@244:4,verified@248:8"}, St{"GSP_RM_PARAMS", 2, 16, "target@0:4,bootArgsOffset@8:8"}], [St{"NVDM_PAYLOAD_COT", 11, 860, "version@0:2,size@2:2,gspFmcSysmemOffset@4:8,frtsSysmemOffset@12:8,frtsSysmemSize@20:4,frtsVidmemOffset@24:8,frtsVidmemSize@32:4,hash384@36:48,publicKey@84:384,signature@468:384,gspBootArgsSysmemOffset@852:8"}, St{"MESSAGE_QUEUE_INIT_ARGUMENTS", 4, 32, "sharedMemPhysAddr@0:8,pageTableEntryCount@8:4,cmdQueueOffset@16:8,statQueueOffset@24:8"},
-    St{"GSP_ARGUMENTS_CACHED", 5, 72, "messageQueueInitArguments@0:32,srInitArguments@32:12,gpuInstance@44:4,bDmemStack@48:1,profilerArgs@56:16"}], [St{"LibosMemoryRegionInitArgument", 5, 32, "id8@0:8,pa@8:8,size@16:8,kind@24:1,loc@25:1"}, St{"RM_RISCV_UCODE_DESC", 21, 84, "version@0:4,bootloaderOffset@4:4,bootloaderSize@8:4,bootloaderParamOffset@12:4,bootloaderParamSize@16:4,riscvElfOffset@20:4,riscvElfSize@24:4,appVersion@28:4,manifestOffset@32:4,manifestSize@36:4,monitorDataOffset@40:4,monitorDataSize@44:4,monitorCodeOffset@48:4,monitorCodeSize@52:4,bIsMonitorEnabled@56:4,swbromCodeOffset@60:4,swbromCodeSize@64:4,swbromDataOffset@68:4,swbromDataSize@72:4,fbReservedSize@76:4,bSignedAsCode@80:4"},
-    St{"NV2080_CTRL_GPU_PROMOTE_CTX_PARAMS", 10, 560, "engineType@0:4,hClient@4:4,ChID@8:4,hChanClient@12:4,hObject@16:4,hVirtMemory@20:4,virtAddress@24:8,size@32:8,entryCount@40:4,promoteEntry@48:512"}], [St{"NV2080_CTRL_GPU_PROMOTE_CTX_BUFFER_ENTRY", 7, 32, "gpuPhysAddr@0:8,gpuVirtAddr@8:8,size@16:8,physAttr@24:4,bufferId@28:2,bInitialize@30:1,bNonmapped@31:1"},
-    St{"NV0000_ALLOC_PARAMETERS", 4, 120, "hClient@0:4,processID@4:4,processName@8:100,pOsPidInfo@112:8"}, St{"NV0080_ALLOC_PARAMETERS", 9, 56, "deviceId@0:4,hClientShare@4:4,hTargetClient@8:4,hTargetDevice@12:4,flags@16:4,vaSpaceSize@24:8,vaStartInternal@32:8,vaLimitInternal@40:8,vaMode@48:4"}], [St{"NV2080_ALLOC_PARAMETERS", 1, 4, "subDeviceId@0:4"},
-    St{"NV_VASPACE_ALLOCATION_PARAMETERS", 7, 48, "index@0:4,flags@4:4,vaSize@8:8,vaStartInternal@16:8,vaLimitInternal@24:8,bigPageSize@32:4,vaBase@40:8"}, St{"NV2080_CTRL_FIFO_GET_DEVICE_INFO_TABLE_PARAMS", 4, 3212, "baseIndex@0:4,numEntries@4:4,bMore@8:1,entries@12:3200"}],
-    [St{"struct_NV90F1_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES_PARAMS", 7, 184, "hSubDevice@0:4,subDeviceId@4:4,pageSize@8:8,virtAddrLo@16:8,virtAddrHi@24:8,numLevelsToCopy@32:4,levels@40:144"},
-    St{"struct_NV90F1_CTRL_VASPACE_COPY_SERVER_RESERVED_PDES_PARAMS_level", 4, 24, "physAddress@0:8,size@8:8,aperture@16:4,pageShift@20:1"}, St{"NV_MEMORY_DESC_PARAMS", 4, 24, "base@0:8,size@8:8,addressSpace@16:4,cacheAttrib@20:4"}],
-    [St{"NV_CHANNELGPFIFO_ALLOCATION_PARAMETERS", 27, 368, "hObjectError@0:4,hObjectBuffer@4:4,gpFifoOffset@8:8,gpFifoEntries@16:4,flags@20:4,hContextShare@24:4,hVASpace@28:4,hUserdMemory@32:32,userdOffset@64:64,engineType@128:4,cid@132:4,subDeviceId@136:4,hObjectEccError@140:4,instanceMem@144:24,userdMem@168:24,ramfcMem@192:24,mthdbufMem@216:24,hPhysChannelGroup@240:4,internalFlags@244:4,errorNotifierMem@248:24,eccErrorNotifierMem@272:24,ProcessID@296:4,SubProcessID@300:4,encryptIv@304:12,decryptIv@316:12,hmacNonce@328:32,tpcConfigID@360:4"},
-    St{"NV2080_CTRL_INTERNAL_STATIC_KGR_GET_CONTEXT_BUFFERS_INFO_PARAMS", 1, 1664, "engineContextBuffersInfo@0:1664"}, St{"rpc_alloc_memory_v", 10, 56, "hClient@0:4,hDevice@4:4,hMemory@8:4,hClass@12:4,flags@16:4,pteAdjust@20:4,format@24:4,length@32:8,pageCount@40:4,pteDesc@48:8"}],
-    [St{"struct_pte_desc_pte_pde", 2, 8, "pte@0:8,pde@0:8"}, St{"rpc_gsp_rm_alloc_v", 9, 32, "hClient@0:4,hParent@4:4,hObject@8:4,hClass@12:4,status@16:4,paramsSize@20:4,flags@24:4,reserved@28:4,params@32:0"},
-    St{"NVB0CC_CTRL_INTERNAL_PERMISSIONS_INIT_PARAMS", 5, 5, "bAdminProfilingPermitted@0:1,bDevProfilingPermitted@1:1,bCtxProfilingPermitted@2:1,bVideoMemoryProfilingPermitted@3:1,bSysMemoryProfilingPermitted@4:1"}], [St{"rpc_gsp_rm_control_v", 7, 24, "hClient@0:4,hObject@4:4,cmd@8:4,status@12:4,paramsSize@16:4,flags@20:4,params@24:0"},
-    St{"NVC36F_CTRL_CMD_GPFIFO_GET_WORK_SUBMIT_TOKEN_PARAMS", 1, 4, "workSubmitToken@0:4"},
-    St{"struct_NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_PARAMS_v1E_05", 7, 32, "physAddress@0:8,numEntries@8:4,flags@12:4,hVASpace@16:4,chId@20:4,subDeviceId@24:4,pasid@28:4"}], [St{"rpc_set_page_directory_v", 4, 48, "hClient@0:4,hDevice@4:4,pasid@8:4,params@16:32"},
-    St{"GspSystemInfo", 48, 928, "gpuPhysAddr@0:8,gpuPhysFbAddr@8:8,gpuPhysInstAddr@16:8,gpuPhysIoAddr@24:8,nvDomainBusDeviceFunc@32:8,simAccessBufPhysAddr@40:8,notifyOpSharedSurfacePhysAddr@48:8,pcieAtomicsOpMask@56:8,consoleMemSize@64:8,maxUserVa@72:8,pciConfigMirrorBase@80:4,pciConfigMirrorSize@84:4,PCIDeviceID@88:4,PCISubDeviceID@92:4,PCIRevisionID@96:4,pcieAtomicsCplDeviceCapMask@100:4,oorArch@104:1,clPdbProperties@112:8,Chipset@120:4,bGpuBehindBridge@124:1,bFlrSupported@125:1,b64bBar0Supported@126:1,bMnocAvailable@127:1,chipsetL1ssEnable@128:4,bUpstreamL0sUnsupported@132:1,bUpstreamL1Unsupported@133:1,bUpstreamL1PorSupported@134:1,bUpstreamL1PorMobileOnly@135:1,bSystemHasMux@136:1,upstreamAddressValid@137:1,FHBBusInfo@138:10,chipsetIDInfo@148:10,acpiMethodData@160:676,hypervisorType@836:4,bIsPassthru@840:1,sysTimerOffsetNs@848:8,gspVFInfo@856:40,bIsPrimary@896:1,isGridBuild@897:1,pcieConfigReg@900:4,gridBuildCsp@904:4,bPreserveVideoMemoryAllocations@908:1,bTdrEventSupported@909:1,bFeatureStretchVblankCapable@910:1,bEnableDynamicGranularityPageArrays@911:1,bClockBoostSupported@912:1,bRouteDispIntrsToCPU@913:1,hostPageSize@920:8"}, St{"rpc_unloading_guest_driver_v", 3, 8, "bInPMTransition@0:1,bGc6Entering@1:1,newLevel@4:4"}], [St{"PACKED_REGISTRY_TABLE", 2, 8, "size@0:4,numEntries@4:4"},
-    St{"PACKED_REGISTRY_ENTRY", 4, 16, "nameOffset@0:4,type@4:1,data@8:4,length@12:4"}, St{"rpc_run_cpu_sequencer_v17_00", 4, 40, "bufferSizeDWord@0:4,cmdIndex@4:4,regSaveArea@8:32,commandBuffer@40:0"}],
-  ])
 
 def bump(hit: Bool, +n: U32) -> U32: Bool.pick(U32, hit, U32.inc(n), n)
 
@@ -336,35 +100,12 @@ def const_of.go(+xs: List<&2, Cn>, +nm: String) -> Maybe<&2, Cn>:
 def const_of(nm: String) -> Cn:
   Maybe.default(&2, Cn, const_of.go(cn_table(), nm), Cn.of("", 0))
 
-def const_val.go(+xs: List<&2, Cn>, +v: U32) -> Maybe<&2, Cn>:
-  match xs:
-    case Nil{}: None{}
-    case c <> t:
-      Bool.pick(Maybe<&2, Cn>, U32.is_eq(Cn.v(c), v), Some{c}, const_val.go(t, v))
 
-def const_name(+v: U32) -> String:
-  Maybe.default(&2, String,
-    Maybe.map(&2, Cn, String, Cn.name, const_val.go(cn_table(), v)), "")
 
-def const_name_n.go(+xs: List<&2, Cn>, +n: U32, +v: U32) -> U32:
-  match xs:
-    case Nil{}: n
-    case c <> t: const_name_n.go(t, bump(U32.is_eq(Cn.v(c), v), n), v)
 
-def const_name_n(v: U32) -> U32: const_name_n.go(cn_table(), 0, v)
 
-def ce_find.go(+xs: List<&2, Ce>, +id: U32) -> Maybe<&2, Ce>:
-  match xs:
-    case Nil{}: None{}
-    case c <> t:
-      Bool.pick(Maybe<&2, Ce>, U32.is_eq(Ce.id(c), id), Some{c}, ce_find.go(t, id))
 
-def ce_name(xs: List<&2, Ce>, id: U32) -> String:
-  Maybe.default(&2, String,
-    Maybe.map(&2, Ce, String, Ce.name, ce_find.go(xs, id)), "")
 
-def ce_has(xs: List<&2, Ce>, id: U32) -> Bool:
-  Maybe.is_some(&2, Ce, ce_find.go(xs, id))
 
 def nib(c: U32) -> String:
   match c:
@@ -401,15 +142,6 @@ def hex8(+n: U32) -> String:
                           nib(U32.and(U32.shrn(n, 4n), 15)),
                           nib(U32.and(n, 15))], "")), 3n))))
 
-def rpc_arm(+f: U32) -> U32:
-  Bool.pick(U32, ce_has(d_fns(), f), 1, Bool.pick(U32, ce_has(d_events(), f), 2, 3))
 
-def rpc_label.go(a: U32, f: U32) -> String:
-  match a:
-    case 3: String.concat(["ev:", hex8(f)])
-    case 2: ce_name(d_events(), f)
-    case 1: ce_name(d_fns(), f)
-    case _: String.concat(["ev:", hex8(f)])
 
-def rpc_label(+f: U32) -> String: rpc_label.go(rpc_arm(f), f)
 

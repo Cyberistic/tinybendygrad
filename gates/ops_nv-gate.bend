@@ -9,6 +9,7 @@
 # NOTHING THAT THE PORT NEEDS.
 
 import Base
+import fixtures/ops_nv.bend as F
 import ./../tinybendygrad/runtime/ops_nv.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/LAWS/spec.bend as S
@@ -18,7 +19,7 @@ import ./../tinybendygrad/runtime/support/trace.bend as T
 def LAUNCH_SHIFT() -> U32: 8
 def VAL32() -> U32: 5
 # --- 1: arch and sass, :601-602 --------------------------------------------
-def rl_shift(r: P.Rf, n: Nat) -> U32: P.Rl.shift(P.rl_at(P.Rf.rs(r), n))
+def rl_shift(r: P.Rf, n: Nat) -> U32: P.Rl.shift(F.rl_at(P.Rf.rs(r), n))
 def fifo_gpput_off(v: D.BFound) -> U32: D.Bn.off(D.bar_at(D.BFound.ar(v), 2))
 # :111 `NVQueue.signal` -> `release(signal, value)`, timestamp False.
 def q.signal(addr: U32, value: U32, t: P.Tr) -> P.Tr: P.q.release(addr, value, False{}, t)
@@ -27,7 +28,7 @@ def q.signal(addr: U32, value: U32, t: P.Tr) -> P.Tr: P.q.release(addr, value, F
 def SM_120() -> U32: 288
 def fifo_gpput_base(v: D.BFound) -> U32: D.Bn.base(D.bar_at(D.BFound.ar(v), 2))
 def brow(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
-def pd.relocs(ts: List<&2, P.Rb>) -> P.Rf: P.Rf.go(ts, P.Rf{Nil{}, False{}})
+def pd.relocs(ts: List<&2, P.Rb>) -> P.Rf: F.Rf.go(ts, P.Rf{Nil{}, False{}})
 # ===========================================================================
 # :135-137 -- NVComputeQueue.__init__. TWO NUMBERS AND A BUFFER, and both
 # numbers are the stride the launch path indexes by.
@@ -144,7 +145,7 @@ def SM_90() -> U32: 144
 # self.dev.intra_unk_off is not None` at :224 reads the difference.
 def dev.vid_unk_off(+top: U32, unk: U32) -> U32:
   Bool.pick(U32, U32.is_zero(unk), 0, U32.add(H.round_up_u32(top, 65536), 65536))
-def PD_BW() -> P.PData: P.pd.of(52672, 64, 1024, 352, 5, 3, 2, 8192, False{})
+def PD_BW() -> P.PData: F.pd.of(52672, 64, 1024, 352, 5, 3, 2, 8192, False{})
 def cq.setobj(t: P.Tr) -> P.Tr:
   P.nvm.emit(1, 0, P.nvm.words_of(P.NVALS_ONE()), P.NVM_TYP2(), [P.CLASS_AMPERE_COMPUTE_B()], t)
 # `release_structure_size_{i}` is 0 for a TIMESTAMP and 2 otherwise -- the
@@ -189,7 +190,7 @@ def flags.release.reordered(tstamp: U32) -> U32:
 # :159 `memory_barrier`.
 def Dev.sass(d: P.Dev) -> U32:
   match d:
-    case P.Dev{sm, compute, gpfifo, dma, viddec, usermode, iface, slm, pma, next_qmd, t}: P.sass_of(sm)
+    case P.Dev{sm, compute, gpfifo, dma, viddec, usermode, iface, slm, pma, next_qmd, t}: F.sass_of(sm)
 def dev.iface_count() -> U32: 3
 def drv_table_name(t: U32) -> String:
   match t:
@@ -316,14 +317,14 @@ def dev.bpt(slm: U32, mws: U32, nsm: U32) -> U32:
 # file where a buffer's size is rounded to a 128 KiB multiple.
 # :214-215 `NVC9B0_SET_CONTROL_PARAMS`.
 def cq.slmb(t: P.Tr) -> P.Tr:
-  P.nvm.emit(1, 740, P.nvm.words_of(P.NVALS_THREE_INT()),
+  P.nvm.emit(1, 740, P.nvm.words_of(F.NVALS_THREE_INT()),
            P.NVM_TYP2(), [0, 196608, 255], t)
 # :337 `GPFifo`, and Python's field order IS the constructor order -- seven
 # fields, and `notifier` is the FIFTH.
 def fifo_ring_bytes(v: D.BFound) -> U32: D.nbytes(D.BFound.ar(v), 1)
 def cq.lmemwin(t: P.Tr) -> P.Tr:
-  P.nvm.emit(1, 1968, P.nvm.words_of(P.NVALS_TWO_INT()),
-           P.NVM_TYP2(), P.hilo.pair(P.win_local()), t)
+  P.nvm.emit(1, 1968, P.nvm.words_of(F.NVALS_TWO_INT()),
+           P.NVM_TYP2(), P.hilo.pair(F.win_local()), t)
 # :219 `buf + (round_up(w, 64) * round_up(h, 64) >> 8)` -- the chroma offset, and
 # the `>> 8` is the 256-byte unit of :206.
 def srow(nm: String, v: String) -> IO(Unit): IO.print(String.concat([nm, "=", v]))
@@ -385,9 +386,9 @@ def wstream(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_WORD(), P.Tr.calls(t))
 # the right encoding; what was wrong is the reason offered for it.
 # --- 19: the error strings and the two fault tables, :35 and :37-38 --------
 def dev.slm_cmd(bpt: U32, +addr_hi: U32, addr_lo: U32, t: P.Tr) -> P.Tr:
-  P.nvm.emit(1, 740, P.nvm.words_of(P.NVALS_THREE_INT()),
+  P.nvm.emit(1, 740, P.nvm.words_of(F.NVALS_THREE_INT()),
            P.NVM_TYP2(), [addr_hi, bpt, 255],
-    P.nvm.emit(1, 1936, P.nvm.words_of(P.NVALS_TWO_INT()),
+    P.nvm.emit(1, 1936, P.nvm.words_of(F.NVALS_TWO_INT()),
              P.NVM_TYP2(), [addr_hi, addr_lo], t))
 # ===========================================================================
 # :449-450 `alloc`'s PAGE SIZE, AND THE SIZE IT ROUNDS TO.
@@ -418,8 +419,8 @@ def hilo.str32(+x: U32) -> String:
 # :541-542 PCIIface reads all three off the GSP, so it takes them verbatim
 # rather than walking the ladder.
 def cq.smemwin(t: P.Tr) -> P.Tr:
-  P.nvm.emit(1, 672, P.nvm.words_of(P.NVALS_TWO_INT()),
-           P.NVM_TYP2(), P.hilo.pair(P.win_shared()), t)
+  P.nvm.emit(1, 672, P.nvm.words_of(F.NVALS_TWO_INT()),
+           P.NVM_TYP2(), P.hilo.pair(F.win_shared()), t)
 def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit):
   IO.print(String.concat([nm, "=", String.join(P.ush(xs, Nil{}), ",")]))
 def alloc.alloc_size(+size: U32, uncached: Bool, host: Bool, mock: Bool) -> U32:
@@ -456,7 +457,7 @@ def fifo_ring_root(v: D.BFound) -> U32: D.Bn.self_ix(D.bar_at(D.BFound.ar(v), 1)
 # COPY_NFUEL is generous rather than tight, and `nv_copy_nsteps_max` is the row
 # that says the ceiling is not the bound.
 def cq.slma(t: P.Tr) -> P.Tr:
-  P.nvm.emit(1, 1936, P.nvm.words_of(P.NVALS_TWO_INT()),
+  P.nvm.emit(1, 1936, P.nvm.words_of(F.NVALS_TWO_INT()),
            P.NVM_TYP2(), [0, 187], t)
 def row(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
 def t_pool() -> IO(Unit):
@@ -737,7 +738,7 @@ def t_launch() -> IO(Unit):
     row("nv_launch_open_words", P.seen(a))
     # THE TWO BASES: `qmd_sz` is the driver params and `at` is where the ARGS
     # start, so they are DIFFERENT numbers and both are rows.
-    row("nv_launch_qmd_sz3", cq.qmd_sz(P.QMD_VER3()))
+    row("nv_launch_qmd_sz3", cq.qmd_sz(F.QMD_VER3()))
     row("nv_launch_qmd_sz5", cq.qmd_sz(P.QMD_VER5()))
     row("nv_launch_at", cq.arg_base(512, 12))
     row("nv_launch_at_mixed", cq.arg_base(512, 224))
@@ -802,7 +803,7 @@ def t_nvm() -> IO(Unit):
     row("nv_nvals_sem", P.nvm.words_of(P.NVALS_SEM()))
     row("nv_nvals_hilo3", P.nvm.words_of(P.NVALS_HILO3()))
     row("nv_nvals_hilo4", P.nvm.words_of(P.NVALS_HILO4()))
-    row("nv_nvals_two", P.nvm.words_of(P.NVALS_TWO_INT()))
+    row("nv_nvals_two", P.nvm.words_of(F.NVALS_TWO_INT()))
     +c : P.Tr <- IO.pure(P.Tr, P.nvm.emit(1, 692, 1, 1, [4660], P.Tr.of()))
     lrow("nv_nvm_typ1", wstream(c))
     +d : P.Tr <- IO.pure(P.Tr, P.nvm.emit(4, 1024, P.nvm.words_of(P.NVALS_HILO4()),
@@ -842,7 +843,7 @@ def iowr.msg(+ret: U32) -> String:
 # here: this port does not carry the 407 unreferenced fields, so a Bend row for
 # their width would be a constant printing itself.
 # ===========================================================================
-def relocs_bad() -> List<&2, P.Rb>: [P.Rb{16, 8, P.RELOC_64()}, P.Rb{48, 8, 3}, P.Rb{64, 8, 56}]
+def relocs_bad() -> List<&2, P.Rb>: [P.Rb{16, 8, F.RELOC_64()}, P.Rb{48, 8, 3}, P.Rb{64, 8, 56}]
 def paccess.n() -> U32: 9
 def reg_fields_n() -> U32: 5
 # ===========================================================================
@@ -854,7 +855,7 @@ def reg_fields_n() -> U32: 5
 # :777 `PMASYS_BASE, PMAGPC_BASE, GR_GPC_BASE, GPC_BASE = (0x2b1000, 0x2b0000,
 # 0x424000, 0x200000) if is_bw else (0x24a000, 0x244000, 0x419800, 0x180000)`
 # ===========================================================================
-def pd.reloc_arms() -> List<&2, U32>: [P.RELOC_64(), 56, 57]
+def pd.reloc_arms() -> List<&2, U32>: [F.RELOC_64(), 56, 57]
 # THE FORWARD DIRECTION. The offsets differ by FOUR for BOTH 32-bit arms, which
 # is what makes them the two halves of one 64-bit address.
 def Dev.arch(d: P.Dev) -> String:
@@ -931,7 +932,7 @@ def pd.image_len(img: U32) -> U32: U32.add(H.round_up_u32(img, 4096), 4096)
 # signature)`. A MOCKGPU program wants EVERY var 64 bit and counts the buffers
 # and the vars out of cbuf_0 at :274, which is why `nvars` is a field.
 def SM_A04_HI() -> U32: 2564
-def pc_three() -> P.PC: P.pc_one(P.pc_two(), P.K1_OTHER_DEV())
+def pc_three() -> P.PC: F.pc_one(F.pc_two(), F.K1_OTHER_DEV())
 # --- 20: `to_name`, the tags and the profiler, hcq2.py:63 and :793-824 ----
 def K1_TWO_DEVS() -> P.PKey: P.PKey{100, 0, 1}
 def t_cache() -> IO(Unit):
@@ -939,57 +940,57 @@ def t_cache() -> IO(Unit):
     # THE KEY IS A PAIR and both halves are load-bearing. The `devs` half is the
     # one a reader forgets: `nv_find_dev_matters` says the same ELF on a second
     # device is a DIFFERENT key.
-    row("nv_find_k1_0", P.pc.find(P.K1(), Nil{}))
-    row("nv_find_k1_at0", P.pc.find(P.K1(), [P.K1(), P.K2()]))
-    row("nv_find_k2_at1", P.pc.find(P.K2(), [P.K1(), P.K2()]))
-    row("nv_find_missing", P.pc.find(P.K2(), [P.K1()]))
-    row("nv_find_dev_matters", P.pc.find(P.K1_OTHER_DEV(), [P.K1()]))
-    row("nv_find_devs2_matters", P.pc.find(K1_TWO_DEVS(), [P.K1()]))
-    row("nv_find_dup_first", P.pc.find(P.K1(), [P.K1(), P.K1_OTHER_DEV()]))
+    row("nv_find_k1_0", F.pc.find(F.K1(), Nil{}))
+    row("nv_find_k1_at0", F.pc.find(F.K1(), [F.K1(), P.K2()]))
+    row("nv_find_k2_at1", F.pc.find(P.K2(), [F.K1(), P.K2()]))
+    row("nv_find_missing", F.pc.find(P.K2(), [F.K1()]))
+    row("nv_find_dev_matters", F.pc.find(F.K1_OTHER_DEV(), [F.K1()]))
+    row("nv_find_devs2_matters", F.pc.find(K1_TWO_DEVS(), [F.K1()]))
+    row("nv_find_dup_first", F.pc.find(F.K1(), [F.K1(), F.K1_OTHER_DEV()]))
     # FIRST-WINS on the reverse direction: `nv_find_dup_first` answers 0 and a
     # last-wins scan answers 1. That is the row, and it is the only thing that
     # tells the two apart.
-    brow("nv_find_dup_is_first", U32.is_eq(P.pc.find(P.K1(), [P.K1(), P.K1_OTHER_DEV()]), 0))
+    brow("nv_find_dup_is_first", U32.is_eq(F.pc.find(F.K1(), [F.K1(), F.K1_OTHER_DEV()]), 0))
     # THE EVICTION POLICY, WHICH IS ABSENT. Three distinct keys and the count is
     # three; a fourth put of an EXISTING key does not grow it. Both rows, and the
     # second is the NEGATIVE case the brief asks for: an entry that must NOT be
     # added again, so a port that appended on every lookup or invented an LRU
     # fails one of the two.
     +a : P.PC <- IO.pure(P.PC, pc_three())
-    row("nv_pc_grow_0", P.PC.n(P.PC.of()))
-    row("nv_pc_grow_1", P.PC.n(P.pc_one(P.PC.of(), P.K1())))
-    row("nv_pc_grow_3", P.PC.n(a))
-    row("nv_pc_grow_repeat", P.PC.n(P.pc_one(a, P.K2())))
-    row("nv_pc_grow_repeat_k1", P.PC.n(P.pc_one(a, P.K1())))
-    row("nv_pc_miss_3", P.PC.miss(a))
-    row("nv_pc_hit_1", P.PC.hit(P.pc_one(a, P.K2())))
+    row("nv_pc_grow_0", F.PC.n(F.PC.of()))
+    row("nv_pc_grow_1", F.PC.n(F.pc_one(F.PC.of(), F.K1())))
+    row("nv_pc_grow_3", F.PC.n(a))
+    row("nv_pc_grow_repeat", F.PC.n(F.pc_one(a, P.K2())))
+    row("nv_pc_grow_repeat_k1", F.PC.n(F.pc_one(a, F.K1())))
+    row("nv_pc_miss_3", F.PC.miss(a))
+    row("nv_pc_hit_1", F.PC.hit(F.pc_one(a, P.K2())))
     # THE BUFFER IDS come from `next(UOp.unique_num)` AND not from the count, so
     # a hit does not advance them and a miss does.
-    row("nv_pc_id_0", P.pc.new_id(P.PC.of()))
-    row("nv_pc_id_after_3", P.pc.new_id(a))
+    row("nv_pc_id_0", F.pc.new_id(F.PC.of()))
+    row("nv_pc_id_after_3", F.pc.new_id(a))
     # THE first site is a hit on a cache that does not yet hold the key, AND the
     # SECOND (BELOW) IS a hit on one that does. THEY are two fixtures and they
     # USED to share one name, WHICH is how a value can be right at one site and
     # WRONG at the other with nothing saying which is which.
-    row("nv_pc_id_after_miss_hit", P.pc.new_id(P.pc_one(a, P.K2())))
+    row("nv_pc_id_after_miss_hit", F.pc.new_id(F.pc_one(a, P.K2())))
     # A HIT ADVANCES NOTHING. `UOp.unique_num` is a monotone counter over every
     # unique num the process mints, so its ABSOLUTE value is not the cache size
     # and this port numbers from 0 because nothing else here consumes it. The
     # claim with teeth is the NEXT TWO ROWS: a lookup of a key already present
     # must not append an id and must not advance the counter, and a port that
     # appended on every lookup prints `0,1,2,2` and `4` here.
-    +b2 : P.PC <- IO.pure(P.PC, P.pc_one(a, P.K2()))
-    row("nv_pc_id_after_hit", P.pc.new_id(b2))
-    lrow("nv_pc_ords_after_hit", P.PC.ord(b2))
-    lrow("nv_pc_ords", P.PC.ord(a))
+    +b2 : P.PC <- IO.pure(P.PC, F.pc_one(a, P.K2()))
+    row("nv_pc_id_after_hit", F.pc.new_id(b2))
+    lrow("nv_pc_ords_after_hit", F.PC.ord(b2))
+    lrow("nv_pc_ords", F.PC.ord(a))
 # --- 16: the launch refusals and the launch word trace, :161-186 -----------
 # three uint64 buffers and no vars: what every 3-input float kernel looks like.
-def args.buf3() -> List<&2, U32>: [P.W64(), P.W64(), P.W64()]
+def args.buf3() -> List<&2, U32>: [F.W64(), F.W64(), F.W64()]
 def dev.vid_msg(viddec: U32, +name: String) -> String:
   Bool.pick(String, P.dev.vid_ok(viddec), "",
     String.concat([name, " ", "Video decoder class not available."]))
 # `round_up(h, 64)`, twice in every one of these, so it is its own def.
-def relocs0() -> List<&2, P.Rb>: [P.Rb{16, 8, P.RELOC_64()}, P.Rb{32, 8, 56}]
+def relocs0() -> List<&2, P.Rb>: [P.Rb{16, 8, F.RELOC_64()}, P.Rb{32, 8, 56}]
 def cq.ts(h: U32, l: U32, t: P.Tr) -> P.Tr: P.cq.semaphore(h, l, 0, 2, t)
 # :110 `NVQueue.wait` -- `sem(signal.getaddr(self.devs), value,
 # operation="acq_circ_geq")`. Four words and no trailing interrupt.
@@ -1129,18 +1130,18 @@ def dev.vid_unk_size(viddec: U32) -> U32:
 # self.dev.intra_unk_off is not None` at :224 reads the difference.
 # `{} if self.ver >= 4 else {f"release{i}_payload64b": 1}` -- ver 3 needs the
 # explicit 64-bit payload flag and ver 5 does not have the field.
-def dev.vid_chroma(+w: U32, +h: U32) -> U32: U32.shrn(U32.mul(P.vid64(w), P.vid64(h)), 8n)
+def dev.vid_chroma(+w: U32, +h: U32) -> U32: U32.shrn(U32.mul(F.vid64(w), F.vid64(h)), 8n)
 # :208 `h, w, frame_pos = 2 * ast.src[1].val // 3, ast.src[2].val, ...` -- the
 # DECODER'S height is two thirds of the picture height, and it is an INTEGER
 # floor, so 1080 gives 720 and 5 gives 3.
 def dev.vid_top(+h: U32) -> U32:
-  U32.mul(P.vid64(h), U32.add(U32.add(608, 4864), U32.add(152, 2000)))
+  U32.mul(F.vid64(h), U32.add(U32.add(608, 4864), U32.add(152, 2000)))
 # `2<<20 if viddec_class >= NVCFB0_VIDEO_DECODER else 0` -- the NEW decoder class
 # gets the unknown-region buffer and the OLD one does not, so a port that made
 # this unconditional would reserve 2 MiB on every card.
 def dev.vid_coloc(+w: U32, +h: U32) -> U32:
-  H.round_up_u32(U32.add(U32.mul(P.vid64(h), P.vid64(h)),
-    U32.div(U32.mul(P.vid64(w), P.vid64(h)), 16)), 2097152)
+  H.round_up_u32(U32.add(U32.mul(F.vid64(h), F.vid64(h)),
+    U32.div(U32.mul(F.vid64(w), F.vid64(h)), 16)), 2097152)
 # `round_up(h, 64) * (608 + 4864 + 152 + 2000)` -- the four numbers are the
 # decoder's per-row buffers and their SUM is one constant here because they are
 # adjacent in the source with no arithmetic between them.
@@ -1229,21 +1230,21 @@ def Tr.fail_at(t: P.Tr, n: U32) -> P.Tr:
 # `else: raise RuntimeError(f"unknown NV reloc {typ}")`. THE MESSAGE, and the
 # number in it is the reloc TYPE and not the arm index.
 def pd.reloc_msg(+typ: U32) -> String:
-  Bool.pick(String, U32.is_zero(P.pd.reloc_kind(typ)),
+  Bool.pick(String, U32.is_zero(F.pd.reloc_kind(typ)),
             String.concat(["unknown NV reloc ", U32.show(typ)]), "")
 # THE FOLD, and it is where the refusal LIVES: an unknown type contributes
 # NOTHING to the list, so a later-known reloc is not appended either. That is the
 # port's "the raise happens HERE and not later", and `nv_reloc_bad_n` is the row.
 def SM_110() -> U32: 272
 def SM_121() -> U32: 289
-def PD_MOCK() -> P.PData: P.pd.of(P.CLASS_AMPERE_COMPUTE_B(), 0, 1024, 0, 5, 3, 2, 8192, True{})
+def PD_MOCK() -> P.PData: F.pd.of(P.CLASS_AMPERE_COMPUTE_B(), 0, 1024, 0, 5, 3, 2, 8192, True{})
 # the mixed fixture, which is the only one that can see the walrus.
-def PD_AMPERE() -> P.PData: P.pd.of(P.CLASS_AMPERE_COMPUTE_B(), 64, 1024, 352, 5, 3, 2, 8192, False{})
+def PD_AMPERE() -> P.PData: F.pd.of(P.CLASS_AMPERE_COMPUTE_B(), 64, 1024, 352, 5, 3, 2, 8192, False{})
 # :696-697 the two commands the raise submits, and they carry DIFFERENT numbers:
 # `data64(shader_local_mem._buf)` is the buffer's ADDRESS and
 # `data64(bytes_per_tpc)` is the PER-TPC byte count, then 0xff.
 def pd.var_isize(p: P.PData, k: U32) -> U32:
-  Bool.pick(U32, P.PData.mock(p), P.W64(), k)
+  Bool.pick(U32, P.PData.mock(p), F.W64(), k)
 # ===========================================================================
 # :261-265 -- THE RELOC TABLE, BOTH DIRECTIONS. A reloc either lands in the
 # image at its own offset as a 64-bit pointer, four bytes later as a 32-bit
@@ -1293,7 +1294,7 @@ def t_pdata() -> IO(Unit):
     row("nv_pd_kernargs_ampere", pd.kernargs(PD_AMPERE()))
     row("nv_pd_kernargs_bw", pd.kernargs(PD_BW()))
     row("nv_pd_kernargs_mock", pd.kernargs(PD_MOCK()))
-    row("nv_pd_kernargs_0sig", pd.kernargs(P.pd.of(P.CLASS_AMPERE_COMPUTE_B(), 64, 1024, 352, 0, 0, 0, 8192, False{})))
+    row("nv_pd_kernargs_0sig", pd.kernargs(F.pd.of(P.CLASS_AMPERE_COMPUTE_B(), 64, 1024, 352, 0, 0, 0, 8192, False{})))
     # :305 max_threads, and regs 0 is the MOCK case.
     row("nv_pd_maxthreads_0", pd.max_threads(0))
     row("nv_pd_maxthreads_1", pd.max_threads(1))
@@ -1411,18 +1412,18 @@ def t_arch() -> IO(Unit):
     srow("nv_arch_121", P.arch_of(SM_121()))
     srow("nv_arch_130", P.arch_of(SM_130()))
     srow("nv_arch_101", P.arch_of(SM_101()))
-    row("nv_sass_86", P.sass_of(SM_86()))
-    row("nv_sass_89", P.sass_of(SM_89()))
-    row("nv_sass_90", P.sass_of(SM_90()))
-    row("nv_sass_a04", P.sass_of(SM_A04_HI()))
-    row("nv_sass_100", P.sass_of(SM_100()))
-    row("nv_sass_110", P.sass_of(SM_110()))
-    row("nv_sass_120", P.sass_of(SM_120()))
-    row("nv_sass_121", P.sass_of(SM_121()))
-    row("nv_sass_130", P.sass_of(SM_130()))
-    row("nv_sass_101", P.sass_of(SM_101()))
-    i64row("nv_win_shared", P.win_shared())
-    i64row("nv_win_local", P.win_local())
+    row("nv_sass_86", F.sass_of(SM_86()))
+    row("nv_sass_89", F.sass_of(SM_89()))
+    row("nv_sass_90", F.sass_of(SM_90()))
+    row("nv_sass_a04", F.sass_of(SM_A04_HI()))
+    row("nv_sass_100", F.sass_of(SM_100()))
+    row("nv_sass_110", F.sass_of(SM_110()))
+    row("nv_sass_120", F.sass_of(SM_120()))
+    row("nv_sass_121", F.sass_of(SM_121()))
+    row("nv_sass_130", F.sass_of(SM_130()))
+    row("nv_sass_101", F.sass_of(SM_101()))
+    i64row("nv_win_shared", F.win_shared())
+    i64row("nv_win_local", F.win_local())
     # THE blackwell special case is its own row, because `"sm_120" if
     # sm_version==2564` is not what the f-string would say and 2564's high
     # digit is 10 -- so a port that deleted the special case prints "sm_1010".
@@ -1696,8 +1697,8 @@ def t_tags() -> IO(Unit):
     brow("nv_prof_is_bw_ada", prof.is_bw(51648))
     brow("nv_prof_is_bw_bwa", prof.is_bw(52672))
     brow("nv_prof_is_bw_bwb", prof.is_bw(52928))
-    brow("nv_prof_shares_predicate", Bool.and(Bool.and(U32.is_eq(P.qmd.ver.of(52672), 5),
-      U32.is_eq(P.pd.min_cbuf0(5), 224)), U32.is_eq(P.qmd.ver.of(51648), 3)))
+    brow("nv_prof_shares_predicate", Bool.and(Bool.and(U32.is_eq(F.qmd.ver.of(52672), 5),
+      U32.is_eq(P.pd.min_cbuf0(5), 224)), U32.is_eq(F.qmd.ver.of(51648), 3)))
     # :781 the TPC count is a POPCOUNT, not the mask.
     row("nv_prof_tpc_cnt_0", P.prof.tpc_cnt(0))
     row("nv_prof_tpc_cnt_1", P.prof.tpc_cnt(1))
@@ -1721,23 +1722,23 @@ def t_tags() -> IO(Unit):
     # :665 the LITTER fallback and WHICH of the five requests takes it.
     row("nv_query_reqs_n", QUERY_REQS_N())
     row("nv_query_litter_n", query_litter_n())
-    brow("nv_query_litter_0", P.query_litter(0))
-    brow("nv_query_litter_1", P.query_litter(1))
-    brow("nv_query_litter_2", P.query_litter(2))
-    brow("nv_query_litter_3", P.query_litter(3))
-    brow("nv_query_litter_4", P.query_litter(4))
-    srow("nv_query_name_0", P.query_name(0))
-    srow("nv_query_name_1", P.query_name(1))
-    srow("nv_query_name_2", P.query_name(2))
-    srow("nv_query_name_3", P.query_name(3))
-    srow("nv_query_name_4", P.query_name(4))
+    brow("nv_query_litter_0", F.query_litter(0))
+    brow("nv_query_litter_1", F.query_litter(1))
+    brow("nv_query_litter_2", F.query_litter(2))
+    brow("nv_query_litter_3", F.query_litter(3))
+    brow("nv_query_litter_4", F.query_litter(4))
+    srow("nv_query_name_0", F.query_name(0))
+    srow("nv_query_name_1", F.query_name(1))
+    srow("nv_query_name_2", F.query_name(2))
+    srow("nv_query_name_3", F.query_name(3))
+    srow("nv_query_name_4", F.query_name(4))
     # THE RESOLVED INDEX VALUES: 20, 23, 32 are LITTER and 13, 12 are plain, and
     # the ORDER is the order of the five requests at :597-598.
-    row("nv_query_ix_0", P.query_ix(0))
-    row("nv_query_ix_1", P.query_ix(1))
-    row("nv_query_ix_2", P.query_ix(2))
-    row("nv_query_ix_3", P.query_ix(3))
-    row("nv_query_ix_4", P.query_ix(4))
+    row("nv_query_ix_0", F.query_ix(0))
+    row("nv_query_ix_1", F.query_ix(1))
+    row("nv_query_ix_2", F.query_ix(2))
+    row("nv_query_ix_3", F.query_ix(3))
+    row("nv_query_ix_4", F.query_ix(4))
 # --- 21: the two NAME tables, :337 and :560 ------------------------------
 # `GPFifo`'s field order IS its constructor order and `ifaces` is a FIRST-WINS
 # ladder, so both are name lists rather than counts -- a count of seven and a
@@ -1758,11 +1759,11 @@ def seq(t: P.Tr, pat: List<&2, T.Call>) -> Bool: T.Tr.has(P.Tr.calls(t), pat)
 # `nvm`'s word count depends on the arg DTYPE and not on the value -- so the
 # VALUE only has to be one the gate and the oracle agree on.
 # --- 9: the kernel argument trace, hcq2.py:74-76 --------------------------
-def args.buf3_var2() -> List<&2, U32>: [P.W64(), P.W64(), P.W64(), P.W32(), P.W32()]
+def args.buf3_var2() -> List<&2, U32>: [F.W64(), F.W64(), F.W64(), F.W32(), F.W32()]
 # the mixed fixture, which is the only one that can see the walrus.
 # :337 `GPFifo`, and Python's field order IS the constructor order -- seven
 # fields, and `notifier` is the FIFTH.
-def args.mixed() -> List<&2, U32>: [P.W8(), P.W32(), 2, P.W64(), P.W32(), P.W8()]
+def args.mixed() -> List<&2, U32>: [F.W8(), F.W32(), 2, F.W64(), F.W32(), F.W8()]
 # ===========================================================================
 # THE GATE, STAGES 1 AND 2. Every row is a claim about `ops_nv.py`'s TEXT, and
 # every expectation was GENERATED BY CALLING CPython -- see
@@ -1777,8 +1778,8 @@ def t_args() -> IO(Unit):
   do IO<Unit>:
     lrow("nv_args_buf3", args.layout(args.buf3(), 0))
     lrow("nv_args_buf0", args.layout(Nil{}, 0))
-    lrow("nv_args_buf1", args.layout([P.W64()], 0))
-    lrow("nv_args_five_u32", args.layout([P.W32(), P.W32(), P.W32(), P.W32(), P.W32()], 0))
+    lrow("nv_args_buf1", args.layout([F.W64()], 0))
+    lrow("nv_args_five_u32", args.layout([F.W32(), F.W32(), F.W32(), F.W32(), F.W32()], 0))
     # THE MIXED FIXTURE, and it is the ONLY one that can see the walrus: the
     # uint16 at slot 8 ends at 10 and the ulong after it is padded to 16.
     lrow("nv_args_mixed", args.layout(args.mixed(), 0))
@@ -1802,10 +1803,10 @@ def t_args() -> IO(Unit):
     # reading the value.
     lrow("nv_device_args_mixed", D.iter_sig(args.mixed()))
     lrow("nv_device_args_buf3", D.iter_sig(args.buf3()))
-    lrow("nv_device_args_five", D.iter_sig([P.W32(), P.W32(), P.W32(), P.W32(), P.W32()]))
+    lrow("nv_device_args_five", D.iter_sig([F.W32(), F.W32(), F.W32(), F.W32(), F.W32()]))
     lrow("nv_cpython_args_device_mixed", args.layout(args.mixed(), 0))
     lrow("nv_cpython_args_device_buf3", args.layout(args.buf3(), 0))
-    lrow("nv_cpython_args_device_five", args.layout([P.W32(), P.W32(), P.W32(), P.W32(), P.W32()], 0))
+    lrow("nv_cpython_args_device_five", args.layout([F.W32(), F.W32(), F.W32(), F.W32(), F.W32()], 0))
     brow("nv_device_args_same_on_bufs",
       u32_list_eq(args.layout(args.buf3(), 0), D.iter_sig(args.buf3())))
     brow("nv_device_args_agree_on_mixed",
@@ -1928,37 +1929,37 @@ def t_names() -> IO(Unit):
     slrow("nv_iface_names", dev.iface_names())
     slrow("nv_gpfifo_fields", dev.gpfifo_fields())
     row("nv_gpfifo_n", dev.gpfifo_n())
-def rl_isize(r: P.Rf, n: Nat) -> U32: P.Rl.isize(P.rl_at(P.Rf.rs(r), n))
+def rl_isize(r: P.Rf, n: Nat) -> U32: P.Rl.isize(F.rl_at(P.Rf.rs(r), n))
 # the top is base + size and the comment says 48 bits, so this row is the check
 # that base+size == 2^48-1 on Linux and 2^49-1 on OSX.
-def rl_off(r: P.Rf, n: Nat) -> U32: P.Rl.off(P.rl_at(P.Rf.rs(r), n))
+def rl_off(r: P.Rf, n: Nat) -> U32: P.Rl.off(F.rl_at(P.Rf.rs(r), n))
 def t_reloc() -> IO(Unit):
   do IO<Unit>:
     # THE REVERSE DIRECTION FIRST: which arm claims a type, and the COUNT of
     # claims so a table that dropped an arm is caught by a number and not only
     # by the forward rows.
-    row("nv_reloc_kind_2", P.pd.reloc_kind(2))
-    row("nv_reloc_kind_56", P.pd.reloc_kind(56))
-    row("nv_reloc_kind_57", P.pd.reloc_kind(57))
-    row("nv_reloc_kind_0", P.pd.reloc_kind(0))
-    row("nv_reloc_kind_1", P.pd.reloc_kind(1))
-    row("nv_reloc_kind_3", P.pd.reloc_kind(3))
-    row("nv_reloc_kind_58", P.pd.reloc_kind(58))
-    row("nv_reloc_kind_100", P.pd.reloc_kind(100))
-    row("nv_reloc_kind_255", P.pd.reloc_kind(255))
-    row("nv_reloc_kind_65535", P.pd.reloc_kind(65535))
+    row("nv_reloc_kind_2", F.pd.reloc_kind(2))
+    row("nv_reloc_kind_56", F.pd.reloc_kind(56))
+    row("nv_reloc_kind_57", F.pd.reloc_kind(57))
+    row("nv_reloc_kind_0", F.pd.reloc_kind(0))
+    row("nv_reloc_kind_1", F.pd.reloc_kind(1))
+    row("nv_reloc_kind_3", F.pd.reloc_kind(3))
+    row("nv_reloc_kind_58", F.pd.reloc_kind(58))
+    row("nv_reloc_kind_100", F.pd.reloc_kind(100))
+    row("nv_reloc_kind_255", F.pd.reloc_kind(255))
+    row("nv_reloc_kind_65535", F.pd.reloc_kind(65535))
     row("nv_reloc_kind_n", pd.reloc_kind_n())
     lrow("nv_reloc_arms", pd.reloc_arms())
     # THE FORWARD DIRECTION: the offsets differ by FOUR for both 32-bit arms.
-    row("nv_reloc_off_2", P.pd.reloc.off(100, P.RELOC_64()))
-    row("nv_reloc_off_56", P.pd.reloc.off(100, 56))
-    row("nv_reloc_off_57", P.pd.reloc.off(100, 57))
-    row("nv_reloc_isize_2", P.pd.reloc.isize(P.RELOC_64()))
-    row("nv_reloc_isize_56", P.pd.reloc.isize(56))
-    row("nv_reloc_shift_2", P.pd.reloc.shift(P.RELOC_64()))
-    row("nv_reloc_shift_56", P.pd.reloc.shift(56))
-    row("nv_reloc_shift_57", P.pd.reloc.shift(57))
-    row("nv_reloc_isize_57", P.pd.reloc.isize(57))
+    row("nv_reloc_off_2", F.pd.reloc.off(100, F.RELOC_64()))
+    row("nv_reloc_off_56", F.pd.reloc.off(100, 56))
+    row("nv_reloc_off_57", F.pd.reloc.off(100, 57))
+    row("nv_reloc_isize_2", F.pd.reloc.isize(F.RELOC_64()))
+    row("nv_reloc_isize_56", F.pd.reloc.isize(56))
+    row("nv_reloc_shift_2", F.pd.reloc.shift(F.RELOC_64()))
+    row("nv_reloc_shift_56", F.pd.reloc.shift(56))
+    row("nv_reloc_shift_57", F.pd.reloc.shift(57))
+    row("nv_reloc_isize_57", F.pd.reloc.isize(57))
     # THE MESSAGE, and the number in it is the TYPE.
     srow("nv_reloc_msg_2", pd.reloc_msg(2))
     srow("nv_reloc_msg_0", pd.reloc_msg(0))
@@ -2134,18 +2135,18 @@ def qmd.slot.ok(busy0: Bool, busy1: Bool) -> Bool: Bool.not(Bool.and(busy0, busy
 # `signal` and `timestamp` inside the QMD.
 def t_qmd() -> IO(Unit):
   do IO<Unit>:
-    row("nv_qmd_ver_ampere", P.qmd.ver.of(P.CLASS_AMPERE_COMPUTE_B()))
-    row("nv_qmd_ver_ada", P.qmd.ver.of(51648))
+    row("nv_qmd_ver_ampere", F.qmd.ver.of(P.CLASS_AMPERE_COMPUTE_B()))
+    row("nv_qmd_ver_ada", F.qmd.ver.of(51648))
     # 52672 is WRITTEN OUT, not `CLASS_BLACKWELL_COMPUTE_A()`. The constant is
     # the ver-5 THRESHOLD and this row is its INPUT, so feeding the constant in
     # makes the row tautological: both sides move together and it answers 5 for
     # every value the constant can hold. MEASURED -- with the constant fed in,
     # mutating it moved ZERO rows. The literal is what makes it a test.
-    row("nv_qmd_ver_bwa", P.qmd.ver.of(52672))
-    row("nv_qmd_ver_bwb", P.qmd.ver.of(52928))
-    row("nv_qmd_sz3", P.qmd.sz.of(P.QMD_VER3()))
+    row("nv_qmd_ver_bwa", F.qmd.ver.of(52672))
+    row("nv_qmd_ver_bwb", F.qmd.ver.of(52928))
+    row("nv_qmd_sz3", P.qmd.sz.of(F.QMD_VER3()))
     row("nv_qmd_sz5", P.qmd.sz.of(P.QMD_VER5()))
-    row("nv_qmd_words3", P.qmd.words(P.QMD_VER3()))
+    row("nv_qmd_words3", P.qmd.words(F.QMD_VER3()))
     row("nv_qmd_words5", P.qmd.words(P.QMD_VER5()))
     # THE TABLE SIZES, which are what makes `qmd.words` exact rather than
     # approximate. The first version wrote this claim in a COMMENT and defined the
@@ -2156,17 +2157,17 @@ def t_qmd() -> IO(Unit):
     row("nv_qmd_fields_v5", qmd.fields_v5())
     # THE GRID NAMES, and a port that kept the ver-3 names would write three
     # fields that do not exist in a ver-5 QMD. Both lists, both directions.
-    slrow("nv_qmd_grid3", P.qmd.grid(P.QMD_VER3()))
+    slrow("nv_qmd_grid3", P.qmd.grid(F.QMD_VER3()))
     slrow("nv_qmd_grid5", P.qmd.grid(P.QMD_VER5()))
     # THE ADDRESS SHIFTS, which the FIELD NAME also encodes.
-    row("nv_qmd_prog_shift3", qmd.prog_shift(P.QMD_VER3()))
+    row("nv_qmd_prog_shift3", qmd.prog_shift(F.QMD_VER3()))
     row("nv_qmd_prog_shift5", qmd.prog_shift(P.QMD_VER5()))
-    row("nv_qmd_cbuf_shift3", qmd.cbuf_shift(P.QMD_VER3()))
+    row("nv_qmd_cbuf_shift3", qmd.cbuf_shift(F.QMD_VER3()))
     row("nv_qmd_cbuf_shift5", qmd.cbuf_shift(P.QMD_VER5()))
-    srow("nv_qmd_prog_sfx3", qmd.prog_sfx(P.QMD_VER3()))
+    srow("nv_qmd_prog_sfx3", qmd.prog_sfx(F.QMD_VER3()))
     srow("nv_qmd_prog_sfx5", qmd.prog_sfx(P.QMD_VER5()))
-    srow("nv_qmd_cbuf_sfx3_0", qmd.cbuf_sfx(P.QMD_VER3(), "0"))
-    srow("nv_qmd_cbuf_sfx3_3", qmd.cbuf_sfx(P.QMD_VER3(), "3"))
+    srow("nv_qmd_cbuf_sfx3_0", qmd.cbuf_sfx(F.QMD_VER3(), "0"))
+    srow("nv_qmd_cbuf_sfx3_3", qmd.cbuf_sfx(F.QMD_VER3(), "3"))
     srow("nv_qmd_cbuf_sfx5_0", qmd.cbuf_sfx(P.QMD_VER5(), "0"))
     srow("nv_qmd_cbuf_sfx5_7", qmd.cbuf_sfx(P.QMD_VER5(), "7"))
     # `set_release`'s SLOT, and the refusal: both slots busy answers 3.
@@ -2181,7 +2182,7 @@ def t_qmd() -> IO(Unit):
     # reverse of what the name suggests.
     row("nv_qmd_rel_size_signal", qmd.rel_size(False{}))
     row("nv_qmd_rel_size_timestamp", qmd.rel_size(True{}))
-    brow("nv_qmd_payload64b_3", qmd.payload64b(P.QMD_VER3()))
+    brow("nv_qmd_payload64b_3", qmd.payload64b(F.QMD_VER3()))
     brow("nv_qmd_payload64b_5", qmd.payload64b(P.QMD_VER5()))
 # --- 13: `NVProgramData`, :230-305 ------------------------------------------
 # The fixture is a 3-buffer / 2-var program with 64 registers, 0x400 shared

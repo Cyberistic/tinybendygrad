@@ -9,6 +9,7 @@
 # nothing that the port needs.
 
 import Base
+import fixtures/ops_rdma.bend as F
 import ./../tinybendygrad/runtime/ops_rdma.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as D
@@ -16,12 +17,12 @@ import ./../tinybendygrad/LAWS/spec.bend as S
 import ./../tinybendygrad/runtime/support/trace.bend as T
 
 def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit):
-  IO.print(String.concat([nm, "=", P.ustr(xs)]))
+  IO.print(String.concat([nm, "=", F.ustr(xs)]))
 def ring_elems_of(+recv: Bool) -> U32: U32.mul(P.RING_ENTRIES(), P.ring_elems.at(recv))
 
 def cq_elems() -> U32: U32.mul(P.CQ_ENTRIES(), 32)
 
-def psn_bytes() -> U32: P.seq_bytes()
+def psn_bytes() -> U32: F.seq_bytes()
 def db_elems() -> U32: 4096
 
 # `to_name("rdma", lo, hi, name)` -- the four parts joined with `_`, in THIS
@@ -29,11 +30,11 @@ def db_elems() -> U32: 4096
 # `to_name("rdma", *pair, name)` at :90 must produce the same string for the
 # same buffer or no rule ever fires.
 def tag_of(+lo: String, +hi: String, +name: String) -> String:
-  String.concat(["rdma_", P.tname(lo), "_", P.tname(hi), "_", P.tname(name)])
+  String.concat(["rdma_", F.tname(lo), "_", F.tname(hi), "_", F.tname(name)])
 
 # :24 `device_fini` -- `self.dev_impl.fini()`, and it is the LAST thing a device
 # does. `RDMA_FINI_LAST` in the gate is the row that says so.
-def iface.fini(+i: P.Iface) -> P.Iface: P.Iface.at(i, T.Tr.emit(P.CALL_FINI(), 0, P.Iface.tr(i)))
+def iface.fini(+i: P.Iface) -> P.Iface: P.Iface.at(i, T.Tr.emit(F.CALL_FINI(), 0, P.Iface.tr(i)))
 
 # :69-71 as ONE def, so a version that called `super().__init__` first would move
 # `rdma_init_order` and not just some later count.
@@ -53,7 +54,7 @@ def alloc.of(+size: U32, t: T.Tr) -> T.Tr: P.alloc.mem(size, P.alloc.sysmem(size
 def alloc.copyin(+len: U32, t: T.Tr) -> T.Tr: T.Tr.emit(P.CALL_INS_WRITE(), len, t)
 
 def db.of(+db_off: U32, t: T.Tr) -> T.Tr:
-  T.Tr.emit(3, 2, T.Tr.emit(P.CALL_MAP_BAR(), P.db.off_down(db_off), t))
+  T.Tr.emit(3, 2, T.Tr.emit(F.CALL_MAP_BAR(), P.db.off_down(db_off), t))
 
 # the physical address the doorbell lives at: `bar_info(2)[0] + off`, with the
 # SAME `off` the mapping used.
@@ -85,8 +86,8 @@ def map.key_guard(+key: U32, +t: T.Tr) -> T.Tr:
 def map.run(+has_iface: Bool, src_peer: U32, dev_peer: U32, +sys: Bool, +va: U32,
             +raw: List<&2, U32>, +translated: List<&2, U32>, +sizes: List<&2, U32>,
             mapping_size: U32, t: T.Tr) -> T.Tr:
-  P.map.call(P.npages(sizes, P.log_page(P.align_or(va, P.map.paddrs(sys, raw, translated), sizes))),
-           P.map.page_guard(P.has_page(P.align_or(va, P.map.paddrs(sys, raw, translated), sizes)),
+  P.map.call(P.npages(sizes, F.log_page(F.align_or(va, P.map.paddrs(sys, raw, translated), sizes))),
+           P.map.page_guard(F.has_page(F.align_or(va, P.map.paddrs(sys, raw, translated), sizes)),
                           P.map.guard2(P.map.peer_ok(has_iface, src_peer, dev_peer), t)))
 
 # :52 `_offset` -- `return buf`, UNCHANGED. Not a missing `+ offset` and not a
@@ -108,7 +109,7 @@ def alloc.unmap(+key: U32, t: T.Tr) -> T.Tr: T.Tr.emit(7, key, t)
 
 def qp.anchor(+lo: String, +hi: String) -> String: Bool.pick(String, String.is_lt(lo, hi), lo, hi)
 
-def qpm_len() -> U32: U32.add(P.qp_len(), 3)
+def qpm_len() -> U32: U32.add(F.qp_len(), 3)
 
 # :86 -- TWO connects for a two-nic pair, and `nics[::-1]` is the second. A one-
 # element pair would connect to itself, which `rdma_qp` never builds because
@@ -138,10 +139,10 @@ def ins_const_bits() -> U32: 32
 
 # `wqes = len(chunks)` and `packets = sum(chunks)` -- and they are NOT the same
 # number, which is the whole of :118.
-def wqes(+nbs: List<&2, U32>) -> U32: P.wqes.go(List.length(&2, U32, nbs), nbs, 0)
+def wqes(+nbs: List<&2, U32>) -> U32: F.wqes.go(List.length(&2, U32, nbs), nbs, 0)
 
 def packets_of(+nbs: List<&2, U32>) -> U32:
-  P.sum_u32(List.length(&2, U32, P.packets_all(nbs)), P.packets_all(nbs), 0)
+  F.sum_u32(List.length(&2, U32, F.packets_all(nbs)), F.packets_all(nbs), 0)
 
 # :123 `bumps` and :125 `psns`.
 #
@@ -166,7 +167,7 @@ def bump.psn(+recv: Bool, packets: U32) -> U32:
   Bool.pick(U32, recv, 0, packets)
 
 def psns_of(+chunks: List<&2, U32>) -> List<&2, U32>:
-  P.psns.go(List.length(&2, U32, chunks), chunks, 0, Nil{})
+  F.psns.go(List.length(&2, U32, chunks), chunks, 0, Nil{})
 
 def psns_len(+wqes: U32) -> U32: U32.add(wqes, 1)
 
@@ -178,7 +179,7 @@ def psns_len(+wqes: U32) -> U32: U32.add(wqes, 1)
 def ops.n_of(seq_after: U32, +wqes: U32, i: U32) -> U32: U32.add(U32.sub(seq_after, wqes), i)
 
 def ops.p_of(psn_after: U32, +packets: U32, +ps: List<&2, U32>, i: U32) -> U32:
-  U32.add(U32.sub(psn_after, packets), P.psns_at(ps, i))
+  U32.add(U32.sub(psn_after, packets), F.psns_at(ps, i))
 
 # ===========================================================================
 # bnxtdev.py:13-15 -- `db_value`, and the sharpest measurement in this file.
@@ -234,7 +235,7 @@ def cq_db_slot(+n: U32) -> U32: U32.mod(U32.add(n, 1), P.CQ_ENTRIES())
 def cq_db_epoch(+n: U32) -> U32: U32.and(U32.div(U32.add(n, 1), P.CQ_ENTRIES()), 1)
 
 def wait_expected(+n: U32, +recv: Bool) -> U32:
-  U32.or(P.cq_epoch_of(n), Bool.pick(U32, recv, 2, 0))
+  U32.or(F.cq_epoch_of(n), Bool.pick(U32, recv, 2, 0))
 
 def msn_next_psn(+p: U32, +packets: U32) -> U32: U32.and(U32.add(p, packets), 16777215)
 
@@ -286,7 +287,7 @@ def ops.n_ins(recv: Bool) -> U32: 5
 # (ring, msn, doorbell, cq doorbell).
 def ops.n_writes(recv: Bool) -> U32: Bool.pick(U32, recv, 3, 4)
 
-def copies.cap_ok(+wqes: U32) -> Bool: U32.is_le(wqes, P.RING_CAP())
+def copies.cap_ok(+wqes: U32) -> Bool: U32.is_le(wqes, F.RING_CAP())
 
 def copies.guard(ok: Bool, t: T.Tr) -> T.Tr: P.copies.guard.at(ok, t)
 
@@ -403,9 +404,9 @@ def t_const() -> IO(Unit):
     urow("rdma_base_class", 2)
     urow("rdma_vram_bar", 2)
     row("rdma_type_sq_off", U32.is_zero(0))
-    row("rdma_eq_ring_cq", P.RING_EQ_CQ())
-    urow("rdma_cands_len", U32.from_nat(List.length(&2, U32, P.lp_cands())))
-    lrow("rdma_cands", P.lp_cands())
+    row("rdma_eq_ring_cq", F.RING_EQ_CQ())
+    urow("rdma_cands_len", U32.from_nat(List.length(&2, U32, F.lp_cands())))
+    lrow("rdma_cands", F.lp_cands())
 
 # --- 2: the SIZES, :89-96 --------------------------------------------------
 def t_sizes() -> IO(Unit):
@@ -414,24 +415,24 @@ def t_sizes() -> IO(Unit):
     urow("rdma_ring_send", ring_elems_of(False{}))
     urow("rdma_cq", cq_elems())
     urow("rdma_seq_elems", 1)
-    urow("rdma_seq_bytes", P.seq_bytes())
+    urow("rdma_seq_bytes", F.seq_bytes())
     urow("rdma_psn_bytes", psn_bytes())
     urow("rdma_db_elems", db_elems())
     urow("rdma_send_bigger", U32.sub(ring_elems_of(False{}), ring_elems_of(True{})))
     row("rdma_send_plus_8", U32.is_eq(U32.sub(ring_elems_of(False{}), ring_elems_of(True{})),
                                       U32.mul(P.RING_ENTRIES(), 8)))
-    urow("rdma_bufs_len", P.qp_len())
-    srow("rdma_buf_1", P.qp_name(1))
-    srow("rdma_buf_2", P.qp_name(2))
-    srow("rdma_buf_3", P.qp_name(3))
-    srow("rdma_buf_4", P.qp_name(4))
-    srow("rdma_buf_5", P.qp_name(5))
-    srow("rdma_buf_6", P.qp_name(6))
-    srow("rdma_buf_7", P.qp_name(7))
-    srow("rdma_buf_8", P.qp_name(8))
+    urow("rdma_bufs_len", F.qp_len())
+    srow("rdma_buf_1", F.qp_name(1))
+    srow("rdma_buf_2", F.qp_name(2))
+    srow("rdma_buf_3", F.qp_name(3))
+    srow("rdma_buf_4", F.qp_name(4))
+    srow("rdma_buf_5", F.qp_name(5))
+    srow("rdma_buf_6", F.qp_name(6))
+    srow("rdma_buf_7", F.qp_name(7))
+    srow("rdma_buf_8", F.qp_name(8))
     urow("rdma_qpm_len", qpm_len())
     urow("rdma_pmb_len", 3)
-    row("rdma_qpm_prepended", U32.is_eq(qpm_len(), U32.add(P.qp_len(), 3)))
+    row("rdma_qpm_prepended", U32.is_eq(qpm_len(), U32.add(F.qp_len(), 3)))
 
 # --- 3: the TAGS, :84 and :90 ----------------------------------------------
 def t_tags() -> IO(Unit):
@@ -451,35 +452,35 @@ def t_tags() -> IO(Unit):
 # --- 4: `log_page`, :48 -- THE P.PAGE TABLE, BOTH DIRECTIONS ----------------
 def t_page() -> IO(Unit):
   do IO<Unit>:
-    urow("rdma_lp_0", P.log_page(0))
-    urow("rdma_lp_1000", P.log_page(4096))
-    urow("rdma_lp_2000", P.log_page(8192))
-    urow("rdma_lp_4000", P.log_page(16384))
-    urow("rdma_lp_8000", P.log_page(32768))
-    urow("rdma_lp_10000", P.log_page(65536))
-    urow("rdma_lp_40000", P.log_page(262144))
-    urow("rdma_lp_100000", P.log_page(1048576))
-    urow("rdma_lp_400000", P.log_page(4194304))
-    urow("rdma_lp_800000", P.log_page(8388608))
-    urow("rdma_lp_9000", P.log_page(36864))
-    urow("rdma_lp_3000", P.log_page(12288))
-    urow("rdma_lp_40000000", P.log_page(1073741824))
-    urow("rdma_lp_f000", P.log_page(61440))
+    urow("rdma_lp_0", F.log_page(0))
+    urow("rdma_lp_1000", F.log_page(4096))
+    urow("rdma_lp_2000", F.log_page(8192))
+    urow("rdma_lp_4000", F.log_page(16384))
+    urow("rdma_lp_8000", F.log_page(32768))
+    urow("rdma_lp_10000", F.log_page(65536))
+    urow("rdma_lp_40000", F.log_page(262144))
+    urow("rdma_lp_100000", F.log_page(1048576))
+    urow("rdma_lp_400000", F.log_page(4194304))
+    urow("rdma_lp_800000", F.log_page(8388608))
+    urow("rdma_lp_9000", F.log_page(36864))
+    urow("rdma_lp_3000", F.log_page(12288))
+    urow("rdma_lp_40000000", F.log_page(1073741824))
+    urow("rdma_lp_f000", F.log_page(61440))
     # THE NEGATIVE CASE of the page table: an address with a low bit set matches
     # NOTHING and `max()` of an empty generator is a ValueError. `P.NO_LOG_PAGE`
     # answers 0 and `map.page_guard` turns that into a refusal.
-    urow("rdma_lp_none_1", P.log_page(1))
-    urow("rdma_lp_none_1001", P.log_page(4097))
-    urow("rdma_lp_none_2", P.log_page(2))
-    urow("rdma_lp_none_100", P.log_page(256))
-    row("rdma_lp_none_flagged", Bool.not(P.has_page(1)))
-    row("rdma_lp_hit_1000", P.has_page(4096))
+    urow("rdma_lp_none_1", F.log_page(1))
+    urow("rdma_lp_none_1001", F.log_page(4097))
+    urow("rdma_lp_none_2", F.log_page(2))
+    urow("rdma_lp_none_100", F.log_page(256))
+    row("rdma_lp_none_flagged", Bool.not(F.has_page(1)))
+    row("rdma_lp_hit_1000", F.has_page(4096))
     # `align` is the OR-reduction of the buffer address and every (p | s).
-    urow("rdma_align_2", P.align_or(28672, [4096, 16384], [4096, 4096]))
-    urow("rdma_align_1", P.align_or(4096, [8192], [4096]))
-    urow("rdma_np_1", P.npages([4096], P.log_page(4096)))
-    urow("rdma_np_2", P.npages([8192], P.log_page(4096)))
-    urow("rdma_np_2r", P.npages([4096, 4096], P.log_page(4096)))
+    urow("rdma_align_2", F.align_or(28672, [4096, 16384], [4096, 4096]))
+    urow("rdma_align_1", F.align_or(4096, [8192], [4096]))
+    urow("rdma_np_1", P.npages([4096], F.log_page(4096)))
+    urow("rdma_np_2", P.npages([8192], F.log_page(4096)))
+    urow("rdma_np_2r", P.npages([4096, 4096], F.log_page(4096)))
     urow("rdma_np_0", P.npages([4096], 0))
     row("rdma_np_zero_page", U32.is_zero(P.npages([4096], 0)))
 
@@ -504,23 +505,23 @@ def t_chunks() -> IO(Unit):
     urow("rdma_packets_recv", packets_of(FX_RECV_NBS()))
     row("rdma_packets_not_wqes", Bool.not(U32.is_eq(wqes(FX_SEND_NBS()), packets_of(FX_SEND_NBS()))))
     row("rdma_packets_gt_wqes", U32.is_gt(packets_of(FX_SEND_NBS()), wqes(FX_SEND_NBS())))
-    lrow("rdma_psns_send", psns_of(P.packets_all(FX_SEND_NBS())))
-    lrow("rdma_psns_recv", psns_of(P.packets_all(FX_RECV_NBS())))
+    lrow("rdma_psns_send", psns_of(F.packets_all(FX_SEND_NBS())))
+    lrow("rdma_psns_recv", psns_of(F.packets_all(FX_RECV_NBS())))
     urow("rdma_psns_len_send", psns_len(wqes(FX_SEND_NBS())))
     urow("rdma_psns_len_recv", psns_len(wqes(FX_RECV_NBS())))
-    urow("rdma_psns_0", P.psns_at(psns_of(P.packets_all(FX_SEND_NBS())), 0))
-    urow("rdma_psns_1", P.psns_at(psns_of(P.packets_all(FX_SEND_NBS())), 1))
-    urow("rdma_psns_2", P.psns_at(psns_of(P.packets_all(FX_SEND_NBS())), 2))
+    urow("rdma_psns_0", F.psns_at(psns_of(F.packets_all(FX_SEND_NBS())), 0))
+    urow("rdma_psns_1", F.psns_at(psns_of(F.packets_all(FX_SEND_NBS())), 1))
+    urow("rdma_psns_2", F.psns_at(psns_of(F.packets_all(FX_SEND_NBS())), 2))
     urow("rdma_bump_seq_send", bump.seq(wqes(FX_SEND_NBS())))
     urow("rdma_bump_psn_send", bump.psn(False{}, packets_of(FX_SEND_NBS())))
     urow("rdma_bump_psn_recv", bump.psn(True{}, packets_of(FX_RECV_NBS())))
     urow("rdma_n0", ops.n_of(FX_SEQ_AFTER(), wqes(FX_SEND_NBS()), 0))
     urow("rdma_n1", ops.n_of(FX_SEQ_AFTER(), wqes(FX_SEND_NBS()), 1))
-    urow("rdma_p0", ops.p_of(FX_PSN_AFTER(), packets_of(FX_SEND_NBS()), psns_of(P.packets_all(FX_SEND_NBS())), 0))
-    urow("rdma_p1", ops.p_of(FX_PSN_AFTER(), packets_of(FX_SEND_NBS()), psns_of(P.packets_all(FX_SEND_NBS())), 1))
+    urow("rdma_p0", ops.p_of(FX_PSN_AFTER(), packets_of(FX_SEND_NBS()), psns_of(F.packets_all(FX_SEND_NBS())), 0))
+    urow("rdma_p1", ops.p_of(FX_PSN_AFTER(), packets_of(FX_SEND_NBS()), psns_of(F.packets_all(FX_SEND_NBS())), 1))
     # THE counter is read after the bump, and the difference is the batch base.
     urow("rdma_n_base4095", ops.n_of(4095, 0, 0))
-    urow("rdma_p_base3", ops.p_of(3, 0, psns_of(P.packets_all(FX_SEND_NBS())), 1))
+    urow("rdma_p_base3", ops.p_of(3, 0, psns_of(F.packets_all(FX_SEND_NBS())), 1))
 
 # --- 6: the DEVICE OPEN, :20-24 and :66-71 ---------------------------------
 def t_dev() -> IO(Unit):
@@ -540,9 +541,9 @@ def t_dev() -> IO(Unit):
     urow("rdma_ifaces", P.Rdma.ifaces(P.Rdma.of("RDMA:0", 0)))
     urow("rdma_alloc", P.Rdma.alloc(P.Rdma.of("RDMA:0", 0)))
     urow("rdma_runtime", P.Rdma.runtime(P.Rdma.of("RDMA:0", 0)))
-    urow("rdma_render_passed", P.RENDERERS_PASSED())
+    urow("rdma_render_passed", F.RENDERERS_PASSED())
     urow("rdma_render_effective", P.Rdma.nrender(P.Rdma.of("RDMA:0", 0)))
-    row("rdma_render_not_empty", U32.is_ne(P.Rdma.nrender(P.Rdma.of("RDMA:0", 0)), P.RENDERERS_PASSED()))
+    row("rdma_render_not_empty", U32.is_ne(P.Rdma.nrender(P.Rdma.of("RDMA:0", 0)), F.RENDERERS_PASSED()))
     srow("rdma_peer", P.Rdma.peer(P.Rdma.of("RDMA:0", 0)))
     row("rdma_peer_is_pci", String.eq(P.Rdma.peer(P.Rdma.of("RDMA:0", 0)), "PCIDevice"))
     row("rdma_peer_not_head", Bool.not(String.eq(P.Rdma.peer(P.Rdma.of("RDMA:0", 0)), D.head("RDMA:0"))))
@@ -552,7 +553,7 @@ def t_dev() -> IO(Unit):
     urow("rdma_dcls", D.dcls("RDMA"))
     +f : T.Tr <- IO.pure(T.Tr, P.Iface.tr(iface.fini(P.Iface.of("RDMA:0", 0, FX_DB_OFF()))))
     urow("rdma_fini_n", T.Tr.len(f))
-    row("rdma_fini_only", seq(f, [T.Call{P.CALL_FINI, 0}]))
+    row("rdma_fini_only", seq(f, [T.Call{F.CALL_FINI, 0}]))
 
 # --- 7: the ALLOCATION, :39-41 and :26-31 ---------------------------------
 def t_alloc() -> IO(Unit):
@@ -584,7 +585,7 @@ def t_alloc() -> IO(Unit):
 def t_dbell() -> IO(Unit):
   do IO<Unit>:
     +t : T.Tr <- IO.pure(T.Tr, db.of(FX_DB_OFF(), P.Tr.of()))
-    row("rdma_db_order", seq(t, [T.Call{P.CALL_MAP_BAR, 73728}, T.Call{3, 2}]))
+    row("rdma_db_order", seq(t, [T.Call{F.CALL_MAP_BAR, 73728}, T.Call{3, 2}]))
     urow("rdma_db_off_down", P.db.off_down(FX_DB_OFF()))
     urow("rdma_db_off_up", P.db.off_up(FX_DB_OFF()))
     urow("rdma_db_off_masked", U32.add(P.db.off_down(FX_DB_OFF()), P.db.off_up(FX_DB_OFF())))
@@ -629,16 +630,16 @@ def t_dbval() -> IO(Unit):
 # --- 10: the EPOCH, :148,:151,:152 -- THE fixture that sees the `^ 1` -------
 def t_epoch() -> IO(Unit):
   do IO<Unit>:
-    urow("rdma_ep_slot_4095", P.db_slot(4095))
-    urow("rdma_ep_slot_4096", P.db_slot(4096))
-    urow("rdma_ep_slot_4097", P.db_slot(4097))
-    urow("rdma_ep_bit_4095", P.db_epoch(4095))
-    urow("rdma_ep_bit_4096", P.db_epoch(4096))
-    urow("rdma_ep_bit_4097", P.db_epoch(4097))
-    urow("rdma_ep_bit_8191", P.db_epoch(8191))
-    urow("rdma_ep_bit_8192", P.db_epoch(8192))
-    urow("rdma_ep_slot_8191", P.db_slot(8191))
-    urow("rdma_ep_slot_8192", P.db_slot(8192))
+    urow("rdma_ep_slot_4095", F.db_slot(4095))
+    urow("rdma_ep_slot_4096", F.db_slot(4096))
+    urow("rdma_ep_slot_4097", F.db_slot(4097))
+    urow("rdma_ep_bit_4095", F.db_epoch(4095))
+    urow("rdma_ep_bit_4096", F.db_epoch(4096))
+    urow("rdma_ep_bit_4097", F.db_epoch(4097))
+    urow("rdma_ep_bit_8191", F.db_epoch(8191))
+    urow("rdma_ep_bit_8192", F.db_epoch(8192))
+    urow("rdma_ep_slot_8191", F.db_slot(8191))
+    urow("rdma_ep_slot_8192", F.db_slot(8192))
     urow("rdma_wait_exp_send_4095", wait_expected(4095, False{}))
     urow("rdma_wait_exp_recv_4095", wait_expected(4095, True{}))
     urow("rdma_wait_exp_send_4096", wait_expected(4096, False{}))
@@ -665,9 +666,9 @@ def t_epoch() -> IO(Unit):
     # THE THREE CLAIMS, each a pair so neither half can be satisfied alone:
     # the doorbell rings the slot AFTER the element and the wait polls THIS one;
     # the wait's epoch is the doorbell's INVERTED; and the top bit is the receive.
-    row("rdma_db_slot_is_next", U32.is_eq(P.db_slot(0), 1))
+    row("rdma_db_slot_is_next", U32.is_eq(F.db_slot(0), 1))
     row("rdma_wait_slot_is_n", U32.is_eq(P.cq_slot_of(0), 0))
-    row("rdma_db_wait_slots_differ", Bool.not(U32.is_eq(P.db_slot(0), P.cq_slot_of(0))))
+    row("rdma_db_wait_slots_differ", Bool.not(U32.is_eq(F.db_slot(0), P.cq_slot_of(0))))
     row("rdma_epoch_inverted", U32.is_eq(wait_expected(0, False{}), 1))
     row("rdma_epoch_same_would_0", U32.is_eq(U32.xor(U32.and(U32.div(0, P.CQ_ENTRIES()), 1), 0), 0))
     row("rdma_wait_recv_bit", U32.is_eq(wait_expected(0, True{}), 3))
@@ -675,7 +676,7 @@ def t_epoch() -> IO(Unit):
     row("rdma_wait_recv_is_three", U32.is_eq(wait_expected(0, True{}), 3))
     row("rdma_wait_recv_minus_send", U32.is_eq(U32.sub(wait_expected(0, True{}),
                                                        wait_expected(0, False{})), 2))
-    row("rdma_epoch_one_bit", U32.is_le(P.db_epoch(8191), 1))
+    row("rdma_epoch_one_bit", U32.is_le(F.db_epoch(8191), 1))
     urow("rdma_cqe_status_at", 24)
     urow("rdma_cqe_size", 32)
 
@@ -793,16 +794,16 @@ def t_map() -> IO(Unit):
     urow("rdma_pdt_len", P.Pdt.len(pdt))
     # BOTH DIRECTIONS. A table that only answered one of these could be two
     # independent tables instead of one translation.
-    urow("rdma_key_of_7000", P.key_of(pdt, 28672))
-    urow("rdma_key_of_3000", P.key_of(pdt, 12288))
-    urow("rdma_key_of_0", P.key_of(pdt, 0))
-    urow("rdma_key_of_ffff", P.key_of(pdt, 65535))
-    urow("rdma_va_of_9000", P.va_of(pdt, 36864))
-    urow("rdma_va_of_6000", P.va_of(pdt, 24576))
-    urow("rdma_va_of_0", P.va_of(pdt, 0))
-    urow("rdma_va_of_1", P.va_of(pdt, 1))
-    row("rdma_pdt_roundtrip", U32.is_eq(P.va_of(pdt, P.key_of(pdt, 28672)), 28672))
-    row("rdma_pdt_unregistered", U32.is_zero(P.key_of(pdt, 65535)))
+    urow("rdma_key_of_7000", F.key_of(pdt, 28672))
+    urow("rdma_key_of_3000", F.key_of(pdt, 12288))
+    urow("rdma_key_of_0", F.key_of(pdt, 0))
+    urow("rdma_key_of_ffff", F.key_of(pdt, 65535))
+    urow("rdma_va_of_9000", F.va_of(pdt, 36864))
+    urow("rdma_va_of_6000", F.va_of(pdt, 24576))
+    urow("rdma_va_of_0", F.va_of(pdt, 0))
+    urow("rdma_va_of_1", F.va_of(pdt, 1))
+    row("rdma_pdt_roundtrip", U32.is_eq(F.va_of(pdt, F.key_of(pdt, 28672)), 28672))
+    row("rdma_pdt_unregistered", U32.is_zero(F.key_of(pdt, 65535)))
     # :42-53, the good path: two 4 KiB regions, so TWO pages at log_page 12.
     +ok : T.Tr <- IO.pure(T.Tr, map.run(True{}, 1, 1, True{}, FX_GPU(), [4096, 16384], [4096, 16384], [4096, 4096], 8192, P.Tr.of()))
     urow("rdma_map_n", T.Tr.len(ok))
@@ -841,10 +842,10 @@ def t_nokey() -> IO(Unit):
     # transfer to nowhere the NIC will accept. `map.key_guard` refuses, and no
     # Python guard writes that down -- it is :140 read the other way round.
     +empty : P.Pdt <- IO.pure(P.Pdt, P.Pdt.of())
-    urow("rdma_nokey_key", P.key_of(empty, FX_GPU()))
-    urow("rdma_nokey_n", T.Tr.len(map.key_guard(P.key_of(empty, FX_GPU()), P.Tr.of())))
-    row("rdma_nokey_refused", T.Tr.refused(map.key_guard(P.key_of(empty, FX_GPU()), P.Tr.of())))
-    row("rdma_nokey_passed", Bool.not(T.Tr.refused(map.key_guard(P.key_of(FX_PDT(), FX_GPU()), P.Tr.of()))))
+    urow("rdma_nokey_key", F.key_of(empty, FX_GPU()))
+    urow("rdma_nokey_n", T.Tr.len(map.key_guard(F.key_of(empty, FX_GPU()), P.Tr.of())))
+    row("rdma_nokey_refused", T.Tr.refused(map.key_guard(F.key_of(empty, FX_GPU()), P.Tr.of())))
+    row("rdma_nokey_passed", Bool.not(T.Tr.refused(map.key_guard(F.key_of(FX_PDT(), FX_GPU()), P.Tr.of()))))
     urow("rdma_nokey_written", T.Tr.count(P.CALL_INS_WRITE(), T.Tr.calls(P.Tr.refuse(3, P.Tr.of()))))
     urow("rdma_refuse_n_types", 4)
     urow("rdma_refuse_n_nested", 0)
@@ -852,8 +853,8 @@ def t_nokey() -> IO(Unit):
 # --- 16: the RING cap, :120 -- THE other negative case --------------------
 def t_cap() -> IO(Unit):
   do IO<Unit>:
-    urow("rdma_cap", P.RING_CAP())
-    urow("rdma_cap_eq_ring", P.RING_CAP())
+    urow("rdma_cap", F.RING_CAP())
+    urow("rdma_cap_eq_ring", F.RING_CAP())
     row("rdma_cap_ok_4096", copies.cap_ok(4096))
     row("rdma_cap_no_4097", Bool.not(copies.cap_ok(4097)))
     row("rdma_cap_ok_0", copies.cap_ok(0))
@@ -979,7 +980,7 @@ def main() -> IO(Unit):
 #     this port writes zero; a version that wrote garbage into the five padding
 #     words would print the same `hdr0`/`hdr2` and only `rdma_hdr_send`/`recv`
 #     could see it -- and they do, but only because they print all eight.
-#   4. `get_call_arg_uops` and `unwrap_view`. WALL 4. The port reads `P.key_of(va)`
+#   4. `get_call_arg_uops` and `unwrap_view`. WALL 4. The port reads `F.key_of(va)`
 #     where Python calls the device, and the two agree because the device's answer
 #     IS the key -- an assumption, and the only one in this file that is not a
 #     transcription.

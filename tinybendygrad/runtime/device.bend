@@ -18,15 +18,9 @@ import ./../codegen/kernel.bend as KR
 import ./../codegen/decomp/op.bend as DC
 
 # (`tinygrad/schedule/__init__.py:32-80`) IS THE PORT's `schedule()`
-def schedule(ar: O.Arena, sink: U32) -> O.Found:
-  SCH.linear(SCH.schedule(ar, sink))
 
 # THE COMPILE. Upstream's `CPUProgram.__init__` step 1 (`ops_cpu.py:29-34`) is
 # THE RELOCATION. Upstream's step 2 (`ops_cpu.py:34`) is
-def relocate(+elf: String) -> String:
-  +ehdr : E.Ehdr = E.Ehdr.at(elf, True{})
-  +img : E.Img = E.jit_loader(E.elf_loader(elf, ehdr, True{}, 1, Nil{}), 0)
-  E.Img.body(img)
 
 # THE EXECUTION. Upstream's steps 3-7 (`ops_cpu.py:29-46`) and `__call__`
 
@@ -281,17 +275,7 @@ def vms_cons.go(+ar: O.Arena, +ns: List<&2, U32>, +u: U32, +acc: List<&2, U32>) 
 def vms_cons(+ar: O.Arena, +ns: List<&2, U32>, +u: U32) -> List<&2, U32>:
   vms_cons.go(ar, ns, u, Nil{})
 
-def vms_all.go(+ar: O.Arena, +cs: List<&2, U32>, +e: U32, ok: Bool) -> Bool:
-  match cs:
-    case Nil{}: ok
-    case c <> t: vms_all.go(ar, t, e, Bool.and(ok,
-                   F.mem_u32(O.UOp.toposort(O.Arena.budget(ar), ar, c), e)))
 
-def vms_isect.go(+ar: O.Arena, +es: List<&2, U32>, +cs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
-  match es:
-    case Nil{}: acc
-    case e <> t: vms_isect.go(ar, t, cs, Bool.pick(List<&2, U32>,
-                   vms_all.go(ar, cs, e, True{}), List.append(&2, U32, acc, [e]), acc))
 
 def vms_u.go(+ar: O.Arena, +es: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
   match es:
@@ -385,31 +369,14 @@ def body_kus(+ar: O.Arena, +k: U32) -> (O.Arena & List<&2, C.KU>):
   +lin = LIN.linearize(a2, lst, vms(a2, lst), b2)
   (a2, KC.kuconv.convert(F.folded(a2), lin))
 
-def body_is_sink(+ar: O.Arena, +k: U32) -> Bool:
-  O.eq_op(O.Node.op(O.Arena.node(ar, SCH.sc_src0(ar, k))), O.OpsSINK{})
 
-def kern_pick.zero(hit: Bool, k: U32, acc: U32) -> U32:
-  match hit:
-    case True{} : k
-    case False{}: acc
 
-def kern_pick.one(hit: Bool, k: U32, acc: U32) -> U32:
-  match acc:
-    case 0: kern_pick.zero(hit, k, acc)
-    case _: acc
 
-def kern_pick.go(+ar: O.Arena, +xs: List<&2, U32>, acc: U32) -> U32:
-  match xs:
-    case Nil{}: acc
-    case k <> t: kern_pick.go(ar, t, kern_pick.one(body_is_sink(ar, k), k, acc))
 
 # argument it packs (`ops_cpu.py:51, :61`), and those sizes are a property of the kernel's
 type Kernel is Data:
   Kernel{src: String, sizes: String}
 
-def Kernel.sizes(k: Kernel) -> String:
-  match k:
-    case Kernel{src, sizes}: sizes
 
 def kpa_is(a: C.KUArg) -> Bool:
   match a:
@@ -476,20 +443,5 @@ def kernel.of(p: (O.Arena & List<&2, C.KU>), name: String) -> Kernel:
   (ar, ks) = p
   kernel.of2(ar, ks)
 
-def build_sink(+ar: O.Arena, sink: U32) -> Kernel:
-  +lin = schedule(ar, sink)
-  +ar2 = O.Found.ar(lin)
-  kernel.of(body_kus(ar2, SCH.sc_src0(ar2, O.Found.i(lin))), "test")
 
 # (`ops_cpu.py:23-62`): `cc` the C, relocate the object with the port's own `jit_loader`,
-def run_kernel.exec(m: Result<&1, &1, U32 & String, String>, +k: Kernel,
-                    +bufs: String) -> IO(Result<&1, &1, U32 & String, String>):
-  match m:
-    case Done{value}: CPU.Cpu.exec(relocate(value), bufs, Kernel.sizes(k))
-    case Fail{(code, msg)}: IO.pure(Result<&1, &1, U32 & String, String>, Fail{(code, msg)})
-
-def run_kernel(+k: Kernel, bufs: String, cc: String, arch: String) -> IO(Result<&1, &1, U32 & String, String>):
-  match k:
-    case Kernel{src, _sizes}:
-      IO.bind(Result<&1, &1, U32 & String, String>, Result<&1, &1, U32 & String, String>,
-        CPU.Cpu.compile(src, CPU.cpu.cc_argv_str(cc, CPU.cpu.arch_of(arch))), m => run_kernel.exec(m, k, bufs))

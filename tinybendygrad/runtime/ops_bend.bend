@@ -273,12 +273,6 @@ def drop_final(xs: List<&2, String>) -> List<&2, String>:
       Nil{}
     case h <> t:
       drop_final.go(t, h, Nil{})
-def norm2.go(xs: List<&1, String>, acc: List<&2, String>) -> List<&2, String>:
-  match xs:
-    case Nil{}:
-      List.reverse(&2, String, acc)
-    case h <> t:
-      norm2.go(t, List.append(&2, String, acc, [h]))
 
 # the packet with a newline (ops_bend.py:145) and `String.split` KEEPS the empty
 def split_lines(text: String) -> List<&2, String>:
@@ -395,8 +389,6 @@ def bases.go(+ls: List<&2, Line>, +j: U32, +last: U32, +acc: List<&2, U32>, +c: 
 
 # feeds it `u.src[0]-1` -- CPython's `b = u.srcs[0]-1` (ops_bend.py:207) -- so the
 # one entry per line, `base[j]` for the j-th.
-def bases(+ls: List<&2, Line>) -> List<&2, U32>: bases.go(ls, 0, 0, Nil{}, is_chain(Line.op(ls_at(ls, 0n))))
-
 def chase.at(+ls: List<&2, Line>, +b: Nat) -> Nat:
   Bool.pick(Nat, Bool.not(is_chain(Line.op(ls_at(ls, b)))), b,
     Nat.sub(ls_src0(ls, b), 1n))
@@ -533,12 +525,6 @@ def Tr.step(+s: Step, +t: Tr) -> Tr:
     Tr{List.append(&2, String, Tr.calls(t), [Bool.pick(String, St.raise_(s), St.name(s) ++ ": " ++ St.msg(s), St.name(s))]),
        Bool.or(St.raise_(s), Tr.refused(t))})
 
-def Tr.walk(+sts: List<&2, Step>, +t: Tr) -> Tr:
-  match sts:
-    case Nil{}:
-      t
-    case s <> tl:
-      Tr.walk(tl, Tr.step(s, t))
 
 # :228, one step per written-back buffer, in `out_bufs` order.
 def backs.go(+xs: List<&2, U32>, +acc: List<&2, Step>) -> List<&2, Step>:
@@ -575,20 +561,15 @@ type Dev is Data:
 type Store is Data:
   Store{ms: List<&2, U32>, top: U32}
 
-def Store.of(ms: List<&2, U32>, top: U32) -> Store: Store{ms, top}
 
 def Store.ms(+s: Store) -> List<&2, U32>:
   match s:
     case Store{ms, top}: ms
 
-def Store.top(+s: Store) -> U32:
-  match s:
-    case Store{ms, top}: top
 
 type Mem is Data:
   Mem{base: U32, nbytes: U32}
 
-def Mem.of(base: U32, nbytes: U32) -> Mem: Mem{base, nbytes}
 
 def Mem.base(+m: Mem) -> U32:
   match m:
@@ -609,11 +590,6 @@ def zeros(n: Nat) -> List<&2, U32>:
     case 0n: Nil{}
     case 1n+p: zeros.go(Nat.sub(n, 1n), [0])
 
-def raw_alloc(nbytes: U32, +s: Store) -> (Mem & Store):
-  +nb : U32 = nbytes
-  (Mem.of(Store.top(s), nb),
-   Store.of(List.append(&2, U32, Store.ms(s), zeros(U32.to_nat(nb))),
-            U32.add(Store.top(s), nb)))
 
 def first.of(p: (Mem & Store)) -> Mem:
   (m, _) = p
@@ -627,7 +603,6 @@ def hexdig_digit(+c: U32) -> Bool: Bool.and(U32.is_ge(c, 48), U32.is_le(c, 57))
 
 def hexdig_lower(+c: U32) -> Bool: Bool.and(U32.is_ge(c, 97), U32.is_le(c, 102))
 
-def hexdig_upper(+c: U32) -> Bool: Bool.and(U32.is_ge(c, 65), U32.is_le(c, 70))
 
 def hexdig_val(+c: U32) -> U32:
   Bool.pick(U32, hexdig_digit(c), U32.sub(c, 48),
@@ -636,17 +611,7 @@ def hexdig_val(+c: U32) -> U32:
 def hexdig.chr(+v: U32) -> U32:
   Bool.pick(U32, U32.is_lt(v, 10), U32.add(v, 48), U32.add(v, 87))
 
-def hexdec.go(+cs: List<&2, Char>, +pend: U32, +live: Bool,
-              +acc: List<&2, U32>) -> List<&2, U32>:
-  match cs live:
-    case Nil{} _: (acc)
-    case h <> t True{}:
-      hexdec.go(t, 0, False{}, List.append(&2, U32, (acc), [U32.add(U32.mul(hexdig_val((pend)), 16), hexdig_val((Char.to_u32(h))))]))
-    case h <> t False{}:
-      hexdec.go(t, Char.to_u32(h), True{}, acc)
 
-def hexbytes(hex: String) -> List<&2, U32>:
-  hexdec.go(String.to_list(hex), 0, False{}, Nil{})
 
 def hexdig_str2(v: U32) -> String:
   String.from_list([Char.from_u32(hexdig.chr(v))])
@@ -690,17 +655,5 @@ def Mem.to_hex(+s: Store, +m: Mem) -> String:
 def Mem.to_line(+s: Store, +m: Mem) -> String:
   String.concat([U32.show(Mem.nbytes(m)), " ", Mem.to_hex(s, m), "\n"])
 
-def paint.go(+bs: List<&2, U32>, +at: U32, ms: List<&2, U32>, +n: Nat) -> List<&2, U32>:
-  match bs n:
-    case h <> t 1n+p:
-      paint.go(t, U32.add(at, 1), List.set(&2, U32, ms, U32.to_nat(at), h), p)
-    case h <> t 0n:
-      ms
-    case Nil{} 0n:
-      ms
-    case Nil{} 1n+p:
-      ms
 
-def paint(at: U32, ms: List<&2, U32>, bs: List<&2, U32>, n: Nat) -> List<&2, U32>:
-  paint.go(bs, at, ms, n)
 

@@ -35,25 +35,13 @@ def Blob.u16(+h: String, +i: U32) -> U32:
 def Blob.u32(+h: String, +i: U32) -> U32:
   U32.add(Blob.u16(h, i), U32.mul(Blob.u16(h, U32.add(i, 2)), 65536))
 
-def Blob.hexlen(h: String) -> U32: U32.from_nat(String.length(h))
 
-def Blob.nbytes(h: String) -> U32: U32.div(Blob.hexlen(h), 2)
 
-def Blob.slice(+h: String, +off: U32, +n: U32) -> String:
-  String.take(String.drop(h, U32.to_nat(U32.mul(off, 2))), U32.to_nat(U32.mul(n, 2)))
 
-def Hex.digit(n: Nat) -> String:
-  String.from_list([Maybe.default(&2, Char, List.get(&2, Char, String.to_list("0123456789abcdef"), n),
-                                  Char.from_u32(48))])
 
-def Hex.nib(+v: U32, k: Nat) -> String: Hex.digit(U32.to_nat(U32.and(U32.shrn(v, k), 15)))
 
-def Hex.byte(+v: U32) -> String: String.concat([Hex.nib(v, 4n), Hex.nib(v, 0n)])
 
 # `elf.py:88`'s `struct.pack("<I")`, which writes a patched instruction back.
-def Hex.le4(+v: U32) -> String:
-  String.concat([Hex.byte(v), Hex.byte(U32.shrn(v, 8n)), Hex.byte(U32.shrn(v, 16n)),
-                 Hex.byte(U32.shrn(v, 24n))])
 
 # ===========================================================================
 # THE STRUCTURES. Offsets are the ctypes layout `elf.py:20,22,26,29` reads.
@@ -98,7 +86,6 @@ type Img is Data:
 type ElfImage is Data:
   ElfImage{ei_hex: String, ei_secs: List<&2, ElfSection>, ei_relocs: List<&2, Reloc>}
 
-def EI_CLASS() -> U32: 4
 # ===========================================================================
 # THE PARSERS. One def per structure, two arms each.
 # ===========================================================================
@@ -131,48 +118,15 @@ def Shdr.at(+h: String, +off: U32, +x: Bool) -> Shdr:
            Blob.u32(h, U32.add(off, 28)), Blob.u32(h, U32.add(off, 32)),
            Blob.u32(h, U32.add(off, 36))}
 
-def Sym.at(+h: String, +base: U32, +x: Bool) -> Sym:
-  match x:
-    case True{}:
-      Sym{Blob.u32(h, base), Blob.u8(h, U32.add(base, 4)), Blob.u8(h, U32.add(base, 5)),
-          Blob.u16(h, U32.add(base, 6)), Blob.u32(h, U32.add(base, 8)),
-          Blob.u32(h, U32.add(base, 16))}
-    case False{}:
-      Sym{Blob.u32(h, base), Blob.u8(h, U32.add(base, 12)), Blob.u8(h, U32.add(base, 13)),
-          Blob.u16(h, U32.add(base, 14)), Blob.u32(h, U32.add(base, 4)),
-          Blob.u32(h, U32.add(base, 8))}
 
-def Rel.stride(+x: Bool, +rela: Bool) -> U32:
-  Bool.pick(U32, x, Bool.pick(U32, rela, 24, 16), Bool.pick(U32, rela, 12, 8))
 
-def Rel.at(+h: String, +base: U32, +i: U32, +x: Bool, +rela: Bool) -> Rel:
-  match x:
-    case True{}:
-      +at = U32.add(base, U32.mul(i, Rel.stride(x, rela)))
-      Rel{Blob.u32(h, at), Blob.u32(h, U32.add(at, 12)), Blob.u32(h, U32.add(at, 8)),
-          Bool.pick(U32, rela, Blob.u32(h, U32.add(at, 16)), 0)}
-    case False{}:
-      +at = U32.add(base, U32.mul(i, Rel.stride(x, rela)))
-      Rel{Blob.u32(h, at), U32.shrn(Blob.u32(h, U32.add(at, 4)), 8n),
-          U32.and(Blob.u32(h, U32.add(at, 4)), 255),
-          Bool.pick(U32, rela, Blob.u32(h, U32.add(at, 8)), 0)}
 
-def magic_ok(+h: String) -> Bool: U32.is_eq(Blob.u32(h, 0), 1179403647)
 
 # ===========================================================================
 # THE NUL TERMINATED STRING, `elf.py:19`'s `_strtab`.
 # ===========================================================================
 
-def Str.at(fuel: Nat, +b: U32, +h: String, +base: U32, +idx: U32, +acc: String) -> String:
-  match fuel:
-    case 0n: acc
-    case 1n+p:
-      Bool.pick(String, U32.is_zero(b), acc,
-        Str.at(p, Blob.u8(h, U32.add(base, U32.add(idx, 1))), h, base, U32.add(idx, 1),
-               String.concat([acc, String.from_list([Char.from_u32((b))])])))
 
-def Str.tab(+h: String, +base: U32) -> String:
-  Str.at(U32.to_nat(Blob.nbytes((h))), Blob.u8(h, base), h, base, 0, "")
 
 # ===========================================================================
 # THE SECTION TABLE, `elf.py:22-24`.
@@ -194,42 +148,11 @@ def Sections.of(+h: String, +e: Ehdr, +x: Bool) -> List<&2, Shdr>:
 
 def Secs.len(xs: List<&2, Shdr>) -> U32: U32.from_nat(List.length(&2, Shdr, xs))
 
-def Shdr.span(+h: String, +s: Shdr) -> String:
-  match s:
-    case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-              sh_addralign, sh_entsize}: Blob.slice(h, sh_offset, sh_size)
 
-def shstrtab(+h: String, +e: Ehdr, +x: Bool) -> String:
-  match e:
-    case Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize,
-              e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}:
-      Shdr.span(h, Maybe.default(&2, Shdr, List.get(&2, Shdr, (Secs.of(List.range(U32.to_nat(e_shnum)), h, e_shoff, x)), U32.to_nat((e_shstrndx))), Shdr{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}))
 
-def Secs.one(+h: String, +sstr: String, +s: Shdr) -> ElfSection:
-  match s:
-    case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-              sh_addralign, sh_entsize}:
-      ElfSection{Str.tab(sstr, sh_name), s, Blob.slice(h, sh_offset, sh_size)}
 
-def Secs.build(fuel: List<&2, Nat>, +h: String, +off: U32, +x: Bool,
-               +sstr: String) -> List<&2, ElfSection>:
-  match fuel:
-    case Nil{}: Nil{}
-    case +i <> t:
-      List.append(&2, ElfSection,
-        [Secs.one(h, sstr, Shdr.at(h, U32.add(off, U32.mul(U32.from_nat(i),
-          Bool.pick(U32, x, 64, 40))), x))],
-        Secs.build(t, h, off, x, sstr))
 
-def Sections.build(+h: String, +e: Ehdr, +x: Bool) -> List<&2, ElfSection>:
-  match e:
-    case Ehdr{e_type, e_machine, e_version, e_entry, e_phoff, e_shoff, e_flags, e_ehsize,
-              e_phentsize, e_phnum, e_shentsize, e_shnum, e_shstrndx}:
-      Secs.build(List.range(U32.to_nat(e_shnum)), h, e_shoff, x, shstrtab(h, e, x))
 
-def Sections.at_sec(xs: List<&2, ElfSection>, +i: U32) -> ElfSection:
-  Maybe.default(&2, ElfSection, List.get(&2, ElfSection, xs, U32.to_nat(i)),
-                ElfSection{"", Shdr{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, ""})
 
 def ElfSection.name(+s: ElfSection) -> String:
   match s:
@@ -239,241 +162,57 @@ def ElfSection.header(+s: ElfSection) -> Shdr:
   match s:
     case ElfSection{sec_name, sec_hdr, sec_content}: sec_hdr
 
-def ElfSection.content(+s: ElfSection) -> String:
-  match s:
-    case ElfSection{sec_name, sec_hdr, sec_content}: sec_content
 
 # ===========================================================================
 # THE IMAGE, `elf.py:32-38`. `Built` threads the growing image and the section
 # list whose `sh_addr` the zero-address arm REWRITES where the section landed.
 # ===========================================================================
 
-def Img.len(+i: Img) -> U32:
-  match i:
-    case Img{im_hex}: Blob.nbytes(im_hex)
 
-def Img.body(+i: Img) -> String:
-  match i:
-    case Img{im_hex}: im_hex
 
-def Img.zeros(n: Nat) -> String: String.repeat("00", n)
 
-def Img.pad(+i: Img, +align: U32) -> Img:
-  match i:
-    case Img{im_hex}:
-      +pad = U32.mod(U32.sub(align, U32.mod(Blob.nbytes(im_hex), align)), align)
-      Img{String.concat([im_hex, Img.zeros(U32.to_nat(pad))])}
 
-def Img.put(+i: Img, +c: String) -> Img:
-  match i:
-    case Img{im_hex}: Img{String.concat([im_hex, c])}
 
-def Img.write(+i: Img, +at: U32, +c: String) -> Img:
-  match i:
-    case Img{im_hex}:
-      Img{String.concat([String.take(im_hex, U32.to_nat(U32.mul(at, 2))), c,
-                         String.drop(im_hex, U32.to_nat(U32.mul(U32.add(at, Blob.nbytes(c)), 2)))])}
 
 type Built is Data:
   Built{bl_img: Img, bl_secs: List<&2, ElfSection>}
 
-def Built.img(+b: Built) -> Img:
-  match b:
-    case Built{bl_img, bl_secs}: bl_img
 
-def Built.secs(+b: Built) -> List<&2, ElfSection>:
-  match b:
-    case Built{bl_img, bl_secs}: bl_secs
 
 # `elf.py:33`'s `max([sh.addr + sh.size for sh in progbits if sh.addr != 0] + [0])`.
-def Built.prealloc(fuel: List<&2, ElfSection>, +acc: U32) -> U32:
-  match fuel:
-    case Nil{}: acc
-    case +s <> t:
-      match s:
-        case ElfSection{sec_name, sec_hdr, sec_content}:
-          match sec_hdr:
-            case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-                      sh_addralign, sh_entsize}:
-              match sh_type:
-                case 1:
-                  match sh_addr:
-                    case 0: Built.prealloc(t, acc)
-                    case _:
-                      Built.prealloc(t, Bool.pick(U32, U32.is_lt(acc, U32.add(sh_addr, sh_size)),
-                                                  U32.add(sh_addr, sh_size), acc))
-                case _: Built.prealloc(t, acc)
 
-def Built.step(+b: Built, +s: ElfSection, +force: U32) -> Built:
-  match s:
-    case ElfSection{sec_name, sec_hdr, sec_content}:
-      match sec_hdr:
-        case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-                  sh_addralign, sh_entsize}:
-          match sh_type:
-            case 1:
-              match sh_addr:
-                case 0:
-                  +img = Img.put(Img.pad(Built.img(b), Bool.pick(U32, U32.is_lt(sh_addralign, force),
-                                                                force, sh_addralign)), sec_content)
-                  Built{img, List.append(&2, ElfSection, Built.secs(b),
-                    [ElfSection{sec_name, Shdr{sh_name, sh_type, sh_flags,
-                         U32.sub(Img.len(img), Blob.nbytes(sec_content)), sh_offset, sh_size,
-                         sh_link, sh_info, sh_addralign, sh_entsize}, sec_content}])}
-                case _: Built{Img.write(Built.img(b), sh_addr, sec_content),
-                              List.append(&2, ElfSection, Built.secs(b),
-                                [ElfSection{sec_name, sec_hdr, sec_content}])}
-            case _:
-              Built{Built.img(b), List.append(&2, ElfSection, Built.secs(b), [s])}
 
-def Built.go(+xs: List<&2, ElfSection>, +b: Built, +force: U32) -> Built:
-  match xs:
-    case Nil{}: b
-    case +s <> t: Built.go(t, Built.step(b, s, force), force)
 
 # ===========================================================================
 # THE RELOCATIONS, `elf.py:26-51`. `SHT_PROGBITS` is 1, `SHT_SYMTAB` is 2,
 # `SHT_RELA` is 4 and `SHT_REL` is 9; a zero-address `sh_addr` is 0.
 # ===========================================================================
 
-def Secs.type(+s: ElfSection) -> U32:
-  match s:
-    case ElfSection{sec_name, sec_hdr, sec_content}:
-      match sec_hdr:
-        case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-                  sh_addralign, sh_entsize}: sh_type
 
-def Secs.addr(+s: ElfSection) -> U32:
-  match s:
-    case ElfSection{sec_name, sec_hdr, sec_content}:
-      match sec_hdr:
-        case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-                  sh_addralign, sh_entsize}: sh_addr
 
-def Secs.off(+s: ElfSection) -> U32:
-  match s:
-    case ElfSection{sec_name, sec_hdr, sec_content}:
-      match sec_hdr:
-        case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-                  sh_addralign, sh_entsize}: sh_offset
 
-def Secs.ent(+s: ElfSection) -> U32:
-  match s:
-    case ElfSection{sec_name, sec_hdr, sec_content}:
-      match sec_hdr:
-        case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-                  sh_addralign, sh_entsize}: sh_entsize
 
-def Secs.link(+s: ElfSection) -> U32:
-  match s:
-    case ElfSection{sec_name, sec_hdr, sec_content}:
-      match sec_hdr:
-        case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-                  sh_addralign, sh_entsize}: sh_link
 
-def Secs.count(+s: ElfSection) -> U32:
-  match s:
-    case ElfSection{sec_name, sec_hdr, sec_content}:
-      match sec_hdr:
-        case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-                  sh_addralign, sh_entsize}:
-          Bool.pick(U32, U32.is_zero(sh_entsize), 0, U32.div(sh_size, sh_entsize))
 
 # `elf.py:44`'s `next(tsh for tsh in sections if tsh.name == trgt_sh_name)`. The
 # FIRST match wins; `0xFFFFFFFF` means the generator would have raised.
-def Secs.find(fuel: List<&2, ElfSection>, +nm: String, +acc: U32) -> U32:
-  match fuel:
-    case Nil{}: acc
-    case +s <> t:
-      match s:
-        case ElfSection{sec_name, sec_hdr, sec_content}:
-          Secs.find(t, nm, Bool.pick(U32, U32.is_eq(acc, 4294967295),
-            Bool.pick(U32, String.eq(nm, sec_name), Secs.addr(s), 4294967295), acc))
 
 # `elf.py:29`'s `next(... if sh_type == SHT_SYMTAB)`, as an INDEX so its `sh_link`
 # (the string table) is reachable; `0xFFFFFFFF` when the blob has no symtab.
-def Secs.symtab(fuel: List<&2, ElfSection>, +i: U32, +acc: U32) -> U32:
-  match fuel:
-    case Nil{}: acc
-    case +s <> t:
-      Secs.symtab(t, U32.add(i, 1), Bool.pick(U32, U32.is_eq(acc, 4294967295),
-        Bool.pick(U32, U32.is_eq(Secs.type(s), 2), i, 4294967295), acc))
 
-def link_sym(fuel: List<&2, Link>, +sym: String) -> U32:
-  match fuel:
-    case Nil{}: 0
-    case +l <> t:
-      match l:
-        case Link{ln_name, ln_syms, ln_addr}:
-          Bool.pick(U32, List.contains(~String, ~String.eq, ln_syms, sym), ln_addr, link_sym(t, sym))
 
 # `elf.py:47`: the DEFINED arm is `sections[st_shndx].sh_addr + st_value`, the
 # UNDEFINED arm is `link_sym(strtab name, libs)`.
-def Reloc.tgt(+sy: Sym, +secs: List<&2, ElfSection>, +strtab: String,
-              +libs: List<&2, Link>) -> U32:
-  match sy:
-    case Sym{sym_name, sym_info, sym_other, sym_shndx, sym_value, sym_size}:
-      match sym_shndx:
-        case 0: link_sym(libs, Str.tab(strtab, sym_name))
-        case _: U32.add(Secs.addr(Sections.at_sec(secs, sym_shndx)), sym_value)
 
-def Relocs.mk(+h: String, +x: Bool, +secs: List<&2, ElfSection>, +strtab: String, +symbase: U32,
-              +syment: U32, +libs: List<&2, Link>, +r: Rel, +trg: U32) -> Reloc:
-  match r:
-    case Rel{rel_at, rel_sym, rel_type, rel_addend}:
-      Reloc{U32.add(trg, rel_at),
-            Reloc.tgt(Sym.at(h, U32.add(symbase, U32.mul(rel_sym, syment)), x), secs, strtab, libs),
-            rel_type, rel_addend}
 
-def Relocs.of(fuel: List<&2, Nat>, +h: String, +x: Bool, +secs: List<&2, ElfSection>,
-              +strtab: String, +symbase: U32, +syment: U32, +libs: List<&2, Link>,
-              +s: ElfSection, +trg: U32) -> List<&2, Reloc>:
-  match fuel:
-    case Nil{}: Nil{}
-    case +i <> t:
-      List.append(&2, Reloc,
-        [Relocs.mk(h, x, secs, strtab, symbase, syment, libs,
-                   Rel.at(h, Secs.off(s), U32.from_nat(i), x, U32.is_eq(Secs.type(s), 4)), trg)],
-        Relocs.of(t, h, x, secs, strtab, symbase, syment, libs, s, trg))
 
 # `elf.py:42`: `rel + rela` in that order, and `elf.py:43` skips the section whose
 # target is `.eh_frame`.
-def Relocs.walk(fuel: List<&2, ElfSection>, +h: String, +x: Bool, +secs: List<&2, ElfSection>,
-                +strtab: String, +symbase: U32, +syment: U32, +libs: List<&2, Link>,
-                +rela: Bool, +acc: List<&2, Reloc>) -> List<&2, Reloc>:
-  match fuel:
-    case Nil{}: acc
-    case +s <> t:
-      match s:
-        case ElfSection{sec_name, sec_hdr, sec_content}:
-          match sec_hdr:
-            case Shdr{sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size, sh_link, sh_info,
-                      sh_addralign, sh_entsize}:
-              +nm = String.drop(sec_name, Bool.pick(Nat, rela, 5n, 4n))
-              +keep = Bool.and(Bool.pick(Bool, rela, U32.is_eq(sh_type, 4), U32.is_eq(sh_type, 9)),
-                             Bool.not(String.eq(nm, ".eh_frame")))
-              Relocs.walk(t, h, x, secs, strtab, symbase, syment, libs, rela,
-                Bool.pick(List<&2, Reloc>, keep,
-                  List.append(&2, Reloc, acc,
-                    Relocs.of(List.range(U32.to_nat(Secs.count(s))), h, x, secs, strtab, symbase,
-                              syment, libs, s, Secs.find(secs, nm, 4294967295))),
-                  acc))
 
 # ===========================================================================
 # elf_loader, `elf.py:15-53`.
 # ===========================================================================
 
-def elf_loader(+h: String, +e: Ehdr, +x: Bool, +force: U32,
-               +libs: List<&2, Link>) -> ElfImage:
-  +b = Built.go((Sections.build(h, e, x)), Built{Img{Img.zeros(U32.to_nat(Built.prealloc((Sections.build(h, e, x)), 0)))}, Nil{}}, force)
-  +secs = Built.secs(b)
-  +sym = Sections.at_sec(secs, Secs.symtab(secs, 0, 4294967295))
-  +str = ElfSection.content(Sections.at_sec(secs, Secs.link(sym)))
-  +off = Secs.off(sym)
-  +ent = Secs.ent(sym)
-  ElfImage{Img.body(Built.img(b)), secs,
-           List.append(&2, Reloc, Relocs.walk(secs, h, x, secs, str, off, ent, libs, False{}, Nil{}),
-                       Relocs.walk(secs, h, x, secs, str, off, ent, libs, True{}, Nil{}))}
 
 # ===========================================================================
 # relocate, `elf.py:59-88`. THE NINE ARMS: `R_X86_64_PC32` 2, `PLT32` 4,
@@ -484,76 +223,22 @@ def elf_loader(+h: String, +e: Ehdr, +x: Bool, +force: U32,
 # AN ADDRESS IS UNSIGNED: `elf.py:59` sees a Python int and `H.i64_of_i32` would
 # sign-extend `0x80001000` into a negative number, which is the one place the
 # "far" fixtures live.
-def Jit.addr(+v: U32) -> H.I64: H.i64_of_hi_lo(0, v)
 
 # `elf.py:72`'s `(tgt & ~0xFFF) - (ploc & ~0xFFF)`, whose LOW 32 BITS are all the
 # two `getbits` calls can see.
-def Jit.pg(+tgt: U32, +at: U32) -> U32:
-  U32.sub(U32.and(tgt, 4294963200), U32.and(at, 4294963200))
 
-def i_hex(+i: Img) -> String:
-  match i:
-    case Img{im_hex}: im_hex
 
-def Jit.instr(+i: Img, +at: U32) -> U32: Blob.u32(i_hex(i), at)
 
 # THE TRAMPOLINES, `elf.py:67`'s `struct.pack("<HIQ", 0x25FF, 0, tgt-addend)` and
 # `elf.py:82`'s `struct.pack("<IIQ", 0x58000051, 0xD61F0220, tgt)` (padded to 4).
 # `elf.py:64-68`: in range the word is `i2u(32, tgt-ploc-base)`, out of range a
 # trampoline is PRINTED to the image and the word points at it.
-def Jit.pl32(+i: Img, +base: U32, +at: U32, +tgt: U32, +addend: U32) -> Img:
-  +t = String.concat(["ff2500000000", Hex.le4(H.lo32((H.i64_sub(Jit.addr(tgt), Jit.addr(addend))))), Hex.le4(H.hi32((H.i64_sub(Jit.addr(tgt), Jit.addr(addend)))))])
-  Bool.pick(Img,
-    Bool.and(H.i64_le(H.i64_of_i32(2147483648), (H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base)))), H.i64_le((H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base))), H.i64_of_i32(2147483647))),
-    Img.write(i, at, Hex.le4(U32.sub(U32.sub(tgt, at), base))),
-    Img.write(Img.put(i, t), at,
-      Hex.le4(U32.sub(U32.add(U32.add(Img.len(i), Blob.nbytes(t)), addend), U32.add(at, 14)))))
 
 # `elf.py:79-83`: in range the word keeps the instruction and gains the delta's
 # bits 2..26, out of range a padded `LDR x17, 8` / `BR x17` pair is PRINTED.
-def Jit.call26(+i: Img, +base: U32, +at: U32, +tgt: U32) -> Img:
-  +t = String.concat([Img.zeros(U32.to_nat(U32.mod(U32.sub(4, U32.mod(Img.len(i), 4)), 4))),
-                      String.concat(["5100005820021fd6", Hex.le4(tgt), "00000000"])])
-  +len = U32.add(Img.len(i), Blob.nbytes(t))
-  Bool.pick(Img,
-    Bool.and(H.i64_le(H.i64_of_i32(4261412864), (H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base)))), H.i64_le((H.i64_sub(H.i64_sub(Jit.addr(tgt), Jit.addr(at)), Jit.addr(base))), H.i64_of_i32(134217724))),
-    Img.write(i, at, Hex.le4(U32.or(Jit.instr(i, at),
-                                    H.getbits(U32.sub(U32.sub(tgt, at), base), 2n, 27n)))),
-    Img.write(Img.put(i, t), at, Hex.le4(U32.or(Jit.instr(i, at),
-                                    H.getbits(U32.sub(U32.sub(len, at), 16), 2n, 27n)))))
 
 # ONE reloc, PATCHED. An unknown type leaves the instruction unchanged, where
 # `elf.py:84` raises NotImplementedError -- the port has no error channel.
-def Jit.one(+i: Img, +base: U32, +r: Reloc) -> Img:
-  match r:
-    case Reloc{rl_at, rl_tgt, rl_type, rl_addend}:
-      match rl_type:
-        case 2: Img.write(i, rl_at, Hex.le4(U32.sub(U32.add(rl_tgt, rl_addend), rl_at)))
-        case 4: Jit.pl32(i, base, rl_at, U32.add(rl_tgt, rl_addend), rl_addend)
-        case 275:
-          Img.write(i, rl_at, Hex.le4(U32.or(Jit.instr(i, rl_at),
-             U32.or(U32.shln(H.getbits(Jit.pg(U32.add(rl_tgt, rl_addend), rl_at), 12n, 13n), 29n),
-                    U32.shln(H.getbits(Jit.pg(U32.add(rl_tgt, rl_addend), rl_at), 14n, 32n), 5n)))))
-        case 277: Img.write(i, rl_at, Hex.le4(U32.or(Jit.instr(i, rl_at),
-                          U32.shln(H.getbits(U32.add(rl_tgt, rl_addend), 0n, 11n), 10n))))
-        case 284: Img.write(i, rl_at, Hex.le4(U32.or(Jit.instr(i, rl_at),
-                          U32.shln(H.getbits(U32.add(rl_tgt, rl_addend), 1n, 11n), 10n))))
-        case 285: Img.write(i, rl_at, Hex.le4(U32.or(Jit.instr(i, rl_at),
-                          U32.shln(H.getbits(U32.add(rl_tgt, rl_addend), 2n, 11n), 10n))))
-        case 286: Img.write(i, rl_at, Hex.le4(U32.or(Jit.instr(i, rl_at),
-                          U32.shln(H.getbits(U32.add(rl_tgt, rl_addend), 3n, 11n), 10n))))
-        case 299: Img.write(i, rl_at, Hex.le4(U32.or(Jit.instr(i, rl_at),
-                          U32.shln(H.getbits(U32.add(rl_tgt, rl_addend), 4n, 11n), 10n))))
-        case 282: Jit.call26(i, base, rl_at, U32.add(rl_tgt, rl_addend))
-        case 283: Jit.call26(i, base, rl_at, U32.add(rl_tgt, rl_addend))
-        case _: i
 
-def Jit.go(+xs: List<&2, Reloc>, +i: Img, +base: U32) -> Img:
-  match xs:
-    case Nil{}: i
-    case +r <> t: Jit.go(t, Jit.one(i, base, r), base)
 
-def jit_loader(+e: ElfImage, +base: U32) -> Img:
-  match e:
-    case ElfImage{ei_hex, ei_secs, ei_relocs}: Jit.go(ei_relocs, Img{ei_hex}, base)
 

@@ -7,7 +7,6 @@ import ../device.bend as D
 import ./support/trace.bend as T
 
 def CLASS_AMPERE_COMPUTE_B() -> U32: 51136
-def QMD_VER3() -> U32: 3
 def QMD_VER5() -> U32: 5
 # :649-651 `_gpu_map_to_cpu`'s mmio size and `setup_usermode`'s.
 # MEASURED: ops_nv.py:545 is `map_bar(bar=0, fmt='I', off=0xbb0000, size=0x10000)`.
@@ -47,9 +46,6 @@ def Tr.next(t: Tr) -> U32:
   match t:
     case Tr{calls, next, bad_at, seen, refused}: next
 
-def Tr.seen(t: Tr) -> U32:
-  match t:
-    case Tr{calls, next, bad_at, seen, refused}: seen
 
 def Tr.reset(t: Tr) -> Tr:
   match t:
@@ -106,11 +102,7 @@ def arch_low(+sm: U32) -> U32:
 def arch_of(+sm: U32) -> String:
   Bool.pick(String, U32.is_eq(sm, 2564), "sm_120", String.concat(["sm_", U32.show(U32.and(U32.shrn((sm), 8n), 255)), U32.show(arch_low(sm))]))
 
-def sass_of(+sm: U32) -> U32:
-  U32.or(U32.shrn(U32.and(sm, 3840), 4n), U32.and(sm, 15))
 
-def win_shared() -> H.I64: H.i64_of_hi_lo(29332, 0)
-def win_local() -> H.I64: H.i64_of_hi_lo(29331, 0)
 
 def iface.want(ix: U32) -> U32:
   match ix:
@@ -327,8 +319,6 @@ def NVALS_SEM() -> List<&2, U32>: [2, 2, 1]
 def NVALS_HILO3() -> List<&2, U32>: [1, 1, 1]
 def NVALS_HILO4() -> List<&2, U32>: [1, 1, 1, 1]
 def NVALS_ONE() -> List<&2, U32>: [1]
-def NVALS_TWO_INT() -> List<&2, U32>: [1, 1]
-def NVALS_THREE_INT() -> List<&2, U32>: [1, 1, 1]
 
 def q.sem(addr: U32, value: U32, fl: U32, t: Tr) -> Tr:
   nvm.emit(0, 92, nvm.words_of(NVALS_SEM()), NVM_TYP2(),
@@ -396,9 +386,6 @@ def sig.go(ks: List<&2, U32>, +off: U32, acc: List<&2, U32>) -> List<&2, U32>:
 def sig.slots(ks: List<&2, U32>, off: U32) -> List<&2, U32>:
   sig.go(ks, off, Nil{})
 
-def W64() -> U32: 8
-def W32() -> U32: 4
-def W8() -> U32: 1
 
 def ush(xs: List<&2, U32>, +acc: List<&2, String>) -> List<&2, String>:
   match xs:
@@ -423,8 +410,6 @@ def seen(t: Tr) -> U32: U32.from_nat(List.length(&2, T.Call, Tr.calls(t)))
 def iowr.cmd(nbytes: U32, nr: U32) -> U32:
   U32.or(U32.or(U32.shln(3, 30n), U32.shln((U32.and(nbytes, 8191)), 16n)), U32.or(U32.shln(70, 8n), (U32.and(nr, 255))))
 
-def qmd.ver.of(compute: U32) -> U32:
-  Bool.pick(U32, U32.is_ge(compute, 52672), QMD_VER5(), QMD_VER3())
 
 def qmd.sz.of(+v: U32) -> U32:
   Bool.pick(U32, U32.is_eq(v, QMD_VER5()), 96, 64)
@@ -456,9 +441,6 @@ type PData is Data:
   PData{ver: U32, regs: U32, shmem: U32, cbuf0: U32, nsig: U32, nbufs: U32,
         nvars: U32, img: U32, mock: Bool}
 
-def pd.of(compute: U32, regs: U32, shmem: U32, cbuf0: U32, nsig: U32, nbufs: U32,
-          nvars: U32, img: U32, mock: Bool) -> PData:
-  PData{qmd.ver.of(compute), regs, shmem, cbuf0, nsig, nbufs, nvars, img, mock}
 
 def PData.ver(p: PData) -> U32:
   match p:
@@ -496,7 +478,6 @@ def smemcfg.cand(+shmem: U32) -> U32:
 
 def pd.smem_cfg(shmem: U32) -> U32: U32.add(U32.div(smemcfg.cand(shmem), 4096), 1)
 
-def RELOC_64() -> U32: 2
 type Rl is Data:
   Rl{off: U32, sym: U32, isize: U32, shift: U32}
 
@@ -512,40 +493,18 @@ def Rl.shift(r: Rl) -> U32:
   match r:
     case Rl{off, sym, isize, shift}: shift
 
-def reloc.claims(+typ: U32, arm: U32) -> Bool: U32.is_eq(typ, arm)
 
-def pd.reloc_kind(+typ: U32) -> U32:
-  Bool.pick(U32, reloc.claims(typ, RELOC_64()), RELOC_64(),
-    Bool.pick(U32, reloc.claims(typ, 56), 56,
-      Bool.pick(U32, reloc.claims(typ, 57), 57, 0)))
 
-def pd.reloc.off(+a: U32, kind: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(kind, RELOC_64()), a, U32.add(a, 4))
 
-def pd.reloc.isize(kind: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(kind, RELOC_64()), W64(), W32())
 
-def pd.reloc.shift(kind: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(kind, 57), 32, 0)
 
 type Rf is Data:
   Rf{rs: List<&2, Rl>, refused: Bool}
 
-def Rf.put.at(+kind: U32, a: U32, sym: U32, rf: Rf) -> Rf:
-  match rf:
-    case Rf{+rs, +refused}:
-      Bool.pick(Rf, Bool.or(refused, U32.is_zero(kind)), Rf{Nil{}, True{}},
-                Rf{List.append(&2, Rl, rs,
-                      [Rl{pd.reloc.off(a, kind), sym, pd.reloc.isize(kind),
-                          pd.reloc.shift(kind)}]), refused})
 
 type Rb is Data:
   Rb{a: U32, sym: U32, typ: U32}
 
-def Rf.go(ts: List<&2, Rb>, +rf: Rf) -> Rf:
-  match ts:
-    case Nil{}: rf
-    case Rb{a, sym, typ} <> t: Rf.go(t, Rf.put.at(pd.reloc_kind(typ), a, sym, rf))
 
 def exec.ok.prod(+pr: U32, max_threads: U32) -> Bool:
   Bool.not(Bool.or(U32.is_gt(pr, 1024), U32.is_lt(max_threads, pr)))
@@ -613,61 +572,24 @@ def cq.exec(prev: Bool, pma: Bool, qmd_addr_hi: U32, pcas2: U32, t: Tr) -> Tr:
 type PKey is Data:
   PKey{src3: U32, dev0: U32, dev1: U32}
 
-def PKey.src3(+k: PKey) -> U32:
-  match k:
-    case PKey{src3, dev0, dev1}: src3
 
-def PKey.dev0(k: PKey) -> U32:
-  match k:
-    case PKey{src3, dev0, dev1}: dev0
 
-def pc.find.go(+k: PKey, ks: List<&2, PKey>, +at: U32, got: U32) -> U32:
-  match ks:
-    case Nil{}: got
-    case +x <> t: pc.find.go(k, t, U32.add(at, 1), Bool.pick(U32, Bool.and(U32.is_eq(PKey.src3(k), PKey.src3(x)), U32.is_eq(PKey.dev0(k), PKey.dev0(x))), at, got))
 
-def pc.find.at(+k: PKey, +ks: List<&2, PKey>) -> U32:
-  pc.find.go(k, ks, 0, U32.from_nat(List.length(&2, PKey, ks)))
 
-def pc.find(k: PKey, ks: List<&2, PKey>) -> U32: pc.find.at(k, ks)
 
 type PC is Data:
   PC{cnt: U32, uid: U32, misses: U32, hits: U32, keys: List<&2, PKey>, ords: List<&2, U32>}
 
-def PC.of() -> PC: PC{0, 0, 0, 0, Nil{}, Nil{}}
 
-def PC.n(p: PC) -> U32:
-  match p:
-    case PC{cnt, uid, misses, hits, keys, ords}: cnt
 
-def PC.next(p: PC) -> U32:
-  match p:
-    case PC{cnt, uid, misses, hits, keys, ords}: uid
 
-def PC.miss(p: PC) -> U32:
-  match p:
-    case PC{cnt, uid, misses, hits, keys, ords}: misses
 
-def PC.hit(p: PC) -> U32:
-  match p:
-    case PC{cnt, uid, misses, hits, keys, ords}: hits
 
-def PC.ks(p: PC) -> List<&2, PKey>:
-  match p:
-    case PC{cnt, uid, misses, hits, keys, ords}: keys
 
-def PC.ord(p: PC) -> List<&2, U32>:
-  match p:
-    case PC{cnt, uid, misses, hits, keys, ords}: ords
 
-def PC.at(+p: PC, cnt: U32, ks: List<&2, PKey>, misses: U32, hits: U32,
-          ords: List<&2, U32>, uid: U32) -> PC:
-  PC{cnt, uid, misses, hits, ks, ords}
 
-def pc.new_id(p: PC) -> U32: PC.next(p)
 
 # `if (cached := cache.get(key)) is None: ... cache[key] = ...` -- the branch is a
-def pc.put(+k: PKey, +p: PC) -> PC: Bool.pick(PC, U32.is_lt((pc.find(k, PC.ks(p))), U32.from_nat(List.length(&2, PKey, PC.ks(p)))), PC.at(p, PC.n(p), PC.ks(p), PC.miss(p), U32.add(PC.hit(p), 1), PC.ord(p), PC.next(p)), PC.at(p, U32.add(PC.n(p), 1), List.append(&2, PKey, PC.ks(p), [k]), U32.add(PC.miss(p), 1), PC.hit(p), List.append(&2, U32, PC.ord(p), [pc.new_id(p)]), U32.add(PC.next(p), 1)))
 
 def dev.gpput_off(off: U32, entries: U32) -> U32:
   U32.add(U32.add(off, U32.mul(entries, 8)), 140)
@@ -686,7 +608,6 @@ def alloc.page_size(+size: U32, uncached: Bool, host: Bool, mock: Bool) -> U32:
 
 def dev.vid_ok(viddec: U32) -> Bool: Bool.not(U32.is_zero(viddec))
 
-def vid64(n: U32) -> U32: H.round_up_u32(n, 64)
 
 def iface.err_str_of(status: U32, name: String) -> String:
   String.concat([U32.show(status), ": ", name])
@@ -726,18 +647,10 @@ def prof.tpc_cnt.go(n: Nat, +mask: U32, got: U32) -> U32:
 
 def prof.tpc_cnt(mask: U32) -> U32: prof.tpc_cnt.go(32n, mask, 0)
 
-def query_litter.at(+ix: U32) -> Bool:
-  Bool.or(U32.is_eq(ix, 0), Bool.or(U32.is_eq(ix, 1), U32.is_eq(ix, 2)))
 
-def query_litter(ix: U32) -> Bool: query_litter.at(ix)
 
-def query_name(ix: U32) -> String: Bool.pick(String, (query_litter(ix)), "NV2080_CTRL_GR_INFO_INDEX_LITTER_", "NV2080_CTRL_GR_INFO_INDEX_")
 
-def query_ix.at(+ix: U32) -> U32:
-  Bool.pick(U32, U32.is_eq(ix, 0), 20, Bool.pick(U32, U32.is_eq(ix, 1), 23,
-    Bool.pick(U32, U32.is_eq(ix, 2), 32, Bool.pick(U32, U32.is_eq(ix, 3), 13, 12))))
 
-def query_ix(ix: U32) -> U32: query_ix.at(ix)
 
 # ===========================================================================
 
@@ -745,19 +658,9 @@ def Rf.rs(+r: Rf) -> List<&2, Rl>:
   match r:
     case Rf{rs, refused}: rs
 
-def rl_at.at(m: Maybe<&2, Rl>) -> Rl:
-  match m:
-    case None{}: Rl{0, 0, 0, 0}
-    case Some{+x}: x
 
-def rl_at(rs: List<&2, Rl>, n: Nat) -> Rl:
-  rl_at.at(List.get(&2, Rl, rs, n))
 
-def K1() -> PKey: PKey{100, 0, 0}
 def K2() -> PKey: PKey{200, 0, 0}
-def K1_OTHER_DEV() -> PKey: PKey{100, 1, 0}
 
-def pc_one(p: PC, k: PKey) -> PC: pc.put(k, p)
 
-def pc_two() -> PC: pc_one(pc_one(PC.of(), K1()), K2())
 

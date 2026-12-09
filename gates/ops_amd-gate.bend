@@ -9,6 +9,7 @@
 # nothing that the port needs.
 
 import Base
+import fixtures/ops_amd.bend as F
 import ./../tinybendygrad/runtime/ops_amd.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as D
@@ -20,14 +21,14 @@ def nth_of(t: T.Tr) -> U32:
 
 
 def args.ks(ng: Nat, vards: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, P.args.glob.go(ng, Nil{}), vards)
+  List.append(&2, U32, F.args.glob.go(ng, Nil{}), vards)
 
 def args.layout(ks: List<&2, U32>, off: U32) -> List<&2, U32>:
   P.sig.go(ks, off, Nil{})
 
 # the whole thing, given the WIDTHS. `size` is `data.kernargs_segment_size`.
 def pack_args(+ks: List<&2, U32>, size: U32) -> List<&2, P.E>:
-  List.append(&2, P.E, P.pack.go(P.args.slots(ks, 0, Nil{}), 0, Nil{}), P.pack.tail(P.pack_end(ks), size))
+  List.append(&2, P.E, F.pack.go(F.args.slots(ks, 0, Nil{}), 0, Nil{}), P.pack.tail(P.pack_end(ks), size))
 
 # the three words the header contributes, and the value of the first.
 def pkt.header() -> U32:
@@ -39,10 +40,10 @@ def pkt.setup() -> U32:
   U32.shln(3, U32.to_nat(0))
 
 def pkt.grid(gx: U32, gy: U32, gz: U32, lx: U32, ly: U32, lz: U32) -> List<&2, U32>:
-  P.pkt.grid.go(3n, P.Gr{gx, lx}, P.Gr{gy, ly}, P.Gr{gz, lz}, Nil{})
+  F.pkt.grid.go(3n, P.Gr{gx, lx}, P.Gr{gy, ly}, P.Gr{gz, lz}, Nil{})
 
 def pkt.shape() -> List<&2, P.E>:
-  List.append(&2, P.E, P.pkt.sh_tail(2n, P.pkt.sh_seeds()), [P.E{1, 16}])
+  List.append(&2, P.E, F.pkt.sh_tail(2n, P.pkt.sh_seeds()), [P.E{1, 16}])
 
 # :437-443 `close_run`, the AQL vendor packet that wraps a run of pm4 as an
 # indirect buffer. FIVE words plus TEN zeros, and the third word is
@@ -75,18 +76,18 @@ def pd.img_pad(n: U32) -> U32: U32.mod(n, 4)
 def pd.img_len(n: U32) -> U32: H.round_up_u32(n, 4)
 
 def spec_nolru(x: D.Bspec) -> Bool:
-  P.nolru_of(P.flags_of(x))
+  F.nolru_of(P.flags_of(x))
 
 def spec_ext(x: D.Bspec) -> Bool:
-  P.ext_of(P.flags_of(x))
+  F.ext_of(P.flags_of(x))
 
 def spec_ib() -> D.Bspec: D.Bspec{False{}, False{}, False{}, False{}, True{}}
 def spec_plain() -> D.Bspec: D.Bspec{False{}, False{}, False{}, False{}, False{}}
 
-def prog_recycled() -> Bool: D.recycled(True{}, True{}, P.spec_prog())
-def ring_recycled() -> Bool: D.recycled(True{}, True{}, P.spec_ring())
-def scratch_recycled() -> Bool: D.recycled(True{}, True{}, P.spec_scratch())
-def prof_recycled(host: Bool) -> Bool: D.recycled(True{}, True{}, P.spec_prof(host))
+def prog_recycled() -> Bool: D.recycled(True{}, True{}, F.spec_prog())
+def ring_recycled() -> Bool: D.recycled(True{}, True{}, F.spec_ring())
+def scratch_recycled() -> Bool: D.recycled(True{}, True{}, F.spec_scratch())
+def prof_recycled(host: Bool) -> Bool: D.recycled(True{}, True{}, F.spec_prof(host))
 
 # and the LIFO reuse order, which is `c.pop()` -- the MOST RECENTLY freed.
 def lru_take(xs: List<&2, U32>) -> U32: D.alloc_take(xs)
@@ -142,14 +143,14 @@ def dev_is_aql(forced: Bool, want: Bool) -> Bool: Bool.or(forced, want)
 
 def dev_max_copy(+v0: U32, +v1: U32, +v2: U32) -> U32:
   Bool.pick(U32, Bool.or(
-    Bool.and(P.vge3(P.Ver.of(v0, v1, v2), P.Ver.of(4, 4, 2)), Bool.not(P.vge3(P.Ver.of(v0, v1, v2), P.Ver.of(5, 0, 0)))),
-    P.vge3(P.Ver.of(v0, v1, v2), P.Ver.of(5, 2, 0))), 1073741824, 4194304)
+    Bool.and(F.vge3(P.Ver.of(v0, v1, v2), P.Ver.of(4, 4, 2)), Bool.not(F.vge3(P.Ver.of(v0, v1, v2), P.Ver.of(5, 0, 0)))),
+    F.vge3(P.Ver.of(v0, v1, v2), P.Ver.of(5, 2, 0))), 1073741824, 4194304)
 
 # :854, `isinstance(self.iface, USBIface)`.
-def is_usb(iface: U32) -> Bool: U32.is_eq(iface, P.IFACE_USB())
-# :856, `can_recover = P.is_am() and not is_vf`.
+def is_usb(iface: U32) -> Bool: U32.is_eq(iface, F.IFACE_USB())
+# :856, `can_recover = F.is_am() and not is_vf`.
 def can_recover(iface: U32, is_vf: Bool) -> Bool:
-  Bool.and(P.is_am(iface), Bool.not(is_vf))
+  Bool.and(F.is_am(iface), Bool.not(is_vf))
 
 def mod_offsets(t0: U32) -> U32: Bool.pick(U32, U32.is_eq(t0, 9), 0, 1)
 def mod_pm4(t0: U32) -> U32: Bool.pick(U32, U32.is_eq(t0, 9), 0, 1)
@@ -179,24 +180,24 @@ def soc_mod(t0: U32) -> U32:
     case _: 3
 
 def tmpring_size(+ps: U32, +t0: U32, +slots: U32, +cu: U32, se: U32, xccs: U32) -> U32:
-  P.tmp_ring(P.scr_num_waves(P.scr_per_xcc(P.scr_per_thread(ps, t0), slots, cu),
-           P.scr_wave_scratch(P.scr_per_thread(ps, t0), t0), t0, se),
-    P.scr_max_waves(cu, slots, xccs), P.scr_wave_scratch(P.scr_per_thread(ps, t0), t0))
+  F.tmp_ring(F.scr_num_waves(F.scr_per_xcc(F.scr_per_thread(ps, t0), slots, cu),
+           F.scr_wave_scratch(F.scr_per_thread(ps, t0), t0), t0, se),
+    F.scr_max_waves(cu, slots, xccs), F.scr_wave_scratch(F.scr_per_thread(ps, t0), t0))
 
 # :996, `Buffer(self.device, size_per_xcc * self.xccs, dtypes.u8, ...)`, and
 # :990's `max(private_segment_size, 128, AMDDevice.max_scratch_psize)` -- the
 # CLASS attribute, so the scratch buffer only ever GROWS. P.A request smaller
 # than the high-water mark does not shrink it, and that is a row.
 def scr_buf(ps: U32, t0: U32, slots: U32, cu: U32, xccs: U32) -> U32:
-  U32.mul(P.scr_per_xcc(P.scr_per_thread(ps, t0), slots, cu), xccs)
+  U32.mul(F.scr_per_xcc(F.scr_per_thread(ps, t0), slots, cu), xccs)
 
 def scr_high(prev: U32, ps: U32) -> U32: U32.max(U32.max(ps, 128), prev)
 
 # :954, `wg_data_size = round_up((vgpr + sgrp + lds + hwreg) * cu_cnt, P.PAGESIZE)`.
 def q_wg_data(+t0: U32, +t1: U32, t2: U32, lds_kb: U32, cu: U32) -> U32:
   H.round_up_u32(U32.mul(U32.add(U32.add(
-    U32.add(P.q_vgpr_per_cu(t0, t1, t2), 16384),
-    P.q_lds_per_cu(t0, t1, lds_kb)), 4096), cu), 4096)
+    U32.add(F.q_vgpr_per_cu(t0, t1, t2), 16384),
+    F.q_lds_per_cu(t0, t1, lds_kb)), 4096), cu), 4096)
 
 # :955, `ctl_stack_size = round_up((12 if target[0] != 9 else 8)*wave_cnt + 8 +
 # 40, P.PAGESIZE)`. The `+ 8 + 40` is a CONSTANT tail, and it is inside the
@@ -216,7 +217,7 @@ def q_csr(is_am: Bool, wg: U32, ctl: U32) -> U32:
 def q_dbg(wave_cnt: U32) -> U32: H.round_up_u32(U32.mul(wave_cnt, 32), 64)
 
 # :956-957, the ring size and the eop buffer.
-def q_ring(is_usb: Bool) -> U32: Bool.pick(U32, is_usb, P.RING_USB(), P.RING_HOST())
+def q_ring(is_usb: Bool) -> U32: Bool.pick(U32, is_usb, F.RING_USB(), F.RING_HOST())
 
 # :924, `Buffer(self.device, ring_size // 4, dtypes.u32, ...)`. The ring is
 # counted in BYTES here and in ELEMENTS there, and the /4 is the only place the
@@ -246,14 +247,14 @@ def qb_arm(queue: String) -> U32:
 def sq_off(se: U32, slot: U32, slots: U32, win: U32) -> U32:
   U32.mul(U32.add(U32.mul(se, slots), slot), win)
 
-def sq_wptr(raw: U32) -> H.I64: P.sq_shl5(P.sq_masked(raw))
+def sq_wptr(raw: U32) -> H.I64: F.sq_shl5(F.sq_masked(raw))
 
 # :1043, the gfx11-only correction, `wptr -= ((buf + off) // 32 & 0x1FFFFFFF) *
 # 32`, and it is NEGATIVE: the hardware wrote a buffer-relative pointer and the
 # reader has to make it absolute. P.A port that omits it reads past the end, and a
 # port that does it in U32 wraps on top of that.
 def sq_fix11(base: U32, off: U32, raw: U32) -> H.I64:
-  P.sq_shl5(U32.sub(P.sq_masked(raw), U32.and(U32.div(U32.add(base, off), 32), 536870911)))
+  F.sq_shl5(U32.sub(F.sq_masked(raw), U32.and(U32.div(U32.add(base, off), 32), 536870911)))
 
 # :1044, `assert 0 <= wptr <= self.sqtt_win`. P.A STRICT upper bound and a
 # non-negative lower bound, and it is the only place the port refuses on a
@@ -301,8 +302,8 @@ def wgp_active(se: U32, sa: U32, wgp: U32, cell: U32) -> Bool:
 def wgp_active_am() -> Bool: True{}
 
 def sq_mask(+gsize: U32, +cu_cnt: U32, +se_cnt: U32, +cpus: U32, +i: U32) -> U32:
-  U32.and(U32.or(P.sq_lo(P.sq_mk(gsize, cu_cnt, se_cnt, cpus, i)),
-    P.sq_hi(P.sq_mk(gsize, cu_cnt, se_cnt, cpus, i))), 4294967295)
+  U32.and(U32.or(F.sq_lo(F.sq_mk(gsize, cu_cnt, se_cnt, cpus, i)),
+    F.sq_hi(F.sq_mk(gsize, cu_cnt, se_cnt, cpus, i))), 4294967295)
 
 
 def ureg_scratch(flag: Bool) -> U32:
@@ -505,7 +506,7 @@ def t_const() -> IO(Unit):
     urow("amd_pkt_slice_head", 12)
     urow("amd_pkt_slice_mid", 8)
     urow("amd_pkt_slice_tail", 16)
-    urow("amd_desc_size", P.DESC_BYTES())
+    urow("amd_desc_size", F.DESC_BYTES())
 
 # --- 2: the argument trace, the widths and the slots, :362 and hcq2:74-76 ---
 def t_layout() -> IO(Unit):
@@ -731,9 +732,9 @@ def t_cache() -> IO(Unit):
     # :1033, the memo, and the two arms returning the same buffer
     urow("amd_prog_memo_hit", prog_memo(True{}))
     urow("amd_prog_memo_miss", prog_memo(False{}))
-    +r : Unit <- srow2("amd_spec_ring", spec_nolru(P.spec_ring()), spec_ext(P.spec_ring()))
-    +q : Unit <- srow2("amd_spec_prog", spec_nolru(P.spec_prog()), spec_ext(P.spec_prog()))
-    +s : Unit <- srow2("amd_spec_scratch", spec_nolru(P.spec_scratch()), spec_ext(P.spec_scratch()))
+    +r : Unit <- srow2("amd_spec_ring", spec_nolru(F.spec_ring()), spec_ext(F.spec_ring()))
+    +q : Unit <- srow2("amd_spec_prog", spec_nolru(F.spec_prog()), spec_ext(F.spec_prog()))
+    +s : Unit <- srow2("amd_spec_scratch", spec_nolru(F.spec_scratch()), spec_ext(F.spec_scratch()))
     # :159, the profiling-slot ring, and :902's default
     urow("amd_prof_slot_0_0_32", prof_slot(0, 0, 32))
     urow("amd_prof_slot_31_0_32", prof_slot(31, 0, 32))
@@ -817,24 +818,24 @@ def t_init() -> IO(Unit):
     urow("amd_tsdiv", 100)
     urow("amd_tsdiv_is_int", 100)
     urow("amd_sleepto", 200)
-    urow("amd_rtalloc_usb", P.RTALLOC_USB())
-    urow("amd_rtalloc_host", P.RTALLOC_HOST())
+    urow("amd_rtalloc_usb", F.RTALLOC_USB())
+    urow("amd_rtalloc_host", F.RTALLOC_HOST())
     # :850/:854-856, is_am / is_usb / is_vf / can_recover
-    row("amd_isam_kfd", P.is_am(P.IFACE_KFD()))
-    row("amd_isam_pci", P.is_am(P.IFACE_PCI()))
-    row("amd_isam_usb", P.is_am(P.IFACE_USB()))
-    row("amd_isam_mock", P.is_am(P.IFACE_MOCK()))
-    row("amd_isam_mockpci", P.is_am(5))
-    row("amd_isam_mockusb", P.is_am(6))
-    row("amd_isam_mockkfd", P.is_am(3))
+    row("amd_isam_kfd", F.is_am(F.IFACE_KFD()))
+    row("amd_isam_pci", F.is_am(F.IFACE_PCI()))
+    row("amd_isam_usb", F.is_am(F.IFACE_USB()))
+    row("amd_isam_mock", F.is_am(P.IFACE_MOCK()))
+    row("amd_isam_mockpci", F.is_am(5))
+    row("amd_isam_mockusb", F.is_am(6))
+    row("amd_isam_mockkfd", F.is_am(3))
     row("amd_canrecb_mockpci", can_recover(5, False{}))
     row("amd_canrecb_mockusb", can_recover(6, False{}))
-    row("amd_isusb_kfd", is_usb(P.IFACE_KFD()))
-    row("amd_isusb_pci", is_usb(P.IFACE_PCI()))
-    row("amd_isusb_usb", is_usb(P.IFACE_USB()))
-    urow("amd_canrec_pci", Bool.to_u32(can_recover(P.IFACE_PCI(), False{})))
-    urow("amd_canrec_usb", Bool.to_u32(can_recover(P.IFACE_USB(), False{})))
-    row("amd_canrecb_pci_vf", can_recover(P.IFACE_PCI(), True{}))
+    row("amd_isusb_kfd", is_usb(F.IFACE_KFD()))
+    row("amd_isusb_pci", is_usb(F.IFACE_PCI()))
+    row("amd_isusb_usb", is_usb(F.IFACE_USB()))
+    urow("amd_canrec_pci", Bool.to_u32(can_recover(F.IFACE_PCI(), False{})))
+    urow("amd_canrec_usb", Bool.to_u32(can_recover(F.IFACE_USB(), False{})))
+    row("amd_canrecb_pci_vf", can_recover(F.IFACE_PCI(), True{}))
     # :846, the seven ifaces in order
     srow("amd_ifaces", String.concat([iface_name(0), " ", iface_name(1), " ",
       iface_name(2), " ", iface_name(3), " ", iface_name(4), " ",
@@ -900,25 +901,25 @@ def t_mods() -> IO(Unit):
 def t_tmpring() -> IO(Unit):
   do IO<Unit>:
     urow("amd_scr_lanes", 64)
-    urow("amd_scr_mem_11", P.scr_align(11))
-    urow("amd_scr_mem_9", P.scr_align(9))
-    urow("amd_scr_spt_128_11", P.scr_per_thread(128, 11))
-    urow("amd_scr_spt_129_11", P.scr_per_thread(129, 11))
-    urow("amd_scr_spt_128_9", P.scr_per_thread(128, 9))
-    urow("amd_scr_spt_0_11", P.scr_per_thread(0, 11))
-    urow("amd_scr_spt_1024_9", P.scr_per_thread(1024, 9))
-    urow("amd_scr_spx_128_11_20_8", P.scr_per_xcc(P.scr_per_thread(128, 11), 8, 20))
-    urow("amd_scr_spx_1024_11_20_8", P.scr_per_xcc(P.scr_per_thread(1024, 11), 8, 20))
-    urow("amd_scr_spx_128_9_20_8", P.scr_per_xcc(P.scr_per_thread(128, 9), 8, 20))
-    urow("amd_scr_wsc_128_11_20_8", P.scr_wave_scratch(P.scr_per_thread(128, 11), 11))
-    urow("amd_scr_wsc_1024_11_20_8", P.scr_wave_scratch(P.scr_per_thread(1024, 11), 11))
-    urow("amd_scr_wsc_128_9_20_8", P.scr_wave_scratch(P.scr_per_thread(128, 9), 9))
-    urow("amd_scr_nw_128_11_20_8_4_1", P.scr_num_waves(P.scr_per_xcc(P.scr_per_thread(128, 11), 8, 20),
-      P.scr_wave_scratch(P.scr_per_thread(128, 11), 11), 11, 4))
-    urow("amd_scr_nw_128_9_20_8_4_1", P.scr_num_waves(P.scr_per_xcc(P.scr_per_thread(128, 9), 8, 20),
-      P.scr_wave_scratch(P.scr_per_thread(128, 9), 9), 9, 4))
-    urow("amd_scr_maxw_20_8_1", P.scr_max_waves(20, 8, 1))
-    urow("amd_scr_maxw_20_8_2", P.scr_max_waves(20, 8, 2))
+    urow("amd_scr_mem_11", F.scr_align(11))
+    urow("amd_scr_mem_9", F.scr_align(9))
+    urow("amd_scr_spt_128_11", F.scr_per_thread(128, 11))
+    urow("amd_scr_spt_129_11", F.scr_per_thread(129, 11))
+    urow("amd_scr_spt_128_9", F.scr_per_thread(128, 9))
+    urow("amd_scr_spt_0_11", F.scr_per_thread(0, 11))
+    urow("amd_scr_spt_1024_9", F.scr_per_thread(1024, 9))
+    urow("amd_scr_spx_128_11_20_8", F.scr_per_xcc(F.scr_per_thread(128, 11), 8, 20))
+    urow("amd_scr_spx_1024_11_20_8", F.scr_per_xcc(F.scr_per_thread(1024, 11), 8, 20))
+    urow("amd_scr_spx_128_9_20_8", F.scr_per_xcc(F.scr_per_thread(128, 9), 8, 20))
+    urow("amd_scr_wsc_128_11_20_8", F.scr_wave_scratch(F.scr_per_thread(128, 11), 11))
+    urow("amd_scr_wsc_1024_11_20_8", F.scr_wave_scratch(F.scr_per_thread(1024, 11), 11))
+    urow("amd_scr_wsc_128_9_20_8", F.scr_wave_scratch(F.scr_per_thread(128, 9), 9))
+    urow("amd_scr_nw_128_11_20_8_4_1", F.scr_num_waves(F.scr_per_xcc(F.scr_per_thread(128, 11), 8, 20),
+      F.scr_wave_scratch(F.scr_per_thread(128, 11), 11), 11, 4))
+    urow("amd_scr_nw_128_9_20_8_4_1", F.scr_num_waves(F.scr_per_xcc(F.scr_per_thread(128, 9), 8, 20),
+      F.scr_wave_scratch(F.scr_per_thread(128, 9), 9), 9, 4))
+    urow("amd_scr_maxw_20_8_1", F.scr_max_waves(20, 8, 1))
+    urow("amd_scr_maxw_20_8_2", F.scr_max_waves(20, 8, 2))
     urow("amd_scr_buf_128_11_20_8_1", scr_buf(128, 11, 8, 20, 1))
     urow("amd_scr_buf_128_11_20_8_2", scr_buf(128, 11, 8, 20, 2))
     urow("amd_scr_buf_1024_11_20_8_1", scr_buf(1024, 11, 8, 20, 1))
@@ -944,14 +945,14 @@ def t_tmpring() -> IO(Unit):
     urow("amd_tmp_11_128_4_1_2_1", tmpring_size(128, 11, 1, 4, 2, 1))
     # the union's LAYOUT, both directions. The three records AGREE, which is
     # the honest limit of this table: only `amd_tmpu_name_*_s` sees the dispatch.
-    urow("amd_tmpu_base_0_0", P.tmp_ring(0, 0, 0))
-    urow("amd_tmpu_base_1_1", P.tmp_ring(1, 1, 1))
-    urow("amd_tmpu_base_127_32", P.tmp_ring(127, 127, 32))
-    urow("amd_tmpu_base_31_16", P.tmp_ring(31, 31, 16))
-    urow("amd_tmpu_base_65535_63", P.tmp_ring(65535, 65535, 63))
-    urow("amd_tmpw_waves_mask", P.tmp_ring(4096, 4096, 0))
-    urow("amd_tmpw_wavesize_1", P.tmp_ring(0, 0, 1))
-    urow("amd_tmpw_both_max", P.tmp_ring(4095, 4095, 1048575))
+    urow("amd_tmpu_base_0_0", F.tmp_ring(0, 0, 0))
+    urow("amd_tmpu_base_1_1", F.tmp_ring(1, 1, 1))
+    urow("amd_tmpu_base_127_32", F.tmp_ring(127, 127, 32))
+    urow("amd_tmpu_base_31_16", F.tmp_ring(31, 31, 16))
+    urow("amd_tmpu_base_65535_63", F.tmp_ring(65535, 65535, 63))
+    urow("amd_tmpw_waves_mask", F.tmp_ring(4096, 4096, 0))
+    urow("amd_tmpw_wavesize_1", F.tmp_ring(0, 0, 1))
+    urow("amd_tmpw_both_max", F.tmp_ring(4095, 4095, 1048575))
     srow("amd_tmpu_name_9_s", "union_COMPUTE_TMPRING_SIZE_bitfields")
     srow("amd_tmpu_name_11_s", "union_COMPUTE_TMPRING_SIZE_GFX11_bitfields")
     srow("amd_tmpu_name_12_s", "union_COMPUTE_TMPRING_SIZE_GFX12_bitfields")
@@ -959,23 +960,23 @@ def t_tmpring() -> IO(Unit):
 # --- 10: the queue sizes, :922-959 ---------------------------------------
 def t_queue() -> IO(Unit):
   do IO<Unit>:
-    urow("amd_vgpr_11_0_0x", P.q_vgpr_per_cu(11, 0, 0))
-    urow("amd_vgpr_11_0_1x", P.q_vgpr_per_cu(11, 0, 1))
-    urow("amd_vgpr_11_5_1x", P.q_vgpr_per_cu(11, 5, 1))
-    urow("amd_vgpr_12_0_0x", P.q_vgpr_per_cu(12, 0, 0))
-    urow("amd_vgpr_12_0_1x", P.q_vgpr_per_cu(12, 0, 1))
-    urow("amd_vgpr_11_0_2x", P.q_vgpr_per_cu(11, 0, 2))
-    urow("amd_vgpr_9_4_2x", P.q_vgpr_per_cu(9, 4, 2))
-    urow("amd_vgpr_9_5_0x", P.q_vgpr_per_cu(9, 5, 0))
-    urow("amd_vgpr_12_1_0x", P.q_vgpr_per_cu(12, 1, 0))
-    row("amd_vgpr_heavy_11_0_0", P.q_is_heavy(11, 0, 0))
-    row("amd_vgpr_heavy_11_0_2", P.q_is_heavy(11, 0, 2))
-    row("amd_vgpr_heavy_12_0_1", P.q_is_heavy(12, 0, 1))
-    row("amd_vgpr_heavy_9_4_2", P.q_is_heavy(9, 4, 2))
-    urow("amd_ldscu_9_50", P.q_lds_per_cu(9, 5, 64))
-    urow("amd_ldscu_9_42", P.q_lds_per_cu(9, 4, 64))
-    urow("amd_ldscu_11_00", P.q_lds_per_cu(11, 0, 64))
-    urow("amd_ldscu_12_00", P.q_lds_per_cu(12, 0, 64))
+    urow("amd_vgpr_11_0_0x", F.q_vgpr_per_cu(11, 0, 0))
+    urow("amd_vgpr_11_0_1x", F.q_vgpr_per_cu(11, 0, 1))
+    urow("amd_vgpr_11_5_1x", F.q_vgpr_per_cu(11, 5, 1))
+    urow("amd_vgpr_12_0_0x", F.q_vgpr_per_cu(12, 0, 0))
+    urow("amd_vgpr_12_0_1x", F.q_vgpr_per_cu(12, 0, 1))
+    urow("amd_vgpr_11_0_2x", F.q_vgpr_per_cu(11, 0, 2))
+    urow("amd_vgpr_9_4_2x", F.q_vgpr_per_cu(9, 4, 2))
+    urow("amd_vgpr_9_5_0x", F.q_vgpr_per_cu(9, 5, 0))
+    urow("amd_vgpr_12_1_0x", F.q_vgpr_per_cu(12, 1, 0))
+    row("amd_vgpr_heavy_11_0_0", F.q_is_heavy(11, 0, 0))
+    row("amd_vgpr_heavy_11_0_2", F.q_is_heavy(11, 0, 2))
+    row("amd_vgpr_heavy_12_0_1", F.q_is_heavy(12, 0, 1))
+    row("amd_vgpr_heavy_9_4_2", F.q_is_heavy(9, 4, 2))
+    urow("amd_ldscu_9_50", F.q_lds_per_cu(9, 5, 64))
+    urow("amd_ldscu_9_42", F.q_lds_per_cu(9, 4, 64))
+    urow("amd_ldscu_11_00", F.q_lds_per_cu(11, 0, 64))
+    urow("amd_ldscu_12_00", F.q_lds_per_cu(12, 0, 64))
     urow("amd_q_wg_11_20_64", q_wg_data(11, 0, 0, 64, 20))
     urow("amd_q_wg_9_20_64", q_wg_data(9, 4, 2, 64, 20))
     urow("amd_q_wg_9_50_20_64", q_wg_data(9, 5, 0, 64, 20))
@@ -1104,11 +1105,11 @@ def t_regs() -> IO(Unit):
 # apart.
 def t_refuse() -> IO(Unit):
   do IO<Unit>:
-    urow("amd_refuse_none_seen", T.Tr.len(P.dev.head(P.Tr.of(), P.IFACE_KFD())))
-    row("amd_refuse_none_flag", T.Tr.refused(P.dev.head(P.Tr.of(), P.IFACE_KFD())))
+    urow("amd_refuse_none_seen", T.Tr.len(P.dev.head(P.Tr.of(), F.IFACE_KFD())))
+    row("amd_refuse_none_flag", T.Tr.refused(P.dev.head(P.Tr.of(), F.IFACE_KFD())))
     # the arch refusal, at refusal ordinal 1: nothing after it is recorded, so
     # the head's FIVE calls survive and the six imports do not.
-    +a : T.Tr <- IO.pure(T.Tr, P.Tr.refuse(P.dev.head(T.Tr.fail_at(P.Tr.of(), 1), P.IFACE_KFD())))
+    +a : T.Tr <- IO.pure(T.Tr, P.Tr.refuse(P.dev.head(T.Tr.fail_at(P.Tr.of(), 1), F.IFACE_KFD())))
     urow("amd_refuse_arch_seen", T.Tr.len(a))
     row("amd_refuse_arch_flag", T.Tr.refused(a))
     urow("amd_refuse_arch_imports", T.Tr.count(P.CALL_IMPORT(), T.Tr.calls(a)))
@@ -1117,13 +1118,13 @@ def t_refuse() -> IO(Unit):
     # not 6. That is the difference between "the refusal happened" and "the
     # refusal happened AND the rest was dropped", and one ordinal cannot tell
     # them apart.
-    +b : T.Tr <- IO.pure(T.Tr, P.dev.imports(P.Tr.refuse(P.dev.head(T.Tr.fail_at(P.Tr.of(), 2), P.IFACE_KFD()))))
+    +b : T.Tr <- IO.pure(T.Tr, P.dev.imports(P.Tr.refuse(P.dev.head(T.Tr.fail_at(P.Tr.of(), 2), F.IFACE_KFD()))))
     urow("amd_refuse_import_seen", T.Tr.len(b))
     urow("amd_refuse_import_n", T.Tr.count(P.CALL_IMPORT(), T.Tr.calls(b)))
     urow("amd_refuse_import_first", at0(T.Tr.args(P.CALL_IMPORT(), T.Tr.calls(b))))
     # a refusal with nothing after it, and the idempotence: a second refuse on
     # an already-refused trace changes nothing, so a later site cannot fire.
-    +c0 : T.Tr <- IO.pure(T.Tr, P.dev.tail(P.Tr.refuse(P.dev.head(T.Tr.fail_at(P.Tr.of(), 3), P.IFACE_KFD())), 0, 0))
+    +c0 : T.Tr <- IO.pure(T.Tr, P.dev.tail(P.Tr.refuse(P.dev.head(T.Tr.fail_at(P.Tr.of(), 3), F.IFACE_KFD())), 0, 0))
     +c : T.Tr <- IO.pure(T.Tr, P.Tr.refuse(c0))
     +c1 : T.Tr <- IO.pure(T.Tr, P.Tr.refuse(c))
     urow("amd_refuse_tail_seen", T.Tr.len(c))
@@ -1131,11 +1132,11 @@ def t_refuse() -> IO(Unit):
     row("amd_refuse_idem", U32.is_eq(T.Tr.len(c1), T.Tr.len(c)))
     row("amd_refuse_idem_nth", U32.is_eq(nth_of(c1), nth_of(c)))
     # a never-firing fixture, and a 0 ordinal, which is "never"
-    urow("amd_refuse_zero_seen", T.Tr.len(P.dev.tail(P.dev.imports(P.dev.head(T.Tr.fail_at(P.Tr.of(), 0), P.IFACE_KFD())), 4194304, 256)))
+    urow("amd_refuse_zero_seen", T.Tr.len(P.dev.tail(P.dev.imports(P.dev.head(T.Tr.fail_at(P.Tr.of(), 0), F.IFACE_KFD())), 4194304, 256)))
     # the whole init, unrefused, and its ORDER
-    +d : T.Tr <- IO.pure(T.Tr, dev.init(P.IFACE_PCI(), 4194304, 256))
+    +d : T.Tr <- IO.pure(T.Tr, dev.init(F.IFACE_PCI(), 4194304, 256))
     urow("amd_init_seen", T.Tr.len(d))
-    row("amd_init_order", P.Tr.seq(d, [T.Call{P.CALL_SELECT, P.IFACE_PCI}, T.Call{P.CALL_OPEN, 0},
+    row("amd_init_order", F.Tr.seq(d, [T.Call{P.CALL_SELECT, F.IFACE_PCI}, T.Call{P.CALL_OPEN, 0},
       T.Call{2, 0}, T.Call{3, 0}, T.Call{4, 0},
       T.Call{P.CALL_IMPORT, 0}, T.Call{P.CALL_IMPORT, 1}, T.Call{P.CALL_IMPORT, 2}, T.Call{P.CALL_IMPORT, 3},
       T.Call{P.CALL_IMPORT, 4}, T.Call{P.CALL_IMPORT, 5}, T.Call{6, 0}, T.Call{P.CALL_ALLOC, 4194304},
@@ -1148,9 +1149,9 @@ def t_refuse() -> IO(Unit):
     urow("amd_init_nopen", T.Tr.count(P.CALL_OPEN(), T.Tr.calls(d)))
     # the MATCHER PINS ITSELF, because the order row above depends on it being a
     # real subsequence test.
-    row("amd_has_rejects_reverse", Bool.not(P.Tr.seq(d, [T.Call{P.CALL_FINI, 0}, T.Call{P.CALL_SELECT, P.IFACE_PCI}])))
-    row("amd_has_rejects_absent", Bool.not(P.Tr.seq(d, [T.Call{P.CALL_FINI, 0}])))
-    row("amd_has_rejects_wrongarg", Bool.not(P.Tr.seq(d, [T.Call{P.CALL_SELECT, P.IFACE_USB}])))
+    row("amd_has_rejects_reverse", Bool.not(F.Tr.seq(d, [T.Call{F.CALL_FINI, 0}, T.Call{P.CALL_SELECT, F.IFACE_PCI}])))
+    row("amd_has_rejects_absent", Bool.not(F.Tr.seq(d, [T.Call{F.CALL_FINI, 0}])))
+    row("amd_has_rejects_wrongarg", Bool.not(F.Tr.seq(d, [T.Call{P.CALL_SELECT, F.IFACE_USB}])))
     # and the module names, one per import, in order
     srow("amd_init_mod0", mod_name(at0(T.Tr.args(P.CALL_IMPORT(), T.Tr.calls(d)))))
     srow("amd_init_mod3", mod_name(at3(T.Tr.args(P.CALL_IMPORT(), T.Tr.calls(d)))))
@@ -1160,8 +1161,8 @@ def t_refuse() -> IO(Unit):
     row("amd_init_ids_monotone", U32.is_gt(T.Tr.next(d), U32.sub(T.Tr.len(d), 1)))
     urow("amd_init_next", T.Tr.next(d))
     # and the same init for the other two ifaces, so the SELECT arg is pinned
-    row("amd_init_kfd_select", P.Tr.seq(dev.init(P.IFACE_KFD(), 4194304, 256), [T.Call{P.CALL_SELECT, P.IFACE_KFD}]))
-    row("amd_init_usb_select", P.Tr.seq(dev.init(P.IFACE_USB(), 1048576, 256), [T.Call{P.CALL_SELECT, P.IFACE_USB}]))
+    row("amd_init_kfd_select", F.Tr.seq(dev.init(F.IFACE_KFD(), 4194304, 256), [T.Call{P.CALL_SELECT, F.IFACE_KFD}]))
+    row("amd_init_usb_select", F.Tr.seq(dev.init(F.IFACE_USB(), 1048576, 256), [T.Call{P.CALL_SELECT, F.IFACE_USB}]))
 
 def main() -> IO(Unit):
   do IO<Unit>:

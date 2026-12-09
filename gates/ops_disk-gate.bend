@@ -9,6 +9,7 @@
 # nothing that the port needs.
 
 import Base
+import fixtures/ops_disk.bend as F
 import ./../tinybendygrad/runtime/ops_disk.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as DV
@@ -21,7 +22,7 @@ def map_populate(osx: Bool) -> U32: Bool.pick(U32, osx, 0, 32768)
 # isolation and use a WHOLE-trace comparison. This is `ops_webgpu.bend`'s
 # `T.Tr.reset` and it is the ONLY way a `seq_eq` row can be written at all: every
 # fixture in this file carries the four io_uring calls from `dev_init` in front of
-# the step under test, so `P.seq_eq(P.Dev.tr(x), [...])` would be False for every
+# the step under test, so `F.seq_eq(P.Dev.tr(x), [...])` would be False for every
 # correct step. `dk_close_exactly_two` and `dk_copyin_at_zero` are the rows that
 # need it and they say so where they are used.
 def dev_reset(d: P.Dev) -> P.Dev:
@@ -33,7 +34,7 @@ def dev_reset(d: P.Dev) -> P.Dev:
 # "shm:" with nothing after it names "/" and not "". That is shm_open's convention
 # (a POSIX name must start with a slash) and it is why `dk_shm_empty` is "/".
 def dsk_shm_name(fn: String) -> String:
-  String.concat(["/", P.dsk_lstrip(String.drop(fn, String.length("shm:")))])
+  String.concat(["/", F.dsk_lstrip(String.drop(fn, String.length("shm:")))])
 
 # `Compiled.__init__` (device.py:397) reads the SECOND colon field, so a
 # `disk:2:/tmp/x` names device 2. Nothing in `ops_disk.py` reads it and neither
@@ -51,7 +52,7 @@ def dev_init(name: String) -> P.Dev: P.dev_init.at(True{}, True{}, name)
 
 def dev_reopen_msg(+size: U32, +d: P.Dev) -> String:
   String.concat(["can't reopen Disk tensor with larger size, opened with ",
-                 Bool.pick(String, P.Dev.has_size(d), U32.show(P.Dev.size(d)), "None"),
+                 Bool.pick(String, F.Dev.has_size(d), U32.show(F.Dev.size(d)), "None"),
                  ", tried to open with ", U32.show(size)])
 
 # :76 -- `def __repr__(self): return f"<DiskBuffer size={self.size}
@@ -71,14 +72,14 @@ def db_not_open_msg(b: P.Db) -> String:
 # `mv_address(opaque._buf())` is WALL 1, so `P.Rc.addr` is a 0, and `_buf()`'s assert
 # fires here for the first time in a device's life.
 def alloc_of(+size: U32, d: P.Dev) -> P.Rc:
-  +e: P.Dev = P.dev_might_open(size, d)
+  +e: P.Dev = F.dev_might_open(size, d)
   +b: P.Db = P.Db.of(e, size, 0)
   P.Rc{b, 0, P.DbB.dev(P.db_buf(b, e))}
 
 # :88 -- `_free(self, storage, options): self.dev._might_close()`. The STORAGE is
 # not read, which is fact A in the header and the reason this def takes a `P.Dev`
 # and nothing else.
-def alloc_free(d: P.Dev) -> P.Dev: P.dev_might_close(d)
+def alloc_free(d: P.Dev) -> P.Dev: F.dev_might_close(d)
 
 # :89 -- `_as_buffer(self, src): return src._buf()`. The bare `_buf`, so it is the
 # SAME assert and the SAME refusal as `_copyin`'s.
@@ -87,7 +88,7 @@ def alloc_as_buffer(b: P.Db, d: P.Dev) -> P.DbB: P.db_buf(b, d)
 def alloc_copyin(b: P.Db, d: P.Dev) -> P.Dev: P.alloc_copyin.put(P.db_buf(b, d))
 
 def alloc_copyout(chunks: List<&2, U32>, b: P.Db, +d: P.Dev) -> P.Roff:
-  P.alloc_copyout.at(Bool.and(P.Dev.osx(d), P.Dev.has_fd(d)), chunks, b, d)
+  P.alloc_copyout.at(Bool.and(F.Dev.osx(d), F.Dev.has_fd(d)), chunks, b, d)
 
 # :144 -- `_offset(self, buf, size, offset): return DiskBuffer(buf.device, size,
 # offset)`. A NEW buffer on the SAME device: `size` and `offset` are the caller's,
@@ -101,7 +102,7 @@ def alloc_offset(size: U32, off: U32, b: P.Db) -> P.Db: P.Db.of(P.Db.d(b), size,
 # only place the two flags are ANDed.
 def shard.pick(ioring: Bool, use_ioring: Bool, seg_len: U32, size: U32, off: U32,
                devsize: U32, +osx: Bool, +d: P.Dev) -> P.ShOut:
-  P.shard.at(Bool.and(ioring, use_ioring), seg_len, size, off, devsize, osx, d)
+  F.shard.at(Bool.and(ioring, use_ioring), seg_len, size, off, devsize, osx, d)
 
 
 # --- THE GATE ROWS ------------------------------------------------------
@@ -202,18 +203,18 @@ def fx_noioring() -> P.Dev: P.dev_ioring_setup(False{}, True{}, P.Dev.of(DISK())
 def fx_ioring_fail() -> P.Dev: P.dev_ioring_setup(True{}, False{}, P.Dev.of(DISK()))
 
 # the opened file device at `size`, the opened shm device at `size`.
-def fx_open(size: U32) -> P.Dev: P.dev_might_open(size, fx_plain())
-def fx_shm_open(size: U32) -> P.Dev: P.dev_might_open(size, fx_shm())
+def fx_open(size: U32) -> P.Dev: F.dev_might_open(size, fx_plain())
+def fx_shm_open(size: U32) -> P.Dev: F.dev_might_open(size, fx_shm())
 
 # THE shm device ON macOS. THE second fixture :92 NEEDS and did not have. :92 is
 # `if OSX and self.dev.fd is not None`, and the drop-the-`has_fd` conjunct mutation
 # moved NOTHING while `fx_shm_open` was the only shm fixture -- because that fixture
-# is a LINUX device, so `P.Dev.osx` is False and the first conjunct already decides the
+# is a LINUX device, so `F.Dev.osx` is False and the first conjunct already decides the
 # arm. The mutation was invisible because the fixture could not reach the conjunct,
 # not because the conjunct is redundant. THIS FIXTURE REACHES IT, and
 # `dk_copyout_shm_osx_*` below is the pair that kills the mutation.
 def fx_shm_osx() -> P.Dev: P.dev_cfg(True{}, False{}, 0, False{}, False{}, 0, fx_shm())
-def fx_shm_osx_open(size: U32) -> P.Dev: P.dev_might_open(size, fx_shm_osx())
+def fx_shm_osx_open(size: U32) -> P.Dev: F.dev_might_open(size, fx_shm_osx())
 
 # THE FIVE SHARD FIXTURES, and every expected value below is derived from these
 # numbers rather than written down:
@@ -241,7 +242,7 @@ def fx_shm_osx_open(size: U32) -> P.Dev: P.dev_might_open(size, fx_shm_osx())
 #      `3000 + 1500 > 4096` are exactly those two constraints, and E is the only
 #      fixture satisfying both.
 def shard_sh(+size: U32, +off: U32, seg: U32, devsize: U32, +osx: Bool) -> P.Sh:
-  P.Sh{size, seg, P.shard_total(size, off, osx), P.shard_fd_off(off, osx), devsize}
+  P.Sh{size, seg, F.shard_total(size, off, osx), F.shard_fd_off(off, osx), devsize}
 
 def SH_A(osx: Bool) -> P.Sh: shard_sh(10000, 0, 4096, 40960, osx)
 def SH_B(osx: Bool) -> P.Sh: shard_sh(5000, 100, 2048, 65536, osx)
@@ -249,11 +250,11 @@ def SH_C(osx: Bool) -> P.Sh: shard_sh(5000, 5000, 2048, 65536, osx)
 def SH_D(osx: Bool) -> P.Sh: shard_sh(5000, 100, 2048, 4096, osx)
 def SH_E(osx: Bool) -> P.Sh: shard_sh(3000, 1500, 2048, 65536, osx)
 
-def dk_run_a(d: P.Dev, osx: Bool) -> P.ShOut: P.shard_at(4096, 10000, 0, 40960, osx, d)
-def dk_run_b(d: P.Dev, osx: Bool) -> P.ShOut: P.shard_at(2048, 5000, 100, 65536, osx, d)
-def dk_run_c(d: P.Dev, osx: Bool) -> P.ShOut: P.shard_at(2048, 5000, 5000, 65536, osx, d)
-def dk_run_d(d: P.Dev, osx: Bool) -> P.ShOut: P.shard_at(2048, 5000, 100, 4096, osx, d)
-def dk_run_e(d: P.Dev, osx: Bool) -> P.ShOut: P.shard_at(2048, 3000, 1500, 65536, osx, d)
+def dk_run_a(d: P.Dev, osx: Bool) -> P.ShOut: F.shard_at(4096, 10000, 0, 40960, osx, d)
+def dk_run_b(d: P.Dev, osx: Bool) -> P.ShOut: F.shard_at(2048, 5000, 100, 65536, osx, d)
+def dk_run_c(d: P.Dev, osx: Bool) -> P.ShOut: F.shard_at(2048, 5000, 5000, 65536, osx, d)
+def dk_run_d(d: P.Dev, osx: Bool) -> P.ShOut: F.shard_at(2048, 5000, 100, 4096, osx, d)
+def dk_run_e(d: P.Dev, osx: Bool) -> P.ShOut: F.shard_at(2048, 3000, 1500, 65536, osx, d)
 
 # ===========================================================================
 # THE GATE. Every expectation comes from `ops_disk.py`'s own text, from a module it
@@ -264,13 +265,13 @@ def dk_run_e(d: P.Dev, osx: Bool) -> P.ShOut: P.shard_at(2048, 3000, 1500, 65536
 # --- 1: the naming table, :26 and :28, both directions ----------------------
 def t_path() -> IO(Unit):
   do IO<Unit>:
-    srow("dk_file_plain", P.dsk_filename(DISK()))
-    srow("dk_file_bare", P.dsk_filename("disk:"))
-    srow("dk_file_rel", P.dsk_filename("disk:relative.bin"))
-    srow("dk_file_dev", P.dsk_filename(DISK_DEV()))
-    srow("dk_file_shm", P.dsk_filename(DISK_SHM()))
-    srow("dk_shm_plain", dsk_shm_name(P.dsk_filename(DISK_SHM())))
-    srow("dk_shm_empty", dsk_shm_name(P.dsk_filename("disk:shm:")))
+    srow("dk_file_plain", F.dsk_filename(DISK()))
+    srow("dk_file_bare", F.dsk_filename("disk:"))
+    srow("dk_file_rel", F.dsk_filename("disk:relative.bin"))
+    srow("dk_file_dev", F.dsk_filename(DISK_DEV()))
+    srow("dk_file_shm", F.dsk_filename(DISK_SHM()))
+    srow("dk_shm_plain", dsk_shm_name(F.dsk_filename(DISK_SHM())))
+    srow("dk_shm_empty", dsk_shm_name(F.dsk_filename("disk:shm:")))
     # THE finding, AND why these are boolean rows and not five strings.
     # `filename[4:].lstrip("/")` makes the NUMBER OF LEADING SLASHES IRRELEVANT, so
     # `disk:shm:dk`, `disk:shm:/dk` and `disk:shm://dk` all name "/dk", and
@@ -278,19 +279,19 @@ def t_path() -> IO(Unit):
     # CONSTANT COLUMNS and no mutation could move either; five BOOLEAN rows are five
     # independent claims about `lstrip` and `String.drop`, and a strip that stopped
     # at the first slash dies here.
-    row("dk_shm_slashes_eq_plain", String.eq(dsk_shm_name(P.dsk_filename("disk:shm://dk")),
+    row("dk_shm_slashes_eq_plain", String.eq(dsk_shm_name(F.dsk_filename("disk:shm://dk")),
                                              "/dk"))
-    row("dk_shm_abs_eq_plain", String.eq(dsk_shm_name(P.dsk_filename("disk:shm:/dk")),
+    row("dk_shm_abs_eq_plain", String.eq(dsk_shm_name(F.dsk_filename("disk:shm:/dk")),
                                          "/dk"))
-    row("dk_shm_allslash_eq_empty", String.eq(dsk_shm_name(P.dsk_filename("disk:shm://///")),
+    row("dk_shm_allslash_eq_empty", String.eq(dsk_shm_name(F.dsk_filename("disk:shm://///")),
                                               "/"))
-    row("dk_shm_trailing_kept", String.eq(dsk_shm_name(P.dsk_filename("disk:shm:a/b")),
+    row("dk_shm_trailing_kept", String.eq(dsk_shm_name(F.dsk_filename("disk:shm:a/b")),
                                           "/a/b"))
     # the REVERSE direction: which of these paths is a shm path at all.
-    row("dk_is_shm_plain", P.dev_is_shm(DISK(), False{}))
-    row("dk_is_shm_shm", P.dev_is_shm(DISK_SHM(), False{}))
-    row("dk_is_shm_win", P.dev_is_shm(DISK_SHM(), True{}))
-    row("dk_is_shm_prefix_only", P.dev_is_shm("disk:", False{}))
+    row("dk_is_shm_plain", F.dev_is_shm(DISK(), False{}))
+    row("dk_is_shm_shm", F.dev_is_shm(DISK_SHM(), False{}))
+    row("dk_is_shm_win", F.dev_is_shm(DISK_SHM(), True{}))
+    row("dk_is_shm_prefix_only", F.dev_is_shm("disk:", False{}))
     urow("dk_device_id", dsk_device_id("disk:2:/tmp/x"))
 
 # --- 2: the flags, :33, :34, :39, :81 and :103, and the io_uring constants ---
@@ -304,32 +305,32 @@ def t_flags() -> IO(Unit):
     urow("dk_locked_osx", map_locked(True{}))
     urow("dk_populate_linux", map_populate(False{}))
     urow("dk_populate_osx", map_populate(True{}))
-    urow("dk_mem_flags_linux", P.mem_flags(False{}))
-    urow("dk_mem_flags_osx", P.mem_flags(True{}))
+    urow("dk_mem_flags_linux", F.mem_flags(False{}))
+    urow("dk_mem_flags_osx", F.mem_flags(True{}))
     urow("dk_direct_yes", P.open_direct(False{}, True{}))
     urow("dk_direct_no", P.open_direct(False{}, False{}))
     urow("dk_direct_yes_mac", P.open_direct(True{}, True{}))
     urow("dk_direct_no_mac", P.open_direct(True{}, False{}))
-    urow("dk_open_plain", P.open_flags(False{}, 0))
-    urow("dk_open_odirect", P.open_flags(False{}, P.open_direct(False{}, True{})))
-    urow("dk_open_plain_mac", P.open_flags(True{}, 0))
-    urow("dk_open_odirect_mac", P.open_flags(True{}, P.open_direct(True{}, True{})))
-    row("dk_open_has_rdwr", U32.is_eq(U32.and(P.open_flags(False{}, 0), P.O_RDWR()),
+    urow("dk_open_plain", F.open_flags(False{}, 0))
+    urow("dk_open_odirect", F.open_flags(False{}, P.open_direct(False{}, True{})))
+    urow("dk_open_plain_mac", F.open_flags(True{}, 0))
+    urow("dk_open_odirect_mac", F.open_flags(True{}, P.open_direct(True{}, True{})))
+    row("dk_open_has_rdwr", U32.is_eq(U32.and(F.open_flags(False{}, 0), P.O_RDWR()),
                                       P.O_RDWR()))
-    row("dk_open_has_creat", U32.is_eq(U32.and(P.open_flags(False{}, 0), 64),
+    row("dk_open_has_creat", U32.is_eq(U32.and(F.open_flags(False{}, 0), 64),
                                        64))
-    row("dk_open_has_creat_mac", U32.is_eq(U32.and(P.open_flags(True{}, 0), 512),
+    row("dk_open_has_creat_mac", U32.is_eq(U32.and(F.open_flags(True{}, 0), 512),
                                            512))
     row("dk_open_odirect_extra",
-        U32.is_gt(P.open_flags(False{}, P.open_direct(False{}, True{})),
-                  P.open_flags(False{}, 0)))
+        U32.is_gt(F.open_flags(False{}, P.open_direct(False{}, True{})),
+                  F.open_flags(False{}, 0)))
     row("dk_open_odirect_mac_same",
-        U32.is_eq(P.open_flags(True{}, P.open_direct(True{}, True{})), P.open_flags(True{}, 0)))
-    urow("dk_pagesize", P.pagesize(False{}))
-    urow("dk_pagesize_mac", P.pagesize(True{}))
+        U32.is_eq(F.open_flags(True{}, P.open_direct(True{}, True{})), F.open_flags(True{}, 0)))
+    urow("dk_pagesize", F.pagesize(False{}))
+    urow("dk_pagesize_mac", F.pagesize(True{}))
     urow("dk_shm_mode", 384)
-    urow("dk_madv_hugepage", P.madv_hp(False{}))
-    urow("dk_madv_hugepage_mac", P.madv_hp(True{}))
+    urow("dk_madv_hugepage", F.madv_hp(False{}))
+    urow("dk_madv_hugepage_mac", F.madv_hp(True{}))
     urow("dk_ioring_nr_setup", 425)
     urow("dk_ioring_nr_enter", 426)
     urow("dk_ioring_entries", 4096)
@@ -353,21 +354,21 @@ def t_open() -> IO(Unit):
     +pt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(p))
     +s : P.Dev <- IO.pure(P.Dev, fx_shm_open(10000))
     +st : T.Tr <- IO.pure(T.Tr, P.Dev.tr(s))
-    +p0 : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, dev_reset(fx_plain())))
+    +p0 : P.Dev <- IO.pure(P.Dev, F.dev_might_open(10000, dev_reset(fx_plain())))
     +p0t : T.Tr <- IO.pure(T.Tr, P.Dev.tr(p0))
-    +s0 : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, dev_reset(fx_shm())))
+    +s0 : P.Dev <- IO.pure(P.Dev, F.dev_might_open(10000, dev_reset(fx_shm())))
     +s0t : T.Tr <- IO.pure(T.Tr, P.Dev.tr(s0))
     # THE MATCHER PINS ITSELF FIRST. Seven rows below are order claims and none of
     # them means anything if `T.Tr.has` answers True to everything.
     row("dk_has_rejects_reverse", Bool.not(seq(pt, [T.Call{P.K_MMAP(), 10000},
       T.Call{8, 10000}])))
     row("dk_has_rejects_absent", Bool.not(seq(pt, [T.Call{P.K_COPYOUT(), 999}])))
-    row("dk_open_file_order", P.seq_eq(p0t,
-      [T.Call{5, 16450}, T.Call{P.K_OPEN(), 66}, T.Call{7, 0},
+    row("dk_open_file_order", F.seq_eq(p0t,
+      [T.Call{5, 16450}, T.Call{F.K_OPEN(), 66}, T.Call{7, 0},
        T.Call{8, 10000}, T.Call{P.K_MMAP(), 10000}, T.Call{9, 14}]))
     # :38-39 RUNS ON BOTH BRANCHES -- `self.mem` is set at :30 as well as :36 --
     # so the shm branch is FOUR calls and not three.
-    row("dk_open_shm_order", P.seq_eq(s0t, [T.Call{2, 384},
+    row("dk_open_shm_order", F.seq_eq(s0t, [T.Call{2, 384},
       T.Call{3, 40961}, T.Call{4, 0}, T.Call{9, 14}]))
     # THE WHOLE TRACE IN ONE STRING, tag and argument for every call: the four
     # io_uring calls `dev_init` made, then the five of the file branch, then the
@@ -379,40 +380,40 @@ def t_open() -> IO(Unit):
     # BOTH attempts, and :34's flags: the fallback drops O_DIRECT and the trace keeps
     # the ask. This is the row that says the try/except is not a branch.
     urow("dk_open_direct_attempts", ncalls(5, pt))
-    urow("dk_open_fallback_attempts", ncalls(P.K_OPEN(), pt))
+    urow("dk_open_fallback_attempts", ncalls(F.K_OPEN(), pt))
     urow("dk_open_total_attempts", U32.add(ncalls(5, pt),
-                                           ncalls(P.K_OPEN(), pt)))
+                                           ncalls(F.K_OPEN(), pt)))
     row("dk_shm_no_open_attempt", u32_is_zero(ncalls(5, st)))
     srow("dk_open_shm_trace", trace_str(st))
     urow("dk_open_shm_n", seen(st))
-    row("dk_shm_fd_none", Bool.not(P.Dev.has_fd(s)))
-    urow("dk_shm_size", P.Dev.size(s))
+    row("dk_shm_fd_none", Bool.not(F.Dev.has_fd(s)))
+    urow("dk_shm_size", F.Dev.size(s))
     row("dk_shm_has_mem", P.Dev.has_mem(s))
-    row("dk_open_file_has_fd", P.Dev.has_fd(p))
+    row("dk_open_file_has_fd", F.Dev.has_fd(p))
     # the descriptor the seam would hand back: `T.Tr.here` is read BEFORE the open's
     # emit, and the four io_uring calls minted none, so it is 0 on both branches.
     # A row so that `dk_open_shm_order`'s `CLOSE, 0` has a referent.
     urow("dk_open_file_fd", P.Dev.fd(p))
-    urow("dk_shm_fd_is_none", Bool.to_u32(P.Dev.has_fd(s)))
+    urow("dk_shm_fd_is_none", Bool.to_u32(F.Dev.has_fd(s)))
     # the madvise, and the device with no madvise.
     row("dk_madvise_order", seq(pt, [T.Call{P.K_MMAP(), 10000},
       T.Call{9, 14}]))
     urow("dk_madvise_n", ncalls(9, pt))
-    +n : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_nomadv()))
+    +n : P.Dev <- IO.pure(P.Dev, F.dev_might_open(10000, fx_nomadv()))
     urow("dk_nomadv_n", ncalls(9, P.Dev.tr(n)))
     # a block device and a file already long enough: :35's two other cells.
-    +b : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_blockdev()))
+    +b : P.Dev <- IO.pure(P.Dev, F.dev_might_open(10000, fx_blockdev()))
     +bt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(b))
-    +g : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_longfile()))
+    +g : P.Dev <- IO.pure(P.Dev, F.dev_might_open(10000, fx_longfile()))
     +gt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(g))
     urow("dk_blockdev_fstat", ncalls(7, bt))
     urow("dk_blockdev_ftrunc", ncalls(8, bt))
     urow("dk_longfile_fstat", ncalls(7, gt))
     urow("dk_longfile_ftrunc", ncalls(8, gt))
     # the device state after a successful open, and :12's no-op.
-    urow("dk_open_refcount", P.Dev.refcount(p))
-    urow("dk_open_size", P.Dev.size(p))
-    row("dk_open_has_size", P.Dev.has_size(p))
+    urow("dk_open_refcount", F.Dev.refcount(p))
+    urow("dk_open_size", F.Dev.size(p))
+    row("dk_open_has_size", F.Dev.has_size(p))
     row("dk_open_has_mem", P.Dev.has_mem(p))
     row("dk_sync_noop", P.u32_list_eq(T.Tr.pairs(T.Tr.calls(P.Dev.tr(dev_sync(fx_plain())))),
                                     T.Tr.pairs(T.Tr.calls(P.Dev.tr(fx_plain())))))
@@ -425,34 +426,34 @@ def t_open() -> IO(Unit):
 # wrong-but-present answer" trap.
 def t_refuse() -> IO(Unit):
   do IO<Unit>:
-    +w : P.Dev <- IO.pure(P.Dev, P.dev_might_open(10000, fx_open(10000)))
+    +w : P.Dev <- IO.pure(P.Dev, F.dev_might_open(10000, fx_open(10000)))
     +wt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(w))
     srow("dk_warm_trace", trace_str(wt))
-    urow("dk_warm_refcount", P.Dev.refcount(w))
-    urow("dk_warm_size", P.Dev.size(w))
+    urow("dk_warm_refcount", F.Dev.refcount(w))
+    urow("dk_warm_size", F.Dev.size(w))
     # the assert REFUSES: `refused` latches and NO LATER EMIT RECORDS ANYTHING.
-    +g : P.Dev <- IO.pure(P.Dev, P.dev_might_open(20000, w))
+    +g : P.Dev <- IO.pure(P.Dev, F.dev_might_open(20000, w))
     +gt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(g))
     row("dk_grow_refused", T.Tr.refused(gt))
     row("dk_grow_trace_unchanged", P.u32_list_eq(T.Tr.pairs(T.Tr.calls(gt)), T.Tr.pairs(T.Tr.calls(wt))))
     # and the assert is BEFORE the refcount bump, so the count does not move either.
-    urow("dk_grow_refcount", P.Dev.refcount(g))
-    urow("dk_grow_size", P.Dev.size(g))
+    urow("dk_grow_refcount", F.Dev.refcount(g))
+    urow("dk_grow_size", F.Dev.size(g))
     row("dk_grow_has_mem_unchanged", P.Dev.has_mem(g))
     srow("dk_grow_msg", dev_reopen_msg(20000, w))
     srow("dk_fresh_msg", dev_reopen_msg(10000, fx_plain()))
     # SHRINK is legal and is the SAME fast path: same trace, refcount 2, and the
     # recorded `size` STAYS at the first one rather than dropping to 4000.
-    +k : P.Dev <- IO.pure(P.Dev, P.dev_might_open(4000, w))
+    +k : P.Dev <- IO.pure(P.Dev, F.dev_might_open(4000, w))
     +kt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(k))
     row("dk_shrink_not_refused", Bool.not(T.Tr.refused(kt)))
     row("dk_shrink_trace_unchanged", P.u32_list_eq(T.Tr.pairs(T.Tr.calls(kt)), T.Tr.pairs(T.Tr.calls(wt))))
-    urow("dk_shrink_refcount", P.Dev.refcount(k))
-    urow("dk_shrink_size", P.Dev.size(k))
+    urow("dk_shrink_refcount", F.Dev.refcount(k))
+    urow("dk_shrink_size", F.Dev.size(k))
     # the predicate itself, on both sides: a fresh device is not open, an opened one
     # is, and a CLOSED one is not even though it still `hasattr(self,"mem")`.
-    row("dk_is_open_fresh", P.dev_is_open(fx_plain()))
-    row("dk_is_open_after", P.dev_is_open(w))
+    row("dk_is_open_fresh", F.dev_is_open(fx_plain()))
+    row("dk_is_open_after", F.dev_is_open(w))
 
 # --- 5: the close, :41-49, and fact A (the refcount is the DEVICE's) --------
 # EVERY `seq_eq` HERE resets *BEFORE* THE step and reads *AFTER*. The fixture
@@ -469,16 +470,16 @@ def t_close() -> IO(Unit):
     +o : P.Dev <- IO.pure(P.Dev, dev_reset(fx_open(10000)))
     +c : P.Dev <- IO.pure(P.Dev, alloc_free(o))
     +ct : T.Tr <- IO.pure(T.Tr, P.Dev.tr(c))
-    row("dk_close_exactly_two", P.seq_eq(ct,
+    row("dk_close_exactly_two", F.seq_eq(ct,
       [T.Call{4, P.Dev.fd(c)}, T.Call{10, 10000}]))
     urow("dk_close_n", u32_add(ncalls(4, ct), ncalls(10, ct)))
-    urow("dk_close_refcount", P.Dev.refcount(c))
-    row("dk_close_size_none", Bool.not(P.Dev.has_size(c)))
+    urow("dk_close_refcount", F.Dev.refcount(c))
+    row("dk_close_size_none", Bool.not(F.Dev.has_size(c)))
     # :49 clears ONLY `size`, so `mem` and `fd` SURVIVE the close. This is why :23
     # needs two conjuncts and it is fact B in the header.
     row("dk_close_keeps_mem", P.Dev.has_mem(c))
-    row("dk_close_keeps_fd", P.Dev.has_fd(c))
-    row("dk_warm_needs_both", Bool.not(P.dev_is_open(c)))
+    row("dk_close_keeps_fd", F.Dev.has_fd(c))
+    row("dk_warm_needs_both", Bool.not(F.dev_is_open(c)))
     # the shm device closes by MUNMAP alone, and `P.Dev.fd(c)` is 0 there because
     # :17 never set it -- so the row is also the evidence that the shm branch's
     # :31 close is a DIFFERENT call from :44's.
@@ -487,7 +488,7 @@ def t_close() -> IO(Unit):
     +sct : T.Tr <- IO.pure(T.Tr, P.Dev.tr(sc))
     urow("dk_close_shm_closes", ncalls(4, sct))
     urow("dk_close_shm_unmaps", ncalls(10, sct))
-    row("dk_close_shm_only_unmap", P.seq_eq(sct, [T.Call{10, 10000}]))
+    row("dk_close_shm_only_unmap", F.seq_eq(sct, [T.Call{10, 10000}]))
     # FACT A. Two allocs of DIFFERENT sizes on ONE device: the second is legal (it
     # is smaller), the refcount is 2, ONE free does NOTHING, and the SECOND free
     # unmaps the FIRST buffer's size rather than the second's. The unmap argument is
@@ -495,18 +496,18 @@ def t_close() -> IO(Unit):
     # the buffer freed last was 4096.
     +a1 : P.Rc <- IO.pure(P.Rc, alloc_of(40960, fx_plain()))
     +a2 : P.Rc <- IO.pure(P.Rc, alloc_of(4096, P.Rc.d(a1)))
-    urow("dk_two_alloc_refcount", P.Dev.refcount(P.Rc.d(a2)))
+    urow("dk_two_alloc_refcount", F.Dev.refcount(P.Rc.d(a2)))
     +f1 : P.Dev <- IO.pure(P.Dev, alloc_free(P.Rc.d(a2)))
     +f1t : T.Tr <- IO.pure(T.Tr, P.Dev.tr(f1))
     row("dk_one_free_trace_unchanged",
         P.u32_list_eq(T.Tr.pairs(T.Tr.calls(f1t)), T.Tr.pairs(T.Tr.calls(P.Dev.tr(P.Rc.d(a2))))))
-    urow("dk_one_free_refcount", P.Dev.refcount(f1))
+    urow("dk_one_free_refcount", F.Dev.refcount(f1))
     # THE reset is here and not earlier: the first free must be free to record
     # NOTHING, so the trace it leaves has to be the one the second free adds to.
     +f1r : P.Dev <- IO.pure(P.Dev, dev_reset(f1))
     +f2 : P.Dev <- IO.pure(P.Dev, alloc_free(f1r))
     +f2t : T.Tr <- IO.pure(T.Tr, P.Dev.tr(f2))
-    row("dk_two_free_exactly_two", P.seq_eq(f2t,
+    row("dk_two_free_exactly_two", F.seq_eq(f2t,
       [T.Call{4, P.Dev.fd(f2)}, T.Call{10, 40960}]))
     urow("dk_two_free_unmap_size", arg_of(10, f2t))
     urow("dk_last_alloc_size", P.Db.size(P.Rc.b(a2)))
@@ -516,7 +517,7 @@ def t_close() -> IO(Unit):
     +u1 : P.Dev <- IO.pure(P.Dev, alloc_free(c))
     +u2 : P.Dev <- IO.pure(P.Dev, alloc_free(u1))
     +u2t : T.Tr <- IO.pure(T.Tr, P.Dev.tr(u2))
-    urow("dk_free_underflow_4294967294", P.Dev.refcount(u2))
+    urow("dk_free_underflow_4294967294", F.Dev.refcount(u2))
     urow("dk_free_underflow_calls", u32_add(ncalls(4, u2t),
                                            ncalls(10, u2t)))
     row("dk_free_underflow_refused", T.Tr.refused(u2t))
@@ -537,7 +538,7 @@ def t_buf() -> IO(Unit):
     urow("dk_alloc_offset", P.Db.offset(P.Rc.b(r)))
     urow("dk_win_lo", P.Win.lo(P.db_window(P.Rc.b(r))))
     urow("dk_win_hi", P.Win.hi(P.db_window(P.Rc.b(r))))
-    urow("dk_alloc_refcount", P.Dev.refcount(rd))
+    urow("dk_alloc_refcount", F.Dev.refcount(rd))
     # `_copyin`'s slice is `[:]`, so the bytes land at ZERO of the window, not at
     # `offset`. `dk_copyin_at_zero` is the row and it is the only thing that says so,
     # and it is a WHOLE-trace comparison -- so the device is reset BEFORE the copyin
@@ -546,17 +547,17 @@ def t_buf() -> IO(Unit):
     +cir : P.Dev <- IO.pure(P.Dev, dev_reset(rd))
     +ci : P.Dev <- IO.pure(P.Dev, alloc_copyin(v, cir))
     +cit : T.Tr <- IO.pure(T.Tr, P.Dev.tr(ci))
-    row("dk_copyin_at_zero", P.seq_eq(cit, [T.Call{11, 10}]))
+    row("dk_copyin_at_zero", F.seq_eq(cit, [T.Call{11, 10}]))
     # `_copyout`'s non-OSX arm, on the same offset-4 buffer: the WINDOW's size, again
     # not the offset. A different tag from COPYIN on the same fixture, which is what
     # separates the two rows.
     +cor : P.Roff <- IO.pure(P.Roff, alloc_copyout(Nil{}, v, dev_reset(ci)))
     +cot : T.Tr <- IO.pure(T.Tr, P.Dev.tr(P.Roff.dev(cor)))
-    row("dk_copyout_at_zero", P.seq_eq(cot, [T.Call{P.K_COPYOUT(), 10}]))
+    row("dk_copyout_at_zero", F.seq_eq(cot, [T.Call{P.K_COPYOUT(), 10}]))
     # its OSX arm: open, seek to the buffer's offset, one readinto per chunk, and a
     # `with` exit that does NOT close. The whole trace, so the fd and the exit are in
     # the same string as the seeks.
-    +oo : P.Dev <- IO.pure(P.Dev, dev_reset(P.dev_might_open(10000, fx_osx())))
+    +oo : P.Dev <- IO.pure(P.Dev, dev_reset(F.dev_might_open(10000, fx_osx())))
     +ro : P.Roff <- IO.pure(P.Roff, alloc_copyout([10, 12, 5], v, oo))
     +rot : T.Tr <- IO.pure(T.Tr, P.Dev.tr(P.Roff.dev(ro)))
     # `shm` AND `OSX`, which `fx_osx` above is not and `fx_shm_open` below is not.
@@ -566,7 +567,7 @@ def t_buf() -> IO(Unit):
     +sdo : P.Dev <- IO.pure(P.Dev, dev_reset(fx_shm_osx_open(10000)))
     +sro : P.Roff <- IO.pure(P.Roff, alloc_copyout([10], P.Db.of(sdo, 10, 0), sdo))
     +sdot : T.Tr <- IO.pure(T.Tr, P.Dev.tr(P.Roff.dev(sro)))
-    row("dk_copyout_osx_order", P.seq_eq(rot, [T.Call{13, P.Dev.fd(P.Roff.dev(ro))},
+    row("dk_copyout_osx_order", F.seq_eq(rot, [T.Call{13, P.Dev.fd(P.Roff.dev(ro))},
       T.Call{14, 4}, T.Call{15, 0}, T.Call{15, 10},
       T.Call{15, 22}, T.Call{16, 0}]))
     srow("dk_copyout_osx_trace", trace_str(rot))
@@ -588,7 +589,7 @@ def t_buf() -> IO(Unit):
     # `disk:shm:` device has `self.fd` None, so OSX does NOT move it to FileIO.
     #
     # TWO FIXTURES, NOT ONE, and the second is the one with teeth. On a LINUX shm
-    # device `P.Dev.osx` is False, so :92's FIRST conjunct already picks the posix arm
+    # device `F.Dev.osx` is False, so :92's FIRST conjunct already picks the posix arm
     # and the SECOND conjunct is never read -- the row pair below cannot see a port
     # that drops it. `fx_shm_osx_open` is `shm` AND `OSX`, which is the only
     # combination where `self.dev.fd is not None` is the deciding question, and
@@ -598,12 +599,12 @@ def t_buf() -> IO(Unit):
     +srt : T.Tr <- IO.pure(T.Tr, P.Dev.tr(P.Roff.dev(sr)))
     urow("dk_copyout_shm_fileio", ncalls(13, srt))
     urow("dk_copyout_shm_copyout", ncalls(P.K_COPYOUT(), srt))
-    row("dk_copyout_shm_osx_has_no_fd", Bool.not(P.Dev.has_fd(sdo)))
-    row("dk_copyout_shm_osx_is_osx", P.Dev.osx(sdo))
-    row("dk_copyout_shm_osx_posix", P.seq_eq(sdot, [T.Call{P.K_COPYOUT(), 10}]))
+    row("dk_copyout_shm_osx_has_no_fd", Bool.not(F.Dev.has_fd(sdo)))
+    row("dk_copyout_shm_osx_is_osx", F.Dev.osx(sdo))
+    row("dk_copyout_shm_osx_posix", F.seq_eq(sdot, [T.Call{P.K_COPYOUT(), 10}]))
     urow("dk_copyout_shm_osx_fileio", ncalls(13, sdot))
     # and the mirror: a macOS FILE device has an fd, so the FileIO arm IS taken.
-    row("dk_copyout_osx_file_has_fd", P.Dev.has_fd(oo))
+    row("dk_copyout_osx_file_has_fd", F.Dev.has_fd(oo))
     # `_offset` does NOT accumulate: a buffer already at 4 moves to 8, and the row
     # beside it names the number an accumulating `view` WOULD have given. The third
     # row says the device is the SAME one, which is the other half of :144.
@@ -665,10 +666,10 @@ def t_buf() -> IO(Unit):
 # would notice -- only `dk_shard_b` would, and that is what it is for.
 def t_shard() -> IO(Unit):
   do IO<Unit>:
-    urow("dk_shard_total_a", P.Sh.total(SH_A(False{})))
-    urow("dk_shard_fd_a", P.Sh.fd_off(SH_A(False{})))
-    urow("dk_shard_minor_a", P.shard_minor(0, False{}))
-    urow("dk_shard_n_formula_a", P.shard_n(P.Sh.total(SH_A(False{})), P.Sh.seg(SH_A(False{}))))
+    urow("dk_shard_total_a", F.Sh.total(SH_A(False{})))
+    urow("dk_shard_fd_a", F.Sh.fd_off(SH_A(False{})))
+    urow("dk_shard_minor_a", F.shard_minor(0, False{}))
+    urow("dk_shard_n_formula_a", F.shard_n(F.Sh.total(SH_A(False{})), F.Sh.seg(SH_A(False{}))))
     +a : P.ShOut <- IO.pure(P.ShOut, dk_run_a(fx_plain(), False{}))
     srow("dk_shard_a", shard_str(P.ShOut.segs(a)))
     urow("dk_shard_cover_a", shard_cover(P.ShOut.segs(a)))
@@ -683,17 +684,17 @@ def t_shard() -> IO(Unit):
     # itself. These three rows are the pair that makes `pagesize` falsifiable: the
     # TOTAL differs, the SEGMENT COUNT differs, and the LAST segment's `cin` is
     # 8192 on one cell and 12288 on the other.
-    urow("dk_shard_total_a_mac", P.Sh.total(SH_A(True{})))
-    urow("dk_shard_n_formula_a_mac", P.shard_n(P.Sh.total(SH_A(True{})), P.Sh.seg(SH_A(True{}))))
+    urow("dk_shard_total_a_mac", F.Sh.total(SH_A(True{})))
+    urow("dk_shard_n_formula_a_mac", F.shard_n(F.Sh.total(SH_A(True{})), F.Sh.seg(SH_A(True{}))))
     +am : P.ShOut <- IO.pure(P.ShOut, dk_run_a(fx_plain(), True{}))
     srow("dk_shard_a_mac", shard_str(P.ShOut.segs(am)))
     row("dk_shard_a_differs_by_platform", Bool.not(String.eq(shard_str(P.ShOut.segs(a)),
                                                            shard_str(P.ShOut.segs(am)))))
     # B, the SKEWED fixture, and the one the whole function is for.
-    urow("dk_shard_total_b", P.Sh.total(SH_B(False{})))
-    urow("dk_shard_fd_b", P.Sh.fd_off(SH_B(False{})))
-    urow("dk_shard_minor_b", P.shard_minor(100, False{}))
-    urow("dk_shard_n_formula_b", P.shard_n(P.Sh.total(SH_B(False{})), P.Sh.seg(SH_B(False{}))))
+    urow("dk_shard_total_b", F.Sh.total(SH_B(False{})))
+    urow("dk_shard_fd_b", F.Sh.fd_off(SH_B(False{})))
+    urow("dk_shard_minor_b", F.shard_minor(100, False{}))
+    urow("dk_shard_n_formula_b", F.shard_n(F.Sh.total(SH_B(False{})), F.Sh.seg(SH_B(False{}))))
     +b : P.ShOut <- IO.pure(P.ShOut, dk_run_b(fx_plain(), False{}))
     srow("dk_shard_b", shard_str(P.ShOut.segs(b)))
     urow("dk_shard_cover_b", shard_cover(P.ShOut.segs(b)))
@@ -702,8 +703,8 @@ def t_shard() -> IO(Unit):
     urow("dk_shard_seg_len_b", U32.from_nat(List.length(&2, P.Seg, P.ShOut.segs(b))))
     # C, PAST A PAGE BOUNDARY, so `fd_offset` is NOT 0 and the `fd_offset` column
     # stops being constant over the suite.
-    urow("dk_shard_fd_c", P.Sh.fd_off(SH_C(False{})))
-    urow("dk_shard_minor_c", P.shard_minor(5000, False{}))
+    urow("dk_shard_fd_c", F.Sh.fd_off(SH_C(False{})))
+    urow("dk_shard_minor_c", F.shard_minor(5000, False{}))
     +c : P.ShOut <- IO.pure(P.ShOut, dk_run_c(fx_plain(), False{}))
     srow("dk_shard_c", shard_str(P.ShOut.segs(c)))
     urow("dk_shard_cover_c", shard_cover(P.ShOut.segs(c)))
@@ -711,7 +712,7 @@ def t_shard() -> IO(Unit):
     # D, THE SHORT MAPPING, and the only fixture that exercises the `U32` wrap. The
     # two rows below it are the pair that makes the hazard a measurement: the RAW
     # third term is the bit pattern, and `shard_read` answers `seg_len` anyway.
-    urow("dk_shard_raw_third_d", P.shard_raw_third(6144, SH_D(False{})))
+    urow("dk_shard_raw_third_d", F.shard_raw_third(6144, SH_D(False{})))
     # THE one place the `U32` AND CPython DISAGREE, and THE gate cannot print
     # CPython's SIDE: `U32` has no signed type, which IS the divergence. What it can
     # print is the wrapped term (4294965248, i.e. -2048 as a bit pattern), the `min`
@@ -721,8 +722,8 @@ def t_shard() -> IO(Unit):
     # violates on purpose -- and a saturating subtraction would invent a rule Python
     # does not have. The oracle carries the pair as THREE ASSERTIONS, so if `U32`
     # ever stops wrapping the oracle FAILS instead of quietly agreeing with the port.
-    urow("dk_shard_read4_d", P.shard_read(6144, SH_D(False{})))
-    urow("dk_shard_read3_d", P.shard_read(4096, SH_D(False{})))
+    urow("dk_shard_read4_d", F.shard_read(6144, SH_D(False{})))
+    urow("dk_shard_read3_d", F.shard_read(4096, SH_D(False{})))
     +d : P.ShOut <- IO.pure(P.ShOut, dk_run_d(fx_plain(), False{}))
     srow("dk_shard_d", shard_str(P.ShOut.segs(d)))
     urow("dk_shard_cover_d", shard_cover(P.ShOut.segs(d)))
@@ -733,23 +734,23 @@ def t_shard() -> IO(Unit):
     # to 4096, and the segment count is 4 rather than 1. `dk_shard_seg_len_e` is the
     # row a dropped-skew port gets wrong, and `dk_shard_total_e` is the row it gets
     # wrong FIRST.
-    urow("dk_shard_total_e", P.Sh.total(SH_E(False{})))
-    urow("dk_shard_minor_e", P.shard_minor(1500, False{}))
-    urow("dk_shard_fd_e", P.Sh.fd_off(SH_E(False{})))
+    urow("dk_shard_total_e", F.Sh.total(SH_E(False{})))
+    urow("dk_shard_minor_e", F.shard_minor(1500, False{}))
+    urow("dk_shard_fd_e", F.Sh.fd_off(SH_E(False{})))
     +e : P.ShOut <- IO.pure(P.ShOut, dk_run_e(fx_plain(), False{}))
     srow("dk_shard_e", shard_str(P.ShOut.segs(e)))
     urow("dk_shard_cover_e", shard_cover(P.ShOut.segs(e)))
     row("dk_shard_contig_e", shard_contig(P.ShOut.segs(e)))
     urow("dk_shard_seg_len_e", U32.from_nat(List.length(&2, P.Seg, P.ShOut.segs(e))))
     # a segment LONGER than the whole shard: one segment, and `real` is the request.
-    +big : P.ShOut <- IO.pure(P.ShOut, P.shard_at(20000, 10000, 0, 40960, False{}, fx_plain()))
+    +big : P.ShOut <- IO.pure(P.ShOut, F.shard_at(20000, 10000, 0, 40960, False{}, fx_plain()))
     srow("dk_shard_big", shard_str(P.ShOut.segs(big)))
     urow("dk_shard_big_cover", shard_cover(P.ShOut.segs(big)))
     row("dk_shard_big_contig", shard_contig(P.ShOut.segs(big)))
     # `seg_len == 0` is an empty `range` in Python and 0 here, because `U32.div(x,0)
     # = 0`. That is the second place this file leans on the documented div.
-    urow("dk_shard_seg0_n", P.shard_n(P.Sh.total(SH_A(False{})), 0))
-    +zero : P.ShOut <- IO.pure(P.ShOut, P.shard_at(0, 10000, 0, 40960, False{}, fx_plain()))
+    urow("dk_shard_seg0_n", F.shard_n(F.Sh.total(SH_A(False{})), 0))
+    +zero : P.ShOut <- IO.pure(P.ShOut, F.shard_at(0, 10000, 0, 40960, False{}, fx_plain()))
     urow("dk_shard_seg0_segs", U32.from_nat(List.length(&2, P.Seg, P.ShOut.segs(zero))))
     # :106 -- `not hasattr(DiskDevice,'io_uring') or not use_ioring`. Either way the
     # non-uring arm is taken, and both give the SAME segments.
@@ -837,7 +838,7 @@ def main() -> IO(Unit):
 # matter":
 #
 #   - M31, `:92`'s second conjunct, moved nothing (0/0). The gate had ONE shm
-#     fixture and it was a LINUX device, so `P.Dev.osx` was False and :92's FIRST
+#     fixture and it was a LINUX device, so `F.Dev.osx` was False and :92's FIRST
 #     conjunct already picked the arm. The mutation was invisible because the
 #     fixture could not REACH the conjunct -- not because the conjunct is
 #     redundant. `fx_shm_osx` is the `shm` AND `OSX` combination, which is the only

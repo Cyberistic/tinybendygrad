@@ -26,8 +26,6 @@ def mangle.colons(+cs: List<&2, Char>) -> List<&2, Char>:
     case Nil{}: Nil{}
     case c <> t: Bool.pick(Char, is_colon(c), '_', c) <> mangle.colons(t)
 
-def mangle(s: String) -> String:
-  String.from_list(mangle.colons(mangle.rtrim(mangle.ltrim(String.to_list(s)))))
 
 def mangle.reversed(s: String) -> String:
   String.from_list(mangle.rtrim(mangle.ltrim(mangle.colons(String.to_list(s)))))
@@ -38,22 +36,9 @@ type SelRow is Data:
 type Sels is Data:
   Sels{ix: List<&2, SelRow>, next: U32, miss: U32, hit: U32}
 
-def sel.found(+xs: List<&2, SelRow>, +s: String, +i: U32) -> U32:
-  match xs:
-    case Nil{}: 0
-    case SelRow{n, j} <> t: Bool.pick(U32, String.eq(n, s), i, sel.found(t, s, U32.add(i, 1)))
 
 # "is `s` present?", which is NOT `getsel_ix == 0` -- see getsel_ix.
-def sel.hit(+xs: List<&2, SelRow>, +s: String) -> Bool:
-  match xs:
-    case Nil{}: False{}
-    case SelRow{n, _} <> t: Bool.or(String.eq(n, s), sel.hit(t, s))
 
-def sel.put(+xs: List<&2, SelRow>, +s: String, +next: U32, +miss: U32, +hit: U32) -> Sels:
-  Bool.pick(Sels, sel.hit(xs, s),
-            Sels{xs, next, miss, U32.add(hit, 1)},
-            Sels{List.append(&2, SelRow, xs, [SelRow{s, next}]), U32.add(next, 1),
-                 U32.add(miss, 1), hit})
 
 def Sels.of() -> Sels: Sels{Nil{}, 0, 0, 0}
 
@@ -63,20 +48,11 @@ def Sels.ix(t: Sels) -> List<&2, SelRow>:
 def Sels.next(t: Sels) -> U32:
   match t:
     case Sels{ix, next, miss, hit}: next
-def Sels.miss(t: Sels) -> U32:
-  match t:
-    case Sels{ix, next, miss, hit}: miss
-def Sels.hit(t: Sels) -> U32:
-  match t:
-    case Sels{ix, next, miss, hit}: hit
 
 def Sels.count(t: Sels) -> U32: Sels.next(t)
 
-def getsel(s: String, +t: Sels) -> Sels: sel.put(Sels.ix(t), s, Sels.next(t), Sels.miss(t), Sels.hit(t))
 
 # the SEL id, which is this port's own REGISTRY INDEX (see the Sels header).
-def getsel_ix(+s: String, +t: Sels) -> U32:
-  Bool.pick(U32, sel.hit(Sels.ix(t), s), U32.add(sel.found(Sels.ix(t), s, 0), 1), 0)
 
 def names.go(n: Nat, +xs: List<&2, SelRow>, acc: List<&2, String>) -> List<&2, String>:
   match n:
@@ -121,13 +97,9 @@ def msg_argc(declared: List<&2, U32>) -> U32:
 
 # `cstyle.py:268` emits an `extern` for each. A device program that sent
 
-def msg_receiver(inst: U32, cls: U32, clsmeth: Bool) -> U32: Bool.pick(U32, clsmeth, cls, inst)
 
 # the argument vector :37 builds. `slot` 0 is the receiver, 1 the selector.
-def msg_args(recv: U32, sel: U32, args: List<&2, U32>) -> List<&2, U32>:
-  List.append(&2, U32, [recv, sel], args)
 
-def msg_argv_len(args: List<&2, U32>) -> U32: U32.from_nat(List.length(&2, U32, args))
 
 type Call is Data:
   Call{sym: String, a0: U32, a1: U32, a2: U32}
@@ -151,7 +123,6 @@ def Tr.emit(sym: String, a0: U32, a1: U32, a2: U32, t: Tr) -> Tr:
 def msg(recv: U32, +m: Msg, sel_ix: U32, t: Tr) -> Tr:
   Tr.emit("objc_msgSend", recv, sel_ix, msg_argc(Msg.args(m)), Tr.emit("sel_registerName", 0, 0, 0, (t)))
 
-def s_two_calls(t: Tr) -> U32: U32.from_nat(List.length(&2, Call, Tr.calls(t)))
 
 type Idr is Data:
   Idr{ptr: U32, retain: Bool}
@@ -191,7 +162,6 @@ def Meth.sel(m: Meth) -> String:
     case Meth{sel, ret, args, retain, clsmeth}: sel
 
 # :70 -- the mangled name is the attribute name. There is nothing else to it.
-def Meth.name(+m: Meth) -> String: mangle(Meth.sel(m))
 
 def subst(+t: U32) -> U32: Bool.pick(U32, U32.is_eq(t, CT_INST()), 7, t)
 
@@ -207,22 +177,7 @@ def Meth.msg(+m: Meth) -> Msg:
       Msg{Meth.sel(m), subst(ret), subst_list(args),
            retain, clsmeth}
 
-def meth_seen(+out: List<&2, Meth>, +nm: String) -> Bool:
-  match out:
-    case Nil{}: False{}
-    case Meth{sel, ret, args, retain, clsmeth} <> t:
-      Bool.or(String.eq(Meth.name(Meth{sel, ret, args, retain, clsmeth}), nm), meth_seen(t, nm))
 
-def inh.go(n: Nat, +ms: List<&2, Meth>, +out: List<&2, Meth>) -> List<&2, Meth>:
-  match n:
-    case 0n: out
-    case 1n+m:
-      match ms:
-        case Nil{}: out
-        case Meth{sel, ret, args, retain, clsmeth} <> t:
-          inh.go(m, t, Bool.pick(List<&2, Meth>,
-                                 meth_seen(out, mangle(sel)),
-                                 out, List.append(&2, Meth, out, [Meth{sel, ret, args, retain, clsmeth}])))
 
 # READING THE TRACE. Three readers and a subsequence-free index, which is all
 

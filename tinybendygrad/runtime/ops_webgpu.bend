@@ -72,10 +72,6 @@ def Tr.refused(t: Tr) -> Bool:
   match t:
     case Tr{calls, next, depth, bad_at, popn, refused}: refused
 
-def Tr.fail_at(t: Tr, n: U32) -> Tr:
-  match t:
-    case Tr{calls, next, depth, bad_at, popn, refused}:
-      Tr{calls, next, depth, n, popn, refused}
 
 def Tr.reset(t: Tr) -> Tr:
   match t:
@@ -172,16 +168,7 @@ def sync_name.three.at(which: Nat) -> String:
 
 def sync_name.three(which: U32) -> String: sync_name.three.at(U32.to_nat(which))
 
-def sync_us.go(n: Nat, +pos: U32, +at: U32, cs: List<&2, Char>) -> U32:
-  match n:
-    case 0n: at
-    case 1n+m:
-      match cs:
-        case Nil{}: at
-        case h <> t: sync_us.go(m, U32.add(pos, 1),
-          Bool.pick(U32, Char.is_eq(h, Char.from_u32(95)), U32.add(pos, 1), at), t)
 
-def sync_tail(+s: String) -> String: String.drop(s, U32.to_nat(sync_us.go((List.length(&2, Char, (String.to_list(s)))), 0, 0, (String.to_list(s)))))
 
 def sync_name.of(+which: U32, +status: U32) -> String:
   Bool.pick(String, U32.is_eq(status, 1), "Success", Bool.pick(String, U32.is_eq(status, 2), sync_name.two(which), sync_name.three(which)))
@@ -225,9 +212,6 @@ def Dev.nrequired(d: Dev) -> U32:
   match d:
     case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, t}: nrequired
 
-def Dev.arch(d: Dev) -> String:
-  match d:
-    case Dev{instance, adapter, device_res, queue, features, backend, nrequired, arch, t}: arch
 
 def dev.request_adapter(d: Dev, backend_name: String) -> Dev:
   match d:

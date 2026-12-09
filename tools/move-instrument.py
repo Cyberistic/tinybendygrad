@@ -113,26 +113,187 @@ def instrument(cs, path, keep=()):
     return out
 
 
+BINDER = re.compile(r'[A-Za-z_0-9]+')
+TYPES = [frozenset()]
+ZERO = [frozenset()]
+
+
+def pattern_binders(line):
+    """(head, inside, tail, closed) of a `case T{...}: body` line, or None.
+
+    The field list is where the binders live and it WRAPS: the head still names the
+    type, which is a port constructor and must be qualified, and a list that closes
+    on a later line is reported open so the caller stays inside it.
+    """
+    if not line.lstrip().startswith('case ') or '{' not in line:
+        return None
+    a = line.index('{')
+    depth, b = 0, None
+    for k in range(a, len(line)):
+        depth += {'{': 1, '}': -1}.get(line[k], 0)
+        if depth == 0:
+            b = k
+            break
+    if b is None:
+        return line[:a + 1], line[a + 1:], '', False
+    return line[:a + 1], line[a + 1:b], line[b:], True
+
+
+def binders_lines(text):
+    """Every name a block's own patterns and bindings introduce.
+
+    A `case` field list BINDS names, and so does `case a <> t`, `case x` and a
+    `+x = ...` line. The name before the braces is the CONSTRUCTOR -- a port type,
+    which is a use -- so only what follows it is a binder.
+    """
+    out, open_list = set(), False
+    for line in text.split('\n'):
+        s = line.strip()
+        if s.startswith('#'):
+            continue
+        if open_list:
+            k = s.find('}')
+            out.update(BINDER.findall(s if k < 0 else s[:k]))
+            open_list = k < 0
+            continue
+        if s.startswith('case '):
+            got = pattern_binders(s)
+            if got:
+                head, inside, tail, closed = got
+                out.update(BINDER.findall(inside))
+                open_list = not closed
+                continue
+            out.update(BINDER.findall(s[len('case '):s.index(':') if ':' in s else len(s)]))
+            continue
+        m = re.match(r'^\+?([A-Za-z_0-9]+)\s*=[^=]', s)
+        if m:
+            out.add(m.group(1))
+        m = re.match(r'^\(?\+?([A-Za-z_0-9]+)\s*:', s)
+        if m:
+            out.add(m.group(1))
+    return out
+
+
+def def_params(line):
+    """(before, params, after) of a def header, so the parameter list is not rewritten."""
+    k, depth, e = line.find('('), 0, None
+    for i in range(k, len(line)):
+        depth += {'(': 1, ')': -1}.get(line[i], 0)
+        if depth == 0:
+            e = i
+            break
+    if e is None:
+        # a signature that wraps: the closer is on a later line, and the binder
+        # names up to the break are still readable.
+        return line[:k], line[k:], ''
+    return line[:k], line[k:e + 1], line[e + 1:]
+
+
+def param_binders(params):
+    """The names a parameter list BINDS: everything before its first `:`.
+
+    The TYPE is still a reference to a port constructor (`t: Tr`), so only the
+    binder goes in the shadow set and the rest of the list is substituted.
+    """
+    out, item, depth = set(), '', 0
+    items = []
+    for ch in params:
+        depth += {'<': 1, '(': 1, '>': -1, ')': -1}.get(ch, 0)
+        if ch == ',' and depth == 0:
+            items.append(item)
+            item = ''
+        else:
+            item += ch
+    items.append(item)
+    for it in items:
+        head = it.split(':')[0] if ':' in it else it
+        out.update(BINDER.findall(head))
+    return out
+
+
+BASE_CTORS = {'True', 'False', 'Some', 'None', 'Nil', 'Cons', 'Empty'}
+
+
+def declared_types(src):
+    """The file's type names and the constructors it declares under them.
+
+    A constructor is a name a fixture spells in `case Sc{...}` and in `Sl{...}`, and
+    both are the port's. It is only a constructor inside a `type ... is Data:` block:
+    `True{}` and `None{}` are Base's, and an arm's `case` binder is neither.
+    """
+    out, inside = set(), False
+    for line in src.split('\n'):
+        m = re.match(r'^type ([A-Za-z_0-9]+) is', line)
+        if m:
+            out.add(m.group(1))
+            inside = True
+            continue
+        if inside:
+            if not line.strip():
+                continue
+            if not line.startswith((' ', '\t')):
+                inside = False
+                continue
+            m = re.match(r'^\s+([A-Z][A-Za-z_0-9]*)\{', line)
+            if m and m.group(1) not in BASE_CTORS:
+                out.add(m.group(1))
+    return out
+
+
 def prefix(text, names, alias='P.'):
-    """`alias` before every bare occurrence of a name, outside strings and headers."""
+    """Qualify every reference of `names` the port owns, and nothing else.
+
+    THE THREE WAYS A NAME IS REFERENCED, and each needs its own rule: a def is
+    CALLED, so it is qualified when `(` or `{` follows; a type is ANNOTATED, so it
+    is qualified bare too; and a zero-arg def is auto-applied, so `Tr.emit(CALL_X, t)`
+    uses it with no parenthesis at all. A binder is none of those -- it is bound by
+    its own `case` -- except when a binder's name is also a zero-arg def's, which is
+    the one question the shadow set answers. The def's own header is a DEFINITION:
+    its name is copied and only its parameter list is qualified.
+    """
+    names = set(names)
     if not names:
         return text
-    rx = re.compile(r'(?<![A-Za-z_0-9.])(%s)(?![A-Za-z_0-9.])'
-                    % '|'.join(map(re.escape, sorted(names, key=len, reverse=True))))
+    alt = lambda xs: '|'.join(map(re.escape, sorted(xs, key=len, reverse=True)))
+    shadow = binders_lines(text)
+    run = re.compile(r'(?<![A-Za-z_0-9.])(%s)(?=[({])' % alt(names))
+    ty = re.compile(r'(?<![A-Za-z_0-9.])(%s)(?![A-Za-z_0-9.(])' % alt(TYPES[0])) \
+        if TYPES[0] else None
+    bare_names = sorted(set(ZERO[0]) - shadow, key=len, reverse=True)
+    bare = re.compile(r'(?<![A-Za-z_0-9.])(%s)(?![A-Za-z_0-9.({])' % alt(bare_names)) \
+        if bare_names else None
     out = []
     for line in text.split('\n'):
         if line.lstrip().startswith('#'):
             out.append(line)
             continue
         lead = ''
-        if line.startswith('def '):
+        if line.startswith('def ') and '(' in line:
             k = line.index('(')
-            lead, line = line[:k + 1], line[k + 1:]
-        parts = re.split(r'("(?:[^"\\]|\\.)*")', line)
-        out.append(lead + ''.join(
-            c if c.startswith('"') and len(c) > 1 else rx.sub(lambda m: alias + m.group(1), c)
-            for c in parts))
+            lead, line = line[:k], line[k:]
+        parts = []
+        for c in re.split(r'("(?:[^"\\]|\\.)*")', line):
+            if c.startswith('"') and len(c) > 1:
+                parts.append(c)
+                continue
+            for rx in (run, ty, bare):
+                if rx is not None:
+                    c = rx.sub(lambda m: alias + m.group(1), c)
+            parts.append(c)
+        out.append(lead + ''.join(parts))
     return '\n'.join(out)
+
+
+def sub(rx, alias, text, shadow):
+    """The substitution itself, skipping a token the block binds."""
+    out = []
+    for c in re.split(r'("(?:[^"\\]|\\.)*")', text):
+        if c.startswith('"') and len(c) > 1:
+            out.append(c)
+            continue
+        out.append(rx.sub(lambda m: m.group(1) if m.group(1) in shadow
+                          else alias + m.group(1), c))
+    return ''.join(out)
 
 
 def imports(src, path):
@@ -164,23 +325,40 @@ def fixture_header(src, path, fixture):
 
 
 def alias_in(text, tail):
-    """The alias a file imports `tail` (a path suffix) as, or None."""
-    m = re.search(r'^import\s+(\S*%s)\s+as\s+(\w+)' % re.escape(tail), text, re.M)
-    return m.group(2) if m else None
+    """The alias a file imports the PORT as, or None.
+
+    The suffix is not enough: a gate that already reached an earlier fixture imports
+    `fixtures/trace.bend as X` BEFORE `.../runtime/support/trace.bend as T`, and the
+    rewrite took X -- against the rows' own calls. A fixture is never the port.
+    """
+    for m in re.finditer(r'^import\s+(\S+)\s+as\s+(\w+)', text, re.M):
+        if 'fixtures/' in m.group(1):
+            continue
+        if os.path.basename(m.group(1)) == os.path.basename(tail):
+            return m.group(2)
+    return None
 
 
 def rewire(path, text, names, fixture, port):
-    """Point a gate's calls at the fixture, and import it."""
+    """Point a gate's calls at the fixture, and import it.
+
+    The fixture's alias must be FRESH in the gate: `T` is the trace ledger in every
+    runtime driver, so the first free letter of its own name is taken instead.
+    """
     alias = alias_in(text, os.path.basename(port))
     if not alias:
         return text, 0
-    rx = re.compile(r'(?<![A-Za-z_0-9.])%s\.(%s)(?![A-Za-z_0-9])'
+    taken = set(re.findall(r'^import\s+\S+\s+as\s+(\w+)\s*$', text, re.M))
+    fresh = next(a for a in ('T', 'F', 'X', 'Y', 'Z', 'Q') if a not in taken)
+    # `(?!\.)`: a moved `mangle` must not match inside the UNMOVED `mangle.reversed`,
+    # which would rewrite the prefix and leave the suffix dangling.
+    rx = re.compile(r'(?<![A-Za-z_0-9.])%s\.(%s)(?![A-Za-z_0-9.])'
                     % (re.escape(alias),
                        '|'.join(map(re.escape, sorted(names, key=len, reverse=True)))))
-    text, n = rx.subn(lambda m: 'T.' + m.group(1), text)
+    text, n = rx.subn(lambda m: fresh + '.' + m.group(1), text)
     if not n:
         return text, 0
-    line = 'import %s as T\n' % os.path.relpath(fixture, os.path.dirname(path))
+    line = 'import %s as %s\n' % (os.path.relpath(fixture, os.path.dirname(path)), fresh)
     if line not in text:
         text = re.sub(r'^(import .*\n)', lambda m: m.group(1) + line, text, count=1, flags=re.M)
     return text, n
@@ -202,7 +380,10 @@ def main():
     lines = src.split('\n')
     bs = blocks(src)
     own = {n for i, j, n in bs}
-    types = set(re.findall(r'^type ([A-Za-z_0-9]+) is', src, re.M))
+    types = declared_types(src)
+    TYPES[0] = frozenset((types - names))
+    ZERO[0] = frozenset(n for n in own - names
+                        if re.search(r'^def %s\s*\(\s*\)' % re.escape(n), src, re.M))
     print('%s: %d instrument defs of %d -> %s' % (path, len(names), len(own), fixture))
     print('  ' + ' '.join(sorted(names)))
     if not apply:

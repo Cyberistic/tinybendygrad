@@ -22,41 +22,13 @@ def colored(+st: String, +color: String, +bg: Bool, +nocolor: Bool) -> String:
 def root() -> String: "/ROOT"
 
 # `lib.rstrip(b'\x00')` drops TRAILING zeros and KEEPS leading ones, so
-def rst.allzeros(+bs: List<&2, U32>) -> Bool:
-  match bs:
-    case Nil{}: True{}
-    case h <> t: Bool.and(U32.is_zero(h), rst.allzeros(t))
 
-def rst.go(+bs: List<&2, U32>, +acc: List<&2, U32>) -> List<&2, U32>:
-  match bs:
-    case Nil{}: acc
-    case h <> t: Bool.pick(List<&2, U32>, U32.is_zero(h),
-      Bool.pick(List<&2, U32>, rst.allzeros(t), acc,
-        rst.go(t, List.append(&2, U32, acc, [h]))),
-      rst.go(t, List.append(&2, U32, acc, [h])))
 
 # the `@2` process's `CUDA_PATH`, as the port's parameter
 # :57-61  `compile`'s FIVE calls, in order: create, compile, size, get, destroy.
 # `str.replace(find, repl)`, EVERY occurrence, in order
-def hc(+cs: List<&2, Char>) -> Char: Maybe.default(&2, Char, List.head(&2, Char, cs), ' ')
 
-def rp.go(+k: Nat, +cs: List<&2, Char>, +find: List<&2, Char>, +repl: List<&2, Char>,
-          +acc: List<&2, Char>) -> List<&2, Char>:
-  match k:
-    case 0n: acc
-    case 1n+p: match cs:
-      case Nil{}: acc
-      case h <> t: Bool.pick(List<&2, Char>, Bool.and(Bool.not(List.is_empty(&2, Char, cs)), Bool.and(Bool.not(List.is_empty(&2, Char, find)), Char.is_eq(hc(cs), hc(find)))),
-        rp.go(p, List.drop(&2, Char, (t), (Nat.sub(String.length(String.from_list(find)), 1n))), find, repl,
-          List.append(&2, Char, acc, repl)),
-        rp.go(p, t, find, repl, List.append(&2, Char, acc, [h])))
 
-def rp.str(+k: Nat, +cs: List<&2, Char>, +find: List<&2, Char>, +repl: List<&2, Char>,
-           +acc: List<&2, Char>) -> String: String.from_list(rp.go(k, cs, find, repl, acc))
 
 # the nth space-separated field of a joined list, as a two-arm ladder over a
-def ct.dropn(+k: Nat, +xs: List<&2, String>) -> List<&2, String>:
-  match k:
-    case 0n: xs
-    case 1n+p: ct.dropn(p, List.tail(&2, String, xs))
 

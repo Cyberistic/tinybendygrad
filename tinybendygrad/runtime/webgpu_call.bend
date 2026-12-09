@@ -168,13 +168,6 @@ def Cs.bound(+c: Cs, +b: List<&2, Bind>) -> Cs:
   match c:
     case Cs{ops, next, wait, bg}: Cs{ops, next, wait, b}
 
-def Cs.order.go(n: Nat, ss: List<&2, Step>, acc: List<&2, Step>) -> List<&2, Step>:
-  match n:
-    case 0n: acc
-    case 1n+m:
-      match ss:
-        case Nil{}: acc
-        case s <> t: Cs.order.go(m, t, s <> acc)
 
 def Cs.calls.go(n: Nat, ss: List<&2, Step>, acc: List<&2, T.Call>) -> List<&2, T.Call>:
   match n:
@@ -452,7 +445,6 @@ def Cs.call(+bs: List<&2, W.Buf>, +nvals: Nat, +vals: List<&2, U32>, gx: U32, gy
 
 def METAL() -> String: "WGPUBackendType_Metal"
 def BOTH() -> List<&2, U32>: [3, 8]
-def F16() -> List<&2, U32>: [8]
 def ONE() -> List<&2, U32>: [7]
 
 def bufs.go(n: Nat, +id: U32, szs: List<&2, U32>, acc: List<&2, W.Buf>) -> List<&2, W.Buf>:
@@ -466,12 +458,8 @@ def bufs.go(n: Nat, +id: U32, szs: List<&2, U32>, acc: List<&2, W.Buf>) -> List<
 def bufs3() -> List<&2, W.Buf>: bufs.go(3n, 100, [64, 64, 64], Nil{})
 
 def fx(want: Bool) -> Cs: Cs.call(bufs3(), 1n, ONE(), 8, 1, 1, want, BOTH(), "k", "BODY")
-def fx_nowait() -> Cs: fx(False{})
 
-def fx_real_init() -> W.Dev: W.dev.init(METAL(), BOTH())
 
-def fx_real(+want: Bool) -> W.Pass:
-  W.prog.call(bufs3(), 1, 8, 1, 1, 4, want, W.prog.init("k", W.Dev.at(fx_real_init(), W.Tr.reset(W.Dev.tr(fx_real_init())))))
 
 def Cs.mints(op: Op) -> Bool:
   match op:

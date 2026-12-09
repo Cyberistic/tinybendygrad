@@ -18,6 +18,7 @@
 # THE ROWS ARE BUFFER BYTES, eight hex digits an f32, in little-endian memory order -- exact,
 # and neither side's float formatter can hide a disagreement.
 import Base
+import fixtures/device.bend as F
 import ./../tinybendygrad/runtime/device.bend as D
 import ./../tinybendygrad/runtime/ops_cpu.bend as CPU
 import ./../tinybendygrad/runtime/support/compiler_cpu.bend as CC
@@ -123,7 +124,7 @@ def arch() -> String: "arm64"
 def fwd.kernel() -> D.Kernel:
   +q = RZ.rz_rebuild(RZ.rz_matmul(2, 3, 2), False{}, False{})
   +k = P.rr_kernel_graph(RZ.RZProg.ar(q), RZ.RZProg.sink(q))
-  D.build_sink(O.Found.ar(k), O.Found.i(k))
+  F.build_sink(O.Found.ar(k), O.Found.i(k))
 
 def fwd.bufs(is_mut: Bool) -> String:
   String.concat([le4s(zeros4()), String.concat([le4s(A(is_mut)), le4s(B())])])
@@ -206,7 +207,7 @@ def gq_rhs() -> GQ:
 def bwd.kernel(+q: GQ) -> D.Kernel:
   +r = RZ.rz_rebuild(RZ.RZProg{gq_ar(q), gq_sink(q)}, False{}, False{})
   +k = P.rr_kernel_graph(RZ.RZProg.ar(r), RZ.RZProg.sink(r))
-  D.build_sink(O.Found.ar(k), O.Found.i(k))
+  F.build_sink(O.Found.ar(k), O.Found.i(k))
 
 # THE GRAD KERNEL'S ARGUMENTS, in its signature's order: the grad output, then the operand the
 # grad reads, then the seed. `gates/exec-gate.py`'s `bwd_sizes`/`dbr_sizes` rows pin the widths.
@@ -252,7 +253,7 @@ def adam(grads: List<&2, U32>) -> RZ.RZProg:
 def adam.kernel(+q: RZ.RZProg) -> D.Kernel:
   +r = RZ.rz_rebuild(q, False{}, False{})
   +k = P.rr_kernel_graph(RZ.RZProg.ar(r), RZ.RZProg.sink(r))
-  D.build_sink(O.Found.ar(k), O.Found.i(k))
+  F.build_sink(O.Found.ar(k), O.Found.i(k))
 
 # `pnew = p - lr*up`'s arguments, in the signature's order: the new parameter, then
 # p, m, g, b1_t, v, b2_t -- read off the rendered signature (`data0_6, data1_6, ..., data4_1,
@@ -274,9 +275,9 @@ def stage3(m: Result<&1, &1, U32 & String, String>) -> IO(Unit):
 def stage2(+grads: List<&2, U32>) -> IO(Unit):
   +k : D.Kernel = adam.kernel(adam(grads))
   do IO<Unit>:
-    Unit <- row("adam_sizes", D.Kernel.sizes(k))
+    Unit <- row("adam_sizes", F.Kernel.sizes(k))
     IO.bind(Result<&1, &1, U32 & String, String>, Unit,
-      D.run_kernel(k, adam.bufs(grads), cc(), arch()), stage3)
+      F.run_kernel(k, adam.bufs(grads), cc(), arch()), stage3)
 
 def stage_r(m: Result<&1, &1, U32 & String, String>, +grads: List<&2, U32>) -> IO(Unit):
   match m:
@@ -288,9 +289,9 @@ def run_dbr(+grads: List<&2, U32>) -> IO(Unit):
   +q : GQ = gq_rhs()
   +k : D.Kernel = bwd.kernel(q)
   do IO<Unit>:
-    Unit <- row("dbr_sizes", D.Kernel.sizes(k))
+    Unit <- row("dbr_sizes", F.Kernel.sizes(k))
     IO.bind(Result<&1, &1, U32 & String, String>, Unit,
-      D.run_kernel(k, bwd_rhs.bufs(), cc(), arch()), m => stage_r(m, grads))
+      F.run_kernel(k, bwd_rhs.bufs(), cc(), arch()), m => stage_r(m, grads))
 
 def stage1(m: Result<&1, &1, U32 & String, String>) -> IO(Unit):
   match m:
@@ -303,9 +304,9 @@ def run_bwd() -> IO(Unit):
   +q : GQ = gq()
   +k : D.Kernel = bwd.kernel(q)
   do IO<Unit>:
-    Unit <- row("bwd_sizes", D.Kernel.sizes(k))
+    Unit <- row("bwd_sizes", F.Kernel.sizes(k))
     IO.bind(Result<&1, &1, U32 & String, String>, Unit,
-      D.run_kernel(k, bwd.bufs(), cc(), arch()), stage1)
+      F.run_kernel(k, bwd.bufs(), cc(), arch()), stage1)
 
 def mut_of(m: Maybe<&1, String>) -> Bool:
   match m:
@@ -323,6 +324,6 @@ def main() -> IO(Unit):
     as : List<&1, String> <- IO.args()
     +is_mut : Bool = mut_of(List.get(&1, String, as, 1n))
     +k : D.Kernel = fwd.kernel()
-    Unit <- row("sizes", D.Kernel.sizes(k))
+    Unit <- row("sizes", F.Kernel.sizes(k))
     IO.bind(Result<&1, &1, U32 & String, String>, Unit,
-      D.run_kernel(k, fwd.bufs(is_mut), cc(), arch()), stage0)
+      F.run_kernel(k, fwd.bufs(is_mut), cc(), arch()), stage0)

@@ -9,6 +9,7 @@
 # nothing that the port needs.
 
 import Base
+import fixtures/ops_metal.bend as T
 import ./../tinybendygrad/runtime/ops_metal.bend as P
 import ./../tinybendygrad/helpers.bend as H
 import ./../tinybendygrad/device.bend as D
@@ -63,7 +64,7 @@ def mtl_params(cache: String, mv: String) -> String:
                  "\" -fno-caret-diagnostics"])
 
 def creq_len(nsrc: U32, nparams: U32) -> U32:
-  U32.add(16, U32.add(P.csrc_padded(nsrc), P.cparams_padded(nparams)))
+  U32.add(16, U32.add(T.csrc_padded(nsrc), T.cparams_padded(nparams)))
 
 # :50, `ret = reply[sum(struct.unpack('<LL', reply[8:16])):]` -- the data starts
 # at header size + warning size, both u32s read out of bytes 8..16. The SLICE
@@ -72,10 +73,10 @@ def creq_len(nsrc: U32, nparams: U32) -> U32:
 def mtl_lib.off(hdr: U32, warn: U32) -> U32: U32.add(hdr, warn)
 
 def ccompile.of(err: U32, head: U32, tail: U32, ibytes: U32, t: P.Tr) -> P.Tr:
-  P.ccompile.slice.at(P.cc_error_ok(err), head, tail, P.cgs_build(ibytes, P.cgs_create(t)))
+  P.ccompile.slice.at(T.cc_error_ok(err), head, tail, T.cgs_build(ibytes, T.cgs_create(t)))
 
 def ccompile(cerr: Bool, head: U32, tail: U32, ibytes: U32, t: P.Tr) -> P.Tr:
-  P.ccompile.ok(head, tail, P.cgs_build(ibytes, P.cgs_create(t)))
+  P.ccompile.ok(head, tail, T.cgs_build(ibytes, T.cgs_create(t)))
 
 # :123 `wait(self, dst, val, eq=False): pass` -- "the fence orders the queue",
 # so the NO-OP is the port: `q.wait` returns its trace untouched and
@@ -124,7 +125,7 @@ def sels_bytes() -> U32: U32.mul(18, S.Dt.itemsize(S.uint64()))
 # then the `cached_property`'s memo.
 def dev.sels(ar: D.Bar, dev: U32) -> P.Made:
   P.made.at(P.made.of(ar, dev, 18, S.uint64(), 0, D.spec(), P.Tr.of()),
-          P.selreg(P.Tr.of()))
+          T.selreg(P.Tr.of()))
 
 def dev.sels_made.at(d: P.Dev) -> P.Dev:
   match d:
@@ -169,10 +170,10 @@ def zero_row(i: U32, zero: U32) -> U32: U32.add(zero, U32.mul(8, i))
 # the three locals, the three-way tail.
 def q.submit(+d: P.Dev, +q: P.Q) -> P.Tr:
   +n = P.Q.ncmds(q)
-  a1 = P.q.submit.sizes.go(List.length(&2, P.Sz, P.Q.sizes(q)), 0, P.Q.sizes(q), P.Q.t(q))
-  P.q.submit.at(Bool.not(P.q.syms(q)), P.q.many(q, n), d, n, P.Q.npipes(q),
+  a1 = T.q.submit.sizes.go(List.length(&2, P.Sz, P.Q.sizes(q)), 0, P.Q.sizes(q), P.Q.t(q))
+  T.q.submit.at(Bool.not(P.q.syms(q)), P.q.many(q, n), d, n, P.Q.npipes(q),
               P.q.submit.zero(P.Q.nbytes(q)), 0, Bool.not(P.Dev.resid_ok(d)),
-              P.dev.apple9(P.Dev.arch(d)), a1)
+              P.dev.apple9(T.Dev.arch(d)), a1)
 
 # :262, `if prod(dims[3:]) > (mx := state.maxTotalThreadsPerThreadgroup()): raise`.
 # The local size's product against the pipeline's limit, and it is the ONLY
@@ -192,12 +193,12 @@ def icb_keep(d: P.Dev) -> P.Dev:
 
 def dev.icb(ar: D.Bar, dev: U32, +q: P.Q, +header: U32, ok: Bool) -> P.Made:
   +b = P.dev.new_icb(ar, dev, q, header)
-  a1 = P.icb_desc(P.Made.t(b))
-  a2 = P.icb_binds1(P.icb_cmdtype(a1))
-  a3 = P.icb_new(P.Q.ncmds(q), a2)
-  a4 = P.icb_ok(ok, a3)
-  a5 = P.icb_cmds(P.Q.ncmds(q), a4)
-  P.made.at(b, P.icb_store(header, P.Q.ncmds(q), P.Q.npipes(q), P.icb_setup(q, True{}, True{}, True{}, a5)))
+  a1 = T.icb_desc(P.Made.t(b))
+  a2 = T.icb_binds1(T.icb_cmdtype(a1))
+  a3 = T.icb_new(P.Q.ncmds(q), a2)
+  a4 = T.icb_ok(ok, a3)
+  a5 = T.icb_cmds(P.Q.ncmds(q), a4)
+  P.made.at(b, T.icb_store(header, P.Q.ncmds(q), P.Q.npipes(q), T.icb_setup(q, True{}, True{}, True{}, a5)))
 
 # THE SAME, with the two `checked` refusals and the :262 local-size refusal
 # driven. `mt_icb_refuse_n` is the row that sees the TRUNCATION at command 1 of
@@ -205,12 +206,12 @@ def dev.icb(ar: D.Bar, dev: U32, +q: P.Q, +header: U32, ok: Bool) -> P.Made:
 def dev.icb.rf(ar: D.Bar, dev: U32, +q: P.Q, +header: U32, ok: Bool, +lib_ok: Bool,
                +pipe_ok: Bool, +lo: Bool) -> P.Made:
   +b = P.dev.new_icb(ar, dev, q, header)
-  a1 = P.icb_desc(P.Made.t(b))
-  a2 = P.icb_binds1(P.icb_cmdtype(a1))
-  a3 = P.icb_new(P.Q.ncmds(q), a2)
-  a4 = P.icb_ok(ok, a3)
-  a5 = P.icb_cmds(P.Q.ncmds(q), a4)
-  P.made.at(b, P.icb_store(header, P.Q.ncmds(q), P.Q.npipes(q), P.icb_setup(q, lib_ok, pipe_ok, lo, a5)))
+  a1 = T.icb_desc(P.Made.t(b))
+  a2 = T.icb_binds1(T.icb_cmdtype(a1))
+  a3 = T.icb_new(P.Q.ncmds(q), a2)
+  a4 = T.icb_ok(ok, a3)
+  a5 = T.icb_cmds(P.Q.ncmds(q), a4)
+  P.made.at(b, T.icb_store(header, P.Q.ncmds(q), P.Q.npipes(q), T.icb_setup(q, lib_ok, pipe_ok, lo, a5)))
 
 
 # :174-179, `_alloc`, in source order: the buffer, the refusal, `mark_resident`,
@@ -221,11 +222,11 @@ def dev.icb.rf(ar: D.Bar, dev: U32, +q: P.Q, +header: U32, ok: Bool, +lib_ok: Bo
 def alloc.of(ar: D.Bar, dev: U32, +size: U32, ext: Bool, ok: Bool, +d: P.Dev) -> P.Made:
   match d:
     case P.Dev{sysdev, queue, resid, event, fence, res, nres, arch, fam, nics, nslot, sels_made, +t}:
-      +a1 = Bool.pick(P.Tr, ext, P.alloc_ext(t), P.alloc_size(size, t))
-      +a2 = P.alloc_ok(ok, a1)
+      +a1 = Bool.pick(P.Tr, ext, T.alloc_ext(t), T.alloc_size(size, t))
+      +a2 = T.alloc_ok(ok, a1)
       a3 = P.Dev.tr(P.dev.mark_resident(P.Tr.here(a1), True{}, P.Dev.at(d, a2)))
       +b = P.made.of(ar, dev, size, S.uint8(), 0, D.spec(), a3)
-      P.made.at(b, P.alloc_contents(P.alloc_addr(P.Made.t(b))))
+      P.made.at(b, T.alloc_contents(T.alloc_addr(P.Made.t(b))))
 
 # :185, `def _offset(self, buf, size, offset): return buf + offset`. THE SAME
 # LINE as `device.py:330`'s `HostAllocator._offset`, and `D.host_offset` is that
@@ -250,12 +251,12 @@ def wait_ok(ok: Bool, +t: P.Tr) -> P.Tr: P.Tr.refuse(t, ok)
 # `Bool` LIST is not a usable type here -- device.bend's measured constraint, and the
 # same reason `exec`'s symbolic test is a six-bit MASK.
 def dev.sync_scan(+size: U32, filled: Bool, t: P.Tr) -> P.Tr:
-  P.dev.sync.go(U32.to_nat(P.sync_count(size)), P.sync_starts(size), filled, t)
+  T.dev.sync.go(U32.to_nat(T.sync_count(size)), T.sync_starts(size), filled, t)
 
 def dev.pools.at(has: Bool, +t: P.Tr) -> P.Tr:
   match has:
-    case True{}: P.pool_push(P.pool_pop(t))
-    case False{}: P.pool_push(t)
+    case True{}: T.pool_push(T.pool_pop(t))
+    case False{}: T.pool_push(t)
 
 
 # --- THE GATE ROWS ------------------------------------------------------
@@ -321,13 +322,13 @@ def q2_pipe(l1: U32, l2: U32, n2: String) -> P.Q:
   q.exec(q.exec(P.Q.of(), 1n, [], l1, "kern", DIMS(), 0), 1n, [], l2, n2, DIMS(), 0)
 def fx_t(dev: P.Dev) -> P.Tr: P.Tr.of()
 
-def kinds(k: U32, t: P.Tr) -> List<&2, U32>: P.Tr.args(k, P.Tr.calls(t))
+def kinds(k: U32, t: P.Tr) -> List<&2, U32>: T.Tr.args(k, P.Tr.calls(t))
 def sels_of(t: P.Tr) -> List<&2, U32>: P.Tr.sels(P.CALL_MSGSEND(), P.Tr.calls(t))
 def store_slots(t: P.Tr) -> List<&2, U32>: P.Tr.sels(P.CALL_STORE(), P.Tr.calls(t))
-def stores(t: P.Tr) -> List<&2, U32>: P.Tr.args(P.CALL_STORE(), P.Tr.calls(t))
-def ncalls(k: U32, t: P.Tr) -> U32: P.Tr.count(k, P.Tr.calls(t))
+def stores(t: P.Tr) -> List<&2, U32>: T.Tr.args(P.CALL_STORE(), P.Tr.calls(t))
+def ncalls(k: U32, t: P.Tr) -> U32: T.Tr.count(k, P.Tr.calls(t))
 def seen(t: P.Tr) -> U32: U32.from_nat(List.length(&2, P.Call, P.Tr.calls(t)))
-def seq(t: P.Tr, pat: List<&2, P.Call>) -> Bool: P.Tr.has(P.Tr.calls(t), pat)
+def seq(t: P.Tr, pat: List<&2, P.Call>) -> Bool: T.Tr.has(P.Tr.calls(t), pat)
 
 def row(nm: String, b: Bool) -> IO(Unit): IO.print(String.concat([nm, "=", Bool.show(b)]))
 def urow(nm: String, v: U32) -> IO(Unit): IO.print(String.concat([nm, "=", U32.show(v)]))
@@ -349,7 +350,7 @@ def lrow(nm: String, xs: List<&2, U32>) -> IO(Unit):
 # move, because `.index` of a name that is not there is 0 and 0 is `queue`'s.
 def sel_n() -> U32: U32.from_nat(List.length(&2, D.AEnt, P.sel_table()))
 def sel_h() -> U32: U32.from_nat(List.length(&2, String, handles()))
-def sel_s() -> U32: U32.from_nat(List.length(&2, String, P.selectors()))
+def sel_s() -> U32: U32.from_nat(List.length(&2, String, T.selectors()))
 
 def t_sel() -> IO(Unit):
   do IO<Unit>:
@@ -414,16 +415,16 @@ def t_compiler() -> IO(Unit):
     # `round_up(len, 4) - len` transcription answers 0 where the source says 1,
     # and 0 is what the other seven rows also say, so only the `len == 4` one
     # can see it.
-    urow("mt_pad0", P.csrc_pad(0))
-    urow("mt_pad1", P.csrc_pad(1))
-    urow("mt_pad2", P.csrc_pad(2))
-    urow("mt_pad3", P.csrc_pad(3))
-    urow("mt_pad4", P.csrc_pad(4))
-    urow("mt_pad5", P.csrc_pad(5))
-    urow("mt_pad7", P.csrc_pad(7))
-    urow("mt_psrc7", P.csrc_padded(7))
-    urow("mt_psrc4", P.csrc_padded(4))
-    urow("mt_ppar109", P.cparams_padded(109))
+    urow("mt_pad0", T.csrc_pad(0))
+    urow("mt_pad1", T.csrc_pad(1))
+    urow("mt_pad2", T.csrc_pad(2))
+    urow("mt_pad3", T.csrc_pad(3))
+    urow("mt_pad4", T.csrc_pad(4))
+    urow("mt_pad5", T.csrc_pad(5))
+    urow("mt_pad7", T.csrc_pad(7))
+    urow("mt_psrc7", T.csrc_padded(7))
+    urow("mt_psrc4", T.csrc_padded(4))
+    urow("mt_ppar109", T.cparams_padded(109))
     urow("mt_req7", creq_len(7, 109))
     urow("mt_req1", creq_len(1, 109))
     urow("mt_qq", 16)
@@ -463,8 +464,8 @@ def t_seam() -> IO(Unit):
     urow("mt_macos_major", 26)
     srow("mt_ver_host", metal_version(26))
     # :62-63 -- a REAL kernel's two blob lengths and the request they make.
-    urow("mt_psrc238", P.csrc_padded(238))
-    urow("mt_ppar145", P.cparams_padded(145))
+    urow("mt_psrc238", T.csrc_padded(238))
+    urow("mt_ppar145", T.cparams_padded(145))
     urow("mt_req238", creq_len(238, 145))
     # :50 -- the header the REAL reply carried, and the MTLB it therefore starts at.
     urow("mt_liboff_host", mtl_lib.off(104, 0))
@@ -478,8 +479,8 @@ def t_seam() -> IO(Unit):
     # :47 -- the callback's own test, against the codes this host really returned.
     urow("mt_err_ok", 0)
     urow("mt_err_compile", 2)
-    row("mt_cb_ok0", P.cc_error_ok(0))
-    row("mt_cb_bad2", P.cc_error_ok(2))
+    row("mt_cb_ok0", T.cc_error_ok(0))
+    row("mt_cb_bad2", T.cc_error_ok(2))
     # THE TWO ARMS AS TRACES. One compiles and keeps both calls; the other calls and
     # then refuses, and the call COUNT is the row that says the refusal is a
     # TRUNCATION and not a skip -- which is the whole template of this file.
@@ -511,7 +512,7 @@ def t_wired() -> IO(Unit):
     # :85-86, both tables, element for element -- the rows `.index` cannot see,
     # because a reordered pair of selectors with the same COUNT keeps every index.
     row("mt_tbl_handles", str_list_eq(handles(), ["queue", "event", "fence", "resources", "count"]))
-    row("mt_tbl_sels", str_list_eq(P.selectors(), ["commandBuffer", "computeCommandEncoder", "waitForFence:",
+    row("mt_tbl_sels", str_list_eq(T.selectors(), ["commandBuffer", "computeCommandEncoder", "waitForFence:",
                                                  "updateFence:", "encodeSignalEvent:value:", "endEncoding",
                                                  "commit", "useResources:count:usage:",
                                                  "executeCommandsInBuffer:withRange:",
@@ -525,7 +526,7 @@ def t_wired() -> IO(Unit):
     # from `str_list_eq` moved nothing. `mt_tbl_reorder` and `mt_tbl_wrong` are the
     # two negative halves: one swaps two names and one changes one, and a length
     # check alone sees NEITHER.
-    row("mt_tbl_reorder", Bool.not(str_list_eq(P.selectors(), ["computeCommandEncoder", "commandBuffer", "waitForFence:",
+    row("mt_tbl_reorder", Bool.not(str_list_eq(T.selectors(), ["computeCommandEncoder", "commandBuffer", "waitForFence:",
                                                             "updateFence:", "encodeSignalEvent:value:", "endEncoding",
                                                             "commit", "useResources:count:usage:",
                                                             "executeCommandsInBuffer:withRange:",
@@ -544,7 +545,7 @@ def t_wired() -> IO(Unit):
     # `range(5, 13, 4)` = six calls. The polarity is worth a comment because the
     # obvious reading of "filled" is the opposite one and it silently halves the
     # count from 6 to 0.
-    lrow("mt_sync_scan_idx", P.sync_starts(13))
+    lrow("mt_sync_scan_idx", T.sync_starts(13))
     # M51's FIXTURE. `mt_sync_scan_idx` reads `sync_starts` DIRECTLY, so a scan that
     # walked one entry too few moved nothing -- the row never went through the def
     # under repair, and `sync_starts` is unchanged by such a bug.
@@ -553,14 +554,14 @@ def t_wired() -> IO(Unit):
     # the length and `sync_starts` only walks it -- so a scan that lost its last
     # entry is a COUNT bug and needs two sizes to be visible at all.
     urow("mt_sync_scan_calls21", seen(dev.sync_scan(21, False{}, P.Tr.of())))
-    lrow("mt_sync_scan_idx21", P.sync_starts(21))
+    lrow("mt_sync_scan_idx21", T.sync_starts(21))
     +u : P.Tr <- IO.pure(P.Tr, dev.sync_scan(13, False{}, P.Tr.of()))
     urow("mt_sync_scan_calls", seen(u))
     row("mt_sync_scan_refused", P.Tr.refused(u))
     +w : P.Tr <- IO.pure(P.Tr, dev.sync_scan(13, True{}, P.Tr.of()))
     urow("mt_sync_noscan_calls", seen(w))
     # `size` below P.SYNC_START is an EMPTY range in Python, not a negative count.
-    lrow("mt_sync_scan_small", P.sync_starts(4))
+    lrow("mt_sync_scan_small", T.sync_starts(4))
     urow("mt_sync_scan_small_calls", seen(dev.sync_scan(4, False{}, P.Tr.of())))
 
     # :247, the NSString, wired in -- `mt_pipe_order` and `mt_pipe_sels` are the
@@ -589,7 +590,7 @@ def t_init() -> IO(Unit):
     lrow("mt_init_sels", kinds(P.CALL_MSGSEND(), t))
     urow("mt_init_new_n", ncalls(P.CALL_MSGSEND(), t))
     lrow("mt_init_sels_only", sels_of(t))
-    srow("mt_init_arch", P.Dev.arch(d))
+    srow("mt_init_arch", T.Dev.arch(d))
     urow("mt_init_fam", P.Dev.fam(d))
     row("mt_init_resid", P.Dev.resid_ok(d))
     lrow("mt_init_queueargs", kinds(3, t))
@@ -604,14 +605,14 @@ def t_init() -> IO(Unit):
     srow("mt_msg_noqueue", "Cannot allocate a new command queue")
     # the family table, BOTH DIRECTIONS
     urow("mt_fam_n", U32.from_nat(List.length(&2, D.AEnt, P.families())))
-    urow("mt_fam_apple8", P.check_family([1008], "Apple"))
-    urow("mt_fam_apple8_9", P.check_family([1008, 1009], "Apple"))
-    urow("mt_fam_apple9", P.check_family([1008, 1009], "Apple"))
-    urow("mt_fam_apple_first", P.check_family([1001, 1002, 1003], "Apple"))
-    urow("mt_fam_mac", P.check_family([2001, 2002], "Mac"))
-    urow("mt_fam_mac_catalyst", P.check_family([2001, 2002, 4001, 4002], "Mac"))
-    urow("mt_fam_none", P.check_family([2001, 2002], "Apple"))
-    urow("mt_fam_apple9_family", P.check_family([1009], "Apple"))
+    urow("mt_fam_apple8", T.check_family([1008], "Apple"))
+    urow("mt_fam_apple8_9", T.check_family([1008, 1009], "Apple"))
+    urow("mt_fam_apple9", T.check_family([1008, 1009], "Apple"))
+    urow("mt_fam_apple_first", T.check_family([1001, 1002, 1003], "Apple"))
+    urow("mt_fam_mac", T.check_family([2001, 2002], "Mac"))
+    urow("mt_fam_mac_catalyst", T.check_family([2001, 2002, 4001, 4002], "Mac"))
+    urow("mt_fam_none", T.check_family([2001, 2002], "Apple"))
+    urow("mt_fam_apple9_family", T.check_family([1009], "Apple"))
     srow("mt_fam_nm", P.fam_nm(1008))
     srow("mt_fam_nm_metal", P.fam_nm(5002))
     srow("mt_fam_nm_missing", P.fam_nm(4242))
@@ -658,12 +659,12 @@ def t_init() -> IO(Unit):
 def run_pat(+d: P.Dev, +n: U32) -> List<&2, P.Call>:
   [P.Call{P.CALL_MSGSEND, 5, 0},
    P.Call{P.CALL_MSGSEND, 6, 0},
-   P.Call{P.CALL_MSGSEND, 7, P.Dev.fence(d)},
-   P.Call{P.CALL_MSGSEND, 12, P.Dev.nres(d)},
+   P.Call{P.CALL_MSGSEND, 7, T.Dev.fence(d)},
+   P.Call{P.CALL_MSGSEND, 12, T.Dev.nres(d)},
    P.Call{P.CALL_MSGSEND, 15, hdr_pipe(n, 0)},
    P.Call{P.CALL_MSGSEND, 16, fx_zero()},
    P.Call{P.CALL_MSGSEND, 13, n},
-   P.Call{P.CALL_MSGSEND, 8, P.Dev.fence(d)},
+   P.Call{P.CALL_MSGSEND, 8, T.Dev.fence(d)},
    P.Call{P.CALL_MSGSEND, 10, 0},
    P.Call{P.CALL_MSGSEND, 9, 0},
    P.Call{P.CALL_MSGSEND, 11, 0}]
@@ -673,7 +674,7 @@ def t_run() -> IO(Unit):
     +d : P.Dev <- IO.pure(P.Dev, fx_dev0())
     +t : P.Tr <- IO.pure(P.Tr, q.submit(d, fx_q(0)))
     # THE MATCHER PINS ITSELF FIRST, because every order row below depends on it
-    # being a real SUBSEQUENCE test. `P.Tr.has`'s fuel is the TRACE length and the
+    # being a real SUBSEQUENCE test. `T.Tr.has`'s fuel is the TRACE length and the
     # answer is `at == patlen`; get either half wrong and it answers True to
     # everything, which is the bug the WebGPU template's M23 documents.
     row("mt_has_reverse", Bool.not(seq(t, [P.Call{P.CALL_MSGSEND, 11, 0},
@@ -687,7 +688,7 @@ def t_run() -> IO(Unit):
     # WebGPU template's M23 says a subsequence matcher needs.
     +tl : P.Tr <- IO.pure(P.Tr, q.submit(fx_dev(), q.timestamp(fx_q(0))))
     row("mt_has_late", seq(tl, [P.Call{P.CALL_MSGSEND, 11, 0}]))
-    row("mt_has_late2", seq(tl, [P.Call{P.CALL_STORE, P.slot_at(7, 1), 0}]))
+    row("mt_has_late2", seq(tl, [P.Call{P.CALL_STORE, T.slot_at(7, 1), 0}]))
     row("mt_has_late_absent", Bool.not(seq(tl, [P.Call{P.CALL_MSGSEND, 10, 1}])))
     row("mt_run_order", seq(t, run_pat(d, 2)))
     urow("mt_run_calls", seen(t))
@@ -756,10 +757,10 @@ def t_geometry() -> IO(Unit):
     lrow("mt_items_3_2", P.q.items(3n, [4, 2]))
     # `layout_args`, MEASURED through tinygrad's own `layout_args`:
     #   [u64, i32] at 0 -> [0:8, 8:4];  [u64, f16, f16] at 256 -> 256, 264, 266
-    lrow("mt_layout_2buf1var", P.q.flat(P.q.layout(0, P.q.items(2n, [4])), Nil{}))
-    lrow("mt_layout_3buf", P.q.flat(P.q.layout(0, P.q.items(3n, [])), Nil{}))
-    lrow("mt_layout_at256", P.q.flat(P.q.layout(256, P.q.items(1n, [2, 2])), Nil{}))
-    lrow("mt_layout_1buf", P.q.flat(P.q.layout(0, P.q.items(1n, [])), Nil{}))
+    lrow("mt_layout_2buf1var", T.q.flat(P.q.layout(0, P.q.items(2n, [4])), Nil{}))
+    lrow("mt_layout_3buf", T.q.flat(P.q.layout(0, P.q.items(3n, [])), Nil{}))
+    lrow("mt_layout_at256", T.q.flat(P.q.layout(256, P.q.items(1n, [2, 2])), Nil{}))
+    lrow("mt_layout_1buf", T.q.flat(P.q.layout(0, P.q.items(1n, [])), Nil{}))
     # :113's `max(..., default=off + 8)` -- the `default` is the whole point and
     # `mt_end_empty` is the only row that reaches it.
     urow("mt_end_2buf1var", P.q.end(0, P.q.layout(0, P.q.items(2n, [4]))))
@@ -837,7 +838,7 @@ def t_alloc() -> IO(Unit):
     # :175-179, the ORDER of the three calls: the buffer, then the ADDRESS, then
     # the CONTENTS -- because Python evaluates the BufferStorage's three
     # arguments left to right and `gpuAddress()` is the first of them.
-    +a : P.Made <- IO.pure(P.Made, alloc.of(D.bar_empty(), P.MTL_DEV(), 64, False{}, True{}, fx_dev0()))
+    +a : P.Made <- IO.pure(P.Made, alloc.of(D.bar_empty(), T.MTL_DEV(), 64, False{}, True{}, fx_dev0()))
     # the binder is `t1` and not `at`, because `x.at` is Bend's namespace
     # selector and a `do`-block binder named `at` reads as one.
     +t1 : P.Tr <- IO.pure(P.Tr, P.Made.t(a))
@@ -847,12 +848,12 @@ def t_alloc() -> IO(Unit):
     urow("mt_alloc_nbytes", P.Made.nbytes(a))
     lrow("mt_alloc_size_arg", kinds(9, t1))
     # the EXTERNAL arm, :175's `MTLBuffer(options.external_ptr)`
-    +e : P.Made <- IO.pure(P.Made, alloc.of(D.bar_empty(), P.MTL_DEV(), 64, True{}, True{}, fx_dev0()))
+    +e : P.Made <- IO.pure(P.Made, alloc.of(D.bar_empty(), T.MTL_DEV(), 64, True{}, True{}, fx_dev0()))
     lrow("mt_alloc_ext_kinds", kinds(9, P.Made.t(e)))
     # the OOM refusal and its MESSAGE
-    srow("mt_oom_64", P.msg_oom(64))
-    srow("mt_oom_0", P.msg_oom(0))
-    +o : P.Made <- IO.pure(P.Made, alloc.of(D.bar_empty(), P.MTL_DEV(), 64, False{}, False{}, fx_dev0()))
+    srow("mt_oom_64", T.msg_oom(64))
+    srow("mt_oom_0", T.msg_oom(0))
+    +o : P.Made <- IO.pure(P.Made, alloc.of(D.bar_empty(), T.MTL_DEV(), 64, False{}, False{}, fx_dev0()))
     row("mt_alloc_refused", P.Tr.refused(P.Made.t(o)))
     urow("mt_alloc_refused_calls", seen(P.Made.t(o)))
     # :185 `_offset` IS `device.py:330`'s, consumed rather than re-derived
@@ -863,15 +864,15 @@ def t_alloc() -> IO(Unit):
     row("mt_lru_alloc", D.recycled(True{}, True{}, D.spec()))
     urow("mt_icb_binds", 1)
     urow("mt_icb_ix", 0)
-    urow("mt_icb_max0", P.icb_max(0))
-    urow("mt_icb_max2", P.icb_max(2))
+    urow("mt_icb_max0", T.icb_max(0))
+    urow("mt_icb_max2", T.icb_max(2))
     # `mark_resident`, the TWO PATHS. With a residency set: TWO calls and
     # `resources` UNCHANGED. Without: NO residency call and TWO stores.
     +mr : P.Dev <- IO.pure(P.Dev, P.dev.mark_resident(7, True{}, fx_dev()))
     row("mt_resid_excl", u32_list_eq(kinds(14, P.Dev.tr(mr)), [7]))
     urow("mt_resid_excl_commits", ncalls(16, P.Dev.tr(mr)))
     urow("mt_resid_excl_stores", ncalls(P.CALL_STORE(), P.Dev.tr(mr)))
-    urow("mt_resid_excl_nres", P.Dev.nres(mr))
+    urow("mt_resid_excl_nres", T.Dev.nres(mr))
     urow("mt_resid_excl_len", U32.from_nat(List.length(&2, U32, P.Dev.res(mr))))
     lrow("mt_resid_add_sels", sels_of(P.Dev.tr(mr)))
     +md : P.Dev <- IO.pure(P.Dev, P.dev.mark_resident(7, False{}, fx_dev()))
@@ -881,13 +882,13 @@ def t_alloc() -> IO(Unit):
     lrow("mt_resid_stores", kinds(P.CALL_STORE(), P.Dev.tr(m0)))
     lrow("mt_resid_store_slots", store_slots(P.Dev.tr(m0)))
     urow("mt_resid_made", U32.from_nat(List.length(&2, U32, P.Dev.res(m0))))
-    urow("mt_resid_nres0", P.Dev.nres(m0))
+    urow("mt_resid_nres0", T.Dev.nres(m0))
     # and WITHOUT the sels table, which is the `cached_property` guard
     +m1 : P.Dev <- IO.pure(P.Dev, P.dev.mark_resident(7, True{}, fx_dev0()))
     urow("mt_resid_nomade", ncalls(P.CALL_STORE(), P.Dev.tr(m1)))
-    urow("mt_resid_nomade_nres", P.Dev.nres(m1))
+    urow("mt_resid_nomade_nres", T.Dev.nres(m1))
     # :224's THIRTEEN `sel_registerName` calls, in the SELECTORS order
-    +sm : P.Made <- IO.pure(P.Made, dev.sels(D.bar_empty(), P.MTL_DEV()))
+    +sm : P.Made <- IO.pure(P.Made, dev.sels(D.bar_empty(), T.MTL_DEV()))
     urow("mt_sels_sels", ncalls(37, P.Made.t(sm)))
     lrow("mt_sels_sel_args", kinds(37, P.Made.t(sm)))
     urow("mt_sels_n", P.Made.nbytes(sm))
@@ -907,7 +908,7 @@ def t_alloc() -> IO(Unit):
     row("mt_slots_thresh5", dev.wants_slots(5))
     urow("mt_slots_str", 8)
     # :101 `mtl_poll` and :273 `_wait_signal`
-    +p : P.Tr <- IO.pure(P.Tr, P.mtl_poll(fx_dev0()))
+    +p : P.Tr <- IO.pure(P.Tr, T.mtl_poll(fx_dev0()))
     lrow("mt_poll_sels", sels_of(p))
     urow("mt_poll_calls", seen(p))
     lrow("mt_waitsig_t", kinds(31, dev.waitsig(5000, P.Tr.of())))
@@ -915,7 +916,7 @@ def t_alloc() -> IO(Unit):
     row("mt_wait_ok", Bool.not(P.Tr.refused(wait_ok(True{}, P.Tr.of()))))
     row("mt_wait_bad", P.Tr.refused(wait_ok(False{}, P.Tr.of())))
     srow("mt_msg_badlib", msg_badlib())
-    srow("mt_msg_noicb", P.msg_noicb())
+    srow("mt_msg_noicb", T.msg_noicb())
     srow("mt_msg_local", msg_local(4, 1, 1, 1024))
     srow("mt_msg_local_1", msg_local(1, 1, 1, 256))
 
@@ -937,27 +938,27 @@ def pipe_pat() -> List<&2, P.Call>:
 
 def t_icb() -> IO(Unit):
   do IO<Unit>:
-    +p : P.Tr <- IO.pure(P.Tr, P.dev.pipeline(True{}, True{}, P.Tr.of()))
+    +p : P.Tr <- IO.pure(P.Tr, T.dev.pipeline(True{}, True{}, P.Tr.of()))
     row("mt_pipe_order", seq(p, pipe_pat()))
     urow("mt_pipe_calls", seen(p))
     lrow("mt_pipe_sels", sels_of(p))
     row("mt_pipe_ok", Bool.not(P.Tr.refused(p)))
-    +p1 : P.Tr <- IO.pure(P.Tr, P.dev.pipeline(False{}, True{}, P.Tr.of()))
+    +p1 : P.Tr <- IO.pure(P.Tr, T.dev.pipeline(False{}, True{}, P.Tr.of()))
     row("mt_pipe_librefuse", P.Tr.refused(p1))
     urow("mt_pipe_librefuse_calls", seen(p1))
-    +p2 : P.Tr <- IO.pure(P.Tr, P.dev.pipeline(True{}, False{}, P.Tr.of()))
+    +p2 : P.Tr <- IO.pure(P.Tr, T.dev.pipeline(True{}, False{}, P.Tr.of()))
     row("mt_pipe_typerefuse", P.Tr.refused(p2))
     # :259's TWO calls per command, and :261-265's five per command
-    +b : P.Made <- IO.pure(P.Made, dev.icb(D.bar_empty(), P.MTL_DEV(), fx_q(0), icb_header(fx_zero()), True{}))
+    +b : P.Made <- IO.pure(P.Made, dev.icb(D.bar_empty(), T.MTL_DEV(), fx_q(0), icb_header(fx_zero()), True{}))
     +bt : P.Tr <- IO.pure(P.Tr, P.Made.t(b))
     urow("mt_icb_calls", seen(bt))
     urow("mt_icb_nbytes", P.Made.nbytes(b))
     urow("mt_icb_cmds", ncalls(26, bt))
     urow("mt_icb_retain", ncalls(13, bt))
-    urow("mt_icb_bind", ncalls(P.CALL_SETKBUF(), bt))
+    urow("mt_icb_bind", ncalls(T.CALL_SETKBUF(), bt))
     urow("mt_icb_bar", ncalls(30, bt))
     urow("mt_icb_conc", ncalls(29, bt))
-    lrow("mt_icb_kbuf_args", kinds(P.CALL_SETKBUF(), bt))
+    lrow("mt_icb_kbuf_args", kinds(T.CALL_SETKBUF(), bt))
     lrow("mt_icb_cmd_args", kinds(26, bt))
     lrow("mt_icb_store", kinds(P.CALL_STORE(), bt))
     lrow("mt_icb_storeslots", store_slots(bt))
@@ -973,11 +974,11 @@ def t_icb() -> IO(Unit):
       P.Call{26, P.sel_ix("indirectComputeCommandAtIndex"), 1},
       P.Call{13, P.sel_ix("retain"), 1},
       P.Call{21, P.sel_ix("newComputePipelineStateWithDescriptor_options_reflection_error"), 0},
-      P.Call{P.CALL_SETKBUF, P.sel_ix("setKernelBuffer_offset_atIndex"), 0},
+      P.Call{T.CALL_SETKBUF, P.sel_ix("setKernelBuffer_offset_atIndex"), 0},
       P.Call{29, P.sel_ix("concurrentDispatchThreadgroups_threadsPerThreadgroup"), 0},
       P.Call{30, P.sel_ix("setBarrier"), 0},
       P.Call{21, P.sel_ix("newComputePipelineStateWithDescriptor_options_reflection_error"), 0},
-      P.Call{P.CALL_SETKBUF, P.sel_ix("setKernelBuffer_offset_atIndex"), 256}]))
+      P.Call{T.CALL_SETKBUF, P.sel_ix("setKernelBuffer_offset_atIndex"), 256}]))
     row("mt_icb_ok", Bool.not(P.Tr.refused(bt)))
     row("mt_icb_order", seq(bt, [P.Call{P.CALL_MSGSEND, P.sel_ix("new"), 0},
       P.Call{23, P.sel_ix("setCommandTypes"), 32},
@@ -985,19 +986,19 @@ def t_icb() -> IO(Unit):
       P.Call{25, P.sel_ix("newIndirectCommandBufferWithDescriptor_maxCommandCount_options"), 2},
       P.Call{26, P.sel_ix("indirectComputeCommandAtIndex"), 0},
       P.Call{13, P.sel_ix("retain"), 0},
-      P.Call{P.CALL_SETKBUF, P.sel_ix("setKernelBuffer_offset_atIndex"), 0},
+      P.Call{T.CALL_SETKBUF, P.sel_ix("setKernelBuffer_offset_atIndex"), 0},
       P.Call{29, P.sel_ix("concurrentDispatchThreadgroups_threadsPerThreadgroup"), 0},
       P.Call{30, P.sel_ix("setBarrier"), 0},
       P.Call{P.CALL_STORE, U32.div(icb_header(fx_zero()), 8), 4}]))
     # the ICB refusal, :258
-    +bn : P.Made <- IO.pure(P.Made, dev.icb(D.bar_empty(), P.MTL_DEV(), fx_q(0), icb_header(fx_zero()), False{}))
+    +bn : P.Made <- IO.pure(P.Made, dev.icb(D.bar_empty(), T.MTL_DEV(), fx_q(0), icb_header(fx_zero()), False{}))
     row("mt_icb_refuse", P.Tr.refused(P.Made.t(bn)))
     urow("mt_icb_refuse_calls", seen(P.Made.t(bn)))
     # THE PER-COMMAND REFUSAL, :262, and it needs TWO commands to be visible:
     # with one command the truncation is the same length as with none, so the
     # COUNT row and the ORDER row are both blind to it on a one-command fixture.
-    +c0 : P.Tr <- IO.pure(P.Tr, P.Made.t(dev.icb.rf(D.bar_empty(), P.MTL_DEV(), fx_q(0), icb_header(256), True{}, True{}, True{}, True{})))
-    +c1 : P.Tr <- IO.pure(P.Tr, P.Made.t(dev.icb.rf(D.bar_empty(), P.MTL_DEV(), fx_q(0), icb_header(256), True{}, True{}, True{}, False{})))
+    +c0 : P.Tr <- IO.pure(P.Tr, P.Made.t(dev.icb.rf(D.bar_empty(), T.MTL_DEV(), fx_q(0), icb_header(256), True{}, True{}, True{}, True{})))
+    +c1 : P.Tr <- IO.pure(P.Tr, P.Made.t(dev.icb.rf(D.bar_empty(), T.MTL_DEV(), fx_q(0), icb_header(256), True{}, True{}, True{}, False{})))
     row("mt_icb_local_ok", Bool.not(P.Tr.refused(c0)))
     urow("mt_icb_local_ok_calls", seen(c0))
     row("mt_icb_local_refuse", P.Tr.refused(c1))
@@ -1008,15 +1009,15 @@ def t_icb() -> IO(Unit):
     # PLACE; the positive half only says the pipeline was built.
     row("mt_icb_local_pipeline", seq(c1, [P.Call{19, P.sel_ix("setComputeFunction"), 0},
       P.Call{21, P.sel_ix("newComputePipelineStateWithDescriptor_options_reflection_error"), 0}]))
-    row("mt_icb_local_bound", Bool.not(seq(c1, [P.Call{P.CALL_SETKBUF, P.sel_ix("setKernelBuffer_offset_atIndex"), 0}])))
+    row("mt_icb_local_bound", Bool.not(seq(c1, [P.Call{T.CALL_SETKBUF, P.sel_ix("setKernelBuffer_offset_atIndex"), 0}])))
     # the per-command `checked` refusals reach the same place
-    +c2 : P.Tr <- IO.pure(P.Tr, P.Made.t(dev.icb.rf(D.bar_empty(), P.MTL_DEV(), fx_q(0), icb_header(256), True{}, False{}, True{}, True{})))
+    +c2 : P.Tr <- IO.pure(P.Tr, P.Made.t(dev.icb.rf(D.bar_empty(), T.MTL_DEV(), fx_q(0), icb_header(256), True{}, False{}, True{}, True{})))
     row("mt_icb_librefuse", P.Tr.refused(c2))
     urow("mt_icb_librefuse_calls", seen(c2))
     # the OTHER `checked`, :249's, on the same fixture: the pipeline TYPE refusal
     # and the library refusal are the two sites `checked` wraps, and the second
     # is only reachable if the first passes.
-    +c3 : P.Tr <- IO.pure(P.Tr, P.Made.t(dev.icb.rf(D.bar_empty(), P.MTL_DEV(), fx_q(0), icb_header(fx_zero()), True{}, True{}, False{}, True{})))
+    +c3 : P.Tr <- IO.pure(P.Tr, P.Made.t(dev.icb.rf(D.bar_empty(), T.MTL_DEV(), fx_q(0), icb_header(fx_zero()), True{}, True{}, False{}, True{})))
     row("mt_icb_typerefuse", P.Tr.refused(c3))
     urow("mt_icb_typerefuse_calls", seen(c3))
 
@@ -1028,28 +1029,28 @@ def t_sync() -> IO(Unit):
     urow("mt_sync_end_off", 2)
     # `range(5, size, 4)` -- the count AND the list, because a wrong step gives
     # the right count for some sizes and the wrong list for all of them.
-    urow("mt_sync_n0", P.sync_count(0))
-    urow("mt_sync_n4", P.sync_count(4))
-    urow("mt_sync_n5", P.sync_count(5))
-    urow("mt_sync_n9", P.sync_count(9))
-    urow("mt_sync_n13", P.sync_count(13))
-    urow("mt_sync_n17", P.sync_count(17))
-    urow("mt_sync_n21", P.sync_count(21))
-    lrow("mt_sync_idx17", P.sync_range.go(3n, 5, Nil{}))
-    lrow("mt_sync_idx21", P.sync_range.go(4n, 5, Nil{}))
-    lrow("mt_sync_idx5", P.sync_range.go(1n, 5, Nil{}))
-    urow("mt_sync_end_slot5", P.sync_end_slot(5))
-    urow("mt_sync_end_slot9", P.sync_end_slot(9))
+    urow("mt_sync_n0", T.sync_count(0))
+    urow("mt_sync_n4", T.sync_count(4))
+    urow("mt_sync_n5", T.sync_count(5))
+    urow("mt_sync_n9", T.sync_count(9))
+    urow("mt_sync_n13", T.sync_count(13))
+    urow("mt_sync_n17", T.sync_count(17))
+    urow("mt_sync_n21", T.sync_count(21))
+    lrow("mt_sync_idx17", T.sync_range.go(3n, 5, Nil{}))
+    lrow("mt_sync_idx21", T.sync_range.go(4n, 5, Nil{}))
+    lrow("mt_sync_idx5", T.sync_range.go(1n, 5, Nil{}))
+    urow("mt_sync_end_slot5", T.sync_end_slot(5))
+    urow("mt_sync_end_slot9", T.sync_end_slot(9))
     # :279-281 -- the guard, and the three calls it makes
     # :279's guard is `slots[start] and not slots[start + 2]` -- the body runs
     # when the command buffer is THERE and the END time is NOT, so `collected`
     # False is the fixture that does the work and `mt_sync_guard_*` is the PAIR
     # that says so.
-    +g0 : P.Tr <- IO.pure(P.Tr, P.sync.one(5, False{}, P.Tr.of()))
+    +g0 : P.Tr <- IO.pure(P.Tr, T.sync.one(5, False{}, P.Tr.of()))
     urow("mt_sync_guard_hits", seen(g0))
     lrow("mt_sync_guard_sels", sels_of(g0))
     lrow("mt_sync_guard_args", kinds(P.CALL_MSGSEND(), g0))
-    +g1 : P.Tr <- IO.pure(P.Tr, P.sync.one(9, True{}, P.Tr.of()))
+    +g1 : P.Tr <- IO.pure(P.Tr, T.sync.one(9, True{}, P.Tr.of()))
     urow("mt_sync_guard_miss", seen(g1))
     # :284-285 -- POP THEN PUSH
     +p : P.Tr <- IO.pure(P.Tr, dev.pools.at(True{}, P.Tr.of()))
@@ -1197,7 +1198,7 @@ def main() -> IO(Unit):
 #    read `sync_starts` DIRECTLY and `sync_starts` is unchanged by a wrong count.
 #    The row has to go through `dev.sync_scan`, at two sizes.
 #  * M54 deleted `str_list_eq`'s ELEMENT walk and nothing moved, because the two
-#    table rows compare `handles()`/`P.selectors()` against a COPY OF THE SAME TABLE
+#    table rows compare `handles()`/`T.selectors()` against a COPY OF THE SAME TABLE
 #    INSIDE THIS FILE -- the lengths always agree. `mt_tbl_reorder` (two names
 #    swapped) and `mt_tbl_wrong` (one name changed) are the negatives a length
 #    check cannot see, and they are also the rows that make the positive pair worth
@@ -1207,7 +1208,7 @@ def main() -> IO(Unit):
 # AND THE CONSTANT SWEEP, which is the table's most important row and is not a
 # single edit: `mt_mutate.py` adds 1 to EVERY numeric constant def, one at a time.
 # 111 defs, 30 whose +1 moves nothing -- and all 30 are the `CALL_*` tag
-# space (29) plus `P.MTL_DEV` (a fixture device index). Every other constant in the
+# space (29) plus `T.MTL_DEV` (a fixture device index). Every other constant in the
 # file is now seen by at least one row, which was NOT true of eleven of them
 # before this session because they had no reader at all.
 #
@@ -1217,7 +1218,7 @@ def main() -> IO(Unit):
 # restate the assignment. What protects them runs the OTHER way -- `mt_constmap.py`
 # checks each tag NAME against the `ops_metal.py` line that carries the selector
 # the port claims (the `CLASS_BLACKWELL_COMPUTE_A`-holding-`_B` failure mode) and
-# checks the tag set for density (`0..37 n=38 DENSE=True`). `P.MTL_DEV` is a fixture:
+# checks the tag set for density (`0..37 n=38 DENSE=True`). `T.MTL_DEV` is a fixture:
 # it must be the device index `device.bend`'s `Bn.dev` compares against, and the
 # right test is a row about `mem_used`, which is `device.bend`'s to write.
 #
@@ -1243,7 +1244,7 @@ def main() -> IO(Unit):
 # | M14e | q.submit.at's many arm is selected when NOT many (real) | 11  mt_has_late2,mt_run_one_commit,mt_run_one_exec,mt_run_one_storeslots,mt_run_one_storevals,mt_run_two_calls |  mt_has_late2,mt_run_one_commit,mt_run_one_exec,mt_run_one_storeslots,mt_run_one_storevals,mt_run_two_calls | | the three-way tail, and `mt_run_one_*` is in the eleven because the one-run fixture takes the `else` arm. |
 # | M14d | q.submit.runs2 drops its SECOND run | 7  mt_has_late2,mt_run_two_calls,mt_run_two_commit,mt_run_two_signal,mt_run_two_stores,mt_run_two_storeslots |  mt_has_late2,mt_run_two_calls,mt_run_two_commit,mt_run_two_signal,mt_run_two_stores,mt_run_two_storeslots | | :168. Seven rows, and `mt_has_late2` is one of them -- a pattern that only occurs in the SECOND run. |
 # | M15 | P.Tr.emit.go drops the `raise` guard | 6  mt_alloc_refused_calls,mt_icb_local_bad_calls,mt_icb_local_bound,mt_icb_refuse_calls,mt_init_refused_calls,mt_pipe_librefuse_calls |  mt_alloc_refused_calls,mt_icb_local_bad_calls,mt_icb_local_bound,mt_icb_refuse_calls,mt_init_refused_calls,mt_pipe_librefuse_calls | | THE RAISE. Every refusal TRUNCATION row, and only those. |
-# | M16 | P.Tr.has.go's fuel is the PATTERN length | 6  mt_alloc_order,mt_has_late,mt_has_late2,mt_icb_cmd_order,mt_icb_local_pipeline,mt_icb_order |  mt_alloc_order,mt_has_late,mt_has_late2,mt_icb_cmd_order,mt_icb_local_pipeline,mt_icb_order | | THE MATCHER. `mt_has_late`/`mt_has_late2` exist for this and are the two rows the WebGPU template's M23 had to add. |
+# | M16 | T.Tr.has.go's fuel is the PATTERN length | 6  mt_alloc_order,mt_has_late,mt_has_late2,mt_icb_cmd_order,mt_icb_local_pipeline,mt_icb_order |  mt_alloc_order,mt_has_late,mt_has_late2,mt_icb_cmd_order,mt_icb_local_pipeline,mt_icb_order | | THE MATCHER. `mt_has_late`/`mt_has_late2` exist for this and are the two rows the WebGPU template's M23 had to add. |
 # | M17 | pipeline emits setComputeFunction BEFORE newFunctionWithName | 1  mt_pipe_order |  mt_pipe_order | | :247's argument-before-callee order. One row, and it is LOCALISED. |
 # | M17b | pipeline drops the NSString as well | 8  mt_icb_calls,mt_icb_librefuse_calls,mt_icb_local_bad_calls,mt_icb_local_ok_calls,mt_icb_typerefuse_calls,mt_pipe_calls |  mt_icb_calls,mt_icb_librefuse_calls,mt_icb_local_bad_calls,mt_icb_local_ok_calls,mt_icb_typerefuse_calls,mt_pipe_calls | | :247's NSString. `pipe_pat` compares the WHOLE list, so a missing call in the MIDDLE is a length mismatch, and eight rows move because every ICB builds a pipeline per command. |
 # | M18 | mark_resident runs BOTH paths | 1  mt_resid_excl_commits |  mt_resid_excl_commits | | :229-237's mutual exclusion. One row, and it is the commit COUNT. |
